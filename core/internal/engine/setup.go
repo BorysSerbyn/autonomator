@@ -36,7 +36,7 @@ type SetupGroup struct {
 var setupGroups = map[string]string{
 	StepTemplates: "Templates", StepBackend: "Model backend", StepUsage: "Model backend", StepMCP: "Model backend",
 	StepRoutine: "Routines", StepApp: "What they need", StepPermission: "What they need", StepSignIn: "What they need",
-	StepTurnOn: "Turn on",
+	StepTurnOn: "Turn on", StepData: "Data",
 }
 
 func (a *App) SetupLeft() ([]string, error) {
@@ -77,6 +77,10 @@ func (a *App) Setup() (SetupOutput, error) {
 		return SetupOutput{}, err
 	}
 	steps := []SetupStep{templatesStep(names, a.templatesOffered()), backend}
+	if err := a.MigrationProblem(); err != nil {
+		steps = append(steps, SetupStep{Step: StepData, Subject: a.Layout.Data(), Title: "Convert the data folder", Status: words.Capitalize(err.Error()),
+			Commands: []string{product.Command + " doctor   # says what's wrong; the next command tries again once it's fixed"}})
+	}
 	if st, ok, err := a.usageStep(); err != nil {
 		return SetupOutput{}, err
 	} else if ok {
@@ -247,20 +251,26 @@ func (a *App) runnableSteps(stepped map[problem.Thing]bool) (problems, turnOns [
 	}
 	for _, b := range broken {
 		fix(b.Name, b.Err.Error())
+		problems[len(problems)-1].Section = storeNamed(a.Layout, b.Name).Name()
 	}
 	for _, x := range all {
 		rd := a.Assess(x)
+		from := len(problems)
 		if rd.broken {
 			fix(x.Name(), rd.Problems[0].Text())
-			continue
-		}
-		for _, p := range rd.Problems {
-			if !stepped[p.About] {
-				fix(x.Name(), p.Text())
+		} else {
+			for _, p := range rd.Problems {
+				if !stepped[p.About] {
+					fix(x.Name(), p.Text())
+				}
+			}
+			if t := x.trigger.turnOn(a, x, rd); t.Step != "" {
+				turnOns = append(turnOns, t.SetupStep)
+				turnOns[len(turnOns)-1].Section = x.store.Name()
 			}
 		}
-		if t := x.trigger.turnOn(a, x, rd); t.Step != "" {
-			turnOns = append(turnOns, t.SetupStep)
+		for i := from; i < len(problems); i++ {
+			problems[i].Section = x.store.Name()
 		}
 	}
 	return problems, turnOns, nil
@@ -363,6 +373,8 @@ func (e ExternalApp) setupStep(a *App, users []DependentRow) (SetupStep, bool) {
 	case v.Untrusted != "":
 		st.Status, st.Ask = "Not trusted; used by "+who, "Review and trust "+name+"?"+need
 		st.does("trust", "apps", "trust", name, "--yes")
+		st.Actions[len(st.Actions)-1].Review = true
+		st.Commands = append([]string{product.Command + " apps trust " + name + " --check --json   # show me its scripts before asking"}, st.Commands...)
 	case v.Problem != "" && v.Fix != "":
 		st.Status, st.Ask, st.Commands = "Not installed; used by "+who, "Install "+name+"?"+need, []string{v.Fix}
 		if t := shippedApp(name); t != nil {

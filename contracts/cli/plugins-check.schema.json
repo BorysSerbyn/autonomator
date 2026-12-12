@@ -552,12 +552,12 @@
           "type": "string",
           "description": "Label is what it means, in words (\"End key pressed\")."
         },
-        "routines": {
+        "hooks": {
           "items": {
             "type": "string"
           },
           "type": "array",
-          "description": "Routines are the routines that act on it: those listening for its type,\nand those listening for every type."
+          "description": "Hooks are the hooks that act on it: those listening for its type,\nand those listening for every type."
         }
       },
       "additionalProperties": false,
@@ -565,7 +565,7 @@
       "required": [
         "type",
         "label",
-        "routines"
+        "hooks"
       ],
       "description": "StreamEvent is an event a stream declares, with the routines that act on it."
     },

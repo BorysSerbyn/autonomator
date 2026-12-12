@@ -16,9 +16,9 @@ import (
 	sdk "github.com/modelcontextprotocol/go-sdk/mcp"
 
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/problem"
+	"github.com/BorysSerbyn/autonomator/core/internal/hooks"
 	"github.com/BorysSerbyn/autonomator/core/internal/occurrence"
 	"github.com/BorysSerbyn/autonomator/core/internal/permissions"
-	"github.com/BorysSerbyn/autonomator/core/internal/routines"
 	"github.com/BorysSerbyn/autonomator/core/internal/runstatus"
 	"github.com/BorysSerbyn/autonomator/core/internal/secrets"
 	"github.com/BorysSerbyn/autonomator/core/internal/streams"
@@ -163,8 +163,8 @@ func TestAStreamFollowsItsPermission(t *testing.T) {
 	fake := fakePermissions(t, map[string]permissions.Status{"input-monitoring": permissions.Missing})
 	a := testApp(t)
 	addStream(t, a, "keys", "executable: ./watch\nmode: poll\ninterval: 5s\npermissions: [input-monitoring]\n", "true\n")
-	addOnEvents(t, a, "on-key", routines.DescriptionFile, "executable: ./act\nwrites: false\non: {stream: keys}\n", "true\n")
-	addOnEvents(t, a, "say-hi", routines.DescriptionFile, "executable: ./act\nwrites: false\non: {stream: keys}\n", "true\n")
+	addOnEvents(t, a, "on-key", hooks.DescriptionFile, "executable: ./act\nwrites: false\non: {stream: keys}\n", "true\n")
+	addOnEvents(t, a, "say-hi", hooks.DescriptionFile, "executable: ./act\nwrites: false\non: {stream: keys}\n", "true\n")
 	e := newPipeline(context.Background(), a, func() (*App, error) { return a, nil })
 	recordDependencies(a, e, time.Now())
 	running := func() bool {

@@ -12,11 +12,11 @@ import (
 	"github.com/BorysSerbyn/autonomator/core/internal/apps"
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/installs"
 	"github.com/BorysSerbyn/autonomator/core/internal/history"
+	"github.com/BorysSerbyn/autonomator/core/internal/hooks"
 	"github.com/BorysSerbyn/autonomator/core/internal/notifications"
 	"github.com/BorysSerbyn/autonomator/core/internal/occurrence"
 	"github.com/BorysSerbyn/autonomator/core/internal/programs"
 	"github.com/BorysSerbyn/autonomator/core/internal/prompts"
-	"github.com/BorysSerbyn/autonomator/core/internal/routines"
 	"github.com/BorysSerbyn/autonomator/core/internal/runstatus"
 	"github.com/BorysSerbyn/autonomator/core/internal/secrets"
 	"github.com/BorysSerbyn/autonomator/core/internal/templates"
@@ -47,8 +47,8 @@ func TestPromptsFromEarlierVersionsSpeakTheCurrentKeys(t *testing.T) {
 		t.Fatal(err)
 	}
 	a = a.asIfEarlier(t).asIfEarlier(t)
-	routine = filepath.Join(a.Layout.Routines(), "standup", routines.PromptFile)
-	hook = filepath.Join(a.Layout.Routines(), "triage", routines.PromptFile)
+	routine = filepath.Join(a.Layout.Routines(), "standup", hooks.PromptFile)
+	hook = filepath.Join(a.Layout.Routines(), "triage", hooks.PromptFile)
 	for p, want := range map[string]string{routine: want, hook: want + "From {{event.stream}}.\n"} {
 		if got, _ := os.ReadFile(p); string(got) != want {
 			t.Errorf("%s:\n%s", p, got)

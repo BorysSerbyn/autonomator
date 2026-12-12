@@ -11,10 +11,10 @@ import (
 
 	"github.com/BorysSerbyn/autonomator/core/internal/names"
 
+	"github.com/BorysSerbyn/autonomator/core/internal/hooks"
 	"github.com/BorysSerbyn/autonomator/core/internal/llm"
 	"github.com/BorysSerbyn/autonomator/core/internal/product"
 	"github.com/BorysSerbyn/autonomator/core/internal/prompts"
-	"github.com/BorysSerbyn/autonomator/core/internal/routines"
 	"github.com/BorysSerbyn/autonomator/core/internal/settings"
 	"github.com/BorysSerbyn/autonomator/core/internal/templates"
 )
@@ -187,7 +187,7 @@ func (a *App) bringing(all []templates.Template, t templates.Template) ([]templa
 }
 
 type Added struct {
-	Kind string `json:"kind" jsonschema:"enum=routine,enum=stream,enum=app" desc:"Kind is routine, stream or app."`
+	Kind string `json:"kind" jsonschema:"enum=routine,enum=hook,enum=stream,enum=app" desc:"Kind is routine, hook, stream or app."`
 	Name string `json:"name"`
 	Path string `json:"path" desc:"Path is its file in the app's folders."`
 	Text string `json:"-"`
@@ -196,7 +196,7 @@ type Added struct {
 func (a *App) InstallTemplate(ctx context.Context, plan TemplatePlan, values map[string]string, log io.Writer) (added []Added, warning string, err error) {
 	t, name := plan.Template, plan.Name
 	if !t.Folder() {
-		path, err := a.installRoutine(t, name, values)
+		path, err := a.installPrompt(t, name, values)
 		if err != nil {
 			return nil, "", err
 		}
@@ -239,7 +239,7 @@ func (a *App) uninstall(added []Added) {
 	}
 }
 
-func (a *App) installRoutine(t templates.Template, name string, values map[string]string) (string, error) {
+func (a *App) installPrompt(t templates.Template, name string, values map[string]string) (string, error) {
 	if err := prompts.RequireOutcome(t.Prompt); err != nil {
 		return "", fmt.Errorf("template %s: %w", t.ID, err)
 	}
@@ -247,21 +247,21 @@ func (a *App) installRoutine(t templates.Template, name string, values map[strin
 	if err != nil {
 		return "", err
 	}
-	parsed, err := routines.Parse(name, routines.PromptFile, string(src))
+	parsed, err := hooks.Parse(name, name+prompts.Ext, string(src))
 	if err != nil {
 		return "", fmt.Errorf("template %s: %w", t.ID, err)
 	}
 	defs := parsed.Settings(Routines.Key(name, ""))
-	r, err := add(a, Routines, name, defs, false, func() (routines.Routine, error) {
+	r, err := add(a, Routines, name, defs, false, func() (hooks.Hook, error) {
 		st := settings.Store{Path: a.Layout.Config(), Extra: defs}
 		for _, p := range t.Params {
 			if v, ok := values[p.Name]; ok {
 				if _, err := st.Set(Routines.Key(name, "params."+p.Name), v); err != nil {
-					return routines.Routine{}, err
+					return hooks.Hook{}, err
 				}
 			}
 		}
-		return routines.In(a.Layout.Routines()).Write(name, routines.PromptFile, src, false)
+		return Routines.Files(a.Layout).Write(name, name+prompts.Ext, src, false)
 	})
 	if err != nil {
 		_ = (settings.Store{Path: a.Layout.Config()}).ResetPrefix(Routines.Key(name, ""))

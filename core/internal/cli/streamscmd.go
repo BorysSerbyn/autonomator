@@ -108,8 +108,8 @@ func newStreamsShowCmd() *cobra.Command {
 					label = "            "
 				}
 				heard := "no routine"
-				if len(e.Routines) > 0 {
-					heard = strings.Join(e.Routines, ", ")
+				if len(e.Hooks) > 0 {
+					heard = strings.Join(e.Hooks, ", ")
 				}
 				fmt.Fprintf(out, "%s%s: %s (%s)\n", label, e.Type, e.Label, heard)
 			}

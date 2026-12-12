@@ -11,8 +11,8 @@ import (
 	"github.com/spf13/cobra"
 
 	"github.com/BorysSerbyn/autonomator/core/internal/engine"
+	"github.com/BorysSerbyn/autonomator/core/internal/hooks"
 	"github.com/BorysSerbyn/autonomator/core/internal/product"
-	"github.com/BorysSerbyn/autonomator/core/internal/routines"
 	"github.com/BorysSerbyn/autonomator/core/internal/runstatus"
 )
 
@@ -23,16 +23,16 @@ func newRoutinesShowCmd() *cobra.Command {
 		Annotations: readOnly(),
 		Args:        cobra.ExactArgs(1),
 		RunE: withApp(func(cmd *cobra.Command, a *engine.App, args []string) error {
-			d, err := remoteOr(cmd, a, args, func() (engine.RoutineView, error) {
+			d, err := remoteOr(cmd, a, args, func() (engine.HookView, error) {
 				x, err := a.Runnable(args[0])
 				if err != nil {
-					return engine.RoutineView{}, err
+					return engine.HookView{}, err
 				}
 				status, err := a.RunStatus()
 				if err != nil {
 					fmt.Fprintf(cmd.ErrOrStderr(), "warning: can't read run status: %v\n", err)
 				}
-				d := routineView(cmd, a, status, x)
+				d := hookView(cmd, a, status, x)
 				d.Source, d.GapList = x.Source(), gapList(cmd, a, x)
 				return d, nil
 			})
@@ -42,15 +42,15 @@ func newRoutinesShowCmd() *cobra.Command {
 			if wantsJSON(cmd) {
 				return writeJSON(cmd.OutOrStdout(), d)
 			}
-			printRoutine(cmd.OutOrStdout(), d)
+			printHook(cmd.OutOrStdout(), d)
 			return nil
 		}),
 	}
-	jsonFlag(cmd.Flags(), engine.RoutineView{})
+	jsonFlag(cmd.Flags(), engine.HookView{})
 	return served(forwarded(cmd), true)
 }
 
-func printRoutine(out io.Writer, d engine.RoutineView) {
+func printHook(out io.Writer, d engine.HookView) {
 	fmt.Fprintf(out, "%s (%s)\n  runs      %s\n  enabled   %v\n  trusted   %v\n", d.Name, d.Path, d.When, d.Enabled, d.Trusted)
 	if d.Untrusted != "" {
 		fmt.Fprintf(out, "            %s\n", d.Untrusted)
@@ -90,7 +90,7 @@ func (f *sourceFlags) add(cmd *cobra.Command) {
 
 func (f *sourceFlags) file() string {
 	if f.from == "" || f.from == "-" {
-		return routines.PromptFile
+		return "routine.prompt"
 	}
 	return f.from
 }
@@ -159,7 +159,7 @@ func newRoutinesAddCmd() *cobra.Command {
 			if from == "" || from == "-" {
 				return errors.New("a routine is added from its file's path (--from <path>), in a terminal")
 			}
-			r, warning, err := a.AddRoutine(cmd.Context(), args[0], from, false)
+			r, warning, err := a.AddHook(cmd.Context(), args[0], from, false)
 			warn(cmd, warning)
 			if err != nil {
 				return err
@@ -204,15 +204,15 @@ func newRoutinesUpdateCmd() *cobra.Command {
 			var err error
 			var warning, path string
 			if src.from != "" && src.from != "-" {
-				var r routines.Routine
-				r, warning, err = a.AddRoutine(cmd.Context(), name, src.from, true)
+				var r hooks.Hook
+				r, warning, err = a.AddHook(cmd.Context(), name, src.from, true)
 				path = r.Path
 			} else {
 				var source string
 				if source, err = src.read(cmd.InOrStdin()); err != nil {
 					return err
 				}
-				var r routines.Routine
+				var r hooks.Hook
 				r, warning, err = a.CreateRoutine(cmd.Context(), name, src.file(), source, true)
 				path = r.Path
 			}
@@ -269,9 +269,9 @@ func newRoutinesCheckCmd() *cobra.Command {
 		Annotations: readOnly(),
 		Args:        cobra.MaximumNArgs(1),
 		RunE: withApp(func(cmd *cobra.Command, a *engine.App, args []string) error {
-			var rows []engine.RoutineView
+			var rows []engine.HookView
 			broken := func(name, why string) {
-				rows = append(rows, engine.RoutineView{Routine: runstatus.Routine{Name: name, Problems: []runstatus.Problem{{Text: why}}}})
+				rows = append(rows, engine.HookView{Routine: runstatus.Routine{Name: name, Problems: []runstatus.Problem{{Text: why}}}})
 			}
 			status, _ := a.RunStatus()
 			if len(args) == 1 {
@@ -293,7 +293,7 @@ func newRoutinesCheckCmd() *cobra.Command {
 					rows = append(rows, x.CheckedView(cmd.Context(), a, status, time.Now()))
 				}
 			}
-			return reportChecks(cmd, rows, "routines", func(r engine.RoutineView) (bool, string) {
+			return reportChecks(cmd, rows, "routines", func(r engine.HookView) (bool, string) {
 				var warn string
 				for _, w := range r.Warnings {
 					warn += "\n      warning: " + w
@@ -306,6 +306,6 @@ func newRoutinesCheckCmd() *cobra.Command {
 			})
 		}),
 	}
-	jsonFlag(cmd.Flags(), []engine.RoutineView{})
+	jsonFlag(cmd.Flags(), []engine.HookView{})
 	return cmd
 }

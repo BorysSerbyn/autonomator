@@ -104,7 +104,7 @@ func loadFolder(root, dir string, forms []Form) (Template, error) {
 			continue
 		}
 		if t.DescFile != "" {
-			return Template{}, fmt.Errorf("it has both %s and %s: a template is one routine, stream or app", t.DescFile, e.Name())
+			return Template{}, fmt.Errorf("it has both %s and %s: a template is one routine, hook, stream or app", t.DescFile, e.Name())
 		}
 		t.DescFile, t.Form, t.Kind = e.Name(), forms[i], forms[i].Noun()
 	}

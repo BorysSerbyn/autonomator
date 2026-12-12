@@ -182,9 +182,9 @@ type StreamView struct {
 }
 
 type StreamEvent struct {
-	Type     string   `json:"type"`
-	Label    string   `json:"label" desc:"Label is what it means, in words (\"End key pressed\")."`
-	Routines []string `json:"routines" desc:"Routines are the routines that act on it: those listening for its type,\nand those listening for every type."`
+	Type  string   `json:"type"`
+	Label string   `json:"label" desc:"Label is what it means, in words (\"End key pressed\")."`
+	Hooks []string `json:"hooks" desc:"Hooks are the hooks that act on it: those listening for its type,\nand those listening for every type."`
 }
 
 type PluginView struct {
@@ -213,8 +213,9 @@ type ProgramSecretView struct {
 }
 
 type SetupStep struct {
-	Step     string   `json:"step" jsonschema:"enum=templates,enum=backend,enum=routine,enum=sign-in,enum=turn-on,enum=usage,enum=mcp,enum=app,enum=permission" desc:"Step is what it sets up."`
+	Step     string   `json:"step" jsonschema:"enum=templates,enum=backend,enum=routine,enum=sign-in,enum=turn-on,enum=usage,enum=mcp,enum=app,enum=permission,enum=data" desc:"Step is what it sets up (data: the data folder couldn't be\nconverted from an earlier version)."`
 	Subject  string   `json:"subject,omitempty" desc:"Subject is the server or routine it's about (routine, sign-in,\nturn-on, app)."`
+	Section  string   `json:"section,omitempty" jsonschema:"enum=routines,enum=hooks" desc:"Section is where Subject is shown when it's a routine or a hook\n(routine, turn-on): among the routines or the hooks."`
 	Title    string   `json:"title" desc:"Title names the step (\"Model backend\", \"Sign in to tracker\")."`
 	Done     bool     `json:"done"`
 	Optional bool     `json:"optional,omitempty" desc:"Optional steps don't keep setup from being done: installing templates,\nand resuming a trusted routine once another routine already runs on its\nschedule (a paused one may be paused on purpose)."`
@@ -256,6 +257,7 @@ const (
 	StepMCP        = "mcp"
 	StepApp        = "app"
 	StepPermission = "permission"
+	StepData       = "data"
 )
 
 type TurnOn struct {
@@ -266,7 +268,7 @@ type TurnOn struct {
 }
 
 type Finding struct {
-	Area    string `json:"area" jsonschema:"enum=scheduler,enum=remote,enum=secrets,enum=usage,enum=notifications,enum=routine,enum=app,enum=run,enum=data" desc:"Area is what it's about: scheduler, remote, secrets, usage, notifications, routine, app (an external app), run or data (the data folder)."`
+	Area    string `json:"area" jsonschema:"enum=scheduler,enum=remote,enum=secrets,enum=usage,enum=notifications,enum=routine,enum=hook,enum=app,enum=run,enum=data" desc:"Area is what it's about: scheduler, remote, secrets, usage, notifications, routine, hook, app (an external app), run or data (the data folder)."`
 	Subject string `json:"subject"`
 	runstatus.Problem
 	Warning bool `json:"warning,omitempty" desc:"Warning is a finding that doesn't make the status red, nor doctor\nfail, but wants doing: an LLM routine without an outcome contract, or\na notification waiting for me to acknowledge it (health attention)."`

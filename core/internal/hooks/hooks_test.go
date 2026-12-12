@@ -1,6 +1,6 @@
 //go:build unix
 
-package routines
+package hooks
 
 import (
 	"os"
@@ -16,7 +16,7 @@ const onEvents = "description: Opens Meet\nexecutable: ./act\nwrites: false\non:
 
 const promptOnEvents = "---\ndescription: Triage\nautonomator.on: {stream: inbox, type: email.received}\nautonomator.batch: true\nautonomator.rate: 10\nautonomator.outcome: {done: I know which emails need me, nothingToDo: []}\n---\nLook at {{event.data.subject}}.\n"
 
-func settingsOf(r Routine, prefix string) map[string]any {
+func settingsOf(r Hook, prefix string) map[string]any {
 	keys := map[string]any{}
 	for _, s := range r.Settings(prefix) {
 		keys[strings.TrimPrefix(s.Key, prefix)] = s.Default

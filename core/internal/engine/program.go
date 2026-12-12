@@ -21,12 +21,12 @@ import (
 
 type program struct{ p programs.Program }
 
-func (p *program) memories() bool                                                { return false }
-func (p *program) called() string                                                { return "program" }
-func (p *program) stopGrace() time.Duration                                      { return p.p.StopGrace }
-func (p *program) unusable(*App) *problem.Problem                                { return nil }
-func (p *program) describe(a *App, v *RoutineView)                               { v.Program = programView(a, Routines, p.p) }
-func (p *program) inspect(_ context.Context, a *App, _ *Routine, v *RoutineView) { p.describe(a, v) }
+func (p *program) memories() bool                                          { return false }
+func (p *program) called() string                                          { return "program" }
+func (p *program) stopGrace() time.Duration                                { return p.p.StopGrace }
+func (p *program) unusable(*App) *problem.Problem                          { return nil }
+func (p *program) describe(a *App, v *HookView)                            { v.Program = programView(a, Routines, p.p) }
+func (p *program) inspect(_ context.Context, a *App, _ *Hook, v *HookView) { p.describe(a, v) }
 
 func (p *program) secrets() []programs.Secret { return p.p.Secrets }
 
@@ -147,7 +147,7 @@ func (p *program) notify(a *App, rc runContext, lines []string) (notified, probl
 		case rc.dryRun:
 			notified = append(notified, "would notify: "+n.Title)
 		default:
-			_, err := addRunNotification(a.Layout, rc.x.Name(), rc.id,
+			_, err := addRunNotification(a.Layout, rc.x.Name(), rc.x.store.Name(), rc.id,
 				pluginapi.Notice{Title: n.Title, Body: n.Body, URL: n.URL, Urgent: n.Urgent, Acknowledge: n.Acknowledge}, time.Now())
 			if err != nil {
 				problems = append(problems, fmt.Sprintf("$%s line %d: %v", programs.NotifyEnv, i+1, err))

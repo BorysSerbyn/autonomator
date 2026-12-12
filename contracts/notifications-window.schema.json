@@ -47,6 +47,14 @@
           "type": "string",
           "description": "Routine and Run (a history ID, as `runs show` takes it) are what it's about."
         },
+        "section": {
+          "type": "string",
+          "enum": [
+            "routines",
+            "hooks"
+          ],
+          "description": "Section is where Routine is shown: among the routines or the hooks."
+        },
         "run": {
           "type": "string"
         },

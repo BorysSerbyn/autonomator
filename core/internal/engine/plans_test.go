@@ -11,9 +11,9 @@ import (
 	"time"
 
 	"github.com/BorysSerbyn/autonomator/core/internal/history"
+	"github.com/BorysSerbyn/autonomator/core/internal/hooks"
 	"github.com/BorysSerbyn/autonomator/core/internal/occurrence"
 	"github.com/BorysSerbyn/autonomator/core/internal/prompts"
-	"github.com/BorysSerbyn/autonomator/core/internal/routines"
 	"github.com/BorysSerbyn/autonomator/core/internal/runstatus"
 )
 
@@ -51,7 +51,7 @@ func planFixture(t *testing.T) (a *App, now time.Time) {
 	record(occurrence.At("daily", occurrence.OnEvent, at(16, 9)), runstatus.OutcomeSuccess)
 
 	addStream(t, a, "cal", "executable: ./watch\nmode: poll\ninterval: 5m\n", "true\n")
-	addOnEvents(t, a, "on-cal", routines.DescriptionFile, "executable: ./act\nwrites: false\non: {stream: cal}\neach-run: stands-alone\n", "true\n")
+	addOnEvents(t, a, "on-cal", hooks.DescriptionFile, "executable: ./act\nwrites: false\non: {stream: cal}\neach-run: stands-alone\n", "true\n")
 	turnOn(t, a, "on-cal", "", at(17, 0))
 	for i, o := range []runstatus.Outcome{runstatus.OutcomeMissed, runstatus.OutcomeFailed, runstatus.OutcomeSuccess, runstatus.OutcomeMissed} {
 		ev := occurrence.Observed{ID: fmt.Sprintf("e%d", i), Type: "meeting", Stream: "cal", At: at(17, 10+i)}

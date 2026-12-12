@@ -5,9 +5,9 @@ import (
 	"path/filepath"
 	"testing"
 
+	"github.com/BorysSerbyn/autonomator/core/internal/hooks"
 	"github.com/BorysSerbyn/autonomator/core/internal/notifications"
 	"github.com/BorysSerbyn/autonomator/core/internal/plugins"
-	"github.com/BorysSerbyn/autonomator/core/internal/routines"
 	"github.com/BorysSerbyn/autonomator/core/internal/runstatus"
 	"github.com/BorysSerbyn/autonomator/core/pluginapi"
 )
@@ -41,7 +41,7 @@ func TestANotificationOfARunOnEventsSaysItsRoutine(t *testing.T) {
 	if err := os.WriteFile(path, []byte("---\nautonomator.on: {stream: cal}\nautonomator.outcome: {done: Scouted, nothingToDo: []}\n---\nScout.\n"), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := routines.In(a.Layout.Routines()).Add("scout", path, false); err != nil {
+	if _, err := hooks.In(a.Layout.Routines()).Add("scout", path, false); err != nil {
 		t.Fatal(err)
 	}
 	h := &host{a: a, run: plugins.Run{Run: pluginapi.Run{Routine: "scout", ID: "scout/2026-11-23T090000"}}}

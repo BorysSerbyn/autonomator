@@ -26,7 +26,7 @@ func newRoutinesCmd() *cobra.Command {
 		Short:       "List routines with what sets them off and their enabled state",
 		Args:        cobra.NoArgs,
 		RunE: withApp(func(cmd *cobra.Command, a *engine.App, _ []string) error {
-			rows, err := scoped(cmd, a, scope, "routines", func() ([]engine.RoutineView, error) {
+			rows, err := scoped(cmd, a, scope, "routines", func() ([]engine.HookView, error) {
 				all, broken, err := a.Runnables()
 				if err != nil {
 					return nil, err
@@ -36,9 +36,9 @@ func newRoutinesCmd() *cobra.Command {
 				if err != nil {
 					fmt.Fprintf(cmd.ErrOrStderr(), "warning: can't read run status: %v\n", err)
 				}
-				rows := make([]engine.RoutineView, 0, len(all))
+				rows := make([]engine.HookView, 0, len(all))
 				for _, x := range all {
-					rows = append(rows, routineView(cmd, a, status, x))
+					rows = append(rows, hookView(cmd, a, status, x))
 				}
 				return rows, nil
 			})
@@ -66,7 +66,7 @@ func newRoutinesCmd() *cobra.Command {
 			return nil
 		}),
 	}
-	jsonFlag(list.Flags(), []engine.RoutineView{})
+	jsonFlag(list.Flags(), []engine.HookView{})
 	scope.flags(list)
 	cmd.AddCommand(served(list, true), newRoutinesShowCmd(), newRoutinesCreateCmd(), newRoutinesAddCmd(), newRoutinesUpdateCmd(), newRoutinesDeleteCmd(),
 		newRoutinesCheckCmd(), newTrustCmd(), newPauseCmd(false), newPauseCmd(true), newLogsCmd(), newReportCmd(),

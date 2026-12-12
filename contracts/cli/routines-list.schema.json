@@ -259,202 +259,18 @@
       ],
       "description": "ExternalAppScript is an app's start or stop script, by its checksum."
     },
-    "On": {
+    "HookView": {
       "properties": {
-        "stream": {
+        "name": {
           "type": "string"
         },
-        "type": {
-          "type": "string"
-        },
-        "label": {
-          "type": "string",
-          "description": "Label is what its type means, as its stream declares it (\"End key\npressed\"): set by the app from the stream, never written in a routine's\nfile. Absent when it has no type, or its stream declares none."
-        }
-      },
-      "additionalProperties": false,
-      "type": "object",
-      "required": [
-        "stream"
-      ],
-      "description": "On is what a routine on events listens for: a stream's events, of one type or (no type) every type."
-    },
-    "PermissionView": {
-      "properties": {
-        "permission": {
-          "type": "string"
-        },
-        "label": {
-          "type": "string",
-          "description": "Label is what the OS calls it (Input Monitoring)."
-        },
-        "state": {
+        "section": {
           "type": "string",
           "enum": [
-            "granted",
-            "missing",
-            "unknown",
-            "unsupported",
-            "not-checked"
+            "routines",
+            "hooks"
           ],
-          "description": "State is what the scheduler last found: granted, missing, unknown (it\ncan't be checked), unsupported (not on this OS) or not-checked\n(nothing recorded yet). Only missing and not-checked keep it from\nrunning."
-        },
-        "where": {
-          "type": "string",
-          "description": "Where says where it's turned on, following \"turn it on\" (\"in System\nSettings \u003e Privacy \u0026 Security \u003e Input Monitoring\"), and SettingsURL is\nthe address that opens it (absent where there's none)."
-        },
-        "settingsUrl": {
-          "type": "string"
-        },
-        "fix": {
-          "type": "string",
-          "description": "Fix says how to grant it: the command that asks the OS, or where it's\nturned on where it can't be asked for."
-        },
-        "blocks": {
-          "type": "boolean",
-          "description": "Blocks is true while its state keeps what needs it from running."
-        },
-        "shown": {
-          "type": "boolean",
-          "description": "Shown is false where there's nothing to show about it (it can't be\nchecked, or isn't on this OS): frontends leave it out."
-        },
-        "stateText": {
-          "type": "string",
-          "description": "StateText is its state in words (\"Allowed\", \"Not allowed\", \"Not\nchecked yet\", \"Can't be checked\", \"Not on this computer\")."
-        },
-        "dependents": {
-          "items": {
-            "$ref": "#/$defs/DependentRow"
-          },
-          "type": "array",
-          "description": "Dependents are the routines and streams that need it."
-        }
-      },
-      "additionalProperties": false,
-      "type": "object",
-      "required": [
-        "permission",
-        "label",
-        "state",
-        "blocks",
-        "shown",
-        "stateText"
-      ],
-      "description": "PermissionView is a permission: what the scheduler last found, how it's granted, and what needs it."
-    },
-    "PluginView": {
-      "properties": {
-        "name": {
-          "type": "string"
-        },
-        "kind": {
-          "type": "string",
-          "enum": [
-            "in-process",
-            "remote",
-            "local"
-          ],
-          "description": "Kind and Endpoint are where it runs: in the app (in-process), at a URL\n(remote), or as a command (local); absent while no plugin has its name."
-        },
-        "endpoint": {
-          "type": "string"
-        },
-        "description": {
-          "type": "string"
-        },
-        "accountOf": {
-          "type": "string",
-          "description": "AccountOf is, for an account (a second sign-in of a plugin under a\nname of its own), the plugin it's an account of."
-        },
-        "dependencies": {
-          "items": {
-            "$ref": "#/$defs/DependencyRow"
-          },
-          "type": "array",
-          "description": "Dependencies are what it depends on whatever tools a routine uses: the\npermissions the OS must allow it, the apps it needs running or held\nclosed, its sign-in and the plugins it uses. An app or permission only\nsome of its tools need is the routine's own, listed by a routine allowed\none of them."
-        },
-        "dependents": {
-          "items": {
-            "$ref": "#/$defs/DependentRow"
-          },
-          "type": "array",
-          "description": "Dependents are the routines and streams that depend on it."
-        }
-      },
-      "additionalProperties": false,
-      "type": "object",
-      "required": [
-        "name"
-      ],
-      "description": "PluginView is a plugin (an MCP server): where it runs, what it depends on, and what depends on it."
-    },
-    "ProgramSecretView": {
-      "properties": {
-        "name": {
-          "type": "string"
-        },
-        "env": {
-          "type": "string",
-          "description": "Env is the environment variable it's passed as."
-        },
-        "stored": {
-          "type": "boolean"
-        }
-      },
-      "additionalProperties": false,
-      "type": "object",
-      "required": [
-        "name",
-        "env",
-        "stored"
-      ],
-      "description": "ProgramSecretView is a secret a program declares, and whether it's stored (`auth login \u003cprogram\u003e` stores it)."
-    },
-    "ProgramView": {
-      "properties": {
-        "executable": {
-          "type": "string",
-          "description": "Executable is the app's copy, the one that runs."
-        },
-        "checksum": {
-          "type": "string",
-          "description": "Checksum is the executable's SHA-256 (trust is keyed to it)."
-        },
-        "args": {
-          "items": {
-            "type": "string"
-          },
-          "type": "array"
-        },
-        "writes": {
-          "type": "boolean",
-          "description": "Writes is whether it can change anything: a dry run passes it\n--dry-run; one that doesn't write runs as it is. WritesText says it in\nwords."
-        },
-        "writesText": {
-          "type": "string"
-        },
-        "secrets": {
-          "items": {
-            "$ref": "#/$defs/ProgramSecretView"
-          },
-          "type": "array"
-        }
-      },
-      "additionalProperties": false,
-      "type": "object",
-      "required": [
-        "executable",
-        "args",
-        "writes",
-        "writesText",
-        "secrets"
-      ],
-      "description": "ProgramView is a program: the copy of its executable the app runs, and what its description file declares."
-    },
-    "RoutineView": {
-      "properties": {
-        "name": {
-          "type": "string"
+          "description": "Section is where it's shown: routines (on a schedule, or by hand) or\nhooks (on a stream's events)."
         },
         "enabled": {
           "type": "boolean"
@@ -708,6 +524,7 @@
       "type": "object",
       "required": [
         "name",
+        "section",
         "enabled",
         "called",
         "path",
@@ -721,6 +538,198 @@
         "dependencies"
       ],
       "description": "RoutineView is a routine: its file, what sets it off, its settings, trust, what it depends on, and how it last went; a trust review adds what trusting it approves."
+    },
+    "On": {
+      "properties": {
+        "stream": {
+          "type": "string"
+        },
+        "type": {
+          "type": "string"
+        },
+        "label": {
+          "type": "string",
+          "description": "Label is what its type means, as its stream declares it (\"End key\npressed\"): set by the app from the stream, never written in a routine's\nfile. Absent when it has no type, or its stream declares none."
+        }
+      },
+      "additionalProperties": false,
+      "type": "object",
+      "required": [
+        "stream"
+      ],
+      "description": "On is what a routine on events listens for: a stream's events, of one type or (no type) every type."
+    },
+    "PermissionView": {
+      "properties": {
+        "permission": {
+          "type": "string"
+        },
+        "label": {
+          "type": "string",
+          "description": "Label is what the OS calls it (Input Monitoring)."
+        },
+        "state": {
+          "type": "string",
+          "enum": [
+            "granted",
+            "missing",
+            "unknown",
+            "unsupported",
+            "not-checked"
+          ],
+          "description": "State is what the scheduler last found: granted, missing, unknown (it\ncan't be checked), unsupported (not on this OS) or not-checked\n(nothing recorded yet). Only missing and not-checked keep it from\nrunning."
+        },
+        "where": {
+          "type": "string",
+          "description": "Where says where it's turned on, following \"turn it on\" (\"in System\nSettings \u003e Privacy \u0026 Security \u003e Input Monitoring\"), and SettingsURL is\nthe address that opens it (absent where there's none)."
+        },
+        "settingsUrl": {
+          "type": "string"
+        },
+        "fix": {
+          "type": "string",
+          "description": "Fix says how to grant it: the command that asks the OS, or where it's\nturned on where it can't be asked for."
+        },
+        "blocks": {
+          "type": "boolean",
+          "description": "Blocks is true while its state keeps what needs it from running."
+        },
+        "shown": {
+          "type": "boolean",
+          "description": "Shown is false where there's nothing to show about it (it can't be\nchecked, or isn't on this OS): frontends leave it out."
+        },
+        "stateText": {
+          "type": "string",
+          "description": "StateText is its state in words (\"Allowed\", \"Not allowed\", \"Not\nchecked yet\", \"Can't be checked\", \"Not on this computer\")."
+        },
+        "dependents": {
+          "items": {
+            "$ref": "#/$defs/DependentRow"
+          },
+          "type": "array",
+          "description": "Dependents are the routines and streams that need it."
+        }
+      },
+      "additionalProperties": false,
+      "type": "object",
+      "required": [
+        "permission",
+        "label",
+        "state",
+        "blocks",
+        "shown",
+        "stateText"
+      ],
+      "description": "PermissionView is a permission: what the scheduler last found, how it's granted, and what needs it."
+    },
+    "PluginView": {
+      "properties": {
+        "name": {
+          "type": "string"
+        },
+        "kind": {
+          "type": "string",
+          "enum": [
+            "in-process",
+            "remote",
+            "local"
+          ],
+          "description": "Kind and Endpoint are where it runs: in the app (in-process), at a URL\n(remote), or as a command (local); absent while no plugin has its name."
+        },
+        "endpoint": {
+          "type": "string"
+        },
+        "description": {
+          "type": "string"
+        },
+        "accountOf": {
+          "type": "string",
+          "description": "AccountOf is, for an account (a second sign-in of a plugin under a\nname of its own), the plugin it's an account of."
+        },
+        "dependencies": {
+          "items": {
+            "$ref": "#/$defs/DependencyRow"
+          },
+          "type": "array",
+          "description": "Dependencies are what it depends on whatever tools a routine uses: the\npermissions the OS must allow it, the apps it needs running or held\nclosed, its sign-in and the plugins it uses. An app or permission only\nsome of its tools need is the routine's own, listed by a routine allowed\none of them."
+        },
+        "dependents": {
+          "items": {
+            "$ref": "#/$defs/DependentRow"
+          },
+          "type": "array",
+          "description": "Dependents are the routines and streams that depend on it."
+        }
+      },
+      "additionalProperties": false,
+      "type": "object",
+      "required": [
+        "name"
+      ],
+      "description": "PluginView is a plugin (an MCP server): where it runs, what it depends on, and what depends on it."
+    },
+    "ProgramSecretView": {
+      "properties": {
+        "name": {
+          "type": "string"
+        },
+        "env": {
+          "type": "string",
+          "description": "Env is the environment variable it's passed as."
+        },
+        "stored": {
+          "type": "boolean"
+        }
+      },
+      "additionalProperties": false,
+      "type": "object",
+      "required": [
+        "name",
+        "env",
+        "stored"
+      ],
+      "description": "ProgramSecretView is a secret a program declares, and whether it's stored (`auth login \u003cprogram\u003e` stores it)."
+    },
+    "ProgramView": {
+      "properties": {
+        "executable": {
+          "type": "string",
+          "description": "Executable is the app's copy, the one that runs."
+        },
+        "checksum": {
+          "type": "string",
+          "description": "Checksum is the executable's SHA-256 (trust is keyed to it)."
+        },
+        "args": {
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        },
+        "writes": {
+          "type": "boolean",
+          "description": "Writes is whether it can change anything: a dry run passes it\n--dry-run; one that doesn't write runs as it is. WritesText says it in\nwords."
+        },
+        "writesText": {
+          "type": "string"
+        },
+        "secrets": {
+          "items": {
+            "$ref": "#/$defs/ProgramSecretView"
+          },
+          "type": "array"
+        }
+      },
+      "additionalProperties": false,
+      "type": "object",
+      "required": [
+        "executable",
+        "args",
+        "writes",
+        "writesText",
+        "secrets"
+      ],
+      "description": "ProgramView is a program: the copy of its executable the app runs, and what its description file declares."
     },
     "RunStatusCatchingUp": {
       "properties": {
@@ -975,12 +984,12 @@
           "type": "string",
           "description": "Label is what it means, in words (\"End key pressed\")."
         },
-        "routines": {
+        "hooks": {
           "items": {
             "type": "string"
           },
           "type": "array",
-          "description": "Routines are the routines that act on it: those listening for its type,\nand those listening for every type."
+          "description": "Hooks are the hooks that act on it: those listening for its type,\nand those listening for every type."
         }
       },
       "additionalProperties": false,
@@ -988,7 +997,7 @@
       "required": [
         "type",
         "label",
-        "routines"
+        "hooks"
       ],
       "description": "StreamEvent is an event a stream declares, with the routines that act on it."
     },
@@ -1190,7 +1199,7 @@
     }
   },
   "items": {
-    "$ref": "#/$defs/RoutineView"
+    "$ref": "#/$defs/HookView"
   },
   "type": "array",
   "title": "autono routines list --json"

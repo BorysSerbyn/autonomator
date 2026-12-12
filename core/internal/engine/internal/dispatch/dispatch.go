@@ -20,7 +20,7 @@ type Due struct {
 	submitted  time.Time
 }
 
-func (d Due) Routine() string { return d.Occurrence.Routine() }
+func (d Due) Hook() string { return d.Occurrence.Hook() }
 
 func (d Due) staleAt() time.Time {
 	at := d.Occurrence.Earliest()
@@ -34,7 +34,7 @@ func first(a, b *Due) bool {
 	if sa, sb := a.staleAt(), b.staleAt(); !sa.Equal(sb) {
 		return sa.Before(sb)
 	}
-	return a.Routine() < b.Routine()
+	return a.Hook() < b.Hook()
 }
 
 type Dispatcher struct {
@@ -92,7 +92,7 @@ func (d *Dispatcher) SubmitAll(ctx context.Context, dues []Due) {
 	sort.SliceStable(order, func(a, b int) bool { return first(order[a], order[b]) })
 	d.mu.Lock()
 	for _, due := range order {
-		t := d.target(due.Routine())
+		t := d.target(due.Hook())
 		switch {
 		case due.Batch && t.queued != nil:
 			t.queued.Occurrence = t.queued.Occurrence.With(due.Occurrence)
@@ -122,7 +122,7 @@ func (d *Dispatcher) start(ctx context.Context, t *target, due *Due, ownTurn boo
 		go func() {
 			defer d.runs.Done()
 			d.runOne(ctx, due, now)
-			d.finished(ctx, due.Routine(), false)
+			d.finished(ctx, due.Hook(), false)
 		}()
 		return nil
 	}
@@ -171,11 +171,11 @@ func (d *Dispatcher) work(ctx context.Context) {
 		sort.SliceStable(d.queue, func(a, b int) bool { return first(d.queue[a], d.queue[b]) })
 		due := d.queue[0]
 		d.queue = d.queue[1:]
-		d.target(due.Routine()).queued = nil
+		d.target(due.Hook()).queued = nil
 		now := d.now()
 		d.mu.Unlock()
 		d.runOne(ctx, due, now)
-		d.finished(ctx, due.Routine(), true)
+		d.finished(ctx, due.Hook(), true)
 	}
 }
 

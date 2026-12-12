@@ -14,7 +14,7 @@ import (
 	"github.com/spf13/cobra"
 )
 
-func routineView(cmd *cobra.Command, a *engine.App, status *runstatus.Status, x *engine.Routine) engine.RoutineView {
+func hookView(cmd *cobra.Command, a *engine.App, status *runstatus.Status, x *engine.Hook) engine.HookView {
 	if _, err := a.RunConfig(x); err != nil && !wantsJSON(cmd) {
 		fmt.Fprintf(cmd.ErrOrStderr(), "warning: %s: %v\n", x.Name(), err)
 	}

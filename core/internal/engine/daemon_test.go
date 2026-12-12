@@ -11,8 +11,8 @@ import (
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/clock"
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/dispatch"
 	"github.com/BorysSerbyn/autonomator/core/internal/filelock"
+	"github.com/BorysSerbyn/autonomator/core/internal/hooks"
 	"github.com/BorysSerbyn/autonomator/core/internal/occurrence"
-	"github.com/BorysSerbyn/autonomator/core/internal/routines"
 	"github.com/BorysSerbyn/autonomator/core/internal/runstatus"
 	"github.com/BorysSerbyn/autonomator/core/internal/secrets"
 )
@@ -29,7 +29,7 @@ func TestWhatTheSchedulerSees(t *testing.T) {
 		"nofolder": "autonomator.schedule: \"20 9 * * 1-5\"\nautonomator.folder: " + filepath.Join(dir, "gone") + "\n",
 		"manual":   "autonomator.effort: low\n",
 	} {
-		writeFile(t, filepath.Join(rd, name, routines.PromptFile), "---\n"+front+"---\nhi")
+		writeFile(t, filepath.Join(rd, name, hooks.PromptFile), "---\n"+front+"---\nhi")
 	}
 	a, err := Load(cfg, nil, secrets.NewMemory())
 	if err != nil {
@@ -82,10 +82,10 @@ func TestStopWaitingInDaemonQueue(t *testing.T) {
 	writePrompt(t, a, "second", "")
 	release := make(chan struct{})
 	defer close(release)
-	hook := func(name string, staleness time.Duration) clock.Routine {
-		return clock.Routine{Name: name, Trigger: occurrence.Trigger{Schedule: "20 9 * * *", Staleness: staleness}, On: true}
+	hook := func(name string, staleness time.Duration) clock.Hook {
+		return clock.Hook{Name: name, Trigger: occurrence.Trigger{Schedule: "20 9 * * *", Staleness: staleness}, On: true}
 	}
-	hooks := []clock.Routine{hook("first", time.Minute), hook("second", time.Hour)}
+	hooks := []clock.Hook{hook("first", time.Minute), hook("second", time.Hour)}
 	now := time.Date(2026, 11, 18, 8, 0, 0, 0, time.Local)
 	d := &dispatch.Dispatcher{Run: func(context.Context, dispatch.Due) { <-release }, Missed: func(dispatch.Due, time.Duration) {},
 		Now: func() time.Time { return now }}

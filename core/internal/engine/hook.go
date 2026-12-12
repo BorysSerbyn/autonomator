@@ -6,18 +6,19 @@ import (
 	"fmt"
 	"io"
 	"os"
+	"path/filepath"
 	"slices"
 	"strings"
 	"time"
 
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/problem"
+	"github.com/BorysSerbyn/autonomator/core/internal/hooks"
 	"github.com/BorysSerbyn/autonomator/core/internal/llm"
 	"github.com/BorysSerbyn/autonomator/core/internal/mcp"
 	"github.com/BorysSerbyn/autonomator/core/internal/occurrence"
 	"github.com/BorysSerbyn/autonomator/core/internal/product"
 	"github.com/BorysSerbyn/autonomator/core/internal/programs"
 	"github.com/BorysSerbyn/autonomator/core/internal/prompts"
-	"github.com/BorysSerbyn/autonomator/core/internal/routines"
 	"github.com/BorysSerbyn/autonomator/core/internal/runstatus"
 	"github.com/BorysSerbyn/autonomator/core/internal/settings"
 	"github.com/BorysSerbyn/autonomator/core/internal/streams"
@@ -41,20 +42,21 @@ type action interface {
 	memories() bool
 	called() string
 	stopGrace() time.Duration
-	describe(a *App, v *RoutineView)
-	inspect(ctx context.Context, a *App, x *Routine, v *RoutineView)
+	describe(a *App, v *HookView)
+	inspect(ctx context.Context, a *App, x *Hook, v *HookView)
 }
 
 var slept = sysenv.Slept
 
-type Routine struct {
-	r       routines.Routine
+type Hook struct {
+	r       hooks.Hook
+	store   *hookStore
 	trigger trigger
 	action  action
 }
 
-func routineOf(r routines.Routine, set *prompts.Set) *Routine {
-	x := &Routine{r: r, trigger: onSchedule{}}
+func hookOf(r hooks.Hook, s *hookStore, set *prompts.Set) *Hook {
+	x := &Hook{r: r, store: s, trigger: onSchedule{}}
 	if r.On != nil {
 		x.trigger = &onEvents{name: r.Name, on: *r.On, batch: r.Batch}
 	}
@@ -62,54 +64,78 @@ func routineOf(r routines.Routine, set *prompts.Set) *Routine {
 		if set == nil {
 			set = &prompts.Set{Partials: map[string]string{}}
 		}
-		x.action = &llmRoutine{p: *r.Prompt, set: set}
+		x.action = &llmRoutine{p: *r.Prompt, set: set, owner: s}
 	} else {
 		x.action = &program{p: *r.Program}
 	}
 	return x
 }
 
-var routineFiles = routines.Files
+type hookStore struct {
+	place
+	programFile string
+	onEvents    bool
+	dataDir     string
+	secret      string
+}
 
-type routineStore struct{ place }
+func (s *hookStore) Files(l Layout) hooks.Store {
+	return hooks.Store{Dir: s.dir(l), Noun: s.noun, ProgramFile: s.programFile, OnEvents: s.onEvents}
+}
 
-func (s *routineStore) load(l Layout) ([]Installation, []Broken, error) {
-	partials, err := prompts.Load(l.Routines())
+func (s *hookStore) Exists(l Layout, name string) bool { return s.Files(l).Exists(name) }
+
+func (s *hookStore) hash(l Layout, name string) (string, error) {
+	if path := s.Files(l).Path(name); filepath.Ext(path) == prompts.Ext {
+		return templates.FileHash(path)
+	}
+	return dirHash(filepath.Join(s.Files(l).Programs(), name))
+}
+
+func (s *hookStore) load(l Layout) ([]Installation, []Broken, error) {
+	partials, err := hooks.Partials(l.Routines())
 	if err != nil {
 		return nil, nil, err
 	}
-	set, err := routines.In(l.Routines()).Load()
-	return folderLoad(set, err, func(r routines.Routine) Installation { return routineOf(r, partials) })
+	set, err := s.Files(l).Load()
+	return folderLoad(set, err, func(r hooks.Hook) Installation { return hookOf(r, s, partials) })
 }
 
-func (s *routineStore) add(a *App, name, from string, replace bool) (string, error) {
-	r, _, err := a.AddRoutine(context.Background(), name, from, replace)
+func (s *hookStore) add(a *App, name, from string, _ bool) (string, error) {
+	r, _, err := a.AddHook(context.Background(), name, from, false)
 	return r.Path, err
 }
 
-func (s *routineStore) remove(l Layout, name string) (string, error) {
-	return routines.In(l.Routines()).Delete(name)
+func (s *hookStore) remove(l Layout, name string) (string, error) { return s.Files(l).Delete(name) }
+
+func (s *hookStore) data(l Layout, name string) string { return l.in(s.dataDir, name) }
+
+func (s *hookStore) secretPrefix() string { return s.secret }
+
+func (s *hookStore) forget(a *App, name string) error { return a.Memories().Forget(name) }
+
+func (s *hookStore) deleted(l Layout, name, path string) string {
+	return fmt.Sprintf("Deleted the %s %s (%s) and its settings (its data folder %s is kept).", s.noun, name, path, s.data(l, name))
 }
 
-func (s *routineStore) data(l Layout, name string) string { return l.RoutineData(name) }
-
-func (s *routineStore) forget(a *App, name string) error { return a.Memories().Forget(name) }
-
-func (s *routineStore) deleted(l Layout, name, path string) string {
-	return fmt.Sprintf("Deleted the routine %s (%s) and its settings (its data folder %s is kept).", name, path, l.RoutineData(name))
+func (s *hookStore) installed(id, name, path string) string {
+	return fmt.Sprintf("Installed %s as the %s %q (%s), paused and not trusted.\n"+
+		"Turn it on (trust it, and what it depends on): "+product.Command+" %s trust %s --resume", id, s.noun, name, path, s.name, name)
 }
 
-func (s *routineStore) installed(id, name, path string) string {
-	return fmt.Sprintf("Installed %s as the routine %q (%s), paused and not trusted.\n"+
-		"Turn it on (trust it, and what it depends on): "+product.Command+" routines trust %s --resume", id, name, path, name)
+func (s *hookStore) installFix(name string) string {
+	return product.Command + " " + s.name + " add " + name + " --from <folder>/" + s.programFile
 }
 
-func (s *routineStore) Read(t *templates.Template, path, text string) error {
-	r, err := routines.Parse(t.Name, path, text)
+func (s *hookStore) Read(t *templates.Template, path, text string) error {
+	r, err := hooks.Parse(t.Name, path, text)
 	if err != nil {
 		return err
 	}
-	if err := routines.RequireOutcome(r); err != nil {
+	if err := hooks.RequireOutcome(r); err != nil {
+		return err
+	}
+	if err := s.Files(Layout{}).Fits(r); err != nil {
 		return err
 	}
 	t.Describe(r.Description)
@@ -125,7 +151,7 @@ func (s *routineStore) Read(t *templates.Template, path, text string) error {
 	return nil
 }
 
-func (s *routineStore) missing(a *App, name string, have []string) error {
+func (s *hookStore) missing(a *App, name string, have []string) error {
 	switch {
 	case Streams.Exists(a.Layout, name):
 		return fmt.Errorf("%s is a stream, not a routine (`%s streams show %s`)", name, product.Command, name)
@@ -137,22 +163,22 @@ func (s *routineStore) missing(a *App, name string, have []string) error {
 	return fmt.Errorf("no routine %q (have: %s)", name, strings.Join(have, ", "))
 }
 
-func (x *Routine) Name() string                 { return x.r.Name }
-func (x *Routine) Path() string                 { return x.r.Path }
-func (x *Routine) Description() string          { return x.r.Description }
-func (x *Routine) Source() string               { return x.r.Source }
-func (x *Routine) Settings() []settings.Setting { return x.r.Settings(x.key("")) }
-func (x *Routine) Store() Store                 { return Routines }
+func (x *Hook) Name() string                 { return x.r.Name }
+func (x *Hook) Path() string                 { return x.r.Path }
+func (x *Hook) Description() string          { return x.r.Description }
+func (x *Hook) Source() string               { return x.r.Source }
+func (x *Hook) Settings() []settings.Setting { return x.r.Settings(x.key("")) }
+func (x *Hook) Store() Store                 { return x.store }
 
-func (x *Routine) secrets() []programs.Secret { return x.action.secrets() }
+func (x *Hook) secrets() []programs.Secret { return x.action.secrets() }
 
-func (x *Routine) Prompt() *prompts.Prompt { p, _ := x.action.prompt(); return p }
+func (x *Hook) Prompt() *prompts.Prompt { p, _ := x.action.prompt(); return p }
 
-func (x *Routine) Program() *programs.Program { return x.action.program() }
+func (x *Hook) Program() *programs.Program { return x.action.program() }
 
-func (x *Routine) key(field string) string { return Routines.Key(x.Name(), field) }
+func (x *Hook) key(field string) string { return x.store.Key(x.Name(), field) }
 
-func (x *Routine) problems(a *App, action []node) (stopping, failing []problem.Problem) {
+func (x *Hook) problems(a *App, action []node) (stopping, failing []problem.Problem) {
 	stopping = x.action.problems(a)
 	if p := conflictIn(action); p != nil {
 		stopping = append(stopping, *p)
@@ -161,25 +187,25 @@ func (x *Routine) problems(a *App, action []node) (stopping, failing []problem.P
 	return append(stopping, more...), failing
 }
 
-func (x *Routine) Dependencies(a *App) Dependencies {
+func (x *Hook) Dependencies(a *App) Dependencies {
 	return append(x.action.dependencies(a), x.trigger.dependencies()...)
 }
 
-func (x *Routine) walk(a *App) (all, action []node) {
+func (x *Hook) walk(a *App) (all, action []node) {
 	return x.Dependencies(a).walk(a), x.action.dependencies(a).walk(a)
 }
 
-func (x *Routine) approval(a *App) (trust.Approval, error) {
+func (x *Hook) approval(a *App) (trust.Approval, error) {
 	ap, err := x.action.approval(a)
 	ap.Trigger = x.trigger.approval()
 	return ap, err
 }
 
-func (x *Routine) WriteWarning(writes []string) string { return x.trigger.writeWarning(writes) }
+func (x *Hook) WriteWarning(writes []string) string { return x.trigger.writeWarning(writes) }
 
-func (x *Routine) Try(a *App) string { return x.trigger.try(a, x.Name()) }
+func (x *Hook) Try(a *App) string { return x.trigger.try(a, x.Name()) }
 
-type RoutineView struct {
+type HookView struct {
 	runstatus.Routine
 	Remote        string                `json:"remote,omitempty"`
 	RemoteState   runstatus.RemoteState `json:"remoteState,omitempty" jsonschema:"enum=connected,enum=unreachable,enum=incompatible"`
@@ -187,7 +213,7 @@ type RoutineView struct {
 	Path          string                `json:"path" desc:"Path is its file in the app's folder: its routine.prompt, or a\nprogram's routine.yaml."`
 	Description   string                `json:"description,omitempty" desc:"Description is what its file says it does."`
 	Source        string                `json:"source,omitempty" desc:"Source is its file as written (show)."`
-	On            *routines.On          `json:"on,omitempty" desc:"On is what it acts on when it runs on events: a stream's events, of one\ntype (or every type), with the type's label as its stream declares it.\nAbsent for one on a schedule (or by hand)."`
+	On            *hooks.On             `json:"on,omitempty" desc:"On is what it acts on when it runs on events: a stream's events, of one\ntype (or every type), with the type's label as its stream declares it.\nAbsent for one on a schedule (or by hand)."`
 	When          string                `json:"when" desc:"When says what sets it off, in words: its schedule (\"At 09:20, Monday\nthrough Friday\"), \"By hand\", or its events (\"When End key pressed (from\nkeys)\")."`
 	EachRunText   string                `json:"eachRunText,omitempty" desc:"EachRunText says EachRun in words."`
 	RateText      string                `json:"rateText,omitempty" desc:"RateText says Rate in words."`
@@ -223,13 +249,13 @@ type RoutineView struct {
 	Warnings      []string              `json:"warnings,omitempty" desc:"Warnings are what to weigh before trusting it (a prompt on events\nwith write tools acts on outside event data), and what couldn't be worked out."`
 }
 
-func (x *Routine) View(a *App, status *runstatus.Status, now time.Time) RoutineView {
+func (x *Hook) View(a *App, status *runstatus.Status, now time.Time) HookView {
 	return x.view(a, a.Assess(x), status, now)
 }
 
-func (x *Routine) view(a *App, rd Readiness, status *runstatus.Status, now time.Time) RoutineView {
+func (x *Hook) view(a *App, rd Readiness, status *runstatus.Status, now time.Time) HookView {
 	st := x.trigger.standing(a, x, rd, now)
-	v := RoutineView{Routine: st.entry.After(status.Entry(x.Name()), true, true, now), Called: x.action.called(), Path: x.Path(),
+	v := HookView{Routine: st.entry.After(status.Entry(x.Name()), true, true, now), Called: x.action.called(), Path: x.Path(),
 		Description: x.Description(), Tools: []string{}, BuiltinTools: []string{}, Dependencies: a.dependencyRows(rd.all, rd.untrusted)}
 	v.Untrusted = rd.untrustedText()
 	v.Trusted = rd.trusted()
@@ -250,11 +276,11 @@ func (x *Routine) view(a *App, rd Readiness, status *runstatus.Status, now time.
 		v.RateText = fmt.Sprintf("At most %d runs an hour", v.Rate)
 	}
 	v.WontRun = wontRun(v.Dependencies)
-	v.Actions = x.actions(v, a.needsTurnOn(x, rd))
+	v.Actions = x.actions(v, rd, a.needsTurnOn(x, rd))
 	return v
 }
 
-func (x *Routine) CheckedView(ctx context.Context, a *App, status *runstatus.Status, now time.Time) RoutineView {
+func (x *Hook) CheckedView(ctx context.Context, a *App, status *runstatus.Status, now time.Time) HookView {
 	rd := a.Assess(x)
 	rd.Check(ctx, a, x)
 	v := x.view(a, rd, status, now)
@@ -262,8 +288,8 @@ func (x *Routine) CheckedView(ctx context.Context, a *App, status *runstatus.Sta
 	return v
 }
 
-func (x *Routine) entry(rd Readiness) runstatus.Routine {
-	e := runstatus.Routine{Name: x.Name(), Enabled: rd.broken || rd.Config.Enabled, TurnOn: rd.onlyTrust()}
+func (x *Hook) entry(rd Readiness) runstatus.Routine {
+	e := runstatus.Routine{Name: x.Name(), Section: x.store.Name(), Enabled: rd.broken || rd.Config.Enabled, TurnOn: rd.onlyTrust()}
 	for _, p := range rd.Problems {
 		e.Problems = append(e.Problems, x.problemOf(p))
 	}
@@ -273,17 +299,18 @@ func (x *Routine) entry(rd Readiness) runstatus.Routine {
 	return e
 }
 
-func (x *Routine) problemOf(p problem.Problem) runstatus.Problem {
+func (x *Hook) problemOf(p problem.Problem) runstatus.Problem {
 	if t := x.trigger.approval(); t != nil && slices.Equal(p.By, []problem.Named{Stream{t.Stream}}) {
 		return runstatus.Problem{Text: t.Stream + " " + p.What, Fix: p.Fix, Stream: t.Stream}
 	}
 	return runstatus.Problem{Text: p.Text(), Fix: p.Fix}
 }
 
-func (x *Routine) actions(v RoutineView, turnOn bool) Actions {
-	name, tree := v.Name, Routines.Name()
+func (x *Hook) actions(v HookView, rd Readiness, turnOn bool) Actions {
+	name, tree := v.Name, x.store.Name()
 	var as Actions
-	x.trigger.actions(&as, name)
+	selfTrusted := !rd.broken && len(rd.self) == 0
+	x.trigger.actions(&as, name, selfTrusted, selfTrusted || !rd.broken && !rd.Config.DryRunsNeedTrust)
 	if v.Running || v.CatchingUp != nil || v.LastRun != nil && v.LastRun.Outcome == runstatus.OutcomeQueued {
 		as.add("stop", "stop", name)
 	}
@@ -307,7 +334,7 @@ func (x *Routine) actions(v RoutineView, turnOn bool) Actions {
 	return as
 }
 
-func (x *Routine) turnOn(a *App) (TurnOn, error) {
+func (x *Hook) turnOn(a *App) (TurnOn, error) {
 	rd := a.Assess(x)
 	if rd.broken {
 		return TurnOn{}, rd.Err()
@@ -315,7 +342,7 @@ func (x *Routine) turnOn(a *App) (TurnOn, error) {
 	return x.trigger.turnOn(a, x, rd), nil
 }
 
-func (a *App) needsTurnOn(x *Routine, rd Readiness) bool {
+func (a *App) needsTurnOn(x *Hook, rd Readiness) bool {
 	return !rd.broken && (!rd.trusted() || x.trigger.turnOn(a, x, rd).Resumes)
 }
 
@@ -326,7 +353,7 @@ type runContext struct {
 	log          io.Writer
 	cfg          RunConfig
 	events       []occurrence.Observed
-	x            *Routine
+	x            *Hook
 	id           string
 	note         func(func(*runstatus.Run))
 	trustCommand string
@@ -341,32 +368,41 @@ type RunResult struct {
 	Line    string
 }
 
-func (a *App) Runnables() ([]*Routine, []Broken, error) {
-	installations, broken, err := a.installed(Routines)
-	out := make([]*Routine, 0, len(installations))
-	for _, x := range installations {
-		out = append(out, x.(*Routine))
+func (a *App) Runnables() ([]*Hook, []Broken, error) {
+	var out []*Hook
+	var broken []Broken
+	for _, s := range []Store{Routines, Hooks} {
+		installations, b, err := a.installed(s)
+		if err != nil {
+			return nil, nil, err
+		}
+		for _, x := range installations {
+			out = append(out, x.(*Hook))
+		}
+		broken = append(broken, b...)
 	}
-	return out, broken, err
+	slices.SortFunc(out, func(x, y *Hook) int { return strings.Compare(x.Name(), y.Name()) })
+	slices.SortFunc(broken, func(x, y Broken) int { return strings.Compare(x.Name, y.Name) })
+	return out, broken, nil
 }
 
-func (a *App) Runnable(name string) (*Routine, error) {
-	x, err := a.find(Routines, name)
+func (a *App) Runnable(name string) (*Hook, error) {
+	x, err := a.find(storeNamed(a.Layout, name), name)
 	if err != nil {
 		return nil, err
 	}
-	return x.(*Routine), nil
+	return x.(*Hook), nil
 }
 
-func (a *App) labeledOn(t *trust.Trigger) *routines.On {
+func (a *App) labeledOn(t *trust.Trigger) *hooks.On {
 	if t == nil {
 		return nil
 	}
-	on := a.LabeledOn(routines.On{Stream: t.Stream, Type: t.Type})
+	on := a.LabeledOn(hooks.On{Stream: t.Stream, Type: t.Type})
 	return &on
 }
 
-func (a *App) LabeledOn(on routines.On) routines.On {
+func (a *App) LabeledOn(on hooks.On) hooks.On {
 	on.Label = ""
 	if on.Type == "" {
 		return on
@@ -377,7 +413,7 @@ func (a *App) LabeledOn(on routines.On) routines.On {
 	return on
 }
 
-func (a *App) CheckOn(on routines.On) error {
+func (a *App) CheckOn(on hooks.On) error {
 	found, err := a.FindStream(on.Stream)
 	if err != nil || on.Type == "" || found.Declares(on.Type) {
 		return nil
@@ -385,35 +421,35 @@ func (a *App) CheckOn(on routines.On) error {
 	return fmt.Errorf("on.type %s isn't one of the events the stream %s prints: it declares %s", on.Type, on.Stream, declaredText(found))
 }
 
-func (a *App) AddRoutine(ctx context.Context, name, from string, replace bool) (r routines.Routine, warning string, err error) {
+func (a *App) AddHook(ctx context.Context, name, from string, replace bool) (r hooks.Hook, warning string, err error) {
 	raw, err := os.ReadFile(from)
 	if err != nil {
 		return r, "", err
 	}
-	return a.writeRoutine(ctx, name, from, raw, replace)
+	return a.writeHook(ctx, name, from, raw, replace)
 }
 
 var ErrFromAFile = errors.New("a program, or a routine on events, is added from its file's path, in a terminal (`" + product.Command + " routines add <name> --from <path>`)")
 
-func (a *App) CreateRoutine(ctx context.Context, name, file, source string, replace bool) (r routines.Routine, warning string, err error) {
+func (a *App) CreateRoutine(ctx context.Context, name, file, source string, replace bool) (r hooks.Hook, warning string, err error) {
 	if replace {
 		if x, err := a.Runnable(name); err == nil && (x.Prompt() == nil || x.On() != nil) {
 			return r, "", fmt.Errorf("%s is %s: it's changed from its file's path, in a terminal (`%s routines update %s --from <path>`)",
 				name, x.trigger.called(x.action.called()), product.Command, name)
 		}
 	}
-	parsed, err := routines.Parse(name, file, source)
+	parsed, err := hooks.Parse(name, file, source)
 	if err != nil {
 		return r, "", err
 	}
 	if parsed.On != nil || parsed.Prompt == nil {
 		return r, "", ErrFromAFile
 	}
-	return a.writeRoutine(ctx, name, routines.PromptFile, []byte(source), replace)
+	return a.writeHook(ctx, name, name+prompts.Ext, []byte(source), replace)
 }
 
-func (a *App) writeRoutine(ctx context.Context, name, from string, raw []byte, replace bool) (r routines.Routine, warning string, err error) {
-	parsed, err := routines.Parse(name, from, string(raw))
+func (a *App) writeHook(ctx context.Context, name, from string, raw []byte, replace bool) (r hooks.Hook, warning string, err error) {
+	parsed, err := hooks.Parse(name, from, string(raw))
 	if err != nil {
 		return r, "", err
 	}
@@ -421,7 +457,7 @@ func (a *App) writeRoutine(ctx context.Context, name, from string, raw []byte, r
 		if p := a.NoModel(); p != nil {
 			return r, "", p.Err()
 		}
-		if warning, err = a.checkTools(ctx, &llmRoutine{p: *p}); err != nil {
+		if warning, err = a.checkTools(ctx, &llmRoutine{p: *p, owner: StoreFor(parsed)}); err != nil {
 			return r, warning, err
 		}
 	}
@@ -430,15 +466,29 @@ func (a *App) writeRoutine(ctx context.Context, name, from string, raw []byte, r
 			return r, warning, err
 		}
 	}
+	s := StoreFor(parsed)
+	if replace {
+		if x, err := a.Runnable(name); err == nil && x.store != s {
+			return r, warning, fmt.Errorf("%s is %s, and this is %s: delete it first, then add this", name,
+				x.trigger.called(x.action.called()), s.Files(a.Layout).Noun)
+		}
+	}
 	if p := parsed.Program; p != nil {
-		if err := a.secretNameFree(Routines, name, p.Secrets); err != nil {
+		if err := a.secretNameFree(s, name, p.Secrets); err != nil {
 			return r, warning, err
 		}
 	}
-	r, err = add(a, Routines, name, parsed.Settings(Routines.Key(name, "")), replace, func() (routines.Routine, error) {
-		return routines.In(a.Layout.Routines()).Write(name, from, raw, replace)
+	r, err = add(a, s, name, parsed.Settings(s.Key(name, "")), replace, func() (hooks.Hook, error) {
+		return s.Files(a.Layout).Write(name, from, raw, replace)
 	})
 	return r, warning, err
+}
+
+func StoreFor(h hooks.Hook) *hookStore {
+	if h.On != nil {
+		return Hooks
+	}
+	return Routines
 }
 
 func declaredText(s streams.Stream) string {
@@ -449,10 +499,17 @@ func declaredText(s streams.Stream) string {
 	return strings.Join(parts, ", ")
 }
 
-func (x *Routine) On() *routines.On {
+func (x *Hook) On() *hooks.On {
 	t := x.trigger.approval()
 	if t == nil {
 		return nil
 	}
-	return &routines.On{Stream: t.Stream, Type: t.Type}
+	return &hooks.On{Stream: t.Stream, Type: t.Type}
+}
+
+func storeNamed(l Layout, name string) *hookStore {
+	if Hooks.Exists(l, name) {
+		return Hooks
+	}
+	return Routines
 }

@@ -50,10 +50,21 @@ type Notification struct {
 	AcknowledgedAt *time.Time `json:"acknowledgedAt,omitempty" desc:"AcknowledgedAt is when I acknowledged it; absent while it waits."`
 }
 
+func (n Notification) Icon() string {
+	switch {
+	case n.Section == "hooks":
+		return "hook"
+	case n.Source == SourceRun:
+		return "routine"
+	}
+	return "system"
+}
+
 func (n Notification) Waiting() bool { return n.Acknowledge && n.AcknowledgedAt == nil }
 
 type ListedNotification struct {
 	Notification
+	Icon    string `json:"icon" jsonschema:"enum=system,enum=routine,enum=hook" desc:"Icon is the icon it's shown with: hook (about a hook, or asked for in\nits run), routine (asked for in a routine's run) or system (the app's\nown)."`
 	Waiting bool   `json:"waiting" desc:"Waiting is true while it waits for me to acknowledge it."`
 	Remote  string `json:"remote,omitempty" desc:"Remote is the remote that made it (\"\": this core's own)."`
 }
@@ -87,7 +98,7 @@ func (f *File) List(filter Filter, limit int) []ListedNotification {
 		if limit > 0 && len(out) == limit {
 			break
 		}
-		out = append(out, ListedNotification{Notification: n, Waiting: n.Waiting()})
+		out = append(out, ListedNotification{Notification: n, Icon: n.Icon(), Waiting: n.Waiting()})
 	}
 	return out
 }

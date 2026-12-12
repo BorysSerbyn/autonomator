@@ -161,6 +161,13 @@ func notificationTargets(a *App, _ secrets.Store) error {
 				if !ok || m["action"] != nil {
 					continue
 				}
+				if m["routine"] != nil {
+					m["section"] = Routines.Name()
+					if m["hook"] == true {
+						m["section"] = Hooks.Name()
+					}
+				}
+				delete(m, "hook")
 				t := runstatus.Target{}
 				t.URL, _ = m["url"].(string)
 				t.Routine, _ = m["routine"].(string)

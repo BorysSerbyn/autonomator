@@ -14,7 +14,7 @@ import (
 	"github.com/BorysSerbyn/autonomator/core/internal/occurrence"
 )
 
-type Routine struct {
+type Hook struct {
 	Name     string
 	Trigger  occurrence.Trigger
 	On       bool
@@ -22,7 +22,7 @@ type Routine struct {
 	Parallel bool
 }
 
-func (h Routine) due(occ occurrence.Actual) dispatch.Due {
+func (h Hook) due(occ occurrence.Actual) dispatch.Due {
 	return dispatch.Due{Occurrence: occ, Staleness: h.Trigger.Staleness, Parallel: h.Parallel, Batch: h.Trigger.Batch}
 }
 
@@ -31,7 +31,7 @@ type Clock struct {
 	Disp      *dispatch.Dispatcher
 }
 
-func (c *Clock) Tick(ctx context.Context, routines []Routine, now time.Time) error {
+func (c *Clock) Tick(ctx context.Context, routines []Hook, now time.Time) error {
 	st, err := load(c.StatePath)
 	if err != nil {
 		return err
@@ -89,7 +89,7 @@ type state struct {
 	On       map[string]*occurrence.Listening `json:"on,omitempty"`
 }
 
-func (st *state) listen(h Routine, now time.Time) {
+func (st *state) listen(h Hook, now time.Time) {
 	l := st.On[h.Name]
 	if l == nil || l.Schedule != h.Trigger.Schedule || h.Keep == 0 {
 		delete(st.On, h.Name)

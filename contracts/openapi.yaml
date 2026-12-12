@@ -75,9 +75,10 @@ components:
       description: Added is one thing installing a template added.
       properties:
         kind:
-          description: Kind is routine, stream or app.
+          description: Kind is routine, hook, stream or app.
           enum:
             - routine
+            - hook
             - stream
             - app
           type: string
@@ -319,6 +320,12 @@ components:
           type: string
         run:
           type: string
+        section:
+          description: 'Section is where Routine is shown: among the routines or the hooks.'
+          enum:
+            - routines
+            - hooks
+          type: string
         stream:
           description: Stream is the stream it's about.
           type: string
@@ -525,7 +532,7 @@ components:
       description: 'Finding is one problem doctor found, with what fixes it: the problem, and what it''s about.'
       properties:
         area:
-          description: 'Area is what it''s about: scheduler, remote, secrets, usage, notifications, routine, app (an external app), run or data (the data folder).'
+          description: 'Area is what it''s about: scheduler, remote, secrets, usage, notifications, routine, hook, app (an external app), run or data (the data folder).'
           enum:
             - scheduler
             - remote
@@ -533,6 +540,7 @@ components:
             - usage
             - notifications
             - routine
+            - hook
             - app
             - run
             - data
@@ -639,6 +647,292 @@ components:
         - name
         - summary
       type: object
+    HookView:
+      additionalProperties: false
+      description: 'RoutineView is a routine: its file, what sets it off, its settings, trust, what it depends on, and how it last went; a trust review adds what trusting it approves.'
+      properties:
+        actions:
+          $ref: '#/components/schemas/Actions'
+          description: |-
+            Actions are what can be done to it now, each with its command: turn-on
+            while turning it on has something to do (it, or what it depends on,
+            isn't trusted, or it's off: a routine paused with a schedule), its
+            review first; pause or resume; run and dry-run (`run --detach`) on a
+            schedule, fire and fire-dry-run (`run`, given --event-json) on events;
+            sign-in for a program's secrets;
+            catch-up and dismiss for gaps. A remote's are those its core takes
+            from here.
+        agentEffort:
+          type: string
+        agentModel:
+          description: |-
+            AgentModel and AgentEffort are the model and effort as the configured
+            backend's agent CLI takes them (claude --model/--effort; codex --model and
+            model_reasoning_effort), worked out by the core so frontends never
+            translate; empty means the CLI's default.
+          type: string
+        batch:
+          description: Batch (a prompt's on events) gives one run every event that waited for it.
+          type: boolean
+        builtinTools:
+          description: BuiltinTools are the agent CLI built-in tools its runs may use.
+          items:
+            type: string
+          type: array
+        called:
+          description: |-
+            Called is what its action is, in a word: prompt or program (for showing;
+            what it can do is its actions).
+          type: string
+        catchUpWindow:
+          description: CatchUpWindow is how far back an occurrence can be a gap (stands-alone only).
+          type: string
+        catchingUp:
+          $ref: '#/components/schemas/RunStatusCatchingUp'
+          description: |-
+            CatchingUp is its catch-up while one runs (`catch-up`); absent
+            otherwise.
+        changes:
+          description: Changes since it was last trusted, in a trust review.
+          items:
+            type: string
+          type: array
+        checkedTools:
+          description: |-
+            CheckedTools are its allowlisted tools with the server offering each and
+            whether it's read-only, in a trust review (absent when its servers
+            couldn't be reached).
+          items:
+            $ref: '#/components/schemas/Tool'
+          type: array
+        dependencies:
+          description: |-
+            Dependencies are everything it depends on, its own and those of what it
+            depends on (its plugins, its stream), each once, as its graph is walked:
+            the stream it listens to, its plugins, apps, permissions and sign-ins.
+          items:
+            $ref: '#/components/schemas/DependencyRow'
+          type: array
+        description:
+          description: Description is what its file says it does.
+          type: string
+        eachRun:
+          description: |-
+            EachRun is how its runs relate: supersedes-previous (a run that works
+            makes earlier failures irrelevant) or stands-alone (each run's result
+            is its own: one that didn't succeed is a gap); absent from an older core.
+          enum:
+            - supersedes-previous
+            - stands-alone
+          type: string
+        eachRunText:
+          description: EachRunText says EachRun in words.
+          type: string
+        effort:
+          description: |-
+            Effort is its effort setting ("default" leaves it to the
+            backend); empty for a program.
+          type: string
+        enabled:
+          type: boolean
+        folder:
+          description: |-
+            Folder is where its runs work (absent: a temporary folder; a
+            program's data folder); frontends can filter by it.
+          type: string
+        gapList:
+          description: |-
+            GapList are its gaps, oldest first (each-run stands-alone, show): each
+            occurrence, why it's a gap, and its run.
+          items:
+            $ref: '#/components/schemas/RunStatusGap'
+          type: array
+        gaps:
+          description: |-
+            Gaps is how many gaps it has (each-run stands-alone), and OldestGap
+            the oldest of them. A health reset doesn't clear them. GapsText says
+            them in words, with the count ("1000+ runs to catch up, the oldest …").
+          type: integer
+        gapsText:
+          type: string
+        health:
+          description: |-
+            Health is the routine's own verdict: error when it makes the app's
+            health error; attention when nothing is wrong but it has gaps; ok
+            while it's enabled and fine; none while it's paused or, after a
+            health reset (with no gaps), until it runs again.
+          enum:
+            - ok
+            - error
+            - attention
+            - none
+          type: string
+        healthResetAt:
+          description: |-
+            HealthResetAt is when the scheduler last found that a permission it
+            needs changed (its state, or which ones it needs): a run that started
+            before then no longer counts toward its health, which is none until it
+            runs again. Its runs stay in history as they were.
+          format: date-time
+          type: string
+        lastRun:
+          $ref: '#/components/schemas/RunStatusRun'
+          description: LastRun is its latest run.
+        model:
+          description: 'Model is its model as written in its file (empty: the backend''s default).'
+          type: string
+        name:
+          type: string
+        nextRunAt:
+          description: |-
+            NextRunAt is the next occurrence the scheduler will handle (enabled, scheduled
+            routines only). The scheduler moves it forward as soon as it picks an occurrence
+            up, so one more than SchedulerGrace in the past means it didn't.
+          format: date-time
+          type: string
+        oldestGap:
+          $ref: '#/components/schemas/RunStatusGap'
+        "on":
+          $ref: '#/components/schemas/On'
+          description: |-
+            On is what it acts on when it runs on events: a stream's events, of one
+            type (or every type), with the type's label as its stream declares it.
+            Absent for one on a schedule (or by hand).
+        path:
+          description: |-
+            Path is its file in the app's folder: its routine.prompt, or a
+            program's routine.yaml.
+          type: string
+        plugins:
+          description: Plugins are its settings for the plugins that read them, in a trust review.
+          type: object
+        problems:
+          description: |-
+            Problems are why it can't run, or what would fail when it runs (its
+            file or settings broken, it or what it depends on not trusted, a
+            sign-in missing, its stream failing, ...): current state, gone as
+            soon as each is fixed.
+          items:
+            $ref: '#/components/schemas/RunStatusProblem'
+          type: array
+        program:
+          $ref: '#/components/schemas/ProgramView'
+          description: 'Program is a program''s own: what runs and with what (by checksum).'
+        rate:
+          description: Rate is how many runs one on events may start in any hour.
+          type: integer
+        rateText:
+          description: RateText says Rate in words.
+          type: string
+        remote:
+          type: string
+        remoteState:
+          enum:
+            - connected
+            - unreachable
+            - incompatible
+          type: string
+        resumed:
+          description: Resumed is true when trusting with --resume turned it on.
+          type: boolean
+        running:
+          description: |-
+            Running is true while a run of it is going (not stuck): frontends
+            pulse its dot.
+          type: boolean
+        schedule:
+          description: Schedule is its cron schedule; absent for one on events or run only by hand.
+          type: string
+        scheduleText:
+          description: ScheduleText is the schedule in plain words ("At 09:20, Monday through Friday").
+          type: string
+        section:
+          description: |-
+            Section is where it's shown: routines (on a schedule, or by hand) or
+            hooks (on a stream's events).
+          enum:
+            - routines
+            - hooks
+          type: string
+        session:
+          description: |-
+            Session is "save" when runs keep their agent CLI session, else
+            "discard"; empty for a program.
+          type: string
+        source:
+          description: Source is its file as written (show).
+          type: string
+        staleness:
+          type: string
+        stalenessText:
+          description: StalenessText says Staleness in words.
+          type: string
+        stream:
+          description: Stream is the stream it listens to (on events).
+          type: string
+        summary:
+          description: |-
+            Summary is its state in a few words ("Next: tomorrow 09:20", "standup
+            failed", "Paused"), for frontends to show as is.
+          type: string
+        timeout:
+          type: string
+        tools:
+          items:
+            type: string
+          type: array
+        toolsError:
+          description: |-
+            ToolsError says why its tools couldn't be checked (e.g. a server needs
+            a sign-in).
+          type: string
+        trusted:
+          description: |-
+            Trusted is whether it may run for real: what it can reach is what I
+            trusted, and so is each app or stream it depends on; Untrusted says
+            why not.
+          type: boolean
+        turnOn:
+          description: |-
+            TurnOn is true when all that keeps it from running is that it, or what
+            it depends on, isn't trusted: turning it on fixes it, setup lists it,
+            and it's no reason of its own (setup's reason covers it).
+          type: boolean
+        untrusted:
+          type: string
+        warnings:
+          description: |-
+            Warnings are what to weigh before trusting it (a prompt on events
+            with write tools acts on outside event data), and what couldn't be worked out.
+          items:
+            type: string
+          type: array
+        when:
+          description: |-
+            When says what sets it off, in words: its schedule ("At 09:20, Monday
+            through Friday"), "By hand", or its events ("When End key pressed (from
+            keys)").
+          type: string
+        wontRun:
+          description: |-
+            WontRun says, while a permission it needs isn't allowed, that it won't
+            run until it is.
+          type: string
+      required:
+        - name
+        - section
+        - enabled
+        - called
+        - path
+        - when
+        - tools
+        - builtinTools
+        - timeout
+        - effort
+        - session
+        - trusted
+        - dependencies
+      type: object
     InstallOutput:
       additionalProperties: false
       description: InstallOutput is `templates install --json`.
@@ -651,9 +945,10 @@ components:
             $ref: '#/components/schemas/AddedWithTemplate'
           type: array
         kind:
-          description: 'Kind is what it installed: a routine, a stream or an app.'
+          description: 'Kind is what it installed: a routine, a hook, a stream or an app.'
           enum:
             - routine
+            - hook
             - stream
             - app
           type: string
@@ -720,6 +1015,16 @@ components:
             Gaps is true, with show-run, when it's about its gaps: show its window
             on them.
           type: boolean
+        icon:
+          description: |-
+            Icon is the icon it's shown with: hook (about a hook, or asked for in
+            its run), routine (asked for in a routine's run) or system (the app's
+            own).
+          enum:
+            - system
+            - routine
+            - hook
+          type: string
         id:
           type: string
         remote:
@@ -729,6 +1034,12 @@ components:
           description: Routine and Run (a history ID, as `runs show` takes it) are what it's about.
           type: string
         run:
+          type: string
+        section:
+          description: 'Section is where Routine is shown: among the routines or the hooks.'
+          enum:
+            - routines
+            - hooks
           type: string
         source:
           description: |-
@@ -761,6 +1072,7 @@ components:
         - source
         - title
         - action
+        - icon
         - waiting
       type: object
     LogFile:
@@ -997,6 +1309,12 @@ components:
           type: string
         run:
           type: string
+        section:
+          description: 'Section is where Routine is shown: among the routines or the hooks.'
+          enum:
+            - routines
+            - hooks
+          type: string
         source:
           description: |-
             Source is "system" (the app's own: a routine or stream that turned
@@ -1064,6 +1382,7 @@ components:
         kind:
           enum:
             - routine
+            - hook
             - stream
             - app
           type: string
@@ -1133,6 +1452,8 @@ components:
           type: string
         history:
           type: string
+        hooks:
+          type: string
         mcpChanges:
           description: MCPChanges logs every side-effecting call made through `mcp serve`.
           type: string
@@ -1141,8 +1462,9 @@ components:
           type: string
         routines:
           description: |-
-            Routines and Streams are the routines' and streams' folders: a folder
-            for each, the app's copy of what was added.
+            Routines, Hooks and Streams are the routines', hooks' and streams'
+            folders, the app's copy of what was added: a routine's or hook's prompt
+            in its prompts folder, a program in its programs folder.
           type: string
         runStatus:
           type: string
@@ -1155,6 +1477,7 @@ components:
         - config
         - data
         - routines
+        - hooks
         - runStatus
         - history
         - notifications
@@ -1689,283 +2012,6 @@ components:
         - body
         - opened
       type: object
-    RoutineView:
-      additionalProperties: false
-      description: 'RoutineView is a routine: its file, what sets it off, its settings, trust, what it depends on, and how it last went; a trust review adds what trusting it approves.'
-      properties:
-        actions:
-          $ref: '#/components/schemas/Actions'
-          description: |-
-            Actions are what can be done to it now, each with its command: turn-on
-            while turning it on has something to do (it, or what it depends on,
-            isn't trusted, or it's off: a routine paused with a schedule), its
-            review first; pause or resume; run and dry-run (`run --detach`) on a
-            schedule, fire and fire-dry-run (`run`, given --event-json) on events;
-            sign-in for a program's secrets;
-            catch-up and dismiss for gaps. A remote's are those its core takes
-            from here.
-        agentEffort:
-          type: string
-        agentModel:
-          description: |-
-            AgentModel and AgentEffort are the model and effort as the configured
-            backend's agent CLI takes them (claude --model/--effort; codex --model and
-            model_reasoning_effort), worked out by the core so frontends never
-            translate; empty means the CLI's default.
-          type: string
-        batch:
-          description: Batch (a prompt's on events) gives one run every event that waited for it.
-          type: boolean
-        builtinTools:
-          description: BuiltinTools are the agent CLI built-in tools its runs may use.
-          items:
-            type: string
-          type: array
-        called:
-          description: |-
-            Called is what its action is, in a word: prompt or program (for showing;
-            what it can do is its actions).
-          type: string
-        catchUpWindow:
-          description: CatchUpWindow is how far back an occurrence can be a gap (stands-alone only).
-          type: string
-        catchingUp:
-          $ref: '#/components/schemas/RunStatusCatchingUp'
-          description: |-
-            CatchingUp is its catch-up while one runs (`catch-up`); absent
-            otherwise.
-        changes:
-          description: Changes since it was last trusted, in a trust review.
-          items:
-            type: string
-          type: array
-        checkedTools:
-          description: |-
-            CheckedTools are its allowlisted tools with the server offering each and
-            whether it's read-only, in a trust review (absent when its servers
-            couldn't be reached).
-          items:
-            $ref: '#/components/schemas/Tool'
-          type: array
-        dependencies:
-          description: |-
-            Dependencies are everything it depends on, its own and those of what it
-            depends on (its plugins, its stream), each once, as its graph is walked:
-            the stream it listens to, its plugins, apps, permissions and sign-ins.
-          items:
-            $ref: '#/components/schemas/DependencyRow'
-          type: array
-        description:
-          description: Description is what its file says it does.
-          type: string
-        eachRun:
-          description: |-
-            EachRun is how its runs relate: supersedes-previous (a run that works
-            makes earlier failures irrelevant) or stands-alone (each run's result
-            is its own: one that didn't succeed is a gap); absent from an older core.
-          enum:
-            - supersedes-previous
-            - stands-alone
-          type: string
-        eachRunText:
-          description: EachRunText says EachRun in words.
-          type: string
-        effort:
-          description: |-
-            Effort is its effort setting ("default" leaves it to the
-            backend); empty for a program.
-          type: string
-        enabled:
-          type: boolean
-        folder:
-          description: |-
-            Folder is where its runs work (absent: a temporary folder; a
-            program's data folder); frontends can filter by it.
-          type: string
-        gapList:
-          description: |-
-            GapList are its gaps, oldest first (each-run stands-alone, show): each
-            occurrence, why it's a gap, and its run.
-          items:
-            $ref: '#/components/schemas/RunStatusGap'
-          type: array
-        gaps:
-          description: |-
-            Gaps is how many gaps it has (each-run stands-alone), and OldestGap
-            the oldest of them. A health reset doesn't clear them. GapsText says
-            them in words, with the count ("1000+ runs to catch up, the oldest …").
-          type: integer
-        gapsText:
-          type: string
-        health:
-          description: |-
-            Health is the routine's own verdict: error when it makes the app's
-            health error; attention when nothing is wrong but it has gaps; ok
-            while it's enabled and fine; none while it's paused or, after a
-            health reset (with no gaps), until it runs again.
-          enum:
-            - ok
-            - error
-            - attention
-            - none
-          type: string
-        healthResetAt:
-          description: |-
-            HealthResetAt is when the scheduler last found that a permission it
-            needs changed (its state, or which ones it needs): a run that started
-            before then no longer counts toward its health, which is none until it
-            runs again. Its runs stay in history as they were.
-          format: date-time
-          type: string
-        lastRun:
-          $ref: '#/components/schemas/RunStatusRun'
-          description: LastRun is its latest run.
-        model:
-          description: 'Model is its model as written in its file (empty: the backend''s default).'
-          type: string
-        name:
-          type: string
-        nextRunAt:
-          description: |-
-            NextRunAt is the next occurrence the scheduler will handle (enabled, scheduled
-            routines only). The scheduler moves it forward as soon as it picks an occurrence
-            up, so one more than SchedulerGrace in the past means it didn't.
-          format: date-time
-          type: string
-        oldestGap:
-          $ref: '#/components/schemas/RunStatusGap'
-        "on":
-          $ref: '#/components/schemas/On'
-          description: |-
-            On is what it acts on when it runs on events: a stream's events, of one
-            type (or every type), with the type's label as its stream declares it.
-            Absent for one on a schedule (or by hand).
-        path:
-          description: |-
-            Path is its file in the app's folder: its routine.prompt, or a
-            program's routine.yaml.
-          type: string
-        plugins:
-          description: Plugins are its settings for the plugins that read them, in a trust review.
-          type: object
-        problems:
-          description: |-
-            Problems are why it can't run, or what would fail when it runs (its
-            file or settings broken, it or what it depends on not trusted, a
-            sign-in missing, its stream failing, ...): current state, gone as
-            soon as each is fixed.
-          items:
-            $ref: '#/components/schemas/RunStatusProblem'
-          type: array
-        program:
-          $ref: '#/components/schemas/ProgramView'
-          description: 'Program is a program''s own: what runs and with what (by checksum).'
-        rate:
-          description: Rate is how many runs one on events may start in any hour.
-          type: integer
-        rateText:
-          description: RateText says Rate in words.
-          type: string
-        remote:
-          type: string
-        remoteState:
-          enum:
-            - connected
-            - unreachable
-            - incompatible
-          type: string
-        resumed:
-          description: Resumed is true when trusting with --resume turned it on.
-          type: boolean
-        running:
-          description: |-
-            Running is true while a run of it is going (not stuck): frontends
-            pulse its dot.
-          type: boolean
-        schedule:
-          description: Schedule is its cron schedule; absent for one on events or run only by hand.
-          type: string
-        scheduleText:
-          description: ScheduleText is the schedule in plain words ("At 09:20, Monday through Friday").
-          type: string
-        session:
-          description: |-
-            Session is "save" when runs keep their agent CLI session, else
-            "discard"; empty for a program.
-          type: string
-        source:
-          description: Source is its file as written (show).
-          type: string
-        staleness:
-          type: string
-        stalenessText:
-          description: StalenessText says Staleness in words.
-          type: string
-        stream:
-          description: Stream is the stream it listens to (on events).
-          type: string
-        summary:
-          description: |-
-            Summary is its state in a few words ("Next: tomorrow 09:20", "standup
-            failed", "Paused"), for frontends to show as is.
-          type: string
-        timeout:
-          type: string
-        tools:
-          items:
-            type: string
-          type: array
-        toolsError:
-          description: |-
-            ToolsError says why its tools couldn't be checked (e.g. a server needs
-            a sign-in).
-          type: string
-        trusted:
-          description: |-
-            Trusted is whether it may run for real: what it can reach is what I
-            trusted, and so is each app or stream it depends on; Untrusted says
-            why not.
-          type: boolean
-        turnOn:
-          description: |-
-            TurnOn is true when all that keeps it from running is that it, or what
-            it depends on, isn't trusted: turning it on fixes it, setup lists it,
-            and it's no reason of its own (setup's reason covers it).
-          type: boolean
-        untrusted:
-          type: string
-        warnings:
-          description: |-
-            Warnings are what to weigh before trusting it (a prompt on events
-            with write tools acts on outside event data), and what couldn't be worked out.
-          items:
-            type: string
-          type: array
-        when:
-          description: |-
-            When says what sets it off, in words: its schedule ("At 09:20, Monday
-            through Friday"), "By hand", or its events ("When End key pressed (from
-            keys)").
-          type: string
-        wontRun:
-          description: |-
-            WontRun says, while a permission it needs isn't allowed, that it won't
-            run until it is.
-          type: string
-      required:
-        - name
-        - enabled
-        - called
-        - path
-        - when
-        - tools
-        - builtinTools
-        - timeout
-        - effort
-        - session
-        - trusted
-        - dependencies
-      type: object
     RunOutput:
       additionalProperties: false
       description: 'RunOutput is `run --json`: how the run went.'
@@ -2319,6 +2365,14 @@ components:
             Running is true while a run of it is going (not stuck): frontends
             pulse its dot.
           type: boolean
+        section:
+          description: |-
+            Section is where it's shown: routines (on a schedule, or by hand) or
+            hooks (on a stream's events).
+          enum:
+            - routines
+            - hooks
+          type: string
         stream:
           description: Stream is the stream it listens to (on events).
           type: string
@@ -2335,6 +2389,7 @@ components:
           type: boolean
       required:
         - name
+        - section
         - enabled
       type: object
     RunStatusGap:
@@ -2459,6 +2514,12 @@ components:
           description: Routine and Run (a history ID, as `runs show` takes it) are what it's about.
           type: string
         run:
+          type: string
+        section:
+          description: 'Section is where Routine is shown: among the routines or the hooks.'
+          enum:
+            - routines
+            - hooks
           type: string
         stream:
           description: Stream is the stream it's about.
@@ -3000,6 +3061,14 @@ components:
             step whose plugin needs it, e.g. creating a Slack app): numbered steps
             to show, and have done, first. `auth login` shows them too.
           type: string
+        section:
+          description: |-
+            Section is where Subject is shown when it's a routine or a hook
+            (routine, turn-on): among the routines or the hooks.
+          enum:
+            - routines
+            - hooks
+          type: string
         setting:
           description: |-
             Setting is the setting the step chooses, for frontends to show and set
@@ -3024,7 +3093,9 @@ components:
             words for me.
           type: string
         step:
-          description: Step is what it sets up.
+          description: |-
+            Step is what it sets up (data: the data folder couldn't be
+            converted from an earlier version).
           enum:
             - templates
             - backend
@@ -3035,6 +3106,7 @@ components:
             - mcp
             - app
             - permission
+            - data
           type: string
         subject:
           description: |-
@@ -3144,22 +3216,22 @@ components:
       additionalProperties: false
       description: StreamEvent is an event a stream declares, with the routines that act on it.
       properties:
-        label:
-          description: Label is what it means, in words ("End key pressed").
-          type: string
-        routines:
+        hooks:
           description: |-
-            Routines are the routines that act on it: those listening for its type,
+            Hooks are the hooks that act on it: those listening for its type,
             and those listening for every type.
           items:
             type: string
           type: array
+        label:
+          description: Label is what it means, in words ("End key pressed").
+          type: string
         type:
           type: string
       required:
         - type
         - label
-        - routines
+        - hooks
       type: object
     StreamView:
       additionalProperties: false
@@ -3368,9 +3440,10 @@ components:
             from, when it was installed from it and the template says one.
           type: string
         kind:
-          description: 'Kind is what installing it adds: a routine, a stream or an app.'
+          description: 'Kind is what installing it adds: a routine, a hook, a stream or an app.'
           enum:
             - routine
+            - hook
             - stream
             - app
           type: string
@@ -3455,6 +3528,7 @@ components:
         kind:
           enum:
             - routine
+            - hook
             - stream
             - app
           type: string

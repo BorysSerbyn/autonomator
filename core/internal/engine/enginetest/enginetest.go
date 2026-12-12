@@ -11,12 +11,12 @@ import (
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/clock"
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/dispatch"
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/update"
+	"github.com/BorysSerbyn/autonomator/core/internal/hooks"
 	"github.com/BorysSerbyn/autonomator/core/internal/llm"
 	"github.com/BorysSerbyn/autonomator/core/internal/llm/claudecode"
 	"github.com/BorysSerbyn/autonomator/core/internal/llm/registry"
 	"github.com/BorysSerbyn/autonomator/core/internal/occurrence"
 	"github.com/BorysSerbyn/autonomator/core/internal/programs"
-	"github.com/BorysSerbyn/autonomator/core/internal/routines"
 	"github.com/BorysSerbyn/autonomator/core/internal/runstatus"
 	"github.com/BorysSerbyn/autonomator/core/internal/secrets"
 	"github.com/BorysSerbyn/autonomator/core/internal/settings"
@@ -117,7 +117,7 @@ func Fixture(t *testing.T, routinesByConcurrency map[string]string, gates map[st
 	t.Helper()
 	cfg := filepath.Join(t.TempDir(), "config.yaml")
 	Set(t, cfg, "llm.backend", "claude-code")
-	dir := routines.Dir(filepath.Dir(cfg))
+	dir := engine.LayoutOf(cfg).Routines()
 	for name, conc := range routinesByConcurrency {
 		WritePrompt(t, dir, name, "---\nautonomator.outcome: {done: It went., nothingToDo: []}\nautonomator.concurrency: "+conc+"\n---\nGo. {{> memories}}\n")
 	}
@@ -167,11 +167,11 @@ func WaitRun(t *testing.T, a *engine.App, name, what string, done func(runstatus
 
 func WritePrompt(t *testing.T, routinesDir, name, src string) string {
 	t.Helper()
-	dir := filepath.Join(routinesDir, name)
+	dir := filepath.Join(routinesDir, "prompts")
 	if err := os.MkdirAll(dir, 0o700); err != nil {
 		t.Fatal(err)
 	}
-	path := filepath.Join(dir, routines.PromptFile)
+	path := filepath.Join(dir, name+".prompt")
 	if err := os.WriteFile(path, []byte(src), 0o600); err != nil {
 		t.Fatal(err)
 	}
@@ -189,7 +189,7 @@ func AddProgram(t *testing.T, a *engine.App, name, desc, body string, trusted bo
 	if err := os.WriteFile(filepath.Join(src, "prog"), []byte("#!/bin/sh\n"+body), 0o755); err != nil {
 		t.Fatal(err)
 	}
-	path := filepath.Join(src, routines.DescriptionFile)
+	path := filepath.Join(src, hooks.RoutineFile)
 	if err := os.WriteFile(path, []byte(desc), 0o600); err != nil {
 		t.Fatal(err)
 	}
@@ -232,7 +232,7 @@ func AddStream(t *testing.T, a *engine.App, name, desc, body string, trusted boo
 	return w
 }
 
-func AddRoutine(t *testing.T, a *engine.App, name, file, source, body string, trusted bool) routines.Routine {
+func AddHook(t *testing.T, a *engine.App, name, file, source, body string, trusted bool) hooks.Hook {
 	t.Helper()
 	src := t.TempDir()
 	if body != "" {
@@ -247,9 +247,9 @@ func AddRoutine(t *testing.T, a *engine.App, name, file, source, body string, tr
 	return addFrom(t, a, name, path, trusted)
 }
 
-func addFrom(t *testing.T, a *engine.App, name, path string, trusted bool) routines.Routine {
+func addFrom(t *testing.T, a *engine.App, name, path string, trusted bool) hooks.Hook {
 	t.Helper()
-	h, err := routines.In(a.Layout.Routines()).Add(name, path, false)
+	h, err := storeOf(t, path).Files(a.Layout).Add(name, path, false)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -265,7 +265,7 @@ func addFrom(t *testing.T, a *engine.App, name, path string, trusted bool) routi
 	return h
 }
 
-func UpdateRoutine(t *testing.T, a *engine.App, name, file, source, body string) {
+func UpdateHook(t *testing.T, a *engine.App, name, file, source, body string) {
 	t.Helper()
 	src := t.TempDir()
 	if body != "" {
@@ -277,7 +277,7 @@ func UpdateRoutine(t *testing.T, a *engine.App, name, file, source, body string)
 	if err := os.WriteFile(path, []byte(source), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := routines.In(a.Layout.Routines()).Add(name, path, true); err != nil {
+	if _, err := storeOf(t, path).Files(a.Layout).Add(name, path, true); err != nil {
 		t.Fatal(err)
 	}
 }
@@ -300,8 +300,23 @@ func UpdateStream(t *testing.T, a *engine.App, name, desc, body string) {
 func TurnOn(t *testing.T, a *engine.App, name, schedule string, since time.Time) {
 	t.Helper()
 	c := &clock.Clock{StatePath: a.Layout.SchedulerState(), Disp: &dispatch.Dispatcher{Run: func(context.Context, dispatch.Due) {}, Missed: func(dispatch.Due, time.Duration) {}}}
-	h := clock.Routine{Name: name, Trigger: occurrence.Trigger{Schedule: occurrence.Schedule(schedule)}, On: true, Keep: 14 * 24 * time.Hour}
-	if err := c.Tick(context.Background(), []clock.Routine{h}, since); err != nil {
+	h := clock.Hook{Name: name, Trigger: occurrence.Trigger{Schedule: occurrence.Schedule(schedule)}, On: true, Keep: 14 * 24 * time.Hour}
+	if err := c.Tick(context.Background(), []clock.Hook{h}, since); err != nil {
 		t.Fatal(err)
 	}
+}
+
+func storeOf(t *testing.T, path string) interface {
+	Files(engine.Layout) hooks.Store
+} {
+	t.Helper()
+	raw, err := os.ReadFile(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	h, err := hooks.Parse("x", path, string(raw))
+	if err != nil {
+		t.Fatal(err)
+	}
+	return engine.StoreFor(h)
 }

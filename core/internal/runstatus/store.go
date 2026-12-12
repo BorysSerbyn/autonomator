@@ -371,7 +371,7 @@ func gapsReason(r Routine) Reason {
 	if text == "" {
 		return Reason{}
 	}
-	return Reason{Target: Target{Routine: r.Name, Run: r.OldestGap.Run, Gaps: true}.Aimed(""), Health: HealthAttention, Text: r.Name + ": " + text}
+	return Reason{Target: Target{Routine: r.Name, Section: r.Section, Run: r.OldestGap.Run, Gaps: true}.Aimed(""), Health: HealthAttention, Text: r.Name + ": " + text}
 }
 
 func When(t, now time.Time) string { return when(t, now) }
@@ -412,7 +412,7 @@ func stuck(run Run, now time.Time) bool {
 }
 
 func whyUnhealthy(r Routine, now time.Time) Reason {
-	why := Reason{Target: Target{Routine: r.Name}.Aimed(""), Health: HealthError}
+	why := Reason{Target: Target{Routine: r.Name, Section: r.Section}.Aimed(""), Health: HealthError}
 	if len(r.Problems) > 0 {
 		why.Text, why.Detail = r.Name+" can't run", texts(r.Problems)
 		return why

@@ -13,7 +13,8 @@ import (
 type PathsOutput struct {
 	Config        string `json:"config"`
 	Data          string `json:"data"`
-	Routines      string `json:"routines" desc:"Routines and Streams are the routines' and streams' folders: a folder\nfor each, the app's copy of what was added."`
+	Routines      string `json:"routines" desc:"Routines, Hooks and Streams are the routines', hooks' and streams'\nfolders, the app's copy of what was added: a routine's or hook's prompt\nin its prompts folder, a program in its programs folder."`
+	Hooks         string `json:"hooks"`
 	Streams       string `json:"streams,omitempty"`
 	RunStatus     string `json:"runStatus"`
 	History       string `json:"history"`
@@ -25,7 +26,7 @@ type PathsOutput struct {
 
 func pathsOf(l engine.Layout) PathsOutput {
 	p := PathsOutput{
-		Config: l.Config(), Data: l.Data(), Routines: l.Routines(), Streams: l.Streams(), RunStatus: l.RunStatus(),
+		Config: l.Config(), Data: l.Data(), Routines: l.Routines(), Hooks: l.Hooks(), Streams: l.Streams(), RunStatus: l.RunStatus(),
 		History: l.History(), Notifications: l.Notifications(), MCPChanges: l.MCPChanges(),
 		FrontendLog: l.FrontendLog(),
 	}

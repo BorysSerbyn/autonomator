@@ -76,7 +76,7 @@ func TestAnInstallFromAnEarlierVersionKeepsWorking(t *testing.T) {
 	if len(listed) != 1 || listed[0].Mode != "live" || listed[0].Enabled || !listed[0].Trusted || listed[0].LastEventAt == nil || !listed[0].Program.Secrets[0].Stored {
 		t.Fatalf("the stream from before: %+v", listed)
 	}
-	if hook := cliJSON[engine.RoutineView](t, cfg, "routines", "show", "open"); hook.On.Stream != "cal" || !hook.Trusted || !rowsCalled(hook.Dependencies, "stream")[0].Stream.Trusted {
+	if hook := cliJSON[engine.HookView](t, cfg, "routines", "show", "open"); hook.On.Stream != "cal" || !hook.Trusted || !rowsCalled(hook.Dependencies, "stream")[0].Stream.Trusted {
 		t.Fatalf("the hook from before: %+v", hook)
 	}
 	if click := cliJSON[engine.ClickOutput](t, cfg, "notifications", "open", "n1"); click.Action != "show-stream" || click.Stream != "cal" {

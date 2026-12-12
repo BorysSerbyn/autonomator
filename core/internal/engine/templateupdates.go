@@ -15,7 +15,6 @@ import (
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/installs"
 	"github.com/BorysSerbyn/autonomator/core/internal/product"
 	"github.com/BorysSerbyn/autonomator/core/internal/prompts"
-	"github.com/BorysSerbyn/autonomator/core/internal/routines"
 	"github.com/BorysSerbyn/autonomator/core/internal/settings"
 	"github.com/BorysSerbyn/autonomator/core/internal/templates"
 )
@@ -28,7 +27,7 @@ const (
 
 type TemplateUpdate struct {
 	Name             string   `json:"name" desc:"Name is what it's installed as, Kind what it is."`
-	Kind             string   `json:"kind" jsonschema:"enum=routine,enum=stream,enum=app"`
+	Kind             string   `json:"kind" jsonschema:"enum=routine,enum=hook,enum=stream,enum=app"`
 	Template         string   `json:"template" desc:"Template is the template's ID; InstalledVersion the version it was\ninstalled at and Version the template's now (\"\" for none), Changes\nwhat the template says changed."`
 	InstalledVersion string   `json:"installedVersion,omitempty"`
 	Version          string   `json:"version,omitempty"`
@@ -41,7 +40,7 @@ type TemplateUpdate struct {
 
 type Overridden struct {
 	Name    string `json:"name"`
-	Kind    string `json:"kind" jsonschema:"enum=routine,enum=stream,enum=app"`
+	Kind    string `json:"kind" jsonschema:"enum=routine,enum=hook,enum=stream,enum=app"`
 	Version string `json:"version,omitempty"`
 	Trusted bool   `json:"trusted" desc:"Trusted is whether it's trusted now: kept when it was before."`
 }
@@ -88,7 +87,7 @@ func (a *App) installedHash(name string) (string, error) {
 	if s == nil {
 		return "", fmt.Errorf("nothing named %q is installed", name)
 	}
-	return dirHash(s.folder(a.Layout, name))
+	return s.hash(a.Layout, name)
 }
 
 func dirHash(dir string) (string, error) {
@@ -212,7 +211,7 @@ func (a *App) sameAsTemplate(t templates.Template, name, cur string) (bool, erro
 }
 
 func (a *App) sameButVersion(t templates.Template, name string) bool {
-	mine, err := os.ReadFile(filepath.Join(Routines.folder(a.Layout, name), routines.PromptFile))
+	mine, err := os.ReadFile(Routines.Files(a.Layout).Path(name))
 	if err != nil {
 		return false
 	}
@@ -465,7 +464,7 @@ func (a *App) replaceFrom(ctx context.Context, name string, t templates.Template
 	if !t.Folder() {
 		src, err := os.ReadFile(t.Path)
 		if err == nil {
-			_, err = routines.In(a.Layout.Routines()).Write(name, routines.PromptFile, src, true)
+			_, err = Routines.Files(a.Layout).Write(name, name+prompts.Ext, src, true)
 		}
 		return err
 	}

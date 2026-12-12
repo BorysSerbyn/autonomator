@@ -16,9 +16,9 @@ import (
 	"github.com/BorysSerbyn/autonomator/core/internal/engine"
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/enginetest"
 	"github.com/BorysSerbyn/autonomator/core/internal/history"
+	"github.com/BorysSerbyn/autonomator/core/internal/hooks"
 	"github.com/BorysSerbyn/autonomator/core/internal/notifications"
 	"github.com/BorysSerbyn/autonomator/core/internal/occurrence"
-	"github.com/BorysSerbyn/autonomator/core/internal/routines"
 	"github.com/BorysSerbyn/autonomator/core/internal/runstatus"
 )
 
@@ -111,10 +111,10 @@ func TestProgramTrust(t *testing.T) {
 		t.Fatal("a changed executable ran")
 	}
 	enginetest.AddProgram(t, a, "other", "executable: ./prog\nwrites: false\n", "true\n", true)
-	src := filepath.Join(t.TempDir(), routines.DescriptionFile)
+	src := filepath.Join(t.TempDir(), hooks.DescriptionFile)
 	_ = os.WriteFile(filepath.Join(filepath.Dir(src), "prog"), []byte("#!/bin/sh\ntrue\n"), 0o755)
 	_ = os.WriteFile(src, []byte("executable: ./prog\nwrites: true\n"), 0o600)
-	if _, err := routines.In(a.Layout.Routines()).Add("other", src, true); err != nil {
+	if _, err := hooks.In(a.Layout.Routines()).Add("other", src, true); err != nil {
 		t.Fatal(err)
 	}
 	y, _ := a.Runnable("other")

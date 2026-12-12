@@ -7,57 +7,59 @@ import (
 	"path/filepath"
 	"strings"
 
-	"go.yaml.in/yaml/v3"
-
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/installs"
+	"github.com/BorysSerbyn/autonomator/core/internal/hooks"
 	"github.com/BorysSerbyn/autonomator/core/internal/prompts"
-	"github.com/BorysSerbyn/autonomator/core/internal/routines"
 	"github.com/BorysSerbyn/autonomator/core/internal/secrets"
 	"github.com/BorysSerbyn/autonomator/core/internal/templates"
-	"github.com/BorysSerbyn/autonomator/core/internal/yamlfile"
 )
 
 const (
-	formerHooks         = "hooks"
-	formerHookFile      = "hook.yaml"
-	formerHookPrompt    = "hook.prompt"
-	formerPrograms      = "programs"
-	formerProgramFile   = "program.yaml"
-	formerHookSettings  = "hooks."
-	formerProgramSecret = "program"
-	formerHookSecret    = "hook"
+	formerHooks       = "hooks"
+	formerHookFile    = "hook.yaml"
+	formerHookPrompt  = "hook.prompt"
+	formerPrograms    = "programs"
+	formerProgramFile = "program.yaml"
+	movingHook        = ".moving-"
 )
 
-type formerRoutine struct {
-	name, from string
-	files      map[string]string
-	secret     string
-	data       string
+type formerHook struct {
+	name, from, to string
+	rename         [2]string
 }
 
-func (l Layout) formerRoutines() []formerRoutine {
-	var out []formerRoutine
-	prompts, _ := filepath.Glob(filepath.Join(l.Routines(), "*"+prompts.Ext))
-	for _, path := range prompts {
-		name := strings.TrimSuffix(filepath.Base(path), filepath.Ext(path))
-		if !strings.HasPrefix(name, "_") {
-			out = append(out, formerRoutine{name: name, from: path})
-		}
+func (f formerHook) prompt() bool { return f.rename == [2]string{} }
+
+func (l Layout) formerHooks() []formerHook {
+	var out []formerHook
+	routines, hooksDir := Routines.Files(l), Hooks.Files(l)
+	files, _ := filepath.Glob(filepath.Join(l.Routines(), "*"+prompts.Ext))
+	for _, path := range files {
+		out = append(out, formerHook{name: strings.TrimSuffix(filepath.Base(path), prompts.Ext), from: path,
+			to: filepath.Join(routines.Prompts(), filepath.Base(path))})
 	}
 	for _, dir := range folders(l.in(formerPrograms)) {
-		out = append(out, formerRoutine{name: filepath.Base(dir), from: dir, files: map[string]string{formerProgramFile: routines.DescriptionFile},
-			secret: formerProgramSecret, data: l.in("program-data", filepath.Base(dir))})
+		name := filepath.Base(dir)
+		out = append(out, formerHook{name: name, from: dir, to: filepath.Join(routines.Programs(), name),
+			rename: [2]string{formerProgramFile, hooks.RoutineFile}})
 	}
 	for _, dir := range folders(l.in(formerHooks)) {
-		out = append(out, formerRoutine{name: filepath.Base(dir), from: dir,
-			files:  map[string]string{formerHookFile: routines.DescriptionFile, formerHookPrompt: routines.PromptFile},
-			secret: formerHookSecret, data: l.in("hook-data", filepath.Base(dir))})
+		name, moving := strings.CutPrefix(filepath.Base(dir), movingHook)
+		if !moving && !exists(filepath.Join(dir, formerHookFile)) && !exists(filepath.Join(dir, formerHookPrompt)) {
+			continue
+		}
+		switch {
+		case exists(filepath.Join(dir, formerHookFile)):
+			out = append(out, formerHook{name: name, from: dir, to: filepath.Join(hooksDir.Programs(), name), rename: [2]string{formerHookFile, hooks.HookFile}})
+		case exists(filepath.Join(dir, formerHookPrompt)):
+			out = append(out, formerHook{name: name, from: filepath.Join(dir, formerHookPrompt), to: filepath.Join(hooksDir.Prompts(), name+prompts.Ext)})
+		}
 	}
 	return out
 }
 
 func (a *App) hashAnywhere(name string) (string, error) {
-	for _, f := range a.Layout.formerRoutines() {
+	for _, f := range a.Layout.formerHooks() {
 		if f.name == name {
 			return f.hash()
 		}
@@ -65,44 +67,43 @@ func (a *App) hashAnywhere(name string) (string, error) {
 	return a.installedHash(name)
 }
 
-func (f formerRoutine) hash() (string, error) {
-	if f.files == nil {
+func (f formerHook) hash() (string, error) {
+	if filepath.Base(f.from) == formerHookPrompt {
+		return dirHash(filepath.Dir(f.from))
+	}
+	if f.prompt() {
 		return templates.FileHash(f.from)
 	}
 	return dirHash(f.from)
 }
 
-func (f formerRoutine) move(l Layout) error {
-	to := filepath.Join(l.Routines(), f.name)
-	if exists(to) {
-		return fmt.Errorf("%s can't move to %s, which is taken: delete one of them", f.from, to)
+func (f formerHook) move() error {
+	if exists(f.to) {
+		return fmt.Errorf("%s can't move to %s, which is taken: delete one of them", f.from, f.to)
 	}
-	if f.files == nil {
-		if err := os.MkdirAll(to, 0o700); err != nil {
-			return err
-		}
-		return os.Rename(f.from, filepath.Join(to, routines.PromptFile))
+	if err := os.MkdirAll(filepath.Dir(f.to), 0o700); err != nil {
+		return err
 	}
-	for former, now := range f.files {
-		if err := os.Rename(filepath.Join(f.from, former), filepath.Join(f.from, now)); err != nil && !errors.Is(err, os.ErrNotExist) {
+	if !f.prompt() {
+		if err := os.Rename(filepath.Join(f.from, f.rename[0]), filepath.Join(f.from, f.rename[1])); err != nil && !errors.Is(err, os.ErrNotExist) {
 			return err
 		}
 	}
-	if err := os.MkdirAll(l.Routines(), 0o700); err != nil {
+	if err := os.Rename(f.from, f.to); err != nil {
 		return err
 	}
-	if err := os.Rename(f.from, to); err != nil {
-		return err
+	if filepath.Base(f.from) == formerHookPrompt {
+		_ = os.Remove(filepath.Dir(f.from))
 	}
-	if err := os.MkdirAll(filepath.Dir(l.RoutineData(f.name)), 0o700); err != nil {
-		return err
-	}
-	return move(f.data, l.RoutineData(f.name))
+	return nil
 }
 
-func oneRoutineFolder(a *App, s secrets.Store) error {
+func storeFolders(a *App, _ secrets.Store) error {
 	l := a.Layout
-	former := l.formerRoutines()
+	if err := l.setHooksAside(); err != nil {
+		return err
+	}
+	former := l.formerHooks()
 	if len(former) == 0 {
 		return nil
 	}
@@ -119,20 +120,10 @@ func oneRoutineFolder(a *App, s secrets.Store) error {
 		}
 	}
 	var errs []error
-	secretsOf := map[string]string{}
 	for _, f := range former {
-		if err := f.move(l); err != nil {
-			errs = append(errs, err)
-			continue
-		}
-		if f.secret != "" {
-			secretsOf[f.name] = f.secret
-		}
+		errs = append(errs, f.move())
 	}
-	for _, dir := range []string{formerPrograms, formerHooks, "program-data", "hook-data"} {
-		_ = os.Remove(l.in(dir))
-	}
-	errs = append(errs, routineSettings(l), routineSecrets(a, s, secretsOf))
+	_ = os.Remove(l.in(formerPrograms))
 	errs = append(errs, a.installStore().Change(func(f *installs.File) error {
 		for name, rec := range unedited {
 			if h, err := a.installedHash(name); err == nil {
@@ -145,49 +136,14 @@ func oneRoutineFolder(a *App, s secrets.Store) error {
 	return errors.Join(errs...)
 }
 
-func routineSettings(l Layout) error {
-	raw, err := os.ReadFile(l.Config())
-	if err != nil {
-		return nil
-	}
-	var f struct {
-		Settings map[string]any `yaml:"settings"`
-	}
-	if yaml.Unmarshal(raw, &f) != nil {
-		return nil
-	}
-	found := false
-	for key := range f.Settings {
-		found = found || strings.HasPrefix(key, formerHookSettings)
-	}
-	if !found {
-		return nil
-	}
-	return yamlfile.EditSection(l.Config(), "settings", func(s *yaml.Node) error {
-		for i := 0; i+1 < len(s.Content); i += 2 {
-			if rest, ok := strings.CutPrefix(s.Content[i].Value, formerHookSettings); ok {
-				moveSetting(s, s.Content[i].Value, Routines.Name()+"."+rest)
-				i -= 2
-			}
-		}
-		return nil
-	})
-}
-
-func routineSecrets(a *App, s secrets.Store, formerOf map[string]string) error {
-	if s == nil || len(formerOf) == 0 {
-		return nil
-	}
-	found, _, _ := Routines.load(a.Layout)
+func (l Layout) setHooksAside() error {
 	var errs []error
-	for _, x := range found {
-		former, ok := formerOf[x.Name()]
-		if !ok {
+	for _, dir := range folders(l.in(formerHooks)) {
+		base := filepath.Base(dir)
+		if strings.HasPrefix(base, movingHook) || !exists(filepath.Join(dir, formerHookFile)) && !exists(filepath.Join(dir, formerHookPrompt)) {
 			continue
 		}
-		for _, sec := range x.secrets() {
-			errs = append(errs, moveSecret(s, SecretKey(former, x.Name(), sec.Name), secretOf(Routines, x.Name(), sec).Key))
-		}
+		errs = append(errs, os.Rename(dir, filepath.Join(filepath.Dir(dir), movingHook+base)))
 	}
 	return errors.Join(errs...)
 }

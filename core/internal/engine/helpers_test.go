@@ -7,8 +7,8 @@ import (
 	"testing"
 	"time"
 
+	"github.com/BorysSerbyn/autonomator/core/internal/hooks"
 	"github.com/BorysSerbyn/autonomator/core/internal/occurrence"
-	"github.com/BorysSerbyn/autonomator/core/internal/routines"
 	"github.com/BorysSerbyn/autonomator/core/internal/runstatus"
 	"github.com/BorysSerbyn/autonomator/core/internal/secrets"
 )
@@ -102,7 +102,7 @@ func statusProblems(t testing.TB, a *App) map[string]string {
 	return out
 }
 
-func writePrompt(t testing.TB, a *App, name, front string) *Routine {
+func writePrompt(t testing.TB, a *App, name, front string) *Hook {
 	t.Helper()
 	x := writeUntrusted(t, a, name, front)
 	if err := a.Trust(x); err != nil {
@@ -111,13 +111,13 @@ func writePrompt(t testing.TB, a *App, name, front string) *Routine {
 	return x
 }
 
-func writeUntrusted(t testing.TB, a *App, name, front string) *Routine {
+func writeUntrusted(t testing.TB, a *App, name, front string) *Hook {
 	t.Helper()
 	src := "---\n" + front + "---\nGo."
 	if front == "" {
 		src = "Go.\n"
 	}
-	writeFile(t, filepath.Join(a.Layout.Routines(), name, routines.PromptFile), src)
+	writeFile(t, filepath.Join(a.Layout.Routines(), name, hooks.PromptFile), src)
 	x, err := a.Runnable(name)
 	if err != nil {
 		t.Fatal(err)

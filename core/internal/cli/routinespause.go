@@ -45,7 +45,7 @@ func newPauseCmd(resume bool) *cobra.Command {
 	return served(forwarded(cmd), false)
 }
 
-func resumable(a *engine.App, x *engine.Routine, mustBeTrusted bool) error {
+func resumable(a *engine.App, x *engine.Hook, mustBeTrusted bool) error {
 	if !mustBeTrusted {
 		return nil
 	}

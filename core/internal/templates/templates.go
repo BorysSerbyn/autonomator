@@ -13,16 +13,16 @@ import (
 
 	"github.com/firebase/genkit/go/genkit"
 
+	"github.com/BorysSerbyn/autonomator/core/internal/hooks"
 	"github.com/BorysSerbyn/autonomator/core/internal/llm"
 	"github.com/BorysSerbyn/autonomator/core/internal/occurrence"
 	"github.com/BorysSerbyn/autonomator/core/internal/prompts"
-	"github.com/BorysSerbyn/autonomator/core/internal/routines"
 )
 
 type Template struct {
 	ID                          string          `json:"id" desc:"ID is its tag path and name, e.g. \"projects/acme/standup\"."`
 	Name                        string          `json:"name"`
-	Kind                        string          `json:"kind" jsonschema:"enum=routine,enum=stream,enum=app" desc:"Kind is what installing it adds: a routine, a stream or an app."`
+	Kind                        string          `json:"kind" jsonschema:"enum=routine,enum=hook,enum=stream,enum=app" desc:"Kind is what installing it adds: a routine, a hook, a stream or an app."`
 	Tags                        []string        `json:"tags"`
 	Project                     string          `json:"project,omitempty" desc:"Project is the project it's for (its folder under projects/, e.g.\n\"acme\"); empty for every project or none."`
 	Description                 string          `json:"description,omitempty"`
@@ -251,7 +251,7 @@ func checked(set *prompts.Set) error {
 		errs = append(errs, e)
 	}
 	for _, p := range set.Prompts {
-		if _, err := routines.Parse(p.Name, p.Path, p.Source); err != nil {
+		if _, err := hooks.Parse(p.Name, p.Path, p.Source); err != nil {
 			errs = append(errs, fmt.Errorf("%s: %w", p.Path, err))
 		}
 	}

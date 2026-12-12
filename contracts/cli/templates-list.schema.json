@@ -71,10 +71,11 @@
           "type": "string",
           "enum": [
             "routine",
+            "hook",
             "stream",
             "app"
           ],
-          "description": "Kind is what installing it adds: a routine, a stream or an app."
+          "description": "Kind is what installing it adds: a routine, a hook, a stream or an app."
         },
         "tags": {
           "items": {

@@ -10,7 +10,6 @@ import (
 	"github.com/BorysSerbyn/autonomator/core/internal/occurrence"
 	"github.com/BorysSerbyn/autonomator/core/internal/product"
 	"github.com/BorysSerbyn/autonomator/core/internal/programs"
-	"github.com/BorysSerbyn/autonomator/core/internal/routines"
 	"github.com/BorysSerbyn/autonomator/core/internal/runstatus"
 	"github.com/BorysSerbyn/autonomator/core/internal/settings"
 	"github.com/BorysSerbyn/autonomator/core/internal/streams"
@@ -156,7 +155,9 @@ func (s Stream) view(a *App, users dependents) StreamView {
 	}
 	found := x.(*stream).parsed
 	v.Path, v.Description, v.Mode, v.Program = found.Path, found.Description, found.Mode, programView(a, Streams, found.Program)
-	v.Dependencies, v.Hint = a.dependencyRows(x.Dependencies(a).walk(a), nil), StreamHint(found)
+	nodes := x.Dependencies(a).walk(a)
+	untrusted := untrustedIn(a, nodes)
+	v.Dependencies, v.Hint = a.dependencyRows(nodes, untrusted), StreamHint(found)
 	v.Held = heldIn(v.Dependencies)
 	if found.Mode == streams.ModePoll {
 		v.Interval, v.Timeout = settings.DurationText(found.Interval), settings.DurationText(found.Timeout)
@@ -169,6 +170,8 @@ func (s Stream) view(a *App, users dependents) StreamView {
 		v.Untrusted = why
 	case p != nil:
 		v.Problem, v.Fix = "it "+p.What, p.Fix
+	case len(untrusted) > 0:
+		v.Untrusted = untrusted[0].Text()
 	default:
 		v.Trusted = true
 	}
@@ -274,13 +277,13 @@ func (a *App) AddStream(name, from string, replace bool) (streams.Stream, error)
 }
 
 func (a *App) streamEvents(parsed streams.Stream) []StreamEvent {
-	set, _ := routines.In(a.Layout.Routines()).Load()
+	set, _ := Hooks.Files(a.Layout).Load()
 	out := make([]StreamEvent, 0, len(parsed.Events))
 	for _, e := range parsed.Events {
-		ev := StreamEvent{Type: e.Type, Label: e.Label, Routines: []string{}}
+		ev := StreamEvent{Type: e.Type, Label: e.Label, Hooks: []string{}}
 		for _, r := range set.Items {
 			if r.On != nil && r.On.Stream == parsed.Name && r.On.Matches(e.Type) {
-				ev.Routines = append(ev.Routines, r.Name)
+				ev.Hooks = append(ev.Hooks, r.Name)
 			}
 		}
 		out = append(out, ev)

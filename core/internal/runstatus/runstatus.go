@@ -168,6 +168,7 @@ type Target struct {
 	Action  string `json:"action" jsonschema:"enum=open-url,enum=show-run,enum=show-stream,enum=show-updates,enum=show-setup,enum=show-notifications,enum=show-remotes,enum=show-app" desc:"Action is what choosing it shows, worked out by the core: open-url\n(open URL with the system's default handler), show-run (Routine's\nwindow, on Run if there's one, on its gaps with Gaps), show-stream\n(Stream's window), show-updates (the app's updates), show-setup\n(setup), show-notifications (the notifications waiting for me to\nacknowledge them), show-remotes (Remote, among the remotes) or show-app\n(the app). Frontends map it one to one."`
 	URL     string `json:"url,omitempty" desc:"URL, for open-url: an http or https link."`
 	Routine string "json:\"routine,omitempty\" desc:\"Routine and Run (a history ID, as `runs show` takes it) are what it's about.\""
+	Section string `json:"section,omitempty" jsonschema:"enum=routines,enum=hooks" desc:"Section is where Routine is shown: among the routines or the hooks."`
 	Run     string `json:"run,omitempty"`
 	Gaps    bool   `json:"gaps,omitempty" desc:"Gaps is true, with show-run, when it's about its gaps: show its window\non them."`
 	Stream  string `json:"stream,omitempty" desc:"Stream is the stream it's about."`
@@ -210,6 +211,7 @@ type Waiting struct {
 
 type Routine struct {
 	Name          string      `json:"name"`
+	Section       string      `json:"section" jsonschema:"enum=routines,enum=hooks" desc:"Section is where it's shown: routines (on a schedule, or by hand) or\nhooks (on a stream's events)."`
 	Enabled       bool        `json:"enabled"`
 	Problems      []Problem   `json:"problems,omitempty" desc:"Problems are why it can't run, or what would fail when it runs (its\nfile or settings broken, it or what it depends on not trusted, a\nsign-in missing, its stream failing, ...): current state, gone as\nsoon as each is fixed."`
 	Stream        string      `json:"stream,omitempty" desc:"Stream is the stream it listens to (on events)."`

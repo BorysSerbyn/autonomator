@@ -11,7 +11,7 @@ type Origin interface {
 	From() (string, runstatus.RemoteState)
 }
 
-func (v *RoutineView) Qualify(o Origin) {
+func (v *HookView) Qualify(o Origin) {
 	local := v.Name
 	o.Standing(&v.Routine)
 	o.Of(&v.Name)
@@ -42,8 +42,8 @@ func (v *StreamView) Qualify(o Origin) {
 		o.Of(&v.Dependents[i].Name)
 	}
 	for i := range v.Events {
-		for j := range v.Events[i].Routines {
-			o.Of(&v.Events[i].Routines[j])
+		for j := range v.Events[i].Hooks {
+			o.Of(&v.Events[i].Hooks[j])
 		}
 	}
 	v.Remote, v.RemoteState = o.From()

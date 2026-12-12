@@ -10,7 +10,10 @@
     },
     "routines": {
       "type": "string",
-      "description": "Routines and Streams are the routines' and streams' folders: a folder\nfor each, the app's copy of what was added."
+      "description": "Routines, Hooks and Streams are the routines', hooks' and streams'\nfolders, the app's copy of what was added: a routine's or hook's prompt\nin its prompts folder, a program in its programs folder."
+    },
+    "hooks": {
+      "type": "string"
     },
     "streams": {
       "type": "string"
@@ -44,6 +47,7 @@
     "config",
     "data",
     "routines",
+    "hooks",
     "runStatus",
     "history",
     "notifications",

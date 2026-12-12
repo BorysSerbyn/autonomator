@@ -209,7 +209,7 @@ func catchUpText(out CatchUpOutput) string {
 	return strings.TrimSuffix(b.String(), "\n")
 }
 
-func gapList(cmd *cobra.Command, a *engine.App, x *engine.Routine) []runstatus.Gap {
+func gapList(cmd *cobra.Command, a *engine.App, x *engine.Hook) []runstatus.Gap {
 	gaps, err := a.Gaps(x, time.Now())
 	if err != nil {
 		fmt.Fprintf(cmd.ErrOrStderr(), "warning: %s: gaps: %v\n", x.Name(), err)

@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"slices"
 	"sort"
 
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/problem"
@@ -40,7 +41,8 @@ type Store interface {
 	Name() string
 	Key(name, field string) string
 	Exists(l Layout, name string) bool
-	folder(l Layout, name string) string
+	hash(l Layout, name string) (string, error)
+	secretPrefix() string
 	load(l Layout) ([]Installation, []Broken, error)
 	add(a *App, name, from string, replace bool) (string, error)
 	remove(l Layout, name string) (string, error)
@@ -67,7 +69,9 @@ func (p place) DescriptionFiles() []string { return p.descFiles }
 func (p place) Key(name, field string) string {
 	return p.name + "." + name + "." + field
 }
-func (p place) folder(l Layout, name string) string { return filepath.Join(p.dir(l), name) }
+func (p place) folder(l Layout, name string) string        { return filepath.Join(p.dir(l), name) }
+func (p place) hash(l Layout, name string) (string, error) { return dirHash(p.folder(l, name)) }
+func (p place) secretPrefix() string                       { return p.noun }
 func (p place) Exists(l Layout, name string) bool {
 	info, err := os.Stat(p.folder(l, name))
 	return err == nil && info.IsDir()
@@ -87,8 +91,9 @@ func (p place) deleted(_ Layout, name, _ string) string {
 }
 
 var (
-	Routines, Streams, Apps Store
-	stores                  []Store
+	Routines, Hooks *hookStore
+	Streams, Apps   Store
+	stores          []Store
 )
 
 func folderLoad[T any](set *programs.Set[T], err error, of func(T) Installation) ([]Installation, []Broken, error) {
@@ -155,7 +160,7 @@ func (a *App) find(s Store, name string) (Installation, error) {
 func (a *App) installations() ([]Installation, error) {
 	var out []Installation
 	var first error
-	for _, s := range []Store{Routines, Streams} {
+	for _, s := range []Store{Routines, Hooks, Streams} {
 		installations, _, err := a.installed(s)
 		if first == nil {
 			first = err
@@ -271,8 +276,10 @@ func (l Layout) settingsStore() (st settings.Store, owners map[string]Store, ski
 	if err != nil {
 		return st, owners, nil, err
 	}
+	hooks, broken, _ := Hooks.load(l)
 	streams, _, _ := Streams.load(l)
-	for _, x := range append(routines, streams...) {
+	skipped = append(skipped, broken...)
+	for _, x := range slices.Concat(routines, hooks, streams) {
 		for _, def := range x.Settings() {
 			st.Extra, owners[def.Key] = append(st.Extra, def), x.Store()
 		}
@@ -283,7 +290,7 @@ func (l Layout) settingsStore() (st settings.Store, owners map[string]Store, ski
 func SecretKey(noun, name, secret string) string { return noun + "/" + name + "/" + secret }
 
 func secretOf(s Store, name string, sec programs.Secret) signin.Secret {
-	return signin.Secret{Key: SecretKey(s.Noun(), name, sec.Name), Label: cmp.Or(sec.Prompt, sec.Name)}
+	return signin.Secret{Key: SecretKey(s.secretPrefix(), name, sec.Name), Label: cmp.Or(sec.Prompt, sec.Name)}
 }
 
 func named(l Layout, s Store, name string) []Installation {

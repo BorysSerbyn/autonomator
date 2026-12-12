@@ -47,6 +47,14 @@
           "type": "string",
           "description": "Routine and Run (a history ID, as `runs show` takes it) are what it's about."
         },
+        "section": {
+          "type": "string",
+          "enum": [
+            "routines",
+            "hooks"
+          ],
+          "description": "Section is where Routine is shown: among the routines or the hooks."
+        },
         "run": {
           "type": "string"
         },
@@ -80,6 +88,15 @@
           "format": "date-time",
           "description": "AcknowledgedAt is when I acknowledged it; absent while it waits."
         },
+        "icon": {
+          "type": "string",
+          "enum": [
+            "system",
+            "routine",
+            "hook"
+          ],
+          "description": "Icon is the icon it's shown with: hook (about a hook, or asked for in\nits run), routine (asked for in a routine's run) or system (the app's\nown)."
+        },
         "waiting": {
           "type": "boolean",
           "description": "Waiting is true while it waits for me to acknowledge it."
@@ -93,6 +110,7 @@
         "source",
         "title",
         "action",
+        "icon",
         "waiting"
       ],
       "description": "ListedNotification is a notification as `notifications list` gives it: with whether it waits, and the remote that made it, so frontends needn't work them out."

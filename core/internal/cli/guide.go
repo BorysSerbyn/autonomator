@@ -13,6 +13,7 @@ import (
 
 	"github.com/BorysSerbyn/autonomator/core/internal/apps"
 	"github.com/BorysSerbyn/autonomator/core/internal/engine"
+	"github.com/BorysSerbyn/autonomator/core/internal/hooks"
 	"github.com/BorysSerbyn/autonomator/core/internal/llm"
 	"github.com/BorysSerbyn/autonomator/core/internal/llm/registry"
 	"github.com/BorysSerbyn/autonomator/core/internal/occurrence"
@@ -21,7 +22,6 @@ import (
 	"github.com/BorysSerbyn/autonomator/core/internal/product"
 	"github.com/BorysSerbyn/autonomator/core/internal/programs"
 	"github.com/BorysSerbyn/autonomator/core/internal/prompts"
-	"github.com/BorysSerbyn/autonomator/core/internal/routines"
 	"github.com/BorysSerbyn/autonomator/core/internal/settings"
 	"github.com/BorysSerbyn/autonomator/core/internal/streams"
 	"github.com/BorysSerbyn/autonomator/core/pluginapi"
@@ -264,7 +264,7 @@ func (s guideSources) table(id string) (GuideTable, error) {
 	case "programFields":
 		return fieldsTable(id, programs.Fields), nil
 	case "triggerFields":
-		return fieldsTable(id, routines.TriggerFields), nil
+		return fieldsTable(id, hooks.TriggerFields), nil
 	case "streamFields":
 		return fieldsTable(id, streams.Fields), nil
 	case "appFields":

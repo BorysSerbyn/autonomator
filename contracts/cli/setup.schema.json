@@ -114,13 +114,22 @@
             "usage",
             "mcp",
             "app",
-            "permission"
+            "permission",
+            "data"
           ],
-          "description": "Step is what it sets up."
+          "description": "Step is what it sets up (data: the data folder couldn't be\nconverted from an earlier version)."
         },
         "subject": {
           "type": "string",
           "description": "Subject is the server or routine it's about (routine, sign-in,\nturn-on, app)."
+        },
+        "section": {
+          "type": "string",
+          "enum": [
+            "routines",
+            "hooks"
+          ],
+          "description": "Section is where Subject is shown when it's a routine or a hook\n(routine, turn-on): among the routines or the hooks."
         },
         "title": {
           "type": "string",

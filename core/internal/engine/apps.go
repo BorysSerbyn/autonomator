@@ -22,7 +22,7 @@ func (a *App) AppViews(names []string) ([]AppView, error) {
 
 func (a *App) AppView(name string) AppView { return ExternalApp{name}.View(a) }
 
-func (a *App) isOn(x *Routine) bool {
+func (a *App) isOn(x *Hook) bool {
 	rd := a.Assess(x)
 	return !rd.broken && rd.Config.Enabled && rd.trusted()
 }

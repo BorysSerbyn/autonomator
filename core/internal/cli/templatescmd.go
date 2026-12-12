@@ -17,7 +17,7 @@ import (
 
 type InstallOutput struct {
 	Template string         `json:"template"`
-	Kind     string         `json:"kind" jsonschema:"enum=routine,enum=stream,enum=app" desc:"Kind is what it installed: a routine, a stream or an app."`
+	Kind     string         `json:"kind" jsonschema:"enum=routine,enum=hook,enum=stream,enum=app" desc:"Kind is what it installed: a routine, a hook, a stream or an app."`
 	Routine  string         `json:"routine" desc:"Routine is the name it's installed as (a routine's or a stream's),\nand Path its file."`
 	Path     string         `json:"path"`
 	Also     []engine.Added `json:"also,omitempty" desc:"Also is what was installed with it, from their templates, when they\nweren't there: the apps it needs, and the stream a routine on events listens to."`

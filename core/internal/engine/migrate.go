@@ -4,11 +4,13 @@ import (
 	"bytes"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"io/fs"
 	"os"
 	"path/filepath"
 	"strconv"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/BorysSerbyn/autonomator/core/internal/atomicfile"
@@ -40,7 +42,7 @@ var migrations = []migration{
 	originKeys,
 	installKinds,
 	oneRunList,
-	oneRoutineFolder,
+	storeFolders,
 	completeRecords,
 	notificationSources,
 	untrustedKeys,
@@ -49,6 +51,24 @@ var migrations = []migration{
 }
 
 func Migrate(configPath string, s secrets.Store) error { return LayoutOf(configPath).migrate(s) }
+
+var attempted sync.Map
+
+func (l Layout) migrateOnce(s secrets.Store) error {
+	if was, done := attempted.Load(l.Data()); done {
+		err, _ := was.(error)
+		return err
+	}
+	err := l.migrate(s)
+	attempted.Store(l.Data(), err)
+	return err
+}
+
+func (a *App) MigrationProblem() error {
+	was, _ := attempted.Load(a.Layout.Data())
+	err, _ := was.(error)
+	return err
+}
 
 func (l Layout) Migrated() string { return l.in("migrated") }
 
@@ -66,12 +86,10 @@ func (l Layout) migrate(s secrets.Store) error {
 		return nil
 	}
 	a := &App{Layout: l}
-	var errs []error
-	for _, m := range migrations[from:] {
-		errs = append(errs, m(a, s))
-	}
-	if err := errors.Join(errs...); err != nil {
-		return err
+	for i, m := range migrations[from:] {
+		if err := m(a, s); err != nil {
+			return errors.Join(fmt.Errorf("converting what an earlier version left: %w", err), atomicfile.Write(l.Migrated(), []byte(strconv.Itoa(from+i))))
+		}
 	}
 	return atomicfile.Write(l.Migrated(), []byte(strconv.Itoa(len(migrations))))
 }

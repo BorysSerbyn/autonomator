@@ -103,7 +103,7 @@ func TestTemplatesInstallFolders(t *testing.T) {
 	if got.Kind != "routine" || len(got.Also) != 1 || got.Also[0].Name != "gh-reviews" {
 		t.Fatalf("%+v", got)
 	}
-	if h := cliJSON[engine.RoutineView](t, cfg, "routines", "show", "pr-review-requested"); h.Enabled || h.Trusted {
+	if h := cliJSON[engine.HookView](t, cfg, "routines", "show", "pr-review-requested"); h.Enabled || h.Trusted {
 		t.Fatalf("hook on or trusted: %+v", h)
 	}
 	putTemplates(t, dir, map[string]string{"github/src/gh.sh": "#!/bin/sh\necho v2\n"})

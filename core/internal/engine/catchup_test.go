@@ -11,9 +11,9 @@ import (
 	"time"
 
 	"github.com/BorysSerbyn/autonomator/core/internal/history"
+	"github.com/BorysSerbyn/autonomator/core/internal/hooks"
 	"github.com/BorysSerbyn/autonomator/core/internal/notifications"
 	"github.com/BorysSerbyn/autonomator/core/internal/occurrence"
-	"github.com/BorysSerbyn/autonomator/core/internal/routines"
 	"github.com/BorysSerbyn/autonomator/core/internal/runstatus"
 )
 
@@ -33,7 +33,7 @@ func hourlyGaps(t *testing.T, a *App, name string, n int) []string {
 func fakeCatchUpRun(t *testing.T, run func(ctx context.Context, o RunOptions) error) {
 	t.Helper()
 	was := catchUpRun
-	catchUpRun = func(ctx context.Context, _ *App, _ *Routine, o RunOptions) error { return run(ctx, o) }
+	catchUpRun = func(ctx context.Context, _ *App, _ *Hook, o RunOptions) error { return run(ctx, o) }
 	t.Cleanup(func() { catchUpRun = was })
 }
 
@@ -48,7 +48,7 @@ func notificationsOf(t *testing.T, a *App) []notifications.Notification {
 
 func TestCatchUpOnEventsReplaysAndStaysGreen(t *testing.T) {
 	a := testApp(t)
-	addOnEvents(t, a, "notes", routines.DescriptionFile, recordingHook+"each-run: stands-alone\n",
+	addOnEvents(t, a, "notes", hooks.DescriptionFile, recordingHook+"each-run: stands-alone\n",
 		"read ev; echo \"$ev\" >> got.jsonl; case \"$ev\" in *m2*) exit 1;; esac\n")
 	x, err := a.Runnable("notes")
 	if err != nil {

@@ -27,8 +27,9 @@ import (
 )
 
 type llmRoutine struct {
-	p   prompts.Prompt
-	set *prompts.Set
+	p     prompts.Prompt
+	set   *prompts.Set
+	owner *hookStore
 }
 
 const toolsCheckTimeout = 30 * time.Second
@@ -66,7 +67,7 @@ func (l *llmRoutine) memories() bool                   { return true }
 func (l *llmRoutine) called() string                   { return "prompt" }
 func (l *llmRoutine) stopGrace() time.Duration         { return 0 }
 func (l *llmRoutine) unusable(a *App) *problem.Problem { return a.NoModel() }
-func (l *llmRoutine) key(field string) string          { return Routines.Key(l.p.Name, field) }
+func (l *llmRoutine) key(field string) string          { return l.owner.Key(l.p.Name, field) }
 func (l *llmRoutine) settings() []settings.Setting {
 	return settings.FieldSettings(l.key(""), l.p.File, settings.PromptFields)
 }
@@ -163,7 +164,7 @@ func (a *App) WriteBuiltins(names []string) []string {
 
 func (l *llmRoutine) undeclaredOutcome() bool { return !l.p.Outcome.Declared() }
 
-func (l *llmRoutine) describe(a *App, v *RoutineView) {
+func (l *llmRoutine) describe(a *App, v *HookView) {
 	r := l.p
 	v.Tools, v.Model, v.Session = append(v.Tools, r.Tools...), r.Model, "discard"
 	if lc, err := l.llmConfig(a); err == nil {
@@ -183,7 +184,7 @@ func (l *llmRoutine) describe(a *App, v *RoutineView) {
 	}
 }
 
-func (l *llmRoutine) inspect(ctx context.Context, a *App, x *Routine, v *RoutineView) {
+func (l *llmRoutine) inspect(ctx context.Context, a *App, x *Hook, v *HookView) {
 	rc, _ := l.llmConfig(a)
 	var toolsErr error
 	v.CheckedTools, toolsErr = llm.CheckTools(ctx, a.Connect(l.p, rc.WorkFolder, ""), l.p.Servers, l.p.Tools)

@@ -65,7 +65,7 @@ func newTrustCmd() *cobra.Command {
 	cmd.MarkFlagsMutuallyExclusive("check", "yes")
 	cmd.MarkFlagsMutuallyExclusive("check", "resume")
 	cmd.Annotations = map[string]string{annReadOnlyWith: "check"}
-	jsonFlag(cmd.Flags(), engine.RoutineView{})
+	jsonFlag(cmd.Flags(), engine.HookView{})
 	return notATool(cmd, "trusting a routine is my decision, after reviewing what it can reach")
 }
 
@@ -132,7 +132,7 @@ func confirmTrust(cmd *cobra.Command, yes bool, question string) error {
 	return nil
 }
 
-func showTrust(cmd *cobra.Command, out engine.RoutineView) {
+func showTrust(cmd *cobra.Command, out engine.HookView) {
 	describeSurface(cmd, out)
 	var held []engine.DependencyRow
 	var signIns []string
@@ -198,7 +198,7 @@ func describePermissions(w io.Writer, rows []engine.DependencyRow) {
 	_ = tw.Flush()
 }
 
-func describeSurface(cmd *cobra.Command, out engine.RoutineView) {
+func describeSurface(cmd *cobra.Command, out engine.HookView) {
 	w := cmd.OutOrStdout()
 	if out.On != nil {
 		describeEvents(w, out)
@@ -253,7 +253,7 @@ func describeSurface(cmd *cobra.Command, out engine.RoutineView) {
 	}
 }
 
-func describeProgram(w io.Writer, out engine.RoutineView) {
+func describeProgram(w io.Writer, out engine.HookView) {
 	if out.On != nil {
 		fmt.Fprintln(w, "Trusting it lets it run:")
 	} else {
@@ -284,7 +284,7 @@ func describeRuns(w io.Writer, p *engine.ProgramView, writes bool, events []engi
 	}
 }
 
-func describeEvents(w io.Writer, out engine.RoutineView) {
+func describeEvents(w io.Writer, out engine.HookView) {
 	fmt.Fprintf(w, "%s runs on events: when %s", out.Name, out.On.String())
 	if out.Batch {
 		fmt.Fprint(w, ", in batches")

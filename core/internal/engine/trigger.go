@@ -7,9 +7,9 @@ import (
 
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/problem"
 	"github.com/BorysSerbyn/autonomator/core/internal/history"
+	"github.com/BorysSerbyn/autonomator/core/internal/hooks"
 	"github.com/BorysSerbyn/autonomator/core/internal/occurrence"
 	"github.com/BorysSerbyn/autonomator/core/internal/product"
-	"github.com/BorysSerbyn/autonomator/core/internal/routines"
 	"github.com/BorysSerbyn/autonomator/core/internal/runstatus"
 	"github.com/BorysSerbyn/autonomator/core/internal/schedule"
 	"github.com/BorysSerbyn/autonomator/core/internal/settings"
@@ -20,7 +20,7 @@ import (
 type trigger interface {
 	called(action string) string
 	try(a *App, name string) string
-	actions(as *Actions, name string)
+	actions(as *Actions, name string, real, dry bool)
 	config(vals settings.Values, key func(string) string) (occurrence.Trigger, error)
 	approval() *trust.Trigger
 	problems(a *App) (stopping, failing []problem.Problem)
@@ -28,19 +28,19 @@ type trigger interface {
 	stream() eventStream
 	events(occ occurrence.Actual) ([]occurrence.Observed, error)
 	recall(a *App, routine string, g runstatus.Gap) (occurrence.Actual, error)
-	standing(a *App, x *Routine, rd Readiness, now time.Time) standing
-	turnOn(a *App, x *Routine, rd Readiness) TurnOn
+	standing(a *App, x *Hook, rd Readiness, now time.Time) standing
+	turnOn(a *App, x *Hook, rd Readiness) TurnOn
 	sample(a *App, name string, ev occurrence.Observed) (occurrence.Actual, error)
 	writeWarning(writes []string) string
 	rateLimited() bool
-	describe(a *App, v *RoutineView, rd Readiness, now time.Time)
+	describe(a *App, v *HookView, rd Readiness, now time.Time)
 }
 
 type standing struct {
 	entry   runstatus.Routine
 	onClock bool
 	on      bool
-	hears   *routines.On
+	hears   *hooks.On
 }
 
 type onSchedule struct{}
@@ -51,9 +51,13 @@ func (onSchedule) try(_ *App, name string) string {
 	return "Try it: " + product.Command + " run " + name + " --dry-run"
 }
 
-func (onSchedule) actions(as *Actions, name string) {
-	as.add("run", "run", name, "--detach")
-	as.add("dry-run", "run", name, "--detach", "--dry-run")
+func (onSchedule) actions(as *Actions, name string, real, dry bool) {
+	if real {
+		as.add("run", "start", name)
+	}
+	if dry {
+		as.add("dry-run", "start", name, "--dry-run")
+	}
 }
 
 func (onSchedule) stream() eventStream                                 { return theClock{} }
@@ -63,7 +67,7 @@ func (onSchedule) dependencies() Dependencies                          { return 
 func (onSchedule) writeWarning([]string) string                        { return "" }
 func (onSchedule) rateLimited() bool                                   { return false }
 
-func (onSchedule) describe(_ *App, v *RoutineView, rd Readiness, _ time.Time) {
+func (onSchedule) describe(_ *App, v *HookView, rd Readiness, _ time.Time) {
 	c := rd.Config
 	v.Schedule, v.When = string(c.Schedule), "By hand"
 	if c.Schedule != "" {
@@ -96,7 +100,7 @@ func (onSchedule) sample(_ *App, name string, _ occurrence.Observed) (occurrence
 	return occurrence.Actual{}, fmt.Errorf("%s doesn't run on events: run it without one (`%s run %s`)", name, product.Command, name)
 }
 
-func (onSchedule) standing(_ *App, x *Routine, rd Readiness, now time.Time) standing {
+func (onSchedule) standing(_ *App, x *Hook, rd Readiness, now time.Time) standing {
 	c, e := rd.Config, x.entry(rd)
 	err := c.Schedule.Check()
 	if c.Schedule != "" && err != nil {
@@ -109,7 +113,7 @@ func (onSchedule) standing(_ *App, x *Routine, rd Readiness, now time.Time) stan
 	return standing{entry: e, onClock: true, on: c.Enabled}
 }
 
-func (onSchedule) turnOn(_ *App, x *Routine, rd Readiness) TurnOn {
+func (onSchedule) turnOn(_ *App, x *Hook, rd Readiness) TurnOn {
 	c := rd.Config
 	name, when := x.Name(), schedule.Text(string(c.Schedule))
 	paused := c.Schedule != "" && !c.Enabled
@@ -146,7 +150,7 @@ func (onSchedule) turnOn(_ *App, x *Routine, rd Readiness) TurnOn {
 
 type onEvents struct {
 	name  string
-	on    routines.On
+	on    hooks.On
 	batch bool
 }
 
@@ -158,9 +162,13 @@ func (t *onEvents) try(a *App, name string) string {
 	return "It runs when " + a.LabeledOn(t.on).String() + ". Try it with a sample event: " + product.Command + " run " + name + " --event <file> --dry-run"
 }
 
-func (t *onEvents) actions(as *Actions, name string) {
-	as.add("fire", "run", name)
-	as.add("fire-dry-run", "run", name, "--dry-run")
+func (t *onEvents) actions(as *Actions, name string, real, dry bool) {
+	if real {
+		as.add("fire", "hooks", "fire", name)
+	}
+	if dry {
+		as.add("fire-dry-run", "hooks", "fire", name, "--dry-run")
+	}
 }
 
 func (t *onEvents) stream() eventStream { return Stream{t.on.Stream} }
@@ -169,7 +177,7 @@ func (t *onEvents) approval() *trust.Trigger {
 	return &trust.Trigger{Stream: t.on.Stream, Type: t.on.Type, Batch: t.batch}
 }
 
-func (t *onEvents) describe(a *App, v *RoutineView, rd Readiness, _ time.Time) {
+func (t *onEvents) describe(a *App, v *HookView, rd Readiness, _ time.Time) {
 	v.On, v.Batch = a.labeledOn(t.approval()), t.batch
 	v.When = v.On.When()
 	if rd.broken {
@@ -188,7 +196,7 @@ func (t *onEvents) config(vals settings.Values, key func(string) string) (occurr
 func (t *onEvents) events(occ occurrence.Actual) ([]occurrence.Observed, error) {
 	evs := occ.Observed()
 	if len(evs) == 0 {
-		return nil, fmt.Errorf("%s runs on events, and this run has none (give it one: `%s run %s --event <file>`)", occ.Routine(), product.Command, occ.Routine())
+		return nil, fmt.Errorf("%s runs on events, and this run has none (give it one: `%s run %s --event <file>`)", occ.Hook(), product.Command, occ.Hook())
 	}
 	return evs, nil
 }
@@ -208,14 +216,14 @@ func (t *onEvents) problems(a *App) (stopping, failing []problem.Problem) {
 	if err := a.CheckOn(t.on); err != nil {
 		found, _ := a.FindStream(t.on.Stream)
 		return []problem.Problem{{What: fmt.Sprintf("it listens for %s, which its stream %s doesn't print (it declares %s)", t.on.Type, t.on.Stream, declaredText(found)),
-			Fix: "edit on.type in its file to one of them and `" + product.Command + " routines update " + t.name + " --from <file>`"}}, nil
+			Fix: "edit on.type in its file to one of them and `" + product.Command + " hooks update " + t.name + " --from <file>`"}}, nil
 	}
 	return t.stream().problems(a)
 }
 
 func (t *onEvents) dependencies() Dependencies { return Dependencies{{Stream{t.on.Stream}, false}} }
 
-func (t *onEvents) standing(_ *App, x *Routine, rd Readiness, _ time.Time) standing {
+func (t *onEvents) standing(_ *App, x *Hook, rd Readiness, _ time.Time) standing {
 	e := x.entry(rd)
 	e.Stream = t.on.Stream
 	if rd.broken {
@@ -238,7 +246,7 @@ func (t *onEvents) sample(a *App, name string, ev occurrence.Observed) (occurren
 	return occurrence.Of(name, occurrence.Manual, ev), nil
 }
 
-func (t *onEvents) turnOn(a *App, x *Routine, rd Readiness) TurnOn {
+func (t *onEvents) turnOn(a *App, x *Hook, rd Readiness) TurnOn {
 	name, when := x.Name(), a.LabeledOn(t.on).String()
 	out := TurnOn{Resumes: !rd.Config.Enabled, Resume: "turn it on (it runs when " + when + ")", Resumed: "Turned " + name + " on: it runs when " + when}
 	if !rd.trusted() {
@@ -248,8 +256,8 @@ func (t *onEvents) turnOn(a *App, x *Routine, rd Readiness) TurnOn {
 		}
 		out.SetupStep = SetupStep{Step: StepTurnOn, Subject: name, Title: "Turn on " + name, Status: words.Capitalize(strings.Join(why, "; ")),
 			Ask:      "Trust " + name + " (and what it depends on, if it isn't trusted) to run when its events come?",
-			Commands: []string{product.Command + " routines trust " + name + " --check --json   # show me what it acts on and can reach before asking"}}
-		out.does("turn-on", "routines", "trust", name, "--yes", "--resume")
+			Commands: []string{product.Command + " hooks trust " + name + " --check --json   # show me what it acts on and can reach before asking"}}
+		out.does("turn-on", "hooks", "trust", name, "--yes", "--resume")
 		out.Actions[0].Label, out.Actions[0].Review = "Trust and Turn On…", true
 	}
 	return out

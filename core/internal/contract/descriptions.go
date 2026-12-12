@@ -6,6 +6,7 @@ import (
 	"github.com/BorysSerbyn/autonomator/core/internal/cli"
 	"github.com/BorysSerbyn/autonomator/core/internal/engine"
 	"github.com/BorysSerbyn/autonomator/core/internal/history"
+	"github.com/BorysSerbyn/autonomator/core/internal/hooks"
 	"github.com/BorysSerbyn/autonomator/core/internal/llm"
 	"github.com/BorysSerbyn/autonomator/core/internal/loginitems"
 	"github.com/BorysSerbyn/autonomator/core/internal/mcp"
@@ -16,7 +17,6 @@ import (
 	"github.com/BorysSerbyn/autonomator/core/internal/programs"
 	"github.com/BorysSerbyn/autonomator/core/internal/prompts"
 	"github.com/BorysSerbyn/autonomator/core/internal/remote"
-	"github.com/BorysSerbyn/autonomator/core/internal/routines"
 	"github.com/BorysSerbyn/autonomator/core/internal/runstatus"
 	"github.com/BorysSerbyn/autonomator/core/internal/schedule"
 	"github.com/BorysSerbyn/autonomator/core/internal/settings"
@@ -55,7 +55,7 @@ var typeDescriptions = map[reflect.Type]string{
 	reflect.TypeFor[engine.ClickOutput]():               "ClickOutput is `notifications open --json`: what clicking a notification shows.",
 	reflect.TypeFor[engine.AppView]():                   "AppView is an app: its scripts, whether it's running and trusted, what keeps it from opening, and what needs or holds it.",
 	reflect.TypeFor[engine.StreamView]():                "StreamView is a stream: what it runs, its trust, the routines listening, and how it last went.",
-	reflect.TypeFor[engine.RoutineView]():               "RoutineView is a routine: its file, what sets it off, its settings, trust, what it depends on, and how it last went; a trust review adds what trusting it approves.",
+	reflect.TypeFor[engine.HookView]():                  "RoutineView is a routine: its file, what sets it off, its settings, trust, what it depends on, and how it last went; a trust review adds what trusting it approves.",
 	reflect.TypeFor[engine.CompactOutput]():             "CompactOutput is `memory compact --json`.",
 	reflect.TypeFor[engine.DoctorOutput]():              "DoctorOutput is `doctor --json`.",
 	reflect.TypeFor[engine.Finding]():                   "Finding is one problem doctor found, with what fixes it: the problem, and what it's about.",
@@ -86,7 +86,7 @@ var typeDescriptions = map[reflect.Type]string{
 	reflect.TypeFor[history.Entry]():                    "Entry is one run's record.",
 	reflect.TypeFor[history.RunsPage]():                 "RunsPage is a page of runs, newest first; Next is the run to continue before, when there are More.",
 	reflect.TypeFor[history.Summary]():                  "Summary is an entry without the agent result, for listings.",
-	reflect.TypeFor[routines.On]():                      "On is what a routine on events listens for: a stream's events, of one type or (no type) every type.",
+	reflect.TypeFor[hooks.On]():                         "On is what a routine on events listens for: a stream's events, of one type or (no type) every type.",
 	reflect.TypeFor[llm.Call]():                         "Call is one tool call a run made.",
 	reflect.TypeFor[mcp.Tool]():                         "Tool is an MCP server's tool: one row of `mcp tools --json`, of a plugin's trial, and of a routine's checked allowlist.",
 	reflect.TypeFor[llm.Result]():                       "Result of a run.",

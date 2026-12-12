@@ -57,7 +57,7 @@ func ParseBackfill(from, to string, at []string, now time.Time) (Backfill, error
 	return b, nil
 }
 
-func (a *App) CatchUpPlan(x *Routine, backfill []time.Time, now time.Time) (take []runstatus.Gap, left int, err error) {
+func (a *App) CatchUpPlan(x *Hook, backfill []time.Time, now time.Time) (take []runstatus.Gap, left int, err error) {
 	c, err := a.RunConfig(x)
 	if err != nil {
 		return nil, 0, err
@@ -69,7 +69,7 @@ func (a *App) CatchUpPlan(x *Routine, backfill []time.Time, now time.Time) (take
 	return gaps[:CatchUpMax], len(gaps) - CatchUpMax, nil
 }
 
-func (a *App) BackfillOccurrences(x *Routine, b Backfill, now time.Time) ([]time.Time, error) {
+func (a *App) BackfillOccurrences(x *Hook, b Backfill, now time.Time) ([]time.Time, error) {
 	at := slices.Clone(b.At)
 	if !b.From.IsZero() {
 		c, err := a.RunConfig(x)
@@ -90,7 +90,7 @@ func (a *App) BackfillOccurrences(x *Routine, b Backfill, now time.Time) ([]time
 	return at, nil
 }
 
-func (a *App) AddBackfilled(x *Routine, at []time.Time) error {
+func (a *App) AddBackfilled(x *Hook, at []time.Time) error {
 	if len(at) == 0 {
 		return nil
 	}
@@ -159,7 +159,7 @@ func (a *App) stopGrace(name string) time.Duration {
 	return 0
 }
 
-func (a *App) CheckCatchUp(x *Routine) error {
+func (a *App) CheckCatchUp(x *Hook) error {
 	c, err := a.RunConfig(x)
 	if err != nil {
 		return err
@@ -181,7 +181,7 @@ func (a *App) CheckCatchUp(x *Routine) error {
 	return nil
 }
 
-func (a *App) UsageWarning(ctx context.Context, x *Routine, now time.Time) string {
+func (a *App) UsageWarning(ctx context.Context, x *Hook, now time.Time) string {
 	if c, err := a.RunConfig(x); err != nil || !c.UsesModel {
 		return ""
 	}
@@ -196,12 +196,12 @@ type CaughtUp struct {
 	Stopped                   bool
 }
 
-var catchUpRun = func(ctx context.Context, a *App, x *Routine, o RunOptions) error {
+var catchUpRun = func(ctx context.Context, a *App, x *Hook, o RunOptions) error {
 	_, err := a.Run(ctx, x, o)
 	return err
 }
 
-func (a *App) CatchUp(ctx context.Context, x *Routine, log io.Writer) (CaughtUp, error) {
+func (a *App) CatchUp(ctx context.Context, x *Hook, log io.Writer) (CaughtUp, error) {
 	name := x.Name()
 	unlock, err := filelock.Lock(a.Layout.CatchUpLock(name), true)
 	if err != nil {
@@ -254,7 +254,7 @@ func (a *App) CatchUp(ctx context.Context, x *Routine, log io.Writer) (CaughtUp,
 	return res, nil
 }
 
-func (a *App) notifyCaughtUp(x *Routine, res CaughtUp, now time.Time) {
+func (a *App) notifyCaughtUp(x *Hook, res CaughtUp, now time.Time) {
 	title := fmt.Sprintf("Caught up %d of %d", res.Done, res.Taken)
 	if res.Stopped {
 		title = fmt.Sprintf("Stopped: caught up %d of %d, %d not run", res.Done, res.Taken, res.Left)
@@ -268,7 +268,7 @@ func (a *App) notifyCaughtUp(x *Routine, res CaughtUp, now time.Time) {
 	}
 	_, err := addNotification(a.Layout, notifications.Notification{
 		Source: notifications.SourceSystem, Title: x.Name() + ": " + title, Body: body,
-		Target: runstatus.Target{Routine: x.Name(), Gaps: true},
+		Target: runstatus.Target{Routine: x.Name(), Section: x.store.Name(), Gaps: true},
 	}, now)
 	if err != nil {
 		fmt.Fprintln(os.Stderr, "warning: could not record a notification:", err)

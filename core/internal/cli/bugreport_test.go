@@ -16,9 +16,9 @@ import (
 	"github.com/BorysSerbyn/autonomator/core/internal/engine"
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/enginetest"
 	"github.com/BorysSerbyn/autonomator/core/internal/history"
+	"github.com/BorysSerbyn/autonomator/core/internal/hooks"
 	"github.com/BorysSerbyn/autonomator/core/internal/occurrence"
 	"github.com/BorysSerbyn/autonomator/core/internal/product"
-	"github.com/BorysSerbyn/autonomator/core/internal/routines"
 	"github.com/BorysSerbyn/autonomator/core/internal/runstatus"
 )
 
@@ -111,7 +111,7 @@ func TestRoutineReport(t *testing.T) {
 func TestLogsOfARoutineOnEvents(t *testing.T) {
 	a := enginetest.Fixture(t, nil, nil)
 	cfg := a.Layout.Config()
-	enginetest.AddRoutine(t, a, "meet", routines.DescriptionFile, "executable: ./act\nwrites: false\non: {stream: cal}\n", "true\n", false)
+	enginetest.AddHook(t, a, "meet", hooks.DescriptionFile, "executable: ./act\nwrites: false\non: {stream: cal}\n", "true\n", false)
 	run := saveRun(t, a, "meet", time.Now().Add(-time.Hour), runstatus.OutcomeFailed, "exit 1")
 	res := cliJSON[engine.LogsOutput](t, cfg, "routines", "logs", "meet")
 	if !slices.Equal(res.Runs, []string{run}) || !strings.Contains(readZip(t, res.Path)["about.txt"], "routine: meet (a program on events)") {

@@ -13,9 +13,9 @@ import (
 
 	"github.com/BorysSerbyn/autonomator/core/internal/engine"
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/enginetest"
+	"github.com/BorysSerbyn/autonomator/core/internal/hooks"
 	"github.com/BorysSerbyn/autonomator/core/internal/llm"
 	"github.com/BorysSerbyn/autonomator/core/internal/occurrence"
-	"github.com/BorysSerbyn/autonomator/core/internal/routines"
 	"github.com/BorysSerbyn/autonomator/core/internal/settings"
 )
 
@@ -31,7 +31,7 @@ func TestAPromptGetsDelimitedEvents(t *testing.T) {
 	a := enginetest.Fixture(t, nil, nil)
 	enginetest.UseBackend(t, &enginetest.Backend{Jobs: jobs})
 	enginetest.AddStream(t, a, "cal", calStream, "true\n", true)
-	enginetest.AddRoutine(t, a, "brief", "brief.prompt",
+	enginetest.AddHook(t, a, "brief", "brief.prompt",
 		"---\nautonomator.on: {stream: cal, type: meeting.started}\nautonomator.outcome: {done: It is done, nothingToDo: []}\n---\nBrief me on {{event.data.title}} ({{event.type}}, from {{event.stream}}).\n", "", true)
 	x, _ := a.Runnable("brief")
 	ev := meeting("m1")
@@ -78,7 +78,7 @@ func TestAPromptGetsDelimitedEvents(t *testing.T) {
 func TestTrustCoversTheTriggerAndStream(t *testing.T) {
 	a := enginetest.Fixture(t, nil, nil)
 	w := enginetest.AddStream(t, a, "cal", calStream, "true\n", false)
-	enginetest.AddRoutine(t, a, "open-meet", routines.DescriptionFile,
+	enginetest.AddHook(t, a, "open-meet", hooks.DescriptionFile,
 		"executable: ./act\nwrites: false\non: {stream: cal, type: meeting.started}\n", "true\n", false)
 	x, _ := a.Runnable("open-meet")
 	if why, _ := a.Untrusted(x); !strings.HasPrefix(why, "not trusted yet") {
@@ -110,7 +110,7 @@ func TestTrustCoversTheTriggerAndStream(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	enginetest.UpdateRoutine(t, a, "open-meet", routines.DescriptionFile,
+	enginetest.UpdateHook(t, a, "open-meet", hooks.DescriptionFile,
 		"executable: ./act\nwrites: false\non: {stream: cal, type: meeting.ended}\n", "true\n")
 	x, _ = a.Runnable("open-meet")
 	why, err := a.Untrusted(x)
@@ -134,14 +134,14 @@ func TestNamesAcrossRoutinesAndStreams(t *testing.T) {
 	a := enginetest.Fixture(t, map[string]string{"standup": "queue"}, nil)
 	enginetest.AddProgram(t, a, "backup", "executable: ./prog\nwrites: false\n", "true\n", true)
 	enginetest.AddStream(t, a, "cal", calStream, "true\n", true)
-	enginetest.AddRoutine(t, a, "open-meet", routines.DescriptionFile, "executable: ./act\nwrites: false\non: {stream: cal}\n", "true\n", true)
+	enginetest.AddHook(t, a, "open-meet", hooks.DescriptionFile, "executable: ./act\nwrites: false\non: {stream: cal}\n", "true\n", true)
 	for _, name := range []string{"standup", "backup", "cal", "open-meet"} {
 		if a.NameTaken(name) == "" {
 			t.Errorf("%s isn't taken", name)
 		}
 	}
 	all, _, err := a.Runnables()
-	if err != nil || len(all) != 3 || slices.ContainsFunc(all, func(x *engine.Routine) bool { return x.Name() == "cal" }) {
+	if err != nil || len(all) != 3 || slices.ContainsFunc(all, func(x *engine.Hook) bool { return x.Name() == "cal" }) {
 		t.Fatalf("runnables: %v %v", all, err)
 	}
 	if x, err := a.Runnable("open-meet"); err != nil || x.On() == nil {

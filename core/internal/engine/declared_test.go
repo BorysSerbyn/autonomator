@@ -10,8 +10,8 @@ import (
 	"testing"
 	"time"
 
+	"github.com/BorysSerbyn/autonomator/core/internal/hooks"
 	"github.com/BorysSerbyn/autonomator/core/internal/occurrence"
-	"github.com/BorysSerbyn/autonomator/core/internal/routines"
 	"github.com/BorysSerbyn/autonomator/core/internal/streams"
 )
 
@@ -20,19 +20,19 @@ const navKeys = "executable: ./watch\nmode: live\nevents:\n  key.home: Home key 
 func TestARoutinePicksFromItsStreamsEvents(t *testing.T) {
 	a := testApp(t)
 	w := addStream(t, a, "nav-keys", navKeys, "sleep 60\n")
-	addOnEvents(t, a, "on-end", routines.DescriptionFile, "executable: ./act\nwrites: false\non: {stream: nav-keys, type: key.end}\n", "true\n")
-	addOnEvents(t, a, "on-any", routines.DescriptionFile, "executable: ./act\nwrites: false\non: {stream: nav-keys}\n", "true\n")
+	addOnEvents(t, a, "on-end", hooks.DescriptionFile, "executable: ./act\nwrites: false\non: {stream: nav-keys, type: key.end}\n", "true\n")
+	addOnEvents(t, a, "on-any", hooks.DescriptionFile, "executable: ./act\nwrites: false\non: {stream: nav-keys}\n", "true\n")
 
-	err := a.CheckOn(routines.On{Stream: "nav-keys", Type: "key.pgup"})
+	err := a.CheckOn(hooks.On{Stream: "nav-keys", Type: "key.pgup"})
 	if err == nil || !strings.Contains(err.Error(), "key.home (Home key pressed), key.end (End key pressed)") {
 		t.Fatalf("an undeclared type: %v", err)
 	}
-	if a.CheckOn(routines.On{Stream: "nav-keys", Type: "key.end"}) != nil || a.CheckOn(routines.On{Stream: "nowhere", Type: "x"}) != nil {
+	if a.CheckOn(hooks.On{Stream: "nav-keys", Type: "key.end"}) != nil || a.CheckOn(hooks.On{Stream: "nowhere", Type: "x"}) != nil {
 		t.Fatal("a declared type, or a missing stream, refused")
 	}
 	evs := a.StreamView(w.Name).Events
-	if len(evs) != 2 || evs[0].Type != "key.home" || !slices.Equal(evs[0].Routines, []string{"on-any"}) ||
-		evs[1].Label != "End key pressed" || !slices.Equal(evs[1].Routines, []string{"on-any", "on-end"}) {
+	if len(evs) != 2 || evs[0].Type != "key.home" || !slices.Equal(evs[0].Hooks, []string{"on-any"}) ||
+		evs[1].Label != "End key pressed" || !slices.Equal(evs[1].Hooks, []string{"on-any", "on-end"}) {
 		t.Fatalf("%+v", evs)
 	}
 

@@ -704,12 +704,12 @@
           "type": "string",
           "description": "Label is what it means, in words (\"End key pressed\")."
         },
-        "routines": {
+        "hooks": {
           "items": {
             "type": "string"
           },
           "type": "array",
-          "description": "Routines are the routines that act on it: those listening for its type,\nand those listening for every type."
+          "description": "Hooks are the hooks that act on it: those listening for its type,\nand those listening for every type."
         }
       },
       "additionalProperties": false,
@@ -717,7 +717,7 @@
       "required": [
         "type",
         "label",
-        "routines"
+        "hooks"
       ],
       "description": "StreamEvent is an event a stream declares, with the routines that act on it."
     },
@@ -921,6 +921,14 @@
   "properties": {
     "name": {
       "type": "string"
+    },
+    "section": {
+      "type": "string",
+      "enum": [
+        "routines",
+        "hooks"
+      ],
+      "description": "Section is where it's shown: routines (on a schedule, or by hand) or\nhooks (on a stream's events)."
     },
     "enabled": {
       "type": "boolean"
@@ -1174,6 +1182,7 @@
   "type": "object",
   "required": [
     "name",
+    "section",
     "enabled",
     "called",
     "path",

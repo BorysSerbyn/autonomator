@@ -20,12 +20,12 @@ func turnOn(t testing.TB, a *App, name, schedule string, since time.Time) {
 
 func tick(t testing.TB, a *App, j job, now time.Time) {
 	t.Helper()
-	h := clock.Routine{Name: j.Name, Trigger: occurrence.Trigger{Schedule: occurrence.Schedule(j.Schedule)}, On: j.Enabled}
+	h := clock.Hook{Name: j.Name, Trigger: occurrence.Trigger{Schedule: occurrence.Schedule(j.Schedule)}, On: j.Enabled}
 	if j.StandsAlone {
 		h.Keep = 14 * 24 * time.Hour
 	}
 	c := &clock.Clock{StatePath: a.Layout.SchedulerState(), Disp: &dispatch.Dispatcher{Run: func(context.Context, dispatch.Due) {}, Missed: func(dispatch.Due, time.Duration) {}}}
-	if err := c.Tick(context.Background(), []clock.Routine{h}, now); err != nil {
+	if err := c.Tick(context.Background(), []clock.Hook{h}, now); err != nil {
 		t.Fatal(err)
 	}
 }

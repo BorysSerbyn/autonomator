@@ -104,7 +104,7 @@ func (a *App) recordInterrupted(starting bool) {
 }
 
 func (a *App) prepare(ctx context.Context) {
-	if err := a.Layout.migrate(a.Plugins.Secrets); err != nil {
+	if err := a.Layout.migrateOnce(a.Plugins.Secrets); err != nil {
 		logf("migrating what an earlier version left: %v", err)
 	}
 	if err := a.RecordMatchedInstalls(); err != nil {
@@ -219,7 +219,7 @@ func (a *App) SyncStatus(now time.Time) error {
 }
 
 type pass struct {
-	clocked   []clock.Routine
+	clocked   []clock.Hook
 	listening map[string][]listener
 	setups    map[string]runstatus.Setup
 	now       time.Time
@@ -242,14 +242,14 @@ func (a *App) plan(checked gapChecks, now time.Time) (*pass, error) {
 	return p, nil
 }
 
-func (p *pass) add(a *App, x *Routine, rd Readiness) {
+func (p *pass) add(a *App, x *Hook, rd Readiness) {
 	st := x.trigger.standing(a, x, rd, p.now)
 	name, c := x.Name(), rd.Config
 	p.setups[name] = runstatus.Setup{Routine: st.entry}
 	if !st.onClock {
 		return
 	}
-	p.clocked = append(p.clocked, clock.Routine{Name: name, Trigger: c.Trigger, On: st.on, Keep: c.kept(), Parallel: !c.Queued})
+	p.clocked = append(p.clocked, clock.Hook{Name: name, Trigger: c.Trigger, On: st.on, Keep: c.kept(), Parallel: !c.Queued})
 	if st.hears != nil {
 		p.listening[st.hears.Stream] = append(p.listening[st.hears.Stream], listener{x: x, on: *st.hears, c: c})
 	}
@@ -263,7 +263,7 @@ type gapCheck struct {
 	at time.Time
 }
 
-func (a *App) withGaps(x *Routine, rd Readiness, s runstatus.Setup, checked gapChecks, now time.Time) runstatus.Setup {
+func (a *App) withGaps(x *Hook, rd Readiness, s runstatus.Setup, checked gapChecks, now time.Time) runstatus.Setup {
 	name := x.Name()
 	s.KeepGaps, s.CatchingUp = true, a.CatchingUp(name)
 	if rd.broken || checked == nil {

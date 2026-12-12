@@ -194,6 +194,14 @@
         "name": {
           "type": "string"
         },
+        "section": {
+          "type": "string",
+          "enum": [
+            "routines",
+            "hooks"
+          ],
+          "description": "Section is where it's shown: routines (on a schedule, or by hand) or\nhooks (on a stream's events)."
+        },
         "enabled": {
           "type": "boolean"
         },
@@ -263,6 +271,7 @@
       "type": "object",
       "required": [
         "name",
+        "section",
         "enabled"
       ],
       "description": "Routine is one routine's entry."
@@ -367,6 +376,14 @@
         "routine": {
           "type": "string",
           "description": "Routine and Run (a history ID, as `runs show` takes it) are what it's about."
+        },
+        "section": {
+          "type": "string",
+          "enum": [
+            "routines",
+            "hooks"
+          ],
+          "description": "Section is where Routine is shown: among the routines or the hooks."
         },
         "run": {
           "type": "string"
