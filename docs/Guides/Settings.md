@@ -2,7 +2,7 @@ Back to [[Home]]. See also [[Guides/The menu bar app#Settings|Settings in the ap
 
 ```sh
 autono settings list                      # every setting: value, default, description
-autono settings list --scope app          # only the app-wide ones (--scope routines: each routine's)
+autono settings list --scope app          # only the app-wide ones (--scope routines or streams: theirs)
 autono settings list --routine digest     # one routine's
 autono settings get llm.backend
 autono settings set llm.backend claude-code
@@ -14,7 +14,7 @@ autono settings reset llm.backend         # back to the default
 ## App-wide
 | Setting | Default | |
 |---|---|---|
-| `llm.backend` | `api` | What runs your routines: `claude-code`, Claude Code on your Claude subscription (recommended); `api`, a model API with your key, Anthropic's (paid per token) or any OpenAI-compatible one, hosted or your own such as Ollama (experimental, untested); `codex`, OpenAI's Codex CLI (experimental, untested); `none`, no model, for a machine that only runs programs, program hooks and streams. See [[Guides/Plugins and sign-ins#Model backend\|Model backend]] |
+| `llm.backend` | `api` | What runs your routines: `claude-code`, Claude Code on your Claude subscription (recommended); `api`, a model API with your key, Anthropic's (paid per token) or any OpenAI-compatible one, hosted or your own such as Ollama (experimental, untested); `codex`, OpenAI's Codex CLI (experimental, untested); `none`, no model, for a machine that only runs programs and streams. See [[Guides/Plugins and sign-ins#Model backend\|Model backend]] |
 | `llm.api.url` | `https://api.anthropic.com` | With `api`: the model API. Anthropic's speaks its own protocol; any other URL, OpenAI's (e.g. Ollama's `http://localhost:11434/v1`). See [[Guides/Plugins and sign-ins#A model API\|A model API]] |
 | `llm.api.model` | | With `api`: the model routines run on, its name on the API (e.g. `qwen3:8b`); a routine naming `anthropic/<model>` on Anthropic's API, or `openai/<model>` on another, keeps its own. Empty: each routine's own |
 | `llm.api.keep-alive` | `1m` | With `api` on an OpenAI-compatible server: how long it keeps the model loaded after the last request from anyone (Ollama; other servers ignore it). `0` unloads after each request; empty leaves the server's own (Ollama: 5 minutes) |
@@ -23,14 +23,14 @@ autono settings reset llm.backend         # back to the default
 | `history.retention-days` | `90` | How long run history and logs are kept |
 | `notifications.max-kept` | `200` | How many of the app's notifications are kept, the newest (at least 50); ones waiting for you to acknowledge them are kept besides |
 | `notifications.retention-days` | `30` | How long the app's notifications are kept; ones waiting for you to acknowledge them are kept until you do |
-| `runs.failure-notifications` | `true` | The app's own notification when a routine, hook or stream turns red |
-| `apps.keep-open` | `true` | Keep open the apps that routines, hooks and streams need (iMCP, say): the scheduler runs an app's start script while one that's on needs it and it isn't running. Off, setup says when one isn't running; a run still opens what it needs first. `plugins.open-apps` was its name |
+| `runs.failure-notifications` | `true` | The app's own notification when a routine or stream turns red |
+| `apps.keep-open` | `true` | Keep open the apps that routines and streams need (iMCP, say): the scheduler runs an app's start script while one that's on needs it and it isn't running. Off, setup says when one isn't running; a run still opens what it needs first. `plugins.open-apps` was its name |
 | `memories.max-chars` | `4000` | How much each memories file may hold |
-| `update.auto` | `true` | Install new releases by themselves, as soon as no routine or hook is running (also the switch in **Updates**); see [[Guides/Getting started#Update\|Update]] |
+| `update.auto` | `true` | Install new releases by themselves, as soon as no routine is running (also the switch in **Updates**); see [[Guides/Getting started#Update\|Update]] |
 | `update.source-dir` | | The checkout `update` builds from when no release has a download for this machine (empty: the one this build came from) |
 
 ## Per routine
-Each routine has settings `routines.<name>.<field>`: `enabled`, `schedule`, `staleness`, `timeout`, `each-run`, `catch-up-window`, `effort`, `folder`, `session`, `concurrency`, `builtinTools`, and `params.<param>` for each parameter. The routine's file gives the defaults; a setting overrides the file without editing it. `autono guide routines` says what each one means ([[Guides/Writing a routine|Writing a routine]]).
+Each routine has settings `routines.<name>.<field>`: `enabled`, `timeout`, `each-run` and `catch-up-window` for every routine; `schedule` and `staleness` on a schedule, `staleness` and `rate` on events; a prompt's `effort`, `folder`, `session`, `concurrency`, `builtinTools`, and `params.<param>` for each parameter. The routine's file gives the defaults; a setting overrides the file without editing it. `autono settings list --routine <name>` lists one routine's; `autono guide routines`, `programs` and `streams` say what each one means. A stream has `streams.<name>.enabled`.
 
 ```sh
 autono settings set routines.digest.timeout 30m

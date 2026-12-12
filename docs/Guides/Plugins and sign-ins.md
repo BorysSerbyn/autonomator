@@ -4,7 +4,7 @@ Routines get their tools from plugins: MCP servers. A routine names the servers 
 
 ```sh
 autono plugins list                # every server routines can use
-autono auth status                 # which are signed in
+autono auth status                 # every sign-in, whether it's signed in, and its fix
 autono auth login <server>         # sign in
 autono auth logout <server>        # forget its credentials
 autono plugins check [<server>]    # start it and list what routines would get
@@ -30,7 +30,7 @@ Routines run on one of three backends, or none, set with `autono settings set ll
 - **`claude-code`** (recommended): Claude Code on your Claude plan. Install [Claude Code](https://claude.com/claude-code) and sign in to it (run `claude` once). If scheduled runs say Claude Code isn't logged in, run `claude setup-token` and store its token with `autono auth login claude-code`
 - **`api`** (the default): a model API with your key (below). On Anthropic's API (the default URL) it's paid per token
 - **`codex`** (experimental, untested: it has run only against a stand-in for OpenAI's API, never OpenAI itself; prefer `claude-code` or `api` on Anthropic's API): OpenAI's [Codex CLI](https://developers.openai.com/codex/cli) on your Codex sign-in (a ChatGPT plan or an OpenAI API key). Install it and run `codex login` once; the app uses that sign-in and keeps none of its own. Runs don't load your Codex `config.toml`, and read the sign-in from `~/.codex/auth.json` (Codex's default), not from the system keyring
-- **`none`**: no model, for a machine that only runs programs, program hooks and streams. LLM routines and prompt hooks can't be added, installed or run, and templates list only what runs without a model; setting a backend later turns them on
+- **`none`**: no model, for a machine that only runs programs and streams. Prompts can't be added, installed or run, and templates list only what runs without a model; setting a backend later turns them on
 
 Claude Code and the API each have their own usage limit ([[Guides/Settings#Usage limit|Usage limit]]).
 
@@ -46,7 +46,7 @@ The app ships with no integrations; one plugin comes with it and needs no sign-i
 
 | Server | What routines get |
 |---|---|
-| `notify` | `notify_me`: a desktop notification to you, shown by the plugin itself (macOS, Linux) ([[Guides/Writing a routine\|Writing a routine]]) |
+| `notify` | `notify_me`: a notification to you, one of the app's own about the run, shown by the menu bar app or the tray ([[Guides/Writing a routine\|Writing a routine]]) |
 
 Everything else is a server you add: see `autono guide plugins` and [[Guides/Adding a plugin|Adding a plugin]].
 

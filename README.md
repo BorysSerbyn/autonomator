@@ -22,4 +22,4 @@ Free to use, change and share under the [PolyForm Shield License 1.0.0](LICENSE.
 
 ## Documentation
 
-[`docs/`](docs/Home.md) (an Obsidian vault): guides for using it, writing routines, hooks and plugins, and the spec. Working on the code: [Developing](docs/Guides/Developing.md).
+[`docs/`](docs/Home.md) (an Obsidian vault): guides for using it, writing routines, streams and plugins, and the spec. Working on the code: [Developing](docs/Guides/Developing.md).

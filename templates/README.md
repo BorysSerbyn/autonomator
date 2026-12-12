@@ -1,23 +1,29 @@
 # Templates
 
-Routine files tracked here so anyone can install them as is or adapt them, project-specific ones included. The app ships none yet: this folder is where they go. With none, `autono templates list` is empty and setup's templates step has nothing to offer.
+Routines, streams and apps tracked here so anyone can install them as is or adapt them, project-specific ones included. The app ships none yet: this folder is where they go. With none, `autono templates list` is empty and setup's templates step has nothing to offer.
 
 Templates are grouped by tags, as folders, general to specific:
 
 ```
 templates/
-  standup.prompt           a template for anyone
+  standup.prompt           a prompt routine for anyone
   personal/
     digest.prompt
+    backup/                a folder template
+      template.yaml
+      routine.yaml
+      main.go
   projects/
     acme/                  for members of the acme project only
       standup.prompt
 ```
 
-A template is a routine file (see the routines folder conventions: `<name>.prompt`, `_<name>.prompt` partials). Like any routine, it declares its outcome contract (`autono guide routines`, "How a run ends"): `autonomator.outcome.done` and `autonomator.outcome.nothingToDo` (`[]` for none; keep it to one case at most), or it won't install. It may have two extras:
-- `autonomator.parameters`: values asked for at install, stored as per-routine settings (`routines.<name>.params.<param>`), used in the prompt as `{{param}}`
-- `autonomator.platforms`: the OSes it runs on (e.g. `[macos]`); others don't offer it
+A template is either:
+- **A prompt file** (`<name>.prompt`, `_<name>.prompt` partials), a routine's `routine.prompt` as it is. Like any prompt routine, it declares its outcome contract (`autono guide routines`, "How a run ends"): `autonomator.outcome.done` and `autonomator.outcome.nothingToDo` (`[]` for none; keep it to one case at most), or it won't install. It may have two extras:
+  - `autonomator.parameters`: values asked for at install, stored as per-routine settings (`routines.<name>.params.<param>`), used in the prompt as `{{param}}`
+  - `autonomator.platforms`: the OSes it runs on (e.g. `[macos]`); others don't offer it
+- **A folder** holding `template.yaml` and the files of what it installs: `routine.prompt` or `routine.yaml` (a routine: a prompt, or a program beside its executable), `stream.yaml` (a stream) or `app.yaml` (an app). `template.yaml` has `description`, `version`, `changes`, `platforms`, `params` (filled into its files at install) and `build` (the command that builds its executable from source). A routine on a stream's events brings the stream's template, and what needs an app brings the app's: `templates list` shows them in its `with`.
 
-A template's project is its folder under `projects/` (e.g. `acme`): setup asks which projects you work on, then offers those projects' templates and the ones with no project. `autono templates list` shows them; `autono templates install <tags>/<name>` copies one into the routines folder (never over an existing routine). The tags only organise templates; routines on the device stay flat.
+A template's project is its folder under `projects/` (e.g. `acme`): setup asks which projects you work on, then offers those projects' templates and the ones with no project. `autono templates list` shows them; `autono templates install <tags>/<name>` installs one (a routine into `routines/<name>/`, never over an existing one), off and untrusted. The tags only organise templates; what's installed on the device stays flat.
 
-Every template here must load cleanly, declare its outcome contract, include `{{> memories}}`, and render with the standard inputs: `go test ./internal/routines` checks them all.
+Every template here must load cleanly (a folder's files as install reads them, the stream or app it brings found once), and a prompt file must also declare its outcome contract, include `{{> memories}}` and render with the standard inputs: `autonomator.CheckTemplates(<folder>)`, which an app built on the engine calls from a test, checks them all.
