@@ -17,6 +17,9 @@ description: The values a change to autonomator is held to. Use when reviewing o
 
 ## Terms
 
-- **Complex**: measured by Kolmogorov complexity, the length of the shortest explanation that lets a reader predict what the code does, counting every type, case, condition, flag and exception they must hold.
-- **Complicated**: hard to grasp. Not the same as complex: a clever design that captures the problem whole may be complicated and still short to explain. Whether it's the good or the bad kind depends on whether it's complected.
-- **Complected** (Rich Hickey's word): braided together so that none of the parts can be understood apart from the others. It's what makes complicated code bad, and how code becomes complex.
+- **The floor** is the Kolmogorov complexity of the behaviour: the length of the shortest possible explanation of what it does. It belongs to the problem, not to our code, and only changing the requirements lowers it.
+- **Complexity** is everything above the floor. It lives in one of two places, each with its own cure; find out which before fixing it:
+  - **In the model**, the concepts we think in and how they relate. A wrong model makes every explanation long however clean the code is, and only rethinking the problem fixes it.
+  - **In the implementation**, code longer than the model needs: duplication, parallel shapes, leftover wrappers. Routine cleanup fixes it.
+- **Complicated** means hard to grasp, which is not complex. A design close to the floor may ask more of the reader per sentence; that's fine.
+- **Complected** (Rich Hickey's word): braided together so the parts can't be understood apart. It's what makes complicated code bad, and how complexity gets in.
