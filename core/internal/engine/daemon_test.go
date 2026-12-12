@@ -10,6 +10,7 @@ import (
 
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/clock"
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/dispatch"
+	"github.com/BorysSerbyn/autonomator/core/internal/filelock"
 	"github.com/BorysSerbyn/autonomator/core/internal/occurrence"
 	"github.com/BorysSerbyn/autonomator/core/internal/runstatus"
 	"github.com/BorysSerbyn/autonomator/core/internal/secrets"
@@ -105,7 +106,28 @@ func TestStopWaitingInDaemonQueue(t *testing.T) {
 	defer func() { cancel(); <-done }()
 	_ = a.RequestStop("second", false)
 	waitOutcome(t, a, "second", runstatus.OutcomeStopped)
-	if _, ok := d.Drop("second"); ok {
+	if _, ok := d.Drop("second", time.Now()); ok {
 		t.Fatal("still queued after being stopped")
+	}
+}
+
+func TestARunHoldingItsLockIsntInterrupted(t *testing.T) {
+	a := testApp(t)
+	writePrompt(t, a, "backup", "")
+	if err := runstatus.Record(a.Layout.RunStatus(), "backup", runstatus.Run{StartedAt: time.Now(), Outcome: runstatus.OutcomeRunning}, time.Now()); err != nil {
+		t.Fatal(err)
+	}
+	lock, err := filelock.Take(a.Layout.RoutineLock("backup"), false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	a.recordInterrupted(true)
+	if run := a.lastRun("backup"); run.Outcome != runstatus.OutcomeRunning {
+		t.Fatalf("a run still holding its lock was marked: %+v", run)
+	}
+	filelock.Drop(lock)
+	a.recordInterrupted(false)
+	if run := a.lastRun("backup"); run.Outcome != runstatus.OutcomeFailed || !strings.Contains(run.Reason, "interrupted") {
+		t.Fatalf("a run whose lock was let go: %+v", run)
 	}
 }

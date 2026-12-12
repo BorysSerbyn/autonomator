@@ -35,9 +35,13 @@ func (a *App) lastRun(name string) *runstatus.Run {
 	return s.LastRun(name)
 }
 
-func (a *App) inProgress(name string) bool {
+func (a *App) inProgressBy(name string, t time.Time) bool {
 	run := a.lastRun(name)
-	return run != nil && (run.Outcome == runstatus.OutcomeRunning || run.Outcome == runstatus.OutcomeQueued)
+	return run != nil && (run.Outcome == runstatus.OutcomeRunning || run.Outcome == runstatus.OutcomeQueued) && begunBy(run, t)
+}
+
+func begunBy(run *runstatus.Run, t time.Time) bool {
+	return !cmp.Or(run.QueuedAt, &run.StartedAt).After(t)
 }
 
 func (a *App) CheckRun(x *Hook, dryRun bool) error {

@@ -164,8 +164,11 @@ func (p *pipeline) run(ctx context.Context, d dispatch.Due) {
 		return
 	}
 	if why := paused(a, x, c, d.Occurrence); why != "" {
-		p.disp.Drop(name)
+		p.disp.Drop(name, time.Now())
 		logf("%s: dropped %s and what waited after it: %s", name, d.Occurrence.ID(), why)
+		if d.QueuedAt != nil {
+			recordRun(a, x, d.Occurrence, stoppedWaiting(d.QueuedAt, "not run: "+why+" while it waited for its turn"), nil)
+		}
 		return
 	}
 	if ctx.Err() != nil {
@@ -185,7 +188,7 @@ func (p *pipeline) run(ctx context.Context, d dispatch.Due) {
 	res, err := a.Run(ctx, x, RunOptions{Occurrence: occ, QueuedAt: d.QueuedAt, StaleAfter: occ.At().Add(c.Staleness), Log: logWriter{name}})
 	switch {
 	case errors.Is(err, ErrStopped):
-		p.disp.Drop(name)
+		p.disp.Drop(name, time.Now())
 		logf("%s: stopped", name)
 	case err != nil:
 		logf("%s: failed: %v", name, err)
@@ -236,7 +239,7 @@ func (p *pipeline) pause(a *App, x *Hook, occ occurrence.Actual, n, rate int, wh
 	if err := a.SetEnabled(x, false); err != nil {
 		logf("%s: couldn't pause it: %v", name, err)
 	}
-	p.disp.Drop(name)
+	p.disp.Drop(name, time.Now())
 	p.mu.Lock()
 	for w, ls := range p.listening {
 		p.listening[w] = slices.DeleteFunc(slices.Clone(ls), func(l listener) bool { return l.x.Name() == name })
@@ -268,6 +271,11 @@ func (p *pipeline) missed(d dispatch.Due, late time.Duration) {
 func droppedRun(reason string) runstatus.Run {
 	now := time.Now()
 	return runstatus.Run{StartedAt: now, FinishedAt: &now, Outcome: runstatus.OutcomeMissed, Reason: reason}
+}
+
+func stoppedWaiting(queuedAt *time.Time, reason string) runstatus.Run {
+	now := time.Now()
+	return runstatus.Run{StartedAt: now, FinishedAt: &now, QueuedAt: queuedAt, Outcome: runstatus.OutcomeStopped, Reason: reason}
 }
 
 func recordMissed(a *App, x *Hook, occ occurrence.Actual, run runstatus.Run) {

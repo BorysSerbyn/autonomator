@@ -244,10 +244,23 @@ A gap means a result is missing, and it's missing whether the run was missed, fa
 - **Some reasons not counting** (a stopped run, a sign-in, the usage limit, an occurrence a later one followed within its staleness): each needs its own branch and its own question, and none changes that the result is missing
 
 ## Decision: a catch-up has its own stop request
-Its runs end when it does, so they watch nothing themselves; the routine's stop request stays for its other runs. With one file for both, whichever stream saw it first would take it: a catch-up run ending would take a stop meant for the catch-up, or a catch-up one meant for a scheduled run waiting behind it.
+Its runs end when it does, so they watch nothing themselves; the routine's stop request stays for its other runs. With one file for both, a stop meant for the catch-up would also end a scheduled run waiting behind it, and one meant for that run would end the catch-up.
 
 ### Rejected
-- **One request per name for both**: the wrong one stops, or none does
+- **One request per name for both**: the wrong one stops
+
+## Decision: a stop request stops every run that began before it
+Run status keeps one last run per routine, and a routine can have a run going and another waiting (from the scheduler, a terminal, a frontend). A request taken by the first to see it stopped one of them: the other ran on, and `stop` either waited out its minute for it or reported the stopped one while the other still ran. So the request is a time: every run that began waiting before it ends (each run's own watch and the dispatcher compare that time), nothing takes it, and `stop` removes it once those runs ended, or when it gives up. A run that began after it isn't stopped, so a new event isn't dropped by a stop still being carried out.
+
+### Rejected
+- **One request per run**: `stop` would have to know every run, in every process, before it asks
+- **The first to see it takes it**: only one of two runs stops
+
+## Decision: a routine's lock goes with its program
+A program's process group outlives the CLI or scheduler that ran it, so its routine's lock, held only by the runner, ended first: a scheduler restarting marked the run interrupted while it still ran, and could start another beside it. So the routine's lock is taken as holds are (`filelock.Take`) and given to the program, and a run is marked interrupted only when its routine's lock is free: at start, running or queued; on each pass, running only, since what waits in the dispatcher holds no lock. A run takes its lock before it records `running` and records its end before it lets go, so a free lock means nothing records it any more.
+
+### Rejected
+- **Marking only at start**: an orphan's run would show `running` until the next restart
 
 ## Decision: backfill makes occurrences and hands them to catch-up
 Backfilling and catching up both run occurrences as of their times; the only difference is where the occurrences come from. So a backfill only adds times to the routine's backfilled ones, and catching up does the rest: the runs, progress, `stop` and the notification. They're kept as times until each succeeds or is dismissed, since nothing about the schedule says they exist, and a schedule change leaves them, as they were never its occurrences. A routine whose runs supersede has no gaps, so it has nothing to backfill into.

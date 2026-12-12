@@ -176,3 +176,32 @@ func TestWhatWaitedBehindAnInterruptedRun(t *testing.T) {
 		t.Fatalf("recorded %+v", run)
 	}
 }
+
+func TestStopEndsEveryRunThatBeganBeforeIt(t *testing.T) {
+	engine.FastPolls(t)
+	gate := make(chan struct{})
+	a, set := enginetest.Fixture(t, map[string]string{"manual": "queue"}, map[string]chan struct{}{"manual": gate})
+	r, _ := set.Find("manual")
+	ended := make(chan error, 2)
+	start := func() {
+		go func() {
+			_, err := a.Run(context.Background(), a.LLM(r, set), engine.RunOptions{})
+			ended <- err
+		}()
+	}
+	start()
+	enginetest.WaitOutcome(t, a, "manual", runstatus.OutcomeRunning)
+	start()
+	enginetest.WaitOutcome(t, a, "manual", runstatus.OutcomeQueued)
+	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	defer cancel()
+	if outcome, _, err := a.Stop(ctx, "manual"); err != nil || outcome != runstatus.OutcomeStopped {
+		t.Fatalf("stop: %s %v", outcome, err)
+	}
+	close(gate)
+	for range 2 {
+		if err := <-ended; !errors.Is(err, engine.ErrStopped) {
+			t.Fatalf("a run ended with %v", err)
+		}
+	}
+}

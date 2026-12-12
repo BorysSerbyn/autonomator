@@ -51,7 +51,7 @@ func TestQueuedAndStopped(t *testing.T) {
 	if s := load(t, path); s.Health != HealthOK {
 		t.Fatalf("a run queued for hours isn't stuck: %+v", s)
 	}
-	marked, _ := MarkInterrupted(path, t0.Add(time.Minute))
+	marked, _ := MarkInterrupted(path, t0.Add(time.Minute), func(string, Run) bool { return true })
 	if r, ok := marked["b"]; !ok || r.Outcome != OutcomeFailed || !strings.Contains(r.Reason, "waited for its turn") {
 		t.Fatalf("a run left queued by a restart: %+v", marked)
 	}
@@ -252,7 +252,7 @@ func TestSchedulerProblemAndRunningRuns(t *testing.T) {
 		t.Fatalf("a run stuck past MaxRunDuration is unhealthy, not busy: %+v", s)
 	}
 
-	marked, _ := MarkInterrupted(path, t0.Add(time.Hour))
+	marked, _ := MarkInterrupted(path, t0.Add(time.Hour), func(string, Run) bool { return true })
 	if _, ok := marked["standup"]; !ok || len(marked) != 1 {
 		t.Fatalf("marked = %v", marked)
 	}
