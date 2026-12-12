@@ -44,7 +44,7 @@ func TestParse(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if !p.Writes || !p.Scheduled() || p.Secrets[0].Env != "API_TOKEN" || p.Secrets[1].Env != "OTHER_KEY" {
+	if !p.Writes || !p.Scheduled() || p.Secrets[0].Env != "API_TOKEN" || p.Secrets[1].Env != "OTHER_KEY" || p.StopGrace != 5*time.Second {
 		t.Fatalf("%+v", p)
 	}
 	keys := []string{}
@@ -58,6 +58,7 @@ func TestParse(t *testing.T) {
 		"executable: ./prog\n",
 		"executable: ./prog\nwrites: false\nschedule: every day\n",
 		"executable: ./prog\nwrites: false\npermissions: [keyboard]\n",
+		"executable: ./prog\nwrites: false\nstop-grace: 11m\n",
 	} {
 		if _, err := Parse("backup", bad); err == nil {
 			t.Errorf("accepted %q", bad)
@@ -142,6 +143,28 @@ func TestExecCapsOutput(t *testing.T) {
 	res, _, err = run(context.Background(), t, "echo short\n")
 	if err != nil || res.Output != "short\n" || res.OutputTruncated {
 		t.Fatalf("%+v %v", res, err)
+	}
+}
+
+func TestAStoppedProgramGetsItsStopGraceToEndCleanly(t *testing.T) {
+	for _, c := range []struct {
+		grace time.Duration
+		clean bool
+	}{{50 * time.Millisecond, false}, {5 * time.Second, true}} {
+		dir := t.TempDir()
+		ready := filepath.Join(dir, "ready")
+		exe := script(t, dir, "prog", "trap 'sleep 0.3; echo cleaned up; exit 3' TERM\ntouch '"+ready+"'\nwhile :; do sleep 0.05; done\n")
+		ctx, cancel := context.WithCancel(context.Background())
+		go func() {
+			for _, err := os.Stat(ready); err != nil; _, err = os.Stat(ready) {
+				time.Sleep(5 * time.Millisecond)
+			}
+			cancel()
+		}()
+		res, err := Exec(ctx, Invocation{Executable: exe, Dir: dir, Env: Environment(dir, nil), StopGrace: c.grace})
+		if err == nil || (res.ExitCode == 3 && strings.Contains(res.Output, "cleaned up")) != c.clean {
+			t.Errorf("a %s grace: %v, exit %d, %q", c.grace, err, res.ExitCode, res.Output)
+		}
 	}
 }
 

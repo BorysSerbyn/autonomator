@@ -261,5 +261,6 @@ func (a *App) streamInvocation(w streams.Stream) (programs.Invocation, error) {
 	if err := os.MkdirAll(dir, 0o700); err != nil {
 		return programs.Invocation{}, err
 	}
-	return programs.Invocation{Executable: w.Program.Executable, Args: w.Program.Args, Dir: dir, Env: programs.Environment(home, vars)}, nil
+	return programs.Invocation{Executable: w.Program.Executable, Args: w.Program.Args, Dir: dir, Env: programs.Environment(home, vars),
+		StopGrace: w.Program.StopGrace}, nil
 }

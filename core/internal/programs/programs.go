@@ -11,6 +11,7 @@ import (
 	"regexp"
 	"slices"
 	"strings"
+	"time"
 
 	"go.yaml.in/yaml/v3"
 
@@ -36,6 +37,7 @@ type Program struct {
 	Permissions []string
 	Needs       []string
 	Holds       []string
+	StopGrace   time.Duration
 	File        map[string]any
 	Source      string
 	Kind        string
@@ -76,6 +78,7 @@ type file struct {
 	Permissions []string `yaml:"permissions"`
 	Needs       []string `yaml:"needs"`
 	Holds       []string `yaml:"holds"`
+	StopGrace   string   `yaml:"stop-grace"`
 }
 
 type Field struct {
@@ -91,6 +94,7 @@ var Fields = []Field{
 	{"schedule", "cron", "When it runs (local time); left out, only by hand."},
 	{"staleness", "duration", "How late a missed run may still run (needs schedule)."},
 	{"timeout", "duration", "How long a run may take before it's stopped."},
+	StopGraceField,
 	EachRunField, CatchUpWindowField,
 	{"secrets", "list", "Secrets it's given as environment variables: name, and optionally env and prompt."},
 	PermissionsField, NeedsField, HoldsField,
@@ -101,6 +105,14 @@ var (
 		"or stands-alone (each run's result is its own: one that didn't succeed is a gap until caught up or dismissed)."}
 	CatchUpWindowField = Field{"catch-up-window", "duration", "How far back an occurrence without a successful run is a gap (stands-alone; default 14d)."}
 )
+
+const (
+	DefaultStopGrace = 5 * time.Second
+	MaxStopGrace     = 10 * time.Minute
+)
+
+var StopGraceField = Field{"stop-grace", "duration", "How long it has to end cleanly once asked to stop (SIGTERM; " +
+	"CTRL_BREAK on Windows) before it's killed: 5s unless given, at most 10m."}
 
 var NeedsField = Field{"needs", "list", "The apps it needs running (their names, as `apps list` has them): each is opened " +
 	"with its start script before it runs, and kept open while it's on."}
@@ -148,7 +160,7 @@ func Parse(name, source string) (Program, error) {
 	}
 	return Build(name, DescriptionFile, Spec{
 		Description: f.Description, Executable: f.Executable, Args: f.Args, Writes: f.Writes,
-		Secrets: f.Secrets, Permissions: f.Permissions, Needs: f.Needs, Holds: f.Holds, File: settingsOf, Source: source, Kind: KindProgram,
+		Secrets: f.Secrets, Permissions: f.Permissions, Needs: f.Needs, Holds: f.Holds, StopGrace: f.StopGrace, File: settingsOf, Source: source, Kind: KindProgram,
 	})
 }
 
@@ -171,6 +183,7 @@ type Spec struct {
 	Permissions []string
 	Needs       []string
 	Holds       []string
+	StopGrace   string
 	File        map[string]any
 	Source      string
 	Kind        string
@@ -203,6 +216,9 @@ func Build(name, file string, s Spec) (Program, error) {
 	if p.Holds, err = checkApps(file, "holds", s.Holds); err != nil {
 		return Program{}, err
 	}
+	if p.StopGrace, err = stopGrace(file, s.StopGrace); err != nil {
+		return Program{}, err
+	}
 	for _, def := range p.Settings() {
 		if def.Default == nil {
 			continue
@@ -212,6 +228,17 @@ func Build(name, file string, s Spec) (Program, error) {
 		}
 	}
 	return p, nil
+}
+
+func stopGrace(file, s string) (time.Duration, error) {
+	if s == "" {
+		return DefaultStopGrace, nil
+	}
+	d, err := time.ParseDuration(s)
+	if err != nil || d <= 0 || d > MaxStopGrace {
+		return 0, fmt.Errorf("%s: stop-grace %q: a duration up to %s, like 30s", file, s, MaxStopGrace)
+	}
+	return d, nil
 }
 
 func checkApps(file, key string, names []string) ([]string, error) {

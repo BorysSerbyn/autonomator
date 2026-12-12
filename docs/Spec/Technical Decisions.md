@@ -1707,3 +1707,12 @@ Installed apps from before name a `process`. On load, each such `app.yaml` is re
 - **A trust record that names a process approving an app with an engine-written script**: the trust package would know the migration's script forever; re-trusting once, on load, keeps the record's shape the app's
 - **Migrating in the scheduler's start only**: until it ran, every command saw the app as broken
 - **Memoizing per scheduler pass**: some `App`s live for the scheduler's life (its root `App` reports health), so a per-instance answer would never be asked again
+
+## Decision: a program says how long it gets to stop cleanly
+A stopped program got SIGTERM, then SIGKILL 5 seconds later, whatever it was doing. A hold ends when its program exits, so a backup that needs 30 seconds to write its checkpoint was killed partway and its app reopened while the work could still be running. How long a clean stop takes is the program's to know, so `program.yaml`, a program hook's `hook.yaml` and `stream.yaml` take `stop-grace`, a duration: 5 seconds unless given, as before, and at most 10 minutes, so a typo can't keep a stop waiting for hours. `stop` waits a minute plus that grace, so a program that takes all of it is still reported as stopped rather than as not ending. The scheduler's own shutdown still waits 30 seconds for its runs: a program past that keeps its grace in its own process group, and its holds end when it exits, as for a runner that died.
+
+It isn't a field of the trust record, with no change text or consent of its own: a longer grace gives a program no new power, only a later kill. Changing it changes the description file, which asks for the program to be trusted again, as any change to its timeout does.
+
+### Rejected
+- **A grace per stop (a `stop --grace` flag)**: the stop's timeout and the scheduler's shutdown would need it too, and it's the program that knows what a clean stop takes
+- **No upper bound**: a stop could wait without end for a program that never exits on SIGTERM
