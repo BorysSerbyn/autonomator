@@ -1685,3 +1685,13 @@ Trusting something also trusts each untrusted installation one of its unmet depe
 - **A consent per dependency type**: each new kind would mean a new field, a new change text and a new migration
 - **Asking for each app's trust separately**: what the routine runs is reviewed in one place, and a hook trusted and on would still fail until a second review
 
+## Decision: holds keep three known limits
+Three gaps in holds stay as they are, each cheaper to live with than to close:
+- **Holder files of dead holders stay** under `holders/`. They're bounded by the names of what holds an app, and their lock is gone with the process, so they count as released. Removing one is only safe under `guard.lock`, and a removal racing a new `Hold` of the same name would hide a live holder.
+- **A deleted app's lock folder stays.** `recoverHolds` clears its `closed` record within one pass, and the folder holds nothing else that matters.
+- **A holder can wait as long as needing runs keep overlapping.** It takes runs of at least two routines that need the app and never leave it free at once. A fair order would change the lock protocol and its deadlock ordering, and the wait is shown in status ("waiting for photos: a run that needs it running is using it").
+
+### Rejected
+- **Pruning holder files on release or recovery**: a race with a new hold of the same name hides a live holder
+- **A queue of holders ahead of needers**: a new lock file and ordering rule for a wait that needs two routines that keep overlapping
+

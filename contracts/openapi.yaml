@@ -1994,6 +1994,11 @@ components:
         endpoint:
           description: URL or command, for external plugins
           type: string
+        holds:
+          description: Holds are the apps it turns off while a run uses it (pluginapi.Plugin.Holds).
+          items:
+            $ref: '#/components/schemas/PluginApp'
+          type: array
         kind:
           description: in-process, remote, local
           type: string

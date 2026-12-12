@@ -68,8 +68,7 @@ func newAppsCmd() *cobra.Command {
 	return cmd
 }
 
-func externalAppInfo(a *engine.App, d apps.ExternalApp) ExternalAppInfo {
-	v := a.ExternalAppView(d)
+func externalAppInfo(d apps.ExternalApp, v engine.ExternalAppView) ExternalAppInfo {
 	return ExternalAppInfo{Name: d.Name, Path: d.Path, Description: d.Description, Process: d.Process, Start: d.Start, Stop: d.Stop,
 		Running: v.Running, Trusted: v.Trusted, Untrusted: v.Untrusted, NeededBy: v.NeededBy, HeldBy: v.HeldBy}
 }
@@ -87,8 +86,8 @@ func newAppsListCmd() *cobra.Command {
 			}
 			warnBroken(cmd, broken)
 			rows := []ExternalAppInfo{}
-			for _, d := range ds {
-				rows = append(rows, externalAppInfo(a, d))
+			for i, v := range a.ExternalAppViews(ds) {
+				rows = append(rows, externalAppInfo(ds[i], v))
 			}
 			if wantsJSON(cmd) {
 				return writeJSON(cmd.OutOrStdout(), rows)
@@ -123,7 +122,7 @@ func newAppsShowCmd() *cobra.Command {
 			if err != nil {
 				return err
 			}
-			out := ExternalAppDetail{ExternalAppInfo: externalAppInfo(a, d), Source: d.Source}
+			out := ExternalAppDetail{ExternalAppInfo: externalAppInfo(d, a.ExternalAppViews([]apps.ExternalApp{d})[0]), Source: d.Source}
 			text := fmt.Sprintf("%s (%s)\n  process   %s\n  running   %v\n  trusted   %v\n  needed by %s\n", out.Name, out.Path, out.Process, out.Running,
 				out.Trusted, cmp.Or(strings.Join(out.NeededBy, ", "), "-"))
 			if len(out.HeldBy) > 0 {
@@ -168,7 +167,7 @@ func newAppsAddCmd(update bool) *cobra.Command {
 					name, d.Path, product.Command, name))
 			}
 			text := fmt.Sprintf("Updated the app %s (%s).", name, d.Path)
-			if v := a.ExternalAppView(d); !v.Trusted {
+			if v := a.ExternalAppViews([]apps.ExternalApp{d})[0]; !v.Trusted {
 				text += " It isn't trusted: " + v.Untrusted
 			}
 			return emit(cmd, out, text)
