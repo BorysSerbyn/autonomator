@@ -36,7 +36,7 @@ func newLogsCmd(g group) *cobra.Command {
 		RunE: withApp(func(cmd *cobra.Command, a *engine.App, args []string) error {
 			res, err := remoteLogs(cmd, a, args, g, out)
 			if res == nil && err == nil {
-				res, err = a.ExportLogs(g.name, args[0], o, out, time.Now())
+				res, err = a.ExportLogs(g.Group, args[0], o, out, time.Now())
 			}
 			if err != nil {
 				return err
@@ -65,7 +65,7 @@ func remoteLogs(cmd *cobra.Command, a *engine.App, args []string, g group, out s
 	if !ok || err != nil {
 		return nil, err
 	}
-	if logs.Path, err = a.LogsPath(g.name, args[0], out, time.Now()); err != nil {
+	if logs.Path, err = a.LogsPath(g.Group, args[0], out, time.Now()); err != nil {
 		return nil, err
 	}
 	return &logs, os.WriteFile(logs.Path, res.File, 0o600)
@@ -87,7 +87,7 @@ func newReportCmd(g group) *cobra.Command {
 		Annotations: map[string]string{annReadOnlyWith: "dry-run"},
 		Args:        cobra.ExactArgs(1),
 		RunE: withApp(func(cmd *cobra.Command, a *engine.App, args []string) error {
-			res, err := a.BugReport(g.name, args[0], o, title, description, includeLogs, time.Now())
+			res, err := a.BugReport(g.Group, args[0], o, title, description, includeLogs, time.Now())
 			if err != nil {
 				return err
 			}

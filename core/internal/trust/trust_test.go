@@ -10,7 +10,7 @@ import (
 
 func TestReadsSurfacesAsBefore(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "trust.json")
-	body := `{"schemaVersion":1,"routines":{"standup":{"surface":{"servers":["chat"],"tools":["send"]},"trustedAt":"2026-11-01T09:00:00Z"}}}`
+	body := `{"schemaVersion":1,"installations":{"standup":{"surface":{"servers":["chat"],"tools":["send"]},"trustedAt":"2026-11-01T09:00:00Z"}}}`
 	if err := os.WriteFile(path, []byte(body), 0o600); err != nil {
 		t.Fatal(err)
 	}
@@ -18,7 +18,7 @@ func TestReadsSurfacesAsBefore(t *testing.T) {
 	if err != nil || !ok {
 		t.Fatal(err)
 	}
-	rec := f.Routines["standup"]
+	rec := f.Installations["standup"]
 	cur := Approval{Surface: &Surface{Servers: []string{"chat"}, Tools: []string{"send"}}}
 	if rec.Program != nil || !cur.Equal(rec.Approval) {
 		t.Fatalf("%+v", rec)
@@ -48,14 +48,14 @@ func TestProgramChanges(t *testing.T) {
 		t.Fatal(err)
 	}
 	f, _, _ := st.Load()
-	if rec := f.Routines["backup"]; rec.Surface != nil || !rec.Equal(old) {
+	if rec := f.Installations["backup"]; rec.Surface != nil || !rec.Equal(old) {
 		t.Fatalf("%+v", rec)
 	}
 }
 
 func TestRecordsWithConsentsStillApprove(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "trust.json")
-	body := `{"schemaVersion":1,"routines":{"digest":{"surface":{"servers":["notify"],"tools":["notify_me"]},"consents":["the notifications permission"],"trustedAt":"2026-11-01T09:00:00Z"},
+	body := `{"schemaVersion":1,"installations":{"digest":{"surface":{"servers":["notify"],"tools":["notify_me"]},"consents":["the notifications permission"],"trustedAt":"2026-11-01T09:00:00Z"},
 		"backup":{"program":{"executable":"aaa","description":"d1","writes":false},"permissions":["notifications"],"holds":["photos"],"trustedAt":"2026-11-01T09:00:00Z"}}}`
 	if err := os.WriteFile(path, []byte(body), 0o600); err != nil {
 		t.Fatal(err)
@@ -68,7 +68,7 @@ func TestRecordsWithConsentsStillApprove(t *testing.T) {
 		"digest": {Surface: &Surface{Servers: []string{"notify"}, Tools: []string{"notify_me"}}},
 		"backup": {Program: &Program{Executable: "aaa", Description: "d1"}},
 	} {
-		if rec := f.Routines[name]; !cur.Equal(rec.Approval) || len(cur.Changes(rec.Approval)) != 0 {
+		if rec := f.Installations[name]; !cur.Equal(rec.Approval) || len(cur.Changes(rec.Approval)) != 0 {
 			t.Errorf("%s: %v", name, cur.Changes(rec.Approval))
 		}
 	}

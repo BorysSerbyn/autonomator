@@ -21,12 +21,12 @@ type Settings struct {
 	appName string
 	now     func() time.Time
 
-	settings                    []contract.State
+	settings                    []contract.SettingState
 	errors                      map[string]string
 	loadError                   string
 	loginItems                  *contract.LoginItemsOutput
 	loginError                  string
-	usage                       *contract.Report
+	usage                       *contract.UsageReport
 	usageError                  string
 	remotes                     *remotes
 	expanded                    map[string]bool
@@ -52,7 +52,7 @@ func (s *Settings) Load() {
 	mine := s.generation
 	s.async(func() func() {
 		type answer struct {
-			list  []contract.State
+			list  []contract.SettingState
 			err   error
 			items contract.LoginItemsOutput
 			iErr  error

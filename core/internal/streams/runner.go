@@ -67,8 +67,8 @@ func (r *Runner) Sync(ctx context.Context, want []Run) {
 	defer r.mu.Unlock()
 	r.ready()
 	keep := map[string]bool{}
-	for _, w := range want {
-		keep[w.Stream.Name+"\x00"+w.Key] = true
+	for _, wanted := range want {
+		keep[wanted.Stream.Name+"\x00"+wanted.Key] = true
 	}
 	for name, run := range r.running {
 		if !keep[name+"\x00"+run.key] {
@@ -77,20 +77,20 @@ func (r *Runner) Sync(ctx context.Context, want []Run) {
 			delete(r.running, name)
 		}
 	}
-	for _, w := range want {
-		if _, ok := r.running[w.Stream.Name]; ok {
+	for _, wanted := range want {
+		if _, ok := r.running[wanted.Stream.Name]; ok {
 			continue
 		}
 		wctx, cancel := context.WithCancel(ctx)
-		r.running[w.Stream.Name] = &running{cancel: cancel, key: w.Key}
-		r.Log("stream %s: starting (%s)", w.Stream.Name, w.Stream.Mode)
+		r.running[wanted.Stream.Name] = &running{cancel: cancel, key: wanted.Key}
+		r.Log("stream %s: starting (%s)", wanted.Stream.Name, wanted.Stream.Mode)
 		r.runs.Add(1)
 		go func() {
 			defer r.runs.Done()
-			if w.Stream.Mode == ModeLive {
-				r.live(wctx, w)
+			if wanted.Stream.Mode == ModeLive {
+				r.live(wctx, wanted)
 			} else {
-				r.poll(wctx, w)
+				r.poll(wctx, wanted)
 			}
 		}()
 	}
@@ -116,21 +116,21 @@ func (r *Runner) awake(ctx context.Context) bool {
 }
 
 func (r *Runner) poll(ctx context.Context, run Run) {
-	w := run.Stream
+	stream := run.Stream
 	r.mu.Lock()
 	var last time.Time
-	if ws := r.state.Streams[w.Name]; ws != nil && ws.LastPollAt != nil {
+	if ws := r.state.Streams[stream.Name]; ws != nil && ws.LastPollAt != nil {
 		last = *ws.LastPollAt
 	}
 	r.mu.Unlock()
 	for {
 		checked := time.Now()
-		for !last.IsZero() && wallSince(last) < w.Interval {
-			if !sleepCtx(ctx, min(w.Interval-wallSince(last), pollCheck)) {
+		for !last.IsZero() && wallSince(last) < stream.Interval {
+			if !sleepCtx(ctx, min(stream.Interval-wallSince(last), pollCheck)) {
 				return
 			}
 			if r.Slept(checked) {
-				r.Log("stream %s: the computer woke up; polling once the network is back", w.Name)
+				r.Log("stream %s: the computer woke up; polling once the network is back", stream.Name)
 				if !sleepCtx(ctx, r.Settle) {
 					return
 				}
@@ -142,20 +142,20 @@ func (r *Runner) poll(ctx context.Context, run Run) {
 		}
 		inv, err := run.Invoke()
 		var evs []occurrence.Observed
-		cursor := r.cursor(w.Name)
+		cursor := r.cursor(stream.Name)
 		if err == nil {
-			evs, cursor, err = Poll(ctx, w, inv, cursor)
+			evs, cursor, err = Poll(ctx, stream, inv, cursor)
 		}
 		last = time.Now()
 		if ctx.Err() != nil {
 			return
 		}
-		r.handle(ctx, w.Name, evs, &cursor, err)
+		r.handle(ctx, stream.Name, evs, &cursor, err)
 	}
 }
 
 func (r *Runner) live(ctx context.Context, run Run) {
-	w := run.Stream
+	stream := run.Stream
 	backoff := r.MinBackoff
 	for {
 		if !r.awake(ctx) {
@@ -165,25 +165,25 @@ func (r *Runner) live(ctx context.Context, run Run) {
 		started := time.Now()
 		if err == nil {
 			r.mu.Lock()
-			r.state.Of(w.Name).StartedAt = &started
+			r.state.Of(stream.Name).StartedAt = &started
 			r.mu.Unlock()
-			err = Live(ctx, w, inv, r.cursor(w.Name),
-				func(ev occurrence.Observed) { r.handle(ctx, w.Name, []occurrence.Observed{ev}, nil, nil) },
-				func(c string) { r.update(w.Name, func(ws *StreamState) { ws.Cursor = c }) })
+			err = Live(ctx, stream, inv, r.cursor(stream.Name),
+				func(ev occurrence.Observed) { r.handle(ctx, stream.Name, []occurrence.Observed{ev}, nil, nil) },
+				func(c string) { r.update(stream.Name, func(ws *StreamState) { ws.Cursor = c }) })
 			if err == nil {
 				err = errors.New("it ended")
 			}
-			err = fmt.Errorf("it stopped: %w", err)
+			err = fmt.Errorf("it stopped: %stream", err)
 		}
 		if ctx.Err() != nil {
 			return
 		}
 		if time.Since(started) >= liveUp {
 			backoff = r.MinBackoff
-			r.Log("stream %s: %v; starting it again", w.Name, err)
-			r.update(w.Name, (*StreamState).Worked)
+			r.Log("stream %s: %v; starting it again", stream.Name, err)
+			r.update(stream.Name, (*StreamState).Worked)
 		} else {
-			r.handle(ctx, w.Name, nil, nil, err)
+			r.handle(ctx, stream.Name, nil, nil, err)
 		}
 		if !sleepCtx(ctx, backoff) {
 			return

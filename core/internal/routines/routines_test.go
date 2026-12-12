@@ -90,7 +90,7 @@ func TestRoutineFields(t *testing.T) {
 		t.Fatalf("parsed: %+v", r)
 	}
 	defaults := map[string]any{}
-	for _, s := range r.Settings() {
+	for _, s := range r.Settings("routines.full.") {
 		defaults[strings.TrimPrefix(s.Key, "routines.full.")] = s.Default
 	}
 	if defaults["timeout"] != "90m" || defaults["effort"] != "high" || defaults["staleness"] != "1h" || defaults["enabled"] != false {
@@ -122,7 +122,7 @@ func TestParameters(t *testing.T) {
 		t.Fatal(err)
 	}
 	keys := map[string]any{}
-	for _, s := range r.Settings() {
+	for _, s := range r.Settings("routines.ok.") {
 		keys[s.Key] = s.Default
 	}
 	if keys["routines.ok.params.lookback"] != "72h" || keys["routines.ok.params.tone"] != nil {

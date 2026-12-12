@@ -39,26 +39,11 @@ type Program struct {
 	StopGrace   time.Duration
 	File        map[string]any
 	Source      string
-	Kind        string
 }
 
 type App struct {
 	Name string
 	Off  bool
-}
-
-const (
-	KindProgram = "program"
-	KindHook    = "hook"
-	KindStream  = "stream"
-)
-
-func (p Program) Key(field string) string {
-	prefix := "routines."
-	if p.Kind != KindProgram {
-		prefix = p.Kind + "s."
-	}
-	return prefix + p.Name + "." + field
 }
 
 type Secret struct {
@@ -127,14 +112,20 @@ var HoldsField = Field{"holds", "list", "The apps it holds closed while it runs 
 var PermissionsField = Field{"permissions", "list", "What the OS must allow it before it can work (" + strings.Join(permissions.Names(), ", ") + "). " +
 	"While one isn't granted it doesn't run, and says so."}
 
-func (p Program) Settings() []settings.Setting {
-	switch p.Kind {
-	case KindHook:
-		return settings.HookSettings(p.Name, p.File, false)
-	case KindStream:
-		return settings.StreamSettings(p.Name)
+func (p Program) Settings(prefix string) []settings.Setting {
+	return settings.RoutineSettingsOf(prefix, p.File, settings.ProgramFields)
+}
+
+func CheckValues(file string, defs []settings.Setting) error {
+	for _, def := range defs {
+		if def.Default == nil {
+			continue
+		}
+		if _, err := def.Normalize(def.Default); err != nil {
+			return fmt.Errorf("%s: %w", file, err)
+		}
 	}
-	return settings.RoutineSettingsOf(p.Name, p.File, settings.ProgramFields)
+	return nil
 }
 
 func (p Program) Scheduled() bool { _, ok := p.File["schedule"]; return ok }
@@ -162,10 +153,14 @@ func Parse(name, source string) (Program, error) {
 			settingsOf[k] = *v
 		}
 	}
-	return Build(name, DescriptionFile, Spec{
+	p, err := Build(name, DescriptionFile, Spec{
 		Description: f.Description, Executable: f.Executable, Args: f.Args, Writes: f.Writes,
-		Secrets: f.Secrets, Permissions: f.Permissions, Needs: f.Needs, Holds: f.Holds, StopGrace: f.StopGrace, File: settingsOf, Source: source, Kind: KindProgram,
+		Secrets: f.Secrets, Permissions: f.Permissions, Needs: f.Needs, Holds: f.Holds, StopGrace: f.StopGrace, File: settingsOf, Source: source,
 	})
+	if err != nil {
+		return Program{}, err
+	}
+	return p, CheckValues(DescriptionFile, p.Settings(""))
 }
 
 func CheckName(what, name, source string) error {
@@ -190,7 +185,6 @@ type Spec struct {
 	StopGrace   string
 	File        map[string]any
 	Source      string
-	Kind        string
 }
 
 func Build(name, file string, s Spec) (Program, error) {
@@ -202,7 +196,7 @@ func Build(name, file string, s Spec) (Program, error) {
 	case s.Writes == nil:
 		return Program{}, fmt.Errorf("%s: writes is required: true when it can change anything, else false", file)
 	}
-	p := Program{Name: name, Description: s.Description, Args: s.Args, Writes: *s.Writes, Source: s.Source, File: s.File, Kind: s.Kind}
+	p := Program{Name: name, Description: s.Description, Args: s.Args, Writes: *s.Writes, Source: s.Source, File: s.File}
 	if p.File == nil {
 		p.File = map[string]any{}
 	}
@@ -219,14 +213,6 @@ func Build(name, file string, s Spec) (Program, error) {
 	}
 	if p.StopGrace, err = stopGrace(file, s.StopGrace); err != nil {
 		return Program{}, err
-	}
-	for _, def := range p.Settings() {
-		if def.Default == nil {
-			continue
-		}
-		if _, err := def.Normalize(def.Default); err != nil {
-			return Program{}, fmt.Errorf("%s: %w", file, err)
-		}
 	}
 	return p, nil
 }

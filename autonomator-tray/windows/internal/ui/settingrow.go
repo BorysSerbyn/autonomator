@@ -19,7 +19,7 @@ func Background(work func() func()) {
 	}()
 }
 
-func settingRow(win fyne.Window, s contract.State, label, problem string, busy bool, set func(string), reset func()) fyne.CanvasObject {
+func settingRow(win fyne.Window, s contract.SettingState, label, problem string, busy bool, set func(string), reset func()) fyne.CanvasObject {
 	name := widget.NewLabel(label)
 	tags := container.NewHBox(name)
 	if s.NotImplemented {
@@ -60,7 +60,7 @@ func settingRow(win fyne.Window, s contract.State, label, problem string, busy b
 	return padded(4, 4, rowInset-8, rowInset-8, container.NewBorder(nil, nil, nil, container.NewCenter(controls), words))
 }
 
-func control(win fyne.Window, s contract.State, label string, disabled bool, set func(string)) []fyne.CanvasObject {
+func control(win fyne.Window, s contract.SettingState, label string, disabled bool, set func(string)) []fyne.CanvasObject {
 	off := func(d fyne.Disableable) {
 		if disabled {
 			d.Disable()

@@ -20,6 +20,7 @@ type Report struct {
 	Models       []ModelUsage `json:"models,omitempty" desc:"Models are single models' weekly limits (plan; shown, not applied)."`
 	Over         bool         `json:"over" desc:"Over is true when either window is past its limit; Reason says which."`
 	Reason       string       `json:"reason,omitempty"`
+	Fix          string       `json:"-"`
 }
 
 type ModelUsage struct {

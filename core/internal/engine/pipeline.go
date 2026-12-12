@@ -85,14 +85,14 @@ func (p *pipeline) sync(ctx context.Context, a *App, listening map[string][]list
 }
 
 func streamRuns(a *App, listening map[string][]listener) ([]streams.Run, error) {
-	ws, _, err := a.Streams()
+	all, _, err := a.Streams()
 	if err != nil {
 		return nil, err
 	}
 	var want []streams.Run
-	for _, w := range ws {
-		x := StreamInstallation(w)
-		if len(listening[w.Name]) == 0 || a.streamHeld(w) != "" {
+	for _, found := range all {
+		x := StreamInstallation(found)
+		if len(listening[found.Name]) == 0 || a.streamHeld(found) != "" {
 			continue
 		}
 		if enabled, err := a.Enabled(x); err != nil || !enabled {
@@ -100,9 +100,9 @@ func streamRuns(a *App, listening map[string][]listener) ([]streams.Run, error) 
 		}
 		if r, err := a.Review(x); err == nil && r.Trusted && len(x.Dependencies(a).Unmet(a)) == 0 {
 			b, _ := json.Marshal(r.Approval)
-			want = append(want, streams.Run{Stream: w, Key: string(b) + w.Mode, Invoke: func() (programs.Invocation, error) {
-				inv, err := a.streamInvocation(w)
-				inv.Log = logWriter{"stream " + w.Name}
+			want = append(want, streams.Run{Stream: found, Key: string(b) + found.Mode, Invoke: func() (programs.Invocation, error) {
+				inv, err := a.streamInvocation(found)
+				inv.Log = logWriter{"stream " + found.Name}
 				return inv, err
 			}})
 		}
@@ -244,7 +244,7 @@ func (p *pipeline) overflowed(a *App, x *Hook, c RunConfig, occ occurrence.Actua
 func (p *pipeline) pause(a *App, x *Hook, occ occurrence.Actual, n, rate int, why string) {
 	name := x.Name()
 	why = fmt.Sprintf("paused: it was due to run %d times in the last hour, more than %d times its rate "+
-		"(%d an hour)%s. Resume it with `%s %s resume %s`", n, LoopFactor, rate, why, product.Command, x.Store().Group, name)
+		"(%d an hour)%s. Resume it with `%s %s resume %s`", n, LoopFactor, rate, why, product.Command, x.Store().Group().Name, name)
 	logf("%s: %s", name, why)
 	if err := a.SetEnabled(x, false); err != nil {
 		logf("%s: couldn't pause it: %v", name, err)
@@ -299,9 +299,8 @@ func (p *pipeline) queued(d dispatch.Due) {
 	if d.QueuedAt == nil {
 		return
 	}
-	s, _ := subjectNamed(p.a.Layout, d.Hook())
 	logf("%s: queued behind another run %s", d.Hook(), d.Occurrence.ForText())
-	writeStatus(p.a, s, forOccurrence(runstatus.Run{StartedAt: *d.QueuedAt, QueuedAt: d.QueuedAt, Outcome: runstatus.OutcomeQueued}, d.Occurrence))
+	writeStatus(p.a, d.Hook(), p.a.runnable(d.Hook()), forOccurrence(runstatus.Run{StartedAt: *d.QueuedAt, QueuedAt: d.QueuedAt, Outcome: runstatus.OutcomeQueued}, d.Occurrence))
 }
 
 func (p *pipeline) stop() {

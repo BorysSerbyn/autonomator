@@ -49,12 +49,12 @@ func (a *App) installStore() installs.Store {
 }
 
 func (a *App) RecordInstall(name string, t templates.Template, values map[string]string) error {
-	h, err := a.installedHash(t.Kind, name)
+	h, err := a.installedHash(name)
 	if err != nil {
 		return err
 	}
-	rec := installs.Record{Template: t.ID, Kind: t.Kind, Version: t.Version, Hash: t.Hash, Installed: h}
-	if t.Kind != templates.KindRoutine && len(t.Params) > 0 {
+	rec := installs.Record{Template: t.ID, Version: t.Version, Hash: t.Hash, Installed: h}
+	if t.Folder() && len(t.Params) > 0 {
 		rec.Values = map[string]string{}
 		for _, p := range t.Params {
 			if v, ok := values[p.Name]; ok {
@@ -72,15 +72,19 @@ var forgetInstall = forgetter{forget: func(a *App, d deletion) error {
 	return nil
 }}
 
-func (a *App) installed(kind, name string) bool {
-	s := storeOf(kind)
-	return s != nil && s.Exists(a.Layout, name)
+func (a *App) storeHaving(name string) *Store {
+	for _, s := range stores {
+		if s.Exists(a.Layout, name) {
+			return s
+		}
+	}
+	return nil
 }
 
-func (a *App) installedHash(kind, name string) (string, error) {
-	s := storeOf(kind)
+func (a *App) installedHash(name string) (string, error) {
+	s := a.storeHaving(name)
 	if s == nil {
-		return "", fmt.Errorf("%q isn't a kind of template", kind)
+		return "", fmt.Errorf("nothing named %q is installed", name)
 	}
 	path := s.path(a.Layout, name)
 	if info, err := os.Stat(path); err == nil && info.IsDir() {
@@ -124,7 +128,7 @@ func shipped() ([]templates.Template, error) {
 	if err != nil {
 		return nil, err
 	}
-	list, err := templates.List(dir)
+	list, err := listTemplates(dir)
 	if err != nil {
 		return nil, err
 	}
@@ -157,41 +161,40 @@ func (a *App) installRecords(list []templates.Template) (f *installs.File, match
 }
 
 func (a *App) match(name string, cands []templates.Template) (installs.Record, bool) {
-	var kind []templates.Template
+	var same []templates.Template
 	for _, t := range cands {
-		if a.installed(t.Kind, name) {
-			kind = append(kind, t)
+		if formStore(t).Exists(a.Layout, name) {
+			same = append(same, t)
 		}
 	}
-	if len(kind) == 0 {
+	if len(same) == 0 {
 		return installs.Record{}, false
 	}
-	cur, err := a.installedHash(kind[0].Kind, name)
+	cur, err := a.installedHash(name)
 	if err != nil {
 		return installs.Record{}, false
 	}
-	for _, t := range kind {
-		if same, err := a.sameAsTemplate(t, name, cur); err == nil && same {
-			return installs.Record{Template: t.ID, Kind: t.Kind, Version: t.Version, Hash: t.Hash, Installed: cur, Matched: true}, true
+	for _, t := range same {
+		if alike, err := a.sameAsTemplate(t, name, cur); err == nil && alike {
+			return installs.Record{Template: t.ID, Version: t.Version, Hash: t.Hash, Installed: cur, Matched: true}, true
 		}
 	}
-	if len(kind) > 1 && kind[0].Kind == templates.KindRoutine {
-		kind = slices.DeleteFunc(slices.Clone(kind), func(t templates.Template) bool { return !a.paramsSet(name, t) })
+	if len(same) > 1 && !same[0].Folder() {
+		same = slices.DeleteFunc(slices.Clone(same), func(t templates.Template) bool { return !a.paramsSet(name, t) })
 	}
-	if len(kind) > 1 {
-		if mine := slices.DeleteFunc(slices.Clone(kind), func(t templates.Template) bool { return t.Project == "" }); len(mine) == 1 {
-			kind = mine
+	if len(same) > 1 {
+		if mine := slices.DeleteFunc(slices.Clone(same), func(t templates.Template) bool { return t.Project == "" }); len(mine) == 1 {
+			same = mine
 		}
 	}
-	if len(kind) != 1 {
+	if len(same) != 1 {
 		return installs.Record{}, false
 	}
-	t := kind[0]
-	return installs.Record{Template: t.ID, Kind: t.Kind, Matched: true}, true
+	return installs.Record{Template: same[0].ID, Matched: true}, true
 }
 
 func (a *App) sameAsTemplate(t templates.Template, name, cur string) (bool, error) {
-	if t.Kind == templates.KindRoutine {
+	if !t.Folder() {
 		return cur == t.Hash || a.sameButVersion(t, name), nil
 	}
 	if t.Build != nil {
@@ -228,12 +231,12 @@ func withoutVersion(src string) string {
 func (a *App) paramsSet(name string, t templates.Template) bool {
 	set := 0
 	for _, p := range t.Params {
-		st := settings.Store{Path: a.Layout.Config(), Extra: []settings.Setting{p.Setting(name)}}
-		if s, err := st.Get(p.Setting(name).Key); err == nil && !s.IsDefault {
+		def := p.Setting(llmStore.Key(name, ""))
+		if s, err := (settings.Store{Path: a.Layout.Config(), Extra: []settings.Setting{def}}).Get(def.Key); err == nil && !s.IsDefault {
 			set++
 		}
 	}
-	prefix := "routines." + name + ".params."
+	prefix := llmStore.Key(name, "params.")
 	all, err := (settings.Store{Path: a.Layout.Config()}).RawKeys()
 	if err != nil {
 		return false
@@ -286,25 +289,25 @@ func (a *App) TemplateUpdates(all bool) ([]TemplateUpdate, error) {
 	out := []TemplateUpdate{}
 	for name, rec := range f.Installs {
 		t, ok := byID[rec.Template]
-		if !ok || t.Kind != rec.Kind || t.Hash == rec.Hash || !a.installed(rec.Kind, name) {
+		if !ok || t.Hash == rec.Hash || !formStore(t).Exists(a.Layout, name) {
 			continue
 		}
 		skipped := rec.Skipped == t.Hash
 		if skipped && !all {
 			continue
 		}
-		u := TemplateUpdate{Name: name, Kind: rec.Kind, Template: t.ID, InstalledVersion: rec.Version, Version: t.Version,
+		u := TemplateUpdate{Name: name, Kind: t.Kind, Template: t.ID, InstalledVersion: rec.Version, Version: t.Version,
 			Changes: t.Changes, Edited: EditedUnknown, Skipped: skipped}
 		if rec.Installed != "" {
 			u.Edited = EditedNo
-			if cur, err := a.installedHash(rec.Kind, name); err != nil || cur != rec.Installed {
+			if cur, err := a.installedHash(name); err != nil || cur != rec.Installed {
 				u.Edited = EditedYes
 			}
 		}
 		u.Blocked = a.blocked(name, t, rec, backend.Name())
-		if t.Kind == templates.KindHook {
+		if t.Stream != "" {
 			if w, ok := f.Installs[t.Stream]; ok {
-				if wt, ok := byID[w.Template]; ok && wt.Hash != w.Hash && a.installed(templates.KindStream, t.Stream) {
+				if wt, ok := byID[w.Template]; ok && wt.Hash != w.Hash && streamStore.Exists(a.Layout, t.Stream) {
 					u.With = []string{t.Stream}
 				}
 			}
@@ -324,9 +327,9 @@ func (a *App) blocked(name string, t templates.Template, rec installs.Record, ba
 		if !p.Required {
 			continue
 		}
-		if t.Kind == templates.KindRoutine {
-			st := settings.Store{Path: a.Layout.Config(), Extra: []settings.Setting{p.Setting(name)}}
-			if s, err := st.Get(p.Setting(name).Key); err == nil && !s.IsDefault {
+		if !t.Folder() {
+			def := p.Setting(llmStore.Key(name, ""))
+			if s, err := (settings.Store{Path: a.Layout.Config(), Extra: []settings.Setting{def}}).Get(def.Key); err == nil && !s.IsDefault {
 				continue
 			}
 		} else if _, ok := rec.Values[p.Name]; ok {
@@ -439,47 +442,43 @@ func (a *App) override(ctx context.Context, name string, t templates.Template, r
 	if err != nil {
 		return Overridden{}, err
 	}
-	switch t.Kind {
-	case templates.KindRoutine:
-		src, err := os.ReadFile(t.Path)
-		if err != nil {
-			return Overridden{}, err
-		}
-		if _, err := routines.Update(a.Layout.Routines(), name, string(src)); err != nil {
-			return Overridden{}, err
-		}
-	default:
-		tmp, err := os.MkdirTemp("", "template-")
-		if err != nil {
-			return Overridden{}, err
-		}
-		defer func() { _ = os.RemoveAll(tmp) }()
-		desc, err := t.Stage(ctx, rec.Values, tmp, log)
-		if err != nil {
-			return Overridden{}, err
-		}
-		s := storeOf(t.Kind)
-		if s == nil || s.add == nil {
-			return Overridden{}, fmt.Errorf("%q isn't a kind of folder template", t.Kind)
-		}
-		if _, err := s.add(a, name, desc, true); err != nil {
-			return Overridden{}, err
-		}
+	if err := a.replaceFrom(ctx, name, t, rec, log); err != nil {
+		return Overridden{}, err
 	}
 	if trusted {
 		if err := a.trustNow(name); err != nil {
 			return Overridden{}, fmt.Errorf("it's replaced, but trusting it again failed: %w", err)
 		}
 	}
-	h, err := a.installedHash(t.Kind, name)
+	h, err := a.installedHash(name)
 	if err != nil {
 		return Overridden{}, err
 	}
-	nrec := installs.Record{Template: t.ID, Kind: t.Kind, Version: t.Version, Hash: t.Hash, Installed: h, Values: rec.Values}
+	nrec := installs.Record{Template: t.ID, Version: t.Version, Hash: t.Hash, Installed: h, Values: rec.Values}
 	if err := a.installStore().Set(name, nrec); err != nil {
 		return Overridden{}, err
 	}
 	return Overridden{Name: name, Kind: t.Kind, Version: t.Version, Trusted: trusted}, nil
+}
+
+func (a *App) replaceFrom(ctx context.Context, name string, t templates.Template, rec installs.Record, log io.Writer) error {
+	if !t.Folder() {
+		src, err := os.ReadFile(t.Path)
+		if err == nil {
+			_, err = routines.Update(a.Layout.Routines(), name, string(src))
+		}
+		return err
+	}
+	tmp, err := os.MkdirTemp("", "template-")
+	if err != nil {
+		return err
+	}
+	defer func() { _ = os.RemoveAll(tmp) }()
+	desc, err := t.Stage(ctx, rec.Values, tmp, log)
+	if err == nil {
+		_, err = formStore(t).add(a, name, desc, true)
+	}
+	return err
 }
 
 func (a *App) trustedNow(name string) (bool, error) {

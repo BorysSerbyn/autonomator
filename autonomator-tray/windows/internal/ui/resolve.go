@@ -249,7 +249,7 @@ func eachRunRows(o contract.HookView) []fyne.CanvasObject {
 	return []fyne.CanvasObject{infoRow("Each run", lines(widget.NewLabel(words), secondary(detail)))}
 }
 
-func occurrences(e *contract.RunStatusRoutine, d *contract.HookView) (int, *contract.RunStatusCatchingUp) {
+func occurrences(e *contract.RunStatusEntry, d *contract.HookView) (int, *contract.RunStatusCatchingUp) {
 	if e != nil {
 		return e.Gaps, e.CatchingUp
 	}

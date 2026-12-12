@@ -12,7 +12,7 @@ extension Components.Schemas.ProgramView {
     public var needsSignIn: Bool { secrets.contains { !$0.stored } }
 }
 
-extension Components.Schemas.Execution {
+extension Components.Schemas.ProgramExecution {
     public var truncatedText: String? {
         outputTruncated == true
             ? "It printed more than is kept: this is its start and its end, with what was left out marked between them."

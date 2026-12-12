@@ -63,14 +63,12 @@ type Hook struct {
 	Source      string
 }
 
-func (h Hook) Settings() []settings.Setting {
+func (h Hook) Settings(prefix string) []settings.Setting {
 	if h.Prompt != nil {
-		return h.Prompt.Settings()
+		return settings.HookSettings(prefix, h.Prompt.File, true)
 	}
-	return h.Program.Settings()
+	return settings.HookSettings(prefix, h.Program.File, false)
 }
-
-func (h Hook) Key(field string) string { return "hooks." + h.Name + "." + field }
 
 var Fields = []programs.Field{
 	{Name: "executable", Type: "path", Description: "Required. The executable, relative to this file's folder (or absolute). It's copied when the hook is added."},
@@ -150,9 +148,12 @@ func Parse(name, path, source string) (Hook, error) {
 	}
 	p, err := programs.Build(name, DescriptionFile, programs.Spec{
 		Description: f.Description, Executable: f.Executable, Args: f.Args, Writes: f.Writes,
-		Secrets: f.Secrets, Permissions: f.Permissions, Needs: f.Needs, Holds: f.Holds, StopGrace: f.StopGrace, File: vals, Source: source, Kind: programs.KindHook,
+		Secrets: f.Secrets, Permissions: f.Permissions, Needs: f.Needs, Holds: f.Holds, StopGrace: f.StopGrace, File: vals, Source: source,
 	})
 	if err != nil {
+		return Hook{}, err
+	}
+	if err := programs.CheckValues(DescriptionFile, settings.HookSettings("", vals, false)); err != nil {
 		return Hook{}, err
 	}
 	return Hook{Name: name, Description: f.Description, On: *f.On, Program: &p, Source: source}, nil

@@ -5,8 +5,6 @@ import (
 	"strings"
 	"time"
 
-	"github.com/BorysSerbyn/autonomator/core/internal/llm"
-	"github.com/BorysSerbyn/autonomator/core/internal/routines"
 	"github.com/BorysSerbyn/autonomator/core/internal/trust"
 )
 
@@ -43,7 +41,7 @@ func (a *App) ReviewTrust(x *Hook) (*TrustReview, error) {
 		if y, err := a.findInstallation(p.About.Name()); err == nil {
 			if ap, err := y.approval(a); err == nil {
 				r.approvals[y.Name()] = ap
-				r.also = append(r.also, y.Store().Noun+" "+y.Name())
+				r.also = append(r.also, y.Store().noun+" "+y.Name())
 			}
 		}
 	}
@@ -74,21 +72,7 @@ func (a *App) ReviewTrust(x *Hook) (*TrustReview, error) {
 func (r *TrustReview) Also() []string { return r.also }
 
 func (a *App) InspectTrust(ctx context.Context, x *Hook, r *TrustReview) {
-	out := &r.Out
-	if p := x.Prompt(); p != nil {
-		rc, _ := a.LLMConfig(*p)
-		var toolsErr error
-		out.CheckedTools, toolsErr = llm.CheckTools(ctx, a.Connect(*p, rc.WorkFolder, ""), p.Servers, p.Tools)
-		if toolsErr != nil {
-			out.ToolsError = toolsErr.Error()
-		}
-		if w := x.WriteWarning(a.writesOf(*p, rc, out.CheckedTools, toolsErr)); w != "" {
-			out.Warnings = append(out.Warnings, w)
-		}
-	}
-	if p := x.Program(); p != nil {
-		out.Program = a.ProgramView(*p)
-	}
+	x.action.inspect(ctx, a, x, &r.Out)
 }
 
 func (a *App) ApplyTrust(x *Hook, r *TrustReview, resume bool) (string, error) {
@@ -128,17 +112,4 @@ func (a *App) ApplyTrust(x *Hook, r *TrustReview, resume bool) (string, error) {
 		}
 	}
 	return strings.Join(done, ". ") + ".", nil
-}
-
-func (a *App) writesOf(r routines.Routine, rc LLMConfig, tools []llm.CheckedTool, toolsErr error) []string {
-	var writes []string
-	for _, t := range tools {
-		if !t.ReadOnly {
-			writes = append(writes, t.Name)
-		}
-	}
-	if toolsErr != nil {
-		writes = append(writes, r.Tools...)
-	}
-	return append(writes, a.WriteBuiltins(rc.BuiltinTools)...)
 }

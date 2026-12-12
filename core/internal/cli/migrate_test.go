@@ -12,6 +12,7 @@ import (
 
 	"github.com/BorysSerbyn/autonomator/core/internal/engine"
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/enginetest"
+	"github.com/BorysSerbyn/autonomator/core/internal/history"
 	"github.com/BorysSerbyn/autonomator/core/internal/llm/api"
 	"github.com/BorysSerbyn/autonomator/core/internal/programs"
 	"github.com/BorysSerbyn/autonomator/core/internal/settings"
@@ -57,6 +58,8 @@ func TestAnInstallFromAnEarlierVersionKeepsWorking(t *testing.T) {
 		"result": {"backend": "claude-api", "costUsd": 0.5}}`, 0o600)
 	installs := put("template-installs.json", `{"schemaVersion": 1, "installs": {"cal": {"template": "personal/meetings", "kind": "watcher", "hash": "sha256:00", "installed": "sha256:00"}}}`, 0o600)
 	red := put("red.json", `["watcher:cal"]`, 0o600)
+	status := put("run-status.json", `{"schemaVersion": 1, "updatedAt": "2026-12-01T09:01:00Z", "health": "ok", "hooks": [{"name": "open", "enabled": true,
+		"lastRun": {"trigger": "event", "startedAt": "2026-12-01T09:00:00Z", "outcome": "success"}}]}`, 0o600)
 	put("config.yaml", "settings:\n  llm.backend: local\n  llm.local.model: qwen3:8b\n  notifications.failures: false\n"+
 		"  watchers.cal.enabled: false\n  hooks.open.enabled: true\n", 0o600)
 	former := map[string]string{engine.SecretKey("watcher", "cal", "token"): "s3cret", "openai-compat-api-key": "sk-local"}
@@ -109,8 +112,20 @@ func TestAnInstallFromAnEarlierVersionKeepsWorking(t *testing.T) {
 		}
 	}
 
+	if got := cliJSON[history.Entry](t, cfg, "runs", "show", "open/2026-12-01T090000"); got.Origin != "event" {
+		t.Errorf("a run's origin from before: %+v", got)
+	}
+	for path, former := range map[string]string{run: `"trigger"`, status: `"trigger"`, filepath.Join(data, "trust.json"): `"routines"`, installs: `"kind"`} {
+		if b, _ := os.ReadFile(path); strings.Contains(string(b), former) {
+			t.Errorf("%s still has %s:\n%s", path, former, b)
+		}
+	}
+	if b, _ := os.ReadFile(status); !strings.Contains(string(b), `"origin": "event"`) && !strings.Contains(string(b), `"origin":"event"`) {
+		t.Errorf("run status lost the origin of a run from before:\n%s", b)
+	}
+
 	files := map[string]string{}
-	for _, path := range []string{run, filepath.Join(data, "trust.json"), cfg, filepath.Join(data, "streams", "cal", "stream.yaml")} {
+	for _, path := range []string{run, installs, filepath.Join(data, "trust.json"), cfg, filepath.Join(data, "streams", "cal", "stream.yaml")} {
 		files[path] = string(ok(os.ReadFile(path))(t))
 	}
 	must(t, os.Remove(filepath.Join(data, "migrated")))

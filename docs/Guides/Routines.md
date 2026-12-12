@@ -84,7 +84,7 @@ In the menu bar app: **Run Now** and **Stop**. Running by hand ignores the sched
 
 ## Read what it did
 ```sh
-autono runs                                    # recent runs: when, trigger, outcome, why
+autono runs                                    # recent runs: when, origin, outcome, why
 autono runs digest --since 7d
 autono runs show digest/2026-11-19T092022        # one run: inputs, tool calls, writes, tokens, final text
 autono runs show digest/2026-11-19T092022 --open # as a readable report

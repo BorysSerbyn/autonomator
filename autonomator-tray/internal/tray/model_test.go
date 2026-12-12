@@ -207,7 +207,7 @@ func TestTheMenuShowsTenRowsRunningAndProblemsFirstAndTheirCountBeyond(t *testin
 	s := status(t, lineOK)
 	s.Routines = nil
 	for i := 1; i <= 12; i++ {
-		s.Routines = append(s.Routines, contract.RunStatusRoutine{Name: fmt.Sprintf("r%02d", i), Health: "ok"})
+		s.Routines = append(s.Routines, contract.RunStatusEntry{Name: fmt.Sprintf("r%02d", i), Health: "ok"})
 	}
 	s.Routines[10].Health, s.Routines[11].Running = "error", true
 	var got []string

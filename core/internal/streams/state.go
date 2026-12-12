@@ -61,51 +61,51 @@ func (st *State) Save(path string) error {
 }
 
 func (st *State) Of(name string) *StreamState {
-	w := st.Streams[name]
-	if w == nil {
-		w = &StreamState{}
-		st.Streams[name] = w
+	state := st.Streams[name]
+	if state == nil {
+		state = &StreamState{}
+		st.Streams[name] = state
 	}
-	return w
+	return state
 }
 
-func (w *StreamState) New(events []occurrence.Observed, now time.Time) []occurrence.Observed {
-	if w.Seen == nil {
-		w.Seen = map[string]time.Time{}
+func (s *StreamState) New(events []occurrence.Observed, now time.Time) []occurrence.Observed {
+	if s.Seen == nil {
+		s.Seen = map[string]time.Time{}
 	}
 	var fresh []occurrence.Observed
 	for _, e := range events {
-		if _, ok := w.Seen[e.ID]; ok {
+		if _, ok := s.Seen[e.ID]; ok {
 			continue
 		}
-		w.Seen[e.ID] = now
+		s.Seen[e.ID] = now
 		fresh = append(fresh, e)
 	}
 	if len(fresh) > 0 {
 		at := now
-		w.LastEventAt = &at
+		s.LastEventAt = &at
 	}
-	for id, at := range w.Seen {
+	for id, at := range s.Seen {
 		if now.Sub(at) > SeenFor {
-			delete(w.Seen, id)
+			delete(s.Seen, id)
 		}
 	}
-	if over := len(w.Seen) - MaxSeen; over > 0 {
-		ids := make([]string, 0, len(w.Seen))
-		for id := range w.Seen {
+	if over := len(s.Seen) - MaxSeen; over > 0 {
+		ids := make([]string, 0, len(s.Seen))
+		for id := range s.Seen {
 			ids = append(ids, id)
 		}
-		sort.Slice(ids, func(i, j int) bool { return w.Seen[ids[i]].Before(w.Seen[ids[j]]) })
+		sort.Slice(ids, func(i, j int) bool { return s.Seen[ids[i]].Before(s.Seen[ids[j]]) })
 		for _, id := range ids[:over] {
-			delete(w.Seen, id)
+			delete(s.Seen, id)
 		}
 	}
 	return fresh
 }
 
-func (w *StreamState) Failed(err error, now time.Time) {
+func (s *StreamState) Failed(err error, now time.Time) {
 	at := now
-	w.Error, w.ErrorAt = err.Error(), &at
+	s.Error, s.ErrorAt = err.Error(), &at
 }
 
-func (w *StreamState) Worked() { w.Error, w.ErrorAt = "", nil }
+func (s *StreamState) Worked() { s.Error, s.ErrorAt = "", nil }

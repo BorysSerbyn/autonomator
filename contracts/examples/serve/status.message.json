@@ -20,7 +20,7 @@
         "oldestGap": {
           "occurrence": "2026-12-08T18:00:00Z",
           "at": "2026-12-08T13:00:00-05:00",
-          "trigger": "schedule",
+          "origin": "schedule",
           "outcome": "missed",
           "reason": "not run"
         },

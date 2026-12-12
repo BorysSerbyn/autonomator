@@ -102,7 +102,7 @@ final class StreamModel: ObservableObject {
     func signIn() {
         signingIn = true
         Task {
-            let failure = await cli.background { [name] in $0.signIn(name, kind: "stream") }
+            let failure = await cli.background { [name] in $0.signIn(name) }
             signingIn = false
             signInError = failure?.message
             load()

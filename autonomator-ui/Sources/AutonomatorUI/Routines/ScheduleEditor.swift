@@ -23,7 +23,7 @@ struct ScheduleEditor: View {
     @State private var draftError: String?
     @State private var asked = 0
 
-    typealias Day = Components.Schemas.Picker.daysPayloadPayload
+    typealias Day = Components.Schemas.SchedulePicker.daysPayloadPayload
 
     private var shown: ScheduleInfo? { draft ?? current }
     private var changed: Bool { draft != nil && draft?.cron != setting.valueText }
@@ -155,7 +155,7 @@ struct ScheduleEditor: View {
         }
     }
 
-    private func fill(_ picker: Components.Schemas.Picker) {
+    private func fill(_ picker: Components.Schemas.SchedulePicker) {
         days = Set(picker.days)
         at = Self.time(picker.at)
     }

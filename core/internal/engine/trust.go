@@ -22,7 +22,7 @@ func (a *App) trustedRecord(name string) (trust.Record, bool, error) {
 	if err != nil {
 		return trust.Record{}, false, err
 	}
-	rec, ok := f.Routines[name]
+	rec, ok := f.Installations[name]
 	return rec, ok, nil
 }
 
@@ -58,7 +58,7 @@ func (a *App) Review(x Installation) (Review, error) {
 		r.Known, r.Trusted = true, true
 		return r, nil
 	}
-	rec, ok := f.Routines[x.Name()]
+	rec, ok := f.Installations[x.Name()]
 	r.Known = ok
 	r.Approval, err = x.approval(a)
 	if err != nil || !ok {
@@ -92,7 +92,7 @@ func (a *App) Untrusted(x Installation) (string, error) {
 }
 
 func TrustCommand(x Installation) string {
-	return product.Command + " " + x.Store().Group + " trust " + x.Name()
+	return product.Command + " " + x.Store().Group().Name + " trust " + x.Name()
 }
 
 func (a *App) TrustProblem(x Installation) (why string, changed bool, err error) {

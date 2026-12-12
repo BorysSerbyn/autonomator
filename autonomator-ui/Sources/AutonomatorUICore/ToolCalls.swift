@@ -1,6 +1,6 @@
 import Foundation
 
-extension Components.Schemas.Call {
+extension Components.Schemas.ToolCall {
     public var output: String? {
         if let error, !error.isEmpty { return error }
         if let result, !result.isEmpty { return result }

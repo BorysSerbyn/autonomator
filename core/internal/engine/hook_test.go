@@ -96,7 +96,7 @@ func TestHookTrustCoversTriggerAndStream(t *testing.T) {
 	if rd := a.Assess(x); len(rd.All()) != 0 {
 		t.Fatalf("still a problem: %+v", rd.All())
 	}
-	st := settings.Store{Path: a.Layout.Config(), Extra: settings.StreamSettings("cal")}
+	st := settings.Store{Path: a.Layout.Config(), Extra: settings.StreamSettings("streams.cal.")}
 	if _, err := st.Set("streams.cal.enabled", "false"); err != nil {
 		t.Fatal(err)
 	}
@@ -159,11 +159,11 @@ func TestNamesAcrossRoutinesHooksAndStreams(t *testing.T) {
 	if why := a.NameTaken("backup"); why != `a program named "backup" already exists` {
 		t.Fatalf("taken: %q", why)
 	}
-	d, err := a.Delete(engine.GroupRoutines, "backup")
-	if err != nil || d.Store.Kind != engine.KindProgram || !strings.HasPrefix(d.Text, "Deleted the program backup") {
+	d, err := a.Delete(engine.Routines, "backup")
+	if err != nil || !strings.HasPrefix(d.Text, "Deleted the program backup") {
 		t.Fatalf("%+v %v", d, err)
 	}
-	if x, err := a.Find("backup"); err != nil || x.Kind() != engine.KindLLM {
+	if x, err := a.Find("backup"); err != nil || x.Kind() != "" {
 		t.Fatalf("the routine left: %v %v", x, err)
 	}
 }

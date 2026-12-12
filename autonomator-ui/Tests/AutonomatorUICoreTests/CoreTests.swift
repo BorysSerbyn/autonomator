@@ -194,14 +194,14 @@ private func ran(_ log: URL) -> [String] {
 
 @Test func aHooksRunKeepsItsEventsAsPlainText() throws {
     let run = """
-        {"id":"open-meet/2026-11-22T093000","routine":"open-meet","hook":true,"kind":"program","trigger":"event",
+        {"id":"open-meet/2026-11-22T093000","routine":"open-meet","hook":true,"kind":"program","origin":"event",
          "startedAt":"2026-11-22T09:30:00Z","outcome":"success",
          "events":[{"id":"m1","type":"meeting.started","at":"2026-11-22T09:30:00Z","stream":"cal",
                     "data":{"title":"**Standup** <b>now</b>","link":"https://meet.google.com/abc"}},
                    {"id":"m2","type":"meeting.started","at":"2026-11-22T09:31:00Z"}]}
         """
-    let e = try CoreJSON.decoder().decode(Components.Schemas.Entry.self, from: Data(run.utf8))
-    #expect(e.hook == true && e.trigger == "event")
+    let e = try CoreJSON.decoder().decode(Components.Schemas.RunRecord.self, from: Data(run.utf8))
+    #expect(e.hook == true && e.origin == "event")
     let events = try #require(e.events)
     #expect(events[0].dataText.contains(#""title" : "**Standup** <b>now</b>""#))
     #expect(events[0].dataText.contains("https://meet.google.com/abc"))
@@ -241,7 +241,7 @@ private func loggingCLI(reply: String) throws -> (CLI, URL) {
     _ = cli.setStreamPaused("cal", true)
     _ = cli.setStreamPaused("cal", false)
     _ = cli.deleteStream("cal")
-    #expect(cli.signIn("cal", kind: "stream") == nil)
+    #expect(cli.signIn("cal") == nil)
     #expect(
         ran(log) == [
             "hooks list --json", "hooks show open-meet --json", "hooks trust open-meet --check --json",
@@ -251,7 +251,7 @@ private func loggingCLI(reply: String) throws -> (CLI, URL) {
             #"hooks fire open-meet --event-json {"id":"1","type":"meeting.started"} --json"#,
             "streams list --json", "streams show cal --json", "streams trust cal --check --json",
             "streams trust cal --yes --json", "streams pause cal --json", "streams resume cal --json",
-            "streams delete cal --json", "auth login cal --browser --kind stream",
+            "streams delete cal --json", "auth login cal --browser",
         ])
 }
 
@@ -287,7 +287,7 @@ private let hookReview = """
      "stream":{"name":"cal","enabled":true,"hooks":["open-meet"],"trusted":false,"trustedToo":true,"untrusted":"not trusted yet","mode":"poll","description":"My calendar",
        "program":{"executable":"/w/watch","checksum":"4ef3","args":[],"writes":false,
          "secrets":[{"name":"cal-token","env":"CAL_TOKEN","stored":false}]}},
-     "signIns":[{"name":"cal","kind":"stream","fix":"autono auth login cal"}]}
+     "signIns":[{"name":"cal","fix":"autono auth login cal"}]}
     """
 
 @MainActor
@@ -305,7 +305,7 @@ private let hookReview = """
     await turnOn.load()
     let review = try #require(turnOn.review)
     #expect(review.confirmTitle == "Trust and Turn On")
-    #expect(review.signIns?.map(\.name) == ["cal"] && review.signIns?.first?.kind == .stream)
+    #expect(review.signIns?.map(\.name) == ["cal"])
     await turnOn.confirm()
     #expect(!turnOn.showing && turnOn.error == nil && reloaded == 1)
     #expect(ran(log) == ["hooks trust open-meet --check --json", "hooks trust open-meet --yes --resume --json"])
@@ -659,7 +659,7 @@ private func waitingStatus(_ ids: [String]) throws -> RunStatus {
         ])
     #expect(MenuRow.list(mine: [], theirs: rows).rows.first == row("homelab:backup", "Running since 09:30", "ok", true))
     #expect(MenuRow.list(mine: status.routines, theirs: [Components.Schemas.HookView]()).rows.count == 1)
-    let many = (1...11).map { Components.Schemas.RunStatusRoutine(enabled: true, health: "ok", name: "r\($0)") }
+    let many = (1...11).map { Components.Schemas.RunStatusEntry(enabled: true, health: "ok", name: "r\($0)") }
     let bounded = MenuRow.list(mine: many, theirs: rows)
     #expect(bounded.more == 3)
     let shown: [String] = bounded.rows.compactMap { $0?.name }

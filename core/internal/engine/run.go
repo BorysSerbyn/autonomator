@@ -45,7 +45,7 @@ func begunBy(run *runstatus.Run, t time.Time) bool {
 }
 
 func (a *App) CheckRun(x *Hook, dryRun bool) error {
-	if p := a.NoModel(); p != nil && x.Kind() == KindLLM {
+	if p := x.action.unusable(a); p != nil {
 		return p.Err()
 	}
 	cfg, err := a.RunConfig(x)
@@ -154,9 +154,9 @@ func (a *App) Run(ctx context.Context, x *Hook, o RunOptions) (*RunResult, error
 func carryOut(ctx context.Context, a *App, x *Hook, rc runContext) (*RunResult, error) {
 	evs, err := x.trigger.events(rc.occ)
 	if err != nil {
-		return &RunResult{Kind: x.Kind()}, err
+		return &RunResult{}, err
 	}
-	rc.events, rc.subject, rc.trustCommand = evs, x.subject(), TrustCommand(x)
+	rc.events, rc.x, rc.trustCommand = evs, x, TrustCommand(x)
 	return x.action.run(ctx, a, rc)
 }
 
@@ -194,7 +194,7 @@ func (r *runRecord) withLive(run runstatus.Run) runstatus.Run {
 
 func (r *runRecord) record(run runstatus.Run) {
 	if !r.dryRun && !r.occ.CatchesUp() {
-		writeStatus(r.a, r.x.subject(), forOccurrence(r.withLive(run), r.occ))
+		writeStatus(r.a, r.x.Name(), r.x, forOccurrence(r.withLive(run), r.occ))
 	}
 }
 
@@ -202,7 +202,7 @@ func (r *runRecord) finish(run runstatus.Run, res *RunResult) {
 	if r.dryRun {
 		return
 	}
-	saveRun(r.a, r.x.subject(), r.occ, r.withLive(run), res, !r.occ.CatchesUp())
+	saveRun(r.a, r.x, r.occ, r.withLive(run), res, !r.occ.CatchesUp())
 	afterRecord(r.a, r.x.Name(), r.x, r.cfg)
 }
 
@@ -228,11 +228,13 @@ func forOccurrence(run runstatus.Run, o occurrence.Actual) runstatus.Run {
 }
 
 func recordRun(a *App, x *Hook, occ occurrence.Actual, run runstatus.Run, res *RunResult) {
-	s, ok := a.subjectFor(x, occ.Hook())
-	if !ok {
+	if x == nil {
+		x = a.runnable(occ.Hook())
+	}
+	if x == nil {
 		return
 	}
-	saveRun(a, s, occ, run, res, true)
+	saveRun(a, x, occ, run, res, true)
 	afterRecord(a, occ.Hook(), x, nil)
 }
 
@@ -241,26 +243,29 @@ type ranFor struct {
 	events          []occurrence.Observed
 }
 
-func saveRun(a *App, s subject, occ occurrence.Actual, run runstatus.Run, res *RunResult, status bool) {
-	writeRun(a, s, ranFor{occ.Stored(), occ.ID(), occ.Key(), occ.Observed()}, forOccurrence(run, occ), res, status)
+func saveRun(a *App, x *Hook, occ occurrence.Actual, run runstatus.Run, res *RunResult, status bool) {
+	writeRun(a, x.Name(), x, ranFor{occ.Stored(), occ.ID(), occ.Key(), occ.Observed()}, forOccurrence(run, occ), res, status)
 }
 
-func writeRun(a *App, s subject, f ranFor, run runstatus.Run, res *RunResult, status bool) {
+func writeRun(a *App, name string, x *Hook, f ranFor, run runstatus.Run, res *RunResult, status bool) {
 	var err error
 	if run.ID == "" {
-		run.ID, err = history.Reserve(a.Layout.History(), s.name, run.StartedAt)
+		run.ID, err = history.Reserve(a.Layout.History(), name, run.StartedAt)
 	}
 	if status {
-		writeStatus(a, s, run)
+		writeStatus(a, name, x, run)
 	}
 	e := history.Entry{
-		ID: run.ID, Routine: s.name, Kind: s.kind.Written(), Origin: f.origin, OccurrenceID: f.id, For: run.For,
+		ID: run.ID, Routine: name, Origin: f.origin, OccurrenceID: f.id, For: run.For,
 		SessionID: run.SessionID, Folder: run.Folder, StartedAt: run.StartedAt, FinishedAt: run.FinishedAt,
-		Outcome: run.Outcome, Reason: run.Reason, Hook: s.hook, Events: f.events,
+		Outcome: run.Outcome, Reason: run.Reason, Events: f.events,
 		Occurrence: f.key,
 	}
+	if x != nil {
+		e.Kind, e.Hook = x.Kind(), x.IsHook()
+	}
 	if res != nil {
-		e.Kind, e.Inputs, e.Result, e.Program = res.Kind.Written(), res.Inputs, res.Agent, res.Program
+		e.Inputs, e.Result, e.Program = res.Inputs, res.Agent, res.Program
 	}
 	if err == nil {
 		err = history.Save(a.Layout.History(), e)
@@ -299,19 +304,12 @@ func runOutcome(started, finished time.Time, res *RunResult, runErr error) runst
 	return run
 }
 
-func (a *App) subjectFor(x *Hook, name string) (subject, bool) {
-	if x != nil {
-		return x.subject(), true
-	}
-	return subjectNamed(a.Layout, name)
-}
-
-func writeStatus(a *App, s subject, run runstatus.Run) {
+func writeStatus(a *App, name string, x *Hook, run runstatus.Run) {
 	record := runstatus.Record
-	if s.hook {
+	if x != nil && x.IsHook() {
 		record = runstatus.RecordHook
 	}
-	if err := record(a.Layout.RunStatus(), s.name, run, time.Now()); err != nil {
+	if err := record(a.Layout.RunStatus(), name, run, time.Now()); err != nil {
 		fmt.Fprintln(os.Stderr, "warning: could not record run status:", err)
 	}
 }

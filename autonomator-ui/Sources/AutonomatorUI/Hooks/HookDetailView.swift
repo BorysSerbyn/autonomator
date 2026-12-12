@@ -243,7 +243,7 @@ struct HookOverview: View {
                 HStack(spacing: 6) {
                     Text(Formats.when(last.startedAt))
                     OutcomeTag(outcome: last.outcome.rawValue)
-                    if let trigger = last.trigger, !trigger.isEmpty { Tag(text: trigger) }
+                    if let origin = last.origin, !origin.isEmpty { Tag(text: origin) }
                     Spacer(minLength: 0)
                     if let id = last.id {
                         Button("Show Run") { model.showRun(id) }

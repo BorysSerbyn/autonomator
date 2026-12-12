@@ -35,10 +35,6 @@ type Dependencies []row
 
 func (ds *Dependencies) Add(d Dependency, off bool) { *ds = append(*ds, row{d, off}) }
 
-func cantBeOff(predicate string) *problem.Problem {
-	return &problem.Problem{What: predicate + " turned off, which isn't supported"}
-}
-
 type node struct {
 	row
 	by, open []problem.Named
@@ -98,6 +94,9 @@ func outcomeOf(p problem.Problem) runstatus.Outcome {
 
 func (n node) unmet(a *App, by []problem.Named) *problem.Problem {
 	p := n.Unmet(a, n.Off)
+	if _, resolves := n.Dependency.(Resolvable); n.Off && !resolves {
+		p = &problem.Problem{What: "needs " + n.Name() + " turned off, which isn't supported"}
+	}
 	if p == nil {
 		return nil
 	}

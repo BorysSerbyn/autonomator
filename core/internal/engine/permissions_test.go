@@ -80,7 +80,7 @@ func permApp(t *testing.T, config string, plugins ...pluginapi.Plugin) *App {
 
 func (a *App) reloaded(t *testing.T) *App {
 	t.Helper()
-	b, err := Load(a.Layout.Config(), a.Plugins.List, a.Plugins.Secrets)
+	b, err := Load(a.Layout.Config(), a.builtin, a.Plugins.Secrets)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -90,8 +90,8 @@ func (a *App) reloaded(t *testing.T) *App {
 func problemsAbout(rd Readiness) map[string]problem.Problem {
 	out := map[string]problem.Problem{}
 	for _, p := range rd.Problems {
-		if p.Permission != "" {
-			out[p.Permission] = p
+		if permission, ok := p.About.(Permission); ok {
+			out[permission.id] = p
 		}
 	}
 	return out
@@ -147,7 +147,7 @@ func TestTrustRecordsFromBeforeStayTrusted(t *testing.T) {
 	a := permApp(t, "mcpServers:\n  cal:\n    command: /bin/true\n    permissions: [calendars]\n")
 	x := writePrompt(t, a, "agenda", "autonomator.servers: [cal]\n")
 	for _, former := range []string{``, `"consents":["the calendars permission"],`, `"permissions":["calendars"],"holds":["photos"],`} {
-		rec := `{"schemaVersion":1,"routines":{"agenda":{"surface":{"servers":["cal"],"tools":[]},` + former + `"trustedAt":"2026-11-01T09:00:00Z"}}}`
+		rec := `{"schemaVersion":1,"installations":{"agenda":{"surface":{"servers":["cal"],"tools":[]},` + former + `"trustedAt":"2026-11-01T09:00:00Z"}}}`
 		if err := os.WriteFile(a.Layout.Trust(), []byte(rec), 0o600); err != nil {
 			t.Fatal(err)
 		}

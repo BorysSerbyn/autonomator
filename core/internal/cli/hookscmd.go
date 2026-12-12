@@ -86,8 +86,8 @@ func newHooksShowCmd() *cobra.Command {
 				status, _ := a.RunStatus()
 				d := hookView(cmd, a, status, x)
 				d.Source, d.GapList = x.Source(), gapList(cmd, a, x)
-				if w, err := a.FindStream(d.On.Stream); err == nil {
-					if vs, err := streamViews(a, w.Name); err == nil {
+				if found, err := a.FindStream(d.On.Stream); err == nil {
+					if vs, err := streamViews(a, found.Name); err == nil {
 						d.Stream = &vs[0]
 					}
 				}
@@ -157,15 +157,16 @@ func newHooksAddCmd(update bool) *cobra.Command {
 				return err
 			}
 			out.Path = h.Path
-			if h.Program != nil {
-				out.Kind = engine.KindProgram.Written()
+			x, found := a.FindHook(name)
+			if found == nil {
+				out.Kind = x.Kind()
 			}
 			if !update {
 				return emit(cmd, out, fmt.Sprintf("Added the hook %s (%s), off and not trusted. It runs when %s.\n"+
 					"Turn it on (trust it, and listen): %s hooks trust %s --resume", name, h.Path, a.LabeledOn(h.On).String(), product.Command, name))
 			}
 			text := fmt.Sprintf("Updated the hook %s (%s).", name, h.Path)
-			if x, err := a.FindHook(name); err == nil {
+			if found == nil {
 				if why, err := a.Untrusted(x); err == nil && why != "" {
 					text += " It isn't trusted: " + why
 				}
@@ -186,7 +187,7 @@ func newHooksDeleteCmd() *cobra.Command {
 		Args:  cobra.ExactArgs(1),
 		RunE: withAppForEdit(func(cmd *cobra.Command, a *engine.App, args []string) error {
 			name := args[0]
-			d, err := a.Delete(engine.GroupHooks, name)
+			d, err := a.Delete(engine.Hooks, name)
 			if err != nil {
 				return err
 			}
@@ -291,7 +292,7 @@ func newHooksFireCmd() *cobra.Command {
 				if err != nil {
 					return err
 				}
-				out = RunOutput{Result: res.Agent, Kind: res.Kind.Written(), Program: res.Program}
+				out = RunOutput{Result: res.Agent, Kind: x.Kind(), Program: res.Program}
 			}
 			return showRun(cmd, out)
 		}),

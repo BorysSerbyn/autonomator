@@ -16,18 +16,18 @@ func (c CLI) Routine(name string) (contract.HookView, error) {
 	return out, c.call(&out, "routines", "show", name)
 }
 
-func (c CLI) RoutineSettings(name string) ([]contract.State, error) {
-	var out []contract.State
+func (c CLI) RoutineSettings(name string) ([]contract.SettingState, error) {
+	var out []contract.SettingState
 	return out, c.call(&out, "settings", "list", "--routine", name)
 }
 
-func (c CLI) Runs(routine string, limit int) ([]contract.Summary, error) {
+func (c CLI) Runs(routine string, limit int) ([]contract.RunSummary, error) {
 	var out contract.RunsPage
 	return out.Runs, c.call(&out, "runs", routine, "--limit", strconv.Itoa(limit))
 }
 
-func (c CLI) Run(id string) (contract.Entry, error) {
-	var out contract.Entry
+func (c CLI) Run(id string) (contract.RunRecord, error) {
+	var out contract.RunRecord
 	return out, c.call(&out, "runs", "show", id)
 }
 
@@ -68,8 +68,8 @@ func (c CLI) CatchUp(name string, hook, dryRun bool) (contract.CatchUpOutput, er
 	return out, c.call(&out, args...)
 }
 
-func (c CLI) DismissAll(name string, hook bool) (contract.Dismissed, error) {
-	var out contract.Dismissed
+func (c CLI) DismissAll(name string, hook bool) (contract.DismissOutput, error) {
+	var out contract.DismissOutput
 	return out, c.call(&out, group(hook), "dismiss", name, "--all")
 }
 

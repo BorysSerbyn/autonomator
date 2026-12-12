@@ -14,7 +14,6 @@ import (
 
 	"github.com/firebase/genkit/go/genkit"
 
-	"github.com/BorysSerbyn/autonomator/core/internal/hooks"
 	"github.com/BorysSerbyn/autonomator/core/internal/occurrence"
 	"github.com/BorysSerbyn/autonomator/core/internal/routines"
 )
@@ -38,6 +37,9 @@ type Template struct {
 	Path                        string           `json:"-"`
 	Routine                     routines.Routine `json:"-"`
 	Dir, Root, DescFile, Source string           `json:"-"`
+	Form                        Form             `json:"-"`
+	Model                       bool             `json:"-"`
+	Executables                 []string         `json:"-"`
 	On                          string           `json:"-"`
 	Events                      []string         `json:"-"`
 }
@@ -66,22 +68,20 @@ func (t Template) RunsHere() bool {
 	return len(t.Platforms) == 0 || slices.Contains(t.Platforms, routines.Platform())
 }
 
-func (t Template) NeedsModel() bool {
-	return t.Kind == KindRoutine || t.DescFile == hooks.PromptFile
-}
+func (t Template) Folder() bool { return t.Dir != "" }
 
 func (t Template) Supports(backend string) bool {
-	return !t.NeedsModel() || t.Routine.Supports(backend)
+	return !t.Model || t.Routine.Supports(backend)
 }
 
-func List(dir string) ([]Template, error) {
+func List(dir string, routine Form, forms ...Form) ([]Template, error) {
 	folders, tfolders, err := scan(dir)
 	if err != nil {
 		return nil, err
 	}
 	var out []Template
 	for _, folder := range tfolders {
-		t, err := loadFolder(dir, folder)
+		t, err := loadFolder(dir, folder, forms)
 		if err != nil {
 			return nil, fmt.Errorf("template %s: %w", folder, err)
 		}
@@ -102,7 +102,7 @@ func List(dir string) ([]Template, error) {
 		}
 		for _, r := range set.Routines {
 			out = append(out, Template{
-				ID: strings.Join(append(slices.Clone(tags), r.Name), "/"), Name: r.Name, Kind: KindRoutine, Tags: tags, Project: projectOf(tags),
+				ID: strings.Join(append(slices.Clone(tags), r.Name), "/"), Name: r.Name, Kind: routine.Noun(), Form: routine, Model: true, Tags: tags, Project: projectOf(tags),
 				Description: r.Description, Platforms: r.Platforms, Backends: r.Backends, Params: r.Params, Path: r.Path, Routine: r,
 				Version: r.Version, Changes: r.Changes, Hash: TextHash(r.Source),
 			})
@@ -134,7 +134,7 @@ func scan(dir string) (routineFolders, templateFolders []string, err error) {
 	return routineFolders, templateFolders, err
 }
 
-func Check(dir string) error {
+func Check(dir string, forms []Form) error {
 	folders, tfolders, err := scan(dir)
 	if err != nil {
 		return err
@@ -142,7 +142,7 @@ func Check(dir string) error {
 	var errs []error
 	var loaded []Template
 	for _, folder := range tfolders {
-		t, err := loadFolder(dir, folder)
+		t, err := loadFolder(dir, folder, forms)
 		if err != nil {
 			errs = append(errs, fmt.Errorf("%s: %w", folder, err))
 			continue
@@ -210,8 +210,8 @@ func checkOne(set *routines.Set, r routines.Routine, now time.Time) error {
 	return nil
 }
 
-func Find(dir, id string) (Template, error) {
-	all, err := List(dir)
+func Find(dir, id string, routine Form, forms ...Form) (Template, error) {
+	all, err := List(dir, routine, forms...)
 	if err != nil {
 		return Template{}, err
 	}

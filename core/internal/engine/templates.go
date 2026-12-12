@@ -9,12 +9,98 @@ import (
 	"slices"
 	"strings"
 
+	"github.com/BorysSerbyn/autonomator/core/internal/apps"
+	"github.com/BorysSerbyn/autonomator/core/internal/hooks"
 	"github.com/BorysSerbyn/autonomator/core/internal/llm"
 	"github.com/BorysSerbyn/autonomator/core/internal/product"
+	"github.com/BorysSerbyn/autonomator/core/internal/programs"
 	"github.com/BorysSerbyn/autonomator/core/internal/routines"
 	"github.com/BorysSerbyn/autonomator/core/internal/settings"
+	"github.com/BorysSerbyn/autonomator/core/internal/streams"
 	"github.com/BorysSerbyn/autonomator/core/internal/templates"
 )
+
+var folderForms = []templates.Form{programStore, hookStore, streamStore, externalAppStore}
+
+func listTemplates(dir string) ([]templates.Template, error) {
+	return templates.List(dir, llmStore, folderForms...)
+}
+
+func CheckTemplates(dir string) error { return templates.Check(dir, folderForms) }
+
+func formStore(t templates.Template) *Store { return t.Form.(*Store) }
+
+func init() {
+	llmStore.installed = func(id, name, path string) string {
+		return fmt.Sprintf("Installed %s as %q (%s), paused and not trusted.\nTry it: "+product.Command+" run %s --dry-run\n"+
+			"Turn it on (trust it and run it on its schedule): "+product.Command+" routines trust %s --resume", id, name, path, name, name)
+	}
+	programStore.descFiles = []string{programs.DescriptionFile}
+	programStore.read = func(t *templates.Template, path, text string) error {
+		p, err := programs.Parse(t.Name, text)
+		if err != nil {
+			return err
+		}
+		t.Describe(p.Description)
+		t.Apps, t.Executables = templates.AppNames(p), []string{programs.ExecutableBeside(path, text)}
+		return nil
+	}
+	programStore.installed = func(id, name, path string) string {
+		return fmt.Sprintf("Installed %s as the program %q (%s), paused and not trusted.\nTurn it on (trust it and run it on its schedule): "+
+			product.Command+" routines trust %s --resume", id, name, path, name)
+	}
+	hookStore.descFiles = []string{hooks.DescriptionFile, hooks.PromptFile}
+	hookStore.read = func(t *templates.Template, path, text string) error {
+		h, err := hooks.Parse(t.Name, path, text)
+		if err != nil {
+			return err
+		}
+		if err := hooks.RequireOutcome(h); err != nil {
+			return err
+		}
+		t.Describe(h.Description)
+		t.Stream, t.On, t.Model = h.On.Stream, h.On.Type, h.Prompt != nil
+		if h.Program != nil {
+			t.Apps, t.Executables = templates.AppNames(*h.Program), []string{programs.ExecutableBeside(path, text)}
+		}
+		return nil
+	}
+	hookStore.installed = func(id, name, path string) string {
+		return fmt.Sprintf("Installed %s as the hook %q (%s), off and not trusted.\nTurn it on (trust it and its stream, and listen): "+
+			product.Command+" hooks trust %s --resume", id, name, path, name)
+	}
+	streamStore.descFiles = []string{streams.DescriptionFile}
+	streamStore.read = func(t *templates.Template, path, text string) error {
+		parsed, err := streams.Parse(t.Name, text)
+		if err != nil {
+			return err
+		}
+		t.Describe(parsed.Description)
+		t.Events = []string{}
+		for _, e := range parsed.Events {
+			t.Events = append(t.Events, e.Type)
+		}
+		t.Apps, t.Executables = templates.AppNames(parsed.Program), []string{programs.ExecutableBeside(path, text)}
+		return nil
+	}
+	streamStore.installed = func(id, name, path string) string {
+		return fmt.Sprintf("Installed %s as the stream %q (%s), not trusted: it runs once trusted, while a hook that's on listens to it.\n"+
+			"Trusting a hook that listens to it trusts it too ("+product.Command+" hooks trust <hook> --resume)", id, name, path)
+	}
+	externalAppStore.descFiles = []string{apps.DescriptionFile}
+	externalAppStore.read = func(t *templates.Template, path, text string) error {
+		d, err := apps.Parse(t.Name, text)
+		if err != nil {
+			return err
+		}
+		t.Describe(d.Description)
+		t.Executables = []string{programs.Beside(path, d.Running), programs.Beside(path, d.Start), programs.Beside(path, d.Stop)}
+		return nil
+	}
+	externalAppStore.installed = func(id, name, path string) string {
+		return fmt.Sprintf("Installed %s as the app %q (%s), not trusted.\nTrust it: "+product.Command+" apps trust %s", id, name, path, name)
+	}
+}
 
 type TemplateInfo struct {
 	templates.Template
@@ -33,11 +119,7 @@ func (a *App) Templates(all bool) ([]TemplateInfo, error) {
 	if err != nil {
 		return nil, err
 	}
-	list, err := templates.List(dir)
-	if err != nil {
-		return nil, err
-	}
-	set, err := routines.Load(a.Layout.Routines())
+	list, err := listTemplates(dir)
 	if err != nil {
 		return nil, err
 	}
@@ -48,7 +130,7 @@ func (a *App) Templates(all bool) ([]TemplateInfo, error) {
 	withStream := map[string]templates.Template{}
 	comesWithHook := map[string]bool{}
 	for _, t := range list {
-		if t.Kind != templates.KindHook {
+		if t.Stream == "" {
 			continue
 		}
 		if w, err := templates.StreamOf(list, t); err == nil {
@@ -65,7 +147,7 @@ func (a *App) Templates(all bool) ([]TemplateInfo, error) {
 			continue
 		}
 		row := TemplateInfo{Template: t, RunsHere: t.RunsHere(), SupportsBackend: t.Supports(backend.Name()),
-			Installed: a.templateInstalled(set, t)}
+			Installed: formStore(t).Exists(a.Layout, t.Name)}
 		if rec, ok := records.Installs[t.Name]; ok && row.Installed && rec.Template == t.ID {
 			row.InstalledVersion = rec.Version
 		}
@@ -103,21 +185,14 @@ func templateParams(params []routines.Param, with ...templates.Template) []routi
 func (a *App) missingApps(all []templates.Template, ts ...templates.Template) []templates.Template {
 	var out []templates.Template
 	for _, t := range ts {
-		for _, d := range templates.AppsOf(all, t) {
-			if !externalAppStore.Exists(a.Layout, d.Name) && !slices.ContainsFunc(out, func(x templates.Template) bool { return x.Name == d.Name }) {
-				out = append(out, d)
+		for _, name := range t.Apps {
+			i := slices.IndexFunc(all, func(x templates.Template) bool { return x.Form == externalAppStore && x.Name == name && x.RunsHere() })
+			if i >= 0 && !externalAppStore.Exists(a.Layout, name) && !slices.ContainsFunc(out, func(x templates.Template) bool { return x.Name == name }) {
+				out = append(out, all[i])
 			}
 		}
 	}
 	return out
-}
-
-func (a *App) templateInstalled(set *routines.Set, t templates.Template) bool {
-	if t.Kind == templates.KindRoutine {
-		_, err := set.Find(t.Name)
-		return err == nil
-	}
-	return a.installed(t.Kind, t.Name)
 }
 
 type TemplatePlan struct {
@@ -132,7 +207,7 @@ func (a *App) PlanTemplate(id, as string) (TemplatePlan, error) {
 	if err != nil {
 		return TemplatePlan{}, err
 	}
-	t, err := templates.Find(dir, id)
+	t, err := templates.Find(dir, id, llmStore, folderForms...)
 	if err != nil {
 		return TemplatePlan{}, err
 	}
@@ -143,7 +218,7 @@ func (a *App) PlanTemplate(id, as string) (TemplatePlan, error) {
 	if err != nil {
 		return TemplatePlan{}, err
 	}
-	if p := a.NoModel(); p != nil && t.NeedsModel() {
+	if p := a.NoModel(); p != nil && t.Model {
 		return TemplatePlan{}, fmt.Errorf("%s runs on a model, and %w", t.ID, p.Err())
 	}
 	if !t.Supports(backend.Name()) {
@@ -151,12 +226,12 @@ func (a *App) PlanTemplate(id, as string) (TemplatePlan, error) {
 			t.ID, strings.Join(t.Backends, " or "), backend.Name(), product.Command, t.Backends[0])
 	}
 	plan := TemplatePlan{Name: cmp.Or(as, t.Name), Template: t}
-	all, err := templates.List(dir)
+	all, err := listTemplates(dir)
 	if err != nil {
 		return TemplatePlan{}, err
 	}
 	brings := []templates.Template{t}
-	if t.Kind == templates.KindHook && !streamStore.Exists(a.Layout, t.Stream) {
+	if t.Stream != "" && !streamStore.Exists(a.Layout, t.Stream) {
 		w, err := templates.StreamOf(all, t)
 		if err != nil {
 			return TemplatePlan{}, fmt.Errorf("%s: %w; add the stream %s first", t.ID, err, t.Stream)
@@ -179,11 +254,12 @@ type Added struct {
 	Kind string `json:"kind" jsonschema:"enum=program,enum=hook,enum=stream,enum=app" desc:"Kind is program, hook, stream or app."`
 	Name string `json:"name"`
 	Path string `json:"path" desc:"Path is its file in the app's folders."`
+	Text string `json:"-"`
 }
 
 func (a *App) InstallTemplate(ctx context.Context, plan TemplatePlan, values map[string]string, log io.Writer) (added []Added, warning string, err error) {
 	t, name := plan.Template, plan.Name
-	if t.Kind == templates.KindRoutine {
+	if !t.Folder() {
 		path, err := a.installRoutine(t, name, values)
 		if err != nil {
 			return nil, "", err
@@ -191,14 +267,15 @@ func (a *App) InstallTemplate(ctx context.Context, plan TemplatePlan, values map
 		if err := a.RecordInstall(name, t, nil); err != nil {
 			warning = fmt.Sprintf("recording %s's install (so template updates can be offered): %v", name, err)
 		}
-		return []Added{{Kind: t.Kind, Name: name, Path: path}}, warning, nil
+		return []Added{{Kind: t.Kind, Name: name, Path: path, Text: llmStore.installed(t.ID, name, path)}}, warning, nil
 	}
-	for _, w := range plan.With {
-		one, err := a.installFolder(ctx, w, w.Name, values, log)
+	for _, with := range plan.With {
+		one, err := a.installFolder(ctx, with, with.Name, values, log)
 		if err != nil {
 			a.uninstall(added)
-			return nil, "", fmt.Errorf("installing the %s %s (%s), which %s needs: %w", w.Kind, w.Name, w.ID, t.ID, err)
+			return nil, "", fmt.Errorf("installing the %s %s (%s), which %s needs: %w", with.Kind, with.Name, with.ID, t.ID, err)
 		}
+		one.Text = fmt.Sprintf("Installed the %s %s (%s), which it needs, not trusted.", one.Kind, one.Name, one.Path)
 		added = append(added, one)
 	}
 	one, err := a.installFolder(ctx, t, name, values, log)
@@ -206,9 +283,10 @@ func (a *App) InstallTemplate(ctx context.Context, plan TemplatePlan, values map
 		a.uninstall(added)
 		return nil, "", err
 	}
-	for _, w := range plan.With {
-		if err := a.RecordInstall(w.Name, w, values); err != nil {
-			logf("templates: recording %s's install: %v", w.Name, err)
+	one.Text = formStore(t).installed(t.ID, name, one.Path)
+	for _, with := range plan.With {
+		if err := a.RecordInstall(with.Name, with, values); err != nil {
+			logf("templates: recording %s's install: %v", with.Name, err)
 		}
 	}
 	if err := a.RecordInstall(name, t, values); err != nil {
@@ -219,7 +297,7 @@ func (a *App) InstallTemplate(ctx context.Context, plan TemplatePlan, values map
 
 func (a *App) uninstall(added []Added) {
 	for _, x := range added {
-		if s := storeOf(x.Kind); s != nil {
+		if s := a.storeHaving(x.Name); s != nil {
 			_, _ = s.remove(s.dir(a.Layout), x.Name)
 		}
 	}
@@ -231,17 +309,17 @@ func (a *App) installRoutine(t templates.Template, name string, values map[strin
 	}
 	r := t.Routine
 	r.Name = name
-	if _, err := a.DisableNew(name, r.Settings()); err != nil {
+	if _, err := a.DisableNew(name, routineSettings(r)); err != nil {
 		return "", err
 	}
-	undo := func() { _ = (settings.Store{Path: a.Layout.Config()}).ResetPrefix("routines." + name + ".") }
-	st := settings.Store{Path: a.Layout.Config(), Extra: r.Settings()}
+	undo := func() { _ = (settings.Store{Path: a.Layout.Config()}).ResetPrefix(llmStore.Key(name, "")) }
+	st := settings.Store{Path: a.Layout.Config(), Extra: routineSettings(r)}
 	for _, p := range t.Params {
 		v, ok := values[p.Name]
 		if !ok {
 			continue
 		}
-		if _, err := st.Set("routines."+name+".params."+p.Name, v); err != nil {
+		if _, err := st.Set(llmStore.Key(name, "params."+p.Name), v); err != nil {
 			undo()
 			return "", err
 		}
@@ -263,10 +341,6 @@ func (a *App) installFolder(ctx context.Context, t templates.Template, name stri
 	if err != nil {
 		return Added{}, err
 	}
-	s := storeOf(t.Kind)
-	if s == nil || s.add == nil {
-		return Added{}, fmt.Errorf("%s is a routine template, not a folder", t.ID)
-	}
-	path, err := s.add(a, name, desc, false)
+	path, err := formStore(t).add(a, name, desc, false)
 	return Added{Kind: t.Kind, Name: name, Path: path}, err
 }

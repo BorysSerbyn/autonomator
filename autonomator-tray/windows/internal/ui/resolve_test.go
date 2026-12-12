@@ -11,7 +11,7 @@ import (
 
 var timesheetReplies = map[string]string{
 	"routines show timesheet --json": "@routine-timesheet.json",
-	"runs timesheet --limit 50 --json": `{"runs":[{"id":"timesheet/2026-11-19T170001","trigger":"schedule","startedAt":"2026-11-19T17:00:01Z",` +
+	"runs timesheet --limit 50 --json": `{"runs":[{"id":"timesheet/2026-11-19T170001","origin":"schedule","startedAt":"2026-11-19T17:00:01Z",` +
 		`"outcome":"failed","reason":"chrono: 502 Bad Gateway","dismissed":true}]}`,
 	"routines catch-up timesheet --dry-run --json": `{"routine":"timesheet","dryRun":true,"left":0,"gaps":[` +
 		`{"occurrence":"2026-11-18T17:00:00Z","at":"2026-11-18T17:00:00Z","outcome":"missed","run":"timesheet/2026-11-18T170000"},` +
@@ -19,7 +19,7 @@ var timesheetReplies = map[string]string{
 }
 
 func timesheetStatus(gaps int, catchingUp *contract.RunStatusCatchingUp) *contract.RunStatus {
-	return &contract.RunStatus{Health: "attention", Routines: []contract.RunStatusRoutine{{Name: "timesheet", Enabled: true, Health: "attention",
+	return &contract.RunStatus{Health: "attention", Routines: []contract.RunStatusEntry{{Name: "timesheet", Enabled: true, Health: "attention",
 		Summary: "3 runs to catch up, the oldest Wed 18 Nov 17:00", Gaps: gaps, CatchingUp: catchingUp}}}
 }
 

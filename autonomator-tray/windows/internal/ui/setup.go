@@ -37,8 +37,8 @@ type Setup struct {
 	projects        map[string]bool
 	prepared        map[string]bool
 	values          map[string]map[string]string
-	backend         *contract.State
-	backendSettings []contract.State
+	backend         *contract.SettingState
+	backendSettings []contract.SettingState
 	reviews         map[string]contract.HookView
 	granter         *granter
 	autoStarted     map[string]bool
@@ -244,8 +244,8 @@ func (s *Setup) loadBackend(step contract.SetupStep) {
 				s.refresh()
 				return
 			}
-			var backend *contract.State
-			var settings []contract.State
+			var backend *contract.SettingState
+			var settings []contract.SettingState
 			for i := range list {
 				if list[i].Key == step.Setting {
 					backend = &list[i]
@@ -534,8 +534,8 @@ func (s *Setup) action(step contract.SetupStep) fyne.CanvasObject {
 				rows = append(rows, padded(0, 0, rowInset-8, rowInset-8, secondary(wontRun)))
 			}
 			for _, need := range r.SignIns {
-				n, kind := need.Name, need.Kind
-				signIn := s.button("Sign In…", step, func() { s.run(step, func() error { return s.cli.SignIn(n, kind) }, nil) })
+				n := need.Name
+				signIn := s.button("Sign In…", step, func() { s.run(step, func() error { return s.cli.SignIn(n) }, nil) })
 				rows = append(rows, padded(4, 0, rowInset-8, rowInset-8, container.NewBorder(nil, nil, nil, signIn,
 					widget.NewLabel(n+" needs signing in"))))
 			}
@@ -739,7 +739,7 @@ func (s *Setup) templateRow(t contract.TemplateInfo) fyne.CanvasObject {
 	return padded(4, 4, 6, rowInset-8, box)
 }
 
-func (s *Setup) paramField(template string, p contract.Param) fyne.CanvasObject {
+func (s *Setup) paramField(template string, p contract.Parameter) fyne.CanvasObject {
 	placeholder := p.DefaultText
 	if placeholder == "" && p.Required {
 		placeholder = "Required"

@@ -146,7 +146,7 @@ func (w *Stream) signIn() {
 	w.signingIn = true
 	w.refresh()
 	w.async(func() func() {
-		err := w.cli.SignIn(w.name, "stream")
+		err := w.cli.SignIn(w.name)
 		return func() {
 			w.signingIn, w.signInError = false, ""
 			if err != nil {

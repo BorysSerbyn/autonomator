@@ -207,10 +207,10 @@ final class SetupViewModel: ObservableObject {
         }
     }
 
-    func signIn(named name: String, kind: String? = nil) {
+    func signIn(named name: String) {
         signingIn = name
         Task {
-            let failure = await cli.background { $0.signIn(name, kind: kind) }
+            let failure = await cli.background { $0.signIn(name) }
             signingIn = nil
             signInError = failure?.message
             if failure == nil { changed() }

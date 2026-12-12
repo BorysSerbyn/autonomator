@@ -3,7 +3,7 @@
     {
       "id": "standup/2026-11-21T092001",
       "routine": "standup",
-      "trigger": "schedule",
+      "origin": "schedule",
       "startedAt": "2026-11-21T09:20:01Z",
       "outcome": "success",
       "toolCalls": 2,
@@ -13,7 +13,7 @@
     {
       "id": "standup/2026-11-20T092001",
       "routine": "standup",
-      "trigger": "manual",
+      "origin": "manual",
       "startedAt": "2026-11-20T09:20:01Z",
       "outcome": "failed",
       "reason": "Slack said: not_in_channel",

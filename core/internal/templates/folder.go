@@ -14,11 +14,8 @@ import (
 	"strings"
 	"time"
 
-	"github.com/BorysSerbyn/autonomator/core/internal/apps"
-	"github.com/BorysSerbyn/autonomator/core/internal/hooks"
 	"github.com/BorysSerbyn/autonomator/core/internal/programs"
 	"github.com/BorysSerbyn/autonomator/core/internal/routines"
-	"github.com/BorysSerbyn/autonomator/core/internal/streams"
 	"github.com/BorysSerbyn/autonomator/core/internal/yamlfile"
 )
 
@@ -27,14 +24,6 @@ const ManifestFile = "template.yaml"
 const OutputPlaceholder = "{{output}}"
 
 var BuildTimeout = 10 * time.Minute
-
-const (
-	KindRoutine = "routine"
-	KindProgram = "program"
-	KindHook    = "hook"
-	KindStream  = "stream"
-	KindApp     = "app"
-)
 
 type Build struct {
 	Command []string `yaml:"command" json:"command" desc:"Command is run with its first word looked up on my PATH; one argument\nholds OutputPlaceholder, where the executable must be written."`
@@ -58,12 +47,10 @@ type paramInput struct {
 	Enum        []string `yaml:"enum"`
 }
 
-var descriptionFiles = map[string]string{
-	programs.DescriptionFile: KindProgram,
-	hooks.DescriptionFile:    KindHook,
-	hooks.PromptFile:         KindHook,
-	streams.DescriptionFile:  KindStream,
-	apps.DescriptionFile:     KindApp,
+type Form interface {
+	Noun() string
+	DescriptionFiles() []string
+	Read(t *Template, path, text string) error
 }
 
 func isTemplateFolder(dir string) bool {
@@ -71,7 +58,7 @@ func isTemplateFolder(dir string) bool {
 	return err == nil
 }
 
-func loadFolder(root, dir string) (Template, error) {
+func loadFolder(root, dir string, forms []Form) (Template, error) {
 	raw, err := os.ReadFile(filepath.Join(dir, ManifestFile))
 	if err != nil {
 		return Template{}, err
@@ -104,26 +91,36 @@ func loadFolder(root, dir string) (Template, error) {
 	if t.Params, err = routines.CheckParams(params); err != nil {
 		return Template{}, fmt.Errorf("%s: %w", ManifestFile, err)
 	}
-	for file, kind := range descriptionFiles {
-		if _, err := os.Stat(filepath.Join(dir, file)); err != nil {
+	entries, err := os.ReadDir(dir)
+	if err != nil {
+		return Template{}, err
+	}
+	for _, e := range entries {
+		i := slices.IndexFunc(forms, func(f Form) bool { return slices.Contains(f.DescriptionFiles(), e.Name()) })
+		if e.IsDir() || i < 0 {
 			continue
 		}
 		if t.DescFile != "" {
-			return Template{}, fmt.Errorf("it has both %s and %s: a template is one program, hook, stream or app", t.DescFile, file)
+			return Template{}, fmt.Errorf("it has both %s and %s: a template is one program, hook, stream or app", t.DescFile, e.Name())
 		}
-		t.DescFile, t.Kind = file, kind
+		t.DescFile, t.Form, t.Kind = e.Name(), forms[i], forms[i].Noun()
 	}
 	if t.DescFile == "" {
-		return Template{}, fmt.Errorf("it has no %s, %s, %s, %s or %s beside its %s", programs.DescriptionFile, hooks.DescriptionFile,
-			hooks.PromptFile, streams.DescriptionFile, apps.DescriptionFile, ManifestFile)
+		return Template{}, fmt.Errorf("it has no description file (%s) beside its %s", strings.Join(descriptionFiles(forms), ", "), ManifestFile)
 	}
 	src, err := os.ReadFile(filepath.Join(dir, t.DescFile))
 	if err != nil {
 		return Template{}, err
 	}
 	t.Source = string(src)
-	if err := t.parse(t.Fill(samples(t.Params))); err != nil {
+	desc := filepath.Join(t.Dir, t.DescFile)
+	if err := t.Form.Read(&t, desc, t.Fill(samples(t.Params))); err != nil {
 		return Template{}, fmt.Errorf("%s: %w", t.DescFile, err)
+	}
+	for i, exe := range t.Executables {
+		if rel, err := filepath.Rel(t.Dir, exe); err == nil {
+			t.Executables[i] = rel
+		}
 	}
 	if t.Hash, err = t.folderHash(); err != nil {
 		return Template{}, err
@@ -131,50 +128,15 @@ func loadFolder(root, dir string) (Template, error) {
 	return t, nil
 }
 
-func (t *Template) parse(text string) error {
-	path := filepath.Join(t.Dir, t.DescFile)
-	switch t.Kind {
-	case KindProgram:
-		p, err := programs.Parse(t.Name, text)
-		if err != nil {
-			return err
-		}
-		t.describe(p.Description)
-		t.Apps = appNames(p)
-	case KindHook:
-		h, err := hooks.Parse(t.Name, path, text)
-		if err != nil {
-			return err
-		}
-		if err := hooks.RequireOutcome(h); err != nil {
-			return err
-		}
-		t.describe(h.Description)
-		t.Stream, t.On = h.On.Stream, h.On.Type
-		if h.Program != nil {
-			t.Apps = appNames(*h.Program)
-		}
-	case KindStream:
-		w, err := streams.Parse(t.Name, text)
-		if err != nil {
-			return err
-		}
-		t.describe(w.Description)
-		for _, e := range w.Events {
-			t.Events = append(t.Events, e.Type)
-		}
-		t.Apps = appNames(w.Program)
-	case KindApp:
-		d, err := apps.Parse(t.Name, text)
-		if err != nil {
-			return err
-		}
-		t.describe(d.Description)
+func descriptionFiles(forms []Form) []string {
+	var out []string
+	for _, f := range forms {
+		out = append(out, f.DescriptionFiles()...)
 	}
-	return nil
+	return out
 }
 
-func (t *Template) describe(d string) {
+func (t *Template) Describe(d string) {
 	if t.Description == "" {
 		t.Description = d
 	}
@@ -217,25 +179,6 @@ func (t Template) Fill(values map[string]string) string {
 	return text
 }
 
-func (t Template) Executables() []string {
-	desc := filepath.Join(t.Dir, t.DescFile)
-	var exes []string
-	switch {
-	case t.Kind == KindRoutine || t.DescFile == hooks.PromptFile:
-	case t.Kind == KindApp:
-		d, _ := apps.Parse(t.Name, t.Source)
-		exes = []string{programs.Beside(desc, d.Running), programs.Beside(desc, d.Start), programs.Beside(desc, d.Stop)}
-	default:
-		exes = []string{programs.ExecutableBeside(desc, t.Source)}
-	}
-	for i, exe := range exes {
-		if rel, err := filepath.Rel(t.Dir, exe); err == nil {
-			exes[i] = rel
-		}
-	}
-	return exes
-}
-
 func (t Template) Stage(ctx context.Context, values map[string]string, tmp string, log io.Writer) (string, error) {
 	stage := filepath.Join(tmp, "stage")
 	if err := os.MkdirAll(stage, 0o700); err != nil {
@@ -245,7 +188,7 @@ func (t Template) Stage(ctx context.Context, values map[string]string, tmp strin
 	if err := os.WriteFile(desc, []byte(t.Fill(values)), 0o600); err != nil {
 		return "", err
 	}
-	for _, rel := range t.Executables() {
+	for _, rel := range t.Executables {
 		exe := filepath.Join(stage, rel)
 		if err := os.MkdirAll(filepath.Dir(exe), 0o700); err != nil {
 			return "", err
@@ -304,14 +247,14 @@ var placeholderRE = regexp.MustCompile(`\{\{\s*([A-Za-z_][A-Za-z0-9_]*)\s*\}\}`)
 
 func checkFolder(t Template, all []Template) error {
 	var errs []error
-	if t.DescFile != hooks.PromptFile {
+	if !t.Model {
 		for _, m := range placeholderRE.FindAllStringSubmatch(t.Source, -1) {
 			if !slices.ContainsFunc(t.Params, func(p routines.Param) bool { return p.Name == m[1] }) {
 				errs = append(errs, fmt.Errorf("%s uses {{%s}}, which isn't one of its params", t.DescFile, m[1]))
 			}
 		}
 	}
-	exes := t.Executables()
+	exes := t.Executables
 	for _, rel := range exes {
 		if filepath.IsAbs(rel) || rel == ".." || strings.HasPrefix(rel, ".."+string(filepath.Separator)) {
 			errs = append(errs, fmt.Errorf("its executable %s isn't in the template's folder", rel))
@@ -343,7 +286,7 @@ func checkFolder(t Template, all []Template) error {
 			errs = append(errs, fmt.Errorf("build.dir %s isn't a folder", b.Dir))
 		}
 	}
-	if t.Kind == KindHook {
+	if t.Stream != "" {
 		if _, err := StreamOf(all, t); err != nil {
 			errs = append(errs, err)
 		}
@@ -351,7 +294,7 @@ func checkFolder(t Template, all []Template) error {
 	return errors.Join(errs...)
 }
 
-func appNames(p programs.Program) []string {
+func AppNames(p programs.Program) []string {
 	var out []string
 	for _, app := range p.Apps {
 		out = append(out, app.Name)
@@ -359,20 +302,10 @@ func appNames(p programs.Program) []string {
 	return out
 }
 
-func AppsOf(all []Template, t Template) []Template {
-	var out []Template
-	for _, name := range t.Apps {
-		if i := slices.IndexFunc(all, func(x Template) bool { return x.Kind == KindApp && x.Name == name && x.RunsHere() }); i >= 0 {
-			out = append(out, all[i])
-		}
-	}
-	return out
-}
-
 func StreamOf(all []Template, hook Template) (Template, error) {
 	var found []Template
 	for _, w := range all {
-		if w.Kind == KindStream && w.Name == hook.Stream {
+		if w.Events != nil && w.Name == hook.Stream {
 			found = append(found, w)
 		}
 	}

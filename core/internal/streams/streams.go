@@ -46,18 +46,18 @@ type EventType struct {
 
 const MaxLabel = 80
 
-func (w Stream) Declared() bool { return len(w.Events) > 0 }
+func (s Stream) Declared() bool { return len(s.Events) > 0 }
 
-func (w Stream) Declares(t string) bool {
-	if !w.Declared() {
+func (s Stream) Declares(t string) bool {
+	if !s.Declared() {
 		return true
 	}
-	_, ok := w.Label(t)
+	_, ok := s.Label(t)
 	return ok
 }
 
-func (w Stream) Label(t string) (string, bool) {
-	for _, e := range w.Events {
+func (s Stream) Label(t string) (string, bool) {
+	for _, e := range s.Events {
 		if e.Type == t {
 			return e.Label, true
 		}
@@ -65,9 +65,9 @@ func (w Stream) Label(t string) (string, bool) {
 	return "", false
 }
 
-func (w Stream) Types() []string {
-	out := make([]string, len(w.Events))
-	for i, e := range w.Events {
+func (s Stream) Types() []string {
+	out := make([]string, len(s.Events))
+	for i, e := range s.Events {
 		out[i] = e.Type
 	}
 	return out
@@ -147,9 +147,9 @@ func Parse(name, source string) (Stream, error) {
 	if f.Events.set && len(f.Events.events) == 0 {
 		return Stream{}, fmt.Errorf("%s: events: list each event type it prints with its label, or leave events out", DescriptionFile)
 	}
-	w := Stream{Name: name, Description: f.Description, Mode: f.Mode, Interval: DefaultInterval, Timeout: DefaultTimeout,
+	parsed := Stream{Name: name, Description: f.Description, Mode: f.Mode, Interval: DefaultInterval, Timeout: DefaultTimeout,
 		Events: f.Events.events, Source: source}
-	switch w.Mode {
+	switch parsed.Mode {
 	case ModePoll:
 	case ModeLive:
 		if f.Interval != "" || f.Timeout != "" {
@@ -162,30 +162,30 @@ func Parse(name, source string) (Stream, error) {
 	}
 	var err error
 	if f.Interval != "" {
-		if w.Interval, err = time.ParseDuration(f.Interval); err != nil || w.Interval < MinInterval {
+		if parsed.Interval, err = time.ParseDuration(f.Interval); err != nil || parsed.Interval < MinInterval {
 			return Stream{}, fmt.Errorf("%s: interval %q: a duration of at least %s", DescriptionFile, f.Interval, MinInterval)
 		}
 	}
 	if f.Timeout != "" {
-		if w.Timeout, err = time.ParseDuration(f.Timeout); err != nil || w.Timeout <= 0 {
+		if parsed.Timeout, err = time.ParseDuration(f.Timeout); err != nil || parsed.Timeout <= 0 {
 			return Stream{}, fmt.Errorf("%s: timeout %q: a duration, like 30s", DescriptionFile, f.Timeout)
 		}
 	}
 	no := false
-	if w.Program, err = programs.Build(name, DescriptionFile, programs.Spec{
-		Description: f.Description, Executable: f.Executable, Args: f.Args, Writes: &no, Secrets: f.Secrets, Permissions: f.Permissions, Needs: f.Needs, StopGrace: f.StopGrace, Source: source, Kind: programs.KindStream,
+	if parsed.Program, err = programs.Build(name, DescriptionFile, programs.Spec{
+		Description: f.Description, Executable: f.Executable, Args: f.Args, Writes: &no, Secrets: f.Secrets, Permissions: f.Permissions, Needs: f.Needs, StopGrace: f.StopGrace, Source: source,
 	}); err != nil {
 		return Stream{}, err
 	}
-	return w, nil
+	return parsed, nil
 }
 
 func In(store string) programs.Folder[Stream] {
 	return programs.Folder[Stream]{Dir: store, Noun: "stream", Create: "add", Read: load,
 		File: descriptionFile,
 		Check: func(name, from string, raw []byte) (string, []string, error) {
-			w, err := Parse(name, string(raw))
-			return DescriptionFile, []string{programs.ExecutableBeside(from, w.Source)}, err
+			parsed, err := Parse(name, string(raw))
+			return DescriptionFile, []string{programs.ExecutableBeside(from, parsed.Source)}, err
 		}}
 }
 
@@ -198,15 +198,15 @@ func load(dir string) (Stream, error) {
 	if err != nil {
 		return Stream{}, err
 	}
-	w, err := Parse(name, string(raw))
+	parsed, err := Parse(name, string(raw))
 	if err != nil {
 		return Stream{}, err
 	}
-	if w.Program, err = programs.Locate(w.Program, dir, filepath.Base(file)); err != nil {
+	if parsed.Program, err = programs.Locate(parsed.Program, dir, filepath.Base(file)); err != nil {
 		return Stream{}, err
 	}
-	w.Dir, w.Path = dir, w.Program.Path
-	return w, nil
+	parsed.Dir, parsed.Path = dir, parsed.Program.Path
+	return parsed, nil
 }
 
 func Dir(dataDir string) string { return filepath.Join(dataDir, "streams") }

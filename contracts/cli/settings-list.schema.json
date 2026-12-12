@@ -2,7 +2,7 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "settings-list.schema.json",
   "$defs": {
-    "State": {
+    "SettingState": {
       "properties": {
         "key": {
           "type": "string"
@@ -88,7 +88,7 @@
     }
   },
   "items": {
-    "$ref": "#/$defs/State"
+    "$ref": "#/$defs/SettingState"
   },
   "type": "array",
   "title": "autono settings list --json"

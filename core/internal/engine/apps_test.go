@@ -156,7 +156,7 @@ func TestTheSchedulerKeepsAppsOpen(t *testing.T) {
 	if _, err := a.Run(context.Background(), backup, RunOptions{DryRun: true}); err != nil || starts(log) != 1 {
 		t.Fatalf("a run didn't open the app it needs first: %v, %d starts", err, starts(log))
 	}
-	if _, err := a.Delete(GroupApps, "bridge-app"); err == nil || !strings.Contains(err.Error(), "needed by backup, standup") {
+	if _, err := a.Delete(Apps, "bridge-app"); err == nil || !strings.Contains(err.Error(), "needed by backup, standup") {
 		t.Fatalf("deleted an app in use: %v", err)
 	}
 }
@@ -226,8 +226,8 @@ func TestAShippedAppIsInstalledWhenFirstNeeded(t *testing.T) {
 		t.Fatal(err)
 	}
 	recs, err := a.installStore().Load()
-	if _, state, why := a.appState("imcp"); err != nil || state != appReady || recs.Installs["imcp"].Template != "apps/imcp" {
-		t.Fatalf("not installed, trusted and recorded: %v %s %+v %v", state, why, recs.Installs, err)
+	if _, p, _ := (ExternalApp{"imcp"}).state(a); err != nil || p != nil || recs.Installs["imcp"].Template != "apps/imcp" {
+		t.Fatalf("not installed, trusted and recorded: %+v %+v %v", p, recs.Installs, err)
 	}
 }
 

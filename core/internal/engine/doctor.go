@@ -44,7 +44,9 @@ func (a *App) Diagnose(ctx context.Context, now time.Time, local bool) (out Doct
 		out.Findings = append(out.Findings, Finding{Area: area, Subject: subject, Problem: problem, Fix: fix})
 	}
 	addProblem := func(area, subject string, p problem.Problem) {
-		out.Findings = append(out.Findings, Finding{Area: area, Subject: subject, Problem: p.Text(), Fix: p.Fix, Permission: p.Permission, Open: p.Open})
+		f := Finding{Area: area, Subject: subject, Problem: p.Text(), Fix: p.Fix}
+		f.Permission, f.Open = paneOf(a, p)
+		out.Findings = append(out.Findings, f)
 	}
 
 	status, err := a.RunStatus()
@@ -79,11 +81,7 @@ func (a *App) Diagnose(ctx context.Context, now time.Time, local bool) (out Doct
 	if r, err := a.Usage(ctx, now); err != nil {
 		add("usage", "LLM usage limit", err.Error(), "")
 	} else if r.Over {
-		fix := "wait for spend to fall out of the window, or raise the llm.budget.* budgets"
-		if r.Kind == "plan" {
-			fix = "wait for the plan's usage to reset, or raise llm.usage-limit"
-		}
-		add("usage", "LLM usage limit", "scheduled runs don't start: "+r.Reason, fix)
+		add("usage", "LLM usage limit", "scheduled runs don't start: "+r.Reason, r.Fix)
 	}
 
 	for _, name := range apps.ClosedApps(a.Layout.Locks()) {

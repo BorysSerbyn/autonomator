@@ -203,7 +203,7 @@ func newStreamsDeleteCmd() *cobra.Command {
 		Args:  cobra.ExactArgs(1),
 		RunE: withAppForEdit(func(cmd *cobra.Command, a *engine.App, args []string) error {
 			name := args[0]
-			d, err := a.Delete(engine.GroupStreams, name)
+			d, err := a.Delete(engine.Streams, name)
 			if err != nil {
 				return err
 			}

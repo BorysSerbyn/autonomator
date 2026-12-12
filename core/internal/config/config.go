@@ -18,11 +18,10 @@ import (
 )
 
 type Config struct {
-	MCPServers  map[string]pluginapi.ServerSpec
-	Permissions map[string][]string
-	Plugins     map[string]yaml.Node
-	Accounts    map[string]string
-	Remotes     map[string]RemoteCore
+	MCPServers map[string]Server
+	Plugins    map[string]yaml.Node
+	Accounts   map[string]string
+	Remotes    map[string]RemoteCore
 }
 
 type RemoteCore struct {
@@ -55,11 +54,8 @@ func DefaultPath() (string, error) {
 	return filepath.Join(dir, product.Folder, "config.yaml"), nil
 }
 
-func Load(path string, base map[string]pluginapi.ServerSpec) (Config, error) {
-	cfg := Config{MCPServers: map[string]pluginapi.ServerSpec{}, Permissions: map[string][]string{}, Plugins: map[string]yaml.Node{}, Accounts: map[string]string{}, Remotes: map[string]RemoteCore{}}
-	for name, s := range base {
-		cfg.MCPServers[name] = s
-	}
+func Load(path string) (Config, error) {
+	cfg := Config{MCPServers: map[string]Server{}, Plugins: map[string]yaml.Node{}, Accounts: map[string]string{}, Remotes: map[string]RemoteCore{}}
 	raw, err := os.ReadFile(path)
 	if errors.Is(err, fs.ErrNotExist) {
 		return cfg, cfg.Validate()
@@ -73,10 +69,10 @@ func Load(path string, base map[string]pluginapi.ServerSpec) (Config, error) {
 	}
 	var errs []error
 	for name, s := range f.MCPServers {
-		cfg.MCPServers[name] = s.ServerSpec
-		perms, err := permissions.Check(fmt.Sprintf("config mcpServers.%s", name), s.Permissions)
+		var err error
+		s.Permissions, err = permissions.Check(fmt.Sprintf("config mcpServers.%s", name), s.Permissions)
 		errs = append(errs, err)
-		cfg.Permissions[name] = perms
+		cfg.MCPServers[name] = s
 	}
 	for name, n := range f.Plugins {
 		cfg.Plugins[name] = n
@@ -108,7 +104,7 @@ func Load(path string, base map[string]pluginapi.ServerSpec) (Config, error) {
 func (c Config) Validate() error {
 	var errs []error
 	for name, s := range c.MCPServers {
-		errs = append(errs, ValidateServer(name, s))
+		errs = append(errs, ValidateServer(name, s.ServerSpec))
 	}
 	return errors.Join(errs...)
 }

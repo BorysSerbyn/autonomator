@@ -4,8 +4,8 @@ import Testing
 @testable import AutonomatorUICore
 
 private let gapList = """
-    [{"occurrence":"2026-11-18T17:00:00Z","at":"2026-11-18T17:00:00Z","trigger":"schedule","outcome":"missed","run":"t/1"},
-     {"occurrence":"2026-11-19T17:00:00Z","at":"2026-11-19T17:00:00Z","trigger":"schedule","outcome":"failed","reason":"502","run":"t/2"}]
+    [{"occurrence":"2026-11-18T17:00:00Z","at":"2026-11-18T17:00:00Z","origin":"schedule","outcome":"missed","run":"t/1"},
+     {"occurrence":"2026-11-19T17:00:00Z","at":"2026-11-19T17:00:00Z","origin":"schedule","outcome":"failed","reason":"502","run":"t/2"}]
     """
 private let timesheet = """
     {"name":"timesheet","path":"/p","servers":[],"tools":[],"enabled":true,"trusted":true,"timeout":"10m","effort":"default","builtinTools":[],

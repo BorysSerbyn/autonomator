@@ -13,7 +13,6 @@ import (
 	"github.com/BorysSerbyn/autonomator/core/internal/engine"
 	"github.com/BorysSerbyn/autonomator/core/internal/product"
 	"github.com/BorysSerbyn/autonomator/core/internal/routines"
-	"github.com/BorysSerbyn/autonomator/core/internal/templates"
 )
 
 type InstallOutput struct {
@@ -76,7 +75,7 @@ func newTemplatesListCmd() *cobra.Command {
 				if backends == "" {
 					backends = "all"
 				}
-				if r.Kind != templates.KindRoutine {
+				if r.Folder() {
 					backends = "-"
 				}
 				description := oneLine(r.Description, 60)
@@ -195,7 +194,7 @@ func paramValues(params []routines.Param, routine string, sets []string, in io.R
 }
 
 func installTemplate(cmd *cobra.Command, a *engine.App, plan engine.TemplatePlan, values map[string]string) error {
-	t, name := plan.Template, plan.Name
+	t := plan.Template
 	if t.Build != nil && !wantsJSON(cmd) {
 		fmt.Fprintf(cmd.ErrOrStderr(), "Building %s (%s)…\n", t.ID, strings.Join(t.Build.Command, " "))
 	}
@@ -213,29 +212,8 @@ func installTemplate(cmd *cobra.Command, a *engine.App, plan engine.TemplatePlan
 	if t.Description != "" {
 		fmt.Fprintf(w, "%s: %s\n", t.ID, t.Description)
 	}
-	for _, x := range out.Also {
-		why := "it needs"
-		if x.Kind == templates.KindStream {
-			why = "it listens to"
-		}
-		fmt.Fprintf(w, "Installed the %s %s (%s), which %s, not trusted.\n", x.Kind, x.Name, x.Path, why)
-	}
-	switch t.Kind {
-	case templates.KindRoutine:
-		fmt.Fprintf(w, "Installed %s as %q (%s), paused and not trusted.\nTry it: "+product.Command+" run %s --dry-run\n"+
-			"Turn it on (trust it and run it on its schedule): "+product.Command+" routines trust %s --resume\n",
-			t.ID, name, last.Path, name, name)
-	case templates.KindProgram:
-		fmt.Fprintf(w, "Installed %s as the program %q (%s), paused and not trusted.\nTurn it on (trust it and run it on its schedule): "+
-			product.Command+" routines trust %s --resume\n", t.ID, name, last.Path, name)
-	case templates.KindHook:
-		fmt.Fprintf(w, "Installed %s as the hook %q (%s), off and not trusted.\nTurn it on (trust it and its stream, and listen): "+
-			product.Command+" hooks trust %s --resume\n", t.ID, name, last.Path, name)
-	case templates.KindStream:
-		fmt.Fprintf(w, "Installed %s as the stream %q (%s), not trusted: it runs once trusted, while a hook that's on listens to it.\n"+
-			"Trusting a hook that listens to it trusts it too ("+product.Command+" hooks trust <hook> --resume)\n", t.ID, name, last.Path)
-	case templates.KindApp:
-		fmt.Fprintf(w, "Installed %s as the app %q (%s), not trusted.\nTrust it: "+product.Command+" apps trust %s\n", t.ID, name, last.Path, name)
+	for _, x := range added {
+		fmt.Fprintln(w, x.Text)
 	}
 	return nil
 }

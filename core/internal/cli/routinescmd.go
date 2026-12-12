@@ -21,12 +21,12 @@ func newRoutinesCmd() *cobra.Command {
 		Short:       "List routines of both kinds with their schedule and enabled state (--kind llm or program: only that kind)",
 		Args:        cobra.NoArgs,
 		RunE: withApp(func(cmd *cobra.Command, a *engine.App, _ []string) error {
-			kinds, err := listedKinds(kind)
+			listed, err := listedKind(kind)
 			if err != nil {
 				return err
 			}
 			rows, err := scoped(cmd, a, scope, "routines", func() ([]engine.HookView, error) {
-				all, broken, err := a.All(kinds...)
+				all, broken, err := a.All()
 				if err != nil {
 					return nil, err
 				}
@@ -44,9 +44,7 @@ func newRoutinesCmd() *cobra.Command {
 			if err != nil {
 				return err
 			}
-			rows = slices.DeleteFunc(rows, func(r engine.HookView) bool {
-				return r.Remote != "" && !slices.ContainsFunc(kinds, func(k engine.Kind) bool { return k.Written() == r.Kind })
-			})
+			rows = slices.DeleteFunc(rows, func(r engine.HookView) bool { return !listed(r.Kind) })
 			if wantsJSON(cmd) {
 				return writeJSON(cmd.OutOrStdout(), rows)
 			}
@@ -77,15 +75,17 @@ func newRoutinesCmd() *cobra.Command {
 	return cmd
 }
 
-func listedKinds(kind string) ([]engine.Kind, error) {
+var kindWords = map[string]string{"llm": "", "program": "program"}
+
+func listedKind(kind string) (func(shown string) bool, error) {
 	if kind == "" || kind == "all" {
-		return engine.Kinds, nil
+		return func(string) bool { return true }, nil
 	}
-	k, err := engine.ParseKind(kind)
-	if err != nil {
+	word, ok := kindWords[kind]
+	if !ok {
 		return nil, fmt.Errorf("--kind %q: llm or program", kind)
 	}
-	return []engine.Kind{k}, nil
+	return func(shown string) bool { return shown == word }, nil
 }
 
 func warnBroken(cmd *cobra.Command, broken []engine.Broken) {

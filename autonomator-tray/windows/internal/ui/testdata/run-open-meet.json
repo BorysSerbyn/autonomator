@@ -1,4 +1,4 @@
-{"id": "open-meet/2026-11-21T093000", "routine": "open-meet", "hook": true, "kind": "program", "trigger": "event",
+{"id": "open-meet/2026-11-21T093000", "routine": "open-meet", "hook": true, "kind": "program", "origin": "event",
  "startedAt": "2026-11-21T09:30:00Z", "finishedAt": "2026-11-21T09:30:01Z", "outcome": "success", "reason": "Opened Meet",
  "events": [{"id": "m1", "type": "meeting.started", "at": "2026-11-21T09:29:58Z", "stream": "cal",
    "data": {"title": "**Standup** <b>now</b>", "link": "https://meet.google.com/abc"}}],

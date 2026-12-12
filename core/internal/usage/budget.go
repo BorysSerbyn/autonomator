@@ -16,7 +16,7 @@ type Run struct {
 }
 
 func AssessBudget(runs []Run, b Budgets, now time.Time) Report {
-	r := Report{Kind: KindBudget}
+	r := Report{Kind: KindBudget, Fix: "wait for spend to fall out of the window, or raise the llm.budget.* budgets"}
 	for _, w := range []struct {
 		name   string
 		length time.Duration

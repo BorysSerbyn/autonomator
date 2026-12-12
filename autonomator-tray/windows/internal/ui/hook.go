@@ -29,7 +29,7 @@ type Hook struct {
 	loadError string
 	status    *contract.RunStatus
 
-	settings []contract.State
+	settings []contract.SettingState
 	errors   map[string]string
 
 	history  *runHistory
@@ -84,7 +84,7 @@ func NewHook(c cli.CLI, win fyne.Window, async Async, name string, deleted func(
 
 func (h *Hook) Content() fyne.CanvasObject { return h.scroll }
 
-func (h *Hook) entry() *contract.RunStatusRoutine { return cli.HookEntry(h.status, h.name) }
+func (h *Hook) entry() *contract.RunStatusEntry { return cli.HookEntry(h.status, h.name) }
 
 func (h *Hook) lastRun() *contract.RunStatusRun {
 	if e := h.entry(); e != nil && e.LastRun != nil {
@@ -120,7 +120,7 @@ func (h *Hook) Load() {
 }
 
 func (h *Hook) Update(s *contract.RunStatus) {
-	var before, after contract.RunStatusRoutine
+	var before, after contract.RunStatusEntry
 	if e := h.entry(); e != nil {
 		before = *e
 	}
@@ -342,7 +342,7 @@ func (h *Hook) signIn() {
 	h.signingIn = true
 	h.refresh()
 	h.async(func() func() {
-		err := h.cli.SignIn(h.name, "hook")
+		err := h.cli.SignIn(h.name)
 		return func() {
 			h.signingIn, h.signInError = false, ""
 			if err != nil {
@@ -504,7 +504,7 @@ func (h *Hook) fireView() fyne.CanvasObject {
 func fireResult(out contract.RunOutput, now time.Time) fyne.CanvasObject {
 	tags := container.NewHBox(quiet("How it went"))
 	box := container.NewVBox(tags)
-	if r := out.Result; r != nil {
+	if r := out.AgentResult; r != nil {
 		if r.Outcome != "" {
 			tags.Add(tag(r.Outcome, ""))
 		}

@@ -103,7 +103,7 @@ func (e ExternalApp) describe(a *App, n node, v *DependenciesView) {
 }
 
 func (s SignIn) describe(a *App, _ node, v *DependenciesView) {
-	if sv := s.View(a); s.Unmet(a, false) != nil && !slices.Contains(v.SignIns, sv) {
+	if sv := s.View(); s.Unmet(a, false) != nil && !slices.Contains(v.SignIns, sv) {
 		v.SignIns = append(v.SignIns, sv)
 	}
 }

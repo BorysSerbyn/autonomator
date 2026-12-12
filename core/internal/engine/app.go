@@ -5,7 +5,6 @@ import (
 	"fmt"
 	"os"
 	"os/exec"
-	"slices"
 	"sync"
 
 	sdk "github.com/modelcontextprotocol/go-sdk/mcp"
@@ -39,17 +38,11 @@ type App struct {
 
 func Load(path string, list []pluginapi.Plugin, secrets secrets.Store) (*App, error) {
 	files := LayoutOf(path)
-	base := map[string]pluginapi.ServerSpec{}
-	for _, p := range list {
-		if p.External != nil {
-			base[p.Name] = *p.External
-		}
-	}
-	cfg, err := config.Load(path, base)
+	cfg, err := config.Load(path)
 	if err != nil {
 		return nil, err
 	}
-	set, err := plugins.New(&cfg, list, secrets, path, files.Plugins(), files.Locks())
+	set, err := plugins.New(cfg, list, secrets, path, files.Plugins(), files.Locks())
 	if err != nil {
 		return nil, err
 	}
@@ -64,20 +57,6 @@ func Load(path string, list []pluginapi.Plugin, secrets secrets.Store) (*App, er
 }
 
 var onLoad []func(a *App)
-
-func (a *App) Servers(r routines.Routine) []string {
-	out := slices.Clone(r.Servers)
-	for i := 0; i < len(out); i++ {
-		if p, ok := a.Plugins.InProcess(out[i]); ok && p.InProcess.Uses != nil {
-			for _, s := range p.InProcess.Uses(a.host(p, plugins.Run{})) {
-				if s != "" && !slices.Contains(out, s) {
-					out = append(out, s)
-				}
-			}
-		}
-	}
-	return out
-}
 
 func (a *App) host(p pluginapi.Plugin, run plugins.Run) *host {
 	return &host{plugin: p, a: a, dataDir: a.Layout.PluginData(p.Name), run: run}

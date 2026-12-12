@@ -20,22 +20,28 @@ import (
 )
 
 type program struct {
-	p programs.Program
+	p     programs.Program
+	owner *Store
 }
 
-func (p *program) Name() string                 { return p.p.Name }
-func (p *program) Kind() Kind                   { return KindProgram }
-func (p *program) Path() string                 { return p.p.Path }
-func (p *program) Description() string          { return p.p.Description }
-func (p *program) Source() string               { return p.p.Source }
-func (p *program) Settings() []settings.Setting { return p.p.Settings() }
-func (p *program) Store() *Store                { return programStore }
+func (p *program) Name() string                                            { return p.p.Name }
+func (p *program) kind() string                                            { return "program" }
+func (p *program) Path() string                                            { return p.p.Path }
+func (p *program) Description() string                                     { return p.p.Description }
+func (p *program) Source() string                                          { return p.p.Source }
+func (p *program) Settings() []settings.Setting                            { return p.p.Settings(p.owner.Key(p.p.Name, "")) }
+func (p *program) Store() *Store                                           { return p.owner }
+func (p *program) memories() bool                                          { return false }
+func (p *program) called(noun string) string                               { return strings.TrimSuffix("program "+noun, " routine") }
+func (p *program) unusable(*App) *problem.Problem                          { return nil }
+func (p *program) describe(a *App, v *HookView)                            { v.Program = a.ProgramView(p.owner, p.p) }
+func (p *program) inspect(_ context.Context, a *App, _ *Hook, v *HookView) { p.describe(a, v) }
 
 func (a *App) IsProgram(name string) bool { return programStore.Exists(a.Layout, name) }
 
 func init() {
 	programStore.load = folderLoad(programStore, programs.In, func(Layout) func(programs.Program) Installation {
-		return func(p programs.Program) Installation { return routineOf(&program{p: p}) }
+		return func(p programs.Program) Installation { return routineOf(&program{p: p, owner: programStore}) }
 	})
 	programStore.add = func(a *App, name, from string, replace bool) (string, error) {
 		p, err := a.AddProgram(name, from, replace)
@@ -52,10 +58,10 @@ func (a *App) AddProgram(name, from string, replace bool) (programs.Program, err
 	if err != nil {
 		return programs.Program{}, err
 	}
-	if err := a.secretNameFree(name, programStore.Noun, parsed.Secrets); err != nil {
+	if err := a.secretNameFree(programStore, name, parsed.Secrets); err != nil {
 		return programs.Program{}, err
 	}
-	return add(a, programStore, programs.In(a.Layout.Programs()), name, from, replace, parsed.Settings())
+	return add(a, programStore, programs.In(a.Layout.Programs()), name, from, replace, parsed.Settings(programStore.Key(name, "")))
 }
 func (p *program) secrets() []programs.Secret { return p.p.Secrets }
 
@@ -88,7 +94,7 @@ func (p *program) approval(*App) (trust.Approval, error) {
 }
 
 func (p *program) run(ctx context.Context, a *App, rc runContext) (*RunResult, error) {
-	res := &RunResult{Kind: KindProgram}
+	res := &RunResult{}
 	rec, ok, err := a.trustedRecord(p.p.Name)
 	if err != nil {
 		return res, err
@@ -105,7 +111,7 @@ func (p *program) run(ctx context.Context, a *App, rc runContext) (*RunResult, e
 		programs.ForEnv:     rc.occ.At().Format(time.RFC3339),
 		programs.RunIDEnv:   rc.id,
 	}
-	if err := a.secretEnv(p.p.Kind, p.p.Name, p.p.Secrets, vars); err != nil {
+	if err := a.secretEnv(p.owner, p.p.Name, p.p.Secrets, vars); err != nil {
 		return res, err
 	}
 	home, err := os.UserHomeDir()
@@ -176,7 +182,7 @@ func (p *program) notify(a *App, rc runContext, lines []string) (notified, probl
 		case rc.dryRun:
 			notified = append(notified, "would notify: "+n.Title)
 		default:
-			_, err := addRunNotification(a.Layout, rc.subject.name, rc.subject.hook, rc.id,
+			_, err := addRunNotification(a.Layout, rc.x.Name(), rc.x.IsHook(), rc.id,
 				pluginapi.Notice{Title: n.Title, Body: n.Body, URL: n.URL, Urgent: n.Urgent, Acknowledge: n.Acknowledge}, time.Now())
 			if err != nil {
 				problems = append(problems, fmt.Sprintf("$%s line %d: %v", programs.NotifyEnv, i+1, err))

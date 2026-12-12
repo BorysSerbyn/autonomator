@@ -91,7 +91,7 @@ type RowStatus struct {
 
 type LastRun struct {
 	ID         string     `json:"id,omitempty"`
-	Trigger    string     `json:"trigger,omitempty"`
+	Origin     string     `json:"origin,omitempty"`
 	StartedAt  *time.Time `json:"startedAt,omitempty"`
 	FinishedAt *time.Time `json:"finishedAt,omitempty"`
 	Outcome    string     `json:"outcome,omitempty"`
@@ -130,7 +130,7 @@ type Run struct {
 	ID         string     `json:"id"`
 	Routine    string     `json:"routine"`
 	Hook       bool       `json:"hook,omitempty"`
-	Trigger    string     `json:"trigger,omitempty"`
+	Origin     string     `json:"origin,omitempty"`
 	For        *time.Time `json:"for,omitempty"`
 	StartedAt  time.Time  `json:"startedAt"`
 	FinishedAt *time.Time `json:"finishedAt,omitempty"`

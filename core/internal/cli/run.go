@@ -59,7 +59,7 @@ func newRunCmd() *cobra.Command {
 			if err != nil {
 				return err
 			}
-			return showRun(cmd, RunOutput{Result: res.Agent, Kind: res.Kind.Written(), Program: res.Program})
+			return showRun(cmd, RunOutput{Result: res.Agent, Kind: x.Kind(), Program: res.Program})
 		}),
 	}
 	forwarded(cmd)

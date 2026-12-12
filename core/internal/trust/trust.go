@@ -324,7 +324,7 @@ type Record struct {
 
 type File struct {
 	SchemaVersion int               `json:"schemaVersion"`
-	Routines      map[string]Record `json:"routines"`
+	Installations map[string]Record `json:"installations"`
 }
 
 type Store struct{ Path string }
@@ -332,7 +332,7 @@ type Store struct{ Path string }
 func (st Store) Load() (f *File, ok bool, err error) {
 	b, err := os.ReadFile(st.Path)
 	if errors.Is(err, fs.ErrNotExist) {
-		return &File{SchemaVersion: 1, Routines: map[string]Record{}}, false, nil
+		return &File{SchemaVersion: 1, Installations: map[string]Record{}}, false, nil
 	}
 	if err != nil {
 		return nil, false, err
@@ -341,8 +341,8 @@ func (st Store) Load() (f *File, ok bool, err error) {
 	if err := json.Unmarshal(b, f); err != nil {
 		return nil, false, fmt.Errorf("%s: %w", st.Path, err)
 	}
-	if f.Routines == nil {
-		f.Routines = map[string]Record{}
+	if f.Installations == nil {
+		f.Installations = map[string]Record{}
 	}
 	return f, true, nil
 }
@@ -350,13 +350,13 @@ func (st Store) Load() (f *File, ok bool, err error) {
 func (st Store) Trust(approvals map[string]Approval, now time.Time) error {
 	return st.update(func(f *File) {
 		for name, a := range approvals {
-			f.Routines[name] = Record{Approval: a.Normalized(), TrustedAt: now}
+			f.Installations[name] = Record{Approval: a.Normalized(), TrustedAt: now}
 		}
 	})
 }
 
 func (st Store) Forget(name string) error {
-	return st.update(func(f *File) { delete(f.Routines, name) })
+	return st.update(func(f *File) { delete(f.Installations, name) })
 }
 
 func (st Store) Init(current map[string]Approval, now time.Time) error {
@@ -366,7 +366,7 @@ func (st Store) Init(current map[string]Approval, now time.Time) error {
 			return err
 		}
 		for name, a := range current {
-			f.Routines[name] = Record{Approval: a.Normalized(), TrustedAt: now}
+			f.Installations[name] = Record{Approval: a.Normalized(), TrustedAt: now}
 		}
 		return st.write(f)
 	})

@@ -2,7 +2,7 @@ import AppKit
 import AutonomatorUICore
 import SwiftUI
 
-typealias SettingState = Components.Schemas.State
+typealias SettingState = Components.Schemas.SettingState
 typealias LoginItems = Components.Schemas.LoginItemsOutput
 
 @MainActor
@@ -12,7 +12,7 @@ final class SettingsModel: ObservableObject {
     @Published var loadError: String?
     @Published var loginItems: LoginItems?
     @Published var loginError: String?
-    @Published var usage: Components.Schemas.Report?
+    @Published var usage: Components.Schemas.UsageReport?
     @Published var usageError: String?
     @Published var expanded: Set<String> = []
     let cli: CLI

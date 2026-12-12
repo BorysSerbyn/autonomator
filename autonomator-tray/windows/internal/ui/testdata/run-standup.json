@@ -1,4 +1,4 @@
-{"id": "standup/2026-11-21T092001", "routine": "standup", "trigger": "schedule", "startedAt": "2026-11-21T09:20:01Z", "outcome": "success",
+{"id": "standup/2026-11-21T092001", "routine": "standup", "origin": "schedule", "startedAt": "2026-11-21T09:20:01Z", "outcome": "success",
  "result": {"text": "Posted the standup to #team.", "writes": [{"tool": "post_message", "args": {"channel": "#team", "text": "Yesterday: …"}}],
   "calls": [{"tool": "list_messages", "args": {"channel": "#team", "limit": 20}, "write": false, "at": "2026-11-21T09:20:05Z",
              "result": "3 messages, the latest at 09:02", "truncated": true, "resultSize": 9000},

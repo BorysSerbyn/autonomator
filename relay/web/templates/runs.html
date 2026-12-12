@@ -7,7 +7,7 @@
 </div></section>
 <section class="section"><h2>Latest runs</h2><div class="card plain">{{range .Runs}}
 <a class="row top" href="/cores/{{$.Core.Name}}/runs/{{.ID}}"><div class="main">
-<div class="title">{{template "outcome" .Outcome}}{{template "trigger" .Trigger}}</div>
+<div class="title">{{template "outcome" .Outcome}}{{template "origin" .Origin}}</div>
 <div class="sub">{{.Reason}}</div></div>
 <div class="meta"><span>{{short .StartedAt}}</span><span>{{took .StartedAt .FinishedAt}}</span></div></a>
 {{else}}<p class="empty">{{or $.Error "No runs yet."}}</p>{{end}}</div></section></main>{{end}}

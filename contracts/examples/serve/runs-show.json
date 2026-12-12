@@ -1,7 +1,7 @@
 {
   "id": "timesheet/2026-12-08T090000.000000000",
   "routine": "timesheet",
-  "trigger": "manual",
+  "origin": "manual",
   "occurrence": "2026-12-08T14:00:00Z",
   "startedAt": "2026-12-08T09:00:00-05:00",
   "finishedAt": "2026-12-08T09:00:41-05:00",

@@ -15,7 +15,7 @@ import (
 
 type SignIn struct {
 	Name      string
-	Kind      string
+	Elsewhere string
 	Secrets   []Secret
 	OAuth     bool
 	Pairing   string
@@ -30,9 +30,8 @@ type Secret struct {
 }
 
 type Set struct {
-	List      []SignIn
-	Elsewhere map[string]string
-	Plugins   *plugins.Set
+	List    []SignIn
+	Plugins *plugins.Set
 
 	known sync.Map
 }
@@ -42,28 +41,12 @@ type presence struct {
 	err    error
 }
 
-func (s *Set) Find(name string) (SignIn, bool) { return s.FindOf(name, "") }
-
-func (s *Set) FindOf(name, kind string) (SignIn, bool) {
-	i := slices.IndexFunc(s.List, func(x SignIn) bool { return x.Name == name && (kind == "" || x.Kind == kind) })
+func (s *Set) Find(name string) (SignIn, bool) {
+	i := slices.IndexFunc(s.List, func(x SignIn) bool { return x.Name == name })
 	if i < 0 {
 		return SignIn{}, false
 	}
 	return s.List[i], true
-}
-
-func (s *Set) Kinds(name string) []string {
-	var out []string
-	for _, x := range s.List {
-		if x.Name == name {
-			out = append(out, x.Kind)
-		}
-	}
-	return out
-}
-
-func (s *Set) Taken(name, kind string) bool {
-	return slices.ContainsFunc(s.Kinds(name), func(k string) bool { return k != kind })
 }
 
 func Stored(store secrets.Store, sec Secret) (value string, stored bool, err error) {
@@ -105,6 +88,9 @@ func (s *Set) State(x SignIn) State {
 }
 
 func (s *Set) Listed(x SignIn) bool {
+	if x.Elsewhere != "" {
+		return false
+	}
 	return !x.Optional || slices.ContainsFunc(x.Secrets, func(sec Secret) bool {
 		stored, err := s.IsStored(sec)
 		return stored || err != nil
@@ -156,15 +142,6 @@ func (s *Set) Forget(x SignIn, all bool) error {
 	return nil
 }
 
-func (s *Set) Keys(name, kind string) []string {
-	x, _ := s.FindOf(name, kind)
-	keys := make([]string, len(x.Secrets))
-	for i, sec := range x.Secrets {
-		keys[i] = sec.Key
-	}
-	return keys
-}
-
 func (s *Set) Delete(keys []string) error {
 	defer s.known.Clear()
 	for _, k := range keys {
@@ -182,14 +159,11 @@ type UI interface {
 	Say(format string, args ...any)
 }
 
-func (s *Set) Login(ctx context.Context, name, kind string, ui UI) error {
-	if msg := s.Elsewhere[name]; msg != "" {
-		return errors.New(msg)
+func (s *Set) Login(ctx context.Context, name string, ui UI) error {
+	x, ok := s.Find(name)
+	if x.Elsewhere != "" {
+		return errors.New(x.Elsewhere)
 	}
-	if kinds := s.Kinds(name); kind == "" && len(kinds) > 1 {
-		return fmt.Errorf("%s names more than one sign-in: say which with --kind (%s)", name, strings.Join(kinds, ", "))
-	}
-	x, ok := s.FindOf(name, kind)
 	if !ok {
 		if _, plugin := s.Plugins.Find(name); plugin {
 			return fmt.Errorf("%s needs no sign-in", name)

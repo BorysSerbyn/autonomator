@@ -111,8 +111,8 @@ func TestRecordsFromBeforeOriginsStillMatch(t *testing.T) {
 		return fmt.Sprintf(`{
   "id": "sheet/2026-11-17T%[1]d0100",
   "routine": "sheet",
-  "trigger": "schedule",
-  "triggerId": "schedule:2026-11-17T%[1]d:00:00",
+  "origin": "schedule",
+  "occurrenceId": "schedule:2026-11-17T%[1]d:00:00",
   "for": "2026-11-17T%[1]d:00:00Z",
   "occurrence": "2026-11-17T%[1]d:00:00Z",
   "startedAt": "2026-11-17T%[1]d:01:00Z",

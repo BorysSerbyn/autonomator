@@ -110,8 +110,7 @@ func mcpLogin(ctx context.Context, s *autonomatorServer, req *sdk.CallToolReques
 		if err != nil {
 			return nil, err
 		}
-		kind, _ := args["kind"].(string)
-		p = s.startLogin(a, name, kind, req.Session)
+		p = s.startLogin(a, name, req.Session)
 		p.setNotify(progressNotifier(ctx, req))
 	}
 
@@ -139,7 +138,7 @@ func mcpLogin(ctx context.Context, s *autonomatorServer, req *sdk.CallToolReques
 	}
 }
 
-func (s *autonomatorServer) startLogin(a *engine.App, name, kind string, ss *sdk.ServerSession) *pendingLogin {
+func (s *autonomatorServer) startLogin(a *engine.App, name string, ss *sdk.ServerSession) *pendingLogin {
 	ctx, cancel := context.WithTimeout(context.Background(), loginTimeout)
 	p := &pendingLogin{
 		id: randomID(), session: ss, urlOK: clientShowsURLs(ss),
@@ -149,7 +148,7 @@ func (s *autonomatorServer) startLogin(a *engine.App, name, kind string, ss *sdk
 	go func() {
 		defer cancel()
 		defer s.logins.remove(p.id)
-		err := a.SignIns().Login(ctx, name, kind, p)
+		err := a.SignIns().Login(ctx, name, p)
 		p.steps <- loginStep{err: err}
 	}()
 	return p

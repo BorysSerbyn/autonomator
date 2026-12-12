@@ -62,7 +62,7 @@ func (a *App) AddExternalApp(name, from string, replace bool) (apps.ExternalApp,
 }
 
 func (a *App) ExternalApps() ([]apps.ExternalApp, []Broken, error) {
-	installations, broken, err := a.group(GroupApps)
+	installations, broken, err := a.group(Apps)
 	var out []apps.ExternalApp
 	for _, x := range as[*appInstallation](installations) {
 		out = append(out, x.d)
@@ -71,7 +71,7 @@ func (a *App) ExternalApps() ([]apps.ExternalApp, []Broken, error) {
 }
 
 func (a *App) FindExternalApp(name string) (apps.ExternalApp, error) {
-	x, err := findAs[*appInstallation](a, GroupApps, name)
+	x, err := findAs[*appInstallation](a, Apps, name)
 	if err != nil {
 		return apps.ExternalApp{}, err
 	}
@@ -85,7 +85,7 @@ var appWait, appPoll = 20 * time.Second, 250 * time.Millisecond
 func (a *App) installedApp(name, what string) (apps.ExternalApp, error) {
 	d, err := a.FindExternalApp(name)
 	if err != nil && !externalAppStore.Exists(a.Layout, name) {
-		return d, appProblem(what, name, appMissing, "").Err()
+		return d, (&problem.Problem{What: what + ", which isn't installed", Fix: appInstallFix(name)}).Err()
 	}
 	return d, err
 }
@@ -159,47 +159,26 @@ func heldText(name string, by []string) string {
 	return name + " held closed by " + strings.Join(by, ", ")
 }
 
-type appState int
-
-const (
-	appReady appState = iota
-	appMissing
-	appBroken
-	appUntrusted
-)
-
-func (a *App) appState(name string) (apps.ExternalApp, appState, string) {
-	d, err := a.FindExternalApp(name)
+func (e ExternalApp) state(a *App) (d apps.ExternalApp, p *problem.Problem, untrusted string) {
+	d, err := a.FindExternalApp(e.name)
 	var broken Broken
 	switch {
 	case err == nil:
-	case !externalAppStore.Exists(a.Layout, name):
-		return d, appMissing, ""
+	case !externalAppStore.Exists(a.Layout, e.name):
+		return d, &problem.Problem{What: "isn't installed", Fix: appInstallFix(e.name)}, ""
 	case errors.As(err, &broken):
-		return d, appBroken, broken.Err.Error()
+		return d, &problem.Problem{What: "doesn't load: " + broken.Err.Error()}, ""
 	default:
-		return d, appBroken, err.Error()
+		return d, &problem.Problem{What: "doesn't load: " + err.Error()}, ""
 	}
 	why, _, err := a.TrustProblem(ExternalAppInstallation(d))
 	switch {
 	case err != nil:
-		return d, appBroken, err.Error()
+		return d, &problem.Problem{What: "doesn't load: " + err.Error()}, ""
 	case why != "":
-		return d, appUntrusted, why
+		return d, &problem.Problem{What: "isn't trusted (" + why + ")", Fix: product.Command + " apps trust " + e.name}, why
 	}
-	return d, appReady, ""
-}
-
-func appStateText(state appState, why string) string {
-	switch state {
-	case appMissing:
-		return "it isn't installed"
-	case appBroken:
-		return "it doesn't load: " + why
-	case appUntrusted:
-		return "it isn't trusted (" + why + ")"
-	}
-	return "it's ready"
+	return d, nil, ""
 }
 
 func (a *App) ExternalAppRunning(name string) bool {
@@ -219,7 +198,7 @@ func shippedApp(name string) *templates.Template {
 	if err != nil {
 		return nil
 	}
-	if i := slices.IndexFunc(list, func(t templates.Template) bool { return t.Kind == templates.KindApp && t.Name == name }); i >= 0 {
+	if i := slices.IndexFunc(list, func(t templates.Template) bool { return t.Form == externalAppStore && t.Name == name }); i >= 0 {
 		return &list[i]
 	}
 	return nil
@@ -255,16 +234,13 @@ type AppView struct {
 }
 
 func (e ExternalApp) View(a *App) AppView {
-	d, state, why := a.appState(e.name)
-	v := AppView{Name: e.name, Path: d.Path, Description: d.Description, HeldBy: a.heldBy(e.name), Trusted: state == appReady}
+	d, p, untrusted := e.state(a)
+	v := AppView{Name: e.name, Path: d.Path, Description: d.Description, HeldBy: a.heldBy(e.name), Trusted: p == nil, Untrusted: untrusted}
 	if d.Path != "" {
 		v.RunningScript, v.Start, v.Stop = &ExternalAppScript{Path: d.Running}, &ExternalAppScript{Path: d.Start}, &ExternalAppScript{Path: d.Stop}
 	}
-	if p := e.Unmet(a, false); p != nil {
-		v.Problem, v.Fix = appStateText(state, why), p.Fix
-	}
-	if state == appUntrusted {
-		v.Untrusted = why
+	if p != nil && !e.installedWhenNeeded(a) {
+		v.Problem, v.Fix = "it "+p.What, p.Fix
 	}
 	if p := a.reopenFailure(e.name); p != nil {
 		v.ReopenFailed, v.ReopenFix = p.Text(), p.Fix
@@ -293,17 +269,6 @@ func (a *App) ExternalAppTrust(name string) (AppView, Review, error) {
 	return v, review, nil
 }
 
-func appProblem(what, name string, state appState, why string) *problem.Problem {
-	p := &problem.Problem{What: what + ", which " + strings.TrimPrefix(appStateText(state, why), "it ")}
-	switch state {
-	case appMissing:
-		p.Fix = appInstallFix(name)
-	case appUntrusted:
-		p.Fix = product.Command + " apps trust " + name
-	}
-	return p
-}
-
 type ExternalApp struct{ name string }
 
 func (e ExternalApp) Name() string { return e.name }
@@ -311,23 +276,25 @@ func (e ExternalApp) Name() string { return e.name }
 func (ExternalApp) outcome() runstatus.Outcome { return runstatus.OutcomeFailed }
 
 func (e ExternalApp) untrusted(a *App) (string, error) {
-	if _, state, why := a.appState(e.name); state == appUntrusted {
-		return why, nil
-	}
-	return "", nil
+	_, _, why := e.state(a)
+	return why, nil
+}
+
+func (e ExternalApp) installedWhenNeeded(a *App) bool {
+	return !externalAppStore.Exists(a.Layout, e.name) && shippedApp(e.name) != nil
 }
 
 func (e ExternalApp) Unmet(a *App, off bool) *problem.Problem {
-	_, state, why := a.appState(e.name)
+	_, p, _ := e.state(a)
 	switch {
-	case state == appReady:
+	case p == nil:
 		return nil
 	case off:
-		return appProblem("holds the app "+e.name+" closed", e.name, state, why)
-	case state == appMissing && shippedApp(e.name) != nil:
+		return &problem.Problem{What: "holds the app " + e.name + " closed, which " + p.What, Fix: p.Fix}
+	case e.installedWhenNeeded(a):
 		return nil
 	}
-	return appProblem("needs the app "+e.name, e.name, state, why)
+	return &problem.Problem{What: "needs the app " + e.name + ", which " + p.What, Fix: p.Fix}
 }
 
 func (e ExternalApp) Resolve(ctx context.Context, a *App, off bool, c claim) (func(), *os.File, error) {

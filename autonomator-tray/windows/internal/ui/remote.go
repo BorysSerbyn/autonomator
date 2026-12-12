@@ -88,7 +88,7 @@ func editTabs(can func(string) bool) []string {
 	return []string{MemoriesTab, SettingsTab}
 }
 
-func standing(e *contract.RunStatusRoutine, health, summary string, running bool) (string, string, bool) {
+func standing(e *contract.RunStatusEntry, health, summary string, running bool) (string, string, bool) {
 	if e != nil {
 		return e.Health, e.Summary, e.Running
 	}

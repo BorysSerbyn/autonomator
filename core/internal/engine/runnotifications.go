@@ -90,7 +90,4 @@ func syncWaiting(files Layout, now time.Time) error {
 	}, now)
 }
 
-func (a *App) isHookRun(name string) bool {
-	s, ok := subjectNamed(a.Layout, name)
-	return ok && s.hook
-}
+func (a *App) isHookRun(name string) bool { return hookStore.Exists(a.Layout, name) }

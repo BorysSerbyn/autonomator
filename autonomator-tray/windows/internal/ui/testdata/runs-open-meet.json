@@ -5,7 +5,7 @@
       "routine": "open-meet",
       "hook": true,
       "kind": "program",
-      "trigger": "event",
+      "origin": "event",
       "startedAt": "2026-11-21T09:30:00Z",
       "finishedAt": "2026-11-21T09:30:01Z",
       "outcome": "success",

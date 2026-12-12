@@ -14,6 +14,7 @@ import (
 	"github.com/BorysSerbyn/autonomator/core/internal/product"
 	"github.com/BorysSerbyn/autonomator/core/internal/programs"
 	"github.com/BorysSerbyn/autonomator/core/internal/runstatus"
+	"github.com/BorysSerbyn/autonomator/core/pluginapi"
 )
 
 func (a *App) Forget(name string, all bool) error {
@@ -24,9 +25,9 @@ func (a *App) Forget(name string, all bool) error {
 	return nil
 }
 
-func (a *App) secretEnv(kind, name string, secrets []programs.Secret, vars map[string]string) error {
+func (a *App) secretEnv(owner *Store, name string, secrets []programs.Secret, vars map[string]string) error {
 	for _, s := range secrets {
-		v, stored, err := signin.Stored(a.Plugins.Secrets, installationSecret(kind, name, s))
+		v, stored, err := signin.Stored(a.Plugins.Secrets, owner.secret(name, s))
 		switch {
 		case err != nil:
 			return fmt.Errorf("its secret %s can't be read: %w", s.Name, err)
@@ -38,16 +39,13 @@ func (a *App) secretEnv(kind, name string, secrets []programs.Secret, vars map[s
 	return nil
 }
 
-type SignIn struct{ name, kind string }
+type SignIn struct{ name string }
 
 func (s SignIn) Name() string { return s.name }
 
 func (SignIn) outcome() runstatus.Outcome { return runstatus.OutcomeNeedsReauth }
 
-func (s SignIn) Unmet(a *App, off bool) *problem.Problem {
-	if off {
-		return cantBeOff("needs the " + s.name + " sign-in")
-	}
+func (s SignIn) Unmet(a *App, _ bool) *problem.Problem {
 	p, ok := a.signIns.Load(s)
 	if !ok {
 		p, _ = a.signIns.LoadOrStore(s, a.signInProblem(s))
@@ -57,11 +55,11 @@ func (s SignIn) Unmet(a *App, off bool) *problem.Problem {
 
 func (a *App) signInProblem(s SignIn) *problem.Problem {
 	set := a.signInSet()
-	x, ok := set.FindOf(s.name, s.kind)
+	x, ok := set.Find(s.name)
 	if !ok || !set.Missing(x) {
 		return nil
 	}
-	return &problem.Problem{What: "needs the " + s.name + " sign-in", Fix: SignIn{x.Name, x.Kind}.View(a).Fix}
+	return &problem.Problem{What: "needs the " + s.name + " sign-in", Fix: s.View().Fix}
 }
 
 func (a *App) signInSet() *signin.Set {
@@ -71,88 +69,77 @@ func (a *App) signInSet() *signin.Set {
 
 type SignInView struct {
 	Name string `json:"name"`
-	Kind string `json:"kind" jsonschema:"enum=remote,enum=local,enum=in-process,enum=api-key,enum=token,enum=program,enum=hook,enum=stream"`
 	Fix  string `json:"fix" desc:"Fix is the command that signs in."`
 }
 
-func (s SignIn) View(a *App) SignInView {
-	set := a.signInSet()
-	if x, ok := set.FindOf(s.name, s.kind); ok {
-		s = SignIn{x.Name, x.Kind}
-	}
-	v := SignInView{Name: s.name, Kind: s.kind, Fix: product.Command + " auth login " + s.name}
-	if len(set.Kinds(s.name)) > 1 {
-		v.Fix += " --kind " + s.kind
-	}
-	return v
+func (s SignIn) View() SignInView {
+	return SignInView{Name: s.name, Fix: product.Command + " auth login " + s.name}
 }
 
 func (a *App) SignIns() *signin.Set {
-	set := &signin.Set{Elsewhere: map[string]string{}, Plugins: a.Plugins}
-	var out []signin.SignIn
-	for _, b := range registry.All(a.LLMEnv()) {
-		for _, k := range b.Keys() {
-			s := signin.SignIn{Name: k.Name, Kind: k.Kind, Optional: k.Optional, Secrets: []signin.Secret{{Key: k.Key, Label: k.Label}}}
-			if k.Elsewhere != "" {
-				set.Elsewhere[k.Name] = k.Elsewhere
-			}
-			if !k.Unlisted {
-				out = append(out, s)
-			}
-		}
-	}
-	for name, srv := range a.Config.MCPServers {
-		s := signin.SignIn{Name: name, Kind: "local", OAuth: config.OAuth(srv), Pairing: srv.Pairing}
-		if config.Remote(srv) {
-			s.Kind = "remote"
-		}
-		if oc := srv.OAuthClient; oc != nil && s.OAuth {
-			s.Secrets = append(s.Secrets, signin.Secret{Key: oc.ClientIDKey, Label: "the app's Client ID", Kept: true})
-			if oc.ClientSecretKey != "" {
-				s.Secrets = append(s.Secrets, signin.Secret{Key: oc.ClientSecretKey, Label: "the app's Client Secret", Kept: true})
-			}
-		}
-		for _, k := range config.SecretKeys(srv) {
-			s.Secrets = append(s.Secrets, signin.Secret{Key: k, Label: config.AccountKeyLabel(name, k)})
-		}
-		out = append(out, s)
-	}
-	for _, p := range a.Plugins.List {
-		if p.InProcess == nil || len(p.InProcess.Secrets) == 0 {
-			continue
-		}
-		s := signin.SignIn{Name: p.Name, Kind: "in-process"}
-		for _, sec := range p.InProcess.Secrets {
-			s.Secrets = append(s.Secrets, signin.Secret{Key: plugins.SecretKey(p.Name, sec.Name), Label: sec.Prompt})
-		}
-		out = append(out, s)
-	}
+	set := a.signInsBeside()
 	for _, st := range stores {
 		installations, _, _ := st.load(a.Layout)
 		for _, x := range installations {
 			if secs := x.secrets(); len(secs) > 0 {
-				s := signin.SignIn{Name: x.Name(), Kind: st.Noun}
+				s := signin.SignIn{Name: x.Name()}
 				for _, sec := range secs {
-					s.Secrets = append(s.Secrets, installationSecret(st.Noun, x.Name(), sec))
+					s.Secrets = append(s.Secrets, st.secret(x.Name(), sec))
 				}
-				out = append(out, s)
+				set.List = append(set.List, s)
 			}
 		}
 	}
-	for i := range out {
-		if p, ok := a.Plugins.Find(out[i].Name); ok {
-			out[i].Prepare = p.Prepare
-		}
-		out[i].AccountOf = a.Plugins.Accounts[out[i].Name]
-	}
-	slices.SortStableFunc(out, func(x, y signin.SignIn) int { return strings.Compare(x.Name, y.Name) })
-	set.List = out
+	slices.SortStableFunc(set.List, func(x, y signin.SignIn) int { return strings.Compare(x.Name, y.Name) })
 	return set
 }
 
-func (a *App) secretNameFree(name, noun string, secrets []programs.Secret) error {
-	if len(secrets) > 0 && a.SignIns().Taken(name, noun) {
-		return fmt.Errorf("%s is already a sign-in's name (`%s auth login %s`): give a %s with secrets another name", name, product.Command, name, noun)
+func (a *App) signInsBeside() *signin.Set {
+	set := &signin.Set{Plugins: a.Plugins}
+	for _, b := range registry.All(a.LLMEnv()) {
+		for _, k := range b.Keys() {
+			switch {
+			case k.Elsewhere != "":
+				set.List = append(set.List, signin.SignIn{Name: k.Name, Elsewhere: k.Elsewhere})
+			case !k.Unlisted:
+				set.List = append(set.List, signin.SignIn{Name: k.Name, Optional: k.Optional, Secrets: []signin.Secret{{Key: k.Key, Label: k.Label}}})
+			}
+		}
+	}
+	for _, p := range a.Plugins.List {
+		if s, ok := pluginSignIn(p); ok {
+			s.Prepare, s.AccountOf = p.Prepare, a.Plugins.AccountOf(p.Name)
+			set.List = append(set.List, s)
+		}
+	}
+	return set
+}
+
+func pluginSignIn(p pluginapi.Plugin) (signin.SignIn, bool) {
+	s := signin.SignIn{Name: p.Name}
+	srv := p.External
+	if srv == nil {
+		for _, sec := range p.InProcess.Secrets {
+			s.Secrets = append(s.Secrets, signin.Secret{Key: plugins.SecretKey(p.Name, sec.Name), Label: sec.Prompt})
+		}
+		return s, len(s.Secrets) > 0
+	}
+	s.OAuth, s.Pairing = config.OAuth(*srv), srv.Pairing
+	if oc := srv.OAuthClient; oc != nil && s.OAuth {
+		s.Secrets = append(s.Secrets, signin.Secret{Key: oc.ClientIDKey, Label: "the app's Client ID", Kept: true})
+		if oc.ClientSecretKey != "" {
+			s.Secrets = append(s.Secrets, signin.Secret{Key: oc.ClientSecretKey, Label: "the app's Client Secret", Kept: true})
+		}
+	}
+	for _, k := range config.SecretKeys(*srv) {
+		s.Secrets = append(s.Secrets, signin.Secret{Key: k, Label: config.AccountKeyLabel(p.Name, k)})
+	}
+	return s, true
+}
+
+func (a *App) secretNameFree(s *Store, name string, secrets []programs.Secret) error {
+	if _, taken := a.signInsBeside().Find(name); len(secrets) > 0 && taken {
+		return fmt.Errorf("%s is already a sign-in's name (`%s auth login %s`): give a %s with secrets another name", name, product.Command, name, s.noun)
 	}
 	return nil
 }

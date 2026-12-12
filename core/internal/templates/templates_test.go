@@ -19,6 +19,12 @@ func write(t *testing.T, path, body string) {
 	}
 }
 
+type routineForm struct{}
+
+func (routineForm) Noun() string                         { return "routine" }
+func (routineForm) DescriptionFiles() []string           { return nil }
+func (routineForm) Read(*Template, string, string) error { return nil }
+
 func fixture(t *testing.T) string {
 	dir := t.TempDir()
 	write(t, filepath.Join(dir, "personal", "digest.prompt"), `---
@@ -38,7 +44,7 @@ Look back {{lookback}} in {{channel}}.`)
 }
 
 func TestList(t *testing.T) {
-	list, err := List(fixture(t))
+	list, err := List(fixture(t), routineForm{})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -70,10 +76,10 @@ func TestList(t *testing.T) {
 
 func TestFindAndCopy(t *testing.T) {
 	dir := fixture(t)
-	if _, err := Find(dir, "personal/nope"); err == nil || !strings.Contains(err.Error(), "personal/digest") {
+	if _, err := Find(dir, "personal/nope", routineForm{}); err == nil || !strings.Contains(err.Error(), "personal/digest") {
 		t.Fatalf("unknown template should list what exists: %v", err)
 	}
-	tpl, err := Find(dir, "personal/digest")
+	tpl, err := Find(dir, "personal/digest", routineForm{})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -93,13 +99,13 @@ func TestFindAndCopy(t *testing.T) {
 func TestBrokenTemplateIsAnError(t *testing.T) {
 	dir := t.TempDir()
 	write(t, filepath.Join(dir, "x", "bad.prompt"), "---\nautonomator.nope: 1\n---\nhi")
-	if _, err := List(dir); err == nil {
+	if _, err := List(dir, routineForm{}); err == nil {
 		t.Fatal("a template that doesn't load must be an error")
 	}
 }
 
 func TestCheck(t *testing.T) {
-	if err := Check("testdata/templates"); err != nil {
+	if err := Check("testdata/templates", nil); err != nil {
 		t.Fatalf("the fixture: %v", err)
 	}
 	for name, body := range map[string]string{
@@ -109,11 +115,11 @@ func TestCheck(t *testing.T) {
 	} {
 		dir := t.TempDir()
 		write(t, filepath.Join(dir, "personal", "x.prompt"), body)
-		if err := Check(dir); err == nil {
+		if err := Check(dir, nil); err == nil {
 			t.Errorf("%s: passed", name)
 		}
 	}
-	if err := Check(filepath.Join(t.TempDir(), "missing")); err != nil {
+	if err := Check(filepath.Join(t.TempDir(), "missing"), nil); err != nil {
 		t.Fatalf("a missing folder has nothing to check: %v", err)
 	}
 }

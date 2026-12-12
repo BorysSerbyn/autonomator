@@ -67,9 +67,9 @@ func redNotifications(t *testing.T, a *engine.App, want int) []notifications.Not
 
 func TestSessionWithoutFolder(t *testing.T) {
 	a, set := enginetest.Fixture(t, map[string]string{"sweep": "queue"}, nil)
-	r, _ := set.Find("sweep")
-	before, _ := a.LLMConfig(r)
-	enginetest.Set(t, a.Layout.Config(), "routines.sweep.session", "save", r.Settings()...)
+	x, _ := a.Find("sweep")
+	before, _ := a.Approval(x)
+	enginetest.Set(t, a.Layout.Config(), "routines.sweep.session", "save", x.Settings()...)
 	jobs := make(chan llm.Job, 1)
 	enginetest.UseBackend(t, &enginetest.Backend{Jobs: jobs})
 	a = enginetest.Load(t, a.Layout.Config())
@@ -89,8 +89,8 @@ func TestSessionWithoutFolder(t *testing.T) {
 	if list, _ := history.List(a.Layout.History(), history.Filter{}); len(list) != 1 || list[0].Folder != want {
 		t.Errorf("history: %+v", list)
 	}
-	after, _ := a.LLMConfig(r)
-	if !engine.SurfaceOf(r, before).Equal(engine.SurfaceOf(r, after)) {
+	x, _ = a.Find("sweep")
+	if after, _ := a.Approval(x); !before.Equal(after) {
 		t.Error("saving its session changed what it's trusted with")
 	}
 }

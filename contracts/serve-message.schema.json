@@ -129,13 +129,13 @@
         },
         "routines": {
           "items": {
-            "$ref": "#/$defs/RunStatusRoutine"
+            "$ref": "#/$defs/RunStatusEntry"
           },
           "type": "array"
         },
         "hooks": {
           "items": {
-            "$ref": "#/$defs/RunStatusRoutine"
+            "$ref": "#/$defs/RunStatusEntry"
           },
           "type": "array",
           "description": "Hooks are the hooks, as routines are: each with its last run, its\nhealth and summary. A hook is never among Routines."
@@ -191,6 +191,74 @@
       ],
       "description": "CatchingUp is a catch-up under way: of the gaps it took, how many were caught up (Done), failed (Failed) and are still to run (Left)."
     },
+    "RunStatusEntry": {
+      "properties": {
+        "name": {
+          "type": "string"
+        },
+        "enabled": {
+          "type": "boolean"
+        },
+        "problem": {
+          "type": "string",
+          "description": "Problem says why the routine can't be scheduled (e.g. its file doesn't\nparse). It's current state, cleared as soon as the routine is fixed. A\nhook's is its own: what's wrong with its stream is StreamProblem."
+        },
+        "stream": {
+          "type": "string",
+          "description": "Stream is the stream a hook listens to, and StreamProblem what's\nwrong with it that keeps the hook from hearing its events (failing,\nuntrusted, paused, a permission it needs), said about the stream\n(\"keys is failing: …\"): the same for every hook on it, so it's one\nreason, about the stream, not one per hook."
+        },
+        "streamProblem": {
+          "type": "string"
+        },
+        "turnOn": {
+          "type": "boolean",
+          "description": "TurnOn is true when all that keeps it from running is that it, or its\nstream, isn't trusted: turning it on fixes it, setup lists it, and\nit's no reason of its own (setup's reason covers it)."
+        },
+        "healthResetAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "HealthResetAt is when the scheduler last found that a permission it\nneeds changed (its state, or which ones it needs): a run that started\nbefore then no longer counts toward its health, which is none until it\nruns again. Its runs stay in history as they were."
+        },
+        "nextRunAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "NextRunAt is the next occurrence the scheduler will handle (enabled, scheduled\nroutines only). The scheduler moves it forward as soon as it picks an occurrence\nup, so one more than SchedulerGrace in the past means it didn't."
+        },
+        "lastRun": {
+          "$ref": "#/$defs/RunStatusRun"
+        },
+        "gaps": {
+          "type": "integer",
+          "description": "Gaps is how many gaps it has (each-run stands-alone), and OldestGap\nthe oldest of them. A health reset doesn't clear them."
+        },
+        "oldestGap": {
+          "$ref": "#/$defs/RunStatusGap"
+        },
+        "catchingUp": {
+          "$ref": "#/$defs/RunStatusCatchingUp",
+          "description": "CatchingUp is its catch-up while one runs (`catch-up`); absent\notherwise."
+        },
+        "health": {
+          "type": "string",
+          "description": "Health is the routine's own verdict: error when it makes the app's\nhealth error; attention when nothing is wrong but it has gaps; ok\nwhile it's enabled and fine; none while it's paused or, after a\nhealth reset (with no gaps), until it runs again."
+        },
+        "summary": {
+          "type": "string",
+          "description": "Summary is its state in a few words (\"Next: tomorrow 09:20\", \"standup\nfailed\", \"Paused\"), for frontends to show as is."
+        },
+        "running": {
+          "type": "boolean",
+          "description": "Running is true while a run of it is going (not stuck): frontends\npulse its dot."
+        }
+      },
+      "additionalProperties": false,
+      "type": "object",
+      "required": [
+        "name",
+        "enabled"
+      ],
+      "description": "Routine is one routine's entry."
+    },
     "RunStatusGap": {
       "properties": {
         "occurrence": {
@@ -202,14 +270,14 @@
           "format": "date-time",
           "description": "At is when it was due: its time, or the event's."
         },
-        "trigger": {
+        "origin": {
           "type": "string",
           "enum": [
             "schedule",
             "backfill",
             "event"
           ],
-          "description": "Trigger is where it comes from: schedule, backfill, or (a hook's)\nevent."
+          "description": "Origin is where it comes from: schedule, backfill, or (a hook's)\nevent."
         },
         "outcome": {
           "type": "string",
@@ -235,7 +303,7 @@
       "required": [
         "occurrence",
         "at",
-        "trigger"
+        "origin"
       ],
       "description": "Gap is an occurrence of a routine or a hook whose runs stand alone that no run succeeded at and I didn't dismiss."
     },
@@ -364,79 +432,11 @@
       ],
       "description": "Remote is another core's state as its session last gave it."
     },
-    "RunStatusRoutine": {
-      "properties": {
-        "name": {
-          "type": "string"
-        },
-        "enabled": {
-          "type": "boolean"
-        },
-        "problem": {
-          "type": "string",
-          "description": "Problem says why the routine can't be scheduled (e.g. its file doesn't\nparse). It's current state, cleared as soon as the routine is fixed. A\nhook's is its own: what's wrong with its stream is StreamProblem."
-        },
-        "stream": {
-          "type": "string",
-          "description": "Stream is the stream a hook listens to, and StreamProblem what's\nwrong with it that keeps the hook from hearing its events (failing,\nuntrusted, paused, a permission it needs), said about the stream\n(\"keys is failing: …\"): the same for every hook on it, so it's one\nreason, about the stream, not one per hook."
-        },
-        "streamProblem": {
-          "type": "string"
-        },
-        "turnOn": {
-          "type": "boolean",
-          "description": "TurnOn is true when all that keeps it from running is that it, or its\nstream, isn't trusted: turning it on fixes it, setup lists it, and\nit's no reason of its own (setup's reason covers it)."
-        },
-        "healthResetAt": {
-          "type": "string",
-          "format": "date-time",
-          "description": "HealthResetAt is when the scheduler last found that a permission it\nneeds changed (its state, or which ones it needs): a run that started\nbefore then no longer counts toward its health, which is none until it\nruns again. Its runs stay in history as they were."
-        },
-        "nextRunAt": {
-          "type": "string",
-          "format": "date-time",
-          "description": "NextRunAt is the next occurrence the scheduler will handle (enabled, scheduled\nroutines only). The scheduler moves it forward as soon as it picks an occurrence\nup, so one more than SchedulerGrace in the past means it didn't."
-        },
-        "lastRun": {
-          "$ref": "#/$defs/RunStatusRun"
-        },
-        "gaps": {
-          "type": "integer",
-          "description": "Gaps is how many gaps it has (each-run stands-alone), and OldestGap\nthe oldest of them. A health reset doesn't clear them."
-        },
-        "oldestGap": {
-          "$ref": "#/$defs/RunStatusGap"
-        },
-        "catchingUp": {
-          "$ref": "#/$defs/RunStatusCatchingUp",
-          "description": "CatchingUp is its catch-up while one runs (`catch-up`); absent\notherwise."
-        },
-        "health": {
-          "type": "string",
-          "description": "Health is the routine's own verdict: error when it makes the app's\nhealth error; attention when nothing is wrong but it has gaps; ok\nwhile it's enabled and fine; none while it's paused or, after a\nhealth reset (with no gaps), until it runs again."
-        },
-        "summary": {
-          "type": "string",
-          "description": "Summary is its state in a few words (\"Next: tomorrow 09:20\", \"standup\nfailed\", \"Paused\"), for frontends to show as is."
-        },
-        "running": {
-          "type": "boolean",
-          "description": "Running is true while a run of it is going (not stuck): frontends\npulse its dot."
-        }
-      },
-      "additionalProperties": false,
-      "type": "object",
-      "required": [
-        "name",
-        "enabled"
-      ],
-      "description": "Routine is one routine's entry."
-    },
     "RunStatusRun": {
       "properties": {
-        "trigger": {
+        "origin": {
           "type": "string",
-          "description": "Trigger is what started the run: \"schedule\", \"manual\", \"backfill\" (a\nroutine's catch-up, as of its occurrence's time) or (a hook's) \"event\" (empty in records from before triggers were\nrecorded)."
+          "description": "Origin is what started the run: \"schedule\", \"manual\", \"backfill\" (a\nroutine's catch-up, as of its occurrence's time) or (a hook's) \"event\" (empty in records from before origins were\nrecorded)."
         },
         "for": {
           "type": "string",

@@ -43,7 +43,7 @@ type Routine struct {
 	loadError string
 	status    *contract.RunStatus
 
-	settings []contract.State
+	settings []contract.SettingState
 	errors   map[string]string
 
 	history  *runHistory
@@ -89,7 +89,7 @@ func NewRoutine(c cli.CLI, win fyne.Window, async Async, name string, deleted fu
 
 func (r *Routine) Content() fyne.CanvasObject { return r.scroll }
 
-func (r *Routine) entry() *contract.RunStatusRoutine { return cli.RoutineEntry(r.status, r.name) }
+func (r *Routine) entry() *contract.RunStatusEntry { return cli.RoutineEntry(r.status, r.name) }
 
 func (r *Routine) lastRun() *contract.RunStatusRun {
 	if e := r.entry(); e != nil && e.LastRun != nil {
@@ -125,7 +125,7 @@ func (r *Routine) tabs() []string {
 }
 
 func (r *Routine) Update(s *contract.RunStatus) {
-	var before, after contract.RunStatusRoutine
+	var before, after contract.RunStatusEntry
 	if e := r.entry(); e != nil {
 		before = *e
 	}
@@ -315,7 +315,7 @@ func (r *Routine) signIn() {
 	r.signingIn = true
 	r.refresh()
 	r.async(func() func() {
-		err := r.cli.SignIn(r.name, "program")
+		err := r.cli.SignIn(r.name)
 		return func() {
 			r.signingIn, r.signInError = false, ""
 			if err != nil {
@@ -573,11 +573,11 @@ func firstNonEmpty(s ...string) string {
 	return ""
 }
 
-func toolCalls(res *contract.Result, open bool, toggle func()) fyne.CanvasObject {
+func toolCalls(res *contract.AgentResult, open bool, toggle func()) fyne.CanvasObject {
 	calls := res.Calls
 	if len(calls) == 0 {
 		for _, w := range res.Writes {
-			calls = append(calls, contract.Call{Tool: w.Tool, Args: w.Args, Write: true, Error: w.Error})
+			calls = append(calls, contract.ToolCall{Tool: w.Tool, Args: w.Args, Write: true, Error: w.Error})
 		}
 	}
 	if len(calls) == 0 {
@@ -646,7 +646,7 @@ func toolCalls(res *contract.Result, open bool, toggle func()) fyne.CanvasObject
 	return container.NewVBox(head, card(true, rows...))
 }
 
-func clippedText(c contract.Call) string {
+func clippedText(c contract.ToolCall) string {
 	if !c.Truncated {
 		return ""
 	}
@@ -709,7 +709,7 @@ func (r *Routine) settingsView() fyne.CanvasObject {
 	return box
 }
 
-func routineEntries(settings []contract.State) []entry {
+func routineEntries(settings []contract.SettingState) []entry {
 	var out []entry
 	for _, g := range keyTree(settings) {
 		out = append(out, g.entries...)

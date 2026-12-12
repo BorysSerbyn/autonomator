@@ -90,7 +90,7 @@ func needsSignIn(p *contract.ProgramView) bool {
 
 const outputLines = 24
 
-func programRun(p contract.Execution, finished *time.Time, now time.Time) fyne.CanvasObject {
+func programRun(p contract.ProgramExecution, finished *time.Time, now time.Time) fyne.CanvasObject {
 	tags := container.NewHBox(tag("exit "+itoa(p.ExitCode), ""))
 	if p.DryRun {
 		tags.Add(tag("dry run", theme.ColorNamePrimary))

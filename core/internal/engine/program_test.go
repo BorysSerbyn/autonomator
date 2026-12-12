@@ -155,7 +155,7 @@ func TestAProgramsRun(t *testing.T) {
 	if res, err = run(t, a, "backup", engine.RunOptions{}); err != nil {
 		t.Fatal(err)
 	}
-	if res.Kind != engine.KindProgram || res.Program == nil || res.Program.ExitCode != 0 || res.Agent != nil {
+	if res.Program == nil || res.Program.ExitCode != 0 || res.Agent != nil {
 		t.Fatalf("%+v", res)
 	}
 	out := res.Program.Output

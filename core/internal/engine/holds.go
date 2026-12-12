@@ -111,8 +111,8 @@ func (a *App) reopenUnheld(ctx context.Context, name string) []string {
 		forget()
 		return nil
 	}
-	d, state, why := a.appState(name)
-	if state == appReady {
+	d, p, _ := ExternalApp{name}.state(a)
+	if p == nil {
 		if running, err := a.running.Check(ctx, d); err == nil && running {
 			forget()
 			return nil
@@ -120,8 +120,8 @@ func (a *App) reopenUnheld(ctx context.Context, name string) []string {
 	}
 	switch _, tried, failed := h.ReopenFailure(); {
 	case failed && time.Since(tried) < reopenRetry:
-	case state != appReady:
-		a.reopenFailed(h, name, appStateText(state, why))
+	case p != nil:
+		a.reopenFailed(h, name, "it "+p.What)
 	default:
 		if err := a.openApp(ctx, name); err != nil {
 			a.reopenFailed(h, name, err.Error())
@@ -161,8 +161,8 @@ func (a *App) reopenFailed(h apps.Holds, name, why string) {
 func (a *App) reopenProblem(name, why string) problem.Problem {
 	p := problem.Problem{What: "was running before its holds and couldn't be reopened: " + strings.TrimPrefix(why, "it "),
 		Fix: product.Command + " apps open " + name}
-	if _, state, now := a.appState(name); state != appReady {
-		p.Fix = appProblem("", name, state, now).Fix
+	if _, now, _ := (ExternalApp{name}).state(a); now != nil {
+		p.Fix = now.Fix
 	}
 	return p
 }

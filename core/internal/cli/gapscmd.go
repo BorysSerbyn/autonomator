@@ -170,7 +170,7 @@ func catchUpCmd(g group, backfill bool, cmd *cobra.Command) *cobra.Command {
 				return out, err
 			}
 			out.Warning, out.Log = a.UsageWarning(cmd.Context(), x, now), a.Layout.StartLog()
-			return out, startDetached(a, []string{g.name, "catch-up", x.Name(), "--here"})
+			return out, startDetached(a, []string{g.Name, "catch-up", x.Name(), "--here"})
 		})
 		if err != nil {
 			return err

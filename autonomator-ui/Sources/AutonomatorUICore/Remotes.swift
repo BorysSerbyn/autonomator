@@ -31,9 +31,9 @@ public protocol ActionRow: Actionable {
 }
 
 extension ActionRow {
-    public func shownHealth(_ entry: Components.Schemas.RunStatusRoutine?) -> String? { entry?.health ?? healthName }
-    public func shownSummary(_ entry: Components.Schemas.RunStatusRoutine?) -> String? { entry?.summary ?? summaryText }
-    public func shownRunning(_ entry: Components.Schemas.RunStatusRoutine?) -> Bool {
+    public func shownHealth(_ entry: Components.Schemas.RunStatusEntry?) -> String? { entry?.health ?? healthName }
+    public func shownSummary(_ entry: Components.Schemas.RunStatusEntry?) -> String? { entry?.summary ?? summaryText }
+    public func shownRunning(_ entry: Components.Schemas.RunStatusEntry?) -> Bool {
         (entry?.running ?? running) == true
     }
 }
@@ -47,7 +47,7 @@ public struct MenuRow: Equatable, Sendable {
     public static let shown = 10
 
     public static func list(
-        mine: [Components.Schemas.RunStatusRoutine], theirs: [some ActionRow]
+        mine: [Components.Schemas.RunStatusEntry], theirs: [some ActionRow]
     ) -> (rows: [MenuRow?], more: Int) {
         let local = mine.map {
             MenuRow(name: $0.name, summary: $0.summary, health: $0.health, running: $0.running == true)

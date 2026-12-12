@@ -2,58 +2,7 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "run.schema.json",
   "$defs": {
-    "Call": {
-      "properties": {
-        "tool": {
-          "type": "string",
-          "description": "Tool is the routine's name for it (server/tool when it names the\nserver); report_outcome for the routine's report."
-        },
-        "server": {
-          "type": "string",
-          "description": "Server is the server offering it (absent in records from before\nthey said, and for report_outcome)."
-        },
-        "args": {
-          "type": "object"
-        },
-        "write": {
-          "type": "boolean",
-          "description": "Write is whether the tool can change things (not read-only): such\ncalls are intercepted in dry runs, and are also listed in Writes."
-        },
-        "at": {
-          "type": "string",
-          "format": "date-time",
-          "description": "At is when it was made (absent in records from before it was kept)."
-        },
-        "result": {
-          "type": "string",
-          "description": "Result is what the tool returned (its text; other content as a\nplaceholder), clipped (Truncated) past CallResultCap, or past what's\nleft of RunResultCap; absent when it failed or returned nothing."
-        },
-        "error": {
-          "type": "string",
-          "description": "Error is the tool's error, when the call failed."
-        },
-        "truncated": {
-          "type": "boolean",
-          "description": "Truncated says Result (or Error) was clipped; ResultSize is then its\nsize in bytes before it was."
-        },
-        "resultSize": {
-          "type": "integer"
-        },
-        "intercepted": {
-          "type": "boolean",
-          "description": "Intercepted is a write a dry run didn't make (it counts as done)."
-        }
-      },
-      "additionalProperties": false,
-      "type": "object",
-      "required": [
-        "tool",
-        "args",
-        "write"
-      ],
-      "description": "Call is one tool call a run made."
-    },
-    "Execution": {
+    "ProgramExecution": {
       "properties": {
         "exitCode": {
           "type": "integer",
@@ -123,7 +72,58 @@
       ],
       "description": "StartOutput is `start --json`: a run started in the background."
     },
-    "Write": {
+    "ToolCall": {
+      "properties": {
+        "tool": {
+          "type": "string",
+          "description": "Tool is the routine's name for it (server/tool when it names the\nserver); report_outcome for the routine's report."
+        },
+        "server": {
+          "type": "string",
+          "description": "Server is the server offering it (absent in records from before\nthey said, and for report_outcome)."
+        },
+        "args": {
+          "type": "object"
+        },
+        "write": {
+          "type": "boolean",
+          "description": "Write is whether the tool can change things (not read-only): such\ncalls are intercepted in dry runs, and are also listed in Writes."
+        },
+        "at": {
+          "type": "string",
+          "format": "date-time",
+          "description": "At is when it was made (absent in records from before it was kept)."
+        },
+        "result": {
+          "type": "string",
+          "description": "Result is what the tool returned (its text; other content as a\nplaceholder), clipped (Truncated) past CallResultCap, or past what's\nleft of RunResultCap; absent when it failed or returned nothing."
+        },
+        "error": {
+          "type": "string",
+          "description": "Error is the tool's error, when the call failed."
+        },
+        "truncated": {
+          "type": "boolean",
+          "description": "Truncated says Result (or Error) was clipped; ResultSize is then its\nsize in bytes before it was."
+        },
+        "resultSize": {
+          "type": "integer"
+        },
+        "intercepted": {
+          "type": "boolean",
+          "description": "Intercepted is a write a dry run didn't make (it counts as done)."
+        }
+      },
+      "additionalProperties": false,
+      "type": "object",
+      "required": [
+        "tool",
+        "args",
+        "write"
+      ],
+      "description": "Call is one tool call a run made."
+    },
+    "ToolWrite": {
       "properties": {
         "tool": {
           "type": "string",
@@ -156,13 +156,13 @@
     },
     "writes": {
       "items": {
-        "$ref": "#/$defs/Write"
+        "$ref": "#/$defs/ToolWrite"
       },
       "type": "array"
     },
     "calls": {
       "items": {
-        "$ref": "#/$defs/Call"
+        "$ref": "#/$defs/ToolCall"
       },
       "type": "array",
       "description": "Calls are every tool call, in order (absent in records from before\nthey were kept)."
@@ -219,7 +219,7 @@
       "description": "Kind is program for a program; absent for an LLM routine (llm)."
     },
     "program": {
-      "$ref": "#/$defs/Execution",
+      "$ref": "#/$defs/ProgramExecution",
       "description": "Program is a program's run: its exit code, summary and output."
     },
     "started": {

@@ -104,9 +104,9 @@ public final class TurnOn: ObservableObject {
         }
     }
 
-    public func signIn(_ signInName: String, kind: String? = nil) async {
+    public func signIn(_ signInName: String) async {
         signingIn = signInName
-        let failure = await cli.background { $0.signIn(signInName, kind: kind) }
+        let failure = await cli.background { $0.signIn(signInName) }
         signingIn = nil
         signInError = failure?.message
         await load()

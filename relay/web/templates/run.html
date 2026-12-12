@@ -2,7 +2,7 @@
 <h1>Run</h1><p class="lede">{{.Run.Routine}} on {{.Core.Name}}</p>
 <section class="section"><div class="card plain">
 <dl class="info"><dt>Outcome</dt><dd>{{template "outcome" .Run.Outcome}}</dd></dl>
-{{with .Run.Trigger}}<dl class="info"><dt>Trigger</dt><dd><span class="tag">{{.}}</span></dd></dl>{{end}}
+{{with .Run.Origin}}<dl class="info"><dt>Origin</dt><dd><span class="tag">{{.}}</span></dd></dl>{{end}}
 {{template "facts" .Facts}}</div></section>
 {{with .Run.Reason}}<section class="section"><h2>Reason</h2><div class="card reason">{{.}}</div></section>{{end}}
 {{with .Output}}<section class="section"><h2>Output</h2><pre class="output">{{.}}</pre></section>{{end}}</main>{{end}}
