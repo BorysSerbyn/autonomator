@@ -16,7 +16,6 @@ import (
 
 type Dismissed struct {
 	Routine   string          `json:"routine"`
-	Hook      bool            `json:"hook,omitempty" desc:"Hook is true when Routine names a hook."`
 	Dismissed []runstatus.Gap `json:"dismissed" desc:"Dismissed are the gaps it dismissed, oldest first."`
 	Gaps      int             `json:"gaps" desc:"Gaps is how many gaps it has left."`
 }
@@ -26,14 +25,12 @@ func (v *Dismissed) qualify(o origin) {
 	o.gaps(v.Dismissed)
 }
 
-func newDismissCmd(g group) *cobra.Command {
-	what := g.noun
+func newDismissCmd() *cobra.Command {
 	var all bool
 	cmd := &cobra.Command{
-		Use:   "dismiss <" + what + "> [<occurrence>]",
-		Short: "Count a gap of a " + what + " whose runs stand alone as done, as a success would, without running it (one, by its occurrence, or --all)",
-		Long: "A gap is an occurrence (a time it was due" + map[bool]string{false: "", true: ": an event"}[g.hook()] +
-			") within its catch-up window that no run succeeded at, whatever the reason. Dismissing it " +
+		Use:   "dismiss <routine> [<occurrence>]",
+		Short: "Count a gap of a routine or hook whose runs stand alone as done, as a success would, without running it (one, by its occurrence, or --all)",
+		Long: "A gap is an occurrence (a time it was due, or a hook's event) within its catch-up window that no run succeeded at, whatever the reason. Dismissing it " +
 			"closes it for good, as a success would. The occurrence is as `show` lists it.",
 		Args: cobra.RangeArgs(1, 2),
 		RunE: withApp(func(cmd *cobra.Command, a *engine.App, args []string) error {
@@ -41,7 +38,7 @@ func newDismissCmd(g group) *cobra.Command {
 				if len(args) == 2 == all {
 					return Dismissed{}, fmt.Errorf("give one gap's occurrence or --all")
 				}
-				x, err := g.find(a, args[0])
+				x, err := a.Runnable(args[0])
 				if err != nil {
 					return Dismissed{}, err
 				}
@@ -55,7 +52,7 @@ func newDismissCmd(g group) *cobra.Command {
 					return Dismissed{}, err
 				}
 				left, _ := a.Gaps(x, now)
-				return Dismissed{Routine: x.Name(), Hook: g.hook(), Dismissed: gaps, Gaps: len(left)}, nil
+				return Dismissed{Routine: x.Name(), Dismissed: gaps, Gaps: len(left)}, nil
 			})
 			if err != nil {
 				return err
@@ -74,7 +71,6 @@ func newDismissCmd(g group) *cobra.Command {
 
 type CatchUpOutput struct {
 	Routine string          `json:"routine"`
-	Hook    bool            `json:"hook,omitempty" desc:"Hook is true when Routine names a hook."`
 	DryRun  bool            `json:"dryRun,omitempty" desc:"DryRun is true when it only lists the gaps it would take."`
 	Gaps    []runstatus.Gap `json:"gaps" desc:"Gaps are the gaps it takes (would take), oldest first: at most 20. A\nbackfill's occurrence that never ran is one with no run."`
 	Left    int             `json:"left" desc:"Left is how many are left beyond them, for another catch-up."`
@@ -88,13 +84,12 @@ func (v *CatchUpOutput) qualify(o origin) {
 	v.Log = ""
 }
 
-func newCatchUpCmd(g group) *cobra.Command {
-	what := g.noun
-	return catchUpCmd(g, false, &cobra.Command{
-		Use:   "catch-up <" + what + ">",
-		Short: "Run the oldest 20 gaps of a " + what + " whose runs stand alone, in the background, one at a time",
-		Long: "Runs each gap as it would have run at its occurrence" + map[bool]string{false: " (as of its time)",
-			true: " (with the event it missed, as it was)"}[g.hook()] + ", oldest first, one after another, detached " +
+func newCatchUpCmd() *cobra.Command {
+	return catchUpCmd(false, &cobra.Command{
+		Use:   "catch-up <routine>",
+		Short: "Run the oldest 20 gaps of a routine or hook whose runs stand alone, in the background, one at a time",
+		Long: "Runs each gap as it would have run at its occurrence (as of its time, or a hook's with the event it " +
+			"missed, as it was), oldest first, one after another, detached " +
 			"so it keeps going whatever started it. Every gap taken is tried: one that fails stays a gap. " +
 			"Its runs never count as its last run, so a failed one doesn't turn it red. Run status shows it " +
 			"(catchingUp), `stop` ends it (the gaps not yet run stay gaps), and one notification says how it went. " +
@@ -104,7 +99,7 @@ func newCatchUpCmd(g group) *cobra.Command {
 }
 
 func newBackfillCmd() *cobra.Command {
-	return catchUpCmd(routineGroup, true, &cobra.Command{
+	return catchUpCmd(true, &cobra.Command{
 		Use:   "backfill <routine>",
 		Short: "Make occurrences of a routine whose runs stand alone at past times (before it existed, or outside its schedule) and catch them up",
 		Long: "Makes occurrences: its schedule's from --from to --to (one day without --to), and each --at " +
@@ -117,7 +112,7 @@ func newBackfillCmd() *cobra.Command {
 	})
 }
 
-func catchUpCmd(g group, backfill bool, cmd *cobra.Command) *cobra.Command {
+func catchUpCmd(backfill bool, cmd *cobra.Command) *cobra.Command {
 	verb := strings.Fields(cmd.Use)[0]
 	var dryRun, here bool
 	var from, to string
@@ -126,7 +121,7 @@ func catchUpCmd(g group, backfill bool, cmd *cobra.Command) *cobra.Command {
 	cmd.Args = cobra.ExactArgs(1)
 	cmd.RunE = withApp(func(cmd *cobra.Command, a *engine.App, args []string) error {
 		if here {
-			x, err := g.find(a, args[0])
+			x, err := a.Runnable(args[0])
 			if err != nil {
 				return err
 			}
@@ -138,7 +133,7 @@ func catchUpCmd(g group, backfill bool, cmd *cobra.Command) *cobra.Command {
 			return nil
 		}
 		out, err := remoteOr(cmd, a, args, func() (CatchUpOutput, error) {
-			x, err := g.find(a, args[0])
+			x, err := a.Runnable(args[0])
 			if err != nil {
 				return CatchUpOutput{}, err
 			}
@@ -159,7 +154,7 @@ func catchUpCmd(g group, backfill bool, cmd *cobra.Command) *cobra.Command {
 				}
 			}
 			gaps, left, err := a.CatchUpPlan(x, made, now)
-			out := CatchUpOutput{Routine: x.Name(), Hook: g.hook(), DryRun: dryRun, Gaps: gaps, Left: left}
+			out := CatchUpOutput{Routine: x.Name(), DryRun: dryRun, Gaps: gaps, Left: left}
 			if err != nil || dryRun {
 				return out, err
 			}
@@ -170,7 +165,7 @@ func catchUpCmd(g group, backfill bool, cmd *cobra.Command) *cobra.Command {
 				return out, err
 			}
 			out.Warning, out.Log = a.UsageWarning(cmd.Context(), x, now), a.Layout.StartLog()
-			return out, startDetached(a, []string{g.Name, "catch-up", x.Name(), "--here"})
+			return out, startDetached(a, []string{engine.Routines.Name, "catch-up", x.Name(), "--here"})
 		})
 		if err != nil {
 			return err

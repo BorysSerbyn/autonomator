@@ -2,19 +2,23 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "apps-add.schema.json",
   "properties": {
-    "app": {
+    "name": {
       "type": "string"
     },
     "path": {
       "type": "string"
+    },
+    "enabled": {
+      "type": "boolean",
+      "description": "Enabled is whether it runs (on its schedule, on its events) after the\nchange: what's added starts off; absent for deletes."
     }
   },
   "additionalProperties": false,
   "type": "object",
   "required": [
-    "app",
+    "name",
     "path"
   ],
   "title": "autono apps add --json",
-  "description": "ExternalAppChange is the output of `apps add/update/delete --json`."
+  "description": "Change is the output of what adds, changes or deletes a routine, hook, stream or app (`routines create/add/update/delete/pause/resume`, `streams add/update/delete/pause/resume`, `apps add/update/delete`, with --json)."
 }

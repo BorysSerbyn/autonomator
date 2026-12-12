@@ -1,5 +1,108 @@
 [
   {
+    "name": "open-meet",
+    "kind": "program",
+    "path": "/home/me/.config/autono/hooks/open-meet/hook.yaml",
+    "on": {
+      "stream": "cal",
+      "type": "meeting.started"
+    },
+    "enabled": true,
+    "staleness": "10m",
+    "timeout": "20m",
+    "rate": 60,
+    "eachRun": "supersedes-previous",
+    "folder": "/home/me/.config/autono/hook-data/open-meet",
+    "trusted": true,
+    "program": {
+      "executable": "/home/me/.config/autono/hooks/open-meet/act",
+      "checksum": "be2bb79ee3ec9a659644c659209f2e068fd069fdb1c1c6c4053f9fe0be48746c",
+      "args": [],
+      "writes": false,
+      "secrets": []
+    },
+    "actions": [
+      {
+        "name": "fire",
+        "command": [
+          "routines",
+          "fire",
+          "open-meet"
+        ]
+      },
+      {
+        "name": "fire-dry-run",
+        "command": [
+          "routines",
+          "fire",
+          "open-meet",
+          "--dry-run"
+        ]
+      },
+      {
+        "name": "stop",
+        "command": [
+          "stop",
+          "open-meet"
+        ]
+      },
+      {
+        "name": "review",
+        "command": [
+          "routines",
+          "trust",
+          "open-meet",
+          "--check"
+        ]
+      },
+      {
+        "name": "pause",
+        "command": [
+          "routines",
+          "pause",
+          "open-meet"
+        ]
+      },
+      {
+        "name": "logs",
+        "command": [
+          "routines",
+          "logs",
+          "open-meet"
+        ]
+      },
+      {
+        "name": "report",
+        "command": [
+          "routines",
+          "report",
+          "open-meet"
+        ]
+      },
+      {
+        "name": "edit",
+        "command": [
+          "routines",
+          "update",
+          "open-meet"
+        ]
+      },
+      {
+        "name": "delete",
+        "command": [
+          "routines",
+          "delete",
+          "open-meet"
+        ]
+      }
+    ],
+    "servers": [],
+    "tools": [],
+    "builtinTools": [],
+    "effort": "",
+    "session": ""
+  },
+  {
     "name": "timesheet",
     "path": "/home/me/.config/autono/routines/timesheet.prompt",
     "servers": [],
@@ -17,7 +120,6 @@
     "builtinTools": [],
     "trusted": false,
     "untrusted": "not trusted yet: review what it can reach with `autono routines trust timesheet`",
-    "turnOn": true,
     "next": "2026-12-08T15:00:00-05:00",
     "lastRun": {
       "id": "timesheet/2026-12-08T090000.000000000",
@@ -28,16 +130,103 @@
     "health": "attention",
     "summary": "1 run to catch up, Tue 8 Dec 13:00",
     "actions": [
-      "run",
-      "dry-run",
-      "stop",
-      "turn-on",
-      "logs",
-      "report",
-      "catch-up",
-      "dismiss",
-      "edit",
-      "delete"
+      {
+        "name": "run",
+        "command": [
+          "start",
+          "timesheet"
+        ]
+      },
+      {
+        "name": "dry-run",
+        "command": [
+          "run",
+          "timesheet",
+          "--dry-run"
+        ]
+      },
+      {
+        "name": "stop",
+        "command": [
+          "stop",
+          "timesheet"
+        ]
+      },
+      {
+        "name": "review",
+        "command": [
+          "routines",
+          "trust",
+          "timesheet",
+          "--check"
+        ]
+      },
+      {
+        "name": "turn-on",
+        "command": [
+          "routines",
+          "trust",
+          "timesheet",
+          "--yes",
+          "--resume"
+        ]
+      },
+      {
+        "name": "pause",
+        "command": [
+          "routines",
+          "pause",
+          "timesheet"
+        ]
+      },
+      {
+        "name": "logs",
+        "command": [
+          "routines",
+          "logs",
+          "timesheet"
+        ]
+      },
+      {
+        "name": "report",
+        "command": [
+          "routines",
+          "report",
+          "timesheet"
+        ]
+      },
+      {
+        "name": "catch-up",
+        "command": [
+          "routines",
+          "catch-up",
+          "timesheet"
+        ]
+      },
+      {
+        "name": "dismiss",
+        "command": [
+          "routines",
+          "dismiss",
+          "timesheet"
+        ]
+      },
+      {
+        "name": "edit",
+        "command": [
+          "routines",
+          "update",
+          "timesheet"
+        ]
+      },
+      {
+        "name": "delete",
+        "command": [
+          "routines",
+          "delete",
+          "timesheet"
+        ]
+      }
     ]
   }
 ]

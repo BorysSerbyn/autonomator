@@ -2,19 +2,8 @@ import AutonomatorUICore
 import OpenAPIRuntime
 import SwiftUI
 
-@MainActor
-protocol RunHistoryModel: ObservableObject {
-    var runs: [RunSummary]? { get }
-    var runsError: String? { get }
-    var runEntries: [String: RunEntry] { get }
-    var runErrors: [String: String] { get }
-    var openRuns: Set<String> { get }
-    func toggleRun(_ id: String)
-    func openReport(_ id: String)
-}
-
-struct RoutineRunsView<Model: RunHistoryModel>: View {
-    @ObservedObject var model: Model
+struct RoutineRunsView: View {
+    @ObservedObject var model: RoutineModel
 
     var body: some View {
         SettingsCard {

@@ -1,6 +1,7 @@
 package ui
 
 import (
+	"encoding/json"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -14,6 +15,7 @@ import (
 	"fyne.io/fyne/v2/widget"
 
 	"github.com/BorysSerbyn/autonomator/autonomator-tray/internal/cli"
+	"github.com/BorysSerbyn/autonomator/autonomator-tray/internal/contract"
 )
 
 func now(work func() func()) { work()() }
@@ -88,14 +90,44 @@ func (f *fakeCLI) answer(t *testing.T, args, reply string) {
 	}
 }
 
-func turnedOn(t *testing.T, file string) string {
+func viewIn(t *testing.T, file string) contract.HookView {
 	t.Helper()
 	b, err := os.ReadFile(filepath.Join("testdata", file))
 	if err != nil {
 		t.Fatal(err)
 	}
-	return strings.NewReplacer(`"turn-on"`, `"pause"`, `"enabled": false`, `"enabled": true`, `"trusted": false`, `"trusted": true`,
-		`"turnOn": true`, `"turnOn": false`).Replace(string(b))
+	var v contract.HookView
+	if err := json.Unmarshal(b, &v); err != nil {
+		t.Fatal(err)
+	}
+	return v
+}
+
+func marshalled(t *testing.T, v contract.HookView) string {
+	t.Helper()
+	b, err := json.Marshal(v)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return string(b)
+}
+
+func swapped(actions []contract.Action, name string, with contract.Action) []contract.Action {
+	out := slices.Clone(actions)
+	for i := range out {
+		if out[i].Name == name {
+			out[i] = with
+		}
+	}
+	return out
+}
+
+func turnedOn(t *testing.T, file string) string {
+	t.Helper()
+	v := viewIn(t, file)
+	v.Enabled, v.Trusted = true, true
+	v.Actions = swapped(v.Actions, "turn-on", contract.Action{Name: "pause", Command: []string{"routines", "pause", v.Name}})
+	return marshalled(t, v)
 }
 
 func (f *fakeCLI) ran() []string {

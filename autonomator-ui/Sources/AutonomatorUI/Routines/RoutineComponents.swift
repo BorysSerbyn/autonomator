@@ -8,10 +8,6 @@ typealias ScheduleInfo = Components.Schemas.ScheduleInfo
 typealias Memory = Components.Schemas.Memory
 typealias ProgramView = Components.Schemas.ProgramView
 
-extension RunStatus {
-    func routine(_ name: String) -> RoutineStatus? { routines.first { $0.name == name } }
-}
-
 struct HealthDot: View {
     let health: String?
     var running = false

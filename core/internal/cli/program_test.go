@@ -36,7 +36,7 @@ func TestProgramCommands(t *testing.T) {
 	} {
 		cliFails(t, cfg, want, args...)
 	}
-	if added := cliJSON[RoutineChange](t, cfg, "routines", "create", "backup", "--from", desc); added.Kind != "program" || *added.Enabled {
+	if added := cliJSON[Change](t, cfg, "routines", "create", "backup", "--from", desc); *added.Enabled {
 		t.Fatalf("%+v", added)
 	}
 	if llm := cliJSON[[]engine.HookView](t, cfg, "routines", "list", "--kind", "llm"); len(llm) != 1 || llm[0].Name != "standup" {

@@ -109,10 +109,10 @@ func newTemplatesInstallCmd() *cobra.Command {
 		Short: "Install a template: a routine, a program, a hook or a stream; it starts off and untrusted",
 		Long: "A routine template is copied into the routines folder (never over an existing routine), its " +
 			"parameter values stored as routines.<name>.params.<param> settings. A program, hook or stream template is " +
-			"added as `routines create`, `hooks add` or `streams add` would add it, its parameter values " +
+			"added as `routines create`, `routines add` or `streams add` would add it, its parameter values " +
 			"filled into its description file, and its executable built first when it ships as source (the build's " +
 			"toolchain must be installed). A hook's stream is installed with it from its template when it isn't there. " +
-			"Each starts off and untrusted (turn it on with `routines trust <name> --resume`, `hooks trust <name> --resume`). " +
+			"Each starts off and untrusted (turn it on with `routines trust <name> --resume`). " +
 			"Values come from --set, then the template's defaults; required ones without a value are asked for (or an " +
 			"error, without a terminal).",
 		Example: "  " + product.Command + " templates install projects/acme/standup\n" +

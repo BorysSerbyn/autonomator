@@ -10,7 +10,7 @@ type SettingsFile struct{ layout Layout }
 
 func OpenSettings(configPath string) SettingsFile { return SettingsFile{LayoutOf(configPath)} }
 
-var scopes = map[string][]*Group{"app": {nil}, "routines": {Routines}, "hooks": {Hooks, Streams}}
+var scopes = map[string][]*Store{"app": {nil}, "routines": {llmStore, programStore}, "hooks": {hookStore, streamStore}}
 
 func (f SettingsFile) List(scope string) ([]settings.State, []Broken, error) {
 	st, owners, skipped, err := f.layout.settingsStore()

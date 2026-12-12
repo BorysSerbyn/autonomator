@@ -15,9 +15,8 @@ type turnOn struct {
 	async    Async
 	win      fyne.Window
 	name     string
-	hook     bool
 	pending  *pendingAction
-	can      func(string) bool
+	actions  func() []contract.Action
 	trusted  func() bool
 	summary  func() string
 	turnedOn func()
@@ -35,9 +34,9 @@ type turnOn struct {
 	polling     bool
 }
 
-func newTurnOn(c cli.CLI, async Async, win fyne.Window, name string, hook bool, pending *pendingAction, can func(string) bool,
+func newTurnOn(c cli.CLI, async Async, win fyne.Window, name string, pending *pendingAction, actions func() []contract.Action,
 	trusted func() bool, summary func() string, turnedOn func()) *turnOn {
-	t := &turnOn{cli: c, async: async, win: win, name: name, hook: hook, pending: pending, can: can, trusted: trusted, summary: summary, turnedOn: turnedOn}
+	t := &turnOn{cli: c, async: async, win: win, name: name, pending: pending, actions: actions, trusted: trusted, summary: summary, turnedOn: turnedOn}
 	t.granter = newGranter(c, async, t.update, t.load)
 	return t
 }
@@ -134,12 +133,7 @@ func (t *turnOn) load() {
 	t.loadError = ""
 	t.async(func() func() {
 		var review contract.HookView
-		var err error
-		if t.hook {
-			review, err = t.cli.HookTrustCheck(t.name)
-		} else {
-			review, err = t.cli.TrustCheck(t.name)
-		}
+		err := t.cli.Act(&review, t.actions(), "review")
 		return func() {
 			if err != nil {
 				t.loadError = err.Error()
@@ -157,11 +151,8 @@ func (t *turnOn) load() {
 
 func (t *turnOn) confirm() {
 	t.err = ""
-	t.pending.run("turn-on", "Turning On…", func() bool { return !t.can("turn-on") }, func() error {
-		if t.hook {
-			return t.cli.TrustHook(t.name, true)
-		}
-		return t.cli.TurnOn(t.name)
+	t.pending.run("turn-on", "Turning On…", func() bool { return !cli.Can(t.actions(), "turn-on") }, func() error {
+		return t.cli.Act(nil, t.actions(), "turn-on")
 	}, func(err error) {
 		if err != nil {
 			t.err = err.Error()

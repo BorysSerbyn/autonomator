@@ -92,12 +92,7 @@ func oneLine(s string) string {
 	return strings.TrimSpace(s)
 }
 
-func rowHref(core, name string, hook bool) string {
-	if hook {
-		return "/cores/" + core + "/hooks/" + name
-	}
-	return "/cores/" + core + "/routines/" + name
-}
+func rowHref(core, name string) string { return "/cores/" + core + "/routines/" + name }
 
 func view(c keeper.Core) Core {
 	v := Core{Name: c.Name, State: c.State, Problem: session.Brief(oneLine(c.Problem)), LastSeen: c.LastSeen}
@@ -150,7 +145,7 @@ func reason(core string, r wire.Reason) Reason {
 	case r.Run != "":
 		v.Href = "/cores/" + core + "/runs/" + r.Run
 	case r.Routine != "":
-		v.Href = rowHref(core, r.Routine, r.Hook)
+		v.Href = rowHref(core, r.Routine)
 	}
 	return v
 }
@@ -162,29 +157,32 @@ func kind(k string) string {
 	return "Prompt"
 }
 
-func rows(c keeper.Core) (routines, hooks []Row) {
-	for _, r := range c.Routines {
-		routines = append(routines, Row{Name: r.Name, Kind: kind(r.Kind), When: cmp.Or(r.ScheduleText, "By hand")})
+func when(r wire.Routine) string {
+	if on := r.On; on != nil {
+		return "On " + cmp.Or(on.Label, on.Type, on.Stream+" events")
 	}
-	for _, h := range c.Hooks {
-		hooks = append(hooks, Row{Name: h.Name, Kind: kind(h.Kind), When: "On " + cmp.Or(h.On.Label, h.On.Type, h.On.Stream+" events")})
+	return cmp.Or(r.ScheduleText, "By hand")
+}
+
+func rows(c keeper.Core) []Row {
+	var list []Row
+	for _, r := range c.Routines {
+		list = append(list, Row{Name: r.Name, Kind: kind(r.Kind), When: when(r)})
 	}
 	var st wire.Status
 	if c.Status != nil {
 		st = *c.Status
 	}
-	routines, hooks = merge(c.Name, routines, st.Routines, false), merge(c.Name, hooks, st.Hooks, true)
+	list = merge(c.Name, list, st.Routines)
 	if c.State != session.Connected {
-		for _, list := range [][]Row{routines, hooks} {
-			for i := range list {
-				list[i].Health, list[i].Summary, list[i].NextRunAt, list[i].Running = "stale", "Last known", nil, false
-			}
+		for i := range list {
+			list[i].Health, list[i].Summary, list[i].NextRunAt, list[i].Running = "stale", "Last known", nil, false
 		}
 	}
-	return routines, hooks
+	return list
 }
 
-func merge(core string, rows []Row, statuses []wire.RowStatus, hook bool) []Row {
+func merge(core string, rows []Row, statuses []wire.RowStatus) []Row {
 	for _, st := range statuses {
 		i := slices.IndexFunc(rows, func(r Row) bool { return r.Name == st.Name })
 		if i < 0 {
@@ -197,7 +195,7 @@ func merge(core string, rows []Row, statuses []wire.RowStatus, hook bool) []Row 
 		}
 	}
 	for i := range rows {
-		rows[i].Href = rowHref(core, rows[i].Name, hook)
+		rows[i].Href = rowHref(core, rows[i].Name)
 		rows[i].Health = cmp.Or(rows[i].Health, "none")
 		rows[i].Summary = cmp.Or(rows[i].Summary, healthWords[rows[i].Health])
 	}
@@ -340,9 +338,8 @@ func (s *Server) core(w http.ResponseWriter, r *http.Request) {
 		notFound(w, "core")
 		return
 	}
-	routines, hooks := rows(c)
 	render(w, http.StatusOK, "core", page{Title: c.Name, Back: &link{"/", "Cores"}, Core: view(c),
-		Sections: []section{{"Routines", routines}, {"Hooks", hooks}}})
+		Sections: []section{{"Routines and hooks", rows(c)}}})
 }
 
 const askTimeout = 20 * time.Second
@@ -366,33 +363,27 @@ func (s *Server) ask(r *http.Request, command string, args map[string]any, out a
 	return http.StatusBadGateway, err
 }
 
-func (s *Server) runs(hook bool) http.HandlerFunc {
-	return func(w http.ResponseWriter, r *http.Request) {
-		c, ok := s.Cores.Core(r.PathValue("name"))
-		if !ok {
-			notFound(w, "core")
-			return
-		}
-		routines, hooks := rows(c)
-		list, what, label := routines, "routine", "Schedule"
-		if hook {
-			list, what, label = hooks, "hook", "Runs"
-		}
-		i := slices.IndexFunc(list, func(row Row) bool { return row.Name == r.PathValue("row") })
-		if i < 0 {
-			notFound(w, what)
-			return
-		}
-		row := list[i]
-		p := page{Title: row.Name, Back: &link{"/cores/" + c.Name, c.Name}, Core: view(c), Row: row,
-			Facts: facts(label, row.When, "Next run", long(row.NextRunAt))}
-		var got wire.Runs
-		if _, err := s.ask(r, "runs", map[string]any{"routine": row.Name, "limit": 20}, &got); err != nil {
-			p.Error = err.Error()
-		}
-		p.Runs = slices.DeleteFunc(got.Runs, func(run wire.Run) bool { return run.Hook != hook })
-		render(w, http.StatusOK, "runs", p)
+func (s *Server) runs(w http.ResponseWriter, r *http.Request) {
+	c, ok := s.Cores.Core(r.PathValue("name"))
+	if !ok {
+		notFound(w, "core")
+		return
 	}
+	list := rows(c)
+	i := slices.IndexFunc(list, func(row Row) bool { return row.Name == r.PathValue("row") })
+	if i < 0 {
+		notFound(w, "routine")
+		return
+	}
+	row := list[i]
+	p := page{Title: row.Name, Back: &link{"/cores/" + c.Name, c.Name}, Core: view(c), Row: row,
+		Facts: facts("Runs", row.When, "Next run", long(row.NextRunAt))}
+	var got wire.Runs
+	if _, err := s.ask(r, "runs", map[string]any{"routine": row.Name, "limit": 20}, &got); err != nil {
+		p.Error = err.Error()
+	}
+	p.Runs = got.Runs
+	render(w, http.StatusOK, "runs", p)
 }
 
 func (s *Server) run(w http.ResponseWriter, r *http.Request) {
@@ -403,7 +394,7 @@ func (s *Server) run(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	c, _ := s.Cores.Core(name)
-	p := page{Title: run.Routine, Back: &link{rowHref(name, run.Routine, run.Hook), run.Routine}, Core: view(c), Run: run,
+	p := page{Title: run.Routine, Back: &link{rowHref(name, run.Routine), run.Routine}, Core: view(c), Run: run,
 		Facts: facts("Scheduled", long(run.For), "Started", long(run.StartedAt), "Finished", long(run.FinishedAt), "Took", took(run.StartedAt, run.FinishedAt))}
 	if run.Result != nil {
 		p.Output = run.Result.Text

@@ -107,13 +107,10 @@ func widened(text string) string {
 	return text
 }
 
-func Menu(name, version string, s *contract.RunStatus, now time.Time, pulse bool, update MenuItem, remote Remote) []MenuItem {
+func Menu(name, version string, s *contract.RunStatus, now time.Time, pulse bool, update MenuItem, remote []contract.HookView) []MenuItem {
 	items := []MenuItem{{Text: widened(name + " " + version)}}
 	items = append(items, statusItems(s, now)...)
-	items = append(items, separator(), update, separator(), routinesItem(s, remote.Routines, pulse))
-	if s != nil && len(s.Hooks)+len(remote.Hooks) > 0 {
-		items = append(items, hooksItem(s, remote.Hooks, pulse))
-	}
+	items = append(items, separator(), update, separator(), routinesItem(s, remote, pulse))
 	notifications := "Notifications"
 	if s != nil && len(s.Waiting) > 0 {
 		notifications += " (" + strconv.Itoa(len(s.Waiting)) + ")"
@@ -142,17 +139,10 @@ func statusItems(s *contract.RunStatus, now time.Time) []MenuItem {
 		case r.Acknowledge:
 			item.Action = Action{Kind: ShowWindow, Window: Window{Kind: NotificationsWindow}}
 		case r.Stream != "":
-			item.Action = Action{Kind: ShowWindow, Window: Window{Kind: StreamWindow, Routine: r.Stream}}
-		case (r.Gaps || r.Run != "") && r.Routine != "":
-			kind := RoutineWindow
-			if r.Hook {
-				kind = HookWindow
-			}
-			item.Action = Action{Kind: ShowWindow, Window: Window{Kind: kind, Routine: r.Routine, Run: r.Run, Gaps: r.Gaps}}
-		case r.Hook && r.Routine != "":
-			item.Action = Action{Kind: ShowWindow, Window: Window{Kind: HookWindow, Routine: r.Routine, Review: true}}
+			item.Action = Action{Kind: ShowWindow, Window: Window{Kind: StreamWindow, Name: r.Stream}}
 		case r.Routine != "":
-			item.Action = Action{Kind: ShowWindow, Window: Window{Kind: RoutineWindow, Routine: r.Routine, Review: true}}
+			item.Action = Action{Kind: ShowWindow, Window: Window{Kind: RoutineWindow, Name: r.Routine, Run: r.Run, Gaps: r.Gaps,
+				Review: !r.Gaps && r.Run == ""}}
 		case r.Remote != "":
 			item.Action = Action{Kind: ShowWindow, Window: Window{Kind: SettingsWindow}}
 		}
@@ -167,11 +157,6 @@ func statusItems(s *contract.RunStatus, now time.Time) []MenuItem {
 	return items
 }
 
-type Remote struct {
-	Routines []contract.HookView
-	Hooks    []contract.HookView
-}
-
 func routinesItem(s *contract.RunStatus, remote []contract.HookView, pulse bool) MenuItem {
 	all := Action{Kind: ShowWindow, Window: Window{Kind: RoutinesWindow}}
 	sub := []MenuItem{{Text: "All Routines…", Action: all}, separator()}
@@ -184,35 +169,22 @@ func routinesItem(s *contract.RunStatus, remote []contract.HookView, pulse bool)
 	var mine, theirs []MenuItem
 	if s != nil {
 		for _, r := range s.Routines {
-			mine = append(mine, rowItem(r.Name, r.Summary, r.Health, r.Running, pulse, RoutineWindow))
+			mine = append(mine, rowItem(r.Name, r.Summary, r.Health, r.Running, pulse))
 		}
 	}
 	for _, r := range remote {
-		theirs = append(theirs, rowItem(r.Name, r.Summary, r.Health, r.Running, pulse, RoutineWindow))
+		theirs = append(theirs, rowItem(r.Name, r.Summary, r.Health, r.Running, pulse))
 	}
 	return MenuItem{Text: "Routines", Submenu: append(sub, bounded(mine, theirs, all)...)}
 }
 
-func hooksItem(s *contract.RunStatus, remote []contract.HookView, pulse bool) MenuItem {
-	all := Action{Kind: ShowWindow, Window: Window{Kind: HooksWindow}}
-	sub := []MenuItem{{Text: "All Hooks…", Action: all}, separator()}
-	var mine, theirs []MenuItem
-	for _, h := range s.Hooks {
-		mine = append(mine, rowItem(h.Name, h.Summary, h.Health, h.Running, pulse, HookWindow))
-	}
-	for _, h := range remote {
-		theirs = append(theirs, rowItem(h.Name, h.Summary, h.Health, h.Running, pulse, HookWindow))
-	}
-	return MenuItem{Text: "Hooks", Submenu: append(sub, bounded(mine, theirs, all)...)}
-}
-
-func rowItem(name, summary, health string, running, pulse bool, kind WindowKind) MenuItem {
+func rowItem(name, summary, health string, running, pulse bool) MenuItem {
 	text := name
 	if summary != "" {
 		text += " — " + summary
 	}
 	return MenuItem{Text: shorten(text), Health: healthOrNone(health), Running: running, Dim: running && pulse,
-		Action: Action{Kind: ShowWindow, Window: Window{Kind: kind, Routine: name, Review: true}}}
+		Action: Action{Kind: ShowWindow, Window: Window{Kind: RoutineWindow, Name: name, Review: true}}}
 }
 
 const MenuRows = 10
@@ -275,6 +247,20 @@ func shorten(s string) string {
 		return s
 	}
 	return string(r[:MenuText-1]) + "…"
+}
+
+func ClickWindow(click contract.ClickOutput) Window {
+	switch {
+	case click.Action == "show-run" && click.Routine != "":
+		return Window{Kind: RoutineWindow, Name: click.Routine, Run: click.Run, Gaps: click.Gaps}
+	case click.Action == "show-stream" && click.Stream != "":
+		return Window{Kind: StreamWindow, Name: click.Stream}
+	case click.Action == "show-updates":
+		return Window{Kind: UpdatesWindow}
+	case click.Action == "show-setup":
+		return Window{Kind: SetupWindow}
+	}
+	return Window{Kind: RoutinesWindow}
 }
 
 func ReopenWindow(s *contract.RunStatus) Window {

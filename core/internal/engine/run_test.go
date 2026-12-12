@@ -36,7 +36,7 @@ func TestTurningRedNotifiesOnce(t *testing.T) {
 	run(failingBackend{}, engine.RunOptions{})
 	n := redNotifications(t, a, 1)[0]
 	if last := enginetest.LastRun(a, "r"); n.Kind != notifications.KindFailure || n.Title != "r failed" ||
-		!strings.Contains(n.Body, "fell over") || n.Routine != "r" || n.Hook || last == nil || n.Run != last.ID {
+		!strings.Contains(n.Body, "fell over") || n.Routine != "r" || last == nil || n.Run != last.ID {
 		t.Fatalf("notification: %+v", n)
 	}
 	_ = runstatus.Record(a.Layout.RunStatus(), "r", runstatus.Run{StartedAt: time.Now(), Outcome: runstatus.OutcomeRunning}, time.Now())
@@ -67,7 +67,7 @@ func redNotifications(t *testing.T, a *engine.App, want int) []notifications.Not
 
 func TestSessionWithoutFolder(t *testing.T) {
 	a, set := enginetest.Fixture(t, map[string]string{"sweep": "queue"}, nil)
-	x, _ := a.Find("sweep")
+	x, _ := a.Runnable("sweep")
 	before, _ := a.Approval(x)
 	enginetest.Set(t, a.Layout.Config(), "routines.sweep.session", "save", x.Settings()...)
 	jobs := make(chan llm.Job, 1)
@@ -89,7 +89,7 @@ func TestSessionWithoutFolder(t *testing.T) {
 	if list, _ := history.List(a.Layout.History(), history.Filter{}); len(list) != 1 || list[0].Folder != want {
 		t.Errorf("history: %+v", list)
 	}
-	x, _ = a.Find("sweep")
+	x, _ = a.Runnable("sweep")
 	if after, _ := a.Approval(x); !before.Equal(after) {
 		t.Error("saving its session changed what it's trusted with")
 	}
@@ -132,7 +132,7 @@ func TestRunCutOffBySleepRunsAgain(t *testing.T) {
 
 func TestCatchingUpWarnsPastTheUsageLimit(t *testing.T) {
 	a, _ := enginetest.Fixture(t, map[string]string{"r": "queue"}, nil)
-	x, err := a.Find("r")
+	x, err := a.Runnable("r")
 	if err != nil {
 		t.Fatal(err)
 	}

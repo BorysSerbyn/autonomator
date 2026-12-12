@@ -3,10 +3,7 @@ import Foundation
 
 @MainActor
 public final class TurnOn: ObservableObject {
-    public enum Kind: Sendable { case routine, hook }
-
     public let name: String
-    public let kind: Kind
     let cli: CLI
     @Published public var showing = false
     @Published public private(set) var review: HookView?
@@ -16,17 +13,14 @@ public final class TurnOn: ObservableObject {
     @Published public private(set) var error: String?
     @Published public private(set) var signingIn: String?
     @Published public private(set) var signInError: String?
+    public var view: () -> HookView? = { nil }
     public var turnedOn: () -> Void = {}
-    public var needed: () -> Bool = { false }
     private var pendingChanges: AnyCancellable?
     public let granter: PermissionGranter
     public var pollEvery: Duration? = .seconds(2)
 
-    public init(
-        name: String, kind: Kind, cli: CLI, pending: PendingAction = PendingAction(), app: String = AppInfo.name
-    ) {
+    public init(name: String, cli: CLI, pending: PendingAction = PendingAction(), app: String = AppInfo.name) {
         self.name = name
-        self.kind = kind
         self.cli = cli
         self.pending = pending
         granter = PermissionGranter(cli: cli, app: app)
@@ -34,12 +28,12 @@ public final class TurnOn: ObservableObject {
         pendingChanges = pending.objectWillChange.sink { [weak self] in self?.objectWillChange.send() }
     }
 
-    public var trusted: () -> Bool = { false }
-
     public static func title(trusted: Bool) -> String { trusted ? "Turn On" : "Turn On…" }
 
+    private var trusted: Bool { view()?.trusted == true }
+
     public func start() {
-        guard trusted() else { return startReview() }
+        guard trusted else { return startReview() }
         guard !working else { return }
         Task {
             await confirm()
@@ -48,7 +42,7 @@ public final class TurnOn: ObservableObject {
     }
 
     public func startReview() {
-        guard !trusted() else { return }
+        guard !trusted else { return }
         error = nil
         show()
     }
@@ -57,8 +51,15 @@ public final class TurnOn: ObservableObject {
         showing = true
         Task {
             await load()
-            await poll()
+            watchPermissions()
         }
+    }
+
+    private func watchPermissions() {
+        guard let every = pollEvery else { return }
+        granter.watch(
+            every: every, while: { [weak self] in self?.showing == true && self?.waitingForPermission == true },
+            read: { [weak self] in await self?.load() })
     }
 
     public func statusChanged() async {
@@ -67,19 +68,11 @@ public final class TurnOn: ObservableObject {
 
     public var waitingForPermission: Bool { !(review?.permissions ?? []).blocking.isEmpty }
 
-    private func poll() async {
-        guard let every = pollEvery else { return }
-        while showing, waitingForPermission {
-            try? await Task.sleep(for: every)
-            guard showing else { return }
-            await load()
-        }
-    }
-
     public func load() async {
         loadError = nil
-        let result = await cli.background { [name, kind] cli in
-            kind == .hook ? cli.hookTrustCheck(name) : cli.trustCheck(name)
+        let view = view()
+        let result = await cli.background { [name] cli in
+            (view.map { .success($0) } ?? cli.routine(name)).flatMap { cli.take(HookView.self, $0.action("review")) }
         }
         switch result {
         case .success(let review):
@@ -91,12 +84,10 @@ public final class TurnOn: ObservableObject {
 
     public func confirm() async {
         error = nil
-        let (cli, name, kind) = (cli, name, kind)
-        let on: @MainActor () -> Bool = { [weak self] in !(self?.needed() ?? false) }
-        error = await pending.run("turn-on", label: "Turning On…", until: on) {
-            await cli.background { cli in
-                (kind == .hook ? cli.trustHook(name, turnOn: true) : cli.turnOn(name)).map { _ in () }
-            }.failureMessage
+        let turnOn = (review ?? view())?.action("turn-on")
+        let on: @MainActor () -> Bool = { [weak self] in self?.view()?.can("turn-on") != true }
+        error = await pending.run("turn-on", label: "Turning On…", until: on) { [cli] in
+            await cli.background { $0.take(HookView.self, turnOn).failureMessage }
         }
         if error == nil {
             showing = false
@@ -118,26 +109,21 @@ public final class ListTurnOn: ObservableObject {
     @Published public private(set) var working: String?
     private var turned = false
     @Published public private(set) var error: String?
-    let kind: TurnOn.Kind
     let cli: CLI
     public var done: () -> Void = {}
 
-    public init(kind: TurnOn.Kind, cli: CLI) {
-        self.kind = kind
-        self.cli = cli
-    }
+    public init(cli: CLI) { self.cli = cli }
 
-    public func start(_ name: String) async {
+    public func start(_ row: HookView) async {
         guard working == nil else { return }
-        working = name
+        working = row.name
         turned = false
         error = nil
-        let result = await cli.background { [kind] cli in
-            kind == .hook ? cli.trustHook(name, turnOn: true) : cli.turnOn(name)
-        }
+        let turnOn = row.action("turn-on")
+        let result = await cli.background { $0.take(HookView.self, turnOn) }
         turned = true
         if case .failure(let failure) = result {
-            error = "Couldn't turn on \(name): \(failure.message)"
+            error = "Couldn't turn on \(row.name): \(failure.message)"
             loaded()
         }
         done()

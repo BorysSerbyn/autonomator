@@ -29,14 +29,6 @@ func newStreamsCmd() *cobra.Command {
 	return cmd
 }
 
-func streamViews(a *engine.App, names ...string) ([]engine.StreamView, error) {
-	vs, err := a.StreamViews(names)
-	for i := range vs {
-		vs[i].Actions = origin{}.actions(streamRowState(vs[i]))
-	}
-	return vs, err
-}
-
 func newStreamsListCmd() *cobra.Command {
 	var scope listScope
 	cmd := &cobra.Command{
@@ -55,7 +47,7 @@ func newStreamsListCmd() *cobra.Command {
 				for i, w := range ws {
 					names[i] = w.Name
 				}
-				return streamViews(a, names...)
+				return a.StreamViews(names)
 			})
 			if err != nil {
 				return err
@@ -98,7 +90,7 @@ func newStreamsShowCmd() *cobra.Command {
 				if err != nil {
 					return engine.StreamView{}, err
 				}
-				vs, err := streamViews(a, w.Name)
+				vs, err := a.StreamViews([]string{w.Name})
 				if err != nil {
 					return engine.StreamView{}, err
 				}
@@ -166,14 +158,14 @@ func newStreamsAddCmd(update bool) *cobra.Command {
 				return err
 			}
 			enabled, _ := a.Enabled(engine.StreamInstallation(w))
-			out := StreamChange{Stream: name, Path: w.Path, Enabled: &enabled}
+			out := Change{Name: name, Path: w.Path, Enabled: &enabled}
 			hint := ""
 			if h := engine.StreamHint(w); h != "" {
 				hint = "\nHint: " + h + "."
 			}
 			if !update {
 				return emit(cmd, out, fmt.Sprintf("Added the stream %s (%s), not trusted: it runs only once you trust it.\n"+
-					"Trusting a hook that listens to it trusts it too (%s hooks trust <hook> --resume), or: %s streams trust %s%s",
+					"Trusting a hook that listens to it trusts it too (%s routines trust <hook> --resume), or: %s streams trust %s%s",
 					name, w.Path, product.Command, product.Command, name, hint))
 			}
 			text := fmt.Sprintf("Updated the stream %s (%s).", name, w.Path)
@@ -181,7 +173,7 @@ func newStreamsAddCmd(update bool) *cobra.Command {
 				text += " It isn't trusted: " + why
 			}
 			for _, h := range a.StreamView(name).Hooks {
-				if x, err := a.FindHook(h); err == nil {
+				if x, err := a.Runnable(h); err == nil {
 					if err := a.CheckOn(*x.On()); err != nil {
 						text += fmt.Sprintf("\nThe hook %s hears nothing: %v.", h, err)
 					}
@@ -192,7 +184,7 @@ func newStreamsAddCmd(update bool) *cobra.Command {
 	}
 	cmd.Flags().StringVar(&from, "from", "", "the stream's description file, with its executable beside it")
 	hideFromMCP(cmd, "from")
-	jsonFlag(cmd.Flags(), StreamChange{})
+	jsonFlag(cmd.Flags(), Change{})
 	return cmd
 }
 
@@ -207,10 +199,10 @@ func newStreamsDeleteCmd() *cobra.Command {
 			if err != nil {
 				return err
 			}
-			return emit(cmd, StreamChange{Stream: name, Path: d.Path}, d.Text)
+			return emit(cmd, Change{Name: name, Path: d.Path}, d.Text)
 		}),
 	}
-	jsonFlag(cmd.Flags(), StreamChange{})
+	jsonFlag(cmd.Flags(), Change{})
 	return cmd
 }
 
@@ -262,24 +254,8 @@ func newStreamsTrustCmd() *cobra.Command {
 
 func describeStream(cmd *cobra.Command, out engine.StreamView) {
 	w := cmd.OutOrStdout()
-	p := out.Program
 	fmt.Fprintf(w, "%s is a %s stream; trusting it lets it run:\n", out.Name, out.Mode)
-	tw := tabwriter.NewWriter(w, 0, 0, 2, ' ', 0)
-	fmt.Fprintf(tw, "  executable\t%s\n", p.Executable)
-	fmt.Fprintf(tw, "  sha-256\t%s\n", p.Checksum)
-	if len(p.Args) > 0 {
-		fmt.Fprintf(tw, "  arguments\t%s\n", strings.Join(p.Args, " "))
-	}
-	for _, s := range p.Secrets {
-		fmt.Fprintf(tw, "  secret\t%s (as $%s)\n", s.Name, s.Env)
-	}
-	for _, e := range out.Events {
-		fmt.Fprintf(tw, "  event\t%s: %s\n", e.Type, e.Label)
-	}
-	_ = tw.Flush()
-	if len(out.Changes) > 0 {
-		fmt.Fprintf(w, "\nSince you last trusted it, it %s.\n", strings.Join(out.Changes, "; "))
-	}
+	describeRuns(w, out.Program, false, out.Events, out.Changes)
 }
 
 func newStreamsPauseCmd(resume bool) *cobra.Command {
@@ -301,10 +277,10 @@ func newStreamsPauseCmd(resume bool) *cobra.Command {
 			if err := a.SetEnabled(engine.StreamInstallation(w), resume); err != nil {
 				return err
 			}
-			return emit(cmd, StreamChange{Stream: w.Name, Path: w.Path, Enabled: &resume}, fmt.Sprintf("%s %s.", verb, w.Name))
+			return emit(cmd, Change{Name: w.Name, Path: w.Path, Enabled: &resume}, fmt.Sprintf("%s %s.", verb, w.Name))
 		}),
 	}
-	jsonFlag(cmd.Flags(), StreamChange{})
+	jsonFlag(cmd.Flags(), Change{})
 	return cmd
 }
 

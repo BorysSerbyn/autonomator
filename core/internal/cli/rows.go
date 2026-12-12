@@ -21,115 +21,32 @@ func hookView(cmd *cobra.Command, a *engine.App, status *runstatus.Status, x *en
 	if _, err := a.RunConfig(x); err != nil && !wantsJSON(cmd) {
 		fmt.Fprintf(cmd.ErrOrStderr(), "warning: %s: %v\n", x.Name(), err)
 	}
-	v := x.View(a, status, time.Now())
-	v.Actions = origin{}.actions(hookRowState(v))
-	return v
+	return x.View(a, status, time.Now())
 }
 
-func hookRowState(v engine.HookView) rowState {
-	kind := routineRow
-	if v.On != nil {
-		kind = hookRow
-	}
-	return rowState{kind, v.Enabled, v.Trusted, v.TurnOn, v.Program != nil && len(v.Program.Secrets) > 0, v.Gaps > 0, v.CatchingUp != nil}
-}
-
-type RoutineChange struct {
-	Routine string `json:"routine"`
-	Kind    string `json:"kind,omitempty" jsonschema:"enum=llm,enum=program" desc:"Kind is program for a program; absent for an LLM routine (llm)."`
+type Change struct {
+	Name    string `json:"name"`
 	Path    string `json:"path"`
-	Enabled *bool  `json:"enabled,omitempty" desc:"Enabled is whether the routine runs on its schedule after the change\n(created routines start disabled; absent for deletes)."`
-	Hook    bool   `json:"hook,omitempty" desc:"Hook is true when the change is to a hook (paused or resumed by name)."`
+	Enabled *bool  `json:"enabled,omitempty" desc:"Enabled is whether it runs (on its schedule, on its events) after the\nchange: what's added starts off; absent for deletes."`
 }
 
-func (v *RoutineChange) qualify(o origin) {
-	o.of(&v.Routine)
+func (v *Change) qualify(o origin) {
+	o.of(&v.Name)
 	v.Path = ""
 }
 
-type HookChange struct {
-	Hook    string `json:"hook"`
-	Kind    string `json:"kind,omitempty" jsonschema:"enum=llm,enum=program" desc:"Kind is program for a program hook; absent for an LLM hook (llm)."`
-	Path    string `json:"path"`
-	Enabled *bool  `json:"enabled,omitempty" desc:"Enabled is whether it runs on its events after the change (added\nhooks start off; absent for deletes)."`
-}
-
-func (v *HookChange) qualify(o origin) {
-	o.of(&v.Hook)
-	v.Path = ""
-}
-
-func streamRowState(w engine.StreamView) rowState {
-	return rowState{streamRow, w.Enabled, w.Trusted, !w.Trusted, w.Program != nil && len(w.Program.Secrets) > 0, false, false}
-}
-
-type StreamChange struct {
-	Stream  string `json:"stream"`
-	Path    string `json:"path"`
-	Enabled *bool  `json:"enabled,omitempty" desc:"Enabled is whether it may run after the change (absent for deletes)."`
-}
-
-type rowKind int
-
-const (
-	routineRow rowKind = iota
-	hookRow
-	streamRow
-)
-
-type rowState struct {
-	kind                            rowKind
-	enabled, trusted, turnOn, login bool
-	gaps, catchingUp                bool
-}
-
-type rowAction struct {
-	name     string
-	commands [3]string
-	toggle   bool
-}
-
-var rowActions = []rowAction{
-	{"run", [3]string{"start", "", ""}, false},
-	{"dry-run", [3]string{"run", "", ""}, false},
-	{"stop", [3]string{"stop", "stop", ""}, false},
-	{"turn-on", [3]string{"routines trust", "hooks trust", "streams trust"}, true},
-	{"pause", [3]string{"routines pause", "hooks pause", "streams pause"}, true},
-	{"resume", [3]string{"routines resume", "hooks resume", "streams resume"}, true},
-	{"logs", [3]string{"routines logs", "hooks logs", ""}, false},
-	{"report", [3]string{"routines report", "hooks report", ""}, false},
-	{"fire", [3]string{"", "hooks fire", ""}, false},
-	{"fire-dry-run", [3]string{"", "hooks fire", ""}, false},
-	{"sign-in", [3]string{"auth login", "auth login", "auth login"}, false},
-	{"catch-up", [3]string{"routines catch-up", "hooks catch-up", ""}, false},
-	{"dismiss", [3]string{"routines dismiss", "hooks dismiss", ""}, false},
-	{"edit", [3]string{"routines update", "hooks update", ""}, false},
-	{"delete", [3]string{"routines delete", "hooks delete", "streams delete"}, false},
-}
-
-func (o origin) toggle(r rowState) string {
-	switch {
-	case o.Remote == "" && r.turnOn:
-		return "turn-on"
-	case r.enabled:
-		return "pause"
-	case o.Remote == "" || r.trusted:
-		return "resume"
-	}
-	return ""
-}
-
-func (o origin) actions(r rowState) []string {
-	var out []string
-	for _, ra := range rowActions {
-		command := ra.commands[r.kind]
-		if command != "" && (!ra.toggle || ra.name == o.toggle(r)) && (ra.name != "sign-in" || r.login) && (ra.name != "dismiss" || r.gaps) &&
-			(ra.name != "catch-up" || r.gaps && !r.catchingUp) &&
-			(o.Remote == "" || o.State == runstatus.RemoteConnected && slices.Contains(remote.Commands(o.ReadOnly), command)) {
-			out = append(out, ra.name)
+func (o origin) actions(name string, actions engine.Actions) engine.Actions {
+	var kept engine.Actions
+	for _, a := range actions {
+		at := slices.Index(a.Command, name)
+		if o.State != runstatus.RemoteConnected || at < 0 || !slices.Contains(remote.Commands(o.ReadOnly), strings.Join(a.Command[:at], " ")) {
+			continue
 		}
+		a.Command = slices.Clone(a.Command)
+		a.Command[at] = remote.Join(o.Remote, name)
+		kept = append(kept, a)
 	}
-	return out
+	return kept
 }
 
 func rowName(name string, state runstatus.RemoteState) string {

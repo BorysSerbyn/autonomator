@@ -10,6 +10,11 @@ type AckOutput struct {
 	Acknowledged []Notification `json:"acknowledged"`
 }
 
+type Action struct {
+	Name    string   `json:"name"`
+	Command []string `json:"command"`
+}
+
 type AddedWithTemplate struct {
 	Kind string `json:"kind"`
 	Name string `json:"name"`
@@ -68,12 +73,17 @@ type AuthStatus struct {
 
 type CatchUpOutput struct {
 	Routine string         `json:"routine"`
-	Hook    bool           `json:"hook,omitempty"`
 	DryRun  bool           `json:"dryRun,omitempty"`
 	Gaps    []RunStatusGap `json:"gaps"`
 	Left    int            `json:"left"`
 	Warning string         `json:"warning,omitempty"`
 	Log     string         `json:"log,omitempty"`
+}
+
+type Change struct {
+	Name    string `json:"name"`
+	Path    string `json:"path"`
+	Enabled *bool  `json:"enabled,omitempty"`
 }
 
 type CheckedTool struct {
@@ -89,7 +99,6 @@ type ClickOutput struct {
 	URL          string `json:"url,omitempty"`
 	Routine      string `json:"routine,omitempty"`
 	Run          string `json:"run,omitempty"`
-	Hook         bool   `json:"hook,omitempty"`
 	Gaps         bool   `json:"gaps,omitempty"`
 	Stream       string `json:"stream,omitempty"`
 	Acknowledged bool   `json:"acknowledged,omitempty"`
@@ -110,7 +119,6 @@ type DependenciesView struct {
 
 type DismissOutput struct {
 	Routine   string         `json:"routine"`
-	Hook      bool           `json:"hook,omitempty"`
 	Dismissed []RunStatusGap `json:"dismissed"`
 	Gaps      int            `json:"gaps"`
 }
@@ -130,11 +138,6 @@ type Event struct {
 	At     time.Time      `json:"at"`
 	Stream string         `json:"stream,omitempty"`
 	Data   map[string]any `json:"data,omitempty"`
-}
-
-type ExternalAppChange struct {
-	App  string `json:"app"`
-	Path string `json:"path"`
 }
 
 type ExternalAppOpenOutput struct {
@@ -180,13 +183,6 @@ type GuideTopic struct {
 	Summary string `json:"summary"`
 }
 
-type HookChange struct {
-	Hook    string `json:"hook"`
-	Kind    string `json:"kind,omitempty"`
-	Path    string `json:"path"`
-	Enabled *bool  `json:"enabled,omitempty"`
-}
-
 type HookView struct {
 	Name          string               `json:"name"`
 	Remote        string               `json:"remote,omitempty"`
@@ -222,7 +218,6 @@ type HookView struct {
 	Trusted       bool                 `json:"trusted"`
 	Untrusted     string               `json:"untrusted,omitempty"`
 	Changes       []string             `json:"changes,omitempty"`
-	TurnOn        bool                 `json:"turnOn,omitempty"`
 	Resumed       bool                 `json:"resumed,omitempty"`
 	Problem       string               `json:"problem,omitempty"`
 	Next          *time.Time           `json:"next,omitempty"`
@@ -230,7 +225,7 @@ type HookView struct {
 	Health        string               `json:"health,omitempty"`
 	Summary       string               `json:"summary,omitempty"`
 	Running       bool                 `json:"running,omitempty"`
-	Actions       []string             `json:"actions,omitempty"`
+	Actions       []Action             `json:"actions,omitempty"`
 	Program       *ProgramView         `json:"program,omitempty"`
 	CheckedTools  []CheckedTool        `json:"checkedTools,omitempty"`
 	ToolsError    string               `json:"toolsError,omitempty"`
@@ -274,7 +269,6 @@ type LoginItemsOutput struct {
 type LogsOutput struct {
 	Path  string    `json:"path"`
 	Name  string    `json:"name"`
-	Hook  bool      `json:"hook,omitempty"`
 	Runs  []string  `json:"runs"`
 	Files []LogFile `json:"files"`
 }
@@ -318,7 +312,6 @@ type Notification struct {
 	Body           string     `json:"body,omitempty"`
 	Routine        string     `json:"routine,omitempty"`
 	Run            string     `json:"run,omitempty"`
-	Hook           bool       `json:"hook,omitempty"`
 	Stream         string     `json:"stream,omitempty"`
 	Update         bool       `json:"update,omitempty"`
 	Setup          bool       `json:"setup,omitempty"`
@@ -399,12 +392,6 @@ type PermissionView struct {
 	NeededBy    []string `json:"neededBy,omitempty"`
 }
 
-type PluginApp struct {
-	Name  string   `json:"name"`
-	Off   bool     `json:"off,omitempty"`
-	Tools []string `json:"tools,omitempty"`
-}
-
 type PluginChange struct {
 	Plugin    string       `json:"plugin"`
 	Kind      string       `json:"kind,omitempty"`
@@ -421,6 +408,13 @@ type PluginCheck struct {
 	PluginTrial
 }
 
+type PluginDependency struct {
+	App        string   `json:"app,omitempty"`
+	Permission string   `json:"permission,omitempty"`
+	TurnedOff  bool     `json:"off,omitempty"`
+	Tools      []string `json:"tools,omitempty"`
+}
+
 type PluginTool struct {
 	Name      string `json:"name"`
 	ReadOnly  bool   `json:"readOnly"`
@@ -434,13 +428,12 @@ type PluginTrial struct {
 }
 
 type PluginView struct {
-	Name        string      `json:"name"`
-	Kind        string      `json:"kind"`
-	Description string      `json:"description,omitempty"`
-	Endpoint    string      `json:"endpoint,omitempty"`
-	Permissions []string    `json:"permissions,omitempty"`
-	AccountOf   string      `json:"accountOf,omitempty"`
-	Apps        []PluginApp `json:"apps,omitempty"`
+	Name         string             `json:"name"`
+	Kind         string             `json:"kind"`
+	Description  string             `json:"description,omitempty"`
+	Endpoint     string             `json:"endpoint,omitempty"`
+	AccountOf    string             `json:"accountOf,omitempty"`
+	Dependencies []PluginDependency `json:"dependencies,omitempty"`
 }
 
 type ProgramExecution struct {
@@ -498,17 +491,8 @@ type ReportOutput struct {
 	Opened bool        `json:"opened"`
 }
 
-type RoutineChange struct {
-	Routine string `json:"routine"`
-	Kind    string `json:"kind,omitempty"`
-	Path    string `json:"path"`
-	Enabled *bool  `json:"enabled,omitempty"`
-	Hook    bool   `json:"hook,omitempty"`
-}
-
 type RoutineCheck struct {
 	Routine  string        `json:"routine"`
-	Kind     string        `json:"kind,omitempty"`
 	OK       bool          `json:"ok"`
 	Problem  string        `json:"problem,omitempty"`
 	Tools    []CheckedTool `json:"tools,omitempty"`
@@ -517,7 +501,6 @@ type RoutineCheck struct {
 
 type RunOutput struct {
 	*AgentResult
-	Kind    string            `json:"kind,omitempty"`
 	Program *ProgramExecution `json:"program,omitempty"`
 	Started *StartOutput      `json:"started,omitempty"`
 }
@@ -540,7 +523,6 @@ type RunRecord struct {
 	Inputs       map[string]any    `json:"inputs,omitempty"`
 	Result       *AgentResult      `json:"result,omitempty"`
 	Program      *ProgramExecution `json:"program,omitempty"`
-	Hook         bool              `json:"hook,omitempty"`
 	Events       []Event           `json:"events,omitempty"`
 	Error        string            `json:"error,omitempty"`
 }
@@ -557,7 +539,6 @@ type RunStatus struct {
 	Summary                 string             `json:"summary,omitempty"`
 	Problem                 string             `json:"problem,omitempty"`
 	Routines                []RunStatusEntry   `json:"routines"`
-	Hooks                   []RunStatusEntry   `json:"hooks,omitempty"`
 	Reasons                 []RunStatusReason  `json:"reasons,omitempty"`
 	Remotes                 []RunStatusRemote  `json:"remotes,omitempty"`
 }
@@ -598,7 +579,6 @@ type RunStatusGap struct {
 
 type RunStatusReason struct {
 	Routine     string `json:"routine,omitempty"`
-	Hook        bool   `json:"hook,omitempty"`
 	Stream      string `json:"stream,omitempty"`
 	Text        string `json:"text"`
 	Detail      string `json:"detail,omitempty"`
@@ -650,7 +630,6 @@ type RunSummary struct {
 	ID         string     `json:"id"`
 	Routine    string     `json:"routine"`
 	Kind       string     `json:"kind,omitempty"`
-	Hook       bool       `json:"hook,omitempty"`
 	Origin     string     `json:"origin"`
 	For        *time.Time `json:"for,omitempty"`
 	Occurrence string     `json:"occurrence,omitempty"`
@@ -722,7 +701,6 @@ type SetupOutput struct {
 type SetupStep struct {
 	Step     string   `json:"step"`
 	Subject  string   `json:"subject,omitempty"`
-	Hook     bool     `json:"hook,omitempty"`
 	Title    string   `json:"title"`
 	Done     bool     `json:"done"`
 	Optional bool     `json:"optional,omitempty"`
@@ -780,12 +758,6 @@ type StopOutput struct {
 	Reason  string `json:"reason,omitempty"`
 }
 
-type StreamChange struct {
-	Stream  string `json:"stream"`
-	Path    string `json:"path"`
-	Enabled *bool  `json:"enabled,omitempty"`
-}
-
 type StreamEvent struct {
 	Type  string   `json:"type"`
 	Label string   `json:"label"`
@@ -816,7 +788,7 @@ type StreamView struct {
 	ErrorAt     *time.Time   `json:"errorAt,omitempty"`
 	DependenciesView
 	Held    string        `json:"held,omitempty"`
-	Actions []string      `json:"actions,omitempty"`
+	Actions []Action      `json:"actions,omitempty"`
 	Events  []StreamEvent `json:"events,omitempty"`
 	Hint    string        `json:"hint,omitempty"`
 }

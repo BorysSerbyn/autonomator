@@ -52,8 +52,8 @@ func TestParse(t *testing.T) {
 		t.Fatalf("%+v %v", w, err)
 	}
 	w, err = Parse("keys", "executable: ./w\nmode: live\npermissions: [input-monitoring]\n")
-	if err != nil || len(w.Program.Permissions) != 1 || w.Program.Permissions[0] != "input-monitoring" {
-		t.Fatalf("its permissions: %+v %v", w.Program.Permissions, err)
+	if err != nil || len(w.Program.Dependencies) != 1 || w.Program.Dependencies[0].Permission != "input-monitoring" {
+		t.Fatalf("its permissions: %+v %v", w.Program.Dependencies, err)
 	}
 }
 

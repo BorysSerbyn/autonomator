@@ -147,7 +147,7 @@ func TestASession(t *testing.T) {
 		t.Fatalf("%+v", res)
 	}
 	c.ask(t, "streams show", map[string]any{"stream": "cal"})
-	c.ask(t, "hooks fire", map[string]any{"hook": "h"})
+	c.ask(t, "routines fire", map[string]any{"routine": "h"})
 	var got runstatus.Status
 	if err := json.Unmarshal(c.ask(t, "status", nil).Output, &got); err != nil || len(got.Remotes) != 0 || got.Health != runstatus.HealthNone {
 		t.Fatalf("another core's status answered: %+v %v", got, err)
@@ -158,7 +158,7 @@ func TestASession(t *testing.T) {
 	if _, err := os.Stat(filepath.Dir(out)); !os.IsNotExist(err) {
 		t.Fatalf("the export is still there: %v", err)
 	}
-	if want := `routines list null , streams show {"stream":"cal"} , hooks fire {"hook":"h"} --detach, status null `; strings.Join(ran[:4], ", ") != want {
+	if want := `routines list null , streams show {"stream":"cal"} , routines fire {"routine":"h"} --detach, status null `; strings.Join(ran[:4], ", ") != want {
 		t.Fatalf("ran %q", strings.Join(ran[:4], ", "))
 	}
 
@@ -215,7 +215,7 @@ func TestAReadOnlySessionShowsNoSecrets(t *testing.T) {
 	if !c.next(t, "hello").Hello.ReadOnly {
 		t.Fatal("not read-only")
 	}
-	for _, cmd := range []string{"run", "notifications list", "hooks fire", WindowCommand} {
+	for _, cmd := range []string{"run", "notifications list", "routines fire", WindowCommand} {
 		if res := c.ask(t, cmd, nil); res.ExitCode == 0 || !strings.Contains(res.Error, "doesn't run") || ran != 0 {
 			t.Errorf("ran %q: %+v", cmd, res)
 		}

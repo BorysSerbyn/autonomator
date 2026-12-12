@@ -24,13 +24,13 @@ func TestNotificationClick(t *testing.T) {
 	cfg := a.Layout.Config()
 	now := time.Now()
 	for n, want := range map[notifications.Notification]engine.ClickOutput{
-		{Kind: notifications.KindFailure, Title: "r failed", Routine: "r", Run: "r/1"}:    {Action: "show-run", Routine: "r", Run: "r/1"},
-		{Kind: notifications.KindFailure, Title: "h can't run", Routine: "h", Hook: true}: {Action: "show-run", Routine: "h", Hook: true},
-		{Kind: notifications.KindFailure, Title: "keys is failing", Stream: "keys"}:       {Action: "show-stream", Stream: "keys"},
-		{Kind: notifications.KindRun, Title: "PR", URL: "https://github.com/o/r/pull/1"}:  {Action: "open-url", URL: "https://github.com/o/r/pull/1"},
-		{Kind: notifications.KindApp, Title: "Updated"}:                                   {Action: "show-app"},
-		{Kind: notifications.KindApp, Update: true, Title: "Updated to 2.0.0"}:            {Action: "show-updates"},
-		{Kind: notifications.KindApp, Setup: true, Title: "Finish setting up"}:            {Action: "show-setup"},
+		{Kind: notifications.KindFailure, Title: "r failed", Routine: "r", Run: "r/1"}:   {Action: "show-run", Routine: "r", Run: "r/1"},
+		{Kind: notifications.KindFailure, Title: "h can't run", Routine: "h"}:            {Action: "show-run", Routine: "h"},
+		{Kind: notifications.KindFailure, Title: "keys is failing", Stream: "keys"}:      {Action: "show-stream", Stream: "keys"},
+		{Kind: notifications.KindRun, Title: "PR", URL: "https://github.com/o/r/pull/1"}: {Action: "open-url", URL: "https://github.com/o/r/pull/1"},
+		{Kind: notifications.KindApp, Title: "Updated"}:                                  {Action: "show-app"},
+		{Kind: notifications.KindApp, Update: true, Title: "Updated to 2.0.0"}:           {Action: "show-updates"},
+		{Kind: notifications.KindApp, Setup: true, Title: "Finish setting up"}:           {Action: "show-setup"},
 	} {
 		want.Notification = addNotification(t, a, n, now)
 		if got := cliJSON[engine.ClickOutput](t, cfg, "notifications", "open", want.Notification); got != want {

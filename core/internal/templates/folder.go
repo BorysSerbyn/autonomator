@@ -296,8 +296,10 @@ func checkFolder(t Template, all []Template) error {
 
 func AppNames(p programs.Program) []string {
 	var out []string
-	for _, app := range p.Apps {
-		out = append(out, app.Name)
+	for _, d := range p.Dependencies {
+		if d.App != "" {
+			out = append(out, d.App)
+		}
 	}
 	return out
 }

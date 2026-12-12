@@ -63,14 +63,12 @@ type Status struct {
 	Busy     bool        `json:"busy"`
 	Reasons  []Reason    `json:"reasons,omitempty"`
 	Routines []RowStatus `json:"routines"`
-	Hooks    []RowStatus `json:"hooks,omitempty"`
 }
 
 type Reason struct {
 	Text        string `json:"text"`
 	Detail      string `json:"detail,omitempty"`
 	Routine     string `json:"routine,omitempty"`
-	Hook        bool   `json:"hook,omitempty"`
 	Run         string `json:"run,omitempty"`
 	Failed      bool   `json:"failed,omitempty"`
 	Acknowledge bool   `json:"acknowledge,omitempty"`
@@ -104,14 +102,7 @@ type Routine struct {
 	Description  string `json:"description,omitempty"`
 	Enabled      bool   `json:"enabled"`
 	ScheduleText string `json:"scheduleText,omitempty"`
-}
-
-type Hook struct {
-	Name        string `json:"name"`
-	Kind        string `json:"kind,omitempty"`
-	Description string `json:"description,omitempty"`
-	Enabled     bool   `json:"enabled"`
-	On          On     `json:"on"`
+	On           *On    `json:"on,omitempty"`
 }
 
 type On struct {
@@ -129,7 +120,6 @@ type Runs struct {
 type Run struct {
 	ID         string     `json:"id"`
 	Routine    string     `json:"routine"`
-	Hook       bool       `json:"hook,omitempty"`
 	Origin     string     `json:"origin,omitempty"`
 	For        *time.Time `json:"for,omitempty"`
 	StartedAt  time.Time  `json:"startedAt"`

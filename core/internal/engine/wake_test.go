@@ -37,9 +37,9 @@ func statusHook(a *App, hook string) *runstatus.Routine {
 	if err != nil || s == nil {
 		return nil
 	}
-	for i := range s.Hooks {
-		if s.Hooks[i].Name == hook {
-			return &s.Hooks[i]
+	for i := range s.Routines {
+		if s.Routines[i].Name == hook {
+			return &s.Routines[i]
 		}
 	}
 	return nil
@@ -64,7 +64,7 @@ func startDaemon(t *testing.T, a *App, hook string) {
 
 func setEnabled(t *testing.T, a *App, hook string, on bool) time.Time {
 	t.Helper()
-	x, err := a.FindHook(hook)
+	x, err := a.Runnable(hook)
 	if err != nil {
 		t.Fatal(err)
 	}

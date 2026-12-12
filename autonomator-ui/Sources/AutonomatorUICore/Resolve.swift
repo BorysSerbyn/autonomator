@@ -9,22 +9,6 @@ extension Gap: Identifiable {
     public var id: String { occurrence }
 }
 
-extension CLI {
-    public func gaps(_ name: String, kind: TurnOn.Kind) -> Result<[Gap], Failure> {
-        kind == .hook ? hook(name).map { $0.gapList ?? [] } : routine(name).map { $0.gapList ?? [] }
-    }
-
-    public func catchUp(_ name: String, kind: TurnOn.Kind, dryRun: Bool) -> Result<CatchUpOutput, Failure> {
-        call(
-            CatchUpOutput.self,
-            [kind == .hook ? "hooks" : "routines", "catch-up", name] + (dryRun ? ["--dry-run"] : []))
-    }
-
-    public func dismissAll(_ name: String, kind: TurnOn.Kind) -> Result<Components.Schemas.DismissOutput, Failure> {
-        call(Components.Schemas.DismissOutput.self, [kind == .hook ? "hooks" : "routines", "dismiss", name, "--all"])
-    }
-}
-
 @MainActor
 public final class Resolve: ObservableObject {
     public enum Dialog: Identifiable, Sendable {
@@ -33,8 +17,8 @@ public final class Resolve: ObservableObject {
     }
 
     public let name: String
-    public let kind: TurnOn.Kind
     let cli: CLI
+    public var view: () -> HookView? = { nil }
     @Published public var dialog: Dialog?
     @Published public private(set) var gaps: [Gap]?
     @Published public private(set) var left = 0
@@ -42,9 +26,8 @@ public final class Resolve: ObservableObject {
     @Published public private(set) var error: String?
     public var resolved: () -> Void = {}
 
-    public init(name: String, kind: TurnOn.Kind, cli: CLI) {
+    public init(name: String, cli: CLI) {
         self.name = name
-        self.kind = kind
         self.cli = cli
     }
 
@@ -56,10 +39,11 @@ public final class Resolve: ObservableObject {
         left = 0
         error = nil
         guard dialog != .choose else { return }
-        let result = await cli.background { [name, kind] cli in
+        let catchUp = view()?.action("catch-up")
+        let result = await cli.background { [name] cli in
             dialog == .catchUp
-                ? cli.catchUp(name, kind: kind, dryRun: true).map { ($0.gaps, $0.left) }
-                : cli.gaps(name, kind: kind).map { ($0, 0) }
+                ? cli.take(CatchUpOutput.self, catchUp, ["--dry-run"]).map { ($0.gaps, $0.left) }
+                : cli.routine(name).map { ($0.gapList ?? [], 0) }
         }
         guard self.dialog == dialog else { return }
         switch result {
@@ -74,10 +58,11 @@ public final class Resolve: ObservableObject {
         guard let dialog, dialog != .choose else { return }
         working = true
         error = nil
-        let failure = await cli.background { [name, kind] cli in
+        let view = view()
+        let failure = await cli.background { cli in
             dialog == .catchUp
-                ? cli.catchUp(name, kind: kind, dryRun: false).failureMessage
-                : cli.dismissAll(name, kind: kind).failureMessage
+                ? cli.take(CatchUpOutput.self, view?.action("catch-up")).failureMessage
+                : cli.take(Components.Schemas.DismissOutput.self, view?.action("dismiss"), ["--all"]).failureMessage
         }
         working = false
         if let failure {

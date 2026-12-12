@@ -9,60 +9,26 @@ import (
 	"fyne.io/fyne/v2/widget"
 )
 
-var hooksReplies = map[string]string{
-	"hooks list --json":   "@hooks.json",
-	"streams list --json": "@streams.json",
-}
-
-func TestHooksListsHooksAndStreams(t *testing.T) {
-	f := newFakeCLI(t, hooksReplies)
-	var opened []string
-	h := NewHooks(f.CLI, now, func(n string) { opened = append(opened, "hook "+n) }, func(n string) { opened = append(opened, "turn on "+n) },
-		func(n string) { opened = append(opened, "stream "+n) })
-	h.now = noon
-	h.Load()
-	h.Update(statusFrom(t, "status-hooks.json"))
-	c := h.Content()
-	mustShow(t, c, "Hooks", "brief", "Prompt", "When A meeting starts (from cal)", "Paused",
-		"open-meet", "Program", "When any event (from cal)", "Waiting for events", "Last run Today at",
-		"Streams", "cal", "Polled every 30s", "Heard by brief, open-meet",
-		"inbox", "Live", "Failing", "exit 1: no token (since Today at", "No hook listens", "acme-auto guide hooks")
-	mustNotShow(t, c, "standup")
-	rows := all[*linkRow](c)
-	if len(rows) != 4 {
-		t.Fatalf("%d rows", len(rows))
-	}
-	test.Tap(rows[1])
-	test.Tap(rows[3])
-	test.Tap(button(t, c, "Turn On…"))
-	if len(buttons(c, "Turn On…")) != 1 {
-		t.Error("Turn On… isn't only on the hook that needs it")
-	}
-	if strings.Join(opened, ",") != "hook open-meet,stream inbox,turn on brief" {
-		t.Fatalf("opened %q", opened)
-	}
-}
-
 var openMeetReplies = map[string]string{
-	"hooks show open-meet --json":                  "@hook-open-meet.json",
+	"routines show open-meet --json":               "@hook-open-meet.json",
 	"settings list --routine open-meet --json":     "@hook-settings-open-meet.json",
 	"runs open-meet --limit 50 --json":             "@runs-open-meet.json",
 	"runs show open-meet/2026-11-21T093000 --json": "@run-open-meet.json",
-	"hooks trust open-meet --check --json":         "@trust-hook-open-meet.json",
+	"routines trust open-meet --check --json":      "@trust-hook-open-meet.json",
 }
 
-func newHookFor(t *testing.T, name string, replies map[string]string) (*Hook, *fakeCLI, *[]string) {
+func newHookFor(t *testing.T, name string, replies map[string]string) (*Routine, *fakeCLI, *[]string) {
 	t.Helper()
 	f := newFakeCLI(t, replies)
 	var events []string
-	h := NewHook(f.CLI, window(t), now, name, func() { events = append(events, "deleted") },
+	h := NewRoutine(f.CLI, window(t), now, name, func() { events = append(events, "deleted") },
 		func(w string) { events = append(events, "stream "+w) })
 	h.now = noon
 	h.confirm = func(_, message, _ string, yes func()) {
 		events = append(events, "asked: "+message)
 		yes()
 	}
-	h.Update(statusFrom(t, "status-hooks.json"))
+	h.Update(statusFrom(t, "status-routines.json"))
 	h.Load()
 	return h, f, &events
 }
@@ -88,11 +54,11 @@ func TestAProgramHooksWindow(t *testing.T) {
 	}
 	release(h.pending)
 	test.Tap(button(t, h.Content(), "Delete…"))
-	f.mustHaveRun(t, "auth login open-meet --browser", "hooks pause open-meet --json", "hooks delete open-meet --json")
-	if f.count("hooks trust open-meet --check --json") != 0 {
+	f.mustHaveRun(t, "auth login open-meet --browser", "routines pause open-meet --json", "routines delete open-meet --json")
+	if f.count("routines trust open-meet --check --json") != 0 {
 		t.Error("checked trust where Turn On isn't offered")
 	}
-	want := "stream cal,asked: Its copy, settings, trust and secrets are deleted. Its run history is kept.,deleted"
+	want := "stream cal,asked: Its copy, settings, trust and secrets are deleted. Its run history and data folder are kept.,deleted"
 	if got := strings.Join(*events, ","); got != want {
 		t.Fatalf("got %q", got)
 	}
@@ -101,8 +67,8 @@ func TestAProgramHooksWindow(t *testing.T) {
 func TestFiringAHook(t *testing.T) {
 	event := `{"id":"1","type":"meeting.started"}`
 	replies := map[string]string{
-		"hooks fire open-meet --event-json " + event + " --dry-run --json": `{"kind":"program","program":{"exitCode":0,"output":"would open it","dryRun":true}}`,
-		"hooks fire open-meet --event-json " + event + " --json":           "!open-meet isn't trusted to run for real",
+		"routines fire open-meet --dry-run --event-json " + event + " --json": `{"program":{"exitCode":0,"output":"would open it","dryRun":true}}`,
+		"routines fire open-meet --event-json " + event + " --json":           "!open-meet isn't trusted to run for real",
 	}
 	for k, v := range openMeetReplies {
 		replies[k] = v
@@ -127,21 +93,21 @@ func TestFiringAHook(t *testing.T) {
 		t.Error("its runs weren't read after a real fire")
 	}
 	test.Tap(button(t, fire(), "Close"))
-	if h.fireDialog != nil {
+	if h.fire.dialog != nil {
 		t.Fatal("Fire's dialog stayed open")
 	}
 }
 
 var briefReplies = map[string]string{
-	"hooks show brief --json":              "@hook-brief.json",
+	"routines show brief --json":           "@hook-brief.json",
 	"settings list --routine brief --json": "[]",
 	"runs brief --limit 50 --json":         `{"runs":[]}`,
 	"memory list --routine brief --json":   "@memories-standup.json",
-	"hooks trust brief --check --json":     "@trust-hook-brief.json",
+	"routines trust brief --check --json":  "@trust-hook-brief.json",
 }
 
 func TestTurningOnAHookAndItsStream(t *testing.T) {
-	replies := map[string]string{"hooks trust brief --yes --resume --json": "{}"}
+	replies := map[string]string{"routines trust brief --yes --resume --json": "{}"}
 	for k, v := range briefReplies {
 		replies[k] = v
 	}
@@ -161,16 +127,16 @@ func TestTurningOnAHookAndItsStream(t *testing.T) {
 		"Its app, zoom, is trusted with it: its scripts check whether it's running, start it and stop it.")
 	test.Tap(button(t, c, "Sign In…"))
 	f.mustHaveRun(t, "auth login cal --browser")
-	if f.count("hooks trust brief --check --json") != 2 {
+	if f.count("routines trust brief --check --json") != 2 {
 		t.Error("the review wasn't read again after signing in")
 	}
 	test.Tap(rowOf(t, review(t, h.turnOn), "Details"))
 	mustShow(t, review(t, h.turnOn), "Built-in tools", "Bash", "Its stream, cal", "Watches", "My calendar",
 		"/home/me/.config/acme/streams/cal/watch", "cal-token", "Its app, zoom", "/home/me/.config/acme/apps/zoom/start",
 		"SHA-256 5d41402abc4b…", "/home/me/.config/acme/apps/zoom/stop", "SHA-256 7d793037a076…")
-	f.answer(t, "hooks show brief --json", turnedOn(t, "hook-brief.json"))
+	f.answer(t, "routines show brief --json", turnedOn(t, "hook-brief.json"))
 	test.Tap(button(t, review(t, h.turnOn), "Trust and Turn On"))
-	f.mustHaveRun(t, "hooks trust brief --yes --resume --json")
+	f.mustHaveRun(t, "routines trust brief --yes --resume --json")
 	if h.turnOn.dialog != nil {
 		t.Fatal("the review stayed open once it was on")
 	}
@@ -220,13 +186,13 @@ func TestAStreamsWindow(t *testing.T) {
 	f := newFakeCLI(t, inboxReplies)
 	var events []string
 	w := NewStream(f.CLI, window(t), now, "inbox", func() { events = append(events, "deleted") },
-		func(h string) { events = append(events, "hook "+h) })
+		func(h string) { events = append(events, "routine "+h) })
 	w.now = noon
 	w.confirm = func(_, message, _ string, yes func()) {
 		events = append(events, "asked: "+message)
 		yes()
 	}
-	w.Update(statusFrom(t, "status-hooks.json"))
+	w.Update(statusFrom(t, "status-routines.json"))
 	w.Load()
 	c := w.Content()
 	mustShow(t, c, "inbox", "Live", "Not trusted", "Paused", "Failing", "It doesn't run, and the hooks listening hear nothing",
@@ -243,7 +209,7 @@ func TestAStreamsWindow(t *testing.T) {
 	test.Tap(button(t, w.Content(), "Delete…"))
 	f.mustHaveRun(t, "auth login inbox --browser", "streams trust inbox --yes --json",
 		"streams delete inbox --json")
-	want := "hook triage,asked: Its copy, settings, trust, secrets and state are deleted. The hooks listening to it stay, and hear nothing.,deleted"
+	want := "routine triage,asked: Its copy, settings, trust, secrets and state are deleted. The hooks listening to it stay, and hear nothing.,deleted"
 	if got := strings.Join(events, ","); got != want {
 		t.Fatalf("got %q", got)
 	}

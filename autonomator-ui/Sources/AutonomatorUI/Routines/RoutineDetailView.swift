@@ -3,7 +3,9 @@ import SwiftUI
 
 struct RoutineDetailView: View {
     @ObservedObject var model: RoutineModel
+    let openStream: (String) -> Void
     @State private var confirmingDelete = false
+    @State private var firing = false
 
     var body: some View {
         ScrollViewReader { scroller in
@@ -50,7 +52,7 @@ struct RoutineDetailView: View {
                 .frame(maxWidth: 420)
                 .frame(maxWidth: .infinity)
                 switch model.tab {
-                case .overview: RoutineOverview(model: model)
+                case .overview: RoutineOverview(model: model, openStream: openStream)
                 case .runs: RoutineRunsView(model: model)
                 case .memories: RoutineMemoriesView(model: model)
                 case .settings: RoutineSettingsView(model: model)
@@ -74,6 +76,7 @@ struct RoutineDetailView: View {
                 Text("Its file, settings, trust and memories are deleted. Its run history is kept.")
             }
         }
+        .sheet(isPresented: $firing) { FireSheet(model: model) }
     }
 
     private var header: some View {
@@ -93,9 +96,18 @@ struct RoutineDetailView: View {
             .offered(
                 model.can("stop"), on: model.detail,
                 help: "Stop the run in progress (or waiting for its turn); it's recorded as stopped")
+        } else if model.detail?.on != nil {
+            Button {
+                firing = true
+            } label: {
+                Label("Fire…", systemImage: "bolt.fill")
+            }
+            .offered(
+                model.can("fire") || model.can("fire-dry-run"), on: model.detail,
+                help: "Fire with a sample event: run it now, as a dry run or for real, as its stream's event would")
         } else {
             Menu {
-                Button("Dry Run") { model.runNow(dryRun: true) }
+                Button("Dry Run", action: model.dryRun)
                     .offered(
                         model.can("dry-run"), on: model.detail,
                         help: model.detail?.program?.dryRunText
@@ -109,7 +121,7 @@ struct RoutineDetailView: View {
                 PendingLabel(
                     pending: model.pending, actions: ["run", "dry-run"], title: "Run Now", systemImage: "play.fill")
             } primaryAction: {
-                if model.can("run") { model.runNow(dryRun: false) }
+                if model.can("run") { model.runNow() }
             }
             .fixedSize()
             .offered(model.can("run") || model.can("dry-run"), on: model.detail, help: runHelp)
@@ -118,12 +130,13 @@ struct RoutineDetailView: View {
             ResolveButton(resolve: model.resolve)
         }
         if let detail = model.detail {
+            let when = detail.on == nil ? "on its schedule" : "on its events"
             StateToggle(
                 row: detail, pending: model.pending, turnOnTitle: TurnOn.title(trusted: detail.trusted),
                 turnOnHelp: detail.trusted
-                    ? "Run it on its schedule again" : "Review what it can reach, then turn it on",
-                pauseHelp: "Stop running it on its schedule",
-                resumeHelp: "Run it on its schedule again", turnOn: model.startTurnOn, setPaused: model.setPaused)
+                    ? "Turn it on again: it runs \(when)" : "Review what it can reach, then turn it on",
+                pauseHelp: "Turn it off: it no longer runs \(when)",
+                resumeHelp: "Turn it on again: it runs \(when)", turnOn: model.startTurnOn, setPaused: model.setPaused)
         }
         Menu {
             Button("Export Logs…") { Task { await model.bugReport.exportLogs() } }
@@ -148,7 +161,7 @@ struct RoutineDetailView: View {
 
     private var turnOnSummary: String? {
         guard let detail = model.detail else { return nil }
-        let when = detail.scheduleText.map { "Runs: \($0)." }
+        let when = detail.on.map { "It runs when \($0.phrase)." } ?? detail.scheduleText.map { "Runs: \($0)." }
         return [detail.description, when].compactMap { $0 }.joined(separator: " ")
     }
 
@@ -162,6 +175,7 @@ struct RoutineDetailView: View {
 
 struct RoutineOverview: View {
     @ObservedObject var model: RoutineModel
+    let openStream: (String) -> Void
 
     var body: some View {
         VStack(alignment: .leading, spacing: 14) {
@@ -174,6 +188,9 @@ struct RoutineOverview: View {
                 }
             }
             if let detail = model.detail {
+                if let on = detail.on {
+                    SettingsCard { RoutineTrigger(detail: detail, on: on, openStream: openStream) }
+                }
                 SettingsCard { RoutineAccess(model: model, detail: detail) }
                 PermissionsCard(permissions: detail.permissions ?? [], granter: model.granter)
             }
@@ -183,8 +200,8 @@ struct RoutineOverview: View {
     @ViewBuilder private var status: some View {
         CardTitle("Status", systemImage: "waveform.path.ecg")
         Divider().padding(.leading, SettingsMetrics.rowInset)
-        if let problem = model.entry?.problem, !problem.isEmpty {
-            InfoRow(label: "Can't schedule") { RowError(message: problem) }
+        if let problem = model.detail?.problem ?? model.entry?.problem, !problem.isEmpty {
+            InfoRow(label: "Can't run") { RowError(message: problem) }
         }
         InfoRow(label: "Last run") {
             if let last = model.entry?.lastRun ?? model.detail?.lastRun {
@@ -194,12 +211,9 @@ struct RoutineOverview: View {
                     if let origin = last.origin, !origin.isEmpty { Tag(text: origin) }
                     Spacer(minLength: 0)
                     if let id = last.id {
-                        Button("Show Run") {
-                            model.tab = .runs
-                            if !model.openRuns.contains(id) { model.toggleRun(id) }
-                        }
-                        .buttonStyle(.link)
-                        .font(.subheadline)
+                        Button("Show Run") { model.showRun(id) }
+                            .buttonStyle(.link)
+                            .font(.subheadline)
                     }
                 }
                 if let reason = last.reason, !reason.isEmpty {
@@ -214,11 +228,13 @@ struct RoutineOverview: View {
                 Text("Never").foregroundStyle(.secondary)
             }
         }
-        InfoRow(label: "Next run") {
-            if let next = model.entry?.nextRunAt ?? model.detail?.next {
-                Text(Formats.when(next))
-            } else {
-                Text("None").foregroundStyle(.secondary)
+        if model.detail?.on == nil {
+            InfoRow(label: "Next run") {
+                if let next = model.entry?.nextRunAt ?? model.detail?.next {
+                    Text(Formats.when(next))
+                } else {
+                    Text("None").foregroundStyle(.secondary)
+                }
             }
         }
         EachRunRow(eachRun: model.detail?.eachRunName, window: model.detail?.catchUpWindow)
@@ -232,11 +248,11 @@ struct RoutineAccess: View {
 
     var body: some View {
         DisclosureRow(
-            open: model.accessOpen, help: detail.isProgram ? "what it runs" : "what it can reach",
+            open: model.accessOpen, help: model.isProgram ? "what it runs" : "what it can reach",
             toggle: model.toggleAccess
         ) {
             Image(systemName: "lock.shield").foregroundStyle(.secondary).frame(width: 16)
-            Text(detail.isProgram ? "What it runs" : "What it can reach").font(.headline)
+            Text(model.isProgram ? "What it runs" : "What it can reach").font(.headline)
             Spacer(minLength: 8)
             if detail.trusted {
                 Tag(text: "Trusted", tint: .green)
@@ -258,9 +274,7 @@ struct RoutineAccess: View {
             program: model.trustReview?.program ?? detail.program,
             review: model.trustReview, error: model.trustError, trust: nil, working: model.working)
         guard model.can("sign-in") else { return view }
-        view.signIn = SignInAction(working: model.signingIn != nil, error: model.signInError) { [model] in
-            model.signIn(model.name)
-        }
+        view.signIn = SignInAction(working: model.signingIn, error: model.signInError, start: model.signIn)
         return view
     }
 }
@@ -385,20 +399,7 @@ struct RoutineSettingsView: View {
                 SettingRows(entries: entries, errors: model.errors, set: model.set, reset: model.reset)
             }
             if let detail = model.detail {
-                SettingsCard {
-                    if detail.isProgram {
-                        ProgramFile(detail: detail)
-                    } else {
-                        CardTitle("Routine file", systemImage: "doc.text")
-                        Divider().padding(.leading, SettingsMetrics.rowInset)
-                        InfoRow(label: "Model") {
-                            Text(detail.agentModel ?? detail.model ?? "The backend's default")
-                                .foregroundStyle(detail.agentModel ?? detail.model == nil ? .secondary : .primary)
-                        }
-                        InfoRow(label: "File") { PathText(path: detail.path) }
-                            .padding(.bottom, 4)
-                    }
-                }
+                SettingsCard { ProgramFile(detail: detail) }
             }
         }
     }
@@ -421,22 +422,24 @@ struct PathText: View {
 }
 
 struct ProgramFile: View {
-    var title = "Program file"
+    let title: String
     let description: String?
+    var model: String?
     let path: String
     var folder: String?
     let source: String
-    var update = "\(AppInfo.command) routines update"
+    let update: String
 
     init(detail: HookView) {
+        let program = detail.program != nil
         self.init(
-            description: detail.description, path: detail.path, folder: detail.folder, source: detail.source ?? "")
+            title: program ? "Program file" : "Prompt file", description: detail.description, path: detail.path,
+            folder: program ? detail.folder : nil, source: detail.source ?? "",
+            update: "\(AppInfo.command) routines update \(detail.name) --from <file>")
+        model = program ? nil : detail.agentModel ?? detail.model ?? "The backend's default"
     }
 
-    init(
-        title: String = "Program file", description: String?, path: String, folder: String? = nil, source: String,
-        update: String = "\(AppInfo.command) routines update"
-    ) {
+    init(title: String, description: String?, path: String, folder: String? = nil, source: String, update: String) {
         self.title = title
         self.description = description
         self.path = path
@@ -452,6 +455,9 @@ struct ProgramFile: View {
             InfoRow(label: "Description") {
                 Text(description).textSelection(.enabled).fixedSize(horizontal: false, vertical: true)
             }
+        }
+        if let model {
+            InfoRow(label: "Model") { Text(model) }
         }
         InfoRow(label: "File") { PathText(path: path) }
         if let folder, !folder.isEmpty {
@@ -471,7 +477,7 @@ struct ProgramFile: View {
                 .frame(maxWidth: .infinity, alignment: .leading)
                 .background(
                     Color.primary.opacity(0.035), in: RoundedRectangle(cornerRadius: 8, style: .continuous))
-            Text("Read-only: the app's copy. Update it from a terminal (`\(update)`).")
+            Text("Read-only here. Update it from a terminal (`\(update)`).")
                 .font(.subheadline)
                 .foregroundStyle(.secondary)
                 .fixedSize(horizontal: false, vertical: true)
@@ -544,7 +550,7 @@ struct ProgramRows: View {
                         }
                     }
                 }
-                if let signIn, program.needsSignIn {
+                if let signIn {
                     signInRow(signIn)
                 }
             }

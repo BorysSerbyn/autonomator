@@ -63,7 +63,7 @@ func TestAClickShowsWhatTheCoreSays(t *testing.T) {
 
 	tr.Desk().Invoked(n.find("standup failed"), "default")
 	eventually(t, "the routine on its run", func() bool {
-		return w.has(Window{Kind: RoutineWindow, Routine: "standup", Run: "r-42"})
+		return w.has(Window{Kind: RoutineWindow, Name: "standup", Run: "r-42"})
 	})
 	if !f.hasRun("notifications open n1 --json") {
 		t.Fatalf("%q", f.ran())
@@ -109,7 +109,7 @@ func TestAcknowledgeOnANotification(t *testing.T) {
 	}
 	tr.Desk().Invoked(n.find("Door open"), "default")
 	eventually(t, "the routine on its run", func() bool {
-		return w.has(Window{Kind: RoutineWindow, Routine: "front-door", Run: "r-7"})
+		return w.has(Window{Kind: RoutineWindow, Name: "front-door", Run: "r-7"})
 	})
 	if f.hasRun("notifications ack n7 --json") {
 		t.Fatal("a click acknowledged it")
@@ -141,17 +141,12 @@ func TestAClickOpensItsLink(t *testing.T) {
 	}
 }
 
-func TestAClickOnAHooksRunOrAnUnnamedOne(t *testing.T) {
+func TestAClickOnAnUnnamedRun(t *testing.T) {
 	f := newFakeCLI(t)
 	f.answer("notifications list --pending --json", pending)
-	f.answer("notifications open n1 --json", `{"notification":"n1","action":"show-run","routine":"open-meet","run":"r-9","hook":true}`)
 	f.answer("notifications open n2 --json", `{"notification":"n2","action":"show-run","run":"r-10"}`)
-	tr, _, n, w := newTray(t, f)
+	tr, _, n, _ := newTray(t, f)
 	tr.notifier.deliver()
-	tr.Desk().Invoked(n.find("standup failed"), "default")
-	eventually(t, "the hook on its run", func() bool {
-		return w.has(Window{Kind: HookWindow, Routine: "open-meet", Run: "r-9"})
-	})
 	tr.Desk().Invoked(n.find("Updated to v2.2.0"), "default")
 	eventually(t, "the run's report", func() bool { return f.hasRun("runs show r-10 --open") })
 }

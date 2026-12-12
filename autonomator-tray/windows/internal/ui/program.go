@@ -76,18 +76,6 @@ func executableRows(p contract.ProgramView, signIn fyne.CanvasObject, writes boo
 	return objects
 }
 
-func needsSignIn(p *contract.ProgramView) bool {
-	if p == nil {
-		return false
-	}
-	for _, s := range p.Secrets {
-		if !s.Stored {
-			return true
-		}
-	}
-	return false
-}
-
 const outputLines = 24
 
 func programRun(p contract.ProgramExecution, finished *time.Time, now time.Time) fyne.CanvasObject {
@@ -116,13 +104,8 @@ func programRun(p contract.ProgramExecution, finished *time.Time, now time.Time)
 	return box
 }
 
-func programFile(d contract.HookView, command string) fyne.CanvasObject {
-	return descriptionFile(sourceFile{title: "Program file", description: d.Description, path: d.Path, folder: d.Folder,
-		source: d.Source, update: command + " routines update"})
-}
-
 type sourceFile struct {
-	title, description, path, folder, source, update string
+	title, description, model, path, folder, source, update string
 }
 
 func descriptionFile(f sourceFile) fyne.CanvasObject {
@@ -130,13 +113,17 @@ func descriptionFile(f sourceFile) fyne.CanvasObject {
 	if f.description != "" {
 		objects = append(objects, infoRow("Description", text(f.description)))
 	}
+	if f.model != "" {
+		objects = append(objects, infoRow("Model", text(f.model)))
+	}
 	objects = append(objects, infoRow("File", mono(f.path)))
 	if f.folder != "" {
 		objects = append(objects, infoRow("Data folder", mono(f.folder),
 			secondary("Where it works: kept between runs, and when it's deleted.")))
 	}
-	objects = append(objects,
-		padded(4, 0, rowInset-8, rowInset-8, card(true, padded(4, 4, 6, 6, mono(f.source)))),
-		padded(0, 8, rowInset-8, rowInset-8, rich("Read-only: the app's copy. Update it from a terminal (`"+f.update+"`).")))
+	objects = append(objects, padded(4, 0, rowInset-8, rowInset-8, card(true, padded(4, 4, 6, 6, mono(f.source)))))
+	if f.update != "" {
+		objects = append(objects, padded(0, 8, rowInset-8, rowInset-8, rich("Read-only: the app's copy. Update it from a terminal (`"+f.update+"`).")))
+	}
 	return card(false, objects...)
 }

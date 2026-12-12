@@ -75,7 +75,11 @@ func lastLine(b []byte) []byte {
 }
 
 func (c CLI) call(out any, args ...string) error {
-	stdout, err := c.Exec(append(args, "--json")...)
+	return c.callWithin(Timeout, out, args...)
+}
+
+func (c CLI) callWithin(limit time.Duration, out any, args ...string) error {
+	stdout, err := c.exec(limit, append(args, "--json"))
 	if err != nil {
 		return err
 	}

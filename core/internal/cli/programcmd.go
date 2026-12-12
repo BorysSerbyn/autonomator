@@ -20,7 +20,7 @@ func addProgram(cmd *cobra.Command, a *engine.App, name string, src sourceFlags,
 	if err != nil {
 		return err
 	}
-	out := RoutineChange{Routine: p.Name, Kind: "program", Path: p.Path}
+	out := Change{Name: p.Name, Path: p.Path}
 	if !replace {
 		off := false
 		out.Enabled = &off
@@ -29,7 +29,7 @@ func addProgram(cmd *cobra.Command, a *engine.App, name string, src sourceFlags,
 			p.Name, p.Executable, p.Name))
 	}
 	text := fmt.Sprintf("Updated the program %s (%s).", p.Name, p.Executable)
-	if x, err := a.Find(name); err == nil {
+	if x, err := a.Runnable(name); err == nil {
 		if why, err := a.Untrusted(x); err == nil && why != "" {
 			text += " It isn't trusted: " + why
 		}

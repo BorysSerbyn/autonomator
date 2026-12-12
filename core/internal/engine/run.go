@@ -44,6 +44,13 @@ func begunBy(run *runstatus.Run, t time.Time) bool {
 	return !cmp.Or(run.QueuedAt, &run.StartedAt).After(t)
 }
 
+func (a *App) CheckStart(x *Hook, dryRun bool) error {
+	if _, err := x.trigger.events(occurrence.At(x.Name(), occurrence.Manual, time.Now())); err != nil {
+		return err
+	}
+	return a.CheckRun(x, dryRun)
+}
+
 func (a *App) CheckRun(x *Hook, dryRun bool) error {
 	if p := x.action.unusable(a); p != nil {
 		return p.Err()
@@ -194,7 +201,7 @@ func (r *runRecord) withLive(run runstatus.Run) runstatus.Run {
 
 func (r *runRecord) record(run runstatus.Run) {
 	if !r.dryRun && !r.occ.CatchesUp() {
-		writeStatus(r.a, r.x.Name(), r.x, forOccurrence(r.withLive(run), r.occ))
+		writeStatus(r.a, r.x.Name(), forOccurrence(r.withLive(run), r.occ))
 	}
 }
 
@@ -229,10 +236,10 @@ func forOccurrence(run runstatus.Run, o occurrence.Actual) runstatus.Run {
 
 func recordRun(a *App, x *Hook, occ occurrence.Actual, run runstatus.Run, res *RunResult) {
 	if x == nil {
-		x = a.runnable(occ.Hook())
-	}
-	if x == nil {
-		return
+		var err error
+		if x, err = a.Runnable(occ.Hook()); err != nil {
+			return
+		}
 	}
 	saveRun(a, x, occ, run, res, true)
 	afterRecord(a, occ.Hook(), x, nil)
@@ -253,7 +260,7 @@ func writeRun(a *App, name string, x *Hook, f ranFor, run runstatus.Run, res *Ru
 		run.ID, err = history.Reserve(a.Layout.History(), name, run.StartedAt)
 	}
 	if status {
-		writeStatus(a, name, x, run)
+		writeStatus(a, name, run)
 	}
 	e := history.Entry{
 		ID: run.ID, Routine: name, Origin: f.origin, OccurrenceID: f.id, For: run.For,
@@ -262,7 +269,7 @@ func writeRun(a *App, name string, x *Hook, f ranFor, run runstatus.Run, res *Ru
 		Occurrence: f.key,
 	}
 	if x != nil {
-		e.Kind, e.Hook = x.Kind(), x.IsHook()
+		e.Kind = x.Kind()
 	}
 	if res != nil {
 		e.Inputs, e.Result, e.Program = res.Inputs, res.Agent, res.Program
@@ -281,7 +288,7 @@ var afterRuns []afterRun
 
 func afterRecord(a *App, name string, x *Hook, cfg *RunConfig) {
 	if x == nil {
-		x, _ = a.FindAny(name)
+		x, _ = a.Runnable(name)
 	}
 	for _, observe := range afterRuns {
 		observe(a, x, cfg)
@@ -304,12 +311,8 @@ func runOutcome(started, finished time.Time, res *RunResult, runErr error) runst
 	return run
 }
 
-func writeStatus(a *App, name string, x *Hook, run runstatus.Run) {
-	record := runstatus.Record
-	if x != nil && x.IsHook() {
-		record = runstatus.RecordHook
-	}
-	if err := record(a.Layout.RunStatus(), name, run, time.Now()); err != nil {
+func writeStatus(a *App, name string, run runstatus.Run) {
+	if err := runstatus.Record(a.Layout.RunStatus(), name, run, time.Now()); err != nil {
 		fmt.Fprintln(os.Stderr, "warning: could not record run status:", err)
 	}
 }

@@ -1,6 +1,6 @@
-{"name": "brief", "actions": ["stop", "fire", "fire-dry-run", "turn-on", "logs", "report", "edit", "delete"], "path": "/home/me/.config/acme/hooks/brief/hook.prompt", "description": "Briefs me",
+{"name": "brief", "actions": [{"name": "review", "command": ["routines", "trust", "brief", "--check"]}, {"name": "stop", "command": ["stop", "brief"]}, {"name": "fire", "command": ["routines", "fire", "brief"]}, {"name": "fire-dry-run", "command": ["routines", "fire", "brief", "--dry-run"]}, {"name": "turn-on", "command": ["routines", "trust", "brief", "--yes", "--resume"]}, {"name": "logs", "command": ["routines", "logs", "brief"]}, {"name": "report", "command": ["routines", "report", "brief"]}, {"name": "edit", "command": ["routines", "update", "brief"]}, {"name": "delete", "command": ["routines", "delete", "brief"]}], "path": "/home/me/.config/acme/hooks/brief/hook.prompt", "description": "Briefs me",
  "on": {"stream": "cal", "type": "meeting.started", "label": "A meeting starts"}, "batch": true, "enabled": false, "staleness": "10m", "timeout": "20m", "rate": 60,
- "trusted": false, "turnOn": true, "untrusted": "not trusted yet: review what it can reach with `acme-auto hooks trust brief`", "builtinTools": ["Bash"],
+ "trusted": false, "untrusted": "not trusted yet: review what it can reach with `acme-auto hooks trust brief`", "builtinTools": ["Bash"],
  "source": "---\nautonomator.on: {stream: cal, type: meeting.started}\n---\nBrief me on {{event.data.title}}.\n",
  "stream": {"name": "cal", "path": "/home/me/.config/acme/streams/cal/stream.yaml", "mode": "poll", "interval": "30s",
   "program": {"executable": "/home/me/.config/acme/streams/cal/watch", "args": [], "writes": false, "secrets": []}, "enabled": true,

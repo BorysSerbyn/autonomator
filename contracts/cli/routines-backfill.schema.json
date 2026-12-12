@@ -55,10 +55,6 @@
     "routine": {
       "type": "string"
     },
-    "hook": {
-      "type": "boolean",
-      "description": "Hook is true when Routine names a hook."
-    },
     "dryRun": {
       "type": "boolean",
       "description": "DryRun is true when it only lists the gaps it would take."

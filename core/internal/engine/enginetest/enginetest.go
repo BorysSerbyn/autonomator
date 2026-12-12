@@ -195,7 +195,7 @@ func AddProgram(t *testing.T, a *engine.App, name, desc, body string, trusted bo
 		t.Fatal(err)
 	}
 	if trusted {
-		x, err := a.Find(name)
+		x, err := a.Runnable(name)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -208,7 +208,7 @@ func AddProgram(t *testing.T, a *engine.App, name, desc, body string, trusted bo
 
 func RunNamed(t *testing.T, a *engine.App, name string, o engine.RunOptions) chan error {
 	t.Helper()
-	x, err := a.Find(name)
+	x, err := a.Runnable(name)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -262,7 +262,7 @@ func AddHook(t *testing.T, a *engine.App, name, file, source, body string, trust
 		t.Fatal(err)
 	}
 	if trusted {
-		x, err := a.FindHook(name)
+		x, err := a.Runnable(name)
 		if err != nil {
 			t.Fatal(err)
 		}

@@ -64,7 +64,7 @@ func trustedProgram(t *testing.T, a *App, name, desc, body string) *Hook {
 	if _, err := programs.In(a.Layout.Programs()).Add(name, path, false); err != nil {
 		t.Fatal(err)
 	}
-	x, err := a.Find(name)
+	x, err := a.Runnable(name)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -273,8 +273,8 @@ func TestWhatAHoldIsTrustedWith(t *testing.T) {
 	if err := add("needs: [photos]\nholds: [photos]\n"); err == nil || !strings.Contains(err.Error(), "both needs and holds photos") {
 		t.Fatalf("added a program that needs and holds one app: %v", err)
 	}
-	lens := pluginapi.Plugin{Name: "lens", Apps: []pluginapi.App{{Name: "photos"}}, InProcess: &pluginapi.InProcess{Serve: serving("lens")}}
-	shutter := pluginapi.Plugin{Name: "shutter", Apps: []pluginapi.App{{Name: "photos", Off: true}}, InProcess: &pluginapi.InProcess{Serve: serving("shutter")}}
+	lens := pluginapi.Plugin{Name: "lens", Dependencies: []pluginapi.Dependency{pluginapi.App("photos")}, InProcess: &pluginapi.InProcess{Serve: serving("lens")}}
+	shutter := pluginapi.Plugin{Name: "shutter", Dependencies: []pluginapi.Dependency{pluginapi.App("photos").Off()}, InProcess: &pluginapi.InProcess{Serve: serving("shutter")}}
 	b := permApp(t, "", lens, shutter)
 	both := writePrompt(t, b, "both", "autonomator.servers: [lens, shutter]\n")
 	if !slices.ContainsFunc(b.Assess(both).Problems, func(p problem.Problem) bool {
@@ -285,7 +285,7 @@ func TestWhatAHoldIsTrustedWith(t *testing.T) {
 	if err := add("holds: [photos, albums]\n"); err != nil {
 		t.Fatal(err)
 	}
-	x, err := a.Find("backup")
+	x, err := a.Runnable("backup")
 	if err != nil {
 		t.Fatal(err)
 	}

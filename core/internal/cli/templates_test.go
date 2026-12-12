@@ -66,7 +66,7 @@ func TestTemplatesInstall(t *testing.T) {
 	mustCLI(t, cfg, "templates", "install", "personal/digest", "--as", "digest-team", "--set", "channel=C2")
 	a := ok(loadTest(cfg, nil))(t)
 	for name, channel := range map[string]string{"digest": "C1", "digest-team": "C2"} {
-		x, _ := a.Find(name)
+		x, _ := a.Runnable(name)
 		if c, err := a.RunConfig(x); err != nil || c.LLM.Params["channel"] != channel || c.LLM.Params["lookback"] != "72h" {
 			t.Fatalf("%s: %+v %v", name, c, err)
 		}
@@ -103,7 +103,7 @@ func TestTemplatesInstallFolders(t *testing.T) {
 	if got.Kind != "hook" || len(got.Also) != 1 || got.Also[0].Name != "gh-reviews" {
 		t.Fatalf("%+v", got)
 	}
-	if h := cliJSON[engine.HookView](t, cfg, "hooks", "show", "pr-review-requested"); h.Enabled || h.Trusted {
+	if h := cliJSON[engine.HookView](t, cfg, "routines", "show", "pr-review-requested"); h.Enabled || h.Trusted {
 		t.Fatalf("hook on or trusted: %+v", h)
 	}
 	putTemplates(t, dir, map[string]string{"github/src/gh.sh": "#!/bin/sh\necho v2\n"})

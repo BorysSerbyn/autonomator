@@ -22,8 +22,7 @@ import (
 
 type SetupStep struct {
 	Step     string   `json:"step" jsonschema:"enum=templates,enum=backend,enum=routine,enum=sign-in,enum=turn-on,enum=usage,enum=mcp,enum=app" desc:"Step is what it sets up."`
-	Subject  string   `json:"subject,omitempty" desc:"Subject is the server or routine it's about (routine, sign-in, turn-on)."`
-	Hook     bool     "json:\"hook,omitempty\" desc:\"Hook is true when Subject is a hook (a turn-on step): turning it on\\ntrusts it, and its stream when that isn't trusted (`hooks trust`).\""
+	Subject  string   `json:"subject,omitempty" desc:"Subject is the server, routine or hook it's about (routine, sign-in,\nturn-on, app)."`
 	Title    string   `json:"title" desc:"Title names the step (\"Model backend\", \"Sign in to tracker\")."`
 	Done     bool     `json:"done"`
 	Optional bool     `json:"optional,omitempty" desc:"Optional steps don't keep setup from being done: installing templates,\nand resuming a trusted routine once another routine already runs on its\nschedule (a paused one may be paused on purpose)."`
@@ -98,7 +97,7 @@ func (a *App) Setup() (SetupOutput, error) {
 	} else if ok {
 		steps = append(steps, st)
 	}
-	loaded, problems, err := a.loadRoutines()
+	problems, turnOns, err := a.runnableSteps()
 	if err != nil {
 		return SetupOutput{}, err
 	}
@@ -113,10 +112,6 @@ func (a *App) Setup() (SetupOutput, error) {
 		return SetupOutput{}, err
 	}
 	steps = append(steps, apps...)
-	turnOns, err := a.turnOnSteps(loaded)
-	if err != nil {
-		return SetupOutput{}, err
-	}
 	steps = append(steps, turnOns...)
 
 	out := SetupOutput{Steps: steps}
@@ -248,18 +243,11 @@ func (a *App) MCPStep() (SetupStep, bool, error) {
 	return st, true, nil
 }
 
-type loadedRoutine struct {
-	*Hook
-	rd Readiness
-}
-
-func (a *App) loadRoutines() ([]loadedRoutine, []SetupStep, error) {
-	all, broken, err := a.All()
+func (a *App) runnableSteps() (problems, turnOns []SetupStep, err error) {
+	all, broken, err := a.Runnables()
 	if err != nil {
 		return nil, nil, err
 	}
-	var loaded []loadedRoutine
-	var problems []SetupStep
 	fix := func(name, why string, commands ...string) {
 		if len(commands) == 0 {
 			commands = []string{product.Command + " doctor   # says what's wrong and how to fix it"}
@@ -286,9 +274,13 @@ func (a *App) loadRoutines() ([]loadedRoutine, []SetupStep, error) {
 			}
 			fix(x.Name(), p.Text())
 		}
-		loaded = append(loaded, loadedRoutine{x, rd})
+		if t := x.trigger.turnOn(a, x, rd); t.step != nil {
+			st := t.step
+			turnOns = append(turnOns, SetupStep{Step: StepTurnOn, Subject: x.Name(), Title: "Turn on " + x.Name(), Done: st.done,
+				Optional: st.optional, Status: st.status, Ask: st.ask, Commands: st.commands})
+		}
 	}
-	return loaded, problems, nil
+	return problems, turnOns, nil
 }
 
 func (a *App) signInSteps(users dependents) []SetupStep {
@@ -314,28 +306,6 @@ func (a *App) signInSteps(users dependents) []SetupStep {
 		steps = append(steps, st)
 	}
 	return steps
-}
-
-func (a *App) turnOnSteps(loaded []loadedRoutine) ([]SetupStep, error) {
-	if hooks, _, err := a.Hooks(); err == nil {
-		for _, x := range hooks {
-			if rd := a.Assess(x); rd.ConfigErr == nil {
-				loaded = append(loaded, loadedRoutine{x, rd})
-			}
-		}
-	}
-	steps := make([]SetupStep, 0, len(loaded))
-	for _, r := range loaded {
-		if t := r.trigger.turnOn(a, r.Hook, r.rd); t.step != nil {
-			steps = append(steps, turnOnStepOf(r.Hook, *t.step))
-		}
-	}
-	return steps, nil
-}
-
-func turnOnStepOf(x *Hook, st turnOnStep) SetupStep {
-	return SetupStep{Step: StepTurnOn, Subject: x.Name(), Hook: x.IsHook(), Title: "Turn on " + x.Name(), Done: st.done,
-		Optional: st.optional, Status: st.status, Ask: st.ask, Commands: st.commands}
 }
 
 func ChoiceLines(def settings.Setting, prefix, sep string) []string {

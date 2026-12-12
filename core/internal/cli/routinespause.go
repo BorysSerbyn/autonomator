@@ -8,26 +8,10 @@ import (
 	"github.com/BorysSerbyn/autonomator/core/internal/engine"
 )
 
-var pauseShort = map[*engine.Group][2]string{
-	engine.Routines: {"Stop a routine running on its schedule (run now still works)", "Let a paused routine run on its schedule again"},
-	engine.Hooks:    {"Turn a hook off: it no longer runs on its events", "Turn a paused hook on again"},
-}
-
-func newPauseCmd(g group, resume bool) *cobra.Command {
-	if g.hook() {
-		return pauseCmd(g, resume, func(x *engine.Hook, on bool) HookChange {
-			return HookChange{Hook: x.Name(), Kind: x.Kind(), Path: x.Path(), Enabled: &on}
-		}, func(c HookChange) string { return c.Hook })
-	}
-	return pauseCmd(g, resume, func(x *engine.Hook, on bool) RoutineChange {
-		return RoutineChange{Routine: x.Name(), Kind: x.Kind(), Path: x.Path(), Enabled: &on, Hook: x.IsHook()}
-	}, func(c RoutineChange) string { return c.Routine })
-}
-
-func pauseCmd[T any](g group, resume bool, change func(*engine.Hook, bool) T, name func(T) string) *cobra.Command {
-	use, short, verb := "pause <"+g.noun+">", pauseShort[g.Group][0], "Paused"
+func newPauseCmd(resume bool) *cobra.Command {
+	use, short, verb := "pause <routine>", "Turn a routine or hook off: it no longer runs on its schedule or events (run now and fire still work)", "Paused"
 	if resume {
-		use, short, verb = "resume <"+g.noun+">", pauseShort[g.Group][1], "Resumed"
+		use, short, verb = "resume <routine>", "Turn a paused routine or hook on again", "Resumed"
 	}
 	var ifTrusted bool
 	cmd := &cobra.Command{
@@ -35,28 +19,26 @@ func pauseCmd[T any](g group, resume bool, change func(*engine.Hook, bool) T, na
 		Short: short,
 		Args:  cobra.ExactArgs(1),
 		RunE: withApp(func(cmd *cobra.Command, a *engine.App, args []string) error {
-			out, err := remoteOr(cmd, a, args, func() (T, error) {
-				var none T
-				x, err := g.lookup(a, args[0])
+			out, err := remoteOr(cmd, a, args, func() (Change, error) {
+				x, err := a.Runnable(args[0])
 				if err != nil {
-					return none, err
+					return Change{}, err
 				}
 				if err := resumable(a, x, ifTrusted); err != nil {
-					return none, err
+					return Change{}, err
 				}
 				if err := a.SetEnabled(x, resume); err != nil {
-					return none, err
+					return Change{}, err
 				}
-				return change(x, resume), nil
+				return Change{Name: x.Name(), Path: x.Path(), Enabled: &resume}, nil
 			})
 			if err != nil {
 				return err
 			}
-			return emit(cmd, out, fmt.Sprintf("%s %s.", verb, name(out)))
+			return emit(cmd, out, fmt.Sprintf("%s %s.", verb, out.Name))
 		}),
 	}
-	var zero T
-	jsonFlag(cmd.Flags(), zero)
+	jsonFlag(cmd.Flags(), Change{})
 	if resume {
 		ifTrustedFlag(cmd, &ifTrusted)
 	}

@@ -14,11 +14,11 @@ import (
 	"github.com/BorysSerbyn/autonomator/core/internal/product"
 )
 
-func newRoutinesTrustCmd() *cobra.Command {
+func newTrustCmd() *cobra.Command {
 	var yes, check, resume bool
 	cmd := &cobra.Command{
 		Use:   "trust <routine>",
-		Short: "Review what a routine can reach, and trust it to run for real (--resume: and turn it on)",
+		Short: "Review what a routine or hook can reach, and trust it to run for real (--resume: and turn it on)",
 		Long: "Shows the routine's servers, its tools (which ones write), built-in tools, plugin settings and folder, " +
 			"and what changed since you last trusted it, then asks. A routine runs for real only while what it can " +
 			"reach is what you trusted; a change to it (a new server or tool, another folder, ...) takes the trust " +
@@ -26,13 +26,15 @@ func newRoutinesTrustCmd() *cobra.Command {
 			"A program shows the executable that runs (its checksum), whether it writes, its arguments and secrets; " +
 			"another executable or a changed description file takes the trust away, and it runs only while trusted, " +
 			"dry runs included. " +
-			"With --resume it also lets the routine run on its schedule (as `routines resume` does), in the same " +
-			"yes: turning a routine on is one step.",
+			"A hook shows what it acts on too (its stream and event type) and, while its stream or an app it needs isn't " +
+			"trusted, what those run: the same yes trusts them too. An LLM hook that can write is flagged: it acts on " +
+			"outside data. With --resume it also turns it on (as `routines resume` does), in the same yes: turning a " +
+			"routine or hook on is one step.",
 		Example: "  " + product.Command + " routines trust digest --check --json   # review only\n" +
 			"  " + product.Command + " routines trust digest --yes --resume    # trust it and run it on its schedule",
 		Args: cobra.ExactArgs(1),
 		RunE: withAppForEdit(func(cmd *cobra.Command, a *engine.App, args []string) error {
-			x, err := a.FindAny(args[0])
+			x, err := a.Runnable(args[0])
 			if err != nil {
 				return err
 			}
@@ -41,7 +43,7 @@ func newRoutinesTrustCmd() *cobra.Command {
 	}
 	cmd.Flags().BoolVar(&yes, "yes", false, "don't ask (after reviewing what it can reach)")
 	cmd.Flags().BoolVar(&check, "check", false, "only show what it can reach and what changed; trust nothing (frontends review with it, then trust with --yes)")
-	cmd.Flags().BoolVar(&resume, "resume", false, "also let it run on its schedule, if it's paused (turns it on in one step)")
+	cmd.Flags().BoolVar(&resume, "resume", false, "also turn it on, if it's off (turns it on in one step)")
 	cmd.MarkFlagsMutuallyExclusive("check", "yes")
 	cmd.MarkFlagsMutuallyExclusive("check", "resume")
 	cmd.Annotations = map[string]string{annReadOnlyWith: "check"}
@@ -219,25 +221,33 @@ func describeSurface(cmd *cobra.Command, out engine.HookView) {
 }
 
 func describeProgram(w io.Writer, out engine.HookView) {
-	p := out.Program
 	if out.On != nil {
 		fmt.Fprintln(w, "Trusting it lets it run:")
 	} else {
 		fmt.Fprintf(w, "%s is a program; trusting it lets it run:\n", out.Name)
 	}
+	describeRuns(w, out.Program, true, nil, out.Changes)
+}
+
+func describeRuns(w io.Writer, p *engine.ProgramView, writes bool, events []engine.StreamEvent, changes []string) {
 	tw := tabwriter.NewWriter(w, 0, 0, 2, ' ', 0)
 	fmt.Fprintf(tw, "  executable\t%s\n", p.Executable)
 	fmt.Fprintf(tw, "  sha-256\t%s\n", p.Checksum)
-	fmt.Fprintf(tw, "  writes\t%v\n", p.Writes)
+	if writes {
+		fmt.Fprintf(tw, "  writes\t%v\n", p.Writes)
+	}
 	if len(p.Args) > 0 {
 		fmt.Fprintf(tw, "  arguments\t%s\n", strings.Join(p.Args, " "))
 	}
 	for _, s := range p.Secrets {
 		fmt.Fprintf(tw, "  secret\t%s (as $%s)\n", s.Name, s.Env)
 	}
+	for _, e := range events {
+		fmt.Fprintf(tw, "  event\t%s: %s\n", e.Type, e.Label)
+	}
 	_ = tw.Flush()
-	if len(out.Changes) > 0 {
-		fmt.Fprintf(w, "\nSince you last trusted it, it %s.\n", strings.Join(out.Changes, "; "))
+	if len(changes) > 0 {
+		fmt.Fprintf(w, "Since you last trusted it, it %s.\n", strings.Join(changes, "; "))
 	}
 }
 
@@ -255,22 +265,7 @@ func describeHook(w io.Writer, out engine.HookView) {
 			fmt.Fprintf(w, "Its stream %s can't be trusted: %s.\n", wt.Name, wt.Untrusted)
 		default:
 			fmt.Fprintf(w, "Its stream %s isn't trusted (%s); trusting the hook trusts it too. It runs:\n", wt.Name, wt.Untrusted)
-			tw := tabwriter.NewWriter(w, 0, 0, 2, ' ', 0)
-			fmt.Fprintf(tw, "  executable\t%s\n", wt.Program.Executable)
-			fmt.Fprintf(tw, "  sha-256\t%s\n", wt.Program.Checksum)
-			if len(wt.Program.Args) > 0 {
-				fmt.Fprintf(tw, "  arguments\t%s\n", strings.Join(wt.Program.Args, " "))
-			}
-			for _, s := range wt.Program.Secrets {
-				fmt.Fprintf(tw, "  secret\t%s (as $%s)\n", s.Name, s.Env)
-			}
-			for _, e := range wt.Events {
-				fmt.Fprintf(tw, "  event\t%s: %s\n", e.Type, e.Label)
-			}
-			_ = tw.Flush()
-			if len(wt.Changes) > 0 {
-				fmt.Fprintf(w, "Since you last trusted it, it %s.\n", strings.Join(wt.Changes, "; "))
-			}
+			describeRuns(w, wt.Program, false, wt.Events, wt.Changes)
 		}
 	}
 

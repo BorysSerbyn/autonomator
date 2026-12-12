@@ -21,7 +21,7 @@ The menu lists each reason; click one to open the run it's about.
 | Not responding | The scheduler isn't running (after **Quit**, until you open the app or log in again). Open the app, or run `autono login-items start`. `autono login-items status` shows whether it starts at login; if it keeps stopping, `autono daemon` in a terminal shows why |
 | The scheduler can't work | The detail says why (on hover, or in `doctor`) |
 | Finish Setup (N to do)… | Click it, or run `autono setup` ([[Guides/Getting started#Set it up\|Set it up]]) |
-| *routine* can't be scheduled | Usually not trusted (after a change to what it can reach), a missing folder, a server that isn't added, or a required parameter without a value. The detail says which; `routines trust <name>` for trust |
+| *routine* can't run | Usually not trusted (after a change to what it can reach), a missing folder, a server that isn't added, or a required parameter without a value. The detail says which; `routines trust <name>` for trust |
 | *routine* needs a sign-in | `autono auth login <server>` |
 | *routine* or *hook* needs a permission | A plugin, program or stream it uses needs something macOS hasn't allowed the app (Input Monitoring, Notifications, …). `autono permissions request <permission>` asks macOS; if it asked before, turn it on at the System Settings address the command prints. `autono permissions list` shows what needs what. "Not checked yet" means the scheduler hasn't run yet |
 | *routine* failed | Read the run (`runs show <id>`, or click the reason). Fix it, then run it again |
@@ -29,8 +29,8 @@ The menu lists each reason; click one to open the run it's about.
 | *routine* missed its run | The computer was asleep or off past the routine's `staleness`, or other runs took too long. Run it by hand if it still matters (`run <name>`); one whose runs stand alone has it as a gap to catch up (`routines catch-up <name>`) |
 | *routine* didn't start at *time* | Its time passed without a run: the scheduler may be stuck. Check the scheduler log |
 | *routine* is stuck | Its run is going past its timeout. `autono stop <name>` |
-| *hook* can't run | A hook that's on, whose stream is missing, not trusted or failing (its polls fail, or, live, it keeps ending), or which isn't trusted. `autono hooks show <name>` and `autono streams show <stream>` say which; a stream that isn't trusted is trusted with the hook (`autono hooks trust <name>`, or **Turn On…** on its screen) ([[Guides/Writing a hook\|Writing a hook]]) |
-| *hook* was skipped | It was paused for running far past its rate: its action may set it off again. Fix that, then `autono hooks resume <name>` |
+| *hook* can't run | A hook that's on, whose stream is missing, not trusted or failing (its polls fail, or, live, it keeps ending), or which isn't trusted. `autono routines show <name>` and `autono streams show <stream>` say which; a stream that isn't trusted is trusted with the hook (`autono routines trust <name>`, or **Turn On…** on its screen) ([[Guides/Writing a hook\|Writing a hook]]) |
+| *hook* was skipped | It was paused for running far past its rate: its action may set it off again. Fix that, then `autono routines resume <name>` |
 
 A routine stays red until its next run goes well (or you pause it).
 
@@ -51,7 +51,7 @@ A routine stays red until its next run goes well (or you pause it).
 `autono paths` shows the data folder (and `frontend log`).
 
 ## Reporting a bug
-When a routine or hook misbehaves and it looks like the app's fault, **Report a Bug…** on its screen (or `autono routines report <name> --include-logs`, `autono hooks report <name> --include-logs`) opens a filled-in issue on GitHub. Read it, add what you expected, drag the logs zip (shown in the file manager) onto it, and submit it from your GitHub account. The issue and its logs are public: secrets that look like tokens and keys are redacted, but the runs' text and tool results aren't, so read the zip first and remove what you don't want public.
+When a routine or hook misbehaves and it looks like the app's fault, **Report a Bug…** on its screen (or `autono routines report <name> --include-logs`) opens a filled-in issue on GitHub. Read it, add what you expected, drag the logs zip (shown in the file manager) onto it, and submit it from your GitHub account. The issue and its logs are public: secrets that look like tokens and keys are redacted, but the runs' text and tool results aren't, so read the zip first and remove what you don't want public.
 
 To send the logs another way, **Export Logs…** (or `autono routines logs <name>`) saves the same zip.
 

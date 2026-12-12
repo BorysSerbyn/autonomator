@@ -37,7 +37,7 @@ func TestAHookPicksFromItsStreamsEvents(t *testing.T) {
 		t.Fatalf("%+v", evs)
 	}
 
-	x, _ := a.FindHook("on-end")
+	x, _ := a.Runnable("on-end")
 	if _, err := a.RunEvent(context.Background(), x, occurrence.Observed{ID: "1", Type: "key.pgup", At: time.Now()}, RunOptions{DryRun: true}); err == nil ||
 		!strings.Contains(err.Error(), "doesn't print key.pgup events") {
 		t.Fatalf("fired an undeclared type: %v", err)

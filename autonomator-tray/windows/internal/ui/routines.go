@@ -2,7 +2,7 @@ package ui
 
 import (
 	"reflect"
-	"slices"
+	"strings"
 	"time"
 
 	"fyne.io/fyne/v2"
@@ -20,20 +20,23 @@ type Routines struct {
 	async       Async
 	openRoutine func(name string)
 	turnOn      func(name string)
+	openStream  func(name string)
 	turning     *listTurnOn
 	now         func() time.Time
 
-	routines   []contract.HookView
-	status     *contract.RunStatus
-	loadError  string
-	loaded     bool
-	generation int
+	routines     []contract.HookView
+	streams      []contract.StreamView
+	status       *contract.RunStatus
+	loadError    string
+	streamsError string
+	loaded       bool
+	generation   int
 
 	scroll *container.Scroll
 }
 
-func NewRoutines(c cli.CLI, async Async, openRoutine, turnOn func(string)) *Routines {
-	r := &Routines{cli: c, async: async, openRoutine: openRoutine, turnOn: turnOn, now: time.Now}
+func NewRoutines(c cli.CLI, async Async, openRoutine, turnOn, openStream func(string)) *Routines {
+	r := &Routines{cli: c, async: async, openRoutine: openRoutine, turnOn: turnOn, openStream: openStream, now: time.Now}
 	r.turning = &listTurnOn{async: async, redraw: r.refresh, turnedOn: r.Load}
 	r.scroll = container.NewVScroll(container.NewVBox())
 	r.refresh()
@@ -47,14 +50,21 @@ func (r *Routines) Load() {
 	mine := r.generation
 	r.async(func() func() {
 		list, err := r.cli.Routines()
+		streams, serr := r.cli.Streams()
 		return func() {
 			if mine != r.generation {
 				return
 			}
+			r.loadError, r.streamsError = "", ""
 			if err != nil {
 				r.loadError = err.Error()
 			} else {
-				r.routines, r.loadError = list, ""
+				r.routines = list
+			}
+			if serr != nil {
+				r.streamsError = serr.Error()
+			} else {
+				r.streams = streams
 			}
 			r.loaded = true
 			r.turning.loaded()
@@ -75,11 +85,11 @@ func (r *Routines) Update(s *contract.RunStatus) {
 	}
 }
 
-func routinesShape(s *contract.RunStatus) [][3]string {
+func routinesShape(s *contract.RunStatus) [][4]string {
 	if s == nil {
 		return nil
 	}
-	var out [][3]string
+	var out [][4]string
 	for _, rt := range s.Routines {
 		outcome := ""
 		if rt.LastRun != nil {
@@ -89,7 +99,7 @@ func routinesShape(s *contract.RunStatus) [][3]string {
 		if rt.Enabled {
 			on = "on"
 		}
-		out = append(out, [3]string{rt.Name, outcome, on})
+		out = append(out, [4]string{rt.Name, outcome, on, rt.Problem})
 	}
 	return out
 }
@@ -128,6 +138,17 @@ func (r *Routines) render() fyne.CanvasObject {
 			box.Add(o)
 		}
 	}
+	box.Add(padded(8, 0, 0, 0, heading("Streams", false)))
+	switch {
+	case r.streamsError != "":
+		box.Add(banner("Couldn't read the streams", r.streamsError))
+	case r.loaded:
+		origin := func(w contract.StreamView) (string, string) { return w.Remote, w.RemoteState }
+		for _, o := range grouped(r.streams, origin, r.status, r.now(), "No streams.", r.streamRow, divider) {
+			box.Add(o)
+		}
+	}
+	box.Add(rich("Add a hook or a stream from a terminal: `" + r.cli.Command + " guide hooks` says how."))
 	return box
 }
 
@@ -148,20 +169,55 @@ func (r *Routines) row(rt contract.HookView) fyne.CanvasObject {
 			last = st.LastRun
 		}
 	}
-	name := container.NewHBox(rowTitle(rt.Name))
-	schedule := rt.ScheduleText
-	if schedule == "" {
-		schedule = "No schedule"
+	kind := "Prompt"
+	if rt.Program != nil {
+		kind = "Program"
 	}
-	body := lines(name, secondary(schedule))
+	body := lines(container.NewHBox(rowTitle(rt.Name), tag(kind, "")), secondary(triggerText(rt)))
 	reason := ""
 	if last != nil {
 		body.Add(lastRunLine(last, r.now()))
 		reason = last.Reason
 	}
-	name2 := rt.Name
-	on := r.turning.button(name2, slices.Contains(rt.Actions, "turn-on"), rt.Trusted, func() { r.turnOn(name2) }, func() error { return r.cli.TurnOn(name2) })
-	return listRow(health, running, padded(4, 4, 0, 0, body), summary, reason, on, func() { r.openRoutine(name2) })
+	name, actions := rt.Name, rt.Actions
+	on := r.turning.button(name, cli.Can(actions, "turn-on"), rt.Trusted, func() { r.turnOn(name) },
+		func() error { return r.cli.Act(nil, actions, "turn-on") })
+	return listRow(health, running, padded(4, 4, 0, 0, body), summary, reason, on, func() { r.openRoutine(name) })
+}
+
+func triggerText(rt contract.HookView) string {
+	switch {
+	case rt.On != nil:
+		return onText(*rt.On)
+	case rt.ScheduleText != "":
+		return rt.ScheduleText
+	}
+	return "No schedule"
+}
+
+func (r *Routines) streamRow(w contract.StreamView) fyne.CanvasObject {
+	name := container.NewHBox(rowTitle(w.Name))
+	for _, t := range streamTags(w) {
+		name.Add(t)
+	}
+	heard := "No hook listens"
+	if len(w.Hooks) > 0 {
+		heard = "Heard by " + strings.Join(w.Hooks, ", ")
+	}
+	body := lines(name, secondary(modeText(w)), secondary(heard))
+	if w.Error != "" {
+		why := w.Error
+		if w.ErrorAt != nil {
+			why += " (since " + when(*w.ErrorAt, r.now()) + ")"
+		}
+		l := text(why)
+		l.Importance = widget.DangerImportance
+		body.Add(l)
+	}
+	n := w.Name
+	row := newLinkRow(func() { r.openStream(n) }, padded(4, 4, 0, 0, body))
+	row.copies = []copyItem{{"Copy Error", w.Error}}
+	return row
 }
 
 type listTurnOn struct {

@@ -1,17 +1,8 @@
 import AutonomatorUICore
 import SwiftUI
 
-@MainActor
-protocol MemoriesModel: ObservableObject {
-    var name: String { get }
-    var memories: [Memory]? { get }
-    var memoryError: String? { get }
-    func addMemory(_ text: String) async -> Bool
-    func removeMemory(_ id: String)
-}
-
-struct RoutineMemoriesView<Model: MemoriesModel>: View {
-    @ObservedObject var model: Model
+struct RoutineMemoriesView: View {
+    @ObservedObject var model: RoutineModel
     @State private var text = ""
     @State private var adding = false
 

@@ -19,8 +19,7 @@ import (
 
 var fullCommands = []string{
 	"status",
-	"routines list", "routines show", "routines pause", "routines resume", "routines logs", "routines catch-up", "routines backfill", "routines dismiss",
-	"hooks list", "hooks show", "hooks pause", "hooks resume", "hooks fire", "hooks logs", "hooks catch-up", "hooks dismiss",
+	"routines list", "routines show", "routines pause", "routines resume", "routines fire", "routines logs", "routines catch-up", "routines backfill", "routines dismiss",
 	"streams list", "streams show",
 	"runs", "runs show",
 	"notifications list", "notifications ack", "notifications open",
@@ -30,12 +29,11 @@ var fullCommands = []string{
 var readOnlyCommands = []string{
 	"status",
 	"routines list", "routines show",
-	"hooks list", "hooks show",
 	"streams list", "streams show",
 	"runs", "runs show",
 }
 
-var FileCommands = []string{"routines logs", "hooks logs"}
+var FileCommands = []string{"routines logs"}
 
 const WindowCommand = "notifications window"
 
@@ -157,7 +155,7 @@ func (s *Server) answer(ctx context.Context, req Request) Response {
 		return res
 	}
 	var extra []string
-	if req.Command == "hooks fire" && req.Args["dry_run"] != true {
+	if req.Command == "routines fire" && req.Args["dry_run"] != true {
 		extra = append(extra, "--detach")
 	}
 	var file string

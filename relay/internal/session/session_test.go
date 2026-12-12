@@ -29,7 +29,7 @@ func TestASessionAsksAndHears(t *testing.T) {
 		t.Fatalf("%+v", c.Hello)
 	}
 	var rows []wire.Routine
-	if err := c.Do(context.Background(), "routines list", map[string]any{"kind": "all"}, &rows); err != nil || rows[0].ScheduleText != "Every hour" {
+	if err := c.Do(context.Background(), "routines list", map[string]any{"kind": "all"}, &rows); err != nil || rows[1].ScheduleText != "Every hour" {
 		t.Fatalf("%+v %v", rows, err)
 	}
 	serve.Set(func(s *fakeserve.Serve) { s.Failures["runs"] = "no such routine" })

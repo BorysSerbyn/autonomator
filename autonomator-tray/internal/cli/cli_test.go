@@ -93,29 +93,36 @@ esac`)
 	}
 }
 
-func TestLogsAndReportCalls(t *testing.T) {
+func TestActionsRunTheirOwnCommand(t *testing.T) {
 	log := filepath.Join(t.TempDir(), "log")
 	c := fake(t, `for a in "$@"; do printf '[%s]' "$a" >> '`+log+`'; done; echo >> '`+log+`'
 case "$2" in
   logs) echo '{"path":"/r/standup-logs.zip","name":"standup","runs":["standup/1"],"files":[{"name":"about.txt","bytes":120}]}' ;;
-  report) echo '{"repo":"acme/auto","url":"https://github.com/acme/auto/issues/new?title=x","title":"x","body":"b",
-    "logs":{"path":"/r/hook-open-meet-logs.zip","name":"open-meet","hook":true,"runs":[],"files":[]},"opened":true}' ;;
+  *) echo '{}' ;;
 esac`)
-	logs, err := c.ExportLogs("standup", false)
-	if err != nil || logs.Path != "/r/standup-logs.zip" || len(logs.Runs) != 1 || logs.Files[0] != (contract.LogFile{Name: "about.txt", Bytes: 120}) {
+	actions := []contract.Action{
+		{Name: "logs", Command: []string{"routines", "logs", "standup"}},
+		{Name: "report", Command: []string{"routines", "report", "homelab:open-meet"}},
+		{Name: "sign-in", Command: []string{"auth", "login", "open-meet"}},
+	}
+	var logs contract.LogsOutput
+	if err := c.Act(&logs, actions, "logs"); err != nil || logs.Path != "/r/standup-logs.zip" || logs.Files[0] != (contract.LogFile{Name: "about.txt", Bytes: 120}) {
 		t.Fatalf("%+v %v", logs, err)
 	}
-	_, _ = c.ExportLogs("open-meet", true)
-	_, _ = c.ReportBug("standup", false, "Posts twice", "-- it posted\ntwice", false)
-	r, err := c.ReportBug("open-meet", true, "", "", true)
-	if err != nil || !r.Opened || r.Repo != "acme/auto" || r.Logs == nil || !r.Logs.Hook {
-		t.Fatalf("%+v %v", r, err)
+	if err := c.Act(nil, actions, "report", "--title=Posts twice", "--description=-- it posted\ntwice"); err != nil {
+		t.Fatal(err)
+	}
+	if err := c.SignInWith(actions); err != nil {
+		t.Fatal(err)
+	}
+	if err := c.Act(nil, actions, "delete"); err == nil {
+		t.Fatal("ran an action it wasn't offered")
 	}
 	b, _ := os.ReadFile(log)
 	want := strings.Join([]string{
-		"[routines][logs][standup][--json]", "[hooks][logs][open-meet][--json]",
-		"[routines][report][standup][--title=Posts twice][--description=-- it posted\ntwice][--json]",
-		"[hooks][report][open-meet][--title=][--description=][--include-logs][--json]",
+		"[routines][logs][standup][--json]",
+		"[routines][report][homelab:open-meet][--title=Posts twice][--description=-- it posted\ntwice][--json]",
+		"[auth][login][open-meet][--browser]",
 	}, "\n") + "\n"
 	if string(b) != want {
 		t.Fatalf("ran:\n%s\nwant:\n%s", b, want)
@@ -126,11 +133,13 @@ func TestSigningInAndFiringHaveNoTimeLimit(t *testing.T) {
 	orig := Timeout
 	Timeout = 200 * time.Millisecond
 	t.Cleanup(func() { Timeout = orig })
-	c := fake(t, `sleep 0.4; echo '{"kind":"program","program":{"exitCode":0,"output":"ok","dryRun":true}}'`+"\n")
+	c := fake(t, `sleep 0.4; echo '{"program":{"exitCode":0,"output":"ok","dryRun":true}}'`+"\n")
 	if err := c.SignIn("tracker"); err != nil {
 		t.Fatalf("sign-in stopped: %v", err)
 	}
-	if fired, err := c.FireHook("open-meet", `{"id":"1"}`, true); err != nil || fired.Program == nil || !fired.Program.DryRun {
+	fire := []contract.Action{{Name: "fire-dry-run", Command: []string{"routines", "fire", "open-meet", "--dry-run"}}}
+	var fired contract.RunOutput
+	if err := c.Await(&fired, fire, "fire-dry-run", "--event-json", `{"id":"1"}`); err != nil || fired.Program == nil || !fired.Program.DryRun {
 		t.Fatalf("firing stopped: %+v %v", fired, err)
 	}
 	if _, err := c.Setup(); err == nil || !strings.Contains(err.Error(), "didn't answer") {
@@ -140,10 +149,10 @@ func TestSigningInAndFiringHaveNoTimeLimit(t *testing.T) {
 
 func TestParseStatus(t *testing.T) {
 	for line, ok := range map[string]bool{
-		`{"schemaVersion":2,"updatedAt":"2026-11-17T08:05:00Z","health":"ok","busy":false,"routines":[]}`:        true,
-		`{"schemaVersion":2,"updatedAt":"2026-11-17T08:05:00Z","health":"attention","busy":false,"routines":[]}`: true,
-		`{"schemaVersion":3,"updatedAt":"2026-11-17T08:05:00Z","health":"ok","busy":false,"routines":[]}`:        false,
-		`{"schemaVersion":2,"updatedAt":"2026-11-17T08:05:00Z","health":"great","busy":false,"routines":[]}`:     false,
+		`{"schemaVersion":3,"updatedAt":"2026-11-17T08:05:00Z","health":"ok","busy":false,"routines":[]}`:        true,
+		`{"schemaVersion":3,"updatedAt":"2026-11-17T08:05:00Z","health":"attention","busy":false,"routines":[]}`: true,
+		`{"schemaVersion":2,"updatedAt":"2026-11-17T08:05:00Z","health":"ok","busy":false,"routines":[]}`:        false,
+		`{"schemaVersion":3,"updatedAt":"2026-11-17T08:05:00Z","health":"great","busy":false,"routines":[]}`:     false,
 		`not json`: false,
 	} {
 		if got := ParseStatus([]byte(line)) != nil; got != ok {
@@ -157,7 +166,7 @@ func TestFollowRestartsTheWatch(t *testing.T) {
 	RestartDelay = 10 * time.Millisecond
 	t.Cleanup(func() { RestartDelay = saved })
 	c := fake(t, `[ "$*" = "status --watch" ] || exit 2
-echo '{"schemaVersion":2,"updatedAt":"2026-11-17T08:05:00Z","health":"ok","busy":true,"routines":[{"name":"a","enabled":true}]}'
+echo '{"schemaVersion":3,"updatedAt":"2026-11-17T08:05:00Z","health":"ok","busy":true,"routines":[{"name":"a","enabled":true}]}'
 echo 'garbage'
 `)
 	ctx, cancel := context.WithCancel(context.Background())

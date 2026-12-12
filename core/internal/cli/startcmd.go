@@ -32,11 +32,11 @@ func newStartCmd() *cobra.Command {
 		Args:        cobra.ExactArgs(1),
 		RunE: withApp(func(cmd *cobra.Command, a *engine.App, args []string) error {
 			out, err := remoteOr(cmd, a, args, func() (StartOutput, error) {
-				x, err := a.Find(args[0])
+				x, err := a.Runnable(args[0])
 				if err != nil {
 					return StartOutput{}, err
 				}
-				if err := a.CheckRun(x, dryRun); err != nil {
+				if err := a.CheckStart(x, dryRun); err != nil {
 					return StartOutput{}, err
 				}
 				argv := withDryRun([]string{"run", x.Name()}, dryRun)

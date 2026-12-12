@@ -12,6 +12,46 @@ components:
       required:
         - acknowledged
       type: object
+    Action:
+      additionalProperties: false
+      description: Action is something that can be done to a routine, hook or stream now, with the command that does it.
+      properties:
+        command:
+          description: |-
+            Command takes it: the CLI's arguments after its executable, to run as
+            they are (with --json, but sign-in, which asks in a browser: --browser),
+            plus what the action asks for: fire's --event-json, dismiss's occurrence
+            or --all, edit's --from, report's --title and --description.
+          items:
+            type: string
+          type: array
+        name:
+          enum:
+            - run
+            - dry-run
+            - stop
+            - review
+            - turn-on
+            - pause
+            - resume
+            - logs
+            - report
+            - fire
+            - fire-dry-run
+            - sign-in
+            - catch-up
+            - dismiss
+            - edit
+            - delete
+          type: string
+      required:
+        - name
+        - command
+      type: object
+    Actions:
+      items:
+        $ref: '#/components/schemas/Action'
+      type: array
     AddedWithTemplate:
       additionalProperties: false
       description: Added is one thing installing a template added.
@@ -215,9 +255,6 @@ components:
           items:
             $ref: '#/components/schemas/RunStatusGap'
           type: array
-        hook:
-          description: Hook is true when Routine names a hook.
-          type: boolean
         left:
           description: Left is how many are left beyond them, for another catch-up.
           type: integer
@@ -235,6 +272,23 @@ components:
         - routine
         - gaps
         - left
+      type: object
+    Change:
+      additionalProperties: false
+      description: Change is the output of what adds, changes or deletes a routine, hook, stream or app (`routines create/add/update/delete/pause/resume`, `streams add/update/delete/pause/resume`, `apps add/update/delete`, with --json).
+      properties:
+        enabled:
+          description: |-
+            Enabled is whether it runs (on its schedule, on its events) after the
+            change: what's added starts off; absent for deletes.
+          type: boolean
+        name:
+          type: string
+        path:
+          type: string
+      required:
+        - name
+        - path
       type: object
     CheckedTool:
       additionalProperties: false
@@ -288,9 +342,6 @@ components:
             Gaps is true, with show-run, when it's about its gaps (a catch-up's
             end): show its window on its gaps.
           type: boolean
-        hook:
-          description: 'Hook is true when Routine names a hook: show the hook''s window.'
-          type: boolean
         notification:
           type: string
         routine:
@@ -331,7 +382,7 @@ components:
       type: object
     DismissOutput:
       additionalProperties: false
-      description: Dismissed is the output of `routines dismiss` and `hooks dismiss --json`.
+      description: Dismissed is the output of `routines dismiss --json`.
       properties:
         dismissed:
           description: Dismissed are the gaps it dismissed, oldest first.
@@ -341,9 +392,6 @@ components:
         gaps:
           description: Gaps is how many gaps it has left.
           type: integer
-        hook:
-          description: Hook is true when Routine names a hook.
-          type: boolean
         routine:
           type: string
       required:
@@ -407,18 +455,6 @@ components:
         - id
         - type
         - at
-      type: object
-    ExternalAppChange:
-      additionalProperties: false
-      description: ExternalAppChange is the output of `apps add/update/delete --json`.
-      properties:
-        app:
-          type: string
-        path:
-          type: string
-      required:
-        - app
-        - path
       type: object
     ExternalAppOpenOutput:
       additionalProperties: false
@@ -555,54 +591,20 @@ components:
         - name
         - summary
       type: object
-    HookChange:
-      additionalProperties: false
-      description: HookChange is the output of `hooks add/update/delete/pause/resume --json`.
-      properties:
-        enabled:
-          description: |-
-            Enabled is whether it runs on its events after the change (added
-            hooks start off; absent for deletes).
-          type: boolean
-        hook:
-          type: string
-        kind:
-          description: Kind is program for a program hook; absent for an LLM hook (llm).
-          enum:
-            - llm
-            - program
-          type: string
-        path:
-          type: string
-      required:
-        - hook
-        - path
-      type: object
     HookView:
       additionalProperties: false
       description: 'HookView is a routine or a hook: its file, settings, trust, what it depends on, and how it last went; a trust review adds what trusting it approves.'
       properties:
         actions:
-          description: 'Actions are what this core takes on it now (sign-in: `auth login <name>`).'
-          items:
-            enum:
-              - run
-              - dry-run
-              - stop
-              - turn-on
-              - pause
-              - resume
-              - logs
-              - report
-              - fire
-              - fire-dry-run
-              - sign-in
-              - catch-up
-              - dismiss
-              - edit
-              - delete
-            type: string
-          type: array
+          $ref: '#/components/schemas/Actions'
+          description: |-
+            Actions are what can be done to it now, each with its command: turn-on
+            while turning it on has something to do (it, or what it depends on,
+            isn't trusted, or it's off: a routine paused with a schedule), its
+            review first; pause or resume; run and dry-run on a schedule, fire
+            and fire-dry-run on events; sign-in for a program's secrets;
+            catch-up and dismiss for gaps. A remote's are those its core takes
+            from here.
         agentEffort:
           type: string
         agentModel:
@@ -809,13 +811,6 @@ components:
             trusted, and so is each app or stream it depends on (in a trust
             review, Also is empty); Untrusted says why not.
           type: boolean
-        turnOn:
-          description: |-
-            TurnOn is true while turning it on (`routines trust <name> --yes
-            --resume`, `hooks trust`) has something to do: it, its stream or an app
-            it depends on isn't trusted, or it's off (a routine: paused with a
-            schedule). Frontends offer Turn On… while it is.
-          type: boolean
         untrusted:
           type: string
         warnings:
@@ -900,9 +895,6 @@ components:
           description: |-
             Gaps is true when it's about a routine's or a hook's gaps (a
             catch-up's end): a click shows its screen on its gaps.
-          type: boolean
-        hook:
-          description: Hook is true when Routine names a hook, not a routine.
           type: boolean
         id:
           type: string
@@ -1037,9 +1029,6 @@ components:
           items:
             $ref: '#/components/schemas/LogFile'
           type: array
-        hook:
-          description: Hook is true for a hook's logs.
-          type: boolean
         name:
           description: Name is the routine's or hook's.
           type: string
@@ -1177,9 +1166,6 @@ components:
           description: |-
             Gaps is true when it's about a routine's or a hook's gaps (a
             catch-up's end): a click shows its screen on its gaps.
-          type: boolean
-        hook:
-          description: Hook is true when Routine names a hook, not a routine.
           type: boolean
         id:
           type: string
@@ -1508,22 +1494,6 @@ components:
         - label
         - state
       type: object
-    PluginApp:
-      additionalProperties: false
-      description: PluginApp is an app a plugin needs running, or turned off (off), while a run uses it; with tools, only for those tools.
-      properties:
-        name:
-          type: string
-        "off":
-          type: boolean
-        tools:
-          description: Tools, when set, are the only tools that need it.
-          items:
-            type: string
-          type: array
-      required:
-        - name
-      type: object
     PluginChange:
       additionalProperties: false
       description: PluginChange is the output of `plugins add/remove --json`.
@@ -1577,6 +1547,30 @@ components:
         - plugin
         - ok
       type: object
+    PluginDependency:
+      additionalProperties: false
+      description: 'PluginDependency is what a plugin depends on: an app it needs running, or turned off (off), while a run uses it, or a permission; with tools, only for those tools.'
+      properties:
+        app:
+          description: |-
+            App, or Permission, is what it depends on: an app by its name, or a
+            permission the OS must allow.
+          type: string
+        "off":
+          description: |-
+            TurnedOff is true for an app it needs turned off (held closed) while a
+            run uses it.
+          type: boolean
+        permission:
+          type: string
+        tools:
+          description: |-
+            Tools, when set, are the only tools that need it: a routine depends on
+            it only when it's allowed one of them.
+          items:
+            type: string
+          type: array
+      type: object
     PluginTool:
       additionalProperties: false
       description: PluginTool is one of a plugin's tools, as a routine would see it.
@@ -1621,12 +1615,14 @@ components:
             AccountOf is, for an account (a second sign-in of a plugin under a
             name of its own), the plugin it's an account of.
           type: string
-        apps:
+        dependencies:
           description: |-
-            Apps are the apps it needs running, or turned off (off) while a run
-            uses it; with tools, only routines allowed one of them need it.
+            Dependencies are what it declares it depends on, as it declares them:
+            the permissions the OS must allow it, and the apps it needs running or
+            turned off (off) while a run uses it; with tools, only routines allowed
+            one of them depend on it.
           items:
-            $ref: '#/components/schemas/PluginApp'
+            $ref: '#/components/schemas/PluginDependency'
           type: array
         description:
           type: string
@@ -1641,13 +1637,6 @@ components:
           type: string
         name:
           type: string
-        permissions:
-          description: |-
-            Permissions are what the OS must allow it before its tools can work,
-            as it declares them (routines that use it need them too).
-          items:
-            type: string
-          type: array
       required:
         - name
         - kind
@@ -1854,42 +1843,10 @@ components:
         - body
         - opened
       type: object
-    RoutineChange:
-      additionalProperties: false
-      description: RoutineChange is the output of `routines create/update/delete --json`.
-      properties:
-        enabled:
-          description: |-
-            Enabled is whether the routine runs on its schedule after the change
-            (created routines start disabled; absent for deletes).
-          type: boolean
-        hook:
-          description: Hook is true when the change is to a hook (paused or resumed by name).
-          type: boolean
-        kind:
-          description: Kind is program for a program; absent for an LLM routine (llm).
-          enum:
-            - llm
-            - program
-          type: string
-        path:
-          type: string
-        routine:
-          type: string
-      required:
-        - routine
-        - path
-      type: object
     RoutineCheck:
       additionalProperties: false
       description: RoutineCheck is one row of `routines check --json`.
       properties:
-        kind:
-          description: Kind is program for a program; absent for an LLM routine (llm).
-          enum:
-            - llm
-            - program
-          type: string
         ok:
           type: boolean
         problem:
@@ -1945,12 +1902,6 @@ components:
           type: string
         inputTokens:
           type: integer
-        kind:
-          description: Kind is program for a program; absent for an LLM routine (llm).
-          enum:
-            - llm
-            - program
-          type: string
         outcome:
           description: |-
             Outcome is the routine's own report when the run succeeded: done or
@@ -2014,9 +1965,6 @@ components:
             catch-up ran, or the start of a manual run. Its inputs (today, since) follow it.
           format: date-time
           type: string
-        hook:
-          description: Hook is true for a hook's run.
-          type: boolean
         id:
           description: ID is "<routine>/<started>", e.g. "standup/2026-11-19T092022".
           type: string
@@ -2099,13 +2047,6 @@ components:
             - attention
             - none
           type: string
-        hooks:
-          description: |-
-            Hooks are the hooks, as routines are: each with its last run, its
-            health and summary. A hook is never among Routines.
-          items:
-            $ref: '#/components/schemas/RunStatusEntry'
-          type: array
         pendingAcknowledgements:
           description: |-
             PendingAcknowledgements is how many notifications wait for me to
@@ -2130,6 +2071,10 @@ components:
             $ref: '#/components/schemas/RunStatusRemote'
           type: array
         routines:
+          description: |-
+            Routines are everything that runs, routines and hooks alike, by name:
+            each with its last run, its health and summary; one that listens to a
+            stream (a hook) has Stream.
           items:
             $ref: '#/components/schemas/RunStatusEntry'
           type: array
@@ -2235,9 +2180,9 @@ components:
           $ref: '#/components/schemas/RunStatusGap'
         problem:
           description: |-
-            Problem says why the routine can't be scheduled (e.g. its file doesn't
-            parse). It's current state, cleared as soon as the routine is fixed. A
-            hook's is its own: what's wrong with its stream is StreamProblem.
+            Problem says why it can't run (e.g. its file doesn't parse). It's
+            current state, cleared as soon as it's fixed. What's wrong with the
+            stream it listens to is StreamProblem.
           type: string
         running:
           description: |-
@@ -2246,7 +2191,7 @@ components:
           type: boolean
         stream:
           description: |-
-            Stream is the stream a hook listens to, and StreamProblem what's
+            Stream is the stream it listens to (a hook's), and StreamProblem what's
             wrong with it that keeps the hook from hearing its events (failing,
             untrusted, paused, a permission it needs), said about the stream
             ("keys is failing: …"): the same for every hook on it, so it's one
@@ -2335,13 +2280,10 @@ components:
             Gaps is true when it's about a routine's or a hook's gaps to catch
             up (attention): choosing it opens its screen on its gaps.
           type: boolean
-        hook:
-          description: Hook is true when Routine names a hook, not a routine.
-          type: boolean
         remote:
           type: string
         routine:
-          description: Routine it's about; empty for the scheduler itself.
+          description: Routine is the routine or hook it's about; empty for the scheduler itself.
           type: string
         run:
           description: Run is the run it's about (a history ID, as `runs show` takes), if any.
@@ -2518,9 +2460,6 @@ components:
         for:
           format: date-time
           type: string
-        hook:
-          description: Hook is true for a hook's run.
-          type: boolean
         id:
           type: string
         kind:
@@ -2758,11 +2697,6 @@ components:
           type: array
         done:
           type: boolean
-        hook:
-          description: |-
-            Hook is true when Subject is a hook (a turn-on step): turning it on
-            trusts it, and its stream when that isn't trusted (`hooks trust`).
-          type: boolean
         optional:
           description: |-
             Optional steps don't keep setup from being done: installing templates,
@@ -2811,7 +2745,9 @@ components:
             - app
           type: string
         subject:
-          description: Subject is the server or routine it's about (routine, sign-in, turn-on).
+          description: |-
+            Subject is the server, routine or hook it's about (routine, sign-in,
+            turn-on, app).
           type: string
         title:
           description: Title names the step ("Model backend", "Sign in to tracker").
@@ -2891,21 +2827,6 @@ components:
         - routine
         - outcome
       type: object
-    StreamChange:
-      additionalProperties: false
-      description: StreamChange is the output of `streams add/update/delete/pause/resume --json`.
-      properties:
-        enabled:
-          description: Enabled is whether it may run after the change (absent for deletes).
-          type: boolean
-        path:
-          type: string
-        stream:
-          type: string
-      required:
-        - stream
-        - path
-      type: object
     StreamEvent:
       additionalProperties: false
       description: StreamEvent is an event a stream declares, with the hooks that act on it.
@@ -2932,16 +2853,10 @@ components:
       description: 'StreamView is a stream: what it runs, its trust, the hooks listening, and how it last went.'
       properties:
         actions:
-          description: 'Actions are what this core takes on it now (sign-in: `auth login <name>`).'
-          items:
-            enum:
-              - turn-on
-              - pause
-              - resume
-              - sign-in
-              - delete
-            type: string
-          type: array
+          $ref: '#/components/schemas/Actions'
+          description: |-
+            Actions are what can be done to it now, each with its command (review,
+            turn-on while it isn't trusted, pause or resume, sign-in, delete).
         apps:
           description: |-
             Apps are the apps it needs running, or held closed (off) while it

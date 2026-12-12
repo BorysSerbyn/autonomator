@@ -29,7 +29,7 @@ func main() {
 	log.SetPrefix("autonomator-windows: ")
 	dir := flag.String("app", "", "the app's share folder, holding install.env (default: found beside this program)")
 	flag.Usage = func() {
-		fmt.Fprintln(flag.CommandLine.Output(), "usage: autonomator-windows [--app <folder>] setup|settings|routines|routine <name> [review|gaps|run <id>]|hooks|hook <name> [review|gaps|run <id>]|stream <name>|notifications|updates|template-updates")
+		fmt.Fprintln(flag.CommandLine.Output(), "usage: autonomator-windows [--app <folder>] setup|settings|routines|routine <name> [review|gaps|run <id>]|stream <name>|notifications|updates|template-updates")
 		flag.PrintDefaults()
 	}
 	flag.Parse()
@@ -54,12 +54,12 @@ func window(args []string) (tray.Window, error) {
 	}
 	w := tray.Window{Kind: tray.WindowKind(args[0])}
 	switch w.Kind {
-	case tray.SetupWindow, tray.SettingsWindow, tray.RoutinesWindow, tray.HooksWindow, tray.NotificationsWindow, tray.UpdatesWindow,
+	case tray.SetupWindow, tray.SettingsWindow, tray.RoutinesWindow, tray.NotificationsWindow, tray.UpdatesWindow,
 		tray.TemplateUpdatesWindow:
 		if len(args) == 1 {
 			return w, nil
 		}
-	case tray.RoutineWindow, tray.HookWindow, tray.StreamWindow:
+	case tray.RoutineWindow, tray.StreamWindow:
 		switch {
 		case len(args) == 3 && args[2] == "review" && w.Kind != tray.StreamWindow:
 			w.Review, args = true, args[:2]
@@ -69,7 +69,7 @@ func window(args []string) (tray.Window, error) {
 			w.Run, args = args[3], args[:2]
 		}
 		if len(args) == 2 && args[1] != "" {
-			w.Routine = args[1]
+			w.Name = args[1]
 			return w, nil
 		}
 		return w, fmt.Errorf("which %s?", w.Kind)

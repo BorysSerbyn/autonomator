@@ -14,14 +14,11 @@ func (a *App) memoryOwner(name string) error {
 	if name == memory.Global {
 		return nil
 	}
-	if h, err := a.FindHook(name); err == nil {
-		if h.action.memories() {
-			return nil
-		}
-		return fmt.Errorf("%s is a program hook: only prompts have memories", name)
+	x, err := a.Runnable(name)
+	if err != nil || x.action.memories() {
+		return err
 	}
-	_, _, err := a.Routine(name, "memories")
-	return err
+	return fmt.Errorf("%s is a program: only prompts have memories", name)
 }
 
 func (a *App) ListMemories(routine string) ([]memory.Memory, error) {
@@ -30,9 +27,7 @@ func (a *App) ListMemories(routine string) ([]memory.Memory, error) {
 		return nil, err
 	}
 	if routine != "" {
-		_, routineErr := a.Find(routine)
-		_, hookErr := a.FindHook(routine)
-		if routineErr == nil || hookErr == nil {
+		if _, err := a.Runnable(routine); err == nil {
 			if err := a.memoryOwner(routine); err != nil {
 				return nil, err
 			}

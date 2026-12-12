@@ -187,8 +187,8 @@ func TestGapsClosedForGoodAndZones(t *testing.T) {
 		}
 	}
 	ev := []occurrence.Observed{{ID: "42", Stream: "mail", At: at}}
-	save(Entry{Routine: "triage", Origin: "event", Hook: true, For: &at, StartedAt: at, Outcome: runstatus.OutcomeSuccess, Events: ev})
-	save(Entry{Routine: "triage", Origin: "event", Hook: true, For: &at, StartedAt: t0, Outcome: runstatus.OutcomeMissed, Events: ev})
+	save(Entry{Routine: "triage", Origin: "event", For: &at, StartedAt: at, Outcome: runstatus.OutcomeSuccess, Events: ev})
+	save(Entry{Routine: "triage", Origin: "event", For: &at, StartedAt: t0, Outcome: runstatus.OutcomeMissed, Events: ev})
 	if gaps, err := Gaps(dir, "triage", t0.AddDate(0, 0, -14), nil); err != nil || len(gaps) != 0 {
 		t.Fatalf("hook: %+v %v", gaps, err)
 	}
@@ -251,13 +251,13 @@ func TestGaps(t *testing.T) {
 		!gaps[1].At.Equal(day(-3)) || gaps[1].Outcome != runstatus.OutcomeNeedsReauth || gaps[1].Run == "" || gaps[2].Outcome != runstatus.OutcomeStopped {
 		t.Fatalf("gaps: %+v", gaps)
 	}
-	ev := Entry{Routine: "triage", Origin: "event", Hook: true, For: &t0, StartedAt: t0, Outcome: runstatus.OutcomeFailed,
+	ev := Entry{Routine: "triage", Origin: "event", For: &t0, StartedAt: t0, Outcome: runstatus.OutcomeFailed,
 		Events: []occurrence.Observed{{ID: "e1", Stream: "mail", At: t0}}}
 	if err := Save(dir, ev); err != nil {
 		t.Fatal(err)
 	}
 	old := day(-20)
-	if err := Save(dir, Entry{Routine: "triage", Origin: "event", Hook: true, For: &old, StartedAt: t0, Outcome: runstatus.OutcomeFailed,
+	if err := Save(dir, Entry{Routine: "triage", Origin: "event", For: &old, StartedAt: t0, Outcome: runstatus.OutcomeFailed,
 		Events: []occurrence.Observed{{ID: "e0", Stream: "mail", At: old}}}); err != nil {
 		t.Fatal(err)
 	}

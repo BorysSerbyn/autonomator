@@ -1,7 +1,6 @@
 package ui
 
 import (
-	"slices"
 	"strings"
 	"time"
 
@@ -16,13 +15,13 @@ import (
 )
 
 type Stream struct {
-	cli      cli.CLI
-	async    Async
-	name     string
-	now      func() time.Time
-	confirm  func(title, message, action string, yes func())
-	deleted  func()
-	openHook func(string)
+	cli         cli.CLI
+	async       Async
+	name        string
+	now         func() time.Time
+	confirm     func(title, message, action string, yes func())
+	deleted     func()
+	openRoutine func(string)
 
 	detail              *contract.StreamView
 	loadError           string
@@ -39,8 +38,8 @@ type Stream struct {
 	scroll *container.Scroll
 }
 
-func NewStream(c cli.CLI, win fyne.Window, async Async, name string, deleted func(), openHook func(string)) *Stream {
-	w := &Stream{cli: c, async: async, name: name, now: time.Now, deleted: deleted, openHook: openHook}
+func NewStream(c cli.CLI, win fyne.Window, async Async, name string, deleted func(), openRoutine func(string)) *Stream {
+	w := &Stream{cli: c, async: async, name: name, now: time.Now, deleted: deleted, openRoutine: openRoutine}
 	w.granter = newGranter(c, async, w.refresh, w.Load)
 	w.pending = newPendingAction(async, w.refresh)
 	w.confirm = confirmDialog(win)
@@ -49,8 +48,17 @@ func NewStream(c cli.CLI, win fyne.Window, async Async, name string, deleted fun
 	return w
 }
 
-func (w *Stream) can(action string) bool {
-	return w.detail != nil && slices.Contains(w.detail.Actions, action)
+func (w *Stream) actions() []contract.Action {
+	if w.detail == nil {
+		return nil
+	}
+	return w.detail.Actions
+}
+
+func (w *Stream) can(action string) bool { return cli.Can(w.actions(), action) }
+
+func (w *Stream) act(action string) func() error {
+	return func() error { return w.cli.Act(nil, w.actions(), action) }
 }
 
 func (w *Stream) Content() fyne.CanvasObject { return w.scroll }
@@ -66,7 +74,7 @@ func (w *Stream) Load() {
 				w.pending.settle()
 				w.granter.saw(d.Permissions)
 				w.watchPermissions()
-				if slices.Contains(d.Actions, "turn-on") && w.review == nil {
+				if cli.Can(d.Actions, "turn-on") && w.review == nil {
 					w.loadTrust()
 				}
 			}
@@ -76,7 +84,7 @@ func (w *Stream) Load() {
 }
 
 func (w *Stream) Update(s *contract.RunStatus) {
-	changed := !sameHooks(w.status, s)
+	changed := !sameListeners(w.name, w.status, s)
 	shown := shownChanged(w.status, s, w.now())
 	w.status = s
 	if shown {
@@ -98,13 +106,16 @@ func (w *Stream) watchPermissions() {
 	}, w.Load)
 }
 
-func sameHooks(a, b *contract.RunStatus) bool {
+func sameListeners(stream string, a, b *contract.RunStatus) bool {
 	shape := func(s *contract.RunStatus) string {
 		if s == nil {
 			return ""
 		}
 		var out []string
-		for _, h := range s.Hooks {
+		for _, h := range s.Routines {
+			if h.Stream != stream {
+				continue
+			}
 			id := ""
 			if h.LastRun != nil {
 				id = h.LastRun.ID + h.LastRun.Outcome
@@ -118,7 +129,8 @@ func sameHooks(a, b *contract.RunStatus) bool {
 
 func (w *Stream) loadTrust() {
 	w.async(func() func() {
-		review, err := w.cli.StreamTrustCheck(w.name)
+		var review contract.StreamView
+		err := w.cli.Act(&review, w.actions(), "review")
 		return func() {
 			if err != nil {
 				w.trustError = err.Error()
@@ -132,7 +144,7 @@ func (w *Stream) loadTrust() {
 
 func (w *Stream) trust() {
 	w.pending.run("trust", "Trusting…", func() bool { return w.detail != nil && w.detail.Trusted },
-		func() error { return w.cli.TrustStream(w.name) }, func(err error) {
+		w.act("turn-on"), func(err error) {
 			if err != nil {
 				w.trustError = err.Error()
 				return
@@ -146,7 +158,7 @@ func (w *Stream) signIn() {
 	w.signingIn = true
 	w.refresh()
 	w.async(func() func() {
-		err := w.cli.SignIn(w.name)
+		err := w.cli.SignInWith(w.actions())
 		return func() {
 			w.signingIn, w.signInError = false, ""
 			if err != nil {
@@ -178,14 +190,14 @@ func (w *Stream) setPaused(paused bool) {
 		action, label = "pause", "Pausing…"
 	}
 	w.control(action, label, func() bool { return w.detail != nil && w.detail.Enabled != paused },
-		func() error { return w.cli.SetStreamPaused(w.name, paused) }, w.Load)
+		w.act(action), w.Load)
 }
 
 func (w *Stream) askDelete() {
 	w.confirm("Delete "+w.name+"?",
 		"Its copy, settings, trust, secrets and state are deleted. The hooks listening to it stay, and hear nothing.", "Delete",
 		func() {
-			w.control("delete", "Deleting…", nil, func() error { return w.cli.DeleteStream(w.name) }, w.deleted)
+			w.control("delete", "Deleting…", nil, w.act("delete"), w.deleted)
 		})
 }
 
@@ -316,7 +328,7 @@ func (w *Stream) hooks() []fyne.CanvasObject {
 		rows = append(rows, divider(), padded(16, 16, 0, 0, container.NewCenter(quiet("No hook listens to it, so it doesn't run."))))
 	}
 	for _, name := range d.Hooks {
-		health, summary, running := standing(cli.HookEntry(w.status, name), "", "", false)
+		health, summary, running := standing(cli.RoutineEntry(w.status, name), "", "", false)
 		var trailing fyne.CanvasObject = container.NewHBox()
 		if summary != "" {
 			s := quiet(summary)
@@ -327,7 +339,7 @@ func (w *Stream) hooks() []fyne.CanvasObject {
 		}
 		n := name
 		row := container.NewBorder(nil, nil, healthDot(health, running, 10), trailing, widget.NewLabel(name))
-		link := newLinkRow(func() { w.openHook(n) }, row)
+		link := newLinkRow(func() { w.openRoutine(n) }, row)
 		link.copies = []copyItem{{"Copy Status", summary}}
 		rows = append(rows, divider(), link)
 	}
@@ -348,7 +360,7 @@ func (w *Stream) access() []fyne.CanvasObject {
 	objects := []fyne.CanvasObject{cardTitle("What it runs", state), divider()}
 	var signIn fyne.CanvasObject
 	if w.can("sign-in") {
-		signIn = signInRow(program, w.signingIn, w.signInError, w.signIn)
+		signIn = signInRow(w.signingIn, w.signInError, w.signIn)
 	}
 	if program != nil {
 		objects = append(objects, executableRows(*program, signIn, false)...)

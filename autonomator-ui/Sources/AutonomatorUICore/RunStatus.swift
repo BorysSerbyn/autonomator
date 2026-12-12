@@ -3,7 +3,9 @@ import Foundation
 public typealias RunStatus = Components.Schemas.RunStatus
 
 extension RunStatus {
-    public static let supportedSchemaVersion = 2
+    public func routine(_ name: String) -> Components.Schemas.RunStatusEntry? { routines.first { $0.name == name } }
+
+    public static let supportedSchemaVersion = 3
 
     public static func decode(_ data: Data) throws -> RunStatus {
         try CoreJSON.decoder().decode(RunStatus.self, from: data)
@@ -39,9 +41,8 @@ extension RunStatusReason {
         case notifications
         case setup
         case stream(String)
-        case hook(String, run: String?)
         case routine(String, run: String?)
-        case gaps(String, hook: Bool)
+        case gaps(String)
         case remotes
     }
 
@@ -50,9 +51,8 @@ extension RunStatusReason {
         if setup == true { return .setup }
         if let stream, !stream.isEmpty { return .stream(stream) }
         guard let routine, !routine.isEmpty else { return remote?.isEmpty == false ? .remotes : nil }
-        if gaps == true { return .gaps(routine, hook: hook == true) }
-        let run = run?.isEmpty == false ? run : nil
-        return hook == true ? .hook(routine, run: run) : .routine(routine, run: run)
+        if gaps == true { return .gaps(routine) }
+        return .routine(routine, run: run?.isEmpty == false ? run : nil)
     }
 
     public var isFailed: Bool { failed == true }

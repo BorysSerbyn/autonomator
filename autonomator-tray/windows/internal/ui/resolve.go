@@ -53,15 +53,16 @@ type resolve struct {
 	win        fyne.Window
 	async      Async
 	name       string
-	hook       bool
-	can        func(string) bool
+	actions    func() []contract.Action
 	resolved   func()
 	whenLoaded bool
 }
 
-func newResolve(c cli.CLI, win fyne.Window, async Async, name string, hook bool, can func(string) bool, resolved func()) *resolve {
-	return &resolve{cli: c, win: win, async: async, name: name, hook: hook, can: can, resolved: resolved}
+func newResolve(c cli.CLI, win fyne.Window, async Async, name string, actions func() []contract.Action, resolved func()) *resolve {
+	return &resolve{cli: c, win: win, async: async, name: name, actions: actions, resolved: resolved}
 }
+
+func (r *resolve) can(action string) bool { return cli.Can(r.actions(), action) }
 
 func (r *resolve) offered() bool { return r.can("catch-up") || r.can("dismiss") }
 
@@ -118,23 +119,20 @@ func (r *resolve) open() {
 func (r *resolve) catchUp() {
 	r.step("Catch up "+r.name, catchUpExplain, "Catch Up", "catch-up", widget.HighImportance,
 		func() ([]contract.RunStatusGap, int, error) {
-			plan, err := r.cli.CatchUp(r.name, r.hook, true)
+			var plan contract.CatchUpOutput
+			err := r.cli.Act(&plan, r.actions(), "catch-up", "--dry-run")
 			return plan.Gaps, plan.Left, err
 		},
-		func() error { _, err := r.cli.CatchUp(r.name, r.hook, false); return err })
+		func() error { return r.cli.Act(nil, r.actions(), "catch-up") })
 }
 
 func (r *resolve) dismiss() {
 	r.step("Dismiss missed occurrences of "+r.name, dismissExplain+" It can't be undone.", "Dismiss All", "dismiss", widget.DangerImportance,
 		func() ([]contract.RunStatusGap, int, error) {
-			if r.hook {
-				d, err := r.cli.Hook(r.name)
-				return d.GapList, 0, err
-			}
 			d, err := r.cli.Routine(r.name)
 			return d.GapList, 0, err
 		},
-		func() error { _, err := r.cli.DismissAll(r.name, r.hook); return err })
+		func() error { return r.cli.Act(nil, r.actions(), "dismiss", "--all") })
 }
 
 func (r *resolve) step(title, explain, verb, action string, importance widget.Importance, load func() ([]contract.RunStatusGap, int, error), run func() error) {

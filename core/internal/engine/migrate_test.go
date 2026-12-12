@@ -13,6 +13,7 @@ import (
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/installs"
 	"github.com/BorysSerbyn/autonomator/core/internal/programs"
 	"github.com/BorysSerbyn/autonomator/core/internal/routines"
+	"github.com/BorysSerbyn/autonomator/core/internal/runstatus"
 	"github.com/BorysSerbyn/autonomator/core/internal/trust"
 )
 
@@ -116,5 +117,28 @@ func TestTrustFromBothKeysIsKeptOnce(t *testing.T) {
 	}
 	if b, _ := os.ReadFile(a.Layout.Trust()); strings.Contains(string(b), `"routines"`) {
 		t.Errorf("the former key is still there: %s", b)
+	}
+}
+
+func TestHooksJoinTheRoutinesInRunStatus(t *testing.T) {
+	a := testApp(t)
+	status := `{"schemaVersion": 2, "routines": [{"name": "standup", "enabled": true}],
+		"hooks": [{"name": "open-meet", "enabled": true, "stream": "cal", "lastRun": {"id": "r1", "startedAt": "2026-12-01T09:00:00Z", "outcome": "failed"}}]}`
+	if err := os.WriteFile(a.Layout.RunStatus(), []byte(status), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(a.Layout.Red(), []byte(`["hook:open-meet", "routine:standup", "stream:cal"]`), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	a = a.asIfEarlier(t)
+	s, err := runstatus.Load(a.Layout.RunStatus())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if e := s.Entry("open-meet"); e.Stream != "cal" || e.LastRun == nil || e.LastRun.ID != "r1" || s.Entry("standup").Name == "" {
+		t.Errorf("run status: %+v", s.Routines)
+	}
+	if b, _ := os.ReadFile(a.Layout.Red()); !strings.Contains(string(b), `"routine:open-meet"`) || strings.Contains(string(b), "hook:") {
+		t.Errorf("red: %s", b)
 	}
 }

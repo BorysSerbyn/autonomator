@@ -17,8 +17,7 @@ The menu bar app (autonomator-ui, macOS) starts at login. On Linux the tray take
 - The version, then the status: "All good", or **why it's red**, one line per reason. While routines' notifications wait for you to acknowledge them, the first line is "Needs acknowledgement", with a yellow dot: click it for [[#Notifications]]. A run that failed, needs a sign-in, or was skipped or missed has a red dot before it. Hover a reason for the detail; click it to open its routine's (or hook's) screen on the run it's about, or, when nothing ran (it isn't trusted, say), on [[#Turning one on|its review]]. [[Guides/Troubleshooting|Troubleshooting]] lists the reasons and their fixes
 - **Finish Setup (N to do)…** while setup has steps left (it's the status line then): opens [[#Setup]], where what's left is done in turn, turning on each routine, program or hook that needs it one after another
 - **Manage Updates…**, on its own between separators: opens [[#Updates]]. Under it, "v4.0.0 available" when a newer release is out, or "Updating to v4.0.0…" while one installs (the app restarts when it's done)
-- **Routines ›**: **All Routines…**, then each routine with its status ("Next: tomorrow 09:20", "Paused", "Running since 09:20", "digest failed"); a running one's dot pulses. Click one to open it, on its review when it needs turning on. It lists at most 10, those running or with a problem first; "And N more…" opens the rest
-- **Hooks ›**, while there are hooks: **All Hooks…**, then each hook with its status ("Waiting for events", "Running since 09:30", "open-meet can't run"), at most 10 as Routines › lists them. Click one to open it, on its review when it needs turning on. Hooks never show under Routines ›
+- **Routines ›**: **All Routines…**, then each routine or hook with its status ("Next: tomorrow 09:20", "Waiting for events", "Paused", "Running since 09:20", "digest failed"); a running one's dot pulses. Click one to open it, on its review when it needs turning on. It lists at most 10, those running or with a problem first; "And N more…" opens the rest
 - **Notifications**, with how many wait for you to acknowledge ("Notifications (2)"): opens [[#Notifications]]
 - **Settings**, **Quit** (the scheduler stops too)
 
@@ -104,9 +103,9 @@ A screen opens in your terminal instead (`$TERMINAL`, else the first of `xdg-ter
 | Settings | `autono settings list --scope app` |
 | Routines | `autono routines list` |
 | A routine | `autono routines show <routine>` (on its review: `autono routines trust <routine> --resume`; on a run: `autono runs show <run>`) |
-| Hooks | `autono hooks list` |
+| Hooks | `autono routines list` |
 | Notifications | `autono notifications list` |
-| A hook | `autono hooks show <hook>` (on its review: `autono hooks trust <hook> --resume`; on a run: `autono runs show <run>`) |
+| A hook | `autono routines show <hook>` (on its review: `autono routines trust <hook> --resume`; on a run: `autono runs show <run>`) |
 | A stream | `autono streams show <stream>` |
 | Updates | `autono update --ask` |
 

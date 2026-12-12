@@ -7,6 +7,7 @@ import (
 	"io"
 	"os"
 	"os/exec"
+	"slices"
 	"strconv"
 	"strings"
 
@@ -74,24 +75,10 @@ func setupInteractive(cmd *cobra.Command, a *engine.App, backendOnly bool) error
 	if err != nil {
 		return err
 	}
+	ran := map[string]bool{}
 	for _, s := range steps.Steps {
-		if s.Done {
-			continue
-		}
-		switch s.Step {
-		case engine.StepRoutine:
-			fmt.Fprintf(w, "  %s: %s (`"+product.Command+" doctor` says how to fix it)\n", s.Title, s.Status)
-		case engine.StepSignIn:
-			if p.Confirm("  "+s.Status+". "+s.Ask, true) {
-				self("auth", "login", s.Subject)
-			}
-		case engine.StepUsage:
-			if p.Confirm("  "+s.Ask, true) {
-				self("usage", "statusline", "install")
-			}
-		case engine.StepTurnOn:
-			fmt.Fprintf(w, "  %s: %s\n", s.Title, s.Status)
-			self("routines", "trust", s.Subject, "--resume")
+		if !s.Done {
+			doStep(cmd, p, self, s, ran)
 		}
 	}
 
@@ -110,6 +97,41 @@ func setupInteractive(cmd *cobra.Command, a *engine.App, backendOnly bool) error
 		}
 	}
 	return nil
+}
+
+func doStep(cmd *cobra.Command, p *prompt, self func(...string), s engine.SetupStep, ran map[string]bool) {
+	var commands [][]string
+	for _, c := range s.Commands {
+		line, _, _ := strings.Cut(c, "#")
+		args := strings.Fields(strings.TrimPrefix(strings.TrimSpace(line), product.Command+" "))
+		if strings.Contains(line, "<") {
+			return
+		}
+		commands = append(commands, slices.DeleteFunc(args, func(a string) bool { return a == "--json" }))
+	}
+	fmt.Fprintf(cmd.OutOrStdout(), "  %s: %s\n", s.Title, s.Status)
+	asked := s.Auto || s.Ask == ""
+	for _, args := range commands {
+		if key := strings.Join(args, " "); !ran[key] {
+			if !asked && !readOnlyCommand(cmd.Root(), args) {
+				if !p.Confirm("  "+s.Ask, true) {
+					return
+				}
+				asked = true
+			}
+			ran[key] = true
+			self(args...)
+		}
+	}
+}
+
+func readOnlyCommand(root *cobra.Command, args []string) bool {
+	c, rest, err := root.Find(args)
+	if err != nil {
+		return false
+	}
+	flag := c.Annotations[annReadOnlyWith]
+	return isReadOnly(c) || flag != "" && slices.Contains(rest, "--"+flag)
 }
 
 func setupBackend(cmd *cobra.Command, a *engine.App, p *prompt, self func(...string)) error {

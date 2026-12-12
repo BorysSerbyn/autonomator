@@ -8,8 +8,6 @@ extension Components.Schemas.ProgramView {
     }
 
     public static let dryRunTrust = "Like a real run, a dry run needs it trusted."
-
-    public var needsSignIn: Bool { secrets.contains { !$0.stored } }
 }
 
 extension Components.Schemas.ProgramExecution {

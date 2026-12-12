@@ -17,7 +17,7 @@ func withLocal(t *testing.T, local Health) string {
 	path := filepath.Join(t.TempDir(), "run-status.json")
 	setups := map[string]Setup{}
 	if local != HealthNone {
-		setups["a"] = Setup{Enabled: true}
+		setups["a"] = Setup{Routine: Routine{Enabled: true}}
 	}
 	if err := Sync(path, setups, t0); err != nil {
 		t.Fatal(err)

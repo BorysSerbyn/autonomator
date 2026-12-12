@@ -18,6 +18,7 @@ import (
 	"github.com/BorysSerbyn/autonomator/core/internal/permissions"
 	"github.com/BorysSerbyn/autonomator/core/internal/settings"
 	"github.com/BorysSerbyn/autonomator/core/internal/yamlfile"
+	"github.com/BorysSerbyn/autonomator/core/pluginapi"
 )
 
 const DescriptionFile = "program.yaml"
@@ -27,23 +28,17 @@ var nameRE = regexp.MustCompile(`^[a-z0-9][a-z0-9-]*$`)
 var envRE = regexp.MustCompile(`^[A-Za-z_][A-Za-z0-9_]*$`)
 
 type Program struct {
-	Name        string
-	Dir, Path   string
-	Executable  string
-	Description string
-	Args        []string
-	Writes      bool
-	Secrets     []Secret
-	Permissions []string
-	Apps        []App
-	StopGrace   time.Duration
-	File        map[string]any
-	Source      string
-}
-
-type App struct {
-	Name string
-	Off  bool
+	Name         string
+	Dir, Path    string
+	Executable   string
+	Description  string
+	Args         []string
+	Writes       bool
+	Secrets      []Secret
+	Dependencies []pluginapi.Dependency
+	StopGrace    time.Duration
+	File         map[string]any
+	Source       string
 }
 
 type Secret struct {
@@ -205,12 +200,15 @@ func Build(name, file string, s Spec) (Program, error) {
 		return Program{}, err
 	}
 	p.Secrets = secrets
-	if p.Permissions, err = permissions.Check(file, s.Permissions); err != nil {
+	granted, err := permissions.Check(file, s.Permissions)
+	if err != nil {
 		return Program{}, err
 	}
-	if p.Apps, err = checkApps(file, s.Needs, s.Holds); err != nil {
+	apps, err := checkApps(file, s.Needs, s.Holds)
+	if err != nil {
 		return Program{}, err
 	}
+	p.Dependencies = append(pluginapi.Permissions(granted), apps...)
 	if p.StopGrace, err = stopGrace(file, s.StopGrace); err != nil {
 		return Program{}, err
 	}
@@ -228,27 +226,27 @@ func stopGrace(file, s string) (time.Duration, error) {
 	return d, nil
 }
 
-func checkApps(file string, needs, holds []string) ([]App, error) {
-	var out []App
+func checkApps(file string, needs, holds []string) ([]pluginapi.Dependency, error) {
+	var out []pluginapi.Dependency
 	for _, app := range append(appsOf(needs, false), appsOf(holds, true)...) {
-		key := map[bool]string{false: "needs", true: "holds"}[app.Off]
-		switch i := slices.IndexFunc(out, func(o App) bool { return o.Name == app.Name }); {
-		case !nameRE.MatchString(app.Name):
-			return nil, fmt.Errorf("%s: %s %q: an app's name is lowercase letters, digits and dashes", file, key, app.Name)
-		case i >= 0 && out[i].Off == app.Off:
-			return nil, fmt.Errorf("%s: %s %s twice", file, key, app.Name)
+		key := map[bool]string{false: "needs", true: "holds"}[app.TurnedOff]
+		switch i := slices.IndexFunc(out, func(o pluginapi.Dependency) bool { return o.App == app.App }); {
+		case !nameRE.MatchString(app.App):
+			return nil, fmt.Errorf("%s: %s %q: an app's name is lowercase letters, digits and dashes", file, key, app.App)
+		case i >= 0 && out[i].TurnedOff == app.TurnedOff:
+			return nil, fmt.Errorf("%s: %s %s twice", file, key, app.App)
 		case i >= 0:
-			return nil, fmt.Errorf("%s: both needs and holds %s: an app it holds closed can't be running for it", file, app.Name)
+			return nil, fmt.Errorf("%s: both needs and holds %s: an app it holds closed can't be running for it", file, app.App)
 		}
 		out = append(out, app)
 	}
 	return out, nil
 }
 
-func appsOf(names []string, off bool) []App {
-	out := make([]App, len(names))
+func appsOf(names []string, off bool) []pluginapi.Dependency {
+	out := make([]pluginapi.Dependency, len(names))
 	for i, n := range names {
-		out[i] = App{Name: n, Off: off}
+		out[i] = pluginapi.Dependency{App: n, TurnedOff: off}
 	}
 	return out
 }

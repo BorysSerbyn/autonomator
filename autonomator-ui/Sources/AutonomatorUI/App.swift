@@ -31,11 +31,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             openSettings: { [weak self] in self?.window?.show(.settings) },
             openRoutines: { [weak self] in self?.window?.show(.routines) },
             openRoutine: { [weak self] name, run in self?.window?.show(.routine(name), run: run, review: run == nil) },
-            openHooks: { [weak self] in self?.window?.show(.hooks) },
-            openHook: { [weak self] name, run in self?.window?.show(.hook(name), run: run, review: run == nil) },
             openNotifications: { [weak self] in self?.window?.show(.notifications) },
             openStream: { [weak self] name in self?.window?.show(.stream(name)) },
-            openGaps: { [weak self] name, hook in self?.window?.show(hook ? .hook(name) : .routine(name), gaps: true) },
+            openGaps: { [weak self] name in self?.window?.show(.routine(name), gaps: true) },
             openSetup: { [weak self] in self?.window?.show(.setup) })
         notifier.setUp(cli: cli) { [weak self] click in self?.show(click) }
         followStatus()
@@ -96,8 +94,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         if click.action == .open_hyphen_url, let link = click.url, let url = URL(string: link) {
             NSWorkspace.shared.open(url)
         } else if click.action == .show_hyphen_run, let routine = click.routine {
-            window?.show(
-                click.hook == true ? .hook(routine) : .routine(routine), run: click.run, gaps: click.gaps == true)
+            window?.show(.routine(routine), run: click.run, gaps: click.gaps == true)
         } else if click.action == .show_hyphen_stream, let stream = click.stream {
             window?.show(.stream(stream))
         } else if click.action == .show_hyphen_updates {
@@ -117,16 +114,14 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
     private func readRemoteRows() {
         guard let cli, status?.remotes?.isEmpty == false else {
-            indicator.remote = ([], [])
+            indicator.remote = []
             return
         }
         let revisions = status?.rowsRevisions
         Task {
-            let (routines, hooks) = await cli.background {
-                ((try? $0.routines().get()) ?? [], (try? $0.hooks().get()) ?? [])
-            }
+            let routines = await cli.background { (try? $0.routines().get()) ?? [] }
             guard revisions == status?.rowsRevisions else { return }
-            indicator.remote = (routines.filter(\.isRemote), hooks.filter(\.isRemote))
+            indicator.remote = routines.filter(\.isRemote)
         }
     }
 

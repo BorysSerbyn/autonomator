@@ -26,7 +26,7 @@ func TestRunNotification(t *testing.T) {
 	}
 	n, err := notifications.Get(files.Notifications(), id)
 	if err != nil || n.Kind != notifications.KindRun || !n.Waiting() || !n.Urgent ||
-		n.Routine != "scout" || n.Run != "scout/2026-11-23T090000" || n.Hook || n.Body != "in #team" {
+		n.Routine != "scout" || n.Run != "scout/2026-11-23T090000" || n.Body != "in #team" {
 		t.Fatalf("%+v %v", n, err)
 	}
 	s, _ := runstatus.Load(files.RunStatus())
@@ -49,7 +49,7 @@ func TestAHookRunsNotificationSaysHook(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if n, err := notifications.Get(a.Layout.Notifications(), id); err != nil || !n.Hook || n.Routine != "scout" {
+	if n, err := notifications.Get(a.Layout.Notifications(), id); err != nil || n.Routine != "scout" {
 		t.Fatalf("%+v %v", n, err)
 	}
 }

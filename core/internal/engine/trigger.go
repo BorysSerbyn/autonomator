@@ -1,7 +1,6 @@
 package engine
 
 import (
-	"errors"
 	"fmt"
 	"strings"
 	"time"
@@ -18,6 +17,8 @@ import (
 )
 
 type trigger interface {
+	noun() string
+	actions(as *Actions, name string)
 	config(vals settings.Values, key func(string) string) (occurrence.Trigger, error)
 	approval() *trust.Trigger
 	problems(a *App) (stopping, failing []problem.Problem)
@@ -34,7 +35,7 @@ type trigger interface {
 }
 
 type standing struct {
-	setup   runstatus.Setup
+	entry   runstatus.Routine
 	onClock bool
 	on      bool
 	hears   *hooks.On
@@ -53,6 +54,13 @@ type turnOnStep struct {
 }
 
 type onSchedule struct{}
+
+func (onSchedule) noun() string { return "routine" }
+
+func (onSchedule) actions(as *Actions, name string) {
+	as.add("run", "start", name)
+	as.add("dry-run", "start", name, "--dry-run")
+}
 
 func (onSchedule) stream() eventStream                                 { return theClock{} }
 func (onSchedule) approval() *trust.Trigger                            { return nil }
@@ -90,16 +98,16 @@ func (onSchedule) recall(_ *App, hook string, g runstatus.Gap) (occurrence.Actua
 }
 
 func (onSchedule) sample(_ *App, name string, _ occurrence.Observed) (occurrence.Actual, error) {
-	return occurrence.Actual{}, fmt.Errorf("%s isn't a hook", name)
+	return occurrence.Actual{}, fmt.Errorf("%s runs on its schedule, not on events: run it with `%s run %s`", name, product.Command, name)
 }
 
 func (onSchedule) standing(_ *App, x *Hook, rd Readiness, now time.Time) standing {
 	c, why := rd.Config, scheduleProblem(rd)
 	if why != "" && !rd.runs() {
 		waiting := rd.onlyTrust()
-		return standing{setup: runstatus.Setup{Enabled: true, Problem: why, TurnOn: waiting}, onClock: waiting}
+		return standing{entry: runstatus.Routine{Enabled: true, Problem: why, TurnOn: waiting}, onClock: waiting}
 	}
-	return standing{setup: runstatus.Setup{Enabled: c.Enabled, NextRunAt: c.Next(x.Name(), now), Problem: why}, onClock: true, on: c.Enabled}
+	return standing{entry: runstatus.Routine{Enabled: c.Enabled, NextRunAt: c.Next(x.Name(), now), Problem: why}, onClock: true, on: c.Enabled}
 }
 
 func scheduleProblem(rd Readiness) string {
@@ -163,7 +171,14 @@ func (t *onEvents) Source() string               { return t.h.Source }
 func (t *onEvents) Settings() []settings.Setting { return t.h.Settings(hookStore.Key(t.h.Name, "")) }
 func (t *onEvents) Store() *Store                { return hookStore }
 func (t *onEvents) rateLimited() bool            { return true }
-func (t *onEvents) stream() eventStream          { return Stream{t.h.On.Stream} }
+func (t *onEvents) noun() string                 { return "hook" }
+
+func (t *onEvents) actions(as *Actions, name string) {
+	as.add("fire", Routines.Name, "fire", name)
+	as.add("fire-dry-run", Routines.Name, "fire", name, "--dry-run")
+}
+
+func (t *onEvents) stream() eventStream { return Stream{t.h.On.Stream} }
 
 func (t *onEvents) approval() *trust.Trigger {
 	return &trust.Trigger{Stream: t.h.On.Stream, Type: t.h.On.Type, Batch: t.h.Batch}
@@ -187,7 +202,7 @@ func (t *onEvents) config(vals settings.Values, key func(string) string) (occurr
 func (t *onEvents) events(occ occurrence.Actual) ([]occurrence.Observed, error) {
 	evs := occ.Observed()
 	if len(evs) == 0 {
-		return nil, errors.New("a hook runs for an event, and this run has none")
+		return nil, fmt.Errorf("%s is a hook: it runs for an event, and this run has none (try it with one: `%s routines fire %s --event <file>`)", occ.Hook(), product.Command, occ.Hook())
 	}
 	return evs, nil
 }
@@ -207,7 +222,7 @@ func (t *onEvents) problems(a *App) (stopping, failing []problem.Problem) {
 	if err := a.CheckOn(t.h.On); err != nil {
 		found, _ := a.FindStream(t.h.On.Stream)
 		return []problem.Problem{{What: fmt.Sprintf("it listens for %s, which its stream %s doesn't print (it declares %s)", t.h.On.Type, t.h.On.Stream, declaredText(found)),
-			Fix: "edit on.type in its file to one of them and `" + product.Command + " hooks update " + t.h.Name + " --from <file>`"}}, nil
+			Fix: "edit on.type in its file to one of them and `" + product.Command + " routines update " + t.h.Name + " --from <file>`"}}, nil
 	}
 	return t.stream().problems(a)
 }
@@ -215,10 +230,10 @@ func (t *onEvents) problems(a *App) (stopping, failing []problem.Problem) {
 func (t *onEvents) dependencies() Dependencies { return Dependencies{{Stream{t.h.On.Stream}, false}} }
 
 func (t *onEvents) standing(_ *App, x *Hook, rd Readiness, _ time.Time) standing {
-	s := standing{setup: runstatus.Setup{Hook: true, Enabled: rd.Config.Enabled, Stream: t.h.On.Stream}}
+	s := standing{entry: runstatus.Routine{Enabled: rd.Config.Enabled, Stream: t.h.On.Stream}}
 	switch {
 	case rd.ConfigErr != nil:
-		s.setup.Enabled, s.setup.Problem = true, rd.ConfigErr.Error()
+		s.entry.Enabled, s.entry.Problem = true, rd.ConfigErr.Error()
 		return s
 	case rd.Config.Enabled:
 		var own, stream []string
@@ -229,8 +244,8 @@ func (t *onEvents) standing(_ *App, x *Hook, rd Readiness, _ time.Time) standing
 				own = append(own, p.Text())
 			}
 		}
-		s.setup.Problem, s.setup.StreamProblem = strings.Join(own, "; "), strings.Join(stream, "; ")
-		s.setup.TurnOn = rd.onlyTrust()
+		s.entry.Problem, s.entry.StreamProblem = strings.Join(own, "; "), strings.Join(stream, "; ")
+		s.entry.TurnOn = rd.onlyTrust()
 	}
 	s.onClock, s.on = true, rd.Config.Enabled
 	if rd.Config.Enabled && rd.runs() {
@@ -263,8 +278,8 @@ func (t *onEvents) turnOn(a *App, x *Hook, rd Readiness) turnOnPlan {
 		out.step = &turnOnStep{status: problem.Capitalize(strings.Join(why, "; ")),
 			ask: "Trust " + name + " (and what it depends on, if it isn't trusted) to run when its events come?",
 			commands: []string{
-				product.Command + " hooks trust " + name + " --check --json   # show me what it acts on and can reach before asking",
-				product.Command + " hooks trust " + name + " --yes --resume",
+				product.Command + " routines trust " + name + " --check --json   # show me what it acts on and can reach before asking",
+				product.Command + " routines trust " + name + " --yes --resume",
 			}}
 	}
 	return out

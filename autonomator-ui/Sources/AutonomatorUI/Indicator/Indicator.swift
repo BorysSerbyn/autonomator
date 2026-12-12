@@ -11,14 +11,12 @@ final class Indicator: NSObject, NSMenuDelegate {
     private let openSettings: () -> Void
     private let openRoutines: () -> Void
     private let openRoutine: (String, String?) -> Void
-    private let openHooks: () -> Void
     private let openNotifications: () -> Void
-    private let openHook: (String, String?) -> Void
     private let openStream: (String) -> Void
-    private let openGaps: (String, Bool) -> Void
+    private let openGaps: (String) -> Void
     private let openSetup: () -> Void
     private var status: RunStatus?
-    var remote: (routines: [HookView], hooks: [HookView]) = ([], [])
+    var remote: [HookView] = []
 
     private static let iconSize = NSSize(width: 18, height: 18)
     private static let pulseKey = "pulse"
@@ -27,17 +25,14 @@ final class Indicator: NSObject, NSMenuDelegate {
         updates: Updates, quit: @escaping () -> Void, openSettings: @escaping () -> Void,
         openRoutines: @escaping () -> Void,
         openRoutine: @escaping (String, String?) -> Void,
-        openHooks: @escaping () -> Void, openHook: @escaping (String, String?) -> Void,
         openNotifications: @escaping () -> Void,
-        openStream: @escaping (String) -> Void, openGaps: @escaping (String, Bool) -> Void,
+        openStream: @escaping (String) -> Void, openGaps: @escaping (String) -> Void,
         openSetup: @escaping () -> Void
     ) {
         self.openGaps = openGaps
         self.openSetup = openSetup
         self.openStream = openStream
-        self.openHooks = openHooks
         self.openNotifications = openNotifications
-        self.openHook = openHook
         self.updates = updates
         self.quit = quit
         self.openSettings = openSettings
@@ -67,7 +62,6 @@ final class Indicator: NSObject, NSMenuDelegate {
         menu.addItem(updates.makeMenuItem())
         menu.addItem(.separator())
         menu.addItem(routinesItem())
-        if let hooks = hooksItem() { menu.addItem(hooks) }
         let notifications = NSMenuItem(
             title: SidebarSection.notifications.menuTitle(for: status), action: #selector(notificationsChosen),
             keyEquivalent: "")
@@ -92,7 +86,7 @@ final class Indicator: NSObject, NSMenuDelegate {
 
     private func routinesItem() -> NSMenuItem {
         let submenu = rowsMenu("Routines", all: #selector(routinesChosen))
-        let rows = MenuRow.list(mine: status?.routines ?? [], theirs: remote.routines)
+        let rows = MenuRow.list(mine: status?.routines ?? [], theirs: remote)
         if rows.rows.isEmpty {
             let none = status == nil ? "Not responding" : "No routines"
             submenu.addItem(textItem(MenuTextView(text: none, lines: 1, dimmed: true)))
@@ -104,22 +98,6 @@ final class Indicator: NSObject, NSMenuDelegate {
     }
 
     @objc private func routinesChosen() { openRoutines() }
-
-    private func hooksItem() -> NSMenuItem? {
-        let rows = MenuRow.list(mine: status?.hooks ?? [], theirs: remote.hooks)
-        guard !rows.rows.isEmpty else { return nil }
-        let submenu = rowsMenu("Hooks", all: #selector(hooksChosen))
-        addRows(rows, to: submenu, action: #selector(hookChosen(_:)), all: #selector(hooksChosen)) {
-            [weak self] in self?.openHook($0, nil)
-        }
-        return item(submenu)
-    }
-
-    @objc private func hooksChosen() { openHooks() }
-
-    @objc private func hookChosen(_ item: NSMenuItem) {
-        if let name = item.representedObject as? String { openHook(name, nil) }
-    }
 
     @objc private func routineChosen(_ item: NSMenuItem) {
         if let name = item.representedObject as? String { openRoutine(name, nil) }
@@ -184,9 +162,8 @@ final class Indicator: NSObject, NSMenuDelegate {
         case .notifications: click = { [weak self] in self?.openNotifications() }
         case .setup: click = { [weak self] in self?.openSetup() }
         case .stream(let stream): click = { [weak self] in self?.openStream(stream) }
-        case .hook(let hook, let run): click = { [weak self] in self?.openHook(hook, run) }
         case .routine(let routine, let run): click = { [weak self] in self?.openRoutine(routine, run) }
-        case .gaps(let name, let hook): click = { [weak self] in self?.openGaps(name, hook) }
+        case .gaps(let name): click = { [weak self] in self?.openGaps(name) }
         case .remotes: click = { [weak self] in self?.openSettings() }
         case nil: break
         }

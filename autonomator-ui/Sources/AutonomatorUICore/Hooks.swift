@@ -21,15 +21,11 @@ extension Components.Schemas.StreamEvent {
 }
 
 extension HookView {
-    public var isProgram: Bool { kind == .program }
-    public var trigger: Components.Schemas.On { on ?? .init(stream: "") }
     public var appsTrustedToo: [Components.Schemas.AppView] { (apps ?? []).filter { $0.trustedToo == true } }
     public var confirmTitle: String { trusted ? "Turn On" : "Trust and Turn On" }
 }
 
 public enum HookWords {
-    public static func kind(program: Bool) -> String { program ? "Program" : "Prompt" }
-
     public static func staleness(_ staleness: String) -> String {
         "Events older than \(staleness) are dropped."
     }
@@ -61,8 +57,6 @@ public enum HookWords {
 
     public static let deleteStream =
         "Its copy, settings, trust, secrets and state are deleted. The hooks listening to it stay, and hear nothing."
-
-    public static let deleteHook = "Its copy, settings, trust and secrets are deleted. Its run history is kept."
 }
 
 extension StreamView {
@@ -72,8 +66,6 @@ extension StreamView {
         guard let hint, let first = hint.first else { return nil }
         return first.uppercased() + hint.dropFirst() + (hint.hasSuffix(".") ? "" : ".")
     }
-
-    public var needsSignIn: Bool { program?.secrets.contains { !$0.stored } == true }
 }
 
 public enum StreamWords {
@@ -96,71 +88,12 @@ extension Components.Schemas.Event {
     }
 }
 
-extension RunStatus {
-    public func hook(_ name: String) -> Components.Schemas.RunStatusEntry? {
-        hooks?.first { $0.name == name }
-    }
-}
-
 extension CLI {
-
-    public func hooks() -> Result<[HookView], Failure> {
-        call([HookView].self, ["hooks", "list"])
-    }
-
-    public func hook(_ name: String) -> Result<HookView, Failure> {
-        call(HookView.self, ["hooks", "show", name])
-    }
-
-    public func hookTrustCheck(_ name: String) -> Result<HookView, Failure> {
-        call(HookView.self, ["hooks", "trust", name, "--check"])
-    }
-
-    public func trustHook(_ name: String, turnOn: Bool) -> Result<HookView, Failure> {
-        call(HookView.self, ["hooks", "trust", name, "--yes"] + (turnOn ? ["--resume"] : []))
-    }
-
-    public func setHookPaused(_ name: String, _ paused: Bool) -> Result<Components.Schemas.HookChange, Failure> {
-        call(Components.Schemas.HookChange.self, ["hooks", paused ? "pause" : "resume", name])
-    }
-
-    public func deleteHook(_ name: String) -> Result<Components.Schemas.HookChange, Failure> {
-        call(Components.Schemas.HookChange.self, ["hooks", "delete", name])
-    }
-
-    public func fireHook(_ name: String, event: String, dryRun: Bool) -> Result<Components.Schemas.RunOutput, Failure> {
-        let output = exec(
-            ["hooks", "fire", name, "--event-json", event] + (dryRun ? ["--dry-run"] : []) + ["--json"],
-            timeout: .infinity)
-        guard output.ok else { return .failure(output.failure) }
-        do {
-            return .success(try CoreJSON.decoder().decode(Components.Schemas.RunOutput.self, from: output.stdout))
-        } catch {
-            return .failure(Failure(message: "\(AppInfo.command) answered something unexpected: \(error)"))
-        }
-    }
-
     public func streams() -> Result<[StreamView], Failure> {
         call([StreamView].self, ["streams", "list"])
     }
 
     public func stream(_ name: String) -> Result<StreamView, Failure> {
         call(StreamView.self, ["streams", "show", name])
-    }
-
-    public func streamTrustCheck(_ name: String) -> Result<StreamView, Failure> {
-        call(StreamView.self, ["streams", "trust", name, "--check"])
-    }
-
-    public func trustStream(_ name: String) -> Result<StreamView, Failure> {
-        call(StreamView.self, ["streams", "trust", name, "--yes"])
-    }
-
-    public func setStreamPaused(_ name: String, _ paused: Bool) -> Result<Components.Schemas.StreamChange, Failure> {
-        call(Components.Schemas.StreamChange.self, ["streams", paused ? "pause" : "resume", name])
-    }
-
-    public func deleteStream(_ name: String) -> Result<Components.Schemas.StreamChange, Failure> {
-        call(Components.Schemas.StreamChange.self, ["streams", "delete", name])
     }
 }

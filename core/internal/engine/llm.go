@@ -91,18 +91,6 @@ func (a *App) checkTools(ctx context.Context, l *llmRoutine) (warning string, er
 	return "", nil
 }
 
-func (a *App) Routine(name, what string) (routines.Routine, *routines.Set, error) {
-	x, err := a.Find(name)
-	if err != nil {
-		return routines.Routine{}, nil, err
-	}
-	r, set := x.action.prompt()
-	if r == nil {
-		return routines.Routine{}, nil, fmt.Errorf("%s is a program: only LLM routines have %s", name, what)
-	}
-	return *r, set, nil
-}
-
 func init() {
 	llmStore.load = func(l Layout) ([]Installation, []Broken, error) {
 		set, err := routines.Load(l.Routines())

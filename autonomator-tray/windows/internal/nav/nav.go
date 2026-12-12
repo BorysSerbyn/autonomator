@@ -9,14 +9,14 @@ import (
 )
 
 var Sections = []tray.WindowKind{
-	tray.RoutinesWindow, tray.HooksWindow, tray.NotificationsWindow,
+	tray.RoutinesWindow, tray.NotificationsWindow,
 	tray.SetupWindow, tray.SettingsWindow, tray.UpdatesWindow,
 }
 
-var Groups = [][]tray.WindowKind{Sections[:3], Sections[3:]}
+var Groups = [][]tray.WindowKind{Sections[:2], Sections[2:]}
 
 var titles = map[tray.WindowKind]string{
-	tray.RoutinesWindow: "Routines", tray.HooksWindow: "Hooks", tray.NotificationsWindow: "Notifications",
+	tray.RoutinesWindow: "Routines", tray.NotificationsWindow: "Notifications",
 	tray.SetupWindow: "Setup", tray.SettingsWindow: "Settings", tray.UpdatesWindow: "Updates",
 	tray.TemplateUpdatesWindow: "Template Updates",
 }
@@ -57,14 +57,11 @@ type Destination struct {
 	Name string
 }
 
-func Of(w tray.Window) Destination { return Destination{Kind: w.Kind, Name: w.Routine} }
+func Of(w tray.Window) Destination { return Destination{Kind: w.Kind, Name: w.Name} }
 
 func (d Destination) Home() tray.WindowKind {
-	switch d.Kind {
-	case tray.RoutineWindow:
+	if d.Kind == tray.RoutineWindow || d.Kind == tray.StreamWindow {
 		return tray.RoutinesWindow
-	case tray.HookWindow, tray.StreamWindow:
-		return tray.HooksWindow
 	}
 	return d.Kind
 }

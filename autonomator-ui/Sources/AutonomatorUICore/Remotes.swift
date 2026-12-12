@@ -14,15 +14,6 @@ extension RemoteRow {
     public var doneOnRemote: String { "Done on \(remote ?? "")" }
 }
 
-public protocol Actionable: RemoteRow {
-    var actionNames: [String] { get }
-}
-
-extension Actionable {
-    public func can(_ action: String) -> Bool { actionNames.contains(action) }
-    public func offers(tab: String) -> Bool { !["Memories", "Settings"].contains(tab) || can("edit") }
-}
-
 public protocol ActionRow: Actionable {
     var name: String { get }
     var healthName: String? { get }
@@ -70,14 +61,11 @@ public struct MenuRow: Equatable, Sendable {
 }
 
 extension HookView: ActionRow {
-    public var actionNames: [String] { actions?.map(\.rawValue) ?? [] }
     public var healthName: String? { health?.rawValue }
     public var summaryText: String? { summary }
 }
 
-extension StreamView: Actionable {
-    public var actionNames: [String] { actions?.map(\.rawValue) ?? [] }
-}
+extension StreamView: Actionable {}
 
 extension HookView: RemoteRow {
     public var remoteStateName: String? { remoteState?.rawValue }

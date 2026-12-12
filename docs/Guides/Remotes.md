@@ -71,7 +71,7 @@ autono routines list --remote homelab     # only homelab's (--local: only yours)
 autono run homelab:daily-report --dry-run
 autono stop homelab:daily-report
 autono routines pause homelab:daily-report
-autono hooks fire homelab:new-mail --event sample.json --dry-run
+autono routines fire homelab:new-mail --event sample.json --dry-run
 autono runs homelab:daily-report          # its runs, asked of the remote
 autono routines logs homelab:daily-report
 ```

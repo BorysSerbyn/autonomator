@@ -4,42 +4,11 @@ import Foundation
 public typealias LogsOutput = Components.Schemas.LogsOutput
 public typealias ReportOutput = Components.Schemas.ReportOutput
 
-extension CLI {
-
-    public static func logsArguments(_ name: String, kind: TurnOn.Kind) -> [String] {
-        [kind.group, "logs", name]
-    }
-
-    public static func reportArguments(
-        _ name: String, kind: TurnOn.Kind, title: String, description: String, includeLogs: Bool, dryRun: Bool
-    ) -> [String] {
-        [kind.group, "report", name, "--title=\(title)", "--description=\(description)"]
-            + (includeLogs ? ["--include-logs"] : []) + (dryRun ? ["--dry-run"] : [])
-    }
-
-    public func exportLogs(_ name: String, kind: TurnOn.Kind) -> Result<LogsOutput, Failure> {
-        call(LogsOutput.self, Self.logsArguments(name, kind: kind))
-    }
-
-    public func report(
-        _ name: String, kind: TurnOn.Kind, title: String, description: String, includeLogs: Bool, dryRun: Bool
-    ) -> Result<ReportOutput, Failure> {
-        call(
-            ReportOutput.self,
-            Self.reportArguments(
-                name, kind: kind, title: title, description: description, includeLogs: includeLogs, dryRun: dryRun))
-    }
-}
-
-extension TurnOn.Kind {
-    var group: String { self == .hook ? "hooks" : "routines" }
-}
-
 @MainActor
 public final class BugReport: ObservableObject {
     public let name: String
-    public let kind: TurnOn.Kind
     let cli: CLI
+    public var view: () -> HookView? = { nil }
     public var reveal: (URL) -> Void = { _ in }
 
     @Published public private(set) var exporting = false
@@ -56,16 +25,16 @@ public final class BugReport: ObservableObject {
     @Published public private(set) var logsToDrag: String?
     @Published public private(set) var unopened: URL?
 
-    public init(name: String, kind: TurnOn.Kind, cli: CLI) {
+    public init(name: String, cli: CLI) {
         self.name = name
-        self.kind = kind
         self.cli = cli
     }
 
     public func exportLogs() async {
         exporting = true
         exportError = nil
-        let result = await cli.background { [name, kind] in $0.exportLogs(name, kind: kind) }
+        let logs = view()?.action("logs")
+        let result = await cli.background { $0.take(LogsOutput.self, logs) }
         exporting = false
         switch result {
         case .success(let logs): reveal(URL(filePath: logs.path))
@@ -83,9 +52,7 @@ public final class BugReport: ObservableObject {
 
     public func load() async {
         loadError = nil
-        let result = await cli.background { [name, kind] in
-            $0.report(name, kind: kind, title: "", description: "", includeLogs: false, dryRun: true)
-        }
+        let result = await report(title: "", description: "", includeLogs: false, dryRun: true)
         switch result {
         case .success(let report): repo = report.repo
         case .failure(let failure): loadError = failure.message
@@ -95,11 +62,7 @@ public final class BugReport: ObservableObject {
     public func open() async {
         working = true
         error = nil
-        let result = await cli.background {
-            [name, kind, title, description, includeLogs] in
-            $0.report(
-                name, kind: kind, title: title, description: description, includeLogs: includeLogs, dryRun: false)
-        }
+        let result = await report(title: title, description: description, includeLogs: includeLogs, dryRun: false)
         working = false
         switch result {
         case .success(let report):
@@ -110,6 +73,16 @@ public final class BugReport: ObservableObject {
         case .failure(let failure):
             error = failure.message
         }
+    }
+
+    private func report(title: String, description: String, includeLogs: Bool, dryRun: Bool) async -> Result<
+        ReportOutput, CLI.Failure
+    > {
+        let report = view()?.action("report")
+        let arguments =
+            ["--title=\(title)", "--description=\(description)"] + (includeLogs ? ["--include-logs"] : [])
+            + (dryRun ? ["--dry-run"] : [])
+        return await cli.background { $0.take(ReportOutput.self, report, arguments) }
     }
 
     public func finish() {

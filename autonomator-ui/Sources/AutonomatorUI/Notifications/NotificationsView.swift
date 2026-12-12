@@ -182,7 +182,7 @@ struct NotificationRow: View {
 
     static func symbol(_ note: CoreNotification) -> String {
         if note.source == .system { return SidebarSection.settings.systemImage }
-        return note.hook == true ? SidebarSection.hooks.systemImage : SidebarSection.routines.systemImage
+        return SidebarSection.routines.systemImage
     }
 
     private static let iconSize: CGFloat = 26
