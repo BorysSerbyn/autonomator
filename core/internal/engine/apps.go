@@ -14,6 +14,7 @@ import (
 
 	"github.com/BorysSerbyn/autonomator/core/internal/apps"
 	"github.com/BorysSerbyn/autonomator/core/internal/filelock"
+	"github.com/BorysSerbyn/autonomator/core/internal/programs"
 	"github.com/BorysSerbyn/autonomator/core/internal/templates"
 	"github.com/BorysSerbyn/autonomator/core/pluginapi"
 )
@@ -64,7 +65,7 @@ func (a *App) neededApps() ([]neededApp, error) {
 		x := StreamInstallation(w)
 		enabled, _ := a.Enabled(x)
 		why, _, err := a.TrustProblem(x)
-		use(dependenciesOf(w.Program, Source{SourceStream, w.Name}), w.Name, heard[w.Name] && enabled && err == nil && why == "")
+		use(dependenciesOf(w.Program, DependentView{programs.KindStream, w.Name}), w.Name, heard[w.Name] && enabled && err == nil && why == "")
 	}
 	out := make([]neededApp, 0, len(byName))
 	for _, n := range byName {
@@ -236,6 +237,6 @@ func (a *App) installBuiltinApps(ctx context.Context) {
 	}
 }
 
-func (a *App) builtinPlugin(s Source) bool {
-	return s.Kind == SourcePlugin && slices.ContainsFunc(a.builtin, func(p pluginapi.Plugin) bool { return p.Name == s.Name })
+func (a *App) builtinPlugin(s DependentView) bool {
+	return s.Kind == pluginKind && slices.ContainsFunc(a.builtin, func(p pluginapi.Plugin) bool { return p.Name == s.Name })
 }

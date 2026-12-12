@@ -1653,3 +1653,15 @@ A dry run takes no holds and runs no stop script; it still waits for and opens t
 - **Dry runs holding apps**: an untrusted routine's try could quit an app
 - **Holding apps for streams**: a stream runs for as long as hooks listen, which would hold an app closed indefinitely
 
+
+## Decision: a dependency is what's depended on; a run meets its dependencies first
+Permissions, sign-ins and a hook's stream were each checked their own way: permissions as needs merged by who declared them (`Source`), sign-ins as names an action reaches, the stream as a chain in its trigger, a program's secrets once more in its live checks. Each is now an `engine.Dependency` with a name and an `Unmet` problem, and whatever depends on things (`engine.Dependent`: every installation and hook) lists them. A plugin's or stream's dependencies are its dependent's too, reached through it (`through`), so one problem names everything that shares it ("its plugin a and its stream b need …") and is checked once. Readiness, the health reset and the review read the same list, and a run meets its action's before it waits for anything else (`meet`, in its turn after its routine lock), so it fails with the fix rather than midway. What declared one is a `DependentView` (kind and name), as `by` in JSON.
+
+Only a problem a run can't even try takes a routine off the clock or keeps a hook from listening. A missing sign-in's problem carries the outcome its run would end with (`needs-reauth`), and a secret that can't be read `failed`: they're shown in status, `doctor` and the review (status goes red before the run fails), and the routine keeps its schedule, its runs recording the outcome as before. Sign-ins are looked up once per load of the app (`App.signIns`), as each pass and command loads it afresh.
+
+The health reset records each installation's unmet dependencies by their problem texts (`unmet` in `permissions.json`) rather than permission states, so a sign-in made or lost resets health as a permission does. The former `needs` is ignored, so the first check after updating resets nothing.
+
+### Rejected
+- **A kind field on dependencies**, or a source per dependency: what a dependency is is its type, and who reached it is the wrapper around it
+- **Taking a routine with a missing sign-in off the clock**: its runs already record `needs-reauth`, which is how it's found and fixed; skipping them would hide it from history
+- **Keeping permission states in the health record**: a second record of the same changes, and sign-ins left out

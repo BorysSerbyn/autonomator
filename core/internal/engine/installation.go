@@ -35,36 +35,8 @@ type file interface {
 type Installation interface {
 	file
 	approval(a *App) (trust.Approval, error)
-	needs(a *App) []need
+	Dependencies(a *App) []Dependency
 	secrets() []programs.Secret
-}
-
-const (
-	SourcePlugin = "plugin"
-	SourceStream = programs.KindStream
-)
-
-type Source struct {
-	Kind string `json:"kind" jsonschema:"enum=plugin,enum=program,enum=hook,enum=stream"`
-	Name string `json:"name"`
-}
-
-func (s *Source) UnmarshalJSON(b []byte) error {
-	type plain Source
-	return former.Unmarshal(b, (*plain)(s))
-}
-
-type need struct {
-	permission string
-	by         Source
-}
-
-func needsOf(perms []string, by Source) []need {
-	out := make([]need, len(perms))
-	for i, p := range perms {
-		out[i] = need{p, by}
-	}
-	return out
 }
 
 const (

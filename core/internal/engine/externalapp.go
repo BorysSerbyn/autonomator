@@ -21,14 +21,14 @@ import (
 
 type externalApp struct{ d apps.ExternalApp }
 
-func (x *externalApp) Name() string                 { return x.d.Name }
-func (x *externalApp) Path() string                 { return x.d.Path }
-func (x *externalApp) Description() string          { return x.d.Description }
-func (x *externalApp) Source() string               { return x.d.Source }
-func (x *externalApp) Settings() []settings.Setting { return nil }
-func (x *externalApp) Store() *Store                { return externalAppStore }
-func (x *externalApp) secrets() []programs.Secret   { return nil }
-func (x *externalApp) needs(*App) []need            { return nil }
+func (x *externalApp) Name() string                   { return x.d.Name }
+func (x *externalApp) Path() string                   { return x.d.Path }
+func (x *externalApp) Description() string            { return x.d.Description }
+func (x *externalApp) Source() string                 { return x.d.Source }
+func (x *externalApp) Settings() []settings.Setting   { return nil }
+func (x *externalApp) Store() *Store                  { return externalAppStore }
+func (x *externalApp) secrets() []programs.Secret     { return nil }
+func (x *externalApp) Dependencies(*App) []Dependency { return nil }
 
 func (x *externalApp) approval(*App) (trust.Approval, error) {
 	start, err := programs.Checksum(x.d.Start)
@@ -78,11 +78,11 @@ func (a *App) FindExternalApp(name string) (apps.ExternalApp, error) {
 
 type appDependency struct {
 	app  string
-	by   Source
+	by   DependentView
 	hold bool
 }
 
-func dependenciesOf(p programs.Program, by Source) []appDependency {
+func dependenciesOf(p programs.Program, by DependentView) []appDependency {
 	var out []appDependency
 	for _, n := range p.Needs {
 		out = append(out, appDependency{app: n, by: by})

@@ -8,12 +8,14 @@ import (
 	"github.com/BorysSerbyn/autonomator/core/internal/former"
 
 	"github.com/BorysSerbyn/autonomator/core/internal/config"
+	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/problem"
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/signin"
 	"github.com/BorysSerbyn/autonomator/core/internal/llm/registry"
 	"github.com/BorysSerbyn/autonomator/core/internal/mcp"
 	"github.com/BorysSerbyn/autonomator/core/internal/plugins"
 	"github.com/BorysSerbyn/autonomator/core/internal/product"
 	"github.com/BorysSerbyn/autonomator/core/internal/programs"
+	"github.com/BorysSerbyn/autonomator/core/internal/runstatus"
 )
 
 func (a *App) Forget(name string, all bool) error {
@@ -36,6 +38,77 @@ func (a *App) secretEnv(kind, name string, secrets []programs.Secret, vars map[s
 		vars[s.Env] = v
 	}
 	return nil
+}
+
+type SignIn struct{ name, kind string }
+
+func programDependencies(p programs.Program) []Dependency {
+	deps := permissionsOf(p.Permissions)
+	if len(p.Secrets) > 0 {
+		deps = append(deps, SignIn{p.Name, p.Kind})
+	}
+	return deps
+}
+
+func signInsOf(a *App, x Dependent) []SignIn {
+	var out []SignIn
+	for _, d := range x.Dependencies(a) {
+		inner, _ := unwrap(d)
+		if s, ok := inner.(SignIn); ok {
+			out = append(out, s)
+		}
+	}
+	return out
+}
+
+func (s SignIn) Name() string { return "the " + s.name + " sign-in" }
+
+func (s SignIn) Unmet(a *App) *problem.Problem {
+	p, ok := a.signIns.Load(s)
+	if !ok {
+		p, _ = a.signIns.LoadOrStore(s, a.signInProblem(s))
+	}
+	return p.(*problem.Problem)
+}
+
+func (a *App) signInProblem(s SignIn) *problem.Problem {
+	set := a.SignIns()
+	x, ok := set.FindOf(s.name, s.kind)
+	if !ok {
+		return nil
+	}
+	for _, sec := range x.Secrets {
+		if _, _, err := signin.Stored(a.Plugins.Secrets, sec); err != nil {
+			return &problem.Problem{Text: fmt.Sprintf("has a secret that can't be read: %v", err), Outcome: runstatus.OutcomeFailed}
+		}
+	}
+	if !set.Missing(x) {
+		return nil
+	}
+	return &problem.Problem{Text: "needs signing in", Fix: a.signInCommand(SignInNeed{x.Name, x.Kind}), Outcome: runstatus.OutcomeNeedsReauth}
+}
+
+func (a *App) signInCommand(n SignInNeed) string {
+	if len(a.SignIns().Kinds(n.Name)) > 1 {
+		return product.Command + " auth login " + n.Name + " --kind " + n.Kind
+	}
+	return product.Command + " auth login " + n.Name
+}
+
+type SignInNeed struct {
+	Name string `json:"name"`
+	Kind string `json:"kind" jsonschema:"enum=remote,enum=local,enum=in-process,enum=api-key,enum=token,enum=program,enum=hook,enum=stream"`
+}
+
+func (a *App) SignInsNeeded(x Dependent) []SignInNeed {
+	var out []SignInNeed
+	signIns := a.SignIns()
+	for _, w := range signInsOf(a, x) {
+		if s, ok := signIns.FindOf(w.name, w.kind); ok && w.Unmet(a) != nil && !slices.Contains(out, SignInNeed{s.Name, s.Kind}) {
+			out = append(out, SignInNeed{s.Name, s.Kind})
+		}
+	}
+	return out
 }
 
 func (a *App) SignIns() *signin.Set {

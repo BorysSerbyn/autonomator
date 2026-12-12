@@ -21,8 +21,7 @@ type trigger interface {
 	config(vals settings.Values, key func(string) string) (occurrence.Trigger, error)
 	approval() *trust.Trigger
 	problems(a *App, failing bool) []problem.Problem
-	needs(a *App) []need
-	signIns() []SignInNeed
+	dependencies(a *App) []Dependency
 	stream() eventStream
 	events(occ occurrence.Actual) ([]occurrence.Observed, error)
 	recall(a *App, hook string, g runstatus.Gap) (occurrence.Actual, error)
@@ -58,8 +57,7 @@ type onSchedule struct{}
 func (onSchedule) stream() eventStream                   { return theClock{} }
 func (onSchedule) approval() *trust.Trigger              { return nil }
 func (onSchedule) problems(*App, bool) []problem.Problem { return nil }
-func (onSchedule) needs(*App) []need                     { return nil }
-func (onSchedule) signIns() []SignInNeed                 { return nil }
+func (onSchedule) dependencies(*App) []Dependency        { return nil }
 func (onSchedule) writeWarning([]string) string          { return "" }
 func (onSchedule) rateLimited() bool                     { return false }
 
@@ -88,12 +86,12 @@ func (onSchedule) sample(_ *App, name string, _ occurrence.Observed) (occurrence
 }
 
 func (onSchedule) standing(_ *App, x *Hook, rd Readiness, now time.Time) standing {
-	c := rd.Config
-	if why := scheduleProblem(rd); why != "" {
+	c, why := rd.Config, scheduleProblem(rd)
+	if why != "" && blocks(rd.All()) {
 		waiting := problem.OnlyTrust(rd.All())
 		return standing{setup: runstatus.Setup{Enabled: true, Problem: why, TurnOn: waiting}, onClock: waiting}
 	}
-	return standing{setup: runstatus.Setup{Enabled: c.Enabled, NextRunAt: c.Next(x.Name(), now)}, onClock: true, on: c.Enabled}
+	return standing{setup: runstatus.Setup{Enabled: c.Enabled, NextRunAt: c.Next(x.Name(), now), Problem: why}, onClock: true, on: c.Enabled}
 }
 
 func scheduleProblem(rd Readiness) string {
@@ -158,7 +156,6 @@ func (t *onEvents) Description() string          { return t.h.Description }
 func (t *onEvents) Source() string               { return t.h.Source }
 func (t *onEvents) Settings() []settings.Setting { return t.h.Settings() }
 func (t *onEvents) Store() *Store                { return hookStore }
-func (t *onEvents) signIns() []SignInNeed        { return []SignInNeed{{t.h.On.Stream, streamStore.Noun}} }
 func (t *onEvents) rateLimited() bool            { return true }
 func (t *onEvents) stream() eventStream          { return namedStream(t.h.On.Stream) }
 
@@ -198,10 +195,10 @@ func (t *onEvents) problems(a *App, failing bool) []problem.Problem {
 		return []problem.Problem{{Text: fmt.Sprintf("it listens for %s, which its stream %s doesn't print (it declares %s)", t.h.On.Type, t.h.On.Stream, declaredText(w)),
 			Fix: "edit on.type in its file to one of them and `" + product.Command + " hooks update " + t.h.Name + " --from <file>`"}}
 	}
-	return namedStream(t.h.On.Stream).problems(a, t.h.Name, failing)
+	return t.stream().problems(a, failing)
 }
 
-func (t *onEvents) needs(a *App) []need { return t.stream().needs(a) }
+func (t *onEvents) dependencies(a *App) []Dependency { return t.stream().dependencies(a, t.h.Name) }
 
 func (t *onEvents) standing(a *App, x *Hook, rd Readiness, _ time.Time) standing {
 	s := standing{setup: runstatus.Setup{Hook: true, Enabled: rd.Config.Enabled, Stream: t.h.On.Stream}}
@@ -235,7 +232,7 @@ func (t *onEvents) hears(a *App, x *Hook, c RunConfig) bool {
 	if why, err := a.Untrusted(x); err != nil || why != "" {
 		return false
 	}
-	return len(x.action.problems(a)) == 0 && len(t.problems(a, false)) == 0 && !blocked(a.merged(x.action.needs(a)))
+	return len(x.action.problems(a)) == 0 && len(t.problems(a, false)) == 0 && !blocks(unmetOf(a, x))
 }
 
 func (t *onEvents) sample(a *App, name string, ev occurrence.Observed) (occurrence.Actual, error) {

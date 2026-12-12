@@ -98,7 +98,7 @@ func streamRuns(a *App, listening map[string][]listener) ([]streams.Run, error) 
 		if enabled, err := a.Enabled(x); err != nil || !enabled {
 			continue
 		}
-		if r, err := a.Review(x); err == nil && r.Trusted && !blocked(a.Permissions(x)) {
+		if r, err := a.Review(x); err == nil && r.Trusted && !blocks(unmetOf(a, x)) {
 			b, _ := json.Marshal(r.Approval)
 			want = append(want, streams.Run{Stream: w, Key: string(b) + w.Mode, Invoke: func() (programs.Invocation, error) {
 				inv, err := a.streamInvocation(w)

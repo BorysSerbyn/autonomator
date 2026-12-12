@@ -272,6 +272,23 @@ components:
         - after
         - applied
       type: object
+    DependentView:
+      additionalProperties: false
+      description: 'DependentView is what declares a permission or an app something needs: a plugin it uses, its own program (a program''s, a program hook''s) or its stream.'
+      properties:
+        kind:
+          enum:
+            - plugin
+            - program
+            - hook
+            - stream
+          type: string
+        name:
+          type: string
+      required:
+        - kind
+        - name
+      type: object
     Dismissed:
       additionalProperties: false
       description: Dismissed is the output of `routines dismiss` and `hooks dismiss --json`.
@@ -1695,7 +1712,7 @@ components:
       properties:
         by:
           items:
-            $ref: '#/components/schemas/Source'
+            $ref: '#/components/schemas/DependentView'
           type: array
         label:
           description: Label is what the OS calls it (Input Monitoring).
@@ -1758,7 +1775,7 @@ components:
           type: boolean
         by:
           items:
-            $ref: '#/components/schemas/Source'
+            $ref: '#/components/schemas/DependentView'
           type: array
         label:
           description: Label is what the OS calls it (Input Monitoring).
@@ -1801,7 +1818,7 @@ components:
       properties:
         by:
           items:
-            $ref: '#/components/schemas/Source'
+            $ref: '#/components/schemas/DependentView'
           type: array
         label:
           description: Label is what the OS calls it (Input Monitoring).
@@ -1847,7 +1864,7 @@ components:
         by:
           description: By is what declares the permission for it.
           items:
-            $ref: '#/components/schemas/Source'
+            $ref: '#/components/schemas/DependentView'
           type: array
         enabled:
           description: |-
@@ -3419,23 +3436,6 @@ components:
           type: array
       required:
         - skipped
-      type: object
-    Source:
-      additionalProperties: false
-      description: 'Source is what declares a permission or an app something needs: a plugin it uses, its own program (a program''s, a program hook''s) or its stream.'
-      properties:
-        kind:
-          enum:
-            - plugin
-            - program
-            - hook
-            - stream
-          type: string
-        name:
-          type: string
-      required:
-        - kind
-        - name
       type: object
     StartOutput:
       additionalProperties: false

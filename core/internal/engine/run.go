@@ -288,7 +288,10 @@ func afterRecord(a *App, name string, x *Hook, cfg *RunConfig) {
 
 func runOutcome(started, finished time.Time, res *RunResult, runErr error) runstatus.Run {
 	run := runstatus.Run{StartedAt: started, FinishedAt: &finished, Outcome: runstatus.OutcomeSuccess}
+	var unmet unmetError
 	switch {
+	case errors.As(runErr, &unmet) && unmet.Outcome != "":
+		run.Outcome, run.Reason = unmet.Outcome, runErr.Error()
 	case errors.Is(runErr, mcp.ErrNeedsReauth):
 		run.Outcome, run.Reason = runstatus.OutcomeNeedsReauth, runErr.Error()
 	case runErr != nil:

@@ -7,7 +7,6 @@ import (
 	"github.com/BorysSerbyn/autonomator/core/internal/former"
 	"github.com/BorysSerbyn/autonomator/core/internal/hooks"
 	"github.com/BorysSerbyn/autonomator/core/internal/llm"
-	"github.com/BorysSerbyn/autonomator/core/internal/product"
 	"github.com/BorysSerbyn/autonomator/core/internal/routines"
 	"github.com/BorysSerbyn/autonomator/core/internal/trust"
 )
@@ -141,11 +140,14 @@ func (a *App) ApplyTrust(x *Hook, r *TrustReview, resume bool) (string, error) {
 	if out.Stream != nil && !out.Stream.Trusted {
 		done = append(done, "It hears nothing: its stream "+out.Stream.Name+" "+out.Stream.Untrusted)
 	}
-	if len(out.SignIns) > 0 {
-		done = append(done, "It still needs signing in: "+a.SignInCommands(out.SignIns))
-	}
-	for _, p := range PermissionProblems(name, out.Permissions) {
-		done = append(done, "Before it runs, "+p.Text+" (fix: "+p.Fix+")")
+	for _, p := range unmetOf(a, x) {
+		switch {
+		case p.Trust:
+		case p.Fix == "":
+			done = append(done, "Before it runs, "+p.Text)
+		default:
+			done = append(done, "Before it runs, "+p.Text+" (fix: "+p.Fix+")")
+		}
 	}
 	return strings.Join(done, ". ") + ".", nil
 }
@@ -153,11 +155,7 @@ func (a *App) ApplyTrust(x *Hook, r *TrustReview, resume bool) (string, error) {
 func (a *App) SignInCommands(needs []SignInNeed) string {
 	var cmds []string
 	for _, n := range needs {
-		cmd := product.Command + " auth login " + n.Name
-		if len(a.SignIns().Kinds(n.Name)) > 1 {
-			cmd += " --kind " + n.Kind
-		}
-		cmds = append(cmds, "`"+cmd+"`")
+		cmds = append(cmds, "`"+a.signInCommand(n)+"`")
 	}
 	return strings.Join(cmds, ", ")
 }

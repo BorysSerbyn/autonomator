@@ -4,6 +4,8 @@ import (
 	"errors"
 	"fmt"
 	"strings"
+
+	"github.com/BorysSerbyn/autonomator/core/internal/runstatus"
 )
 
 type Problem struct {
@@ -11,6 +13,7 @@ type Problem struct {
 	Permission, Open string
 	Stream           string
 	Trust            bool
+	Outcome          runstatus.Outcome
 }
 
 func (p Problem) Err() error {

@@ -19,16 +19,14 @@ import (
 
 type stream struct{ w streams.Stream }
 
-func (w *stream) Name() string                 { return w.w.Name }
-func (w *stream) Path() string                 { return w.w.Path }
-func (w *stream) Description() string          { return w.w.Description }
-func (w *stream) Source() string               { return w.w.Source }
-func (w *stream) Settings() []settings.Setting { return w.w.Program.Settings() }
-func (w *stream) Store() *Store                { return streamStore }
-func (w *stream) secrets() []programs.Secret   { return w.w.Program.Secrets }
-func (w *stream) needs(*App) []need {
-	return needsOf(w.w.Program.Permissions, Source{SourceStream, w.w.Name})
-}
+func (w *stream) Name() string                   { return w.w.Name }
+func (w *stream) Path() string                   { return w.w.Path }
+func (w *stream) Description() string            { return w.w.Description }
+func (w *stream) Source() string                 { return w.w.Source }
+func (w *stream) Settings() []settings.Setting   { return w.w.Program.Settings() }
+func (w *stream) Store() *Store                  { return streamStore }
+func (w *stream) secrets() []programs.Secret     { return w.w.Program.Secrets }
+func (w *stream) Dependencies(*App) []Dependency { return programDependencies(w.w.Program) }
 
 func (w *stream) approval(*App) (trust.Approval, error) {
 	sum, err := programs.Checksum(w.w.Program.Executable)
@@ -62,8 +60,8 @@ func StreamInstallation(w streams.Stream) Installation { return &stream{w: w} }
 
 type eventStream interface {
 	replay(l occurrence.Listening, hook string, to time.Time) (iter.Seq[occurrence.Expected], bool)
-	problems(a *App, hook string, failing bool) []problem.Problem
-	needs(a *App) []need
+	problems(a *App, failing bool) []problem.Problem
+	dependencies(a *App, hook string) []Dependency
 	paused(a *App) string
 }
 
@@ -73,9 +71,9 @@ func (theClock) replay(l occurrence.Listening, hook string, to time.Time) (iter.
 	return l.Replay(hook, to), true
 }
 
-func (theClock) problems(*App, string, bool) []problem.Problem { return nil }
-func (theClock) needs(*App) []need                             { return nil }
-func (theClock) paused(*App) string                            { return "" }
+func (theClock) problems(*App, bool) []problem.Problem  { return nil }
+func (theClock) dependencies(*App, string) []Dependency { return nil }
+func (theClock) paused(*App) string                     { return "" }
 
 type namedStream string
 
@@ -83,11 +81,12 @@ func (namedStream) replay(occurrence.Listening, string, time.Time) (iter.Seq[occ
 	return nil, false
 }
 
-func (w namedStream) needs(a *App) []need {
+func (w namedStream) dependencies(a *App, hook string) []Dependency {
+	deps := []Dependency{Stream{string(w), hook}, SignIn{string(w), programs.KindStream}}
 	if found, err := a.FindStream(string(w)); err == nil {
-		return StreamInstallation(found).needs(a)
+		deps = append(deps, programDependencies(found.Program)...)
 	}
-	return nil
+	return through(DependentView{programs.KindStream, string(w)}, deps)
 }
 
 func (w namedStream) paused(a *App) string {
@@ -99,30 +98,40 @@ func (w namedStream) paused(a *App) string {
 	return ""
 }
 
-func (w namedStream) problems(a *App, hook string, failing bool) []problem.Problem {
-	name := string(w)
-	found, err := a.FindStream(name)
+type Stream struct{ name, hook string }
+
+func (w Stream) Name() string { return "the " + w.name + " stream" }
+
+func (w Stream) Unmet(a *App) *problem.Problem {
+	found, err := a.FindStream(w.name)
 	var broken Broken
 	switch {
 	case err == nil:
-	case !streamStore.Exists(a.Layout, name):
-		return []problem.Problem{{Text: "it listens to " + name + ", which isn't a stream",
-			Fix: product.Command + " streams add " + name + " --from <folder>/" + streams.DescriptionFile}}
+	case !streamStore.Exists(a.Layout, w.name):
+		return &problem.Problem{Text: "isn't installed", Fix: product.Command + " streams add " + w.name + " --from <folder>/" + streams.DescriptionFile}
 	case errors.As(err, &broken):
-		return []problem.Problem{{Text: fmt.Sprintf("its stream %s doesn't load: %v", name, broken.Err)}}
+		return &problem.Problem{Text: fmt.Sprintf("doesn't load: %v", broken.Err)}
 	default:
-		return []problem.Problem{{Text: err.Error()}}
+		return &problem.Problem{Text: err.Error()}
 	}
-	why, err := a.StreamUntrusted(found)
-	switch {
+	switch why, err := a.StreamUntrusted(found); {
 	case err != nil:
-		return []problem.Problem{{Text: err.Error()}}
+		return &problem.Problem{Text: err.Error()}
 	case why != "":
-		return []problem.Problem{{Text: "its stream " + name + " isn't trusted (" + why + ")", Stream: name, Trust: true,
-			Fix: product.Command + " hooks trust " + hook + " (it trusts its stream too)"}}
+		return &problem.Problem{Text: "isn't trusted (" + why + ")", Trust: true,
+			Fix: product.Command + " hooks trust " + w.hook + " (it trusts its stream too)"}
 	}
-	if why := w.paused(a); why != "" {
-		return []problem.Problem{{Text: why, Stream: name, Fix: product.Command + " streams resume " + name}}
+	if why := namedStream(w.name).paused(a); why != "" {
+		return &problem.Problem{Text: "is paused", Fix: product.Command + " streams resume " + w.name}
+	}
+	return nil
+}
+
+func (w namedStream) problems(a *App, failing bool) []problem.Problem {
+	name := string(w)
+	found, err := a.FindStream(name)
+	if err != nil {
+		return nil
 	}
 	if ps := a.appProblems("its stream "+name, found.Program.Needs); len(ps) > 0 {
 		for i := range ps {

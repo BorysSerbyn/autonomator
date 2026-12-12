@@ -192,6 +192,13 @@ func TestAProgramsRun(t *testing.T) {
 	if _, err := run(t, a, "slow", engine.RunOptions{}); err == nil || !strings.Contains(err.Error(), "timed out after 100ms (routines.slow.timeout)") {
 		t.Fatalf("%v", err)
 	}
+	enginetest.AddProgram(t, a, "unsigned", "executable: ./prog\nwrites: false\nsecrets:\n  - name: api-token\n", succeeds, true)
+	if _, err := run(t, a, "unsigned", engine.RunOptions{}); err == nil || !strings.Contains(err.Error(), "auth login unsigned") {
+		t.Fatalf("%v", err)
+	}
+	if r := enginetest.LastRun(a, "unsigned"); r.Outcome != runstatus.OutcomeNeedsReauth {
+		t.Fatalf("%+v", r)
+	}
 	clocked := engine.RunOptions{DryRun: true, Occurrence: occurrence.At("backup", occurrence.OnEvent, time.Now())}
 	if res, err := run(t, a, "backup", clocked); err != nil || !strings.Contains(res.Program.Output, "trigger schedule") {
 		t.Fatalf("on the clock: %+v %v", res, err)

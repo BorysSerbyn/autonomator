@@ -20,6 +20,7 @@ import (
 	"github.com/BorysSerbyn/autonomator/core/internal/llm"
 	"github.com/BorysSerbyn/autonomator/core/internal/mcp"
 	"github.com/BorysSerbyn/autonomator/core/internal/occurrence"
+	"github.com/BorysSerbyn/autonomator/core/internal/permissions"
 	"github.com/BorysSerbyn/autonomator/core/internal/product"
 	"github.com/BorysSerbyn/autonomator/core/internal/programs"
 	"github.com/BorysSerbyn/autonomator/core/internal/routines"
@@ -222,14 +223,6 @@ func (a *App) WriteBuiltins(names []string) []string {
 
 func (l *llmRoutine) undeclaredOutcome() bool { return !l.r.Outcome.Declared() }
 
-func (l *llmRoutine) signIns() []SignInNeed {
-	out := make([]SignInNeed, 0, len(l.r.Servers))
-	for _, s := range l.r.Servers {
-		out = append(out, SignInNeed{s, ""})
-	}
-	return out
-}
-
 func (l *llmRoutine) problems(a *App) []problem.Problem {
 	if p := a.NoModel(); p != nil {
 		return []problem.Problem{*p}
@@ -277,8 +270,6 @@ func (l *llmRoutine) check(ctx context.Context, a *App, rd *Readiness) {
 	rd.CheckModel(ctx, a, l.r)
 }
 
-func (l *llmRoutine) reaches(a *App) []string { return a.Servers(l.r) }
-
 func (l *llmRoutine) apps(a *App) []appDependency {
 	var out []appDependency
 	for _, s := range a.Servers(l.r) {
@@ -288,12 +279,12 @@ func (l *llmRoutine) apps(a *App) []appDependency {
 		}
 		for _, d := range p.Needs {
 			if usesApp(l.r.Tools, d) {
-				out = append(out, appDependency{app: d.App, by: Source{SourcePlugin, s}})
+				out = append(out, appDependency{app: d.App, by: DependentView{pluginKind, s}})
 			}
 		}
 		for _, d := range p.Holds {
 			if usesApp(l.r.Tools, d) {
-				out = append(out, appDependency{app: d.App, by: Source{SourcePlugin, s}, hold: true})
+				out = append(out, appDependency{app: d.App, by: DependentView{pluginKind, s}, hold: true})
 			}
 		}
 	}
@@ -304,7 +295,13 @@ func usesApp(tools []string, d pluginapi.AppDependency) bool {
 	return len(d.Tools) == 0 || slices.ContainsFunc(tools, func(t string) bool { return slices.Contains(d.Tools, t) })
 }
 
-func (l *llmRoutine) needs(a *App) []need { return a.serverNeeds(a.Servers(l.r)) }
+func (l *llmRoutine) dependencies(a *App) []Dependency {
+	var out []Dependency
+	for _, s := range a.Servers(l.r) {
+		out = append(out, through(DependentView{pluginKind, s}, append(permissionsOf(a.ServerPermissions(s)), SignIn{s, ""}))...)
+	}
+	return out
+}
 
 func (l *llmRoutine) approval(a *App) (trust.Approval, error) {
 	c, err := a.LLMConfig(l.r)
@@ -312,7 +309,11 @@ func (l *llmRoutine) approval(a *App) (trust.Approval, error) {
 		return trust.Approval{}, err
 	}
 	s := SurfaceOf(l.r, c)
-	return trust.Approval{Surface: &s, Permissions: permissionNames(l.needs(a)), Holds: appNames(l.apps(a), true)}, nil
+	var perms []string
+	for _, server := range a.Servers(l.r) {
+		perms = append(perms, a.ServerPermissions(server)...)
+	}
+	return trust.Approval{Surface: &s, Permissions: permissions.Sorted(perms), Holds: appNames(l.apps(a), true)}, nil
 }
 
 func SurfaceOf(r routines.Routine, c LLMConfig) trust.Surface {
@@ -331,21 +332,13 @@ func (rd *Readiness) CheckTools(ctx context.Context, a *App, r routines.Routine)
 				routines.Namespace, t.Name, t.Server)})
 		}
 	}
-	if err != nil {
-		fix := ""
-		var nr *mcp.NeedsReauthError
-		if errors.As(err, &nr) {
-			fix = product.Command + " auth login " + nr.Server
-		}
-		rd.Problems = append(rd.Problems, problem.Problem{Text: err.Error(), Fix: fix})
-	}
-	for _, s := range a.Servers(r) {
-		if slices.Contains(r.Servers, s) {
-			continue
-		}
-		if in, signs := a.SignIns().SignedIn(s); signs && !in {
-			rd.Problems = append(rd.Problems, problem.Problem{Text: s + " (which it uses through a plugin) isn't signed in", Fix: product.Command + " auth login " + s})
-		}
+	var nr *mcp.NeedsReauthError
+	switch {
+	case err == nil:
+	case !errors.As(err, &nr):
+		rd.Problems = append(rd.Problems, problem.Problem{Text: err.Error()})
+	case SignIn{nr.Server, ""}.Unmet(a) == nil:
+		rd.Problems = append(rd.Problems, problem.Problem{Text: err.Error(), Fix: product.Command + " auth login " + nr.Server})
 	}
 }
 

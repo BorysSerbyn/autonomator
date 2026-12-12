@@ -10,10 +10,8 @@ import (
 	"time"
 
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/problem"
-	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/signin"
 	"github.com/BorysSerbyn/autonomator/core/internal/notifications"
 	"github.com/BorysSerbyn/autonomator/core/internal/occurrence"
-	"github.com/BorysSerbyn/autonomator/core/internal/product"
 	"github.com/BorysSerbyn/autonomator/core/internal/programs"
 	"github.com/BorysSerbyn/autonomator/core/internal/routines"
 	"github.com/BorysSerbyn/autonomator/core/internal/settings"
@@ -68,7 +66,6 @@ func (p *program) prompt() (*routines.Routine, *routines.Set) { return nil, nil 
 func (p *program) program() *programs.Program                 { return &p.p }
 
 func (p *program) undeclaredOutcome() bool { return false }
-func (p *program) signIns() []SignInNeed   { return nil }
 
 func (p *program) config(_ *App, _ settings.Values, data string, c *RunConfig) error {
 	c.WorkFolder, c.DryRunsNeedTrust = data, true
@@ -77,28 +74,12 @@ func (p *program) config(_ *App, _ settings.Values, data string, c *RunConfig) e
 
 func (p *program) problems(*App) []problem.Problem { return nil }
 
-func (p *program) check(_ context.Context, a *App, rd *Readiness) {
-	for _, s := range p.p.Secrets {
-		switch _, stored, err := signin.Stored(a.Plugins.Secrets, installationSecret(p.p.Kind, p.p.Name, s)); {
-		case err != nil:
-			rd.Problems = append(rd.Problems, problem.Problem{Text: fmt.Sprintf("its secret %s can't be read: %v", s.Name, err)})
-		case !stored:
-			rd.Problems = append(rd.Problems, problem.Problem{Text: fmt.Sprintf("its secret %s isn't stored", s.Name), Fix: product.Command + " auth login " + p.p.Name})
-		}
-	}
-}
+func (p *program) check(context.Context, *App, *Readiness) {}
 
-func (p *program) needs(*App) []need {
-	return needsOf(p.p.Permissions, Source{p.p.Kind, p.p.Name})
-}
+func (p *program) dependencies(*App) []Dependency { return programDependencies(p.p) }
 
-func (p *program) apps(*App) []appDependency { return dependenciesOf(p.p, Source{p.p.Kind, p.p.Name}) }
-
-func (p *program) reaches(*App) []string {
-	if len(p.p.Secrets) == 0 {
-		return nil
-	}
-	return []string{p.p.Name}
+func (p *program) apps(*App) []appDependency {
+	return dependenciesOf(p.p, DependentView{p.p.Kind, p.p.Name})
 }
 
 func (p *program) approval(*App) (trust.Approval, error) {

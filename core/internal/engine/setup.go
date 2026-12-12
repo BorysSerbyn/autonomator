@@ -270,6 +270,9 @@ func (a *App) loadRoutines() ([]loadedRoutine, []SetupStep, error) {
 			continue
 		}
 		for _, p := range rd.Problems {
+			if p.Outcome == runstatus.OutcomeNeedsReauth {
+				continue
+			}
 			if p.Permission != "" && p.Open != "" {
 				fix(x.Name(), p.Text, product.Command+" permissions request "+p.Permission)
 				continue
@@ -284,8 +287,8 @@ func (a *App) loadRoutines() ([]loadedRoutine, []SetupStep, error) {
 func (a *App) signInSteps(loaded []loadedRoutine) []SetupStep {
 	users := map[string][]string{}
 	for _, r := range loaded {
-		for _, s := range r.action.reaches(a) {
-			users[s] = append(users[s], r.Name())
+		for _, s := range signInsOf(a, r) {
+			users[s.name] = append(users[s.name], r.Name())
 		}
 	}
 	var steps []SetupStep
