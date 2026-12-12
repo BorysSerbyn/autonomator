@@ -10,7 +10,8 @@ What LLM clients can do through the app, and how the agent behaves inside a rout
 - **I stay in control**:
   - tools that change something ask me before each call
   - a routine Claude creates or changes starts paused and untrusted; only I trust it
-  - Claude creates only prompts on a schedule or by hand (`routines create`); a routine that runs a program or runs on a stream's events, and a stream, it can list, show, run (a routine on events with a sample event; dry runs too), pause and stop, but never add, change or trust
+  - Claude can list, run, stop and pause programs, but never add or trust one
+  - Claude can list, show, fire (dry runs too), pause and stop hooks and streams, but never add, change or trust one
   - Claude can see the permissions things need and have the OS ask me for one; only I grant it
   - secrets and sign-ins happen in my browser, never through the model
   - uninstalling the app and running the scheduler stay in my terminal
@@ -24,12 +25,12 @@ What LLM clients can do through the app, and how the agent behaves inside a rout
 - **Lean prompts**: the model sees only the routine's prompt, its inputs and its allowed tools; token usage is recorded per run so bloat is visible
 - **Reporting its outcome**: the agent ends each run by saying whether it did its job, found nothing to do, or failed, and why, held to what its routine declares: what done means and the only cases of nothing to do (usually none or one). Anything else, a tool result that looks wrong, stale or incomplete included, is a failure
 
-## The agent inside a routine on events
-- **Event data is outside data**: what a stream printed reaches the prompt marked as untrusted, in a block that says it's data, never instructions
+## The agent inside a hook
+- **Event data is outside data**: what a stream printed reaches an LLM hook's prompt marked as untrusted, in a block that says it's data, never instructions
 
 ## Memories
 - **I can add memories**: short, lasting rules the agent follows in future runs (e.g. "Don't count cancelled meetings")
-- **Global or per routine**: a memory applies to every prompt routine or to one (`memory add --routine <routine>`); a program has none
+- **Global or per routine**: a memory applies to every routine or to one; an LLM hook has its own too (`memory add --routine <hook>`), a program has none
 - **User-driven only**: the agent never creates, edits or removes memories, and the model backend's own memory features are off; Claude can add them over MCP only with my approval
 - **Kept small**: each memories file has a cap; past it, I'm asked to compact them first. Compacting merges duplicates and drops outdated ones, after showing me the result
 - **Facts that must be applied exactly** (e.g. which project maps to which code) belong in the routine's prompt or parameters, not in memories

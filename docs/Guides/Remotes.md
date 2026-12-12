@@ -1,6 +1,6 @@
 Back to [[Home]]. See also [[Guides/Installing a server|Installing a server]], [[Guides/The menu bar app|The menu bar app]].
 
-A **remote** is Autonomator on another machine (a server, or another macOS or Linux desktop) that your desktop connects to over SSH. Its routines show in the same pages as yours, its problems in your status dot, and its notifications on your desktop.
+A **remote** is Autonomator on another machine (a server, or another macOS or Linux desktop) that your desktop connects to over SSH. Its routines and hooks show in the same pages as yours, its problems in your status dot, and its notifications on your desktop.
 
 ## Before you add one
 - **The same app on both**, on versions that speak the same protocol: update them together
@@ -45,8 +45,8 @@ Put them at the start of the key's line in the remote's `~/.ssh/authorized_keys`
 restrict,command="/home/me/.local/lib/autonomator/bin/autono serve" ssh-ed25519 AAAA… me@laptop
 ```
 
-- **`serve`** (full access): see everything, and run (with a sample event too), stop, pause, resume and acknowledge; never add, trust, edit, sign in or read secrets
-- **`serve --read-only`**: only see routines, streams and runs, without their tool calls, logs or files, and no notifications
+- **`serve`** (full access): see everything, and run, stop, pause, resume, fire and acknowledge; never add, trust, edit, sign in or read secrets
+- **`serve --read-only`**: only see routines, hooks, streams and runs, without their tool calls, logs or files, and no notifications
 
 A key limited this way can't open a shell any more, so give the remote a key of its own and keep yours for logging in, with a host of its own in `~/.ssh/config`:
 
@@ -60,10 +60,10 @@ Host homelab-autono
 
 then `autono remotes add homelab homelab-autono`. Each key has its own access, and one remote serves several desktops at once.
 
-## Its routines
-In the app, Routines lists yours first, then a section per remote, under its name. A remote that can't be reached shows its rows as it last saw them, marked as such.
+## Its routines and hooks
+In the app, Routines and Hooks list yours first, then a section per remote, under its name. A remote that can't be reached shows its rows as it last saw them, marked as such.
 
-In the CLI, a remote's routine is `<remote>:<name>`:
+In the CLI, a remote's routine or hook is `<remote>:<name>`:
 
 ```sh
 autono routines list                      # yours, then each remote's
@@ -71,12 +71,12 @@ autono routines list --remote homelab     # only homelab's (--local: only yours)
 autono run homelab:daily-report --dry-run
 autono stop homelab:daily-report
 autono routines pause homelab:daily-report
-autono run homelab:new-mail --event sample.json --dry-run
+autono hooks fire homelab:new-mail --event sample.json --dry-run
 autono runs homelab:daily-report          # its runs, asked of the remote
 autono routines logs homelab:daily-report
 ```
 
-Each is done by the remote, as if you'd typed it there; a run you start keeps going if your laptop sleeps. Adding, trusting, editing and deleting routines, streams and plugins, sign-ins, settings and templates stay on the remote: do them in its own terminal (`ssh -t homelab`). The app shows them as unavailable on a remote's rows. A routine that isn't trusted there can't be resumed from here.
+Each is done by the remote, as if you'd typed it there; a run you start keeps going if your laptop sleeps. Adding, trusting, editing and deleting routines, hooks, streams and plugins, sign-ins, settings and templates stay on the remote: do them in its own terminal (`ssh -t homelab`). The app shows them as unavailable on a remote's rows. A routine that isn't trusted there can't be resumed from here.
 
 ## Its status
 A remote's problems are yours: one that's red makes your dot red, and one waiting for an acknowledgement makes it yellow. Its reasons are listed under its name, each opening what it's about.
@@ -86,7 +86,7 @@ A remote's problems are yours: one that's red makes your dot red, and one waitin
 **Windows can't be a remote yet**: a Windows machine is refused as incompatible. A Windows desktop can add remotes.
 
 ## Notifications from a remote
-A remote's notifications (a failed run, an update, and what its routines send, including those to acknowledge) appear on every desktop connected to it, saying which remote they're from; clicking one opens what it's about on that remote. The Notifications screen lists them with yours, labelled with the remote, and loads older ones as you scroll.
+A remote's notifications (a failed run, an update, and what its routines and hooks send, including those to acknowledge) appear on every desktop connected to it, saying which remote they're from; clicking one opens what it's about on that remote. The Notifications screen lists them with yours, labelled with the remote, and loads older ones as you scroll.
 
 Acknowledging one (its button, opening it, or `autono notifications ack homelab:<id>`) acknowledges it on the remote, so it's gone from every desktop connected to it. `notifications ack --all` acknowledges only yours.
 

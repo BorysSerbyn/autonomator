@@ -1,13 +1,13 @@
-Autonomator runs **routines**: prompt files that a model runs in the background, at a time or when something happens, with the tools I allow from MCP servers, or programs run the same way. A Go core and the `autono` CLI do the work; on macOS, autonomator-ui (a menu bar status indicator, and one window with routines, setup and settings) sits on top, and on Linux and Windows (experimental) a tray (autonomator-tray) with the same window (autonomator-windows). On its own the app does nothing: the routines I add give it a purpose.
+Autonomator runs LLM **routines** on a schedule and **hooks** on events: prompt files that a model runs in the background, at a time or when something happens, with the tools I allow from MCP servers, or programs run the same way. A Go core and the `autono` CLI do the work; on macOS, autonomator-ui (a menu bar status indicator, and one window with routines, hooks, setup and settings) sits on top, and on Linux and Windows (experimental) a tray (autonomator-tray) with the same window (autonomator-windows). On its own the app does nothing: the routines and hooks I add give it a purpose.
 
 ## Guides
 Everything needed to use the app, in reading order:
 - [[Guides/Getting started|Getting started]] (what it is; install, setup, update, uninstall)
 - [[Guides/The menu bar app|The menu bar app]] (the status dot, its menu and window, notifications; the tray on Linux and Windows)
 - [[Guides/Routines|Routines]] (templates, dry runs, trust, turning them on, running, history, memories)
-- [[Guides/Writing a routine|Writing a routine]] (its folder and its prompt, through `autono guide routines`)
+- [[Guides/Writing a routine|Writing a routine]] (the routine file, through `autono guide routines`)
 - [[Guides/Writing a program|Writing a program]] (a routine that runs an executable rather than a prompt, through `autono guide programs`)
-- [[Guides/Writing a stream|Writing a stream]] (a program that prints events, and the routines that run on them, through `autono guide streams`)
+- [[Guides/Writing a hook|Writing a hook]] (a prompt or program run on events, and the stream that prints them, through `autono guide hooks`)
 - [[Guides/Plugins and sign-ins|Plugins and sign-ins]] (the model backend, the plugin that ships with the app, signing in)
 - [[Guides/Adding a plugin|Adding a plugin]] (any MCP server, or one of your own as a folder, through `autono guide plugins`; servers in the config file)
 - [[Guides/Settings|Settings]] (app-wide and per routine, the usage limit, start at login)
