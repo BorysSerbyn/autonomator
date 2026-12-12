@@ -178,7 +178,7 @@ func TestWhatWaitedBehindAnInterruptedRun(t *testing.T) {
 }
 
 func TestStopEndsEveryRunThatBeganBeforeIt(t *testing.T) {
-	engine.FastPolls(t)
+	engine.StopPolls(t, 200*time.Millisecond)
 	gate := make(chan struct{})
 	a, set := enginetest.Fixture(t, map[string]string{"manual": "queue"}, map[string]chan struct{}{"manual": gate})
 	r, _ := set.Find("manual")
@@ -191,6 +191,7 @@ func TestStopEndsEveryRunThatBeganBeforeIt(t *testing.T) {
 	}
 	start()
 	enginetest.WaitOutcome(t, a, "manual", runstatus.OutcomeRunning)
+	engine.FastPolls(t)
 	start()
 	enginetest.WaitOutcome(t, a, "manual", runstatus.OutcomeQueued)
 	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
@@ -198,10 +199,15 @@ func TestStopEndsEveryRunThatBeganBeforeIt(t *testing.T) {
 	if outcome, _, err := a.Stop(ctx, "manual"); err != nil || outcome != runstatus.OutcomeStopped {
 		t.Fatalf("stop: %s %v", outcome, err)
 	}
-	close(gate)
+	defer close(gate)
 	for range 2 {
-		if err := <-ended; !errors.Is(err, engine.ErrStopped) {
-			t.Fatalf("a run ended with %v", err)
+		select {
+		case err := <-ended:
+			if !errors.Is(err, engine.ErrStopped) {
+				t.Fatalf("a run ended with %v", err)
+			}
+		case <-ctx.Done():
+			t.Fatal("the run whose watch polls last ran on")
 		}
 	}
 }

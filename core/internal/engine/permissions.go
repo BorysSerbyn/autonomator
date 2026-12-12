@@ -50,8 +50,9 @@ func permissionsOf(ids []string) []Dependency {
 	return out
 }
 
-func (p Permission) Name() string     { return "the " + p.id + " permission" }
-func (Permission) NeedsConsent() bool { return true }
+func (p Permission) Name() string         { return "the " + p.id + " permission" }
+func (Permission) NeedsConsent() bool     { return true }
+func (Permission) appUse() (string, bool) { return "", false }
 
 func (p Permission) Unmet(a *App) *problem.Problem {
 	n := a.permissionNeed(p.id, a.PermissionState(), nil)
@@ -90,14 +91,12 @@ func (a *App) permissionNeed(name string, state *permissions.State, by []Depende
 
 func (a *App) Permissions(x Installation) []PermissionNeed {
 	by := map[string][]DependentView{}
-	for _, d := range x.Dependencies(a) {
-		inner, via := unwrap(d)
-		p, ok := inner.(Permission)
-		if via == (DependentView{}) {
-			via = DependentView{x.Store().Noun, x.Name()}
-		}
-		if ok && !slices.Contains(by[p.id], via) {
-			by[p.id] = append(by[p.id], via)
+	for _, g := range grouped(x.Dependencies(a)) {
+		if p, ok := g.Dependency.(Permission); ok {
+			by[p.id] = g.by
+			if i := slices.Index(g.by, DependentView{}); i >= 0 {
+				g.by[i] = DependentView{x.Store().Noun, x.Name()}
+			}
 		}
 	}
 	state := a.PermissionState()
@@ -121,26 +120,9 @@ func PermissionFix(n PermissionNeed) string {
 	return "`" + product.Command + " permissions request " + n.Permission + "`, or " + turnOn
 }
 
-func (a *App) RecordPermissions(now time.Time) ([]string, error) {
+func (a *App) RecordPermissions(now time.Time) error {
 	found := checkAll()
-	path := a.Layout.Permissions()
-	if err := permissions.Update(path, func(s *permissions.State) { s.CheckedAt, s.Permissions = now, found }); err != nil {
-		return nil, err
-	}
-	unmet := map[string][]string{}
-	all, _ := a.installations()
-	for _, x := range all {
-		unmet[x.Name()] = []string{}
-		for _, p := range unmetOf(a, x) {
-			unmet[x.Name()] = append(unmet[x.Name()], p.Text)
-		}
-	}
-	var changed []string
-	err := permissions.Update(path, func(s *permissions.State) {
-		changed = permissions.Changed(s.Unmet, unmet)
-		s.Unmet = unmet
-	})
-	return changed, err
+	return permissions.Update(a.Layout.Permissions(), func(s *permissions.State) { s.CheckedAt, s.Permissions = now, found })
 }
 
 const PermissionsProbeEnv = "PA_PERMISSIONS_PROBE"

@@ -132,7 +132,6 @@ func (a *App) Stop(ctx context.Context, name string) (runstatus.Outcome, string,
 	if err := a.RequestStop(name, catchUp); err != nil {
 		return "", "", err
 	}
-	defer func() { _ = os.Remove(a.stopRequest(name, catchUp)) }()
 	deadline := time.Now().Add(stopWait)
 	for stopping() {
 		if time.Now().After(deadline) {
@@ -141,7 +140,7 @@ func (a *App) Stop(ctx context.Context, name string) (runstatus.Outcome, string,
 		select {
 		case <-ctx.Done():
 			return "", "", ctx.Err()
-		case <-time.After(250 * time.Millisecond):
+		case <-time.After(stopPoll / 4):
 		}
 	}
 	if catchUp {

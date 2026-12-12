@@ -142,7 +142,7 @@ func passer(ctx context.Context, reload func() (*App, error), pl *pipeline, remo
 		if err != nil {
 			return nil, err
 		}
-		recordPermissions(cur, pl, time.Now())
+		recordDependencies(cur, pl, time.Now())
 		now := time.Now()
 		p, err := cur.plan(checked, now)
 		if err != nil {

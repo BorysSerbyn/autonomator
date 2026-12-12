@@ -271,6 +271,12 @@ func TestWhatAHoldIsTrustedWith(t *testing.T) {
 	if err := add("needs: [photos]\nholds: [photos]\n"); err == nil || !strings.Contains(err.Error(), "both needs and holds photos") {
 		t.Fatalf("added a program that needs and holds one app: %v", err)
 	}
+	both := trustedProgram(t, a, "both", "needs: [photos]\nholds: [photos]\n", "true\n")
+	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	defer cancel()
+	if _, err := a.Run(ctx, both, RunOptions{}); err == nil || !strings.Contains(err.Error(), "both needs and holds photos") {
+		t.Fatalf("ran a program that needs and holds one app: %v", err)
+	}
 	if err := add("holds: [photos, albums]\n"); err != nil {
 		t.Fatal(err)
 	}

@@ -94,25 +94,9 @@ var Statuses = []Status{Granted, Missing, Unknown, Unsupported, NotChecked}
 func (s Status) Blocks() bool { return s == Missing }
 
 type State struct {
-	CheckedAt   time.Time           `json:"checkedAt"`
-	Permissions map[string]Status   `json:"permissions"`
-	Requests    map[string]Request  `json:"requests,omitempty"`
-	Unmet       map[string][]string `json:"unmet,omitempty"`
-}
-
-func Changed(before, after map[string][]string) []string {
-	var out []string
-	if before == nil {
-		return nil
-	}
-	for name, now := range after {
-		was, ok := before[name]
-		if ok && !slices.Equal(was, now) {
-			out = append(out, name)
-		}
-	}
-	slices.Sort(out)
-	return out
+	CheckedAt   time.Time          `json:"checkedAt"`
+	Permissions map[string]Status  `json:"permissions"`
+	Requests    map[string]Request `json:"requests,omitempty"`
 }
 
 type Request struct {

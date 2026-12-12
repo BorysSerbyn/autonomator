@@ -567,12 +567,12 @@ func SetProblem(path, problem string, now time.Time) error {
 	return update(path, now, func(s *Status) { s.Problem = problem })
 }
 
-func MarkInterrupted(path string, now time.Time, cutOff func(name string, run Run) bool) (map[string]Run, error) {
+func MarkInterrupted(path string, now time.Time, mark func(name string, run Run) bool) (map[string]Run, error) {
 	marked := map[string]Run{}
 	err := update(path, now, func(s *Status) {
 		for _, list := range [][]Routine{s.Routines, s.Hooks} {
 			for i := range list {
-				if run := list[i].LastRun; run != nil && (run.Outcome == OutcomeRunning || run.Outcome == OutcomeQueued) && cutOff(list[i].Name, *run) {
+				if run := list[i].LastRun; run != nil && (run.Outcome == OutcomeRunning || run.Outcome == OutcomeQueued) && mark(list[i].Name, *run) {
 					fin := now
 					run.Reason = "interrupted: the scheduler stopped during the run"
 					if run.Outcome == OutcomeQueued {

@@ -12,7 +12,6 @@ type Problem struct {
 	Text, Fix        string
 	Permission, Open string
 	Stream           string
-	Trust            bool
 	Untrusted        string
 	Outcome          runstatus.Outcome
 }
@@ -33,7 +32,7 @@ func (p Problem) AboutStream() string {
 
 func OnlyTrust(problems []Problem) bool {
 	for _, p := range problems {
-		if !p.Trust {
+		if p.Untrusted == "" {
 			return false
 		}
 	}

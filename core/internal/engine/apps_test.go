@@ -247,7 +247,7 @@ func TestTrustingAProgramTrustsTheAppItNeeds(t *testing.T) {
 	}
 	x, _ := a.Find("sync")
 	r, err := a.ReviewTrust(x)
-	if err != nil || !slices.Equal(r.Out.Also, []string{"app cal-app"}) {
+	if err != nil || !slices.Equal(r.Out.Also, []string{"app cal-app"}) || len(r.Out.AlsoApps) != 1 || r.Out.AlsoApps[0].Start.Checksum == "" {
 		t.Fatalf("%v %+v", err, r)
 	}
 	if _, err := a.ApplyTrust(x, r, false); err != nil {

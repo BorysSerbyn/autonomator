@@ -150,9 +150,7 @@ func TestBackfill(t *testing.T) {
 }
 
 func TestCatchUpTakesThe20Oldest(t *testing.T) {
-	was := stopPoll
-	stopPoll = time.Millisecond
-	t.Cleanup(func() { stopPoll = was })
+	StopPolls(t, time.Millisecond)
 	a := testApp(t)
 	x := writePrompt(t, a, "timesheet", "autonomator.schedule: \"0 * * * *\"\nautonomator.each-run: stands-alone\n")
 	occ := hourlyGaps(t, a, "timesheet", 23)

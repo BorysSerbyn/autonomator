@@ -12,6 +12,7 @@ import (
 
 	"github.com/BorysSerbyn/autonomator/core/internal/apps"
 	"github.com/BorysSerbyn/autonomator/core/internal/config"
+	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/signin"
 	"github.com/BorysSerbyn/autonomator/core/internal/llm"
 	"github.com/BorysSerbyn/autonomator/core/internal/mcp"
 	"github.com/BorysSerbyn/autonomator/core/internal/memory"
@@ -31,7 +32,9 @@ type App struct {
 	Processes apps.Processes
 	builtin   []pluginapi.Plugin
 
-	signIns sync.Map
+	signIns      sync.Map
+	signInsOnce  sync.Once
+	knownSignIns *signin.Set
 }
 
 func Load(path string, list []pluginapi.Plugin, secrets secrets.Store) (*App, error) {

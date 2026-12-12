@@ -2,6 +2,7 @@ package engine
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"slices"
 	"strings"
@@ -29,11 +30,7 @@ func (a *App) appUsers() (needs, holds map[string][]string, err error) {
 	}
 	needs, holds = map[string][]string{}, map[string][]string{}
 	for _, x := range dependents {
-		deps := x.Dependencies(a)
-		if h, ok := x.(*Hook); ok {
-			deps = h.action.dependencies(a)
-		}
-		needed, held := appsIn(deps)
+		needed, held := appsIn(x.Dependencies(a))
 		for _, n := range needed {
 			needs[n] = append(needs[n], x.Name())
 		}
@@ -106,14 +103,22 @@ func (k *appKeeper) keep(ctx context.Context, a *App, now time.Time) {
 		k.tried = map[string]time.Time{}
 	}
 	for _, x := range all {
-		if now.Sub(k.tried[x.Name()]) < appRetry || !a.isOn(x) || len(unmetOf(a, x)) > 0 {
+		if !a.isOn(x) {
 			continue
 		}
-		for _, step := range meeting(ctx, a, claim{}, x.Dependencies(a)) {
-			if release, _, err := step(); err != nil {
-				k.tried[x.Name()] = now
+		needed, _ := appsIn(x.Dependencies(a))
+		for _, app := range needed {
+			n := NeedsApp{app}
+			if now.Sub(k.tried[app]) < appRetry || n.Unmet(a) != nil {
+				continue
+			}
+			release, _, err := n.Resolve(ctx, a, claim{})
+			switch {
+			case errors.As(err, new(waitError)):
+			case err != nil:
+				k.tried[app] = now
 				logf("apps: %v", err)
-			} else {
+			default:
 				release()
 			}
 		}

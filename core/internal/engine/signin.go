@@ -61,8 +61,9 @@ func signInsOf(a *App, x Dependent) []SignIn {
 	return out
 }
 
-func (s SignIn) Name() string     { return "the " + s.name + " sign-in" }
-func (SignIn) NeedsConsent() bool { return false }
+func (s SignIn) Name() string         { return "the " + s.name + " sign-in" }
+func (SignIn) NeedsConsent() bool     { return false }
+func (SignIn) appUse() (string, bool) { return "", false }
 
 func (s SignIn) Unmet(a *App) *problem.Problem {
 	p, ok := a.signIns.Load(s)
@@ -73,24 +74,21 @@ func (s SignIn) Unmet(a *App) *problem.Problem {
 }
 
 func (a *App) signInProblem(s SignIn) *problem.Problem {
-	set := a.SignIns()
+	set := a.signInSet()
 	x, ok := set.FindOf(s.name, s.kind)
-	if !ok {
-		return nil
-	}
-	for _, sec := range x.Secrets {
-		if _, _, err := signin.Stored(a.Plugins.Secrets, sec); err != nil {
-			return &problem.Problem{Text: fmt.Sprintf("has a secret that can't be read: %v", err), Outcome: runstatus.OutcomeFailed}
-		}
-	}
-	if !set.Missing(x) {
+	if !ok || !set.Missing(x) {
 		return nil
 	}
 	return &problem.Problem{Text: "needs " + s.Name(), Fix: a.signInCommand(SignInNeed{x.Name, x.Kind}), Outcome: runstatus.OutcomeNeedsReauth}
 }
 
+func (a *App) signInSet() *signin.Set {
+	a.signInsOnce.Do(func() { a.knownSignIns = a.SignIns() })
+	return a.knownSignIns
+}
+
 func (a *App) signInCommand(n SignInNeed) string {
-	if len(a.SignIns().Kinds(n.Name)) > 1 {
+	if len(a.signInSet().Kinds(n.Name)) > 1 {
 		return product.Command + " auth login " + n.Name + " --kind " + n.Kind
 	}
 	return product.Command + " auth login " + n.Name
@@ -103,7 +101,7 @@ type SignInNeed struct {
 
 func (a *App) SignInsNeeded(x Dependent) []SignInNeed {
 	var out []SignInNeed
-	signIns := a.SignIns()
+	signIns := a.signInSet()
 	for _, w := range signInsOf(a, x) {
 		if s, ok := signIns.FindOf(w.name, w.kind); ok && w.Unmet(a) != nil && !slices.Contains(out, SignInNeed{s.Name, s.Kind}) {
 			out = append(out, SignInNeed{s.Name, s.Kind})

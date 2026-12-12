@@ -14,4 +14,10 @@ func FastPolls(t interface{ Cleanup(func()) }) {
 	t.Cleanup(func() { turnPoll, stopPoll = turn, stop })
 }
 
+func StopPolls(t interface{ Cleanup(func()) }, every time.Duration) {
+	was := stopPoll
+	stopPoll = every
+	t.Cleanup(func() { stopPoll = was })
+}
+
 func (a *App) NotifyTurnedRed(now time.Time) { notifyTurnedRed(a, now) }

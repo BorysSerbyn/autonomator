@@ -5,7 +5,6 @@ import (
 	"fmt"
 	"io"
 	"os"
-	"slices"
 	"strings"
 	"text/tabwriter"
 
@@ -114,12 +113,8 @@ func showTrust(cmd *cobra.Command, a *engine.App, x *engine.Hook, r *engine.Trus
 		return
 	}
 	describeSurface(cmd, out)
-	for _, also := range out.Also {
-		if app, ok := strings.CutPrefix(also, "app "); ok {
-			if t, _, err := appTrust(a, app); err == nil {
-				describeExternalApp(cmd, t)
-			}
-		}
+	for _, t := range out.AlsoApps {
+		describeExternalApp(cmd, t)
 	}
 	if len(out.SignIns) > 0 {
 		fmt.Fprintf(cmd.OutOrStdout(), "It needs signing in before it works: %s.\n", a.SignInCommands(out.SignIns))
@@ -256,7 +251,7 @@ func describeHook(w io.Writer, out engine.TrustOutput) {
 		switch {
 		case wt.Trusted:
 			fmt.Fprintf(w, "Its stream %s is trusted.\n", wt.Name)
-		case !slices.Contains(out.Also, "stream "+wt.Name):
+		case !wt.TrustedToo:
 			fmt.Fprintf(w, "Its stream %s can't be trusted: %s.\n", wt.Name, wt.Untrusted)
 		default:
 			fmt.Fprintf(w, "Its stream %s isn't trusted (%s); trusting the hook trusts it too. It runs:\n", wt.Name, wt.Untrusted)
