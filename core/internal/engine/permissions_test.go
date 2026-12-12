@@ -158,7 +158,7 @@ func TestTrustFromBeforePermissions(t *testing.T) {
 		t.Fatal(err)
 	}
 	f, _, _ := a.trustStore().Load()
-	if rec := f.Routines["agenda"]; rec.Unrecorded() || !slices.Equal(rec.Permissions, []string{"calendars"}) {
+	if rec := f.Routines["agenda"]; rec.Unrecorded() || !slices.Equal(rec.Consents, []string{"the calendars permission"}) {
 		t.Fatalf("recorded: %+v", rec)
 	}
 	_ = os.WriteFile(a.Layout.Config(), []byte("mcpServers:\n  cal:\n    command: /bin/true\n    permissions: [calendars, contacts]\n"), 0o600)
@@ -166,6 +166,13 @@ func TestTrustFromBeforePermissions(t *testing.T) {
 	x, _ = b.Find("agenda")
 	if why, _ := b.Untrusted(x); !strings.Contains(why, "needs the contacts permission now") {
 		t.Fatalf("one added after: %q", why)
+	}
+	former := `{"schemaVersion":1,"routines":{"agenda":{"surface":{"servers":["cal"],"tools":[]},"permissions":["calendars","contacts"],"trustedAt":"2026-11-01T09:00:00Z"}}}`
+	if err := os.WriteFile(a.Layout.Trust(), []byte(former), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if why, _ := b.Untrusted(x); why != "" {
+		t.Fatalf("a record with its former permissions: %s", why)
 	}
 }
 

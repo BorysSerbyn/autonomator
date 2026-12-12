@@ -43,7 +43,7 @@ func (w *stream) approval(*App) (trust.Approval, error) {
 		}
 		tp.Events[e.Type] = e.Label
 	}
-	return trust.Approval{Stream: tp, Permissions: w.w.Program.Permissions}, nil
+	return trust.Approval{Stream: tp, Consents: consentsOf(programDependencies(w.w.Program))}, nil
 }
 
 func init() {
@@ -100,7 +100,8 @@ func (w namedStream) paused(a *App) string {
 
 type Stream struct{ name, hook string }
 
-func (w Stream) Name() string { return "the " + w.name + " stream" }
+func (w Stream) Name() string     { return "the " + w.name + " stream" }
+func (Stream) NeedsConsent() bool { return false }
 
 func (w Stream) Unmet(a *App) *problem.Problem {
 	found, err := a.FindStream(w.name)
@@ -118,7 +119,7 @@ func (w Stream) Unmet(a *App) *problem.Problem {
 	case err != nil:
 		return &problem.Problem{Text: err.Error()}
 	case why != "":
-		return &problem.Problem{Text: "isn't trusted (" + why + ")", Trust: true,
+		return &problem.Problem{Text: "isn't trusted (" + why + ")", Trust: true, Untrusted: w.name,
 			Fix: product.Command + " hooks trust " + w.hook + " (it trusts its stream too)"}
 	}
 	if why := namedStream(w.name).paused(a); why != "" {
@@ -226,7 +227,6 @@ type StreamReview struct {
 	Trusted   bool
 	Untrusted string
 	Changes   []string
-	Approval  *trust.Approval
 }
 
 func (a *App) HookStreamReview(name string) StreamReview {
@@ -242,27 +242,20 @@ func (a *App) HookStreamReview(name string) StreamReview {
 	case err != nil:
 		r.Untrusted = err.Error()
 	case !rv.Known:
-		r.Untrusted, r.Approval = "not trusted yet", &rv.Approval
+		r.Untrusted = "not trusted yet"
 	case !rv.Trusted:
-		r.Untrusted, r.Changes, r.Approval = "changed since it was trusted", rv.Changes, &rv.Approval
+		r.Untrusted, r.Changes = "changed since it was trusted", rv.Changes
 	default:
 		r.Changes, r.Trusted = rv.Changes, true
 	}
 	return r
 }
 
-func (a *App) TrustWith(name string, approval *trust.Approval, stream *StreamReview) error {
-	approve := map[string]trust.Approval{}
-	if approval != nil {
-		approve[name] = *approval
-	}
-	if stream != nil && stream.Approval != nil {
-		approve[stream.Stream.Name] = *stream.Approval
-	}
-	if len(approve) == 0 {
+func (a *App) TrustWith(approvals map[string]trust.Approval) error {
+	if len(approvals) == 0 {
 		return nil
 	}
-	return a.trustStore().Trust(approve, time.Now())
+	return a.trustStore().Trust(approvals, time.Now())
 }
 
 func (a *App) StreamStates() map[string]*streams.StreamState {

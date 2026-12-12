@@ -61,7 +61,8 @@ func signInsOf(a *App, x Dependent) []SignIn {
 	return out
 }
 
-func (s SignIn) Name() string { return "the " + s.name + " sign-in" }
+func (s SignIn) Name() string     { return "the " + s.name + " sign-in" }
+func (SignIn) NeedsConsent() bool { return false }
 
 func (s SignIn) Unmet(a *App) *problem.Problem {
 	p, ok := a.signIns.Load(s)

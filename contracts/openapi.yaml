@@ -4279,6 +4279,14 @@ components:
       additionalProperties: false
       description: TrustOutput is `routines trust --json`.
       properties:
+        also:
+          description: |-
+            Also are what trusting it trusts too, as it depends on them and they
+            aren't trusted: its stream, the apps it needs or turns off ("stream keys",
+            "app photos").
+          items:
+            type: string
+          type: array
         changes:
           description: Changes since it was last trusted (empty for a first trust).
           items:

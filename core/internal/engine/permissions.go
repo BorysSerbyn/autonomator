@@ -50,7 +50,8 @@ func permissionsOf(ids []string) []Dependency {
 	return out
 }
 
-func (p Permission) Name() string { return "the " + p.id + " permission" }
+func (p Permission) Name() string     { return "the " + p.id + " permission" }
+func (Permission) NeedsConsent() bool { return true }
 
 func (p Permission) Unmet(a *App) *problem.Problem {
 	n := a.permissionNeed(p.id, a.PermissionState(), nil)

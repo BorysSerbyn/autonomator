@@ -327,6 +327,13 @@
       ],
       "description": "Stream is the hook's stream: trusting the hook (--yes) trusts it\ntoo when it isn't trusted, so its review is part of the hook's."
     },
+    "also": {
+      "items": {
+        "type": "string"
+      },
+      "type": "array",
+      "description": "Also are what trusting it trusts too, as it depends on them and they\naren't trusted: its stream, the apps it needs or turns off (\"stream keys\",\n\"app photos\")."
+    },
     "warnings": {
       "items": {
         "type": "string"

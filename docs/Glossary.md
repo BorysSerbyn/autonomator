@@ -29,7 +29,7 @@ The terms the code and the docs use, each defined as the code has it.
 
 ## Whether it may run
 - **Dependency**: something that must hold before a run (`engine.Dependency`): an OS **permission** (requested through the scheduler), a **sign-in** (made with `auth login`; without it a run ends `needs-reauth`), an [[#^external-app|external app]] running or turned off, or a hook's stream. Whatever depends on things, every installation and hook, is a **dependent**, and a hook also depends on what its plugins and stream depend on. Before a run, each unmet one either resolves itself (an app opened or quit) or fails the run with its fix. An app turned off is **held**: the first hold quits it and the last reopens it if it was running. ^dependency
-- **Trust**: my approval of an installation (`trust.Approval`): what it can reach, its program, its trigger, its permissions and the apps it holds closed; a change makes it untrusted again. ^trust
+- **Trust**: my approval of an installation (`trust.Approval`): what it can reach, its program, its trigger, and what needs my consent (its permissions, apps it turns off). Trusting one also trusts its untrusted stream and apps; a change makes it untrusted again. ^trust
 - **Problem**: one reason a hook can't run, with its fix (`problem.Problem`): untrusted, an unmet dependency, or its own (model, folder). One a run can't even try takes it off the clock; a sign-in's is shown and the run ends `needs-reauth`. ^problem
 
 ## How it's built

@@ -25,6 +25,7 @@ type TrustOutput struct {
 	Trigger     *trust.Trigger      `json:"trigger,omitempty"`
 	On          *hooks.On           "json:\"on,omitempty\" desc:\"On is a hook's trigger as `hooks list` gives it: with its type's\\nlabel, as its stream declares it.\""
 	Stream      *StreamTrust        `json:"stream,omitempty" desc:"Stream is the hook's stream: trusting the hook (--yes) trusts it\ntoo when it isn't trusted, so its review is part of the hook's."`
+	Also        []string            `json:"also,omitempty" desc:"Also are what trusting it trusts too, as it depends on them and they\naren't trusted: its stream, the apps it needs or turns off (\"stream keys\",\n\"app photos\")."`
 	Warnings    []string            `json:"warnings,omitempty" desc:"Warnings are what to weigh before trusting it: an LLM hook with\nwrite tools acts on outside event data."`
 	SignIns     []SignInNeed        "json:\"signIns,omitempty\" desc:\"SignIns are the sign-ins it still needs before it works (`auth login\\n<name> --kind <kind>`): its servers', its own secrets' (a program's, a\\nhook's), and its stream's. Trusting doesn't wait for them.\""
 	Holds       []AppDependencyView `json:"holds,omitempty" desc:"Holds are the apps it holds closed while it runs: quit with their stop\nscripts first, and opened again after its run if they were running.\nTrusting it covers them."`
@@ -40,16 +41,13 @@ type StreamTrust struct {
 	Program     *ProgramInfo      `json:"program,omitempty"`
 	Events      []StreamEvent     `json:"events,omitempty" desc:"Events are the events it declares it prints, which trusting it\ncovers (absent: it declares none, and may print any type)."`
 	Changes     []string          `json:"changes,omitempty" desc:"Changes since it was last trusted (empty for a first trust)."`
-
-	review *StreamReview
 }
 
 type TrustReview struct {
 	Out       TrustOutput
 	TurnOn    string
-	StreamToo bool
 	CanResume bool
-	approval  trust.Approval
+	approvals map[string]trust.Approval
 	done      string
 }
 
@@ -70,13 +68,23 @@ func (a *App) ReviewTrust(x *Hook) (*TrustReview, error) {
 	if err != nil {
 		return nil, err
 	}
-	r := &TrustReview{approval: approval, Out: TrustOutput{Routine: x.Name(), Kind: x.Kind().Written(), Surface: trust.Surface{}.Normalized(),
+	r := &TrustReview{approvals: map[string]trust.Approval{}, Out: TrustOutput{Routine: x.Name(), Kind: x.Kind().Written(), Surface: trust.Surface{}.Normalized(),
 		Changes: []string{}, Hook: x.IsHook(), Trigger: approval.Trigger, On: a.labeledOn(approval.Trigger),
 		SignIns: a.SignInsNeeded(x), Permissions: a.Permissions(x), Holds: a.appDependencyViews(held)}}
 	out := &r.Out
 	if t := approval.Trigger; t != nil {
 		out.Stream = a.hookStream(t.Stream)
-		r.StreamToo = !out.Stream.Trusted && out.Stream.review.Approval != nil
+	}
+	for _, p := range unmetOf(a, x) {
+		if p.Untrusted == "" {
+			continue
+		}
+		if y, err := a.findInstallation(p.Untrusted); err == nil {
+			if ap, err := y.approval(a); err == nil {
+				r.approvals[y.Name()] = ap
+				out.Also = append(out.Also, y.Store().Noun+" "+y.Name())
+			}
+		}
 	}
 	if approval.Surface != nil {
 		out.Surface = approval.Surface.Normalized()
@@ -84,6 +92,9 @@ func (a *App) ReviewTrust(x *Hook) (*TrustReview, error) {
 	if rv.Known {
 		out.Changes = append(out.Changes, rv.Changes...)
 		out.Trusted = rv.Trusted
+	}
+	if !out.Trusted {
+		r.approvals[x.Name()] = approval
 	}
 	t := a.TurnOn(x, c)
 	r.CanResume, r.TurnOn, r.done = t.Resumes, t.Ask, t.Done
@@ -110,15 +121,7 @@ func (a *App) InspectTrust(ctx context.Context, x *Hook, r *TrustReview) {
 
 func (a *App) ApplyTrust(x *Hook, r *TrustReview, resume bool) (string, error) {
 	out, name := &r.Out, x.Name()
-	var mine *trust.Approval
-	if !out.Trusted {
-		mine = &r.approval
-	}
-	var stream *StreamReview
-	if r.StreamToo {
-		stream = out.Stream.review
-	}
-	if err := a.TrustWith(name, mine, stream); err != nil {
+	if err := a.TrustWith(r.approvals); err != nil {
 		return "", err
 	}
 	var done []string
@@ -126,9 +129,11 @@ func (a *App) ApplyTrust(x *Hook, r *TrustReview, resume bool) (string, error) {
 		out.Trusted = true
 		done = append(done, "Trusted "+name)
 	}
-	if r.StreamToo {
+	for _, also := range out.Also {
+		done = append(done, "Trusted its "+also)
+	}
+	if out.Stream != nil && r.approvals[out.Stream.Name].Stream != nil {
 		out.Stream.Trusted, out.Stream.Untrusted = true, ""
-		done = append(done, "Trusted its stream "+out.Stream.Name)
 	}
 	if resume {
 		if err := a.SetEnabled(x, true); err != nil {
@@ -175,7 +180,7 @@ func (a *App) writesOf(r routines.Routine, rc LLMConfig, tools []llm.CheckedTool
 
 func (a *App) hookStream(name string) *StreamTrust {
 	r := a.HookStreamReview(name)
-	wt := &StreamTrust{Name: name, Trusted: r.Trusted, Untrusted: r.Untrusted, Changes: r.Changes, review: &r}
+	wt := &StreamTrust{Name: name, Trusted: r.Trusted, Untrusted: r.Untrusted, Changes: r.Changes}
 	if w := r.Stream; w != nil {
 		wt.Description, wt.Mode, wt.Program = w.Description, former.StreamMode(w.Mode), a.ProgramInfo(w.Program)
 		if w.Declared() {

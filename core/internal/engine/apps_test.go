@@ -6,6 +6,7 @@ import (
 	"context"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -229,5 +230,31 @@ func TestAShippedAppIsInstalledWhenFirstNeeded(t *testing.T) {
 	recs, err := a.installStore().Load()
 	if _, state, why := a.appState("imcp"); err != nil || state != appReady || recs.Installs["imcp"].Template != "apps/imcp" {
 		t.Fatalf("not installed, trusted and recorded: %v %s %+v %v", state, why, recs.Installs, err)
+	}
+}
+
+func TestTrustingAProgramTrustsTheAppItNeeds(t *testing.T) {
+	a := testApp(t)
+	addApp(t, a, "cal-app", "Cal", "true\n", false)
+	src := t.TempDir()
+	writeExe(t, src, "prog", "true\n")
+	desc := filepath.Join(src, programs.DescriptionFile)
+	if err := os.WriteFile(desc, []byte("executable: ./prog\nwrites: false\nneeds: [cal-app]\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := a.AddProgram("sync", desc, false); err != nil {
+		t.Fatal(err)
+	}
+	x, _ := a.Find("sync")
+	r, err := a.ReviewTrust(x)
+	if err != nil || !slices.Equal(r.Out.Also, []string{"app cal-app"}) {
+		t.Fatalf("%v %+v", err, r)
+	}
+	if _, err := a.ApplyTrust(x, r, false); err != nil {
+		t.Fatal(err)
+	}
+	d, _ := a.FindExternalApp("cal-app")
+	if why, _, _ := a.TrustProblem(ExternalAppInstallation(d)); why != "" {
+		t.Fatalf("the app it needs isn't trusted: %s", why)
 	}
 }

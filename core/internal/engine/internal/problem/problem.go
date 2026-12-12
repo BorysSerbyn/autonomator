@@ -13,6 +13,7 @@ type Problem struct {
 	Permission, Open string
 	Stream           string
 	Trust            bool
+	Untrusted        string
 	Outcome          runstatus.Outcome
 }
 

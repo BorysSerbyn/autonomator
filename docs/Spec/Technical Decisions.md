@@ -983,6 +983,8 @@ A hook isn't a routine (no schedule, no run now, its own commands), so it never 
 - **A hook's window of its own from scratch**: two copies of the run history, the trust review and the program rows, drifting apart
 
 ## Decision: trusting a hook trusts its stream, in one review
+Since generalised: trusting something trusts what it depends on (see "trust records consents, and carries over to what's depended on").
+
 A hook does nothing until its stream runs, so turning one on meant two reviews in two places (the hook's, then the stream's) and a hook that looked on but heard nothing in between. `hooks trust <hook>` reviews both: the hook's action and trigger, and, while its stream isn't trusted, what the stream runs (its executable by checksum, arguments, secrets) and what changed; `--yes` records both approvals in one write. A stream shared by several hooks is trusted by the first one turned on; its own `streams trust` stays for trusting it alone. The review also lists the sign-ins still needed, its stream's among them, so a third place to visit is a button in it.
 
 ### Rejected
@@ -1673,4 +1675,13 @@ An app an action needs running (`NeedsApp`) or turned off (`NeedsTurnedOff`) is 
 - **Installing shipped apps at the daemon's start**: it installed apps for what was off, and a second path did the same as the run's
 - **The keeper taking holds**: it would quit an app with no run of what holds it
 - **Asking each dependency's type in the turn**: `Resolvable` asks what it can do, once
+
+## Decision: trust records consents, and carries over to what's depended on
+Trust records which of an installation's dependencies need my consent (`Approval.Consents`, by name), and every dependency says whether it does (`NeedsConsent`). A permission does: the OS grants it to the whole app once, so a routine added later would use it unasked. An app turned off does: it quits something I use. A sign-in, a needed app and a stream don't: they're installations or secrets with their own review. Consents replace the separate permissions and holds, so one change text ("needs X now") covers both. A record with the former fields is read as their consents on load, so nothing asks for a review after updating.
+
+Trusting something also trusts each untrusted installation one of its unmet dependencies names (`Problem.Untrusted`): its stream, as before, and now the apps it or its stream needs or turns off. The review shows each, with what it runs and its checksums, and one yes records them all (`TrustReview.Also`). Trust goes the way dependencies do: trusting a stream or an app trusts nothing that depends on it.
+
+### Rejected
+- **A consent per dependency type**: each new kind would mean a new field, a new change text and a new migration
+- **Asking for each app's trust separately**: what the routine runs is reviewed in one place, and a hook trusted and on would still fail until a second review
 

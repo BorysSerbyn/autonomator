@@ -46,7 +46,8 @@ func usesApp(tools []string, d pluginapi.AppDependency) bool {
 	return len(d.Tools) == 0 || slices.ContainsFunc(tools, func(t string) bool { return slices.Contains(d.Tools, t) })
 }
 
-func (n NeedsApp) Name() string { return n.app }
+func (n NeedsApp) Name() string     { return n.app }
+func (NeedsApp) NeedsConsent() bool { return false }
 
 func (n NeedsApp) Unmet(a *App) *problem.Problem {
 	d, state, why := a.appState(n.app)
@@ -74,7 +75,8 @@ func (n NeedsApp) Resolve(ctx context.Context, a *App, c claim) (func(), *os.Fil
 	return release, f, nil
 }
 
-func (n NeedsTurnedOff) Name() string { return n.app + " turned off" }
+func (n NeedsTurnedOff) Name() string     { return n.app + " turned off" }
+func (NeedsTurnedOff) NeedsConsent() bool { return true }
 
 func (n NeedsTurnedOff) Unmet(a *App) *problem.Problem {
 	if _, state, why := a.appState(n.app); state != appReady {
