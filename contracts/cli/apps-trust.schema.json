@@ -5,8 +5,23 @@
     "app": {
       "type": "string"
     },
-    "process": {
-      "type": "string"
+    "running": {
+      "properties": {
+        "path": {
+          "type": "string"
+        },
+        "checksum": {
+          "type": "string",
+          "description": "Checksum is its SHA-256 (trust is keyed to it)."
+        }
+      },
+      "additionalProperties": false,
+      "type": "object",
+      "required": [
+        "path",
+        "checksum"
+      ],
+      "description": "Running is the script that says whether it's running; like Start and Stop, it runs only once trusted."
     },
     "start": {
       "properties": {
@@ -57,7 +72,7 @@
   "type": "object",
   "required": [
     "app",
-    "process",
+    "running",
     "start",
     "stop",
     "changes",

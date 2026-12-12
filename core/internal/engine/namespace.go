@@ -34,6 +34,18 @@ func (a *App) migrateNamespace() error {
 	if len(rewrites) == 0 {
 		return nil
 	}
+	return a.keepingUnedited(func() error {
+		for path, out := range rewrites {
+			if err := atomicfile.Write(path, []byte(out)); err != nil {
+				return err
+			}
+			logf("%s: its keys are %s.* now", path, routines.Namespace)
+		}
+		return nil
+	})
+}
+
+func (a *App) keepingUnedited(change func() error) error {
 	f, err := a.installStore().Load()
 	if err != nil {
 		return err
@@ -44,11 +56,8 @@ func (a *App) migrateNamespace() error {
 			unedited[name] = rec
 		}
 	}
-	for path, out := range rewrites {
-		if err := atomicfile.Write(path, []byte(out)); err != nil {
-			return err
-		}
-		logf("%s: its keys are %s.* now", path, routines.Namespace)
+	if err := change(); err != nil {
+		return err
 	}
 	return a.installStore().Change(func(f *installs.File) error {
 		for name, rec := range unedited {

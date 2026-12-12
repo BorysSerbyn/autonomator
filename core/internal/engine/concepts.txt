@@ -3,7 +3,7 @@ installations: installation.go add.go settingsfile.go
 dependencies: dependency.go
 hooks: hook.go runconfig.go trigger.go llm.go program.go readiness.go
 streams: stream.go
-external apps: externalapp.go
+external apps: externalapp.go formerprocess.go
 app needs: appneeds.go
 daemon: daemon.go wake.go pipeline.go daemonpermissions.go daemonstop_*.go
 runs: run.go turn.go

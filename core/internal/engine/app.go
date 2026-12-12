@@ -26,11 +26,11 @@ import (
 )
 
 type App struct {
-	Config    config.Config
-	Layout    Layout
-	Plugins   *plugins.Set
-	Processes apps.Processes
-	builtin   []pluginapi.Plugin
+	Config  config.Config
+	Layout  Layout
+	Plugins *plugins.Set
+	builtin []pluginapi.Plugin
+	running apps.RunningChecks
 
 	signIns      sync.Map
 	signInsOnce  sync.Once
@@ -54,7 +54,7 @@ func Load(path string, list []pluginapi.Plugin, secrets secrets.Store) (*App, er
 	if err != nil {
 		return nil, err
 	}
-	a := &App{Config: cfg, Layout: files, Plugins: set, Processes: apps.System, builtin: list}
+	a := &App{Config: cfg, Layout: files, Plugins: set, builtin: list}
 	for _, f := range onLoad {
 		f(a)
 	}

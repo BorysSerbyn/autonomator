@@ -7,12 +7,12 @@ globalFlags:
 commands:
   - command: apps add
     usage: autono apps add <app> [flags]
-    summary: Add an app from its app.yaml (its start and stop scripts beside it); its scripts run once trusted
+    summary: Add an app from its app.yaml (its scripts beside it); its scripts run once trusted
     example: autono apps add photos --from ./photos/app.yaml
     flags:
       - name: --from
         type: string
-        usage: the app's description file, with its start and stop scripts beside it
+        usage: the app's description file, with its scripts beside it
       - name: --json
         type: bool
         usage: machine-readable output
@@ -27,7 +27,7 @@ commands:
     jsonOutput: cli/apps-delete.schema.json
   - command: apps list
     usage: autono apps list [flags]
-    summary: 'List apps: their process, whether it''s running, and trust'
+    summary: 'List apps: whether each is running, and trust'
     flags:
       - name: --json
         type: bool
@@ -51,7 +51,7 @@ commands:
     jsonOutput: cli/apps-show.schema.json
   - command: apps trust
     usage: autono apps trust <app> [flags]
-    summary: Review an app's process and scripts, and trust its scripts to run
+    summary: Review an app's scripts, and trust them to run
     flags:
       - name: --check
         type: bool
@@ -70,7 +70,7 @@ commands:
     flags:
       - name: --from
         type: string
-        usage: the app's description file, with its start and stop scripts beside it
+        usage: the app's description file, with its scripts beside it
       - name: --json
         type: bool
         usage: machine-readable output

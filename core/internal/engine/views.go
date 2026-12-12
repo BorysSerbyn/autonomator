@@ -126,7 +126,7 @@ func (a *App) appDependencyViews(names []string) []AppDependencyView {
 	var out []AppDependencyView
 	for _, name := range names {
 		d, state, why := a.appState(name)
-		v := AppDependencyView{Name: name, Running: state != appMissing && state != appBroken && a.Processes.Running(d.Process)}
+		v := AppDependencyView{Name: name, Running: state == appReady && a.appRunning(d)}
 		if p := (NeedsApp{name}).Unmet(a); p != nil {
 			v.Problem, v.Fix = appStateText(state, why), p.Fix
 		}
@@ -147,7 +147,7 @@ func (a *App) ExternalAppViews(ds []apps.ExternalApp) []ExternalAppView {
 	needs, _, _ := a.appUsers()
 	out := make([]ExternalAppView, len(ds))
 	for i, d := range ds {
-		v := ExternalAppView{Running: a.Processes.Running(d.Process), NeededBy: []string{}, HeldBy: a.heldBy(d.Name)}
+		v := ExternalAppView{Running: a.appRunning(d), NeededBy: []string{}, HeldBy: a.heldBy(d.Name)}
 		if needs[d.Name] != nil {
 			v.NeededBy = needs[d.Name]
 		}

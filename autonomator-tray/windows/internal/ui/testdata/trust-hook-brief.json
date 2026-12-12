@@ -4,7 +4,7 @@
   "program": {"executable": "/home/me/.config/acme/streams/cal/watch", "checksum": "9ab8fabc8c72bfa0", "args": [], "writes": false,
    "secrets": [{"name": "cal-token", "env": "CAL_TOKEN", "stored": false}]}},
  "also": ["stream cal", "app zoom"],
- "alsoApps": [{"app": "zoom", "process": "zoom.us", "start": {"path": "/home/me/.config/acme/apps/zoom/start", "checksum": "5d41402abc4b2a76"},
+ "alsoApps": [{"app": "zoom", "running": {"path": "/home/me/.config/acme/apps/zoom/running", "checksum": "9e107d9d372bb682"}, "start": {"path": "/home/me/.config/acme/apps/zoom/start", "checksum": "5d41402abc4b2a76"},
   "stop": {"path": "/home/me/.config/acme/apps/zoom/stop", "checksum": "7d793037a0760186"}, "changes": [], "trusted": false}],
  "signIns": [{"name": "cal", "kind": "stream"}],
  "warnings": ["it can write (Bash) and acts on outside event data: an event from cal could try to steer what it writes"]}

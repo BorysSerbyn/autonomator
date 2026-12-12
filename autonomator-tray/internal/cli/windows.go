@@ -189,7 +189,7 @@ type Source struct {
 
 type AppTrust struct {
 	App     string    `json:"app"`
-	Process string    `json:"process"`
+	Running AppScript `json:"running"`
 	Start   AppScript `json:"start"`
 	Stop    AppScript `json:"stop"`
 	Changes []string  `json:"changes"`

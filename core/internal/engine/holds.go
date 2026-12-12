@@ -134,12 +134,10 @@ func (a *App) quitApp(ctx context.Context, h apps.Holds, name string) error {
 	if err != nil {
 		return err
 	}
-	running := a.Processes.Running(d.Process)
-	if running {
-		if err := a.appScriptTrusted(d, "is running, and its stop script"); err != nil {
-			return err
-		}
+	if err := a.appScriptsTrusted(d); err != nil {
+		return err
 	}
+	running := a.running.Check(ctx, d)
 	if _, closed := h.Record(); !closed {
 		if err := h.WriteRecord(running); err != nil {
 			return err
@@ -148,11 +146,11 @@ func (a *App) quitApp(ctx context.Context, h apps.Holds, name string) error {
 	if !running {
 		return nil
 	}
-	if err := runAppScript(ctx, d, d.Stop); err != nil {
+	if err := d.RunScript(ctx, d.Stop, scriptTimeout); err != nil {
 		return fmt.Errorf("%s's stop script failed: %w", name, err)
 	}
 	if !a.awaitApp(ctx, d, false) {
-		return fmt.Errorf("%s is still running: it didn't quit within %s of its stop script", name, a.Processes.Wait)
+		return fmt.Errorf("%s is still running: its running script still said so %s after its stop script", name, appWait)
 	}
 	return nil
 }

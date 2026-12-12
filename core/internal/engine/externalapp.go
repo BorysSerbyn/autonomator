@@ -4,7 +4,6 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"os"
 	"slices"
 	"strings"
 	"time"
@@ -32,15 +31,15 @@ func (x *externalApp) secrets() []programs.Secret     { return nil }
 func (x *externalApp) Dependencies(*App) []Dependency { return nil }
 
 func (x *externalApp) approval(*App) (trust.Approval, error) {
-	start, err := programs.Checksum(x.d.Start)
-	if err != nil {
-		return trust.Approval{}, fmt.Errorf("its start script can't be read: %w", err)
+	sums := map[string]string{}
+	for what, path := range map[string]string{"running": x.d.Running, "start": x.d.Start, "stop": x.d.Stop} {
+		sum, err := programs.Checksum(path)
+		if err != nil {
+			return trust.Approval{}, fmt.Errorf("its %s script can't be read: %w", what, err)
+		}
+		sums[what] = sum
 	}
-	stop, err := programs.Checksum(x.d.Stop)
-	if err != nil {
-		return trust.Approval{}, fmt.Errorf("its stop script can't be read: %w", err)
-	}
-	return trust.Approval{ExternalApp: &trust.ExternalApp{Process: x.d.Process, Start: start, Stop: stop,
+	return trust.Approval{ExternalApp: &trust.ExternalApp{Running: sums["running"], Start: sums["start"], Stop: sums["stop"],
 		Description: programs.ChecksumText(x.d.Source)}}, nil
 }
 
@@ -79,6 +78,8 @@ func (a *App) FindExternalApp(name string) (apps.ExternalApp, error) {
 
 const scriptTimeout = 30 * time.Second
 
+var appWait, appPoll = 20 * time.Second, 250 * time.Millisecond
+
 func (a *App) installedApp(name, what string) (apps.ExternalApp, error) {
 	d, err := a.FindExternalApp(name)
 	if err != nil && !externalAppStore.Exists(a.Layout, name) {
@@ -92,53 +93,46 @@ func (a *App) openApp(ctx context.Context, name string) error {
 	if err != nil {
 		return err
 	}
-	if a.Processes.Running(d.Process) {
-		return nil
-	}
-	if err := a.appScriptTrusted(d, "isn't running, and its start script"); err != nil {
+	if err := a.appScriptsTrusted(d); err != nil {
 		return err
 	}
-	if err := runAppScript(ctx, d, d.Start); err != nil {
+	if a.running.Check(ctx, d) {
+		return nil
+	}
+	if err := d.RunScript(ctx, d.Start, scriptTimeout); err != nil {
 		return fmt.Errorf("%s's start script failed: %w", name, err)
 	}
 	if !a.awaitApp(ctx, d, true) {
-		return fmt.Errorf("%s isn't running: it didn't start within %s of its start script", name, a.Processes.Wait)
+		return fmt.Errorf("%s isn't running: its running script didn't say so within %s of its start script", name, appWait)
 	}
 	return nil
 }
 
-func (a *App) appScriptTrusted(d apps.ExternalApp, what string) error {
+func (a *App) appScriptsTrusted(d apps.ExternalApp) error {
 	why, _, err := a.TrustProblem(ExternalAppInstallation(d))
 	switch {
 	case err != nil:
 		return err
 	case why != "":
-		return fmt.Errorf("%s %s isn't trusted (%s): review it with `%s apps trust %s`", d.Name, what, why, product.Command, d.Name)
+		return fmt.Errorf("%s's scripts aren't trusted (%s): review them with `%s apps trust %s`", d.Name, why, product.Command, d.Name)
 	}
 	return nil
 }
 
-func runAppScript(ctx context.Context, d apps.ExternalApp, script string) error {
-	home, err := os.UserHomeDir()
-	if err != nil {
-		return err
-	}
-	sctx, cancel := context.WithTimeout(ctx, scriptTimeout)
-	defer cancel()
-	_, err = programs.Exec(sctx, programs.Invocation{Executable: script, Dir: d.Dir, Env: programs.Environment(home, nil)})
-	return err
+func (a *App) appRunning(d apps.ExternalApp) bool {
+	return a.appScriptsTrusted(d) == nil && a.running.Recent(d)
 }
 
 func (a *App) awaitApp(ctx context.Context, d apps.ExternalApp, running bool) bool {
-	deadline := time.Now().Add(a.Processes.Wait)
-	for a.Processes.Running(d.Process) != running {
+	deadline := time.Now().Add(appWait)
+	for a.running.Check(ctx, d) != running {
 		if time.Now().After(deadline) {
 			return false
 		}
 		select {
 		case <-ctx.Done():
 			return false
-		case <-time.After(250 * time.Millisecond):
+		case <-time.After(appPoll):
 		}
 	}
 	return true
@@ -195,7 +189,7 @@ func appStateText(state appState, why string) string {
 
 func (a *App) ExternalAppRunning(name string) bool {
 	d, err := a.FindExternalApp(name)
-	return err == nil && a.Processes.Running(d.Process)
+	return err == nil && a.appRunning(d)
 }
 
 func appInstallFix(name string) string {
@@ -223,7 +217,7 @@ type ExternalAppScript struct {
 
 type ExternalAppTrustOutput struct {
 	App     string            `json:"app"`
-	Process string            `json:"process"`
+	Running ExternalAppScript `json:"running" desc:"Running is the script that says whether it's running; like Start and Stop, it runs only once trusted."`
 	Start   ExternalAppScript `json:"start"`
 	Stop    ExternalAppScript `json:"stop"`
 	Changes []string          `json:"changes" desc:"Changes since it was last trusted (empty for a first trust)."`
@@ -240,7 +234,7 @@ func (a *App) ExternalAppTrust(name string) (ExternalAppTrustOutput, Review, err
 		return ExternalAppTrustOutput{}, review, err
 	}
 	sums := review.Approval.ExternalApp
-	return ExternalAppTrustOutput{App: d.Name, Process: d.Process, Start: ExternalAppScript{d.Start, sums.Start},
+	return ExternalAppTrustOutput{App: d.Name, Running: ExternalAppScript{d.Running, sums.Running}, Start: ExternalAppScript{d.Start, sums.Start},
 		Stop: ExternalAppScript{d.Stop, sums.Stop}, Changes: append([]string{}, review.Changes...), Trusted: review.Trusted}, review, nil
 }
 

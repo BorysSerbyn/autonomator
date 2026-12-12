@@ -6,7 +6,6 @@ import (
 	"testing"
 	"time"
 
-	"github.com/BorysSerbyn/autonomator/core/internal/apps"
 	"github.com/BorysSerbyn/autonomator/core/internal/occurrence"
 	"github.com/BorysSerbyn/autonomator/core/internal/runstatus"
 	"github.com/BorysSerbyn/autonomator/core/internal/secrets"
@@ -14,11 +13,7 @@ import (
 )
 
 func load(path string, list []pluginapi.Plugin, store secrets.Store) (*App, error) {
-	a, err := Load(path, list, store)
-	if err == nil {
-		a.Processes = apps.Processes{Running: func(string) bool { return false }}
-	}
-	return a, err
+	return Load(path, list, store)
 }
 
 func testApp(t testing.TB) *App {

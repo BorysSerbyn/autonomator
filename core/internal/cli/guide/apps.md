@@ -1,16 +1,20 @@
 # Adding an app
 
-An app is software outside %{command} that its routines, hooks and streams depend on: an app on the desktop, a daemon, a service. It's described once, by an `app.yaml` beside two scripts: one that opens it and one that quits it. Its process name says whether it's running. An app's scripts run only once it's trusted.
+An app is software outside %{command} that its routines, hooks and streams depend on: an app on the desktop, a daemon, a service. It's described once, by an `app.yaml` beside three scripts: one that says whether it's running, one that opens it and one that quits it. An app's scripts run only once it's trusted; until then whether it's running is unknown.
 
 ## Example
 `photos/app.yaml`:
 ```yaml
 description: Apple Photos
-process: Photos        # its process, as the OS lists it
-start: ./start         # relative to this file
+running: ./running     # relative to this file
+start: ./start
 stop: ./stop
 ```
-`photos/start` and `photos/stop`, on macOS:
+`photos/running`, `photos/start` and `photos/stop`, on macOS:
+```sh
+#!/bin/sh
+pgrep -xq Photos
+```
 ```sh
 #!/bin/sh
 open -g -a Photos
@@ -19,15 +23,15 @@ open -g -a Photos
 #!/bin/sh
 osascript -e 'quit app "Photos"'
 ```
-On Linux, a start script detaches what it opens so it outlives the script (`setsid -f photos-app`); on Windows, the scripts are PowerShell (`Start-Process`, `Stop-Process`). A start script that can't open it says why on stderr and exits non-zero: e.g. that it isn't installed.
+The running script exits 0 when it's running and non-zero when it isn't, and says so quickly (10 seconds at most): it's asked often, by runs, the scheduler and status. A desktop app's process name is usually enough; for a service or a container, ask what knows it rather than a process name others may share: its manager (`systemctl --user is-active --quiet photos`), a container's state (`[ "$(docker inspect -f '{{.State.Running}}' photos)" = true ]`), or a health check (`curl -fsS http://localhost:8080/health`). On Linux, a start script detaches what it opens so it outlives the script (`setsid -f photos-app`); on Windows, the scripts are PowerShell (`Get-Process`, `Start-Process`, `Stop-Process`). A start script that can't open it says why on stderr and exits non-zero: e.g. that it isn't installed.
 
 ## Keys
 %{table:appFields}
 
 ## After writing it
-1. `%{command} apps add <name> --from <folder>/app.yaml`: copies it and its two scripts into the app; it starts untrusted. Only the person adds an app, never Claude
-2. `%{command} apps trust <name>`: the person reviews its process and the scripts' checksums, and trusts it
-3. After changing it: `%{command} apps update <name> --from <folder>/app.yaml`, then trust it again. Another script, another process or a changed `app.yaml` takes the trust away
+1. `%{command} apps add <name> --from <folder>/app.yaml`: copies it and its three scripts into the app; it starts untrusted. Only the person adds an app, never Claude
+2. `%{command} apps trust <name>`: the person reviews its scripts' checksums, and trusts it
+3. After changing it: `%{command} apps update <name> --from <folder>/app.yaml`, then trust it again. Another script or a changed `app.yaml` takes the trust away
 
 `%{command} apps list` and `%{command} apps show <name>` say whether each is running and trusted. An app's name is shared with routines, hooks and streams: no two of them have the same name.
 
@@ -42,7 +46,7 @@ A plugin compiled into the app lists them in Go, each optionally with the tools 
 ```go
 p.Needs = []pluginapi.AppDependency{{App: "imcp"}, {App: "mail", Tools: []string{"mail_messages_search"}}}
 ```
-A run opens the apps it needs first, with their start scripts, and waits up to 20 seconds for each process; while something that's on needs an app, the scheduler keeps it open (`apps.keep-open`). `%{command} apps open <name>` opens one now. A hook whose stream needs an app that isn't running hears nothing until it is. An app something needs can't be deleted; `%{command} apps show <name>` says what needs it. Nothing stops the person quitting an app by hand: the scheduler opens it again within five minutes.
+A run opens the apps it needs first, with their start scripts, and waits up to 20 seconds for each to say it's running; while something that's on needs an app, the scheduler keeps it open (`apps.keep-open`). `%{command} apps open <name>` opens one now. A hook whose stream needs an app that isn't running hears nothing until it is. An app something needs can't be deleted; `%{command} apps show <name>` says what needs it. Nothing stops the person quitting an app by hand: the scheduler opens it again within five minutes.
 
 ## Holding an app closed
 Some work needs an app quit while it runs: backing up its library, say. A program or a program hook lists those apps in its file, and a plugin in Go (`p.Holds`, with the same optional `Tools`):
@@ -51,7 +55,7 @@ executable: ./backup
 writes: true
 holds: [photos]
 ```
-Before the run, the first hold quits the app with its stop script and waits for its process to be gone; if it isn't, the run fails and nothing is killed. Holds of one app may overlap: after the last one, the app is opened again, if it was running before the first. Meanwhile runs that need it wait (their status says so), nothing opens it (`apps open` refuses, the scheduler waits), and streams that need it stop without an error. A hold whose run died is released, and the app reopened, by the scheduler. A dry run holds nothing. An app something holds can't be deleted. `%{command} apps show <name>` says what holds it. Streams can't hold an app, and nothing can both need and hold one.
+Before the run, the first hold quits the app with its stop script and waits for its running script to say it isn't; if it isn't, the run fails and nothing is killed. Holds of one app may overlap: after the last one, the app is opened again, if it was running before the first. Meanwhile runs that need it wait (their status says so), nothing opens it (`apps open` refuses, the scheduler waits), and streams that need it stop without an error. A hold whose run died is released, and the app reopened, by the scheduler. A dry run holds nothing. An app something holds can't be deleted. `%{command} apps show <name>` says what holds it. Streams can't hold an app, and nothing can both need and hold one.
 
 ## Sharing it as a template
-A folder in the app's templates, `templates/<tags>/<name>/`: `app.yaml`, its two scripts, and `template.yaml` with `description`, `platforms` (`macos`, `linux`, `windows`; scripts are usually for one OS) and `params` (each `{{name}}` in `app.yaml` is filled in at install). Its scripts are copied, never built. `%{command} templates install <tags>/<name>` adds it as `apps add` would. A program, hook or stream template that `needs` an app brings its template along, installed with it while the app isn't installed
+A folder in the app's templates, `templates/<tags>/<name>/`: `app.yaml`, its three scripts, and `template.yaml` with `description`, `platforms` (`macos`, `linux`, `windows`; scripts are usually for one OS) and `params` (each `{{name}}` in `app.yaml` is filled in at install). Its scripts are copied, never built. `%{command} templates install <tags>/<name>` adds it as `apps add` would. A program, hook or stream template that `needs` an app brings its template along, installed with it while the app isn't installed

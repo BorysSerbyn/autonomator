@@ -84,7 +84,6 @@ func (a *App) reloaded(t *testing.T) *App {
 	if err != nil {
 		t.Fatal(err)
 	}
-	b.Processes = a.Processes
 	return b
 }
 

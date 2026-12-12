@@ -100,7 +100,7 @@ type Program struct {
 }
 
 type ExternalApp struct {
-	Process     string `json:"process"`
+	Running     string `json:"running"`
 	Start       string `json:"start"`
 	Stop        string `json:"stop"`
 	Description string `json:"description"`
@@ -108,8 +108,8 @@ type ExternalApp struct {
 
 func (d ExternalApp) changes(old ExternalApp) []string {
 	var out []string
-	if d.Process != old.Process {
-		out = append(out, fmt.Sprintf("changes its process from %s to %s", old.Process, d.Process))
+	if d.Running != old.Running {
+		out = append(out, "has another running script")
 	}
 	if d.Start != old.Start {
 		out = append(out, "has another start script")

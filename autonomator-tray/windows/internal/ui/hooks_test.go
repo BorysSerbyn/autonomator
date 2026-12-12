@@ -158,7 +158,7 @@ func TestTurningOnAHookAndItsStream(t *testing.T) {
 	mustShow(t, c, "Turn on brief", "Briefs me. It runs when A meeting starts (from cal).", "Before you turn it on",
 		"it can write (Bash) and acts on outside event data", "cal needs signing in",
 		"It can be turned on now; it works once signed in.", "Its stream, cal, is trusted with it",
-		"Its app, zoom, is trusted with it: its scripts start and stop zoom.us.")
+		"Its app, zoom, is trusted with it: its scripts check whether it's running, start it and stop it.")
 	test.Tap(button(t, c, "Sign In…"))
 	f.mustHaveRun(t, "auth login cal --browser --kind stream")
 	if f.count("hooks trust brief --check --json") != 2 {

@@ -102,25 +102,27 @@ func (k *appKeeper) keep(ctx context.Context, a *App, now time.Time) {
 	if k.tried == nil {
 		k.tried = map[string]time.Time{}
 	}
+	var needed []string
 	for _, x := range all {
-		if !a.isOn(x) {
+		if a.isOn(x) {
+			names, _ := appsIn(x.Dependencies(a))
+			needed = append(needed, names...)
+		}
+	}
+	slices.Sort(needed)
+	for _, app := range slices.Compact(needed) {
+		n := NeedsApp{app}
+		if now.Sub(k.tried[app]) < appRetry || n.Unmet(a) != nil {
 			continue
 		}
-		needed, _ := appsIn(x.Dependencies(a))
-		for _, app := range needed {
-			n := NeedsApp{app}
-			if now.Sub(k.tried[app]) < appRetry || n.Unmet(a) != nil {
-				continue
-			}
-			release, _, err := n.Resolve(ctx, a, claim{})
-			switch {
-			case errors.As(err, new(waitError)):
-			case err != nil:
-				k.tried[app] = now
-				logf("apps: %v", err)
-			default:
-				release()
-			}
+		release, _, err := n.Resolve(ctx, a, claim{})
+		switch {
+		case errors.As(err, new(waitError)):
+		case err != nil:
+			k.tried[app] = now
+			logf("apps: %v", err)
+		default:
+			release()
 		}
 	}
 }

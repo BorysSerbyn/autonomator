@@ -383,7 +383,7 @@ func (a *App) appSteps() ([]SetupStep, error) {
 		case state == appUntrusted:
 			st.Status, st.Ask, st.Commands = "Not trusted; used by "+who, "Review and trust "+name+"? "+who+" need it.",
 				[]string{product.Command + " apps trust " + shellQuote(name) + " --yes"}
-		case a.Processes.Running(d.Process):
+		case a.appRunning(d):
 			st.Done, st.Status = true, "Running; used by "+who
 		case len(a.heldBy(name)) > 0:
 			st.Done, st.Status = true, problem.Capitalize(heldText(name, a.heldBy(name)))+"; used by "+who

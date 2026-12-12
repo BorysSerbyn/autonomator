@@ -71,7 +71,7 @@ struct TurnOnReview: View {
         }
         ForEach(review.alsoApps ?? [], id: \.app) { app in
             Label(
-                "Its app, \(app.app), is trusted with it: its scripts start and stop \(app.process).",
+                "Its app, \(app.app), is trusted with it: its scripts check whether it's running, start it and stop it.",
                 systemImage: "app.badge"
             )
             .font(.subheadline)
@@ -106,7 +106,10 @@ struct TurnOnReview: View {
                 ForEach(review.alsoApps ?? [], id: \.app) { app in
                     Divider().padding(.leading, SettingsMetrics.rowInset)
                     CardTitle("Its app, \(app.app)", systemImage: "app.badge")
-                    InfoRow(label: "Process") { Text(app.process) }
+                    InfoRow(label: "Running") {
+                        PathText(path: app.running.path)
+                        ChecksumLine(checksum: app.running.checksum)
+                    }
                     InfoRow(label: "Start") {
                         PathText(path: app.start.path)
                         ChecksumLine(checksum: app.start.checksum)
