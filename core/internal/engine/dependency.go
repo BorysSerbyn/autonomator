@@ -2,7 +2,6 @@ package engine
 
 import (
 	"context"
-	"maps"
 	"os"
 	"slices"
 	"strings"
@@ -17,6 +16,7 @@ type Dependency interface {
 	Name() string
 	Unmet(a *App) *problem.Problem
 	NeedsConsent() bool
+	appUse() (name string, held bool)
 }
 
 func consentsOf(deps []Dependency) []string {
@@ -69,33 +69,48 @@ func unwrap(d Dependency) (Dependency, DependentView) {
 func unmetOf(a *App, x Dependent) []problem.Problem { return unmet(a, x.Dependencies(a)) }
 
 func unmet(a *App, deps []Dependency) []problem.Problem {
-	var order []string
-	found, by := map[string]*problem.Problem{}, map[string][]DependentView{}
-	for _, d := range deps {
-		inner, via := unwrap(d)
-		name := inner.Name()
-		p, seen := found[name]
-		if !seen {
-			p = inner.Unmet(a)
-			found[name] = p
-			if p != nil {
-				order = append(order, name)
-			}
+	var out []problem.Problem
+	for _, g := range grouped(deps) {
+		if p := g.unmet(a); p != nil {
+			out = append(out, *p)
 		}
-		if p != nil && !slices.Contains(by[name], via) {
-			by[name] = append(by[name], via)
-		}
-	}
-	out := make([]problem.Problem, 0, len(order))
-	for _, name := range order {
-		p, who := *found[name], by[name]
-		p.Text = spokenBy(who, p.Text)
-		if len(who) == 1 && who[0].Kind == programs.KindStream {
-			p.Stream = who[0].Name
-		}
-		out = append(out, p)
 	}
 	return out
+}
+
+type group struct {
+	Dependency
+	by []DependentView
+}
+
+func grouped(deps []Dependency) []group {
+	var out []group
+	at := map[string]int{}
+	for _, d := range deps {
+		inner, via := unwrap(d)
+		i, seen := at[inner.Name()]
+		if !seen {
+			i, at[inner.Name()] = len(out), len(out)
+			out = append(out, group{Dependency: inner})
+		}
+		if !slices.Contains(out[i].by, via) {
+			out[i].by = append(out[i].by, via)
+		}
+	}
+	return out
+}
+
+func (g group) unmet(a *App) *problem.Problem {
+	found := g.Unmet(a)
+	if found == nil {
+		return nil
+	}
+	p := *found
+	p.Text = spokenBy(g.by, p.Text)
+	if len(g.by) == 1 && g.by[0].Kind == programs.KindStream {
+		p.Stream = g.by[0].Name
+	}
+	return &p
 }
 
 func spokenBy(by []DependentView, predicate string) string {
@@ -126,8 +141,8 @@ type Resolvable interface {
 }
 
 type claim struct {
-	by           string
-	turn, dryRun bool
+	by    string
+	holds bool
 }
 
 var turnPoll = 500 * time.Millisecond
@@ -138,25 +153,20 @@ type waitError struct{ reason string }
 
 func (e waitError) Error() string { return e.reason }
 
-func meeting(ctx context.Context, a *App, c claim, deps []Dependency) []turnStep {
-	byName := map[string][]Dependency{}
-	for _, d := range deps {
-		inner, _ := unwrap(d)
-		byName[inner.Name()] = append(byName[inner.Name()], d)
-	}
-	var steps []turnStep
-	for _, name := range slices.Sorted(maps.Keys(byName)) {
-		group := byName[name]
-		inner, _ := unwrap(group[0])
-		steps = append(steps, func() (func(), *os.File, error) {
-			if ps := unmet(a, group); len(ps) > 0 {
-				return nil, nil, unmetError{ps[0]}
+func meet(ctx context.Context, a *App, c claim, deps []Dependency) []turnStep {
+	groups := grouped(deps)
+	slices.SortFunc(groups, func(x, y group) int { return strings.Compare(x.Name(), y.Name()) })
+	steps := make([]turnStep, len(groups))
+	for i, g := range groups {
+		steps[i] = func() (func(), *os.File, error) {
+			if p := g.unmet(a); p != nil {
+				return nil, nil, unmetError{*p}
 			}
-			if r, ok := inner.(Resolvable); ok {
+			if r, ok := g.Dependency.(Resolvable); ok {
 				return r.Resolve(ctx, a, c)
 			}
 			return func() {}, nil, nil
-		})
+		}
 	}
 	return steps
 }

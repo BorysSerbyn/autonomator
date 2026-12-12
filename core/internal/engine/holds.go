@@ -53,7 +53,7 @@ func use(ctx context.Context, a *App, name string) (func(), *os.File, error) {
 }
 
 func (a *App) hold(ctx context.Context, name string, c claim) (func(), *os.File, error) {
-	if !c.turn || c.dryRun {
+	if !c.holds {
 		return func() {}, nil, nil
 	}
 	h := apps.HoldsOf(a.Layout.Locks(), name)
@@ -157,21 +157,15 @@ func (a *App) quitApp(ctx context.Context, h apps.Holds, name string) error {
 	return nil
 }
 
-var errHeldClosed = errors.New("held closed")
-
 func (a *App) OpenExternalApp(ctx context.Context, name string) error {
 	h := apps.HoldsOf(a.Layout.Locks(), name)
 	unguard, err := guardWhenFree(ctx, h)
 	if err != nil {
 		return err
 	}
-	return a.openUnlessHeld(ctx, h, name, unguard)
-}
-
-func (a *App) openUnlessHeld(ctx context.Context, h apps.Holds, name string, unguard func()) error {
 	if by := h.Holders(); len(by) > 0 {
 		unguard()
-		return fmt.Errorf("%s is %w by %s: it opens again when they're done", name, errHeldClosed, strings.Join(by, ", "))
+		return fmt.Errorf("%s is held closed by %s: it opens again when they're done", name, strings.Join(by, ", "))
 	}
 	_, release, err := h.Use()
 	unguard()

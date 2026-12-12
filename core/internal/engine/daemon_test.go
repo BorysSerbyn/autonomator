@@ -75,9 +75,7 @@ func TestWhatTheSchedulerSees(t *testing.T) {
 }
 
 func TestStopWaitingInDaemonQueue(t *testing.T) {
-	was := stopPoll
-	stopPoll = time.Millisecond
-	t.Cleanup(func() { stopPoll = was })
+	StopPolls(t, time.Millisecond)
 	a := testApp(t)
 	writePrompt(t, a, "first", "")
 	writePrompt(t, a, "second", "")

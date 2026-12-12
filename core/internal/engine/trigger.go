@@ -3,7 +3,6 @@ package engine
 import (
 	"errors"
 	"fmt"
-	"slices"
 	"strings"
 	"time"
 
@@ -199,7 +198,7 @@ func (t *onEvents) problems(a *App, failing bool) []problem.Problem {
 	return t.stream().problems(a, failing)
 }
 
-func (t *onEvents) dependencies(a *App) []Dependency { return t.stream().dependencies(a, t.h.Name) }
+func (t *onEvents) dependencies(a *App) []Dependency { return t.stream().dependencies(a) }
 
 func (t *onEvents) standing(a *App, x *Hook, rd Readiness, _ time.Time) standing {
 	s := standing{setup: runstatus.Setup{Hook: true, Enabled: rd.Config.Enabled, Stream: t.h.On.Stream}}
@@ -233,8 +232,7 @@ func (t *onEvents) hears(a *App, x *Hook, c RunConfig) bool {
 	if why, err := a.Untrusted(x); err != nil || why != "" {
 		return false
 	}
-	stopsHearing := func(p problem.Problem) bool { return p.Outcome == "" || p.Stream != "" }
-	return len(x.action.problems(a)) == 0 && len(t.problems(a, false)) == 0 && !slices.ContainsFunc(unmetOf(a, x), stopsHearing)
+	return len(x.action.problems(a)) == 0 && len(t.problems(a, false)) == 0 && !blocks(unmetOf(a, x))
 }
 
 func (t *onEvents) sample(a *App, name string, ev occurrence.Observed) (occurrence.Actual, error) {
@@ -250,15 +248,18 @@ func (t *onEvents) sample(a *App, name string, ev occurrence.Observed) (occurren
 func (t *onEvents) turnOn(a *App, x *Hook, c RunConfig) (turnOnPlan, error) {
 	name, w := x.Name(), t.h.On.Stream
 	when := a.LabeledOn(t.h.On).String()
-	review := a.HookStreamReview(w)
+	var streamWhy string
+	if found, err := a.FindStream(w); err == nil {
+		streamWhy, _ = a.StreamUntrusted(found)
+	}
 	out := turnOnPlan{resumes: !c.Enabled, ask: "turn it on (it runs when " + when + ")", done: "Turned " + name + " on: it runs when " + when,
-		needed: !c.Enabled || review.Stream != nil && !review.Trusted}
+		needed: !c.Enabled || streamWhy != ""}
 	var why []string
 	if u, err := a.Untrusted(x); err == nil && u != "" {
 		why = append(why, u)
 	}
-	if review.Stream != nil && !review.Trusted {
-		why = append(why, "its stream "+w+" isn't trusted ("+review.Untrusted+")")
+	if streamWhy != "" {
+		why = append(why, "its stream "+w+" isn't trusted ("+streamWhy+")")
 	}
 	if len(why) > 0 {
 		out.step = &turnOnStep{status: problem.Capitalize(strings.Join(why, "; ")),

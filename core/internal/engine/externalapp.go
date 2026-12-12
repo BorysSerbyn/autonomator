@@ -216,13 +216,41 @@ func shippedApp(name string) *templates.Template {
 	return nil
 }
 
+type ExternalAppScript struct {
+	Path     string `json:"path"`
+	Checksum string `json:"checksum" desc:"Checksum is its SHA-256 (trust is keyed to it)."`
+}
+
+type ExternalAppTrustOutput struct {
+	App     string            `json:"app"`
+	Process string            `json:"process"`
+	Start   ExternalAppScript `json:"start"`
+	Stop    ExternalAppScript `json:"stop"`
+	Changes []string          `json:"changes" desc:"Changes since it was last trusted (empty for a first trust)."`
+	Trusted bool              `json:"trusted"`
+}
+
+func (a *App) ExternalAppTrust(name string) (ExternalAppTrustOutput, Review, error) {
+	d, err := a.FindExternalApp(name)
+	if err != nil {
+		return ExternalAppTrustOutput{}, Review{}, err
+	}
+	review, err := a.Review(ExternalAppInstallation(d))
+	if err != nil {
+		return ExternalAppTrustOutput{}, review, err
+	}
+	sums := review.Approval.ExternalApp
+	return ExternalAppTrustOutput{App: d.Name, Process: d.Process, Start: ExternalAppScript{d.Start, sums.Start},
+		Stop: ExternalAppScript{d.Stop, sums.Stop}, Changes: append([]string{}, review.Changes...), Trusted: review.Trusted}, review, nil
+}
+
 func appProblem(what, name string, state appState, why string) *problem.Problem {
 	p := &problem.Problem{Text: what + ", which " + strings.TrimPrefix(appStateText(state, why), "it "), Outcome: runstatus.OutcomeFailed}
 	switch state {
 	case appMissing:
 		p.Fix = appInstallFix(name)
 	case appUntrusted:
-		p.Fix, p.Trust, p.Untrusted = product.Command+" apps trust "+name, true, name
+		p.Fix, p.Untrusted = product.Command+" apps trust "+name, name
 	}
 	return p
 }

@@ -61,7 +61,7 @@ func StreamInstallation(w streams.Stream) Installation { return &stream{w: w} }
 type eventStream interface {
 	replay(l occurrence.Listening, hook string, to time.Time) (iter.Seq[occurrence.Expected], bool)
 	problems(a *App, failing bool) []problem.Problem
-	dependencies(a *App, hook string) []Dependency
+	dependencies(a *App) []Dependency
 	paused(a *App) string
 }
 
@@ -71,9 +71,9 @@ func (theClock) replay(l occurrence.Listening, hook string, to time.Time) (iter.
 	return l.Replay(hook, to), true
 }
 
-func (theClock) problems(*App, bool) []problem.Problem  { return nil }
-func (theClock) dependencies(*App, string) []Dependency { return nil }
-func (theClock) paused(*App) string                     { return "" }
+func (theClock) problems(*App, bool) []problem.Problem { return nil }
+func (theClock) dependencies(*App) []Dependency        { return nil }
+func (theClock) paused(*App) string                    { return "" }
 
 type namedStream string
 
@@ -81,8 +81,8 @@ func (namedStream) replay(occurrence.Listening, string, time.Time) (iter.Seq[occ
 	return nil, false
 }
 
-func (w namedStream) dependencies(a *App, hook string) []Dependency {
-	deps := []Dependency{Stream{string(w), hook}, SignIn{string(w), programs.KindStream}}
+func (w namedStream) dependencies(a *App) []Dependency {
+	deps := []Dependency{Stream{string(w)}, SignIn{string(w), programs.KindStream}}
 	if found, err := a.FindStream(string(w)); err == nil {
 		deps = append(deps, programDependencies(found.Program)...)
 	}
@@ -98,10 +98,11 @@ func (w namedStream) paused(a *App) string {
 	return ""
 }
 
-type Stream struct{ name, hook string }
+type Stream struct{ name string }
 
-func (w Stream) Name() string     { return "the " + w.name + " stream" }
-func (Stream) NeedsConsent() bool { return false }
+func (w Stream) Name() string         { return "the " + w.name + " stream" }
+func (Stream) NeedsConsent() bool     { return false }
+func (Stream) appUse() (string, bool) { return "", false }
 
 func (w Stream) Unmet(a *App) *problem.Problem {
 	found, err := a.FindStream(w.name)
@@ -119,8 +120,7 @@ func (w Stream) Unmet(a *App) *problem.Problem {
 	case err != nil:
 		return &problem.Problem{Text: err.Error()}
 	case why != "":
-		return &problem.Problem{Text: "isn't trusted (" + why + ")", Trust: true, Untrusted: w.name,
-			Fix: product.Command + " hooks trust " + w.hook + " (it trusts its stream too)"}
+		return &problem.Problem{Text: "isn't trusted (" + why + ")", Untrusted: w.name}
 	}
 	if why := namedStream(w.name).paused(a); why != "" {
 		return &problem.Problem{Text: "is paused", Fix: product.Command + " streams resume " + w.name}
@@ -220,35 +220,6 @@ func (a *App) FindStream(name string) (streams.Stream, error) {
 func (a *App) StreamUntrusted(w streams.Stream) (string, error) {
 	why, _, err := a.untrusted(StreamInstallation(w), "changed since you trusted it: %s")
 	return why, err
-}
-
-type StreamReview struct {
-	Stream    *streams.Stream
-	Trusted   bool
-	Untrusted string
-	Changes   []string
-}
-
-func (a *App) HookStreamReview(name string) StreamReview {
-	var r StreamReview
-	w, err := a.FindStream(name)
-	if err != nil {
-		r.Untrusted = err.Error()
-		return r
-	}
-	r.Stream = &w
-	rv, err := a.Review(StreamInstallation(w))
-	switch {
-	case err != nil:
-		r.Untrusted = err.Error()
-	case !rv.Known:
-		r.Untrusted = "not trusted yet"
-	case !rv.Trusted:
-		r.Untrusted, r.Changes = "changed since it was trusted", rv.Changes
-	default:
-		r.Changes, r.Trusted = rv.Changes, true
-	}
-	return r
 }
 
 func (a *App) TrustWith(approvals map[string]trust.Approval) error {

@@ -211,6 +211,10 @@
         "trusted": {
           "type": "boolean"
         },
+        "trustedToo": {
+          "type": "boolean",
+          "description": "TrustedToo is true when trusting the hook trusts it too (it's in the\nhook's Also)."
+        },
         "untrusted": {
           "type": "string",
           "description": "Untrusted says why not (no such stream, not trusted yet, changed)."
@@ -333,6 +337,75 @@
       },
       "type": "array",
       "description": "Also are what trusting it trusts too, as it depends on them and they\naren't trusted: its stream, the apps it needs or turns off (\"stream keys\",\n\"app photos\")."
+    },
+    "alsoApps": {
+      "items": {
+        "properties": {
+          "app": {
+            "type": "string"
+          },
+          "process": {
+            "type": "string"
+          },
+          "start": {
+            "properties": {
+              "path": {
+                "type": "string"
+              },
+              "checksum": {
+                "type": "string",
+                "description": "Checksum is its SHA-256 (trust is keyed to it)."
+              }
+            },
+            "additionalProperties": false,
+            "type": "object",
+            "required": [
+              "path",
+              "checksum"
+            ]
+          },
+          "stop": {
+            "properties": {
+              "path": {
+                "type": "string"
+              },
+              "checksum": {
+                "type": "string",
+                "description": "Checksum is its SHA-256 (trust is keyed to it)."
+              }
+            },
+            "additionalProperties": false,
+            "type": "object",
+            "required": [
+              "path",
+              "checksum"
+            ]
+          },
+          "changes": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "description": "Changes since it was last trusted (empty for a first trust)."
+          },
+          "trusted": {
+            "type": "boolean"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "app",
+          "process",
+          "start",
+          "stop",
+          "changes",
+          "trusted"
+        ],
+        "description": "ExternalAppTrustOutput is `apps trust --json`."
+      },
+      "type": "array",
+      "description": "AlsoApps are the apps in Also, each as `apps trust --json` gives it:\nthe process and the scripts (by checksum) that trusting it lets run."
     },
     "warnings": {
       "items": {

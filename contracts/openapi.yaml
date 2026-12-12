@@ -3911,6 +3911,11 @@ components:
           $ref: '#/components/schemas/ProgramInfo'
         trusted:
           type: boolean
+        trustedToo:
+          description: |-
+            TrustedToo is true when trusting the hook trusts it too (it's in the
+            hook's Also).
+          type: boolean
         untrusted:
           description: Untrusted says why not (no such stream, not trusted yet, changed).
           type: string
@@ -4291,6 +4296,13 @@ components:
             "app photos").
           items:
             type: string
+          type: array
+        alsoApps:
+          description: |-
+            AlsoApps are the apps in Also, each as `apps trust --json` gives it:
+            the process and the scripts (by checksum) that trusting it lets run.
+          items:
+            $ref: '#/components/schemas/ExternalAppTrustOutput'
           type: array
         changes:
           description: Changes since it was last trusted (empty for a first trust).

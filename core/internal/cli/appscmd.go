@@ -43,20 +43,6 @@ type ExternalAppChange struct {
 	Path string `json:"path"`
 }
 
-type ExternalAppScript struct {
-	Path     string `json:"path"`
-	Checksum string `json:"checksum" desc:"Checksum is its SHA-256 (trust is keyed to it)."`
-}
-
-type ExternalAppTrustOutput struct {
-	App     string            `json:"app"`
-	Process string            `json:"process"`
-	Start   ExternalAppScript `json:"start"`
-	Stop    ExternalAppScript `json:"stop"`
-	Changes []string          `json:"changes" desc:"Changes since it was last trusted (empty for a first trust)."`
-	Trusted bool              `json:"trusted"`
-}
-
 func newAppsCmd() *cobra.Command {
 	cmd := &cobra.Command{
 		Use:   "apps",
@@ -205,7 +191,7 @@ func newAppsTrustCmd() *cobra.Command {
 			"trusted it, then asks. Another script, another process or a changed app.yaml takes the trust away.",
 		Args: cobra.ExactArgs(1),
 		RunE: withAppForEdit(func(cmd *cobra.Command, a *engine.App, args []string) error {
-			out, review, err := appTrust(a, args[0])
+			out, review, err := a.ExternalAppTrust(args[0])
 			if err != nil {
 				return err
 			}
@@ -232,7 +218,7 @@ func newAppsTrustCmd() *cobra.Command {
 	cmd.Flags().BoolVar(&check, "check", false, "only show what it runs and what changed; trust nothing")
 	cmd.MarkFlagsMutuallyExclusive("check", "yes")
 	cmd.Annotations = map[string]string{annReadOnlyWith: "check"}
-	jsonFlag(cmd.Flags(), ExternalAppTrustOutput{})
+	jsonFlag(cmd.Flags(), engine.ExternalAppTrustOutput{})
 	return cmd
 }
 
@@ -254,27 +240,13 @@ func newAppsOpenCmd() *cobra.Command {
 	return cmd
 }
 
-func appTrust(a *engine.App, name string) (ExternalAppTrustOutput, engine.Review, error) {
-	d, err := a.FindExternalApp(name)
-	if err != nil {
-		return ExternalAppTrustOutput{}, engine.Review{}, err
-	}
-	review, err := a.Review(engine.ExternalAppInstallation(d))
-	if err != nil {
-		return ExternalAppTrustOutput{}, review, err
-	}
-	sums := review.Approval.ExternalApp
-	return ExternalAppTrustOutput{App: d.Name, Process: d.Process, Start: ExternalAppScript{d.Start, sums.Start},
-		Stop: ExternalAppScript{d.Stop, sums.Stop}, Changes: append([]string{}, review.Changes...), Trusted: review.Trusted}, review, nil
-}
-
-func describeExternalApp(cmd *cobra.Command, out ExternalAppTrustOutput) {
+func describeExternalApp(cmd *cobra.Command, out engine.ExternalAppTrustOutput) {
 	w := cmd.OutOrStdout()
 	fmt.Fprintf(w, "%s is the process %s; trusting it lets these run:\n", out.App, out.Process)
 	tw := tabwriter.NewWriter(w, 0, 0, 2, ' ', 0)
 	for _, s := range []struct {
 		what   string
-		script ExternalAppScript
+		script engine.ExternalAppScript
 	}{{"start", out.Start}, {"stop", out.Stop}} {
 		fmt.Fprintf(tw, "  %s\t%s\n  sha-256\t%s\n", s.what, s.script.Path, s.script.Checksum)
 	}

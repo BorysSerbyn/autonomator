@@ -2,31 +2,60 @@ package engine
 
 import (
 	"context"
+	"encoding/json"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"sync"
 	"time"
 
+	"github.com/BorysSerbyn/autonomator/core/internal/atomicfile"
 	"github.com/BorysSerbyn/autonomator/core/internal/permissions"
 	"github.com/BorysSerbyn/autonomator/core/internal/runstatus"
 )
 
 const requestPoll = 500 * time.Millisecond
 
-func recordPermissions(a *App, pl *pipeline, now time.Time) {
-	changed, err := a.RecordPermissions(now)
-	if err != nil {
+func recordDependencies(a *App, pl *pipeline, now time.Time) {
+	if err := a.RecordPermissions(now); err != nil {
 		logf("permissions: %v", err)
+	}
+	changed, err := recordUnmet(a)
+	if err != nil {
+		logf("dependencies: %v", err)
 	}
 	if len(changed) == 0 {
 		return
 	}
-	logf("permissions: changed for %s; their health starts afresh", strings.Join(changed, ", "))
+	logf("dependencies: changed for %s; their health starts afresh", strings.Join(changed, ", "))
 	if err := runstatus.ResetHealth(a.Layout.RunStatus(), changed, now); err != nil {
 		logf("run status: %v", err)
 	}
 	pl.runner.ClearErrors(changed)
+}
+
+func recordUnmet(a *App) ([]string, error) {
+	unmet := map[string][]string{}
+	all, _ := a.installations()
+	for _, x := range all {
+		unmet[x.Name()] = []string{}
+		for _, p := range unmetOf(a, x) {
+			unmet[x.Name()] = append(unmet[x.Name()], p.Text)
+		}
+	}
+	var before map[string][]string
+	if b, err := os.ReadFile(a.Layout.Unmet()); err == nil {
+		_ = json.Unmarshal(b, &before)
+	}
+	var changed []string
+	for name, now := range unmet {
+		if was, ok := before[name]; ok && !slices.Equal(was, now) {
+			changed = append(changed, name)
+		}
+	}
+	slices.Sort(changed)
+	return changed, atomicfile.WriteJSON(a.Layout.Unmet(), unmet)
 }
 
 func servePermissionRequests(ctx context.Context, a *App, pl *pipeline, reload func() (*App, error), f *follower) {
@@ -82,7 +111,7 @@ func servePermissionRequests(ctx context.Context, a *App, pl *pipeline, reload f
 					logf("permissions: %v", err)
 					return
 				}
-				recordPermissions(cur, pl, time.Now())
+				recordDependencies(cur, pl, time.Now())
 				logf("permissions: %s is %s", name, cur.PermissionState().Of(name))
 				if err := cur.SyncStatus(time.Now()); err != nil {
 					logf("run status: %v", err)

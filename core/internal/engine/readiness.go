@@ -18,7 +18,7 @@ type Readiness struct {
 	Tools     []llm.CheckedTool
 	Warnings  []string
 
-	trustFix string
+	self problem.Problem
 }
 
 func (rd Readiness) All() []problem.Problem {
@@ -30,17 +30,23 @@ func (rd Readiness) All() []problem.Problem {
 	case rd.TrustErr != nil:
 		all = append(all, problem.Problem{Text: rd.TrustErr.Error()})
 	case rd.Untrusted != "":
-		all = append(all, problem.Problem{Text: rd.Untrusted, Fix: rd.trustFix, Trust: true})
+		all = append(all, problem.Problem{Text: rd.Untrusted, Fix: rd.self.Fix, Untrusted: rd.self.Untrusted})
 	}
 	return all
 }
 
 func (a *App) Assess(x *Hook) Readiness {
-	rd := Readiness{trustFix: TrustCommand(x)}
+	rd := Readiness{self: problem.Problem{Fix: TrustCommand(x), Untrusted: x.Name()}}
 	if rd.Config, rd.ConfigErr = a.RunConfig(x); rd.ConfigErr != nil {
 		return rd
 	}
-	rd.Problems = append(x.problems(a), unmetOf(a, x)...)
+	rd.Problems = x.problems(a)
+	for _, p := range unmetOf(a, x) {
+		if p.Untrusted != "" {
+			p.Fix = rd.self.Fix + " (it trusts " + p.Untrusted + " too)"
+		}
+		rd.Problems = append(rd.Problems, p)
+	}
 	rd.Untrusted, rd.TrustErr = a.Untrusted(x)
 	if x.action.undeclaredOutcome() {
 		rd.Warnings = append(rd.Warnings, routines.ErrNoOutcome.Error()+

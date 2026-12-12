@@ -12,29 +12,31 @@ import (
 )
 
 type TrustOutput struct {
-	Routine     string              `json:"routine"`
-	Kind        string              `json:"kind,omitempty" jsonschema:"enum=llm,enum=program" desc:"Kind is program for a program; absent for an LLM routine (llm)."`
-	Surface     trust.Surface       `json:"surface"`
-	Program     *ProgramInfo        `json:"program,omitempty" desc:"Program is what trusting a program approves: the executable that\nruns (by checksum, with its description file), what it declares."`
-	Tools       []llm.CheckedTool   `json:"tools,omitempty" desc:"Tools are its allowlisted tools with the server offering each and\nwhether it's read-only (absent when its servers couldn't be reached)."`
-	ToolsError  string              `json:"toolsError,omitempty" desc:"ToolsError says why its tools couldn't be checked (e.g. a server needs\na sign-in)."`
-	Changes     []string            `json:"changes" desc:"Changes since it was last trusted (empty for a first trust)."`
-	Trusted     bool                `json:"trusted"`
-	Resumed     bool                `json:"resumed,omitempty" desc:"Resumed is true when --resume turned its schedule on (it was paused),\nor turned a hook on."`
-	Hook        bool                `json:"hook,omitempty" desc:"Hook is true for a hook: Kind is its action's, and Trigger is what it\nacts on, which trusting it covers too."`
-	Trigger     *trust.Trigger      `json:"trigger,omitempty"`
-	On          *hooks.On           "json:\"on,omitempty\" desc:\"On is a hook's trigger as `hooks list` gives it: with its type's\\nlabel, as its stream declares it.\""
-	Stream      *StreamTrust        `json:"stream,omitempty" desc:"Stream is the hook's stream: trusting the hook (--yes) trusts it\ntoo when it isn't trusted, so its review is part of the hook's."`
-	Also        []string            `json:"also,omitempty" desc:"Also are what trusting it trusts too, as it depends on them and they\naren't trusted: its stream, the apps it needs or turns off (\"stream keys\",\n\"app photos\")."`
-	Warnings    []string            `json:"warnings,omitempty" desc:"Warnings are what to weigh before trusting it: an LLM hook with\nwrite tools acts on outside event data."`
-	SignIns     []SignInNeed        "json:\"signIns,omitempty\" desc:\"SignIns are the sign-ins it still needs before it works (`auth login\\n<name> --kind <kind>`): its servers', its own secrets' (a program's, a\\nhook's), and its stream's. Trusting doesn't wait for them.\""
-	Holds       []AppDependencyView `json:"holds,omitempty" desc:"Holds are the apps it holds closed while it runs: quit with their stop\nscripts first, and opened again after its run if they were running.\nTrusting it covers them."`
-	Permissions []PermissionNeed    "json:\"permissions,omitempty\" desc:\"Permissions are what the OS must allow it before it works: an LLM\\nroutine's plugins', a program's own, a hook's action's and its\\nstream's, each with what declares it and what the scheduler last\\nfound (`permissions request <permission>` asks for one). Trusting\\ncovers them (one added later needs a new review) and doesn't wait for\\nthem; while one isn't granted it doesn't run.\""
+	Routine     string                   `json:"routine"`
+	Kind        string                   `json:"kind,omitempty" jsonschema:"enum=llm,enum=program" desc:"Kind is program for a program; absent for an LLM routine (llm)."`
+	Surface     trust.Surface            `json:"surface"`
+	Program     *ProgramInfo             `json:"program,omitempty" desc:"Program is what trusting a program approves: the executable that\nruns (by checksum, with its description file), what it declares."`
+	Tools       []llm.CheckedTool        `json:"tools,omitempty" desc:"Tools are its allowlisted tools with the server offering each and\nwhether it's read-only (absent when its servers couldn't be reached)."`
+	ToolsError  string                   `json:"toolsError,omitempty" desc:"ToolsError says why its tools couldn't be checked (e.g. a server needs\na sign-in)."`
+	Changes     []string                 `json:"changes" desc:"Changes since it was last trusted (empty for a first trust)."`
+	Trusted     bool                     `json:"trusted"`
+	Resumed     bool                     `json:"resumed,omitempty" desc:"Resumed is true when --resume turned its schedule on (it was paused),\nor turned a hook on."`
+	Hook        bool                     `json:"hook,omitempty" desc:"Hook is true for a hook: Kind is its action's, and Trigger is what it\nacts on, which trusting it covers too."`
+	Trigger     *trust.Trigger           `json:"trigger,omitempty"`
+	On          *hooks.On                "json:\"on,omitempty\" desc:\"On is a hook's trigger as `hooks list` gives it: with its type's\\nlabel, as its stream declares it.\""
+	Stream      *StreamTrust             `json:"stream,omitempty" desc:"Stream is the hook's stream: trusting the hook (--yes) trusts it\ntoo when it isn't trusted, so its review is part of the hook's."`
+	Also        []string                 `json:"also,omitempty" desc:"Also are what trusting it trusts too, as it depends on them and they\naren't trusted: its stream, the apps it needs or turns off (\"stream keys\",\n\"app photos\")."`
+	AlsoApps    []ExternalAppTrustOutput "json:\"alsoApps,omitempty\" desc:\"AlsoApps are the apps in Also, each as `apps trust --json` gives it:\\nthe process and the scripts (by checksum) that trusting it lets run.\""
+	Warnings    []string                 `json:"warnings,omitempty" desc:"Warnings are what to weigh before trusting it: an LLM hook with\nwrite tools acts on outside event data."`
+	SignIns     []SignInNeed             "json:\"signIns,omitempty\" desc:\"SignIns are the sign-ins it still needs before it works (`auth login\\n<name> --kind <kind>`): its servers', its own secrets' (a program's, a\\nhook's), and its stream's. Trusting doesn't wait for them.\""
+	Holds       []AppDependencyView      `json:"holds,omitempty" desc:"Holds are the apps it holds closed while it runs: quit with their stop\nscripts first, and opened again after its run if they were running.\nTrusting it covers them."`
+	Permissions []PermissionNeed         "json:\"permissions,omitempty\" desc:\"Permissions are what the OS must allow it before it works: an LLM\\nroutine's plugins', a program's own, a hook's action's and its\\nstream's, each with what declares it and what the scheduler last\\nfound (`permissions request <permission>` asks for one). Trusting\\ncovers them (one added later needs a new review) and doesn't wait for\\nthem; while one isn't granted it doesn't run.\""
 }
 
 type StreamTrust struct {
 	Name        string            `json:"name"`
 	Trusted     bool              `json:"trusted"`
+	TrustedToo  bool              `json:"trustedToo,omitempty" desc:"TrustedToo is true when trusting the hook trusts it too (it's in the\nhook's Also)."`
 	Untrusted   string            `json:"untrusted,omitempty" desc:"Untrusted says why not (no such stream, not trusted yet, changed)."`
 	Description string            `json:"description,omitempty" desc:"Description, Mode and Program are what it is and runs (absent when\nthere's no such stream): its executable by checksum, its arguments\nand secrets, each stored or not."`
 	Mode        former.StreamMode `json:"mode,omitempty" jsonschema:"enum=poll,enum=live"`
@@ -83,8 +85,14 @@ func (a *App) ReviewTrust(x *Hook) (*TrustReview, error) {
 			if ap, err := y.approval(a); err == nil {
 				r.approvals[y.Name()] = ap
 				out.Also = append(out.Also, y.Store().Noun+" "+y.Name())
+				if t, _, err := a.ExternalAppTrust(y.Name()); err == nil && y.Store() == externalAppStore {
+					out.AlsoApps = append(out.AlsoApps, t)
+				}
 			}
 		}
+	}
+	if out.Stream != nil {
+		_, out.Stream.TrustedToo = r.approvals[out.Stream.Name]
 	}
 	if approval.Surface != nil {
 		out.Surface = approval.Surface.Normalized()
@@ -132,6 +140,9 @@ func (a *App) ApplyTrust(x *Hook, r *TrustReview, resume bool) (string, error) {
 	for _, also := range out.Also {
 		done = append(done, "Trusted its "+also)
 	}
+	for i := range out.AlsoApps {
+		out.AlsoApps[i].Trusted = true
+	}
 	if out.Stream != nil && r.approvals[out.Stream.Name].Stream != nil {
 		out.Stream.Trusted, out.Stream.Untrusted = true, ""
 	}
@@ -147,7 +158,7 @@ func (a *App) ApplyTrust(x *Hook, r *TrustReview, resume bool) (string, error) {
 	}
 	for _, p := range unmetOf(a, x) {
 		switch {
-		case p.Trust:
+		case p.Untrusted != "":
 		case p.Fix == "":
 			done = append(done, "Before it runs, "+p.Text)
 		default:
@@ -179,13 +190,26 @@ func (a *App) writesOf(r routines.Routine, rc LLMConfig, tools []llm.CheckedTool
 }
 
 func (a *App) hookStream(name string) *StreamTrust {
-	r := a.HookStreamReview(name)
-	wt := &StreamTrust{Name: name, Trusted: r.Trusted, Untrusted: r.Untrusted, Changes: r.Changes}
-	if w := r.Stream; w != nil {
-		wt.Description, wt.Mode, wt.Program = w.Description, former.StreamMode(w.Mode), a.ProgramInfo(w.Program)
-		if w.Declared() {
-			wt.Events = StreamEvents(*w, nil)
-		}
+	wt := &StreamTrust{Name: name}
+	w, err := a.FindStream(name)
+	if err != nil {
+		wt.Untrusted = err.Error()
+		return wt
+	}
+	wt.Description, wt.Mode, wt.Program = w.Description, former.StreamMode(w.Mode), a.ProgramInfo(w.Program)
+	if w.Declared() {
+		wt.Events = StreamEvents(w, nil)
+	}
+	rv, err := a.Review(StreamInstallation(w))
+	switch {
+	case err != nil:
+		wt.Untrusted = err.Error()
+	case !rv.Known:
+		wt.Untrusted = "not trusted yet"
+	case !rv.Trusted:
+		wt.Untrusted, wt.Changes = "changed since it was trusted", rv.Changes
+	default:
+		wt.Changes, wt.Trusted = rv.Changes, true
 	}
 	return wt
 }

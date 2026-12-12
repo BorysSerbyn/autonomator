@@ -2,12 +2,10 @@ package engine
 
 import (
 	"context"
-	"errors"
 	"io"
 	"os"
 	"slices"
 
-	"github.com/BorysSerbyn/autonomator/core/internal/apps"
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/problem"
 	"github.com/BorysSerbyn/autonomator/core/pluginapi"
 )
@@ -28,26 +26,27 @@ func appDependencies(needs, holds []string) []Dependency {
 }
 
 func pluginAppDependencies(p pluginapi.Plugin, tools []string) []Dependency {
-	var needs, holds []string
+	var out []Dependency
 	for _, d := range p.Needs {
 		if usesApp(tools, d) {
-			needs = append(needs, d.App)
+			out = append(out, NeedsApp{d.App})
 		}
 	}
 	for _, d := range p.Holds {
 		if usesApp(tools, d) {
-			holds = append(holds, d.App)
+			out = append(out, NeedsTurnedOff{d.App})
 		}
 	}
-	return appDependencies(needs, holds)
+	return out
 }
 
 func usesApp(tools []string, d pluginapi.AppDependency) bool {
 	return len(d.Tools) == 0 || slices.ContainsFunc(tools, func(t string) bool { return slices.Contains(d.Tools, t) })
 }
 
-func (n NeedsApp) Name() string     { return n.app }
-func (NeedsApp) NeedsConsent() bool { return false }
+func (n NeedsApp) Name() string                     { return n.app }
+func (NeedsApp) NeedsConsent() bool                 { return false }
+func (n NeedsApp) appUse() (name string, held bool) { return n.app, false }
 
 func (n NeedsApp) Unmet(a *App) *problem.Problem {
 	d, state, why := a.appState(n.app)
@@ -57,12 +56,9 @@ func (n NeedsApp) Unmet(a *App) *problem.Problem {
 	return appProblem("needs the app "+n.app, n.app, state, why)
 }
 
-func (n NeedsApp) Resolve(ctx context.Context, a *App, c claim) (func(), *os.File, error) {
+func (n NeedsApp) Resolve(ctx context.Context, a *App, _ claim) (func(), *os.File, error) {
 	if err := a.installShipped(ctx, n.app); err != nil {
 		return nil, nil, err
-	}
-	if !c.turn {
-		return func() {}, nil, a.keepOpen(ctx, n.app)
 	}
 	release, f, err := use(ctx, a, n.app)
 	if err != nil {
@@ -75,8 +71,9 @@ func (n NeedsApp) Resolve(ctx context.Context, a *App, c claim) (func(), *os.Fil
 	return release, f, nil
 }
 
-func (n NeedsTurnedOff) Name() string     { return n.app + " turned off" }
-func (NeedsTurnedOff) NeedsConsent() bool { return true }
+func (n NeedsTurnedOff) Name() string                     { return n.app + " turned off" }
+func (NeedsTurnedOff) NeedsConsent() bool                 { return true }
+func (n NeedsTurnedOff) appUse() (name string, held bool) { return n.app, true }
 
 func (n NeedsTurnedOff) Unmet(a *App) *problem.Problem {
 	if _, state, why := a.appState(n.app); state != appReady {
@@ -91,12 +88,12 @@ func (n NeedsTurnedOff) Resolve(ctx context.Context, a *App, c claim) (func(), *
 
 func appsIn(deps []Dependency) (needed, held []string) {
 	for _, d := range deps {
-		inner, _ := unwrap(d)
-		switch n := inner.(type) {
-		case NeedsApp:
-			needed = append(needed, n.app)
-		case NeedsTurnedOff:
-			held = append(held, n.app)
+		switch name, isHeld := d.appUse(); {
+		case name == "":
+		case isHeld:
+			held = append(held, name)
+		default:
+			needed = append(needed, name)
 		}
 	}
 	slices.Sort(needed)
@@ -117,19 +114,4 @@ func (a *App) installShipped(ctx context.Context, name string) error {
 	}
 	logf("apps: installed %s from %s", name, t.ID)
 	return nil
-}
-
-func (a *App) keepOpen(ctx context.Context, name string) error {
-	if a.ExternalAppRunning(name) {
-		return nil
-	}
-	h := apps.HoldsOf(a.Layout.Locks(), name)
-	unguard, err := guardOrWait(h)
-	if err == nil {
-		err = a.openUnlessHeld(ctx, h, name, unguard)
-	}
-	if errors.As(err, new(waitError)) || errors.Is(err, errHeldClosed) {
-		return nil
-	}
-	return err
 }

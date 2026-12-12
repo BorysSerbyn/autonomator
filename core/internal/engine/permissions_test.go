@@ -183,7 +183,7 @@ func TestAStreamFollowsItsPermission(t *testing.T) {
 	addHook(t, a, "on-key", hooks.DescriptionFile, "executable: ./act\nwrites: false\non: {stream: keys}\n", "true\n")
 	addHook(t, a, "say-hi", hooks.DescriptionFile, "executable: ./act\nwrites: false\non: {stream: keys}\n", "true\n")
 	e := newPipeline(context.Background(), a, func() (*App, error) { return a, nil })
-	recordPermissions(a, e, time.Now())
+	recordDependencies(a, e, time.Now())
 	running := func() bool {
 		t.Helper()
 		runs, err := streamRuns(a, daemonPass(t, a).listening)
@@ -206,7 +206,7 @@ func TestAStreamFollowsItsPermission(t *testing.T) {
 	}
 
 	fake.set("input-monitoring", permissions.Granted)
-	recordPermissions(a, e, time.Now())
+	recordDependencies(a, e, time.Now())
 	if !running() {
 		t.Fatal("not started once granted")
 	}
@@ -228,7 +228,7 @@ func TestAStreamFollowsItsPermission(t *testing.T) {
 	}
 
 	fake.set("input-monitoring", permissions.Missing)
-	recordPermissions(a, e, time.Now())
+	recordDependencies(a, e, time.Now())
 	s, reasons = reasonTexts(t, a)
 	if len(reasons) != 1 || !strings.HasPrefix(reasons[0], "keys needs the Input Monitoring permission") ||
 		!strings.HasSuffix(reasons[0], "(on-key and say-hi listen to it)") || s.Health != runstatus.HealthError {
@@ -239,7 +239,7 @@ func TestAStreamFollowsItsPermission(t *testing.T) {
 	}
 
 	fake.set("input-monitoring", permissions.Granted)
-	recordPermissions(a, e, time.Now())
+	recordDependencies(a, e, time.Now())
 	s, reasons = reasonTexts(t, a)
 	if len(reasons) != 0 || s.Health != runstatus.HealthOK {
 		t.Fatalf("given back: %s %q", s.Health, reasons)
