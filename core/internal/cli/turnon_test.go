@@ -88,12 +88,15 @@ func TestPermissionsInTheCLI(t *testing.T) {
 	}
 	cliJSON[engine.HookView](t, cfg, "routines", "trust", "perm-click", "--yes", "--resume")
 	cliFails(t, cfg, "its stream perm-keys needs the Input Monitoring permission", "doctor", "--json")
-	if st := setupStep(t, cfg, engine.StepRoutine, "perm-click"); !slices.Contains(st.Commands, "autono permissions request input-monitoring") {
-		t.Fatalf("a hook's missing permission isn't a setup step: %+v", st)
-	}
 	list := cliJSON[engine.PermissionReport](t, cfg, "permissions", "list")
-	if im := list.Permissions[0]; len(list.Permissions) != 2 || im.Permission != "input-monitoring" || len(im.NeededBy) != 2 {
+	im := list.Permissions[0]
+	if len(list.Permissions) != 2 || im.Permission != "input-monitoring" || len(im.NeededBy) != 2 {
 		t.Fatalf("the list: %+v", list)
+	}
+	asks := strings.Contains(im.Fix, "permissions request")
+	if st := setupStep(t, cfg, engine.StepRoutine, "perm-click"); !strings.Contains(st.Status, "Input Monitoring") ||
+		slices.Contains(st.Commands, "autono permissions request input-monitoring") != asks {
+		t.Fatalf("a hook's missing permission isn't a setup step that grants it where the OS asks (%v): %+v", asks, st)
 	}
 	if req := cliJSON[engine.PermissionRequest](t, cfg, "permissions", "request", "input-monitoring"); req.Asked || !strings.Contains(req.Why, "scheduler isn't running") {
 		t.Fatalf("a request without the scheduler: %+v", req)

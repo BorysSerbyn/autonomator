@@ -318,7 +318,7 @@ private func digest(_ actions: String) -> String {
 
 @MainActor
 @Test func turningOnOneWithNothingToTrustIsResuming() async throws {
-    let view = { (name: String) in
+    func view(_ name: String) throws -> HookView {
         try CoreJSON.decoder().decode(
             HookView.self,
             from: Data(
@@ -333,9 +333,9 @@ private func digest(_ actions: String) -> String {
         "routines trust locked --check --json": digest(""),
         "routines trust locked --yes --resume --json": "!the config file is locked",
     ])
-    let digest = try view("digest")
+    let digestView = try view("digest")
     let turnOn = TurnOn(name: "digest", cli: cli)
-    turnOn.view = { digest }
+    turnOn.view = { digestView }
     var reloaded = 0
     turnOn.turnedOn = { reloaded += 1 }
     #expect(TurnOn.title(trusted: true) == "Turn On" && TurnOn.title(trusted: false) == "Turn On…")
@@ -354,7 +354,7 @@ private func digest(_ actions: String) -> String {
     let list = ListTurnOn(cli: cli)
     var reads = 0
     list.done = { reads += 1 }
-    await list.start(digest)
+    await list.start(digestView)
     #expect(list.error == nil && list.working == "digest" && reads == 1)
     list.loaded()
     #expect(list.working == nil)
