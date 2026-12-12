@@ -79,17 +79,10 @@ struct TurnOnReview<Row: ReviewShown>: View {
                     HStack(spacing: 8) {
                         Image(systemName: "key.fill").foregroundStyle(.orange)
                         Text("\(need.name) needs signing in").frame(maxWidth: .infinity, alignment: .leading)
-                        if turnOn.signingIn == need.name {
-                            ProgressView().controlSize(.small)
-                            Text("In your browser…").font(.subheadline).foregroundStyle(.secondary)
-                        } else {
-                            Button("Sign In…") { Task { await turnOn.signIn(need.name) } }
-                                .disabled(turnOn.signingIn != nil)
-                                .help("Enter what it needs on a page in your browser; it's stored in the Keychain")
-                        }
+                        SignInNeedButton(signIns: turnOn.signIns, need: need)
                     }
                 }
-                if let signInError = turnOn.signInError { RowError(message: signInError) }
+                if let signInError = turnOn.signIns.error { RowError(message: signInError) }
                 Text("It can be turned on now; it works once signed in.")
                     .font(.subheadline)
                     .foregroundStyle(.secondary)
@@ -272,9 +265,26 @@ struct PermissionsBanner: View {
     }
 }
 
+struct SignInNeedButton: View {
+    @ObservedObject var signIns: SignIns
+    let need: Components.Schemas.SignInView
+
+    var body: some View {
+        if signIns.signingIn == need.name {
+            ProgressView().controlSize(.small)
+            Text("In your browser…").font(.subheadline).foregroundStyle(.secondary)
+        } else if need.signInAction != nil {
+            Button("Sign In…") { Task { await signIns.signIn(need) } }
+                .disabled(signIns.signingIn != nil)
+                .help("Enter what it needs on a page in your browser; it's stored in the Keychain")
+        }
+    }
+}
+
 struct DependenciesCard: View {
     let rows: [DependencyRow]
     @ObservedObject var granter: PermissionGranter
+    @ObservedObject var signIns: SignIns
     let openStream: (String) -> Void
 
     private var shown: [DependencyRow] { rows.filter { $0.permission?.shown ?? true } }
@@ -285,9 +295,12 @@ struct DependenciesCard: View {
                 CardTitle("What it needs", systemImage: "square.stack.3d.up")
                 ForEach(shown, id: \.name) { row in
                     Divider().padding(.leading, SettingsMetrics.rowInset)
-                    DependencyRowView(row: row, granter: granter, openStream: openStream)
+                    DependencyRowView(row: row, granter: granter, signIns: signIns, openStream: openStream)
                         .padding(.horizontal, SettingsMetrics.rowInset)
                         .padding(.vertical, 8)
+                }
+                if let error = signIns.error {
+                    RowError(message: error).padding(.horizontal, SettingsMetrics.rowInset).padding(.bottom, 8)
                 }
             }
         }
@@ -297,6 +310,7 @@ struct DependenciesCard: View {
 struct DependencyRowView: View {
     let row: DependencyRow
     @ObservedObject var granter: PermissionGranter
+    let signIns: SignIns
     let openStream: (String) -> Void
 
     var body: some View {
@@ -321,13 +335,16 @@ struct DependencyRowView: View {
                     }
                 }
                 .frame(maxWidth: .infinity, alignment: .leading)
+                if let need = row.signIn, !need.signedIn {
+                    SignInNeedButton(signIns: signIns, need: need)
+                }
             }
         }
     }
 
     private var state: String? {
         row.app?.runningText ?? row.stream?.summary ?? row.signIn.map {
-            $0.signedIn ? "Signed in" : $0.problem ?? $0.fix
+            $0.signedIn ? "Signed in" : $0.problem ?? "Not signed in"
         }
             ?? row.plugin?.description
     }

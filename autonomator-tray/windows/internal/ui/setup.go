@@ -290,13 +290,6 @@ func (s *Setup) setBackendSetting(step contract.SetupStep, key, value string, re
 	}, nil)
 }
 
-func signInAction(step contract.SetupStep) contract.Action {
-	if a, ok := cli.Find(step.Actions, "sign-in"); ok {
-		return a
-	}
-	return contract.Action{Name: "sign-in", Command: []string{"auth", "login", step.SignIn}}
-}
-
 func (s *Setup) turnOnFor(step contract.SetupStep) *turnOn {
 	id := stepID(step)
 	if t, ok := s.turnOns[id]; ok {
@@ -342,9 +335,6 @@ func (s *Setup) buttons(step contract.SetupStep) []fyne.CanvasObject {
 		default:
 			out = append(out, s.button(a.Label, step, func() { s.take(step, a) }))
 		}
-	}
-	if step.SignIn != "" && !cli.Can(step.Actions, "sign-in") {
-		out = append(out, s.signInButton(step, true))
 	}
 	if step.Step == "routine" && step.Subject != "" {
 		routine := step.Subject
@@ -527,12 +517,8 @@ func (s *Setup) stepTags(step contract.SetupStep) fyne.CanvasObject {
 
 func (s *Setup) signInButton(step contract.SetupStep, enabled bool) fyne.CanvasObject {
 	busy := s.working[stepID(step)]
-	a := signInAction(step)
-	label := a.Label
-	if label == "" {
-		label = "Enter API Key…"
-	}
-	b := widget.NewButton(label, func() { s.take(step, a) })
+	a, _ := cli.Find(step.Actions, "sign-in")
+	b := widget.NewButton(a.Label, func() { s.take(step, a) })
 	if busy || !enabled {
 		b.Disable()
 	}

@@ -189,8 +189,10 @@ struct GapTable: View {
                     .monospacedDigit()
             }
             .width(150)
-            TableColumn("Outcome") { gap in Tag(text: gap.outcome?.rawValue ?? "not run yet") }
-                .width(96)
+            TableColumn("Outcome") { gap in
+                OutcomeTag(outcome: gap.outcome?.rawValue ?? "not run yet", health: gap.health)
+            }
+            .width(96)
             TableColumn("Why") { gap in
                 Text(gap.reason ?? "").foregroundStyle(.secondary).help(gap.reason ?? "")
             }

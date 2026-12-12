@@ -119,7 +119,7 @@ struct RoutineTrigger: View {
             if let batch = detail.batch {
                 InfoRow(label: "Batches") { Text(batch ? "Yes" : "No") }
             }
-            if let staleness = detail.staleness {
+            if let staleness = detail.stalenessText {
                 InfoRow(label: "Staleness") { Text(staleness) }
             }
             if let rate = detail.rateText {

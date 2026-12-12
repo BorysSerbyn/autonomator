@@ -67,6 +67,8 @@ type turnOn struct {
 	loadError   string
 	err         string
 	detailsOpen bool
+	signingIn   string
+	signInError string
 	granter     *granter
 	polling     bool
 }
@@ -76,6 +78,35 @@ func newTurnOn(c cli.CLI, async Async, win fyne.Window, name string, pending *pe
 	t := &turnOn{cli: c, async: async, win: win, name: name, pending: pending, actions: actions, load: load, turnedOn: turnedOn}
 	t.granter = newGranter(c, async, t.update, t.reload)
 	return t
+}
+
+func (t *turnOn) signInButton(v contract.SignInView) fyne.CanvasObject {
+	a, ok := cli.Find(v.Actions, "sign-in")
+	switch {
+	case t.signingIn == v.Name:
+		return container.NewHBox(spinner(), quiet("In your browser…"))
+	case !ok:
+		return nil
+	}
+	b := widget.NewButton(a.Label, func() {
+		t.signingIn, t.signInError = v.Name, ""
+		t.update()
+		t.async(func() func() {
+			err := t.cli.Take(nil, a)
+			return func() {
+				t.signingIn = ""
+				if err != nil {
+					t.signInError = err.Error()
+				}
+				t.reload()
+				t.update()
+			}
+		})
+	})
+	if t.signingIn != "" {
+		b.Disable()
+	}
+	return b
 }
 
 func (t *turnOn) action() (contract.Action, bool) { return cli.Find(t.actions(), "turn-on") }
@@ -239,13 +270,16 @@ func (t *turnOn) view() fyne.CanvasObject {
 		for _, row := range r.dependencies {
 			switch {
 			case row.SignIn != nil && !row.SignIn.SignedIn:
-				objects = append(objects, inset(container.NewBorder(nil, nil, widget.NewIcon(theme.AccountIcon()), nil,
+				objects = append(objects, inset(container.NewBorder(nil, nil, widget.NewIcon(theme.AccountIcon()), t.signInButton(*row.SignIn),
 					lines(widget.NewLabel(row.Name+" needs signing in"),
-						rich("It can be turned on now; it works once signed in: `"+row.SignIn.Fix+"`.")))))
+						secondary("It can be turned on now; it works once signed in.")))))
 			case row.TrustedToo:
 				objects = append(objects, inset(secondary("Its "+row.Called+", "+row.Name+", is trusted with it.")))
 				details = append(details, trustedTooRows(row)...)
 			}
+		}
+		if t.signInError != "" {
+			objects = append(objects, inset(errorRow(t.signInError)))
 		}
 		for _, p := range r.problems {
 			if !p.Untrusted {

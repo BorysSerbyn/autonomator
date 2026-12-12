@@ -28,6 +28,7 @@ extension CLI {
 
     public func signIn(_ action: Action?) -> Failure? {
         guard let action else { return Self.notOffered }
-        return perform(action.command + ["--browser"], timeout: .infinity)
+        let browser = action.command.contains("--browser") ? [] : ["--browser"]
+        return perform(action.command + browser, timeout: .infinity)
     }
 }

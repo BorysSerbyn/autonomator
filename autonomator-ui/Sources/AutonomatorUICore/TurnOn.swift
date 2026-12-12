@@ -14,6 +14,29 @@ extension StreamView: Reviewable {
     public var rows: [DependencyRow] { dependencies ?? [] }
 }
 
+extension Components.Schemas.SignInView {
+    public var signInAction: Action? { actions?.first { $0.name == .sign_hyphen_in } }
+}
+
+@MainActor
+public final class SignIns: ObservableObject {
+    let cli: CLI
+    @Published public private(set) var signingIn: String?
+    @Published public private(set) var error: String?
+    public var signedIn: () async -> Void = {}
+
+    public init(cli: CLI) { self.cli = cli }
+
+    public func signIn(_ view: Components.Schemas.SignInView) async {
+        let action = view.signInAction
+        signingIn = view.name
+        let failure = await cli.background { $0.signIn(action) }
+        signingIn = nil
+        error = failure?.message
+        await signedIn()
+    }
+}
+
 @MainActor
 public final class TurnOn<Row: Reviewable>: ObservableObject {
     public let name: String
@@ -25,12 +48,13 @@ public final class TurnOn<Row: Reviewable>: ObservableObject {
     public let pending: PendingAction
     public var working: Bool { pending.isPending("turn-on") }
     @Published public private(set) var error: String?
-    @Published public private(set) var signingIn: String?
-    @Published public private(set) var signInError: String?
+    public let signIns: SignIns
+    public var afterSignIn: () -> Void = {}
     public var view: () -> Row? = { nil }
     public var turnedOn: () -> Void = {}
     public var reviewElsewhere: (() -> Void)?
     private var pendingChanges: AnyCancellable?
+    private var signInChanges: AnyCancellable?
     public let granter: PermissionGranter
     public var pollEvery: Duration? = .seconds(2)
 
@@ -43,8 +67,11 @@ public final class TurnOn<Row: Reviewable>: ObservableObject {
         self.read = read
         self.pending = pending
         granter = PermissionGranter(cli: cli)
+        signIns = SignIns(cli: cli)
         granter.asked = { [weak self] in Task { await self?.load() } }
         pendingChanges = pending.objectWillChange.sink { [weak self] in self?.objectWillChange.send() }
+        signInChanges = signIns.objectWillChange.sink { [weak self] in self?.objectWillChange.send() }
+        signIns.signedIn = { [weak self] in await self?.signedIn() }
     }
 
     public var action: Action? { (review ?? view())?.action("turn-on") }
@@ -113,11 +140,8 @@ public final class TurnOn<Row: Reviewable>: ObservableObject {
         }
     }
 
-    public func signIn(_ signInName: String) async {
-        signingIn = signInName
-        let failure = await cli.background { $0.signIn(signInName) }
-        signingIn = nil
-        signInError = failure?.message
-        await load()
+    private func signedIn() async {
+        afterSignIn()
+        if review != nil { await load() }
     }
 }

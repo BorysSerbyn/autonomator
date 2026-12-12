@@ -182,7 +182,9 @@ struct RoutineOverview: View {
                     SettingsCard { RoutineTrigger(detail: detail, on: on, openStream: openStream) }
                 }
                 SettingsCard { RoutineAccess(model: model, detail: detail) }
-                DependenciesCard(rows: detail.dependencies, granter: model.granter, openStream: openStream)
+                DependenciesCard(
+                    rows: detail.dependencies, granter: model.granter, signIns: model.turnOn.signIns,
+                    openStream: openStream)
             }
         }
     }

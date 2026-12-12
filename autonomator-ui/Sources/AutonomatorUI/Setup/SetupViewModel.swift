@@ -188,11 +188,6 @@ final class SetupViewModel: ObservableObject {
         }
     }
 
-    func signIn(_ step: SetupStep) {
-        guard let server = step.signIn else { return }
-        run(step) { $0.signIn(server) }
-    }
-
     private func review(_ name: String) {
         let turnOn = turnOns[name] ?? makeTurnOn(name)
         Task { await turnOn.load() }

@@ -101,6 +101,7 @@
  "batch": true,
  "enabled": false,
  "staleness": "10m",
+ "stalenessText": "Runs up to 10m late",
  "timeout": "20m",
  "rate": 60,
  "trusted": false,

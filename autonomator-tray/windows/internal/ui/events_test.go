@@ -42,7 +42,7 @@ func TestARoutineOnEvents(t *testing.T) {
 		mustNotShow(t, c, gone)
 	}
 	test.Tap(rowOf(t, c, "When it runs"))
-	mustShow(t, h.Content(), "Polls every 30s", "meeting.started", "Events older than 2m are dropped.", "At most 20 runs an hour")
+	mustShow(t, h.Content(), "Polls every 30s", "meeting.started", "Runs up to 2m late", "At most 20 runs an hour")
 	test.Tap(button(t, h.Content(), "cal"))
 	test.Tap(rowOf(t, h.Content(), "What it reaches and runs"))
 	mustShow(t, h.Content(), "/home/me/.config/acme/routines/open-meet/act", "meet-token", "Not stored")
@@ -126,6 +126,8 @@ func TestTurningOnARoutineAndItsStream(t *testing.T) {
 	mustShow(t, review(t, h.turnOn), "Built-in tools", "Bash", "Its stream, cal", "Watches", "My calendar",
 		"/home/me/.config/acme/streams/cal/watch", "cal-token", "Its app, zoom", "/home/me/.config/acme/apps/zoom/start",
 		"SHA-256 5d41402abc4b…", "/home/me/.config/acme/apps/zoom/stop", "SHA-256 7d793037a076…")
+	test.Tap(button(t, review(t, h.turnOn), "Sign In"))
+	f.mustHaveRun(t, "auth login cal --browser")
 	f.answer(t, "routines show brief --json", turnedOn(t, "routine-brief.json"))
 	test.Tap(button(t, review(t, h.turnOn), "Trust and Turn On"))
 	f.mustHaveRun(t, "routines trust brief --yes --resume --json")

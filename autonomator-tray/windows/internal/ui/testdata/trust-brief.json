@@ -58,7 +58,14 @@
    "signIn": {
     "name": "cal",
     "signedIn": false,
-    "fix": "acme-auto auth login cal"
+    "fix": "acme-auto auth login cal",
+    "actions": [
+     {
+      "name": "sign-in",
+      "label": "Sign In",
+      "command": ["auth", "login", "cal"]
+     }
+    ]
    }
   },
   {

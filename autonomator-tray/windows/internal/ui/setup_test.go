@@ -153,10 +153,10 @@ func TestSignInsAndRoutinesToFix(t *testing.T) {
 		t.Error("the web address isn't a link")
 	}
 	signIns := buttons(c, "Sign In")
-	if len(signIns) != 2 || signIns[0].Disabled() || !signIns[1].Disabled() {
-		t.Fatalf("Sign In buttons: %d, first off %v", len(signIns), len(signIns) > 0 && signIns[0].Disabled())
+	if len(signIns) != 3 || signIns[1].Disabled() || !signIns[2].Disabled() {
+		t.Fatalf("Sign In buttons: %d", len(signIns))
 	}
-	test.Tap(signIns[0])
+	test.Tap(signIns[1])
 	f.mustHaveRun(t, "auth login tracker --browser")
 	var done *widget.Check
 	for _, check := range all[*widget.Check](s.Content()) {
@@ -165,10 +165,10 @@ func TestSignInsAndRoutinesToFix(t *testing.T) {
 		}
 	}
 	test.Tap(done)
-	test.Tap(buttons(s.Content(), "Sign In")[1])
+	test.Tap(buttons(s.Content(), "Sign In")[2])
 	f.mustHaveRun(t, "auth login chat --browser")
 
-	test.Tap(button(t, s.Content(), "Enter API Key…"))
+	test.Tap(buttons(s.Content(), "Sign In")[0])
 	f.mustHaveRun(t, "auth login api --browser")
 	test.Tap(button(t, s.Content(), "Open broken…"))
 	if !slices.Equal(*opened, []string{"broken"}) {

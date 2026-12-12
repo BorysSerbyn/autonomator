@@ -8,7 +8,14 @@
    "ask": "Which backend should run your routines?",
    "signIn": "api",
    "setting": "llm.backend",
-   "group": "Model backend"
+   "group": "Model backend",
+   "actions": [
+    {
+     "name": "sign-in",
+     "label": "Sign In",
+     "command": ["auth", "login", "api", "--browser"]
+    }
+   ]
   },
   {
    "step": "routine",

@@ -25,6 +25,7 @@ final class StreamModel: ObservableObject {
         turnOn = TurnOn(name: name, cli: cli, pending: pending) { $0.stream(name) }
         turnOn.view = { [weak self] in self?.detail }
         turnOn.turnedOn = { [weak self] in self?.load() }
+        turnOn.afterSignIn = { [weak self] in self?.load() }
         turnOn.granter.openURL = { NSWorkspace.shared.open($0) }
         pendingChanges = pending.objectWillChange.sink { [weak self] in self?.objectWillChange.send() }
     }
@@ -124,7 +125,8 @@ struct StreamDetailView: View {
                         name: model.name, permissions: detail.rows.permissions, wontRun: detail.wontRun,
                         granter: model.granter)
                     SettingsCard { state(detail) }
-                    DependenciesCard(rows: detail.rows, granter: model.granter, openStream: { _ in })
+                    DependenciesCard(
+                        rows: detail.rows, granter: model.granter, signIns: model.turnOn.signIns, openStream: { _ in })
                     SettingsCard { events(detail) }
                     SettingsCard { listening(detail) }
                     SettingsCard { access(detail) }

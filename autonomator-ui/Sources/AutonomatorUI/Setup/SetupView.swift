@@ -127,7 +127,11 @@ struct SetupStepView: View {
                     Text(ask).fixedSize(horizontal: false, vertical: true)
                 }
                 action
-                if step.signIn != nil, step.actions == nil, !step.done { SignInButton(model: model, step: step) }
+                if step.setting != nil, !step.done,
+                    let signIn = step.actions?.first(where: { $0.name == .sign_hyphen_in })
+                {
+                    SignInButton(model: model, step: step, action: signIn)
+                }
                 if let error = model.errors[id] { RowError(message: error) }
             }
             .padding(.leading, 56)
@@ -251,6 +255,7 @@ struct StepTags: View {
 struct SignInButton: View {
     @ObservedObject var model: SetupViewModel
     let step: SetupStep
+    let action: Action
 
     var body: some View {
         let busy = model.working.contains(SetupViewModel.id(step))
@@ -258,7 +263,7 @@ struct SignInButton: View {
             if busy {
                 Text("Finish in your browser.").font(.subheadline).foregroundStyle(.secondary)
             }
-            Button("Sign In…") { model.signIn(step) }
+            Button(action.label) { model.take(step, action) }
                 .disabled(busy)
         }
     }

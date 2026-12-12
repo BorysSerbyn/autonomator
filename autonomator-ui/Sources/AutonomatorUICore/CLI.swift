@@ -189,10 +189,6 @@ public struct CLI: Sendable {
         return call(Components.Schemas.InstallOutput.self, ["templates", "install", id] + sets)
     }
 
-    public func signIn(_ server: String) -> Failure? {
-        perform(["auth", "login", server, "--browser"], timeout: .infinity)
-    }
-
     public func usage() -> Result<Components.Schemas.UsageReport, Failure> {
         call(Components.Schemas.UsageReport.self, ["usage"])
     }

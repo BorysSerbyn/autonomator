@@ -505,7 +505,7 @@ func (r *Routine) trigger(d contract.RoutineView) []fyne.CanvasObject {
 		}
 	}
 	head := container.NewBorder(nil, nil, nil, container.NewCenter(tags), heading("When it runs", false))
-	if len(streams) == 0 && d.RateText == "" && d.Staleness == "" {
+	if len(streams) == 0 && d.RateText == "" && d.StalenessText == "" {
 		return []fyne.CanvasObject{lines(head, secondary(d.When))}
 	}
 	rows := []fyne.CanvasObject{newDisclosure(r.triggerOpen, false, func() {
@@ -529,8 +529,8 @@ func (r *Routine) trigger(d contract.RoutineView) []fyne.CanvasObject {
 	if d.Batch {
 		rows = append(rows, infoRow("Batches", text("One run gets every event that waited for it.")))
 	}
-	if d.Staleness != "" {
-		rows = append(rows, infoRow("Staleness", text("Events older than "+d.Staleness+" are dropped.")))
+	if d.StalenessText != "" {
+		rows = append(rows, infoRow("Staleness", text(d.StalenessText)))
 	}
 	if d.RateText != "" {
 		rows = append(rows, infoRow("Rate", text(d.RateText)))

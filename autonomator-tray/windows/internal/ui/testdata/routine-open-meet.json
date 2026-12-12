@@ -95,6 +95,7 @@
  },
  "enabled": true,
  "staleness": "2m",
+ "stalenessText": "Runs up to 2m late",
  "timeout": "20m",
  "rate": 20,
  "folder": "/home/me/.config/acme/hook-data/open-meet",

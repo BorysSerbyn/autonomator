@@ -42,7 +42,11 @@ func (c CLI) Take(out any, a contract.Action, extra ...string) error {
 
 func (c CLI) take(limit time.Duration, out any, a contract.Action, extra []string) error {
 	if a.Name == "sign-in" {
-		_, err := c.exec(0, append(slices.Clone(a.Command), "--browser"))
+		args := slices.Clone(a.Command)
+		if !slices.Contains(args, "--browser") {
+			args = append(args, "--browser")
+		}
+		_, err := c.exec(0, args)
 		return err
 	}
 	if out == nil {

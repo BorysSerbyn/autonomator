@@ -64,6 +64,7 @@ final class RoutineModel: ObservableObject {
         resolve.view = view
         bugReport.view = view
         turnOn.turnedOn = { [weak self] in self?.load() }
+        turnOn.afterSignIn = { [weak self] in self?.loadDetail() }
         resolve.resolved = { [weak self] in self?.load() }
         turnOn.granter.openURL = { NSWorkspace.shared.open($0) }
         bugReport.reveal = { NSWorkspace.shared.activateFileViewerSelecting([$0]) }

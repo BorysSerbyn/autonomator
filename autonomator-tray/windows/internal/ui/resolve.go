@@ -1,6 +1,8 @@
 package ui
 
 import (
+	"cmp"
+
 	"fyne.io/fyne/v2"
 	"fyne.io/fyne/v2/container"
 	"fyne.io/fyne/v2/dialog"
@@ -176,10 +178,7 @@ func gapTable(gaps []contract.RunStatusGap) fyne.CanvasObject {
 }
 
 func gapOutcome(g contract.RunStatusGap) fyne.CanvasObject {
-	if g.Outcome == "" {
-		return tag("not run yet", "")
-	}
-	return tag(g.Outcome, "")
+	return outcomeTag(cmp.Or(g.Outcome, "not run yet"), g.Health)
 }
 
 func (r *resolve) status(d contract.RoutineView) []fyne.CanvasObject {
