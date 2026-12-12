@@ -1,6 +1,8 @@
 package engine
 
 import (
+	"cmp"
+
 	"github.com/BorysSerbyn/autonomator/core/internal/apps"
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/signin"
 	"github.com/BorysSerbyn/autonomator/core/internal/hooks"
@@ -55,7 +57,8 @@ func (a *App) HookView(x *Hook, status *runstatus.Status) HookView {
 	f := HookView{Readiness: a.Assess(x), Entry: status.Entry(x.Name()), Permissions: a.Permissions(x), TurnOn: a.NeedsTurnOn(x),
 		Apps: a.appDependencyViews(needed)}
 	if f.Readiness.ConfigErr == nil && f.Readiness.TrustErr == nil {
-		f.Trusted, f.Untrusted = f.Readiness.Untrusted == "", f.Readiness.Untrusted
+		f.Untrusted = cmp.Or(f.Readiness.Untrusted, untrustedDependency(f.Readiness.Problems))
+		f.Trusted = f.Untrusted == ""
 	}
 	if p := x.Program(); p != nil {
 		f.Program = a.ProgramInfo(*p)

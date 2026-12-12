@@ -120,14 +120,14 @@
       },
       "trusted": {
         "type": "boolean",
-        "description": "Trusted is whether it may run for real (what it reaches and acts on\nis what I trusted); Untrusted says why not."
+        "description": "Trusted is whether it may run for real (what it reaches and acts on\nis what I trusted, and so is each app or stream it depends on);\nUntrusted says why not."
       },
       "untrusted": {
         "type": "string"
       },
       "turnOn": {
         "type": "boolean",
-        "description": "TurnOn is true while turning it on (`hooks trust \u003chook\u003e --yes\n--resume`) has something to do: it's off, or it or its stream isn't\ntrusted. Frontends offer Turn On… while it is."
+        "description": "TurnOn is true while turning it on (`hooks trust \u003chook\u003e --yes\n--resume`) has something to do: it's off, or it, its stream or an app\nit depends on isn't trusted. Frontends offer Turn On… while it is."
       },
       "problem": {
         "type": "string",

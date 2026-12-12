@@ -44,9 +44,9 @@ type RoutineInfo struct {
 	Folder        string                     `json:"folder,omitempty" desc:"Folder is where its runs work (absent: a temporary folder; a\nprogram's data folder); frontends can filter routines by it."`
 	Session       string                     `json:"session" desc:"Session is \"save\" when runs keep their agent CLI session, else\n\"discard\"; empty for a program."`
 	BuiltinTools  []string                   `json:"builtinTools" desc:"BuiltinTools are the agent CLI built-in tools its runs may use."`
-	Trusted       bool                       `json:"trusted" desc:"Trusted is whether it may run for real (what it can reach is what I\ntrusted); Untrusted says why not."`
+	Trusted       bool                       `json:"trusted" desc:"Trusted is whether it may run for real (what it can reach is what I\ntrusted, and so is each app or stream it depends on); Untrusted says why\nnot."`
 	Untrusted     string                     `json:"untrusted,omitempty"`
-	TurnOn        bool                       "json:\"turnOn,omitempty\" desc:\"TurnOn is true while turning it on (`routines trust <name> --yes\\n--resume`) has something to do: it isn't trusted, or it's paused with\\na schedule. Frontends offer Turn On… while it is.\""
+	TurnOn        bool                       "json:\"turnOn,omitempty\" desc:\"TurnOn is true while turning it on (`routines trust <name> --yes\\n--resume`) has something to do: it, or an app it depends on, isn't\\ntrusted, or it's paused with a schedule. Frontends offer Turn On… while it is.\""
 	AgentModel    string                     `json:"agentModel,omitempty" desc:"AgentModel and AgentEffort are the model and effort as the configured\nbackend's agent CLI takes them (claude --model/--effort; codex --model and\nmodel_reasoning_effort), worked out by the core so frontends never\ntranslate; empty means the CLI's default."`
 	AgentEffort   string                     `json:"agentEffort,omitempty"`
 	Next          *time.Time                 `json:"next,omitempty" desc:"Next is the next scheduled run (absent when disabled or manual-only)."`
@@ -115,9 +115,9 @@ type HookInfo struct {
 	Gaps          int                        `json:"gaps,omitempty"`
 	CatchingUp    *runstatus.CatchingUp      `json:"catchingUp,omitempty" desc:"CatchingUp is its catch-up while one runs, as run status has it."`
 	Folder        string                     `json:"folder,omitempty" desc:"Folder is where its runs work (absent: a temporary folder)."`
-	Trusted       bool                       `json:"trusted" desc:"Trusted is whether it may run for real (what it reaches and acts on\nis what I trusted); Untrusted says why not."`
+	Trusted       bool                       `json:"trusted" desc:"Trusted is whether it may run for real (what it reaches and acts on\nis what I trusted, and so is each app or stream it depends on);\nUntrusted says why not."`
 	Untrusted     string                     `json:"untrusted,omitempty"`
-	TurnOn        bool                       "json:\"turnOn,omitempty\" desc:\"TurnOn is true while turning it on (`hooks trust <hook> --yes\\n--resume`) has something to do: it's off, or it or its stream isn't\\ntrusted. Frontends offer Turn On… while it is.\""
+	TurnOn        bool                       "json:\"turnOn,omitempty\" desc:\"TurnOn is true while turning it on (`hooks trust <hook> --yes\\n--resume`) has something to do: it's off, or it, its stream or an app\\nit depends on isn't trusted. Frontends offer Turn On… while it is.\""
 	Problem       string                     `json:"problem,omitempty" desc:"Problem is why it can't run while it's on (its stream missing,\nuntrusted or failing, ...); empty when it can."`
 	Servers       []string                   `json:"servers,omitempty" desc:"Servers, Tools, BuiltinTools and Model are an LLM hook's, as an LLM\nroutine's: BuiltinTools are the agent CLI built-in tools its runs may use."`
 	Tools         []string                   `json:"tools,omitempty"`

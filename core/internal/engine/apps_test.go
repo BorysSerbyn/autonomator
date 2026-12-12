@@ -17,6 +17,7 @@ import (
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/problem"
 	"github.com/BorysSerbyn/autonomator/core/internal/product"
 	"github.com/BorysSerbyn/autonomator/core/internal/programs"
+	"github.com/BorysSerbyn/autonomator/core/internal/runstatus"
 	"github.com/BorysSerbyn/autonomator/core/internal/settings"
 	"github.com/BorysSerbyn/autonomator/core/pluginapi"
 )
@@ -256,5 +257,22 @@ func TestTrustingAProgramTrustsTheAppItNeeds(t *testing.T) {
 	d, _ := a.FindExternalApp("cal-app")
 	if why, _, _ := a.TrustProblem(ExternalAppInstallation(d)); why != "" {
 		t.Fatalf("the app it needs isn't trusted: %s", why)
+	}
+}
+
+func TestAnUntrustedAppItNeedsAsksForAReview(t *testing.T) {
+	a := testApp(t)
+	a.Processes = apps.Processes{Running: func(string) bool { return false }}
+	addApp(t, a, "cal-app", "Cal", "true\n", false)
+	x := trustedProgram(t, a, "sync", "needs: [cal-app]\n", "true\n")
+	if v := a.HookView(x, &runstatus.Status{}); v.Trusted || !v.TurnOn || !strings.Contains(v.Untrusted, "cal-app") {
+		t.Fatalf("a plain Turn On would trust cal-app unseen: %+v", v)
+	}
+	d, _ := a.FindExternalApp("cal-app")
+	if err := a.Trust(ExternalAppInstallation(d)); err != nil {
+		t.Fatal(err)
+	}
+	if v := a.HookView(x, &runstatus.Status{}); !v.Trusted || v.TurnOn {
+		t.Fatalf("still asks for a review: %+v", v)
 	}
 }
