@@ -7,6 +7,8 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+
+	"github.com/BorysSerbyn/autonomator/core/internal/names"
 )
 
 type Folder[T any] struct {
@@ -90,7 +92,7 @@ func (f Folder[T]) Write(name, from string, raw []byte, replace bool) (T, error)
 }
 
 func (f Folder[T]) Delete(name string) (string, error) {
-	if !nameRE.MatchString(name) || !f.Exists(name) {
+	if !names.Valid(name) || !f.Exists(name) {
 		return "", fmt.Errorf("no %s %q", f.Noun, name)
 	}
 	dir := filepath.Join(f.Dir, name)

@@ -114,33 +114,34 @@ func showTrust(cmd *cobra.Command, a *engine.App, x *engine.Routine, r *engine.T
 		return
 	}
 	describeSurface(cmd, out)
-	var held []engine.AppView
-	for _, t := range out.Apps {
-		if t.TrustedToo {
-			describeExternalApp(cmd, t)
+	var held []engine.DependencyRow
+	var signIns []string
+	for _, row := range out.Dependencies {
+		switch {
+		case row.App != nil && row.TrustedToo:
+			describeExternalApp(cmd, *row.App)
+		case row.SignIn != nil && !row.SignIn.SignedIn:
+			signIns = append(signIns, "`"+row.SignIn.Fix+"`")
 		}
-		if t.Off {
-			held = append(held, t)
+		if row.Off {
+			held = append(held, row)
 		}
 	}
-	if len(out.SignIns) > 0 {
-		var cmds []string
-		for _, s := range out.SignIns {
-			cmds = append(cmds, "`"+s.Fix+"`")
-		}
-		fmt.Fprintf(cmd.OutOrStdout(), "It needs signing in before it works: %s.\n", strings.Join(cmds, ", "))
+	if len(signIns) > 0 {
+		fmt.Fprintf(cmd.OutOrStdout(), "It needs signing in before it works: %s.\n", strings.Join(signIns, ", "))
 	}
 	describeHolds(cmd.OutOrStdout(), held)
-	describePermissions(cmd.OutOrStdout(), out.Permissions)
+	describePermissions(cmd.OutOrStdout(), out.Dependencies)
 }
 
-func describeHolds(w io.Writer, held []engine.AppView) {
+func describeHolds(w io.Writer, held []engine.DependencyRow) {
 	if len(held) == 0 {
 		return
 	}
 	fmt.Fprintln(w, "It holds these apps closed while it runs (quitting them first, and opening them again after if they were running):")
 	tw := tabwriter.NewWriter(w, 0, 0, 2, ' ', 0)
-	for _, d := range held {
+	for _, row := range held {
+		d := row.App
 		state := "not running"
 		switch {
 		case d.Fix != "":
@@ -155,17 +156,23 @@ func describeHolds(w io.Writer, held []engine.AppView) {
 	_ = tw.Flush()
 }
 
-func describePermissions(w io.Writer, needs []engine.PermissionView) {
-	if len(needs) == 0 {
+func describePermissions(w io.Writer, rows []engine.DependencyRow) {
+	var lines []string
+	for _, row := range rows {
+		if n := row.Permission; n != nil {
+			line := fmt.Sprintf("  %s\t%s\t(%s)", n.Label, permissionStateText(n.State), strings.Join(row.By, ", "))
+			if n.Blocks() {
+				line += "\tfix: " + n.Fix
+			}
+			lines = append(lines, line)
+		}
+	}
+	if len(lines) == 0 {
 		return
 	}
 	fmt.Fprintln(w, "It needs these permissions from the OS (it doesn't run while one isn't granted):")
 	tw := tabwriter.NewWriter(w, 0, 0, 2, ' ', 0)
-	for _, n := range needs {
-		line := fmt.Sprintf("  %s\t%s\t(%s)", n.Label, permissionStateText(n.State), strings.Join(n.By, ", "))
-		if n.Blocks() {
-			line += "\tfix: " + n.Fix
-		}
+	for _, line := range lines {
 		fmt.Fprintln(tw, line)
 	}
 	_ = tw.Flush()
@@ -188,7 +195,13 @@ func describeSurface(cmd *cobra.Command, out engine.RoutineView) {
 		}
 		return strings.Join(l, ", ")
 	}
-	fmt.Fprintf(tw, "  servers\t%s\n", none(out.Servers))
+	var servers []string
+	for _, row := range out.Dependencies {
+		if row.Plugin != nil {
+			servers = append(servers, row.Name)
+		}
+	}
+	fmt.Fprintf(tw, "  servers\t%s\n", none(servers))
 	if out.ToolsError != "" {
 		fmt.Fprintf(tw, "  tools\t%s\t(couldn't check which write: %s)\n", none(out.Tools), out.ToolsError)
 	} else {
@@ -257,11 +270,12 @@ func describeEvents(w io.Writer, out engine.RoutineView) {
 		fmt.Fprint(w, ", in batches")
 	}
 	fmt.Fprintln(w, ".")
-	if wt := out.Stream; wt != nil {
-		switch {
+	for _, row := range out.Dependencies {
+		switch wt := row.Stream; {
+		case wt == nil:
 		case wt.Trusted:
 			fmt.Fprintf(w, "Its stream %s is trusted.\n", wt.Name)
-		case !wt.TrustedToo:
+		case !row.TrustedToo || wt.Program == nil:
 			fmt.Fprintf(w, "Its stream %s can't be trusted: %s.\n", wt.Name, wt.Untrusted)
 		default:
 			fmt.Fprintf(w, "Its stream %s isn't trusted (%s); trusting the routine trusts it too. It runs:\n", wt.Name, wt.Untrusted)

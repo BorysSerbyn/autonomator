@@ -27,8 +27,10 @@ func (v *RoutineView) Qualify(o Origin) {
 	v.Path, v.Folder = "", ""
 	v.Remote, v.RemoteState = o.From()
 	v.Actions = o.Actions(local, v.Actions)
-	if v.Stream != nil {
-		v.Stream.Qualify(o)
+	for i := range v.Dependencies {
+		if s := v.Dependencies[i].Stream; s != nil {
+			s.Qualify(o)
+		}
 	}
 }
 
@@ -36,8 +38,8 @@ func (v *StreamView) Qualify(o Origin) {
 	local := v.Name
 	o.Of(&v.Name)
 	v.Path = ""
-	for i := range v.Routines {
-		o.Of(&v.Routines[i])
+	for i := range v.Dependents {
+		o.Of(&v.Dependents[i].Name)
 	}
 	for i := range v.Events {
 		for j := range v.Events[i].Routines {

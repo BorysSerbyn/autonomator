@@ -22,7 +22,6 @@ import (
 	"github.com/BorysSerbyn/autonomator/core/internal/templates"
 	"github.com/BorysSerbyn/autonomator/core/internal/trust"
 	"github.com/BorysSerbyn/autonomator/core/internal/usage"
-	"github.com/BorysSerbyn/autonomator/core/pluginapi"
 )
 
 var typeDescriptions = map[reflect.Type]string{
@@ -65,10 +64,10 @@ var typeDescriptions = map[reflect.Type]string{
 	reflect.TypeFor[engine.LogFile]():                   "LogFile is one file in a logs zip.",
 	reflect.TypeFor[engine.LogsOutput]():                "LogsOutput is `routines logs --json`: the zip of a routine's recent logs, and what's in it, to show before it's shared.",
 	reflect.TypeFor[engine.Overridden]():                "Overridden is one install a template update replaced.",
-	reflect.TypeFor[pluginapi.Dependency]():             "PluginDependency is what a plugin depends on: an app it needs running, or turned off (off), while a run uses it, or a permission; with tools, only for those tools.",
-	reflect.TypeFor[engine.PluginView]():                "PluginView is a plugin (an MCP server): where it runs, what the OS must allow it, and the apps it needs.",
-	reflect.TypeFor[engine.DependenciesView]():          "DependenciesView is what something depends on, as each thing describes itself: its permissions, apps and the sign-ins it still needs.",
-	reflect.TypeFor[engine.PermissionView]():            "PermissionView is a permission: what the scheduler last found, how it's granted, what declares it for what needs it, and what needs it.",
+	reflect.TypeFor[engine.PluginView]():                "PluginView is a plugin (an MCP server): where it runs, what it depends on, and what depends on it.",
+	reflect.TypeFor[engine.DependencyRow]():             "DependencyRow is one thing something depends on: the thing's own view (exactly one of app, permission, signIn, stream, plugin), what declares it, and whether it's needed off.",
+	reflect.TypeFor[engine.DependentRow]():              "DependentRow is one routine or stream that depends on a thing, and whether it holds it off.",
+	reflect.TypeFor[engine.PermissionView]():            "PermissionView is a permission: what the scheduler last found, how it's granted, and what needs it.",
 	reflect.TypeFor[engine.PermissionReport]():          "PermissionReport is what's needed, by what, and what the scheduler last found (`permissions list`).",
 	reflect.TypeFor[engine.PermissionRequest]():         "PermissionRequest is how asking the OS for a permission went (`permissions request`).",
 	reflect.TypeFor[engine.ProgramView]():               "ProgramView is a program: the copy of its executable the app runs, and what its description file declares.",
@@ -77,7 +76,7 @@ var typeDescriptions = map[reflect.Type]string{
 	reflect.TypeFor[engine.RemoteInfo]():                "RemoteInfo is a remote as `remotes list` shows it.",
 	reflect.TypeFor[engine.RemotesCheck]():              "RemotesCheck is each remote as it answered now, and what keeps the scheduler's ssh from the SSH agent.",
 	reflect.TypeFor[engine.ReportOutput]():              "ReportOutput is `routines report --json`: the bug report's new-issue page, filled in, and the logs to attach to it.",
-	reflect.TypeFor[engine.SetupOutput]():               "SetupOutput is `setup --json`: every step, in order of kind (templates, backend, plan usage, Claude Code's MCP connection, routines to fix, sign-ins, routines to turn on).",
+	reflect.TypeFor[engine.SetupOutput]():               "SetupOutput is `setup --json`: every step, in order of kind (templates, backend, plan usage, Claude Code's MCP connection, routines to fix, what they depend on (apps, permissions, sign-ins), routines to turn on).",
 	reflect.TypeFor[engine.SetupStep]():                 "SetupStep is one thing first-run setup covers.",
 	reflect.TypeFor[engine.SignInView]():                "SignInView is a sign-in: its name and kind, and the command that signs in.",
 	reflect.TypeFor[engine.StatusLineOutput]():          "StatusLineOutput is `usage statusline install|uninstall --json`.",

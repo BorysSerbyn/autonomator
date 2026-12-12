@@ -28,13 +28,6 @@
         "fix": {
           "type": "string"
         },
-        "permission": {
-          "type": "string",
-          "description": "Permission is the permission it's about when one isn't granted\n(`permissions request \u003cpermission\u003e` asks the OS for it), and Open the\naddress of the OS's page that turns it on (absent when there's none)."
-        },
-        "open": {
-          "type": "string"
-        },
         "warning": {
           "type": "boolean",
           "description": "Warning is a finding that doesn't make the status red, nor doctor\nfail, but wants doing: an LLM routine without an outcome contract, or\na notification waiting for me to acknowledge it (health attention)."

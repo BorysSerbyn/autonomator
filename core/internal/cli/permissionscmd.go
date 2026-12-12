@@ -1,6 +1,7 @@
 package cli
 
 import (
+	"cmp"
 	"fmt"
 	"strings"
 	"text/tabwriter"
@@ -55,12 +56,8 @@ func newPermissionsListCmd() *cobra.Command {
 			tw := tabwriter.NewWriter(w, 0, 0, 2, ' ', 0)
 			fmt.Fprintln(tw, "PERMISSION\tSTATE\tNEEDED BY")
 			for _, p := range out.Permissions {
-				by := p.NeededBy
-				if len(by) == 0 {
-					by = []string{"(nothing)"}
-				}
-				fmt.Fprintf(tw, "%s\t%s\t%s\n", p.Label, permissionStateText(p.State), strings.Join(by, ", "))
-				if p.Blocks() && len(p.NeededBy) > 0 {
+				fmt.Fprintf(tw, "%s\t%s\t%s\n", p.Label, permissionStateText(p.State), cmp.Or(dependentsText(p.Dependents), "(nothing)"))
+				if p.Blocks() && len(p.Dependents) > 0 {
 					fmt.Fprintf(tw, "\t\tfix: %s\n", p.Fix)
 				}
 			}

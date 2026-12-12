@@ -6,6 +6,8 @@ import (
 	"os"
 	"strings"
 
+	"github.com/BorysSerbyn/autonomator/core/internal/names"
+
 	"github.com/BorysSerbyn/autonomator/core/internal/cli"
 	"github.com/BorysSerbyn/autonomator/core/internal/config"
 	"github.com/BorysSerbyn/autonomator/core/internal/engine"
@@ -67,7 +69,7 @@ func (a App) Validate() error {
 		errs = append(errs, errors.New("no Name"))
 	}
 	for field, v := range map[string]string{"Command": a.Command, "Folder": a.Folder} {
-		if !config.ValidName(v) {
+		if !names.Valid(v) {
 			errs = append(errs, fmt.Errorf("%s %q: use lowercase letters, digits and dashes", field, v))
 		}
 	}

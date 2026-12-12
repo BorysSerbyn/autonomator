@@ -8,6 +8,8 @@ import (
 	"path/filepath"
 	"strings"
 
+	"github.com/BorysSerbyn/autonomator/core/internal/names"
+
 	"github.com/BorysSerbyn/autonomator/core/internal/programs"
 	"github.com/BorysSerbyn/autonomator/core/internal/prompts"
 	"github.com/BorysSerbyn/autonomator/core/internal/settings"
@@ -46,7 +48,7 @@ func (o On) check(file string) error {
 	switch {
 	case o.Stream == "":
 		return fmt.Errorf("%s: on.stream is required: the stream whose events it acts on", file)
-	case !streams.ValidName(o.Stream):
+	case !names.Valid(o.Stream):
 		return fmt.Errorf("%s: on.stream %q isn't a stream's name", file, o.Stream)
 	case o.Type != "" && !streams.ValidType(o.Type):
 		return fmt.Errorf("%s: on.type %q: letters, digits and . _ : / -, like meeting.started", file, o.Type)
@@ -98,24 +100,16 @@ var TriggerFields = []programs.Field{
 }
 
 type file struct {
-	Name        string            `yaml:"name"`
-	Description string            `yaml:"description"`
-	Executable  string            `yaml:"executable"`
-	Args        []string          `yaml:"args"`
-	Writes      *bool             `yaml:"writes"`
-	Schedule    *string           `yaml:"schedule"`
-	On          *On               `yaml:"on"`
-	Batch       *bool             `yaml:"batch"`
-	Staleness   *string           `yaml:"staleness"`
-	Timeout     *string           `yaml:"timeout"`
-	EachRun     *string           `yaml:"each-run"`
-	CatchUp     *string           `yaml:"catch-up-window"`
-	Rate        *int              `yaml:"rate"`
-	Secrets     []programs.Secret `yaml:"secrets"`
-	Permissions []string          `yaml:"permissions"`
-	Needs       []string          `yaml:"needs"`
-	Holds       []string          `yaml:"holds"`
-	StopGrace   string            `yaml:"stop-grace"`
+	programs.File `yaml:",inline"`
+	Writes        *bool   `yaml:"writes"`
+	Schedule      *string `yaml:"schedule"`
+	On            *On     `yaml:"on"`
+	Batch         *bool   `yaml:"batch"`
+	Staleness     *string `yaml:"staleness"`
+	Timeout       *string `yaml:"timeout"`
+	EachRun       *string `yaml:"each-run"`
+	CatchUp       *string `yaml:"catch-up-window"`
+	Rate          *int    `yaml:"rate"`
 }
 
 func Parse(name, path, source string) (Routine, error) {
@@ -133,10 +127,7 @@ func Parse(name, path, source string) (Routine, error) {
 	if err := yamlfile.DecodeStrict([]byte(source), &f); err != nil {
 		return Routine{}, fmt.Errorf("%s: %w", DescriptionFile, err)
 	}
-	switch {
-	case f.Name != "" && f.Name != name:
-		return Routine{}, fmt.Errorf("%s names it %q, not %q", DescriptionFile, f.Name, name)
-	case f.Batch != nil:
+	if f.Batch != nil {
 		return Routine{}, fmt.Errorf("%s: batch is for a prompt: a program gets one event per run", DescriptionFile)
 	}
 	vals := map[string]any{}
@@ -152,10 +143,7 @@ func Parse(name, path, source string) (Routine, error) {
 	if err := r.checkTrigger(DescriptionFile, ""); err != nil {
 		return Routine{}, err
 	}
-	p, err := programs.Build(name, DescriptionFile, programs.Spec{
-		Description: f.Description, Executable: f.Executable, Args: f.Args, Writes: f.Writes,
-		Secrets: f.Secrets, Permissions: f.Permissions, Needs: f.Needs, Holds: f.Holds, StopGrace: f.StopGrace, Source: source,
-	})
+	p, err := programs.Build(name, DescriptionFile, f.File, f.Writes, source)
 	if err != nil {
 		return Routine{}, err
 	}

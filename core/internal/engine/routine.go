@@ -191,8 +191,6 @@ type RoutineView struct {
 	Source        string                `json:"source,omitempty" desc:"Source is its file as written (show)."`
 	On            *routines.On          `json:"on,omitempty" desc:"On is what it acts on when it runs on events: a stream's events, of one\ntype (or every type), with the type's label as its stream declares it.\nAbsent for one on a schedule (or by hand)."`
 	Batch         bool                  `json:"batch,omitempty" desc:"Batch (a prompt's on events) gives one run every event that waited for it."`
-	Stream        *StreamView           `json:"stream,omitempty" desc:"Stream is the stream it listens to (show, and the trust review:\ntrusting the routine trusts it too while it isn't trusted)."`
-	Servers       []string              `json:"servers"`
 	Tools         []string              `json:"tools"`
 	BuiltinTools  []string              `json:"builtinTools" desc:"BuiltinTools are the agent CLI built-in tools its runs may use."`
 	Plugins       map[string]any        `json:"plugins,omitempty" desc:"Plugins are its settings for the plugins that read them, in a trust review."`
@@ -227,8 +225,8 @@ type RoutineView struct {
 	Program       *ProgramView          `json:"program,omitempty" desc:"Program is a program's own: what runs and with what (by checksum)."`
 	CheckedTools  []llm.CheckedTool     `json:"checkedTools,omitempty" desc:"CheckedTools are its allowlisted tools with the server offering each and\nwhether it's read-only, in a trust review (absent when its servers\ncouldn't be reached)."`
 	ToolsError    string                `json:"toolsError,omitempty" desc:"ToolsError says why its tools couldn't be checked (e.g. a server needs\na sign-in)."`
-	DependenciesView
-	Warnings []string `json:"warnings,omitempty" desc:"Warnings are what to weigh before trusting it (a prompt on events\nwith write tools acts on outside event data), and what couldn't be worked out."`
+	Dependencies  []DependencyRow       `json:"dependencies" desc:"Dependencies are everything it depends on, its own and those of what it\ndepends on (its plugins, its stream), each once, as its graph is walked:\nthe stream it listens to, its plugins, apps, permissions and sign-ins."`
+	Warnings      []string              `json:"warnings,omitempty" desc:"Warnings are what to weigh before trusting it (a prompt on events\nwith write tools acts on outside event data), and what couldn't be worked out."`
 }
 
 func (x *Routine) View(a *App, status *runstatus.Status, now time.Time) RoutineView {
@@ -238,7 +236,7 @@ func (x *Routine) View(a *App, status *runstatus.Status, now time.Time) RoutineV
 func (x *Routine) view(a *App, rd Readiness, status *runstatus.Status, now time.Time) RoutineView {
 	entry := status.Entry(x.Name())
 	v := RoutineView{Name: x.Name(), Called: x.action.called(), Path: x.Path(), Description: x.Description(),
-		Servers: []string{}, Tools: []string{}, BuiltinTools: []string{}, DependenciesView: a.dependenciesView(rd.all),
+		Tools: []string{}, BuiltinTools: []string{}, Dependencies: a.dependencyRows(rd.all, rd.untrusted),
 		LastRun: entry.LastRun, Health: entry.Health, Summary: entry.Summary, Running: entry.Running}
 	c := rd.Config
 	switch {

@@ -9,6 +9,8 @@ import (
 	"slices"
 	"strings"
 
+	"github.com/BorysSerbyn/autonomator/core/internal/names"
+
 	"github.com/BorysSerbyn/autonomator/core/internal/llm"
 	"github.com/BorysSerbyn/autonomator/core/internal/product"
 	"github.com/BorysSerbyn/autonomator/core/internal/prompts"
@@ -169,7 +171,7 @@ func (a *App) PlanTemplate(id, as string) (TemplatePlan, error) {
 	}
 	plan.With = append(a.missingApps(all, brings...), plan.With...)
 	plan.Params = templateParams(t.Params, plan.With...)
-	if !prompts.ValidName(plan.Name) {
+	if !names.Valid(plan.Name) {
 		return TemplatePlan{}, fmt.Errorf("%q can't name a %s: lowercase letters, digits and dashes", plan.Name, t.Kind)
 	}
 	return plan, nil

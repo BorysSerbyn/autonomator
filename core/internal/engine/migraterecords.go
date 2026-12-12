@@ -129,3 +129,23 @@ func untrustedKeys(a *App, _ secrets.Store) error {
 		return changed
 	})
 }
+
+func unmetByName(a *App, _ secrets.Store) error {
+	return editJSON(a.Layout.Unmet(), []string{"engine."}, func(v any) bool {
+		m, ok := v.(map[string]any)
+		changed := false
+		for _, list := range m {
+			keys, _ := list.([]any)
+			for i, k := range keys {
+				was, _ := k.(string)
+				if f := strings.Fields(was); len(f) == 3 && strings.HasPrefix(f[0], "engine.") {
+					keys[i], changed = f[1], true
+					if f[2] == "off=true" {
+						keys[i] = f[1] + " off"
+					}
+				}
+			}
+		}
+		return ok && changed
+	})
+}

@@ -15,6 +15,8 @@ import (
 	"strings"
 	"time"
 
+	"github.com/BorysSerbyn/autonomator/core/internal/names"
+
 	"github.com/google/dotprompt/go/dotprompt"
 
 	"go.yaml.in/yaml/v3"
@@ -30,8 +32,6 @@ const (
 	partialPrefix   = "_"
 	MemoriesPartial = "memories"
 )
-
-var nameRE = regexp.MustCompile(`^[a-z0-9][a-z0-9-]*$`)
 
 type Prompt struct {
 	Name             string
@@ -174,8 +174,6 @@ func Load(dir string) (*Set, error) {
 	return set, nil
 }
 
-func ValidName(name string) bool { return nameRE.MatchString(name) }
-
 func (s *Set) Find(name string) (Prompt, error) {
 	for _, r := range s.Prompts {
 		if r.Name == name {
@@ -198,7 +196,7 @@ func (s *Set) Find(name string) (Prompt, error) {
 }
 
 func loadPartial(path, name string) (string, error) {
-	if !nameRE.MatchString(name) {
+	if !names.Valid(name) {
 		return "", errors.New("partial names are lowercase letters, digits and dashes")
 	}
 	if name == MemoriesPartial {
@@ -209,7 +207,7 @@ func loadPartial(path, name string) (string, error) {
 }
 
 func parse(path, name string) (Prompt, error) {
-	if !nameRE.MatchString(name) {
+	if !names.Valid(name) {
 		return Prompt{}, errors.New("routine names are lowercase letters, digits and dashes (variants like name.variant.prompt aren't supported)")
 	}
 	raw, err := os.ReadFile(path)
@@ -528,7 +526,7 @@ func (s *Set) PromptPartials(memories string) map[string]string {
 }
 
 func Parse(path, name, source string) (Prompt, error) {
-	if !nameRE.MatchString(name) {
+	if !names.Valid(name) {
 		return Prompt{}, fmt.Errorf("%q can't name a routine: lowercase letters, digits and dashes", name)
 	}
 	if strings.TrimSpace(source) == "" {

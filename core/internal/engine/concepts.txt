@@ -1,5 +1,6 @@
 app: app.go layout.go server.go backend.go usage.go logf.go
-installations: installation.go add.go settingsfile.go actions.go
+installations: installation.go add.go settingsfile.go
+views: views.go
 dependencies: dependency.go
 dependents: dependents.go
 routines: routine.go runconfig.go trigger.go llm.go program.go readiness.go

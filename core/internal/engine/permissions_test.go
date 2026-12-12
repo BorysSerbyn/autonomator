@@ -13,6 +13,8 @@ import (
 	"testing"
 	"time"
 
+	sdk "github.com/modelcontextprotocol/go-sdk/mcp"
+
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/problem"
 	"github.com/BorysSerbyn/autonomator/core/internal/occurrence"
 	"github.com/BorysSerbyn/autonomator/core/internal/permissions"
@@ -21,7 +23,6 @@ import (
 	"github.com/BorysSerbyn/autonomator/core/internal/secrets"
 	"github.com/BorysSerbyn/autonomator/core/internal/streams"
 	"github.com/BorysSerbyn/autonomator/core/pluginapi"
-	sdk "github.com/modelcontextprotocol/go-sdk/mcp"
 )
 
 type fakeOS struct {
@@ -243,7 +244,13 @@ func TestWhatAPromptsToolsNeedIsSaidToBeItsOwn(t *testing.T) {
 	a := permApp(t, "", cal)
 	x := writePrompt(t, a, "agenda", "autonomator.servers: [cal]\ntools: [events]\n")
 	v := x.View(a, nil, time.Now())
-	if len(v.Permissions) != 1 || len(v.Permissions[0].By) != 1 || v.Permissions[0].By[0] != "it" {
-		t.Fatalf("by %+v", v.Permissions)
+	var by [][]string
+	for _, row := range v.Dependencies {
+		if row.Permission != nil {
+			by = append(by, row.By)
+		}
+	}
+	if len(by) != 1 || !slices.Equal(by[0], []string{"it"}) {
+		t.Fatalf("by %+v", v.Dependencies)
 	}
 }

@@ -1,6 +1,25 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "permissions-request.schema.json",
+  "$defs": {
+    "DependentRow": {
+      "properties": {
+        "name": {
+          "type": "string"
+        },
+        "off": {
+          "type": "boolean",
+          "description": "Off is true when it holds this closed while it runs, rather than needing\nit running."
+        }
+      },
+      "additionalProperties": false,
+      "type": "object",
+      "required": [
+        "name"
+      ],
+      "description": "DependentRow is one routine or stream that depends on a thing, and whether it holds it off."
+    }
+  },
   "properties": {
     "permission": {
       "type": "string"
@@ -20,13 +39,6 @@
       ],
       "description": "State is what the scheduler last found: granted, missing, unknown (it\ncan't be checked), unsupported (not on this OS) or not-checked\n(nothing recorded yet). Only missing and not-checked keep it from\nrunning."
     },
-    "by": {
-      "items": {
-        "type": "string"
-      },
-      "type": "array",
-      "description": "By is what declares it for what needs it, each named as a sentence would name it\n(\"its plugin cal\", \"its stream keys\", or \"it\" for its own); absent in\npermissions list."
-    },
     "where": {
       "type": "string",
       "description": "Where says where it's turned on, following \"turn it on\" (\"in System\nSettings \u003e Privacy \u0026 Security \u003e Input Monitoring\"), and SettingsURL is\nthe address that opens it (absent where there's none)."
@@ -36,14 +48,14 @@
     },
     "fix": {
       "type": "string",
-      "description": "Fix says how to grant it: the command that asks the OS, or where it's\nturned on."
+      "description": "Fix says how to grant it: the command that asks the OS, or where it's\nturned on where it can't be asked for."
     },
-    "neededBy": {
+    "dependents": {
       "items": {
-        "type": "string"
+        "$ref": "#/$defs/DependentRow"
       },
       "type": "array",
-      "description": "NeededBy are the routines and streams that need it, in\npermissions list."
+      "description": "Dependents are the routines and streams that need it."
     },
     "asked": {
       "type": "boolean",

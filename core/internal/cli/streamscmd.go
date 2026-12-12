@@ -1,6 +1,7 @@
 package cli
 
 import (
+	"cmp"
 	"errors"
 	"fmt"
 	"strings"
@@ -64,10 +65,7 @@ func newStreamsListCmd() *cobra.Command {
 			tw := tabwriter.NewWriter(out, 0, 0, 2, ' ', 0)
 			fmt.Fprintln(tw, "NAME\tMODE\tENABLED\tTRUSTED\tROUTINES\tSTATE")
 			for _, w := range rows {
-				listening := strings.Join(w.Routines, ", ")
-				if listening == "" {
-					listening = "-"
-				}
+				listening := cmp.Or(dependentsText(w.Dependents), "-")
 				fmt.Fprintf(tw, "%s\t%s\t%v\t%v\t%s\t%s\n", rowName(w.Name, w.RemoteState), w.Mode, w.Enabled, w.Trusted, listening, oneLine(streamState(w), 50))
 			}
 			return tw.Flush()
@@ -105,7 +103,7 @@ func newStreamsShowCmd() *cobra.Command {
 			}
 			out := cmd.OutOrStdout()
 			fmt.Fprintf(out, "%s (%s)\n  mode      %s\n  enabled   %v\n  trusted   %v\n  routines  %s\n", d.Name, d.Path, d.Mode,
-				d.Enabled, d.Trusted, strings.Join(d.Routines, ", "))
+				d.Enabled, d.Trusted, dependentsText(d.Dependents))
 			for i, e := range d.Events {
 				label := "  events    "
 				if i > 0 {
@@ -172,10 +170,10 @@ func newStreamsAddCmd(update bool) *cobra.Command {
 			if why, err := a.StreamUntrusted(w); err == nil && why != "" {
 				text += " It isn't trusted: " + why
 			}
-			for _, h := range a.StreamView(name).Routines {
-				if x, err := a.Runnable(h); err == nil {
+			for _, h := range a.StreamView(name).Dependents {
+				if x, err := a.Runnable(h.Name); err == nil {
 					if err := a.CheckOn(*x.On()); err != nil {
-						text += fmt.Sprintf("\nThe routine %s hears nothing: %v.", h, err)
+						text += fmt.Sprintf("\nThe routine %s hears nothing: %v.", h.Name, err)
 					}
 				}
 			}
@@ -230,7 +228,7 @@ func newStreamsTrustCmd() *cobra.Command {
 			}
 			if !wantsJSON(cmd) {
 				describeStream(cmd, out)
-				describePermissions(cmd.OutOrStdout(), out.Permissions)
+				describePermissions(cmd.OutOrStdout(), out.Dependencies)
 			}
 			if check {
 				return emit(cmd, out, "\nNothing trusted (--check only reviews).")

@@ -41,11 +41,6 @@ func newRoutinesShowCmd() *cobra.Command {
 				}
 				d := routineView(cmd, a, status, x)
 				d.Source, d.GapList = x.Source(), gapList(cmd, a, x)
-				if on := x.On(); on != nil {
-					if vs, err := a.StreamViews([]string{on.Stream}); err == nil {
-						d.Stream = &vs[0]
-					}
-				}
 				return d, nil
 			})
 			if err != nil {

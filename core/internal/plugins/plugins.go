@@ -16,6 +16,8 @@ import (
 	"strings"
 	"time"
 
+	"github.com/BorysSerbyn/autonomator/core/internal/names"
+
 	"github.com/modelcontextprotocol/go-sdk/oauthex"
 
 	sdk "github.com/modelcontextprotocol/go-sdk/mcp"
@@ -65,9 +67,7 @@ func listOf(cfg config.Config, builtin []pluginapi.Plugin) ([]pluginapi.Plugin, 
 		case list[i].InProcess != nil:
 			errs = append(errs, fmt.Errorf("config mcpServers.%s clashes with the in-process %s plugin; use another name", name, name))
 		default:
-			kept := slices.DeleteFunc(slices.Clone(list[i].Dependencies), func(d pluginapi.Dependency) bool { return d.Permission != "" })
-			kept = append(kept, pluginapi.Permissions(srv.Permissions)...)
-			list[i].External, list[i].Dependencies = &spec, kept
+			list[i].External, list[i].Dependencies = &spec, pluginapi.Permissions(srv.Permissions)
 			list[i].Description = cmp.Or(list[i].Description, spec.Description)
 		}
 	}
@@ -150,7 +150,7 @@ func (s *Set) builtIn(name string) (pluginapi.Plugin, bool) {
 }
 
 func (s *Set) AddAccount(name, of string) error {
-	if !config.ValidName(name) {
+	if !names.Valid(name) {
 		return fmt.Errorf("%q can't name an account: lowercase letters, digits and dashes", name)
 	}
 	if base, ok := s.accounts[name]; ok {
@@ -176,7 +176,7 @@ func (s *Set) Add(ctx context.Context, name string, spec pluginapi.ServerSpec, p
 	if of, ok := s.accounts[name]; ok {
 		return server, trial, fmt.Errorf("%q is an account of %s; choose another name", name, of)
 	}
-	if !config.ValidName(name) {
+	if !names.Valid(name) {
 		return server, trial, fmt.Errorf("%q can't name a plugin: lowercase letters, digits and dashes", name)
 	}
 	if p, ok := s.Find(name); ok && p.External == nil {
@@ -552,7 +552,7 @@ func (s *Set) Managed(spec pluginapi.ServerSpec) bool {
 		return false
 	}
 	d := filepath.Clean(spec.Dir)
-	return filepath.Dir(d) == s.Dir && config.ValidName(filepath.Base(d))
+	return filepath.Dir(d) == s.Dir && names.Valid(filepath.Base(d))
 }
 
 func (s *Set) install(ctx context.Context, name, src string) (spec config.Server, trial Trial, finish func(ok bool), err error) {

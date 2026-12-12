@@ -17,8 +17,9 @@ type Plugin struct {
 }
 
 type Dependency struct {
-	App        string   `json:"app,omitempty" desc:"App, or Permission, is what it depends on: an app by its name, or a\npermission the OS must allow."`
+	App        string   `json:"app,omitempty" desc:"App, Permission or Server is what it depends on: an app by its name, a\npermission the OS must allow, or another plugin by its name."`
 	Permission string   `json:"permission,omitempty"`
+	Server     string   `json:"server,omitempty"`
 	TurnedOff  bool     `json:"off,omitempty" desc:"TurnedOff is true for an app it needs turned off (held closed) while a\nrun uses it."`
 	Tools      []string `json:"tools,omitempty" desc:"Tools, when set, are the only tools that need it: a routine depends on\nit only when it's allowed one of them."`
 }
@@ -26,6 +27,8 @@ type Dependency struct {
 func App(name string) Dependency { return Dependency{App: name} }
 
 func Permission(name string) Dependency { return Dependency{Permission: name} }
+
+func Server(name string) Dependency { return Dependency{Server: name} }
 
 func (d Dependency) Off() Dependency {
 	d.TurnedOff = true
@@ -49,7 +52,7 @@ type InProcess struct {
 	Serve          func(h Host) (*sdk.Server, error)
 	Secrets        []SecretSpec
 	RoutineSection bool
-	Uses           func(h Host) []string
+	Dependencies   func(h Host) []Dependency
 }
 
 type SecretSpec struct {

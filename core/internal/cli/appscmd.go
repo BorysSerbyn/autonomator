@@ -60,9 +60,9 @@ func newAppsListCmd() *cobra.Command {
 				return nil
 			}
 			tw := tabwriter.NewWriter(out, 0, 0, 2, ' ', 0)
-			fmt.Fprintln(tw, "NAME\tRUNNING\tTRUSTED\tNEEDED BY\tHELD BY")
+			fmt.Fprintln(tw, "NAME\tRUNNING\tTRUSTED\tUSED BY\tHELD BY")
 			for _, d := range rows {
-				fmt.Fprintf(tw, "%s\t%s\t%v\t%s\t%s\n", d.Name, runningText(d), d.Trusted, cmp.Or(strings.Join(d.NeededBy, ", "), "-"),
+				fmt.Fprintf(tw, "%s\t%s\t%v\t%s\t%s\n", d.Name, runningText(d), d.Trusted, cmp.Or(dependentsText(d.Dependents), "-"),
 					cmp.Or(strings.Join(d.HeldBy, ", "), "-"))
 			}
 			return tw.Flush()
@@ -89,8 +89,8 @@ func newAppsShowCmd() *cobra.Command {
 			}
 			out := views[0]
 			out.Source = d.Source
-			text := fmt.Sprintf("%s (%s)\n  running   %s\n  trusted   %v\n  needed by %s\n", out.Name, out.Path, runningText(out),
-				out.Trusted, cmp.Or(strings.Join(out.NeededBy, ", "), "-"))
+			text := fmt.Sprintf("%s (%s)\n  running   %s\n  trusted   %v\n  used by   %s\n", out.Name, out.Path, runningText(out),
+				out.Trusted, cmp.Or(dependentsText(out.Dependents), "-"))
 			if len(out.HeldBy) > 0 {
 				text += "  held by   " + strings.Join(out.HeldBy, ", ") + "\n"
 			}
@@ -252,4 +252,15 @@ func describeExternalApp(cmd *cobra.Command, out engine.AppView) {
 	if len(out.Changes) > 0 {
 		fmt.Fprintf(w, "\nSince you last trusted it, it %s.\n", strings.Join(out.Changes, "; "))
 	}
+}
+
+func dependentsText(rows []engine.DependentRow) string {
+	out := make([]string, len(rows))
+	for i, r := range rows {
+		out[i] = r.Name
+		if r.Off {
+			out[i] += " (holds it closed)"
+		}
+	}
+	return strings.Join(out, ", ")
 }

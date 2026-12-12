@@ -13,14 +13,14 @@ import (
 	"strings"
 	"time"
 
+	"github.com/BorysSerbyn/autonomator/core/internal/names"
+
 	"go.yaml.in/yaml/v3"
 
 	"github.com/BorysSerbyn/autonomator/core/internal/permissions"
 	"github.com/BorysSerbyn/autonomator/core/internal/settings"
 	"github.com/BorysSerbyn/autonomator/core/pluginapi"
 )
-
-var nameRE = regexp.MustCompile(`^[a-z0-9][a-z0-9-]*$`)
 
 var envRE = regexp.MustCompile(`^[A-Za-z_][A-Za-z0-9_]*$`)
 
@@ -53,9 +53,19 @@ var Fields = []Field{
 	{"description", "string", "What it does, in a line."},
 	{"name", "string", "Its name; when given, it must be the name it's added as."},
 	{"args", "list", "Arguments passed on every run."},
-	StopGraceField,
+	{"stop-grace", "duration", "How long it has to end cleanly once asked to stop (SIGTERM; " +
+		"CTRL_BREAK on Windows) before it's killed: 5s unless given, at most 10m."},
 	{"secrets", "list", "Secrets it's given as environment variables: name, and optionally env and prompt."},
-	PermissionsField, NeedsField, HoldsField,
+	{"permissions", "list", "What the OS must allow it before it can work (" + strings.Join(permissions.Names(), ", ") + "). " +
+		"While one isn't granted it doesn't run, and says so."},
+	{"needs", "list", "The apps it needs running (their names, as `apps list` has them): each is opened " +
+		"with its start script before it runs, and kept open while it's on."},
+	{"holds", "list", "The apps it holds closed while it runs (their names, as `apps list` has them): " +
+		"each is quit with its stop script first, and opened again afterwards if it was running and nothing else still holds it."},
+}
+
+func FieldsWithout(names ...string) []Field {
+	return slices.DeleteFunc(slices.Clone(Fields), func(f Field) bool { return slices.Contains(names, f.Name) })
 }
 
 var (
@@ -69,18 +79,6 @@ const (
 	MaxStopGrace     = 10 * time.Minute
 )
 
-var StopGraceField = Field{"stop-grace", "duration", "How long it has to end cleanly once asked to stop (SIGTERM; " +
-	"CTRL_BREAK on Windows) before it's killed: 5s unless given, at most 10m."}
-
-var NeedsField = Field{"needs", "list", "The apps it needs running (their names, as `apps list` has them): each is opened " +
-	"with its start script before it runs, and kept open while it's on."}
-
-var HoldsField = Field{"holds", "list", "The apps it holds closed while it runs (their names, as `apps list` has them): " +
-	"each is quit with its stop script first, and opened again afterwards if it was running and nothing else still holds it."}
-
-var PermissionsField = Field{"permissions", "list", "What the OS must allow it before it can work (" + strings.Join(permissions.Names(), ", ") + "). " +
-	"While one isn't granted it doesn't run, and says so."}
-
 func CheckValues(file string, defs []settings.Setting) error {
 	for _, def := range defs {
 		if def.Default == nil {
@@ -93,10 +91,8 @@ func CheckValues(file string, defs []settings.Setting) error {
 	return nil
 }
 
-func ValidName(name string) bool { return nameRE.MatchString(name) }
-
 func CheckName(what, name, source string) error {
-	if !nameRE.MatchString(name) {
+	if !names.Valid(name) {
 		return fmt.Errorf("%q can't name %s: lowercase letters, digits and dashes", name, what)
 	}
 	if strings.TrimSpace(source) == "" {
@@ -105,44 +101,72 @@ func CheckName(what, name, source string) error {
 	return nil
 }
 
-type Spec struct {
-	Description string
-	Executable  string
-	Args        []string
-	Writes      *bool
-	Secrets     []Secret
-	Permissions []string
-	Needs       []string
-	Holds       []string
-	StopGrace   string
-	Source      string
+type File struct {
+	Name        string   `yaml:"name"`
+	Description string   `yaml:"description"`
+	Executable  string   `yaml:"executable"`
+	Args        []string `yaml:"args"`
+	Secrets     []Secret `yaml:"secrets"`
+	StopGrace   string   `yaml:"stop-grace"`
+	Declared    `yaml:",inline"`
 }
 
-func Build(name, file string, s Spec) (Program, error) {
+type Declared struct {
+	Permissions []string `yaml:"permissions"`
+	Needs       []string `yaml:"needs"`
+	Holds       []string `yaml:"holds"`
+}
+
+func (d Declared) Rows(file string) ([]pluginapi.Dependency, error) {
+	granted, err := permissions.Check(file, d.Permissions)
+	if err != nil {
+		return nil, err
+	}
+	out := pluginapi.Permissions(granted)
+	for _, key := range []struct {
+		name string
+		apps []string
+		off  bool
+	}{{"needs", d.Needs, false}, {"holds", d.Holds, true}} {
+		for _, app := range key.apps {
+			switch {
+			case !names.Valid(app):
+				return nil, fmt.Errorf("%s: %s %q: an app's name is lowercase letters, digits and dashes", file, key.name, app)
+			case slices.ContainsFunc(out, func(o pluginapi.Dependency) bool { return o.App == app && o.TurnedOff == key.off }):
+				return nil, fmt.Errorf("%s: %s %s twice", file, key.name, app)
+			case slices.ContainsFunc(out, func(o pluginapi.Dependency) bool { return o.App == app }):
+				return nil, fmt.Errorf("%s: both needs and holds %s: an app it holds closed can't be running for it", file, app)
+			}
+			row := pluginapi.App(app)
+			if key.off {
+				row = row.Off()
+			}
+			out = append(out, row)
+		}
+	}
+	return out, nil
+}
+
+func Build(name, file string, f File, writes *bool, source string) (Program, error) {
 	switch {
-	case strings.TrimSpace(s.Executable) == "":
+	case f.Name != "" && f.Name != name:
+		return Program{}, fmt.Errorf("%s names it %q, not %q", file, f.Name, name)
+	case strings.TrimSpace(f.Executable) == "":
 		return Program{}, fmt.Errorf("%s: executable is required (the program's file, relative to %s)", file, file)
-	case filepath.Base(s.Executable) == file:
+	case filepath.Base(f.Executable) == file:
 		return Program{}, fmt.Errorf("%s: the executable can't be called %s", file, file)
-	case s.Writes == nil:
+	case writes == nil:
 		return Program{}, fmt.Errorf("%s: writes is required: true when it can change anything, else false", file)
 	}
-	p := Program{Name: name, Description: s.Description, Args: s.Args, Writes: *s.Writes, Source: s.Source}
-	secrets, err := CheckSecrets(file, s.Secrets)
-	if err != nil {
+	p := Program{Name: name, Description: f.Description, Args: f.Args, Writes: *writes, Source: source}
+	var err error
+	if p.Secrets, err = CheckSecrets(file, f.Secrets); err != nil {
 		return Program{}, err
 	}
-	p.Secrets = secrets
-	granted, err := permissions.Check(file, s.Permissions)
-	if err != nil {
+	if p.Dependencies, err = f.Rows(file); err != nil {
 		return Program{}, err
 	}
-	apps, err := checkApps(file, s.Needs, s.Holds)
-	if err != nil {
-		return Program{}, err
-	}
-	p.Dependencies = append(pluginapi.Permissions(granted), apps...)
-	if p.StopGrace, err = stopGrace(file, s.StopGrace); err != nil {
+	if p.StopGrace, err = stopGrace(file, f.StopGrace); err != nil {
 		return Program{}, err
 	}
 	return p, nil
@@ -159,36 +183,11 @@ func stopGrace(file, s string) (time.Duration, error) {
 	return d, nil
 }
 
-func checkApps(file string, needs, holds []string) ([]pluginapi.Dependency, error) {
-	var out []pluginapi.Dependency
-	for _, app := range append(appsOf(needs, false), appsOf(holds, true)...) {
-		key := map[bool]string{false: "needs", true: "holds"}[app.TurnedOff]
-		switch i := slices.IndexFunc(out, func(o pluginapi.Dependency) bool { return o.App == app.App }); {
-		case !nameRE.MatchString(app.App):
-			return nil, fmt.Errorf("%s: %s %q: an app's name is lowercase letters, digits and dashes", file, key, app.App)
-		case i >= 0 && out[i].TurnedOff == app.TurnedOff:
-			return nil, fmt.Errorf("%s: %s %s twice", file, key, app.App)
-		case i >= 0:
-			return nil, fmt.Errorf("%s: both needs and holds %s: an app it holds closed can't be running for it", file, app.App)
-		}
-		out = append(out, app)
-	}
-	return out, nil
-}
-
-func appsOf(names []string, off bool) []pluginapi.Dependency {
-	out := make([]pluginapi.Dependency, len(names))
-	for i, n := range names {
-		out[i] = pluginapi.Dependency{App: n, TurnedOff: off}
-	}
-	return out
-}
-
 func CheckSecrets(file string, in []Secret) ([]Secret, error) {
 	var out []Secret
 	seen := map[string]bool{}
 	for _, s := range in {
-		if !nameRE.MatchString(s.Name) {
+		if !names.Valid(s.Name) {
 			return nil, fmt.Errorf("%s: secret %q: names are lowercase letters, digits and dashes", file, s.Name)
 		}
 		if s.Env == "" {

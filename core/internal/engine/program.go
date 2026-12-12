@@ -25,7 +25,7 @@ func (p *program) memories() bool                                               
 func (p *program) called() string                                                { return "program" }
 func (p *program) stopGrace() time.Duration                                      { return p.p.StopGrace }
 func (p *program) unusable(*App) *problem.Problem                                { return nil }
-func (p *program) describe(a *App, v *RoutineView)                               { v.Program = a.ProgramView(Routines, p.p) }
+func (p *program) describe(a *App, v *RoutineView)                               { v.Program = programView(a, Routines, p.p) }
 func (p *program) inspect(_ context.Context, a *App, _ *Routine, v *RoutineView) { p.describe(a, v) }
 
 func (p *program) secrets() []programs.Secret { return p.p.Secrets }

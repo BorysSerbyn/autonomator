@@ -78,7 +78,7 @@ func appStep(t *testing.T, a *App) *SetupStep {
 func TestTheSchedulerKeepsAppsOpen(t *testing.T) {
 	bridge := pluginapi.Plugin{Name: "bridge", Dependencies: []pluginapi.Dependency{pluginapi.App("bridge-app")}, InProcess: &pluginapi.InProcess{Serve: serving("bridge")}}
 	calendar := pluginapi.Plugin{Name: "calendar", InProcess: &pluginapi.InProcess{Serve: serving("calendar"),
-		Uses: func(pluginapi.Host) []string { return []string{"bridge"} }}}
+		Dependencies: func(pluginapi.Host) []pluginapi.Dependency { return []pluginapi.Dependency{pluginapi.Server("bridge")} }}}
 	a := permApp(t, "", bridge, calendar)
 	log, broken := filepath.Join(t.TempDir(), "started"), filepath.Join(t.TempDir(), "broken")
 	shortAppWait(t)
@@ -245,7 +245,7 @@ func TestTrustingAProgramTrustsTheAppItNeeds(t *testing.T) {
 	}
 	x, _ := a.Runnable("sync")
 	r, err := a.ReviewTrust(x)
-	if err != nil || !slices.Equal(r.Also(), []string{"app cal-app"}) || len(r.Out.Apps) != 1 || !r.Out.Apps[0].TrustedToo || r.Out.Apps[0].Start.Checksum == "" {
+	if err != nil || !slices.Equal(r.Also(), []string{"app cal-app"}) || len(r.Out.Dependencies) != 1 || !r.Out.Dependencies[0].TrustedToo || r.Out.Dependencies[0].App.Start.Checksum == "" {
 		t.Fatalf("%v %+v", err, r)
 	}
 	if _, err := a.ApplyTrust(x, r, false); err != nil {
@@ -264,7 +264,7 @@ func TestAnUntrustedAppItNeedsAsksForAReview(t *testing.T) {
 	if v := x.View(a, &runstatus.Status{}, time.Now()); v.Trusted || !v.Actions.Has("turn-on") || !strings.Contains(v.Untrusted, "cal-app") {
 		t.Fatalf("a plain Turn On would trust cal-app unseen: %+v", v)
 	}
-	if r, err := a.ReviewTrust(x); err != nil || r.Out.Trusted || len(r.Out.Apps) != 1 || !r.Out.Apps[0].TrustedToo {
+	if r, err := a.ReviewTrust(x); err != nil || r.Out.Trusted || len(r.Out.Dependencies) != 1 || !r.Out.Dependencies[0].TrustedToo {
 		t.Fatalf("its review says it may run for real: %v %+v", err, r)
 	}
 	d, _ := a.FindExternalApp("cal-app")
@@ -345,7 +345,7 @@ func TestAnUntrustedAppBehindAPausedStreamAsksForTurningOn(t *testing.T) {
 	if v := hook.View(a, &runstatus.Status{}, time.Now()); v.Trusted || !v.Actions.Has("turn-on") || !strings.Contains(v.Untrusted, "cal-app") {
 		t.Fatalf("a plain Turn On would trust the app behind its paused stream unseen: %+v", v)
 	}
-	_, steps, err := a.runnableSteps()
+	_, steps, err := a.runnableSteps(nil)
 	if err != nil || len(steps) != 1 || !strings.Contains(steps[0].Status, "cal-app") || a.isOn(hook) {
 		t.Fatalf("setup and the keeper see it trusted and on: %+v %v", steps, err)
 	}

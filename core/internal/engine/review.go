@@ -13,7 +13,6 @@ type TrustReview struct {
 	TurnOn    string
 	CanResume bool
 	approvals map[string]trust.Approval
-	also      []string
 	done      string
 }
 
@@ -33,28 +32,19 @@ func (a *App) ReviewTrust(x *Routine) (*TrustReview, error) {
 	status, _ := a.RunStatus()
 	r := &TrustReview{approvals: map[string]trust.Approval{}, Out: x.view(a, rd, status, time.Now())}
 	out := &r.Out
-	if t := approval.Trigger; t != nil {
-		sv := a.StreamView(t.Stream)
-		out.Stream = &sv
-	}
 	for _, p := range rd.untrusted {
 		if y, err := a.findInstallation(p.About.Name()); err == nil {
 			if ap, err := y.approval(a); err == nil {
 				r.approvals[y.Name()] = ap
-				r.also = append(r.also, y.Store().Noun()+" "+y.Name())
 			}
 		}
 	}
-	for i, app := range out.Apps {
-		if _, too := r.approvals[app.Name]; too {
-			if t, _, err := a.ExternalAppTrust(app.Name); err == nil {
-				t.Off, t.By, t.TrustedToo = app.Off, app.By, true
-				out.Apps[i] = t
+	for i, row := range out.Dependencies {
+		if row.TrustedToo && row.App != nil {
+			if t, _, err := a.ExternalAppTrust(row.Name); err == nil {
+				out.Dependencies[i].App = &t
 			}
 		}
-	}
-	if out.Stream != nil {
-		_, out.Stream.TrustedToo = r.approvals[out.Stream.Name]
 	}
 	if approval.Surface != nil {
 		out.Plugins = approval.Surface.Plugins
@@ -63,13 +53,21 @@ func (a *App) ReviewTrust(x *Routine) (*TrustReview, error) {
 	if !out.Trusted {
 		r.approvals[x.Name()] = approval
 	}
-	out.Trusted = out.Trusted && len(r.also) == 0
+	out.Trusted = out.Trusted && len(r.Also()) == 0
 	t := a.TurnOn(x, rd)
 	r.CanResume, r.TurnOn, r.done = t.Resumes, t.Ask, t.Done
 	return r, nil
 }
 
-func (r *TrustReview) Also() []string { return r.also }
+func (r *TrustReview) Also() []string {
+	var out []string
+	for _, row := range r.Out.Dependencies {
+		if row.TrustedToo {
+			out = append(out, row.Called+" "+row.Name)
+		}
+	}
+	return out
+}
 
 func (a *App) InspectTrust(ctx context.Context, x *Routine, r *TrustReview) {
 	x.action.inspect(ctx, a, x, &r.Out)
@@ -84,7 +82,7 @@ func (a *App) ApplyTrust(x *Routine, r *TrustReview, resume bool) (string, error
 	if _, self := r.approvals[name]; self {
 		done = append(done, "Trusted "+name)
 	}
-	for _, also := range r.also {
+	for _, also := range r.Also() {
 		done = append(done, "Trusted its "+also)
 	}
 	if resume {
@@ -100,9 +98,6 @@ func (a *App) ApplyTrust(x *Routine, r *TrustReview, resume bool) (string, error
 	was := r.Out
 	r.Out = after.Out
 	r.Out.Resumed, r.Out.CheckedTools, r.Out.ToolsError, r.Out.Warnings = resume, was.CheckedTools, was.ToolsError, was.Warnings
-	if s := r.Out.Stream; s != nil && !s.Trusted {
-		done = append(done, "It hears nothing: its stream "+s.Name+" "+s.Untrusted)
-	}
 	for _, p := range x.Dependencies(a).Unmet(a) {
 		switch p.Fix {
 		case "":

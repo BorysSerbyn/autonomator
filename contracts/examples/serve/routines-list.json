@@ -94,17 +94,35 @@
         ]
       }
     ],
-    "servers": [],
     "tools": [],
     "builtinTools": [],
     "effort": "",
-    "session": ""
+    "session": "",
+    "dependencies": [
+      {
+        "name": "cal",
+        "called": "stream",
+        "by": [
+          "its stream cal"
+        ],
+        "stream": {
+          "name": "cal",
+          "mode": "poll",
+          "enabled": true,
+          "trusted": true,
+          "dependents": [
+            {
+              "name": "open-meet"
+            }
+          ]
+        }
+      }
+    ]
   },
   {
     "name": "timesheet",
     "called": "prompt",
     "path": "/home/me/.config/autono/routines/timesheet/routine.prompt",
-    "servers": [],
     "tools": [],
     "enabled": true,
     "schedule": "0 * * * *",
@@ -227,6 +245,7 @@
           "timesheet"
         ]
       }
-    ]
+    ],
+    "dependencies": []
   }
 ]

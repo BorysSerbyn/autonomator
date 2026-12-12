@@ -84,7 +84,7 @@ func TestRemoteLists(t *testing.T) {
 	if hs := all[2]; hs.On == nil || hs.On.Stream != "homelab:cal" {
 		t.Fatalf("%+v", hs)
 	}
-	if ws := cliJSON[[]engine.StreamView](t, cfg, "streams", "list", "--remote", "homelab"); len(ws) != 1 || strings.Join(ws[0].Routines, ",") != "homelab:open-meet" {
+	if ws := cliJSON[[]engine.StreamView](t, cfg, "streams", "list", "--remote", "homelab"); len(ws) != 1 || len(ws[0].Dependents) != 1 || ws[0].Dependents[0].Name != "homelab:open-meet" {
 		t.Fatalf("%+v", ws)
 	}
 	running := func(c *engine.RemoteCache) {

@@ -294,9 +294,9 @@ func TestWhatAHoldIsTrustedWith(t *testing.T) {
 		t.Fatal(err)
 	}
 	var h []AppView
-	for _, app := range r.Out.Apps {
-		if app.Off {
-			h = append(h, app)
+	for _, row := range r.Out.Dependencies {
+		if row.Off {
+			h = append(h, *row.App)
 		}
 	}
 	if len(h) != 2 || h[0].Name != "photos" || !h[0].Running || h[1].Problem != "it isn't installed" || !strings.Contains(h[1].Fix, "apps add albums") {

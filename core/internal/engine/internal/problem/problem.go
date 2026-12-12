@@ -5,6 +5,8 @@ import (
 	"fmt"
 	"slices"
 	"strings"
+
+	"github.com/BorysSerbyn/autonomator/core/internal/runstatus"
 )
 
 type Named interface{ Named() string }
@@ -15,6 +17,7 @@ type Problem struct {
 	What, Fix string
 	About     Thing
 	By        []Named
+	Outcome   runstatus.Outcome
 }
 
 func (p Problem) Text() string {

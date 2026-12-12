@@ -9,7 +9,6 @@ import (
 
 	"github.com/spf13/cobra"
 
-	"github.com/BorysSerbyn/autonomator/core/internal/config"
 	"github.com/BorysSerbyn/autonomator/core/internal/engine"
 	"github.com/BorysSerbyn/autonomator/core/internal/plugins"
 	"github.com/BorysSerbyn/autonomator/core/internal/product"
@@ -46,12 +45,9 @@ func newPluginsCmd() *cobra.Command {
 }
 
 type PluginChange struct {
-	Plugin    string         `json:"plugin"`
-	Kind      string         `json:"kind,omitempty" desc:"Kind and Endpoint describe the server after the change (absent when removed)."`
-	Endpoint  string         `json:"endpoint,omitempty"`
-	SignIn    string         `json:"signIn,omitempty" desc:"SignIn is the command that signs in to it, when it needs credentials."`
-	AccountOf string         `json:"accountOf,omitempty" desc:"AccountOf is, for an account added or removed, the plugin it's an\naccount of."`
-	Trial     *plugins.Trial `json:"trial,omitempty" desc:"Trial is what trying it found (adds only)."`
+	engine.PluginView
+	SignIn string         `json:"signIn,omitempty" desc:"SignIn is the command that signs in to it, when it needs credentials."`
+	Trial  *plugins.Trial `json:"trial,omitempty" desc:"Trial is what trying it found (adds only)."`
 }
 
 func newPluginsAddCmd() *cobra.Command {
@@ -88,7 +84,7 @@ func newPluginsAddCmd() *cobra.Command {
 				if err := a.Plugins.AddAccount(name, accountOf); err != nil {
 					return err
 				}
-				out := PluginChange{Plugin: name, AccountOf: accountOf, SignIn: product.Command + " auth login " + name}
+				out := PluginChange{PluginView: engine.PluginView{Name: name, AccountOf: accountOf, Dependents: []engine.DependentRow{}}, SignIn: product.Command + " auth login " + name}
 				return emit(cmd, out, fmt.Sprintf("Added %s, an account of %s.\nSign in with its own credentials: %s\nThen: "+product.Command+" plugins check %s", name, accountOf, out.SignIn, name))
 			}
 			if spec.Env, err = keyValues("--env", env); err != nil {
@@ -103,8 +99,7 @@ func newPluginsAddCmd() *cobra.Command {
 			if err != nil {
 				return err
 			}
-			kind, ep := endpoint(server.ServerSpec)
-			out := PluginChange{Plugin: name, Kind: kind, Endpoint: ep, Trial: &trial}
+			out := PluginChange{PluginView: engine.PluginViewOf(pluginapi.Plugin{Name: name, Description: server.Description, External: &server.ServerSpec}), Trial: &trial}
 			if trial.NeedsSignIn {
 				out.SignIn = product.Command + " auth login " + name
 			}
@@ -112,7 +107,7 @@ func newPluginsAddCmd() *cobra.Command {
 				return writeJSON(cmd.OutOrStdout(), out)
 			}
 			w := cmd.OutOrStdout()
-			fmt.Fprintf(w, "Added %s (%s %s).\n", name, kind, ep)
+			fmt.Fprintf(w, "Added %s (%s %s).\n", name, out.Kind, out.Endpoint)
 			if trial.NeedsSignIn {
 				fmt.Fprintf(w, "It needs credentials before it can be tried fully.\nSign in: %s\nThen: "+product.Command+" plugins check %s\n", out.SignIn, name)
 			} else {
@@ -182,12 +177,11 @@ func newPluginsRemoveCmd() *cobra.Command {
 				return err
 			}
 			if of != "" {
-				return emit(cmd, PluginChange{Plugin: name, AccountOf: of}, fmt.Sprintf("Removed %s, an account of %s, and its credentials.", name, of))
+				return emit(cmd, PluginChange{PluginView: engine.PluginView{Name: name, AccountOf: of, Dependents: []engine.DependentRow{}}}, fmt.Sprintf("Removed %s, an account of %s, and its credentials.", name, of))
 			}
-			out := PluginChange{Plugin: name}
+			out := PluginChange{PluginView: engine.PluginViewOf(pluginapi.Plugin{Name: name, External: preset})}
 			msg := fmt.Sprintf("Removed %s.", name)
 			if preset != nil {
-				out.Kind, out.Endpoint = endpoint(*preset)
 				msg = fmt.Sprintf("Removed the config override of %s; the built-in preset applies again.", name)
 			}
 			return emit(cmd, out, msg)
@@ -195,13 +189,6 @@ func newPluginsRemoveCmd() *cobra.Command {
 	}
 	jsonFlag(cmd.Flags(), PluginChange{})
 	return cmd
-}
-
-func endpoint(s pluginapi.ServerSpec) (kind, where string) {
-	if config.Remote(s) {
-		return "remote", s.URL
-	}
-	return "local", s.Command
 }
 
 func countSet(cmd *cobra.Command, names ...string) int {
@@ -215,7 +202,7 @@ func countSet(cmd *cobra.Command, names ...string) int {
 }
 
 type PluginCheck struct {
-	Plugin  string `json:"plugin"`
+	engine.PluginView
 	OK      bool   `json:"ok"`
 	Problem string `json:"problem,omitempty" desc:"Problem is why routines couldn't use it (doesn't start, not signed in, bad tools)."`
 	plugins.Trial
@@ -244,7 +231,7 @@ func newPluginsCheckCmd() *cobra.Command {
 			var rows []PluginCheck
 			for _, name := range names {
 				p, found := a.Plugins.Find(name)
-				row := PluginCheck{Plugin: name}
+				row := PluginCheck{PluginView: a.PluginView(name)}
 				switch {
 				case !found:
 					row.Problem = "no such plugin"
@@ -261,9 +248,9 @@ func newPluginsCheckCmd() *cobra.Command {
 				rows = append(rows, row)
 			}
 			return reportChecks(cmd, rows, "plugins", func(r PluginCheck) (bool, string) {
-				line := fmt.Sprintf("FAIL  %s: %s", r.Plugin, r.Problem)
+				line := fmt.Sprintf("FAIL  %s: %s", r.Name, r.Problem)
 				if r.OK {
-					line = fmt.Sprintf("ok    %s (%s)", r.Plugin, toolSummary(r.Tools))
+					line = fmt.Sprintf("ok    %s (%s)", r.Name, toolSummary(r.Tools))
 				}
 				for _, w := range r.Warnings {
 					line += "\n      warning: " + w

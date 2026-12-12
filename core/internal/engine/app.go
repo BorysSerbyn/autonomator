@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"os"
 	"os/exec"
+	"slices"
 	"sync"
 
 	sdk "github.com/modelcontextprotocol/go-sdk/mcp"
@@ -47,6 +48,11 @@ func Load(path string, list []pluginapi.Plugin, secrets secrets.Store) (*App, er
 		return nil, err
 	}
 	a := &App{Config: cfg, Layout: files, Plugins: set, builtin: list}
+	for i, p := range set.List {
+		if p.InProcess != nil && p.InProcess.Dependencies != nil {
+			set.List[i].Dependencies = slices.Concat(p.Dependencies, p.InProcess.Dependencies(a.host(p, plugins.Run{})))
+		}
+	}
 	for _, f := range onLoad {
 		f(a)
 	}

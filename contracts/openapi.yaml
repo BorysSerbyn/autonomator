@@ -142,17 +142,17 @@ components:
       additionalProperties: false
       description: 'AppView is an app: its scripts, whether it''s running and trusted, what keeps it from opening, and what needs or holds it.'
       properties:
-        by:
-          description: |-
-            By is what declares it for what depends on it, each named as a sentence
-            would name it ("its plugin imcp", "its stream mail-watch", or "it" for its own).
-          items:
-            type: string
-          type: array
         changes:
           description: Changes since it was last trusted, in a trust review.
           items:
             type: string
+          type: array
+        dependents:
+          description: |-
+            Dependents are the routines and streams that need it running, or hold
+            it closed (off); it can't be deleted while one does.
+          items:
+            $ref: '#/components/schemas/DependentRow'
           type: array
         description:
           type: string
@@ -166,16 +166,6 @@ components:
           type: array
         name:
           type: string
-        neededBy:
-          description: NeededBy are the routines and streams that need it running, in apps list and show; it can't be deleted while one does.
-          items:
-            type: string
-          type: array
-        "off":
-          description: |-
-            Off is true, in what depends on it, when it's held closed while that
-            runs rather than needed running.
-          type: boolean
         path:
           description: Path is its app.yaml in the app's folders (absent while it isn't installed).
           type: string
@@ -205,11 +195,6 @@ components:
         stop:
           $ref: '#/components/schemas/ExternalAppScript'
         trusted:
-          type: boolean
-        trustedToo:
-          description: |-
-            TrustedToo is true, in a trust review, when trusting what depends on
-            it trusts it too: its scripts are then shown by checksum.
           type: boolean
         untrusted:
           type: string
@@ -377,6 +362,66 @@ components:
         - after
         - applied
       type: object
+    DependencyRow:
+      additionalProperties: false
+      description: 'DependencyRow is one thing something depends on: the thing''s own view (exactly one of app, permission, signIn, stream, plugin), what declares it, and whether it''s needed off.'
+      properties:
+        app:
+          $ref: '#/components/schemas/AppView'
+        by:
+          description: |-
+            By is what declares it, each named as a sentence would name it ("its
+            plugin imcp", "its stream mail-watch", or "it" for its own).
+          items:
+            type: string
+          type: array
+        called:
+          description: |-
+            Called is what it is, in a word (app, permission, sign-in, stream,
+            plugin), for saying it: its view is the one field of the row set.
+          type: string
+        name:
+          type: string
+        "off":
+          description: |-
+            Off is true for an app held closed while it runs, rather than needed
+            running.
+          type: boolean
+        permission:
+          $ref: '#/components/schemas/PermissionView'
+        plugin:
+          $ref: '#/components/schemas/PluginView'
+        signIn:
+          $ref: '#/components/schemas/SignInView'
+        stream:
+          $ref: '#/components/schemas/StreamView'
+          description: |-
+            Stream, and Plugin, leave out their own dependencies: they're rows of
+            the same list, by them.
+        trustedToo:
+          description: |-
+            TrustedToo is true while it isn't trusted and trusting what depends on it
+            trusts it too (a trust review then shows an app's scripts by checksum).
+          type: boolean
+      required:
+        - name
+        - called
+        - by
+      type: object
+    DependentRow:
+      additionalProperties: false
+      description: DependentRow is one routine or stream that depends on a thing, and whether it holds it off.
+      properties:
+        name:
+          type: string
+        "off":
+          description: |-
+            Off is true when it holds this closed while it runs, rather than needing
+            it running.
+          type: boolean
+      required:
+        - name
+      type: object
     DismissOutput:
       additionalProperties: false
       description: Dismissed is the output of `routines dismiss --json`.
@@ -493,14 +538,6 @@ components:
             - data
           type: string
         fix:
-          type: string
-        open:
-          type: string
-        permission:
-          description: |-
-            Permission is the permission it's about when one isn't granted
-            (`permissions request <permission>` asks the OS for it), and Open the
-            address of the OS's page that turns it on (absent when there's none).
           type: string
         problem:
           type: string
@@ -1117,29 +1154,19 @@ components:
             shows its prompt naming the app; after that only its settings change
             it); Why says why not.
           type: boolean
-        by:
-          description: |-
-            By is what declares it for what needs it, each named as a sentence would name it
-            ("its plugin cal", "its stream keys", or "it" for its own); absent in
-            permissions list.
+        dependents:
+          description: Dependents are the routines and streams that need it.
           items:
-            type: string
+            $ref: '#/components/schemas/DependentRow'
           type: array
         fix:
           description: |-
             Fix says how to grant it: the command that asks the OS, or where it's
-            turned on.
+            turned on where it can't be asked for.
           type: string
         label:
           description: Label is what the OS calls it (Input Monitoring).
           type: string
-        neededBy:
-          description: |-
-            NeededBy are the routines and streams that need it, in
-            permissions list.
-          items:
-            type: string
-          type: array
         permission:
           type: string
         settingsUrl:
@@ -1173,31 +1200,21 @@ components:
       type: object
     PermissionView:
       additionalProperties: false
-      description: 'PermissionView is a permission: what the scheduler last found, how it''s granted, what declares it for what needs it, and what needs it.'
+      description: 'PermissionView is a permission: what the scheduler last found, how it''s granted, and what needs it.'
       properties:
-        by:
-          description: |-
-            By is what declares it for what needs it, each named as a sentence would name it
-            ("its plugin cal", "its stream keys", or "it" for its own); absent in
-            permissions list.
+        dependents:
+          description: Dependents are the routines and streams that need it.
           items:
-            type: string
+            $ref: '#/components/schemas/DependentRow'
           type: array
         fix:
           description: |-
             Fix says how to grant it: the command that asks the OS, or where it's
-            turned on.
+            turned on where it can't be asked for.
           type: string
         label:
           description: Label is what the OS calls it (Input Monitoring).
           type: string
-        neededBy:
-          description: |-
-            NeededBy are the routines and streams that need it, in
-            permissions list.
-          items:
-            type: string
-          type: array
         permission:
           type: string
         settingsUrl:
@@ -1232,15 +1249,38 @@ components:
       properties:
         accountOf:
           description: |-
-            AccountOf is, for an account added or removed, the plugin it's an
-            account of.
+            AccountOf is, for an account (a second sign-in of a plugin under a
+            name of its own), the plugin it's an account of.
+          type: string
+        dependencies:
+          description: |-
+            Dependencies are what it depends on whatever tools a routine uses: the
+            permissions the OS must allow it, the apps it needs running or held
+            closed, its sign-in and the plugins it uses. An app or permission only
+            some of its tools need is the routine's own, listed by a routine allowed
+            one of them.
+          items:
+            $ref: '#/components/schemas/DependencyRow'
+          type: array
+        dependents:
+          description: Dependents are the routines and streams that depend on it.
+          items:
+            $ref: '#/components/schemas/DependentRow'
+          type: array
+        description:
           type: string
         endpoint:
           type: string
         kind:
-          description: Kind and Endpoint describe the server after the change (absent when removed).
+          description: |-
+            Kind and Endpoint are where it runs: in the app (in-process), at a URL
+            (remote), or as a command (local); absent while no plugin has its name.
+          enum:
+            - in-process
+            - remote
+            - local
           type: string
-        plugin:
+        name:
           type: string
         signIn:
           description: SignIn is the command that signs in to it, when it needs credentials.
@@ -1249,12 +1289,47 @@ components:
           $ref: '#/components/schemas/PluginTrial'
           description: Trial is what trying it found (adds only).
       required:
-        - plugin
+        - name
       type: object
     PluginCheck:
       additionalProperties: false
       description: PluginCheck is one row of `plugins check --json`.
       properties:
+        accountOf:
+          description: |-
+            AccountOf is, for an account (a second sign-in of a plugin under a
+            name of its own), the plugin it's an account of.
+          type: string
+        dependencies:
+          description: |-
+            Dependencies are what it depends on whatever tools a routine uses: the
+            permissions the OS must allow it, the apps it needs running or held
+            closed, its sign-in and the plugins it uses. An app or permission only
+            some of its tools need is the routine's own, listed by a routine allowed
+            one of them.
+          items:
+            $ref: '#/components/schemas/DependencyRow'
+          type: array
+        dependents:
+          description: Dependents are the routines and streams that depend on it.
+          items:
+            $ref: '#/components/schemas/DependentRow'
+          type: array
+        description:
+          type: string
+        endpoint:
+          type: string
+        kind:
+          description: |-
+            Kind and Endpoint are where it runs: in the app (in-process), at a URL
+            (remote), or as a command (local); absent while no plugin has its name.
+          enum:
+            - in-process
+            - remote
+            - local
+          type: string
+        name:
+          type: string
         needsSignIn:
           description: |-
             NeedsSignIn means it couldn't be tried further without credentials
@@ -1262,8 +1337,6 @@ components:
           type: boolean
         ok:
           type: boolean
-        plugin:
-          type: string
         problem:
           description: Problem is why routines couldn't use it (doesn't start, not signed in, bad tools).
           type: string
@@ -1276,32 +1349,8 @@ components:
             type: string
           type: array
       required:
-        - plugin
+        - name
         - ok
-      type: object
-    PluginDependency:
-      additionalProperties: false
-      description: 'PluginDependency is what a plugin depends on: an app it needs running, or turned off (off), while a run uses it, or a permission; with tools, only for those tools.'
-      properties:
-        app:
-          description: |-
-            App, or Permission, is what it depends on: an app by its name, or a
-            permission the OS must allow.
-          type: string
-        "off":
-          description: |-
-            TurnedOff is true for an app it needs turned off (held closed) while a
-            run uses it.
-          type: boolean
-        permission:
-          type: string
-        tools:
-          description: |-
-            Tools, when set, are the only tools that need it: a routine depends on
-            it only when it's allowed one of them.
-          items:
-            type: string
-          type: array
       type: object
     PluginTool:
       additionalProperties: false
@@ -1340,7 +1389,7 @@ components:
       type: object
     PluginView:
       additionalProperties: false
-      description: 'PluginView is a plugin (an MCP server): where it runs, what the OS must allow it, and the apps it needs.'
+      description: 'PluginView is a plugin (an MCP server): where it runs, what it depends on, and what depends on it.'
       properties:
         accountOf:
           description: |-
@@ -1349,19 +1398,27 @@ components:
           type: string
         dependencies:
           description: |-
-            Dependencies are what it declares it depends on, as it declares them:
-            the permissions the OS must allow it, and the apps it needs running or
-            turned off (off) while a run uses it; with tools, only routines allowed
-            one of them depend on it.
+            Dependencies are what it depends on whatever tools a routine uses: the
+            permissions the OS must allow it, the apps it needs running or held
+            closed, its sign-in and the plugins it uses. An app or permission only
+            some of its tools need is the routine's own, listed by a routine allowed
+            one of them.
           items:
-            $ref: '#/components/schemas/PluginDependency'
+            $ref: '#/components/schemas/DependencyRow'
+          type: array
+        dependents:
+          description: Dependents are the routines and streams that depend on it.
+          items:
+            $ref: '#/components/schemas/DependentRow'
           type: array
         description:
           type: string
         endpoint:
-          description: Endpoint is its URL or command, for an external plugin.
           type: string
         kind:
+          description: |-
+            Kind and Endpoint are where it runs: in the app (in-process), at a URL
+            (remote), or as a command (local); absent while no plugin has its name.
           enum:
             - in-process
             - remote
@@ -1371,7 +1428,6 @@ components:
           type: string
       required:
         - name
-        - kind
       type: object
     ProgramExecution:
       additionalProperties: false
@@ -1626,14 +1682,6 @@ components:
             model_reasoning_effort), worked out by the core so frontends never
             translate; empty means the CLI's default.
           type: string
-        apps:
-          description: |-
-            Apps are the apps it needs running, or held closed (off) while it
-            runs, each with what declares it; a run opens or quits them first.
-            Absent when none.
-          items:
-            $ref: '#/components/schemas/AppView'
-          type: array
         batch:
           description: Batch (a prompt's on events) gives one run every event that waited for it.
           type: boolean
@@ -1665,6 +1713,14 @@ components:
             couldn't be reached).
           items:
             $ref: '#/components/schemas/CheckedTool'
+          type: array
+        dependencies:
+          description: |-
+            Dependencies are everything it depends on, its own and those of what it
+            depends on (its plugins, its stream), each once, as its graph is walked:
+            the stream it listens to, its plugins, apps, permissions and sign-ins.
+          items:
+            $ref: '#/components/schemas/DependencyRow'
           type: array
         description:
           description: Description is what its file says it does.
@@ -1733,15 +1789,6 @@ components:
             Path is its file in the app's folder: its routine.prompt, or a
             program's routine.yaml.
           type: string
-        permissions:
-          description: |-
-            Permissions are what the OS must allow it before it works: its own,
-            its plugins' and its stream's, each with what declares it and what the
-            scheduler last found (`permissions request <permission>` asks for
-            one); while one isn't granted it doesn't run. Absent when none.
-          items:
-            $ref: '#/components/schemas/PermissionView'
-          type: array
         plugins:
           description: Plugins are its settings for the plugins that read them, in a trust review.
           type: object
@@ -1778,32 +1825,16 @@ components:
         scheduleText:
           description: ScheduleText is the schedule in plain words ("At 09:20, Monday through Friday").
           type: string
-        servers:
-          items:
-            type: string
-          type: array
         session:
           description: |-
             Session is "save" when runs keep their agent CLI session, else
             "discard"; empty for a program.
           type: string
-        signIns:
-          description: |-
-            SignIns are the sign-ins it still needs before it works: its plugins',
-            its own secrets' and its stream's.
-          items:
-            $ref: '#/components/schemas/SignInView'
-          type: array
         source:
           description: Source is its file as written (show).
           type: string
         staleness:
           type: string
-        stream:
-          $ref: '#/components/schemas/StreamView'
-          description: |-
-            Stream is the stream it listens to (show, and the trust review:
-            trusting the routine trusts it too while it isn't trusted).
         summary:
           type: string
         timeout:
@@ -1836,7 +1867,6 @@ components:
         - name
         - called
         - path
-        - servers
         - tools
         - builtinTools
         - enabled
@@ -1844,6 +1874,7 @@ components:
         - effort
         - session
         - trusted
+        - dependencies
       type: object
     RunOutput:
       additionalProperties: false
@@ -2607,7 +2638,7 @@ components:
       type: object
     SetupOutput:
       additionalProperties: false
-      description: 'SetupOutput is `setup --json`: every step, in order of kind (templates, backend, plan usage, Claude Code''s MCP connection, routines to fix, sign-ins, routines to turn on).'
+      description: 'SetupOutput is `setup --json`: every step, in order of kind (templates, backend, plan usage, Claude Code''s MCP connection, routines to fix, what they depend on (apps, permissions, sign-ins), routines to turn on).'
       properties:
         done:
           description: |-
@@ -2693,6 +2724,7 @@ components:
             - usage
             - mcp
             - app
+            - permission
           type: string
         subject:
           description: |-
@@ -2712,13 +2744,22 @@ components:
       additionalProperties: false
       description: 'SignInView is a sign-in: its name and kind, and the command that signs in.'
       properties:
+        dependents:
+          description: Dependents are the routines and streams that need it.
+          items:
+            $ref: '#/components/schemas/DependentRow'
+          type: array
         fix:
           description: Fix is the command that signs in.
           type: string
         name:
           type: string
+        signedIn:
+          description: SignedIn is false while it still needs signing in.
+          type: boolean
       required:
         - name
+        - signedIn
         - fix
       type: object
     SkipOutput:
@@ -2807,18 +2848,24 @@ components:
           description: |-
             Actions are what can be done to it now, each with its command (review,
             turn-on while it isn't trusted, pause or resume, sign-in, delete).
-        apps:
-          description: |-
-            Apps are the apps it needs running, or held closed (off) while it
-            runs, each with what declares it; a run opens or quits them first.
-            Absent when none.
-          items:
-            $ref: '#/components/schemas/AppView'
-          type: array
         changes:
           description: Changes since it was last trusted.
           items:
             type: string
+          type: array
+        dependencies:
+          description: |-
+            Dependencies are what it depends on: the permissions the OS must allow
+            it, the apps it needs running, and its sign-in.
+          items:
+            $ref: '#/components/schemas/DependencyRow'
+          type: array
+        dependents:
+          description: |-
+            Dependents are the routines that listen to it; it runs while one of
+            them is on (and it's trusted and not paused).
+          items:
+            $ref: '#/components/schemas/DependentRow'
           type: array
         description:
           type: string
@@ -2878,15 +2925,6 @@ components:
           type: string
         path:
           type: string
-        permissions:
-          description: |-
-            Permissions are what the OS must allow it before it works: its own,
-            its plugins' and its stream's, each with what declares it and what the
-            scheduler last found (`permissions request <permission>` asks for
-            one); while one isn't granted it doesn't run. Absent when none.
-          items:
-            $ref: '#/components/schemas/PermissionView'
-          type: array
         program:
           $ref: '#/components/schemas/ProgramView'
           description: Program is what runs and with what, which trusting it approves.
@@ -2898,20 +2936,6 @@ components:
             - unreachable
             - incompatible
           type: string
-        routines:
-          description: |-
-            Routines are the routines that listen to it; it runs while one of
-            them is on (and it's trusted and not paused).
-          items:
-            type: string
-          type: array
-        signIns:
-          description: |-
-            SignIns are the sign-ins it still needs before it works: its plugins',
-            its own secrets' and its stream's.
-          items:
-            $ref: '#/components/schemas/SignInView'
-          type: array
         source:
           description: Source is its file as written (streams show).
           type: string
@@ -2922,11 +2946,6 @@ components:
           type: string
         trusted:
           type: boolean
-        trustedToo:
-          description: |-
-            TrustedToo is true, in a routine's review, when trusting the routine
-            trusts it too.
-          type: boolean
         untrusted:
           description: |-
             Untrusted says why it isn't trusted (no such stream, not trusted yet,
@@ -2936,7 +2955,6 @@ components:
         - name
         - enabled
         - trusted
-        - routines
       type: object
     TemplateBuild:
       additionalProperties: false

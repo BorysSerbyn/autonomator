@@ -14,6 +14,8 @@ import (
 	"strings"
 	"time"
 
+	"github.com/BorysSerbyn/autonomator/core/internal/names"
+
 	"github.com/BorysSerbyn/autonomator/core/internal/programs"
 	"github.com/BorysSerbyn/autonomator/core/internal/prompts"
 	"github.com/BorysSerbyn/autonomator/core/internal/yamlfile"
@@ -68,7 +70,7 @@ func loadFolder(root, dir string, forms []Form) (Template, error) {
 		return Template{}, fmt.Errorf("%s: %w", ManifestFile, err)
 	}
 	name := filepath.Base(dir)
-	if !programs.ValidName(name) {
+	if !names.Valid(name) {
 		return Template{}, fmt.Errorf("%q can't name a template: lowercase letters, digits and dashes", name)
 	}
 	rel, _ := filepath.Rel(root, dir)

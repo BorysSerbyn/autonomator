@@ -43,7 +43,12 @@ type SignIn struct{ name string }
 
 func (s SignIn) Name() string { return s.name }
 
-func (SignIn) outcome() runstatus.Outcome { return runstatus.OutcomeNeedsReauth }
+func (SignIn) outcome() runstatus.Outcome     { return runstatus.OutcomeNeedsReauth }
+func (SignIn) untrusted(*App) (string, error) { return "", nil }
+func (s SignIn) describe(a *App, r *DependencyRow) {
+	v := s.view(a, dependents{})
+	r.Called, r.SignIn = "sign-in", &v
+}
 
 func (s SignIn) Unmet(a *App, _ bool) *problem.Problem {
 	p, ok := a.signIns.Load(s)
@@ -59,7 +64,7 @@ func (a *App) signInProblem(s SignIn) *problem.Problem {
 	if !ok || !set.Missing(x) {
 		return nil
 	}
-	return &problem.Problem{What: "needs the " + s.name + " sign-in", Fix: s.View().Fix}
+	return &problem.Problem{What: "needs the " + s.name + " sign-in", Fix: s.fix()}
 }
 
 func (a *App) signInSet() *signin.Set {
@@ -67,13 +72,12 @@ func (a *App) signInSet() *signin.Set {
 	return a.knownSignIns
 }
 
-type SignInView struct {
-	Name string `json:"name"`
-	Fix  string `json:"fix" desc:"Fix is the command that signs in."`
-}
+func (s SignIn) fix() string { return product.Command + " auth login " + s.name }
 
-func (s SignIn) View() SignInView {
-	return SignInView{Name: s.name, Fix: product.Command + " auth login " + s.name}
+func (s SignIn) View(a *App) SignInView { return s.view(a, a.dependents()) }
+
+func (s SignIn) view(a *App, users dependents) SignInView {
+	return SignInView{Name: s.name, SignedIn: s.Unmet(a, false) == nil, Fix: s.fix(), Dependents: users.on(s)}
 }
 
 func (a *App) SignIns() *signin.Set {

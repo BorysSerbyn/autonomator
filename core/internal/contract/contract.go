@@ -206,9 +206,21 @@ func flags(fs *pflag.FlagSet) []flagDoc {
 	return out
 }
 
+func reflected(v any) *jsonschema.Schema {
+	s := (&jsonschema.Reflector{ExpandedStruct: true, LookupComment: description, Namer: componentName, Mapper: enums}).Reflect(v)
+	t := reflect.TypeOf(v)
+	if t.Kind() != reflect.Struct {
+		return s
+	}
+	name := componentName(t)
+	if b, err := json.Marshal(s); err == nil && bytes.Contains(b, []byte(`"#/$defs/`+name+`"`)) {
+		s.Definitions[name] = (&jsonschema.Reflector{LookupComment: description, Namer: componentName, Mapper: enums}).Reflect(v).Definitions[name]
+	}
+	return s
+}
+
 func outputSchema(commandPath string, v any) ([]byte, error) {
-	r := &jsonschema.Reflector{ExpandedStruct: true, LookupComment: description, Namer: componentName, Mapper: enums}
-	s := r.Reflect(v)
+	s := reflected(v)
 	s.ID = jsonschema.ID(schemaName(commandPath))
 	s.Title = "autono " + commandPath + " --json"
 	return marshal(s)
@@ -220,8 +232,7 @@ type fileContract struct {
 }
 
 func (f fileContract) schema(id string) ([]byte, error) {
-	r := &jsonschema.Reflector{ExpandedStruct: true, LookupComment: description, Namer: componentName, Mapper: enums}
-	s := r.Reflect(f.v)
+	s := reflected(f.v)
 	s.ID = jsonschema.ID(id)
 	s.Title = f.title
 	s.Description = f.intro + s.Description

@@ -13,13 +13,11 @@ import (
 )
 
 type Finding struct {
-	Area       string `json:"area" jsonschema:"enum=scheduler,enum=remote,enum=secrets,enum=usage,enum=notifications,enum=routine,enum=app,enum=run,enum=data" desc:"Area is what it's about: scheduler, remote, secrets, usage, notifications, routine, app (an external app), run or data (the data folder)."`
-	Subject    string `json:"subject"`
-	Problem    string `json:"problem"`
-	Fix        string `json:"fix,omitempty"`
-	Permission string "json:\"permission,omitempty\" desc:\"Permission is the permission it's about when one isn't granted\\n(`permissions request <permission>` asks the OS for it), and Open the\\naddress of the OS's page that turns it on (absent when there's none).\""
-	Open       string `json:"open,omitempty"`
-	Warning    bool   `json:"warning,omitempty" desc:"Warning is a finding that doesn't make the status red, nor doctor\nfail, but wants doing: an LLM routine without an outcome contract, or\na notification waiting for me to acknowledge it (health attention)."`
+	Area    string `json:"area" jsonschema:"enum=scheduler,enum=remote,enum=secrets,enum=usage,enum=notifications,enum=routine,enum=app,enum=run,enum=data" desc:"Area is what it's about: scheduler, remote, secrets, usage, notifications, routine, app (an external app), run or data (the data folder)."`
+	Subject string `json:"subject"`
+	Problem string `json:"problem"`
+	Fix     string `json:"fix,omitempty"`
+	Warning bool   `json:"warning,omitempty" desc:"Warning is a finding that doesn't make the status red, nor doctor\nfail, but wants doing: an LLM routine without an outcome contract, or\na notification waiting for me to acknowledge it (health attention)."`
 }
 
 type DoctorOutput struct {
@@ -44,9 +42,7 @@ func (a *App) Diagnose(ctx context.Context, now time.Time, local bool) (out Doct
 		out.Findings = append(out.Findings, Finding{Area: area, Subject: subject, Problem: problem, Fix: fix})
 	}
 	addProblem := func(area, subject string, p problem.Problem) {
-		f := Finding{Area: area, Subject: subject, Problem: p.Text(), Fix: p.Fix}
-		f.Permission, f.Open = paneOf(a, p)
-		out.Findings = append(out.Findings, f)
+		out.Findings = append(out.Findings, Finding{Area: area, Subject: subject, Problem: p.Text(), Fix: p.Fix})
 	}
 
 	status, err := a.RunStatus()

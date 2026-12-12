@@ -2,6 +2,270 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "plugins-remove.schema.json",
   "$defs": {
+    "Action": {
+      "properties": {
+        "name": {
+          "type": "string",
+          "enum": [
+            "run",
+            "dry-run",
+            "stop",
+            "review",
+            "turn-on",
+            "pause",
+            "resume",
+            "logs",
+            "report",
+            "fire",
+            "fire-dry-run",
+            "sign-in",
+            "catch-up",
+            "dismiss",
+            "edit",
+            "delete"
+          ]
+        },
+        "command": {
+          "items": {
+            "type": "string"
+          },
+          "type": "array",
+          "description": "Command takes it: the CLI's arguments after its executable, to run as\nthey are (with --json, but sign-in, which asks in a browser: --browser),\nplus what the action asks for: fire's --event-json, dismiss's occurrence\nor --all, edit's --from, report's --title and --description."
+        }
+      },
+      "additionalProperties": false,
+      "type": "object",
+      "required": [
+        "name",
+        "command"
+      ],
+      "description": "Action is something that can be done to a routine or stream now, with the command that does it."
+    },
+    "Actions": {
+      "items": {
+        "$ref": "#/$defs/Action"
+      },
+      "type": "array"
+    },
+    "AppView": {
+      "properties": {
+        "name": {
+          "type": "string"
+        },
+        "path": {
+          "type": "string",
+          "description": "Path is its app.yaml in the app's folders (absent while it isn't installed)."
+        },
+        "description": {
+          "type": "string"
+        },
+        "source": {
+          "type": "string",
+          "description": "Source is its app.yaml as written (apps show)."
+        },
+        "runningScript": {
+          "$ref": "#/$defs/ExternalAppScript",
+          "description": "RunningScript, Start and Stop are the app's copies of the scripts that say whether it's running, open it and quit it; they run only once it's trusted."
+        },
+        "start": {
+          "$ref": "#/$defs/ExternalAppScript"
+        },
+        "stop": {
+          "$ref": "#/$defs/ExternalAppScript"
+        },
+        "running": {
+          "type": "boolean",
+          "description": "Running is what its running script says; false while it isn't trusted, as its scripts run only once it is, and while RunningError says it gave no answer."
+        },
+        "runningError": {
+          "type": "string",
+          "description": "RunningError is why its running script gave no answer: it didn't finish in time, couldn't start, or exited with neither 0 (running) nor 1 (not running)."
+        },
+        "trusted": {
+          "type": "boolean"
+        },
+        "untrusted": {
+          "type": "string"
+        },
+        "changes": {
+          "items": {
+            "type": "string"
+          },
+          "type": "array",
+          "description": "Changes since it was last trusted, in a trust review."
+        },
+        "problem": {
+          "type": "string",
+          "description": "Problem is what keeps it from being opened: not installed, not loading, not trusted."
+        },
+        "fix": {
+          "type": "string",
+          "description": "Fix is the command that fixes Problem, when there is one."
+        },
+        "dependents": {
+          "items": {
+            "$ref": "#/$defs/DependentRow"
+          },
+          "type": "array",
+          "description": "Dependents are the routines and streams that need it running, or hold\nit closed (off); it can't be deleted while one does."
+        },
+        "heldBy": {
+          "items": {
+            "type": "string"
+          },
+          "type": "array",
+          "description": "HeldBy are the runs holding it closed now, by routine: it isn't opened until they're done."
+        },
+        "reopenFailed": {
+          "type": "string",
+          "description": "ReopenFailed says it was running before its holds and couldn't be opened again after them, and why; the scheduler tries again every 5 minutes until it runs."
+        },
+        "reopenFix": {
+          "type": "string",
+          "description": "ReopenFix is the command that fixes ReopenFailed."
+        }
+      },
+      "additionalProperties": false,
+      "type": "object",
+      "required": [
+        "name",
+        "running",
+        "trusted"
+      ],
+      "description": "AppView is an app: its scripts, whether it's running and trusted, what keeps it from opening, and what needs or holds it."
+    },
+    "DependencyRow": {
+      "properties": {
+        "name": {
+          "type": "string"
+        },
+        "called": {
+          "type": "string",
+          "description": "Called is what it is, in a word (app, permission, sign-in, stream,\nplugin), for saying it: its view is the one field of the row set."
+        },
+        "off": {
+          "type": "boolean",
+          "description": "Off is true for an app held closed while it runs, rather than needed\nrunning."
+        },
+        "by": {
+          "items": {
+            "type": "string"
+          },
+          "type": "array",
+          "description": "By is what declares it, each named as a sentence would name it (\"its\nplugin imcp\", \"its stream mail-watch\", or \"it\" for its own)."
+        },
+        "trustedToo": {
+          "type": "boolean",
+          "description": "TrustedToo is true while it isn't trusted and trusting what depends on it\ntrusts it too (a trust review then shows an app's scripts by checksum)."
+        },
+        "app": {
+          "$ref": "#/$defs/AppView"
+        },
+        "permission": {
+          "$ref": "#/$defs/PermissionView"
+        },
+        "signIn": {
+          "$ref": "#/$defs/SignInView"
+        },
+        "stream": {
+          "$ref": "#/$defs/StreamView",
+          "description": "Stream, and Plugin, leave out their own dependencies: they're rows of\nthe same list, by them."
+        },
+        "plugin": {
+          "$ref": "#/$defs/PluginView"
+        }
+      },
+      "additionalProperties": false,
+      "type": "object",
+      "required": [
+        "name",
+        "called",
+        "by"
+      ],
+      "description": "DependencyRow is one thing something depends on: the thing's own view (exactly one of app, permission, signIn, stream, plugin), what declares it, and whether it's needed off."
+    },
+    "DependentRow": {
+      "properties": {
+        "name": {
+          "type": "string"
+        },
+        "off": {
+          "type": "boolean",
+          "description": "Off is true when it holds this closed while it runs, rather than needing\nit running."
+        }
+      },
+      "additionalProperties": false,
+      "type": "object",
+      "required": [
+        "name"
+      ],
+      "description": "DependentRow is one routine or stream that depends on a thing, and whether it holds it off."
+    },
+    "ExternalAppScript": {
+      "properties": {
+        "path": {
+          "type": "string"
+        },
+        "checksum": {
+          "type": "string",
+          "description": "Checksum is its SHA-256 (trust is keyed to it), in a trust review."
+        }
+      },
+      "additionalProperties": false,
+      "type": "object",
+      "required": [
+        "path"
+      ],
+      "description": "ExternalAppScript is an app's start or stop script, by its checksum."
+    },
+    "PermissionView": {
+      "properties": {
+        "permission": {
+          "type": "string"
+        },
+        "label": {
+          "type": "string",
+          "description": "Label is what the OS calls it (Input Monitoring)."
+        },
+        "state": {
+          "type": "string",
+          "enum": [
+            "granted",
+            "missing",
+            "unknown",
+            "unsupported",
+            "not-checked"
+          ],
+          "description": "State is what the scheduler last found: granted, missing, unknown (it\ncan't be checked), unsupported (not on this OS) or not-checked\n(nothing recorded yet). Only missing and not-checked keep it from\nrunning."
+        },
+        "where": {
+          "type": "string",
+          "description": "Where says where it's turned on, following \"turn it on\" (\"in System\nSettings \u003e Privacy \u0026 Security \u003e Input Monitoring\"), and SettingsURL is\nthe address that opens it (absent where there's none)."
+        },
+        "settingsUrl": {
+          "type": "string"
+        },
+        "fix": {
+          "type": "string",
+          "description": "Fix says how to grant it: the command that asks the OS, or where it's\nturned on where it can't be asked for."
+        },
+        "dependents": {
+          "items": {
+            "$ref": "#/$defs/DependentRow"
+          },
+          "type": "array",
+          "description": "Dependents are the routines and streams that need it."
+        }
+      },
+      "additionalProperties": false,
+      "type": "object",
+      "required": [
+        "permission",
+        "label",
+        "state"
+      ],
+      "description": "PermissionView is a permission: what the scheduler last found, how it's granted, and what needs it."
+    },
     "PluginTool": {
       "properties": {
         "name": {
@@ -47,26 +311,336 @@
       "additionalProperties": false,
       "type": "object",
       "description": "PluginTrial is what trying a plugin found."
+    },
+    "PluginView": {
+      "properties": {
+        "name": {
+          "type": "string"
+        },
+        "kind": {
+          "type": "string",
+          "enum": [
+            "in-process",
+            "remote",
+            "local"
+          ],
+          "description": "Kind and Endpoint are where it runs: in the app (in-process), at a URL\n(remote), or as a command (local); absent while no plugin has its name."
+        },
+        "endpoint": {
+          "type": "string"
+        },
+        "description": {
+          "type": "string"
+        },
+        "accountOf": {
+          "type": "string",
+          "description": "AccountOf is, for an account (a second sign-in of a plugin under a\nname of its own), the plugin it's an account of."
+        },
+        "dependencies": {
+          "items": {
+            "$ref": "#/$defs/DependencyRow"
+          },
+          "type": "array",
+          "description": "Dependencies are what it depends on whatever tools a routine uses: the\npermissions the OS must allow it, the apps it needs running or held\nclosed, its sign-in and the plugins it uses. An app or permission only\nsome of its tools need is the routine's own, listed by a routine allowed\none of them."
+        },
+        "dependents": {
+          "items": {
+            "$ref": "#/$defs/DependentRow"
+          },
+          "type": "array",
+          "description": "Dependents are the routines and streams that depend on it."
+        }
+      },
+      "additionalProperties": false,
+      "type": "object",
+      "required": [
+        "name"
+      ],
+      "description": "PluginView is a plugin (an MCP server): where it runs, what it depends on, and what depends on it."
+    },
+    "ProgramSecretView": {
+      "properties": {
+        "name": {
+          "type": "string"
+        },
+        "env": {
+          "type": "string",
+          "description": "Env is the environment variable it's passed as."
+        },
+        "stored": {
+          "type": "boolean"
+        }
+      },
+      "additionalProperties": false,
+      "type": "object",
+      "required": [
+        "name",
+        "env",
+        "stored"
+      ],
+      "description": "ProgramSecretView is a secret a program declares, and whether it's stored (`auth login \u003cprogram\u003e` stores it)."
+    },
+    "ProgramView": {
+      "properties": {
+        "executable": {
+          "type": "string",
+          "description": "Executable is the app's copy, the one that runs."
+        },
+        "checksum": {
+          "type": "string",
+          "description": "Checksum is the executable's SHA-256 (trust is keyed to it)."
+        },
+        "args": {
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        },
+        "writes": {
+          "type": "boolean",
+          "description": "Writes is whether it can change anything: a dry run passes it\n--dry-run; one that doesn't write runs as it is."
+        },
+        "secrets": {
+          "items": {
+            "$ref": "#/$defs/ProgramSecretView"
+          },
+          "type": "array"
+        }
+      },
+      "additionalProperties": false,
+      "type": "object",
+      "required": [
+        "executable",
+        "args",
+        "writes",
+        "secrets"
+      ],
+      "description": "ProgramView is a program: the copy of its executable the app runs, and what its description file declares."
+    },
+    "SignInView": {
+      "properties": {
+        "name": {
+          "type": "string"
+        },
+        "signedIn": {
+          "type": "boolean",
+          "description": "SignedIn is false while it still needs signing in."
+        },
+        "fix": {
+          "type": "string",
+          "description": "Fix is the command that signs in."
+        },
+        "dependents": {
+          "items": {
+            "$ref": "#/$defs/DependentRow"
+          },
+          "type": "array",
+          "description": "Dependents are the routines and streams that need it."
+        }
+      },
+      "additionalProperties": false,
+      "type": "object",
+      "required": [
+        "name",
+        "signedIn",
+        "fix"
+      ],
+      "description": "SignInView is a sign-in: its name and kind, and the command that signs in."
+    },
+    "StreamEvent": {
+      "properties": {
+        "type": {
+          "type": "string"
+        },
+        "label": {
+          "type": "string",
+          "description": "Label is what it means, in words (\"End key pressed\")."
+        },
+        "routines": {
+          "items": {
+            "type": "string"
+          },
+          "type": "array",
+          "description": "Routines are the routines that act on it: those listening for its type,\nand those listening for every type."
+        }
+      },
+      "additionalProperties": false,
+      "type": "object",
+      "required": [
+        "type",
+        "label",
+        "routines"
+      ],
+      "description": "StreamEvent is an event a stream declares, with the routines that act on it."
+    },
+    "StreamView": {
+      "properties": {
+        "name": {
+          "type": "string"
+        },
+        "remote": {
+          "type": "string"
+        },
+        "remoteState": {
+          "type": "string",
+          "enum": [
+            "connected",
+            "unreachable",
+            "incompatible"
+          ]
+        },
+        "path": {
+          "type": "string"
+        },
+        "description": {
+          "type": "string"
+        },
+        "source": {
+          "type": "string",
+          "description": "Source is its file as written (streams show)."
+        },
+        "mode": {
+          "type": "string",
+          "enum": [
+            "poll",
+            "live"
+          ],
+          "description": "Mode is poll (run every interval: a discrete stream) or live (one\nlong-lived process that prints events as they happen)."
+        },
+        "interval": {
+          "type": "string",
+          "description": "Interval and Timeout are a poll stream's: how often it runs, and how\nlong one poll may take."
+        },
+        "timeout": {
+          "type": "string"
+        },
+        "program": {
+          "$ref": "#/$defs/ProgramView",
+          "description": "Program is what runs and with what, which trusting it approves."
+        },
+        "enabled": {
+          "type": "boolean",
+          "description": "Enabled is false while it's paused."
+        },
+        "trusted": {
+          "type": "boolean"
+        },
+        "untrusted": {
+          "type": "string",
+          "description": "Untrusted says why it isn't trusted (no such stream, not trusted yet,\nchanged)."
+        },
+        "changes": {
+          "items": {
+            "type": "string"
+          },
+          "type": "array",
+          "description": "Changes since it was last trusted."
+        },
+        "dependents": {
+          "items": {
+            "$ref": "#/$defs/DependentRow"
+          },
+          "type": "array",
+          "description": "Dependents are the routines that listen to it; it runs while one of\nthem is on (and it's trusted and not paused)."
+        },
+        "lastPollAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "LastPollAt is when a poll last worked; StartedAt when a live stream\nlast started; LastEventAt when it last printed a new event."
+        },
+        "startedAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "lastEventAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "error": {
+          "type": "string",
+          "description": "Error is why its last poll failed or a live stream last ended early\n(cleared once it works again, or a permission it needs changes), and\nErrorAt when."
+        },
+        "errorAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "dependencies": {
+          "items": {
+            "$ref": "#/$defs/DependencyRow"
+          },
+          "type": "array",
+          "description": "Dependencies are what it depends on: the permissions the OS must allow\nit, the apps it needs running, and its sign-in."
+        },
+        "held": {
+          "type": "string",
+          "description": "Held says an app it needs is held closed, and by what: it's stopped\nuntil they're done, and that isn't an error (Error is absent meanwhile)."
+        },
+        "actions": {
+          "$ref": "#/$defs/Actions",
+          "description": "Actions are what can be done to it now, each with its command (review,\nturn-on while it isn't trusted, pause or resume, sign-in, delete)."
+        },
+        "events": {
+          "items": {
+            "$ref": "#/$defs/StreamEvent"
+          },
+          "type": "array",
+          "description": "Events are the events it declares it prints, in its file's order,\neach with its label and the routines that act on it. Absent when it\ndeclares none: it may print any type (Hint says so)."
+        },
+        "hint": {
+          "type": "string",
+          "description": "Hint is a nudge about how it's written that doesn't keep it from\nrunning (it doesn't declare its events): never a problem."
+        }
+      },
+      "additionalProperties": false,
+      "type": "object",
+      "required": [
+        "name",
+        "enabled",
+        "trusted"
+      ],
+      "description": "StreamView is a stream: what it runs, its trust, the routines listening, and how it last went."
     }
   },
   "properties": {
-    "plugin": {
+    "name": {
       "type": "string"
     },
     "kind": {
       "type": "string",
-      "description": "Kind and Endpoint describe the server after the change (absent when removed)."
+      "enum": [
+        "in-process",
+        "remote",
+        "local"
+      ],
+      "description": "Kind and Endpoint are where it runs: in the app (in-process), at a URL\n(remote), or as a command (local); absent while no plugin has its name."
     },
     "endpoint": {
       "type": "string"
     },
-    "signIn": {
-      "type": "string",
-      "description": "SignIn is the command that signs in to it, when it needs credentials."
+    "description": {
+      "type": "string"
     },
     "accountOf": {
       "type": "string",
-      "description": "AccountOf is, for an account added or removed, the plugin it's an\naccount of."
+      "description": "AccountOf is, for an account (a second sign-in of a plugin under a\nname of its own), the plugin it's an account of."
+    },
+    "dependencies": {
+      "items": {
+        "$ref": "#/$defs/DependencyRow"
+      },
+      "type": "array",
+      "description": "Dependencies are what it depends on whatever tools a routine uses: the\npermissions the OS must allow it, the apps it needs running or held\nclosed, its sign-in and the plugins it uses. An app or permission only\nsome of its tools need is the routine's own, listed by a routine allowed\none of them."
+    },
+    "dependents": {
+      "items": {
+        "$ref": "#/$defs/DependentRow"
+      },
+      "type": "array",
+      "description": "Dependents are the routines and streams that depend on it."
+    },
+    "signIn": {
+      "type": "string",
+      "description": "SignIn is the command that signs in to it, when it needs credentials."
     },
     "trial": {
       "$ref": "#/$defs/PluginTrial",
@@ -76,7 +650,7 @@
   "additionalProperties": false,
   "type": "object",
   "required": [
-    "plugin"
+    "name"
   ],
   "title": "autono plugins remove --json",
   "description": "PluginChange is the output of `plugins add/remove --json`."

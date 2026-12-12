@@ -165,7 +165,7 @@ func (l *llmRoutine) undeclaredOutcome() bool { return !l.p.Outcome.Declared() }
 
 func (l *llmRoutine) describe(a *App, v *RoutineView) {
 	r := l.p
-	v.Servers, v.Tools, v.Model, v.Session = append(v.Servers, r.Servers...), append(v.Tools, r.Tools...), r.Model, "discard"
+	v.Tools, v.Model, v.Session = append(v.Tools, r.Tools...), r.Model, "discard"
 	if lc, err := l.llmConfig(a); err == nil {
 		v.Effort, v.Folder, v.BuiltinTools = lc.Effort, lc.Folder, append(v.BuiltinTools, lc.BuiltinTools...)
 		if lc.SaveSession {
