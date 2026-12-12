@@ -12,7 +12,7 @@ The terms the code and the docs use, each defined as the code has it.
 
 ## Where it comes from
 - **Stream**: a program that prints events, in `streams/` with a `stream.yaml`; **poll** ones are asked for what's new, **live** ones push. "Watcher" is its former name. ^stream
-- **External app**: software outside autono that installations depend on running or turned off (a desktop app, a daemon, a service): an `apps/` folder with `app.yaml`, its process and the scripts that open and quit it, trusted once. ^external-app
+- **External app**: software outside autono that installations depend on running or turned off (a desktop app, a daemon, a service): an `apps/` folder with `app.yaml` and the scripts that say whether it's running, open it and quit it, trusted once. ^external-app
 - **Clock**: the built-in stream that turns schedules into occurrences (`engine/internal/clock`). ^clock
 - **Event**: something a stream emitted: **observed** (printed by a stream) or **synthetic** (a time the clock computed). ^event
 - **Occurrence**: a hook's batch of events, named by its latest: **actual** (to run) or **expected** (for next runs, gaps, backfill and catch-up). ^occurrence

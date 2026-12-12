@@ -12,19 +12,19 @@
     "description": {
       "type": "string"
     },
-    "process": {
+    "runningScript": {
       "type": "string",
-      "description": "Process is the name of its process, as the OS lists it: how it's known to be running."
+      "description": "RunningScript, Start and Stop are the app's copies of the scripts that say whether it's running, open it and quit it."
     },
     "start": {
-      "type": "string",
-      "description": "Start and Stop are the app's copies of the scripts that open and quit it."
+      "type": "string"
     },
     "stop": {
       "type": "string"
     },
     "running": {
-      "type": "boolean"
+      "type": "boolean",
+      "description": "Running is what its running script says; false while it isn't trusted, as its scripts run only once it is."
     },
     "trusted": {
       "type": "boolean"
@@ -56,7 +56,7 @@
   "required": [
     "name",
     "path",
-    "process",
+    "runningScript",
     "start",
     "stop",
     "running",

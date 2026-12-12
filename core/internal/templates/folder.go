@@ -225,7 +225,7 @@ func (t Template) Executables() []string {
 	case t.Kind == KindRoutine || t.DescFile == hooks.PromptFile:
 	case t.Kind == KindApp:
 		d, _ := apps.Parse(t.Name, t.Source)
-		exes = []string{programs.Beside(desc, d.Start), programs.Beside(desc, d.Stop)}
+		exes = []string{programs.Beside(desc, d.Running), programs.Beside(desc, d.Start), programs.Beside(desc, d.Stop)}
 	default:
 		exes = []string{programs.ExecutableBeside(desc, t.Source)}
 	}

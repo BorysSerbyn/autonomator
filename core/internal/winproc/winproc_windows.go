@@ -151,20 +151,6 @@ func EventExists(name string) bool {
 	return true
 }
 
-func Named(name string) bool {
-	procs, err := List()
-	if err != nil {
-		return false
-	}
-	want := strings.ToLower(strings.TrimSuffix(strings.ToLower(name), ".exe"))
-	for _, p := range procs {
-		if strings.TrimSuffix(strings.ToLower(p.Name), ".exe") == want {
-			return true
-		}
-	}
-	return false
-}
-
 func ImagePath(pid uint32) string {
 	h, err := windows.OpenProcess(windows.PROCESS_QUERY_LIMITED_INFORMATION, false, pid)
 	if err != nil {

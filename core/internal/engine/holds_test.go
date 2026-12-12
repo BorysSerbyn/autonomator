@@ -29,7 +29,8 @@ func photosApp(t *testing.T, a *App) photos {
 	writeExe(t, src, "start", "echo >> '"+p.starts+"'; touch '"+p.marker+"'\n")
 	writeExe(t, src, "stop", "echo >> '"+p.stops+"'; rm -f '"+p.marker+"'\n")
 	desc := filepath.Join(src, apps.DescriptionFile)
-	if err := os.WriteFile(desc, []byte("process: Photos\nstart: ./start\nstop: ./stop\n"), 0o600); err != nil {
+	writeExe(t, src, "running", "[ -e '"+p.marker+"' ]\n")
+	if err := os.WriteFile(desc, []byte("running: ./running\nstart: ./start\nstop: ./stop\n"), 0o600); err != nil {
 		t.Fatal(err)
 	}
 	d, err := a.AddExternalApp("photos", desc, false)
@@ -39,16 +40,13 @@ func photosApp(t *testing.T, a *App) photos {
 	if err := a.Trust(ExternalAppInstallation(d)); err != nil {
 		t.Fatal(err)
 	}
-	a.Processes = apps.Processes{Wait: time.Second, Running: func(string) bool { _, err := os.Stat(p.marker); return err == nil }}
 	p.open(t)
 	return p
 }
 
 func (p photos) open(t *testing.T) {
 	t.Helper()
-	if err := os.WriteFile(p.marker, nil, 0o600); err != nil {
-		t.Fatal(err)
-	}
+	touch(t, p.marker)
 }
 
 func trustedProgram(t *testing.T, a *App, name, desc, body string) *Hook {
@@ -159,7 +157,7 @@ func TestAHoldKeepsAnAppClosedForItsRun(t *testing.T) {
 		t.Fatalf("a hold of a closed app opened or quit it: %d starts, %d stops", starts(p.starts), starts(p.stops))
 	}
 	p.open(t)
-	if _, err := a.Run(context.Background(), backup, RunOptions{DryRun: true}); err != nil || starts(p.stops) != 1 || !a.ExternalAppRunning("photos") {
+	if _, err := a.Run(context.Background(), backup, RunOptions{DryRun: true}); err != nil || starts(p.stops) != 1 || !a.reloaded(t).ExternalAppRunning("photos") {
 		t.Fatalf("a dry run held photos: %v, %d stops", err, starts(p.stops))
 	}
 }

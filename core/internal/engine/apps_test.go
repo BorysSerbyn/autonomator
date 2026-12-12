@@ -19,26 +19,28 @@ import (
 	"github.com/BorysSerbyn/autonomator/core/internal/programs"
 	"github.com/BorysSerbyn/autonomator/core/internal/runstatus"
 	"github.com/BorysSerbyn/autonomator/core/internal/settings"
+	"github.com/BorysSerbyn/autonomator/core/internal/trust"
 	"github.com/BorysSerbyn/autonomator/core/pluginapi"
 )
 
-func appFolder(t *testing.T, dir, process, start string) string {
+func appFolder(t *testing.T, dir, running, start string) string {
 	t.Helper()
 	if err := os.MkdirAll(dir, 0o700); err != nil {
 		t.Fatal(err)
 	}
+	writeExe(t, dir, "running", running)
 	writeExe(t, dir, "start", start)
 	writeExe(t, dir, "stop", "true\n")
 	path := filepath.Join(dir, apps.DescriptionFile)
-	if err := os.WriteFile(path, []byte("process: "+process+"\nstart: ./start\nstop: ./stop\n"), 0o600); err != nil {
+	if err := os.WriteFile(path, []byte("running: ./running\nstart: ./start\nstop: ./stop\n"), 0o600); err != nil {
 		t.Fatal(err)
 	}
 	return path
 }
 
-func addApp(t *testing.T, a *App, name, process, start string, trusted bool) {
+func addApp(t *testing.T, a *App, name, running, start string, trusted bool) {
 	t.Helper()
-	d, err := a.AddExternalApp(name, appFolder(t, t.TempDir(), process, start), false)
+	d, err := a.AddExternalApp(name, appFolder(t, t.TempDir(), running, start), false)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -79,12 +81,8 @@ func TestTheSchedulerKeepsAppsOpen(t *testing.T) {
 	calendar := pluginapi.Plugin{Name: "calendar", InProcess: &pluginapi.InProcess{Serve: serving("calendar"),
 		Uses: func(pluginapi.Host) []string { return []string{"bridge"} }}}
 	a := permApp(t, "", bridge, calendar)
-	log := filepath.Join(t.TempDir(), "started")
-	broken := false
-	a.Processes = apps.Processes{Wait: 10 * time.Millisecond, Running: func(p string) bool {
-		_, err := os.Stat(log)
-		return p == "Bridge" && err == nil && !broken
-	}}
+	log, broken := filepath.Join(t.TempDir(), "started"), filepath.Join(t.TempDir(), "broken")
+	shortAppWait(t)
 	step := func(status, command string) {
 		t.Helper()
 		st := appStep(t, a)
@@ -98,7 +96,7 @@ func TestTheSchedulerKeepsAppsOpen(t *testing.T) {
 	}
 	x := writePrompt(t, a, "standup", "autonomator.servers: [calendar]\n")
 	step("Not installed; used by standup", "apps add bridge-app")
-	addApp(t, a, "bridge-app", "Bridge", "echo >> '"+log+"'\n", false)
+	addApp(t, a, "bridge-app", "[ -e '"+log+"' ] && [ ! -e '"+broken+"' ]\n", "echo >> '"+log+"'\n", false)
 	step("Not trusted; used by standup", "apps trust bridge-app --yes")
 	d, _ := a.FindExternalApp("bridge-app")
 	if err := a.Trust(ExternalAppInstallation(d)); err != nil {
@@ -125,7 +123,7 @@ func TestTheSchedulerKeepsAppsOpen(t *testing.T) {
 	if err := a.Trust(x); err != nil {
 		t.Fatal(err)
 	}
-	broken = true
+	touch(t, broken)
 	k.keep(context.Background(), a, now)
 	k.keep(context.Background(), a, now.Add(time.Minute))
 	if n := starts(log); n != 1 {
@@ -141,7 +139,7 @@ func TestTheSchedulerKeepsAppsOpen(t *testing.T) {
 		t.Fatalf("opened with apps.keep-open off: %d", n)
 	}
 
-	broken = false
+	_ = os.Remove(broken)
 	_ = os.Remove(log)
 	src := t.TempDir()
 	writeExe(t, src, "prog", "true\n")
@@ -166,8 +164,7 @@ func TestTheSchedulerKeepsAppsOpen(t *testing.T) {
 
 func TestWhatKeepsAnAppFromOpening(t *testing.T) {
 	a := testApp(t)
-	running := map[string]bool{}
-	a.Processes = apps.Processes{Running: func(p string) bool { return running[p] }}
+	marker := filepath.Join(t.TempDir(), "running")
 	addStream(t, a, "cal", "executable: ./watch\nmode: live\nneeds: [cal-app]\n", "true\n")
 	addHook(t, a, "brief", "hook.yaml", recordingHook, "true\n")
 	hook, err := a.FindHook("brief")
@@ -188,19 +185,20 @@ func TestWhatKeepsAnAppFromOpening(t *testing.T) {
 	}{
 		{"missing", "its stream cal needs the app cal-app, which isn't installed", "apps add cal-app --from <folder>/app.yaml", func() {}},
 		{"untrusted", "its stream cal needs the app cal-app, which isn't trusted (not trusted yet)", "apps trust cal-app",
-			func() { addApp(t, a, "cal-app", "Cal", "true\n", false) }},
+			func() { addApp(t, a, "cal-app", "[ -e '"+marker+"' ]\n", "true\n", false) }},
 		{"untrusted, opened by hand", "its stream cal needs the app cal-app, which isn't trusted (not trusted yet)", "apps trust cal-app",
-			func() { running["Cal"] = true }},
+			func() { touch(t, marker) }},
 		{"trusted, not running", "its stream cal needs cal-app running", "apps open cal-app", func() {
-			running["Cal"] = false
+			_ = os.Remove(marker)
 			d, _ := a.FindExternalApp("cal-app")
 			if err := a.Trust(ExternalAppInstallation(d)); err != nil {
 				t.Fatal(err)
 			}
 		}},
-		{"running", "none", "", func() { running["Cal"] = true }},
+		{"running", "none", "", func() { touch(t, marker) }},
 	} {
 		c.change()
+		a = a.reloaded(t)
 		p := about()
 		if p.Text != c.text || !strings.HasSuffix(p.Fix, c.fix) || c.fix != "" && p.Stream != "cal" {
 			t.Errorf("%s: %+v", c.name, p)
@@ -214,7 +212,7 @@ func TestWhatKeepsAnAppFromOpening(t *testing.T) {
 func TestAShippedAppIsInstalledWhenFirstNeeded(t *testing.T) {
 	root := t.TempDir()
 	tmpl := filepath.Join(root, "apps", "imcp")
-	appFolder(t, tmpl, "iMCP", "true\n")
+	appFolder(t, tmpl, "true\n", "true\n")
 	if err := os.WriteFile(filepath.Join(tmpl, "template.yaml"), []byte("description: iMCP\n"), 0o600); err != nil {
 		t.Fatal(err)
 	}
@@ -222,7 +220,6 @@ func TestAShippedAppIsInstalledWhenFirstNeeded(t *testing.T) {
 	product.TemplatesDir = root
 	t.Cleanup(func() { product.TemplatesDir = was })
 	a := testApp(t)
-	a.Processes = apps.Processes{Running: func(string) bool { return true }}
 	if p := (NeedsApp{"imcp"}).Unmet(a); p != nil {
 		t.Fatalf("an app its template installs is unmet: %+v", p)
 	}
@@ -237,7 +234,7 @@ func TestAShippedAppIsInstalledWhenFirstNeeded(t *testing.T) {
 
 func TestTrustingAProgramTrustsTheAppItNeeds(t *testing.T) {
 	a := testApp(t)
-	addApp(t, a, "cal-app", "Cal", "true\n", false)
+	addApp(t, a, "cal-app", "exit 1\n", "true\n", false)
 	src := t.TempDir()
 	writeExe(t, src, "prog", "true\n")
 	desc := filepath.Join(src, programs.DescriptionFile)
@@ -263,8 +260,7 @@ func TestTrustingAProgramTrustsTheAppItNeeds(t *testing.T) {
 
 func TestAnUntrustedAppItNeedsAsksForAReview(t *testing.T) {
 	a := testApp(t)
-	a.Processes = apps.Processes{Running: func(string) bool { return false }}
-	addApp(t, a, "cal-app", "Cal", "true\n", false)
+	addApp(t, a, "cal-app", "exit 1\n", "true\n", false)
 	x := trustedProgram(t, a, "sync", "needs: [cal-app]\n", "true\n")
 	if v := a.HookView(x, &runstatus.Status{}); v.Trusted || !v.TurnOn || !strings.Contains(v.Untrusted, "cal-app") {
 		t.Fatalf("a plain Turn On would trust cal-app unseen: %+v", v)
@@ -278,5 +274,51 @@ func TestAnUntrustedAppItNeedsAsksForAReview(t *testing.T) {
 	}
 	if v := a.HookView(x, &runstatus.Status{}); !v.Trusted || v.TurnOn {
 		t.Fatalf("still asks for a review: %+v", v)
+	}
+}
+
+func touch(t *testing.T, path string) {
+	t.Helper()
+	if err := os.WriteFile(path, nil, 0o600); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func shortAppWait(t *testing.T) {
+	wait, poll := appWait, appPoll
+	appWait, appPoll = 50*time.Millisecond, time.Millisecond
+	t.Cleanup(func() { appWait, appPoll = wait, poll })
+}
+
+func TestAnAppNamingItsProcessGetsARunningScriptAndStaysTrusted(t *testing.T) {
+	a := testApp(t)
+	dir := filepath.Join(a.Layout.Apps(), "photos")
+	former := "description: Photos\nprocess: Photos  # its process\nstart: ./start\nstop: ./stop\n"
+	if err := os.MkdirAll(dir, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	writeExe(t, dir, "start", "true\n")
+	writeExe(t, dir, "stop", "true\n")
+	if err := os.WriteFile(filepath.Join(dir, apps.DescriptionFile), []byte(former), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	start, _ := programs.Checksum(filepath.Join(dir, "start"))
+	stop, _ := programs.Checksum(filepath.Join(dir, "stop"))
+	was := trust.Approval{ExternalApp: &trust.ExternalApp{Start: start, Stop: stop, Description: programs.ChecksumText(former)}}
+	if err := a.trustStore().Trust(map[string]trust.Approval{"photos": was}, time.Now()); err != nil {
+		t.Fatal(err)
+	}
+
+	a = a.reloaded(t)
+	d, err := a.FindExternalApp("photos")
+	if err != nil {
+		t.Fatal(err)
+	}
+	script, _ := os.ReadFile(d.Running)
+	if d.Source != "description: Photos\nrunning: ./running\nstart: ./start\nstop: ./stop\n" || !strings.Contains(string(script), "pgrep -x 'Photos'") {
+		t.Fatalf("not turned into a running script: %q, %q", d.Source, script)
+	}
+	if why, _, err := a.TrustProblem(ExternalAppInstallation(d)); why != "" || err != nil {
+		t.Fatalf("no longer trusted: %s %v", why, err)
 	}
 }

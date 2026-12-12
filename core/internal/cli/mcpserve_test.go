@@ -34,11 +34,7 @@ const cliEnv = "AUTONO_TEST_AS_CLI"
 var testSecrets = enginetest.Secrets
 
 func loadTest(cfg string, plugins []pluginapi.Plugin) (*engine.App, error) {
-	a, err := engine.Load(cfg, plugins, testSecrets)
-	if err == nil {
-		a.Processes = enginetest.NoApps
-	}
-	return a, err
+	return engine.Load(cfg, plugins, testSecrets)
 }
 
 func TestMain(m *testing.M) {

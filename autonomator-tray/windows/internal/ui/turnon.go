@@ -235,8 +235,7 @@ func (t *turnOn) view() fyne.CanvasObject {
 				r.Routine+" something happened.")))
 		}
 		for _, a := range r.AlsoApps {
-			objects = append(objects, inset(secondary("Its app, "+a.App+", is trusted with it: its scripts start and stop "+
-				a.Process+".")))
+			objects = append(objects, inset(secondary("Its app, "+a.App+", is trusted with it: its scripts check whether it's running, start it and stop it.")))
 		}
 		if w := r.MissingStream(); w != nil {
 			why := w.Untrusted
@@ -263,7 +262,8 @@ func (t *turnOn) view() fyne.CanvasObject {
 				details = append(details, changedRows(w.Changes)...)
 			}
 			for _, a := range r.AlsoApps {
-				details = append(details, divider(), cardTitle("Its app, "+a.App), infoRow("Process", text(a.Process)),
+				details = append(details, divider(), cardTitle("Its app, "+a.App),
+					infoRow("Running", mono(a.Running.Path), checksumLine(a.Running.Checksum)),
 					infoRow("Start", mono(a.Start.Path), checksumLine(a.Start.Checksum)),
 					infoRow("Stop", mono(a.Stop.Path), checksumLine(a.Stop.Checksum)))
 				details = append(details, changedRows(a.Changes)...)

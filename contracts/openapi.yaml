@@ -538,16 +538,16 @@ components:
         path:
           description: Path is its app.yaml in the app's folders.
           type: string
-        process:
-          description: 'Process is the name of its process, as the OS lists it: how it''s known to be running.'
-          type: string
         running:
+          description: Running is what its running script says; false while it isn't trusted, as its scripts run only once it is.
           type: boolean
+        runningScript:
+          description: RunningScript, Start and Stop are the app's copies of the scripts that say whether it's running, open it and quit it.
+          type: string
         source:
           description: Source is its app.yaml as written.
           type: string
         start:
-          description: Start and Stop are the app's copies of the scripts that open and quit it.
           type: string
         stop:
           type: string
@@ -558,7 +558,7 @@ components:
       required:
         - name
         - path
-        - process
+        - runningScript
         - start
         - stop
         - running
@@ -587,13 +587,13 @@ components:
         path:
           description: Path is its app.yaml in the app's folders.
           type: string
-        process:
-          description: 'Process is the name of its process, as the OS lists it: how it''s known to be running.'
-          type: string
         running:
+          description: Running is what its running script says; false while it isn't trusted, as its scripts run only once it is.
           type: boolean
+        runningScript:
+          description: RunningScript, Start and Stop are the app's copies of the scripts that say whether it's running, open it and quit it.
+          type: string
         start:
-          description: Start and Stop are the app's copies of the scripts that open and quit it.
           type: string
         stop:
           type: string
@@ -604,7 +604,7 @@ components:
       required:
         - name
         - path
-        - process
+        - runningScript
         - start
         - stop
         - running
@@ -645,8 +645,9 @@ components:
           items:
             type: string
           type: array
-        process:
-          type: string
+        running:
+          $ref: '#/components/schemas/ExternalAppScript'
+          description: Running is the script that says whether it's running; like Start and Stop, it runs only once trusted.
         start:
           $ref: '#/components/schemas/ExternalAppScript'
         stop:
@@ -655,7 +656,7 @@ components:
           type: boolean
       required:
         - app
-        - process
+        - running
         - start
         - stop
         - changes

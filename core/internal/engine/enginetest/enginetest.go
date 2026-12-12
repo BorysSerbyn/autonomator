@@ -7,8 +7,6 @@ import (
 	"testing"
 	"time"
 
-	"github.com/BorysSerbyn/autonomator/core/internal/apps"
-
 	"github.com/BorysSerbyn/autonomator/core/internal/engine"
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/clock"
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/dispatch"
@@ -38,11 +36,8 @@ func Load(t *testing.T, cfg string, plugins ...pluginapi.Plugin) *engine.App {
 	if err != nil {
 		t.Fatal(err)
 	}
-	a.Processes = NoApps
 	return a
 }
-
-var NoApps = apps.Processes{Running: func(string) bool { return false }}
 
 func Set(t *testing.T, cfg, key, value string, extra ...settings.Setting) {
 	t.Helper()
