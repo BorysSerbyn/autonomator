@@ -209,7 +209,7 @@ func (t *onEvents) standing(a *App, x *Hook, rd Readiness, _ time.Time) standing
 	case rd.Config.Enabled:
 		var own, stream []string
 		for _, pr := range rd.All() {
-			if about := pr.AboutStream(); about != "" {
+			if about := x.aboutStream(pr); about != "" {
 				stream = append(stream, about)
 			} else {
 				own = append(own, pr.Text)

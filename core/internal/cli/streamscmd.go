@@ -19,14 +19,14 @@ import (
 )
 
 type StreamTrustOutput struct {
-	Stream      string                  `json:"stream"`
-	Watcher     string                  `json:"watcher" desc:"Watcher is Stream under its former name, for apps from before streams."`
-	Program     engine.ProgramInfo      `json:"program" desc:"Program is what trusting it approves: the executable that runs (by\nchecksum, with its description file), its arguments and secrets."`
-	Mode        former.StreamMode       `json:"mode" jsonschema:"enum=poll,enum=live"`
-	Events      []engine.StreamEvent    `json:"events,omitempty" desc:"Events are the events it declares it prints, which trusting it\ncovers (absent: it declares none)."`
-	Changes     []string                `json:"changes" desc:"Changes since it was last trusted (empty for a first trust)."`
-	Trusted     bool                    `json:"trusted"`
-	Permissions []engine.PermissionNeed `json:"permissions,omitempty" desc:"Permissions are what the OS must allow it, which trusting it covers,\nwith what the scheduler last found (absent when none)."`
+	Stream      string                        `json:"stream"`
+	Watcher     string                        `json:"watcher" desc:"Watcher is Stream under its former name, for apps from before streams."`
+	Program     engine.ProgramInfo            `json:"program" desc:"Program is what trusting it approves: the executable that runs (by\nchecksum, with its description file), its arguments and secrets."`
+	Mode        former.StreamMode             `json:"mode" jsonschema:"enum=poll,enum=live"`
+	Events      []engine.StreamEvent          `json:"events,omitempty" desc:"Events are the events it declares it prints, which trusting it\ncovers (absent: it declares none)."`
+	Changes     []string                      `json:"changes" desc:"Changes since it was last trusted (empty for a first trust)."`
+	Trusted     bool                          `json:"trusted"`
+	Permissions []engine.PermissionDependency `json:"permissions,omitempty" desc:"Permissions are what the OS must allow it, which trusting it covers,\nwith what the scheduler last found (absent when none)."`
 }
 
 func (o StreamTrustOutput) MarshalJSON() ([]byte, error) {

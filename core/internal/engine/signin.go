@@ -42,16 +42,6 @@ func (a *App) secretEnv(kind, name string, secrets []programs.Secret, vars map[s
 
 type SignIn struct{ name, kind string }
 
-func signInsOf(a *App, x Dependent) []SignIn {
-	var out []SignIn
-	for _, r := range x.Dependencies(a).walk(a, false) {
-		if s, ok := r.Dependency.(SignIn); ok {
-			out = append(out, s)
-		}
-	}
-	return out
-}
-
 func (s SignIn) Name() string { return s.name }
 
 func (s SignIn) Unmet(a *App, off bool) *problem.Problem {
@@ -71,7 +61,7 @@ func (a *App) signInProblem(s SignIn) *problem.Problem {
 	if !ok || !set.Missing(x) {
 		return nil
 	}
-	return &problem.Problem{Text: "needs the " + s.name + " sign-in", Fix: a.signInCommand(SignInNeed{x.Name, x.Kind}), Outcome: runstatus.OutcomeNeedsReauth}
+	return &problem.Problem{Text: "needs the " + s.name + " sign-in", Fix: a.signInCommand(SignInDependency{x.Name, x.Kind}), Outcome: runstatus.OutcomeNeedsReauth}
 }
 
 func (a *App) signInSet() *signin.Set {
@@ -79,24 +69,28 @@ func (a *App) signInSet() *signin.Set {
 	return a.knownSignIns
 }
 
-func (a *App) signInCommand(n SignInNeed) string {
+func (a *App) signInCommand(n SignInDependency) string {
 	if len(a.signInSet().Kinds(n.Name)) > 1 {
 		return product.Command + " auth login " + n.Name + " --kind " + n.Kind
 	}
 	return product.Command + " auth login " + n.Name
 }
 
-type SignInNeed struct {
+type SignInDependency struct {
 	Name string `json:"name"`
 	Kind string `json:"kind" jsonschema:"enum=remote,enum=local,enum=in-process,enum=api-key,enum=token,enum=program,enum=hook,enum=stream"`
 }
 
-func (a *App) SignInsNeeded(x Dependent) []SignInNeed {
-	var out []SignInNeed
+func (a *App) SignInsNeeded(x Dependent) []SignInDependency {
+	return a.signInsIn(x.Dependencies(a).walk(a))
+}
+
+func (a *App) signInsIn(ns []node) []SignInDependency {
+	var out []SignInDependency
 	signIns := a.signInSet()
-	for _, w := range signInsOf(a, x) {
-		if s, ok := signIns.FindOf(w.name, w.kind); ok && w.Unmet(a, false) != nil && !slices.Contains(out, SignInNeed{s.Name, s.Kind}) {
-			out = append(out, SignInNeed{s.Name, s.Kind})
+	for w := range reachedOf[SignIn](ns) {
+		if s, ok := signIns.FindOf(w.name, w.kind); ok && w.Unmet(a, false) != nil && !slices.Contains(out, SignInDependency{s.Name, s.Kind}) {
+			out = append(out, SignInDependency{s.Name, s.Kind})
 		}
 	}
 	return out

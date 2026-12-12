@@ -36,12 +36,17 @@ func (rd Readiness) All() []problem.Problem {
 }
 
 func (a *App) Assess(x *Hook) Readiness {
+	all, action := x.walk(a)
+	return a.assess(x, all, action)
+}
+
+func (a *App) assess(x *Hook, all, action []node) Readiness {
 	rd := Readiness{self: problem.Problem{Fix: TrustCommand(x), Untrusted: x.Name()}}
 	if rd.Config, rd.ConfigErr = a.RunConfig(x); rd.ConfigErr != nil {
 		return rd
 	}
-	rd.Problems = x.problems(a)
-	for _, p := range x.Dependencies(a).Unmet(a) {
+	rd.Problems = x.problems(a, action)
+	for _, p := range unmetIn(a, all) {
 		if p.Untrusted != "" {
 			p.Fix = rd.self.Fix + " (it trusts " + p.Untrusted + " too)"
 		}

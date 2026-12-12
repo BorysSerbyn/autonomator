@@ -29,7 +29,7 @@ var (
 	permissionPane       = sysenv.PermissionPane
 )
 
-type PermissionNeed struct {
+type PermissionDependency struct {
 	Permission  string             `json:"permission"`
 	Label       string             `json:"label" desc:"Label is what the OS calls it (Input Monitoring)."`
 	State       permissions.Status `json:"state" jsonschema:"enum=granted,enum=missing,enum=unknown,enum=unsupported,enum=not-checked" desc:"State is what the scheduler last found: granted, missing, unknown (it\ncan't be checked), unsupported (not on this OS) or not-checked\n(nothing recorded yet). Only missing and not-checked keep it from\nrunning."`
@@ -38,7 +38,7 @@ type PermissionNeed struct {
 	SettingsURL string             `json:"settingsUrl,omitempty"`
 }
 
-func (n PermissionNeed) Blocks() bool { return n.State.Blocks() }
+func (n PermissionDependency) Blocks() bool { return n.State.Blocks() }
 
 type Permission struct{ id string }
 
@@ -48,7 +48,7 @@ func (p Permission) Unmet(a *App, off bool) *problem.Problem {
 	if off {
 		return cantBeOff("the " + p.id + " permission")
 	}
-	n := a.permissionNeed(p.id, a.PermissionState(), nil)
+	n := a.permissionDependency(p.id, a.PermissionState(), nil)
 	if !n.Blocks() {
 		return nil
 	}
@@ -74,35 +74,37 @@ func (a *App) PermissionState() *permissions.State {
 	return s
 }
 
-func (a *App) permissionNeed(name string, state *permissions.State, by []DependentView) PermissionNeed {
+func (a *App) permissionDependency(name string, state *permissions.State, by []DependentView) PermissionDependency {
 	where, url := permissionPane(name)
 	if by == nil {
 		by = []DependentView{}
 	}
-	return PermissionNeed{Permission: name, Label: permissions.Label(name), State: state.Of(name), By: by, Where: where, SettingsURL: url}
+	return PermissionDependency{Permission: name, Label: permissions.Label(name), State: state.Of(name), By: by, Where: where, SettingsURL: url}
 }
 
-func (a *App) Permissions(x Installation) []PermissionNeed {
+func (a *App) Permissions(x Installation) []PermissionDependency {
+	return a.permissionsIn(x, x.Dependencies(a).walk(a))
+}
+
+func (a *App) permissionsIn(x Dependent, ns []node) []PermissionDependency {
 	by := map[string][]DependentView{}
-	for _, r := range x.Dependencies(a).walk(a, false) {
-		if p, ok := r.Dependency.(Permission); ok {
-			by[p.id] = r.by
-			if i := slices.Index(r.by, DependentView{}); i >= 0 {
-				r.by[i] = DependentView{x.Store().Noun, x.Name()}
-			}
+	for p, n := range reachedOf[Permission](ns) {
+		by[p.id] = n.views(false)
+		if i := slices.Index(by[p.id], DependentView{}); i >= 0 {
+			by[p.id][i] = x.View()
 		}
 	}
 	state := a.PermissionState()
-	var out []PermissionNeed
+	var out []PermissionDependency
 	for _, info := range permissions.All {
 		if b := by[info.Name]; b != nil {
-			out = append(out, a.permissionNeed(info.Name, state, b))
+			out = append(out, a.permissionDependency(info.Name, state, b))
 		}
 	}
 	return out
 }
 
-func PermissionFix(n PermissionNeed) string {
+func PermissionFix(n PermissionDependency) string {
 	turnOn := "turn it on for " + product.Name
 	if n.Where != "" {
 		turnOn += " " + n.Where
@@ -157,7 +159,7 @@ func checkInChild() map[string]permissions.Status {
 }
 
 type PermissionRequest struct {
-	PermissionNeed
+	PermissionDependency
 	Asked bool   `json:"asked" desc:"Asked is whether the scheduler asked the OS (the first time, macOS\nshows its prompt naming the app; after that only its settings change\nit); Why says why not."`
 	Why   string `json:"why,omitempty"`
 }
@@ -171,7 +173,7 @@ func (a *App) RequestPermission(ctx context.Context, name string, now time.Time)
 	if !permissions.Known(name) {
 		return PermissionRequest{}, fmt.Errorf("unknown permission %q (one of: %s)", name, strings.Join(permissions.Names(), ", "))
 	}
-	out := PermissionRequest{PermissionNeed: a.permissionNeed(name, a.PermissionState(), nil)}
+	out := PermissionRequest{PermissionDependency: a.permissionDependency(name, a.PermissionState(), nil)}
 	if st, err := runstatus.Load(a.Layout.RunStatus()); err != nil || !st.SchedulerAlive(now) {
 		out.Why = "the scheduler isn't running, and only it asks as " + product.Name + ": `" + product.Command + " login-items start` (opening " + product.Name + " runs it too)"
 		return out, nil
@@ -239,7 +241,7 @@ func (u *PermissionUse) UnmarshalJSON(b []byte) error {
 }
 
 type PermissionStatus struct {
-	PermissionNeed
+	PermissionDependency
 	NeededBy []PermissionUse `json:"neededBy"`
 }
 
@@ -282,7 +284,7 @@ func (a *App) PermissionReport(all bool) (PermissionReport, error) {
 		if used == nil {
 			used = []PermissionUse{}
 		}
-		out.Permissions = append(out.Permissions, PermissionStatus{PermissionNeed: a.permissionNeed(info.Name, state, by), NeededBy: used})
+		out.Permissions = append(out.Permissions, PermissionStatus{PermissionDependency: a.permissionDependency(info.Name, state, by), NeededBy: used})
 	}
 	return out, nil
 }

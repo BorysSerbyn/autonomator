@@ -41,19 +41,21 @@ func (a *App) ProgramInfo(p programs.Program) *ProgramInfo {
 type HookView struct {
 	Readiness   Readiness
 	Entry       runstatus.Routine
-	Permissions []PermissionNeed
+	Permissions []PermissionDependency
 	Program     *ProgramInfo
 	Trusted     bool
 	Untrusted   string
 	TurnOn      bool
 	On          *hooks.On
 	Batch       bool
-	Apps        []AppDependencyView
+	Apps        []AppDependency
 }
 
 func (a *App) HookView(x *Hook, status *runstatus.Status) HookView {
-	f := HookView{Readiness: a.Assess(x), Entry: status.Entry(x.Name()), Permissions: a.Permissions(x), TurnOn: a.NeedsTurnOn(x),
-		Apps: a.appDependencyViews(x.action.dependencies(a).apps(a, false))}
+	all, action := x.walk(a)
+	needed, _ := appsIn(action)
+	f := HookView{Readiness: a.assess(x, all, action), Entry: status.Entry(x.Name()), Permissions: a.permissionsIn(x, all),
+		TurnOn: a.needsTurnOn(x, all), Apps: a.appDependencies(needed)}
 	if f.Readiness.ConfigErr == nil && f.Readiness.TrustErr == nil {
 		f.Untrusted = cmp.Or(f.Readiness.Untrusted, untrustedDependency(f.Readiness.Problems))
 		f.Trusted = f.Untrusted == ""
@@ -86,8 +88,8 @@ type StreamView struct {
 	Events      []StreamEvent
 	Hint        string
 	State       *streams.StreamState
-	Permissions []PermissionNeed
-	Apps        []AppDependencyView
+	Permissions []PermissionDependency
+	Apps        []AppDependency
 	Held        string
 }
 
@@ -96,8 +98,10 @@ func (a *App) StreamViews(ws []streams.Stream) []StreamView {
 	out := make([]StreamView, 0, len(ws))
 	for _, w := range ws {
 		x, on := StreamInstallation(w), hooksOn[w.Name]
-		f := StreamView{Program: a.ProgramInfo(w.Program), Hooks: []string{}, Permissions: a.Permissions(x), State: states[w.Name],
-			Apps: a.appDependencyViews(x.Dependencies(a).apps(a, false)), Held: a.streamHeld(w)}
+		ns := x.Dependencies(a).walk(a)
+		needed, _ := appsIn(ns)
+		f := StreamView{Program: a.ProgramInfo(w.Program), Hooks: []string{}, Permissions: a.permissionsIn(x, ns), State: states[w.Name],
+			Apps: a.appDependencies(needed), Held: a.streamHeld(w)}
 		f.Enabled, _ = a.Enabled(x)
 		if why, err := a.StreamUntrusted(w); err == nil {
 			f.Trusted, f.Untrusted = why == "", why
@@ -114,18 +118,18 @@ func (a *App) StreamViews(ws []streams.Stream) []StreamView {
 	return out
 }
 
-type AppDependencyView struct {
+type AppDependency struct {
 	Name    string `json:"name"`
 	Running bool   `json:"running"`
 	Problem string `json:"problem,omitempty" desc:"Problem is what keeps it from being opened: not installed, not trusted."`
 	Fix     string `json:"fix,omitempty" desc:"Fix is the command that fixes Problem, when there is one."`
 }
 
-func (a *App) appDependencyViews(names []string) []AppDependencyView {
-	var out []AppDependencyView
+func (a *App) appDependencies(names []string) []AppDependency {
+	var out []AppDependency
 	for _, name := range names {
 		d, state, why := a.appState(name)
-		v := AppDependencyView{Name: name, Running: state == appReady && a.appRunning(d)}
+		v := AppDependency{Name: name, Running: state == appReady && a.appRunning(d)}
 		if p := (ExternalApp{name}).Unmet(a, false); p != nil {
 			v.Problem, v.Fix = appStateText(state, why), p.Fix
 		}

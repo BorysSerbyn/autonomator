@@ -64,7 +64,7 @@ func newPermissionsListCmd() *cobra.Command {
 				}
 				fmt.Fprintf(tw, "%s\t%s\t%s\n", p.Label, permissionStateText(p.State), strings.Join(by, ", "))
 				if p.Blocks() && len(p.NeededBy) > 0 {
-					fmt.Fprintf(tw, "\t\tfix: %s\n", engine.PermissionFix(p.PermissionNeed))
+					fmt.Fprintf(tw, "\t\tfix: %s\n", engine.PermissionFix(p.PermissionDependency))
 				}
 			}
 			return tw.Flush()

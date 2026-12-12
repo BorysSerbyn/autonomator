@@ -290,7 +290,7 @@ func (a *App) loadRoutines() ([]loadedRoutine, []SetupStep, error) {
 func (a *App) signInSteps(loaded []loadedRoutine) []SetupStep {
 	users := map[string][]string{}
 	for _, r := range loaded {
-		for _, s := range signInsOf(a, r) {
+		for s := range reachedOf[SignIn](r.Dependencies(a).walk(a)) {
 			users[s.name] = append(users[s.name], r.Name())
 		}
 	}

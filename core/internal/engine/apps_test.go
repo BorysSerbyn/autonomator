@@ -173,7 +173,8 @@ func TestWhatKeepsAnAppFromOpening(t *testing.T) {
 	}
 	about := func() problem.Problem {
 		t.Helper()
-		ps := append(hook.problems(a), hook.Dependencies(a).Unmet(a)...)
+		all, action := hook.walk(a)
+		ps := append(hook.problems(a, action), unmetIn(a, all)...)
 		if len(ps) != 1 {
 			return problem.Problem{Text: "none"}
 		}
@@ -200,7 +201,7 @@ func TestWhatKeepsAnAppFromOpening(t *testing.T) {
 		c.change()
 		a = a.reloaded(t)
 		p := about()
-		if p.Text != c.text || !strings.HasSuffix(p.Fix, c.fix) || c.fix != "" && p.Stream != "cal" {
+		if p.Text != c.text || !strings.HasSuffix(p.Fix, c.fix) || c.fix != "" && hook.aboutStream(p) == "" {
 			t.Errorf("%s: %+v", c.name, p)
 		}
 	}
@@ -365,5 +366,22 @@ func TestAProblemIsSpokenFromItsPaths(t *testing.T) {
 	}
 	if got := said(); !slices.Equal(got, []string{"its plugin imcp needs the app mail, which isn't installed", "its stream mail-watch is paused"}) {
 		t.Fatalf("a paused stream's own list: %q", got)
+	}
+}
+
+func TestAnUntrustedAppBehindAPausedStreamAsksForTurningOn(t *testing.T) {
+	a := testApp(t)
+	w := addStream(t, a, "cal", "executable: ./watch\nmode: live\nneeds: [cal-app]\n", "true\n")
+	addHook(t, a, "brief", "hook.yaml", recordingHook, "true\n")
+	addApp(t, a, "cal-app", "true\n", "true\n", false)
+	if err := a.SetEnabled(StreamInstallation(w), false); err != nil {
+		t.Fatal(err)
+	}
+	hook, err := a.FindHook("brief")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !a.NeedsTurnOn(hook) {
+		t.Fatal("a trusted hook doesn't need turning on while an app behind its paused stream is untrusted")
 	}
 }

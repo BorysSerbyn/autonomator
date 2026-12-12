@@ -3,17 +3,29 @@ package problem
 import (
 	"errors"
 	"fmt"
+	"slices"
 	"strings"
 
+	"github.com/BorysSerbyn/autonomator/core/internal/former"
 	"github.com/BorysSerbyn/autonomator/core/internal/runstatus"
 )
 
 type Problem struct {
 	Text, Fix        string
 	Permission, Open string
-	Stream           string
+	By               []DependentView
 	Untrusted        string
 	Outcome          runstatus.Outcome
+}
+
+type DependentView struct {
+	Kind string `json:"kind" jsonschema:"enum=plugin,enum=program,enum=hook,enum=stream"`
+	Name string `json:"name"`
+}
+
+func (v *DependentView) UnmarshalJSON(b []byte) error {
+	type plain DependentView
+	return former.Unmarshal(b, (*plain)(v))
 }
 
 func (p Problem) Err() error {
@@ -23,11 +35,11 @@ func (p Problem) Err() error {
 	return fmt.Errorf("%s: `%s`", p.Text, p.Fix)
 }
 
-func (p Problem) AboutStream() string {
-	if p.Stream == "" {
+func (p Problem) About(v DependentView) string {
+	if !slices.Equal(p.By, []DependentView{v}) {
 		return ""
 	}
-	return strings.TrimPrefix(p.Text, "its stream ")
+	return strings.TrimPrefix(p.Text, "its "+v.Kind+" ")
 }
 
 func OnlyTrust(problems []Problem) bool {

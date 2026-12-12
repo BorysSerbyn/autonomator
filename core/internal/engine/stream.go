@@ -27,6 +27,7 @@ func (w *stream) Settings() []settings.Setting   { return w.w.Program.Settings()
 func (w *stream) Store() *Store                  { return streamStore }
 func (w *stream) secrets() []programs.Secret     { return w.w.Program.Secrets }
 func (w *stream) Dependencies(*App) Dependencies { return programDependencies(w.w.Program) }
+func (w *stream) View() DependentView            { return viewOf(w) }
 
 func (w *stream) approval(*App) (trust.Approval, error) {
 	sum, err := programs.Checksum(w.w.Program.Executable)
@@ -91,18 +92,18 @@ func (w namedStream) paused(a *App) string {
 type Stream struct{ name string }
 
 func (w Stream) Name() string        { return w.name }
-func (w Stream) view() DependentView { return DependentView{programs.KindStream, w.name} }
+func (w Stream) View() DependentView { return DependentView{Kind: programs.KindStream, Name: w.name} }
 
 func (w Stream) Dependencies(a *App) Dependencies {
 	if found, err := a.FindStream(w.name); err == nil {
 		return programDependencies(found.Program)
 	}
-	return nil
+	return Dependencies{{SignIn{w.name, programs.KindStream}, false}}
 }
 
 func (w Stream) Unmet(a *App, off bool) *problem.Problem {
 	if off {
-		return &problem.Problem{Text: "can't be turned off"}
+		return cantBeOff("itself")
 	}
 	found, err := a.FindStream(w.name)
 	var broken Broken
@@ -136,20 +137,21 @@ func (w namedStream) problems(a *App, failing bool) []problem.Problem {
 	if a.streamHeld(found) != "" {
 		return nil
 	}
+	by := []DependentView{Stream{name}.View()}
 	for _, app := range found.Program.Apps {
-		if !a.ExternalAppRunning(app.Name) && (ExternalApp{app.Name}).Unmet(a, false) == nil {
-			return []problem.Problem{{Text: "its stream " + name + " needs " + app.Name + " running", Stream: name, Fix: product.Command + " apps open " + app.Name}}
+		if !app.Off && !a.ExternalAppRunning(app.Name) && (ExternalApp{app.Name}).Unmet(a, false) == nil {
+			return []problem.Problem{{Text: "its stream " + name + " needs " + app.Name + " running", By: by, Fix: product.Command + " apps open " + app.Name}}
 		}
 	}
 	if ws := a.StreamStates()[name]; failing && ws != nil && ws.Error != "" {
-		return []problem.Problem{{Text: "its stream " + name + " is failing: " + ws.Error, Stream: name}}
+		return []problem.Problem{{Text: "its stream " + name + " is failing: " + ws.Error, By: by}}
 	}
 	return nil
 }
 
 func (a *App) streamHeld(w streams.Stream) string {
 	for _, app := range w.Program.Apps {
-		if by := a.heldBy(app.Name); len(by) > 0 {
+		if by := a.heldBy(app.Name); !app.Off && len(by) > 0 {
 			return heldText(app.Name, by)
 		}
 	}

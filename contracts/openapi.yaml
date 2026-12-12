@@ -34,9 +34,9 @@ components:
         - name
         - path
       type: object
-    AppDependencyView:
+    AppDependency:
       additionalProperties: false
-      description: 'AppDependencyView is an app something needs running: whether it''s running, and what keeps it from opening.'
+      description: 'AppDependency is an app something depends on: whether it''s running, and what keeps it from opening.'
       properties:
         fix:
           description: Fix is the command that fixes Problem, when there is one.
@@ -846,7 +846,7 @@ components:
             Apps are the apps its action needs running; a run opens them first.
             Absent when none.
           items:
-            $ref: '#/components/schemas/AppDependencyView'
+            $ref: '#/components/schemas/AppDependency'
           type: array
         batch:
           description: Batch (an LLM hook's) gives one run every event that waited for it.
@@ -920,7 +920,7 @@ components:
             stream's, with what declares each and what the scheduler last found;
             absent when none.
           items:
-            $ref: '#/components/schemas/PermissionNeed'
+            $ref: '#/components/schemas/PermissionDependency'
           type: array
         problem:
           description: |-
@@ -1026,7 +1026,7 @@ components:
             Apps are the apps its action needs running; a run opens them first.
             Absent when none.
           items:
-            $ref: '#/components/schemas/AppDependencyView'
+            $ref: '#/components/schemas/AppDependency'
           type: array
         batch:
           description: Batch (an LLM hook's) gives one run every event that waited for it.
@@ -1095,7 +1095,7 @@ components:
             stream's, with what declares each and what the scheduler last found;
             absent when none.
           items:
-            $ref: '#/components/schemas/PermissionNeed'
+            $ref: '#/components/schemas/PermissionDependency'
           type: array
         problem:
           description: |-
@@ -1728,9 +1728,9 @@ components:
         - mcpChanges
         - frontendLog
       type: object
-    PermissionNeed:
+    PermissionDependency:
       additionalProperties: false
-      description: PermissionNeed is a permission something needs, what declares it, and what the scheduler last found.
+      description: PermissionDependency is a permission something depends on, what declares it, and what the scheduler last found.
       properties:
         by:
           items:
@@ -2453,7 +2453,7 @@ components:
             Apps are the apps it needs running: its plugins' for an LLM routine,
             its own for a program; a run opens them first. Absent when none.
           items:
-            $ref: '#/components/schemas/AppDependencyView'
+            $ref: '#/components/schemas/AppDependency'
           type: array
         builtinTools:
           description: BuiltinTools are the agent CLI built-in tools its runs may use.
@@ -2538,7 +2538,7 @@ components:
             Permissions are what the OS must allow it before it can work: its plugins' for an
             LLM routine, its own for a program (what declares each, and what the scheduler last found); absent when none.
           items:
-            $ref: '#/components/schemas/PermissionNeed'
+            $ref: '#/components/schemas/PermissionDependency'
           type: array
         program:
           $ref: '#/components/schemas/ProgramInfo'
@@ -2652,7 +2652,7 @@ components:
             Apps are the apps it needs running: its plugins' for an LLM routine,
             its own for a program; a run opens them first. Absent when none.
           items:
-            $ref: '#/components/schemas/AppDependencyView'
+            $ref: '#/components/schemas/AppDependency'
           type: array
         builtinTools:
           description: BuiltinTools are the agent CLI built-in tools its runs may use.
@@ -2730,7 +2730,7 @@ components:
             Permissions are what the OS must allow it before it can work: its plugins' for an
             LLM routine, its own for a program (what declares each, and what the scheduler last found); absent when none.
           items:
-            $ref: '#/components/schemas/PermissionNeed'
+            $ref: '#/components/schemas/PermissionDependency'
           type: array
         program:
           $ref: '#/components/schemas/ProgramInfo'
@@ -3434,9 +3434,9 @@ components:
         - done
         - status
       type: object
-    SignInNeed:
+    SignInDependency:
       additionalProperties: false
-      description: 'SignInNeed is a sign-in still needed: `auth login <name> --kind <kind>`.'
+      description: 'SignInDependency is a sign-in something depends on that isn''t made yet: `auth login <name> --kind <kind>`.'
       properties:
         kind:
           enum:
@@ -3622,7 +3622,7 @@ components:
             Apps are the apps it needs running: while one isn't, the hooks
             listening to it hear nothing. Absent when none.
           items:
-            $ref: '#/components/schemas/AppDependencyView'
+            $ref: '#/components/schemas/AppDependency'
           type: array
         args:
           items:
@@ -3706,7 +3706,7 @@ components:
             what the scheduler last found: it isn't started while one isn't
             granted. Absent when none.
           items:
-            $ref: '#/components/schemas/PermissionNeed'
+            $ref: '#/components/schemas/PermissionDependency'
           type: array
         remote:
           type: string
@@ -3784,7 +3784,7 @@ components:
             Apps are the apps it needs running: while one isn't, the hooks
             listening to it hear nothing. Absent when none.
           items:
-            $ref: '#/components/schemas/AppDependencyView'
+            $ref: '#/components/schemas/AppDependency'
           type: array
         args:
           items:
@@ -3868,7 +3868,7 @@ components:
             what the scheduler last found: it isn't started while one isn't
             granted. Absent when none.
           items:
-            $ref: '#/components/schemas/PermissionNeed'
+            $ref: '#/components/schemas/PermissionDependency'
           type: array
         remote:
           type: string
@@ -3973,7 +3973,7 @@ components:
             Permissions are what the OS must allow it, which trusting it covers,
             with what the scheduler last found (absent when none).
           items:
-            $ref: '#/components/schemas/PermissionNeed'
+            $ref: '#/components/schemas/PermissionDependency'
           type: array
         program:
           $ref: '#/components/schemas/ProgramInfo'
@@ -4126,7 +4126,7 @@ components:
           type: string
         needs:
           description: |-
-            Needs are the apps it needs running or holds closed (a program's, a
+            Apps are the apps it needs running or holds closed (a program's, a
             hook's or a stream's): their app templates are installed with it while
             those apps aren't installed.
           items:
@@ -4339,7 +4339,7 @@ components:
             scripts first, and opened again after its run if they were running.
             Trusting it covers them.
           items:
-            $ref: '#/components/schemas/AppDependencyView'
+            $ref: '#/components/schemas/AppDependency'
           type: array
         hook:
           description: |-
@@ -4365,7 +4365,7 @@ components:
             found (`permissions request <permission>` asks for one). Trusting
             doesn't wait for them; while one isn't granted it doesn't run.
           items:
-            $ref: '#/components/schemas/PermissionNeed'
+            $ref: '#/components/schemas/PermissionDependency'
           type: array
         program:
           $ref: '#/components/schemas/ProgramInfo'
@@ -4385,7 +4385,7 @@ components:
             <name> --kind <kind>`): its servers', its own secrets' (a program's, a
             hook's), and its stream's. Trusting doesn't wait for them.
           items:
-            $ref: '#/components/schemas/SignInNeed'
+            $ref: '#/components/schemas/SignInDependency'
           type: array
         stream:
           $ref: '#/components/schemas/StreamTrust'

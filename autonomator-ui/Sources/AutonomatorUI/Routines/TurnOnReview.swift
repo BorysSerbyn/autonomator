@@ -188,7 +188,7 @@ struct TurnOnPresenter: ViewModifier {
 }
 
 struct PermissionRows: View {
-    let permissions: [PermissionNeed]
+    let permissions: [PermissionDependency]
     @ObservedObject var granter: PermissionGranter
 
     var body: some View {
@@ -227,7 +227,7 @@ struct PermissionRows: View {
 
 struct PermissionsBanner: View {
     let name: String
-    let permissions: [PermissionNeed]
+    let permissions: [PermissionDependency]
     let granter: PermissionGranter
 
     var body: some View {
@@ -258,7 +258,7 @@ struct PermissionsBanner: View {
 }
 
 struct PermissionsCard: View {
-    let permissions: [PermissionNeed]
+    let permissions: [PermissionDependency]
     let granter: PermissionGranter
 
     var body: some View {

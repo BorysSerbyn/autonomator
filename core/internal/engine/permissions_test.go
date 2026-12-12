@@ -213,7 +213,7 @@ func TestAStreamFollowsItsPermission(t *testing.T) {
 	if !slices.Equal(reasons, []string{"on-key failed", failing + " (on-key and say-hi listen to it)"}) || s.Reasons[1].Stream != "keys" || s.Reasons[1].Routine != "" {
 		t.Fatalf("failing: %q", reasons)
 	}
-	if probs := a.Assess(x).All(); len(probs) != 1 || probs[0].Text != "its stream "+failing || probs[0].Stream != "keys" {
+	if probs := a.Assess(x).All(); len(probs) != 1 || probs[0].Text != "its stream "+failing || x.aboutStream(probs[0]) == "" {
 		t.Fatalf("the hook's problems: %+v", probs)
 	}
 

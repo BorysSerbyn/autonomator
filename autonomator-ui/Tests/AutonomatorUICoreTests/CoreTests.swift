@@ -463,8 +463,8 @@ private func reportReply(opened: Bool, logs: Bool) -> String {
         ])
 }
 
-private func permission(_ json: String) throws -> PermissionNeed {
-    try CoreJSON.decoder().decode(PermissionNeed.self, from: Data(json.utf8))
+private func permission(_ json: String) throws -> PermissionDependency {
+    try CoreJSON.decoder().decode(PermissionDependency.self, from: Data(json.utf8))
 }
 
 private let inputMonitoring = """

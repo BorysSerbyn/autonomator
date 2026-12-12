@@ -175,7 +175,7 @@
           "state",
           "by"
         ],
-        "description": "PermissionNeed is a permission something needs, what declares it, and what the scheduler last found."
+        "description": "PermissionDependency is a permission something depends on, what declares it, and what the scheduler last found."
       },
       "type": "array",
       "description": "Permissions are what the OS must allow it, which trusting it covers,\nwith what the scheduler last found (absent when none)."

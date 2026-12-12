@@ -31,7 +31,7 @@ type Template struct {
 	Params                      []routines.Param `json:"params,omitempty"`
 	Build                       *Build           `json:"build,omitempty" desc:"Build is how its executable is built when it's installed (a program's,\na hook's or a stream's that ships as source)."`
 	Stream                      string           `json:"stream,omitempty" desc:"Stream is a hook's: the stream it listens to, installed with it (from\nits template) when it isn't there."`
-	Needs                       []string         `json:"needs,omitempty" desc:"Needs are the apps it needs running or holds closed (a program's, a\nhook's or a stream's): their app templates are installed with it while\nthose apps aren't installed."`
+	Apps                        []string         `json:"needs,omitempty" desc:"Apps are the apps it needs running or holds closed (a program's, a\nhook's or a stream's): their app templates are installed with it while\nthose apps aren't installed."`
 	Version                     string           `json:"version,omitempty" desc:"Version is its version (autonomator.version, or template.yaml's\nversion), for me to read, and Changes what changed in it. Hash is its\ncontent's (Hash): what tells whether it changed since it was installed."`
 	Changes                     string           `json:"changes,omitempty"`
 	Hash                        string           `json:"hash"`

@@ -7,31 +7,31 @@ import (
 )
 
 type RoutineInfo struct {
-	Name         string           `json:"name"`
-	Kind         string           `json:"kind,omitempty"`
-	Path         string           `json:"path"`
-	Servers      []string         `json:"servers"`
-	Tools        []string         `json:"tools"`
-	Model        string           `json:"model,omitempty"`
-	Enabled      bool             `json:"enabled"`
-	ScheduleText string           `json:"scheduleText,omitempty"`
-	BuiltinTools []string         `json:"builtinTools"`
-	Folder       string           `json:"folder,omitempty"`
-	Trusted      bool             `json:"trusted"`
-	Untrusted    string           `json:"untrusted,omitempty"`
-	TurnOn       bool             `json:"turnOn,omitempty"`
-	AgentModel   string           `json:"agentModel,omitempty"`
-	Next         *time.Time       `json:"next,omitempty"`
-	LastRun      *LastRun         `json:"lastRun,omitempty"`
-	Program      *ProgramInfo     `json:"program,omitempty"`
-	Description  string           `json:"description,omitempty"`
-	Permissions  []PermissionNeed `json:"permissions,omitempty"`
-	Remote       string           `json:"remote,omitempty"`
-	RemoteState  string           `json:"remoteState,omitempty"`
-	Health       string           `json:"health,omitempty"`
-	Summary      string           `json:"summary,omitempty"`
-	Running      bool             `json:"running,omitempty"`
-	Actions      []string         `json:"actions,omitempty"`
+	Name         string                 `json:"name"`
+	Kind         string                 `json:"kind,omitempty"`
+	Path         string                 `json:"path"`
+	Servers      []string               `json:"servers"`
+	Tools        []string               `json:"tools"`
+	Model        string                 `json:"model,omitempty"`
+	Enabled      bool                   `json:"enabled"`
+	ScheduleText string                 `json:"scheduleText,omitempty"`
+	BuiltinTools []string               `json:"builtinTools"`
+	Folder       string                 `json:"folder,omitempty"`
+	Trusted      bool                   `json:"trusted"`
+	Untrusted    string                 `json:"untrusted,omitempty"`
+	TurnOn       bool                   `json:"turnOn,omitempty"`
+	AgentModel   string                 `json:"agentModel,omitempty"`
+	Next         *time.Time             `json:"next,omitempty"`
+	LastRun      *LastRun               `json:"lastRun,omitempty"`
+	Program      *ProgramInfo           `json:"program,omitempty"`
+	Description  string                 `json:"description,omitempty"`
+	Permissions  []PermissionDependency `json:"permissions,omitempty"`
+	Remote       string                 `json:"remote,omitempty"`
+	RemoteState  string                 `json:"remoteState,omitempty"`
+	Health       string                 `json:"health,omitempty"`
+	Summary      string                 `json:"summary,omitempty"`
+	Running      bool                   `json:"running,omitempty"`
+	Actions      []string               `json:"actions,omitempty"`
 	Occurrences
 }
 

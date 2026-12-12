@@ -47,7 +47,7 @@ func (c CLI) SignIn(server string, kind ...string) error {
 	return err
 }
 
-type SignInNeed struct {
+type SignInDependency struct {
 	Name string `json:"name"`
 	Kind string `json:"kind"`
 }
@@ -156,24 +156,24 @@ type Setting struct {
 }
 
 type TrustOutput struct {
-	Routine     string           `json:"routine"`
-	Surface     Surface          `json:"surface"`
-	Program     *ProgramInfo     `json:"program,omitempty"`
-	Changes     []string         `json:"changes"`
-	Trusted     bool             `json:"trusted"`
-	Tools       []CheckedTool    `json:"tools,omitempty"`
-	ToolsError  string           `json:"toolsError,omitempty"`
-	Hook        bool             `json:"hook,omitempty"`
-	Trigger     *Trigger         `json:"trigger,omitempty"`
-	Stream      *StreamTrust     `json:"stream,omitempty"`
-	Also        []string         `json:"also,omitempty"`
-	AlsoApps    []AppTrust       `json:"alsoApps,omitempty"`
-	Warnings    []string         `json:"warnings,omitempty"`
-	SignIns     []SignInNeed     `json:"signIns,omitempty"`
-	Permissions []PermissionNeed `json:"permissions,omitempty"`
+	Routine     string                 `json:"routine"`
+	Surface     Surface                `json:"surface"`
+	Program     *ProgramInfo           `json:"program,omitempty"`
+	Changes     []string               `json:"changes"`
+	Trusted     bool                   `json:"trusted"`
+	Tools       []CheckedTool          `json:"tools,omitempty"`
+	ToolsError  string                 `json:"toolsError,omitempty"`
+	Hook        bool                   `json:"hook,omitempty"`
+	Trigger     *Trigger               `json:"trigger,omitempty"`
+	Stream      *StreamTrust           `json:"stream,omitempty"`
+	Also        []string               `json:"also,omitempty"`
+	AlsoApps    []AppTrust             `json:"alsoApps,omitempty"`
+	Warnings    []string               `json:"warnings,omitempty"`
+	SignIns     []SignInDependency     `json:"signIns,omitempty"`
+	Permissions []PermissionDependency `json:"permissions,omitempty"`
 }
 
-type PermissionNeed struct {
+type PermissionDependency struct {
 	Permission  string   `json:"permission"`
 	Label       string   `json:"label"`
 	State       string   `json:"state"`

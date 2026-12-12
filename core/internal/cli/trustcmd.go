@@ -123,7 +123,7 @@ func showTrust(cmd *cobra.Command, a *engine.App, x *engine.Hook, r *engine.Trus
 	describePermissions(cmd.OutOrStdout(), out.Permissions)
 }
 
-func describeHolds(w io.Writer, held []engine.AppDependencyView) {
+func describeHolds(w io.Writer, held []engine.AppDependency) {
 	if len(held) == 0 {
 		return
 	}
@@ -144,7 +144,7 @@ func describeHolds(w io.Writer, held []engine.AppDependencyView) {
 	_ = tw.Flush()
 }
 
-func describePermissions(w io.Writer, needs []engine.PermissionNeed) {
+func describePermissions(w io.Writer, needs []engine.PermissionDependency) {
 	if len(needs) == 0 {
 		return
 	}

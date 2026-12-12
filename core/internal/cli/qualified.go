@@ -227,7 +227,7 @@ func (o origin) names(names []string) {
 	}
 }
 
-func (o origin) needs(needs []engine.PermissionNeed) {
+func (o origin) needs(needs []engine.PermissionDependency) {
 	for _, n := range needs {
 		for i := range n.By {
 			if n.By[i].Kind != "plugin" {

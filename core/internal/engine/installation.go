@@ -36,6 +36,7 @@ type Installation interface {
 	file
 	approval(a *App) (trust.Approval, error)
 	Dependencies(a *App) Dependencies
+	View() DependentView
 	secrets() []programs.Secret
 }
 
@@ -68,6 +69,8 @@ func subjectNamed(l Layout, name string) (subject, bool) {
 	}
 	return subject{name: name, kind: KindLLM}, false
 }
+
+func viewOf(x Installation) DependentView { return DependentView{Kind: x.Store().Noun, Name: x.Name()} }
 
 type Kind string
 

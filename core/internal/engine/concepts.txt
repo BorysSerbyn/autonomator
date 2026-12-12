@@ -3,8 +3,9 @@ installations: installation.go add.go settingsfile.go
 dependencies: dependency.go
 hooks: hook.go runconfig.go trigger.go llm.go program.go readiness.go
 streams: stream.go
-external apps: externalapp.go formerprocess.go
-app needs: appneeds.go
+plugins: plugin.go
+external apps: externalapp.go formerprocess.go holds.go
+program dependencies: programdependencies.go
 daemon: daemon.go wake.go pipeline.go daemonpermissions.go daemonstop_*.go
 runs: run.go turn.go
 gaps: gaps.go catchup.go
@@ -12,7 +13,6 @@ trust: trust.go
 permissions: permissions.go
 sign-ins: signin.go
 apps: apps.go
-holds: holds.go
 setup: setup.go setupnotification.go
 templates: templates.go templateupdates.go namespace.go
 notifications: rednotifications.go runnotifications.go keepnotifications.go

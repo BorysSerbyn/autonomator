@@ -4,6 +4,8 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"io"
+	"os"
 	"slices"
 	"strings"
 	"time"
@@ -29,6 +31,7 @@ func (x *appInstallation) Settings() []settings.Setting   { return nil }
 func (x *appInstallation) Store() *Store                  { return externalAppStore }
 func (x *appInstallation) secrets() []programs.Secret     { return nil }
 func (x *appInstallation) Dependencies(*App) Dependencies { return nil }
+func (x *appInstallation) View() DependentView            { return viewOf(x) }
 
 func (x *appInstallation) approval(*App) (trust.Approval, error) {
 	sums := map[string]string{}
@@ -260,4 +263,65 @@ func appProblem(what, name string, state appState, why string) *problem.Problem 
 		p.Fix, p.Untrusted = product.Command+" apps trust "+name, name
 	}
 	return p
+}
+
+type ExternalApp struct{ name string }
+
+func (e ExternalApp) Name() string { return e.name }
+
+func (e ExternalApp) Unmet(a *App, off bool) *problem.Problem {
+	_, state, why := a.appState(e.name)
+	switch {
+	case state == appReady:
+		return nil
+	case off:
+		return appProblem("holds the app "+e.name+" closed", e.name, state, why)
+	case state == appMissing && shippedApp(e.name) != nil:
+		return nil
+	}
+	return appProblem("needs the app "+e.name, e.name, state, why)
+}
+
+func (e ExternalApp) Resolve(ctx context.Context, a *App, off bool, c claim) (func(), *os.File, error) {
+	if off {
+		return a.hold(ctx, e.name, c)
+	}
+	if err := a.installShipped(ctx, e.name); err != nil {
+		return nil, nil, err
+	}
+	release, f, err := use(ctx, a, e.name)
+	if err != nil {
+		return nil, nil, err
+	}
+	if err := a.openApp(ctx, e.name); err != nil {
+		release()
+		return nil, nil, err
+	}
+	return release, f, nil
+}
+
+func (a *App) installShipped(ctx context.Context, name string) error {
+	t := shippedApp(name)
+	if t == nil || externalAppStore.Exists(a.Layout, name) {
+		return nil
+	}
+	if _, _, err := a.InstallTemplate(ctx, TemplatePlan{Name: name, Template: *t}, nil, io.Discard); err != nil {
+		return err
+	}
+	if err := a.trustNow(name); err != nil {
+		return err
+	}
+	logf("apps: installed %s from %s", name, t.ID)
+	return nil
+}
+
+func appsIn(ns []node) (on, off []string) {
+	for app, n := range reachedOf[ExternalApp](ns) {
+		if n.Off {
+			off = append(off, app.name)
+		} else {
+			on = append(on, app.name)
+		}
+	}
+	return on, off
 }

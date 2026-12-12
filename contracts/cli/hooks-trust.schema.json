@@ -456,7 +456,7 @@
           "name",
           "kind"
         ],
-        "description": "SignInNeed is a sign-in still needed: `auth login \u003cname\u003e --kind \u003ckind\u003e`."
+        "description": "SignInDependency is a sign-in something depends on that isn't made yet: `auth login \u003cname\u003e --kind \u003ckind\u003e`."
       },
       "type": "array",
       "description": "SignIns are the sign-ins it still needs before it works (`auth login\n\u003cname\u003e --kind \u003ckind\u003e`): its servers', its own secrets' (a program's, a\nhook's), and its stream's. Trusting doesn't wait for them."
@@ -485,7 +485,7 @@
           "name",
           "running"
         ],
-        "description": "AppDependencyView is an app something needs running: whether it's running, and what keeps it from opening."
+        "description": "AppDependency is an app something depends on: whether it's running, and what keeps it from opening."
       },
       "type": "array",
       "description": "Holds are the apps it holds closed while it runs: quit with their stop\nscripts first, and opened again after its run if they were running.\nTrusting it covers them."
@@ -553,7 +553,7 @@
           "state",
           "by"
         ],
-        "description": "PermissionNeed is a permission something needs, what declares it, and what the scheduler last found."
+        "description": "PermissionDependency is a permission something depends on, what declares it, and what the scheduler last found."
       },
       "type": "array",
       "description": "Permissions are what the OS must allow it before it works: an LLM\nroutine's plugins', a program's own, a hook's action's and its\nstream's, each with what declares it and what the scheduler last\nfound (`permissions request \u003cpermission\u003e` asks for one). Trusting\ndoesn't wait for them; while one isn't granted it doesn't run."

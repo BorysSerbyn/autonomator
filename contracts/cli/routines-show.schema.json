@@ -379,7 +379,7 @@
           "state",
           "by"
         ],
-        "description": "PermissionNeed is a permission something needs, what declares it, and what the scheduler last found."
+        "description": "PermissionDependency is a permission something depends on, what declares it, and what the scheduler last found."
       },
       "type": "array",
       "description": "Permissions are what the OS must allow it before it can work: its plugins' for an\nLLM routine, its own for a program (what declares each, and what the scheduler last found); absent when none."
@@ -408,7 +408,7 @@
           "name",
           "running"
         ],
-        "description": "AppDependencyView is an app something needs running: whether it's running, and what keeps it from opening."
+        "description": "AppDependency is an app something depends on: whether it's running, and what keeps it from opening."
       },
       "type": "array",
       "description": "Apps are the apps it needs running: its plugins' for an LLM routine,\nits own for a program; a run opens them first. Absent when none."

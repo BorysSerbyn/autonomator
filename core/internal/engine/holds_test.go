@@ -277,7 +277,9 @@ func TestWhatAHoldIsTrustedWith(t *testing.T) {
 	shutter := pluginapi.Plugin{Name: "shutter", Apps: []pluginapi.App{{Name: "photos", Off: true}}, InProcess: &pluginapi.InProcess{Serve: serving("shutter")}}
 	b := permApp(t, "", lens, shutter)
 	both := writePrompt(t, b, "both", "autonomator.servers: [lens, shutter]\n")
-	if !slices.ContainsFunc(b.Assess(both).Problems, func(p problem.Problem) bool { return strings.Contains(p.Text, "both needs and holds photos") }) {
+	if !slices.ContainsFunc(b.Assess(both).Problems, func(p problem.Problem) bool {
+		return strings.HasPrefix(p.Text, "its plugin lens needs photos and its plugin shutter holds it closed")
+	}) {
 		t.Fatalf("a routine whose plugins need and hold one app: %+v", b.Assess(both).Problems)
 	}
 	if err := add("holds: [photos, albums]\n"); err != nil {
@@ -291,7 +293,7 @@ func TestWhatAHoldIsTrustedWith(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if h := r.Out.Holds; len(h) != 2 || h[1].Name != "photos" || !h[1].Running || h[0].Problem != "it isn't installed" || !strings.Contains(h[0].Fix, "apps add albums") {
+	if h := r.Out.Holds; len(h) != 2 || h[0].Name != "photos" || !h[0].Running || h[1].Problem != "it isn't installed" || !strings.Contains(h[1].Fix, "apps add albums") {
 		t.Fatalf("the first review doesn't show what it holds: %+v", h)
 	}
 }

@@ -93,16 +93,34 @@ func (h *Hook) subject() subject { return subjectOf(h.Store(), h.Name(), h.Kind(
 
 func (h *Hook) key(field string) string { return h.Store().Key(h.Name(), field) }
 
-func (h *Hook) problems(a *App) []problem.Problem {
+func (h *Hook) problems(a *App, action []node) []problem.Problem {
 	ps := h.action.problems(a)
-	if p := h.action.dependencies(a).conflict(a); p != nil {
+	if p := conflictIn(action); p != nil {
 		ps = append(ps, *p)
 	}
 	return append(ps, h.trigger.problems(a, true)...)
 }
 
+func (h *Hook) View() DependentView { return viewOf(h) }
+
 func (h *Hook) Dependencies(a *App) Dependencies {
 	return append(h.action.dependencies(a), h.trigger.dependencies()...)
+}
+
+func (h *Hook) walk(a *App) (all, action []node) {
+	all = h.Dependencies(a).walk(a)
+	end := len(all)
+	for _, d := range h.trigger.dependencies() {
+		end = min(end, slices.IndexFunc(all, func(n node) bool { return n.row == d }))
+	}
+	return all, all[:end]
+}
+
+func (h *Hook) aboutStream(p problem.Problem) string {
+	if t := h.trigger.approval(); t != nil {
+		return p.About(Stream{t.Stream}.View())
+	}
+	return ""
 }
 
 func (h *Hook) approval(a *App) (trust.Approval, error) {
@@ -123,8 +141,10 @@ func (a *App) TurnOn(x *Hook, c RunConfig) TurnOn {
 	return TurnOn{Resumes: t.resumes, Ask: t.ask, Done: t.done}
 }
 
-func (a *App) NeedsTurnOn(x *Hook) bool {
-	if why, err := a.Untrusted(x); err != nil || why != "" || untrustedDependency(x.Dependencies(a).Unmet(a)) != "" {
+func (a *App) NeedsTurnOn(x *Hook) bool { return a.needsTurnOn(x, x.Dependencies(a).walk(a)) }
+
+func (a *App) needsTurnOn(x *Hook, all []node) bool {
+	if why, err := a.Untrusted(x); err != nil || why != "" || len(untrustedIn(a, all)) > 0 {
 		return true
 	}
 	c, err := a.RunConfig(x)

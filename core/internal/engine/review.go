@@ -28,9 +28,9 @@ type TrustOutput struct {
 	Also        []string                 `json:"also,omitempty" desc:"Also are what trusting it trusts too, as it depends on them and they\naren't trusted: its stream, the apps it needs or turns off (\"stream keys\",\n\"app photos\")."`
 	AlsoApps    []ExternalAppTrustOutput "json:\"alsoApps,omitempty\" desc:\"AlsoApps are the apps in Also, each as `apps trust --json` gives it:\\nthe process and the scripts (by checksum) that trusting it lets run.\""
 	Warnings    []string                 `json:"warnings,omitempty" desc:"Warnings are what to weigh before trusting it: an LLM hook with\nwrite tools acts on outside event data."`
-	SignIns     []SignInNeed             "json:\"signIns,omitempty\" desc:\"SignIns are the sign-ins it still needs before it works (`auth login\\n<name> --kind <kind>`): its servers', its own secrets' (a program's, a\\nhook's), and its stream's. Trusting doesn't wait for them.\""
-	Holds       []AppDependencyView      `json:"holds,omitempty" desc:"Holds are the apps it holds closed while it runs: quit with their stop\nscripts first, and opened again after its run if they were running.\nTrusting it covers them."`
-	Permissions []PermissionNeed         "json:\"permissions,omitempty\" desc:\"Permissions are what the OS must allow it before it works: an LLM\\nroutine's plugins', a program's own, a hook's action's and its\\nstream's, each with what declares it and what the scheduler last\\nfound (`permissions request <permission>` asks for one). Trusting\\ndoesn't wait for them; while one isn't granted it doesn't run.\""
+	SignIns     []SignInDependency       "json:\"signIns,omitempty\" desc:\"SignIns are the sign-ins it still needs before it works (`auth login\\n<name> --kind <kind>`): its servers', its own secrets' (a program's, a\\nhook's), and its stream's. Trusting doesn't wait for them.\""
+	Holds       []AppDependency          `json:"holds,omitempty" desc:"Holds are the apps it holds closed while it runs: quit with their stop\nscripts first, and opened again after its run if they were running.\nTrusting it covers them."`
+	Permissions []PermissionDependency   "json:\"permissions,omitempty\" desc:\"Permissions are what the OS must allow it before it works: an LLM\\nroutine's plugins', a program's own, a hook's action's and its\\nstream's, each with what declares it and what the scheduler last\\nfound (`permissions request <permission>` asks for one). Trusting\\ndoesn't wait for them; while one isn't granted it doesn't run.\""
 }
 
 type StreamTrust struct {
@@ -66,22 +66,17 @@ func (a *App) ReviewTrust(x *Hook) (*TrustReview, error) {
 	if err != nil {
 		return nil, err
 	}
+	all, action := x.walk(a)
+	_, held := appsIn(action)
 	r := &TrustReview{approvals: map[string]trust.Approval{}, Out: TrustOutput{Routine: x.Name(), Kind: x.Kind().Written(), Surface: trust.Surface{}.Normalized(),
 		Changes: []string{}, Hook: x.IsHook(), Trigger: approval.Trigger, On: a.labeledOn(approval.Trigger),
-		SignIns: a.SignInsNeeded(x), Permissions: a.Permissions(x), Holds: a.appDependencyViews(x.action.dependencies(a).apps(a, true))}}
+		SignIns: a.signInsIn(all), Permissions: a.permissionsIn(x, all), Holds: a.appDependencies(held)}}
 	out := &r.Out
 	if t := approval.Trigger; t != nil {
 		out.Stream = a.hookStream(t.Stream)
 	}
-	for _, d := range x.Dependencies(a).walk(a, false) {
-		p := d.Unmet(a, d.Off)
-		if p == nil || p.Untrusted == "" {
-			continue
-		}
-		if _, done := r.approvals[p.Untrusted]; done {
-			continue
-		}
-		if y, err := a.findInstallation(p.Untrusted); err == nil {
+	for _, name := range untrustedIn(a, all) {
+		if y, err := a.findInstallation(name); err == nil {
 			if ap, err := y.approval(a); err == nil {
 				r.approvals[y.Name()] = ap
 				out.Also = append(out.Also, y.Store().Noun+" "+y.Name())
@@ -169,7 +164,7 @@ func (a *App) ApplyTrust(x *Hook, r *TrustReview, resume bool) (string, error) {
 	return strings.Join(done, ". ") + ".", nil
 }
 
-func (a *App) SignInCommands(needs []SignInNeed) string {
+func (a *App) SignInCommands(needs []SignInDependency) string {
 	var cmds []string
 	for _, n := range needs {
 		cmds = append(cmds, "`"+a.signInCommand(n)+"`")

@@ -1,9 +1,9 @@
 import Combine
 import Foundation
 
-public typealias PermissionNeed = Components.Schemas.PermissionNeed
+public typealias PermissionDependency = Components.Schemas.PermissionDependency
 
-extension PermissionNeed {
+extension PermissionDependency {
     public var blocking: Bool { state == .missing || state == .not_hyphen_checked }
 
     public var shown: Bool { state != .unknown && state != .unsupported }
@@ -30,8 +30,8 @@ extension PermissionNeed {
     }
 }
 
-extension [PermissionNeed] {
-    public var blocking: [PermissionNeed] { filter(\.blocking) }
+extension [PermissionDependency] {
+    public var blocking: [PermissionDependency] { filter(\.blocking) }
 
     public var wontRunText: String? {
         let labels = blocking.map(\.label)
@@ -98,7 +98,7 @@ public final class PermissionGranter: ObservableObject {
         asked()
     }
 
-    public func saw(_ permissions: [PermissionNeed]) {
+    public func saw(_ permissions: [PermissionDependency]) {
         for need in permissions where need.state == .granted && waiting.contains(need.permission) {
             waiting.remove(need.permission)
             notes[need.permission] = nil
