@@ -2,6 +2,7 @@ package programs
 
 import (
 	"bytes"
+	"cmp"
 	"context"
 	"errors"
 	"fmt"
@@ -31,8 +32,6 @@ const DryRunFlag = "--dry-run"
 
 const OutputCap = 64 << 10
 
-const stopGrace = 5 * time.Second
-
 type Invocation struct {
 	Executable string
 	Args       []string
@@ -42,6 +41,7 @@ type Invocation struct {
 	Stdin      string
 	Stdout     io.Writer
 	Inherit    []*os.File
+	StopGrace  time.Duration
 }
 
 type Execution struct {
@@ -154,7 +154,7 @@ func Exec(ctx context.Context, inv Invocation) (*Execution, error) {
 		procgroup.Signal(cmd, false)
 		select {
 		case waitErr = <-exited:
-		case <-time.After(stopGrace):
+		case <-time.After(cmp.Or(inv.StopGrace, DefaultStopGrace)):
 			procgroup.Signal(cmd, true)
 			waitErr = <-exited
 		}

@@ -106,6 +106,7 @@ var Fields = []programs.Field{
 	{Name: "staleness", Type: "duration", Description: "How old an event may be when it would run; older ones are dropped (default 10m)."},
 	{Name: "timeout", Type: "duration", Description: "How long a run may take before it's stopped (default 20m)."},
 	{Name: "rate", Type: "int", Description: "At most this many runs an hour (default 60); far past it, it's paused."},
+	programs.StopGraceField,
 	programs.EachRunField, programs.CatchUpWindowField,
 	{Name: "secrets", Type: "list", Description: "Secrets it's given as environment variables: name, and optionally env and prompt."},
 	programs.PermissionsField, programs.NeedsField, programs.HoldsField,
@@ -133,6 +134,7 @@ type file struct {
 	Permissions []string          `yaml:"permissions"`
 	Needs       []string          `yaml:"needs"`
 	Holds       []string          `yaml:"holds"`
+	StopGrace   string            `yaml:"stop-grace"`
 }
 
 func Parse(name, path, source string) (Hook, error) {
@@ -173,7 +175,7 @@ func Parse(name, path, source string) (Hook, error) {
 	}
 	p, err := programs.Build(name, DescriptionFile, programs.Spec{
 		Description: f.Description, Executable: f.Executable, Args: f.Args, Writes: f.Writes,
-		Secrets: f.Secrets, Permissions: f.Permissions, Needs: f.Needs, Holds: f.Holds, File: vals, Source: source, Kind: programs.KindHook,
+		Secrets: f.Secrets, Permissions: f.Permissions, Needs: f.Needs, Holds: f.Holds, StopGrace: f.StopGrace, File: vals, Source: source, Kind: programs.KindHook,
 	})
 	if err != nil {
 		return Hook{}, err

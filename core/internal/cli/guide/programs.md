@@ -24,7 +24,7 @@ secrets:
 - **Notifications**: each JSON object it writes to the file named by `$%{notifyEnv}`, one a line, is one of the app's notifications about the run: `title` (required), `body`, `url` (an http or https link a click on it opens), `urgent` (breaks through focus modes) and `acknowledge` (it waits for me to acknowledge it, and the app stays red until I do; needs a `body`). E.g. `printf '%s\n' '{"title":"Review requested","url":"https://github.com/o/r/pull/7"}' >> "$%{notifyEnv}"`. At most %{notifyLimit} a run; a bad line is in the run's record and doesn't fail it; a dry run notifies nothing, saying what it would have
 - **Output**: stdout and stderr go to the run's log and history, the first and last %{outputHalf} KiB when there's more
 - **Permissions**: what the OS must allow it (`permissions`: one of those `%{command} guide plugins` lists, e.g. `screen-recording`). Trusting it covers them; while one isn't granted it doesn't run, saying which and where it's turned on (`%{command} permissions request <permission>` asks for it)
-- Stopping it, or its timeout, ends it and everything it started
+- Stopping it, or its timeout, ends it and everything it started (SIGTERM, then SIGKILL after its `stop-grace`: 5s unless given)
 
 ## After writing it
 1. `%{command} routines create <name> --from <folder>/program.yaml`: copies it and its executable into the app; starts paused and untrusted. Only the person adds a program, never Claude

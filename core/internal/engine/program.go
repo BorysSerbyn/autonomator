@@ -124,7 +124,7 @@ func (p *program) run(ctx context.Context, a *App, rc runContext) (*RunResult, e
 	}
 	inv := programs.Invocation{
 		Executable: p.p.Executable, Args: args, Dir: rc.cfg.WorkFolder,
-		Env: programs.Environment(home, vars), Log: rc.log, Inherit: rc.inherit,
+		Env: programs.Environment(home, vars), Log: rc.log, Inherit: rc.inherit, StopGrace: p.p.StopGrace,
 	}
 	if len(rc.events) > 0 {
 		f, err := eventFile(rc.events[len(rc.events)-1])

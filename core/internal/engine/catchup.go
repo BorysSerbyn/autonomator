@@ -132,7 +132,7 @@ func (a *App) Stop(ctx context.Context, name string) (runstatus.Outcome, string,
 	if err := a.RequestStop(name, catchUp); err != nil {
 		return "", "", err
 	}
-	deadline := time.Now().Add(stopWait)
+	deadline := time.Now().Add(stopWait + a.stopGrace(name))
 	for stopping() {
 		if time.Now().After(deadline) {
 			return "", "", errors.New("asked the run to stop, but it hasn't ended; if its process is gone, the scheduler marks it interrupted")
@@ -150,6 +150,15 @@ func (a *App) Stop(ctx context.Context, name string) (runstatus.Outcome, string,
 		return run.Outcome, run.Reason, nil
 	}
 	return runstatus.OutcomeStopped, "", nil
+}
+
+func (a *App) stopGrace(name string) time.Duration {
+	if x, err := a.findInstallation(name); err == nil {
+		if h, ok := x.(*Hook); ok && h.action.program() != nil {
+			return h.action.program().StopGrace
+		}
+	}
+	return 0
 }
 
 func (a *App) CheckCatchUp(x *Hook) error {
