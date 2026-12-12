@@ -28,7 +28,7 @@ func setupStep(t *testing.T, cfg, step, subject string) engine.SetupStep {
 
 func TestAPISetupJSON(t *testing.T) {
 	cfg := filepath.Join(t.TempDir(), "config.yaml")
-	enginetest.Set(t, cfg, "llm.backend", "local")
+	enginetest.Set(t, cfg, "llm.backend", "api")
 	enginetest.Set(t, cfg, api.URLSetting, "localhost:11434")
 	if s := setupStep(t, cfg, engine.StepBackend, ""); s.Done || !strings.Contains(s.Status, "its URL \"localhost:11434\" isn't an http(s) URL") ||
 		!slices.ContainsFunc(s.Commands, func(c string) bool { return strings.HasPrefix(c, "autono settings set llm.api.model <model>") }) {
@@ -42,7 +42,7 @@ func TestAPISetupJSON(t *testing.T) {
 
 func TestAPISignIn(t *testing.T) {
 	cfg := filepath.Join(t.TempDir(), "config.yaml")
-	enginetest.Set(t, cfg, "llm.backend", "claude-api")
+	enginetest.Set(t, cfg, "llm.backend", "api")
 	keys := []string{api.AnthropicKey, api.LocalKey}
 	forget := func() {
 		for _, k := range keys {
@@ -54,12 +54,14 @@ func TestAPISignIn(t *testing.T) {
 	if s := setupStep(t, cfg, engine.StepBackend, ""); s.Done || s.SignIn != "api" {
 		t.Errorf("no key: %+v", s)
 	}
-	for name, key := range map[string]string{"api": api.AnthropicKey, "anthropic": api.AnthropicKey, "local": api.LocalKey, "openai-compat": api.LocalKey} {
-		if out, err := cliIn(t, cfg, "sk-"+name+"\n", "auth", "login", name); err != nil || strings.Contains(out, "sk-"+name) {
+	for _, on := range []struct{ url, key string }{{api.AnthropicURL, api.AnthropicKey}, {settings.OllamaURL, api.LocalKey}} {
+		url, key := on.url, on.key
+		enginetest.Set(t, cfg, api.URLSetting, url)
+		if out, err := cliIn(t, cfg, "sk-"+key+"\n", "auth", "login", "api"); err != nil || strings.Contains(out, "sk-"+key) {
 			t.Fatalf("%v\n%s", err, out)
 		}
-		if got, _ := testSecrets.Get(key); got != "sk-"+name {
-			t.Errorf("auth login %s stored %q under %s", name, got, key)
+		if got, _ := testSecrets.Get(key); got != "sk-"+key {
+			t.Errorf("auth login api on %q stored %q under %s", url, got, key)
 		}
 	}
 	if s := setupStep(t, cfg, engine.StepBackend, ""); !s.Done {
@@ -68,12 +70,12 @@ func TestAPISignIn(t *testing.T) {
 	if out, _ := cli(t, cfg, "auth", "status"); !strings.Contains(out, "api") || strings.Contains(out, "sk-") {
 		t.Errorf("auth status:\n%s", out)
 	}
-	mustCLI(t, cfg, "auth", "logout", "local")
+	mustCLI(t, cfg, "auth", "logout", "api")
 	if _, err := testSecrets.Get(api.LocalKey); err == nil {
-		t.Error("logout local kept its key")
+		t.Error("logout on another API kept its key")
 	}
 	if _, err := testSecrets.Get(api.AnthropicKey); err != nil {
-		t.Error("logout local forgot Anthropic's key")
+		t.Error("logout on another API forgot Anthropic's key")
 	}
 	l, _ := net.Listen("tcp", "127.0.0.1:0")
 	down := "http://" + l.Addr().String() + "/v1"
@@ -81,7 +83,7 @@ func TestAPISignIn(t *testing.T) {
 	enginetest.Set(t, cfg, api.URLSetting, down)
 	routines := enginetest.Load(t, cfg).Layout.Routines()
 	_ = os.MkdirAll(routines, 0o700)
-	_ = os.WriteFile(filepath.Join(routines, "local.prompt"), []byte("---\nmodel: local/qwen3:8b\n---\nGo. {{> memories}}\n"), 0o600)
+	_ = os.WriteFile(filepath.Join(routines, "local.prompt"), []byte("---\nmodel: openai/qwen3:8b\n---\nGo. {{> memories}}\n"), 0o600)
 	cliFails(t, cfg, "it runs on qwen3:8b, but nothing answers at "+down, "doctor")
 }
 

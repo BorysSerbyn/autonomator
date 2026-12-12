@@ -55,7 +55,7 @@ func TestOnlyReadOnlySessionsOnTheProtocol(t *testing.T) {
 		want   any
 	}{
 		"full":     {func(h *wire.Hello) { h.ReadOnly = false }, &notReadOnly},
-		"protocol": {func(h *wire.Hello) { h.Protocol = 2 }, &incompatible},
+		"protocol": {func(h *wire.Hello) { h.Protocol = 3 }, &incompatible},
 		"windows":  {func(h *wire.Hello) { h.OS = "windows" }, &incompatible},
 	} {
 		serve := fakeserve.New()

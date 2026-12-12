@@ -59,12 +59,11 @@ type paramInput struct {
 }
 
 var descriptionFiles = map[string]string{
-	programs.DescriptionFile:      KindProgram,
-	hooks.DescriptionFile:         KindHook,
-	hooks.PromptFile:              KindHook,
-	streams.DescriptionFile:       KindStream,
-	streams.FormerDescriptionFile: KindStream,
-	apps.DescriptionFile:          KindApp,
+	programs.DescriptionFile: KindProgram,
+	hooks.DescriptionFile:    KindHook,
+	hooks.PromptFile:         KindHook,
+	streams.DescriptionFile:  KindStream,
+	apps.DescriptionFile:     KindApp,
 }
 
 func isTemplateFolder(dir string) bool {

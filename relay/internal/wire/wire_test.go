@@ -56,16 +56,6 @@ func TestTheExamplesRead(t *testing.T) {
 	}
 }
 
-func TestAHookFromACoreBeforeStreamsNamesItsStream(t *testing.T) {
-	var h Hook
-	if err := json.Unmarshal([]byte(`{"name": "open", "enabled": true, "on": {"watcher": "cal", "type": "meeting.started"}}`), &h); err != nil {
-		t.Fatal(err)
-	}
-	if h.On.Stream != "cal" || h.On.Type != "meeting.started" {
-		t.Fatalf("%+v", h.On)
-	}
-}
-
 func TestAFailedResponseSaysWhy(t *testing.T) {
 	for _, c := range []struct {
 		r    Response

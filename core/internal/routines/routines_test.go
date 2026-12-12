@@ -4,7 +4,6 @@ import (
 	"errors"
 	"os"
 	"path/filepath"
-	"slices"
 	"sort"
 	"strings"
 	"testing"
@@ -114,7 +113,6 @@ func TestParameters(t *testing.T) {
 	write("reserved", "autonomator.parameters:\n  - {name: today, type: string}\n")
 	write("badbackend", "autonomator.backends: [gpt]\n")
 	write("clionly", "autonomator.backends: [claude-code]\n")
-	write("oldname", "autonomator.backends: [claude-api, local]\n")
 	set, err := Load(dir)
 	if err != nil {
 		t.Fatal(err)
@@ -135,9 +133,6 @@ func TestParameters(t *testing.T) {
 	}
 	if !r.Supports("api") {
 		t.Error("a routine without backends doesn't support api")
-	}
-	if r, err := set.Find("oldname"); err != nil || !slices.Equal(r.Backends, []string{"api"}) || !r.Supports("api") {
-		t.Errorf("backends: [claude-api, local] isn't api: %+v %v", r.Backends, err)
 	}
 	for _, bad := range []string{"badtype", "reserved", "badbackend"} {
 		if _, err := set.Find(bad); err == nil {

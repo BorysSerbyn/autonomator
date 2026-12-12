@@ -40,7 +40,6 @@ On `api`, routines run on the model API at `llm.api.url`. Anthropic's API (`http
 - **The model**: `llm.api.model`, its name on that API (`claude-sonnet-5-5`, `gpt-5.5`, `qwen3:8b`). When set, every routine runs on it, whatever model its file names, unless that names a model for the URL's protocol (`anthropic/<model>` on Anthropic's API, `openai/<model>` on any other; a model whose name has a slash is `openai/org/model`). Empty, each routine runs on its own model, so on a server other than Anthropic's set one. Pick one that calls tools: routines need it to, and small models often don't, or call them wrong
 - **Its API key**: `autono auth login api`, kept for the URL's protocol, so an Anthropic key is never sent elsewhere. Anthropic's API needs one; others only when the server asks (hosted ones do; Ollama doesn't)
 - `autono setup` asks for the URL and, on a server other than Anthropic's, lists its models to pick from; `autono doctor` asks such a server whether it answers and has the model. Only runs on Anthropic's API have a price and a usage limit
-- **Former names** still work: the `claude-api` and `local` backends (`local` keeps its server, Ollama's URL if none was set), the `llm.local.*` and `llm.openai-compat.base-url` settings, `auth login anthropic`, `local` and `openai-compat`, and `local/<model>` and `openai-compat/<model>` models
 
 ## The plugin that ships with the app
 The app ships with no integrations; one plugin comes with it and needs no sign-in:

@@ -2,7 +2,6 @@ package wire
 
 import (
 	"bufio"
-	"cmp"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -13,7 +12,7 @@ import (
 	"unicode"
 )
 
-const Protocol = 1
+const Protocol = 2
 
 const maxMessage = 64 << 20
 
@@ -119,20 +118,6 @@ type On struct {
 	Stream string `json:"stream"`
 	Type   string `json:"type,omitempty"`
 	Label  string `json:"label,omitempty"`
-}
-
-func (o *On) UnmarshalJSON(b []byte) error {
-	type plain On
-	var v struct {
-		plain
-		Watcher string `json:"watcher"`
-	}
-	if err := json.Unmarshal(b, &v); err != nil {
-		return err
-	}
-	*o = On(v.plain)
-	o.Stream = cmp.Or(o.Stream, v.Watcher)
-	return nil
 }
 
 type Runs struct {

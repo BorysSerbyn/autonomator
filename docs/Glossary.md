@@ -11,7 +11,7 @@ The terms the code and the docs use, each defined as the code has it.
 - **Run**: carrying out an [[#^occurrence|occurrence]] with a hook's action (`App.Run`), after checking its [[#^dependency|dependencies]]; recorded with an outcome: `success`, `failed`, `skipped`, `missed`, `needs-reauth` or `stopped`. A stop request stops every run of the hook already waiting. ^run
 
 ## Where it comes from
-- **Stream**: a program that prints events, in `streams/` with a `stream.yaml`; **poll** ones are asked for what's new, **live** ones push. "Watcher" is its former name. ^stream
+- **Stream**: a program that prints events, in `streams/` with a `stream.yaml`; **poll** ones are asked for what's new, **live** ones push. ^stream
 - **External app**: software outside autono that installations depend on running or turned off (a desktop app, a daemon, a service): an `apps/` folder with `app.yaml` and the scripts that say whether it's running, open it and quit it, trusted once. ^external-app
 - **Clock**: the built-in stream that turns schedules into occurrences (`engine/internal/clock`). ^clock
 - **Event**: something a stream emitted: **observed** (printed by a stream) or **synthetic** (a time the clock computed). ^event
@@ -36,5 +36,6 @@ The terms the code and the docs use, each defined as the code has it.
 - **Installation**: anything I've installed and control: a routine, program, hook, stream or [[#^external-app|external app]] (`engine.Installation`), each kept by an `engine.Store`. ^installation
 - **LLM backend**: what runs a prompt (`llm.backend`): `claude-code`, `codex`, `api` or `none`. ^llm-backend
 - **MCP client**: connecting to MCP servers, calling their tools and OAuth sign-ins (`internal/mcp`). ^mcp-client
+- **Migration**: a one-time conversion of what an earlier version left (folders, files, records, settings, secrets) to the current names and shapes, run when the app or its settings load (`engine/migrate*.go`, counted in `migrated`); nothing else knows a former name. ^migration
 - **Plugin**: an MCP server a routine can use: one the app ships (`pluginapi.Plugin`) or one added in `mcpServers`. ^plugin
 - **Concept**: a named part of the engine's or the CLI's package, owning its files (`concepts.txt`); `make coupling` reports cycles between them. ^concept

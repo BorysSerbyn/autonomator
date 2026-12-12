@@ -35,7 +35,7 @@ func TestHookCommands(t *testing.T) {
 	prompt := hookFiles(t, "brief.prompt", "---\ndescription: Briefs me\nautonomator.on: {stream: cal, type: meeting.started}\nautonomator.outcome: {done: I have my brief, nothingToDo: []}\n"+
 		"autonomator.builtinTools: [Bash]\n---\nBrief me on {{event.data.title}}.\n", "", "")
 
-	if w := cliJSON[map[string]any](t, cfg, "streams", "add", "cal", "--from", stream); w["enabled"] != true || w["watcher"] != "cal" {
+	if w := cliJSON[map[string]any](t, cfg, "streams", "add", "cal", "--from", stream); w["enabled"] != true || w["stream"] != "cal" {
 		t.Fatalf("%+v", w)
 	}
 	if review := cliJSON[map[string]any](t, cfg, "streams", "trust", "cal", "--check"); review["trusted"] != false || review["name"] != "cal" {

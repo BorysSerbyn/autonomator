@@ -20,7 +20,7 @@ extension Components.Schemas.StreamEvent {
 extension Components.Schemas.HookView {
     public var isProgram: Bool { kind == .program }
     public var trustedWithStream: Bool { trusted && stream?.trusted == true }
-    public var trigger: Components.Schemas.On { on ?? .init(stream: "", watcher: "") }
+    public var trigger: Components.Schemas.On { on ?? .init(stream: "") }
 }
 
 public enum HookWords {

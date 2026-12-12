@@ -12,8 +12,6 @@ import (
 	"strings"
 	"time"
 
-	"github.com/BorysSerbyn/autonomator/core/internal/former"
-
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/problem"
 	"github.com/BorysSerbyn/autonomator/core/internal/llm"
 	"github.com/BorysSerbyn/autonomator/core/internal/mcp"
@@ -420,7 +418,7 @@ func withEvents(source string, occ occurrence.Actual, evs []occurrence.Observed)
 }
 
 func eventInput(e occurrence.Observed) map[string]any {
-	m := map[string]any{"id": untrustedText(e.ID), "type": e.Type, "at": e.At.Format(time.RFC3339), "stream": e.Stream, former.Stream: e.Stream}
+	m := map[string]any{"id": untrustedText(e.ID), "type": e.Type, "at": e.At.Format(time.RFC3339), "stream": e.Stream}
 	if e.Data != nil {
 		m["data"] = untrusted(e.Data)
 	} else {

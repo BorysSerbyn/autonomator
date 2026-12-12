@@ -1,0 +1,155 @@
+//go:build unix
+
+package cli
+
+import (
+	"encoding/json"
+	"os"
+	"path/filepath"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/BorysSerbyn/autonomator/core/internal/engine"
+	"github.com/BorysSerbyn/autonomator/core/internal/engine/enginetest"
+	"github.com/BorysSerbyn/autonomator/core/internal/llm/api"
+	"github.com/BorysSerbyn/autonomator/core/internal/programs"
+	"github.com/BorysSerbyn/autonomator/core/internal/settings"
+)
+
+func earlierInstall(t *testing.T) (cfg string, put func(path, body string, mode os.FileMode) string) {
+	t.Helper()
+	a, _ := enginetest.Fixture(t, nil, nil)
+	must(t, os.Remove(a.Layout.Migrated()))
+	data := a.Layout.Data()
+	return a.Layout.Config(), func(path, body string, mode os.FileMode) string {
+		t.Helper()
+		p := filepath.Join(data, path)
+		must(t, os.MkdirAll(filepath.Dir(p), 0o700))
+		must(t, os.WriteFile(p, []byte(body), mode))
+		return p
+	}
+}
+
+func TestAnInstallFromAnEarlierVersionKeepsWorking(t *testing.T) {
+	cfg, put := earlierInstall(t)
+	data := filepath.Dir(cfg)
+	streamSource := "executable: ./watch\nmode: stream\nsecrets: [{name: token}]\nevents: {meeting.started: A meeting starts}\n"
+	put("watchers/cal/watcher.yaml", streamSource, 0o600)
+	streamExe := put("watchers/cal/watch", "#!/bin/sh\ntrue\n", 0o700)
+	hookSource := "executable: ./act\nwrites: false\non:\n  watcher: cal\n  type: meeting.started\n"
+	put("hooks/open/hook.yaml", hookSource, 0o600)
+	hookExe := put("hooks/open/act", "#!/bin/sh\ncat\n", 0o700)
+	put("watcher-data/cal/seen", "kept\n", 0o600)
+	put("watcher-state.json", `{"version": 1, "watchers": {"cal": {"cursor": "c-41", "lastEventAt": "2026-12-01T09:00:00Z"}}}`, 0o600)
+	checksum := func(path string) string { return ok(programs.Checksum(path))(t) }
+	trusted, _ := json.Marshal(map[string]any{"schemaVersion": 1, "routines": map[string]any{
+		"cal": map[string]any{"watcher": map[string]any{"executable": checksum(streamExe), "description": programs.ChecksumText(streamSource),
+			"writes": false, "secrets": []string{"token"}, "events": map[string]string{"meeting.started": "A meeting starts"}},
+			"permissions": []string{}, "trustedAt": time.Now()},
+		"open": map[string]any{"program": map[string]any{"executable": checksum(hookExe), "description": programs.ChecksumText(hookSource), "writes": false},
+			"trigger": map[string]any{"watcher": "cal", "type": "meeting.started"}, "permissions": []string{}, "trustedAt": time.Now()},
+	}})
+	put("trust.json", string(trusted), 0o600)
+	put("notifications.json", `{"schemaVersion": 1, "notifications": [{"id": "n1", "at": "2026-12-01T09:00:00Z", "kind": "failure", "title": "cal is failing", "watcher": "cal"}]}`, 0o600)
+	run := put("history/open/2026-12-01T090000.json", `{"id": "open/2026-12-01T090000", "routine": "open", "trigger": "event", "startedAt": "2026-12-01T09:00:00Z",
+		"outcome": "success", "hook": true, "events": [{"id": "e1", "type": "meeting.started", "at": "2026-12-01T09:00:00Z", "watcher": "cal"}],
+		"result": {"backend": "claude-api", "costUsd": 0.5}}`, 0o600)
+	installs := put("template-installs.json", `{"schemaVersion": 1, "installs": {"cal": {"template": "personal/meetings", "kind": "watcher", "hash": "sha256:00", "installed": "sha256:00"}}}`, 0o600)
+	red := put("red.json", `["watcher:cal"]`, 0o600)
+	put("config.yaml", "settings:\n  llm.backend: local\n  llm.local.model: qwen3:8b\n  notifications.failures: false\n"+
+		"  watchers.cal.enabled: false\n  hooks.open.enabled: true\n", 0o600)
+	former := map[string]string{engine.SecretKey("watcher", "cal", "token"): "s3cret", "openai-compat-api-key": "sk-local"}
+	for k, v := range former {
+		must(t, enginetest.Secrets.Set(k, v))
+	}
+	t.Cleanup(func() {
+		for _, k := range []string{engine.SecretKey("stream", "cal", "token"), api.LocalKey} {
+			_ = enginetest.Secrets.Delete(k)
+		}
+	})
+
+	listed := cliJSON[[]engine.StreamView](t, cfg, "streams", "list")
+	if len(listed) != 1 || listed[0].Mode != "live" || listed[0].Enabled || !listed[0].Trusted || listed[0].LastEventAt == nil || !listed[0].Program.Secrets[0].Stored {
+		t.Fatalf("the stream from before: %+v", listed)
+	}
+	if hook := cliJSON[engine.HookView](t, cfg, "hooks", "show", "open"); hook.On.Stream != "cal" || !hook.Trusted || !hook.Stream.Trusted {
+		t.Fatalf("the hook from before: %+v", hook)
+	}
+	if click := cliJSON[engine.ClickOutput](t, cfg, "notifications", "open", "n1"); click.Action != "show-stream" || click.Stream != "cal" {
+		t.Fatalf("a notification from before: %+v", click)
+	}
+	for key, want := range map[string]any{"llm.backend": "api", api.URLSetting: settings.OllamaURL, api.ModelSetting: "qwen3:8b",
+		"runs.failure-notifications": false, "streams.cal.enabled": false} {
+		if got := cliJSON[settingOut](t, cfg, "settings", "get", key); got.Value != want {
+			t.Errorf("%s: %v, want %v", key, got.Value, want)
+		}
+	}
+	for k := range former {
+		if _, err := enginetest.Secrets.Get(k); err == nil {
+			t.Errorf("%s is still stored", k)
+		}
+	}
+	for k, want := range map[string]string{engine.SecretKey("stream", "cal", "token"): "s3cret", api.LocalKey: "sk-local"} {
+		if got, _ := enginetest.Secrets.Get(k); got != want {
+			t.Errorf("%s: %q, want %q", k, got, want)
+		}
+	}
+	for former, now := range map[string]string{"watchers": "streams/cal/stream.yaml", "watcher-data/cal/seen": "stream-data/cal/seen", "watcher-state.json": "stream-state.json"} {
+		if _, err := os.Stat(filepath.Join(data, former)); err == nil {
+			t.Errorf("%s is still there", former)
+		}
+		if _, err := os.Stat(filepath.Join(data, now)); err != nil {
+			t.Errorf("%s: %v", now, err)
+		}
+	}
+	for _, path := range []string{run, installs, red, filepath.Join(data, "trust.json"), filepath.Join(data, "stream-state.json"), cfg} {
+		if b, _ := os.ReadFile(path); strings.Contains(string(b), "watcher") || strings.Contains(string(b), "claude-api") || strings.Contains(string(b), "llm.local") {
+			t.Errorf("%s still has former names:\n%s", path, b)
+		}
+	}
+
+	files := map[string]string{}
+	for _, path := range []string{run, filepath.Join(data, "trust.json"), cfg, filepath.Join(data, "streams", "cal", "stream.yaml")} {
+		files[path] = string(ok(os.ReadFile(path))(t))
+	}
+	must(t, os.Remove(filepath.Join(data, "migrated")))
+	mustCLI(t, cfg, "streams", "list")
+	for path, was := range files {
+		if now := string(ok(os.ReadFile(path))(t)); now != was {
+			t.Errorf("migrating again changed %s:\n%s", path, now)
+		}
+	}
+	if got, _ := enginetest.Secrets.Get(engine.SecretKey("stream", "cal", "token")); got != "s3cret" {
+		t.Errorf("migrating again lost the stream's secret: %q", got)
+	}
+}
+
+func TestEarlierAndCurrentCopiesBothThere(t *testing.T) {
+	cfg, put := earlierInstall(t)
+	data := filepath.Dir(cfg)
+	now := time.Now()
+	at := func(path, body string, when time.Time) {
+		t.Helper()
+		must(t, os.Chtimes(put(path, body, 0o600), when, when))
+	}
+	at("stream-data/cal/seen", "new", now)
+	at("watcher-data/cal/seen", "former", now)
+	at("watcher-data/mail/seen", "former", now)
+	at("stream-state.json", `{"version": 1, "streams": {"cal": {"cursor": "c-1"}}}`, now.Add(-time.Hour))
+	at("watcher-state.json", `{"version": 1, "watchers": {"cal": {"cursor": "c-2"}}}`, now)
+	mustCLI(t, cfg, "streams", "list")
+	for path, want := range map[string]string{"stream-data/cal/seen": "new", "stream-data/mail/seen": "former", "watcher-data/cal/seen": "former"} {
+		if b, _ := os.ReadFile(filepath.Join(data, path)); string(b) != want {
+			t.Errorf("%s: %q, want %q", path, b, want)
+		}
+	}
+	if b, _ := os.ReadFile(filepath.Join(data, "stream-state.json")); !strings.Contains(string(b), "c-2") || strings.Contains(string(b), "watchers") {
+		t.Errorf("the state saved last wasn't kept as it is now: %s", b)
+	}
+}
+
+type settingOut struct {
+	Key   string `json:"key"`
+	Value any    `json:"value"`
+}

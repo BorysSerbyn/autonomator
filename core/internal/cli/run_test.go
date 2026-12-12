@@ -122,13 +122,13 @@ func (b limitBackend) Run(context.Context, llm.Job) (*llm.Output, error) { retur
 func TestUsageLimitBudget(t *testing.T) {
 	a, set := enginetest.Fixture(t, map[string]string{"r": "queue"}, nil)
 	cfg := a.Layout.Config()
-	enginetest.Set(t, cfg, "llm.backend", "claude-api")
+	enginetest.Set(t, cfg, "llm.backend", "api")
 	enginetest.Set(t, cfg, "llm.budget.window-usd", "1")
 	at := time.Now().Add(-time.Hour)
 	for i, run := range []struct {
 		backend string
 		cost    float64
-	}{{"api", 1}, {"claude-api", 0.5}, {"claude-code", 1.5}} {
+	}{{"api", 1}, {"api", 0.5}, {"claude-code", 1.5}} {
 		started := at.Add(time.Duration(i) * time.Minute)
 		_ = history.Save(a.Layout.History(), history.Entry{ID: history.RunID("r", started), Routine: "r", Origin: occurrence.Manual,
 			StartedAt: started, Outcome: runstatus.OutcomeSuccess, Result: &llm.Result{Backend: run.backend, CostUSD: run.cost}})
@@ -241,22 +241,6 @@ func TestSetupBackendStep(t *testing.T) {
 	}
 	if got := setupWith(t, cfg, "", true); strings.Contains(got, "Which backend") {
 		t.Fatalf("a backend chosen and ready was asked again:\n%s", got)
-	}
-}
-
-func TestFormerBackendNames(t *testing.T) {
-	for _, former := range []string{"claude-api", "local"} {
-		cfg := filepath.Join(t.TempDir(), "config.yaml")
-		must(t, os.WriteFile(cfg, []byte("settings:\n  llm.backend: "+former+"\n"), 0o600))
-		if out, err := cli(t, cfg, "settings", "get", "llm.backend"); err != nil || !strings.Contains(out, "api") || strings.Contains(out, former) {
-			t.Errorf("settings get: %v\n%s", err, out)
-		}
-		if b, err := enginetest.Load(t, cfg).Backend(); err != nil || b.Name() != "api" || (b.Usage() == usage.KindBudget) != (former == "claude-api") {
-			t.Errorf("%s: backend %+v %v", former, b, err)
-		}
-		if raw, _ := os.ReadFile(cfg); !strings.Contains(string(raw), "llm.backend: "+former) {
-			t.Errorf("the config was rewritten:\n%s", raw)
-		}
 	}
 }
 

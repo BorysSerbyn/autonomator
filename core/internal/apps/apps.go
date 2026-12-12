@@ -26,7 +26,6 @@ type file struct {
 	Name        string `yaml:"name"`
 	Description string `yaml:"description"`
 	Running     string `yaml:"running"`
-	Process     string `yaml:"process"`
 	Start       string `yaml:"start"`
 	Stop        string `yaml:"stop"`
 }
@@ -51,8 +50,6 @@ func Parse(name, source string) (ExternalApp, error) {
 	switch {
 	case f.Name != "" && f.Name != name:
 		return ExternalApp{}, fmt.Errorf("%s names it %q, not %q", DescriptionFile, f.Name, name)
-	case f.Process != "":
-		return ExternalApp{}, fmt.Errorf("%s: process is no longer read: name a script that says whether it's running instead (running: ./running, exiting 0 when it is)", DescriptionFile)
 	case strings.TrimSpace(f.Running) == "" || strings.TrimSpace(f.Start) == "" || strings.TrimSpace(f.Stop) == "":
 		return ExternalApp{}, fmt.Errorf("%s: running, start and stop are required (the scripts that say whether it's running, open it and quit it, relative to %s)", DescriptionFile, DescriptionFile)
 	case len(slices.Compact(slices.Sorted(slices.Values(scripts)))) < len(scripts):

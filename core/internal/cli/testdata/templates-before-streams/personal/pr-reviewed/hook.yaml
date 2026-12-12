@@ -1,7 +1,0 @@
-description: Notifies me when someone reviews one of my PRs, waiting until I acknowledge it
-executable: ./github-reviews
-args: [notify]
-writes: false
-on: {watcher: github-reviews, type: review.posted}
-staleness: 1h
-rate: 30

@@ -1,3 +1,0 @@
-version: "1.0.0"
-description: Opens the meeting that starts as its calendar's Google account; with several Chrome profiles, Finicky is advised, to route it to the right one (installs the meetings watcher with it)
-platforms: [macos]

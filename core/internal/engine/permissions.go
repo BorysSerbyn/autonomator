@@ -13,8 +13,6 @@ import (
 	"strings"
 	"time"
 
-	"github.com/BorysSerbyn/autonomator/core/internal/former"
-
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/problem"
 	"github.com/BorysSerbyn/autonomator/core/internal/permissions"
 	"github.com/BorysSerbyn/autonomator/core/internal/product"
@@ -223,11 +221,6 @@ type PermissionUse struct {
 	Name    string          `json:"name"`
 	Enabled bool            `json:"enabled" desc:"Enabled is whether it's on: a routine or a hook enabled, a stream not\npaused."`
 	By      []DependentView `json:"by" desc:"By is what declares the permission for it."`
-}
-
-func (u *PermissionUse) UnmarshalJSON(b []byte) error {
-	type plain PermissionUse
-	return former.Unmarshal(b, (*plain)(u))
 }
 
 type PermissionReport struct {

@@ -7,9 +7,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"io"
-	"maps"
 	"os"
-	"slices"
 	"sort"
 	"strings"
 	"sync"
@@ -136,61 +134,8 @@ func (s *autonomatorServer) tools() []cliTool {
 		}
 	}
 	walk(s.root)
-	out = append(out, formerTools(out)...)
 	sort.Slice(out, func(i, j int) bool { return out[i].tool.Name < out[j].tool.Name })
 	return out
-}
-
-var formerToolPrefixes = map[string]string{"streams_": "watchers_"}
-
-var formerToolArgs = map[string]string{"stream": "watcher"}
-
-func formerTools(tools []cliTool) []cliTool {
-	var out []cliTool
-	for _, t := range tools {
-		for now, former := range formerToolPrefixes {
-			if rest, ok := strings.CutPrefix(t.tool.Name, now); ok {
-				out = append(out, t.formerly(former+rest))
-			}
-		}
-	}
-	return out
-}
-
-func (t cliTool) formerly(name string) cliTool {
-	tool := *t.tool
-	tool.Name = name
-	tool.Description = "The former name of " + t.tool.Name + ". " + t.tool.Description
-	schema := maps.Clone(tool.InputSchema.(map[string]any))
-	props := maps.Clone(schema["properties"].(map[string]any))
-	required, _ := schema["required"].([]string)
-	required = slices.Clone(required)
-	t.args = slices.Clone(t.args)
-	for now, former := range formerToolArgs {
-		p, ok := props[now]
-		if !ok {
-			continue
-		}
-		delete(props, now)
-		props[former] = p
-		for i := range t.args {
-			if t.args[i].prop == now {
-				t.args[i].prop = former
-			}
-		}
-		for i := range required {
-			if required[i] == now {
-				required[i] = former
-			}
-		}
-	}
-	schema["properties"] = props
-	if required != nil {
-		schema["required"] = required
-	}
-	tool.InputSchema = schema
-	t.tool = &tool
-	return t
 }
 
 func (s *autonomatorServer) toolsFor(c *cobra.Command, key string, ov mcpOverride) []cliTool {

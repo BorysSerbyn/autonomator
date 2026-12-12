@@ -5,7 +5,6 @@ import (
 	"fmt"
 	"strings"
 
-	"github.com/BorysSerbyn/autonomator/core/internal/former"
 	"github.com/BorysSerbyn/autonomator/core/internal/runstatus"
 )
 
@@ -20,11 +19,6 @@ type Problem struct {
 type DependentView struct {
 	Kind string `json:"kind" jsonschema:"enum=plugin,enum=program,enum=hook,enum=stream"`
 	Name string `json:"name"`
-}
-
-func (v *DependentView) UnmarshalJSON(b []byte) error {
-	type plain DependentView
-	return former.Unmarshal(b, (*plain)(v))
 }
 
 func (p Problem) Err() error {

@@ -44,14 +44,8 @@ func LoadState(path string) (*State, error) {
 	if err != nil {
 		return nil, err
 	}
-	var former struct {
-		Streams map[string]*StreamState `json:"watchers"`
-	}
 	if err := json.Unmarshal(b, st); err != nil {
 		return nil, fmt.Errorf("%s: %w", path, err)
-	}
-	if len(st.Streams) == 0 && json.Unmarshal(b, &former) == nil && former.Streams != nil {
-		st.Streams = former.Streams
 	}
 	if st.Version != stateVersion {
 		return nil, fmt.Errorf("%s: unknown state version %d", path, st.Version)
@@ -63,10 +57,7 @@ func LoadState(path string) (*State, error) {
 }
 
 func (st *State) Save(path string) error {
-	return atomicfile.WriteJSON(path, struct {
-		*State
-		Former map[string]*StreamState `json:"watchers"`
-	}{st, st.Streams})
+	return atomicfile.WriteJSON(path, st)
 }
 
 func (st *State) Of(name string) *StreamState {

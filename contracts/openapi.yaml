@@ -1447,14 +1447,8 @@ components:
           type: string
         type:
           type: string
-        watcher:
-          description: |-
-            Watcher is Stream under its former name, for apps from before streams;
-            a hook's file may still give it instead of stream.
-          type: string
       required:
         - stream
-        - watcher
       type: object
     Overridden:
       additionalProperties: false
@@ -3028,12 +3022,8 @@ components:
           type: string
         stream:
           type: string
-        watcher:
-          description: Watcher is Stream under its former name, for apps from before streams.
-          type: string
       required:
         - stream
-        - watcher
         - path
       type: object
     StreamEvent:

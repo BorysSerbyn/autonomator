@@ -12,8 +12,6 @@ import (
 	"sort"
 	"time"
 
-	"github.com/BorysSerbyn/autonomator/core/internal/former"
-
 	"github.com/BorysSerbyn/autonomator/core/internal/atomicfile"
 )
 
@@ -124,21 +122,9 @@ func (d ExternalApp) changes(old ExternalApp) []string {
 }
 
 type Trigger struct {
-	Stream  string `json:"stream"`
-	Watcher string `json:"watcher" desc:"Watcher is Stream under its former name, for apps from before streams."`
-	Type    string `json:"type,omitempty"`
-	Batch   bool   `json:"batch,omitempty"`
-}
-
-func (t Trigger) MarshalJSON() ([]byte, error) {
-	type plain Trigger
-	t.Watcher = t.Stream
-	return json.Marshal(plain(t))
-}
-
-func (t *Trigger) UnmarshalJSON(b []byte) error {
-	type plain Trigger
-	return former.Unmarshal(b, (*plain)(t))
+	Stream string `json:"stream"`
+	Type   string `json:"type,omitempty"`
+	Batch  bool   `json:"batch,omitempty"`
 }
 
 func (t Trigger) changes(old Trigger) []string {
@@ -175,12 +161,10 @@ type Approval struct {
 	Program     *Program     `json:"program,omitempty"`
 	Trigger     *Trigger     `json:"trigger,omitempty"`
 	Stream      *Program     `json:"stream,omitempty"`
-	Watcher     *Program     `json:"watcher,omitempty" desc:"Watcher is Stream under its former name: written with it, so a\nversion from before streams still finds it trusted."`
 	ExternalApp *ExternalApp `json:"externalApp,omitempty"`
 }
 
 func (a Approval) Normalized() Approval {
-	a = a.current()
 	if a.Surface != nil {
 		s := a.Surface.Normalized()
 		a.Surface = &s
@@ -203,14 +187,6 @@ func (a Approval) Normalized() Approval {
 		}
 		a.Stream = &w
 	}
-	return a
-}
-
-func (a Approval) current() Approval {
-	if a.Stream == nil {
-		a.Stream = a.Watcher
-	}
-	a.Watcher = nil
 	return a
 }
 
@@ -332,10 +308,6 @@ func (st Store) Load() (f *File, ok bool, err error) {
 	if f.Routines == nil {
 		f.Routines = map[string]Record{}
 	}
-	for name, r := range f.Routines {
-		r.Approval = r.current()
-		f.Routines[name] = r
-	}
 	return f, true, nil
 }
 
@@ -376,12 +348,6 @@ func (st Store) update(fn func(*File)) error {
 }
 
 func (st Store) write(f *File) error {
-	out := *f
-	out.SchemaVersion = 1
-	out.Routines = make(map[string]Record, len(f.Routines))
-	for name, r := range f.Routines {
-		r.Watcher = r.Stream
-		out.Routines[name] = r
-	}
-	return atomicfile.WriteJSON(st.Path, out)
+	f.SchemaVersion = 1
+	return atomicfile.WriteJSON(st.Path, f)
 }

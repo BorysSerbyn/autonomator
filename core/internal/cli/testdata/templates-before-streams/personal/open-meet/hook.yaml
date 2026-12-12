@@ -1,5 +1,0 @@
-description: Opens the meeting that starts (its Meet link, or Meet) as its calendar's Google account
-executable: ./open
-writes: false
-on: {watcher: meetings, type: meeting.started}
-staleness: 2m

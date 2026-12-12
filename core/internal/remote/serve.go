@@ -143,7 +143,6 @@ func (s *Server) respond(res Response) error {
 
 func (s *Server) answer(ctx context.Context, req Request) Response {
 	res := Response{ID: req.ID, ExitCode: 1}
-	req = current(req)
 	if req.Command == WindowCommand && !s.ReadOnly {
 		out, err := s.window()
 		if err != nil {

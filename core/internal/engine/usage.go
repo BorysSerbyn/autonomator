@@ -47,7 +47,7 @@ func apiBudget(a *App, vals settings.Values, now time.Time) (usage.Report, error
 	}
 	var runs []usage.Run
 	for _, s := range list {
-		if s.Backend == "api" || s.Backend == "claude-api" {
+		if s.Backend == "api" {
 			runs = append(runs, usage.Run{StartedAt: s.StartedAt, CostUSD: s.CostUSD})
 		}
 	}

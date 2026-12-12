@@ -415,7 +415,6 @@ func parseSource(path, name string, raw []byte, hook bool) (Routine, error) {
 	if def, ok := settings.Lookup("llm.backend"); ok {
 		var named []string
 		for _, b := range backends {
-			b = def.Canonical(b)
 			if !slices.Contains(def.Enum, b) {
 				return Routine{}, fmt.Errorf("%s.backends: unknown backend %q (want %s)", Namespace, b, strings.Join(def.Enum, " or "))
 			}
@@ -671,15 +670,4 @@ func checkFrontmatter(raw []byte) error {
 		return fmt.Errorf("frontmatter isn't valid YAML: %w", err)
 	}
 	return nil
-}
-
-var formerKey = regexp.MustCompile(`(?m)^automator\.`)
-
-func Renamespaced(src string) (out string, changed bool) {
-	end := strings.Index(src, "\n---")
-	if !strings.HasPrefix(src, "---") || end < 0 {
-		return src, false
-	}
-	head := formerKey.ReplaceAllString(src[:end], Namespace+".")
-	return head + src[end:], head != src[:end]
 }

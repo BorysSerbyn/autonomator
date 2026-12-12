@@ -13,8 +13,6 @@ import (
 	"strings"
 	"time"
 
-	"github.com/BorysSerbyn/autonomator/core/internal/former"
-
 	"github.com/BorysSerbyn/autonomator/core/internal/config"
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/problem"
 	"github.com/BorysSerbyn/autonomator/core/internal/product"
@@ -77,7 +75,6 @@ func (a *App) remoteCache(name string) (RemoteCache, bool) {
 	if err != nil || json.Unmarshal(b, &c) != nil {
 		return c, false
 	}
-	former.Rename(c.Rows)
 	return c, c.State != ""
 }
 

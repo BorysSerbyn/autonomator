@@ -6,7 +6,7 @@
     "version": "6.1.0",
     "executable": "/home/me/.local/bin/autono",
     "os": "linux",
-    "protocol": 1,
+    "protocol": 2,
     "readOnly": true,
     "startedAt": "2026-12-08T14:05:00-05:00",
     "schedulerAlive": false

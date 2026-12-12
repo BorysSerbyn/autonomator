@@ -4,7 +4,6 @@ package streams
 
 import (
 	"context"
-	"encoding/json"
 	"os"
 	"path/filepath"
 	"strings"
@@ -55,9 +54,6 @@ func TestParse(t *testing.T) {
 	w, err = Parse("keys", "executable: ./w\nmode: live\npermissions: [input-monitoring]\n")
 	if err != nil || len(w.Program.Permissions) != 1 || w.Program.Permissions[0] != "input-monitoring" {
 		t.Fatalf("its permissions: %+v %v", w.Program.Permissions, err)
-	}
-	if w, err = Parse("keys", "executable: ./w\nmode: stream\n"); err != nil || w.Mode != ModeLive {
-		t.Fatalf("stream, live's former name: %+v %v", w, err)
 	}
 }
 
@@ -139,7 +135,7 @@ func TestParseLine(t *testing.T) {
 
 func TestPoll(t *testing.T) {
 	w := script(t, "executable: ./watch\nmode: poll\n", `
-echo "cursor was [$PA_CURSOR] for $PA_STREAM ($PA_WATCHER)" >&2
+echo "cursor was [$PA_CURSOR] for $PA_STREAM" >&2
 if [ "$PA_CURSOR" = "bad" ]; then echo '{"id":"x","type":"t"}'; exit 3; fi
 echo '{"id":"e1","type":"meeting.started","data":{"title":"Standup"}}'
 echo
@@ -156,7 +152,7 @@ echo '{"cursor":"after-e2"}'
 	if len(evs) != 2 || evs[0].ID != "e1" || evs[0].Stream != "cal" || evs[0].Data["title"] != "Standup" || cursor != "after-e2" {
 		t.Fatalf("%+v %q", evs, cursor)
 	}
-	if !strings.Contains(log.String(), "cursor was [start] for cal (cal)") {
+	if !strings.Contains(log.String(), "cursor was [start] for cal") {
 		t.Fatalf("its stderr: %q", log.String())
 	}
 	evs, cursor, err = Poll(context.Background(), w, invocation(t, w), "bad")
@@ -250,37 +246,5 @@ func TestStateAcrossRestarts(t *testing.T) {
 	}
 	if fresh := ws.New(nil, now.Add(SeenFor+time.Hour)); len(fresh) != 0 || len(ws.Seen) != 0 {
 		t.Fatalf("old seen IDs kept: %v", ws.Seen)
-	}
-}
-
-func TestStateReadableByVersionsBeforeStreams(t *testing.T) {
-	path := filepath.Join(t.TempDir(), "stream-state.json")
-	st, err := LoadState(path)
-	if err != nil {
-		t.Fatal(err)
-	}
-	st.Of("cal").Cursor = "c9"
-	if err := st.Save(path); err != nil {
-		t.Fatal(err)
-	}
-	b, err := os.ReadFile(path)
-	if err != nil {
-		t.Fatal(err)
-	}
-	var before struct {
-		Version  int `json:"version"`
-		Watchers map[string]struct {
-			Cursor string `json:"cursor"`
-		} `json:"watchers"`
-	}
-	if err := json.Unmarshal(b, &before); err != nil || before.Version != 1 || before.Watchers["cal"].Cursor != "c9" {
-		t.Fatalf("a version from before streams reads %+v (%v) from %s", before, err, b)
-	}
-	both := `{"version": 1, "streams": {"cal": {"cursor": "c9"}}, "watchers": {"cal": {"cursor": "c12"}}}`
-	if err := os.WriteFile(path, []byte(both), 0o600); err != nil {
-		t.Fatal(err)
-	}
-	if again, err := LoadState(path); err != nil || again.Of("cal").Cursor != "c9" {
-		t.Fatalf("streams not preferred: %+v %v", again, err)
 	}
 }

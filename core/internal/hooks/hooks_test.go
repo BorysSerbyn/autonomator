@@ -54,9 +54,6 @@ func TestParse(t *testing.T) {
 	if h, err := Parse("triage", "x.prompt", "---\nautonomator.on.stream: inbox\n---\nGo."); err != nil || h.On.Stream != "inbox" || h.On.Type != "" {
 		t.Fatalf("dotted on: %+v %v", h, err)
 	}
-	if h, err := Parse("triage", "x.prompt", "---\nautonomator.on: {watcher: inbox}\n---\nGo."); err != nil || h.On.Stream != "inbox" || h.On.Watcher != "" {
-		t.Fatalf("on by its former name: %+v %v", h.On, err)
-	}
 	if !(On{Stream: "w"}).Matches("anything") || (On{Stream: "w", Type: "a"}).Matches("b") {
 		t.Fatal("matching")
 	}
@@ -69,7 +66,6 @@ func TestParseRefuses(t *testing.T) {
 		"batch for programs": {DescriptionFile, "executable: ./act\nwrites: false\non: {stream: w}\nbatch: true\n", "batch is for an LLM hook"},
 		"prompt without on":  {"x.prompt", "---\ndescription: x\n---\nGo.", "autonomator.on is required"},
 		"prompt schedule":    {"x.prompt", "---\nautonomator.on: {stream: w}\nautonomator.schedule: \"0 9 * * *\"\n---\nGo.", "no autonomator.schedule"},
-		"two streams":        {DescriptionFile, "executable: ./act\nwrites: false\non: {stream: a, watcher: b}\n", "name two streams"},
 	} {
 		if _, err := Parse("h", c.path, c.src); err == nil || !strings.Contains(err.Error(), c.want) {
 			t.Errorf("%s: %v (want %q)", name, err, c.want)

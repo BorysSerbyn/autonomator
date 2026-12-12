@@ -121,7 +121,7 @@ func (f *fakeOpenAI) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	})
 }
 
-const compatRoutine = "---\nmodel: local/qwen3:1.7b\n---\n{{role \"system\"}}You post updates.\n{{role \"user\"}}Post today's update."
+const compatRoutine = "---\nmodel: openai/qwen3:1.7b\n---\n{{role \"system\"}}You post updates.\n{{role \"user\"}}Post today's update."
 
 func reportCall(outcome string) toolCall {
 	return toolCall{llm.OutcomeTool, map[string]any{"outcome": outcome, "reason": "posted the update"}}
@@ -176,7 +176,6 @@ func TestOpenAIProtocol(t *testing.T) {
 	for model, want := range map[string]string{
 		"anthropic/claude-sonnet-5-5": "qwen3:8b",
 		"openai/gpt-5.5":              "gpt-5.5",
-		"local/llama3.2:3b":           "llama3.2:3b",
 	} {
 		f.requests = nil
 		if err := runModel(b, model); err != nil || len(f.requests) != 1 || f.requests[0].Model != want {
