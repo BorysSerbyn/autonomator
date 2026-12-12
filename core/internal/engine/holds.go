@@ -102,27 +102,43 @@ func (a *App) reopenUnheld(ctx context.Context, name string) []string {
 	if !closed {
 		return nil
 	}
+	forget := func() {
+		if err := h.ClearRecord(); err != nil {
+			logf("apps: %s: %v", name, err)
+		}
+	}
+	if !wasRunning {
+		forget()
+		return nil
+	}
 	d, state, why := a.appState(name)
-	switch _, tried, failed := h.ReopenFailure(); {
-	case !wasRunning || state == appReady && a.appRunning(d):
-	case failed && time.Since(tried) < reopenRetry:
-		return nil
-	case state != appReady:
-		a.reopenFailed(h, name, appStateText(state, why))
-		return nil
-	default:
-		if err := a.openApp(ctx, name); err != nil {
-			a.reopenFailed(h, name, err.Error())
+	if state == appReady {
+		if running, err := a.running.Check(ctx, d); err == nil && running {
+			forget()
 			return nil
 		}
 	}
-	if err := h.ClearRecord(); err != nil {
-		logf("apps: %s: %v", name, err)
+	switch _, tried, failed := h.ReopenFailure(); {
+	case failed && time.Since(tried) < reopenRetry:
+	case state != appReady:
+		a.reopenFailed(h, name, appStateText(state, why))
+	default:
+		if err := a.openApp(ctx, name); err != nil {
+			a.reopenFailed(h, name, err.Error())
+		} else {
+			forget()
+		}
 	}
 	return nil
 }
 
 func (a *App) reopenFailed(h apps.Holds, name, why string) {
+	why = strings.TrimPrefix(why, name+": ")
+	if rest, ok := strings.CutPrefix(why, name+"'s "); ok {
+		why = "its " + rest
+	} else if rest, ok := strings.CutPrefix(why, name+" "); ok {
+		why = "it " + rest
+	}
 	logf("apps: %s was running before its holds, and isn't reopened: %s", name, why)
 	first, err := h.WriteReopenFailure(why)
 	if err != nil {
@@ -133,7 +149,7 @@ func (a *App) reopenFailed(h apps.Holds, name, why string) {
 	}
 	p := a.reopenProblem(name, why)
 	n := notifications.Notification{Kind: notifications.KindApp, Title: name + " couldn't be reopened",
-		Body: name + " " + p.Text + "."}
+		Body: problem.Capitalize(p.Text) + "."}
 	if p.Fix != "" {
 		n.Body += " Fix: " + p.Fix
 	}
@@ -184,7 +200,10 @@ func (a *App) quitApp(ctx context.Context, h apps.Holds, name string) error {
 	if err := a.appScriptsTrusted(d); err != nil {
 		return err
 	}
-	running := a.running.Check(ctx, d)
+	running, err := a.running.Check(ctx, d)
+	if err != nil {
+		return wrapApp(name, err)
+	}
 	if _, closed := h.Record(); !closed {
 		if err := h.WriteRecord(running); err != nil {
 			return err

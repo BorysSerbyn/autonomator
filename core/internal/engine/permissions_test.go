@@ -71,7 +71,7 @@ func permApp(t *testing.T, config string, plugins ...pluginapi.Plugin) *App {
 	if err := os.WriteFile(path, []byte(config), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	a, err := load(path, plugins, secrets.NewMemory())
+	a, err := Load(path, plugins, secrets.NewMemory())
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -80,7 +80,7 @@ func permApp(t *testing.T, config string, plugins ...pluginapi.Plugin) *App {
 
 func (a *App) reloaded(t *testing.T) *App {
 	t.Helper()
-	b, err := load(a.Layout.Config(), a.Plugins.List, a.Plugins.Secrets)
+	b, err := Load(a.Layout.Config(), a.Plugins.List, a.Plugins.Secrets)
 	if err != nil {
 		t.Fatal(err)
 	}

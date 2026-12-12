@@ -30,7 +30,7 @@ func TestWhatTheSchedulerSees(t *testing.T) {
 	} {
 		_ = os.WriteFile(filepath.Join(rd, name+".prompt"), []byte("---\n"+front+"---\nhi"), 0o600)
 	}
-	a, err := load(cfg, nil, secrets.NewMemory())
+	a, err := Load(cfg, nil, secrets.NewMemory())
 	if err != nil {
 		t.Fatal(err)
 	}

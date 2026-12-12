@@ -96,8 +96,8 @@ func (a *App) openApp(ctx context.Context, name string) error {
 	if err := a.appScriptsTrusted(d); err != nil {
 		return err
 	}
-	if a.running.Check(ctx, d) {
-		return nil
+	if running, err := a.running.Check(ctx, d); err != nil || running {
+		return wrapApp(name, err)
 	}
 	if err := d.RunScript(ctx, d.Start, scriptTimeout); err != nil {
 		return fmt.Errorf("%s's start script failed: %w", name, err)
@@ -125,7 +125,10 @@ func (a *App) appRunning(d apps.ExternalApp) bool {
 
 func (a *App) awaitApp(ctx context.Context, d apps.ExternalApp, running bool) bool {
 	deadline := time.Now().Add(appWait)
-	for a.running.Check(ctx, d) != running {
+	for {
+		if now, err := a.running.Check(ctx, d); err == nil && now == running {
+			return true
+		}
 		if time.Now().After(deadline) {
 			return false
 		}
@@ -135,7 +138,13 @@ func (a *App) awaitApp(ctx context.Context, d apps.ExternalApp, running bool) bo
 		case <-time.After(appPoll):
 		}
 	}
-	return true
+}
+
+func wrapApp(name string, err error) error {
+	if err == nil {
+		return nil
+	}
+	return fmt.Errorf("%s: %w", name, err)
 }
 
 func (a *App) heldBy(name string) []string { return apps.HoldsOf(a.Layout.Locks(), name).Holders() }

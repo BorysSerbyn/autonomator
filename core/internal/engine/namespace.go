@@ -56,10 +56,8 @@ func (a *App) keepingUnedited(change func() error) error {
 			unedited[name] = rec
 		}
 	}
-	if err := change(); err != nil {
-		return err
-	}
-	return a.installStore().Change(func(f *installs.File) error {
+	changed := change()
+	return errors.Join(changed, a.installStore().Change(func(f *installs.File) error {
 		for name, rec := range unedited {
 			if h, err := a.installedHash(rec.Kind, name); err == nil {
 				rec.Installed = h
@@ -67,5 +65,5 @@ func (a *App) keepingUnedited(change func() error) error {
 			}
 		}
 		return nil
-	})
+	}))
 }

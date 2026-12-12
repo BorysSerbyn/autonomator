@@ -3,54 +3,44 @@ package engine
 import (
 	"os"
 	"path/filepath"
+	"time"
 
 	"github.com/BorysSerbyn/autonomator/core/internal/apps"
 	"github.com/BorysSerbyn/autonomator/core/internal/programs"
+	"github.com/BorysSerbyn/autonomator/core/internal/trust"
 )
 
 func replaceAppProcesses(a *App) {
-	if err := a.replaceProcesses(); err != nil {
-		logf("apps: %v", err)
-	}
-}
-
-func (a *App) replaceProcesses() error {
 	entries, _ := os.ReadDir(a.Layout.Apps())
-	var dirs []string
 	for _, e := range entries {
-		if dir := filepath.Join(a.Layout.Apps(), e.Name()); e.IsDir() && apps.NamesProcess(dir) {
-			dirs = append(dirs, dir)
+		dir := filepath.Join(a.Layout.Apps(), e.Name())
+		if !e.IsDir() || !apps.NamesProcess(dir) {
+			continue
 		}
-	}
-	if len(dirs) == 0 {
-		return nil
-	}
-	return a.keepingUnedited(func() error {
-		for _, dir := range dirs {
+		err := a.keepingUnedited(func() error {
 			former, err := apps.ReplaceProcess(dir)
 			if err != nil || former == "" {
 				return err
 			}
 			logf("apps: %s: its process is a running script now", dir)
-			if err := a.carryTrust(dir, former); err != nil {
-				return err
-			}
+			return a.carryTrust(e.Name(), former)
+		})
+		if err != nil {
+			logf("apps: %s: %v", dir, err)
 		}
-		return nil
-	})
+	}
 }
 
-func (a *App) carryTrust(dir, former string) error {
-	d, err := apps.In(a.Layout.Apps()).Read(dir)
+func (a *App) carryTrust(name, former string) error {
+	d, err := a.FindExternalApp(name)
 	if err != nil {
 		return err
 	}
-	rec, ok, err := a.trustedRecord(d.Name)
+	rec, ok, err := a.trustedRecord(name)
 	if err != nil || !ok || rec.ExternalApp == nil {
 		return err
 	}
-	x := ExternalAppInstallation(d)
-	ap, err := x.approval(a)
+	ap, err := ExternalAppInstallation(d).approval(a)
 	if err != nil {
 		return err
 	}
@@ -58,5 +48,5 @@ func (a *App) carryTrust(dir, former string) error {
 	if was.Start != now.Start || was.Stop != now.Stop || was.Description != programs.ChecksumText(former) {
 		return nil
 	}
-	return a.Trust(x)
+	return a.trustStore().Trust(map[string]trust.Approval{name: ap}, time.Now())
 }

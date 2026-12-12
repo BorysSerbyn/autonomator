@@ -2,6 +2,7 @@ package apps
 
 import (
 	"context"
+	"fmt"
 	"os"
 	"sync"
 	"time"
@@ -10,8 +11,9 @@ import (
 )
 
 const (
-	runningTimeout = 10 * time.Second
-	runningFresh   = 5 * time.Second
+	runningTimeout   = 10 * time.Second
+	runningStopGrace = 100 * time.Millisecond
+	runningFresh     = 5 * time.Second
 )
 
 type RunningChecks struct {
@@ -31,27 +33,38 @@ func (c *RunningChecks) Recent(d ExternalApp) bool {
 	if ok && time.Since(seen.at) < runningFresh {
 		return seen.running
 	}
-	return c.Check(context.Background(), d)
+	running, _ := c.Check(context.Background(), d)
+	return running
 }
 
-func (c *RunningChecks) Check(ctx context.Context, d ExternalApp) bool {
-	running := d.RunScript(ctx, d.Running, runningTimeout) == nil
+func (c *RunningChecks) Check(ctx context.Context, d ExternalApp) (bool, error) {
+	sctx, cancel := context.WithTimeout(ctx, runningTimeout)
+	defer cancel()
+	res, err := d.exec(sctx, d.Running, runningStopGrace)
+	running := err == nil
+	if !running && (sctx.Err() != nil || res == nil || res.ExitCode <= 0) {
+		return false, fmt.Errorf("its running script didn't answer: %w", err)
+	}
 	c.mu.Lock()
 	defer c.mu.Unlock()
 	if c.seen == nil {
 		c.seen = map[string]runningCheck{}
 	}
 	c.seen[d.Name] = runningCheck{running, time.Now()}
-	return running
+	return running, nil
 }
 
 func (d ExternalApp) RunScript(ctx context.Context, script string, timeout time.Duration) error {
-	home, err := os.UserHomeDir()
-	if err != nil {
-		return err
-	}
 	sctx, cancel := context.WithTimeout(ctx, timeout)
 	defer cancel()
-	_, err = programs.Exec(sctx, programs.Invocation{Executable: script, Dir: d.Dir, Env: programs.Environment(home, nil)})
+	_, err := d.exec(sctx, script, 0)
 	return err
+}
+
+func (d ExternalApp) exec(ctx context.Context, script string, grace time.Duration) (*programs.Execution, error) {
+	home, err := os.UserHomeDir()
+	if err != nil {
+		return nil, err
+	}
+	return programs.Exec(ctx, programs.Invocation{Executable: script, Dir: d.Dir, Env: programs.Environment(home, nil), StopGrace: grace})
 }

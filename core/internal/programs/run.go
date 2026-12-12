@@ -32,6 +32,15 @@ const DryRunFlag = "--dry-run"
 
 const OutputCap = 64 << 10
 
+var running sync.Map
+
+func KillRunning() {
+	running.Range(func(cmd, _ any) bool {
+		procgroup.Signal(cmd.(*exec.Cmd), true)
+		return true
+	})
+}
+
 type Invocation struct {
 	Executable string
 	Args       []string
@@ -143,6 +152,8 @@ func Exec(ctx context.Context, inv Invocation) (*Execution, error) {
 		}
 		return nil, fmt.Errorf("couldn't start it: %w", startErr)
 	}
+	running.Store(cmd, struct{}{})
+	defer running.Delete(cmd)
 	exited := make(chan error, 1)
 	go func() { exited <- cmd.Wait() }()
 	var waitErr error

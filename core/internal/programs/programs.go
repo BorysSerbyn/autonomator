@@ -236,7 +236,7 @@ func stopGrace(file, s string) (time.Duration, error) {
 	}
 	d, err := time.ParseDuration(s)
 	if err != nil || d <= 0 || d > MaxStopGrace {
-		return 0, fmt.Errorf("%s: stop-grace %q: a duration up to %s, like 30s", file, s, MaxStopGrace)
+		return 0, fmt.Errorf("%s: stop-grace %q: a duration up to 10m, like 30s", file, s)
 	}
 	return d, nil
 }
