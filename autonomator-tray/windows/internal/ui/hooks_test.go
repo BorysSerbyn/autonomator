@@ -157,7 +157,8 @@ func TestTurningOnAHookAndItsStream(t *testing.T) {
 	c = review(t, h.turnOn)
 	mustShow(t, c, "Turn on brief", "Briefs me. It runs when A meeting starts (from cal).", "Before you turn it on",
 		"it can write (Bash) and acts on outside event data", "cal needs signing in",
-		"It can be turned on now; it works once signed in.", "Its stream, cal, is trusted with it")
+		"It can be turned on now; it works once signed in.", "Its stream, cal, is trusted with it",
+		"Its app, zoom, is trusted with it: its scripts start and stop zoom.us.")
 	test.Tap(button(t, c, "Sign In…"))
 	f.mustHaveRun(t, "auth login cal --browser --kind stream")
 	if f.count("hooks trust brief --check --json") != 2 {
@@ -165,7 +166,8 @@ func TestTurningOnAHookAndItsStream(t *testing.T) {
 	}
 	test.Tap(rowOf(t, review(t, h.turnOn), "Details"))
 	mustShow(t, review(t, h.turnOn), "Built-in tools", "Bash", "Its stream, cal", "Watches", "My calendar",
-		"/home/me/.config/acme/streams/cal/watch", "cal-token")
+		"/home/me/.config/acme/streams/cal/watch", "cal-token", "Its app, zoom", "/home/me/.config/acme/apps/zoom/start",
+		"SHA-256 5d41402abc4b…", "/home/me/.config/acme/apps/zoom/stop", "SHA-256 7d793037a076…")
 	f.answer(t, "hooks show brief --json", turnedOn(t, "hook-brief.json"))
 	test.Tap(button(t, review(t, h.turnOn), "Trust and Turn On"))
 	f.mustHaveRun(t, "hooks trust brief --yes --resume --json")

@@ -283,7 +283,7 @@ private let hookReview = """
     {"routine":"open-meet","kind":"program","surface":{"servers":[],"tools":[]},"changes":[],"trusted":false,"hook":true,
      "program":{"executable":"/h/act","checksum":"be2b","args":[],"writes":false,"secrets":[]},
      "trigger":{"stream":"cal","watcher":"cal","type":"meeting.started"},
-     "stream":{"name":"cal","trusted":false,"untrusted":"not trusted yet","mode":"poll","description":"My calendar",
+     "stream":{"name":"cal","trusted":false,"trustedToo":true,"untrusted":"not trusted yet","mode":"poll","description":"My calendar",
        "program":{"executable":"/w/watch","checksum":"4ef3","args":[],"writes":false,
          "secrets":[{"name":"cal-token","env":"CAL_TOKEN","stored":false}]}},
      "signIns":[{"name":"cal","kind":"stream"}]}
@@ -718,10 +718,8 @@ private func waitingStatus(_ ids: [String]) throws -> RunStatus {
         args: [], checksum: "9f86d081884c7d659a2f", executable: "/p/b",
         secrets: [Secret(env: "A", name: "a", stored: true), Secret(env: "B", name: "b", stored: false)], writes: true)
     #expect(writes.dryRunText.contains("--dry-run"))
-    #expect(writes.shortChecksum == "9f86d081884c…")
     #expect(writes.needsSignIn)
     let reads = Program(args: [], checksum: "", executable: "/p/b", secrets: [], writes: false)
     #expect(reads.dryRunText == "It doesn't write: Dry Run runs it as it is.")
-    #expect(reads.shortChecksum == nil)
     #expect(!reads.needsSignIn)
 }

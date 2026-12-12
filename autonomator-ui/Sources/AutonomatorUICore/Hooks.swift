@@ -173,15 +173,14 @@ extension CLI {
 }
 
 extension Components.Schemas.TrustOutput {
-    public var needsTrust: Bool { !trusted || streamToTrust != nil }
+    public var needsTrust: Bool { !trusted || !(also ?? []).isEmpty }
 
     public var streamToTrust: Components.Schemas.StreamTrust? {
-        guard let stream, !stream.trusted, stream.program != nil else { return nil }
-        return stream
+        stream?.trustedToo == true ? stream : nil
     }
 
     public var missingStream: Components.Schemas.StreamTrust? {
-        guard let stream, !stream.trusted, stream.program == nil else { return nil }
+        guard let stream, !stream.trusted, stream.trustedToo != true else { return nil }
         return stream
     }
 
