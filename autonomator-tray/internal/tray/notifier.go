@@ -4,12 +4,13 @@ import (
 	"sync"
 
 	"github.com/BorysSerbyn/autonomator/autonomator-tray/internal/cli"
+	"github.com/BorysSerbyn/autonomator/autonomator-tray/internal/contract"
 )
 
 type Notifier struct {
 	cli   cli.CLI
 	desk  *Desk
-	show  func(cli.ClickOutput)
+	show  func(contract.ClickOutput)
 	alert func(title, text string)
 
 	mu     sync.Mutex
@@ -18,7 +19,7 @@ type Notifier struct {
 	asked  sync.WaitGroup
 }
 
-func NewNotifier(c cli.CLI, desk *Desk, show func(cli.ClickOutput), alert func(title, text string)) *Notifier {
+func NewNotifier(c cli.CLI, desk *Desk, show func(contract.ClickOutput), alert func(title, text string)) *Notifier {
 	return &Notifier{cli: c, desk: desk, show: show, alert: alert, posted: map[string]bool{}}
 }
 
@@ -42,7 +43,7 @@ func (n *Notifier) deliver() {
 	pending, err := n.cli.PendingNotifications()
 	n.mu.Lock()
 	n.asking = false
-	var fresh []cli.Notification
+	var fresh []contract.ListedNotification
 	if err == nil {
 		still := map[string]bool{}
 		for _, note := range pending {
@@ -64,7 +65,7 @@ func (n *Notifier) deliver() {
 	var delivered []string
 	for _, note := range fresh {
 		id := note.ID
-		posted := Note{Summary: note.DisplayTitle(), Body: note.Body, Actions: []string{"default", "Open"}, Urgent: note.Urgent}
+		posted := Note{Summary: cli.DisplayTitle(note), Body: note.Body, Actions: []string{"default", "Open"}, Urgent: note.Urgent}
 		if note.Waiting {
 			posted.Actions = append(posted.Actions, "acknowledge", "Acknowledge")
 			posted.Persistent = true

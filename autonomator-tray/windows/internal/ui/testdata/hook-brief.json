@@ -4,4 +4,4 @@
  "source": "---\nautonomator.on: {stream: cal, type: meeting.started}\n---\nBrief me on {{event.data.title}}.\n",
  "stream": {"name": "cal", "path": "/home/me/.config/acme/streams/cal/stream.yaml", "mode": "poll", "interval": "30s",
   "program": {"executable": "/home/me/.config/acme/streams/cal/watch", "args": [], "writes": false, "secrets": []}, "enabled": true,
-  "trusted": false, "untrusted": "not trusted yet", "hooks": ["brief"]}}
+  "trusted": false, "untrusted": "not trusted yet", "hooks": ["brief"]}, "servers": [], "tools": [], "effort": "", "session": ""}

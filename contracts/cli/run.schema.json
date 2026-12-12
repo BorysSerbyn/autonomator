@@ -1,90 +1,168 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "run.schema.json",
+  "$defs": {
+    "Call": {
+      "properties": {
+        "tool": {
+          "type": "string",
+          "description": "Tool is the routine's name for it (server/tool when it names the\nserver); report_outcome for the routine's report."
+        },
+        "server": {
+          "type": "string",
+          "description": "Server is the server offering it (absent in records from before\nthey said, and for report_outcome)."
+        },
+        "args": {
+          "type": "object"
+        },
+        "write": {
+          "type": "boolean",
+          "description": "Write is whether the tool can change things (not read-only): such\ncalls are intercepted in dry runs, and are also listed in Writes."
+        },
+        "at": {
+          "type": "string",
+          "format": "date-time",
+          "description": "At is when it was made (absent in records from before it was kept)."
+        },
+        "result": {
+          "type": "string",
+          "description": "Result is what the tool returned (its text; other content as a\nplaceholder), clipped (Truncated) past CallResultCap, or past what's\nleft of RunResultCap; absent when it failed or returned nothing."
+        },
+        "error": {
+          "type": "string",
+          "description": "Error is the tool's error, when the call failed."
+        },
+        "truncated": {
+          "type": "boolean",
+          "description": "Truncated says Result (or Error) was clipped; ResultSize is then its\nsize in bytes before it was."
+        },
+        "resultSize": {
+          "type": "integer"
+        },
+        "intercepted": {
+          "type": "boolean",
+          "description": "Intercepted is a write a dry run didn't make (it counts as done)."
+        }
+      },
+      "additionalProperties": false,
+      "type": "object",
+      "required": [
+        "tool",
+        "args",
+        "write"
+      ],
+      "description": "Call is one tool call a run made."
+    },
+    "Execution": {
+      "properties": {
+        "exitCode": {
+          "type": "integer",
+          "description": "ExitCode is the code it exited with (-1 when it was killed)."
+        },
+        "summary": {
+          "type": "string",
+          "description": "Summary is the line it wrote to $PA_RESULT, if it wrote one."
+        },
+        "output": {
+          "type": "string",
+          "description": "Output is what it printed (stdout and stderr): all of it, or its first\nand last 32 KiB with what was left out marked between them."
+        },
+        "outputTruncated": {
+          "type": "boolean",
+          "description": "OutputTruncated is true when it printed more than Output holds."
+        },
+        "dryRun": {
+          "type": "boolean"
+        },
+        "checksum": {
+          "type": "string",
+          "description": "Checksum is the SHA-256 of the executable that ran."
+        },
+        "notified": {
+          "items": {
+            "type": "string"
+          },
+          "type": "array",
+          "description": "Notified are the titles of the notifications it asked for and the app\nrecorded (\"would notify: \u003ctitle\u003e\" on a dry run, which records none)."
+        },
+        "notifyProblems": {
+          "items": {
+            "type": "string"
+          },
+          "type": "array",
+          "description": "NotifyProblems are what was wrong with what it wrote to $PA_NOTIFY\n(a line that isn't a valid notification, those past the limit): none\nof them fails the run."
+        }
+      },
+      "additionalProperties": false,
+      "type": "object",
+      "required": [
+        "exitCode",
+        "dryRun"
+      ],
+      "description": "Execution is how a program's run went: the program's section of its run's record."
+    },
+    "StartOutput": {
+      "properties": {
+        "routine": {
+          "type": "string"
+        },
+        "dryRun": {
+          "type": "boolean"
+        },
+        "log": {
+          "type": "string",
+          "description": "Log is where the run's output goes; its outcome is in run status and\nthe run history, as for any run."
+        }
+      },
+      "additionalProperties": false,
+      "type": "object",
+      "required": [
+        "routine",
+        "dryRun",
+        "log"
+      ],
+      "description": "StartOutput is `start --json`: a run started in the background."
+    },
+    "Write": {
+      "properties": {
+        "tool": {
+          "type": "string",
+          "description": "Tool is the routine's name for it (server/tool when it names the server)."
+        },
+        "server": {
+          "type": "string",
+          "description": "Server is the server offering it (absent in records from before\nthey said)."
+        },
+        "args": {
+          "type": "object"
+        },
+        "error": {
+          "type": "string",
+          "description": "Error is the tool's error, when the call failed."
+        }
+      },
+      "additionalProperties": false,
+      "type": "object",
+      "required": [
+        "tool",
+        "args"
+      ],
+      "description": "Write is a side-effecting tool call (intercepted in dry-run)."
+    }
+  },
   "properties": {
     "text": {
       "type": "string"
     },
     "writes": {
       "items": {
-        "properties": {
-          "tool": {
-            "type": "string",
-            "description": "Tool is the routine's name for it (server/tool when it names the server)."
-          },
-          "server": {
-            "type": "string",
-            "description": "Server is the server offering it (absent in records from before\nthey said)."
-          },
-          "args": {
-            "type": "object"
-          },
-          "error": {
-            "type": "string",
-            "description": "Error is the tool's error, when the call failed."
-          }
-        },
-        "additionalProperties": false,
-        "type": "object",
-        "required": [
-          "tool",
-          "args"
-        ],
-        "description": "Write is a side-effecting tool call (intercepted in dry-run)."
+        "$ref": "#/$defs/Write"
       },
       "type": "array"
     },
     "calls": {
       "items": {
-        "properties": {
-          "tool": {
-            "type": "string",
-            "description": "Tool is the routine's name for it (server/tool when it names the\nserver); report_outcome for the routine's report."
-          },
-          "server": {
-            "type": "string",
-            "description": "Server is the server offering it (absent in records from before\nthey said, and for report_outcome)."
-          },
-          "args": {
-            "type": "object"
-          },
-          "write": {
-            "type": "boolean",
-            "description": "Write is whether the tool can change things (not read-only): such\ncalls are intercepted in dry runs, and are also listed in Writes."
-          },
-          "at": {
-            "type": "string",
-            "format": "date-time",
-            "description": "At is when it was made (absent in records from before it was kept)."
-          },
-          "result": {
-            "type": "string",
-            "description": "Result is what the tool returned (its text; other content as a\nplaceholder), clipped (Truncated) past CallResultCap, or past what's\nleft of RunResultCap; absent when it failed or returned nothing."
-          },
-          "error": {
-            "type": "string",
-            "description": "Error is the tool's error, when the call failed."
-          },
-          "truncated": {
-            "type": "boolean",
-            "description": "Truncated says Result (or Error) was clipped; ResultSize is then its\nsize in bytes before it was."
-          },
-          "resultSize": {
-            "type": "integer"
-          },
-          "intercepted": {
-            "type": "boolean",
-            "description": "Intercepted is a write a dry run didn't make (it counts as done)."
-          }
-        },
-        "additionalProperties": false,
-        "type": "object",
-        "required": [
-          "tool",
-          "args",
-          "write"
-        ],
-        "description": "Call is one tool call a run made."
+        "$ref": "#/$defs/Call"
       },
       "type": "array",
       "description": "Calls are every tool call, in order (absent in records from before\nthey were kept)."
@@ -141,73 +219,11 @@
       "description": "Kind is program for a program; absent for an LLM routine (llm)."
     },
     "program": {
-      "properties": {
-        "exitCode": {
-          "type": "integer",
-          "description": "ExitCode is the code it exited with (-1 when it was killed)."
-        },
-        "summary": {
-          "type": "string",
-          "description": "Summary is the line it wrote to $PA_RESULT, if it wrote one."
-        },
-        "output": {
-          "type": "string",
-          "description": "Output is what it printed (stdout and stderr): all of it, or its first\nand last 32 KiB with what was left out marked between them."
-        },
-        "outputTruncated": {
-          "type": "boolean",
-          "description": "OutputTruncated is true when it printed more than Output holds."
-        },
-        "dryRun": {
-          "type": "boolean"
-        },
-        "checksum": {
-          "type": "string",
-          "description": "Checksum is the SHA-256 of the executable that ran."
-        },
-        "notified": {
-          "items": {
-            "type": "string"
-          },
-          "type": "array",
-          "description": "Notified are the titles of the notifications it asked for and the app\nrecorded (\"would notify: \u003ctitle\u003e\" on a dry run, which records none)."
-        },
-        "notifyProblems": {
-          "items": {
-            "type": "string"
-          },
-          "type": "array",
-          "description": "NotifyProblems are what was wrong with what it wrote to $PA_NOTIFY\n(a line that isn't a valid notification, those past the limit): none\nof them fails the run."
-        }
-      },
-      "additionalProperties": false,
-      "type": "object",
-      "required": [
-        "exitCode",
-        "dryRun"
-      ],
+      "$ref": "#/$defs/Execution",
       "description": "Program is a program's run: its exit code, summary and output."
     },
     "started": {
-      "properties": {
-        "routine": {
-          "type": "string"
-        },
-        "dryRun": {
-          "type": "boolean"
-        },
-        "log": {
-          "type": "string",
-          "description": "Log is where the run's output goes; its outcome is in run status and\nthe run history, as for any run."
-        }
-      },
-      "additionalProperties": false,
-      "type": "object",
-      "required": [
-        "routine",
-        "dryRun",
-        "log"
-      ]
+      "$ref": "#/$defs/StartOutput"
     }
   },
   "additionalProperties": false,

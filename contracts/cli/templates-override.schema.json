@@ -1,39 +1,44 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "templates-override.schema.json",
+  "$defs": {
+    "Overridden": {
+      "properties": {
+        "name": {
+          "type": "string"
+        },
+        "kind": {
+          "type": "string",
+          "enum": [
+            "routine",
+            "program",
+            "hook",
+            "stream",
+            "app"
+          ]
+        },
+        "version": {
+          "type": "string"
+        },
+        "trusted": {
+          "type": "boolean",
+          "description": "Trusted is whether it's trusted now: kept when it was before."
+        }
+      },
+      "additionalProperties": false,
+      "type": "object",
+      "required": [
+        "name",
+        "kind",
+        "trusted"
+      ],
+      "description": "Overridden is one install a template update replaced."
+    }
+  },
   "properties": {
     "overridden": {
       "items": {
-        "properties": {
-          "name": {
-            "type": "string"
-          },
-          "kind": {
-            "type": "string",
-            "enum": [
-              "routine",
-              "program",
-              "hook",
-              "stream",
-              "app"
-            ]
-          },
-          "version": {
-            "type": "string"
-          },
-          "trusted": {
-            "type": "boolean",
-            "description": "Trusted is whether it's trusted now: kept when it was before."
-          }
-        },
-        "additionalProperties": false,
-        "type": "object",
-        "required": [
-          "name",
-          "kind",
-          "trusted"
-        ],
-        "description": "Overridden is one install a template update replaced."
+        "$ref": "#/$defs/Overridden"
       },
       "type": "array"
     }

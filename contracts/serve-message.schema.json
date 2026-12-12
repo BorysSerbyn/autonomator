@@ -1,19 +1,8 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "serve-message.schema.json",
-  "properties": {
-    "type": {
-      "type": "string",
-      "enum": [
-        "hello",
-        "response",
-        "status",
-        "notification",
-        "scheduler",
-        "ping"
-      ]
-    },
-    "hello": {
+  "$defs": {
+    "Hello": {
       "properties": {
         "app": {
           "type": "string"
@@ -56,9 +45,10 @@
         "readOnly",
         "startedAt",
         "schedulerAlive"
-      ]
+      ],
+      "description": "Hello is serve's first message."
     },
-    "response": {
+    "Response": {
       "properties": {
         "id": {
           "type": "integer"
@@ -80,9 +70,10 @@
       "required": [
         "id",
         "exitCode"
-      ]
+      ],
+      "description": "Response answers the request with the same ID."
     },
-    "status": {
+    "RunStatus": {
       "properties": {
         "schemaVersion": {
           "type": "integer"
@@ -119,22 +110,7 @@
         },
         "waiting": {
           "items": {
-            "properties": {
-              "id": {
-                "type": "string",
-                "description": "ID is the notification's (`notifications ack \u003cid\u003e`)."
-              },
-              "title": {
-                "type": "string"
-              }
-            },
-            "additionalProperties": false,
-            "type": "object",
-            "required": [
-              "id",
-              "title"
-            ],
-            "description": "Waiting is a notification waiting for me to acknowledge it."
+            "$ref": "#/$defs/RunStatusWaiting"
           },
           "type": "array",
           "description": "Waiting are the first WaitingShown of them (`notifications list\n--waiting` has them all), oldest first."
@@ -153,589 +129,27 @@
         },
         "routines": {
           "items": {
-            "properties": {
-              "name": {
-                "type": "string"
-              },
-              "enabled": {
-                "type": "boolean"
-              },
-              "problem": {
-                "type": "string",
-                "description": "Problem says why the routine can't be scheduled (e.g. its file doesn't\nparse). It's current state, cleared as soon as the routine is fixed. A\nhook's ends with what's wrong with its stream, when something is:\n\"its stream \" and StreamProblem."
-              },
-              "stream": {
-                "type": "string",
-                "description": "Stream is the stream a hook listens to, and StreamProblem what's\nwrong with it that keeps the hook from hearing its events (failing,\nuntrusted, paused, a permission it needs), said about the stream\n(\"keys is failing: …\"): the same for every hook on it, so it's one\nreason, about the stream, not one per hook."
-              },
-              "streamProblem": {
-                "type": "string"
-              },
-              "turnOn": {
-                "type": "boolean",
-                "description": "TurnOn is true when all that keeps it from running is that it, or its\nstream, isn't trusted: turning it on fixes it, setup lists it, and\nit's no reason of its own (setup's reason covers it)."
-              },
-              "healthResetAt": {
-                "type": "string",
-                "format": "date-time",
-                "description": "HealthResetAt is when the scheduler last found that a permission it\nneeds changed (its state, or which ones it needs): a run that started\nbefore then no longer counts toward its health, which is none until it\nruns again. Its runs stay in history as they were."
-              },
-              "nextRunAt": {
-                "type": "string",
-                "format": "date-time",
-                "description": "NextRunAt is the next occurrence the scheduler will handle (enabled, scheduled\nroutines only). The scheduler moves it forward as soon as it picks an occurrence\nup, so one more than SchedulerGrace in the past means it didn't."
-              },
-              "lastRun": {
-                "properties": {
-                  "trigger": {
-                    "type": "string",
-                    "description": "Trigger is what started the run: \"schedule\", \"manual\", \"backfill\" (a\nroutine's catch-up, as of its occurrence's time) or (a hook's) \"event\" (empty in records from before triggers were\nrecorded)."
-                  },
-                  "for": {
-                    "type": "string",
-                    "format": "date-time",
-                    "description": "For is the time the run is for (the time on its schedule, the backfilled day)."
-                  },
-                  "id": {
-                    "type": "string",
-                    "description": "ID is the run's history ID (as `runs show` takes)."
-                  },
-                  "sessionId": {
-                    "type": "string",
-                    "description": "SessionID is the run's saved agent CLI session (routines with\nsession: save): set when the run starts if the app picks its ID, when\nit ends if the CLI does (Backend says which CLI resumes it)."
-                  },
-                  "backend": {
-                    "type": "string",
-                    "description": "Backend is the model backend running it, or that ran it (llm.backend's\nvalue), once it got as far as the model."
-                  },
-                  "folder": {
-                    "type": "string",
-                    "description": "Folder is the folder the run worked in (where its session resumes\nfrom), unless it was an empty temporary one."
-                  },
-                  "startedAt": {
-                    "type": "string",
-                    "format": "date-time"
-                  },
-                  "finishedAt": {
-                    "type": "string",
-                    "format": "date-time"
-                  },
-                  "deadline": {
-                    "type": "string",
-                    "format": "date-time",
-                    "description": "Deadline is when a running run is stopped (its routine's timeout)."
-                  },
-                  "queuedAt": {
-                    "type": "string",
-                    "format": "date-time",
-                    "description": "QueuedAt is when the run started waiting for its turn, if it had to."
-                  },
-                  "outcome": {
-                    "type": "string",
-                    "enum": [
-                      "success",
-                      "failed",
-                      "skipped",
-                      "missed",
-                      "needs-reauth",
-                      "running",
-                      "queued",
-                      "stopped"
-                    ]
-                  },
-                  "reason": {
-                    "type": "string"
-                  }
-                },
-                "additionalProperties": false,
-                "type": "object",
-                "required": [
-                  "startedAt",
-                  "outcome"
-                ]
-              },
-              "gaps": {
-                "type": "integer",
-                "description": "Gaps is how many gaps it has (each-run stands-alone), and OldestGap\nthe oldest of them. A health reset doesn't clear them."
-              },
-              "oldestGap": {
-                "properties": {
-                  "occurrence": {
-                    "type": "string",
-                    "description": "Occurrence identifies it: a routine's time (RFC 3339), a hook's event\n(\u003cstream\u003e:\u003cevent ID\u003e)."
-                  },
-                  "at": {
-                    "type": "string",
-                    "format": "date-time",
-                    "description": "At is when it was due: its time, or the event's."
-                  },
-                  "trigger": {
-                    "type": "string",
-                    "enum": [
-                      "schedule",
-                      "backfill",
-                      "event"
-                    ],
-                    "description": "Trigger is where it comes from: schedule, backfill, or (a hook's)\nevent."
-                  },
-                  "outcome": {
-                    "type": "string",
-                    "enum": [
-                      "missed",
-                      "failed",
-                      "needs-reauth",
-                      "skipped",
-                      "stopped"
-                    ],
-                    "description": "Outcome and Reason are its latest record's; with none, missed \"not\nrun\" (on its schedule) or no outcome, \"not run yet\" (backfilled)."
-                  },
-                  "reason": {
-                    "type": "string"
-                  },
-                  "run": {
-                    "type": "string",
-                    "description": "Run is that record's history ID."
-                  }
-                },
-                "additionalProperties": false,
-                "type": "object",
-                "required": [
-                  "occurrence",
-                  "at",
-                  "trigger"
-                ]
-              },
-              "catchingUp": {
-                "properties": {
-                  "startedAt": {
-                    "type": "string",
-                    "format": "date-time"
-                  },
-                  "done": {
-                    "type": "integer"
-                  },
-                  "failed": {
-                    "type": "integer"
-                  },
-                  "left": {
-                    "type": "integer"
-                  }
-                },
-                "additionalProperties": false,
-                "type": "object",
-                "required": [
-                  "startedAt",
-                  "done",
-                  "failed",
-                  "left"
-                ],
-                "description": "CatchingUp is its catch-up while one runs (`catch-up`); absent\notherwise."
-              },
-              "health": {
-                "type": "string",
-                "description": "Health is the routine's own verdict: error when it makes the app's\nhealth error; attention when nothing is wrong but it has gaps; ok\nwhile it's enabled and fine; none while it's paused or, after a\nhealth reset (with no gaps), until it runs again."
-              },
-              "summary": {
-                "type": "string",
-                "description": "Summary is its state in a few words (\"Next: tomorrow 09:20\", \"standup\nfailed\", \"Paused\"), for frontends to show as is."
-              },
-              "running": {
-                "type": "boolean",
-                "description": "Running is true while a run of it is going (not stuck): frontends\npulse its dot."
-              }
-            },
-            "additionalProperties": false,
-            "type": "object",
-            "required": [
-              "name",
-              "enabled"
-            ],
-            "description": "Routine is one routine's entry."
+            "$ref": "#/$defs/RunStatusRoutine"
           },
           "type": "array"
         },
         "hooks": {
           "items": {
-            "properties": {
-              "name": {
-                "type": "string"
-              },
-              "enabled": {
-                "type": "boolean"
-              },
-              "problem": {
-                "type": "string",
-                "description": "Problem says why the routine can't be scheduled (e.g. its file doesn't\nparse). It's current state, cleared as soon as the routine is fixed. A\nhook's ends with what's wrong with its stream, when something is:\n\"its stream \" and StreamProblem."
-              },
-              "stream": {
-                "type": "string",
-                "description": "Stream is the stream a hook listens to, and StreamProblem what's\nwrong with it that keeps the hook from hearing its events (failing,\nuntrusted, paused, a permission it needs), said about the stream\n(\"keys is failing: …\"): the same for every hook on it, so it's one\nreason, about the stream, not one per hook."
-              },
-              "streamProblem": {
-                "type": "string"
-              },
-              "turnOn": {
-                "type": "boolean",
-                "description": "TurnOn is true when all that keeps it from running is that it, or its\nstream, isn't trusted: turning it on fixes it, setup lists it, and\nit's no reason of its own (setup's reason covers it)."
-              },
-              "healthResetAt": {
-                "type": "string",
-                "format": "date-time",
-                "description": "HealthResetAt is when the scheduler last found that a permission it\nneeds changed (its state, or which ones it needs): a run that started\nbefore then no longer counts toward its health, which is none until it\nruns again. Its runs stay in history as they were."
-              },
-              "nextRunAt": {
-                "type": "string",
-                "format": "date-time",
-                "description": "NextRunAt is the next occurrence the scheduler will handle (enabled, scheduled\nroutines only). The scheduler moves it forward as soon as it picks an occurrence\nup, so one more than SchedulerGrace in the past means it didn't."
-              },
-              "lastRun": {
-                "properties": {
-                  "trigger": {
-                    "type": "string",
-                    "description": "Trigger is what started the run: \"schedule\", \"manual\", \"backfill\" (a\nroutine's catch-up, as of its occurrence's time) or (a hook's) \"event\" (empty in records from before triggers were\nrecorded)."
-                  },
-                  "for": {
-                    "type": "string",
-                    "format": "date-time",
-                    "description": "For is the time the run is for (the time on its schedule, the backfilled day)."
-                  },
-                  "id": {
-                    "type": "string",
-                    "description": "ID is the run's history ID (as `runs show` takes)."
-                  },
-                  "sessionId": {
-                    "type": "string",
-                    "description": "SessionID is the run's saved agent CLI session (routines with\nsession: save): set when the run starts if the app picks its ID, when\nit ends if the CLI does (Backend says which CLI resumes it)."
-                  },
-                  "backend": {
-                    "type": "string",
-                    "description": "Backend is the model backend running it, or that ran it (llm.backend's\nvalue), once it got as far as the model."
-                  },
-                  "folder": {
-                    "type": "string",
-                    "description": "Folder is the folder the run worked in (where its session resumes\nfrom), unless it was an empty temporary one."
-                  },
-                  "startedAt": {
-                    "type": "string",
-                    "format": "date-time"
-                  },
-                  "finishedAt": {
-                    "type": "string",
-                    "format": "date-time"
-                  },
-                  "deadline": {
-                    "type": "string",
-                    "format": "date-time",
-                    "description": "Deadline is when a running run is stopped (its routine's timeout)."
-                  },
-                  "queuedAt": {
-                    "type": "string",
-                    "format": "date-time",
-                    "description": "QueuedAt is when the run started waiting for its turn, if it had to."
-                  },
-                  "outcome": {
-                    "type": "string",
-                    "enum": [
-                      "success",
-                      "failed",
-                      "skipped",
-                      "missed",
-                      "needs-reauth",
-                      "running",
-                      "queued",
-                      "stopped"
-                    ]
-                  },
-                  "reason": {
-                    "type": "string"
-                  }
-                },
-                "additionalProperties": false,
-                "type": "object",
-                "required": [
-                  "startedAt",
-                  "outcome"
-                ]
-              },
-              "gaps": {
-                "type": "integer",
-                "description": "Gaps is how many gaps it has (each-run stands-alone), and OldestGap\nthe oldest of them. A health reset doesn't clear them."
-              },
-              "oldestGap": {
-                "properties": {
-                  "occurrence": {
-                    "type": "string",
-                    "description": "Occurrence identifies it: a routine's time (RFC 3339), a hook's event\n(\u003cstream\u003e:\u003cevent ID\u003e)."
-                  },
-                  "at": {
-                    "type": "string",
-                    "format": "date-time",
-                    "description": "At is when it was due: its time, or the event's."
-                  },
-                  "trigger": {
-                    "type": "string",
-                    "enum": [
-                      "schedule",
-                      "backfill",
-                      "event"
-                    ],
-                    "description": "Trigger is where it comes from: schedule, backfill, or (a hook's)\nevent."
-                  },
-                  "outcome": {
-                    "type": "string",
-                    "enum": [
-                      "missed",
-                      "failed",
-                      "needs-reauth",
-                      "skipped",
-                      "stopped"
-                    ],
-                    "description": "Outcome and Reason are its latest record's; with none, missed \"not\nrun\" (on its schedule) or no outcome, \"not run yet\" (backfilled)."
-                  },
-                  "reason": {
-                    "type": "string"
-                  },
-                  "run": {
-                    "type": "string",
-                    "description": "Run is that record's history ID."
-                  }
-                },
-                "additionalProperties": false,
-                "type": "object",
-                "required": [
-                  "occurrence",
-                  "at",
-                  "trigger"
-                ]
-              },
-              "catchingUp": {
-                "properties": {
-                  "startedAt": {
-                    "type": "string",
-                    "format": "date-time"
-                  },
-                  "done": {
-                    "type": "integer"
-                  },
-                  "failed": {
-                    "type": "integer"
-                  },
-                  "left": {
-                    "type": "integer"
-                  }
-                },
-                "additionalProperties": false,
-                "type": "object",
-                "required": [
-                  "startedAt",
-                  "done",
-                  "failed",
-                  "left"
-                ],
-                "description": "CatchingUp is its catch-up while one runs (`catch-up`); absent\notherwise."
-              },
-              "health": {
-                "type": "string",
-                "description": "Health is the routine's own verdict: error when it makes the app's\nhealth error; attention when nothing is wrong but it has gaps; ok\nwhile it's enabled and fine; none while it's paused or, after a\nhealth reset (with no gaps), until it runs again."
-              },
-              "summary": {
-                "type": "string",
-                "description": "Summary is its state in a few words (\"Next: tomorrow 09:20\", \"standup\nfailed\", \"Paused\"), for frontends to show as is."
-              },
-              "running": {
-                "type": "boolean",
-                "description": "Running is true while a run of it is going (not stuck): frontends\npulse its dot."
-              }
-            },
-            "additionalProperties": false,
-            "type": "object",
-            "required": [
-              "name",
-              "enabled"
-            ],
-            "description": "Routine is one routine's entry."
+            "$ref": "#/$defs/RunStatusRoutine"
           },
           "type": "array",
           "description": "Hooks are the hooks, as routines are: each with its last run, its\nhealth and summary. A hook is never among Routines."
         },
         "reasons": {
           "items": {
-            "properties": {
-              "routine": {
-                "type": "string",
-                "description": "Routine it's about; empty for the scheduler itself."
-              },
-              "hook": {
-                "type": "boolean",
-                "description": "Hook is true when Routine names a hook, not a routine."
-              },
-              "stream": {
-                "type": "string",
-                "description": "Stream is the stream it's about, when what's wrong is a stream's\n(failing, untrusted, paused, a permission it needs): one reason for\nit, naming the hooks that listen to it, and Routine is empty."
-              },
-              "text": {
-                "type": "string",
-                "description": "Text is a short headline (\"standup failed\"); Detail the full story (the\nrun's reason), for frontends to show on demand."
-              },
-              "detail": {
-                "type": "string"
-              },
-              "run": {
-                "type": "string",
-                "description": "Run is the run it's about (a history ID, as `runs show` takes), if any."
-              },
-              "failed": {
-                "type": "boolean",
-                "description": "Failed is true when it's about a run that failed, needs a sign-in,\nor was skipped or missed: frontends mark it as failed (a red dot), and\nchoosing it shows the run in its routine's or hook's window."
-              },
-              "acknowledge": {
-                "type": "boolean",
-                "description": "Acknowledge is true when it's about notifications waiting for me to\nacknowledge them: choosing it shows them (`notifications list\n--waiting`), to acknowledge."
-              },
-              "setup": {
-                "type": "boolean",
-                "description": "Setup is true when it's about setup steps still to do (turning on\nwhat isn't trusted among them): choosing it opens setup."
-              },
-              "gaps": {
-                "type": "boolean",
-                "description": "Gaps is true when it's about a routine's or a hook's gaps to catch\nup (attention): choosing it opens its screen on its gaps."
-              },
-              "remote": {
-                "type": "string"
-              }
-            },
-            "additionalProperties": false,
-            "type": "object",
-            "required": [
-              "text"
-            ],
-            "description": "Reason is one thing making health error, or (Acknowledge) attention."
+            "$ref": "#/$defs/RunStatusReason"
           },
           "type": "array",
           "description": "Reasons say why health is error or attention, in words, for frontends\nto show as they are; empty when it's neither. They come from the same\nrules as health: with error, those needing attention are among them."
         },
         "remotes": {
           "items": {
-            "properties": {
-              "name": {
-                "type": "string"
-              },
-              "state": {
-                "type": "string",
-                "enum": [
-                  "connected",
-                  "unreachable",
-                  "incompatible"
-                ]
-              },
-              "since": {
-                "type": "string",
-                "format": "date-time"
-              },
-              "lastSeen": {
-                "type": "string",
-                "format": "date-time"
-              },
-              "problem": {
-                "type": "string"
-              },
-              "schedulerAlive": {
-                "type": "boolean"
-              },
-              "health": {
-                "type": "string",
-                "enum": [
-                  "ok",
-                  "error",
-                  "attention",
-                  "none"
-                ]
-              },
-              "reasons": {
-                "items": {
-                  "properties": {
-                    "routine": {
-                      "type": "string",
-                      "description": "Routine it's about; empty for the scheduler itself."
-                    },
-                    "hook": {
-                      "type": "boolean",
-                      "description": "Hook is true when Routine names a hook, not a routine."
-                    },
-                    "stream": {
-                      "type": "string",
-                      "description": "Stream is the stream it's about, when what's wrong is a stream's\n(failing, untrusted, paused, a permission it needs): one reason for\nit, naming the hooks that listen to it, and Routine is empty."
-                    },
-                    "text": {
-                      "type": "string",
-                      "description": "Text is a short headline (\"standup failed\"); Detail the full story (the\nrun's reason), for frontends to show on demand."
-                    },
-                    "detail": {
-                      "type": "string"
-                    },
-                    "run": {
-                      "type": "string",
-                      "description": "Run is the run it's about (a history ID, as `runs show` takes), if any."
-                    },
-                    "failed": {
-                      "type": "boolean",
-                      "description": "Failed is true when it's about a run that failed, needs a sign-in,\nor was skipped or missed: frontends mark it as failed (a red dot), and\nchoosing it shows the run in its routine's or hook's window."
-                    },
-                    "acknowledge": {
-                      "type": "boolean",
-                      "description": "Acknowledge is true when it's about notifications waiting for me to\nacknowledge them: choosing it shows them (`notifications list\n--waiting`), to acknowledge."
-                    },
-                    "setup": {
-                      "type": "boolean",
-                      "description": "Setup is true when it's about setup steps still to do (turning on\nwhat isn't trusted among them): choosing it opens setup."
-                    },
-                    "gaps": {
-                      "type": "boolean",
-                      "description": "Gaps is true when it's about a routine's or a hook's gaps to catch\nup (attention): choosing it opens its screen on its gaps."
-                    },
-                    "remote": {
-                      "type": "string"
-                    }
-                  },
-                  "additionalProperties": false,
-                  "type": "object",
-                  "required": [
-                    "text"
-                  ],
-                  "description": "Reason is one thing making health error, or (Acknowledge) attention."
-                },
-                "type": "array"
-              },
-              "rowsRevision": {
-                "type": "integer"
-              },
-              "notificationsRevision": {
-                "type": "integer"
-              },
-              "notifications": {
-                "type": "integer",
-                "description": "Notifications and NotificationsWaiting count all of its notifications, and those waiting, as its last snapshot had them."
-              },
-              "notificationsWaiting": {
-                "type": "integer"
-              },
-              "busy": {
-                "type": "boolean",
-                "description": "Busy is its own status's, while it's connected and its scheduler runs."
-              }
-            },
-            "additionalProperties": false,
-            "type": "object",
-            "required": [
-              "name",
-              "state",
-              "since",
-              "schedulerAlive",
-              "health",
-              "rowsRevision",
-              "notificationsRevision"
-            ],
-            "description": "Remote is another core's state as its session last gave it."
+            "$ref": "#/$defs/RunStatusRemote"
           },
           "type": "array"
         }
@@ -748,7 +162,385 @@
         "health",
         "busy",
         "routines"
+      ],
+      "description": "Status is the whole record."
+    },
+    "RunStatusCatchingUp": {
+      "properties": {
+        "startedAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "done": {
+          "type": "integer"
+        },
+        "failed": {
+          "type": "integer"
+        },
+        "left": {
+          "type": "integer"
+        }
+      },
+      "additionalProperties": false,
+      "type": "object",
+      "required": [
+        "startedAt",
+        "done",
+        "failed",
+        "left"
+      ],
+      "description": "CatchingUp is a catch-up under way: of the gaps it took, how many were caught up (Done), failed (Failed) and are still to run (Left)."
+    },
+    "RunStatusGap": {
+      "properties": {
+        "occurrence": {
+          "type": "string",
+          "description": "Occurrence identifies it: a routine's time (RFC 3339), a hook's event\n(\u003cstream\u003e:\u003cevent ID\u003e)."
+        },
+        "at": {
+          "type": "string",
+          "format": "date-time",
+          "description": "At is when it was due: its time, or the event's."
+        },
+        "trigger": {
+          "type": "string",
+          "enum": [
+            "schedule",
+            "backfill",
+            "event"
+          ],
+          "description": "Trigger is where it comes from: schedule, backfill, or (a hook's)\nevent."
+        },
+        "outcome": {
+          "type": "string",
+          "enum": [
+            "missed",
+            "failed",
+            "needs-reauth",
+            "skipped",
+            "stopped"
+          ],
+          "description": "Outcome and Reason are its latest record's; with none, missed \"not\nrun\" (on its schedule) or no outcome, \"not run yet\" (backfilled)."
+        },
+        "reason": {
+          "type": "string"
+        },
+        "run": {
+          "type": "string",
+          "description": "Run is that record's history ID."
+        }
+      },
+      "additionalProperties": false,
+      "type": "object",
+      "required": [
+        "occurrence",
+        "at",
+        "trigger"
+      ],
+      "description": "Gap is an occurrence of a routine or a hook whose runs stand alone that no run succeeded at and I didn't dismiss."
+    },
+    "RunStatusReason": {
+      "properties": {
+        "routine": {
+          "type": "string",
+          "description": "Routine it's about; empty for the scheduler itself."
+        },
+        "hook": {
+          "type": "boolean",
+          "description": "Hook is true when Routine names a hook, not a routine."
+        },
+        "stream": {
+          "type": "string",
+          "description": "Stream is the stream it's about, when what's wrong is a stream's\n(failing, untrusted, paused, a permission it needs): one reason for\nit, naming the hooks that listen to it, and Routine is empty."
+        },
+        "text": {
+          "type": "string",
+          "description": "Text is a short headline (\"standup failed\"); Detail the full story (the\nrun's reason), for frontends to show on demand."
+        },
+        "detail": {
+          "type": "string"
+        },
+        "run": {
+          "type": "string",
+          "description": "Run is the run it's about (a history ID, as `runs show` takes), if any."
+        },
+        "failed": {
+          "type": "boolean",
+          "description": "Failed is true when it's about a run that failed, needs a sign-in,\nor was skipped or missed: frontends mark it as failed (a red dot), and\nchoosing it shows the run in its routine's or hook's window."
+        },
+        "acknowledge": {
+          "type": "boolean",
+          "description": "Acknowledge is true when it's about notifications waiting for me to\nacknowledge them: choosing it shows them (`notifications list\n--waiting`), to acknowledge."
+        },
+        "setup": {
+          "type": "boolean",
+          "description": "Setup is true when it's about setup steps still to do (turning on\nwhat isn't trusted among them): choosing it opens setup."
+        },
+        "gaps": {
+          "type": "boolean",
+          "description": "Gaps is true when it's about a routine's or a hook's gaps to catch\nup (attention): choosing it opens its screen on its gaps."
+        },
+        "remote": {
+          "type": "string"
+        }
+      },
+      "additionalProperties": false,
+      "type": "object",
+      "required": [
+        "text"
+      ],
+      "description": "Reason is one thing making health error, or (Acknowledge) attention."
+    },
+    "RunStatusRemote": {
+      "properties": {
+        "name": {
+          "type": "string"
+        },
+        "state": {
+          "type": "string",
+          "enum": [
+            "connected",
+            "unreachable",
+            "incompatible"
+          ]
+        },
+        "since": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "lastSeen": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "problem": {
+          "type": "string"
+        },
+        "schedulerAlive": {
+          "type": "boolean"
+        },
+        "health": {
+          "type": "string",
+          "enum": [
+            "ok",
+            "error",
+            "attention",
+            "none"
+          ]
+        },
+        "reasons": {
+          "items": {
+            "$ref": "#/$defs/RunStatusReason"
+          },
+          "type": "array"
+        },
+        "rowsRevision": {
+          "type": "integer"
+        },
+        "notificationsRevision": {
+          "type": "integer"
+        },
+        "notifications": {
+          "type": "integer",
+          "description": "Notifications and NotificationsWaiting count all of its notifications, and those waiting, as its last snapshot had them."
+        },
+        "notificationsWaiting": {
+          "type": "integer"
+        },
+        "busy": {
+          "type": "boolean",
+          "description": "Busy is its own status's, while it's connected and its scheduler runs."
+        }
+      },
+      "additionalProperties": false,
+      "type": "object",
+      "required": [
+        "name",
+        "state",
+        "since",
+        "schedulerAlive",
+        "health",
+        "rowsRevision",
+        "notificationsRevision"
+      ],
+      "description": "Remote is another core's state as its session last gave it."
+    },
+    "RunStatusRoutine": {
+      "properties": {
+        "name": {
+          "type": "string"
+        },
+        "enabled": {
+          "type": "boolean"
+        },
+        "problem": {
+          "type": "string",
+          "description": "Problem says why the routine can't be scheduled (e.g. its file doesn't\nparse). It's current state, cleared as soon as the routine is fixed. A\nhook's ends with what's wrong with its stream, when something is:\n\"its stream \" and StreamProblem."
+        },
+        "stream": {
+          "type": "string",
+          "description": "Stream is the stream a hook listens to, and StreamProblem what's\nwrong with it that keeps the hook from hearing its events (failing,\nuntrusted, paused, a permission it needs), said about the stream\n(\"keys is failing: …\"): the same for every hook on it, so it's one\nreason, about the stream, not one per hook."
+        },
+        "streamProblem": {
+          "type": "string"
+        },
+        "turnOn": {
+          "type": "boolean",
+          "description": "TurnOn is true when all that keeps it from running is that it, or its\nstream, isn't trusted: turning it on fixes it, setup lists it, and\nit's no reason of its own (setup's reason covers it)."
+        },
+        "healthResetAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "HealthResetAt is when the scheduler last found that a permission it\nneeds changed (its state, or which ones it needs): a run that started\nbefore then no longer counts toward its health, which is none until it\nruns again. Its runs stay in history as they were."
+        },
+        "nextRunAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "NextRunAt is the next occurrence the scheduler will handle (enabled, scheduled\nroutines only). The scheduler moves it forward as soon as it picks an occurrence\nup, so one more than SchedulerGrace in the past means it didn't."
+        },
+        "lastRun": {
+          "$ref": "#/$defs/RunStatusRun"
+        },
+        "gaps": {
+          "type": "integer",
+          "description": "Gaps is how many gaps it has (each-run stands-alone), and OldestGap\nthe oldest of them. A health reset doesn't clear them."
+        },
+        "oldestGap": {
+          "$ref": "#/$defs/RunStatusGap"
+        },
+        "catchingUp": {
+          "$ref": "#/$defs/RunStatusCatchingUp",
+          "description": "CatchingUp is its catch-up while one runs (`catch-up`); absent\notherwise."
+        },
+        "health": {
+          "type": "string",
+          "description": "Health is the routine's own verdict: error when it makes the app's\nhealth error; attention when nothing is wrong but it has gaps; ok\nwhile it's enabled and fine; none while it's paused or, after a\nhealth reset (with no gaps), until it runs again."
+        },
+        "summary": {
+          "type": "string",
+          "description": "Summary is its state in a few words (\"Next: tomorrow 09:20\", \"standup\nfailed\", \"Paused\"), for frontends to show as is."
+        },
+        "running": {
+          "type": "boolean",
+          "description": "Running is true while a run of it is going (not stuck): frontends\npulse its dot."
+        }
+      },
+      "additionalProperties": false,
+      "type": "object",
+      "required": [
+        "name",
+        "enabled"
+      ],
+      "description": "Routine is one routine's entry."
+    },
+    "RunStatusRun": {
+      "properties": {
+        "trigger": {
+          "type": "string",
+          "description": "Trigger is what started the run: \"schedule\", \"manual\", \"backfill\" (a\nroutine's catch-up, as of its occurrence's time) or (a hook's) \"event\" (empty in records from before triggers were\nrecorded)."
+        },
+        "for": {
+          "type": "string",
+          "format": "date-time",
+          "description": "For is the time the run is for (the time on its schedule, the backfilled day)."
+        },
+        "id": {
+          "type": "string",
+          "description": "ID is the run's history ID (as `runs show` takes)."
+        },
+        "sessionId": {
+          "type": "string",
+          "description": "SessionID is the run's saved agent CLI session (routines with\nsession: save): set when the run starts if the app picks its ID, when\nit ends if the CLI does (Backend says which CLI resumes it)."
+        },
+        "backend": {
+          "type": "string",
+          "description": "Backend is the model backend running it, or that ran it (llm.backend's\nvalue), once it got as far as the model."
+        },
+        "folder": {
+          "type": "string",
+          "description": "Folder is the folder the run worked in (where its session resumes\nfrom), unless it was an empty temporary one."
+        },
+        "startedAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "finishedAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "deadline": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Deadline is when a running run is stopped (its routine's timeout)."
+        },
+        "queuedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "QueuedAt is when the run started waiting for its turn, if it had to."
+        },
+        "outcome": {
+          "type": "string",
+          "enum": [
+            "success",
+            "failed",
+            "skipped",
+            "missed",
+            "needs-reauth",
+            "running",
+            "queued",
+            "stopped"
+          ]
+        },
+        "reason": {
+          "type": "string"
+        }
+      },
+      "additionalProperties": false,
+      "type": "object",
+      "required": [
+        "startedAt",
+        "outcome"
+      ],
+      "description": "Run is the most recent run of a routine."
+    },
+    "RunStatusWaiting": {
+      "properties": {
+        "id": {
+          "type": "string",
+          "description": "ID is the notification's (`notifications ack \u003cid\u003e`)."
+        },
+        "title": {
+          "type": "string"
+        }
+      },
+      "additionalProperties": false,
+      "type": "object",
+      "required": [
+        "id",
+        "title"
+      ],
+      "description": "Waiting is a notification waiting for me to acknowledge it."
+    }
+  },
+  "properties": {
+    "type": {
+      "type": "string",
+      "enum": [
+        "hello",
+        "response",
+        "status",
+        "notification",
+        "scheduler",
+        "ping"
       ]
+    },
+    "hello": {
+      "$ref": "#/$defs/Hello"
+    },
+    "response": {
+      "$ref": "#/$defs/Response"
+    },
+    "status": {
+      "$ref": "#/$defs/RunStatus"
     },
     "schedulerAlive": {
       "type": "boolean"

@@ -9,7 +9,6 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
-	"slices"
 	"strings"
 	"time"
 
@@ -31,11 +30,11 @@ type PermissionView struct {
 	Permission  string             `json:"permission"`
 	Label       string             `json:"label" desc:"Label is what the OS calls it (Input Monitoring)."`
 	State       permissions.Status `json:"state" jsonschema:"enum=granted,enum=missing,enum=unknown,enum=unsupported,enum=not-checked" desc:"State is what the scheduler last found: granted, missing, unknown (it\ncan't be checked), unsupported (not on this OS) or not-checked\n(nothing recorded yet). Only missing and not-checked keep it from\nrunning."`
-	By          []DependentView    `json:"by,omitempty" desc:"By is what declares it for what needs it; absent in permissions list,\nwhose neededBy says it."`
+	By          []string           `json:"by,omitempty" desc:"By is what declares it for what needs it, each named as a sentence would name it\n(\"its plugin cal\", \"its stream keys\", \"its program\"); absent in\npermissions list."`
 	Where       string             `json:"where,omitempty" desc:"Where says where it's turned on, following \"turn it on\" (\"in System\nSettings > Privacy & Security > Input Monitoring\"), and SettingsURL is\nthe address that opens it (absent where there's none)."`
 	SettingsURL string             `json:"settingsUrl,omitempty"`
 	Fix         string             `json:"fix,omitempty" desc:"Fix says how to grant it: the command that asks the OS, or where it's\nturned on."`
-	NeededBy    []PermissionUse    `json:"neededBy,omitempty" desc:"NeededBy is everything that needs it, in permissions list."`
+	NeededBy    []string           `json:"neededBy,omitempty" desc:"NeededBy are the routines, hooks and streams that need it, in\npermissions list."`
 }
 
 func (n PermissionView) Blocks() bool { return n.State.Blocks() }
@@ -82,25 +81,6 @@ func (p Permission) View(a *App) PermissionView {
 		v.Fix = "`" + product.Command + " permissions request " + p.id + "`, or " + v.Fix
 	}
 	return v
-}
-
-func (a *App) permissionViews(x Installation, ns []node) []PermissionView {
-	by := map[string][]DependentView{}
-	for p, n := range reachedOf[Permission](ns) {
-		by[p.id] = slices.Clone(n.by)
-		if i := slices.Index(by[p.id], DependentView{}); i >= 0 {
-			by[p.id][i] = DependentView{Kind: x.Store().Noun, Name: x.Name()}
-		}
-	}
-	var out []PermissionView
-	for _, info := range permissions.All {
-		if b := by[info.Name]; b != nil {
-			v := Permission{info.Name}.View(a)
-			v.By = b
-			out = append(out, v)
-		}
-	}
-	return out
 }
 
 func (a *App) RecordPermissions(now time.Time) error {
@@ -214,46 +194,4 @@ func waitFor(ctx context.Context, d time.Duration, done func() bool) bool {
 			return done()
 		}
 	}
-}
-
-type PermissionUse struct {
-	Kind    string          `json:"kind" jsonschema:"enum=routine,enum=program,enum=hook,enum=stream"`
-	Name    string          `json:"name"`
-	Enabled bool            `json:"enabled" desc:"Enabled is whether it's on: a routine or a hook enabled, a stream not\npaused."`
-	By      []DependentView `json:"by" desc:"By is what declares the permission for it."`
-}
-
-type PermissionReport struct {
-	CheckedAt   *time.Time       `json:"checkedAt,omitempty" desc:"CheckedAt is when the scheduler last checked (absent: never, so every\nstate is not-checked)."`
-	Permissions []PermissionView `json:"permissions"`
-}
-
-func (a *App) PermissionReport(all bool) (PermissionReport, error) {
-	installations, err := a.installations()
-	if err != nil {
-		return PermissionReport{}, err
-	}
-	uses := map[string][]PermissionUse{}
-	for _, x := range installations {
-		on, _ := a.Enabled(x)
-		for _, n := range a.permissionViews(x, x.Dependencies(a).walk(a)) {
-			uses[n.Permission] = append(uses[n.Permission], PermissionUse{Kind: x.Store().Noun, Name: x.Name(), Enabled: on, By: n.By})
-		}
-	}
-	state := a.PermissionState()
-	out := PermissionReport{Permissions: []PermissionView{}}
-	if state != nil {
-		at := state.CheckedAt
-		out.CheckedAt = &at
-	}
-	for _, info := range permissions.All {
-		used := uses[info.Name]
-		if len(used) == 0 && !all {
-			continue
-		}
-		v := Permission{info.Name}.View(a)
-		v.NeededBy = used
-		out.Permissions = append(out.Permissions, v)
-	}
-	return out, nil
 }

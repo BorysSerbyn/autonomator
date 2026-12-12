@@ -1,90 +1,95 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "setup.schema.json",
+  "$defs": {
+    "SetupStep": {
+      "properties": {
+        "step": {
+          "type": "string",
+          "enum": [
+            "templates",
+            "backend",
+            "routine",
+            "sign-in",
+            "turn-on",
+            "usage",
+            "mcp",
+            "app"
+          ],
+          "description": "Step is what it sets up."
+        },
+        "subject": {
+          "type": "string",
+          "description": "Subject is the server or routine it's about (routine, sign-in, turn-on)."
+        },
+        "hook": {
+          "type": "boolean",
+          "description": "Hook is true when Subject is a hook (a turn-on step): turning it on\ntrusts it, and its stream when that isn't trusted (`hooks trust`)."
+        },
+        "title": {
+          "type": "string",
+          "description": "Title names the step (\"Model backend\", \"Sign in to tracker\")."
+        },
+        "done": {
+          "type": "boolean"
+        },
+        "optional": {
+          "type": "boolean",
+          "description": "Optional steps don't keep setup from being done: installing templates,\nand resuming a trusted routine once another routine already runs on its\nschedule (a paused one may be paused on purpose)."
+        },
+        "auto": {
+          "type": "boolean",
+          "description": "Auto steps are done without asking: the interactive setup and\nfrontends run its commands as soon as they come to it (connecting\nClaude Code to the app's MCP server). Ask is empty."
+        },
+        "status": {
+          "type": "string",
+          "description": "Status says where it stands, and Ask what to ask me before doing it, in\nwords for me."
+        },
+        "ask": {
+          "type": "string"
+        },
+        "prepare": {
+          "type": "string",
+          "description": "Prepare is what to do outside the app before signing in (a sign-in\nstep whose plugin needs it, e.g. creating a Slack app): numbered steps\nto show, and have done, first. `auth login` shows them too."
+        },
+        "signIn": {
+          "type": "string",
+          "description": "SignIn is what the step still needs signed in (`auth login \u003csignIn\u003e`,\nwith --browser on a desktop): a server, or the api backend's key."
+        },
+        "setting": {
+          "type": "string",
+          "description": "Setting is the setting the step chooses, for frontends to show and set\n(backend: llm.backend)."
+        },
+        "settings": {
+          "items": {
+            "type": "string"
+          },
+          "type": "array",
+          "description": "Settings are further settings the step needs set, for frontends to show\nand set with each setting's own control (backend: the api backend's\nURL and model)."
+        },
+        "commands": {
+          "items": {
+            "type": "string"
+          },
+          "type": "array",
+          "description": "Commands do the step once I've answered: placeholders in \u003cangle\nbrackets\u003e are my answers, and a trailing # comment says when a command\napplies or what to do with its output."
+        }
+      },
+      "additionalProperties": false,
+      "type": "object",
+      "required": [
+        "step",
+        "title",
+        "done",
+        "status"
+      ],
+      "description": "SetupStep is one thing first-run setup covers."
+    }
+  },
   "properties": {
     "steps": {
       "items": {
-        "properties": {
-          "step": {
-            "type": "string",
-            "enum": [
-              "templates",
-              "backend",
-              "routine",
-              "sign-in",
-              "turn-on",
-              "usage",
-              "mcp",
-              "app"
-            ],
-            "description": "Step is what it sets up."
-          },
-          "subject": {
-            "type": "string",
-            "description": "Subject is the server or routine it's about (routine, sign-in, turn-on)."
-          },
-          "hook": {
-            "type": "boolean",
-            "description": "Hook is true when Subject is a hook (a turn-on step): turning it on\ntrusts it, and its stream when that isn't trusted (`hooks trust`)."
-          },
-          "title": {
-            "type": "string",
-            "description": "Title names the step (\"Model backend\", \"Sign in to tracker\")."
-          },
-          "done": {
-            "type": "boolean"
-          },
-          "optional": {
-            "type": "boolean",
-            "description": "Optional steps don't keep setup from being done: installing templates,\nand resuming a trusted routine once another routine already runs on its\nschedule (a paused one may be paused on purpose)."
-          },
-          "auto": {
-            "type": "boolean",
-            "description": "Auto steps are done without asking: the interactive setup and\nfrontends run its commands as soon as they come to it (connecting\nClaude Code to the app's MCP server). Ask is empty."
-          },
-          "status": {
-            "type": "string",
-            "description": "Status says where it stands, and Ask what to ask me before doing it, in\nwords for me."
-          },
-          "ask": {
-            "type": "string"
-          },
-          "prepare": {
-            "type": "string",
-            "description": "Prepare is what to do outside the app before signing in (a sign-in\nstep whose plugin needs it, e.g. creating a Slack app): numbered steps\nto show, and have done, first. `auth login` shows them too."
-          },
-          "signIn": {
-            "type": "string",
-            "description": "SignIn is what the step still needs signed in (`auth login \u003csignIn\u003e`,\nwith --browser on a desktop): a server, or the api backend's key."
-          },
-          "setting": {
-            "type": "string",
-            "description": "Setting is the setting the step chooses, for frontends to show and set\n(backend: llm.backend)."
-          },
-          "settings": {
-            "items": {
-              "type": "string"
-            },
-            "type": "array",
-            "description": "Settings are further settings the step needs set, for frontends to show\nand set with each setting's own control (backend: the api backend's\nURL and model)."
-          },
-          "commands": {
-            "items": {
-              "type": "string"
-            },
-            "type": "array",
-            "description": "Commands do the step once I've answered: placeholders in \u003cangle\nbrackets\u003e are my answers, and a trailing # comment says when a command\napplies or what to do with its output."
-          }
-        },
-        "additionalProperties": false,
-        "type": "object",
-        "required": [
-          "step",
-          "title",
-          "done",
-          "status"
-        ],
-        "description": "SetupStep is one thing first-run setup covers."
+        "$ref": "#/$defs/SetupStep"
       },
       "type": "array"
     },

@@ -1,83 +1,88 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "runs.schema.json",
+  "$defs": {
+    "Summary": {
+      "properties": {
+        "id": {
+          "type": "string"
+        },
+        "routine": {
+          "type": "string"
+        },
+        "kind": {
+          "type": "string",
+          "enum": [
+            "llm",
+            "program"
+          ],
+          "description": "Kind is the routine's kind: program for a program; absent for an LLM\nroutine (llm)."
+        },
+        "hook": {
+          "type": "boolean",
+          "description": "Hook is true for a hook's run."
+        },
+        "trigger": {
+          "type": "string"
+        },
+        "for": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "occurrence": {
+          "type": "string"
+        },
+        "dismissed": {
+          "type": "boolean"
+        },
+        "sessionId": {
+          "type": "string"
+        },
+        "folder": {
+          "type": "string"
+        },
+        "startedAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "finishedAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "outcome": {
+          "type": "string"
+        },
+        "reason": {
+          "type": "string"
+        },
+        "toolCalls": {
+          "type": "integer"
+        },
+        "backend": {
+          "type": "string",
+          "description": "Backend is what ran it (an llm.backend value), when it got as far as the model."
+        },
+        "costUsd": {
+          "type": "number",
+          "description": "CostUSD is the run's cost at API list prices: runs on Anthropic's API only (a Claude\nplan's runs have no cost)."
+        }
+      },
+      "additionalProperties": false,
+      "type": "object",
+      "required": [
+        "id",
+        "routine",
+        "trigger",
+        "startedAt",
+        "outcome"
+      ],
+      "description": "Summary is an entry without the agent result, for listings."
+    }
+  },
   "properties": {
     "runs": {
       "items": {
-        "properties": {
-          "id": {
-            "type": "string"
-          },
-          "routine": {
-            "type": "string"
-          },
-          "kind": {
-            "type": "string",
-            "enum": [
-              "llm",
-              "program"
-            ],
-            "description": "Kind is the routine's kind: program for a program; absent for an LLM\nroutine (llm)."
-          },
-          "hook": {
-            "type": "boolean",
-            "description": "Hook is true for a hook's run."
-          },
-          "trigger": {
-            "type": "string"
-          },
-          "for": {
-            "type": "string",
-            "format": "date-time"
-          },
-          "occurrence": {
-            "type": "string"
-          },
-          "dismissed": {
-            "type": "boolean"
-          },
-          "sessionId": {
-            "type": "string"
-          },
-          "folder": {
-            "type": "string"
-          },
-          "startedAt": {
-            "type": "string",
-            "format": "date-time"
-          },
-          "finishedAt": {
-            "type": "string",
-            "format": "date-time"
-          },
-          "outcome": {
-            "type": "string"
-          },
-          "reason": {
-            "type": "string"
-          },
-          "toolCalls": {
-            "type": "integer"
-          },
-          "backend": {
-            "type": "string",
-            "description": "Backend is what ran it (an llm.backend value), when it got as far as the model."
-          },
-          "costUsd": {
-            "type": "number",
-            "description": "CostUSD is the run's cost at API list prices: runs on Anthropic's API only (a Claude\nplan's runs have no cost)."
-          }
-        },
-        "additionalProperties": false,
-        "type": "object",
-        "required": [
-          "id",
-          "routine",
-          "trigger",
-          "startedAt",
-          "outcome"
-        ],
-        "description": "Summary is an entry without the agent result, for listings."
+        "$ref": "#/$defs/Summary"
       },
       "type": "array"
     },

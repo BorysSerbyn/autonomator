@@ -1,14 +1,14 @@
 package cli
 
-import "time"
+import "github.com/BorysSerbyn/autonomator/autonomator-tray/internal/contract"
 
-func (c CLI) Setup() (SetupOutput, error) {
-	var out SetupOutput
+func (c CLI) Setup() (contract.SetupOutput, error) {
+	var out contract.SetupOutput
 	return out, c.call(&out, "setup")
 }
 
-func (c CLI) Templates() ([]TemplateInfo, error) {
-	var out []TemplateInfo
+func (c CLI) Templates() ([]contract.TemplateInfo, error) {
+	var out []contract.TemplateInfo
 	return out, c.call(&out, "templates", "list")
 }
 
@@ -23,18 +23,18 @@ func (c CLI) InstallTemplate(id string, values []Value) error {
 	return c.call(&out, args...)
 }
 
-func (c CLI) AppSettings() ([]Setting, error) {
-	var out []Setting
+func (c CLI) AppSettings() ([]contract.State, error) {
+	var out []contract.State
 	return out, c.call(&out, "settings", "list", "--scope", "app")
 }
 
-func (c CLI) SetSetting(key, text string) (Setting, error) {
-	var out Setting
+func (c CLI) SetSetting(key, text string) (contract.State, error) {
+	var out contract.State
 	return out, c.call(&out, "settings", "set", key, text)
 }
 
-func (c CLI) ResetSetting(key string) (Setting, error) {
-	var out Setting
+func (c CLI) ResetSetting(key string) (contract.State, error) {
+	var out contract.State
 	return out, c.call(&out, "settings", "reset", key)
 }
 
@@ -47,19 +47,21 @@ func (c CLI) SignIn(server string, kind ...string) error {
 	return err
 }
 
-type SignInView struct {
-	Name string `json:"name"`
-	Kind string `json:"kind"`
-}
-
-func (c CLI) TrustCheck(routine string) (TrustOutput, error) {
-	var out TrustOutput
+func (c CLI) TrustCheck(routine string) (contract.HookView, error) {
+	var out contract.HookView
 	return out, c.call(&out, "routines", "trust", routine, "--check")
 }
 
 func (c CLI) TurnOn(routine string) error {
-	var out TrustOutput
+	var out contract.HookView
 	return c.call(&out, "routines", "trust", routine, "--yes", "--resume")
+}
+
+func ConfirmTitle(review contract.HookView) string {
+	if review.Trusted {
+		return "Turn On"
+	}
+	return "Trust and Turn On"
 }
 
 func (c CLI) ConnectClaudeCode() error {
@@ -77,199 +79,21 @@ func (c CLI) OpenApp(app string) error {
 	return c.call(&out, "apps", "open", app)
 }
 
-func (c CLI) Usage() (Report, error) {
-	var out Report
+func (c CLI) Usage() (contract.Report, error) {
+	var out contract.Report
 	return out, c.call(&out, "usage")
 }
 
-func (c CLI) LoginItems() (LoginItems, error) {
-	var out LoginItems
+func (c CLI) LoginItems() (contract.LoginItemsOutput, error) {
+	var out contract.LoginItemsOutput
 	return out, c.call(&out, "login-items", "status")
 }
 
-func (c CLI) SetStartAtLogin(on bool) (LoginItems, error) {
+func (c CLI) SetStartAtLogin(on bool) (contract.LoginItemsOutput, error) {
 	verb := "disable"
 	if on {
 		verb = "enable"
 	}
-	var out LoginItems
+	var out contract.LoginItemsOutput
 	return out, c.call(&out, "login-items", verb)
-}
-
-type SetupOutput struct {
-	Steps     []SetupStep `json:"steps"`
-	Done      bool        `json:"done"`
-	Remaining int         `json:"remaining"`
-}
-
-type SetupStep struct {
-	Step     string   `json:"step"`
-	Subject  string   `json:"subject,omitempty"`
-	Title    string   `json:"title"`
-	Done     bool     `json:"done"`
-	Optional bool     `json:"optional,omitempty"`
-	Auto     bool     `json:"auto,omitempty"`
-	Status   string   `json:"status"`
-	Ask      string   `json:"ask,omitempty"`
-	Setting  string   `json:"setting,omitempty"`
-	Settings []string `json:"settings,omitempty"`
-	SignIn   string   `json:"signIn,omitempty"`
-	Prepare  string   `json:"prepare,omitempty"`
-}
-
-type TemplateInfo struct {
-	ID          string          `json:"id"`
-	Name        string          `json:"name"`
-	Description string          `json:"description,omitempty"`
-	Project     string          `json:"project,omitempty"`
-	Installed   bool            `json:"installed"`
-	Params      []Param         `json:"params,omitempty"`
-	WithStream  *TemplateStream `json:"withStream,omitempty"`
-}
-
-type TemplateStream struct {
-	ID        string `json:"id"`
-	Name      string `json:"name"`
-	Installed bool   `json:"installed"`
-}
-
-type Param struct {
-	Name        string   `json:"name"`
-	Required    bool     `json:"required"`
-	DefaultText string   `json:"defaultText,omitempty"`
-	Description string   `json:"description,omitempty"`
-	Enum        []string `json:"enum,omitempty"`
-}
-
-type Setting struct {
-	Key            string            `json:"key"`
-	Type           string            `json:"type"`
-	Description    string            `json:"description"`
-	ValueText      string            `json:"valueText"`
-	DefaultText    string            `json:"defaultText"`
-	IsDefault      bool              `json:"isDefault"`
-	Enum           []string          `json:"enum,omitempty"`
-	EnumHelp       map[string]string `json:"enumHelp,omitempty"`
-	Unit           string            `json:"unit,omitempty"`
-	Inactive       string            `json:"inactive,omitempty"`
-	NotImplemented bool              `json:"notImplemented,omitempty"`
-}
-
-type TrustOutput struct {
-	Name         string           `json:"name"`
-	Servers      []string         `json:"servers"`
-	Tools        []string         `json:"tools"`
-	BuiltinTools []string         `json:"builtinTools,omitempty"`
-	Folder       string           `json:"folder,omitempty"`
-	Program      *ProgramInfo     `json:"program,omitempty"`
-	Changes      []string         `json:"changes,omitempty"`
-	Trusted      bool             `json:"trusted"`
-	CheckedTools []CheckedTool    `json:"checkedTools,omitempty"`
-	ToolsError   string           `json:"toolsError,omitempty"`
-	Stream       *StreamTrust     `json:"stream,omitempty"`
-	Also         []string         `json:"also,omitempty"`
-	AlsoApps     []AppTrust       `json:"alsoApps,omitempty"`
-	Warnings     []string         `json:"warnings,omitempty"`
-	SignIns      []SignInView     `json:"signIns,omitempty"`
-	Permissions  []PermissionView `json:"permissions,omitempty"`
-}
-
-type PermissionView struct {
-	Permission  string   `json:"permission"`
-	Label       string   `json:"label"`
-	State       string   `json:"state"`
-	By          []Source `json:"by"`
-	Where       string   `json:"where,omitempty"`
-	SettingsURL string   `json:"settingsUrl,omitempty"`
-}
-
-type Source struct {
-	Kind string `json:"kind"`
-	Name string `json:"name"`
-}
-
-type AppTrust struct {
-	Name          string    `json:"name"`
-	RunningScript AppScript `json:"runningScript"`
-	Start         AppScript `json:"start"`
-	Stop          AppScript `json:"stop"`
-	Changes       []string  `json:"changes,omitempty"`
-}
-
-type AppScript struct {
-	Path     string `json:"path"`
-	Checksum string `json:"checksum"`
-}
-
-func (t TrustOutput) NeedsTrust() bool { return !t.Trusted || len(t.Also) > 0 }
-
-func (t TrustOutput) StreamToTrust() *StreamTrust {
-	if t.Stream == nil || !t.Stream.TrustedToo {
-		return nil
-	}
-	return t.Stream
-}
-
-func (t TrustOutput) MissingStream() *StreamTrust {
-	if t.Stream == nil || t.Stream.Trusted || t.Stream.TrustedToo {
-		return nil
-	}
-	return t.Stream
-}
-
-func (t TrustOutput) ConfirmTitle() string {
-	if t.NeedsTrust() {
-		return "Trust and Turn On"
-	}
-	return "Turn On"
-}
-
-type StreamTrust struct {
-	Name        string        `json:"name"`
-	Trusted     bool          `json:"trusted"`
-	TrustedToo  bool          `json:"trustedToo,omitempty"`
-	Untrusted   string        `json:"untrusted,omitempty"`
-	Description string        `json:"description,omitempty"`
-	Mode        string        `json:"mode,omitempty"`
-	Program     *ProgramInfo  `json:"program,omitempty"`
-	Events      []StreamEvent `json:"events,omitempty"`
-	Changes     []string      `json:"changes,omitempty"`
-}
-
-type CheckedTool struct {
-	Name     string `json:"name"`
-	ReadOnly bool   `json:"readOnly"`
-}
-
-type Report struct {
-	Kind         string        `json:"kind"`
-	Windows      []UsageWindow `json:"windows"`
-	Over         bool          `json:"over"`
-	Reason       string        `json:"reason,omitempty"`
-	LimitPercent *float64      `json:"limitPercent,omitempty"`
-	Models       []ModelUsage  `json:"models,omitempty"`
-	FetchedAt    *time.Time    `json:"fetchedAt,omitempty"`
-	RecordedAt   *time.Time    `json:"recordedAt,omitempty"`
-	ReadError    string        `json:"readError,omitempty"`
-}
-
-type UsageWindow struct {
-	Name        string     `json:"name"`
-	Length      string     `json:"length"`
-	Over        bool       `json:"over"`
-	UsedPercent *float64   `json:"usedPercent,omitempty"`
-	ResetsAt    *time.Time `json:"resetsAt,omitempty"`
-	SpentUSD    *float64   `json:"spentUsd,omitempty"`
-	BudgetUSD   *float64   `json:"budgetUsd,omitempty"`
-}
-
-type ModelUsage struct {
-	Model       string    `json:"model"`
-	UsedPercent float64   `json:"usedPercent"`
-	ResetsAt    time.Time `json:"resetsAt"`
-}
-
-type LoginItems struct {
-	Installed bool `json:"installed"`
-	Enabled   bool `json:"enabled"`
 }

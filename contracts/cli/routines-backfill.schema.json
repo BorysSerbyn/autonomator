@@ -1,6 +1,56 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "routines-backfill.schema.json",
+  "$defs": {
+    "RunStatusGap": {
+      "properties": {
+        "occurrence": {
+          "type": "string",
+          "description": "Occurrence identifies it: a routine's time (RFC 3339), a hook's event\n(\u003cstream\u003e:\u003cevent ID\u003e)."
+        },
+        "at": {
+          "type": "string",
+          "format": "date-time",
+          "description": "At is when it was due: its time, or the event's."
+        },
+        "trigger": {
+          "type": "string",
+          "enum": [
+            "schedule",
+            "backfill",
+            "event"
+          ],
+          "description": "Trigger is where it comes from: schedule, backfill, or (a hook's)\nevent."
+        },
+        "outcome": {
+          "type": "string",
+          "enum": [
+            "missed",
+            "failed",
+            "needs-reauth",
+            "skipped",
+            "stopped"
+          ],
+          "description": "Outcome and Reason are its latest record's; with none, missed \"not\nrun\" (on its schedule) or no outcome, \"not run yet\" (backfilled)."
+        },
+        "reason": {
+          "type": "string"
+        },
+        "run": {
+          "type": "string",
+          "description": "Run is that record's history ID."
+        }
+      },
+      "additionalProperties": false,
+      "type": "object",
+      "required": [
+        "occurrence",
+        "at",
+        "trigger"
+      ],
+      "description": "Gap is an occurrence of a routine or a hook whose runs stand alone that no run succeeded at and I didn't dismiss."
+    }
+  },
   "properties": {
     "routine": {
       "type": "string"
@@ -15,52 +65,7 @@
     },
     "gaps": {
       "items": {
-        "properties": {
-          "occurrence": {
-            "type": "string",
-            "description": "Occurrence identifies it: a routine's time (RFC 3339), a hook's event\n(\u003cstream\u003e:\u003cevent ID\u003e)."
-          },
-          "at": {
-            "type": "string",
-            "format": "date-time",
-            "description": "At is when it was due: its time, or the event's."
-          },
-          "trigger": {
-            "type": "string",
-            "enum": [
-              "schedule",
-              "backfill",
-              "event"
-            ],
-            "description": "Trigger is where it comes from: schedule, backfill, or (a hook's)\nevent."
-          },
-          "outcome": {
-            "type": "string",
-            "enum": [
-              "missed",
-              "failed",
-              "needs-reauth",
-              "skipped",
-              "stopped"
-            ],
-            "description": "Outcome and Reason are its latest record's; with none, missed \"not\nrun\" (on its schedule) or no outcome, \"not run yet\" (backfilled)."
-          },
-          "reason": {
-            "type": "string"
-          },
-          "run": {
-            "type": "string",
-            "description": "Run is that record's history ID."
-          }
-        },
-        "additionalProperties": false,
-        "type": "object",
-        "required": [
-          "occurrence",
-          "at",
-          "trigger"
-        ],
-        "description": "Gap is an occurrence of a routine or a hook whose runs stand alone that no run succeeded at and I didn't dismiss."
+        "$ref": "#/$defs/RunStatusGap"
       },
       "type": "array",
       "description": "Gaps are the gaps it takes (would take), oldest first: at most 20. A\nbackfill's occurrence that never ran is one with no run."

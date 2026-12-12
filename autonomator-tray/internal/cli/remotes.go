@@ -1,38 +1,8 @@
 package cli
 
-import "time"
+import "github.com/BorysSerbyn/autonomator/autonomator-tray/internal/contract"
 
-type RemoteStatus struct {
-	Name                  string     `json:"name"`
-	State                 string     `json:"state"`
-	Health                string     `json:"health"`
-	LastSeen              *time.Time `json:"lastSeen,omitempty"`
-	RowsRevision          int        `json:"rowsRevision"`
-	NotificationsRevision int        `json:"notificationsRevision"`
-}
-
-type RemoteInfo struct {
-	Name        string     `json:"name"`
-	Destination string     `json:"destination"`
-	Command     string     `json:"command"`
-	State       string     `json:"state"`
-	Version     string     `json:"version,omitempty"`
-	Since       *time.Time `json:"since,omitempty"`
-	LastSeen    *time.Time `json:"lastSeen,omitempty"`
-	Problem     string     `json:"problem,omitempty"`
-}
-
-type RemoteAdded struct {
-	RemoteInfo
-	AuthorizedKeys string `json:"authorizedKeys"`
-}
-
-type RemotesCheck struct {
-	Remotes      []RemoteInfo `json:"remotes"`
-	AgentProblem string       `json:"agentProblem,omitempty"`
-}
-
-func (s *RunStatus) Remote(name string) *RemoteStatus {
+func RemoteEntry(s *contract.RunStatus, name string) *contract.RunStatusRemote {
 	if s == nil {
 		return nil
 	}
@@ -44,7 +14,7 @@ func (s *RunStatus) Remote(name string) *RemoteStatus {
 	return nil
 }
 
-func (s *RunStatus) RowsRevisions() map[string]int {
+func RowsRevisions(s *contract.RunStatus) map[string]int {
 	if s == nil {
 		return nil
 	}
@@ -55,22 +25,22 @@ func (s *RunStatus) RowsRevisions() map[string]int {
 	return out
 }
 
-func (c CLI) Remotes() ([]RemoteInfo, error) {
-	var out []RemoteInfo
+func (c CLI) Remotes() ([]contract.RemoteInfo, error) {
+	var out []contract.RemoteInfo
 	return out, c.call(&out, "remotes", "list")
 }
 
-func (c CLI) AddRemote(name, destination, command string) (RemoteAdded, error) {
+func (c CLI) AddRemote(name, destination, command string) (contract.RemoteAdded, error) {
 	args := []string{"remotes", "add", name, destination}
 	if command != "" {
 		args = append(args, "--command", command)
 	}
-	var out RemoteAdded
+	var out contract.RemoteAdded
 	return out, c.call(&out, args...)
 }
 
-func (c CLI) CheckRemotes(names ...string) (RemotesCheck, error) {
-	var out RemotesCheck
+func (c CLI) CheckRemotes(names ...string) (contract.RemotesCheck, error) {
+	var out contract.RemotesCheck
 	return out, c.call(&out, append([]string{"remotes", "check"}, names...)...)
 }
 

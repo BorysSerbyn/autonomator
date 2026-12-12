@@ -15,7 +15,7 @@ import (
 	"fyne.io/fyne/v2/theme"
 	"fyne.io/fyne/v2/widget"
 
-	"github.com/BorysSerbyn/autonomator/autonomator-tray/internal/cli"
+	"github.com/BorysSerbyn/autonomator/autonomator-tray/internal/contract"
 )
 
 const rowInset = 14
@@ -472,7 +472,7 @@ func sized(side float32, o fyne.CanvasObject) fyne.CanvasObject {
 	return container.NewGridWrap(fyne.NewSquareSize(side), o)
 }
 
-func mark(step cli.SetupStep) fyne.CanvasObject {
+func mark(step contract.SetupStep) fyne.CanvasObject {
 	if step.Done {
 		return sized(20, doneMark())
 	}

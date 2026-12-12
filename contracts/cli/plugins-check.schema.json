@@ -1,62 +1,70 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "plugins-check.schema.json",
-  "items": {
-    "properties": {
-      "plugin": {
-        "type": "string"
-      },
-      "ok": {
-        "type": "boolean"
-      },
-      "problem": {
-        "type": "string",
-        "description": "Problem is why routines couldn't use it (doesn't start, not signed in, bad tools)."
-      },
-      "tools": {
-        "items": {
-          "properties": {
-            "name": {
-              "type": "string"
-            },
-            "readOnly": {
-              "type": "boolean",
-              "description": "ReadOnly tools run in dry runs; the others are writes (intercepted)."
-            },
-            "annotated": {
-              "type": "boolean",
-              "description": "Annotated is whether the tool declares annotations (readOnlyHint) at all."
-            }
-          },
-          "additionalProperties": false,
-          "type": "object",
-          "required": [
-            "name",
-            "readOnly",
-            "annotated"
-          ],
-          "description": "PluginTool is one of a plugin's tools, as a routine would see it."
-        },
-        "type": "array"
-      },
-      "needsSignIn": {
-        "type": "boolean",
-        "description": "NeedsSignIn means it couldn't be tried further without credentials\n(`auth login \u003cname\u003e`, then `plugins check \u003cname\u003e`)."
-      },
-      "warnings": {
-        "items": {
+  "$defs": {
+    "PluginCheck": {
+      "properties": {
+        "plugin": {
           "type": "string"
         },
-        "type": "array"
-      }
+        "ok": {
+          "type": "boolean"
+        },
+        "problem": {
+          "type": "string",
+          "description": "Problem is why routines couldn't use it (doesn't start, not signed in, bad tools)."
+        },
+        "tools": {
+          "items": {
+            "$ref": "#/$defs/PluginTool"
+          },
+          "type": "array"
+        },
+        "needsSignIn": {
+          "type": "boolean",
+          "description": "NeedsSignIn means it couldn't be tried further without credentials\n(`auth login \u003cname\u003e`, then `plugins check \u003cname\u003e`)."
+        },
+        "warnings": {
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        }
+      },
+      "additionalProperties": false,
+      "type": "object",
+      "required": [
+        "plugin",
+        "ok"
+      ],
+      "description": "PluginCheck is one row of `plugins check --json`."
     },
-    "additionalProperties": false,
-    "type": "object",
-    "required": [
-      "plugin",
-      "ok"
-    ],
-    "description": "PluginCheck is one row of `plugins check --json`."
+    "PluginTool": {
+      "properties": {
+        "name": {
+          "type": "string"
+        },
+        "readOnly": {
+          "type": "boolean",
+          "description": "ReadOnly tools run in dry runs; the others are writes (intercepted)."
+        },
+        "annotated": {
+          "type": "boolean",
+          "description": "Annotated is whether the tool declares annotations (readOnlyHint) at all."
+        }
+      },
+      "additionalProperties": false,
+      "type": "object",
+      "required": [
+        "name",
+        "readOnly",
+        "annotated"
+      ],
+      "description": "PluginTool is one of a plugin's tools, as a routine would see it."
+    }
+  },
+  "items": {
+    "$ref": "#/$defs/PluginCheck"
   },
   "type": "array",
   "title": "autono plugins check --json"

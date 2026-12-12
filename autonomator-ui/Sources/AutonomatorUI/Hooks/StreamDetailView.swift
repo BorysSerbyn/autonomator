@@ -6,10 +6,10 @@ import SwiftUI
 final class StreamModel: ObservableObject {
     let name: String
     let cli: CLI
-    @Published var detail: StreamDetail?
+    @Published var detail: StreamView?
     @Published var loadError: String?
     @Published var status: RunStatus?
-    @Published var review: StreamReview?
+    @Published var review: StreamView?
     @Published var trustError: String?
     @Published var signingIn = false
     @Published var signInError: String?
@@ -136,7 +136,7 @@ final class StreamModel: ObservableObject {
     }
 }
 
-struct StreamView: View {
+struct StreamDetailView: View {
     @ObservedObject var model: StreamModel
     let openHook: (String) -> Void
     @State private var confirmingDelete = false
@@ -231,7 +231,7 @@ struct StreamView: View {
         }
     }
 
-    @ViewBuilder private func state(_ detail: StreamDetail) -> some View {
+    @ViewBuilder private func state(_ detail: StreamView) -> some View {
         CardTitle("How it runs", systemImage: "waveform.path.ecg")
         Divider().padding(.leading, SettingsMetrics.rowInset)
         InfoRow(label: "Mode") {
@@ -265,7 +265,7 @@ struct StreamView: View {
         }
     }
 
-    @ViewBuilder private func events(_ detail: StreamDetail) -> some View {
+    @ViewBuilder private func events(_ detail: StreamView) -> some View {
         CardTitle("Events it prints", systemImage: "bolt.horizontal")
         Divider().padding(.leading, SettingsMetrics.rowInset)
         if let hint = detail.hintText {
@@ -291,7 +291,7 @@ struct StreamView: View {
         }
     }
 
-    @ViewBuilder private func hooks(_ detail: StreamDetail) -> some View {
+    @ViewBuilder private func hooks(_ detail: StreamView) -> some View {
         CardTitle(title: "Hooks listening", systemImage: "bolt") {
             Text(detail.hooks.count == 1 ? "1 hook" : "\(detail.hooks.count) hooks")
                 .font(.subheadline)
@@ -321,7 +321,7 @@ struct StreamView: View {
         }
     }
 
-    @ViewBuilder private func access(_ detail: StreamDetail) -> some View {
+    @ViewBuilder private func access(_ detail: StreamView) -> some View {
         CardTitle(title: "What it runs", systemImage: "lock.shield") {
             if detail.trusted {
                 Tag(text: "Trusted", tint: .green)

@@ -16,22 +16,6 @@ import (
 	"github.com/BorysSerbyn/autonomator/core/pluginapi"
 )
 
-type PluginInfo struct {
-	Name        string      `json:"name"`
-	Kind        string      `json:"kind" desc:"in-process, remote, local"`
-	Description string      `json:"description,omitempty"`
-	Endpoint    string      `json:"endpoint,omitempty" desc:"URL or command, for external plugins"`
-	Permissions []string    `json:"permissions,omitempty" desc:"Permissions are what the OS must allow it before its tools can work,\nas it declares them (routines that use it need them too)."`
-	AccountOf   string      `json:"accountOf,omitempty" desc:"AccountOf is, for an account (a second sign-in of a plugin under a\nname of its own), the plugin it's an account of."`
-	Needs       []PluginApp `json:"needs,omitempty" desc:"Needs are the apps it needs running."`
-	Holds       []PluginApp `json:"holds,omitempty" desc:"Holds are the apps it turns off while a run uses it."`
-}
-
-type PluginApp struct {
-	Name  string   `json:"name"`
-	Tools []string `json:"tools,omitempty" desc:"Tools, when set, are the only tools that need it."`
-}
-
 func newPluginsCmd() *cobra.Command {
 	cmd := &cobra.Command{Use: "plugins", Short: "Plugins (MCP servers) routines can use"}
 	list := &cobra.Command{
@@ -40,35 +24,7 @@ func newPluginsCmd() *cobra.Command {
 		Short:       "List installed plugins: the built-in ones plus servers added in config",
 		Args:        cobra.NoArgs,
 		RunE: withApp(func(cmd *cobra.Command, a *engine.App, _ []string) error {
-			var rows []PluginInfo
-			seen := map[string]bool{}
-			for _, p := range a.Plugins.List {
-				seen[p.Name] = true
-				row := PluginInfo{Name: p.Name, Description: p.Description, Kind: "in-process", Permissions: a.ServerPermissions(p.Name), AccountOf: a.Plugins.Accounts[p.Name]}
-				if p.External != nil {
-					row.Kind, row.Endpoint = endpoint(a.Config.MCPServers[p.Name])
-				}
-				for _, d := range p.Apps {
-					app := PluginApp{Name: d.Name, Tools: d.Tools}
-					if d.Off {
-						row.Holds = append(row.Holds, app)
-					} else {
-						row.Needs = append(row.Needs, app)
-					}
-				}
-				rows = append(rows, row)
-			}
-			for name := range a.Config.MCPServers {
-				if !seen[name] {
-					kind, ep := endpoint(a.Config.MCPServers[name])
-					desc := a.Config.MCPServers[name].Description
-					if desc == "" {
-						desc = "(from config)"
-					}
-					rows = append(rows, PluginInfo{Name: name, Kind: kind, Endpoint: ep, Description: desc, Permissions: a.ServerPermissions(name), AccountOf: a.Plugins.Accounts[name]})
-				}
-			}
-			sort.Slice(rows, func(i, j int) bool { return rows[i].Name < rows[j].Name })
+			rows := a.PluginViews()
 			if wantsJSON(cmd) {
 				return writeJSON(cmd.OutOrStdout(), rows)
 			}
@@ -84,7 +40,7 @@ func newPluginsCmd() *cobra.Command {
 			return tw.Flush()
 		}),
 	}
-	jsonFlag(list.Flags(), []PluginInfo{})
+	jsonFlag(list.Flags(), []engine.PluginView{})
 	cmd.AddCommand(list, newPluginsAddCmd(), newPluginsRemoveCmd(), newPluginsCheckCmd())
 	return cmd
 }

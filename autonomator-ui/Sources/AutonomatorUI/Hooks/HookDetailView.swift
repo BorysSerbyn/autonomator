@@ -112,8 +112,8 @@ struct HookDetailView: View {
         }
         if let detail = model.detail {
             StateToggle(
-                row: detail, pending: model.pending, turnOnTitle: TurnOn.title(trusted: detail.trustedWithStream),
-                turnOnHelp: detail.trustedWithStream
+                row: detail, pending: model.pending, turnOnTitle: TurnOn.title(trusted: detail.trusted),
+                turnOnHelp: detail.trusted
                     ? "Turn it on again: it runs on its events"
                     : "Review what it does and what tells it, then turn it on",
                 pauseHelp: "Turn it off: it no longer runs on its events",
@@ -269,7 +269,7 @@ struct HookOverview: View {
 }
 
 struct HookTrigger: View {
-    let detail: HookDetail
+    let detail: HookView
     let openStream: (String) -> Void
     @State private var open = false
 
@@ -349,7 +349,7 @@ struct StreamTags: View {
 
 struct HookAccess: View {
     @ObservedObject var model: HookModel
-    let detail: HookDetail
+    let detail: HookView
 
     var body: some View {
         DisclosureRow(

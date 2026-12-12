@@ -4,8 +4,8 @@ import SwiftUI
 
 @MainActor
 final class HooksModel: ObservableObject {
-    @Published var hooks: [HookInfo] = []
-    @Published var streams: [StreamInfo] = []
+    @Published var hooks: [HookView] = []
+    @Published var streams: [StreamView] = []
     @Published var status: RunStatus?
     @Published var loadError: String?
     @Published var streamsError: String?
@@ -115,15 +115,11 @@ struct HooksListView: View {
         }
     }
 
-    private func hookRow(_ hook: HookInfo) -> some View {
+    private func hookRow(_ hook: HookView) -> some View {
         HStack(spacing: 0) {
             HookListRow(hook: hook, status: model.status?.hook(hook.name)) { openHook(hook.name) }
             if hook.can("turn-on") {
-                let stream = model.streams.first { $0.name == hook.trigger.stream }
-                TurnOnButton(trusted: hook.trusted && stream?.trusted == true, turning: model.turning, name: hook.name)
-                {
-                    turnOn(hook.name)
-                }
+                TurnOnButton(trusted: hook.trusted, turning: model.turning, name: hook.name) { turnOn(hook.name) }
             }
         }
     }
@@ -146,13 +142,13 @@ struct HooksListView: View {
         }
     }
 
-    private func streamRow(_ stream: StreamInfo) -> some View {
+    private func streamRow(_ stream: StreamView) -> some View {
         StreamListRow(stream: stream) { openStream(stream.name) }
     }
 }
 
 struct HookListRow: View {
-    let hook: HookInfo
+    let hook: HookView
     let status: RoutineStatus?
     let open: () -> Void
 
@@ -194,7 +190,7 @@ struct HookListRow: View {
 }
 
 struct StreamListRow: View {
-    let stream: StreamInfo
+    let stream: StreamView
     let open: () -> Void
 
     var body: some View {

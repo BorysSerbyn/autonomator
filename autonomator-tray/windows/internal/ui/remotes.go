@@ -9,6 +9,7 @@ import (
 	"fyne.io/fyne/v2/widget"
 
 	"github.com/BorysSerbyn/autonomator/autonomator-tray/internal/cli"
+	"github.com/BorysSerbyn/autonomator/autonomator-tray/internal/contract"
 )
 
 type remotes struct {
@@ -18,14 +19,14 @@ type remotes struct {
 	now     func() time.Time
 	confirm func(title, message, action string, yes func())
 
-	list         []cli.RemoteInfo
+	list         []contract.RemoteInfo
 	problem      string
 	agentProblem string
 	checking     bool
 
 	name, destination, command string
 	adding                     bool
-	added                      *cli.RemoteAdded
+	added                      *contract.RemoteAdded
 }
 
 func newRemotes(c cli.CLI, win fyne.Window, async Async, redraw func(), now func() time.Time) *remotes {
@@ -124,7 +125,7 @@ func (r *remotes) view() fyne.CanvasObject {
 	return card(false, objects...)
 }
 
-func (r *remotes) row(rm cli.RemoteInfo) fyne.CanvasObject {
+func (r *remotes) row(rm contract.RemoteInfo) fyne.CanvasObject {
 	state := rm.State
 	if rm.Since != nil {
 		state += " since " + when(*rm.Since, r.now())

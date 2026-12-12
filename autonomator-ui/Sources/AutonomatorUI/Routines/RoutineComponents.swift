@@ -1,15 +1,12 @@
 import AutonomatorUICore
 import SwiftUI
 
-typealias RoutineInfo = Components.Schemas.HookView
-typealias RoutineDetail = Components.Schemas.HookView
 typealias RoutineStatus = Components.Schemas.RunStatusRoutine
 typealias RunSummary = Components.Schemas.Summary
 typealias RunEntry = Components.Schemas.Entry
 typealias ScheduleInfo = Components.Schemas.Info
 typealias Memory = Components.Schemas.Memory
-typealias TrustReview = Components.Schemas.HookView
-typealias ProgramInfo = Components.Schemas.ProgramInfo
+typealias ProgramView = Components.Schemas.ProgramView
 
 extension RunStatus {
     func routine(_ name: String) -> RoutineStatus? { routines.first { $0.name == name } }

@@ -17,6 +17,7 @@ import (
 
 	"github.com/BorysSerbyn/autonomator/autonomator-tray/internal/app"
 	"github.com/BorysSerbyn/autonomator/autonomator-tray/internal/cli"
+	"github.com/BorysSerbyn/autonomator/autonomator-tray/internal/contract"
 	"github.com/BorysSerbyn/autonomator/autonomator-tray/internal/tray"
 	"github.com/BorysSerbyn/autonomator/autonomator-tray/windows/internal/instance"
 	"github.com/BorysSerbyn/autonomator/autonomator-tray/windows/internal/shell"
@@ -121,8 +122,8 @@ func run(dir string, which tray.Window) error {
 	sh := shell.New(c, w, ui.Background, info.Name)
 	ctx, cancel := context.WithCancel(context.Background())
 	defer cancel()
-	var last *cli.RunStatus
-	go c.Follow(ctx, func(s *cli.RunStatus) {
+	var last *contract.RunStatus
+	go c.Follow(ctx, func(s *contract.RunStatus) {
 		fyne.Do(func() {
 			last = s
 			sh.Update(s)

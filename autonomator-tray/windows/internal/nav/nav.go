@@ -4,7 +4,7 @@ import (
 	"slices"
 	"strconv"
 
-	"github.com/BorysSerbyn/autonomator/autonomator-tray/internal/cli"
+	"github.com/BorysSerbyn/autonomator/autonomator-tray/internal/contract"
 	"github.com/BorysSerbyn/autonomator/autonomator-tray/internal/tray"
 )
 
@@ -23,7 +23,7 @@ var titles = map[tray.WindowKind]string{
 
 func Title(section tray.WindowKind) string { return titles[section] }
 
-func Badge(section tray.WindowKind, s *cli.RunStatus) string {
+func Badge(section tray.WindowKind, s *contract.RunStatus) string {
 	if s == nil {
 		return ""
 	}
@@ -40,7 +40,7 @@ func Badge(section tray.WindowKind, s *cli.RunStatus) string {
 	return ""
 }
 
-func UpdatesBadge(u *cli.UpdateStatus) string {
+func UpdatesBadge(u *contract.UpdateStatus) string {
 	switch {
 	case u == nil:
 		return ""

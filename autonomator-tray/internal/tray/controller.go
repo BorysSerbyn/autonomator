@@ -13,6 +13,7 @@ import (
 
 	"github.com/BorysSerbyn/autonomator/autonomator-tray/internal/app"
 	"github.com/BorysSerbyn/autonomator/autonomator-tray/internal/cli"
+	"github.com/BorysSerbyn/autonomator/autonomator-tray/internal/contract"
 )
 
 type View interface {
@@ -36,7 +37,7 @@ type Tray struct {
 	updates  *Updates
 
 	mu        sync.Mutex
-	status    *cli.RunStatus
+	status    *contract.RunStatus
 	remote    Remote
 	rows      string
 	pulse     bool
@@ -79,7 +80,7 @@ func (t *Tray) Run(ctx context.Context) {
 	}
 }
 
-func (t *Tray) Show(s *cli.RunStatus) {
+func (t *Tray) Show(s *contract.RunStatus) {
 	t.mu.Lock()
 	changed := !sameStatus(t.status, s)
 	t.status = s
@@ -98,7 +99,7 @@ func (t *Tray) Show(s *cli.RunStatus) {
 	}
 }
 
-func remoteRows(s *cli.RunStatus) string {
+func remoteRows(s *contract.RunStatus) string {
 	if s == nil {
 		return ""
 	}
@@ -114,8 +115,8 @@ func (t *Tray) readRemote(rows string) {
 	if rows != "" {
 		routines, _ := t.cli.Routines()
 		hooks, _ := t.cli.Hooks()
-		remote.Routines = slices.DeleteFunc(routines, func(r cli.RoutineInfo) bool { return r.Remote == "" })
-		remote.Hooks = slices.DeleteFunc(hooks, func(h cli.HookInfo) bool { return h.Remote == "" })
+		remote.Routines = slices.DeleteFunc(routines, func(r contract.HookView) bool { return r.Remote == "" })
+		remote.Hooks = slices.DeleteFunc(hooks, func(h contract.HookView) bool { return h.Remote == "" })
 	}
 	t.mu.Lock()
 	if t.rows == rows {
@@ -125,7 +126,7 @@ func (t *Tray) readRemote(rows string) {
 	t.render()
 }
 
-func sameStatus(a, b *cli.RunStatus) bool {
+func sameStatus(a, b *contract.RunStatus) bool {
 	if a == nil || b == nil {
 		return a == b
 	}
@@ -229,7 +230,7 @@ func (t *Tray) quitApp() {
 
 func (t *Tray) OpenApp() {
 	t.startScheduler()
-	var status *cli.RunStatus
+	var status *contract.RunStatus
 	if s, err := t.cli.Status(); err == nil {
 		status = &s
 	} else {
@@ -255,7 +256,7 @@ func (t *Tray) openRun(id string) {
 	}
 }
 
-func (t *Tray) showClick(click cli.ClickOutput) {
+func (t *Tray) showClick(click contract.ClickOutput) {
 	if click.Action == "open-url" && click.URL != "" {
 		if err := t.openURL(click.URL); err != nil {
 			t.Alert("Couldn't open the link", err.Error())

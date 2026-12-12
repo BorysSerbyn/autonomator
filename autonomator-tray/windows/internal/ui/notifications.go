@@ -13,18 +13,19 @@ import (
 	"fyne.io/fyne/v2/widget"
 
 	"github.com/BorysSerbyn/autonomator/autonomator-tray/internal/cli"
+	"github.com/BorysSerbyn/autonomator/autonomator-tray/internal/contract"
 )
 
 type Notifications struct {
 	cli     cli.CLI
 	async   Async
 	now     func() time.Time
-	show    func(cli.ClickOutput)
+	show    func(contract.ClickOutput)
 	openURL func(string) error
 
 	filter        string
 	shown         int
-	list          []cli.Notification
+	list          []contract.ListedNotification
 	loaded        bool
 	loadError     string
 	errTitle, err string
@@ -40,7 +41,7 @@ var notificationFilters = []struct{ name, filter string }{
 	{"Needs acknowledgement", "waiting"}, {"System", "system"}, {"Routines & hooks", "run"},
 }
 
-func NewNotifications(c cli.CLI, async Async, show func(cli.ClickOutput)) *Notifications {
+func NewNotifications(c cli.CLI, async Async, show func(contract.ClickOutput)) *Notifications {
 	n := &Notifications{cli: c, async: async, now: time.Now, show: show, openURL: openURL,
 		shown: notificationsPage, acknowledging: map[string]bool{}}
 	n.scroll = container.NewVScroll(container.NewVBox())
@@ -75,7 +76,7 @@ func (n *Notifications) Load() {
 	})
 }
 
-func (n *Notifications) Update(s *cli.RunStatus) {
+func (n *Notifications) Update(s *contract.RunStatus) {
 	ids := []string{}
 	if s != nil {
 		for _, w := range s.Waiting {
@@ -227,7 +228,7 @@ func (n *Notifications) empty() fyne.CanvasObject {
 	return card(false, padded(28, 28, 16, 16, container.NewVBox(container.NewCenter(sized(36, check)), heading, sub)))
 }
 
-func notificationIcon(note cli.Notification) fyne.Resource {
+func notificationIcon(note contract.ListedNotification) fyne.Resource {
 	switch {
 	case note.Source != "run":
 		return theme.SettingsIcon()
@@ -237,7 +238,7 @@ func notificationIcon(note cli.Notification) fyne.Resource {
 	return ClockIcon
 }
 
-func (n *Notifications) row(note cli.Notification) fyne.CanvasObject {
+func (n *Notifications) row(note contract.ListedNotification) fyne.CanvasObject {
 	icon := widget.NewIcon(theme.NewPrimaryThemedResource(notificationIcon(note)))
 	if !note.Waiting {
 		icon = widget.NewIcon(notificationIcon(note))

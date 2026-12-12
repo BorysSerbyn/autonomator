@@ -1,7 +1,6 @@
 shell: app.go outputs.go prompt.go annotations.go group.go version.go shell_*.go
 tools: tools.go
-forwarding: qualified.go servecmd.go remotescmd.go
-rows: rows.go
+forwarding: qualified.go servecmd.go remotescmd.go rows.go
 installations: routinescmd.go routinesedit.go routinespause.go programcmd.go hookscmd.go streamscmd.go trustcmd.go appscmd.go
 runs: run.go startcmd.go stopcmd.go runscmd.go gapscmd.go statuscmd.go bugreport.go
 mcp: mcpserve.go mcptools.go mcpconnect.go mcplogin.go secretpage.go preparesteps.go auth.go

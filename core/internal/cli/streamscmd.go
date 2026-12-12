@@ -29,10 +29,12 @@ func newStreamsCmd() *cobra.Command {
 	return cmd
 }
 
-func streamView(a *engine.App, name string) engine.StreamView {
-	v := a.StreamView(name)
-	v.Actions = origin{}.actions(streamRowState(v))
-	return v
+func streamViews(a *engine.App, names ...string) ([]engine.StreamView, error) {
+	vs, err := a.StreamViews(names)
+	for i := range vs {
+		vs[i].Actions = origin{}.actions(streamRowState(vs[i]))
+	}
+	return vs, err
 }
 
 func newStreamsListCmd() *cobra.Command {
@@ -49,11 +51,11 @@ func newStreamsListCmd() *cobra.Command {
 					return nil, err
 				}
 				warnBroken(cmd, broken)
-				var out []engine.StreamView
-				for _, w := range ws {
-					out = append(out, streamView(a, w.Name))
+				names := make([]string, len(ws))
+				for i, w := range ws {
+					names[i] = w.Name
 				}
-				return out, nil
+				return streamViews(a, names...)
 			})
 			if err != nil {
 				return err
@@ -96,9 +98,12 @@ func newStreamsShowCmd() *cobra.Command {
 				if err != nil {
 					return engine.StreamView{}, err
 				}
-				d := streamView(a, w.Name)
-				d.Source = w.Source
-				return d, nil
+				vs, err := streamViews(a, w.Name)
+				if err != nil {
+					return engine.StreamView{}, err
+				}
+				vs[0].Source = w.Source
+				return vs[0], nil
 			})
 			if err != nil {
 				return err
@@ -175,9 +180,11 @@ func newStreamsAddCmd(update bool) *cobra.Command {
 			if why, err := a.StreamUntrusted(w); err == nil && why != "" {
 				text += " It isn't trusted: " + why
 			}
-			for _, h := range a.HooksOn()[name] {
-				if err := a.CheckOn(h.On); err != nil {
-					text += fmt.Sprintf("\nThe hook %s hears nothing: %v.", h.Name, err)
+			for _, h := range a.StreamView(name).Hooks {
+				if x, err := a.FindHook(h); err == nil {
+					if err := a.CheckOn(*x.On()); err != nil {
+						text += fmt.Sprintf("\nThe hook %s hears nothing: %v.", h, err)
+					}
 				}
 			}
 			return emit(cmd, out, text+hint)
@@ -242,8 +249,7 @@ func newStreamsTrustCmd() *cobra.Command {
 			if err := a.TrustWith(map[string]trust.Approval{w.Name: review.Approval}); err != nil {
 				return err
 			}
-			out.Trusted = true
-			return emit(cmd, out, "Trusted "+w.Name+".")
+			return emit(cmd, a.StreamView(w.Name), "Trusted "+w.Name+".")
 		}),
 	}
 	cmd.Flags().BoolVar(&yes, "yes", false, "don't ask (after reviewing it)")

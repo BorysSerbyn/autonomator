@@ -1,6 +1,68 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "usage.schema.json",
+  "$defs": {
+    "ModelUsage": {
+      "properties": {
+        "model": {
+          "type": "string"
+        },
+        "usedPercent": {
+          "type": "number"
+        },
+        "resetsAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "additionalProperties": false,
+      "type": "object",
+      "required": [
+        "model",
+        "usedPercent",
+        "resetsAt"
+      ],
+      "description": "ModelUsage is one model's weekly limit."
+    },
+    "Window": {
+      "properties": {
+        "name": {
+          "type": "string",
+          "description": "Name is \"session\" or \"weekly\" (plan), \"window\" or \"week\" (budget)."
+        },
+        "length": {
+          "type": "string",
+          "description": "Length is the window's length (\"5h\", \"7d\")."
+        },
+        "usedPercent": {
+          "type": "number",
+          "description": "UsedPercent is how much of the plan's limit is used, and ResetsAt when\nit resets (plan; absent: not known)."
+        },
+        "resetsAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "spentUsd": {
+          "type": "number",
+          "description": "SpentUSD is what runs spent in it, and BudgetUSD its budget (budget;\na budget of 0 is none)."
+        },
+        "budgetUsd": {
+          "type": "number"
+        },
+        "over": {
+          "type": "boolean"
+        }
+      },
+      "additionalProperties": false,
+      "type": "object",
+      "required": [
+        "name",
+        "length",
+        "over"
+      ],
+      "description": "Window is usage in one window."
+    }
+  },
   "properties": {
     "kind": {
       "type": "string",
@@ -17,42 +79,7 @@
     },
     "windows": {
       "items": {
-        "properties": {
-          "name": {
-            "type": "string",
-            "description": "Name is \"session\" or \"weekly\" (plan), \"window\" or \"week\" (budget)."
-          },
-          "length": {
-            "type": "string",
-            "description": "Length is the window's length (\"5h\", \"7d\")."
-          },
-          "usedPercent": {
-            "type": "number",
-            "description": "UsedPercent is how much of the plan's limit is used, and ResetsAt when\nit resets (plan; absent: not known)."
-          },
-          "resetsAt": {
-            "type": "string",
-            "format": "date-time"
-          },
-          "spentUsd": {
-            "type": "number",
-            "description": "SpentUSD is what runs spent in it, and BudgetUSD its budget (budget;\na budget of 0 is none)."
-          },
-          "budgetUsd": {
-            "type": "number"
-          },
-          "over": {
-            "type": "boolean"
-          }
-        },
-        "additionalProperties": false,
-        "type": "object",
-        "required": [
-          "name",
-          "length",
-          "over"
-        ],
-        "description": "Window is usage in one window."
+        "$ref": "#/$defs/Window"
       },
       "type": "array"
     },
@@ -71,26 +98,7 @@
     },
     "models": {
       "items": {
-        "properties": {
-          "model": {
-            "type": "string"
-          },
-          "usedPercent": {
-            "type": "number"
-          },
-          "resetsAt": {
-            "type": "string",
-            "format": "date-time"
-          }
-        },
-        "additionalProperties": false,
-        "type": "object",
-        "required": [
-          "model",
-          "usedPercent",
-          "resetsAt"
-        ],
-        "description": "ModelUsage is one model's weekly limit."
+        "$ref": "#/$defs/ModelUsage"
       },
       "type": "array",
       "description": "Models are single models' weekly limits (plan; shown, not applied)."

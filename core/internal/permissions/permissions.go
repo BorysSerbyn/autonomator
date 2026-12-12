@@ -70,6 +70,10 @@ func Check(what string, list []string) ([]string, error) {
 	return Sorted(list), nil
 }
 
+func Index(name string) int {
+	return slices.IndexFunc(All, func(i Info) bool { return i.Name == name })
+}
+
 func Sorted(list []string) []string {
 	if len(list) == 0 {
 		return nil

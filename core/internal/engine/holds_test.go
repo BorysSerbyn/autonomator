@@ -293,7 +293,13 @@ func TestWhatAHoldIsTrustedWith(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if h := r.Out.Holds; len(h) != 2 || h[0].Name != "photos" || !h[0].Running || h[1].Problem != "it isn't installed" || !strings.Contains(h[1].Fix, "apps add albums") {
+	var h []AppView
+	for _, app := range r.Out.Apps {
+		if app.Off {
+			h = append(h, app)
+		}
+	}
+	if len(h) != 2 || h[0].Name != "photos" || !h[0].Running || h[1].Problem != "it isn't installed" || !strings.Contains(h[1].Fix, "apps add albums") {
 		t.Fatalf("the first review doesn't show what it holds: %+v", h)
 	}
 }
@@ -311,7 +317,7 @@ func TestAFailedReopenStaysAProblemUntilTheAppRuns(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		return b.AppView(d.Name)
+		return ExternalApp{d.Name}.View(b)
 	}
 	told := func() int {
 		f, err := notifications.Load(a.Layout.Notifications())

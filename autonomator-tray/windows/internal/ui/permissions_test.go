@@ -14,9 +14,9 @@ func tellReplies(show string) map[string]string {
 		"settings list --routine tell --json": "[]",
 		"runs tell --limit 50 --json":         `{"runs":[]}`,
 		"memory list --routine tell --json":   "[]",
-		"permissions request input-monitoring --json": `{"permission":"input-monitoring","label":"Input Monitoring","state":"missing","asked":true,"by":[],` +
+		"permissions request input-monitoring --json": `{"permission":"input-monitoring","label":"Input Monitoring","state":"missing","asked":true,` +
 			`"where":"in System Settings > Privacy & Security > Input Monitoring","settingsUrl":"x-apple.systempreferences:com.apple.preference.security?Privacy_ListenEvent"}`,
-		"permissions request notifications --json": `{"permission":"notifications","label":"Notifications","state":"not-checked","asked":false,"why":"it can't be asked","by":[],` +
+		"permissions request notifications --json": `{"permission":"notifications","label":"Notifications","state":"not-checked","asked":false,"why":"it can't be asked",` +
 			`"where":"in Settings > Notifications","settingsUrl":"x-test:notifications"}`,
 	}
 }
@@ -29,7 +29,7 @@ func TestTheReviewAsksForPermissions(t *testing.T) {
 	h.turnOn.granter.openURL = func(u string) error { opened = append(opened, u); return nil }
 	test.Tap(button(t, h.Content(), "Turn On…"))
 	c := review(t, h.turnOn)
-	mustShow(t, c, "Input Monitoring", "for its stream home-key · Not allowed", "Notifications", "for the notify plugin · Not checked yet",
+	mustShow(t, c, "Input Monitoring", "for its stream home-key · Not allowed", "Notifications", "for its plugin notify · Not checked yet",
 		"It won't run until Input Monitoring and Notifications are allowed.")
 	mustNotShow(t, c, "Full Disk Access")
 	mustNotShow(t, c, "Camera")

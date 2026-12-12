@@ -1,6 +1,54 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "plugins-remove.schema.json",
+  "$defs": {
+    "PluginTool": {
+      "properties": {
+        "name": {
+          "type": "string"
+        },
+        "readOnly": {
+          "type": "boolean",
+          "description": "ReadOnly tools run in dry runs; the others are writes (intercepted)."
+        },
+        "annotated": {
+          "type": "boolean",
+          "description": "Annotated is whether the tool declares annotations (readOnlyHint) at all."
+        }
+      },
+      "additionalProperties": false,
+      "type": "object",
+      "required": [
+        "name",
+        "readOnly",
+        "annotated"
+      ],
+      "description": "PluginTool is one of a plugin's tools, as a routine would see it."
+    },
+    "PluginTrial": {
+      "properties": {
+        "tools": {
+          "items": {
+            "$ref": "#/$defs/PluginTool"
+          },
+          "type": "array"
+        },
+        "needsSignIn": {
+          "type": "boolean",
+          "description": "NeedsSignIn means it couldn't be tried further without credentials\n(`auth login \u003cname\u003e`, then `plugins check \u003cname\u003e`)."
+        },
+        "warnings": {
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        }
+      },
+      "additionalProperties": false,
+      "type": "object",
+      "description": "PluginTrial is what trying a plugin found."
+    }
+  },
   "properties": {
     "plugin": {
       "type": "string"
@@ -21,46 +69,7 @@
       "description": "AccountOf is, for an account added or removed, the plugin it's an\naccount of."
     },
     "trial": {
-      "properties": {
-        "tools": {
-          "items": {
-            "properties": {
-              "name": {
-                "type": "string"
-              },
-              "readOnly": {
-                "type": "boolean",
-                "description": "ReadOnly tools run in dry runs; the others are writes (intercepted)."
-              },
-              "annotated": {
-                "type": "boolean",
-                "description": "Annotated is whether the tool declares annotations (readOnlyHint) at all."
-              }
-            },
-            "additionalProperties": false,
-            "type": "object",
-            "required": [
-              "name",
-              "readOnly",
-              "annotated"
-            ],
-            "description": "PluginTool is one of a plugin's tools, as a routine would see it."
-          },
-          "type": "array"
-        },
-        "needsSignIn": {
-          "type": "boolean",
-          "description": "NeedsSignIn means it couldn't be tried further without credentials\n(`auth login \u003cname\u003e`, then `plugins check \u003cname\u003e`)."
-        },
-        "warnings": {
-          "items": {
-            "type": "string"
-          },
-          "type": "array"
-        }
-      },
-      "additionalProperties": false,
-      "type": "object",
+      "$ref": "#/$defs/PluginTrial",
       "description": "Trial is what trying it found (adds only)."
     }
   },

@@ -11,6 +11,7 @@ import (
 	"fyne.io/fyne/v2/widget"
 
 	"github.com/BorysSerbyn/autonomator/autonomator-tray/internal/cli"
+	"github.com/BorysSerbyn/autonomator/autonomator-tray/internal/contract"
 )
 
 const ProgressEvery = 2 * time.Second
@@ -21,16 +22,16 @@ type Updates struct {
 	now   func() time.Time
 	after func(time.Duration, func())
 
-	status        *cli.UpdateStatus
+	status        *contract.UpdateStatus
 	statusError   string
-	notes         *cli.Notes
+	notes         *contract.NotesOutput
 	notesError    string
 	checking      bool
-	checked       *cli.UpdateOutput
+	checked       *contract.UpdateOutput
 	checkError    string
-	available     *cli.Notes
+	available     *contract.NotesOutput
 	availableErr  string
-	progress      *cli.UpdateProgress
+	progress      *contract.UpdateProgress
 	sawInstalling bool
 	following     bool
 	starting      bool
@@ -118,7 +119,7 @@ func (u *Updates) check() {
 	u.refresh()
 	u.async(func() func() {
 		out, err := u.cli.UpdateCheck()
-		var notes cli.Notes
+		var notes contract.NotesOutput
 		var notesErr error
 		if err == nil && out.UpdateAvailable && !out.InProgress {
 			notes, notesErr = u.cli.ReleaseNotes(out.Latest)
@@ -376,7 +377,7 @@ func releaseLink(page string) fyne.CanvasObject {
 
 var bareLink = regexp.MustCompile(`(^|[\s])(https?://[^\s<>()]+[^\s<>().,;:!?])`)
 
-func notesView(n *cli.Notes, err string) fyne.CanvasObject {
+func notesView(n *contract.NotesOutput, err string) fyne.CanvasObject {
 	var body fyne.CanvasObject
 	switch {
 	case err != "":

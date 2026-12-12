@@ -6,18 +6,18 @@ import (
 
 	"fyne.io/fyne/v2/test"
 
-	"github.com/BorysSerbyn/autonomator/autonomator-tray/internal/cli"
+	"github.com/BorysSerbyn/autonomator/autonomator-tray/internal/contract"
 )
 
 const remoteRoutines = `[{"name":"standup","path":"p","servers":[],"tools":[],"enabled":true,"builtinTools":[],"trusted":true},
  {"name":"homelab:backup","path":"p","servers":[],"tools":[],"enabled":false,"builtinTools":[],"trusted":false,"turnOn":true,
   "remote":"homelab","remoteState":"unreachable"}]`
 
-func remoteStatus(rowsRevision int) *cli.RunStatus {
+func remoteStatus(rowsRevision int) *contract.RunStatus {
 	seen := time.Date(2026, 11, 21, 11, 0, 0, 0, time.UTC)
 	until := time.Date(2099, 1, 1, 0, 0, 0, 0, time.UTC)
-	return &cli.RunStatus{SchemaVersion: 2, ValidUntil: &until, Health: "error",
-		Remotes: []cli.RemoteStatus{{Name: "homelab", State: "unreachable", Health: "error", LastSeen: &seen, RowsRevision: rowsRevision}}}
+	return &contract.RunStatus{SchemaVersion: 2, ValidUntil: &until, Health: "error",
+		Remotes: []contract.RunStatusRemote{{Name: "homelab", State: "unreachable", Health: "error", LastSeen: &seen, RowsRevision: rowsRevision}}}
 }
 
 func TestRemoteRoutinesHaveTheirOwnSection(t *testing.T) {
@@ -79,7 +79,7 @@ func TestSettingsListsAddsChecksAndRemovesRemotes(t *testing.T) {
 	mustShow(t, s.Content(), `restrict,command="/opt/autono serve" ssh-ed25519 KEY`)
 	test.Tap(button(t, s.Content(), "Check"))
 	mustShow(t, s.Content(), "no SSH agent", "No remotes.")
-	s.remotes.list = []cli.RemoteInfo{{Name: "homelab"}}
+	s.remotes.list = []contract.RemoteInfo{{Name: "homelab"}}
 	s.refresh()
 	test.Tap(button(t, s.Content(), "Remove…"))
 	f.mustHaveRun(t, "remotes remove homelab")

@@ -6,4 +6,4 @@
  "source": "description: Opens Meet\nexecutable: ./act\nwrites: true\non: {stream: cal, type: meeting.started}\n",
  "stream": {"name": "cal", "path": "/home/me/.config/acme/streams/cal/stream.yaml", "mode": "poll", "interval": "30s", "timeout": "30s",
   "program": {"executable": "/home/me/.config/acme/streams/cal/watch", "checksum": "9ab8", "args": [], "writes": false, "secrets": []}, "enabled": false,
-  "trusted": true, "hooks": ["brief", "open-meet"], "error": "exit 1: calendar unreachable", "errorAt": "2026-11-21T11:00:00Z"}}
+  "trusted": true, "hooks": ["brief", "open-meet"], "error": "exit 1: calendar unreachable", "errorAt": "2026-11-21T11:00:00Z"}, "servers": [], "tools": [], "builtinTools": [], "effort": "", "session": ""}

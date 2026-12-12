@@ -11,18 +11,18 @@ import (
 	"fyne.io/fyne/v2"
 	"fyne.io/fyne/v2/test"
 
-	"github.com/BorysSerbyn/autonomator/autonomator-tray/internal/cli"
+	"github.com/BorysSerbyn/autonomator/autonomator-tray/internal/contract"
 )
 
 func noon() time.Time { return time.Date(2026, 11, 21, 12, 0, 0, 0, time.UTC) }
 
-func statusFrom(t *testing.T, file string) *cli.RunStatus {
+func statusFrom(t *testing.T, file string) *contract.RunStatus {
 	t.Helper()
 	b, err := os.ReadFile(filepath.Join("testdata", file))
 	if err != nil {
 		t.Fatal(err)
 	}
-	var s cli.RunStatus
+	var s contract.RunStatus
 	if err := json.Unmarshal(b, &s); err != nil {
 		t.Fatal(err)
 	}

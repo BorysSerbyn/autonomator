@@ -1,6 +1,37 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "templates-install.schema.json",
+  "$defs": {
+    "Added": {
+      "properties": {
+        "kind": {
+          "type": "string",
+          "enum": [
+            "program",
+            "hook",
+            "stream",
+            "app"
+          ],
+          "description": "Kind is program, hook, stream or app."
+        },
+        "name": {
+          "type": "string"
+        },
+        "path": {
+          "type": "string",
+          "description": "Path is its file in the app's folders."
+        }
+      },
+      "additionalProperties": false,
+      "type": "object",
+      "required": [
+        "kind",
+        "name",
+        "path"
+      ],
+      "description": "Added is one thing installing a template added."
+    }
+  },
   "properties": {
     "template": {
       "type": "string"
@@ -25,33 +56,7 @@
     },
     "also": {
       "items": {
-        "properties": {
-          "kind": {
-            "type": "string",
-            "enum": [
-              "program",
-              "hook",
-              "stream",
-              "app"
-            ],
-            "description": "Kind is program, hook, stream or app."
-          },
-          "name": {
-            "type": "string"
-          },
-          "path": {
-            "type": "string",
-            "description": "Path is its file in the app's folders."
-          }
-        },
-        "additionalProperties": false,
-        "type": "object",
-        "required": [
-          "kind",
-          "name",
-          "path"
-        ],
-        "description": "Added is one thing installing a template added."
+        "$ref": "#/$defs/Added"
       },
       "type": "array",
       "description": "Also is what was installed with it, from their templates, when they\nweren't there: the apps it needs, and a hook's stream."

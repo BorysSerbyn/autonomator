@@ -10,6 +10,9 @@ import (
 	"strings"
 	"sync"
 	"testing"
+
+	"github.com/BorysSerbyn/autonomator/core/internal/engine"
+	"github.com/BorysSerbyn/autonomator/core/internal/engine/enginetest"
 )
 
 func cliJSON[T any](t *testing.T, cfg string, args ...string) T {
@@ -185,7 +188,7 @@ func TestPluginAccounts(t *testing.T) {
 	for _, args := range [][]string{{"acme-three", "--account-of", "acme-two"}, {"acme-two", "--command", "x"}, {"acme-four", "--account-of", "acme", "--url", remote}} {
 		cliFails(t, cfg, "", append([]string{"plugins", "add"}, args...)...)
 	}
-	if rows := cliJSON[[]PluginInfo](t, cfg, "plugins", "list"); len(rows) < 2 || !strings.Contains(rows[0].AccountOf+rows[1].AccountOf, "acme") {
+	if rows := cliJSON[[]engine.PluginView](t, cfg, "plugins", "list"); len(rows) < 2 || !strings.Contains(rows[0].AccountOf+rows[1].AccountOf, "acme") {
 		t.Fatalf("plugins list: %+v", rows)
 	}
 	if out, _ := cli(t, cfg, "auth", "status"); !strings.Contains(out, "(an account of acme)") {
@@ -193,4 +196,14 @@ func TestPluginAccounts(t *testing.T) {
 	}
 	cliFails(t, cfg, "acme-two", "plugins", "remove", "acme")
 	cliSays(t, cfg, "an account of acme", "plugins", "remove", "acme-two")
+}
+
+func TestABrokenSettingIsAWarningInTextOutput(t *testing.T) {
+	a, _ := enginetest.Fixture(t, map[string]string{"r": "queue"}, nil)
+	cfg := a.Layout.Config()
+	must(t, os.WriteFile(cfg, []byte("settings:\n  llm.backend: claude-code\n  routines.r.timeout: soon\n"), 0o600))
+	cliSays(t, cfg, "warning: r: ", "routines", "list")
+	if out, _ := cli(t, cfg, "routines", "list", "--json"); strings.Contains(out, "warning:") {
+		t.Fatalf("a warning in JSON output:\n%s", out)
+	}
 }

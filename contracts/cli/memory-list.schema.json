@@ -1,26 +1,31 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "memory-list.schema.json",
+  "$defs": {
+    "Memory": {
+      "properties": {
+        "id": {
+          "type": "string"
+        },
+        "text": {
+          "type": "string"
+        },
+        "routine": {
+          "type": "string",
+          "description": "Routine is the routine it's for; empty for every routine."
+        }
+      },
+      "additionalProperties": false,
+      "type": "object",
+      "required": [
+        "id",
+        "text"
+      ],
+      "description": "Memory is one thing to remember."
+    }
+  },
   "items": {
-    "properties": {
-      "id": {
-        "type": "string"
-      },
-      "text": {
-        "type": "string"
-      },
-      "routine": {
-        "type": "string",
-        "description": "Routine is the routine it's for; empty for every routine."
-      }
-    },
-    "additionalProperties": false,
-    "type": "object",
-    "required": [
-      "id",
-      "text"
-    ],
-    "description": "Memory is one thing to remember."
+    "$ref": "#/$defs/Memory"
   },
   "type": "array",
   "title": "autono memory list --json"

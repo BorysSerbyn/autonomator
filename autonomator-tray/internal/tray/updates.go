@@ -5,6 +5,7 @@ import (
 	"time"
 
 	"github.com/BorysSerbyn/autonomator/autonomator-tray/internal/cli"
+	"github.com/BorysSerbyn/autonomator/autonomator-tray/internal/contract"
 )
 
 var (
@@ -18,8 +19,8 @@ type Updates struct {
 	changed func()
 
 	mu        sync.Mutex
-	status    *cli.UpdateStatus
-	progress  *cli.UpdateProgress
+	status    *contract.UpdateStatus
+	progress  *contract.UpdateProgress
 	following bool
 	asking    bool
 }

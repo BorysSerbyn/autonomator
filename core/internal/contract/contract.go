@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"encoding/json"
 	"fmt"
+	"maps"
 	"reflect"
 	"slices"
 	"sort"
@@ -56,6 +57,10 @@ func Generate() (map[string][]byte, error) {
 		return nil, err
 	}
 	if files["openapi.yaml"], err = openAPI(outputs); err != nil {
+		return nil, err
+	}
+
+	if files[goTypesFile], err = goTypes(append([]any{runstatus.Status{}, notifications.File{}, cli.ErrorOutput{}}, slices.Collect(maps.Values(outputs))...)); err != nil {
 		return nil, err
 	}
 
@@ -202,7 +207,7 @@ func flags(fs *pflag.FlagSet) []flagDoc {
 }
 
 func outputSchema(commandPath string, v any) ([]byte, error) {
-	r := &jsonschema.Reflector{ExpandedStruct: true, DoNotReference: true, LookupComment: description, Mapper: enums}
+	r := &jsonschema.Reflector{ExpandedStruct: true, LookupComment: description, Namer: componentName, Mapper: enums}
 	s := r.Reflect(v)
 	s.ID = jsonschema.ID(schemaName(commandPath))
 	s.Title = "autono " + commandPath + " --json"
@@ -215,7 +220,7 @@ type fileContract struct {
 }
 
 func (f fileContract) schema(id string) ([]byte, error) {
-	r := &jsonschema.Reflector{ExpandedStruct: true, DoNotReference: true, LookupComment: description, Mapper: enums}
+	r := &jsonschema.Reflector{ExpandedStruct: true, LookupComment: description, Namer: componentName, Mapper: enums}
 	s := r.Reflect(f.v)
 	s.ID = jsonschema.ID(id)
 	s.Title = f.title
@@ -321,7 +326,7 @@ func componentName(t reflect.Type) string {
 	if strings.HasSuffix(t.PkgPath(), "/loginitems") && t.Name() == "Status" {
 		return "LoginItemsOutput"
 	}
-	if strings.HasSuffix(t.PkgPath(), "/plugins") {
+	if strings.HasSuffix(t.PkgPath(), "/plugins") || strings.HasSuffix(t.PkgPath(), "/pluginapi") {
 		return "Plugin" + t.Name()
 	}
 	if strings.HasSuffix(t.PkgPath(), "/occurrence") && t.Name() == "Observed" {

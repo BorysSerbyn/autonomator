@@ -262,13 +262,7 @@ func (l *llmRoutine) check(ctx context.Context, a *App, rd *Readiness) {
 	rd.CheckModel(ctx, a, l.r)
 }
 
-func (l *llmRoutine) dependencies(a *App) Dependencies {
-	var ds Dependencies
-	for _, s := range a.Servers(l.r) {
-		ds.Add(Plugin{s, strings.Join(l.r.Tools, "\n")}, false)
-	}
-	return ds
-}
+func (l *llmRoutine) dependencies(a *App) Dependencies { return pluginDependencies(a, l.r) }
 
 func (l *llmRoutine) approval(a *App) (trust.Approval, error) {
 	c, err := a.LLMConfig(l.r)

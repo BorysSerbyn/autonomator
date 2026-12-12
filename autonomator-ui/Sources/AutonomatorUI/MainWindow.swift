@@ -317,7 +317,7 @@ final class MainWindow: NSObject, NSWindowDelegate, ObservableObject {
             }
         case .stream(let name):
             if let model = streamModels[name] {
-                StreamView(model: model, openHook: { [weak self] in self?.push(.hook($0)) })
+                StreamDetailView(model: model, openHook: { [weak self] in self?.push(.hook($0)) })
             }
         }
     }

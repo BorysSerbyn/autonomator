@@ -15,6 +15,7 @@ import (
 	"fyne.io/fyne/v2/widget"
 
 	"github.com/BorysSerbyn/autonomator/autonomator-tray/internal/cli"
+	"github.com/BorysSerbyn/autonomator/autonomator-tray/internal/contract"
 	"github.com/BorysSerbyn/autonomator/autonomator-tray/internal/tray"
 	"github.com/BorysSerbyn/autonomator/autonomator-tray/windows/internal/nav"
 	"github.com/BorysSerbyn/autonomator/autonomator-tray/windows/internal/ui"
@@ -166,8 +167,8 @@ func TestTheSidebarChoosesASection(t *testing.T) {
 func TestTheSidebarSaysWhatWaits(t *testing.T) {
 	s, _, _ := newShell(t)
 	s.Show(tray.Window{Kind: tray.SettingsWindow})
-	s.Update(&cli.RunStatus{SetupLeft: []string{"backend"}, Waiting: []cli.Waiting{{ID: "a"}, {ID: "b"}}})
-	s.UpdateStatus(&cli.UpdateStatus{UpdateAvailable: true})
+	s.Update(&contract.RunStatus{SetupLeft: []string{"backend"}, Waiting: []contract.RunStatusWaiting{{ID: "a"}, {ID: "b"}}})
+	s.UpdateStatus(&contract.UpdateStatus{UpdateAvailable: true})
 	got := texts(s.sidebar)
 	for _, want := range []string{"2", "1 to do", "New"} {
 		if !slices.Contains(got, want) {
@@ -206,7 +207,7 @@ func TestTemplateUpdatesClosesBackToWhereTheWindowWas(t *testing.T) {
 }
 
 func TestNotificationClicksOpenTheirScreens(t *testing.T) {
-	for click, want := range map[cli.ClickOutput]tray.Window{
+	for click, want := range map[contract.ClickOutput]tray.Window{
 		{Action: "show-run", Routine: "standup", Run: "standup/r1"}:            {Kind: tray.RoutineWindow, Routine: "standup", Run: "standup/r1"},
 		{Action: "show-run", Routine: "open-meet", Hook: true, Run: "open/r2"}: {Kind: tray.HookWindow, Routine: "open-meet", Run: "open/r2"},
 		{Action: "show-stream", Stream: "keys"}:                                {Kind: tray.StreamWindow, Routine: "keys"},
@@ -218,7 +219,7 @@ func TestNotificationClicksOpenTheirScreens(t *testing.T) {
 	}
 	s, _, _ := newShell(t)
 	s.Show(tray.Window{Kind: tray.NotificationsWindow})
-	s.Push(ClickWindow(cli.ClickOutput{Action: "show-run", Routine: "standup", Run: "standup/r1"}))
+	s.Push(ClickWindow(contract.ClickOutput{Action: "show-run", Routine: "standup", Run: "standup/r1"}))
 	if _, ok := s.Shown().(*ui.Routine); !ok || s.State().Section() != tray.NotificationsWindow || backTitle(s.State()) != "Notifications" {
 		t.Fatalf("%T in %s, back to %q", s.Shown(), s.State().Section(), backTitle(s.State()))
 	}

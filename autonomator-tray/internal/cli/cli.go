@@ -10,6 +10,8 @@ import (
 	"strconv"
 	"strings"
 	"time"
+
+	"github.com/BorysSerbyn/autonomator/autonomator-tray/internal/contract"
 )
 
 var Timeout = 2 * time.Minute
@@ -52,7 +54,7 @@ func (c CLI) exec(limit time.Duration, args []string) ([]byte, error) {
 
 func (c CLI) failure(stdout []byte, stderr string) *Failure {
 	for _, b := range [][]byte{stdout, lastLine(stdout)} {
-		var out errorOutput
+		var out contract.ErrorOutput
 		if json.Unmarshal(b, &out) == nil && out.Error != "" {
 			return &Failure{Message: out.Error}
 		}
@@ -83,12 +85,12 @@ func (c CLI) call(out any, args ...string) error {
 	return nil
 }
 
-func (c CLI) PendingNotifications() ([]Notification, error) {
-	var out []Notification
+func (c CLI) PendingNotifications() ([]contract.ListedNotification, error) {
+	var out []contract.ListedNotification
 	return out, c.call(&out, "notifications", "list", "--pending")
 }
 
-func (c CLI) Notifications(filter string, limit int) ([]Notification, error) {
+func (c CLI) Notifications(filter string, limit int) ([]contract.ListedNotification, error) {
 	args := []string{"notifications", "list"}
 	switch filter {
 	case "":
@@ -100,7 +102,7 @@ func (c CLI) Notifications(filter string, limit int) ([]Notification, error) {
 	if limit > 0 {
 		args = append(args, "--limit", strconv.Itoa(limit))
 	}
-	var out []Notification
+	var out []contract.ListedNotification
 	return out, c.call(&out, args...)
 }
 
@@ -118,8 +120,8 @@ func (c CLI) MarkDelivered(ids []string) error {
 	return err
 }
 
-func (c CLI) OpenNotification(id string) (ClickOutput, error) {
-	var out ClickOutput
+func (c CLI) OpenNotification(id string) (contract.ClickOutput, error) {
+	var out contract.ClickOutput
 	return out, c.call(&out, "notifications", "open", id)
 }
 
@@ -128,18 +130,18 @@ func (c CLI) OpenRun(id string) error {
 	return err
 }
 
-func (c CLI) UpdateCheck() (UpdateOutput, error) {
-	var out UpdateOutput
+func (c CLI) UpdateCheck() (contract.UpdateOutput, error) {
+	var out contract.UpdateOutput
 	return out, c.call(&out, "update", "--check")
 }
 
-func (c CLI) UpdateStatus() (UpdateStatus, error) {
-	var out UpdateStatus
+func (c CLI) UpdateStatus() (contract.UpdateStatus, error) {
+	var out contract.UpdateStatus
 	return out, c.call(&out, "update", "status")
 }
 
-func (c CLI) ReleaseNotes(tag string) (Notes, error) {
-	var out Notes
+func (c CLI) ReleaseNotes(tag string) (contract.NotesOutput, error) {
+	var out contract.NotesOutput
 	args := []string{"update", "notes"}
 	if tag != "" {
 		args = append(args, tag)
@@ -147,32 +149,32 @@ func (c CLI) ReleaseNotes(tag string) (Notes, error) {
 	return out, c.call(&out, args...)
 }
 
-func (c CLI) StartUpdate() (UpdateOutput, error) {
-	var out UpdateOutput
+func (c CLI) StartUpdate() (contract.UpdateOutput, error) {
+	var out contract.UpdateOutput
 	return out, c.call(&out, "update", "--detach")
 }
 
-func (c CLI) UpdateProgress() (UpdateProgress, error) {
-	var out UpdateProgress
+func (c CLI) UpdateProgress() (contract.UpdateProgress, error) {
+	var out contract.UpdateProgress
 	return out, c.call(&out, "update", "progress")
 }
 
-func (c CLI) Status() (RunStatus, error) {
-	var out RunStatus
+func (c CLI) Status() (contract.RunStatus, error) {
+	var out contract.RunStatus
 	return out, c.call(&out, "status")
 }
 
-func (c CLI) StartScheduler() (RunningOutput, error) {
-	var out RunningOutput
+func (c CLI) StartScheduler() (contract.RunningOutput, error) {
+	var out contract.RunningOutput
 	return out, c.call(&out, "login-items", "start")
 }
 
-func (c CLI) StopApp() (RunningOutput, error) {
-	var out RunningOutput
+func (c CLI) StopApp() (contract.RunningOutput, error) {
+	var out contract.RunningOutput
 	return out, c.call(&out, "login-items", "stop")
 }
 
-func (c CLI) Paths() (Paths, error) {
-	var out Paths
+func (c CLI) Paths() (contract.PathsOutput, error) {
+	var out contract.PathsOutput
 	return out, c.call(&out, "paths")
 }

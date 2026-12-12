@@ -8,7 +8,7 @@ import (
 	"time"
 	"unicode/utf8"
 
-	"github.com/BorysSerbyn/autonomator/autonomator-tray/internal/cli"
+	"github.com/BorysSerbyn/autonomator/autonomator-tray/internal/contract"
 )
 
 type Light string
@@ -20,11 +20,11 @@ const (
 	Grey   Light = "grey"
 )
 
-func Responding(s *cli.RunStatus, now time.Time) bool {
+func Responding(s *contract.RunStatus, now time.Time) bool {
 	return s != nil && s.ValidUntil != nil && !now.After(*s.ValidUntil)
 }
 
-func LightFor(s *cli.RunStatus, now time.Time) Light {
+func LightFor(s *contract.RunStatus, now time.Time) Light {
 	if !Responding(s, now) {
 		return Red
 	}
@@ -39,7 +39,7 @@ func LightFor(s *cli.RunStatus, now time.Time) Light {
 	return Red
 }
 
-func Pulsing(s *cli.RunStatus, now time.Time) bool {
+func Pulsing(s *contract.RunStatus, now time.Time) bool {
 	return Responding(s, now) && s.Busy
 }
 
@@ -67,7 +67,7 @@ var PulseInterval = 800 * time.Millisecond
 
 const DimAlpha = 0.25
 
-func FrameFor(s *cli.RunStatus, now time.Time, pulse bool) Frame {
+func FrameFor(s *contract.RunStatus, now time.Time, pulse bool) Frame {
 	return Frame{Light: LightFor(s, now), Dim: pulse && Pulsing(s, now)}
 }
 
@@ -107,7 +107,7 @@ func widened(text string) string {
 	return text
 }
 
-func Menu(name, version string, s *cli.RunStatus, now time.Time, pulse bool, update MenuItem, remote Remote) []MenuItem {
+func Menu(name, version string, s *contract.RunStatus, now time.Time, pulse bool, update MenuItem, remote Remote) []MenuItem {
 	items := []MenuItem{{Text: widened(name + " " + version)}}
 	items = append(items, statusItems(s, now)...)
 	items = append(items, separator(), update, separator(), routinesItem(s, remote.Routines, pulse))
@@ -126,7 +126,7 @@ func Menu(name, version string, s *cli.RunStatus, now time.Time, pulse bool, upd
 	)
 }
 
-func statusItems(s *cli.RunStatus, now time.Time) []MenuItem {
+func statusItems(s *contract.RunStatus, now time.Time) []MenuItem {
 	if !Responding(s, now) {
 		return []MenuItem{{Text: "Not responding"}}
 	}
@@ -168,11 +168,11 @@ func statusItems(s *cli.RunStatus, now time.Time) []MenuItem {
 }
 
 type Remote struct {
-	Routines []cli.RoutineInfo
-	Hooks    []cli.HookInfo
+	Routines []contract.HookView
+	Hooks    []contract.HookView
 }
 
-func routinesItem(s *cli.RunStatus, remote []cli.RoutineInfo, pulse bool) MenuItem {
+func routinesItem(s *contract.RunStatus, remote []contract.HookView, pulse bool) MenuItem {
 	all := Action{Kind: ShowWindow, Window: Window{Kind: RoutinesWindow}}
 	sub := []MenuItem{{Text: "All Routines…", Action: all}, separator()}
 	switch {
@@ -193,7 +193,7 @@ func routinesItem(s *cli.RunStatus, remote []cli.RoutineInfo, pulse bool) MenuIt
 	return MenuItem{Text: "Routines", Submenu: append(sub, bounded(mine, theirs, all)...)}
 }
 
-func hooksItem(s *cli.RunStatus, remote []cli.HookInfo, pulse bool) MenuItem {
+func hooksItem(s *contract.RunStatus, remote []contract.HookView, pulse bool) MenuItem {
 	all := Action{Kind: ShowWindow, Window: Window{Kind: HooksWindow}}
 	sub := []MenuItem{{Text: "All Hooks…", Action: all}, separator()}
 	var mine, theirs []MenuItem
@@ -277,7 +277,7 @@ func shorten(s string) string {
 	return string(r[:MenuText-1]) + "…"
 }
 
-func ReopenWindow(s *cli.RunStatus) Window {
+func ReopenWindow(s *contract.RunStatus) Window {
 	if s != nil && len(s.SetupLeft) > 0 {
 		return Window{Kind: SetupWindow}
 	}

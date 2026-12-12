@@ -2,7 +2,6 @@ package cli
 
 import (
 	"context"
-	"encoding/json"
 	"os"
 	"path/filepath"
 	"reflect"
@@ -10,6 +9,8 @@ import (
 	"sync"
 	"testing"
 	"time"
+
+	"github.com/BorysSerbyn/autonomator/autonomator-tray/internal/contract"
 )
 
 func fake(t *testing.T, body string) CLI {
@@ -64,12 +65,12 @@ case "$*" in
   *) echo '{}' ;;
 esac`)
 	u, err := c.UpdateCheck()
-	if err != nil || u != (UpdateOutput{Current: "1.0.0", Latest: "v1.1.0", UpdateAvailable: true, Note: "It restarts."}) {
+	if err != nil || u != (contract.UpdateOutput{Current: "1.0.0", Latest: "v1.1.0", UpdateAvailable: true, Note: "It restarts."}) {
 		t.Fatalf("%+v %v", u, err)
 	}
 	n, err := c.PendingNotifications()
 	at := time.Date(2026, 11, 17, 8, 0, 0, 0, time.UTC)
-	if err != nil || !reflect.DeepEqual(n, []Notification{{ID: "n1", At: at, Title: "standup failed", Body: "why", Routine: "standup", Run: "r1", Source: "system"}}) {
+	if err != nil || !reflect.DeepEqual(n, []contract.ListedNotification{{Notification: contract.Notification{ID: "n1", At: at, Kind: "failure", Title: "standup failed", Body: "why", Routine: "standup", Run: "r1"}, Source: "system"}}) {
 		t.Fatalf("%+v %v", n, err)
 	}
 	_ = c.MarkDelivered([]string{"n1", "n2"})
@@ -101,7 +102,7 @@ case "$2" in
     "logs":{"path":"/r/hook-open-meet-logs.zip","name":"open-meet","hook":true,"runs":[],"files":[]},"opened":true}' ;;
 esac`)
 	logs, err := c.ExportLogs("standup", false)
-	if err != nil || logs.Path != "/r/standup-logs.zip" || len(logs.Runs) != 1 || logs.Files[0] != (LogFile{Name: "about.txt", Bytes: 120}) {
+	if err != nil || logs.Path != "/r/standup-logs.zip" || len(logs.Runs) != 1 || logs.Files[0] != (contract.LogFile{Name: "about.txt", Bytes: 120}) {
 		t.Fatalf("%+v %v", logs, err)
 	}
 	_, _ = c.ExportLogs("open-meet", true)
@@ -161,10 +162,10 @@ echo 'garbage'
 `)
 	ctx, cancel := context.WithCancel(context.Background())
 	var mu sync.Mutex
-	var got []*RunStatus
+	var got []*contract.RunStatus
 	done := make(chan struct{})
 	go func() {
-		c.Follow(ctx, func(s *RunStatus) {
+		c.Follow(ctx, func(s *contract.RunStatus) {
 			mu.Lock()
 			defer mu.Unlock()
 			got = append(got, s)
@@ -183,92 +184,5 @@ echo 'garbage'
 	defer mu.Unlock()
 	if got[0] == nil || !got[0].Busy || got[0].Routines[0].Name != "a" || got[1] != nil || got[2] == nil {
 		t.Fatalf("got %+v", got)
-	}
-}
-
-func TestTypesMatchTheContracts(t *testing.T) {
-	for schema, v := range map[string]any{
-		"status.schema.json":              RunStatus{},
-		"notifications-list.schema.json":  []Notification{},
-		"notifications-open.schema.json":  ClickOutput{},
-		"update.schema.json":              UpdateOutput{},
-		"update-progress.schema.json":     UpdateProgress{},
-		"setup.schema.json":               SetupOutput{},
-		"templates-list.schema.json":      []TemplateInfo{},
-		"settings-list.schema.json":       []Setting{},
-		"settings-set.schema.json":        Setting{},
-		"settings-reset.schema.json":      Setting{},
-		"routines-trust.schema.json":      TrustOutput{},
-		"usage.schema.json":               Report{},
-		"login-items-status.schema.json":  LoginItems{},
-		"login-items-enable.schema.json":  LoginItems{},
-		"login-items-start.schema.json":   RunningOutput{},
-		"login-items-stop.schema.json":    RunningOutput{},
-		"paths.schema.json":               Paths{},
-		"routines-list.schema.json":       []RoutineInfo{},
-		"routines-show.schema.json":       RoutineDetail{},
-		"runs.schema.json":                RunsPage{},
-		"runs-show.schema.json":           RunEntry{},
-		"memory-list.schema.json":         []Memory{},
-		"hooks-list.schema.json":          []HookInfo{},
-		"hooks-show.schema.json":          HookDetail{},
-		"hooks-trust.schema.json":         TrustOutput{},
-		"hooks-fire.schema.json":          FireOutput{},
-		"streams-list.schema.json":        []StreamInfo{},
-		"streams-show.schema.json":        StreamDetail{},
-		"streams-trust.schema.json":       StreamTrustOutput{},
-		"permissions-request.schema.json": PermissionRequest{},
-		"templates-outdated.schema.json":  []TemplateUpdate{},
-		"templates-override.schema.json":  OverrideOutput{},
-		"templates-skip.schema.json":      SkipOutput{},
-		"routines-logs.schema.json":       LogsOutput{},
-		"hooks-logs.schema.json":          LogsOutput{},
-		"routines-report.schema.json":     ReportOutput{},
-		"hooks-report.schema.json":        ReportOutput{},
-		"remotes-list.schema.json":        []RemoteInfo{},
-		"remotes-add.schema.json":         RemoteAdded{},
-		"remotes-check.schema.json":       RemotesCheck{},
-		"routines-catch-up.schema.json":   CatchUpOutput{},
-		"hooks-catch-up.schema.json":      CatchUpOutput{},
-		"routines-dismiss.schema.json":    Dismissed{},
-		"hooks-dismiss.schema.json":       Dismissed{},
-	} {
-		b, err := os.ReadFile(filepath.Join("..", "..", "..", "contracts", "cli", schema))
-		if err != nil {
-			t.Fatal(err)
-		}
-		var node map[string]any
-		if err := json.Unmarshal(b, &node); err != nil {
-			t.Fatal(err)
-		}
-		checkFields(t, schema, reflect.TypeOf(v), node)
-	}
-}
-
-func checkFields(t *testing.T, where string, typ reflect.Type, node map[string]any) {
-	t.Helper()
-	for typ.Kind() == reflect.Slice || typ.Kind() == reflect.Pointer {
-		if typ.Kind() == reflect.Slice {
-			node, _ = node["items"].(map[string]any)
-		}
-		typ = typ.Elem()
-	}
-	if typ.Kind() != reflect.Struct || typ == reflect.TypeOf(time.Time{}) {
-		return
-	}
-	props, _ := node["properties"].(map[string]any)
-	for i := range typ.NumField() {
-		f := typ.Field(i)
-		if f.Anonymous {
-			checkFields(t, where, f.Type, node)
-			continue
-		}
-		name, _, _ := strings.Cut(f.Tag.Get("json"), ",")
-		prop, ok := props[name].(map[string]any)
-		if !ok {
-			t.Errorf("%s: no property %q (%s.%s)", where, name, typ.Name(), f.Name)
-			continue
-		}
-		checkFields(t, where+"."+name, f.Type, prop)
 	}
 }

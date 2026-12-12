@@ -246,7 +246,7 @@ func TestTrustingAProgramTrustsTheAppItNeeds(t *testing.T) {
 	}
 	x, _ := a.Find("sync")
 	r, err := a.ReviewTrust(x)
-	if err != nil || !slices.Equal(r.Out.Also, []string{"app cal-app"}) || len(r.Out.AlsoApps) != 1 || r.Out.AlsoApps[0].Start.Checksum == "" {
+	if err != nil || !slices.Equal(r.Also(), []string{"app cal-app"}) || len(r.Out.Apps) != 1 || !r.Out.Apps[0].TrustedToo || r.Out.Apps[0].Start.Checksum == "" {
 		t.Fatalf("%v %+v", err, r)
 	}
 	if _, err := a.ApplyTrust(x, r, false); err != nil {
@@ -265,7 +265,7 @@ func TestAnUntrustedAppItNeedsAsksForAReview(t *testing.T) {
 	if v := x.View(a, &runstatus.Status{}, time.Now()); v.Trusted || !v.TurnOn || !strings.Contains(v.Untrusted, "cal-app") {
 		t.Fatalf("a plain Turn On would trust cal-app unseen: %+v", v)
 	}
-	if r, err := a.ReviewTrust(x); err != nil || r.Out.Trusted || len(r.Out.AlsoApps) != 1 {
+	if r, err := a.ReviewTrust(x); err != nil || r.Out.Trusted || len(r.Out.Apps) != 1 || !r.Out.Apps[0].TrustedToo {
 		t.Fatalf("its review says it may run for real: %v %+v", err, r)
 	}
 	d, _ := a.FindExternalApp("cal-app")
@@ -298,7 +298,7 @@ func TestARunningScriptThatAnswersNeitherYesNorNoIsAnError(t *testing.T) {
 		t.Fatalf("opened on a broken answer: %v, %d starts", err, starts(log))
 	}
 	d, _ := a.FindExternalApp("cal-app")
-	if v := a.AppView(d.Name); v.Running || v.RunningError == "" {
+	if v := (ExternalApp{d.Name}).View(a); v.Running || v.RunningError == "" {
 		t.Fatalf("reported as an answer: %+v", v)
 	}
 }
@@ -343,7 +343,7 @@ func TestAnUntrustedAppBehindAPausedStreamAsksForTurningOn(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if !a.needsTurnOn(hook, hook.Dependencies(a).walk(a)) {
-		t.Fatal("a trusted hook doesn't need turning on while an app behind its paused stream is untrusted")
+	if v := hook.View(a, &runstatus.Status{}, time.Now()); v.Trusted || !v.TurnOn || !strings.Contains(v.Untrusted, "cal-app") {
+		t.Fatalf("a plain Turn On would trust the app behind its paused stream unseen: %+v", v)
 	}
 }

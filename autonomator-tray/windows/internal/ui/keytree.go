@@ -3,12 +3,12 @@ package ui
 import (
 	"strings"
 
-	"github.com/BorysSerbyn/autonomator/autonomator-tray/internal/cli"
+	"github.com/BorysSerbyn/autonomator/autonomator-tray/internal/contract"
 )
 
 type entry struct {
 	label   string
-	setting cli.Setting
+	setting contract.State
 }
 
 type group struct {
@@ -17,7 +17,7 @@ type group struct {
 	groups   []*group
 }
 
-func keyTree(settings []cli.Setting) []*group {
+func keyTree(settings []contract.State) []*group {
 	var tree []*group
 	find := func(list []*group, name string) *group {
 		for _, g := range list {

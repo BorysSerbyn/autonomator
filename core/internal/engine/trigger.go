@@ -166,7 +166,7 @@ func (t *onEvents) Source() string               { return t.h.Source }
 func (t *onEvents) Settings() []settings.Setting { return t.h.Settings() }
 func (t *onEvents) Store() *Store                { return hookStore }
 func (t *onEvents) rateLimited() bool            { return true }
-func (t *onEvents) stream() eventStream          { return namedStream(t.h.On.Stream) }
+func (t *onEvents) stream() eventStream          { return Stream{t.h.On.Stream} }
 
 func (t *onEvents) approval() *trust.Trigger {
 	return &trust.Trigger{Stream: t.h.On.Stream, Type: t.h.On.Type, Batch: t.h.Batch}
@@ -178,11 +178,6 @@ func (t *onEvents) describe(a *App, v *HookView, rd Readiness, _ time.Time) {
 		return
 	}
 	v.Rate, v.Staleness = rd.Config.Rate, settings.DurationText(rd.Config.Staleness)
-	var why []string
-	for _, p := range rd.Problems {
-		why = append(why, p.Text)
-	}
-	v.Problem = strings.Join(why, "; ")
 }
 
 func (t *onEvents) config(vals settings.Values, key func(string) string) (occurrence.Trigger, error) {

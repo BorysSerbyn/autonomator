@@ -37,7 +37,7 @@ func newRoutinesCmd() *cobra.Command {
 				}
 				rows := make([]engine.HookView, 0, len(all))
 				for _, x := range all {
-					rows = append(rows, hookView(a, status, x))
+					rows = append(rows, hookView(cmd, a, status, x))
 				}
 				return rows, nil
 			})

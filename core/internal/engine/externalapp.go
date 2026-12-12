@@ -245,6 +245,9 @@ type AppView struct {
 	Changes       []string           `json:"changes,omitempty" desc:"Changes since it was last trusted, in a trust review."`
 	Problem       string             `json:"problem,omitempty" desc:"Problem is what keeps it from being opened: not installed, not loading, not trusted."`
 	Fix           string             `json:"fix,omitempty" desc:"Fix is the command that fixes Problem, when there is one."`
+	Off           bool               `json:"off,omitempty" desc:"Off is true, in what depends on it, when it's held closed while that\nruns rather than needed running."`
+	By            []string           `json:"by,omitempty" desc:"By is what declares it for what depends on it, each named as a sentence\nwould name it (\"its plugin imcp\", \"its stream mail-watch\", \"its program\")."`
+	TrustedToo    bool               `json:"trustedToo,omitempty" desc:"TrustedToo is true, in a trust review, when trusting what depends on\nit trusts it too: its scripts are then shown by checksum."`
 	NeededBy      []string           `json:"neededBy,omitempty" desc:"NeededBy are the routines, hooks and streams that need it running, in apps list and show; it can't be deleted while one does."`
 	HeldBy        []string           `json:"heldBy,omitempty" desc:"HeldBy are the runs holding it closed now, by routine or hook: it isn't opened until they're done."`
 	ReopenFailed  string             `json:"reopenFailed,omitempty" desc:"ReopenFailed says it was running before its holds and couldn't be opened again after them, and why; the scheduler tries again every 5 minutes until it runs."`
@@ -273,14 +276,6 @@ func (e ExternalApp) View(a *App) AppView {
 		}
 	}
 	return v
-}
-
-func appViews(a *App, names []string) []AppView {
-	var out []AppView
-	for _, name := range names {
-		out = append(out, ExternalApp{name}.View(a))
-	}
-	return out
 }
 
 func (a *App) ExternalAppTrust(name string) (AppView, Review, error) {
@@ -357,15 +352,4 @@ func (a *App) installShipped(ctx context.Context, name string) error {
 	}
 	logf("apps: installed %s from %s", name, t.ID)
 	return nil
-}
-
-func appsIn(ns []node) (on, off []string) {
-	for app, n := range reachedOf[ExternalApp](ns) {
-		if n.Off {
-			off = append(off, app.name)
-		} else {
-			on = append(on, app.name)
-		}
-	}
-	return on, off
 }

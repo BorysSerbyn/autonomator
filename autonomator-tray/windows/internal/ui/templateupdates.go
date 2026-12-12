@@ -10,6 +10,7 @@ import (
 	"fyne.io/fyne/v2/widget"
 
 	"github.com/BorysSerbyn/autonomator/autonomator-tray/internal/cli"
+	"github.com/BorysSerbyn/autonomator/autonomator-tray/internal/contract"
 )
 
 type TemplateUpdates struct {
@@ -17,13 +18,13 @@ type TemplateUpdates struct {
 	async Async
 	done  func()
 
-	updates       []cli.TemplateUpdate
+	updates       []contract.TemplateUpdate
 	loaded        bool
 	loadError     string
 	ticked        map[string]bool
 	working       string
 	err, errTitle string
-	result        *cli.OverrideOutput
+	result        *contract.OverrideOutput
 	skipError     string
 	chosen        bool
 
@@ -59,7 +60,7 @@ func (u *TemplateUpdates) Load() {
 	})
 }
 
-func (u *TemplateUpdates) find(name string) *cli.TemplateUpdate {
+func (u *TemplateUpdates) find(name string) *contract.TemplateUpdate {
 	for i := range u.updates {
 		if u.updates[i].Name == name {
 			return &u.updates[i]
@@ -220,7 +221,7 @@ func (u *TemplateUpdates) render() fyne.CanvasObject {
 	return box
 }
 
-func (u *TemplateUpdates) row(up cli.TemplateUpdate) fyne.CanvasObject {
+func (u *TemplateUpdates) row(up contract.TemplateUpdate) fyne.CanvasObject {
 	name := up.Name
 	check := widget.NewCheck("", func(on bool) {
 		if on {
@@ -269,7 +270,7 @@ func nameAndKind(name, kind string) fyne.CanvasObject {
 	return container.NewHBox(l, tag(kind, ""))
 }
 
-func versions(up cli.TemplateUpdate) string {
+func versions(up contract.TemplateUpdate) string {
 	if up.InstalledVersion == "" && up.Version == "" {
 		return ""
 	}

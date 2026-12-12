@@ -11,6 +11,7 @@ import (
 	"fyne.io/fyne/v2/widget"
 
 	"github.com/BorysSerbyn/autonomator/autonomator-tray/internal/cli"
+	"github.com/BorysSerbyn/autonomator/autonomator-tray/internal/contract"
 )
 
 type runHistory struct {
@@ -21,10 +22,10 @@ type runHistory struct {
 	redraw func()
 	failed func(string)
 
-	runs         []cli.RunSummary
+	runs         []contract.Summary
 	loaded       bool
 	err          string
-	entries      map[string]cli.RunEntry
+	entries      map[string]contract.Entry
 	runErrors    map[string]string
 	openRuns     map[string]bool
 	openedLatest bool
@@ -33,7 +34,7 @@ type runHistory struct {
 
 func newRunHistory(c cli.CLI, async Async, name string, now func() time.Time, redraw func(), failed func(string)) *runHistory {
 	return &runHistory{cli: c, async: async, name: name, now: now, redraw: redraw, failed: failed,
-		entries: map[string]cli.RunEntry{}, runErrors: map[string]string{}, openRuns: map[string]bool{}, openCalls: map[string]bool{}}
+		entries: map[string]contract.Entry{}, runErrors: map[string]string{}, openRuns: map[string]bool{}, openCalls: map[string]bool{}}
 }
 
 func (h *runHistory) load() {
@@ -118,11 +119,11 @@ func (h *runHistory) view() fyne.CanvasObject {
 	return card(false, objects...)
 }
 
-func (h *runHistory) row(run cli.RunSummary) fyne.CanvasObject {
+func (h *runHistory) row(run contract.Summary) fyne.CanvasObject {
 	line := container.NewHBox(widget.NewLabelWithStyle(when(run.StartedAt, h.now()), fyne.TextAlignLeading, fyne.TextStyle{Bold: true}),
 		outcomeTag(run.Outcome))
-	if run.Trigger != "" {
-		line.Add(tag(run.Trigger, ""))
+	if run.Origin != "" {
+		line.Add(tag(run.Origin, ""))
 	}
 	if run.Dismissed {
 		line.Add(tag("dismissed", ""))
@@ -138,11 +139,11 @@ func (h *runHistory) row(run cli.RunSummary) fyne.CanvasObject {
 		left.Add(reason)
 	}
 	numbers := container.NewVBox()
-	if run.ToolCalls != nil {
-		numbers.Add(quiet(plural(*run.ToolCalls, "tool call", "tool calls")))
+	if run.ToolCalls > 0 {
+		numbers.Add(quiet(plural(run.ToolCalls, "tool call", "tool calls")))
 	}
-	if run.CostUSD != nil {
-		numbers.Add(quiet(cost(*run.CostUSD)))
+	if run.CostUSD > 0 {
+		numbers.Add(quiet(cost(run.CostUSD)))
 	}
 	id := run.ID
 	row := newDisclosure(h.openRuns[id], false, func() { h.toggle(id) }, container.NewBorder(nil, nil, nil, numbers, left))
@@ -208,7 +209,7 @@ func (h *runHistory) detail(id string) fyne.CanvasObject {
 	return box
 }
 
-func events(list []cli.Event, now time.Time) fyne.CanvasObject {
+func events(list []contract.Event, now time.Time) fyne.CanvasObject {
 	title := "For this event"
 	if len(list) > 1 {
 		title = "For these " + itoa(len(list)) + " events"
@@ -226,7 +227,7 @@ func events(list []cli.Event, now time.Time) fyne.CanvasObject {
 		head := container.NewHBox(widget.NewLabelWithStyle(e.Type, fyne.TextAlignLeading, fyne.TextStyle{Monospace: true}),
 			quiet(strings.Join(about, " · ")))
 		row := container.NewVBox(head)
-		if data := e.DataText(); data != "" {
+		if data := cli.DataText(e); data != "" {
 			d := mono(data)
 			d.SizeName = captionSize
 			row.Add(withCopy(padded(-8, 0, 0, 0, d), data))
@@ -242,7 +243,7 @@ type memoryList struct {
 	name   string
 	redraw func()
 
-	memories []cli.Memory
+	memories []contract.Memory
 	loaded   bool
 	err      string
 	draft    string

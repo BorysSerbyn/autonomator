@@ -5,7 +5,6 @@ import (
 	"errors"
 	"fmt"
 	"maps"
-	"reflect"
 	"regexp"
 	"slices"
 	"strconv"
@@ -228,16 +227,6 @@ func (o origin) names(names []string) {
 	}
 }
 
-func (o origin) needs(needs []engine.PermissionView) {
-	for _, n := range needs {
-		for i := range n.By {
-			if n.By[i].Kind != "plugin" {
-				o.of(&n.By[i].Name)
-			}
-		}
-	}
-}
-
 func (o origin) standing(name string, health *runstatus.Health, summary *string, running *bool) {
 	if e := o.Status.Entry(name); e.Name != "" {
 		*health, *summary, *running = e.Health, e.Summary, e.Running
@@ -247,24 +236,33 @@ func (o origin) standing(name string, health *runstatus.Health, summary *string,
 
 type qualifier interface{ qualify(o origin) }
 
-var foreign = map[reflect.Type]func(origin, any){}
-
-func qualifies[T any](f func(o origin, v *T)) {
-	foreign[reflect.TypeFor[*T]()] = func(o origin, v any) {
-		if v := v.(*T); v != nil {
-			f(o, v)
-		}
-	}
-}
-
 func qualify(o origin, v any) {
-	if f, ok := foreign[reflect.TypeOf(v)]; ok {
-		f(o, v)
-		return
-	}
 	switch v := v.(type) {
 	case qualifier:
 		v.qualify(o)
+	case *engine.HookView:
+		if v != nil {
+			o.standing(v.Name, &v.Health, &v.Summary, &v.Running)
+			o.of(&v.Name)
+			if v.On != nil {
+				o.of(&v.On.Stream)
+			}
+			o.run(v.LastRun)
+			o.gaps(v.GapList)
+			v.Path, v.Folder = "", ""
+			v.Remote, v.RemoteState, v.Actions = o.Remote, o.State, o.actions(hookRowState(*v))
+			qualify(o, v.Stream)
+		}
+	case *engine.StreamView:
+		if v != nil {
+			o.of(&v.Name)
+			v.Path = ""
+			o.names(v.Hooks)
+			for i := range v.Events {
+				o.names(v.Events[i].Hooks)
+			}
+			v.Remote, v.RemoteState, v.Actions = o.Remote, o.State, o.actions(streamRowState(*v))
+		}
 	case *engine.LogsOutput:
 		o.of(&v.Name)
 		o.names(v.Runs)

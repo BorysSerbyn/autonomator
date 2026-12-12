@@ -18,20 +18,12 @@ import (
 
 type TemplateInfo struct {
 	templates.Template
-	RunsHere         bool            `json:"runsHere" desc:"RunsHere is false for templates for another OS (listed with --all)."`
-	SupportsBackend  bool            `json:"supportsBackend" desc:"SupportsBackend is false for a template that doesn't work with the\nselected backend (llm.backend): installing it is refused."`
-	Installed        bool            `json:"installed" desc:"Installed is true when one of its kind with the template's name exists\n(a routine of either kind, a hook, a stream)."`
-	InstalledVersion string          `json:"installedVersion,omitempty" desc:"InstalledVersion is the version the one installed under its name came\nfrom, when it was installed from it and the template says one."`
-	WithApps         []string        `json:"withApps,omitempty" desc:"WithApps are the apps it needs that aren't installed and that a\ntemplate is: installing it installs them too (untrusted, as apps add\nwould)."`
-	WithStream       *TemplateStream `json:"withStream,omitempty" desc:"WithStream is a hook template's stream template: installing the hook\ninstalls it too while it isn't installed, so the two are one choice.\nIts parameters are among the hook's (params) while it isn't\ninstalled. A stream template a hook comes with isn't listed on its\nown."`
-}
-
-type TemplateStream struct {
-	ID          string           `json:"id"`
-	Name        string           `json:"name"`
-	Description string           `json:"description,omitempty"`
-	Params      []routines.Param `json:"params,omitempty"`
-	Installed   bool             `json:"installed" desc:"Installed is true when the stream is there already: installing the\nhook then uses it."`
+	RunsHere         bool          `json:"runsHere" desc:"RunsHere is false for templates for another OS (listed with --all)."`
+	SupportsBackend  bool          `json:"supportsBackend" desc:"SupportsBackend is false for a template that doesn't work with the\nselected backend (llm.backend): installing it is refused."`
+	Installed        bool          `json:"installed" desc:"Installed is true when one of its kind with the template's name exists\n(a routine of either kind, a hook, a stream)."`
+	InstalledVersion string        `json:"installedVersion,omitempty" desc:"InstalledVersion is the version the one installed under its name came\nfrom, when it was installed from it and the template says one."`
+	WithApps         []string      `json:"withApps,omitempty" desc:"WithApps are the apps it needs that aren't installed and that a\ntemplate is: installing it installs them too (untrusted, as apps add\nwould)."`
+	WithStream       *TemplateInfo `json:"withStream,omitempty" desc:"WithStream is a hook template's stream template: installing the hook\ninstalls it too while it isn't installed, so the two are one choice.\nIts parameters are among the hook's (params) while it isn't\ninstalled. A stream template a hook comes with isn't listed on its\nown."`
 }
 
 func (t TemplateInfo) Installable() bool { return t.RunsHere && t.SupportsBackend && !t.Installed }
@@ -82,7 +74,7 @@ func (a *App) Templates(all bool) ([]TemplateInfo, error) {
 		}
 		if w, ok := withStream[t.ID]; ok {
 			installed := streamStore.Exists(a.Layout, w.Name)
-			row.WithStream = &TemplateStream{ID: w.ID, Name: w.Name, Description: w.Description, Params: w.Params, Installed: installed}
+			row.WithStream = &TemplateInfo{Template: w, RunsHere: w.RunsHere(), SupportsBackend: w.Supports(backend.Name()), Installed: installed}
 			row.RunsHere = row.RunsHere && (installed || w.RunsHere())
 			if !installed {
 				row.Params = templateParams(t.Params, w)

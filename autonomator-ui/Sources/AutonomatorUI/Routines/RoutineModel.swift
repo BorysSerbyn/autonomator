@@ -15,7 +15,7 @@ final class RoutineModel: ObservableObject, RunHistoryModel, MemoriesModel {
     let name: String
     let cli: CLI
     @Published var tab: Tab = .overview
-    @Published var detail: RoutineDetail?
+    @Published var detail: HookView?
     @Published var loadError: String?
     @Published var status: RunStatus?
     @Published var settings: [SettingState] = []
@@ -29,7 +29,7 @@ final class RoutineModel: ObservableObject, RunHistoryModel, MemoriesModel {
     @Published var shownRun: String?
     @Published var memories: [Memory]?
     @Published var memoryError: String?
-    @Published var trustReview: TrustReview?
+    @Published var trustReview: HookView?
     @Published var trustError: String?
     @Published var accessOpen = false
     let turnOn: TurnOn

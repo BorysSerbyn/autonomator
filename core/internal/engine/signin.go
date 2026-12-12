@@ -85,16 +85,6 @@ func (s SignIn) View(a *App) SignInView {
 	return v
 }
 
-func (a *App) unmetSignIns(ns []node) []SignInView {
-	var out []SignInView
-	for s := range reachedOf[SignIn](ns) {
-		if v := s.View(a); s.Unmet(a, false) != nil && !slices.Contains(out, v) {
-			out = append(out, v)
-		}
-	}
-	return out
-}
-
 func (a *App) SignIns() *signin.Set {
 	set := &signin.Set{Elsewhere: map[string]string{}, Plugins: a.Plugins}
 	var out []signin.SignIn

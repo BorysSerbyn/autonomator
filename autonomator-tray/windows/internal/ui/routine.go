@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"reflect"
+	"slices"
 	"sort"
 	"strings"
 	"time"
@@ -14,6 +15,7 @@ import (
 	"fyne.io/fyne/v2/widget"
 
 	"github.com/BorysSerbyn/autonomator/autonomator-tray/internal/cli"
+	"github.com/BorysSerbyn/autonomator/autonomator-tray/internal/contract"
 )
 
 const (
@@ -37,17 +39,17 @@ type Routine struct {
 	deleted func()
 
 	tab       string
-	detail    *cli.RoutineDetail
+	detail    *contract.HookView
 	loadError string
-	status    *cli.RunStatus
+	status    *contract.RunStatus
 
-	settings []cli.Setting
+	settings []contract.State
 	errors   map[string]string
 
 	history  *runHistory
 	memories *memoryList
 
-	review     *cli.TrustOutput
+	review     *contract.HookView
 	trustError string
 	accessOpen bool
 
@@ -87,9 +89,9 @@ func NewRoutine(c cli.CLI, win fyne.Window, async Async, name string, deleted fu
 
 func (r *Routine) Content() fyne.CanvasObject { return r.scroll }
 
-func (r *Routine) entry() *cli.RoutineStatus { return r.status.Routine(r.name) }
+func (r *Routine) entry() *contract.RunStatusRoutine { return cli.RoutineEntry(r.status, r.name) }
 
-func (r *Routine) lastRun() *cli.LastRun {
+func (r *Routine) lastRun() *contract.RunStatusRun {
 	if e := r.entry(); e != nil && e.LastRun != nil {
 		return e.LastRun
 	}
@@ -101,17 +103,19 @@ func (r *Routine) lastRun() *cli.LastRun {
 
 func (r *Routine) running() bool {
 	_, catchingUp := r.occurrences()
-	return catchingUp != nil || r.lastRun().InProgress()
+	return catchingUp != nil || cli.InProgress(r.lastRun())
 }
 
-func (r *Routine) can(action string) bool { return r.detail != nil && r.detail.Can(action) }
+func (r *Routine) can(action string) bool {
+	return r.detail != nil && slices.Contains(r.detail.Actions, action)
+}
 
 func (r *Routine) Load() {
 	r.read(r.loadSettings)
 	r.history.load()
 }
 
-func (r *Routine) isProgram() bool { return r.detail != nil && r.detail.IsProgram() }
+func (r *Routine) isProgram() bool { return r.detail != nil && r.detail.Kind == "program" }
 
 func (r *Routine) tabs() []string {
 	if !r.isProgram() {
@@ -120,8 +124,8 @@ func (r *Routine) tabs() []string {
 	return []string{OverviewTab, RunsTab, SettingsTab}
 }
 
-func (r *Routine) Update(s *cli.RunStatus) {
-	var before, after cli.RoutineStatus
+func (r *Routine) Update(s *contract.RunStatus) {
+	var before, after contract.RunStatusRoutine
 	if e := r.entry(); e != nil {
 		before = *e
 	}
@@ -161,17 +165,17 @@ func (r *Routine) read(local func()) {
 				r.pending.settle()
 				r.granter.saw(d.Permissions)
 				r.watchPermissions()
-				if d.Can("edit") {
+				if slices.Contains(d.Actions, "edit") {
 					if local != nil {
 						local()
 					}
-					if !d.IsProgram() && !r.memories.loaded {
+					if d.Kind != "program" && !r.memories.loaded {
 						r.memories.load()
 					}
 				}
 				if r.reviewWhenLoaded {
 					r.reviewWhenLoaded = false
-					if d.Can("turn-on") {
+					if slices.Contains(d.Actions, "turn-on") {
 						r.turnOn.startReview()
 					}
 				}
@@ -218,26 +222,19 @@ func (r *Routine) control(action, label string, until func() bool, work func() e
 }
 
 func (r *Routine) runNow(dryRun bool) {
-	var before *time.Time
+	var before time.Time
 	if e := r.entry(); e != nil && e.LastRun != nil {
 		before = e.LastRun.StartedAt
 	}
 	started := func() bool {
 		e := r.entry()
-		return r.running() || (e != nil && e.LastRun != nil && !sameTime(e.LastRun.StartedAt, before))
+		return r.running() || (e != nil && e.LastRun != nil && !e.LastRun.StartedAt.Equal(before))
 	}
 	if dryRun {
 		r.control("dry-run", "Starting dry run…", nil, func() error { return r.cli.StartRun(r.name, true) }, nil)
 		return
 	}
 	r.control("run", "Starting…", started, func() error { return r.cli.StartRun(r.name, false) }, nil)
-}
-
-func sameTime(a, b *time.Time) bool {
-	if a == nil || b == nil {
-		return a == b
-	}
-	return a.Equal(*b)
 }
 
 func (r *Routine) stop() {
@@ -333,11 +330,11 @@ func (r *Routine) signIn() {
 	})
 }
 
-func (r *Routine) signInRow(p *cli.ProgramInfo) fyne.CanvasObject {
+func (r *Routine) signInRow(p *contract.ProgramView) fyne.CanvasObject {
 	return signInRow(p, r.signingIn, r.signInError, r.signIn)
 }
 
-func signInRow(p *cli.ProgramInfo, signingIn bool, problem string, start func()) fyne.CanvasObject {
+func signInRow(p *contract.ProgramView, signingIn bool, problem string, start func()) fyne.CanvasObject {
 	if !needsSignIn(p) && problem == "" {
 		return nil
 	}
@@ -356,11 +353,8 @@ func signInRow(p *cli.ProgramInfo, signingIn bool, problem string, start func())
 
 func (r *Routine) Resolve() { r.resolve.request(r.detail != nil) }
 
-func (r *Routine) occurrences() (int, *cli.CatchingUp) {
-	if r.detail == nil {
-		return occurrences(r.entry(), nil)
-	}
-	return occurrences(r.entry(), &r.detail.Occurrences)
+func (r *Routine) occurrences() (int, *contract.RunStatusCatchingUp) {
+	return occurrences(r.entry(), r.detail)
 }
 
 func (r *Routine) Review() {
@@ -368,7 +362,7 @@ func (r *Routine) Review() {
 		r.reviewWhenLoaded = true
 		return
 	}
-	if r.detail.Can("turn-on") {
+	if slices.Contains(r.detail.Actions, "turn-on") {
 		r.turnOn.startReview()
 	}
 }
@@ -501,12 +495,12 @@ func (r *Routine) statusRows() []fyne.CanvasObject {
 		rows = append(rows, infoRow("Last run", quiet("Never")))
 	} else {
 		at := "Waiting for its turn"
-		if last.StartedAt != nil {
-			at = when(*last.StartedAt, r.now())
+		if !last.StartedAt.IsZero() {
+			at = when(last.StartedAt, r.now())
 		}
 		line := container.NewHBox(widget.NewLabel(at), outcomeTag(last.Outcome))
-		if last.Trigger != "" {
-			line.Add(tag(last.Trigger, ""))
+		if last.Origin != "" {
+			line.Add(tag(last.Origin, ""))
 		}
 		var show fyne.CanvasObject = container.NewHBox()
 		if last.ID != "" {
@@ -533,7 +527,7 @@ func (r *Routine) statusRows() []fyne.CanvasObject {
 		rows = append(rows, infoRow("Next run", quiet("None")))
 	}
 	if d := r.detail; d != nil {
-		rows = append(rows, eachRunRows(d.Occurrences)...)
+		rows = append(rows, eachRunRows(*d)...)
 	}
 	return append(rows, padded(0, 6, 0, 0, container.NewHBox()))
 }
@@ -545,7 +539,7 @@ func (r *Routine) access() []fyne.CanvasObject {
 		state = tag("Not trusted", theme.ColorNameWarning)
 	}
 	title := "What it can reach"
-	if d.IsProgram() {
+	if d.Kind == "program" {
 		title = "What it runs"
 	}
 	objects := []fyne.CanvasObject{newDisclosure(r.accessOpen, false, r.toggleAccess,
@@ -554,7 +548,7 @@ func (r *Routine) access() []fyne.CanvasObject {
 		return objects
 	}
 	objects = append(objects, divider())
-	review := cli.TrustOutput{Name: d.Name, Servers: d.Servers, Tools: d.Tools,
+	review := contract.HookView{Name: d.Name, Servers: d.Servers, Tools: d.Tools,
 		BuiltinTools: d.BuiltinTools, Folder: d.Folder, Program: d.Program}
 	if r.review != nil {
 		review = *r.review
@@ -579,11 +573,11 @@ func firstNonEmpty(s ...string) string {
 	return ""
 }
 
-func toolCalls(res *cli.RunResult, open bool, toggle func()) fyne.CanvasObject {
+func toolCalls(res *contract.Result, open bool, toggle func()) fyne.CanvasObject {
 	calls := res.Calls
 	if len(calls) == 0 {
 		for _, w := range res.Writes {
-			calls = append(calls, cli.ToolCall{Tool: w.Tool, Args: w.Args, Write: true, Error: w.Error})
+			calls = append(calls, contract.Call{Tool: w.Tool, Args: w.Args, Write: true, Error: w.Error})
 		}
 	}
 	if len(calls) == 0 {
@@ -652,7 +646,7 @@ func toolCalls(res *cli.RunResult, open bool, toggle func()) fyne.CanvasObject {
 	return container.NewVBox(head, card(true, rows...))
 }
 
-func clippedText(c cli.ToolCall) string {
+func clippedText(c contract.Call) string {
 	if !c.Truncated {
 		return ""
 	}
@@ -700,7 +694,7 @@ func (r *Routine) settingsView() fyne.CanvasObject {
 	}
 	box := container.NewVBox(card(false, objects...))
 	if d := r.detail; d != nil {
-		if d.IsProgram() {
+		if d.Kind == "program" {
 			box.Add(programFile(*d, r.cli.Command))
 			return box
 		}
@@ -715,7 +709,7 @@ func (r *Routine) settingsView() fyne.CanvasObject {
 	return box
 }
 
-func routineEntries(settings []cli.Setting) []entry {
+func routineEntries(settings []contract.State) []entry {
 	var out []entry
 	for _, g := range keyTree(settings) {
 		out = append(out, g.entries...)

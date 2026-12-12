@@ -1,6 +1,9 @@
 import Foundation
 import OpenAPIRuntime
 
+public typealias HookView = Components.Schemas.HookView
+public typealias StreamView = Components.Schemas.StreamView
+
 extension Components.Schemas.On {
     public var phrase: String {
         guard let type = _type, !type.isEmpty else { return "any event (from \(stream))" }
@@ -17,10 +20,11 @@ extension Components.Schemas.StreamEvent {
     }
 }
 
-extension Components.Schemas.HookView {
+extension HookView {
     public var isProgram: Bool { kind == .program }
-    public var trustedWithStream: Bool { trusted && stream?.trusted == true }
     public var trigger: Components.Schemas.On { on ?? .init(stream: "") }
+    public var appsTrustedToo: [Components.Schemas.AppView] { (apps ?? []).filter { $0.trustedToo == true } }
+    public var confirmTitle: String { trusted ? "Turn On" : "Trust and Turn On" }
 }
 
 public enum HookWords {
@@ -61,7 +65,7 @@ public enum HookWords {
     public static let deleteHook = "Its copy, settings, trust and secrets are deleted. Its run history is kept."
 }
 
-extension Components.Schemas.StreamView {
+extension StreamView {
     public var modeText: String { StreamWords.mode(mode?.rawValue ?? "", interval: interval) }
 
     public var hintText: String? {
@@ -100,20 +104,20 @@ extension RunStatus {
 
 extension CLI {
 
-    public func hooks() -> Result<[Components.Schemas.HookView], Failure> {
-        call([Components.Schemas.HookView].self, ["hooks", "list"])
+    public func hooks() -> Result<[HookView], Failure> {
+        call([HookView].self, ["hooks", "list"])
     }
 
-    public func hook(_ name: String) -> Result<Components.Schemas.HookView, Failure> {
-        call(Components.Schemas.HookView.self, ["hooks", "show", name])
+    public func hook(_ name: String) -> Result<HookView, Failure> {
+        call(HookView.self, ["hooks", "show", name])
     }
 
-    public func hookTrustCheck(_ name: String) -> Result<Components.Schemas.HookView, Failure> {
-        call(Components.Schemas.HookView.self, ["hooks", "trust", name, "--check"])
+    public func hookTrustCheck(_ name: String) -> Result<HookView, Failure> {
+        call(HookView.self, ["hooks", "trust", name, "--check"])
     }
 
-    public func trustHook(_ name: String, turnOn: Bool) -> Result<Components.Schemas.HookView, Failure> {
-        call(Components.Schemas.HookView.self, ["hooks", "trust", name, "--yes"] + (turnOn ? ["--resume"] : []))
+    public func trustHook(_ name: String, turnOn: Bool) -> Result<HookView, Failure> {
+        call(HookView.self, ["hooks", "trust", name, "--yes"] + (turnOn ? ["--resume"] : []))
     }
 
     public func setHookPaused(_ name: String, _ paused: Bool) -> Result<Components.Schemas.HookChange, Failure> {
@@ -136,20 +140,20 @@ extension CLI {
         }
     }
 
-    public func streams() -> Result<[Components.Schemas.StreamView], Failure> {
-        call([Components.Schemas.StreamView].self, ["streams", "list"])
+    public func streams() -> Result<[StreamView], Failure> {
+        call([StreamView].self, ["streams", "list"])
     }
 
-    public func stream(_ name: String) -> Result<Components.Schemas.StreamView, Failure> {
-        call(Components.Schemas.StreamView.self, ["streams", "show", name])
+    public func stream(_ name: String) -> Result<StreamView, Failure> {
+        call(StreamView.self, ["streams", "show", name])
     }
 
-    public func streamTrustCheck(_ name: String) -> Result<Components.Schemas.StreamView, Failure> {
-        call(Components.Schemas.StreamView.self, ["streams", "trust", name, "--check"])
+    public func streamTrustCheck(_ name: String) -> Result<StreamView, Failure> {
+        call(StreamView.self, ["streams", "trust", name, "--check"])
     }
 
-    public func trustStream(_ name: String) -> Result<Components.Schemas.StreamView, Failure> {
-        call(Components.Schemas.StreamView.self, ["streams", "trust", name, "--yes"])
+    public func trustStream(_ name: String) -> Result<StreamView, Failure> {
+        call(StreamView.self, ["streams", "trust", name, "--yes"])
     }
 
     public func setStreamPaused(_ name: String, _ paused: Bool) -> Result<Components.Schemas.StreamChange, Failure> {
@@ -159,19 +163,4 @@ extension CLI {
     public func deleteStream(_ name: String) -> Result<Components.Schemas.StreamChange, Failure> {
         call(Components.Schemas.StreamChange.self, ["streams", "delete", name])
     }
-}
-
-extension Components.Schemas.HookView {
-    public var needsTrust: Bool { !trusted || !(also ?? []).isEmpty }
-
-    public var streamToTrust: Components.Schemas.StreamView? {
-        stream?.trustedToo == true ? stream : nil
-    }
-
-    public var missingStream: Components.Schemas.StreamView? {
-        guard let stream, !stream.trusted, stream.trustedToo != true else { return nil }
-        return stream
-    }
-
-    public var confirmTitle: String { needsTrust ? "Trust and Turn On" : "Turn On" }
 }

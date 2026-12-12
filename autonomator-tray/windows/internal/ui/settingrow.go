@@ -7,7 +7,7 @@ import (
 	"fyne.io/fyne/v2/theme"
 	"fyne.io/fyne/v2/widget"
 
-	"github.com/BorysSerbyn/autonomator/autonomator-tray/internal/cli"
+	"github.com/BorysSerbyn/autonomator/autonomator-tray/internal/contract"
 )
 
 type Async func(work func() (apply func()))
@@ -19,7 +19,7 @@ func Background(work func() func()) {
 	}()
 }
 
-func settingRow(win fyne.Window, s cli.Setting, label, problem string, busy bool, set func(string), reset func()) fyne.CanvasObject {
+func settingRow(win fyne.Window, s contract.State, label, problem string, busy bool, set func(string), reset func()) fyne.CanvasObject {
 	name := widget.NewLabel(label)
 	tags := container.NewHBox(name)
 	if s.NotImplemented {
@@ -60,7 +60,7 @@ func settingRow(win fyne.Window, s cli.Setting, label, problem string, busy bool
 	return padded(4, 4, rowInset-8, rowInset-8, container.NewBorder(nil, nil, nil, container.NewCenter(controls), words))
 }
 
-func control(win fyne.Window, s cli.Setting, label string, disabled bool, set func(string)) []fyne.CanvasObject {
+func control(win fyne.Window, s contract.State, label string, disabled bool, set func(string)) []fyne.CanvasObject {
 	off := func(d fyne.Disableable) {
 		if disabled {
 			d.Disable()

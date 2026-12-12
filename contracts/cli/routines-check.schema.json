@@ -1,71 +1,79 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "routines-check.schema.json",
-  "items": {
-    "properties": {
-      "routine": {
-        "type": "string"
-      },
-      "kind": {
-        "type": "string",
-        "enum": [
-          "llm",
-          "program"
-        ],
-        "description": "Kind is program for a program; absent for an LLM routine (llm)."
-      },
-      "ok": {
-        "type": "boolean"
-      },
-      "problem": {
-        "type": "string",
-        "description": "Problem is why the routine wouldn't run (file, settings, servers or tools)."
-      },
-      "tools": {
-        "items": {
-          "properties": {
-            "name": {
-              "type": "string",
-              "description": "Name is the allowlist's: the tool's, or server/tool."
-            },
-            "server": {
-              "type": "string"
-            },
-            "modelName": {
-              "type": "string",
-              "description": "ModelName is the name the model calls it by, when it isn't Name\n(server__tool for server/tool)."
-            },
-            "readOnly": {
-              "type": "boolean"
-            }
-          },
-          "additionalProperties": false,
-          "type": "object",
-          "required": [
-            "name",
-            "server",
-            "readOnly"
-          ],
-          "description": "CheckedTool is an allowlisted tool as a routine would get it."
+  "$defs": {
+    "CheckedTool": {
+      "properties": {
+        "name": {
+          "type": "string",
+          "description": "Name is the allowlist's: the tool's, or server/tool."
         },
-        "type": "array",
-        "description": "Tools are an LLM routine's allowlisted tools and the server offering each."
-      },
-      "warnings": {
-        "items": {
+        "server": {
           "type": "string"
         },
-        "type": "array",
-        "description": "Warnings don't keep it from running, but want fixing (an LLM routine\nwithout an outcome contract)."
-      }
+        "modelName": {
+          "type": "string",
+          "description": "ModelName is the name the model calls it by, when it isn't Name\n(server__tool for server/tool)."
+        },
+        "readOnly": {
+          "type": "boolean"
+        }
+      },
+      "additionalProperties": false,
+      "type": "object",
+      "required": [
+        "name",
+        "server",
+        "readOnly"
+      ],
+      "description": "CheckedTool is an allowlisted tool as a routine would get it."
     },
-    "additionalProperties": false,
-    "type": "object",
-    "required": [
-      "routine",
-      "ok"
-    ],
-    "description": "RoutineCheck is one row of `routines check --json`."
+    "RoutineCheck": {
+      "properties": {
+        "routine": {
+          "type": "string"
+        },
+        "kind": {
+          "type": "string",
+          "enum": [
+            "llm",
+            "program"
+          ],
+          "description": "Kind is program for a program; absent for an LLM routine (llm)."
+        },
+        "ok": {
+          "type": "boolean"
+        },
+        "problem": {
+          "type": "string",
+          "description": "Problem is why the routine wouldn't run (file, settings, servers or tools)."
+        },
+        "tools": {
+          "items": {
+            "$ref": "#/$defs/CheckedTool"
+          },
+          "type": "array",
+          "description": "Tools are an LLM routine's allowlisted tools and the server offering each."
+        },
+        "warnings": {
+          "items": {
+            "type": "string"
+          },
+          "type": "array",
+          "description": "Warnings don't keep it from running, but want fixing (an LLM routine\nwithout an outcome contract)."
+        }
+      },
+      "additionalProperties": false,
+      "type": "object",
+      "required": [
+        "routine",
+        "ok"
+      ],
+      "description": "RoutineCheck is one row of `routines check --json`."
+    }
+  },
+  "items": {
+    "$ref": "#/$defs/RoutineCheck"
   },
   "type": "array",
   "title": "autono routines check --json"
