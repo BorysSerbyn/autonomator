@@ -326,3 +326,16 @@ func TestAnAppNamingItsProcessGetsARunningScriptAndStaysTrusted(t *testing.T) {
 		t.Fatalf("no longer trusted: %s %v", why, err)
 	}
 }
+
+func TestARunningScriptThatAnswersNeitherYesNorNoIsAnError(t *testing.T) {
+	a := testApp(t)
+	log := filepath.Join(t.TempDir(), "started")
+	addApp(t, a, "cal-app", "exit 3\n", "echo >> '"+log+"'\n", true)
+	if err := a.OpenExternalApp(context.Background(), "cal-app"); err == nil || !strings.Contains(err.Error(), "neither 0 (running) nor 1") || starts(log) != 0 {
+		t.Fatalf("opened on a broken answer: %v, %d starts", err, starts(log))
+	}
+	d, _ := a.FindExternalApp("cal-app")
+	if v := a.ExternalAppViews([]apps.ExternalApp{d})[0]; v.Running || v.RunningError == "" {
+		t.Fatalf("reported as an answer: %+v", v)
+	}
+}

@@ -23,18 +23,18 @@ type RunningChecks struct {
 
 type runningCheck struct {
 	running bool
+	err     error
 	at      time.Time
 }
 
-func (c *RunningChecks) Recent(d ExternalApp) bool {
+func (c *RunningChecks) Recent(d ExternalApp) (bool, error) {
 	c.mu.Lock()
 	seen, ok := c.seen[d.Name]
 	c.mu.Unlock()
 	if ok && time.Since(seen.at) < runningFresh {
-		return seen.running
+		return seen.running, seen.err
 	}
-	running, _ := c.Check(context.Background(), d)
-	return running
+	return c.Check(context.Background(), d)
 }
 
 func (c *RunningChecks) Check(ctx context.Context, d ExternalApp) (bool, error) {
@@ -42,16 +42,22 @@ func (c *RunningChecks) Check(ctx context.Context, d ExternalApp) (bool, error) 
 	defer cancel()
 	res, err := d.exec(sctx, d.Running, runningStopGrace)
 	running := err == nil
-	if !running && (sctx.Err() != nil || res == nil || res.ExitCode <= 0) {
-		return false, fmt.Errorf("its running script didn't answer: %w", err)
+	switch {
+	case running:
+	case sctx.Err() == nil && res != nil && res.ExitCode == 1:
+		err = nil
+	case sctx.Err() == nil && res != nil && res.ExitCode > 1:
+		err = fmt.Errorf("its running script answered neither 0 (running) nor 1 (not running): %w", err)
+	default:
+		err = fmt.Errorf("its running script didn't answer: %w", err)
 	}
 	c.mu.Lock()
 	defer c.mu.Unlock()
 	if c.seen == nil {
 		c.seen = map[string]runningCheck{}
 	}
-	c.seen[d.Name] = runningCheck{running, time.Now()}
-	return running, nil
+	c.seen[d.Name] = runningCheck{running, err, time.Now()}
+	return running, err
 }
 
 func (d ExternalApp) RunScript(ctx context.Context, script string, timeout time.Duration) error {

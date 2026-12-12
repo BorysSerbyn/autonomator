@@ -1,6 +1,8 @@
 package engine
 
 import (
+	"errors"
+	"fmt"
 	"os"
 	"path/filepath"
 	"time"
@@ -10,7 +12,8 @@ import (
 	"github.com/BorysSerbyn/autonomator/core/internal/trust"
 )
 
-func replaceAppProcesses(a *App) {
+func (a *App) replaceAppProcesses() error {
+	var errs []error
 	entries, _ := os.ReadDir(a.Layout.Apps())
 	for _, e := range entries {
 		dir := filepath.Join(a.Layout.Apps(), e.Name())
@@ -26,9 +29,10 @@ func replaceAppProcesses(a *App) {
 			return a.carryTrust(e.Name(), former)
 		})
 		if err != nil {
-			logf("apps: %s: %v", dir, err)
+			errs = append(errs, fmt.Errorf("%s: %w", dir, err))
 		}
 	}
+	return errors.Join(errs...)
 }
 
 func (a *App) carryTrust(name, former string) error {

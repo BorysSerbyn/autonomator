@@ -141,6 +141,7 @@ type ExternalAppView struct {
 	Running      bool
 	Trusted      bool
 	Untrusted    string
+	RunningError string
 	ReopenFailed string
 	ReopenFix    string
 }
@@ -159,7 +160,12 @@ func (a *App) ExternalAppViews(ds []apps.ExternalApp) []ExternalAppView {
 		if why, _, err := a.untrusted(ExternalAppInstallation(d), "changed since you trusted it: %s"); err == nil {
 			v.Trusted, v.Untrusted = why == "", why
 		}
-		v.Running = v.Trusted && a.running.Recent(d)
+		if v.Trusted {
+			var err error
+			if v.Running, err = a.running.Recent(d); err != nil {
+				v.RunningError = err.Error()
+			}
+		}
 		out[i] = v
 	}
 	return out

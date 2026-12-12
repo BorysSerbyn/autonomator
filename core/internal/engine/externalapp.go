@@ -120,7 +120,11 @@ func (a *App) appScriptsTrusted(d apps.ExternalApp) error {
 }
 
 func (a *App) appRunning(d apps.ExternalApp) bool {
-	return a.appScriptsTrusted(d) == nil && a.running.Recent(d)
+	if a.appScriptsTrusted(d) != nil {
+		return false
+	}
+	running, err := a.running.Recent(d)
+	return err == nil && running
 }
 
 func (a *App) awaitApp(ctx context.Context, d apps.ExternalApp, running bool) bool {

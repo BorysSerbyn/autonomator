@@ -545,8 +545,11 @@ components:
           description: ReopenFix is the command that fixes ReopenFailed.
           type: string
         running:
-          description: Running is what its running script says; false while it isn't trusted, as its scripts run only once it is.
+          description: Running is what its running script says; false while it isn't trusted, as its scripts run only once it is, and while RunningError says it gave no answer.
           type: boolean
+        runningError:
+          description: 'RunningError is why its running script gave no answer: it didn''t finish in time, couldn''t start, or exited with neither 0 (running) nor 1 (not running).'
+          type: string
         runningScript:
           description: RunningScript, Start and Stop are the app's copies of the scripts that say whether it's running, open it and quit it.
           type: string
@@ -600,8 +603,11 @@ components:
           description: ReopenFix is the command that fixes ReopenFailed.
           type: string
         running:
-          description: Running is what its running script says; false while it isn't trusted, as its scripts run only once it is.
+          description: Running is what its running script says; false while it isn't trusted, as its scripts run only once it is, and while RunningError says it gave no answer.
           type: boolean
+        runningError:
+          description: 'RunningError is why its running script gave no answer: it didn''t finish in time, couldn''t start, or exited with neither 0 (running) nor 1 (not running).'
+          type: string
         runningScript:
           description: RunningScript, Start and Stop are the app's copies of the scripts that say whether it's running, open it and quit it.
           type: string
