@@ -9,7 +9,10 @@ import (
 	"time"
 
 	"github.com/BorysSerbyn/autonomator/core/internal/apps"
+	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/problem"
 	"github.com/BorysSerbyn/autonomator/core/internal/filelock"
+	"github.com/BorysSerbyn/autonomator/core/internal/notifications"
+	"github.com/BorysSerbyn/autonomator/core/internal/product"
 )
 
 func guardOrWait(h apps.Holds) (func(), error) {
@@ -88,6 +91,8 @@ func (a *App) hold(ctx context.Context, name string, c claim) (func(), *os.File,
 	}, f, nil
 }
 
+var reopenRetry = 5 * time.Minute
+
 func (a *App) reopenUnheld(ctx context.Context, name string) []string {
 	h := apps.HoldsOf(a.Layout.Locks(), name)
 	if by := h.Holders(); len(by) > 0 {
@@ -97,20 +102,62 @@ func (a *App) reopenUnheld(ctx context.Context, name string) []string {
 	if !closed {
 		return nil
 	}
+	d, state, why := a.appState(name)
+	switch _, tried, failed := h.ReopenFailure(); {
+	case !wasRunning || state == appReady && a.appRunning(d):
+	case failed && time.Since(tried) < reopenRetry:
+		return nil
+	case state != appReady:
+		a.reopenFailed(h, name, appStateText(state, why))
+		return nil
+	default:
+		if err := a.openApp(ctx, name); err != nil {
+			a.reopenFailed(h, name, err.Error())
+			return nil
+		}
+	}
 	if err := h.ClearRecord(); err != nil {
 		logf("apps: %s: %v", name, err)
 	}
-	if !wasRunning {
-		return nil
-	}
-	if _, state, why := a.appState(name); state != appReady {
-		logf("apps: not reopening %s, held closed until now: %s", name, appStateText(state, why))
-		return nil
-	}
-	if err := a.openApp(ctx, name); err != nil {
-		logf("apps: reopening %s, held closed until now: %v", name, err)
-	}
 	return nil
+}
+
+func (a *App) reopenFailed(h apps.Holds, name, why string) {
+	logf("apps: %s was running before its holds, and isn't reopened: %s", name, why)
+	first, err := h.WriteReopenFailure(why)
+	if err != nil {
+		logf("apps: %s: %v", name, err)
+	}
+	if !first {
+		return
+	}
+	p := a.reopenProblem(name, why)
+	n := notifications.Notification{Kind: notifications.KindApp, Title: name + " couldn't be reopened",
+		Body: name + " " + p.Text + "."}
+	if p.Fix != "" {
+		n.Body += " Fix: " + p.Fix
+	}
+	if _, err := addNotification(a.Layout, n, time.Now()); err != nil {
+		logf("apps: %s: %v", name, err)
+	}
+}
+
+func (a *App) reopenProblem(name, why string) problem.Problem {
+	p := problem.Problem{Text: "was running before its holds and couldn't be reopened: " + strings.TrimPrefix(why, "it "),
+		Fix: product.Command + " apps open " + name}
+	if _, state, now := a.appState(name); state != appReady {
+		p.Fix = appProblem("", name, state, now).Fix
+	}
+	return p
+}
+
+func (a *App) reopenFailure(name string) *problem.Problem {
+	why, _, failed := apps.HoldsOf(a.Layout.Locks(), name).ReopenFailure()
+	if !failed {
+		return nil
+	}
+	p := a.reopenProblem(name, why)
+	return &p
 }
 
 func recoverHolds(ctx context.Context, a *App) {
@@ -173,3 +220,10 @@ func (a *App) OpenExternalApp(ctx context.Context, name string) error {
 	defer release()
 	return a.openApp(ctx, name)
 }
+
+var forgetHolds = forgetter{left: "but not whether it was running before its holds", forget: func(a *App, d deletion) error {
+	if d.store != externalAppStore {
+		return nil
+	}
+	return apps.HoldsOf(a.Layout.Locks(), d.name).ClearRecord()
+}}

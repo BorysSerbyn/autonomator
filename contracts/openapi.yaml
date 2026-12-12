@@ -538,6 +538,12 @@ components:
         path:
           description: Path is its app.yaml in the app's folders.
           type: string
+        reopenFailed:
+          description: ReopenFailed says it was running before its holds and couldn't be opened again after them, and why; the scheduler tries again every 5 minutes until it runs.
+          type: string
+        reopenFix:
+          description: ReopenFix is the command that fixes ReopenFailed.
+          type: string
         running:
           description: Running is what its running script says; false while it isn't trusted, as its scripts run only once it is.
           type: boolean
@@ -586,6 +592,12 @@ components:
           type: array
         path:
           description: Path is its app.yaml in the app's folders.
+          type: string
+        reopenFailed:
+          description: ReopenFailed says it was running before its holds and couldn't be opened again after them, and why; the scheduler tries again every 5 minutes until it runs.
+          type: string
+        reopenFix:
+          description: ReopenFix is the command that fixes ReopenFailed.
           type: string
         running:
           description: Running is what its running script says; false while it isn't trusted, as its scripts run only once it is.
@@ -667,7 +679,7 @@ components:
       description: Finding is one problem doctor found, with what fixes it.
       properties:
         area:
-          description: 'Area is what it''s about: scheduler, remote, secrets, usage, notifications, routine, hook, run or data (the data folder).'
+          description: 'Area is what it''s about: scheduler, remote, secrets, usage, notifications, routine, hook, app (an external app), run or data (the data folder).'
           enum:
             - scheduler
             - remote
@@ -676,6 +688,7 @@ components:
             - notifications
             - routine
             - hook
+            - app
             - run
             - data
           type: string

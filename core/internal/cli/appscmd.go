@@ -27,6 +27,8 @@ type ExternalAppInfo struct {
 	Untrusted     string   `json:"untrusted,omitempty"`
 	NeededBy      []string `json:"neededBy" desc:"NeededBy are the routines, hooks and streams that need it running; it can't be deleted while one does."`
 	HeldBy        []string `json:"heldBy,omitempty" desc:"HeldBy are the runs holding it closed now, by routine or hook: it isn't opened until they're done."`
+	ReopenFailed  string   `json:"reopenFailed,omitempty" desc:"ReopenFailed says it was running before its holds and couldn't be opened again after them, and why; the scheduler tries again every 5 minutes until it runs."`
+	ReopenFix     string   `json:"reopenFix,omitempty" desc:"ReopenFix is the command that fixes ReopenFailed."`
 }
 
 type ExternalAppOpenOutput struct {
@@ -56,7 +58,8 @@ func newAppsCmd() *cobra.Command {
 
 func externalAppInfo(d apps.ExternalApp, v engine.ExternalAppView) ExternalAppInfo {
 	return ExternalAppInfo{Name: d.Name, Path: d.Path, Description: d.Description, RunningScript: d.Running, Start: d.Start, Stop: d.Stop,
-		Running: v.Running, Trusted: v.Trusted, Untrusted: v.Untrusted, NeededBy: v.NeededBy, HeldBy: v.HeldBy}
+		Running: v.Running, Trusted: v.Trusted, Untrusted: v.Untrusted, NeededBy: v.NeededBy, HeldBy: v.HeldBy,
+		ReopenFailed: v.ReopenFailed, ReopenFix: v.ReopenFix}
 }
 
 func newAppsListCmd() *cobra.Command {
@@ -116,6 +119,12 @@ func newAppsShowCmd() *cobra.Command {
 			}
 			if out.Untrusted != "" {
 				text += "  untrusted " + out.Untrusted + "\n"
+			}
+			if out.ReopenFailed != "" {
+				text += "  problem   " + out.ReopenFailed + "\n"
+			}
+			if out.ReopenFix != "" {
+				text += "  fix       " + out.ReopenFix + "\n"
 			}
 			return emit(cmd, out, text+"\n"+strings.TrimRight(out.Source, "\n"))
 		}),

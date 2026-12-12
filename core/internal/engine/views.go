@@ -136,11 +136,13 @@ func (a *App) appDependencyViews(names []string) []AppDependencyView {
 }
 
 type ExternalAppView struct {
-	NeededBy  []string
-	HeldBy    []string
-	Running   bool
-	Trusted   bool
-	Untrusted string
+	NeededBy     []string
+	HeldBy       []string
+	Running      bool
+	Trusted      bool
+	Untrusted    string
+	ReopenFailed string
+	ReopenFix    string
 }
 
 func (a *App) ExternalAppViews(ds []apps.ExternalApp) []ExternalAppView {
@@ -150,6 +152,9 @@ func (a *App) ExternalAppViews(ds []apps.ExternalApp) []ExternalAppView {
 		v := ExternalAppView{Running: a.appRunning(d), NeededBy: []string{}, HeldBy: a.heldBy(d.Name)}
 		if needs[d.Name] != nil {
 			v.NeededBy = needs[d.Name]
+		}
+		if p := a.reopenFailure(d.Name); p != nil {
+			v.ReopenFailed, v.ReopenFix = p.Text, p.Fix
 		}
 		if why, _, err := a.untrusted(ExternalAppInstallation(d), "changed since you trusted it: %s"); err == nil {
 			v.Trusted, v.Untrusted = why == "", why

@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"time"
 
+	"github.com/BorysSerbyn/autonomator/core/internal/apps"
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/problem"
 	"github.com/BorysSerbyn/autonomator/core/internal/product"
 	"github.com/BorysSerbyn/autonomator/core/internal/routines"
@@ -12,7 +13,7 @@ import (
 )
 
 type Finding struct {
-	Area       string `json:"area" jsonschema:"enum=scheduler,enum=remote,enum=secrets,enum=usage,enum=notifications,enum=routine,enum=hook,enum=run,enum=data" desc:"Area is what it's about: scheduler, remote, secrets, usage, notifications, routine, hook, run or data (the data folder)."`
+	Area       string `json:"area" jsonschema:"enum=scheduler,enum=remote,enum=secrets,enum=usage,enum=notifications,enum=routine,enum=hook,enum=app,enum=run,enum=data" desc:"Area is what it's about: scheduler, remote, secrets, usage, notifications, routine, hook, app (an external app), run or data (the data folder)."`
 	Subject    string `json:"subject"`
 	Problem    string `json:"problem"`
 	Fix        string `json:"fix,omitempty"`
@@ -89,6 +90,12 @@ func (a *App) Diagnose(ctx context.Context, now time.Time, local bool) (out Doct
 			fix = "wait for the plan's usage to reset, or raise llm.usage-limit"
 		}
 		add("usage", "LLM usage limit", "scheduled runs don't start: "+r.Reason, fix)
+	}
+
+	for _, name := range apps.ClosedApps(a.Layout.Locks()) {
+		if p := a.reopenFailure(name); p != nil {
+			addProblem("app", name, *p)
+		}
 	}
 
 	all, broken, err := a.All()
