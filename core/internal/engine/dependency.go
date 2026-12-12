@@ -1,8 +1,12 @@
 package engine
 
 import (
+	"context"
+	"maps"
+	"os"
 	"slices"
 	"strings"
+	"time"
 
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/problem"
 	"github.com/BorysSerbyn/autonomator/core/internal/former"
@@ -105,9 +109,43 @@ type unmetError struct{ problem.Problem }
 
 func (e unmetError) Error() string { return e.Err().Error() }
 
-func meet(a *App, deps []Dependency) error {
-	if ps := unmet(a, deps); len(ps) > 0 {
-		return unmetError{ps[0]}
+type Resolvable interface {
+	Dependency
+	Resolve(ctx context.Context, a *App, c claim) (release func(), keep *os.File, err error)
+}
+
+type claim struct {
+	by           string
+	turn, dryRun bool
+}
+
+var turnPoll = 500 * time.Millisecond
+
+type turnStep func() (release func(), inherit *os.File, err error)
+
+type waitError struct{ reason string }
+
+func (e waitError) Error() string { return e.reason }
+
+func meeting(ctx context.Context, a *App, c claim, deps []Dependency) []turnStep {
+	byName := map[string][]Dependency{}
+	for _, d := range deps {
+		inner, _ := unwrap(d)
+		byName[inner.Name()] = append(byName[inner.Name()], d)
 	}
-	return nil
+	var steps []turnStep
+	for _, name := range slices.Sorted(maps.Keys(byName)) {
+		group := byName[name]
+		inner, _ := unwrap(group[0])
+		steps = append(steps, func() (func(), *os.File, error) {
+			if ps := unmet(a, group); len(ps) > 0 {
+				return nil, nil, unmetError{ps[0]}
+			}
+			if r, ok := inner.(Resolvable); ok {
+				return r.Resolve(ctx, a, c)
+			}
+			return func() {}, nil, nil
+		})
+	}
+	return steps
 }

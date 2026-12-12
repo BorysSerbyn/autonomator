@@ -122,7 +122,6 @@ func (a *App) prepare(ctx context.Context) {
 	if err := a.RecordMatchedInstalls(); err != nil {
 		logf("templates: matching installs to their templates: %v", err)
 	}
-	a.installBuiltinApps(ctx)
 	pathStart := time.Now()
 	if err := saveLoginPath(a.Layout.LoginPath()); err != nil {
 		logf("login shell PATH: %v (keeping %s)", err, os.Getenv("PATH"))

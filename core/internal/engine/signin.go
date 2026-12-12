@@ -43,7 +43,7 @@ func (a *App) secretEnv(kind, name string, secrets []programs.Secret, vars map[s
 type SignIn struct{ name, kind string }
 
 func programDependencies(p programs.Program) []Dependency {
-	deps := permissionsOf(p.Permissions)
+	deps := append(permissionsOf(p.Permissions), appDependencies(p.Needs, p.Holds)...)
 	if len(p.Secrets) > 0 {
 		deps = append(deps, SignIn{p.Name, p.Kind})
 	}
@@ -85,7 +85,7 @@ func (a *App) signInProblem(s SignIn) *problem.Problem {
 	if !set.Missing(x) {
 		return nil
 	}
-	return &problem.Problem{Text: "needs signing in", Fix: a.signInCommand(SignInNeed{x.Name, x.Kind}), Outcome: runstatus.OutcomeNeedsReauth}
+	return &problem.Problem{Text: "needs " + s.Name(), Fix: a.signInCommand(SignInNeed{x.Name, x.Kind}), Outcome: runstatus.OutcomeNeedsReauth}
 }
 
 func (a *App) signInCommand(n SignInNeed) string {

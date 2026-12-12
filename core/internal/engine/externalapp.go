@@ -11,6 +11,7 @@ import (
 
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/problem"
 	"github.com/BorysSerbyn/autonomator/core/internal/product"
+	"github.com/BorysSerbyn/autonomator/core/internal/runstatus"
 	"github.com/BorysSerbyn/autonomator/core/internal/templates"
 
 	"github.com/BorysSerbyn/autonomator/core/internal/apps"
@@ -74,33 +75,6 @@ func (a *App) FindExternalApp(name string) (apps.ExternalApp, error) {
 		return apps.ExternalApp{}, err
 	}
 	return x.d, nil
-}
-
-type appDependency struct {
-	app  string
-	by   DependentView
-	hold bool
-}
-
-func dependenciesOf(p programs.Program, by DependentView) []appDependency {
-	var out []appDependency
-	for _, n := range p.Needs {
-		out = append(out, appDependency{app: n, by: by})
-	}
-	for _, n := range p.Holds {
-		out = append(out, appDependency{app: n, by: by, hold: true})
-	}
-	return out
-}
-
-func appNames(deps []appDependency, held bool) []string {
-	var out []string
-	for _, d := range deps {
-		if d.hold == held && !slices.Contains(out, d.app) {
-			out = append(out, d.app)
-		}
-	}
-	return out
 }
 
 const scriptTimeout = 30 * time.Second
@@ -207,39 +181,6 @@ func (a *App) appState(name string) (apps.ExternalApp, appState, string) {
 	return d, appReady, ""
 }
 
-func (a *App) appProblems(who string, names []string) []problem.Problem {
-	var out []problem.Problem
-	for _, name := range names {
-		d, state, why := a.appState(name)
-		if state == appReady || state == appUntrusted && a.Processes.Running(d.Process) {
-			continue
-		}
-		out = append(out, appProblem(who+" needs the app "+name, name, state, why))
-	}
-	return out
-}
-
-func (a *App) heldAppProblems(names []string) []problem.Problem {
-	var out []problem.Problem
-	for _, name := range names {
-		if _, state, why := a.appState(name); state != appReady {
-			out = append(out, appProblem("it holds the app "+name+" closed", name, state, why))
-		}
-	}
-	return out
-}
-
-func appProblem(what, name string, state appState, why string) problem.Problem {
-	p := problem.Problem{Text: what + ", which " + strings.TrimPrefix(appStateText(state, why), "it ")}
-	switch state {
-	case appMissing:
-		p.Fix = appInstallFix(name)
-	case appUntrusted:
-		p.Fix = product.Command + " apps trust " + name
-	}
-	return p
-}
-
 func appStateText(state appState, why string) string {
 	switch state {
 	case appMissing:
@@ -258,14 +199,30 @@ func (a *App) ExternalAppRunning(name string) bool {
 }
 
 func appInstallFix(name string) string {
-	if dir, err := product.Templates(); err == nil {
-		if list, err := templates.List(dir); err == nil {
-			for _, t := range list {
-				if t.Kind == templates.KindApp && t.Name == name && t.RunsHere() {
-					return product.Command + " templates install " + t.ID
-				}
-			}
-		}
+	if t := shippedApp(name); t != nil {
+		return product.Command + " templates install " + t.ID
 	}
 	return product.Command + " apps add " + name + " --from <folder>/" + apps.DescriptionFile
+}
+
+func shippedApp(name string) *templates.Template {
+	list, err := shipped()
+	if err != nil {
+		return nil
+	}
+	if i := slices.IndexFunc(list, func(t templates.Template) bool { return t.Kind == templates.KindApp && t.Name == name }); i >= 0 {
+		return &list[i]
+	}
+	return nil
+}
+
+func appProblem(what, name string, state appState, why string) *problem.Problem {
+	p := &problem.Problem{Text: what + ", which " + strings.TrimPrefix(appStateText(state, why), "it "), Outcome: runstatus.OutcomeFailed}
+	switch state {
+	case appMissing:
+		p.Fix = appInstallFix(name)
+	case appUntrusted:
+		p.Fix = product.Command + " apps trust " + name
+	}
+	return p
 }

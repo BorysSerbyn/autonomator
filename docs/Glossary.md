@@ -12,9 +12,7 @@ The terms the code and the docs use, each defined as the code has it.
 
 ## Where it comes from
 - **Stream**: a program that prints events, in `streams/` with a `stream.yaml`; **poll** ones are asked for what's new, **live** ones push. "Watcher" is its former name. ^stream
-- **External app**: software outside autono that installations need running or held closed (a desktop app, a daemon, a service): an `apps/` folder with `app.yaml`, its process and the scripts that open and quit it, trusted once. ^external-app
-- **App dependency**: an installation's need for an [[#^external-app|external app]] running, or a [[#^hold|hold]] on it: `needs` or `holds` in its file or its plugin's. What needs an app has it opened before it runs. ^app-dependency
-- **Hold**: a run's claim on an [[#^external-app|external app]] closed: the first hold quits it and the last reopens it if it was running; meanwhile runs that need it wait. ^hold
+- **External app**: software outside autono that installations depend on running or turned off (a desktop app, a daemon, a service): an `apps/` folder with `app.yaml`, its process and the scripts that open and quit it, trusted once. ^external-app
 - **Clock**: the built-in stream that turns schedules into occurrences (`engine/internal/clock`). ^clock
 - **Event**: something a stream emitted: **observed** (printed by a stream) or **synthetic** (a time the clock computed). ^event
 - **Occurrence**: a hook's batch of events, named by its latest: **actual** (to run) or **expected** (for next runs, gaps, backfill and catch-up). ^occurrence
@@ -30,9 +28,9 @@ The terms the code and the docs use, each defined as the code has it.
 - **Backfill**: occurrences added for times a routine never had; gaps until each succeeds or is dismissed. ^backfill
 
 ## Whether it may run
-- **Dependency**: something that must hold before a run (`engine.Dependency`): an OS **permission** (requested through the scheduler), a **sign-in** (made with `auth login`; without it a run ends `needs-reauth`) or a hook's stream. Whatever depends on things, every installation and hook, is a **dependent**, and a hook also depends on what its plugins and stream depend on. Before a run, an unmet one fails it with its fix. ^dependency
+- **Dependency**: something that must hold before a run (`engine.Dependency`): an OS **permission** (requested through the scheduler), a **sign-in** (made with `auth login`; without it a run ends `needs-reauth`), an [[#^external-app|external app]] running or turned off, or a hook's stream. Whatever depends on things, every installation and hook, is a **dependent**, and a hook also depends on what its plugins and stream depend on. Before a run, each unmet one either resolves itself (an app opened or quit) or fails the run with its fix. An app turned off is **held**: the first hold quits it and the last reopens it if it was running. ^dependency
 - **Trust**: my approval of an installation (`trust.Approval`): what it can reach, its program, its trigger, its permissions and the apps it holds closed; a change makes it untrusted again. ^trust
-- **Problem**: one reason a hook can't run, with its fix (`problem.Problem`): untrusted, an unmet dependency, an app it needs, or its own (model, folder). One a run can't even try takes it off the clock; a sign-in's is shown and the run ends `needs-reauth`. ^problem
+- **Problem**: one reason a hook can't run, with its fix (`problem.Problem`): untrusted, an unmet dependency, or its own (model, folder). One a run can't even try takes it off the clock; a sign-in's is shown and the run ends `needs-reauth`. ^problem
 
 ## How it's built
 - **Installation**: anything I've installed and control: a routine, program, hook, stream or [[#^external-app|external app]] (`engine.Installation`), each kept by an `engine.Store`. ^installation

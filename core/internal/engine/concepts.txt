@@ -4,6 +4,7 @@ dependencies: dependency.go
 hooks: hook.go runconfig.go trigger.go llm.go program.go readiness.go
 streams: stream.go
 external apps: externalapp.go
+app needs: appneeds.go
 daemon: daemon.go wake.go pipeline.go daemonpermissions.go daemonstop_*.go
 runs: run.go turn.go
 gaps: gaps.go catchup.go

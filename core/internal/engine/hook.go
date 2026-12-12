@@ -30,7 +30,6 @@ type action interface {
 	config(a *App, vals settings.Values, data string, c *RunConfig) error
 	problems(a *App) []problem.Problem
 	check(ctx context.Context, a *App, rd *Readiness)
-	apps(a *App) []appDependency
 	run(ctx context.Context, a *App, rc runContext) (*RunResult, error)
 	prompt() (*routines.Routine, *routines.Set)
 	program() *programs.Program
@@ -95,9 +94,8 @@ func (h *Hook) subject() subject { return subjectOf(h.Store(), h.Name(), h.Kind(
 func (h *Hook) key(field string) string { return h.Store().Key(h.Name(), field) }
 
 func (h *Hook) problems(a *App) []problem.Problem {
-	needed, held, err := h.appsOf(a)
-	ps := append(h.action.problems(a), a.appProblems("it", needed)...)
-	ps = append(ps, a.heldAppProblems(held)...)
+	_, _, err := h.appsOf(a)
+	ps := h.action.problems(a)
 	if err != nil {
 		ps = append(ps, problem.Problem{Text: err.Error()})
 	}
@@ -279,8 +277,7 @@ func declaredText(w streams.Stream) string {
 }
 
 func (h *Hook) appsOf(a *App) (needed, held []string, err error) {
-	deps := h.action.apps(a)
-	needed, held = appNames(deps, false), appNames(deps, true)
+	needed, held = appsIn(h.action.dependencies(a))
 	for _, name := range held {
 		if slices.Contains(needed, name) {
 			return needed, held, fmt.Errorf("%s both needs and holds %s: an app it holds closed can't be running for it", h.Name(), name)

@@ -78,10 +78,6 @@ func (p *program) check(context.Context, *App, *Readiness) {}
 
 func (p *program) dependencies(*App) []Dependency { return programDependencies(p.p) }
 
-func (p *program) apps(*App) []appDependency {
-	return dependenciesOf(p.p, DependentView{p.p.Kind, p.p.Name})
-}
-
 func (p *program) approval(*App) (trust.Approval, error) {
 	sum, err := programs.Checksum(p.p.Executable)
 	if err != nil {

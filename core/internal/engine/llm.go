@@ -12,8 +12,6 @@ import (
 	"strings"
 	"time"
 
-	"github.com/BorysSerbyn/autonomator/core/pluginapi"
-
 	"github.com/BorysSerbyn/autonomator/core/internal/former"
 
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/problem"
@@ -270,35 +268,14 @@ func (l *llmRoutine) check(ctx context.Context, a *App, rd *Readiness) {
 	rd.CheckModel(ctx, a, l.r)
 }
 
-func (l *llmRoutine) apps(a *App) []appDependency {
-	var out []appDependency
-	for _, s := range a.Servers(l.r) {
-		p, ok := a.Plugins.Find(s)
-		if !ok {
-			continue
-		}
-		for _, d := range p.Needs {
-			if usesApp(l.r.Tools, d) {
-				out = append(out, appDependency{app: d.App, by: DependentView{pluginKind, s}})
-			}
-		}
-		for _, d := range p.Holds {
-			if usesApp(l.r.Tools, d) {
-				out = append(out, appDependency{app: d.App, by: DependentView{pluginKind, s}, hold: true})
-			}
-		}
-	}
-	return out
-}
-
-func usesApp(tools []string, d pluginapi.AppDependency) bool {
-	return len(d.Tools) == 0 || slices.ContainsFunc(tools, func(t string) bool { return slices.Contains(d.Tools, t) })
-}
-
 func (l *llmRoutine) dependencies(a *App) []Dependency {
 	var out []Dependency
 	for _, s := range a.Servers(l.r) {
-		out = append(out, through(DependentView{pluginKind, s}, append(permissionsOf(a.ServerPermissions(s)), SignIn{s, ""}))...)
+		deps := append(permissionsOf(a.ServerPermissions(s)), SignIn{s, ""})
+		if p, ok := a.Plugins.Find(s); ok {
+			deps = append(deps, pluginAppDependencies(p, l.r.Tools)...)
+		}
+		out = append(out, through(DependentView{pluginKind, s}, deps)...)
 	}
 	return out
 }
@@ -309,11 +286,12 @@ func (l *llmRoutine) approval(a *App) (trust.Approval, error) {
 		return trust.Approval{}, err
 	}
 	s := SurfaceOf(l.r, c)
+	_, held := appsIn(l.dependencies(a))
 	var perms []string
 	for _, server := range a.Servers(l.r) {
 		perms = append(perms, a.ServerPermissions(server)...)
 	}
-	return trust.Approval{Surface: &s, Permissions: permissions.Sorted(perms), Holds: appNames(l.apps(a), true)}, nil
+	return trust.Approval{Surface: &s, Permissions: permissions.Sorted(perms), Holds: held}, nil
 }
 
 func SurfaceOf(r routines.Routine, c LLMConfig) trust.Surface {

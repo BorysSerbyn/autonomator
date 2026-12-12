@@ -119,6 +119,12 @@ func TestAHoldKeepsAnAppClosedForItsRun(t *testing.T) {
 	p := photosApp(t, a)
 	backup, release := holder(t, a, "backup")
 	viewer := trustedProgram(t, a, "viewer", "needs: [photos]\n", "true\n")
+	if _, err := (settings.Store{Path: a.Layout.Config(), Extra: backup.Settings()}).Set("routines.backup.enabled", "true"); err != nil {
+		t.Fatal(err)
+	}
+	if (&appKeeper{}).keep(context.Background(), a.reloaded(t), time.Now()); starts(p.stops) != 0 {
+		t.Fatal("the keeper quit an app a routine holds")
+	}
 	held := inBackground(a, backup, false)
 	eventually(t, "backup never held photos closed", func() bool { return starts(p.stops) == 1 && !a.ExternalAppRunning("photos") })
 
@@ -272,7 +278,7 @@ func TestWhatAHoldIsTrustedWith(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if h := r.Out.Holds; len(h) != 2 || h[0].Name != "photos" || !h[0].Running || h[1].Problem != "it isn't installed" || !strings.Contains(h[1].Fix, "apps add albums") {
+	if h := r.Out.Holds; len(h) != 2 || h[1].Name != "photos" || !h[1].Running || h[0].Problem != "it isn't installed" || !strings.Contains(h[0].Fix, "apps add albums") {
 		t.Fatalf("the first review doesn't show what it holds: %+v", h)
 	}
 }

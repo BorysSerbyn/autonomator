@@ -133,17 +133,11 @@ func (w namedStream) problems(a *App, failing bool) []problem.Problem {
 	if err != nil {
 		return nil
 	}
-	if ps := a.appProblems("its stream "+name, found.Program.Needs); len(ps) > 0 {
-		for i := range ps {
-			ps[i].Stream = name
-		}
-		return ps
-	}
 	if a.streamHeld(found) != "" {
 		return nil
 	}
 	for _, app := range found.Program.Needs {
-		if !a.ExternalAppRunning(app) {
+		if !a.ExternalAppRunning(app) && (NeedsApp{app}).Unmet(a) == nil {
 			return []problem.Problem{{Text: "its stream " + name + " needs " + app + " running", Stream: name, Fix: product.Command + " apps open " + app}}
 		}
 	}
