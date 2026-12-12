@@ -30,11 +30,11 @@ func (a *App) appUsers() (needs, holds map[string][]string, err error) {
 	}
 	needs, holds = map[string][]string{}, map[string][]string{}
 	for _, x := range dependents {
-		needed, held := appsIn(x.Dependencies(a))
-		for _, n := range needed {
+		ds := x.Dependencies(a)
+		for _, n := range ds.apps(a, false) {
 			needs[n] = append(needs[n], x.Name())
 		}
-		for _, n := range held {
+		for _, n := range ds.apps(a, true) {
 			holds[n] = append(holds[n], x.Name())
 		}
 	}
@@ -71,11 +71,11 @@ func (a *App) openAppsOf(ctx context.Context, plugin string) error {
 	if !ok {
 		return nil
 	}
-	for _, d := range p.Needs {
-		if len(d.Tools) > 0 {
+	for _, d := range p.Apps {
+		if d.Off || len(d.Tools) > 0 {
 			continue
 		}
-		if err := a.OpenExternalApp(ctx, d.App); err != nil {
+		if err := a.OpenExternalApp(ctx, d.Name); err != nil {
 			return err
 		}
 	}
@@ -105,17 +105,16 @@ func (k *appKeeper) keep(ctx context.Context, a *App, now time.Time) {
 	var needed []string
 	for _, x := range all {
 		if a.isOn(x) {
-			names, _ := appsIn(x.Dependencies(a))
-			needed = append(needed, names...)
+			needed = append(needed, x.Dependencies(a).apps(a, false)...)
 		}
 	}
 	slices.Sort(needed)
 	for _, app := range slices.Compact(needed) {
-		n := NeedsApp{app}
-		if now.Sub(k.tried[app]) < appRetry || n.Unmet(a) != nil {
+		n := ExternalApp{app}
+		if now.Sub(k.tried[app]) < appRetry || n.Unmet(a, false) != nil {
 			continue
 		}
-		release, _, err := n.Resolve(ctx, a, claim{})
+		release, _, err := n.Resolve(ctx, a, false, claim{})
 		switch {
 		case errors.As(err, new(waitError)):
 		case err != nil:

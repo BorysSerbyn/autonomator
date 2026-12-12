@@ -41,7 +41,7 @@ func (a *App) Assess(x *Hook) Readiness {
 		return rd
 	}
 	rd.Problems = x.problems(a)
-	for _, p := range unmetOf(a, x) {
+	for _, p := range x.Dependencies(a).Unmet(a) {
 		if p.Untrusted != "" {
 			p.Fix = rd.self.Fix + " (it trusts " + p.Untrusted + " too)"
 		}

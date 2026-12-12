@@ -113,12 +113,12 @@ func TestProgramTrust(t *testing.T) {
 	enginetest.AddProgram(t, a, "other", "executable: ./prog\nwrites: false\n", "true\n", true)
 	src := filepath.Join(t.TempDir(), programs.DescriptionFile)
 	_ = os.WriteFile(filepath.Join(filepath.Dir(src), "prog"), []byte("#!/bin/sh\ntrue\n"), 0o755)
-	_ = os.WriteFile(src, []byte("executable: ./prog\nwrites: true\npermissions: [screen-recording]\n"), 0o600)
+	_ = os.WriteFile(src, []byte("executable: ./prog\nwrites: true\n"), 0o600)
 	if _, err := programs.In(a.Layout.Programs()).Add("other", src, true); err != nil {
 		t.Fatal(err)
 	}
 	y, _ := a.Find("other")
-	if why, _ := a.Untrusted(y); !strings.Contains(why, "now writes") || !strings.Contains(why, "needs the screen-recording permission now") || strings.Contains(why, "description file") {
+	if why, _ := a.Untrusted(y); !strings.Contains(why, "now writes") || strings.Contains(why, "description file") {
 		t.Fatalf("%q", why)
 	}
 }

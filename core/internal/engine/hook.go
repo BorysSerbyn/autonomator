@@ -25,7 +25,7 @@ import (
 type action interface {
 	Kind() Kind
 	approval(a *App) (trust.Approval, error)
-	dependencies(a *App) []Dependency
+	dependencies(a *App) Dependencies
 	secrets() []programs.Secret
 	config(a *App, vals settings.Values, data string, c *RunConfig) error
 	problems(a *App) []problem.Problem
@@ -94,16 +94,15 @@ func (h *Hook) subject() subject { return subjectOf(h.Store(), h.Name(), h.Kind(
 func (h *Hook) key(field string) string { return h.Store().Key(h.Name(), field) }
 
 func (h *Hook) problems(a *App) []problem.Problem {
-	_, _, err := h.appsOf(a)
 	ps := h.action.problems(a)
-	if err != nil {
-		ps = append(ps, problem.Problem{Text: err.Error()})
+	if p := h.action.dependencies(a).conflict(a); p != nil {
+		ps = append(ps, *p)
 	}
 	return append(ps, h.trigger.problems(a, true)...)
 }
 
-func (h *Hook) Dependencies(a *App) []Dependency {
-	return append(h.action.dependencies(a), h.trigger.dependencies(a)...)
+func (h *Hook) Dependencies(a *App) Dependencies {
+	return append(h.action.dependencies(a), h.trigger.dependencies()...)
 }
 
 func (h *Hook) approval(a *App) (trust.Approval, error) {
@@ -125,7 +124,7 @@ func (a *App) TurnOn(x *Hook, c RunConfig) TurnOn {
 }
 
 func (a *App) NeedsTurnOn(x *Hook) bool {
-	if why, err := a.Untrusted(x); err != nil || why != "" || untrustedDependency(unmetOf(a, x)) != "" {
+	if why, err := a.Untrusted(x); err != nil || why != "" || untrustedDependency(x.Dependencies(a).Unmet(a)) != "" {
 		return true
 	}
 	c, err := a.RunConfig(x)
@@ -257,9 +256,6 @@ func (a *App) AddHook(name, from string, replace bool) (hooks.Hook, error) {
 			return hooks.Hook{}, err
 		}
 	}
-	if _, _, err := hookOf(parsed, nil).appsOf(a); err != nil {
-		return hooks.Hook{}, err
-	}
 	return add(a, hookStore, hooks.In(a.Layout.Hooks()), name, from, replace, parsed.Settings())
 }
 
@@ -281,14 +277,4 @@ func declaredText(w streams.Stream) string {
 		parts[i] = e.Type + " (" + e.Label + ")"
 	}
 	return strings.Join(parts, ", ")
-}
-
-func (h *Hook) appsOf(a *App) (needed, held []string, err error) {
-	needed, held = appsIn(h.action.dependencies(a))
-	for _, name := range held {
-		if slices.Contains(needed, name) {
-			return needed, held, fmt.Errorf("%s both needs and holds %s: an app it holds closed can't be running for it", h.Name(), name)
-		}
-	}
-	return needed, held, nil
 }

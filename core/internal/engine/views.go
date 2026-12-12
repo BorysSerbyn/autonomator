@@ -52,9 +52,8 @@ type HookView struct {
 }
 
 func (a *App) HookView(x *Hook, status *runstatus.Status) HookView {
-	needed, _, _ := x.appsOf(a)
 	f := HookView{Readiness: a.Assess(x), Entry: status.Entry(x.Name()), Permissions: a.Permissions(x), TurnOn: a.NeedsTurnOn(x),
-		Apps: a.appDependencyViews(needed)}
+		Apps: a.appDependencyViews(x.action.dependencies(a).apps(a, false))}
 	if f.Readiness.ConfigErr == nil && f.Readiness.TrustErr == nil {
 		f.Untrusted = cmp.Or(f.Readiness.Untrusted, untrustedDependency(f.Readiness.Problems))
 		f.Trusted = f.Untrusted == ""
@@ -98,7 +97,7 @@ func (a *App) StreamViews(ws []streams.Stream) []StreamView {
 	for _, w := range ws {
 		x, on := StreamInstallation(w), hooksOn[w.Name]
 		f := StreamView{Program: a.ProgramInfo(w.Program), Hooks: []string{}, Permissions: a.Permissions(x), State: states[w.Name],
-			Apps: a.appDependencyViews(w.Program.Needs), Held: a.streamHeld(w)}
+			Apps: a.appDependencyViews(x.Dependencies(a).apps(a, false)), Held: a.streamHeld(w)}
 		f.Enabled, _ = a.Enabled(x)
 		if why, err := a.StreamUntrusted(w); err == nil {
 			f.Trusted, f.Untrusted = why == "", why
@@ -127,7 +126,7 @@ func (a *App) appDependencyViews(names []string) []AppDependencyView {
 	for _, name := range names {
 		d, state, why := a.appState(name)
 		v := AppDependencyView{Name: name, Running: state == appReady && a.appRunning(d)}
-		if p := (NeedsApp{name}).Unmet(a); p != nil {
+		if p := (ExternalApp{name}).Unmet(a, false); p != nil {
 			v.Problem, v.Fix = appStateText(state, why), p.Fix
 		}
 		out = append(out, v)

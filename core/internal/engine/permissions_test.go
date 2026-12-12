@@ -142,36 +142,27 @@ func reasonTexts(t *testing.T, a *App) (*runstatus.Status, []string) {
 	return s, out
 }
 
-func TestTrustFromBeforePermissions(t *testing.T) {
+func TestTrustRecordsFromBeforeStayTrusted(t *testing.T) {
 	fakePermissions(t, map[string]permissions.Status{})
 	a := permApp(t, "mcpServers:\n  cal:\n    command: /bin/true\n    permissions: [calendars]\n")
 	x := writePrompt(t, a, "agenda", "autonomator.servers: [cal]\n")
-	old := `{"schemaVersion":1,"routines":{"agenda":{"surface":{"servers":["cal"],"tools":[]},"trustedAt":"2026-11-01T09:00:00Z"}}}`
-	if err := os.WriteFile(a.Layout.Trust(), []byte(old), 0o600); err != nil {
-		t.Fatal(err)
-	}
-	if why, _ := a.Untrusted(x); why != "" {
-		t.Fatalf("an old record: %s", why)
-	}
-	if err := a.InitTrust(); err != nil {
-		t.Fatal(err)
-	}
-	f, _, _ := a.trustStore().Load()
-	if rec := f.Routines["agenda"]; rec.Unrecorded() || !slices.Equal(rec.Consents, []string{"the calendars permission"}) {
-		t.Fatalf("recorded: %+v", rec)
+	for _, former := range []string{``, `"consents":["the calendars permission"],`, `"permissions":["calendars"],"holds":["photos"],`} {
+		rec := `{"schemaVersion":1,"routines":{"agenda":{"surface":{"servers":["cal"],"tools":[]},` + former + `"trustedAt":"2026-11-01T09:00:00Z"}}}`
+		if err := os.WriteFile(a.Layout.Trust(), []byte(rec), 0o600); err != nil {
+			t.Fatal(err)
+		}
+		if err := a.InitTrust(); err != nil {
+			t.Fatal(err)
+		}
+		if why, _ := a.Untrusted(x); why != "" {
+			t.Fatalf("%s: %s", former, why)
+		}
 	}
 	_ = os.WriteFile(a.Layout.Config(), []byte("mcpServers:\n  cal:\n    command: /bin/true\n    permissions: [calendars, contacts]\n"), 0o600)
 	b := a.reloaded(t)
 	x, _ = b.Find("agenda")
-	if why, _ := b.Untrusted(x); !strings.Contains(why, "needs the contacts permission now") {
-		t.Fatalf("one added after: %q", why)
-	}
-	former := `{"schemaVersion":1,"routines":{"agenda":{"surface":{"servers":["cal"],"tools":[]},"permissions":["calendars","contacts"],"trustedAt":"2026-11-01T09:00:00Z"}}}`
-	if err := os.WriteFile(a.Layout.Trust(), []byte(former), 0o600); err != nil {
-		t.Fatal(err)
-	}
 	if why, _ := b.Untrusted(x); why != "" {
-		t.Fatalf("a record with its former permissions: %s", why)
+		t.Fatalf("a permission added after asks for trust again: %q", why)
 	}
 }
 

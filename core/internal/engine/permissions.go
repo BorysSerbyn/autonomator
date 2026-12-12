@@ -42,19 +42,12 @@ func (n PermissionNeed) Blocks() bool { return n.State.Blocks() }
 
 type Permission struct{ id string }
 
-func permissionsOf(ids []string) []Dependency {
-	out := make([]Dependency, len(ids))
-	for i, id := range ids {
-		out[i] = Permission{id}
+func (p Permission) Name() string { return p.id }
+
+func (p Permission) Unmet(a *App, off bool) *problem.Problem {
+	if off {
+		return cantBeOff("the " + p.id + " permission")
 	}
-	return out
-}
-
-func (p Permission) Name() string         { return "the " + p.id + " permission" }
-func (Permission) NeedsConsent() bool     { return true }
-func (Permission) appUse() (string, bool) { return "", false }
-
-func (p Permission) Unmet(a *App) *problem.Problem {
 	n := a.permissionNeed(p.id, a.PermissionState(), nil)
 	if !n.Blocks() {
 		return nil
@@ -91,11 +84,11 @@ func (a *App) permissionNeed(name string, state *permissions.State, by []Depende
 
 func (a *App) Permissions(x Installation) []PermissionNeed {
 	by := map[string][]DependentView{}
-	for _, g := range grouped(x.Dependencies(a)) {
-		if p, ok := g.Dependency.(Permission); ok {
-			by[p.id] = g.by
-			if i := slices.Index(g.by, DependentView{}); i >= 0 {
-				g.by[i] = DependentView{x.Store().Noun, x.Name()}
+	for _, r := range x.Dependencies(a).walk(a, false) {
+		if p, ok := r.Dependency.(Permission); ok {
+			by[p.id] = r.by
+			if i := slices.Index(r.by, DependentView{}); i >= 0 {
+				r.by[i] = DependentView{x.Store().Noun, x.Name()}
 			}
 		}
 	}

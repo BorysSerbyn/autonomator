@@ -54,7 +54,7 @@
           "description": "PluginApp is an app a plugin needs running, and whether it is."
         },
         "type": "array",
-        "description": "Needs are the apps it needs running (pluginapi.Plugin.Needs)."
+        "description": "Needs are the apps it needs running."
       },
       "holds": {
         "items": {
@@ -82,7 +82,7 @@
           "description": "PluginApp is an app a plugin needs running, and whether it is."
         },
         "type": "array",
-        "description": "Holds are the apps it turns off while a run uses it (pluginapi.Plugin.Holds)."
+        "description": "Holds are the apps it turns off while a run uses it."
       }
     },
     "additionalProperties": false,

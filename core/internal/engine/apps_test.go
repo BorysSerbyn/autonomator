@@ -77,7 +77,7 @@ func appStep(t *testing.T, a *App) *SetupStep {
 }
 
 func TestTheSchedulerKeepsAppsOpen(t *testing.T) {
-	bridge := pluginapi.Plugin{Name: "bridge", Needs: []pluginapi.AppDependency{{App: "bridge-app"}}, InProcess: &pluginapi.InProcess{Serve: serving("bridge")}}
+	bridge := pluginapi.Plugin{Name: "bridge", Apps: []pluginapi.App{{Name: "bridge-app"}}, InProcess: &pluginapi.InProcess{Serve: serving("bridge")}}
 	calendar := pluginapi.Plugin{Name: "calendar", InProcess: &pluginapi.InProcess{Serve: serving("calendar"),
 		Uses: func(pluginapi.Host) []string { return []string{"bridge"} }}}
 	a := permApp(t, "", bridge, calendar)
@@ -173,7 +173,7 @@ func TestWhatKeepsAnAppFromOpening(t *testing.T) {
 	}
 	about := func() problem.Problem {
 		t.Helper()
-		ps := append(hook.problems(a), unmetOf(a, hook)...)
+		ps := append(hook.problems(a), hook.Dependencies(a).Unmet(a)...)
 		if len(ps) != 1 {
 			return problem.Problem{Text: "none"}
 		}
@@ -204,7 +204,7 @@ func TestWhatKeepsAnAppFromOpening(t *testing.T) {
 			t.Errorf("%s: %+v", c.name, p)
 		}
 	}
-	if ps := unmet(a, []Dependency{NeedsApp{"nowhere"}}); len(ps) != 1 || ps[0].Text != "it needs the app nowhere, which isn't installed" {
+	if ps := (Dependencies{{ExternalApp{"nowhere"}, false}}).Unmet(a); len(ps) != 1 || ps[0].Text != "it needs the app nowhere, which isn't installed" {
 		t.Errorf("a program's missing app: %+v", ps)
 	}
 }
@@ -220,10 +220,10 @@ func TestAShippedAppIsInstalledWhenFirstNeeded(t *testing.T) {
 	product.TemplatesDir = root
 	t.Cleanup(func() { product.TemplatesDir = was })
 	a := testApp(t)
-	if p := (NeedsApp{"imcp"}).Unmet(a); p != nil {
+	if p := (ExternalApp{"imcp"}).Unmet(a, false); p != nil {
 		t.Fatalf("an app its template installs is unmet: %+v", p)
 	}
-	if _, _, err := (NeedsApp{"imcp"}).Resolve(context.Background(), a, claim{}); err != nil {
+	if _, _, err := (ExternalApp{"imcp"}).Resolve(context.Background(), a, false, claim{}); err != nil {
 		t.Fatal(err)
 	}
 	recs, err := a.installStore().Load()
@@ -337,5 +337,33 @@ func TestARunningScriptThatAnswersNeitherYesNorNoIsAnError(t *testing.T) {
 	d, _ := a.FindExternalApp("cal-app")
 	if v := a.ExternalAppViews([]apps.ExternalApp{d})[0]; v.Running || v.RunningError == "" {
 		t.Fatalf("reported as an answer: %+v", v)
+	}
+}
+
+func TestAProblemIsSpokenFromItsPaths(t *testing.T) {
+	imcp := pluginapi.Plugin{Name: "imcp", Apps: []pluginapi.App{{Name: "mail"}}, InProcess: &pluginapi.InProcess{Serve: serving("imcp")}}
+	a := permApp(t, "", imcp)
+	w := addStream(t, a, "mail-watch", "executable: ./watch\nmode: live\nneeds: [mail]\n", "true\n")
+	addHook(t, a, "triage", "hook.prompt", "---\nautonomator.on: {stream: mail-watch}\nautonomator.servers: [imcp]\nautonomator.outcome: {done: Triaged, nothingToDo: []}\n---\nTriage.\n", "")
+	said := func() []string {
+		t.Helper()
+		hook, err := a.FindHook("triage")
+		if err != nil {
+			t.Fatal(err)
+		}
+		var out []string
+		for _, p := range hook.Dependencies(a).Unmet(a) {
+			out = append(out, p.Text)
+		}
+		return out
+	}
+	if got := said(); !slices.Equal(got, []string{"its plugin imcp and its stream mail-watch need the app mail, which isn't installed"}) {
+		t.Fatalf("one app on two paths: %q", got)
+	}
+	if err := a.SetEnabled(StreamInstallation(w), false); err != nil {
+		t.Fatal(err)
+	}
+	if got := said(); !slices.Equal(got, []string{"its plugin imcp needs the app mail, which isn't installed", "its stream mail-watch is paused"}) {
+		t.Fatalf("a paused stream's own list: %q", got)
 	}
 }

@@ -42,30 +42,22 @@ func (a *App) secretEnv(kind, name string, secrets []programs.Secret, vars map[s
 
 type SignIn struct{ name, kind string }
 
-func programDependencies(p programs.Program) []Dependency {
-	deps := append(permissionsOf(p.Permissions), appDependencies(p.Needs, p.Holds)...)
-	if len(p.Secrets) > 0 {
-		deps = append(deps, SignIn{p.Name, p.Kind})
-	}
-	return deps
-}
-
 func signInsOf(a *App, x Dependent) []SignIn {
 	var out []SignIn
-	for _, d := range x.Dependencies(a) {
-		inner, _ := unwrap(d)
-		if s, ok := inner.(SignIn); ok {
+	for _, r := range x.Dependencies(a).walk(a, false) {
+		if s, ok := r.Dependency.(SignIn); ok {
 			out = append(out, s)
 		}
 	}
 	return out
 }
 
-func (s SignIn) Name() string         { return "the " + s.name + " sign-in" }
-func (SignIn) NeedsConsent() bool     { return false }
-func (SignIn) appUse() (string, bool) { return "", false }
+func (s SignIn) Name() string { return s.name }
 
-func (s SignIn) Unmet(a *App) *problem.Problem {
+func (s SignIn) Unmet(a *App, off bool) *problem.Problem {
+	if off {
+		return cantBeOff("the " + s.name + " sign-in")
+	}
 	p, ok := a.signIns.Load(s)
 	if !ok {
 		p, _ = a.signIns.LoadOrStore(s, a.signInProblem(s))
@@ -79,7 +71,7 @@ func (a *App) signInProblem(s SignIn) *problem.Problem {
 	if !ok || !set.Missing(x) {
 		return nil
 	}
-	return &problem.Problem{Text: "needs " + s.Name(), Fix: a.signInCommand(SignInNeed{x.Name, x.Kind}), Outcome: runstatus.OutcomeNeedsReauth}
+	return &problem.Problem{Text: "needs the " + s.name + " sign-in", Fix: a.signInCommand(SignInNeed{x.Name, x.Kind}), Outcome: runstatus.OutcomeNeedsReauth}
 }
 
 func (a *App) signInSet() *signin.Set {
@@ -103,7 +95,7 @@ func (a *App) SignInsNeeded(x Dependent) []SignInNeed {
 	var out []SignInNeed
 	signIns := a.signInSet()
 	for _, w := range signInsOf(a, x) {
-		if s, ok := signIns.FindOf(w.name, w.kind); ok && w.Unmet(a) != nil && !slices.Contains(out, SignInNeed{s.Name, s.Kind}) {
+		if s, ok := signIns.FindOf(w.name, w.kind); ok && w.Unmet(a, false) != nil && !slices.Contains(out, SignInNeed{s.Name, s.Kind}) {
 			out = append(out, SignInNeed{s.Name, s.Kind})
 		}
 	}

@@ -130,13 +130,8 @@ func TestSameNamedSignIns(t *testing.T) {
 	a, _ := enginetest.Fixture(t, nil, nil)
 	cfg := a.Layout.Config()
 	stream := hookFiles(t, streams.DescriptionFile, "executable: ./watch\nmode: poll\ninterval: 30s\nsecrets:\n  - name: token\n", "watch", "true\n")
-	program := hookFiles(t, hooks.DescriptionFile, "executable: ./act\nwrites: false\non: {stream: dup}\n", "act", "true\n")
 	cliJSON[StreamChange](t, cfg, "streams", "add", "dup", "--from", stream)
-	cliJSON[HookChange](t, cfg, "hooks", "add", "meet", "--from", program)
 	enginetest.AddProgram(t, a, "dup", "executable: ./prog\nwrites: false\nsecrets:\n  - name: token\n", "true\n", false)
 	cliFails(t, cfg, "already a sign-in's name", "streams", "update", "dup", "--from", stream)
 	cliFails(t, cfg, "--kind (program, stream)", "auth", "login", "dup")
-	if out, _ := cli(t, cfg, "hooks", "trust", "meet", "--check"); !strings.Contains(out, "auth login dup --kind stream`") {
-		t.Fatalf("%s", out)
-	}
 }

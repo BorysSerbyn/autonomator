@@ -44,12 +44,12 @@ needs: [photos]
 ```
 A plugin compiled into the app lists them in Go, each optionally with the tools that need it (connecting to the plugin then doesn't open it; only routines and hooks that allow one of those tools need it):
 ```go
-p.Needs = []pluginapi.AppDependency{{App: "imcp"}, {App: "mail", Tools: []string{"mail_messages_search"}}}
+p.Apps = []pluginapi.App{{Name: "imcp"}, {Name: "mail", Tools: []string{"mail_messages_search"}}}
 ```
 A run opens the apps it needs first, with their start scripts, and waits up to 20 seconds for each to say it's running; while something that's on needs an app, the scheduler keeps it open (`apps.keep-open`). `%{command} apps open <name>` opens one now. A hook whose stream needs an app that isn't running hears nothing until it is. An app something needs can't be deleted; `%{command} apps show <name>` says what needs it. Nothing stops the person quitting an app by hand: the scheduler opens it again within five minutes.
 
 ## Holding an app closed
-Some work needs an app quit while it runs: backing up its library, say. A program or a program hook lists those apps in its file, and a plugin in Go (`p.Holds`, with the same optional `Tools`):
+Some work needs an app quit while it runs: backing up its library, say. A program or a program hook lists those apps in its file, and a plugin in Go (`p.Apps`, with `Off: true` and the same optional `Tools`):
 ```yaml
 executable: ./backup
 writes: true

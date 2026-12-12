@@ -2017,7 +2017,7 @@ components:
           description: URL or command, for external plugins
           type: string
         holds:
-          description: Holds are the apps it turns off while a run uses it (pluginapi.Plugin.Holds).
+          description: Holds are the apps it turns off while a run uses it.
           items:
             $ref: '#/components/schemas/PluginApp'
           type: array
@@ -2027,7 +2027,7 @@ components:
         name:
           type: string
         needs:
-          description: Needs are the apps it needs running (pluginapi.Plugin.Needs).
+          description: Needs are the apps it needs running.
           items:
             $ref: '#/components/schemas/PluginApp'
           type: array
@@ -4363,8 +4363,7 @@ components:
             routine's plugins', a program's own, a hook's action's and its
             stream's, each with what declares it and what the scheduler last
             found (`permissions request <permission>` asks for one). Trusting
-            covers them (one added later needs a new review) and doesn't wait for
-            them; while one isn't granted it doesn't run.
+            doesn't wait for them; while one isn't granted it doesn't run.
           items:
             $ref: '#/components/schemas/PermissionNeed'
           type: array

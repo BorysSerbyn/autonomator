@@ -40,7 +40,7 @@ func recordUnmet(a *App) ([]string, error) {
 	all, _ := a.installations()
 	for _, x := range all {
 		unmet[x.Name()] = []string{}
-		for _, p := range unmetOf(a, x) {
+		for _, p := range x.Dependencies(a).Unmet(a) {
 			unmet[x.Name()] = append(unmet[x.Name()], p.Text)
 		}
 	}
