@@ -276,7 +276,7 @@ struct ManageUpdatesView: View {
                     VStack(alignment: .leading, spacing: 3) {
                         Text("Install updates automatically").font(.headline)
                         Text(
-                            "New releases install by themselves as soon as no routine or hook is running. A notification tells you when one is installed."
+                            "New releases install by themselves as soon as no routine is running. A notification tells you when one is installed."
                         )
                         .font(.subheadline)
                         .foregroundStyle(.secondary)
@@ -468,7 +468,7 @@ struct ManageUpdatesView: View {
                 Button("Check for Updates") {}.disabled(true)
             }
             ProgressView().progressViewStyle(.linear)
-            Text(p?.step ?? "Starting…").fixedSize(horizontal: false, vertical: true)
+            Text(p?.text ?? "Starting…").fixedSize(horizontal: false, vertical: true)
             if let detail = p?.detail, !detail.isEmpty {
                 Text(detail)
                     .font(.caption.monospaced())

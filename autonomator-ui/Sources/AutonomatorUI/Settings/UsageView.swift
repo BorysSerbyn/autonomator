@@ -7,25 +7,30 @@ struct UsageView: View {
 
     var body: some View {
         CardTitle(title: "LLM usage", systemImage: "gauge.with.dots.needle.33percent") {
-            if let report, report.kind == .plan, let limit = report.limitPercent {
-                Text("Limit: \(limit.formatted())% of the plan")
-                    .font(.subheadline)
-                    .foregroundStyle(.secondary)
+            if let report {
+                Text(report.title).font(.subheadline).foregroundStyle(.secondary)
             }
         }
         Divider().padding(.leading, SettingsMetrics.rowInset)
         if let report {
-            switch report.kind {
-            case .plan: plan(report)
-            case .budget:
-                ForEach(report.windows, id: \.name) { window in
-                    BudgetUsageRow(window: window)
+            ForEach(report.windows, id: \.name) { window in
+                UsageRowLayout(label: window.label) {
+                    UsageBar(share: share(window), tick: report.limitPercent.map { $0 / 100 }, over: window.over)
+                } amount: {
+                    Text(window.text).foregroundStyle(window.over ? Color.red : Color.primary)
+                } caption: {
+                    EmptyView()
                 }
-            case .none:
-                Text("No usage limit with this backend: its usage can't be read, and its runs have no cost.")
-                    .foregroundStyle(.secondary)
-                    .padding(.horizontal, SettingsMetrics.rowInset)
-                    .padding(.vertical, 12)
+            }
+            if let notes = report.notes, !notes.isEmpty {
+                VStack(alignment: .leading, spacing: 4) {
+                    ForEach(notes, id: \.self) { Text($0) }
+                }
+                .font(.subheadline)
+                .foregroundStyle(.secondary)
+                .fixedSize(horizontal: false, vertical: true)
+                .padding(.horizontal, SettingsMetrics.rowInset)
+                .padding(.bottom, 12)
             }
             if report.over, let reason = report.reason, !reason.isEmpty {
                 RowError(message: reason)
@@ -46,84 +51,10 @@ struct UsageView: View {
         }
     }
 
-    @ViewBuilder private func plan(_ report: Components.Schemas.UsageReport) -> some View {
-        let known =
-            report.fetchedAt != nil || report.recordedAt != nil || report.windows.contains { $0.usedPercent != nil }
-        if known {
-            ForEach(report.windows, id: \.name) { window in
-                PlanUsageRow(window: window, limit: report.limitPercent)
-            }
-        } else {
-            Text("Not read yet.")
-                .foregroundStyle(.secondary)
-                .padding(.horizontal, SettingsMetrics.rowInset)
-                .padding(.vertical, 12)
-        }
-        VStack(alignment: .leading, spacing: 4) {
-            if let models = report.models, !models.isEmpty {
-                ForEach(models, id: \.model) { model in
-                    Text(
-                        "\(model.model) weekly: \(model.usedPercent.formatted(.number.precision(.fractionLength(0))))% "
-                            + "used, resets \(Formats.when(model.resetsAt))")
-                }
-                Text("Single-model limits are shown only; runs don't stop on them.")
-                    .foregroundStyle(.tertiary)
-            }
-            if let latest = [report.fetchedAt, report.recordedAt].compactMap({ $0 }).max() {
-                Text("As of \(Formats.when(latest)).")
-            }
-            if let failed = report.readError, !failed.isEmpty {
-                Label("Couldn't read usage just now: \(failed)", systemImage: "exclamationmark.circle")
-            }
-        }
-        .font(.subheadline)
-        .foregroundStyle(.secondary)
-        .fixedSize(horizontal: false, vertical: true)
-        .padding(.leading, SettingsMetrics.rowInset + 122)
-        .padding(.trailing, SettingsMetrics.rowInset)
-        .padding(.bottom, 12)
-    }
-}
-
-private func windowLabel(_ window: Components.Schemas.UsageWindow) -> String {
-    "\(window.name.prefix(1).uppercased())\(window.name.dropFirst()) (\(window.length))"
-}
-
-struct PlanUsageRow: View {
-    let window: Components.Schemas.UsageWindow
-    let limit: Double?
-
-    var body: some View {
-        UsageRowLayout(label: windowLabel(window)) {
-            UsageBar(share: window.usedPercent.map { $0 / 100 }, tick: limit.map { $0 / 100 }, over: window.over)
-        } amount: {
-            Text(
-                window.usedPercent.map { "\($0.formatted(.number.precision(.fractionLength(0))))% used" } ?? "Not known"
-            )
-            .foregroundStyle(window.over ? Color.red : window.usedPercent == nil ? Color.secondary : Color.primary)
-        } caption: {
-            if let resets = window.resetsAt {
-                Text("Resets \(Formats.when(resets)).")
-            }
-        }
-    }
-}
-
-struct BudgetUsageRow: View {
-    let window: Components.Schemas.UsageWindow
-
-    private var spent: Double { window.spentUsd ?? 0 }
-    private var budget: Double { window.budgetUsd ?? 0 }
-
-    var body: some View {
-        UsageRowLayout(label: windowLabel(window)) {
-            UsageBar(share: budget > 0 ? spent / budget : nil, tick: nil, over: window.over)
-        } amount: {
-            Text(budget > 0 ? "\(Formats.cost(spent)) of \(Formats.cost(budget))" : Formats.cost(spent))
-                .foregroundStyle(window.over ? Color.red : Color.primary)
-        } caption: {
-            if budget == 0 { Text("No budget: spend here never stops runs.") }
-        }
+    private func share(_ window: Components.Schemas.UsageWindow) -> Double? {
+        if let used = window.usedPercent { return used / 100 }
+        guard let budget = window.budgetUsd, budget > 0 else { return nil }
+        return (window.spentUsd ?? 0) / budget
     }
 }
 

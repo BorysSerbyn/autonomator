@@ -30,7 +30,7 @@ public enum SidebarSection: String, CaseIterable, Hashable, Sendable {
     public func badge(for status: RunStatus?) -> String? {
         switch self {
         case .notifications:
-            let n = status?.waiting?.count ?? 0
+            let n = status?.pendingAcknowledgements ?? 0
             return n > 0 ? "\(n)" : nil
         case .setup:
             let n = status?.setupLeft?.count ?? 0

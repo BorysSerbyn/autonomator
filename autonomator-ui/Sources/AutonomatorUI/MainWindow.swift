@@ -51,8 +51,20 @@ final class MainWindow: NSObject, NSWindowDelegate, ObservableObject {
         apply(next)
     }
 
-    func push(_ destination: Destination, run: String? = nil, review: Bool = false) {
-        go(to: destination, run: run, review: review) { $0.push(destination) }
+    func push(_ destination: Destination, run: String? = nil, review: Bool = false, gaps: Bool = false) {
+        go(to: destination, run: run, review: review, gaps: gaps) { $0.push(destination) }
+    }
+
+    func open(_ target: Target, pushing: Bool = false) {
+        switch target {
+        case .url(let url): NSWorkspace.shared.open(url)
+        case .show(let destination, let run, let gaps):
+            if pushing {
+                push(destination, run: run, gaps: gaps)
+            } else {
+                show(destination, run: run, gaps: gaps)
+            }
+        }
     }
 
     func select(_ section: SidebarSection) {
@@ -108,7 +120,9 @@ final class MainWindow: NSObject, NSWindowDelegate, ObservableObject {
         switch destination {
         case .routines:
             guard routinesModel == nil else { return false }
-            routinesModel = RoutinesModel(cli: cli, status: status)
+            let model = RoutinesModel(cli: cli, status: status)
+            model.review = { [weak self] in self?.push(.routine($0), review: true) }
+            routinesModel = model
         case .notifications:
             guard notificationsModel == nil else { return false }
             notificationsModel = NotificationsModel(cli: cli)
@@ -130,13 +144,13 @@ final class MainWindow: NSObject, NSWindowDelegate, ObservableObject {
             guard routineModels[name] == nil else { return false }
             let model = RoutineModel(name: name, cli: cli, status: status)
             model.onDeleted = { [weak self] in self?.deleted(.routine(name)) }
-            frontOnGrant(model.granter, model.turnOn.granter)
+            frontOnGrant(model.turnOn.granter)
             routineModels[name] = model
         case .stream(let name):
             guard streamModels[name] == nil else { return false }
             let model = StreamModel(name: name, cli: cli, status: status)
             model.onDeleted = { [weak self] in self?.deleted(.stream(name)) }
-            frontOnGrant(model.granter)
+            frontOnGrant(model.turnOn.granter)
             streamModels[name] = model
         }
         return true
@@ -172,22 +186,6 @@ final class MainWindow: NSObject, NSWindowDelegate, ObservableObject {
     private func frontOnGrant(_ granters: PermissionGranter...) {
         for granter in granters {
             granter.granted = { [weak self] _ in bringToFront(self?.window) }
-        }
-    }
-
-    private func open(_ click: Components.Schemas.ClickOutput) {
-        switch click.action {
-        case .open_hyphen_url:
-            if let link = click.url, let url = URL(string: link) { NSWorkspace.shared.open(url) }
-        case .show_hyphen_run:
-            guard let routine = click.routine else { return }
-            push(.routine(routine), run: click.run)
-        case .show_hyphen_stream:
-            guard let stream = click.stream else { return }
-            push(.stream(stream))
-        case .show_hyphen_updates: push(.updates)
-        case .show_hyphen_setup: push(.setup)
-        case .show_hyphen_app: push(.routines)
         }
     }
 
@@ -261,12 +259,11 @@ final class MainWindow: NSObject, NSWindowDelegate, ObservableObject {
                 RoutinesListView(
                     model: model,
                     openRoutine: { [weak self] in self?.push(.routine($0)) },
-                    turnOn: { [weak self] in self?.push(.routine($0), review: true) },
                     openStream: { [weak self] in self?.push(.stream($0)) })
             }
         case .notifications:
             if let model = notificationsModel {
-                NotificationsView(model: model) { [weak self] click in self?.open(click) }
+                NotificationsView(model: model) { [weak self] click in self?.open(click.target, pushing: true) }
             }
         case .setup:
             if let model = setupModel { SetupView(model: model) }

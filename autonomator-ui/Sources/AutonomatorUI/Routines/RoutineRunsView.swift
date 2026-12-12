@@ -26,14 +26,14 @@ struct RoutineRunsView: View {
                         .frame(maxWidth: .infinity)
                         .padding(20)
                 }
-                ForEach(runs, id: \.id) { run in
+                ForEach(runs.compactMap { run in run.id.map { (id: $0, run: run) } }, id: \.id) { id, run in
                     Divider().padding(.leading, SettingsMetrics.rowInset)
                     RunRow(
-                        run: run, open: model.openRuns.contains(run.id), entry: model.runEntries[run.id],
-                        error: model.runErrors[run.id], toggle: { model.toggleRun(run.id) },
-                        openReport: { model.openReport(run.id) }
+                        run: run, open: model.openRuns.contains(id), entry: model.runEntries[id],
+                        error: model.runErrors[id], toggle: { model.toggleRun(id) },
+                        openReport: { model.openReport(id) }
                     )
-                    .id(run.id)
+                    .id(id)
                 }
             } else {
                 ProgressView().controlSize(.small).frame(maxWidth: .infinity).padding(16)
@@ -55,8 +55,8 @@ struct RunRow: View {
             VStack(alignment: .leading, spacing: 3) {
                 HStack(spacing: 6) {
                     Text(Formats.when(run.startedAt)).font(.body.weight(.medium))
-                    OutcomeTag(outcome: run.outcome)
-                    Tag(text: run.origin)
+                    OutcomeTag(outcome: run.outcome.rawValue, health: run.health?.rawValue)
+                    if let origin = run.origin { Tag(text: origin) }
                     if run.dismissed == true {
                         Tag(text: "dismissed").help("Its occurrence was dismissed: it no longer counts as missed")
                     }
@@ -104,7 +104,7 @@ struct RunDetail: View {
                 }
                 if let result = entry.result {
                     resultView(result)
-                } else if let text = entry.reason ?? entry.error {
+                } else if let text = entry.reason {
                     Text(text).textSelection(.enabled).fixedSize(horizontal: false, vertical: true)
                         .withCopyButton(text)
                 }

@@ -28,7 +28,7 @@ struct RoutineDetailView: View {
         ScrollView {
             VStack(alignment: .leading, spacing: 14) {
                 header
-                if let progress = model.catchingUp {
+                if let progress = model.detail?.catchingUp {
                     CatchingUpCard(progress: progress)
                 }
                 if let error = model.actionError { RowError(message: error) }
@@ -39,16 +39,18 @@ struct RoutineDetailView: View {
                         tint: .red)
                 }
                 if let detail = model.detail {
-                    PermissionsBanner(name: model.name, permissions: detail.permissions ?? [], granter: model.granter)
+                    PermissionsBanner(
+                        name: model.name, permissions: detail.dependencies.permissions, wontRun: detail.wontRun,
+                        granter: model.granter)
                 }
                 Picker("Show", selection: $model.tab) {
                     ForEach(model.tabs) { tab in
-                        Text(tab.rawValue).tag(tab).disabled(model.detail?.offers(tab: tab.rawValue) != true)
+                        Text(tab.rawValue).tag(tab).disabled(tab == .settings && !model.can("edit"))
                     }
                 }
                 .pickerStyle(.segmented)
                 .labelsHidden()
-                .modifier(ResolvePresenter(resolve: model.resolve, gaps: model.gaps, can: model.can))
+                .modifier(ResolvePresenter(resolve: model.resolve, gapsText: model.detail?.gapsText, can: model.can))
                 .frame(maxWidth: 420)
                 .frame(maxWidth: .infinity)
                 switch model.tab {
@@ -66,60 +68,52 @@ struct RoutineDetailView: View {
         .background(Color(nsColor: .windowBackgroundColor))
         .frame(minWidth: 600, idealWidth: 680, minHeight: 480, idealHeight: 760)
         .modifier(TurnOnPresenter(turnOn: model.turnOn, summary: turnOnSummary))
-        .alert("Delete \(model.name)?", isPresented: $confirmingDelete) {
+        .alert(model.deleteConfirm?.title ?? "", isPresented: $confirmingDelete) {
             Button("Delete", role: .destructive) { model.delete() }
             Button("Cancel", role: .cancel) {}
         } message: {
-            if model.isProgram {
-                Text("Its copy, settings, trust and secrets are deleted. Its run history and data folder are kept.")
-            } else {
-                Text("Its file, settings, trust and memories are deleted. Its run history is kept.")
-            }
+            Text(model.deleteConfirm?.text ?? "")
         }
         .sheet(isPresented: $firing) { FireSheet(model: model) }
     }
 
     private var header: some View {
         DetailHeader(
-            name: model.name, health: model.health, running: model.pulsing, summary: model.summary,
-            gaps: model.resolvable ? model.gaps : nil
+            name: model.name, health: model.detail?.health?.rawValue, running: model.detail?.running == true,
+            summary: model.detail?.summary, gapsText: model.resolvable ? model.detail?.gapsText : nil
         ) {
             controls.disabled(model.working || model.detail == nil)
         }
     }
 
     @ViewBuilder private var controls: some View {
-        if model.running {
+        if let stop = model.detail?.action("stop") {
             Button(role: .destructive, action: model.stop) {
-                PendingLabel(pending: model.pending, actions: ["stop"], title: "Stop", systemImage: "stop.fill")
+                PendingLabel(pending: model.pending, actions: ["stop"], title: stop.label, systemImage: "stop.fill")
             }
-            .offered(
-                model.can("stop"), on: model.detail,
-                help: "Stop the run in progress (or waiting for its turn); it's recorded as stopped")
-        } else if model.detail?.on != nil {
+            .help("Stop the run in progress (or waiting for its turn); it's recorded as stopped")
+        } else if model.can("fire") || model.can("fire-dry-run") {
             Button {
                 firing = true
             } label: {
-                Label("Fire…", systemImage: "bolt.fill")
+                Label(model.detail?.action("fire")?.label ?? "Run with an Event…", systemImage: "bolt.fill")
             }
-            .offered(
-                model.can("fire") || model.can("fire-dry-run"), on: model.detail,
-                help: "Fire with a sample event: run it now, as a dry run or for real, as its stream's event would")
+            .help("Run it now on a sample event, as a dry run or for real, as its stream's event would")
         } else {
             Menu {
-                Button("Dry Run", action: model.dryRun)
+                Button(model.detail?.action("dry-run")?.label ?? "Dry Run", action: model.dryRun)
                     .offered(
                         model.can("dry-run"), on: model.detail,
-                        help: model.detail?.program?.dryRunText
+                        help: model.detail?.program?.writesText
                             ?? "Run it with every write intercepted: nothing is posted or changed")
                 if let program = model.detail?.program {
                     Divider()
-                    Text(program.dryRunText)
-                    Text(ProgramView.dryRunTrust)
+                    Text(program.writesText)
                 }
             } label: {
                 PendingLabel(
-                    pending: model.pending, actions: ["run", "dry-run"], title: "Run Now", systemImage: "play.fill")
+                    pending: model.pending, actions: ["run", "dry-run"],
+                    title: model.detail?.action("run")?.label ?? "Run Now", systemImage: "play.fill")
             } primaryAction: {
                 if model.can("run") { model.runNow() }
             }
@@ -130,13 +124,12 @@ struct RoutineDetailView: View {
             ResolveButton(resolve: model.resolve)
         }
         if let detail = model.detail {
-            let when = detail.on == nil ? "on its schedule" : "on its events"
             StateToggle(
-                row: detail, pending: model.pending, turnOnTitle: TurnOn.title(trusted: detail.trusted),
-                turnOnHelp: detail.trusted
-                    ? "Turn it on again: it runs \(when)" : "Review what it can reach, then turn it on",
-                pauseHelp: "Turn it off: it no longer runs \(when)",
-                resumeHelp: "Turn it on again: it runs \(when)", turnOn: model.startTurnOn, setPaused: model.setPaused)
+                row: detail, pending: model.pending,
+                turnOnHelp: detail.action("turn-on")?.review == true
+                    ? "Review what it can reach, then turn it on" : "Turn it on again: \(detail.when)",
+                pauseHelp: "Turn it off: it no longer runs (\(detail.when))",
+                resumeHelp: "Turn it on again: \(detail.when)", turnOn: model.startTurnOn, setPaused: model.setPaused)
         }
         Menu {
             Button("Export Logs…") { Task { await model.bugReport.exportLogs() } }
@@ -161,15 +154,12 @@ struct RoutineDetailView: View {
 
     private var turnOnSummary: String? {
         guard let detail = model.detail else { return nil }
-        let when = detail.on.map { "It runs when \($0.phrase)." } ?? detail.scheduleText.map { "Runs: \($0)." }
-        return [detail.description, when].compactMap { $0 }.joined(separator: " ")
+        return [detail.description, detail.when].compactMap { $0 }.joined(separator: " · ")
     }
 
     private var runHelp: String {
-        guard let program = model.detail?.program else {
-            return "Run it now, in the background. The arrow offers a dry run."
-        }
-        return "Run it now, in the background. The arrow offers a dry run: \(program.dryRunText)"
+        ["Run it now, in the background. The arrow offers a dry run.", model.detail?.program?.writesText]
+            .compactMap { $0 }.joined(separator: " ")
     }
 }
 
@@ -192,7 +182,7 @@ struct RoutineOverview: View {
                     SettingsCard { RoutineTrigger(detail: detail, on: on, openStream: openStream) }
                 }
                 SettingsCard { RoutineAccess(model: model, detail: detail) }
-                PermissionsCard(permissions: detail.permissions ?? [], granter: model.granter)
+                DependenciesCard(rows: detail.dependencies, granter: model.granter, openStream: openStream)
             }
         }
     }
@@ -200,14 +190,18 @@ struct RoutineOverview: View {
     @ViewBuilder private var status: some View {
         CardTitle("Status", systemImage: "waveform.path.ecg")
         Divider().padding(.leading, SettingsMetrics.rowInset)
-        if let problem = model.detail?.problem ?? model.entry?.problem, !problem.isEmpty {
-            InfoRow(label: "Can't run") { RowError(message: problem) }
+        let problems = (model.detail?.problems ?? []).filter { $0.untrusted != true }
+        if !problems.isEmpty {
+            InfoRow(label: "Can't run") {
+                ForEach(problems, id: \.text) { RowError(message: $0.text) }
+            }
         }
+        InfoRow(label: "Runs") { Text(model.detail?.when ?? "") }
         InfoRow(label: "Last run") {
-            if let last = model.entry?.lastRun ?? model.detail?.lastRun {
+            if let last = model.detail?.lastRun {
                 HStack(spacing: 6) {
                     Text(Formats.when(last.startedAt))
-                    OutcomeTag(outcome: last.outcome.rawValue)
+                    OutcomeTag(outcome: last.outcome.rawValue, health: last.health?.rawValue)
                     if let origin = last.origin, !origin.isEmpty { Tag(text: origin) }
                     Spacer(minLength: 0)
                     if let id = last.id {
@@ -228,156 +222,88 @@ struct RoutineOverview: View {
                 Text("Never").foregroundStyle(.secondary)
             }
         }
-        if model.detail?.on == nil {
-            InfoRow(label: "Next run") {
-                if let next = model.entry?.nextRunAt ?? model.detail?.next {
-                    Text(Formats.when(next))
-                } else {
-                    Text("None").foregroundStyle(.secondary)
-                }
-            }
+        if let next = model.detail?.nextRunAt {
+            InfoRow(label: "Next run") { Text(Formats.when(next)) }
         }
-        EachRunRow(eachRun: model.detail?.eachRunName, window: model.detail?.catchUpWindow)
+        if let eachRun = model.detail?.eachRunText {
+            InfoRow(label: "Each run") { Text(eachRun) }
+        }
         Spacer().frame(height: 4)
     }
 }
 
 struct RoutineAccess: View {
     @ObservedObject var model: RoutineModel
-    let detail: HookView
+    let detail: RoutineView
 
     var body: some View {
-        DisclosureRow(
-            open: model.accessOpen, help: model.isProgram ? "what it runs" : "what it can reach",
-            toggle: model.toggleAccess
-        ) {
+        DisclosureRow(open: model.accessOpen, help: "what it can reach", toggle: model.toggleAccess) {
             Image(systemName: "lock.shield").foregroundStyle(.secondary).frame(width: 16)
-            Text(model.isProgram ? "What it runs" : "What it can reach").font(.headline)
+            Text("What it can reach").font(.headline)
             Spacer(minLength: 8)
-            if detail.trusted {
-                Tag(text: "Trusted", tint: .green)
-            } else {
-                Tag(text: "Not trusted", tint: .orange)
-            }
+            TrustTag(trusted: detail.trusted)
         }
         if model.accessOpen {
             Divider().padding(.leading, SettingsMetrics.rowInset)
-            review
+            TrustReviewView(
+                routine: model.turnOn.review ?? detail, reviewed: model.turnOn.review != nil,
+                error: model.turnOn.loadError,
+                signIn: model.can("sign-in")
+                    ? SignInAction(working: model.signingIn, error: model.signInError, start: model.signIn) : nil)
         }
     }
+}
 
-    private var review: TrustReviewView {
-        let surface = model.trustReview
-        var view = TrustReviewView(
-            servers: surface?.servers ?? detail.servers, tools: surface?.tools ?? detail.tools,
-            builtinTools: surface?.builtinTools ?? detail.builtinTools, folder: surface?.folder ?? detail.folder,
-            program: model.trustReview?.program ?? detail.program,
-            review: model.trustReview, error: model.trustError, trust: nil, working: model.working)
-        guard model.can("sign-in") else { return view }
-        view.signIn = SignInAction(working: model.signingIn, error: model.signInError, start: model.signIn)
-        return view
+struct TrustTag: View {
+    let trusted: Bool
+
+    var body: some View {
+        if trusted {
+            Tag(text: "Trusted", tint: .green)
+        } else {
+            Tag(text: "Not trusted", tint: .orange)
+        }
     }
 }
 
 struct TrustReviewView: View {
-    let servers: [String]
-    let tools: [String]
-    let builtinTools: [String]
-    let folder: String?
-    let program: ProgramView?
-    let review: HookView?
-    let error: String?
-    let trust: (() -> Void)?
-    var working = false
-    var actionTitle = "Trust"
-    var note: String? = "Trusting it lets it run for real with what's listed above. Dry runs never need it."
-    var programNote = "Trusting it lets this executable run, dry runs included."
+    let routine: RoutineView
+    var reviewed = true
+    var error: String?
     var signIn: SignInAction?
 
-    init(
-        servers: [String], tools: [String], builtinTools: [String]?, folder: String?, program: ProgramView? = nil,
-        review: HookView?, error: String?, trust: (() -> Void)?, working: Bool = false
-    ) {
-        self.servers = servers
-        self.tools = tools
-        self.builtinTools = builtinTools ?? []
-        self.folder = folder
-        self.program = program
-        self.review = review
-        self.error = error
-        self.trust = trust
-        self.working = working
-    }
-
-    init(
-        review: HookView, error: String?, trust: (() -> Void)?, working: Bool = false, actionTitle: String,
-        note: String?
-    ) {
-        self.init(
-            servers: review.servers, tools: review.tools, builtinTools: review.builtinTools,
-            folder: review.folder, program: review.program, review: review, error: error, trust: trust,
-            working: working)
-        self.actionTitle = actionTitle
-        self.note = note
-    }
-
     var body: some View {
-        if let program {
+        if let program = routine.program {
             ProgramRows(program: program, signIn: signIn)
         } else {
-            InfoRow(label: "Servers") { names(servers) }
+            InfoRow(label: "Plugins") { names(routine.dependencies.compactMap(\.plugin).map(\.name)) }
             InfoRow(label: "Tools") {
-                names(tools, marked: writes)
+                names(routine.tools, marked: writes)
                 if !writes.isEmpty {
                     Text("Tinted tools write (they're intercepted in dry runs).")
                         .font(.subheadline)
                         .foregroundStyle(.secondary)
                 }
             }
-            if !builtinTools.isEmpty {
-                InfoRow(label: "Built-in tools") { names(builtinTools) }
+            if !routine.builtinTools.isEmpty {
+                InfoRow(label: "Built-in tools") { names(routine.builtinTools) }
             }
-        }
-        if program == nil, let folder, !folder.isEmpty {
-            InfoRow(label: "Folder") {
-                Text(folder).font(.callout.monospaced()).textSelection(.enabled)
-            }
-        }
-        if let changes = review?.changes, !changes.isEmpty {
-            InfoRow(label: "Changed") {
-                ForEach(changes, id: \.self) { change in
-                    Label(change, systemImage: "arrow.triangle.2.circlepath")
-                        .font(.subheadline)
-                        .fixedSize(horizontal: false, vertical: true)
+            if let folder = routine.folder, !folder.isEmpty {
+                InfoRow(label: "Folder") {
+                    Text(folder).font(.callout.monospaced()).textSelection(.enabled)
                 }
             }
         }
+        if reviewed { ChangedRow(changes: routine.changes ?? []) }
         if let error {
             RowError(message: error)
                 .padding(.horizontal, SettingsMetrics.rowInset)
                 .padding(.bottom, 8)
         }
-        if let trust {
-            Divider().padding(.leading, SettingsMetrics.rowInset)
-            HStack(spacing: 12) {
-                if let note = program == nil ? note : programNote {
-                    Text(note)
-                        .font(.subheadline)
-                        .foregroundStyle(.secondary)
-                        .fixedSize(horizontal: false, vertical: true)
-                }
-                Spacer(minLength: 8)
-                Button(actionTitle, action: trust)
-                    .keyboardShortcut(.defaultAction)
-                    .disabled(working || review == nil)
-            }
-            .padding(.horizontal, SettingsMetrics.rowInset)
-            .padding(.vertical, 12)
-        }
     }
 
     private var writes: Set<String> {
-        Set((review?.checkedTools ?? []).filter { !$0.readOnly }.map(\.name))
+        Set((routine.checkedTools ?? []).filter { $0.readOnly != true }.map(\.name))
     }
 
     @ViewBuilder private func names(_ list: [String], marked: Set<String> = []) -> some View {
@@ -399,7 +325,11 @@ struct RoutineSettingsView: View {
                 SettingRows(entries: entries, errors: model.errors, set: model.set, reset: model.reset)
             }
             if let detail = model.detail {
-                SettingsCard { ProgramFile(detail: detail) }
+                SettingsCard {
+                    ProgramFile(
+                        description: detail.description, model: detail.agentModel ?? detail.model, path: detail.path,
+                        folder: detail.folder, source: detail.source ?? "", edit: detail.action("edit"))
+                }
             }
         }
     }
@@ -422,34 +352,15 @@ struct PathText: View {
 }
 
 struct ProgramFile: View {
-    let title: String
     let description: String?
     var model: String?
     let path: String
     var folder: String?
     let source: String
-    let update: String
-
-    init(detail: HookView) {
-        let program = detail.program != nil
-        self.init(
-            title: program ? "Program file" : "Prompt file", description: detail.description, path: detail.path,
-            folder: program ? detail.folder : nil, source: detail.source ?? "",
-            update: "\(AppInfo.command) routines update \(detail.name) --from <file>")
-        model = program ? nil : detail.agentModel ?? detail.model ?? "The backend's default"
-    }
-
-    init(title: String, description: String?, path: String, folder: String? = nil, source: String, update: String) {
-        self.title = title
-        self.description = description
-        self.path = path
-        self.folder = folder
-        self.source = source
-        self.update = update
-    }
+    var edit: Action?
 
     var body: some View {
-        CardTitle(title, systemImage: "doc.text")
+        CardTitle("File", systemImage: "doc.text")
         Divider().padding(.leading, SettingsMetrics.rowInset)
         if let description, !description.isEmpty {
             InfoRow(label: "Description") {
@@ -468,23 +379,25 @@ struct ProgramFile: View {
                     .foregroundStyle(.secondary)
             }
         }
-        VStack(alignment: .leading, spacing: 6) {
-            Text(verbatim: source.isEmpty ? " " : source)
-                .font(.callout.monospaced())
-                .textSelection(.enabled)
-                .fixedSize(horizontal: false, vertical: true)
-                .padding(12)
-                .frame(maxWidth: .infinity, alignment: .leading)
-                .background(
-                    Color.primary.opacity(0.035), in: RoundedRectangle(cornerRadius: 8, style: .continuous))
-            Text("Read-only here. Update it from a terminal (`\(update)`).")
-                .font(.subheadline)
-                .foregroundStyle(.secondary)
-                .fixedSize(horizontal: false, vertical: true)
+        Text(verbatim: source.isEmpty ? " " : source)
+            .font(.callout.monospaced())
+            .textSelection(.enabled)
+            .fixedSize(horizontal: false, vertical: true)
+            .padding(12)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .background(Color.primary.opacity(0.035), in: RoundedRectangle(cornerRadius: 8, style: .continuous))
+            .padding(.horizontal, SettingsMetrics.rowInset)
+            .padding(.top, 4)
+        if let edit {
+            Text(
+                "Read-only here. Update it from a terminal (`\(AppInfo.command) \(edit.command.joined(separator: " ")) --from <file>`)."
+            )
+            .font(.subheadline)
+            .foregroundStyle(.secondary)
+            .fixedSize(horizontal: false, vertical: true)
+            .padding(.horizontal, SettingsMetrics.rowInset)
         }
-        .padding(.horizontal, SettingsMetrics.rowInset)
-        .padding(.top, 4)
-        .padding(.bottom, 12)
+        Spacer().frame(height: 8)
     }
 }
 
@@ -528,9 +441,7 @@ struct ProgramRows: View {
             }
         }
         if showsWrites {
-            InfoRow(label: "Writes") {
-                Text(program.writes ? "Yes: a dry run passes it --dry-run" : "No: a dry run runs it as it is")
-            }
+            InfoRow(label: "Writes") { Text(program.writesText) }
         }
         if !program.args.isEmpty {
             InfoRow(label: "Arguments") {

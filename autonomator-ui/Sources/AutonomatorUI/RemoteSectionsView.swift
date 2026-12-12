@@ -11,7 +11,6 @@ extension View {
 struct StateToggle: View {
     let row: any Actionable
     @ObservedObject var pending: PendingAction
-    var turnOnTitle = "Turn On…"
     let turnOnHelp: String
     let pauseHelp: String
     let resumeHelp: String
@@ -19,24 +18,26 @@ struct StateToggle: View {
     let setPaused: (Bool) -> Void
 
     var body: some View {
-        if row.can("turn-on") {
+        if let action = row.action("turn-on") {
             Button(action: turnOn) {
-                PendingLabel(pending: pending, actions: ["turn-on"], title: turnOnTitle, systemImage: "power")
+                PendingLabel(pending: pending, actions: ["turn-on"], title: action.label, systemImage: "power")
             }
             .buttonStyle(.borderedProminent)
             .help(turnOnHelp)
-        } else if row.can("resume") {
+        } else if let action = row.action("resume") {
             Button {
                 setPaused(false)
             } label: {
-                PendingLabel(pending: pending, actions: ["resume"], title: "Resume", systemImage: "play.fill")
+                PendingLabel(pending: pending, actions: ["resume"], title: action.label, systemImage: "play.fill")
             }
             .help(resumeHelp)
         } else {
             Button {
                 setPaused(true)
             } label: {
-                PendingLabel(pending: pending, actions: ["pause"], title: "Pause", systemImage: "pause.fill")
+                PendingLabel(
+                    pending: pending, actions: ["pause"], title: row.action("pause")?.label ?? "Pause",
+                    systemImage: "pause.fill")
             }
             .offered(row.can("pause"), on: row, help: pauseHelp)
         }
@@ -69,7 +70,7 @@ struct RemoteSectionsView<Row: RemoteRow, RowView: View>: View {
             let section = sections[index]
             VStack(alignment: .leading, spacing: 2) {
                 Text(section.remote ?? "").font(.headline)
-                Text(section.stateText(status, when: Formats.when)).font(.subheadline).foregroundStyle(.secondary)
+                Text(section.stateText(status)).font(.subheadline).foregroundStyle(.secondary)
             }
             .padding(.top, 6)
             RowsCard(rows: section.rows, dividerInset: dividerInset, row: row)

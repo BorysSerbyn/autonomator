@@ -61,7 +61,7 @@ struct NotificationsView: View {
 
     static func subtitle(waiting: Int) -> String {
         switch waiting {
-        case 0: "Everything the app, your routines and your hooks told you, newest first."
+        case 0: "Everything the app, and your routines told you, newest first."
         case 1: "1 needs acknowledgement. The dot stays yellow until you acknowledge it."
         default: "\(waiting) need acknowledgement. The dot stays yellow until you acknowledge them."
         }
@@ -160,13 +160,13 @@ struct NotificationsEmpty: View {
         case nil: "No notifications"
         case .waiting: "All caught up"
         case .system: "No system notifications"
-        case .run: "No notifications from routines or hooks"
+        case .run: "No notifications from routines"
         }
     }
 
     static func hint(_ filter: NotificationFilter?) -> String? {
         switch filter {
-        case nil: "What the app, your routines and your hooks tell you shows here."
+        case nil: "What the app, and your routines tell you shows here."
         case .waiting: "Nothing needs acknowledgement."
         default: nil
         }

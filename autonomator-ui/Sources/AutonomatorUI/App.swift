@@ -30,12 +30,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             updates: updates, quit: { [weak self] in self?.quit() },
             openSettings: { [weak self] in self?.window?.show(.settings) },
             openRoutines: { [weak self] in self?.window?.show(.routines) },
-            openRoutine: { [weak self] name, run in self?.window?.show(.routine(name), run: run, review: run == nil) },
             openNotifications: { [weak self] in self?.window?.show(.notifications) },
-            openStream: { [weak self] name in self?.window?.show(.stream(name)) },
-            openGaps: { [weak self] name in self?.window?.show(.routine(name), gaps: true) },
-            openSetup: { [weak self] in self?.window?.show(.setup) })
-        notifier.setUp(cli: cli) { [weak self] click in self?.show(click) }
+            open: { [weak self] target in self?.window?.open(target) })
+        notifier.setUp(cli: cli) { [weak self] click in self?.window?.open(click.target) }
         followStatus()
         updates.start()
         startScheduler()
@@ -88,22 +85,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         var path = [CChar](repeating: 0, count: 4096)
         guard proc_pidpath(pid, &path, UInt32(path.count)) > 0 else { return false }
         return URL(fileURLWithPath: String(cString: path)).lastPathComponent == "usernoted"
-    }
-
-    private func show(_ click: Components.Schemas.ClickOutput) {
-        if click.action == .open_hyphen_url, let link = click.url, let url = URL(string: link) {
-            NSWorkspace.shared.open(url)
-        } else if click.action == .show_hyphen_run, let routine = click.routine {
-            window?.show(.routine(routine), run: click.run, gaps: click.gaps == true)
-        } else if click.action == .show_hyphen_stream, let stream = click.stream {
-            window?.show(.stream(stream))
-        } else if click.action == .show_hyphen_updates {
-            window?.show(.updates)
-        } else if click.action == .show_hyphen_setup {
-            window?.show(.setup)
-        } else {
-            window?.show(.routines)
-        }
     }
 
     private func reload() {

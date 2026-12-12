@@ -10,7 +10,6 @@ public protocol Actionable: RemoteRow {
 extension Actionable {
     public func action(_ name: String) -> Action? { actions?.first { $0.name.rawValue == name } }
     public func can(_ name: String) -> Bool { action(name) != nil }
-    public func offers(tab: String) -> Bool { !["Memories", "Settings"].contains(tab) || can("edit") }
 }
 
 extension CLI {

@@ -1,15 +1,49 @@
 import AutonomatorUICore
 import SwiftUI
 
-struct TurnOnReview: View {
+protocol ReviewShown: Reviewable {
+    associatedtype Details: View
+    var wontRun: String? { get }
+    var reviewWarnings: [String] { get }
+    @MainActor @ViewBuilder var reviewDetails: Details { get }
+}
+
+extension RoutineView: ReviewShown {
+    var reviewWarnings: [String] {
+        (warnings ?? []) + [toolsError.map { "Couldn't check which of its tools write: \($0)" }].compactMap { $0 }
+    }
+
+    @MainActor var reviewDetails: some View { TrustReviewView(routine: self) }
+}
+
+extension StreamView: ReviewShown {
+    var reviewWarnings: [String] { [] }
+
+    @MainActor var reviewDetails: some View { StreamReviewRows(stream: self) }
+}
+
+struct StreamReviewRows: View {
+    let stream: StreamView
+
+    var body: some View {
+        if let description = stream.description, !description.isEmpty {
+            InfoRow(label: "Watches") { Text(description) }
+        }
+        if let program = stream.program {
+            ProgramRows(program: program, showsWrites: false)
+        }
+        if let events = stream.events, !events.isEmpty {
+            InfoRow(label: "Prints") {
+                ForEach(events, id: \._type) { Text($0.label).font(.subheadline) }
+            }
+        }
+        ChangedRow(changes: stream.changes ?? [])
+    }
+}
+
+struct TurnOnReview<Row: ReviewShown>: View {
     let summary: String?
-    let review: HookView?
-    let loadError: String?
-    let retry: () -> Void
-    var signingIn: String?
-    var signInError: String?
-    let signIn: (_ name: String) -> Void
-    var granter: PermissionGranter?
+    @ObservedObject var turnOn: TurnOn<Row>
     @State private var detailsOpen = false
 
     var body: some View {
@@ -17,11 +51,11 @@ struct TurnOnReview: View {
             if let summary, !summary.isEmpty {
                 Text(summary).fixedSize(horizontal: false, vertical: true)
             }
-            if let review {
+            if let review = turnOn.review {
                 reviewed(review)
-            } else if let loadError {
+            } else if let loadError = turnOn.loadError {
                 RowError(message: loadError)
-                Button("Try Again", action: retry)
+                Button("Try Again") { Task { await turnOn.load() } }
             } else {
                 HStack(spacing: 8) {
                     ProgressView().controlSize(.small)
@@ -31,97 +65,72 @@ struct TurnOnReview: View {
         }
     }
 
-    @ViewBuilder private func reviewed(_ review: HookView) -> some View {
-        ForEach(review.warnings ?? [], id: \.self) { warning in
+    @ViewBuilder private func reviewed(_ review: Row) -> some View {
+        ForEach(review.reviewWarnings, id: \.self) { warning in
             Banner(title: "Before you turn it on", message: warning, systemImage: "exclamationmark.triangle.fill")
         }
-        if let granter, !(review.permissions ?? []).blocking.isEmpty {
-            PermissionRows(permissions: (review.permissions ?? []).blocking, granter: granter)
+        if !review.rows.blocking.isEmpty {
+            PermissionRows(permissions: review.rows.blocking, granter: turnOn.granter)
         }
-        if let signIns = review.signIns, !signIns.isEmpty {
+        let signIns = review.rows.notSignedIn
+        if !signIns.isEmpty {
             VStack(alignment: .leading, spacing: 6) {
-                ForEach(signIns, id: \.self) { need in
-                    let name = need.name
+                ForEach(signIns, id: \.name) { need in
                     HStack(spacing: 8) {
                         Image(systemName: "key.fill").foregroundStyle(.orange)
-                        Text("\(name) needs signing in").frame(maxWidth: .infinity, alignment: .leading)
-                        if signingIn == name {
+                        Text("\(need.name) needs signing in").frame(maxWidth: .infinity, alignment: .leading)
+                        if turnOn.signingIn == need.name {
                             ProgressView().controlSize(.small)
                             Text("In your browser…").font(.subheadline).foregroundStyle(.secondary)
                         } else {
-                            Button("Sign In…") { signIn(name) }
-                                .disabled(signingIn != nil)
+                            Button("Sign In…") { Task { await turnOn.signIn(need.name) } }
+                                .disabled(turnOn.signingIn != nil)
                                 .help("Enter what it needs on a page in your browser; it's stored in the Keychain")
                         }
                     }
                 }
-                if let signInError { RowError(message: signInError) }
+                if let signInError = turnOn.signInError { RowError(message: signInError) }
                 Text("It can be turned on now; it works once signed in.")
                     .font(.subheadline)
                     .foregroundStyle(.secondary)
             }
         }
-        if let stream = review.stream, stream.trustedToo == true {
-            Label(
-                "Its stream, \(stream.name), is trusted with it: it's what tells \(review.name) something happened.",
-                systemImage: "antenna.radiowaves.left.and.right"
-            )
-            .font(.subheadline)
-            .fixedSize(horizontal: false, vertical: true)
-        }
-        ForEach(review.appsTrustedToo, id: \.name) { app in
-            Label(
-                "Its app, \(app.name), is trusted with it: its scripts check whether it's running, start it and stop it.",
-                systemImage: "app.badge"
-            )
-            .font(.subheadline)
-            .fixedSize(horizontal: false, vertical: true)
-        }
-        if let stream = review.stream, !stream.trusted, stream.trustedToo != true {
-            RowError(
-                message:
-                    "It listens to \(stream.name): \(stream.untrusted ?? "no such stream"). It hears nothing until there is one."
-            )
-        }
-        if let error = review.toolsError, !error.isEmpty {
-            RowError(message: "Couldn't check which of its tools write: \(error)")
+        ForEach(review.rows.trustedToo, id: \.name) { row in
+            Label("Its \(row.called), \(row.name), is trusted with it.", systemImage: "checkmark.shield")
+                .font(.subheadline)
+                .fixedSize(horizontal: false, vertical: true)
         }
         DisclosureGroup("Details", isExpanded: $detailsOpen) {
             SettingsCard(nested: true) {
-                TrustReviewView(review: review, error: nil, trust: nil, actionTitle: "", note: nil)
-                if let stream = review.stream, stream.trustedToo == true, let program = stream.program {
+                review.reviewDetails
+                ForEach(review.rows.trustedToo, id: \.name) { row in
                     Divider().padding(.leading, SettingsMetrics.rowInset)
-                    CardTitle("Its stream, \(stream.name)", systemImage: "antenna.radiowaves.left.and.right")
-                    if let description = stream.description, !description.isEmpty {
-                        InfoRow(label: "Watches") { Text(description) }
-                    }
-                    ProgramRows(program: program, showsWrites: false)
-                    if let events = stream.events, !events.isEmpty {
-                        InfoRow(label: "Prints") {
-                            ForEach(events, id: \._type) { Text($0.label).font(.subheadline) }
-                        }
-                    }
-                    ChangedRow(changes: stream.changes ?? [])
-                }
-                ForEach(review.appsTrustedToo, id: \.name) { app in
-                    Divider().padding(.leading, SettingsMetrics.rowInset)
-                    CardTitle("Its app, \(app.name)", systemImage: "app.badge")
-                    InfoRow(label: "Running") {
-                        PathText(path: app.runningScript?.path ?? "")
-                        ChecksumLine(checksum: app.runningScript?.checksum ?? "")
-                    }
-                    InfoRow(label: "Start") {
-                        PathText(path: app.start?.path ?? "")
-                        ChecksumLine(checksum: app.start?.checksum ?? "")
-                    }
-                    InfoRow(label: "Stop") {
-                        PathText(path: app.stop?.path ?? "")
-                        ChecksumLine(checksum: app.stop?.checksum ?? "")
-                    }
-                    ChangedRow(changes: app.changes ?? [])
+                    CardTitle("Its \(row.called), \(row.name)", systemImage: "checkmark.shield")
+                    TrustedTooRows(row: row)
                 }
             }
             .padding(.top, 6)
+        }
+    }
+}
+
+struct TrustedTooRows: View {
+    let row: DependencyRow
+
+    var body: some View {
+        if let app = row.app {
+            ForEach(
+                [("Running", app.runningScript), ("Start", app.start), ("Stop", app.stop)], id: \.0
+            ) { label, script in
+                InfoRow(label: label) {
+                    PathText(path: script?.path ?? "")
+                    ChecksumLine(checksum: script?.checksum ?? "")
+                }
+            }
+            ChangedRow(changes: app.changes ?? [])
+        }
+        if let stream = row.stream {
+            StreamReviewRows(stream: stream)
         }
     }
 }
@@ -132,14 +141,18 @@ struct ChangedRow: View {
     var body: some View {
         if !changes.isEmpty {
             InfoRow(label: "Changed") {
-                ForEach(changes, id: \.self) { Text($0).font(.subheadline) }
+                ForEach(changes, id: \.self) { change in
+                    Label(change, systemImage: "arrow.triangle.2.circlepath")
+                        .font(.subheadline)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
             }
         }
     }
 }
 
-struct TurnOnSheet: View {
-    @ObservedObject var turnOn: TurnOn
+struct TurnOnSheet<Row: ReviewShown>: View {
+    @ObservedObject var turnOn: TurnOn<Row>
     let summary: String?
     @Environment(\.dismiss) private var dismiss
 
@@ -147,17 +160,11 @@ struct TurnOnSheet: View {
         VStack(alignment: .leading, spacing: 14) {
             Text("Turn on \(turnOn.name)").font(.title3.weight(.semibold))
             FittingScrollView(maxHeight: 520) {
-                TurnOnReview(
-                    summary: summary, review: turnOn.review, loadError: turnOn.loadError,
-                    retry: { Task { await turnOn.load() } }, signingIn: turnOn.signingIn,
-                    signInError: turnOn.signInError,
-                    signIn: { name in Task { await turnOn.signIn(name) } },
-                    granter: turnOn.granter
-                )
-                .frame(maxWidth: .infinity, alignment: .leading)
+                TurnOnReview(summary: summary, turnOn: turnOn)
+                    .frame(maxWidth: .infinity, alignment: .leading)
             }
             if let error = turnOn.error { RowError(message: error) }
-            if let wontRun = (turnOn.review?.permissions ?? []).wontRunText {
+            if let wontRun = turnOn.review?.wontRun, !wontRun.isEmpty {
                 Label(wontRun, systemImage: "hand.raised.fill")
                     .font(.subheadline)
                     .foregroundStyle(.orange)
@@ -168,9 +175,9 @@ struct TurnOnSheet: View {
                 Spacer()
                 Button("Cancel") { dismiss() }
                     .keyboardShortcut(.cancelAction)
-                Button(turnOn.review?.confirmTitle ?? "Trust and Turn On") { Task { await turnOn.confirm() } }
+                Button(turnOn.action?.label ?? "Turn On") { Task { await turnOn.confirm() } }
                     .keyboardShortcut(.defaultAction)
-                    .disabled(turnOn.review == nil || turnOn.working)
+                    .disabled(turnOn.review == nil || turnOn.action == nil || turnOn.working)
             }
         }
         .padding(20)
@@ -178,8 +185,8 @@ struct TurnOnSheet: View {
     }
 }
 
-struct TurnOnPresenter: ViewModifier {
-    @ObservedObject var turnOn: TurnOn
+struct TurnOnPresenter<Row: ReviewShown>: ViewModifier {
+    @ObservedObject var turnOn: TurnOn<Row>
     let summary: String?
 
     func body(content: Content) -> some View {
@@ -194,33 +201,40 @@ struct PermissionRows: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
             ForEach(permissions, id: \.permission) { need in
-                VStack(alignment: .leading, spacing: 4) {
-                    HStack(alignment: .firstTextBaseline, spacing: 8) {
-                        Image(systemName: need.blocking ? "hand.raised.fill" : "checkmark.circle.fill")
-                            .foregroundStyle(need.blocking ? Color.orange : Color.green)
-                        VStack(alignment: .leading, spacing: 1) {
-                            Text(need.label).font(.body.weight(need.blocking ? .medium : .regular))
-                            Text([need.reason, need.stateText].filter { !$0.isEmpty }.joined(separator: " · "))
-                                .font(.subheadline)
-                                .foregroundStyle(.secondary)
-                        }
-                        .frame(maxWidth: .infinity, alignment: .leading)
-                        if need.blocking {
-                            if granter.granting == need.permission {
-                                ProgressView().controlSize(.small)
-                            } else {
-                                Button("Grant…") { Task { await granter.grant(need.permission) } }
-                                    .disabled(granter.granting != nil)
-                                    .help("Ask macOS to allow \(AppInfo.name) \(need.label)")
-                            }
-                        }
+                PermissionRow(need: need, granter: granter)
+            }
+        }
+    }
+}
+
+struct PermissionRow: View {
+    let need: PermissionView
+    @ObservedObject var granter: PermissionGranter
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 4) {
+            HStack(alignment: .firstTextBaseline, spacing: 8) {
+                Image(systemName: need.blocks ? "hand.raised.fill" : "checkmark.circle.fill")
+                    .foregroundStyle(need.blocks ? Color.orange : Color.green)
+                VStack(alignment: .leading, spacing: 1) {
+                    Text(need.label).font(.body.weight(need.blocks ? .medium : .regular))
+                    Text(need.stateText).font(.subheadline).foregroundStyle(.secondary)
+                }
+                .frame(maxWidth: .infinity, alignment: .leading)
+                if need.blocks {
+                    if granter.granting == need.permission {
+                        ProgressView().controlSize(.small)
+                    } else {
+                        Button("Grant…") { Task { await granter.grant(need.permission) } }
+                            .disabled(granter.granting != nil)
+                            .help("Ask macOS to allow \(AppInfo.name) \(need.label)")
                     }
-                    if need.blocking, let note = granter.notes[need.permission] {
-                        Text(note).font(.subheadline).fixedSize(horizontal: false, vertical: true)
-                    }
-                    if let error = granter.errors[need.permission] { RowError(message: error) }
                 }
             }
+            if need.blocks, let note = granter.notes[need.permission] {
+                Text(note).font(.subheadline).fixedSize(horizontal: false, vertical: true)
+            }
+            if let error = granter.errors[need.permission] { RowError(message: error) }
         }
     }
 }
@@ -228,10 +242,11 @@ struct PermissionRows: View {
 struct PermissionsBanner: View {
     let name: String
     let permissions: [PermissionView]
+    let wontRun: String?
     let granter: PermissionGranter
 
     var body: some View {
-        let blocking = permissions.blocking
+        let blocking = permissions.filter(\.blocks)
         if !blocking.isEmpty {
             VStack(alignment: .leading, spacing: 10) {
                 Label(
@@ -239,7 +254,7 @@ struct PermissionsBanner: View {
                     systemImage: "hand.raised.fill"
                 )
                 .font(.headline)
-                if let wontRun = permissions.wontRunText {
+                if let wontRun, !wontRun.isEmpty {
                     Text(wontRun).font(.subheadline).foregroundStyle(.secondary)
                 }
                 PermissionRows(permissions: blocking, granter: granter)
@@ -257,20 +272,63 @@ struct PermissionsBanner: View {
     }
 }
 
-struct PermissionsCard: View {
-    let permissions: [PermissionView]
-    let granter: PermissionGranter
+struct DependenciesCard: View {
+    let rows: [DependencyRow]
+    @ObservedObject var granter: PermissionGranter
+    let openStream: (String) -> Void
+
+    private var shown: [DependencyRow] { rows.filter { $0.permission?.shown ?? true } }
 
     var body: some View {
-        let shown = permissions.filter(\.shown)
         if !shown.isEmpty {
             SettingsCard {
-                CardTitle("Permissions", systemImage: "hand.raised")
-                Divider().padding(.leading, SettingsMetrics.rowInset)
-                PermissionRows(permissions: shown, granter: granter)
-                    .padding(.horizontal, SettingsMetrics.rowInset)
-                    .padding(.vertical, 10)
+                CardTitle("What it needs", systemImage: "square.stack.3d.up")
+                ForEach(shown, id: \.name) { row in
+                    Divider().padding(.leading, SettingsMetrics.rowInset)
+                    DependencyRowView(row: row, granter: granter, openStream: openStream)
+                        .padding(.horizontal, SettingsMetrics.rowInset)
+                        .padding(.vertical, 8)
+                }
             }
         }
+    }
+}
+
+struct DependencyRowView: View {
+    let row: DependencyRow
+    @ObservedObject var granter: PermissionGranter
+    let openStream: (String) -> Void
+
+    var body: some View {
+        if let permission = row.permission {
+            PermissionRow(need: permission, granter: granter)
+        } else {
+            HStack(alignment: .firstTextBaseline, spacing: 8) {
+                VStack(alignment: .leading, spacing: 1) {
+                    HStack(spacing: 6) {
+                        if let stream = row.stream {
+                            Button(row.name) { openStream(stream.name) }
+                                .buttonStyle(.link)
+                                .help("Open \(row.name)")
+                        } else {
+                            Text(row.name)
+                        }
+                        Tag(text: row.called)
+                        if row.off == true { Tag(text: "held closed") }
+                    }
+                    if let state, !state.isEmpty {
+                        Text(state).font(.subheadline).foregroundStyle(.secondary)
+                    }
+                }
+                .frame(maxWidth: .infinity, alignment: .leading)
+            }
+        }
+    }
+
+    private var state: String? {
+        row.app?.runningText ?? row.stream?.summary ?? row.signIn.map {
+            $0.signedIn ? "Signed in" : $0.problem ?? $0.fix
+        }
+            ?? row.plugin?.description
     }
 }

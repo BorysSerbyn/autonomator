@@ -1,7 +1,6 @@
 import AutonomatorUICore
 import SwiftUI
 
-typealias RoutineStatus = Components.Schemas.RunStatusEntry
 typealias RunSummary = Components.Schemas.RunSummary
 typealias RunEntry = Components.Schemas.RunRecord
 typealias ScheduleInfo = Components.Schemas.ScheduleInfo
@@ -15,21 +14,13 @@ struct HealthDot: View {
 
     var body: some View {
         Circle()
-            .fill(color)
+            .fill(Color(nsColor: RunStatus.Light(health: health).colour))
             .frame(width: size, height: size)
             .overlay(Circle().strokeBorder(Color.primary.opacity(0.12), lineWidth: 0.5))
             .modifier(Pulsing(on: running))
             .accessibilityLabel((health ?? "unknown") + (running ? ", running" : ""))
     }
 
-    private var color: Color {
-        switch health {
-        case "ok": .green
-        case "attention": .yellow
-        case "error": .red
-        default: .gray
-        }
-    }
 }
 
 struct Tag: View {
@@ -48,18 +39,12 @@ struct Tag: View {
 
 struct OutcomeTag: View {
     let outcome: String
+    var health: String?
 
     var body: some View {
-        Tag(text: outcome, tint: tint)
-    }
-
-    private var tint: Color {
-        switch outcome {
-        case "success": .green
-        case "failed": .red
-        case "running", "queued": .blue
-        default: .secondary
-        }
+        Tag(
+            text: outcome,
+            tint: [nil, "none"].contains(health) ? .secondary : Color(nsColor: RunStatus.Light(health: health).colour))
     }
 }
 

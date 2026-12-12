@@ -9,28 +9,29 @@ final class StreamModel: ObservableObject {
     @Published var detail: StreamView?
     @Published var loadError: String?
     @Published var status: RunStatus?
-    @Published var review: StreamView?
-    @Published var trustError: String?
     @Published var signingIn = false
     @Published var signInError: String?
     @Published var actionError: String?
     let pending = PendingAction()
+    let turnOn: TurnOn<StreamView>
     private var pendingChanges: AnyCancellable?
     var working: Bool { pending.busy }
     var onDeleted: () -> Void = {}
-    let granter: PermissionGranter
 
     init(name: String, cli: CLI, status: RunStatus?) {
         self.name = name
         self.cli = cli
         self.status = status
-        granter = PermissionGranter(cli: cli, app: AppInfo.name)
-        granter.openURL = { NSWorkspace.shared.open($0) }
-        granter.asked = { [weak self] in self?.load() }
+        turnOn = TurnOn(name: name, cli: cli, pending: pending) { $0.stream(name) }
+        turnOn.view = { [weak self] in self?.detail }
+        turnOn.turnedOn = { [weak self] in self?.load() }
+        turnOn.granter.openURL = { NSWorkspace.shared.open($0) }
         pendingChanges = pending.objectWillChange.sink { [weak self] in self?.objectWillChange.send() }
     }
 
-    private var blocked: Bool { !(detail?.permissions ?? []).blocking.isEmpty }
+    var granter: PermissionGranter { turnOn.granter }
+
+    private var blocked: Bool { !(detail?.rows ?? []).blocking.isEmpty }
 
     func load() {
         Task { await read() }
@@ -40,7 +41,7 @@ final class StreamModel: ObservableObject {
         switch await cli.background({ [name] in $0.stream(name) }) {
         case .success(let detail):
             defer { pending.settle() }
-            granter.saw(detail.permissions ?? [])
+            granter.saw(detail.rows.permissions)
             self.detail = detail
             if blocked {
                 granter.watch(
@@ -48,46 +49,18 @@ final class StreamModel: ObservableObject {
                     read: { [weak self] in await self?.read() })
             }
             loadError = nil
-            if detail.can("turn-on"), review == nil { loadTrust() }
         case .failure(let failure):
             loadError = failure.message
         }
     }
 
     func update(_ status: RunStatus?) {
-        let shape = { [name] (s: RunStatus?) in
-            s?.routines.filter { $0.stream == name }.map { [$0.name, $0.problem ?? "", $0.lastRun?.id ?? ""] }
-        }
-        let changed = shape(self.status) != shape(status)
+        let listening = { [name] (s: RunStatus?) in s?.routines.filter { $0.stream == name } }
+        let changed = listening(self.status) != listening(status)
         self.status = status
-        if changed { load() }
-    }
-
-    func loadTrust() {
-        let review = detail?.action("review")
-        Task {
-            switch await cli.background({ $0.take(StreamView.self, review) }) {
-            case .success(let review):
-                self.review = review
-                trustError = nil
-            case .failure(let failure):
-                trustError = failure.message
-            }
-        }
-    }
-
-    func trust() {
-        let (cli, turnOn) = (cli, detail?.action("turn-on"))
-        let trusted: @MainActor () -> Bool = { [weak self] in self?.detail?.trusted ?? true }
-        Task {
-            let failure = await pending.run("turn-on", label: "Trusting…", until: trusted) {
-                await cli.background { $0.take(turnOn) }?.message
-            }
-            trustError = failure
-            if failure == nil {
-                review = nil
-                load()
-            }
+        if changed {
+            load()
+            Task { await turnOn.statusChanged() }
         }
     }
 
@@ -99,7 +72,7 @@ final class StreamModel: ObservableObject {
             signingIn = false
             signInError = failure?.message
             load()
-            if review != nil { loadTrust() }
+            if turnOn.review != nil { await turnOn.load() }
         }
     }
 
@@ -143,27 +116,22 @@ struct StreamDetailView: View {
                         tint: .red)
                 }
                 if let detail = model.detail {
-                    if !detail.trusted {
+                    if let problem = detail.problem, !problem.isEmpty {
                         Banner(
-                            title: "Not trusted",
-                            message: [
-                                detail.untrusted,
-                                "It doesn't run, and the hooks listening hear nothing, until it's trusted.",
-                            ]
-                            .compactMap { $0 }.joined(separator: ". "),
-                            systemImage: "lock.shield")
+                            title: problem, message: detail.fix, systemImage: "xmark.octagon.fill", tint: .red)
                     }
-                    PermissionsBanner(name: model.name, permissions: detail.permissions ?? [], granter: model.granter)
+                    PermissionsBanner(
+                        name: model.name, permissions: detail.rows.permissions, wontRun: detail.wontRun,
+                        granter: model.granter)
                     SettingsCard { state(detail) }
-                    PermissionsCard(permissions: detail.permissions ?? [], granter: model.granter)
+                    DependenciesCard(rows: detail.rows, granter: model.granter, openStream: { _ in })
                     SettingsCard { events(detail) }
-                    SettingsCard { hooks(detail) }
+                    SettingsCard { listening(detail) }
                     SettingsCard { access(detail) }
                     SettingsCard {
                         ProgramFile(
-                            title: "Stream file", description: detail.description, path: detail.path ?? "",
-                            source: detail.source ?? "",
-                            update: "\(AppInfo.command) streams update \(detail.name) --from <folder>/stream.yaml")
+                            description: detail.description, path: detail.path ?? "", source: detail.source ?? "",
+                            edit: detail.action("edit"))
                     }
                 }
             }
@@ -173,13 +141,16 @@ struct StreamDetailView: View {
         }
         .background(Color(nsColor: .windowBackgroundColor))
         .frame(minWidth: 560, idealWidth: 640, minHeight: 420, idealHeight: 680)
-        .alert("Delete \(model.name)?", isPresented: $confirmingDelete) {
+        .modifier(TurnOnPresenter(turnOn: model.turnOn, summary: model.detail?.description))
+        .alert(deleteConfirm?.title ?? "", isPresented: $confirmingDelete) {
             Button("Delete", role: .destructive) { model.delete() }
             Button("Cancel", role: .cancel) {}
         } message: {
-            Text(HookWords.deleteStream)
+            Text(deleteConfirm?.text ?? "")
         }
     }
+
+    private var deleteConfirm: Components.Schemas.Confirm? { model.detail?.action("delete")?.confirm }
 
     private var header: some View {
         HStack(alignment: .center, spacing: 12) {
@@ -190,8 +161,8 @@ struct StreamDetailView: View {
                 Text(model.name).font(.title2.weight(.semibold))
                 if let detail = model.detail {
                     HStack(spacing: 6) {
-                        Text(detail.modeText).font(.subheadline).foregroundStyle(.secondary)
-                        StreamTags(trusted: detail.trusted, enabled: detail.enabled, error: detail.error)
+                        Text(detail.modeText ?? "").font(.subheadline).foregroundStyle(.secondary)
+                        StreamState(stream: detail)
                     }
                 }
             }
@@ -201,15 +172,16 @@ struct StreamDetailView: View {
                     StateToggle(
                         row: detail, pending: model.pending,
                         turnOnHelp:
-                            "Trust it: turning on a hook that listens to it trusts it too; this trusts it alone",
-                        pauseHelp: "Stop it: the hooks listening hear nothing until it's resumed",
-                        resumeHelp: "Run it again", turnOn: model.trust, setPaused: model.setPaused
+                            "Trust it: turning on a routine that listens to it trusts it too; this trusts it alone",
+                        pauseHelp: "Stop it: the routines listening hear nothing until it's resumed",
+                        resumeHelp: "Run it again", turnOn: model.turnOn.start, setPaused: model.setPaused
                     )
-                    .disabled(detail.can("turn-on") && model.review == nil)
                 }
                 Menu {
-                    Button("Delete…", role: .destructive) { confirmingDelete = true }
-                        .offered(model.detail?.can("delete") == true, on: model.detail)
+                    Button(model.detail?.action("delete")?.label ?? "Delete…", role: .destructive) {
+                        confirmingDelete = true
+                    }
+                    .offered(model.detail?.can("delete") == true, on: model.detail)
                 } label: {
                     Image(systemName: "ellipsis.circle")
                 }
@@ -226,15 +198,16 @@ struct StreamDetailView: View {
         CardTitle("How it runs", systemImage: "waveform.path.ecg")
         Divider().padding(.leading, SettingsMetrics.rowInset)
         InfoRow(label: "Mode") {
-            Text(detail.modeText)
-            if detail.mode == .poll, let timeout = detail.timeout {
+            Text(detail.modeText ?? "")
+            if let timeout = detail.timeout {
                 Text("A poll may take \(timeout) before it's stopped.").font(.subheadline).foregroundStyle(.secondary)
             }
         }
-        if detail.mode == .poll {
-            InfoRow(label: "Last poll") { when(detail.lastPollAt) }
-        } else {
-            InfoRow(label: "Started") { when(detail.startedAt) }
+        if let polled = detail.lastPollAt {
+            InfoRow(label: "Last poll") { Text(Formats.when(polled)) }
+        }
+        if let started = detail.startedAt {
+            InfoRow(label: "Started") { Text(Formats.when(started)) }
         }
         InfoRow(label: "Last event") { when(detail.lastEventAt) }
         if let error = detail.error, !error.isEmpty {
@@ -259,7 +232,7 @@ struct StreamDetailView: View {
     @ViewBuilder private func events(_ detail: StreamView) -> some View {
         CardTitle("Events it prints", systemImage: "bolt.horizontal")
         Divider().padding(.leading, SettingsMetrics.rowInset)
-        if let hint = detail.hintText {
+        if let hint = detail.hint, !hint.isEmpty {
             Label(hint, systemImage: "lightbulb")
                 .font(.subheadline)
                 .foregroundStyle(.secondary)
@@ -274,7 +247,9 @@ struct StreamDetailView: View {
                     Text(event.label).font(.body.weight(.medium))
                     Text(event._type).font(.subheadline.monospaced()).foregroundStyle(.secondary)
                 }
-                Text(event.hooksText).font(.subheadline).foregroundStyle(.secondary)
+                Text(event.routines.isEmpty ? "None acts on it" : event.routines.joined(separator: ", "))
+                    .font(.subheadline)
+                    .foregroundStyle(.secondary)
             }
             .frame(maxWidth: .infinity, alignment: .leading)
             .padding(.horizontal, 12)
@@ -282,29 +257,26 @@ struct StreamDetailView: View {
         }
     }
 
-    @ViewBuilder private func hooks(_ detail: StreamView) -> some View {
-        CardTitle(title: "Hooks listening", systemImage: "bolt") {
-            Text(detail.hooks.count == 1 ? "1 hook" : "\(detail.hooks.count) hooks")
-                .font(.subheadline)
-                .foregroundStyle(.tertiary)
-        }
+    @ViewBuilder private func listening(_ detail: StreamView) -> some View {
+        let names = (detail.dependents ?? []).map(\.name)
+        CardTitle("Routines listening", systemImage: "bolt")
         Divider().padding(.leading, SettingsMetrics.rowInset)
-        if detail.hooks.isEmpty {
-            Text("No hook listens to it, so it doesn't run.")
+        if names.isEmpty {
+            Text("No routine listens to it, so it doesn't run.")
                 .foregroundStyle(.secondary)
                 .frame(maxWidth: .infinity)
                 .padding(16)
         }
-        ForEach(Array(detail.hooks.enumerated()), id: \.element) { index, hook in
+        ForEach(Array(names.enumerated()), id: \.element) { index, name in
             if index > 0 { Divider().padding(.leading, 38) }
-            let entry = model.status?.routine(hook)
-            ListRow(help: "Show \(hook)", open: { openRoutine(hook) }) {
-                HealthDot(health: entry?.health, running: entry?.running == true, size: 10)
-                Text(hook).font(.body.weight(.medium)).frame(maxWidth: .infinity, alignment: .leading)
+            let entry = model.status?.routine(name)
+            ListRow(help: "Show \(name)", open: { openRoutine(name) }) {
+                HealthDot(health: entry?.health?.rawValue, running: entry?.running == true, size: 10)
+                Text(name).font(.body.weight(.medium)).frame(maxWidth: .infinity, alignment: .leading)
                 if let summary = entry?.summary {
                     Text(summary)
                         .font(.subheadline)
-                        .foregroundStyle(entry?.health == "error" ? Color.red : Color.secondary)
+                        .foregroundStyle(entry?.health == .error ? Color.red : Color.secondary)
                         .lineLimit(1)
                 }
             }
@@ -314,40 +286,23 @@ struct StreamDetailView: View {
 
     @ViewBuilder private func access(_ detail: StreamView) -> some View {
         CardTitle(title: "What it runs", systemImage: "lock.shield") {
-            if detail.trusted {
-                Tag(text: "Trusted", tint: .green)
-            } else {
-                Tag(text: "Not trusted", tint: .orange)
-            }
+            TrustTag(trusted: detail.trusted)
         }
         Divider().padding(.leading, SettingsMetrics.rowInset)
-        ProgramRows(
-            program: model.review?.program ?? detail.program
-                ?? .init(args: [], executable: "", secrets: [], writes: false),
-            signIn: !detail.can("sign-in")
-                ? nil : SignInAction(working: model.signingIn, error: model.signInError) { [model] in model.signIn() },
-            showsWrites: false)
-        if let changes = model.review?.changes, !changes.isEmpty {
-            InfoRow(label: "Changed") {
-                ForEach(changes, id: \.self) { change in
-                    Label(change, systemImage: "arrow.triangle.2.circlepath").font(.subheadline)
-                }
-            }
+        if let program = detail.program {
+            ProgramRows(
+                program: program,
+                signIn: !detail.can("sign-in")
+                    ? nil
+                    : SignInAction(working: model.signingIn, error: model.signInError) { [model] in model.signIn() },
+                showsWrites: false)
         }
-        if let error = model.trustError {
-            HStack(spacing: 8) {
-                RowError(message: error)
-                if model.review == nil { Button("Try Again", action: model.loadTrust) }
-            }
-            .padding(.horizontal, SettingsMetrics.rowInset)
-            .padding(.bottom, 8)
-        } else if detail.can("turn-on"), model.review == nil {
-            HStack(spacing: 8) {
-                ProgressView().controlSize(.small)
-                Text("Reading what it runs…").font(.subheadline).foregroundStyle(.secondary)
-            }
-            .padding(.horizontal, SettingsMetrics.rowInset)
-            .padding(.bottom, 8)
+        ChangedRow(changes: detail.changes ?? [])
+        if let untrusted = detail.untrusted, !untrusted.isEmpty {
+            Text(untrusted)
+                .font(.subheadline)
+                .foregroundStyle(.secondary)
+                .padding(.horizontal, SettingsMetrics.rowInset)
         }
         Spacer().frame(height: 4)
     }
@@ -378,19 +333,16 @@ struct ListRow<Content: View>: View {
     }
 }
 
-struct StreamTags: View {
-    let trusted: Bool
-    let enabled: Bool
-    let error: String?
+struct StreamState: View {
+    let stream: StreamView
 
     var body: some View {
-        if trusted {
-            Tag(text: "Trusted", tint: .green)
-        } else {
-            Tag(text: "Not trusted", tint: .orange)
+        if let summary = stream.summary, !summary.isEmpty {
+            Tag(
+                text: summary,
+                tint: [nil, .none].contains(stream.health)
+                    ? .secondary : Color(nsColor: RunStatus.Light(health: stream.health?.rawValue).colour))
         }
-        if !enabled { Tag(text: "Paused") }
-        if let error, !error.isEmpty { Tag(text: "Failing", tint: .red) }
     }
 }
 
@@ -403,10 +355,11 @@ struct StreamListRow: View {
             VStack(alignment: .leading, spacing: 3) {
                 HStack(spacing: 6) {
                     Text(stream.name).font(.body.weight(.semibold))
-                    StreamTags(trusted: stream.trusted, enabled: stream.enabled, error: stream.error)
+                    StreamState(stream: stream)
                 }
-                Text(stream.modeText).font(.subheadline).foregroundStyle(.secondary)
-                Text(stream.hooks.isEmpty ? "No hook listens" : "Heard by \(stream.hooks.joined(separator: ", "))")
+                Text(stream.modeText ?? "").font(.subheadline).foregroundStyle(.secondary)
+                let listening = (stream.dependents ?? []).map(\.name)
+                Text(listening.isEmpty ? "No routine listens" : "Heard by \(listening.joined(separator: ", "))")
                     .font(.subheadline)
                     .foregroundStyle(.secondary)
                 if let error = stream.error, !error.isEmpty {

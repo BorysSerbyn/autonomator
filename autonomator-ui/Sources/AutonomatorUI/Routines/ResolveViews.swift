@@ -6,7 +6,7 @@ struct DetailHeader<Controls: View>: View {
     let health: String?
     let running: Bool
     let summary: String?
-    let gaps: Int?
+    let gapsText: String?
     @ViewBuilder let controls: Controls
 
     var body: some View {
@@ -22,10 +22,10 @@ struct DetailHeader<Controls: View>: View {
                     HStack(spacing: 12) { controls }
                 }
             }
-            if let gaps {
+            if let gapsText, !gapsText.isEmpty {
                 HStack(spacing: 5) {
-                    Circle().fill(.yellow).frame(width: 7, height: 7)
-                    Text(ResolveWords.why(gaps))
+                    Circle().fill(Color(nsColor: RunStatus.Light.yellow.colour)).frame(width: 7, height: 7)
+                    Text(gapsText)
                 }
                 .font(.caption)
                 .foregroundStyle(.secondary)
@@ -57,7 +57,7 @@ struct ResolveButton: View {
             Label {
                 Text(ResolveWords.button)
             } icon: {
-                Circle().fill(.yellow).frame(width: 8, height: 8)
+                Circle().fill(Color(nsColor: RunStatus.Light.yellow.colour)).frame(width: 8, height: 8)
             }
         }
     }
@@ -65,13 +65,13 @@ struct ResolveButton: View {
 
 struct ResolvePresenter: ViewModifier {
     @ObservedObject var resolve: Resolve
-    let gaps: Int
+    let gapsText: String?
     let can: (String) -> Bool
 
     func body(content: Content) -> some View {
         content.sheet(item: $resolve.dialog) { dialog in
             switch dialog {
-            case .choose: ResolveChoice(resolve: resolve, gaps: gaps, can: can)
+            case .choose: ResolveChoice(resolve: resolve, gapsText: gapsText, can: can)
             case .catchUp, .dismiss: ResolveConfirm(resolve: resolve, catchUp: dialog == .catchUp, can: can)
             }
         }
@@ -80,7 +80,7 @@ struct ResolvePresenter: ViewModifier {
 
 struct ResolveChoice: View {
     @ObservedObject var resolve: Resolve
-    let gaps: Int
+    let gapsText: String?
     let can: (String) -> Bool
     @State private var explained = false
 
@@ -92,7 +92,7 @@ struct ResolveChoice: View {
                     .foregroundStyle(.yellow)
                 VStack(alignment: .leading, spacing: 4) {
                     Text("Resolve missed occurrences of \(resolve.name)").font(.headline)
-                    Text("\(ResolveWords.count(gaps)): they're why \(resolve.name) is yellow.")
+                    Text(gapsText ?? "")
                         .foregroundStyle(.secondary)
                         .fixedSize(horizontal: false, vertical: true)
                 }
@@ -189,7 +189,7 @@ struct GapTable: View {
                     .monospacedDigit()
             }
             .width(150)
-            TableColumn("Outcome") { gap in OutcomeTag(outcome: gap.outcome?.rawValue ?? "not run yet") }
+            TableColumn("Outcome") { gap in Tag(text: gap.outcome?.rawValue ?? "not run yet") }
                 .width(96)
             TableColumn("Why") { gap in
                 Text(gap.reason ?? "").foregroundStyle(.secondary).help(gap.reason ?? "")
@@ -210,7 +210,7 @@ struct CatchingUpCard: View {
                     ProgressView().controlSize(.small)
                     Text("Catching up").font(.headline)
                 }
-                Text(ResolveWords.progress(progress)).font(.subheadline).foregroundStyle(.secondary)
+                Text(progress.text ?? "").font(.subheadline).foregroundStyle(.secondary)
                 ProgressView(
                     value: Double(progress.done + progress.failed),
                     total: Double(max(progress.done + progress.failed + progress.left, 1))
@@ -219,23 +219,6 @@ struct CatchingUpCard: View {
             }
             .padding(.horizontal, SettingsMetrics.rowInset)
             .padding(.vertical, 12)
-        }
-    }
-}
-
-struct EachRunRow: View {
-    let eachRun: String?
-    let window: String?
-
-    var body: some View {
-        if let words = ResolveWords.eachRun(eachRun, window: window) {
-            InfoRow(label: "Each run") {
-                Text(words.words)
-                Text(words.detail)
-                    .font(.subheadline)
-                    .foregroundStyle(.secondary)
-                    .fixedSize(horizontal: false, vertical: true)
-            }
         }
     }
 }

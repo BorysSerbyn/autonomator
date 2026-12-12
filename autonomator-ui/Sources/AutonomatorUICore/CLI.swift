@@ -154,12 +154,12 @@ public struct CLI: Sendable {
         perform(["runs", "show", id, "--open"])
     }
 
-    public func routines() -> Result<[HookView], Failure> {
-        call([HookView].self, ["routines", "list"])
+    public func routines() -> Result<[RoutineView], Failure> {
+        call([RoutineView].self, ["routines", "list"])
     }
 
-    public func routine(_ name: String) -> Result<HookView, Failure> {
-        call(HookView.self, ["routines", "show", name])
+    public func routine(_ name: String) -> Result<RoutineView, Failure> {
+        call(RoutineView.self, ["routines", "show", name])
     }
 
     public func runs(_ routine: String, limit: Int) -> Result<[Components.Schemas.RunSummary], Failure> {
@@ -193,20 +193,6 @@ public struct CLI: Sendable {
         perform(["auth", "login", server, "--browser"], timeout: .infinity)
     }
 
-    public func installStatusLine() -> Result<Components.Schemas.StatusLineOutput, Failure> {
-        call(Components.Schemas.StatusLineOutput.self, ["usage", "statusline", "install"])
-    }
-
-    public func openApp(_ app: String) -> Result<Components.Schemas.ExternalAppOpenOutput, Failure> {
-        call(Components.Schemas.ExternalAppOpenOutput.self, Self.openAppArguments(app))
-    }
-
-    public static func openAppArguments(_ app: String) -> [String] { ["apps", "open", app] }
-
-    public func connectClaudeCode() -> Result<Components.Schemas.MCPConnectOutput, Failure> {
-        call(Components.Schemas.MCPConnectOutput.self, ["mcp", "connect"])
-    }
-
     public func usage() -> Result<Components.Schemas.UsageReport, Failure> {
         call(Components.Schemas.UsageReport.self, ["usage"])
     }
@@ -220,10 +206,6 @@ public struct CLI: Sendable {
     {
         let names = days.map(\.rawValue).joined(separator: ",")
         return call(Components.Schemas.ScheduleInfo.self, ["schedule", "build", "--days", names, "--at", at])
-    }
-
-    public func memories(_ routine: String) -> Result<[Components.Schemas.Memory], Failure> {
-        call([Components.Schemas.Memory].self, ["memory", "list", "--routine", routine])
     }
 
     public func addMemory(_ text: String, routine: String) -> Result<Components.Schemas.Memory, Failure> {

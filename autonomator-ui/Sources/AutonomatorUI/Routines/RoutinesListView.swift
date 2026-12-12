@@ -4,23 +4,30 @@ import SwiftUI
 
 @MainActor
 final class RoutinesModel: ObservableObject {
-    @Published var routines: [HookView] = []
+    @Published var routines: [RoutineView] = []
     @Published var streams: [StreamView] = []
     @Published var status: RunStatus?
     @Published var loadError: String?
     @Published var streamsError: String?
     @Published var loaded = false
+    @Published private(set) var turnOns: [String: TurnOn<RoutineView>] = [:]
+    var review: (String) -> Void = { _ in }
     let cli: CLI
-    let turning: ListTurnOn
-    private var turningChanges: AnyCancellable?
     private var generation = 0
+    private var turnOnChanges: [String: AnyCancellable] = [:]
 
     init(cli: CLI, status: RunStatus?) {
         self.cli = cli
         self.status = status
-        turning = ListTurnOn(cli: cli)
-        turning.done = { [weak self] in self?.load() }
-        turningChanges = turning.objectWillChange.sink { [weak self] in self?.objectWillChange.send() }
+    }
+
+    private func makeTurnOn(_ name: String) {
+        let made = TurnOn(name: name, cli: cli) { $0.routine(name) }
+        made.view = { [weak self] in self?.routines.first { $0.name == name } }
+        made.reviewElsewhere = { [weak self] in self?.review(name) }
+        made.turnedOn = { [weak self] in self?.load() }
+        turnOnChanges[name] = made.objectWillChange.sink { [weak self] in self?.objectWillChange.send() }
+        turnOns[name] = made
     }
 
     func load() {
@@ -35,6 +42,9 @@ final class RoutinesModel: ObservableObject {
             case .success(let list):
                 self.routines = list
                 loadError = nil
+                for routine in list where routine.can("turn-on") && turnOns[routine.name] == nil {
+                    makeTurnOn(routine.name)
+                }
             case .failure(let failure):
                 loadError = failure.message
             }
@@ -46,15 +56,12 @@ final class RoutinesModel: ObservableObject {
                 streamsError = failure.message
             }
             loaded = true
-            turning.loaded()
+            for turnOn in turnOns.values { turnOn.pending.settle() }
         }
     }
 
     func update(_ status: RunStatus?) {
-        let shape = { (s: RunStatus?) in
-            s?.routines.map { [$0.name, $0.lastRun?.outcome.rawValue, String($0.enabled), $0.problem] }
-        }
-        let changed = shape(self.status) != shape(status) || self.status?.rowsRevisions != status?.rowsRevisions
+        let changed = self.status?.routines != status?.routines || self.status?.rowsRevisions != status?.rowsRevisions
         self.status = status
         if changed { load() }
     }
@@ -63,7 +70,6 @@ final class RoutinesModel: ObservableObject {
 struct RoutinesListView: View {
     @ObservedObject var model: RoutinesModel
     let openRoutine: (String) -> Void
-    let turnOn: (String) -> Void
     let openStream: (String) -> Void
 
     var body: some View {
@@ -76,11 +82,16 @@ struct RoutinesListView: View {
                         message: "The scheduler isn't updating its status, so what's shown may be out of date.",
                         systemImage: "exclamationmark.triangle.fill", tint: .red)
                 }
-                TurnOnError(turning: model.turning)
+                ForEach(model.turnOns.values.filter { $0.error != nil }, id: \.name) { turnOn in
+                    Banner(
+                        title: "Couldn't turn on \(turnOn.name)", message: turnOn.error,
+                        systemImage: "xmark.octagon.fill",
+                        tint: .red)
+                }
                 routines
                 streams
                 Text(
-                    "Add a hook or a stream from a terminal: `\(AppInfo.command) guide hooks` says how."
+                    "Add a routine on events or a stream from a terminal: `\(AppInfo.command) guide streams` says how."
                 )
                 .font(.subheadline)
                 .foregroundStyle(.secondary)
@@ -114,13 +125,11 @@ struct RoutinesListView: View {
         }
     }
 
-    private func row(_ routine: HookView) -> some View {
+    private func row(_ routine: RoutineView) -> some View {
         HStack(spacing: 0) {
-            RoutineListRow(routine: routine, status: model.status?.routine(routine.name)) {
-                openRoutine(routine.name)
-            }
-            if routine.can("turn-on") {
-                TurnOnButton(row: routine, turning: model.turning) { turnOn(routine.name) }
+            RoutineListRow(routine: routine) { openRoutine(routine.name) }
+            if let action = routine.action("turn-on"), let turnOn = model.turnOns[routine.name] {
+                TurnOnButton(action: action, turnOn: turnOn)
             }
         }
     }
@@ -158,24 +167,21 @@ struct RoutinesListView: View {
 }
 
 struct RoutineListRow: View {
-    let routine: HookView
-    let status: RoutineStatus?
+    let routine: RoutineView
     let open: () -> Void
 
     var body: some View {
-        let health = routine.shownHealth(status)
-        let summary = routine.shownSummary(status)
         ListRow(help: "Show \(routine.name)", open: open) {
-            HealthDot(health: health, running: routine.shownRunning(status), size: 10)
+            HealthDot(health: routine.health?.rawValue, running: routine.running == true, size: 10)
             VStack(alignment: .leading, spacing: 3) {
                 Text(routine.name).font(.title3.weight(.semibold))
-                Text(routine.on?.text ?? routine.scheduleText ?? "No schedule")
+                Text(routine.when)
                     .font(.subheadline)
                     .foregroundStyle(.secondary)
-                if let last = status?.lastRun ?? routine.lastRun {
+                if let last = routine.lastRun {
                     HStack(spacing: 6) {
                         Text("Last run \(Formats.when(last.startedAt))")
-                        OutcomeTag(outcome: last.outcome.rawValue)
+                        OutcomeTag(outcome: last.outcome.rawValue, health: last.health?.rawValue)
                         if let reason = last.reason, !reason.isEmpty {
                             Text(reason).lineLimit(1).truncationMode(.tail)
                         }
@@ -185,42 +191,29 @@ struct RoutineListRow: View {
                 }
             }
             .frame(maxWidth: .infinity, alignment: .leading)
-            if let summary {
+            if let summary = routine.summary {
                 Text(summary)
                     .font(.subheadline)
-                    .foregroundStyle(health == "error" ? Color.red : Color.secondary)
+                    .foregroundStyle(routine.health == .error ? Color.red : Color.secondary)
                     .lineLimit(1)
             }
         }
         .copyMenu(
-            CopyItem(title: "Copy Status", text: summary),
-            CopyItem(title: "Copy Reason", text: (status?.lastRun ?? routine.lastRun)?.reason))
+            CopyItem(title: "Copy Status", text: routine.summary),
+            CopyItem(title: "Copy Reason", text: routine.lastRun?.reason))
     }
 }
 
 struct TurnOnButton: View {
-    let row: HookView
-    let turning: ListTurnOn
-    let review: () -> Void
+    let action: Action
+    @ObservedObject var turnOn: TurnOn<RoutineView>
 
     var body: some View {
-        Button(turning.working == row.name ? "Turning On…" : TurnOn.title(trusted: row.trusted)) {
-            if row.trusted { Task { await turning.start(row) } } else { review() }
-        }
-        .buttonStyle(.borderedProminent)
-        .controlSize(.small)
-        .disabled(turning.working == row.name)
-        .padding(.trailing, SettingsMetrics.rowInset)
-        .help(row.trusted ? "Turn it on: it has nothing new to trust" : "Review it, then turn it on")
-    }
-}
-
-struct TurnOnError: View {
-    let turning: ListTurnOn
-
-    var body: some View {
-        if let error = turning.error {
-            Banner(title: error, message: nil, systemImage: "xmark.octagon.fill", tint: .red)
-        }
+        Button(turnOn.working ? "Turning On…" : action.label, action: turnOn.start)
+            .buttonStyle(.borderedProminent)
+            .controlSize(.small)
+            .disabled(turnOn.working)
+            .padding(.trailing, SettingsMetrics.rowInset)
+            .help(action.review == true ? "Review it, then turn it on" : "Turn it on: it has nothing new to trust")
     }
 }
