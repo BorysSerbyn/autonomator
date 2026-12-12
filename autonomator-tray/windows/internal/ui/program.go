@@ -19,11 +19,16 @@ func dryRunNote(p cli.ProgramInfo) string {
 	return "It doesn't write: Dry Run runs it as it is. Like a real run, a dry run needs it trusted."
 }
 
-func shortChecksum(sum string) string {
+func checksumLine(sum string) fyne.CanvasObject {
+	short := sum
 	if len(sum) > 12 {
-		return sum[:12] + "…"
+		short = sum[:12] + "…"
 	}
-	return sum
+	cp := widget.NewButtonWithIcon("Copy", theme.ContentCopyIcon(), func() {
+		fyne.CurrentApp().Clipboard().SetContent(sum)
+	})
+	cp.Importance = widget.LowImportance
+	return container.NewHBox(secondaryLine("SHA-256 "+short), cp)
 }
 
 func mono(s string) *widget.Label {
@@ -40,12 +45,7 @@ func programRows(p cli.ProgramInfo, signIn fyne.CanvasObject) []fyne.CanvasObjec
 func executableRows(p cli.ProgramInfo, signIn fyne.CanvasObject, writes bool) []fyne.CanvasObject {
 	exeRows := []fyne.CanvasObject{mono(p.Executable)}
 	if p.Checksum != "" {
-		sum := p.Checksum
-		cp := widget.NewButtonWithIcon("Copy", theme.ContentCopyIcon(), func() {
-			fyne.CurrentApp().Clipboard().SetContent(sum)
-		})
-		cp.Importance = widget.LowImportance
-		exeRows = append(exeRows, container.NewHBox(secondaryLine("SHA-256 "+shortChecksum(sum)), cp))
+		exeRows = append(exeRows, checksumLine(p.Checksum))
 	}
 	objects := []fyne.CanvasObject{padded(6, 0, 0, 0, infoRow("Executable", exeRows...))}
 	if writes {

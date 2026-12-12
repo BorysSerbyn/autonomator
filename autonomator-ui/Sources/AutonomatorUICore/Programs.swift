@@ -9,11 +9,6 @@ extension Components.Schemas.ProgramInfo {
 
     public static let dryRunTrust = "Like a real run, a dry run needs it trusted."
 
-    public var shortChecksum: String? {
-        guard let checksum, !checksum.isEmpty else { return nil }
-        return checksum.count > 12 ? "\(checksum.prefix(12))…" : checksum
-    }
-
     public var needsSignIn: Bool { secrets.contains { !$0.stored } }
 }
 

@@ -166,6 +166,8 @@ type TrustOutput struct {
 	Hook        bool             `json:"hook,omitempty"`
 	Trigger     *Trigger         `json:"trigger,omitempty"`
 	Stream      *StreamTrust     `json:"stream,omitempty"`
+	Also        []string         `json:"also,omitempty"`
+	AlsoApps    []AppTrust       `json:"alsoApps,omitempty"`
 	Warnings    []string         `json:"warnings,omitempty"`
 	SignIns     []SignInNeed     `json:"signIns,omitempty"`
 	Permissions []PermissionNeed `json:"permissions,omitempty"`
@@ -185,17 +187,30 @@ type Source struct {
 	Name string `json:"name"`
 }
 
-func (t TrustOutput) NeedsTrust() bool { return !t.Trusted || t.StreamToTrust() != nil }
+type AppTrust struct {
+	App     string    `json:"app"`
+	Process string    `json:"process"`
+	Start   AppScript `json:"start"`
+	Stop    AppScript `json:"stop"`
+	Changes []string  `json:"changes"`
+}
+
+type AppScript struct {
+	Path     string `json:"path"`
+	Checksum string `json:"checksum"`
+}
+
+func (t TrustOutput) NeedsTrust() bool { return !t.Trusted || len(t.Also) > 0 }
 
 func (t TrustOutput) StreamToTrust() *StreamTrust {
-	if t.Stream == nil || t.Stream.Trusted || t.Stream.Program == nil {
+	if t.Stream == nil || !t.Stream.TrustedToo {
 		return nil
 	}
 	return t.Stream
 }
 
 func (t TrustOutput) MissingStream() *StreamTrust {
-	if t.Stream == nil || t.Stream.Trusted || t.Stream.Program != nil {
+	if t.Stream == nil || t.Stream.Trusted || t.Stream.TrustedToo {
 		return nil
 	}
 	return t.Stream
@@ -217,6 +232,7 @@ type Trigger struct {
 type StreamTrust struct {
 	Name        string        `json:"name"`
 	Trusted     bool          `json:"trusted"`
+	TrustedToo  bool          `json:"trustedToo,omitempty"`
 	Untrusted   string        `json:"untrusted,omitempty"`
 	Description string        `json:"description,omitempty"`
 	Mode        string        `json:"mode,omitempty"`

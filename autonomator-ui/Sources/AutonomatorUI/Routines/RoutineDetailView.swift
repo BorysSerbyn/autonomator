@@ -487,6 +487,27 @@ struct SignInAction {
     var start: () -> Void
 }
 
+struct ChecksumLine: View {
+    let checksum: String
+
+    var body: some View {
+        HStack(spacing: 4) {
+            Text("SHA-256 \(checksum.count > 12 ? "\(checksum.prefix(12))…" : checksum)")
+                .font(.caption.monospaced())
+                .foregroundStyle(.secondary)
+                .help(checksum)
+            Button {
+                Clipboard.copy(checksum)
+            } label: {
+                Image(systemName: "doc.on.doc")
+            }
+            .buttonStyle(.borderless)
+            .controlSize(.small)
+            .help("Copy the whole SHA-256")
+        }
+    }
+}
+
 struct ProgramRows: View {
     let program: ProgramInfo
     var signIn: SignInAction?
@@ -495,21 +516,8 @@ struct ProgramRows: View {
     var body: some View {
         InfoRow(label: "Executable") {
             PathText(path: program.executable)
-            if let short = program.shortChecksum, let checksum = program.checksum {
-                HStack(spacing: 4) {
-                    Text("SHA-256 \(short)")
-                        .font(.caption.monospaced())
-                        .foregroundStyle(.secondary)
-                        .help(checksum)
-                    Button {
-                        Clipboard.copy(checksum)
-                    } label: {
-                        Image(systemName: "doc.on.doc")
-                    }
-                    .buttonStyle(.borderless)
-                    .controlSize(.small)
-                    .help("Copy the whole SHA-256")
-                }
+            if let checksum = program.checksum, !checksum.isEmpty {
+                ChecksumLine(checksum: checksum)
             }
         }
         if showsWrites {

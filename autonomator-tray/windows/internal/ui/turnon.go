@@ -234,6 +234,10 @@ func (t *turnOn) view() fyne.CanvasObject {
 			objects = append(objects, inset(secondary("Its stream, "+w.Name+", is trusted with it: it's what tells "+
 				r.Routine+" something happened.")))
 		}
+		for _, a := range r.AlsoApps {
+			objects = append(objects, inset(secondary("Its app, "+a.App+", is trusted with it: its scripts start and stop "+
+				a.Process+".")))
+		}
 		if w := r.MissingStream(); w != nil {
 			why := w.Untrusted
 			if why == "" {
@@ -250,13 +254,19 @@ func (t *turnOn) view() fyne.CanvasObject {
 		}, widget.NewLabel("Details")))
 		if t.detailsOpen {
 			details := trustReview(*r, "", "", nil, false, nil)
-			if w := r.StreamToTrust(); w != nil {
+			if w := r.StreamToTrust(); w != nil && w.Program != nil {
 				details = append(details, divider(), cardTitle("Its stream, "+w.Name))
 				if w.Description != "" {
 					details = append(details, infoRow("Watches", text(w.Description)))
 				}
 				details = append(details, executableRows(*w.Program, nil, false)...)
 				details = append(details, changedRows(w.Changes)...)
+			}
+			for _, a := range r.AlsoApps {
+				details = append(details, divider(), cardTitle("Its app, "+a.App), infoRow("Process", text(a.Process)),
+					infoRow("Start", mono(a.Start.Path), checksumLine(a.Start.Checksum)),
+					infoRow("Stop", mono(a.Stop.Path), checksumLine(a.Stop.Checksum)))
+				details = append(details, changedRows(a.Changes)...)
 			}
 			objects = append(objects, padded(0, 4, rowInset-8, rowInset-8, card(true, details...)))
 		}

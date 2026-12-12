@@ -69,6 +69,14 @@ struct TurnOnReview: View {
             .font(.subheadline)
             .fixedSize(horizontal: false, vertical: true)
         }
+        ForEach(review.alsoApps ?? [], id: \.app) { app in
+            Label(
+                "Its app, \(app.app), is trusted with it: its scripts start and stop \(app.process).",
+                systemImage: "app.badge"
+            )
+            .font(.subheadline)
+            .fixedSize(horizontal: false, vertical: true)
+        }
         if let stream = review.missingStream {
             RowError(
                 message:
@@ -93,14 +101,36 @@ struct TurnOnReview: View {
                             ForEach(events, id: \._type) { Text($0.label).font(.subheadline) }
                         }
                     }
-                    if let changes = stream.changes, !changes.isEmpty {
-                        InfoRow(label: "Changed") {
-                            ForEach(changes, id: \.self) { Text($0).font(.subheadline) }
-                        }
+                    ChangedRow(changes: stream.changes ?? [])
+                }
+                ForEach(review.alsoApps ?? [], id: \.app) { app in
+                    Divider().padding(.leading, SettingsMetrics.rowInset)
+                    CardTitle("Its app, \(app.app)", systemImage: "app.badge")
+                    InfoRow(label: "Process") { Text(app.process) }
+                    InfoRow(label: "Start") {
+                        PathText(path: app.start.path)
+                        ChecksumLine(checksum: app.start.checksum)
                     }
+                    InfoRow(label: "Stop") {
+                        PathText(path: app.stop.path)
+                        ChecksumLine(checksum: app.stop.checksum)
+                    }
+                    ChangedRow(changes: app.changes)
                 }
             }
             .padding(.top, 6)
+        }
+    }
+}
+
+struct ChangedRow: View {
+    let changes: [String]
+
+    var body: some View {
+        if !changes.isEmpty {
+            InfoRow(label: "Changed") {
+                ForEach(changes, id: \.self) { Text($0).font(.subheadline) }
+            }
         }
     }
 }
