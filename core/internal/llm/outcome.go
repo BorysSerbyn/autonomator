@@ -6,7 +6,7 @@ import (
 	"slices"
 	"strings"
 
-	"github.com/BorysSerbyn/autonomator/core/internal/vocabulary"
+	"github.com/BorysSerbyn/autonomator/core/internal/said"
 
 	sdk "github.com/modelcontextprotocol/go-sdk/mcp"
 )
@@ -36,7 +36,7 @@ func (c Contract) outcomes() []string {
 
 func (c Contract) Instructions() string {
 	if !c.Declared() {
-		return "When you're finished, call " + OutcomeTool + ` once: "done" if you did what the ` + vocabulary.ClockNoun + ` asks, ` +
+		return "When you're finished, call " + OutcomeTool + ` once: "done" if you did what the prompt asks, ` +
 			`"failed" if you couldn't (a tool refused or errored, or its results look wrong or incomplete). Give the reason.`
 	}
 	var b strings.Builder
@@ -74,7 +74,7 @@ func outcomeTool(res *Result, c Contract) Tool {
 	}
 	return Tool{
 		Name:        OutcomeTool,
-		Description: "Report how this " + vocabulary.ClockNoun + " run went. Call once, at the end.",
+		Description: "Report how this run went. Call once, at the end.",
 		InputSchema: map[string]any{"type": "object", "properties": props, "required": []string{"outcome", "reason"}},
 		Annotations: &sdk.ToolAnnotations{ReadOnlyHint: true},
 		Call: func(_ context.Context, args map[string]any) (*sdk.CallToolResult, error) {
@@ -104,10 +104,10 @@ func refusal(res *Result, c Contract, r *reported) string {
 		}
 	case OutcomeNothingToDo:
 		if len(c.NothingToDo) == 0 {
-			return "this " + vocabulary.ClockNoun + " declares no nothing-to-do cases: report done or failed"
+			return "this prompt declares no nothing-to-do cases: report done or failed"
 		}
 		if !slices.Contains(c.NothingToDo, r.kase) {
-			return fmt.Sprintf("nothing_to_do must give one of the "+vocabulary.ClockNoun+"'s cases as case: %q. If none applies, report failed", c.NothingToDo)
+			return fmt.Sprintf("nothing_to_do must give one of the prompt's cases as case: %q. If none applies, report failed", c.NothingToDo)
 		}
 	case OutcomeFailed:
 	default:
@@ -116,11 +116,26 @@ func refusal(res *Result, c Contract, r *reported) string {
 	return ""
 }
 
-type RunFailedError struct{ Reason string }
+type RunFailedError struct {
+	Reason string
+	Says   said.Text
+}
 
-func (e *RunFailedError) Error() string { return e.Reason }
+func (e *RunFailedError) Error() string {
+	if !e.Says.IsZero() {
+		return e.Says.String()
+	}
+	return e.Reason
+}
 
-func verdict(res *Result, c Contract) error {
+func (e *RunFailedError) Unwrap() error {
+	if e.Says.IsZero() {
+		return nil
+	}
+	return &said.Error{Text: e.Says}
+}
+
+func verdict(res *Result, c Contract, section string) error {
 	if res.reauth != nil {
 		return res.reauth
 	}
@@ -144,17 +159,16 @@ func verdict(res *Result, c Contract) error {
 	}
 	switch {
 	case r == nil:
-		return &RunFailedError{Reason: "the " + vocabulary.ClockNoun + " ended without reporting an outcome"}
+		return &RunFailedError{Says: said.T("the ", said.NounOf(section), " ended without reporting an outcome")}
 	case r.outcome == OutcomeFailed:
-		return &RunFailedError{Reason: "the " + vocabulary.ClockNoun + " reported it failed: " + r.reason}
+		return &RunFailedError{Says: said.T("the ", said.NounOf(section), " reported it failed: "+r.reason)}
 	case r.outcome == OutcomeNothingToDo && len(c.NothingToDo) == 0:
-		return &RunFailedError{Reason: "the " + vocabulary.ClockNoun + " reported nothing to do, but declares no nothing-to-do cases: " + r.reason}
+		return &RunFailedError{Says: said.T("the ", said.NounOf(section), " reported nothing to do, but declares no nothing-to-do cases: "+r.reason)}
 	case r.outcome == OutcomeNothingToDo && !slices.Contains(c.NothingToDo, r.kase):
-		return &RunFailedError{Reason: "the " + vocabulary.ClockNoun + " reported nothing to do without citing one of its cases: " + r.reason}
+		return &RunFailedError{Says: said.T("the ", said.NounOf(section), " reported nothing to do without citing one of its cases: "+r.reason)}
 	case r.outcome == OutcomeDone:
 		if missing := res.missingWrites(c.Writes); len(missing) > 0 {
-			return &RunFailedError{Reason: fmt.Sprintf("the "+vocabulary.ClockNoun+" reported done, but %s never succeeded (its outcome contract needs it): %s",
-				strings.Join(missing, " and "), r.reason)}
+			return &RunFailedError{Says: said.F("the %s reported done, but %s never succeeded (its outcome contract needs it): %s", said.NounOf(section), strings.Join(missing, " and "), r.reason)}
 		}
 	}
 	res.Outcome, res.Reason, res.Case, res.Evidence = r.outcome, r.reason, r.kase, r.evidence

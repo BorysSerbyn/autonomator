@@ -79,6 +79,30 @@
       ],
       "description": "Result of a run."
     },
+    "Command": {
+      "properties": {
+        "of": {
+          "type": "string"
+        },
+        "args": {
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        },
+        "from": {
+          "type": "string"
+        },
+        "for": {
+          "type": "string"
+        }
+      },
+      "additionalProperties": false,
+      "type": "object",
+      "required": [
+        "of"
+      ]
+    },
     "Event": {
       "properties": {
         "id": {
@@ -111,6 +135,33 @@
         "at"
       ],
       "description": "Event is one thing that happened, as a stream prints it on a line of its own, and as the action of a routine on events gets it."
+    },
+    "Noun": {
+      "properties": {
+        "section": {
+          "type": "string"
+        }
+      },
+      "additionalProperties": false,
+      "type": "object"
+    },
+    "Part": {
+      "properties": {
+        "text": {
+          "type": "string"
+        },
+        "noun": {
+          "$ref": "#/$defs/Noun"
+        },
+        "command": {
+          "$ref": "#/$defs/Command"
+        },
+        "schedule": {
+          "type": "string"
+        }
+      },
+      "additionalProperties": false,
+      "type": "object"
     },
     "ProgramExecution": {
       "properties": {
@@ -159,6 +210,19 @@
         "dryRun"
       ],
       "description": "Execution is how a program's run went: the program's section of its run's record."
+    },
+    "Said": {
+      "properties": {
+        "parts": {
+          "items": {
+            "$ref": "#/$defs/Part"
+          },
+          "type": "array"
+        }
+      },
+      "additionalProperties": false,
+      "type": "object",
+      "description": "Said is a sentence as a value: its kind, what it's about (Args) and the sentences it holds (Of); the edge words it."
     },
     "ToolCall": {
       "properties": {
@@ -313,6 +377,10 @@
     },
     "reason": {
       "type": "string"
+    },
+    "reasonSays": {
+      "$ref": "#/$defs/Said",
+      "description": "ReasonSays is Reason as a value (its kind and what it's about), when the\ncore gave it one; frontends read Reason."
     },
     "health": {
       "type": "string",

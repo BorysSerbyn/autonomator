@@ -13,6 +13,8 @@ import (
 	"strings"
 	"time"
 
+	"github.com/BorysSerbyn/autonomator/core/internal/said"
+
 	"github.com/BorysSerbyn/autonomator/core/internal/llm"
 	"github.com/BorysSerbyn/autonomator/core/internal/product"
 	"github.com/BorysSerbyn/autonomator/core/internal/statusline"
@@ -190,12 +192,11 @@ func (*backend) AgentModel(model string) (string, error) { return ClaudeModel(mo
 func (*backend) CheckBuiltins(names []string) error      { return CheckClaudeBuiltins(names) }
 func (*backend) Usage() usage.Meter                      { return usage.PlanMeter{} }
 
-func (b *backend) Ready() (string, string) {
+func (b *backend) Ready() (said.Text, string) {
 	if _, _, err := b.find(); err != nil {
-		return llm.CLIProblem("Claude Code", err, ErrNoClaude, "Claude Code isn't installed (no claude command found): install it from "+
-			"https://claude.com/claude-code and sign in to it"), ""
+		return llm.CLIProblem("Claude Code", err, ErrNoClaude, "claude", "https://claude.com/claude-code"), ""
 	}
-	return "", ""
+	return said.Text{}, ""
 }
 
 func (b *backend) PlanUsage(ctx context.Context) ([]usage.Limit, error) {

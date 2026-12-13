@@ -5,15 +5,17 @@ import (
 	"fmt"
 	"slices"
 
+	"github.com/BorysSerbyn/autonomator/core/internal/edge"
+	"github.com/BorysSerbyn/autonomator/core/internal/edge/store"
+	"github.com/BorysSerbyn/autonomator/core/internal/edge/views"
 	"github.com/BorysSerbyn/autonomator/core/internal/engine"
 	"github.com/BorysSerbyn/autonomator/core/internal/hooks"
 	"github.com/BorysSerbyn/autonomator/core/internal/product"
-	"github.com/BorysSerbyn/autonomator/core/internal/vocabulary"
 	"github.com/spf13/cobra"
 )
 
 func newAutomationsCmds() []*cobra.Command {
-	out := []*cobra.Command{newAutomationsCmd(vocabulary.Tree, autos)}
+	out := []*cobra.Command{newAutomationsCmd(edge.Tree, autos)}
 	for _, former := range formerTrees {
 		cmd := newAutomationsCmd(former, group{section: former})
 		cmd.Hidden = true
@@ -25,9 +27,9 @@ func newAutomationsCmds() []*cobra.Command {
 func newAutomationsCmd(use string, g group) *cobra.Command {
 	cmd := &cobra.Command{
 		Use:   use,
-		Short: vocabulary.Titles + " installed on this device: each an LLM prompt (a .prompt file) or a program (an executable), run on a schedule, by hand, or when a stream prints an event",
-		Long: "An " + vocabulary.Noun + " runs on its schedule (a routine), when a stream prints an event it listens for (a hook, `on`), or when started; " +
-			"its action is a prompt (an LLM " + vocabulary.Noun + ") or a program. Its file says which. How to write one: `" + product.Command + " guide " + vocabulary.Tree + "`.",
+		Short: edge.Titles + " installed on this device: each an LLM prompt (a .prompt file) or a program (an executable), run on a schedule, by hand, or when a stream prints an event",
+		Long: "An " + edge.Noun + " runs on its schedule (a " + edge.ClockNoun + "), when a stream prints an event it listens for (a " + edge.EventNoun + ", `on`), or when started; " +
+			"its action is a prompt (an LLM " + edge.Noun + ") or a program. Its file says which. How to write one: `" + product.Command + " guide " + edge.Tree + "`.",
 	}
 	cmd.AddCommand(newRunnablesListCmd(g), newClockShowCmd(g), newClockCreateCmd(g), newClockUpdateCmd(g),
 		newClockDeleteCmd(g), newClockCheckCmd(), newTrustCmd(g), newPauseCmd(g, false), newPauseCmd(g, true), newFireCmd(), newLogsCmd(),
@@ -41,14 +43,14 @@ func newRunnablesListCmd(g group) *cobra.Command {
 	list := &cobra.Command{
 		Use:         "list",
 		Annotations: readOnly(),
-		Short:       "List " + vocabulary.Tree + " with what sets each off, its enabled state and last run (--kind llm or program: only that kind)",
+		Short:       "List " + edge.Tree + " with what sets each off, its enabled state and last run (--kind llm or program: only that kind)",
 		Args:        cobra.NoArgs,
 		RunE: withApp(func(cmd *cobra.Command, a *engine.App, _ []string) error {
 			called, err := calledOf(kind)
 			if err != nil {
 				return err
 			}
-			rows, err := scoped(cmd, a, scope, g.name(), func() ([]engine.HookView, error) {
+			rows, err := scoped(cmd, a, scope, g.name(), func() ([]views.HookView, error) {
 				all, broken, err := g.all(a)
 				if err != nil {
 					return nil, err
@@ -58,7 +60,7 @@ func newRunnablesListCmd(g group) *cobra.Command {
 				if err != nil {
 					fmt.Fprintf(cmd.ErrOrStderr(), "warning: can't read run status: %v\n", err)
 				}
-				rows := make([]engine.HookView, 0, len(all))
+				rows := make([]views.HookView, 0, len(all))
 				for _, x := range all {
 					rows = append(rows, hookView(cmd, a, status, x))
 				}
@@ -67,13 +69,13 @@ func newRunnablesListCmd(g group) *cobra.Command {
 			if err != nil {
 				return err
 			}
-			rows = slices.DeleteFunc(rows, func(r engine.HookView) bool { return called != "" && r.Called != called || !g.shows(r.Section) })
+			rows = slices.DeleteFunc(rows, func(r views.HookView) bool { return called != "" && r.Called != called || !g.shows(r.Section) })
 			if wantsJSON(cmd) {
 				return writeJSON(cmd.OutOrStdout(), rows)
 			}
 			out := cmd.OutOrStdout()
 			if len(rows) == 0 {
-				fmt.Fprintf(out, "No "+vocabulary.Tree+". Add one: %s "+vocabulary.Tree+" create <name> --from <file> (an LLM prompt, <name>.prompt, or a program's %s)\n", product.Command, hooks.ProgramFile)
+				fmt.Fprintf(out, "No "+edge.Tree+". Add one: %s "+edge.Tree+" create <name> --from <file> (an LLM prompt, <name>.prompt, or a program's %s)\n", product.Command, store.ProgramFile)
 				return nil
 			}
 			table := [][]string{{"NAME", "KIND", "ENABLED", "SCHEDULE", "NEXT", "LAST RUN"}}
@@ -90,7 +92,7 @@ func newRunnablesListCmd(g group) *cobra.Command {
 		}),
 	}
 	list.Flags().StringVar(&kind, "kind", "", "only this kind: llm or program (default: both)")
-	jsonFlag(list.Flags(), []engine.HookView{})
+	jsonFlag(list.Flags(), []views.HookView{})
 	scope.flags(list)
 	return served(list, true)
 }
@@ -123,6 +125,6 @@ func kindCell(called string) string {
 
 func warnBroken(cmd *cobra.Command, broken []engine.Broken) {
 	for _, b := range broken {
-		fmt.Fprintf(cmd.ErrOrStderr(), "warning: skipping %v\n", b)
+		fmt.Fprintf(cmd.ErrOrStderr(), "warning: skipping %v\n", views.Worded(b))
 	}
 }

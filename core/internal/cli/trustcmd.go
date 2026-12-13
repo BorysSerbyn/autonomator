@@ -7,8 +7,10 @@ import (
 	"os"
 	"strings"
 	"text/tabwriter"
+	"time"
 
-	"github.com/BorysSerbyn/autonomator/core/internal/vocabulary"
+	"github.com/BorysSerbyn/autonomator/core/internal/edge"
+	"github.com/BorysSerbyn/autonomator/core/internal/edge/views"
 
 	"github.com/spf13/cobra"
 
@@ -20,10 +22,10 @@ import (
 func newTrustCmd(g group) *cobra.Command {
 	var yes, check, resume bool
 	cmd := (&cobra.Command{
-		Use:   "trust <" + vocabulary.Noun + ">",
-		Short: "Review what an " + vocabulary.Noun + " can reach, and trust it to run for real (--resume: and turn it on)",
-		Long: "Shows the " + vocabulary.Noun + "'s servers, its tools (which ones write), built-in tools, plugin settings and folder, " +
-			"and what changed since you last trusted it, then asks. A " + vocabulary.Noun + " runs for real only while what it can " +
+		Use:   "trust <" + edge.Noun + ">",
+		Short: "Review what an " + edge.Noun + " can reach, and trust it to run for real (--resume: and turn it on)",
+		Long: "Shows the " + edge.Noun + "'s servers, its tools (which ones write), built-in tools, plugin settings and folder, " +
+			"and what changed since you last trusted it, then asks. A " + edge.Noun + " runs for real only while what it can " +
 			"reach is what you trusted; a change to it (a new server or tool, another folder, ...) takes the trust " +
 			"away until you trust it again. Its prompt, schedule and other settings don't. Dry runs never need it. " +
 			"A program shows the executable that runs (its checksum), whether it writes, its arguments and secrets; " +
@@ -31,10 +33,10 @@ func newTrustCmd(g group) *cobra.Command {
 			"dry runs included. " +
 			"One on events shows what it acts on too (its stream and event type) and, while its stream or an app it needs " +
 			"isn't trusted, what those run: the same yes trusts them too. A prompt on events that can write is flagged: it " +
-			"acts on outside data. With --resume it also turns it on (as `" + vocabulary.Tree + " resume` does), in the same yes: turning " +
-			"an " + vocabulary.Noun + " on is one step.",
-		Example: "  " + product.Command + " " + vocabulary.Tree + " trust digest --check --json   # review only\n" +
-			"  " + product.Command + " " + vocabulary.Tree + " trust digest --yes --resume    # trust it and turn it on",
+			"acts on outside data. With --resume it also turns it on (as `" + edge.Tree + " resume` does), in the same yes: turning " +
+			"an " + edge.Noun + " on is one step.",
+		Example: "  " + product.Command + " " + edge.Tree + " trust digest --check --json   # review only\n" +
+			"  " + product.Command + " " + edge.Tree + " trust digest --yes --resume    # trust it and turn it on",
 		Args: cobra.ExactArgs(1),
 		RunE: withAppForEdit(func(cmd *cobra.Command, a *engine.App, args []string) error {
 			x, err := g.find(a, args[0])
@@ -50,13 +52,13 @@ func newTrustCmd(g group) *cobra.Command {
 				v := x.ReviewView(a, r)
 				v.CheckedTools, v.ToolsError, v.Warnings = reviewed.CheckedTools, reviewed.ToolsError, reviewed.Warnings
 				v.Resumed = resume && r.TurnOn.Resumes && v.Enabled
-				return v
+				return views.Hook(v, time.Now())
 			}
 			return trustFlow(cmd, a, x, trusting{yes: yes, check: check, resume: resume, what: " to run for real with this", view: view,
 				describe: func() {
 					a.InspectTrust(cmd.Context(), x, &reviewed)
 					if !wantsJSON(cmd) {
-						showTrust(cmd, reviewed)
+						showTrust(cmd, views.Hook(reviewed, time.Now()))
 					}
 				}})
 		}),
@@ -67,8 +69,8 @@ func newTrustCmd(g group) *cobra.Command {
 	cmd.MarkFlagsMutuallyExclusive("check", "yes")
 	cmd.MarkFlagsMutuallyExclusive("check", "resume")
 	cmd.Annotations = map[string]string{annReadOnlyWith: "check"}
-	jsonFlag(cmd.Flags(), engine.HookView{})
-	return served(notATool(cmd, "trusting an "+vocabulary.Noun+" is my decision, after reviewing what it can reach"), false)
+	jsonFlag(cmd.Flags(), views.HookView{})
+	return served(notATool(cmd, "trusting an "+edge.Noun+" is my decision, after reviewing what it can reach"), false)
 }
 
 type trusting struct {
@@ -90,7 +92,7 @@ func trustFlow(cmd *cobra.Command, a *engine.App, x engine.Installation, t trust
 		question = "Trust " + name + " and its " + strings.Join(r.Also, " and its ") + t.what
 	}
 	if resuming {
-		question += ", and " + r.TurnOn.Resume
+		question += ", and " + views.Say(r.TurnOn.Resume)
 	}
 	already := name + " is already trusted as it is now."
 	switch {
@@ -100,7 +102,7 @@ func trustFlow(cmd *cobra.Command, a *engine.App, x engine.Installation, t trust
 		if !wantsJSON(cmd) {
 			fmt.Fprintln(cmd.OutOrStdout(), already)
 		}
-		question = strings.Replace(words.Capitalize(r.TurnOn.Resume), " it ", " "+name+" ", 1)
+		question = strings.Replace(words.Capitalize(views.Say(r.TurnOn.Resume)), " it ", " "+name+" ", 1)
 	default:
 		t.describe()
 		if t.check {
@@ -119,7 +121,7 @@ func trustFlow(cmd *cobra.Command, a *engine.App, x engine.Installation, t trust
 	if err != nil {
 		return err
 	}
-	return emit(cmd, t.view(), done)
+	return emit(cmd, t.view(), views.Say(done))
 }
 
 func confirmTrust(cmd *cobra.Command, yes bool, question string) error {
@@ -134,9 +136,9 @@ func confirmTrust(cmd *cobra.Command, yes bool, question string) error {
 	return nil
 }
 
-func showTrust(cmd *cobra.Command, out engine.HookView) {
+func showTrust(cmd *cobra.Command, out views.HookView) {
 	describeSurface(cmd, out)
-	var held []engine.DependencyRow
+	var held []views.DependencyRow
 	var signIns []string
 	for _, row := range out.Dependencies {
 		switch {
@@ -156,7 +158,7 @@ func showTrust(cmd *cobra.Command, out engine.HookView) {
 	describePermissions(cmd.OutOrStdout(), out.Dependencies)
 }
 
-func describeHolds(w io.Writer, held []engine.DependencyRow) {
+func describeHolds(w io.Writer, held []views.DependencyRow) {
 	if len(held) == 0 {
 		return
 	}
@@ -178,7 +180,7 @@ func describeHolds(w io.Writer, held []engine.DependencyRow) {
 	_ = tw.Flush()
 }
 
-func describePermissions(w io.Writer, rows []engine.DependencyRow) {
+func describePermissions(w io.Writer, rows []views.DependencyRow) {
 	var lines []string
 	for _, row := range rows {
 		if n := row.Permission; n != nil {
@@ -200,7 +202,7 @@ func describePermissions(w io.Writer, rows []engine.DependencyRow) {
 	_ = tw.Flush()
 }
 
-func describeSurface(cmd *cobra.Command, out engine.HookView) {
+func describeSurface(cmd *cobra.Command, out views.HookView) {
 	w := cmd.OutOrStdout()
 	if out.On != nil {
 		describeEvents(w, out)
@@ -255,7 +257,7 @@ func describeSurface(cmd *cobra.Command, out engine.HookView) {
 	}
 }
 
-func describeProgram(w io.Writer, out engine.HookView) {
+func describeProgram(w io.Writer, out views.HookView) {
 	if out.On != nil {
 		fmt.Fprintln(w, "Trusting it lets it run:")
 	} else {
@@ -264,7 +266,7 @@ func describeProgram(w io.Writer, out engine.HookView) {
 	describeRuns(w, out.Program, true, nil, out.Changes)
 }
 
-func describeRuns(w io.Writer, p *engine.ProgramView, writes bool, events []engine.StreamEvent, changes []string) {
+func describeRuns(w io.Writer, p *views.ProgramView, writes bool, events []views.StreamEvent, changes []string) {
 	tw := tabwriter.NewWriter(w, 0, 0, 2, ' ', 0)
 	fmt.Fprintf(tw, "  executable\t%s\n", p.Executable)
 	fmt.Fprintf(tw, "  sha-256\t%s\n", p.Checksum)
@@ -286,7 +288,7 @@ func describeRuns(w io.Writer, p *engine.ProgramView, writes bool, events []engi
 	}
 }
 
-func describeEvents(w io.Writer, out engine.HookView) {
+func describeEvents(w io.Writer, out views.HookView) {
 	fmt.Fprintf(w, "%s runs on events: when %s", out.Name, out.On.String())
 	if out.Batch {
 		fmt.Fprint(w, ", in batches")
@@ -300,7 +302,7 @@ func describeEvents(w io.Writer, out engine.HookView) {
 		case !row.TrustedToo || wt.Program == nil:
 			fmt.Fprintf(w, "Its stream %s can't be trusted: %s.\n", wt.Name, wt.Untrusted)
 		default:
-			fmt.Fprintf(w, "Its stream %s isn't trusted (%s); trusting the "+vocabulary.EventNoun+" trusts it too. It runs:\n", wt.Name, wt.Untrusted)
+			fmt.Fprintf(w, "Its stream %s isn't trusted (%s); trusting the "+edge.EventNoun+" trusts it too. It runs:\n", wt.Name, wt.Untrusted)
 			describeRuns(w, wt.Program, false, wt.Events, wt.Changes)
 		}
 	}

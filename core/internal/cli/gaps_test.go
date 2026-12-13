@@ -6,6 +6,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/BorysSerbyn/autonomator/core/internal/edge/views"
 	"github.com/BorysSerbyn/autonomator/core/internal/engine"
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/enginetest"
 	"github.com/BorysSerbyn/autonomator/core/internal/filelock"
@@ -46,7 +47,7 @@ func TestGapsCommands(t *testing.T) {
 	recordGaps(t, a, "timesheet")
 
 	cliSays(t, cfg, "  "+occ+"  ", "routines", "show", "timesheet")
-	d := cliJSON[engine.HookView](t, cfg, "routines", "show", "timesheet")
+	d := cliJSON[views.HookView](t, cfg, "routines", "show", "timesheet")
 	if d.Gaps != 1 || d.GapList[0].Occurrence != occ || !d.Actions.Has("dismiss") || !d.Actions.Has("catch-up") || d.Summary != "Needs turning on" {
 		t.Fatalf("show: %+v", d)
 	}
@@ -62,7 +63,7 @@ func TestGapsCommands(t *testing.T) {
 	if got := cliJSON[Dismissed](t, cfg, "routines", "dismiss", "timesheet", occ); len(got.Dismissed) != 1 || got.Gaps != 0 {
 		t.Fatalf("dismiss: %+v", got)
 	}
-	if d := cliJSON[engine.HookView](t, cfg, "routines", "show", "timesheet"); d.Gaps != 0 || d.Actions.Has("dismiss") {
+	if d := cliJSON[views.HookView](t, cfg, "routines", "show", "timesheet"); d.Gaps != 0 || d.Actions.Has("dismiss") {
 		t.Fatalf("after dismissing: %+v", d)
 	}
 }

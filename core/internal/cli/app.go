@@ -3,12 +3,14 @@ package cli
 import (
 	"context"
 	"encoding/json"
+	"fmt"
 	"io"
 
 	"github.com/spf13/cobra"
 
 	"github.com/BorysSerbyn/autonomator/core/internal/config"
 	"github.com/BorysSerbyn/autonomator/core/internal/engine"
+	"github.com/BorysSerbyn/autonomator/core/internal/product"
 	"github.com/BorysSerbyn/autonomator/core/pluginapi"
 )
 
@@ -54,6 +56,7 @@ func withApp(run func(cmd *cobra.Command, a *engine.App, args []string) error) f
 		if err != nil {
 			return err
 		}
+		warnLeft(cmd, a)
 		return run(cmd, a, args)
 	}
 }
@@ -65,6 +68,7 @@ func withAppForEdit(run func(cmd *cobra.Command, a *engine.App, args []string) e
 			return err
 		}
 		defer unlock()
+		warnLeft(cmd, a)
 		return run(cmd, a, args)
 	}
 }
@@ -73,4 +77,10 @@ func writeJSON(w io.Writer, v any) error {
 	enc := json.NewEncoder(w)
 	enc.SetIndent("", "  ")
 	return enc.Encode(v)
+}
+
+func warnLeft(cmd *cobra.Command, a *engine.App) {
+	for _, left := range a.Layout.LeftAsIs() {
+		fmt.Fprintf(cmd.ErrOrStderr(), "warning: %s (`%s doctor` lists it)\n", left, product.Command)
+	}
 }

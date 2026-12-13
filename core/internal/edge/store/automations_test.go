@@ -1,6 +1,6 @@
 //go:build unix
 
-package hooks
+package store
 
 import (
 	"os"
@@ -9,6 +9,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/BorysSerbyn/autonomator/core/internal/hooks"
 	"github.com/BorysSerbyn/autonomator/core/internal/programs"
 )
 
@@ -16,7 +17,7 @@ const onEvents = "description: Opens Meet\nexecutable: ./act\nwrites: false\non:
 
 const promptOnEvents = "---\ndescription: Triage\nautonomator.on: {stream: inbox, type: email.received}\nautonomator.batch: true\nautonomator.rate: 10\nautonomator.outcome: {done: I know which emails need me, nothingToDo: []}\n---\nLook at {{event.data.subject}}.\n"
 
-func settingsOf(r Hook, prefix string) map[string]any {
+func settingsOf(r hooks.Hook, prefix string) map[string]any {
 	keys := map[string]any{}
 	for _, s := range r.Settings(prefix) {
 		keys[strings.TrimPrefix(s.Key, prefix)] = s.Default
@@ -68,7 +69,7 @@ func TestTheTriggerAndActionSayWhatSettingsItHas(t *testing.T) {
 	if keys := settingsOf(manual, ""); keys["schedule"] != nil || keys["staleness"] != "1h" || keys["enabled"] != true {
 		t.Fatalf("by hand: %v", keys)
 	}
-	if !(On{Stream: "w"}).Matches("anything") || (On{Stream: "w", Type: "a"}).Matches("b") {
+	if !(hooks.On{Stream: "w"}).Matches("anything") || (hooks.On{Stream: "w", Type: "a"}).Matches("b") {
 		t.Fatal("matching")
 	}
 }
@@ -107,7 +108,7 @@ func source(t *testing.T, desc, body string) string {
 }
 
 func TestAProgramIsCopiedIntoItsFolder(t *testing.T) {
-	store := Store{Dir: filepath.Join(t.TempDir(), "automations"), Noun: "automation"}
+	store := Automations{Dir: filepath.Join(t.TempDir(), "automations")}
 	desc := source(t, "executable: ./prog\nwrites: true\nschedule: \"0 9 * * *\"\nsecrets:\n  - name: api-token\n", "echo original\n")
 	r, err := store.Add("hello", desc, false)
 	if err != nil {
@@ -139,7 +140,7 @@ func TestAProgramIsCopiedIntoItsFolder(t *testing.T) {
 	if after, _ := programs.Checksum(r.Program.Executable); after == before {
 		t.Fatal("an update didn't copy the new executable")
 	}
-	if _, err := store.Delete("hello"); err != nil || store.Exists("hello") {
+	if _, err := store.Delete("hello"); err != nil || store.taken("hello") {
 		t.Fatalf("delete: %v", err)
 	}
 
@@ -151,13 +152,13 @@ func TestAProgramIsCopiedIntoItsFolder(t *testing.T) {
 	if _, err := store.Add("x", source(t, "executable: ./nothing\nwrites: false\n", "true\n"), false); err == nil {
 		t.Fatal("added a missing executable")
 	}
-	if store.Exists("x") {
+	if store.taken("x") {
 		t.Fatal("a failed add left a routine behind")
 	}
 }
 
 func TestAPromptNeedsAnOutcomeContractToBeAdded(t *testing.T) {
-	store := Store{Dir: filepath.Join(t.TempDir(), "automations"), Noun: "automation", OnEvents: true}
+	store := Automations{Dir: filepath.Join(t.TempDir(), "automations")}
 	if _, err := store.Write("bare", "x.prompt", []byte("---\nautonomator.on: {stream: inbox}\n---\nGo.\n"), false); err == nil || !strings.Contains(err.Error(), "outcome") {
 		t.Fatalf("added a prompt without a contract: %v", err)
 	}
@@ -166,7 +167,7 @@ func TestAPromptNeedsAnOutcomeContractToBeAdded(t *testing.T) {
 	}
 	_ = os.WriteFile(filepath.Join(store.Prompts(), "bare.prompt"), []byte("---\nautonomator.on: {stream: inbox}\n---\nGo.\n"), 0o600)
 	set, err := store.Load()
-	if err != nil || len(set.Items) != 1 || len(set.Errors) != 0 || set.Items[0].Prompt.Outcome.Declared() {
+	if err != nil || len(set.Hooks) != 1 || len(set.Broken) != 0 || set.Hooks[0].Prompt.Outcome.Declared() {
 		t.Fatalf("an older prompt without a contract: %+v %v", set, err)
 	}
 	r, err := store.Write("ok", "x.prompt", []byte("---\nautonomator.on: {stream: inbox}\nautonomator.outcome: {done: d, nothingToDo: []}\n---\nGo.\n"), false)

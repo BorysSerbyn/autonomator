@@ -5,7 +5,7 @@ import (
 	"os/signal"
 	"syscall"
 
-	"github.com/BorysSerbyn/autonomator/core/internal/vocabulary"
+	"github.com/BorysSerbyn/autonomator/core/internal/edge"
 
 	"github.com/spf13/cobra"
 
@@ -15,8 +15,8 @@ import (
 func newDaemonCmd() *cobra.Command {
 	return notATool(&cobra.Command{
 		Use:   "daemon",
-		Short: "Run " + vocabulary.ClockNouns + " on their schedules and streams' events (started at login by the scheduler LaunchAgent)",
-		Long: "Runs in the foreground and checks every 30s for due " + vocabulary.ClockNouns + ". Config, settings and " + vocabulary.ClockNoun + " " +
+		Short: "Run " + edge.ClockNouns + " on their schedules and streams' events (started at login by the scheduler LaunchAgent)",
+		Long: "Runs in the foreground and checks every 30s for due " + edge.ClockNouns + ". Config, settings and " + edge.ClockNoun + " " +
 			"files are re-read on every check, so changes apply without a restart. Only one daemon runs at a time.",
 		Args: cobra.NoArgs,
 		RunE: withApp(func(cmd *cobra.Command, a *engine.App, _ []string) error {

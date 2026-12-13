@@ -9,10 +9,10 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/BorysSerbyn/autonomator/core/internal/engine"
+	"github.com/BorysSerbyn/autonomator/core/internal/edge/store"
+	"github.com/BorysSerbyn/autonomator/core/internal/edge/views"
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/enginetest"
 	"github.com/BorysSerbyn/autonomator/core/internal/history"
-	"github.com/BorysSerbyn/autonomator/core/internal/streams"
 )
 
 func routineFiles(t *testing.T, file, source, exe, body string) string {
@@ -29,7 +29,7 @@ func routineFiles(t *testing.T, file, source, exe, body string) string {
 func TestRoutinesOnEvents(t *testing.T) {
 	a := enginetest.Fixture(t, map[string]string{"standup": "queue"}, nil)
 	cfg := a.Layout.Config()
-	stream := routineFiles(t, streams.DescriptionFile, "description: My calendar\nexecutable: ./watch\nmode: poll\ninterval: 30s\n", "watch", "true\n")
+	stream := routineFiles(t, store.StreamFile, "description: My calendar\nexecutable: ./watch\nmode: poll\ninterval: 30s\n", "watch", "true\n")
 	program := routineFiles(t, "routine.yaml", "description: Opens Meet\nexecutable: ./act\nwrites: true\n"+
 		"on: {stream: cal, type: meeting.started}\nstaleness: 2m\n", "act", "echo \"args: $*\"\ncat\n")
 	prompt := routineFiles(t, "brief.prompt", "---\ndescription: Briefs me\nautonomator.on: {stream: cal, type: meeting.started}\nautonomator.outcome: {done: I have my brief, nothingToDo: []}\n"+
@@ -46,11 +46,11 @@ func TestRoutinesOnEvents(t *testing.T) {
 		t.Fatalf("%+v", added)
 	}
 	cliSays(t, cfg, "off and not trusted", "hooks", "add", "brief", "--from", prompt)
-	list := slices.DeleteFunc(cliJSON[[]engine.HookView](t, cfg, "automations", "list"), func(v engine.HookView) bool { return v.Section != "hooks" })
+	list := slices.DeleteFunc(cliJSON[[]views.HookView](t, cfg, "automations", "list"), func(v views.HookView) bool { return v.Section != "hooks" })
 	if len(list) != 2 || list[1].Called != "program" || list[1].On.Type != "meeting.started" || list[1].Staleness != "2m" || list[1].Enabled || list[1].Trusted || list[1].Section != "hooks" {
 		t.Fatalf("automations list: %+v", list)
 	}
-	if routines := cliJSON[[]engine.HookView](t, cfg, "routines", "list"); len(routines) != 1 || routines[0].Section != "routines" || routines[0].Icon != "clock" {
+	if routines := cliJSON[[]views.HookView](t, cfg, "routines", "list"); len(routines) != 1 || routines[0].Section != "routines" || routines[0].Icon != "clock" {
 		t.Fatalf("automations list: %+v", routines)
 	}
 
@@ -61,7 +61,7 @@ func TestRoutinesOnEvents(t *testing.T) {
 	if fired := cliJSON[RunOutput](t, cfg, "hooks", "fire", "brief", "--event", sample, "--dry-run"); fired.Result == nil {
 		t.Fatalf("a prompt's dry run with an event: %+v", fired)
 	}
-	trustOut := cliJSON[engine.HookView](t, cfg, "hooks", "trust", "brief", "--check")
+	trustOut := cliJSON[views.HookView](t, cfg, "hooks", "trust", "brief", "--check")
 	if trustOut.On == nil || trustOut.On.Stream != "cal" || len(trustOut.Warnings) != 1 || !strings.Contains(trustOut.Warnings[0], "Bash") {
 		t.Fatalf("automations trust --check: %+v", trustOut)
 	}
@@ -90,7 +90,7 @@ func TestChangesWakeTheScheduler(t *testing.T) {
 		_ = os.Remove(a.Layout.WakeRequest())
 		return err == nil
 	}
-	stream := routineFiles(t, streams.DescriptionFile, "executable: ./watch\nmode: live\n", "watch", "true\n")
+	stream := routineFiles(t, store.StreamFile, "executable: ./watch\nmode: live\n", "watch", "true\n")
 	program := routineFiles(t, "routine.yaml", "executable: ./act\nwrites: false\non: {stream: keys}\n", "act", "true\n")
 	for _, args := range [][]string{
 		{"streams", "add", "keys", "--from", stream},
@@ -112,7 +112,7 @@ func TestChangesWakeTheScheduler(t *testing.T) {
 func TestRoutinesSayTheirStreamsLabels(t *testing.T) {
 	a := enginetest.Fixture(t, nil, nil)
 	cfg := a.Layout.Config()
-	stream := routineFiles(t, streams.DescriptionFile, "executable: ./watch\nmode: live\n"+
+	stream := routineFiles(t, store.StreamFile, "executable: ./watch\nmode: live\n"+
 		"events:\n  key.home: Home key pressed\n  key.end: End key pressed\n", "watch", "true\n")
 	cliJSON[Change](t, cfg, "streams", "add", "nav-keys", "--from", stream)
 	pgup := routineFiles(t, "routine.yaml", "executable: ./act\nwrites: false\non: {stream: nav-keys, type: key.pgup}\n", "act", "true\n")
@@ -122,17 +122,17 @@ func TestRoutinesSayTheirStreamsLabels(t *testing.T) {
 	}
 	end := routineFiles(t, "routine.yaml", "executable: ./act\nwrites: false\non: {stream: nav-keys, type: key.end}\n", "act", "true\n")
 	cliSays(t, cfg, "It runs when End key pressed (from nav-keys).", "hooks", "add", "on-end", "--from", end)
-	if w := cliJSON[engine.StreamView](t, cfg, "streams", "show", "nav-keys"); len(w.Events) != 2 || strings.Join(w.Events[1].Hooks, ",") != "on-end" {
+	if w := cliJSON[views.StreamView](t, cfg, "streams", "show", "nav-keys"); len(w.Events) != 2 || strings.Join(w.Events[1].Hooks, ",") != "on-end" {
 		t.Fatalf("its events: %+v", w)
 	}
-	fewer := routineFiles(t, streams.DescriptionFile, "executable: ./watch\nmode: live\nevents: {key.home: Home key pressed}\n", "watch", "true\n")
+	fewer := routineFiles(t, store.StreamFile, "executable: ./watch\nmode: live\nevents: {key.home: Home key pressed}\n", "watch", "true\n")
 	cliSays(t, cfg, "The hook on-end hears nothing", "streams", "update", "nav-keys", "--from", fewer)
-	old := routineFiles(t, streams.DescriptionFile, "executable: ./watch\nmode: poll\n", "watch", "true\n")
+	old := routineFiles(t, store.StreamFile, "executable: ./watch\nmode: poll\n", "watch", "true\n")
 	cliSays(t, cfg, "Hint: it doesn't declare the events it prints", "streams", "add", "cal", "--from", old)
 }
 
 func TestWhatHasSecretsCantTakeASignInsName(t *testing.T) {
 	a := enginetest.Fixture(t, nil, nil)
-	stream := routineFiles(t, streams.DescriptionFile, "executable: ./watch\nmode: poll\ninterval: 30s\nsecrets:\n  - name: token\n", "watch", "true\n")
+	stream := routineFiles(t, store.StreamFile, "executable: ./watch\nmode: poll\ninterval: 30s\nsecrets:\n  - name: token\n", "watch", "true\n")
 	cliFails(t, a.Layout.Config(), "already a sign-in's name", "streams", "add", "api", "--from", stream)
 }

@@ -1,105 +1,126 @@
 package engine
 
 import (
-	"cmp"
 	"context"
-	"fmt"
 	"path/filepath"
 	"strings"
-	"time"
+
+	"github.com/BorysSerbyn/autonomator/core/internal/said"
 
 	"github.com/BorysSerbyn/autonomator/core/internal/hooks"
-	"github.com/BorysSerbyn/autonomator/core/internal/product"
 	"github.com/BorysSerbyn/autonomator/core/internal/programs"
 	"github.com/BorysSerbyn/autonomator/core/internal/prompts"
 	"github.com/BorysSerbyn/autonomator/core/internal/templates"
-	"github.com/BorysSerbyn/autonomator/core/internal/vocabulary"
-	"github.com/BorysSerbyn/autonomator/core/internal/words"
+	"github.com/BorysSerbyn/autonomator/core/internal/userfiles"
 )
 
-type hookStore struct {
-	place
-	storeWords
-}
+type hookStore struct{ place }
 
-var (
-	Clocked = newHookStore(clockWords)
-	Hooks   = newHookStore(hookWords)
-)
-
-func newHookStore(w storeWords) *hookStore {
-	return &hookStore{place: place{name: w.storeName, noun: w.storeNoun, tree: vocabulary.Tree, descFiles: w.descFiles, dir: Layout.Automations}, storeWords: w}
-}
-
-func (s *hookStore) Files(l Layout) hooks.Store { return s.files(l) }
-
-func (s *hookStore) Exists(l Layout, name string) bool { return s.Files(l).Exists(name) }
-
-func (s *hookStore) hash(l Layout, name string) (string, error) {
-	if path := s.Files(l).Path(name); filepath.Ext(path) == prompts.Ext {
-		return templates.FileHash(path)
-	}
-	return dirHash(filepath.Join(s.Files(l).Programs(), name))
-}
+var Hooks Store = &hookStore{place{name: automationsDir, dir: Layout.Automations,
+	descFiles: func(r userfiles.Readers) []string { return r.HookFiles }}}
 
 func (s *hookStore) load(l Layout) ([]Installation, []Broken, error) {
-	partials, err := hooks.Partials(l.Automations())
+	f, err := read.Hooks(l.Automations())
 	if err != nil {
 		return nil, nil, err
 	}
-	set, err := s.Files(l).Load()
-	return folderLoad(set, err, func(r hooks.Hook) Installation { return hookOf(r, s, partials) })
+	var out []Installation
+	for _, h := range f.Hooks {
+		out = append(out, hookOf(h, f.Partials))
+	}
+	var broken []Broken
+	for _, b := range f.Broken {
+		broken = append(broken, Broken{Name: b.Name, Path: b.Path, Err: b.Err, stored: b.Stored})
+	}
+	return out, broken, nil
 }
 
-func (s *hookStore) add(a *App, name, from string, replace bool) (string, error) {
-	r, _, err := a.Add(context.Background(), name, from, replace)
-	return r.Path, err
+func (a *App) stored(name string) (hooks.Stored, string, bool) {
+	all, broken, _ := a.installed(Hooks)
+	for _, x := range all {
+		if x.Name() == name {
+			return x.(*Hook).r.Stored, x.Path(), true
+		}
+	}
+	for _, b := range broken {
+		if b.Name == name {
+			return b.stored, b.Path, true
+		}
+	}
+	return hooks.Stored{}, "", false
 }
 
-func (s *hookStore) remove(l Layout, name string) (string, error) { return s.Files(l).Delete(name) }
+func (s *hookStore) Exists(a *App, name string) bool {
+	_, _, ok := a.stored(name)
+	return ok
+}
 
-func (s *hookStore) data(l Layout, name string) string { return l.in(s.dataDir, name) }
+func (s *hookStore) section(a *App, name string) string {
+	st, _, _ := a.stored(name)
+	return st.Section
+}
 
-func (s *hookStore) secretPrefix() string { return s.secret }
+func (s *hookStore) hash(a *App, name string) (string, error) {
+	_, path, _ := a.stored(name)
+	if filepath.Ext(path) == prompts.Ext {
+		return templates.FileHash(path)
+	}
+	return dirHash(filepath.Dir(path))
+}
+
+func (s *hookStore) writer(w userfiles.Writers) userfiles.Writer { return w.Hooks }
+
+func (s *hookStore) add(a *App, w userfiles.Writers, name, from string, replace bool) (string, error) {
+	path, _, err := a.Add(context.Background(), w, name, from, replace)
+	return path, err
+}
 
 func (s *hookStore) forget(a *App, name string) error { return a.Memories().Forget(name) }
 
-func (s *hookStore) deleted(l Layout, name, path string) string {
-	return s.deletedText(name, path, s.data(l, name))
+func (s *hookStore) deleted(a *App, name string) said.Text {
+	st, path, _ := a.stored(name)
+	switch x, err := a.Runnable(name); {
+	case err == nil && x.On() != nil:
+		return said.T("Deleted the ", said.NounOf(st.Section), " "+name+" and its settings.")
+	case filepath.Ext(path) == prompts.Ext:
+		return said.T("Deleted " + name + " (" + path + ") and its settings.")
+	}
+	return said.T("Deleted the program " + name + " and its settings (its data folder " + a.Layout.in(st.Data, name) + " is kept).")
 }
 
-func (s *hookStore) installed(id, name, path string) string {
-	return fmt.Sprintf("Installed %s as the %s %q (%s), paused and not trusted.\n"+
-		"Turn it on (trust it, and what it depends on): "+product.Command+" "+vocabulary.Tree+" trust %s --resume", id, s.noun, name, path, name)
+func (s *hookStore) installed(a *App, id, name, path string) said.Text {
+	return said.F("Installed %s as the %s %q (%s), paused and not trusted.\nTurn it on (trust it, and what it depends on): %s",
+		id, said.NounOf(s.section(a, name)), name, path, said.Cmd(Hooks.Name(), "trust", name, "--resume"))
 }
 
-func (s *hookStore) installFix(name string) string {
-	return product.Command + " " + vocabulary.Tree + " create " + name + " --from <folder>/" + hooks.ProgramFile
+func (s *hookStore) installFix(name string) said.Text {
+	return said.T(said.CmdFrom(Hooks.Name(), "program", "create", name))
 }
 
-func (a *App) AddedText(x *Hook, path string) string {
+func (a *App) AddedText(x *Hook, path string) said.Text {
 	name := x.Name()
-	turnOn := product.Command + " " + vocabulary.Tree + " trust " + name + " --resume"
+	turnOn := said.Cmd(Hooks.Name(), "trust", name, "--resume")
 	switch {
 	case x.On() != nil:
-		return fmt.Sprintf("Added the %s %s (%s), off and not trusted. It runs when %s.\nTurn it on (trust it, and listen): %s",
-			x.store.noun, name, path, a.LabeledOn(*x.On()).String(), turnOn)
+		return said.F("Added the %s %s (%s), off and not trusted. It runs when %s.\nTurn it on (trust it, and listen): %s",
+			said.NounOf(x.Section()), name, path, a.LabeledOn(*x.On()).String(), turnOn)
 	case x.Program() != nil:
-		return fmt.Sprintf("Added the program %s (%s), paused and not trusted: it runs only once you trust it, dry runs too.\n"+
+		return said.F("Added the program %s (%s), paused and not trusted: it runs only once you trust it, dry runs too.\n"+
 			"Turn it on (trust it and run it on its schedule): %s", name, x.Program().Executable, turnOn)
 	}
-	return fmt.Sprintf("Added %s (%s), paused and not trusted.\nTry it: %s run %s --dry-run\nTurn it on (trust it, and what it depends on): %s", name, path, product.Command, name, turnOn)
+	return said.F("Added %s (%s), paused and not trusted.\nTry it: %s\nTurn it on (trust it, and what it depends on): %s",
+		name, path, said.Cmd("run", name, "--dry-run"), turnOn)
 }
 
 func (s *hookStore) Read(t *templates.Template, path, text string) error {
-	r, err := hooks.Parse(t.Name, path, text)
+	r, err := read.Hook(t.Name, path, text)
 	if err != nil {
 		return err
 	}
 	if err := hooks.RequireOutcome(r); err != nil {
 		return err
 	}
-	t.Form, t.Kind = storeFor(r), templateKind(r)
+	t.Form, t.Kind = s, templateKind(r)
 	t.Describe(r.Description)
 	t.Model = r.Prompt != nil
 	if r.On != nil {
@@ -115,8 +136,8 @@ func (s *hookStore) Read(t *templates.Template, path, text string) error {
 
 func (s *hookStore) missing(a *App, name string, _ []string) error {
 	for _, other := range stores {
-		if !sameTree(s, other) && other.Exists(a.Layout, name) {
-			return fmt.Errorf("%s is a %s, not an %s (`%s %s show %s`)", name, other.Noun(), vocabulary.Noun, product.Command, other.Tree(), name)
+		if other != s && other.Exists(a, name) {
+			return said.Errorf("%s is a %s, not an %s (`%s`)", name, said.NounOf(other.Name()), said.NounOf(""), said.Cmd(other.Name(), "show", name))
 		}
 	}
 	all, _, _ := a.Runnables()
@@ -125,71 +146,7 @@ func (s *hookStore) missing(a *App, name string, _ []string) error {
 		have = append(have, x.Name())
 	}
 	if len(have) == 0 {
-		return fmt.Errorf("no %s %q: there are no %s installed", vocabulary.Noun, name, vocabulary.Tree)
+		return said.Errorf("no %s %q: there are none installed", said.NounOf(""), name)
 	}
-	return fmt.Errorf("no %s %q (have: %s)", vocabulary.Noun, name, strings.Join(have, ", "))
-}
-
-func storeFor(h hooks.Hook) *hookStore {
-	if h.On != nil {
-		return Hooks
-	}
-	return Clocked
-}
-
-func storeNamed(l Layout, name string) *hookStore {
-	if Hooks.Exists(l, name) {
-		return Hooks
-	}
-	return Clocked
-}
-
-func (x *Hook) worded(v *HookView, now time.Time) {
-	w := x.store.storeWords
-	on := ""
-	if v.On != nil {
-		on = v.On.String()
-	}
-	said := w.said(hookWording{program: x.Program() != nil, description: v.Description, schedule: v.ScheduleText, on: on, batch: v.Batch})
-	v.ProblemsTitle, v.AccessTitle, v.FileTitle = w.problemsTitle, said.accessTitle, said.fileTitle
-	v.About, v.FireNote, v.BatchText = said.about, said.fireNote, said.batchText
-	v.ListText = w.listText(v.ScheduleText, v.When)
-	v.ReadOnlyNote = readOnlyNote(x.Name())
-	if x.action.memories() {
-		v.MemoriesText = memoriesText(x.Name())
-	}
-	if w.onEvents {
-		v.TriggerTitle = triggerTitle
-		v.Tag = words.Capitalize(v.Called)
-		v.SampleEvent = sampleEvent(v.On)
-		v.Facts = []Fact{{Label: "Runs", Text: v.When}, {Label: "Last event", Text: lastEvent(v.Dependencies, now)}}
-	} else {
-		v.NextRunText = noNextRun
-		if v.NextRunAt != nil {
-			v.NextRunText = words.When(*v.NextRunAt, now)
-		}
-		v.Facts = []Fact{{Label: "Schedule", Text: v.ListText}, {Label: "Next run", Text: v.NextRunText}}
-		if x.Program() == nil {
-			v.ModelText = cmp.Or(v.AgentModel, v.Model)
-			if v.ModelText == "" {
-				v.ModelText, v.ModelDefault = backendDefault, true
-			}
-		}
-	}
-	wordRows(v.Dependencies, x.Name())
-	for i, ac := range v.Actions {
-		v.Actions[i].Help = w.help(ac.Name, v.Trusted)
-		if ac.Name == "turn-on" && ac.Review {
-			v.Actions[i].Confirm = &Confirm{Title: trustAndTurnOn, Text: said.turnOnNote}
-		}
-	}
-}
-
-func lastEvent(rows []DependencyRow, now time.Time) string {
-	for _, r := range rows {
-		if r.Stream != nil && r.Stream.LastEventAt != nil {
-			return words.When(*r.Stream.LastEventAt, now)
-		}
-	}
-	return noNextRun
+	return said.Errorf("no %s %q (have: %s)", said.NounOf(""), name, strings.Join(have, ", "))
 }

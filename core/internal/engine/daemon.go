@@ -8,6 +8,8 @@ import (
 	"os"
 	"time"
 
+	"github.com/BorysSerbyn/autonomator/core/internal/said"
+
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/clock"
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/dispatch"
 	"github.com/BorysSerbyn/autonomator/core/internal/filelock"
@@ -32,6 +34,7 @@ const (
 var refreshUsage = func(ctx context.Context, a *App) error { _, err := a.Usage(ctx, time.Now()); return err }
 
 func (a *App) Daemon(ctx context.Context) error {
+	keepShipped()
 	ctx, done := daemonContext(ctx, a)
 	defer done()
 	unlock, err := filelock.Lock(a.Layout.DaemonLock(), false)
@@ -156,14 +159,14 @@ func passer(ctx context.Context, reload func() (*App, error), pl *pipeline, remo
 }
 
 func (a *App) tick(ctx context.Context, pl *pipeline, plan func() (*pass, error)) {
-	problem := ""
+	var problem said.Text
 	p, err := plan()
 	if err == nil {
 		err = pl.tick(ctx, p)
 	}
 	if err != nil && ctx.Err() == nil {
 		logf("scheduler: %v", err)
-		problem = err.Error()
+		problem = said.TextOf(err)
 	}
 	a.recordInterrupted(false)
 	if err := runstatus.SetProblem(a.Layout.RunStatus(), problem, time.Now()); err != nil {
@@ -238,7 +241,7 @@ func (a *App) plan(checked gapChecks, now time.Time) (*pass, error) {
 		return nil, err
 	}
 	for _, b := range broken {
-		p.setups[b.Name] = runstatus.Setup{Entry: runstatus.Entry{Name: b.Name, Shown: storeNamed(a.Layout, b.Name).shown, Enabled: true, Problems: []runstatus.Problem{{Text: b.Err.Error()}}}}
+		p.setups[b.Name] = runstatus.Setup{Entry: runstatus.Entry{Name: b.Name, Shown: runstatus.Shown{Section: b.stored.Section}, Enabled: true, Problems: []runstatus.Problem{{Says: said.TextOf(b.Err)}}}}
 	}
 	for _, x := range all {
 		rd := a.Assess(x)
@@ -330,7 +333,9 @@ func stopWaiting(ctx context.Context, a *App, d *dispatch.Dispatcher) {
 				continue
 			}
 			logf("%s: stopped while waiting for its turn", e.Name())
-			recordRun(a, nil, due.Occurrence, stoppedWaiting(due.QueuedAt, "stopped on request ("+product.Command+" stop) while waiting for its turn"), nil)
+			stopped := stoppedWaiting(due.QueuedAt, "")
+			stopped.Reason = said.T("stopped on request (", said.Cmd("stop"), ") while waiting for its turn").String()
+			recordRun(a, nil, due.Occurrence, stopped, nil)
 		}
 	}
 }

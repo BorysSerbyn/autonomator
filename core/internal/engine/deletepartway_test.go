@@ -5,6 +5,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/BorysSerbyn/autonomator/core/internal/edge/store"
 	"github.com/BorysSerbyn/autonomator/core/internal/engine"
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/enginetest"
 )
@@ -24,7 +25,7 @@ func TestDeleteStopsWhereItsTrustCantBeForgotten(t *testing.T) {
 	if err := os.WriteFile(a.Layout.Trust(), []byte("not json"), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	d, err := a.Delete(engine.Clocked, "standup")
+	d, err := a.Delete(store.Writers(), engine.Hooks, "standup")
 	if err == nil || !strings.HasPrefix(err.Error(), "deleted "+d.Path+", but not its trust: ") {
 		t.Fatalf("%+v %v", d, err)
 	}

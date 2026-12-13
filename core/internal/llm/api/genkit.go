@@ -9,7 +9,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/BorysSerbyn/autonomator/core/internal/vocabulary"
+	"github.com/BorysSerbyn/autonomator/core/internal/said"
 
 	"github.com/firebase/genkit/go/ai"
 	"github.com/firebase/genkit/go/core/api"
@@ -56,7 +56,7 @@ func Model(serverURL, model, def string) (string, error) {
 	case model != "" && !prefixed:
 		return model, nil
 	case model == "":
-		return "", fmt.Errorf("the "+vocabulary.ClockNoun+" names no model, and llm.api.model isn't set: `%s settings set llm.api.model <model>`", product.Command)
+		return "", said.Errorf("the prompt names no model, and llm.api.model isn't set: `%s`", said.Cmd("settings", "set", "llm.api.model", "<model>"))
 	}
 	return "", fmt.Errorf("its model %s isn't one %s serves, and llm.api.model isn't set: `%s settings set llm.api.model <model>` "+
 		"(the model it runs there)", model, serverURL, product.Command)
@@ -188,13 +188,13 @@ const (
 	LocalKey         = "local-api-key"
 )
 
-func SetupHints(command, now string) (ask string, commands []string, keyNote string) {
+func SetupHints(command, runs, now string) (ask string, commands []string, keyNote string) {
 	ask = fmt.Sprintf("\nOn api: is the model API %s%s, or which (another URL speaks the OpenAI-compatible protocol: "+
-		"OpenAI's, or a server such as Ollama)? And on a server other than Anthropic's, which model should "+vocabulary.ClockNouns+" run on?", now, Note(now))
+		"OpenAI's, or a server such as Ollama)? And on a server other than Anthropic's, which model should "+runs+" run on?", now, Note(now))
 	return ask, []string{
 		fmt.Sprintf("%s settings set %s <url>   # api only: when the model API isn't %s%s; any other URL speaks the OpenAI-compatible protocol",
 			command, URLSetting, now, Note(now)),
-		fmt.Sprintf("%s settings set %s <model>   # api only: the model "+vocabulary.ClockNouns+" run on, its name there (e.g. qwen3:8b)", command, ModelSetting),
+		fmt.Sprintf("%s settings set %s <model>   # api only: the model %s run on, its name there (e.g. qwen3:8b)", command, ModelSetting, runs),
 	}, "   # api only: its key (Anthropic's and hosted APIs need one; Ollama doesn't)"
 }
 
@@ -246,14 +246,14 @@ func (b *backend) server() (g Genkit, p *llm.Problem, signIn string) {
 	g, err := Load(b.env)
 	switch {
 	case err != nil:
-		return g, &llm.Problem{Text: err.Error()}, ""
+		return g, &llm.Problem{Text: said.T(err.Error())}, ""
 	case Protocol(g.URL) == AnthropicProtocol && g.APIKey == "":
-		return g, &llm.Problem{Text: "no API key is stored for Anthropic's API", Fix: product.Command + " auth login " + APIBackend}, APIBackend
+		return g, &llm.Problem{Text: said.T("no API key is stored for Anthropic's API"), Fix: said.T(said.Cmd("auth", "login", APIBackend))}, APIBackend
 	case Protocol(g.URL) == AnthropicProtocol:
 		return g, nil, ""
 	}
 	if err := g.Server().CheckURL(); err != nil {
-		return g, &llm.Problem{Text: "llm.api.url can't be used: " + err.Error(), Fix: product.Command + " settings set " + URLSetting + " <url>"}, ""
+		return g, &llm.Problem{Text: said.T("llm.api.url can't be used: " + err.Error()), Fix: said.T(said.Cmd("settings", "set", URLSetting, "<url>"))}, ""
 	}
 	return g, nil, ""
 }
@@ -270,7 +270,7 @@ func (b *backend) New() (llm.Runner, error) {
 
 func (*backend) Info() llm.Info {
 	return llm.Info{Settings: []string{URLSetting, ModelSetting}, ModelProviders: []string{llm.AnthropicProvider, llm.OpenAIProvider},
-		DefaultModel: "llm.api.model, which also runs every model not named for llm.api.url's protocol; else the " + vocabulary.ClockNoun + "'s own"}
+		DefaultModel: "llm.api.model, which also runs every model not named for llm.api.url's protocol; else the prompt's own"}
 }
 
 func (b *backend) AgentModel(model string) (string, error) {
@@ -281,11 +281,11 @@ func (b *backend) AgentModel(model string) (string, error) {
 	return Model(g.URL, model, g.Model)
 }
 
-func (b *backend) Ready() (string, string) {
+func (b *backend) Ready() (said.Text, string) {
 	if _, p, signIn := b.server(); p != nil {
 		return p.Text, signIn
 	}
-	return "", ""
+	return said.Text{}, ""
 }
 
 func (b *backend) ModelProblem(model string) *llm.Problem {
@@ -297,7 +297,7 @@ func (b *backend) ModelProblem(model string) *llm.Problem {
 		return p
 	}
 	if _, err := Model(g.URL, model, g.Model); err != nil {
-		return &llm.Problem{Text: err.Error(), Fix: product.Command + " settings set " + ModelSetting + " <model>"}
+		return &llm.Problem{Text: said.T(err.Error()), Fix: said.T(said.Cmd("settings", "set", ModelSetting, "<model>"))}
 	}
 	return nil
 }
@@ -312,7 +312,7 @@ func (b *backend) ReachModel(ctx context.Context, model string) *llm.Problem {
 		return nil
 	}
 	if err := g.Server().Probe(ctx, id); err != nil {
-		return &llm.Problem{Text: "it runs on " + id + ", but " + err.Error()}
+		return &llm.Problem{Text: said.T("it runs on " + id + ", but " + err.Error())}
 	}
 	return nil
 }

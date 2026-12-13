@@ -182,8 +182,8 @@ func (u *undeclared) keep(ev occurrence.Observed) bool {
 			u.logged = map[string]bool{}
 		}
 		u.logged[ev.Type] = true
-		fmt.Fprintf(u.log, "dropped its %s events: %s doesn't declare that type (it declares %s)\n",
-			ev.Type, DescriptionFile, strings.Join(u.stream.Types(), ", "))
+		fmt.Fprintf(u.log, "dropped its %s events: its description file doesn't declare that type (it declares %s)\n",
+			ev.Type, strings.Join(u.stream.Types(), ", "))
 	}
 	return false
 }

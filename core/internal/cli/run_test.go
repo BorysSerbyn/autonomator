@@ -17,6 +17,7 @@ import (
 
 	sdk "github.com/modelcontextprotocol/go-sdk/mcp"
 
+	"github.com/BorysSerbyn/autonomator/core/internal/edge/views"
 	"github.com/BorysSerbyn/autonomator/core/internal/engine"
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/enginetest"
 	"github.com/BorysSerbyn/autonomator/core/internal/history"
@@ -32,10 +33,10 @@ func TestSetupSteps(t *testing.T) {
 	connectClaude(t)
 	a := enginetest.Fixture(t, map[string]string{"old": "queue"}, nil)
 	cfg := a.Layout.Config()
-	steps := func() (engine.SetupOutput, map[string]engine.SetupStep) {
+	steps := func() (views.SetupOutput, map[string]views.SetupStep) {
 		t.Helper()
-		got := cliJSON[engine.SetupOutput](t, cfg, "setup")
-		m := map[string]engine.SetupStep{}
+		got := cliJSON[views.SetupOutput](t, cfg, "setup")
+		m := map[string]views.SetupStep{}
 		for _, s := range got.Steps {
 			m[s.Step+" "+s.Subject] = s
 		}
@@ -150,7 +151,7 @@ func TestPlanUsageFallback(t *testing.T) {
 	if _, err := a.Usage(context.Background(), time.Now()); err != nil {
 		t.Fatal(err)
 	}
-	step := func() engine.SetupStep { return setupStep(t, cfg, engine.StepUsage, "") }
+	step := func() views.SetupStep { return setupStep(t, cfg, engine.StepUsage, "") }
 	if s := step(); s.Step == "" || s.Done {
 		t.Fatalf("no unfinished plan usage step: %+v", s)
 	}

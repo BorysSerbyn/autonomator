@@ -8,7 +8,10 @@ import (
 	"strings"
 	"text/tabwriter"
 
-	"github.com/BorysSerbyn/autonomator/core/internal/vocabulary"
+	"github.com/BorysSerbyn/autonomator/core/internal/edge"
+	"github.com/BorysSerbyn/autonomator/core/internal/edge/store"
+	"github.com/BorysSerbyn/autonomator/core/internal/edge/views"
+	"github.com/BorysSerbyn/autonomator/core/internal/said"
 
 	"github.com/spf13/cobra"
 
@@ -28,7 +31,7 @@ type InstallOutput struct {
 func newTemplatesCmd() *cobra.Command {
 	cmd := &cobra.Command{
 		Use:   "templates",
-		Short: "Templates shipped with the app (" + vocabulary.ClockNouns + ", streams, apps), to install as your own (as is, or to adapt)",
+		Short: "Templates shipped with the app (" + edge.ClockNouns + ", streams, apps), to install as your own (as is, or to adapt)",
 	}
 	cmd.AddCommand(newTemplatesListCmd(), newTemplatesInstallCmd(), newTemplatesOutdatedCmd(), newTemplatesOverrideCmd(), newTemplatesSkipCmd())
 	return cmd
@@ -39,17 +42,18 @@ func newTemplatesListCmd() *cobra.Command {
 	cmd := &cobra.Command{
 		Use:         "list",
 		Annotations: readOnly(),
-		Short:       "List templates for this OS (--all for every OS); a " + vocabulary.ClockNoun + " on events comes with its stream, as one",
-		Long: "Lists the templates to install. A template of a " + vocabulary.ClockNoun + " on events and the stream template it listens to " +
-			"are one entry, the " + vocabulary.ClockNoun + "'s: with lists the templates it brings, installed with it while they aren't (a stream's " +
-			"parameters are among the " + vocabulary.ClockNoun + "'s while it isn't installed, and it isn't listed on its own; an app it needs is " +
+		Short:       "List templates for this OS (--all for every OS); a " + edge.ClockNoun + " on events comes with its stream, as one",
+		Long: "Lists the templates to install. A template of a " + edge.ClockNoun + " on events and the stream template it listens to " +
+			"are one entry, the " + edge.ClockNoun + "'s: with lists the templates it brings, installed with it while they aren't (a stream's " +
+			"parameters are among the " + edge.ClockNoun + "'s while it isn't installed, and it isn't listed on its own; an app it needs is " +
 			"listed on its own too); `templates install <stream>` still installs a stream alone.",
 		Args: cobra.NoArgs,
 		RunE: withApp(func(cmd *cobra.Command, a *engine.App, _ []string) error {
-			rows, err := a.Templates(all)
+			facts, err := a.Templates(all)
 			if err != nil {
 				return err
 			}
+			rows := views.Templates(facts)
 			warnTemplates(cmd)
 			if wantsJSON(cmd) {
 				return writeJSON(cmd.OutOrStdout(), rows)
@@ -102,7 +106,7 @@ func newTemplatesListCmd() *cobra.Command {
 		}),
 	}
 	cmd.Flags().BoolVar(&all, "all", false, "include templates for other operating systems")
-	jsonFlag(cmd.Flags(), []engine.TemplateInfo{})
+	jsonFlag(cmd.Flags(), []views.TemplateInfo{})
 	return cmd
 }
 
@@ -111,13 +115,13 @@ func newTemplatesInstallCmd() *cobra.Command {
 	var sets []string
 	cmd := &cobra.Command{
 		Use:   "install <template>",
-		Short: "Install a template: a " + vocabulary.ClockNoun + ", a stream or an app; it starts off and untrusted",
-		Long: "A " + vocabulary.ClockNoun + " template is copied into the " + vocabulary.ClockNouns + " folder (never over an existing " + vocabulary.ClockNoun + "), its " +
-			"parameter values stored as " + vocabulary.ClockNouns + ".<name>.params.<param> settings. A " + vocabulary.ClockNoun + ", stream or app template folder is " +
-			"added as `" + vocabulary.Tree + " create` or `streams add` would add it, its parameter values " +
+		Short: "Install a template: a " + edge.ClockNoun + ", a stream or an app; it starts off and untrusted",
+		Long: "A " + edge.ClockNoun + " template is copied into the " + edge.ClockNouns + " folder (never over an existing " + edge.ClockNoun + "), its " +
+			"parameter values stored as " + edge.ClockNouns + ".<name>.params.<param> settings. A " + edge.ClockNoun + ", stream or app template folder is " +
+			"added as `" + edge.Tree + " create` or `streams add` would add it, its parameter values " +
 			"filled into its description file, and its executable built first when it ships as source (the build's " +
-			"toolchain must be installed). The stream of a " + vocabulary.ClockNoun + " on events is installed with it from its template when it isn't there. " +
-			"Each starts off and untrusted (turn it on with `" + vocabulary.Tree + " trust <name> --resume`). " +
+			"toolchain must be installed). The stream of a " + edge.ClockNoun + " on events is installed with it from its template when it isn't there. " +
+			"Each starts off and untrusted (turn it on with `" + edge.Tree + " trust <name> --resume`). " +
 			"Values come from --set, then the template's defaults; required ones without a value are asked for (or an " +
 			"error, without a terminal).",
 		Example: "  " + product.Command + " templates install projects/acme/standup\n" +
@@ -135,7 +139,7 @@ func newTemplatesInstallCmd() *cobra.Command {
 			return installTemplate(cmd, a, plan, values)
 		}),
 	}
-	cmd.Flags().StringVar(&as, "as", "", vocabulary.ClockNoun+" name (default: the template's name)")
+	cmd.Flags().StringVar(&as, "as", "", edge.ClockNoun+" name (default: the template's name)")
 	cmd.Flags().StringArrayVar(&sets, "set", nil, "a parameter value, param=value (repeatable)")
 	jsonFlag(cmd.Flags(), InstallOutput{})
 	return cmd
@@ -203,11 +207,11 @@ func installTemplate(cmd *cobra.Command, a *engine.App, plan engine.TemplatePlan
 	if t.Build != nil && !wantsJSON(cmd) {
 		fmt.Fprintf(cmd.ErrOrStderr(), "Building %s (%s)…\n", t.ID, strings.Join(t.Build.Command, " "))
 	}
-	added, warning, err := a.InstallTemplate(cmd.Context(), plan, values, cmd.ErrOrStderr())
+	added, warning, err := a.InstallTemplate(cmd.Context(), store.Writers(), plan, values, cmd.ErrOrStderr())
 	if err != nil {
 		return err
 	}
-	warn(cmd, warning)
+	warn(cmd, said.T(warning))
 	last := added[len(added)-1]
 	out := InstallOutput{Template: t.ID, Kind: t.Kind, Hook: last.Name, Path: last.Path, Also: added[:len(added)-1]}
 	if wantsJSON(cmd) {
@@ -218,13 +222,13 @@ func installTemplate(cmd *cobra.Command, a *engine.App, plan engine.TemplatePlan
 		fmt.Fprintf(w, "%s: %s\n", t.ID, t.Description)
 	}
 	for _, x := range added {
-		fmt.Fprintln(w, x.Text)
+		fmt.Fprintln(w, views.Say(x.Text))
 	}
 	return nil
 }
 
 func warnTemplates(cmd *cobra.Command) {
 	for _, err := range engine.TemplateProblems() {
-		fmt.Fprintf(cmd.ErrOrStderr(), "warning: skipping %v\n", err)
+		fmt.Fprintf(cmd.ErrOrStderr(), "warning: skipping %v\n", views.Worded(err))
 	}
 }

@@ -3,9 +3,13 @@ package contract
 import (
 	"reflect"
 
-	"github.com/BorysSerbyn/autonomator/core/internal/vocabulary"
+	"github.com/BorysSerbyn/autonomator/core/internal/said"
+
+	"github.com/BorysSerbyn/autonomator/core/internal/edge"
+	"github.com/BorysSerbyn/autonomator/core/internal/edge/views"
 
 	"github.com/BorysSerbyn/autonomator/core/internal/cli"
+	"github.com/BorysSerbyn/autonomator/core/internal/edge/schedule"
 	"github.com/BorysSerbyn/autonomator/core/internal/engine"
 	"github.com/BorysSerbyn/autonomator/core/internal/history"
 	"github.com/BorysSerbyn/autonomator/core/internal/hooks"
@@ -20,7 +24,6 @@ import (
 	"github.com/BorysSerbyn/autonomator/core/internal/prompts"
 	"github.com/BorysSerbyn/autonomator/core/internal/remote"
 	"github.com/BorysSerbyn/autonomator/core/internal/runstatus"
-	"github.com/BorysSerbyn/autonomator/core/internal/schedule"
 	"github.com/BorysSerbyn/autonomator/core/internal/settings"
 	"github.com/BorysSerbyn/autonomator/core/internal/templates"
 	"github.com/BorysSerbyn/autonomator/core/internal/trust"
@@ -29,8 +32,8 @@ import (
 
 var typeDescriptions = map[reflect.Type]string{
 	reflect.TypeFor[cli.AckOutput]():                    "AckOutput is `notifications ack --json`: the notifications acknowledged (none for ones acknowledged already).",
-	reflect.TypeFor[cli.CatchUpOutput]():                "CatchUpOutput is the output of `" + vocabulary.Tree + " catch-up --json` and `" + vocabulary.Tree + " backfill --json`.",
-	reflect.TypeFor[cli.Dismissed]():                    "Dismissed is the output of `" + vocabulary.Tree + " dismiss --json`.",
+	reflect.TypeFor[cli.CatchUpOutput]():                "CatchUpOutput is the output of `" + edge.Tree + " catch-up --json` and `" + edge.Tree + " backfill --json`.",
+	reflect.TypeFor[cli.Dismissed]():                    "Dismissed is the output of `" + edge.Tree + " dismiss --json`.",
 	reflect.TypeFor[cli.ErrorOutput]():                  "ErrorOutput is what a command given --json prints on stdout when it fails (the error line still goes to stderr, for people).",
 	reflect.TypeFor[cli.GuideOutput]():                  "GuideOutput is `guide --json`: the topics (no topic given), or one topic.",
 	reflect.TypeFor[cli.GuideSection]():                 "GuideSection is one section of a topic.",
@@ -45,52 +48,52 @@ var typeDescriptions = map[reflect.Type]string{
 	reflect.TypeFor[cli.PathsOutput]():                  "PathsOutput is `paths --json`: where the app keeps its files.",
 	reflect.TypeFor[cli.PluginChange]():                 "PluginChange is the output of `plugins add/remove --json`.",
 	reflect.TypeFor[cli.PluginCheck]():                  "PluginCheck is one row of `plugins check --json`.",
-	reflect.TypeFor[cli.Change]():                       "Change is the output of what adds, changes or deletes an " + vocabulary.Noun + ", stream or app (`" + vocabulary.Tree + " create/update/delete/pause/resume`, `streams add/update/delete/pause/resume`, `apps add/update/delete`, with --json).",
-	reflect.TypeFor[engine.Action]():                    "Action is something that can be done to a " + vocabulary.ClockNoun + ", " + vocabulary.EventNoun + " or stream now, with the command that does it.",
-	reflect.TypeFor[cli.RunOutput]():                    "RunOutput is `run --json` or `" + vocabulary.Tree + " fire --json`: how the run went.",
+	reflect.TypeFor[cli.Change]():                       "Change is the output of what adds, changes or deletes an " + edge.Noun + ", stream or app (`" + edge.Tree + " create/update/delete/pause/resume`, `streams add/update/delete/pause/resume`, `apps add/update/delete`, with --json).",
+	reflect.TypeFor[views.Action]():                     "Action is something that can be done to a " + edge.ClockNoun + ", " + edge.EventNoun + " or stream now, with the command that does it.",
+	reflect.TypeFor[cli.RunOutput]():                    "RunOutput is `run --json` or `" + edge.Tree + " fire --json`: how the run went.",
 	reflect.TypeFor[cli.SkipOutput]():                   "SkipOutput is `templates skip --json`.",
-	reflect.TypeFor[cli.StartOutput]():                  "StartOutput is a run started in the background: `start --json` gives it, and `" + vocabulary.Tree + " fire --detach --json` as RunOutput.started.",
+	reflect.TypeFor[cli.StartOutput]():                  "StartOutput is a run started in the background: `start --json` gives it, and `" + edge.Tree + " fire --detach --json` as RunOutput.started.",
 	reflect.TypeFor[cli.StopOutput]():                   "StopOutput is `stop --json`: how the stopped run ended.",
 	reflect.TypeFor[cli.VersionOutput]():                "VersionOutput is `version --json`.",
-	reflect.TypeFor[engine.ExternalAppScript]():         "ExternalAppScript is an app's start or stop script, by its checksum.",
+	reflect.TypeFor[views.ExternalAppScript]():          "ExternalAppScript is an app's start or stop script, by its checksum.",
 	reflect.TypeFor[engine.Added]():                     "Added is one thing installing a template added.",
 	reflect.TypeFor[engine.ClickOutput]():               "ClickOutput is `notifications open --json`: what clicking a notification shows.",
-	reflect.TypeFor[engine.AppView]():                   "AppView is an app: its scripts, whether it's running and trusted, what keeps it from opening, and what needs or holds it.",
-	reflect.TypeFor[engine.StreamView]():                "StreamView is a stream: what it runs, its trust, the " + vocabulary.EventNouns + " listening, and how it last went.",
-	reflect.TypeFor[engine.HookView]():                  "HookView is a " + vocabulary.ClockNoun + " or a " + vocabulary.EventNoun + ": its file, what sets it off, its settings, trust, what it depends on, and how it last went; a trust review adds what trusting it approves.",
+	reflect.TypeFor[views.AppView]():                    "AppView is an app: its scripts, whether it's running and trusted, what keeps it from opening, and what needs or holds it.",
+	reflect.TypeFor[views.StreamView]():                 "StreamView is a stream: what it runs, its trust, the " + edge.EventNouns + " listening, and how it last went.",
+	reflect.TypeFor[views.HookView]():                   "HookView is a " + edge.ClockNoun + " or a " + edge.EventNoun + ": its file, what sets it off, its settings, trust, what it depends on, and how it last went; a trust review adds what trusting it approves.",
 	reflect.TypeFor[engine.CompactOutput]():             "CompactOutput is `memory compact --json`.",
-	reflect.TypeFor[engine.DoctorOutput]():              "DoctorOutput is `doctor --json`.",
-	reflect.TypeFor[engine.Finding]():                   "Finding is one problem doctor found, with what fixes it: the problem, and what it's about.",
+	reflect.TypeFor[views.DoctorOutput]():               "DoctorOutput is `doctor --json`.",
+	reflect.TypeFor[views.Finding]():                    "Finding is one problem doctor found, with what fixes it: the problem, and what it's about.",
 	reflect.TypeFor[engine.LogFile]():                   "LogFile is one file in a logs zip.",
-	reflect.TypeFor[engine.LogsOutput]():                "LogsOutput is `" + vocabulary.Tree + " logs --json`: the zip of an " + vocabulary.Noun + "'s recent logs, and what's in it, to show before it's shared.",
+	reflect.TypeFor[engine.LogsOutput]():                "LogsOutput is `" + edge.Tree + " logs --json`: the zip of an " + edge.Noun + "'s recent logs, and what's in it, to show before it's shared.",
 	reflect.TypeFor[engine.Overridden]():                "Overridden is one install a template update replaced.",
-	reflect.TypeFor[engine.PluginView]():                "PluginView is a plugin (an MCP server): where it runs, what it depends on, and what depends on it.",
-	reflect.TypeFor[engine.DependencyRow]():             "DependencyRow is one thing something depends on: the thing's own view (exactly one of app, permission, signIn, stream, plugin), what declares it, and whether it's needed off.",
-	reflect.TypeFor[engine.DependentRow]():              "DependentRow is one " + vocabulary.ClockNoun + " or stream that depends on a thing, and whether it holds it off.",
-	reflect.TypeFor[engine.PermissionView]():            "PermissionView is a permission: what the scheduler last found, how it's granted, and what needs it.",
-	reflect.TypeFor[engine.PermissionReport]():          "PermissionReport is what's needed, by what, and what the scheduler last found (`permissions list`).",
-	reflect.TypeFor[engine.PermissionRequest]():         "PermissionRequest is how asking the OS for a permission went (`permissions request`).",
-	reflect.TypeFor[engine.ProgramView]():               "ProgramView is a program: the copy of its executable the app runs, and what its description file declares.",
-	reflect.TypeFor[engine.ProgramSecretView]():         "ProgramSecretView is a secret a program declares, and whether it's stored (`auth login <program>` stores it).",
+	reflect.TypeFor[views.PluginView]():                 "PluginView is a plugin (an MCP server): where it runs, what it depends on, and what depends on it.",
+	reflect.TypeFor[views.DependencyRow]():              "DependencyRow is one thing something depends on: the thing's own view (exactly one of app, permission, signIn, stream, plugin), what declares it, and whether it's needed off.",
+	reflect.TypeFor[views.DependentRow]():               "DependentRow is one " + edge.ClockNoun + " or stream that depends on a thing, and whether it holds it off.",
+	reflect.TypeFor[views.PermissionView]():             "PermissionView is a permission: what the scheduler last found, how it's granted, and what needs it.",
+	reflect.TypeFor[views.PermissionReport]():           "PermissionReport is what's needed, by what, and what the scheduler last found (`permissions list`).",
+	reflect.TypeFor[views.PermissionRequest]():          "PermissionRequest is how asking the OS for a permission went (`permissions request`).",
+	reflect.TypeFor[views.ProgramView]():                "ProgramView is a program: the copy of its executable the app runs, and what its description file declares.",
+	reflect.TypeFor[views.ProgramSecretView]():          "ProgramSecretView is a secret a program declares, and whether it's stored (`auth login <program>` stores it).",
 	reflect.TypeFor[engine.RemoteAdded]():               "RemoteAdded is a remote just added, and the options that limit a key to its sessions.",
 	reflect.TypeFor[engine.RemotesCheck]():              "RemotesCheck is each remote as it answered now, and what keeps the scheduler's ssh from the SSH agent.",
-	reflect.TypeFor[engine.ReportOutput]():              "ReportOutput is `" + vocabulary.ClockNouns + " report --json`: the bug report's new-issue page, filled in, and the logs to attach to it.",
-	reflect.TypeFor[engine.SetupOutput]():               "SetupOutput is `setup --json`: every step, in order of kind (templates, backend, plan usage, Claude Code's MCP connection, " + vocabulary.ClockNouns + " to fix, what they depend on (apps, permissions, sign-ins), " + vocabulary.ClockNouns + " to turn on).",
-	reflect.TypeFor[engine.SetupStep]():                 "SetupStep is one thing first-run setup covers.",
-	reflect.TypeFor[engine.SignInView]():                "SignInView is a sign-in (one row of `auth status --json`): whether it's signed in, the command that signs in, and what needs it.",
+	reflect.TypeFor[engine.ReportOutput]():              "ReportOutput is `" + edge.ClockNouns + " report --json`: the bug report's new-issue page, filled in, and the logs to attach to it.",
+	reflect.TypeFor[views.SetupOutput]():                "SetupOutput is `setup --json`: every step, in order of kind (templates, backend, plan usage, Claude Code's MCP connection, " + edge.ClockNouns + " to fix, what they depend on (apps, permissions, sign-ins), " + edge.ClockNouns + " to turn on).",
+	reflect.TypeFor[views.SetupStep]():                  "SetupStep is one thing first-run setup covers.",
+	reflect.TypeFor[views.SignInView]():                 "SignInView is a sign-in (one row of `auth status --json`): whether it's signed in, the command that signs in, and what needs it.",
 	reflect.TypeFor[engine.StatusLineOutput]():          "StatusLineOutput is `usage statusline install|uninstall --json`.",
-	reflect.TypeFor[engine.StreamEvent]():               "StreamEvent is an event a stream declares, with the " + vocabulary.ClockNouns + " that act on it.",
-	reflect.TypeFor[engine.TemplateInfo]():              "TemplateInfo is one row of `templates list --json`.",
+	reflect.TypeFor[views.StreamEvent]():                "StreamEvent is an event a stream declares, with the " + edge.ClockNouns + " that act on it.",
+	reflect.TypeFor[views.TemplateInfo]():               "TemplateInfo is one row of `templates list --json`.",
 	reflect.TypeFor[engine.TemplateUpdate]():            "TemplateUpdate is one install whose template changed: one row of `templates outdated --json`.",
 	reflect.TypeFor[engine.UpdateOutput]():              "UpdateOutput is `update --json`.",
 	reflect.TypeFor[engine.UpdateProgress]():            "UpdateProgress is `update progress --json`: the latest update, as it goes.",
-	reflect.TypeFor[engine.UpdateStatus]():              "UpdateStatus is where updates stand (`update status --json`), from what the app already knows: nothing is asked of GitHub.",
+	reflect.TypeFor[views.UpdateStatus]():               "UpdateStatus is where updates stand (`update status --json`), from what the app already knows: nothing is asked of GitHub.",
 	reflect.TypeFor[history.Entry]():                    "Entry is one run's record.",
 	reflect.TypeFor[history.RunsPage]():                 "RunsPage is a page of runs, newest first; Next is the run to continue before, when there are More.",
 	reflect.TypeFor[history.Summary]():                  "Summary is an entry without the agent result, for listings.",
-	reflect.TypeFor[hooks.On]():                         "On is what a " + vocabulary.EventNoun + " listens for: a stream's events, of one type or (no type) every type.",
+	reflect.TypeFor[hooks.On]():                         "On is what a " + edge.EventNoun + " listens for: a stream's events, of one type or (no type) every type.",
 	reflect.TypeFor[llm.Call]():                         "Call is one tool call a run made.",
-	reflect.TypeFor[mcp.Tool]():                         "Tool is an MCP server's tool: one row of `mcp tools --json`, of a plugin's trial, and of a " + vocabulary.ClockNoun + "'s checked allowlist.",
+	reflect.TypeFor[mcp.Tool]():                         "Tool is an MCP server's tool: one row of `mcp tools --json`, of a plugin's trial, and of a " + edge.ClockNoun + "'s checked allowlist.",
 	reflect.TypeFor[llm.Result]():                       "Result of a run.",
 	reflect.TypeFor[llm.Write]():                        "Write is a side-effecting tool call (intercepted in dry-run).",
 	reflect.TypeFor[loginitems.LoginItem]():             "LoginItem is one thing that starts at login.",
@@ -107,16 +110,17 @@ var typeDescriptions = map[reflect.Type]string{
 	reflect.TypeFor[remote.Message]():                   "Message is what serve sends: Type says which of its fields is set.",
 	reflect.TypeFor[remote.Request]():                   "Request is a CLI command for serve to run.",
 	reflect.TypeFor[remote.Response]():                  "Response answers the request with the same ID.",
-	reflect.TypeFor[prompts.Param]():                    "Param is one " + vocabulary.ClockNoun + " parameter.",
+	reflect.TypeFor[prompts.Param]():                    "Param is one " + edge.ClockNoun + " parameter.",
 	reflect.TypeFor[runstatus.CatchingUp]():             "CatchingUp is a catch-up under way: of the gaps it took, how many were caught up (Done), failed (Failed) and are still to run (Left).",
-	reflect.TypeFor[runstatus.Gap]():                    "Gap is an occurrence of a " + vocabulary.ClockNoun + " whose runs stand alone that no run succeeded at and I didn't dismiss.",
+	reflect.TypeFor[runstatus.Gap]():                    "Gap is an occurrence of a " + edge.ClockNoun + " whose runs stand alone that no run succeeded at and I didn't dismiss.",
 	reflect.TypeFor[runstatus.Target]():                 "Target is where choosing something leads (a reason, a notification): its action, worked out by the core, and what it's about.",
+	reflect.TypeFor[said.Text]():                        "Said is a sentence as a value: its kind, what it's about (Args) and the sentences it holds (Of); the edge words it.",
 	reflect.TypeFor[runstatus.Problem]():                "Problem is one thing wrong, as a value: what, its fix, and whether it's its own trust or its stream's.",
-	reflect.TypeFor[engine.Confirm]():                   "Confirm is what to ask before taking an action.",
-	reflect.TypeFor[engine.SetupGroup]():                "SetupGroup is a group setup's steps are shown in, with its progress.",
+	reflect.TypeFor[views.Confirm]():                    "Confirm is what to ask before taking an action.",
+	reflect.TypeFor[views.SetupGroup]():                 "SetupGroup is a group setup's steps are shown in, with its progress.",
 	reflect.TypeFor[runstatus.Reason]():                 "Reason is one thing making health error, or (Acknowledge) attention.",
 	reflect.TypeFor[runstatus.Remote]():                 "Remote is another core: how it's reached, and its state as its session last gave it (one row of `remotes list --json`, and of run status's remotes).",
-	reflect.TypeFor[runstatus.Entry]():                  vocabulary.ClockTitle + " is one " + vocabulary.ClockNoun + "'s entry.",
+	reflect.TypeFor[runstatus.Entry]():                  edge.ClockTitle + " is one " + edge.ClockNoun + "'s entry.",
 	reflect.TypeFor[runstatus.Run]():                    "Run is one run as its record has it: the head that history's records and listings, and run status's last run, share.",
 	reflect.TypeFor[runstatus.Status]():                 "Status is the whole record.",
 	reflect.TypeFor[runstatus.Waiting]():                "Waiting is a notification waiting for me to acknowledge it.",
@@ -124,10 +128,10 @@ var typeDescriptions = map[reflect.Type]string{
 	reflect.TypeFor[schedule.Picker]():                  "Picker is a schedule as days of the week and a time of day.",
 	reflect.TypeFor[settings.State]():                   "State is a setting with its effective value.",
 	reflect.TypeFor[templates.Build]():                  "Build is how a template's executable is built from its source when it's installed.",
-	reflect.TypeFor[trust.Surface]():                    "Surface is what a " + vocabulary.ClockNoun + " can reach.",
-	reflect.TypeFor[trust.Trigger]():                    "Trigger is what a " + vocabulary.ClockNoun + " on events was trusted to act on: a stream's events, of one type (empty: every type), one at a time or in batches.",
+	reflect.TypeFor[trust.Surface]():                    "Surface is what a " + edge.ClockNoun + " can reach.",
+	reflect.TypeFor[trust.Trigger]():                    "Trigger is what a " + edge.ClockNoun + " on events was trusted to act on: a stream's events, of one type (empty: every type), one at a time or in batches.",
 	reflect.TypeFor[usage.ModelUsage]():                 "ModelUsage is one model's weekly limit.",
-	reflect.TypeFor[usage.Report]():                     "Report is usage against the limit, for the backend in use.",
-	reflect.TypeFor[usage.Window]():                     "Window is usage in one window.",
-	reflect.TypeFor[occurrence.Observed]():              "Event is one thing that happened, as a stream prints it on a line of its own, and as the action of a " + vocabulary.ClockNoun + " on events gets it.",
+	reflect.TypeFor[views.UsageReport]():                "Report is usage against the limit, for the backend in use.",
+	reflect.TypeFor[views.UsageWindow]():                "Window is usage in one window.",
+	reflect.TypeFor[occurrence.Observed]():              "Event is one thing that happened, as a stream prints it on a line of its own, and as the action of a " + edge.ClockNoun + " on events gets it.",
 }

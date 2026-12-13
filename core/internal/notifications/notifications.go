@@ -13,7 +13,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/BorysSerbyn/autonomator/core/internal/vocabulary"
+	"github.com/BorysSerbyn/autonomator/core/internal/said"
 
 	"github.com/BorysSerbyn/autonomator/core/internal/runstatus"
 
@@ -40,19 +40,19 @@ type File struct {
 }
 
 type Notification struct {
-	ID     string    `json:"id"`
-	At     time.Time `json:"at"`
-	Source string    `json:"source" jsonschema:"enum=system,enum=run" desc:"Source is \"system\" (the app's own: something that turned red, an update, setup) or \"run\" (what was asked for in a run:\na plugin's, such as notify_me's, or a program's through $PA_NOTIFY)."`
-	Title  string    `json:"title"`
-	Body   string    `json:"body,omitempty"`
+	ID       string    `json:"id"`
+	At       time.Time `json:"at"`
+	Source   string    `json:"source" jsonschema:"enum=system,enum=run" desc:"Source is \"system\" (the app's own: something that turned red, an update, setup) or \"run\" (what was asked for in a run:\na plugin's, such as notify_me's, or a program's through $PA_NOTIFY)."`
+	Title    string    `json:"title"`
+	Body     string    `json:"body,omitempty"`
+	Says     said.Text `json:"says,omitzero" desc:"Says and BodySays are Title and Body as values (their kind and what\nthey're about), as the core gives them; frontends read Title and Body."`
+	BodySays said.Text `json:"bodySays,omitzero"`
 	runstatus.Target
 	Urgent         bool       `json:"urgent,omitempty" desc:"Urgent breaks through focus modes where the OS allows (macOS\ntime-sensitive, Linux critical urgency)."`
 	DeliveredAt    *time.Time `json:"deliveredAt,omitempty" desc:"DeliveredAt is when a frontend showed it; absent until then."`
 	Acknowledge    bool       "json:\"acknowledge,omitempty\" desc:\"Acknowledge is true when it waits for me to acknowledge it (only source\\nrun may): frontends show it with an Acknowledge action that runs\\n`notifications ack <id>`, and health is attention (unless something\\nmakes it error) until then.\""
 	AcknowledgedAt *time.Time `json:"acknowledgedAt,omitempty" desc:"AcknowledgedAt is when I acknowledged it; absent while it waits."`
 }
-
-func (n Notification) Icon() string { return vocabulary.Icon(n.Section, n.Source == SourceRun) }
 
 func (n Notification) Waiting() bool { return n.Acknowledge && n.AcknowledgedAt == nil }
 
@@ -92,7 +92,7 @@ func (f *File) List(filter Filter, limit int) []ListedNotification {
 		if limit > 0 && len(out) == limit {
 			break
 		}
-		out = append(out, ListedNotification{Notification: n, Icon: n.Icon(), Waiting: n.Waiting()})
+		out = append(out, ListedNotification{Notification: n, Waiting: n.Waiting()})
 	}
 	return out
 }

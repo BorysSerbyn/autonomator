@@ -3,19 +3,16 @@ package engine
 import (
 	"time"
 
-	"github.com/BorysSerbyn/autonomator/core/internal/hooks"
+	"github.com/BorysSerbyn/autonomator/core/internal/userfiles"
 )
 
 func init() {
-	Streams = &streamStore{place{name: "streams", noun: "stream", descFiles: streamFiles, dir: Layout.Streams, required: true}}
-	Apps = &appStore{place{name: "apps", noun: "app", descFiles: appFiles, dir: Layout.Apps}}
-	stores = []Store{Clocked, Hooks, Streams, Apps}
-	installedStores = []Store{Clocked, Hooks, Streams}
-	promptStore = Clocked
-	storeOfHook = func(h hooks.Hook) Store { return storeFor(h) }
-	storeOfName = func(l Layout, name string) Store { return storeNamed(l, name) }
-	automationFiles = Clocked.Files
-	sectionOf = func(l Layout, name string) string { return storeNamed(l, name).shown.Section }
+	Streams = &streamStore{place{name: "streams", noun: "stream", descFiles: func(r userfiles.Readers) []string { return r.StreamFiles }, dir: Layout.Streams, required: true}}
+	Apps = &appStore{place{name: "apps", noun: "app", descFiles: func(r userfiles.Readers) []string { return r.AppFiles }, dir: Layout.Apps}}
+	stores = []Store{Hooks, Streams, Apps}
+	installedStores = []Store{Hooks, Streams}
+	promptStore = Hooks
+	listenersOf = (*App).listeners
 	afterRuns = []afterRun{
 		syncGaps,
 		func(a *App, _ *Hook, _ *RunConfig) { notifyTurnedRed(a, time.Now()) },

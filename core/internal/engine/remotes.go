@@ -12,6 +12,8 @@ import (
 	"strings"
 	"time"
 
+	"github.com/BorysSerbyn/autonomator/core/internal/said"
+
 	"github.com/BorysSerbyn/autonomator/core/internal/config"
 	"github.com/BorysSerbyn/autonomator/core/internal/product"
 	"github.com/BorysSerbyn/autonomator/core/internal/remote"
@@ -44,7 +46,6 @@ func (a *App) Remotes() []runstatus.Remote {
 	for _, name := range a.RemoteNames() {
 		r := a.RemoteCache(name).Remote
 		r.Destination, r.Command = a.Config.Remotes[name].Destination, a.Config.Remotes[name].Command
-		r.StateText = r.Said(time.Now())
 		out = append(out, r)
 	}
 	return out
@@ -191,7 +192,7 @@ func (a *App) checkRemote(ctx context.Context, name string, r config.RemoteCore)
 	return checkedRemote{Remote: info, executable: c.Hello.Executable}
 }
 
-func (a *App) remoteFindings(ctx context.Context, remotes []runstatus.Remote, now time.Time) []Finding {
+func (a *App) remoteFindings(ctx context.Context, remotes []runstatus.Remote) []Finding {
 	var out []Finding
 	for _, r := range remotes {
 		cfg, ok := a.Config.Remotes[r.Name]
@@ -200,15 +201,15 @@ func (a *App) remoteFindings(ctx context.Context, remotes []runstatus.Remote, no
 		}
 		r.Destination = cfg.Destination
 		f := Finding{Area: "remote", Subject: r.Name, Problem: runstatus.Problem{Text: r.Problem}}
-		what, fix := r.Down(now)
+		down := runstatus.RemoteDown(r, time.Now())
 		switch {
-		case what != "":
-			f.Text, f.Fix = what, fix
+		case !down.IsZero():
+			f.Text, f.Says, f.FixSays = "", down, runstatus.RemoteFix(r)
 			if r.Problem != "" {
-				f.Text += ": " + r.Problem
+				f.Says = said.T(down, ": "+r.Problem)
 			}
 			if agent := a.AgentProblem(); agent != "" && r.State == runstatus.RemoteUnreachable {
-				f.Fix = agent + "; " + f.Fix
+				f.FixSays = said.T(agent+"; ", f.FixSays)
 			}
 			out = append(out, f)
 			continue
@@ -222,13 +223,13 @@ func (a *App) remoteFindings(ctx context.Context, remotes []runstatus.Remote, no
 }
 
 func remoteDoctor(ctx context.Context, r runstatus.Remote, cfg config.RemoteCore) []Finding {
-	var theirs DoctorOutput
+	var theirs DoctorFacts
 	res, err := remote.Once(ctx, RemoteTransport(cfg), "doctor", nil)
 	if err != nil || json.Unmarshal(res.Output, &theirs) != nil {
 		theirs.Findings = nil
 		for _, why := range r.Reasons {
 			theirs.Findings = append(theirs.Findings, Finding{Area: "remote", Subject: cmp.Or(why.Hook, why.Stream),
-				Problem: runstatus.Problem{Text: why.Text}, Warning: why.Health != runstatus.HealthError})
+				Problem: runstatus.Problem{Text: why.Text, Says: why.Says}, Warning: why.Health != runstatus.HealthError})
 		}
 	}
 	out := make([]Finding, 0, len(theirs.Findings))
@@ -237,11 +238,11 @@ func remoteDoctor(ctx context.Context, r runstatus.Remote, cfg config.RemoteCore
 		if f.Subject != "" {
 			subject += ":" + remote.Printable(f.Subject)
 		}
-		fix := "on " + r.Name
+		fix := said.T("on " + r.Name)
 		if f.Fix != "" {
-			fix += ": " + remote.Printable(f.Fix)
+			fix = said.T("on " + r.Name + ": " + remote.Printable(f.Fix))
 		}
-		out = append(out, Finding{Area: remote.Printable(f.Area), Subject: subject, Problem: runstatus.Problem{Text: remote.Printable(f.Text), Fix: fix}, Warning: f.Warning})
+		out = append(out, Finding{Area: remote.Printable(f.Area), Subject: subject, Problem: runstatus.Problem{Text: remote.Printable(f.Text), FixSays: fix}, Warning: f.Warning})
 	}
 	return out
 }

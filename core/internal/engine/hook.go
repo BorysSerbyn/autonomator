@@ -2,7 +2,6 @@ package engine
 
 import (
 	"context"
-	"errors"
 	"fmt"
 	"io"
 	"os"
@@ -10,14 +9,12 @@ import (
 	"strings"
 	"time"
 
-	"github.com/BorysSerbyn/autonomator/core/internal/vocabulary"
+	"github.com/BorysSerbyn/autonomator/core/internal/said"
 
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/problem"
 	"github.com/BorysSerbyn/autonomator/core/internal/hooks"
 	"github.com/BorysSerbyn/autonomator/core/internal/llm"
-	"github.com/BorysSerbyn/autonomator/core/internal/mcp"
 	"github.com/BorysSerbyn/autonomator/core/internal/occurrence"
-	"github.com/BorysSerbyn/autonomator/core/internal/product"
 	"github.com/BorysSerbyn/autonomator/core/internal/programs"
 	"github.com/BorysSerbyn/autonomator/core/internal/prompts"
 	"github.com/BorysSerbyn/autonomator/core/internal/runstatus"
@@ -25,6 +22,7 @@ import (
 	"github.com/BorysSerbyn/autonomator/core/internal/streams"
 	"github.com/BorysSerbyn/autonomator/core/internal/sysenv"
 	"github.com/BorysSerbyn/autonomator/core/internal/trust"
+	"github.com/BorysSerbyn/autonomator/core/internal/userfiles"
 )
 
 type action interface {
@@ -42,21 +40,20 @@ type action interface {
 	memories() bool
 	called() string
 	stopGrace() time.Duration
-	describe(a *App, v *HookView)
-	inspect(ctx context.Context, a *App, x *Hook, v *HookView)
+	describe(a *App, v *HookFacts)
+	inspect(ctx context.Context, a *App, x *Hook, v *HookFacts)
 }
 
 var slept = sysenv.Slept
 
 type Hook struct {
 	r       hooks.Hook
-	store   *hookStore
 	trigger trigger
 	action  action
 }
 
-func hookOf(r hooks.Hook, s *hookStore, set *prompts.Set) *Hook {
-	x := &Hook{r: r, store: s, trigger: onSchedule{}}
+func hookOf(r hooks.Hook, set *prompts.Set) *Hook {
+	x := &Hook{r: r, trigger: onSchedule{}}
 	if r.On != nil {
 		x.trigger = &onEvents{name: r.Name, on: *r.On, batch: r.Batch}
 	}
@@ -64,9 +61,9 @@ func hookOf(r hooks.Hook, s *hookStore, set *prompts.Set) *Hook {
 		if set == nil {
 			set = &prompts.Set{Partials: map[string]string{}}
 		}
-		x.action = &promptAction{p: *r.Prompt, set: set, owner: s}
+		x.action = &promptAction{p: *r.Prompt, set: set, stored: r.Stored}
 	} else {
-		x.action = &program{p: *r.Program, owner: s}
+		x.action = &program{p: *r.Program, stored: r.Stored}
 	}
 	return x
 }
@@ -76,7 +73,10 @@ func (x *Hook) Path() string                 { return x.r.Path }
 func (x *Hook) Description() string          { return x.r.Description }
 func (x *Hook) Source() string               { return x.r.Source }
 func (x *Hook) Settings() []settings.Setting { return x.r.Settings(x.key("")) }
-func (x *Hook) Store() Store                 { return x.store }
+func (x *Hook) Store() Store                 { return Hooks }
+func (x *Hook) Section() string              { return x.r.Stored.Section }
+func (x *Hook) secretPrefix() string         { return x.r.Stored.Secret }
+func (x *Hook) dataDir(l Layout) string      { return l.in(x.r.Stored.Data, x.Name()) }
 func (x *Hook) Called() string               { return x.action.called() }
 
 func (x *Hook) secrets() []programs.Secret { return x.action.secrets() }
@@ -85,7 +85,7 @@ func (x *Hook) Prompt() *prompts.Prompt { p, _ := x.action.prompt(); return p }
 
 func (x *Hook) Program() *programs.Program { return x.action.program() }
 
-func (x *Hook) key(field string) string { return x.store.Key(x.Name(), field) }
+func (x *Hook) key(field string) string { return settingKey(x.Section(), x.Name(), field) }
 
 func (x *Hook) problems(a *App, action []node) (stopping, failing []problem.Problem) {
 	stopping = x.action.problems(a)
@@ -112,104 +112,29 @@ func (x *Hook) approval(a *App) (trust.Approval, error) {
 
 func (x *Hook) WriteWarning(writes []string) string { return x.trigger.writeWarning(writes) }
 
-type Fact struct {
-	Label string `json:"label"`
-	Text  string `json:"text"`
-}
-
-type HookView struct {
-	runstatus.Entry
-	Remote        string                `json:"remote,omitempty"`
-	RemoteState   runstatus.RemoteState `json:"remoteState,omitempty" jsonschema:"enum=connected,enum=unreachable,enum=incompatible"`
-	Called        string                `json:"called" desc:"Called is what its action is, in a word: prompt or program (for showing;\nwhat it can do is its actions)."`
-	Path          string                `json:"path" desc:"Path is its file in the app's folder: its prompt, or a program's\ndescription file."`
-	Description   string                `json:"description,omitempty" desc:"Description is what its file says it does."`
-	Source        string                `json:"source,omitempty" desc:"Source is its file as written (show)."`
-	On            *hooks.On             `json:"on,omitempty" desc:"On is what it acts on when it runs on events: a stream's events, of one\ntype (or every type), with the type's label as its stream declares it.\nAbsent for one on a schedule (or by hand)."`
-	ProblemsTitle string                `json:"problemsTitle" desc:"ProblemsTitle heads its problems (\"Can't schedule\" on a schedule,\n\"Can't run\" on events)."`
-	ListText      string                `json:"listText" desc:"ListText is what its row in a list says under its name: its schedule\n(\"No schedule\" without one), or its events."`
-	BatchText     string                `json:"batchText,omitempty" desc:"BatchText says, for a prompt on events, how its runs take events (\"One\nrun per event.\")."`
-	About         string                `json:"about" desc:"About says, in its turn-on review, what it is and when it runs (\"Posts\nmy standup. Runs: At 09:20, Monday through Friday.\")."`
-	AccessTitle   string                `json:"accessTitle" desc:"AccessTitle heads what trusting it approves (\"What it can reach\" for a\nprompt, \"What it runs\" for a program)."`
-	NextRunText   string                `json:"nextRunText,omitempty" desc:"NextRunText says its next run (\"None\" without one), on a schedule."`
-	FileTitle     string                `json:"fileTitle" desc:"FileTitle heads its file's card (\"Prompt file\", \"Program file\")."`
-	Tag           string                `json:"tag,omitempty" desc:"Tag is the word shown beside its name in a list, when one is (\"Prompt\",\n\"Program\")."`
-	Facts         []Fact                `json:"facts,omitempty" desc:"Facts are what its list row and its window say about when it runs, in\norder: its schedule and next run, or what it acts on and its stream's\nlast event."`
-	TriggerTitle  string                `json:"triggerTitle,omitempty" desc:"TriggerTitle heads the card about what sets it off, when its window\nshows one (\"When it runs\", on events)."`
-	MemoriesText  string                `json:"memoriesText,omitempty" desc:"MemoriesText says what its memories are, for a prompt."`
-	ModelText     string                `json:"modelText,omitempty" desc:"ModelText is its Model row, for a prompt on a schedule: its model, or\n\"The backend's default\" (ModelDefault true) without one."`
-	ModelDefault  bool                  `json:"modelDefault,omitempty"`
-	SampleEvent   string                `json:"sampleEvent,omitempty" desc:"SampleEvent is the event JSON to fill in, on events, to fire it with\nby hand."`
-	ReadOnlyNote  string                `json:"readOnlyNote" desc:"ReadOnlyNote says, under its file, that it's the app's copy and how to\nupdate it from a terminal."`
-	FireNote      string                `json:"fireNote,omitempty" desc:"FireNote says, on events, what a dry run with a sample event needs."`
-	When          string                `json:"when" desc:"When says what sets it off, in words: its schedule (\"At 09:20, Monday\nthrough Friday\"), \"By hand\", or its events (\"When End key pressed (from\nkeys)\")."`
-	EachRunText   string                `json:"eachRunText,omitempty" desc:"EachRunText says EachRun in words."`
-	RateText      string                `json:"rateText,omitempty" desc:"RateText says Rate in words."`
-	StalenessText string                `json:"stalenessText,omitempty" desc:"StalenessText says Staleness in words."`
-	WontRun       string                `json:"wontRun,omitempty" desc:"WontRun says, while a permission it needs isn't allowed, that it won't\nrun until it is."`
-	Batch         bool                  `json:"batch,omitempty" desc:"Batch (a prompt's on events) gives one run every event that waited for it."`
-	Tools         []string              `json:"tools"`
-	BuiltinTools  []string              `json:"builtinTools" desc:"BuiltinTools are the agent CLI built-in tools its runs may use."`
-	Plugins       map[string]any        `json:"plugins,omitempty" desc:"Plugins are its settings for the plugins that read them, in a trust review."`
-	Model         string                `json:"model,omitempty" desc:"Model is its model as written in its file (empty: the backend's default)."`
-	Schedule      string                `json:"schedule,omitempty" desc:"Schedule is its cron schedule; absent for one on events or run only by hand."`
-	ScheduleText  string                `json:"scheduleText,omitempty" desc:"ScheduleText is the schedule in plain words (\"At 09:20, Monday through Friday\")."`
-	Staleness     string                `json:"staleness,omitempty"`
-	Timeout       string                `json:"timeout"`
-	Rate          int                   `json:"rate,omitempty" desc:"Rate is how many runs one on events may start in any hour."`
-	EachRun       string                `json:"eachRun,omitempty" jsonschema:"enum=supersedes-previous,enum=stands-alone" desc:"EachRun is how its runs relate: supersedes-previous (a run that works\nmakes earlier failures irrelevant) or stands-alone (each run's result\nis its own: one that didn't succeed is a gap); absent from an older core."`
-	CatchUpWindow string                `json:"catchUpWindow,omitempty" desc:"CatchUpWindow is how far back an occurrence can be a gap (stands-alone only)."`
-	GapList       []runstatus.Gap       `json:"gapList,omitempty" desc:"GapList are its gaps, oldest first (each-run stands-alone, show): each\noccurrence, why it's a gap, and its run."`
-	Effort        string                `json:"effort" desc:"Effort is its effort setting (\"default\" leaves it to the\nbackend); empty for a program."`
-	Folder        string                `json:"folder,omitempty" desc:"Folder is where its runs work (absent: a temporary folder; a\nprogram's data folder); frontends can filter by it."`
-	Session       string                `json:"session" desc:"Session is \"save\" when runs keep their agent CLI session, else\n\"discard\"; empty for a program."`
-	AgentModel    string                `json:"agentModel,omitempty" desc:"AgentModel and AgentEffort are the model and effort as the configured\nbackend's agent CLI takes them (claude --model/--effort; codex --model and\nmodel_reasoning_effort), worked out by the core so frontends never\ntranslate; empty means the CLI's default."`
-	AgentEffort   string                `json:"agentEffort,omitempty"`
-	Trusted       bool                  `json:"trusted" desc:"Trusted is whether it may run for real: what it can reach is what I\ntrusted, and so is each app or stream it depends on; Untrusted says\nwhy not."`
-	Untrusted     string                `json:"untrusted,omitempty"`
-	Changes       []string              `json:"changes,omitempty" desc:"Changes since it was last trusted, in a trust review."`
-	Resumed       bool                  `json:"resumed,omitempty" desc:"Resumed is true when trusting with --resume turned it on."`
-	Actions       Actions               "json:\"actions,omitempty\" desc:\"Actions are what can be done to it now, each with its command: turn-on\\nwhile turning it on has something to do (it, or what it depends on,\\nisn't trusted, or it's off: paused with a schedule), its\\nreview first; pause or resume; run and dry-run (`run --detach`) on a\\nschedule, fire and fire-dry-run (`run`, given --event-json) on events;\\nsign-in for a program's secrets;\\ncatch-up and dismiss for gaps. A remote's are those its core takes\\nfrom here.\""
-	Program       *ProgramView          `json:"program,omitempty" desc:"Program is a program's own: what runs and with what (by checksum)."`
-	CheckedTools  []mcp.Tool            `json:"checkedTools,omitempty" desc:"CheckedTools are its allowlisted tools with the server offering each and\nwhether it's read-only, in a trust review (absent when its servers\ncouldn't be reached)."`
-	ToolsError    string                `json:"toolsError,omitempty" desc:"ToolsError says why its tools couldn't be checked (e.g. a server needs\na sign-in)."`
-	Dependencies  []DependencyRow       `json:"dependencies" desc:"Dependencies are everything it depends on, its own and those of what it\ndepends on (its plugins, its stream), each once, as its graph is walked:\nthe stream it listens to, its plugins, apps, permissions and sign-ins."`
-	Warnings      []string              `json:"warnings,omitempty" desc:"Warnings are what to weigh before trusting it (a prompt on events\nwith write tools acts on outside event data), and what couldn't be worked out."`
-}
-
-func (x *Hook) View(a *App, status *runstatus.Status, now time.Time) HookView {
+func (x *Hook) View(a *App, status *runstatus.Status, now time.Time) HookFacts {
 	return x.view(a, a.Assess(x), status, now)
 }
 
-func (x *Hook) view(a *App, rd Readiness, status *runstatus.Status, now time.Time) HookView {
+func (x *Hook) view(a *App, rd Readiness, status *runstatus.Status, now time.Time) HookFacts {
 	st := x.trigger.standing(a, x, rd, now)
-	v := HookView{Entry: st.entry.After(status.Entry(x.Name()), true, true, now), Called: x.action.called(), Path: x.Path(),
+	v := HookFacts{Entry: st.entry.After(status.Entry(x.Name()), true, true, now), Called: x.action.called(), Path: x.Path(),
 		Description: x.Description(), Tools: []string{}, BuiltinTools: []string{}, Dependencies: a.dependencyRows(rd.all, rd.untrusted)}
 	v.Untrusted = rd.untrustedText()
 	v.Trusted = rd.trusted()
 	c := rd.Config
 	v.Timeout, v.Folder = settings.DurationText(c.Timeout), c.WorkFolder
 	v.EachRun = settings.EachRunSupersedes
-	v.EachRunText = "Replaces the last"
 	if c.StandsAlone {
 		v.EachRun, v.CatchUpWindow = settings.EachRunStandsAlone, settings.DurationText(c.CatchUpWindow)
-		v.EachRunText = "Stands on its own (gaps within " + v.CatchUpWindow + ")"
 	}
 	x.action.describe(a, &v)
 	x.trigger.describe(a, &v, rd, now)
-	if v.Staleness != "" {
-		v.StalenessText = "Runs up to " + v.Staleness + " late"
-	}
-	if v.Rate > 0 {
-		v.RateText = fmt.Sprintf("At most %d runs an hour", v.Rate)
-	}
-	v.WontRun = wontRun(v.Dependencies)
 	v.Actions = x.actions(v, rd, a.needsTurnOn(x, rd))
-	x.worded(&v, now)
 	return v
 }
 
-func (x *Hook) CheckedView(ctx context.Context, a *App, status *runstatus.Status, now time.Time) HookView {
+func (x *Hook) CheckedView(ctx context.Context, a *App, status *runstatus.Status, now time.Time) HookFacts {
 	rd := a.Assess(x)
 	rd.Check(ctx, a, x)
 	v := x.view(a, rd, status, now)
@@ -218,48 +143,48 @@ func (x *Hook) CheckedView(ctx context.Context, a *App, status *runstatus.Status
 }
 
 func (x *Hook) entry(rd Readiness) runstatus.Entry {
-	e := runstatus.Entry{Name: x.Name(), Shown: x.store.shown, Enabled: rd.broken || rd.Config.Enabled, TurnOn: rd.onlyTrust()}
+	e := runstatus.Entry{Name: x.Name(), Shown: runstatus.Shown{Section: x.Section()}, Enabled: rd.broken || rd.Config.Enabled, TurnOn: rd.onlyTrust()}
 	for _, p := range rd.Problems {
 		e.Problems = append(e.Problems, x.problemOf(p))
 	}
 	for _, p := range rd.self {
-		e.Problems = append(e.Problems, runstatus.Problem{Text: p.Text(), Fix: p.Fix, Untrusted: true})
+		e.Problems = append(e.Problems, runstatus.Problem{Says: p.Text(), FixSays: p.Fix, Untrusted: true})
 	}
 	return e
 }
 
 func (x *Hook) problemOf(p problem.Problem) runstatus.Problem {
 	if t := x.trigger.approval(); t != nil && slices.Equal(p.By, []problem.Named{Stream{t.Stream}}) {
-		return runstatus.Problem{Text: t.Stream + " " + p.What, Fix: p.Fix, Stream: t.Stream}
+		return runstatus.Problem{Says: said.T(t.Stream+" ", p.What), FixSays: p.Fix, Stream: t.Stream}
 	}
-	return runstatus.Problem{Text: p.Text(), Fix: p.Fix}
+	return runstatus.Problem{Says: p.Text(), FixSays: p.Fix}
 }
 
-func (x *Hook) actions(v HookView, rd Readiness, turnOn bool) Actions {
-	name, tree := v.Name, vocabulary.Tree
+func (x *Hook) actions(v HookFacts, rd Readiness, turnOn bool) Actions {
+	name, tree := v.Name, Hooks.Name()
 	var as Actions
 	selfTrusted := !rd.broken && len(rd.self) == 0
 	x.trigger.actions(&as, name, selfTrusted, selfTrusted || !rd.broken && !rd.Config.DryRunsNeedTrust)
 	if v.Running || v.CatchingUp != nil || v.LastRun != nil && v.LastRun.Outcome == runstatus.OutcomeQueued {
-		as.add("stop", "stop", name)
+		as.add("stop", "", name)
 	}
 	as.toggle(tree, name, turnOn, v.Enabled, v.Trusted, "--resume")
-	as.add("logs", tree, "logs", name)
-	as.add("report", tree, "report", name)
+	as.add("logs", tree, name)
+	as.add("report", tree, name)
 	if x.action.memories() {
-		as.add("memories", "memory", "list", "--"+vocabulary.ClockNoun, name)
+		as.add("memories", tree, name)
 	}
 	if v.Program != nil && len(v.Program.Secrets) > 0 {
-		as.add("sign-in", "auth", "login", name)
+		as.add("sign-in", "", name)
 	}
 	if v.Gaps > 0 {
 		if v.CatchingUp == nil {
-			as.add("catch-up", tree, "catch-up", name)
+			as.add("catch-up", tree, name)
 		}
-		as.add("dismiss", tree, "dismiss", name)
+		as.add("dismiss", tree, name)
 	}
-	as.add("edit", tree, "update", name)
-	as.deletes(tree, name, deleteText(v.Program != nil))
+	as.add("edit", tree, name)
+	as.add("delete", tree, name)
 	return as
 }
 
@@ -285,7 +210,7 @@ type runContext struct {
 	x            *Hook
 	id           string
 	note         func(func(*runstatus.Run))
-	trustCommand string
+	trustCommand said.Text
 	inherit      []*os.File
 }
 
@@ -297,32 +222,31 @@ type RunResult struct {
 	Line    string
 }
 
-func (a *App) Runnables() ([]*Hook, []Broken, error) { return a.RunnablesIn(Clocked, Hooks) }
-
-func (a *App) RunnablesIn(stores ...Store) ([]*Hook, []Broken, error) {
-	var out []*Hook
-	var broken []Broken
-	for _, s := range stores {
-		installations, b, err := a.installed(s)
-		if err != nil {
-			return nil, nil, err
-		}
-		for _, x := range installations {
-			out = append(out, x.(*Hook))
-		}
-		broken = append(broken, b...)
+func (a *App) Runnables() ([]*Hook, []Broken, error) {
+	installations, broken, err := a.installed(Hooks)
+	if err != nil {
+		return nil, nil, err
 	}
-	slices.SortFunc(out, func(x, y *Hook) int { return strings.Compare(x.Name(), y.Name()) })
-	slices.SortFunc(broken, func(x, y Broken) int { return strings.Compare(x.Name, y.Name) })
+	out := make([]*Hook, len(installations))
+	for i, x := range installations {
+		out[i] = x.(*Hook)
+	}
 	return out, broken, nil
 }
 
-func (a *App) Runnable(name string) (*Hook, error) {
-	return a.RunnableIn(storeNamed(a.Layout, name), name)
+func (a *App) listeners(stream, eventType string) []string {
+	all, _, _ := a.Runnables()
+	var out []string
+	for _, x := range all {
+		if on := x.r.On; on != nil && on.Stream == stream && on.Matches(eventType) {
+			out = append(out, x.Name())
+		}
+	}
+	return out
 }
 
-func (a *App) RunnableIn(s Store, name string) (*Hook, error) {
-	x, err := a.find(s, name)
+func (a *App) Runnable(name string) (*Hook, error) {
+	x, err := a.find(Hooks, name)
 	if err != nil {
 		return nil, err
 	}
@@ -356,26 +280,31 @@ func (a *App) CheckOn(on hooks.On) error {
 	return fmt.Errorf("on.type %s isn't one of the events the stream %s prints: it declares %s", on.Type, on.Stream, declaredText(found))
 }
 
-var ErrFromAFile = errors.New("a program is added from its file's path, in a terminal (`" + product.Command + " " + vocabulary.Tree + " create <name> --from <path>`)")
+func ErrOnEventsFromAFile() error {
+	return said.Errorf("one on a stream's events acts on outside data: it's added and changed from its file's path, in a terminal (`%s`)", said.Cmd(Hooks.Name(), "create", "<name>", "--from", "<path>"))
+}
 
-func (a *App) CreatePrompt(ctx context.Context, name, file, source string, replace, typed bool) (r hooks.Hook, warning string, err error) {
+func ErrFromAFile() error {
+	return said.Errorf("a program is added from its file's path, in a terminal (`%s`)", said.Cmd(Hooks.Name(), "create", "<name>", "--from", "<path>"))
+}
+
+func (a *App) CreatePrompt(ctx context.Context, w userfiles.Writers, name, file, source string, replace, typed bool) (path string, warning said.Text, err error) {
 	if replace {
 		if x, err := a.Runnable(name); err == nil && x.Prompt() == nil {
-			return r, "", fmt.Errorf("%s is a program: it's changed from its file's path, in a terminal (`%s %s update %s --from <path>`)",
-				name, product.Command, vocabulary.Tree, name)
+			return "", warning, said.Errorf("%s is a program: it's changed from its file's path, in a terminal (`%s`)", name, said.Cmd(Hooks.Name(), "update", name, "--from", "<path>"))
 		}
 	}
-	parsed, err := hooks.Parse(name, file, source)
+	parsed, err := read.Hook(name, file, source)
 	if err != nil {
-		return r, "", err
+		return "", warning, err
 	}
 	if parsed.Prompt == nil {
-		return r, "", ErrFromAFile
+		return "", warning, ErrFromAFile()
 	}
 	if typed && (parsed.On != nil || a.onEvents(name)) {
-		return r, "", ErrOnEventsFromAFile
+		return "", warning, ErrOnEventsFromAFile()
 	}
-	return a.writeHook(ctx, name, name+prompts.Ext, []byte(source), replace)
+	return a.writeHook(ctx, w, name, name+prompts.Ext, []byte(source), replace)
 }
 
 func (a *App) onEvents(name string) bool {
@@ -383,48 +312,48 @@ func (a *App) onEvents(name string) bool {
 	return err == nil && x.On() != nil
 }
 
-func (a *App) Add(ctx context.Context, name, from string, replace bool) (r hooks.Hook, warning string, err error) {
+func (a *App) Add(ctx context.Context, w userfiles.Writers, name, from string, replace bool) (path string, warning said.Text, err error) {
 	raw, err := os.ReadFile(from)
 	if err != nil {
-		return r, "", err
+		return "", warning, err
 	}
-	return a.writeHook(ctx, name, from, raw, replace)
+	return a.writeHook(ctx, w, name, from, raw, replace)
 }
 
-func (a *App) writeHook(ctx context.Context, name, from string, raw []byte, replace bool) (r hooks.Hook, warning string, err error) {
-	parsed, err := hooks.Parse(name, from, string(raw))
+func (a *App) writeHook(ctx context.Context, w userfiles.Writers, name, from string, raw []byte, replace bool) (path string, warning said.Text, err error) {
+	parsed, err := read.Hook(name, from, string(raw))
 	if err != nil {
-		return r, "", err
+		return "", warning, err
 	}
 	if p := parsed.Prompt; p != nil {
 		if p := a.NoModel(); p != nil {
-			return r, "", p.Err()
+			return "", warning, p.Err()
 		}
-		if warning, err = a.checkTools(ctx, &promptAction{p: *p, owner: storeFor(parsed)}); err != nil {
-			return r, warning, err
+		if warning, err = a.checkTools(ctx, &promptAction{p: *p, stored: parsed.Stored}); err != nil {
+			return "", warning, err
 		}
 	}
 	if parsed.On != nil {
 		if err := a.CheckOn(*parsed.On); err != nil {
-			return r, warning, err
-		}
-	}
-	s := storeFor(parsed)
-	if replace {
-		if x, err := a.Runnable(name); err == nil && x.store != s {
-			return r, warning, fmt.Errorf("%s is %s, and this is %s: delete it first, then add this", name,
-				x.trigger.called(x.action.called()), s.noun)
+			return "", warning, err
 		}
 	}
 	if p := parsed.Program; p != nil {
-		if err := a.secretNameFree(s, name, p.Secrets); err != nil {
-			return r, warning, err
+		if err := a.secretNameFree(Hooks, name, p.Secrets); err != nil {
+			return "", warning, err
 		}
 	}
-	r, err = add(a, s, name, parsed.Settings(s.Key(name, "")), replace, func() (hooks.Hook, error) {
-		return s.Files(a.Layout).Write(name, from, raw, replace)
+	section := parsed.Stored.Section
+	defs := parsed.Settings(settingKey(section, name, ""))
+	if was := a.SectionOf(name); replace && was != "" && was != section {
+		if err := a.setEnabled(section, name, defs, false); err != nil {
+			return "", warning, err
+		}
+	}
+	path, err = add(a, section, name, defs, replace, func() (string, error) {
+		return w.Hooks.Write(a.Layout.Automations(), name, from, raw, replace)
 	})
-	return r, warning, err
+	return path, warning, err
 }
 
 func declaredText(s streams.Stream) string {

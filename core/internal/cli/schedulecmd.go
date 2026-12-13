@@ -5,12 +5,12 @@ import (
 	"strings"
 	"time"
 
-	"github.com/BorysSerbyn/autonomator/core/internal/vocabulary"
+	"github.com/BorysSerbyn/autonomator/core/internal/edge"
 
 	"github.com/spf13/cobra"
 
+	"github.com/BorysSerbyn/autonomator/core/internal/edge/schedule"
 	"github.com/BorysSerbyn/autonomator/core/internal/product"
-	"github.com/BorysSerbyn/autonomator/core/internal/schedule"
 )
 
 const scheduleNext = 3
@@ -18,8 +18,8 @@ const scheduleNext = 3
 func newScheduleCmd() *cobra.Command {
 	cmd := &cobra.Command{
 		Use:   "schedule",
-		Short: vocabulary.ClockTitle + " schedules in plain words, and a days-and-time picker as cron (for frontends)",
-		Long: "A " + vocabulary.ClockNoun + "'s schedule is a cron expression (" + vocabulary.ClockNouns + ".<name>.schedule). describe says what one means " +
+		Short: edge.ClockTitle + " schedules in plain words, and a days-and-time picker as cron (for frontends)",
+		Long: "A " + edge.ClockNoun + "'s schedule is a cron expression (" + edge.ClockNouns + ".<name>.schedule). describe says what one means " +
 			"and when it next runs, and reads it as days and a time when it is one; build turns days and a time " +
 			"into one. Neither changes anything: set the result with `settings set`.",
 	}

@@ -9,10 +9,11 @@ import (
 	"os"
 	"time"
 
+	"github.com/BorysSerbyn/autonomator/core/internal/said"
+
 	"github.com/BorysSerbyn/autonomator/core/internal/history"
 	"github.com/BorysSerbyn/autonomator/core/internal/mcp"
 	"github.com/BorysSerbyn/autonomator/core/internal/occurrence"
-	"github.com/BorysSerbyn/autonomator/core/internal/product"
 	"github.com/BorysSerbyn/autonomator/core/internal/runstatus"
 	"github.com/BorysSerbyn/autonomator/core/internal/settings"
 	"github.com/BorysSerbyn/autonomator/core/internal/sysenv"
@@ -65,12 +66,12 @@ func (a *App) CheckRun(x *Hook, dryRun bool) error {
 	switch {
 	case err != nil:
 		return err
-	case why == "":
+	case why.IsZero():
 		return nil
 	case dryRun:
-		return fmt.Errorf("%s isn't trusted to run, even as a dry run: %s", x.Name(), why)
+		return said.Errorf("%s isn't trusted to run, even as a dry run: %s", x.Name(), why)
 	}
-	return fmt.Errorf("%s isn't trusted to run for real: %s (a dry run needs no trust)", x.Name(), why)
+	return said.Errorf("%s isn't trusted to run for real: %s (a dry run needs no trust)", x.Name(), why)
 }
 
 const notStartedReason = "not run: the scheduler stopped, or the run was cancelled, before its turn"
@@ -201,7 +202,7 @@ func (r *runRecord) ended(ctx context.Context, started time.Time, res *RunResult
 	switch {
 	case errors.Is(context.Cause(ctx), ErrStopped):
 		err = ErrStopped
-		run.Outcome, run.Reason = runstatus.OutcomeStopped, "stopped on request ("+product.Command+" stop)"
+		run.Outcome, run.Reason = runstatus.OutcomeStopped, said.T("stopped on request (", said.Cmd("stop"), ")").String()
 	case errors.Is(err, context.Canceled), err != nil && ctx.Err() != nil:
 		run.Reason = "interrupted before it finished (the scheduler stopped, or the run was cancelled)"
 	}
@@ -270,11 +271,14 @@ func runOutcome(started, finished time.Time, res *RunResult, runErr error) runst
 	var unmet unmetError
 	switch {
 	case errors.As(runErr, &unmet):
-		run.Outcome, run.Reason = outcomeOf(unmet.Problem), runErr.Error()
+		run.Outcome = outcomeOf(unmet.Problem)
+		run.Reason, run.ReasonSays = said.FromErr(runErr)
 	case errors.Is(runErr, mcp.ErrNeedsReauth):
-		run.Outcome, run.Reason = runstatus.OutcomeNeedsReauth, runErr.Error()
+		run.Outcome = runstatus.OutcomeNeedsReauth
+		run.Reason, run.ReasonSays = said.FromErr(runErr)
 	case runErr != nil:
-		run.Outcome, run.Reason = runstatus.OutcomeFailed, runErr.Error()
+		run.Outcome = runstatus.OutcomeFailed
+		run.Reason, run.ReasonSays = said.FromErr(runErr)
 	case res != nil:
 		run.Reason = res.Note
 	}
@@ -282,7 +286,7 @@ func runOutcome(started, finished time.Time, res *RunResult, runErr error) runst
 }
 
 func writeStatus(a *App, name string, run runstatus.Run) {
-	if err := runstatus.Record(a.Layout.RunStatus(), name, storeNamed(a.Layout, name).shown, run, time.Now()); err != nil {
+	if err := runstatus.Record(a.Layout.RunStatus(), name, runstatus.Shown{Section: a.SectionOf(name)}, run, time.Now()); err != nil {
 		fmt.Fprintln(os.Stderr, "warning: could not record run status:", err)
 	}
 }

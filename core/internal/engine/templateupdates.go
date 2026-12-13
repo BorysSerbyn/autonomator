@@ -2,7 +2,6 @@ package engine
 
 import (
 	"context"
-	"errors"
 	"fmt"
 	"io"
 	"os"
@@ -10,6 +9,10 @@ import (
 	"slices"
 	"sort"
 	"strings"
+	"sync"
+
+	"github.com/BorysSerbyn/autonomator/core/internal/said"
+	"github.com/BorysSerbyn/autonomator/core/internal/userfiles"
 
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/installs"
 	"github.com/BorysSerbyn/autonomator/core/internal/product"
@@ -74,7 +77,7 @@ var forgetInstall = forgetter{forget: func(a *App, d deletion) error {
 
 func (a *App) storeHaving(name string) Store {
 	for _, s := range stores {
-		if s.Exists(a.Layout, name) {
+		if s.Exists(a, name) {
 			return s
 		}
 	}
@@ -86,7 +89,19 @@ func (a *App) installedHash(name string) (string, error) {
 	if s == nil {
 		return "", fmt.Errorf("nothing named %q is installed", name)
 	}
-	return s.hash(a.Layout, name)
+	return s.hash(a, name)
+}
+
+var shippedOnce = struct {
+	sync.Mutex
+	keep bool
+	by   map[string][]templates.Template
+}{by: map[string][]templates.Template{}}
+
+func keepShipped() {
+	shippedOnce.Lock()
+	defer shippedOnce.Unlock()
+	shippedOnce.keep = true
 }
 
 func shipped() ([]templates.Template, error) {
@@ -94,11 +109,20 @@ func shipped() ([]templates.Template, error) {
 	if err != nil {
 		return nil, err
 	}
+	shippedOnce.Lock()
+	defer shippedOnce.Unlock()
+	if list, ok := shippedOnce.by[dir]; ok {
+		return slices.Clone(list), nil
+	}
 	list, err := listTemplates(dir)
 	if err != nil {
 		return nil, err
 	}
-	return slices.DeleteFunc(list, func(t templates.Template) bool { return !t.RunsHere() }), nil
+	list = slices.DeleteFunc(list, func(t templates.Template) bool { return !t.RunsHere() })
+	if shippedOnce.keep {
+		shippedOnce.by[dir] = list
+	}
+	return slices.Clone(list), nil
 }
 
 func (a *App) installRecords(list []templates.Template) (f *installs.File, matched []string, err error) {
@@ -129,7 +153,7 @@ func (a *App) installRecords(list []templates.Template) (f *installs.File, match
 func (a *App) match(name string, cands []templates.Template) (installs.Record, bool) {
 	var same []templates.Template
 	for _, t := range cands {
-		if formStore(t).Exists(a.Layout, name) {
+		if formStore(t).Exists(a, name) {
 			same = append(same, t)
 		}
 	}
@@ -189,7 +213,8 @@ func (a *App) sameAsTemplate(t templates.Template, name, cur string) (bool, erro
 }
 
 func (a *App) sameButVersion(t templates.Template, name string) bool {
-	mine, err := os.ReadFile(automationFiles(a.Layout).Path(name))
+	path := a.pathOf(name)
+	mine, err := os.ReadFile(path)
 	if err != nil {
 		return false
 	}
@@ -206,12 +231,12 @@ func withoutVersion(src string) string {
 func (a *App) paramsSet(name string, t templates.Template) bool {
 	set := 0
 	for _, p := range t.Params {
-		def := p.Setting(storeOfName(a.Layout, name).Key(name, ""))
+		def := p.Setting(settingKey(a.SectionOf(name), name, ""))
 		if s, err := (settings.Store{Path: a.Layout.Config(), Extra: []settings.Setting{def}}).Get(def.Key); err == nil && !s.IsDefault {
 			set++
 		}
 	}
-	prefix := storeOfName(a.Layout, name).Key(name, "params.")
+	prefix := settingKey(a.SectionOf(name), name, "params.")
 	all, err := (settings.Store{Path: a.Layout.Config()}).RawKeys()
 	if err != nil {
 		return false
@@ -264,7 +289,7 @@ func (a *App) TemplateUpdates(all bool) ([]TemplateUpdate, error) {
 	out := []TemplateUpdate{}
 	for name, rec := range f.Installs {
 		t, ok := byID[rec.Template]
-		if !ok || t.Hash == rec.Hash || !formStore(t).Exists(a.Layout, name) {
+		if !ok || t.Hash == rec.Hash || !formStore(t).Exists(a, name) {
 			continue
 		}
 		skipped := rec.Skipped == t.Hash
@@ -285,7 +310,7 @@ func (a *App) TemplateUpdates(all bool) ([]TemplateUpdate, error) {
 			if !ok || !formStore(w).Required() {
 				continue
 			}
-			if rec, ok := f.Installs[w.Name]; ok && rec.Template == id && w.Hash != rec.Hash && formStore(w).Exists(a.Layout, w.Name) {
+			if rec, ok := f.Installs[w.Name]; ok && rec.Template == id && w.Hash != rec.Hash && formStore(w).Exists(a, w.Name) {
 				u.With = append(u.With, w.Name)
 			}
 		}
@@ -305,7 +330,7 @@ func (a *App) blocked(name string, t templates.Template, rec installs.Record, ba
 			continue
 		}
 		if !t.Folder() {
-			def := p.Setting(storeOfName(a.Layout, name).Key(name, ""))
+			def := p.Setting(settingKey(a.SectionOf(name), name, ""))
 			if s, err := (settings.Store{Path: a.Layout.Config(), Extra: []settings.Setting{def}}).Get(def.Key); err == nil && !s.IsDefault {
 				continue
 			}
@@ -367,7 +392,7 @@ func findShipped(list []templates.Template, id string) (templates.Template, erro
 	return templates.Template{}, fmt.Errorf("no template %s", id)
 }
 
-func (a *App) OverrideFromTemplates(ctx context.Context, names []string, log io.Writer) ([]Overridden, error) {
+func (a *App) OverrideFromTemplates(ctx context.Context, w userfiles.Writers, names []string, log io.Writer) ([]Overridden, error) {
 	ups, err := a.TemplateUpdates(true)
 	if err != nil {
 		return nil, err
@@ -405,7 +430,7 @@ func (a *App) OverrideFromTemplates(ctx context.Context, names []string, log io.
 		if err != nil {
 			return done, err
 		}
-		o, err := a.override(ctx, n, t, rec, log)
+		o, err := a.override(ctx, w, n, t, rec, log)
 		if err != nil {
 			return done, fmt.Errorf("overriding %s with %s: %w", n, t.ID, err)
 		}
@@ -414,12 +439,12 @@ func (a *App) OverrideFromTemplates(ctx context.Context, names []string, log io.
 	return done, nil
 }
 
-func (a *App) override(ctx context.Context, name string, t templates.Template, rec installs.Record, log io.Writer) (Overridden, error) {
+func (a *App) override(ctx context.Context, w userfiles.Writers, name string, t templates.Template, rec installs.Record, log io.Writer) (Overridden, error) {
 	trusted, err := a.trustedNow(name)
 	if err != nil {
 		return Overridden{}, err
 	}
-	if err := a.replaceFrom(ctx, name, t, rec, log); err != nil {
+	if err := a.replaceFrom(ctx, w, name, t, rec, log); err != nil {
 		return Overridden{}, err
 	}
 	if trusted {
@@ -438,12 +463,12 @@ func (a *App) override(ctx context.Context, name string, t templates.Template, r
 	return Overridden{Name: name, Kind: t.Kind, Version: t.Version, Trusted: trusted}, nil
 }
 
-func (a *App) replaceFrom(ctx context.Context, name string, t templates.Template, rec installs.Record, log io.Writer) error {
+func (a *App) replaceFrom(ctx context.Context, w userfiles.Writers, name string, t templates.Template, rec installs.Record, log io.Writer) error {
 	defer a.forgetInstalls()
 	if !t.Folder() {
 		src, err := os.ReadFile(t.Path)
 		if err == nil {
-			_, err = automationFiles(a.Layout).Write(name, name+prompts.Ext, src, true)
+			_, err = w.Hooks.Write(a.Layout.Automations(), name, name+prompts.Ext, src, true)
 		}
 		return err
 	}
@@ -454,7 +479,7 @@ func (a *App) replaceFrom(ctx context.Context, name string, t templates.Template
 	defer func() { _ = os.RemoveAll(tmp) }()
 	desc, err := t.Stage(ctx, rec.Values, tmp, log)
 	if err == nil {
-		_, err = formStore(t).add(a, name, desc, true)
+		_, err = formStore(t).add(a, w, name, desc, true)
 	}
 	return err
 }
@@ -465,10 +490,10 @@ func (a *App) trustedNow(name string) (bool, error) {
 		return false, err
 	}
 	why, p := a.notTrusted(x)
-	if why == "" && p != nil {
-		return false, errors.New(p.What)
+	if why.IsZero() && p != nil {
+		return false, &said.Error{Text: p.What}
 	}
-	return why == "", nil
+	return why.IsZero(), nil
 }
 
 func (a *App) trustNow(name string) error {

@@ -10,7 +10,8 @@ import (
 	"strconv"
 	"strings"
 
-	"github.com/BorysSerbyn/autonomator/core/internal/vocabulary"
+	"github.com/BorysSerbyn/autonomator/core/internal/edge"
+	"github.com/BorysSerbyn/autonomator/core/internal/edge/views"
 
 	"github.com/spf13/cobra"
 	"github.com/spf13/pflag"
@@ -22,7 +23,7 @@ import (
 
 const annRemote = "remote"
 
-var namingArgs = []string{"<" + vocabulary.ClockNoun + ">", "[<" + vocabulary.ClockNoun + ">]", "<" + vocabulary.Noun + ">", "[<" + vocabulary.Noun + ">]", "<stream>"}
+var namingArgs = []string{"<" + edge.ClockNoun + ">", "[<" + edge.ClockNoun + ">]", "<" + edge.Noun + ">", "[<" + edge.Noun + ">]", "<stream>"}
 
 var localFlags = []string{"json", "remote", "local"}
 
@@ -227,7 +228,7 @@ func (o origin) Standing(r *runstatus.Entry) {
 	r.Running = r.Running && o.State == runstatus.RemoteConnected
 }
 
-func (o origin) Actions(name string, actions engine.Actions) engine.Actions {
+func (o origin) Actions(name string, actions views.Actions) views.Actions {
 	return o.actions(name, actions)
 }
 
@@ -237,6 +238,8 @@ func qualify(o origin, v any) {
 	switch v := v.(type) {
 	case qualifier:
 		v.qualify(o)
+	case interface{ Qualify(views.Origin) }:
+		v.Qualify(o)
 	case interface{ Qualify(engine.Origin) }:
 		v.Qualify(o)
 	case interface{ Qualify(func(*string)) }:

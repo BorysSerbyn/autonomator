@@ -27,7 +27,6 @@ import (
 	"github.com/BorysSerbyn/autonomator/core/internal/permissions"
 	"github.com/BorysSerbyn/autonomator/core/internal/product"
 	"github.com/BorysSerbyn/autonomator/core/internal/secrets"
-	"github.com/BorysSerbyn/autonomator/core/internal/yamlfile"
 	"github.com/BorysSerbyn/autonomator/core/pluginapi"
 )
 
@@ -42,14 +41,15 @@ type Plugin struct {
 }
 
 type Set struct {
-	List     []Plugin
-	builtin  []pluginapi.Plugin
-	Secrets  secrets.Store
-	Client   *mcp.Client
-	Serve    func(p pluginapi.Plugin, run Run) (*sdk.Server, error)
-	OpenApps func(ctx context.Context, plugin string) error
-	Config   string
-	Dir      string
+	List       []Plugin
+	builtin    []pluginapi.Plugin
+	Secrets    secrets.Store
+	Client     *mcp.Client
+	Serve      func(p pluginapi.Plugin, run Run) (*sdk.Server, error)
+	OpenApps   func(ctx context.Context, plugin string) error
+	Config     string
+	Dir        string
+	ReadFolder func(dir string) (Manifest, error)
 }
 
 func New(cfg config.Config, builtin []pluginapi.Plugin, store secrets.Store, path, dir, lockDir string) (*Set, error) {
@@ -508,36 +508,13 @@ func checkInputSchema(schema any) error {
 	return nil
 }
 
-const ManifestFile = "plugin.yaml"
-
 type Manifest struct {
-	Description string            `yaml:"description" guide:"What the server is for, shown by plugins list."`
-	Command     string            `yaml:"command" guide:"Required. The command that starts the server (stdio). A relative path (./server) resolves inside the folder; otherwise an absolute path, or a command on PATH such as python3 or npx."`
-	Args        []string          `yaml:"args" guide:"The command's arguments."`
-	Env         map[string]string `yaml:"env" guide:"Its environment, NAME: value. A value may reference a secret as {key}, which auth login <name> asks for."`
-	Pairing     string            `yaml:"pairing" guide:"For a server that issues its own credential on first contact (an approval dialog, then a key shown once): what to do to approve it. auth login then starts the server first, shows this, and asks for the credential, which must be a secret its env references."`
-	Permissions []string          `yaml:"permissions" guide:"What the OS must allow the server before its tools can work (see Permissions below). {ClockTitles} that use it need them too: while one isn't granted, they don't run."`
-}
-
-func ReadManifest(dir string) (Manifest, error) {
-	var m Manifest
-	raw, err := os.ReadFile(filepath.Join(dir, ManifestFile))
-	if err != nil {
-		return m, fmt.Errorf("a plugin folder needs a %s (command, args, env, description): %w", ManifestFile, err)
-	}
-	if err := yamlfile.DecodeStrict(raw, &m); err != nil {
-		return m, fmt.Errorf("%s: %w", ManifestFile, err)
-	}
-	if m.Command == "" {
-		return m, fmt.Errorf("%s: command is required", ManifestFile)
-	}
-	if m.Permissions, err = permissions.Check(ManifestFile, m.Permissions); err != nil {
-		return m, err
-	}
-	if c := m.Command; !filepath.IsAbs(c) && strings.ContainsAny(c, PathSeparators) && !insideDir(".", c) {
-		return m, fmt.Errorf("%s: command %q points outside the folder", ManifestFile, c)
-	}
-	return m, nil
+	Description string
+	Command     string
+	Args        []string
+	Env         map[string]string
+	Pairing     string
+	Permissions []string
 }
 
 const PathSeparators = "/" + string(filepath.Separator)
@@ -546,7 +523,7 @@ func rooted(path string) bool {
 	return filepath.IsAbs(path) || filepath.VolumeName(path) != "" || path != "" && strings.ContainsRune(PathSeparators, rune(path[0]))
 }
 
-func insideDir(base, rel string) bool {
+func InsideDir(base, rel string) bool {
 	r, err := filepath.Rel(base, filepath.Join(base, rel))
 	return err == nil && r != ".." && !strings.HasPrefix(r, ".."+string(filepath.Separator))
 }
@@ -575,7 +552,10 @@ func (s *Set) install(ctx context.Context, name, src string) (spec config.Server
 	if src, err = filepath.EvalSymlinks(src); err != nil {
 		return spec, trial, nil, err
 	}
-	m, err := ReadManifest(src)
+	if s.ReadFolder == nil {
+		return spec, trial, nil, errors.New("plugin folders can't be read here")
+	}
+	m, err := s.ReadFolder(src)
 	if err != nil {
 		return spec, trial, nil, err
 	}
@@ -651,7 +631,7 @@ func copyTree(src, dst string) error {
 			if err != nil {
 				return err
 			}
-			if rooted(link) || !insideDir(src, filepath.Join(filepath.Dir(rel), link)) {
+			if rooted(link) || !InsideDir(src, filepath.Join(filepath.Dir(rel), link)) {
 				return fmt.Errorf("symlink %s points outside the folder (%s); replace it with a copy", rel, link)
 			}
 			return copyLink(path, link, target)

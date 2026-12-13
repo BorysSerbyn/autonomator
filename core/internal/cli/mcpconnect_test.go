@@ -10,7 +10,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/BorysSerbyn/autonomator/core/internal/engine"
+	"github.com/BorysSerbyn/autonomator/core/internal/edge/views"
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/enginetest"
 	"github.com/BorysSerbyn/autonomator/core/internal/llm/claudecode"
 )
@@ -97,13 +97,13 @@ func TestMCPConnect(t *testing.T) {
 	t.Setenv("CODEX_HOME", t.TempDir())
 	a := enginetest.Fixture(t, nil, nil)
 	cfg := a.Layout.Config()
-	step := func() engine.SetupStep {
+	step := func() views.SetupStep {
 		t.Helper()
 		st, _, err := a.MCPStep()
 		if err != nil {
 			t.Fatal(err)
 		}
-		return st
+		return views.Step(st)
 	}
 	if s := step(); s.Done || !s.Auto || !slices.Contains(s.Commands, "autono mcp connect") {
 		t.Fatalf("not connected: %+v", s)

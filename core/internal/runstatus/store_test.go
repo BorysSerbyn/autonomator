@@ -6,6 +6,8 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/BorysSerbyn/autonomator/core/internal/said"
 )
 
 var t0 = time.Date(2026, 11, 18, 9, 30, 0, 0, time.UTC)
@@ -229,11 +231,11 @@ func TestSchedulerProblemAndRunningRuns(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "run-status.json")
 	_ = Sync(path, map[string]Setup{"standup": {Entry: Entry{Enabled: true}}}, t0)
 
-	_ = SetProblem(path, "config: bad yaml", t0)
-	if s := load(t, path); s.Health != HealthError || s.Problem == "" {
+	_ = SetProblem(path, said.T("config: bad yaml"), t0)
+	if s := load(t, path); s.Health != HealthError || s.Problem != "config: bad yaml" {
 		t.Fatalf("problem not unhealthy: %+v", s)
 	}
-	_ = SetProblem(path, "", t0)
+	_ = SetProblem(path, said.Text{}, t0)
 	if s := load(t, path); s.Health != HealthOK || s.Problem != "" {
 		t.Fatalf("problem not cleared: %+v", s)
 	}
@@ -255,7 +257,7 @@ func TestSchedulerProblemAndRunningRuns(t *testing.T) {
 		t.Fatalf("marked = %v", marked)
 	}
 	s := load(t, path)
-	if r := s.Entries[0].LastRun; r.Outcome != OutcomeFailed || !strings.Contains(r.Reason, "interrupted") || r.FinishedAt == nil {
+	if r := s.Entries[0].LastRun; r.Outcome != OutcomeFailed || !strings.HasPrefix(r.Reason, "interrupted") || r.FinishedAt == nil {
 		t.Fatalf("interrupted run: %+v", r)
 	}
 }

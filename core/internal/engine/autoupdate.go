@@ -5,6 +5,8 @@ import (
 	"sync/atomic"
 	"time"
 
+	"github.com/BorysSerbyn/autonomator/core/internal/words"
+
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/update"
 	"github.com/BorysSerbyn/autonomator/core/internal/product"
 	"github.com/BorysSerbyn/autonomator/core/internal/runstatus"
@@ -65,7 +67,7 @@ func (u *autoUpdater) pass(ctx context.Context, a *App, now time.Time) {
 func (a *App) decideAuto(st update.AutoState, now time.Time) update.AutoPlan {
 	f := update.Facts{
 		Now: now, Current: product.Version, Blocked: autoBlocked(),
-		Installing: update.Installing(a.Layout.UpdateLock()), When: runstatus.When,
+		Installing: update.Installing(a.Layout.UpdateLock()), When: words.Soon,
 	}
 	if vals, err := a.Settings(); err == nil {
 		f.Enabled = vals.Bool(AutoUpdateSetting)

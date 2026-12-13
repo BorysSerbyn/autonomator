@@ -7,7 +7,8 @@ import (
 	"strings"
 	"text/tabwriter"
 
-	"github.com/BorysSerbyn/autonomator/core/internal/vocabulary"
+	"github.com/BorysSerbyn/autonomator/core/internal/edge"
+	"github.com/BorysSerbyn/autonomator/core/internal/edge/views"
 
 	"github.com/spf13/cobra"
 
@@ -19,14 +20,14 @@ import (
 )
 
 func newPluginsCmd() *cobra.Command {
-	cmd := &cobra.Command{Use: "plugins", Short: "Plugins (MCP servers) " + vocabulary.ClockNouns + " can use"}
+	cmd := &cobra.Command{Use: "plugins", Short: "Plugins (MCP servers) " + edge.ClockNouns + " can use"}
 	list := &cobra.Command{
 		Use:         "list",
 		Annotations: readOnly(),
 		Short:       "List installed plugins: the built-in ones plus servers added in config",
 		Args:        cobra.NoArgs,
 		RunE: withApp(func(cmd *cobra.Command, a *engine.App, _ []string) error {
-			rows := a.PluginViews()
+			rows := views.Plugins(a.PluginViews())
 			if wantsJSON(cmd) {
 				return writeJSON(cmd.OutOrStdout(), rows)
 			}
@@ -42,13 +43,13 @@ func newPluginsCmd() *cobra.Command {
 			return tw.Flush()
 		}),
 	}
-	jsonFlag(list.Flags(), []engine.PluginView{})
+	jsonFlag(list.Flags(), []views.PluginView{})
 	cmd.AddCommand(list, newPluginsAddCmd(), newPluginsRemoveCmd(), newPluginsCheckCmd())
 	return cmd
 }
 
 type PluginChange struct {
-	engine.PluginView
+	views.PluginView
 	SignIn string         `json:"signIn,omitempty" desc:"SignIn is the command that signs in to it, when it needs credentials."`
 	Trial  *plugins.Trial `json:"trial,omitempty" desc:"Trial is what trying it found (adds only)."`
 }
@@ -60,14 +61,14 @@ func newPluginsAddCmd() *cobra.Command {
 	var replace bool
 	cmd := &cobra.Command{
 		Use:   "add <name>",
-		Short: "Add an MCP server " + vocabulary.ClockNouns + " can use, after trying it (this starts the server)",
+		Short: "Add an MCP server " + edge.ClockNouns + " can use, after trying it (this starts the server)",
 		Long: "Adds a remote (--url) or local (--command) MCP server under <name>, or installs a plugin folder " +
 			"(--dir: an MCP server with a plugin.yaml giving its command, args, env and description; the folder is " +
 			"copied into the app). First it tries the server: starts it, does the MCP handshake and checks its " +
 			"tools; if that fails nothing is added. This runs the server's code. A plugin folder's tools must all " +
 			"declare annotations (readOnlyHint). A server that needs credentials is tried as far as it can be; " +
 			"sign in with `auth login <name>`, then `plugins check <name>`. Secrets are referenced as {key} in " +
-			"--header/--env values (or the manifest's env), never given here. " + vocabulary.ClockTitles + " use it by listing <name> " +
+			"--header/--env values (or the manifest's env), never given here. " + edge.ClockTitles + " use it by listing <name> " +
 			"in autonomator.servers. With --account-of <plugin>, <name> is instead another account of that plugin (a " +
 			"built-in one or an added server): the same server under its own name, with credentials of its own " +
 			"(`auth login <name>`). How to add one, or write your own: `" + product.Command + " guide plugins`.",
@@ -87,7 +88,7 @@ func newPluginsAddCmd() *cobra.Command {
 				if err := a.Plugins.AddAccount(name, accountOf); err != nil {
 					return err
 				}
-				out := PluginChange{PluginView: engine.PluginView{Name: name, AccountOf: accountOf, Dependents: []engine.DependentRow{}}, SignIn: engine.SignInFix(name)}
+				out := PluginChange{PluginView: views.PluginView{Name: name, AccountOf: accountOf, Dependents: []views.DependentRow{}}, SignIn: views.Say(engine.SignInFix(name))}
 				return emit(cmd, out, fmt.Sprintf("Added %s, an account of %s.\nSign in with its own credentials: %s\nThen: "+product.Command+" plugins check %s", name, accountOf, out.SignIn, name))
 			}
 			if spec.Env, err = keyValues("--env", env); err != nil {
@@ -102,9 +103,9 @@ func newPluginsAddCmd() *cobra.Command {
 			if err != nil {
 				return err
 			}
-			out := PluginChange{PluginView: engine.PluginViewOf(pluginapi.Plugin{Name: name, Description: server.Description, External: &server.ServerSpec}), Trial: &trial}
+			out := PluginChange{PluginView: views.Plugin(engine.PluginViewOf(pluginapi.Plugin{Name: name, Description: server.Description, External: &server.ServerSpec})), Trial: &trial}
 			if trial.NeedsSignIn {
-				out.SignIn = engine.SignInFix(name)
+				out.SignIn = views.Say(engine.SignInFix(name))
 			}
 			if wantsJSON(cmd) {
 				return writeJSON(cmd.OutOrStdout(), out)
@@ -180,9 +181,9 @@ func newPluginsRemoveCmd() *cobra.Command {
 				return err
 			}
 			if of != "" {
-				return emit(cmd, PluginChange{PluginView: engine.PluginView{Name: name, AccountOf: of, Dependents: []engine.DependentRow{}}}, fmt.Sprintf("Removed %s, an account of %s, and its credentials.", name, of))
+				return emit(cmd, PluginChange{PluginView: views.PluginView{Name: name, AccountOf: of, Dependents: []views.DependentRow{}}}, fmt.Sprintf("Removed %s, an account of %s, and its credentials.", name, of))
 			}
-			out := PluginChange{PluginView: engine.PluginViewOf(pluginapi.Plugin{Name: name, External: preset})}
+			out := PluginChange{PluginView: views.Plugin(engine.PluginViewOf(pluginapi.Plugin{Name: name, External: preset}))}
 			msg := fmt.Sprintf("Removed %s.", name)
 			if preset != nil {
 				msg = fmt.Sprintf("Removed the config override of %s; the built-in preset applies again.", name)
@@ -205,7 +206,7 @@ func countSet(cmd *cobra.Command, names ...string) int {
 }
 
 type PluginCheck struct {
-	engine.PluginView
+	views.PluginView
 	OK      bool   `json:"ok"`
 	Problem string `json:"problem,omitempty" desc:"Problem is why prompts couldn't use it (doesn't start, not signed in, bad tools)."`
 	plugins.Trial
@@ -214,8 +215,8 @@ type PluginCheck struct {
 func newPluginsCheckCmd() *cobra.Command {
 	cmd := &cobra.Command{
 		Use:   "check [<name>]",
-		Short: "Try plugins: start each server, check its tools, report what " + vocabulary.ClockNouns + " would get",
-		Long: "Connects to each plugin (or one) the way a " + vocabulary.ClockNoun + " would, lists its tools and checks them. " +
+		Short: "Try plugins: start each server, check its tools, report what " + edge.ClockNouns + " would get",
+		Long: "Connects to each plugin (or one) the way a " + edge.ClockNoun + " would, lists its tools and checks them. " +
 			"Plugins installed from a folder must declare annotations on every tool. Fails if any plugin " +
 			"doesn't start, isn't signed in, or has broken tools.",
 		Annotations: readOnly(),
@@ -234,7 +235,7 @@ func newPluginsCheckCmd() *cobra.Command {
 			var rows []PluginCheck
 			for _, name := range names {
 				p, found := a.Plugins.Find(name)
-				row := PluginCheck{PluginView: a.PluginView(name)}
+				row := PluginCheck{PluginView: views.Plugin(a.PluginView(name))}
 				switch {
 				case !found:
 					row.Problem = "no such plugin"
@@ -244,7 +245,7 @@ func newPluginsCheckCmd() *cobra.Command {
 					case err != nil:
 						row.Problem = err.Error()
 					case row.NeedsSignIn:
-						row.Problem = "not signed in: " + engine.SignInFix(name)
+						row.Problem = "not signed in: " + views.Say(engine.SignInFix(name))
 					}
 				}
 				row.OK = row.Problem == ""

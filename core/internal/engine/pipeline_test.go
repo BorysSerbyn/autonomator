@@ -15,6 +15,9 @@ import (
 	"testing"
 	"time"
 
+	"github.com/BorysSerbyn/autonomator/core/internal/said"
+
+	"github.com/BorysSerbyn/autonomator/core/internal/edge/store"
 	"github.com/BorysSerbyn/autonomator/core/internal/filelock"
 	"github.com/BorysSerbyn/autonomator/core/internal/history"
 	"github.com/BorysSerbyn/autonomator/core/internal/llm"
@@ -39,11 +42,11 @@ func addStream(t *testing.T, a *App, name, desc, body string) streams.Stream {
 	t.Helper()
 	src := t.TempDir()
 	writeExe(t, src, "watch", body)
-	path := filepath.Join(src, streams.DescriptionFile)
+	path := filepath.Join(src, store.StreamFile)
 	if err := os.WriteFile(path, []byte(desc), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	w, err := streams.In(a.Layout.Streams()).Add(name, path, false)
+	w, err := store.StreamsIn(a.Layout.Streams()).Add(name, path, false)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -78,7 +81,7 @@ func addOnEvents(t *testing.T, a *App, name, file, source, body string) {
 const recordingHook = "executable: ./act\nwrites: false\non: {stream: cal, type: meeting.started}\n"
 
 func gotEvents(a *App, name string) []string {
-	b, _ := os.ReadFile(filepath.Join(Hooks.data(a.Layout, name), "got.jsonl"))
+	b, _ := os.ReadFile(filepath.Join(dataOf(a, name), "got.jsonl"))
 	var ids []string
 	for _, line := range strings.Split(strings.TrimSpace(string(b)), "\n") {
 		var e occurrence.Observed
@@ -150,8 +153,7 @@ func TestRateLimitAndLoopPause(t *testing.T) {
 		t.Fatal("not paused")
 	}
 	runs, _ := history.List(a.Layout.History(), history.Filter{Hook: "open-meet"})
-	if len(runs) != 4 || runs[1].Outcome != runstatus.OutcomeMissed || !strings.Contains(runs[1].Reason, "its rate") || runs[0].Outcome != runstatus.OutcomeSkipped || !strings.Contains(runs[0].Reason, "paused") ||
-		!strings.Contains(runs[0].Reason, "automations resume open-meet") {
+	if len(runs) != 4 || runs[1].Outcome != runstatus.OutcomeMissed || !strings.Contains(runs[1].Reason, "its rate") || runs[0].Outcome != runstatus.OutcomeSkipped || !strings.Contains(runs[0].Reason, "autono automations resume open-meet") {
 		t.Fatalf("runs %+v", runs)
 	}
 	if got := gotEvents(a, "open-meet"); len(got) != 1 {
@@ -179,7 +181,7 @@ func TestPausingLeavesListenersBeingHeardIntact(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	p.pause(a, x, occurrence.Of(x.Name(), occurrence.OnEvent, event("e1", "meeting.started", time.Now())), 4, 1, "")
+	p.pause(a, x, occurrence.Of(x.Name(), occurrence.OnEvent, event("e1", "meeting.started", time.Now())), 4, 1, false)
 	for i, l := range heard {
 		if l.x == nil {
 			t.Fatalf("listener %d of a pass being heard was cleared by the pause", i)
@@ -198,14 +200,14 @@ func TestPausingLeavesListenersBeingHeardIntact(t *testing.T) {
 		burst[i] = event(fmt.Sprint(i), "meeting.started", time.Now())
 	}
 	q.heard(context.Background(), "cal", burst, time.Now())
-	if err := os.WriteFile(filepath.Join(Hooks.data(b.Layout, "open-meet"), "go"), nil, 0o600); err != nil {
+	if err := os.WriteFile(filepath.Join(dataOf(b, "open-meet"), "go"), nil, 0o600); err != nil {
 		t.Fatal(err)
 	}
 	q.disp.Wait()
 	runs, _ := history.List(b.Layout.History(), history.Filter{Hook: "open-meet"})
 	pauses := 0
 	for _, r := range runs {
-		if r.Outcome == runstatus.OutcomeSkipped && strings.Contains(r.Reason, "paused") {
+		if r.Outcome == runstatus.OutcomeSkipped && strings.HasPrefix(r.Reason, "paused:") {
 			pauses++
 		}
 	}
@@ -310,7 +312,7 @@ type modelBackend struct {
 }
 
 func (b *modelBackend) New() (llm.Runner, error) { return b.m, nil }
-func (*modelBackend) Ready() (string, string)    { return "", "" }
+func (*modelBackend) Ready() (said.Text, string) { return said.Text{}, "" }
 func (*modelBackend) PlanUsage(context.Context) ([]usage.Limit, error) {
 	return nil, usage.Unreadable("no plan in tests")
 }
@@ -480,7 +482,7 @@ func TestPausingOrStoppingDropsWaitingEvents(t *testing.T) {
 				if err := a.SetEnabled(x, false); err != nil {
 					t.Fatal(err)
 				}
-				if err := os.WriteFile(filepath.Join(Hooks.data(a.Layout, "open-meet"), "go"), nil, 0o600); err != nil {
+				if err := os.WriteFile(filepath.Join(dataOf(a, "open-meet"), "go"), nil, 0o600); err != nil {
 					t.Fatal(err)
 				}
 			}
@@ -553,4 +555,12 @@ func TestGapsOnEventsFromWhenItStandsAlone(t *testing.T) {
 	if gaps, err := a.Gaps(x, now); err != nil || len(gaps) != 1 || gaps[0].Occurrence != "cal:m2" {
 		t.Fatalf("gaps: %+v %v", gaps, err)
 	}
+}
+
+func dataOf(a *App, name string) string {
+	x, err := a.Runnable(name)
+	if err != nil {
+		panic(err)
+	}
+	return x.dataDir(a.Layout)
 }

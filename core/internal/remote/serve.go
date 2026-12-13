@@ -37,6 +37,7 @@ type Server struct {
 	OS            string
 	Poll, Ping    time.Duration
 	Run           func(ctx context.Context, command string, args map[string]any, extra []string) (Ran, error)
+	Worded        func(*runstatus.Status) *runstatus.Status
 	conn          *Conn
 }
 
@@ -188,6 +189,9 @@ func reshape[T any](raw []byte, f func(*T) any) (json.RawMessage, error) {
 
 func (s *Server) status(st *runstatus.Status, now time.Time) *runstatus.Status {
 	own := st.Own(now)
+	if s.Worded != nil {
+		own = s.Worded(own)
+	}
 	if s.ReadOnly {
 		own.Waiting = nil
 		for i := range own.Reasons {

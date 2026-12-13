@@ -7,7 +7,10 @@ import (
 	"strings"
 	"text/tabwriter"
 
-	"github.com/BorysSerbyn/autonomator/core/internal/vocabulary"
+	"github.com/BorysSerbyn/autonomator/core/internal/edge/store"
+	"github.com/BorysSerbyn/autonomator/core/internal/edge/views"
+
+	"github.com/BorysSerbyn/autonomator/core/internal/edge"
 
 	"github.com/spf13/cobra"
 
@@ -27,7 +30,7 @@ func openSettings(cmd *cobra.Command) (engine.SettingsFile, error) {
 
 func warnSkipped(cmd *cobra.Command, skipped []engine.Broken) {
 	for _, b := range skipped {
-		fmt.Fprintf(cmd.ErrOrStderr(), "warning: skipping %v\n", b)
+		fmt.Fprintf(cmd.ErrOrStderr(), "warning: skipping %v\n", views.Worded(b))
 	}
 }
 
@@ -57,11 +60,11 @@ func newSettingsCmd() *cobra.Command {
 		Short:       "List every setting with its value, default and description",
 		Args:        cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, _ []string) error {
-			if !slices.Contains(engine.Scopes(), scope) {
-				return fmt.Errorf("unknown --scope %q: %s", scope, strings.Join(engine.Scopes(), ", "))
+			if !slices.Contains(settingScopes, scope) {
+				return fmt.Errorf("unknown --scope %q: %s", scope, strings.Join(settingScopes, ", "))
 			}
 			if hook != "" && cmd.Flags().Changed("scope") {
-				return errors.New("--" + vocabulary.ClockNoun + " already picks one " + vocabulary.ClockNoun + "'s settings: leave out --scope")
+				return errors.New("--" + edge.ClockNoun + " already picks one " + edge.ClockNoun + "'s settings: leave out --scope")
 			}
 			f, err := openSettings(cmd)
 			if err != nil {
@@ -86,6 +89,9 @@ func newSettingsCmd() *cobra.Command {
 					return !slices.ContainsFunc(own, func(d settings.Setting) bool { return d.Key == s.Key })
 				})
 			}
+			for i := range all {
+				all[i].Description = views.Describe(all[i].Description)
+			}
 			if wantsJSON(cmd) {
 				return writeJSON(cmd.OutOrStdout(), all)
 			}
@@ -108,8 +114,8 @@ func newSettingsCmd() *cobra.Command {
 			return tw.Flush()
 		},
 	}
-	list.Flags().StringVar(&scope, "scope", "all", "all, app (app-wide settings), "+vocabulary.ClockNouns+" (each "+vocabulary.ClockNoun+"'s), "+vocabulary.EventNouns+" (each "+vocabulary.EventNoun+"'s) or streams (each stream's)")
-	list.Flags().StringVar(&hook, vocabulary.ClockNoun, "", "only this "+vocabulary.ClockNoun+"'s settings")
+	list.Flags().StringVar(&scope, "scope", "all", "all, app (app-wide settings), "+edge.ClockNouns+" (each "+edge.ClockNoun+"'s), "+edge.EventNouns+" (each "+edge.EventNoun+"'s) or streams (each stream's)")
+	list.Flags().StringVar(&hook, edge.ClockNoun, "", "only this "+edge.ClockNoun+"'s settings")
 	get := &cobra.Command{
 		Use:         "get <key>",
 		Annotations: readOnly(),
@@ -122,7 +128,7 @@ func newSettingsCmd() *cobra.Command {
 	set := &cobra.Command{
 		Use:     "set <key> <value>",
 		Short:   "Change a setting (validated against its type and limits)",
-		Example: "  " + product.Command + " settings set llm.backend claude-code\n  " + product.Command + " settings set " + vocabulary.ClockNouns + ".standup.enabled false",
+		Example: "  " + product.Command + " settings set llm.backend claude-code\n  " + product.Command + " settings set " + edge.ClockNouns + ".standup.enabled false",
 		Args:    cobra.ExactArgs(2),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			return changeSetting(cmd, func(f engine.SettingsFile) (settings.State, []engine.Broken, error) { return f.Set(args[0], args[1]) })
@@ -145,6 +151,7 @@ func newSettingsCmd() *cobra.Command {
 const notImplemented = "[not implemented]"
 
 func printState(cmd *cobra.Command, s settings.State) error {
+	s.Description = views.Describe(s.Description)
 	if s.NotImplemented {
 		fmt.Fprintf(cmd.ErrOrStderr(), "note: %s is %s yet; it has no effect\n", s.Key, notImplemented)
 	}
@@ -160,3 +167,5 @@ func format(v any, s settings.Setting) string {
 	}
 	return fmt.Sprint(v)
 }
+
+var settingScopes = []string{"all", "app", store.Scheduled.Section, store.OnEvents.Section, engine.Streams.Name()}

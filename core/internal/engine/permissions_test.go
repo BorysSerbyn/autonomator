@@ -13,6 +13,8 @@ import (
 	"testing"
 	"time"
 
+	"github.com/BorysSerbyn/autonomator/core/internal/said"
+
 	sdk "github.com/modelcontextprotocol/go-sdk/mcp"
 
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/problem"
@@ -107,7 +109,7 @@ func TestRequestPermission(t *testing.T) {
 		t.Fatal("an unknown permission")
 	}
 	out, err := a.RequestPermission(ctx, "input-monitoring", time.Now())
-	if err != nil || out.Asked || !strings.Contains(out.Why, "scheduler isn't running") || out.SettingsURL != "x-test:input-monitoring" {
+	if err != nil || out.Asked || !strings.Contains(out.Why.String(), "scheduler isn't running") || out.SettingsURL != "x-test:input-monitoring" {
 		t.Fatalf("no scheduler: %+v %v", out, err)
 	}
 	if err := runstatus.Heartbeat(a.Layout.RunStatus(), time.Now(), time.Minute); err != nil {
@@ -122,7 +124,7 @@ func TestRequestPermission(t *testing.T) {
 		t.Fatalf("the OS was asked for %v", fake.asked)
 	}
 	out, err = a.RequestPermission(ctx, "full-disk-access", time.Now())
-	if err != nil || out.Asked || out.Why != "no way to ask" {
+	if err != nil || out.Asked || out.Why.String() != "no way to ask" {
 		t.Fatalf("one the OS can't be asked for: %+v %v", out, err)
 	}
 }
@@ -138,7 +140,7 @@ func reasonTexts(t *testing.T, a *App) (*runstatus.Status, []string) {
 	}
 	var out []string
 	for _, r := range s.Reasons {
-		out = append(out, r.Text)
+		out = append(out, r.Text+r.Says.String())
 	}
 	return s, out
 }
@@ -147,13 +149,13 @@ func TestAPermissionAddedLaterAsksForNoTrust(t *testing.T) {
 	fakePermissions(t, map[string]permissions.Status{})
 	a := permApp(t, "mcpServers:\n  cal:\n    command: /bin/true\n    permissions: [calendars]\n")
 	x := writePrompt(t, a, "agenda", "autonomator.servers: [cal]\n")
-	if why, _ := a.Untrusted(x); why != "" {
+	if why, _ := a.Untrusted(x); !why.IsZero() {
 		t.Fatalf("not trusted: %s", why)
 	}
 	_ = os.WriteFile(a.Layout.Config(), []byte("mcpServers:\n  cal:\n    command: /bin/true\n    permissions: [calendars, contacts]\n"), 0o600)
 	b := a.reloaded(t)
 	x, _ = b.Runnable("agenda")
-	if why, _ := b.Untrusted(x); why != "" {
+	if why, _ := b.Untrusted(x); !why.IsZero() {
 		t.Fatalf("a permission added after asks for trust again: %q", why)
 	}
 }
@@ -178,12 +180,12 @@ func TestAStreamFollowsItsPermission(t *testing.T) {
 		t.Fatal("started without its permission")
 	}
 	x, _ := a.Runnable("on-key")
-	if probs := problemsAbout(a.Assess(x)); !strings.Contains(probs["input-monitoring"].Text(), "its stream keys needs the Input Monitoring permission") {
+	if probs := problemsAbout(a.Assess(x)); probs["input-monitoring"].Text().String() != "its stream keys needs the Input Monitoring permission, which isn't allowed for Autonomator" {
 		t.Fatalf("the hook's problem: %+v", probs)
 	}
 	setups := statusOf(t, a, time.Now())
 	if ps := setups["on-key"].Problems; setups["on-key"].Stream != "keys" || len(ps) != 1 || ps[0].Stream != "keys" ||
-		!strings.HasPrefix(ps[0].Text, "keys needs the Input Monitoring permission") {
+		ps[0].Text != "keys needs the Input Monitoring permission, which isn't allowed for Autonomator" {
 		t.Fatalf("run status: %+v", setups["on-key"])
 	}
 
@@ -200,20 +202,19 @@ func TestAStreamFollowsItsPermission(t *testing.T) {
 		StartedAt: before, FinishedAt: &before, Outcome: runstatus.OutcomeFailed, Reason: "not allowed to listen"})
 	keyboard := errors.New("its stream ended: can't listen to the keyboard")
 	failStream(t, e, a, "keys", keyboard)
-	failing := "keys is failing: " + keyboard.Error()
+	failing := "its stream keys is failing: " + keyboard.Error()
 	s, reasons := reasonTexts(t, a)
-	if !slices.Equal(reasons, []string{"on-key failed", failing + " (on-key and say-hi listen to it)"}) || s.Reasons[1].Stream != "keys" || s.Reasons[1].Hook != "" {
+	if !slices.Equal(reasons, []string{"on-key failed", "keys is failing: " + keyboard.Error() + " (on-key and say-hi listen to it)"}) || s.Reasons[1].Stream != "keys" || s.Reasons[1].Hook != "" {
 		t.Fatalf("failing: %q", reasons)
 	}
-	if probs := a.Assess(x).Problems; len(probs) != 1 || probs[0].Text() != "its stream "+failing || x.problemOf(probs[0]).Stream == "" {
+	if probs := a.Assess(x).Problems; len(probs) != 1 || probs[0].Text().String() != failing || x.problemOf(probs[0]).Stream == "" {
 		t.Fatalf("the hook's problems: %+v", probs)
 	}
 
 	fake.set("input-monitoring", permissions.Missing)
 	recordDependencies(a, e, time.Now())
 	s, reasons = reasonTexts(t, a)
-	if len(reasons) != 1 || !strings.HasPrefix(reasons[0], "keys needs the Input Monitoring permission") ||
-		!strings.HasSuffix(reasons[0], "(on-key and say-hi listen to it)") || s.Health != runstatus.HealthError {
+	if len(reasons) != 1 || reasons[0] != "keys needs the Input Monitoring permission, which isn't allowed for Autonomator (on-key and say-hi listen to it)" || s.Health != runstatus.HealthError {
 		t.Fatalf("taken away: %s %q", s.Health, reasons)
 	}
 	if st, _ := streams.LoadState(a.Layout.StreamState()); st.Streams["keys"].Error != "" {
@@ -246,10 +247,18 @@ func TestWhatAPromptsToolsNeedIsSaidToBeItsOwn(t *testing.T) {
 	var by [][]string
 	for _, row := range v.Dependencies {
 		if row.Permission != nil {
-			by = append(by, row.By)
+			by = append(by, sayAll(row.By))
 		}
 	}
 	if len(by) != 1 || !slices.Equal(by[0], []string{"it"}) {
 		t.Fatalf("by %+v", v.Dependencies)
 	}
+}
+
+func sayAll(ts []said.Text) []string {
+	out := make([]string, len(ts))
+	for i, t := range ts {
+		out[i] = t.String()
+	}
+	return out
 }

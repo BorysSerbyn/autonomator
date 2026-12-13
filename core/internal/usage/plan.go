@@ -9,7 +9,6 @@ import (
 	"time"
 
 	"github.com/BorysSerbyn/autonomator/core/internal/atomicfile"
-	"github.com/BorysSerbyn/autonomator/core/internal/words"
 )
 
 type Plan struct {
@@ -133,20 +132,18 @@ func RecordLimitHit(path, window string, resetsAt, now time.Time) error {
 }
 
 func AssessPlan(p *Plan, limitPercent float64, now time.Time) Report {
-	r := Report{Kind: KindPlan, Fix: "wait for the plan's usage to reset, or raise llm.usage-limit", LimitPercent: limitPercent, FetchedAt: p.FetchedAt, ReadError: p.TryError, RecordedAt: p.RecordedAt,
-		Title: fmt.Sprintf("Limit: %g%% of the plan", limitPercent)}
+	r := Report{Kind: KindPlan, Fix: "wait for the plan's usage to reset, or raise llm.usage-limit", LimitPercent: limitPercent, FetchedAt: p.FetchedAt, ReadError: p.TryError, RecordedAt: p.RecordedAt}
 	for _, w := range []struct {
 		name, length, words string
 		known               *PlanWindow
 	}{{"session", "5h", "5-hour", p.Session}, {"weekly", "7d", "weekly", p.Weekly}} {
-		win := Window{Name: w.name, Length: w.length, Label: words.Capitalize(w.name) + " (" + w.length + ")", Text: "Not known"}
+		win := Window{Name: w.name, Length: w.length}
 		if k := w.known; k != nil {
 			used, resets := k.UsedPercent, k.ResetsAt
 			if !resets.After(now) {
 				used = 0
 			}
 			win.UsedPercent, win.ResetsAt = &used, &resets
-			win.Text, win.Caption = fmt.Sprintf("%.0f%% used", used), "Resets "+words.When(resets, now)+"."
 			win.Over = used >= 100 || used > limitPercent
 			if win.Over && !r.Over {
 				r.Over = true
@@ -165,20 +162,9 @@ func AssessPlan(p *Plan, limitPercent float64, now time.Time) Report {
 			used = 0
 		}
 		r.Models = append(r.Models, ModelUsage{Model: m.Model, UsedPercent: used, ResetsAt: resets})
-		r.Notes = append(r.Notes, fmt.Sprintf("%s weekly: %.0f%% used, resets %s", m.Model, used, words.When(resets, now)))
 	}
-	if len(p.Models) > 0 {
-		r.Notes = append(r.Notes, "Single-model limits are shown only; runs don't stop on them.")
-	}
-	switch latest := latestOf(r.FetchedAt, r.RecordedAt); {
-	case latest != nil:
-		r.Notes = append(r.Notes, "As of "+words.When(*latest, now)+".")
-	case p.Session == nil && p.Weekly == nil:
+	if latestOf(r.FetchedAt, r.RecordedAt) == nil && p.Session == nil && p.Weekly == nil {
 		r.Windows = []Window{}
-		r.Notes = append(r.Notes, "Not read yet.")
-	}
-	if r.ReadError != "" {
-		r.Notes = append(r.Notes, "Couldn't read usage just now: "+r.ReadError)
 	}
 	return r
 }

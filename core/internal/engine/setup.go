@@ -8,33 +8,17 @@ import (
 	"strings"
 	"time"
 
-	"github.com/BorysSerbyn/autonomator/core/internal/vocabulary"
+	"github.com/BorysSerbyn/autonomator/core/internal/said"
 
 	"github.com/BorysSerbyn/autonomator/core/internal/apps"
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/problem"
 	"github.com/BorysSerbyn/autonomator/core/internal/llm/api"
 	"github.com/BorysSerbyn/autonomator/core/internal/llm/claudecode"
-	"github.com/BorysSerbyn/autonomator/core/internal/product"
 	"github.com/BorysSerbyn/autonomator/core/internal/runstatus"
 	"github.com/BorysSerbyn/autonomator/core/internal/settings"
 	"github.com/BorysSerbyn/autonomator/core/internal/statusline"
 	"github.com/BorysSerbyn/autonomator/core/internal/usage"
-	"github.com/BorysSerbyn/autonomator/core/internal/words"
 )
-
-type SetupOutput struct {
-	Steps     []SetupStep  `json:"steps"`
-	Groups    []SetupGroup `json:"groups" desc:"Groups are the groups steps are shown in, in order, each with its\nprogress in words; a step names its group."`
-	Done      bool         `json:"done" desc:"Done is true when every step that isn't optional is; Remaining counts\nthose that aren't."`
-	Remaining int          `json:"remaining"`
-}
-
-type SetupGroup struct {
-	Title       string `json:"title"`
-	Single      bool   `json:"single,omitempty" desc:"Single is true for a group shown as one prominent step (templates, the\nmodel backend, plan usage, Claude Code)."`
-	Progress    string `json:"progress" desc:"Progress says how many of its steps are done (\"2 of 3 done\")."`
-	steps, done int
-}
 
 func (a *App) SetupLeft() ([]string, error) {
 	out, err := a.Setup()
@@ -60,10 +44,10 @@ func (a *App) RecordSetup(now time.Time) (left []string, read bool, err error) {
 	return left, true, nil
 }
 
-func (a *App) Setup() (SetupOutput, error) {
+func (a *App) Setup() (SetupFacts, error) {
 	installed, _, err := a.Runnables()
 	if err != nil {
-		return SetupOutput{}, err
+		return SetupFacts{}, err
 	}
 	names := make([]string, 0, len(installed))
 	for _, x := range installed {
@@ -71,49 +55,36 @@ func (a *App) Setup() (SetupOutput, error) {
 	}
 	backend, err := a.backendStep()
 	if err != nil {
-		return SetupOutput{}, err
+		return SetupFacts{}, err
 	}
-	steps := []SetupStep{templatesStep(names, a.templatesOffered()), backend}
+	steps := []SetupStepFacts{templatesStep(names, a.templatesOffered()), backend}
 	if err := a.MigrationProblem(); err != nil {
-		steps = append(steps, SetupStep{Step: StepData, Subject: a.Layout.Data(), Title: "Convert the data folder", Status: words.Capitalize(err.Error()),
-			Commands: []string{product.Command + " doctor   # says what's wrong; the next command tries again once it's fixed"}})
+		steps = append(steps, SetupStepFacts{Step: StepData, Subject: a.Layout.Data(), Title: "Convert the data folder", State: "migration", Why: said.T(err.Error())})
 	}
 	for _, left := range a.Layout.LeftAsIs() {
-		steps = append(steps, SetupStep{Step: StepData, Subject: a.Layout.Data(), Title: "Convert what an earlier version left", Status: words.Capitalize(left),
-			Commands: []string{product.Command + " doctor   # left as it was; the next command tries again once it's fixed"}})
+		steps = append(steps, SetupStepFacts{Step: StepData, Subject: a.Layout.Data(), Title: "Convert what an earlier version left", State: "left", Why: said.T(left)})
 	}
 	if st, ok, err := a.usageStep(); err != nil {
-		return SetupOutput{}, err
+		return SetupFacts{}, err
 	} else if ok {
 		steps = append(steps, st)
 	}
 	if st, ok, err := a.MCPStep(); err != nil {
-		return SetupOutput{}, err
+		return SetupFacts{}, err
 	} else if ok {
 		steps = append(steps, st)
 	}
 	dependencies, stepped := a.dependencySteps()
 	problems, turnOns, err := a.runnableSteps(stepped)
 	if err != nil {
-		return SetupOutput{}, err
+		return SetupFacts{}, err
 	}
 	steps = append(steps, problems...)
 	steps = append(steps, dependencies...)
 	steps = append(steps, turnOns...)
 
-	out := SetupOutput{Steps: steps, Groups: []SetupGroup{}}
-	for i, st := range steps {
-		g := setupGroups[st.Step]
-		steps[i].Group = g
-		if len(out.Groups) == 0 || out.Groups[len(out.Groups)-1].Title != g {
-			out.Groups = append(out.Groups, SetupGroup{Title: g, Single: singleSetupGroups[st.Step]})
-		}
-		group := &out.Groups[len(out.Groups)-1]
-		group.steps++
-		if st.Done {
-			group.done++
-		}
-		group.Progress = setupProgress(st.Step, group.done, group.steps)
+	out := SetupFacts{Steps: steps}
+	for _, st := range steps {
 		if !st.Done && !st.Optional {
 			out.Remaining++
 		}
@@ -122,24 +93,8 @@ func (a *App) Setup() (SetupOutput, error) {
 	return out, nil
 }
 
-func templatesStep(names []string, offered int) SetupStep {
-	st := SetupStep{Step: StepTemplates, Title: "Templates", Done: len(names) > 0, Optional: true, Status: "No " + vocabulary.ClockNouns + " installed yet",
-		Ask: "First, on its own: which of the templates' projects do you work on (name each one, even if there's " +
-			"only one)? Then, each template as its own choice: which should be installed as " + vocabulary.ClockNouns + ", of those of " +
-			"your projects and those for any project? Templates with the same name are alternatives. An " + vocabulary.Noun + " on events comes " +
-			"with the stream it listens to (with): it's one choice, installed together. None are picked by default.",
-		Commands: []string{
-			product.Command + " templates list --json   # each template's project (none: for any project); offer only the ones of the projects they work on, and those with none, and only those with supportsBackend (the others need another llm.backend); an " + vocabulary.Noun + " whose with has a stream is one choice with it, its params theirs together",
-			product.Command + " templates install <template> [--set <param>=<value>]...",
-		}}
-	if offered == 0 {
-		st.Ask = "There are no templates to install. Write an " + vocabulary.Noun + " of your own instead, or skip this step."
-		st.Commands = []string{product.Command + " " + vocabulary.Tree + " create <name> --from <file>   # an " + vocabulary.Noun + " of their own, written with them"}
-	}
-	if st.Done {
-		st.Status = vocabulary.Titles + " installed: " + strings.Join(names, ", ")
-	}
-	return st
+func templatesStep(names []string, offered int) SetupStepFacts {
+	return SetupStepFacts{Step: StepTemplates, Title: "Templates", Done: len(names) > 0, Optional: true, Names: names, Offered: offered}
 }
 
 func (a *App) templatesOffered() int {
@@ -156,104 +111,81 @@ func (a *App) templatesOffered() int {
 	return n
 }
 
-func (a *App) backendStep() (SetupStep, error) {
+func (a *App) backendStep() (SetupStepFacts, error) {
 	b, err := a.BackendReady()
 	if err != nil {
-		return SetupStep{}, err
+		return SetupStepFacts{}, err
 	}
 	def, _ := settings.Lookup("llm.backend")
 	backend, err := a.Backend()
 	if err != nil {
-		return SetupStep{}, err
+		return SetupStepFacts{}, err
 	}
-	st := SetupStep{Step: StepBackend, Title: "Model backend", Done: b.Problem == "", Status: b.Status(), SignIn: b.SignIn,
-		Setting: def.Key, Settings: backend.Info().Settings,
-		Ask:      "Which backend should run your " + vocabulary.ClockNouns + "?\n" + strings.Join(ChoiceLines(def, "- ", ": "), "\n"),
-		Commands: []string{product.Command + " settings set " + def.Key + " <" + strings.Join(def.Enum, "|") + ">"}}
+	st := SetupStepFacts{Step: StepBackend, Title: "Model backend", Done: b.Problem.IsZero(), Why: b.Status(), SignIn: b.SignIn,
+		Setting: def.Key, Settings: backend.Info().Settings, Backend: b.Name}
 	if b.SignIn != "" {
-		st.does("sign-in", loginArgs(b.SignIn)...).Label = "Enter API Key…"
+		st.does("sign-in", "", b.SignIn)
 	}
 	vals, err := a.Settings()
 	if err != nil {
-		return SetupStep{}, err
+		return SetupStepFacts{}, err
 	}
-	ask, commands, keyNote := api.SetupHints(product.Command, vals.String(api.URLSetting))
-	if b.Name == api.APIBackend && b.Problem != "" {
-		st.Ask += ask
-	}
-	if st.Commands = append(st.Commands, commands...); b.SignIn == "" {
-		st.Commands = append(st.Commands, loginCommand(api.APIBackend)+keyNote)
-	}
+	st.APIURL = vals.String(api.URLSetting)
 	return st, nil
 }
 
-func (a *App) usageStep() (SetupStep, bool, error) {
+func (a *App) usageStep() (SetupStepFacts, bool, error) {
 	b, err := a.Backend()
 	if err != nil || b.Usage().Kind() != usage.KindPlan {
-		return SetupStep{}, false, err
+		return SetupStepFacts{}, false, err
 	}
 	plan, err := usage.LoadPlan(a.Layout.PlanUsage())
 	if err != nil || !plan.CantRead() {
-		return SetupStep{}, false, err
+		return SetupStepFacts{}, false, err
 	}
 	format, err := claudecode.StatusLine(a.LLMEnv())
 	if err != nil {
-		return SetupStep{}, false, nil
+		return SetupStepFacts{}, false, nil
 	}
 	installed, err := statusline.Installed(format)
 	if err != nil {
-		return SetupStep{}, false, err
+		return SetupStepFacts{}, false, err
 	}
-	st := SetupStep{Step: StepUsage, Title: "Plan usage", Done: installed,
-		Status: "Read from your Claude Code status line (Claude Code's /usage can't be read)",
-		Ask: "The app can't read your Claude plan's usage from Claude Code right now. Read it from your Claude Code " +
-			"status line instead? Your status line keeps showing what it shows now.",
-	}
-	st.does("install", "usage", "statusline", "install").Label = "Set Up"
-	if !installed {
-		st.Status = "Can't be read from Claude Code's /usage: " + plan.TryError
-	}
+	st := SetupStepFacts{Step: StepUsage, Title: "Plan usage", Done: installed, Why: said.T(plan.TryError)}
+	st.does("install", "usage", "")
 	return st, true, nil
 }
 
-func (a *App) MCPStep() (SetupStep, bool, error) {
+func (a *App) MCPStep() (SetupStepFacts, bool, error) {
 	b, err := a.Backend()
 	if err != nil {
-		return SetupStep{}, false, err
+		return SetupStepFacts{}, false, err
 	}
 	c, ok := b.MCP()
 	if !ok {
-		return SetupStep{}, false, nil
+		return SetupStepFacts{}, false, nil
 	}
 	why, err := c.Check(context.Background())
 	if err != nil {
-		return SetupStep{}, false, err
+		return SetupStepFacts{}, false, err
 	}
-	st := SetupStep{Step: StepMCP, Title: c.CLI + " connection", Done: why == "", Auto: true,
-		Status: c.CLI + " has " + product.Command + "'s MCP server: " + c.Lists}
-	st.does("connect", "mcp", "connect")
-	if why != "" {
-		st.Status = words.Capitalize(why)
-	}
+	st := SetupStepFacts{Step: StepMCP, Title: c.CLI + " connection", Done: why == "", Auto: true, Why: said.T(why), CLI: c.CLI, Lists: c.Lists}
+	st.does("connect", "mcp", "")
 	return st, true, nil
 }
 
-func (a *App) runnableSteps(stepped map[problem.Thing]bool) (problems, turnOns []SetupStep, err error) {
+func (a *App) runnableSteps(stepped map[problem.Thing]bool) (problems, turnOns []SetupStepFacts, err error) {
 	all, broken, err := a.Runnables()
 	if err != nil {
 		return nil, nil, err
 	}
-	fix := func(name, why string, commands ...string) {
-		if len(commands) == 0 {
-			commands = []string{product.Command + " doctor   # says what's wrong and how to fix it"}
-		}
-		problems = append(problems, SetupStep{Step: StepFix, Subject: name, Title: "Fix " + name,
-			Status: words.Capitalize(why), Commands: commands})
-		problems[len(problems)-1].Actions.add("show", vocabulary.Tree, "show", name).Label = "Open " + name + "…"
+	fix := func(name string, why said.Text) {
+		problems = append(problems, SetupStepFacts{Step: StepFix, Subject: name, Title: "Fix " + name, Why: why})
+		problems[len(problems)-1].Actions.add("show", Hooks.Name(), name)
 	}
 	for _, b := range broken {
-		fix(b.Name, b.Err.Error())
-		problems[len(problems)-1].Section = storeNamed(a.Layout, b.Name).shown.Section
+		fix(b.Name, said.TextOf(b.Err))
+		problems[len(problems)-1].Section = b.stored.Section
 	}
 	for _, x := range all {
 		rd := a.Assess(x)
@@ -267,21 +199,21 @@ func (a *App) runnableSteps(stepped map[problem.Thing]bool) (problems, turnOns [
 				}
 			}
 			if t := x.trigger.turnOn(a, x, rd); t.Step != "" {
-				turnOns = append(turnOns, t.SetupStep)
-				turnOns[len(turnOns)-1].Section = x.store.shown.Section
+				turnOns = append(turnOns, t.SetupStepFacts)
+				turnOns[len(turnOns)-1].Section = x.Section()
 			}
 		}
 		for i := from; i < len(problems); i++ {
-			problems[i].Section = x.store.shown.Section
+			problems[i].Section = x.Section()
 		}
 	}
 	return problems, turnOns, nil
 }
 
-func (a *App) dependencySteps() ([]SetupStep, map[problem.Thing]bool) {
-	var steps []SetupStep
+func (a *App) dependencySteps() ([]SetupStepFacts, map[problem.Thing]bool) {
+	var steps []SetupStepFacts
 	stepped := map[problem.Thing]bool{}
-	step := func(d Dependency, users []DependentRow) {
+	step := func(d Dependency, users []DependentFacts) {
 		if st, ok := d.setupStep(a, users); ok && !stepped[d] {
 			steps, stepped[d] = append(steps, st), true
 		}
@@ -292,50 +224,48 @@ func (a *App) dependencySteps() ([]SetupStep, map[problem.Thing]bool) {
 	for _, name := range apps.ClosedApps(a.Layout.Locks()) {
 		step(ExternalApp{name}, nil)
 	}
-	slices.SortFunc(steps, func(x, y SetupStep) int {
+	slices.SortFunc(steps, func(x, y SetupStepFacts) int {
 		return cmp.Or(strings.Compare(x.Step, y.Step), strings.Compare(x.Subject, y.Subject))
 	})
 	return steps, stepped
 }
 
-func (s SignIn) setupStep(a *App, users []DependentRow) (SetupStep, bool) {
+func (s SignIn) setupStep(a *App, users []DependentFacts) (SetupStepFacts, bool) {
 	x, ok := a.signInSet().Find(s.name)
 	who := strings.Join(namesOf(users, false), ", ")
 	if !ok || who == "" {
-		return SetupStep{}, false
+		return SetupStepFacts{}, false
 	}
 	v := s.view(a, dependents{})
 	title := "Sign in to " + s.name
 	if v.AccountOf != "" {
 		title += " (an account of " + v.AccountOf + ")"
 	}
-	st := SetupStep{Step: StepSignIn, Subject: s.name, Title: title, Done: v.SignedIn,
-		Status: "Signed in; used by " + who,
-		Ask:    "Sign in to " + s.name + "? " + loginHow(),
-	}
-	st.does("sign-in", loginArgs(s.name)...).Label = "Sign In…"
+	st := SetupStepFacts{Step: StepSignIn, Subject: s.name, Title: title, Done: v.SignedIn, Who: namesOf(users, false)}
+	st.does("sign-in", "", s.name)
 	if !v.SignedIn {
-		st.Status, st.SignIn, st.Prepare = "Not signed in; used by "+who, s.name, x.Prepare
+		st.SignIn, st.Prepare = s.name, x.Prepare
 	}
 	return st, true
 }
 
-func (p Permission) setupStep(a *App, users []DependentRow) (SetupStep, bool) {
+func (p Permission) setupStep(a *App, users []DependentFacts) (SetupStepFacts, bool) {
 	v := p.view(a, dependents{})
 	who := strings.Join(namesOf(users, false), ", ")
-	st := SetupStep{Step: StepPermission, Subject: p.id, Title: "Allow " + v.Label, Done: !v.Blocks,
-		Status: v.StateText + "; needed by " + who}
+	st := SetupStepFacts{Step: StepPermission, Subject: p.id, Title: "Allow " + v.Label, Done: !v.Blocks, Who: namesOf(users, false),
+		Label: v.Label, Why: said.T(v.State.Text()), Blocks: v.Blocks, Openable: v.SettingsURL != "", Fix: v.Fix}
 	if v.Blocks && v.SettingsURL != "" {
-		st.Ask = "Ask the OS to allow " + v.Label + " for " + product.Name + "? " + who + " need it."
-		st.does("allow", "permissions", "request", p.id)
-	} else if v.Blocks {
-		st.Status += "; " + v.Fix
+		st.does("allow", "permissions", p.id)
 	}
 	return st, who != ""
 }
 
-func (Stream) setupStep(*App, []DependentRow) (SetupStep, bool) { return SetupStep{}, false }
-func (Plugin) setupStep(*App, []DependentRow) (SetupStep, bool) { return SetupStep{}, false }
+func (Stream) setupStep(*App, []DependentFacts) (SetupStepFacts, bool) {
+	return SetupStepFacts{}, false
+}
+func (Plugin) setupStep(*App, []DependentFacts) (SetupStepFacts, bool) {
+	return SetupStepFacts{}, false
+}
 
 func ChoiceLines(def settings.Setting, prefix, sep string) []string {
 	width := 0
@@ -357,47 +287,44 @@ func ChoiceLines(def settings.Setting, prefix, sep string) []string {
 	return lines
 }
 
-func (e ExternalApp) setupStep(a *App, users []DependentRow) (SetupStep, bool) {
+func (e ExternalApp) setupStep(a *App, users []DependentFacts) (SetupStepFacts, bool) {
 	name, failure := e.name, a.reopenFailure(e.name)
-	who := strings.Join(namesOf(users, false), ", ")
-	if who == "" && failure == nil {
-		return SetupStep{}, false
+	who := namesOf(users, false)
+	if len(who) == 0 && failure == nil {
+		return SetupStepFacts{}, false
 	}
-	need := " " + who + " need it."
-	st := SetupStep{Step: StepApp, Subject: name, Title: "Keep " + name + " running", Ask: "Open " + name + "? " + who + " need it running."}
-	if who == "" {
-		need = " It was running before its holds."
-		st.Title, st.Ask = "Reopen "+name, "Open "+name+" again?"+need
+	st := SetupStepFacts{Step: StepApp, Subject: name, Title: "Keep " + name + " running", Who: who}
+	if len(who) == 0 {
+		st.Title = "Reopen " + name
 	}
 	switch v := e.view(a, dependents{}); {
-	case v.Path == "" && v.Problem == "" && failure == nil:
-		st.Done, st.Status = true, "Installed when first needed; used by "+who
-	case v.Untrusted != "":
-		st.Status, st.Ask = "Not trusted; used by "+who, "Review and trust "+name+"?"+need
-		st.Actions.add("review", "apps", "trust", name, "--check")
-		t := st.does("trust", "apps", "trust", name, "--yes")
-		t.Review, t.Confirm = true, &Confirm{Title: "Trust"}
-		st.Commands = append([]string{product.Command + " apps trust " + name + " --check --json   # show me its scripts before asking"}, st.Commands...)
-	case v.Problem != "" && v.Fix != "":
-		st.Status, st.Ask, st.Commands = "Not installed; used by "+who, "Install "+name+"?"+need, []string{v.Fix}
+	case v.Path == "" && v.Problem.IsZero() && failure == nil:
+		st.Done, st.State = true, "later"
+	case !v.Untrusted.IsZero():
+		st.State = "untrusted"
+		st.Actions.add("review", "apps", name)
+		st.does("trust", "apps", name).Review = true
+	case !v.Problem.IsZero() && !v.Fix.IsZero():
+		st.State, st.Fix = "missing", v.Fix
 		if t := shippedApp(name); t != nil {
-			st.Commands = nil
-			st.does("install", "templates", "install", t.ID)
+			st.State, st.Fix = "shipped", said.Text{}
+			st.does("install", "templates", t.ID)
 		}
-	case v.Problem != "":
-		st.Status, st.Ask = "Doesn't load; used by "+who, ""
+	case !v.Problem.IsZero():
+		st.State = "broken"
 	case failure != nil:
-		st.does("open", "apps", "open", name).Help = openHelp
+		st.State = "closed"
+		st.does("open", "apps", name)
 	case v.Running:
-		st.Done, st.Status = true, "Running; used by "+who
+		st.Done, st.State = true, "running"
 	case len(v.HeldBy) > 0:
-		st.Done, st.Status = true, words.Capitalize(heldText(name, v.HeldBy))+"; used by "+who
+		st.Done, st.State, st.Why = true, "held", said.T(name+" held closed by "+strings.Join(v.HeldBy, ", "))
 	default:
-		st.Status = "Not running; used by " + who
-		st.does("open", "apps", "open", name).Help = openHelp
+		st.State = "closed"
+		st.does("open", "apps", name)
 	}
 	if failure != nil {
-		st.Status = words.Capitalize(failure.Text())
+		st.Why = failure.Text()
 	}
 	return st, true
 }

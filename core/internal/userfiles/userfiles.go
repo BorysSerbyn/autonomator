@@ -1,0 +1,28 @@
+package userfiles
+
+import (
+	"github.com/BorysSerbyn/autonomator/core/internal/apps"
+	"github.com/BorysSerbyn/autonomator/core/internal/hooks"
+	"github.com/BorysSerbyn/autonomator/core/internal/plugins"
+	"github.com/BorysSerbyn/autonomator/core/internal/programs"
+	"github.com/BorysSerbyn/autonomator/core/internal/streams"
+)
+
+type Readers struct {
+	Hooks   func(dir string) (hooks.Folder, error)
+	Hook    func(name, path, text string) (hooks.Hook, error)
+	Streams func(dir string) (*programs.Set[streams.Stream], error)
+	Stream  func(name, text string) (streams.Stream, error)
+	Apps    func(dir string) (*programs.Set[apps.ExternalApp], error)
+	App     func(name, text string) (apps.ExternalApp, error)
+	Plugin  func(dir string) (plugins.Manifest, error)
+
+	HookFiles, StreamFiles, AppFiles []string
+}
+
+type Writer struct {
+	Write  func(dir, name, from string, raw []byte, replace bool) (string, error)
+	Delete func(dir, name string) (string, error)
+}
+
+type Writers struct{ Hooks, Streams, Apps Writer }

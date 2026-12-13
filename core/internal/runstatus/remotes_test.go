@@ -6,6 +6,8 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/BorysSerbyn/autonomator/core/internal/words"
 )
 
 func up(name string, h Health, reasons ...Reason) Remote {
@@ -58,10 +60,10 @@ func TestRemoteReasons(t *testing.T) {
 	}
 	want := []string{
 		"|a|a failed|boom|",
-		"a||a can't be reached (since " + when(t0.Add(-time.Hour), t0) + ")|ssh: no route|",
+		"a||a can't be reached (since " + words.Soon(t0.Add(-time.Hour), t0) + ")|ssh: no route|",
 		"b|b:nightly|b: nightly failed||b:nightly-1",
 		"c||c's scheduler isn't running||",
-		"d||d runs an incompatible version (since " + when(t0, t0) + ")|it runs 7.0.0, this is 6.0.0|",
+		"d||d runs an incompatible version (since " + words.Soon(t0, t0) + ")|it runs 7.0.0, this is 6.0.0|",
 		"e||e has a problem||",
 	}
 	if !slices.Equal(got, want) {
@@ -76,7 +78,7 @@ func TestRemoteReasons(t *testing.T) {
 
 func TestOwnStatusIsThisCoresAlone(t *testing.T) {
 	s := setRemotes(t, withLocal(t, HealthNone), up("homelab", HealthOK))
-	if own := s.Own(t0); s.Health != HealthOK || own.Health != HealthNone || own.Summary != "No routines enabled" {
+	if own := s.Own(t0); s.Health != HealthOK || own.Health != HealthNone || own.Summary != "" {
 		t.Errorf("nothing on here, a remote ok: %s; own %s %q", s.Health, own.Health, own.Summary)
 	}
 	s = setRemotes(t, withLocal(t, HealthAttention), up("homelab", HealthAttention, Reason{Target: Target{Action: "show-notifications"}, Health: HealthAttention, Text: "Needs acknowledgement"}))

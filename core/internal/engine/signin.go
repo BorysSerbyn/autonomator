@@ -5,11 +5,12 @@ import (
 	"slices"
 	"strings"
 
+	"github.com/BorysSerbyn/autonomator/core/internal/said"
+
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/problem"
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/signin"
 	"github.com/BorysSerbyn/autonomator/core/internal/llm/registry"
 	"github.com/BorysSerbyn/autonomator/core/internal/mcp"
-	"github.com/BorysSerbyn/autonomator/core/internal/product"
 	"github.com/BorysSerbyn/autonomator/core/internal/programs"
 	"github.com/BorysSerbyn/autonomator/core/internal/runstatus"
 )
@@ -22,9 +23,9 @@ func (a *App) Forget(name string, all bool) error {
 	return nil
 }
 
-func (a *App) secretEnv(owner Store, name string, secrets []programs.Secret, vars map[string]string) error {
+func (a *App) secretEnv(secretPrefix, name string, secrets []programs.Secret, vars map[string]string) error {
 	for _, s := range secrets {
-		v, stored, err := signin.Stored(a.Plugins.Secrets, secretOf(owner, name, s))
+		v, stored, err := signin.Stored(a.Plugins.Secrets, secretOf(secretPrefix, name, s))
 		switch {
 		case err != nil:
 			return fmt.Errorf("its secret %s can't be read: %w", s.Name, err)
@@ -41,16 +42,16 @@ type SignIn struct{ name string }
 func (s SignIn) Name() string { return s.name }
 
 func (SignIn) outcome() runstatus.Outcome { return runstatus.OutcomeNeedsReauth }
-func (SignIn) untrusted(*App) string      { return "" }
+func (SignIn) untrusted(*App) said.Text   { return said.Text{} }
 func (SignIn) called() string             { return "sign-in" }
-func (s SignIn) describe(a *App, r *DependencyRow) {
+func (s SignIn) describe(a *App, r *DependencyFacts) {
 	v := s.view(a, dependents{})
 	r.SignIn = &v
 }
 
 func (s SignIn) Unmet(a *App, _ bool) *problem.Problem {
 	if v := s.view(a, dependents{}); !v.SignedIn && v.Problem == "" {
-		return &problem.Problem{What: "needs the " + s.name + " sign-in", Fix: v.Fix}
+		return &problem.Problem{What: said.T("needs the " + s.name + " sign-in"), Fix: v.Fix}
 	}
 	return nil
 }
@@ -60,26 +61,26 @@ func (a *App) signInSet() *signin.Set {
 	return a.knownSignIns
 }
 
-func (s SignIn) View(a *App) SignInView { return s.view(a, a.dependents()) }
+func (s SignIn) View(a *App) SignInFacts { return s.view(a, a.dependents()) }
 
-func (s SignIn) view(a *App, users dependents) SignInView {
-	v := SignInView{Name: s.name, SignedIn: true, Fix: SignInFix(s.name), Dependents: users.on(s)}
+func (s SignIn) view(a *App, users dependents) SignInFacts {
+	v := SignInFacts{Name: s.name, SignedIn: true, Fix: SignInFix(s.name), Dependents: users.on(s)}
 	set := a.signInSet()
 	if x, ok := set.Find(s.name); ok {
 		st, _ := a.signIns.LoadOrStore(s.name, set.State(x))
 		v.SignedIn, v.Problem, v.AccountOf, v.Kind = st.(signin.State).SignedIn, st.(signin.State).Problem, x.AccountOf, x.Kind
 	}
 	if !v.SignedIn {
-		v.Actions.add("sign-in", "auth", "login", s.name)
+		v.Actions.add("sign-in", "", s.name)
 	}
 	return v
 }
 
-func SignInFix(name string) string { return product.Command + " auth login " + name }
+func SignInFix(name string) said.Text { return said.T(said.Cmd("auth", "login", name)) }
 
-func (a *App) SignInViews() []SignInView {
+func (a *App) SignInViews() []SignInFacts {
 	set, users := a.SignIns(), a.dependents()
-	var out []SignInView
+	var out []SignInFacts
 	for _, x := range set.List {
 		if set.Listed(x) {
 			out = append(out, SignIn{x.Name}.view(a, users))
@@ -94,9 +95,9 @@ func (a *App) SignIns() *signin.Set {
 		installations, _, _ := st.load(a.Layout)
 		for _, x := range installations {
 			if secs := x.secrets(); len(secs) > 0 {
-				s := signin.SignIn{Name: x.Name(), Kind: signInKind(st.Name(), st.Noun())}
+				s := signin.SignIn{Name: x.Name(), Kind: x.secretPrefix()}
 				for _, sec := range secs {
-					s.Secrets = append(s.Secrets, secretOf(st, x.Name(), sec))
+					s.Secrets = append(s.Secrets, secretOf(x.secretPrefix(), x.Name(), sec))
 				}
 				set.List = append(set.List, s)
 			}
@@ -124,7 +125,7 @@ func (a *App) signInsBeside() *signin.Set {
 
 func (a *App) secretNameFree(s Store, name string, secrets []programs.Secret) error {
 	if _, taken := a.signInsBeside().Find(name); len(secrets) > 0 && taken {
-		return fmt.Errorf("%s is already a sign-in's name (`%s auth login %s`): give a %s with secrets another name", name, product.Command, name, s.Noun())
+		return said.Errorf("%s is already a sign-in's name (`%s`): give a %s with secrets another name", name, said.Cmd("auth", "login", name), said.NounOf(s.section(a, name)))
 	}
 	return nil
 }

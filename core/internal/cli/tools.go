@@ -10,7 +10,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/BorysSerbyn/autonomator/core/internal/vocabulary"
+	"github.com/BorysSerbyn/autonomator/core/internal/edge"
 
 	sdk "github.com/modelcontextprotocol/go-sdk/mcp"
 	"github.com/spf13/cobra"
@@ -38,7 +38,7 @@ type cliArg struct {
 func commandKey(c *cobra.Command) string {
 	path := strings.Fields(c.CommandPath())[1:]
 	if len(path) > 0 && slices.Contains(formerTrees, path[0]) {
-		path[0] = vocabulary.Tree
+		path[0] = edge.Tree
 	}
 	return strings.Join(path, " ")
 }
@@ -233,3 +233,5 @@ func (t cliTool) command(ctx context.Context, exe string, env []string, configPa
 	cmd.WaitDelay = 15 * time.Second
 	return cmd, nil
 }
+
+var formerTrees = []string{edge.ClockNouns, edge.EventNouns}

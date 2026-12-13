@@ -7,7 +7,8 @@ import (
 	"text/tabwriter"
 	"time"
 
-	"github.com/BorysSerbyn/autonomator/core/internal/vocabulary"
+	"github.com/BorysSerbyn/autonomator/core/internal/edge"
+	"github.com/BorysSerbyn/autonomator/core/internal/edge/views"
 
 	"github.com/spf13/cobra"
 
@@ -19,7 +20,7 @@ import (
 func newPermissionsCmd() *cobra.Command {
 	cmd := &cobra.Command{
 		Use:   "permissions",
-		Short: "What the OS must allow before " + vocabulary.ClockNouns + " and streams can work, and asking it for one",
+		Short: "What the OS must allow before " + edge.ClockNouns + " and streams can work, and asking it for one",
 		Long: "Plugins, programs and streams declare the permissions they need (input-monitoring, " +
 			"notifications, …); a prompt needs those of the plugins it uses. The scheduler checks them with the OS on every " +
 			"pass, as the app (a check from a terminal would answer for the terminal), and records what it found; one that " +
@@ -38,10 +39,11 @@ func newPermissionsListCmd() *cobra.Command {
 		Annotations: readOnly(),
 		Args:        cobra.NoArgs,
 		RunE: withApp(func(cmd *cobra.Command, a *engine.App, _ []string) error {
-			out, err := a.PermissionReport(all)
+			facts, err := a.PermissionReport(all)
 			if err != nil {
 				return err
 			}
+			out := views.Permissions(facts)
 			if wantsJSON(cmd) {
 				return writeJSON(cmd.OutOrStdout(), out)
 			}
@@ -67,7 +69,7 @@ func newPermissionsListCmd() *cobra.Command {
 		}),
 	}
 	cmd.Flags().BoolVar(&all, "all", false, "list every permission, not only those something needs")
-	jsonFlag(cmd.Flags(), engine.PermissionReport{})
+	jsonFlag(cmd.Flags(), views.PermissionReport{})
 	return cmd
 }
 
@@ -84,10 +86,11 @@ func newPermissionsRequestCmd() *cobra.Command {
 		Args:        cobra.ExactArgs(1),
 		ValidArgs:   permissions.Names(),
 		RunE: withApp(func(cmd *cobra.Command, a *engine.App, args []string) error {
-			out, err := a.RequestPermission(cmd.Context(), args[0], time.Now())
+			facts, err := a.RequestPermission(cmd.Context(), args[0], time.Now())
 			if err != nil {
 				return err
 			}
+			out := views.Requested(facts)
 			var lines []string
 			switch {
 			case out.State == permissions.Granted:
@@ -107,6 +110,6 @@ func newPermissionsRequestCmd() *cobra.Command {
 			return emit(cmd, out, strings.Join(lines, "\n"))
 		}),
 	}
-	jsonFlag(cmd.Flags(), engine.PermissionRequest{})
+	jsonFlag(cmd.Flags(), views.PermissionRequest{})
 	return cmd
 }

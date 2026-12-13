@@ -8,7 +8,8 @@ import (
 	"strings"
 	"time"
 
-	"github.com/BorysSerbyn/autonomator/core/internal/product"
+	"github.com/BorysSerbyn/autonomator/core/internal/said"
+
 	"github.com/BorysSerbyn/autonomator/core/internal/secrets"
 	"github.com/BorysSerbyn/autonomator/core/internal/settings"
 	"github.com/BorysSerbyn/autonomator/core/internal/usage"
@@ -25,7 +26,7 @@ type Backend interface {
 	Info() Info
 	AgentModel(model string) (string, error)
 	CheckBuiltins(names []string) error
-	Ready() (problem, signIn string)
+	Ready() (problem said.Text, signIn string)
 	ModelProblem(model string) *Problem
 	ReachModel(ctx context.Context, model string) *Problem
 	Usage() usage.Meter
@@ -56,13 +57,13 @@ func (e Env) Settings() (settings.Values, error) {
 	return e.ReadSettings()
 }
 
-type Problem struct{ Text, Fix string }
+type Problem struct{ Text, Fix said.Text }
 
 func (p Problem) Err() error {
-	if p.Fix == "" {
-		return errors.New(p.Text)
+	if p.Fix.IsZero() {
+		return &said.Error{Text: p.Text}
 	}
-	return fmt.Errorf("%s: `%s`", p.Text, p.Fix)
+	return said.Errorf("%s: `%s`", p.Text, p.Fix)
 }
 
 type Key struct {
@@ -81,8 +82,9 @@ func (k Key) Stored(s secrets.Store) (string, error) {
 }
 
 type State struct {
-	Name, Problem, SignIn string
-	Experimental          bool
+	Name, SignIn string
+	Problem      said.Text
+	Experimental bool
 }
 
 func StateOf(b Backend) State {
@@ -91,18 +93,18 @@ func StateOf(b Backend) State {
 	return s
 }
 
-func (s State) Status() string {
-	if s.Name == NoBackend {
-		return "No model backend: only programs and streams run"
-	}
+func (s State) Status() said.Text {
 	name := s.Name
-	if s.Experimental {
+	switch {
+	case s.Name == NoBackend:
+		return said.T("No model backend: only programs and streams run")
+	case s.Experimental:
 		name += " (experimental, untested)"
 	}
-	if s.Problem != "" {
-		return "Runs with " + name + ", but " + s.Problem
+	if s.Problem.IsZero() {
+		return said.T("Runs with " + name + ", ready")
 	}
-	return "Runs with " + name + ", ready"
+	return said.T("Runs with "+name+", but ", s.Problem)
 }
 
 type PlanLimitError struct {
@@ -151,8 +153,8 @@ func (s BuiltinSet) ReadOnly(name string) bool {
 
 const NoBackend = "none"
 
-var NoModel = Problem{Text: "this install has no model backend (llm.backend is " + NoBackend + ")",
-	Fix: product.Command + " settings set llm.backend <" + strings.Join(modelBackends(), "|") + ">"}
+var NoModel = Problem{Text: said.T("this install has no model backend (llm.backend is " + NoBackend + ")"),
+	Fix: said.T(said.Cmd("settings", "set", "llm.backend", "<"+strings.Join(modelBackends(), "|")+">"))}
 
 func modelBackends() []string {
 	def, _ := settings.Lookup("llm.backend")
@@ -165,7 +167,7 @@ func (Unsupported) Info() Info { return Info{} }
 
 func (Unsupported) CheckBuiltins([]string) error { return nil }
 
-func (Unsupported) Ready() (problem, signIn string) { return "", "" }
+func (Unsupported) Ready() (problem said.Text, signIn string) { return said.Text{}, "" }
 
 func (Unsupported) ModelProblem(string) *Problem { return nil }
 

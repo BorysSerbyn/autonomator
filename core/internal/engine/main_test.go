@@ -9,6 +9,7 @@ import (
 	"runtime"
 	"testing"
 
+	"github.com/BorysSerbyn/autonomator/core/internal/edge/store"
 	"github.com/BorysSerbyn/autonomator/core/internal/llm"
 	"github.com/BorysSerbyn/autonomator/core/internal/llm/claudecode"
 	"github.com/BorysSerbyn/autonomator/core/internal/llm/codex"
@@ -16,6 +17,7 @@ import (
 )
 
 func TestMain(m *testing.M) {
+	UseReaders(store.Readers())
 	if os.Getenv(PermissionsProbeEnv) != "" {
 		checkPermission = func(name string) permissions.Status {
 			if name == "camera" {

@@ -65,7 +65,7 @@ func TestDoctorFindsAServersSecretsOpenToOthers(t *testing.T) {
 		t.Fatal(err)
 	}
 	got := a.SecretsProblems()
-	if len(got) != 2 || got[0].Fix != "chmod 700 '"+a.Layout.Data()+"'" || got[1].Fix != "chmod 600 '"+a.Layout.secretsFile()+"'" {
+	if len(got) != 2 || got[0].Fix.String() != "chmod 700 '"+a.Layout.Data()+"'" || got[1].Fix.String() != "chmod 600 '"+a.Layout.secretsFile()+"'" {
 		t.Fatalf("problems: %+v", got)
 	}
 

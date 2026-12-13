@@ -12,6 +12,7 @@ import (
 	"time"
 
 	"github.com/BorysSerbyn/autonomator/core/internal/apps"
+	"github.com/BorysSerbyn/autonomator/core/internal/edge/store"
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/problem"
 	"github.com/BorysSerbyn/autonomator/core/internal/notifications"
 	"github.com/BorysSerbyn/autonomator/core/internal/runstatus"
@@ -31,16 +32,19 @@ func photosApp(t *testing.T, a *App) photos {
 	src := t.TempDir()
 	writeExe(t, src, "start", "echo >> '"+p.starts+"'; [ ! -e '"+p.broken+"' ] || { echo 'no disk' >&2; exit 1; }; touch '"+p.marker+"'\n")
 	writeExe(t, src, "stop", "echo >> '"+p.stops+"'; rm -f '"+p.marker+"'\n")
-	desc := filepath.Join(src, apps.DescriptionFile)
+	desc := filepath.Join(src, store.AppFile)
 	writeExe(t, src, "running", "[ -e '"+p.marker+"' ]\n")
 	if err := os.WriteFile(desc, []byte("running: ./running\nstart: ./start\nstop: ./stop\n"), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	d, err := a.AddExternalApp("photos", desc, false)
+	if _, err := a.AddExternalApp(store.Writers(), "photos", desc, false); err != nil {
+		t.Fatal(err)
+	}
+	x, err := a.Installation(Apps, "photos")
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err := a.Trust(ExternalAppInstallation(d)); err != nil {
+	if err := a.Trust(x); err != nil {
 		t.Fatal(err)
 	}
 	p.open(t)
@@ -266,7 +270,7 @@ func TestWhatAHoldIsTrustedWith(t *testing.T) {
 		if err := os.WriteFile(desc, []byte("executable: ./prog\nwrites: false\n"+file), 0o600); err != nil {
 			t.Fatal(err)
 		}
-		_, _, err := a.Add(context.Background(), "backup", desc, false)
+		_, _, err := a.Add(context.Background(), store.Writers(), "backup", desc, false)
 		return err
 	}
 	if err := add("needs: [photos]\nholds: [photos]\n"); err == nil || !strings.Contains(err.Error(), "both needs and holds photos") {
@@ -277,7 +281,7 @@ func TestWhatAHoldIsTrustedWith(t *testing.T) {
 	b := permApp(t, "", lens, shutter)
 	both := writePrompt(t, b, "both", "autonomator.servers: [lens, shutter]\n")
 	if !slices.ContainsFunc(b.Assess(both).Problems, func(p problem.Problem) bool {
-		return strings.HasPrefix(p.Text(), "its plugin lens needs photos and its plugin shutter holds it closed")
+		return strings.HasPrefix(p.Text().String(), "its plugin lens needs photos and its plugin shutter holds it closed: an app can't be both running and closed")
 	}) {
 		t.Fatalf("a routine whose plugins need and hold one app: %+v", b.Assess(both).Problems)
 	}
@@ -292,13 +296,13 @@ func TestWhatAHoldIsTrustedWith(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	var h []AppView
+	var h []AppFacts
 	for _, row := range x.ReviewView(a, r).Dependencies {
 		if row.Off {
 			h = append(h, *row.App)
 		}
 	}
-	if len(h) != 2 || h[0].Name != "photos" || !h[0].Running || h[1].Problem != "it isn't installed" || !strings.Contains(h[1].Fix, "apps add albums") {
+	if len(h) != 2 || h[0].Name != "photos" || !h[0].Running || h[1].Problem.String() != "it isn't installed" || !strings.Contains(h[1].Fix.String(), "autono apps add albums") {
 		t.Fatalf("the first review doesn't show what it holds: %+v", h)
 	}
 }
@@ -309,7 +313,7 @@ func TestAFailedReopenStaysAProblemUntilTheAppRuns(t *testing.T) {
 	p := photosApp(t, a)
 	touch(t, p.broken)
 	finished(t, inBackground(a, trustedProgram(t, a, "backup", "holds: [photos]\n", "true\n"), false))
-	view := func() AppView {
+	view := func() AppFacts {
 		t.Helper()
 		b := a.reloaded(t)
 		d, err := b.FindExternalApp("photos")
@@ -331,7 +335,7 @@ func TestAFailedReopenStaysAProblemUntilTheAppRuns(t *testing.T) {
 		}
 		return n
 	}
-	if v := view(); !strings.Contains(v.ReopenFailed, "was running before its holds") || !strings.HasSuffix(v.ReopenFix, "apps open photos") || told() != 1 {
+	if v := view(); !strings.Contains(v.ReopenFailed.String(), "was running before its holds") || v.ReopenFix.String() != "autono apps open photos" || told() != 1 {
 		t.Fatalf("the failed reopen isn't shown, or told once: %+v, %d notifications", v, told())
 	}
 
@@ -348,7 +352,7 @@ func TestAFailedReopenStaysAProblemUntilTheAppRuns(t *testing.T) {
 	}
 	_ = os.Remove(p.broken)
 	recoverHolds(context.Background(), a.reloaded(t))
-	if v := view(); starts(p.starts) != 3 || !v.Running || v.ReopenFailed != "" {
+	if v := view(); starts(p.starts) != 3 || !v.Running || !v.ReopenFailed.IsZero() {
 		t.Fatalf("not reopened once it could be: %d starts, %+v", starts(p.starts), v)
 	}
 }

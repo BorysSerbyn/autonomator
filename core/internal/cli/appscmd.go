@@ -7,11 +7,12 @@ import (
 	"strings"
 	"text/tabwriter"
 
-	"github.com/BorysSerbyn/autonomator/core/internal/vocabulary"
+	"github.com/BorysSerbyn/autonomator/core/internal/edge"
+	"github.com/BorysSerbyn/autonomator/core/internal/edge/store"
+	"github.com/BorysSerbyn/autonomator/core/internal/edge/views"
 
 	"github.com/spf13/cobra"
 
-	"github.com/BorysSerbyn/autonomator/core/internal/apps"
 	"github.com/BorysSerbyn/autonomator/core/internal/engine"
 	"github.com/BorysSerbyn/autonomator/core/internal/product"
 )
@@ -23,7 +24,7 @@ type ExternalAppOpenOutput struct {
 func newAppsCmd() *cobra.Command {
 	cmd := &cobra.Command{
 		Use:   "apps",
-		Short: "Apps: software outside " + product.Command + " that its " + vocabulary.ClockNouns + " and streams depend on",
+		Short: "Apps: software outside " + product.Command + " that its " + edge.ClockNouns + " and streams depend on",
 		Long: "An app is described by its app.yaml: the scripts that say whether it's running, open it and quit it. It's added from " +
 			"that file, and its scripts run only once trusted. How to write one: `" + product.Command + " guide apps`.",
 	}
@@ -47,17 +48,18 @@ func newAppsListCmd() *cobra.Command {
 			for i, d := range ds {
 				names[i] = d.Name
 			}
-			rows, err := a.AppViews(names)
+			facts, err := a.AppViews(names)
 			if err != nil {
 				return err
 			}
+			rows := views.Apps(facts)
 			if wantsJSON(cmd) {
 				return writeJSON(cmd.OutOrStdout(), rows)
 			}
 			out := cmd.OutOrStdout()
 			if len(rows) == 0 {
 				fmt.Fprintf(out, "No apps. Add one with `%s apps add <name> --from <folder>/%s` (`%s guide apps`).\n",
-					product.Command, apps.DescriptionFile, product.Command)
+					product.Command, store.AppFile, product.Command)
 				return nil
 			}
 			tw := tabwriter.NewWriter(out, 0, 0, 2, ' ', 0)
@@ -69,7 +71,7 @@ func newAppsListCmd() *cobra.Command {
 			return tw.Flush()
 		}),
 	}
-	jsonFlag(cmd.Flags(), []engine.AppView{})
+	jsonFlag(cmd.Flags(), []views.AppView{})
 	return cmd
 }
 
@@ -84,11 +86,11 @@ func newAppsShowCmd() *cobra.Command {
 			if err != nil {
 				return err
 			}
-			views, err := a.AppViews([]string{d.Name})
+			facts, err := a.AppViews([]string{d.Name})
 			if err != nil {
 				return err
 			}
-			out := views[0]
+			out := views.App(facts[0])
 			out.Source = d.Source
 			text := fmt.Sprintf("%s (%s)\n  running   %s\n  trusted   %v\n  used by   %s\n", out.Name, out.Path, out.RunningText,
 				out.Trusted, cmp.Or(dependentsText(out.Dependents), "-"))
@@ -107,7 +109,7 @@ func newAppsShowCmd() *cobra.Command {
 			return emit(cmd, out, text+"\n"+strings.TrimRight(out.Source, "\n"))
 		}),
 	}
-	jsonFlag(cmd.Flags(), engine.AppView{})
+	jsonFlag(cmd.Flags(), views.AppView{})
 	return cmd
 }
 
@@ -128,20 +130,20 @@ func newAppsAddCmd(update bool) *cobra.Command {
 		RunE: withAppForEdit(func(cmd *cobra.Command, a *engine.App, args []string) error {
 			name := args[0]
 			if from == "" || from == "-" {
-				return errors.New("an app is added from its description file's path (--from <path>/" + apps.DescriptionFile + "), in a terminal")
+				return errors.New("an app is added from its description file's path (--from <path>/" + store.AppFile + "), in a terminal")
 			}
-			d, err := a.AddExternalApp(name, from, update)
+			path, err := a.AddExternalApp(store.Writers(), name, from, update)
 			if err != nil {
 				return err
 			}
-			out := Change{Name: name, Path: d.Path}
+			out := Change{Name: name, Path: path}
 			if !update {
 				return emit(cmd, out, fmt.Sprintf("Added the app %s (%s), not trusted: trust it with %s apps trust %s",
-					name, d.Path, product.Command, name))
+					name, path, product.Command, name))
 			}
-			text := fmt.Sprintf("Updated the app %s (%s).", name, d.Path)
-			if v := a.AppView(d.Name); v.Untrusted != "" {
-				text += " It isn't trusted: " + v.Untrusted
+			text := fmt.Sprintf("Updated the app %s (%s).", name, path)
+			if v := a.AppView(name); !v.Untrusted.IsZero() {
+				text += " It isn't trusted: " + views.Say(v.Untrusted)
 			}
 			return emit(cmd, out, text)
 		}),
@@ -158,11 +160,11 @@ func newAppsDeleteCmd() *cobra.Command {
 		Short: "Delete an app: its copy and trust",
 		Args:  cobra.ExactArgs(1),
 		RunE: withAppForEdit(func(cmd *cobra.Command, a *engine.App, args []string) error {
-			d, err := a.Delete(engine.Apps, args[0])
+			d, err := a.Delete(store.Writers(), engine.Apps, args[0])
 			if err != nil {
 				return err
 			}
-			return emit(cmd, Change{Name: args[0], Path: d.Path}, d.Text)
+			return emit(cmd, Change{Name: args[0], Path: d.Path}, views.Say(d.Text))
 		}),
 	}
 	jsonFlag(cmd.Flags(), Change{})
@@ -182,11 +184,11 @@ func newAppsTrustCmd() *cobra.Command {
 			if err != nil {
 				return err
 			}
-			view := func() any { return a.AppView(x.Name()) }
+			view := func() any { return views.App(a.AppView(x.Name())) }
 			return trustFlow(cmd, a, x, trusting{yes: yes, check: check, what: "'s scripts to run", view: view,
 				describe: func() {
 					if !wantsJSON(cmd) {
-						describeExternalApp(cmd, a.AppView(x.Name()))
+						describeExternalApp(cmd, views.App(a.AppView(x.Name())))
 					}
 				}})
 		}),
@@ -195,7 +197,7 @@ func newAppsTrustCmd() *cobra.Command {
 	cmd.Flags().BoolVar(&check, "check", false, "only show what it runs and what changed; trust nothing")
 	cmd.MarkFlagsMutuallyExclusive("check", "yes")
 	cmd.Annotations = map[string]string{annReadOnlyWith: "check"}
-	jsonFlag(cmd.Flags(), engine.AppView{})
+	jsonFlag(cmd.Flags(), views.AppView{})
 	return notATool(cmd, "trusting an app is my decision, after reviewing the scripts it runs")
 }
 
@@ -203,7 +205,7 @@ func newAppsOpenCmd() *cobra.Command {
 	cmd := &cobra.Command{
 		Use:   "open <app>",
 		Short: "Open an app with its start script, unless it's running, and wait for it",
-		Long: "The scheduler keeps the apps that " + vocabulary.ClockNouns + " and streams that are on need open (apps.keep-open), and a " +
+		Long: "The scheduler keeps the apps that " + edge.ClockNouns + " and streams that are on need open (apps.keep-open), and a " +
 			"run opens the apps it needs first; this opens one now. Its start script runs only once it's trusted.",
 		Args: cobra.ExactArgs(1),
 		RunE: withApp(func(cmd *cobra.Command, a *engine.App, args []string) error {
@@ -217,13 +219,13 @@ func newAppsOpenCmd() *cobra.Command {
 	return cmd
 }
 
-func describeExternalApp(cmd *cobra.Command, out engine.AppView) {
+func describeExternalApp(cmd *cobra.Command, out views.AppView) {
 	w := cmd.OutOrStdout()
 	fmt.Fprintf(w, "Trusting %s lets these run:\n", out.Name)
 	tw := tabwriter.NewWriter(w, 0, 0, 2, ' ', 0)
 	for _, s := range []struct {
 		what   string
-		script *engine.ExternalAppScript
+		script *views.ExternalAppScript
 	}{{"running", out.RunningScript}, {"start", out.Start}, {"stop", out.Stop}} {
 		fmt.Fprintf(tw, "  %s\t%s\n  sha-256\t%s\n", s.what, s.script.Path, s.script.Checksum)
 	}
@@ -233,7 +235,7 @@ func describeExternalApp(cmd *cobra.Command, out engine.AppView) {
 	}
 }
 
-func dependentsText(rows []engine.DependentRow) string {
+func dependentsText(rows []views.DependentRow) string {
 	out := make([]string, len(rows))
 	for i, r := range rows {
 		out[i] = r.Name
@@ -244,7 +246,7 @@ func dependentsText(rows []engine.DependentRow) string {
 	return strings.Join(out, ", ")
 }
 
-func runningCell(d engine.AppView) string {
+func runningCell(d views.AppView) string {
 	switch {
 	case !d.Trusted:
 		return "unknown until trusted"

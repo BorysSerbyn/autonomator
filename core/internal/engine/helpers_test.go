@@ -7,6 +7,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/BorysSerbyn/autonomator/core/internal/edge/store"
 	"github.com/BorysSerbyn/autonomator/core/internal/hooks"
 	"github.com/BorysSerbyn/autonomator/core/internal/occurrence"
 	"github.com/BorysSerbyn/autonomator/core/internal/runstatus"
@@ -92,7 +93,7 @@ func statusProblems(t testing.TB, a *App) map[string]string {
 		var own []string
 		for _, p := range r.Problems {
 			if p.Stream == "" {
-				own = append(own, p.Text)
+				own = append(own, p.Text+p.Says.String()+" "+p.FixSays.String())
 			}
 		}
 		if len(own) > 0 {
@@ -140,17 +141,9 @@ func storeAdd(a *App, name, path string, replace bool) (hooks.Hook, error) {
 	if err != nil {
 		return hooks.Hook{}, err
 	}
-	h, err := hooks.Parse(name, path, string(raw))
-	if err != nil {
-		return hooks.Hook{}, err
-	}
-	return storeFor(h).Files(a.Layout).Add(name, path, replace)
+	return store.Automations{Dir: a.Layout.Automations()}.Write(name, path, raw, replace)
 }
 
-func promptPath(l Layout, name, src string) string {
-	s := Clocked
-	if strings.Contains(src, "autonomator.on:") {
-		s = Hooks
-	}
-	return filepath.Join(s.Files(l).Prompts(), name+".prompt")
+func promptPath(l Layout, name, _ string) string {
+	return filepath.Join(store.Automations{Dir: l.Automations()}.Prompts(), name+".prompt")
 }

@@ -5,8 +5,6 @@ import (
 	"syscall"
 	"time"
 
-	"github.com/BorysSerbyn/autonomator/core/internal/vocabulary"
-
 	"github.com/godbus/dbus/v5"
 
 	"github.com/BorysSerbyn/autonomator/core/internal/product"
@@ -32,7 +30,7 @@ func inhibit(conn *dbus.Conn, what string) (dbus.UnixFD, error) {
 	var fd dbus.UnixFD
 	err := conn.Object("org.freedesktop.login1", "/org/freedesktop/login1").
 		CallWithContext(ctx, "org.freedesktop.login1.Manager.Inhibit", 0,
-			what, product.Name, "running a "+vocabulary.ClockNoun, "block").Store(&fd)
+			what, product.Name, "running scheduled work", "block").Store(&fd)
 	return fd, err
 }
 

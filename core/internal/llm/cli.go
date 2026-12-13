@@ -19,7 +19,7 @@ import (
 	"sync"
 	"time"
 
-	"github.com/BorysSerbyn/autonomator/core/internal/vocabulary"
+	"github.com/BorysSerbyn/autonomator/core/internal/said"
 
 	"github.com/firebase/genkit/go/ai"
 	"github.com/firebase/genkit/go/genkit"
@@ -72,8 +72,8 @@ type MCPEndpoint struct {
 
 func CLIServer() string { return product.Command }
 
-const defaultSystemPrompt = "You carry out an automation " + vocabulary.ClockNoun + " for the user, unattended: " +
-	"nobody will answer questions, so finish the task with the tools provided, then reply as the " + vocabulary.ClockNoun + " asks."
+const defaultSystemPrompt = "You carry out an automated task for the user, unattended: " +
+	"nobody will answer questions, so finish the task with the tools provided, then reply as the task asks."
 
 var cliWaitDelay = 5 * time.Second
 
@@ -126,7 +126,7 @@ func (b *CLI) Run(ctx context.Context, j Job) (*Output, error) {
 	}
 	if j.Folder != "" {
 		if info, err := os.Stat(j.Folder); err != nil || !info.IsDir() {
-			return nil, fmt.Errorf("folder %s doesn't exist ("+vocabulary.ClockNouns+".%s.folder)", j.Folder, j.Name)
+			return nil, fmt.Errorf("folder %s doesn't exist (%s)", j.Folder, j.Section+"."+j.Name+".folder")
 		}
 		cmd.Dir = j.Folder
 	} else {
@@ -191,7 +191,7 @@ func WithProjectInstructions(system, folder, file string) (string, error) {
 	return system + "\n\n# Project instructions (" + path + ")\n\n" + strings.TrimSpace(string(b)), nil
 }
 
-const startMessage = "Run the " + vocabulary.ClockNoun + " now."
+const startMessage = "Run the task now."
 
 func splitMessages(msgs []*ai.Message) (system, user string, err error) {
 	var sys, usr []string
@@ -215,7 +215,7 @@ func splitMessages(msgs []*ai.Message) (system, user string, err error) {
 }
 
 func serveTools(tools []Tool) (url, token string, stop func(), err error) {
-	srv := sdk.NewServer(&sdk.Implementation{Name: product.Command, Version: vocabulary.ClockNoun}, nil)
+	srv := sdk.NewServer(&sdk.Implementation{Name: product.Command, Version: "run"}, nil)
 	for _, t := range tools {
 		call := t.Call
 		srv.AddTool(&sdk.Tool{
@@ -375,15 +375,19 @@ func FindCLI[P any](e Env, look func() (string, error), at func(ctx context.Cont
 	return path, protocol, nil
 }
 
-func CLIProblem(name string, err, notFound error, notInstalled string) string {
+func CLIProblem(name string, err, notFound error, install ...string) said.Text {
 	var old *TooOldError
 	switch {
 	case errors.As(err, &old):
-		return err.Error()
+		return said.T(err.Error())
 	case errors.Is(err, notFound):
-		return notInstalled
+		text := fmt.Sprintf("%s isn't installed (no %s command found): install it from %s and sign in to it", name, install[0], install[1])
+		if len(install) > 2 {
+			text += " with `" + install[2] + "`"
+		}
+		return said.T(text)
 	}
-	return name + " can't be used: " + err.Error()
+	return said.F("%s can't be used: %s", name, err)
 }
 
 type Cache struct {

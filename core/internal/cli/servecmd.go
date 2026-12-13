@@ -13,6 +13,8 @@ import (
 	"strings"
 	"time"
 
+	"github.com/BorysSerbyn/autonomator/core/internal/edge/views"
+
 	"github.com/spf13/cobra"
 
 	"github.com/BorysSerbyn/autonomator/core/internal/engine"
@@ -60,7 +62,7 @@ func serve(ctx context.Context, root *cobra.Command, exe string, in io.Reader, o
 	srv := remote.Server{
 		Executable: invokedAs(os.Args[0], exe), OS: servedOS(), In: in, Out: out, RunStatus: l.RunStatus(), Notifications: l.Notifications(), ReadOnly: readOnly,
 		Commands: commands, FileCommands: files,
-		Poll: time.Second, Ping: 15 * time.Second,
+		Poll: time.Second, Ping: 15 * time.Second, Worded: views.Status,
 		Run: func(ctx context.Context, command string, args map[string]any, extra []string) (remote.Ran, error) {
 			t := tools[command]
 			if err := t.checkArgs(args); err != nil {

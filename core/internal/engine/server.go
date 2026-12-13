@@ -2,10 +2,10 @@ package engine
 
 import (
 	"errors"
-	"fmt"
 	"io/fs"
 	"os"
-	"strings"
+
+	"github.com/BorysSerbyn/autonomator/core/internal/said"
 
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/problem"
 	"github.com/BorysSerbyn/autonomator/core/internal/loginitems"
@@ -35,24 +35,6 @@ func LoginItemLabels() map[string]string {
 	return labels
 }
 
-func loginArgs(name string) []string {
-	if product.Server() {
-		return []string{"auth", "login", name}
-	}
-	return []string{"auth", "login", name, "--browser"}
-}
-
-func loginCommand(name string) string {
-	return product.Command + " " + strings.Join(loginArgs(name), " ")
-}
-
-func loginHow() string {
-	if product.Server() {
-		return "It runs in this terminal: it asks for a key, or prints an address to open in a browser on any machine."
-	}
-	return "It opens the browser."
-}
-
 func (a *App) SecretsProblems() []problem.Problem {
 	if !product.Server() {
 		return nil
@@ -66,11 +48,11 @@ func (a *App) SecretsProblems() []problem.Problem {
 		switch {
 		case errors.Is(err, fs.ErrNotExist):
 		case err != nil:
-			out = append(out, problem.Problem{What: err.Error()})
+			out = append(out, problem.Problem{What: said.T(err.Error())})
 		case info.Mode().Perm()&^c.mode != 0:
 			out = append(out, problem.Problem{
-				What: fmt.Sprintf("%s is open to others (mode %04o; it should be %04o)", c.path, info.Mode().Perm(), c.mode),
-				Fix:  fmt.Sprintf("chmod %o '%s'", c.mode, c.path),
+				What: said.F("%s is open to others (mode %04o; it should be %04o)", c.path, info.Mode().Perm(), c.mode),
+				Fix:  said.F("chmod %o '%s'", c.mode, c.path),
 			})
 		}
 	}

@@ -14,7 +14,7 @@ import (
 	"sync"
 	"time"
 
-	"github.com/BorysSerbyn/autonomator/core/internal/vocabulary"
+	"github.com/BorysSerbyn/autonomator/core/internal/said"
 
 	"github.com/firebase/genkit/go/genkit"
 	"github.com/google/jsonschema-go/jsonschema"
@@ -37,6 +37,7 @@ type Connect func(ctx context.Context, server string) (*mcp.Session, error)
 
 type Request struct {
 	Name         string
+	Section      string
 	Source       string
 	Origin       string
 	Input        map[string]any
@@ -98,6 +99,7 @@ type Runner interface {
 
 type Job struct {
 	Name         string
+	Section      string
 	Source       string
 	Input        map[string]any
 	Partials     map[string]string
@@ -142,7 +144,7 @@ func (a *Agent) Run(ctx context.Context, req Request) (*Result, error) {
 		return nil, err
 	}
 	out, err := a.Backend.Run(ctx, Job{
-		Name: req.Name, Source: req.Source, Input: req.Input,
+		Name: req.Name, Section: req.Section, Source: req.Source, Input: req.Input,
 		Partials: req.Partials, Tools: append(tools, outcomeTool(res, req.Contract)), MaxTurns: MaxTurns,
 		Instructions: req.Contract.Instructions(), Effort: effort(req.Effort),
 		Folder: req.Folder, SaveSession: req.SaveSession, SessionID: req.SessionID, BuiltinTools: req.BuiltinTools, DryRun: a.DryRun,
@@ -159,12 +161,12 @@ func (a *Agent) Run(ctx context.Context, req Request) (*Result, error) {
 		return res, err
 	}
 	if out != nil && out.Schema != nil {
-		if err := CheckOutput(out.Schema, out.Structured); err != nil {
+		if err := CheckOutput(out.Schema, out.Structured, req.Section); err != nil {
 			return res, err
 		}
 		res.Output = out.Structured
 	}
-	return res, verdict(res, req.Contract)
+	return res, verdict(res, req.Contract, req.Section)
 }
 
 type discovered struct {
@@ -415,9 +417,9 @@ func effort(e string) string {
 	return e
 }
 
-func CheckOutput(schema map[string]any, v any) error {
+func CheckOutput(schema map[string]any, v any, section string) error {
 	if v == nil {
-		return errors.New("the " + vocabulary.ClockNoun + " declares an output schema, but the result came back without one")
+		return said.Errorf("the %s declares an output schema, but the result came back without one", said.NounOf(section))
 	}
 	b, err := json.Marshal(schema)
 	if err != nil {
@@ -439,7 +441,7 @@ func CheckOutput(schema map[string]any, v any) error {
 		return err
 	}
 	if err := resolved.Validate(instance); err != nil {
-		return fmt.Errorf("the result doesn't match the "+vocabulary.ClockNoun+"'s output schema: %w", err)
+		return fmt.Errorf("%w: %w", said.Errorf("the result doesn't match the %s's output schema", said.NounOf(section)), err)
 	}
 	return nil
 }

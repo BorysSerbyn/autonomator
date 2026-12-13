@@ -13,6 +13,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/BorysSerbyn/autonomator/core/internal/edge/store"
 	"github.com/BorysSerbyn/autonomator/core/internal/engine"
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/enginetest"
 	"github.com/BorysSerbyn/autonomator/core/internal/history"
@@ -103,7 +104,7 @@ func TestProgramTrust(t *testing.T) {
 		t.Fatal(err)
 	}
 	why, err := a.Untrusted(x)
-	if err != nil || !strings.Contains(why, "has another executable") {
+	if err != nil || !strings.Contains(why.String(), "has another executable") {
 		t.Fatalf("%q %v", why, err)
 	}
 	if _, err := run(t, a, "backup", engine.RunOptions{}); err == nil {
@@ -113,11 +114,11 @@ func TestProgramTrust(t *testing.T) {
 	src := filepath.Join(t.TempDir(), "routine.yaml")
 	_ = os.WriteFile(filepath.Join(filepath.Dir(src), "prog"), []byte("#!/bin/sh\ntrue\n"), 0o755)
 	_ = os.WriteFile(src, []byte("executable: ./prog\nwrites: true\n"), 0o600)
-	if _, err := engine.Clocked.Files(a.Layout).Add("other", src, true); err != nil {
+	if _, err := (store.Automations{Dir: a.Layout.Automations()}).Add("other", src, true); err != nil {
 		t.Fatal(err)
 	}
 	y, _ := a.Runnable("other")
-	if why, _ := a.Untrusted(y); !strings.Contains(why, "now writes") || strings.Contains(why, "description file") {
+	if why, _ := a.Untrusted(y); !strings.Contains(why.String(), "now writes") || strings.Contains(why.String(), "description file") {
 		t.Fatalf("%q", why)
 	}
 }
@@ -201,5 +202,19 @@ func TestAProgramsRun(t *testing.T) {
 	clocked := engine.RunOptions{DryRun: true, Occurrence: occurrence.At("backup", occurrence.OnEvent, time.Now())}
 	if res, err := run(t, a, "backup", clocked); err != nil || !strings.Contains(res.Program.Output, "trigger schedule") {
 		t.Fatalf("on the clock: %+v %v", res, err)
+	}
+}
+
+func TestAFailedRunRecordsItsReasonInWords(t *testing.T) {
+	a := enginetest.Fixture(t, nil, nil)
+	enginetest.AddProgram(t, a, "sync", "executable: ./prog\nwrites: false\nneeds: [nosuchapp]\n", "true\n", true)
+	if _, err := run(t, a, "sync", engine.RunOptions{}); err == nil {
+		t.Fatal("ran without the app it needs")
+	}
+	if r := enginetest.LastRun(a, "sync"); r == nil || r.Reason == "" || strings.Contains(r.Reason, "{") {
+		t.Fatalf("recorded reason: %+v", r)
+	}
+	if e := latest(t, a, "sync"); strings.Contains(e.Reason, "{") {
+		t.Fatalf("history: %q", e.Reason)
 	}
 }

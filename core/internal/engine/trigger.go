@@ -5,18 +5,15 @@ import (
 	"strings"
 	"time"
 
-	"github.com/BorysSerbyn/autonomator/core/internal/vocabulary"
+	"github.com/BorysSerbyn/autonomator/core/internal/said"
 
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/problem"
 	"github.com/BorysSerbyn/autonomator/core/internal/history"
 	"github.com/BorysSerbyn/autonomator/core/internal/hooks"
 	"github.com/BorysSerbyn/autonomator/core/internal/occurrence"
-	"github.com/BorysSerbyn/autonomator/core/internal/product"
 	"github.com/BorysSerbyn/autonomator/core/internal/runstatus"
-	"github.com/BorysSerbyn/autonomator/core/internal/schedule"
 	"github.com/BorysSerbyn/autonomator/core/internal/settings"
 	"github.com/BorysSerbyn/autonomator/core/internal/trust"
-	"github.com/BorysSerbyn/autonomator/core/internal/words"
 )
 
 type trigger interface {
@@ -34,7 +31,7 @@ type trigger interface {
 	sample(a *App, name string, ev occurrence.Observed) (occurrence.Actual, error)
 	writeWarning(writes []string) string
 	rateLimited() bool
-	describe(a *App, v *HookView, rd Readiness, now time.Time)
+	describe(a *App, v *HookFacts, rd Readiness, now time.Time)
 }
 
 type standing struct {
@@ -50,10 +47,10 @@ func (onSchedule) called(action string) string { return "a " + action }
 
 func (onSchedule) actions(as *Actions, name string, run, dry bool) {
 	if run {
-		as.add("run", "start", name)
+		as.add("run", "", name)
 	}
 	if dry {
-		as.add("dry-run", "start", name, "--dry-run")
+		as.add("dry-run", "", name)
 	}
 }
 
@@ -64,12 +61,11 @@ func (onSchedule) dependencies() Dependencies                          { return 
 func (onSchedule) writeWarning([]string) string                        { return "" }
 func (onSchedule) rateLimited() bool                                   { return false }
 
-func (onSchedule) describe(_ *App, v *HookView, rd Readiness, _ time.Time) {
+func (onSchedule) describe(_ *App, v *HookFacts, rd Readiness, _ time.Time) {
 	c := rd.Config
-	v.Schedule, v.When = string(c.Schedule), "By hand"
+	v.Schedule = string(c.Schedule)
 	if c.Schedule != "" {
-		v.When = schedule.Text(string(c.Schedule))
-		v.Staleness, v.ScheduleText = settings.DurationText(c.Staleness), schedule.Text(string(c.Schedule))
+		v.Staleness = settings.DurationText(c.Staleness)
 	}
 }
 
@@ -94,14 +90,14 @@ func (onSchedule) recall(_ *App, hook string, g runstatus.Gap) (occurrence.Actua
 }
 
 func (onSchedule) sample(_ *App, name string, _ occurrence.Observed) (occurrence.Actual, error) {
-	return occurrence.Actual{}, fmt.Errorf("%s doesn't run on events: run it without one (`%s run %s`)", name, product.Command, name)
+	return occurrence.Actual{}, said.Errorf("%s doesn't run on events: run it without one (`%s`)", name, said.Cmd("run", name))
 }
 
 func (onSchedule) standing(_ *App, x *Hook, rd Readiness, now time.Time) standing {
 	c, e := rd.Config, x.entry(rd)
 	err := c.Schedule.Check()
 	if c.Schedule != "" && err != nil {
-		e.Problems = append(e.Problems, runstatus.Problem{Text: err.Error()})
+		e.Problems = append(e.Problems, runstatus.Problem{Says: said.TextOf(err)})
 	}
 	if (rd.broken || (c.Schedule != "" && (err != nil || c.Enabled))) && !rd.runs() {
 		return standing{entry: e, dispatched: rd.onlyTrust()}
@@ -112,35 +108,22 @@ func (onSchedule) standing(_ *App, x *Hook, rd Readiness, now time.Time) standin
 
 func (onSchedule) turnOn(_ *App, x *Hook, rd Readiness) TurnOn {
 	c := rd.Config
-	name, when := x.Name(), schedule.Text(string(c.Schedule))
+	name, when := x.Name(), string(c.Schedule)
 	paused := c.Schedule != "" && !c.Enabled
 	trusted := rd.trusted()
-	t := TurnOn{Resumes: paused, Resume: "run it on its schedule (" + when + ")", Resumed: "Resumed " + name + ": it runs on its schedule",
-		SetupStep: SetupStep{Step: StepTurnOn, Subject: name, Title: "Turn on " + name, Done: trusted && !paused}}
-	st := &t.SetupStep
-	st.does("turn-on", vocabulary.Tree, "trust", name, "--yes", "--resume")
+	t := TurnOn{Resumes: paused, Resume: said.T("run it on its schedule (", said.ScheduleOf(when), ")"), Resumed: said.T("Resumed " + name + ": it runs on its schedule"),
+		SetupStepFacts: SetupStepFacts{Step: StepTurnOn, Subject: name, Title: "Turn on " + name, Done: trusted && !paused}}
+	st := &t.SetupStepFacts
+	st.Trusted, st.Paused, st.When, st.Why = trusted, paused, when, rd.untrustedText()
+	if c.Schedule == "" {
+		st.When = ""
+	}
+	st.does("turn-on", Hooks.Name(), name, "--resume")
 	switch {
 	case !trusted:
-		st.Actions[0].Label, st.Actions[0].Review = reviewedTurnOnLabel, true
-		st.Status = words.Capitalize(rd.untrustedText())
-		st.Ask = "Trust " + name + " to run for real with what it can reach"
-		switch {
-		case paused:
-			st.Status += "; paused (" + when + ")"
-			st.Ask += ", and run it on its schedule (" + when + ")"
-		case c.Schedule != "":
-			st.Status += ", so it can't run on its schedule (" + when + ")"
-		}
-		st.Ask += "?"
-		st.Commands = append([]string{product.Command + " " + vocabulary.Tree + " trust " + name + " --check --json   # show me what it can reach before asking"}, st.Commands...)
+		st.Actions[0].Review = true
 	case paused:
 		st.Optional = true
-		st.Status = "Trusted, but paused: it doesn't run on its schedule (" + when + ")"
-		st.Ask = "Run " + name + " on its schedule (" + when + ")?"
-	case c.Schedule != "":
-		st.Status = "Trusted; runs on its schedule: " + when
-	default:
-		st.Status = "Trusted; it has no schedule, so it runs when started"
 	}
 	return t
 }
@@ -157,10 +140,10 @@ func (t *onEvents) called(action string) string { return "a " + action + " on ev
 
 func (t *onEvents) actions(as *Actions, name string, run, dry bool) {
 	if run {
-		as.add("fire", vocabulary.Tree, "fire", name)
+		as.add("fire", Hooks.Name(), name)
 	}
 	if dry {
-		as.add("fire-dry-run", vocabulary.Tree, "fire", name, "--dry-run")
+		as.add("fire-dry-run", Hooks.Name(), name)
 	}
 }
 
@@ -170,9 +153,8 @@ func (t *onEvents) approval() *trust.Trigger {
 	return &trust.Trigger{Stream: t.on.Stream, Type: t.on.Type, Batch: t.batch}
 }
 
-func (t *onEvents) describe(a *App, v *HookView, rd Readiness, _ time.Time) {
+func (t *onEvents) describe(a *App, v *HookFacts, rd Readiness, _ time.Time) {
 	v.On, v.Batch = a.labeledOn(t.approval()), t.batch
-	v.When = v.On.When()
 	if rd.broken {
 		return
 	}
@@ -189,7 +171,7 @@ func (t *onEvents) config(vals settings.Values, key func(string) string) (occurr
 func (t *onEvents) events(occ occurrence.Actual) ([]occurrence.Observed, error) {
 	evs := occ.Observed()
 	if len(evs) == 0 {
-		return nil, fmt.Errorf("%s runs on events, and this run has none (give it one: `%s %s fire %s --event <file>`)", occ.Hook(), product.Command, vocabulary.Tree, occ.Hook())
+		return nil, said.Errorf("%s runs on events, and this run has none (give it one: `%s`)", occ.Hook(), said.Cmd(Hooks.Name(), "fire", occ.Hook(), "--event", "<file>"))
 	}
 	return evs, nil
 }
@@ -208,8 +190,8 @@ func (t *onEvents) recall(a *App, hook string, g runstatus.Gap) (occurrence.Actu
 func (t *onEvents) problems(a *App) (stopping, failing []problem.Problem) {
 	if err := a.CheckOn(t.on); err != nil {
 		found, _ := a.FindStream(t.on.Stream)
-		return []problem.Problem{{What: fmt.Sprintf("it listens for %s, which its stream %s doesn't print (it declares %s)", t.on.Type, t.on.Stream, declaredText(found)),
-			Fix: "edit on.type in its file to one of them and `" + product.Command + " " + vocabulary.Tree + " update " + t.name + " --from <file>`"}}, nil
+		return []problem.Problem{{What: said.T("it listens for " + t.on.Type + ", which its stream " + t.on.Stream + " doesn't print (it declares " + declaredText(found) + ")"),
+			Fix: said.T("edit on.type in its file to one of them and `", said.Cmd(Hooks.Name(), "update", t.name, "--from", "<file>"), "`")}}, nil
 	}
 	return t.stream().problems(a)
 }
@@ -241,17 +223,15 @@ func (t *onEvents) sample(a *App, name string, ev occurrence.Observed) (occurren
 
 func (t *onEvents) turnOn(a *App, x *Hook, rd Readiness) TurnOn {
 	name, when := x.Name(), a.LabeledOn(t.on).String()
-	out := TurnOn{Resumes: !rd.Config.Enabled, Resume: "turn it on (it runs when " + when + ")", Resumed: "Turned " + name + " on: it runs when " + when}
+	out := TurnOn{Resumes: !rd.Config.Enabled, Resume: said.T("turn it on (it runs when " + when + ")"), Resumed: said.T("Turned " + name + " on: it runs when " + when)}
 	if !rd.trusted() {
-		var why []string
+		var why []said.Text
 		for _, p := range rd.untrusted {
 			why = append(why, p.Text())
 		}
-		out.SetupStep = SetupStep{Step: StepTurnOn, Subject: name, Title: "Turn on " + name, Status: words.Capitalize(strings.Join(why, "; ")),
-			Ask:      "Trust " + name + " (and what it depends on, if it isn't trusted) to run when its events come?",
-			Commands: []string{product.Command + " " + vocabulary.Tree + " trust " + name + " --check --json   # show me what it acts on and can reach before asking"}}
-		out.does("turn-on", vocabulary.Tree, "trust", name, "--yes", "--resume")
-		out.Actions[0].Label, out.Actions[0].Review = reviewedTurnOnLabel, true
+		out.SetupStepFacts = SetupStepFacts{Step: StepTurnOn, Subject: name, Title: "Turn on " + name, Why: said.Join("; ", why...)}
+		out.does("turn-on", Hooks.Name(), name, "--resume")
+		out.Actions[0].Review = true
 	}
 	return out
 }

@@ -7,6 +7,10 @@ import (
 	"testing"
 	"time"
 
+	"github.com/BorysSerbyn/autonomator/core/internal/said"
+
+	"github.com/BorysSerbyn/autonomator/core/internal/edge/store"
+	"github.com/BorysSerbyn/autonomator/core/internal/edge/wire"
 	"github.com/BorysSerbyn/autonomator/core/internal/engine"
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/clock"
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/dispatch"
@@ -28,6 +32,8 @@ import (
 var Secrets = secrets.NewMemory()
 
 var AssetName, RecordCheck = update.AssetName, update.RecordCheck
+
+func init() { wire.Connect() }
 
 func Load(t *testing.T, cfg string, plugins ...pluginapi.Plugin) *engine.App {
 	t.Helper()
@@ -110,7 +116,7 @@ type testBackend struct {
 }
 
 func (b *testBackend) New() (llm.Runner, error)                       { return b.runner, nil }
-func (*testBackend) Ready() (string, string)                          { return "", "" }
+func (*testBackend) Ready() (said.Text, string)                       { return said.Text{}, "" }
 func (*testBackend) PlanUsage(context.Context) ([]usage.Limit, error) { return planUsage() }
 
 func Fixture(t *testing.T, hooksByConcurrency map[string]string, gates map[string]chan struct{}) *engine.App {
@@ -189,7 +195,7 @@ func AddProgram(t *testing.T, a *engine.App, name, desc, body string, trusted bo
 	if err := os.WriteFile(filepath.Join(src, "prog"), []byte("#!/bin/sh\n"+body), 0o755); err != nil {
 		t.Fatal(err)
 	}
-	path := filepath.Join(src, engine.ClockProgramFile)
+	path := filepath.Join(src, store.ProgramFile)
 	if err := os.WriteFile(path, []byte(desc), 0o600); err != nil {
 		t.Fatal(err)
 	}
@@ -216,11 +222,11 @@ func AddStream(t *testing.T, a *engine.App, name, desc, body string, trusted boo
 	if err := os.WriteFile(filepath.Join(src, "watch"), []byte("#!/bin/sh\n"+body), 0o755); err != nil {
 		t.Fatal(err)
 	}
-	path := filepath.Join(src, streams.DescriptionFile)
+	path := filepath.Join(src, store.StreamFile)
 	if err := os.WriteFile(path, []byte(desc), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	w, err := streams.In(a.Layout.Streams()).Add(name, path, false)
+	w, err := store.StreamsIn(a.Layout.Streams()).Add(name, path, false)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -249,7 +255,7 @@ func AddHook(t *testing.T, a *engine.App, name, file, source, body string, trust
 
 func addFrom(t *testing.T, a *engine.App, name, path string, trusted bool) hooks.Hook {
 	t.Helper()
-	h, err := storeOf(t, path).Files(a.Layout).Add(name, path, false)
+	h, err := store.Automations{Dir: a.Layout.Automations()}.Add(name, path, false)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -277,7 +283,7 @@ func UpdateHook(t *testing.T, a *engine.App, name, file, source, body string) {
 	if err := os.WriteFile(path, []byte(source), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := storeOf(t, path).Files(a.Layout).Add(name, path, true); err != nil {
+	if _, err := (store.Automations{Dir: a.Layout.Automations()}).Add(name, path, true); err != nil {
 		t.Fatal(err)
 	}
 }
@@ -288,11 +294,11 @@ func UpdateStream(t *testing.T, a *engine.App, name, desc, body string) {
 	if err := os.WriteFile(filepath.Join(src, "watch"), []byte("#!/bin/sh\n"+body), 0o755); err != nil {
 		t.Fatal(err)
 	}
-	path := filepath.Join(src, streams.DescriptionFile)
+	path := filepath.Join(src, store.StreamFile)
 	if err := os.WriteFile(path, []byte(desc), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := streams.In(a.Layout.Streams()).Add(name, path, true); err != nil {
+	if _, err := store.StreamsIn(a.Layout.Streams()).Add(name, path, true); err != nil {
 		t.Fatal(err)
 	}
 }
@@ -304,22 +310,4 @@ func TurnOn(t *testing.T, a *engine.App, name, schedule string, since time.Time)
 	if err := c.Tick(context.Background(), []clock.Hook{h}, since); err != nil {
 		t.Fatal(err)
 	}
-}
-
-func storeOf(t *testing.T, path string) interface {
-	Files(engine.Layout) hooks.Store
-} {
-	t.Helper()
-	raw, err := os.ReadFile(path)
-	if err != nil {
-		t.Fatal(err)
-	}
-	h, err := hooks.Parse("x", path, string(raw))
-	if err != nil {
-		t.Fatal(err)
-	}
-	if h.On != nil {
-		return engine.Hooks
-	}
-	return engine.Clocked
 }

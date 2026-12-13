@@ -9,11 +9,12 @@ import (
 	"slices"
 	"time"
 
+	"github.com/BorysSerbyn/autonomator/core/internal/said"
+
 	"github.com/BorysSerbyn/autonomator/core/internal/filelock"
 	"github.com/BorysSerbyn/autonomator/core/internal/history"
 	"github.com/BorysSerbyn/autonomator/core/internal/notifications"
 	"github.com/BorysSerbyn/autonomator/core/internal/occurrence"
-	"github.com/BorysSerbyn/autonomator/core/internal/product"
 	"github.com/BorysSerbyn/autonomator/core/internal/runstatus"
 )
 
@@ -168,7 +169,7 @@ func (a *App) CheckCatchUp(x *Hook) error {
 		return errSupersedes(x.Name())
 	}
 	if a.CatchingUp(x.Name()) {
-		return fmt.Errorf("%s is catching up already (`%s stop %s` ends it)", x.Name(), product.Command, x.Name())
+		return said.Errorf("%s is catching up already (`%s` ends it)", x.Name(), said.Cmd("stop", x.Name()))
 	}
 	if err := a.CheckRun(x, false); err != nil {
 		return err
@@ -268,7 +269,7 @@ func (a *App) notifyCaughtUp(x *Hook, res CaughtUp, now time.Time) {
 	}
 	_, err := addNotification(a.Layout, notifications.Notification{
 		Source: notifications.SourceSystem, Title: x.Name() + ": " + title, Body: body,
-		Target: runstatus.Target{Hook: x.Name(), Section: x.store.shown.Section, Gaps: true},
+		Target: runstatus.Target{Hook: x.Name(), Section: x.Section(), Gaps: true},
 	}, now)
 	if err != nil {
 		fmt.Fprintln(os.Stderr, "warning: could not record a notification:", err)

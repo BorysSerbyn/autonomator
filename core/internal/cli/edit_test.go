@@ -11,12 +11,12 @@ import (
 	"sync"
 	"testing"
 
-	"github.com/BorysSerbyn/autonomator/core/internal/engine"
+	"github.com/BorysSerbyn/autonomator/core/internal/edge/views"
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/enginetest"
 )
 
-func rowsCalled(rows []engine.DependencyRow, called string) []engine.DependencyRow {
-	var out []engine.DependencyRow
+func rowsCalled(rows []views.DependencyRow, called string) []views.DependencyRow {
+	var out []views.DependencyRow
 	for _, r := range rows {
 		if r.Called == called {
 			out = append(out, r)
@@ -198,7 +198,7 @@ func TestPluginAccounts(t *testing.T) {
 	for _, args := range [][]string{{"acme-three", "--account-of", "acme-two"}, {"acme-two", "--command", "x"}, {"acme-four", "--account-of", "acme", "--url", remote}} {
 		cliFails(t, cfg, "", append([]string{"plugins", "add"}, args...)...)
 	}
-	if rows := cliJSON[[]engine.PluginView](t, cfg, "plugins", "list"); len(rows) < 2 || !strings.Contains(rows[0].AccountOf+rows[1].AccountOf, "acme") {
+	if rows := cliJSON[[]views.PluginView](t, cfg, "plugins", "list"); len(rows) < 2 || !strings.Contains(rows[0].AccountOf+rows[1].AccountOf, "acme") {
 		t.Fatalf("plugins list: %+v", rows)
 	}
 	if out, _ := cli(t, cfg, "auth", "status"); !strings.Contains(out, "(an account of acme)") {

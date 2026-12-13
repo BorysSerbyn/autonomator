@@ -12,7 +12,7 @@ import (
 	"slices"
 	"strings"
 
-	"github.com/BorysSerbyn/autonomator/core/internal/vocabulary"
+	"github.com/BorysSerbyn/autonomator/core/internal/said"
 
 	"github.com/BorysSerbyn/autonomator/core/internal/atomicfile"
 	"github.com/BorysSerbyn/autonomator/core/internal/product"
@@ -87,20 +87,6 @@ func (s Store) Scopes() ([]string, error) {
 	return out, nil
 }
 
-func ScopeName(scope string) string {
-	if scope == Global {
-		return "every " + vocabulary.ClockNoun
-	}
-	return scope
-}
-
-func hookArg(scope string) string {
-	if scope == Global {
-		return ""
-	}
-	return " --" + vocabulary.ClockNoun + " " + scope
-}
-
 func (s Store) AddWithin(scope, text string, limit int) (Memory, error) {
 	ms, err := s.List(scope)
 	if err != nil {
@@ -111,9 +97,13 @@ func (s Store) AddWithin(scope, text string, limit int) (Memory, error) {
 		size += len(m.Text)
 	}
 	if size > limit {
-		return Memory{}, fmt.Errorf("that would make %d characters of memories for %s, past memories.max-chars (%d): "+
-			"compact them (`"+product.Command+" memory compact%s`) or remove some first",
-			size, ScopeName(scope), limit, hookArg(scope))
+		compact, of := said.Cmd("memory", "compact"), said.T(scope)
+		if scope != Global {
+			compact = said.CmdFor("memory", scope, "compact")
+		} else {
+			of = said.T("every ", said.NounOf(""))
+		}
+		return Memory{}, said.Errorf("that would make %d characters of memories for %s, past memories.max-chars (%d): compact them (`%s`) or remove some first", size, of, limit, compact)
 	}
 	return s.Add(scope, text)
 }
@@ -232,9 +222,9 @@ func (s Store) rewrite(scope, path string, fn func([]Memory) ([]Memory, error)) 
 func header(path, scope string) (string, error) {
 	raw, err := os.ReadFile(path)
 	if errors.Is(err, fs.ErrNotExist) {
-		who := "every " + vocabulary.ClockNoun
+		who := "all of them"
 		if scope != Global {
-			who = "the " + scope + " " + vocabulary.ClockNoun
+			who = scope
 		}
 		return "# Memories for " + who + "\n\nOne per line starting with \"- \". Edit here or with `" + product.Command + " memory`.\n\n", nil
 	}

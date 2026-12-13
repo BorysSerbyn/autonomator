@@ -8,7 +8,8 @@ import (
 	"os"
 	"time"
 
-	"github.com/BorysSerbyn/autonomator/core/internal/vocabulary"
+	"github.com/BorysSerbyn/autonomator/core/internal/edge"
+	"github.com/BorysSerbyn/autonomator/core/internal/edge/views"
 
 	"github.com/spf13/cobra"
 
@@ -23,10 +24,10 @@ func newStatusCmd() *cobra.Command {
 	var watch bool
 	cmd := &cobra.Command{
 		Use:   "status",
-		Short: "Show the app's status: health, why, and each " + vocabulary.ClockNoun + "'s last and next run",
+		Short: "Show the app's status: health, why, and each " + edge.ClockNoun + "'s last and next run",
 		Long: "The run status the scheduler keeps: health (error: something's wrong; attention: nothing is, but " +
-			"something waits for me to acknowledge it; ok; none: no " + vocabulary.ClockNouns + " on) with the reasons, whether a " + vocabulary.ClockNoun + " " +
-			"is running, and each " + vocabulary.ClockNoun + "'s last and next run. Past validUntil the scheduler isn't responding. " +
+			"something waits for me to acknowledge it; ok; none: no " + edge.ClockNouns + " on) with the reasons, whether a " + edge.ClockNoun + " " +
+			"is running, and each " + edge.ClockNoun + "'s last and next run. Past validUntil the scheduler isn't responding. " +
 			"--watch prints it again, one JSON line each time it changes, until stopped (frontends follow it so).",
 		Annotations: readOnly(),
 		Args:        cobra.NoArgs,
@@ -39,7 +40,7 @@ func newStatusCmd() *cobra.Command {
 				return err
 			}
 			if wantsJSON(cmd) {
-				return writeJSON(cmd.OutOrStdout(), s)
+				return writeJSON(cmd.OutOrStdout(), views.Status(s))
 			}
 			printStatus(cmd.OutOrStdout(), s)
 			return nil
@@ -66,7 +67,7 @@ func watchStatus(ctx context.Context, path string, w io.Writer) error {
 		if changed {
 			s, err := runstatus.Load(path)
 			if err == nil {
-				b, err := json.Marshal(s)
+				b, err := json.Marshal(views.Status(s))
 				if err != nil {
 					return err
 				}

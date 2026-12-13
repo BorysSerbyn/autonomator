@@ -5,7 +5,7 @@ import (
 	"fmt"
 	"os"
 
-	"github.com/BorysSerbyn/autonomator/core/internal/vocabulary"
+	"github.com/BorysSerbyn/autonomator/core/internal/edge"
 
 	"github.com/spf13/cobra"
 
@@ -18,9 +18,9 @@ func newUninstallCmd() *cobra.Command {
 	var purge, yes bool
 	cmd := &cobra.Command{
 		Use:   "uninstall",
-		Short: "Remove the app, its CLI link and its login items; --purge also your config, " + vocabulary.ClockNouns + ", history, logs and secrets",
+		Short: "Remove the app, its CLI link and its login items; --purge also your config, " + edge.ClockNouns + ", history, logs and secrets",
 		Long: "Stops the scheduler and autonomator-ui, removes their login items, the " + product.Command + " link and the app. " +
-			"Your config, " + vocabulary.ClockNouns + ", run history, logs and secrets stay unless you add --purge. Asks first; " +
+			"Your config, " + edge.ClockNouns + ", run history, logs and secrets stay unless you add --purge. Asks first; " +
 			"without a terminal it needs --yes. An app installed with Homebrew is removed with brew.",
 		Annotations: map[string]string{annNotReadOnly: "removing the app is mine"},
 		Args:        cobra.NoArgs,
@@ -31,7 +31,7 @@ func newUninstallCmd() *cobra.Command {
 			}
 			what := "the app (" + root + "), its " + product.Command + " link and its login items"
 			if purge {
-				what += ", and your config, " + vocabulary.ClockNouns + ", history, logs and secrets (" + a.Layout.Data() + ")"
+				what += ", and your config, " + edge.ClockNouns + ", history, logs and secrets (" + a.Layout.Data() + ")"
 			}
 			if !yes {
 				if !isTerminal(os.Stdin) {
@@ -49,7 +49,7 @@ func newUninstallCmd() *cobra.Command {
 			return c.Run()
 		}),
 	}
-	cmd.Flags().BoolVar(&purge, "purge", false, "also remove config, "+vocabulary.ClockNouns+", history, logs and secrets")
+	cmd.Flags().BoolVar(&purge, "purge", false, "also remove config, "+edge.ClockNouns+", history, logs and secrets")
 	cmd.Flags().BoolVar(&yes, "yes", false, "don't ask (needed without a terminal)")
 	return notATool(cmd, "removing the app (and this server with it) is mine, from a terminal")
 }

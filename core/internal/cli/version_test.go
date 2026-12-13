@@ -13,6 +13,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/BorysSerbyn/autonomator/core/internal/edge/views"
 	"github.com/BorysSerbyn/autonomator/core/internal/engine"
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/enginetest"
 	"github.com/BorysSerbyn/autonomator/core/internal/product"
@@ -153,7 +154,7 @@ func TestUpdateStatusNotes(t *testing.T) {
 	product.ReleaseAPI = gh.URL
 	cfg := filepath.Join(t.TempDir(), "config.yaml")
 	must(t, enginetest.RecordCheck(engine.LayoutOf(cfg).UpdateAuto(), "v2.0.0", true, nil, time.Now()))
-	if st := cliJSON[engine.UpdateStatus](t, cfg, "update", "status"); st.Latest != "v2.0.0" || !st.Automatic || st.CheckedAt == nil || st.Installing {
+	if st := cliJSON[views.UpdateStatus](t, cfg, "update", "status"); st.Latest != "v2.0.0" || !st.Automatic || st.CheckedAt == nil || st.Installing {
 		t.Fatalf("update status: %+v", st)
 	}
 	if n := cliJSON[NotesOutput](t, cfg, "update", "notes", "v2.0.0"); n.Notes != "- new things" {

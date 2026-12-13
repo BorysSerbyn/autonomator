@@ -1,6 +1,6 @@
 //go:build unix
 
-package streams
+package streams_test
 
 import (
 	"context"
@@ -15,13 +15,14 @@ import (
 
 	"github.com/BorysSerbyn/autonomator/core/internal/occurrence"
 	"github.com/BorysSerbyn/autonomator/core/internal/programs"
+	"github.com/BorysSerbyn/autonomator/core/internal/streams"
 )
 
-func testRunner(t *testing.T) (*Runner, func() []string) {
+func testRunner(t *testing.T) (*streams.Runner, func() []string) {
 	t.Helper()
 	var mu sync.Mutex
 	var heard []string
-	r := &Runner{StatePath: filepath.Join(t.TempDir(), "stream-state.json"), Awake: func() bool { return true },
+	r := &streams.Runner{StatePath: filepath.Join(t.TempDir(), "stream-state.json"), Awake: func() bool { return true },
 		Slept: func(time.Time) bool { return false }, AwakePoll: time.Millisecond, MinBackoff: time.Millisecond,
 		Log: func(string, ...any) {},
 		Heard: func(_ context.Context, w string, evs []occurrence.Observed, _ time.Time) {
@@ -46,7 +47,7 @@ func TestRunnerWaitsUntilFullyAwake(t *testing.T) {
 		return awake.Load()
 	}
 	invoked := make(chan struct{}, 1)
-	r.Sync(context.Background(), []Run{{Stream: Stream{Name: "cal", Mode: ModePoll, Interval: time.Hour}, Key: "1",
+	r.Sync(context.Background(), []streams.Run{{Stream: streams.Stream{Name: "cal", Mode: streams.ModePoll, Interval: time.Hour}, Key: "1",
 		Invoke: func() (programs.Invocation, error) {
 			select {
 			case invoked <- struct{}{}:
@@ -70,7 +71,7 @@ func TestRunnerHearsALiveStreamAndRecordsItsEnd(t *testing.T) {
 	r, heard := testRunner(t)
 	w := script(t, "executable: ./watch\nmode: live\n", "echo '{\"id\":\"s1\",\"type\":\"meeting.started\"}'\nexit 1\n")
 	invoked := make(chan struct{}, 2)
-	r.Sync(context.Background(), []Run{{Stream: w, Key: "1", Invoke: func() (programs.Invocation, error) {
+	r.Sync(context.Background(), []streams.Run{{Stream: w, Key: "1", Invoke: func() (programs.Invocation, error) {
 		select {
 		case invoked <- struct{}{}:
 		default:
@@ -80,8 +81,8 @@ func TestRunnerHearsALiveStreamAndRecordsItsEnd(t *testing.T) {
 	<-invoked
 	<-invoked
 	r.Stop()
-	st, err := LoadState(r.StatePath)
-	if err != nil || !strings.Contains(st.Streams[w.Name].Error, "it stopped") {
+	st, err := streams.LoadState(r.StatePath)
+	if err != nil || !strings.Contains(st.Streams[w.Name].Failing().String(), "it stopped") {
 		t.Fatalf("state %+v %v", st.Streams[w.Name], err)
 	}
 	if got := heard(); !slices.Equal(got, []string{"cal/s1"}) {

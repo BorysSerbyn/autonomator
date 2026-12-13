@@ -13,8 +13,6 @@ import (
 	"sync"
 	"time"
 
-	"github.com/BorysSerbyn/autonomator/core/internal/vocabulary"
-
 	"github.com/BorysSerbyn/autonomator/core/internal/atomicfile"
 	"github.com/BorysSerbyn/autonomator/core/internal/config"
 	"github.com/BorysSerbyn/autonomator/core/internal/notifications"
@@ -29,7 +27,7 @@ var rowQueries = []struct {
 	key, command string
 	args         map[string]any
 }{
-	{vocabulary.Tree, vocabulary.Tree + " list", nil},
+	{"automations", "automations list", nil},
 	{"streams", "streams list", nil},
 }
 

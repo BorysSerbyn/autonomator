@@ -2,6 +2,57 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "remotes-add.schema.json",
   "$defs": {
+    "Command": {
+      "properties": {
+        "of": {
+          "type": "string"
+        },
+        "args": {
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        },
+        "from": {
+          "type": "string"
+        },
+        "for": {
+          "type": "string"
+        }
+      },
+      "additionalProperties": false,
+      "type": "object",
+      "required": [
+        "of"
+      ]
+    },
+    "Noun": {
+      "properties": {
+        "section": {
+          "type": "string"
+        }
+      },
+      "additionalProperties": false,
+      "type": "object"
+    },
+    "Part": {
+      "properties": {
+        "text": {
+          "type": "string"
+        },
+        "noun": {
+          "$ref": "#/$defs/Noun"
+        },
+        "command": {
+          "$ref": "#/$defs/Command"
+        },
+        "schedule": {
+          "type": "string"
+        }
+      },
+      "additionalProperties": false,
+      "type": "object"
+    },
     "RunStatusReason": {
       "properties": {
         "action": {
@@ -67,6 +118,13 @@
         "detail": {
           "type": "string"
         },
+        "says": {
+          "$ref": "#/$defs/Said",
+          "description": "Says and DetailSays are Text and Detail as values (their kind and what\nthey're about), as the core gives them; frontends read Text and Detail."
+        },
+        "detailSays": {
+          "$ref": "#/$defs/Said"
+        },
         "health": {
           "type": "string",
           "enum": [
@@ -88,6 +146,19 @@
         "health"
       ],
       "description": "Reason is one thing making health error, or (Acknowledge) attention."
+    },
+    "Said": {
+      "properties": {
+        "parts": {
+          "items": {
+            "$ref": "#/$defs/Part"
+          },
+          "type": "array"
+        }
+      },
+      "additionalProperties": false,
+      "type": "object",
+      "description": "Said is a sentence as a value: its kind, what it's about (Args) and the sentences it holds (Of); the edge words it."
     }
   },
   "properties": {

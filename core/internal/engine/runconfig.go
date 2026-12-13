@@ -37,7 +37,7 @@ func (h *Hook) config(a *App, vals settings.Values) (RunConfig, error) {
 	if c.CatchUpWindow, err = vals.Duration(h.key("catch-up-window")); err != nil {
 		return c, err
 	}
-	if err := h.action.config(a, vals, h.Store().data(a.Layout, h.Name()), &c); err != nil {
+	if err := h.action.config(a, vals, h.dataDir(a.Layout), &c); err != nil {
 		return c, err
 	}
 	c.Trigger, err = h.trigger.config(vals, h.key)

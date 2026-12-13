@@ -2,8 +2,9 @@ package engine
 
 import (
 	"context"
-	"strings"
 	"time"
+
+	"github.com/BorysSerbyn/autonomator/core/internal/said"
 
 	"github.com/BorysSerbyn/autonomator/core/internal/trust"
 )
@@ -35,7 +36,7 @@ func (a *App) ReviewTrust(x Installation) (*TrustReview, error) {
 		r.approvals[x.Name()] = rv.Approval
 	}
 	for _, n := range x.Dependencies(a).walk(a) {
-		if _, seen := r.approvals[n.Name()]; seen || n.untrusted(a) == "" {
+		if _, seen := r.approvals[n.Name()]; seen || n.untrusted(a).IsZero() {
 			continue
 		}
 		y, err := a.findInstallation(n.Name())
@@ -50,7 +51,7 @@ func (a *App) ReviewTrust(x Installation) (*TrustReview, error) {
 	return r, nil
 }
 
-func (x *Hook) ReviewView(a *App, r *TrustReview) HookView {
+func (x *Hook) ReviewView(a *App, r *TrustReview) HookFacts {
 	status, _ := a.RunStatus()
 	v := x.View(a, status, time.Now())
 	if r.approval.Surface != nil {
@@ -60,35 +61,34 @@ func (x *Hook) ReviewView(a *App, r *TrustReview) HookView {
 	return v
 }
 
-func (a *App) InspectTrust(ctx context.Context, x *Hook, v *HookView) {
+func (a *App) InspectTrust(ctx context.Context, x *Hook, v *HookFacts) {
 	x.action.inspect(ctx, a, x, v)
 }
 
-func (a *App) ApplyTrust(x Installation, r *TrustReview, resume bool) (string, error) {
+func (a *App) ApplyTrust(x Installation, r *TrustReview, resume bool) (said.Text, error) {
 	name := x.Name()
 	if err := a.TrustWith(r.approvals); err != nil {
-		return "", err
+		return said.Text{}, err
 	}
-	var done []string
+	var done []said.Text
 	if _, self := r.approvals[name]; self {
-		done = append(done, "Trusted "+name)
+		done = append(done, said.T("Trusted "+name))
 	}
 	for _, also := range r.Also {
-		done = append(done, "Trusted its "+also)
+		done = append(done, said.T("Trusted its "+also))
 	}
 	if resume {
 		if err := a.SetEnabled(x, true); err != nil {
-			return "", err
+			return said.Text{}, err
 		}
 		done = append(done, r.TurnOn.Resumed)
 	}
 	for _, p := range x.Dependencies(a).Unmet(a) {
-		switch p.Fix {
-		case "":
-			done = append(done, "Before it runs, "+p.Text())
-		default:
-			done = append(done, "Before it runs, "+p.Text()+" (fix: "+p.Fix+")")
+		if p.Fix.IsZero() {
+			done = append(done, said.T("Before it runs, ", p.Text()))
+		} else {
+			done = append(done, said.T("Before it runs, ", p.Text(), " (fix: ", p.Fix, ")"))
 		}
 	}
-	return strings.Join(done, ". ") + ".", nil
+	return said.T(said.Join(". ", done...), "."), nil
 }

@@ -9,6 +9,7 @@ import (
 
 	"github.com/spf13/cobra"
 
+	"github.com/BorysSerbyn/autonomator/core/internal/edge/views"
 	"github.com/BorysSerbyn/autonomator/core/internal/engine"
 	"github.com/BorysSerbyn/autonomator/core/internal/product"
 )
@@ -122,18 +123,19 @@ func newUpdateStatusCmd() *cobra.Command {
 		Annotations: readOnly(),
 		Args:        cobra.NoArgs,
 		RunE: withApp(func(cmd *cobra.Command, a *engine.App, _ []string) error {
-			st, err := a.UpdateStatus(time.Now())
+			facts, err := a.UpdateStatus(time.Now())
 			if err != nil {
 				return err
 			}
+			st := views.Update(facts)
 			return emit(cmd, st, describeStatus(st))
 		}),
 	}
-	jsonFlag(cmd.Flags(), engine.UpdateStatus{})
+	jsonFlag(cmd.Flags(), views.UpdateStatus{})
 	return cmd
 }
 
-func describeStatus(st engine.UpdateStatus) string {
+func describeStatus(st views.UpdateStatus) string {
 	lines := []string{"This is " + st.Current + "."}
 	switch {
 	case st.Installing && st.InstallingTag != "":

@@ -9,12 +9,13 @@ import (
 	"sync"
 	"time"
 
+	"github.com/BorysSerbyn/autonomator/core/internal/said"
+
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/clock"
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/dispatch"
 	"github.com/BorysSerbyn/autonomator/core/internal/history"
 	"github.com/BorysSerbyn/autonomator/core/internal/hooks"
 	"github.com/BorysSerbyn/autonomator/core/internal/occurrence"
-	"github.com/BorysSerbyn/autonomator/core/internal/product"
 	"github.com/BorysSerbyn/autonomator/core/internal/programs"
 	"github.com/BorysSerbyn/autonomator/core/internal/runstatus"
 	"github.com/BorysSerbyn/autonomator/core/internal/settings"
@@ -226,7 +227,7 @@ func (p *pipeline) admit(a *App, x *Hook, c RunConfig, occ occurrence.Actual) (o
 		recordMissed(a, x, fresh, droppedRun(fmt.Sprintf("not run: it already ran %d times in the last hour (its rate)", c.Rate)))
 		return fresh, false
 	case dispatch.Pause:
-		p.pause(a, x, fresh, n, c.Rate, "; its action may be setting it off again (a loop)")
+		p.pause(a, x, fresh, n, c.Rate, true)
 		return fresh, false
 	}
 	return fresh, true
@@ -237,14 +238,18 @@ func (p *pipeline) overflowed(a *App, x *Hook, c RunConfig, occ occurrence.Actua
 		return
 	}
 	if adm, n := p.limit.Admit(x.Name(), c.Rate, time.Now()); adm == dispatch.Pause {
-		p.pause(a, x, occ, n, c.Rate, "")
+		p.pause(a, x, occ, n, c.Rate, false)
 	}
 }
 
-func (p *pipeline) pause(a *App, x *Hook, occ occurrence.Actual, n, rate int, why string) {
+func (p *pipeline) pause(a *App, x *Hook, occ occurrence.Actual, n, rate int, loop bool) {
 	name := x.Name()
-	why = fmt.Sprintf("paused: it was due to run %d times in the last hour, more than %d times its rate "+
-		"(%d an hour)%s. Resume it with `%s %s resume %s`", n, LoopFactor, rate, why, product.Command, x.Store().Tree(), name)
+	cause := ""
+	if loop {
+		cause = "; its action may be setting it off again (a loop)"
+	}
+	why := said.F("paused: it was due to run %d times in the last hour, more than %d times its rate (%d an hour)%s. Resume it with `%s`",
+		n, LoopFactor, rate, cause, said.Cmd(Hooks.Name(), "resume", name))
 	logf("%s: %s", name, why)
 	if err := a.SetEnabled(x, false); err != nil {
 		logf("%s: couldn't pause it: %v", name, err)
@@ -259,7 +264,7 @@ func (p *pipeline) pause(a *App, x *Hook, occ occurrence.Actual, n, rate int, wh
 		p.wake()
 	}
 	now := time.Now()
-	recordRun(a, x, occ, runstatus.Run{StartedAt: now, FinishedAt: &now, Outcome: runstatus.OutcomeSkipped, Reason: why}, nil)
+	recordRun(a, x, occ, runstatus.Run{StartedAt: now, FinishedAt: &now, Outcome: runstatus.OutcomeSkipped, Reason: why.String()}, nil)
 }
 
 func (p *pipeline) missed(d dispatch.Due, late time.Duration) {

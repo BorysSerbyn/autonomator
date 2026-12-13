@@ -9,9 +9,11 @@ import (
 	"slices"
 	"strings"
 
+	"github.com/BorysSerbyn/autonomator/core/internal/said"
+	"github.com/BorysSerbyn/autonomator/core/internal/userfiles"
+
 	"github.com/BorysSerbyn/autonomator/core/internal/names"
 
-	"github.com/BorysSerbyn/autonomator/core/internal/hooks"
 	"github.com/BorysSerbyn/autonomator/core/internal/llm"
 	"github.com/BorysSerbyn/autonomator/core/internal/product"
 	"github.com/BorysSerbyn/autonomator/core/internal/prompts"
@@ -41,23 +43,22 @@ func TemplateProblems() []error {
 	return skipped
 }
 
-func CheckTemplates(dir string) error { return templates.Check(dir, folderForms()) }
+func CheckTemplates(dir string) error { return templates.Check(dir, promptStore, folderForms()) }
 
 func formStore(t templates.Template) Store { return t.Form.(Store) }
 
-type TemplateInfo struct {
+type TemplateFacts struct {
 	templates.Template
-	RunsHere         bool           `json:"runsHere" desc:"RunsHere is false for templates for another OS (listed with --all)."`
-	SupportsBackend  bool           `json:"supportsBackend" desc:"SupportsBackend is false for a template that doesn't work with the\nselected backend (llm.backend): installing it is refused."`
-	Installed        bool           `json:"installed" desc:"Installed is true when one of its kind with the template's name exists."`
-	InstalledVersion string         `json:"installedVersion,omitempty" desc:"InstalledVersion is the version the one installed under its name came\nfrom, when it was installed from it and the template says one."`
-	ComesWith        string         `json:"comesWith,omitempty" desc:"ComesWith says, for one of With, that it comes with the template\n(\"Comes with the stream cal (cal-watch), installed with it\")."`
-	With             []TemplateInfo `json:"with,omitempty" desc:"With are the templates it brings (its stream, the apps it needs), each\nas its own row: installing it installs those not installed too\n(untrusted, as add would). A required one (a stream) is one choice with\nit: it isn't listed on its own, its parameters are among this one's\n(params) while it isn't installed, and it's for the OSes they both run\non. An optional one (an app) is listed on its own too, and brought only\nwhere it runs."`
+	RunsHere         bool            `json:"runsHere"`
+	SupportsBackend  bool            `json:"supportsBackend"`
+	Installed        bool            `json:"installed"`
+	InstalledVersion string          `json:"installedVersion,omitempty"`
+	With             []TemplateFacts `json:"with,omitempty"`
 }
 
-func (t TemplateInfo) Installable() bool { return t.RunsHere && t.SupportsBackend && !t.Installed }
+func (t TemplateFacts) Installable() bool { return t.RunsHere && t.SupportsBackend && !t.Installed }
 
-func (a *App) Templates(all bool) ([]TemplateInfo, error) {
+func (a *App) Templates(all bool) ([]TemplateFacts, error) {
 	dir, err := product.Templates()
 	if err != nil {
 		return nil, err
@@ -74,8 +75,8 @@ func (a *App) Templates(all bool) ([]TemplateInfo, error) {
 	if err != nil {
 		return nil, err
 	}
-	info := func(t templates.Template) TemplateInfo {
-		row := TemplateInfo{Template: t, RunsHere: t.RunsHere(), SupportsBackend: t.Supports(backend.Name()), Installed: formStore(t).Exists(a.Layout, t.Name)}
+	info := func(t templates.Template) TemplateFacts {
+		row := TemplateFacts{Template: t, RunsHere: t.RunsHere(), SupportsBackend: t.Supports(backend.Name()), Installed: formStore(t).Exists(a, t.Name)}
 		if rec, ok := records.Installs[t.Name]; ok && row.Installed && rec.Template == t.ID {
 			row.InstalledVersion = rec.Version
 		}
@@ -88,7 +89,7 @@ func (a *App) Templates(all bool) ([]TemplateInfo, error) {
 			broughtAlong[w.ID] = broughtAlong[w.ID] || formStore(w).Required()
 		}
 	}
-	rows := []TemplateInfo{}
+	rows := []TemplateFacts{}
 	for _, t := range list {
 		if broughtAlong[t.ID] || backend.Name() == llm.NoBackend && !t.Supports(backend.Name()) {
 			continue
@@ -105,7 +106,6 @@ func (a *App) Templates(all bool) ([]TemplateInfo, error) {
 			}
 			if !wi.Installed {
 				row.Params = templateParams(row.Params, w)
-				wi.ComesWith = "Comes with the " + w.Kind + " " + w.Name + " (" + w.ID + "), installed with it"
 			}
 			row.With = append(row.With, wi)
 		}
@@ -156,8 +156,7 @@ func (a *App) PlanTemplate(id, as string) (TemplatePlan, error) {
 		return TemplatePlan{}, fmt.Errorf("%s runs on a model, and %w", t.ID, p.Err())
 	}
 	if !t.Supports(backend.Name()) {
-		return TemplatePlan{}, fmt.Errorf("%s works only with the %s backend, and llm.backend is %s: switch with `%s settings set llm.backend %s` first",
-			t.ID, strings.Join(t.Backends, " or "), backend.Name(), product.Command, t.Backends[0])
+		return TemplatePlan{}, said.Errorf("%s works only with the %s backend, and llm.backend is %s: switch with `%s` first", t.ID, strings.Join(t.Backends, " or "), backend.Name(), said.Cmd("settings", "set", "llm.backend", t.Backends[0]))
 	}
 	plan := TemplatePlan{Name: cmp.Or(as, t.Name), Template: t}
 	all, err := listTemplates(dir)
@@ -179,7 +178,7 @@ func (a *App) PlanTemplate(id, as string) (TemplatePlan, error) {
 func (a *App) bringing(all []templates.Template, t templates.Template) ([]templates.Template, error) {
 	have := func(kind, name string) bool {
 		i := slices.IndexFunc(stores, func(s Store) bool { return s.Noun() == kind })
-		return i >= 0 && stores[i].Exists(a.Layout, name)
+		return i >= 0 && stores[i].Exists(a, name)
 	}
 	with, err := t.Brought(all, folderForms(), have)
 	if err != nil {
@@ -205,39 +204,39 @@ func (a *App) bringing(all []templates.Template, t templates.Template) ([]templa
 }
 
 type Added struct {
-	Kind string `json:"kind" jsonschema:"enum=routine,enum=hook,enum=stream,enum=app" desc:"Kind is what installing it adds."`
-	Name string `json:"name"`
-	Path string `json:"path" desc:"Path is its file in the app's folders."`
-	Text string `json:"-"`
+	Kind string    `json:"kind" jsonschema:"enum=routine,enum=hook,enum=stream,enum=app" desc:"Kind is what installing it adds."`
+	Name string    `json:"name"`
+	Path string    `json:"path" desc:"Path is its file in the app's folders."`
+	Text said.Text `json:"-"`
 }
 
-func (a *App) InstallTemplate(ctx context.Context, plan TemplatePlan, values map[string]string, log io.Writer) (added []Added, warning string, err error) {
+func (a *App) InstallTemplate(ctx context.Context, w userfiles.Writers, plan TemplatePlan, values map[string]string, log io.Writer) (added []Added, warning string, err error) {
 	t, name := plan.Template, plan.Name
 	if !t.Folder() {
-		path, err := a.installPrompt(t, name, values)
+		path, err := a.installPrompt(w, t, name, values)
 		if err != nil {
 			return nil, "", err
 		}
 		if err := a.RecordInstall(name, t, nil); err != nil {
 			warning = fmt.Sprintf("recording %s's install (so template updates can be offered): %v", name, err)
 		}
-		return []Added{{Kind: t.Kind, Name: name, Path: path, Text: formStore(t).installed(t.ID, name, path)}}, warning, nil
+		return []Added{{Kind: t.Kind, Name: name, Path: path, Text: formStore(t).installed(a, t.ID, name, path)}}, warning, nil
 	}
 	for _, with := range plan.With {
-		one, err := a.installFolder(ctx, with, with.Name, values, log)
+		one, err := a.installFolder(ctx, w, with, with.Name, values, log)
 		if err != nil {
-			a.uninstall(added)
+			a.uninstall(w, added)
 			return nil, "", fmt.Errorf("installing the %s %s (%s), which %s needs: %w", with.Kind, with.Name, with.ID, t.ID, err)
 		}
-		one.Text = fmt.Sprintf("Installed the %s %s (%s), which it needs, not trusted.", one.Kind, one.Name, one.Path)
+		one.Text = said.T("Installed the " + one.Kind + " " + one.Name + " (" + one.Path + "), which it needs, not trusted.")
 		added = append(added, one)
 	}
-	one, err := a.installFolder(ctx, t, name, values, log)
+	one, err := a.installFolder(ctx, w, t, name, values, log)
 	if err != nil {
-		a.uninstall(added)
+		a.uninstall(w, added)
 		return nil, "", err
 	}
-	one.Text = formStore(t).installed(t.ID, name, one.Path)
+	one.Text = formStore(t).installed(a, t.ID, name, one.Path)
 	for _, with := range plan.With {
 		if err := a.RecordInstall(with.Name, with, values); err != nil {
 			logf("templates: recording %s's install: %v", with.Name, err)
@@ -249,15 +248,15 @@ func (a *App) InstallTemplate(ctx context.Context, plan TemplatePlan, values map
 	return append(added, one), "", nil
 }
 
-func (a *App) uninstall(added []Added) {
+func (a *App) uninstall(w userfiles.Writers, added []Added) {
 	for _, x := range added {
 		if s := a.storeHaving(x.Name); s != nil {
-			_, _ = s.remove(a.Layout, x.Name)
+			_, _ = s.writer(w).Delete(s.folder(a.Layout), x.Name)
 		}
 	}
 }
 
-func (a *App) installPrompt(t templates.Template, name string, values map[string]string) (string, error) {
+func (a *App) installPrompt(w userfiles.Writers, t templates.Template, name string, values map[string]string) (string, error) {
 	if err := prompts.RequireOutcome(t.Prompt); err != nil {
 		return "", fmt.Errorf("template %s: %w", t.ID, err)
 	}
@@ -265,30 +264,30 @@ func (a *App) installPrompt(t templates.Template, name string, values map[string
 	if err != nil {
 		return "", err
 	}
-	parsed, err := hooks.Parse(name, name+prompts.Ext, string(src))
+	parsed, err := read.Hook(name, name+prompts.Ext, string(src))
 	if err != nil {
 		return "", fmt.Errorf("template %s: %w", t.ID, err)
 	}
-	ps := storeOfHook(parsed)
-	defs := parsed.Settings(ps.Key(name, ""))
-	r, err := add(a, ps, name, defs, false, func() (hooks.Hook, error) {
+	section := parsed.Stored.Section
+	defs := parsed.Settings(settingKey(section, name, ""))
+	path, err := add(a, section, name, defs, false, func() (string, error) {
 		st := settings.Store{Path: a.Layout.Config(), Extra: defs}
 		for _, p := range t.Params {
 			if v, ok := values[p.Name]; ok {
-				if _, err := st.Set(ps.Key(name, "params."+p.Name), v); err != nil {
-					return hooks.Hook{}, err
+				if _, err := st.Set(settingKey(section, name, "params."+p.Name), v); err != nil {
+					return "", err
 				}
 			}
 		}
-		return automationFiles(a.Layout).Write(name, name+prompts.Ext, src, false)
+		return w.Hooks.Write(a.Layout.Automations(), name, name+prompts.Ext, src, false)
 	})
 	if err != nil {
-		_ = (settings.Store{Path: a.Layout.Config()}).ResetPrefix(ps.Key(name, ""))
+		_ = (settings.Store{Path: a.Layout.Config()}).ResetPrefix(settingKey(section, name, ""))
 	}
-	return r.Path, err
+	return path, err
 }
 
-func (a *App) installFolder(ctx context.Context, t templates.Template, name string, values map[string]string, log io.Writer) (Added, error) {
+func (a *App) installFolder(ctx context.Context, w userfiles.Writers, t templates.Template, name string, values map[string]string, log io.Writer) (Added, error) {
 	tmp, err := os.MkdirTemp("", "template-")
 	if err != nil {
 		return Added{}, err
@@ -298,6 +297,6 @@ func (a *App) installFolder(ctx context.Context, t templates.Template, name stri
 	if err != nil {
 		return Added{}, err
 	}
-	path, err := formStore(t).add(a, name, desc, false)
+	path, err := formStore(t).add(a, w, name, desc, false)
 	return Added{Kind: t.Kind, Name: name, Path: path}, err
 }

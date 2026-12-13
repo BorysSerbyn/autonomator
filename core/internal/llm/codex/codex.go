@@ -12,7 +12,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/BorysSerbyn/autonomator/core/internal/vocabulary"
+	"github.com/BorysSerbyn/autonomator/core/internal/said"
 
 	"github.com/BorysSerbyn/autonomator/core/internal/llm"
 	"github.com/BorysSerbyn/autonomator/core/internal/product"
@@ -119,7 +119,7 @@ func (b *Codex) Result(r llm.CLIRun, stdout, stderr []byte, runErr error) (*llm.
 		if r.OutputSchema != nil {
 			v, err := p.Structured(r.OutputSchema, ev.Final)
 			if err != nil {
-				return out, fmt.Errorf("codex: the result isn't the JSON the "+vocabulary.ClockNoun+"'s output schema asks for: %w", err)
+				return out, fmt.Errorf("%w: %w", errors.New("codex: the result isn't the JSON the prompt's output schema asks for"), err)
 			}
 			out.Structured = v
 		}
@@ -187,11 +187,10 @@ func (*backend) Info() llm.Info {
 func (*backend) AgentModel(model string) (string, error) { return Model(model) }
 func (*backend) CheckBuiltins(names []string) error      { return CheckCodexBuiltins(names) }
 
-func (b *backend) Ready() (string, string) {
+func (b *backend) Ready() (said.Text, string) {
 	path, protocol, err := b.find()
 	if err != nil {
-		return llm.CLIProblem("Codex", err, ErrNoCodex, "Codex isn't installed (no codex command found): install it from "+
-			"https://developers.openai.com/codex/cli and sign in to it with `"+Protocols.Newest().LoginCommand()+"`"), ""
+		return llm.CLIProblem("Codex", err, ErrNoCodex, "codex", "https://developers.openai.com/codex/cli", Protocols.Newest().LoginCommand()), ""
 	}
 	problem, _ := login.Get(path, func() (string, error) {
 		ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
@@ -203,9 +202,9 @@ func (b *backend) Ready() (string, string) {
 		return problem, nil
 	})
 	if problem != "" {
-		return "Codex isn't signed in (" + problem + "): run `" + protocol.LoginCommand() + "` in a terminal", ""
+		return said.T("Codex isn't signed in (" + problem + "): run `" + protocol.LoginCommand() + "` in a terminal"), ""
 	}
-	return "", ""
+	return said.Text{}, ""
 }
 
 func (*backend) Keys() []llm.Key {

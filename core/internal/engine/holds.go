@@ -2,18 +2,20 @@ package engine
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"os"
 	"strings"
 	"time"
 
+	"github.com/BorysSerbyn/autonomator/core/internal/said"
+	"github.com/BorysSerbyn/autonomator/core/internal/words"
+
 	"github.com/BorysSerbyn/autonomator/core/internal/apps"
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/problem"
 	"github.com/BorysSerbyn/autonomator/core/internal/filelock"
 	"github.com/BorysSerbyn/autonomator/core/internal/notifications"
-	"github.com/BorysSerbyn/autonomator/core/internal/product"
-	"github.com/BorysSerbyn/autonomator/core/internal/words"
 )
 
 func guardOrWait(h apps.Holds) (func(), error) {
@@ -122,10 +124,10 @@ func (a *App) reopenUnheld(ctx context.Context, name string) []string {
 	switch _, tried, failed := h.ReopenFailure(); {
 	case failed && time.Since(tried) < reopenRetry:
 	case p != nil:
-		a.reopenFailed(h, name, "it "+p.What)
+		a.reopenFailed(h, name, said.T("it ", p.What))
 	default:
 		if err := a.openApp(ctx, name); err != nil {
-			a.reopenFailed(h, name, err.Error())
+			a.reopenFailed(h, name, reopenWhy(name, err))
 		} else {
 			forget()
 		}
@@ -133,15 +135,23 @@ func (a *App) reopenUnheld(ctx context.Context, name string) []string {
 	return nil
 }
 
-func (a *App) reopenFailed(h apps.Holds, name, why string) {
-	why = strings.TrimPrefix(why, name+": ")
-	if rest, ok := strings.CutPrefix(why, name+"'s "); ok {
-		why = "its " + rest
-	} else if rest, ok := strings.CutPrefix(why, name+" "); ok {
-		why = "it " + rest
+func reopenWhy(name string, err error) said.Text {
+	text, worded := said.FromErr(err)
+	if !worded.IsZero() {
+		return worded
 	}
+	text = strings.TrimPrefix(text, name+": ")
+	if rest, ok := strings.CutPrefix(text, name+"'s "); ok {
+		text = "its " + rest
+	} else if rest, ok := strings.CutPrefix(text, name+" "); ok {
+		text = "it " + rest
+	}
+	return said.T(text)
+}
+
+func (a *App) reopenFailed(h apps.Holds, name string, why said.Text) {
 	logf("apps: %s was running before its holds, and isn't reopened: %s", name, why)
-	first, err := h.WriteReopenFailure(why)
+	first, err := h.WriteReopenFailure(why.String())
 	if err != nil {
 		logf("apps: %s: %v", name, err)
 	}
@@ -149,19 +159,28 @@ func (a *App) reopenFailed(h apps.Holds, name, why string) {
 		return
 	}
 	p := a.reopenProblem(name, why)
-	n := notifications.Notification{Source: notifications.SourceSystem, Title: name + " couldn't be reopened",
-		Body: words.Capitalize(p.Text()) + "."}
-	if p.Fix != "" {
-		n.Body += " Fix: " + p.Fix
-	}
+	n := notifications.Notification{Source: notifications.SourceSystem, Title: name + " couldn't be reopened", Body: reopenBody(p).String()}
 	if _, err := addNotification(a.Layout, n, time.Now()); err != nil {
 		logf("apps: %s: %v", name, err)
 	}
 }
 
-func (a *App) reopenProblem(name, why string) problem.Problem {
-	p := problem.Problem{What: "was running before its holds and couldn't be reopened: " + strings.TrimPrefix(why, "it "),
-		Fix: product.Command + " apps open " + name}
+func reopenBody(p problem.Problem) said.Text {
+	body := p.Text()
+	if len(body.Parts) > 0 {
+		body.Parts[0].Text = words.Capitalize(body.Parts[0].Text)
+	}
+	if p.Fix.IsZero() {
+		return said.T(body, ".")
+	}
+	return said.T(body, ". Fix: ", p.Fix)
+}
+
+func (a *App) reopenProblem(name string, why said.Text) problem.Problem {
+	if len(why.Parts) > 0 {
+		why.Parts[0].Text = strings.TrimPrefix(why.Parts[0].Text, "it ")
+	}
+	p := problem.Problem{What: said.T("was running before its holds and couldn't be reopened: ", why), Fix: said.T(said.Cmd("apps", "open", name))}
 	if _, now, _ := (ExternalApp{name}).state(a); now != nil {
 		p.Fix = now.Fix
 	}
@@ -169,9 +188,13 @@ func (a *App) reopenProblem(name, why string) problem.Problem {
 }
 
 func (a *App) reopenFailure(name string) *problem.Problem {
-	why, _, failed := apps.HoldsOf(a.Layout.Locks(), name).ReopenFailure()
+	stored, _, failed := apps.HoldsOf(a.Layout.Locks(), name).ReopenFailure()
 	if !failed {
 		return nil
+	}
+	var why said.Text
+	if json.Unmarshal([]byte(stored), &why) != nil || why.IsZero() {
+		why = said.T(stored)
 	}
 	p := a.reopenProblem(name, why)
 	return &p
@@ -194,7 +217,7 @@ func recoverHolds(ctx context.Context, a *App) {
 }
 
 func (a *App) quitApp(ctx context.Context, h apps.Holds, name string) error {
-	d, err := a.installedApp(name, "it holds the app "+name+" closed")
+	d, err := a.installedApp(name, said.T("it holds the app "+name+" closed"))
 	if err != nil {
 		return err
 	}

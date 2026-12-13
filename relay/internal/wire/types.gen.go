@@ -57,6 +57,13 @@ type AppView struct {
 	ReopenFix     string             `json:"reopenFix,omitempty"`
 }
 
+type Command struct {
+	Of   string   `json:"of"`
+	Args []string `json:"args,omitempty"`
+	From string   `json:"from,omitempty"`
+	For  string   `json:"for,omitempty"`
+}
+
 type Confirm struct {
 	Title string `json:"title"`
 	Text  string `json:"text"`
@@ -180,10 +187,21 @@ type Message struct {
 	SchedulerAlive *bool      `json:"schedulerAlive,omitempty"`
 }
 
+type Noun struct {
+	Section string `json:"section,omitempty"`
+}
+
 type On struct {
 	Stream string `json:"stream"`
 	Type   string `json:"type,omitempty"`
 	Label  string `json:"label,omitempty"`
+}
+
+type Part struct {
+	Text     string   `json:"text,omitempty"`
+	Noun     *Noun    `json:"noun,omitempty"`
+	Command  *Command `json:"command,omitempty"`
+	Schedule string   `json:"schedule,omitempty"`
 }
 
 type PermissionView struct {
@@ -268,6 +286,7 @@ type RunStatus struct {
 	Busy                    bool               `json:"busy"`
 	Summary                 string             `json:"summary,omitempty"`
 	Problem                 string             `json:"problem,omitempty"`
+	ProblemSays             Said               `json:"problemSays,omitzero"`
 	Entries                 []RunStatusEntry   `json:"routines"`
 	Reasons                 []RunStatusReason  `json:"reasons,omitempty"`
 	Remotes                 []RunStatusRemote  `json:"remotes,omitempty"`
@@ -297,6 +316,7 @@ type RunStatusEntry struct {
 	CatchingUp    *RunStatusCatchingUp `json:"catchingUp,omitempty"`
 	Health        string               `json:"health,omitempty"`
 	Summary       string               `json:"summary,omitempty"`
+	SummarySays   Said                 `json:"summarySays,omitzero"`
 	Target        RunStatusTarget      `json:"target"`
 	Running       bool                 `json:"running,omitempty"`
 }
@@ -307,6 +327,7 @@ type RunStatusGap struct {
 	Origin     string    `json:"origin"`
 	Outcome    string    `json:"outcome,omitempty"`
 	Reason     string    `json:"reason,omitempty"`
+	ReasonSays Said      `json:"reasonSays,omitzero"`
 	Run        string    `json:"run,omitempty"`
 	Health     string    `json:"health,omitempty"`
 }
@@ -314,16 +335,20 @@ type RunStatusGap struct {
 type RunStatusProblem struct {
 	Text      string `json:"text"`
 	Fix       string `json:"fix,omitempty"`
+	Says      Said   `json:"says,omitzero"`
+	FixSays   Said   `json:"fixSays,omitzero"`
 	Untrusted bool   `json:"untrusted,omitempty"`
 	Stream    string `json:"stream,omitempty"`
 }
 
 type RunStatusReason struct {
 	RunStatusTarget
-	Text   string `json:"text"`
-	Detail string `json:"detail,omitempty"`
-	Health string `json:"health"`
-	Failed bool   `json:"failed,omitempty"`
+	Text       string `json:"text"`
+	Detail     string `json:"detail,omitempty"`
+	Says       Said   `json:"says,omitzero"`
+	DetailSays Said   `json:"detailSays,omitzero"`
+	Health     string `json:"health"`
+	Failed     bool   `json:"failed,omitempty"`
 }
 
 type RunStatusRemote struct {
@@ -363,6 +388,7 @@ type RunStatusRun struct {
 	QueuedAt     *time.Time `json:"queuedAt,omitempty"`
 	Outcome      string     `json:"outcome"`
 	Reason       string     `json:"reason,omitempty"`
+	ReasonSays   Said       `json:"reasonSays,omitzero"`
 	Health       string     `json:"health,omitempty"`
 }
 
@@ -401,6 +427,10 @@ type RunsPage struct {
 	Runs []RunSummary `json:"runs"`
 	More bool         `json:"more"`
 	Next string       `json:"next,omitempty"`
+}
+
+type Said struct {
+	Parts []Part `json:"parts,omitempty"`
 }
 
 type SignInView struct {

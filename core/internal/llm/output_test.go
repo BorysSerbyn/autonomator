@@ -21,7 +21,7 @@ func TestOutputSchemaFromPrompt(t *testing.T) {
 	if s == nil || s["type"] != "object" {
 		t.Fatalf("schema: %#v", s)
 	}
-	if err := CheckOutput(s, map[string]any{"fruit": "fig", "letters": 3}); err != nil {
+	if err := CheckOutput(s, map[string]any{"fruit": "fig", "letters": 3}, ""); err != nil {
 		t.Fatalf("a matching result failed the rendered schema: %v", err)
 	}
 }

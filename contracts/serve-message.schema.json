@@ -2,6 +2,30 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "serve-message.schema.json",
   "$defs": {
+    "Command": {
+      "properties": {
+        "of": {
+          "type": "string"
+        },
+        "args": {
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        },
+        "from": {
+          "type": "string"
+        },
+        "for": {
+          "type": "string"
+        }
+      },
+      "additionalProperties": false,
+      "type": "object",
+      "required": [
+        "of"
+      ]
+    },
     "Hello": {
       "properties": {
         "app": {
@@ -47,6 +71,33 @@
         "schedulerAlive"
       ],
       "description": "Hello is serve's first message."
+    },
+    "Noun": {
+      "properties": {
+        "section": {
+          "type": "string"
+        }
+      },
+      "additionalProperties": false,
+      "type": "object"
+    },
+    "Part": {
+      "properties": {
+        "text": {
+          "type": "string"
+        },
+        "noun": {
+          "$ref": "#/$defs/Noun"
+        },
+        "command": {
+          "$ref": "#/$defs/Command"
+        },
+        "schedule": {
+          "type": "string"
+        }
+      },
+      "additionalProperties": false,
+      "type": "object"
     },
     "Response": {
       "properties": {
@@ -126,6 +177,10 @@
         "problem": {
           "type": "string",
           "description": "Problem says why the scheduler can't work right now (e.g. the config\nfile doesn't load); set and cleared by the scheduler on every check."
+        },
+        "problemSays": {
+          "$ref": "#/$defs/Said",
+          "description": "ProblemSays is Problem as a value, as the core gives it; frontends read\nProblem."
         },
         "routines": {
           "items": {
@@ -276,6 +331,10 @@
           "type": "string",
           "description": "Summary is its state in a few words (\"Next: tomorrow 09:20\", \"standup\nfailed\", \"Paused\"), for frontends to show as is."
         },
+        "summarySays": {
+          "$ref": "#/$defs/Said",
+          "description": "SummarySays is Summary as a value, as the core gives it."
+        },
         "target": {
           "$ref": "#/$defs/RunStatusTarget",
           "description": "Target is what choosing its row shows: its window, on its review."
@@ -332,6 +391,10 @@
         "reason": {
           "type": "string"
         },
+        "reasonSays": {
+          "$ref": "#/$defs/Said",
+          "description": "ReasonSays is Reason as a value (its kind and what it's about), when the\ncore gave it one; frontends read Reason."
+        },
         "run": {
           "type": "string",
           "description": "Run is that record's history ID."
@@ -358,6 +421,13 @@
         },
         "fix": {
           "type": "string"
+        },
+        "says": {
+          "$ref": "#/$defs/Said",
+          "description": "Says and FixSays are Text and Fix as values (their kind and what they're\nabout), as the core gives them; frontends read Text and Fix."
+        },
+        "fixSays": {
+          "$ref": "#/$defs/Said"
         },
         "untrusted": {
           "type": "boolean",
@@ -439,6 +509,13 @@
         },
         "detail": {
           "type": "string"
+        },
+        "says": {
+          "$ref": "#/$defs/Said",
+          "description": "Says and DetailSays are Text and Detail as values (their kind and what\nthey're about), as the core gives them; frontends read Text and Detail."
+        },
+        "detailSays": {
+          "$ref": "#/$defs/Said"
         },
         "health": {
           "type": "string",
@@ -629,6 +706,10 @@
         "reason": {
           "type": "string"
         },
+        "reasonSays": {
+          "$ref": "#/$defs/Said",
+          "description": "ReasonSays is Reason as a value (its kind and what it's about), when the\ncore gave it one; frontends read Reason."
+        },
         "health": {
           "type": "string",
           "enum": [
@@ -730,6 +811,19 @@
         "title"
       ],
       "description": "Waiting is a notification waiting for me to acknowledge it."
+    },
+    "Said": {
+      "properties": {
+        "parts": {
+          "items": {
+            "$ref": "#/$defs/Part"
+          },
+          "type": "array"
+        }
+      },
+      "additionalProperties": false,
+      "type": "object",
+      "description": "Said is a sentence as a value: its kind, what it's about (Args) and the sentences it holds (Of); the edge words it."
     }
   },
   "properties": {

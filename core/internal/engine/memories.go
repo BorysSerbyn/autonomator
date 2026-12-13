@@ -69,7 +69,7 @@ output:
     memories(array): string
 ---
 {{role "system"}}
-You tidy up a list of things a person asked their automations to remember.
+You tidy up a list of things a person asked to be remembered.
 Merge duplicates and near-duplicates into one, and drop any that a later one
 contradicts or replaces (later ones are newer). Keep everything else, in the
 person's own words; don't add, generalise or explain anything.
