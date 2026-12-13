@@ -95,7 +95,7 @@ func setupInteractive(cmd *cobra.Command, a *engine.App, backendOnly bool) error
 		return nil
 	}
 	fmt.Fprintln(w, "\nStill to do (run `"+product.Command+" setup` again any time):")
-	for _, s := range final.Steps {
+	for _, s := range views.Setup(final).Steps {
 		if !s.Done && !s.Optional {
 			fmt.Fprintf(w, "  - %s: %s\n", s.Title, s.Status)
 		}

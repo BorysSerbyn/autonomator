@@ -40,3 +40,27 @@ func permissionViewPtr(in *engine.PermissionFacts) *PermissionView { return ptr(
 func signInViewPtr(in *engine.SignInFacts) *SignInView             { return ptr(in, signInView) }
 func streamViewPtr(in *engine.StreamFacts) *StreamView             { return ptr(in, streamView) }
 func pluginViewPtr(in *engine.PluginFacts) *PluginView             { return ptr(in, pluginView) }
+
+func dependents(in []engine.DependentFacts) []DependentRow {
+	return each(in, func(f engine.DependentFacts) DependentRow { return DependentRow{Name: f.Name, Off: f.Off} })
+}
+
+func scriptPtr(in *engine.ScriptFacts) *ExternalAppScript {
+	return ptr(in, func(f engine.ScriptFacts) ExternalAppScript {
+		return ExternalAppScript{Path: f.Path, Checksum: f.Checksum}
+	})
+}
+
+func programViewPtr(in *engine.ProgramFacts) *ProgramView {
+	return ptr(in, func(f engine.ProgramFacts) ProgramView {
+		v := ProgramView{Executable: f.Executable, Checksum: f.Checksum, Args: f.Args, Writes: f.Writes,
+			WritesText: "Doesn't write: it runs as it is in a dry run",
+			Secrets: each(f.Secrets, func(s engine.ProgramSecretFacts) ProgramSecretView {
+				return ProgramSecretView{Name: s.Name, Env: s.Env, Stored: s.Stored}
+			})}
+		if v.Writes {
+			v.WritesText = "Writes: a dry run passes it --dry-run"
+		}
+		return v
+	})
+}

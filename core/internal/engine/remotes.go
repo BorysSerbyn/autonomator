@@ -222,7 +222,7 @@ func (a *App) remoteFindings(ctx context.Context, remotes []runstatus.Remote, no
 }
 
 func remoteDoctor(ctx context.Context, r runstatus.Remote, cfg config.RemoteCore) []Finding {
-	var theirs DoctorOutput
+	var theirs DoctorFacts
 	res, err := remote.Once(ctx, RemoteTransport(cfg), "doctor", nil)
 	if err != nil || json.Unmarshal(res.Output, &theirs) != nil {
 		theirs.Findings = nil

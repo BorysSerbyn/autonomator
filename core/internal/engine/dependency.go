@@ -19,7 +19,7 @@ type Dependency interface {
 	untrusted(a *App) string
 	called() string
 	describe(a *App, r *DependencyFacts)
-	setupStep(a *App, users []DependentRow) (SetupStepFacts, bool)
+	setupStep(a *App, users []DependentFacts) (SetupStepFacts, bool)
 }
 
 type Resolvable interface {

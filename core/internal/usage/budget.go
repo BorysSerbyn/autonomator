@@ -3,8 +3,6 @@ package usage
 import (
 	"fmt"
 	"time"
-
-	"github.com/BorysSerbyn/autonomator/core/internal/words"
 )
 
 type Budgets struct {
@@ -30,12 +28,7 @@ func AssessBudget(runs []Run, b Budgets, now time.Time) Report {
 				spent += run.CostUSD
 			}
 		}
-		win := Window{Name: w.name, Length: Length(w.length), SpentUSD: &spent, BudgetUSD: &budget, Label: words.Capitalize(w.name) + " (" + Length(w.length) + ")"}
-		win.Text, win.Caption = money(spent), "No budget: spend here never stops runs."
-		if budget > 0 {
-			win.Caption = ""
-			win.Text = money(spent) + " of " + money(budget)
-		}
+		win := Window{Name: w.name, Length: Length(w.length), SpentUSD: &spent, BudgetUSD: &budget}
 		win.Over = budget > 0 && spent > budget
 		if win.Over && !r.Over {
 			r.Over = true

@@ -14,7 +14,6 @@ import (
 	"github.com/BorysSerbyn/autonomator/core/internal/schedule"
 	"github.com/BorysSerbyn/autonomator/core/internal/settings"
 	"github.com/BorysSerbyn/autonomator/core/internal/trust"
-	"github.com/BorysSerbyn/autonomator/core/internal/words"
 )
 
 type trigger interface {
@@ -116,29 +115,16 @@ func (onSchedule) turnOn(_ *App, x *Hook, rd Readiness) TurnOn {
 	t := TurnOn{Resumes: paused, Resume: "run it on its schedule (" + when + ")", Resumed: "Resumed " + name + ": it runs on its schedule",
 		SetupStepFacts: SetupStepFacts{Step: StepTurnOn, Subject: name, Title: "Turn on " + name, Done: trusted && !paused}}
 	st := &t.SetupStepFacts
+	st.Trusted, st.Paused, st.When, st.Why = trusted, paused, when, rd.untrustedText()
+	if c.Schedule == "" {
+		st.When = ""
+	}
 	st.does("turn-on", said.Tree, "trust", name, "--yes", "--resume")
 	switch {
 	case !trusted:
 		st.Actions[0].Review = true
-		st.Status = words.Capitalize(rd.untrustedText())
-		st.Ask = "Trust " + name + " to run for real with what it can reach"
-		switch {
-		case paused:
-			st.Status += "; paused (" + when + ")"
-			st.Ask += ", and run it on its schedule (" + when + ")"
-		case c.Schedule != "":
-			st.Status += ", so it can't run on its schedule (" + when + ")"
-		}
-		st.Ask += "?"
-		st.Commands = append([]string{product.Command + " " + said.Tree + " trust " + name + " --check --json   # show me what it can reach before asking"}, st.Commands...)
 	case paused:
 		st.Optional = true
-		st.Status = "Trusted, but paused: it doesn't run on its schedule (" + when + ")"
-		st.Ask = "Run " + name + " on its schedule (" + when + ")?"
-	case c.Schedule != "":
-		st.Status = "Trusted; runs on its schedule: " + when
-	default:
-		st.Status = "Trusted; it has no schedule, so it runs when started"
 	}
 	return t
 }
@@ -245,9 +231,7 @@ func (t *onEvents) turnOn(a *App, x *Hook, rd Readiness) TurnOn {
 		for _, p := range rd.untrusted {
 			why = append(why, p.Text())
 		}
-		out.SetupStepFacts = SetupStepFacts{Step: StepTurnOn, Subject: name, Title: "Turn on " + name, Status: words.Capitalize(strings.Join(why, "; ")),
-			Ask:      "Trust " + name + " (and what it depends on, if it isn't trusted) to run when its events come?",
-			Commands: []string{product.Command + " " + said.Tree + " trust " + name + " --check --json   # show me what it acts on and can reach before asking"}}
+		out.SetupStepFacts = SetupStepFacts{Step: StepTurnOn, Subject: name, Title: "Turn on " + name, Why: strings.Join(why, "; ")}
 		out.does("turn-on", said.Tree, "trust", name, "--yes", "--resume")
 		out.Actions[0].Review = true
 	}

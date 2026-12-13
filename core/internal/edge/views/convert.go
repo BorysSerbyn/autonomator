@@ -40,7 +40,7 @@ func hookView(f engine.HookFacts) HookView {
 		Changes:       f.Changes,
 		Resumed:       f.Resumed,
 		Actions:       actions(f.Actions),
-		Program:       f.Program,
+		Program:       programViewPtr(f.Program),
 		CheckedTools:  f.CheckedTools,
 		ToolsError:    f.ToolsError,
 		Dependencies:  dependencyRows(f.Dependencies),
@@ -69,9 +69,9 @@ func appView(f engine.AppFacts) AppView {
 		Path:          f.Path,
 		Description:   f.Description,
 		Source:        f.Source,
-		RunningScript: f.RunningScript,
-		Start:         f.Start,
-		Stop:          f.Stop,
+		RunningScript: scriptPtr(f.RunningScript),
+		Start:         scriptPtr(f.Start),
+		Stop:          scriptPtr(f.Stop),
 		Running:       f.Running,
 		RunningText:   f.RunningText,
 		RunningError:  f.RunningError,
@@ -80,7 +80,7 @@ func appView(f engine.AppFacts) AppView {
 		Changes:       f.Changes,
 		Problem:       f.Problem,
 		Fix:           f.Fix,
-		Dependents:    f.Dependents,
+		Dependents:    dependents(f.Dependents),
 		HeldBy:        f.HeldBy,
 		ReopenFailed:  f.ReopenFailed,
 		ReopenFix:     f.ReopenFix,
@@ -98,7 +98,7 @@ func permissionView(f engine.PermissionFacts) PermissionView {
 		Blocks:      f.Blocks,
 		Shown:       f.Shown,
 		StateText:   f.StateText,
-		Dependents:  f.Dependents,
+		Dependents:  dependents(f.Dependents),
 	}
 }
 
@@ -111,7 +111,7 @@ func signInView(f engine.SignInFacts) SignInView {
 		AccountOf:  f.AccountOf,
 		Fix:        f.Fix,
 		Actions:    actions(f.Actions),
-		Dependents: f.Dependents,
+		Dependents: dependents(f.Dependents),
 	}
 }
 
@@ -126,14 +126,14 @@ func streamView(f engine.StreamFacts) StreamView {
 		Mode:         f.Mode,
 		Interval:     f.Interval,
 		Timeout:      f.Timeout,
-		Program:      f.Program,
+		Program:      programViewPtr(f.Program),
 		Enabled:      f.Enabled,
 		Trusted:      f.Trusted,
 		Untrusted:    f.Untrusted,
 		Problem:      f.Problem,
 		Fix:          f.Fix,
 		Changes:      f.Changes,
-		Dependents:   f.Dependents,
+		Dependents:   dependents(f.Dependents),
 		LastPollAt:   f.LastPollAt,
 		StartedAt:    f.StartedAt,
 		LastEventAt:  f.LastEventAt,
@@ -168,7 +168,7 @@ func pluginView(f engine.PluginFacts) PluginView {
 		Description:  f.Description,
 		AccountOf:    f.AccountOf,
 		Dependencies: dependencyRows(f.Dependencies),
-		Dependents:   f.Dependents,
+		Dependents:   dependents(f.Dependents),
 	}
 }
 
@@ -194,13 +194,10 @@ func setupStep(f engine.SetupStepFacts) SetupStep {
 		Done:     f.Done,
 		Optional: f.Optional,
 		Auto:     f.Auto,
-		Status:   f.Status,
-		Ask:      f.Ask,
 		Prepare:  f.Prepare,
 		SignIn:   f.SignIn,
 		Setting:  f.Setting,
 		Settings: f.Settings,
-		Commands: f.Commands,
 		Actions:  actions(f.Actions),
 	}
 }

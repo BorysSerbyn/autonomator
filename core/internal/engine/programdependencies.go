@@ -12,19 +12,15 @@ func programDependencies(p programs.Program) Dependencies {
 	return ds
 }
 
-func programView(a *App, owner Store, p programs.Program) *ProgramView {
-	info := &ProgramView{Executable: p.Executable, Args: p.Args, Writes: p.Writes, Secrets: []ProgramSecretView{}}
+func programView(a *App, owner Store, p programs.Program) *ProgramFacts {
+	info := &ProgramFacts{Executable: p.Executable, Args: p.Args, Writes: p.Writes, Secrets: []ProgramSecretFacts{}}
 	if info.Args == nil {
 		info.Args = []string{}
 	}
 	info.Checksum, _ = programs.Checksum(p.Executable)
-	info.WritesText = "Doesn't write: it runs as it is in a dry run"
-	if p.Writes {
-		info.WritesText = "Writes: a dry run passes it --dry-run"
-	}
 	for _, s := range p.Secrets {
 		stored, _ := a.signInSet().IsStored(secretOf(owner, p.Name, s))
-		info.Secrets = append(info.Secrets, ProgramSecretView{Name: s.Name, Env: s.Env, Stored: stored})
+		info.Secrets = append(info.Secrets, ProgramSecretFacts{Name: s.Name, Env: s.Env, Stored: stored})
 	}
 	return info
 }

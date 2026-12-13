@@ -5,7 +5,6 @@ import (
 	"fmt"
 	"io/fs"
 	"os"
-	"strings"
 
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/problem"
 	"github.com/BorysSerbyn/autonomator/core/internal/loginitems"
@@ -40,17 +39,6 @@ func loginArgs(name string) []string {
 		return []string{"auth", "login", name}
 	}
 	return []string{"auth", "login", name, "--browser"}
-}
-
-func loginCommand(name string) string {
-	return product.Command + " " + strings.Join(loginArgs(name), " ")
-}
-
-func loginHow() string {
-	if product.Server() {
-		return "It runs in this terminal: it asks for a key, or prints an address to open in a browser on any machine."
-	}
-	return "It opens the browser."
 }
 
 func (a *App) SecretsProblems() []problem.Problem {

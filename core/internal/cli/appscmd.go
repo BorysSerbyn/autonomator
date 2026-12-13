@@ -225,7 +225,7 @@ func describeExternalApp(cmd *cobra.Command, out views.AppView) {
 	tw := tabwriter.NewWriter(w, 0, 0, 2, ' ', 0)
 	for _, s := range []struct {
 		what   string
-		script *engine.ExternalAppScript
+		script *views.ExternalAppScript
 	}{{"running", out.RunningScript}, {"start", out.Start}, {"stop", out.Stop}} {
 		fmt.Fprintf(tw, "  %s\t%s\n  sha-256\t%s\n", s.what, s.script.Path, s.script.Checksum)
 	}
@@ -235,7 +235,7 @@ func describeExternalApp(cmd *cobra.Command, out views.AppView) {
 	}
 }
 
-func dependentsText(rows []engine.DependentRow) string {
+func dependentsText(rows []views.DependentRow) string {
 	out := make([]string, len(rows))
 	for i, r := range rows {
 		out[i] = r.Name

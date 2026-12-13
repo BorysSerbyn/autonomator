@@ -81,11 +81,18 @@ func TestTheSchedulerKeepsAppsOpen(t *testing.T) {
 	a := permApp(t, "", bridge, calendar)
 	log, broken := filepath.Join(t.TempDir(), "started"), filepath.Join(t.TempDir(), "broken")
 	shortAppWait(t)
-	step := func(status, command string) {
+	step := func(state, command string) {
 		t.Helper()
 		st := appStep(t, a)
-		if st == nil || st.Title != "Keep bridge-app running" || st.Subject != "bridge-app" || st.Status != status ||
-			command != "" && (len(st.Commands) == 0 || !strings.Contains(st.Commands[0], command)) {
+		if st == nil {
+			t.Fatal("no app step")
+		}
+		commands := []string{st.Fix}
+		for _, ac := range st.Actions {
+			commands = append(commands, strings.Join(ac.Command, " "))
+		}
+		if st.Title != "Keep bridge-app running" || st.Subject != "bridge-app" || st.State != state ||
+			!slices.Equal(st.Who, []string{"standup"}) || command != "" && !strings.Contains(strings.Join(commands, "\n"), command) {
 			t.Fatalf("setup: %+v", st)
 		}
 	}
@@ -93,14 +100,14 @@ func TestTheSchedulerKeepsAppsOpen(t *testing.T) {
 		t.Fatalf("a step with nothing using it: %+v", st)
 	}
 	x := writePrompt(t, a, "standup", "autonomator.servers: [calendar]\n")
-	step("Not installed; used by standup", "apps add bridge-app")
+	step("missing", "apps add bridge-app")
 	addApp(t, a, "bridge-app", "[ -e '"+log+"' ] && [ ! -e '"+broken+"' ]\n", "echo >> '"+log+"'\n", false)
-	step("Not trusted; used by standup", "apps trust bridge-app --check")
+	step("untrusted", "apps trust bridge-app --check")
 	d, _ := a.FindExternalApp("bridge-app")
 	if err := a.Trust(ExternalAppInstallation(d)); err != nil {
 		t.Fatal(err)
 	}
-	step("Not running; used by standup", "apps open bridge-app")
+	step("closed", "apps open bridge-app")
 
 	set := func(key, value string) {
 		t.Helper()
@@ -345,7 +352,7 @@ func TestAnUntrustedAppBehindAPausedStreamAsksForTurningOn(t *testing.T) {
 		t.Fatalf("a plain Turn On would trust the app behind its paused stream unseen: %+v", v)
 	}
 	_, steps, err := a.runnableSteps(nil)
-	if err != nil || len(steps) != 1 || !strings.Contains(steps[0].Status, "cal-app") || a.isOn(hook) {
+	if err != nil || len(steps) != 1 || !strings.Contains(steps[0].Why, "cal-app") || a.isOn(hook) {
 		t.Fatalf("setup and the keeper see it trusted and on: %+v %v", steps, err)
 	}
 }

@@ -6,6 +6,7 @@ import (
 	"time"
 
 	"github.com/BorysSerbyn/autonomator/core/internal/edge"
+	"github.com/BorysSerbyn/autonomator/core/internal/edge/views"
 
 	"github.com/spf13/cobra"
 
@@ -27,7 +28,7 @@ func newDoctorCmd() *cobra.Command {
 		Annotations: readOnly(),
 		Args:        cobra.NoArgs,
 		RunE: withApp(func(cmd *cobra.Command, a *engine.App, _ []string) error {
-			out := a.Diagnose(cmd.Context(), time.Now(), local)
+			out := views.Doctor(a.Diagnose(cmd.Context(), time.Now(), local))
 			if wantsJSON(cmd) {
 				if err := writeJSON(cmd.OutOrStdout(), out); err != nil {
 					return err
@@ -57,7 +58,7 @@ func newDoctorCmd() *cobra.Command {
 			return nil
 		}),
 	}
-	jsonFlag(cmd.Flags(), engine.DoctorOutput{})
+	jsonFlag(cmd.Flags(), views.DoctorOutput{})
 	cmd.Flags().BoolVar(&local, "local", false, "check this core only, not its remotes")
 	hideFromMCP(cmd, "local")
 	return served(cmd, false)

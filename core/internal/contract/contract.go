@@ -340,8 +340,6 @@ var componentNames = map[string]string{
 	"llm.Call":                     "ToolCall",
 	"llm.Write":                    "ToolWrite",
 	"settings.State":               "SettingState",
-	"usage.Window":                 "UsageWindow",
-	"usage.Report":                 "UsageReport",
 	"schedule.Info":                "ScheduleInfo",
 	"schedule.Picker":              "SchedulePicker",
 	"templates.Template":           "ShippedTemplate",

@@ -24,6 +24,7 @@ func Setup(f engine.SetupFacts) SetupOutput {
 
 func Step(f engine.SetupStepFacts) SetupStep {
 	st := setupStep(f)
+	wordStep(&st, f)
 	for i, a := range st.Actions {
 		ac := &st.Actions[i]
 		switch {

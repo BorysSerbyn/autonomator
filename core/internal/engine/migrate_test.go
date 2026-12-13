@@ -387,7 +387,7 @@ func TestTheFourFolderLayoutMovesIntoTheAutomationsFolder(t *testing.T) {
 
 func hasFinding(a *App, text string) bool {
 	for _, f := range a.Diagnose(context.Background(), time.Now(), true).Findings {
-		if strings.Contains(f.Text, text) {
+		if strings.Contains(f.Text+f.Why, text) {
 			return true
 		}
 	}

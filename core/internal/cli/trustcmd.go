@@ -266,7 +266,7 @@ func describeProgram(w io.Writer, out views.HookView) {
 	describeRuns(w, out.Program, true, nil, out.Changes)
 }
 
-func describeRuns(w io.Writer, p *engine.ProgramView, writes bool, events []views.StreamEvent, changes []string) {
+func describeRuns(w io.Writer, p *views.ProgramView, writes bool, events []views.StreamEvent, changes []string) {
 	tw := tabwriter.NewWriter(w, 0, 0, 2, ' ', 0)
 	fmt.Fprintf(tw, "  executable\t%s\n", p.Executable)
 	fmt.Fprintf(tw, "  sha-256\t%s\n", p.Checksum)

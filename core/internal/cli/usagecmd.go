@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"github.com/BorysSerbyn/autonomator/core/internal/config"
+	"github.com/BorysSerbyn/autonomator/core/internal/edge/views"
 	"github.com/BorysSerbyn/autonomator/core/internal/engine"
 	"github.com/BorysSerbyn/autonomator/core/internal/usage"
 	"github.com/spf13/cobra"
@@ -32,7 +33,7 @@ func newUsageCmd() *cobra.Command {
 				return err
 			}
 			if wantsJSON(cmd) {
-				return writeJSON(cmd.OutOrStdout(), r)
+				return writeJSON(cmd.OutOrStdout(), views.Usage(r, time.Now()))
 			}
 			w := cmd.OutOrStdout()
 			switch r.Kind {
@@ -49,7 +50,7 @@ func newUsageCmd() *cobra.Command {
 			return nil
 		}),
 	}
-	jsonFlag(cmd.Flags(), usage.Report{})
+	jsonFlag(cmd.Flags(), views.UsageReport{})
 	cmd.AddCommand(newStatusLineCmd())
 	return cmd
 }

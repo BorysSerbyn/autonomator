@@ -240,7 +240,7 @@ func (e ExternalApp) view(a *App, users dependents) AppFacts {
 			sums = &trust.ExternalApp{}
 		}
 		v.Path, v.Description, v.Changes = d.Path, d.Description, rv.Changes
-		v.RunningScript, v.Start, v.Stop = &ExternalAppScript{d.Running, sums.Running}, &ExternalAppScript{d.Start, sums.Start}, &ExternalAppScript{d.Stop, sums.Stop}
+		v.RunningScript, v.Start, v.Stop = &ScriptFacts{d.Running, sums.Running}, &ScriptFacts{d.Start, sums.Start}, &ScriptFacts{d.Stop, sums.Stop}
 		v.Untrusted, p = rv.state(x, err)
 	}
 	v.Trusted = p == nil
