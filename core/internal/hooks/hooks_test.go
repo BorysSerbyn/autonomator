@@ -78,12 +78,12 @@ func TestParseRefuses(t *testing.T) {
 		"no writes":          {"hook.yaml", "executable: ./act\non: {stream: w}\n", "writes is required"},
 		"batch for programs": {"hook.yaml", "executable: ./act\nwrites: false\non: {stream: w}\nbatch: true\n", "batch is for a prompt"},
 		"both triggers":      {"hook.yaml", "executable: ./act\nwrites: false\non: {stream: w}\nschedule: \"0 9 * * *\"\n", "not both"},
-		"rate on a schedule": {"hook.yaml", "executable: ./act\nwrites: false\nrate: 3\n", "rate is for a routine on events"},
+		"rate on a schedule": {"hook.yaml", "executable: ./act\nwrites: false\nrate: 3\n", "rate is for a hook"},
 		"staleness alone":    {"hook.yaml", "executable: ./act\nwrites: false\nstaleness: 1h\n", "staleness needs schedule"},
 		"bad cron":           {"hook.yaml", "executable: ./act\nwrites: false\nschedule: every day\n", "cron"},
 		"stop-grace":         {"hook.yaml", "executable: ./act\nwrites: false\nstop-grace: 11m\n", "stop-grace"},
 		"prompt both":        {"x.prompt", "---\nautonomator.on: {stream: w}\nautonomator.schedule: \"0 9 * * *\"\n---\nGo.", "not both"},
-		"prompt batch":       {"x.prompt", "---\nautonomator.batch: true\n---\nGo.", "batch is for a routine on events"},
+		"prompt batch":       {"x.prompt", "---\nautonomator.batch: true\n---\nGo.", "batch is for a hook"},
 		"prompt parameters":  {"x.prompt", "---\nautonomator.on: {stream: w}\nautonomator.parameters:\n  - {name: x, type: string}\n---\nGo.", "parameters"},
 		"prompt effort":      {"x.prompt", "---\nautonomator.effort: extreme\n---\nGo.", "effort"},
 	} {
@@ -107,14 +107,14 @@ func source(t *testing.T, desc, body string) string {
 }
 
 func TestAProgramIsCopiedIntoItsFolder(t *testing.T) {
-	store := Store{Dir: filepath.Join(t.TempDir(), "routines"), Noun: "routine", ProgramFile: "routine.yaml"}
+	store := Store{Dir: filepath.Join(t.TempDir(), "automations"), Noun: "automation"}
 	desc := source(t, "executable: ./prog\nwrites: true\nschedule: \"0 9 * * *\"\nsecrets:\n  - name: api-token\n", "echo original\n")
 	r, err := store.Add("hello", desc, false)
 	if err != nil {
 		t.Fatal(err)
 	}
 	p := r.Program
-	if filepath.Dir(p.Executable) != filepath.Join(store.Programs(), "hello") || r.Path != filepath.Join(store.Programs(), "hello", "routine.yaml") {
+	if filepath.Dir(p.Executable) != filepath.Join(store.Programs(), "hello") || r.Path != filepath.Join(store.Programs(), "hello", ProgramFile) {
 		t.Fatalf("runs %s (%s), not its copy", p.Executable, r.Path)
 	}
 	if !p.Writes || p.Secrets[0].Env != "API_TOKEN" || p.StopGrace != 5*time.Second {
@@ -154,13 +154,10 @@ func TestAProgramIsCopiedIntoItsFolder(t *testing.T) {
 	if store.Exists("x") {
 		t.Fatal("a failed add left a routine behind")
 	}
-	if _, err := store.Add("y", source(t, "executable: ./prog\nwrites: false\non: {stream: cal}\n", "true\n"), false); err == nil {
-		t.Fatal("a routine's store took one on events")
-	}
 }
 
 func TestAPromptNeedsAnOutcomeContractToBeAdded(t *testing.T) {
-	store := Store{Dir: filepath.Join(t.TempDir(), "hooks"), Noun: "hook", ProgramFile: "hook.yaml", OnEvents: true}
+	store := Store{Dir: filepath.Join(t.TempDir(), "automations"), Noun: "automation", OnEvents: true}
 	if _, err := store.Write("bare", "x.prompt", []byte("---\nautonomator.on: {stream: inbox}\n---\nGo.\n"), false); err == nil || !strings.Contains(err.Error(), "outcome") {
 		t.Fatalf("added a prompt without a contract: %v", err)
 	}

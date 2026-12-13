@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"maps"
 	"net/http"
 	"net/url"
 	"os"
@@ -14,8 +15,6 @@ import (
 	"strings"
 	"testing"
 	"time"
-
-	sdk "github.com/modelcontextprotocol/go-sdk/mcp"
 
 	"github.com/BorysSerbyn/autonomator/core/internal/cli/internal/browser"
 	"github.com/BorysSerbyn/autonomator/core/internal/engine"
@@ -27,6 +26,7 @@ import (
 	"github.com/BorysSerbyn/autonomator/core/internal/product"
 	"github.com/BorysSerbyn/autonomator/core/internal/secrets"
 	"github.com/BorysSerbyn/autonomator/core/pluginapi"
+	sdk "github.com/modelcontextprotocol/go-sdk/mcp"
 )
 
 const cliEnv = "AUTONO_TEST_AS_CLI"
@@ -141,47 +141,52 @@ func properties(tool *sdk.Tool) map[string]any {
 
 func TestMCPTools(t *testing.T) {
 	tools := listTools(t, mcpSession(t, testServer(t, false), nil, ""))
-	var runnables []string
-	for name := range tools {
-		if strings.HasPrefix(name, "routines_") || strings.HasPrefix(name, "hooks_") || slices.Contains([]string{"start", "run", "run_dry_run", "stop"}, name) {
-			runnables = append(runnables, name)
-		}
-	}
-	slices.Sort(runnables)
-	as660 := []string{"hooks_catch_up", "hooks_catch_up_dry_run", "hooks_delete", "hooks_dismiss", "hooks_fire", "hooks_fire_dry_run", "hooks_list",
-		"hooks_logs", "hooks_pause", "hooks_report", "hooks_report_dry_run", "hooks_resume", "hooks_show", "routines_backfill",
-		"routines_backfill_dry_run", "routines_catch_up", "routines_catch_up_dry_run", "routines_check", "routines_create", "routines_delete",
-		"routines_dismiss", "routines_list", "routines_logs", "routines_pause", "routines_report", "routines_report_dry_run", "routines_resume",
-		"routines_show", "routines_update", "run", "run_dry_run", "start", "stop"}
-	if !slices.Equal(runnables, as660) {
-		t.Errorf("routines' and hooks' tools aren't 6.6.0's:\n%v\nwant\n%v", runnables, as660)
-	}
-	for _, name := range []string{"settings_set", "auth_login", "update_check", "mcp_call", "guide", "streams_list"} {
+	for _, name := range []string{"automations_list", "automations_create", "automations_fire", "automations_check", "settings_set", "auth_login",
+		"update_check", "mcp_call", "guide", "streams_list"} {
 		if tools[name] == nil {
 			t.Errorf("missing tool %s", name)
 		}
 	}
-	for _, name := range []string{"daemon", "mcp_serve", "help", "completion", "streams_add", "streams_trust"} {
+	for _, name := range []string{"daemon", "mcp_serve", "help", "completion", "streams_add", "streams_trust", "automations_trust",
+		"routines_trust", "hooks_add", "hooks_create", "hooks_trust", "watchers_add"} {
 		if tools[name] != nil {
 			t.Errorf("%s is served over MCP", name)
 		}
 	}
-	for name, ro := range map[string]bool{"routines_list": true, "run_dry_run": true, "run": false, "routines_delete": false} {
+	for name, ro := range map[string]bool{"automations_list": true, "routines_list": true, "run_dry_run": true, "run": false, "automations_delete": false} {
 		if a := tools[name].Annotations; a.ReadOnlyHint != ro || (!ro && (a.DestructiveHint == nil || !*a.DestructiveHint)) {
 			t.Errorf("%s: %+v", name, a)
 		}
 	}
-	for tool, arg := range map[string]string{"routines_create": "from", "hooks_fire": "event", "status": "watch", "run_dry_run": "dry_run"} {
-		if _, ok := properties(tools[tool])[arg]; ok {
-			t.Errorf("%s takes %s over MCP", tool, arg)
+	for _, hidden := range [][2]string{{"automations_create", "from"}, {"automations_create", "kind"}, {"automations_fire", "event"}, {"status", "watch"}, {"run_dry_run", "dry_run"}} {
+		if _, ok := properties(tools[hidden[0]])[hidden[1]]; ok {
+			t.Errorf("%s takes %s over MCP", hidden[0], hidden[1])
 		}
-	}
-	if _, ok := properties(tools["hooks_fire"])["event_json"]; !ok {
-		t.Error("hooks_fire takes no sample event over MCP")
 	}
 	for name, tool := range listTools(t, mcpSession(t, testServer(t, true), nil, "")) {
 		if !tool.Annotations.ReadOnlyHint || name == "run_dry_run" {
 			t.Errorf("the read-only server serves %s", name)
+		}
+	}
+}
+
+func TestMCPServesEvery660ToolWithItsArguments(t *testing.T) {
+	var was map[string]map[string][]string
+	if err := json.Unmarshal(ok(os.ReadFile(filepath.Join("testdata", "mcp-tools-6.6.0.json")))(t), &was); err != nil {
+		t.Fatal(err)
+	}
+	for mode, readOnly := range map[string]bool{"normal": false, "readonly": true} {
+		tools := listTools(t, mcpSession(t, testServer(t, readOnly), nil, ""))
+		for name, args := range was[mode] {
+			tool := tools[name]
+			if tool == nil {
+				t.Errorf("%s: 6.6.0's %s isn't served", mode, name)
+				continue
+			}
+			got := slices.Sorted(maps.Keys(properties(tool)))
+			if !slices.Equal(got, args) {
+				t.Errorf("%s: %s takes %v, 6.6.0's took %v", mode, name, got, args)
+			}
 		}
 	}
 }

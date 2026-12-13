@@ -28,7 +28,7 @@ var (
 )
 
 func newHookStore(w storeWords) *hookStore {
-	return &hookStore{place: place{name: w.storeName, noun: w.storeNoun, descFiles: w.descFiles, dir: Layout.Automations}, storeWords: w}
+	return &hookStore{place: place{name: w.storeName, noun: w.storeNoun, tree: vocabulary.Tree, descFiles: w.descFiles, dir: Layout.Automations}, storeWords: w}
 }
 
 func (s *hookStore) Files(l Layout) hooks.Store { return s.files(l) }
@@ -114,6 +114,11 @@ func (s *hookStore) Read(t *templates.Template, path, text string) error {
 }
 
 func (s *hookStore) missing(a *App, name string, _ []string) error {
+	for _, other := range stores {
+		if !sameTree(s, other) && other.Exists(a.Layout, name) {
+			return fmt.Errorf("%s is a %s, not an %s (`%s %s show %s`)", name, other.Noun(), vocabulary.Noun, product.Command, other.Tree(), name)
+		}
+	}
 	all, _, _ := a.Runnables()
 	var have []string
 	for _, x := range all {
@@ -123,12 +128,6 @@ func (s *hookStore) missing(a *App, name string, _ []string) error {
 		return fmt.Errorf("no %s %q: there are no %s installed", vocabulary.Noun, name, vocabulary.Tree)
 	}
 	return fmt.Errorf("no %s %q (have: %s)", vocabulary.Noun, name, strings.Join(have, ", "))
-}
-
-func sameFolder(s, other Store) bool {
-	_, mine := s.(*hookStore)
-	_, theirs := other.(*hookStore)
-	return mine && theirs
 }
 
 func storeFor(h hooks.Hook) *hookStore {

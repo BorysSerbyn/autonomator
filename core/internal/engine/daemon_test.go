@@ -44,7 +44,7 @@ func TestWhatTheSchedulerSees(t *testing.T) {
 		t.Fatalf("jobs = %+v", jobs)
 	}
 	if problems["typo"] == "" || problems["badcron"] == "" || !strings.Contains(problems["nofolder"], "folder") ||
-		!strings.Contains(problems["fresh"], "routines trust fresh") || len(problems) != 4 {
+		!strings.Contains(problems["fresh"], "automations trust fresh") || len(problems) != 4 {
 		t.Fatalf("problems = %v", problems)
 	}
 	setups := statusOf(t, a, time.Date(2026, 11, 18, 9, 0, 0, 0, time.Local))
@@ -112,7 +112,7 @@ func TestStopWaitingInDaemonQueue(t *testing.T) {
 func TestARunHoldingItsLockIsntInterrupted(t *testing.T) {
 	a := testApp(t)
 	writePrompt(t, a, "backup", "")
-	if err := runstatus.Record(a.Layout.RunStatus(), "backup", runstatus.Shown{Section: "routines"}, runstatus.Run{StartedAt: time.Now(), Outcome: runstatus.OutcomeRunning}, time.Now()); err != nil {
+	if err := runstatus.Record(a.Layout.RunStatus(), "backup", runstatus.Shown{Section: "routines", SectionTitle: "Routine", Noun: "routine", Icon: "routine"}, runstatus.Run{StartedAt: time.Now(), Outcome: runstatus.OutcomeRunning}, time.Now()); err != nil {
 		t.Fatal(err)
 	}
 	lock, err := filelock.Take(a.Layout.HookLock("backup"), false)

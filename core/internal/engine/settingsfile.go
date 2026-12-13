@@ -9,7 +9,7 @@ type SettingsFile struct{ layout Layout }
 func OpenSettings(configPath string) SettingsFile { return SettingsFile{LayoutOf(configPath)} }
 
 func Scopes() []string {
-	return []string{"all", "app", Clocked.Name(), Hooks.Name(), Streams.Name()}
+	return []string{"all", "app", clockWords.storeName, hookWords.storeName, Streams.Name()}
 }
 
 func (f SettingsFile) List(scope string) ([]settings.State, []Broken, error) {

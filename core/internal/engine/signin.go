@@ -94,7 +94,7 @@ func (a *App) SignIns() *signin.Set {
 		installations, _, _ := st.load(a.Layout)
 		for _, x := range installations {
 			if secs := x.secrets(); len(secs) > 0 {
-				s := signin.SignIn{Name: x.Name(), Kind: signInKind(st)}
+				s := signin.SignIn{Name: x.Name(), Kind: signInKind(st.Name(), st.Noun())}
 				for _, sec := range secs {
 					s.Secrets = append(s.Secrets, secretOf(st, x.Name(), sec))
 				}

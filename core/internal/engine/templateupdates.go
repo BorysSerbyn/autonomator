@@ -189,7 +189,7 @@ func (a *App) sameAsTemplate(t templates.Template, name, cur string) (bool, erro
 }
 
 func (a *App) sameButVersion(t templates.Template, name string) bool {
-	mine, err := os.ReadFile(storeNamed(a.Layout, name).Files(a.Layout).Path(name))
+	mine, err := os.ReadFile(automationFiles(a.Layout).Path(name))
 	if err != nil {
 		return false
 	}
@@ -206,12 +206,12 @@ func withoutVersion(src string) string {
 func (a *App) paramsSet(name string, t templates.Template) bool {
 	set := 0
 	for _, p := range t.Params {
-		def := p.Setting(storeNamed(a.Layout, name).Key(name, ""))
+		def := p.Setting(storeOfName(a.Layout, name).Key(name, ""))
 		if s, err := (settings.Store{Path: a.Layout.Config(), Extra: []settings.Setting{def}}).Get(def.Key); err == nil && !s.IsDefault {
 			set++
 		}
 	}
-	prefix := storeNamed(a.Layout, name).Key(name, "params.")
+	prefix := storeOfName(a.Layout, name).Key(name, "params.")
 	all, err := (settings.Store{Path: a.Layout.Config()}).RawKeys()
 	if err != nil {
 		return false
@@ -305,7 +305,7 @@ func (a *App) blocked(name string, t templates.Template, rec installs.Record, ba
 			continue
 		}
 		if !t.Folder() {
-			def := p.Setting(storeNamed(a.Layout, name).Key(name, ""))
+			def := p.Setting(storeOfName(a.Layout, name).Key(name, ""))
 			if s, err := (settings.Store{Path: a.Layout.Config(), Extra: []settings.Setting{def}}).Get(def.Key); err == nil && !s.IsDefault {
 				continue
 			}
@@ -443,7 +443,7 @@ func (a *App) replaceFrom(ctx context.Context, name string, t templates.Template
 	if !t.Folder() {
 		src, err := os.ReadFile(t.Path)
 		if err == nil {
-			_, err = storeNamed(a.Layout, name).Files(a.Layout).Write(name, name+prompts.Ext, src, true)
+			_, err = automationFiles(a.Layout).Write(name, name+prompts.Ext, src, true)
 		}
 		return err
 	}

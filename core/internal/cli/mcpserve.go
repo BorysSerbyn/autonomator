@@ -19,8 +19,8 @@ import (
 	"github.com/BorysSerbyn/autonomator/core/internal/product"
 	"github.com/BorysSerbyn/autonomator/core/internal/vocabulary"
 	"github.com/BorysSerbyn/autonomator/core/pluginapi"
-	"github.com/spf13/cobra"
 	sdk "github.com/modelcontextprotocol/go-sdk/mcp"
+	"github.com/spf13/cobra"
 )
 
 func newMCPServeCmd() *cobra.Command {
@@ -126,6 +126,9 @@ func (t cliTool) formerly(name string, arg [2]string) cliTool {
 	required, _ := schema["required"].([]string)
 	required = slices.Clone(required)
 	t.args = slices.Clone(t.args)
+	for _, extra := range formerExtra[name] {
+		delete(props, extra)
+	}
 	now, former := arg[0], arg[1]
 	if p, ok := props[now]; ok {
 		delete(props, now)

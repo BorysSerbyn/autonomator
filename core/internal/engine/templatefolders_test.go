@@ -74,7 +74,7 @@ func TestFolderTemplatesAreReadByTheirStores(t *testing.T) {
 	for _, x := range list {
 		got = append(got, x.ID+":"+x.Kind)
 	}
-	if s := strings.Join(got, " "); s != "github/gh-reviews:stream github/pr-review-requested:hook personal/cleaner:routine personal/digest:routine" {
+	if s := strings.Join(got, " "); s != "github/gh-reviews:stream github/pr-review-requested:hook personal/cleaner:program personal/digest:routine" {
 		t.Fatalf("listed %s", s)
 	}
 	w, hook, prog := list[0], list[1], list[2]

@@ -269,7 +269,7 @@ func (a *App) installPrompt(t templates.Template, name string, values map[string
 	if err != nil {
 		return "", fmt.Errorf("template %s: %w", t.ID, err)
 	}
-	ps := storeFor(parsed)
+	ps := storeOfHook(parsed)
 	defs := parsed.Settings(ps.Key(name, ""))
 	r, err := add(a, ps, name, defs, false, func() (hooks.Hook, error) {
 		st := settings.Store{Path: a.Layout.Config(), Extra: defs}
@@ -280,7 +280,7 @@ func (a *App) installPrompt(t templates.Template, name string, values map[string
 				}
 			}
 		}
-		return ps.Files(a.Layout).Write(name, name+prompts.Ext, src, false)
+		return automationFiles(a.Layout).Write(name, name+prompts.Ext, src, false)
 	})
 	if err != nil {
 		_ = (settings.Store{Path: a.Layout.Config()}).ResetPrefix(ps.Key(name, ""))

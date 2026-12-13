@@ -36,12 +36,14 @@ const (
 	HookPrompt       = "hook.prompt"
 )
 
-func signInKind(s Store) string {
-	if s == Store(Clocked) {
+func signInKind(storeName, noun string) string {
+	if storeName == clockWords.storeName {
 		return "program"
 	}
-	return s.Noun()
+	return noun
 }
+
+func eventFiles(l Layout) hooks.Store { return hookWords.files(l) }
 
 func templateKind(h hooks.Hook) string {
 	switch {

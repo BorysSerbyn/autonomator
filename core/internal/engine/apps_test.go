@@ -182,9 +182,9 @@ func TestWhatKeepsAnAppFromOpening(t *testing.T) {
 		change          func()
 	}{
 		{"missing", "its stream cal needs the app cal-app, which isn't installed", "apps add cal-app --from <folder>/app.yaml", func() {}},
-		{"untrusted", "its stream cal needs the app cal-app, which isn't trusted (not trusted yet)", "hooks trust brief (it trusts cal-app too)",
+		{"untrusted", "its stream cal needs the app cal-app, which isn't trusted (not trusted yet)", "automations trust brief (it trusts cal-app too)",
 			func() { addApp(t, a, "cal-app", "[ -e '"+marker+"' ]\n", "true\n", false) }},
-		{"untrusted, opened by hand", "its stream cal needs the app cal-app, which isn't trusted (not trusted yet)", "hooks trust brief (it trusts cal-app too)",
+		{"untrusted, opened by hand", "its stream cal needs the app cal-app, which isn't trusted (not trusted yet)", "automations trust brief (it trusts cal-app too)",
 			func() { touch(t, marker) }},
 		{"trusted, not running", "its stream cal needs cal-app running", "apps open cal-app", func() {
 			_ = os.Remove(marker)

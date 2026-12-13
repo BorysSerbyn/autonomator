@@ -189,7 +189,7 @@ func (t *onEvents) config(vals settings.Values, key func(string) string) (occurr
 func (t *onEvents) events(occ occurrence.Actual) ([]occurrence.Observed, error) {
 	evs := occ.Observed()
 	if len(evs) == 0 {
-		return nil, fmt.Errorf("%s runs on events, and this run has none (give it one: `%s run %s --event <file>`)", occ.Hook(), product.Command, occ.Hook())
+		return nil, fmt.Errorf("%s runs on events, and this run has none (give it one: `%s %s fire %s --event <file>`)", occ.Hook(), product.Command, vocabulary.Tree, occ.Hook())
 	}
 	return evs, nil
 }

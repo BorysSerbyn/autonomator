@@ -175,7 +175,11 @@ func (l Layout) LeftAsIs() []string {
 	}
 	var out []string
 	for _, i := range slices.Sorted(maps.Keys(left)) {
-		out = append(out, left[i]...)
+		for _, text := range left[i] {
+			if !slices.Contains(out, text) {
+				out = append(out, text)
+			}
+		}
 	}
 	return out
 }

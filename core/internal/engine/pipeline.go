@@ -244,7 +244,7 @@ func (p *pipeline) overflowed(a *App, x *Hook, c RunConfig, occ occurrence.Actua
 func (p *pipeline) pause(a *App, x *Hook, occ occurrence.Actual, n, rate int, why string) {
 	name := x.Name()
 	why = fmt.Sprintf("paused: it was due to run %d times in the last hour, more than %d times its rate "+
-		"(%d an hour)%s. Resume it with `%s %s resume %s`", n, LoopFactor, rate, why, product.Command, x.Store().Name(), name)
+		"(%d an hour)%s. Resume it with `%s %s resume %s`", n, LoopFactor, rate, why, product.Command, x.Store().Tree(), name)
 	logf("%s: %s", name, why)
 	if err := a.SetEnabled(x, false); err != nil {
 		logf("%s: couldn't pause it: %v", name, err)

@@ -46,7 +46,7 @@ func TestTurningARoutineOnEventsOnTrustsItsStream(t *testing.T) {
 	}
 	changed := routineFiles(t, streams.DescriptionFile, "executable: ./watch\nmode: poll\n", "watch", "echo changed\n")
 	mustCLI(t, cfg, "streams", "update", "turnon-cal", "--from", changed)
-	if st := step(); !turnOn() || st.Step == "" || st.Done || !strings.Contains(strings.Join(st.Commands, "\n"), "hooks trust turnon-meet --yes --resume") {
+	if st := step(); !turnOn() || st.Step == "" || st.Done || !strings.Contains(strings.Join(st.Commands, "\n"), "automations trust turnon-meet --yes --resume") {
 		t.Fatalf("a hook whose stream changed: %+v", st)
 	}
 }

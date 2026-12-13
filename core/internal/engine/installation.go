@@ -13,6 +13,7 @@ import (
 
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/problem"
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/signin"
+	"github.com/BorysSerbyn/autonomator/core/internal/hooks"
 	"github.com/BorysSerbyn/autonomator/core/internal/product"
 	"github.com/BorysSerbyn/autonomator/core/internal/programs"
 	"github.com/BorysSerbyn/autonomator/core/internal/secrets"
@@ -41,6 +42,7 @@ type Installation interface {
 type Store interface {
 	templates.Form
 	Name() string
+	Tree() string
 	Key(name, field string) string
 	Exists(l Layout, name string) bool
 	hash(l Layout, name string) (string, error)
@@ -59,12 +61,14 @@ type Store interface {
 
 type place struct {
 	name, noun string
+	tree       string
 	descFiles  []string
 	dir        func(Layout) string
 	required   bool
 }
 
 func (p place) Name() string               { return p.name }
+func (p place) Tree() string               { return cmp.Or(p.tree, p.name) }
 func (p place) Noun() string               { return p.noun }
 func (p place) Required() bool             { return p.required }
 func (p place) DescriptionFiles() []string { return p.descFiles }
@@ -97,6 +101,9 @@ var (
 	stores          []Store
 	installedStores []Store
 	promptStore     Store
+	storeOfHook     func(h hooks.Hook) Store
+	storeOfName     func(l Layout, name string) Store
+	automationFiles func(l Layout) hooks.Store
 )
 
 func folderLoad[T any](set *programs.Set[T], err error, of func(T) Installation) ([]Installation, []Broken, error) {
@@ -133,6 +140,9 @@ func (a *App) forgetInstalls() {
 }
 
 func (a *App) installed(s Store) ([]Installation, []Broken, error) {
+	if !a.perPass {
+		return a.loadInstalled(s)
+	}
 	if v, ok := a.installs.Load(s); ok {
 		l := v.(loadedStore)
 		return slices.Clone(l.all), slices.Clone(l.broken), nil
@@ -222,12 +232,14 @@ func (a *App) findInstallation(name string) (Installation, error) {
 
 func (a *App) takenElsewhere(name string, s Store) string {
 	for _, other := range stores {
-		if other != s && !sameFolder(s, other) && other.Exists(a.Layout, name) {
+		if other != s && !sameTree(s, other) && other.Exists(a.Layout, name) {
 			return fmt.Sprintf("a %s named %q already exists", other.Noun(), name)
 		}
 	}
 	return ""
 }
+
+func sameTree(s, other Store) bool { return s != nil && s.Tree() == other.Tree() }
 
 func (a *App) NameTaken(name string) string { return a.takenElsewhere(name, nil) }
 

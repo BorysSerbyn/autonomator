@@ -21,7 +21,7 @@ func logFlags(cmd *cobra.Command, o *engine.LogOptions) {
 	cmd.Flags().StringVar(&o.Since, "since", "", "only runs started after this: a duration back (7d, 12h) or a date (2026-11-17)")
 }
 
-func newLogsCmd(g group) *cobra.Command {
+func newLogsCmd() *cobra.Command {
 	var o engine.LogOptions
 	var out string
 	cmd := (&cobra.Command{
@@ -72,7 +72,7 @@ func remoteLogs(cmd *cobra.Command, a *engine.App, args []string, out string) (*
 	return &logs, os.WriteFile(logs.Path, res.File, 0o600)
 }
 
-func newReportCmd(g group) *cobra.Command {
+func newReportCmd() *cobra.Command {
 	var o engine.LogOptions
 	var title, description string
 	var includeLogs, dryRun bool

@@ -44,7 +44,13 @@ func (a *App) Daemon(ctx context.Context) error {
 	go heartbeat(ctx, a.Layout.RunStatus())
 	a.prepare(ctx)
 
-	reload := func() (*App, error) { return Load(a.Layout.Config(), a.builtin, a.Plugins.Secrets) }
+	reload := func() (*App, error) {
+		b, err := Load(a.Layout.Config(), a.builtin, a.Plugins.Secrets)
+		if b != nil {
+			b.perPass = true
+		}
+		return b, err
+	}
 	pl := newPipeline(ctx, a, reload)
 	wake := newWaker()
 	pl.wake = wake.poke

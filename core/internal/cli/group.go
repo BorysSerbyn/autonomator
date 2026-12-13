@@ -27,6 +27,8 @@ var formerTools = map[string][]string{
 	formerStreams: {"delete", "list", "pause", "resume", "show"},
 }
 
+var formerExtra = map[string][]string{toolName(vocabulary.EventNouns, "list"): {"kind"}}
+
 var formerArgs = map[string][2]string{
 	vocabulary.ClockNouns: {vocabulary.Noun, vocabulary.ClockNoun},
 	vocabulary.EventNouns: {vocabulary.Noun, vocabulary.EventNoun},

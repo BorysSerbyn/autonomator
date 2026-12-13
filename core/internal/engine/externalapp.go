@@ -188,7 +188,7 @@ type appState struct {
 }
 
 func (e ExternalApp) state(a *App) (apps.ExternalApp, *problem.Problem, string) {
-	if v, ok := a.appStates.Load(e.name); ok {
+	if v, ok := a.appStates.Load(e.name); ok && a.perPass {
 		s := v.(appState)
 		return s.d, s.p, s.untrusted
 	}

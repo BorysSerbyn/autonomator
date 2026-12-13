@@ -41,7 +41,7 @@ func TestTrust(t *testing.T) {
 		t.Fatalf("a new tool kept the trust: %v", err)
 	}
 	if out, _ := cli(t, cfg, "routines", "list", "--json"); !strings.Contains(out, `"untrusted": "changed since you trusted it (adds tool notify_me)`) {
-		t.Fatalf("routines list: %s", out)
+		t.Fatalf("automations list: %s", out)
 	}
 	_, _ = cli(t, cfg, "routines", "trust", "fresh", "--yes")
 	_, _ = cli(t, cfg, "routines", "delete", "fresh")
@@ -57,12 +57,12 @@ func TestDoctor(t *testing.T) {
 	withNotesServer(t, cfg)
 	_, _ = cli(t, cfg, "routines", "create", "new", "--source", "---\nautonomator.outcome: {done: It did it., nothingToDo: []}\nautonomator.servers: [notes]\ntools: [list_notes]\n---\nGo.")
 	_, _ = cli(t, cfg, "routines", "resume", "new")
-	enginetest.WritePrompt(t, a.Layout.Clocked(), "old", "---\nautonomator.schedule: \"0 9 * * *\"\n---\nGo. {{> memories}}\n")
+	enginetest.WritePrompt(t, a.Layout.Automations(), "old", "---\nautonomator.schedule: \"0 9 * * *\"\n---\nGo. {{> memories}}\n")
 	out, err := cli(t, cfg, "doctor", "--json")
 	if err == nil {
 		t.Fatal("doctor passed with problems")
 	}
-	for _, want := range []string{`"area": "scheduler"`, `"fix": "autono routines trust new"`, `"subject": "old"`, `"warning": true`} {
+	for _, want := range []string{`"area": "scheduler"`, `"fix": "autono automations trust new"`, `"subject": "old"`, `"warning": true`} {
 		if !strings.Contains(out, want) {
 			t.Errorf("doctor lacks %s:\n%s", want, out)
 		}

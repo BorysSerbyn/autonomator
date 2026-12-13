@@ -282,7 +282,7 @@ func (a *App) AddStream(name, from string, replace bool) (streams.Stream, error)
 }
 
 func (a *App) streamEvents(parsed streams.Stream) []StreamEvent {
-	set, _ := Hooks.Files(a.Layout).Load()
+	set, _ := eventFiles(a.Layout).Load()
 	out := make([]StreamEvent, 0, len(parsed.Events))
 	for _, e := range parsed.Events {
 		ev := StreamEvent{Type: e.Type, Label: e.Label, Hooks: []string{}}

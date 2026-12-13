@@ -206,12 +206,12 @@ func TestARemoteIsMirrored(t *testing.T) {
 		t.Fatalf("connected: %+v", r)
 	}
 
-	asked, rows := p.ask(remote.WindowCommand), p.ask("routines list")
+	asked, rows := p.ask(remote.WindowCommand), p.ask("automations list")
 	p.setRows("doctor", `{"ok":false,"findings":[{"area":"scheduler","subject":"setup","problem":"Sign in","fix":"autono setup"}]}`)
 	setSetup(t, there, "Sign in")
 	waitUntil(t, "its red", func() bool {
 		s, r := statusRemote(t, here)
-		return r.Health == runstatus.HealthError && s.Health == runstatus.HealthError && fromRemote(s) && p.ask("routines list") > rows
+		return r.Health == runstatus.HealthError && s.Health == runstatus.HealthError && fromRemote(s) && p.ask("automations list") > rows
 	})
 	time.Sleep(200 * time.Millisecond)
 	if n := p.ask(remote.WindowCommand); n != asked {
@@ -225,7 +225,7 @@ func TestARemoteIsMirrored(t *testing.T) {
 		t.Fatalf("its doctor: %+v", found)
 	}
 
-	p.setRows("routines list", `[{"name":"nightly"},{"name":"backup"}]`)
+	p.setRows("automations list", `[{"name":"nightly"},{"name":"backup"}]`)
 	p.setRows("streams list", "!")
 	setSetup(t, there, "again")
 	waitUntil(t, "the new rows, despite a list refused", func() bool {
@@ -306,7 +306,7 @@ func TestARemoteIsMirrored(t *testing.T) {
 		return r != nil && r.State == runstatus.RemoteUnreachable && s.Health == runstatus.HealthError && fromRemote(s) && !ok
 	})
 	s, r = statusRemote(t, here)
-	if c := readCache(t, here, "homelab"); r.LastSeen == nil || r.Problem == "" || c.State != runstatus.RemoteUnreachable || len(c.Rows["routines"]) == 0 {
+	if c := readCache(t, here, "homelab"); r.LastSeen == nil || r.Problem == "" || c.State != runstatus.RemoteUnreachable || len(c.Rows["automations"]) == 0 {
 		t.Fatalf("the cache lost its last rows: %+v %+v", r, c)
 	}
 	if found := reloaded(t, here).remoteFindings(context.Background(), s.Remotes, time.Now()); len(found) != 1 || found[0].Subject != "homelab" || !strings.Contains(found[0].Fix, "ssh me@moved") {
