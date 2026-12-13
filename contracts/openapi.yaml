@@ -4193,6 +4193,11 @@ components:
             Title says what's measured, in words, to show above Windows (or alone,
             for a backend with no usage limit); Notes are lines to show below them.
           type: string
+        titleInBody:
+          description: |-
+            TitleInBody is true when Title is all there is to say (a backend with no
+            usage limit): show it in the card's body, not its header.
+          type: boolean
         windows:
           items:
             $ref: '#/components/schemas/UsageWindow'

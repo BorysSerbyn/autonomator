@@ -924,6 +924,7 @@ type UsageReport struct {
 	Reason       string        `json:"reason,omitempty"`
 	Title        string        `json:"title"`
 	Notes        []string      `json:"notes,omitempty"`
+	TitleInBody  bool          `json:"titleInBody,omitempty"`
 }
 
 type UsageWindow struct {

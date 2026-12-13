@@ -132,6 +132,10 @@
         "type": "string"
       },
       "type": "array"
+    },
+    "titleInBody": {
+      "type": "boolean",
+      "description": "TitleInBody is true when Title is all there is to say (a backend with no\nusage limit): show it in the card's body, not its header."
     }
   },
   "additionalProperties": false,

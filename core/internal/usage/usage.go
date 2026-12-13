@@ -22,6 +22,7 @@ type Report struct {
 	Reason       string       `json:"reason,omitempty"`
 	Title        string       `json:"title" desc:"Title says what's measured, in words, to show above Windows (or alone,\nfor a backend with no usage limit); Notes are lines to show below them."`
 	Notes        []string     `json:"notes,omitempty"`
+	TitleInBody  bool         `json:"titleInBody,omitempty" desc:"TitleInBody is true when Title is all there is to say (a backend with no\nusage limit): show it in the card's body, not its header."`
 	Fix          string       `json:"-"`
 }
 
