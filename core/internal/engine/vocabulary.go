@@ -7,21 +7,23 @@ import (
 
 	"github.com/BorysSerbyn/autonomator/core/internal/hooks"
 	"github.com/BorysSerbyn/autonomator/core/internal/product"
+	"github.com/BorysSerbyn/autonomator/core/internal/runstatus"
 	"github.com/BorysSerbyn/autonomator/core/internal/vocabulary"
 )
 
 type storeWords struct {
-	storeName, storeNoun, folder, section string
-	programFile, dataDir, secret          string
-	descFiles                             []string
-	onEvents                              bool
-	problemsTitle                         string
+	storeName, storeNoun, folder string
+	shown                        runstatus.Shown
+	programFile, dataDir, secret string
+	descFiles                    []string
+	onEvents                     bool
+	problemsTitle                string
 }
 
 var (
-	clockWords = storeWords{storeName: vocabulary.ClockNouns, storeNoun: vocabulary.ClockNoun, folder: vocabulary.ClockNouns, section: vocabulary.ClockNouns, programFile: ClockProgramFile,
+	clockWords = storeWords{storeName: vocabulary.ClockNouns, storeNoun: vocabulary.ClockNoun, folder: vocabulary.ClockNouns, shown: runstatus.Shown{Section: vocabulary.ClockNouns, SectionTitle: vocabulary.ClockTitle, Icon: vocabulary.ClockNoun}, programFile: ClockProgramFile,
 		dataDir: "program-data", secret: "program", descFiles: []string{ClockProgramFile, ProgramFile}, problemsTitle: "Can't schedule"}
-	hookWords = storeWords{storeName: vocabulary.EventNouns, storeNoun: vocabulary.EventNoun, folder: vocabulary.EventNouns, section: vocabulary.EventNouns, programFile: HookFile,
+	hookWords = storeWords{storeName: vocabulary.EventNouns, storeNoun: vocabulary.EventNoun, folder: vocabulary.EventNouns, shown: runstatus.Shown{Section: vocabulary.EventNouns, SectionTitle: vocabulary.EventTitle, Icon: vocabulary.EventNoun}, programFile: HookFile,
 		dataDir: "hook-data", secret: "hook", descFiles: []string{HookFile, HookPrompt}, onEvents: true, problemsTitle: "Can't run"}
 )
 
@@ -91,6 +93,18 @@ func (w storeWords) listText(schedule, when string) string {
 
 const noNextRun = "None"
 
+func readOnlyNote(name string) string {
+	return "Read-only: the app's copy. Update it from a terminal (`" + product.Command + " " + vocabulary.Tree + " update " + name + " --from <file>`)."
+}
+
+func sampleEvent(on *hooks.On) string {
+	kind := "example"
+	if on != nil && on.Type != "" {
+		kind = on.Type
+	}
+	return "{\n  \"id\": \"sample-1\",\n  \"type\": \"" + kind + "\",\n  \"data\": {}\n}"
+}
+
 const trustAndTurnOn = "Trust and Turn On"
 
 func (w storeWords) help(action string, trusted bool) string {
@@ -155,11 +169,12 @@ func trustedTooText(called, name, of string) string {
 }
 
 type Section struct {
-	Name       string `json:"name" jsonschema:"enum=routines,enum=hooks,enum=streams" desc:"Name is the section's, as views' section says it."`
+	Name       string `json:"name" jsonschema:"enum=automations,enum=streams" desc:"Name is the section's, as views' section says it."`
 	Noun       string `json:"noun" desc:"Noun is what one of its things is called (\"routine\", \"hook\",\n\"stream\"), for sentences such as a bug report's."`
 	Title      string `json:"title"`
 	Subtitle   string `json:"subtitle,omitempty"`
 	Empty      string `json:"empty" desc:"Empty is what its list says with nothing in it."`
+	ErrorTitle string `json:"errorTitle" desc:"ErrorTitle heads why its list couldn't be read."`
 	Footer     string `json:"footer,omitempty" desc:"Footer is what its list says under it."`
 	TurnOnHelp string `json:"turnOnHelp,omitempty" desc:"TurnOnHelp and ReviewHelp are its list rows' turn-on tooltips: when\nthere's nothing new to trust, and when there is."`
 	ReviewHelp string `json:"reviewHelp,omitempty"`
@@ -173,12 +188,12 @@ func Sections() []Section {
 		return s
 	}
 	return []Section{
-		stale(Section{Name: clockWords.section, Noun: clockWords.storeNoun, Title: "Routines", Empty: "No routines installed.",
+		stale(Section{Name: vocabulary.Tree, Noun: vocabulary.Noun, Title: vocabulary.Titles,
+			Subtitle: "Prompts and programs run on a schedule, or when something happens.",
+			Empty:    "No " + vocabulary.Tree + " installed.", ErrorTitle: "Couldn't read the " + vocabulary.Tree,
+			Footer:     "Add one, or a stream, from a terminal: `" + product.Command + " guide " + vocabulary.Tree + "` says how.",
 			TurnOnHelp: "Turn it on: it has nothing new to trust", ReviewHelp: "Review it, then turn it on"}),
-		stale(Section{Name: hookWords.section, Noun: hookWords.storeNoun, Title: "Hooks", Subtitle: "Prompts and programs run when something happens, instead of on a schedule.",
-			Empty: "No hooks.", Footer: "Add a hook or a stream from a terminal: `" + product.Command + " guide hooks` says how.",
-			TurnOnHelp: "Turn it on: it has nothing new to trust", ReviewHelp: "Review it, then turn it on"}),
-		stale(Section{Name: "streams", Noun: "stream", Title: "Streams", Empty: "No streams."}),
+		stale(Section{Name: "streams", Noun: "stream", Title: "Streams", Empty: "No streams.", ErrorTitle: "Couldn't read the streams"}),
 	}
 }
 
@@ -190,6 +205,17 @@ var actionLabels = map[string]string{
 }
 
 const reviewedTurnOnLabel = "Turn On…"
+
+func deleteText(program bool) string {
+	if program {
+		return "Its copy, settings, trust and secrets are deleted. Its run history and data folder are kept."
+	}
+	return "Its file, settings, trust and memories are deleted. Its run history is kept."
+}
+
+const streamDeleteText = "Its copy, settings, trust, secrets and state are deleted. The " + vocabulary.EventNouns + " listening to it stay, and hear nothing."
+
+const openHelp = "Open the app in the background"
 
 const (
 	StepTemplates  = "templates"

@@ -10,7 +10,7 @@ func init() {
 	stores = []Store{Clocked, Hooks, Streams, Apps}
 	installedStores = []Store{Clocked, Hooks, Streams}
 	promptStore = Clocked
-	sectionOf = func(l Layout, name string) string { return storeNamed(l, name).section }
+	sectionOf = func(l Layout, name string) string { return storeNamed(l, name).shown.Section }
 	afterRuns = []afterRun{
 		syncGaps,
 		func(a *App, _ *Hook, _ *RunConfig) { notifyTurnedRed(a, time.Now()) },

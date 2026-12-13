@@ -2,9 +2,12 @@ package runstatus
 
 import (
 	"fmt"
+	"strings"
 	"time"
 
 	"github.com/BorysSerbyn/autonomator/core/internal/product"
+	"github.com/BorysSerbyn/autonomator/core/internal/vocabulary"
+	"github.com/BorysSerbyn/autonomator/core/internal/words"
 )
 
 const SchemaVersion = 3
@@ -145,6 +148,18 @@ type Remote struct {
 	Notifications         int         `json:"notifications,omitempty" desc:"Notifications and NotificationsWaiting count all of its notifications, and those waiting, as its last snapshot had them."`
 	NotificationsWaiting  int         `json:"notificationsWaiting,omitempty"`
 	Busy                  bool        `json:"busy,omitempty" desc:"Busy is its own status's, while it's connected and its scheduler runs."`
+	StateText             string      `json:"stateText,omitempty" desc:"StateText says State, its version and since when, in words\n(\"connected · 6.6.0 · since Today at 09:20\")."`
+}
+
+func (r Remote) Said(now time.Time) string {
+	parts := []string{string(r.State)}
+	if r.Version != "" {
+		parts = append(parts, r.Version)
+	}
+	if !r.Since.IsZero() {
+		parts = append(parts, "since "+words.When(r.Since, now))
+	}
+	return strings.Join(parts, " · ")
 }
 
 func (r Remote) Down(now time.Time) (text, fix string) {
@@ -165,14 +180,16 @@ func (r Remote) Down(now time.Time) (text, fix string) {
 }
 
 type Target struct {
-	Action  string `json:"action" jsonschema:"enum=open-url,enum=show-run,enum=show-stream,enum=show-updates,enum=show-setup,enum=show-notifications,enum=show-remotes,enum=show-app" desc:"Action is what choosing it shows, worked out by the core: open-url\n(open URL with the system's default handler), show-run (Hook's\nwindow, on Run if there's one, on its gaps with Gaps), show-stream\n(Stream's window), show-updates (the app's updates), show-setup\n(setup), show-notifications (the notifications waiting for me to\nacknowledge them), show-remotes (Remote, among the remotes) or show-app\n(the app). Frontends map it one to one."`
-	URL     string `json:"url,omitempty" desc:"URL, for open-url: an http or https link."`
-	Hook    string "json:\"routine,omitempty\" desc:\"Hook and Run (a history ID, as `runs show` takes it) are what it's about.\""
-	Section string `json:"section,omitempty" jsonschema:"enum=routines,enum=hooks" desc:"Section is the section Hook is shown in."`
-	Run     string `json:"run,omitempty"`
-	Gaps    bool   `json:"gaps,omitempty" desc:"Gaps is true, with show-run, when it's about its gaps: show its window\non them."`
-	Stream  string `json:"stream,omitempty" desc:"Stream is the stream it's about."`
-	Remote  string `json:"remote,omitempty" desc:"Remote is the remote it's about, or the one it comes from."`
+	Action  string   `json:"action" jsonschema:"enum=open-url,enum=show-run,enum=show-stream,enum=show-updates,enum=show-setup,enum=show-notifications,enum=show-remotes,enum=show-app" desc:"Action is what choosing it shows, worked out by the core: open-url\n(open URL with the system's default handler), show-run (Hook's\nwindow, on Run if there's one, on its gaps with Gaps), show-stream\n(Stream's window), show-updates (the app's updates), show-setup\n(setup), show-notifications (the notifications waiting for me to\nacknowledge them), show-remotes (Remote, among the remotes) or show-app\n(the app). Frontends map it one to one."`
+	URL     string   `json:"url,omitempty" desc:"URL, for open-url: an http or https link."`
+	Hook    string   "json:\"routine,omitempty\" desc:\"Hook and Run (a history ID, as `runs show` takes it) are what it's about.\""
+	Section string   `json:"section,omitempty" jsonschema:"enum=routines,enum=hooks" desc:"Section is the section Hook is shown in."`
+	Run     string   `json:"run,omitempty"`
+	Gaps    bool     `json:"gaps,omitempty" desc:"Gaps is true, with show-run, when it's about its gaps: show its window\non them."`
+	Stream  string   `json:"stream,omitempty" desc:"Stream is the stream it's about."`
+	Remote  string   `json:"remote,omitempty" desc:"Remote is the remote it's about, or the one it comes from."`
+	Review  bool     `json:"review,omitempty" desc:"Review is true, with show-run, when it's about neither a run nor gaps:\nshow its window on its review."`
+	Command []string "json:\"command,omitempty\" desc:\"Command shows the same in a terminal, for a frontend with no window of\\nits own: the CLI's arguments after its executable (`runs show <run>`,\\n`automations trust <name> --resume`, `automations show <name>`,\\n`streams show <stream>`).\""
 }
 
 func (t Target) Aimed(otherwise string) Target {
@@ -181,8 +198,18 @@ func (t Target) Aimed(otherwise string) Target {
 		t.Action = "open-url"
 	case t.Hook != "" || t.Run != "":
 		t.Action = "show-run"
+		t.Review = t.Hook != "" && t.Run == "" && !t.Gaps
+		switch {
+		case t.Run != "":
+			t.Command = []string{"runs", "show", t.Run}
+		case t.Review:
+			t.Command = []string{vocabulary.Tree, "trust", t.Hook, "--resume"}
+		default:
+			t.Command = []string{vocabulary.Tree, "show", t.Hook}
+		}
 	case t.Stream != "":
 		t.Action = "show-stream"
+		t.Command = []string{"streams", "show", t.Stream}
 	default:
 		t.Action = otherwise
 	}
@@ -209,9 +236,15 @@ type Waiting struct {
 	Title string `json:"title"`
 }
 
+type Shown struct {
+	Section      string `json:"section" jsonschema:"enum=routines,enum=hooks" desc:"Section is which of the two it is shown as: one for what runs on a\nschedule, or by hand, the other for what runs on a stream's events.\nSectionTitle names it (\"Routine\", \"Hook\"), and Icon is what it's\nshown with: routine (a clock) or hook (a bolt)."`
+	SectionTitle string `json:"sectionTitle"`
+	Icon         string `json:"icon" jsonschema:"enum=routine,enum=hook"`
+}
+
 type Entry struct {
-	Name          string      `json:"name"`
-	Section       string      `json:"section" jsonschema:"enum=routines,enum=hooks" desc:"Section is where it's shown: one for what runs on a schedule, or by\nhand, the other for what runs on a stream's events."`
+	Name string `json:"name"`
+	Shown
 	Enabled       bool        `json:"enabled"`
 	Problems      []Problem   `json:"problems,omitempty" desc:"Problems are why it can't run, or what would fail when it runs (its\nfile or settings broken, it or what it depends on not trusted, a\nsign-in missing, its stream failing, ...): current state, gone as\nsoon as each is fixed."`
 	Stream        string      `json:"stream,omitempty" desc:"Stream is the stream it listens to (on events)."`

@@ -62,6 +62,7 @@ type DependencyRow struct {
 	Off            bool            `json:"off,omitempty" desc:"Off is true for an app held closed while it runs, rather than needed\nrunning."`
 	By             []string        `json:"by" desc:"By is what declares it, each named as a sentence would name it (\"its\nplugin imcp\", \"its stream mail-watch\", or \"it\" for its own)."`
 	TrustedToo     bool            `json:"trustedToo,omitempty" desc:"TrustedToo is true while it isn't trusted and trusting what depends on it\ntrusts it too (a trust review then shows an app's scripts by checksum)."`
+	Title          string          `json:"title" desc:"Title names it as what it is to what depends on it (\"Its stream, cal\"),\nto head its details."`
 	TrustedTooText string          `json:"trustedTooText,omitempty" desc:"TrustedTooText says, while TrustedToo, what trusting it with what\ndepends on it means (\"Its stream, cal, is trusted with it: …\")."`
 	App            *AppView        `json:"app,omitempty"`
 	Permission     *PermissionView `json:"permission,omitempty"`
@@ -232,13 +233,14 @@ type SetupStep struct {
 	Group    string   `json:"group" desc:"Group is the title of the group it's shown in (\"Templates\", \"Model\nbackend\", \"What they need\", \"Turn on\"): SetupOutput.groups\nlists them in order, with their progress."`
 }
 
-func (st *SetupStep) does(name string, args ...string) {
-	st.Actions.add(name, args...)
+func (st *SetupStep) does(name string, args ...string) *Action {
+	ac := st.Actions.add(name, args...)
 	quoted := make([]string, len(args))
 	for i, a := range args {
 		quoted[i] = shellQuote(a)
 	}
 	st.Commands = append(st.Commands, product.Command+" "+strings.Join(quoted, " "))
+	return ac
 }
 
 func shellQuote(s string) string {
@@ -279,6 +281,7 @@ func (o DoctorOutput) Problems() int {
 
 func wordRows(rows []DependencyRow, of string) {
 	for i, r := range rows {
+		rows[i].Title = "Its " + r.Called + ", " + r.Name
 		if r.TrustedToo {
 			rows[i].TrustedTooText = trustedTooText(r.Called, r.Name, of)
 		}

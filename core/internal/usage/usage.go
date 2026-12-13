@@ -41,4 +41,5 @@ type Window struct {
 	Over        bool       `json:"over"`
 	Label       string     `json:"label" desc:"Label names it in words (\"5h\", \"last 7d\"), and Text says where it\nstands (\"42%, resets Mon 15:04\", \"$1.20 of $5.00\")."`
 	Text        string     `json:"text"`
+	Caption     string     `json:"caption,omitempty" desc:"Caption is a line to show under it (\"Resets Today at 15:04.\")."`
 }

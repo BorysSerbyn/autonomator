@@ -195,7 +195,7 @@ func (s Stream) view(a *App, users dependents) StreamView {
 		v.Actions.add("sign-in", "auth", "login", s.name)
 	}
 	v.Actions.add("edit", Streams.Name(), "update", s.name)
-	v.Actions.deletes(Streams.Name(), s.name, "Its copy, settings, trust, secrets and state are deleted; the "+vocabulary.EventNouns+" listening to it stay.")
+	v.Actions.deletes(Streams.Name(), s.name, streamDeleteText)
 	return v
 }
 

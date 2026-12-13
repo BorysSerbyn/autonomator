@@ -49,6 +49,17 @@
           "type": "string",
           "description": "Remote is the remote it's about, or the one it comes from."
         },
+        "review": {
+          "type": "boolean",
+          "description": "Review is true, with show-run, when it's about neither a run nor gaps:\nshow its window on its review."
+        },
+        "command": {
+          "items": {
+            "type": "string"
+          },
+          "type": "array",
+          "description": "Command shows the same in a terminal, for a frontend with no window of\nits own: the CLI's arguments after its executable (`runs show \u003crun\u003e`,\n`automations trust \u003cname\u003e --resume`, `automations show \u003cname\u003e`,\n`streams show \u003cstream\u003e`)."
+        },
         "text": {
           "type": "string",
           "description": "Text is a short headline (\"standup failed\"); Detail the full story (the\nrun's reason), for frontends to show on demand."
@@ -151,6 +162,10 @@
     "busy": {
       "type": "boolean",
       "description": "Busy is its own status's, while it's connected and its scheduler runs."
+    },
+    "stateText": {
+      "type": "string",
+      "description": "StateText says State, its version and since when, in words\n(\"connected · 6.6.0 · since Today at 09:20\")."
     },
     "authorizedKeys": {
       "type": "string"

@@ -7,8 +7,7 @@
         "name": {
           "type": "string",
           "enum": [
-            "routines",
-            "hooks",
+            "automations",
             "streams"
           ],
           "description": "Name is the section's, as views' section says it."
@@ -26,6 +25,10 @@
         "empty": {
           "type": "string",
           "description": "Empty is what its list says with nothing in it."
+        },
+        "errorTitle": {
+          "type": "string",
+          "description": "ErrorTitle heads why its list couldn't be read."
         },
         "footer": {
           "type": "string",
@@ -53,6 +56,7 @@
         "noun",
         "title",
         "empty",
+        "errorTitle",
         "staleTitle",
         "staleText"
       ]

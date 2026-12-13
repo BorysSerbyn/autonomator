@@ -49,7 +49,7 @@ func TestAutoUpdatePass(t *testing.T) {
 	}
 
 	running := runstatus.Run{StartedAt: now, Outcome: runstatus.OutcomeRunning}
-	if err := runstatus.Record(a.Layout.RunStatus(), "standup", "routines", running, now); err != nil {
+	if err := runstatus.Record(a.Layout.RunStatus(), "standup", runstatus.Shown{Section: "routines"}, running, now); err != nil {
 		t.Fatal(err)
 	}
 	u.pass(context.Background(), a, now)
@@ -58,7 +58,7 @@ func TestAutoUpdatePass(t *testing.T) {
 	}
 	finished := now
 	running.Outcome, running.FinishedAt = runstatus.OutcomeSuccess, &finished
-	if err := runstatus.Record(a.Layout.RunStatus(), "standup", "routines", running, now); err != nil {
+	if err := runstatus.Record(a.Layout.RunStatus(), "standup", runstatus.Shown{Section: "routines"}, running, now); err != nil {
 		t.Fatal(err)
 	}
 

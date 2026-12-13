@@ -284,7 +284,7 @@ func runOutcome(started, finished time.Time, res *RunResult, runErr error) runst
 }
 
 func writeStatus(a *App, name string, run runstatus.Run) {
-	if err := runstatus.Record(a.Layout.RunStatus(), name, storeNamed(a.Layout, name).section, run, time.Now()); err != nil {
+	if err := runstatus.Record(a.Layout.RunStatus(), name, storeNamed(a.Layout, name).shown, run, time.Now()); err != nil {
 		fmt.Fprintln(os.Stderr, "warning: could not record run status:", err)
 	}
 }

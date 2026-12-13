@@ -58,6 +58,10 @@
         },
         "text": {
           "type": "string"
+        },
+        "caption": {
+          "type": "string",
+          "description": "Caption is a line to show under it (\"Resets Today at 15:04.\")."
         }
       },
       "additionalProperties": false,

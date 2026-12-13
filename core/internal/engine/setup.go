@@ -167,7 +167,7 @@ func (a *App) backendStep() (SetupStep, error) {
 		Ask:      "Which backend should run your " + vocabulary.ClockNouns + "?\n" + strings.Join(ChoiceLines(def, "- ", ": "), "\n"),
 		Commands: []string{product.Command + " settings set " + def.Key + " <" + strings.Join(def.Enum, "|") + ">"}}
 	if b.SignIn != "" {
-		st.does("sign-in", loginArgs(b.SignIn)...)
+		st.does("sign-in", loginArgs(b.SignIn)...).Label = "Enter API Key…"
 	}
 	vals, err := a.Settings()
 	if err != nil {
@@ -205,7 +205,7 @@ func (a *App) usageStep() (SetupStep, bool, error) {
 		Ask: "The app can't read your Claude plan's usage from Claude Code right now. Read it from your Claude Code " +
 			"status line instead? Your status line keeps showing what it shows now.",
 	}
-	st.does("install", "usage", "statusline", "install")
+	st.does("install", "usage", "statusline", "install").Label = "Set Up"
 	if !installed {
 		st.Status = "Can't be read from Claude Code's /usage: " + plan.TryError
 	}
@@ -248,7 +248,7 @@ func (a *App) runnableSteps(stepped map[problem.Thing]bool) (problems, turnOns [
 	}
 	for _, b := range broken {
 		fix(b.Name, b.Err.Error())
-		problems[len(problems)-1].Section = storeNamed(a.Layout, b.Name).Name()
+		problems[len(problems)-1].Section = storeNamed(a.Layout, b.Name).shown.Section
 	}
 	for _, x := range all {
 		rd := a.Assess(x)
@@ -263,11 +263,11 @@ func (a *App) runnableSteps(stepped map[problem.Thing]bool) (problems, turnOns [
 			}
 			if t := x.trigger.turnOn(a, x, rd); t.Step != "" {
 				turnOns = append(turnOns, t.SetupStep)
-				turnOns[len(turnOns)-1].Section = x.store.Name()
+				turnOns[len(turnOns)-1].Section = x.store.shown.Section
 			}
 		}
 		for i := from; i < len(problems); i++ {
-			problems[i].Section = x.store.Name()
+			problems[i].Section = x.store.shown.Section
 		}
 	}
 	return problems, turnOns, nil
@@ -308,7 +308,7 @@ func (s SignIn) setupStep(a *App, users []DependentRow) (SetupStep, bool) {
 		Status: "Signed in; used by " + who,
 		Ask:    "Sign in to " + s.name + "? " + loginHow(),
 	}
-	st.does("sign-in", loginArgs(s.name)...)
+	st.does("sign-in", loginArgs(s.name)...).Label = "Sign In…"
 	if !v.SignedIn {
 		st.Status, st.SignIn, st.Prepare = "Not signed in; used by "+who, s.name, x.Prepare
 	}
@@ -370,8 +370,8 @@ func (e ExternalApp) setupStep(a *App, users []DependentRow) (SetupStep, bool) {
 	case v.Untrusted != "":
 		st.Status, st.Ask = "Not trusted; used by "+who, "Review and trust "+name+"?"+need
 		st.Actions.add("review", "apps", "trust", name, "--check")
-		st.does("trust", "apps", "trust", name, "--yes")
-		st.Actions[len(st.Actions)-1].Review = true
+		t := st.does("trust", "apps", "trust", name, "--yes")
+		t.Review, t.Confirm = true, &Confirm{Title: "Trust"}
 		st.Commands = append([]string{product.Command + " apps trust " + name + " --check --json   # show me its scripts before asking"}, st.Commands...)
 	case v.Problem != "" && v.Fix != "":
 		st.Status, st.Ask, st.Commands = "Not installed; used by "+who, "Install "+name+"?"+need, []string{v.Fix}
@@ -382,14 +382,14 @@ func (e ExternalApp) setupStep(a *App, users []DependentRow) (SetupStep, bool) {
 	case v.Problem != "":
 		st.Status, st.Ask = "Doesn't load; used by "+who, ""
 	case failure != nil:
-		st.does("open", "apps", "open", name)
+		st.does("open", "apps", "open", name).Help = openHelp
 	case v.Running:
 		st.Done, st.Status = true, "Running; used by "+who
 	case len(v.HeldBy) > 0:
 		st.Done, st.Status = true, words.Capitalize(heldText(name, v.HeldBy))+"; used by "+who
 	default:
 		st.Status = "Not running; used by " + who
-		st.does("open", "apps", "open", name)
+		st.does("open", "apps", "open", name).Help = openHelp
 	}
 	if failure != nil {
 		st.Status = words.Capitalize(failure.Text())

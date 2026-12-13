@@ -5,12 +5,14 @@ import (
 	"fmt"
 	"path/filepath"
 	"strings"
+	"time"
 
 	"github.com/BorysSerbyn/autonomator/core/internal/hooks"
 	"github.com/BorysSerbyn/autonomator/core/internal/product"
 	"github.com/BorysSerbyn/autonomator/core/internal/programs"
 	"github.com/BorysSerbyn/autonomator/core/internal/prompts"
 	"github.com/BorysSerbyn/autonomator/core/internal/templates"
+	"github.com/BorysSerbyn/autonomator/core/internal/words"
 )
 
 type hookStore struct {
@@ -123,7 +125,7 @@ func storeNamed(l Layout, name string) *hookStore {
 	return Clocked
 }
 
-func (x *Hook) worded(v *HookView) {
+func (x *Hook) worded(v *HookView, now time.Time) {
 	w := x.store.storeWords
 	on := ""
 	if v.On != nil {
@@ -133,11 +135,17 @@ func (x *Hook) worded(v *HookView) {
 	v.ProblemsTitle, v.AccessTitle, v.FileTitle = w.problemsTitle, said.accessTitle, said.fileTitle
 	v.About, v.FireNote, v.BatchText = said.about, said.fireNote, said.batchText
 	v.ListText = w.listText(v.ScheduleText, v.When)
-	if !w.onEvents {
+	v.ReadOnlyNote = readOnlyNote(x.Name())
+	if w.onEvents {
+		v.Tag = words.Capitalize(v.Called)
+		v.SampleEvent = sampleEvent(v.On)
+		v.Facts = []Fact{{Label: "Runs", Text: v.When}, {Label: "Last event", Text: lastEvent(v.Dependencies, now)}}
+	} else {
 		v.NextRunText = noNextRun
 		if v.NextRunAt != nil {
-			v.NextRunText = v.NextRunAt.Local().Format("Mon Jan 2 15:04")
+			v.NextRunText = words.When(*v.NextRunAt, now)
 		}
+		v.Facts = []Fact{{Label: "Schedule", Text: v.ListText}, {Label: "Next run", Text: v.NextRunText}}
 	}
 	wordRows(v.Dependencies, x.Name())
 	for i, ac := range v.Actions {
@@ -146,4 +154,13 @@ func (x *Hook) worded(v *HookView) {
 			v.Actions[i].Confirm = &Confirm{Title: trustAndTurnOn, Text: said.turnOnNote}
 		}
 	}
+}
+
+func lastEvent(rows []DependencyRow, now time.Time) string {
+	for _, r := range rows {
+		if r.Stream != nil && r.Stream.LastEventAt != nil {
+			return words.When(*r.Stream.LastEventAt, now)
+		}
+	}
+	return noNextRun
 }

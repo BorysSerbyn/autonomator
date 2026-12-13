@@ -113,6 +113,11 @@ func (x *Hook) WriteWarning(writes []string) string { return x.trigger.writeWarn
 
 func (x *Hook) Try(a *App) string { return x.trigger.try(a, x.Name()) }
 
+type Fact struct {
+	Label string `json:"label"`
+	Text  string `json:"text"`
+}
+
 type HookView struct {
 	runstatus.Entry
 	Remote        string                `json:"remote,omitempty"`
@@ -129,6 +134,10 @@ type HookView struct {
 	AccessTitle   string                `json:"accessTitle" desc:"AccessTitle heads what trusting it approves (\"What it can reach\" for a\nprompt, \"What it runs\" for a program)."`
 	NextRunText   string                `json:"nextRunText,omitempty" desc:"NextRunText says its next run (\"None\" without one), on a schedule."`
 	FileTitle     string                `json:"fileTitle" desc:"FileTitle heads its file's card (\"Prompt file\", \"Program file\")."`
+	Tag           string                `json:"tag,omitempty" desc:"Tag is the word shown beside its name in a list, when one is (\"Prompt\",\n\"Program\")."`
+	Facts         []Fact                `json:"facts,omitempty" desc:"Facts are what its list row and its window say about when it runs, in\norder: its schedule and next run, or what it acts on and its stream's\nlast event."`
+	SampleEvent   string                `json:"sampleEvent,omitempty" desc:"SampleEvent is the event JSON to fill in, on events, to fire it with\nby hand."`
+	ReadOnlyNote  string                `json:"readOnlyNote" desc:"ReadOnlyNote says, under its file, that it's the app's copy and how to\nupdate it from a terminal."`
 	FireNote      string                `json:"fireNote,omitempty" desc:"FireNote says, on events, what a dry run with a sample event needs."`
 	When          string                `json:"when" desc:"When says what sets it off, in words: its schedule (\"At 09:20, Monday\nthrough Friday\"), \"By hand\", or its events (\"When End key pressed (from\nkeys)\")."`
 	EachRunText   string                `json:"eachRunText,omitempty" desc:"EachRunText says EachRun in words."`
@@ -193,7 +202,7 @@ func (x *Hook) view(a *App, rd Readiness, status *runstatus.Status, now time.Tim
 	}
 	v.WontRun = wontRun(v.Dependencies)
 	v.Actions = x.actions(v, rd, a.needsTurnOn(x, rd))
-	x.worded(&v)
+	x.worded(&v, now)
 	return v
 }
 
@@ -206,7 +215,7 @@ func (x *Hook) CheckedView(ctx context.Context, a *App, status *runstatus.Status
 }
 
 func (x *Hook) entry(rd Readiness) runstatus.Entry {
-	e := runstatus.Entry{Name: x.Name(), Section: x.store.Name(), Enabled: rd.broken || rd.Config.Enabled, TurnOn: rd.onlyTrust()}
+	e := runstatus.Entry{Name: x.Name(), Shown: x.store.shown, Enabled: rd.broken || rd.Config.Enabled, TurnOn: rd.onlyTrust()}
 	for _, p := range rd.Problems {
 		e.Problems = append(e.Problems, x.problemOf(p))
 	}
@@ -247,7 +256,7 @@ func (x *Hook) actions(v HookView, rd Readiness, turnOn bool) Actions {
 		as.add("dismiss", tree, "dismiss", name)
 	}
 	as.add("edit", tree, "update", name)
-	as.deletes(tree, name, "Its folder, settings, trust, secrets and memories are deleted; its run history and data folder are kept.")
+	as.deletes(tree, name, deleteText(v.Program != nil))
 	return as
 }
 

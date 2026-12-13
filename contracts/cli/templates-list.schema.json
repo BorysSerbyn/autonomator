@@ -71,11 +71,12 @@
           "type": "string",
           "enum": [
             "routine",
+            "program",
             "hook",
             "stream",
             "app"
           ],
-          "description": "Kind is what installing it adds."
+          "description": "Kind is what installing it adds: a routine (a prompt on a schedule),\na program (on a schedule), a hook (on events), a stream or an app."
         },
         "tags": {
           "items": {
@@ -145,6 +146,10 @@
         "installedVersion": {
           "type": "string",
           "description": "InstalledVersion is the version the one installed under its name came\nfrom, when it was installed from it and the template says one."
+        },
+        "comesWith": {
+          "type": "string",
+          "description": "ComesWith says, for one of With, that it comes with the template\n(\"Comes with the stream cal (cal-watch), installed with it\")."
         }
       },
       "additionalProperties": false,

@@ -203,6 +203,10 @@
           "type": "boolean",
           "description": "TrustedToo is true while it isn't trusted and trusting what depends on it\ntrusts it too (a trust review then shows an app's scripts by checksum)."
         },
+        "title": {
+          "type": "string",
+          "description": "Title names it as what it is to what depends on it (\"Its stream, cal\"),\nto head its details."
+        },
         "trustedTooText": {
           "type": "string",
           "description": "TrustedTooText says, while TrustedToo, what trusting it with what\ndepends on it means (\"Its stream, cal, is trusted with it: …\")."
@@ -229,7 +233,8 @@
       "required": [
         "name",
         "called",
-        "by"
+        "by",
+        "title"
       ],
       "description": "DependencyRow is one thing something depends on: the thing's own view (exactly one of app, permission, signIn, stream, plugin), what declares it, and whether it's needed off."
     },
@@ -266,6 +271,22 @@
         "path"
       ],
       "description": "ExternalAppScript is an app's start or stop script, by its checksum."
+    },
+    "Fact": {
+      "properties": {
+        "label": {
+          "type": "string"
+        },
+        "text": {
+          "type": "string"
+        }
+      },
+      "additionalProperties": false,
+      "type": "object",
+      "required": [
+        "label",
+        "text"
+      ]
     },
     "On": {
       "properties": {
@@ -965,7 +986,17 @@
         "routines",
         "hooks"
       ],
-      "description": "Section is where it's shown: one for what runs on a schedule, or by\nhand, the other for what runs on a stream's events."
+      "description": "Section is which of the two it is shown as: one for what runs on a\nschedule, or by hand, the other for what runs on a stream's events.\nSectionTitle names it (\"Routine\", \"Hook\"), and Icon is what it's\nshown with: routine (a clock) or hook (a bolt)."
+    },
+    "sectionTitle": {
+      "type": "string"
+    },
+    "icon": {
+      "type": "string",
+      "enum": [
+        "routine",
+        "hook"
+      ]
     },
     "enabled": {
       "type": "boolean"
@@ -1089,6 +1120,25 @@
     "fileTitle": {
       "type": "string",
       "description": "FileTitle heads its file's card (\"Prompt file\", \"Program file\")."
+    },
+    "tag": {
+      "type": "string",
+      "description": "Tag is the word shown beside its name in a list, when one is (\"Prompt\",\n\"Program\")."
+    },
+    "facts": {
+      "items": {
+        "$ref": "#/$defs/Fact"
+      },
+      "type": "array",
+      "description": "Facts are what its list row and its window say about when it runs, in\norder: its schedule and next run, or what it acts on and its stream's\nlast event."
+    },
+    "sampleEvent": {
+      "type": "string",
+      "description": "SampleEvent is the event JSON to fill in, on events, to fire it with\nby hand."
+    },
+    "readOnlyNote": {
+      "type": "string",
+      "description": "ReadOnlyNote says, under its file, that it's the app's copy and how to\nupdate it from a terminal."
     },
     "fireNote": {
       "type": "string",
@@ -1252,6 +1302,8 @@
   "required": [
     "name",
     "section",
+    "sectionTitle",
+    "icon",
     "enabled",
     "called",
     "path",
@@ -1260,6 +1312,7 @@
     "about",
     "accessTitle",
     "fileTitle",
+    "readOnlyNote",
     "when",
     "tools",
     "builtinTools",
