@@ -2,7 +2,7 @@ Back to [[Home]]. See also [[Guides/The menu bar app#Settings|Settings in the ap
 
 ```sh
 autono settings list                      # every setting: value, default, description
-autono settings list --scope app          # only the app-wide ones (--scope routines: each routine's)
+autono settings list --scope app          # only the app-wide ones (--scope routines, hooks or streams: theirs)
 autono settings list --routine digest     # one routine's
 autono settings get llm.backend
 autono settings set llm.backend claude-code
