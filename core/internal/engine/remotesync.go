@@ -42,6 +42,7 @@ type remoteKeeper struct {
 type keptRemote struct {
 	name       string
 	cfg        config.RemoteCore
+	otherApps  bool
 	cancel     context.CancelFunc
 	done       chan struct{}
 	fetch      chan struct{}
@@ -67,12 +68,12 @@ func (k *remoteKeeper) sweep(remotes map[string]config.RemoteCore) {
 	k.swept = true
 }
 
-func (k *remoteKeeper) sync(ctx context.Context, remotes map[string]config.RemoteCore) {
+func (k *remoteKeeper) sync(ctx context.Context, remotes map[string]config.RemoteCore, otherApps bool) {
 	if !k.swept {
 		k.sweep(remotes)
 	}
 	for name, r := range k.kept {
-		if cfg, ok := remotes[name]; ok && cfg == r.cfg {
+		if cfg, ok := remotes[name]; ok && cfg == r.cfg && otherApps == r.otherApps {
 			continue
 		}
 		r.cancel()
@@ -86,7 +87,7 @@ func (k *remoteKeeper) sync(ctx context.Context, remotes map[string]config.Remot
 	}
 	for name, cfg := range remotes {
 		if _, ok := k.kept[name]; !ok {
-			k.start(ctx, name, cfg)
+			k.start(ctx, name, cfg, otherApps)
 		}
 	}
 	k.mu.Lock()
@@ -109,9 +110,9 @@ func (k *remoteKeeper) stop() {
 	}
 }
 
-func (k *remoteKeeper) start(ctx context.Context, name string, cfg config.RemoteCore) {
+func (k *remoteKeeper) start(ctx context.Context, name string, cfg config.RemoteCore, otherApps bool) {
 	ctx, cancel := context.WithCancel(ctx)
-	r := &keptRemote{name: name, cfg: cfg, cancel: cancel, done: make(chan struct{}), fetch: make(chan struct{}, 1)}
+	r := &keptRemote{name: name, cfg: cfg, otherApps: otherApps, cancel: cancel, done: make(chan struct{}), fetch: make(chan struct{}, 1)}
 	if b, err := os.ReadFile(k.layout.RemoteCache(name)); err == nil {
 		_ = json.Unmarshal(b, &r.cache)
 	}
@@ -121,7 +122,7 @@ func (k *remoteKeeper) start(ctx context.Context, name string, cfg config.Remote
 	k.mu.Lock()
 	k.kept[name] = r
 	k.mu.Unlock()
-	link := remote.NewLink(RemoteTransport(cfg),
+	link := remote.NewLink(RemoteTransport(cfg), otherApps,
 		func(s remote.LinkState) { k.linked(r, s) },
 		func(m remote.Message) { k.heard(r, m) })
 	var wg sync.WaitGroup
@@ -139,7 +140,7 @@ func (k *remoteKeeper) linked(r *keptRemote, s remote.LinkState) {
 		}
 		c.State, c.Problem, r.client = s.State, s.Problem, s.Client
 		if s.Hello != nil {
-			c.Hello, c.Version = s.Hello, s.Hello.Version
+			c.Hello, c.App, c.Version = s.Hello, otherApp(*s.Hello), s.Hello.Version
 		}
 		if s.State == runstatus.RemoteConnected {
 			c.SchedulerAlive, r.lastSeen, r.needStatus, r.needNotes = s.Hello.SchedulerAlive, now, true, true

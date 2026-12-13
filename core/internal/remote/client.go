@@ -177,7 +177,7 @@ type Client struct {
 	once    sync.Once
 }
 
-func Dial(ctx context.Context, t Transport) (*Client, error) {
+func Dial(ctx context.Context, t Transport, otherApps bool) (*Client, error) {
 	stream, err := t.Dial()
 	if err != nil {
 		return nil, fmt.Errorf("%w: %w", ErrUnreachable, err)
@@ -208,9 +208,13 @@ func Dial(ctx context.Context, t Transport) (*Client, error) {
 	c.Hello = printableHello(*hello.Hello)
 	ours := Hello{App: product.Name, BundleID: product.BundleID(), Version: product.Version, Protocol: Protocol}
 	switch {
-	case c.Hello.BundleID != ours.BundleID || c.Hello.Protocol != ours.Protocol:
+	case c.Hello.Protocol != ours.Protocol:
 		_ = stream.Close()
 		return nil, &IncompatibleError{Theirs: c.Hello, Ours: ours}
+	case c.Hello.BundleID != ours.BundleID && !otherApps:
+		_ = stream.Close()
+		return nil, &IncompatibleError{Theirs: c.Hello, Ours: ours,
+			Reason: fmt.Sprintf("it runs %s %s, another app, and remotes.other-apps is off", c.Hello.App, c.Hello.Version)}
 	case c.Hello.OS == "windows":
 		_ = stream.Close()
 		return nil, &IncompatibleError{Theirs: c.Hello, Ours: ours, Reason: "it runs on Windows, which can't be a remote yet"}
@@ -324,16 +328,16 @@ func (c *Client) Close() error {
 	return c.stream.Close()
 }
 
-func Once(ctx context.Context, t Transport, command string, args map[string]any) (Response, error) {
-	res, err := Each(ctx, t, command, []map[string]any{args})
+func Once(ctx context.Context, t Transport, otherApps bool, command string, args map[string]any) (Response, error) {
+	res, err := Each(ctx, t, otherApps, command, []map[string]any{args})
 	if len(res) == 0 {
 		return Response{}, err
 	}
 	return res[0], err
 }
 
-func Each(ctx context.Context, t Transport, command string, args []map[string]any) ([]Response, error) {
-	c, err := Dial(ctx, t)
+func Each(ctx context.Context, t Transport, otherApps bool, command string, args []map[string]any) ([]Response, error) {
+	c, err := Dial(ctx, t, otherApps)
 	if err != nil {
 		return nil, err
 	}

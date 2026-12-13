@@ -172,6 +172,10 @@
     "command": {
       "type": "string"
     },
+    "app": {
+      "type": "string",
+      "description": "App is its app's name when it's another app built on the same engine."
+    },
     "version": {
       "type": "string",
       "description": "Version is its core's, as it last said."
@@ -236,7 +240,7 @@
     },
     "stateText": {
       "type": "string",
-      "description": "StateText says State, its version and since when, in words\n(\"connected · 6.6.0 · since Today at 09:20\")."
+      "description": "StateText says State, its version (after App, if any) and since when, in words\n(\"connected · 6.6.0 · since Today at 09:20\")."
     },
     "authorizedKeys": {
       "type": "string"

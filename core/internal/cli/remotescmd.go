@@ -1,9 +1,11 @@
 package cli
 
 import (
+	"cmp"
 	"errors"
 	"fmt"
 	"io"
+	"strings"
 
 	"github.com/BorysSerbyn/autonomator/core/internal/edge"
 
@@ -22,7 +24,8 @@ func newRemotesCmd() *cobra.Command {
 	add := &cobra.Command{
 		Use:   "add <name> <destination>",
 		Short: "Add a remote: another core ssh can reach at destination (user@host, or a host from your SSH config)",
-		Long: "Connects once before saving: it must answer as " + product.Name + " on a compatible version. ssh runs as you, " +
+		Long: "Connects once before saving: it must answer as an app built on the same engine as " + product.Name + " (only " + product.Name + " itself when " +
+			"remotes.other-apps is off), on a compatible version; another app needs --command <its command>. ssh runs as you, " +
 			"with your SSH config, agent and known hosts, and never accepts a host key it doesn't know: connect with `ssh " +
 			"<destination>` once yourself first. Prints the authorized_keys options that limit a key to these sessions.",
 		Example: "  " + product.Command + " remotes add homelab me@homelab.local\n" +
@@ -37,7 +40,7 @@ func newRemotesCmd() *cobra.Command {
 				return writeJSON(cmd.OutOrStdout(), added)
 			}
 			w := cmd.OutOrStdout()
-			fmt.Fprintf(w, "Added %s (%s %s at %s).\n", added.Name, product.Name, added.Version, added.Destination)
+			fmt.Fprintf(w, "Added %s (%s %s at %s).\n", added.Name, cmp.Or(added.App, product.Name), added.Version, added.Destination)
 			if added.Problem != "" {
 				fmt.Fprintf(w, "Note: %s.\n", added.Problem)
 			}
@@ -127,7 +130,7 @@ func printRemotes(w io.Writer, rows []runstatus.Remote) {
 	for _, r := range rows {
 		fmt.Fprintf(w, "%-16s %-12s %s", r.Name, r.State, r.Destination)
 		if r.Version != "" {
-			fmt.Fprintf(w, " (%s)", r.Version)
+			fmt.Fprintf(w, " (%s)", strings.TrimSpace(r.App+" "+r.Version))
 		}
 		fmt.Fprintln(w)
 		if r.Problem != "" {

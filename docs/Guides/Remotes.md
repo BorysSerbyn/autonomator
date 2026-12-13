@@ -3,7 +3,7 @@ Back to [[Home]]. See also [[Guides/Installing a server|Installing a server]], [
 A **remote** is Autonomator on another machine (a server, or another macOS or Linux desktop) that your desktop connects to over SSH. Its routines and automations show in the same pages as yours, its problems in your status dot, and its notifications on your desktop.
 
 ## Before you add one
-- **The same app on both**, on versions that speak the same protocol: update them together
+- **Versions that speak the same protocol** on both: update them together. The remote can be another app built on the same engine (its name shows with its version), unless `remotes.other-apps` is off
 - **SSH from your machine to the remote with a key**, with no password or prompt: the scheduler runs `ssh` as you, with your SSH config (`~/.ssh/config`), keys and agent, and can't answer questions. A key with a passphrase works only through an SSH agent the scheduler can reach
 - **The remote's host key known**: the app never accepts a new or changed one for you. Connect once yourself and check it:
 
@@ -23,6 +23,8 @@ Or **Settings › Remotes › Add**. The name is yours (lowercase letters, digit
 ```sh
 autono remotes add homelab me@homelab.local --command ~/.local/bin/autono
 ```
+
+Another app needs `--command` with its own command, which isn't `autono`.
 
 ```sh
 autono remotes list                 # each remote, its state and version

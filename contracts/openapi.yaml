@@ -2122,6 +2122,9 @@ components:
       additionalProperties: false
       description: RemoteAdded is a remote just added, and the options that limit a key to its sessions.
       properties:
+        app:
+          description: App is its app's name when it's another app built on the same engine.
+          type: string
         authorizedKeys:
           type: string
         busy:
@@ -2178,7 +2181,7 @@ components:
           type: string
         stateText:
           description: |-
-            StateText says State, its version and since when, in words
+            StateText says State, its version (after App, if any) and since when, in words
             ("connected · 6.6.0 · since Today at 09:20").
           type: string
         version:
@@ -2830,6 +2833,9 @@ components:
       additionalProperties: false
       description: 'Remote is another core: how it''s reached, and its state as its session last gave it (one row of `remotes list --json`, and of run status''s remotes).'
       properties:
+        app:
+          description: App is its app's name when it's another app built on the same engine.
+          type: string
         busy:
           description: Busy is its own status's, while it's connected and its scheduler runs.
           type: boolean
@@ -2884,7 +2890,7 @@ components:
           type: string
         stateText:
           description: |-
-            StateText says State, its version and since when, in words
+            StateText says State, its version (after App, if any) and since when, in words
             ("connected · 6.6.0 · since Today at 09:20").
           type: string
         version:

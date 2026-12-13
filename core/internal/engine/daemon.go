@@ -152,7 +152,7 @@ func passer(ctx context.Context, reload func() (*App, error), pl *pipeline, remo
 		apps.keep(ctx, cur, time.Now())
 		recordSetup(cur, setup)
 		pl.sync(ctx, cur, p.listening)
-		remotes.sync(ctx, cur.Config.Remotes)
+		remotes.sync(ctx, cur.Config.Remotes, cur.remoteOtherApps())
 		p.now = time.Now()
 		return p, nil
 	}

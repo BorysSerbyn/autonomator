@@ -20,6 +20,7 @@ type LinkState struct {
 
 type Link struct {
 	transport  Transport
+	otherApps  bool
 	onState    func(LinkState)
 	onMessage  func(Message)
 	now        func() time.Time
@@ -29,8 +30,8 @@ type Link struct {
 	maxBackoff time.Duration
 }
 
-func NewLink(t Transport, onState func(LinkState), onMessage func(Message)) *Link {
-	return &Link{transport: t, onState: onState, onMessage: onMessage, now: time.Now, slept: sysenv.Slept,
+func NewLink(t Transport, otherApps bool, onState func(LinkState), onMessage func(Message)) *Link {
+	return &Link{transport: t, otherApps: otherApps, onState: onState, onMessage: onMessage, now: time.Now, slept: sysenv.Slept,
 		check: 5 * time.Second, minBackoff: 2 * time.Second, maxBackoff: 30 * time.Second}
 }
 
@@ -53,7 +54,7 @@ func (l *Link) Run(ctx context.Context) {
 		return true
 	}
 	for ctx.Err() == nil {
-		c, err := Dial(ctx, l.transport)
+		c, err := Dial(ctx, l.transport, l.otherApps)
 		if ctx.Err() != nil {
 			return
 		}
