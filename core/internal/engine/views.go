@@ -182,7 +182,7 @@ type StreamView struct {
 }
 
 type StreamEvent struct {
-	HooksText string   `json:"hooksText,omitempty" desc:"HooksText says that no hook acts on it, when none does."`
+	HooksText string   `json:"hooksText" desc:"HooksText says what acts on it (\"Heard by a, b\", \"No hook acts on it\")."`
 	Type      string   `json:"type"`
 	Label     string   `json:"label" desc:"Label is what it means, in words (\"End key pressed\")."`
 	Hooks     []string `json:"hooks" desc:"Hooks are the hooks that act on it: those listening for its type,\nand those listening for every type."`

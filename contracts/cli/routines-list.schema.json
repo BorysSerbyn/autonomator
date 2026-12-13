@@ -1024,7 +1024,7 @@
       "properties": {
         "hooksText": {
           "type": "string",
-          "description": "HooksText says that no hook acts on it, when none does."
+          "description": "HooksText says what acts on it (\"Heard by a, b\", \"No hook acts on it\")."
         },
         "type": {
           "type": "string"
@@ -1044,6 +1044,7 @@
       "additionalProperties": false,
       "type": "object",
       "required": [
+        "hooksText",
         "type",
         "label",
         "hooks"

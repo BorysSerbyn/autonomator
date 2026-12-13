@@ -389,7 +389,7 @@ type SignInView struct {
 }
 
 type StreamEvent struct {
-	HooksText string   `json:"hooksText,omitempty"`
+	HooksText string   `json:"hooksText"`
 	Type      string   `json:"type"`
 	Label     string   `json:"label"`
 	Hooks     []string `json:"hooks"`

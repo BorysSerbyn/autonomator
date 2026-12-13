@@ -3331,7 +3331,7 @@ components:
             type: string
           type: array
         hooksText:
-          description: HooksText says that no hook acts on it, when none does.
+          description: HooksText says what acts on it ("Heard by a, b", "No hook acts on it").
           type: string
         label:
           description: Label is what it means, in words ("End key pressed").
@@ -3339,6 +3339,7 @@ components:
         type:
           type: string
       required:
+        - hooksText
         - type
         - label
         - hooks
