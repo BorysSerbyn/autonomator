@@ -24,7 +24,7 @@ autono templates install projects/acme/standup --set channel=C0123456789
 - Templates under `projects/<project>/` are for that project's members; setup asks which projects you work on before offering them
 - The template is copied into your routines folder, where it's yours to edit. Parameter values become settings (`routines.<name>.params.<param>`), so you can change them later (see [[Guides/Settings|Settings]])
 - `templates list` shows only the ones for your OS; `--all` shows every one
-- Programs, hooks and streams can be templates too: `templates list` shows each one's kind. Installing one adds it off and untrusted, as adding it from its files would; one that ships as source is built first, so its toolchain (e.g. `go`, or Xcode's `swiftc`) must be installed. Installing a hook installs the stream it listens to with it when you don't have it. Turn them on with `routines trust <name> --resume` or `hooks trust <name> --resume`. A template that can't be read is listed with its problem, and the others still install
+- Programs, hooks and streams can be templates too: `templates list` shows each one's kind. Installing one adds it off and untrusted, as adding it from its files would; one that ships as source is built first, so its toolchain (e.g. `go`, or Xcode's `swiftc`) must be installed. Installing a hook installs the stream it listens to with it when you don't have it. Turn them on with `routines trust <name> --resume` or `hooks trust <name> --resume`. A template that can't be read is skipped with a warning saying why, and the others are listed and install as usual
 - In the menu bar app: Setup › **Templates**
 
 Check which servers an installed routine uses (`autono routines show <name>`), add any that are missing ([[Guides/Adding a plugin|Adding a plugin]]) and sign in to them ([[Guides/Plugins and sign-ins|Plugins and sign-ins]]).
@@ -84,7 +84,7 @@ In the menu bar app: **Run Now** and **Stop**. Running by hand ignores the sched
 
 ## Read what it did
 ```sh
-autono runs                                    # recent runs: when, trigger, outcome, why
+autono runs                                    # recent runs: when, origin, outcome, why
 autono runs digest --since 7d
 autono runs show digest/2026-11-19T092022        # one run: inputs, tool calls, writes, tokens, final text
 autono runs show digest/2026-11-19T092022 --open # as a readable report
