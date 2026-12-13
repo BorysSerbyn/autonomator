@@ -393,6 +393,7 @@ func (v *StreamView) stand() {
 
 func streamWords(v *StreamView) {
 	v.FileTitle, v.HooksTitle, v.TrustNote = streamFileTitle, streamHooksTitle, streamTrustNote
+	v.ReadOnlyNote = "Read-only: the app's copy. Update it from a terminal (`" + product.Command + " streams update " + v.Name + " --from <folder>/" + streams.DescriptionFile + "`)."
 	names := make([]string, 0, len(v.Dependents))
 	for _, d := range v.Dependents {
 		names = append(names, d.Name)

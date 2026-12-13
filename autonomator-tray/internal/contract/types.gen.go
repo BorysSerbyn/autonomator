@@ -807,6 +807,7 @@ type StreamView struct {
 	ListText     string          `json:"listText"`
 	HooksTitle   string          `json:"hooksTitle"`
 	HooksText    string          `json:"hooksText"`
+	ReadOnlyNote string          `json:"readOnlyNote"`
 	TrustNote    string          `json:"trustNote"`
 	Hint         string          `json:"hint,omitempty"`
 	ModeText     string          `json:"modeText,omitempty"`

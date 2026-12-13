@@ -173,6 +173,7 @@ type StreamView struct {
 	ListText     string                `json:"listText" desc:"ListText is what its row in a list says under its name (\"Heard by\nopen-meet\", or that nothing listens)."`
 	HooksTitle   string                `json:"hooksTitle" desc:"HooksTitle heads its listeners; HooksText says how\nmany, or that none listens and so it doesn't run."`
 	HooksText    string                `json:"hooksText"`
+	ReadOnlyNote string                `json:"readOnlyNote" desc:"ReadOnlyNote says, under its file, that it's the app's copy and how to\nupdate it from a terminal."`
 	TrustNote    string                `json:"trustNote" desc:"TrustNote says what trusting it trusts, beside turning on what listens."`
 	Hint         string                `json:"hint,omitempty" desc:"Hint is a nudge about how it's written that doesn't keep it from\nrunning (it doesn't declare its events), as a sentence: never a problem."`
 	ModeText     string                `json:"modeText,omitempty" desc:"ModeText says how it runs, in words (\"Polls every 5m\", \"Runs live\")."`

@@ -3668,6 +3668,11 @@ components:
         program:
           $ref: '#/components/schemas/ProgramView'
           description: Program is what runs and with what, which trusting it approves.
+        readOnlyNote:
+          description: |-
+            ReadOnlyNote says, under its file, that it's the app's copy and how to
+            update it from a terminal.
+          type: string
         remote:
           type: string
         remoteState:
@@ -3721,6 +3726,7 @@ components:
         - listText
         - hooksTitle
         - hooksText
+        - readOnlyNote
         - trustNote
       type: object
     TemplateBuild:

@@ -652,6 +652,10 @@
         "hooksText": {
           "type": "string"
         },
+        "readOnlyNote": {
+          "type": "string",
+          "description": "ReadOnlyNote says, under its file, that it's the app's copy and how to\nupdate it from a terminal."
+        },
         "trustNote": {
           "type": "string",
           "description": "TrustNote says what trusting it trusts, beside turning on what listens."
@@ -703,6 +707,7 @@
         "listText",
         "hooksTitle",
         "hooksText",
+        "readOnlyNote",
         "trustNote"
       ],
       "description": "StreamView is a stream: what it runs, its trust, the hooks listening, and how it last went."
@@ -842,6 +847,10 @@
     "hooksText": {
       "type": "string"
     },
+    "readOnlyNote": {
+      "type": "string",
+      "description": "ReadOnlyNote says, under its file, that it's the app's copy and how to\nupdate it from a terminal."
+    },
     "trustNote": {
       "type": "string",
       "description": "TrustNote says what trusting it trusts, beside turning on what listens."
@@ -893,6 +902,7 @@
     "listText",
     "hooksTitle",
     "hooksText",
+    "readOnlyNote",
     "trustNote"
   ],
   "title": "autono streams show --json",
