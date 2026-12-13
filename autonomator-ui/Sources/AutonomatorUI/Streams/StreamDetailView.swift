@@ -250,7 +250,7 @@ struct StreamDetailView: View {
                     Text(event.label).font(.body.weight(.medium))
                     Text(event._type).font(.subheadline.monospaced()).foregroundStyle(.secondary)
                 }
-                Text(event.hooksText ?? "Heard by \(event.hooks.joined(separator: ", "))")
+                Text(event.hooksText ?? "")
                     .font(.subheadline)
                     .foregroundStyle(.secondary)
             }
