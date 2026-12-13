@@ -77,7 +77,7 @@ func (x *Hook) Description() string          { return x.r.Description }
 func (x *Hook) Source() string               { return x.r.Source }
 func (x *Hook) Settings() []settings.Setting { return x.r.Settings(x.key("")) }
 func (x *Hook) Store() Store                 { return x.store }
-func (x *Hook) Called() string              { return x.action.called() }
+func (x *Hook) Called() string               { return x.action.called() }
 
 func (x *Hook) secrets() []programs.Secret { return x.action.secrets() }
 
@@ -112,7 +112,6 @@ func (x *Hook) approval(a *App) (trust.Approval, error) {
 
 func (x *Hook) WriteWarning(writes []string) string { return x.trigger.writeWarning(writes) }
 
-
 type Fact struct {
 	Label string `json:"label"`
 	Text  string `json:"text"`
@@ -136,6 +135,8 @@ type HookView struct {
 	FileTitle     string                `json:"fileTitle" desc:"FileTitle heads its file's card (\"Prompt file\", \"Program file\")."`
 	Tag           string                `json:"tag,omitempty" desc:"Tag is the word shown beside its name in a list, when one is (\"Prompt\",\n\"Program\")."`
 	Facts         []Fact                `json:"facts,omitempty" desc:"Facts are what its list row and its window say about when it runs, in\norder: its schedule and next run, or what it acts on and its stream's\nlast event."`
+	TriggerTitle  string                `json:"triggerTitle,omitempty" desc:"TriggerTitle heads the card about what sets it off, when its window\nshows one (\"When it runs\", on events)."`
+	MemoriesText  string                `json:"memoriesText,omitempty" desc:"MemoriesText says what its memories are, for a prompt."`
 	ModelText     string                `json:"modelText,omitempty" desc:"ModelText is its Model row, for a prompt on a schedule: its model, or\n\"The backend's default\" (ModelDefault true) without one."`
 	ModelDefault  bool                  `json:"modelDefault,omitempty"`
 	SampleEvent   string                `json:"sampleEvent,omitempty" desc:"SampleEvent is the event JSON to fill in, on events, to fire it with\nby hand."`

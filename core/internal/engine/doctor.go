@@ -64,6 +64,9 @@ func (a *App) Diagnose(ctx context.Context, now time.Time, local bool) (out Doct
 	if err := a.MigrationProblem(); err != nil {
 		add("data", a.Layout.Data(), err.Error(), "fix what it says: the next command tries again")
 	}
+	for _, left := range a.Layout.LeftAsIs() {
+		add("data", a.Layout.Data(), "left as it was when converting what an earlier version left: "+left, "fix what it says: the next command tries again")
+	}
 
 	all, broken, err := a.Runnables()
 	if err != nil {

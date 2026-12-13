@@ -22,7 +22,7 @@ func runningScripts(a *App, _ secrets.Store) error {
 	var errs []error
 	for _, dir := range folders(a.Layout.Apps()) {
 		if err := runningScript(a, dir); err != nil {
-			errs = append(errs, fmt.Errorf("%s: %w", dir, err))
+			errs = append(errs, leftAsIs(fmt.Errorf("%s: %w", dir, err)))
 		}
 	}
 	return errors.Join(errs...)

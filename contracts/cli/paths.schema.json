@@ -8,7 +8,8 @@
           "type": "string",
           "enum": [
             "automations",
-            "streams"
+            "streams",
+            "notifications"
           ],
           "description": "Name is the section's, as views' section says it."
         },
@@ -21,6 +22,10 @@
         },
         "subtitle": {
           "type": "string"
+        },
+        "emptyTitle": {
+          "type": "string",
+          "description": "EmptyTitle heads Empty, when it has a title."
         },
         "empty": {
           "type": "string",
@@ -47,6 +52,13 @@
         },
         "staleText": {
           "type": "string"
+        },
+        "filters": {
+          "items": {
+            "$ref": "#/$defs/SectionFilter"
+          },
+          "type": "array",
+          "description": "Filters are the ways its list can be narrowed, each with its own empty\nwords."
         }
       },
       "additionalProperties": false,
@@ -59,6 +71,35 @@
         "errorTitle",
         "staleTitle",
         "staleText"
+      ]
+    },
+    "SectionFilter": {
+      "properties": {
+        "filter": {
+          "type": "string",
+          "enum": [
+            "waiting",
+            "system",
+            "run"
+          ]
+        },
+        "title": {
+          "type": "string"
+        },
+        "emptyTitle": {
+          "type": "string"
+        },
+        "empty": {
+          "type": "string"
+        }
+      },
+      "additionalProperties": false,
+      "type": "object",
+      "required": [
+        "filter",
+        "title",
+        "emptyTitle",
+        "empty"
       ]
     }
   },

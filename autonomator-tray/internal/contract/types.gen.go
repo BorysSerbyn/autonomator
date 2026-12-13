@@ -205,6 +205,8 @@ type HookView struct {
 	FileTitle     string          `json:"fileTitle"`
 	Tag           string          `json:"tag,omitempty"`
 	Facts         []Fact          `json:"facts,omitempty"`
+	TriggerTitle  string          `json:"triggerTitle,omitempty"`
+	MemoriesText  string          `json:"memoriesText,omitempty"`
 	ModelText     string          `json:"modelText,omitempty"`
 	ModelDefault  bool            `json:"modelDefault,omitempty"`
 	SampleEvent   string          `json:"sampleEvent,omitempty"`
@@ -653,17 +655,26 @@ type SchedulePicker struct {
 }
 
 type Section struct {
-	Name       string `json:"name"`
-	Noun       string `json:"noun"`
+	Name       string          `json:"name"`
+	Noun       string          `json:"noun"`
+	Title      string          `json:"title"`
+	Subtitle   string          `json:"subtitle,omitempty"`
+	EmptyTitle string          `json:"emptyTitle,omitempty"`
+	Empty      string          `json:"empty"`
+	ErrorTitle string          `json:"errorTitle"`
+	Footer     string          `json:"footer,omitempty"`
+	TurnOnHelp string          `json:"turnOnHelp,omitempty"`
+	ReviewHelp string          `json:"reviewHelp,omitempty"`
+	StaleTitle string          `json:"staleTitle"`
+	StaleText  string          `json:"staleText"`
+	Filters    []SectionFilter `json:"filters,omitempty"`
+}
+
+type SectionFilter struct {
+	Filter     string `json:"filter"`
 	Title      string `json:"title"`
-	Subtitle   string `json:"subtitle,omitempty"`
+	EmptyTitle string `json:"emptyTitle"`
 	Empty      string `json:"empty"`
-	ErrorTitle string `json:"errorTitle"`
-	Footer     string `json:"footer,omitempty"`
-	TurnOnHelp string `json:"turnOnHelp,omitempty"`
-	ReviewHelp string `json:"reviewHelp,omitempty"`
-	StaleTitle string `json:"staleTitle"`
-	StaleText  string `json:"staleText"`
 }
 
 type Setting struct {
@@ -902,6 +913,7 @@ type UpdateStatus struct {
 	Development      bool       `json:"development"`
 	Automatic        bool       `json:"automatic"`
 	Setting          string     `json:"setting"`
+	AutomaticText    string     `json:"automaticText"`
 	AutomaticBlocked string     `json:"automaticBlocked,omitempty"`
 	CheckedAt        *time.Time `json:"checkedAt,omitempty"`
 	CheckError       string     `json:"checkError,omitempty"`

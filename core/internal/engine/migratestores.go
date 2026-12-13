@@ -138,7 +138,7 @@ func automationsFolder(a *App, _ secrets.Store) error {
 	for _, f := range former {
 		err := f.move()
 		moved[f.name] = err == nil
-		errs = append(errs, err)
+		errs = append(errs, leftAsIs(err))
 	}
 	for _, dir := range []string{l.in(formerRoutines, formerPromptsDir), l.in(formerRoutines, formerProgramsDir), l.in(formerRoutines),
 		l.in(formerHooks, formerPromptsDir), l.in(formerHooks, formerProgramsDir), l.in(formerHooks), l.in(formerPrograms)} {

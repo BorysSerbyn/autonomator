@@ -12,7 +12,7 @@ import (
 )
 
 type Action struct {
-	Name    string   `json:"name" jsonschema:"enum=run,enum=dry-run,enum=stop,enum=review,enum=turn-on,enum=pause,enum=resume,enum=logs,enum=report,enum=fire,enum=fire-dry-run,enum=sign-in,enum=catch-up,enum=dismiss,enum=edit,enum=delete,enum=memories,enum=allow,enum=open,enum=trust,enum=install,enum=connect"`
+	Name    string   `json:"name" jsonschema:"enum=run,enum=dry-run,enum=stop,enum=review,enum=turn-on,enum=pause,enum=resume,enum=logs,enum=report,enum=fire,enum=fire-dry-run,enum=sign-in,enum=catch-up,enum=dismiss,enum=edit,enum=delete,enum=memories,enum=allow,enum=open,enum=trust,enum=install,enum=connect,enum=show"`
 	Label   string   `json:"label" desc:"Label is what a button or menu item for it says."`
 	Command []string "json:\"command\" desc:\"Command takes it: the CLI's arguments after its executable, to run as\\nthey are (with --json, but sign-in, which asks in a browser: --browser),\\nplus what the action asks for: fire's --event-json, dismiss's occurrence\\nor --all, edit's --from, report's --title and --description.\""
 	Confirm *Confirm `json:"confirm,omitempty" desc:"Confirm, when set, is what to ask before taking it."`
@@ -134,8 +134,7 @@ type PermissionView struct {
 
 type SignInView struct {
 	Name       string         `json:"name"`
-	Kind       string         `json:"kind,omitempty" jsonschema:"enum=remote,enum=local,enum=in-process,enum=api-key,enum=token,enum=program,enum=hook,enum=stream" desc:"Kind is what it signs in: a remote or local server, an in-process plugin, a
-model API's key or a token, or a program's, hook's or stream's own secrets."`
+	Kind       string         `json:"kind,omitempty" jsonschema:"enum=remote,enum=local,enum=in-process,enum=api-key,enum=token,enum=program,enum=hook,enum=stream" desc:"Kind is what it signs in: a remote or local server, an in-process plugin, a\nmodel API's key or a token, or a program's, hook's or stream's own secrets."`
 	SignedIn   bool           `json:"signedIn" desc:"SignedIn is false while it still needs signing in."`
 	Problem    string         `json:"problem,omitempty" desc:"Problem says why it can't be told: a secret that can't be read (a\nlocked Keychain or keyring), which isn't the same as not signed in."`
 	AccountOf  string         `json:"accountOf,omitempty" desc:"AccountOf is, for an account, the plugin it's an account of."`

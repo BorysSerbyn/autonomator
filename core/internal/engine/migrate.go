@@ -6,8 +6,10 @@ import (
 	"errors"
 	"fmt"
 	"io/fs"
+	"maps"
 	"os"
 	"path/filepath"
+	"slices"
 	"strconv"
 	"strings"
 	"sync"
@@ -83,7 +85,7 @@ func (a *App) MigrationProblem() error {
 func (l Layout) Migrated() string { return l.in("migrated") }
 
 func (l Layout) migrate(s secrets.Store) error {
-	if _, err := os.Stat(l.Data()); err != nil || migratedUpTo(l) >= len(migrations) {
+	if _, err := os.Stat(l.Data()); err != nil || migratedUpTo(l) >= len(migrations) && !exists(l.MigrationLeft()) {
 		return nil
 	}
 	unlock, err := filelock.Lock(filepath.Join(l.Locks(), "migrate.lock"), true)
@@ -91,17 +93,91 @@ func (l Layout) migrate(s secrets.Store) error {
 		return err
 	}
 	defer unlock()
-	from := migratedUpTo(l)
-	if from >= len(migrations) {
+	a := &App{Layout: l}
+	left := map[int][]string{}
+	run := func(i int) error {
+		err := migrations[i](a, s)
+		var kept []string
+		for _, e := range joined(err) {
+			if errors.As(e, new(leftItem)) {
+				kept = append(kept, e.Error())
+				continue
+			}
+			return err
+		}
+		if len(kept) > 0 {
+			left[i] = kept
+		}
 		return nil
 	}
-	a := &App{Layout: l}
-	for i, m := range migrations[from:] {
-		if err := m(a, s); err != nil {
-			return errors.Join(fmt.Errorf("converting what an earlier version left: %w", err), atomicfile.Write(l.Migrated(), []byte(strconv.Itoa(from+i))))
+	from := migratedUpTo(l)
+	var was map[int][]string
+	if b, err := os.ReadFile(l.MigrationLeft()); err == nil && json.Unmarshal(b, &was) == nil {
+		for i := range was {
+			if i < from {
+				if err := run(i); err != nil {
+					return errors.Join(fmt.Errorf("converting what an earlier version left: %w", err), l.writeLeft(left))
+				}
+			}
 		}
 	}
-	return atomicfile.Write(l.Migrated(), []byte(strconv.Itoa(len(migrations))))
+	for i := from; i < len(migrations); i++ {
+		if err := run(i); err != nil {
+			return errors.Join(fmt.Errorf("converting what an earlier version left: %w", err), l.writeLeft(left), atomicfile.Write(l.Migrated(), []byte(strconv.Itoa(i))))
+		}
+	}
+	return errors.Join(l.writeLeft(left), atomicfile.Write(l.Migrated(), []byte(strconv.Itoa(len(migrations)))))
+}
+
+type leftItem struct{ err error }
+
+func (e leftItem) Error() string { return e.err.Error() }
+func (e leftItem) Unwrap() error { return e.err }
+
+func leftAsIs(err error) error {
+	if err == nil {
+		return nil
+	}
+	return leftItem{err}
+}
+
+func joined(err error) []error {
+	if j, ok := err.(interface{ Unwrap() []error }); ok {
+		var out []error
+		for _, e := range j.Unwrap() {
+			out = append(out, joined(e)...)
+		}
+		return out
+	}
+	if err == nil {
+		return nil
+	}
+	return []error{err}
+}
+
+func (l Layout) MigrationLeft() string { return l.in("migration-left.json") }
+
+func (l Layout) writeLeft(left map[int][]string) error {
+	if len(left) == 0 {
+		if err := os.Remove(l.MigrationLeft()); err != nil && !errors.Is(err, fs.ErrNotExist) {
+			return err
+		}
+		return nil
+	}
+	return atomicfile.WriteJSON(l.MigrationLeft(), left)
+}
+
+func (l Layout) LeftAsIs() []string {
+	var left map[int][]string
+	b, err := os.ReadFile(l.MigrationLeft())
+	if err != nil || json.Unmarshal(b, &left) != nil {
+		return nil
+	}
+	var out []string
+	for _, i := range slices.Sorted(maps.Keys(left)) {
+		out = append(out, left[i]...)
+	}
+	return out
 }
 
 func migratedUpTo(l Layout) int {

@@ -156,7 +156,11 @@ func (x *Hook) worded(v *HookView, now time.Time) {
 	v.About, v.FireNote, v.BatchText = said.about, said.fireNote, said.batchText
 	v.ListText = w.listText(v.ScheduleText, v.When)
 	v.ReadOnlyNote = readOnlyNote(x.Name())
+	if x.action.memories() {
+		v.MemoriesText = memoriesText(x.Name())
+	}
 	if w.onEvents {
+		v.TriggerTitle = triggerTitle
 		v.Tag = words.Capitalize(v.Called)
 		v.SampleEvent = sampleEvent(v.On)
 		v.Facts = []Fact{{Label: "Runs", Text: v.When}, {Label: "Last event", Text: lastEvent(v.Dependencies, now)}}

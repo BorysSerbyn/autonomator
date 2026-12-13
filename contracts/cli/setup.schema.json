@@ -28,7 +28,8 @@
             "open",
             "trust",
             "install",
-            "connect"
+            "connect",
+            "show"
           ]
         },
         "label": {

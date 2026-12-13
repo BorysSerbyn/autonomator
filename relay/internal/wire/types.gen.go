@@ -130,6 +130,8 @@ type HookView struct {
 	FileTitle     string          `json:"fileTitle"`
 	Tag           string          `json:"tag,omitempty"`
 	Facts         []Fact          `json:"facts,omitempty"`
+	TriggerTitle  string          `json:"triggerTitle,omitempty"`
+	MemoriesText  string          `json:"memoriesText,omitempty"`
 	ModelText     string          `json:"modelText,omitempty"`
 	ModelDefault  bool            `json:"modelDefault,omitempty"`
 	SampleEvent   string          `json:"sampleEvent,omitempty"`

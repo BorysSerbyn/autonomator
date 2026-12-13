@@ -78,6 +78,10 @@ func (a *App) Setup() (SetupOutput, error) {
 		steps = append(steps, SetupStep{Step: StepData, Subject: a.Layout.Data(), Title: "Convert the data folder", Status: words.Capitalize(err.Error()),
 			Commands: []string{product.Command + " doctor   # says what's wrong; the next command tries again once it's fixed"}})
 	}
+	for _, left := range a.Layout.LeftAsIs() {
+		steps = append(steps, SetupStep{Step: StepData, Subject: a.Layout.Data(), Title: "Convert what an earlier version left", Status: words.Capitalize(left),
+			Commands: []string{product.Command + " doctor   # left as it was; the next command tries again once it's fixed"}})
+	}
 	if st, ok, err := a.usageStep(); err != nil {
 		return SetupOutput{}, err
 	} else if ok {
@@ -245,6 +249,7 @@ func (a *App) runnableSteps(stepped map[problem.Thing]bool) (problems, turnOns [
 		}
 		problems = append(problems, SetupStep{Step: StepFix, Subject: name, Title: "Fix " + name,
 			Status: words.Capitalize(why), Commands: commands})
+		problems[len(problems)-1].Actions.add("show", vocabulary.Tree, "show", name).Label = "Open " + name + "…"
 	}
 	for _, b := range broken {
 		fix(b.Name, b.Err.Error())

@@ -28,7 +28,8 @@
             "open",
             "trust",
             "install",
-            "connect"
+            "connect",
+            "show"
           ]
         },
         "label": {
@@ -452,6 +453,14 @@
           },
           "type": "array",
           "description": "Facts are what its list row and its window say about when it runs, in\norder: its schedule and next run, or what it acts on and its stream's\nlast event."
+        },
+        "triggerTitle": {
+          "type": "string",
+          "description": "TriggerTitle heads the card about what sets it off, when its window\nshows one (\"When it runs\", on events)."
+        },
+        "memoriesText": {
+          "type": "string",
+          "description": "MemoriesText says what its memories are, for a prompt."
         },
         "modelText": {
           "type": "string",
@@ -1130,7 +1139,8 @@
             "program",
             "hook",
             "stream"
-          ]
+          ],
+          "description": "Kind is what it signs in: a remote or local server, an in-process plugin, a\nmodel API's key or a token, or a program's, hook's or stream's own secrets."
         },
         "signedIn": {
           "type": "boolean",

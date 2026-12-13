@@ -20,7 +20,7 @@ func completeRecords(a *App, _ secrets.Store) error {
 	var errs []error
 	for _, path := range paths {
 		id := filepath.Base(filepath.Dir(path)) + "/" + strings.TrimSuffix(filepath.Base(path), ".json")
-		errs = append(errs, editRecord(path, []string{`"startedAt"`}, func(v any) bool { return completeRecord(v, id) }))
+		errs = append(errs, leftAsIs(editRecord(path, []string{`"startedAt"`}, func(v any) bool { return completeRecord(v, id) })))
 	}
 	return errors.Join(errs...)
 }
@@ -84,7 +84,7 @@ func notificationSources(a *App, _ secrets.Store) error {
 	paths, _ := filepath.Glob(filepath.Join(a.Layout.in("remotes"), "*.notifications.json"))
 	var errs []error
 	for _, path := range append(paths, a.Layout.Notifications()) {
-		errs = append(errs, editJSON(path, []string{`"kind"`}, func(v any) bool {
+		errs = append(errs, leftAsIs(editJSON(path, []string{`"kind"`}, func(v any) bool {
 			list, _ := field(v, "notifications").([]any)
 			if list == nil {
 				return false
@@ -108,7 +108,7 @@ func notificationSources(a *App, _ secrets.Store) error {
 			}
 			v.(map[string]any)["notifications"] = kept
 			return true
-		}))
+		})))
 	}
 	return errors.Join(errs...)
 }
@@ -137,7 +137,7 @@ func notificationTargets(a *App, _ secrets.Store) error {
 	paths, _ := filepath.Glob(filepath.Join(a.Layout.in("remotes"), "*.notifications.json"))
 	var errs []error
 	for _, path := range append(paths, a.Layout.Notifications()) {
-		errs = append(errs, editJSON(path, []string{`"notifications"`}, func(v any) bool {
+		errs = append(errs, leftAsIs(editJSON(path, []string{`"notifications"`}, func(v any) bool {
 			changed := false
 			for _, n := range items(field(v, "notifications")) {
 				m, ok := n.(map[string]any)
@@ -170,7 +170,7 @@ func notificationTargets(a *App, _ secrets.Store) error {
 				changed = true
 			}
 			return changed
-		}))
+		})))
 	}
 	return errors.Join(errs...)
 }

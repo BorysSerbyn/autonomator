@@ -58,6 +58,7 @@ components:
             - trust
             - install
             - connect
+            - show
           type: string
         review:
           description: |-
@@ -856,6 +857,9 @@ components:
             ListText is what its row in a list says under its name: its schedule
             ("No schedule" without one), or its events.
           type: string
+        memoriesText:
+          description: MemoriesText says what its memories are, for a prompt.
+          type: string
         model:
           description: 'Model is its model as written in its file (empty: the backend''s default).'
           type: string
@@ -1003,6 +1007,11 @@ components:
           description: |-
             ToolsError says why its tools couldn't be checked (e.g. a server needs
             a sign-in).
+          type: string
+        triggerTitle:
+          description: |-
+            TriggerTitle heads the card about what sets it off, when its window
+            shows one ("When it runs", on events).
           type: string
         trusted:
           description: |-
@@ -3167,9 +3176,19 @@ components:
         empty:
           description: Empty is what its list says with nothing in it.
           type: string
+        emptyTitle:
+          description: EmptyTitle heads Empty, when it has a title.
+          type: string
         errorTitle:
           description: ErrorTitle heads why its list couldn't be read.
           type: string
+        filters:
+          description: |-
+            Filters are the ways its list can be narrowed, each with its own empty
+            words.
+          items:
+            $ref: '#/components/schemas/SectionFilter'
+          type: array
         footer:
           description: Footer is what its list says under it.
           type: string
@@ -3178,6 +3197,7 @@ components:
           enum:
             - automations
             - streams
+            - notifications
           type: string
         noun:
           description: |-
@@ -3210,6 +3230,27 @@ components:
         - errorTitle
         - staleTitle
         - staleText
+      type: object
+    SectionFilter:
+      additionalProperties: false
+      properties:
+        empty:
+          type: string
+        emptyTitle:
+          type: string
+        filter:
+          enum:
+            - waiting
+            - system
+            - run
+          type: string
+        title:
+          type: string
+      required:
+        - filter
+        - title
+        - emptyTitle
+        - empty
       type: object
     SettingState:
       additionalProperties: false
@@ -3456,6 +3497,9 @@ components:
           description: Fix is the command that signs in.
           type: string
         kind:
+          description: |-
+            Kind is what it signs in: a remote or local server, an in-process plugin, a
+            model API's key or a token, or a program's, hook's or stream's own secrets.
           enum:
             - remote
             - local
@@ -4104,6 +4148,9 @@ components:
             AutomaticBlocked says why this install isn't updated automatically,
             even with them on; empty when it is.
           type: string
+        automaticText:
+          description: AutomaticText says what automatic updates do, in words.
+          type: string
         checkError:
           type: string
         checkedAt:
@@ -4146,6 +4193,7 @@ components:
         - development
         - automatic
         - setting
+        - automaticText
         - updateAvailable
         - installing
       type: object

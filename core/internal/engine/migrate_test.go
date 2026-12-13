@@ -3,6 +3,7 @@
 package engine
 
 import (
+	"context"
 	"errors"
 	"os"
 	"path/filepath"
@@ -37,7 +38,7 @@ func TestPromptsFromEarlierVersionsSpeakTheCurrentKeys(t *testing.T) {
 		"automator.on: {watcher: cal}\nautomator.outcome: {done: Done., nothingToDo: []}\n---\nautomator.servers and model: local/x are in the body.\n"
 	want := "---\nautonomator.schedule: \"0 9 * * *\"\nmodel: openai/qwen3:8b\nautonomator.backends: [api, codex]\n" +
 		"autonomator.on: {stream: cal}\nautonomator.outcome: {done: Done., nothingToDo: []}\n---\nautomator.servers and model: local/x are in the body.\n"
-	routine := filepath.Join(a.Layout.Clocked(), "standup"+prompts.Ext)
+	routine := filepath.Join(a.Layout.Data(), "routines", "standup"+prompts.Ext)
 	hook := filepath.Join(a.Layout.Data(), "hooks", "triage", "hook.prompt")
 	for p, src := range map[string]string{routine: old, hook: old + "From {{event.watcher}}.\n"} {
 		writeFile(t, p, src)
@@ -47,8 +48,8 @@ func TestPromptsFromEarlierVersionsSpeakTheCurrentKeys(t *testing.T) {
 		t.Fatal(err)
 	}
 	a = a.asIfEarlier(t).asIfEarlier(t)
-	routine = filepath.Join(a.Layout.Clocked(), "prompts", "standup.prompt")
-	hook = filepath.Join(a.Layout.Hooks(), "prompts", "triage.prompt")
+	routine = filepath.Join(a.Layout.Automations(), "prompts", "standup.prompt")
+	hook = filepath.Join(a.Layout.Automations(), "prompts", "triage.prompt")
 	for p, want := range map[string]string{routine: want, hook: want + "From {{event.stream}}.\n"} {
 		if got, _ := os.ReadFile(p); string(got) != want {
 			t.Errorf("%s:\n%s", p, got)
@@ -160,19 +161,19 @@ func write660(t *testing.T, a *App) {
 	}
 }
 
-func TestA660DataFolderMovesIntoTheTwoStoresAndKeepsWhatItHad(t *testing.T) {
+func TestA660DataFolderMovesIntoTheAutomationsFolderAndKeepsWhatItHad(t *testing.T) {
 	a := testApp(t)
 	data := a.Layout.Data()
 	write660(t, a)
 
 	a = a.asIfEarlier(t)
-	for _, gone := range []string{"programs", "hooks/open-meet", "routines/standup.prompt", "routines/_about-me.prompt"} {
+	for _, gone := range []string{"programs", "hooks", "routines"} {
 		if exists(filepath.Join(data, gone)) {
 			t.Errorf("%s is still there", gone)
 		}
 	}
-	for _, kept := range []string{"routines/prompts/_about-me.prompt", "routines/prompts/standup.prompt", "routines/programs/backup/routine.yaml",
-		"routines/programs/backup/prog", "hooks/programs/open-meet/hook.yaml", "hooks/prompts/programs.prompt", "program-data/backup/kept", "hook-data/open-meet/kept"} {
+	for _, kept := range []string{"automations/prompts/_about-me.prompt", "automations/prompts/standup.prompt", "automations/programs/backup/automation.yaml",
+		"automations/programs/backup/prog", "automations/programs/open-meet/automation.yaml", "automations/prompts/programs.prompt", "program-data/backup/kept", "hook-data/open-meet/kept"} {
 		if !exists(filepath.Join(data, kept)) {
 			t.Errorf("%s is missing", kept)
 		}
@@ -306,4 +307,89 @@ func TestUpdatingKeepsWhatWasUnmetSoHealthStays(t *testing.T) {
 	if changed, err := recordUnmet(a); err != nil || len(changed) != 0 {
 		t.Fatalf("health starts afresh for %v (%v)", changed, err)
 	}
+}
+
+func TestAnAppWhoseRunningScriptIsTakenStaysAsItWasAndTheRestMoves(t *testing.T) {
+	a := testApp(t)
+	write660(t, a)
+	dir := filepath.Join(a.Layout.Apps(), "albums")
+	former := "description: Albums\nprocess: Albums\nstart: ./start\nstop: ./stop\n"
+	writeFile(t, filepath.Join(dir, apps.DescriptionFile), former)
+	writeExe(t, dir, "start", "true\n")
+	writeExe(t, dir, "stop", "true\n")
+	writeExe(t, dir, "running", "echo mine\n")
+
+	a = a.asIfEarlier(t)
+	if err := a.MigrationProblem(); err != nil {
+		t.Fatalf("one app stopped the conversion: %v", err)
+	}
+	if all, _, _ := a.Runnables(); len(all) != 4 {
+		t.Fatalf("%d automations after the conversion", len(all))
+	}
+	if raw, _ := os.ReadFile(filepath.Join(dir, apps.DescriptionFile)); string(raw) != former {
+		t.Fatalf("the app was changed:\n%s", raw)
+	}
+	if left := a.Layout.LeftAsIs(); len(left) != 1 || !strings.Contains(left[0], "albums") {
+		t.Fatalf("left as it was: %q", left)
+	}
+	if !hasFinding(a, "albums") {
+		t.Fatal("doctor doesn't say the app was left as it was")
+	}
+}
+
+func TestAnAutomationWhoseNewPlaceIsTakenStaysWhereItWasAndTheRestMove(t *testing.T) {
+	a := testApp(t)
+	write660(t, a)
+	data := a.Layout.Data()
+	mine := "---\nautonomator.outcome: {done: Done., nothingToDo: []}\n---\nMine.\n"
+	writeFile(t, filepath.Join(data, "automations", "prompts", "standup.prompt"), mine)
+
+	a = a.asIfEarlier(t)
+	if err := a.MigrationProblem(); err != nil {
+		t.Fatalf("one automation stopped the conversion: %v", err)
+	}
+	if !exists(filepath.Join(data, "routines", "standup.prompt")) || !exists(filepath.Join(data, "automations", "programs", "backup", "automation.yaml")) {
+		t.Fatal("the conflicting one moved, or the rest didn't")
+	}
+	if raw, _ := os.ReadFile(filepath.Join(data, "automations", "prompts", "standup.prompt")); string(raw) != mine {
+		t.Fatal("what was in its place was overwritten")
+	}
+	left := a.Layout.LeftAsIs()
+	if len(left) != 1 || !strings.Contains(left[0], filepath.Join("routines", "standup.prompt")) || strings.Contains(left[0], ".moving-") {
+		t.Fatalf("left as it was: %q", left)
+	}
+	if err := os.Remove(filepath.Join(data, "automations", "prompts", "standup.prompt")); err != nil {
+		t.Fatal(err)
+	}
+	a = a.reloaded(t)
+	if !exists(filepath.Join(data, "automations", "prompts", "standup.prompt")) || len(a.Layout.LeftAsIs()) != 0 {
+		t.Fatalf("not moved once its place was free: %q", a.Layout.LeftAsIs())
+	}
+}
+
+func TestTheFourFolderLayoutMovesIntoTheAutomationsFolder(t *testing.T) {
+	a := testApp(t)
+	data := a.Layout.Data()
+	writeFile(t, filepath.Join(data, "routines", "programs", "sync", "routine.yaml"), "executable: ./go\nwrites: false\n")
+	writeExe(t, filepath.Join(data, "routines", "programs", "sync"), "go", "true\n")
+	writeFile(t, filepath.Join(data, "hooks", "prompts", "greet.prompt"), "---\nautonomator.on: {stream: cal}\nautonomator.outcome: {done: Done., nothingToDo: []}\n---\nHi.\n")
+
+	a = a.asIfEarlier(t)
+	for _, kept := range []string{"automations/programs/sync/automation.yaml", "automations/prompts/greet.prompt"} {
+		if !exists(filepath.Join(data, kept)) {
+			t.Errorf("%s is missing", kept)
+		}
+	}
+	if x, err := a.Runnable("greet"); err != nil || x.On() == nil {
+		t.Fatalf("the hook isn't one: %v", err)
+	}
+}
+
+func hasFinding(a *App, text string) bool {
+	for _, f := range a.Diagnose(context.Background(), time.Now(), true).Findings {
+		if strings.Contains(f.Problem.Text, text) {
+			return true
+		}
+	}
+	return false
 }
