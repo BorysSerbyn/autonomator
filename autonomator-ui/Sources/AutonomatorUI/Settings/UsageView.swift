@@ -7,13 +7,13 @@ struct UsageView: View {
 
     var body: some View {
         CardTitle(title: "LLM usage", systemImage: "gauge.with.dots.needle.33percent") {
-            if let report, !report.windows.isEmpty, !report.title.isEmpty {
+            if let report, report.kind != .none, !report.title.isEmpty {
                 Text(report.title).font(.subheadline).foregroundStyle(.secondary)
             }
         }
         Divider().padding(.leading, SettingsMetrics.rowInset)
         if let report {
-            if report.windows.isEmpty {
+            if report.kind == .none {
                 Text(report.title)
                     .foregroundStyle(.secondary)
                     .padding(.horizontal, SettingsMetrics.rowInset)
