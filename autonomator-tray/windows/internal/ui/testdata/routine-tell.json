@@ -245,5 +245,6 @@
   ]
  },
  "readOnlyNote": "Read-only: the app's copy. Update it from a terminal (`acme-auto automations update tell --from <file>`).",
- "sampleEvent": "{\n  \"id\": \"sample-1\",\n  \"type\": \"key.pressed\",\n  \"data\": {}\n}"
+ "sampleEvent": "{\n  \"id\": \"sample-1\",\n  \"type\": \"key.pressed\",\n  \"data\": {}\n}",
+ "triggerTitle": "When it runs"
 }

@@ -31,15 +31,12 @@ type Notifications struct {
 	errTitle, err string
 	waiting       []string
 	acknowledging map[string]bool
+	words         *contract.Section
 
 	scroll *container.Scroll
 }
 
 const notificationsPage = 50
-
-var notificationFilters = []struct{ name, filter string }{
-	{"Needs acknowledgement", "waiting"}, {"System", "system"}, {"Routines & hooks", "run"},
-}
 
 func NewNotifications(c cli.CLI, async Async, show func(contract.ClickOutput)) *Notifications {
 	n := &Notifications{cli: c, async: async, now: time.Now, show: show, openURL: openURL,
@@ -52,14 +49,27 @@ func NewNotifications(c cli.CLI, async Async, show func(contract.ClickOutput)) *
 func (n *Notifications) Content() fyne.CanvasObject { return n.scroll }
 
 func (n *Notifications) Load() {
-	filter, limit := n.filter, n.shown+1
+	filter, limit, worded := n.filter, n.shown+1, n.words != nil
 	n.async(func() func() {
+		var paths contract.PathsOutput
+		if !worded {
+			paths, _ = n.cli.Paths()
+		}
 		list, err := n.cli.Notifications(filter, limit)
 		return func() {
+			changed := false
+			for _, w := range paths.Sections {
+				if w.Name == "notifications" && n.words == nil {
+					n.words, changed = &w, true
+				}
+			}
 			if filter != n.filter || limit != n.shown+1 {
+				if changed {
+					n.refresh()
+				}
 				return
 			}
-			changed := !n.loaded
+			changed = changed || !n.loaded
 			switch {
 			case err != nil:
 				changed = changed || n.loadError != err.Error()
@@ -88,6 +98,13 @@ func (n *Notifications) Update(s *contract.RunStatus) {
 		n.refresh()
 	}
 	n.Load()
+}
+
+func (n *Notifications) wording() contract.Section {
+	if n.words == nil {
+		return contract.Section{}
+	}
+	return *n.words
 }
 
 func (n *Notifications) choose(filter string) {
@@ -156,7 +173,8 @@ func (n *Notifications) refresh() {
 }
 
 func (n *Notifications) render() fyne.CanvasObject {
-	subtitle := "Everything the app, your routines and your hooks told you, newest first."
+	words := n.wording()
+	subtitle := words.Subtitle
 	switch w := len(n.waiting); {
 	case w == 1:
 		subtitle = "1 needs acknowledgement. The dot stays yellow until you acknowledge it."
@@ -204,22 +222,20 @@ func (n *Notifications) render() fyne.CanvasObject {
 
 func (n *Notifications) pills() fyne.CanvasObject {
 	row := container.NewHBox()
-	for _, f := range notificationFilters {
-		filter := f.filter
-		row.Add(newPill(f.name, n.filter == filter, func() { n.choose(filter) }))
+	for _, f := range n.wording().Filters {
+		filter := f.Filter
+		row.Add(newPill(f.Title, n.filter == filter, func() { n.choose(filter) }))
 	}
 	return padded(4, 4, 0, 0, row)
 }
 
 func (n *Notifications) empty() fyne.CanvasObject {
-	title, hint := "No notifications", "What the app, your routines and your hooks tell you shows here."
-	switch n.filter {
-	case "waiting":
-		title, hint = "All caught up", "Nothing needs acknowledgement."
-	case "system":
-		title, hint = "No system notifications", "What the app itself tells you (a run that failed, an update) shows here."
-	case "run":
-		title, hint = "No notifications from routines or hooks", "What a routine or hook tells you in its run shows here."
+	words := n.wording()
+	title, hint := words.EmptyTitle, words.Empty
+	for _, f := range words.Filters {
+		if f.Filter == n.filter {
+			title, hint = f.EmptyTitle, f.Empty
+		}
 	}
 	check := widget.NewIcon(theme.NewSuccessThemedResource(theme.ConfirmIcon()))
 	heading := widget.NewLabelWithStyle(title, fyne.TextAlignCenter, fyne.TextStyle{Bold: true})

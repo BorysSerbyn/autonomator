@@ -358,6 +358,9 @@ func (s *Setup) buttons(step contract.SetupStep) []fyne.CanvasObject {
 			} else if b := s.trustFor(step).button(); b != nil {
 				out = append(out, b)
 			}
+		case "show":
+			name := step.Subject
+			out = append(out, widget.NewButton(a.Label, func() { s.openHook(name) }))
 		case "allow":
 			b := widget.NewButton(a.Label, func() { s.granter.grant(step.Subject) })
 			if s.granter.granting != "" {
@@ -367,10 +370,6 @@ func (s *Setup) buttons(step contract.SetupStep) []fyne.CanvasObject {
 		default:
 			out = append(out, s.button(a.Label, step, func() { s.take(step, a) }))
 		}
-	}
-	if step.Step == "routine" && step.Subject != "" {
-		name := step.Subject
-		out = append(out, widget.NewButton("Open "+name+"…", func() { s.openHook(name) }))
 	}
 	return out
 }

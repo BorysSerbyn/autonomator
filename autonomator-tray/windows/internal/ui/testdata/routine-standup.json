@@ -162,5 +162,6 @@
   ]
  },
  "readOnlyNote": "Read-only: the app's copy. Update it from a terminal (`acme-auto automations update standup --from <file>`).",
- "nextRunText": "23 Nov 2026 at 09:20"
+ "nextRunText": "23 Nov 2026 at 09:20",
+ "memoriesText": "What standup's runs are given to remember, besides the ones every routine gets."
 }

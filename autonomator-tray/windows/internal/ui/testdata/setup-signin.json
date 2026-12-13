@@ -29,7 +29,18 @@
       "done": false,
       "status": "broken doesn't load: autonomator.schedule: not a cron expression",
       "group": "Routines",
-      "section": "routines"
+      "section": "routines",
+      "actions": [
+        {
+          "name": "show",
+          "label": "Open broken\u2026",
+          "command": [
+            "automations",
+            "show",
+            "broken"
+          ]
+        }
+      ]
     },
     {
       "step": "sign-in",

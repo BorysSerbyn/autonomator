@@ -215,9 +215,10 @@ func (u *Updates) render() fyne.CanvasObject {
 }
 
 func (u *Updates) automaticView() fyne.CanvasObject {
-	left := lines(widget.NewLabel("Install updates automatically"), secondary(
-		"New releases install by themselves as soon as no routine or hook is running. "+
-			"A notification tells you when one is installed."))
+	left := lines(widget.NewLabel("Install updates automatically"))
+	if u.status != nil {
+		left.Add(secondary(u.status.AutomaticText))
+	}
 	switch {
 	case u.status != nil && u.status.Automatic && u.status.AutomaticBlocked != "":
 		left.Add(secondary("Not on this install: " + u.status.AutomaticBlocked + "."))

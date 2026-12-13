@@ -29,6 +29,37 @@
       "noun": "stream",
       "staleTitle": "Not responding",
       "staleText": "The scheduler isn't updating its status, so what's shown may be out of date."
+    },
+    {
+      "name": "notifications",
+      "noun": "notification",
+      "title": "Notifications",
+      "subtitle": "Everything the app, your routines and your hooks told you, newest first.",
+      "emptyTitle": "No notifications",
+      "empty": "What the app, your routines and your hooks tell you shows here.",
+      "errorTitle": "Couldn't read notifications",
+      "staleTitle": "Not responding",
+      "staleText": "The scheduler isn't updating its status, so what's shown may be out of date.",
+      "filters": [
+        {
+          "filter": "waiting",
+          "title": "Needs acknowledgement",
+          "emptyTitle": "All caught up",
+          "empty": "Nothing needs acknowledgement."
+        },
+        {
+          "filter": "system",
+          "title": "System",
+          "emptyTitle": "No system notifications",
+          "empty": "What the app itself tells you (a run that failed, an update) shows here."
+        },
+        {
+          "filter": "run",
+          "title": "Routines & hooks",
+          "emptyTitle": "No notifications from routines or hooks",
+          "empty": "What a routine or hook tells you in its run shows here."
+        }
+      ]
     }
   ]
 }

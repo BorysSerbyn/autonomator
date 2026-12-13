@@ -77,7 +77,7 @@ func NewHook(c cli.CLI, win fyne.Window, async Async, name string, deleted func(
 		tab: OverviewTab, errors: map[string]string{}}
 	r.history = newRunHistory(c, async, name, func() time.Time { return r.now() }, r.refresh,
 		func(msg string) { r.actionError = msg; r.refresh() })
-	r.memories = newMemoryList(c, async, name, r.refresh)
+	r.memories = newMemoryList(c, async, name, r.memoriesText, r.refresh)
 	r.pending = newPendingAction(async, r.refresh)
 	r.turnOn = newTurnOn(c, async, win, name, r.pending, r.actions, r.standing, reviewOf(c, r.actions, hookReviewed), r.Load)
 	r.granter = newGranter(c, async, r.refresh, r.loadDetail)
@@ -113,6 +113,13 @@ func (r *Hook) fireNote() string {
 		return ""
 	}
 	return r.detail.FireNote
+}
+
+func (r *Hook) memoriesText() string {
+	if r.detail == nil {
+		return ""
+	}
+	return r.detail.MemoriesText
 }
 
 func (r *Hook) noun() string {
@@ -457,7 +464,7 @@ func (r *Hook) controls() fyne.CanvasObject {
 func (r *Hook) overview() fyne.CanvasObject {
 	box := container.NewVBox(card(false, r.statusRows()...))
 	if d := r.detail; d != nil {
-		if d.On != nil {
+		if d.TriggerTitle != "" {
 			box.Add(card(false, r.trigger(*d)...))
 		}
 		box.Add(card(false, r.access()...))
@@ -529,7 +536,7 @@ func (r *Hook) trigger(d contract.HookView) []fyne.CanvasObject {
 			tags.Add(tag(w.Name+": "+w.Summary, healthColours[w.Health]))
 		}
 	}
-	head := container.NewBorder(nil, nil, nil, container.NewCenter(tags), heading("When it runs", false))
+	head := container.NewBorder(nil, nil, nil, container.NewCenter(tags), heading(d.TriggerTitle, false))
 	if len(streams) == 0 && d.RateText == "" && d.StalenessText == "" {
 		return []fyne.CanvasObject{lines(head, secondary(d.When))}
 	}

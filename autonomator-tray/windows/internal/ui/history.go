@@ -241,6 +241,7 @@ type memoryList struct {
 	cli    cli.CLI
 	async  Async
 	name   string
+	text   func() string
 	redraw func()
 
 	memories []contract.Memory
@@ -249,8 +250,8 @@ type memoryList struct {
 	draft    string
 }
 
-func newMemoryList(c cli.CLI, async Async, name string, redraw func()) *memoryList {
-	return &memoryList{cli: c, async: async, name: name, redraw: redraw}
+func newMemoryList(c cli.CLI, async Async, name string, text func() string, redraw func()) *memoryList {
+	return &memoryList{cli: c, async: async, name: name, text: text, redraw: redraw}
 }
 
 func (m *memoryList) load() {
@@ -304,7 +305,7 @@ func (m *memoryList) view() fyne.CanvasObject {
 		count = quiet(plural(len(m.memories), "memory", "memories"))
 	}
 	objects := []fyne.CanvasObject{cardTitle("Memories", count),
-		padded(0, 6, rowInset-8, rowInset, secondary("What "+m.name+"'s runs are given to remember, besides the ones every routine gets."))}
+		padded(0, 6, rowInset-8, rowInset, secondary(m.text()))}
 	if m.loaded && len(m.memories) == 0 {
 		objects = append(objects, divider(), padded(16, 16, 0, 0, container.NewCenter(quiet("No memories yet."))))
 	}
