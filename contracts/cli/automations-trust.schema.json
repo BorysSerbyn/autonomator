@@ -1,6 +1,6 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "$id": "hooks-show.schema.json",
+  "$id": "automations-trust.schema.json",
   "$defs": {
     "Action": {
       "properties": {
@@ -753,6 +753,19 @@
         "name": {
           "type": "string"
         },
+        "kind": {
+          "type": "string",
+          "enum": [
+            "remote",
+            "local",
+            "in-process",
+            "api-key",
+            "token",
+            "program",
+            "hook",
+            "stream"
+          ]
+        },
         "signedIn": {
           "type": "boolean",
           "description": "SignedIn is false while it still needs signing in."
@@ -1410,6 +1423,6 @@
     "trusted",
     "dependencies"
   ],
-  "title": "autono hooks show --json",
+  "title": "autono automations trust --json",
   "description": "HookView is a routine or a hook: its file, what sets it off, its settings, trust, what it depends on, and how it last went; a trust review adds what trusting it approves."
 }

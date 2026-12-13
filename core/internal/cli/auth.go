@@ -22,6 +22,7 @@ func newAuthCmd() *cobra.Command {
 
 func newAuthLoginCmd() *cobra.Command {
 	var browser, noBrowser bool
+	var kind string
 	cmd := &cobra.Command{
 		Use: "login <server|api|claude-code|" + vocabulary.ClockNoun + "|stream>",
 		Short: "Sign in to a server (browser for remote servers; paste credentials for local ones; " +
@@ -39,11 +40,16 @@ func newAuthLoginCmd() *cobra.Command {
 			if err != nil {
 				return err
 			}
+			if s, ok := a.SignIns().Find(args[0]); ok && kind != "" && s.Kind != kind {
+				return fmt.Errorf("%s is a %s sign-in, not %s", args[0], s.Kind, kind)
+			}
 			return a.SignIns().Login(cmd.Context(), args[0], ui)
 		}),
 	}
 	cmd.Flags().BoolVar(&browser, "browser", false, "enter keys and tokens on a local page in the browser instead of the terminal")
 	cmd.Flags().BoolVar(&noBrowser, "no-browser", false, "print the sign-in address instead of opening it, and paste back where the browser ended up")
+	cmd.Flags().StringVar(&kind, "kind", "", "the kind of sign-in the name names (program, hook or stream for their own secrets): checked against it")
+	hideFromMCP(cmd, "kind")
 	cmd.MarkFlagsMutuallyExclusive("browser", "no-browser")
 	return annotate(cmd, annSignsIn, "true")
 }
@@ -152,7 +158,7 @@ func newAuthStatusCmd() *cobra.Command {
 				if r.AccountOf != "" {
 					state += " (an account of " + r.AccountOf + ")"
 				}
-				fmt.Fprintf(cmd.OutOrStdout(), "%-10s %s\n", r.Name, state)
+				fmt.Fprintf(cmd.OutOrStdout(), "%-10s %-7s %s\n", r.Name, r.Kind, state)
 			}
 			return nil
 		}),

@@ -29,9 +29,9 @@ func (v *Dismissed) qualify(o origin) {
 
 func newDismissCmd(g group) *cobra.Command {
 	var all bool
-	cmd := g.adapt(&cobra.Command{
-		Use:   "dismiss <" + vocabulary.ClockNoun + "> [<occurrence>]",
-		Short: "Count a gap of a " + vocabulary.ClockNoun + " whose runs stand alone as done, as a success would, without running it (one, by its occurrence, or --all)",
+	cmd := (&cobra.Command{
+		Use:   "dismiss <" + vocabulary.Noun + "> [<occurrence>]",
+		Short: "Count a gap of an " + vocabulary.Noun + " whose runs stand alone as done, as a success would, without running it (one, by its occurrence, or --all)",
 		Long: "A gap is an occurrence (a time it was due, or its event, on events) within its catch-up window that no run succeeded at, whatever the reason. Dismissing it " +
 			"closes it for good, as a success would. The occurrence is as `show` lists it.",
 		Args: cobra.RangeArgs(1, 2),
@@ -87,9 +87,9 @@ func (v *CatchUpOutput) qualify(o origin) {
 }
 
 func newCatchUpCmd(g group) *cobra.Command {
-	return served(catchUpCmd(g, false, g.adapt(&cobra.Command{
-		Use:   "catch-up <" + vocabulary.ClockNoun + ">",
-		Short: "Run the oldest 20 gaps of a " + vocabulary.ClockNoun + " whose runs stand alone, in the background, one at a time",
+	return served(catchUpCmd(g, false, (&cobra.Command{
+		Use:   "catch-up <" + vocabulary.Noun + ">",
+		Short: "Run the oldest 20 gaps of an " + vocabulary.Noun + " whose runs stand alone, in the background, one at a time",
 		Long: "Runs each gap as it would have run at its occurrence (as of its time, or with the event it " +
 			"missed, as it was), oldest first, one after another, detached " +
 			"so it keeps going whatever started it. Every gap taken is tried: one that fails stays a gap. " +
@@ -101,16 +101,16 @@ func newCatchUpCmd(g group) *cobra.Command {
 }
 
 func newBackfillCmd() *cobra.Command {
-	return served(catchUpCmd(clockGroup, true, &cobra.Command{
-		Use:   "backfill <" + vocabulary.ClockNoun + ">",
-		Short: "Make occurrences of a " + vocabulary.ClockNoun + " whose runs stand alone at past times (before it existed, or outside its schedule) and catch them up",
+	return served(catchUpCmd(autos, true, &cobra.Command{
+		Use:   "backfill <" + vocabulary.Noun + ">",
+		Short: "Make occurrences of an " + vocabulary.Noun + " whose runs stand alone at past times (before it existed, or outside its schedule) and catch them up",
 		Long: "Makes occurrences: its schedule's from --from to --to (one day without --to), and each --at " +
 			"time, whether its schedule has it or not. Each is a gap until a run of it succeeds or I dismiss it, " +
 			"and then they're caught up as `catch-up` does: the oldest 20 gaps, each as of its time, in the " +
-			"background one at a time; catching up again takes the ones left. A " + vocabulary.ClockNoun + " covering the previous " +
+			"background one at a time; catching up again takes the ones left. A " + vocabulary.Noun + " covering the previous " +
 			"workday is backfilled with the day after the one to cover: for a Friday, the following Monday.",
-		Example: "  " + product.Command + " " + vocabulary.ClockNouns + " backfill timesheet --from 2026-11-16 --to 2026-11-20\n" +
-			"  " + product.Command + " " + vocabulary.ClockNouns + " backfill timesheet --at 2026-11-21T09:00   # a Saturday, off its schedule",
+		Example: "  " + product.Command + " " + vocabulary.Tree + " backfill timesheet --from 2026-11-16 --to 2026-11-20\n" +
+			"  " + product.Command + " " + vocabulary.Tree + " backfill timesheet --at 2026-11-21T09:00   # a Saturday, off its schedule",
 	}), false)
 }
 

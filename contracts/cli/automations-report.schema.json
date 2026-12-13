@@ -1,6 +1,6 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "$id": "routines-report.schema.json",
+  "$id": "automations-report.schema.json",
   "$defs": {
     "LogFile": {
       "properties": {
@@ -52,7 +52,7 @@
         "runs",
         "files"
       ],
-      "description": "LogsOutput is `routines logs --json`: the zip of a routine's recent logs, and what's in it, to show before it's shared."
+      "description": "LogsOutput is `automations logs --json`: the zip of an automation's recent logs, and what's in it, to show before it's shared."
     }
   },
   "properties": {
@@ -88,6 +88,6 @@
     "body",
     "opened"
   ],
-  "title": "autono routines report --json",
+  "title": "autono automations report --json",
   "description": "ReportOutput is `routines report --json`: the bug report's new-issue page, filled in, and the logs to attach to it."
 }

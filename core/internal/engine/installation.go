@@ -7,6 +7,7 @@ import (
 	"io/fs"
 	"os"
 	"path/filepath"
+	"slices"
 	"sort"
 	"strings"
 
@@ -121,7 +122,29 @@ type Broken struct {
 
 func (b Broken) Error() string { return fmt.Sprintf("%s: %v", b.Path, b.Err) }
 
+type loadedStore struct {
+	all    []Installation
+	broken []Broken
+}
+
+func (a *App) forgetInstalls() {
+	a.installs.Clear()
+	a.appStates.Clear()
+}
+
 func (a *App) installed(s Store) ([]Installation, []Broken, error) {
+	if v, ok := a.installs.Load(s); ok {
+		l := v.(loadedStore)
+		return slices.Clone(l.all), slices.Clone(l.broken), nil
+	}
+	all, broken, err := a.loadInstalled(s)
+	if err == nil {
+		a.installs.Store(s, loadedStore{all: all, broken: broken})
+	}
+	return slices.Clone(all), slices.Clone(broken), err
+}
+
+func (a *App) loadInstalled(s Store) ([]Installation, []Broken, error) {
 	all, broken, err := s.load(a.Layout)
 	if err != nil {
 		return nil, nil, err
@@ -199,7 +222,7 @@ func (a *App) findInstallation(name string) (Installation, error) {
 
 func (a *App) takenElsewhere(name string, s Store) string {
 	for _, other := range stores {
-		if other != s && other.Exists(a.Layout, name) {
+		if other != s && !sameFolder(s, other) && other.Exists(a.Layout, name) {
 			return fmt.Sprintf("a %s named %q already exists", other.Noun(), name)
 		}
 	}
@@ -217,6 +240,7 @@ func (a *App) Delete(s Store, name string) (Deleted, error) {
 		}
 	}
 	gone := deletion{store: s, name: name, installations: named(a.Layout, s, name)}
+	defer a.forgetInstalls()
 	path, err := s.remove(a.Layout, name)
 	if err != nil {
 		return Deleted{}, err

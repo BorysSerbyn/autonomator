@@ -1,6 +1,6 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "$id": "hooks-add.schema.json",
+  "$id": "automations-update.schema.json",
   "properties": {
     "name": {
       "type": "string"
@@ -19,6 +19,6 @@
     "name",
     "path"
   ],
-  "title": "autono hooks add --json",
-  "description": "Change is the output of what adds, changes or deletes a routine, hook, stream or app (`routines|hooks create/add/update/delete/pause/resume`, `streams add/update/delete/pause/resume`, `apps add/update/delete`, with --json)."
+  "title": "autono automations update --json",
+  "description": "Change is the output of what adds, changes or deletes an automation, stream or app (`automations create/update/delete/pause/resume`, `streams add/update/delete/pause/resume`, `apps add/update/delete`, with --json)."
 }

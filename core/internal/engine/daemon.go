@@ -246,7 +246,7 @@ func (p *pass) add(a *App, x *Hook, rd Readiness) {
 	st := x.trigger.standing(a, x, rd, p.now)
 	name, c := x.Name(), rd.Config
 	p.setups[name] = runstatus.Setup{Entry: st.entry}
-	if !st.onClock {
+	if !st.dispatched {
 		return
 	}
 	p.clocked = append(p.clocked, clock.Hook{Name: name, Trigger: c.Trigger, On: st.on, Keep: c.kept(), Parallel: !c.Queued})

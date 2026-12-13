@@ -1,6 +1,6 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "$id": "routines-catch-up.schema.json",
+  "$id": "automations-dismiss.schema.json",
   "$defs": {
     "RunStatusGap": {
       "properties": {
@@ -59,37 +59,25 @@
     "routine": {
       "type": "string"
     },
-    "dryRun": {
-      "type": "boolean",
-      "description": "DryRun is true when it only lists the gaps it would take."
-    },
-    "gaps": {
+    "dismissed": {
       "items": {
         "$ref": "#/$defs/RunStatusGap"
       },
       "type": "array",
-      "description": "Gaps are the gaps it takes (would take), oldest first: at most 20. A\nbackfill's occurrence that never ran is one with no run."
+      "description": "Dismissed are the gaps it dismissed, oldest first."
     },
-    "left": {
+    "gaps": {
       "type": "integer",
-      "description": "Left is how many are left beyond them, for another catch-up."
-    },
-    "warning": {
-      "type": "string",
-      "description": "Warning is why it may be held back but isn't: usage over the limit."
-    },
-    "log": {
-      "type": "string",
-      "description": "Log is where its runs' output goes; how it went is in run status\n(catchingUp while it runs), the run history and its notification."
+      "description": "Gaps is how many gaps it has left."
     }
   },
   "additionalProperties": false,
   "type": "object",
   "required": [
     "routine",
-    "gaps",
-    "left"
+    "dismissed",
+    "gaps"
   ],
-  "title": "autono routines catch-up --json",
-  "description": "CatchUpOutput is the output of `routines catch-up --json` and `routines backfill --json`."
+  "title": "autono automations dismiss --json",
+  "description": "Dismissed is the output of `automations dismiss --json`."
 }

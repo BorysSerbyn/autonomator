@@ -9,7 +9,6 @@ import (
 	"os"
 	"time"
 
-	"github.com/BorysSerbyn/autonomator/core/internal/vocabulary"
 
 	"github.com/BorysSerbyn/autonomator/core/internal/history"
 	"github.com/BorysSerbyn/autonomator/core/internal/mcp"
@@ -154,7 +153,7 @@ func (a *App) Run(ctx context.Context, x *Hook, o RunOptions) (*RunResult, error
 		},
 	})
 	if err != nil && ctx.Err() == nil && errors.Is(runCtx.Err(), context.DeadlineExceeded) {
-		err = fmt.Errorf("timed out after %s ("+vocabulary.ClockNouns+".%s.timeout): %w", settings.DurationText(cfg.Timeout), x.Name(), err)
+		err = fmt.Errorf("timed out after %s (%s): %w", settings.DurationText(cfg.Timeout), x.key("timeout"), err)
 	}
 	return res, r.ended(ctx, started, res, err)
 }

@@ -26,3 +26,13 @@ var placeholders = strings.NewReplacer(
 )
 
 func Fill(text string) string { return placeholders.Replace(text) }
+
+func Icon(section string, run bool) string {
+	switch {
+	case section == EventNouns:
+		return EventNoun
+	case run:
+		return ClockNoun
+	}
+	return "system"
+}

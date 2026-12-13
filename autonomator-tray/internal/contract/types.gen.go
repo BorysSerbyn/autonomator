@@ -364,8 +364,7 @@ type Parameter struct {
 type PathsOutput struct {
 	Config        string    `json:"config"`
 	Data          string    `json:"data"`
-	Clocked       string    `json:"routines"`
-	Hooks         string    `json:"hooks"`
+	Automations   string    `json:"automations"`
 	Streams       string    `json:"streams,omitempty"`
 	RunStatus     string    `json:"runStatus"`
 	History       string    `json:"history"`
@@ -741,6 +740,7 @@ type ShippedTemplate struct {
 
 type SignInView struct {
 	Name       string         `json:"name"`
+	Kind       string         `json:"kind,omitempty"`
 	SignedIn   bool           `json:"signedIn"`
 	Problem    string         `json:"problem,omitempty"`
 	AccountOf  string         `json:"accountOf,omitempty"`

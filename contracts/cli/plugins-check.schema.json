@@ -519,6 +519,19 @@
         "name": {
           "type": "string"
         },
+        "kind": {
+          "type": "string",
+          "enum": [
+            "remote",
+            "local",
+            "in-process",
+            "api-key",
+            "token",
+            "program",
+            "hook",
+            "stream"
+          ]
+        },
         "signedIn": {
           "type": "boolean",
           "description": "SignedIn is false while it still needs signing in."

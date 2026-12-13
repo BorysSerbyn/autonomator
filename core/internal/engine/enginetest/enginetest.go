@@ -117,7 +117,7 @@ func Fixture(t *testing.T, hooksByConcurrency map[string]string, gates map[strin
 	t.Helper()
 	cfg := filepath.Join(t.TempDir(), "config.yaml")
 	Set(t, cfg, "llm.backend", "claude-code")
-	dir := engine.LayoutOf(cfg).Clocked()
+	dir := engine.LayoutOf(cfg).Automations()
 	for name, conc := range hooksByConcurrency {
 		WritePrompt(t, dir, name, "---\nautonomator.outcome: {done: It went., nothingToDo: []}\nautonomator.concurrency: "+conc+"\n---\nGo. {{> memories}}\n")
 	}

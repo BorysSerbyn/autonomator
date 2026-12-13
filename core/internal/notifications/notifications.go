@@ -52,15 +52,7 @@ type Notification struct {
 	AcknowledgedAt *time.Time `json:"acknowledgedAt,omitempty" desc:"AcknowledgedAt is when I acknowledged it; absent while it waits."`
 }
 
-func (n Notification) Icon() string {
-	switch {
-	case n.Section == vocabulary.EventNouns:
-		return vocabulary.EventNoun
-	case n.Source == SourceRun:
-		return vocabulary.ClockNoun
-	}
-	return "system"
-}
+func (n Notification) Icon() string { return vocabulary.Icon(n.Section, n.Source == SourceRun) }
 
 func (n Notification) Waiting() bool { return n.Acknowledge && n.AcknowledgedAt == nil }
 

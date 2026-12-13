@@ -21,5 +21,5 @@
     "log"
   ],
   "title": "autono start --json",
-  "description": "StartOutput is a run started in the background: `start --json` gives it, and `hooks fire --detach --json` as RunOutput.started."
+  "description": "StartOutput is a run started in the background: `start --json` gives it, and `automations fire --detach --json` as RunOutput.started."
 }

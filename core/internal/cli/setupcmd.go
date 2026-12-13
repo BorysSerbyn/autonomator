@@ -90,7 +90,7 @@ func setupInteractive(cmd *cobra.Command, a *engine.App, backendOnly bool) error
 		return err
 	}
 	if final.Done {
-		fmt.Fprintln(w, "\nAll set. `"+product.Command+" "+vocabulary.ClockNouns+" list` shows your "+vocabulary.ClockNouns+"; `"+product.Command+" doctor` explains a red light.")
+		fmt.Fprintln(w, "\nAll set. `"+product.Command+" "+vocabulary.Tree+" list` shows your "+vocabulary.Tree+"; `"+product.Command+" doctor` explains a red light.")
 		return nil
 	}
 	fmt.Fprintln(w, "\nStill to do (run `"+product.Command+" setup` again any time):")
@@ -296,7 +296,7 @@ func setupTemplates(a *engine.App, p *prompt, self func(...string)) error {
 		}
 	}
 	if len(rows) == 0 {
-		fmt.Fprintln(w, "  No templates to offer. Write a "+vocabulary.ClockNoun+" of your own with `"+product.Command+" "+vocabulary.ClockNouns+" create`.")
+		fmt.Fprintln(w, "  No templates to offer. Write an "+vocabulary.Noun+" of your own with `"+product.Command+" "+vocabulary.Tree+" create`.")
 		return nil
 	}
 	if len(offer) == 0 {

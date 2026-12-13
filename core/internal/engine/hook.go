@@ -77,6 +77,7 @@ func (x *Hook) Description() string          { return x.r.Description }
 func (x *Hook) Source() string               { return x.r.Source }
 func (x *Hook) Settings() []settings.Setting { return x.r.Settings(x.key("")) }
 func (x *Hook) Store() Store                 { return x.store }
+func (x *Hook) Called() string              { return x.action.called() }
 
 func (x *Hook) secrets() []programs.Secret { return x.action.secrets() }
 
@@ -111,7 +112,6 @@ func (x *Hook) approval(a *App) (trust.Approval, error) {
 
 func (x *Hook) WriteWarning(writes []string) string { return x.trigger.writeWarning(writes) }
 
-func (x *Hook) Try(a *App) string { return x.trigger.try(a, x.Name()) }
 
 type Fact struct {
 	Label string `json:"label"`
@@ -235,7 +235,7 @@ func (x *Hook) problemOf(p problem.Problem) runstatus.Problem {
 }
 
 func (x *Hook) actions(v HookView, rd Readiness, turnOn bool) Actions {
-	name, tree := v.Name, x.store.Name()
+	name, tree := v.Name, vocabulary.Tree
 	var as Actions
 	selfTrusted := !rd.broken && len(rd.self) == 0
 	x.trigger.actions(&as, name, selfTrusted, selfTrusted || !rd.broken && !rd.Config.DryRunsNeedTrust)
@@ -355,13 +355,13 @@ func (a *App) CheckOn(on hooks.On) error {
 	return fmt.Errorf("on.type %s isn't one of the events the stream %s prints: it declares %s", on.Type, on.Stream, declaredText(found))
 }
 
-var ErrFromAFile = errors.New("a program is added from its file's path, in a terminal (`" + product.Command + " " + vocabulary.ClockNouns + " add <name> --from <path>`)")
+var ErrFromAFile = errors.New("a program is added from its file's path, in a terminal (`" + product.Command + " " + vocabulary.Tree + " create <name> --from <path>`)")
 
-func (a *App) CreatePrompt(ctx context.Context, s Store, name, file, source string, replace bool) (r hooks.Hook, warning string, err error) {
+func (a *App) CreatePrompt(ctx context.Context, name, file, source string, replace, typed bool) (r hooks.Hook, warning string, err error) {
 	if replace {
-		if x, err := a.RunnableIn(s, name); err == nil && x.Prompt() == nil {
+		if x, err := a.Runnable(name); err == nil && x.Prompt() == nil {
 			return r, "", fmt.Errorf("%s is a program: it's changed from its file's path, in a terminal (`%s %s update %s --from <path>`)",
-				name, product.Command, s.Name(), name)
+				name, product.Command, vocabulary.Tree, name)
 		}
 	}
 	parsed, err := hooks.Parse(name, file, source)
@@ -371,22 +371,20 @@ func (a *App) CreatePrompt(ctx context.Context, s Store, name, file, source stri
 	if parsed.Prompt == nil {
 		return r, "", ErrFromAFile
 	}
-	if err := s.(*hookStore).Files(a.Layout).Fits(parsed); err != nil {
-		return r, "", err
+	if typed && (parsed.On != nil || a.onEvents(name)) {
+		return r, "", ErrOnEventsFromAFile
 	}
 	return a.writeHook(ctx, name, name+prompts.Ext, []byte(source), replace)
 }
 
-func (a *App) AddIn(ctx context.Context, s Store, name, from string, replace bool) (r hooks.Hook, warning string, err error) {
+func (a *App) onEvents(name string) bool {
+	x, err := a.Runnable(name)
+	return err == nil && x.On() != nil
+}
+
+func (a *App) Add(ctx context.Context, name, from string, replace bool) (r hooks.Hook, warning string, err error) {
 	raw, err := os.ReadFile(from)
 	if err != nil {
-		return r, "", err
-	}
-	parsed, err := hooks.Parse(name, from, string(raw))
-	if err != nil {
-		return r, "", err
-	}
-	if err := s.(*hookStore).Files(a.Layout).Fits(parsed); err != nil {
 		return r, "", err
 	}
 	return a.writeHook(ctx, name, from, raw, replace)
@@ -414,7 +412,7 @@ func (a *App) writeHook(ctx context.Context, name, from string, raw []byte, repl
 	if replace {
 		if x, err := a.Runnable(name); err == nil && x.store != s {
 			return r, warning, fmt.Errorf("%s is %s, and this is %s: delete it first, then add this", name,
-				x.trigger.called(x.action.called()), s.Files(a.Layout).Noun)
+				x.trigger.called(x.action.called()), s.noun)
 		}
 	}
 	if p := parsed.Program; p != nil {

@@ -221,7 +221,7 @@ func (a *App) InstallTemplate(ctx context.Context, plan TemplatePlan, values map
 		if err := a.RecordInstall(name, t, nil); err != nil {
 			warning = fmt.Sprintf("recording %s's install (so template updates can be offered): %v", name, err)
 		}
-		return []Added{{Kind: t.Kind, Name: name, Path: path, Text: promptStore.installed(t.ID, name, path)}}, warning, nil
+		return []Added{{Kind: t.Kind, Name: name, Path: path, Text: formStore(t).installed(t.ID, name, path)}}, warning, nil
 	}
 	for _, with := range plan.With {
 		one, err := a.installFolder(ctx, with, with.Name, values, log)
@@ -269,20 +269,21 @@ func (a *App) installPrompt(t templates.Template, name string, values map[string
 	if err != nil {
 		return "", fmt.Errorf("template %s: %w", t.ID, err)
 	}
-	defs := parsed.Settings(promptStore.Key(name, ""))
-	r, err := add(a, promptStore, name, defs, false, func() (hooks.Hook, error) {
+	ps := storeFor(parsed)
+	defs := parsed.Settings(ps.Key(name, ""))
+	r, err := add(a, ps, name, defs, false, func() (hooks.Hook, error) {
 		st := settings.Store{Path: a.Layout.Config(), Extra: defs}
 		for _, p := range t.Params {
 			if v, ok := values[p.Name]; ok {
-				if _, err := st.Set(promptStore.Key(name, "params."+p.Name), v); err != nil {
+				if _, err := st.Set(ps.Key(name, "params."+p.Name), v); err != nil {
 					return hooks.Hook{}, err
 				}
 			}
 		}
-		return clockWords.files(a.Layout).Write(name, name+prompts.Ext, src, false)
+		return ps.Files(a.Layout).Write(name, name+prompts.Ext, src, false)
 	})
 	if err != nil {
-		_ = (settings.Store{Path: a.Layout.Config()}).ResetPrefix(promptStore.Key(name, ""))
+		_ = (settings.Store{Path: a.Layout.Config()}).ResetPrefix(ps.Key(name, ""))
 	}
 	return r.Path, err
 }

@@ -111,15 +111,16 @@ func List(dir string, hook Form, forms ...Form) (list []Template, skipped []erro
 			tags = strings.Split(filepath.ToSlash(rel), "/")
 		}
 		for _, r := range set.Prompts {
-			if _, err := hooks.Parse(r.Name, r.Path, r.Source); err != nil {
-				skipped = append(skipped, fmt.Errorf("template %s: %w", r.Path, err))
-				continue
-			}
-			out = append(out, Template{
+			t := Template{
 				ID: strings.Join(append(slices.Clone(tags), r.Name), "/"), Name: r.Name, Kind: hook.Noun(), Form: hook, Model: true, Tags: tags, Project: projectOf(tags),
 				Description: r.Description, Platforms: r.Platforms, Backends: r.Backends, Params: r.Params, Path: r.Path, Prompt: r,
 				Version: r.Version, Changes: r.Changes, Hash: TextHash(r.Source),
-			})
+			}
+			if err := hook.Read(&t, r.Path, r.Source); err != nil {
+				skipped = append(skipped, fmt.Errorf("template %s: %w", r.Path, err))
+				continue
+			}
+			out = append(out, t)
 		}
 	}
 	sort.Slice(out, func(i, j int) bool { return out[i].ID < out[j].ID })

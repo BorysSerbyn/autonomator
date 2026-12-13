@@ -17,6 +17,7 @@ func (a *App) disableNew(s Store, name string, defs []settings.Setting) (undo fu
 }
 
 func add[T any](a *App, s Store, name string, defs []settings.Setting, replace bool, write func() (T, error)) (T, error) {
+	defer a.forgetInstalls()
 	var none T
 	undo := func() {}
 	switch {

@@ -1,17 +1,15 @@
 package cli
 
 import (
+	"cmp"
 	"embed"
 	"fmt"
+	"maps"
 	"path"
 	"reflect"
 	"slices"
 	"strings"
 	"time"
-
-	"github.com/BorysSerbyn/autonomator/core/internal/vocabulary"
-
-	"github.com/spf13/cobra"
 
 	"github.com/BorysSerbyn/autonomator/core/internal/apps"
 	"github.com/BorysSerbyn/autonomator/core/internal/engine"
@@ -26,10 +24,12 @@ import (
 	"github.com/BorysSerbyn/autonomator/core/internal/prompts"
 	"github.com/BorysSerbyn/autonomator/core/internal/settings"
 	"github.com/BorysSerbyn/autonomator/core/internal/streams"
+	"github.com/BorysSerbyn/autonomator/core/internal/vocabulary"
 	"github.com/BorysSerbyn/autonomator/core/pluginapi"
+	"github.com/spf13/cobra"
 )
 
-//go:embed guide/routines.md guide/plugins.md guide/programs.md guide/hooks.md guide/apps.md guide/new-notes.prompt guide/testdata/notes-server/main.go guide/testdata/notes-server/plugin.yaml
+//go:embed guide/automations.md guide/plugins.md guide/programs.md guide/hooks.md guide/apps.md guide/new-notes.prompt guide/testdata/notes-server/main.go guide/testdata/notes-server/plugin.yaml
 var guideFiles embed.FS
 
 type guideTopic struct {
@@ -37,9 +37,9 @@ type guideTopic struct {
 }
 
 var guideTopics = []guideTopic{
-	{Name: vocabulary.ClockNouns, Summary: "Writing a " + vocabulary.ClockNoun + ": its folder, what sets it off, and its prompt (keys, inputs, models and tools, how a run ends); turning it on", file: vocabulary.ClockNouns + ".md"},
+	{Name: vocabulary.Tree, Summary: "Writing an " + vocabulary.Noun + ": its file, what sets it off, and its prompt (keys, inputs, models and tools, how a run ends); turning it on", file: vocabulary.Tree + ".md"},
 	{Name: "plugins", Summary: "Giving " + vocabulary.ClockNouns + " new tools: adding an MCP server, or writing one and installing it as a plugin folder", file: "plugins.md"},
-	{Name: "programs", Summary: "Writing a " + vocabulary.ClockNoun + " that runs a program (an executable) rather than a prompt: its " + vocabulary.ClockNoun + ".yaml", file: "programs.md"},
+	{Name: "programs", Summary: "Writing an " + vocabulary.Noun + " that runs a program (an executable) rather than a prompt: its " + hooks.ProgramFile, file: "programs.md"},
 	{Name: vocabulary.EventNouns, Summary: "Writing a " + vocabulary.EventNoun + " (a prompt or a program run on a stream's events), the stream it acts on (a program that prints events), and the event format", file: vocabulary.EventNouns + ".md"},
 	{Name: "apps", Summary: "Adding an app (software outside " + product.Command + " that installations depend on): its app.yaml and its start and stop scripts", file: "apps.md"},
 }
@@ -73,22 +73,23 @@ func newGuideCmd() *cobra.Command {
 	var list strings.Builder
 	for i, t := range guideTopics {
 		names[i] = t.Name
-		fmt.Fprintf(&list, "\n  %-10s %s", t.Name, t.Summary)
+		fmt.Fprintf(&list, "\n  %-11s %s", t.Name, t.Summary)
 	}
+	valid := slices.Concat(names, slices.Sorted(maps.Keys(formerTopics)))
 	cmd := &cobra.Command{
 		Use:   "guide [<topic>]",
-		Short: "How to write a " + vocabulary.ClockNoun + " and how to add a plugin, for people and agents",
-		Long: "Without a topic, lists the topics; with one, prints it. Read `guide " + vocabulary.ClockNouns + "` before writing a " +
-			vocabulary.ClockNoun + ", `guide plugins` before adding an MCP server, `guide programs` before writing a program, `guide apps` before adding an app and `guide " + vocabulary.EventNouns + "` " +
-			"before writing a stream or a " + vocabulary.ClockNoun + " on its events. Topics:" + list.String(),
-		Example:     "  " + product.Command + " guide " + vocabulary.ClockNouns,
+		Short: "How to write an " + vocabulary.Noun + " and how to add a plugin, for people and agents",
+		Long: "Without a topic, lists the topics; with one, prints it. Read `guide " + vocabulary.Tree + "` before writing an " +
+			vocabulary.Noun + ", `guide plugins` before adding an MCP server, `guide programs` before writing a program, `guide apps` before adding an app and `guide " + vocabulary.EventNouns + "` " +
+			"before writing a stream or an " + vocabulary.Noun + " on its events. Topics:" + list.String(),
+		Example:     "  " + product.Command + " guide " + vocabulary.Tree,
 		Annotations: readOnly(),
-		ValidArgs:   names,
+		ValidArgs:   valid,
 		Args: func(_ *cobra.Command, args []string) error {
 			if len(args) > 1 {
 				return fmt.Errorf("give one topic: %s", strings.Join(names, ", "))
 			}
-			if len(args) == 1 && !slices.Contains(names, args[0]) {
+			if len(args) == 1 && !slices.Contains(valid, args[0]) {
 				return fmt.Errorf("no topic %q (topics: %s)", args[0], strings.Join(names, ", "))
 			}
 			return nil
@@ -101,7 +102,7 @@ func newGuideCmd() *cobra.Command {
 				}
 				return emit(cmd, out, "Topics ("+product.Command+" guide <topic>):"+list.String())
 			}
-			i := slices.Index(names, args[0])
+			i := slices.Index(names, cmp.Or(formerTopics[args[0]], args[0]))
 			out, err := renderGuide(guideTopics[i], guideSources{plugins: pluginsFrom(cmd.Context())})
 			if err != nil {
 				return err

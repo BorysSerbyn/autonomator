@@ -24,15 +24,15 @@ func logFlags(cmd *cobra.Command, o *engine.LogOptions) {
 func newLogsCmd(g group) *cobra.Command {
 	var o engine.LogOptions
 	var out string
-	cmd := g.adapt(&cobra.Command{
-		Use:         "logs <" + vocabulary.ClockNoun + ">",
+	cmd := (&cobra.Command{
+		Use:         "logs <" + vocabulary.Noun + ">",
 		Annotations: readOnly(),
-		Short:       "Export a " + vocabulary.ClockNoun + "'s recent logs as a zip: its runs, its file and the app's log lines about them, with secrets redacted",
+		Short:       "Export an " + vocabulary.Noun + "'s recent logs as a zip: its runs, its file and the app's log lines about them, with secrets redacted",
 		Long: "Writes a zip of its latest runs (each as `runs show` prints it, and its record), its file, and " +
 			"the scheduler's and frontends' log lines from those runs or naming it. What looks like a token, key or password " +
 			"is replaced with [redacted] and the home folder is written ~, but the runs' text and tool results are kept: " +
 			"read it before sharing it.",
-		Example: "  " + product.Command + " " + vocabulary.ClockNouns + " logs standup\n  " + product.Command + " " + vocabulary.ClockNouns + " logs standup --since 2d --out ~/Desktop/standup.zip",
+		Example: "  " + product.Command + " " + vocabulary.Tree + " logs standup\n  " + product.Command + " " + vocabulary.Tree + " logs standup --since 2d --out ~/Desktop/standup.zip",
 		Args:    cobra.ExactArgs(1),
 		RunE: withApp(func(cmd *cobra.Command, a *engine.App, args []string) error {
 			res, err := remoteLogs(cmd, a, args, out)
@@ -76,14 +76,14 @@ func newReportCmd(g group) *cobra.Command {
 	var o engine.LogOptions
 	var title, description string
 	var includeLogs, dryRun bool
-	cmd := g.adapt(&cobra.Command{
-		Use:   "report <" + vocabulary.ClockNoun + ">",
-		Short: "Report a bug in a " + vocabulary.ClockNoun + ": opens a new issue on the app's GitHub repository, filled in, to file from your own account",
+	cmd := (&cobra.Command{
+		Use:   "report <" + vocabulary.Noun + ">",
+		Short: "Report a bug in an " + vocabulary.Noun + ": opens a new issue on the app's GitHub repository, filled in, to file from your own account",
 		Long: "Fills in a new issue (the title, what happened, the app's version and OS, its latest runs) and " +
 			"opens it in the browser: you read it and submit it from your GitHub account. With --include-logs, its " +
-			"logs (as `" + vocabulary.ClockNouns + " logs` exports them) are saved too and shown in the file manager: drag the zip onto " +
+			"logs (as `" + vocabulary.Tree + " logs` exports them) are saved too and shown in the file manager: drag the zip onto " +
 			"the issue (GitHub's page can't be handed a file). Issues on a public repository are public.",
-		Example:     "  " + product.Command + " " + vocabulary.ClockNouns + " report standup --title \"Posts twice\" --description \"It posted the report twice at 9:20.\" --include-logs",
+		Example:     "  " + product.Command + " " + vocabulary.Tree + " report standup --title \"Posts twice\" --description \"It posted the report twice at 9:20.\" --include-logs",
 		Annotations: map[string]string{annReadOnlyWith: "dry-run"},
 		Args:        cobra.ExactArgs(1),
 		RunE: withApp(func(cmd *cobra.Command, a *engine.App, args []string) error {

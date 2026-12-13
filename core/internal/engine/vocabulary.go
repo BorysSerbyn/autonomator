@@ -1,30 +1,32 @@
 package engine
 
 import (
+	"errors"
 	"fmt"
 	"path/filepath"
 	"strings"
 
 	"github.com/BorysSerbyn/autonomator/core/internal/hooks"
 	"github.com/BorysSerbyn/autonomator/core/internal/product"
+	"github.com/BorysSerbyn/autonomator/core/internal/prompts"
 	"github.com/BorysSerbyn/autonomator/core/internal/runstatus"
 	"github.com/BorysSerbyn/autonomator/core/internal/vocabulary"
 )
 
 type storeWords struct {
-	storeName, storeNoun, folder string
-	shown                        runstatus.Shown
-	programFile, dataDir, secret string
-	descFiles                    []string
-	onEvents                     bool
-	problemsTitle                string
+	storeName, storeNoun string
+	shown                runstatus.Shown
+	dataDir, secret      string
+	descFiles            []string
+	onEvents             bool
+	problemsTitle        string
 }
 
 var (
-	clockWords = storeWords{storeName: vocabulary.ClockNouns, storeNoun: vocabulary.ClockNoun, folder: vocabulary.ClockNouns, shown: runstatus.Shown{Section: vocabulary.ClockNouns, SectionTitle: vocabulary.ClockTitle, Noun: vocabulary.ClockNoun, Icon: vocabulary.ClockNoun}, programFile: ClockProgramFile,
-		dataDir: "program-data", secret: "program", descFiles: []string{ClockProgramFile, ProgramFile}, problemsTitle: "Can't schedule"}
-	hookWords = storeWords{storeName: vocabulary.EventNouns, storeNoun: vocabulary.EventNoun, folder: vocabulary.EventNouns, shown: runstatus.Shown{Section: vocabulary.EventNouns, SectionTitle: vocabulary.EventTitle, Noun: vocabulary.EventNoun, Icon: vocabulary.EventNoun}, programFile: HookFile,
-		dataDir: "hook-data", secret: "hook", descFiles: []string{HookFile, HookPrompt}, onEvents: true, problemsTitle: "Can't run"}
+	clockWords = storeWords{storeName: vocabulary.ClockNouns, storeNoun: vocabulary.ClockNoun, shown: runstatus.Shown{Section: vocabulary.ClockNouns, SectionTitle: vocabulary.ClockTitle, Noun: vocabulary.ClockNoun, Icon: vocabulary.ClockNoun},
+		dataDir: "program-data", secret: "program", descFiles: []string{hooks.ProgramFile, ClockProgramFile, ProgramFile}, problemsTitle: "Can't schedule"}
+	hookWords = storeWords{storeName: vocabulary.EventNouns, storeNoun: vocabulary.EventNoun, shown: runstatus.Shown{Section: vocabulary.EventNouns, SectionTitle: vocabulary.EventTitle, Noun: vocabulary.EventNoun, Icon: vocabulary.EventNoun},
+		dataDir: "hook-data", secret: "hook", descFiles: []string{hooks.ProgramFile, HookFile, HookPrompt}, onEvents: true, problemsTitle: "Can't run"}
 )
 
 const (
@@ -34,9 +36,24 @@ const (
 	HookPrompt       = "hook.prompt"
 )
 
-func (l Layout) Clocked() string { return l.in(clockWords.folder) }
+func signInKind(s Store) string {
+	if s == Store(Clocked) {
+		return "program"
+	}
+	return s.Noun()
+}
 
-func (l Layout) Hooks() string { return l.in(hookWords.folder) }
+func templateKind(h hooks.Hook) string {
+	switch {
+	case h.On != nil:
+		return vocabulary.EventNoun
+	case h.Program != nil:
+		return "program"
+	}
+	return vocabulary.ClockNoun
+}
+
+func (l Layout) Automations() string { return l.in(vocabulary.Tree) }
 
 func (l Layout) HookLock(hook string) string {
 	return filepath.Join(l.Locks(), vocabulary.ClockNoun+"-"+hook+".lock")
@@ -92,6 +109,9 @@ func (w storeWords) listText(schedule, when string) string {
 }
 
 const noNextRun = "None"
+
+var ErrOnEventsFromAFile = errors.New("one on a stream's events acts on outside data: it's added and changed from its file's path, in a terminal (`" +
+	product.Command + " " + vocabulary.Tree + " create <name> --from <path>`)")
 
 const backendDefault = "The backend's default"
 
@@ -208,6 +228,16 @@ var actionLabels = map[string]string{
 
 const reviewedTurnOnLabel = "Turn On…"
 
+func (w storeWords) deletedText(name, path, data string) string {
+	switch {
+	case w.onEvents:
+		return fmt.Sprintf("Deleted the %s %s and its settings.", w.storeNoun, name)
+	case filepath.Ext(path) == prompts.Ext:
+		return fmt.Sprintf("Deleted %s (%s) and its settings.", name, path)
+	}
+	return fmt.Sprintf("Deleted the program %s and its settings (its data folder %s is kept).", name, data)
+}
+
 func deleteText(program bool) string {
 	if program {
 		return "Its copy, settings, trust and secrets are deleted. Its run history and data folder are kept."
@@ -264,5 +294,5 @@ func setupProgress(step string, done, of int) string {
 }
 
 func (w storeWords) files(l Layout) hooks.Store {
-	return hooks.Store{Dir: l.in(w.folder), Noun: w.storeNoun, ProgramFile: w.programFile, OnEvents: w.onEvents}
+	return hooks.Store{Dir: l.Automations(), Noun: vocabulary.Noun, OnEvents: w.onEvents}
 }

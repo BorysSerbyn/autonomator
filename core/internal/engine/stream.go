@@ -74,7 +74,7 @@ func (s *streamStore) data(l Layout, name string) string { return l.StreamData(n
 
 func (s *streamStore) installed(id, name, path string) string {
 	return fmt.Sprintf("Installed %s as the stream %q (%s), not trusted: it runs once trusted, while a "+vocabulary.ClockNoun+" that's on listens to it.\n"+
-		"Trusting a "+vocabulary.EventNoun+" that listens to it trusts it too ("+product.Command+" "+vocabulary.EventNouns+" trust <"+vocabulary.EventNoun+"> --resume)", id, name, path)
+		"Trusting a "+vocabulary.EventNoun+" that listens to it trusts it too ("+product.Command+" "+vocabulary.Tree+" trust <"+vocabulary.EventNoun+"> --resume)", id, name, path)
 }
 
 func (s *streamStore) Read(t *templates.Template, path, text string) error {
@@ -282,7 +282,7 @@ func (a *App) AddStream(name, from string, replace bool) (streams.Stream, error)
 }
 
 func (a *App) streamEvents(parsed streams.Stream) []StreamEvent {
-	set, _ := hookWords.files(a.Layout).Load()
+	set, _ := Hooks.Files(a.Layout).Load()
 	out := make([]StreamEvent, 0, len(parsed.Events))
 	for _, e := range parsed.Events {
 		ev := StreamEvent{Type: e.Type, Label: e.Label, Hooks: []string{}}
@@ -325,6 +325,7 @@ func (a *App) TrustWith(approvals map[string]trust.Approval) error {
 	if len(approvals) == 0 {
 		return nil
 	}
+	defer a.forgetInstalls()
 	return a.trustStore().Trust(approvals, time.Now())
 }
 

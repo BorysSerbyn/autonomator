@@ -1,7 +1,7 @@
 {
   "name": "timesheet",
   "called": "prompt",
-  "path": "/home/me/.config/autono/routines/prompts/timesheet.prompt",
+  "path": "/home/me/.config/autono/automations/prompts/timesheet.prompt",
   "tools": [],
   "enabled": true,
   "schedule": "0 * * * *",
@@ -48,7 +48,7 @@
       "name": "review",
       "label": "Review",
       "command": [
-        "routines",
+        "automations",
         "trust",
         "timesheet",
         "--check"
@@ -58,7 +58,7 @@
       "name": "turn-on",
       "label": "Turn On…",
       "command": [
-        "routines",
+        "automations",
         "trust",
         "timesheet",
         "--yes",
@@ -75,7 +75,7 @@
       "name": "pause",
       "label": "Pause",
       "command": [
-        "routines",
+        "automations",
         "pause",
         "timesheet"
       ],
@@ -85,7 +85,7 @@
       "name": "logs",
       "label": "Logs",
       "command": [
-        "routines",
+        "automations",
         "logs",
         "timesheet"
       ]
@@ -94,7 +94,7 @@
       "name": "report",
       "label": "Report a Problem",
       "command": [
-        "routines",
+        "automations",
         "report",
         "timesheet"
       ]
@@ -103,7 +103,7 @@
       "name": "catch-up",
       "label": "Catch Up",
       "command": [
-        "routines",
+        "automations",
         "catch-up",
         "timesheet"
       ]
@@ -112,7 +112,7 @@
       "name": "dismiss",
       "label": "Dismiss",
       "command": [
-        "routines",
+        "automations",
         "dismiss",
         "timesheet"
       ]
@@ -121,7 +121,7 @@
       "name": "edit",
       "label": "Edit…",
       "command": [
-        "routines",
+        "automations",
         "update",
         "timesheet"
       ]
@@ -130,7 +130,7 @@
       "name": "delete",
       "label": "Delete…",
       "command": [
-        "routines",
+        "automations",
         "delete",
         "timesheet"
       ],
@@ -174,5 +174,15 @@
       "--resume"
     ]
   },
-  "readOnlyNote": "Read-only: the app's copy. Update it from a terminal (`autono automations update timesheet --from <file>`)."
+  "readOnlyNote": "Read-only: the app's copy. Update it from a terminal (`autono automations update timesheet --from <file>`).",
+  "facts": [
+    {
+      "label": "Schedule",
+      "text": "Every hour"
+    },
+    {
+      "label": "Next run",
+      "text": "None"
+    }
+  ]
 }

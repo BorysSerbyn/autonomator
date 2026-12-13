@@ -403,6 +403,7 @@ type RunsPage struct {
 
 type SignInView struct {
 	Name       string         `json:"name"`
+	Kind       string         `json:"kind,omitempty"`
 	SignedIn   bool           `json:"signedIn"`
 	Problem    string         `json:"problem,omitempty"`
 	AccountOf  string         `json:"accountOf,omitempty"`

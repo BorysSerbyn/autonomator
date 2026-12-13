@@ -176,6 +176,16 @@ var EnabledFields = []Field{{
 	Description: "Whether it runs: on its schedule, or when its events come.",
 }}
 
+var ScheduleEnabled = []Field{{
+	Name: "enabled", Type: TypeBool, Default: true,
+	Description: "Whether the " + vocabulary.ClockNoun + " runs on its schedule.",
+}}
+
+var EventEnabled = []Field{{
+	Name: "enabled", Type: TypeBool, Default: true,
+	Description: "Whether the " + vocabulary.EventNoun + " runs when its events come.",
+}}
+
 var ScheduleFields = []Field{
 	{
 		Name: "schedule", Type: TypeCron,
@@ -195,7 +205,7 @@ var EventFields = []Field{
 	},
 	{
 		Name: "rate", Type: TypeInt, Default: 60, Min: ptr(1), Max: ptr(3600), Unit: "runs an hour",
-		Description: "At most this many runs in any hour; an event past it is dropped. A " + vocabulary.ClockNoun + " due to run more " +
+		Description: "At most this many runs in any hour; an event past it is dropped. A " + vocabulary.EventNoun + " due to run more " +
 			"than three times its rate in an hour (its action triggering it, say) is paused.",
 	},
 }

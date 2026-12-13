@@ -1,6 +1,6 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "$id": "routines-list.schema.json",
+  "$id": "automations-check.schema.json",
   "$defs": {
     "Action": {
       "properties": {
@@ -1119,6 +1119,19 @@
         "name": {
           "type": "string"
         },
+        "kind": {
+          "type": "string",
+          "enum": [
+            "remote",
+            "local",
+            "in-process",
+            "api-key",
+            "token",
+            "program",
+            "hook",
+            "stream"
+          ]
+        },
         "signedIn": {
           "type": "boolean",
           "description": "SignedIn is false while it still needs signing in."
@@ -1417,5 +1430,5 @@
     "$ref": "#/$defs/HookView"
   },
   "type": "array",
-  "title": "autono routines list --json"
+  "title": "autono automations check --json"
 }

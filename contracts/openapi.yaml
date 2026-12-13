@@ -233,7 +233,7 @@ components:
       type: object
     CatchUpOutput:
       additionalProperties: false
-      description: CatchUpOutput is the output of `routines catch-up --json` and `routines backfill --json`.
+      description: CatchUpOutput is the output of `automations catch-up --json` and `automations backfill --json`.
       properties:
         dryRun:
           description: DryRun is true when it only lists the gaps it would take.
@@ -265,7 +265,7 @@ components:
       type: object
     Change:
       additionalProperties: false
-      description: Change is the output of what adds, changes or deletes a routine, hook, stream or app (`routines|hooks create/add/update/delete/pause/resume`, `streams add/update/delete/pause/resume`, `apps add/update/delete`, with --json).
+      description: Change is the output of what adds, changes or deletes an automation, stream or app (`automations create/update/delete/pause/resume`, `streams add/update/delete/pause/resume`, `apps add/update/delete`, with --json).
       properties:
         enabled:
           description: |-
@@ -459,7 +459,7 @@ components:
       type: object
     DismissOutput:
       additionalProperties: false
-      description: Dismissed is the output of `routines dismiss --json`.
+      description: Dismissed is the output of `automations dismiss --json`.
       properties:
         dismissed:
           description: Dismissed are the gaps it dismissed, oldest first.
@@ -1273,7 +1273,7 @@ components:
       type: object
     LogsOutput:
       additionalProperties: false
-      description: 'LogsOutput is `routines logs --json`: the zip of a routine''s recent logs, and what''s in it, to show before it''s shared.'
+      description: 'LogsOutput is `automations logs --json`: the zip of an automation''s recent logs, and what''s in it, to show before it''s shared.'
       properties:
         files:
           description: Files are the zip's files.
@@ -1592,6 +1592,11 @@ components:
       additionalProperties: false
       description: 'PathsOutput is `paths --json`: where the app keeps its files.'
       properties:
+        automations:
+          description: |-
+            Automations and Streams are the folders of the app's copy of what was
+            added: a prompt in its prompts folder, a program in its programs folder.
+          type: string
         config:
           type: string
         data:
@@ -1603,19 +1608,11 @@ components:
           type: string
         history:
           type: string
-        hooks:
-          type: string
         mcpChanges:
           description: MCPChanges logs every side-effecting call made through `mcp serve`.
           type: string
         notifications:
           description: Notifications is the app's own notifications file.
-          type: string
-        routines:
-          description: |-
-            Clocked, Hooks and Streams are the folders of the app's copy of
-            what was added, by section: a prompt in its prompts folder, a program in
-            its programs folder.
           type: string
         runStatus:
           type: string
@@ -1632,8 +1629,7 @@ components:
       required:
         - config
         - data
-        - routines
-        - hooks
+        - automations
         - runStatus
         - history
         - notifications
@@ -2176,7 +2172,7 @@ components:
       type: object
     RunOutput:
       additionalProperties: false
-      description: 'RunOutput is `run --json` or `hooks fire --json`: how the run went.'
+      description: 'RunOutput is `run --json` or `automations fire --json`: how the run went.'
       properties:
         backend:
           type: string
@@ -3459,6 +3455,17 @@ components:
         fix:
           description: Fix is the command that signs in.
           type: string
+        kind:
+          enum:
+            - remote
+            - local
+            - in-process
+            - api-key
+            - token
+            - program
+            - hook
+            - stream
+          type: string
         name:
           type: string
         problem:
@@ -3487,7 +3494,7 @@ components:
       type: object
     StartOutput:
       additionalProperties: false
-      description: 'StartOutput is a run started in the background: `start --json` gives it, and `hooks fire --detach --json` as RunOutput.started.'
+      description: 'StartOutput is a run started in the background: `start --json` gives it, and `automations fire --detach --json` as RunOutput.started.'
       properties:
         dryRun:
           type: boolean

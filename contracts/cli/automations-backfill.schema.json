@@ -1,6 +1,6 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "$id": "hooks-catch-up.schema.json",
+  "$id": "automations-backfill.schema.json",
   "$defs": {
     "RunStatusGap": {
       "properties": {
@@ -90,6 +90,6 @@
     "gaps",
     "left"
   ],
-  "title": "autono hooks catch-up --json",
-  "description": "CatchUpOutput is the output of `routines catch-up --json` and `routines backfill --json`."
+  "title": "autono automations backfill --json",
+  "description": "CatchUpOutput is the output of `automations catch-up --json` and `automations backfill --json`."
 }

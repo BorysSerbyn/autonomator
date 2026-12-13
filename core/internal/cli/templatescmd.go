@@ -114,10 +114,10 @@ func newTemplatesInstallCmd() *cobra.Command {
 		Short: "Install a template: a " + vocabulary.ClockNoun + ", a stream or an app; it starts off and untrusted",
 		Long: "A " + vocabulary.ClockNoun + " template is copied into the " + vocabulary.ClockNouns + " folder (never over an existing " + vocabulary.ClockNoun + "), its " +
 			"parameter values stored as " + vocabulary.ClockNouns + ".<name>.params.<param> settings. A " + vocabulary.ClockNoun + ", stream or app template folder is " +
-			"added as `" + vocabulary.ClockNouns + " create`, `" + vocabulary.ClockNouns + " add` or `streams add` would add it, its parameter values " +
+			"added as `" + vocabulary.Tree + " create` or `streams add` would add it, its parameter values " +
 			"filled into its description file, and its executable built first when it ships as source (the build's " +
 			"toolchain must be installed). The stream of a " + vocabulary.ClockNoun + " on events is installed with it from its template when it isn't there. " +
-			"Each starts off and untrusted (turn it on with `" + vocabulary.ClockNouns + " trust <name> --resume`). " +
+			"Each starts off and untrusted (turn it on with `" + vocabulary.Tree + " trust <name> --resume`). " +
 			"Values come from --set, then the template's defaults; required ones without a value are asked for (or an " +
 			"error, without a terminal).",
 		Example: "  " + product.Command + " templates install projects/acme/standup\n" +

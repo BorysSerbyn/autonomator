@@ -1,6 +1,6 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "$id": "routines-logs.schema.json",
+  "$id": "automations-logs.schema.json",
   "$defs": {
     "LogFile": {
       "properties": {
@@ -52,6 +52,6 @@
     "runs",
     "files"
   ],
-  "title": "autono routines logs --json",
-  "description": "LogsOutput is `routines logs --json`: the zip of a routine's recent logs, and what's in it, to show before it's shared."
+  "title": "autono automations logs --json",
+  "description": "LogsOutput is `automations logs --json`: the zip of an automation's recent logs, and what's in it, to show before it's shared."
 }

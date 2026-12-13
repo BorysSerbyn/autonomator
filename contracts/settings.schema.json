@@ -83,7 +83,7 @@
     },
     "^routines\\.[a-z0-9][a-z0-9-]*\\.rate$": {
       "default": 60,
-      "description": "At most this many runs in any hour; an event past it is dropped. A routine due to run more than three times its rate in an hour (its action triggering it, say) is paused. Defaults to `autonomator.rate` (or `rate`) in the routine's file.",
+      "description": "At most this many runs in any hour; an event past it is dropped. A hook due to run more than three times its rate in an hour (its action triggering it, say) is paused. Defaults to `autonomator.rate` (or `rate`) in the routine's file.",
       "maximum": 3600,
       "minimum": 1,
       "type": "integer",

@@ -53,7 +53,7 @@ func newRunsCmd() *cobra.Command {
 				return nil
 			}
 			tw := tabwriter.NewWriter(out, 0, 0, 2, ' ', 0)
-			fmt.Fprintln(tw, "ID\tSTARTED\tORIGIN\tOUTCOME\tREASON")
+			fmt.Fprintln(tw, "ID\tSTARTED\tTRIGGER\tOUTCOME\tREASON")
 			for _, r := range runs {
 				origin := r.Origin
 				if occurrence.CatchesUp(r.Origin) && r.For != nil {

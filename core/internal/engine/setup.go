@@ -122,18 +122,18 @@ func templatesStep(names []string, offered int) SetupStep {
 	st := SetupStep{Step: StepTemplates, Title: "Templates", Done: len(names) > 0, Optional: true, Status: "No " + vocabulary.ClockNouns + " installed yet",
 		Ask: "First, on its own: which of the templates' projects do you work on (name each one, even if there's " +
 			"only one)? Then, each template as its own choice: which should be installed as " + vocabulary.ClockNouns + ", of those of " +
-			"your projects and those for any project? Templates with the same name are alternatives. A " + vocabulary.ClockNoun + " on events comes " +
+			"your projects and those for any project? Templates with the same name are alternatives. An " + vocabulary.Noun + " on events comes " +
 			"with the stream it listens to (with): it's one choice, installed together. None are picked by default.",
 		Commands: []string{
-			product.Command + " templates list --json   # each template's project (none: for any project); offer only the ones of the projects they work on, and those with none, and only those with supportsBackend (the others need another llm.backend); a " + vocabulary.ClockNoun + " whose with has a stream is one choice with it, its params theirs together",
+			product.Command + " templates list --json   # each template's project (none: for any project); offer only the ones of the projects they work on, and those with none, and only those with supportsBackend (the others need another llm.backend); an " + vocabulary.Noun + " whose with has a stream is one choice with it, its params theirs together",
 			product.Command + " templates install <template> [--set <param>=<value>]...",
 		}}
 	if offered == 0 {
-		st.Ask = "There are no templates to install. Write a " + vocabulary.ClockNoun + " of your own instead, or skip this step."
-		st.Commands = []string{product.Command + " " + vocabulary.ClockNouns + " create <name> --from <file>   # a " + vocabulary.ClockNoun + " of their own, written with them"}
+		st.Ask = "There are no templates to install. Write an " + vocabulary.Noun + " of your own instead, or skip this step."
+		st.Commands = []string{product.Command + " " + vocabulary.Tree + " create <name> --from <file>   # an " + vocabulary.Noun + " of their own, written with them"}
 	}
 	if st.Done {
-		st.Status = vocabulary.ClockTitles + " installed: " + strings.Join(names, ", ")
+		st.Status = vocabulary.Titles + " installed: " + strings.Join(names, ", ")
 	}
 	return st
 }

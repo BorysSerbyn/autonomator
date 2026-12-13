@@ -41,33 +41,43 @@ var migrations = []migration{
 	originKeys,
 	installKinds,
 	oneRunList,
-	storeFolders,
+	automationsFolder,
 	completeRecords,
 	notificationSources,
 	unmetByName,
 	notificationTargets,
+	automationsFolder,
 }
 
 func Migrate(configPath string, s secrets.Store) error { return LayoutOf(configPath).migrate(s) }
 
 var attempted sync.Map
 
+type attempt struct {
+	err error
+	at  time.Time
+}
+
+const migrationRetry = 5 * time.Minute
+
 func (l Layout) migrateOnce(s secrets.Store) error {
-	if was, done := attempted.Load(l.Data()); done {
-		err, _ := was.(error)
-		return err
+	if was, done := attempted.Load(l.Data()); done && time.Since(was.(attempt).at) < migrationRetry {
+		return was.(attempt).err
 	}
 	err := l.migrate(s)
 	if err != nil {
-		attempted.Store(l.Data(), err)
+		attempted.Store(l.Data(), attempt{err: err, at: time.Now()})
+	} else {
+		attempted.Delete(l.Data())
 	}
 	return err
 }
 
 func (a *App) MigrationProblem() error {
-	was, _ := attempted.Load(a.Layout.Data())
-	err, _ := was.(error)
-	return err
+	if was, ok := attempted.Load(a.Layout.Data()); ok {
+		return was.(attempt).err
+	}
+	return nil
 }
 
 func (l Layout) Migrated() string { return l.in("migrated") }

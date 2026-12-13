@@ -67,12 +67,12 @@ func (a *App) Diagnose(ctx context.Context, now time.Time, local bool) (out Doct
 
 	all, broken, err := a.Runnables()
 	if err != nil {
-		add(vocabulary.ClockNoun, vocabulary.ClockNouns+" folder", err.Error(), "")
+		add(vocabulary.ClockNoun, vocabulary.Tree+" folder", err.Error(), "")
 		return out
 	}
 	for _, b := range broken {
 		s := storeNamed(a.Layout, b.Name)
-		add(s.noun, b.Path, b.Err.Error(), "fix the file, or `"+product.Command+" "+s.Name()+" delete "+b.Name+"` it")
+		add(s.noun, b.Path, b.Err.Error(), "fix the file, or `"+product.Command+" "+vocabulary.Tree+" delete "+b.Name+"` it")
 	}
 	for _, x := range all {
 		area := x.store.noun
@@ -87,8 +87,8 @@ func (a *App) Diagnose(ctx context.Context, now time.Time, local bool) (out Doct
 		}
 		for _, w := range rd.Warnings {
 			out.Findings = append(out.Findings, Finding{Area: area, Subject: name, Warning: true, Problem: runstatus.Problem{Text: w,
-				Fix: "add " + prompts.Namespace + ".outcome to its prompt (`" + product.Command + " guide " + vocabulary.ClockNouns + "`), then `" +
-					product.Command + " " + vocabulary.ClockNouns + " update " + name + " --from <file>`"}})
+				Fix: "add " + prompts.Namespace + ".outcome to its prompt (`" + product.Command + " guide " + vocabulary.Tree + "`), then `" +
+					product.Command + " " + vocabulary.Tree + " update " + name + " --from <file>`"}})
 		}
 		if !rd.broken {
 			lastRunFinding(add, status, name)
