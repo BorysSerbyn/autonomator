@@ -84,13 +84,15 @@ struct RoutineTrigger: View {
 
     private func toggle() { withAnimation { open.toggle() } }
 
+    private var title: String { detail.triggerTitle ?? "" }
+
     private var stream: StreamView? { detail.dependencies.compactMap(\.stream).first }
 
     var body: some View {
-        DisclosureRow(open: open, help: "when it runs", toggle: toggle) {
+        DisclosureRow(open: open, help: title.lowercased(), toggle: toggle) {
             Image(systemName: "bolt").foregroundStyle(.secondary).frame(width: 16)
             VStack(alignment: .leading, spacing: 2) {
-                Text("When it runs").font(.headline)
+                Text(title).font(.headline)
                 Text(detail.when).font(.subheadline).foregroundStyle(.secondary)
             }
             Spacer(minLength: 8)

@@ -5,14 +5,6 @@ public enum NotificationFilter: String, CaseIterable, Hashable, Sendable {
     case system
     case run
 
-    public var title: String {
-        switch self {
-        case .waiting: "Needs acknowledgement"
-        case .system: "System"
-        case .run: "Routines & hooks"
-        }
-    }
-
     public var arguments: [String] {
         switch self {
         case .waiting: ["--waiting"]
@@ -54,12 +46,26 @@ public final class NotificationsModel: ObservableObject {
     @Published public private(set) var waitingCount = 0
     @Published public private(set) var acknowledging: Set<String> = []
     @Published public private(set) var error: String?
+    @Published public private(set) var words: Components.Schemas.Section?
 
     public static let page = 50
 
     public init(cli: CLI) { self.cli = cli }
 
+    public func words(_ filter: NotificationFilter?) -> (title: String, text: String?) {
+        guard let filter else { return (words?.emptyTitle ?? "", words?.empty) }
+        let shown = words?.filters?.first { $0.filter.rawValue == filter.rawValue }
+        return (shown?.emptyTitle ?? "", shown?.empty)
+    }
+
+    public func title(_ filter: NotificationFilter) -> String {
+        words?.filters?.first { $0.filter.rawValue == filter.rawValue }?.title ?? ""
+    }
+
     public func load() async {
+        if words == nil, case .success(let sections) = await cli.background({ $0.sections() }) {
+            words = sections.first { $0.name == .notifications }
+        }
         let filter = filter
         let limit = shown + 1
         let result = await cli.background { $0.notifications(filter, limit: limit) }

@@ -15,7 +15,7 @@ struct RoutineMemoriesView: View {
                         .foregroundStyle(.tertiary)
                 }
             }
-            Text("What \(model.name)'s runs are given to remember, besides the ones every routine gets.")
+            Text(model.detail?.memoriesText ?? "")
                 .font(.subheadline)
                 .foregroundStyle(.secondary)
                 .fixedSize(horizontal: false, vertical: true)

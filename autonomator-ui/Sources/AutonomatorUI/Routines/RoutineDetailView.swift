@@ -174,7 +174,7 @@ struct RoutineOverview: View {
                 }
             }
             if let detail = model.detail {
-                if let on = detail.on {
+                if let title = detail.triggerTitle, !title.isEmpty, let on = detail.on {
                     SettingsCard { RoutineTrigger(detail: detail, on: on, openStream: openStream) }
                 }
                 SettingsCard { RoutineAccess(model: model, detail: detail) }

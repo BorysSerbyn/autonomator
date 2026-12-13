@@ -578,9 +578,18 @@ private func waitingStatus(_ ids: [String]) throws -> RunStatus {
     #expect(RunStatus.light(for: status, now: later) == .red)
 }
 
+private let notificationWords = """
+    {"config":"","data":"","automations":"","runStatus":"","history":"","notifications":"","mcpChanges":"","frontendLog":"",
+     "sections":[{"name":"notifications","noun":"notification","title":"Notifications","empty":"Nothing yet.","emptyTitle":"No notifications",
+                  "errorTitle":"Couldn't read the notifications","staleTitle":"","staleText":"",
+                  "filters":[{"filter":"waiting","title":"Needs acknowledgement","emptyTitle":"All caught up","empty":"Nothing waits."},
+                             {"filter":"run","title":"From runs","emptyTitle":"None from runs","empty":""}]}]}
+    """
+
 @MainActor
 @Test func notificationsLoadAPageAndShowMore() async throws {
     let (cli, log) = try scriptedCLI([
+        "paths --json": notificationWords,
         "notifications list --limit 51 --json": notesJSON(51),
         "notifications list --limit 101 --json": notesJSON(60),
     ])
@@ -591,12 +600,15 @@ private func waitingStatus(_ ids: [String]) throws -> RunStatus {
     await model.showMore()
     #expect(model.notes.count == 60 && !model.more)
     #expect(
-        ran(log) == ["notifications list --limit 51 --json", "notifications list --limit 101 --json"])
+        ran(log) == [
+            "paths --json", "notifications list --limit 51 --json", "notifications list --limit 101 --json",
+        ])
 }
 
 @MainActor
 @Test func aPillFiltersAndChosenAgainShowsEveryOne() async throws {
     let (cli, log) = try scriptedCLI([
+        "paths --json": notificationWords,
         "notifications list --limit 51 --json": notesJSON(3),
         "notifications list --waiting --limit 51 --json": waitingNote,
         "notifications list --source system --limit 51 --json": notesJSON(2),
@@ -610,11 +622,13 @@ private func waitingStatus(_ ids: [String]) throws -> RunStatus {
     #expect(model.filter == .system && model.notes.count == 2)
     await model.choose(.run)
     #expect(model.notes.isEmpty && model.loaded)
+    #expect(model.title(.run) == "From runs" && model.words(.run).title == "None from runs")
+    #expect(model.words(nil).title == "No notifications" && model.words(.waiting).text == "Nothing waits.")
     await model.choose(.run)
     #expect(model.filter == nil && model.notes.count == 3)
     #expect(
         ran(log) == [
-            "notifications list --limit 51 --json", "notifications list --waiting --limit 51 --json",
+            "paths --json", "notifications list --limit 51 --json", "notifications list --waiting --limit 51 --json",
             "notifications list --source system --limit 51 --json",
             "notifications list --source run --limit 51 --json", "notifications list --limit 51 --json",
         ])
@@ -623,6 +637,7 @@ private func waitingStatus(_ ids: [String]) throws -> RunStatus {
 @MainActor
 @Test func acknowledgingAndClickingRunTheCoresCommands() async throws {
     let (cli, log) = try scriptedCLI([
+        "paths --json": notificationWords,
         "notifications list --limit 51 --json": waitingNote,
         "notifications ack n7 --json": #"{"acknowledged":[]}"#,
         "notifications ack --all --json": "!the notifications file is locked",
@@ -638,7 +653,7 @@ private func waitingStatus(_ ids: [String]) throws -> RunStatus {
     #expect(click?.action == .show_hyphen_run && click?.routine == "marco-scout" && model.error == nil)
     #expect(
         ran(log) == [
-            "notifications ack n7 --json", "notifications list --limit 51 --json",
+            "notifications ack n7 --json", "paths --json", "notifications list --limit 51 --json",
             "notifications ack --all --json", "notifications list --limit 51 --json",
             "notifications open n7 --json",
         ])
