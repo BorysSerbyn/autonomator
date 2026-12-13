@@ -10,6 +10,7 @@ import (
 	"slices"
 	"sort"
 	"strings"
+	"sync"
 
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/installs"
 	"github.com/BorysSerbyn/autonomator/core/internal/product"
@@ -89,16 +90,28 @@ func (a *App) installedHash(name string) (string, error) {
 	return s.hash(a.Layout, name)
 }
 
+var shippedOnce = struct {
+	sync.Mutex
+	by map[string][]templates.Template
+}{by: map[string][]templates.Template{}}
+
 func shipped() ([]templates.Template, error) {
 	dir, err := product.Templates()
 	if err != nil {
 		return nil, err
 	}
+	shippedOnce.Lock()
+	defer shippedOnce.Unlock()
+	if list, ok := shippedOnce.by[dir]; ok {
+		return slices.Clone(list), nil
+	}
 	list, err := listTemplates(dir)
 	if err != nil {
 		return nil, err
 	}
-	return slices.DeleteFunc(list, func(t templates.Template) bool { return !t.RunsHere() }), nil
+	list = slices.DeleteFunc(list, func(t templates.Template) bool { return !t.RunsHere() })
+	shippedOnce.by[dir] = list
+	return slices.Clone(list), nil
 }
 
 func (a *App) installRecords(list []templates.Template) (f *installs.File, matched []string, err error) {

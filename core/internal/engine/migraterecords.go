@@ -145,9 +145,9 @@ func notificationTargets(a *App, _ secrets.Store) error {
 					continue
 				}
 				if m["routine"] != nil {
-					m["section"] = Clocked.Name()
+					m["section"] = "routines"
 					if m["hook"] == true {
-						m["section"] = Hooks.Name()
+						m["section"] = "hooks"
 					}
 				}
 				delete(m, "hook")

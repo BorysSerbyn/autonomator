@@ -11,9 +11,13 @@ import (
 
 	"github.com/BorysSerbyn/autonomator/core/internal/secrets"
 	"github.com/BorysSerbyn/autonomator/core/internal/streams"
+	"go.yaml.in/yaml/v3"
 )
 
-const formerStream = "watcher"
+const (
+	formerStream     = "watcher"
+	formerStreamFile = "stream.yaml"
+)
 
 func moveStreamPaths(a *App, _ secrets.Store) error {
 	l := a.Layout
@@ -187,10 +191,19 @@ func moveSecrets(a *App, s secrets.Store) error {
 		return nil
 	}
 	moves := map[string]string{formerLocalKey: localKey}
-	found, _, _ := Streams.load(a.Layout)
-	for _, x := range found {
-		for _, sec := range x.secrets() {
-			moves[SecretKey(formerStream, x.Name(), sec.Name)] = SecretKey(Streams.Noun(), x.Name(), sec.Name)
+	for _, dir := range folders(a.Layout.Streams()) {
+		var declared struct {
+			Secrets []struct {
+				Name string `yaml:"name"`
+			} `yaml:"secrets"`
+		}
+		raw, err := os.ReadFile(filepath.Join(dir, formerStreamFile))
+		if err != nil || yaml.Unmarshal(raw, &declared) != nil {
+			continue
+		}
+		name := filepath.Base(dir)
+		for _, sec := range declared.Secrets {
+			moves[SecretKey(formerStream, name, sec.Name)] = SecretKey("stream", name, sec.Name)
 		}
 	}
 	var errs []error
