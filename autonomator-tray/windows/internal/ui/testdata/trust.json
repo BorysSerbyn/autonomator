@@ -24,7 +24,7 @@
       "review": true,
       "confirm": {
         "title": "Trust and Turn On",
-        "text": ""
+        "text": "Trusting it lets it run for real with what's listed above. Dry runs never need it."
       }
     },
     {
@@ -74,5 +74,7 @@
   "listText": "No schedule",
   "problemsTitle": "Can't schedule",
   "about": "By hand",
-  "fileTitle": "Routine file"
+  "fileTitle": "Routine file",
+  "accessTitle": "What it can reach",
+  "nextRunText": "None"
 }

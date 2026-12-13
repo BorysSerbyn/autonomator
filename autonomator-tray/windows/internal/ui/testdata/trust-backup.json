@@ -32,5 +32,7 @@
   "listText": "No schedule",
   "problemsTitle": "Can't schedule",
   "about": "By hand",
-  "fileTitle": "Program file"
+  "fileTitle": "Program file",
+  "accessTitle": "What it runs",
+  "nextRunText": "None"
 }

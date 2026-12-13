@@ -212,15 +212,7 @@ func (r *Routines) turnOn(rt contract.HookView) *turnOn {
 
 func (r *Routines) streamRow(w contract.StreamView) fyne.CanvasObject {
 	name := container.NewHBox(rowTitle(w.Name), tag(w.Summary, healthColours[w.Health]))
-	heard := "No hook listens"
-	if len(w.Dependents) > 0 {
-		var names []string
-		for _, d := range w.Dependents {
-			names = append(names, d.Name)
-		}
-		heard = "Heard by " + strings.Join(names, ", ")
-	}
-	body := lines(name, secondary(w.ModeText), secondary(heard))
+	body := lines(name, secondary(w.ModeText), secondary(w.ListText))
 	n := w.Name
 	row := newLinkRow(func() { r.openStream(n) }, padded(4, 4, 0, 0, body))
 	row.copies = []copyItem{{"Copy Status", w.Summary}}

@@ -254,23 +254,19 @@ func (w *Stream) events() []fyne.CanvasObject {
 		rows = append(rows, divider(), padded(8, 8, 12, 12, secondary(d.Hint)))
 	}
 	for _, e := range d.Events {
-		heard := "No hook acts on it"
-		if len(e.Hooks) > 0 {
-			heard = "Heard by " + strings.Join(e.Hooks, ", ")
-		}
 		rows = append(rows, divider(), padded(6, 6, 12, 12, container.NewVBox(
 			container.NewHBox(widget.NewLabelWithStyle(e.Label, fyne.TextAlignLeading, fyne.TextStyle{Bold: true}), mono(e.Type)),
-			secondary(heard))))
+			secondary(e.HooksText))))
 	}
 	return rows
 }
 
 func (w *Stream) hooks() []fyne.CanvasObject {
 	d := w.detail
-	rows := []fyne.CanvasObject{cardTitle("Hooks listening", quiet(plural(len(d.Dependents), "hook", "hooks")))}
 	if len(d.Dependents) == 0 {
-		rows = append(rows, divider(), padded(16, 16, 0, 0, container.NewCenter(quiet("No hook listens to it, so it doesn't run."))))
+		return []fyne.CanvasObject{cardTitle(d.HooksTitle), divider(), padded(16, 16, 0, 0, container.NewCenter(quiet(d.HooksText)))}
 	}
+	rows := []fyne.CanvasObject{cardTitle(d.HooksTitle, quiet(d.HooksText))}
 	for _, dep := range d.Dependents {
 		var e contract.RunStatusEntry
 		for _, st := range entries(w.status) {
@@ -309,7 +305,11 @@ func (w *Stream) access() []fyne.CanvasObject {
 	if d.Program != nil {
 		objects = append(objects, executableRows(*d.Program, signIn, false)...)
 	}
-	return append(objects, changedRows(d.Changes)...)
+	objects = append(objects, changedRows(d.Changes)...)
+	if w.can("turn-on") && d.TrustNote != "" {
+		objects = append(objects, divider(), padded(4, 4, rowInset, rowInset, secondary(d.TrustNote)))
+	}
+	return objects
 }
 
 func warning(title, message string) fyne.CanvasObject {

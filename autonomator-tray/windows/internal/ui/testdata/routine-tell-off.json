@@ -43,7 +43,7 @@
       "review": true,
       "confirm": {
         "title": "Trust and Turn On",
-        "text": ""
+        "text": "Trusting it lets it run for real with what's listed above. Dry runs never need it."
       }
     },
     {
@@ -233,5 +233,6 @@
   "batchText": "One run per event.",
   "about": "Tells me. When a key.pressed event (from home-key)",
   "fileTitle": "Prompt file",
-  "fireNote": "A dry run intercepts its writes, and needs no trust."
+  "fireNote": "A dry run intercepts its writes, and needs no trust.",
+  "accessTitle": "What it can reach"
 }

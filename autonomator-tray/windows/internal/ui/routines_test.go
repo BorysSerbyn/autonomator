@@ -175,7 +175,7 @@ var standupReplies = map[string]string{
 
 func newRoutineFor(t *testing.T, name string, replies map[string]string) (*Routine, *fakeCLI, *bool) {
 	t.Helper()
-	f := newFakeCLI(t, replies)
+	f := newFakeCLI(t, with(replies, map[string]string{"paths --json": "@paths.json"}))
 	deleted := false
 	r := NewRoutine(f.CLI, window(t), now, RoutinesSection, name, func() { deleted = true }, func(string) {})
 	r.now = noon
@@ -189,7 +189,7 @@ func TestARoutinesOverviewAndControls(t *testing.T) {
 	r, f, deleted := newRoutineFor(t, "standup", standupReplies)
 	c := r.Content()
 	mustShow(t, c, "standup", "Next: Monday 09:20", "Status", "Last run", "Today at", "success", "schedule",
-		"Next run", "Monday", "What it reaches and runs", "Trusted")
+		"Next run", "Monday", "What it can reach", "Trusted")
 	mustNotShow(t, c, "Not trusted")
 	mustNotShow(t, c, "When it runs")
 	test.Tap(button(t, c, "Run Now"))
@@ -203,7 +203,7 @@ func TestARoutinesOverviewAndControls(t *testing.T) {
 	if !*deleted {
 		t.Error("the window didn't close once deleted")
 	}
-	test.Tap(rowOf(t, r.Content(), "What it reaches and runs"))
+	test.Tap(rowOf(t, r.Content(), "What it can reach"))
 	mustShow(t, r.Content(), "Plugins", "slack", "post_message", "Built-in tools", "Read", "/home/me/work")
 }
 
@@ -308,7 +308,7 @@ var backupReplies = map[string]string{
 
 func TestAProgramsWindow(t *testing.T) {
 	r, f, _ := newRoutineFor(t, "backup", backupReplies)
-	test.Tap(rowOf(t, r.Content(), "What it reaches and runs"))
+	test.Tap(rowOf(t, r.Content(), "What it runs"))
 	c := r.Content()
 	mustShow(t, c, "Executable", "/home/me/.config/acme/routines/backup/backup", "SHA-256 9f86d081884c…",
 		"Writes: a dry run passes it --dry-run", "api-token", "as $API_TOKEN", "Not stored", "--quiet")

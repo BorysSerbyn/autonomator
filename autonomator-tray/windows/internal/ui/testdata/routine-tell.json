@@ -226,5 +226,6 @@
   "batchText": "One run per event.",
   "about": "Tells me. When a key.pressed event (from home-key)",
   "fileTitle": "Prompt file",
-  "fireNote": "A dry run intercepts its writes, and needs no trust."
+  "fireNote": "A dry run intercepts its writes, and needs no trust.",
+  "accessTitle": "What it can reach"
 }

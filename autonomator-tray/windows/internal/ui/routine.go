@@ -133,6 +133,7 @@ func (r *Routine) act(action string) func() error {
 func (r *Routine) Load() {
 	r.read(r.loadSettings)
 	r.history.load()
+	r.bugs.loadNoun()
 }
 
 func (r *Routine) tabs() []string {
@@ -504,8 +505,8 @@ func (r *Routine) statusRows() []fyne.CanvasObject {
 	switch {
 	case d.NextRunAt != nil:
 		rows = append(rows, infoRow("Next run", widget.NewLabel(when(*d.NextRunAt, r.now()))))
-	case !r.hook():
-		rows = append(rows, infoRow("Next run", quiet("None")))
+	case d.NextRunText != "":
+		rows = append(rows, infoRow("Next run", quiet(d.NextRunText)))
 	}
 	if d.EachRunText != "" {
 		rows = append(rows, infoRow("Each run", widget.NewLabel(d.EachRunText)))
@@ -567,7 +568,7 @@ func (r *Routine) access() []fyne.CanvasObject {
 		state = tag("Not trusted", theme.ColorNameWarning)
 	}
 	objects := []fyne.CanvasObject{newDisclosure(r.accessOpen, false, r.toggleAccess,
-		container.NewBorder(nil, nil, nil, state, heading("What it reaches and runs", false)))}
+		container.NewBorder(nil, nil, nil, state, heading(d.AccessTitle, false)))}
 	if !r.accessOpen {
 		return objects
 	}

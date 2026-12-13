@@ -19,7 +19,7 @@ var openMeetReplies = map[string]string{
 
 func newRoutineOnEvents(t *testing.T, name string, replies map[string]string) (*Routine, *fakeCLI, *[]string) {
 	t.Helper()
-	f := newFakeCLI(t, replies)
+	f := newFakeCLI(t, with(replies, map[string]string{"paths --json": "@paths.json"}))
 	var events []string
 	h := NewRoutine(f.CLI, window(t), now, HooksSection, name, func() { events = append(events, "deleted") },
 		func(w string) { events = append(events, "stream "+w) })
@@ -37,14 +37,14 @@ func TestARoutineOnEvents(t *testing.T) {
 	h, f, events := newRoutineOnEvents(t, "open-meet", openMeetReplies)
 	c := h.Content()
 	mustShow(t, c, "open-meet", "Waiting for events", "Status", "Last run", "success", "event", "When it runs",
-		"When a meeting.started event (from cal)", "cal: Paused", "What it reaches and runs", "Trusted")
+		"When a meeting.started event (from cal)", "cal: Paused", "What it runs", "Trusted")
 	for _, gone := range []string{"Run Now", "Next run", "Memories", "Batches", "Not trusted", "Turn On…", "Staleness"} {
 		mustNotShow(t, c, gone)
 	}
 	test.Tap(rowOf(t, c, "When it runs"))
 	mustShow(t, h.Content(), "Polls every 30s", "meeting.started", "Runs up to 2m late", "At most 20 runs an hour")
 	test.Tap(button(t, h.Content(), "cal"))
-	test.Tap(rowOf(t, h.Content(), "What it reaches and runs"))
+	test.Tap(rowOf(t, h.Content(), "What it runs"))
 	mustShow(t, h.Content(), "/home/me/.config/acme/routines/open-meet/act", "meet-token", "Not stored")
 	test.Tap(button(t, h.Content(), "Sign In…"))
 	test.Tap(button(t, h.Content(), "Pause"))
@@ -122,6 +122,7 @@ func TestTurningOnARoutineAndItsStream(t *testing.T) {
 		"it can write (Bash) and acts on outside event data", "cal needs signing in",
 		"It can be turned on now; it works once signed in", "Its stream, cal, is trusted with it.",
 		"Its app, zoom, is trusted with it.")
+	mustNotShow(t, c, "Trusting it lets it run for real")
 	test.Tap(rowOf(t, review(t, h.turnOn), "Details"))
 	mustShow(t, review(t, h.turnOn), "Built-in tools", "Bash", "Its stream, cal", "Watches", "My calendar",
 		"/home/me/.config/acme/streams/cal/watch", "cal-token", "Its app, zoom", "/home/me/.config/acme/apps/zoom/start",
@@ -196,6 +197,7 @@ func TestAStreamsWindow(t *testing.T) {
 	test.Tap(all[*linkRow](c)[0])
 	test.Tap(button(t, w.Content(), "Sign In…"))
 	test.Tap(button(t, w.Content(), "Turn On…"))
+	mustShow(t, w.Content(), "Turning on a hook that listens to it trusts it too; Turn On trusts it alone.")
 	test.Tap(rowOf(t, review(t, w.turnOn), "Details"))
 	mustShow(t, review(t, w.turnOn), "Turn on inbox", "its executable changed")
 	test.Tap(button(t, review(t, w.turnOn), "Trust and Turn On"))

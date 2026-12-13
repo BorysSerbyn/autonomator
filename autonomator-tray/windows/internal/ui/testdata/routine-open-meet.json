@@ -172,5 +172,6 @@
   "problemsTitle": "Can't run",
   "about": "Opens Meet. When a meeting.started event (from cal)",
   "fileTitle": "Program file",
-  "fireNote": "A program hook needs trusting even for a dry run."
+  "fireNote": "A program hook needs trusting even for a dry run.",
+  "accessTitle": "What it runs"
 }

@@ -44,7 +44,7 @@
         "review": true,
         "confirm": {
           "title": "Trust and Turn On",
-          "text": ""
+          "text": "Trusting it lets it run for real with what's listed above. Dry runs never need it."
         }
       },
       {
@@ -132,7 +132,8 @@
     "batchText": "One run gets every event that waited for it.",
     "about": "Briefs me. When A meeting starts (from cal)",
     "fileTitle": "Prompt file",
-    "fireNote": "A dry run intercepts its writes, and needs no trust."
+    "fireNote": "A dry run intercepts its writes, and needs no trust.",
+    "accessTitle": "What it can reach"
   },
   {
     "name": "open-meet",
@@ -268,6 +269,7 @@
     "problemsTitle": "Can't run",
     "about": "Opens Meet. When any event (from cal)",
     "fileTitle": "Program file",
-    "fireNote": "A program hook needs trusting even for a dry run."
+    "fireNote": "A program hook needs trusting even for a dry run.",
+    "accessTitle": "What it runs"
   }
 ]

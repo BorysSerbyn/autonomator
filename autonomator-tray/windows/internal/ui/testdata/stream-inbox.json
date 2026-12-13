@@ -86,12 +86,14 @@
       "label": "An email arrives",
       "hooks": [
         "triage"
-      ]
+      ],
+      "hooksText": "Heard by triage"
     },
     {
       "type": "email.read",
       "label": "An email is read",
-      "hooks": []
+      "hooks": [],
+      "hooksText": "No hook acts on it"
     }
   ],
   "startedAt": "2026-11-21T07:00:00Z",
@@ -127,5 +129,9 @@
   "state": "untrusted",
   "health": "attention",
   "summary": "Not trusted (not trusted yet)",
-  "fileTitle": "Stream file"
+  "fileTitle": "Stream file",
+  "listText": "Heard by triage",
+  "hooksTitle": "Hooks listening",
+  "hooksText": "1 hook",
+  "trustNote": "Turning on a hook that listens to it trusts it too; Turn On trusts it alone."
 }

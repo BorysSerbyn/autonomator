@@ -18,6 +18,7 @@ type bugReporter struct {
 	win     fyne.Window
 	async   Async
 	section string
+	nounOf  string
 	name    string
 	actions func() []contract.Action
 	redraw  func()
@@ -211,9 +212,24 @@ func (r *reportDialog) send() {
 	})
 }
 
-func (b *bugReporter) noun() string {
-	if b.section == HooksSection {
-		return "hook"
+func (b *bugReporter) noun() string { return b.nounOf }
+
+func (b *bugReporter) loadNoun() {
+	if b.nounOf != "" {
+		return
 	}
-	return "routine"
+	b.async(func() func() {
+		paths, err := b.cli.Paths()
+		return func() {
+			if err != nil {
+				return
+			}
+			for _, s := range paths.Sections {
+				if s.Name == b.section {
+					b.nounOf = s.Noun
+				}
+			}
+			b.redraw()
+		}
+	})
 }

@@ -29,7 +29,11 @@
     "state": "ok",
     "health": "ok",
     "summary": "Polls every 30s",
-    "fileTitle": "Stream file"
+    "fileTitle": "Stream file",
+    "listText": "Heard by brief, open-meet",
+    "hooksTitle": "Hooks listening",
+    "hooksText": "2 hooks",
+    "trustNote": "Turning on a hook that listens to it trusts it too; Turn On trusts it alone."
   },
   {
     "name": "inbox",
@@ -60,6 +64,10 @@
     "state": "untrusted",
     "health": "attention",
     "summary": "Not trusted (not trusted yet)",
-    "fileTitle": "Stream file"
+    "fileTitle": "Stream file",
+    "listText": "No hook listens",
+    "hooksTitle": "Hooks listening",
+    "hooksText": "No hook listens to it, so it doesn't run.",
+    "trustNote": "Turning on a hook that listens to it trusts it too; Turn On trusts it alone."
   }
 ]
