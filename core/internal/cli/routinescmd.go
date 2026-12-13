@@ -19,7 +19,7 @@ func newAutomationsCmd() *cobra.Command {
 		Use:     edge.Tree,
 		Aliases: formerTrees,
 		Short:   edge.Titles + " installed on this device: each an LLM prompt (a .prompt file) or a program (an executable), run on a schedule, by hand, or when a stream prints an event",
-		Long: "An " + edge.Noun + " runs on its schedule (a routine), when a stream prints an event it listens for (a hook, `on`), or when started; " +
+		Long: "An " + edge.Noun + " runs on its schedule (a " + edge.ClockNoun + "), when a stream prints an event it listens for (a " + edge.EventNoun + ", `on`), or when started; " +
 			"its action is a prompt (an LLM " + edge.Noun + ") or a program. Its file says which. How to write one: `" + product.Command + " guide " + edge.Tree + "`.",
 	}
 	g := autos
