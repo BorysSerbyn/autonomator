@@ -1132,6 +1132,13 @@
       "type": "array",
       "description": "Facts are what its list row and its window say about when it runs, in\norder: its schedule and next run, or what it acts on and its stream's\nlast event."
     },
+    "modelText": {
+      "type": "string",
+      "description": "ModelText is its Model row, for a prompt on a schedule: its model, or\n\"The backend's default\" (ModelDefault true) without one."
+    },
+    "modelDefault": {
+      "type": "boolean"
+    },
     "sampleEvent": {
       "type": "string",
       "description": "SampleEvent is the event JSON to fill in, on events, to fire it with\nby hand."

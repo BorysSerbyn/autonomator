@@ -136,6 +136,8 @@ type HookView struct {
 	FileTitle     string                `json:"fileTitle" desc:"FileTitle heads its file's card (\"Prompt file\", \"Program file\")."`
 	Tag           string                `json:"tag,omitempty" desc:"Tag is the word shown beside its name in a list, when one is (\"Prompt\",\n\"Program\")."`
 	Facts         []Fact                `json:"facts,omitempty" desc:"Facts are what its list row and its window say about when it runs, in\norder: its schedule and next run, or what it acts on and its stream's\nlast event."`
+	ModelText     string                `json:"modelText,omitempty" desc:"ModelText is its Model row, for a prompt on a schedule: its model, or\n\"The backend's default\" (ModelDefault true) without one."`
+	ModelDefault  bool                  `json:"modelDefault,omitempty"`
 	SampleEvent   string                `json:"sampleEvent,omitempty" desc:"SampleEvent is the event JSON to fill in, on events, to fire it with\nby hand."`
 	ReadOnlyNote  string                `json:"readOnlyNote" desc:"ReadOnlyNote says, under its file, that it's the app's copy and how to\nupdate it from a terminal."`
 	FireNote      string                `json:"fireNote,omitempty" desc:"FireNote says, on events, what a dry run with a sample event needs."`

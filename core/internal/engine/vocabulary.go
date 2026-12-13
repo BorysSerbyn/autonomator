@@ -93,6 +93,8 @@ func (w storeWords) listText(schedule, when string) string {
 
 const noNextRun = "None"
 
+const backendDefault = "The backend's default"
+
 func readOnlyNote(name string) string {
 	return "Read-only: the app's copy. Update it from a terminal (`" + product.Command + " " + vocabulary.Tree + " update " + name + " --from <file>`)."
 }

@@ -859,6 +859,13 @@ components:
         model:
           description: 'Model is its model as written in its file (empty: the backend''s default).'
           type: string
+        modelDefault:
+          type: boolean
+        modelText:
+          description: |-
+            ModelText is its Model row, for a prompt on a schedule: its model, or
+            "The backend's default" (ModelDefault true) without one.
+          type: string
         name:
           type: string
         nextRunAt:

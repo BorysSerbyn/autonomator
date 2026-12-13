@@ -1,6 +1,7 @@
 package engine
 
 import (
+	"cmp"
 	"context"
 	"fmt"
 	"path/filepath"
@@ -146,6 +147,12 @@ func (x *Hook) worded(v *HookView, now time.Time) {
 			v.NextRunText = words.When(*v.NextRunAt, now)
 		}
 		v.Facts = []Fact{{Label: "Schedule", Text: v.ListText}, {Label: "Next run", Text: v.NextRunText}}
+		if x.Program() == nil {
+			v.ModelText = cmp.Or(v.AgentModel, v.Model)
+			if v.ModelText == "" {
+				v.ModelText, v.ModelDefault = backendDefault, true
+			}
+		}
 	}
 	wordRows(v.Dependencies, x.Name())
 	for i, ac := range v.Actions {
