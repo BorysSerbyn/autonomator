@@ -57,6 +57,9 @@ func newUsageCmd() *cobra.Command {
 func printPlan(w io.Writer, r usage.Report) {
 	fmt.Fprintf(w, "Claude plan usage (scheduled runs stop past %g%%):\n", r.LimitPercent)
 	tw := tabwriter.NewWriter(w, 0, 0, 2, ' ', 0)
+	if len(r.Windows) == 0 {
+		fmt.Fprint(tw, "  5h\tnot known\n  7d\tnot known\n")
+	}
 	for _, win := range r.Windows {
 		if win.UsedPercent == nil {
 			fmt.Fprintf(tw, "  %s\tnot known\n", win.Length)

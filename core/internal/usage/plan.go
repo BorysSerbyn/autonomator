@@ -174,6 +174,7 @@ func AssessPlan(p *Plan, limitPercent float64, now time.Time) Report {
 	case latest != nil:
 		r.Notes = append(r.Notes, "As of "+words.When(*latest, now)+".")
 	case p.Session == nil && p.Weekly == nil:
+		r.Windows = []Window{}
 		r.Notes = append(r.Notes, "Not read yet.")
 	}
 	if r.ReadError != "" {
