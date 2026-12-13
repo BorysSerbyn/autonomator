@@ -40,7 +40,9 @@ type Reason struct {
 
 type Row struct {
 	Name, Href string
+	Shown      string
 	Called     string
+	Label      string
 	When       string
 	Health     string
 	Summary    string
@@ -92,8 +94,8 @@ func oneLine(s string) string {
 	return strings.TrimSpace(s)
 }
 
-func rowHref(core, section, name string) string {
-	return "/cores/" + core + "/" + cmp.Or(section, "routines") + "/" + name
+func rowHref(core, name string) string {
+	return "/cores/" + core + "/automations/" + name
 }
 
 func view(c keeper.Core) Core {
@@ -141,20 +143,20 @@ func reason(core string, r wire.RunStatusReason) Reason {
 	case r.Action == "show-run" && r.Run != "":
 		v.Href = "/cores/" + core + "/runs/" + r.Run
 	case r.Action == "show-run" && r.Hook != "":
-		v.Href = rowHref(core, r.Section, r.Hook)
+		v.Href = rowHref(core, r.Hook)
 	}
 	return v
 }
 
-func rows(c keeper.Core, section string) []Row {
+func rows(c keeper.Core) []Row {
 	var list []Row
-	for _, r := range c.Routines {
-		if cmp.Or(r.Section, "routines") != section {
-			continue
-		}
-		row := Row{Name: r.Name, Href: rowHref(c.Name, section, r.Name), Called: capitalized(r.Called), When: r.When,
+	for _, r := range c.Hooks {
+		row := Row{Name: r.Name, Href: rowHref(c.Name, r.Name), Shown: r.SectionTitle, Called: capitalized(r.Called), When: r.When,
 			Health: cmp.Or(r.Health, "none"), Summary: cmp.Or(oneLine(r.Summary), healthWords[r.Health]), NextRunAt: r.NextRunAt,
 			LastRun: r.LastRun, Running: r.Running}
+		if len(r.Facts) > 0 {
+			row.Label = r.Facts[0].Label
+		}
 		if !r.Enabled && r.Summary != "" {
 			row.When = oneLine(r.Summary)
 		}
@@ -300,7 +302,7 @@ func (s *Server) core(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	render(w, http.StatusOK, "core", page{Title: c.Name, Back: &link{"/", "Cores"}, Core: view(c),
-		Sections: []section{{"Routines", rows(c, "routines")}, {"Hooks", rows(c, "hooks")}}})
+		Sections: []section{{"Automations", rows(c)}}})
 }
 
 const askTimeout = 20 * time.Second
@@ -324,25 +326,22 @@ func (s *Server) ask(r *http.Request, command string, args map[string]any, out a
 	return http.StatusBadGateway, err
 }
 
-func (s *Server) runs(section string) http.HandlerFunc {
+func (s *Server) runs() http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		c, ok := s.Cores.Core(r.PathValue("name"))
 		if !ok {
 			notFound(w, "core")
 			return
 		}
-		list, what, label := rows(c, section), "routine", "Schedule"
-		if section == "hooks" {
-			what, label = "hook", "Runs"
-		}
+		list := rows(c)
 		i := slices.IndexFunc(list, func(row Row) bool { return row.Name == r.PathValue("row") })
 		if i < 0 {
-			notFound(w, what)
+			notFound(w, "automation")
 			return
 		}
 		row := list[i]
 		p := page{Title: row.Name, Back: &link{"/cores/" + c.Name, c.Name}, Core: view(c), Row: row,
-			Facts: facts(label, row.When, "Next run", long(row.NextRunAt))}
+			Facts: facts(row.Label, row.When, "Next run", long(row.NextRunAt))}
 		var got wire.RunsPage
 		if _, err := s.ask(r, "runs", map[string]any{"routine": row.Name, "limit": 20}, &got); err != nil {
 			p.Error = err.Error()
@@ -360,13 +359,7 @@ func (s *Server) run(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	c, _ := s.Cores.Core(name)
-	back := rowHref(name, "routines", run.Hook)
-	for _, c := range c.Routines {
-		if c.Name == run.Hook {
-			back = rowHref(name, c.Section, run.Hook)
-		}
-	}
-	p := page{Title: run.Hook, Back: &link{back, run.Hook}, Core: view(c), Run: run,
+	p := page{Title: run.Hook, Back: &link{rowHref(name, run.Hook), run.Hook}, Core: view(c), Run: run,
 		Facts: facts("Scheduled", long(run.For), "Started", long(run.StartedAt), "Finished", long(run.FinishedAt), "Took", took(run.StartedAt, run.FinishedAt))}
 	if run.Result != nil {
 		p.Output = run.Result.Text

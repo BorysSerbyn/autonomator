@@ -24,7 +24,7 @@ type Core struct {
 	Problem  string          `json:"problem,omitempty"`
 	Hello    *wire.Hello     `json:"hello,omitempty"`
 	Status   *wire.RunStatus `json:"status,omitempty"`
-	Routines []wire.HookView `json:"routines,omitempty"`
+	Hooks    []wire.HookView `json:"routines,omitempty"`
 }
 
 type kept struct {
@@ -64,7 +64,7 @@ func Load(paths config.Paths, name string) Core {
 		_ = json.Unmarshal(b, &c)
 	}
 	if c.Hello == nil || c.Hello.Protocol != wire.Protocol {
-		c.Status, c.Routines = nil, nil
+		c.Status, c.Hooks = nil, nil
 	}
 	c.Name = name
 	return c
@@ -207,12 +207,12 @@ func (k *Keeper) refresh(ctx context.Context, kc *kept) {
 		return
 	}
 	var status *wire.RunStatus
-	var routines, hooks []wire.HookView
+	var hooks []wire.HookView
 	var err error
 	if needStatus {
 		err = c.Do(ctx, "status", nil, &status)
 	}
-	err = errors.Join(err, c.Do(ctx, "routines list", nil, &routines), c.Do(ctx, "hooks list", nil, &hooks))
+	err = errors.Join(err, c.Do(ctx, "automations list", nil, &hooks))
 	if ctx.Err() != nil {
 		return
 	}
@@ -226,7 +226,7 @@ func (k *Keeper) refresh(ctx context.Context, kc *kept) {
 		if status != nil {
 			core.Status, kc.needStatus = status, false
 		}
-		core.Routines = slices.Concat(routines, hooks)
+		core.Hooks = hooks
 	})
 }
 

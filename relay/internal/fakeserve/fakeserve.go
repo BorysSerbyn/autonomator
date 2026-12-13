@@ -33,11 +33,10 @@ func New() *Serve {
 	return &Serve{
 		Hello: *hello.Hello,
 		Answers: map[string]json.RawMessage{
-			"status":        statusOutput,
-			"routines list": Example("routines-list.json"),
-			"hooks list":    Example("hooks-list.json"),
-			"runs":          Example("runs.json"),
-			"runs show":     Example("runs-show.json"),
+			"status":           statusOutput,
+			"automations list": Example("automations-list.json"),
+			"runs":             Example("runs.json"),
+			"runs show":        Example("runs-show.json"),
 		},
 		Failures: map[string]string{},
 	}

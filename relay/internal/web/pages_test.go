@@ -56,7 +56,7 @@ func newCores(t *testing.T) *cores {
 	t.Cleanup(func() { cancel(); <-done })
 	c.until(t, func(list []Core) bool {
 		home, _ := s.Cores.Core("homelab")
-		return list[0].Health == "attention" && len(home.Routines) == 2 && list[1].Health == "offline" && list[2].Health == "incompatible"
+		return list[0].Health == "attention" && len(home.Hooks) == 2 && list[1].Health == "offline" && list[2].Health == "incompatible"
 	})
 	return c
 }
@@ -107,16 +107,14 @@ func TestPages(t *testing.T) {
 	c := newCores(t)
 	c.has(t, "/", 200, "homelab timesheet: 1 run to catch up", "nas Offline can't be reached: connection refused", "old Incompatible it runs Autonomator 6.1.0, on serve protocol 2")
 	c.has(t, "/cores/homelab", 200, "Linux · Autonomator 6.1.0", "Needs attention", "catch up or dismiss from a desktop app",
-		"Routines timesheet Prompt · Every hour success", "Hooks open-meet Program · When ...")
-	c.has(t, "/cores/homelab/routines/timesheet", 200, "Prompt on homelab", "Schedule Every hour",
+		"Automations timesheet Routine Prompt · Every hour success", "open-meet Hook Program · When ...")
+	c.has(t, "/cores/homelab/automations/timesheet", 200, "Routine · Prompt on homelab", "Schedule Every hour",
 		"1 run to catch up, Tue 8 Dec 13:00", "success manual", "41 s")
 	if last := c.serve.Asked()[len(c.serve.Asked())-1]; last.Command != "runs" || !reflect.DeepEqual(last.Args, map[string]any{"routine": "timesheet", "limit": 20.0}) {
 		t.Fatalf("%+v", last)
 	}
-	c.has(t, "/cores/homelab/hooks/open-meet", 200, "Program on homelab", "Runs When ...")
-	c.has(t, "/cores/homelab/routines/open-meet", http.StatusNotFound, "No such routine.")
-	c.has(t, "/cores/homelab/hooks/timesheet", http.StatusNotFound, "No such hook.")
-	c.has(t, "/cores/homelab/runs/timesheet/2026-12-08T090000.000000000", 200, "timesheet on homelab", "success", "manual", "Took 41 s", "Output Filed.")
+	c.has(t, "/cores/homelab/automations/open-meet", 200, "Hook · Program on homelab", "Runs When ...")
+	c.has(t, "/cores/homelab/runs/timesheet/2026-12-08T090000.000000000", 200, "timesheet on homelab", "success", "Trigger manual", "Took 41 s", "Output Filed.")
 	if last := c.serve.Asked()[len(c.serve.Asked())-1]; last.Command != "runs show" || last.Args["id"] != "timesheet/2026-12-08T090000.000000000" {
 		t.Fatalf("%+v", last)
 	}
@@ -126,7 +124,7 @@ func TestPages(t *testing.T) {
 	c.has(t, "/cores/homelab/runs/x/1", http.StatusBadGateway, "its folder can't be read")
 	c.has(t, "/cores/nas/runs/x/1", http.StatusServiceUnavailable, "can't be reached")
 	c.has(t, "/cores/pi", http.StatusNotFound, "No such core.")
-	c.has(t, "/cores/homelab/routines/nope", http.StatusNotFound, "No such routine.")
+	c.has(t, "/cores/homelab/automations/nope", http.StatusNotFound, "No such automation.")
 	c.has(t, "/cores/pi/runs/x/1", http.StatusNotFound, "no such core")
 
 	c.serve.Send(wire.Message{Type: "status", Status: &wire.RunStatus{Health: "error", Summary: "standup failed\nand more", Entries: []wire.RunStatusEntry{}}})
@@ -271,32 +269,32 @@ func TestAnOfflineCoreIsLastKnown(t *testing.T) {
 	if b := body(res); strings.Contains(page, "ssh -i") || strings.Contains(b, `class="dot attention"`) || strings.Contains(b, `class="dot ok"`) {
 		t.Fatalf("live-looking: %s", b)
 	}
-	c.has(t, "/cores/homelab/routines/timesheet", 200, "What follows is as last known, as of", "Health Last known")
-	if _, text := c.get(t, "/cores/homelab/routines/timesheet"); strings.Contains(text, "Next run") || strings.Contains(text, "to catch up") {
+	c.has(t, "/cores/homelab/automations/timesheet", 200, "What follows is as last known, as of", "Health Last known")
+	if _, text := c.get(t, "/cores/homelab/automations/timesheet"); strings.Contains(text, "Next run") || strings.Contains(text, "to catch up") {
 		t.Fatalf("%s", text)
 	}
-	if b := body(c.do("GET", "/cores/homelab/hooks/open-meet", "", c.cookie)); !strings.Contains(b, `aria-label="Last known"`) || strings.Contains(b, `aria-label="none"`) {
+	if b := body(c.do("GET", "/cores/homelab/automations/open-meet", "", c.cookie)); !strings.Contains(b, `aria-label="Last known"`) || strings.Contains(b, `aria-label="none"`) {
 		t.Fatalf("%s", b)
 	}
 }
 
 func TestAPausedRowLooksPaused(t *testing.T) {
-	core := keeper.Core{Name: "homelab", State: session.Connected, Routines: []wire.HookView{
-		{RunStatusEntry: wire.RunStatusEntry{Name: "standup", Section: "routines", Enabled: false, Health: "none", Summary: "Paused"},
+	routine := wire.RunStatusShown{Section: "routines", SectionTitle: "Routine", Icon: "routine"}
+	hook := wire.RunStatusShown{Section: "hooks", SectionTitle: "Hook", Icon: "hook"}
+	core := keeper.Core{Name: "homelab", State: session.Connected, Hooks: []wire.HookView{
+		{RunStatusEntry: wire.RunStatusEntry{Name: "standup", RunStatusShown: routine, Enabled: false, Health: "none", Summary: "Paused"},
 			Called: "prompt", When: "At 09:20, Monday through Friday"},
-		{RunStatusEntry: wire.RunStatusEntry{Name: "backup", Section: "routines", Enabled: true, Health: "ok", Summary: "Next: 02:00"},
+		{RunStatusEntry: wire.RunStatusEntry{Name: "backup", RunStatusShown: routine, Enabled: true, Health: "ok", Summary: "Next: 02:00"},
 			Called: "program", When: "At 02:00"},
-		{RunStatusEntry: wire.RunStatusEntry{Name: "open-meet", Section: "hooks", Enabled: false, Health: "none", Summary: "Paused"},
+		{RunStatusEntry: wire.RunStatusEntry{Name: "open-meet", RunStatusShown: hook, Enabled: false, Health: "none", Summary: "Paused"},
 			Called: "program", When: "When a meeting starts (from cal)"},
 	}}
-	routines, hooks := rows(core, "routines"), rows(core, "hooks")
-	if len(routines) != 2 || len(hooks) != 1 {
-		t.Fatalf("%+v %+v", routines, hooks)
+	list := rows(core)
+	if len(list) != 3 || list[0].When != "Paused" || list[1].When != "At 02:00" || list[2].When != "Paused" {
+		t.Fatalf("%+v", list)
 	}
-	if routines[0].When != "Paused" || routines[1].When != "At 02:00" || hooks[0].When != "Paused" {
-		t.Fatalf("%+v %+v", routines, hooks)
-	}
-	if routines[0].Href != "/cores/homelab/routines/standup" || hooks[0].Href != "/cores/homelab/hooks/open-meet" || hooks[0].Called != "Program" {
-		t.Fatalf("%+v %+v", routines, hooks)
+	if list[0].Href != "/cores/homelab/automations/standup" || list[2].Href != "/cores/homelab/automations/open-meet" ||
+		list[2].Called != "Program" || list[0].Shown != "Routine" || list[2].Shown != "Hook" {
+		t.Fatalf("%+v", list)
 	}
 }

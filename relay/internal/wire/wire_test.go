@@ -12,12 +12,12 @@ import (
 
 func TestTypesMatchTheContracts(t *testing.T) {
 	for schema, v := range map[string]any{
-		"serve-message.schema.json":     Message{},
-		"serve-request.schema.json":     Request{},
-		"cli/status.schema.json":        RunStatus{},
-		"cli/routines-list.schema.json": []HookView{},
-		"cli/runs.schema.json":          RunsPage{},
-		"cli/runs-show.schema.json":     RunRecord{},
+		"serve-message.schema.json":        Message{},
+		"serve-request.schema.json":        Request{},
+		"cli/status.schema.json":           RunStatus{},
+		"cli/automations-list.schema.json": []HookView{},
+		"cli/runs.schema.json":             RunsPage{},
+		"cli/runs-show.schema.json":        RunRecord{},
 	} {
 		node := contracttest.Load(t, filepath.Join("..", "..", "..", "contracts", schema))
 		contracttest.Fields(t, schema, reflect.TypeOf(v), node, node)
@@ -37,20 +37,20 @@ func example(t *testing.T, name string, v any) {
 
 func TestTheExamplesRead(t *testing.T) {
 	var hello, status Message
-	var routines, hooks []HookView
+	var list []HookView
 	var runs RunsPage
 	var run RunRecord
 	example(t, "hello.message.json", &hello)
 	example(t, "status.message.json", &status)
-	example(t, "routines-list.json", &routines)
-	example(t, "hooks-list.json", &hooks)
+	example(t, "automations-list.json", &list)
 	example(t, "runs.json", &runs)
 	example(t, "runs-show.json", &run)
 	if hello.Hello == nil || !hello.Hello.ReadOnly || hello.Hello.Protocol != Protocol || status.Status == nil ||
 		status.Status.Health != "attention" || status.Status.Entries[0].Gaps != 1 || !status.Status.Reasons[0].Gaps ||
-		routines[0].When != "Every hour" || routines[0].Section != "routines" || hooks[0].On == nil || hooks[0].On.Stream != "cal" || hooks[0].Section != "hooks" || runs.Runs[0].Outcome != "success" ||
+		len(list) < 2 || list[0].When != "Every hour" || list[0].SectionTitle == "" || list[len(list)-1].On == nil ||
+		list[len(list)-1].On.Stream != "cal" || list[0].SectionTitle == list[len(list)-1].SectionTitle || runs.Runs[0].Outcome != "success" ||
 		run.Result == nil || run.Result.Text == "" {
-		t.Fatalf("%+v %+v %+v %+v %+v %+v", hello, status, routines, hooks, runs, run)
+		t.Fatalf("%+v %+v %+v %+v %+v", hello, status, list, runs, run)
 	}
 }
 

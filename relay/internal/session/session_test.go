@@ -29,7 +29,7 @@ func TestASessionAsksAndHears(t *testing.T) {
 		t.Fatalf("%+v", c.Hello)
 	}
 	var rows []wire.HookView
-	if err := c.Do(context.Background(), "routines list", nil, &rows); err != nil || rows[0].When != "Every hour" {
+	if err := c.Do(context.Background(), "automations list", nil, &rows); err != nil || rows[0].When != "Every hour" {
 		t.Fatalf("%+v %v", rows, err)
 	}
 	serve.Set(func(s *fakeserve.Serve) { s.Failures["runs"] = "no such routine" })
