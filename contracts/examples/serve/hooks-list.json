@@ -128,8 +128,10 @@
           "listText": "Heard by open-meet",
           "hooksTitle": "Hooks listening",
           "hooksText": "1 hook",
-          "trustNote": "Turning on a hook that listens to it trusts it too; Turn On trusts it alone."
-        }
+          "trustNote": "Turning on a hook that listens to it trusts it too; Turn On trusts it alone.",
+          "readOnlyNote": "Read-only: the app's copy. Update it from a terminal (`autono streams update cal --from <folder>/stream.yaml`)."
+        },
+        "title": "Its stream, cal"
       }
     ],
     "when": "When ...",
@@ -139,6 +141,22 @@
     "about": "It runs when a meeting.started event (from cal).",
     "fileTitle": "Program file",
     "fireNote": "A program hook needs trusting even for a dry run.",
-    "accessTitle": "What it runs"
+    "accessTitle": "What it runs",
+    "sectionTitle": "Hook",
+    "noun": "hook",
+    "icon": "hook",
+    "target": {
+      "action": "show-run",
+      "routine": "open-meet",
+      "section": "hooks",
+      "review": true,
+      "command": [
+        "automations",
+        "trust",
+        "open-meet",
+        "--resume"
+      ]
+    },
+    "readOnlyNote": "Read-only: the app's copy. Update it from a terminal (`autono automations update open-meet --from <file>`)."
   }
 ]

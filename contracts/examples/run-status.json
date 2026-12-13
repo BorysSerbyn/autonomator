@@ -15,7 +15,22 @@
         "outcome": "success",
         "health": "ok"
       },
-      "section": "routines"
+      "section": "routines",
+      "sectionTitle": "Routine",
+      "noun": "routine",
+      "icon": "routine",
+      "target": {
+        "action": "show-run",
+        "routine": "weekly-report",
+        "section": "routines",
+        "review": true,
+        "command": [
+          "automations",
+          "trust",
+          "weekly-report",
+          "--resume"
+        ]
+      }
     },
     {
       "name": "standup",
@@ -26,7 +41,22 @@
         "reason": "tracker: token expired",
         "health": "error"
       },
-      "section": "routines"
+      "section": "routines",
+      "sectionTitle": "Routine",
+      "noun": "routine",
+      "icon": "routine",
+      "target": {
+        "action": "show-run",
+        "routine": "standup",
+        "section": "routines",
+        "review": true,
+        "command": [
+          "automations",
+          "trust",
+          "standup",
+          "--resume"
+        ]
+      }
     }
   ],
   "reasons": [

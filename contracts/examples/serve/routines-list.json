@@ -149,6 +149,22 @@
     "about": "Runs: Every hour.",
     "fileTitle": "Routine file",
     "accessTitle": "What it can reach",
-    "nextRunText": "None"
+    "nextRunText": "None",
+    "sectionTitle": "Routine",
+    "noun": "routine",
+    "icon": "routine",
+    "target": {
+      "action": "show-run",
+      "routine": "timesheet",
+      "section": "routines",
+      "review": true,
+      "command": [
+        "automations",
+        "trust",
+        "timesheet",
+        "--resume"
+      ]
+    },
+    "readOnlyNote": "Read-only: the app's copy. Update it from a terminal (`autono automations update timesheet --from <file>`)."
   }
 ]

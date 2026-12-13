@@ -27,7 +27,22 @@
         },
         "health": "attention",
         "summary": "1 run to catch up, Tue 8 Dec 13:00",
-        "section": "routines"
+        "section": "routines",
+        "sectionTitle": "Routine",
+        "noun": "routine",
+        "icon": "routine",
+        "target": {
+          "action": "show-run",
+          "routine": "timesheet",
+          "section": "routines",
+          "review": true,
+          "command": [
+            "automations",
+            "trust",
+            "timesheet",
+            "--resume"
+          ]
+        }
       }
     ],
     "reasons": [
