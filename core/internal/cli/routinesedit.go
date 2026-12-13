@@ -119,10 +119,9 @@ func newClockCreateCmd(g group) *cobra.Command {
 	cmd := g.adapt(&cobra.Command{
 		Use:   "create <" + vocabulary.ClockNoun + ">",
 		Short: "Add a prompt " + vocabulary.ClockNoun + " from its text, validated first; it starts paused and untrusted",
-		Long: "Adds an LLM prompt (a Dotprompt file: --from <file>.prompt, or its text as --source or on stdin) as the " +
-			vocabulary.ClockNoun + "'s " + vocabulary.ClockNoun + ".prompt in its folder, after validating it like any " + vocabulary.ClockNoun + ", never over an existing one. It " +
-			"runs on its schedule (autonomator.schedule) or by hand; one on a stream's events is yours to add, from its " +
-			"file in a terminal (`" + vocabulary.ClockNouns + " add`), as is a program. It starts paused and untrusted: try it with `run " +
+		Long: "Adds an LLM prompt (a Dotprompt file: --from <file>.prompt, or its text as --source or on stdin) as one file in " +
+			"its prompts folder, after validating it like any " + vocabulary.ClockNoun + ", never over an existing one; --from <file>.yaml adds a " +
+			"program instead, copied with the executable beside it. Its file says what sets it off. It starts paused and untrusted: try it with `run " +
 			"<" + vocabulary.ClockNoun + "> --dry-run`, then turn it on with `" + vocabulary.ClockNouns + " trust <" + vocabulary.ClockNoun + "> --resume`. How to write one: `" +
 			product.Command + " guide " + vocabulary.ClockNouns + "`.",
 		Example: "  " + product.Command + " " + vocabulary.ClockNouns + " create standup --from ./standup.prompt",
@@ -163,7 +162,7 @@ func newClockAddCmd(g group) *cobra.Command {
 		Short: "Add a " + vocabulary.ClockNoun + " from its file: a prompt, or a program's " + vocabulary.ClockNoun + ".yaml beside its executable; it starts paused and untrusted",
 		Long: "--from is the " + vocabulary.ClockNoun + "'s file: a Dotprompt file (a prompt), or a " + vocabulary.ClockNoun + ".yaml naming the executable beside it " +
 			"(a program), which is copied with it into the " + vocabulary.ClockNoun + "'s folder; that copy is what runs, only once trusted, dry " +
-			"runs included. Its file says what sets it off: a schedule, nothing (by hand), or a stream's events (on). It's " +
+			"runs included. Its file says what sets it off. It's " +
 			"added paused and untrusted: review and turn it on with `" + product.Command + " " + vocabulary.ClockNouns + " trust <" + vocabulary.ClockNoun + "> " +
 			"--resume` (which trusts what it depends on too). Only you add one this way, from a terminal. How to write one: `" +
 			product.Command + " guide " + vocabulary.ClockNouns + "`.",
