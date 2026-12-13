@@ -76,7 +76,7 @@ func TestRemoteReasons(t *testing.T) {
 
 func TestOwnStatusIsThisCoresAlone(t *testing.T) {
 	s := setRemotes(t, withLocal(t, HealthNone), up("homelab", HealthOK))
-	if own := s.Own(t0); s.Health != HealthOK || own.Health != HealthNone || own.Summary != "No routines enabled" {
+	if own := s.Own(t0); s.Health != HealthOK || own.Health != HealthNone || own.Summary != "Nothing enabled" {
 		t.Errorf("nothing on here, a remote ok: %s; own %s %q", s.Health, own.Health, own.Summary)
 	}
 	s = setRemotes(t, withLocal(t, HealthAttention), up("homelab", HealthAttention, Reason{Target: Target{Action: "show-notifications"}, Health: HealthAttention, Text: "Needs acknowledgement"}))

@@ -15,7 +15,6 @@ import (
 	"sync"
 	"time"
 
-	"github.com/BorysSerbyn/autonomator/core/internal/edge"
 
 	"github.com/BorysSerbyn/autonomator/core/internal/atomicfile"
 	"github.com/BorysSerbyn/autonomator/core/internal/llm"
@@ -59,7 +58,7 @@ func (e *Entry) Summary() Summary {
 
 func Reserve(dir, hook string, started time.Time) (string, error) {
 	if !plainName(hook) {
-		return "", fmt.Errorf("no "+edge.Noun+" is named %q", hook)
+		return "", fmt.Errorf("%q isn't a valid name", hook)
 	}
 	if err := os.MkdirAll(filepath.Join(dir, hook), 0o700); err != nil {
 		return "", err
@@ -101,7 +100,7 @@ func List(dir string, f Filter) ([]Summary, error) {
 	pattern := filepath.Join(dir, "*", "*.json")
 	if f.Hook != "" {
 		if !plainName(f.Hook) {
-			return nil, fmt.Errorf("no "+edge.Noun+" is named %q", f.Hook)
+			return nil, fmt.Errorf("%q isn't a valid name", f.Hook)
 		}
 		pattern = filepath.Join(dir, f.Hook, "*.json")
 	}
@@ -177,7 +176,7 @@ var ErrNotFound = errors.New("no such run")
 func Get(dir, id string) (*Entry, error) {
 	hook, started, ok := strings.Cut(id, "/")
 	if !ok || !plainName(hook) || !plainName(started) {
-		return nil, fmt.Errorf("run id %q: want <"+edge.ClockNoun+">/<started>, e.g. standup/2026-11-19T092022", id)
+		return nil, fmt.Errorf("run id %q: want <name>/<started>, e.g. standup/2026-11-19T092022", id)
 	}
 	e, err := read(filepath.Join(dir, hook, started+".json"))
 	if errors.Is(err, fs.ErrNotExist) || errors.Is(err, errReserved) {
@@ -282,7 +281,7 @@ func readBrief(path string, b []byte) (Brief, error) {
 
 func Scan(dir, hook string, since time.Time, visit func(Brief)) error {
 	if !plainName(hook) {
-		return fmt.Errorf("no "+edge.Noun+" is named %q", hook)
+		return fmt.Errorf("%q isn't a valid name", hook)
 	}
 	paths, err := filepath.Glob(filepath.Join(dir, hook, "*.json"))
 	if err != nil {

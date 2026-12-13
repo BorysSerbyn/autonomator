@@ -14,8 +14,6 @@ import (
 	"sync"
 	"time"
 
-	"github.com/BorysSerbyn/autonomator/core/internal/edge"
-
 	"github.com/firebase/genkit/go/genkit"
 	"github.com/google/jsonschema-go/jsonschema"
 	sdk "github.com/modelcontextprotocol/go-sdk/mcp"
@@ -417,7 +415,7 @@ func effort(e string) string {
 
 func CheckOutput(schema map[string]any, v any) error {
 	if v == nil {
-		return errors.New("the " + edge.ClockNoun + " declares an output schema, but the result came back without one")
+		return errors.New("the prompt declares an output schema, but the result came back without one")
 	}
 	b, err := json.Marshal(schema)
 	if err != nil {
@@ -439,7 +437,7 @@ func CheckOutput(schema map[string]any, v any) error {
 		return err
 	}
 	if err := resolved.Validate(instance); err != nil {
-		return fmt.Errorf("the result doesn't match the "+edge.ClockNoun+"'s output schema: %w", err)
+		return fmt.Errorf("the result doesn't match the prompt's output schema: %w", err)
 	}
 	return nil
 }

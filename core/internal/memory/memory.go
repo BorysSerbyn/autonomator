@@ -12,7 +12,6 @@ import (
 	"slices"
 	"strings"
 
-	"github.com/BorysSerbyn/autonomator/core/internal/edge"
 
 	"github.com/BorysSerbyn/autonomator/core/internal/atomicfile"
 	"github.com/BorysSerbyn/autonomator/core/internal/product"
@@ -87,9 +86,19 @@ func (s Store) Scopes() ([]string, error) {
 	return out, nil
 }
 
+type Words struct {
+	Every string
+	One   string
+	Flag  string
+}
+
+var words = Words{Every: "every one", One: "one", Flag: "--for"}
+
+func UseWords(w Words) { words = w }
+
 func ScopeName(scope string) string {
 	if scope == Global {
-		return "every " + edge.ClockNoun
+		return words.Every
 	}
 	return scope
 }
@@ -98,7 +107,7 @@ func hookArg(scope string) string {
 	if scope == Global {
 		return ""
 	}
-	return " --" + edge.ClockNoun + " " + scope
+	return " " + words.Flag + " " + scope
 }
 
 func (s Store) AddWithin(scope, text string, limit int) (Memory, error) {
@@ -232,9 +241,9 @@ func (s Store) rewrite(scope, path string, fn func([]Memory) ([]Memory, error)) 
 func header(path, scope string) (string, error) {
 	raw, err := os.ReadFile(path)
 	if errors.Is(err, fs.ErrNotExist) {
-		who := "every " + edge.ClockNoun
+		who := words.Every
 		if scope != Global {
-			who = "the " + scope + " " + edge.ClockNoun
+			who = "the " + scope + " " + words.One
 		}
 		return "# Memories for " + who + "\n\nOne per line starting with \"- \". Edit here or with `" + product.Command + " memory`.\n\n", nil
 	}

@@ -1,11 +1,18 @@
 package wire
 
 import (
+	"github.com/BorysSerbyn/autonomator/core/internal/edge"
 	"github.com/BorysSerbyn/autonomator/core/internal/edge/store"
 	"github.com/BorysSerbyn/autonomator/core/internal/engine"
+	"github.com/BorysSerbyn/autonomator/core/internal/memory"
+	"github.com/BorysSerbyn/autonomator/core/internal/notifications"
 )
 
-func Connect() { engine.UseFiles(HookFiles(), StreamFiles(), AppFiles(), PluginFiles()) }
+func Connect() {
+	engine.UseFiles(HookFiles(), StreamFiles(), AppFiles(), PluginFiles())
+	memory.UseWords(memory.Words{Every: "every " + edge.ClockNoun, One: edge.ClockNoun, Flag: "--" + edge.ClockNoun})
+	notifications.IconOf = edge.Icon
+}
 
 func HookFiles() engine.HookFiles {
 	return engine.HookFiles{Parse: store.Parse, Partials: store.Partials, ProgramFile: store.ProgramFile, ProgramFileIn: store.ProgramFileIn,

@@ -14,7 +14,6 @@ import (
 	"strings"
 	"time"
 
-	"github.com/BorysSerbyn/autonomator/core/internal/edge"
 
 	"github.com/BorysSerbyn/autonomator/core/internal/names"
 
@@ -106,7 +105,7 @@ func loadFolder(root, dir string, forms []Form) (Template, error) {
 			continue
 		}
 		if t.DescFile != "" {
-			return Template{}, fmt.Errorf("it has both %s and %s: a template is one "+edge.ClockNoun+", "+edge.EventNoun+", stream or app", t.DescFile, e.Name())
+			return Template{}, fmt.Errorf("it has both %s and %s: a template is one prompt, program, stream or app", t.DescFile, e.Name())
 		}
 		t.DescFile, t.Form, t.Kind = e.Name(), forms[i], forms[i].Noun()
 	}

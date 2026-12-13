@@ -6,8 +6,6 @@ import (
 	"slices"
 	"strings"
 
-	"github.com/BorysSerbyn/autonomator/core/internal/edge"
-
 	sdk "github.com/modelcontextprotocol/go-sdk/mcp"
 )
 
@@ -36,7 +34,7 @@ func (c Contract) outcomes() []string {
 
 func (c Contract) Instructions() string {
 	if !c.Declared() {
-		return "When you're finished, call " + OutcomeTool + ` once: "done" if you did what the ` + edge.ClockNoun + ` asks, ` +
+		return "When you're finished, call " + OutcomeTool + ` once: "done" if you did what the prompt asks, ` +
 			`"failed" if you couldn't (a tool refused or errored, or its results look wrong or incomplete). Give the reason.`
 	}
 	var b strings.Builder
@@ -74,7 +72,7 @@ func outcomeTool(res *Result, c Contract) Tool {
 	}
 	return Tool{
 		Name:        OutcomeTool,
-		Description: "Report how this " + edge.ClockNoun + " run went. Call once, at the end.",
+		Description: "Report how this run went. Call once, at the end.",
 		InputSchema: map[string]any{"type": "object", "properties": props, "required": []string{"outcome", "reason"}},
 		Annotations: &sdk.ToolAnnotations{ReadOnlyHint: true},
 		Call: func(_ context.Context, args map[string]any) (*sdk.CallToolResult, error) {
@@ -104,10 +102,10 @@ func refusal(res *Result, c Contract, r *reported) string {
 		}
 	case OutcomeNothingToDo:
 		if len(c.NothingToDo) == 0 {
-			return "this " + edge.ClockNoun + " declares no nothing-to-do cases: report done or failed"
+			return "this prompt declares no nothing-to-do cases: report done or failed"
 		}
 		if !slices.Contains(c.NothingToDo, r.kase) {
-			return fmt.Sprintf("nothing_to_do must give one of the "+edge.ClockNoun+"'s cases as case: %q. If none applies, report failed", c.NothingToDo)
+			return fmt.Sprintf("nothing_to_do must give one of the prompt's cases as case: %q. If none applies, report failed", c.NothingToDo)
 		}
 	case OutcomeFailed:
 	default:
@@ -144,16 +142,16 @@ func verdict(res *Result, c Contract) error {
 	}
 	switch {
 	case r == nil:
-		return &RunFailedError{Reason: "the " + edge.ClockNoun + " ended without reporting an outcome"}
+		return &RunFailedError{Reason: "the run ended without reporting an outcome"}
 	case r.outcome == OutcomeFailed:
-		return &RunFailedError{Reason: "the " + edge.ClockNoun + " reported it failed: " + r.reason}
+		return &RunFailedError{Reason: "the run reported it failed: " + r.reason}
 	case r.outcome == OutcomeNothingToDo && len(c.NothingToDo) == 0:
-		return &RunFailedError{Reason: "the " + edge.ClockNoun + " reported nothing to do, but declares no nothing-to-do cases: " + r.reason}
+		return &RunFailedError{Reason: "the run reported nothing to do, but the prompt declares no nothing-to-do cases: " + r.reason}
 	case r.outcome == OutcomeNothingToDo && !slices.Contains(c.NothingToDo, r.kase):
-		return &RunFailedError{Reason: "the " + edge.ClockNoun + " reported nothing to do without citing one of its cases: " + r.reason}
+		return &RunFailedError{Reason: "the run reported nothing to do without citing one of its cases: " + r.reason}
 	case r.outcome == OutcomeDone:
 		if missing := res.missingWrites(c.Writes); len(missing) > 0 {
-			return &RunFailedError{Reason: fmt.Sprintf("the "+edge.ClockNoun+" reported done, but %s never succeeded (its outcome contract needs it): %s",
+			return &RunFailedError{Reason: fmt.Sprintf("the run reported done, but %s never succeeded (its outcome contract needs it): %s",
 				strings.Join(missing, " and "), r.reason)}
 		}
 	}
