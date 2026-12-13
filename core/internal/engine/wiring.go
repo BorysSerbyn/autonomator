@@ -7,9 +7,9 @@ import (
 func init() {
 	Streams = &streamStore{place{name: "streams", noun: "stream", descFiles: streamFiles, dir: Layout.Streams, required: true}}
 	Apps = &appStore{place{name: "apps", noun: "app", descFiles: appFiles, dir: Layout.Apps}}
-	stores = []Store{Routines, Hooks, Streams, Apps}
-	installedStores = []Store{Routines, Hooks, Streams}
-	promptStore = Routines
+	stores = []Store{Clocked, Hooks, Streams, Apps}
+	installedStores = []Store{Clocked, Hooks, Streams}
+	promptStore = Clocked
 	sectionOf = func(l Layout, name string) string { return storeNamed(l, name).section }
 	afterRuns = []afterRun{
 		syncGaps,

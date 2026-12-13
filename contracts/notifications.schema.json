@@ -17,7 +17,7 @@
             "system",
             "run"
           ],
-          "description": "Source is \"system\" (the app's own: a routine or stream that turned\nred, an update, setup) or \"run\" (what a routine asked for in its run:\na plugin's, such as notify_me's, or a program's through $PA_NOTIFY)."
+          "description": "Source is \"system\" (the app's own: something that turned red, an update, setup) or \"run\" (what was asked for in a run:\na plugin's, such as notify_me's, or a program's through $PA_NOTIFY)."
         },
         "title": {
           "type": "string"
@@ -37,7 +37,7 @@
             "show-remotes",
             "show-app"
           ],
-          "description": "Action is what choosing it shows, worked out by the core: open-url\n(open URL with the system's default handler), show-run (Routine's\nwindow, on Run if there's one, on its gaps with Gaps), show-stream\n(Stream's window), show-updates (the app's updates), show-setup\n(setup), show-notifications (the notifications waiting for me to\nacknowledge them), show-remotes (Remote, among the remotes) or show-app\n(the app). Frontends map it one to one."
+          "description": "Action is what choosing it shows, worked out by the core: open-url\n(open URL with the system's default handler), show-run (Hook's\nwindow, on Run if there's one, on its gaps with Gaps), show-stream\n(Stream's window), show-updates (the app's updates), show-setup\n(setup), show-notifications (the notifications waiting for me to\nacknowledge them), show-remotes (Remote, among the remotes) or show-app\n(the app). Frontends map it one to one."
         },
         "url": {
           "type": "string",
@@ -45,7 +45,7 @@
         },
         "routine": {
           "type": "string",
-          "description": "Routine and Run (a history ID, as `runs show` takes it) are what it's about."
+          "description": "Hook and Run (a history ID, as `runs show` takes it) are what it's about."
         },
         "section": {
           "type": "string",
@@ -53,7 +53,7 @@
             "routines",
             "hooks"
           ],
-          "description": "Section is where Routine is shown: among the routines or the hooks."
+          "description": "Section is the section Hook is shown in."
         },
         "run": {
           "type": "string"

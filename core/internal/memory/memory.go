@@ -12,6 +12,8 @@ import (
 	"slices"
 	"strings"
 
+	"github.com/BorysSerbyn/autonomator/core/internal/vocabulary"
+
 	"github.com/BorysSerbyn/autonomator/core/internal/atomicfile"
 	"github.com/BorysSerbyn/autonomator/core/internal/product"
 )
@@ -23,7 +25,7 @@ const globalFile = "_global.md"
 type Memory struct {
 	ID   string `json:"id"`
 	Text string `json:"text"`
-	Hook string `json:"routine,omitempty" desc:"Routine is the routine it's for; empty for every routine."`
+	Hook string `json:"routine,omitempty" desc:"Hook is the name of what it's for; empty for every one."`
 }
 
 type Store struct{ Dir string }
@@ -87,7 +89,7 @@ func (s Store) Scopes() ([]string, error) {
 
 func ScopeName(scope string) string {
 	if scope == Global {
-		return "every routine"
+		return "every " + vocabulary.ClockNoun
 	}
 	return scope
 }
@@ -96,7 +98,7 @@ func hookArg(scope string) string {
 	if scope == Global {
 		return ""
 	}
-	return " --routine " + scope
+	return " --" + vocabulary.ClockNoun + " " + scope
 }
 
 func (s Store) AddWithin(scope, text string, limit int) (Memory, error) {
@@ -230,9 +232,9 @@ func (s Store) rewrite(scope, path string, fn func([]Memory) ([]Memory, error)) 
 func header(path, scope string) (string, error) {
 	raw, err := os.ReadFile(path)
 	if errors.Is(err, fs.ErrNotExist) {
-		who := "every routine"
+		who := "every " + vocabulary.ClockNoun
 		if scope != Global {
-			who = "the " + scope + " routine"
+			who = "the " + scope + " " + vocabulary.ClockNoun
 		}
 		return "# Memories for " + who + "\n\nOne per line starting with \"- \". Edit here or with `" + product.Command + " memory`.\n\n", nil
 	}
@@ -248,12 +250,12 @@ func header(path, scope string) (string, error) {
 	return b.String(), nil
 }
 
-func (s Store) Render(routine string) (string, error) {
+func (s Store) Render(hook string) (string, error) {
 	global, err := s.List(Global)
 	if err != nil {
 		return "", err
 	}
-	own, err := s.List(routine)
+	own, err := s.List(hook)
 	if err != nil {
 		return "", err
 	}

@@ -6,13 +6,14 @@ import (
 	"github.com/spf13/cobra"
 
 	"github.com/BorysSerbyn/autonomator/core/internal/engine"
+	"github.com/BorysSerbyn/autonomator/core/internal/vocabulary"
 )
 
 type group struct{ store engine.Store }
 
 var (
-	routineGroup = group{engine.Routines}
-	hookGroup    = group{engine.Hooks}
+	clockGroup = group{engine.Clocked}
+	hookGroup  = group{engine.Hooks}
 )
 
 func (g group) name() string { return g.store.Name() }
@@ -26,15 +27,15 @@ func (g group) all(a *engine.App) ([]*engine.Hook, []engine.Broken, error) {
 	return a.RunnablesIn(g.store)
 }
 
-var routineWords = regexp.MustCompile(`\b([Rr])outine(s?)\b`)
+var clockWords = regexp.MustCompile(`\b(` + vocabulary.ClockTitle + `|` + vocabulary.ClockNoun + `)(s?)\b`)
 
 func (g group) say(text string) string {
 	if !g.hook() {
 		return text
 	}
-	return routineWords.ReplaceAllStringFunc(text, func(w string) string {
-		m := routineWords.FindStringSubmatch(w)
-		return map[string]string{"R": "H", "r": "h"}[m[1]] + "ook" + m[2]
+	return clockWords.ReplaceAllStringFunc(text, func(w string) string {
+		m := clockWords.FindStringSubmatch(w)
+		return map[string]string{vocabulary.ClockTitle: vocabulary.EventTitle, vocabulary.ClockNoun: vocabulary.EventNoun}[m[1]] + m[2]
 	})
 }
 

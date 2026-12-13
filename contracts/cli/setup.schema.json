@@ -129,7 +129,7 @@
         },
         "subject": {
           "type": "string",
-          "description": "Subject is the server or routine it's about (routine, sign-in,\nturn-on, app)."
+          "description": "Subject is the server or what runs that it's about (when it's about\none)."
         },
         "section": {
           "type": "string",
@@ -137,7 +137,7 @@
             "routines",
             "hooks"
           ],
-          "description": "Section is where Subject is shown when it's a routine or a hook\n(routine, turn-on): among the routines or the hooks."
+          "description": "Section is the section Subject is shown in, when it's something that\nruns."
         },
         "title": {
           "type": "string",
@@ -148,7 +148,7 @@
         },
         "optional": {
           "type": "boolean",
-          "description": "Optional steps don't keep setup from being done: installing templates,\nand resuming a trusted routine once another routine already runs on its\nschedule (a paused one may be paused on purpose)."
+          "description": "Optional steps don't keep setup from being done: installing templates,\nand resuming a trusted prompt or program once another already runs on\nits schedule (a paused one may be paused on purpose)."
         },
         "auto": {
           "type": "boolean",
@@ -193,7 +193,7 @@
         },
         "group": {
           "type": "string",
-          "description": "Group is the title of the group it's shown in (\"Templates\", \"Model\nbackend\", \"Routines\", \"What they need\", \"Turn on\"): SetupOutput.groups\nlists them in order, with their progress."
+          "description": "Group is the title of the group it's shown in (\"Templates\", \"Model\nbackend\", \"What they need\", \"Turn on\"): SetupOutput.groups\nlists them in order, with their progress."
         }
       },
       "additionalProperties": false,

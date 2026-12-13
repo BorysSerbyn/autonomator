@@ -134,14 +134,14 @@
             "$ref": "#/$defs/DependentRow"
           },
           "type": "array",
-          "description": "Dependents are the routines and streams that need it running, or hold\nit closed (off); it can't be deleted while one does."
+          "description": "Dependents are what runs that needs it running, or holds\nit closed (off); it can't be deleted while one does."
         },
         "heldBy": {
           "items": {
             "type": "string"
           },
           "type": "array",
-          "description": "HeldBy are the runs holding it closed now, by routine: it isn't opened until they're done."
+          "description": "HeldBy are the runs holding it closed now, by name: it isn't opened until they're done."
         },
         "reopenFailed": {
           "type": "string",
@@ -315,7 +315,7 @@
             "$ref": "#/$defs/DependentRow"
           },
           "type": "array",
-          "description": "Dependents are the routines and streams that need it."
+          "description": "Dependents are what runs that needs it."
         }
       },
       "additionalProperties": false,
@@ -382,14 +382,14 @@
             "$ref": "#/$defs/DependencyRow"
           },
           "type": "array",
-          "description": "Dependencies are what it depends on whatever tools a routine uses: the\npermissions the OS must allow it, the apps it needs running or held\nclosed, its sign-in and the plugins it uses. An app or permission only\nsome of its tools need is the routine's own, listed by a routine allowed\none of them."
+          "description": "Dependencies are what it depends on whatever tools a prompt uses: the\npermissions the OS must allow it, the apps it needs running or held\nclosed, its sign-in and the plugins it uses. An app or permission only\nsome of its tools need is the prompt's own, listed by a prompt allowed\none of them."
         },
         "dependents": {
           "items": {
             "$ref": "#/$defs/DependentRow"
           },
           "type": "array",
-          "description": "Dependents are the routines and streams that depend on it."
+          "description": "Dependents are what runs that depends on it."
         }
       },
       "additionalProperties": false,
@@ -492,7 +492,7 @@
             "$ref": "#/$defs/DependentRow"
           },
           "type": "array",
-          "description": "Dependents are the routines and streams that need it."
+          "description": "Dependents are what runs that needs it."
         }
       },
       "additionalProperties": false,
@@ -508,7 +508,7 @@
       "properties": {
         "hooksText": {
           "type": "string",
-          "description": "HooksText says what acts on it (\"Heard by a, b\", \"No hook acts on it\")."
+          "description": "HooksText says what acts on it (\"Heard by a, b\"), or that nothing does."
         },
         "type": {
           "type": "string"
@@ -522,7 +522,7 @@
             "type": "string"
           },
           "type": "array",
-          "description": "Hooks are the hooks that act on it: those listening for its type,\nand those listening for every type."
+          "description": "Hooks are what acts on it: what listens for its type,\nand what listens for every type."
         }
       },
       "additionalProperties": false,
@@ -614,7 +614,7 @@
             "$ref": "#/$defs/DependentRow"
           },
           "type": "array",
-          "description": "Dependents are the routines that listen to it; it runs while one of\nthem is on (and it's trusted and not paused)."
+          "description": "Dependents are what listens to it; it runs while one of\nthem is on (and it's trusted and not paused)."
         },
         "lastPollAt": {
           "type": "string",
@@ -657,22 +657,22 @@
             "$ref": "#/$defs/StreamEvent"
           },
           "type": "array",
-          "description": "Events are the events it declares it prints, in its file's order,\neach with its label and the routines that act on it. Absent when it\ndeclares none: it may print any type (Hint says so)."
+          "description": "Events are the events it declares it prints, in its file's order,\neach with its label and what acts on it. Absent when it\ndeclares none: it may print any type (Hint says so)."
         },
         "listText": {
           "type": "string",
-          "description": "ListText is what its row in a list says under its name (\"Heard by\nopen-meet\", \"No hook listens\")."
+          "description": "ListText is what its row in a list says under its name (\"Heard by\nopen-meet\", or that nothing listens)."
         },
         "hooksTitle": {
           "type": "string",
-          "description": "HooksTitle heads its listeners (\"Hooks listening\"); HooksText says how\nmany, or that none listens and so it doesn't run."
+          "description": "HooksTitle heads its listeners; HooksText says how\nmany, or that none listens and so it doesn't run."
         },
         "hooksText": {
           "type": "string"
         },
         "trustNote": {
           "type": "string",
-          "description": "TrustNote says what trusting it trusts, beside turning on a hook."
+          "description": "TrustNote says what trusting it trusts, beside turning on what listens."
         },
         "hint": {
           "type": "string",
@@ -729,7 +729,7 @@
       "properties": {
         "name": {
           "type": "string",
-          "description": "Name is the tool's; in a routine's allowlist, the allowlist's (the tool's, or server/tool)."
+          "description": "Name is the tool's; in a prompt's allowlist, the allowlist's (the tool's, or server/tool)."
         },
         "server": {
           "type": "string",
@@ -784,14 +784,14 @@
         "$ref": "#/$defs/DependencyRow"
       },
       "type": "array",
-      "description": "Dependencies are what it depends on whatever tools a routine uses: the\npermissions the OS must allow it, the apps it needs running or held\nclosed, its sign-in and the plugins it uses. An app or permission only\nsome of its tools need is the routine's own, listed by a routine allowed\none of them."
+      "description": "Dependencies are what it depends on whatever tools a prompt uses: the\npermissions the OS must allow it, the apps it needs running or held\nclosed, its sign-in and the plugins it uses. An app or permission only\nsome of its tools need is the prompt's own, listed by a prompt allowed\none of them."
     },
     "dependents": {
       "items": {
         "$ref": "#/$defs/DependentRow"
       },
       "type": "array",
-      "description": "Dependents are the routines and streams that depend on it."
+      "description": "Dependents are what runs that depends on it."
     },
     "signIn": {
       "type": "string",

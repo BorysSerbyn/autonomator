@@ -12,6 +12,8 @@ import (
 	"strings"
 	"time"
 
+	"github.com/BorysSerbyn/autonomator/core/internal/vocabulary"
+
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/problem"
 	"github.com/BorysSerbyn/autonomator/core/internal/llm"
 	"github.com/BorysSerbyn/autonomator/core/internal/mcp"
@@ -56,7 +58,7 @@ func (a *App) checkTools(ctx context.Context, l *promptAction) (warning string, 
 	case errors.As(err, &wrong):
 		return "", fmt.Errorf("%s: %w", r.Name, err)
 	case err != nil:
-		return fmt.Sprintf("%s's tools weren't checked (%v); `%s routines check %s` checks them once that's fixed",
+		return fmt.Sprintf("%s's tools weren't checked (%v); `%s "+vocabulary.ClockNouns+" check %s` checks them once that's fixed",
 			r.Name, err, product.Command, r.Name), nil
 	}
 	return "", nil
@@ -119,7 +121,7 @@ func (l *promptAction) configFrom(a *App, vals settings.Values) (LLMConfig, erro
 	}
 	for name := range r.Plugins {
 		if p, ok := a.Plugins.Find(name); !ok || !plugins.TakesHookSettings(p.Plugin) {
-			return c, fmt.Errorf("autonomator.plugins.%s: the %s plugin takes no settings from routines", name, name)
+			return c, fmt.Errorf("autonomator.plugins.%s: the %s plugin takes no settings from "+vocabulary.ClockNouns, name, name)
 		}
 	}
 	c.SaveSession = vals.String(key("session")) == "save"

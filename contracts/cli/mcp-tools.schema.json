@@ -6,7 +6,7 @@
       "properties": {
         "name": {
           "type": "string",
-          "description": "Name is the tool's; in a routine's allowlist, the allowlist's (the tool's, or server/tool)."
+          "description": "Name is the tool's; in a prompt's allowlist, the allowlist's (the tool's, or server/tool)."
         },
         "server": {
           "type": "string",

@@ -12,6 +12,8 @@ import (
 	"strings"
 	"time"
 
+	"github.com/BorysSerbyn/autonomator/core/internal/vocabulary"
+
 	"github.com/BorysSerbyn/autonomator/core/internal/atomicfile"
 	"github.com/BorysSerbyn/autonomator/core/internal/words"
 )
@@ -280,7 +282,7 @@ func (s *Status) Red(now time.Time) map[string]Reason {
 		case why.Stream != "":
 			red["stream:"+why.Stream] = why
 		case why.Hook != "":
-			red["routine:"+why.Hook] = why
+			red[vocabulary.ClockNoun+":"+why.Hook] = why
 		}
 	}
 	return red
@@ -312,7 +314,7 @@ func summary(h Health) string {
 	case HealthOK:
 		return "All good"
 	case HealthNone:
-		return "No routines enabled"
+		return "No " + vocabulary.ClockNouns + " enabled"
 	default:
 		return ""
 	}

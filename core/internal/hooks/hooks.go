@@ -8,6 +8,8 @@ import (
 	"path/filepath"
 	"strings"
 
+	"github.com/BorysSerbyn/autonomator/core/internal/vocabulary"
+
 	"github.com/BorysSerbyn/autonomator/core/internal/atomicfile"
 	"github.com/BorysSerbyn/autonomator/core/internal/names"
 
@@ -21,7 +23,7 @@ import (
 type On struct {
 	Stream string `yaml:"stream" json:"stream"`
 	Type   string `yaml:"type,omitempty" json:"type,omitempty"`
-	Label  string `yaml:"-" json:"label,omitempty" desc:"Label is what its type means, as its stream declares it (\"End key\npressed\"): set by the app from the stream, never written in a routine's\nfile. Absent when it has no type, or its stream declares none."`
+	Label  string `yaml:"-" json:"label,omitempty" desc:"Label is what its type means, as its stream declares it (\"End key\npressed\"): set by the app from the stream, never written in its\nfile. Absent when it has no type, or its stream declares none."`
 }
 
 func (o On) Matches(t string) bool { return o.Type == "" || o.Type == t }
@@ -112,7 +114,7 @@ func Parse(name, path, source string) (Hook, error) {
 		return Hook{}, fmt.Errorf("can't tell what %s is: give a .prompt file or a program's .yaml file", path)
 	}
 	base := filepath.Base(path)
-	if err := programs.CheckName("a routine", name, source); err != nil {
+	if err := programs.CheckName("a "+vocabulary.ClockNoun, name, source); err != nil {
 		return Hook{}, err
 	}
 	var f file
@@ -149,9 +151,9 @@ func (r Hook) checkTrigger(file, prefix string) error {
 	case r.On != nil && has("schedule"):
 		return fmt.Errorf("%s: %sschedule and %son: it runs on a schedule or on a stream's events, not both", file, prefix, prefix)
 	case r.On == nil && has("rate"):
-		return fmt.Errorf("%s: %srate is for a routine on events (%son)", file, prefix, prefix)
+		return fmt.Errorf("%s: %srate is for a "+vocabulary.ClockNoun+" on events (%son)", file, prefix, prefix)
 	case r.On == nil && r.Batch:
-		return fmt.Errorf("%s: %sbatch is for a routine on events (%son)", file, prefix, prefix)
+		return fmt.Errorf("%s: %sbatch is for a "+vocabulary.ClockNoun+" on events (%son)", file, prefix, prefix)
 	case r.On == nil && has("staleness") && !has("schedule"):
 		return fmt.Errorf("%s: %sstaleness needs %sschedule (or %son)", file, prefix, prefix, prefix)
 	case r.On != nil:
@@ -184,7 +186,7 @@ func parsePrompt(name, path, source string) (Hook, error) {
 		return Hook{}, errors.New(strings.TrimPrefix(err.Error(), prompts.Namespace+": "))
 	}
 	if r.On != nil && len(p.Params) > 0 {
-		return Hook{}, fmt.Errorf("%s.parameters: a routine on events has none: it gets its event", prompts.Namespace)
+		return Hook{}, fmt.Errorf("%s.parameters: a "+vocabulary.ClockNoun+" on events has none: it gets its event", prompts.Namespace)
 	}
 	return r, programs.CheckValues(path, r.Settings(""))
 }
@@ -255,9 +257,9 @@ func exists(path string) bool {
 func (s Store) Fits(h Hook) error {
 	switch {
 	case s.OnEvents && h.On == nil:
-		return fmt.Errorf("a %s runs on a stream's events: it needs on (one on a schedule, or by hand, is a routine)", s.Noun)
+		return fmt.Errorf("a %s runs on a stream's events: it needs on (one on a schedule, or by hand, is a "+vocabulary.ClockNoun+")", s.Noun)
 	case !s.OnEvents && h.On != nil:
-		return fmt.Errorf("a %s runs on a schedule, or by hand: one on a stream's events (on) is a hook", s.Noun)
+		return fmt.Errorf("a %s runs on a schedule, or by hand: one on a stream's events (on) is a "+vocabulary.EventNoun, s.Noun)
 	}
 	return nil
 }
@@ -378,8 +380,8 @@ func (s Store) Delete(name string) (string, error) {
 	return s.programs().Delete(name)
 }
 
-func Partials(routines string) (*prompts.Set, error) {
-	return prompts.Load(Store{Dir: routines}.Prompts())
+func Partials(hooks string) (*prompts.Set, error) {
+	return prompts.Load(Store{Dir: hooks}.Prompts())
 }
 
 func RequireOutcome(r Hook) error {

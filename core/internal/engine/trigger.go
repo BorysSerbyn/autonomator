@@ -5,6 +5,8 @@ import (
 	"strings"
 	"time"
 
+	"github.com/BorysSerbyn/autonomator/core/internal/vocabulary"
+
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/problem"
 	"github.com/BorysSerbyn/autonomator/core/internal/history"
 	"github.com/BorysSerbyn/autonomator/core/internal/hooks"
@@ -27,7 +29,7 @@ type trigger interface {
 	dependencies() Dependencies
 	stream() eventStream
 	events(occ occurrence.Actual) ([]occurrence.Observed, error)
-	recall(a *App, routine string, g runstatus.Gap) (occurrence.Actual, error)
+	recall(a *App, hook string, g runstatus.Gap) (occurrence.Actual, error)
 	standing(a *App, x *Hook, rd Readiness, now time.Time) standing
 	turnOn(a *App, x *Hook, rd Readiness) TurnOn
 	sample(a *App, name string, ev occurrence.Observed) (occurrence.Actual, error)
@@ -88,12 +90,12 @@ func (onSchedule) config(vals settings.Values, key func(string) string) (occurre
 
 func (onSchedule) events(occurrence.Actual) ([]occurrence.Observed, error) { return nil, nil }
 
-func (onSchedule) recall(_ *App, routine string, g runstatus.Gap) (occurrence.Actual, error) {
+func (onSchedule) recall(_ *App, hook string, g runstatus.Gap) (occurrence.Actual, error) {
 	origin := occurrence.CatchUp
 	if g.Origin == occurrence.Backfill {
 		origin = occurrence.Backfill
 	}
-	return occurrence.At(routine, origin, g.At.Local()), nil
+	return occurrence.At(hook, origin, g.At.Local()), nil
 }
 
 func (onSchedule) sample(_ *App, name string, _ occurrence.Observed) (occurrence.Actual, error) {
@@ -121,7 +123,7 @@ func (onSchedule) turnOn(_ *App, x *Hook, rd Readiness) TurnOn {
 	t := TurnOn{Resumes: paused, Resume: "run it on its schedule (" + when + ")", Resumed: "Resumed " + name + ": it runs on its schedule",
 		SetupStep: SetupStep{Step: StepTurnOn, Subject: name, Title: "Turn on " + name, Done: trusted && !paused}}
 	st := &t.SetupStep
-	st.does("turn-on", "routines", "trust", name, "--yes", "--resume")
+	st.does("turn-on", vocabulary.ClockNouns, "trust", name, "--yes", "--resume")
 	switch {
 	case !trusted:
 		st.Actions[0].Label, st.Actions[0].Review = reviewedTurnOnLabel, true
@@ -135,7 +137,7 @@ func (onSchedule) turnOn(_ *App, x *Hook, rd Readiness) TurnOn {
 			st.Status += ", so it can't run on its schedule (" + when + ")"
 		}
 		st.Ask += "?"
-		st.Commands = append([]string{product.Command + " routines trust " + name + " --check --json   # show me what it can reach before asking"}, st.Commands...)
+		st.Commands = append([]string{product.Command + " " + vocabulary.ClockNouns + " trust " + name + " --check --json   # show me what it can reach before asking"}, st.Commands...)
 	case paused:
 		st.Optional = true
 		st.Status = "Trusted, but paused: it doesn't run on its schedule (" + when + ")"
@@ -164,10 +166,10 @@ func (t *onEvents) try(a *App, name string) string {
 
 func (t *onEvents) actions(as *Actions, name string, run, dry bool) {
 	if run {
-		as.add("fire", "hooks", "fire", name)
+		as.add("fire", vocabulary.EventNouns, "fire", name)
 	}
 	if dry {
-		as.add("fire-dry-run", "hooks", "fire", name, "--dry-run")
+		as.add("fire-dry-run", vocabulary.EventNouns, "fire", name, "--dry-run")
 	}
 }
 
@@ -201,7 +203,7 @@ func (t *onEvents) events(occ occurrence.Actual) ([]occurrence.Observed, error) 
 	return evs, nil
 }
 
-func (t *onEvents) recall(a *App, routine string, g runstatus.Gap) (occurrence.Actual, error) {
+func (t *onEvents) recall(a *App, hook string, g runstatus.Gap) (occurrence.Actual, error) {
 	e, err := history.Get(a.Layout.History(), g.Run)
 	if err != nil {
 		return occurrence.Actual{}, err
@@ -209,14 +211,14 @@ func (t *onEvents) recall(a *App, routine string, g runstatus.Gap) (occurrence.A
 	if len(e.Events) == 0 {
 		return occurrence.Actual{}, fmt.Errorf("%s: its event wasn't kept", g.Occurrence)
 	}
-	return occurrence.Of(routine, occurrence.CatchUp, e.Events...), nil
+	return occurrence.Of(hook, occurrence.CatchUp, e.Events...), nil
 }
 
 func (t *onEvents) problems(a *App) (stopping, failing []problem.Problem) {
 	if err := a.CheckOn(t.on); err != nil {
 		found, _ := a.FindStream(t.on.Stream)
 		return []problem.Problem{{What: fmt.Sprintf("it listens for %s, which its stream %s doesn't print (it declares %s)", t.on.Type, t.on.Stream, declaredText(found)),
-			Fix: "edit on.type in its file to one of them and `" + product.Command + " hooks update " + t.name + " --from <file>`"}}, nil
+			Fix: "edit on.type in its file to one of them and `" + product.Command + " " + vocabulary.EventNouns + " update " + t.name + " --from <file>`"}}, nil
 	}
 	return t.stream().problems(a)
 }
@@ -256,8 +258,8 @@ func (t *onEvents) turnOn(a *App, x *Hook, rd Readiness) TurnOn {
 		}
 		out.SetupStep = SetupStep{Step: StepTurnOn, Subject: name, Title: "Turn on " + name, Status: words.Capitalize(strings.Join(why, "; ")),
 			Ask:      "Trust " + name + " (and what it depends on, if it isn't trusted) to run when its events come?",
-			Commands: []string{product.Command + " hooks trust " + name + " --check --json   # show me what it acts on and can reach before asking"}}
-		out.does("turn-on", "hooks", "trust", name, "--yes", "--resume")
+			Commands: []string{product.Command + " " + vocabulary.EventNouns + " trust " + name + " --check --json   # show me what it acts on and can reach before asking"}}
+		out.does("turn-on", vocabulary.EventNouns, "trust", name, "--yes", "--resume")
 		out.Actions[0].Label, out.Actions[0].Review = reviewedTurnOnLabel, true
 	}
 	return out

@@ -34,7 +34,7 @@ type TemplateUpdate struct {
 	Edited           string   `json:"edited" jsonschema:"enum=no,enum=yes,enum=unknown" desc:"Edited is whether my copy changed since it was installed: no, yes, or\nunknown (installed before installs were recorded, and not the\ntemplate's content then); overriding it replaces my edits."`
 	Skipped          bool     `json:"skipped,omitempty" desc:"Skipped is that I chose not to take this change (listed with --all)."`
 	Blocked          string   `json:"blocked,omitempty" desc:"Blocked says why it can't be overridden (\"\" when it can): installing\nthe template again is the way then."`
-	With             []string `json:"with,omitempty" desc:"With are installs overridden with it: the stream of a routine on\nevents whose template changed too."`
+	With             []string `json:"with,omitempty" desc:"With are installs overridden with it: the stream it listens to,\nwhose template changed too."`
 }
 
 type Overridden struct {
@@ -189,7 +189,7 @@ func (a *App) sameAsTemplate(t templates.Template, name, cur string) (bool, erro
 }
 
 func (a *App) sameButVersion(t templates.Template, name string) bool {
-	mine, err := os.ReadFile(routineWords.files(a.Layout).Path(name))
+	mine, err := os.ReadFile(clockWords.files(a.Layout).Path(name))
 	if err != nil {
 		return false
 	}
@@ -442,7 +442,7 @@ func (a *App) replaceFrom(ctx context.Context, name string, t templates.Template
 	if !t.Folder() {
 		src, err := os.ReadFile(t.Path)
 		if err == nil {
-			_, err = routineWords.files(a.Layout).Write(name, name+prompts.Ext, src, true)
+			_, err = clockWords.files(a.Layout).Write(name, name+prompts.Ext, src, true)
 		}
 		return err
 	}

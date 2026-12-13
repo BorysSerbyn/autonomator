@@ -37,7 +37,7 @@ func TestPromptsFromEarlierVersionsSpeakTheCurrentKeys(t *testing.T) {
 		"automator.on: {watcher: cal}\nautomator.outcome: {done: Done., nothingToDo: []}\n---\nautomator.servers and model: local/x are in the body.\n"
 	want := "---\nautonomator.schedule: \"0 9 * * *\"\nmodel: openai/qwen3:8b\nautonomator.backends: [api, codex]\n" +
 		"autonomator.on: {stream: cal}\nautonomator.outcome: {done: Done., nothingToDo: []}\n---\nautomator.servers and model: local/x are in the body.\n"
-	routine := filepath.Join(a.Layout.Routines(), "standup"+prompts.Ext)
+	routine := filepath.Join(a.Layout.Clocked(), "standup"+prompts.Ext)
 	hook := filepath.Join(a.Layout.Data(), "hooks", "triage", "hook.prompt")
 	for p, src := range map[string]string{routine: old, hook: old + "From {{event.watcher}}.\n"} {
 		writeFile(t, p, src)
@@ -47,7 +47,7 @@ func TestPromptsFromEarlierVersionsSpeakTheCurrentKeys(t *testing.T) {
 		t.Fatal(err)
 	}
 	a = a.asIfEarlier(t).asIfEarlier(t)
-	routine = filepath.Join(a.Layout.Routines(), "prompts", "standup.prompt")
+	routine = filepath.Join(a.Layout.Clocked(), "prompts", "standup.prompt")
 	hook = filepath.Join(a.Layout.Hooks(), "prompts", "triage.prompt")
 	for p, want := range map[string]string{routine: want, hook: want + "From {{event.stream}}.\n"} {
 		if got, _ := os.ReadFile(p); string(got) != want {

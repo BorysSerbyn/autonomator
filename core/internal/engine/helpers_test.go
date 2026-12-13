@@ -148,7 +148,7 @@ func storeAdd(a *App, name, path string, replace bool) (hooks.Hook, error) {
 }
 
 func promptPath(l Layout, name, src string) string {
-	s := Routines
+	s := Clocked
 	if strings.Contains(src, "autonomator.on:") {
 		s = Hooks
 	}

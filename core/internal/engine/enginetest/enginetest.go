@@ -117,7 +117,7 @@ func Fixture(t *testing.T, hooksByConcurrency map[string]string, gates map[strin
 	t.Helper()
 	cfg := filepath.Join(t.TempDir(), "config.yaml")
 	Set(t, cfg, "llm.backend", "claude-code")
-	dir := engine.LayoutOf(cfg).Routines()
+	dir := engine.LayoutOf(cfg).Clocked()
 	for name, conc := range hooksByConcurrency {
 		WritePrompt(t, dir, name, "---\nautonomator.outcome: {done: It went., nothingToDo: []}\nautonomator.concurrency: "+conc+"\n---\nGo. {{> memories}}\n")
 	}
@@ -189,7 +189,7 @@ func AddProgram(t *testing.T, a *engine.App, name, desc, body string, trusted bo
 	if err := os.WriteFile(filepath.Join(src, "prog"), []byte("#!/bin/sh\n"+body), 0o755); err != nil {
 		t.Fatal(err)
 	}
-	path := filepath.Join(src, engine.RoutineFile)
+	path := filepath.Join(src, engine.ClockProgramFile)
 	if err := os.WriteFile(path, []byte(desc), 0o600); err != nil {
 		t.Fatal(err)
 	}
@@ -321,5 +321,5 @@ func storeOf(t *testing.T, path string) interface {
 	if h.On != nil {
 		return engine.Hooks
 	}
-	return engine.Routines
+	return engine.Clocked
 }

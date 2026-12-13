@@ -67,7 +67,7 @@ type AppView struct {
 }
 
 type CatchUpOutput struct {
-	Routine string         `json:"routine"`
+	Hook    string         `json:"routine"`
 	DryRun  bool           `json:"dryRun,omitempty"`
 	Gaps    []RunStatusGap `json:"gaps"`
 	Left    int            `json:"left"`
@@ -119,7 +119,7 @@ type DependentRow struct {
 }
 
 type DismissOutput struct {
-	Routine   string         `json:"routine"`
+	Hook      string         `json:"routine"`
 	Dismissed []RunStatusGap `json:"dismissed"`
 	Gaps      int            `json:"gaps"`
 }
@@ -236,7 +236,7 @@ type HookView struct {
 type InstallOutput struct {
 	Template string              `json:"template"`
 	Kind     string              `json:"kind"`
-	Routine  string              `json:"routine"`
+	Hook     string              `json:"routine"`
 	Path     string              `json:"path"`
 	Also     []AddedWithTemplate `json:"also,omitempty"`
 }
@@ -352,7 +352,7 @@ type Parameter struct {
 type PathsOutput struct {
 	Config        string    `json:"config"`
 	Data          string    `json:"data"`
-	Routines      string    `json:"routines"`
+	Clocked       string    `json:"routines"`
 	Hooks         string    `json:"hooks"`
 	Streams       string    `json:"streams,omitempty"`
 	RunStatus     string    `json:"runStatus"`
@@ -730,9 +730,9 @@ type SkipOutput struct {
 }
 
 type StartOutput struct {
-	Routine string `json:"routine"`
-	DryRun  bool   `json:"dryRun"`
-	Log     string `json:"log"`
+	Hook   string `json:"routine"`
+	DryRun bool   `json:"dryRun"`
+	Log    string `json:"log"`
 }
 
 type StatusLineOutput struct {
@@ -741,7 +741,7 @@ type StatusLineOutput struct {
 }
 
 type StopOutput struct {
-	Routine string `json:"routine"`
+	Hook    string `json:"routine"`
 	Outcome string `json:"outcome"`
 	Reason  string `json:"reason,omitempty"`
 }

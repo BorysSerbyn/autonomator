@@ -10,6 +10,8 @@ import (
 	"strings"
 	"time"
 
+	"github.com/BorysSerbyn/autonomator/core/internal/vocabulary"
+
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/problem"
 	"github.com/BorysSerbyn/autonomator/core/internal/hooks"
 	"github.com/BorysSerbyn/autonomator/core/internal/llm"
@@ -116,18 +118,18 @@ type HookView struct {
 	Remote        string                `json:"remote,omitempty"`
 	RemoteState   runstatus.RemoteState `json:"remoteState,omitempty" jsonschema:"enum=connected,enum=unreachable,enum=incompatible"`
 	Called        string                `json:"called" desc:"Called is what its action is, in a word: prompt or program (for showing;\nwhat it can do is its actions)."`
-	Path          string                `json:"path" desc:"Path is its file in the app's folder: its routine.prompt, or a\nprogram's routine.yaml."`
+	Path          string                `json:"path" desc:"Path is its file in the app's folder: its prompt, or a program's\ndescription file."`
 	Description   string                `json:"description,omitempty" desc:"Description is what its file says it does."`
 	Source        string                `json:"source,omitempty" desc:"Source is its file as written (show)."`
 	On            *hooks.On             `json:"on,omitempty" desc:"On is what it acts on when it runs on events: a stream's events, of one\ntype (or every type), with the type's label as its stream declares it.\nAbsent for one on a schedule (or by hand)."`
-	ProblemsTitle string                `json:"problemsTitle" desc:"ProblemsTitle heads its problems (\"Can't schedule\" for a routine,\n\"Can't run\" for a hook)."`
+	ProblemsTitle string                `json:"problemsTitle" desc:"ProblemsTitle heads its problems (\"Can't schedule\" on a schedule,\n\"Can't run\" on events)."`
 	ListText      string                `json:"listText" desc:"ListText is what its row in a list says under its name: its schedule\n(\"No schedule\" without one), or its events."`
 	BatchText     string                `json:"batchText,omitempty" desc:"BatchText says, for a prompt on events, how its runs take events (\"One\nrun per event.\")."`
 	About         string                `json:"about" desc:"About says, in its turn-on review, what it is and when it runs (\"Posts\nmy standup. Runs: At 09:20, Monday through Friday.\")."`
 	AccessTitle   string                `json:"accessTitle" desc:"AccessTitle heads what trusting it approves (\"What it can reach\" for a\nprompt, \"What it runs\" for a program)."`
-	NextRunText   string                `json:"nextRunText,omitempty" desc:"NextRunText says its next run (\"None\" without one), for a routine."`
-	FileTitle     string                `json:"fileTitle" desc:"FileTitle heads its file's card (\"Routine file\", \"Prompt file\",\n\"Program file\")."`
-	FireNote      string                `json:"fireNote,omitempty" desc:"FireNote says, for a hook, what a dry run with a sample event needs."`
+	NextRunText   string                `json:"nextRunText,omitempty" desc:"NextRunText says its next run (\"None\" without one), on a schedule."`
+	FileTitle     string                `json:"fileTitle" desc:"FileTitle heads its file's card (\"Prompt file\", \"Program file\")."`
+	FireNote      string                `json:"fireNote,omitempty" desc:"FireNote says, on events, what a dry run with a sample event needs."`
 	When          string                `json:"when" desc:"When says what sets it off, in words: its schedule (\"At 09:20, Monday\nthrough Friday\"), \"By hand\", or its events (\"When End key pressed (from\nkeys)\")."`
 	EachRunText   string                `json:"eachRunText,omitempty" desc:"EachRunText says EachRun in words."`
 	RateText      string                `json:"rateText,omitempty" desc:"RateText says Rate in words."`
@@ -155,7 +157,7 @@ type HookView struct {
 	Untrusted     string                `json:"untrusted,omitempty"`
 	Changes       []string              `json:"changes,omitempty" desc:"Changes since it was last trusted, in a trust review."`
 	Resumed       bool                  `json:"resumed,omitempty" desc:"Resumed is true when trusting with --resume turned it on."`
-	Actions       Actions               "json:\"actions,omitempty\" desc:\"Actions are what can be done to it now, each with its command: turn-on\\nwhile turning it on has something to do (it, or what it depends on,\\nisn't trusted, or it's off: a routine paused with a schedule), its\\nreview first; pause or resume; run and dry-run (`run --detach`) on a\\nschedule, fire and fire-dry-run (`run`, given --event-json) on events;\\nsign-in for a program's secrets;\\ncatch-up and dismiss for gaps. A remote's are those its core takes\\nfrom here.\""
+	Actions       Actions               "json:\"actions,omitempty\" desc:\"Actions are what can be done to it now, each with its command: turn-on\\nwhile turning it on has something to do (it, or what it depends on,\\nisn't trusted, or it's off: paused with a schedule), its\\nreview first; pause or resume; run and dry-run (`run --detach`) on a\\nschedule, fire and fire-dry-run (`run`, given --event-json) on events;\\nsign-in for a program's secrets;\\ncatch-up and dismiss for gaps. A remote's are those its core takes\\nfrom here.\""
 	Program       *ProgramView          `json:"program,omitempty" desc:"Program is a program's own: what runs and with what (by checksum)."`
 	CheckedTools  []mcp.Tool            `json:"checkedTools,omitempty" desc:"CheckedTools are its allowlisted tools with the server offering each and\nwhether it's read-only, in a trust review (absent when its servers\ncouldn't be reached)."`
 	ToolsError    string                `json:"toolsError,omitempty" desc:"ToolsError says why its tools couldn't be checked (e.g. a server needs\na sign-in)."`
@@ -233,7 +235,7 @@ func (x *Hook) actions(v HookView, rd Readiness, turnOn bool) Actions {
 	as.add("logs", tree, "logs", name)
 	as.add("report", tree, "report", name)
 	if x.action.memories() {
-		as.add("memories", "memory", "list", "--routine", name)
+		as.add("memories", "memory", "list", "--"+vocabulary.ClockNoun, name)
 	}
 	if v.Program != nil && len(v.Program.Secrets) > 0 {
 		as.add("sign-in", "auth", "login", name)
@@ -283,7 +285,7 @@ type RunResult struct {
 	Line    string
 }
 
-func (a *App) Runnables() ([]*Hook, []Broken, error) { return a.RunnablesIn(Routines, Hooks) }
+func (a *App) Runnables() ([]*Hook, []Broken, error) { return a.RunnablesIn(Clocked, Hooks) }
 
 func (a *App) RunnablesIn(stores ...Store) ([]*Hook, []Broken, error) {
 	var out []*Hook
@@ -342,7 +344,7 @@ func (a *App) CheckOn(on hooks.On) error {
 	return fmt.Errorf("on.type %s isn't one of the events the stream %s prints: it declares %s", on.Type, on.Stream, declaredText(found))
 }
 
-var ErrFromAFile = errors.New("a program is added from its file's path, in a terminal (`" + product.Command + " routines add <name> --from <path>`)")
+var ErrFromAFile = errors.New("a program is added from its file's path, in a terminal (`" + product.Command + " " + vocabulary.ClockNouns + " add <name> --from <path>`)")
 
 func (a *App) CreatePrompt(ctx context.Context, s Store, name, file, source string, replace bool) (r hooks.Hook, warning string, err error) {
 	if replace {

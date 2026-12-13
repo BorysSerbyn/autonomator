@@ -18,7 +18,7 @@
             ]
           },
           "type": "array",
-          "description": "Days the routine runs, from Days (all seven: every day)."
+          "description": "Days it runs, from Days (all seven: every day)."
         },
         "at": {
           "type": "string",

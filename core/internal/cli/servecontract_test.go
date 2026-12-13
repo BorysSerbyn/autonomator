@@ -75,7 +75,7 @@ func serveContract(t *testing.T) (args, outputs map[string]*jsonschema.Resolved)
 func TestServeAnswersMatchContracts(t *testing.T) {
 	a := enginetest.Fixture(t, nil, nil)
 	src := "---\nautonomator.schedule: \"0 * * * *\"\nautonomator.each-run: stands-alone\n---\nhi"
-	enginetest.WritePrompt(t, a.Layout.Routines(), "timesheet", src)
+	enginetest.WritePrompt(t, a.Layout.Clocked(), "timesheet", src)
 	lastHoursGap(t, a, "timesheet")
 	enginetest.AddStream(t, a, "cal", "executable: ./watch\nmode: poll\n", "true\n", true)
 	enginetest.AddHook(t, a, "open-meet", "routine.yaml", "executable: ./act\nwrites: false\non: {stream: cal, type: meeting.started}\n", "cat\n", true)

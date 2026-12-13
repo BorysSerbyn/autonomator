@@ -1,0 +1,21 @@
+package vocabulary
+
+import "strings"
+
+const (
+	ClockNoun   = "routine"
+	ClockNouns  = ClockNoun + "s"
+	ClockTitle  = "Routine"
+	ClockTitles = ClockTitle + "s"
+	EventNoun   = "hook"
+	EventNouns  = EventNoun + "s"
+	EventTitle  = "Hook"
+	EventTitles = EventTitle + "s"
+)
+
+var placeholders = strings.NewReplacer(
+	"{ClockNoun}", ClockNoun, "{ClockNouns}", ClockNouns, "{ClockTitle}", ClockTitle, "{ClockTitles}", ClockTitles,
+	"{EventNoun}", EventNoun, "{EventNouns}", EventNouns, "{EventTitle}", EventTitle, "{EventTitles}", EventTitles,
+)
+
+func Fill(text string) string { return placeholders.Replace(text) }

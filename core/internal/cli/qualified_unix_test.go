@@ -182,15 +182,15 @@ func TestRemoteActions(t *testing.T) {
 	}
 	cliFails(t, cfg, "homelab:backup isn't running", "stop", "homelab:backup")
 	must(t, os.WriteFile(slow, nil, 0o600))
-	if started := cliJSON[StartOutput](t, cfg, "start", "homelab:backup"); started.Routine != "homelab:backup" {
+	if started := cliJSON[StartOutput](t, cfg, "start", "homelab:backup"); started.Hook != "homelab:backup" {
 		t.Fatalf("%+v", started)
 	}
 	enginetest.WaitOutcome(t, there, "backup", runstatus.OutcomeRunning)
-	if s := cliJSON[StopOutput](t, cfg, "stop", "homelab:backup"); s.Routine != "homelab:backup" || s.Outcome != runstatus.OutcomeStopped {
+	if s := cliJSON[StopOutput](t, cfg, "stop", "homelab:backup"); s.Hook != "homelab:backup" || s.Outcome != runstatus.OutcomeStopped {
 		t.Fatalf("%+v", s)
 	}
 	must(t, os.Remove(slow))
-	if s := cliJSON[StartOutput](t, cfg, "start", "homelab:backup"); s.Routine != "homelab:backup" {
+	if s := cliJSON[StartOutput](t, cfg, "start", "homelab:backup"); s.Hook != "homelab:backup" {
 		t.Fatalf("%+v", s)
 	}
 	enginetest.WaitOutcome(t, there, "backup", runstatus.OutcomeSuccess)

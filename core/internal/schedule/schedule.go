@@ -16,7 +16,7 @@ import (
 var Days = []string{"sun", "mon", "tue", "wed", "thu", "fri", "sat"}
 
 type Picker struct {
-	Days []string `json:"days" jsonschema:"enum=sun,enum=mon,enum=tue,enum=wed,enum=thu,enum=fri,enum=sat" desc:"Days the routine runs, from Days (all seven: every day)."`
+	Days []string `json:"days" jsonschema:"enum=sun,enum=mon,enum=tue,enum=wed,enum=thu,enum=fri,enum=sat" desc:"Days it runs, from Days (all seven: every day)."`
 	At   string   `json:"at" desc:"At is the time, HH:MM (24-hour)."`
 }
 

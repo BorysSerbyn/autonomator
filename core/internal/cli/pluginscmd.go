@@ -7,6 +7,8 @@ import (
 	"strings"
 	"text/tabwriter"
 
+	"github.com/BorysSerbyn/autonomator/core/internal/vocabulary"
+
 	"github.com/spf13/cobra"
 
 	"github.com/BorysSerbyn/autonomator/core/internal/engine"
@@ -17,7 +19,7 @@ import (
 )
 
 func newPluginsCmd() *cobra.Command {
-	cmd := &cobra.Command{Use: "plugins", Short: "Plugins (MCP servers) routines can use"}
+	cmd := &cobra.Command{Use: "plugins", Short: "Plugins (MCP servers) " + vocabulary.ClockNouns + " can use"}
 	list := &cobra.Command{
 		Use:         "list",
 		Annotations: readOnly(),
@@ -58,14 +60,14 @@ func newPluginsAddCmd() *cobra.Command {
 	var replace bool
 	cmd := &cobra.Command{
 		Use:   "add <name>",
-		Short: "Add an MCP server routines can use, after trying it (this starts the server)",
+		Short: "Add an MCP server " + vocabulary.ClockNouns + " can use, after trying it (this starts the server)",
 		Long: "Adds a remote (--url) or local (--command) MCP server under <name>, or installs a plugin folder " +
 			"(--dir: an MCP server with a plugin.yaml giving its command, args, env and description; the folder is " +
 			"copied into the app). First it tries the server: starts it, does the MCP handshake and checks its " +
 			"tools; if that fails nothing is added. This runs the server's code. A plugin folder's tools must all " +
 			"declare annotations (readOnlyHint). A server that needs credentials is tried as far as it can be; " +
 			"sign in with `auth login <name>`, then `plugins check <name>`. Secrets are referenced as {key} in " +
-			"--header/--env values (or the manifest's env), never given here. Routines use it by listing <name> " +
+			"--header/--env values (or the manifest's env), never given here. " + vocabulary.ClockTitles + " use it by listing <name> " +
 			"in autonomator.servers. With --account-of <plugin>, <name> is instead another account of that plugin (a " +
 			"built-in one or an added server): the same server under its own name, with credentials of its own " +
 			"(`auth login <name>`). How to add one, or write your own: `" + product.Command + " guide plugins`.",
@@ -205,15 +207,15 @@ func countSet(cmd *cobra.Command, names ...string) int {
 type PluginCheck struct {
 	engine.PluginView
 	OK      bool   `json:"ok"`
-	Problem string `json:"problem,omitempty" desc:"Problem is why routines couldn't use it (doesn't start, not signed in, bad tools)."`
+	Problem string `json:"problem,omitempty" desc:"Problem is why prompts couldn't use it (doesn't start, not signed in, bad tools)."`
 	plugins.Trial
 }
 
 func newPluginsCheckCmd() *cobra.Command {
 	cmd := &cobra.Command{
 		Use:   "check [<name>]",
-		Short: "Try plugins: start each server, check its tools, report what routines would get",
-		Long: "Connects to each plugin (or one) the way a routine would, lists its tools and checks them. " +
+		Short: "Try plugins: start each server, check its tools, report what " + vocabulary.ClockNouns + " would get",
+		Long: "Connects to each plugin (or one) the way a " + vocabulary.ClockNoun + " would, lists its tools and checks them. " +
 			"Plugins installed from a folder must declare annotations on every tool. Fails if any plugin " +
 			"doesn't start, isn't signed in, or has broken tools.",
 		Annotations: readOnly(),

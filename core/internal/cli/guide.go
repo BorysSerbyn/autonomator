@@ -9,6 +9,8 @@ import (
 	"strings"
 	"time"
 
+	"github.com/BorysSerbyn/autonomator/core/internal/vocabulary"
+
 	"github.com/spf13/cobra"
 
 	"github.com/BorysSerbyn/autonomator/core/internal/apps"
@@ -35,10 +37,10 @@ type guideTopic struct {
 }
 
 var guideTopics = []guideTopic{
-	{Name: "routines", Summary: "Writing a routine: its folder, what sets it off, and its prompt (keys, inputs, models and tools, how a run ends); turning it on", file: "routines.md"},
-	{Name: "plugins", Summary: "Giving routines new tools: adding an MCP server, or writing one and installing it as a plugin folder", file: "plugins.md"},
-	{Name: "programs", Summary: "Writing a routine that runs a program (an executable) rather than a prompt: its routine.yaml", file: "programs.md"},
-	{Name: "hooks", Summary: "Writing a hook (a prompt or a program run on a stream's events), the stream it acts on (a program that prints events), and the event format", file: "hooks.md"},
+	{Name: vocabulary.ClockNouns, Summary: "Writing a " + vocabulary.ClockNoun + ": its folder, what sets it off, and its prompt (keys, inputs, models and tools, how a run ends); turning it on", file: vocabulary.ClockNouns + ".md"},
+	{Name: "plugins", Summary: "Giving " + vocabulary.ClockNouns + " new tools: adding an MCP server, or writing one and installing it as a plugin folder", file: "plugins.md"},
+	{Name: "programs", Summary: "Writing a " + vocabulary.ClockNoun + " that runs a program (an executable) rather than a prompt: its " + vocabulary.ClockNoun + ".yaml", file: "programs.md"},
+	{Name: vocabulary.EventNouns, Summary: "Writing a " + vocabulary.EventNoun + " (a prompt or a program run on a stream's events), the stream it acts on (a program that prints events), and the event format", file: vocabulary.EventNouns + ".md"},
 	{Name: "apps", Summary: "Adding an app (software outside " + product.Command + " that installations depend on): its app.yaml and its start and stop scripts", file: "apps.md"},
 }
 
@@ -75,11 +77,11 @@ func newGuideCmd() *cobra.Command {
 	}
 	cmd := &cobra.Command{
 		Use:   "guide [<topic>]",
-		Short: "How to write a routine and how to add a plugin, for people and agents",
-		Long: "Without a topic, lists the topics; with one, prints it. Read `guide routines` before writing a " +
-			"routine, `guide plugins` before adding an MCP server, `guide programs` before writing a program, `guide apps` before adding an app and `guide hooks` " +
-			"before writing a stream or a routine on its events. Topics:" + list.String(),
-		Example:     "  " + product.Command + " guide routines",
+		Short: "How to write a " + vocabulary.ClockNoun + " and how to add a plugin, for people and agents",
+		Long: "Without a topic, lists the topics; with one, prints it. Read `guide " + vocabulary.ClockNouns + "` before writing a " +
+			vocabulary.ClockNoun + ", `guide plugins` before adding an MCP server, `guide programs` before writing a program, `guide apps` before adding an app and `guide " + vocabulary.EventNouns + "` " +
+			"before writing a stream or a " + vocabulary.ClockNoun + " on its events. Topics:" + list.String(),
+		Example:     "  " + product.Command + " guide " + vocabulary.ClockNouns,
 		Annotations: readOnly(),
 		ValidArgs:   names,
 		Args: func(_ *cobra.Command, args []string) error {
@@ -250,7 +252,7 @@ func codeList(items []string, last string) string {
 func (s guideSources) table(id string) (GuideTable, error) {
 	switch id {
 	case "fields":
-		return routineFieldsTable(), nil
+		return hookFieldsTable(), nil
 	case "plugins":
 		return s.pluginsTable(), nil
 	case "inputs":
@@ -277,7 +279,7 @@ func (s guideSources) table(id string) (GuideTable, error) {
 	return GuideTable{}, fmt.Errorf("no table %q", id)
 }
 
-func routineFieldsTable() GuideTable {
+func hookFieldsTable() GuideTable {
 	t := GuideTable{ID: "fields", Columns: []string{"Key", "Type", "Default", "Setting", "Meaning"}}
 	for _, f := range prompts.Fields {
 		key := prompts.Namespace + "." + f.Name
@@ -339,7 +341,7 @@ var inputHelp = [][2]string{
 	{"since", "the start of the previous workday (on Monday, Friday)"},
 	{"now", "the time it runs for: the scheduled time, or when it was started"},
 	{"trigger.kind", "what started it: " + codeList([]string{occurrence.StoredClock, occurrence.Manual, occurrence.CatchUp, occurrence.Backfill}, "or")},
-	{"trigger.id", "the occurrence's ID, unique per routine and trigger"},
+	{"trigger.id", "the occurrence's ID, unique per " + vocabulary.ClockNoun + " and trigger"},
 	{"trigger.at", "the time it runs for, as {{now}} gives it"},
 }
 
@@ -433,7 +435,7 @@ func manifestTable() (GuideTable, error) {
 	typ := reflect.TypeOf(plugins.Manifest{})
 	for i := range typ.NumField() {
 		f := typ.Field(i)
-		name, help := f.Tag.Get("yaml"), f.Tag.Get("guide")
+		name, help := f.Tag.Get("yaml"), vocabulary.Fill(f.Tag.Get("guide"))
 		if name == "" || help == "" {
 			return t, fmt.Errorf("plugin.yaml's %s has no yaml name or guide text", f.Name)
 		}

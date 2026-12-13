@@ -67,7 +67,7 @@
     },
     "routines": {
       "type": "string",
-      "description": "Routines, Hooks and Streams are the routines', hooks' and streams'\nfolders, the app's copy of what was added: a routine's or hook's prompt\nin its prompts folder, a program in its programs folder."
+      "description": "Clocked, Hooks and Streams are the folders of the app's copy of\nwhat was added, by section: a prompt in its prompts folder, a program in\nits programs folder."
     },
     "hooks": {
       "type": "string"
@@ -102,7 +102,7 @@
         "$ref": "#/$defs/Section"
       },
       "type": "array",
-      "description": "Sections are the app's lists' fixed words: routines, hooks and streams."
+      "description": "Sections are the app's lists' fixed words, one per section."
     }
   },
   "additionalProperties": false,

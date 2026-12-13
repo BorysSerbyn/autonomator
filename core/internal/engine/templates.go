@@ -49,7 +49,7 @@ type TemplateInfo struct {
 	templates.Template
 	RunsHere         bool           `json:"runsHere" desc:"RunsHere is false for templates for another OS (listed with --all)."`
 	SupportsBackend  bool           `json:"supportsBackend" desc:"SupportsBackend is false for a template that doesn't work with the\nselected backend (llm.backend): installing it is refused."`
-	Installed        bool           `json:"installed" desc:"Installed is true when one of its kind with the template's name exists\n(a routine, a stream, an app)."`
+	Installed        bool           `json:"installed" desc:"Installed is true when one of its kind with the template's name exists."`
 	InstalledVersion string         `json:"installedVersion,omitempty" desc:"InstalledVersion is the version the one installed under its name came\nfrom, when it was installed from it and the template says one."`
 	With             []TemplateInfo `json:"with,omitempty" desc:"With are the templates it brings (its stream, the apps it needs), each\nas its own row: installing it installs those not installed too\n(untrusted, as add would). A required one (a stream) is one choice with\nit: it isn't listed on its own, its parameters are among this one's\n(params) while it isn't installed, and it's for the OSes they both run\non. An optional one (an app) is listed on its own too, and brought only\nwhere it runs."`
 }
@@ -203,7 +203,7 @@ func (a *App) bringing(all []templates.Template, t templates.Template) ([]templa
 }
 
 type Added struct {
-	Kind string `json:"kind" jsonschema:"enum=routine,enum=hook,enum=stream,enum=app" desc:"Kind is routine, hook, stream or app."`
+	Kind string `json:"kind" jsonschema:"enum=routine,enum=hook,enum=stream,enum=app" desc:"Kind is what installing it adds."`
 	Name string `json:"name"`
 	Path string `json:"path" desc:"Path is its file in the app's folders."`
 	Text string `json:"-"`
@@ -277,7 +277,7 @@ func (a *App) installPrompt(t templates.Template, name string, values map[string
 				}
 			}
 		}
-		return routineWords.files(a.Layout).Write(name, name+prompts.Ext, src, false)
+		return clockWords.files(a.Layout).Write(name, name+prompts.Ext, src, false)
 	})
 	if err != nil {
 		_ = (settings.Store{Path: a.Layout.Config()}).ResetPrefix(promptStore.Key(name, ""))

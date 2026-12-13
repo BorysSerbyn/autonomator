@@ -5,6 +5,8 @@ import (
 	"strings"
 	"time"
 
+	"github.com/BorysSerbyn/autonomator/core/internal/vocabulary"
+
 	"github.com/spf13/cobra"
 
 	"github.com/BorysSerbyn/autonomator/core/internal/product"
@@ -16,8 +18,8 @@ const scheduleNext = 3
 func newScheduleCmd() *cobra.Command {
 	cmd := &cobra.Command{
 		Use:   "schedule",
-		Short: "Routine schedules in plain words, and a days-and-time picker as cron (for frontends)",
-		Long: "A routine's schedule is a cron expression (routines.<name>.schedule). describe says what one means " +
+		Short: vocabulary.ClockTitle + " schedules in plain words, and a days-and-time picker as cron (for frontends)",
+		Long: "A " + vocabulary.ClockNoun + "'s schedule is a cron expression (" + vocabulary.ClockNouns + ".<name>.schedule). describe says what one means " +
 			"and when it next runs, and reads it as days and a time when it is one; build turns days and a time " +
 			"into one. Neither changes anything: set the result with `settings set`.",
 	}

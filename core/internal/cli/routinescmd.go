@@ -5,38 +5,40 @@ import (
 	"fmt"
 	"slices"
 
+	"github.com/BorysSerbyn/autonomator/core/internal/vocabulary"
+
 	"github.com/spf13/cobra"
 
 	"github.com/BorysSerbyn/autonomator/core/internal/engine"
 	"github.com/BorysSerbyn/autonomator/core/internal/product"
 )
 
-func newRoutinesCmd() *cobra.Command {
+func newClockCmd() *cobra.Command {
 	cmd := &cobra.Command{
-		Use:   "routines",
-		Short: "Routines installed on this device: each an LLM prompt (a .prompt file) or a program (an executable), run on a schedule or by hand",
-		Long: "A routine runs on its schedule, or when started: its action is a prompt (an LLM routine) or a program. " +
-			"Ones that act on a stream's events are hooks (`" + product.Command + " hooks`). How to write one: `" +
-			product.Command + " guide routines`.",
+		Use:   vocabulary.ClockNouns,
+		Short: vocabulary.ClockTitles + " installed on this device: each an LLM prompt (a .prompt file) or a program (an executable), run on a schedule or by hand",
+		Long: "A " + vocabulary.ClockNoun + " runs on its schedule, or when started: its action is a prompt (an LLM " + vocabulary.ClockNoun + ") or a program. " +
+			"Ones that act on a stream's events are " + vocabulary.EventNouns + " (`" + product.Command + " " + vocabulary.EventNouns + "`). How to write one: `" +
+			product.Command + " guide " + vocabulary.ClockNouns + "`.",
 	}
-	g := routineGroup
-	cmd.AddCommand(newRunnablesListCmd(g), newRoutinesShowCmd(g), newRoutinesCreateCmd(g), newRoutinesAddCmd(g), newRoutinesUpdateCmd(g),
-		newRoutinesDeleteCmd(g), newRoutinesCheckCmd(), newTrustCmd(g), newPauseCmd(g, false), newPauseCmd(g, true), newLogsCmd(g),
+	g := clockGroup
+	cmd.AddCommand(newRunnablesListCmd(g), newClockShowCmd(g), newClockCreateCmd(g), newClockAddCmd(g), newClockUpdateCmd(g),
+		newClockDeleteCmd(g), newClockCheckCmd(), newTrustCmd(g), newPauseCmd(g, false), newPauseCmd(g, true), newLogsCmd(g),
 		newReportCmd(g), newCatchUpCmd(g), newBackfillCmd(), newDismissCmd(g))
 	return cmd
 }
 
 func newHooksCmd() *cobra.Command {
 	cmd := &cobra.Command{
-		Use:   "hooks",
-		Short: "Hooks: prompts or programs run when a stream prints an event, instead of on a schedule",
-		Long: "A hook acts on a stream's events (`" + product.Command + " streams`): its action is a prompt (an LLM hook) or a " +
-			"program. Hooks aren't routines: they have no schedule and never show among them. How to write one: `" +
-			product.Command + " guide hooks`.",
+		Use:   vocabulary.EventNouns,
+		Short: vocabulary.EventTitles + ": prompts or programs run when a stream prints an event, instead of on a schedule",
+		Long: "A " + vocabulary.EventNoun + " acts on a stream's events (`" + product.Command + " streams`): its action is a prompt (an LLM " + vocabulary.EventNoun + ") or a " +
+			"program. " + vocabulary.EventTitles + " aren't " + vocabulary.ClockNouns + ": they have no schedule and never show among them. How to write one: `" +
+			product.Command + " guide " + vocabulary.EventNouns + "`.",
 	}
 	g := hookGroup
-	cmd.AddCommand(newRunnablesListCmd(g), newRoutinesShowCmd(g), newRoutinesCreateCmd(g), newRoutinesAddCmd(g), newRoutinesUpdateCmd(g),
-		newRoutinesDeleteCmd(g), newTrustCmd(g), newPauseCmd(g, false), newPauseCmd(g, true), newHooksFireCmd(), newLogsCmd(g),
+	cmd.AddCommand(newRunnablesListCmd(g), newClockShowCmd(g), newClockCreateCmd(g), newClockAddCmd(g), newClockUpdateCmd(g),
+		newClockDeleteCmd(g), newTrustCmd(g), newPauseCmd(g, false), newPauseCmd(g, true), newHooksFireCmd(), newLogsCmd(g),
 		newReportCmd(g), newCatchUpCmd(g), newDismissCmd(g))
 	return cmd
 }
@@ -44,9 +46,9 @@ func newHooksCmd() *cobra.Command {
 func newRunnablesListCmd(g group) *cobra.Command {
 	var scope listScope
 	var kind string
-	short := "List routines of both kinds with their schedule and enabled state (--kind llm or program: only that kind)"
+	short := "List " + vocabulary.ClockNouns + " of both kinds with their schedule and enabled state (--kind llm or program: only that kind)"
 	if g.hook() {
-		short = "List hooks: what each acts on, whether it's on, and its last run"
+		short = "List " + vocabulary.EventNouns + ": what each acts on, whether it's on, and its last run"
 	}
 	list := &cobra.Command{
 		Use:         "list",
@@ -84,7 +86,7 @@ func newRunnablesListCmd(g group) *cobra.Command {
 			out := cmd.OutOrStdout()
 			if g.hook() {
 				if len(rows) == 0 {
-					fmt.Fprintf(out, "No hooks. Add one with `%s hooks add <name> --from <file>` (`%s guide hooks`).\n", product.Command, product.Command)
+					fmt.Fprintf(out, "No "+vocabulary.EventNouns+". Add one with `%s "+vocabulary.EventNouns+" add <name> --from <file>` (`%s guide "+vocabulary.EventNouns+"`).\n", product.Command, product.Command)
 					return nil
 				}
 				table := [][]string{{"NAME", "KIND", "ENABLED", "RUNS", "LAST RUN"}}
@@ -94,7 +96,7 @@ func newRunnablesListCmd(g group) *cobra.Command {
 				return writeTable(out, table)
 			}
 			if len(rows) == 0 {
-				fmt.Fprintf(out, "No routines. Add one: %s routines create <name> --from <file> (an LLM prompt, <name>.prompt), or %s routines add <name> --from <folder>/routine.yaml (a program)\n", product.Command, product.Command)
+				fmt.Fprintf(out, "No "+vocabulary.ClockNouns+". Add one: %s "+vocabulary.ClockNouns+" create <name> --from <file> (an LLM prompt, <name>.prompt), or %s "+vocabulary.ClockNouns+" add <name> --from <folder>/"+vocabulary.ClockNoun+".yaml (a program)\n", product.Command, product.Command)
 				return nil
 			}
 			table := [][]string{{"NAME", "KIND", "ENABLED", "SCHEDULE", "NEXT", "LAST RUN"}}
@@ -106,7 +108,7 @@ func newRunnablesListCmd(g group) *cobra.Command {
 				table = append(table, []string{rowName(r.Name, r.RemoteState), kindCell(r.Called), fmt.Sprint(r.Enabled), sched, next, lastRunCell(r.LastRun)})
 			}
 			_ = writeTable(out, table)
-			fmt.Fprintf(out, "\nFolder: %s\n", a.Layout.Routines())
+			fmt.Fprintf(out, "\nFolder: %s\n", a.Layout.Clocked())
 			return nil
 		}),
 	}

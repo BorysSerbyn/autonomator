@@ -15,6 +15,8 @@ import (
 	"sync"
 	"time"
 
+	"github.com/BorysSerbyn/autonomator/core/internal/vocabulary"
+
 	"github.com/BorysSerbyn/autonomator/core/internal/atomicfile"
 	"github.com/BorysSerbyn/autonomator/core/internal/llm"
 	"github.com/BorysSerbyn/autonomator/core/internal/occurrence"
@@ -29,13 +31,13 @@ func stamp(started time.Time) string {
 	return started.Format("2006-01-02T150405.000000000")
 }
 
-func RunID(routine string, started time.Time) string {
-	return routine + "/" + stamp(started)
+func RunID(hook string, started time.Time) string {
+	return hook + "/" + stamp(started)
 }
 
 type Entry struct {
 	runstatus.Run
-	Inputs  map[string]any        `json:"inputs,omitempty" desc:"Inputs the routine ran with (e.g. today, since): what the run covered."`
+	Inputs  map[string]any        `json:"inputs,omitempty" desc:"Inputs it ran with (e.g. today, since): what the run covered."`
 	Result  *llm.Result           `json:"result,omitempty" desc:"Result is the agent's result, for a prompt's runs that got as far as\nthe model."`
 	Program *programs.Execution   `json:"program,omitempty" desc:"Program is how a program's run went, for runs that got as far as\nstarting it."`
 	Events  []occurrence.Observed `json:"events,omitempty" desc:"Events are what a run on events was for: the event (a batch: the\nevents) its stream printed, or the sample it was run with."`
@@ -55,22 +57,22 @@ func (e *Entry) Summary() Summary {
 	return s
 }
 
-func Reserve(dir, routine string, started time.Time) (string, error) {
-	if !plainName(routine) {
-		return "", fmt.Errorf("no routine is named %q", routine)
+func Reserve(dir, hook string, started time.Time) (string, error) {
+	if !plainName(hook) {
+		return "", fmt.Errorf("no "+vocabulary.ClockNoun+" is named %q", hook)
 	}
-	if err := os.MkdirAll(filepath.Join(dir, routine), 0o700); err != nil {
+	if err := os.MkdirAll(filepath.Join(dir, hook), 0o700); err != nil {
 		return "", err
 	}
 	for t := started; ; t = t.Add(time.Nanosecond) {
-		f, err := os.OpenFile(filepath.Join(dir, routine, stamp(t)+".json"), os.O_CREATE|os.O_EXCL|os.O_WRONLY, 0o600)
+		f, err := os.OpenFile(filepath.Join(dir, hook, stamp(t)+".json"), os.O_CREATE|os.O_EXCL|os.O_WRONLY, 0o600)
 		if errors.Is(err, fs.ErrExist) {
 			continue
 		}
 		if err != nil {
 			return "", err
 		}
-		return RunID(routine, t), f.Close()
+		return RunID(hook, t), f.Close()
 	}
 }
 
@@ -82,11 +84,11 @@ func Save(dir string, e Entry) error {
 		}
 		e.ID = id
 	}
-	routine, started, ok := strings.Cut(e.ID, "/")
-	if !ok || routine != e.Hook || !plainName(started) {
+	hook, started, ok := strings.Cut(e.ID, "/")
+	if !ok || hook != e.Hook || !plainName(started) {
 		return fmt.Errorf("run id %q isn't a run of %s", e.ID, e.Hook)
 	}
-	return atomicfile.WriteJSON(filepath.Join(dir, routine, started+".json"), e)
+	return atomicfile.WriteJSON(filepath.Join(dir, hook, started+".json"), e)
 }
 
 type Filter struct {
@@ -99,7 +101,7 @@ func List(dir string, f Filter) ([]Summary, error) {
 	pattern := filepath.Join(dir, "*", "*.json")
 	if f.Hook != "" {
 		if !plainName(f.Hook) {
-			return nil, fmt.Errorf("no routine is named %q", f.Hook)
+			return nil, fmt.Errorf("no "+vocabulary.ClockNoun+" is named %q", f.Hook)
 		}
 		pattern = filepath.Join(dir, f.Hook, "*.json")
 	}
@@ -153,8 +155,8 @@ func ListPage(dir string, f Filter, before string) (RunsPage, error) {
 	if before != "" {
 		i := slices.IndexFunc(all, func(s Summary) bool { return s.ID == before })
 		if i < 0 {
-			if routine, _, _ := strings.Cut(before, "/"); f.Hook != "" && routine != f.Hook {
-				return RunsPage{}, fmt.Errorf("%s is a run of %s, not of %s", before, routine, f.Hook)
+			if hook, _, _ := strings.Cut(before, "/"); f.Hook != "" && hook != f.Hook {
+				return RunsPage{}, fmt.Errorf("%s is a run of %s, not of %s", before, hook, f.Hook)
 			}
 			return RunsPage{}, fmt.Errorf("%w: %s", ErrNotFound, before)
 		}
@@ -173,11 +175,11 @@ func ListPage(dir string, f Filter, before string) (RunsPage, error) {
 var ErrNotFound = errors.New("no such run")
 
 func Get(dir, id string) (*Entry, error) {
-	routine, started, ok := strings.Cut(id, "/")
-	if !ok || !plainName(routine) || !plainName(started) {
-		return nil, fmt.Errorf("run id %q: want <routine>/<started>, e.g. standup/2026-11-19T092022", id)
+	hook, started, ok := strings.Cut(id, "/")
+	if !ok || !plainName(hook) || !plainName(started) {
+		return nil, fmt.Errorf("run id %q: want <"+vocabulary.ClockNoun+">/<started>, e.g. standup/2026-11-19T092022", id)
 	}
-	e, err := read(filepath.Join(dir, routine, started+".json"))
+	e, err := read(filepath.Join(dir, hook, started+".json"))
 	if errors.Is(err, fs.ErrNotExist) || errors.Is(err, errReserved) {
 		return nil, fmt.Errorf("%w: %s", ErrNotFound, id)
 	}
@@ -278,15 +280,15 @@ func readBrief(path string, b []byte) (Brief, error) {
 	return r, nil
 }
 
-func Scan(dir, routine string, since time.Time, visit func(Brief)) error {
-	if !plainName(routine) {
-		return fmt.Errorf("no routine is named %q", routine)
+func Scan(dir, hook string, since time.Time, visit func(Brief)) error {
+	if !plainName(hook) {
+		return fmt.Errorf("no "+vocabulary.ClockNoun+" is named %q", hook)
 	}
-	paths, err := filepath.Glob(filepath.Join(dir, routine, "*.json"))
+	paths, err := filepath.Glob(filepath.Join(dir, hook, "*.json"))
 	if err != nil {
 		return err
 	}
-	key := filepath.Join(dir, routine)
+	key := filepath.Join(dir, hook)
 	known, read := ended.of(key), map[string]Brief{}
 	defer func() { ended.set(key, read) }()
 	for _, p := range paths {
@@ -339,12 +341,12 @@ type Outcomes struct {
 	Latest map[string]Brief
 }
 
-func ReadOutcomes(dir, routine string, since time.Time, dismissed map[string]time.Time) (Outcomes, error) {
+func ReadOutcomes(dir, hook string, since time.Time, dismissed map[string]time.Time) (Outcomes, error) {
 	o := Outcomes{Closed: map[string]bool{}, Latest: map[string]Brief{}}
 	for occ := range dismissed {
 		o.Closed[occ] = true
 	}
-	err := Scan(dir, routine, since, func(r Brief) {
+	err := Scan(dir, hook, since, func(r Brief) {
 		switch l, seen := o.Latest[r.Occurrence]; {
 		case r.Outcome == runstatus.OutcomeSuccess:
 			o.Closed[r.Occurrence] = true
@@ -373,8 +375,8 @@ func (o Outcomes) Gap(occ occurrence.Expected) (runstatus.Gap, bool) {
 	return g, true
 }
 
-func Gaps(dir, routine string, since time.Time, dismissed map[string]time.Time) ([]runstatus.Gap, error) {
-	o, err := ReadOutcomes(dir, routine, since, dismissed)
+func Gaps(dir, hook string, since time.Time, dismissed map[string]time.Time) ([]runstatus.Gap, error) {
+	o, err := ReadOutcomes(dir, hook, since, dismissed)
 	if err != nil {
 		return nil, err
 	}

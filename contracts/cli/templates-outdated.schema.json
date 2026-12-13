@@ -52,7 +52,7 @@
             "type": "string"
           },
           "type": "array",
-          "description": "With are installs overridden with it: the stream of a routine on\nevents whose template changed too."
+          "description": "With are installs overridden with it: the stream it listens to,\nwhose template changed too."
         }
       },
       "additionalProperties": false,

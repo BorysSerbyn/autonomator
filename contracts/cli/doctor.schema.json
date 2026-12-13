@@ -18,7 +18,7 @@
             "run",
             "data"
           ],
-          "description": "Area is what it's about: scheduler, remote, secrets, usage, notifications, routine, hook, app (an external app), run or data (the data folder)."
+          "description": "Area is what it's about, one of its values: app is an external app, data the data folder."
         },
         "subject": {
           "type": "string"
@@ -36,11 +36,11 @@
         },
         "stream": {
           "type": "string",
-          "description": "Stream is the stream it's about, when it's the stream a routine listens\nto that has it (Text then says it of the stream): every routine on\nthat stream has it, so run status gives it one reason, about the\nstream."
+          "description": "Stream is the stream it's about, when it's the stream it listens to that\nhas it (Text then says it of the stream): everything on that stream\nhas it, so run status gives it one reason, about the\nstream."
         },
         "warning": {
           "type": "boolean",
-          "description": "Warning is a finding that doesn't make the status red, nor doctor\nfail, but wants doing: an LLM routine without an outcome contract, or\na notification waiting for me to acknowledge it (health attention)."
+          "description": "Warning is a finding that doesn't make the status red, nor doctor\nfail, but wants doing: a prompt without an outcome contract, or\na notification waiting for me to acknowledge it (health attention)."
         }
       },
       "additionalProperties": false,

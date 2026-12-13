@@ -107,14 +107,14 @@ type Status struct {
 	SchemaVersion           int        `json:"schemaVersion"`
 	UpdatedAt               time.Time  `json:"updatedAt"`
 	ValidUntil              *time.Time `json:"validUntil,omitempty" desc:"ValidUntil is the scheduler's heartbeat: the status holds until then.\nPast it (or absent), the core isn't responding."`
-	Health                  Health     `json:"health" jsonschema:"enum=ok,enum=error,enum=attention,enum=none" desc:"Health is the app's verdict, from all that's true now: error while\nanything is wrong (whatever else is true); attention while nothing\nis, but something waits for me to see to it (a notification to\nacknowledge, gaps to catch up); ok while routines are on and fine; none while none is on."`
+	Health                  Health     `json:"health" jsonschema:"enum=ok,enum=error,enum=attention,enum=none" desc:"Health is the app's verdict, from all that's true now: error while\nanything is wrong (whatever else is true); attention while nothing\nis, but something waits for me to see to it (a notification to\nacknowledge, gaps to catch up); ok while what runs is on and fine; none while none is on."`
 	SetupLeft               []string   "json:\"setupLeft,omitempty\" desc:\"SetupLeft names the setup steps still to do (`setup --json`'s titles;\\nempty when setup is done). Unfinished setup makes health error.\""
 	PendingAcknowledgements int        `json:"pendingAcknowledgements,omitempty" desc:"PendingAcknowledgements is how many notifications wait for me to\nacknowledge them; any makes health attention, unless something makes\nit error."`
 	Waiting                 []Waiting  "json:\"waiting,omitempty\" desc:\"Waiting are the first WaitingShown of them (`notifications list\\n--waiting` has them all), oldest first.\""
-	Busy                    bool       `json:"busy" desc:"Busy is true while a routine is running, here or on a\nconnected remote (not counting runs stuck past MaxRunDuration);\nfrontends show activity from it."`
-	Summary                 string     `json:"summary,omitempty" desc:"Summary is the state in a few words (\"All good\", \"No routines\nenabled\"), for frontends to show when there are no reasons."`
+	Busy                    bool       `json:"busy" desc:"Busy is true while something is running, here or on a\nconnected remote (not counting runs stuck past MaxRunDuration);\nfrontends show activity from it."`
+	Summary                 string     `json:"summary,omitempty" desc:"Summary is the state in a few words (\"All good\"), for frontends to show when there are no reasons."`
 	Problem                 string     `json:"problem,omitempty" desc:"Problem says why the scheduler can't work right now (e.g. the config\nfile doesn't load); set and cleared by the scheduler on every check."`
-	Entries                 []Entry    `json:"routines" desc:"Routines are everything that runs, by name: each with its last run,\nits health and summary; one that listens to a stream has Stream."`
+	Entries                 []Entry    `json:"routines" desc:"Entries are everything that runs, by name: each with its last run,\nits health and summary; one that listens to a stream has Stream."`
 	Reasons                 []Reason   `json:"reasons,omitempty" desc:"Reasons say why health is error or attention, in words, for frontends\nto show as they are; empty when it's neither. They come from the same\nrules as health: with error, those needing attention are among them."`
 	Remotes                 []Remote   `json:"remotes,omitempty"`
 }
@@ -165,10 +165,10 @@ func (r Remote) Down(now time.Time) (text, fix string) {
 }
 
 type Target struct {
-	Action  string `json:"action" jsonschema:"enum=open-url,enum=show-run,enum=show-stream,enum=show-updates,enum=show-setup,enum=show-notifications,enum=show-remotes,enum=show-app" desc:"Action is what choosing it shows, worked out by the core: open-url\n(open URL with the system's default handler), show-run (Routine's\nwindow, on Run if there's one, on its gaps with Gaps), show-stream\n(Stream's window), show-updates (the app's updates), show-setup\n(setup), show-notifications (the notifications waiting for me to\nacknowledge them), show-remotes (Remote, among the remotes) or show-app\n(the app). Frontends map it one to one."`
+	Action  string `json:"action" jsonschema:"enum=open-url,enum=show-run,enum=show-stream,enum=show-updates,enum=show-setup,enum=show-notifications,enum=show-remotes,enum=show-app" desc:"Action is what choosing it shows, worked out by the core: open-url\n(open URL with the system's default handler), show-run (Hook's\nwindow, on Run if there's one, on its gaps with Gaps), show-stream\n(Stream's window), show-updates (the app's updates), show-setup\n(setup), show-notifications (the notifications waiting for me to\nacknowledge them), show-remotes (Remote, among the remotes) or show-app\n(the app). Frontends map it one to one."`
 	URL     string `json:"url,omitempty" desc:"URL, for open-url: an http or https link."`
-	Hook    string "json:\"routine,omitempty\" desc:\"Routine and Run (a history ID, as `runs show` takes it) are what it's about.\""
-	Section string `json:"section,omitempty" jsonschema:"enum=routines,enum=hooks" desc:"Section is where Routine is shown: among the routines or the hooks."`
+	Hook    string "json:\"routine,omitempty\" desc:\"Hook and Run (a history ID, as `runs show` takes it) are what it's about.\""
+	Section string `json:"section,omitempty" jsonschema:"enum=routines,enum=hooks" desc:"Section is the section Hook is shown in."`
 	Run     string `json:"run,omitempty"`
 	Gaps    bool   `json:"gaps,omitempty" desc:"Gaps is true, with show-run, when it's about its gaps: show its window\non them."`
 	Stream  string `json:"stream,omitempty" desc:"Stream is the stream it's about."`
@@ -201,7 +201,7 @@ type Problem struct {
 	Text      string `json:"text" desc:"Text says what's wrong, as a sentence would; Fix the command or step\nthat fixes it, when there is one."`
 	Fix       string `json:"fix,omitempty"`
 	Untrusted bool   `json:"untrusted,omitempty" desc:"Untrusted is true for its own trust: it isn't trusted (yet, or since it\nchanged), which turning it on fixes."`
-	Stream    string `json:"stream,omitempty" desc:"Stream is the stream it's about, when it's the stream a routine listens\nto that has it (Text then says it of the stream): every routine on\nthat stream has it, so run status gives it one reason, about the\nstream."`
+	Stream    string `json:"stream,omitempty" desc:"Stream is the stream it's about, when it's the stream it listens to that\nhas it (Text then says it of the stream): everything on that stream\nhas it, so run status gives it one reason, about the\nstream."`
 }
 
 type Waiting struct {
@@ -211,19 +211,19 @@ type Waiting struct {
 
 type Entry struct {
 	Name          string      `json:"name"`
-	Section       string      `json:"section" jsonschema:"enum=routines,enum=hooks" desc:"Section is where it's shown: routines (on a schedule, or by hand) or\nhooks (on a stream's events)."`
+	Section       string      `json:"section" jsonschema:"enum=routines,enum=hooks" desc:"Section is where it's shown: one for what runs on a schedule, or by\nhand, the other for what runs on a stream's events."`
 	Enabled       bool        `json:"enabled"`
 	Problems      []Problem   `json:"problems,omitempty" desc:"Problems are why it can't run, or what would fail when it runs (its\nfile or settings broken, it or what it depends on not trusted, a\nsign-in missing, its stream failing, ...): current state, gone as\nsoon as each is fixed."`
 	Stream        string      `json:"stream,omitempty" desc:"Stream is the stream it listens to (on events)."`
 	TurnOn        bool        `json:"turnOn,omitempty" desc:"TurnOn is true when all that keeps it from running is that it, or what\nit depends on, isn't trusted: turning it on fixes it, setup lists it,\nand it's no reason of its own (setup's reason covers it)."`
 	HealthResetAt *time.Time  `json:"healthResetAt,omitempty" desc:"HealthResetAt is when the scheduler last found that a permission it\nneeds changed (its state, or which ones it needs): a run that started\nbefore then no longer counts toward its health, which is none until it\nruns again. Its runs stay in history as they were."`
-	NextRunAt     *time.Time  `json:"nextRunAt,omitempty" desc:"NextRunAt is the next occurrence the scheduler will handle (enabled, scheduled\nroutines only). The scheduler moves it forward as soon as it picks an occurrence\nup, so one more than SchedulerGrace in the past means it didn't."`
+	NextRunAt     *time.Time  `json:"nextRunAt,omitempty" desc:"NextRunAt is the next occurrence the scheduler will handle (enabled and\nscheduled only). The scheduler moves it forward as soon as it picks an occurrence\nup, so one more than SchedulerGrace in the past means it didn't."`
 	LastRun       *Run        `json:"lastRun,omitempty" desc:"LastRun is its latest run."`
 	Gaps          int         `json:"gaps,omitempty" desc:"Gaps is how many gaps it has (each-run stands-alone), and OldestGap\nthe oldest of them. A health reset doesn't clear them. GapsText says\nthem in words, with the count (\"1000+ runs to catch up, the oldest …\")."`
 	GapsText      string      `json:"gapsText,omitempty"`
 	OldestGap     *Gap        `json:"oldestGap,omitempty"`
 	CatchingUp    *CatchingUp "json:\"catchingUp,omitempty\" desc:\"CatchingUp is its catch-up while one runs (`catch-up`); absent\\notherwise.\""
-	Health        Health      `json:"health,omitempty" jsonschema:"enum=ok,enum=error,enum=attention,enum=none" desc:"Health is the routine's own verdict: error when it makes the app's\nhealth error; attention when nothing is wrong but it has gaps; ok\nwhile it's enabled and fine; none while it's paused or, after a\nhealth reset (with no gaps), until it runs again."`
+	Health        Health      `json:"health,omitempty" jsonschema:"enum=ok,enum=error,enum=attention,enum=none" desc:"Health is its own verdict: error when it makes the app's\nhealth error; attention when nothing is wrong but it has gaps; ok\nwhile it's enabled and fine; none while it's paused or, after a\nhealth reset (with no gaps), until it runs again."`
 	Summary       string      `json:"summary,omitempty" desc:"Summary is its state in a few words (\"Next: tomorrow 09:20\", \"standup\nfailed\", \"Paused\"), for frontends to show as is."`
 	Running       bool        `json:"running,omitempty" desc:"Running is true while a run of it is going (not stuck): frontends\npulse its dot."`
 }
@@ -253,27 +253,27 @@ func (r *Entry) settle(now time.Time) {
 }
 
 type Run struct {
-	ID           string     "json:\"id,omitempty\" desc:\"ID is the run's history ID, \\\"<routine>/<started>\\\" (as `runs show` takes it),\\ne.g. \\\"standup/2026-11-19T092022\\\".\""
+	ID           string     "json:\"id,omitempty\" desc:\"ID is the run's history ID, \\\"<name>/<started>\\\" (as `runs show` takes it),\\ne.g. \\\"standup/2026-11-19T092022\\\".\""
 	Hook         string     `json:"routine,omitempty"`
 	Origin       string     `json:"origin,omitempty" desc:"Origin is what started the run: \"schedule\", \"manual\", \"backfill\" (a\ncatch-up of one on a schedule, as of its occurrence's time) or\n\"event\" (one on events)."`
 	OccurrenceID string     `json:"occurrenceId,omitempty" desc:"OccurrenceID identifies the occurrence, e.g. \"schedule:2026-11-19T09:20:00\"."`
 	For          *time.Time `json:"for,omitempty" desc:"For is the time the run is for: the time on its schedule, the occurrence a\ncatch-up ran, or the start of a manual run. Its inputs (today, since) follow it."`
 	Occurrence   string     `json:"occurrence,omitempty" desc:"Occurrence is the one time it was due that the run is about: its\nFor (occurrence.Key) on a schedule, or its event (<stream>:<event ID>,\nits batch's latest) on events."`
 	Dismissed    bool       `json:"dismissed,omitempty" desc:"Dismissed is true, when it's shown, for a run whose occurrence I\ndismissed; never kept."`
-	SessionID    string     `json:"sessionId,omitempty" desc:"SessionID is the run's saved agent CLI session (routines with\nsession: save): set when the run starts if the app picks its ID, when\nit ends if the CLI does (Backend says which CLI resumes it)."`
+	SessionID    string     `json:"sessionId,omitempty" desc:"SessionID is the run's saved agent CLI session (prompts with\nsession: save): set when the run starts if the app picks its ID, when\nit ends if the CLI does (Backend says which CLI resumes it)."`
 	Backend      string     `json:"backend,omitempty" desc:"Backend is the model backend running it, or that ran it (llm.backend's\nvalue), once it got as far as the model."`
 	Folder       string     `json:"folder,omitempty" desc:"Folder is the folder the run worked in (where its session resumes\nfrom), unless it was an empty temporary one."`
 	StartedAt    time.Time  `json:"startedAt"`
 	FinishedAt   *time.Time `json:"finishedAt,omitempty"`
-	Deadline     *time.Time `json:"deadline,omitempty" desc:"Deadline is when a running run is stopped (its routine's timeout)."`
+	Deadline     *time.Time `json:"deadline,omitempty" desc:"Deadline is when a running run is stopped (its timeout)."`
 	QueuedAt     *time.Time `json:"queuedAt,omitempty" desc:"QueuedAt is when the run started waiting for its turn, if it had to."`
 	Outcome      Outcome    `json:"outcome" jsonschema:"enum=success,enum=failed,enum=skipped,enum=missed,enum=needs-reauth,enum=running,enum=queued,enum=stopped" desc:"Outcome and Reason are the run's result."`
 	Reason       string     `json:"reason,omitempty"`
 	Health       Health     `json:"health,omitempty" jsonschema:"enum=ok,enum=error,enum=none" desc:"Health is its outcome's: error for one that didn't succeed (failed,\nneeded a sign-in, missed, skipped), ok otherwise; frontends colour by it\nalone."`
 }
 
-func (s *Status) LastRun(routine string) *Run {
-	return s.Entry(routine).LastRun
+func (s *Status) LastRun(hook string) *Run {
+	return s.Entry(hook).LastRun
 }
 
 func (s *Status) Entry(name string) Entry {

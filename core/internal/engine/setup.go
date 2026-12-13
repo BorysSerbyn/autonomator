@@ -8,6 +8,8 @@ import (
 	"strings"
 	"time"
 
+	"github.com/BorysSerbyn/autonomator/core/internal/vocabulary"
+
 	"github.com/BorysSerbyn/autonomator/core/internal/apps"
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/problem"
 	"github.com/BorysSerbyn/autonomator/core/internal/llm/api"
@@ -117,21 +119,21 @@ func (a *App) Setup() (SetupOutput, error) {
 }
 
 func templatesStep(names []string, offered int) SetupStep {
-	st := SetupStep{Step: StepTemplates, Title: "Templates", Done: len(names) > 0, Optional: true, Status: "No routines installed yet",
+	st := SetupStep{Step: StepTemplates, Title: "Templates", Done: len(names) > 0, Optional: true, Status: "No " + vocabulary.ClockNouns + " installed yet",
 		Ask: "First, on its own: which of the templates' projects do you work on (name each one, even if there's " +
-			"only one)? Then, each template as its own choice: which should be installed as routines, of those of " +
-			"your projects and those for any project? Templates with the same name are alternatives. A routine on events comes " +
+			"only one)? Then, each template as its own choice: which should be installed as " + vocabulary.ClockNouns + ", of those of " +
+			"your projects and those for any project? Templates with the same name are alternatives. A " + vocabulary.ClockNoun + " on events comes " +
 			"with the stream it listens to (with): it's one choice, installed together. None are picked by default.",
 		Commands: []string{
-			product.Command + " templates list --json   # each template's project (none: for any project); offer only the ones of the projects they work on, and those with none, and only those with supportsBackend (the others need another llm.backend); a routine whose with has a stream is one choice with it, its params theirs together",
+			product.Command + " templates list --json   # each template's project (none: for any project); offer only the ones of the projects they work on, and those with none, and only those with supportsBackend (the others need another llm.backend); a " + vocabulary.ClockNoun + " whose with has a stream is one choice with it, its params theirs together",
 			product.Command + " templates install <template> [--set <param>=<value>]...",
 		}}
 	if offered == 0 {
-		st.Ask = "There are no templates to install. Write a routine of your own instead, or skip this step."
-		st.Commands = []string{product.Command + " routines create <name> --from <file>   # a routine of their own, written with them"}
+		st.Ask = "There are no templates to install. Write a " + vocabulary.ClockNoun + " of your own instead, or skip this step."
+		st.Commands = []string{product.Command + " " + vocabulary.ClockNouns + " create <name> --from <file>   # a " + vocabulary.ClockNoun + " of their own, written with them"}
 	}
 	if st.Done {
-		st.Status = "Routines installed: " + strings.Join(names, ", ")
+		st.Status = vocabulary.ClockTitles + " installed: " + strings.Join(names, ", ")
 	}
 	return st
 }
@@ -162,7 +164,7 @@ func (a *App) backendStep() (SetupStep, error) {
 	}
 	st := SetupStep{Step: StepBackend, Title: "Model backend", Done: b.Problem == "", Status: b.Status(), SignIn: b.SignIn,
 		Setting: def.Key, Settings: backend.Info().Settings,
-		Ask:      "Which backend should run your routines?\n" + strings.Join(ChoiceLines(def, "- ", ": "), "\n"),
+		Ask:      "Which backend should run your " + vocabulary.ClockNouns + "?\n" + strings.Join(ChoiceLines(def, "- ", ": "), "\n"),
 		Commands: []string{product.Command + " settings set " + def.Key + " <" + strings.Join(def.Enum, "|") + ">"}}
 	if b.SignIn != "" {
 		st.does("sign-in", loginArgs(b.SignIn)...)

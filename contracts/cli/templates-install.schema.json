@@ -12,7 +12,7 @@
             "stream",
             "app"
           ],
-          "description": "Kind is routine, hook, stream or app."
+          "description": "Kind is what installing it adds."
         },
         "name": {
           "type": "string"
@@ -44,11 +44,11 @@
         "stream",
         "app"
       ],
-      "description": "Kind is what it installed: a routine, a hook, a stream or an app."
+      "description": "Kind is what it installed."
     },
     "routine": {
       "type": "string",
-      "description": "Routine is the name it's installed as (a routine's or a stream's),\nand Path its file."
+      "description": "Hook is the name it's installed as, and Path its file."
     },
     "path": {
       "type": "string"
@@ -58,7 +58,7 @@
         "$ref": "#/$defs/AddedWithTemplate"
       },
       "type": "array",
-      "description": "Also is what was installed with it, from their templates, when they\nweren't there: the apps it needs, and the stream a routine on events listens to."
+      "description": "Also is what was installed with it, from their templates, when they\nweren't there: the apps it needs, and the stream it listens to."
     }
   },
   "additionalProperties": false,

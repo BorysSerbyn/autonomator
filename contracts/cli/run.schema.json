@@ -76,7 +76,7 @@
       "properties": {
         "tool": {
           "type": "string",
-          "description": "Tool is the routine's name for it (server/tool when it names the\nserver); report_outcome for the routine's report."
+          "description": "Tool is the prompt's name for it (server/tool when it names the\nserver); report_outcome for the prompt's report."
         },
         "server": {
           "type": "string",
@@ -127,7 +127,7 @@
       "properties": {
         "tool": {
           "type": "string",
-          "description": "Tool is the routine's name for it (server/tool when it names the server)."
+          "description": "Tool is the prompt's name for it (server/tool when it names the server)."
         },
         "server": {
           "type": "string",
@@ -191,21 +191,21 @@
     },
     "promptSource": {
       "type": "string",
-      "description": "the routine file"
+      "description": "the prompt file"
     },
     "output": {
-      "description": "Output is the result in the shape the routine declared (Dotprompt\noutput: schema), validated; absent for routines without one."
+      "description": "Output is the result in the shape the prompt declared (Dotprompt\noutput: schema), validated; absent for prompts without one."
     },
     "outcome": {
       "type": "string",
-      "description": "Outcome is the routine's own report when the run succeeded: done or\nnothing_to_do (a failed report fails the run). Reason says why."
+      "description": "Outcome is the prompt's own report when the run succeeded: done or\nnothing_to_do (a failed report fails the run). Reason says why."
     },
     "reason": {
       "type": "string"
     },
     "case": {
       "type": "string",
-      "description": "Case is the nothing-to-do case a nothing_to_do report cited (one of\nthe routine's autonomator.outcome.nothingToDo); Evidence is what the\nreport gave as showing its outcome."
+      "description": "Case is the nothing-to-do case a nothing_to_do report cited (one of\nthe prompt's autonomator.outcome.nothingToDo); Evidence is what the\nreport gave as showing its outcome."
     },
     "evidence": {
       "type": "string"

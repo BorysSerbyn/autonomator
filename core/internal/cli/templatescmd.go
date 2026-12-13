@@ -8,6 +8,8 @@ import (
 	"strings"
 	"text/tabwriter"
 
+	"github.com/BorysSerbyn/autonomator/core/internal/vocabulary"
+
 	"github.com/spf13/cobra"
 
 	"github.com/BorysSerbyn/autonomator/core/internal/engine"
@@ -17,16 +19,16 @@ import (
 
 type InstallOutput struct {
 	Template string         `json:"template"`
-	Kind     string         `json:"kind" jsonschema:"enum=routine,enum=hook,enum=stream,enum=app" desc:"Kind is what it installed: a routine, a hook, a stream or an app."`
-	Routine  string         `json:"routine" desc:"Routine is the name it's installed as (a routine's or a stream's),\nand Path its file."`
+	Kind     string         `json:"kind" jsonschema:"enum=routine,enum=hook,enum=stream,enum=app" desc:"Kind is what it installed."`
+	Hook     string         `json:"routine" desc:"Hook is the name it's installed as, and Path its file."`
 	Path     string         `json:"path"`
-	Also     []engine.Added `json:"also,omitempty" desc:"Also is what was installed with it, from their templates, when they\nweren't there: the apps it needs, and the stream a routine on events listens to."`
+	Also     []engine.Added `json:"also,omitempty" desc:"Also is what was installed with it, from their templates, when they\nweren't there: the apps it needs, and the stream it listens to."`
 }
 
 func newTemplatesCmd() *cobra.Command {
 	cmd := &cobra.Command{
 		Use:   "templates",
-		Short: "Templates shipped with the app (routines, streams, apps), to install as your own (as is, or to adapt)",
+		Short: "Templates shipped with the app (" + vocabulary.ClockNouns + ", streams, apps), to install as your own (as is, or to adapt)",
 	}
 	cmd.AddCommand(newTemplatesListCmd(), newTemplatesInstallCmd(), newTemplatesOutdatedCmd(), newTemplatesOverrideCmd(), newTemplatesSkipCmd())
 	return cmd
@@ -37,10 +39,10 @@ func newTemplatesListCmd() *cobra.Command {
 	cmd := &cobra.Command{
 		Use:         "list",
 		Annotations: readOnly(),
-		Short:       "List templates for this OS (--all for every OS); a routine on events comes with its stream, as one",
-		Long: "Lists the templates to install. A template of a routine on events and the stream template it listens to " +
-			"are one entry, the routine's: with lists the templates it brings, installed with it while they aren't (a stream's " +
-			"parameters are among the routine's while it isn't installed, and it isn't listed on its own; an app it needs is " +
+		Short:       "List templates for this OS (--all for every OS); a " + vocabulary.ClockNoun + " on events comes with its stream, as one",
+		Long: "Lists the templates to install. A template of a " + vocabulary.ClockNoun + " on events and the stream template it listens to " +
+			"are one entry, the " + vocabulary.ClockNoun + "'s: with lists the templates it brings, installed with it while they aren't (a stream's " +
+			"parameters are among the " + vocabulary.ClockNoun + "'s while it isn't installed, and it isn't listed on its own; an app it needs is " +
 			"listed on its own too); `templates install <stream>` still installs a stream alone.",
 		Args: cobra.NoArgs,
 		RunE: withApp(func(cmd *cobra.Command, a *engine.App, _ []string) error {
@@ -109,13 +111,13 @@ func newTemplatesInstallCmd() *cobra.Command {
 	var sets []string
 	cmd := &cobra.Command{
 		Use:   "install <template>",
-		Short: "Install a template: a routine, a stream or an app; it starts off and untrusted",
-		Long: "A routine template is copied into the routines folder (never over an existing routine), its " +
-			"parameter values stored as routines.<name>.params.<param> settings. A routine, stream or app template folder is " +
-			"added as `routines create`, `routines add` or `streams add` would add it, its parameter values " +
+		Short: "Install a template: a " + vocabulary.ClockNoun + ", a stream or an app; it starts off and untrusted",
+		Long: "A " + vocabulary.ClockNoun + " template is copied into the " + vocabulary.ClockNouns + " folder (never over an existing " + vocabulary.ClockNoun + "), its " +
+			"parameter values stored as " + vocabulary.ClockNouns + ".<name>.params.<param> settings. A " + vocabulary.ClockNoun + ", stream or app template folder is " +
+			"added as `" + vocabulary.ClockNouns + " create`, `" + vocabulary.ClockNouns + " add` or `streams add` would add it, its parameter values " +
 			"filled into its description file, and its executable built first when it ships as source (the build's " +
-			"toolchain must be installed). The stream of a routine on events is installed with it from its template when it isn't there. " +
-			"Each starts off and untrusted (turn it on with `routines trust <name> --resume`). " +
+			"toolchain must be installed). The stream of a " + vocabulary.ClockNoun + " on events is installed with it from its template when it isn't there. " +
+			"Each starts off and untrusted (turn it on with `" + vocabulary.ClockNouns + " trust <name> --resume`). " +
 			"Values come from --set, then the template's defaults; required ones without a value are asked for (or an " +
 			"error, without a terminal).",
 		Example: "  " + product.Command + " templates install projects/acme/standup\n" +
@@ -133,13 +135,13 @@ func newTemplatesInstallCmd() *cobra.Command {
 			return installTemplate(cmd, a, plan, values)
 		}),
 	}
-	cmd.Flags().StringVar(&as, "as", "", "routine name (default: the template's name)")
+	cmd.Flags().StringVar(&as, "as", "", vocabulary.ClockNoun+" name (default: the template's name)")
 	cmd.Flags().StringArrayVar(&sets, "set", nil, "a parameter value, param=value (repeatable)")
 	jsonFlag(cmd.Flags(), InstallOutput{})
 	return cmd
 }
 
-func paramValues(params []prompts.Param, routine string, sets []string, in io.Reader, prompt io.Writer) (map[string]string, error) {
+func paramValues(params []prompts.Param, hook string, sets []string, in io.Reader, prompt io.Writer) (map[string]string, error) {
 	byName := map[string]prompts.Param{}
 	for _, p := range params {
 		byName[p.Name] = p
@@ -151,7 +153,7 @@ func paramValues(params []prompts.Param, routine string, sets []string, in io.Re
 		if !ok || !known {
 			return nil, fmt.Errorf("--set %q: want param=value, with param one of the template's parameters", kv)
 		}
-		if _, err := p.Setting(routine).Parse(v); err != nil {
+		if _, err := p.Setting(hook).Parse(v); err != nil {
 			return nil, err
 		}
 		values[k] = v
@@ -185,7 +187,7 @@ func paramValues(params []prompts.Param, routine string, sets []string, in io.Re
 				return nil, err
 			}
 			v := strings.TrimSpace(line)
-			if _, err := p.Setting(routine).Parse(v); err != nil {
+			if _, err := p.Setting(hook).Parse(v); err != nil {
 				fmt.Fprintln(prompt, err)
 				continue
 			}
@@ -207,7 +209,7 @@ func installTemplate(cmd *cobra.Command, a *engine.App, plan engine.TemplatePlan
 	}
 	warn(cmd, warning)
 	last := added[len(added)-1]
-	out := InstallOutput{Template: t.ID, Kind: t.Kind, Routine: last.Name, Path: last.Path, Also: added[:len(added)-1]}
+	out := InstallOutput{Template: t.ID, Kind: t.Kind, Hook: last.Name, Path: last.Path, Also: added[:len(added)-1]}
 	if wantsJSON(cmd) {
 		return writeJSON(cmd.OutOrStdout(), out)
 	}

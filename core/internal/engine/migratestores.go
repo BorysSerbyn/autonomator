@@ -31,8 +31,8 @@ func (f formerHook) prompt() bool { return f.rename == [2]string{} }
 
 func (l Layout) formerHooks() []formerHook {
 	var out []formerHook
-	routines, hooksDir := Routines.Files(l), Hooks.Files(l)
-	files, _ := filepath.Glob(filepath.Join(l.Routines(), "*"+prompts.Ext))
+	routines, hooksDir := Clocked.Files(l), Hooks.Files(l)
+	files, _ := filepath.Glob(filepath.Join(l.Clocked(), "*"+prompts.Ext))
 	for _, path := range files {
 		out = append(out, formerHook{name: strings.TrimSuffix(filepath.Base(path), prompts.Ext), from: path,
 			to: filepath.Join(routines.Prompts(), filepath.Base(path))})
@@ -40,7 +40,7 @@ func (l Layout) formerHooks() []formerHook {
 	for _, dir := range folders(l.in(formerPrograms)) {
 		name := filepath.Base(dir)
 		out = append(out, formerHook{name: name, from: dir, to: filepath.Join(routines.Programs(), name),
-			rename: [2]string{formerProgramFile, RoutineFile}})
+			rename: [2]string{formerProgramFile, ClockProgramFile}})
 	}
 	for _, dir := range folders(l.in(formerHooks)) {
 		name, moving := strings.CutPrefix(filepath.Base(dir), movingHook)

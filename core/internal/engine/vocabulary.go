@@ -7,6 +7,7 @@ import (
 
 	"github.com/BorysSerbyn/autonomator/core/internal/hooks"
 	"github.com/BorysSerbyn/autonomator/core/internal/product"
+	"github.com/BorysSerbyn/autonomator/core/internal/vocabulary"
 )
 
 type storeWords struct {
@@ -18,25 +19,25 @@ type storeWords struct {
 }
 
 var (
-	routineWords = storeWords{storeName: "routines", storeNoun: "routine", folder: "routines", section: "routines", programFile: RoutineFile,
-		dataDir: "program-data", secret: "program", descFiles: []string{RoutineFile, ProgramFile}, problemsTitle: "Can't schedule"}
-	hookWords = storeWords{storeName: "hooks", storeNoun: "hook", folder: "hooks", section: "hooks", programFile: HookFile,
+	clockWords = storeWords{storeName: vocabulary.ClockNouns, storeNoun: vocabulary.ClockNoun, folder: vocabulary.ClockNouns, section: vocabulary.ClockNouns, programFile: ClockProgramFile,
+		dataDir: "program-data", secret: "program", descFiles: []string{ClockProgramFile, ProgramFile}, problemsTitle: "Can't schedule"}
+	hookWords = storeWords{storeName: vocabulary.EventNouns, storeNoun: vocabulary.EventNoun, folder: vocabulary.EventNouns, section: vocabulary.EventNouns, programFile: HookFile,
 		dataDir: "hook-data", secret: "hook", descFiles: []string{HookFile, HookPrompt}, onEvents: true, problemsTitle: "Can't run"}
 )
 
 const (
-	RoutineFile = "routine.yaml"
-	ProgramFile = "program.yaml"
-	HookFile    = "hook.yaml"
-	HookPrompt  = "hook.prompt"
+	ClockProgramFile = "routine.yaml"
+	ProgramFile      = "program.yaml"
+	HookFile         = "hook.yaml"
+	HookPrompt       = "hook.prompt"
 )
 
-func (l Layout) Routines() string { return l.in(routineWords.folder) }
+func (l Layout) Clocked() string { return l.in(clockWords.folder) }
 
 func (l Layout) Hooks() string { return l.in(hookWords.folder) }
 
 func (l Layout) HookLock(hook string) string {
-	return filepath.Join(l.Locks(), "routine-"+hook+".lock")
+	return filepath.Join(l.Locks(), vocabulary.ClockNoun+"-"+hook+".lock")
 }
 
 type hookWording struct {
@@ -172,7 +173,7 @@ func Sections() []Section {
 		return s
 	}
 	return []Section{
-		stale(Section{Name: routineWords.section, Noun: routineWords.storeNoun, Title: "Routines", Empty: "No routines installed.",
+		stale(Section{Name: clockWords.section, Noun: clockWords.storeNoun, Title: "Routines", Empty: "No routines installed.",
 			TurnOnHelp: "Turn it on: it has nothing new to trust", ReviewHelp: "Review it, then turn it on"}),
 		stale(Section{Name: hookWords.section, Noun: hookWords.storeNoun, Title: "Hooks", Subtitle: "Prompts and programs run when something happens, instead of on a schedule.",
 			Empty: "No hooks.", Footer: "Add a hook or a stream from a terminal: `" + product.Command + " guide hooks` says how.",

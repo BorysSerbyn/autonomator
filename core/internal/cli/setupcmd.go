@@ -11,6 +11,8 @@ import (
 	"strconv"
 	"strings"
 
+	"github.com/BorysSerbyn/autonomator/core/internal/vocabulary"
+
 	"github.com/spf13/cobra"
 
 	"github.com/BorysSerbyn/autonomator/core/internal/engine"
@@ -25,7 +27,7 @@ func newSetupCmd() *cobra.Command {
 	var backendOnly bool
 	cmd := &cobra.Command{
 		Use:   "setup",
-		Short: "Guided first run: templates, the model backend, sign-ins, and turning routines on",
+		Short: "Guided first run: templates, the model backend, sign-ins, and turning " + vocabulary.ClockNouns + " on",
 		Long: "In a terminal, walks through each step and asks before doing anything. With --json it changes " +
 			"nothing: it lists the steps, what's done, what to ask, and the commands that do each one, for an LLM " +
 			"or a frontend guiding me. Run it again any time; done steps are skipped.",
@@ -71,7 +73,7 @@ func setupInteractive(cmd *cobra.Command, a *engine.App, backendOnly bool) error
 		return err
 	}
 
-	fmt.Fprintln(w, "\n3. Routines and sign-ins")
+	fmt.Fprintln(w, "\n3. "+vocabulary.ClockTitles+" and sign-ins")
 	steps, err := a.Setup()
 	if err != nil {
 		return err
@@ -88,7 +90,7 @@ func setupInteractive(cmd *cobra.Command, a *engine.App, backendOnly bool) error
 		return err
 	}
 	if final.Done {
-		fmt.Fprintln(w, "\nAll set. `"+product.Command+" routines list` shows your routines; `"+product.Command+" doctor` explains a red light.")
+		fmt.Fprintln(w, "\nAll set. `"+product.Command+" "+vocabulary.ClockNouns+" list` shows your "+vocabulary.ClockNouns+"; `"+product.Command+" doctor` explains a red light.")
 		return nil
 	}
 	fmt.Fprintln(w, "\nStill to do (run `"+product.Command+" setup` again any time):")
@@ -148,7 +150,7 @@ func setupBackend(cmd *cobra.Command, a *engine.App, p *prompt, self func(...str
 		return nil
 	}
 	def, _ := settings.Lookup("llm.backend")
-	fmt.Fprintln(w, "  Which backend should run your routines?")
+	fmt.Fprintln(w, "  Which backend should run your "+vocabulary.ClockNouns+"?")
 	for i, line := range engine.ChoiceLines(def, "", "  ") {
 		fmt.Fprintf(w, "    %d. %s\n", i+1, line)
 	}
@@ -241,14 +243,14 @@ func setupAPI(ctx context.Context, a *engine.App, p *prompt, self func(...string
 	if now := vals.String(api.ModelSetting); now != "" {
 		keep = " [Enter keeps " + now + "]"
 	}
-	byName := "  Which model should routines run on? Its name on the server (e.g. qwen3:8b)" + keep + ":"
+	byName := "  Which model should " + vocabulary.ClockNouns + " run on? Its name on the server (e.g. qwen3:8b)" + keep + ":"
 	var model string
 	switch {
 	case err != nil:
 		fmt.Fprintln(w, "  "+words.Capitalize(err.Error())+".")
 		model = p.Ask(byName)
 	case listed && len(ids) > 0:
-		fmt.Fprintln(w, "  Which model should routines run on? The server has:")
+		fmt.Fprintln(w, "  Which model should "+vocabulary.ClockNouns+" run on? The server has:")
 		for i, id := range ids {
 			fmt.Fprintf(w, "    %d. %s\n", i+1, id)
 		}
@@ -294,7 +296,7 @@ func setupTemplates(a *engine.App, p *prompt, self func(...string)) error {
 		}
 	}
 	if len(rows) == 0 {
-		fmt.Fprintln(w, "  No templates to offer. Write a routine of your own with `"+product.Command+" routines create`.")
+		fmt.Fprintln(w, "  No templates to offer. Write a "+vocabulary.ClockNoun+" of your own with `"+product.Command+" "+vocabulary.ClockNouns+" create`.")
 		return nil
 	}
 	if len(offer) == 0 {

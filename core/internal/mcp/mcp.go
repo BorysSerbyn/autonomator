@@ -140,7 +140,7 @@ func (c *Client) connect(ctx context.Context, name string, transport sdk.Transpo
 }
 
 type Tool struct {
-	Name        string `json:"name" desc:"Name is the tool's; in a routine's allowlist, the allowlist's (the tool's, or server/tool)."`
+	Name        string `json:"name" desc:"Name is the tool's; in a prompt's allowlist, the allowlist's (the tool's, or server/tool)."`
 	Server      string `json:"server,omitempty" desc:"Server is the plugin offering it, where more than one could."`
 	ModelName   string `json:"modelName,omitempty" desc:"ModelName is the name the model calls it by, when it isn't Name\n(server__tool for server/tool)."`
 	Description string `json:"description,omitempty"`

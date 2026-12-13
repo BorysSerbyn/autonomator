@@ -22,7 +22,7 @@
         },
         "required": {
           "type": "boolean",
-          "description": "Required is true for a parameter without a default; DefaultText is the\ndefault written as `templates install --set` takes it. Both are worked\nout when the routine is parsed."
+          "description": "Required is true for a parameter without a default; DefaultText is the\ndefault written as `templates install --set` takes it. Both are worked\nout when the prompt is parsed."
         },
         "defaultText": {
           "type": "string"
@@ -75,7 +75,7 @@
             "stream",
             "app"
           ],
-          "description": "Kind is what installing it adds: a routine, a hook, a stream or an app."
+          "description": "Kind is what installing it adds."
         },
         "tags": {
           "items": {
@@ -140,7 +140,7 @@
         },
         "installed": {
           "type": "boolean",
-          "description": "Installed is true when one of its kind with the template's name exists\n(a routine, a stream, an app)."
+          "description": "Installed is true when one of its kind with the template's name exists."
         },
         "installedVersion": {
           "type": "string",

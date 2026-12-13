@@ -19,8 +19,8 @@ type hookStore struct {
 }
 
 var (
-	Routines = newHookStore(routineWords)
-	Hooks    = newHookStore(hookWords)
+	Clocked = newHookStore(clockWords)
+	Hooks   = newHookStore(hookWords)
 )
 
 func newHookStore(w storeWords) *hookStore {
@@ -39,7 +39,7 @@ func (s *hookStore) hash(l Layout, name string) (string, error) {
 }
 
 func (s *hookStore) load(l Layout) ([]Installation, []Broken, error) {
-	partials, err := hooks.Partials(l.Routines())
+	partials, err := hooks.Partials(l.Clocked())
 	if err != nil {
 		return nil, nil, err
 	}
@@ -113,14 +113,14 @@ func storeFor(h hooks.Hook) *hookStore {
 	if h.On != nil {
 		return Hooks
 	}
-	return Routines
+	return Clocked
 }
 
 func storeNamed(l Layout, name string) *hookStore {
 	if Hooks.Exists(l, name) {
 		return Hooks
 	}
-	return Routines
+	return Clocked
 }
 
 func (x *Hook) worded(v *HookView) {

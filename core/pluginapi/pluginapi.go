@@ -21,7 +21,7 @@ type Dependency struct {
 	Permission string   `json:"permission,omitempty"`
 	Server     string   `json:"server,omitempty"`
 	TurnedOff  bool     `json:"off,omitempty" desc:"TurnedOff is true for an app it needs turned off (held closed) while a\nrun uses it."`
-	Tools      []string `json:"tools,omitempty" desc:"Tools, when set, are the only tools that need it: a routine depends on\nit only when it's allowed one of them."`
+	Tools      []string `json:"tools,omitempty" desc:"Tools, when set, are the only tools that need it: a prompt depends on\nit only when it's allowed one of them."`
 }
 
 func App(name string) Dependency { return Dependency{App: name} }

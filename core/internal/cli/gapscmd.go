@@ -7,6 +7,8 @@ import (
 	"strings"
 	"time"
 
+	"github.com/BorysSerbyn/autonomator/core/internal/vocabulary"
+
 	"github.com/spf13/cobra"
 
 	"github.com/BorysSerbyn/autonomator/core/internal/engine"
@@ -15,21 +17,21 @@ import (
 )
 
 type Dismissed struct {
-	Routine   string          `json:"routine"`
+	Hook      string          `json:"routine"`
 	Dismissed []runstatus.Gap `json:"dismissed" desc:"Dismissed are the gaps it dismissed, oldest first."`
 	Gaps      int             `json:"gaps" desc:"Gaps is how many gaps it has left."`
 }
 
 func (v *Dismissed) qualify(o origin) {
-	o.of(&v.Routine)
+	o.of(&v.Hook)
 	o.gaps(v.Dismissed)
 }
 
 func newDismissCmd(g group) *cobra.Command {
 	var all bool
 	cmd := g.adapt(&cobra.Command{
-		Use:   "dismiss <routine> [<occurrence>]",
-		Short: "Count a gap of a routine whose runs stand alone as done, as a success would, without running it (one, by its occurrence, or --all)",
+		Use:   "dismiss <" + vocabulary.ClockNoun + "> [<occurrence>]",
+		Short: "Count a gap of a " + vocabulary.ClockNoun + " whose runs stand alone as done, as a success would, without running it (one, by its occurrence, or --all)",
 		Long: "A gap is an occurrence (a time it was due, or its event, on events) within its catch-up window that no run succeeded at, whatever the reason. Dismissing it " +
 			"closes it for good, as a success would. The occurrence is as `show` lists it.",
 		Args: cobra.RangeArgs(1, 2),
@@ -52,12 +54,12 @@ func newDismissCmd(g group) *cobra.Command {
 					return Dismissed{}, err
 				}
 				left, _ := a.Gaps(x, now)
-				return Dismissed{Routine: x.Name(), Dismissed: gaps, Gaps: len(left)}, nil
+				return Dismissed{Hook: x.Name(), Dismissed: gaps, Gaps: len(left)}, nil
 			})
 			if err != nil {
 				return err
 			}
-			text := fmt.Sprintf("Dismissed %d gap(s) of %s; %d left.", len(out.Dismissed), out.Routine, out.Gaps)
+			text := fmt.Sprintf("Dismissed %d gap(s) of %s; %d left.", len(out.Dismissed), out.Hook, out.Gaps)
 			if len(out.Dismissed) == 0 {
 				text = "No gaps."
 			}
@@ -70,7 +72,7 @@ func newDismissCmd(g group) *cobra.Command {
 }
 
 type CatchUpOutput struct {
-	Routine string          `json:"routine"`
+	Hook    string          `json:"routine"`
 	DryRun  bool            `json:"dryRun,omitempty" desc:"DryRun is true when it only lists the gaps it would take."`
 	Gaps    []runstatus.Gap `json:"gaps" desc:"Gaps are the gaps it takes (would take), oldest first: at most 20. A\nbackfill's occurrence that never ran is one with no run."`
 	Left    int             `json:"left" desc:"Left is how many are left beyond them, for another catch-up."`
@@ -79,15 +81,15 @@ type CatchUpOutput struct {
 }
 
 func (v *CatchUpOutput) qualify(o origin) {
-	o.of(&v.Routine)
+	o.of(&v.Hook)
 	o.gaps(v.Gaps)
 	v.Log = ""
 }
 
 func newCatchUpCmd(g group) *cobra.Command {
 	return served(catchUpCmd(g, false, g.adapt(&cobra.Command{
-		Use:   "catch-up <routine>",
-		Short: "Run the oldest 20 gaps of a routine whose runs stand alone, in the background, one at a time",
+		Use:   "catch-up <" + vocabulary.ClockNoun + ">",
+		Short: "Run the oldest 20 gaps of a " + vocabulary.ClockNoun + " whose runs stand alone, in the background, one at a time",
 		Long: "Runs each gap as it would have run at its occurrence (as of its time, or with the event it " +
 			"missed, as it was), oldest first, one after another, detached " +
 			"so it keeps going whatever started it. Every gap taken is tried: one that fails stays a gap. " +
@@ -99,16 +101,16 @@ func newCatchUpCmd(g group) *cobra.Command {
 }
 
 func newBackfillCmd() *cobra.Command {
-	return served(catchUpCmd(routineGroup, true, &cobra.Command{
-		Use:   "backfill <routine>",
-		Short: "Make occurrences of a routine whose runs stand alone at past times (before it existed, or outside its schedule) and catch them up",
+	return served(catchUpCmd(clockGroup, true, &cobra.Command{
+		Use:   "backfill <" + vocabulary.ClockNoun + ">",
+		Short: "Make occurrences of a " + vocabulary.ClockNoun + " whose runs stand alone at past times (before it existed, or outside its schedule) and catch them up",
 		Long: "Makes occurrences: its schedule's from --from to --to (one day without --to), and each --at " +
 			"time, whether its schedule has it or not. Each is a gap until a run of it succeeds or I dismiss it, " +
 			"and then they're caught up as `catch-up` does: the oldest 20 gaps, each as of its time, in the " +
-			"background one at a time; catching up again takes the ones left. A routine covering the previous " +
+			"background one at a time; catching up again takes the ones left. A " + vocabulary.ClockNoun + " covering the previous " +
 			"workday is backfilled with the day after the one to cover: for a Friday, the following Monday.",
-		Example: "  " + product.Command + " routines backfill timesheet --from 2026-11-16 --to 2026-11-20\n" +
-			"  " + product.Command + " routines backfill timesheet --at 2026-11-21T09:00   # a Saturday, off its schedule",
+		Example: "  " + product.Command + " " + vocabulary.ClockNouns + " backfill timesheet --from 2026-11-16 --to 2026-11-20\n" +
+			"  " + product.Command + " " + vocabulary.ClockNouns + " backfill timesheet --at 2026-11-21T09:00   # a Saturday, off its schedule",
 	}), false)
 }
 
@@ -154,7 +156,7 @@ func catchUpCmd(g group, backfill bool, cmd *cobra.Command) *cobra.Command {
 				}
 			}
 			gaps, left, err := a.CatchUpPlan(x, made, now)
-			out := CatchUpOutput{Routine: x.Name(), DryRun: dryRun, Gaps: gaps, Left: left}
+			out := CatchUpOutput{Hook: x.Name(), DryRun: dryRun, Gaps: gaps, Left: left}
 			if err != nil || dryRun {
 				return out, err
 			}
@@ -192,9 +194,9 @@ func catchUpCmd(g group, backfill bool, cmd *cobra.Command) *cobra.Command {
 func catchUpText(out CatchUpOutput) string {
 	var b strings.Builder
 	if out.DryRun {
-		fmt.Fprintf(&b, "Would catch up %d of %s, oldest first:\n", len(out.Gaps), out.Routine)
+		fmt.Fprintf(&b, "Would catch up %d of %s, oldest first:\n", len(out.Gaps), out.Hook)
 	} else {
-		fmt.Fprintf(&b, "Catching up %d of %s in the background", len(out.Gaps), out.Routine)
+		fmt.Fprintf(&b, "Catching up %d of %s in the background", len(out.Gaps), out.Hook)
 		if out.Log != "" {
 			fmt.Fprintf(&b, " (log: %s)", out.Log)
 		}

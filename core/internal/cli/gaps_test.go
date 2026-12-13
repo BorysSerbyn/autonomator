@@ -35,10 +35,10 @@ func recordGaps(t *testing.T, a *engine.App, name string) {
 func TestGapsCommands(t *testing.T) {
 	cfg := filepath.Join(t.TempDir(), "config.yaml")
 	a := enginetest.Load(t, cfg)
-	_ = os.MkdirAll(a.Layout.Routines(), 0o700)
+	_ = os.MkdirAll(a.Layout.Clocked(), 0o700)
 	for name, each := range map[string]string{"timesheet": "stands-alone", "login": "supersedes-previous"} {
 		src := "---\nautonomator.schedule: \"0 * * * *\"\nautonomator.each-run: " + each + "\nautonomator.catch-up-window: 7d\n---\nhi"
-		enginetest.WritePrompt(t, a.Layout.Routines(), name, src)
+		enginetest.WritePrompt(t, a.Layout.Clocked(), name, src)
 	}
 	occ := lastHoursGap(t, a, "timesheet")
 	path := a.Layout.RunStatus()

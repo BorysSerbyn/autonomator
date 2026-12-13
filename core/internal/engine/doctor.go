@@ -5,6 +5,8 @@ import (
 	"slices"
 	"time"
 
+	"github.com/BorysSerbyn/autonomator/core/internal/vocabulary"
+
 	"github.com/BorysSerbyn/autonomator/core/internal/apps"
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/problem"
 	"github.com/BorysSerbyn/autonomator/core/internal/product"
@@ -65,7 +67,7 @@ func (a *App) Diagnose(ctx context.Context, now time.Time, local bool) (out Doct
 
 	all, broken, err := a.Runnables()
 	if err != nil {
-		add("routine", "routines folder", err.Error(), "")
+		add(vocabulary.ClockNoun, vocabulary.ClockNouns+" folder", err.Error(), "")
 		return out
 	}
 	for _, b := range broken {
@@ -85,8 +87,8 @@ func (a *App) Diagnose(ctx context.Context, now time.Time, local bool) (out Doct
 		}
 		for _, w := range rd.Warnings {
 			out.Findings = append(out.Findings, Finding{Area: area, Subject: name, Warning: true, Problem: runstatus.Problem{Text: w,
-				Fix: "add " + prompts.Namespace + ".outcome to its prompt (`" + product.Command + " guide routines`), then `" +
-					product.Command + " routines update " + name + " --from <file>`"}})
+				Fix: "add " + prompts.Namespace + ".outcome to its prompt (`" + product.Command + " guide " + vocabulary.ClockNouns + "`), then `" +
+					product.Command + " " + vocabulary.ClockNouns + " update " + name + " --from <file>`"}})
 		}
 		if !rd.broken {
 			lastRunFinding(add, status, name)

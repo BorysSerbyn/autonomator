@@ -20,7 +20,7 @@ var (
 )
 
 func migratePrompts(a *App, _ secrets.Store) error {
-	paths, _ := filepath.Glob(filepath.Join(a.Layout.Routines(), "*"+prompts.Ext))
+	paths, _ := filepath.Glob(filepath.Join(a.Layout.Clocked(), "*"+prompts.Ext))
 	hookPaths, _ := filepath.Glob(filepath.Join(a.Layout.in(formerHooks), "*", formerHookPrompt))
 	rewrites := map[string]string{}
 	for _, path := range append(paths, hookPaths...) {

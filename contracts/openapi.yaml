@@ -78,7 +78,7 @@ components:
       description: Added is one thing installing a template added.
       properties:
         kind:
-          description: Kind is routine, hook, stream or app.
+          description: Kind is what installing it adds.
           enum:
             - routine
             - hook
@@ -111,7 +111,7 @@ components:
         case:
           description: |-
             Case is the nothing-to-do case a nothing_to_do report cited (one of
-            the routine's autonomator.outcome.nothingToDo); Evidence is what the
+            the prompt's autonomator.outcome.nothingToDo); Evidence is what the
             report gave as showing its outcome.
           type: string
         costUsd:
@@ -127,17 +127,17 @@ components:
           type: integer
         outcome:
           description: |-
-            Outcome is the routine's own report when the run succeeded: done or
+            Outcome is the prompt's own report when the run succeeded: done or
             nothing_to_do (a failed report fails the run). Reason says why.
           type: string
         output:
           description: |-
-            Output is the result in the shape the routine declared (Dotprompt
-            output: schema), validated; absent for routines without one.
+            Output is the result in the shape the prompt declared (Dotprompt
+            output: schema), validated; absent for prompts without one.
         outputTokens:
           type: integer
         promptSource:
-          description: the routine file
+          description: the prompt file
           type: string
         reason:
           type: string
@@ -171,7 +171,7 @@ components:
           type: array
         dependents:
           description: |-
-            Dependents are the routines and streams that need it running, or hold
+            Dependents are what runs that needs it running, or holds
             it closed (off); it can't be deleted while one does.
           items:
             $ref: '#/components/schemas/DependentRow'
@@ -182,7 +182,7 @@ components:
           description: Fix is the command that fixes Problem, when there is one.
           type: string
         heldBy:
-          description: 'HeldBy are the runs holding it closed now, by routine: it isn''t opened until they''re done.'
+          description: 'HeldBy are the runs holding it closed now, by name: it isn''t opened until they''re done.'
           items:
             type: string
           type: array
@@ -292,7 +292,7 @@ components:
         action:
           description: |-
             Action is what choosing it shows, worked out by the core: open-url
-            (open URL with the system's default handler), show-run (Routine's
+            (open URL with the system's default handler), show-run (Hook's
             window, on Run if there's one, on its gaps with Gaps), show-stream
             (Stream's window), show-updates (the app's updates), show-setup
             (setup), show-notifications (the notifications waiting for me to
@@ -319,12 +319,12 @@ components:
           description: Remote is the remote it's about, or the one it comes from.
           type: string
         routine:
-          description: Routine and Run (a history ID, as `runs show` takes it) are what it's about.
+          description: Hook and Run (a history ID, as `runs show` takes it) are what it's about.
           type: string
         run:
           type: string
         section:
-          description: 'Section is where Routine is shown: among the routines or the hooks.'
+          description: Section is the section Hook is shown in.
           enum:
             - routines
             - hooks
@@ -487,7 +487,7 @@ components:
         at:
           description: |-
             At is when it happened (RFC 3339); when the stream gives none, when it
-            was printed. A routine on events drops an event older than its staleness.
+            was printed. What listens drops an event older than its staleness.
           format: date-time
           type: string
         data:
@@ -505,8 +505,8 @@ components:
           type: string
         type:
           description: |-
-            Type is what happened (meeting.started, email.received): routines on
-            events listen for a type.
+            Type is what happened (meeting.started, email.received): what listens
+            listens for a type.
           type: string
       required:
         - id
@@ -540,7 +540,7 @@ components:
       description: 'Finding is one problem doctor found, with what fixes it: the problem, and what it''s about.'
       properties:
         area:
-          description: 'Area is what it''s about: scheduler, remote, secrets, usage, notifications, routine, hook, app (an external app), run or data (the data folder).'
+          description: 'Area is what it''s about, one of its values: app is an external app, data the data folder.'
           enum:
             - scheduler
             - remote
@@ -557,9 +557,9 @@ components:
           type: string
         stream:
           description: |-
-            Stream is the stream it's about, when it's the stream a routine listens
-            to that has it (Text then says it of the stream): every routine on
-            that stream has it, so run status gives it one reason, about the
+            Stream is the stream it's about, when it's the stream it listens to that
+            has it (Text then says it of the stream): everything on that stream
+            has it, so run status gives it one reason, about the
             stream.
           type: string
         subject:
@@ -577,7 +577,7 @@ components:
         warning:
           description: |-
             Warning is a finding that doesn't make the status red, nor doctor
-            fail, but wants doing: an LLM routine without an outcome contract, or
+            fail, but wants doing: a prompt without an outcome contract, or
             a notification waiting for me to acknowledge it (health attention).
           type: boolean
       required:
@@ -674,7 +674,7 @@ components:
           description: |-
             Actions are what can be done to it now, each with its command: turn-on
             while turning it on has something to do (it, or what it depends on,
-            isn't trusted, or it's off: a routine paused with a schedule), its
+            isn't trusted, or it's off: paused with a schedule), its
             review first; pause or resume; run and dry-run (`run --detach`) on a
             schedule, fire and fire-dry-run (`run`, given --event-json) on events;
             sign-in for a program's secrets;
@@ -759,12 +759,10 @@ components:
         enabled:
           type: boolean
         fileTitle:
-          description: |-
-            FileTitle heads its file's card ("Routine file", "Prompt file",
-            "Program file").
+          description: FileTitle heads its file's card ("Prompt file", "Program file").
           type: string
         fireNote:
-          description: FireNote says, for a hook, what a dry run with a sample event needs.
+          description: FireNote says, on events, what a dry run with a sample event needs.
           type: string
         folder:
           description: |-
@@ -788,7 +786,7 @@ components:
           type: string
         health:
           description: |-
-            Health is the routine's own verdict: error when it makes the app's
+            Health is its own verdict: error when it makes the app's
             health error; attention when nothing is wrong but it has gaps; ok
             while it's enabled and fine; none while it's paused or, after a
             health reset (with no gaps), until it runs again.
@@ -821,13 +819,13 @@ components:
           type: string
         nextRunAt:
           description: |-
-            NextRunAt is the next occurrence the scheduler will handle (enabled, scheduled
-            routines only). The scheduler moves it forward as soon as it picks an occurrence
+            NextRunAt is the next occurrence the scheduler will handle (enabled and
+            scheduled only). The scheduler moves it forward as soon as it picks an occurrence
             up, so one more than SchedulerGrace in the past means it didn't.
           format: date-time
           type: string
         nextRunText:
-          description: NextRunText says its next run ("None" without one), for a routine.
+          description: NextRunText says its next run ("None" without one), on a schedule.
           type: string
         oldestGap:
           $ref: '#/components/schemas/RunStatusGap'
@@ -839,8 +837,8 @@ components:
             Absent for one on a schedule (or by hand).
         path:
           description: |-
-            Path is its file in the app's folder: its routine.prompt, or a
-            program's routine.yaml.
+            Path is its file in the app's folder: its prompt, or a program's
+            description file.
           type: string
         plugins:
           description: Plugins are its settings for the plugins that read them, in a trust review.
@@ -856,8 +854,8 @@ components:
           type: array
         problemsTitle:
           description: |-
-            ProblemsTitle heads its problems ("Can't schedule" for a routine,
-            "Can't run" for a hook).
+            ProblemsTitle heads its problems ("Can't schedule" on a schedule,
+            "Can't run" on events).
           type: string
         program:
           $ref: '#/components/schemas/ProgramView'
@@ -892,8 +890,8 @@ components:
           type: string
         section:
           description: |-
-            Section is where it's shown: routines (on a schedule, or by hand) or
-            hooks (on a stream's events).
+            Section is where it's shown: one for what runs on a schedule, or by
+            hand, the other for what runs on a stream's events.
           enum:
             - routines
             - hooks
@@ -989,12 +987,12 @@ components:
         also:
           description: |-
             Also is what was installed with it, from their templates, when they
-            weren't there: the apps it needs, and the stream a routine on events listens to.
+            weren't there: the apps it needs, and the stream it listens to.
           items:
             $ref: '#/components/schemas/AddedWithTemplate'
           type: array
         kind:
-          description: 'Kind is what it installed: a routine, a hook, a stream or an app.'
+          description: Kind is what it installed.
           enum:
             - routine
             - hook
@@ -1004,9 +1002,7 @@ components:
         path:
           type: string
         routine:
-          description: |-
-            Routine is the name it's installed as (a routine's or a stream's),
-            and Path its file.
+          description: Hook is the name it's installed as, and Path its file.
           type: string
         template:
           type: string
@@ -1034,7 +1030,7 @@ components:
         action:
           description: |-
             Action is what choosing it shows, worked out by the core: open-url
-            (open URL with the system's default handler), show-run (Routine's
+            (open URL with the system's default handler), show-run (Hook's
             window, on Run if there's one, on its gaps with Gaps), show-stream
             (Stream's window), show-updates (the app's updates), show-setup
             (setup), show-notifications (the notifications waiting for me to
@@ -1066,9 +1062,8 @@ components:
           type: boolean
         icon:
           description: |-
-            Icon is the icon it's shown with: hook (about a hook, or asked for in
-            its run), routine (asked for in a routine's run) or system (the app's
-            own).
+            Icon is the icon it's shown with: the section of what it's about, or
+            of what asked for it in its run, or system (the app's own).
           enum:
             - system
             - routine
@@ -1080,20 +1075,19 @@ components:
           description: 'Remote is the remote that made it ("": this core''s own).'
           type: string
         routine:
-          description: Routine and Run (a history ID, as `runs show` takes it) are what it's about.
+          description: Hook and Run (a history ID, as `runs show` takes it) are what it's about.
           type: string
         run:
           type: string
         section:
-          description: 'Section is where Routine is shown: among the routines or the hooks.'
+          description: Section is the section Hook is shown in.
           enum:
             - routines
             - hooks
           type: string
         source:
           description: |-
-            Source is "system" (the app's own: a routine or stream that turned
-            red, an update, setup) or "run" (what a routine asked for in its run:
+            Source is "system" (the app's own: something that turned red, an update, setup) or "run" (what was asked for in a run:
             a plugin's, such as notify_me's, or a program's through $PA_NOTIFY).
           enum:
             - system
@@ -1192,7 +1186,7 @@ components:
             $ref: '#/components/schemas/LogFile'
           type: array
         name:
-          description: Name is the routine's.
+          description: Name is what it's about.
           type: string
         path:
           description: Path is the zip.
@@ -1255,7 +1249,7 @@ components:
         id:
           type: string
         routine:
-          description: Routine is the routine it's for; empty for every routine.
+          description: Hook is the name of what it's for; empty for every one.
           type: string
         text:
           type: string
@@ -1318,7 +1312,7 @@ components:
         action:
           description: |-
             Action is what choosing it shows, worked out by the core: open-url
-            (open URL with the system's default handler), show-run (Routine's
+            (open URL with the system's default handler), show-run (Hook's
             window, on Run if there's one, on its gaps with Gaps), show-stream
             (Stream's window), show-updates (the app's updates), show-setup
             (setup), show-notifications (the notifications waiting for me to
@@ -1354,20 +1348,19 @@ components:
           description: Remote is the remote it's about, or the one it comes from.
           type: string
         routine:
-          description: Routine and Run (a history ID, as `runs show` takes it) are what it's about.
+          description: Hook and Run (a history ID, as `runs show` takes it) are what it's about.
           type: string
         run:
           type: string
         section:
-          description: 'Section is where Routine is shown: among the routines or the hooks.'
+          description: Section is the section Hook is shown in.
           enum:
             - routines
             - hooks
           type: string
         source:
           description: |-
-            Source is "system" (the app's own: a routine or stream that turned
-            red, an update, setup) or "run" (what a routine asked for in its run:
+            Source is "system" (the app's own: something that turned red, an update, setup) or "run" (what was asked for in a run:
             a plugin's, such as notify_me's, or a program's through $PA_NOTIFY).
           enum:
             - system
@@ -1414,7 +1407,7 @@ components:
         label:
           description: |-
             Label is what its type means, as its stream declares it ("End key
-            pressed"): set by the app from the stream, never written in a routine's
+            pressed"): set by the app from the stream, never written in its
             file. Absent when it has no type, or its stream declares none.
           type: string
         stream:
@@ -1477,7 +1470,7 @@ components:
           description: |-
             Required is true for a parameter without a default; DefaultText is the
             default written as `templates install --set` takes it. Both are worked
-            out when the routine is parsed.
+            out when the prompt is parsed.
           type: boolean
         type:
           type: string
@@ -1511,14 +1504,14 @@ components:
           type: string
         routines:
           description: |-
-            Routines, Hooks and Streams are the routines', hooks' and streams'
-            folders, the app's copy of what was added: a routine's or hook's prompt
-            in its prompts folder, a program in its programs folder.
+            Clocked, Hooks and Streams are the folders of the app's copy of
+            what was added, by section: a prompt in its prompts folder, a program in
+            its programs folder.
           type: string
         runStatus:
           type: string
         sections:
-          description: 'Sections are the app''s lists'' fixed words: routines, hooks and streams.'
+          description: Sections are the app's lists' fixed words, one per section.
           items:
             $ref: '#/components/schemas/Section'
           type: array
@@ -1570,7 +1563,7 @@ components:
           description: Blocks is true while its state keeps what needs it from running.
           type: boolean
         dependents:
-          description: Dependents are the routines and streams that need it.
+          description: Dependents are what runs that needs it.
           items:
             $ref: '#/components/schemas/DependentRow'
           type: array
@@ -1639,7 +1632,7 @@ components:
           description: Blocks is true while its state keeps what needs it from running.
           type: boolean
         dependents:
-          description: Dependents are the routines and streams that need it.
+          description: Dependents are what runs that needs it.
           items:
             $ref: '#/components/schemas/DependentRow'
           type: array
@@ -1703,16 +1696,16 @@ components:
           type: string
         dependencies:
           description: |-
-            Dependencies are what it depends on whatever tools a routine uses: the
+            Dependencies are what it depends on whatever tools a prompt uses: the
             permissions the OS must allow it, the apps it needs running or held
             closed, its sign-in and the plugins it uses. An app or permission only
-            some of its tools need is the routine's own, listed by a routine allowed
+            some of its tools need is the prompt's own, listed by a prompt allowed
             one of them.
           items:
             $ref: '#/components/schemas/DependencyRow'
           type: array
         dependents:
-          description: Dependents are the routines and streams that depend on it.
+          description: Dependents are what runs that depends on it.
           items:
             $ref: '#/components/schemas/DependentRow'
           type: array
@@ -1751,16 +1744,16 @@ components:
           type: string
         dependencies:
           description: |-
-            Dependencies are what it depends on whatever tools a routine uses: the
+            Dependencies are what it depends on whatever tools a prompt uses: the
             permissions the OS must allow it, the apps it needs running or held
             closed, its sign-in and the plugins it uses. An app or permission only
-            some of its tools need is the routine's own, listed by a routine allowed
+            some of its tools need is the prompt's own, listed by a prompt allowed
             one of them.
           items:
             $ref: '#/components/schemas/DependencyRow'
           type: array
         dependents:
-          description: Dependents are the routines and streams that depend on it.
+          description: Dependents are what runs that depends on it.
           items:
             $ref: '#/components/schemas/DependentRow'
           type: array
@@ -1787,7 +1780,7 @@ components:
         ok:
           type: boolean
         problem:
-          description: Problem is why routines couldn't use it (doesn't start, not signed in, bad tools).
+          description: Problem is why prompts couldn't use it (doesn't start, not signed in, bad tools).
           type: string
         tools:
           items:
@@ -1830,16 +1823,16 @@ components:
           type: string
         dependencies:
           description: |-
-            Dependencies are what it depends on whatever tools a routine uses: the
+            Dependencies are what it depends on whatever tools a prompt uses: the
             permissions the OS must allow it, the apps it needs running or held
             closed, its sign-in and the plugins it uses. An app or permission only
-            some of its tools need is the routine's own, listed by a routine allowed
+            some of its tools need is the prompt's own, listed by a prompt allowed
             one of them.
           items:
             $ref: '#/components/schemas/DependencyRow'
           type: array
         dependents:
-          description: Dependents are the routines and streams that depend on it.
+          description: Dependents are what runs that depends on it.
           items:
             $ref: '#/components/schemas/DependentRow'
           type: array
@@ -2083,7 +2076,7 @@ components:
         case:
           description: |-
             Case is the nothing-to-do case a nothing_to_do report cited (one of
-            the routine's autonomator.outcome.nothingToDo); Evidence is what the
+            the prompt's autonomator.outcome.nothingToDo); Evidence is what the
             report gave as showing its outcome.
           type: string
         costUsd:
@@ -2099,20 +2092,20 @@ components:
           type: integer
         outcome:
           description: |-
-            Outcome is the routine's own report when the run succeeded: done or
+            Outcome is the prompt's own report when the run succeeded: done or
             nothing_to_do (a failed report fails the run). Reason says why.
           type: string
         output:
           description: |-
-            Output is the result in the shape the routine declared (Dotprompt
-            output: schema), validated; absent for routines without one.
+            Output is the result in the shape the prompt declared (Dotprompt
+            output: schema), validated; absent for prompts without one.
         outputTokens:
           type: integer
         program:
           $ref: '#/components/schemas/ProgramExecution'
           description: 'Program is a program''s run: its exit code, summary and output.'
         promptSource:
-          description: the routine file
+          description: the prompt file
           type: string
         reason:
           type: string
@@ -2137,7 +2130,7 @@ components:
             value), once it got as far as the model.
           type: string
         deadline:
-          description: Deadline is when a running run is stopped (its routine's timeout).
+          description: Deadline is when a running run is stopped (its timeout).
           format: date-time
           type: string
         dismissed:
@@ -2178,11 +2171,11 @@ components:
           type: string
         id:
           description: |-
-            ID is the run's history ID, "<routine>/<started>" (as `runs show` takes it),
+            ID is the run's history ID, "<name>/<started>" (as `runs show` takes it),
             e.g. "standup/2026-11-19T092022".
           type: string
         inputs:
-          description: 'Inputs the routine ran with (e.g. today, since): what the run covered.'
+          description: 'Inputs it ran with (e.g. today, since): what the run covered.'
           type: object
         occurrence:
           description: |-
@@ -2231,7 +2224,7 @@ components:
           type: string
         sessionId:
           description: |-
-            SessionID is the run's saved agent CLI session (routines with
+            SessionID is the run's saved agent CLI session (prompts with
             session: save): set when the run starts if the app picks its ID, when
             it ends if the CLI does (Backend says which CLI resumes it).
           type: string
@@ -2248,7 +2241,7 @@ components:
       properties:
         busy:
           description: |-
-            Busy is true while a routine is running, here or on a
+            Busy is true while something is running, here or on a
             connected remote (not counting runs stuck past MaxRunDuration);
             frontends show activity from it.
           type: boolean
@@ -2257,7 +2250,7 @@ components:
             Health is the app's verdict, from all that's true now: error while
             anything is wrong (whatever else is true); attention while nothing
             is, but something waits for me to see to it (a notification to
-            acknowledge, gaps to catch up); ok while routines are on and fine; none while none is on.
+            acknowledge, gaps to catch up); ok while what runs is on and fine; none while none is on.
           enum:
             - ok
             - error
@@ -2289,7 +2282,7 @@ components:
           type: array
         routines:
           description: |-
-            Routines are everything that runs, by name: each with its last run,
+            Entries are everything that runs, by name: each with its last run,
             its health and summary; one that listens to a stream has Stream.
           items:
             $ref: '#/components/schemas/RunStatusEntry'
@@ -2304,9 +2297,7 @@ components:
             type: string
           type: array
         summary:
-          description: |-
-            Summary is the state in a few words ("All good", "No routines
-            enabled"), for frontends to show when there are no reasons.
+          description: Summary is the state in a few words ("All good"), for frontends to show when there are no reasons.
           type: string
         updatedAt:
           format: date-time
@@ -2374,7 +2365,7 @@ components:
           type: string
         health:
           description: |-
-            Health is the routine's own verdict: error when it makes the app's
+            Health is its own verdict: error when it makes the app's
             health error; attention when nothing is wrong but it has gaps; ok
             while it's enabled and fine; none while it's paused or, after a
             health reset (with no gaps), until it runs again.
@@ -2399,8 +2390,8 @@ components:
           type: string
         nextRunAt:
           description: |-
-            NextRunAt is the next occurrence the scheduler will handle (enabled, scheduled
-            routines only). The scheduler moves it forward as soon as it picks an occurrence
+            NextRunAt is the next occurrence the scheduler will handle (enabled and
+            scheduled only). The scheduler moves it forward as soon as it picks an occurrence
             up, so one more than SchedulerGrace in the past means it didn't.
           format: date-time
           type: string
@@ -2422,8 +2413,8 @@ components:
           type: boolean
         section:
           description: |-
-            Section is where it's shown: routines (on a schedule, or by hand) or
-            hooks (on a stream's events).
+            Section is where it's shown: one for what runs on a schedule, or by
+            hand, the other for what runs on a stream's events.
           enum:
             - routines
             - hooks
@@ -2501,9 +2492,9 @@ components:
           type: string
         stream:
           description: |-
-            Stream is the stream it's about, when it's the stream a routine listens
-            to that has it (Text then says it of the stream): every routine on
-            that stream has it, so run status gives it one reason, about the
+            Stream is the stream it's about, when it's the stream it listens to that
+            has it (Text then says it of the stream): everything on that stream
+            has it, so run status gives it one reason, about the
             stream.
           type: string
         text:
@@ -2526,7 +2517,7 @@ components:
         action:
           description: |-
             Action is what choosing it shows, worked out by the core: open-url
-            (open URL with the system's default handler), show-run (Routine's
+            (open URL with the system's default handler), show-run (Hook's
             window, on Run if there's one, on its gaps with Gaps), show-stream
             (Stream's window), show-updates (the app's updates), show-setup
             (setup), show-notifications (the notifications waiting for me to
@@ -2566,12 +2557,12 @@ components:
           description: Remote is the remote it's about, or the one it comes from.
           type: string
         routine:
-          description: Routine and Run (a history ID, as `runs show` takes it) are what it's about.
+          description: Hook and Run (a history ID, as `runs show` takes it) are what it's about.
           type: string
         run:
           type: string
         section:
-          description: 'Section is where Routine is shown: among the routines or the hooks.'
+          description: Section is the section Hook is shown in.
           enum:
             - routines
             - hooks
@@ -2668,7 +2659,7 @@ components:
             value), once it got as far as the model.
           type: string
         deadline:
-          description: Deadline is when a running run is stopped (its routine's timeout).
+          description: Deadline is when a running run is stopped (its timeout).
           format: date-time
           type: string
         dismissed:
@@ -2702,7 +2693,7 @@ components:
           type: string
         id:
           description: |-
-            ID is the run's history ID, "<routine>/<started>" (as `runs show` takes it),
+            ID is the run's history ID, "<name>/<started>" (as `runs show` takes it),
             e.g. "standup/2026-11-19T092022".
           type: string
         occurrence:
@@ -2742,7 +2733,7 @@ components:
           type: string
         sessionId:
           description: |-
-            SessionID is the run's saved agent CLI session (routines with
+            SessionID is the run's saved agent CLI session (prompts with
             session: save): set when the run starts if the app picks its ID, when
             it ends if the CLI does (Backend says which CLI resumes it).
           type: string
@@ -2781,7 +2772,7 @@ components:
             plan's runs have no cost).
           type: number
         deadline:
-          description: Deadline is when a running run is stopped (its routine's timeout).
+          description: Deadline is when a running run is stopped (its timeout).
           format: date-time
           type: string
         dismissed:
@@ -2815,7 +2806,7 @@ components:
           type: string
         id:
           description: |-
-            ID is the run's history ID, "<routine>/<started>" (as `runs show` takes it),
+            ID is the run's history ID, "<name>/<started>" (as `runs show` takes it),
             e.g. "standup/2026-11-19T092022".
           type: string
         occurrence:
@@ -2855,7 +2846,7 @@ components:
           type: string
         sessionId:
           description: |-
-            SessionID is the run's saved agent CLI session (routines with
+            SessionID is the run's saved agent CLI session (prompts with
             session: save): set when the run starts if the app picks its ID, when
             it ends if the CLI does (Backend says which CLI resumes it).
           type: string
@@ -2941,7 +2932,7 @@ components:
           description: At is the time, HH:MM (24-hour).
           type: string
         days:
-          description: 'Days the routine runs, from Days (all seven: every day).'
+          description: 'Days it runs, from Days (all seven: every day).'
           items:
             enum:
               - sun
@@ -3153,14 +3144,14 @@ components:
         group:
           description: |-
             Group is the title of the group it's shown in ("Templates", "Model
-            backend", "Routines", "What they need", "Turn on"): SetupOutput.groups
+            backend", "What they need", "Turn on"): SetupOutput.groups
             lists them in order, with their progress.
           type: string
         optional:
           description: |-
             Optional steps don't keep setup from being done: installing templates,
-            and resuming a trusted routine once another routine already runs on its
-            schedule (a paused one may be paused on purpose).
+            and resuming a trusted prompt or program once another already runs on
+            its schedule (a paused one may be paused on purpose).
           type: boolean
         prepare:
           description: |-
@@ -3170,8 +3161,8 @@ components:
           type: string
         section:
           description: |-
-            Section is where Subject is shown when it's a routine or a hook
-            (routine, turn-on): among the routines or the hooks.
+            Section is the section Subject is shown in, when it's something that
+            runs.
           enum:
             - routines
             - hooks
@@ -3217,8 +3208,8 @@ components:
           type: string
         subject:
           description: |-
-            Subject is the server or routine it's about (routine, sign-in,
-            turn-on, app).
+            Subject is the server or what runs that it's about (when it's about
+            one).
           type: string
         title:
           description: Title names the step ("Model backend", "Sign in to tracker").
@@ -3241,7 +3232,7 @@ components:
           $ref: '#/components/schemas/Actions'
           description: Actions has sign-in while it still needs signing in.
         dependents:
-          description: Dependents are the routines and streams that need it.
+          description: Dependents are what runs that needs it.
           items:
             $ref: '#/components/schemas/DependentRow'
           type: array
@@ -3325,13 +3316,13 @@ components:
       properties:
         hooks:
           description: |-
-            Hooks are the hooks that act on it: those listening for its type,
-            and those listening for every type.
+            Hooks are what acts on it: what listens for its type,
+            and what listens for every type.
           items:
             type: string
           type: array
         hooksText:
-          description: HooksText says what acts on it ("Heard by a, b", "No hook acts on it").
+          description: HooksText says what acts on it ("Heard by a, b"), or that nothing does.
           type: string
         label:
           description: Label is what it means, in words ("End key pressed").
@@ -3367,7 +3358,7 @@ components:
           type: array
         dependents:
           description: |-
-            Dependents are the routines that listen to it; it runs while one of
+            Dependents are what listens to it; it runs while one of
             them is on (and it's trusted and not paused).
           items:
             $ref: '#/components/schemas/DependentRow'
@@ -3389,7 +3380,7 @@ components:
         events:
           description: |-
             Events are the events it declares it prints, in its file's order,
-            each with its label and the routines that act on it. Absent when it
+            each with its label and what acts on it. Absent when it
             declares none: it may print any type (Hint says so).
           items:
             $ref: '#/components/schemas/StreamEvent'
@@ -3420,7 +3411,7 @@ components:
           type: string
         hooksTitle:
           description: |-
-            HooksTitle heads its listeners ("Hooks listening"); HooksText says how
+            HooksTitle heads its listeners; HooksText says how
             many, or that none listens and so it doesn't run.
           type: string
         interval:
@@ -3440,7 +3431,7 @@ components:
         listText:
           description: |-
             ListText is what its row in a list says under its name ("Heard by
-            open-meet", "No hook listens").
+            open-meet", or that nothing listens).
           type: string
         mode:
           description: |-
@@ -3498,7 +3489,7 @@ components:
         timeout:
           type: string
         trustNote:
-          description: TrustNote says what trusting it trusts, beside turning on a hook.
+          description: TrustNote says what trusting it trusts, beside turning on what listens.
           type: string
         trusted:
           type: boolean
@@ -3564,9 +3555,7 @@ components:
           description: ID is its tag path and name, e.g. "projects/acme/standup".
           type: string
         installed:
-          description: |-
-            Installed is true when one of its kind with the template's name exists
-            (a routine, a stream, an app).
+          description: Installed is true when one of its kind with the template's name exists.
           type: boolean
         installedVersion:
           description: |-
@@ -3574,7 +3563,7 @@ components:
             from, when it was installed from it and the template says one.
           type: string
         kind:
-          description: 'Kind is what installing it adds: a routine, a hook, a stream or an app.'
+          description: Kind is what installing it adds.
           enum:
             - routine
             - hook
@@ -3682,8 +3671,8 @@ components:
           type: string
         with:
           description: |-
-            With are installs overridden with it: the stream of a routine on
-            events whose template changed too.
+            With are installs overridden with it: the stream it listens to,
+            whose template changed too.
           items:
             type: string
           type: array
@@ -3706,7 +3695,7 @@ components:
             (server__tool for server/tool).
           type: string
         name:
-          description: Name is the tool's; in a routine's allowlist, the allowlist's (the tool's, or server/tool).
+          description: Name is the tool's; in a prompt's allowlist, the allowlist's (the tool's, or server/tool).
           type: string
         readOnly:
           description: |-
@@ -3749,8 +3738,8 @@ components:
           type: string
         tool:
           description: |-
-            Tool is the routine's name for it (server/tool when it names the
-            server); report_outcome for the routine's report.
+            Tool is the prompt's name for it (server/tool when it names the
+            server); report_outcome for the prompt's report.
           type: string
         truncated:
           description: |-
@@ -3780,7 +3769,7 @@ components:
           description: Server is the server offering it.
           type: string
         tool:
-          description: Tool is the routine's name for it (server/tool when it names the server).
+          description: Tool is the prompt's name for it (server/tool when it names the server).
           type: string
       required:
         - tool

@@ -22,7 +22,7 @@ import (
 type Template struct {
 	ID                          string          `json:"id" desc:"ID is its tag path and name, e.g. \"projects/acme/standup\"."`
 	Name                        string          `json:"name"`
-	Kind                        string          `json:"kind" jsonschema:"enum=routine,enum=hook,enum=stream,enum=app" desc:"Kind is what installing it adds: a routine, a hook, a stream or an app."`
+	Kind                        string          `json:"kind" jsonschema:"enum=routine,enum=hook,enum=stream,enum=app" desc:"Kind is what installing it adds."`
 	Tags                        []string        `json:"tags"`
 	Project                     string          `json:"project,omitempty" desc:"Project is the project it's for (its folder under projects/, e.g.\n\"acme\"); empty for every project or none."`
 	Description                 string          `json:"description,omitempty"`
@@ -30,7 +30,7 @@ type Template struct {
 	Backends                    []string        `json:"backends,omitempty" desc:"Backends it works with (llm.backend values); none: any."`
 	Params                      []prompts.Param `json:"params,omitempty"`
 	Build                       *Build          `json:"build,omitempty" desc:"Build is how its executable is built when it's installed (a program's\nor a stream's that ships as source)."`
-	With                        []string        `json:"with,omitempty" desc:"With are the templates it brings, by ID: what it depends on that a\ntemplate is (the stream a routine on events listens to, the apps a\nprogram or stream needs), installed with it while they aren't\ninstalled. Whether one is required (one choice with it) or installed\nonly where it runs is the brought template's own answer."`
+	With                        []string        `json:"with,omitempty" desc:"With are the templates it brings, by ID: what it depends on that a\ntemplate is (the stream it listens to, the apps a\nprogram or stream needs), installed with it while they aren't\ninstalled. Whether one is required (one choice with it) or installed\nonly where it runs is the brought template's own answer."`
 	Version                     string          `json:"version,omitempty" desc:"Version is its version (autonomator.version, or template.yaml's\nversion), for me to read, and Changes what changed in it. Hash is its\ncontent's (Hash): what tells whether it changed since it was installed."`
 	Changes                     string          `json:"changes,omitempty"`
 	Hash                        string          `json:"hash"`
@@ -83,7 +83,7 @@ func (t Template) Supports(backend string) bool {
 	return !t.Model || backend != llm.NoBackend && (len(t.Backends) == 0 || slices.Contains(t.Backends, backend))
 }
 
-func List(dir string, routine Form, forms ...Form) (list []Template, skipped []error, err error) {
+func List(dir string, hook Form, forms ...Form) (list []Template, skipped []error, err error) {
 	folders, tfolders, err := scan(dir)
 	if err != nil {
 		return nil, nil, err
@@ -116,7 +116,7 @@ func List(dir string, routine Form, forms ...Form) (list []Template, skipped []e
 				continue
 			}
 			out = append(out, Template{
-				ID: strings.Join(append(slices.Clone(tags), r.Name), "/"), Name: r.Name, Kind: routine.Noun(), Form: routine, Model: true, Tags: tags, Project: projectOf(tags),
+				ID: strings.Join(append(slices.Clone(tags), r.Name), "/"), Name: r.Name, Kind: hook.Noun(), Form: hook, Model: true, Tags: tags, Project: projectOf(tags),
 				Description: r.Description, Platforms: r.Platforms, Backends: r.Backends, Params: r.Params, Path: r.Path, Prompt: r,
 				Version: r.Version, Changes: r.Changes, Hash: TextHash(r.Source),
 			})
@@ -230,8 +230,8 @@ func checkOne(set *prompts.Set, r prompts.Prompt, now time.Time) error {
 	return nil
 }
 
-func Find(dir, id string, routine Form, forms ...Form) (Template, error) {
-	all, _, err := List(dir, routine, forms...)
+func Find(dir, id string, hook Form, forms ...Form) (Template, error) {
+	all, _, err := List(dir, hook, forms...)
 	if err != nil {
 		return Template{}, err
 	}

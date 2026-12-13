@@ -153,7 +153,7 @@ func TestNamesAcrossRoutinesAndStreams(t *testing.T) {
 	if why := a.NameTaken("backup"); why != `a routine named "backup" already exists` {
 		t.Fatalf("taken: %q", why)
 	}
-	d, err := a.Delete(engine.Routines, "backup")
+	d, err := a.Delete(engine.Clocked, "backup")
 	if err != nil || !strings.HasPrefix(d.Text, "Deleted the routine backup") {
 		t.Fatalf("%+v %v", d, err)
 	}
