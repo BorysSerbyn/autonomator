@@ -1,8 +1,7 @@
 {
   "config": "/home/me/.config/acme",
   "data": "/home/me/.local/share/acme",
-  "routines": "/home/me/.config/acme/routines",
-  "hooks": "/home/me/.config/acme/hooks",
+  "automations": "/home/me/.config/acme/automations",
   "runStatus": "",
   "history": "",
   "notifications": "",
