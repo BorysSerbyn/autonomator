@@ -1,6 +1,6 @@
 # Writing a program
 
-A routine's action is an LLM prompt (`%{command} guide routines`) or a program, an executable: for work that needs no judgement, done the same way every time. Any executable will do; a Go binary is the usual one. Beside it goes the routine's file, `routine.yaml`: the program's keys and its schedule. A program run on a stream's events is a hook, its file `hook.yaml` (`%{command} guide hooks`).
+A routine's action is an LLM prompt (`%{command} guide automations`) or a program, an executable: for work that needs no judgement, done the same way every time. Any executable will do; a Go binary is the usual one. Beside it goes its file, `automation.yaml`: the program's keys and its schedule. A program run on a stream's events (`on` instead of `schedule`) is a hook (`%{command} guide hooks`).
 
 ## Example
 ```yaml
@@ -30,11 +30,11 @@ What sets it off, and how its runs go (each also a setting, `routines.<name>.<ke
 - Stopping it, or its timeout, ends it and everything it started (SIGTERM, then SIGKILL after its `stop-grace`: 5s unless given)
 
 ## After writing it
-1. `%{command} routines add <name> --from <folder>/routine.yaml`: copies it and its executable into `routines/programs/<name>/`; starts paused and untrusted. Only the person adds a program, never Claude
+1. `%{command} automations create <name> --from <folder>/automation.yaml`: copies it and its executable into `automations/programs/<name>/`; starts paused and untrusted. Only the person adds a program, never Claude
 2. `%{command} auth login <name>` for its secrets, if it has any
-3. `%{command} routines trust <name> --resume`: the person reviews, trusts and turns it on
+3. `%{command} automations trust <name> --resume`: the person reviews, trusts and turns it on
 4. `%{command} run <name> --dry-run`, once trusted
-5. After rebuilding: `%{command} routines update <name> --from <folder>/routine.yaml`, then trust it again
+5. After rebuilding: `%{command} automations update <name> --from <folder>/automation.yaml`, then trust it again
 
 ## Sharing it as a template
-A folder in the app's templates, `templates/<tags>/<name>/`: `routine.yaml` (or `program.yaml`), its executable (a script) or its source, and `template.yaml` with `description`, `platforms` (`macos`, `linux`, `windows`), `params` (`name`, `type`, `default`, `description`; each `{{name}}` in `routine.yaml` is filled in at install) and, for source, `build: {command: [go, build, -o, "{{output}}", .], dir: <its source, relative>}`, run at install with the person's toolchain. `%{command} templates install <tags>/<name>` adds it as `routines add` would
+A folder in the app's templates, `templates/<tags>/<name>/`: `automation.yaml` (or a former `routine.yaml`, `hook.yaml` or `program.yaml`), its executable (a script) or its source, and `template.yaml` with `description`, `platforms` (`macos`, `linux`, `windows`), `params` (`name`, `type`, `default`, `description`; each `{{name}}` in `automation.yaml` is filled in at install) and, for source, `build: {command: [go, build, -o, "{{output}}", .], dir: <its source, relative>}`, run at install with the person's toolchain. `%{command} templates install <tags>/<name>` adds it as `automations create` would

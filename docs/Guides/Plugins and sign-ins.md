@@ -22,7 +22,7 @@ autono plugins add slack-work --account-of slack
 autono auth login slack-work       # its own sign-in (its own app's client ID and secret, when the service needs one)
 ```
 
-A routine can use both (`autonomator.servers: [slack, slack-work]`); a tool both offer is listed with its server, `slack/slack_search` and `slack-work/slack_search` (`autono guide routines`). `plugins remove slack-work` forgets only that account's credentials.
+A routine can use both (`autonomator.servers: [slack, slack-work]`); a tool both offer is listed with its server, `slack/slack_search` and `slack-work/slack_search` (`autono guide automations`). `plugins remove slack-work` forgets only that account's credentials.
 
 ## Model backend
 Routines run on one of three backends, or none, set with `autono settings set llm.backend <name>` (or chosen in `autono setup`):

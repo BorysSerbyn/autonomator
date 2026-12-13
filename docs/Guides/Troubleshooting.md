@@ -8,7 +8,7 @@ autono doctor
 It explains a red dot without calling the model or any tool: whether the scheduler is responding, whether an earlier version's files were converted, and for each enabled routine whether it loads, is trusted, its folder exists, its servers connect (signed in) and offer its tools, and its last run went well. Each problem comes with its fix, often the command to run.
 
 Narrower checks:
-- `autono routines check [<name>]`: whether a routine would run (file, settings, servers, allowed tools), paused or not
+- `autono automations check [<name>]`: whether a routine would run (file, settings, servers, allowed tools), paused or not
 - `autono plugins check [<name>]`: whether servers start and what tools they offer
 - `autono auth status`: every sign-in (servers, the model API, routines', hooks' and streams' secrets), whether it's signed in, and its fix
 - `autono usage`: where you stand against the usage limit
@@ -21,16 +21,16 @@ The menu lists each reason; click one to open the run it's about.
 | Not responding | The scheduler isn't running (after **Quit**, until you open the app or log in again). Open the app, or run `autono login-items start`. `autono login-items status` shows whether it starts at login; if it keeps stopping, `autono daemon` in a terminal shows why |
 | The scheduler can't work | The detail says why (on hover, or in `doctor`) |
 | Finish Setup (N to do)… | Click it, or run `autono setup` ([[Guides/Getting started#Set it up\|Set it up]]) |
-| *routine* can't be scheduled | Usually not trusted (after a change to what it can reach), a missing folder, a server that isn't added, or a required parameter without a value. The detail says which; `routines trust <name>` for trust |
+| *routine* can't be scheduled | Usually not trusted (after a change to what it can reach), a missing folder, a server that isn't added, or a required parameter without a value. The detail says which; `automations trust <name>` for trust |
 | *routine* needs a sign-in | `autono auth login <server>` |
 | *routine* or *hook* needs a permission | A plugin, program or stream it uses needs something macOS hasn't allowed the app (Input Monitoring, Notifications, …). `autono permissions request <permission>` asks macOS; if it asked before, turn it on at the System Settings address the command prints. `autono permissions list` shows what needs what. "Not checked yet" means the scheduler hasn't run yet |
 | *routine* failed | Read the run (`runs show <id>`, or click the reason). Fix it, then run it again |
 | *routine* was skipped | Over the usage limit ([[Guides/Settings#Usage limit\|Usage limit]]) |
-| *routine* missed its run | The computer was asleep or off past the routine's `staleness`, or other runs took too long. Run it by hand if it still matters (`run <name>`); one whose runs stand alone has it as a gap to catch up (`routines catch-up <name>`) |
+| *routine* missed its run | The computer was asleep or off past the routine's `staleness`, or other runs took too long. Run it by hand if it still matters (`run <name>`); one whose runs stand alone has it as a gap to catch up (`automations catch-up <name>`) |
 | *routine* didn't start at *time* | Its time passed without a run: the scheduler may be stuck. Check the scheduler log |
 | *routine* is stuck | Its run is going past its timeout. `autono stop <name>` |
-| *hook* can't run | A hook that's on, whose stream is missing, not trusted, failing (its polls fail, or, live, it keeps ending) or can't open an app it needs, or which isn't trusted. `autono hooks show <name>` and `autono streams show <stream>` say which; a stream that isn't trusted is trusted with the hook (`autono hooks trust <name>`, or **Turn On…** on its screen) ([[Guides/Writing a hook\|Writing a hook]]) |
-| *hook* was skipped | It was paused for running far past its rate: its action may set it off again. Fix that, then `autono hooks resume <name>` |
+| *hook* can't run | A hook that's on, whose stream is missing, not trusted, failing (its polls fail, or, live, it keeps ending) or can't open an app it needs, or which isn't trusted. `autono automations show <name>` and `autono streams show <stream>` say which; a stream that isn't trusted is trusted with the hook (`autono automations trust <name>`, or **Turn On…** on its screen) ([[Guides/Writing a hook\|Writing a hook]]) |
+| *hook* was skipped | It was paused for running far past its rate: its action may set it off again. Fix that, then `autono automations resume <name>` |
 
 A routine stays red until its next run goes well (or you pause it).
 
@@ -51,12 +51,12 @@ A routine stays red until its next run goes well (or you pause it).
 `autono paths` shows the data folder (and `frontend log`).
 
 ## Reporting a bug
-When a routine or hook misbehaves and it looks like the app's fault, **Report a Bug…** on its screen (or `autono routines report <name> --include-logs`, `autono hooks report <name> --include-logs`) opens a filled-in issue on GitHub. Read it, add what you expected, drag the logs zip (shown in the file manager) onto it, and submit it from your GitHub account. The issue and its logs are public: secrets that look like tokens and keys are redacted, but the runs' text and tool results aren't, so read the zip first and remove what you don't want public.
+When a routine or hook misbehaves and it looks like the app's fault, **Report a Bug…** on its screen (or `autono automations report <name> --include-logs`, `autono automations report <name> --include-logs`) opens a filled-in issue on GitHub. Read it, add what you expected, drag the logs zip (shown in the file manager) onto it, and submit it from your GitHub account. The issue and its logs are public: secrets that look like tokens and keys are redacted, but the runs' text and tool results aren't, so read the zip first and remove what you don't want public.
 
-To send the logs another way, **Export Logs…** (or `autono routines logs <name>`) saves the same zip.
+To send the logs another way, **Export Logs…** (or `autono automations logs <name>`) saves the same zip.
 
 ## Common problems
-- **A server's tool is missing from `routines check`**: the server doesn't offer it, often for lack of a scope or permission on your account. Check the server's scopes, sign in again, and look at `autono mcp tools <server>`
+- **A server's tool is missing from `automations check`**: the server doesn't offer it, often for lack of a scope or permission on your account. Check the server's scopes, sign in again, and look at `autono mcp tools <server>`
 - **"Claude Code isn't installed"**: the `claude-code` backend can't find `claude`. Install Claude Code and sign in to it; the app looks it up on your login shell's `PATH`
 - **Claude Code isn't logged in during scheduled runs**: store a token with `claude setup-token` and `autono auth login claude-code`
 - **The model reloads between a run's turns** (`api` on Ollama): a tool call took longer than `llm.api.keep-alive` (1 minute), so Ollama freed the model: raise it (`settings set llm.api.keep-alive 5m`), or empty it to keep Ollama's own 5 minutes
