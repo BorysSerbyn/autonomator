@@ -7,19 +7,27 @@ struct UsageView: View {
 
     var body: some View {
         CardTitle(title: "LLM usage", systemImage: "gauge.with.dots.needle.33percent") {
-            if let report {
+            if let report, !report.windows.isEmpty, !report.title.isEmpty {
                 Text(report.title).font(.subheadline).foregroundStyle(.secondary)
             }
         }
         Divider().padding(.leading, SettingsMetrics.rowInset)
         if let report {
+            if report.windows.isEmpty {
+                Text(report.title)
+                    .foregroundStyle(.secondary)
+                    .padding(.horizontal, SettingsMetrics.rowInset)
+                    .padding(.vertical, 12)
+            }
             ForEach(report.windows, id: \.name) { window in
                 UsageRowLayout(label: window.label) {
                     UsageBar(share: share(window), tick: report.limitPercent.map { $0 / 100 }, over: window.over)
                 } amount: {
-                    Text(window.text).foregroundStyle(window.over ? Color.red : Color.primary)
+                    Text(window.text)
+                        .foregroundStyle(
+                            window.over ? Color.red : share(window) == nil ? Color.secondary : Color.primary)
                 } caption: {
-                    EmptyView()
+                    if let caption = window.caption, !caption.isEmpty { Text(caption) }
                 }
             }
             if let notes = report.notes, !notes.isEmpty {
@@ -29,7 +37,8 @@ struct UsageView: View {
                 .font(.subheadline)
                 .foregroundStyle(.secondary)
                 .fixedSize(horizontal: false, vertical: true)
-                .padding(.horizontal, SettingsMetrics.rowInset)
+                .padding(.leading, SettingsMetrics.rowInset + 122)
+                .padding(.trailing, SettingsMetrics.rowInset)
                 .padding(.bottom, 12)
             }
             if report.over, let reason = report.reason, !reason.isEmpty {

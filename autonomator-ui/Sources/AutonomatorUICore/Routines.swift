@@ -6,31 +6,11 @@ public typealias StreamView = Components.Schemas.StreamView
 public typealias DependencyRow = Components.Schemas.DependencyRow
 
 extension HookView {
-    public var shownIn: SidebarSection { SidebarSection(rawValue: section.rawValue) ?? .routines }
-    public var destination: Destination { .runnable(name, section: section.rawValue) }
+    public var destination: Destination { .automation(name) }
 }
 
 extension Components.Schemas.RunStatusEntry {
-    public var destination: Destination { .runnable(name, section: section.rawValue) }
-}
-
-extension RunStatus {
-    public func entries(in section: SidebarSection) -> [Components.Schemas.RunStatusEntry] {
-        routines.filter { $0.section.rawValue == section.rawValue }
-    }
-}
-
-extension Components.Schemas.On {
-    public var sampleEvent: String {
-        let type = (_type?.isEmpty == false ? _type : nil) ?? "example"
-        return """
-            {
-              "id": "sample-1",
-              "type": "\(type)",
-              "data": {}
-            }
-            """
-    }
+    public var destination: Destination { .automation(name) }
 }
 
 extension DependencyRow {

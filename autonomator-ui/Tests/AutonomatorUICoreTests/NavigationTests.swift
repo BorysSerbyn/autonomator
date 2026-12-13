@@ -5,15 +5,15 @@ import Testing
 
 @Test func openingFromOutsideShowsItInItsSection() {
     var nav = NavigationState(section: .settings)
-    nav.show(.routine("standup"))
-    #expect(nav.section == .routines && nav.path == [.routine("standup")])
-    #expect(nav.shown == .routine("standup") && nav.canGoBack)
+    nav.show(.automation("standup"))
+    #expect(nav.section == .automations && nav.path == [.automation("standup")])
+    #expect(nav.shown == .automation("standup") && nav.canGoBack)
 
     nav.show(.stream("cal"))
-    #expect(nav.section == .hooks && nav.path == [.stream("cal")])
+    #expect(nav.section == .automations && nav.path == [.stream("cal")])
 
-    nav.show(.hook("open-meet"))
-    #expect(nav.section == .hooks && nav.path == [.hook("open-meet")])
+    nav.show(.automation("open-meet"))
+    #expect(nav.section == .automations && nav.path == [.automation("open-meet")])
 
     for section in SidebarSection.allCases {
         nav.show(section.root)
@@ -23,17 +23,17 @@ import Testing
 
 @Test func aWindowOpenedOnSomethingGoesBackToItsSection() {
     var nav = NavigationState(showing: .stream("cal"))
-    #expect(nav.section == .hooks && nav.shown == .stream("cal") && nav.backTitle == "Hooks")
+    #expect(nav.section == .automations && nav.shown == .stream("cal") && nav.backTitle == "Automations")
     nav.back()
-    #expect(nav.shown == .hooks && !nav.canGoBack && nav.forwardTitle == "cal")
+    #expect(nav.shown == .automations && !nav.canGoBack && nav.forwardTitle == "cal")
     #expect(!NavigationState(showing: .settings).canGoBack)
 }
 
 @Test func backAndForwardGoThroughWhereItsBeen() {
     var nav = NavigationState()
-    nav.push(.routine("standup"))
+    nav.push(.automation("standup"))
     nav.select(.notifications)
-    nav.push(.routine("open-meet"))
+    nav.push(.automation("open-meet"))
     nav.push(.stream("cal"))
     #expect(nav.backTitle == "open-meet" && nav.forwardTitle == nil)
 
@@ -42,8 +42,8 @@ import Testing
         titles.append(back)
         nav.back()
     }
-    #expect(titles == ["open-meet", "Notifications", "standup", "Routines"])
-    #expect(nav.shown == .routines && !nav.canGoBack)
+    #expect(titles == ["open-meet", "Notifications", "standup", "Automations"])
+    #expect(nav.shown == .automations && !nav.canGoBack)
 
     nav.forward()
     nav.forward()
@@ -56,17 +56,17 @@ import Testing
 
 @Test func openingFromInsideStaysInTheSection() {
     var nav = NavigationState(section: .setup)
-    nav.push(.routine("standup"))
-    #expect(nav.section == .setup && nav.path == [.routine("standup")])
+    nav.push(.automation("standup"))
+    #expect(nav.section == .setup && nav.path == [.automation("standup")])
 
-    nav.show(.routine("open-meet"))
+    nav.show(.automation("open-meet"))
     nav.push(.stream("cal"))
-    nav.push(.routine("other"))
-    #expect(nav.path == [.routine("open-meet"), .stream("cal"), .routine("other")])
+    nav.push(.automation("other"))
+    #expect(nav.path == [.automation("open-meet"), .stream("cal"), .automation("other")])
     nav.push(.stream("cal"))
-    #expect(nav.path == [.routine("open-meet"), .stream("cal")])
-    nav.push(.routine("open-meet"))
-    #expect(nav.path == [.routine("open-meet")])
+    #expect(nav.path == [.automation("open-meet"), .stream("cal")])
+    nav.push(.automation("open-meet"))
+    #expect(nav.path == [.automation("open-meet")])
 
     nav.push(.settings)
     #expect(nav.section == .settings && nav.path.isEmpty)
@@ -74,12 +74,12 @@ import Testing
 
 @Test func whatsDeletedCloses() {
     var nav = NavigationState()
-    nav.show(.routine("open-meet"))
+    nav.show(.automation("open-meet"))
     nav.push(.stream("cal"))
-    nav.removed(.routine("open-meet"))
-    #expect(nav.section == .routines && nav.path.isEmpty)
-    nav.removed(.routine("gone"))
-    #expect(nav.shown == .routines)
+    nav.removed(.automation("open-meet"))
+    #expect(nav.section == .automations && nav.path.isEmpty)
+    nav.removed(.automation("gone"))
+    #expect(nav.shown == .automations)
 }
 
 @Test func theSidebarCountsWhatWaits() throws {
@@ -95,6 +95,6 @@ import Testing
     #expect(SidebarSection.notifications.menuTitle(for: nil) == "Notifications")
     #expect(SidebarSection.settings.menuTitle(for: status) == "Settings")
     #expect(SidebarSection.setup.badge(for: status) == "2 to do")
-    #expect(SidebarSection.routines.badge(for: status) == nil)
+    #expect(SidebarSection.automations.badge(for: status) == nil)
     #expect(SidebarSection.setup.badge(for: nil) == nil)
 }

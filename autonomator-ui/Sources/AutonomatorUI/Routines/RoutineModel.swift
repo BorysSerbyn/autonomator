@@ -15,7 +15,6 @@ final class RoutineModel: ObservableObject {
     }
 
     let name: String
-    let section: SidebarSection
     let cli: CLI
     @Published var tab: Tab = .overview
     @Published var detail: HookView?
@@ -51,13 +50,12 @@ final class RoutineModel: ObservableObject {
     var resolveWhenLoaded = false
     private var openedLatestRun = false
 
-    init(name: String, section: SidebarSection, cli: CLI, status: RunStatus?) {
+    init(name: String, cli: CLI, status: RunStatus?) {
         self.name = name
-        self.section = section
         self.cli = cli
         self.status = status
         pending = PendingAction()
-        turnOn = TurnOn(name: name, cli: cli, pending: pending) { $0.runnable(name, in: section) }
+        turnOn = TurnOn(name: name, cli: cli, pending: pending) { $0.automation(name) }
         resolve = Resolve(name: name, cli: cli)
         bugReport = BugReport(name: name, cli: cli)
         pendingChanges = pending.objectWillChange.sink { [weak self] in self?.objectWillChange.send() }
@@ -104,12 +102,12 @@ final class RoutineModel: ObservableObject {
     }
 
     private func readDetail(withSettings: Bool = false) async {
-        switch await cli.background({ [name, section] in $0.runnable(name, in: section) }) {
+        switch await cli.background({ [name] in $0.automation(name) }) {
         case .success(let detail):
             defer { pending.settle() }
             if withSettings, detail.can("edit") { loadSettings() }
             granter.saw(detail.dependencies.permissions)
-            if self.detail == nil, sampleEvent.isEmpty, let on = detail.on { sampleEvent = on.sampleEvent }
+            if self.detail == nil, sampleEvent.isEmpty, let sample = detail.sampleEvent { sampleEvent = sample }
             self.detail = detail
             loadError = nil
             if blocked {

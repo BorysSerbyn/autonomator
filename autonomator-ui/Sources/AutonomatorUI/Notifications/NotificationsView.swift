@@ -181,11 +181,7 @@ struct NotificationRow: View {
     @State private var hovering = false
 
     static func symbol(_ note: CoreNotification) -> String {
-        switch note.icon {
-        case .system: SidebarSection.settings.systemImage
-        case .routine: SidebarSection.routines.systemImage
-        case .hook: SidebarSection.hooks.systemImage
-        }
+        iconSymbol(note.icon.rawValue)
     }
 
     private static let iconSize: CGFloat = 26

@@ -1,12 +1,11 @@
 import Foundation
 
 public enum SidebarSection: String, CaseIterable, Hashable, Sendable {
-    case routines, hooks, notifications, setup, settings, updates
+    case automations, notifications, setup, settings, updates
 
     public var title: String {
         switch self {
-        case .routines: "Routines"
-        case .hooks: "Hooks"
+        case .automations: "Automations"
         case .notifications: "Notifications"
         case .setup: "Setup"
         case .settings: "Settings"
@@ -16,8 +15,7 @@ public enum SidebarSection: String, CaseIterable, Hashable, Sendable {
 
     public var root: Destination {
         switch self {
-        case .routines: .routines
-        case .hooks: .hooks
+        case .automations: .automations
         case .notifications: .notifications
         case .setup: .setup
         case .settings: .settings
@@ -26,7 +24,7 @@ public enum SidebarSection: String, CaseIterable, Hashable, Sendable {
     }
 
     public static let groups: [[SidebarSection]] = [
-        [.routines, .hooks, .notifications], [.setup, .settings, .updates],
+        [.automations, .notifications], [.setup, .settings, .updates],
     ]
 
     public func badge(for status: RunStatus?) -> String? {
@@ -48,20 +46,14 @@ public enum SidebarSection: String, CaseIterable, Hashable, Sendable {
 }
 
 public enum Destination: Hashable, Sendable {
-    case routines, hooks, notifications, setup, settings, updates
+    case automations, notifications, setup, settings, updates
     case templateUpdates
-    case routine(String)
-    case hook(String)
+    case automation(String)
     case stream(String)
-
-    public static func runnable(_ name: String, section: String?) -> Destination {
-        section == SidebarSection.hooks.rawValue ? .hook(name) : .routine(name)
-    }
 
     public var home: SidebarSection {
         switch self {
-        case .routines, .routine: .routines
-        case .hooks, .hook, .stream: .hooks
+        case .automations, .automation, .stream: .automations
         case .notifications: .notifications
         case .setup: .setup
         case .settings: .settings
@@ -73,7 +65,7 @@ public enum Destination: Hashable, Sendable {
 
     public var title: String {
         switch self {
-        case .routine(let name), .hook(let name), .stream(let name): name
+        case .automation(let name), .stream(let name): name
         case .templateUpdates: "Template Updates"
         default: home.title
         }
@@ -103,7 +95,7 @@ public struct NavigationState: Equatable, Sendable {
 
     public static let historyLimit = 50
 
-    public init(section: SidebarSection = .routines, path: [Destination] = []) {
+    public init(section: SidebarSection = .automations, path: [Destination] = []) {
         history = [Place(section: section, path: path)]
         at = 0
     }

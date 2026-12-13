@@ -13,8 +13,7 @@ final class MainWindow: NSObject, NSWindowDelegate, ObservableObject {
     @Published private(set) var nav = NavigationState()
     @Published private(set) var status: RunStatus?
 
-    private var routinesModel: RoutinesModel?
-    private var hooksModel: RoutinesModel?
+    private var automationsModel: RoutinesModel?
     private var notificationsModel: NotificationsModel?
     private var setupModel: SetupViewModel?
     private var settingsModel: SettingsModel?
@@ -103,8 +102,7 @@ final class MainWindow: NSObject, NSWindowDelegate, ObservableObject {
             }
         }
         let open = Set(next.open)
-        if !open.contains(.routines) { routinesModel = nil }
-        if !open.contains(.hooks) { hooksModel = nil }
+        if !open.contains(.automations) { automationsModel = nil }
         if !open.contains(.notifications) { notificationsModel = nil }
         if !open.contains(.setup) { setupModel = nil }
         if !open.contains(.templateUpdates) { templateUpdatesModel = nil }
@@ -120,12 +118,11 @@ final class MainWindow: NSObject, NSWindowDelegate, ObservableObject {
 
     private func makeModel(_ destination: Destination) -> Bool {
         switch destination {
-        case .routines:
-            guard routinesModel == nil else { return false }
-            routinesModel = listModel(.routines)
-        case .hooks:
-            guard hooksModel == nil else { return false }
-            hooksModel = listModel(.hooks)
+        case .automations:
+            guard automationsModel == nil else { return false }
+            let model = RoutinesModel(cli: cli, status: status)
+            model.review = { [weak self] in self?.push($0, review: true) }
+            automationsModel = model
         case .notifications:
             guard notificationsModel == nil else { return false }
             notificationsModel = NotificationsModel(cli: cli)
@@ -143,9 +140,9 @@ final class MainWindow: NSObject, NSWindowDelegate, ObservableObject {
         case .templateUpdates:
             guard templateUpdatesModel == nil else { return false }
             templateUpdatesModel = TemplateUpdates(cli: cli)
-        case .routine(let name), .hook(let name):
+        case .automation(let name):
             guard routineModels[destination] == nil else { return false }
-            let model = RoutineModel(name: name, section: destination.home, cli: cli, status: status)
+            let model = RoutineModel(name: name, cli: cli, status: status)
             model.onDeleted = { [weak self] in self?.deleted(destination) }
             frontOnGrant(model.turnOn.granter)
             routineModels[destination] = model
@@ -159,16 +156,9 @@ final class MainWindow: NSObject, NSWindowDelegate, ObservableObject {
         return true
     }
 
-    private func listModel(_ section: SidebarSection) -> RoutinesModel {
-        let model = RoutinesModel(section: section, cli: cli, status: status)
-        model.review = { [weak self] in self?.push($0, review: true) }
-        return model
-    }
-
     private func load(_ destination: Destination, run: String?, review: Bool, gaps: Bool = false) {
         switch destination {
-        case .routines: routinesModel?.load()
-        case .hooks: hooksModel?.load()
+        case .automations: automationsModel?.load()
         case .notifications:
             if let model = notificationsModel { Task { await model.update(status) } }
         case .setup: setupModel?.load()
@@ -176,7 +166,7 @@ final class MainWindow: NSObject, NSWindowDelegate, ObservableObject {
         case .updates: updates.opened()
         case .templateUpdates:
             if let model = templateUpdatesModel { Task { await model.load() } }
-        case .routine, .hook:
+        case .automation:
             guard let model = routineModels[destination] else { return }
             if review { model.reviewWhenLoaded = true }
             if gaps { model.resolveWhenLoaded = true }
@@ -190,8 +180,7 @@ final class MainWindow: NSObject, NSWindowDelegate, ObservableObject {
         var next = nav
         next.removed(destination)
         apply(next)
-        routinesModel?.load()
-        hooksModel?.load()
+        automationsModel?.load()
     }
 
     private func frontOnGrant(_ granters: PermissionGranter...) {
@@ -202,8 +191,7 @@ final class MainWindow: NSObject, NSWindowDelegate, ObservableObject {
 
     func update(_ status: RunStatus?) {
         self.status = status
-        routinesModel?.update(status)
-        hooksModel?.update(status)
+        automationsModel?.update(status)
         for model in routineModels.values { model.update(status) }
         for model in streamModels.values { model.update(status) }
         if let model = notificationsModel { Task { await model.update(status) } }
@@ -245,8 +233,7 @@ final class MainWindow: NSObject, NSWindowDelegate, ObservableObject {
             if let monitor = self.mouseMonitor { NSEvent.removeMonitor(monitor) }
             self.mouseMonitor = nil
             self.settingsOpenGroups = self.settingsModel?.expanded ?? self.settingsOpenGroups
-            self.routinesModel = nil
-            self.hooksModel = nil
+            self.automationsModel = nil
             self.notificationsModel = nil
             self.setupModel = nil
             self.settingsModel = nil
@@ -267,10 +254,8 @@ final class MainWindow: NSObject, NSWindowDelegate, ObservableObject {
 
     @ViewBuilder func content(for destination: Destination) -> some View {
         switch destination {
-        case .routines:
-            if let model = routinesModel { list(model) }
-        case .hooks:
-            if let model = hooksModel { list(model) }
+        case .automations:
+            if let model = automationsModel { list(model) }
         case .notifications:
             if let model = notificationsModel {
                 NotificationsView(model: model) { [weak self] click in self?.open(click.target, pushing: true) }
@@ -285,13 +270,13 @@ final class MainWindow: NSObject, NSWindowDelegate, ObservableObject {
             if let model = templateUpdatesModel {
                 TemplateUpdatesView(model: model, close: { [weak self] in self?.closeTemplateUpdates() })
             }
-        case .routine, .hook:
+        case .automation:
             if let model = routineModels[destination] {
                 RoutineDetailView(model: model, openStream: { [weak self] in self?.push(.stream($0)) })
             }
         case .stream(let name):
             if let model = streamModels[name] {
-                StreamDetailView(model: model, openHook: { [weak self] in self?.push(.hook($0)) })
+                StreamDetailView(model: model, openHook: { [weak self] in self?.push(.automation($0)) })
             }
         }
     }
@@ -373,13 +358,20 @@ struct MainView: View {
 extension SidebarSection {
     var systemImage: String {
         switch self {
-        case .routines: "clock"
-        case .hooks: "bolt"
+        case .automations: "clock"
         case .notifications: "bell"
         case .setup: "checklist"
         case .settings: "gearshape"
         case .updates: "arrow.down.circle"
         }
+    }
+}
+
+func iconSymbol(_ icon: String) -> String {
+    switch icon {
+    case "hook": "bolt"
+    case "system": "gearshape"
+    default: "clock"
     }
 }
 

@@ -4,7 +4,6 @@ import SwiftUI
 
 @MainActor
 final class RoutinesModel: ObservableObject {
-    let section: SidebarSection
     @Published var routines: [HookView] = []
     @Published var streams: [StreamView] = []
     @Published var status: RunStatus?
@@ -18,14 +17,13 @@ final class RoutinesModel: ObservableObject {
     private var generation = 0
     private var turnOnChanges: [String: AnyCancellable] = [:]
 
-    init(section: SidebarSection, cli: CLI, status: RunStatus?) {
-        self.section = section
+    init(cli: CLI, status: RunStatus?) {
         self.cli = cli
         self.status = status
     }
 
     private func makeTurnOn(_ name: String) {
-        let made = TurnOn(name: name, cli: cli) { [section] in $0.runnable(name, in: section) }
+        let made = TurnOn(name: name, cli: cli) { $0.automation(name) }
         made.view = { [weak self] in self?.routines.first { $0.name == name } }
         made.reviewElsewhere = { [weak self] in
             guard let self, let view = self.routines.first(where: { $0.name == name }) else { return }
@@ -40,12 +38,9 @@ final class RoutinesModel: ObservableObject {
         generation += 1
         let mine = generation
         Task {
-            let section = section
-            async let routines = cli.background { $0.runnables(section) }
+            async let routines = cli.background { $0.automations() }
             async let sections = cli.background { $0.sections() }
-            async let streams = cli.background { cli in
-                section == .hooks ? cli.streams() : .success([])
-            }
+            async let streams = cli.background { $0.streams() }
             let (r, s, w) = await (routines, streams, sections)
             guard mine == generation else { return }
             if case .success(let list) = w {
@@ -74,9 +69,7 @@ final class RoutinesModel: ObservableObject {
     }
 
     func update(_ status: RunStatus?) {
-        let changed =
-            self.status?.entries(in: section) != status?.entries(in: section)
-            || self.status?.rowsRevisions != status?.rowsRevisions
+        let changed = self.status?.routines != status?.routines || self.status?.rowsRevisions != status?.rowsRevisions
         self.status = status
         if changed { load() }
     }
@@ -87,8 +80,7 @@ struct RoutinesListView: View {
     let open: (Destination) -> Void
     let openStream: (String) -> Void
 
-    private var hooks: Bool { model.section == .hooks }
-    private var words: Components.Schemas.Section? { model.words[model.section.rawValue] }
+    private var words: Components.Schemas.Section? { model.words[SidebarSection.automations.rawValue] }
     private var streamWords: Components.Schemas.Section? { model.words["streams"] }
 
     var body: some View {
@@ -106,7 +98,7 @@ struct RoutinesListView: View {
                         systemImage: "xmark.octagon.fill", tint: .red)
                 }
                 routines
-                if hooks {
+                if !model.streams.isEmpty || model.streamsError != nil {
                     Text(streamWords?.title ?? "").font(.headline).padding(.top, 6)
                     streams
                 }
@@ -120,13 +112,13 @@ struct RoutinesListView: View {
         }
         .background(Color(nsColor: .windowBackgroundColor))
         .frame(
-            minWidth: 520, idealWidth: hooks ? 620 : 600, minHeight: 320, idealHeight: hooks ? 520 : 460)
+            minWidth: 520, idealWidth: 620, minHeight: 320, idealHeight: 520)
     }
 
     @ViewBuilder private var routines: some View {
         if let error = model.loadError {
             Banner(
-                title: "Couldn't read the \(words?.title.lowercased() ?? "list")", message: error,
+                title: words?.errorTitle ?? "", message: error,
                 systemImage: "xmark.octagon.fill", tint: .red)
         } else {
             let sections = RemoteSection.grouped(model.routines)
@@ -156,7 +148,7 @@ struct RoutinesListView: View {
     @ViewBuilder private var streams: some View {
         if let error = model.streamsError {
             Banner(
-                title: "Couldn't read the \(streamWords?.title.lowercased() ?? "streams")", message: error,
+                title: streamWords?.errorTitle ?? "", message: error,
                 systemImage: "xmark.octagon.fill", tint: .red)
         } else {
             let sections = RemoteSection.grouped(model.streams)
@@ -180,7 +172,7 @@ struct RoutinesListView: View {
     private var header: some View {
         HStack(alignment: .center, spacing: 10) {
             VStack(alignment: .leading, spacing: 2) {
-                Text(words?.title ?? model.section.title).font(.title2.weight(.semibold))
+                Text(words?.title ?? SidebarSection.automations.title).font(.title2.weight(.semibold))
                 if let subtitle = words?.subtitle {
                     Text(subtitle)
                         .font(.subheadline)
@@ -204,7 +196,10 @@ struct RoutineListRow: View {
             VStack(alignment: .leading, spacing: 3) {
                 HStack(spacing: 6) {
                     Text(routine.name).font(.title3.weight(.semibold))
-                    if routine.section == .hooks { Tag(text: routine.called.capitalized) }
+                    Image(systemName: iconSymbol(routine.icon.rawValue))
+                        .foregroundStyle(.secondary)
+                        .help(routine.sectionTitle)
+                    if let tag = routine.tag, !tag.isEmpty { Tag(text: tag) }
                 }
                 Text(routine.listText)
                     .font(.subheadline)

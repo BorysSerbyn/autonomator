@@ -20,8 +20,7 @@ final class Indicator: NSObject, NSMenuDelegate {
     private let updates: Updates
     private let quit: () -> Void
     private let openSettings: () -> Void
-    private let openRoutines: () -> Void
-    private let openHooks: () -> Void
+    private let openAutomations: () -> Void
     private let openNotifications: () -> Void
     private let open: (Target) -> Void
     private var status: RunStatus?
@@ -32,17 +31,16 @@ final class Indicator: NSObject, NSMenuDelegate {
 
     init(
         updates: Updates, quit: @escaping () -> Void, openSettings: @escaping () -> Void,
-        openRoutines: @escaping () -> Void, openHooks: @escaping () -> Void,
+        openAutomations: @escaping () -> Void,
         openNotifications: @escaping () -> Void,
         open: @escaping (Target) -> Void
     ) {
         self.openNotifications = openNotifications
-        self.openHooks = openHooks
         self.open = open
         self.updates = updates
         self.quit = quit
         self.openSettings = openSettings
-        self.openRoutines = openRoutines
+        self.openAutomations = openAutomations
         super.init()
         statusItem.autosaveName = "indicator"
         configureIcon()
@@ -66,8 +64,7 @@ final class Indicator: NSObject, NSMenuDelegate {
         menu.addItem(.separator())
         menu.addItem(updates.makeMenuItem())
         menu.addItem(.separator())
-        menu.addItem(routinesItem())
-        if let hooks = hooksItem() { menu.addItem(hooks) }
+        menu.addItem(automationsItem())
         let notifications = NSMenuItem(
             title: SidebarSection.notifications.menuTitle(for: status), action: #selector(notificationsChosen),
             keyEquivalent: "")
@@ -90,41 +87,23 @@ final class Indicator: NSObject, NSMenuDelegate {
 
     func hide() { statusItem.isVisible = false }
 
-    private func routinesItem() -> NSMenuItem {
-        let submenu = rowsMenu("Routines", all: #selector(routinesChosen))
-        let rows = MenuRow.list(
-            mine: status?.entries(in: .routines) ?? [], theirs: remote.filter { $0.shownIn == .routines })
+    private func automationsItem() -> NSMenuItem {
+        let submenu = rowsMenu(SidebarSection.automations.title, all: #selector(automationsChosen))
+        let rows = MenuRow.list(mine: status?.routines ?? [], theirs: remote)
         if rows.rows.isEmpty {
-            let none = status == nil ? "Not responding" : "No routines"
+            let none = status == nil ? "Not responding" : "No automations"
             submenu.addItem(textItem(MenuTextView(text: none, lines: 1, dimmed: true)))
         }
-        addRows(rows, to: submenu, action: #selector(routineChosen(_:)), all: #selector(routinesChosen)) {
-            [weak self] in self?.open(.show(.routine($0)))
+        addRows(rows, to: submenu, action: #selector(automationChosen(_:)), all: #selector(automationsChosen)) {
+            [weak self] in self?.open(.show(.automation($0)))
         }
         return item(submenu)
     }
 
-    @objc private func routinesChosen() { openRoutines() }
+    @objc private func automationsChosen() { openAutomations() }
 
-    private func hooksItem() -> NSMenuItem? {
-        let rows = MenuRow.list(
-            mine: status?.entries(in: .hooks) ?? [], theirs: remote.filter { $0.shownIn == .hooks })
-        guard !rows.rows.isEmpty else { return nil }
-        let submenu = rowsMenu("Hooks", all: #selector(hooksChosen))
-        addRows(rows, to: submenu, action: #selector(hookChosen(_:)), all: #selector(hooksChosen)) {
-            [weak self] in self?.open(.show(.hook($0)))
-        }
-        return item(submenu)
-    }
-
-    @objc private func hooksChosen() { openHooks() }
-
-    @objc private func hookChosen(_ item: NSMenuItem) {
-        if let name = item.representedObject as? String { open(.show(.hook(name))) }
-    }
-
-    @objc private func routineChosen(_ item: NSMenuItem) {
-        if let name = item.representedObject as? String { open(.show(.routine(name))) }
+    @objc private func automationChosen(_ item: NSMenuItem) {
+        if let name = item.representedObject as? String { open(.show(.automation(name))) }
     }
 
     private func rowsMenu(_ title: String, all action: Selector) -> NSMenu {

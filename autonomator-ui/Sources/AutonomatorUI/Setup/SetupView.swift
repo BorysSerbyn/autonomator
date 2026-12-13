@@ -194,7 +194,7 @@ struct SetupStepRow: View {
 
     @ViewBuilder private var button: some View {
         if step.step == .routine, let routine = step.subject {
-            Button("Open \(routine)…") { model.openRoutine(.runnable(routine, section: step.section?.rawValue)) }
+            Button("Open \(routine)…") { model.openRoutine(.automation(routine)) }
         } else {
             StepActions(model: model, step: step)
         }
@@ -214,6 +214,7 @@ struct StepActions: View {
             ForEach((step.actions ?? []).filter { $0.name != .review }, id: \.name) { action in
                 Button(action.label) { model.take(step, action) }
                     .disabled(busy || model.granter.granting != nil)
+                    .help(action.help ?? "")
             }
             if let permission = step.subject, let note = model.granter.notes[permission] {
                 Text(note).font(.subheadline).fixedSize(horizontal: false, vertical: true)
@@ -415,12 +416,10 @@ struct TemplateRow: View {
                             .foregroundStyle(.secondary)
                             .fixedSize(horizontal: false, vertical: true)
                     }
-                    ForEach((template.with ?? []).filter { !$0.installed }, id: \.id) { brought in
-                        Text(
-                            "Comes with the \(brought.kind.rawValue) \(brought.name) (\(brought.id)), installed with it"
-                        )
-                        .font(.subheadline)
-                        .foregroundStyle(.secondary)
+                    ForEach((template.with ?? []).compactMap(\.comesWith), id: \.self) { comesWith in
+                        Text(comesWith)
+                            .font(.subheadline)
+                            .foregroundStyle(.secondary)
                     }
                 }
             }

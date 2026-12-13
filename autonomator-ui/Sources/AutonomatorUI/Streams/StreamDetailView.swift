@@ -133,8 +133,7 @@ struct StreamDetailView: View {
                     SettingsCard {
                         ProgramFile(
                             title: detail.fileTitle, description: detail.description, path: detail.path ?? "",
-                            source: detail.source ?? "",
-                            edit: detail.action("edit"))
+                            source: detail.source ?? "", note: detail.readOnlyNote)
                     }
                 }
             }

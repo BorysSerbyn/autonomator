@@ -8,7 +8,7 @@ private let gapList = """
      {"occurrence":"2026-11-19T17:00:00Z","at":"2026-11-19T17:00:00Z","origin":"schedule","outcome":"failed","reason":"502","run":"t/2"}]
     """
 private let timesheet = """
-    {"name":"timesheet","path":"/p","called":"prompt","section":"routines","listText":"","problemsTitle":"Can't run","about":"","fileTitle":"Prompt file","accessTitle":"What it can reach","when":"By hand","dependencies":[],"tools":[],"enabled":true,"trusted":true,"timeout":"10m","effort":"default","builtinTools":[],
+    {"name":"timesheet","path":"/p","called":"prompt","section":"routines","sectionTitle":"Routine","noun":"routine","icon":"routine","target":{"action":"show-run"},"listText":"","problemsTitle":"Can't run","about":"","fileTitle":"Prompt file","readOnlyNote":"","accessTitle":"What it can reach","when":"By hand","dependencies":[],"tools":[],"enabled":true,"trusted":true,"timeout":"10m","effort":"default","builtinTools":[],
      "session":"none","source":"","eachRun":"stands-alone","catchUpWindow":"14d","gaps":2,
      \(actions(("run", "run timesheet --detach"), ("catch-up", "routines catch-up timesheet"), ("dismiss", "routines dismiss timesheet"))),
      "gapList":\(gapList)}
@@ -17,7 +17,7 @@ private let timesheet = """
 @MainActor
 @Test func resolveCatchesUpOrDismissesAll() async throws {
     let (cli, log) = try scriptedCLI([
-        "routines show timesheet --json": timesheet,
+        "automations show timesheet --json": timesheet,
         "routines catch-up timesheet --dry-run --json":
             #"{"routine":"timesheet","dryRun":true,"left":5,"gaps":\#(gapList)}"#,
         "routines catch-up timesheet --json": #"{"routine":"timesheet","left":5,"gaps":\#(gapList)}"#,
@@ -39,7 +39,7 @@ private let timesheet = """
     #expect(
         logged(log) == [
             "routines catch-up timesheet --dry-run --json", "routines catch-up timesheet --json",
-            "routines show timesheet --json", "routines dismiss timesheet --all --json",
+            "automations show timesheet --json", "routines dismiss timesheet --all --json",
         ])
 }
 
@@ -53,7 +53,7 @@ private let timesheet = """
             """.utf8))
     #expect(
         status.reasons?.map(\.target) == [
-            .show(.routine("timesheet"), gaps: true), .show(.routine("tell"), gaps: true),
+            .show(.automation("timesheet"), gaps: true), .show(.automation("tell"), gaps: true),
         ])
     #expect(status.reasons?.map(\.dot) == [.yellow, .yellow])
 }

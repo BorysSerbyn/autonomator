@@ -273,7 +273,7 @@ struct TrustReviewView: View {
         if let program = routine.program {
             ProgramRows(program: program, signIn: signIn)
         } else {
-            InfoRow(label: "Plugins") { names(routine.dependencies.compactMap(\.plugin).map(\.name)) }
+            InfoRow(label: "Servers") { names(routine.dependencies.compactMap(\.plugin).map(\.name)) }
             InfoRow(label: "Tools") {
                 names(routine.tools, marked: writes)
                 if !writes.isEmpty {
@@ -325,8 +325,8 @@ struct RoutineSettingsView: View {
                 SettingsCard {
                     ProgramFile(
                         title: detail.fileTitle, description: detail.description,
-                        model: detail.agentModel ?? detail.model, path: detail.path,
-                        folder: detail.folder, source: detail.source ?? "", edit: detail.action("edit"))
+                        model: detail.modelText, modelDefault: detail.modelDefault == true, path: detail.path,
+                        folder: detail.folder, source: detail.source ?? "", note: detail.readOnlyNote)
                 }
             }
         }
@@ -353,10 +353,11 @@ struct ProgramFile: View {
     let title: String
     let description: String?
     var model: String?
+    var modelDefault = false
     let path: String
     var folder: String?
     let source: String
-    var edit: Action?
+    let note: String
 
     var body: some View {
         CardTitle(title, systemImage: "doc.text")
@@ -367,7 +368,7 @@ struct ProgramFile: View {
             }
         }
         if let model {
-            InfoRow(label: "Model") { Text(model) }
+            InfoRow(label: "Model") { Text(model).foregroundStyle(modelDefault ? .secondary : .primary) }
         }
         InfoRow(label: "File") { PathText(path: path) }
         if let folder, !folder.isEmpty {
@@ -378,25 +379,23 @@ struct ProgramFile: View {
                     .foregroundStyle(.secondary)
             }
         }
-        Text(verbatim: source.isEmpty ? " " : source)
-            .font(.callout.monospaced())
-            .textSelection(.enabled)
-            .fixedSize(horizontal: false, vertical: true)
-            .padding(12)
-            .frame(maxWidth: .infinity, alignment: .leading)
-            .background(Color.primary.opacity(0.035), in: RoundedRectangle(cornerRadius: 8, style: .continuous))
-            .padding(.horizontal, SettingsMetrics.rowInset)
-            .padding(.top, 4)
-        if let edit {
-            Text(
-                "Read-only here. Update it from a terminal (`\(AppInfo.command) \(edit.command.joined(separator: " ")) --from <file>`)."
-            )
-            .font(.subheadline)
-            .foregroundStyle(.secondary)
-            .fixedSize(horizontal: false, vertical: true)
-            .padding(.horizontal, SettingsMetrics.rowInset)
+        VStack(alignment: .leading, spacing: 6) {
+            Text(verbatim: source.isEmpty ? " " : source)
+                .font(.callout.monospaced())
+                .textSelection(.enabled)
+                .fixedSize(horizontal: false, vertical: true)
+                .padding(12)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .background(
+                    Color.primary.opacity(0.035), in: RoundedRectangle(cornerRadius: 8, style: .continuous))
+            Text(.init(note))
+                .font(.subheadline)
+                .foregroundStyle(.secondary)
+                .fixedSize(horizontal: false, vertical: true)
         }
-        Spacer().frame(height: 8)
+        .padding(.horizontal, SettingsMetrics.rowInset)
+        .padding(.top, 4)
+        .padding(.bottom, 12)
     }
 }
 
