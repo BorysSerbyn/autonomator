@@ -31,7 +31,11 @@ func newHookStore(w storeWords) *hookStore {
 	return &hookStore{place: place{name: w.storeName, noun: w.storeNoun, tree: edge.Tree, descFiles: w.descFiles, dir: Layout.Automations}, storeWords: w}
 }
 
-func (s *hookStore) Files(l Layout) hooks.Store { return s.files(l) }
+func (s *hookStore) Files(l Layout) HookFolder { return s.files(l) }
+
+func (s *hookStore) DescriptionFiles() []string {
+	return append([]string{hookFiles.ProgramFile}, s.place.descFiles...)
+}
 
 func (s *hookStore) Exists(l Layout, name string) bool { return s.Files(l).Exists(name) }
 
@@ -43,7 +47,7 @@ func (s *hookStore) hash(l Layout, name string) (string, error) {
 }
 
 func (s *hookStore) load(l Layout) ([]Installation, []Broken, error) {
-	partials, err := hooks.Partials(l.Automations())
+	partials, err := hookFiles.Partials(l.Automations())
 	if err != nil {
 		return nil, nil, err
 	}
@@ -74,7 +78,7 @@ func (s *hookStore) installed(id, name, path string) string {
 }
 
 func (s *hookStore) installFix(name string) string {
-	return product.Command + " " + edge.Tree + " create " + name + " --from <folder>/" + hooks.ProgramFile
+	return product.Command + " " + edge.Tree + " create " + name + " --from <folder>/" + hookFiles.ProgramFile
 }
 
 func (a *App) AddedText(x *Hook, path string) string {
@@ -92,7 +96,7 @@ func (a *App) AddedText(x *Hook, path string) string {
 }
 
 func (s *hookStore) Read(t *templates.Template, path, text string) error {
-	r, err := hooks.Parse(t.Name, path, text)
+	r, err := hookFiles.Parse(t.Name, path, text)
 	if err != nil {
 		return err
 	}

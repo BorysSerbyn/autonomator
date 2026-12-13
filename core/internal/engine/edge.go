@@ -24,9 +24,9 @@ type storeWords struct {
 
 var (
 	clockWords = storeWords{storeName: edge.ClockNouns, storeNoun: edge.ClockNoun, shown: runstatus.Shown{Section: edge.ClockNouns, SectionTitle: edge.ClockTitle, Noun: edge.ClockNoun, Icon: edge.ClockNoun},
-		dataDir: "program-data", secret: "program", descFiles: []string{hooks.ProgramFile, ClockProgramFile, ProgramFile}, problemsTitle: "Can't schedule"}
+		dataDir: "program-data", secret: "program", descFiles: []string{ClockProgramFile, ProgramFile}, problemsTitle: "Can't schedule"}
 	hookWords = storeWords{storeName: edge.EventNouns, storeNoun: edge.EventNoun, shown: runstatus.Shown{Section: edge.EventNouns, SectionTitle: edge.EventTitle, Noun: edge.EventNoun, Icon: edge.EventNoun},
-		dataDir: "hook-data", secret: "hook", descFiles: []string{hooks.ProgramFile, HookFile, HookPrompt}, onEvents: true, problemsTitle: "Can't run"}
+		dataDir: "hook-data", secret: "hook", descFiles: []string{HookFile, HookPrompt}, onEvents: true, problemsTitle: "Can't run"}
 )
 
 const (
@@ -43,7 +43,7 @@ func signInKind(storeName, noun string) string {
 	return noun
 }
 
-func eventFiles(l Layout) hooks.Store { return hookWords.files(l) }
+func eventFiles(l Layout) HookFolder { return hookWords.files(l) }
 
 func templateKind(h hooks.Hook) string {
 	switch {
@@ -322,6 +322,6 @@ func setupProgress(step string, done, of int) string {
 	return fmt.Sprintf("%d of %d done", done, of)
 }
 
-func (w storeWords) files(l Layout) hooks.Store {
-	return hooks.Store{Dir: l.Automations(), Noun: edge.Noun, OnEvents: w.onEvents}
+func (w storeWords) files(l Layout) HookFolder {
+	return hookFiles.Folder(l.Automations(), w.onEvents)
 }

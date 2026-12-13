@@ -8,7 +8,6 @@ import (
 	"strings"
 
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/installs"
-	"github.com/BorysSerbyn/autonomator/core/internal/hooks"
 	"github.com/BorysSerbyn/autonomator/core/internal/prompts"
 	"github.com/BorysSerbyn/autonomator/core/internal/secrets"
 	"github.com/BorysSerbyn/autonomator/core/internal/templates"
@@ -35,7 +34,7 @@ func (f formerHook) prompt() bool { return f.file == "" }
 
 func (l Layout) formerHooks() []formerHook {
 	var out []formerHook
-	to := hooks.Store{Dir: l.Automations()}
+	to := hookFiles.Folder(l.Automations(), false)
 	prompt := func(name, from string) {
 		out = append(out, formerHook{name: name, from: from, to: filepath.Join(to.Prompts(), name+prompts.Ext)})
 	}
@@ -50,7 +49,7 @@ func (l Layout) formerHooks() []formerHook {
 	}
 	programsIn := func(dir string) {
 		for _, d := range folders(dir) {
-			if file := filepath.Base(hooks.ProgramFileIn(d)); exists(filepath.Join(d, file)) {
+			if file := filepath.Base(hookFiles.ProgramFileIn(d)); exists(filepath.Join(d, file)) {
 				program(filepath.Base(d), d, file)
 			}
 		}
@@ -101,8 +100,8 @@ func (f formerHook) move() error {
 	if err := os.MkdirAll(filepath.Dir(f.to), 0o700); err != nil {
 		return err
 	}
-	if !f.prompt() && f.file != hooks.ProgramFile {
-		if err := os.Rename(filepath.Join(f.from, f.file), filepath.Join(f.from, hooks.ProgramFile)); err != nil && !errors.Is(err, os.ErrNotExist) {
+	if !f.prompt() && f.file != hookFiles.ProgramFile {
+		if err := os.Rename(filepath.Join(f.from, f.file), filepath.Join(f.from, hookFiles.ProgramFile)); err != nil && !errors.Is(err, os.ErrNotExist) {
 			return err
 		}
 	}

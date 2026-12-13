@@ -7,6 +7,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/BorysSerbyn/autonomator/core/internal/edge/store"
 	"github.com/BorysSerbyn/autonomator/core/internal/hooks"
 	"github.com/BorysSerbyn/autonomator/core/internal/occurrence"
 	"github.com/BorysSerbyn/autonomator/core/internal/runstatus"
@@ -140,7 +141,7 @@ func storeAdd(a *App, name, path string, replace bool) (hooks.Hook, error) {
 	if err != nil {
 		return hooks.Hook{}, err
 	}
-	h, err := hooks.Parse(name, path, string(raw))
+	h, err := store.Parse(name, path, string(raw))
 	if err != nil {
 		return hooks.Hook{}, err
 	}

@@ -7,6 +7,8 @@ import (
 	"testing"
 	"time"
 
+	"github.com/BorysSerbyn/autonomator/core/internal/edge/store"
+	_ "github.com/BorysSerbyn/autonomator/core/internal/edge/wire"
 	"github.com/BorysSerbyn/autonomator/core/internal/engine"
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/clock"
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/dispatch"
@@ -307,14 +309,14 @@ func TurnOn(t *testing.T, a *engine.App, name, schedule string, since time.Time)
 }
 
 func storeOf(t *testing.T, path string) interface {
-	Files(engine.Layout) hooks.Store
+	Files(engine.Layout) engine.HookFolder
 } {
 	t.Helper()
 	raw, err := os.ReadFile(path)
 	if err != nil {
 		t.Fatal(err)
 	}
-	h, err := hooks.Parse("x", path, string(raw))
+	h, err := store.Parse("x", path, string(raw))
 	if err != nil {
 		t.Fatal(err)
 	}

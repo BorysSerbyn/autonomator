@@ -9,6 +9,7 @@ import (
 	"runtime"
 	"testing"
 
+	"github.com/BorysSerbyn/autonomator/core/internal/edge/store"
 	"github.com/BorysSerbyn/autonomator/core/internal/llm"
 	"github.com/BorysSerbyn/autonomator/core/internal/llm/claudecode"
 	"github.com/BorysSerbyn/autonomator/core/internal/llm/codex"
@@ -16,6 +17,8 @@ import (
 )
 
 func TestMain(m *testing.M) {
+	UseHookFiles(HookFiles{Parse: store.Parse, Partials: store.Partials, ProgramFile: store.ProgramFile, ProgramFileIn: store.ProgramFileIn,
+		Folder: func(dir string, onEvents bool) HookFolder { return store.Folder(dir, onEvents) }})
 	if os.Getenv(PermissionsProbeEnv) != "" {
 		checkPermission = func(name string) permissions.Status {
 			if name == "camera" {

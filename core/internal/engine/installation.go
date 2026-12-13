@@ -103,7 +103,7 @@ var (
 	promptStore     Store
 	storeOfHook     func(h hooks.Hook) Store
 	storeOfName     func(l Layout, name string) Store
-	automationFiles func(l Layout) hooks.Store
+	automationFiles func(l Layout) HookFolder
 )
 
 func folderLoad[T any](set *programs.Set[T], err error, of func(T) Installation) ([]Installation, []Broken, error) {

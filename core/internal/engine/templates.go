@@ -41,7 +41,7 @@ func TemplateProblems() []error {
 	return skipped
 }
 
-func CheckTemplates(dir string) error { return templates.Check(dir, folderForms()) }
+func CheckTemplates(dir string) error { return templates.Check(dir, promptStore, folderForms()) }
 
 func formStore(t templates.Template) Store { return t.Form.(Store) }
 
@@ -265,7 +265,7 @@ func (a *App) installPrompt(t templates.Template, name string, values map[string
 	if err != nil {
 		return "", err
 	}
-	parsed, err := hooks.Parse(name, name+prompts.Ext, string(src))
+	parsed, err := hookFiles.Parse(name, name+prompts.Ext, string(src))
 	if err != nil {
 		return "", fmt.Errorf("template %s: %w", t.ID, err)
 	}

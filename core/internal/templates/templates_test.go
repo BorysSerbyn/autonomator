@@ -6,6 +6,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/BorysSerbyn/autonomator/core/internal/edge/store"
 	"github.com/BorysSerbyn/autonomator/core/internal/prompts"
 )
 
@@ -25,6 +26,13 @@ func (routineForm) Noun() string                         { return "routine" }
 func (routineForm) Required() bool                       { return false }
 func (routineForm) DescriptionFiles() []string           { return nil }
 func (routineForm) Read(*Template, string, string) error { return nil }
+
+type parsingForm struct{ routineForm }
+
+func (parsingForm) Read(t *Template, path, text string) error {
+	_, err := store.Parse(t.Name, path, text)
+	return err
+}
 
 func fixture(t *testing.T) string {
 	dir := t.TempDir()
@@ -100,7 +108,7 @@ func TestABrokenTemplateIsSkippedAndSaid(t *testing.T) {
 }
 
 func TestCheck(t *testing.T) {
-	if err := Check("testdata/templates", nil); err != nil {
+	if err := Check("testdata/templates", parsingForm{}, nil); err != nil {
 		t.Fatalf("the fixture: %v", err)
 	}
 	for name, body := range map[string]string{
@@ -110,11 +118,11 @@ func TestCheck(t *testing.T) {
 	} {
 		dir := t.TempDir()
 		write(t, filepath.Join(dir, "personal", "x.prompt"), body)
-		if err := Check(dir, nil); err == nil {
+		if err := Check(dir, parsingForm{}, nil); err == nil {
 			t.Errorf("%s: passed", name)
 		}
 	}
-	if err := Check(filepath.Join(t.TempDir(), "missing"), nil); err != nil {
+	if err := Check(filepath.Join(t.TempDir(), "missing"), parsingForm{}, nil); err != nil {
 		t.Fatalf("a missing folder has nothing to check: %v", err)
 	}
 }

@@ -12,6 +12,7 @@ import (
 	"time"
 
 	"github.com/BorysSerbyn/autonomator/core/internal/edge"
+	"github.com/BorysSerbyn/autonomator/core/internal/edge/store"
 	"github.com/BorysSerbyn/autonomator/core/internal/engine"
 	"github.com/BorysSerbyn/autonomator/core/internal/hooks"
 	"github.com/BorysSerbyn/autonomator/core/internal/product"
@@ -136,11 +137,11 @@ func newClockCreateCmd(g group) *cobra.Command {
 			"then turn it on with `" + edge.Tree + " trust <" + edge.Noun + "> --resume`.\n\n" +
 			"An LLM prompt: a Dotprompt file (--from <file>.prompt, or its text as --source or on stdin), written to the " +
 			"prompts folder as <" + edge.Noun + ">.prompt. One on a stream's events is added only from its file, in a terminal: it acts on outside data.\n\n" +
-			"A program: --from is its description file (" + hooks.ProgramFile + "), and the executable it names is copied with it " +
+			"A program: --from is its description file (" + store.ProgramFile + "), and the executable it names is copied with it " +
 			"into the programs folder; that copy is what runs, only once trusted, dry runs included. How to write " +
 			"one: `" + product.Command + " guide " + edge.Tree + "`.",
 		Example: "  " + product.Command + " " + edge.Tree + " create standup --from ./standup.prompt\n" +
-			"  " + product.Command + " " + edge.Tree + " create backup --from ./backup/" + hooks.ProgramFile,
+			"  " + product.Command + " " + edge.Tree + " create backup --from ./backup/" + store.ProgramFile,
 		Args: cobra.ExactArgs(1),
 		RunE: withAppForEdit(func(cmd *cobra.Command, a *engine.App, args []string) error {
 			program, err := isProgram(src, kind)
@@ -187,7 +188,7 @@ func isProgram(src sourceFlags, kind string) (bool, error) {
 	}
 	switch {
 	case kind == "" && is == "":
-		return false, fmt.Errorf("can't tell what %s is: give a .prompt file, a program's %s, or --kind llm|program", src.from, hooks.ProgramFile)
+		return false, fmt.Errorf("can't tell what %s is: give a .prompt file, a program's %s, or --kind llm|program", src.from, store.ProgramFile)
 	case kind == "":
 		return is == "program", nil
 	case kind != "llm" && kind != "program":

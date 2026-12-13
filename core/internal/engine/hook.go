@@ -365,7 +365,7 @@ func (a *App) CreatePrompt(ctx context.Context, name, file, source string, repla
 				name, product.Command, edge.Tree, name)
 		}
 	}
-	parsed, err := hooks.Parse(name, file, source)
+	parsed, err := hookFiles.Parse(name, file, source)
 	if err != nil {
 		return r, "", err
 	}
@@ -392,7 +392,7 @@ func (a *App) Add(ctx context.Context, name, from string, replace bool) (r hooks
 }
 
 func (a *App) writeHook(ctx context.Context, name, from string, raw []byte, replace bool) (r hooks.Hook, warning string, err error) {
-	parsed, err := hooks.Parse(name, from, string(raw))
+	parsed, err := hookFiles.Parse(name, from, string(raw))
 	if err != nil {
 		return r, "", err
 	}

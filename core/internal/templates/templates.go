@@ -13,7 +13,6 @@ import (
 
 	"github.com/firebase/genkit/go/genkit"
 
-	"github.com/BorysSerbyn/autonomator/core/internal/hooks"
 	"github.com/BorysSerbyn/autonomator/core/internal/llm"
 	"github.com/BorysSerbyn/autonomator/core/internal/occurrence"
 	"github.com/BorysSerbyn/autonomator/core/internal/prompts"
@@ -155,7 +154,7 @@ func scan(dir string) (promptFolders, templateFolders []string, err error) {
 	return promptFolders, templateFolders, err
 }
 
-func Check(dir string, forms []Form) error {
+func Check(dir string, prompt Form, forms []Form) error {
 	folders, tfolders, err := scan(dir)
 	if err != nil {
 		return err
@@ -181,7 +180,7 @@ func Check(dir string, forms []Form) error {
 		if err != nil {
 			return err
 		}
-		if err := checked(set); err != nil {
+		if err := checked(set, prompt); err != nil {
 			errs = append(errs, err)
 		}
 		for _, r := range set.Prompts {
@@ -251,13 +250,13 @@ func Find(dir, id string, hook Form, forms ...Form) (Template, error) {
 	return Template{}, fmt.Errorf("no template %q (have: %s)", id, strings.Join(ids, ", "))
 }
 
-func checked(set *prompts.Set) error {
+func checked(set *prompts.Set, prompt Form) error {
 	var errs []error
 	for _, e := range set.Errors {
 		errs = append(errs, e)
 	}
 	for _, p := range set.Prompts {
-		if _, err := hooks.Parse(p.Name, p.Path, p.Source); err != nil {
+		if err := prompt.Read(&Template{Name: p.Name}, p.Path, p.Source); err != nil {
 			errs = append(errs, fmt.Errorf("%s: %w", p.Path, err))
 		}
 	}

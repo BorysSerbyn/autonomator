@@ -13,8 +13,8 @@ import (
 
 	"github.com/BorysSerbyn/autonomator/core/internal/apps"
 	"github.com/BorysSerbyn/autonomator/core/internal/edge"
+	"github.com/BorysSerbyn/autonomator/core/internal/edge/store"
 	"github.com/BorysSerbyn/autonomator/core/internal/engine"
-	"github.com/BorysSerbyn/autonomator/core/internal/hooks"
 	"github.com/BorysSerbyn/autonomator/core/internal/llm"
 	"github.com/BorysSerbyn/autonomator/core/internal/llm/registry"
 	"github.com/BorysSerbyn/autonomator/core/internal/occurrence"
@@ -39,7 +39,7 @@ type guideTopic struct {
 var guideTopics = []guideTopic{
 	{Name: edge.Tree, Summary: "Writing an " + edge.Noun + ": its file, what sets it off, and its prompt (keys, inputs, models and tools, how a run ends); turning it on", file: edge.Tree + ".md"},
 	{Name: "plugins", Summary: "Giving " + edge.ClockNouns + " new tools: adding an MCP server, or writing one and installing it as a plugin folder", file: "plugins.md"},
-	{Name: "programs", Summary: "Writing an " + edge.Noun + " that runs a program (an executable) rather than a prompt: its " + hooks.ProgramFile, file: "programs.md"},
+	{Name: "programs", Summary: "Writing an " + edge.Noun + " that runs a program (an executable) rather than a prompt: its " + store.ProgramFile, file: "programs.md"},
 	{Name: edge.EventNouns, Summary: "Writing a " + edge.EventNoun + " (a prompt or a program run on a stream's events), the stream it acts on (a program that prints events), and the event format", file: edge.EventNouns + ".md"},
 	{Name: "apps", Summary: "Adding an app (software outside " + product.Command + " that installations depend on): its app.yaml and its start and stop scripts", file: "apps.md"},
 }
@@ -267,7 +267,7 @@ func (s guideSources) table(id string) (GuideTable, error) {
 	case "programFields":
 		return fieldsTable(id, programs.Fields), nil
 	case "triggerFields":
-		return fieldsTable(id, hooks.TriggerFields), nil
+		return fieldsTable(id, store.TriggerFields), nil
 	case "streamFields":
 		return fieldsTable(id, streams.Fields), nil
 	case "appFields":

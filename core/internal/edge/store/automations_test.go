@@ -1,6 +1,6 @@
 //go:build unix
 
-package hooks
+package store
 
 import (
 	"os"
@@ -9,6 +9,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/BorysSerbyn/autonomator/core/internal/hooks"
 	"github.com/BorysSerbyn/autonomator/core/internal/programs"
 )
 
@@ -16,7 +17,7 @@ const onEvents = "description: Opens Meet\nexecutable: ./act\nwrites: false\non:
 
 const promptOnEvents = "---\ndescription: Triage\nautonomator.on: {stream: inbox, type: email.received}\nautonomator.batch: true\nautonomator.rate: 10\nautonomator.outcome: {done: I know which emails need me, nothingToDo: []}\n---\nLook at {{event.data.subject}}.\n"
 
-func settingsOf(r Hook, prefix string) map[string]any {
+func settingsOf(r hooks.Hook, prefix string) map[string]any {
 	keys := map[string]any{}
 	for _, s := range r.Settings(prefix) {
 		keys[strings.TrimPrefix(s.Key, prefix)] = s.Default
@@ -68,7 +69,7 @@ func TestTheTriggerAndActionSayWhatSettingsItHas(t *testing.T) {
 	if keys := settingsOf(manual, ""); keys["schedule"] != nil || keys["staleness"] != "1h" || keys["enabled"] != true {
 		t.Fatalf("by hand: %v", keys)
 	}
-	if !(On{Stream: "w"}).Matches("anything") || (On{Stream: "w", Type: "a"}).Matches("b") {
+	if !(hooks.On{Stream: "w"}).Matches("anything") || (hooks.On{Stream: "w", Type: "a"}).Matches("b") {
 		t.Fatal("matching")
 	}
 }
