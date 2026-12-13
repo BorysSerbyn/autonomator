@@ -4,7 +4,7 @@ import (
 	"fmt"
 	"text/tabwriter"
 
-	"github.com/BorysSerbyn/autonomator/core/internal/vocabulary"
+	"github.com/BorysSerbyn/autonomator/core/internal/edge"
 
 	"github.com/spf13/cobra"
 
@@ -40,7 +40,7 @@ func newPathsCmd() *cobra.Command {
 	cmd := &cobra.Command{
 		Use:         "paths",
 		Annotations: readOnly(),
-		Short:       "Show where the app keeps its config, " + vocabulary.Tree + ", streams, run status and history",
+		Short:       "Show where the app keeps its config, " + edge.Tree + ", streams, run status and history",
 		Args:        cobra.NoArgs,
 		RunE: withApp(func(cmd *cobra.Command, a *engine.App, _ []string) error {
 			p := pathsOf(a.Layout)
@@ -49,7 +49,7 @@ func newPathsCmd() *cobra.Command {
 			}
 			tw := tabwriter.NewWriter(cmd.OutOrStdout(), 0, 0, 2, ' ', 0)
 			for _, row := range [][2]string{
-				{"config", p.Config}, {"data", p.Data}, {vocabulary.Tree, p.Automations}, {"streams", p.Streams},
+				{"config", p.Config}, {"data", p.Data}, {edge.Tree, p.Automations}, {"streams", p.Streams},
 				{"run status", p.RunStatus}, {"history", p.History}, {"notifications", p.Notifications}, {"mcp changes", p.MCPChanges},
 				{"frontend log", p.FrontendLog},
 				{"templates", orDash(p.Templates)},

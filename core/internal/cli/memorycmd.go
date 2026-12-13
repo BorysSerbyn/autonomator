@@ -7,7 +7,7 @@ import (
 	"slices"
 	"text/tabwriter"
 
-	"github.com/BorysSerbyn/autonomator/core/internal/vocabulary"
+	"github.com/BorysSerbyn/autonomator/core/internal/edge"
 
 	"github.com/spf13/cobra"
 
@@ -17,16 +17,16 @@ import (
 )
 
 func hookFlag(cmd *cobra.Command, hook *string, verb string) {
-	cmd.Flags().StringVar(hook, vocabulary.ClockNoun, "", verb+" a "+vocabulary.ClockNoun+"'s own memories (default: those every "+vocabulary.ClockNoun+" gets)")
+	cmd.Flags().StringVar(hook, edge.ClockNoun, "", verb+" a "+edge.ClockNoun+"'s own memories (default: those every "+edge.ClockNoun+" gets)")
 }
 
 func newMemoryCmd() *cobra.Command {
 	cmd := &cobra.Command{
 		Use:   "memory",
-		Short: "What " + vocabulary.ClockNouns + " should remember: mine to add; " + vocabulary.ClockNouns + " only read them",
-		Long: "Memories are plain files in the data folder: memories/_global.md for every " + vocabulary.ClockNoun + ", " +
-			"memories/<" + vocabulary.ClockNoun + ">.md for one, one memory per \"- \" line (edit them by hand too). A run gets the " +
-			"global ones and its " + vocabulary.ClockNoun + "'s through the {{> memories}} partial.",
+		Short: "What " + edge.ClockNouns + " should remember: mine to add; " + edge.ClockNouns + " only read them",
+		Long: "Memories are plain files in the data folder: memories/_global.md for every " + edge.ClockNoun + ", " +
+			"memories/<" + edge.ClockNoun + ">.md for one, one memory per \"- \" line (edit them by hand too). A run gets the " +
+			"global ones and its " + edge.ClockNoun + "'s through the {{> memories}} partial.",
 	}
 	cmd.AddCommand(newMemoryListCmd(), newMemoryAddCmd(), newMemoryRmCmd(), newMemoryEditCmd(), newMemoryCompactCmd())
 	return cmd
@@ -36,7 +36,7 @@ func newMemoryListCmd() *cobra.Command {
 	var hook string
 	cmd := &cobra.Command{
 		Use:         "list",
-		Short:       "List memories (all, or one " + vocabulary.ClockNoun + "'s with --" + vocabulary.ClockNoun + ")",
+		Short:       "List memories (all, or one " + edge.ClockNoun + "'s with --" + edge.ClockNoun + ")",
 		Annotations: readOnly(),
 		Args:        cobra.NoArgs,
 		RunE: withApp(func(cmd *cobra.Command, a *engine.App, _ []string) error {
@@ -48,7 +48,7 @@ func newMemoryListCmd() *cobra.Command {
 				return writeJSON(cmd.OutOrStdout(), all)
 			}
 			if len(all) == 0 {
-				fmt.Fprintln(cmd.OutOrStdout(), "No memories. Add one: "+product.Command+" memory add \"...\" [--"+vocabulary.ClockNoun+" <name>]")
+				fmt.Fprintln(cmd.OutOrStdout(), "No memories. Add one: "+product.Command+" memory add \"...\" [--"+edge.ClockNoun+" <name>]")
 				return nil
 			}
 			tw := tabwriter.NewWriter(cmd.OutOrStdout(), 0, 0, 2, ' ', 0)
@@ -68,8 +68,8 @@ func newMemoryAddCmd() *cobra.Command {
 	var hook string
 	cmd := &cobra.Command{
 		Use:     "add <text>",
-		Short:   "Remember something (for every " + vocabulary.ClockNoun + ", or one with --" + vocabulary.ClockNoun + ")",
-		Example: "  " + product.Command + " memory add \"The team's thread is in #eng-updates\" --" + vocabulary.ClockNoun + " standup",
+		Short:   "Remember something (for every " + edge.ClockNoun + ", or one with --" + edge.ClockNoun + ")",
+		Example: "  " + product.Command + " memory add \"The team's thread is in #eng-updates\" --" + edge.ClockNoun + " standup",
 		Args:    cobra.ExactArgs(1),
 		RunE: withApp(func(cmd *cobra.Command, a *engine.App, args []string) error {
 			m, err := a.AddMemory(hook, args[0])

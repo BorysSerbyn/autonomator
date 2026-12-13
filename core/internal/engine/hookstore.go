@@ -8,12 +8,12 @@ import (
 	"strings"
 	"time"
 
+	"github.com/BorysSerbyn/autonomator/core/internal/edge"
 	"github.com/BorysSerbyn/autonomator/core/internal/hooks"
 	"github.com/BorysSerbyn/autonomator/core/internal/product"
 	"github.com/BorysSerbyn/autonomator/core/internal/programs"
 	"github.com/BorysSerbyn/autonomator/core/internal/prompts"
 	"github.com/BorysSerbyn/autonomator/core/internal/templates"
-	"github.com/BorysSerbyn/autonomator/core/internal/vocabulary"
 	"github.com/BorysSerbyn/autonomator/core/internal/words"
 )
 
@@ -28,7 +28,7 @@ var (
 )
 
 func newHookStore(w storeWords) *hookStore {
-	return &hookStore{place: place{name: w.storeName, noun: w.storeNoun, tree: vocabulary.Tree, descFiles: w.descFiles, dir: Layout.Automations}, storeWords: w}
+	return &hookStore{place: place{name: w.storeName, noun: w.storeNoun, tree: edge.Tree, descFiles: w.descFiles, dir: Layout.Automations}, storeWords: w}
 }
 
 func (s *hookStore) Files(l Layout) hooks.Store { return s.files(l) }
@@ -70,16 +70,16 @@ func (s *hookStore) deleted(l Layout, name, path string) string {
 
 func (s *hookStore) installed(id, name, path string) string {
 	return fmt.Sprintf("Installed %s as the %s %q (%s), paused and not trusted.\n"+
-		"Turn it on (trust it, and what it depends on): "+product.Command+" "+vocabulary.Tree+" trust %s --resume", id, s.noun, name, path, name)
+		"Turn it on (trust it, and what it depends on): "+product.Command+" "+edge.Tree+" trust %s --resume", id, s.noun, name, path, name)
 }
 
 func (s *hookStore) installFix(name string) string {
-	return product.Command + " " + vocabulary.Tree + " create " + name + " --from <folder>/" + hooks.ProgramFile
+	return product.Command + " " + edge.Tree + " create " + name + " --from <folder>/" + hooks.ProgramFile
 }
 
 func (a *App) AddedText(x *Hook, path string) string {
 	name := x.Name()
-	turnOn := product.Command + " " + vocabulary.Tree + " trust " + name + " --resume"
+	turnOn := product.Command + " " + edge.Tree + " trust " + name + " --resume"
 	switch {
 	case x.On() != nil:
 		return fmt.Sprintf("Added the %s %s (%s), off and not trusted. It runs when %s.\nTurn it on (trust it, and listen): %s",
@@ -116,7 +116,7 @@ func (s *hookStore) Read(t *templates.Template, path, text string) error {
 func (s *hookStore) missing(a *App, name string, _ []string) error {
 	for _, other := range stores {
 		if !sameTree(s, other) && other.Exists(a.Layout, name) {
-			return fmt.Errorf("%s is a %s, not an %s (`%s %s show %s`)", name, other.Noun(), vocabulary.Noun, product.Command, other.Tree(), name)
+			return fmt.Errorf("%s is a %s, not an %s (`%s %s show %s`)", name, other.Noun(), edge.Noun, product.Command, other.Tree(), name)
 		}
 	}
 	all, _, _ := a.Runnables()
@@ -125,9 +125,9 @@ func (s *hookStore) missing(a *App, name string, _ []string) error {
 		have = append(have, x.Name())
 	}
 	if len(have) == 0 {
-		return fmt.Errorf("no %s %q: there are no %s installed", vocabulary.Noun, name, vocabulary.Tree)
+		return fmt.Errorf("no %s %q: there are no %s installed", edge.Noun, name, edge.Tree)
 	}
-	return fmt.Errorf("no %s %q (have: %s)", vocabulary.Noun, name, strings.Join(have, ", "))
+	return fmt.Errorf("no %s %q (have: %s)", edge.Noun, name, strings.Join(have, ", "))
 }
 
 func storeFor(h hooks.Hook) *hookStore {

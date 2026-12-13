@@ -7,7 +7,7 @@ import (
 	"strings"
 	"text/tabwriter"
 
-	"github.com/BorysSerbyn/autonomator/core/internal/vocabulary"
+	"github.com/BorysSerbyn/autonomator/core/internal/edge"
 
 	"github.com/spf13/cobra"
 
@@ -61,7 +61,7 @@ func newSettingsCmd() *cobra.Command {
 				return fmt.Errorf("unknown --scope %q: %s", scope, strings.Join(engine.Scopes(), ", "))
 			}
 			if hook != "" && cmd.Flags().Changed("scope") {
-				return errors.New("--" + vocabulary.ClockNoun + " already picks one " + vocabulary.ClockNoun + "'s settings: leave out --scope")
+				return errors.New("--" + edge.ClockNoun + " already picks one " + edge.ClockNoun + "'s settings: leave out --scope")
 			}
 			f, err := openSettings(cmd)
 			if err != nil {
@@ -108,8 +108,8 @@ func newSettingsCmd() *cobra.Command {
 			return tw.Flush()
 		},
 	}
-	list.Flags().StringVar(&scope, "scope", "all", "all, app (app-wide settings), "+vocabulary.ClockNouns+" (each "+vocabulary.ClockNoun+"'s), "+vocabulary.EventNouns+" (each "+vocabulary.EventNoun+"'s) or streams (each stream's)")
-	list.Flags().StringVar(&hook, vocabulary.ClockNoun, "", "only this "+vocabulary.ClockNoun+"'s settings")
+	list.Flags().StringVar(&scope, "scope", "all", "all, app (app-wide settings), "+edge.ClockNouns+" (each "+edge.ClockNoun+"'s), "+edge.EventNouns+" (each "+edge.EventNoun+"'s) or streams (each stream's)")
+	list.Flags().StringVar(&hook, edge.ClockNoun, "", "only this "+edge.ClockNoun+"'s settings")
 	get := &cobra.Command{
 		Use:         "get <key>",
 		Annotations: readOnly(),
@@ -122,7 +122,7 @@ func newSettingsCmd() *cobra.Command {
 	set := &cobra.Command{
 		Use:     "set <key> <value>",
 		Short:   "Change a setting (validated against its type and limits)",
-		Example: "  " + product.Command + " settings set llm.backend claude-code\n  " + product.Command + " settings set " + vocabulary.ClockNouns + ".standup.enabled false",
+		Example: "  " + product.Command + " settings set llm.backend claude-code\n  " + product.Command + " settings set " + edge.ClockNouns + ".standup.enabled false",
 		Args:    cobra.ExactArgs(2),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			return changeSetting(cmd, func(f engine.SettingsFile) (settings.State, []engine.Broken, error) { return f.Set(args[0], args[1]) })

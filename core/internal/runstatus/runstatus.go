@@ -5,8 +5,8 @@ import (
 	"strings"
 	"time"
 
+	"github.com/BorysSerbyn/autonomator/core/internal/edge"
 	"github.com/BorysSerbyn/autonomator/core/internal/product"
-	"github.com/BorysSerbyn/autonomator/core/internal/vocabulary"
 	"github.com/BorysSerbyn/autonomator/core/internal/words"
 )
 
@@ -203,9 +203,9 @@ func (t Target) Aimed(otherwise string) Target {
 		case t.Run != "":
 			t.Command = []string{"runs", "show", t.Run}
 		case t.Review:
-			t.Command = []string{vocabulary.Tree, "trust", t.Hook, "--resume"}
+			t.Command = []string{edge.Tree, "trust", t.Hook, "--resume"}
 		default:
-			t.Command = []string{vocabulary.Tree, "show", t.Hook}
+			t.Command = []string{edge.Tree, "show", t.Hook}
 		}
 	case t.Stream != "":
 		t.Action = "show-stream"

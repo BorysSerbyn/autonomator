@@ -6,11 +6,11 @@ import (
 	"path/filepath"
 	"strings"
 
+	"github.com/BorysSerbyn/autonomator/core/internal/edge"
 	"github.com/BorysSerbyn/autonomator/core/internal/hooks"
 	"github.com/BorysSerbyn/autonomator/core/internal/product"
 	"github.com/BorysSerbyn/autonomator/core/internal/prompts"
 	"github.com/BorysSerbyn/autonomator/core/internal/runstatus"
-	"github.com/BorysSerbyn/autonomator/core/internal/vocabulary"
 )
 
 type storeWords struct {
@@ -23,9 +23,9 @@ type storeWords struct {
 }
 
 var (
-	clockWords = storeWords{storeName: vocabulary.ClockNouns, storeNoun: vocabulary.ClockNoun, shown: runstatus.Shown{Section: vocabulary.ClockNouns, SectionTitle: vocabulary.ClockTitle, Noun: vocabulary.ClockNoun, Icon: vocabulary.ClockNoun},
+	clockWords = storeWords{storeName: edge.ClockNouns, storeNoun: edge.ClockNoun, shown: runstatus.Shown{Section: edge.ClockNouns, SectionTitle: edge.ClockTitle, Noun: edge.ClockNoun, Icon: edge.ClockNoun},
 		dataDir: "program-data", secret: "program", descFiles: []string{hooks.ProgramFile, ClockProgramFile, ProgramFile}, problemsTitle: "Can't schedule"}
-	hookWords = storeWords{storeName: vocabulary.EventNouns, storeNoun: vocabulary.EventNoun, shown: runstatus.Shown{Section: vocabulary.EventNouns, SectionTitle: vocabulary.EventTitle, Noun: vocabulary.EventNoun, Icon: vocabulary.EventNoun},
+	hookWords = storeWords{storeName: edge.EventNouns, storeNoun: edge.EventNoun, shown: runstatus.Shown{Section: edge.EventNouns, SectionTitle: edge.EventTitle, Noun: edge.EventNoun, Icon: edge.EventNoun},
 		dataDir: "hook-data", secret: "hook", descFiles: []string{hooks.ProgramFile, HookFile, HookPrompt}, onEvents: true, problemsTitle: "Can't run"}
 )
 
@@ -48,17 +48,17 @@ func eventFiles(l Layout) hooks.Store { return hookWords.files(l) }
 func templateKind(h hooks.Hook) string {
 	switch {
 	case h.On != nil:
-		return vocabulary.EventNoun
+		return edge.EventNoun
 	case h.Program != nil:
 		return "program"
 	}
-	return vocabulary.ClockNoun
+	return edge.ClockNoun
 }
 
-func (l Layout) Automations() string { return l.in(vocabulary.Tree) }
+func (l Layout) Automations() string { return l.in(edge.Tree) }
 
 func (l Layout) HookLock(hook string) string {
-	return filepath.Join(l.Locks(), vocabulary.ClockNoun+"-"+hook+".lock")
+	return filepath.Join(l.Locks(), edge.ClockNoun+"-"+hook+".lock")
 }
 
 type hookWording struct {
@@ -114,19 +114,19 @@ const noNextRun = "None"
 
 const triggerTitle = "When it runs"
 
-const automaticUpdates = "New releases install by themselves as soon as no " + vocabulary.ClockNoun + " or " + vocabulary.EventNoun + " is running. A notification tells you when one is installed."
+const automaticUpdates = "New releases install by themselves as soon as no " + edge.ClockNoun + " or " + edge.EventNoun + " is running. A notification tells you when one is installed."
 
 func memoriesText(name string) string {
-	return "What " + name + "'s runs are given to remember, besides the ones every " + vocabulary.ClockNoun + " gets."
+	return "What " + name + "'s runs are given to remember, besides the ones every " + edge.ClockNoun + " gets."
 }
 
 var ErrOnEventsFromAFile = errors.New("one on a stream's events acts on outside data: it's added and changed from its file's path, in a terminal (`" +
-	product.Command + " " + vocabulary.Tree + " create <name> --from <path>`)")
+	product.Command + " " + edge.Tree + " create <name> --from <path>`)")
 
 const backendDefault = "The backend's default"
 
 func readOnlyNote(name string) string {
-	return "Read-only: the app's copy. Update it from a terminal (`" + product.Command + " " + vocabulary.Tree + " update " + name + " --from <file>`)."
+	return "Read-only: the app's copy. Update it from a terminal (`" + product.Command + " " + edge.Tree + " update " + name + " --from <file>`)."
 }
 
 func sampleEvent(on *hooks.On) string {
@@ -229,21 +229,21 @@ func Sections() []Section {
 		return s
 	}
 	return []Section{
-		stale(Section{Name: vocabulary.Tree, Noun: vocabulary.Noun, Title: vocabulary.Titles,
+		stale(Section{Name: edge.Tree, Noun: edge.Noun, Title: edge.Titles,
 			Subtitle: "Prompts and programs run on a schedule, or when something happens.",
-			Empty:    "No " + vocabulary.Tree + " installed.", ErrorTitle: "Couldn't read the " + vocabulary.Tree,
-			Footer:     "Add one, or a stream, from a terminal: `" + product.Command + " guide " + vocabulary.Tree + "` says how.",
+			Empty:    "No " + edge.Tree + " installed.", ErrorTitle: "Couldn't read the " + edge.Tree,
+			Footer:     "Add one, or a stream, from a terminal: `" + product.Command + " guide " + edge.Tree + "` says how.",
 			TurnOnHelp: "Turn it on: it has nothing new to trust", ReviewHelp: "Review it, then turn it on"}),
 		stale(Section{Name: "streams", Noun: "stream", Title: "Streams", Empty: "No streams.", ErrorTitle: "Couldn't read the streams"}),
 		stale(Section{Name: "notifications", Noun: "notification", Title: "Notifications",
-			Subtitle:   "Everything the app, your " + vocabulary.ClockNouns + " and your " + vocabulary.EventNouns + " told you, newest first.",
-			EmptyTitle: "No notifications", Empty: "What the app, your " + vocabulary.ClockNouns + " and your " + vocabulary.EventNouns + " tell you shows here.",
+			Subtitle:   "Everything the app, your " + edge.ClockNouns + " and your " + edge.EventNouns + " told you, newest first.",
+			EmptyTitle: "No notifications", Empty: "What the app, your " + edge.ClockNouns + " and your " + edge.EventNouns + " tell you shows here.",
 			ErrorTitle: "Couldn't read the notifications",
 			Filters: []SectionFilter{
 				{Filter: "waiting", Title: "Needs acknowledgement", EmptyTitle: "All caught up", Empty: "Nothing needs acknowledgement."},
 				{Filter: "system", Title: "System", EmptyTitle: "No system notifications", Empty: "What the app itself tells you (a run that failed, an update) shows here."},
-				{Filter: "run", Title: vocabulary.ClockTitles + " & " + vocabulary.EventNouns, EmptyTitle: "No notifications from " + vocabulary.ClockNouns + " or " + vocabulary.EventNouns,
-					Empty: "What a " + vocabulary.ClockNoun + " or " + vocabulary.EventNoun + " tells you in its run shows here."},
+				{Filter: "run", Title: edge.ClockTitles + " & " + edge.EventNouns, EmptyTitle: "No notifications from " + edge.ClockNouns + " or " + edge.EventNouns,
+					Empty: "What a " + edge.ClockNoun + " or " + edge.EventNoun + " tells you in its run shows here."},
 			}}),
 	}
 }
@@ -274,7 +274,7 @@ func deleteText(program bool) string {
 	return "Its file, settings, trust and memories are deleted. Its run history is kept."
 }
 
-const streamDeleteText = "Its copy, settings, trust, secrets and state are deleted. The " + vocabulary.EventNouns + " listening to it stay, and hear nothing."
+const streamDeleteText = "Its copy, settings, trust, secrets and state are deleted. The " + edge.EventNouns + " listening to it stay, and hear nothing."
 
 const openHelp = "Open the app in the background"
 
@@ -323,5 +323,5 @@ func setupProgress(step string, done, of int) string {
 }
 
 func (w storeWords) files(l Layout) hooks.Store {
-	return hooks.Store{Dir: l.Automations(), Noun: vocabulary.Noun, OnEvents: w.onEvents}
+	return hooks.Store{Dir: l.Automations(), Noun: edge.Noun, OnEvents: w.onEvents}
 }

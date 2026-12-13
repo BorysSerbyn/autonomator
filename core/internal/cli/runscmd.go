@@ -7,7 +7,7 @@ import (
 	"text/tabwriter"
 	"time"
 
-	"github.com/BorysSerbyn/autonomator/core/internal/vocabulary"
+	"github.com/BorysSerbyn/autonomator/core/internal/edge"
 
 	"github.com/spf13/cobra"
 
@@ -23,7 +23,7 @@ func newRunsCmd() *cobra.Command {
 	var since, before, remoteName string
 	var limit int
 	cmd := &cobra.Command{
-		Use:         "runs [<" + vocabulary.ClockNoun + ">]",
+		Use:         "runs [<" + edge.ClockNoun + ">]",
 		Annotations: readOnly(),
 		Short:       "List past runs (which ran, how they ended and why), newest first",
 		Example: "  " + product.Command + " runs\n  " + product.Command + " runs standup --since 7d\n" +

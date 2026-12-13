@@ -3,7 +3,7 @@ package cli
 import (
 	"fmt"
 
-	"github.com/BorysSerbyn/autonomator/core/internal/vocabulary"
+	"github.com/BorysSerbyn/autonomator/core/internal/edge"
 
 	"github.com/spf13/cobra"
 
@@ -23,8 +23,8 @@ func (v *StopOutput) qualify(o origin) {
 
 func newStopCmd() *cobra.Command {
 	cmd := &cobra.Command{
-		Use:   "stop <" + vocabulary.ClockNoun + ">",
-		Short: "Stop a " + vocabulary.ClockNoun + "'s run in progress (or waiting for its turn), or its catch-up; it's recorded as stopped",
+		Use:   "stop <" + edge.ClockNoun + ">",
+		Short: "Stop a " + edge.ClockNoun + "'s run in progress (or waiting for its turn), or its catch-up; it's recorded as stopped",
 		Long: "Asks the run to stop, whichever process runs it (the scheduler, a terminal, a frontend), and waits " +
 			"for it to end. A stopped run is recorded as stopped, not as a failure. A catch-up (`catch-up`) is stopped as a " +
 			"whole: its run ends, and the gaps it didn't run stay gaps.",

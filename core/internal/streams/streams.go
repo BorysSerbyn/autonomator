@@ -7,7 +7,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/BorysSerbyn/autonomator/core/internal/vocabulary"
+	"github.com/BorysSerbyn/autonomator/core/internal/edge"
 
 	"go.yaml.in/yaml/v3"
 
@@ -114,7 +114,7 @@ type file struct {
 
 var Fields = append([]programs.Field{
 	{Name: "mode", Type: "poll or live", Description: "Required. poll: run every interval, printing what's new since its cursor, then exit (a discrete stream: an event shows up to an interval late). live: run once and keep printing events as they happen; started again when it ends."},
-	{Name: "events", Type: "map", Description: "The events it prints: each type with its label, what it means in words (key.end: End key pressed). A " + vocabulary.ClockNoun + " on its events picks its on.type from them, and its windows say the label; an event of another type is dropped. Left out, it may print any type."},
+	{Name: "events", Type: "map", Description: "The events it prints: each type with its label, what it means in words (key.end: End key pressed). A " + edge.ClockNoun + " on its events picks its on.type from them, and its windows say the label; an event of another type is dropped. Left out, it may print any type."},
 	{Name: "interval", Type: "duration", Description: "poll only: how often it's run (default 1m, at least 5s)."},
 	{Name: "timeout", Type: "duration", Description: "poll only: how long one poll may take before it's stopped (default 30s)."},
 }, programs.FieldsWithout("writes", "holds")...)
@@ -128,7 +128,7 @@ func Parse(name, source string) (Stream, error) {
 		return Stream{}, fmt.Errorf("%s: %w", DescriptionFile, err)
 	}
 	if len(f.Holds) > 0 {
-		return Stream{}, fmt.Errorf("%s: holds is for an "+vocabulary.Noun+": a stream runs while "+vocabulary.EventNouns+" listen, so it can't hold an app closed", DescriptionFile)
+		return Stream{}, fmt.Errorf("%s: holds is for an "+edge.Noun+": a stream runs while "+edge.EventNouns+" listen, so it can't hold an app closed", DescriptionFile)
 	}
 	if f.Events.set && len(f.Events.events) == 0 {
 		return Stream{}, fmt.Errorf("%s: events: list each event type it prints with its label, or leave events out", DescriptionFile)

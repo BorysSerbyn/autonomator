@@ -9,7 +9,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/BorysSerbyn/autonomator/core/internal/vocabulary"
+	"github.com/BorysSerbyn/autonomator/core/internal/edge"
 
 	"github.com/invopop/jsonschema"
 
@@ -25,16 +25,16 @@ import (
 func newRunCmd() *cobra.Command {
 	var dryRun bool
 	cmd := &cobra.Command{
-		Use: "run <" + vocabulary.ClockNoun + ">",
+		Use: "run <" + edge.ClockNoun + ">",
 		Annotations: map[string]string{
 			annReadOnlyWith: "dry-run",
-			annNotReadOnly:  "running an " + vocabulary.Noun + ", even a dry run, uses the model or runs its program, and takes a turn in the run queue",
+			annNotReadOnly:  "running an " + edge.Noun + ", even a dry run, uses the model or runs its program, and takes a turn in the run queue",
 		},
-		Short: "Run an " + vocabulary.Noun + " now (either kind), whatever its schedule and enabled flag",
-		Long: "Runs an " + vocabulary.Noun + " now; `" + vocabulary.Tree + " backfill` runs one as of past days. A program runs its executable; on a dry " +
+		Short: "Run an " + edge.Noun + " now (either kind), whatever its schedule and enabled flag",
+		Long: "Runs an " + edge.Noun + " now; `" + edge.Tree + " backfill` runs one as of past days. A program runs its executable; on a dry " +
 			"run, one that writes is passed --dry-run and one that doesn't runs as it is. It's told what the run is for in " +
-			"$PA_TRIGGER and $PA_FOR, and runs only while trusted, dry runs included. An LLM " + vocabulary.Noun + "'s dry run intercepts " +
-			"its writes and needs no trust. One on a stream's events runs for an event: `" + vocabulary.Tree + " fire` gives it one.",
+			"$PA_TRIGGER and $PA_FOR, and runs only while trusted, dry runs included. An LLM " + edge.Noun + "'s dry run intercepts " +
+			"its writes and needs no trust. One on a stream's events runs for an event: `" + edge.Tree + " fire` gives it one.",
 		Example: "  " + product.Command + " run standup --dry-run   # everything except posting",
 		Args:    cobra.ExactArgs(1),
 		RunE: withApp(func(cmd *cobra.Command, a *engine.App, args []string) error {
@@ -68,11 +68,11 @@ func newRunCmd() *cobra.Command {
 func newStartCmd() *cobra.Command {
 	var dryRun bool
 	cmd := &cobra.Command{
-		Use:   "start <" + vocabulary.ClockNoun + ">",
-		Short: "Start an " + vocabulary.Noun + "'s run (either kind) in the background and return at once (frontends: run now)",
-		Long: "Runs the " + vocabulary.Noun + " as `run` does, detached, so it keeps going whatever started it. Follow it in run " +
+		Use:   "start <" + edge.ClockNoun + ">",
+		Short: "Start an " + edge.Noun + "'s run (either kind) in the background and return at once (frontends: run now)",
+		Long: "Runs the " + edge.Noun + " as `run` does, detached, so it keeps going whatever started it. Follow it in run " +
 			"status (running, queued) and the run history; `stop` stops it.",
-		Annotations: map[string]string{annNotReadOnly: "it runs an " + vocabulary.Noun},
+		Annotations: map[string]string{annNotReadOnly: "it runs an " + edge.Noun},
 		Args:        cobra.ExactArgs(1),
 		RunE: withApp(func(cmd *cobra.Command, a *engine.App, args []string) error {
 			out, err := remoteOr(cmd, a, args, func() (StartOutput, error) {
@@ -104,19 +104,19 @@ func newFireCmd() *cobra.Command {
 	var event, eventJSON string
 	var dryRun, detach bool
 	cmd := &cobra.Command{
-		Use: "fire <" + vocabulary.Noun + ">",
+		Use: "fire <" + edge.Noun + ">",
 		Annotations: map[string]string{
 			annReadOnlyWith: "dry-run",
-			annNotReadOnly:  "firing an " + vocabulary.Noun + " runs it, even a dry run (an LLM " + vocabulary.Noun + " uses the model)",
+			annNotReadOnly:  "firing an " + edge.Noun + " runs it, even a dry run (an LLM " + edge.Noun + " uses the model)",
 		},
-		Short: "Run an " + vocabulary.Noun + " on a stream's events now for a sample event (a file or stdin), as its stream would: the way to try one out",
+		Short: "Run an " + edge.Noun + " on a stream's events now for a sample event (a file or stdin), as its stream would: the way to try one out",
 		Long: "One on a stream's events has no run now: it runs for an event. fire gives it one, as a line its stream would print (id, type, " +
 			"and optionally at and data), whatever its staleness and rate, and runs it as `run` runs one on a schedule: --dry-run " +
-			"intercepts an LLM " + vocabulary.Noun + "'s writes, and passes --dry-run to a program that writes. A real run needs trust; a " +
+			"intercepts an LLM " + edge.Noun + "'s writes, and passes --dry-run to a program that writes. A real run needs trust; a " +
 			"program needs it for a dry run too. Its run is recorded with origin manual and the event.",
-		Example: "  " + product.Command + " " + vocabulary.Tree + " fire open-meet --event sample.json --dry-run\n" +
+		Example: "  " + product.Command + " " + edge.Tree + " fire open-meet --event sample.json --dry-run\n" +
 			"  echo '{\"id\":\"1\",\"type\":\"meeting.started\",\"data\":{\"link\":\"https://meet.google.com/abc\"}}' | " +
-			product.Command + " " + vocabulary.Tree + " fire open-meet --event -",
+			product.Command + " " + edge.Tree + " fire open-meet --event -",
 		Args: cobra.ExactArgs(1),
 		RunE: withApp(func(cmd *cobra.Command, a *engine.App, args []string) error {
 			raw, err := eventSource(cmd, event, eventJSON)
@@ -150,7 +150,7 @@ func newFireCmd() *cobra.Command {
 					return err
 				}
 				out.Started = &StartOutput{Hook: x.Name(), DryRun: dryRun, Log: a.Layout.StartLog()}
-				if err := startDetached(a, withDryRun([]string{vocabulary.Tree, "fire", x.Name(), "--event-json=" + string(raw)}, dryRun)); err != nil {
+				if err := startDetached(a, withDryRun([]string{edge.Tree, "fire", x.Name(), "--event-json=" + string(raw)}, dryRun)); err != nil {
 					return err
 				}
 				return showRun(cmd, out)
@@ -164,7 +164,7 @@ func newFireCmd() *cobra.Command {
 	}
 	cmd.Flags().StringVar(&event, "event", "", "the sample event's file: a JSON object as its stream prints it (- for stdin)")
 	cmd.Flags().StringVar(&eventJSON, "event-json", "", "the sample event itself, as JSON")
-	cmd.Flags().BoolVar(&dryRun, "dry-run", false, "intercept an LLM "+vocabulary.Noun+"'s side-effecting tool calls; a program that writes gets --dry-run")
+	cmd.Flags().BoolVar(&dryRun, "dry-run", false, "intercept an LLM "+edge.Noun+"'s side-effecting tool calls; a program that writes gets --dry-run")
 	cmd.Flags().BoolVar(&detach, "detach", false, "run it in the background and return once it has started")
 	hideFromMCP(cmd, "event")
 	hideFromMCP(cmd, "detach")

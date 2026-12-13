@@ -13,7 +13,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/BorysSerbyn/autonomator/core/internal/vocabulary"
+	"github.com/BorysSerbyn/autonomator/core/internal/edge"
 
 	"github.com/BorysSerbyn/autonomator/core/internal/runstatus"
 
@@ -52,7 +52,7 @@ type Notification struct {
 	AcknowledgedAt *time.Time `json:"acknowledgedAt,omitempty" desc:"AcknowledgedAt is when I acknowledged it; absent while it waits."`
 }
 
-func (n Notification) Icon() string { return vocabulary.Icon(n.Section, n.Source == SourceRun) }
+func (n Notification) Icon() string { return edge.Icon(n.Section, n.Source == SourceRun) }
 
 func (n Notification) Waiting() bool { return n.Acknowledge && n.AcknowledgedAt == nil }
 

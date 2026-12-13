@@ -3,7 +3,7 @@ package cli
 import (
 	"fmt"
 
-	"github.com/BorysSerbyn/autonomator/core/internal/vocabulary"
+	"github.com/BorysSerbyn/autonomator/core/internal/edge"
 
 	"github.com/spf13/cobra"
 
@@ -11,9 +11,9 @@ import (
 )
 
 func newPauseCmd(g group, resume bool) *cobra.Command {
-	use, short, verb := "pause <"+vocabulary.Noun+">", "Turn an "+vocabulary.Noun+" off: it no longer runs on its own (`run` still runs it)", "Paused"
+	use, short, verb := "pause <"+edge.Noun+">", "Turn an "+edge.Noun+" off: it no longer runs on its own (`run` still runs it)", "Paused"
 	if resume {
-		use, short, verb = "resume <"+vocabulary.Noun+">", "Turn a paused "+vocabulary.Noun+" on again", "Resumed"
+		use, short, verb = "resume <"+edge.Noun+">", "Turn a paused "+edge.Noun+" on again", "Resumed"
 	}
 	var ifTrusted bool
 	cmd := (&cobra.Command{

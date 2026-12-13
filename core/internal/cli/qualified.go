@@ -10,7 +10,7 @@ import (
 	"strconv"
 	"strings"
 
-	"github.com/BorysSerbyn/autonomator/core/internal/vocabulary"
+	"github.com/BorysSerbyn/autonomator/core/internal/edge"
 
 	"github.com/spf13/cobra"
 	"github.com/spf13/pflag"
@@ -22,7 +22,7 @@ import (
 
 const annRemote = "remote"
 
-var namingArgs = []string{"<" + vocabulary.ClockNoun + ">", "[<" + vocabulary.ClockNoun + ">]", "<" + vocabulary.Noun + ">", "[<" + vocabulary.Noun + ">]", "<stream>"}
+var namingArgs = []string{"<" + edge.ClockNoun + ">", "[<" + edge.ClockNoun + ">]", "<" + edge.Noun + ">", "[<" + edge.Noun + ">]", "<stream>"}
 
 var localFlags = []string{"json", "remote", "local"}
 

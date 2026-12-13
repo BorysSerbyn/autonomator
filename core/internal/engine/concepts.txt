@@ -25,6 +25,6 @@ review: review.go
 reports: reports.go schedulerlog_*.go
 doctor: doctor.go
 memories: memories.go
-vocabulary: vocabulary.go
+edge: edge.go
 wiring: wiring.go
 migrations: migrate.go migratenames.go migratestreams.go migratesettings.go migrateprompts.go migrateprocess.go migrateprocess_*.go migraterunnables.go migratestores.go migraterecords.go

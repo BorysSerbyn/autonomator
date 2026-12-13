@@ -5,7 +5,7 @@ import (
 	"fmt"
 	"io"
 
-	"github.com/BorysSerbyn/autonomator/core/internal/vocabulary"
+	"github.com/BorysSerbyn/autonomator/core/internal/edge"
 
 	"github.com/spf13/cobra"
 
@@ -15,7 +15,7 @@ import (
 )
 
 func newRemotesCmd() *cobra.Command {
-	cmd := &cobra.Command{Use: "remotes", Short: "Other cores, reached over SSH, whose " + vocabulary.ClockNouns + " show here"}
+	cmd := &cobra.Command{Use: "remotes", Short: "Other cores, reached over SSH, whose " + edge.ClockNouns + " show here"}
 
 	var command string
 	var replace bool

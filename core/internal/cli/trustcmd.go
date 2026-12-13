@@ -8,7 +8,7 @@ import (
 	"strings"
 	"text/tabwriter"
 
-	"github.com/BorysSerbyn/autonomator/core/internal/vocabulary"
+	"github.com/BorysSerbyn/autonomator/core/internal/edge"
 
 	"github.com/spf13/cobra"
 
@@ -20,10 +20,10 @@ import (
 func newTrustCmd(g group) *cobra.Command {
 	var yes, check, resume bool
 	cmd := (&cobra.Command{
-		Use:   "trust <" + vocabulary.Noun + ">",
-		Short: "Review what an " + vocabulary.Noun + " can reach, and trust it to run for real (--resume: and turn it on)",
-		Long: "Shows the " + vocabulary.Noun + "'s servers, its tools (which ones write), built-in tools, plugin settings and folder, " +
-			"and what changed since you last trusted it, then asks. A " + vocabulary.Noun + " runs for real only while what it can " +
+		Use:   "trust <" + edge.Noun + ">",
+		Short: "Review what an " + edge.Noun + " can reach, and trust it to run for real (--resume: and turn it on)",
+		Long: "Shows the " + edge.Noun + "'s servers, its tools (which ones write), built-in tools, plugin settings and folder, " +
+			"and what changed since you last trusted it, then asks. A " + edge.Noun + " runs for real only while what it can " +
 			"reach is what you trusted; a change to it (a new server or tool, another folder, ...) takes the trust " +
 			"away until you trust it again. Its prompt, schedule and other settings don't. Dry runs never need it. " +
 			"A program shows the executable that runs (its checksum), whether it writes, its arguments and secrets; " +
@@ -31,10 +31,10 @@ func newTrustCmd(g group) *cobra.Command {
 			"dry runs included. " +
 			"One on events shows what it acts on too (its stream and event type) and, while its stream or an app it needs " +
 			"isn't trusted, what those run: the same yes trusts them too. A prompt on events that can write is flagged: it " +
-			"acts on outside data. With --resume it also turns it on (as `" + vocabulary.Tree + " resume` does), in the same yes: turning " +
-			"an " + vocabulary.Noun + " on is one step.",
-		Example: "  " + product.Command + " " + vocabulary.Tree + " trust digest --check --json   # review only\n" +
-			"  " + product.Command + " " + vocabulary.Tree + " trust digest --yes --resume    # trust it and turn it on",
+			"acts on outside data. With --resume it also turns it on (as `" + edge.Tree + " resume` does), in the same yes: turning " +
+			"an " + edge.Noun + " on is one step.",
+		Example: "  " + product.Command + " " + edge.Tree + " trust digest --check --json   # review only\n" +
+			"  " + product.Command + " " + edge.Tree + " trust digest --yes --resume    # trust it and turn it on",
 		Args: cobra.ExactArgs(1),
 		RunE: withAppForEdit(func(cmd *cobra.Command, a *engine.App, args []string) error {
 			x, err := g.find(a, args[0])
@@ -68,7 +68,7 @@ func newTrustCmd(g group) *cobra.Command {
 	cmd.MarkFlagsMutuallyExclusive("check", "resume")
 	cmd.Annotations = map[string]string{annReadOnlyWith: "check"}
 	jsonFlag(cmd.Flags(), engine.HookView{})
-	return served(notATool(cmd, "trusting an "+vocabulary.Noun+" is my decision, after reviewing what it can reach"), false)
+	return served(notATool(cmd, "trusting an "+edge.Noun+" is my decision, after reviewing what it can reach"), false)
 }
 
 type trusting struct {
@@ -300,7 +300,7 @@ func describeEvents(w io.Writer, out engine.HookView) {
 		case !row.TrustedToo || wt.Program == nil:
 			fmt.Fprintf(w, "Its stream %s can't be trusted: %s.\n", wt.Name, wt.Untrusted)
 		default:
-			fmt.Fprintf(w, "Its stream %s isn't trusted (%s); trusting the "+vocabulary.EventNoun+" trusts it too. It runs:\n", wt.Name, wt.Untrusted)
+			fmt.Fprintf(w, "Its stream %s isn't trusted (%s); trusting the "+edge.EventNoun+" trusts it too. It runs:\n", wt.Name, wt.Untrusted)
 			describeRuns(w, wt.Program, false, wt.Events, wt.Changes)
 		}
 	}

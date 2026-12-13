@@ -5,20 +5,20 @@ import (
 	"fmt"
 	"slices"
 
+	"github.com/BorysSerbyn/autonomator/core/internal/edge"
 	"github.com/BorysSerbyn/autonomator/core/internal/engine"
 	"github.com/BorysSerbyn/autonomator/core/internal/hooks"
 	"github.com/BorysSerbyn/autonomator/core/internal/product"
-	"github.com/BorysSerbyn/autonomator/core/internal/vocabulary"
 	"github.com/spf13/cobra"
 )
 
 func newAutomationsCmd() *cobra.Command {
 	cmd := &cobra.Command{
-		Use:     vocabulary.Tree,
+		Use:     edge.Tree,
 		Aliases: formerTrees,
-		Short:   vocabulary.Titles + " installed on this device: each an LLM prompt (a .prompt file) or a program (an executable), run on a schedule, by hand, or when a stream prints an event",
-		Long: "An " + vocabulary.Noun + " runs on its schedule (a routine), when a stream prints an event it listens for (a hook, `on`), or when started; " +
-			"its action is a prompt (an LLM " + vocabulary.Noun + ") or a program. Its file says which. How to write one: `" + product.Command + " guide " + vocabulary.Tree + "`.",
+		Short:   edge.Titles + " installed on this device: each an LLM prompt (a .prompt file) or a program (an executable), run on a schedule, by hand, or when a stream prints an event",
+		Long: "An " + edge.Noun + " runs on its schedule (a routine), when a stream prints an event it listens for (a hook, `on`), or when started; " +
+			"its action is a prompt (an LLM " + edge.Noun + ") or a program. Its file says which. How to write one: `" + product.Command + " guide " + edge.Tree + "`.",
 	}
 	g := autos
 	cmd.AddCommand(newRunnablesListCmd(g), newClockShowCmd(g), newClockCreateCmd(g), newClockUpdateCmd(g),
@@ -33,7 +33,7 @@ func newRunnablesListCmd(g group) *cobra.Command {
 	list := &cobra.Command{
 		Use:         "list",
 		Annotations: readOnly(),
-		Short:       "List " + vocabulary.Tree + " with what sets each off, its enabled state and last run (--kind llm or program: only that kind)",
+		Short:       "List " + edge.Tree + " with what sets each off, its enabled state and last run (--kind llm or program: only that kind)",
 		Args:        cobra.NoArgs,
 		RunE: withApp(func(cmd *cobra.Command, a *engine.App, _ []string) error {
 			called, err := calledOf(kind)
@@ -65,7 +65,7 @@ func newRunnablesListCmd(g group) *cobra.Command {
 			}
 			out := cmd.OutOrStdout()
 			if len(rows) == 0 {
-				fmt.Fprintf(out, "No "+vocabulary.Tree+". Add one: %s "+vocabulary.Tree+" create <name> --from <file> (an LLM prompt, <name>.prompt, or a program's %s)\n", product.Command, hooks.ProgramFile)
+				fmt.Fprintf(out, "No "+edge.Tree+". Add one: %s "+edge.Tree+" create <name> --from <file> (an LLM prompt, <name>.prompt, or a program's %s)\n", product.Command, hooks.ProgramFile)
 				return nil
 			}
 			table := [][]string{{"NAME", "KIND", "ENABLED", "SCHEDULE", "NEXT", "LAST RUN"}}

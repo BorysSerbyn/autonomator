@@ -8,7 +8,7 @@ import (
 	"strconv"
 	"strings"
 
-	"github.com/BorysSerbyn/autonomator/core/internal/vocabulary"
+	"github.com/BorysSerbyn/autonomator/core/internal/edge"
 
 	"github.com/BorysSerbyn/autonomator/core/internal/occurrence"
 )
@@ -53,7 +53,7 @@ func ptr(f float64) *float64 { return &f }
 var Registry = []Setting{
 	{
 		Key: "llm.backend", Type: TypeEnum, Default: "api", Enum: []string{"claude-code", "api", "codex", "none"},
-		Description: "What runs your " + vocabulary.ClockNouns + ".",
+		Description: "What runs your " + edge.ClockNouns + ".",
 		EnumHelp: map[string]string{
 			"claude-code": "Claude Code on your Claude subscription (recommended)",
 			"api":         "A model API with your key: Anthropic's, paid per token, or any OpenAI-compatible server, hosted or your own (llm.api.url)",
@@ -63,7 +63,7 @@ var Registry = []Setting{
 	},
 	{
 		Key: "llm.api.url", Type: TypeString, Default: "https://api.anthropic.com", Backend: "api",
-		Description: "The model API the api backend runs " + vocabulary.ClockNouns + " on. Anthropic's API (the default) speaks its own protocol " +
+		Description: "The model API the api backend runs " + edge.ClockNouns + " on. Anthropic's API (the default) speaks its own protocol " +
 			"and its runs count toward the llm.budget.* budgets at list prices; any other URL speaks the OpenAI-compatible " +
 			"one: OpenAI's (https://api.openai.com/v1), DeepSeek, Kimi, or your own server such as Ollama " +
 			"(http://localhost:11434/v1), llama.cpp's llama-server, vLLM or LM Studio (experimental, untested); those runs " +
@@ -71,10 +71,10 @@ var Registry = []Setting{
 	},
 	{
 		Key: "llm.api.model", Type: TypeString, Default: "", Backend: "api",
-		Description: "The model " + vocabulary.ClockNouns + " run on with the api backend: its name on llm.api.url (e.g. claude-sonnet-5-5, " +
-			"gpt-5.5, qwen3:8b). It replaces the model a " + vocabulary.ClockNoun + " names, unless that's one named for llm.api.url's protocol " +
+		Description: "The model " + edge.ClockNouns + " run on with the api backend: its name on llm.api.url (e.g. claude-sonnet-5-5, " +
+			"gpt-5.5, qwen3:8b). It replaces the model a " + edge.ClockNoun + " names, unless that's one named for llm.api.url's protocol " +
 			"(anthropic/<model> on Anthropic's API; openai/<model> on any other, so a model whose name has a slash is " +
-			"written openai/org/model, e.g. openai/hf.co/org/model). Empty: each " + vocabulary.ClockNoun + "'s own.",
+			"written openai/org/model, e.g. openai/hf.co/org/model). Empty: each " + edge.ClockNoun + "'s own.",
 	},
 	{
 		Key: "llm.api.keep-alive", Type: TypeString, Default: "1m", Backend: "api",
@@ -116,18 +116,18 @@ var Registry = []Setting{
 	},
 	{
 		Key: "runs.failure-notifications", Type: TypeBool, Default: true,
-		Description: "Notify me when a " + vocabulary.ClockNoun + " or stream turns red, once until it's well again (clicking one opens " +
+		Description: "Notify me when a " + edge.ClockNoun + " or stream turns red, once until it's well again (clicking one opens " +
 			"what it's about: the run, if it's about one).",
 	},
 	{
 		Key: "apps.keep-open", Type: TypeBool, Default: true,
-		Description: "Keep open the apps that " + vocabulary.ClockNouns + " and streams need (iMCP, say): the scheduler runs an app's " +
+		Description: "Keep open the apps that " + edge.ClockNouns + " and streams need (iMCP, say): the scheduler runs an app's " +
 			"start script when it isn't running and something that's on needs it. Off, setup says when one isn't " +
 			"running; a run still opens the apps it needs first.",
 	},
 	{
 		Key: "update.auto", Type: TypeBool, Default: true,
-		Description: "Install new releases by themselves, as soon as no " + vocabulary.ClockNoun + " is running (the scheduler checks " +
+		Description: "Install new releases by themselves, as soon as no " + edge.ClockNoun + " is running (the scheduler checks " +
 			"every hour). " +
 			"A notification says when one is installed, or failed.",
 	},
@@ -138,7 +138,7 @@ var Registry = []Setting{
 	},
 	{
 		Key: "memories.max-chars", Type: TypeInt, Default: 4000, Min: ptr(200), Unit: "characters",
-		Description: "How much each memories file may hold (every " + vocabulary.ClockNoun + "'s, and each " + vocabulary.ClockNoun + "'s own): " +
+		Description: "How much each memories file may hold (every " + edge.ClockNoun + "'s, and each " + edge.ClockNoun + "'s own): " +
 			"what a run's prompt gets, kept small. Past it, `memory add` asks to compact first.",
 	},
 }
@@ -178,12 +178,12 @@ var EnabledFields = []Field{{
 
 var ScheduleEnabled = []Field{{
 	Name: "enabled", Type: TypeBool, Default: true,
-	Description: "Whether the " + vocabulary.ClockNoun + " runs on its schedule.",
+	Description: "Whether the " + edge.ClockNoun + " runs on its schedule.",
 }}
 
 var EventEnabled = []Field{{
 	Name: "enabled", Type: TypeBool, Default: true,
-	Description: "Whether the " + vocabulary.EventNoun + " runs when its events come.",
+	Description: "Whether the " + edge.EventNoun + " runs when its events come.",
 }}
 
 var ScheduleFields = []Field{
@@ -205,7 +205,7 @@ var EventFields = []Field{
 	},
 	{
 		Name: "rate", Type: TypeInt, Default: 60, Min: ptr(1), Max: ptr(3600), Unit: "runs an hour",
-		Description: "At most this many runs in any hour; an event past it is dropped. A " + vocabulary.EventNoun + " due to run more " +
+		Description: "At most this many runs in any hour; an event past it is dropped. A " + edge.EventNoun + " due to run more " +
 			"than three times its rate in an hour (its action triggering it, say) is paused.",
 	},
 }
@@ -228,21 +228,21 @@ var PromptFields = []Field{
 	},
 	{
 		Name: "folder", Type: TypePath,
-		Description: "Folder the run works in (agent CLI backends), with its project instructions added to the " + vocabulary.ClockNoun + "'s " +
+		Description: "Folder the run works in (agent CLI backends), with its project instructions added to the " + edge.ClockNoun + "'s " +
 			"(CLAUDE.md on claude-code, AGENTS.md on codex). " +
 			"Without one, runs work in an empty temporary folder, or, with session save, in an empty folder of the " +
-			vocabulary.ClockNoun + "'s own that's kept.",
+			edge.ClockNoun + "'s own that's kept.",
 	},
 	{
 		Name: "session", Type: TypeEnum, Default: "discard", Enum: []string{"discard", "save"},
 		Description: "save keeps the agent CLI session and records its ID, folder and backend with the run, so it can " +
-			"be resumed from that folder with that backend's CLI (the " + vocabulary.ClockNoun + "'s folder, or one of its own when it has " +
+			"be resumed from that folder with that backend's CLI (the " + edge.ClockNoun + "'s folder, or one of its own when it has " +
 			"none); discard leaves nothing behind.",
 	},
 	{
 		Name: "concurrency", Type: TypeEnum, Default: "queue", Enum: []string{"queue", "parallel"},
 		Description: "queue waits for other queued runs (one at a time on this device, whichever goes stale soonest first); " +
-			"parallel runs alongside them. A " + vocabulary.ClockNoun + " never overlaps itself either way.",
+			"parallel runs alongside them. A " + edge.ClockNoun + " never overlaps itself either way.",
 	},
 	{
 		Name: "builtinTools", Type: TypeList, Default: []string{},
@@ -266,7 +266,7 @@ func FieldNames(tables ...[]Field) []string {
 
 func StreamSettings(prefix string) []Setting {
 	return []Setting{{Key: prefix + "enabled", Type: TypeBool, Default: true,
-		Description: "Whether the stream runs (while a " + vocabulary.ClockNoun + " that's on listens to it)."}}
+		Description: "Whether the stream runs (while a " + edge.ClockNoun + " that's on listens to it)."}}
 }
 
 func FieldSettings(prefix string, fileValues map[string]any, tables ...[]Field) []Setting {

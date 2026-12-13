@@ -10,7 +10,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/BorysSerbyn/autonomator/core/internal/vocabulary"
+	"github.com/BorysSerbyn/autonomator/core/internal/edge"
 
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/problem"
 	"github.com/BorysSerbyn/autonomator/core/internal/hooks"
@@ -236,7 +236,7 @@ func (x *Hook) problemOf(p problem.Problem) runstatus.Problem {
 }
 
 func (x *Hook) actions(v HookView, rd Readiness, turnOn bool) Actions {
-	name, tree := v.Name, vocabulary.Tree
+	name, tree := v.Name, edge.Tree
 	var as Actions
 	selfTrusted := !rd.broken && len(rd.self) == 0
 	x.trigger.actions(&as, name, selfTrusted, selfTrusted || !rd.broken && !rd.Config.DryRunsNeedTrust)
@@ -247,7 +247,7 @@ func (x *Hook) actions(v HookView, rd Readiness, turnOn bool) Actions {
 	as.add("logs", tree, "logs", name)
 	as.add("report", tree, "report", name)
 	if x.action.memories() {
-		as.add("memories", "memory", "list", "--"+vocabulary.ClockNoun, name)
+		as.add("memories", "memory", "list", "--"+edge.ClockNoun, name)
 	}
 	if v.Program != nil && len(v.Program.Secrets) > 0 {
 		as.add("sign-in", "auth", "login", name)
@@ -356,13 +356,13 @@ func (a *App) CheckOn(on hooks.On) error {
 	return fmt.Errorf("on.type %s isn't one of the events the stream %s prints: it declares %s", on.Type, on.Stream, declaredText(found))
 }
 
-var ErrFromAFile = errors.New("a program is added from its file's path, in a terminal (`" + product.Command + " " + vocabulary.Tree + " create <name> --from <path>`)")
+var ErrFromAFile = errors.New("a program is added from its file's path, in a terminal (`" + product.Command + " " + edge.Tree + " create <name> --from <path>`)")
 
 func (a *App) CreatePrompt(ctx context.Context, name, file, source string, replace, typed bool) (r hooks.Hook, warning string, err error) {
 	if replace {
 		if x, err := a.Runnable(name); err == nil && x.Prompt() == nil {
 			return r, "", fmt.Errorf("%s is a program: it's changed from its file's path, in a terminal (`%s %s update %s --from <path>`)",
-				name, product.Command, vocabulary.Tree, name)
+				name, product.Command, edge.Tree, name)
 		}
 	}
 	parsed, err := hooks.Parse(name, file, source)

@@ -10,12 +10,12 @@ import (
 	"strings"
 
 	"github.com/BorysSerbyn/autonomator/core/internal/atomicfile"
+	"github.com/BorysSerbyn/autonomator/core/internal/edge"
 	"github.com/BorysSerbyn/autonomator/core/internal/names"
 	"github.com/BorysSerbyn/autonomator/core/internal/programs"
 	"github.com/BorysSerbyn/autonomator/core/internal/prompts"
 	"github.com/BorysSerbyn/autonomator/core/internal/settings"
 	"github.com/BorysSerbyn/autonomator/core/internal/streams"
-	"github.com/BorysSerbyn/autonomator/core/internal/vocabulary"
 	"github.com/BorysSerbyn/autonomator/core/internal/yamlfile"
 )
 
@@ -117,7 +117,7 @@ func Parse(name, path, source string) (Hook, error) {
 		return Hook{}, fmt.Errorf("can't tell what %s is: give a .prompt file or a program's .yaml file", path)
 	}
 	base := filepath.Base(path)
-	if err := programs.CheckName("an "+vocabulary.Noun, name, source); err != nil {
+	if err := programs.CheckName("an "+edge.Noun, name, source); err != nil {
 		return Hook{}, err
 	}
 	var f file
@@ -154,9 +154,9 @@ func (r Hook) checkTrigger(file, prefix string) error {
 	case r.On != nil && has("schedule"):
 		return fmt.Errorf("%s: %sschedule and %son: it runs on a schedule or on a stream's events, not both", file, prefix, prefix)
 	case r.On == nil && has("rate"):
-		return fmt.Errorf("%s: %srate is for a "+vocabulary.EventNoun+" (one on events: %son)", file, prefix, prefix)
+		return fmt.Errorf("%s: %srate is for a "+edge.EventNoun+" (one on events: %son)", file, prefix, prefix)
 	case r.On == nil && r.Batch:
-		return fmt.Errorf("%s: %sbatch is for a "+vocabulary.EventNoun+" (one on events: %son)", file, prefix, prefix)
+		return fmt.Errorf("%s: %sbatch is for a "+edge.EventNoun+" (one on events: %son)", file, prefix, prefix)
 	case r.On == nil && has("staleness") && !has("schedule"):
 		return fmt.Errorf("%s: %sstaleness needs %sschedule (or %son)", file, prefix, prefix, prefix)
 	case r.On != nil:
@@ -189,7 +189,7 @@ func parsePrompt(name, path, source string) (Hook, error) {
 		return Hook{}, errors.New(strings.TrimPrefix(err.Error(), prompts.Namespace+": "))
 	}
 	if r.On != nil && len(p.Params) > 0 {
-		return Hook{}, fmt.Errorf("%s.parameters: a "+vocabulary.EventNoun+" (on events) has none: it gets its event", prompts.Namespace)
+		return Hook{}, fmt.Errorf("%s.parameters: a "+edge.EventNoun+" (on events) has none: it gets its event", prompts.Namespace)
 	}
 	return r, programs.CheckValues(path, r.Settings(""))
 }

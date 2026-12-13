@@ -12,6 +12,7 @@ import (
 	"time"
 
 	"github.com/BorysSerbyn/autonomator/core/internal/apps"
+	"github.com/BorysSerbyn/autonomator/core/internal/edge"
 	"github.com/BorysSerbyn/autonomator/core/internal/engine"
 	"github.com/BorysSerbyn/autonomator/core/internal/hooks"
 	"github.com/BorysSerbyn/autonomator/core/internal/llm"
@@ -24,7 +25,6 @@ import (
 	"github.com/BorysSerbyn/autonomator/core/internal/prompts"
 	"github.com/BorysSerbyn/autonomator/core/internal/settings"
 	"github.com/BorysSerbyn/autonomator/core/internal/streams"
-	"github.com/BorysSerbyn/autonomator/core/internal/vocabulary"
 	"github.com/BorysSerbyn/autonomator/core/pluginapi"
 	"github.com/spf13/cobra"
 )
@@ -37,10 +37,10 @@ type guideTopic struct {
 }
 
 var guideTopics = []guideTopic{
-	{Name: vocabulary.Tree, Summary: "Writing an " + vocabulary.Noun + ": its file, what sets it off, and its prompt (keys, inputs, models and tools, how a run ends); turning it on", file: vocabulary.Tree + ".md"},
-	{Name: "plugins", Summary: "Giving " + vocabulary.ClockNouns + " new tools: adding an MCP server, or writing one and installing it as a plugin folder", file: "plugins.md"},
-	{Name: "programs", Summary: "Writing an " + vocabulary.Noun + " that runs a program (an executable) rather than a prompt: its " + hooks.ProgramFile, file: "programs.md"},
-	{Name: vocabulary.EventNouns, Summary: "Writing a " + vocabulary.EventNoun + " (a prompt or a program run on a stream's events), the stream it acts on (a program that prints events), and the event format", file: vocabulary.EventNouns + ".md"},
+	{Name: edge.Tree, Summary: "Writing an " + edge.Noun + ": its file, what sets it off, and its prompt (keys, inputs, models and tools, how a run ends); turning it on", file: edge.Tree + ".md"},
+	{Name: "plugins", Summary: "Giving " + edge.ClockNouns + " new tools: adding an MCP server, or writing one and installing it as a plugin folder", file: "plugins.md"},
+	{Name: "programs", Summary: "Writing an " + edge.Noun + " that runs a program (an executable) rather than a prompt: its " + hooks.ProgramFile, file: "programs.md"},
+	{Name: edge.EventNouns, Summary: "Writing a " + edge.EventNoun + " (a prompt or a program run on a stream's events), the stream it acts on (a program that prints events), and the event format", file: edge.EventNouns + ".md"},
 	{Name: "apps", Summary: "Adding an app (software outside " + product.Command + " that installations depend on): its app.yaml and its start and stop scripts", file: "apps.md"},
 }
 
@@ -78,11 +78,11 @@ func newGuideCmd() *cobra.Command {
 	valid := slices.Concat(names, slices.Sorted(maps.Keys(formerTopics)))
 	cmd := &cobra.Command{
 		Use:   "guide [<topic>]",
-		Short: "How to write an " + vocabulary.Noun + " and how to add a plugin, for people and agents",
-		Long: "Without a topic, lists the topics; with one, prints it. Read `guide " + vocabulary.Tree + "` before writing an " +
-			vocabulary.Noun + ", `guide plugins` before adding an MCP server, `guide programs` before writing a program, `guide apps` before adding an app and `guide " + vocabulary.EventNouns + "` " +
-			"before writing a stream or an " + vocabulary.Noun + " on its events. Topics:" + list.String(),
-		Example:     "  " + product.Command + " guide " + vocabulary.Tree,
+		Short: "How to write an " + edge.Noun + " and how to add a plugin, for people and agents",
+		Long: "Without a topic, lists the topics; with one, prints it. Read `guide " + edge.Tree + "` before writing an " +
+			edge.Noun + ", `guide plugins` before adding an MCP server, `guide programs` before writing a program, `guide apps` before adding an app and `guide " + edge.EventNouns + "` " +
+			"before writing a stream or an " + edge.Noun + " on its events. Topics:" + list.String(),
+		Example:     "  " + product.Command + " guide " + edge.Tree,
 		Annotations: readOnly(),
 		ValidArgs:   valid,
 		Args: func(_ *cobra.Command, args []string) error {
@@ -342,7 +342,7 @@ var inputHelp = [][2]string{
 	{"since", "the start of the previous workday (on Monday, Friday)"},
 	{"now", "the time it runs for: the scheduled time, or when it was started"},
 	{"trigger.kind", "what started it: " + codeList([]string{occurrence.StoredClock, occurrence.Manual, occurrence.CatchUp, occurrence.Backfill}, "or")},
-	{"trigger.id", "the occurrence's ID, unique per " + vocabulary.ClockNoun + " and trigger"},
+	{"trigger.id", "the occurrence's ID, unique per " + edge.ClockNoun + " and trigger"},
 	{"trigger.at", "the time it runs for, as {{now}} gives it"},
 }
 
@@ -436,7 +436,7 @@ func manifestTable() (GuideTable, error) {
 	typ := reflect.TypeOf(plugins.Manifest{})
 	for i := range typ.NumField() {
 		f := typ.Field(i)
-		name, help := f.Tag.Get("yaml"), vocabulary.Fill(f.Tag.Get("guide"))
+		name, help := f.Tag.Get("yaml"), edge.Fill(f.Tag.Get("guide"))
 		if name == "" || help == "" {
 			return t, fmt.Errorf("plugin.yaml's %s has no yaml name or guide text", f.Name)
 		}

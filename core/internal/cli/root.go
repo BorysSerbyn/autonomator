@@ -11,7 +11,7 @@ import (
 	"syscall"
 	"time"
 
-	"github.com/BorysSerbyn/autonomator/core/internal/vocabulary"
+	"github.com/BorysSerbyn/autonomator/core/internal/edge"
 
 	"github.com/spf13/cobra"
 
@@ -23,7 +23,7 @@ import (
 func NewRoot(plugins []pluginapi.Plugin) *cobra.Command {
 	root := &cobra.Command{
 		Use:           product.Command,
-		Short:         vocabulary.ClockTitles + ", each an LLM prompt or a program, run on a schedule, by hand or on a stream's events",
+		Short:         edge.ClockTitles + ", each an LLM prompt or a program, run on a schedule, by hand or on a stream's events",
 		Version:       product.Version,
 		SilenceUsage:  true,
 		SilenceErrors: false,

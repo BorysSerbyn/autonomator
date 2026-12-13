@@ -11,19 +11,19 @@ import (
 	"strings"
 	"time"
 
+	"github.com/BorysSerbyn/autonomator/core/internal/edge"
 	"github.com/BorysSerbyn/autonomator/core/internal/engine"
 	"github.com/BorysSerbyn/autonomator/core/internal/hooks"
 	"github.com/BorysSerbyn/autonomator/core/internal/product"
 	"github.com/BorysSerbyn/autonomator/core/internal/prompts"
 	"github.com/BorysSerbyn/autonomator/core/internal/runstatus"
-	"github.com/BorysSerbyn/autonomator/core/internal/vocabulary"
 	"github.com/spf13/cobra"
 )
 
 func newClockShowCmd(g group) *cobra.Command {
 	cmd := (&cobra.Command{
-		Use:         "show <" + vocabulary.Noun + ">",
-		Short:       "Show an " + vocabulary.Noun + ": its file, what sets it off, its effective settings and last run",
+		Use:         "show <" + edge.Noun + ">",
+		Short:       "Show an " + edge.Noun + ": its file, what sets it off, its effective settings and last run",
 		Annotations: readOnly(),
 		Args:        cobra.ExactArgs(1),
 		RunE: withApp(func(cmd *cobra.Command, a *engine.App, args []string) error {
@@ -95,15 +95,15 @@ func printHook(out io.Writer, d engine.HookView) {
 type sourceFlags struct{ from, source string }
 
 func (f *sourceFlags) add(cmd *cobra.Command) {
-	cmd.Flags().StringVar(&f.from, "from", "", "read the "+vocabulary.Noun+"'s file from this path (- for stdin); a program's description file, from its path")
-	cmd.Flags().StringVar(&f.source, "source", "", "the "+vocabulary.Noun+" file's content (frontmatter and prompt)")
+	cmd.Flags().StringVar(&f.from, "from", "", "read the "+edge.Noun+"'s file from this path (- for stdin); a program's description file, from its path")
+	cmd.Flags().StringVar(&f.source, "source", "", "the "+edge.Noun+" file's content (frontmatter and prompt)")
 	hideFromMCP(cmd, "from")
 	_ = cmd.Flags().SetAnnotation("source", annViaStdin, []string{"from"})
 }
 
 func (f *sourceFlags) file() string {
 	if f.from == "" || f.from == "-" {
-		return vocabulary.Noun + ".prompt"
+		return edge.Noun + ".prompt"
 	}
 	return f.from
 }
@@ -111,7 +111,7 @@ func (f *sourceFlags) file() string {
 func (f *sourceFlags) read(in io.Reader) (string, error) {
 	switch {
 	case (f.from == "") == (f.source == ""):
-		return "", errors.New("give the " + vocabulary.Noun + "'s content: source (the file's text), or --from <path> on a terminal")
+		return "", errors.New("give the " + edge.Noun + "'s content: source (the file's text), or --from <path> on a terminal")
 	case f.source != "":
 		return f.source, nil
 	case f.from == "-":
@@ -127,20 +127,20 @@ func newClockCreateCmd(g group) *cobra.Command {
 	var src sourceFlags
 	var kind string
 	cmd := &cobra.Command{
-		Use:     "create <" + vocabulary.Noun + ">",
+		Use:     "create <" + edge.Noun + ">",
 		Aliases: []string{"add"},
-		Short:   "Add an " + vocabulary.Noun + " (an LLM prompt or a program, from its file), validated first; it starts paused and untrusted",
-		Long: "Adds an " + vocabulary.Noun + " of the kind its file is, after validating it like any " + vocabulary.Noun + " (never over an existing one); " +
+		Short:   "Add an " + edge.Noun + " (an LLM prompt or a program, from its file), validated first; it starts paused and untrusted",
+		Long: "Adds an " + edge.Noun + " of the kind its file is, after validating it like any " + edge.Noun + " (never over an existing one); " +
 			"--kind, if given, must match. Its file says what sets it off: a schedule, a stream's events (on), or neither (by hand). " +
-			"It starts paused and untrusted: try it with `run <" + vocabulary.Noun + "> --dry-run` (or `" + vocabulary.Tree + " fire` for one on events), " +
-			"then turn it on with `" + vocabulary.Tree + " trust <" + vocabulary.Noun + "> --resume`.\n\n" +
+			"It starts paused and untrusted: try it with `run <" + edge.Noun + "> --dry-run` (or `" + edge.Tree + " fire` for one on events), " +
+			"then turn it on with `" + edge.Tree + " trust <" + edge.Noun + "> --resume`.\n\n" +
 			"An LLM prompt: a Dotprompt file (--from <file>.prompt, or its text as --source or on stdin), written to the " +
-			"prompts folder as <" + vocabulary.Noun + ">.prompt. One on a stream's events is added only from its file, in a terminal: it acts on outside data.\n\n" +
+			"prompts folder as <" + edge.Noun + ">.prompt. One on a stream's events is added only from its file, in a terminal: it acts on outside data.\n\n" +
 			"A program: --from is its description file (" + hooks.ProgramFile + "), and the executable it names is copied with it " +
 			"into the programs folder; that copy is what runs, only once trusted, dry runs included. How to write " +
-			"one: `" + product.Command + " guide " + vocabulary.Tree + "`.",
-		Example: "  " + product.Command + " " + vocabulary.Tree + " create standup --from ./standup.prompt\n" +
-			"  " + product.Command + " " + vocabulary.Tree + " create backup --from ./backup/" + hooks.ProgramFile,
+			"one: `" + product.Command + " guide " + edge.Tree + "`.",
+		Example: "  " + product.Command + " " + edge.Tree + " create standup --from ./standup.prompt\n" +
+			"  " + product.Command + " " + edge.Tree + " create backup --from ./backup/" + hooks.ProgramFile,
 		Args: cobra.ExactArgs(1),
 		RunE: withAppForEdit(func(cmd *cobra.Command, a *engine.App, args []string) error {
 			program, err := isProgram(src, kind)
@@ -216,13 +216,13 @@ func warn(cmd *cobra.Command, warning string) {
 func newClockUpdateCmd(g group) *cobra.Command {
 	var src sourceFlags
 	cmd := &cobra.Command{
-		Use:   "update <" + vocabulary.Noun + ">",
-		Short: "Replace an " + vocabulary.Noun + "'s file, validated first (its settings are kept)",
-		Long: "Replaces the " + vocabulary.Noun + "'s file after validating it like any " + vocabulary.Noun + ". Its settings are kept; changing what it " +
+		Use:   "update <" + edge.Noun + ">",
+		Short: "Replace an " + edge.Noun + "'s file, validated first (its settings are kept)",
+		Long: "Replaces the " + edge.Noun + "'s file after validating it like any " + edge.Noun + ". Its settings are kept; changing what it " +
 			"can reach, its program or what sets it off takes its trust away. A prompt not on a stream's events takes " +
 			"its new text as --source or on stdin; anything else comes from its file's path (--from), in a terminal, as " +
-			"`" + vocabulary.Tree + " create` takes it: a program's executable is copied again. How to write one: `" + product.Command +
-			" guide " + vocabulary.Tree + "`.",
+			"`" + edge.Tree + " create` takes it: a program's executable is copied again. How to write one: `" + product.Command +
+			" guide " + edge.Tree + "`.",
 		Args: cobra.ExactArgs(1),
 		RunE: withAppForEdit(func(cmd *cobra.Command, a *engine.App, args []string) error {
 			name := args[0]
@@ -266,8 +266,8 @@ func newClockUpdateCmd(g group) *cobra.Command {
 
 func newClockDeleteCmd(g group) *cobra.Command {
 	cmd := &cobra.Command{
-		Use:   "delete <" + vocabulary.Noun + ">",
-		Short: "Delete an " + vocabulary.Noun + ": its file, settings, trust, secrets and memories (its run history, and a program's data folder, are kept)",
+		Use:   "delete <" + edge.Noun + ">",
+		Short: "Delete an " + edge.Noun + ": its file, settings, trust, secrets and memories (its run history, and a program's data folder, are kept)",
 		Args:  cobra.ExactArgs(1),
 		RunE: withAppForEdit(func(cmd *cobra.Command, a *engine.App, args []string) error {
 			x, err := g.find(a, args[0])
@@ -288,14 +288,14 @@ func newClockDeleteCmd(g group) *cobra.Command {
 func newClockCheckCmd() *cobra.Command {
 	var kind string
 	cmd := &cobra.Command{
-		Use:   "check [<" + vocabulary.Noun + ">]",
-		Short: "Check " + vocabulary.Tree + " would run: file, settings, servers connect, allowlisted tools exist",
-		Long: "Without calling the model or any tool: parses each " + vocabulary.Noun + " file, resolves its settings (required " +
+		Use:   "check [<" + edge.Noun + ">]",
+		Short: "Check " + edge.Tree + " would run: file, settings, servers connect, allowlisted tools exist",
+		Long: "Without calling the model or any tool: parses each " + edge.Noun + " file, resolves its settings (required " +
 			"parameters set, folder exists), checks every server it uses is provided, connects to its servers and " +
 			"confirms each allowlisted tool is offered by exactly one of them, as a run would, checks the servers " +
 			"its plugins reach are signed in, and checks its model's provider is set up (a model on an OpenAI-compatible API: the server is asked for " +
-			"its models). A program: its description file and settings, and its secrets stored. Without an " + vocabulary.Noun + ", " +
-			"it checks every " + vocabulary.Noun + " (--kind llm or program: only that kind). Fails if any " + vocabulary.Noun + " has a problem.",
+			"its models). A program: its description file and settings, and its secrets stored. Without an " + edge.Noun + ", " +
+			"it checks every " + edge.Noun + " (--kind llm or program: only that kind). Fails if any " + edge.Noun + " has a problem.",
 		Annotations: readOnly(),
 		Args:        cobra.MaximumNArgs(1),
 		RunE: withApp(func(cmd *cobra.Command, a *engine.App, args []string) error {
@@ -328,7 +328,7 @@ func newClockCheckCmd() *cobra.Command {
 					rows = append(rows, x.CheckedView(cmd.Context(), a, status, time.Now()))
 				}
 			}
-			return reportChecks(cmd, rows, vocabulary.Tree, func(r engine.HookView) (bool, string) {
+			return reportChecks(cmd, rows, edge.Tree, func(r engine.HookView) (bool, string) {
 				var warn string
 				for _, w := range r.Warnings {
 					warn += "\n      warning: " + w
@@ -344,7 +344,7 @@ func newClockCheckCmd() *cobra.Command {
 			})
 		}),
 	}
-	cmd.Flags().StringVar(&kind, "kind", "", "without an "+vocabulary.Noun+", only this kind: llm or program (default: both)")
+	cmd.Flags().StringVar(&kind, "kind", "", "without an "+edge.Noun+", only this kind: llm or program (default: both)")
 	jsonFlag(cmd.Flags(), []engine.HookView{})
 	return cmd
 }

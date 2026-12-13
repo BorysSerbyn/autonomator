@@ -12,7 +12,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/BorysSerbyn/autonomator/core/internal/vocabulary"
+	"github.com/BorysSerbyn/autonomator/core/internal/edge"
 
 	"github.com/BorysSerbyn/autonomator/core/internal/llm"
 	"github.com/BorysSerbyn/autonomator/core/internal/product"
@@ -119,7 +119,7 @@ func (b *Codex) Result(r llm.CLIRun, stdout, stderr []byte, runErr error) (*llm.
 		if r.OutputSchema != nil {
 			v, err := p.Structured(r.OutputSchema, ev.Final)
 			if err != nil {
-				return out, fmt.Errorf("codex: the result isn't the JSON the "+vocabulary.ClockNoun+"'s output schema asks for: %w", err)
+				return out, fmt.Errorf("codex: the result isn't the JSON the "+edge.ClockNoun+"'s output schema asks for: %w", err)
 			}
 			out.Structured = v
 		}

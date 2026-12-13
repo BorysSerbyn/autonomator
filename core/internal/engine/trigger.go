@@ -5,7 +5,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/BorysSerbyn/autonomator/core/internal/vocabulary"
+	"github.com/BorysSerbyn/autonomator/core/internal/edge"
 
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/problem"
 	"github.com/BorysSerbyn/autonomator/core/internal/history"
@@ -118,7 +118,7 @@ func (onSchedule) turnOn(_ *App, x *Hook, rd Readiness) TurnOn {
 	t := TurnOn{Resumes: paused, Resume: "run it on its schedule (" + when + ")", Resumed: "Resumed " + name + ": it runs on its schedule",
 		SetupStep: SetupStep{Step: StepTurnOn, Subject: name, Title: "Turn on " + name, Done: trusted && !paused}}
 	st := &t.SetupStep
-	st.does("turn-on", vocabulary.Tree, "trust", name, "--yes", "--resume")
+	st.does("turn-on", edge.Tree, "trust", name, "--yes", "--resume")
 	switch {
 	case !trusted:
 		st.Actions[0].Label, st.Actions[0].Review = reviewedTurnOnLabel, true
@@ -132,7 +132,7 @@ func (onSchedule) turnOn(_ *App, x *Hook, rd Readiness) TurnOn {
 			st.Status += ", so it can't run on its schedule (" + when + ")"
 		}
 		st.Ask += "?"
-		st.Commands = append([]string{product.Command + " " + vocabulary.Tree + " trust " + name + " --check --json   # show me what it can reach before asking"}, st.Commands...)
+		st.Commands = append([]string{product.Command + " " + edge.Tree + " trust " + name + " --check --json   # show me what it can reach before asking"}, st.Commands...)
 	case paused:
 		st.Optional = true
 		st.Status = "Trusted, but paused: it doesn't run on its schedule (" + when + ")"
@@ -157,10 +157,10 @@ func (t *onEvents) called(action string) string { return "a " + action + " on ev
 
 func (t *onEvents) actions(as *Actions, name string, run, dry bool) {
 	if run {
-		as.add("fire", vocabulary.Tree, "fire", name)
+		as.add("fire", edge.Tree, "fire", name)
 	}
 	if dry {
-		as.add("fire-dry-run", vocabulary.Tree, "fire", name, "--dry-run")
+		as.add("fire-dry-run", edge.Tree, "fire", name, "--dry-run")
 	}
 }
 
@@ -189,7 +189,7 @@ func (t *onEvents) config(vals settings.Values, key func(string) string) (occurr
 func (t *onEvents) events(occ occurrence.Actual) ([]occurrence.Observed, error) {
 	evs := occ.Observed()
 	if len(evs) == 0 {
-		return nil, fmt.Errorf("%s runs on events, and this run has none (give it one: `%s %s fire %s --event <file>`)", occ.Hook(), product.Command, vocabulary.Tree, occ.Hook())
+		return nil, fmt.Errorf("%s runs on events, and this run has none (give it one: `%s %s fire %s --event <file>`)", occ.Hook(), product.Command, edge.Tree, occ.Hook())
 	}
 	return evs, nil
 }
@@ -209,7 +209,7 @@ func (t *onEvents) problems(a *App) (stopping, failing []problem.Problem) {
 	if err := a.CheckOn(t.on); err != nil {
 		found, _ := a.FindStream(t.on.Stream)
 		return []problem.Problem{{What: fmt.Sprintf("it listens for %s, which its stream %s doesn't print (it declares %s)", t.on.Type, t.on.Stream, declaredText(found)),
-			Fix: "edit on.type in its file to one of them and `" + product.Command + " " + vocabulary.Tree + " update " + t.name + " --from <file>`"}}, nil
+			Fix: "edit on.type in its file to one of them and `" + product.Command + " " + edge.Tree + " update " + t.name + " --from <file>`"}}, nil
 	}
 	return t.stream().problems(a)
 }
@@ -249,8 +249,8 @@ func (t *onEvents) turnOn(a *App, x *Hook, rd Readiness) TurnOn {
 		}
 		out.SetupStep = SetupStep{Step: StepTurnOn, Subject: name, Title: "Turn on " + name, Status: words.Capitalize(strings.Join(why, "; ")),
 			Ask:      "Trust " + name + " (and what it depends on, if it isn't trusted) to run when its events come?",
-			Commands: []string{product.Command + " " + vocabulary.Tree + " trust " + name + " --check --json   # show me what it acts on and can reach before asking"}}
-		out.does("turn-on", vocabulary.Tree, "trust", name, "--yes", "--resume")
+			Commands: []string{product.Command + " " + edge.Tree + " trust " + name + " --check --json   # show me what it acts on and can reach before asking"}}
+		out.does("turn-on", edge.Tree, "trust", name, "--yes", "--resume")
 		out.Actions[0].Label, out.Actions[0].Review = reviewedTurnOnLabel, true
 	}
 	return out

@@ -14,7 +14,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/BorysSerbyn/autonomator/core/internal/vocabulary"
+	"github.com/BorysSerbyn/autonomator/core/internal/edge"
 
 	"github.com/BorysSerbyn/autonomator/core/internal/history"
 	"github.com/BorysSerbyn/autonomator/core/internal/llm"
@@ -65,7 +65,7 @@ func (a *App) LogsPath(name, out string, now time.Time) (string, error) {
 func (a *App) BugReport(name string, o LogOptions, title, description string, includeLogs bool, now time.Time) (*ReportOutput, error) {
 	repo := product.BugReports
 	if repo == "" {
-		return nil, fmt.Errorf("%s takes no bug reports (its build names nowhere to send them): export the logs with `%s "+vocabulary.ClockNouns+" logs %s` "+
+		return nil, fmt.Errorf("%s takes no bug reports (its build names nowhere to send them): export the logs with `%s "+edge.ClockNouns+" logs %s` "+
 			"and send them to whoever maintains it", product.Name, product.Command, name)
 	}
 	c, err := a.collect(name, o, now)
@@ -109,7 +109,7 @@ func issueBody(c *collected, description string, runs int, logs *LogsOutput) str
 		description = "<!-- What happened, and what did you expect? -->"
 	}
 	fmt.Fprintf(&b, "%s\n\n### Where\n\n", description)
-	fmt.Fprintf(&b, "- **"+vocabulary.ClockNoun+"**: `%s`", c.name)
+	fmt.Fprintf(&b, "- **"+edge.ClockNoun+"**: `%s`", c.name)
 	if c.kind != "" {
 		fmt.Fprintf(&b, " (%s)", c.kind)
 	}
@@ -248,7 +248,7 @@ func (c *collected) files(a *App) []namedText {
 	}
 	add("about.txt", c.about())
 	if c.source != "" {
-		add(vocabulary.ClockNoun+"/"+c.sourceName, c.source)
+		add(edge.ClockNoun+"/"+c.sourceName, c.source)
 	}
 	for _, e := range c.entries {
 		base := "runs/" + strings.TrimPrefix(e.ID, e.Hook+"/")
@@ -282,7 +282,7 @@ func (c *collected) files(a *App) []namedText {
 func (c *collected) about() string {
 	var b strings.Builder
 	fmt.Fprintf(&b, "%s %s (%s) on %s/%s\n", product.Name, product.Version, product.Command, prompts.Platform(), runtime.GOARCH)
-	fmt.Fprintf(&b, vocabulary.ClockNoun+": %s", c.name)
+	fmt.Fprintf(&b, edge.ClockNoun+": %s", c.name)
 	if c.kind != "" {
 		fmt.Fprintf(&b, " (%s)", c.kind)
 	}

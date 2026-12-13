@@ -9,7 +9,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/BorysSerbyn/autonomator/core/internal/vocabulary"
+	"github.com/BorysSerbyn/autonomator/core/internal/edge"
 
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/problem"
 	"github.com/BorysSerbyn/autonomator/core/internal/notifications"
@@ -176,7 +176,7 @@ func eventFile(ev occurrence.Observed) (string, error) {
 	if err != nil {
 		return "", err
 	}
-	f, err := os.CreateTemp("", vocabulary.ClockNoun+"-event-")
+	f, err := os.CreateTemp("", edge.ClockNoun+"-event-")
 	if err != nil {
 		return "", err
 	}

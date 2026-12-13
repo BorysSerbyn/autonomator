@@ -5,7 +5,7 @@ import (
 	"errors"
 	"fmt"
 
-	"github.com/BorysSerbyn/autonomator/core/internal/vocabulary"
+	"github.com/BorysSerbyn/autonomator/core/internal/edge"
 
 	"github.com/spf13/cobra"
 
@@ -24,10 +24,10 @@ func newAuthLoginCmd() *cobra.Command {
 	var browser, noBrowser bool
 	var kind string
 	cmd := &cobra.Command{
-		Use: "login <server|api|claude-code|" + vocabulary.ClockNoun + "|stream>",
+		Use: "login <server|api|claude-code|" + edge.ClockNoun + "|stream>",
 		Short: "Sign in to a server (browser for remote servers; paste credentials for local ones; " +
 			"`api` stores the model API's key: Anthropic's, or an OpenAI-compatible server's, optional; " +
-			"`claude-code` stores a `claude setup-token` token, optional; a " + vocabulary.ClockNoun + "'s (a program's) or stream's name " +
+			"`claude-code` stores a `claude setup-token` token, optional; a " + edge.ClockNoun + "'s (a program's) or stream's name " +
 			"stores its secrets; codex keeps its own sign-in: `codex login`)",
 		Long: "Signs in to a server. OAuth servers open the browser; on a server, or with --no-browser, the address " +
 			"is printed instead, to open in a browser on any machine, and the address the browser ended on (or the " +
@@ -119,7 +119,7 @@ func (t *terminalUI) Say(format string, args ...any) { fmt.Fprintf(t.out, format
 
 func newAuthLogoutCmd() *cobra.Command {
 	return &cobra.Command{
-		Use:   "logout <server|api|claude-code|" + vocabulary.ClockNoun + "|stream>",
+		Use:   "logout <server|api|claude-code|" + edge.ClockNoun + "|stream>",
 		Short: "Forget a server's stored credentials",
 		Args:  cobra.ExactArgs(1),
 		RunE: withApp(func(_ *cobra.Command, a *engine.App, args []string) error {

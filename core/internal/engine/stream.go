@@ -6,7 +6,7 @@ import (
 	"os"
 	"time"
 
-	"github.com/BorysSerbyn/autonomator/core/internal/vocabulary"
+	"github.com/BorysSerbyn/autonomator/core/internal/edge"
 
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/problem"
 	"github.com/BorysSerbyn/autonomator/core/internal/occurrence"
@@ -73,8 +73,8 @@ func (s *streamStore) remove(l Layout, name string) (string, error) {
 func (s *streamStore) data(l Layout, name string) string { return l.StreamData(name) }
 
 func (s *streamStore) installed(id, name, path string) string {
-	return fmt.Sprintf("Installed %s as the stream %q (%s), not trusted: it runs once trusted, while a "+vocabulary.ClockNoun+" that's on listens to it.\n"+
-		"Trusting a "+vocabulary.EventNoun+" that listens to it trusts it too ("+product.Command+" "+vocabulary.Tree+" trust <"+vocabulary.EventNoun+"> --resume)", id, name, path)
+	return fmt.Sprintf("Installed %s as the stream %q (%s), not trusted: it runs once trusted, while a "+edge.ClockNoun+" that's on listens to it.\n"+
+		"Trusting a "+edge.EventNoun+" that listens to it trusts it too ("+product.Command+" "+edge.Tree+" trust <"+edge.EventNoun+"> --resume)", id, name, path)
 }
 
 func (s *streamStore) Read(t *templates.Template, path, text string) error {
@@ -301,7 +301,7 @@ func StreamHint(parsed streams.Stream) string {
 		return ""
 	}
 	return "it doesn't declare the events it prints: list them under events in its " + streams.DescriptionFile +
-		" (like key.end: End key pressed), so " + vocabulary.ClockNouns + " pick from them and say what each means"
+		" (like key.end: End key pressed), so " + edge.ClockNouns + " pick from them and say what each means"
 }
 
 func (a *App) Streams() ([]streams.Stream, []Broken, error) {
