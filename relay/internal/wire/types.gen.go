@@ -13,6 +13,7 @@ type Action struct {
 	Command []string `json:"command"`
 	Confirm *Confirm `json:"confirm,omitempty"`
 	Review  bool     `json:"review,omitempty"`
+	Help    string   `json:"help,omitempty"`
 }
 
 type AgentResult struct {
@@ -118,6 +119,8 @@ type HookView struct {
 	ListText      string          `json:"listText"`
 	BatchText     string          `json:"batchText,omitempty"`
 	About         string          `json:"about"`
+	FileTitle     string          `json:"fileTitle"`
+	FireNote      string          `json:"fireNote,omitempty"`
 	When          string          `json:"when"`
 	EachRunText   string          `json:"eachRunText,omitempty"`
 	RateText      string          `json:"rateText,omitempty"`
@@ -249,7 +252,7 @@ type RunStatus struct {
 	Busy                    bool               `json:"busy"`
 	Summary                 string             `json:"summary,omitempty"`
 	Problem                 string             `json:"problem,omitempty"`
-	Routines                []RunStatusEntry   `json:"routines"`
+	Entries                 []RunStatusEntry   `json:"routines"`
 	Reasons                 []RunStatusReason  `json:"reasons,omitempty"`
 	Remotes                 []RunStatusRemote  `json:"remotes,omitempty"`
 }
@@ -327,7 +330,7 @@ type RunStatusRemote struct {
 
 type RunStatusRun struct {
 	ID           string     `json:"id,omitempty"`
-	Routine      string     `json:"routine,omitempty"`
+	Hook         string     `json:"routine,omitempty"`
 	Origin       string     `json:"origin,omitempty"`
 	OccurrenceID string     `json:"occurrenceId,omitempty"`
 	For          *time.Time `json:"for,omitempty"`
@@ -348,7 +351,7 @@ type RunStatusRun struct {
 type RunStatusTarget struct {
 	Action  string `json:"action"`
 	URL     string `json:"url,omitempty"`
-	Routine string `json:"routine,omitempty"`
+	Hook    string `json:"routine,omitempty"`
 	Section string `json:"section,omitempty"`
 	Run     string `json:"run,omitempty"`
 	Gaps    bool   `json:"gaps,omitempty"`
@@ -391,6 +394,7 @@ type StreamEvent struct {
 
 type StreamView struct {
 	Name         string          `json:"name"`
+	FileTitle    string          `json:"fileTitle"`
 	Remote       string          `json:"remote,omitempty"`
 	RemoteState  string          `json:"remoteState,omitempty"`
 	Path         string          `json:"path,omitempty"`

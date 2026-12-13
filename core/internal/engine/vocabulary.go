@@ -15,10 +15,17 @@ import (
 )
 
 var (
-	Routines = &hookStore{place: place{name: "routines", noun: "routine", descFiles: []string{hooks.RoutineFile, hooks.ProgramFile}, dir: Layout.Routines},
-		programFile: hooks.RoutineFile, dataDir: "program-data", secret: "program", section: "routines", problemsTitle: "Can't schedule"}
-	Hooks = &hookStore{place: place{name: "hooks", noun: "hook", descFiles: []string{hooks.HookFile, hooks.HookPrompt}, dir: Layout.Hooks},
-		programFile: hooks.HookFile, onEvents: true, dataDir: "hook-data", secret: "hook", section: "hooks", problemsTitle: "Can't run"}
+	Routines = &hookStore{place: place{name: "routines", noun: "routine", descFiles: []string{RoutineFile, ProgramFile}, dir: Layout.Routines},
+		programFile: RoutineFile, dataDir: "program-data", secret: "program", section: "routines", problemsTitle: "Can't schedule"}
+	Hooks = &hookStore{place: place{name: "hooks", noun: "hook", descFiles: []string{HookFile, HookPrompt}, dir: Layout.Hooks},
+		programFile: HookFile, onEvents: true, dataDir: "hook-data", secret: "hook", section: "hooks", problemsTitle: "Can't run"}
+)
+
+const (
+	RoutineFile = "routine.yaml"
+	ProgramFile = "program.yaml"
+	HookFile    = "hook.yaml"
+	HookPrompt  = "hook.prompt"
 )
 
 func (l Layout) Routines() string { return l.in("routines") }
@@ -136,14 +143,20 @@ func storeNamed(l Layout, name string) *hookStore {
 func (x *Hook) worded(v *HookView) {
 	v.ProblemsTitle = x.store.problemsTitle
 	wordRows(v.Dependencies, x.Name())
-	v.About = "Trusting it lets it run for real with what's listed above. Dry runs never need it."
-	if x.Program() != nil {
-		v.About = "Trusting it lets this executable run, dry runs included."
+	program := x.Program() != nil
+	v.FileTitle = "Routine file"
+	if program {
+		v.FileTitle = "Program file"
 	}
 	switch {
 	case x.store.onEvents:
 		v.ListText = v.When
-		if x.Prompt() != nil {
+		v.About = strings.TrimSpace(v.Description + " It runs when " + v.On.String() + ".")
+		v.FireNote = "A dry run intercepts its writes, and needs no trust."
+		if program {
+			v.FireNote = "A program hook needs trusting even for a dry run."
+		} else {
+			v.FileTitle = "Prompt file"
 			v.BatchText = "One run per event."
 			if v.Batch {
 				v.BatchText = "One run gets every event that waited for it."
@@ -151,8 +164,77 @@ func (x *Hook) worded(v *HookView) {
 		}
 	default:
 		v.ListText = cmp.Or(v.ScheduleText, "No schedule")
+		v.About = v.Description
+		if v.ScheduleText != "" {
+			v.About = strings.TrimSpace(v.About + " Runs: " + v.ScheduleText + ".")
+		}
+	}
+	for i, ac := range v.Actions {
+		v.Actions[i].Help = x.store.help(ac.Name, v.Trusted)
 	}
 }
+
+func (s *hookStore) help(action string, trusted bool) string {
+	switch {
+	case action == "turn-on" && s.onEvents && trusted:
+		return "Turn it on again: it runs on its events"
+	case action == "turn-on" && s.onEvents:
+		return "Review what it does and what tells it, then turn it on"
+	case action == "turn-on" && trusted:
+		return "Run it on its schedule again"
+	case action == "turn-on":
+		return "Review what it can reach, then turn it on"
+	case action == "pause" && s.onEvents:
+		return "Turn it off: it no longer runs on its events"
+	case action == "pause":
+		return "Stop running it on its schedule"
+	case action == "resume" && s.onEvents:
+		return "Turn it on again: it runs on its events"
+	case action == "resume":
+		return "Run it on its schedule again"
+	}
+	return ""
+}
+
+func streamWords(v *StreamView) {
+	v.FileTitle = "Stream file"
+	for i, ac := range v.Actions {
+		v.Actions[i].Help = map[string]string{
+			"turn-on": "Trust it: turning on a hook that listens to it trusts it too; this trusts it alone",
+			"pause":   "Stop it: the hooks listening hear nothing until it's resumed",
+			"resume":  "Run it again",
+		}[ac.Name]
+	}
+}
+
+type Section struct {
+	Name       string `json:"name" jsonschema:"enum=routines,enum=hooks,enum=streams" desc:"Name is the section's, as views' section says it."`
+	Title      string `json:"title"`
+	Subtitle   string `json:"subtitle,omitempty"`
+	Empty      string `json:"empty" desc:"Empty is what its list says with nothing in it."`
+	Footer     string `json:"footer,omitempty" desc:"Footer is what its list says under it."`
+	TurnOnHelp string `json:"turnOnHelp,omitempty" desc:"TurnOnHelp and ReviewHelp are its list rows' turn-on tooltips: when\nthere's nothing new to trust, and when there is."`
+	ReviewHelp string `json:"reviewHelp,omitempty"`
+	StaleTitle string `json:"staleTitle" desc:"StaleTitle and StaleText say that the scheduler isn't updating its\nstatus, above its list."`
+	StaleText  string `json:"staleText"`
+}
+
+func Sections() []Section {
+	stale := func(s Section) Section {
+		s.StaleTitle, s.StaleText = "Not responding", "The scheduler isn't updating its status, so what's shown may be out of date."
+		return s
+	}
+	return []Section{
+		stale(Section{Name: Routines.section, Title: "Routines", Empty: "No routines installed.",
+			TurnOnHelp: "Turn it on: it has nothing new to trust", ReviewHelp: "Review it, then turn it on"}),
+		stale(Section{Name: Hooks.section, Title: "Hooks", Subtitle: "Prompts and programs run when something happens, instead of on a schedule.",
+			Empty: "No hooks.", Footer: "Add a hook or a stream from a terminal: `" + product.Command + " guide hooks` says how.",
+			TurnOnHelp: "Turn it on: it has nothing new to trust", ReviewHelp: "Review it, then turn it on"}),
+		stale(Section{Name: "streams", Title: "Streams", Empty: "No streams."}),
+	}
+}
+
+var singleSetupGroups = map[string]bool{StepTemplates: true, StepBackend: true, StepUsage: true, StepMCP: true}
 
 func wordRows(rows []DependencyRow, of string) {
 	for i := range rows {
@@ -180,3 +262,32 @@ var actionLabels = map[string]string{
 }
 
 const reviewedTurnOnLabel = "Turn On…"
+
+var setupGroups = map[string]string{
+	StepTemplates: "Templates", StepBackend: "Model backend", StepUsage: "Plan usage", StepMCP: "Claude Code",
+	StepRoutine: "Routines to fix", StepSignIn: "Sign-ins", StepTurnOn: "Turn on routines", StepApp: "Apps to keep running",
+	StepPermission: "Permissions", StepData: "Data",
+}
+
+func setupProgress(step string, done, of int) string {
+	switch step {
+	case StepRoutine:
+		switch left := of - done; left {
+		case 0:
+			return "All fixed"
+		case 1:
+			return "1 to fix"
+		default:
+			return fmt.Sprintf("%d to fix", left)
+		}
+	case StepSignIn:
+		return fmt.Sprintf("%d of %d signed in", done, of)
+	case StepTurnOn:
+		return fmt.Sprintf("%d of %d on", done, of)
+	case StepApp:
+		return fmt.Sprintf("%d of %d running", done, of)
+	case StepPermission:
+		return fmt.Sprintf("%d of %d allowed", done, of)
+	}
+	return fmt.Sprintf("%d of %d done", done, of)
+}

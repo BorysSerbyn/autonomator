@@ -83,7 +83,7 @@ func (l Layout) StopRequest(routine string) string { return filepath.Join(l.Stop
 
 func (l Layout) Locks() string { return l.in("locks") }
 
-func (l Layout) RoutineLock(routine string) string {
+func (l Layout) HookLock(routine string) string {
 	return filepath.Join(l.Locks(), "routine-"+routine+".lock")
 }
 

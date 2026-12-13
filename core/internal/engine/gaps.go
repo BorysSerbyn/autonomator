@@ -217,10 +217,10 @@ func (a *App) RunsPage(f history.Filter, before string) (history.RunsPage, error
 	page, err := history.ListPage(a.Layout.History(), f, before)
 	dismissed := map[string]map[string]time.Time{}
 	for i, r := range page.Runs {
-		if _, ok := dismissed[r.Routine]; !ok {
-			dismissed[r.Routine], _ = history.Dismissed(a.Layout.Dismissed(r.Routine))
+		if _, ok := dismissed[r.Hook]; !ok {
+			dismissed[r.Hook], _ = history.Dismissed(a.Layout.Dismissed(r.Hook))
 		}
-		_, page.Runs[i].Dismissed = dismissed[r.Routine][r.Occurrence]
+		_, page.Runs[i].Dismissed = dismissed[r.Hook][r.Occurrence]
 	}
 	return page, err
 }
@@ -230,7 +230,7 @@ func (a *App) RunEntry(id string) (*history.Entry, error) {
 	if err != nil {
 		return e, err
 	}
-	dismissed, _ := history.Dismissed(a.Layout.Dismissed(e.Routine))
+	dismissed, _ := history.Dismissed(a.Layout.Dismissed(e.Hook))
 	_, e.Dismissed = dismissed[e.Occurrence]
 	return e, nil
 }

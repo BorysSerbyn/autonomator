@@ -114,7 +114,7 @@ var typeDescriptions = map[reflect.Type]string{
 	reflect.TypeFor[engine.SetupGroup]():                "SetupGroup is a group setup's steps are shown in, with its progress.",
 	reflect.TypeFor[runstatus.Reason]():                 "Reason is one thing making health error, or (Acknowledge) attention.",
 	reflect.TypeFor[runstatus.Remote]():                 "Remote is another core: how it's reached, and its state as its session last gave it (one row of `remotes list --json`, and of run status's remotes).",
-	reflect.TypeFor[runstatus.Routine]():                "Routine is one routine's entry.",
+	reflect.TypeFor[runstatus.Entry]():                "Routine is one routine's entry.",
 	reflect.TypeFor[runstatus.Run]():                    "Run is one run as its record has it: the head that history's records and listings, and run status's last run, share.",
 	reflect.TypeFor[runstatus.Status]():                 "Status is the whole record.",
 	reflect.TypeFor[runstatus.Waiting]():                "Waiting is a notification waiting for me to acknowledge it.",

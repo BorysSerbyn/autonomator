@@ -85,7 +85,7 @@ const stateVersion = 2
 
 type state struct {
 	Version  int                              `json:"version"`
-	Routines map[string]map[string]string     `json:"routines"`
+	Hooks map[string]map[string]string     `json:"routines"`
 	On       map[string]*occurrence.Listening `json:"on,omitempty"`
 }
 
@@ -103,7 +103,7 @@ func (st *state) listen(h Hook, now time.Time) {
 }
 
 func (st *state) lastHandled(routine string) (time.Time, bool) {
-	v, ok := st.Routines[routine][occurrence.StoredClock]
+	v, ok := st.Hooks[routine][occurrence.StoredClock]
 	if !ok {
 		return time.Time{}, false
 	}
@@ -112,14 +112,14 @@ func (st *state) lastHandled(routine string) (time.Time, bool) {
 }
 
 func (st *state) handled(routine string, t time.Time) {
-	if st.Routines[routine] == nil {
-		st.Routines[routine] = map[string]string{}
+	if st.Hooks[routine] == nil {
+		st.Hooks[routine] = map[string]string{}
 	}
-	st.Routines[routine][occurrence.StoredClock] = t.Format(time.RFC3339Nano)
+	st.Hooks[routine][occurrence.StoredClock] = t.Format(time.RFC3339Nano)
 }
 
 func load(path string) (*state, error) {
-	st := &state{Version: stateVersion, Routines: map[string]map[string]string{}, On: map[string]*occurrence.Listening{}}
+	st := &state{Version: stateVersion, Hooks: map[string]map[string]string{}, On: map[string]*occurrence.Listening{}}
 	b, err := os.ReadFile(path)
 	if errors.Is(err, fs.ErrNotExist) {
 		return st, nil
@@ -133,8 +133,8 @@ func load(path string) (*state, error) {
 	if st.Version != stateVersion {
 		return nil, fmt.Errorf("%s: unknown state version %d", path, st.Version)
 	}
-	if st.Routines == nil {
-		st.Routines = map[string]map[string]string{}
+	if st.Hooks == nil {
+		st.Hooks = map[string]map[string]string{}
 	}
 	if st.On == nil {
 		st.On = map[string]*occurrence.Listening{}

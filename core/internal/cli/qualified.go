@@ -218,7 +218,7 @@ func (o origin) Of(s *string) { o.of(s) }
 
 func (o origin) From() (string, runstatus.RemoteState) { return o.Name, o.State }
 
-func (o origin) Standing(r *runstatus.Routine) {
+func (o origin) Standing(r *runstatus.Entry) {
 	if e := o.Status.Entry(r.Name); e.Name != "" {
 		*r = e
 	}

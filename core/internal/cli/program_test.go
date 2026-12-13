@@ -11,14 +11,13 @@ import (
 	"github.com/BorysSerbyn/autonomator/core/internal/engine"
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/enginetest"
 	"github.com/BorysSerbyn/autonomator/core/internal/history"
-	"github.com/BorysSerbyn/autonomator/core/internal/hooks"
 )
 
 func programSource(t *testing.T, desc, body string) string {
 	t.Helper()
 	dir := t.TempDir()
 	must(t, os.WriteFile(filepath.Join(dir, "prog"), []byte("#!/bin/sh\n"+body), 0o755))
-	path := filepath.Join(dir, hooks.DescriptionFile)
+	path := filepath.Join(dir, "routine.yaml")
 	must(t, os.WriteFile(path, []byte(desc), 0o600))
 	return path
 }

@@ -37,7 +37,7 @@ type trigger interface {
 }
 
 type standing struct {
-	entry   runstatus.Routine
+	entry   runstatus.Entry
 	onClock bool
 	on      bool
 	hears   *hooks.On

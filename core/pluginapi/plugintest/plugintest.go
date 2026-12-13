@@ -65,7 +65,7 @@ func (h *Host) DataDir() (string, error) {
 	return h.Data, os.MkdirAll(h.Data, 0o700)
 }
 
-func (h *Host) RoutineConfig(v any) error {
+func (h *Host) HookConfig(v any) error {
 	if h.Routine == nil {
 		return nil
 	}

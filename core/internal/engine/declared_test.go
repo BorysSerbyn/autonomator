@@ -20,8 +20,8 @@ const navKeys = "executable: ./watch\nmode: live\nevents:\n  key.home: Home key 
 func TestARoutinePicksFromItsStreamsEvents(t *testing.T) {
 	a := testApp(t)
 	w := addStream(t, a, "nav-keys", navKeys, "sleep 60\n")
-	addOnEvents(t, a, "on-end", hooks.DescriptionFile, "executable: ./act\nwrites: false\non: {stream: nav-keys, type: key.end}\n", "true\n")
-	addOnEvents(t, a, "on-any", hooks.DescriptionFile, "executable: ./act\nwrites: false\non: {stream: nav-keys}\n", "true\n")
+	addOnEvents(t, a, "on-end", "routine.yaml", "executable: ./act\nwrites: false\non: {stream: nav-keys, type: key.end}\n", "true\n")
+	addOnEvents(t, a, "on-any", "routine.yaml", "executable: ./act\nwrites: false\non: {stream: nav-keys}\n", "true\n")
 
 	err := a.CheckOn(hooks.On{Stream: "nav-keys", Type: "key.pgup"})
 	if err == nil || !strings.Contains(err.Error(), "key.home (Home key pressed), key.end (End key pressed)") {

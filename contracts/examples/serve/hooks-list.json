@@ -1,0 +1,138 @@
+[
+  {
+    "name": "open-meet",
+    "called": "program",
+    "path": "/home/me/.config/autono/hooks/programs/open-meet/hook.yaml",
+    "on": {
+      "stream": "cal",
+      "type": "meeting.started"
+    },
+    "enabled": true,
+    "staleness": "10m",
+    "timeout": "20m",
+    "rate": 60,
+    "eachRun": "supersedes-previous",
+    "folder": "/home/me/.config/autono/hook-data/open-meet",
+    "trusted": true,
+    "program": {
+      "executable": "/home/me/.config/autono/hooks/programs/open-meet/act",
+      "checksum": "be2bb79ee3ec9a659644c659209f2e068fd069fdb1c1c6c4053f9fe0be48746c",
+      "args": [],
+      "writes": false,
+      "secrets": [],
+      "writesText": "Doesn't write: it runs as it is in a dry run"
+    },
+    "actions": [
+      {
+        "name": "fire",
+        "label": "Fire…",
+        "command": [
+          "hooks",
+          "fire",
+          "open-meet"
+        ]
+      },
+      {
+        "name": "fire-dry-run",
+        "label": "Dry Run…",
+        "command": [
+          "hooks",
+          "fire",
+          "open-meet",
+          "--dry-run"
+        ]
+      },
+      {
+        "name": "review",
+        "label": "Review",
+        "command": [
+          "hooks",
+          "trust",
+          "open-meet",
+          "--check"
+        ]
+      },
+      {
+        "name": "pause",
+        "label": "Pause",
+        "command": [
+          "hooks",
+          "pause",
+          "open-meet"
+        ],
+        "help": "Turn it off: it no longer runs on its events"
+      },
+      {
+        "name": "logs",
+        "label": "Logs",
+        "command": [
+          "hooks",
+          "logs",
+          "open-meet"
+        ]
+      },
+      {
+        "name": "report",
+        "label": "Report a Problem",
+        "command": [
+          "hooks",
+          "report",
+          "open-meet"
+        ]
+      },
+      {
+        "name": "edit",
+        "label": "Edit…",
+        "command": [
+          "hooks",
+          "update",
+          "open-meet"
+        ]
+      },
+      {
+        "name": "delete",
+        "label": "Delete…",
+        "command": [
+          "hooks",
+          "delete",
+          "open-meet"
+        ],
+        "confirm": {
+          "title": "Delete open-meet?",
+          "text": "Its folder, settings, trust, secrets and memories are deleted; its run history and data folder are kept."
+        }
+      }
+    ],
+    "tools": [],
+    "builtinTools": [],
+    "effort": "",
+    "session": "",
+    "dependencies": [
+      {
+        "name": "cal",
+        "called": "stream",
+        "by": [
+          "its stream cal"
+        ],
+        "stream": {
+          "name": "cal",
+          "mode": "poll",
+          "enabled": true,
+          "trusted": true,
+          "dependents": [
+            {
+              "name": "open-meet"
+            }
+          ]
+        }
+      }
+    ],
+    "when": "When ...",
+    "section": "hooks",
+    "problemsTitle": "Can't run",
+    "listText": "When ...",
+    "about": "It runs when a meeting.started event (from cal).",
+    "fileTitle": "Program file",
+    "fireNote": "A program hook needs trusting even for a dry run."
+  }
+]

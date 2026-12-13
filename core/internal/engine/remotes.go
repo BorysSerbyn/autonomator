@@ -226,7 +226,7 @@ func remoteDoctor(ctx context.Context, r runstatus.Remote, cfg config.RemoteCore
 	if err != nil || json.Unmarshal(res.Output, &theirs) != nil {
 		theirs.Findings = nil
 		for _, why := range r.Reasons {
-			theirs.Findings = append(theirs.Findings, Finding{Area: "remote", Subject: cmp.Or(why.Routine, why.Stream),
+			theirs.Findings = append(theirs.Findings, Finding{Area: "remote", Subject: cmp.Or(why.Hook, why.Stream),
 				Problem: runstatus.Problem{Text: why.Text}, Warning: why.Health != runstatus.HealthError})
 		}
 	}

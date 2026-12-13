@@ -132,7 +132,7 @@ func List(dir string, routine Form, forms ...Form) (list []Template, skipped []e
 	return out, skipped, nil
 }
 
-func scan(dir string) (routineFolders, templateFolders []string, err error) {
+func scan(dir string) (promptFolders, templateFolders []string, err error) {
 	err = filepath.WalkDir(dir, func(path string, d fs.DirEntry, err error) error {
 		if err != nil {
 			return err
@@ -141,17 +141,17 @@ func scan(dir string) (routineFolders, templateFolders []string, err error) {
 			templateFolders = append(templateFolders, path)
 			return filepath.SkipDir
 		}
-		if !d.IsDir() && strings.HasSuffix(path, prompts.Ext) && !slices.Contains(routineFolders, filepath.Dir(path)) {
-			routineFolders = append(routineFolders, filepath.Dir(path))
+		if !d.IsDir() && strings.HasSuffix(path, prompts.Ext) && !slices.Contains(promptFolders, filepath.Dir(path)) {
+			promptFolders = append(promptFolders, filepath.Dir(path))
 		}
 		return nil
 	})
 	if errors.Is(err, fs.ErrNotExist) {
 		return nil, nil, nil
 	}
-	sort.Strings(routineFolders)
+	sort.Strings(promptFolders)
 	sort.Strings(templateFolders)
-	return routineFolders, templateFolders, err
+	return promptFolders, templateFolders, err
 }
 
 func Check(dir string, forms []Form) error {

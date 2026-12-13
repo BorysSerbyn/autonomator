@@ -157,7 +157,7 @@ func SignsIn(p pluginapi.Plugin) bool {
 	return config.SignsIn(*p.External)
 }
 
-func TakesRoutineSettings(p pluginapi.Plugin) bool {
+func TakesHookSettings(p pluginapi.Plugin) bool {
 	return p.InProcess != nil && p.InProcess.RoutineSection
 }
 

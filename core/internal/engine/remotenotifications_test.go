@@ -93,7 +93,7 @@ func notify(t *testing.T, there *App, title string, waits bool, at time.Time) no
 	if waits {
 		body = "look"
 	}
-	n, err := addRunNotification(there.Layout, "nightly", "r-"+title, pluginapi.Notice{Title: title, Body: body, Acknowledge: waits}, at)
+	n, err := addRunNotification(there.Layout, "nightly", "routines", "r-"+title, pluginapi.Notice{Title: title, Body: body, Acknowledge: waits}, at)
 	if err != nil {
 		t.Fatal(err)
 	}

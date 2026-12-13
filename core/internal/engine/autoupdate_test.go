@@ -95,7 +95,7 @@ func TestRunning(t *testing.T) {
 	now := time.Now()
 	old := now.Add(-time.Hour)
 	s := &runstatus.Status{
-		Routines: []runstatus.Routine{
+		Entries: []runstatus.Entry{
 			{Name: "a", LastRun: &runstatus.Run{StartedAt: old, Deadline: &old, Outcome: runstatus.OutcomeRunning}},
 			{Name: "b", LastRun: &runstatus.Run{StartedAt: now, Outcome: runstatus.OutcomeQueued}},
 		},
@@ -103,7 +103,7 @@ func TestRunning(t *testing.T) {
 	if busy := running(s, now); busy != "" {
 		t.Fatalf("stuck or queued: %q", busy)
 	}
-	s.Routines = []runstatus.Routine{{Name: "h", LastRun: &runstatus.Run{StartedAt: now, Outcome: runstatus.OutcomeRunning}}}
+	s.Entries = []runstatus.Entry{{Name: "h", LastRun: &runstatus.Run{StartedAt: now, Outcome: runstatus.OutcomeRunning}}}
 	if busy := running(s, now); busy != "h is running" {
 		t.Fatalf("a hook running: %q", busy)
 	}

@@ -85,13 +85,13 @@ func listRuns(cmd *cobra.Command, a *engine.App, args []string, remoteName strin
 		if theirs != "" && remoteName != "" && theirs != remoteName {
 			return history.RunsPage{}, fmt.Errorf("%s is on %s, not --remote %s", args[0], theirs, remoteName)
 		}
-		remoteName, f.Routine = cmp.Or(theirs, remoteName), name
+		remoteName, f.Hook = cmp.Or(theirs, remoteName), name
 	}
 	if remoteName == "" {
 		return local(f)
 	}
 	var page history.RunsPage
-	res, err := forward(cmd, a, remoteName, "runs", slices.DeleteFunc([]string{f.Routine}, func(s string) bool { return s == "" }), nil)
+	res, err := forward(cmd, a, remoteName, "runs", slices.DeleteFunc([]string{f.Hook}, func(s string) bool { return s == "" }), nil)
 	if err == nil {
 		err = decodeAnswer(cmd, a, res, remoteName, &page)
 	}

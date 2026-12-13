@@ -18,12 +18,6 @@ import (
 	"github.com/BorysSerbyn/autonomator/core/internal/yamlfile"
 )
 
-const (
-	RoutineFile = "routine.yaml"
-	HookFile    = "hook.yaml"
-	ProgramFile = "program.yaml"
-	HookPrompt  = "hook.prompt"
-)
 
 type On struct {
 	Stream string `yaml:"stream" json:"stream"`
@@ -80,7 +74,7 @@ func (r Hook) Settings(prefix string) []settings.Setting {
 	return out
 }
 
-func (r Hook) triggerFields() []settings.RoutineField {
+func (r Hook) triggerFields() []settings.Field {
 	if r.On != nil {
 		return settings.EventFields
 	}
@@ -116,7 +110,7 @@ func Parse(name, path, source string) (Hook, error) {
 		return parsePrompt(name, path, source)
 	case ".yaml", ".yml":
 	default:
-		return Hook{}, fmt.Errorf("can't tell what %s is: give a .prompt file or a program's %s or %s", path, RoutineFile, HookFile)
+		return Hook{}, fmt.Errorf("can't tell what %s is: give a .prompt file or a program's .yaml file", path)
 	}
 	base := filepath.Base(path)
 	if err := programs.CheckName("a routine", name, source); err != nil {
@@ -233,6 +227,9 @@ func (s Store) programs() programs.Folder[Hook] {
 		File: func(dir string) string { return filepath.Join(dir, s.ProgramFile) },
 		Check: func(name, from string, raw []byte) (string, []string, error) {
 			h, err := s.parse(name, from, string(raw))
+			if err == nil {
+				err = RequireOutcome(h)
+			}
 			if err != nil {
 				return "", nil, err
 			}
@@ -270,9 +267,6 @@ func (s Store) parse(name, path, source string) (Hook, error) {
 	h, err := Parse(name, path, source)
 	if err == nil {
 		err = s.Fits(h)
-	}
-	if err == nil {
-		err = RequireOutcome(h)
 	}
 	return h, err
 }
@@ -345,6 +339,9 @@ func (s Store) Write(name, from string, raw []byte, replace bool) (Hook, error) 
 		return Hook{}, fmt.Errorf("%q can't name a %s: lowercase letters, digits and dashes", name, s.Noun)
 	}
 	h, err := s.parse(name, from, string(raw))
+	if err == nil {
+		err = RequireOutcome(h)
+	}
 	if err != nil {
 		return Hook{}, err
 	}

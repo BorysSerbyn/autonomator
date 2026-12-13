@@ -16,6 +16,7 @@ type Action struct {
 	Command []string `json:"command"`
 	Confirm *Confirm `json:"confirm,omitempty"`
 	Review  bool     `json:"review,omitempty"`
+	Help    string   `json:"help,omitempty"`
 }
 
 type AddedWithTemplate struct {
@@ -87,7 +88,7 @@ type ClickOutput struct {
 }
 
 type CompactOutput struct {
-	Routine string   `json:"routine,omitempty"`
+	Hook    string   `json:"routine,omitempty"`
 	Before  []string `json:"before"`
 	After   []string `json:"after"`
 	Applied bool     `json:"applied"`
@@ -193,6 +194,8 @@ type HookView struct {
 	ListText      string          `json:"listText"`
 	BatchText     string          `json:"batchText,omitempty"`
 	About         string          `json:"about"`
+	FileTitle     string          `json:"fileTitle"`
+	FireNote      string          `json:"fireNote,omitempty"`
 	When          string          `json:"when"`
 	EachRunText   string          `json:"eachRunText,omitempty"`
 	RateText      string          `json:"rateText,omitempty"`
@@ -281,9 +284,9 @@ type MCPConnectOutput struct {
 }
 
 type Memory struct {
-	ID      string `json:"id"`
-	Text    string `json:"text"`
-	Routine string `json:"routine,omitempty"`
+	ID   string `json:"id"`
+	Text string `json:"text"`
+	Hook string `json:"routine,omitempty"`
 }
 
 type ModelUsage struct {
@@ -345,17 +348,18 @@ type Parameter struct {
 }
 
 type PathsOutput struct {
-	Config        string `json:"config"`
-	Data          string `json:"data"`
-	Routines      string `json:"routines"`
-	Hooks         string `json:"hooks"`
-	Streams       string `json:"streams,omitempty"`
-	RunStatus     string `json:"runStatus"`
-	History       string `json:"history"`
-	Notifications string `json:"notifications"`
-	MCPChanges    string `json:"mcpChanges"`
-	FrontendLog   string `json:"frontendLog"`
-	Templates     string `json:"templates,omitempty"`
+	Config        string    `json:"config"`
+	Data          string    `json:"data"`
+	Routines      string    `json:"routines"`
+	Hooks         string    `json:"hooks"`
+	Streams       string    `json:"streams,omitempty"`
+	RunStatus     string    `json:"runStatus"`
+	History       string    `json:"history"`
+	Notifications string    `json:"notifications"`
+	MCPChanges    string    `json:"mcpChanges"`
+	FrontendLog   string    `json:"frontendLog"`
+	Templates     string    `json:"templates,omitempty"`
+	Sections      []Section `json:"sections"`
 }
 
 type PermissionReport struct {
@@ -482,7 +486,7 @@ type RunStatus struct {
 	Busy                    bool               `json:"busy"`
 	Summary                 string             `json:"summary,omitempty"`
 	Problem                 string             `json:"problem,omitempty"`
-	Routines                []RunStatusEntry   `json:"routines"`
+	Entries                 []RunStatusEntry   `json:"routines"`
 	Reasons                 []RunStatusReason  `json:"reasons,omitempty"`
 	Remotes                 []RunStatusRemote  `json:"remotes,omitempty"`
 }
@@ -560,7 +564,7 @@ type RunStatusRemote struct {
 
 type RunStatusRun struct {
 	ID           string     `json:"id,omitempty"`
-	Routine      string     `json:"routine,omitempty"`
+	Hook         string     `json:"routine,omitempty"`
 	Origin       string     `json:"origin,omitempty"`
 	OccurrenceID string     `json:"occurrenceId,omitempty"`
 	For          *time.Time `json:"for,omitempty"`
@@ -581,7 +585,7 @@ type RunStatusRun struct {
 type RunStatusTarget struct {
 	Action  string `json:"action"`
 	URL     string `json:"url,omitempty"`
-	Routine string `json:"routine,omitempty"`
+	Hook    string `json:"routine,omitempty"`
 	Section string `json:"section,omitempty"`
 	Run     string `json:"run,omitempty"`
 	Gaps    bool   `json:"gaps,omitempty"`
@@ -624,6 +628,18 @@ type SchedulePicker struct {
 	At   string   `json:"at"`
 }
 
+type Section struct {
+	Name       string `json:"name"`
+	Title      string `json:"title"`
+	Subtitle   string `json:"subtitle,omitempty"`
+	Empty      string `json:"empty"`
+	Footer     string `json:"footer,omitempty"`
+	TurnOnHelp string `json:"turnOnHelp,omitempty"`
+	ReviewHelp string `json:"reviewHelp,omitempty"`
+	StaleTitle string `json:"staleTitle"`
+	StaleText  string `json:"staleText"`
+}
+
 type Setting struct {
 	Key            string            `json:"key"`
 	Type           string            `json:"type"`
@@ -649,6 +665,7 @@ type SettingState struct {
 
 type SetupGroup struct {
 	Title    string `json:"title"`
+	Single   bool   `json:"single,omitempty"`
 	Progress string `json:"progress"`
 }
 
@@ -734,6 +751,7 @@ type StreamEvent struct {
 
 type StreamView struct {
 	Name         string          `json:"name"`
+	FileTitle    string          `json:"fileTitle"`
 	Remote       string          `json:"remote,omitempty"`
 	RemoteState  string          `json:"remoteState,omitempty"`
 	Path         string          `json:"path,omitempty"`

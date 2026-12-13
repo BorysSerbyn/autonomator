@@ -49,6 +49,10 @@
         "review": {
           "type": "boolean",
           "description": "Review is true when taking it trusts something not yet reviewed: show\nits review (the review action's output) first, and take it from there."
+        },
+        "help": {
+          "type": "string",
+          "description": "Help is its button's tooltip, when it has one."
         }
       },
       "additionalProperties": false,
@@ -87,6 +91,10 @@
       "properties": {
         "title": {
           "type": "string"
+        },
+        "single": {
+          "type": "boolean",
+          "description": "Single is true for a group shown as one prominent step (templates, the\nmodel backend, plan usage, Claude Code)."
         },
         "progress": {
           "type": "string",

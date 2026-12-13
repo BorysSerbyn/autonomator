@@ -26,7 +26,8 @@
           "reason": "not run"
         },
         "health": "attention",
-        "summary": "1 run to catch up, Tue 8 Dec 13:00"
+        "summary": "1 run to catch up, Tue 8 Dec 13:00",
+        "section": "routines"
       }
     ],
     "reasons": [

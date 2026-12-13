@@ -23,7 +23,7 @@ const globalFile = "_global.md"
 type Memory struct {
 	ID      string `json:"id"`
 	Text    string `json:"text"`
-	Routine string `json:"routine,omitempty" desc:"Routine is the routine it's for; empty for every routine."`
+	Hook string `json:"routine,omitempty" desc:"Routine is the routine it's for; empty for every routine."`
 }
 
 type Store struct{ Dir string }
@@ -56,7 +56,7 @@ func (s Store) List(scope string) ([]Memory, error) {
 	for sc.Scan() {
 		if text, ok := strings.CutPrefix(strings.TrimSpace(sc.Text()), "- "); ok {
 			if text = clean(text); text != "" {
-				out = append(out, Memory{ID: ID(text), Text: text, Routine: scope})
+				out = append(out, Memory{ID: ID(text), Text: text, Hook: scope})
 			}
 		}
 	}
@@ -92,7 +92,7 @@ func ScopeName(scope string) string {
 	return scope
 }
 
-func routineArg(scope string) string {
+func hookArg(scope string) string {
 	if scope == Global {
 		return ""
 	}
@@ -111,7 +111,7 @@ func (s Store) AddWithin(scope, text string, limit int) (Memory, error) {
 	if size > limit {
 		return Memory{}, fmt.Errorf("that would make %d characters of memories for %s, past memories.max-chars (%d): "+
 			"compact them (`"+product.Command+" memory compact%s`) or remove some first",
-			size, ScopeName(scope), limit, routineArg(scope))
+			size, ScopeName(scope), limit, hookArg(scope))
 	}
 	return s.Add(scope, text)
 }
@@ -121,7 +121,7 @@ func (s Store) Add(scope, text string) (Memory, error) {
 	if text == "" {
 		return Memory{}, errors.New("a memory needs some text")
 	}
-	m := Memory{ID: ID(text), Text: text, Routine: scope}
+	m := Memory{ID: ID(text), Text: text, Hook: scope}
 	err := s.edit(scope, func(ms []Memory) ([]Memory, error) {
 		for _, x := range ms {
 			if x.ID == m.ID {
@@ -157,7 +157,7 @@ func (s Store) Replace(scope string, texts []string) error {
 		for _, t := range texts {
 			if t = clean(t); t != "" && !seen[ID(t)] {
 				seen[ID(t)] = true
-				out = append(out, Memory{ID: ID(t), Text: t, Routine: scope})
+				out = append(out, Memory{ID: ID(t), Text: t, Hook: scope})
 			}
 		}
 		return out, nil

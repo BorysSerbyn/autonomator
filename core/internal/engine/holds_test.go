@@ -13,7 +13,6 @@ import (
 
 	"github.com/BorysSerbyn/autonomator/core/internal/apps"
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/problem"
-	"github.com/BorysSerbyn/autonomator/core/internal/hooks"
 	"github.com/BorysSerbyn/autonomator/core/internal/notifications"
 	"github.com/BorysSerbyn/autonomator/core/internal/runstatus"
 	"github.com/BorysSerbyn/autonomator/core/internal/settings"
@@ -57,11 +56,11 @@ func trustedProgram(t *testing.T, a *App, name, desc, body string) *Hook {
 	t.Helper()
 	src := t.TempDir()
 	writeExe(t, src, "prog", body)
-	path := filepath.Join(src, hooks.DescriptionFile)
+	path := filepath.Join(src, "routine.yaml")
 	if err := os.WriteFile(path, []byte("executable: ./prog\nwrites: false\n"+desc), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := hooks.In(a.Layout.Routines()).Add(name, path, false); err != nil {
+	if _, err := storeAdd(a, name, path, false); err != nil {
 		t.Fatal(err)
 	}
 	x, err := a.Runnable(name)
@@ -261,7 +260,7 @@ func TestWhatAHoldIsTrustedWith(t *testing.T) {
 	photosApp(t, a)
 	src := t.TempDir()
 	writeExe(t, src, "prog", "true\n")
-	desc := filepath.Join(src, hooks.DescriptionFile)
+	desc := filepath.Join(src, "routine.yaml")
 	add := func(file string) error {
 		t.Helper()
 		if err := os.WriteFile(desc, []byte("executable: ./prog\nwrites: false\n"+file), 0o600); err != nil {

@@ -15,11 +15,11 @@ func writeEverything(t *testing.T, path string) {
 	t.Cleanup(func() { time.Local = local })
 	steps := []error{
 		Sync(path, map[string]Setup{
-			"standup": {Routine: Routine{Enabled: true, NextRunAt: at(time.Hour)}},
-			"digest":  {Routine: Routine{Enabled: true}},
+			"standup": {Entry: Entry{Enabled: true, NextRunAt: at(time.Hour)}},
+			"digest":  {Entry: Entry{Enabled: true}},
 			"paused":  {},
-			"broken":  {Routine: Routine{Enabled: true, Problems: []Problem{{Text: "its file doesn't parse"}}}},
-			"onkey":   {Routine: Routine{Enabled: true, Stream: "keys", Problems: []Problem{{Text: "keys is failing: boom", Stream: "keys"}}}},
+			"broken":  {Entry: Entry{Enabled: true, Problems: []Problem{{Text: "its file doesn't parse"}}}},
+			"onkey":   {Entry: Entry{Enabled: true, Stream: "keys", Problems: []Problem{{Text: "keys is failing: boom", Stream: "keys"}}}},
 		}, t0),
 		Record(path, "digest", Run{ID: "digest-1", Origin: "schedule", StartedAt: t0, FinishedAt: at(time.Minute), Outcome: OutcomeFailed, Reason: "exit 1"}, t0),
 		Record(path, "standup", Run{ID: "standup-1", StartedAt: t0, Outcome: OutcomeRunning, Deadline: at(10 * time.Minute)}, t0),

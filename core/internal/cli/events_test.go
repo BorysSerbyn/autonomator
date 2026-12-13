@@ -11,7 +11,6 @@ import (
 	"github.com/BorysSerbyn/autonomator/core/internal/engine"
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/enginetest"
 	"github.com/BorysSerbyn/autonomator/core/internal/history"
-	"github.com/BorysSerbyn/autonomator/core/internal/hooks"
 	"github.com/BorysSerbyn/autonomator/core/internal/streams"
 )
 
@@ -30,7 +29,7 @@ func TestRoutinesOnEvents(t *testing.T) {
 	a := enginetest.Fixture(t, map[string]string{"standup": "queue"}, nil)
 	cfg := a.Layout.Config()
 	stream := routineFiles(t, streams.DescriptionFile, "description: My calendar\nexecutable: ./watch\nmode: poll\ninterval: 30s\n", "watch", "true\n")
-	program := routineFiles(t, hooks.DescriptionFile, "description: Opens Meet\nexecutable: ./act\nwrites: true\n"+
+	program := routineFiles(t, "routine.yaml", "description: Opens Meet\nexecutable: ./act\nwrites: true\n"+
 		"on: {stream: cal, type: meeting.started}\nstaleness: 2m\n", "act", "echo \"args: $*\"\ncat\n")
 	prompt := routineFiles(t, "brief.prompt", "---\ndescription: Briefs me\nautonomator.on: {stream: cal, type: meeting.started}\nautonomator.outcome: {done: I have my brief, nothingToDo: []}\n"+
 		"autonomator.builtinTools: [Bash]\n---\nBrief me on {{event.data.title}}.\n", "", "")
@@ -88,7 +87,7 @@ func TestChangesWakeTheScheduler(t *testing.T) {
 		return err == nil
 	}
 	stream := routineFiles(t, streams.DescriptionFile, "executable: ./watch\nmode: live\n", "watch", "true\n")
-	program := routineFiles(t, hooks.DescriptionFile, "executable: ./act\nwrites: false\non: {stream: keys}\n", "act", "true\n")
+	program := routineFiles(t, "routine.yaml", "executable: ./act\nwrites: false\non: {stream: keys}\n", "act", "true\n")
 	for _, args := range [][]string{
 		{"streams", "add", "keys", "--from", stream},
 		{"routines", "add", "on-key", "--from", program},
@@ -112,12 +111,12 @@ func TestRoutinesSayTheirStreamsLabels(t *testing.T) {
 	stream := routineFiles(t, streams.DescriptionFile, "executable: ./watch\nmode: live\n"+
 		"events:\n  key.home: Home key pressed\n  key.end: End key pressed\n", "watch", "true\n")
 	cliJSON[Change](t, cfg, "streams", "add", "nav-keys", "--from", stream)
-	pgup := routineFiles(t, hooks.DescriptionFile, "executable: ./act\nwrites: false\non: {stream: nav-keys, type: key.pgup}\n", "act", "true\n")
+	pgup := routineFiles(t, "routine.yaml", "executable: ./act\nwrites: false\non: {stream: nav-keys, type: key.pgup}\n", "act", "true\n")
 	if out, err := cli(t, cfg, "routines", "add", "on-pgup", "--from", pgup); err == nil ||
 		!strings.Contains(out, "on.type key.pgup isn't one of the events the stream nav-keys prints") {
 		t.Fatalf("a routine on an undeclared type was added: %v %s", err, out)
 	}
-	end := routineFiles(t, hooks.DescriptionFile, "executable: ./act\nwrites: false\non: {stream: nav-keys, type: key.end}\n", "act", "true\n")
+	end := routineFiles(t, "routine.yaml", "executable: ./act\nwrites: false\non: {stream: nav-keys, type: key.end}\n", "act", "true\n")
 	cliSays(t, cfg, "It runs when End key pressed (from nav-keys).", "routines", "add", "on-end", "--from", end)
 	if w := cliJSON[engine.StreamView](t, cfg, "streams", "show", "nav-keys"); len(w.Events) != 2 || strings.Join(w.Events[1].Hooks, ",") != "on-end" {
 		t.Fatalf("its events: %+v", w)

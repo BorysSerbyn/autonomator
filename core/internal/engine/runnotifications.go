@@ -11,7 +11,7 @@ import (
 
 func (h *host) Notify(n pluginapi.Notice) (string, error) {
 	run := h.run.Run
-	note, err := addRunNotification(h.a.Layout, run.Routine, storeNamed(h.a.Layout, run.Routine).Name(), run.ID, n, time.Now())
+	note, err := addRunNotification(h.a.Layout, run.Hook, storeNamed(h.a.Layout, run.Hook).Name(), run.ID, n, time.Now())
 	return note.ID, err
 }
 
@@ -21,7 +21,7 @@ func addRunNotification(files Layout, name, section, runID string, n pluginapi.N
 	}
 	note, err := addNotification(files, notifications.Notification{
 		Source: notifications.SourceRun, Title: n.Title, Body: n.Body, Urgent: n.Urgent, Acknowledge: n.Acknowledge,
-		Target: runstatus.Target{URL: n.URL, Routine: name, Section: section, Run: runID},
+		Target: runstatus.Target{URL: n.URL, Hook: name, Section: section, Run: runID},
 	}, now)
 	if err != nil || !note.Acknowledge {
 		return note, err

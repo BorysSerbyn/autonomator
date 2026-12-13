@@ -11,24 +11,25 @@ import (
 )
 
 type PathsOutput struct {
-	Config        string `json:"config"`
-	Data          string `json:"data"`
-	Routines      string `json:"routines" desc:"Routines, Hooks and Streams are the routines', hooks' and streams'\nfolders, the app's copy of what was added: a routine's or hook's prompt\nin its prompts folder, a program in its programs folder."`
-	Hooks         string `json:"hooks"`
-	Streams       string `json:"streams,omitempty"`
-	RunStatus     string `json:"runStatus"`
-	History       string `json:"history"`
-	Notifications string `json:"notifications" desc:"Notifications is the app's own notifications file."`
-	MCPChanges    string "json:\"mcpChanges\" desc:\"MCPChanges logs every side-effecting call made through `mcp serve`.\""
-	FrontendLog   string `json:"frontendLog" desc:"FrontendLog is the log a frontend keeps there, if it keeps one: the\nLinux tray writes its own, and its windows', to it."`
-	Templates     string `json:"templates,omitempty" desc:"Templates is where the app's templates are (empty if unknown)."`
+	Config        string           `json:"config"`
+	Data          string           `json:"data"`
+	Routines      string           `json:"routines" desc:"Routines, Hooks and Streams are the routines', hooks' and streams'\nfolders, the app's copy of what was added: a routine's or hook's prompt\nin its prompts folder, a program in its programs folder."`
+	Hooks         string           `json:"hooks"`
+	Streams       string           `json:"streams,omitempty"`
+	RunStatus     string           `json:"runStatus"`
+	History       string           `json:"history"`
+	Notifications string           `json:"notifications" desc:"Notifications is the app's own notifications file."`
+	MCPChanges    string           "json:\"mcpChanges\" desc:\"MCPChanges logs every side-effecting call made through `mcp serve`.\""
+	FrontendLog   string           `json:"frontendLog" desc:"FrontendLog is the log a frontend keeps there, if it keeps one: the\nLinux tray writes its own, and its windows', to it."`
+	Templates     string           `json:"templates,omitempty" desc:"Templates is where the app's templates are (empty if unknown)."`
+	Sections      []engine.Section `json:"sections" desc:"Sections are the app's lists' fixed words: routines, hooks and streams."`
 }
 
 func pathsOf(l engine.Layout) PathsOutput {
 	p := PathsOutput{
 		Config: l.Config(), Data: l.Data(), Routines: l.Routines(), Hooks: l.Hooks(), Streams: l.Streams(), RunStatus: l.RunStatus(),
 		History: l.History(), Notifications: l.Notifications(), MCPChanges: l.MCPChanges(),
-		FrontendLog: l.FrontendLog(),
+		FrontendLog: l.FrontendLog(), Sections: engine.Sections(),
 	}
 	p.Templates, _ = product.Templates()
 	return p

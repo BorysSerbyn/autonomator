@@ -147,19 +147,19 @@ const (
 )
 
 var (
-	eachRunField = RoutineField{
+	eachRunField = Field{
 		Name: "each-run", Type: TypeEnum, Default: EachRunSupersedes, Enum: []string{EachRunSupersedes, EachRunStandsAlone},
 		Description: "supersedes-previous: a run that works makes the earlier ones that didn't irrelevant (its health is its " +
 			"last run's). stands-alone: each run's result is its own, so every occurrence within its catch-up-window " +
 			"without a successful run is a gap, until a run of it succeeds or I dismiss it.",
 	}
-	catchUpWindowField = RoutineField{
+	catchUpWindowField = Field{
 		Name: "catch-up-window", Type: TypeDuration, Default: "14d",
 		Description: "How far back an occurrence can be a gap (each-run stands-alone); older ones stay in its history.",
 	}
 )
 
-type RoutineField struct {
+type Field struct {
 	Name        string
 	Type        Type
 	Default     any
@@ -169,12 +169,12 @@ type RoutineField struct {
 	Min, Max    *float64
 }
 
-var EnabledFields = []RoutineField{{
+var EnabledFields = []Field{{
 	Name: "enabled", Type: TypeBool, Default: true,
 	Description: "Whether it runs: on its schedule, or when its events come.",
 }}
 
-var ScheduleFields = []RoutineField{
+var ScheduleFields = []Field{
 	{
 		Name: "schedule", Type: TypeCron,
 		Description: "When it runs (cron, local time). Without one it runs only by hand.",
@@ -185,7 +185,7 @@ var ScheduleFields = []RoutineField{
 	},
 }
 
-var EventFields = []RoutineField{
+var EventFields = []Field{
 	{
 		Name: "staleness", Type: TypeDuration, Default: "10m",
 		Description: "How old an event may be when it would run (its at time); an older one is dropped, " +
@@ -198,7 +198,7 @@ var EventFields = []RoutineField{
 	},
 }
 
-var RunFields = []RoutineField{
+var RunFields = []Field{
 	{
 		Name: "timeout", Type: TypeDuration, Default: "20m",
 		Description: "How long a run may take before it's stopped and recorded as failed.",
@@ -207,7 +207,7 @@ var RunFields = []RoutineField{
 	catchUpWindowField,
 }
 
-var PromptFields = []RoutineField{
+var PromptFields = []Field{
 	{
 		Name: "effort", Type: TypeEnum, Default: "default",
 		Enum: []string{"default", "none", "low", "medium", "high", "xhigh", "max"},
@@ -240,7 +240,7 @@ var PromptFields = []RoutineField{
 	},
 }
 
-func FieldNames(tables ...[]RoutineField) []string {
+func FieldNames(tables ...[]Field) []string {
 	var names []string
 	for _, t := range tables {
 		for _, f := range t {
@@ -257,7 +257,7 @@ func StreamSettings(prefix string) []Setting {
 		Description: "Whether the stream runs (while a routine that's on listens to it)."}}
 }
 
-func FieldSettings(prefix string, fileValues map[string]any, tables ...[]RoutineField) []Setting {
+func FieldSettings(prefix string, fileValues map[string]any, tables ...[]Field) []Setting {
 	var out []Setting
 	for _, t := range tables {
 		for _, f := range t {

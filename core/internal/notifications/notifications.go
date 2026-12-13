@@ -321,7 +321,7 @@ func update(path string, fn func(*File)) error {
 }
 
 func (n *Notification) Qualify(of func(*string)) {
-	for _, s := range []*string{&n.ID, &n.Routine, &n.Run, &n.Stream} {
+	for _, s := range []*string{&n.ID, &n.Hook, &n.Run, &n.Stream} {
 		of(s)
 	}
 }

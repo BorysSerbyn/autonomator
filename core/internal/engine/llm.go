@@ -26,7 +26,7 @@ import (
 	"github.com/BorysSerbyn/autonomator/core/internal/usage"
 )
 
-type llmRoutine struct {
+type promptAction struct {
 	p     prompts.Prompt
 	set   *prompts.Set
 	owner *hookStore
@@ -34,7 +34,7 @@ type llmRoutine struct {
 
 const toolsCheckTimeout = 30 * time.Second
 
-func (a *App) checkTools(ctx context.Context, l *llmRoutine) (warning string, err error) {
+func (a *App) checkTools(ctx context.Context, l *promptAction) (warning string, err error) {
 	r := l.p
 	for _, s := range r.Servers {
 		if _, ok := a.Plugins.Find(s); !ok {
@@ -62,20 +62,20 @@ func (a *App) checkTools(ctx context.Context, l *llmRoutine) (warning string, er
 	return "", nil
 }
 
-func (l *llmRoutine) secrets() []programs.Secret       { return nil }
-func (l *llmRoutine) memories() bool                   { return true }
-func (l *llmRoutine) called() string                   { return "prompt" }
-func (l *llmRoutine) stopGrace() time.Duration         { return 0 }
-func (l *llmRoutine) unusable(a *App) *problem.Problem { return a.NoModel() }
-func (l *llmRoutine) key(field string) string          { return l.owner.Key(l.p.Name, field) }
-func (l *llmRoutine) settings() []settings.Setting {
+func (l *promptAction) secrets() []programs.Secret       { return nil }
+func (l *promptAction) memories() bool                   { return true }
+func (l *promptAction) called() string                   { return "prompt" }
+func (l *promptAction) stopGrace() time.Duration         { return 0 }
+func (l *promptAction) unusable(a *App) *problem.Problem { return a.NoModel() }
+func (l *promptAction) key(field string) string          { return l.owner.Key(l.p.Name, field) }
+func (l *promptAction) settings() []settings.Setting {
 	return settings.FieldSettings(l.key(""), l.p.File, settings.PromptFields)
 }
 
-func (l *llmRoutine) prompt() (*prompts.Prompt, *prompts.Set) { return &l.p, l.set }
-func (l *llmRoutine) program() *programs.Program              { return nil }
+func (l *promptAction) prompt() (*prompts.Prompt, *prompts.Set) { return &l.p, l.set }
+func (l *promptAction) program() *programs.Program              { return nil }
 
-func (l *llmRoutine) config(a *App, vals settings.Values, _ string, c *RunConfig) error {
+func (l *promptAction) config(a *App, vals settings.Values, _ string, c *RunConfig) error {
 	c.UsesModel = true
 	lc, err := l.configFrom(a, vals)
 	c.LLM, c.WorkFolder, c.Queued = &lc, lc.WorkFolder, lc.Queued
@@ -92,7 +92,7 @@ type LLMConfig struct {
 	Params       map[string]any
 }
 
-func (l *llmRoutine) llmConfig(a *App) (LLMConfig, error) {
+func (l *promptAction) llmConfig(a *App) (LLMConfig, error) {
 	defs := l.settings()
 	for _, p := range l.p.Params {
 		defs = append(defs, p.Setting(l.key("")))
@@ -104,7 +104,7 @@ func (l *llmRoutine) llmConfig(a *App) (LLMConfig, error) {
 	return l.configFrom(a, vals)
 }
 
-func (l *llmRoutine) configFrom(a *App, vals settings.Values) (LLMConfig, error) {
+func (l *promptAction) configFrom(a *App, vals settings.Values) (LLMConfig, error) {
 	var c LLMConfig
 	r, key := l.p, l.key
 	c.Effort = vals.String(key("effort"))
@@ -118,7 +118,7 @@ func (l *llmRoutine) configFrom(a *App, vals settings.Values) (LLMConfig, error)
 		}
 	}
 	for name := range r.Plugins {
-		if p, ok := a.Plugins.Find(name); !ok || !plugins.TakesRoutineSettings(p.Plugin) {
+		if p, ok := a.Plugins.Find(name); !ok || !plugins.TakesHookSettings(p.Plugin) {
 			return c, fmt.Errorf("autonomator.plugins.%s: the %s plugin takes no settings from routines", name, name)
 		}
 	}
@@ -162,9 +162,9 @@ func (a *App) WriteBuiltins(names []string) []string {
 	return out
 }
 
-func (l *llmRoutine) undeclaredOutcome() bool { return !l.p.Outcome.Declared() }
+func (l *promptAction) undeclaredOutcome() bool { return !l.p.Outcome.Declared() }
 
-func (l *llmRoutine) describe(a *App, v *HookView) {
+func (l *promptAction) describe(a *App, v *HookView) {
 	r := l.p
 	v.Tools, v.Model, v.Session = append(v.Tools, r.Tools...), r.Model, "discard"
 	if lc, err := l.llmConfig(a); err == nil {
@@ -184,7 +184,7 @@ func (l *llmRoutine) describe(a *App, v *HookView) {
 	}
 }
 
-func (l *llmRoutine) inspect(ctx context.Context, a *App, x *Hook, v *HookView) {
+func (l *promptAction) inspect(ctx context.Context, a *App, x *Hook, v *HookView) {
 	rc, _ := l.llmConfig(a)
 	var toolsErr error
 	v.CheckedTools, toolsErr = llm.CheckTools(ctx, a.Connect(l.p, rc.WorkFolder, ""), l.p.Servers, l.p.Tools)
@@ -196,7 +196,7 @@ func (l *llmRoutine) inspect(ctx context.Context, a *App, x *Hook, v *HookView) 
 	}
 }
 
-func (l *llmRoutine) problems(a *App) []problem.Problem {
+func (l *promptAction) problems(a *App) []problem.Problem {
 	if p := l.unusable(a); p != nil {
 		return []problem.Problem{*p}
 	}
@@ -230,7 +230,7 @@ func (l *llmRoutine) problems(a *App) []problem.Problem {
 	return out
 }
 
-func (l *llmRoutine) check(ctx context.Context, a *App, rd *Readiness) {
+func (l *promptAction) check(ctx context.Context, a *App, rd *Readiness) {
 	if a.NoModel() != nil {
 		return
 	}
@@ -238,9 +238,9 @@ func (l *llmRoutine) check(ctx context.Context, a *App, rd *Readiness) {
 	rd.CheckModel(ctx, a, l.p)
 }
 
-func (l *llmRoutine) dependencies(a *App) Dependencies { return pluginDependencies(a, l.p) }
+func (l *promptAction) dependencies(a *App) Dependencies { return pluginDependencies(a, l.p) }
 
-func (l *llmRoutine) approval(a *App) (trust.Approval, error) {
+func (l *promptAction) approval(a *App) (trust.Approval, error) {
 	c, err := l.llmConfig(a)
 	if err != nil {
 		return trust.Approval{}, err
@@ -280,7 +280,7 @@ func (rd *Readiness) CheckModel(ctx context.Context, a *App, r prompts.Prompt) {
 	}
 }
 
-func (l *llmRoutine) run(ctx context.Context, a *App, rc runContext) (*RunResult, error) {
+func (l *promptAction) run(ctx context.Context, a *App, rc runContext) (*RunResult, error) {
 	r := l.p
 	res := &RunResult{}
 	source, input := r.Source, prompts.Inputs(rc.occ)

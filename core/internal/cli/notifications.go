@@ -133,7 +133,7 @@ func newNotificationsOpenCmd() *cobra.Command {
 			if err != nil {
 				return err
 			}
-			text := strings.TrimSpace(out.Action + " " + cmp.Or(out.Run, out.Routine, out.Stream, out.URL))
+			text := strings.TrimSpace(out.Action + " " + cmp.Or(out.Run, out.Hook, out.Stream, out.URL))
 			if out.Acknowledged {
 				text += " (acknowledged)"
 			}

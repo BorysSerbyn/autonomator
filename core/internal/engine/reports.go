@@ -153,7 +153,7 @@ type collected struct {
 
 func (a *App) collect(name string, o LogOptions, now time.Time) (*collected, error) {
 	c := &collected{name: name, now: now}
-	f := history.Filter{Routine: name}
+	f := history.Filter{Hook: name}
 	if o.Since != "" {
 		var err error
 		if f.Since, err = ParseSince(o.Since, now); err != nil {
@@ -249,7 +249,7 @@ func (c *collected) files(a *App) []namedText {
 		add("routine/"+c.sourceName, c.source)
 	}
 	for _, e := range c.entries {
-		base := "runs/" + strings.TrimPrefix(e.ID, e.Routine+"/")
+		base := "runs/" + strings.TrimPrefix(e.ID, e.Hook+"/")
 		var b strings.Builder
 		e.WriteText(&b)
 		add(base+".txt", b.String())

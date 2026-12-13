@@ -79,7 +79,7 @@ func (a *App) decideAuto(st update.AutoState, now time.Time) update.AutoPlan {
 }
 
 func running(s *runstatus.Status, now time.Time) string {
-	for _, r := range s.Routines {
+	for _, r := range s.Entries {
 		if run := r.LastRun; run != nil && run.Outcome == runstatus.OutcomeRunning && !runstatus.Stuck(*run, now) {
 			return r.Name + " is running"
 		}

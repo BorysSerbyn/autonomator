@@ -49,6 +49,10 @@
         "review": {
           "type": "boolean",
           "description": "Review is true when taking it trusts something not yet reviewed: show\nits review (the review action's output) first, and take it from there."
+        },
+        "help": {
+          "type": "string",
+          "description": "Help is its button's tooltip, when it has one."
         }
       },
       "additionalProperties": false,
@@ -508,6 +512,10 @@
         "name": {
           "type": "string"
         },
+        "fileTitle": {
+          "type": "string",
+          "description": "FileTitle heads its file's card (\"Stream file\")."
+        },
         "remote": {
           "type": "string"
         },
@@ -664,6 +672,7 @@
       "type": "object",
       "required": [
         "name",
+        "fileTitle",
         "enabled",
         "trusted"
       ],
@@ -673,6 +682,10 @@
   "properties": {
     "name": {
       "type": "string"
+    },
+    "fileTitle": {
+      "type": "string",
+      "description": "FileTitle heads its file's card (\"Stream file\")."
     },
     "remote": {
       "type": "string"
@@ -830,6 +843,7 @@
   "type": "object",
   "required": [
     "name",
+    "fileTitle",
     "enabled",
     "trusted"
   ],

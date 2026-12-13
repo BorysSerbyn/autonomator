@@ -13,7 +13,6 @@ import (
 
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/enginetest"
 	"github.com/BorysSerbyn/autonomator/core/internal/history"
-	"github.com/BorysSerbyn/autonomator/core/internal/hooks"
 	"github.com/BorysSerbyn/autonomator/core/internal/llm"
 	"github.com/BorysSerbyn/autonomator/core/internal/occurrence"
 	"github.com/BorysSerbyn/autonomator/core/internal/remote"
@@ -79,10 +78,10 @@ func TestServeAnswersMatchContracts(t *testing.T) {
 	enginetest.WritePrompt(t, a.Layout.Routines(), "timesheet", src)
 	lastHoursGap(t, a, "timesheet")
 	enginetest.AddStream(t, a, "cal", "executable: ./watch\nmode: poll\n", "true\n", true)
-	enginetest.AddHook(t, a, "open-meet", hooks.DescriptionFile, "executable: ./act\nwrites: false\non: {stream: cal, type: meeting.started}\n", "cat\n", true)
+	enginetest.AddHook(t, a, "open-meet", "routine.yaml", "executable: ./act\nwrites: false\non: {stream: cal, type: meeting.started}\n", "cat\n", true)
 	started := time.Now().Add(-time.Minute)
 	finished := started.Add(time.Second)
-	if err := history.Save(a.Layout.History(), history.Entry{Run: runstatus.Run{Routine: "timesheet", Origin: occurrence.Manual, StartedAt: started, FinishedAt: &finished, Outcome: runstatus.OutcomeSuccess}, Result: &llm.Result{Backend: "claude-code", Outcome: llm.OutcomeDone, Text: "Filed.", Writes: []llm.Write{}}}); err != nil {
+	if err := history.Save(a.Layout.History(), history.Entry{Run: runstatus.Run{Hook: "timesheet", Origin: occurrence.Manual, StartedAt: started, FinishedAt: &finished, Outcome: runstatus.OutcomeSuccess}, Result: &llm.Result{Backend: "claude-code", Outcome: llm.OutcomeDone, Text: "Filed.", Writes: []llm.Write{}}}); err != nil {
 		t.Fatal(err)
 	}
 	id := history.RunID("timesheet", started)

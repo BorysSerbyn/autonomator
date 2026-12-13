@@ -17,6 +17,7 @@ type Action struct {
 	Command []string "json:\"command\" desc:\"Command takes it: the CLI's arguments after its executable, to run as\\nthey are (with --json, but sign-in, which asks in a browser: --browser),\\nplus what the action asks for: fire's --event-json, dismiss's occurrence\\nor --all, edit's --from, report's --title and --description.\""
 	Confirm *Confirm `json:"confirm,omitempty" desc:"Confirm, when set, is what to ask before taking it."`
 	Review  bool     `json:"review,omitempty" desc:"Review is true when taking it trusts something not yet reviewed: show\nits review (the review action's output) first, and take it from there."`
+	Help    string   `json:"help,omitempty" desc:"Help is its button's tooltip, when it has one."`
 }
 
 type Confirm struct {
@@ -142,6 +143,7 @@ type SignInView struct {
 
 type StreamView struct {
 	Name         string                `json:"name"`
+	FileTitle    string                `json:"fileTitle" desc:"FileTitle heads its file's card (\"Stream file\")."`
 	Remote       string                `json:"remote,omitempty"`
 	RemoteState  runstatus.RemoteState `json:"remoteState,omitempty" jsonschema:"enum=connected,enum=unreachable,enum=incompatible"`
 	Path         string                `json:"path,omitempty"`

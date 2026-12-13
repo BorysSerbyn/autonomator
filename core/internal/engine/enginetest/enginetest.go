@@ -113,17 +113,17 @@ func (b *testBackend) New() (llm.Runner, error)                       { return b
 func (*testBackend) Ready() (string, string)                          { return "", "" }
 func (*testBackend) PlanUsage(context.Context) ([]usage.Limit, error) { return planUsage() }
 
-func Fixture(t *testing.T, routinesByConcurrency map[string]string, gates map[string]chan struct{}) *engine.App {
+func Fixture(t *testing.T, hooksByConcurrency map[string]string, gates map[string]chan struct{}) *engine.App {
 	t.Helper()
 	cfg := filepath.Join(t.TempDir(), "config.yaml")
 	Set(t, cfg, "llm.backend", "claude-code")
 	dir := engine.LayoutOf(cfg).Routines()
-	for name, conc := range routinesByConcurrency {
+	for name, conc := range hooksByConcurrency {
 		WritePrompt(t, dir, name, "---\nautonomator.outcome: {done: It went., nothingToDo: []}\nautonomator.concurrency: "+conc+"\n---\nGo. {{> memories}}\n")
 	}
 	UseBackend(t, &Backend{Gates: gates})
 	a := Load(t, cfg)
-	for name := range routinesByConcurrency {
+	for name := range hooksByConcurrency {
 		x, err := a.Runnable(name)
 		if err != nil {
 			t.Fatal(err)
@@ -140,7 +140,7 @@ func LastRun(a *engine.App, name string) *runstatus.Run {
 	if err != nil {
 		return nil
 	}
-	for _, r := range s.Routines {
+	for _, r := range s.Entries {
 		if r.Name == name {
 			return r.LastRun
 		}
@@ -189,7 +189,7 @@ func AddProgram(t *testing.T, a *engine.App, name, desc, body string, trusted bo
 	if err := os.WriteFile(filepath.Join(src, "prog"), []byte("#!/bin/sh\n"+body), 0o755); err != nil {
 		t.Fatal(err)
 	}
-	path := filepath.Join(src, hooks.RoutineFile)
+	path := filepath.Join(src, engine.RoutineFile)
 	if err := os.WriteFile(path, []byte(desc), 0o600); err != nil {
 		t.Fatal(err)
 	}

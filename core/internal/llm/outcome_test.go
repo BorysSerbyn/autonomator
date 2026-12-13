@@ -136,7 +136,7 @@ func TestOutcomes(t *testing.T) {
 				}
 				return
 			}
-			var failed *RoutineFailedError
+			var failed *RunFailedError
 			if !errors.As(err, &failed) || !strings.Contains(err.Error(), tc.wantErr) {
 				t.Fatalf("err = %v, want a routine failure containing %q", err, tc.wantErr)
 			}

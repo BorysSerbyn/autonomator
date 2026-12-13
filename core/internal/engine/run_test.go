@@ -36,7 +36,7 @@ func TestTurningRedNotifiesOnce(t *testing.T) {
 	run(failingBackend{}, engine.RunOptions{})
 	n := redNotifications(t, a, 1)[0]
 	if last := enginetest.LastRun(a, "r"); n.Source != notifications.SourceSystem || n.Title != "r failed" ||
-		!strings.Contains(n.Body, "fell over") || n.Routine != "r" || last == nil || n.Run != last.ID {
+		!strings.Contains(n.Body, "fell over") || n.Hook != "r" || last == nil || n.Run != last.ID {
 		t.Fatalf("notification: %+v", n)
 	}
 	_ = runstatus.Record(a.Layout.RunStatus(), "r", runstatus.Run{StartedAt: time.Now(), Outcome: runstatus.OutcomeRunning}, time.Now())

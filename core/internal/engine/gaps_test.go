@@ -30,7 +30,7 @@ func tick(t testing.TB, a *App, j job, now time.Time) {
 	}
 }
 
-func entryOf(t *testing.T, a *App, name string) runstatus.Routine {
+func entryOf(t *testing.T, a *App, name string) runstatus.Entry {
 	t.Helper()
 	s, err := runstatus.Load(a.Layout.RunStatus())
 	if err != nil {
@@ -73,7 +73,7 @@ func TestGapsByEachRun(t *testing.T) {
 	if err != nil || len(got) != 1 {
 		t.Fatalf("dismiss: %+v %v", got, err)
 	}
-	page, err := a.RunsPage(history.Filter{Routine: "timesheet"}, "")
+	page, err := a.RunsPage(history.Filter{Hook: "timesheet"}, "")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -104,7 +104,7 @@ func TestGapsByEachRun(t *testing.T) {
 	if gaps, _ := a.Gaps(login, time.Now()); len(gaps) != 0 {
 		t.Fatalf("after dismissing all: %+v", gaps)
 	}
-	if runs, _ := history.List(a.Layout.History(), history.Filter{Routine: "login"}); len(runs) != 4 {
+	if runs, _ := history.List(a.Layout.History(), history.Filter{Hook: "login"}); len(runs) != 4 {
 		t.Fatalf("dismissing wrote runs: %+v", runs)
 	}
 }

@@ -277,7 +277,7 @@ func newRoutinesCheckCmd() *cobra.Command {
 		RunE: withApp(func(cmd *cobra.Command, a *engine.App, args []string) error {
 			var rows []engine.HookView
 			broken := func(name, why string) {
-				rows = append(rows, engine.HookView{Routine: runstatus.Routine{Name: name, Problems: []runstatus.Problem{{Text: why}}}})
+				rows = append(rows, engine.HookView{Entry: runstatus.Entry{Name: name, Problems: []runstatus.Problem{{Text: why}}}})
 			}
 			status, _ := a.RunStatus()
 			if len(args) == 1 {

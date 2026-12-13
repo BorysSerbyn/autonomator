@@ -16,7 +16,7 @@ func TestRemoteNotifications(t *testing.T) {
 	here, there, _ := remoteCore(t)
 	cfg := here.Layout.Config()
 	now := time.Now()
-	look := addNotification(t, there, notifications.Notification{Source: notifications.SourceRun, Title: "look", Body: "now", Acknowledge: true, Routine: "backup", Run: "r1"}, now.Add(-3*time.Minute))
+	look := addNotification(t, there, notifications.Notification{Source: notifications.SourceRun, Title: "look", Body: "now", Acknowledge: true, Hook: "backup", Run: "r1"}, now.Add(-3*time.Minute))
 	app := addNotification(t, there, notifications.Notification{Source: notifications.SourceSystem, Title: "updated"}, now.Add(-time.Minute))
 	mine := addNotification(t, here, notifications.Notification{Source: notifications.SourceSystem, Title: "mine"}, now.Add(-90*time.Second))
 	f, _ := notifications.Load(there.Layout.Notifications())
@@ -32,7 +32,7 @@ func TestRemoteNotifications(t *testing.T) {
 	if got := strings.Join(names(list, func(n notifications.ListedNotification) string { return n.ID }), " "); got != q(look)+" "+q(app)+" "+mine {
 		t.Fatalf("one order across all: %s", got)
 	}
-	if l := list[0]; l.Remote != "homelab" || l.Routine != "homelab:backup" || l.Run != "homelab:r1" || !l.Waiting {
+	if l := list[0]; l.Remote != "homelab" || l.Hook != "homelab:backup" || l.Run != "homelab:r1" || !l.Waiting {
 		t.Fatalf("%+v", l)
 	}
 	cliFails(t, cfg, "needs --remote", "notifications", "list", "--before", q(look))

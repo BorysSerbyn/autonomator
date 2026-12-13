@@ -45,7 +45,7 @@ Look back {{lookback}} in {{channel}}.`)
 }
 
 func TestList(t *testing.T) {
-	list, err := List(fixture(t), routineForm{})
+	list, _, err := List(fixture(t), routineForm{})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -89,11 +89,13 @@ func TestFind(t *testing.T) {
 	}
 }
 
-func TestBrokenTemplateIsAnError(t *testing.T) {
+func TestABrokenTemplateIsSkippedAndSaid(t *testing.T) {
 	dir := t.TempDir()
 	write(t, filepath.Join(dir, "x", "bad.prompt"), "---\nautonomator.nope: 1\n---\nhi")
-	if _, err := List(dir, routineForm{}); err == nil {
-		t.Fatal("a template that doesn't load must be an error")
+	write(t, filepath.Join(dir, "x", "good.prompt"), "---\ndescription: fine\n---\nhi")
+	list, skipped, err := List(dir, routineForm{})
+	if err != nil || len(list) != 1 || list[0].Name != "good" || len(skipped) != 1 || !strings.Contains(skipped[0].Error(), "bad.prompt") {
+		t.Fatalf("listed %+v, skipped %v: %v", list, skipped, err)
 	}
 }
 

@@ -98,7 +98,7 @@ func printStatus(w io.Writer, s *runstatus.Status) {
 	for _, r := range s.Reasons {
 		fmt.Fprintln(w, "-", r.Text)
 	}
-	for _, r := range s.Routines {
+	for _, r := range s.Entries {
 		if c := r.CatchingUp; c != nil {
 			fmt.Fprintf(w, "%s: catching up, %d done, %d failed, %d to go\n", r.Name, c.Done, c.Failed, c.Left)
 		}

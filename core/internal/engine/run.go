@@ -210,7 +210,7 @@ func (r *runRecord) ended(ctx context.Context, started time.Time, res *RunResult
 }
 
 func forOccurrence(run runstatus.Run, o occurrence.Actual) runstatus.Run {
-	run.Routine, run.Origin, run.OccurrenceID, run.Occurrence = o.Hook(), o.Stored(), o.ID(), o.Key()
+	run.Hook, run.Origin, run.OccurrenceID, run.Occurrence = o.Hook(), o.Stored(), o.ID(), o.Key()
 	if at := o.At(); !at.IsZero() {
 		run.For = &at
 	}
@@ -235,10 +235,10 @@ func saveRun(a *App, occ occurrence.Actual, run runstatus.Run, res *RunResult, s
 func writeRun(a *App, run runstatus.Run, events []occurrence.Observed, res *RunResult, status bool) {
 	var err error
 	if run.ID == "" {
-		run.ID, err = history.Reserve(a.Layout.History(), run.Routine, run.StartedAt)
+		run.ID, err = history.Reserve(a.Layout.History(), run.Hook, run.StartedAt)
 	}
 	if status {
-		writeStatus(a, run.Routine, run)
+		writeStatus(a, run.Hook, run)
 	}
 	e := history.Entry{Run: run, Events: events}
 	if res != nil {

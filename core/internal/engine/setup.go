@@ -29,14 +29,9 @@ type SetupOutput struct {
 
 type SetupGroup struct {
 	Title       string `json:"title"`
+	Single      bool   `json:"single,omitempty" desc:"Single is true for a group shown as one prominent step (templates, the\nmodel backend, plan usage, Claude Code)."`
 	Progress    string `json:"progress" desc:"Progress says how many of its steps are done (\"2 of 3 done\")."`
 	steps, done int
-}
-
-var setupGroups = map[string]string{
-	StepTemplates: "Templates", StepBackend: "Model backend", StepUsage: "Model backend", StepMCP: "Model backend",
-	StepRoutine: "Routines", StepApp: "What they need", StepPermission: "What they need", StepSignIn: "What they need",
-	StepTurnOn: "Turn on", StepData: "Data",
 }
 
 func (a *App) SetupLeft() ([]string, error) {
@@ -105,14 +100,14 @@ func (a *App) Setup() (SetupOutput, error) {
 		g := setupGroups[st.Step]
 		steps[i].Group = g
 		if len(out.Groups) == 0 || out.Groups[len(out.Groups)-1].Title != g {
-			out.Groups = append(out.Groups, SetupGroup{Title: g})
+			out.Groups = append(out.Groups, SetupGroup{Title: g, Single: singleSetupGroups[st.Step]})
 		}
 		group := &out.Groups[len(out.Groups)-1]
 		group.steps++
 		if st.Done {
 			group.done++
 		}
-		group.Progress = fmt.Sprintf("%d of %d done", group.done, group.steps)
+		group.Progress = setupProgress(st.Step, group.done, group.steps)
 		if !st.Done && !st.Optional {
 			out.Remaining++
 		}

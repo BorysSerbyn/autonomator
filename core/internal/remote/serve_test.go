@@ -201,7 +201,7 @@ func TestASession(t *testing.T) {
 }
 
 func TestAReadOnlySessionShowsNoSecrets(t *testing.T) {
-	e := history.Entry{Run: runstatus.Run{ID: "r/1", Routine: "r", Outcome: runstatus.OutcomeSuccess}, Inputs: map[string]any{"since": "secret input"}, Result: &llm.Result{Text: "Posted the report", Evidence: "secret evidence", Calls: []llm.Call{{Tool: "secret_call"}}}}
+	e := history.Entry{Run: runstatus.Run{ID: "r/1", Hook: "r", Outcome: runstatus.OutcomeSuccess}, Inputs: map[string]any{"since": "secret input"}, Result: &llm.Result{Text: "Posted the report", Evidence: "secret evidence", Calls: []llm.Call{{Tool: "secret_call"}}}}
 	st := runstatus.Status{SchemaVersion: runstatus.SchemaVersion, PendingAcknowledgements: 1, Waiting: []runstatus.Waiting{{ID: "n1", Title: "secret waiting"}}}
 	answers := map[string]Ran{
 		"runs show": {Stdout: []byte(mustJSON(t, e))},

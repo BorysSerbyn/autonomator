@@ -49,6 +49,10 @@
         "review": {
           "type": "boolean",
           "description": "Review is true when taking it trusts something not yet reviewed: show\nits review (the review action's output) first, and take it from there."
+        },
+        "help": {
+          "type": "string",
+          "description": "Help is its button's tooltip, when it has one."
         }
       },
       "additionalProperties": false,
@@ -730,6 +734,10 @@
         "name": {
           "type": "string"
         },
+        "fileTitle": {
+          "type": "string",
+          "description": "FileTitle heads its file's card (\"Stream file\")."
+        },
         "remote": {
           "type": "string"
         },
@@ -886,6 +894,7 @@
       "type": "object",
       "required": [
         "name",
+        "fileTitle",
         "enabled",
         "trusted"
       ],
@@ -1043,7 +1052,15 @@
     },
     "about": {
       "type": "string",
-      "description": "About says what trusting it lets it do, for its turn-on review."
+      "description": "About says, in its turn-on review, what it is and when it runs (\"Posts\nmy standup. Runs: At 09:20, Monday through Friday.\")."
+    },
+    "fileTitle": {
+      "type": "string",
+      "description": "FileTitle heads its file's card (\"Routine file\", \"Prompt file\",\n\"Program file\")."
+    },
+    "fireNote": {
+      "type": "string",
+      "description": "FireNote says, for a hook, what a dry run with a sample event needs."
     },
     "when": {
       "type": "string",
@@ -1209,6 +1226,7 @@
     "problemsTitle",
     "listText",
     "about",
+    "fileTitle",
     "when",
     "tools",
     "builtinTools",

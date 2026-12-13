@@ -18,7 +18,6 @@ import (
 	"github.com/BorysSerbyn/autonomator/core/internal/engine"
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/enginetest"
 	"github.com/BorysSerbyn/autonomator/core/internal/history"
-	"github.com/BorysSerbyn/autonomator/core/internal/hooks"
 	"github.com/BorysSerbyn/autonomator/core/internal/product"
 	"github.com/BorysSerbyn/autonomator/core/internal/remote"
 	"github.com/BorysSerbyn/autonomator/core/internal/runstatus"
@@ -34,7 +33,7 @@ func remoteCore(t *testing.T) (here, there *engine.App, slow string) {
 	enginetest.AddProgram(t, here, "mine", "executable: ./prog\nwrites: false\n", "true\n", true)
 	thereCfg := there.Layout.Config()
 	stream := routineFiles(t, streams.DescriptionFile, "description: My calendar\nexecutable: ./watch\nmode: poll\ninterval: 30s\n", "watch", "true\n")
-	program := routineFiles(t, hooks.DescriptionFile, "description: Opens Meet\nexecutable: ./act\nwrites: true\non: {stream: cal, type: meeting.started}\n", "act", "true\n")
+	program := routineFiles(t, "routine.yaml", "description: Opens Meet\nexecutable: ./act\nwrites: true\non: {stream: cal, type: meeting.started}\n", "act", "true\n")
 	for _, args := range [][]string{{"streams", "add", "cal", "--from", stream}, {"routines", "add", "open-meet", "--from", program}} {
 		mustCLI(t, thereCfg, args...)
 	}
@@ -88,7 +87,7 @@ func TestRemoteLists(t *testing.T) {
 		t.Fatalf("%+v", ws)
 	}
 	running := func(c *engine.RemoteCache) {
-		c.Status = &runstatus.Status{Routines: []runstatus.Routine{{Name: "backup", Running: true}}}
+		c.Status = &runstatus.Status{Entries: []runstatus.Entry{{Name: "backup", Running: true}}}
 	}
 	for state, want := range map[runstatus.RemoteState]bool{runstatus.RemoteConnected: true, runstatus.RemoteUnreachable: false} {
 		keepRows(t, here, there, state, running)
@@ -111,7 +110,7 @@ func TestRowActions(t *testing.T) {
 	enginetest.AddProgram(t, here, "raw", "executable: ./prog\nwrites: false\nsecrets:\n  - name: raw-token\n", "true\n", false)
 	enginetest.AddProgram(t, there, "raw", "executable: ./prog\nwrites: false\n", "true\n", false)
 	stream := routineFiles(t, streams.DescriptionFile, "executable: ./watch\nmode: poll\ninterval: 30s\n", "watch", "true\n")
-	program := routineFiles(t, hooks.DescriptionFile, "executable: ./act\nwrites: false\non: {stream: keys}\n", "act", "true\n")
+	program := routineFiles(t, "routine.yaml", "executable: ./act\nwrites: false\non: {stream: keys}\n", "act", "true\n")
 	cliJSON[Change](t, cfg, "streams", "add", "keys", "--from", stream)
 	cliJSON[Change](t, cfg, "routines", "add", "press", "--from", program)
 	names := func(as engine.Actions) string {
@@ -143,7 +142,7 @@ func TestRowActions(t *testing.T) {
 	status := func(readOnly bool) func(*engine.RemoteCache) {
 		return func(c *engine.RemoteCache) {
 			c.Hello = &remote.Hello{ReadOnly: readOnly}
-			c.Status = &runstatus.Status{Routines: []runstatus.Routine{{Name: "backup", Health: runstatus.HealthError, Summary: "backup failed"}}}
+			c.Status = &runstatus.Status{Entries: []runstatus.Entry{{Name: "backup", Health: runstatus.HealthError, Summary: "backup failed"}}}
 		}
 	}
 	keepRows(t, here, there, runstatus.RemoteConnected, status(false))

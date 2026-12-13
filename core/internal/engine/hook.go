@@ -62,7 +62,7 @@ func hookOf(r hooks.Hook, s *hookStore, set *prompts.Set) *Hook {
 		if set == nil {
 			set = &prompts.Set{Partials: map[string]string{}}
 		}
-		x.action = &llmRoutine{p: *r.Prompt, set: set, owner: s}
+		x.action = &promptAction{p: *r.Prompt, set: set, owner: s}
 	} else {
 		x.action = &program{p: *r.Program}
 	}
@@ -112,7 +112,7 @@ func (x *Hook) WriteWarning(writes []string) string { return x.trigger.writeWarn
 func (x *Hook) Try(a *App) string { return x.trigger.try(a, x.Name()) }
 
 type HookView struct {
-	runstatus.Routine
+	runstatus.Entry
 	Remote        string                `json:"remote,omitempty"`
 	RemoteState   runstatus.RemoteState `json:"remoteState,omitempty" jsonschema:"enum=connected,enum=unreachable,enum=incompatible"`
 	Called        string                `json:"called" desc:"Called is what its action is, in a word: prompt or program (for showing;\nwhat it can do is its actions)."`
@@ -123,7 +123,9 @@ type HookView struct {
 	ProblemsTitle string                `json:"problemsTitle" desc:"ProblemsTitle heads its problems (\"Can't schedule\" for a routine,\n\"Can't run\" for a hook)."`
 	ListText      string                `json:"listText" desc:"ListText is what its row in a list says under its name: its schedule\n(\"No schedule\" without one), or its events."`
 	BatchText     string                `json:"batchText,omitempty" desc:"BatchText says, for a prompt on events, how its runs take events (\"One\nrun per event.\")."`
-	About         string                `json:"about" desc:"About says what trusting it lets it do, for its turn-on review."`
+	About         string                `json:"about" desc:"About says, in its turn-on review, what it is and when it runs (\"Posts\nmy standup. Runs: At 09:20, Monday through Friday.\")."`
+	FileTitle     string                `json:"fileTitle" desc:"FileTitle heads its file's card (\"Routine file\", \"Prompt file\",\n\"Program file\")."`
+	FireNote      string                `json:"fireNote,omitempty" desc:"FireNote says, for a hook, what a dry run with a sample event needs."`
 	When          string                `json:"when" desc:"When says what sets it off, in words: its schedule (\"At 09:20, Monday\nthrough Friday\"), \"By hand\", or its events (\"When End key pressed (from\nkeys)\")."`
 	EachRunText   string                `json:"eachRunText,omitempty" desc:"EachRunText says EachRun in words."`
 	RateText      string                `json:"rateText,omitempty" desc:"RateText says Rate in words."`
@@ -165,7 +167,7 @@ func (x *Hook) View(a *App, status *runstatus.Status, now time.Time) HookView {
 
 func (x *Hook) view(a *App, rd Readiness, status *runstatus.Status, now time.Time) HookView {
 	st := x.trigger.standing(a, x, rd, now)
-	v := HookView{Routine: st.entry.After(status.Entry(x.Name()), true, true, now), Called: x.action.called(), Path: x.Path(),
+	v := HookView{Entry: st.entry.After(status.Entry(x.Name()), true, true, now), Called: x.action.called(), Path: x.Path(),
 		Description: x.Description(), Tools: []string{}, BuiltinTools: []string{}, Dependencies: a.dependencyRows(rd.all, rd.untrusted)}
 	v.Untrusted = rd.untrustedText()
 	v.Trusted = rd.trusted()
@@ -179,7 +181,6 @@ func (x *Hook) view(a *App, rd Readiness, status *runstatus.Status, now time.Tim
 	}
 	x.action.describe(a, &v)
 	x.trigger.describe(a, &v, rd, now)
-	x.worded(&v)
 	if v.Staleness != "" {
 		v.StalenessText = "Runs up to " + v.Staleness + " late"
 	}
@@ -188,6 +189,7 @@ func (x *Hook) view(a *App, rd Readiness, status *runstatus.Status, now time.Tim
 	}
 	v.WontRun = wontRun(v.Dependencies)
 	v.Actions = x.actions(v, rd, a.needsTurnOn(x, rd))
+	x.worded(&v)
 	return v
 }
 
@@ -199,8 +201,8 @@ func (x *Hook) CheckedView(ctx context.Context, a *App, status *runstatus.Status
 	return v
 }
 
-func (x *Hook) entry(rd Readiness) runstatus.Routine {
-	e := runstatus.Routine{Name: x.Name(), Section: x.store.Name(), Enabled: rd.broken || rd.Config.Enabled, TurnOn: rd.onlyTrust()}
+func (x *Hook) entry(rd Readiness) runstatus.Entry {
+	e := runstatus.Entry{Name: x.Name(), Section: x.store.Name(), Enabled: rd.broken || rd.Config.Enabled, TurnOn: rd.onlyTrust()}
 	for _, p := range rd.Problems {
 		e.Problems = append(e.Problems, x.problemOf(p))
 	}
@@ -392,7 +394,7 @@ func (a *App) writeHook(ctx context.Context, name, from string, raw []byte, repl
 		if p := a.NoModel(); p != nil {
 			return r, "", p.Err()
 		}
-		if warning, err = a.checkTools(ctx, &llmRoutine{p: *p, owner: StoreFor(parsed)}); err != nil {
+		if warning, err = a.checkTools(ctx, &promptAction{p: *p, owner: StoreFor(parsed)}); err != nil {
 			return r, warning, err
 		}
 	}

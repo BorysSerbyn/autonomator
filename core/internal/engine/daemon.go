@@ -86,7 +86,7 @@ func (a *App) Daemon(ctx context.Context) error {
 
 func (a *App) recordInterrupted(starting bool) {
 	marked, err := runstatus.MarkInterrupted(a.Layout.RunStatus(), time.Now(), func(name string, run runstatus.Run) bool {
-		return (starting || run.Outcome == runstatus.OutcomeRunning) && !filelock.Held(a.Layout.RoutineLock(name))
+		return (starting || run.Outcome == runstatus.OutcomeRunning) && !filelock.Held(a.Layout.HookLock(name))
 	})
 	if err != nil {
 		logf("run status: %v", err)
@@ -94,7 +94,7 @@ func (a *App) recordInterrupted(starting bool) {
 	for name, run := range marked {
 		logf("%s: %s", name, run.Reason)
 		run.Origin = cmp.Or(run.Origin, occurrence.StoredClock)
-		run.Routine, run.Occurrence = name, occurrence.Key(time.Time{})
+		run.Hook, run.Occurrence = name, occurrence.Key(time.Time{})
 		if run.For != nil {
 			run.Occurrence = occurrence.Key(*run.For)
 		}
@@ -232,7 +232,7 @@ func (a *App) plan(checked gapChecks, now time.Time) (*pass, error) {
 		return nil, err
 	}
 	for _, b := range broken {
-		p.setups[b.Name] = runstatus.Setup{Routine: runstatus.Routine{Enabled: true, Problems: []runstatus.Problem{{Text: b.Err.Error()}}}}
+		p.setups[b.Name] = runstatus.Setup{Entry: runstatus.Entry{Enabled: true, Problems: []runstatus.Problem{{Text: b.Err.Error()}}}}
 	}
 	for _, x := range all {
 		rd := a.Assess(x)
@@ -245,7 +245,7 @@ func (a *App) plan(checked gapChecks, now time.Time) (*pass, error) {
 func (p *pass) add(a *App, x *Hook, rd Readiness) {
 	st := x.trigger.standing(a, x, rd, p.now)
 	name, c := x.Name(), rd.Config
-	p.setups[name] = runstatus.Setup{Routine: st.entry}
+	p.setups[name] = runstatus.Setup{Entry: st.entry}
 	if !st.onClock {
 		return
 	}

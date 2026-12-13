@@ -76,32 +76,32 @@ func Reserve(dir, routine string, started time.Time) (string, error) {
 
 func Save(dir string, e Entry) error {
 	if e.ID == "" {
-		id, err := Reserve(dir, e.Routine, e.StartedAt)
+		id, err := Reserve(dir, e.Hook, e.StartedAt)
 		if err != nil {
 			return err
 		}
 		e.ID = id
 	}
 	routine, started, ok := strings.Cut(e.ID, "/")
-	if !ok || routine != e.Routine || !plainName(started) {
-		return fmt.Errorf("run id %q isn't a run of %s", e.ID, e.Routine)
+	if !ok || routine != e.Hook || !plainName(started) {
+		return fmt.Errorf("run id %q isn't a run of %s", e.ID, e.Hook)
 	}
 	return atomicfile.WriteJSON(filepath.Join(dir, routine, started+".json"), e)
 }
 
 type Filter struct {
-	Routine string
+	Hook string
 	Since   time.Time
 	Limit   int
 }
 
 func List(dir string, f Filter) ([]Summary, error) {
 	pattern := filepath.Join(dir, "*", "*.json")
-	if f.Routine != "" {
-		if !plainName(f.Routine) {
-			return nil, fmt.Errorf("no routine is named %q", f.Routine)
+	if f.Hook != "" {
+		if !plainName(f.Hook) {
+			return nil, fmt.Errorf("no routine is named %q", f.Hook)
 		}
-		pattern = filepath.Join(dir, f.Routine, "*.json")
+		pattern = filepath.Join(dir, f.Hook, "*.json")
 	}
 	paths, err := filepath.Glob(pattern)
 	if err != nil {
@@ -153,8 +153,8 @@ func ListPage(dir string, f Filter, before string) (RunsPage, error) {
 	if before != "" {
 		i := slices.IndexFunc(all, func(s Summary) bool { return s.ID == before })
 		if i < 0 {
-			if routine, _, _ := strings.Cut(before, "/"); f.Routine != "" && routine != f.Routine {
-				return RunsPage{}, fmt.Errorf("%s is a run of %s, not of %s", before, routine, f.Routine)
+			if routine, _, _ := strings.Cut(before, "/"); f.Hook != "" && routine != f.Hook {
+				return RunsPage{}, fmt.Errorf("%s is a run of %s, not of %s", before, routine, f.Hook)
 			}
 			return RunsPage{}, fmt.Errorf("%w: %s", ErrNotFound, before)
 		}
@@ -446,14 +446,14 @@ func SetBackfilled(path string, at []time.Time) error {
 
 func (e *Entry) Qualify(of func(*string)) {
 	of(&e.ID)
-	of(&e.Routine)
+	of(&e.Hook)
 	e.Folder = ""
 }
 
 func (p *RunsPage) Qualify(of func(*string)) {
 	for i := range p.Runs {
 		of(&p.Runs[i].ID)
-		of(&p.Runs[i].Routine)
+		of(&p.Runs[i].Hook)
 		p.Runs[i].Folder = ""
 	}
 	of(&p.Next)

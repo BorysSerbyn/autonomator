@@ -170,7 +170,7 @@ func notificationTargets(a *App, _ secrets.Store) error {
 				delete(m, "hook")
 				t := runstatus.Target{}
 				t.URL, _ = m["url"].(string)
-				t.Routine, _ = m["routine"].(string)
+				t.Hook, _ = m["routine"].(string)
 				t.Run, _ = m["run"].(string)
 				t.Stream, _ = m["stream"].(string)
 				t.Gaps, _ = m["gaps"].(bool)

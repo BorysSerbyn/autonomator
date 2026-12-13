@@ -16,7 +16,6 @@ import (
 	"github.com/BorysSerbyn/autonomator/core/internal/engine"
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/enginetest"
 	"github.com/BorysSerbyn/autonomator/core/internal/history"
-	"github.com/BorysSerbyn/autonomator/core/internal/hooks"
 	"github.com/BorysSerbyn/autonomator/core/internal/notifications"
 	"github.com/BorysSerbyn/autonomator/core/internal/occurrence"
 	"github.com/BorysSerbyn/autonomator/core/internal/runstatus"
@@ -33,7 +32,7 @@ func run(t *testing.T, a *engine.App, name string, o engine.RunOptions) (*engine
 
 func latest(t *testing.T, a *engine.App, name string) *history.Entry {
 	t.Helper()
-	runs, err := history.List(a.Layout.History(), history.Filter{Routine: name, Limit: 1})
+	runs, err := history.List(a.Layout.History(), history.Filter{Hook: name, Limit: 1})
 	if err != nil || len(runs) == 0 {
 		t.Fatalf("no runs of %s: %v", name, err)
 	}
@@ -111,10 +110,10 @@ func TestProgramTrust(t *testing.T) {
 		t.Fatal("a changed executable ran")
 	}
 	enginetest.AddProgram(t, a, "other", "executable: ./prog\nwrites: false\n", "true\n", true)
-	src := filepath.Join(t.TempDir(), hooks.DescriptionFile)
+	src := filepath.Join(t.TempDir(), "routine.yaml")
 	_ = os.WriteFile(filepath.Join(filepath.Dir(src), "prog"), []byte("#!/bin/sh\ntrue\n"), 0o755)
 	_ = os.WriteFile(src, []byte("executable: ./prog\nwrites: true\n"), 0o600)
-	if _, err := hooks.In(a.Layout.Routines()).Add("other", src, true); err != nil {
+	if _, err := engine.Routines.Files(a.Layout).Add("other", src, true); err != nil {
 		t.Fatal(err)
 	}
 	y, _ := a.Runnable("other")
@@ -173,7 +172,7 @@ func TestAProgramsRun(t *testing.T) {
 	}
 	f, _ := notifications.Load(a.Layout.Notifications())
 	if first := f.Notifications[0]; len(f.Notifications) != 20 || first.Source != notifications.SourceRun || first.URL != "https://github.com/acme/app/pull/7" ||
-		first.Routine != "backup" || first.Run == "" || !f.Notifications[1].Waiting() {
+		first.Hook != "backup" || first.Run == "" || !f.Notifications[1].Waiting() {
 		t.Fatalf("%+v", f.Notifications[:2])
 	}
 	if e := latest(t, a, "backup"); e.Program == nil || e.Program.Summary != "Copied 3 files" || e.Program.Checksum == "" || len(e.Program.NotifyProblems) != 4 {

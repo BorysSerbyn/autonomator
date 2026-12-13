@@ -11,7 +11,6 @@ import (
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/clock"
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/dispatch"
 	"github.com/BorysSerbyn/autonomator/core/internal/filelock"
-	"github.com/BorysSerbyn/autonomator/core/internal/hooks"
 	"github.com/BorysSerbyn/autonomator/core/internal/occurrence"
 	"github.com/BorysSerbyn/autonomator/core/internal/runstatus"
 	"github.com/BorysSerbyn/autonomator/core/internal/secrets"
@@ -29,7 +28,7 @@ func TestWhatTheSchedulerSees(t *testing.T) {
 		"nofolder": "autonomator.schedule: \"20 9 * * 1-5\"\nautonomator.folder: " + filepath.Join(dir, "gone") + "\n",
 		"manual":   "autonomator.effort: low\n",
 	} {
-		writeFile(t, filepath.Join(rd, name, hooks.PromptFile), "---\n"+front+"---\nhi")
+		writeFile(t, filepath.Join(rd, "prompts", name+".prompt"), "---\n"+front+"---\nhi")
 	}
 	a, err := Load(cfg, nil, secrets.NewMemory())
 	if err != nil {
@@ -116,7 +115,7 @@ func TestARunHoldingItsLockIsntInterrupted(t *testing.T) {
 	if err := runstatus.Record(a.Layout.RunStatus(), "backup", runstatus.Run{StartedAt: time.Now(), Outcome: runstatus.OutcomeRunning}, time.Now()); err != nil {
 		t.Fatal(err)
 	}
-	lock, err := filelock.Take(a.Layout.RoutineLock("backup"), false)
+	lock, err := filelock.Take(a.Layout.HookLock("backup"), false)
 	if err != nil {
 		t.Fatal(err)
 	}

@@ -187,6 +187,7 @@ func (s Stream) view(a *App, users dependents) StreamView {
 	}
 	v.stand()
 	v.Actions.toggle(Streams.Name(), s.name, !v.Trusted, v.Enabled, v.Trusted)
+	streamWords(&v)
 	if v.Program != nil && len(v.Program.Secrets) > 0 {
 		v.Actions.add("sign-in", "auth", "login", s.name)
 	}

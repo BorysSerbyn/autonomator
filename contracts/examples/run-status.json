@@ -14,7 +14,8 @@
         "finishedAt": "2026-11-17T08:01:12Z",
         "outcome": "success",
         "health": "ok"
-      }
+      },
+      "section": "routines"
     },
     {
       "name": "standup",
@@ -24,7 +25,8 @@
         "outcome": "needs-reauth",
         "reason": "tracker: token expired",
         "health": "error"
-      }
+      },
+      "section": "routines"
     }
   ],
   "reasons": [

@@ -12,7 +12,6 @@ import (
 	"github.com/BorysSerbyn/autonomator/core/internal/apps"
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/installs"
 	"github.com/BorysSerbyn/autonomator/core/internal/history"
-	"github.com/BorysSerbyn/autonomator/core/internal/hooks"
 	"github.com/BorysSerbyn/autonomator/core/internal/notifications"
 	"github.com/BorysSerbyn/autonomator/core/internal/occurrence"
 	"github.com/BorysSerbyn/autonomator/core/internal/programs"
@@ -47,8 +46,8 @@ func TestPromptsFromEarlierVersionsSpeakTheCurrentKeys(t *testing.T) {
 		t.Fatal(err)
 	}
 	a = a.asIfEarlier(t).asIfEarlier(t)
-	routine = filepath.Join(a.Layout.Routines(), "standup", hooks.PromptFile)
-	hook = filepath.Join(a.Layout.Routines(), "triage", hooks.PromptFile)
+	routine = filepath.Join(a.Layout.Routines(), "standup", "routine.prompt")
+	hook = filepath.Join(a.Layout.Routines(), "triage", "routine.prompt")
 	for p, want := range map[string]string{routine: want, hook: want + "From {{event.stream}}.\n"} {
 		if got, _ := os.ReadFile(p); string(got) != want {
 			t.Errorf("%s:\n%s", p, got)
@@ -139,7 +138,7 @@ func TestHooksJoinTheRoutinesInRunStatus(t *testing.T) {
 		t.Fatal(err)
 	}
 	if e := s.Entry("open-meet"); e.Stream != "cal" || e.LastRun == nil || e.LastRun.ID != "r1" || s.Entry("standup").Name == "" {
-		t.Errorf("run status: %+v", s.Routines)
+		t.Errorf("run status: %+v", s.Entries)
 	}
 	if b, _ := os.ReadFile(a.Layout.Red()); !strings.Contains(string(b), `"routine:open-meet"`) || strings.Contains(string(b), "hook:") {
 		t.Errorf("red: %s", b)

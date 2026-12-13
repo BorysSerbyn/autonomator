@@ -390,7 +390,7 @@ func settingsSchema() ([]byte, error) {
 	patterns := map[string]any{}
 	for _, part := range []struct {
 		when   string
-		fields []settings.RoutineField
+		fields []settings.Field
 	}{{"", settings.EnabledFields}, {"schedule", settings.ScheduleFields}, {"events", settings.EventFields}, {"", settings.RunFields}, {"prompt", settings.PromptFields}} {
 		for _, f := range part.fields {
 			key := `^routines\.[a-z0-9][a-z0-9-]*\.` + f.Name + `$`

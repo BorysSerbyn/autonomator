@@ -292,14 +292,14 @@ func routineFieldsTable() GuideTable {
 	return t
 }
 
-func fieldType(f settings.RoutineField) string {
+func fieldType(f settings.Field) string {
 	if len(f.Enum) > 0 {
 		return string(f.Type) + ": " + strings.Join(f.Enum, ", ")
 	}
 	return string(f.Type)
 }
 
-func fieldDefault(f settings.RoutineField) string {
+func fieldDefault(f settings.Field) string {
 	switch v := f.Default.(type) {
 	case nil:
 		return "none"
@@ -318,7 +318,7 @@ func fieldsTable(id string, fields []programs.Field) GuideTable {
 	return t
 }
 
-func settingsTable(id string, fields []settings.RoutineField) GuideTable {
+func settingsTable(id string, fields []settings.Field) GuideTable {
 	t := GuideTable{ID: id, Columns: []string{"Key", "Type", "Default", "Meaning"}}
 	for _, f := range fields {
 		t.Rows = append(t.Rows, []string{f.Name, fieldType(f), fieldDefault(f), f.Description})

@@ -15,7 +15,6 @@ import (
 
 	"github.com/BorysSerbyn/autonomator/core/internal/apps"
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/problem"
-	"github.com/BorysSerbyn/autonomator/core/internal/hooks"
 	"github.com/BorysSerbyn/autonomator/core/internal/product"
 	"github.com/BorysSerbyn/autonomator/core/internal/runstatus"
 	"github.com/BorysSerbyn/autonomator/core/internal/settings"
@@ -142,11 +141,11 @@ func TestTheSchedulerKeepsAppsOpen(t *testing.T) {
 	_ = os.Remove(log)
 	src := t.TempDir()
 	writeExe(t, src, "prog", "true\n")
-	desc := filepath.Join(src, hooks.DescriptionFile)
+	desc := filepath.Join(src, "routine.yaml")
 	if err := os.WriteFile(desc, []byte("executable: ./prog\nwrites: false\nneeds: [bridge-app]\n"), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := hooks.In(a.Layout.Routines()).Add("backup", desc, false); err != nil {
+	if _, err := storeAdd(a, "backup", desc, false); err != nil {
 		t.Fatal(err)
 	}
 	backup, _ := a.Runnable("backup")
@@ -236,7 +235,7 @@ func TestTrustingAProgramTrustsTheAppItNeeds(t *testing.T) {
 	addApp(t, a, "cal-app", "exit 1\n", "true\n", false)
 	src := t.TempDir()
 	writeExe(t, src, "prog", "true\n")
-	desc := filepath.Join(src, hooks.DescriptionFile)
+	desc := filepath.Join(src, "routine.yaml")
 	if err := os.WriteFile(desc, []byte("executable: ./prog\nwrites: false\nneeds: [cal-app]\n"), 0o600); err != nil {
 		t.Fatal(err)
 	}

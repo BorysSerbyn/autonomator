@@ -67,7 +67,7 @@ type Host interface {
 	Config(v any) error
 	Secret(name string) (string, error)
 	DataDir() (string, error)
-	RoutineConfig(v any) error
+	HookConfig(v any) error
 	Run() Run
 	Notify(n Notice) (id string, err error)
 }
@@ -80,7 +80,7 @@ type Notice struct {
 }
 
 type Run struct {
-	Routine string
+	Hook string
 	ID      string
 	Folder  string
 }

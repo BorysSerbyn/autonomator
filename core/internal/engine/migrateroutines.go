@@ -8,7 +8,6 @@ import (
 	"strings"
 
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/installs"
-	"github.com/BorysSerbyn/autonomator/core/internal/hooks"
 	"github.com/BorysSerbyn/autonomator/core/internal/prompts"
 	"github.com/BorysSerbyn/autonomator/core/internal/secrets"
 	"github.com/BorysSerbyn/autonomator/core/internal/templates"
@@ -41,7 +40,7 @@ func (l Layout) formerHooks() []formerHook {
 	for _, dir := range folders(l.in(formerPrograms)) {
 		name := filepath.Base(dir)
 		out = append(out, formerHook{name: name, from: dir, to: filepath.Join(routines.Programs(), name),
-			rename: [2]string{formerProgramFile, hooks.RoutineFile}})
+			rename: [2]string{formerProgramFile, RoutineFile}})
 	}
 	for _, dir := range folders(l.in(formerHooks)) {
 		name, moving := strings.CutPrefix(filepath.Base(dir), movingHook)
@@ -50,7 +49,7 @@ func (l Layout) formerHooks() []formerHook {
 		}
 		switch {
 		case exists(filepath.Join(dir, formerHookFile)):
-			out = append(out, formerHook{name: name, from: dir, to: filepath.Join(hooksDir.Programs(), name), rename: [2]string{formerHookFile, hooks.HookFile}})
+			out = append(out, formerHook{name: name, from: dir, to: filepath.Join(hooksDir.Programs(), name), rename: [2]string{formerHookFile, HookFile}})
 		case exists(filepath.Join(dir, formerHookPrompt)):
 			out = append(out, formerHook{name: name, from: filepath.Join(dir, formerHookPrompt), to: filepath.Join(hooksDir.Prompts(), name+prompts.Ext)})
 		}

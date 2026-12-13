@@ -52,7 +52,7 @@ func newMemoryListCmd() *cobra.Command {
 			tw := tabwriter.NewWriter(cmd.OutOrStdout(), 0, 0, 2, ' ', 0)
 			fmt.Fprintln(tw, "ID\tFOR\tMEMORY")
 			for _, m := range all {
-				fmt.Fprintf(tw, "%s\t%s\t%s\n", m.ID, memory.ScopeName(m.Routine), m.Text)
+				fmt.Fprintf(tw, "%s\t%s\t%s\n", m.ID, memory.ScopeName(m.Hook), m.Text)
 			}
 			return tw.Flush()
 		}),
@@ -74,7 +74,7 @@ func newMemoryAddCmd() *cobra.Command {
 			if err != nil {
 				return err
 			}
-			return emit(cmd, m, fmt.Sprintf("Remembered for %s (%s).", memory.ScopeName(m.Routine), m.ID))
+			return emit(cmd, m, fmt.Sprintf("Remembered for %s (%s).", memory.ScopeName(m.Hook), m.ID))
 		}),
 	}
 	routineFlag(cmd, &routine, "add to")
@@ -162,7 +162,7 @@ func newMemoryCompactCmd() *cobra.Command {
 
 func describeCompact(cmd *cobra.Command, out engine.CompactOutput) {
 	w := cmd.OutOrStdout()
-	fmt.Fprintf(w, "Compacting memories for %s: %d → %d\n", memory.ScopeName(out.Routine), len(out.Before), len(out.After))
+	fmt.Fprintf(w, "Compacting memories for %s: %d → %d\n", memory.ScopeName(out.Hook), len(out.Before), len(out.After))
 	for _, b := range out.Before {
 		if !slices.Contains(out.After, b) {
 			fmt.Fprintf(w, "  - %s\n", b)

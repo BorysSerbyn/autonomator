@@ -114,7 +114,7 @@ type Status struct {
 	Busy                    bool       `json:"busy" desc:"Busy is true while a routine is running, here or on a\nconnected remote (not counting runs stuck past MaxRunDuration);\nfrontends show activity from it."`
 	Summary                 string     `json:"summary,omitempty" desc:"Summary is the state in a few words (\"All good\", \"No routines\nenabled\"), for frontends to show when there are no reasons."`
 	Problem                 string     `json:"problem,omitempty" desc:"Problem says why the scheduler can't work right now (e.g. the config\nfile doesn't load); set and cleared by the scheduler on every check."`
-	Routines                []Routine  `json:"routines" desc:"Routines are everything that runs, by name: each with its last run,\nits health and summary; one that listens to a stream has Stream."`
+	Entries                []Entry  `json:"routines" desc:"Routines are everything that runs, by name: each with its last run,\nits health and summary; one that listens to a stream has Stream."`
 	Reasons                 []Reason   `json:"reasons,omitempty" desc:"Reasons say why health is error or attention, in words, for frontends\nto show as they are; empty when it's neither. They come from the same\nrules as health: with error, those needing attention are among them."`
 	Remotes                 []Remote   `json:"remotes,omitempty"`
 }
@@ -167,7 +167,7 @@ func (r Remote) Down(now time.Time) (text, fix string) {
 type Target struct {
 	Action  string `json:"action" jsonschema:"enum=open-url,enum=show-run,enum=show-stream,enum=show-updates,enum=show-setup,enum=show-notifications,enum=show-remotes,enum=show-app" desc:"Action is what choosing it shows, worked out by the core: open-url\n(open URL with the system's default handler), show-run (Routine's\nwindow, on Run if there's one, on its gaps with Gaps), show-stream\n(Stream's window), show-updates (the app's updates), show-setup\n(setup), show-notifications (the notifications waiting for me to\nacknowledge them), show-remotes (Remote, among the remotes) or show-app\n(the app). Frontends map it one to one."`
 	URL     string `json:"url,omitempty" desc:"URL, for open-url: an http or https link."`
-	Routine string "json:\"routine,omitempty\" desc:\"Routine and Run (a history ID, as `runs show` takes it) are what it's about.\""
+	Hook string "json:\"routine,omitempty\" desc:\"Routine and Run (a history ID, as `runs show` takes it) are what it's about.\""
 	Section string `json:"section,omitempty" jsonschema:"enum=routines,enum=hooks" desc:"Section is where Routine is shown: among the routines or the hooks."`
 	Run     string `json:"run,omitempty"`
 	Gaps    bool   `json:"gaps,omitempty" desc:"Gaps is true, with show-run, when it's about its gaps: show its window\non them."`
@@ -179,7 +179,7 @@ func (t Target) Aimed(otherwise string) Target {
 	switch {
 	case t.URL != "":
 		t.Action = "open-url"
-	case t.Routine != "" || t.Run != "":
+	case t.Hook != "" || t.Run != "":
 		t.Action = "show-run"
 	case t.Stream != "":
 		t.Action = "show-stream"
@@ -209,7 +209,7 @@ type Waiting struct {
 	Title string `json:"title"`
 }
 
-type Routine struct {
+type Entry struct {
 	Name          string      `json:"name"`
 	Section       string      `json:"section" jsonschema:"enum=routines,enum=hooks" desc:"Section is where it's shown: routines (on a schedule, or by hand) or\nhooks (on a stream's events)."`
 	Enabled       bool        `json:"enabled"`
@@ -228,7 +228,7 @@ type Routine struct {
 	Running       bool        `json:"running,omitempty" desc:"Running is true while a run of it is going (not stuck): frontends\npulse its dot."`
 }
 
-func (r Routine) After(was Routine, keepGaps, catchingUp bool, now time.Time) Routine {
+func (r Entry) After(was Entry, keepGaps, catchingUp bool, now time.Time) Entry {
 	r.LastRun, r.HealthResetAt, r.CatchingUp = was.LastRun, was.HealthResetAt, nil
 	if c := was.CatchingUp; c != nil && (catchingUp || c.StartedAt.After(now)) {
 		r.CatchingUp = c
@@ -240,7 +240,7 @@ func (r Routine) After(was Routine, keepGaps, catchingUp bool, now time.Time) Ro
 	return r
 }
 
-func (r *Routine) settle(now time.Time) {
+func (r *Entry) settle(now time.Time) {
 	if r.LastRun != nil {
 		r.LastRun.Health = r.LastRun.Outcome.Health()
 	}
@@ -254,7 +254,7 @@ func (r *Routine) settle(now time.Time) {
 
 type Run struct {
 	ID           string     "json:\"id,omitempty\" desc:\"ID is the run's history ID, \\\"<routine>/<started>\\\" (as `runs show` takes it),\\ne.g. \\\"standup/2026-11-19T092022\\\".\""
-	Routine      string     `json:"routine,omitempty"`
+	Hook      string     `json:"routine,omitempty"`
 	Origin       string     `json:"origin,omitempty" desc:"Origin is what started the run: \"schedule\", \"manual\", \"backfill\" (a\ncatch-up of one on a schedule, as of its occurrence's time) or\n\"event\" (one on events)."`
 	OccurrenceID string     `json:"occurrenceId,omitempty" desc:"OccurrenceID identifies the occurrence, e.g. \"schedule:2026-11-19T09:20:00\"."`
 	For          *time.Time `json:"for,omitempty" desc:"For is the time the run is for: the time on its schedule, the occurrence a\ncatch-up ran, or the start of a manual run. Its inputs (today, since) follow it."`
@@ -276,13 +276,13 @@ func (s *Status) LastRun(routine string) *Run {
 	return s.Entry(routine).LastRun
 }
 
-func (s *Status) Entry(name string) Routine {
+func (s *Status) Entry(name string) Entry {
 	if s != nil {
-		for _, r := range s.Routines {
+		for _, r := range s.Entries {
 			if r.Name == name {
 				return r
 			}
 		}
 	}
-	return Routine{}
+	return Entry{}
 }

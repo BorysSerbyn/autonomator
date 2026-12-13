@@ -11,7 +11,6 @@ import (
 	"time"
 
 	"github.com/BorysSerbyn/autonomator/core/internal/history"
-	"github.com/BorysSerbyn/autonomator/core/internal/hooks"
 	"github.com/BorysSerbyn/autonomator/core/internal/occurrence"
 	"github.com/BorysSerbyn/autonomator/core/internal/prompts"
 	"github.com/BorysSerbyn/autonomator/core/internal/runstatus"
@@ -51,7 +50,7 @@ func planFixture(t *testing.T) (a *App, now time.Time) {
 	record(occurrence.At("daily", occurrence.OnEvent, at(16, 9)), runstatus.OutcomeSuccess)
 
 	addStream(t, a, "cal", "executable: ./watch\nmode: poll\ninterval: 5m\n", "true\n")
-	addOnEvents(t, a, "on-cal", hooks.DescriptionFile, "executable: ./act\nwrites: false\non: {stream: cal}\neach-run: stands-alone\n", "true\n")
+	addOnEvents(t, a, "on-cal", "routine.yaml", "executable: ./act\nwrites: false\non: {stream: cal}\neach-run: stands-alone\n", "true\n")
 	turnOn(t, a, "on-cal", "", at(17, 0))
 	for i, o := range []runstatus.Outcome{runstatus.OutcomeMissed, runstatus.OutcomeFailed, runstatus.OutcomeSuccess, runstatus.OutcomeMissed} {
 		ev := occurrence.Observed{ID: fmt.Sprintf("e%d", i), Type: "meeting", Stream: "cal", At: at(17, 10+i)}
@@ -129,7 +128,7 @@ func TestRecordsFromBeforeOriginsStillMatch(t *testing.T) {
 	for _, h := range []int{10, 12} {
 		recordMissed(a, x, occurrence.At("sheet", occurrence.OnEvent, at(h)), droppedRun("not run"))
 	}
-	if runs, err := history.List(a.Layout.History(), history.Filter{Routine: "sheet"}); err != nil || len(runs) != 3 {
+	if runs, err := history.List(a.Layout.History(), history.Filter{Hook: "sheet"}); err != nil || len(runs) != 3 {
 		t.Fatalf("recorded again: %+v %v", runs, err)
 	}
 	gaps := fmt.Sprintf("%s/schedule/missed %s/schedule/failed %s/schedule/missed",

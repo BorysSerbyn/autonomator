@@ -11,7 +11,6 @@ import (
 	"time"
 
 	"github.com/BorysSerbyn/autonomator/core/internal/history"
-	"github.com/BorysSerbyn/autonomator/core/internal/hooks"
 	"github.com/BorysSerbyn/autonomator/core/internal/notifications"
 	"github.com/BorysSerbyn/autonomator/core/internal/occurrence"
 	"github.com/BorysSerbyn/autonomator/core/internal/runstatus"
@@ -48,7 +47,7 @@ func notificationsOf(t *testing.T, a *App) []notifications.Notification {
 
 func TestCatchUpOnEventsReplaysAndStaysGreen(t *testing.T) {
 	a := testApp(t)
-	addOnEvents(t, a, "notes", hooks.DescriptionFile, recordingHook+"each-run: stands-alone\n",
+	addOnEvents(t, a, "notes", "routine.yaml", recordingHook+"each-run: stands-alone\n",
 		"read ev; echo \"$ev\" >> got.jsonl; case \"$ev\" in *m2*) exit 1;; esac\n")
 	x, err := a.Runnable("notes")
 	if err != nil {
@@ -216,7 +215,7 @@ func TestCatchUpTakesThe20Oldest(t *testing.T) {
 		t.Fatalf("result: %+v", res)
 	}
 	ns := notificationsOf(t, a)
-	if n := ns[len(ns)-1]; len(ns) != 2 || !n.Gaps || n.Routine != "timesheet" || n.Source != notifications.SourceSystem || n.Title != "timesheet: Caught up 14 of 20; 6 failed" {
+	if n := ns[len(ns)-1]; len(ns) != 2 || !n.Gaps || n.Hook != "timesheet" || n.Source != notifications.SourceSystem || n.Title != "timesheet: Caught up 14 of 20; 6 failed" {
 		t.Fatalf("notifications: %+v", ns)
 	}
 	if e := entryOf(t, a, "timesheet"); e.CatchingUp != nil || a.CatchingUp("timesheet") {

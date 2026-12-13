@@ -28,6 +28,9 @@ components:
         confirm:
           $ref: '#/components/schemas/Confirm'
           description: Confirm, when set, is what to ask before taking it.
+        help:
+          description: Help is its button's tooltip, when it has one.
+          type: string
         label:
           description: Label is what a button or menu item for it says.
           type: string
@@ -657,7 +660,9 @@ components:
       description: 'RoutineView is a routine: its file, what sets it off, its settings, trust, what it depends on, and how it last went; a trust review adds what trusting it approves.'
       properties:
         about:
-          description: About says what trusting it lets it do, for its turn-on review.
+          description: |-
+            About says, in its turn-on review, what it is and when it runs ("Posts
+            my standup. Runs: At 09:20, Monday through Friday.").
           type: string
         actions:
           $ref: '#/components/schemas/Actions'
@@ -748,6 +753,14 @@ components:
           type: string
         enabled:
           type: boolean
+        fileTitle:
+          description: |-
+            FileTitle heads its file's card ("Routine file", "Prompt file",
+            "Program file").
+          type: string
+        fireNote:
+          description: FireNote says, for a hook, what a dry run with a sample event needs.
+          type: string
         folder:
           description: |-
             Folder is where its runs work (absent: a temporary folder; a
@@ -950,6 +963,7 @@ components:
         - problemsTitle
         - listText
         - about
+        - fileTitle
         - when
         - tools
         - builtinTools
@@ -1494,6 +1508,11 @@ components:
           type: string
         runStatus:
           type: string
+        sections:
+          description: 'Sections are the app''s lists'' fixed words: routines, hooks and streams.'
+          items:
+            $ref: '#/components/schemas/Section'
+          type: array
         streams:
           type: string
         templates:
@@ -1509,6 +1528,7 @@ components:
         - notifications
         - mcpChanges
         - frontendLog
+        - sections
       type: object
     PermissionReport:
       additionalProperties: false
@@ -2928,6 +2948,47 @@ components:
         - days
         - at
       type: object
+    Section:
+      additionalProperties: false
+      properties:
+        empty:
+          description: Empty is what its list says with nothing in it.
+          type: string
+        footer:
+          description: Footer is what its list says under it.
+          type: string
+        name:
+          description: Name is the section's, as views' section says it.
+          enum:
+            - routines
+            - hooks
+            - streams
+          type: string
+        reviewHelp:
+          type: string
+        staleText:
+          type: string
+        staleTitle:
+          description: |-
+            StaleTitle and StaleText say that the scheduler isn't updating its
+            status, above its list.
+          type: string
+        subtitle:
+          type: string
+        title:
+          type: string
+        turnOnHelp:
+          description: |-
+            TurnOnHelp and ReviewHelp are its list rows' turn-on tooltips: when
+            there's nothing new to trust, and when there is.
+          type: string
+      required:
+        - name
+        - title
+        - empty
+        - staleTitle
+        - staleText
+      type: object
     SettingState:
       additionalProperties: false
       description: State is a setting with its effective value.
@@ -3007,6 +3068,11 @@ components:
         progress:
           description: Progress says how many of its steps are done ("2 of 3 done").
           type: string
+        single:
+          description: |-
+            Single is true for a group shown as one prominent step (templates, the
+            model backend, plan usage, Claude Code).
+          type: boolean
         title:
           type: string
       required:
@@ -3309,6 +3375,9 @@ components:
           items:
             $ref: '#/components/schemas/StreamEvent'
           type: array
+        fileTitle:
+          description: FileTitle heads its file's card ("Stream file").
+          type: string
         fix:
           type: string
         health:
@@ -3409,6 +3478,7 @@ components:
           type: string
       required:
         - name
+        - fileTitle
         - enabled
         - trusted
       type: object

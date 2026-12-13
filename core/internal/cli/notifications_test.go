@@ -24,8 +24,8 @@ func TestNotificationClick(t *testing.T) {
 	cfg := a.Layout.Config()
 	now := time.Now()
 	for n, want := range map[notifications.Notification]engine.ClickOutput{
-		{Source: notifications.SourceSystem, Title: "r failed", Target: runstatus.Target{Routine: "r", Run: "r/1"}}:       {Target: runstatus.Target{Action: "show-run", Routine: "r", Run: "r/1"}},
-		{Source: notifications.SourceSystem, Title: "h can't run", Target: runstatus.Target{Routine: "h"}}:                {Target: runstatus.Target{Action: "show-run", Routine: "h"}},
+		{Source: notifications.SourceSystem, Title: "r failed", Target: runstatus.Target{Hook: "r", Run: "r/1"}}:          {Target: runstatus.Target{Action: "show-run", Hook: "r", Run: "r/1"}},
+		{Source: notifications.SourceSystem, Title: "h can't run", Target: runstatus.Target{Hook: "h"}}:                   {Target: runstatus.Target{Action: "show-run", Hook: "h"}},
 		{Source: notifications.SourceSystem, Title: "keys is failing", Target: runstatus.Target{Stream: "keys"}}:          {Target: runstatus.Target{Action: "show-stream", Stream: "keys"}},
 		{Source: notifications.SourceRun, Title: "PR", Target: runstatus.Target{URL: "https://github.com/o/r/pull/1"}}:    {Target: runstatus.Target{Action: "open-url", URL: "https://github.com/o/r/pull/1"}},
 		{Source: notifications.SourceSystem, Title: "Updated"}:                                                            {Target: runstatus.Target{Action: "show-app"}},
@@ -49,9 +49,9 @@ func TestNotificationsAck(t *testing.T) {
 	now := time.Now()
 	var ids []string
 	for _, title := range []string{"Ana asked for the report", "Ben asked for a review"} {
-		ids = append(ids, addNotification(t, a, notifications.Notification{Source: notifications.SourceRun, Title: title, Body: "b", Acknowledge: true, Target: runstatus.Target{Routine: "r"}}, now))
+		ids = append(ids, addNotification(t, a, notifications.Notification{Source: notifications.SourceRun, Title: title, Body: "b", Acknowledge: true, Target: runstatus.Target{Hook: "r"}}, now))
 	}
-	addNotification(t, a, notifications.Notification{Source: notifications.SourceSystem, Title: "r failed", Target: runstatus.Target{Routine: "r"}}, now.Add(-time.Hour))
+	addNotification(t, a, notifications.Notification{Source: notifications.SourceSystem, Title: "r failed", Target: runstatus.Target{Hook: "r"}}, now.Add(-time.Hour))
 	must(t, a.SyncStatus(now))
 	if waiting := cliJSON[[]notifications.Notification](t, cfg, "notifications", "list", "--waiting"); len(waiting) != 2 {
 		t.Fatalf("waiting: %+v", waiting)
@@ -75,9 +75,9 @@ func TestNotificationClickAcknowledges(t *testing.T) {
 	a := enginetest.Fixture(t, map[string]string{"r": "queue"}, nil)
 	cfg := a.Layout.Config()
 	waiting := func() int { return ok(runstatus.Load(a.Layout.RunStatus()))(t).PendingAcknowledgements }
-	plain := addNotification(t, a, notifications.Notification{Source: notifications.SourceRun, Title: "FYI", Target: runstatus.Target{Routine: "r", URL: "https://example.com/fyi"}}, time.Now())
+	plain := addNotification(t, a, notifications.Notification{Source: notifications.SourceRun, Title: "FYI", Target: runstatus.Target{Hook: "r", URL: "https://example.com/fyi"}}, time.Now())
 	asked := addNotification(t, a, notifications.Notification{Source: notifications.SourceRun, Title: "Ana asked for a review", Body: "b",
-		Acknowledge: true, Target: runstatus.Target{Routine: "r", URL: "https://github.com/o/r/pull/2"}}, time.Now())
+		Acknowledge: true, Target: runstatus.Target{Hook: "r", URL: "https://github.com/o/r/pull/2"}}, time.Now())
 	must(t, a.SyncStatus(time.Now()))
 	if got := cliJSON[engine.ClickOutput](t, cfg, "notifications", "open", plain); got.Acknowledged || waiting() != 1 {
 		t.Fatalf("a plain click: %+v, %d waiting", got, waiting())

@@ -114,9 +114,9 @@ func refusal(res *Result, c Contract, r *reported) string {
 	return ""
 }
 
-type RoutineFailedError struct{ Reason string }
+type RunFailedError struct{ Reason string }
 
-func (e *RoutineFailedError) Error() string { return e.Reason }
+func (e *RunFailedError) Error() string { return e.Reason }
 
 func verdict(res *Result, c Contract) error {
 	if res.reauth != nil {
@@ -132,7 +132,7 @@ func verdict(res *Result, c Contract) error {
 	}
 	for _, tool := range order {
 		if w := last[tool]; w.Error != "" {
-			return &RoutineFailedError{Reason: fmt.Sprintf("%s failed: %s", tool, w.Error)}
+			return &RunFailedError{Reason: fmt.Sprintf("%s failed: %s", tool, w.Error)}
 		}
 	}
 	r := res.reported
@@ -142,16 +142,16 @@ func verdict(res *Result, c Contract) error {
 	}
 	switch {
 	case r == nil:
-		return &RoutineFailedError{Reason: "the routine ended without reporting an outcome"}
+		return &RunFailedError{Reason: "the routine ended without reporting an outcome"}
 	case r.outcome == OutcomeFailed:
-		return &RoutineFailedError{Reason: "the routine reported it failed: " + r.reason}
+		return &RunFailedError{Reason: "the routine reported it failed: " + r.reason}
 	case r.outcome == OutcomeNothingToDo && len(c.NothingToDo) == 0:
-		return &RoutineFailedError{Reason: "the routine reported nothing to do, but declares no nothing-to-do cases: " + r.reason}
+		return &RunFailedError{Reason: "the routine reported nothing to do, but declares no nothing-to-do cases: " + r.reason}
 	case r.outcome == OutcomeNothingToDo && !slices.Contains(c.NothingToDo, r.kase):
-		return &RoutineFailedError{Reason: "the routine reported nothing to do without citing one of its cases: " + r.reason}
+		return &RunFailedError{Reason: "the routine reported nothing to do without citing one of its cases: " + r.reason}
 	case r.outcome == OutcomeDone:
 		if missing := res.missingWrites(c.Writes); len(missing) > 0 {
-			return &RoutineFailedError{Reason: fmt.Sprintf("the routine reported done, but %s never succeeded (its outcome contract needs it): %s",
+			return &RunFailedError{Reason: fmt.Sprintf("the routine reported done, but %s never succeeded (its outcome contract needs it): %s",
 				strings.Join(missing, " and "), r.reason)}
 		}
 	}

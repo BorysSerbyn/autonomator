@@ -13,7 +13,6 @@ import (
 
 	"github.com/BorysSerbyn/autonomator/core/internal/engine"
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/enginetest"
-	"github.com/BorysSerbyn/autonomator/core/internal/hooks"
 	"github.com/BorysSerbyn/autonomator/core/internal/llm"
 	"github.com/BorysSerbyn/autonomator/core/internal/occurrence"
 	"github.com/BorysSerbyn/autonomator/core/internal/settings"
@@ -78,7 +77,7 @@ func TestAPromptGetsDelimitedEvents(t *testing.T) {
 func TestTrustCoversTheTriggerAndStream(t *testing.T) {
 	a := enginetest.Fixture(t, nil, nil)
 	w := enginetest.AddStream(t, a, "cal", calStream, "true\n", false)
-	enginetest.AddHook(t, a, "open-meet", hooks.DescriptionFile,
+	enginetest.AddHook(t, a, "open-meet", "routine.yaml",
 		"executable: ./act\nwrites: false\non: {stream: cal, type: meeting.started}\n", "true\n", false)
 	x, _ := a.Runnable("open-meet")
 	if why, _ := a.Untrusted(x); !strings.HasPrefix(why, "not trusted yet") {
@@ -110,7 +109,7 @@ func TestTrustCoversTheTriggerAndStream(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	enginetest.UpdateHook(t, a, "open-meet", hooks.DescriptionFile,
+	enginetest.UpdateHook(t, a, "open-meet", "routine.yaml",
 		"executable: ./act\nwrites: false\non: {stream: cal, type: meeting.ended}\n", "true\n")
 	x, _ = a.Runnable("open-meet")
 	why, err := a.Untrusted(x)
@@ -134,7 +133,7 @@ func TestNamesAcrossRoutinesAndStreams(t *testing.T) {
 	a := enginetest.Fixture(t, map[string]string{"standup": "queue"}, nil)
 	enginetest.AddProgram(t, a, "backup", "executable: ./prog\nwrites: false\n", "true\n", true)
 	enginetest.AddStream(t, a, "cal", calStream, "true\n", true)
-	enginetest.AddHook(t, a, "open-meet", hooks.DescriptionFile, "executable: ./act\nwrites: false\non: {stream: cal}\n", "true\n", true)
+	enginetest.AddHook(t, a, "open-meet", "routine.yaml", "executable: ./act\nwrites: false\non: {stream: cal}\n", "true\n", true)
 	for _, name := range []string{"standup", "backup", "cal", "open-meet"} {
 		if a.NameTaken(name) == "" {
 			t.Errorf("%s isn't taken", name)

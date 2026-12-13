@@ -57,7 +57,7 @@ func (a *App) AddMemory(routine, text string) (memory.Memory, error) {
 }
 
 type CompactOutput struct {
-	Routine string   `json:"routine,omitempty"`
+	Hook string   `json:"routine,omitempty"`
 	Before  []string `json:"before"`
 	After   []string `json:"after"`
 	Applied bool     `json:"applied"`
@@ -86,7 +86,7 @@ func (a *App) CompactMemories(ctx context.Context, routine string) (CompactOutpu
 	if err != nil {
 		return CompactOutput{}, err
 	}
-	out := CompactOutput{Routine: routine, Before: []string{}, After: []string{}}
+	out := CompactOutput{Hook: routine, Before: []string{}, After: []string{}}
 	for _, m := range ms {
 		out.Before = append(out.Before, m.Text)
 	}
