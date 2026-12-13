@@ -11,7 +11,6 @@ import (
 	"strings"
 	"time"
 
-	"github.com/BorysSerbyn/autonomator/core/internal/apps"
 	"github.com/BorysSerbyn/autonomator/core/internal/edge"
 	"github.com/BorysSerbyn/autonomator/core/internal/edge/store"
 	"github.com/BorysSerbyn/autonomator/core/internal/engine"
@@ -269,9 +268,9 @@ func (s guideSources) table(id string) (GuideTable, error) {
 	case "triggerFields":
 		return fieldsTable(id, store.TriggerFields), nil
 	case "streamFields":
-		return fieldsTable(id, streams.Fields), nil
+		return fieldsTable(id, store.StreamFields), nil
 	case "appFields":
-		return fieldsTable(id, apps.Fields), nil
+		return fieldsTable(id, store.AppFields), nil
 	case "eventSettings":
 		return settingsTable(id, settings.EventFields), nil
 	case "permissions":

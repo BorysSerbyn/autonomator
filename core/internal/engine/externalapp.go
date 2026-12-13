@@ -45,12 +45,12 @@ func (x *appInstallation) approval(*App) (trust.Approval, error) {
 		Description: programs.ChecksumText(x.d.Source)}}, nil
 }
 
-var appFiles = []string{apps.DescriptionFile}
+var appDescFiles = []string{apps.DescriptionFile}
 
 type appStore struct{ place }
 
 func (s *appStore) load(l Layout) ([]Installation, []Broken, error) {
-	set, err := apps.In(l.Apps()).Load()
+	set, err := appFiles.In(l.Apps()).Load()
 	return folderLoad(set, err, func(d apps.ExternalApp) Installation { return &appInstallation{d: d} })
 }
 
@@ -60,7 +60,7 @@ func (s *appStore) add(a *App, name, from string, replace bool) (string, error) 
 }
 
 func (s *appStore) remove(l Layout, name string) (string, error) {
-	return apps.In(l.Apps()).Delete(name)
+	return appFiles.In(l.Apps()).Delete(name)
 }
 
 func (s *appStore) installed(id, name, path string) string {
@@ -68,7 +68,7 @@ func (s *appStore) installed(id, name, path string) string {
 }
 
 func (s *appStore) Read(t *templates.Template, path, text string) error {
-	d, err := apps.Parse(t.Name, text)
+	d, err := appFiles.Parse(t.Name, text)
 	if err != nil {
 		return err
 	}
@@ -84,7 +84,7 @@ func (s *appStore) installFix(name string) string { return appInstallFix(name) }
 func ExternalAppInstallation(d apps.ExternalApp) Installation { return &appInstallation{d: d} }
 
 func (a *App) AddExternalApp(name, from string, replace bool) (apps.ExternalApp, error) {
-	return add(a, Apps, name, nil, replace, func() (apps.ExternalApp, error) { return apps.In(a.Layout.Apps()).Add(name, from, replace) })
+	return add(a, Apps, name, nil, replace, func() (apps.ExternalApp, error) { return appFiles.In(a.Layout.Apps()).Add(name, from, replace) })
 }
 
 func (a *App) ExternalApps() ([]apps.ExternalApp, []Broken, error) {

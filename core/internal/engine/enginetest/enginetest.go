@@ -224,7 +224,7 @@ func AddStream(t *testing.T, a *engine.App, name, desc, body string, trusted boo
 	if err := os.WriteFile(path, []byte(desc), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	w, err := streams.In(a.Layout.Streams()).Add(name, path, false)
+	w, err := store.StreamsIn(a.Layout.Streams()).Add(name, path, false)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -296,7 +296,7 @@ func UpdateStream(t *testing.T, a *engine.App, name, desc, body string) {
 	if err := os.WriteFile(path, []byte(desc), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := streams.In(a.Layout.Streams()).Add(name, path, true); err != nil {
+	if _, err := store.StreamsIn(a.Layout.Streams()).Add(name, path, true); err != nil {
 		t.Fatal(err)
 	}
 }

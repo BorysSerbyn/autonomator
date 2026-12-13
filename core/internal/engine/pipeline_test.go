@@ -15,6 +15,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/BorysSerbyn/autonomator/core/internal/edge/store"
 	"github.com/BorysSerbyn/autonomator/core/internal/filelock"
 	"github.com/BorysSerbyn/autonomator/core/internal/history"
 	"github.com/BorysSerbyn/autonomator/core/internal/llm"
@@ -43,7 +44,7 @@ func addStream(t *testing.T, a *App, name, desc, body string) streams.Stream {
 	if err := os.WriteFile(path, []byte(desc), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	w, err := streams.In(a.Layout.Streams()).Add(name, path, false)
+	w, err := store.StreamsIn(a.Layout.Streams()).Add(name, path, false)
 	if err != nil {
 		t.Fatal(err)
 	}

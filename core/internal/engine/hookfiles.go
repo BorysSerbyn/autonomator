@@ -1,9 +1,11 @@
 package engine
 
 import (
+	"github.com/BorysSerbyn/autonomator/core/internal/apps"
 	"github.com/BorysSerbyn/autonomator/core/internal/hooks"
 	"github.com/BorysSerbyn/autonomator/core/internal/programs"
 	"github.com/BorysSerbyn/autonomator/core/internal/prompts"
+	"github.com/BorysSerbyn/autonomator/core/internal/streams"
 )
 
 type HookFolder interface {
@@ -25,6 +27,20 @@ type HookFiles struct {
 	ProgramFileIn func(dir string) string
 }
 
-var hookFiles HookFiles
+type StreamFiles struct {
+	Parse func(name, source string) (streams.Stream, error)
+	In    func(dir string) programs.Folder[streams.Stream]
+}
 
-func UseHookFiles(f HookFiles) { hookFiles = f }
+type AppFiles struct {
+	Parse func(name, source string) (apps.ExternalApp, error)
+	In    func(dir string) programs.Folder[apps.ExternalApp]
+}
+
+var (
+	hookFiles   HookFiles
+	streamFiles StreamFiles
+	appFiles    AppFiles
+)
+
+func UseFiles(h HookFiles, s StreamFiles, a AppFiles) { hookFiles, streamFiles, appFiles = h, s, a }

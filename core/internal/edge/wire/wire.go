@@ -5,9 +5,15 @@ import (
 	"github.com/BorysSerbyn/autonomator/core/internal/engine"
 )
 
-func Connect() { engine.UseHookFiles(HookFiles()) }
+func Connect() { engine.UseFiles(HookFiles(), StreamFiles(), AppFiles()) }
 
 func HookFiles() engine.HookFiles {
 	return engine.HookFiles{Parse: store.Parse, Partials: store.Partials, ProgramFile: store.ProgramFile, ProgramFileIn: store.ProgramFileIn,
 		Folder: func(dir string, onEvents bool) engine.HookFolder { return store.Folder(dir, onEvents) }}
 }
+
+func StreamFiles() engine.StreamFiles {
+	return engine.StreamFiles{Parse: store.ParseStream, In: store.StreamsIn}
+}
+
+func AppFiles() engine.AppFiles { return engine.AppFiles{Parse: store.ParseApp, In: store.AppsIn} }

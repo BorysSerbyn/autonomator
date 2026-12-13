@@ -52,12 +52,12 @@ func (x *stream) approval(*App) (trust.Approval, error) {
 	return trust.Approval{Stream: tp}, nil
 }
 
-var streamFiles = []string{streams.DescriptionFile}
+var streamDescFiles = []string{streams.DescriptionFile}
 
 type streamStore struct{ place }
 
 func (s *streamStore) load(l Layout) ([]Installation, []Broken, error) {
-	set, err := streams.In(l.Streams()).Load()
+	set, err := streamFiles.In(l.Streams()).Load()
 	return folderLoad(set, err, func(parsed streams.Stream) Installation { return &stream{parsed: parsed} })
 }
 
@@ -67,7 +67,7 @@ func (s *streamStore) add(a *App, name, from string, replace bool) (string, erro
 }
 
 func (s *streamStore) remove(l Layout, name string) (string, error) {
-	return streams.In(l.Streams()).Delete(name)
+	return streamFiles.In(l.Streams()).Delete(name)
 }
 
 func (s *streamStore) data(l Layout, name string) string { return l.StreamData(name) }
@@ -78,7 +78,7 @@ func (s *streamStore) installed(id, name, path string) string {
 }
 
 func (s *streamStore) Read(t *templates.Template, path, text string) error {
-	parsed, err := streams.Parse(t.Name, text)
+	parsed, err := streamFiles.Parse(t.Name, text)
 	if err != nil {
 		return err
 	}
@@ -271,14 +271,14 @@ func (a *App) AddStream(name, from string, replace bool) (streams.Stream, error)
 	if err != nil {
 		return streams.Stream{}, err
 	}
-	parsed, err := streams.Parse(name, string(raw))
+	parsed, err := streamFiles.Parse(name, string(raw))
 	if err != nil {
 		return streams.Stream{}, err
 	}
 	if err := a.secretNameFree(Streams, name, parsed.Program.Secrets); err != nil {
 		return streams.Stream{}, err
 	}
-	return add(a, Streams, name, nil, replace, func() (streams.Stream, error) { return streams.In(a.Layout.Streams()).Add(name, from, replace) })
+	return add(a, Streams, name, nil, replace, func() (streams.Stream, error) { return streamFiles.In(a.Layout.Streams()).Add(name, from, replace) })
 }
 
 func (a *App) streamEvents(parsed streams.Stream) []StreamEvent {

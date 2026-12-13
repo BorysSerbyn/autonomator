@@ -8,14 +8,12 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/BorysSerbyn/autonomator/core/internal/apps"
 	"github.com/BorysSerbyn/autonomator/core/internal/edge/store"
 	"github.com/BorysSerbyn/autonomator/core/internal/permissions"
 	"github.com/BorysSerbyn/autonomator/core/internal/plugins"
 	"github.com/BorysSerbyn/autonomator/core/internal/programs"
 	"github.com/BorysSerbyn/autonomator/core/internal/prompts"
 	"github.com/BorysSerbyn/autonomator/core/internal/settings"
-	"github.com/BorysSerbyn/autonomator/core/internal/streams"
 )
 
 func TestGuide(t *testing.T) {
@@ -41,10 +39,10 @@ func TestGuide(t *testing.T) {
 	for _, f := range slices.Concat(programs.Fields, store.TriggerFields) {
 		documented["programs"] = append(documented["programs"], "`"+f.Name+"` (")
 	}
-	for _, f := range streams.Fields {
+	for _, f := range store.StreamFields {
 		documented["hooks"] = append(documented["hooks"], "`"+f.Name+"` (")
 	}
-	for _, f := range apps.Fields {
+	for _, f := range store.AppFields {
 		documented["apps"] = append(documented["apps"], "`"+f.Name+"` (")
 	}
 	for _, f := range settings.EventFields {
@@ -85,7 +83,7 @@ func TestGuideExamplesParse(t *testing.T) {
 		t.Errorf("the example routine.yaml: %v", err)
 	}
 	yamls, prompts := blocks(read("hooks.md"), "yaml"), blocks(read("hooks.md"), "handlebars")
-	w, err := streams.Parse("calendar", yamls[0])
+	w, err := store.ParseStream("calendar", yamls[0])
 	if err != nil || !w.Declared() {
 		t.Fatalf("the example stream.yaml: %+v %v", w, err)
 	}
@@ -96,7 +94,7 @@ func TestGuideExamplesParse(t *testing.T) {
 	if p, err := store.Parse("triage", "routine.prompt", prompts[0]); err != nil || !p.Batch {
 		t.Errorf("the example prompt on events: %+v %v", p, err)
 	}
-	if _, err := apps.Parse("photos", blocks(read("apps.md"), "yaml")[0]); err != nil {
+	if _, err := store.ParseApp("photos", blocks(read("apps.md"), "yaml")[0]); err != nil {
 		t.Errorf("the example app.yaml: %v", err)
 	}
 }
