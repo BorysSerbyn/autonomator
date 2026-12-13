@@ -224,9 +224,10 @@ func streamWords(v *StreamView) {
 	default:
 		v.ListText, v.HooksText = "Heard by "+strings.Join(names, ", "), fmt.Sprintf("%d hooks", len(names))
 	}
-	for i := range v.Events {
-		if len(v.Events[i].Hooks) == 0 {
-			v.Events[i].HooksText = "No hook acts on it"
+	for i, e := range v.Events {
+		v.Events[i].HooksText = "No hook acts on it"
+		if len(e.Hooks) > 0 {
+			v.Events[i].HooksText = "Heard by " + strings.Join(e.Hooks, ", ")
 		}
 	}
 	for i, ac := range v.Actions {

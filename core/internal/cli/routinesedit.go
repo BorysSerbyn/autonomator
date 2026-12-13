@@ -5,7 +5,9 @@ import (
 	"fmt"
 	"io"
 	"os"
+	"path/filepath"
 	"slices"
+	"strings"
 	"time"
 
 	"github.com/spf13/cobra"
@@ -124,6 +126,14 @@ func newRoutinesCreateCmd(g group) *cobra.Command {
 		Example: "  " + product.Command + " routines create standup --from ./standup.prompt",
 		Args:    cobra.ExactArgs(1),
 		RunE: withAppForEdit(func(cmd *cobra.Command, a *engine.App, args []string) error {
+			if ext := strings.ToLower(filepath.Ext(src.from)); ext == ".yaml" || ext == ".yml" {
+				r, warning, err := a.AddIn(cmd.Context(), g.store, args[0], src.from, false)
+				warn(cmd, warning)
+				if err != nil {
+					return err
+				}
+				return added(cmd, a, g, r.Name, r.Path)
+			}
 			source, err := src.read(cmd.InOrStdin())
 			if err != nil {
 				return err
@@ -179,7 +189,16 @@ func newRoutinesAddCmd(g group) *cobra.Command {
 func added(cmd *cobra.Command, a *engine.App, g group, name, path string) error {
 	off := false
 	text := fmt.Sprintf("Added %s (%s), paused and not trusted.", name, path)
-	if x, err := g.find(a, name); err == nil {
+	x, err := g.find(a, name)
+	switch {
+	case err != nil:
+	case x.On() != nil:
+		text = fmt.Sprintf("Added the hook %s (%s), off and not trusted. It runs when %s.\nTurn it on (trust it, and listen): %s hooks trust %s --resume",
+			name, path, a.LabeledOn(*x.On()).String(), product.Command, name)
+	case x.Program() != nil:
+		text = fmt.Sprintf("Added the program %s (%s), paused and not trusted: it runs only once you trust it, dry runs too.\n"+
+			"Turn it on (trust it and run it on its schedule): %s routines trust %s --resume", name, x.Program().Executable, product.Command, name)
+	default:
 		text += "\n" + x.Try(a) + "\nTurn it on (trust it, and what it depends on): " + product.Command + " " + g.name() + " trust " + name + " --resume"
 	}
 	return emit(cmd, Change{Name: name, Path: path, Enabled: &off}, text)
