@@ -18,11 +18,11 @@ func TestOpeningFromOutsideShowsItInItsSection(t *testing.T) {
 		t.Fatalf("%+v", s)
 	}
 	s.Show(Of(tray.Window{Kind: tray.StreamWindow, Name: "cal"}))
-	if s.Section() != tray.RoutinesWindow || s.Shown() != stream("cal") {
+	if s.Section() != tray.HooksWindow || s.Shown() != stream("cal") {
 		t.Fatalf("%+v", s)
 	}
-	s.Show(routine("open-meet"))
-	if s.Section() != tray.RoutinesWindow || s.Shown() != routine("open-meet") {
+	s.Show(Destination{Kind: tray.HookWindow, Name: "open-meet"})
+	if s.Section() != tray.HooksWindow || s.Shown() != (Destination{Kind: tray.HookWindow, Name: "open-meet"}) {
 		t.Fatalf("%+v", s)
 	}
 	for _, section := range Sections {
@@ -92,11 +92,11 @@ func TestWhatsDeletedCloses(t *testing.T) {
 
 func TestAWindowOpenedOnSomethingGoesBackToItsSection(t *testing.T) {
 	s := Showing(stream("cal"))
-	if s.Section() != tray.RoutinesWindow || s.Shown() != stream("cal") || backTitle(s) != "Routines" {
+	if s.Section() != tray.HooksWindow || s.Shown() != stream("cal") || backTitle(s) != "Hooks" {
 		t.Fatalf("%+v", s)
 	}
 	s.Back()
-	if s.Shown() != (Destination{Kind: tray.RoutinesWindow}) || s.CanGoBack() || !s.CanGoForward() {
+	if s.Shown() != (Destination{Kind: tray.HooksWindow}) || s.CanGoBack() || !s.CanGoForward() {
 		t.Fatalf("%+v", s)
 	}
 	if Showing(Destination{Kind: tray.SettingsWindow}).CanGoBack() {

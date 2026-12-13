@@ -1,19 +1,25 @@
 package cli
 
 import (
+	"cmp"
 	"strconv"
 
 	"github.com/BorysSerbyn/autonomator/autonomator-tray/internal/contract"
 )
 
-func (c CLI) Routines() ([]contract.RoutineView, error) {
-	var out []contract.RoutineView
+func (c CLI) Routines() ([]contract.HookView, error) {
+	var out []contract.HookView
 	return out, c.call(&out, "routines", "list")
 }
 
-func (c CLI) Routine(name string) (contract.RoutineView, error) {
-	var out contract.RoutineView
-	return out, c.call(&out, "routines", "show", name)
+func (c CLI) Hooks() ([]contract.HookView, error) {
+	var out []contract.HookView
+	return out, c.call(&out, "hooks", "list")
+}
+
+func (c CLI) Routine(section, name string) (contract.HookView, error) {
+	var out contract.HookView
+	return out, c.call(&out, cmp.Or(section, "routines"), "show", name)
 }
 
 func (c CLI) RoutineSettings(name string) ([]contract.SettingState, error) {

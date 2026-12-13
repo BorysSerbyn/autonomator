@@ -1,31 +1,36 @@
 {
- "name": "backup",
- "tools": [],
- "changes": [],
- "trusted": false,
- "program": {
-  "executable": "/home/me/.config/acme/routines/backup/backup",
-  "checksum": "9f86d081884c7d65",
-  "args": [
-   "--quiet"
-  ],
-  "writes": true,
-  "secrets": [
-   {
-    "name": "api-token",
-    "env": "API_TOKEN",
-    "stored": false
-   }
-  ],
-  "writesText": "Writes: a dry run passes it --dry-run"
- },
- "path": "",
- "builtinTools": [],
- "enabled": false,
- "timeout": "",
- "effort": "",
- "session": "",
- "called": "program",
- "when": "By hand",
- "dependencies": []
+  "name": "backup",
+  "tools": [],
+  "changes": [],
+  "trusted": false,
+  "program": {
+    "executable": "/home/me/.config/acme/routines/backup/backup",
+    "checksum": "9f86d081884c7d65",
+    "args": [
+      "--quiet"
+    ],
+    "writes": true,
+    "secrets": [
+      {
+        "name": "api-token",
+        "env": "API_TOKEN",
+        "stored": false
+      }
+    ],
+    "writesText": "Writes: a dry run passes it --dry-run"
+  },
+  "path": "",
+  "builtinTools": [],
+  "enabled": false,
+  "timeout": "",
+  "effort": "",
+  "session": "",
+  "called": "program",
+  "when": "By hand",
+  "dependencies": [],
+  "section": "routines",
+  "listText": "No schedule",
+  "problemsTitle": "Can't schedule",
+  "about": "By hand",
+  "fileTitle": "Program file"
 }

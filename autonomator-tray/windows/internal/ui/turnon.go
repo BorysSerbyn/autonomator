@@ -1,6 +1,7 @@
 package ui
 
 import (
+	"slices"
 	"strings"
 
 	"fyne.io/fyne/v2"
@@ -21,12 +22,8 @@ type reviewed struct {
 	details      []fyne.CanvasObject
 }
 
-func routineReviewed(v contract.RoutineView) reviewed {
-	about := v.When
-	if v.Description != "" {
-		about = strings.TrimSuffix(v.Description, ".") + ". " + v.When
-	}
-	return reviewed{about: about, warnings: v.Warnings, problems: v.Problems, dependencies: v.Dependencies,
+func routineReviewed(v contract.HookView) reviewed {
+	return reviewed{about: v.About, warnings: v.Warnings, problems: v.Problems, dependencies: v.Dependencies,
 		wontRun: v.WontRun, details: reach(v, nil)}
 }
 
@@ -42,6 +39,18 @@ func streamReviewed(v contract.StreamView) reviewed {
 	return r
 }
 
+func appReviewed(v contract.AppView) reviewed {
+	r := reviewed{about: v.Description}
+	if v.Problem != "" {
+		r.problems = []contract.RunStatusProblem{{Text: v.Problem, Fix: v.Fix}}
+	}
+	r.details = append(r.details, scriptRow("Running", v.RunningScript)...)
+	r.details = append(r.details, scriptRow("Start", v.Start)...)
+	r.details = append(r.details, scriptRow("Stop", v.Stop)...)
+	r.details = append(r.details, changedRows(v.Changes)...)
+	return r
+}
+
 func reviewOf[V any](c cli.CLI, actions func() []contract.Action, of func(V) reviewed) func() (reviewed, error) {
 	return func() (reviewed, error) {
 		var v V
@@ -51,14 +60,17 @@ func reviewOf[V any](c cli.CLI, actions func() []contract.Action, of func(V) rev
 }
 
 type turnOn struct {
-	cli      cli.CLI
-	async    Async
-	win      fyne.Window
-	name     string
-	pending  *pendingAction
-	actions  func() []contract.Action
-	load     func() (reviewed, error)
-	turnedOn func()
+	cli       cli.CLI
+	async     Async
+	win       fyne.Window
+	name      string
+	pending   *pendingAction
+	actions   func() []contract.Action
+	load      func() (reviewed, error)
+	turnedOn  func()
+	standing  func() (bool, []contract.DependencyRow)
+	elsewhere func()
+	verb      string
 
 	showing     bool
 	dialog      *modal
@@ -74,8 +86,9 @@ type turnOn struct {
 }
 
 func newTurnOn(c cli.CLI, async Async, win fyne.Window, name string, pending *pendingAction, actions func() []contract.Action,
-	load func() (reviewed, error), turnedOn func()) *turnOn {
-	t := &turnOn{cli: c, async: async, win: win, name: name, pending: pending, actions: actions, load: load, turnedOn: turnedOn}
+	standing func() (bool, []contract.DependencyRow), load func() (reviewed, error), turnedOn func()) *turnOn {
+	t := &turnOn{cli: c, async: async, win: win, name: name, pending: pending, actions: actions, standing: standing, load: load,
+		turnedOn: turnedOn, verb: "turn-on"}
 	t.granter = newGranter(c, async, t.update, t.reload)
 	return t
 }
@@ -109,7 +122,14 @@ func (t *turnOn) signInButton(v contract.SignInView) fyne.CanvasObject {
 	return b
 }
 
-func (t *turnOn) action() (contract.Action, bool) { return cli.Find(t.actions(), "turn-on") }
+func (t *turnOn) action() (contract.Action, bool) { return cli.Find(t.actions(), t.verb) }
+
+func (t *turnOn) busyText() string {
+	if t.verb == "turn-on" {
+		return "Turning On…"
+	}
+	return "Trusting…"
+}
 
 func (t *turnOn) offered() bool {
 	_, ok := t.action()
@@ -119,7 +139,7 @@ func (t *turnOn) offered() bool {
 func (t *turnOn) title() string {
 	a, _ := t.action()
 	if t.working() && !t.showing {
-		return "Turning On…"
+		return t.busyText()
 	}
 	return a.Label
 }
@@ -136,7 +156,7 @@ func (t *turnOn) button() *widget.Button {
 	return b
 }
 
-func (t *turnOn) working() bool { return t.pending.action == "turn-on" }
+func (t *turnOn) working() bool { return t.pending.action == t.verb }
 
 func (t *turnOn) update() {
 	t.pending.redraw()
@@ -145,7 +165,11 @@ func (t *turnOn) update() {
 	}
 	t.dialog.show(t.view())
 	a, _ := t.action()
-	t.confirmB.SetText(strings.TrimSuffix(a.Label, "…"))
+	label := strings.TrimSuffix(a.Label, "…")
+	if a.Confirm != nil && a.Confirm.Title != "" {
+		label = a.Confirm.Title
+	}
+	t.confirmB.SetText(label)
 	if t.review == nil || t.working() {
 		t.confirmB.Disable()
 	} else {
@@ -158,7 +182,11 @@ func (t *turnOn) open() {
 		t.showing = true
 		t.confirmB = widget.NewButton("", t.confirm)
 		t.confirmB.Importance = widget.HighImportance
-		t.dialog = showModal(t.win, "Turn on "+t.name, []fyne.CanvasObject{widget.NewButton("Cancel", t.cancel), t.confirmB},
+		title := "Turn on " + t.name
+		if a, _ := t.action(); t.verb != "turn-on" {
+			title = strings.TrimSuffix(a.Label, "…") + " " + t.name
+		}
+		t.dialog = showModal(t.win, title, []fyne.CanvasObject{widget.NewButton("Cancel", t.cancel), t.confirmB},
 			func() { t.showing, t.dialog = false, nil })
 	}
 	t.reload()
@@ -189,18 +217,30 @@ func (t *turnOn) poll() {
 	}, t.reload)
 }
 
+func (t *turnOn) needsReview() bool {
+	a, ok := t.action()
+	if !ok {
+		return false
+	}
+	trusted, deps := t.standing()
+	return a.Review || !trusted || slices.ContainsFunc(deps, func(d contract.DependencyRow) bool { return d.TrustedToo })
+}
+
 func (t *turnOn) start() {
 	t.err = ""
-	if a, ok := t.action(); ok && !a.Review {
+	switch {
+	case !t.needsReview():
 		t.confirm()
-		return
+	case t.elsewhere != nil:
+		t.elsewhere()
+	default:
+		t.open()
 	}
-	t.open()
 }
 
 func (t *turnOn) startReview() {
-	if a, ok := t.action(); ok && a.Review {
-		t.start()
+	if t.needsReview() {
+		t.open()
 	}
 }
 
@@ -232,8 +272,8 @@ func (t *turnOn) reload() {
 
 func (t *turnOn) confirm() {
 	t.err = ""
-	t.pending.run("turn-on", "Turning On…", func() bool { return !t.offered() }, func() error {
-		return t.cli.Act(nil, t.actions(), "turn-on")
+	t.pending.run(t.verb, t.busyText(), func() bool { return !t.offered() }, func() error {
+		return t.cli.Act(nil, t.actions(), t.verb)
 	}, func(err error) {
 		if err != nil {
 			t.err = err.Error()
@@ -274,7 +314,7 @@ func (t *turnOn) view() fyne.CanvasObject {
 					lines(widget.NewLabel(row.Name+" needs signing in"),
 						secondary("It can be turned on now; it works once signed in.")))))
 			case row.TrustedToo:
-				objects = append(objects, inset(secondary("Its "+row.Called+", "+row.Name+", is trusted with it.")))
+				objects = append(objects, inset(secondary(row.TrustedTooText)))
 				details = append(details, trustedTooRows(row)...)
 			}
 		}
@@ -303,7 +343,11 @@ func (t *turnOn) view() fyne.CanvasObject {
 		objects = append(objects, padded(4, 0, rowInset, rowInset, errorRow(t.err)))
 	}
 	if t.working() {
-		objects = append(objects, container.NewHBox(spinner(), quiet("Turning it on…")))
+		busy := t.busyText()
+		if t.verb == "turn-on" {
+			busy = "Turning it on…"
+		}
+		objects = append(objects, container.NewHBox(spinner(), quiet(busy)))
 	}
 	return container.NewVBox(objects...)
 }
@@ -335,7 +379,7 @@ func scriptRow(label string, s *contract.ExternalAppScript) []fyne.CanvasObject 
 	return []fyne.CanvasObject{infoRow(label, mono(s.Path), checksumLine(s.Checksum))}
 }
 
-func reach(v contract.RoutineView, signIn fyne.CanvasObject) []fyne.CanvasObject {
+func reach(v contract.HookView, signIn fyne.CanvasObject) []fyne.CanvasObject {
 	var objects []fyne.CanvasObject
 	if v.ToolsError != "" {
 		objects = append(objects, infoRow("Tools", errorRow("Couldn't check which of its tools write: "+v.ToolsError)))

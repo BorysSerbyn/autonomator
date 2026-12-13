@@ -19,14 +19,14 @@ var timesheetReplies = map[string]string{
 }
 
 func timesheetStatus(gaps int, catchingUp *contract.RunStatusCatchingUp) *contract.RunStatus {
-	return &contract.RunStatus{Health: "attention", Routines: []contract.RunStatusEntry{{Name: "timesheet", Enabled: true, Health: "attention",
+	return &contract.RunStatus{Health: "attention", Entries: []contract.RunStatusEntry{{Name: "timesheet", Enabled: true, Health: "attention",
 		Summary: "3 runs to catch up, the oldest Wed 18 Nov 17:00", Gaps: gaps, CatchingUp: catchingUp}}}
 }
 
 func TestResolveCatchesUp(t *testing.T) {
 	f := newFakeCLI(t, with(timesheetReplies, map[string]string{
 		"routines catch-up timesheet --json": `{"routine":"timesheet","left":0,"gaps":[]}`}))
-	r := NewRoutine(f.CLI, window(t), now, "timesheet", func() {}, func(string) {})
+	r := NewRoutine(f.CLI, window(t), now, RoutinesSection, "timesheet", func() {}, func(string) {})
 	r.now = noon
 	r.Update(timesheetStatus(3, nil))
 	r.Load()
@@ -68,7 +68,7 @@ func TestResolveDismissesAll(t *testing.T) {
 		"routines catch-up timesheet --dry-run --json": `{"routine":"timesheet","dryRun":true,"left":7,"gaps":[` +
 			`{"occurrence":"2026-11-18T17:00:00Z","at":"2026-11-18T17:00:00Z","outcome":"missed","run":"r"}]}`,
 		"routines dismiss timesheet --all --json": `{"routine":"timesheet","dismissed":[],"gaps":0}`}))
-	r := NewRoutine(f.CLI, window(t), now, "timesheet", func() {}, func(string) {})
+	r := NewRoutine(f.CLI, window(t), now, RoutinesSection, "timesheet", func() {}, func(string) {})
 	r.Update(timesheetStatus(3, nil))
 	r.Resolve()
 	r.Load()

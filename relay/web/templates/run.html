@@ -1,5 +1,5 @@
 {{define "body"}}{{template "bar" .}}<main>
-<h1>Run</h1><p class="lede">{{.Run.Routine}} on {{.Core.Name}}</p>
+<h1>Run</h1><p class="lede">{{.Run.Hook}} on {{.Core.Name}}</p>
 <section class="section"><div class="card plain">
 <dl class="info"><dt>Outcome</dt><dd>{{template "outcome" .Run}}</dd></dl>
 {{with .Run.Origin}}<dl class="info"><dt>Origin</dt><dd><span class="tag">{{.}}</span></dd></dl>{{end}}

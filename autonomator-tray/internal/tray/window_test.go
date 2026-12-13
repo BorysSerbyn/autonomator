@@ -59,6 +59,9 @@ func TestWindowsAreTheirCommands(t *testing.T) {
 		{Kind: StreamWindow, Name: "cal"}:                      {"streams", "show", "cal"},
 		{Kind: UpdatesWindow}:                                  {"update", "--ask"},
 		{Kind: RoutineWindow, Name: "my_report", Run: "r-1"}:   {"runs", "show", "r-1"},
+		{Kind: HooksWindow}:                                    {"hooks", "list"},
+		{Kind: HookWindow, Name: "open-meet"}:                  {"hooks", "show", "open-meet"},
+		{Kind: HookWindow, Name: "open-meet", Review: true}:    {"hooks", "trust", "open-meet", "--resume"},
 	} {
 		if got := w.Command(); !reflect.DeepEqual(got, want) {
 			t.Errorf("%+v: %q", w, got)
@@ -105,6 +108,7 @@ func TestWindowsOpenInTheWindowsAppWhereItHasThem(t *testing.T) {
 		{"a routine", display, cliPath, Window{Kind: RoutineWindow, Name: "standup"}, []string{app, "routine", "standup"}},
 		{"a routine's review", display, cliPath, Window{Kind: RoutineWindow, Name: "open-meet", Review: true}, []string{app, "routine", "open-meet", "review"}},
 		{"a routine's run", display, cliPath, Window{Kind: RoutineWindow, Name: "standup", Run: "r-1"}, []string{app, "routine", "standup", "run", "r-1"}},
+		{"a hook's review", display, cliPath, Window{Kind: HookWindow, Name: "open-meet", Review: true}, []string{app, "hook", "open-meet", "review"}},
 		{"a routine's gaps", display, cliPath, Window{Kind: RoutineWindow, Name: "standup", Gaps: true}, []string{app, "routine", "standup", "gaps"}},
 		{"no display", func(string) string { return "" }, cliPath, Window{Kind: SetupWindow}, nil},
 		{"no windows app", display, windowsApp(t, ""), Window{Kind: SetupWindow}, nil},

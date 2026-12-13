@@ -1,63 +1,65 @@
 [
- {
-  "name": "cal",
-  "path": "/home/me/.config/acme/streams/cal/stream.yaml",
-  "description": "My calendar",
-  "mode": "poll",
-  "interval": "30s",
-  "timeout": "30s",
-  "program": {
-   "executable": "/home/me/.config/acme/streams/cal/watch",
-   "checksum": "9ab8fabc8c72bfa0416414",
-   "args": [],
-   "writes": false,
-   "secrets": [],
-   "writesText": "Doesn't write: it runs as it is in a dry run"
+  {
+    "name": "cal",
+    "path": "/home/me/.config/acme/streams/cal/stream.yaml",
+    "description": "My calendar",
+    "mode": "poll",
+    "interval": "30s",
+    "timeout": "30s",
+    "program": {
+      "executable": "/home/me/.config/acme/streams/cal/watch",
+      "checksum": "9ab8fabc8c72bfa0416414",
+      "args": [],
+      "writes": false,
+      "secrets": [],
+      "writesText": "Doesn't write: it runs as it is in a dry run"
+    },
+    "enabled": true,
+    "trusted": true,
+    "lastPollAt": "2026-11-21T11:59:00Z",
+    "dependents": [
+      {
+        "name": "brief"
+      },
+      {
+        "name": "open-meet"
+      }
+    ],
+    "modeText": "Polls every 30s",
+    "state": "ok",
+    "health": "ok",
+    "summary": "Polls every 30s",
+    "fileTitle": "Stream file"
   },
-  "enabled": true,
-  "trusted": true,
-  "lastPollAt": "2026-11-21T11:59:00Z",
-  "dependents": [
-   {
-    "name": "brief"
-   },
-   {
-    "name": "open-meet"
-   }
-  ],
-  "modeText": "Polls every 30s",
-  "state": "ok",
-  "health": "ok",
-  "summary": "Polls every 30s"
- },
- {
-  "name": "inbox",
-  "path": "/home/me/.config/acme/streams/inbox/stream.yaml",
-  "mode": "live",
-  "program": {
-   "executable": "/home/me/.config/acme/streams/inbox/watch",
-   "checksum": "1234",
-   "args": [
-    "--all"
-   ],
-   "writes": false,
-   "secrets": [
-    {
-     "name": "mail-token",
-     "env": "MAIL_TOKEN",
-     "stored": false
-    }
-   ],
-   "writesText": "Doesn't write: it runs as it is in a dry run"
-  },
-  "enabled": false,
-  "trusted": false,
-  "untrusted": "not trusted yet",
-  "error": "exit 1: no token",
-  "errorAt": "2026-11-21T08:00:00Z",
-  "modeText": "Runs live",
-  "state": "untrusted",
-  "health": "attention",
-  "summary": "Not trusted (not trusted yet)"
- }
+  {
+    "name": "inbox",
+    "path": "/home/me/.config/acme/streams/inbox/stream.yaml",
+    "mode": "live",
+    "program": {
+      "executable": "/home/me/.config/acme/streams/inbox/watch",
+      "checksum": "1234",
+      "args": [
+        "--all"
+      ],
+      "writes": false,
+      "secrets": [
+        {
+          "name": "mail-token",
+          "env": "MAIL_TOKEN",
+          "stored": false
+        }
+      ],
+      "writesText": "Doesn't write: it runs as it is in a dry run"
+    },
+    "enabled": false,
+    "trusted": false,
+    "untrusted": "not trusted yet",
+    "error": "exit 1: no token",
+    "errorAt": "2026-11-21T08:00:00Z",
+    "modeText": "Runs live",
+    "state": "untrusted",
+    "health": "attention",
+    "summary": "Not trusted (not trusted yet)",
+    "fileTitle": "Stream file"
+  }
 ]

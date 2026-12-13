@@ -2,6 +2,7 @@ package keeper_test
 
 import (
 	"context"
+	"encoding/json"
 	"testing"
 	"time"
 
@@ -38,10 +39,10 @@ func TestCoresAreKept(t *testing.T) {
 		return c.State == session.Connected && len(c.Routines) == 2 && c.Status != nil
 	})
 	c, _ := k.Core("homelab")
-	if c.Status.Health != "attention" || c.Status.Routines[0].Gaps != 1 || c.Routines[0].On == nil || c.Routines[0].On.Stream != "cal" || c.Hello.Version != "6.1.0" || c.LastSeen == nil {
+	if c.Status.Health != "attention" || c.Status.Entries[0].Gaps != 1 || c.Routines[1].Section != "hooks" || c.Routines[1].On == nil || c.Routines[1].On.Stream != "cal" || c.Hello.Version != "6.1.0" || c.LastSeen == nil {
 		t.Fatalf("%+v", c)
 	}
-	serve.Send(wire.Message{Type: "status", Status: &wire.RunStatus{Health: "ok", Routines: []wire.RunStatusEntry{{Name: "timesheet"}}}})
+	serve.Send(wire.Message{Type: "status", Status: &wire.RunStatus{Health: "ok", Entries: []wire.RunStatusEntry{{Name: "timesheet"}}}})
 	eventually(t, "the new status", func() bool { c, _ := k.Core("homelab"); return c.Status.Health == "ok" })
 	var runs wire.RunsPage
 	if err := k.Ask(ctx, "homelab", "runs", map[string]any{"routine": "timesheet"}, &runs); err != nil || runs.Runs[0].Outcome != "success" {
@@ -71,5 +72,30 @@ func TestCoresAreKept(t *testing.T) {
 	}
 	if err := keeper.Forget(paths, "homelab"); err != nil || keeper.Load(paths, "homelab").Status != nil {
 		t.Fatal("not forgotten")
+	}
+}
+
+func TestWhatWasKeptOnAnotherProtocolIsDropped(t *testing.T) {
+	for _, c := range []struct {
+		name     string
+		protocol int
+		kept     bool
+	}{{"this protocol", wire.Protocol, true}, {"an older one", 1, false}} {
+		t.Run(c.name, func(t *testing.T) {
+			paths := config.Paths{State: t.TempDir()}
+			core := keeper.Core{Name: "homelab", State: session.Unreachable, Hello: &wire.Hello{App: "Autonomator", Protocol: c.protocol},
+				Status: &wire.RunStatus{Health: "ok"}, Routines: []wire.HookView{{RunStatusEntry: wire.RunStatusEntry{Name: "standup"}}}}
+			b, err := json.Marshal(core)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if err := config.WriteFile(paths.Kept("homelab"), b, 0o600); err != nil {
+				t.Fatal(err)
+			}
+			got := keeper.Load(paths, "homelab")
+			if (got.Status != nil && len(got.Routines) == 1) != c.kept || (got.Status == nil && got.Routines == nil) == c.kept {
+				t.Fatalf("%+v", got)
+			}
+		})
 	}
 }

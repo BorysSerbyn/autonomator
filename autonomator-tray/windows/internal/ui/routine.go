@@ -32,6 +32,7 @@ type Routine struct {
 	cli        cli.CLI
 	win        fyne.Window
 	async      Async
+	section    string
 	name       string
 	now        func() time.Time
 	confirm    func(title, message, action string, yes func())
@@ -39,7 +40,7 @@ type Routine struct {
 	openStream func(string)
 
 	tab       string
-	detail    *contract.RoutineView
+	detail    *contract.HookView
 	loadError string
 	status    *contract.RunStatus
 
@@ -49,7 +50,7 @@ type Routine struct {
 	history  *runHistory
 	memories *memoryList
 
-	review      *contract.RoutineView
+	review      *contract.HookView
 	trustError  string
 	accessOpen  bool
 	triggerOpen bool
@@ -73,19 +74,19 @@ type Routine struct {
 	scroll *container.Scroll
 }
 
-func NewRoutine(c cli.CLI, win fyne.Window, async Async, name string, deleted func(), openStream func(string)) *Routine {
-	r := &Routine{cli: c, win: win, async: async, name: name, now: time.Now, deleted: deleted, openStream: openStream,
+func NewRoutine(c cli.CLI, win fyne.Window, async Async, section, name string, deleted func(), openStream func(string)) *Routine {
+	r := &Routine{cli: c, win: win, async: async, section: section, name: name, now: time.Now, deleted: deleted, openStream: openStream,
 		tab: OverviewTab, errors: map[string]string{}}
 	r.history = newRunHistory(c, async, name, func() time.Time { return r.now() }, r.refresh,
 		func(msg string) { r.actionError = msg; r.refresh() })
 	r.memories = newMemoryList(c, async, name, r.refresh)
 	r.pending = newPendingAction(async, r.refresh)
-	r.turnOn = newTurnOn(c, async, win, name, r.pending, r.actions, reviewOf(c, r.actions, routineReviewed), r.Load)
+	r.turnOn = newTurnOn(c, async, win, name, r.pending, r.actions, r.standing, reviewOf(c, r.actions, routineReviewed), r.Load)
 	r.granter = newGranter(c, async, r.refresh, r.loadDetail)
-	r.bugs = newBugReporter(c, win, async, name, r.actions, r.refresh, func(msg string) { r.actionError = msg; r.refresh() })
+	r.bugs = newBugReporter(c, win, async, section, name, r.actions, r.refresh, func(msg string) { r.actionError = msg; r.refresh() })
 	r.confirm = confirmDialog(win)
-	r.resolve = newResolve(c, win, async, name, r.actions, r.Load)
-	r.fire = newFire(c, win, async, name, r.actions, func() time.Time { return r.now() }, func() { r.history.load() })
+	r.resolve = newResolve(c, win, async, section, name, r.actions, r.Load)
+	r.fire = newFire(c, win, async, name, r.actions, func() string { return r.fireNote() }, func() time.Time { return r.now() }, func() { r.history.load() })
 	r.scroll = container.NewVScroll(container.NewVBox())
 	r.refresh()
 	return r
@@ -101,6 +102,22 @@ func (r *Routine) actions() []contract.Action {
 	}
 	return r.detail.Actions
 }
+
+func (r *Routine) standing() (bool, []contract.DependencyRow) {
+	if r.detail == nil {
+		return false, nil
+	}
+	return r.detail.Trusted, r.detail.Dependencies
+}
+
+func (r *Routine) fireNote() string {
+	if r.detail == nil {
+		return ""
+	}
+	return r.detail.FireNote
+}
+
+func (r *Routine) hook() bool { return r.section == HooksSection }
 
 func (r *Routine) can(action string) bool { return cli.Can(r.actions(), action) }
 
@@ -150,7 +167,7 @@ func (r *Routine) loadDetail() { r.read(nil) }
 
 func (r *Routine) read(local func()) {
 	r.async(func() func() {
-		d, err := r.cli.Routine(r.name)
+		d, err := r.cli.Routine(r.section, r.name)
 		return func() {
 			if err != nil {
 				r.loadError = err.Error()
@@ -290,7 +307,7 @@ func (r *Routine) toggleAccess() {
 
 func (r *Routine) loadTrust() {
 	r.async(func() func() {
-		var review contract.RoutineView
+		var review contract.HookView
 		err := r.cli.Act(&review, r.actions(), "review")
 		return func() {
 			if err != nil {
@@ -437,7 +454,9 @@ func (r *Routine) controls() fyne.CanvasObject {
 func (r *Routine) overview() fyne.CanvasObject {
 	box := container.NewVBox(card(false, r.statusRows()...))
 	if d := r.detail; d != nil {
-		box.Add(card(false, r.trigger(*d)...))
+		if r.hook() {
+			box.Add(card(false, r.trigger(*d)...))
+		}
 		box.Add(card(false, r.access()...))
 		if c := r.granter.card(d.Dependencies); c != nil {
 			box.Add(c)
@@ -455,7 +474,7 @@ func (r *Routine) statusRows() []fyne.CanvasObject {
 	}
 	for _, p := range d.Problems {
 		if !p.Untrusted {
-			rows = append(rows, infoRow("Can't run", errorRow(p.Text)))
+			rows = append(rows, infoRow(d.ProblemsTitle, errorRow(p.Text)))
 		}
 	}
 	if last := d.LastRun; last == nil {
@@ -482,8 +501,11 @@ func (r *Routine) statusRows() []fyne.CanvasObject {
 		}
 		rows = append(rows, infoRow("Last run", content...))
 	}
-	if d.NextRunAt != nil {
+	switch {
+	case d.NextRunAt != nil:
 		rows = append(rows, infoRow("Next run", widget.NewLabel(when(*d.NextRunAt, r.now()))))
+	case !r.hook():
+		rows = append(rows, infoRow("Next run", quiet("None")))
 	}
 	if d.EachRunText != "" {
 		rows = append(rows, infoRow("Each run", widget.NewLabel(d.EachRunText)))
@@ -491,7 +513,7 @@ func (r *Routine) statusRows() []fyne.CanvasObject {
 	return append(rows, padded(0, 6, 0, 0, container.NewHBox()))
 }
 
-func (r *Routine) trigger(d contract.RoutineView) []fyne.CanvasObject {
+func (r *Routine) trigger(d contract.HookView) []fyne.CanvasObject {
 	var streams []contract.DependencyRow
 	for _, row := range d.Dependencies {
 		if row.Stream != nil {
@@ -526,8 +548,8 @@ func (r *Routine) trigger(d contract.RoutineView) []fyne.CanvasObject {
 	if on := d.On; on != nil && on.Type != "" {
 		rows = append(rows, infoRow("Events", container.NewVBox(text(cmp.Or(on.Label, on.Type)), secondary(on.Type))))
 	}
-	if d.Batch {
-		rows = append(rows, infoRow("Batches", text("One run gets every event that waited for it.")))
+	if d.BatchText != "" {
+		rows = append(rows, infoRow("Batches", text(d.BatchText)))
 	}
 	if d.StalenessText != "" {
 		rows = append(rows, infoRow("Staleness", text(d.StalenessText)))
@@ -691,8 +713,8 @@ func (r *Routine) settingsView() fyne.CanvasObject {
 	return box
 }
 
-func (r *Routine) file(d contract.RoutineView) sourceFile {
-	f := sourceFile{title: "Its file", description: d.Description, path: d.Path, source: d.Source, folder: d.Folder,
+func (r *Routine) file(d contract.HookView) sourceFile {
+	f := sourceFile{title: d.FileTitle, description: d.Description, path: d.Path, source: d.Source, folder: d.Folder,
 		model: cmp.Or(d.AgentModel, d.Model)}
 	if edit, ok := cli.Find(d.Actions, "edit"); ok {
 		f.update = r.cli.Command + " " + strings.Join(edit.Command, " ") + " --from <file>"

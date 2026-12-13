@@ -9,8 +9,8 @@ import (
 
 func tellReplies(show string) map[string]string {
 	return map[string]string{
-		"routines show tell --json":           show,
-		"routines trust tell --check --json":  "@trust-tell.json",
+		"hooks show tell --json":              show,
+		"hooks trust tell --check --json":     "@trust-tell.json",
 		"settings list --routine tell --json": "[]",
 		"runs tell --limit 50 --json":         `{"runs":[]}`,
 		"memory list --routine tell --json":   "[]",
@@ -26,7 +26,7 @@ func TestTheReviewAsksForPermissions(t *testing.T) {
 	h, f, _ := newRoutineOnEvents(t, "tell", tellReplies("@routine-tell-off.json"))
 	var opened []string
 	h.turnOn.granter.openURL = func(u string) error { opened = append(opened, u); return nil }
-	test.Tap(button(t, h.Content(), "Trust and Turn On…"))
+	test.Tap(button(t, h.Content(), "Turn On…"))
 	c := review(t, h.turnOn)
 	mustShow(t, c, "Input Monitoring", "for its stream home-key · Not allowed", "Notifications", "for its plugin notify · Not checked yet",
 		"It won't run until Input Monitoring and Notifications are allowed.")
@@ -49,7 +49,7 @@ func TestTheReviewAsksForPermissions(t *testing.T) {
 	if strings.Join(opened, ",") != "x-test:notifications" {
 		t.Fatalf("opened %q", opened)
 	}
-	if f.count("routines trust tell --check --json") < 2 {
+	if f.count("hooks trust tell --check --json") < 2 {
 		t.Error("the review wasn't read again after asking")
 	}
 }

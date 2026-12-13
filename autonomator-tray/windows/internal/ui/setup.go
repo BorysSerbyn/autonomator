@@ -20,7 +20,7 @@ type Setup struct {
 	cli         cli.CLI
 	win         fyne.Window
 	async       Async
-	openRoutine func(routine string)
+	openRoutine func(section, routine string)
 
 	steps     []contract.SetupStep
 	groups    []contract.SetupGroup
@@ -48,7 +48,7 @@ type Setup struct {
 	scroll *container.Scroll
 }
 
-func NewSetup(c cli.CLI, win fyne.Window, async Async, openRoutine func(string)) *Setup {
+func NewSetup(c cli.CLI, win fyne.Window, async Async, openRoutine func(section, routine string)) *Setup {
 	s := &Setup{
 		cli: c, win: win, async: async, openRoutine: openRoutine,
 		errors: map[string]string{}, working: map[string]bool{}, toggled: map[string]bool{},
@@ -102,7 +102,7 @@ func (s *Setup) Load() {
 					}
 				}
 				for _, step := range out.Steps {
-					if step.Auto && !step.Done && len(step.Actions) > 0 && !s.autoStarted[stepID(step)] {
+					if step.Auto && !step.Done && len(step.Actions) > 0 && !step.Actions[0].Review && !s.autoStarted[stepID(step)] {
 						s.autoStarted[stepID(step)] = true
 						s.take(step, step.Actions[0])
 					}
@@ -290,12 +290,8 @@ func (s *Setup) setBackendSetting(step contract.SetupStep, key, value string, re
 	}, nil)
 }
 
-func (s *Setup) turnOnFor(step contract.SetupStep) *turnOn {
-	id := stepID(step)
-	if t, ok := s.turnOns[id]; ok {
-		return t
-	}
-	actions := func() []contract.Action {
+func (s *Setup) stepActions(id string) func() []contract.Action {
+	return func() []contract.Action {
 		for _, st := range s.steps {
 			if stepID(st) == id {
 				return st.Actions
@@ -303,14 +299,43 @@ func (s *Setup) turnOnFor(step contract.SetupStep) *turnOn {
 		}
 		return nil
 	}
+}
+
+func (s *Setup) turnOnFor(step contract.SetupStep) *turnOn {
+	id := stepID(step)
+	if t, ok := s.turnOns[id]; ok {
+		return t
+	}
+	var seen *contract.HookView
+	standing := func() (bool, []contract.DependencyRow) {
+		if seen == nil {
+			return false, nil
+		}
+		return seen.Trusted, seen.Dependencies
+	}
 	review := func() (reviewed, error) {
-		v, err := s.cli.Routine(step.Subject)
+		v, err := s.cli.Routine(step.Section, step.Subject)
 		if err != nil {
 			return reviewed{}, err
 		}
+		seen = &v
 		return reviewOf(s.cli, func() []contract.Action { return v.Actions }, routineReviewed)()
 	}
-	t := newTurnOn(s.cli, s.async, s.win, step.Subject, newPendingAction(s.async, s.refresh), actions, review, s.Load)
+	t := newTurnOn(s.cli, s.async, s.win, step.Subject, newPendingAction(s.async, s.refresh), s.stepActions(id), standing, review, s.Load)
+	s.turnOns[id] = t
+	return t
+}
+
+func (s *Setup) trustFor(step contract.SetupStep) *turnOn {
+	id := "trust:" + stepID(step)
+	if t, ok := s.turnOns[id]; ok {
+		return t
+	}
+	actions := s.stepActions(stepID(step))
+	standing := func() (bool, []contract.DependencyRow) { return false, nil }
+	t := newTurnOn(s.cli, s.async, s.win, step.Subject, newPendingAction(s.async, s.refresh), actions, standing,
+		reviewOf(s.cli, actions, appReviewed), s.Load)
+	t.verb = "trust"
 	s.turnOns[id] = t
 	return t
 }
@@ -326,6 +351,13 @@ func (s *Setup) buttons(step contract.SetupStep) []fyne.CanvasObject {
 			if b := s.turnOnFor(step).button(); b != nil {
 				out = append(out, b)
 			}
+		case "review":
+		case "trust":
+			if !a.Review {
+				out = append(out, s.button(a.Label, step, func() { s.take(step, a) }))
+			} else if b := s.trustFor(step).button(); b != nil {
+				out = append(out, b)
+			}
 		case "allow":
 			b := widget.NewButton(a.Label, func() { s.granter.grant(step.Subject) })
 			if s.granter.granting != "" {
@@ -337,8 +369,8 @@ func (s *Setup) buttons(step contract.SetupStep) []fyne.CanvasObject {
 		}
 	}
 	if step.Step == "routine" && step.Subject != "" {
-		routine := step.Subject
-		out = append(out, widget.NewButton("Open "+routine+"…", func() { s.openRoutine(routine) }))
+		section, routine := step.Section, step.Subject
+		out = append(out, widget.NewButton("Open "+routine+"…", func() { s.openRoutine(section, routine) }))
 	}
 	return out
 }
@@ -359,9 +391,9 @@ func (s *Setup) render() fyne.CanvasObject {
 				steps = append(steps, step)
 			}
 		}
-		switch len(steps) {
-		case 0:
-		case 1:
+		switch {
+		case len(steps) == 0:
+		case len(steps) == 1 && g.Single:
 			box.Add(card(false, s.stepView(steps[0], true)))
 		default:
 			box.Add(card(false, s.groupView(g, steps)...))

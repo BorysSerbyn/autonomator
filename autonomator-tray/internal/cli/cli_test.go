@@ -71,7 +71,7 @@ esac`)
 	n, err := c.PendingNotifications()
 	at := time.Date(2026, 11, 17, 8, 0, 0, 0, time.UTC)
 	if err != nil || !reflect.DeepEqual(n, []contract.ListedNotification{{Notification: contract.Notification{ID: "n1", At: at, Source: "system", Title: "standup failed", Body: "why",
-		RunStatusTarget: contract.RunStatusTarget{Routine: "standup", Run: "r1"}}}}) {
+		RunStatusTarget: contract.RunStatusTarget{Hook: "standup", Run: "r1"}}}}) {
 		t.Fatalf("%+v %v", n, err)
 	}
 	_ = c.MarkDelivered([]string{"n1", "n2"})
@@ -192,7 +192,7 @@ echo 'garbage'
 	}
 	mu.Lock()
 	defer mu.Unlock()
-	if got[0] == nil || !got[0].Busy || got[0].Routines[0].Name != "a" || got[1] != nil || got[2] == nil {
+	if got[0] == nil || !got[0].Busy || got[0].Entries[0].Name != "a" || got[1] != nil || got[2] == nil {
 		t.Fatalf("got %+v", got)
 	}
 }

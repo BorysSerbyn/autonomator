@@ -1,126 +1,131 @@
 {
- "name": "inbox",
- "actions": [
-  {
-   "name": "review",
-   "label": "Review",
-   "command": [
-    "streams",
-    "trust",
-    "inbox",
-    "--check"
-   ]
-  },
-  {
-   "name": "turn-on",
-   "label": "Trust and Turn On…",
-   "command": [
-    "streams",
-    "trust",
-    "inbox",
-    "--yes"
-   ],
-   "review": true
-  },
-  {
-   "name": "sign-in",
-   "label": "Sign In",
-   "command": [
-    "auth",
-    "login",
-    "inbox"
-   ]
-  },
-  {
-   "name": "delete",
-   "label": "Delete…",
-   "command": [
-    "streams",
-    "delete",
-    "inbox"
-   ],
-   "confirm": {
-    "title": "Delete inbox?",
-    "text": "Its copy, settings, trust, secrets and state are deleted; the routines listening to it stay."
-   }
-  },
-  {
-   "name": "edit",
-   "label": "Edit…",
-   "command": [
-    "streams",
-    "update",
-    "inbox"
-   ]
-  }
- ],
- "path": "/home/me/.config/acme/streams/inbox/stream.yaml",
- "description": "New mail",
- "mode": "live",
- "program": {
-  "executable": "/home/me/.config/acme/streams/inbox/watch",
-  "checksum": "1234567890abcdef1234",
-  "args": [
-   "--all"
+  "name": "inbox",
+  "actions": [
+    {
+      "name": "review",
+      "label": "Review",
+      "command": [
+        "streams",
+        "trust",
+        "inbox",
+        "--check"
+      ]
+    },
+    {
+      "name": "turn-on",
+      "label": "Turn On…",
+      "command": [
+        "streams",
+        "trust",
+        "inbox",
+        "--yes"
+      ],
+      "review": true,
+      "confirm": {
+        "title": "Trust and Turn On",
+        "text": ""
+      }
+    },
+    {
+      "name": "sign-in",
+      "label": "Sign In",
+      "command": [
+        "auth",
+        "login",
+        "inbox"
+      ]
+    },
+    {
+      "name": "delete",
+      "label": "Delete…",
+      "command": [
+        "streams",
+        "delete",
+        "inbox"
+      ],
+      "confirm": {
+        "title": "Delete inbox?",
+        "text": "Its copy, settings, trust, secrets and state are deleted; the hooks listening to it stay."
+      }
+    },
+    {
+      "name": "edit",
+      "label": "Edit…",
+      "command": [
+        "streams",
+        "update",
+        "inbox"
+      ]
+    }
   ],
-  "writes": false,
-  "secrets": [
-   {
-    "name": "mail-token",
-    "env": "MAIL_TOKEN",
-    "stored": false
-   }
-  ],
-  "writesText": "Doesn't write: it runs as it is in a dry run"
- },
- "enabled": false,
- "trusted": false,
- "untrusted": "not trusted yet",
- "events": [
-  {
-   "type": "email.received",
-   "label": "An email arrives",
-   "routines": [
-    "triage"
-   ]
+  "path": "/home/me/.config/acme/streams/inbox/stream.yaml",
+  "description": "New mail",
+  "mode": "live",
+  "program": {
+    "executable": "/home/me/.config/acme/streams/inbox/watch",
+    "checksum": "1234567890abcdef1234",
+    "args": [
+      "--all"
+    ],
+    "writes": false,
+    "secrets": [
+      {
+        "name": "mail-token",
+        "env": "MAIL_TOKEN",
+        "stored": false
+      }
+    ],
+    "writesText": "Doesn't write: it runs as it is in a dry run"
   },
-  {
-   "type": "email.read",
-   "label": "An email is read",
-   "routines": []
-  }
- ],
- "startedAt": "2026-11-21T07:00:00Z",
- "error": "exit 1: no token",
- "errorAt": "2026-11-21T08:00:00Z",
- "source": "description: New mail\nexecutable: ./watch\nmode: live\n",
- "dependents": [
-  {
-   "name": "triage"
-  }
- ],
- "dependencies": [
-  {
-   "name": "input-monitoring",
-   "called": "permission",
-   "by": [
-    "its stream inbox"
-   ],
-   "permission": {
-    "permission": "input-monitoring",
-    "label": "Input Monitoring",
-    "state": "missing",
-    "where": "in System Settings > Privacy & Security > Input Monitoring",
-    "settingsUrl": "x-apple.systempreferences:com.apple.preference.security?Privacy_ListenEvent",
-    "blocks": true,
-    "shown": true,
-    "stateText": "Not allowed"
-   }
-  }
- ],
- "wontRun": "It won't run until Input Monitoring is allowed.",
- "modeText": "Runs live",
- "state": "untrusted",
- "health": "attention",
- "summary": "Not trusted (not trusted yet)"
+  "enabled": false,
+  "trusted": false,
+  "untrusted": "not trusted yet",
+  "events": [
+    {
+      "type": "email.received",
+      "label": "An email arrives",
+      "hooks": [
+        "triage"
+      ]
+    },
+    {
+      "type": "email.read",
+      "label": "An email is read",
+      "hooks": []
+    }
+  ],
+  "startedAt": "2026-11-21T07:00:00Z",
+  "error": "exit 1: no token",
+  "errorAt": "2026-11-21T08:00:00Z",
+  "source": "description: New mail\nexecutable: ./watch\nmode: live\n",
+  "dependents": [
+    {
+      "name": "triage"
+    }
+  ],
+  "dependencies": [
+    {
+      "name": "input-monitoring",
+      "called": "permission",
+      "by": [
+        "its stream inbox"
+      ],
+      "permission": {
+        "permission": "input-monitoring",
+        "label": "Input Monitoring",
+        "state": "missing",
+        "where": "in System Settings > Privacy & Security > Input Monitoring",
+        "settingsUrl": "x-apple.systempreferences:com.apple.preference.security?Privacy_ListenEvent",
+        "blocks": true,
+        "shown": true,
+        "stateText": "Not allowed"
+      }
+    }
+  ],
+  "wontRun": "It won't run until Input Monitoring is allowed.",
+  "modeText": "Runs live",
+  "state": "untrusted",
+  "health": "attention",
+  "summary": "Not trusted (not trusted yet)",
+  "fileTitle": "Stream file"
 }

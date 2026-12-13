@@ -1,0 +1,12 @@
+{"config": "/home/me/.config/acme", "data": "/home/me/.local/share/acme", "routines": "/home/me/.config/acme/routines",
+ "hooks": "/home/me/.config/acme/hooks", "runStatus": "", "history": "", "notifications": "", "mcpChanges": "", "frontendLog": "",
+ "sections": [
+  {"name": "routines", "title": "Routines", "empty": "No routines installed.", "turnOnHelp": "Turn it on: it has nothing new to trust",
+   "reviewHelp": "Review it, then turn it on", "staleTitle": "Not responding",
+   "staleText": "The scheduler isn't updating its status, so what's shown may be out of date."},
+  {"name": "hooks", "title": "Hooks", "subtitle": "Prompts and programs run when something happens, instead of on a schedule.",
+   "empty": "No hooks.", "footer": "Add a hook or a stream from a terminal: `acme-auto guide hooks` says how.",
+   "turnOnHelp": "Turn it on: it has nothing new to trust", "reviewHelp": "Review it, then turn it on", "staleTitle": "Not responding",
+   "staleText": "The scheduler isn't updating its status, so what's shown may be out of date."},
+  {"name": "streams", "title": "Streams", "empty": "No streams.", "staleTitle": "Not responding",
+   "staleText": "The scheduler isn't updating its status, so what's shown may be out of date."}]}

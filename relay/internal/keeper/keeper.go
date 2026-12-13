@@ -17,14 +17,14 @@ import (
 )
 
 type Core struct {
-	Name     string             `json:"name"`
-	State    string             `json:"state"`
-	Since    time.Time          `json:"since"`
-	LastSeen *time.Time         `json:"lastSeen,omitempty"`
-	Problem  string             `json:"problem,omitempty"`
-	Hello    *wire.Hello        `json:"hello,omitempty"`
-	Status   *wire.RunStatus    `json:"status,omitempty"`
-	Routines []wire.RoutineView `json:"routines,omitempty"`
+	Name     string          `json:"name"`
+	State    string          `json:"state"`
+	Since    time.Time       `json:"since"`
+	LastSeen *time.Time      `json:"lastSeen,omitempty"`
+	Problem  string          `json:"problem,omitempty"`
+	Hello    *wire.Hello     `json:"hello,omitempty"`
+	Status   *wire.RunStatus `json:"status,omitempty"`
+	Routines []wire.HookView `json:"routines,omitempty"`
 }
 
 type kept struct {
@@ -62,6 +62,9 @@ func Load(paths config.Paths, name string) Core {
 	c := Core{Name: name}
 	if b, err := os.ReadFile(paths.Kept(name)); err == nil {
 		_ = json.Unmarshal(b, &c)
+	}
+	if c.Hello == nil || c.Hello.Protocol != wire.Protocol {
+		c.Status, c.Routines = nil, nil
 	}
 	c.Name = name
 	return c
@@ -204,12 +207,12 @@ func (k *Keeper) refresh(ctx context.Context, kc *kept) {
 		return
 	}
 	var status *wire.RunStatus
-	var routines []wire.RoutineView
+	var routines, hooks []wire.HookView
 	var err error
 	if needStatus {
 		err = c.Do(ctx, "status", nil, &status)
 	}
-	err = errors.Join(err, c.Do(ctx, "routines list", nil, &routines))
+	err = errors.Join(err, c.Do(ctx, "routines list", nil, &routines), c.Do(ctx, "hooks list", nil, &hooks))
 	if ctx.Err() != nil {
 		return
 	}
@@ -223,7 +226,7 @@ func (k *Keeper) refresh(ctx context.Context, kc *kept) {
 		if status != nil {
 			core.Status, kc.needStatus = status, false
 		}
-		core.Routines = routines
+		core.Routines = slices.Concat(routines, hooks)
 	})
 }
 

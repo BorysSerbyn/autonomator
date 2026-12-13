@@ -38,7 +38,7 @@ type Tray struct {
 
 	mu        sync.Mutex
 	status    *contract.RunStatus
-	remote    []contract.RoutineView
+	remote    []contract.HookView
 	rows      string
 	pulse     bool
 	pulsing   chan struct{}
@@ -113,10 +113,11 @@ func remoteRows(s *contract.RunStatus) string {
 }
 
 func (t *Tray) readRemote(rows string) {
-	var remote []contract.RoutineView
+	var remote []contract.HookView
 	if rows != "" {
 		routines, _ := t.cli.Routines()
-		remote = slices.DeleteFunc(routines, func(r contract.RoutineView) bool { return r.Remote == "" })
+		hooks, _ := t.cli.Hooks()
+		remote = slices.DeleteFunc(slices.Concat(routines, hooks), func(r contract.HookView) bool { return r.Remote == "" })
 	}
 	t.mu.Lock()
 	if t.rows == rows {

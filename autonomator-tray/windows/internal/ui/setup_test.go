@@ -12,7 +12,7 @@ func newSetupFor(t *testing.T, replies map[string]string) (*Setup, *fakeCLI, *[]
 	t.Helper()
 	f := newFakeCLI(t, replies)
 	var opened []string
-	s := NewSetup(f.CLI, window(t), now, func(r string) { opened = append(opened, r) })
+	s := NewSetup(f.CLI, window(t), now, func(section, r string) { opened = append(opened, section+" "+r) })
 	s.Load()
 	return s, f, &opened
 }
@@ -29,7 +29,7 @@ func TestSetupStepsRenderFromSetupJSON(t *testing.T) {
 		"Claude Code connection",
 		"Turn on", "Turn on digest", "Turn on standup")
 	mustNotShow(t, c, "First, on its own: which of the templates' projects")
-	if n := len(buttons(c, "Trust and Turn On…")); n != 2 {
+	if n := len(buttons(c, "Turn On…")); n != 2 {
 		t.Errorf("%d Turn On buttons", n)
 	}
 	if !slices.Contains(texts(c), "Done") {
@@ -171,7 +171,7 @@ func TestSignInsAndRoutinesToFix(t *testing.T) {
 	test.Tap(buttons(s.Content(), "Sign In")[0])
 	f.mustHaveRun(t, "auth login api --browser")
 	test.Tap(button(t, s.Content(), "Open broken…"))
-	if !slices.Equal(*opened, []string{"broken"}) {
+	if !slices.Equal(*opened, []string{"routines broken"}) {
 		t.Errorf("opened %v", *opened)
 	}
 }
@@ -185,7 +185,7 @@ func TestErrorsInTheCoresWords(t *testing.T) {
 		"mcp connect --json":                           "!Claude Code isn't installed",
 	})
 	mustShow(t, s.Content(), "Claude Code isn't installed")
-	test.Tap(buttons(s.Content(), "Trust and Turn On…")[1])
+	test.Tap(buttons(s.Content(), "Turn On…")[1])
 	to := s.turnOns["turn-on:standup"]
 	mustShow(t, review(t, to), "Turn on standup")
 	test.Tap(button(t, review(t, to), "Trust and Turn On"))
@@ -193,4 +193,35 @@ func TestErrorsInTheCoresWords(t *testing.T) {
 
 	broken, _, _ := newSetupFor(t, map[string]string{"setup --json": "!config.yaml: line 3: not a setting"})
 	mustShow(t, broken.Content(), "Couldn't read setup", "config.yaml: line 3: not a setting")
+}
+
+const appStep = `{"steps":[{"step":"app","subject":"zoom","title":"Keep zoom running","done":false,"status":"Not trusted; used by brief",
+ "group":"Apps to keep running","actions":[
+  {"name":"review","label":"Review","command":["apps","trust","zoom","--check"]},
+  {"name":"trust","label":"Review and Trust…","command":["apps","trust","zoom","--yes"],"review":true,
+   "confirm":{"title":"Trust","text":""}}]}],
+ "groups":[{"title":"Apps to keep running","progress":"0 of 1 running"}],"done":false,"remaining":1}`
+
+func TestSetupTrustsAnAppOnlyAfterItsReview(t *testing.T) {
+	s, f, _ := newSetupFor(t, map[string]string{
+		"setup --json": appStep,
+		"apps trust zoom --check --json": `{"name":"zoom","description":"Video calls","running":false,"runningText":"Not running","trusted":false,
+		 "start":{"path":"/home/me/.config/acme/apps/zoom/start","checksum":"5d41402abc4b2a76"},"changes":["its start script changed"]}`,
+		"apps trust zoom --yes --json": "{}",
+	})
+	c := s.Content()
+	mustShow(t, c, "Keep zoom running")
+	if len(buttons(c, "Review")) != 0 {
+		t.Fatal("the review action shows as a button of its own")
+	}
+	test.Tap(button(t, c, "Review and Trust…"))
+	if f.count("apps trust zoom --yes --json") != 0 {
+		t.Fatal("it trusted the app without showing its review")
+	}
+	to := s.turnOns["trust:app:zoom"]
+	mustShow(t, review(t, to), "Review and Trust zoom", "Video calls")
+	test.Tap(rowOf(t, review(t, to), "Details"))
+	mustShow(t, review(t, to), "/home/me/.config/acme/apps/zoom/start", "its start script changed")
+	test.Tap(button(t, review(t, to), "Trust"))
+	f.mustHaveRun(t, "apps trust zoom --check --json", "apps trust zoom --yes --json")
 }
