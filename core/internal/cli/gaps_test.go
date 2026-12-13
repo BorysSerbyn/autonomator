@@ -43,7 +43,7 @@ func TestGapsCommands(t *testing.T) {
 	}
 	occ := lastHoursGap(t, a, "timesheet")
 	path := a.Layout.RunStatus()
-	_ = runstatus.Record(path, "timesheet", runstatus.Shown{Section: "routines", SectionTitle: "Routine", Noun: "routine", Icon: "routine"}, runstatus.Run{StartedAt: time.Now(), Outcome: runstatus.OutcomeSuccess}, time.Now())
+	_ = runstatus.Record(path, "timesheet", runstatus.Shown{Section: "routines", SectionTitle: "Routine", Noun: "routine", Icon: "clock"}, runstatus.Run{StartedAt: time.Now(), Outcome: runstatus.OutcomeSuccess}, time.Now())
 	recordGaps(t, a, "timesheet")
 
 	cliSays(t, cfg, "  "+occ+"  ", "routines", "show", "timesheet")

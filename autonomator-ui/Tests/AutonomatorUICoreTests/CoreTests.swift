@@ -17,7 +17,7 @@ import Testing
     let json = """
         {"schemaVersion":3,"updatedAt":"2026-11-18T11:28:03.713458-05:00",
          "validUntil":"2026-11-18T11:29:03.713458-05:00","health":"ok","busy":false,
-         "routines":[{"name":"standup","section":"routines","sectionTitle":"Routine","noun":"routine","icon":"routine","target":{"action":"show-run"},"enabled":true,"nextRunAt":"2026-11-19T09:20:00-05:00",
+         "routines":[{"name":"standup","section":"routines","sectionTitle":"Routine","noun":"routine","icon":"clock","target":{"action":"show-run"},"enabled":true,"nextRunAt":"2026-11-19T09:20:00-05:00",
            "lastRun":{"startedAt":"2026-11-18T09:20:01.5Z","outcome":"success"}}]}
         """
     let status = try RunStatus.decode(Data(json.utf8))
@@ -87,7 +87,7 @@ import Testing
 @Test func eachReasonOpensWhatItsAbout() throws {
     let json = """
         {"schemaVersion":3,"updatedAt":"2026-11-22T14:55:10Z","health":"error","busy":false,
-         "routines":[{"name":"home-joke","section":"hooks","sectionTitle":"Hook","noun":"hook","icon":"hook","target":{"action":"show-run"},"enabled":true,"stream":"home-key","health":"error",
+         "routines":[{"name":"home-joke","section":"hooks","sectionTitle":"Hook","noun":"hook","icon":"bolt","target":{"action":"show-run"},"enabled":true,"stream":"home-key","health":"error",
                       "problems":[{"text":"home-key is failing: can't listen to the keyboard","stream":"home-key"}]}],
          "reasons":[{"action":"show-stream","stream":"home-key","health":"error",
                      "text":"home-key is failing: can't listen to the keyboard (home-joke and say-hi listen to it)"},
@@ -268,7 +268,7 @@ func scriptedCLI(_ replies: [String: String]) throws -> (CLI, URL) {
 }
 
 private let eventReview = """
-    {"name":"open-meet","called":"program","section":"hooks","sectionTitle":"Hook","noun":"hook","icon":"hook","target":{"action":"show-run"},"listText":"","problemsTitle":"Can't run","about":"","fileTitle":"Prompt file","readOnlyNote":"","accessTitle":"What it can reach","path":"/h","tools":[],"builtinTools":[],"effort":"","session":"",
+    {"name":"open-meet","called":"program","section":"hooks","sectionTitle":"Hook","noun":"hook","icon":"bolt","target":{"action":"show-run"},"listText":"","problemsTitle":"Can't run","about":"","fileTitle":"Prompt file","readOnlyNote":"","accessTitle":"What it can reach","path":"/h","tools":[],"builtinTools":[],"effort":"","session":"",
      "when":"When a meeting.started event (from cal)","enabled":false,"timeout":"5m","trusted":false,
      "actions":[{"name":"turn-on","label":"Trust and Turn On…","review":true,"command":["routines","trust","open-meet","--yes","--resume"]}],
      "program":{"executable":"/h/act","checksum":"be2b","args":[],"writes":false,"writesText":"It doesn't write","secrets":[]},
@@ -309,7 +309,7 @@ private func reviewable(_ name: String, _ actions: String) throws -> HookView {
 }
 
 private func digest(_ actions: String) -> String {
-    #"{"name":"digest","called":"prompt","section":"routines","sectionTitle":"Routine","noun":"routine","icon":"routine","target":{"action":"show-run"},"listText":"","problemsTitle":"Can't run","about":"","fileTitle":"Prompt file","readOnlyNote":"","accessTitle":"What it can reach","path":"/p","tools":[],"builtinTools":[],"dependencies":[],"when":"By hand","effort":"default","session":"discard","enabled":false,"timeout":"20m","trusted":true,\#(actions)}"#
+    #"{"name":"digest","called":"prompt","section":"routines","sectionTitle":"Routine","noun":"routine","icon":"clock","target":{"action":"show-run"},"listText":"","problemsTitle":"Can't run","about":"","fileTitle":"Prompt file","readOnlyNote":"","accessTitle":"What it can reach","path":"/p","tools":[],"builtinTools":[],"dependencies":[],"when":"By hand","effort":"default","session":"discard","enabled":false,"timeout":"20m","trusted":true,\#(actions)}"#
 }
 
 @MainActor
@@ -543,12 +543,12 @@ private func request(_ permission: String, state: String, asked: Bool, instructi
 
 private let waitingNote = """
     [{"id":"n7","at":"2026-11-23T09:00:00Z","action":"show-run","title":"Scout found a match","body":"3 new listings",
-      "routine":"marco-scout","run":"marco-scout/2026-11-23T090000","acknowledge":true,"source":"run","icon":"hook","section":"hooks","waiting":true}]
+      "routine":"marco-scout","run":"marco-scout/2026-11-23T090000","acknowledge":true,"source":"run","icon":"bolt","section":"hooks","waiting":true}]
     """
 
 private func notesJSON(_ count: Int, source: String = "system") -> String {
     let notes = (1...max(count, 1)).prefix(count).map {
-        #"{"id":"n\#($0)","at":"2026-11-23T09:00:00Z","action":"show-app","title":"Note \#($0)","source":"\#(source)","icon":"\#(source == "system" ? "system" : "routine")","waiting":false}"#
+        #"{"id":"n\#($0)","at":"2026-11-23T09:00:00Z","action":"show-app","title":"Note \#($0)","source":"\#(source)","icon":"\#(source == "system" ? "gear" : "clock")","waiting":false}"#
     }
     return "[\(notes.joined(separator: ","))]"
 }
@@ -684,17 +684,17 @@ private let notificationWords = """
         [HookView].self,
         from: Data(
             #"""
-            [{"name":"standup","path":"/p","called":"prompt","section":"routines","sectionTitle":"Routine","noun":"routine","icon":"routine","target":{"action":"show-run"},"listText":"","problemsTitle":"Can't run","about":"","fileTitle":"Prompt file","readOnlyNote":"","accessTitle":"What it can reach","when":"By hand","dependencies":[],"tools":[],"enabled":true,"timeout":"20m","effort":"default","session":"discard","builtinTools":[],"trusted":true},
-             {"name":"homelab:backup","path":"","called":"prompt","section":"routines","sectionTitle":"Routine","noun":"routine","icon":"routine","target":{"action":"show-run"},"listText":"","problemsTitle":"Can't run","about":"","fileTitle":"Prompt file","readOnlyNote":"","accessTitle":"What it can reach","when":"By hand","dependencies":[],"tools":[],"enabled":true,"timeout":"20m","effort":"default","session":"discard","builtinTools":[],"trusted":true,
+            [{"name":"standup","path":"/p","called":"prompt","section":"routines","sectionTitle":"Routine","noun":"routine","icon":"clock","target":{"action":"show-run"},"listText":"","problemsTitle":"Can't run","about":"","fileTitle":"Prompt file","readOnlyNote":"","accessTitle":"What it can reach","when":"By hand","dependencies":[],"tools":[],"enabled":true,"timeout":"20m","effort":"default","session":"discard","builtinTools":[],"trusted":true},
+             {"name":"homelab:backup","path":"","called":"prompt","section":"routines","sectionTitle":"Routine","noun":"routine","icon":"clock","target":{"action":"show-run"},"listText":"","problemsTitle":"Can't run","about":"","fileTitle":"Prompt file","readOnlyNote":"","accessTitle":"What it can reach","when":"By hand","dependencies":[],"tools":[],"enabled":true,"timeout":"20m","effort":"default","session":"discard","builtinTools":[],"trusted":true,
               "remote":"homelab","remoteState":"connected","health":"ok","summary":"Running since 09:30","running":true},
-             {"name":"nas:sync","path":"","called":"prompt","section":"routines","sectionTitle":"Routine","noun":"routine","icon":"routine","target":{"action":"show-run"},"listText":"","problemsTitle":"Can't run","about":"","fileTitle":"Prompt file","readOnlyNote":"","accessTitle":"What it can reach","when":"By hand","dependencies":[],"tools":[],"enabled":true,"timeout":"20m","effort":"default","session":"discard","builtinTools":[],"trusted":true,
+             {"name":"nas:sync","path":"","called":"prompt","section":"routines","sectionTitle":"Routine","noun":"routine","icon":"clock","target":{"action":"show-run"},"listText":"","problemsTitle":"Can't run","about":"","fileTitle":"Prompt file","readOnlyNote":"","accessTitle":"What it can reach","when":"By hand","dependencies":[],"tools":[],"enabled":true,"timeout":"20m","effort":"default","session":"discard","builtinTools":[],"trusted":true,
               "remote":"nas","remoteState":"unreachable","health":"error"}]
             """#.utf8))
     let status = try RunStatus.decode(
         Data(
             #"""
             {"schemaVersion":3,"updatedAt":"2026-12-05T09:30:00Z","health":"ok","busy":true,
-             "routines":[{"name":"standup","section":"routines","sectionTitle":"Routine","noun":"routine","icon":"routine","target":{"action":"show-run"},"enabled":true,"health":"ok","summary":"Next: 09:20"}]}
+             "routines":[{"name":"standup","section":"routines","sectionTitle":"Routine","noun":"routine","icon":"clock","target":{"action":"show-run"},"enabled":true,"health":"ok","summary":"Next: 09:20"}]}
             """#.utf8))
     let row = { (name: String, summary: String?, health: String?, running: Bool) in
         MenuRow(name: name, summary: summary, health: health, running: running)
@@ -708,7 +708,7 @@ private let notificationWords = """
     #expect(MenuRow.list(mine: status.routines, theirs: [HookView]()).rows.count == 1)
     let many = (1...11).map {
         Components.Schemas.RunStatusEntry(
-            enabled: true, health: .ok, icon: .routine, name: "r\($0)", noun: "routine", section: .routines,
+            enabled: true, health: .ok, icon: .clock, name: "r\($0)", noun: "routine", section: .routines,
             sectionTitle: "Routine",
             target: .init(action: .show_hyphen_run))
     }
@@ -746,7 +746,7 @@ private let notificationWords = """
 
 @Test func aRowOffersExactlyItsActions() throws {
     let hook = { (name: String, extra: String) in
-        #"{"name":"\#(name)","called":"prompt","section":"hooks","sectionTitle":"Hook","noun":"hook","icon":"hook","target":{"action":"show-run"},"listText":"","problemsTitle":"Can't run","about":"","fileTitle":"Prompt file","readOnlyNote":"","accessTitle":"What it can reach","when":"When any event (from cal)","dependencies":[],"path":"/p","on":{"stream":"cal"},"enabled":false,"staleness":"10m","timeout":"5m","rate":10,"tools":[],"builtinTools":[],"effort":"","session":"","trusted":false,"source":""\#(extra)}"#
+        #"{"name":"\#(name)","called":"prompt","section":"hooks","sectionTitle":"Hook","noun":"hook","icon":"bolt","target":{"action":"show-run"},"listText":"","problemsTitle":"Can't run","about":"","fileTitle":"Prompt file","readOnlyNote":"","accessTitle":"What it can reach","when":"When any event (from cal)","dependencies":[],"path":"/p","on":{"stream":"cal"},"enabled":false,"staleness":"10m","timeout":"5m","rate":10,"tools":[],"builtinTools":[],"effort":"","session":"","trusted":false,"source":""\#(extra)}"#
     }
     let decode = { (json: String) in
         try CoreJSON.decoder().decode(HookView.self, from: Data(json.utf8))

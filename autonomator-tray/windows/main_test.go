@@ -23,13 +23,13 @@ func TestTheArgumentsNameAWindow(t *testing.T) {
 		ok   bool
 	}{
 		{[]string{"setup"}, tray.Window{Kind: tray.SetupWindow}, true},
-		{[]string{"routine", "standup"}, tray.Window{Kind: tray.AutomationWindow, Name: "standup"}, true},
-		{[]string{"routine", "standup", "run", "r-42"}, tray.Window{Kind: tray.AutomationWindow, Name: "standup", Run: "r-42"}, true},
-		{[]string{"routine", "open-meet", "gaps"}, tray.Window{Kind: tray.AutomationWindow, Name: "open-meet", Gaps: true}, true},
-		{[]string{"routine", "standup", "run"}, tray.Window{}, false},
-		{[]string{"hook", "open-meet"}, tray.Window{Kind: tray.AutomationWindow, Name: "open-meet"}, true},
-		{[]string{"hook", "open-meet", "review"}, tray.Window{Kind: tray.AutomationWindow, Name: "open-meet", Review: true}, true},
-		{[]string{"hooks"}, tray.Window{Kind: tray.AutomationsWindow}, true},
+		{[]string{"automation", "standup"}, tray.Window{Kind: tray.AutomationWindow, Name: "standup"}, true},
+		{[]string{"automation", "standup", "run", "r-42"}, tray.Window{Kind: tray.AutomationWindow, Name: "standup", Run: "r-42"}, true},
+		{[]string{"automation", "open-meet", "gaps"}, tray.Window{Kind: tray.AutomationWindow, Name: "open-meet", Gaps: true}, true},
+		{[]string{"automation", "standup", "run"}, tray.Window{}, false},
+		{[]string{"automation", "open-meet"}, tray.Window{Kind: tray.AutomationWindow, Name: "open-meet"}, true},
+		{[]string{"automation", "open-meet", "review"}, tray.Window{Kind: tray.AutomationWindow, Name: "open-meet", Review: true}, true},
+		{[]string{"automations"}, tray.Window{Kind: tray.AutomationsWindow}, true},
 		{[]string{"stream", "cal", "review"}, tray.Window{}, false},
 		{[]string{"template-updates"}, tray.Window{Kind: tray.TemplateUpdatesWindow}, true},
 		{[]string{"nope"}, tray.Window{}, false},
@@ -44,7 +44,7 @@ func TestTheArgumentsNameAWindow(t *testing.T) {
 
 func TestAnOlderStartHandsItsScreenToTheWindow(t *testing.T) {
 	for _, args := range [][]string{
-		{"setup"}, {"routine", "my report"}, {"routine", "open-meet", "review"}, {"routine", "standup", "run", "r-42"}, {"routine", "standup", "gaps"},
+		{"setup"}, {"automation", "my report"}, {"automation", "open-meet", "review"}, {"automation", "standup", "run", "r-42"}, {"automation", "standup", "gaps"},
 	} {
 		b, _ := json.Marshal(args)
 		want, _ := window(args)

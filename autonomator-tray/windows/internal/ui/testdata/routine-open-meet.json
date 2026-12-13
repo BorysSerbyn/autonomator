@@ -175,7 +175,7 @@
  "fireNote": "A program hook needs trusting even for a dry run.",
  "accessTitle": "What it runs",
  "sectionTitle": "Hook",
- "icon": "hook",
+ "icon": "bolt",
  "noun": "hook",
  "tag": "Program",
  "target": {

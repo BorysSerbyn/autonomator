@@ -153,6 +153,9 @@ func ServedCommands(root *cobra.Command) []ServedCommand {
 	var walk func(c *cobra.Command)
 	walk = func(c *cobra.Command) {
 		for _, sub := range c.Commands() {
+			if sub.Hidden {
+				continue
+			}
 			if ro := sub.Annotations[annServedRO] != ""; ro || sub.Annotations[annServed] != "" {
 				out = append(out, ServedCommand{Key: commandKey(sub), ReadOnly: ro, File: sub.Annotations[annFileOut] != ""})
 			}

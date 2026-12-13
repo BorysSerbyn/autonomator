@@ -131,7 +131,7 @@ func TestClickingANotification(t *testing.T) {
 }
 
 func TestEachNotificationHasTheIconTheCoreSays(t *testing.T) {
-	for icon, want := range map[string]fyne.Resource{"hook": BoltIcon, "routine": ClockIcon, "system": theme.SettingsIcon()} {
+	for icon, want := range map[string]fyne.Resource{"bolt": BoltIcon, "clock": ClockIcon, "gear": theme.SettingsIcon()} {
 		if got := notificationIcon(contract.ListedNotification{Icon: icon, Notification: contract.Notification{Source: "run"}}); got != want {
 			t.Errorf("%s: %s", icon, got.Name())
 		}

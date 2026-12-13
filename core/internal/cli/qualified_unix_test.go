@@ -90,7 +90,7 @@ func TestRemoteLists(t *testing.T) {
 		t.Fatalf("%+v", ws)
 	}
 	running := func(c *engine.RemoteCache) {
-		c.Status = &runstatus.Status{Entries: []runstatus.Entry{{Name: "backup", Running: true}}}
+		c.Status = &runstatus.Status{Entries: []runstatus.Entry{{Name: "backup", Running: true, Shown: runstatus.Shown{Section: "routines"}}}}
 	}
 	for state, want := range map[runstatus.RemoteState]bool{runstatus.RemoteConnected: true, runstatus.RemoteUnreachable: false} {
 		keepRows(t, here, there, state, running)
@@ -145,7 +145,7 @@ func TestRowActions(t *testing.T) {
 	status := func(readOnly bool) func(*engine.RemoteCache) {
 		return func(c *engine.RemoteCache) {
 			c.Hello = &remote.Hello{ReadOnly: readOnly}
-			c.Status = &runstatus.Status{Entries: []runstatus.Entry{{Name: "backup", Health: runstatus.HealthError, Summary: "backup failed"}}}
+			c.Status = &runstatus.Status{Entries: []runstatus.Entry{{Name: "backup", Health: runstatus.HealthError, Summary: "backup failed", Shown: runstatus.Shown{Section: "routines"}}}}
 		}
 	}
 	keepRows(t, here, there, runstatus.RemoteConnected, status(false))

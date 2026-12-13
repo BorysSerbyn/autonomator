@@ -43,13 +43,17 @@ var migrations = []migration{
 	originKeys,
 	installKinds,
 	oneRunList,
-	automationsFolder,
+	retired,
 	completeRecords,
 	notificationSources,
 	unmetByName,
 	notificationTargets,
 	automationsFolder,
 }
+
+func retired(*App, secrets.Store) error { return nil }
+
+const storeFoldersStep = 17
 
 func Migrate(configPath string, s secrets.Store) error { return LayoutOf(configPath).migrate(s) }
 
@@ -113,11 +117,20 @@ func (l Layout) migrate(s secrets.Store) error {
 	from := migratedUpTo(l)
 	var was map[int][]string
 	if b, err := os.ReadFile(l.MigrationLeft()); err == nil && json.Unmarshal(b, &was) == nil {
-		for i := range was {
+		steps := slices.Sorted(maps.Keys(was))
+		for _, i := range steps {
 			if i < from {
-				if err := run(i); err != nil {
-					return errors.Join(fmt.Errorf("converting what an earlier version left: %w", err), l.writeLeft(left))
-				}
+				left[i] = was[i]
+			}
+		}
+		for _, i := range steps {
+			if i >= from {
+				continue
+			}
+			delete(left, i)
+			if err := run(i); err != nil {
+				left[i] = was[i]
+				return errors.Join(fmt.Errorf("converting what an earlier version left: %w", err), l.writeLeft(left))
 			}
 		}
 	}

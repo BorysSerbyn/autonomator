@@ -5,9 +5,12 @@ import (
 	"fmt"
 	"os"
 	"os/exec"
+	"slices"
 	"sort"
 	"strings"
 	"time"
+
+	"github.com/BorysSerbyn/autonomator/core/internal/edge"
 
 	sdk "github.com/modelcontextprotocol/go-sdk/mcp"
 	"github.com/spf13/cobra"
@@ -33,8 +36,11 @@ type cliArg struct {
 }
 
 func commandKey(c *cobra.Command) string {
-	path := strings.Fields(c.CommandPath())
-	return strings.Join(path[1:], " ")
+	path := strings.Fields(c.CommandPath())[1:]
+	if len(path) > 0 && slices.Contains(formerTrees, path[0]) {
+		path[0] = edge.Tree
+	}
+	return strings.Join(path, " ")
 }
 
 func toolName(parts ...string) string {

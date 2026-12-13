@@ -180,7 +180,7 @@
  "accessTitle": "What it can reach",
  "nextRunText": "None",
  "sectionTitle": "Routine",
- "icon": "routine",
+ "icon": "clock",
  "noun": "routine",
  "target": {
   "action": "show-run",

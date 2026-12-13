@@ -147,7 +147,7 @@
  "fileTitle": "Routine file",
  "accessTitle": "What it can reach",
  "sectionTitle": "Routine",
- "icon": "routine",
+ "icon": "clock",
  "noun": "routine",
  "target": {
   "action": "show-run",

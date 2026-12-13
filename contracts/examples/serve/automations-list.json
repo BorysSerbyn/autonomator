@@ -152,7 +152,7 @@
     "nextRunText": "None",
     "sectionTitle": "Routine",
     "noun": "routine",
-    "icon": "routine",
+    "icon": "clock",
     "target": {
       "action": "show-run",
       "routine": "timesheet",
@@ -322,7 +322,7 @@
     "accessTitle": "What it runs",
     "sectionTitle": "Hook",
     "noun": "hook",
-    "icon": "hook",
+    "icon": "bolt",
     "target": {
       "action": "show-run",
       "routine": "open-meet",

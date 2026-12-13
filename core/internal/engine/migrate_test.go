@@ -7,6 +7,7 @@ import (
 	"errors"
 	"os"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
@@ -392,4 +393,37 @@ func hasFinding(a *App, text string) bool {
 		}
 	}
 	return false
+}
+
+func TestAHookNamedHookInTheFourFolderLayoutMovesWithTheOthers(t *testing.T) {
+	a := testApp(t)
+	data := a.Layout.Data()
+	for _, name := range []string{"h1", "hook", "h2"} {
+		writeFile(t, filepath.Join(data, "hooks", "prompts", name+".prompt"), "---\nautonomator.on: {stream: cal}\nautonomator.outcome: {done: Done., nothingToDo: []}\n---\nHi.\n")
+	}
+	writeFile(t, a.Layout.Migrated(), strconv.Itoa(storeFoldersStep+1))
+
+	a = a.reloaded(t)
+	for _, name := range []string{"h1", "hook", "h2"} {
+		if x, err := a.Runnable(name); err != nil || x.On() == nil {
+			t.Errorf("%s isn't a hook after the move: %v", name, err)
+		}
+	}
+	if _, err := a.Runnable("prompts"); err == nil {
+		t.Error("the prompts folder became an automation")
+	}
+	if exists(filepath.Join(data, "hooks")) || len(a.Layout.LeftAsIs()) != 0 {
+		t.Fatalf("left behind: %q", a.Layout.LeftAsIs())
+	}
+}
+
+func TestWhatCantBeMovedStaysInDoctor(t *testing.T) {
+	a := testApp(t)
+	data := a.Layout.Data()
+	writeFile(t, filepath.Join(data, "hooks", "notes.txt"), "mine\n")
+
+	a = a.asIfEarlier(t)
+	if len(a.Layout.LeftAsIs()) == 0 {
+		t.Fatal("a file left under hooks/ isn't reported")
+	}
 }

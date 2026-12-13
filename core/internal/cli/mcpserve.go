@@ -110,6 +110,9 @@ func formerToolsOf(tools []cliTool) []cliTool {
 	for former, names := range formerTools {
 		for _, name := range names {
 			if t, ok := byName[toolName(formerTree(former), name)]; ok {
+				if former != formerStreams {
+					t.key = former + strings.TrimPrefix(t.key, edge.Tree)
+				}
 				out = append(out, t.formerly(toolName(former, name), formerArgs[former]))
 			}
 		}

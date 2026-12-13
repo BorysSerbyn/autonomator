@@ -369,8 +369,8 @@ extension SidebarSection {
 
 func iconSymbol(_ icon: String) -> String {
     switch icon {
-    case "hook": "bolt"
-    case "system": "gearshape"
+    case "bolt": "bolt"
+    case "gear": "gearshape"
     default: "clock"
     }
 }

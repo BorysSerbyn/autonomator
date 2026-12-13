@@ -14,15 +14,23 @@ import (
 	"github.com/spf13/cobra"
 )
 
-func newAutomationsCmd() *cobra.Command {
+func newAutomationsCmds() []*cobra.Command {
+	out := []*cobra.Command{newAutomationsCmd(edge.Tree, autos)}
+	for _, former := range formerTrees {
+		cmd := newAutomationsCmd(former, group{section: former})
+		cmd.Hidden = true
+		out = append(out, cmd)
+	}
+	return out
+}
+
+func newAutomationsCmd(use string, g group) *cobra.Command {
 	cmd := &cobra.Command{
-		Use:     edge.Tree,
-		Aliases: formerTrees,
-		Short:   edge.Titles + " installed on this device: each an LLM prompt (a .prompt file) or a program (an executable), run on a schedule, by hand, or when a stream prints an event",
+		Use:   use,
+		Short: edge.Titles + " installed on this device: each an LLM prompt (a .prompt file) or a program (an executable), run on a schedule, by hand, or when a stream prints an event",
 		Long: "An " + edge.Noun + " runs on its schedule (a " + edge.ClockNoun + "), when a stream prints an event it listens for (a " + edge.EventNoun + ", `on`), or when started; " +
 			"its action is a prompt (an LLM " + edge.Noun + ") or a program. Its file says which. How to write one: `" + product.Command + " guide " + edge.Tree + "`.",
 	}
-	g := autos
 	cmd.AddCommand(newRunnablesListCmd(g), newClockShowCmd(g), newClockCreateCmd(g), newClockUpdateCmd(g),
 		newClockDeleteCmd(g), newClockCheckCmd(), newTrustCmd(g), newPauseCmd(g, false), newPauseCmd(g, true), newFireCmd(), newLogsCmd(),
 		newReportCmd(), newCatchUpCmd(g), newBackfillCmd(), newDismissCmd(g))
@@ -61,7 +69,7 @@ func newRunnablesListCmd(g group) *cobra.Command {
 			if err != nil {
 				return err
 			}
-			rows = slices.DeleteFunc(rows, func(r views.HookView) bool { return called != "" && r.Called != called })
+			rows = slices.DeleteFunc(rows, func(r views.HookView) bool { return called != "" && r.Called != called || !g.shows(r.Section) })
 			if wantsJSON(cmd) {
 				return writeJSON(cmd.OutOrStdout(), rows)
 			}
