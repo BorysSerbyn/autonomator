@@ -74,13 +74,13 @@ func TestBusyPulses(t *testing.T) {
 
 func TestRemoteRowsAreReadWhenTheyChange(t *testing.T) {
 	f := newFakeCLI(t)
-	f.answer("routines list --json", `[{"name":"mine"},{"name":"homelab:backup","remote":"homelab","health":"ok"}]`)
+	f.answer("automations list --json", `[{"name":"mine"},{"name":"homelab:backup","remote":"homelab","health":"ok","target":{"action":"show-run","routine":"homelab:backup","review":true}}]`)
 	tr, v, _, _ := newTray(t, f)
 	tr.now = func() time.Time { return fresh }
 	routines := func() []MenuItem {
 		_, menu, _, _ := v.last()
 		for _, m := range menu {
-			if m.Text == "Routines" {
+			if m.Text == "Automations" {
 				return m.Submenu
 			}
 		}
@@ -99,8 +99,8 @@ func TestChoosingMenuItems(t *testing.T) {
 	quit := make(chan struct{})
 	tr.quit = func() { close(quit) }
 
-	for _, win := range []Window{{Kind: SetupWindow}, {Kind: SettingsWindow}, {Kind: RoutinesWindow}, {Kind: RoutineWindow, Name: "standup"},
-		{Kind: RoutineWindow, Name: "standup", Run: "r-42"}, {Kind: NotificationsWindow}} {
+	for _, win := range []Window{{Kind: SetupWindow}, {Kind: SettingsWindow}, {Kind: AutomationsWindow}, {Kind: AutomationWindow, Name: "standup"},
+		{Kind: AutomationWindow, Name: "standup", Run: "r-42"}, {Kind: NotificationsWindow}} {
 		tr.Choose(Action{Kind: ShowWindow, Window: win})
 		if !w.has(win) {
 			t.Fatalf("%+v not opened", win)

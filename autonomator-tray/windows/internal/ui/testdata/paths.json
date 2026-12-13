@@ -10,34 +10,26 @@
   "frontendLog": "",
   "sections": [
     {
-      "name": "routines",
-      "title": "Routines",
-      "empty": "No routines installed.",
+      "name": "automations",
+      "title": "Automations",
+      "subtitle": "Prompts and programs run on a schedule, or when something happens.",
+      "empty": "No automations installed.",
+      "errorTitle": "Couldn't read the automations",
+      "footer": "Add one, or a stream, from a terminal: `acme-auto guide automations` says how.",
       "turnOnHelp": "Turn it on: it has nothing new to trust",
       "reviewHelp": "Review it, then turn it on",
+      "noun": "automation",
       "staleTitle": "Not responding",
-      "staleText": "The scheduler isn't updating its status, so what's shown may be out of date.",
-      "noun": "routine"
-    },
-    {
-      "name": "hooks",
-      "title": "Hooks",
-      "subtitle": "Prompts and programs run when something happens, instead of on a schedule.",
-      "empty": "No hooks.",
-      "footer": "Add a hook or a stream from a terminal: `acme-auto guide hooks` says how.",
-      "turnOnHelp": "Turn it on: it has nothing new to trust",
-      "reviewHelp": "Review it, then turn it on",
-      "staleTitle": "Not responding",
-      "staleText": "The scheduler isn't updating its status, so what's shown may be out of date.",
-      "noun": "hook"
+      "staleText": "The scheduler isn't updating its status, so what's shown may be out of date."
     },
     {
       "name": "streams",
       "title": "Streams",
       "empty": "No streams.",
+      "errorTitle": "Couldn't read the streams",
+      "noun": "stream",
       "staleTitle": "Not responding",
-      "staleText": "The scheduler isn't updating its status, so what's shown may be out of date.",
-      "noun": "stream"
+      "staleText": "The scheduler isn't updating its status, so what's shown may be out of date."
     }
   ]
 }

@@ -20,42 +20,35 @@ type WindowKind string
 const (
 	SetupWindow           WindowKind = "setup"
 	SettingsWindow        WindowKind = "settings"
-	RoutinesWindow        WindowKind = "routines"
-	RoutineWindow         WindowKind = "routine"
-	HooksWindow           WindowKind = "hooks"
+	AutomationsWindow     WindowKind = "automations"
+	AutomationWindow      WindowKind = "automation"
 	NotificationsWindow   WindowKind = "notifications"
-	HookWindow            WindowKind = "hook"
 	StreamWindow          WindowKind = "stream"
 	UpdatesWindow         WindowKind = "updates"
 	TemplateUpdatesWindow WindowKind = "template-updates"
 )
 
 type Window struct {
-	Kind   WindowKind
-	Name   string
-	Review bool
-	Run    string
-	Gaps   bool
+	Kind     WindowKind
+	Name     string
+	Review   bool
+	Run      string
+	Gaps     bool
+	Terminal []string
 }
 
 var screens = map[WindowKind][]string{
 	SetupWindow:           {"setup"},
 	SettingsWindow:        {"settings", "list", "--scope", "app"},
-	RoutinesWindow:        {"routines", "list"},
-	HooksWindow:           {"hooks", "list"},
+	AutomationsWindow:     {"automations", "list"},
 	NotificationsWindow:   {"notifications", "list"},
 	UpdatesWindow:         {"update", "--ask"},
 	TemplateUpdatesWindow: {"templates", "outdated"},
 }
 
 func (w Window) Command() []string {
-	switch {
-	case w.Run != "":
-		return []string{"runs", "show", w.Run}
-	case w.Review:
-		return []string{string(w.Kind) + "s", "trust", w.Name, "--resume"}
-	case w.Name != "":
-		return []string{string(w.Kind) + "s", "show", w.Name}
+	if len(w.Terminal) > 0 {
+		return w.Terminal
 	}
 	return screens[w.Kind]
 }

@@ -1,149 +1,166 @@
 {
-  "name": "standup",
-  "actions": [
-    {
-      "name": "review",
-      "label": "Review",
-      "command": [
-        "routines",
-        "trust",
-        "standup",
-        "--check"
-      ]
-    },
-    {
-      "name": "run",
-      "label": "Run Now",
-      "command": [
-        "start",
-        "standup"
-      ]
-    },
-    {
-      "name": "dry-run",
-      "label": "Dry Run",
-      "command": [
-        "start",
-        "standup",
-        "--dry-run"
-      ]
-    },
-    {
-      "name": "pause",
-      "label": "Pause",
-      "command": [
-        "routines",
-        "pause",
-        "standup"
-      ]
-    },
-    {
-      "name": "logs",
-      "label": "Logs",
-      "command": [
-        "routines",
-        "logs",
-        "standup"
-      ]
-    },
-    {
-      "name": "report",
-      "label": "Report a Problem",
-      "command": [
-        "routines",
-        "report",
-        "standup"
-      ]
-    },
-    {
-      "name": "edit",
-      "label": "Edit…",
-      "command": [
-        "routines",
-        "update",
-        "standup"
-      ]
-    },
-    {
-      "name": "delete",
-      "label": "Delete…",
-      "command": [
-        "routines",
-        "delete",
-        "standup"
-      ],
-      "confirm": {
-        "title": "Delete standup?",
-        "text": "Its folder, settings, trust, secrets and memories are deleted; its run history and data folder are kept."
-      }
-    },
-    {
-      "name": "memories",
-      "label": "Memories",
-      "command": [
-        "memory",
-        "list",
-        "--routine",
-        "standup"
-      ]
-    }
-  ],
-  "path": "/home/me/.config/acme/routines/standup/routine.prompt",
-  "tools": [
-    "notify_me",
-    "post_message"
-  ],
-  "enabled": true,
-  "schedule": "20 9 * * 1-5",
-  "scheduleText": "At 09:20, Monday through Friday",
-  "timeout": "10m",
-  "effort": "medium",
-  "session": "none",
-  "builtinTools": [
-    "Read"
-  ],
-  "folder": "/home/me/work",
-  "trusted": true,
-  "agentModel": "claude-sonnet-4-5",
-  "lastRun": {
-    "id": "standup/2026-11-21T092001",
-    "origin": "schedule",
-    "startedAt": "2026-11-21T09:20:01Z",
-    "outcome": "success",
-    "health": "ok"
+ "name": "standup",
+ "actions": [
+  {
+   "name": "review",
+   "label": "Review",
+   "command": [
+    "routines",
+    "trust",
+    "standup",
+    "--check"
+   ]
   },
-  "source": "---\n---\n",
-  "called": "prompt",
-  "nextRunAt": "2026-11-23T09:20:00Z",
-  "when": "At 09:20, Monday through Friday",
-  "dependencies": [
-    {
-      "name": "notify",
-      "called": "plugin",
-      "by": [
-        "it"
-      ],
-      "plugin": {
-        "name": "notify"
-      }
-    },
-    {
-      "name": "slack",
-      "called": "plugin",
-      "by": [
-        "it"
-      ],
-      "plugin": {
-        "name": "slack"
-      }
-    }
-  ],
-  "health": "ok",
-  "summary": "Next: Monday 09:20",
+  {
+   "name": "run",
+   "label": "Run Now",
+   "command": [
+    "start",
+    "standup"
+   ]
+  },
+  {
+   "name": "dry-run",
+   "label": "Dry Run",
+   "command": [
+    "start",
+    "standup",
+    "--dry-run"
+   ]
+  },
+  {
+   "name": "pause",
+   "label": "Pause",
+   "command": [
+    "routines",
+    "pause",
+    "standup"
+   ]
+  },
+  {
+   "name": "logs",
+   "label": "Logs",
+   "command": [
+    "routines",
+    "logs",
+    "standup"
+   ]
+  },
+  {
+   "name": "report",
+   "label": "Report a Problem",
+   "command": [
+    "routines",
+    "report",
+    "standup"
+   ]
+  },
+  {
+   "name": "edit",
+   "label": "Edit\u2026",
+   "command": [
+    "routines",
+    "update",
+    "standup"
+   ]
+  },
+  {
+   "name": "delete",
+   "label": "Delete\u2026",
+   "command": [
+    "routines",
+    "delete",
+    "standup"
+   ],
+   "confirm": {
+    "title": "Delete standup?",
+    "text": "Its folder, settings, trust, secrets and memories are deleted; its run history and data folder are kept."
+   }
+  },
+  {
+   "name": "memories",
+   "label": "Memories",
+   "command": [
+    "memory",
+    "list",
+    "--routine",
+    "standup"
+   ]
+  }
+ ],
+ "path": "/home/me/.config/acme/routines/standup/routine.prompt",
+ "tools": [
+  "notify_me",
+  "post_message"
+ ],
+ "enabled": true,
+ "schedule": "20 9 * * 1-5",
+ "scheduleText": "At 09:20, Monday through Friday",
+ "timeout": "10m",
+ "effort": "medium",
+ "session": "none",
+ "builtinTools": [
+  "Read"
+ ],
+ "folder": "/home/me/work",
+ "trusted": true,
+ "agentModel": "claude-sonnet-4-5",
+ "lastRun": {
+  "id": "standup/2026-11-21T092001",
+  "origin": "schedule",
+  "startedAt": "2026-11-21T09:20:01Z",
+  "outcome": "success",
+  "health": "ok"
+ },
+ "source": "---\n---\n",
+ "called": "prompt",
+ "nextRunAt": "2026-11-23T09:20:00Z",
+ "when": "At 09:20, Monday through Friday",
+ "dependencies": [
+  {
+   "name": "notify",
+   "called": "plugin",
+   "by": [
+    "it"
+   ],
+   "plugin": {
+    "name": "notify"
+   }
+  },
+  {
+   "name": "slack",
+   "called": "plugin",
+   "by": [
+    "it"
+   ],
+   "plugin": {
+    "name": "slack"
+   }
+  }
+ ],
+ "health": "ok",
+ "summary": "Next: Monday 09:20",
+ "section": "routines",
+ "listText": "At 09:20, Monday through Friday",
+ "problemsTitle": "Can't schedule",
+ "about": "At 09:20, Monday through Friday",
+ "fileTitle": "Routine file",
+ "accessTitle": "What it can reach",
+ "sectionTitle": "Routine",
+ "icon": "routine",
+ "noun": "routine",
+ "target": {
+  "action": "show-run",
+  "routine": "standup",
   "section": "routines",
-  "listText": "At 09:20, Monday through Friday",
-  "problemsTitle": "Can't schedule",
-  "about": "At 09:20, Monday through Friday",
-  "fileTitle": "Routine file",
-  "accessTitle": "What it can reach"
+  "review": true,
+  "command": [
+   "automations",
+   "trust",
+   "standup",
+   "--resume"
+  ]
+ },
+ "readOnlyNote": "Read-only: the app's copy. Update it from a terminal (`acme-auto automations update standup --from <file>`).",
+ "nextRunText": "23 Nov 2026 at 09:20"
 }

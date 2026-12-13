@@ -9,7 +9,7 @@ import (
 
 func tellReplies(show string) map[string]string {
 	return map[string]string{
-		"hooks show tell --json":              show,
+		"automations show tell --json":        show,
 		"hooks trust tell --check --json":     "@trust-tell.json",
 		"settings list --routine tell --json": "[]",
 		"runs tell --limit 50 --json":         `{"runs":[]}`,

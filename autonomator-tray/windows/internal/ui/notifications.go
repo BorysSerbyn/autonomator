@@ -229,11 +229,8 @@ func (n *Notifications) empty() fyne.CanvasObject {
 }
 
 func notificationIcon(note contract.ListedNotification) fyne.Resource {
-	switch note.Icon {
-	case "hook":
-		return BoltIcon
-	case "routine":
-		return ClockIcon
+	if icon := hookIcon(note.Icon); icon != nil {
+		return icon
 	}
 	return theme.SettingsIcon()
 }

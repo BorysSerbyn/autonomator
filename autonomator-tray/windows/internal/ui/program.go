@@ -90,7 +90,8 @@ func programRun(p contract.ProgramExecution, finished *time.Time, now time.Time)
 }
 
 type sourceFile struct {
-	title, description, model, path, folder, source, update string
+	title, description, model, path, folder, source, note string
+	defaultModel                                          bool
 }
 
 func descriptionFile(f sourceFile) fyne.CanvasObject {
@@ -98,7 +99,10 @@ func descriptionFile(f sourceFile) fyne.CanvasObject {
 	if f.description != "" {
 		objects = append(objects, infoRow("Description", text(f.description)))
 	}
-	if f.model != "" {
+	switch {
+	case f.defaultModel:
+		objects = append(objects, infoRow("Model", quiet(f.model)))
+	case f.model != "":
 		objects = append(objects, infoRow("Model", text(f.model)))
 	}
 	objects = append(objects, infoRow("File", mono(f.path)))
@@ -107,8 +111,8 @@ func descriptionFile(f sourceFile) fyne.CanvasObject {
 			secondary("Where it works: kept between runs, and when it's deleted.")))
 	}
 	objects = append(objects, padded(4, 0, rowInset-8, rowInset-8, card(true, padded(4, 4, 6, 6, mono(f.source)))))
-	if f.update != "" {
-		objects = append(objects, padded(0, 8, rowInset-8, rowInset-8, rich("Read-only: the app's copy. Update it from a terminal (`"+f.update+"`).")))
+	if f.note != "" {
+		objects = append(objects, padded(0, 8, rowInset-8, rowInset-8, rich(f.note)))
 	}
 	return card(false, objects...)
 }

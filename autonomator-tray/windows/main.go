@@ -1,6 +1,7 @@
 package main
 
 import (
+	"cmp"
 	"context"
 	"encoding/json"
 	"errors"
@@ -29,7 +30,7 @@ func main() {
 	log.SetPrefix("autonomator-windows: ")
 	dir := flag.String("app", "", "the app's share folder, holding install.env (default: found beside this program)")
 	flag.Usage = func() {
-		fmt.Fprintln(flag.CommandLine.Output(), "usage: autonomator-windows [--app <folder>] setup|settings|routines|routine <name> [review|gaps|run <id>]|hooks|hook <name> [review|gaps|run <id>]|stream <name>|notifications|updates|template-updates")
+		fmt.Fprintln(flag.CommandLine.Output(), "usage: autonomator-windows [--app <folder>] setup|settings|automations|automation <name> [review|gaps|run <id>]|stream <name>|notifications|updates|template-updates")
 		flag.PrintDefaults()
 	}
 	flag.Parse()
@@ -48,18 +49,22 @@ const StatusEvery = time.Minute
 
 var Size = fyne.NewSize(960, 760)
 
+var formerKinds = map[string]tray.WindowKind{
+	"routines": tray.AutomationsWindow, "hooks": tray.AutomationsWindow, "routine": tray.AutomationWindow, "hook": tray.AutomationWindow,
+}
+
 func window(args []string) (tray.Window, error) {
 	if len(args) == 0 {
 		return tray.Window{}, errors.New("which window?")
 	}
-	w := tray.Window{Kind: tray.WindowKind(args[0])}
+	w := tray.Window{Kind: cmp.Or(formerKinds[args[0]], tray.WindowKind(args[0]))}
 	switch w.Kind {
-	case tray.SetupWindow, tray.SettingsWindow, tray.RoutinesWindow, tray.HooksWindow, tray.NotificationsWindow, tray.UpdatesWindow,
+	case tray.SetupWindow, tray.SettingsWindow, tray.AutomationsWindow, tray.NotificationsWindow, tray.UpdatesWindow,
 		tray.TemplateUpdatesWindow:
 		if len(args) == 1 {
 			return w, nil
 		}
-	case tray.RoutineWindow, tray.HookWindow, tray.StreamWindow:
+	case tray.AutomationWindow, tray.StreamWindow:
 		switch {
 		case len(args) == 3 && args[2] == "review" && w.Kind != tray.StreamWindow:
 			w.Review, args = true, args[:2]

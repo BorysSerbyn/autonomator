@@ -13,7 +13,7 @@
     },
     {
       "name": "turn-on",
-      "label": "Turn On…",
+      "label": "Turn On\u2026",
       "command": [
         "streams",
         "trust",
@@ -37,7 +37,7 @@
     },
     {
       "name": "delete",
-      "label": "Delete…",
+      "label": "Delete\u2026",
       "command": [
         "streams",
         "delete",
@@ -50,7 +50,7 @@
     },
     {
       "name": "edit",
-      "label": "Edit…",
+      "label": "Edit\u2026",
       "command": [
         "streams",
         "update",
@@ -133,5 +133,6 @@
   "listText": "Heard by triage",
   "hooksTitle": "Hooks listening",
   "hooksText": "1 hook",
-  "trustNote": "Turning on a hook that listens to it trusts it too; Turn On trusts it alone."
+  "trustNote": "Turning on a hook that listens to it trusts it too; Turn On trusts it alone.",
+  "readOnlyNote": "Read-only: the app's copy. Update it from a terminal (`acme-auto streams update inbox --from <folder>/stream.yaml`)."
 }

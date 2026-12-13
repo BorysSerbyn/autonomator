@@ -10,6 +10,7 @@ import (
 
 	"fyne.io/fyne/v2"
 	"fyne.io/fyne/v2/test"
+	"fyne.io/fyne/v2/widget"
 
 	"github.com/BorysSerbyn/autonomator/autonomator-tray/internal/contract"
 )
@@ -30,74 +31,49 @@ func statusFrom(t *testing.T, file string) *contract.RunStatus {
 }
 
 var listReplies = map[string]string{
-	"routines list --json": "@routines.json",
-	"hooks list --json":    "@hooks.json",
-	"streams list --json":  "@streams.json",
-	"paths --json":         "@paths.json",
+	"automations list --json": "@automations.json",
+	"streams list --json":     "@streams.json",
+	"paths --json":            "@paths.json",
 }
 
-func TestRoutinesListsEachRoutine(t *testing.T) {
+func TestTheListShowsEachAutomationAndStream(t *testing.T) {
 	f := newFakeCLI(t, listReplies)
 	var opened []string
-	r := NewRoutines(f.CLI, window(t), now, RoutinesSection, func(n string) { opened = append(opened, n) },
+	r := NewHooks(f.CLI, window(t), now, func(n string) { opened = append(opened, n) },
 		func(n string) { opened = append(opened, "review "+n) }, func(n string) { opened = append(opened, "stream "+n) })
 	r.now = noon
 	r.Load()
 	r.Update(statusFrom(t, "status-routines.json"))
 	c := r.Content()
-	mustShow(t, c, "Routines", "1 routine needs you", "standup", "At 09:20, Monday through Friday", "Last run Today at",
-		"success", "Next: Monday 09:20", "digest", "No schedule", "digest can't be scheduled")
-	for _, gone := range []string{"brief", "open-meet", "Streams", "Not responding", "prompt"} {
-		mustNotShow(t, c, gone)
-	}
-	if f.count("streams list --json") != 0 || f.count("hooks list --json") != 0 {
-		t.Error("the Routines list read the hooks or the streams")
-	}
-	rows := all[*linkRow](c)
-	if len(rows) != 2 {
-		t.Fatalf("%d rows", len(rows))
-	}
-	test.Tap(rows[1])
-	if len(buttons(c, "Turn On…")) != 1 {
-		t.Fatal("Turn On… isn't on the one that needs it, and only there")
-	}
-	test.Tap(button(t, c, "Turn On…"))
-	if r.turning["/digest"].dialog != nil {
-		t.Fatal("the list opened a review in place")
-	}
-	if len(buttons(c, "Setup")) != 0 || len(buttons(c, "Settings")) != 0 {
-		t.Fatal("the Routines list has Setup or Settings buttons: they're the sidebar's")
-	}
-	if strings.Join(opened, ",") != "digest,review digest" {
-		t.Fatalf("opened %q", opened)
-	}
-}
-
-func TestHooksListEachHookAndStream(t *testing.T) {
-	f := newFakeCLI(t, listReplies)
-	var opened []string
-	r := NewRoutines(f.CLI, window(t), now, HooksSection, func(n string) { opened = append(opened, n) },
-		func(n string) { opened = append(opened, "review "+n) }, func(n string) { opened = append(opened, "stream "+n) })
-	r.now = noon
-	r.Load()
-	r.Update(statusFrom(t, "status-routines.json"))
-	c := r.Content()
-	mustShow(t, c, "Hooks", "Prompts and programs run when something happens, instead of on a schedule.",
+	mustShow(t, c, "Automations", "Prompts and programs run on a schedule, or when something happens.", "1 routine needs you",
+		"standup", "At 09:20, Monday through Friday", "Last run Today at", "success", "Next: Monday 09:20",
+		"digest", "No schedule", "digest can't be scheduled",
 		"brief", "Prompt", "When A meeting starts (from cal)", "Paused",
 		"open-meet", "Program", "When any event (from cal)", "Waiting for events",
 		"Streams", "cal", "Polls every 30s", "Heard by brief, open-meet",
-		"inbox", "Runs live", "Not trusted (not trusted yet)", "No hook listens", "acme-auto guide hooks")
-	for _, gone := range []string{"standup", "digest"} {
-		mustNotShow(t, c, gone)
+		"inbox", "Runs live", "Not trusted (not trusted yet)", "No hook listens", "acme-auto guide automations")
+	mustNotShow(t, c, "Not responding")
+	if len(all[*widget.Icon](c)) < 4 {
+		t.Error("the rows don't show their icons")
 	}
 	rows := all[*linkRow](c)
-	if len(rows) != 4 {
+	if len(rows) != 6 {
 		t.Fatalf("%d rows", len(rows))
 	}
 	test.Tap(rows[1])
 	test.Tap(rows[3])
-	test.Tap(button(t, c, "Turn On…"))
-	if strings.Join(opened, ",") != "open-meet,stream inbox,review brief" {
+	test.Tap(rows[5])
+	if len(buttons(c, "Turn On…")) != 2 {
+		t.Fatal("Turn On… isn't on the ones that need it, and only there")
+	}
+	test.Tap(buttons(c, "Turn On…")[0])
+	if r.turning["/digest"].dialog != nil {
+		t.Fatal("the list opened a review in place")
+	}
+	if len(buttons(c, "Setup")) != 0 || len(buttons(c, "Settings")) != 0 {
+		t.Fatal("the list has Setup or Settings buttons: they're the sidebar's")
+	}
+	if strings.Join(opened, ",") != "digest,open-meet,stream inbox,review digest" {
 		t.Fatalf("opened %q", opened)
 	}
 }
@@ -115,10 +91,10 @@ func TestATrustedRowTurnsOnInPlaceUnlessSomethingElseGetsTrusted(t *testing.T) {
 			v.Dependencies = []contract.DependencyRow{{Name: "cal", Called: "stream", By: []string{"it"}, TrustedToo: c.trustedToo}}
 			v.Actions = swapped(v.Actions, "turn-on", contract.Action{Name: "turn-on", Label: "Turn On",
 				Command: []string{"routines", "trust", "digest", "--yes", "--resume"}})
-			f := newFakeCLI(t, map[string]string{"routines list --json": "[" + marshalled(t, v) + "]",
+			f := newFakeCLI(t, map[string]string{"automations list --json": "[" + marshalled(t, v) + "]",
 				"routines trust digest --yes --resume --json": "{}"})
 			var reviewed []string
-			r := NewRoutines(f.CLI, window(t), now, RoutinesSection, func(string) {}, func(n string) { reviewed = append(reviewed, n) },
+			r := NewHooks(f.CLI, window(t), now, func(string) {}, func(n string) { reviewed = append(reviewed, n) },
 				func(string) {})
 			r.Load()
 			test.Tap(button(t, r.Content(), "Turn On"))
@@ -132,7 +108,7 @@ func TestATrustedRowTurnsOnInPlaceUnlessSomethingElseGetsTrusted(t *testing.T) {
 
 func listView(t *testing.T, name string) contract.HookView {
 	t.Helper()
-	b, err := os.ReadFile(filepath.Join("testdata", "routines.json"))
+	b, err := os.ReadFile(filepath.Join("testdata", "automations.json"))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -149,23 +125,20 @@ func listView(t *testing.T, name string) contract.HookView {
 	return contract.HookView{}
 }
 
-func TestRoutinesSayWhatWentWrong(t *testing.T) {
-	f := newFakeCLI(t, map[string]string{"routines list --json": "!the routines folder can't be read", "paths --json": "@paths.json"})
-	r := NewRoutines(f.CLI, window(t), now, RoutinesSection, func(string) {}, func(string) {}, func(string) {})
+func TestTheListSaysWhatWentWrong(t *testing.T) {
+	f := newFakeCLI(t, map[string]string{"automations list --json": "!the automations folder can't be read", "streams list --json": "[]",
+		"paths --json": "@paths.json"})
+	r := NewHooks(f.CLI, window(t), now, func(string) {}, func(string) {}, func(string) {})
 	r.Load()
-	mustShow(t, r.Content(), "Couldn't read the routines", "the routines folder can't be read")
-	f2 := newFakeCLI(t, map[string]string{"routines list --json": "[]", "paths --json": "@paths.json"})
-	r2 := NewRoutines(f2.CLI, window(t), now, RoutinesSection, func(string) {}, func(string) {}, func(string) {})
+	mustShow(t, r.Content(), "Couldn't read the automations", "the automations folder can't be read")
+	f2 := newFakeCLI(t, map[string]string{"automations list --json": "[]", "streams list --json": "[]", "paths --json": "@paths.json"})
+	r2 := NewHooks(f2.CLI, window(t), now, func(string) {}, func(string) {}, func(string) {})
 	r2.Load()
-	mustShow(t, r2.Content(), "No routines installed.")
-	f3 := newFakeCLI(t, map[string]string{"hooks list --json": "[]", "streams list --json": "[]", "paths --json": "@paths.json"})
-	r3 := NewRoutines(f3.CLI, window(t), now, HooksSection, func(string) {}, func(string) {}, func(string) {})
-	r3.Load()
-	mustShow(t, r3.Content(), "No hooks.", "No streams.")
+	mustShow(t, r2.Content(), "No automations installed.", "No streams.")
 }
 
 var standupReplies = map[string]string{
-	"routines show standup --json":               "@routine-standup.json",
+	"automations show standup --json":            "@routine-standup.json",
 	"settings list --routine standup --json":     "@routine-settings-standup.json",
 	"runs standup --limit 50 --json":             "@runs-standup.json",
 	"runs show standup/2026-11-21T092001 --json": "@run-standup.json",
@@ -173,11 +146,11 @@ var standupReplies = map[string]string{
 	"routines trust standup --check --json":      "@trust-standup.json",
 }
 
-func newRoutineFor(t *testing.T, name string, replies map[string]string) (*Routine, *fakeCLI, *bool) {
+func newRoutineFor(t *testing.T, name string, replies map[string]string) (*Hook, *fakeCLI, *bool) {
 	t.Helper()
 	f := newFakeCLI(t, with(replies, map[string]string{"paths --json": "@paths.json"}))
 	deleted := false
-	r := NewRoutine(f.CLI, window(t), now, RoutinesSection, name, func() { deleted = true }, func(string) {})
+	r := NewHook(f.CLI, window(t), now, name, func() { deleted = true }, func(string) {})
 	r.now = noon
 	r.confirm = func(_, _, _ string, yes func()) { yes() }
 	r.Update(statusFrom(t, "status-routines.json"))
@@ -189,7 +162,7 @@ func TestARoutinesOverviewAndControls(t *testing.T) {
 	r, f, deleted := newRoutineFor(t, "standup", standupReplies)
 	c := r.Content()
 	mustShow(t, c, "standup", "Next: Monday 09:20", "Status", "Last run", "Today at", "success", "schedule",
-		"Next run", "Monday", "What it can reach", "Trusted")
+		"Next run", "23 Nov 2026 at 09:20", "What it can reach", "Trusted")
 	mustNotShow(t, c, "Not trusted")
 	mustNotShow(t, c, "When it runs")
 	test.Tap(button(t, c, "Run Now"))
@@ -204,14 +177,14 @@ func TestARoutinesOverviewAndControls(t *testing.T) {
 		t.Error("the window didn't close once deleted")
 	}
 	test.Tap(rowOf(t, r.Content(), "What it can reach"))
-	mustShow(t, r.Content(), "Plugins", "slack", "post_message", "Built-in tools", "Read", "/home/me/work")
+	mustShow(t, r.Content(), "Servers", "slack", "post_message", "Built-in tools", "Read", "/home/me/work")
 }
 
 func TestAProblemShowsUnderTheCoresHeadline(t *testing.T) {
 	v := viewIn(t, "routine-standup.json")
 	v.Problems = []contract.RunStatusProblem{{Text: "its schedule doesn't parse"}}
 	v.ProblemsTitle = "Can't schedule"
-	r, _, _ := newRoutineFor(t, "standup", with(standupReplies, map[string]string{"routines show standup --json": marshalled(t, v)}))
+	r, _, _ := newRoutineFor(t, "standup", with(standupReplies, map[string]string{"automations show standup --json": marshalled(t, v)}))
 	mustShow(t, r.Content(), "Can't schedule", "its schedule doesn't parse")
 }
 
@@ -225,7 +198,7 @@ func pausedStandup(t *testing.T) string {
 
 func TestTurningOnATrustedRoutineIsResuming(t *testing.T) {
 	r, f, _ := newRoutineFor(t, "standup", with(standupReplies, map[string]string{
-		"routines show standup --json":                 pausedStandup(t),
+		"automations show standup --json":              pausedStandup(t),
 		"routines trust standup --yes --resume --json": "{}",
 	}))
 	if len(buttons(r.Content(), "Turn On…")) != 0 {
@@ -240,16 +213,16 @@ func TestTurningOnATrustedRoutineIsResuming(t *testing.T) {
 
 func TestTurningOnWaitsUntilItReadsAsOn(t *testing.T) {
 	f := newFakeCLI(t, with(standupReplies, map[string]string{
-		"routines show standup --json":                 pausedStandup(t),
+		"automations show standup --json":              pausedStandup(t),
 		"routines trust standup --yes --resume --json": "{}",
-		"routines list --json":                         "[" + pausedStandup(t) + "]",
+		"automations list --json":                      "[" + pausedStandup(t) + "]",
 	}))
 	a := &held{}
-	r := NewRoutine(f.CLI, window(t), a.async, RoutinesSection, "standup", func() {}, func(string) {})
+	r := NewHook(f.CLI, window(t), a.async, "standup", func() {}, func(string) {})
 	r.Load()
 	a.drain()
 	test.Tap(button(t, r.Content(), "Turn On"))
-	f.answer(t, "routines show standup --json", "@routine-standup.json")
+	f.answer(t, "automations show standup --json", "@routine-standup.json")
 	a.next()
 	if len(buttons(r.Content(), "Turn On")) != 0 || !button(t, r.Content(), "Turning On…").Disabled() {
 		t.Fatal("its screen shows Turn On again before it reads as on")
@@ -263,7 +236,7 @@ func TestTurningOnWaitsUntilItReadsAsOn(t *testing.T) {
 
 func TestAClickOutlivesAHeartbeat(t *testing.T) {
 	r, f, _ := newRoutineFor(t, "standup", with(standupReplies, map[string]string{
-		"routines show standup --json":                 pausedStandup(t),
+		"automations show standup --json":              pausedStandup(t),
 		"routines trust standup --yes --resume --json": "{}",
 	}))
 	pressed := button(t, r.Content(), "Turn On")
@@ -299,7 +272,7 @@ func TestARoutinesRuns(t *testing.T) {
 }
 
 var backupReplies = map[string]string{
-	"routines show backup --json":               "@routine-backup.json",
+	"automations show backup --json":            "@routine-backup.json",
 	"routines trust backup --check --json":      "@trust-backup.json",
 	"settings list --routine backup --json":     "[]",
 	"runs backup --limit 50 --json":             "@runs-backup.json",
@@ -320,7 +293,7 @@ func TestAProgramsWindow(t *testing.T) {
 	}
 	test.Tap(button(t, r.Content(), "Sign In…"))
 	f.mustHaveRun(t, "auth login backup --browser")
-	if f.count("routines show backup --json") < 2 || f.count("routines trust backup --check --json") < 2 {
+	if f.count("automations show backup --json") < 2 || f.count("routines trust backup --check --json") < 2 {
 		t.Error("what's stored wasn't read again after signing in")
 	}
 	var asked string
@@ -356,7 +329,7 @@ func TestRunNowWaitsForTheRunToShow(t *testing.T) {
 	if len(buttons(r.Content(), "Starting…")) != 1 {
 		t.Fatal("it let go before the run showed")
 	}
-	f.answer(t, "routines show standup --json", runningStandup(t))
+	f.answer(t, "automations show standup --json", runningStandup(t))
 	running := statusFrom(t, "status-routines.json")
 	running.Entries[0].LastRun.Outcome = "running"
 	r.Update(running)
@@ -368,7 +341,7 @@ func TestRunNowWaitsForTheRunToShow(t *testing.T) {
 	if !button(t, r.Content(), "Stopping…").Disabled() {
 		t.Fatal("Stop isn't Stopping…")
 	}
-	f.answer(t, "routines show standup --json", "@routine-standup.json")
+	f.answer(t, "automations show standup --json", "@routine-standup.json")
 	r.Update(statusFrom(t, "status-routines.json"))
 	if b := button(t, r.Content(), "Run Now"); b.Disabled() {
 		t.Fatal("stopped, but Run Now can't be tapped")

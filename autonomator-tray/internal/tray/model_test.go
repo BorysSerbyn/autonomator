@@ -28,7 +28,7 @@ const (
 		`"routines":[{"name":"standup","enabled":true,"health":"ok","summary":"Next: tomorrow 09:20"},` +
 		`{"name":"brief","section":"hooks","stream":"cal","enabled":false,"health":"none","summary":"Paused"},` +
 		`{"name":"open-meet","section":"hooks","stream":"cal","enabled":true,"health":"error","summary":"open-meet can't run"}],` +
-		`"reasons":[{"action":"show-run","routine":"open-meet","section":"hooks","text":"open-meet can't run","detail":"it isn't trusted","health":"error"},` +
+		`"reasons":[{"action":"show-run","routine":"open-meet","section":"hooks","review":true,"text":"open-meet can't run","detail":"it isn't trusted","health":"error"},` +
 		`{"action":"show-run","routine":"brief","section":"hooks","text":"brief failed","run":"brief/r1","failed":true,"health":"error"},` +
 		`{"action":"show-stream","stream":"cal","text":"cal is failing: no network (open-meet and brief listen to it)","health":"error"},` +
 		`{"action":"show-setup","text":"Turn on standup…","health":"attention"},` +
@@ -43,7 +43,7 @@ const (
 	lineRemotes = `{"schemaVersion":3,"updatedAt":"2026-11-17T08:05:00Z","validUntil":"2026-11-17T08:06:00Z","health":"error","busy":false,` +
 		`"routines":[],"reasons":[{"action":"show-run","routine":"standup","text":"standup failed","run":"r1","failed":true,"health":"error"},` +
 		`{"action":"show-run","remote":"homelab","routine":"homelab:backup","text":"homelab: backup failed","run":"homelab:r2","failed":true,"health":"error"},` +
-		`{"action":"show-run","remote":"homelab","routine":"homelab:tell","section":"hooks","text":"homelab: tell can't run","health":"error"},` +
+		`{"action":"show-run","remote":"homelab","routine":"homelab:tell","section":"hooks","review":true,"text":"homelab: tell can't run","health":"error"},` +
 		`{"action":"show-remotes","remote":"nas","text":"nas can't be reached (since 2 minutes ago)","health":"error"}],` +
 		`"remotes":[{"name":"homelab","state":"connected","since":"2026-11-17T08:00:00Z","schedulerAlive":true,"health":"error","rowsRevision":3,"notificationsRevision":1},` +
 		`{"name":"nas","state":"unreachable","since":"2026-11-17T08:03:00Z","schedulerAlive":false,"health":"error","rowsRevision":0,"notificationsRevision":0}]}`
@@ -61,7 +61,19 @@ func status(t *testing.T, line string) *contract.RunStatus {
 	if s == nil {
 		t.Fatalf("unreadable: %s", line)
 	}
+	for i := range s.Entries {
+		s.Entries[i].Target = rowTarget(s.Entries[i].Name)
+	}
 	return s
+}
+
+func rowTarget(name string) contract.RunStatusTarget {
+	return contract.RunStatusTarget{Action: "show-run", Hook: name, Review: true, Command: []string{"automations", "trust", name, "--resume"}}
+}
+
+func row(name string) Action {
+	return Action{Kind: ShowWindow, Window: Window{Kind: AutomationWindow, Name: name, Review: true,
+		Terminal: []string{"automations", "trust", name, "--resume"}}}
 }
 
 func TestTheLight(t *testing.T) {
@@ -110,33 +122,26 @@ func review(k WindowKind, name string) Action {
 	return Action{Kind: ShowWindow, Window: Window{Kind: k, Name: name, Review: true}}
 }
 
-func tail(routines ...MenuItem) []MenuItem { return tailWithHooks(routines, nil) }
-
-func tailWithHooks(routines, hooks []MenuItem) []MenuItem {
-	sub := append([]MenuItem{{Text: "All Routines…", Action: window(RoutinesWindow, "")}, {Separator: true}}, routines...)
-	items := []MenuItem{
+func tail(rows ...MenuItem) []MenuItem {
+	sub := append([]MenuItem{{Text: "All Automations…", Action: window(AutomationsWindow, "")}, {Separator: true}}, rows...)
+	return []MenuItem{
 		{Separator: true},
 		updatesItem,
 		{Separator: true},
-		{Text: "Routines", Submenu: sub},
+		{Text: "Automations", Submenu: sub},
+		{Text: "Notifications", Action: window(NotificationsWindow, "")},
+		{Text: "Settings", Action: window(SettingsWindow, "")},
+		{Separator: true},
+		{Text: "Quit", Action: Action{Kind: Quit}},
 	}
-	if hooks != nil {
-		items = append(items, MenuItem{Text: "Hooks", Submenu: append([]MenuItem{{Text: "All Hooks…", Action: window(HooksWindow, "")}, {Separator: true}}, hooks...)})
-	}
-	return append(items,
-		MenuItem{Text: "Notifications", Action: window(NotificationsWindow, "")},
-		MenuItem{Text: "Settings", Action: window(SettingsWindow, "")},
-		MenuItem{Separator: true},
-		MenuItem{Text: "Quit", Action: Action{Kind: Quit}},
-	)
 }
 
 func TestTheMenu(t *testing.T) {
 	version := MenuItem{Text: "Acme Autonomator 2.1.0" + strings.Repeat("\u2007", 12)}
 	theirs := []contract.HookView{
-		{RunStatusEntry: contract.RunStatusEntry{Name: "homelab:backup", Health: "ok", Summary: "Next: 02:00"}, Remote: "homelab"},
-		{RunStatusEntry: contract.RunStatusEntry{Name: "nas:sync", Health: "none"}, Remote: "nas", RemoteState: "unreachable"},
-		{RunStatusEntry: contract.RunStatusEntry{Name: "homelab:tell", Section: "hooks", Health: "error", Summary: "tell can't run"}, Remote: "homelab"},
+		{RunStatusEntry: contract.RunStatusEntry{Name: "homelab:backup", Health: "ok", Summary: "Next: 02:00", Target: rowTarget("homelab:backup")}, Remote: "homelab"},
+		{RunStatusEntry: contract.RunStatusEntry{Name: "nas:sync", Health: "none", Target: rowTarget("nas:sync")}, Remote: "nas", RemoteState: "unreachable"},
+		{RunStatusEntry: contract.RunStatusEntry{Name: "homelab:tell", Health: "error", Summary: "tell can't run", Target: rowTarget("homelab:tell")}, Remote: "homelab"},
 	}
 	for _, c := range []struct {
 		name   string
@@ -148,54 +153,51 @@ func TestTheMenu(t *testing.T) {
 		{"ok: the summary, and each routine with its health and summary", lineOK, fresh, append([]MenuItem{
 			version, {Text: "All good"},
 		}, tail(
-			MenuItem{Text: "weekly_report — Next: tomorrow 09:20", Health: "ok", Action: review(RoutineWindow, "weekly_report")},
-			MenuItem{Text: "standup — Paused", Health: "none", Action: review(RoutineWindow, "standup")},
+			MenuItem{Text: "weekly_report — Next: tomorrow 09:20", Health: "ok", Action: row("weekly_report")},
+			MenuItem{Text: "standup — Paused", Health: "none", Action: row("standup")},
 		)...), nil},
 		{"reasons: each opens what its action says, dotted by its health; Notifications counts every pending acknowledgement", lineHooks, fresh, append([]MenuItem{
 			version,
-			{Text: "open-meet can't run", Health: "error", Action: review(HookWindow, "open-meet")},
-			{Text: "brief failed", Health: "error", Action: onRun(HookWindow, "brief", "brief/r1")},
+			{Text: "open-meet can't run", Health: "error", Action: review(AutomationWindow, "open-meet")},
+			{Text: "brief failed", Health: "error", Action: onRun(AutomationWindow, "brief", "brief/r1")},
 			{Text: "cal is failing: no network (open-meet and brief listen to it)", Health: "error", Action: window(StreamWindow, "cal")},
 			{Text: "Turn on standup…", Health: "attention", Action: window(SetupWindow, "")},
 			{Text: "Needs acknowledgement", Health: "attention", Action: window(NotificationsWindow, "")},
-		}, waiting(73, tailWithHooks([]MenuItem{
-			{Text: "standup — Next: tomorrow 09:20", Health: "ok", Action: review(RoutineWindow, "standup")},
-		}, []MenuItem{
-			{Text: "brief — Paused", Health: "none", Action: review(HookWindow, "brief")},
-			{Text: "open-meet — open-meet can't run", Health: "error", Action: review(HookWindow, "open-meet")},
-		}))...), nil},
+		}, waiting(73, tail(
+			MenuItem{Text: "standup — Next: tomorrow 09:20", Health: "ok", Action: row("standup")},
+			MenuItem{Text: "brief — Paused", Health: "none", Action: row("brief")},
+			MenuItem{Text: "open-meet — open-meet can't run", Health: "error", Action: row("open-meet")},
+		))...), nil},
 		{"remotes: their reasons as the core words them, opening what they're about there; one about the remote itself, Settings", lineRemotes, fresh, append([]MenuItem{
 			version,
-			{Text: "standup failed", Health: "error", Action: onRun(RoutineWindow, "standup", "r1")},
-			{Text: "homelab: backup failed", Health: "error", Action: onRun(RoutineWindow, "homelab:backup", "homelab:r2")},
-			{Text: "homelab: tell can't run", Health: "error", Action: review(HookWindow, "homelab:tell")},
+			{Text: "standup failed", Health: "error", Action: onRun(AutomationWindow, "standup", "r1")},
+			{Text: "homelab: backup failed", Health: "error", Action: onRun(AutomationWindow, "homelab:backup", "homelab:r2")},
+			{Text: "homelab: tell can't run", Health: "error", Action: review(AutomationWindow, "homelab:tell")},
 			{Text: "nas can't be reached (since 2 minutes ago)", Health: "error", Action: window(SettingsWindow, "")},
-		}, tail(MenuItem{Text: "No routines"})...), nil},
+		}, tail(MenuItem{Text: "No automations"})...), nil},
 		{"gaps: a yellow reason, opening its window on resolving them", lineGaps, fresh, append([]MenuItem{
 			version,
-			{Text: "timesheet: 3 runs to catch up, the oldest Mon 1 Dec 09:00", Health: "attention", Action: onGaps(RoutineWindow, "timesheet")},
-			{Text: "homelab: tell: 1 run to catch up", Health: "attention", Action: onGaps(RoutineWindow, "homelab:tell")},
+			{Text: "timesheet: 3 runs to catch up, the oldest Mon 1 Dec 09:00", Health: "attention", Action: onGaps(AutomationWindow, "timesheet")},
+			{Text: "homelab: tell: 1 run to catch up", Health: "attention", Action: onGaps(AutomationWindow, "homelab:tell")},
 		}, tail(
-			MenuItem{Text: "timesheet — 3 runs to catch up", Health: "attention", Action: review(RoutineWindow, "timesheet")},
+			MenuItem{Text: "timesheet — 3 runs to catch up", Health: "attention", Action: row("timesheet")},
 		)...), nil},
 		{"remote rows: after mine, below a separator, named with their remote, opening theirs", lineHooks, fresh, append([]MenuItem{
 			version,
-			{Text: "open-meet can't run", Health: "error", Action: review(HookWindow, "open-meet")},
-			{Text: "brief failed", Health: "error", Action: onRun(HookWindow, "brief", "brief/r1")},
+			{Text: "open-meet can't run", Health: "error", Action: review(AutomationWindow, "open-meet")},
+			{Text: "brief failed", Health: "error", Action: onRun(AutomationWindow, "brief", "brief/r1")},
 			{Text: "cal is failing: no network (open-meet and brief listen to it)", Health: "error", Action: window(StreamWindow, "cal")},
 			{Text: "Turn on standup…", Health: "attention", Action: window(SetupWindow, "")},
 			{Text: "Needs acknowledgement", Health: "attention", Action: window(NotificationsWindow, "")},
-		}, waiting(73, tailWithHooks([]MenuItem{
-			{Text: "standup — Next: tomorrow 09:20", Health: "ok", Action: review(RoutineWindow, "standup")},
+		}, waiting(73, tail(
+			MenuItem{Text: "standup — Next: tomorrow 09:20", Health: "ok", Action: row("standup")},
+			MenuItem{Text: "brief — Paused", Health: "none", Action: row("brief")},
+			MenuItem{Text: "open-meet — open-meet can't run", Health: "error", Action: row("open-meet")},
 			separator(),
-			{Text: "homelab:backup — Next: 02:00", Health: "ok", Action: review(RoutineWindow, "homelab:backup")},
-			{Text: "nas:sync", Health: "none", Action: review(RoutineWindow, "nas:sync")},
-		}, []MenuItem{
-			{Text: "brief — Paused", Health: "none", Action: review(HookWindow, "brief")},
-			{Text: "open-meet — open-meet can't run", Health: "error", Action: review(HookWindow, "open-meet")},
-			separator(),
-			{Text: "homelab:tell — tell can't run", Health: "error", Action: review(HookWindow, "homelab:tell")},
-		}))...), theirs},
+			MenuItem{Text: "homelab:backup — Next: 02:00", Health: "ok", Action: row("homelab:backup")},
+			MenuItem{Text: "nas:sync", Health: "none", Action: row("nas:sync")},
+			MenuItem{Text: "homelab:tell — tell can't run", Health: "error", Action: row("homelab:tell")},
+		))...), theirs},
 		{"no status", "", fresh, append([]MenuItem{version, {Text: "Not responding"}}, tail(MenuItem{Text: "Not responding"})...), nil},
 	} {
 		var s *contract.RunStatus
@@ -248,22 +250,28 @@ func waiting(n int, tail []MenuItem) []MenuItem {
 }
 
 func TestATargetOpensWhatItsActionSays(t *testing.T) {
-	for target, want := range map[contract.RunStatusTarget]Action{
-		{Action: "show-run", Hook: "standup", Run: "standup/r1"}:             onRun(RoutineWindow, "standup", "standup/r1"),
-		{Action: "show-run", Hook: "open-meet", Section: "hooks", Run: "r2"}: onRun(HookWindow, "open-meet", "r2"),
-		{Action: "show-run", Hook: "open-meet", Section: "hooks"}:            review(HookWindow, "open-meet"),
-		{Action: "show-run", Hook: "timesheet", Gaps: true}:                  onGaps(RoutineWindow, "timesheet"),
-		{Action: "show-run", Run: "standup/r1"}:                              {Kind: ShowRun, Run: "standup/r1"},
-		{Action: "show-stream", Stream: "keys"}:                              window(StreamWindow, "keys"),
-		{Action: "show-setup"}:                                               window(SetupWindow, ""),
-		{Action: "show-updates"}:                                             window(UpdatesWindow, ""),
-		{Action: "show-notifications"}:                                       window(NotificationsWindow, ""),
-		{Action: "show-remotes", Remote: "nas"}:                              window(SettingsWindow, ""),
-		{Action: "open-url", URL: "https://example.com/x"}:                   {Kind: OpenLink, URL: "https://example.com/x"},
-		{Action: "show-app"}:                                                 window(RoutinesWindow, ""),
+	trust := []string{"automations", "trust", "open-meet", "--resume"}
+	for _, c := range []struct {
+		target contract.RunStatusTarget
+		want   Action
+	}{
+		{contract.RunStatusTarget{Action: "show-run", Hook: "standup", Run: "standup/r1"}, onRun(AutomationWindow, "standup", "standup/r1")},
+		{contract.RunStatusTarget{Action: "show-run", Hook: "open-meet", Run: "r2"}, onRun(AutomationWindow, "open-meet", "r2")},
+		{contract.RunStatusTarget{Action: "show-run", Hook: "open-meet", Review: true, Command: trust},
+			Action{Kind: ShowWindow, Window: Window{Kind: AutomationWindow, Name: "open-meet", Review: true, Terminal: trust}}},
+		{contract.RunStatusTarget{Action: "show-run", Hook: "open-meet"}, window(AutomationWindow, "open-meet")},
+		{contract.RunStatusTarget{Action: "show-run", Hook: "timesheet", Gaps: true}, onGaps(AutomationWindow, "timesheet")},
+		{contract.RunStatusTarget{Action: "show-run", Run: "standup/r1"}, Action{Kind: ShowRun, Run: "standup/r1"}},
+		{contract.RunStatusTarget{Action: "show-stream", Stream: "keys"}, window(StreamWindow, "keys")},
+		{contract.RunStatusTarget{Action: "show-setup"}, window(SetupWindow, "")},
+		{contract.RunStatusTarget{Action: "show-updates"}, window(UpdatesWindow, "")},
+		{contract.RunStatusTarget{Action: "show-notifications"}, window(NotificationsWindow, "")},
+		{contract.RunStatusTarget{Action: "show-remotes", Remote: "nas"}, window(SettingsWindow, "")},
+		{contract.RunStatusTarget{Action: "open-url", URL: "https://example.com/x"}, Action{Kind: OpenLink, URL: "https://example.com/x"}},
+		{contract.RunStatusTarget{Action: "show-app"}, window(AutomationsWindow, "")},
 	} {
-		if got := Target(target); got != want {
-			t.Errorf("%+v: %+v, want %+v", target, got, want)
+		if got := Target(c.target); !reflect.DeepEqual(got, c.want) {
+			t.Errorf("%+v: %+v, want %+v", c.target, got, c.want)
 		}
 	}
 }
@@ -285,7 +293,7 @@ func TestSameShape(t *testing.T) {
 		{Text: "a — Paused", Health: "none", Action: Action{Kind: ShowWindow}},
 	}}}
 	relabelled := []MenuItem{{Text: "v2"}, separator(), {Text: "Routines", Submenu: []MenuItem{
-		{Text: "a — Next: 20:00", Health: "ok", Action: onRun(RoutineWindow, "a", "r1")},
+		{Text: "a — Next: 20:00", Health: "ok", Action: onRun(AutomationWindow, "a", "r1")},
 	}}}
 	more := []MenuItem{{Text: "v1"}, separator(), {Text: "Routines", Submenu: []MenuItem{
 		{Text: "a", Health: "none", Action: Action{Kind: ShowWindow}}, {Text: "b", Health: "ok", Action: Action{Kind: ShowWindow}},

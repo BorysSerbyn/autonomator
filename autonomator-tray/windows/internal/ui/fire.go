@@ -132,7 +132,3 @@ func fireResult(out contract.RunOutput, now time.Time) fyne.CanvasObject {
 	}
 	return box
 }
-
-func sampleEvent(on contract.On) string {
-	return "{\n  \"id\": \"sample-1\",\n  \"type\": \"" + cmp.Or(on.Type, "example") + "\",\n  \"data\": {}\n}"
-}

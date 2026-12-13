@@ -1,0 +1,623 @@
+[
+ {
+  "name": "standup",
+  "actions": [
+   {
+    "name": "review",
+    "label": "Review",
+    "command": [
+     "routines",
+     "trust",
+     "standup",
+     "--check"
+    ]
+   },
+   {
+    "name": "run",
+    "label": "Run Now",
+    "command": [
+     "start",
+     "standup"
+    ]
+   },
+   {
+    "name": "dry-run",
+    "label": "Dry Run",
+    "command": [
+     "start",
+     "standup",
+     "--dry-run"
+    ]
+   },
+   {
+    "name": "pause",
+    "label": "Pause",
+    "command": [
+     "routines",
+     "pause",
+     "standup"
+    ]
+   },
+   {
+    "name": "logs",
+    "label": "Logs",
+    "command": [
+     "routines",
+     "logs",
+     "standup"
+    ]
+   },
+   {
+    "name": "report",
+    "label": "Report a Problem",
+    "command": [
+     "routines",
+     "report",
+     "standup"
+    ]
+   },
+   {
+    "name": "edit",
+    "label": "Edit\u2026",
+    "command": [
+     "routines",
+     "update",
+     "standup"
+    ]
+   },
+   {
+    "name": "delete",
+    "label": "Delete\u2026",
+    "command": [
+     "routines",
+     "delete",
+     "standup"
+    ],
+    "confirm": {
+     "title": "Delete standup?",
+     "text": "Its folder, settings, trust, secrets and memories are deleted; its run history and data folder are kept."
+    }
+   },
+   {
+    "name": "memories",
+    "label": "Memories",
+    "command": [
+     "memory",
+     "list",
+     "--routine",
+     "standup"
+    ]
+   }
+  ],
+  "path": "/home/me/.config/acme/routines/standup/routine.prompt",
+  "tools": [
+   "notify_me",
+   "post_message"
+  ],
+  "enabled": true,
+  "schedule": "20 9 * * 1-5",
+  "scheduleText": "At 09:20, Monday through Friday",
+  "timeout": "10m",
+  "effort": "medium",
+  "session": "none",
+  "builtinTools": [],
+  "trusted": true,
+  "lastRun": {
+   "id": "standup/2026-11-21T092001",
+   "origin": "schedule",
+   "startedAt": "2026-11-21T09:20:01Z",
+   "outcome": "success",
+   "health": "ok"
+  },
+  "called": "prompt",
+  "nextRunAt": "2026-11-23T09:20:00Z",
+  "when": "At 09:20, Monday through Friday",
+  "dependencies": [
+   {
+    "name": "notify",
+    "called": "plugin",
+    "by": [
+     "it"
+    ],
+    "plugin": {
+     "name": "notify"
+    }
+   },
+   {
+    "name": "slack",
+    "called": "plugin",
+    "by": [
+     "it"
+    ],
+    "plugin": {
+     "name": "slack"
+    }
+   }
+  ],
+  "health": "ok",
+  "summary": "Next: Monday 09:20",
+  "section": "routines",
+  "listText": "At 09:20, Monday through Friday",
+  "problemsTitle": "Can't schedule",
+  "about": "At 09:20, Monday through Friday",
+  "fileTitle": "Routine file",
+  "accessTitle": "What it can reach",
+  "sectionTitle": "Routine",
+  "icon": "routine",
+  "noun": "routine",
+  "target": {
+   "action": "show-run",
+   "routine": "standup",
+   "section": "routines",
+   "review": true,
+   "command": [
+    "automations",
+    "trust",
+    "standup",
+    "--resume"
+   ]
+  },
+  "readOnlyNote": "Read-only: the app's copy. Update it from a terminal (`acme-auto automations update standup --from <file>`).",
+  "nextRunText": "23 Nov 2026 at 09:20"
+ },
+ {
+  "name": "digest",
+  "actions": [
+   {
+    "name": "review",
+    "label": "Review",
+    "command": [
+     "routines",
+     "trust",
+     "digest",
+     "--check"
+    ]
+   },
+   {
+    "name": "run",
+    "label": "Run Now",
+    "command": [
+     "start",
+     "digest"
+    ]
+   },
+   {
+    "name": "dry-run",
+    "label": "Dry Run",
+    "command": [
+     "start",
+     "digest",
+     "--dry-run"
+    ]
+   },
+   {
+    "name": "turn-on",
+    "label": "Turn On\u2026",
+    "command": [
+     "routines",
+     "trust",
+     "digest",
+     "--yes",
+     "--resume"
+    ],
+    "review": true,
+    "confirm": {
+     "title": "Trust and Turn On",
+     "text": "Trusting it lets it run for real with what's listed above. Dry runs never need it."
+    }
+   },
+   {
+    "name": "logs",
+    "label": "Logs",
+    "command": [
+     "routines",
+     "logs",
+     "digest"
+    ]
+   },
+   {
+    "name": "report",
+    "label": "Report a Problem",
+    "command": [
+     "routines",
+     "report",
+     "digest"
+    ]
+   },
+   {
+    "name": "edit",
+    "label": "Edit\u2026",
+    "command": [
+     "routines",
+     "update",
+     "digest"
+    ]
+   },
+   {
+    "name": "delete",
+    "label": "Delete\u2026",
+    "command": [
+     "routines",
+     "delete",
+     "digest"
+    ],
+    "confirm": {
+     "title": "Delete digest?",
+     "text": "Its folder, settings, trust, secrets and memories are deleted; its run history and data folder are kept."
+    }
+   },
+   {
+    "name": "memories",
+    "label": "Memories",
+    "command": [
+     "memory",
+     "list",
+     "--routine",
+     "digest"
+    ]
+   }
+  ],
+  "path": "/home/me/.config/acme/routines/digest/routine.prompt",
+  "tools": [
+   "notify_me"
+  ],
+  "enabled": false,
+  "timeout": "10m",
+  "effort": "medium",
+  "session": "none",
+  "builtinTools": [],
+  "trusted": false,
+  "untrusted": "it's never been trusted",
+  "called": "prompt",
+  "when": "By hand",
+  "dependencies": [
+   {
+    "name": "notify",
+    "called": "plugin",
+    "by": [
+     "it"
+    ],
+    "plugin": {
+     "name": "notify"
+    }
+   }
+  ],
+  "health": "error",
+  "summary": "digest can't be scheduled",
+  "problems": [
+   {
+    "text": "it isn't trusted: it's never been trusted"
+   }
+  ],
+  "section": "routines",
+  "listText": "No schedule",
+  "problemsTitle": "Can't schedule",
+  "about": "By hand",
+  "fileTitle": "Routine file",
+  "accessTitle": "What it can reach",
+  "nextRunText": "None",
+  "sectionTitle": "Routine",
+  "icon": "routine",
+  "noun": "routine",
+  "target": {
+   "action": "show-run",
+   "routine": "digest",
+   "section": "routines",
+   "review": true,
+   "command": [
+    "automations",
+    "trust",
+    "digest",
+    "--resume"
+   ]
+  },
+  "readOnlyNote": "Read-only: the app's copy. Update it from a terminal (`acme-auto automations update digest --from <file>`)."
+ },
+ {
+  "name": "brief",
+  "actions": [
+   {
+    "name": "review",
+    "label": "Review",
+    "command": [
+     "hooks",
+     "trust",
+     "brief",
+     "--check"
+    ]
+   },
+   {
+    "name": "fire",
+    "label": "Fire\u2026",
+    "command": [
+     "hooks",
+     "fire",
+     "brief"
+    ]
+   },
+   {
+    "name": "fire-dry-run",
+    "label": "Dry Run\u2026",
+    "command": [
+     "hooks",
+     "fire",
+     "brief",
+     "--dry-run"
+    ]
+   },
+   {
+    "name": "turn-on",
+    "label": "Turn On\u2026",
+    "command": [
+     "hooks",
+     "trust",
+     "brief",
+     "--yes",
+     "--resume"
+    ],
+    "review": true,
+    "confirm": {
+     "title": "Trust and Turn On",
+     "text": "Trusting it lets it run for real with what's listed above. Dry runs never need it."
+    }
+   },
+   {
+    "name": "logs",
+    "label": "Logs",
+    "command": [
+     "hooks",
+     "logs",
+     "brief"
+    ]
+   },
+   {
+    "name": "report",
+    "label": "Report a Problem",
+    "command": [
+     "hooks",
+     "report",
+     "brief"
+    ]
+   },
+   {
+    "name": "edit",
+    "label": "Edit\u2026",
+    "command": [
+     "hooks",
+     "update",
+     "brief"
+    ]
+   },
+   {
+    "name": "delete",
+    "label": "Delete\u2026",
+    "command": [
+     "hooks",
+     "delete",
+     "brief"
+    ],
+    "confirm": {
+     "title": "Delete brief?",
+     "text": "Its folder, settings, trust, secrets and memories are deleted; its run history and data folder are kept."
+    }
+   },
+   {
+    "name": "memories",
+    "label": "Memories",
+    "command": [
+     "memory",
+     "list",
+     "--routine",
+     "brief"
+    ]
+   }
+  ],
+  "path": "/home/me/.config/acme/routines/brief/routine.prompt",
+  "description": "Briefs me",
+  "on": {
+   "stream": "cal",
+   "type": "meeting.started",
+   "label": "A meeting starts"
+  },
+  "batch": true,
+  "enabled": false,
+  "staleness": "10m",
+  "stalenessText": "Runs up to 10m late",
+  "timeout": "20m",
+  "rate": 60,
+  "trusted": false,
+  "untrusted": "not trusted yet",
+  "builtinTools": [
+   "Bash"
+  ],
+  "tools": [],
+  "effort": "",
+  "session": "",
+  "called": "prompt",
+  "when": "When A meeting starts (from cal)",
+  "rateText": "At most 60 runs an hour",
+  "dependencies": [],
+  "health": "none",
+  "summary": "Paused",
+  "stream": "cal",
+  "section": "hooks",
+  "listText": "When A meeting starts (from cal)",
+  "problemsTitle": "Can't run",
+  "batchText": "One run gets every event that waited for it.",
+  "about": "Briefs me. When A meeting starts (from cal)",
+  "fileTitle": "Prompt file",
+  "fireNote": "A dry run intercepts its writes, and needs no trust.",
+  "accessTitle": "What it can reach",
+  "sectionTitle": "Hook",
+  "icon": "hook",
+  "noun": "hook",
+  "tag": "Prompt",
+  "target": {
+   "action": "show-run",
+   "routine": "brief",
+   "section": "hooks",
+   "review": true,
+   "command": [
+    "automations",
+    "trust",
+    "brief",
+    "--resume"
+   ]
+  },
+  "readOnlyNote": "Read-only: the app's copy. Update it from a terminal (`acme-auto automations update brief --from <file>`)."
+ },
+ {
+  "name": "open-meet",
+  "actions": [
+   {
+    "name": "review",
+    "label": "Review",
+    "command": [
+     "hooks",
+     "trust",
+     "open-meet",
+     "--check"
+    ]
+   },
+   {
+    "name": "fire",
+    "label": "Fire\u2026",
+    "command": [
+     "hooks",
+     "fire",
+     "open-meet"
+    ]
+   },
+   {
+    "name": "fire-dry-run",
+    "label": "Dry Run\u2026",
+    "command": [
+     "hooks",
+     "fire",
+     "open-meet",
+     "--dry-run"
+    ]
+   },
+   {
+    "name": "pause",
+    "label": "Pause",
+    "command": [
+     "hooks",
+     "pause",
+     "open-meet"
+    ]
+   },
+   {
+    "name": "logs",
+    "label": "Logs",
+    "command": [
+     "hooks",
+     "logs",
+     "open-meet"
+    ]
+   },
+   {
+    "name": "report",
+    "label": "Report a Problem",
+    "command": [
+     "hooks",
+     "report",
+     "open-meet"
+    ]
+   },
+   {
+    "name": "sign-in",
+    "label": "Sign In",
+    "command": [
+     "auth",
+     "login",
+     "open-meet"
+    ]
+   },
+   {
+    "name": "edit",
+    "label": "Edit\u2026",
+    "command": [
+     "hooks",
+     "update",
+     "open-meet"
+    ]
+   },
+   {
+    "name": "delete",
+    "label": "Delete\u2026",
+    "command": [
+     "hooks",
+     "delete",
+     "open-meet"
+    ],
+    "confirm": {
+     "title": "Delete open-meet?",
+     "text": "Its folder, settings, trust, secrets and memories are deleted; its run history and data folder are kept."
+    }
+   }
+  ],
+  "path": "/home/me/.config/acme/routines/open-meet/routine.yaml",
+  "description": "Opens Meet",
+  "on": {
+   "stream": "cal"
+  },
+  "enabled": true,
+  "staleness": "2m",
+  "stalenessText": "Runs up to 2m late",
+  "timeout": "20m",
+  "rate": 20,
+  "trusted": true,
+  "program": {
+   "executable": "/home/me/.config/acme/routines/open-meet/act",
+   "checksum": "666611730ed583c4",
+   "args": [],
+   "writes": false,
+   "secrets": [],
+   "writesText": "Doesn't write: it runs as it is in a dry run"
+  },
+  "lastRun": {
+   "id": "open-meet/2026-11-21T093000",
+   "origin": "event",
+   "startedAt": "2026-11-21T09:30:00Z",
+   "outcome": "success",
+   "reason": "Opened Meet",
+   "health": "ok"
+  },
+  "tools": [],
+  "builtinTools": [],
+  "effort": "",
+  "session": "",
+  "called": "program",
+  "when": "When any event (from cal)",
+  "rateText": "At most 20 runs an hour",
+  "dependencies": [],
+  "health": "ok",
+  "summary": "Waiting for events",
+  "stream": "cal",
+  "section": "hooks",
+  "listText": "When any event (from cal)",
+  "problemsTitle": "Can't run",
+  "about": "Opens Meet. When any event (from cal)",
+  "fileTitle": "Program file",
+  "fireNote": "A program hook needs trusting even for a dry run.",
+  "accessTitle": "What it runs",
+  "sectionTitle": "Hook",
+  "icon": "hook",
+  "noun": "hook",
+  "tag": "Program",
+  "target": {
+   "action": "show-run",
+   "routine": "open-meet",
+   "section": "hooks",
+   "review": true,
+   "command": [
+    "automations",
+    "trust",
+    "open-meet",
+    "--resume"
+   ]
+  },
+  "readOnlyNote": "Read-only: the app's copy. Update it from a terminal (`acme-auto automations update open-meet --from <file>`)."
+ }
+]

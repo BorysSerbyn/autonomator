@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"os"
 	"path/filepath"
+	"reflect"
 	"testing"
 	"time"
 
@@ -22,20 +23,20 @@ func TestTheArgumentsNameAWindow(t *testing.T) {
 		ok   bool
 	}{
 		{[]string{"setup"}, tray.Window{Kind: tray.SetupWindow}, true},
-		{[]string{"routine", "standup"}, tray.Window{Kind: tray.RoutineWindow, Name: "standup"}, true},
-		{[]string{"routine", "standup", "run", "r-42"}, tray.Window{Kind: tray.RoutineWindow, Name: "standup", Run: "r-42"}, true},
-		{[]string{"routine", "open-meet", "gaps"}, tray.Window{Kind: tray.RoutineWindow, Name: "open-meet", Gaps: true}, true},
+		{[]string{"routine", "standup"}, tray.Window{Kind: tray.AutomationWindow, Name: "standup"}, true},
+		{[]string{"routine", "standup", "run", "r-42"}, tray.Window{Kind: tray.AutomationWindow, Name: "standup", Run: "r-42"}, true},
+		{[]string{"routine", "open-meet", "gaps"}, tray.Window{Kind: tray.AutomationWindow, Name: "open-meet", Gaps: true}, true},
 		{[]string{"routine", "standup", "run"}, tray.Window{}, false},
-		{[]string{"hook", "open-meet"}, tray.Window{Kind: tray.HookWindow, Name: "open-meet"}, true},
-		{[]string{"hook", "open-meet", "review"}, tray.Window{Kind: tray.HookWindow, Name: "open-meet", Review: true}, true},
-		{[]string{"hooks"}, tray.Window{Kind: tray.HooksWindow}, true},
+		{[]string{"hook", "open-meet"}, tray.Window{Kind: tray.AutomationWindow, Name: "open-meet"}, true},
+		{[]string{"hook", "open-meet", "review"}, tray.Window{Kind: tray.AutomationWindow, Name: "open-meet", Review: true}, true},
+		{[]string{"hooks"}, tray.Window{Kind: tray.AutomationsWindow}, true},
 		{[]string{"stream", "cal", "review"}, tray.Window{}, false},
 		{[]string{"template-updates"}, tray.Window{Kind: tray.TemplateUpdatesWindow}, true},
 		{[]string{"nope"}, tray.Window{}, false},
 		{nil, tray.Window{}, false},
 	} {
 		got, err := window(c.args)
-		if (err == nil) != c.ok || (c.ok && got != c.want) {
+		if (err == nil) != c.ok || (c.ok && !reflect.DeepEqual(got, c.want)) {
 			t.Errorf("%q: %+v %v", c.args, got, err)
 		}
 	}
@@ -47,7 +48,7 @@ func TestAnOlderStartHandsItsScreenToTheWindow(t *testing.T) {
 	} {
 		b, _ := json.Marshal(args)
 		want, _ := window(args)
-		if got, ok := asked(string(b)); !ok || got != want {
+		if got, ok := asked(string(b)); !ok || !reflect.DeepEqual(got, want) {
 			t.Errorf("%q: %+v", args, got)
 		}
 	}
@@ -83,13 +84,13 @@ func TestAReasonAboutAStreamOpensItsWindow(t *testing.T) {
 		t.Fatalf("not the windows app: %q", argv)
 	}
 	which, err := window(argv[1:])
-	if err != nil || which != (tray.Window{Kind: tray.StreamWindow, Name: "home-key"}) {
+	if err != nil || !reflect.DeepEqual(which, tray.Window{Kind: tray.StreamWindow, Name: "home-key"}) {
 		t.Fatalf("%q: %+v %v", argv[1:], which, err)
 	}
 	w := test.NewTempApp(t).NewWindow("Acme")
 	sh := shell.New(cli.CLI{Path: "/nonexistent", Command: "acme-auto"}, w, func(work func() func()) { work()() }, "Acme")
 	sh.Show(which)
-	if _, ok := sh.Shown().(*ui.Stream); !ok || w.Title() != "home-key — Acme" || sh.State().Section() != tray.HooksWindow {
+	if _, ok := sh.Shown().(*ui.Stream); !ok || w.Title() != "home-key — Acme" || sh.State().Section() != tray.AutomationsWindow {
 		t.Fatalf("showing %T titled %q", sh.Shown(), w.Title())
 	}
 }

@@ -22,7 +22,7 @@ type reviewed struct {
 	details      []fyne.CanvasObject
 }
 
-func routineReviewed(v contract.HookView) reviewed {
+func hookReviewed(v contract.HookView) reviewed {
 	return reviewed{about: v.About, warnings: v.Warnings, problems: v.Problems, dependencies: v.Dependencies,
 		wontRun: v.WontRun, details: reach(v, nil)}
 }
@@ -353,7 +353,7 @@ func (t *turnOn) view() fyne.CanvasObject {
 }
 
 func trustedTooRows(row contract.DependencyRow) []fyne.CanvasObject {
-	rows := []fyne.CanvasObject{divider(), cardTitle("Its " + row.Called + ", " + row.Name)}
+	rows := []fyne.CanvasObject{divider(), cardTitle(row.Title)}
 	if w := row.Stream; w != nil {
 		if w.Description != "" {
 			rows = append(rows, infoRow("Watches", text(w.Description)))
@@ -394,7 +394,7 @@ func reach(v contract.HookView, signIn fyne.CanvasObject) []fyne.CanvasObject {
 		}
 	}
 	if len(plugins) > 0 {
-		objects = append(objects, padded(6, 0, 0, 0, infoRow("Plugins", chips(plugins, nil))))
+		objects = append(objects, padded(6, 0, 0, 0, infoRow("Servers", chips(plugins, nil))))
 	}
 	if len(v.Tools) > 0 {
 		writes := map[string]bool{}

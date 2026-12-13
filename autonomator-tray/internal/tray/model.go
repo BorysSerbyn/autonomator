@@ -98,10 +98,10 @@ func Target(t contract.RunStatusTarget) Action {
 		if t.Hook == "" {
 			return Action{Kind: ShowRun, Run: t.Run}
 		}
-		return Action{Kind: ShowWindow, Window: Window{Kind: Named(t.Section), Name: t.Hook, Run: t.Run, Gaps: t.Gaps,
-			Review: t.Run == "" && !t.Gaps}}
+		return Action{Kind: ShowWindow, Window: Window{Kind: AutomationWindow, Name: t.Hook, Run: t.Run, Gaps: t.Gaps,
+			Review: t.Review, Terminal: t.Command}}
 	case "show-stream":
-		return Action{Kind: ShowWindow, Window: Window{Kind: StreamWindow, Name: t.Stream}}
+		return Action{Kind: ShowWindow, Window: Window{Kind: StreamWindow, Name: t.Stream, Terminal: t.Command}}
 	case "show-updates":
 		return show(UpdatesWindow)
 	case "show-setup":
@@ -111,21 +111,7 @@ func Target(t contract.RunStatusTarget) Action {
 	case "show-remotes":
 		return show(SettingsWindow)
 	}
-	return show(RoutinesWindow)
-}
-
-func Named(section string) WindowKind {
-	if section == "hooks" {
-		return HookWindow
-	}
-	return RoutineWindow
-}
-
-func Listed(section string) WindowKind {
-	if section == "hooks" {
-		return HooksWindow
-	}
-	return RoutinesWindow
+	return show(AutomationsWindow)
 }
 
 type MenuItem struct {
@@ -154,10 +140,7 @@ func widened(text string) string {
 func Menu(name, version string, s *contract.RunStatus, now time.Time, pulse bool, update MenuItem, remote []contract.HookView) []MenuItem {
 	items := []MenuItem{{Text: widened(name + " " + version)}}
 	items = append(items, statusItems(s, now)...)
-	items = append(items, separator(), update, separator(), routinesItem(s, remote, pulse))
-	if hooks := hooksItem(s, remote, pulse); hooks != nil {
-		items = append(items, *hooks)
-	}
+	items = append(items, separator(), update, separator(), automationsItem(s, remote, pulse))
 	notifications := "Notifications"
 	if s != nil && s.PendingAcknowledgements > 0 {
 		notifications += " (" + strconv.Itoa(s.PendingAcknowledgements) + ")"
@@ -184,43 +167,25 @@ func statusItems(s *contract.RunStatus, now time.Time) []MenuItem {
 	return items
 }
 
-func routinesItem(s *contract.RunStatus, remote []contract.HookView, pulse bool) MenuItem {
-	all := show(RoutinesWindow)
-	sub := []MenuItem{{Text: "All Routines…", Action: all}, separator()}
-	mine, theirs := sectionRows(s, remote, "routines", pulse)
+func automationsItem(s *contract.RunStatus, remote []contract.HookView, pulse bool) MenuItem {
+	all := show(AutomationsWindow)
+	sub := []MenuItem{{Text: "All Automations…", Action: all}, separator()}
+	var mine, theirs []MenuItem
+	if s != nil {
+		for _, r := range s.Entries {
+			mine = append(mine, rowItem(r, pulse))
+		}
+	}
+	for _, r := range remote {
+		theirs = append(theirs, rowItem(r.RunStatusEntry, pulse))
+	}
 	switch {
 	case s == nil:
 		sub = append(sub, MenuItem{Text: "Not responding"})
 	case len(mine)+len(theirs) == 0:
-		sub = append(sub, MenuItem{Text: "No routines"})
+		sub = append(sub, MenuItem{Text: "No automations"})
 	}
-	return MenuItem{Text: "Routines", Submenu: append(sub, bounded(mine, theirs, all)...)}
-}
-
-func hooksItem(s *contract.RunStatus, remote []contract.HookView, pulse bool) *MenuItem {
-	mine, theirs := sectionRows(s, remote, "hooks", pulse)
-	if s == nil || len(mine)+len(theirs) == 0 {
-		return nil
-	}
-	all := show(HooksWindow)
-	sub := []MenuItem{{Text: "All Hooks…", Action: all}, separator()}
-	return &MenuItem{Text: "Hooks", Submenu: append(sub, bounded(mine, theirs, all)...)}
-}
-
-func sectionRows(s *contract.RunStatus, remote []contract.HookView, section string, pulse bool) (mine, theirs []MenuItem) {
-	if s != nil {
-		for _, r := range s.Entries {
-			if Listed(r.Section) == Listed(section) {
-				mine = append(mine, rowItem(r, pulse))
-			}
-		}
-	}
-	for _, r := range remote {
-		if Listed(r.Section) == Listed(section) {
-			theirs = append(theirs, rowItem(r.RunStatusEntry, pulse))
-		}
-	}
-	return mine, theirs
+	return MenuItem{Text: "Automations", Submenu: append(sub, bounded(mine, theirs, all)...)}
 }
 
 func rowItem(r contract.RunStatusEntry, pulse bool) MenuItem {
@@ -229,7 +194,7 @@ func rowItem(r contract.RunStatusEntry, pulse bool) MenuItem {
 		text += " — " + r.Summary
 	}
 	return MenuItem{Text: shorten(text), Health: healthOrNone(r.Health), Running: r.Running, Dim: r.Running && pulse,
-		Action: Action{Kind: ShowWindow, Window: Window{Kind: Named(r.Section), Name: r.Name, Review: true}}}
+		Action: Target(r.Target)}
 }
 
 const MenuRows = 10

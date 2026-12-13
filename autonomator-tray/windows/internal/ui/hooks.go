@@ -2,7 +2,6 @@ package ui
 
 import (
 	"reflect"
-	"strings"
 	"time"
 
 	"fyne.io/fyne/v2"
@@ -16,24 +15,18 @@ import (
 	"github.com/BorysSerbyn/autonomator/autonomator-tray/internal/tray"
 )
 
-const (
-	RoutinesSection = "routines"
-	HooksSection    = "hooks"
-)
-
-type Routines struct {
-	cli         cli.CLI
-	win         fyne.Window
-	async       Async
-	section     string
-	openRoutine func(name string)
-	review      func(name string)
-	openStream  func(name string)
-	turning     map[string]*turnOn
-	now         func() time.Time
+type Hooks struct {
+	cli        cli.CLI
+	win        fyne.Window
+	async      Async
+	openHook   func(name string)
+	review     func(name string)
+	openStream func(name string)
+	turning    map[string]*turnOn
+	now        func() time.Time
 
 	words        map[string]contract.Section
-	routines     []contract.HookView
+	hooks        []contract.HookView
 	streams      []contract.StreamView
 	status       *contract.RunStatus
 	loadError    string
@@ -44,17 +37,17 @@ type Routines struct {
 	scroll *container.Scroll
 }
 
-func NewRoutines(c cli.CLI, win fyne.Window, async Async, section string, openRoutine, review, openStream func(string)) *Routines {
-	r := &Routines{cli: c, win: win, async: async, section: section, openRoutine: openRoutine, review: review, openStream: openStream,
+func NewHooks(c cli.CLI, win fyne.Window, async Async, openHook, review, openStream func(string)) *Hooks {
+	r := &Hooks{cli: c, win: win, async: async, openHook: openHook, review: review, openStream: openStream,
 		now: time.Now, turning: map[string]*turnOn{}}
 	r.scroll = container.NewVScroll(container.NewVBox())
 	r.refresh()
 	return r
 }
 
-func (r *Routines) Content() fyne.CanvasObject { return r.scroll }
+func (r *Hooks) Content() fyne.CanvasObject { return r.scroll }
 
-func (r *Routines) Load() {
+func (r *Hooks) Load() {
 	r.generation++
 	mine := r.generation
 	r.async(func() func() {
@@ -62,12 +55,8 @@ func (r *Routines) Load() {
 		if r.words == nil {
 			paths, _ = r.cli.Paths()
 		}
-		list, err := r.list()
-		var streams []contract.StreamView
-		var serr error
-		if r.hooks() {
-			streams, serr = r.cli.Streams()
-		}
+		list, err := r.cli.Hooks()
+		streams, serr := r.cli.Streams()
 		return func() {
 			if mine != r.generation {
 				return
@@ -82,7 +71,7 @@ func (r *Routines) Load() {
 			if err != nil {
 				r.loadError = err.Error()
 			} else {
-				r.routines = list
+				r.hooks = list
 			}
 			if serr != nil {
 				r.streamsError = serr.Error()
@@ -98,16 +87,7 @@ func (r *Routines) Load() {
 	})
 }
 
-func (r *Routines) hooks() bool { return r.section == HooksSection }
-
-func (r *Routines) list() ([]contract.HookView, error) {
-	if r.hooks() {
-		return r.cli.Hooks()
-	}
-	return r.cli.Routines()
-}
-
-func (r *Routines) Update(s *contract.RunStatus) {
+func (r *Hooks) Update(s *contract.RunStatus) {
 	changed := !reflect.DeepEqual(entries(r.status), entries(s)) || rowsChanged(r.status, s)
 	shown := shownChanged(r.status, s, r.now())
 	r.status = s
@@ -119,35 +99,32 @@ func (r *Routines) Update(s *contract.RunStatus) {
 	}
 }
 
-func (r *Routines) refresh() {
+func (r *Hooks) refresh() {
 	setContent(r.scroll, padded(16, 16, 16, 16, r.render()))
 }
 
-func (r *Routines) render() fyne.CanvasObject {
-	words := r.words[r.section]
+func (r *Hooks) render() fyne.CanvasObject {
+	words := r.words["automations"]
 	box := container.NewVBox(r.header(words))
 	if !tray.Responding(r.status, r.now()) {
 		box.Add(banner(words.StaleTitle, words.StaleText))
 	}
 	switch {
 	case r.loadError != "":
-		box.Add(banner("Couldn't read the "+strings.ToLower(words.Title), r.loadError))
+		box.Add(banner(words.ErrorTitle, r.loadError))
 	case !r.loaded:
 		box.Add(spinner())
 	default:
 		origin := func(rt contract.HookView) (string, string) { return rt.Remote, rt.RemoteState }
-		for _, o := range grouped(r.routines, origin, r.status, r.now(), words.Empty, r.row, listDivider) {
+		for _, o := range grouped(r.hooks, origin, r.status, r.now(), words.Empty, r.row, listDivider) {
 			box.Add(o)
 		}
-	}
-	if !r.hooks() {
-		return box
 	}
 	streams := r.words["streams"]
 	box.Add(padded(8, 0, 0, 0, heading(streams.Title, false)))
 	switch {
 	case r.streamsError != "":
-		box.Add(banner("Couldn't read the "+strings.ToLower(streams.Title), r.streamsError))
+		box.Add(banner(streams.ErrorTitle, r.streamsError))
 	case r.loaded:
 		origin := func(w contract.StreamView) (string, string) { return w.Remote, w.RemoteState }
 		for _, o := range grouped(r.streams, origin, r.status, r.now(), streams.Empty, r.streamRow, divider) {
@@ -160,21 +137,21 @@ func (r *Routines) render() fyne.CanvasObject {
 	return box
 }
 
-func (r *Routines) header(words contract.Section) fyne.CanvasObject {
+func (r *Hooks) header(words contract.Section) fyne.CanvasObject {
 	title := lines(pageTitle(words.Title))
 	if words.Subtitle != "" {
 		title.Add(secondary(words.Subtitle))
 	}
-	if !r.hooks() && r.status != nil && r.status.Summary != "" && tray.Responding(r.status, r.now()) {
+	if r.status != nil && r.status.Summary != "" && tray.Responding(r.status, r.now()) {
 		title.Add(secondary(r.status.Summary))
 	}
 	return title
 }
 
-func (r *Routines) row(rt contract.HookView) fyne.CanvasObject {
-	name := container.NewHBox(rowTitle(rt.Name))
-	if r.hooks() {
-		name.Add(tag(capitalized(rt.Called), ""))
+func (r *Hooks) row(rt contract.HookView) fyne.CanvasObject {
+	name := container.NewHBox(widget.NewIcon(hookIcon(rt.Icon)), rowTitle(rt.Name))
+	if rt.Tag != "" {
+		name.Add(tag(rt.Tag, ""))
 	}
 	body := lines(name, secondary(rt.ListText))
 	reason := ""
@@ -184,16 +161,16 @@ func (r *Routines) row(rt contract.HookView) fyne.CanvasObject {
 	}
 	n := rt.Name
 	return listRow(rt.Health, rt.Running, padded(4, 4, 0, 0, body), rt.Summary, reason, r.turnOn(rt).button(),
-		func() { r.openRoutine(n) })
+		func() { r.openHook(n) })
 }
 
-func (r *Routines) turnOn(rt contract.HookView) *turnOn {
+func (r *Hooks) turnOn(rt contract.HookView) *turnOn {
 	key := rt.Remote + "/" + rt.Name
 	if t, ok := r.turning[key]; ok {
 		return t
 	}
 	view := func() contract.HookView {
-		for _, v := range r.routines {
+		for _, v := range r.hooks {
 			if v.Remote+"/"+v.Name == key {
 				return v
 			}
@@ -203,14 +180,14 @@ func (r *Routines) turnOn(rt contract.HookView) *turnOn {
 	actions := func() []contract.Action { return view().Actions }
 	standing := func() (bool, []contract.DependencyRow) { v := view(); return v.Trusted, v.Dependencies }
 	t := newTurnOn(r.cli, r.async, r.win, rt.Name, newPendingAction(r.async, r.refresh), actions, standing,
-		reviewOf(r.cli, actions, routineReviewed), r.Load)
+		reviewOf(r.cli, actions, hookReviewed), r.Load)
 	name := rt.Name
 	t.elsewhere = func() { r.review(name) }
 	r.turning[key] = t
 	return t
 }
 
-func (r *Routines) streamRow(w contract.StreamView) fyne.CanvasObject {
+func (r *Hooks) streamRow(w contract.StreamView) fyne.CanvasObject {
 	name := container.NewHBox(rowTitle(w.Name), tag(w.Summary, healthColours[w.Health]))
 	body := lines(name, secondary(w.ModeText), secondary(w.ListText))
 	n := w.Name
