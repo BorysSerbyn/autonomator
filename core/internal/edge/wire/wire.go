@@ -9,6 +9,7 @@ import (
 )
 
 func Connect() {
+	engine.UseWords(Words())
 	engine.UseFiles(HookFiles(), StreamFiles(), AppFiles(), PluginFiles())
 	memory.UseWords(memory.Words{Every: "every " + edge.ClockNoun, One: edge.ClockNoun, Flag: "--" + edge.ClockNoun})
 	notifications.IconOf = edge.Icon
@@ -26,3 +27,8 @@ func StreamFiles() engine.StreamFiles {
 func AppFiles() engine.AppFiles { return engine.AppFiles{Parse: store.ParseApp, In: store.AppsIn} }
 
 func PluginFiles() engine.PluginFiles { return engine.PluginFiles{Read: store.ReadPlugin} }
+
+func Words() engine.Words {
+	return engine.Words{Tree: edge.Tree, Noun: edge.Noun, Titles: edge.Titles, ClockNoun: edge.ClockNoun, ClockNouns: edge.ClockNouns,
+		EventNoun: edge.EventNoun, EventNouns: edge.EventNouns}
+}

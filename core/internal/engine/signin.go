@@ -43,7 +43,7 @@ func (s SignIn) Name() string { return s.name }
 func (SignIn) outcome() runstatus.Outcome { return runstatus.OutcomeNeedsReauth }
 func (SignIn) untrusted(*App) string      { return "" }
 func (SignIn) called() string             { return "sign-in" }
-func (s SignIn) describe(a *App, r *DependencyRow) {
+func (s SignIn) describe(a *App, r *DependencyFacts) {
 	v := s.view(a, dependents{})
 	r.SignIn = &v
 }
@@ -60,10 +60,10 @@ func (a *App) signInSet() *signin.Set {
 	return a.knownSignIns
 }
 
-func (s SignIn) View(a *App) SignInView { return s.view(a, a.dependents()) }
+func (s SignIn) View(a *App) SignInFacts { return s.view(a, a.dependents()) }
 
-func (s SignIn) view(a *App, users dependents) SignInView {
-	v := SignInView{Name: s.name, SignedIn: true, Fix: SignInFix(s.name), Dependents: users.on(s)}
+func (s SignIn) view(a *App, users dependents) SignInFacts {
+	v := SignInFacts{Name: s.name, SignedIn: true, Fix: SignInFix(s.name), Dependents: users.on(s)}
 	set := a.signInSet()
 	if x, ok := set.Find(s.name); ok {
 		st, _ := a.signIns.LoadOrStore(s.name, set.State(x))
@@ -77,9 +77,9 @@ func (s SignIn) view(a *App, users dependents) SignInView {
 
 func SignInFix(name string) string { return product.Command + " auth login " + name }
 
-func (a *App) SignInViews() []SignInView {
+func (a *App) SignInViews() []SignInFacts {
 	set, users := a.SignIns(), a.dependents()
-	var out []SignInView
+	var out []SignInFacts
 	for _, x := range set.List {
 		if set.Listed(x) {
 			out = append(out, SignIn{x.Name}.view(a, users))

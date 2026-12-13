@@ -1,0 +1,206 @@
+package views
+
+import "github.com/BorysSerbyn/autonomator/core/internal/engine"
+
+func hookView(f engine.HookFacts) HookView {
+	return HookView{
+		Entry:         f.Entry,
+		Remote:        f.Remote,
+		RemoteState:   f.RemoteState,
+		Called:        f.Called,
+		Path:          f.Path,
+		Description:   f.Description,
+		Source:        f.Source,
+		On:            f.On,
+		When:          f.When,
+		EachRunText:   f.EachRunText,
+		RateText:      f.RateText,
+		StalenessText: f.StalenessText,
+		WontRun:       f.WontRun,
+		Batch:         f.Batch,
+		Tools:         f.Tools,
+		BuiltinTools:  f.BuiltinTools,
+		Plugins:       f.Plugins,
+		Model:         f.Model,
+		Schedule:      f.Schedule,
+		ScheduleText:  f.ScheduleText,
+		Staleness:     f.Staleness,
+		Timeout:       f.Timeout,
+		Rate:          f.Rate,
+		EachRun:       f.EachRun,
+		CatchUpWindow: f.CatchUpWindow,
+		GapList:       f.GapList,
+		Effort:        f.Effort,
+		Folder:        f.Folder,
+		Session:       f.Session,
+		AgentModel:    f.AgentModel,
+		AgentEffort:   f.AgentEffort,
+		Trusted:       f.Trusted,
+		Untrusted:     f.Untrusted,
+		Changes:       f.Changes,
+		Resumed:       f.Resumed,
+		Actions:       actions(f.Actions),
+		Program:       f.Program,
+		CheckedTools:  f.CheckedTools,
+		ToolsError:    f.ToolsError,
+		Dependencies:  dependencyRows(f.Dependencies),
+		Warnings:      f.Warnings,
+	}
+}
+
+func dependencyRow(f engine.DependencyFacts) DependencyRow {
+	return DependencyRow{
+		Name:       f.Name,
+		Called:     f.Called,
+		Off:        f.Off,
+		By:         f.By,
+		TrustedToo: f.TrustedToo,
+		App:        appViewPtr(f.App),
+		Permission: permissionViewPtr(f.Permission),
+		SignIn:     signInViewPtr(f.SignIn),
+		Stream:     streamViewPtr(f.Stream),
+		Plugin:     pluginViewPtr(f.Plugin),
+	}
+}
+
+func appView(f engine.AppFacts) AppView {
+	return AppView{
+		Name:          f.Name,
+		Path:          f.Path,
+		Description:   f.Description,
+		Source:        f.Source,
+		RunningScript: f.RunningScript,
+		Start:         f.Start,
+		Stop:          f.Stop,
+		Running:       f.Running,
+		RunningText:   f.RunningText,
+		RunningError:  f.RunningError,
+		Trusted:       f.Trusted,
+		Untrusted:     f.Untrusted,
+		Changes:       f.Changes,
+		Problem:       f.Problem,
+		Fix:           f.Fix,
+		Dependents:    f.Dependents,
+		HeldBy:        f.HeldBy,
+		ReopenFailed:  f.ReopenFailed,
+		ReopenFix:     f.ReopenFix,
+	}
+}
+
+func permissionView(f engine.PermissionFacts) PermissionView {
+	return PermissionView{
+		Permission:  f.Permission,
+		Label:       f.Label,
+		State:       f.State,
+		Where:       f.Where,
+		SettingsURL: f.SettingsURL,
+		Fix:         f.Fix,
+		Blocks:      f.Blocks,
+		Shown:       f.Shown,
+		StateText:   f.StateText,
+		Dependents:  f.Dependents,
+	}
+}
+
+func signInView(f engine.SignInFacts) SignInView {
+	return SignInView{
+		Name:       f.Name,
+		Kind:       f.Kind,
+		SignedIn:   f.SignedIn,
+		Problem:    f.Problem,
+		AccountOf:  f.AccountOf,
+		Fix:        f.Fix,
+		Actions:    actions(f.Actions),
+		Dependents: f.Dependents,
+	}
+}
+
+func streamView(f engine.StreamFacts) StreamView {
+	return StreamView{
+		Name:         f.Name,
+		Remote:       f.Remote,
+		RemoteState:  f.RemoteState,
+		Path:         f.Path,
+		Description:  f.Description,
+		Source:       f.Source,
+		Mode:         f.Mode,
+		Interval:     f.Interval,
+		Timeout:      f.Timeout,
+		Program:      f.Program,
+		Enabled:      f.Enabled,
+		Trusted:      f.Trusted,
+		Untrusted:    f.Untrusted,
+		Problem:      f.Problem,
+		Fix:          f.Fix,
+		Changes:      f.Changes,
+		Dependents:   f.Dependents,
+		LastPollAt:   f.LastPollAt,
+		StartedAt:    f.StartedAt,
+		LastEventAt:  f.LastEventAt,
+		Error:        f.Error,
+		ErrorAt:      f.ErrorAt,
+		Dependencies: dependencyRows(f.Dependencies),
+		Held:         f.Held,
+		Actions:      actions(f.Actions),
+		Events:       streamEvents(f.Events),
+		Hint:         f.Hint,
+		ModeText:     f.ModeText,
+		State:        f.State,
+		Summary:      f.Summary,
+		Health:       f.Health,
+		WontRun:      f.WontRun,
+	}
+}
+
+func streamEvent(f engine.StreamEventFacts) StreamEvent {
+	return StreamEvent{
+		Type:  f.Type,
+		Label: f.Label,
+		Hooks: f.Hooks,
+	}
+}
+
+func pluginView(f engine.PluginFacts) PluginView {
+	return PluginView{
+		Name:         f.Name,
+		Kind:         f.Kind,
+		Endpoint:     f.Endpoint,
+		Description:  f.Description,
+		AccountOf:    f.AccountOf,
+		Dependencies: dependencyRows(f.Dependencies),
+		Dependents:   f.Dependents,
+	}
+}
+
+func action(f engine.Action) Action {
+	label := actionLabels[f.Name]
+	if f.Name == "turn-on" && f.Review {
+		label = reviewedTurnOnLabel
+	}
+	return Action{
+		Name:    f.Name,
+		Label:   label,
+		Command: f.Command,
+		Review:  f.Review,
+	}
+}
+
+func setupStep(f engine.SetupStepFacts) SetupStep {
+	return SetupStep{
+		Step:     f.Step,
+		Subject:  f.Subject,
+		Section:  f.Section,
+		Title:    f.Title,
+		Done:     f.Done,
+		Optional: f.Optional,
+		Auto:     f.Auto,
+		Status:   f.Status,
+		Ask:      f.Ask,
+		Prepare:  f.Prepare,
+		SignIn:   f.SignIn,
+		Setting:  f.Setting,
+		Settings: f.Settings,
+		Commands: f.Commands,
+		Actions:  actions(f.Actions),
+	}
+}

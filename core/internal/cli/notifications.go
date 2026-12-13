@@ -12,6 +12,7 @@ import (
 	"time"
 
 	"github.com/BorysSerbyn/autonomator/core/internal/edge"
+	"github.com/BorysSerbyn/autonomator/core/internal/edge/views"
 
 	"github.com/spf13/cobra"
 
@@ -54,6 +55,9 @@ func newNotificationsListCmd() *cobra.Command {
 			list, err := listNotifications(cmd, a, scope, filter, limit)
 			if err != nil {
 				return err
+			}
+			for i := range list {
+				views.Aim(&list[i].Target)
 			}
 			if wantsJSON(cmd) {
 				return writeJSON(cmd.OutOrStdout(), list)
@@ -135,6 +139,7 @@ func newNotificationsOpenCmd() *cobra.Command {
 			if err != nil {
 				return err
 			}
+			views.Aim(&out.Target)
 			text := strings.TrimSpace(out.Action + " " + cmp.Or(out.Run, out.Hook, out.Stream, out.URL))
 			if out.Acknowledged {
 				text += " (acknowledged)"
@@ -181,6 +186,9 @@ func newNotificationsAckCmd() *cobra.Command {
 			text := "Nothing was waiting."
 			if len(done) > 0 {
 				text = fmt.Sprintf("Acknowledged %d: %s", len(done), strings.Join(titles, "; "))
+			}
+			for i := range done {
+				views.Aim(&done[i].Target)
 			}
 			if err := emit(cmd, AckOutput{Acknowledged: done}, text); err != nil {
 				return err

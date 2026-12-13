@@ -9,6 +9,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/BorysSerbyn/autonomator/core/internal/edge/views"
 	"github.com/BorysSerbyn/autonomator/core/internal/engine"
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/enginetest"
 	"github.com/BorysSerbyn/autonomator/core/internal/llm/api"
@@ -16,14 +17,14 @@ import (
 	"github.com/BorysSerbyn/autonomator/core/internal/settings"
 )
 
-func setupStep(t *testing.T, cfg, step, subject string) engine.SetupStep {
+func setupStep(t *testing.T, cfg, step, subject string) views.SetupStep {
 	t.Helper()
-	for _, s := range cliJSON[engine.SetupOutput](t, cfg, "setup").Steps {
+	for _, s := range cliJSON[views.SetupOutput](t, cfg, "setup").Steps {
 		if s.Step == step && s.Subject == subject {
 			return s
 		}
 	}
-	return engine.SetupStep{}
+	return views.SetupStep{}
 }
 
 func TestAPISetupJSON(t *testing.T) {
@@ -87,8 +88,8 @@ func TestAPISignIn(t *testing.T) {
 
 func TestAuthStatusUnreadable(t *testing.T) {
 	swap(t, &secretStore, func(string) secrets.Store { return lockedSecrets{secrets.NewMemory()} })
-	got := map[string]engine.SignInView{}
-	for _, r := range cliJSON[[]engine.SignInView](t, filepath.Join(t.TempDir(), "config.yaml"), "auth", "status") {
+	got := map[string]views.SignInView{}
+	for _, r := range cliJSON[[]views.SignInView](t, filepath.Join(t.TempDir(), "config.yaml"), "auth", "status") {
 		got[r.Name] = r
 	}
 	for _, name := range []string{"api", "claude-code"} {
@@ -108,7 +109,7 @@ func TestCodexBackend(t *testing.T) {
 	a := enginetest.Load(t, cfg)
 	t.Setenv("PATH", t.TempDir())
 	_ = os.WriteFile(a.Layout.LoginPath(), []byte(t.TempDir()), 0o600)
-	for _, s := range cliJSON[engine.SetupOutput](t, cfg, "setup").Steps {
+	for _, s := range cliJSON[views.SetupOutput](t, cfg, "setup").Steps {
 		if s.Step == engine.StepBackend && (s.Done || !strings.Contains(s.Status, "Codex isn't installed")) || s.Step == engine.StepUsage {
 			t.Errorf("setup on codex: %+v", s)
 		}

@@ -13,6 +13,7 @@ import (
 
 	"github.com/BorysSerbyn/autonomator/core/internal/edge"
 	"github.com/BorysSerbyn/autonomator/core/internal/edge/store"
+	"github.com/BorysSerbyn/autonomator/core/internal/edge/views"
 	"github.com/BorysSerbyn/autonomator/core/internal/engine"
 	"github.com/BorysSerbyn/autonomator/core/internal/hooks"
 	"github.com/BorysSerbyn/autonomator/core/internal/product"
@@ -28,10 +29,10 @@ func newClockShowCmd(g group) *cobra.Command {
 		Annotations: readOnly(),
 		Args:        cobra.ExactArgs(1),
 		RunE: withApp(func(cmd *cobra.Command, a *engine.App, args []string) error {
-			d, err := remoteOr(cmd, a, args, func() (engine.HookView, error) {
+			d, err := remoteOr(cmd, a, args, func() (views.HookView, error) {
 				x, err := g.find(a, args[0])
 				if err != nil {
-					return engine.HookView{}, err
+					return views.HookView{}, err
 				}
 				status, err := a.RunStatus()
 				if err != nil {
@@ -51,11 +52,11 @@ func newClockShowCmd(g group) *cobra.Command {
 			return nil
 		}),
 	})
-	jsonFlag(cmd.Flags(), engine.HookView{})
+	jsonFlag(cmd.Flags(), views.HookView{})
 	return served(forwarded(cmd), true)
 }
 
-func printHook(out io.Writer, d engine.HookView) {
+func printHook(out io.Writer, d views.HookView) {
 	fmt.Fprintf(out, "%s (%s)\n", d.Name, d.Path)
 	if d.On != nil {
 		fmt.Fprintf(out, "  runs      %s\n", d.When)
@@ -150,7 +151,7 @@ func newClockCreateCmd(g group) *cobra.Command {
 			}
 			if program {
 				if src.from == "" || src.from == "-" {
-					return engine.ErrFromAFile
+					return engine.ErrFromAFile()
 				}
 				r, warning, err := a.Add(cmd.Context(), args[0], src.from, false)
 				warn(cmd, warning)
@@ -300,9 +301,9 @@ func newClockCheckCmd() *cobra.Command {
 		Annotations: readOnly(),
 		Args:        cobra.MaximumNArgs(1),
 		RunE: withApp(func(cmd *cobra.Command, a *engine.App, args []string) error {
-			var rows []engine.HookView
+			var rows []views.HookView
 			broken := func(name, why string) {
-				rows = append(rows, engine.HookView{Entry: runstatus.Entry{Name: name, Problems: []runstatus.Problem{{Text: why}}}})
+				rows = append(rows, views.HookView{Entry: runstatus.Entry{Name: name, Problems: []runstatus.Problem{{Text: why}}}})
 			}
 			status, _ := a.RunStatus()
 			if len(args) == 1 {
@@ -310,7 +311,7 @@ func newClockCheckCmd() *cobra.Command {
 				if err != nil {
 					broken(args[0], err.Error())
 				} else {
-					rows = append(rows, x.CheckedView(cmd.Context(), a, status, time.Now()))
+					rows = append(rows, views.Hook(x.CheckedView(cmd.Context(), a, status, time.Now()), time.Now()))
 				}
 			} else {
 				called, err := calledOf(kind)
@@ -326,10 +327,10 @@ func newClockCheckCmd() *cobra.Command {
 					broken(b.Path, b.Err.Error())
 				}
 				for _, x := range all {
-					rows = append(rows, x.CheckedView(cmd.Context(), a, status, time.Now()))
+					rows = append(rows, views.Hook(x.CheckedView(cmd.Context(), a, status, time.Now()), time.Now()))
 				}
 			}
-			return reportChecks(cmd, rows, edge.Tree, func(r engine.HookView) (bool, string) {
+			return reportChecks(cmd, rows, edge.Tree, func(r views.HookView) (bool, string) {
 				var warn string
 				for _, w := range r.Warnings {
 					warn += "\n      warning: " + w
@@ -346,6 +347,6 @@ func newClockCheckCmd() *cobra.Command {
 		}),
 	}
 	cmd.Flags().StringVar(&kind, "kind", "", "without an "+edge.Noun+", only this kind: llm or program (default: both)")
-	jsonFlag(cmd.Flags(), []engine.HookView{})
+	jsonFlag(cmd.Flags(), []views.HookView{})
 	return cmd
 }

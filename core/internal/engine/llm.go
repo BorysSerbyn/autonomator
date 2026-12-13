@@ -12,8 +12,6 @@ import (
 	"strings"
 	"time"
 
-	"github.com/BorysSerbyn/autonomator/core/internal/edge"
-
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/problem"
 	"github.com/BorysSerbyn/autonomator/core/internal/llm"
 	"github.com/BorysSerbyn/autonomator/core/internal/mcp"
@@ -58,7 +56,7 @@ func (a *App) checkTools(ctx context.Context, l *promptAction) (warning string, 
 	case errors.As(err, &wrong):
 		return "", fmt.Errorf("%s: %w", r.Name, err)
 	case err != nil:
-		return fmt.Sprintf("%s's tools weren't checked (%v); `%s "+edge.ClockNouns+" check %s` checks them once that's fixed",
+		return fmt.Sprintf("%s's tools weren't checked (%v); `%s "+said.ClockNouns+" check %s` checks them once that's fixed",
 			r.Name, err, product.Command, r.Name), nil
 	}
 	return "", nil
@@ -121,7 +119,7 @@ func (l *promptAction) configFrom(a *App, vals settings.Values) (LLMConfig, erro
 	}
 	for name := range r.Plugins {
 		if p, ok := a.Plugins.Find(name); !ok || !plugins.TakesHookSettings(p.Plugin) {
-			return c, fmt.Errorf("autonomator.plugins.%s: the %s plugin takes no settings from "+edge.ClockNouns, name, name)
+			return c, fmt.Errorf("autonomator.plugins.%s: the %s plugin takes no settings from "+said.ClockNouns, name, name)
 		}
 	}
 	c.SaveSession = vals.String(key("session")) == "save"
@@ -166,7 +164,7 @@ func (a *App) WriteBuiltins(names []string) []string {
 
 func (l *promptAction) undeclaredOutcome() bool { return !l.p.Outcome.Declared() }
 
-func (l *promptAction) describe(a *App, v *HookView) {
+func (l *promptAction) describe(a *App, v *HookFacts) {
 	r := l.p
 	v.Tools, v.Model, v.Session = append(v.Tools, r.Tools...), r.Model, "discard"
 	if lc, err := l.llmConfig(a); err == nil {
@@ -186,7 +184,7 @@ func (l *promptAction) describe(a *App, v *HookView) {
 	}
 }
 
-func (l *promptAction) inspect(ctx context.Context, a *App, x *Hook, v *HookView) {
+func (l *promptAction) inspect(ctx context.Context, a *App, x *Hook, v *HookFacts) {
 	rc, _ := l.llmConfig(a)
 	var toolsErr error
 	v.CheckedTools, toolsErr = llm.CheckTools(ctx, a.Connect(l.p, rc.WorkFolder, ""), l.p.Servers, l.p.Tools)

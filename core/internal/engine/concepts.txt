@@ -1,7 +1,7 @@
 app: app.go layout.go server.go backend.go usage.go logf.go
 installations: installation.go add.go settingsfile.go
 hook files: hookfiles.go
-views: views.go
+facts: facts.go views.go
 dependencies: dependency.go
 dependents: dependents.go
 hooks: hook.go hookstore.go runconfig.go trigger.go llm.go program.go readiness.go
@@ -26,6 +26,6 @@ review: review.go
 reports: reports.go schedulerlog_*.go
 doctor: doctor.go
 memories: memories.go
-edge: edge.go
+words: words.go
 wiring: wiring.go
 migrations: migrate.go migratenames.go migratestreams.go migratesettings.go migrateprompts.go migrateprocess.go migrateprocess_*.go migraterunnables.go migratestores.go migraterecords.go

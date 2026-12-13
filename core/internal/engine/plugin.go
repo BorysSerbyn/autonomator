@@ -27,7 +27,7 @@ func (p Plugin) Unmet(a *App, _ bool) *problem.Problem {
 func (Plugin) outcome() runstatus.Outcome { return "" }
 func (Plugin) untrusted(*App) string      { return "" }
 func (Plugin) called() string             { return "plugin" }
-func (p Plugin) describe(a *App, r *DependencyRow) {
+func (p Plugin) describe(a *App, r *DependencyFacts) {
 	v := p.view(a, dependents{})
 	v.Dependencies = nil
 	r.Plugin = &v
@@ -70,8 +70,8 @@ func pluginDependencies(a *App, r prompts.Prompt) Dependencies {
 	return ds
 }
 
-func PluginViewOf(p pluginapi.Plugin) PluginView {
-	v := PluginView{Name: p.Name, Description: p.Description}
+func PluginViewOf(p pluginapi.Plugin) PluginFacts {
+	v := PluginFacts{Name: p.Name, Description: p.Description}
 	switch spec := p.External; {
 	case spec != nil && config.Remote(*spec):
 		v.Kind, v.Endpoint = "remote", spec.URL
@@ -83,7 +83,7 @@ func PluginViewOf(p pluginapi.Plugin) PluginView {
 	return v
 }
 
-func (p Plugin) view(a *App, users dependents) PluginView {
+func (p Plugin) view(a *App, users dependents) PluginFacts {
 	found, _ := a.Plugins.Find(p.name)
 	v := PluginViewOf(found.Plugin)
 	v.Name, v.AccountOf, v.Dependents = p.name, found.AccountOf, users.on(p)
@@ -91,12 +91,12 @@ func (p Plugin) view(a *App, users dependents) PluginView {
 	return v
 }
 
-func (a *App) PluginView(name string) PluginView { return Plugin{name}.view(a, a.dependents()) }
+func (a *App) PluginView(name string) PluginFacts { return Plugin{name}.view(a, a.dependents()) }
 
-func (a *App) PluginViews() []PluginView {
+func (a *App) PluginViews() []PluginFacts {
 	list := slices.SortedFunc(slices.Values(a.Plugins.List), func(x, y plugins.Plugin) int { return strings.Compare(x.Name, y.Name) })
 	users := a.dependents()
-	out := make([]PluginView, 0, len(list))
+	out := make([]PluginFacts, 0, len(list))
 	for _, p := range list {
 		out = append(out, Plugin{p.Name}.view(a, users))
 	}

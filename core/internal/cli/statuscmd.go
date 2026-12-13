@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"github.com/BorysSerbyn/autonomator/core/internal/edge"
+	"github.com/BorysSerbyn/autonomator/core/internal/edge/views"
 
 	"github.com/spf13/cobra"
 
@@ -39,7 +40,7 @@ func newStatusCmd() *cobra.Command {
 				return err
 			}
 			if wantsJSON(cmd) {
-				return writeJSON(cmd.OutOrStdout(), s)
+				return writeJSON(cmd.OutOrStdout(), views.Status(s))
 			}
 			printStatus(cmd.OutOrStdout(), s)
 			return nil
@@ -66,7 +67,7 @@ func watchStatus(ctx context.Context, path string, w io.Writer) error {
 		if changed {
 			s, err := runstatus.Load(path)
 			if err == nil {
-				b, err := json.Marshal(s)
+				b, err := json.Marshal(views.Status(s))
 				if err != nil {
 					return err
 				}

@@ -9,8 +9,6 @@ import (
 	"strings"
 	"time"
 
-	"github.com/BorysSerbyn/autonomator/core/internal/edge"
-
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/problem"
 	"github.com/BorysSerbyn/autonomator/core/internal/notifications"
 	"github.com/BorysSerbyn/autonomator/core/internal/occurrence"
@@ -26,12 +24,12 @@ type program struct {
 	owner *hookStore
 }
 
-func (p *program) memories() bool                                          { return false }
-func (p *program) called() string                                          { return "program" }
-func (p *program) stopGrace() time.Duration                                { return p.p.StopGrace }
-func (p *program) unusable(*App) *problem.Problem                          { return nil }
-func (p *program) describe(a *App, v *HookView)                            { v.Program = programView(a, p.owner, p.p) }
-func (p *program) inspect(_ context.Context, a *App, _ *Hook, v *HookView) { p.describe(a, v) }
+func (p *program) memories() bool                                           { return false }
+func (p *program) called() string                                           { return "program" }
+func (p *program) stopGrace() time.Duration                                 { return p.p.StopGrace }
+func (p *program) unusable(*App) *problem.Problem                           { return nil }
+func (p *program) describe(a *App, v *HookFacts)                            { v.Program = programView(a, p.owner, p.p) }
+func (p *program) inspect(_ context.Context, a *App, _ *Hook, v *HookFacts) { p.describe(a, v) }
 
 func (p *program) secrets() []programs.Secret { return p.p.Secrets }
 
@@ -176,7 +174,7 @@ func eventFile(ev occurrence.Observed) (string, error) {
 	if err != nil {
 		return "", err
 	}
-	f, err := os.CreateTemp("", edge.ClockNoun+"-event-")
+	f, err := os.CreateTemp("", "event-")
 	if err != nil {
 		return "", err
 	}

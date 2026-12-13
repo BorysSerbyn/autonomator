@@ -9,6 +9,7 @@ import (
 	"text/tabwriter"
 
 	"github.com/BorysSerbyn/autonomator/core/internal/edge"
+	"github.com/BorysSerbyn/autonomator/core/internal/edge/views"
 
 	"github.com/spf13/cobra"
 
@@ -46,10 +47,11 @@ func newTemplatesListCmd() *cobra.Command {
 			"listed on its own too); `templates install <stream>` still installs a stream alone.",
 		Args: cobra.NoArgs,
 		RunE: withApp(func(cmd *cobra.Command, a *engine.App, _ []string) error {
-			rows, err := a.Templates(all)
+			facts, err := a.Templates(all)
 			if err != nil {
 				return err
 			}
+			rows := views.Templates(facts)
 			warnTemplates(cmd)
 			if wantsJSON(cmd) {
 				return writeJSON(cmd.OutOrStdout(), rows)
@@ -102,7 +104,7 @@ func newTemplatesListCmd() *cobra.Command {
 		}),
 	}
 	cmd.Flags().BoolVar(&all, "all", false, "include templates for other operating systems")
-	jsonFlag(cmd.Flags(), []engine.TemplateInfo{})
+	jsonFlag(cmd.Flags(), []views.TemplateInfo{})
 	return cmd
 }
 

@@ -12,6 +12,7 @@ import (
 	"strings"
 
 	"github.com/BorysSerbyn/autonomator/core/internal/edge"
+	"github.com/BorysSerbyn/autonomator/core/internal/edge/views"
 
 	"github.com/spf13/cobra"
 
@@ -39,7 +40,7 @@ func newSetupCmd() *cobra.Command {
 				if err != nil {
 					return err
 				}
-				return writeJSON(cmd.OutOrStdout(), out)
+				return writeJSON(cmd.OutOrStdout(), views.Setup(out))
 			}
 			if !isTerminal(os.Stdin) {
 				return errors.New("setup asks questions: run it in a terminal, or see the steps with --json")
@@ -47,7 +48,7 @@ func newSetupCmd() *cobra.Command {
 			return setupInteractive(cmd, a, backendOnly)
 		}),
 	}
-	jsonFlag(cmd.Flags(), engine.SetupOutput{}).Usage = "list the steps and the commands for each, changing nothing"
+	jsonFlag(cmd.Flags(), views.SetupOutput{}).Usage = "list the steps and the commands for each, changing nothing"
 	cmd.Flags().BoolVar(&backendOnly, "backend", false, "only the model backend step (the installer runs it)")
 	return cmd
 }
@@ -81,7 +82,7 @@ func setupInteractive(cmd *cobra.Command, a *engine.App, backendOnly bool) error
 	ran := map[string]bool{}
 	for _, s := range steps.Steps {
 		if !s.Done {
-			doStep(cmd, p, self, s, ran)
+			doStep(cmd, p, self, views.Step(s), ran)
 		}
 	}
 
@@ -102,7 +103,7 @@ func setupInteractive(cmd *cobra.Command, a *engine.App, backendOnly bool) error
 	return nil
 }
 
-func doStep(cmd *cobra.Command, p *prompt, self func(...string), s engine.SetupStep, ran map[string]bool) {
+func doStep(cmd *cobra.Command, p *prompt, self func(...string), s views.SetupStep, ran map[string]bool) {
 	fmt.Fprintf(cmd.OutOrStdout(), "  %s: %s\n", s.Title, s.Status)
 	asked := s.Auto || s.Ask == ""
 	for _, a := range s.Actions {
@@ -271,10 +272,11 @@ func setupAPI(ctx context.Context, a *engine.App, p *prompt, self func(...string
 
 func setupTemplates(a *engine.App, p *prompt, self func(...string)) error {
 	w := p.out
-	rows, err := a.Templates(false)
+	facts, err := a.Templates(false)
 	if err != nil {
 		return err
 	}
+	rows := views.Templates(facts)
 	list := make([]templates.Template, 0, len(rows))
 	for _, t := range rows {
 		list = append(list, t.Template)
@@ -289,7 +291,7 @@ func setupTemplates(a *engine.App, p *prompt, self func(...string)) error {
 			mine[projects[n]] = true
 		}
 	}
-	var offer []engine.TemplateInfo
+	var offer []views.TemplateInfo
 	for _, t := range rows {
 		if t.Installable() && (t.Project == "" || mine[t.Project]) {
 			offer = append(offer, t)

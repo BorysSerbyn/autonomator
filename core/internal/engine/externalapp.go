@@ -227,10 +227,10 @@ func shippedApp(name string) *templates.Template {
 	return nil
 }
 
-func (e ExternalApp) View(a *App) AppView { return e.view(a, a.dependents()) }
+func (e ExternalApp) View(a *App) AppFacts { return e.view(a, a.dependents()) }
 
-func (e ExternalApp) view(a *App, users dependents) AppView {
-	v := AppView{Name: e.name, HeldBy: a.heldBy(e.name), Dependents: users.on(e)}
+func (e ExternalApp) view(a *App, users dependents) AppFacts {
+	v := AppFacts{Name: e.name, HeldBy: a.heldBy(e.name), Dependents: users.on(e)}
 	x, p := a.loaded(Apps, e.name)
 	if x != nil {
 		d := x.(*appInstallation).d
@@ -275,7 +275,7 @@ func (e ExternalApp) Name() string { return e.name }
 func (ExternalApp) outcome() runstatus.Outcome { return runstatus.OutcomeFailed }
 func (ExternalApp) called() string             { return "app" }
 
-func (e ExternalApp) describe(a *App, r *DependencyRow) {
+func (e ExternalApp) describe(a *App, r *DependencyFacts) {
 	v := e.view(a, dependents{})
 	r.App = &v
 }

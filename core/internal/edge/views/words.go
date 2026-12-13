@@ -1,79 +1,39 @@
-package engine
+package views
 
 import (
-	"errors"
 	"fmt"
-	"path/filepath"
 	"strings"
 
 	"github.com/BorysSerbyn/autonomator/core/internal/edge"
+	"github.com/BorysSerbyn/autonomator/core/internal/engine"
 	"github.com/BorysSerbyn/autonomator/core/internal/hooks"
 	"github.com/BorysSerbyn/autonomator/core/internal/product"
-	"github.com/BorysSerbyn/autonomator/core/internal/prompts"
-	"github.com/BorysSerbyn/autonomator/core/internal/runstatus"
 )
 
-type storeWords struct {
-	storeName, storeNoun string
-	shown                runstatus.Shown
-	dataDir, secret      string
-	descFiles            []string
-	onEvents             bool
-	problemsTitle        string
+type wording struct {
+	onEvents      bool
+	problemsTitle string
 }
 
 var (
-	clockWords = storeWords{storeName: edge.ClockNouns, storeNoun: edge.ClockNoun, shown: runstatus.Shown{Section: edge.ClockNouns, SectionTitle: edge.ClockTitle, Noun: edge.ClockNoun, Icon: edge.ClockNoun},
-		dataDir: "program-data", secret: "program", descFiles: []string{ClockProgramFile, ProgramFile}, problemsTitle: "Can't schedule"}
-	hookWords = storeWords{storeName: edge.EventNouns, storeNoun: edge.EventNoun, shown: runstatus.Shown{Section: edge.EventNouns, SectionTitle: edge.EventTitle, Noun: edge.EventNoun, Icon: edge.EventNoun},
-		dataDir: "hook-data", secret: "hook", descFiles: []string{HookFile, HookPrompt}, onEvents: true, problemsTitle: "Can't run"}
+	clockWording = wording{problemsTitle: "Can't schedule"}
+	eventWording = wording{onEvents: true, problemsTitle: "Can't run"}
 )
+
+func wordingOf(section string) wording {
+	if section == edge.EventNouns {
+		return eventWording
+	}
+	return clockWording
+}
 
 const (
-	ClockProgramFile = "routine.yaml"
-	ProgramFile      = "program.yaml"
-	HookFile         = "hook.yaml"
-	HookPrompt       = "hook.prompt"
+	streamFileTitle  = "Stream file"
+	streamHooksTitle = "Hooks listening"
+	streamTrustNote  = "Turning on a hook that listens to it trusts it too; Turn On trusts it alone."
 )
 
-func signInKind(storeName, noun string) string {
-	if storeName == clockWords.storeName {
-		return "program"
-	}
-	return noun
-}
-
-func eventFiles(l Layout) HookFolder { return hookWords.files(l) }
-
-func templateKind(h hooks.Hook) string {
-	switch {
-	case h.On != nil:
-		return edge.EventNoun
-	case h.Program != nil:
-		return "program"
-	}
-	return edge.ClockNoun
-}
-
-func (l Layout) Automations() string { return l.in(edge.Tree) }
-
-func (l Layout) HookLock(hook string) string {
-	return filepath.Join(l.Locks(), edge.ClockNoun+"-"+hook+".lock")
-}
-
-type hookWording struct {
-	program     bool
-	description string
-	schedule    string
-	on          string
-	batch       bool
-}
-
-type hookSaid struct {
-	accessTitle, fileTitle, turnOnNote, about, fireNote, batchText string
-}
-
-func (w storeWords) said(h hookWording) hookSaid {
+func (w wording) said(h hookWording) hookSaid {
 	out := hookSaid{accessTitle: "What it can reach", fileTitle: "Routine file",
 		turnOnNote: "Trusting it lets it run for real with what's listed above. Dry runs never need it."}
 	if h.program {
@@ -100,7 +60,7 @@ func (w storeWords) said(h hookWording) hookSaid {
 	return out
 }
 
-func (w storeWords) listText(schedule, when string) string {
+func (w wording) listText(schedule, when string) string {
 	if w.onEvents {
 		return when
 	}
@@ -114,14 +74,9 @@ const noNextRun = "None"
 
 const triggerTitle = "When it runs"
 
-const automaticUpdates = "New releases install by themselves as soon as no " + edge.ClockNoun + " or " + edge.EventNoun + " is running. A notification tells you when one is installed."
-
 func memoriesText(name string) string {
 	return "What " + name + "'s runs are given to remember, besides the ones every " + edge.ClockNoun + " gets."
 }
-
-var ErrOnEventsFromAFile = errors.New("one on a stream's events acts on outside data: it's added and changed from its file's path, in a terminal (`" +
-	product.Command + " " + edge.Tree + " create <name> --from <path>`)")
 
 const backendDefault = "The backend's default"
 
@@ -139,7 +94,7 @@ func sampleEvent(on *hooks.On) string {
 
 const trustAndTurnOn = "Trust and Turn On"
 
-func (w storeWords) help(action string, trusted bool) string {
+func (w wording) help(action string, trusted bool) string {
 	switch {
 	case action == "turn-on" && w.onEvents && trusted:
 		return "Turn it on again: it runs on its events"
@@ -167,12 +122,6 @@ var streamHelps = map[string]string{
 	"resume":  "Run it again",
 }
 
-const (
-	streamFileTitle  = "Stream file"
-	streamHooksTitle = "Hooks listening"
-	streamTrustNote  = "Turning on a hook that listens to it trusts it too; Turn On trusts it alone."
-)
-
 func streamListeners(names []string) (listText, hooksText string) {
 	switch len(names) {
 	case 0:
@@ -198,29 +147,6 @@ func trustedTooText(called, name, of string) string {
 		return "Its app, " + name + ", is trusted with it: its scripts check whether it's running, start it and stop it."
 	}
 	return "Its " + called + ", " + name + ", is trusted with it."
-}
-
-type Section struct {
-	Name       string          `json:"name" jsonschema:"enum=automations,enum=streams,enum=notifications" desc:"Name is the section's, as views' section says it."`
-	Noun       string          `json:"noun" desc:"Noun is what one of its things is called (\"routine\", \"hook\",\n\"stream\"), for sentences such as a bug report's."`
-	Title      string          `json:"title"`
-	Subtitle   string          `json:"subtitle,omitempty"`
-	EmptyTitle string          `json:"emptyTitle,omitempty" desc:"EmptyTitle heads Empty, when it has a title."`
-	Empty      string          `json:"empty" desc:"Empty is what its list says with nothing in it."`
-	ErrorTitle string          `json:"errorTitle" desc:"ErrorTitle heads why its list couldn't be read."`
-	Footer     string          `json:"footer,omitempty" desc:"Footer is what its list says under it."`
-	TurnOnHelp string          `json:"turnOnHelp,omitempty" desc:"TurnOnHelp and ReviewHelp are its list rows' turn-on tooltips: when\nthere's nothing new to trust, and when there is."`
-	ReviewHelp string          `json:"reviewHelp,omitempty"`
-	StaleTitle string          `json:"staleTitle" desc:"StaleTitle and StaleText say that the scheduler isn't updating its\nstatus, above its list."`
-	StaleText  string          `json:"staleText"`
-	Filters    []SectionFilter `json:"filters,omitempty" desc:"Filters are the ways its list can be narrowed, each with its own empty\nwords."`
-}
-
-type SectionFilter struct {
-	Filter     string `json:"filter" jsonschema:"enum=waiting,enum=system,enum=run"`
-	Title      string `json:"title"`
-	EmptyTitle string `json:"emptyTitle"`
-	Empty      string `json:"empty"`
 }
 
 func Sections() []Section {
@@ -257,16 +183,6 @@ var actionLabels = map[string]string{
 
 const reviewedTurnOnLabel = "Turn On…"
 
-func (w storeWords) deletedText(name, path, data string) string {
-	switch {
-	case w.onEvents:
-		return fmt.Sprintf("Deleted the %s %s and its settings.", w.storeNoun, name)
-	case filepath.Ext(path) == prompts.Ext:
-		return fmt.Sprintf("Deleted %s (%s) and its settings.", name, path)
-	}
-	return fmt.Sprintf("Deleted the program %s and its settings (its data folder %s is kept).", name, data)
-}
-
 func deleteText(program bool) string {
 	if program {
 		return "Its copy, settings, trust and secrets are deleted. Its run history and data folder are kept."
@@ -278,30 +194,17 @@ const streamDeleteText = "Its copy, settings, trust, secrets and state are delet
 
 const openHelp = "Open the app in the background"
 
-const (
-	StepTemplates  = "templates"
-	StepBackend    = "backend"
-	StepFix        = "routine"
-	StepSignIn     = "sign-in"
-	StepTurnOn     = "turn-on"
-	StepUsage      = "usage"
-	StepMCP        = "mcp"
-	StepApp        = "app"
-	StepPermission = "permission"
-	StepData       = "data"
-)
-
 var setupGroups = map[string]string{
-	StepTemplates: "Templates", StepBackend: "Model backend", StepUsage: "Plan usage", StepMCP: "Claude Code",
-	StepFix: "Routines to fix", StepSignIn: "Sign-ins", StepTurnOn: "Turn on routines", StepApp: "Apps to keep running",
-	StepPermission: "Permissions", StepData: "Data",
+	engine.StepTemplates: "Templates", engine.StepBackend: "Model backend", engine.StepUsage: "Plan usage", engine.StepMCP: "Claude Code",
+	engine.StepFix: "Routines to fix", engine.StepSignIn: "Sign-ins", engine.StepTurnOn: "Turn on routines", engine.StepApp: "Apps to keep running",
+	engine.StepPermission: "Permissions", engine.StepData: "Data",
 }
 
-var singleSetupGroups = map[string]bool{StepTemplates: true, StepBackend: true, StepUsage: true, StepMCP: true}
+var singleSetupGroups = map[string]bool{engine.StepTemplates: true, engine.StepBackend: true, engine.StepUsage: true, engine.StepMCP: true}
 
 func setupProgress(step string, done, of int) string {
 	switch step {
-	case StepFix:
+	case engine.StepFix:
 		switch left := of - done; left {
 		case 0:
 			return "All fixed"
@@ -310,18 +213,26 @@ func setupProgress(step string, done, of int) string {
 		default:
 			return fmt.Sprintf("%d to fix", left)
 		}
-	case StepSignIn:
+	case engine.StepSignIn:
 		return fmt.Sprintf("%d of %d signed in", done, of)
-	case StepTurnOn:
+	case engine.StepTurnOn:
 		return fmt.Sprintf("%d of %d on", done, of)
-	case StepApp:
+	case engine.StepApp:
 		return fmt.Sprintf("%d of %d running", done, of)
-	case StepPermission:
+	case engine.StepPermission:
 		return fmt.Sprintf("%d of %d allowed", done, of)
 	}
 	return fmt.Sprintf("%d of %d done", done, of)
 }
 
-func (w storeWords) files(l Layout) HookFolder {
-	return hookFiles.Folder(l.Automations(), w.onEvents)
+type hookWording struct {
+	program     bool
+	description string
+	schedule    string
+	on          string
+	batch       bool
+}
+
+type hookSaid struct {
+	accessTitle, fileTitle, turnOnNote, about, fireNote, batchText string
 }

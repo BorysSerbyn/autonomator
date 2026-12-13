@@ -33,13 +33,7 @@
         "action": "show-run",
         "routine": "broken",
         "section": "routines",
-        "review": true,
-        "command": [
-          "automations",
-          "trust",
-          "broken",
-          "--resume"
-        ]
+        "review": true
       }
     },
     {
@@ -64,13 +58,7 @@
         "action": "show-run",
         "routine": "digest",
         "section": "routines",
-        "review": true,
-        "command": [
-          "automations",
-          "trust",
-          "digest",
-          "--resume"
-        ]
+        "review": true
       }
     },
     {
@@ -93,13 +81,7 @@
         "action": "show-run",
         "routine": "onkey",
         "section": "hooks",
-        "review": true,
-        "command": [
-          "automations",
-          "trust",
-          "onkey",
-          "--resume"
-        ]
+        "review": true
       }
     },
     {
@@ -114,13 +96,7 @@
       "target": {
         "action": "show-run",
         "routine": "paused",
-        "review": true,
-        "command": [
-          "automations",
-          "trust",
-          "paused",
-          "--resume"
-        ]
+        "review": true
       }
     },
     {
@@ -144,13 +120,7 @@
         "action": "show-run",
         "routine": "standup",
         "section": "routines",
-        "review": true,
-        "command": [
-          "automations",
-          "trust",
-          "standup",
-          "--resume"
-        ]
+        "review": true
       },
       "running": true
     }
@@ -173,12 +143,6 @@
       "routine": "broken",
       "section": "routines",
       "review": true,
-      "command": [
-        "automations",
-        "trust",
-        "broken",
-        "--resume"
-      ],
       "text": "broken can't run",
       "detail": "its file doesn't parse",
       "health": "error"
@@ -189,12 +153,6 @@
       "section": "routines",
       "run": "digest-1",
       "review": true,
-      "command": [
-        "automations",
-        "trust",
-        "digest",
-        "--resume"
-      ],
       "text": "digest failed",
       "detail": "exit 1",
       "health": "error",
@@ -203,11 +161,6 @@
     {
       "action": "show-stream",
       "stream": "keys",
-      "command": [
-        "streams",
-        "show",
-        "keys"
-      ],
       "text": "keys is failing: boom (onkey listens to it)",
       "health": "error"
     }

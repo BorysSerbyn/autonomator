@@ -60,7 +60,7 @@ func serving(name string) func(pluginapi.Host) (*sdk.Server, error) {
 	}
 }
 
-func appStep(t *testing.T, a *App) *SetupStep {
+func appStep(t *testing.T, a *App) *SetupStepFacts {
 	t.Helper()
 	out, err := a.Setup()
 	if err != nil {

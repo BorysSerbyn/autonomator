@@ -292,7 +292,7 @@ func TestWhatAHoldIsTrustedWith(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	var h []AppView
+	var h []AppFacts
 	for _, row := range x.ReviewView(a, r).Dependencies {
 		if row.Off {
 			h = append(h, *row.App)
@@ -309,7 +309,7 @@ func TestAFailedReopenStaysAProblemUntilTheAppRuns(t *testing.T) {
 	p := photosApp(t, a)
 	touch(t, p.broken)
 	finished(t, inBackground(a, trustedProgram(t, a, "backup", "holds: [photos]\n", "true\n"), false))
-	view := func() AppView {
+	view := func() AppFacts {
 		t.Helper()
 		b := a.reloaded(t)
 		d, err := b.FindExternalApp("photos")

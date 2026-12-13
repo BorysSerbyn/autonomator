@@ -17,6 +17,7 @@ import (
 	"time"
 
 	"github.com/BorysSerbyn/autonomator/core/internal/cli/internal/browser"
+	"github.com/BorysSerbyn/autonomator/core/internal/edge/views"
 	"github.com/BorysSerbyn/autonomator/core/internal/engine"
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/enginetest"
 	"github.com/BorysSerbyn/autonomator/core/internal/llm"
@@ -207,7 +208,7 @@ func TestServeEndToEnd(t *testing.T) {
 	if res := call("routines_create", map[string]any{"routine": "x", "from": "/etc/hosts"}); !res.IsError {
 		t.Fatal("an unknown argument was taken")
 	}
-	var rows []engine.HookView
+	var rows []views.HookView
 	if err := json.Unmarshal([]byte(call("routines_list", nil).Content[0].(*sdk.TextContent).Text), &rows); err != nil || len(rows) != 1 || rows[0].Name != "hello" || rows[0].Enabled {
 		t.Fatalf("created routine should be listed, disabled: %+v %v", rows, err)
 	}

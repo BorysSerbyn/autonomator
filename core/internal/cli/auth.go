@@ -6,6 +6,7 @@ import (
 	"fmt"
 
 	"github.com/BorysSerbyn/autonomator/core/internal/edge"
+	"github.com/BorysSerbyn/autonomator/core/internal/edge/views"
 
 	"github.com/spf13/cobra"
 
@@ -143,7 +144,7 @@ func newAuthStatusCmd() *cobra.Command {
 		Annotations: readOnly(),
 		Short:       "Show which servers have credentials stored",
 		RunE: withApp(func(cmd *cobra.Command, a *engine.App, _ []string) error {
-			rows := a.SignInViews()
+			rows := views.SignIns(a.SignInViews())
 			if wantsJSON(cmd) {
 				return writeJSON(cmd.OutOrStdout(), rows)
 			}
@@ -163,6 +164,6 @@ func newAuthStatusCmd() *cobra.Command {
 			return nil
 		}),
 	}
-	jsonFlag(cmd.Flags(), []engine.SignInView{})
+	jsonFlag(cmd.Flags(), []views.SignInView{})
 	return cmd
 }

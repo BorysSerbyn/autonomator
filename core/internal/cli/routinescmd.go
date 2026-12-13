@@ -7,6 +7,7 @@ import (
 
 	"github.com/BorysSerbyn/autonomator/core/internal/edge"
 	"github.com/BorysSerbyn/autonomator/core/internal/edge/store"
+	"github.com/BorysSerbyn/autonomator/core/internal/edge/views"
 	"github.com/BorysSerbyn/autonomator/core/internal/engine"
 	"github.com/BorysSerbyn/autonomator/core/internal/hooks"
 	"github.com/BorysSerbyn/autonomator/core/internal/product"
@@ -41,7 +42,7 @@ func newRunnablesListCmd(g group) *cobra.Command {
 			if err != nil {
 				return err
 			}
-			rows, err := scoped(cmd, a, scope, g.name(), func() ([]engine.HookView, error) {
+			rows, err := scoped(cmd, a, scope, g.name(), func() ([]views.HookView, error) {
 				all, broken, err := g.all(a)
 				if err != nil {
 					return nil, err
@@ -51,7 +52,7 @@ func newRunnablesListCmd(g group) *cobra.Command {
 				if err != nil {
 					fmt.Fprintf(cmd.ErrOrStderr(), "warning: can't read run status: %v\n", err)
 				}
-				rows := make([]engine.HookView, 0, len(all))
+				rows := make([]views.HookView, 0, len(all))
 				for _, x := range all {
 					rows = append(rows, hookView(cmd, a, status, x))
 				}
@@ -60,7 +61,7 @@ func newRunnablesListCmd(g group) *cobra.Command {
 			if err != nil {
 				return err
 			}
-			rows = slices.DeleteFunc(rows, func(r engine.HookView) bool { return called != "" && r.Called != called })
+			rows = slices.DeleteFunc(rows, func(r views.HookView) bool { return called != "" && r.Called != called })
 			if wantsJSON(cmd) {
 				return writeJSON(cmd.OutOrStdout(), rows)
 			}
@@ -83,7 +84,7 @@ func newRunnablesListCmd(g group) *cobra.Command {
 		}),
 	}
 	list.Flags().StringVar(&kind, "kind", "", "only this kind: llm or program (default: both)")
-	jsonFlag(list.Flags(), []engine.HookView{})
+	jsonFlag(list.Flags(), []views.HookView{})
 	scope.flags(list)
 	return served(list, true)
 }

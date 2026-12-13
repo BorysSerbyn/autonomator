@@ -7,8 +7,10 @@ import (
 	"os"
 	"strings"
 	"text/tabwriter"
+	"time"
 
 	"github.com/BorysSerbyn/autonomator/core/internal/edge"
+	"github.com/BorysSerbyn/autonomator/core/internal/edge/views"
 
 	"github.com/spf13/cobra"
 
@@ -50,13 +52,13 @@ func newTrustCmd(g group) *cobra.Command {
 				v := x.ReviewView(a, r)
 				v.CheckedTools, v.ToolsError, v.Warnings = reviewed.CheckedTools, reviewed.ToolsError, reviewed.Warnings
 				v.Resumed = resume && r.TurnOn.Resumes && v.Enabled
-				return v
+				return views.Hook(v, time.Now())
 			}
 			return trustFlow(cmd, a, x, trusting{yes: yes, check: check, resume: resume, what: " to run for real with this", view: view,
 				describe: func() {
 					a.InspectTrust(cmd.Context(), x, &reviewed)
 					if !wantsJSON(cmd) {
-						showTrust(cmd, reviewed)
+						showTrust(cmd, views.Hook(reviewed, time.Now()))
 					}
 				}})
 		}),
@@ -67,7 +69,7 @@ func newTrustCmd(g group) *cobra.Command {
 	cmd.MarkFlagsMutuallyExclusive("check", "yes")
 	cmd.MarkFlagsMutuallyExclusive("check", "resume")
 	cmd.Annotations = map[string]string{annReadOnlyWith: "check"}
-	jsonFlag(cmd.Flags(), engine.HookView{})
+	jsonFlag(cmd.Flags(), views.HookView{})
 	return served(notATool(cmd, "trusting an "+edge.Noun+" is my decision, after reviewing what it can reach"), false)
 }
 
@@ -134,9 +136,9 @@ func confirmTrust(cmd *cobra.Command, yes bool, question string) error {
 	return nil
 }
 
-func showTrust(cmd *cobra.Command, out engine.HookView) {
+func showTrust(cmd *cobra.Command, out views.HookView) {
 	describeSurface(cmd, out)
-	var held []engine.DependencyRow
+	var held []views.DependencyRow
 	var signIns []string
 	for _, row := range out.Dependencies {
 		switch {
@@ -156,7 +158,7 @@ func showTrust(cmd *cobra.Command, out engine.HookView) {
 	describePermissions(cmd.OutOrStdout(), out.Dependencies)
 }
 
-func describeHolds(w io.Writer, held []engine.DependencyRow) {
+func describeHolds(w io.Writer, held []views.DependencyRow) {
 	if len(held) == 0 {
 		return
 	}
@@ -178,7 +180,7 @@ func describeHolds(w io.Writer, held []engine.DependencyRow) {
 	_ = tw.Flush()
 }
 
-func describePermissions(w io.Writer, rows []engine.DependencyRow) {
+func describePermissions(w io.Writer, rows []views.DependencyRow) {
 	var lines []string
 	for _, row := range rows {
 		if n := row.Permission; n != nil {
@@ -200,7 +202,7 @@ func describePermissions(w io.Writer, rows []engine.DependencyRow) {
 	_ = tw.Flush()
 }
 
-func describeSurface(cmd *cobra.Command, out engine.HookView) {
+func describeSurface(cmd *cobra.Command, out views.HookView) {
 	w := cmd.OutOrStdout()
 	if out.On != nil {
 		describeEvents(w, out)
@@ -255,7 +257,7 @@ func describeSurface(cmd *cobra.Command, out engine.HookView) {
 	}
 }
 
-func describeProgram(w io.Writer, out engine.HookView) {
+func describeProgram(w io.Writer, out views.HookView) {
 	if out.On != nil {
 		fmt.Fprintln(w, "Trusting it lets it run:")
 	} else {
@@ -264,7 +266,7 @@ func describeProgram(w io.Writer, out engine.HookView) {
 	describeRuns(w, out.Program, true, nil, out.Changes)
 }
 
-func describeRuns(w io.Writer, p *engine.ProgramView, writes bool, events []engine.StreamEvent, changes []string) {
+func describeRuns(w io.Writer, p *engine.ProgramView, writes bool, events []views.StreamEvent, changes []string) {
 	tw := tabwriter.NewWriter(w, 0, 0, 2, ' ', 0)
 	fmt.Fprintf(tw, "  executable\t%s\n", p.Executable)
 	fmt.Fprintf(tw, "  sha-256\t%s\n", p.Checksum)
@@ -286,7 +288,7 @@ func describeRuns(w io.Writer, p *engine.ProgramView, writes bool, events []engi
 	}
 }
 
-func describeEvents(w io.Writer, out engine.HookView) {
+func describeEvents(w io.Writer, out views.HookView) {
 	fmt.Fprintf(w, "%s runs on events: when %s", out.Name, out.On.String())
 	if out.Batch {
 		fmt.Fprint(w, ", in batches")

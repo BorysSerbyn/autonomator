@@ -9,6 +9,7 @@ import (
 	"runtime"
 	"testing"
 
+	"github.com/BorysSerbyn/autonomator/core/internal/edge"
 	"github.com/BorysSerbyn/autonomator/core/internal/edge/store"
 	"github.com/BorysSerbyn/autonomator/core/internal/llm"
 	"github.com/BorysSerbyn/autonomator/core/internal/llm/claudecode"
@@ -17,6 +18,8 @@ import (
 )
 
 func TestMain(m *testing.M) {
+	UseWords(Words{Tree: edge.Tree, Noun: edge.Noun, Titles: edge.Titles, ClockNoun: edge.ClockNoun, ClockNouns: edge.ClockNouns,
+		EventNoun: edge.EventNoun, EventNouns: edge.EventNouns})
 	UseFiles(HookFiles{Parse: store.Parse, Partials: store.Partials, ProgramFile: store.ProgramFile, ProgramFileIn: store.ProgramFileIn,
 		Folder: func(dir string, onEvents bool) HookFolder { return store.Folder(dir, onEvents) }},
 		StreamFiles{Parse: store.ParseStream, In: store.StreamsIn}, AppFiles{Parse: store.ParseApp, In: store.AppsIn},

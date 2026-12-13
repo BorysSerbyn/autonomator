@@ -6,8 +6,6 @@ import (
 	"os"
 	"time"
 
-	"github.com/BorysSerbyn/autonomator/core/internal/edge"
-
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/problem"
 	"github.com/BorysSerbyn/autonomator/core/internal/occurrence"
 	"github.com/BorysSerbyn/autonomator/core/internal/product"
@@ -73,8 +71,8 @@ func (s *streamStore) remove(l Layout, name string) (string, error) {
 func (s *streamStore) data(l Layout, name string) string { return l.StreamData(name) }
 
 func (s *streamStore) installed(id, name, path string) string {
-	return fmt.Sprintf("Installed %s as the stream %q (%s), not trusted: it runs once trusted, while a "+edge.ClockNoun+" that's on listens to it.\n"+
-		"Trusting a "+edge.EventNoun+" that listens to it trusts it too ("+product.Command+" "+edge.Tree+" trust <"+edge.EventNoun+"> --resume)", id, name, path)
+	return fmt.Sprintf("Installed %s as the stream %q (%s), not trusted: it runs once trusted, while a "+said.ClockNoun+" that's on listens to it.\n"+
+		"Trusting a "+said.EventNoun+" that listens to it trusts it too ("+product.Command+" "+said.Tree+" trust <"+said.EventNoun+"> --resume)", id, name, path)
 }
 
 func (s *streamStore) Read(t *templates.Template, path, text string) error {
@@ -145,15 +143,14 @@ func (s Stream) Dependencies(a *App) Dependencies {
 	return nil
 }
 
-func (s Stream) View(a *App) StreamView { return s.view(a, a.dependents()) }
+func (s Stream) View(a *App) StreamFacts { return s.view(a, a.dependents()) }
 
-func (s Stream) view(a *App, users dependents) StreamView {
-	v := StreamView{Name: s.name, Dependents: users.on(s)}
+func (s Stream) view(a *App, users dependents) StreamFacts {
+	v := StreamFacts{Name: s.name, Dependents: users.on(s)}
 	x, p := a.loaded(Streams, s.name)
 	if p != nil {
 		v.Problem, v.Fix = "it "+p.What, p.Fix
 		v.stand()
-		streamWords(&v)
 		return v
 	}
 	found := x.(*stream).parsed
@@ -161,7 +158,6 @@ func (s Stream) view(a *App, users dependents) StreamView {
 	nodes := x.Dependencies(a).walk(a)
 	untrusted := untrustedIn(a, nodes)
 	v.Dependencies, v.Hint = a.dependencyRows(nodes, untrusted), StreamHint(found)
-	wordRows(v.Dependencies, s.name)
 	v.Held = heldIn(v.Dependencies)
 	if found.Mode == streams.ModePoll {
 		v.Interval, v.Timeout = settings.DurationText(found.Interval), settings.DurationText(found.Timeout)
@@ -190,16 +186,15 @@ func (s Stream) view(a *App, users dependents) StreamView {
 	}
 	v.stand()
 	v.Actions.toggle(Streams.Name(), s.name, !v.Trusted, v.Enabled, v.Trusted)
-	streamWords(&v)
 	if v.Program != nil && len(v.Program.Secrets) > 0 {
 		v.Actions.add("sign-in", "auth", "login", s.name)
 	}
 	v.Actions.add("edit", Streams.Name(), "update", s.name)
-	v.Actions.deletes(Streams.Name(), s.name, streamDeleteText)
+	v.Actions.add("delete", Streams.Name(), "delete", s.name)
 	return v
 }
 
-func (s Stream) describe(a *App, r *DependencyRow) {
+func (s Stream) describe(a *App, r *DependencyFacts) {
 	v := s.view(a, dependents{})
 	v.Dependencies = nil
 	r.Stream = &v
@@ -207,7 +202,7 @@ func (s Stream) describe(a *App, r *DependencyRow) {
 
 func (Stream) outcome() runstatus.Outcome { return "" }
 
-func heldIn(rows []DependencyRow) string {
+func heldIn(rows []DependencyFacts) string {
 	for _, r := range rows {
 		if r.App != nil && !r.Off && len(r.App.HeldBy) > 0 {
 			return heldText(r.Name, r.App.HeldBy)
@@ -216,16 +211,16 @@ func heldIn(rows []DependencyRow) string {
 	return ""
 }
 
-func (a *App) StreamViews(names []string) ([]StreamView, error) {
+func (a *App) StreamViews(names []string) ([]StreamFacts, error) {
 	users := a.dependents()
-	out := make([]StreamView, len(names))
+	out := make([]StreamFacts, len(names))
 	for i, name := range names {
 		out[i] = Stream{name}.view(a, users)
 	}
 	return out, users.err
 }
 
-func (a *App) StreamView(name string) StreamView { return Stream{name}.View(a) }
+func (a *App) StreamView(name string) StreamFacts { return Stream{name}.View(a) }
 
 func (s Stream) Unmet(a *App, _ bool) *problem.Problem {
 	x, p := a.loaded(Streams, s.name)
@@ -281,11 +276,11 @@ func (a *App) AddStream(name, from string, replace bool) (streams.Stream, error)
 	return add(a, Streams, name, nil, replace, func() (streams.Stream, error) { return streamFiles.In(a.Layout.Streams()).Add(name, from, replace) })
 }
 
-func (a *App) streamEvents(parsed streams.Stream) []StreamEvent {
+func (a *App) streamEvents(parsed streams.Stream) []StreamEventFacts {
 	set, _ := eventFiles(a.Layout).Load()
-	out := make([]StreamEvent, 0, len(parsed.Events))
+	out := make([]StreamEventFacts, 0, len(parsed.Events))
 	for _, e := range parsed.Events {
-		ev := StreamEvent{Type: e.Type, Label: e.Label, Hooks: []string{}}
+		ev := StreamEventFacts{Type: e.Type, Label: e.Label, Hooks: []string{}}
 		for _, r := range set.Items {
 			if r.On != nil && r.On.Stream == parsed.Name && r.On.Matches(e.Type) {
 				ev.Hooks = append(ev.Hooks, r.Name)
@@ -301,7 +296,7 @@ func StreamHint(parsed streams.Stream) string {
 		return ""
 	}
 	return "it doesn't declare the events it prints: list them under events in its " + streams.DescriptionFile +
-		" (like key.end: End key pressed), so " + edge.ClockNouns + " pick from them and say what each means"
+		" (like key.end: End key pressed), so " + said.ClockNouns + " pick from them and say what each means"
 }
 
 func (a *App) Streams() ([]streams.Stream, []Broken, error) {
@@ -365,7 +360,7 @@ func (a *App) streamInvocation(parsed streams.Stream) (programs.Invocation, erro
 		StopGrace: parsed.Program.StopGrace}, nil
 }
 
-func (v *StreamView) stand() {
+func (v *StreamFacts) stand() {
 	switch {
 	case v.Mode == streams.ModePoll:
 		v.ModeText = "Polls every " + v.Interval
@@ -389,21 +384,5 @@ func (v *StreamView) stand() {
 		v.State, v.Health, v.Summary = "failing", runstatus.HealthError, "Failing: "+v.Error
 	default:
 		v.State, v.Health, v.Summary = "ok", runstatus.HealthOK, v.ModeText
-	}
-}
-
-func streamWords(v *StreamView) {
-	v.FileTitle, v.HooksTitle, v.TrustNote = streamFileTitle, streamHooksTitle, streamTrustNote
-	v.ReadOnlyNote = "Read-only: the app's copy. Update it from a terminal (`" + product.Command + " streams update " + v.Name + " --from <folder>/" + streams.DescriptionFile + "`)."
-	names := make([]string, 0, len(v.Dependents))
-	for _, d := range v.Dependents {
-		names = append(names, d.Name)
-	}
-	v.ListText, v.HooksText = streamListeners(names)
-	for i, e := range v.Events {
-		v.Events[i].HooksText = eventListeners(e.Hooks)
-	}
-	for i, ac := range v.Actions {
-		v.Actions[i].Help = streamHelps[ac.Name]
 	}
 }

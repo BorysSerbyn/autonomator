@@ -8,6 +8,7 @@ import (
 	"text/tabwriter"
 
 	"github.com/BorysSerbyn/autonomator/core/internal/edge"
+	"github.com/BorysSerbyn/autonomator/core/internal/edge/views"
 
 	"github.com/spf13/cobra"
 
@@ -39,7 +40,7 @@ func newStreamsListCmd() *cobra.Command {
 		Annotations: readOnly(),
 		Args:        cobra.NoArgs,
 		RunE: withApp(func(cmd *cobra.Command, a *engine.App, _ []string) error {
-			rows, err := scoped(cmd, a, scope, "streams", func() ([]engine.StreamView, error) {
+			rows, err := scoped(cmd, a, scope, "streams", func() ([]views.StreamView, error) {
 				ws, broken, err := a.Streams()
 				if err != nil {
 					return nil, err
@@ -49,7 +50,8 @@ func newStreamsListCmd() *cobra.Command {
 				for i, w := range ws {
 					names[i] = w.Name
 				}
-				return a.StreamViews(names)
+				vs, err := a.StreamViews(names)
+				return views.Streams(vs), err
 			})
 			if err != nil {
 				return err
@@ -72,7 +74,7 @@ func newStreamsListCmd() *cobra.Command {
 			return tw.Flush()
 		}),
 	}
-	jsonFlag(cmd.Flags(), []engine.StreamView{})
+	jsonFlag(cmd.Flags(), []views.StreamView{})
 	scope.flags(cmd)
 	return served(cmd, true)
 }
@@ -84,17 +86,17 @@ func newStreamsShowCmd() *cobra.Command {
 		Annotations: readOnly(),
 		Args:        cobra.ExactArgs(1),
 		RunE: withApp(func(cmd *cobra.Command, a *engine.App, args []string) error {
-			d, err := remoteOr(cmd, a, args, func() (engine.StreamView, error) {
+			d, err := remoteOr(cmd, a, args, func() (views.StreamView, error) {
 				w, err := a.FindStream(args[0])
 				if err != nil {
-					return engine.StreamView{}, err
+					return views.StreamView{}, err
 				}
 				vs, err := a.StreamViews([]string{w.Name})
 				if err != nil {
-					return engine.StreamView{}, err
+					return views.StreamView{}, err
 				}
 				vs[0].Source = w.Source
-				return vs[0], nil
+				return views.Stream(vs[0]), nil
 			})
 			if err != nil {
 				return err
@@ -129,7 +131,7 @@ func newStreamsShowCmd() *cobra.Command {
 			return nil
 		}),
 	}
-	jsonFlag(cmd.Flags(), engine.StreamView{})
+	jsonFlag(cmd.Flags(), views.StreamView{})
 	return served(forwarded(cmd), true)
 }
 
@@ -219,12 +221,12 @@ func newStreamsTrustCmd() *cobra.Command {
 			if err != nil {
 				return err
 			}
-			view := func() any { return a.StreamView(x.Name()) }
+			view := func() any { return views.Stream(a.StreamView(x.Name())) }
 			return trustFlow(cmd, a, x, trusting{yes: yes, check: check, what: " to run", view: view, describe: func() {
 				if wantsJSON(cmd) {
 					return
 				}
-				out := a.StreamView(x.Name())
+				out := views.Stream(a.StreamView(x.Name()))
 				describeStream(cmd, out)
 				for _, row := range out.Dependencies {
 					if row.App != nil && row.TrustedToo {
@@ -239,11 +241,11 @@ func newStreamsTrustCmd() *cobra.Command {
 	cmd.Flags().BoolVar(&check, "check", false, "only show what it runs and what changed; trust nothing")
 	cmd.MarkFlagsMutuallyExclusive("check", "yes")
 	cmd.Annotations = map[string]string{annReadOnlyWith: "check"}
-	jsonFlag(cmd.Flags(), engine.StreamView{})
+	jsonFlag(cmd.Flags(), views.StreamView{})
 	return notATool(cmd, "trusting a stream is my decision, after reviewing what it runs")
 }
 
-func describeStream(cmd *cobra.Command, out engine.StreamView) {
+func describeStream(cmd *cobra.Command, out views.StreamView) {
 	w := cmd.OutOrStdout()
 	fmt.Fprintf(w, "%s is a %s stream; trusting it lets it run:\n", out.Name, out.Mode)
 	describeRuns(w, out.Program, false, out.Events, out.Changes)

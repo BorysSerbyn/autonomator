@@ -8,6 +8,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/BorysSerbyn/autonomator/core/internal/edge/views"
 	"github.com/BorysSerbyn/autonomator/core/internal/engine"
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/enginetest"
 	"github.com/BorysSerbyn/autonomator/core/internal/history"
@@ -36,15 +37,15 @@ func TestProgramCommands(t *testing.T) {
 	if added := cliJSON[Change](t, cfg, "routines", "add", "backup", "--from", desc); *added.Enabled {
 		t.Fatalf("%+v", added)
 	}
-	if list := cliJSON[[]engine.HookView](t, cfg, "routines", "list"); len(list) != 2 || list[0].Called != "program" || list[1].Called != "prompt" {
+	if list := cliJSON[[]views.HookView](t, cfg, "routines", "list"); len(list) != 2 || list[0].Called != "program" || list[1].Called != "prompt" {
 		t.Fatalf("automations list: %+v", list)
 	}
-	if show := cliJSON[engine.HookView](t, cfg, "routines", "show", "backup"); show.Program == nil || show.Program.Secrets[0].Env != "API_TOKEN" || show.Trusted {
+	if show := cliJSON[views.HookView](t, cfg, "routines", "show", "backup"); show.Program == nil || show.Program.Secrets[0].Env != "API_TOKEN" || show.Trusted {
 		t.Fatalf("%+v", show)
 	}
 	cliFails(t, cfg, `unknown setting "routines.backup.effort"`, "settings", "set", "routines.backup.effort", "high")
 	cliFails(t, cfg, "not trusted", "run", "backup", "--dry-run")
-	if review := cliJSON[engine.HookView](t, cfg, "routines", "trust", "backup", "--check"); review.Program == nil || review.Program.Checksum == "" {
+	if review := cliJSON[views.HookView](t, cfg, "routines", "trust", "backup", "--check"); review.Program == nil || review.Program.Checksum == "" {
 		t.Fatalf("%+v", review)
 	}
 	cliSays(t, cfg, "Resumed backup", "routines", "trust", "backup", "--yes", "--resume")

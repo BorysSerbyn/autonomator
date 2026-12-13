@@ -141,29 +141,28 @@ var autoBlocked = func() string {
 	return ""
 }
 
-type UpdateStatus struct {
-	Current          string     `json:"current" desc:"Current is this build's version, Development whether it's a\ndevelopment build rather than a release."`
+type UpdateFacts struct {
+	Current          string     `json:"current"`
 	Development      bool       `json:"development"`
-	Automatic        bool       `json:"automatic" desc:"Automatic is whether automatic updates are on (the update.auto\nsetting, named by Setting)."`
+	Automatic        bool       `json:"automatic"`
 	Setting          string     `json:"setting"`
-	AutomaticText    string     `json:"automaticText" desc:"AutomaticText says what automatic updates do, in words."`
-	AutomaticBlocked string     `json:"automaticBlocked,omitempty" desc:"AutomaticBlocked says why this install isn't updated automatically,\neven with them on; empty when it is."`
-	CheckedAt        *time.Time `json:"checkedAt,omitempty" desc:"CheckedAt is when the latest release was last asked for, CheckError\nwhy that failed."`
+	AutomaticBlocked string     `json:"automaticBlocked,omitempty"`
+	CheckedAt        *time.Time `json:"checkedAt,omitempty"`
 	CheckError       string     `json:"checkError,omitempty"`
-	Latest           string     `json:"latest,omitempty" desc:"Latest is the newest release the last check found (\"\" when there are\nnone, or none was found yet); UpdateAvailable whether it's newer than\nthis build."`
+	Latest           string     `json:"latest,omitempty"`
 	UpdateAvailable  bool       `json:"updateAvailable"`
-	Waiting          string     `json:"waiting,omitempty" desc:"Waiting says why the newer release isn't installing by itself yet (or\nwon't), in words, while automatic updates are on."`
-	Installing       bool       "json:\"installing\" desc:\"Installing is true while an update installs, and InstallingTag the\\nrelease, once known (`update progress` says what it's doing).\""
+	Waiting          string     `json:"waiting,omitempty"`
+	Installing       bool       `json:"installing"`
 	InstallingTag    string     `json:"installingTag,omitempty"`
 }
 
-func (a *App) UpdateStatus(now time.Time) (UpdateStatus, error) {
+func (a *App) UpdateStatus(now time.Time) (UpdateFacts, error) {
 	st, err := update.LoadAuto(a.Layout.UpdateAuto())
 	if err != nil {
-		return UpdateStatus{}, err
+		return UpdateFacts{}, err
 	}
-	out := UpdateStatus{
-		Current: product.Version, Development: Development(), Setting: AutoUpdateSetting, AutomaticText: automaticUpdates,
+	out := UpdateFacts{
+		Current: product.Version, Development: Development(), Setting: AutoUpdateSetting,
 		AutomaticBlocked: autoBlocked(),
 		CheckedAt:        st.CheckedAt, CheckError: st.CheckError,
 		Latest: st.Latest, UpdateAvailable: update.Newer(product.Version, st.Latest),

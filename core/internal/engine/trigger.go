@@ -5,8 +5,6 @@ import (
 	"strings"
 	"time"
 
-	"github.com/BorysSerbyn/autonomator/core/internal/edge"
-
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/problem"
 	"github.com/BorysSerbyn/autonomator/core/internal/history"
 	"github.com/BorysSerbyn/autonomator/core/internal/hooks"
@@ -34,7 +32,7 @@ type trigger interface {
 	sample(a *App, name string, ev occurrence.Observed) (occurrence.Actual, error)
 	writeWarning(writes []string) string
 	rateLimited() bool
-	describe(a *App, v *HookView, rd Readiness, now time.Time)
+	describe(a *App, v *HookFacts, rd Readiness, now time.Time)
 }
 
 type standing struct {
@@ -64,7 +62,7 @@ func (onSchedule) dependencies() Dependencies                          { return 
 func (onSchedule) writeWarning([]string) string                        { return "" }
 func (onSchedule) rateLimited() bool                                   { return false }
 
-func (onSchedule) describe(_ *App, v *HookView, rd Readiness, _ time.Time) {
+func (onSchedule) describe(_ *App, v *HookFacts, rd Readiness, _ time.Time) {
 	c := rd.Config
 	v.Schedule, v.When = string(c.Schedule), "By hand"
 	if c.Schedule != "" {
@@ -116,12 +114,12 @@ func (onSchedule) turnOn(_ *App, x *Hook, rd Readiness) TurnOn {
 	paused := c.Schedule != "" && !c.Enabled
 	trusted := rd.trusted()
 	t := TurnOn{Resumes: paused, Resume: "run it on its schedule (" + when + ")", Resumed: "Resumed " + name + ": it runs on its schedule",
-		SetupStep: SetupStep{Step: StepTurnOn, Subject: name, Title: "Turn on " + name, Done: trusted && !paused}}
-	st := &t.SetupStep
-	st.does("turn-on", edge.Tree, "trust", name, "--yes", "--resume")
+		SetupStepFacts: SetupStepFacts{Step: StepTurnOn, Subject: name, Title: "Turn on " + name, Done: trusted && !paused}}
+	st := &t.SetupStepFacts
+	st.does("turn-on", said.Tree, "trust", name, "--yes", "--resume")
 	switch {
 	case !trusted:
-		st.Actions[0].Label, st.Actions[0].Review = reviewedTurnOnLabel, true
+		st.Actions[0].Review = true
 		st.Status = words.Capitalize(rd.untrustedText())
 		st.Ask = "Trust " + name + " to run for real with what it can reach"
 		switch {
@@ -132,7 +130,7 @@ func (onSchedule) turnOn(_ *App, x *Hook, rd Readiness) TurnOn {
 			st.Status += ", so it can't run on its schedule (" + when + ")"
 		}
 		st.Ask += "?"
-		st.Commands = append([]string{product.Command + " " + edge.Tree + " trust " + name + " --check --json   # show me what it can reach before asking"}, st.Commands...)
+		st.Commands = append([]string{product.Command + " " + said.Tree + " trust " + name + " --check --json   # show me what it can reach before asking"}, st.Commands...)
 	case paused:
 		st.Optional = true
 		st.Status = "Trusted, but paused: it doesn't run on its schedule (" + when + ")"
@@ -157,10 +155,10 @@ func (t *onEvents) called(action string) string { return "a " + action + " on ev
 
 func (t *onEvents) actions(as *Actions, name string, run, dry bool) {
 	if run {
-		as.add("fire", edge.Tree, "fire", name)
+		as.add("fire", said.Tree, "fire", name)
 	}
 	if dry {
-		as.add("fire-dry-run", edge.Tree, "fire", name, "--dry-run")
+		as.add("fire-dry-run", said.Tree, "fire", name, "--dry-run")
 	}
 }
 
@@ -170,7 +168,7 @@ func (t *onEvents) approval() *trust.Trigger {
 	return &trust.Trigger{Stream: t.on.Stream, Type: t.on.Type, Batch: t.batch}
 }
 
-func (t *onEvents) describe(a *App, v *HookView, rd Readiness, _ time.Time) {
+func (t *onEvents) describe(a *App, v *HookFacts, rd Readiness, _ time.Time) {
 	v.On, v.Batch = a.labeledOn(t.approval()), t.batch
 	v.When = v.On.When()
 	if rd.broken {
@@ -189,7 +187,7 @@ func (t *onEvents) config(vals settings.Values, key func(string) string) (occurr
 func (t *onEvents) events(occ occurrence.Actual) ([]occurrence.Observed, error) {
 	evs := occ.Observed()
 	if len(evs) == 0 {
-		return nil, fmt.Errorf("%s runs on events, and this run has none (give it one: `%s %s fire %s --event <file>`)", occ.Hook(), product.Command, edge.Tree, occ.Hook())
+		return nil, fmt.Errorf("%s runs on events, and this run has none (give it one: `%s %s fire %s --event <file>`)", occ.Hook(), product.Command, said.Tree, occ.Hook())
 	}
 	return evs, nil
 }
@@ -209,7 +207,7 @@ func (t *onEvents) problems(a *App) (stopping, failing []problem.Problem) {
 	if err := a.CheckOn(t.on); err != nil {
 		found, _ := a.FindStream(t.on.Stream)
 		return []problem.Problem{{What: fmt.Sprintf("it listens for %s, which its stream %s doesn't print (it declares %s)", t.on.Type, t.on.Stream, declaredText(found)),
-			Fix: "edit on.type in its file to one of them and `" + product.Command + " " + edge.Tree + " update " + t.name + " --from <file>`"}}, nil
+			Fix: "edit on.type in its file to one of them and `" + product.Command + " " + said.Tree + " update " + t.name + " --from <file>`"}}, nil
 	}
 	return t.stream().problems(a)
 }
@@ -247,11 +245,11 @@ func (t *onEvents) turnOn(a *App, x *Hook, rd Readiness) TurnOn {
 		for _, p := range rd.untrusted {
 			why = append(why, p.Text())
 		}
-		out.SetupStep = SetupStep{Step: StepTurnOn, Subject: name, Title: "Turn on " + name, Status: words.Capitalize(strings.Join(why, "; ")),
+		out.SetupStepFacts = SetupStepFacts{Step: StepTurnOn, Subject: name, Title: "Turn on " + name, Status: words.Capitalize(strings.Join(why, "; ")),
 			Ask:      "Trust " + name + " (and what it depends on, if it isn't trusted) to run when its events come?",
-			Commands: []string{product.Command + " " + edge.Tree + " trust " + name + " --check --json   # show me what it acts on and can reach before asking"}}
-		out.does("turn-on", edge.Tree, "trust", name, "--yes", "--resume")
-		out.Actions[0].Label, out.Actions[0].Review = reviewedTurnOnLabel, true
+			Commands: []string{product.Command + " " + said.Tree + " trust " + name + " --check --json   # show me what it acts on and can reach before asking"}}
+		out.does("turn-on", said.Tree, "trust", name, "--yes", "--resume")
+		out.Actions[0].Review = true
 	}
 	return out
 }

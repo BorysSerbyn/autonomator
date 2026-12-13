@@ -5,8 +5,6 @@ import (
 	"slices"
 	"time"
 
-	"github.com/BorysSerbyn/autonomator/core/internal/edge"
-
 	"github.com/BorysSerbyn/autonomator/core/internal/apps"
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/problem"
 	"github.com/BorysSerbyn/autonomator/core/internal/product"
@@ -70,12 +68,12 @@ func (a *App) Diagnose(ctx context.Context, now time.Time, local bool) (out Doct
 
 	all, broken, err := a.Runnables()
 	if err != nil {
-		add(edge.ClockNoun, edge.Tree+" folder", err.Error(), "")
+		add(said.ClockNoun, said.Tree+" folder", err.Error(), "")
 		return out
 	}
 	for _, b := range broken {
 		s := storeNamed(a.Layout, b.Name)
-		add(s.noun, b.Path, b.Err.Error(), "fix the file, or `"+product.Command+" "+edge.Tree+" delete "+b.Name+"` it")
+		add(s.noun, b.Path, b.Err.Error(), "fix the file, or `"+product.Command+" "+said.Tree+" delete "+b.Name+"` it")
 	}
 	for _, x := range all {
 		area := x.store.noun
@@ -90,8 +88,8 @@ func (a *App) Diagnose(ctx context.Context, now time.Time, local bool) (out Doct
 		}
 		for _, w := range rd.Warnings {
 			out.Findings = append(out.Findings, Finding{Area: area, Subject: name, Warning: true, Problem: runstatus.Problem{Text: w,
-				Fix: "add " + prompts.Namespace + ".outcome to its prompt (`" + product.Command + " guide " + edge.Tree + "`), then `" +
-					product.Command + " " + edge.Tree + " update " + name + " --from <file>`"}})
+				Fix: "add " + prompts.Namespace + ".outcome to its prompt (`" + product.Command + " guide " + said.Tree + "`), then `" +
+					product.Command + " " + said.Tree + " update " + name + " --from <file>`"}})
 		}
 		if !rd.broken {
 			lastRunFinding(add, status, name)

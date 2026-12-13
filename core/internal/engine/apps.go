@@ -11,16 +11,16 @@ import (
 
 const appRetry = 5 * time.Minute
 
-func (a *App) AppViews(names []string) ([]AppView, error) {
+func (a *App) AppViews(names []string) ([]AppFacts, error) {
 	users := a.dependents()
-	out := make([]AppView, len(names))
+	out := make([]AppFacts, len(names))
 	for i, name := range names {
 		out[i] = ExternalApp{name}.view(a, users)
 	}
 	return out, users.err
 }
 
-func (a *App) AppView(name string) AppView { return ExternalApp{name}.View(a) }
+func (a *App) AppView(name string) AppFacts { return ExternalApp{name}.View(a) }
 
 func (a *App) isOn(x *Hook) bool {
 	rd := a.Assess(x)

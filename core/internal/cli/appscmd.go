@@ -8,6 +8,7 @@ import (
 	"text/tabwriter"
 
 	"github.com/BorysSerbyn/autonomator/core/internal/edge"
+	"github.com/BorysSerbyn/autonomator/core/internal/edge/views"
 
 	"github.com/spf13/cobra"
 
@@ -47,10 +48,11 @@ func newAppsListCmd() *cobra.Command {
 			for i, d := range ds {
 				names[i] = d.Name
 			}
-			rows, err := a.AppViews(names)
+			facts, err := a.AppViews(names)
 			if err != nil {
 				return err
 			}
+			rows := views.Apps(facts)
 			if wantsJSON(cmd) {
 				return writeJSON(cmd.OutOrStdout(), rows)
 			}
@@ -69,7 +71,7 @@ func newAppsListCmd() *cobra.Command {
 			return tw.Flush()
 		}),
 	}
-	jsonFlag(cmd.Flags(), []engine.AppView{})
+	jsonFlag(cmd.Flags(), []views.AppView{})
 	return cmd
 }
 
@@ -84,11 +86,11 @@ func newAppsShowCmd() *cobra.Command {
 			if err != nil {
 				return err
 			}
-			views, err := a.AppViews([]string{d.Name})
+			facts, err := a.AppViews([]string{d.Name})
 			if err != nil {
 				return err
 			}
-			out := views[0]
+			out := views.App(facts[0])
 			out.Source = d.Source
 			text := fmt.Sprintf("%s (%s)\n  running   %s\n  trusted   %v\n  used by   %s\n", out.Name, out.Path, out.RunningText,
 				out.Trusted, cmp.Or(dependentsText(out.Dependents), "-"))
@@ -107,7 +109,7 @@ func newAppsShowCmd() *cobra.Command {
 			return emit(cmd, out, text+"\n"+strings.TrimRight(out.Source, "\n"))
 		}),
 	}
-	jsonFlag(cmd.Flags(), engine.AppView{})
+	jsonFlag(cmd.Flags(), views.AppView{})
 	return cmd
 }
 
@@ -182,11 +184,11 @@ func newAppsTrustCmd() *cobra.Command {
 			if err != nil {
 				return err
 			}
-			view := func() any { return a.AppView(x.Name()) }
+			view := func() any { return views.App(a.AppView(x.Name())) }
 			return trustFlow(cmd, a, x, trusting{yes: yes, check: check, what: "'s scripts to run", view: view,
 				describe: func() {
 					if !wantsJSON(cmd) {
-						describeExternalApp(cmd, a.AppView(x.Name()))
+						describeExternalApp(cmd, views.App(a.AppView(x.Name())))
 					}
 				}})
 		}),
@@ -195,7 +197,7 @@ func newAppsTrustCmd() *cobra.Command {
 	cmd.Flags().BoolVar(&check, "check", false, "only show what it runs and what changed; trust nothing")
 	cmd.MarkFlagsMutuallyExclusive("check", "yes")
 	cmd.Annotations = map[string]string{annReadOnlyWith: "check"}
-	jsonFlag(cmd.Flags(), engine.AppView{})
+	jsonFlag(cmd.Flags(), views.AppView{})
 	return notATool(cmd, "trusting an app is my decision, after reviewing the scripts it runs")
 }
 
@@ -217,7 +219,7 @@ func newAppsOpenCmd() *cobra.Command {
 	return cmd
 }
 
-func describeExternalApp(cmd *cobra.Command, out engine.AppView) {
+func describeExternalApp(cmd *cobra.Command, out views.AppView) {
 	w := cmd.OutOrStdout()
 	fmt.Fprintf(w, "Trusting %s lets these run:\n", out.Name)
 	tw := tabwriter.NewWriter(w, 0, 0, 2, ' ', 0)
@@ -244,7 +246,7 @@ func dependentsText(rows []engine.DependentRow) string {
 	return strings.Join(out, ", ")
 }
 
-func runningCell(d engine.AppView) string {
+func runningCell(d views.AppView) string {
 	switch {
 	case !d.Trusted:
 		return "unknown until trusted"

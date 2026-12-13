@@ -45,19 +45,18 @@ func CheckTemplates(dir string) error { return templates.Check(dir, promptStore,
 
 func formStore(t templates.Template) Store { return t.Form.(Store) }
 
-type TemplateInfo struct {
+type TemplateFacts struct {
 	templates.Template
-	RunsHere         bool           `json:"runsHere" desc:"RunsHere is false for templates for another OS (listed with --all)."`
-	SupportsBackend  bool           `json:"supportsBackend" desc:"SupportsBackend is false for a template that doesn't work with the\nselected backend (llm.backend): installing it is refused."`
-	Installed        bool           `json:"installed" desc:"Installed is true when one of its kind with the template's name exists."`
-	InstalledVersion string         `json:"installedVersion,omitempty" desc:"InstalledVersion is the version the one installed under its name came\nfrom, when it was installed from it and the template says one."`
-	ComesWith        string         `json:"comesWith,omitempty" desc:"ComesWith says, for one of With, that it comes with the template\n(\"Comes with the stream cal (cal-watch), installed with it\")."`
-	With             []TemplateInfo `json:"with,omitempty" desc:"With are the templates it brings (its stream, the apps it needs), each\nas its own row: installing it installs those not installed too\n(untrusted, as add would). A required one (a stream) is one choice with\nit: it isn't listed on its own, its parameters are among this one's\n(params) while it isn't installed, and it's for the OSes they both run\non. An optional one (an app) is listed on its own too, and brought only\nwhere it runs."`
+	RunsHere         bool            `json:"runsHere"`
+	SupportsBackend  bool            `json:"supportsBackend"`
+	Installed        bool            `json:"installed"`
+	InstalledVersion string          `json:"installedVersion,omitempty"`
+	With             []TemplateFacts `json:"with,omitempty"`
 }
 
-func (t TemplateInfo) Installable() bool { return t.RunsHere && t.SupportsBackend && !t.Installed }
+func (t TemplateFacts) Installable() bool { return t.RunsHere && t.SupportsBackend && !t.Installed }
 
-func (a *App) Templates(all bool) ([]TemplateInfo, error) {
+func (a *App) Templates(all bool) ([]TemplateFacts, error) {
 	dir, err := product.Templates()
 	if err != nil {
 		return nil, err
@@ -74,8 +73,8 @@ func (a *App) Templates(all bool) ([]TemplateInfo, error) {
 	if err != nil {
 		return nil, err
 	}
-	info := func(t templates.Template) TemplateInfo {
-		row := TemplateInfo{Template: t, RunsHere: t.RunsHere(), SupportsBackend: t.Supports(backend.Name()), Installed: formStore(t).Exists(a.Layout, t.Name)}
+	info := func(t templates.Template) TemplateFacts {
+		row := TemplateFacts{Template: t, RunsHere: t.RunsHere(), SupportsBackend: t.Supports(backend.Name()), Installed: formStore(t).Exists(a.Layout, t.Name)}
 		if rec, ok := records.Installs[t.Name]; ok && row.Installed && rec.Template == t.ID {
 			row.InstalledVersion = rec.Version
 		}
@@ -88,7 +87,7 @@ func (a *App) Templates(all bool) ([]TemplateInfo, error) {
 			broughtAlong[w.ID] = broughtAlong[w.ID] || formStore(w).Required()
 		}
 	}
-	rows := []TemplateInfo{}
+	rows := []TemplateFacts{}
 	for _, t := range list {
 		if broughtAlong[t.ID] || backend.Name() == llm.NoBackend && !t.Supports(backend.Name()) {
 			continue
@@ -105,7 +104,6 @@ func (a *App) Templates(all bool) ([]TemplateInfo, error) {
 			}
 			if !wi.Installed {
 				row.Params = templateParams(row.Params, w)
-				wi.ComesWith = "Comes with the " + w.Kind + " " + w.Name + " (" + w.ID + "), installed with it"
 			}
 			row.With = append(row.With, wi)
 		}

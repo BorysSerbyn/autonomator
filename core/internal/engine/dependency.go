@@ -18,8 +18,8 @@ type Dependency interface {
 	outcome() runstatus.Outcome
 	untrusted(a *App) string
 	called() string
-	describe(a *App, r *DependencyRow)
-	setupStep(a *App, users []DependentRow) (SetupStep, bool)
+	describe(a *App, r *DependencyFacts)
+	setupStep(a *App, users []DependentRow) (SetupStepFacts, bool)
 }
 
 type Resolvable interface {

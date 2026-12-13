@@ -8,6 +8,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/BorysSerbyn/autonomator/core/internal/edge/views"
 	"github.com/BorysSerbyn/autonomator/core/internal/engine"
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/enginetest"
 	"github.com/BorysSerbyn/autonomator/core/internal/product"
@@ -91,8 +92,8 @@ func TestTemplatesInstallFolders(t *testing.T) {
 		"personal/cleaner/routine.yaml":            "executable: ./clean\nwrites: true\n",
 		"personal/cleaner/clean":                   "#!/bin/sh\ntrue\n",
 	})
-	rows := map[string]engine.TemplateInfo{}
-	for _, r := range cliJSON[[]engine.TemplateInfo](t, cfg, "templates", "list") {
+	rows := map[string]views.TemplateInfo{}
+	for _, r := range cliJSON[[]views.TemplateInfo](t, cfg, "templates", "list") {
 		rows[r.ID] = r
 	}
 	if h := rows["github/pr-review-requested"]; len(rows) != 2 || len(h.With) != 1 || h.With[0].ID != "github/gh-reviews" || h.Params[0].Name != "login" {
@@ -103,7 +104,7 @@ func TestTemplatesInstallFolders(t *testing.T) {
 	if got.Kind != "hook" || len(got.Also) != 1 || got.Also[0].Name != "gh-reviews" {
 		t.Fatalf("%+v", got)
 	}
-	if h := cliJSON[engine.HookView](t, cfg, "hooks", "show", "pr-review-requested"); h.Enabled || h.Trusted {
+	if h := cliJSON[views.HookView](t, cfg, "hooks", "show", "pr-review-requested"); h.Enabled || h.Trusted {
 		t.Fatalf("hook on or trusted: %+v", h)
 	}
 	putTemplates(t, dir, map[string]string{"github/src/gh.sh": "#!/bin/sh\necho v2\n"})
@@ -119,7 +120,7 @@ func TestTemplatesInstallFolders(t *testing.T) {
 	if b, _ := os.ReadFile(filepath.Join(data, "streams/gh-reviews/stream.yaml")); !strings.Contains(string(b), `[author, "rick"]`) {
 		t.Fatalf("the stream's value is lost:\n%s", b)
 	}
-	if s := cliJSON[engine.StreamView](t, cfg, "streams", "show", "gh-reviews"); s.Trusted {
+	if s := cliJSON[views.StreamView](t, cfg, "streams", "show", "gh-reviews"); s.Trusted {
 		t.Fatal("an untrusted stream became trusted")
 	}
 }
@@ -196,7 +197,7 @@ func TestNoModelBackendCommands(t *testing.T) {
 	if st := setupStep(t, cfg, engine.StepBackend, ""); !st.Done {
 		t.Errorf("setup asks for a backend: %+v", st)
 	}
-	if rows := cliJSON[[]engine.TemplateInfo](t, cfg, "templates", "list"); len(rows) != 1 || rows[0].ID != "personal/cleaner" {
+	if rows := cliJSON[[]views.TemplateInfo](t, cfg, "templates", "list"); len(rows) != 1 || rows[0].ID != "personal/cleaner" {
 		t.Fatalf("templates list: %+v", rows)
 	}
 	mustCLI(t, cfg, "templates", "install", "personal/cleaner")
