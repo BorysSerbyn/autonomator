@@ -133,7 +133,7 @@
  "accessTitle": "What it runs",
  "nextRunText": "None",
  "sectionTitle": "Routine",
- "icon": "routine",
+ "icon": "clock",
  "noun": "routine",
  "target": {
   "action": "show-run",

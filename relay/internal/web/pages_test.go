@@ -125,6 +125,12 @@ func TestPages(t *testing.T) {
 	c.has(t, "/cores/nas/runs/x/1", http.StatusServiceUnavailable, "can't be reached")
 	c.has(t, "/cores/pi", http.StatusNotFound, "No such core.")
 	c.has(t, "/cores/homelab/automations/nope", http.StatusNotFound, "No such automation.")
+	for former, now := range map[string]string{"/cores/homelab/routines/timesheet": "/cores/homelab/automations/timesheet",
+		"/cores/homelab/hooks/open-meet": "/cores/homelab/automations/open-meet"} {
+		if res := c.do("GET", former, "", c.cookie); res.StatusCode != http.StatusFound || res.Header.Get("Location") != now {
+			t.Errorf("%s: %d to %q", former, res.StatusCode, res.Header.Get("Location"))
+		}
+	}
 	c.has(t, "/cores/pi/runs/x/1", http.StatusNotFound, "no such core")
 
 	c.serve.Send(wire.Message{Type: "status", Status: &wire.RunStatus{Health: "error", Summary: "standup failed\nand more", Entries: []wire.RunStatusEntry{}}})

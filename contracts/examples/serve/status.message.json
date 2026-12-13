@@ -30,7 +30,7 @@
         "section": "routines",
         "sectionTitle": "Routine",
         "noun": "routine",
-        "icon": "routine",
+        "icon": "clock",
         "target": {
           "action": "show-run",
           "routine": "timesheet",

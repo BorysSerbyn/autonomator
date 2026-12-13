@@ -50,7 +50,7 @@ func TestRoutinesOnEvents(t *testing.T) {
 	if len(list) != 2 || list[1].Called != "program" || list[1].On.Type != "meeting.started" || list[1].Staleness != "2m" || list[1].Enabled || list[1].Trusted || list[1].Section != "hooks" {
 		t.Fatalf("automations list: %+v", list)
 	}
-	if routines := cliJSON[[]engine.HookView](t, cfg, "routines", "list"); len(routines) != 3 || routines[2].Section != "routines" || routines[2].Icon != "routine" {
+	if routines := cliJSON[[]engine.HookView](t, cfg, "routines", "list"); len(routines) != 1 || routines[0].Section != "routines" || routines[0].Icon != "clock" {
 		t.Fatalf("automations list: %+v", routines)
 	}
 

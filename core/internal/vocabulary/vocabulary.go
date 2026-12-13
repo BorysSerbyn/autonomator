@@ -27,12 +27,18 @@ var placeholders = strings.NewReplacer(
 
 func Fill(text string) string { return placeholders.Replace(text) }
 
+const (
+	IconClock = "clock"
+	IconBolt  = "bolt"
+	IconGear  = "gear"
+)
+
 func Icon(section string, run bool) string {
 	switch {
 	case section == EventNouns:
-		return EventNoun
+		return IconBolt
 	case run:
-		return ClockNoun
+		return IconClock
 	}
-	return "system"
+	return IconGear
 }

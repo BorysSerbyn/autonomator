@@ -35,6 +35,6 @@ func chevron(open bool) fyne.CanvasObject {
 	return sized(16, widget.NewIcon(theme.NewColoredResource(res, theme.ColorNamePlaceHolder)))
 }
 
-var hookIcons = map[string]fyne.Resource{"routine": ClockIcon, "hook": BoltIcon}
+var hookIcons = map[string]fyne.Resource{"clock": ClockIcon, "bolt": BoltIcon}
 
 func hookIcon(icon string) fyne.Resource { return hookIcons[icon] }

@@ -23,9 +23,9 @@ type storeWords struct {
 }
 
 var (
-	clockWords = storeWords{storeName: vocabulary.ClockNouns, storeNoun: vocabulary.ClockNoun, shown: runstatus.Shown{Section: vocabulary.ClockNouns, SectionTitle: vocabulary.ClockTitle, Noun: vocabulary.ClockNoun, Icon: vocabulary.ClockNoun},
+	clockWords = storeWords{storeName: vocabulary.ClockNouns, storeNoun: vocabulary.ClockNoun, shown: runstatus.Shown{Section: vocabulary.ClockNouns, SectionTitle: vocabulary.ClockTitle, Noun: vocabulary.ClockNoun, Icon: vocabulary.IconClock},
 		dataDir: "program-data", secret: "program", descFiles: []string{hooks.ProgramFile, ClockProgramFile, ProgramFile}, problemsTitle: "Can't schedule"}
-	hookWords = storeWords{storeName: vocabulary.EventNouns, storeNoun: vocabulary.EventNoun, shown: runstatus.Shown{Section: vocabulary.EventNouns, SectionTitle: vocabulary.EventTitle, Noun: vocabulary.EventNoun, Icon: vocabulary.EventNoun},
+	hookWords = storeWords{storeName: vocabulary.EventNouns, storeNoun: vocabulary.EventNoun, shown: runstatus.Shown{Section: vocabulary.EventNouns, SectionTitle: vocabulary.EventTitle, Noun: vocabulary.EventNoun, Icon: vocabulary.IconBolt},
 		dataDir: "hook-data", secret: "hook", descFiles: []string{hooks.ProgramFile, HookFile, HookPrompt}, onEvents: true, problemsTitle: "Can't run"}
 )
 

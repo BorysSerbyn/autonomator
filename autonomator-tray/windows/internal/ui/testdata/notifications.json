@@ -10,7 +10,7 @@
     "acknowledge": true,
     "body": "Report\nline 1 of the scout's report\nline 2 of the scout's report\nline 3 of the scout's report",
     "action": "show-run",
-    "icon": "hook"
+    "icon": "bolt"
   },
   {
     "id": "n7",
@@ -23,7 +23,7 @@
     "run": "marco-scout/2026-11-21T090000",
     "acknowledge": true,
     "action": "show-run",
-    "icon": "routine"
+    "icon": "clock"
   },
   {
     "id": "n6",
@@ -35,7 +35,7 @@
     "routine": "standup",
     "run": "standup/2026-11-21T110000",
     "action": "show-run",
-    "icon": "system"
+    "icon": "gear"
   },
   {
     "id": "n5",
@@ -46,7 +46,7 @@
     "url": "https://github.com/o/r/pull/1",
     "routine": "reviews",
     "action": "open-url",
-    "icon": "routine"
+    "icon": "clock"
   },
   {
     "id": "n4",
@@ -55,6 +55,6 @@
     "waiting": false,
     "title": "Updated to 5.1.0",
     "action": "show-updates",
-    "icon": "system"
+    "icon": "gear"
   }
 ]

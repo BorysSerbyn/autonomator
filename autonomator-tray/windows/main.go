@@ -1,7 +1,6 @@
 package main
 
 import (
-	"cmp"
 	"context"
 	"encoding/json"
 	"errors"
@@ -49,15 +48,11 @@ const StatusEvery = time.Minute
 
 var Size = fyne.NewSize(960, 760)
 
-var formerKinds = map[string]tray.WindowKind{
-	"routines": tray.AutomationsWindow, "hooks": tray.AutomationsWindow, "routine": tray.AutomationWindow, "hook": tray.AutomationWindow,
-}
-
 func window(args []string) (tray.Window, error) {
 	if len(args) == 0 {
 		return tray.Window{}, errors.New("which window?")
 	}
-	w := tray.Window{Kind: cmp.Or(formerKinds[args[0]], tray.WindowKind(args[0]))}
+	w := tray.Window{Kind: tray.WindowKind(args[0])}
 	switch w.Kind {
 	case tray.SetupWindow, tray.SettingsWindow, tray.AutomationsWindow, tray.NotificationsWindow, tray.UpdatesWindow,
 		tray.TemplateUpdatesWindow:

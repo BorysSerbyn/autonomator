@@ -236,7 +236,7 @@
  "fireNote": "A dry run intercepts its writes, and needs no trust.",
  "accessTitle": "What it can reach",
  "sectionTitle": "Hook",
- "icon": "hook",
+ "icon": "bolt",
  "noun": "hook",
  "tag": "Prompt",
  "target": {

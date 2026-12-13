@@ -240,7 +240,7 @@ type Shown struct {
 	Section      string `json:"section" jsonschema:"enum=routines,enum=hooks" desc:"Section is which of the two it is shown as: one for what runs on a\nschedule, or by hand, the other for what runs on a stream's events.\nSectionTitle names it (\"Routine\", \"Hook\"), and Icon is what it's\nshown with: routine (a clock) or hook (a bolt)."`
 	SectionTitle string `json:"sectionTitle"`
 	Noun         string `json:"noun" desc:"Noun is its kind in a sentence (\"routine\", \"hook\")."`
-	Icon         string `json:"icon" jsonschema:"enum=routine,enum=hook"`
+	Icon         string `json:"icon" jsonschema:"enum=clock,enum=bolt"`
 }
 
 type Entry struct {

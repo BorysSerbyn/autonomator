@@ -1,19 +1,34 @@
 package cli
 
 import (
+	"fmt"
+	"slices"
+
 	"github.com/BorysSerbyn/autonomator/core/internal/engine"
+	"github.com/BorysSerbyn/autonomator/core/internal/product"
 	"github.com/BorysSerbyn/autonomator/core/internal/vocabulary"
 )
 
-type group struct{}
+type group struct{ section string }
 
 var autos group
 
 func (group) name() string { return vocabulary.Tree }
 
-func (group) find(a *engine.App, name string) (*engine.Hook, error) { return a.Runnable(name) }
+func (g group) shows(section string) bool { return g.section == "" || section == g.section }
 
-func (group) all(a *engine.App) ([]*engine.Hook, []engine.Broken, error) { return a.Runnables() }
+func (g group) find(a *engine.App, name string) (*engine.Hook, error) {
+	x, err := a.Runnable(name)
+	if err == nil && !g.shows(x.Store().Name()) {
+		return nil, fmt.Errorf("%s isn't in %s: it's in %s (`%s %s …`)", name, g.section, x.Store().Name(), product.Command, x.Store().Name())
+	}
+	return x, err
+}
+
+func (g group) all(a *engine.App) ([]*engine.Hook, []engine.Broken, error) {
+	all, broken, err := a.Runnables()
+	return slices.DeleteFunc(all, func(x *engine.Hook) bool { return !g.shows(x.Store().Name()) }), broken, err
+}
 
 var formerTrees = []string{vocabulary.ClockNouns, vocabulary.EventNouns}
 
