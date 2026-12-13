@@ -8,7 +8,7 @@ import (
 	"time"
 
 	"github.com/BorysSerbyn/autonomator/core/internal/edge/store"
-	_ "github.com/BorysSerbyn/autonomator/core/internal/edge/wire"
+	"github.com/BorysSerbyn/autonomator/core/internal/edge/wire"
 	"github.com/BorysSerbyn/autonomator/core/internal/engine"
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/clock"
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/dispatch"
@@ -30,6 +30,8 @@ import (
 var Secrets = secrets.NewMemory()
 
 var AssetName, RecordCheck = update.AssetName, update.RecordCheck
+
+func init() { wire.Connect() }
 
 func Load(t *testing.T, cfg string, plugins ...pluginapi.Plugin) *engine.App {
 	t.Helper()

@@ -5,7 +5,7 @@ import (
 	"github.com/BorysSerbyn/autonomator/core/internal/engine"
 )
 
-func init() { engine.UseHookFiles(HookFiles()) }
+func Connect() { engine.UseHookFiles(HookFiles()) }
 
 func HookFiles() engine.HookFiles {
 	return engine.HookFiles{Parse: store.Parse, Partials: store.Partials, ProgramFile: store.ProgramFile, ProgramFileIn: store.ProgramFileIn,
