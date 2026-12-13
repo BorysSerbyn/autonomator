@@ -113,23 +113,6 @@ func notificationSources(a *App, _ secrets.Store) error {
 	return errors.Join(errs...)
 }
 
-func untrustedKeys(a *App, _ secrets.Store) error {
-	return editJSON(a.Layout.Trust(), []string{`"consents"`, `"permissions"`, `"holds"`}, func(v any) bool {
-		changed := false
-		for _, rec := range items(field(v, "installations")) {
-			if m, ok := rec.(map[string]any); ok {
-				for _, gone := range []string{"consents", "permissions", "holds"} {
-					if _, has := m[gone]; has {
-						delete(m, gone)
-						changed = true
-					}
-				}
-			}
-		}
-		return changed
-	})
-}
-
 func unmetByName(a *App, _ secrets.Store) error {
 	return editJSON(a.Layout.Unmet(), []string{"engine."}, func(v any) bool {
 		m, ok := v.(map[string]any)

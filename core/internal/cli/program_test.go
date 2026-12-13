@@ -30,11 +30,11 @@ func TestProgramCommands(t *testing.T) {
 	for want, args := range map[string][]string{
 		"file's path":    {"routines", "add", "backup", "--from", "-"},
 		"already exists": {"routines", "add", "standup", "--from", desc},
-		"routines add":   {"routines", "create", "backup", "--from", desc},
 	} {
 		cliFails(t, cfg, want, args...)
 	}
-	if added := cliJSON[Change](t, cfg, "routines", "add", "backup", "--from", desc); *added.Enabled {
+	cliFails(t, cfg, "a hook runs on a stream's events", "hooks", "add", "backup", "--from", desc)
+	if added := cliJSON[Change](t, cfg, "routines", "create", "backup", "--from", desc); *added.Enabled {
 		t.Fatalf("%+v", added)
 	}
 	if list := cliJSON[[]engine.HookView](t, cfg, "routines", "list"); len(list) != 2 || list[0].Called != "program" || list[1].Called != "prompt" {

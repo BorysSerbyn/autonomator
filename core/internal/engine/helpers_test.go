@@ -144,7 +144,7 @@ func storeAdd(a *App, name, path string, replace bool) (hooks.Hook, error) {
 	if err != nil {
 		return hooks.Hook{}, err
 	}
-	return StoreFor(h).Files(a.Layout).Add(name, path, replace)
+	return storeFor(h).Files(a.Layout).Add(name, path, replace)
 }
 
 func promptPath(l Layout, name, src string) string {

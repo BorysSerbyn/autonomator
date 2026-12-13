@@ -16,7 +16,6 @@ var (
 )
 
 func (g group) name() string { return g.store.Name() }
-func (g group) noun() string { return g.store.Noun() }
 func (g group) hook() bool   { return g.store == engine.Store(engine.Hooks) }
 
 func (g group) find(a *engine.App, name string) (*engine.Hook, error) {

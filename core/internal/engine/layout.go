@@ -47,7 +47,7 @@ func (l Layout) Plugins() string { return l.in("plugins") }
 
 func (l Layout) PluginData(plugin string) string { return l.in("plugin-data", plugin) }
 
-func (l Layout) SessionFolder(routine string) string { return l.in("session-folders", routine) }
+func (l Layout) SessionFolder(hook string) string { return l.in("session-folders", hook) }
 
 func (l Layout) SchedulerState() string { return l.in("scheduler-state.json") }
 
@@ -79,13 +79,9 @@ func (l Layout) UpdateProgress() string { return l.in("update-progress.json") }
 
 func (l Layout) StopRequests() string { return l.in("stop") }
 
-func (l Layout) StopRequest(routine string) string { return filepath.Join(l.StopRequests(), routine) }
+func (l Layout) StopRequest(hook string) string { return filepath.Join(l.StopRequests(), hook) }
 
 func (l Layout) Locks() string { return l.in("locks") }
-
-func (l Layout) HookLock(routine string) string {
-	return filepath.Join(l.Locks(), "routine-"+routine+".lock")
-}
 
 func (l Layout) Dismissed(name string) string { return filepath.Join(l.in("dismissed"), name+".json") }
 

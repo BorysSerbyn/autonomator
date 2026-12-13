@@ -20,7 +20,7 @@ import (
 type trigger interface {
 	called(action string) string
 	try(a *App, name string) string
-	actions(as *Actions, name string, real, dry bool)
+	actions(as *Actions, name string, run, dry bool)
 	config(vals settings.Values, key func(string) string) (occurrence.Trigger, error)
 	approval() *trust.Trigger
 	problems(a *App) (stopping, failing []problem.Problem)
@@ -51,8 +51,8 @@ func (onSchedule) try(_ *App, name string) string {
 	return "Try it: " + product.Command + " run " + name + " --dry-run"
 }
 
-func (onSchedule) actions(as *Actions, name string, real, dry bool) {
-	if real {
+func (onSchedule) actions(as *Actions, name string, run, dry bool) {
+	if run {
 		as.add("run", "start", name)
 	}
 	if dry {
@@ -162,8 +162,8 @@ func (t *onEvents) try(a *App, name string) string {
 	return "It runs when " + a.LabeledOn(t.on).String() + ". Try it with a sample event: " + product.Command + " run " + name + " --event <file> --dry-run"
 }
 
-func (t *onEvents) actions(as *Actions, name string, real, dry bool) {
-	if real {
+func (t *onEvents) actions(as *Actions, name string, run, dry bool) {
+	if run {
 		as.add("fire", "hooks", "fire", name)
 	}
 	if dry {

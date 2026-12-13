@@ -21,7 +21,7 @@ func TestHeartbeat(t *testing.T) {
 	if s := load(t, path); !s.ValidUntil.Equal(t0.Add(time.Minute)) || s.Health != HealthOK {
 		t.Fatalf("first beat: %+v", s)
 	}
-	_ = Record(path, "standup", Run{StartedAt: t0, Outcome: OutcomeSuccess}, t0.Add(30*time.Second))
+	_ = Record(path, "standup", "routines", Run{StartedAt: t0, Outcome: OutcomeSuccess}, t0.Add(30*time.Second))
 	if s := load(t, path); !s.ValidUntil.Equal(t0.Add(time.Minute)) {
 		t.Fatalf("a run extended validity: %v", s.ValidUntil)
 	}
@@ -42,8 +42,8 @@ func load(t *testing.T, path string) *Status {
 
 func TestQueuedAndStopped(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "run-status.json")
-	_ = Record(path, "a", Run{StartedAt: t0, Outcome: OutcomeStopped}, t0)
-	_ = Record(path, "b", Run{StartedAt: t0, QueuedAt: &t0, Outcome: OutcomeQueued}, t0)
+	_ = Record(path, "a", "routines", Run{StartedAt: t0, Outcome: OutcomeStopped}, t0)
+	_ = Record(path, "b", "routines", Run{StartedAt: t0, QueuedAt: &t0, Outcome: OutcomeQueued}, t0)
 	if s := load(t, path); s.Health != HealthOK || s.Busy {
 		t.Fatalf("a stopped run and a queued one are healthy and not busy: %+v", s)
 	}
@@ -89,7 +89,7 @@ func TestRed(t *testing.T) {
 
 func TestALongRunIsStuckOnlyPastItsOwnDeadline(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "run-status.json")
-	_ = Record(path, "sweep", Run{StartedAt: t0, Outcome: OutcomeRunning, Deadline: at(MaxRunDuration + time.Hour)}, t0)
+	_ = Record(path, "sweep", "routines", Run{StartedAt: t0, Outcome: OutcomeRunning, Deadline: at(MaxRunDuration + time.Hour)}, t0)
 	_ = Heartbeat(path, t0.Add(MaxRunDuration+time.Minute), time.Minute)
 	if s := load(t, path); s.Health != HealthOK || !s.Busy {
 		t.Fatalf("within its own timeout: %+v", s)
@@ -241,7 +241,7 @@ func TestSchedulerProblemAndRunningRuns(t *testing.T) {
 	if load(t, path).Busy {
 		t.Fatal("busy with nothing running")
 	}
-	_ = Record(path, "standup", Run{StartedAt: t0, Outcome: OutcomeRunning}, t0)
+	_ = Record(path, "standup", "routines", Run{StartedAt: t0, Outcome: OutcomeRunning}, t0)
 	if s := load(t, path); s.Health != HealthOK || !s.Busy || !s.Entries[0].Running {
 		t.Fatalf("a fresh run is healthy and busy: %+v", s)
 	}

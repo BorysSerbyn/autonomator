@@ -31,7 +31,7 @@ func Load(path string) (*Status, error) {
 	return &s, nil
 }
 
-func Record(path, name string, run Run, now time.Time) error {
+func Record(path, name, section string, run Run, now time.Time) error {
 	return update(path, now, func(s *Status) {
 		for i := range s.Entries {
 			if s.Entries[i].Name == name {
@@ -39,7 +39,7 @@ func Record(path, name string, run Run, now time.Time) error {
 				return
 			}
 		}
-		s.Entries = append(s.Entries, Entry{Name: name, Enabled: true, LastRun: &run})
+		s.Entries = append(s.Entries, Entry{Name: name, Section: section, Enabled: true, LastRun: &run})
 	})
 }
 

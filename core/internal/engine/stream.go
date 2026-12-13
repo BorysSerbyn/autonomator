@@ -93,15 +93,15 @@ func (s *streamStore) Read(t *templates.Template, path, text string) error {
 func StreamInstallation(parsed streams.Stream) Installation { return &stream{parsed: parsed} }
 
 type eventStream interface {
-	replay(l occurrence.Listening, routine string, to time.Time) (iter.Seq[occurrence.Expected], bool)
+	replay(l occurrence.Listening, hook string, to time.Time) (iter.Seq[occurrence.Expected], bool)
 	problems(a *App) (stopping, failing []problem.Problem)
 	paused(a *App) string
 }
 
 type theClock struct{}
 
-func (theClock) replay(l occurrence.Listening, routine string, to time.Time) (iter.Seq[occurrence.Expected], bool) {
-	return l.Replay(routine, to), true
+func (theClock) replay(l occurrence.Listening, hook string, to time.Time) (iter.Seq[occurrence.Expected], bool) {
+	return l.Replay(hook, to), true
 }
 
 func (theClock) problems(*App) (stopping, failing []problem.Problem) { return nil, nil }
@@ -280,7 +280,7 @@ func (a *App) AddStream(name, from string, replace bool) (streams.Stream, error)
 }
 
 func (a *App) streamEvents(parsed streams.Stream) []StreamEvent {
-	set, _ := Hooks.Files(a.Layout).Load()
+	set, _ := hookWords.files(a.Layout).Load()
 	out := make([]StreamEvent, 0, len(parsed.Events))
 	for _, e := range parsed.Events {
 		ev := StreamEvent{Type: e.Type, Label: e.Label, Hooks: []string{}}
@@ -386,5 +386,20 @@ func (v *StreamView) stand() {
 		v.State, v.Health, v.Summary = "failing", runstatus.HealthError, "Failing: "+v.Error
 	default:
 		v.State, v.Health, v.Summary = "ok", runstatus.HealthOK, v.ModeText
+	}
+}
+
+func streamWords(v *StreamView) {
+	v.FileTitle, v.HooksTitle, v.TrustNote = streamFileTitle, streamHooksTitle, streamTrustNote
+	names := make([]string, 0, len(v.Dependents))
+	for _, d := range v.Dependents {
+		names = append(names, d.Name)
+	}
+	v.ListText, v.HooksText = streamListeners(names)
+	for i, e := range v.Events {
+		v.Events[i].HooksText = eventListeners(e.Hooks)
+	}
+	for i, ac := range v.Actions {
+		v.Actions[i].Help = streamHelps[ac.Name]
 	}
 }

@@ -232,7 +232,7 @@ func (a *App) plan(checked gapChecks, now time.Time) (*pass, error) {
 		return nil, err
 	}
 	for _, b := range broken {
-		p.setups[b.Name] = runstatus.Setup{Entry: runstatus.Entry{Enabled: true, Problems: []runstatus.Problem{{Text: b.Err.Error()}}}}
+		p.setups[b.Name] = runstatus.Setup{Entry: runstatus.Entry{Name: b.Name, Section: storeNamed(a.Layout, b.Name).section, Enabled: true, Problems: []runstatus.Problem{{Text: b.Err.Error()}}}}
 	}
 	for _, x := range all {
 		rd := a.Assess(x)

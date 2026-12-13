@@ -76,7 +76,7 @@ func TestAnInstallFromAnEarlierVersionKeepsWorking(t *testing.T) {
 	if len(listed) != 1 || listed[0].Mode != "live" || listed[0].Enabled || !listed[0].Trusted || listed[0].LastEventAt == nil || !listed[0].Program.Secrets[0].Stored {
 		t.Fatalf("the stream from before: %+v", listed)
 	}
-	if hook := cliJSON[engine.HookView](t, cfg, "routines", "show", "open"); hook.On.Stream != "cal" || !hook.Trusted || !rowsCalled(hook.Dependencies, "stream")[0].Stream.Trusted {
+	if hook := cliJSON[engine.HookView](t, cfg, "hooks", "show", "open"); hook.On.Stream != "cal" || !hook.Trusted || !rowsCalled(hook.Dependencies, "stream")[0].Stream.Trusted {
 		t.Fatalf("the hook from before: %+v", hook)
 	}
 	if click := cliJSON[engine.ClickOutput](t, cfg, "notifications", "open", "n1"); click.Action != "show-stream" || click.Stream != "cal" {
@@ -115,7 +115,7 @@ func TestAnInstallFromAnEarlierVersionKeepsWorking(t *testing.T) {
 	if got := cliJSON[history.Entry](t, cfg, "runs", "show", "open/2026-12-01T090000"); got.Origin != "event" {
 		t.Errorf("a run's origin from before: %+v", got)
 	}
-	for path, former := range map[string]string{run: `"trigger"`, status: `"trigger"`, filepath.Join(data, "trust.json"): `"routines"`, installs: `"kind"`} {
+	for path, former := range map[string]string{run: `"trigger"`, status: `"trigger"`, filepath.Join(data, "trust.json"): `"installations"`, installs: `"kind"`} {
 		if b, _ := os.ReadFile(path); strings.Contains(string(b), former) {
 			t.Errorf("%s still has %s:\n%s", path, former, b)
 		}

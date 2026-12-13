@@ -36,7 +36,7 @@ func (o origin) actions(name string, actions engine.Actions) engine.Actions {
 	var kept engine.Actions
 	for _, a := range actions {
 		at := slices.Index(a.Command, name)
-		if o.State != runstatus.RemoteConnected || at < 0 || !slices.Contains(o.served, strings.Join(a.Command[:at], " ")) {
+		if o.State != runstatus.RemoteConnected || at < 0 || !slices.Contains(o.served, strings.Join(a.Command[:at], " ")) || a.Review || a.Name == "review" || a.Name == "turn-on" {
 			continue
 		}
 		a.Command = slices.Clone(a.Command)

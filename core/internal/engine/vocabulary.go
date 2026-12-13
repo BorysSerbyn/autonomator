@@ -1,24 +1,27 @@
 package engine
 
 import (
-	"cmp"
-	"context"
 	"fmt"
 	"path/filepath"
 	"strings"
 
 	"github.com/BorysSerbyn/autonomator/core/internal/hooks"
 	"github.com/BorysSerbyn/autonomator/core/internal/product"
-	"github.com/BorysSerbyn/autonomator/core/internal/programs"
-	"github.com/BorysSerbyn/autonomator/core/internal/prompts"
-	"github.com/BorysSerbyn/autonomator/core/internal/templates"
 )
 
+type storeWords struct {
+	storeName, storeNoun, folder, section string
+	programFile, dataDir, secret          string
+	descFiles                             []string
+	onEvents                              bool
+	problemsTitle                         string
+}
+
 var (
-	Routines = &hookStore{place: place{name: "routines", noun: "routine", descFiles: []string{RoutineFile, ProgramFile}, dir: Layout.Routines},
-		programFile: RoutineFile, dataDir: "program-data", secret: "program", section: "routines", problemsTitle: "Can't schedule"}
-	Hooks = &hookStore{place: place{name: "hooks", noun: "hook", descFiles: []string{HookFile, HookPrompt}, dir: Layout.Hooks},
-		programFile: HookFile, onEvents: true, dataDir: "hook-data", secret: "hook", section: "hooks", problemsTitle: "Can't run"}
+	routineWords = storeWords{storeName: "routines", storeNoun: "routine", folder: "routines", section: "routines", programFile: RoutineFile,
+		dataDir: "program-data", secret: "program", descFiles: []string{RoutineFile, ProgramFile}, problemsTitle: "Can't schedule"}
+	hookWords = storeWords{storeName: "hooks", storeNoun: "hook", folder: "hooks", section: "hooks", programFile: HookFile,
+		dataDir: "hook-data", secret: "hook", descFiles: []string{HookFile, HookPrompt}, onEvents: true, problemsTitle: "Can't run"}
 )
 
 const (
@@ -28,180 +31,82 @@ const (
 	HookPrompt  = "hook.prompt"
 )
 
-func (l Layout) Routines() string { return l.in("routines") }
+func (l Layout) Routines() string { return l.in(routineWords.folder) }
 
-func (l Layout) Hooks() string { return l.in("hooks") }
+func (l Layout) Hooks() string { return l.in(hookWords.folder) }
 
-type hookStore struct {
-	place
-	programFile   string
-	onEvents      bool
-	dataDir       string
-	secret        string
-	section       string
-	problemsTitle string
+func (l Layout) HookLock(hook string) string {
+	return filepath.Join(l.Locks(), "routine-"+hook+".lock")
 }
 
-func (s *hookStore) Files(l Layout) hooks.Store {
-	return hooks.Store{Dir: s.dir(l), Noun: s.noun, ProgramFile: s.programFile, OnEvents: s.onEvents}
+type hookWording struct {
+	program     bool
+	description string
+	schedule    string
+	on          string
+	batch       bool
 }
 
-func (s *hookStore) Exists(l Layout, name string) bool { return s.Files(l).Exists(name) }
+type hookSaid struct {
+	accessTitle, fileTitle, turnOnNote, about, fireNote, batchText string
+}
 
-func (s *hookStore) hash(l Layout, name string) (string, error) {
-	if path := s.Files(l).Path(name); filepath.Ext(path) == prompts.Ext {
-		return templates.FileHash(path)
+func (w storeWords) said(h hookWording) hookSaid {
+	out := hookSaid{accessTitle: "What it can reach", fileTitle: "Routine file",
+		turnOnNote: "Trusting it lets it run for real with what's listed above. Dry runs never need it."}
+	if h.program {
+		out.accessTitle, out.fileTitle = "What it runs", "Program file"
+		out.turnOnNote = "Trusting it lets this executable run, dry runs included."
 	}
-	return dirHash(filepath.Join(s.Files(l).Programs(), name))
-}
-
-func (s *hookStore) load(l Layout) ([]Installation, []Broken, error) {
-	partials, err := hooks.Partials(l.Routines())
-	if err != nil {
-		return nil, nil, err
-	}
-	set, err := s.Files(l).Load()
-	return folderLoad(set, err, func(r hooks.Hook) Installation { return hookOf(r, s, partials) })
-}
-
-func (s *hookStore) add(a *App, name, from string, _ bool) (string, error) {
-	r, _, err := a.AddHook(context.Background(), name, from, false)
-	return r.Path, err
-}
-
-func (s *hookStore) remove(l Layout, name string) (string, error) { return s.Files(l).Delete(name) }
-
-func (s *hookStore) data(l Layout, name string) string { return l.in(s.dataDir, name) }
-
-func (s *hookStore) secretPrefix() string { return s.secret }
-
-func (s *hookStore) forget(a *App, name string) error { return a.Memories().Forget(name) }
-
-func (s *hookStore) deleted(l Layout, name, path string) string {
-	return fmt.Sprintf("Deleted the %s %s (%s) and its settings (its data folder %s is kept).", s.noun, name, path, s.data(l, name))
-}
-
-func (s *hookStore) installed(id, name, path string) string {
-	return fmt.Sprintf("Installed %s as the %s %q (%s), paused and not trusted.\n"+
-		"Turn it on (trust it, and what it depends on): "+product.Command+" %s trust %s --resume", id, s.noun, name, path, s.name, name)
-}
-
-func (s *hookStore) installFix(name string) string {
-	return product.Command + " " + s.name + " add " + name + " --from <folder>/" + s.programFile
-}
-
-func (s *hookStore) Read(t *templates.Template, path, text string) error {
-	r, err := hooks.Parse(t.Name, path, text)
-	if err != nil {
-		return err
-	}
-	if err := hooks.RequireOutcome(r); err != nil {
-		return err
-	}
-	if err := s.Files(Layout{}).Fits(r); err != nil {
-		return err
-	}
-	t.Describe(r.Description)
-	t.Model = r.Prompt != nil
-	if r.On != nil {
-		t.On = r.On.Type
-		t.Brings(Streams.Noun(), r.On.Stream)
-	}
-	if r.Program != nil {
-		t.Executables = []string{programs.ExecutableBeside(path, text)}
-		t.Brings(Apps.Noun(), templates.AppNames(*r.Program)...)
-	}
-	return nil
-}
-
-func (s *hookStore) missing(a *App, name string, have []string) error {
-	for _, other := range stores {
-		if other != Store(s) && other.Exists(a.Layout, name) {
-			return fmt.Errorf("%s is a %s, not a %s (`%s %s show %s`)", name, other.Noun(), s.noun, product.Command, other.Name(), name)
+	if !w.onEvents {
+		out.about = h.description
+		if h.schedule != "" {
+			out.about = strings.TrimSpace(out.about + " Runs: " + h.schedule + ".")
 		}
+		return out
 	}
-	if len(have) == 0 {
-		return fmt.Errorf("no %s %q: there are no %s installed", s.noun, name, s.name)
+	out.about = strings.TrimSpace(h.description + " It runs when " + h.on + ".")
+	out.fireNote = "A dry run intercepts its writes, and needs no trust."
+	if h.program {
+		out.fireNote = "A program hook needs trusting even for a dry run."
+		return out
 	}
-	return fmt.Errorf("no %s %q (have: %s)", s.noun, name, strings.Join(have, ", "))
+	out.fileTitle, out.batchText = "Prompt file", "One run per event."
+	if h.batch {
+		out.batchText = "One run gets every event that waited for it."
+	}
+	return out
 }
 
-func StoreFor(h hooks.Hook) *hookStore {
-	if h.On != nil {
-		return Hooks
+func (w storeWords) listText(schedule, when string) string {
+	if w.onEvents {
+		return when
 	}
-	return Routines
+	if schedule == "" {
+		return "No schedule"
+	}
+	return schedule
 }
 
-func storeNamed(l Layout, name string) *hookStore {
-	if Hooks.Exists(l, name) {
-		return Hooks
-	}
-	return Routines
-}
+const noNextRun = "None"
 
-func (x *Hook) worded(v *HookView) {
-	v.ProblemsTitle = x.store.problemsTitle
-	wordRows(v.Dependencies, x.Name())
-	program := x.Program() != nil
-	v.AccessTitle, v.FileTitle = "What it can reach", "Routine file"
-	trustNote := "Trusting it lets it run for real with what's listed above. Dry runs never need it."
-	if program {
-		v.AccessTitle, trustNote = "What it runs", "Trusting it lets this executable run, dry runs included."
-	}
-	for i, ac := range v.Actions {
-		if ac.Name == "turn-on" && ac.Review {
-			v.Actions[i].Confirm = &Confirm{Title: "Trust and Turn On", Text: trustNote}
-		}
-	}
-	if program {
-		v.FileTitle = "Program file"
-	}
+const trustAndTurnOn = "Trust and Turn On"
+
+func (w storeWords) help(action string, trusted bool) string {
 	switch {
-	case x.store.onEvents:
-		v.ListText = v.When
-		v.About = strings.TrimSpace(v.Description + " It runs when " + v.On.String() + ".")
-		v.FireNote = "A dry run intercepts its writes, and needs no trust."
-		if program {
-			v.FireNote = "A program hook needs trusting even for a dry run."
-		} else {
-			v.FileTitle = "Prompt file"
-			v.BatchText = "One run per event."
-			if v.Batch {
-				v.BatchText = "One run gets every event that waited for it."
-			}
-		}
-	default:
-		v.ListText = cmp.Or(v.ScheduleText, "No schedule")
-		v.NextRunText = "None"
-		if v.NextRunAt != nil {
-			v.NextRunText = v.NextRunAt.Local().Format("Mon Jan 2 15:04")
-		}
-		v.About = v.Description
-		if v.ScheduleText != "" {
-			v.About = strings.TrimSpace(v.About + " Runs: " + v.ScheduleText + ".")
-		}
-	}
-	for i, ac := range v.Actions {
-		v.Actions[i].Help = x.store.help(ac.Name, v.Trusted)
-	}
-}
-
-func (s *hookStore) help(action string, trusted bool) string {
-	switch {
-	case action == "turn-on" && s.onEvents && trusted:
+	case action == "turn-on" && w.onEvents && trusted:
 		return "Turn it on again: it runs on its events"
-	case action == "turn-on" && s.onEvents:
+	case action == "turn-on" && w.onEvents:
 		return "Review what it does and what tells it, then turn it on"
 	case action == "turn-on" && trusted:
 		return "Run it on its schedule again"
 	case action == "turn-on":
 		return "Review what it can reach, then turn it on"
-	case action == "pause" && s.onEvents:
+	case action == "pause" && w.onEvents:
 		return "Turn it off: it no longer runs on its events"
 	case action == "pause":
 		return "Stop running it on its schedule"
-	case action == "resume" && s.onEvents:
+	case action == "resume" && w.onEvents:
 		return "Turn it on again: it runs on its events"
 	case action == "resume":
 		return "Run it on its schedule again"
@@ -209,34 +114,43 @@ func (s *hookStore) help(action string, trusted bool) string {
 	return ""
 }
 
-func streamWords(v *StreamView) {
-	v.FileTitle, v.HooksTitle = "Stream file", "Hooks listening"
-	v.TrustNote = "Turning on a hook that listens to it trusts it too; Turn On trusts it alone."
-	var names []string
-	for _, d := range v.Dependents {
-		names = append(names, d.Name)
-	}
+var streamHelps = map[string]string{
+	"turn-on": "Trust it: turning on a hook that listens to it trusts it too; this trusts it alone",
+	"pause":   "Stop it: the hooks listening hear nothing until it's resumed",
+	"resume":  "Run it again",
+}
+
+const (
+	streamFileTitle  = "Stream file"
+	streamHooksTitle = "Hooks listening"
+	streamTrustNote  = "Turning on a hook that listens to it trusts it too; Turn On trusts it alone."
+)
+
+func streamListeners(names []string) (listText, hooksText string) {
 	switch len(names) {
 	case 0:
-		v.ListText, v.HooksText = "No hook listens", "No hook listens to it, so it doesn't run."
+		return "No hook listens", "No hook listens to it, so it doesn't run."
 	case 1:
-		v.ListText, v.HooksText = "Heard by "+names[0], "1 hook"
-	default:
-		v.ListText, v.HooksText = "Heard by "+strings.Join(names, ", "), fmt.Sprintf("%d hooks", len(names))
+		return "Heard by " + names[0], "1 hook"
 	}
-	for i, e := range v.Events {
-		v.Events[i].HooksText = "No hook acts on it"
-		if len(e.Hooks) > 0 {
-			v.Events[i].HooksText = "Heard by " + strings.Join(e.Hooks, ", ")
-		}
+	return "Heard by " + strings.Join(names, ", "), fmt.Sprintf("%d hooks", len(names))
+}
+
+func eventListeners(names []string) string {
+	if len(names) == 0 {
+		return "No hook acts on it"
 	}
-	for i, ac := range v.Actions {
-		v.Actions[i].Help = map[string]string{
-			"turn-on": "Trust it: turning on a hook that listens to it trusts it too; this trusts it alone",
-			"pause":   "Stop it: the hooks listening hear nothing until it's resumed",
-			"resume":  "Run it again",
-		}[ac.Name]
+	return "Heard by " + strings.Join(names, ", ")
+}
+
+func trustedTooText(called, name, of string) string {
+	switch called {
+	case "stream":
+		return "Its stream, " + name + ", is trusted with it: it's what tells " + of + " something happened."
+	case "app":
+		return "Its app, " + name + ", is trusted with it: its scripts check whether it's running, start it and stop it."
 	}
+	return "Its " + called + ", " + name + ", is trusted with it."
 }
 
 type Section struct {
@@ -258,33 +172,13 @@ func Sections() []Section {
 		return s
 	}
 	return []Section{
-		stale(Section{Name: Routines.section, Noun: Routines.noun, Title: "Routines", Empty: "No routines installed.",
+		stale(Section{Name: routineWords.section, Noun: routineWords.storeNoun, Title: "Routines", Empty: "No routines installed.",
 			TurnOnHelp: "Turn it on: it has nothing new to trust", ReviewHelp: "Review it, then turn it on"}),
-		stale(Section{Name: Hooks.section, Noun: Hooks.noun, Title: "Hooks", Subtitle: "Prompts and programs run when something happens, instead of on a schedule.",
+		stale(Section{Name: hookWords.section, Noun: hookWords.storeNoun, Title: "Hooks", Subtitle: "Prompts and programs run when something happens, instead of on a schedule.",
 			Empty: "No hooks.", Footer: "Add a hook or a stream from a terminal: `" + product.Command + " guide hooks` says how.",
 			TurnOnHelp: "Turn it on: it has nothing new to trust", ReviewHelp: "Review it, then turn it on"}),
-		stale(Section{Name: Streams.Name(), Noun: Streams.Noun(), Title: "Streams", Empty: "No streams."}),
+		stale(Section{Name: "streams", Noun: "stream", Title: "Streams", Empty: "No streams."}),
 	}
-}
-
-var singleSetupGroups = map[string]bool{StepTemplates: true, StepBackend: true, StepUsage: true, StepMCP: true}
-
-func wordRows(rows []DependencyRow, of string) {
-	for i := range rows {
-		rows[i].TrustedTooText = trustedTooText(rows[i], of)
-	}
-}
-
-func trustedTooText(r DependencyRow, of string) string {
-	switch {
-	case !r.TrustedToo:
-		return ""
-	case r.Stream != nil:
-		return "Its stream, " + r.Name + ", is trusted with it: it's what tells " + of + " something happened."
-	case r.App != nil:
-		return "Its app, " + r.Name + ", is trusted with it: its scripts check whether it's running, start it and stop it."
-	}
-	return "Its " + r.Called + ", " + r.Name + ", is trusted with it."
 }
 
 var actionLabels = map[string]string{
@@ -296,11 +190,26 @@ var actionLabels = map[string]string{
 
 const reviewedTurnOnLabel = "Turn On…"
 
+const (
+	StepTemplates  = "templates"
+	StepBackend    = "backend"
+	StepFix        = "routine"
+	StepSignIn     = "sign-in"
+	StepTurnOn     = "turn-on"
+	StepUsage      = "usage"
+	StepMCP        = "mcp"
+	StepApp        = "app"
+	StepPermission = "permission"
+	StepData       = "data"
+)
+
 var setupGroups = map[string]string{
 	StepTemplates: "Templates", StepBackend: "Model backend", StepUsage: "Plan usage", StepMCP: "Claude Code",
 	StepFix: "Routines to fix", StepSignIn: "Sign-ins", StepTurnOn: "Turn on routines", StepApp: "Apps to keep running",
 	StepPermission: "Permissions", StepData: "Data",
 }
+
+var singleSetupGroups = map[string]bool{StepTemplates: true, StepBackend: true, StepUsage: true, StepMCP: true}
 
 func setupProgress(step string, done, of int) string {
 	switch step {
@@ -323,4 +232,8 @@ func setupProgress(step string, done, of int) string {
 		return fmt.Sprintf("%d of %d allowed", done, of)
 	}
 	return fmt.Sprintf("%d of %d done", done, of)
+}
+
+func (w storeWords) files(l Layout) hooks.Store {
+	return hooks.Store{Dir: l.in(w.folder), Noun: w.storeNoun, ProgramFile: w.programFile, OnEvents: w.onEvents}
 }

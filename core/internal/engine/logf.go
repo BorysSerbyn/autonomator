@@ -11,10 +11,10 @@ func logf(format string, args ...any) {
 	fmt.Fprintf(os.Stderr, "%s %s\n", time.Now().Format("2006-01-02 15:04:05"), fmt.Sprintf(format, args...))
 }
 
-type logWriter struct{ routine string }
+type logWriter struct{ hook string }
 
 func (w logWriter) Write(p []byte) (int, error) {
-	logf("%s: %s", w.routine, string(trimNL(p)))
+	logf("%s: %s", w.hook, string(trimNL(p)))
 	return len(p), nil
 }
 

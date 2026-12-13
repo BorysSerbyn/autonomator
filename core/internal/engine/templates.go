@@ -19,10 +19,16 @@ import (
 	"github.com/BorysSerbyn/autonomator/core/internal/templates"
 )
 
-func folderForms() []templates.Form { return []templates.Form{Routines, Hooks, Streams, Apps} }
+func folderForms() []templates.Form {
+	forms := make([]templates.Form, len(stores))
+	for i, s := range stores {
+		forms[i] = s
+	}
+	return forms
+}
 
 func listTemplates(dir string) ([]templates.Template, error) {
-	list, _, err := templates.List(dir, Routines, folderForms()...)
+	list, _, err := templates.List(dir, promptStore, folderForms()...)
 	return list, err
 }
 
@@ -31,7 +37,7 @@ func TemplateProblems() []error {
 	if err != nil {
 		return nil
 	}
-	_, skipped, _ := templates.List(dir, Routines, folderForms()...)
+	_, skipped, _ := templates.List(dir, promptStore, folderForms()...)
 	return skipped
 }
 
@@ -133,7 +139,7 @@ func (a *App) PlanTemplate(id, as string) (TemplatePlan, error) {
 	if err != nil {
 		return TemplatePlan{}, err
 	}
-	t, err := templates.Find(dir, id, Routines, folderForms()...)
+	t, err := templates.Find(dir, id, promptStore, folderForms()...)
 	if err != nil {
 		return TemplatePlan{}, err
 	}
@@ -213,7 +219,7 @@ func (a *App) InstallTemplate(ctx context.Context, plan TemplatePlan, values map
 		if err := a.RecordInstall(name, t, nil); err != nil {
 			warning = fmt.Sprintf("recording %s's install (so template updates can be offered): %v", name, err)
 		}
-		return []Added{{Kind: t.Kind, Name: name, Path: path, Text: Routines.installed(t.ID, name, path)}}, warning, nil
+		return []Added{{Kind: t.Kind, Name: name, Path: path, Text: promptStore.installed(t.ID, name, path)}}, warning, nil
 	}
 	for _, with := range plan.With {
 		one, err := a.installFolder(ctx, with, with.Name, values, log)
@@ -261,20 +267,20 @@ func (a *App) installPrompt(t templates.Template, name string, values map[string
 	if err != nil {
 		return "", fmt.Errorf("template %s: %w", t.ID, err)
 	}
-	defs := parsed.Settings(Routines.Key(name, ""))
-	r, err := add(a, Routines, name, defs, false, func() (hooks.Hook, error) {
+	defs := parsed.Settings(promptStore.Key(name, ""))
+	r, err := add(a, promptStore, name, defs, false, func() (hooks.Hook, error) {
 		st := settings.Store{Path: a.Layout.Config(), Extra: defs}
 		for _, p := range t.Params {
 			if v, ok := values[p.Name]; ok {
-				if _, err := st.Set(Routines.Key(name, "params."+p.Name), v); err != nil {
+				if _, err := st.Set(promptStore.Key(name, "params."+p.Name), v); err != nil {
 					return hooks.Hook{}, err
 				}
 			}
 		}
-		return Routines.Files(a.Layout).Write(name, name+prompts.Ext, src, false)
+		return routineWords.files(a.Layout).Write(name, name+prompts.Ext, src, false)
 	})
 	if err != nil {
-		_ = (settings.Store{Path: a.Layout.Config()}).ResetPrefix(Routines.Key(name, ""))
+		_ = (settings.Store{Path: a.Layout.Config()}).ResetPrefix(promptStore.Key(name, ""))
 	}
 	return r.Path, err
 }

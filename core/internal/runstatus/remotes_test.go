@@ -24,7 +24,7 @@ func withLocal(t *testing.T, local Health) string {
 	}
 	switch local {
 	case HealthError:
-		if err := Record(path, "a", Run{StartedAt: t0, Outcome: OutcomeFailed, Reason: "boom"}, t0); err != nil {
+		if err := Record(path, "a", "routines", Run{StartedAt: t0, Outcome: OutcomeFailed, Reason: "boom"}, t0); err != nil {
 			t.Fatal(err)
 		}
 	case HealthAttention:

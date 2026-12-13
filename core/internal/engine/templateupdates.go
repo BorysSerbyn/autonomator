@@ -5,7 +5,6 @@ import (
 	"errors"
 	"fmt"
 	"io"
-	"io/fs"
 	"os"
 	"path/filepath"
 	"slices"
@@ -88,36 +87,6 @@ func (a *App) installedHash(name string) (string, error) {
 		return "", fmt.Errorf("nothing named %q is installed", name)
 	}
 	return s.hash(a.Layout, name)
-}
-
-func dirHash(dir string) (string, error) {
-	var lines []string
-	err := filepath.WalkDir(dir, func(path string, d fs.DirEntry, err error) error {
-		if err != nil {
-			return err
-		}
-		if strings.HasPrefix(d.Name(), ".") && path != dir {
-			if d.IsDir() {
-				return filepath.SkipDir
-			}
-			return nil
-		}
-		if !d.Type().IsRegular() {
-			return nil
-		}
-		h, err := templates.FileHash(path)
-		if err != nil {
-			return err
-		}
-		rel, _ := filepath.Rel(dir, path)
-		lines = append(lines, filepath.ToSlash(rel)+" "+h)
-		return nil
-	})
-	if err != nil {
-		return "", err
-	}
-	sort.Strings(lines)
-	return templates.TextHash(strings.Join(lines, "\n")), nil
 }
 
 func shipped() ([]templates.Template, error) {
@@ -206,15 +175,13 @@ func (a *App) sameAsTemplate(t templates.Template, name, cur string) (bool, erro
 	if err != nil {
 		return false, err
 	}
-	if hs, ok := formStore(t).(*hookStore); ok {
-		if filepath.Ext(desc) == prompts.Ext {
-			staged, err := templates.FileHash(desc)
-			return err == nil && staged == cur, err
-		}
-		if named := filepath.Join(filepath.Dir(desc), hs.programFile); named != desc {
-			if err := os.Rename(desc, named); err != nil {
-				return false, err
-			}
+	if filepath.Ext(desc) == prompts.Ext {
+		staged, err := templates.FileHash(desc)
+		return err == nil && staged == cur, err
+	}
+	if named := filepath.Join(filepath.Dir(desc), t.Form.DescriptionFiles()[0]); named != desc {
+		if err := os.Rename(desc, named); err != nil {
+			return false, err
 		}
 	}
 	staged, err := dirHash(filepath.Dir(desc))
@@ -222,7 +189,7 @@ func (a *App) sameAsTemplate(t templates.Template, name, cur string) (bool, erro
 }
 
 func (a *App) sameButVersion(t templates.Template, name string) bool {
-	mine, err := os.ReadFile(Routines.Files(a.Layout).Path(name))
+	mine, err := os.ReadFile(routineWords.files(a.Layout).Path(name))
 	if err != nil {
 		return false
 	}
@@ -239,12 +206,12 @@ func withoutVersion(src string) string {
 func (a *App) paramsSet(name string, t templates.Template) bool {
 	set := 0
 	for _, p := range t.Params {
-		def := p.Setting(Routines.Key(name, ""))
+		def := p.Setting(promptStore.Key(name, ""))
 		if s, err := (settings.Store{Path: a.Layout.Config(), Extra: []settings.Setting{def}}).Get(def.Key); err == nil && !s.IsDefault {
 			set++
 		}
 	}
-	prefix := Routines.Key(name, "params.")
+	prefix := promptStore.Key(name, "params.")
 	all, err := (settings.Store{Path: a.Layout.Config()}).RawKeys()
 	if err != nil {
 		return false
@@ -338,7 +305,7 @@ func (a *App) blocked(name string, t templates.Template, rec installs.Record, ba
 			continue
 		}
 		if !t.Folder() {
-			def := p.Setting(Routines.Key(name, ""))
+			def := p.Setting(promptStore.Key(name, ""))
 			if s, err := (settings.Store{Path: a.Layout.Config(), Extra: []settings.Setting{def}}).Get(def.Key); err == nil && !s.IsDefault {
 				continue
 			}
@@ -475,7 +442,7 @@ func (a *App) replaceFrom(ctx context.Context, name string, t templates.Template
 	if !t.Folder() {
 		src, err := os.ReadFile(t.Path)
 		if err == nil {
-			_, err = Routines.Files(a.Layout).Write(name, name+prompts.Ext, src, true)
+			_, err = routineWords.files(a.Layout).Write(name, name+prompts.Ext, src, true)
 		}
 		return err
 	}

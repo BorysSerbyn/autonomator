@@ -342,14 +342,6 @@ func (a *App) CheckOn(on hooks.On) error {
 	return fmt.Errorf("on.type %s isn't one of the events the stream %s prints: it declares %s", on.Type, on.Stream, declaredText(found))
 }
 
-func (a *App) AddHook(ctx context.Context, name, from string, replace bool) (r hooks.Hook, warning string, err error) {
-	raw, err := os.ReadFile(from)
-	if err != nil {
-		return r, "", err
-	}
-	return a.writeHook(ctx, name, from, raw, replace)
-}
-
 var ErrFromAFile = errors.New("a program is added from its file's path, in a terminal (`" + product.Command + " routines add <name> --from <path>`)")
 
 func (a *App) CreatePrompt(ctx context.Context, s Store, name, file, source string, replace bool) (r hooks.Hook, warning string, err error) {
@@ -396,7 +388,7 @@ func (a *App) writeHook(ctx context.Context, name, from string, raw []byte, repl
 		if p := a.NoModel(); p != nil {
 			return r, "", p.Err()
 		}
-		if warning, err = a.checkTools(ctx, &promptAction{p: *p, owner: StoreFor(parsed)}); err != nil {
+		if warning, err = a.checkTools(ctx, &promptAction{p: *p, owner: storeFor(parsed)}); err != nil {
 			return r, warning, err
 		}
 	}
@@ -405,7 +397,7 @@ func (a *App) writeHook(ctx context.Context, name, from string, raw []byte, repl
 			return r, warning, err
 		}
 	}
-	s := StoreFor(parsed)
+	s := storeFor(parsed)
 	if replace {
 		if x, err := a.Runnable(name); err == nil && x.store != s {
 			return r, warning, fmt.Errorf("%s is %s, and this is %s: delete it first, then add this", name,

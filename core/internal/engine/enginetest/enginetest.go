@@ -318,5 +318,8 @@ func storeOf(t *testing.T, path string) interface {
 	if err != nil {
 		t.Fatal(err)
 	}
-	return engine.StoreFor(h)
+	if h.On != nil {
+		return engine.Hooks
+	}
+	return engine.Routines
 }

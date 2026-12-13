@@ -85,7 +85,7 @@ func TestServeAnswersMatchContracts(t *testing.T) {
 		t.Fatal(err)
 	}
 	id := history.RunID("timesheet", started)
-	must(t, runstatus.Record(a.Layout.RunStatus(), "timesheet", runstatus.Run{ID: id, StartedAt: started, FinishedAt: &finished, Outcome: runstatus.OutcomeSuccess}, time.Now()))
+	must(t, runstatus.Record(a.Layout.RunStatus(), "timesheet", "routines", runstatus.Run{ID: id, StartedAt: started, FinishedAt: &finished, Outcome: runstatus.OutcomeSuccess}, time.Now()))
 
 	message := contractSchema(t, contractFile(t, "serve-message.schema.json"))
 	request := contractSchema(t, contractFile(t, "serve-request.schema.json"))
@@ -111,7 +111,7 @@ func TestServeAnswersMatchContracts(t *testing.T) {
 		args    map[string]any
 	}{
 		{"status", nil}, {"routines list", nil}, {"routines show", map[string]any{"routine": "timesheet"}},
-		{"routines show", map[string]any{"routine": "open-meet"}},
+		{"hooks list", nil}, {"hooks show", map[string]any{"hook": "open-meet"}},
 		{"streams list", nil}, {"streams show", map[string]any{"stream": "cal"}},
 		{"runs", map[string]any{"routine": "timesheet"}}, {"runs show", map[string]any{"id": id}},
 	} {

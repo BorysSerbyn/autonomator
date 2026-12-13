@@ -71,19 +71,19 @@ func takeTurn(ctx context.Context, a *App, x *Hook, parallel, dryRun bool, waiti
 
 var ErrStopped = errors.New("stopped on request")
 
-func (a *App) RequestStop(routine string, catchUp bool) error {
-	req := a.stopRequest(routine, catchUp)
+func (a *App) RequestStop(hook string, catchUp bool) error {
+	req := a.stopRequest(hook, catchUp)
 	if err := os.MkdirAll(filepath.Dir(req), 0o700); err != nil {
 		return err
 	}
 	return os.WriteFile(req, []byte(time.Now().Format(time.RFC3339)), 0o600)
 }
 
-func (a *App) stopRequest(routine string, catchUp bool) string {
+func (a *App) stopRequest(hook string, catchUp bool) string {
 	if catchUp {
-		return a.Layout.CatchUpStop(routine)
+		return a.Layout.CatchUpStop(hook)
 	}
-	return a.Layout.StopRequest(routine)
+	return a.Layout.StopRequest(hook)
 }
 
 var stopPoll = time.Second

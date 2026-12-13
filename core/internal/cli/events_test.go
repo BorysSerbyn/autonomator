@@ -44,7 +44,7 @@ func TestRoutinesOnEvents(t *testing.T) {
 	if added := cliJSON[Change](t, cfg, "hooks", "add", "open-meet", "--from", program); *added.Enabled {
 		t.Fatalf("%+v", added)
 	}
-	cliSays(t, cfg, "paused and not trusted", "hooks", "add", "brief", "--from", prompt)
+	cliSays(t, cfg, "off and not trusted", "hooks", "add", "brief", "--from", prompt)
 	list := cliJSON[[]engine.HookView](t, cfg, "hooks", "list")
 	if len(list) != 2 || list[1].Called != "program" || list[1].On.Type != "meeting.started" || list[1].Staleness != "2m" || list[1].Enabled || list[1].Trusted || list[1].Section != "hooks" {
 		t.Fatalf("hooks list: %+v", list)

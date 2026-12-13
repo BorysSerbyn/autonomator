@@ -14,7 +14,7 @@ components:
       type: object
     Action:
       additionalProperties: false
-      description: Action is something that can be done to a routine or stream now, with the command that does it.
+      description: Action is something that can be done to a routine, hook or stream now, with the command that does it.
       properties:
         command:
           description: |-
@@ -265,7 +265,7 @@ components:
       type: object
     Change:
       additionalProperties: false
-      description: Change is the output of what adds, changes or deletes a routine, stream or app (`routines create/add/update/delete/pause/resume`, `streams add/update/delete/pause/resume`, `apps add/update/delete`, with --json).
+      description: Change is the output of what adds, changes or deletes a routine, hook, stream or app (`routines|hooks create/add/update/delete/pause/resume`, `streams add/update/delete/pause/resume`, `apps add/update/delete`, with --json).
       properties:
         enabled:
           description: |-
@@ -1409,7 +1409,7 @@ components:
       type: object
     "On":
       additionalProperties: false
-      description: 'On is what a routine on events listens for: a stream''s events, of one type or (no type) every type.'
+      description: 'On is what a hook listens for: a stream''s events, of one type or (no type) every type.'
       properties:
         label:
           description: |-
@@ -2069,7 +2069,7 @@ components:
       type: object
     RunOutput:
       additionalProperties: false
-      description: 'RunOutput is `run --json`: how the run went.'
+      description: 'RunOutput is `run --json` or `hooks fire --json`: how the run went.'
       properties:
         backend:
           type: string
@@ -3276,7 +3276,7 @@ components:
       type: object
     StartOutput:
       additionalProperties: false
-      description: 'StartOutput is a run started in the background: `run --detach --json` gives it as RunOutput.started.'
+      description: 'StartOutput is a run started in the background: `start --json` gives it, and `hooks fire --detach --json` as RunOutput.started.'
       properties:
         dryRun:
           type: boolean
@@ -3346,7 +3346,7 @@ components:
       type: object
     StreamView:
       additionalProperties: false
-      description: 'StreamView is a stream: what it runs, its trust, the routines listening, and how it last went.'
+      description: 'StreamView is a stream: what it runs, its trust, the hooks listening, and how it last went.'
       properties:
         actions:
           $ref: '#/components/schemas/Actions'

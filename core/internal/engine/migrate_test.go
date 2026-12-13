@@ -281,22 +281,6 @@ func TestRecordsFromEarlierVersionsAreCompleted(t *testing.T) {
 	}
 }
 
-func TestTrustRecordsLoseTheirFormerKeysAndStayTrusted(t *testing.T) {
-	a := testApp(t)
-	x := writePrompt(t, a, "agenda", "")
-	ap, _ := x.approval(a)
-	rec := `{"schemaVersion":1,"installations":{"agenda":{"surface":{"servers":[],"tools":[]},"consents":["the calendars permission"],"permissions":["calendars"],"holds":["photos"],"trustedAt":"2026-11-01T09:00:00Z"}}}`
-	writeFile(t, a.Layout.Trust(), rec)
-	a = a.asIfEarlier(t)
-	x, _ = a.Runnable("agenda")
-	if why, _ := a.Untrusted(x); why != "" || ap.Surface == nil {
-		t.Fatalf("no longer trusted: %s", why)
-	}
-	if b, _ := os.ReadFile(a.Layout.Trust()); strings.Contains(string(b), "consents") || strings.Contains(string(b), "holds") {
-		t.Errorf("former keys stayed: %s", b)
-	}
-}
-
 func TestNothingIsTrustedWithoutATrustFile(t *testing.T) {
 	a := testApp(t)
 	x := writePrompt(t, a, "standup", "autonomator.schedule: \"0 9 * * *\"\n")

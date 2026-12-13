@@ -62,7 +62,7 @@
         "label",
         "command"
       ],
-      "description": "Action is something that can be done to a routine or stream now, with the command that does it."
+      "description": "Action is something that can be done to a routine, hook or stream now, with the command that does it."
     },
     "Actions": {
       "items": {
@@ -723,7 +723,7 @@
         "hooksText",
         "trustNote"
       ],
-      "description": "StreamView is a stream: what it runs, its trust, the routines listening, and how it last went."
+      "description": "StreamView is a stream: what it runs, its trust, the hooks listening, and how it last went."
     },
     "Tool": {
       "properties": {

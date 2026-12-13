@@ -239,7 +239,7 @@ func TestTrustingAProgramTrustsTheAppItNeeds(t *testing.T) {
 	if err := os.WriteFile(desc, []byte("executable: ./prog\nwrites: false\nneeds: [cal-app]\n"), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	if _, _, err := a.AddHook(context.Background(), "sync", desc, false); err != nil {
+	if _, _, err := a.AddIn(context.Background(), Routines, "sync", desc, false); err != nil {
 		t.Fatal(err)
 	}
 	x, _ := a.Runnable("sync")

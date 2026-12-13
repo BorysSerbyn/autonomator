@@ -44,7 +44,6 @@ var migrations = []migration{
 	storeFolders,
 	completeRecords,
 	notificationSources,
-	untrustedKeys,
 	unmetByName,
 	notificationTargets,
 }

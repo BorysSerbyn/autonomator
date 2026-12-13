@@ -70,7 +70,7 @@
         "dryRun",
         "log"
       ],
-      "description": "StartOutput is a run started in the background: `run --detach --json` gives it as RunOutput.started."
+      "description": "StartOutput is a run started in the background: `start --json` gives it, and `hooks fire --detach --json` as RunOutput.started."
     },
     "ToolCall": {
       "properties": {
@@ -221,5 +221,5 @@
   "additionalProperties": false,
   "type": "object",
   "title": "autono hooks fire --json",
-  "description": "RunOutput is `run --json`: how the run went."
+  "description": "RunOutput is `run --json` or `hooks fire --json`: how the run went."
 }

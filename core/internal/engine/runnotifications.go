@@ -11,9 +11,11 @@ import (
 
 func (h *host) Notify(n pluginapi.Notice) (string, error) {
 	run := h.run.Run
-	note, err := addRunNotification(h.a.Layout, run.Hook, storeNamed(h.a.Layout, run.Hook).Name(), run.ID, n, time.Now())
+	note, err := addRunNotification(h.a.Layout, run.Hook, sectionOf(h.a.Layout, run.Hook), run.ID, n, time.Now())
 	return note.ID, err
 }
+
+var sectionOf func(l Layout, name string) string
 
 func addRunNotification(files Layout, name, section, runID string, n pluginapi.Notice, now time.Time) (notifications.Notification, error) {
 	if err := notifications.Valid(n.Title, n.Body, n.URL, n.Acknowledge); err != nil {

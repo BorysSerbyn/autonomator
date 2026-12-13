@@ -4,10 +4,11 @@ import (
 	"cmp"
 	"errors"
 	"fmt"
+	"io/fs"
 	"os"
 	"path/filepath"
-	"slices"
 	"sort"
+	"strings"
 
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/problem"
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/signin"
@@ -91,8 +92,10 @@ func (p place) deleted(_ Layout, name, _ string) string {
 }
 
 var (
-	Streams, Apps Store
-	stores        []Store
+	Streams, Apps   Store
+	stores          []Store
+	installedStores []Store
+	promptStore     Store
 )
 
 func folderLoad[T any](set *programs.Set[T], err error, of func(T) Installation) ([]Installation, []Broken, error) {
@@ -159,7 +162,7 @@ func (a *App) find(s Store, name string) (Installation, error) {
 func (a *App) installations() ([]Installation, error) {
 	var out []Installation
 	var first error
-	for _, s := range []Store{Routines, Hooks, Streams} {
+	for _, s := range installedStores {
 		installations, _, err := a.installed(s)
 		if first == nil {
 			first = err
@@ -191,7 +194,7 @@ func (a *App) findInstallation(name string) (Installation, error) {
 			return a.find(s, name)
 		}
 	}
-	return a.find(Routines, name)
+	return a.find(installedStores[0], name)
 }
 
 func (a *App) takenElsewhere(name string, s Store) string {
@@ -271,14 +274,15 @@ func (a *App) setEnabled(s Store, name string, defs []settings.Setting, on bool)
 
 func (l Layout) settingsStore() (st settings.Store, owners map[string]Store, skipped []Broken, err error) {
 	st, owners = settings.Store{Path: l.Config()}, map[string]Store{}
-	routines, skipped, err := Routines.load(l)
-	if err != nil {
-		return st, owners, nil, err
+	var all []Installation
+	for _, s := range installedStores {
+		found, broken, err := s.load(l)
+		if err != nil {
+			return st, owners, nil, err
+		}
+		all, skipped = append(all, found...), append(skipped, broken...)
 	}
-	hooks, broken, _ := Hooks.load(l)
-	streams, _, _ := Streams.load(l)
-	skipped = append(skipped, broken...)
-	for _, x := range slices.Concat(routines, hooks, streams) {
+	for _, x := range all {
 		for _, def := range x.Settings() {
 			st.Extra, owners[def.Key] = append(st.Extra, def), x.Store()
 		}
@@ -320,4 +324,34 @@ func (a *App) deleteSecrets(keys []string) error {
 		}
 	}
 	return nil
+}
+
+func dirHash(dir string) (string, error) {
+	var lines []string
+	err := filepath.WalkDir(dir, func(path string, d fs.DirEntry, err error) error {
+		if err != nil {
+			return err
+		}
+		if strings.HasPrefix(d.Name(), ".") && path != dir {
+			if d.IsDir() {
+				return filepath.SkipDir
+			}
+			return nil
+		}
+		if !d.Type().IsRegular() {
+			return nil
+		}
+		h, err := templates.FileHash(path)
+		if err != nil {
+			return err
+		}
+		rel, _ := filepath.Rel(dir, path)
+		lines = append(lines, filepath.ToSlash(rel)+" "+h)
+		return nil
+	})
+	if err != nil {
+		return "", err
+	}
+	sort.Strings(lines)
+	return templates.TextHash(strings.Join(lines, "\n")), nil
 }

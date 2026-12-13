@@ -20,7 +20,7 @@ import (
 
 func TestGuide(t *testing.T) {
 	cfg := filepath.Join(t.TempDir(), "config.yaml")
-	if out := mustCLI(t, cfg, "guide"); !strings.Contains(out, "routines ") || !strings.Contains(out, "streams ") {
+	if out := mustCLI(t, cfg, "guide"); !strings.Contains(out, "routines ") || !strings.Contains(out, "hooks ") {
 		t.Errorf("topics:\n%s", out)
 	}
 	cliFails(t, cfg, "", "guide", "nope")
@@ -42,13 +42,13 @@ func TestGuide(t *testing.T) {
 		documented["programs"] = append(documented["programs"], "`"+f.Name+"` (")
 	}
 	for _, f := range streams.Fields {
-		documented["streams"] = append(documented["streams"], "`"+f.Name+"` (")
+		documented["hooks"] = append(documented["hooks"], "`"+f.Name+"` (")
 	}
 	for _, f := range apps.Fields {
 		documented["apps"] = append(documented["apps"], "`"+f.Name+"` (")
 	}
 	for _, f := range settings.EventFields {
-		documented["streams"] = append(documented["streams"], "`"+f.Name+"` (")
+		documented["hooks"] = append(documented["hooks"], "`"+f.Name+"` (")
 	}
 	for topic, want := range documented {
 		text := mustCLI(t, cfg, "guide", topic)
@@ -84,7 +84,7 @@ func TestGuideExamplesParse(t *testing.T) {
 	if _, err := hooks.Parse("backup", "routine.yaml", blocks(read("programs.md"), "yaml")[0]); err != nil {
 		t.Errorf("the example routine.yaml: %v", err)
 	}
-	yamls, prompts := blocks(read("streams.md"), "yaml"), blocks(read("streams.md"), "handlebars")
+	yamls, prompts := blocks(read("hooks.md"), "yaml"), blocks(read("hooks.md"), "handlebars")
 	w, err := streams.Parse("calendar", yamls[0])
 	if err != nil || !w.Declared() {
 		t.Fatalf("the example stream.yaml: %+v %v", w, err)

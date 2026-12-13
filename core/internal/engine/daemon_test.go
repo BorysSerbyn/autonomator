@@ -112,7 +112,7 @@ func TestStopWaitingInDaemonQueue(t *testing.T) {
 func TestARunHoldingItsLockIsntInterrupted(t *testing.T) {
 	a := testApp(t)
 	writePrompt(t, a, "backup", "")
-	if err := runstatus.Record(a.Layout.RunStatus(), "backup", runstatus.Run{StartedAt: time.Now(), Outcome: runstatus.OutcomeRunning}, time.Now()); err != nil {
+	if err := runstatus.Record(a.Layout.RunStatus(), "backup", "routines", runstatus.Run{StartedAt: time.Now(), Outcome: runstatus.OutcomeRunning}, time.Now()); err != nil {
 		t.Fatal(err)
 	}
 	lock, err := filelock.Take(a.Layout.HookLock("backup"), false)

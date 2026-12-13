@@ -248,19 +248,6 @@ func shellQuote(s string) string {
 	return "'" + strings.ReplaceAll(s, "'", `'\''`) + "'"
 }
 
-const (
-	StepTemplates  = "templates"
-	StepBackend    = "backend"
-	StepFix        = "routine"
-	StepSignIn     = "sign-in"
-	StepTurnOn     = "turn-on"
-	StepUsage      = "usage"
-	StepMCP        = "mcp"
-	StepApp        = "app"
-	StepPermission = "permission"
-	StepData       = "data"
-)
-
 type TurnOn struct {
 	SetupStep
 	Resumes bool
@@ -288,4 +275,12 @@ func (o DoctorOutput) Problems() int {
 		}
 	}
 	return n
+}
+
+func wordRows(rows []DependencyRow, of string) {
+	for i, r := range rows {
+		if r.TrustedToo {
+			rows[i].TrustedTooText = trustedTooText(r.Called, r.Name, of)
+		}
+	}
 }

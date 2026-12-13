@@ -44,11 +44,11 @@ func (h *Hook) config(a *App, vals settings.Values) (RunConfig, error) {
 	return c, err
 }
 
-func (c RunConfig) Next(routine string, now time.Time) *time.Time {
+func (c RunConfig) Next(hook string, now time.Time) *time.Time {
 	if !c.Enabled {
 		return nil
 	}
-	next, err := c.Schedule.Next(routine, now)
+	next, err := c.Schedule.Next(hook, now)
 	if err != nil {
 		return nil
 	}

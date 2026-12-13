@@ -72,7 +72,7 @@ func TestRoutineLogs(t *testing.T) {
 	for _, f := range res.Files {
 		all += files[f.Name]
 	}
-	if len(files) != len(res.Files) || !strings.Contains(files["routine/routine.prompt"], "Go. {{> memories}}") ||
+	if len(files) != len(res.Files) || !strings.Contains(files["routine/standup.prompt"], "Go. {{> memories}}") ||
 		!strings.Contains(files["about.txt"], "routine: standup (a prompt)") {
 		t.Errorf("files: %v", res.Files)
 	}
