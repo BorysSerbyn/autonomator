@@ -62,7 +62,7 @@ func finding(f engine.Finding) Finding {
 	case "left":
 		out.Text, out.Fix = "left as it was when converting what an earlier version left: "+f.Why, "fix what it says: the next command tries again"
 	case "folder":
-		out.Subject, out.Text = edge.Tree+" folder", f.Why
+		out.Area, out.Subject, out.Text = edge.ClockNoun, edge.Tree+" folder", f.Why
 	case "broken":
 		out.Text, out.Fix = f.Why, "fix the file, or `"+product.Command+" "+edge.Tree+" delete "+f.Name+"` it"
 	case "outcome":

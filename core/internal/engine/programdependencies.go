@@ -12,14 +12,14 @@ func programDependencies(p programs.Program) Dependencies {
 	return ds
 }
 
-func programView(a *App, owner Store, p programs.Program) *ProgramFacts {
+func programView(a *App, secretPrefix string, p programs.Program) *ProgramFacts {
 	info := &ProgramFacts{Executable: p.Executable, Args: p.Args, Writes: p.Writes, Secrets: []ProgramSecretFacts{}}
 	if info.Args == nil {
 		info.Args = []string{}
 	}
 	info.Checksum, _ = programs.Checksum(p.Executable)
 	for _, s := range p.Secrets {
-		stored, _ := a.signInSet().IsStored(secretOf(owner, p.Name, s))
+		stored, _ := a.signInSet().IsStored(secretOf(secretPrefix, p.Name, s))
 		info.Secrets = append(info.Secrets, ProgramSecretFacts{Name: s.Name, Env: s.Env, Stored: stored})
 	}
 	return info

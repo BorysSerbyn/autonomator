@@ -25,6 +25,7 @@ func newUpdateProgressCmd() *cobra.Command {
 			if err != nil {
 				return err
 			}
+			p = views.Progress(p)
 			return emit(cmd, p, describeProgress(p))
 		}),
 	}
@@ -50,9 +51,10 @@ func askFirst(cmd *cobra.Command, a *engine.App) (install bool, err error) {
 	if err != nil {
 		return false, err
 	}
+	res = views.Updated(res)
 	out := cmd.OutOrStdout()
 	if !res.UpdateAvailable {
-		fmt.Fprintln(out, engine.DescribeUpdate(res))
+		fmt.Fprintln(out, views.DescribeUpdate(res))
 		return false, nil
 	}
 	if !newPrompt(cmd).Confirm(fmt.Sprintf("%s is available (this is %s). %s\nInstall it now?", res.Latest, res.Current, res.Note), false) {
@@ -89,11 +91,12 @@ func newUpdateCmd() *cobra.Command {
 			if err != nil {
 				return err
 			}
+			res = views.Updated(res)
 			if res.Started {
 				return emit(cmd, res, fmt.Sprintf("Installing %s in the background; the app restarts when it's done (`%s update progress` follows it; log: %s).",
 					res.Latest, product.Command, a.Layout.UpdateLog()))
 			}
-			return emit(cmd, res, engine.DescribeUpdate(res))
+			return emit(cmd, res, views.DescribeUpdate(res))
 		}),
 	}
 	cmd.Flags().BoolVar(&check, "check", false, "only report whether a newer release exists")

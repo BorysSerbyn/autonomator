@@ -8,6 +8,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/BorysSerbyn/autonomator/core/internal/hooks"
 	"github.com/BorysSerbyn/autonomator/core/internal/said"
 
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/problem"
@@ -21,15 +22,15 @@ import (
 )
 
 type program struct {
-	p     programs.Program
-	owner *hookStore
+	p      programs.Program
+	stored hooks.Stored
 }
 
 func (p *program) memories() bool                                           { return false }
 func (p *program) called() string                                           { return "program" }
 func (p *program) stopGrace() time.Duration                                 { return p.p.StopGrace }
 func (p *program) unusable(*App) *problem.Problem                           { return nil }
-func (p *program) describe(a *App, v *HookFacts)                            { v.Program = programView(a, p.owner, p.p) }
+func (p *program) describe(a *App, v *HookFacts)                            { v.Program = programView(a, p.stored.Secret, p.p) }
 func (p *program) inspect(_ context.Context, a *App, _ *Hook, v *HookFacts) { p.describe(a, v) }
 
 func (p *program) secrets() []programs.Secret { return p.p.Secrets }
@@ -80,7 +81,7 @@ func (p *program) run(ctx context.Context, a *App, rc runContext) (*RunResult, e
 		programs.ForEnv:     rc.occ.At().Format(time.RFC3339),
 		programs.RunIDEnv:   rc.id,
 	}
-	if err := a.secretEnv(p.owner, p.p.Name, p.p.Secrets, vars); err != nil {
+	if err := a.secretEnv(p.stored.Secret, p.p.Name, p.p.Secrets, vars); err != nil {
 		return res, err
 	}
 	home, err := os.UserHomeDir()
@@ -151,7 +152,7 @@ func (p *program) notify(a *App, rc runContext, lines []string) (notified, probl
 		case rc.dryRun:
 			notified = append(notified, "would notify: "+n.Title)
 		default:
-			_, err := addRunNotification(a.Layout, rc.x.Name(), rc.x.store.shown.Section, rc.id,
+			_, err := addRunNotification(a.Layout, rc.x.Name(), rc.x.Section(), rc.id,
 				pluginapi.Notice{Title: n.Title, Body: n.Body, URL: n.URL, Urgent: n.Urgent, Acknowledge: n.Acknowledge}, time.Now())
 			if err != nil {
 				problems = append(problems, fmt.Sprintf("$%s line %d: %v", programs.NotifyEnv, i+1, err))

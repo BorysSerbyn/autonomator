@@ -11,6 +11,7 @@ import (
 
 	"github.com/google/dotprompt/go/dotprompt"
 
+	"github.com/BorysSerbyn/autonomator/core/internal/edge/store"
 	"github.com/BorysSerbyn/autonomator/core/internal/engine"
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/enginetest"
 	"github.com/BorysSerbyn/autonomator/core/internal/llm"
@@ -153,7 +154,7 @@ func TestNamesAcrossRoutinesAndStreams(t *testing.T) {
 	if why := a.NameTaken("backup"); why.String() != "name-taken routines backup" {
 		t.Fatalf("taken: %q", why)
 	}
-	d, err := a.Delete(engine.Clocked, "backup")
+	d, err := a.Delete(store.Writers(), engine.Hooks, "backup")
 	if err != nil || !strings.HasPrefix(d.Text.String(), "deleted-program backup ") {
 		t.Fatalf("%+v %v", d, err)
 	}

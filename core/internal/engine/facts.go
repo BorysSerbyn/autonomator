@@ -20,18 +20,12 @@ type HookFacts struct {
 	Description   string                `json:"description,omitempty"`
 	Source        string                `json:"source,omitempty"`
 	On            *hooks.On             `json:"on,omitempty"`
-	When          string                `json:"when"`
-	EachRunText   string                `json:"eachRunText,omitempty"`
-	RateText      string                `json:"rateText,omitempty"`
-	StalenessText string                `json:"stalenessText,omitempty"`
-	WontRun       string                `json:"wontRun,omitempty"`
 	Batch         bool                  `json:"batch,omitempty"`
 	Tools         []string              `json:"tools"`
 	BuiltinTools  []string              `json:"builtinTools"`
 	Plugins       map[string]any        `json:"plugins,omitempty"`
 	Model         string                `json:"model,omitempty"`
 	Schedule      string                `json:"schedule,omitempty"`
-	ScheduleText  string                `json:"scheduleText,omitempty"`
 	Staleness     string                `json:"staleness,omitempty"`
 	Timeout       string                `json:"timeout"`
 	Rate          int                   `json:"rate,omitempty"`
@@ -77,7 +71,6 @@ type AppFacts struct {
 	Start         *ScriptFacts     `json:"start,omitempty"`
 	Stop          *ScriptFacts     `json:"stop,omitempty"`
 	Running       bool             `json:"running"`
-	RunningText   string           `json:"runningText"`
 	RunningError  string           `json:"runningError,omitempty"`
 	Trusted       bool             `json:"trusted"`
 	Untrusted     said.Text        `json:"untrusted,omitempty"`
@@ -99,7 +92,6 @@ type PermissionFacts struct {
 	Fix         said.Text          `json:"fix,omitempty"`
 	Blocks      bool               `json:"blocks"`
 	Shown       bool               `json:"shown"`
-	StateText   string             `json:"stateText"`
 	Dependents  []DependentFacts   `json:"dependents,omitempty"`
 }
 
@@ -135,17 +127,15 @@ type StreamFacts struct {
 	LastPollAt   *time.Time            `json:"lastPollAt,omitempty"`
 	StartedAt    *time.Time            `json:"startedAt,omitempty"`
 	LastEventAt  *time.Time            `json:"lastEventAt,omitempty"`
-	Error        string                `json:"error,omitempty"`
+	Error        said.Text             `json:"error,omitzero"`
 	ErrorAt      *time.Time            `json:"errorAt,omitempty"`
 	Dependencies []DependencyFacts     `json:"dependencies,omitempty"`
 	Held         string                `json:"held,omitempty"`
 	Actions      Actions               `json:"actions,omitempty"`
 	Events       []StreamEventFacts    `json:"events,omitempty"`
 	Undeclared   bool                  `json:"undeclared,omitempty"`
-	ModeText     string                `json:"modeText,omitempty"`
 	State        string                `json:"state,omitempty"`
 	Health       runstatus.Health      `json:"health,omitempty"`
-	WontRun      string                `json:"wontRun,omitempty"`
 }
 
 type StreamEventFacts struct {

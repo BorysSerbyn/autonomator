@@ -375,15 +375,15 @@ func FindCLI[P any](e Env, look func() (string, error), at func(ctx context.Cont
 	return path, protocol, nil
 }
 
-func CLIProblem(name string, err, notFound error, notInstalled string) string {
+func CLIProblem(name string, err, notFound error, install ...string) said.Text {
 	var old *TooOldError
 	switch {
 	case errors.As(err, &old):
-		return err.Error()
+		return said.So("text", err.Error())
 	case errors.Is(err, notFound):
-		return notInstalled
+		return said.So("cli-not-installed", append([]string{name}, install...)...)
 	}
-	return name + " can't be used: " + err.Error()
+	return said.So("cli-unusable", name).With(said.TextOf(err))
 }
 
 type Cache struct {

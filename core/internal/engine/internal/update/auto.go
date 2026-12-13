@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"github.com/BorysSerbyn/autonomator/core/internal/atomicfile"
+	"github.com/BorysSerbyn/autonomator/core/internal/said"
 )
 
 const (
@@ -23,6 +24,7 @@ type AutoState struct {
 	Tried        string     `json:"tried,omitempty"`
 	TriedAt      *time.Time `json:"triedAt,omitempty"`
 	Waiting      string     `json:"waiting,omitempty"`
+	WaitingSays  said.Text  `json:"waitingSays,omitzero"`
 }
 
 func LoadAuto(path string) (AutoState, error) {
@@ -56,11 +58,11 @@ func RecordCheck(path, tag string, downloadable bool, checkErr error, now time.T
 }
 
 func RecordTry(path, tag string, now time.Time) error {
-	return changeAuto(path, func(st *AutoState) { st.Tried, st.TriedAt, st.Waiting = tag, &now, "" })
+	return changeAuto(path, func(st *AutoState) { st.Tried, st.TriedAt, st.Waiting, st.WaitingSays = tag, &now, "", said.Text{} })
 }
 
-func RecordWaiting(path, waiting string) error {
-	return changeAuto(path, func(st *AutoState) { st.Waiting = waiting })
+func RecordWaiting(path string, waiting said.Text) error {
+	return changeAuto(path, func(st *AutoState) { st.Waiting, st.WaitingSays = "", waiting })
 }
 
 type Facts struct {
@@ -69,14 +71,13 @@ type Facts struct {
 	Current    string
 	Blocked    string
 	Installing bool
-	Busy       string
-	When       func(t, now time.Time) string
+	Busy       said.Text
 }
 
 type AutoPlan struct {
 	Check   bool
 	Install string
-	Waiting string
+	Waiting said.Text
 }
 
 func Decide(st AutoState, f Facts) AutoPlan {
@@ -88,11 +89,11 @@ func Decide(st AutoState, f Facts) AutoPlan {
 	tag := st.Latest
 	switch {
 	case !st.Downloadable:
-		plan.Waiting = tag + " has no download for this computer, so it isn't installed automatically"
+		plan.Waiting = said.So("waiting-no-download", tag)
 	case st.Tried == tag && st.TriedAt != nil && f.Now.Sub(*st.TriedAt) < RetryAfter:
-		plan.Waiting = "The automatic update to " + tag + " didn't finish; it's tried again after " + f.When(st.TriedAt.Add(RetryAfter), f.Now)
-	case f.Busy != "":
-		plan.Waiting = tag + " installs automatically once nothing is running (" + f.Busy + ")"
+		plan.Waiting = said.So("waiting-retry", tag, st.TriedAt.Add(RetryAfter).Format(time.RFC3339))
+	case !f.Busy.IsZero():
+		plan.Waiting = said.So("waiting-busy", tag).With(f.Busy)
 	default:
 		plan.Install = tag
 	}

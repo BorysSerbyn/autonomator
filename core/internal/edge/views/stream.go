@@ -80,7 +80,7 @@ func streamSummary(f engine.StreamFacts) string {
 	case "held":
 		return "Stopped: " + f.Held
 	case "failing":
-		return "Failing: " + f.Error
+		return "Failing: " + Say(f.Error)
 	}
-	return f.ModeText
+	return modeText(f)
 }

@@ -23,9 +23,9 @@ func (a *App) Forget(name string, all bool) error {
 	return nil
 }
 
-func (a *App) secretEnv(owner Store, name string, secrets []programs.Secret, vars map[string]string) error {
+func (a *App) secretEnv(secretPrefix, name string, secrets []programs.Secret, vars map[string]string) error {
 	for _, s := range secrets {
-		v, stored, err := signin.Stored(a.Plugins.Secrets, secretOf(owner, name, s))
+		v, stored, err := signin.Stored(a.Plugins.Secrets, secretOf(secretPrefix, name, s))
 		switch {
 		case err != nil:
 			return fmt.Errorf("its secret %s can't be read: %w", s.Name, err)
@@ -95,9 +95,9 @@ func (a *App) SignIns() *signin.Set {
 		installations, _, _ := st.load(a.Layout)
 		for _, x := range installations {
 			if secs := x.secrets(); len(secs) > 0 {
-				s := signin.SignIn{Name: x.Name(), Kind: signInKind(st.Name(), st.Noun())}
+				s := signin.SignIn{Name: x.Name(), Kind: x.secretPrefix()}
 				for _, sec := range secs {
-					s.Secrets = append(s.Secrets, secretOf(st, x.Name(), sec))
+					s.Secrets = append(s.Secrets, secretOf(x.secretPrefix(), x.Name(), sec))
 				}
 				set.List = append(set.List, s)
 			}
@@ -125,7 +125,7 @@ func (a *App) signInsBeside() *signin.Set {
 
 func (a *App) secretNameFree(s Store, name string, secrets []programs.Secret) error {
 	if _, taken := a.signInsBeside().Find(name); len(secrets) > 0 && taken {
-		return said.Err("sign-in-name-taken", name, s.Name())
+		return said.Err("sign-in-name-taken", name, s.section(a, name))
 	}
 	return nil
 }

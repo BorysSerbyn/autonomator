@@ -36,6 +36,23 @@ type Hook struct {
 	Program     *programs.Program
 	File        map[string]any
 	Source      string
+	Stored      Stored
+}
+
+type Stored struct{ Section, Data, Secret string }
+
+func (s Stored) Key(name, field string) string { return s.Section + "." + name + "." + field }
+
+type Broken struct {
+	Name, Path string
+	Err        error
+	Stored     Stored
+}
+
+type Folder struct {
+	Hooks    []Hook
+	Broken   []Broken
+	Partials *prompts.Set
 }
 
 func (r Hook) Settings(prefix string) []settings.Setting {

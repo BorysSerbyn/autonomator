@@ -194,8 +194,7 @@ func (*backend) Usage() usage.Meter                      { return usage.PlanMete
 
 func (b *backend) Ready() (said.Text, string) {
 	if _, _, err := b.find(); err != nil {
-		return said.So("text", llm.CLIProblem("Claude Code", err, ErrNoClaude, "Claude Code isn't installed (no claude command found): install it from "+
-			"https://claude.com/claude-code and sign in to it")), ""
+		return llm.CLIProblem("Claude Code", err, ErrNoClaude, "claude", "https://claude.com/claude-code"), ""
 	}
 	return said.Text{}, ""
 }

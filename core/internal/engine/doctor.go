@@ -66,14 +66,14 @@ func (a *App) Diagnose(ctx context.Context, now time.Time, local bool) (out Doct
 
 	all, broken, err := a.Runnables()
 	if err != nil {
-		kind(Finding{Kind: "folder", Why: err.Error(), Section: Clocked.shown.Section})
+		kind(Finding{Kind: "folder", Why: err.Error()})
 		return out
 	}
 	for _, b := range broken {
-		kind(Finding{Subject: b.Path, Kind: "broken", WhySays: said.TextOf(b.Err), Name: b.Name, Section: storeNamed(a.Layout, b.Name).shown.Section})
+		kind(Finding{Subject: b.Path, Kind: "broken", WhySays: said.TextOf(b.Err), Name: b.Name, Section: b.stored.Section})
 	}
 	for _, x := range all {
-		section := x.store.shown.Section
+		section := x.Section()
 		rd := a.Assess(x)
 		if !rd.broken && !rd.Config.Enabled {
 			continue

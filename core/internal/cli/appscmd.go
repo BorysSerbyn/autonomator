@@ -8,6 +8,7 @@ import (
 	"text/tabwriter"
 
 	"github.com/BorysSerbyn/autonomator/core/internal/edge"
+	"github.com/BorysSerbyn/autonomator/core/internal/edge/store"
 	"github.com/BorysSerbyn/autonomator/core/internal/edge/views"
 
 	"github.com/spf13/cobra"
@@ -132,17 +133,17 @@ func newAppsAddCmd(update bool) *cobra.Command {
 			if from == "" || from == "-" {
 				return errors.New("an app is added from its description file's path (--from <path>/" + apps.DescriptionFile + "), in a terminal")
 			}
-			d, err := a.AddExternalApp(name, from, update)
+			path, err := a.AddExternalApp(store.Writers(), name, from, update)
 			if err != nil {
 				return err
 			}
-			out := Change{Name: name, Path: d.Path}
+			out := Change{Name: name, Path: path}
 			if !update {
 				return emit(cmd, out, fmt.Sprintf("Added the app %s (%s), not trusted: trust it with %s apps trust %s",
-					name, d.Path, product.Command, name))
+					name, path, product.Command, name))
 			}
-			text := fmt.Sprintf("Updated the app %s (%s).", name, d.Path)
-			if v := a.AppView(d.Name); !v.Untrusted.IsZero() {
+			text := fmt.Sprintf("Updated the app %s (%s).", name, path)
+			if v := a.AppView(name); !v.Untrusted.IsZero() {
 				text += " It isn't trusted: " + views.Say(v.Untrusted)
 			}
 			return emit(cmd, out, text)
@@ -160,7 +161,7 @@ func newAppsDeleteCmd() *cobra.Command {
 		Short: "Delete an app: its copy and trust",
 		Args:  cobra.ExactArgs(1),
 		RunE: withAppForEdit(func(cmd *cobra.Command, a *engine.App, args []string) error {
-			d, err := a.Delete(engine.Apps, args[0])
+			d, err := a.Delete(store.Writers(), engine.Apps, args[0])
 			if err != nil {
 				return err
 			}

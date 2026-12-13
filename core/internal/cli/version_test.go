@@ -107,7 +107,7 @@ func TestUpdatePublicReleases(t *testing.T) {
 		return "", nil
 	})
 	cfg := filepath.Join(t.TempDir(), "config.yaml")
-	if res := cliJSON[engine.UpdateOutput](t, cfg, "update", "--check"); res.Latest != "v99.0.0" || !res.UpdateAvailable || res.Note != engine.InstallNote {
+	if res := cliJSON[engine.UpdateOutput](t, cfg, "update", "--check"); res.Latest != "v99.0.0" || !res.UpdateAvailable || !strings.Contains(res.Note, "downloads the release") {
 		t.Errorf("update --check: %+v", res)
 	}
 	gone.Store(true)

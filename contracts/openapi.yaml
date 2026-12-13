@@ -4180,6 +4180,8 @@ components:
         error:
           description: Error is why it failed.
           type: string
+        errorSays:
+          $ref: '#/components/schemas/Said'
         finishedAt:
           format: date-time
           type: string
@@ -4200,6 +4202,11 @@ components:
         step:
           description: Step is what it's doing (or last did), in words.
           type: string
+        stepSays:
+          $ref: '#/components/schemas/Said'
+          description: |-
+            StepSays and ErrorSays are Step and Error as values, as the core gives
+            them; frontends read Step, Error and Text.
         tag:
           description: Tag is the release being installed, once known.
           type: string

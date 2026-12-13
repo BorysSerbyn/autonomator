@@ -5,11 +5,10 @@ import (
 	"sync/atomic"
 	"time"
 
-	"github.com/BorysSerbyn/autonomator/core/internal/words"
-
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/update"
 	"github.com/BorysSerbyn/autonomator/core/internal/product"
 	"github.com/BorysSerbyn/autonomator/core/internal/runstatus"
+	"github.com/BorysSerbyn/autonomator/core/internal/said"
 )
 
 type autoUpdater struct {
@@ -45,7 +44,7 @@ func (u *autoUpdater) pass(ctx context.Context, a *App, now time.Time) {
 			}
 		}()
 	}
-	if plan.Waiting != st.Waiting {
+	if plan.Waiting.String() != st.WaitingSays.String() || st.Waiting != "" {
 		if err := update.RecordWaiting(path, plan.Waiting); err != nil {
 			logf("update: %v", err)
 		}
@@ -60,14 +59,14 @@ func (u *autoUpdater) pass(ctx context.Context, a *App, now time.Time) {
 	}
 	if err := a.StartDetachedUpdate(true); err != nil {
 		logf("update: couldn't start installing %s: %v", plan.Install, err)
-		a.recordUpdate("Couldn't update to "+plan.Install, err.Error()+"\n"+product.Name+" "+product.Version+" keeps working.")
+		a.recordUpdate(said.So("update-failed", plan.Install, ""), said.So("update-failed-body", "automatic", product.Version).With(said.TextOf(err)))
 	}
 }
 
 func (a *App) decideAuto(st update.AutoState, now time.Time) update.AutoPlan {
 	f := update.Facts{
 		Now: now, Current: product.Version, Blocked: autoBlocked(),
-		Installing: update.Installing(a.Layout.UpdateLock()), When: words.Soon,
+		Installing: update.Installing(a.Layout.UpdateLock()),
 	}
 	if vals, err := a.Settings(); err == nil {
 		f.Enabled = vals.Bool(AutoUpdateSetting)
@@ -75,16 +74,16 @@ func (a *App) decideAuto(st update.AutoState, now time.Time) update.AutoPlan {
 	if s, err := runstatus.Load(a.Layout.RunStatus()); err == nil {
 		f.Busy = running(s, now)
 	} else {
-		f.Busy = "run status can't be read"
+		f.Busy = said.So("busy-unreadable")
 	}
 	return update.Decide(st, f)
 }
 
-func running(s *runstatus.Status, now time.Time) string {
+func running(s *runstatus.Status, now time.Time) said.Text {
 	for _, r := range s.Entries {
 		if run := r.LastRun; run != nil && run.Outcome == runstatus.OutcomeRunning && !runstatus.Stuck(*run, now) {
-			return r.Name + " is running"
+			return said.So("busy-running", r.Name)
 		}
 	}
-	return ""
+	return said.Text{}
 }

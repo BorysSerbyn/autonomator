@@ -7,6 +7,7 @@ import (
 	"strings"
 	"text/tabwriter"
 
+	"github.com/BorysSerbyn/autonomator/core/internal/edge/store"
 	"github.com/BorysSerbyn/autonomator/core/internal/edge/views"
 
 	"github.com/BorysSerbyn/autonomator/core/internal/edge"
@@ -59,8 +60,8 @@ func newSettingsCmd() *cobra.Command {
 		Short:       "List every setting with its value, default and description",
 		Args:        cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, _ []string) error {
-			if !slices.Contains(engine.Scopes(), scope) {
-				return fmt.Errorf("unknown --scope %q: %s", scope, strings.Join(engine.Scopes(), ", "))
+			if !slices.Contains(settingScopes, scope) {
+				return fmt.Errorf("unknown --scope %q: %s", scope, strings.Join(settingScopes, ", "))
 			}
 			if hook != "" && cmd.Flags().Changed("scope") {
 				return errors.New("--" + edge.ClockNoun + " already picks one " + edge.ClockNoun + "'s settings: leave out --scope")
@@ -166,3 +167,5 @@ func format(v any, s settings.Setting) string {
 	}
 	return fmt.Sprint(v)
 }
+
+var settingScopes = []string{"all", "app", store.Scheduled.Section, store.OnEvents.Section, engine.Streams.Name()}

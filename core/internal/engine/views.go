@@ -6,7 +6,6 @@ import (
 	"github.com/BorysSerbyn/autonomator/core/internal/said"
 
 	"github.com/BorysSerbyn/autonomator/core/internal/runstatus"
-	"github.com/BorysSerbyn/autonomator/core/internal/words"
 )
 
 type Actions []Action
@@ -32,22 +31,6 @@ func (as *Actions) toggle(group, name string, turnOn, enabled, trusted bool, tur
 	case trusted:
 		as.add("resume", group, name)
 	}
-}
-
-func wontRun(rows []DependencyFacts) string {
-	var labels []string
-	for _, r := range rows {
-		if r.Permission != nil && r.Permission.Blocks {
-			labels = append(labels, r.Permission.Label)
-		}
-	}
-	switch len(labels) {
-	case 0:
-		return ""
-	case 1:
-		return "It won't run until " + labels[0] + " is allowed."
-	}
-	return "It won't run until " + words.And(labels) + " are allowed."
 }
 
 func (st *SetupStepFacts) does(name, of, subject string, flags ...string) *Action {

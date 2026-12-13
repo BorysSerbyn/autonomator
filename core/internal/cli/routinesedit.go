@@ -12,12 +12,12 @@ import (
 	"time"
 
 	"github.com/BorysSerbyn/autonomator/core/internal/said"
+	"github.com/BorysSerbyn/autonomator/core/internal/settings"
 
 	"github.com/BorysSerbyn/autonomator/core/internal/edge"
 	"github.com/BorysSerbyn/autonomator/core/internal/edge/store"
 	"github.com/BorysSerbyn/autonomator/core/internal/edge/views"
 	"github.com/BorysSerbyn/autonomator/core/internal/engine"
-	"github.com/BorysSerbyn/autonomator/core/internal/hooks"
 	"github.com/BorysSerbyn/autonomator/core/internal/product"
 	"github.com/BorysSerbyn/autonomator/core/internal/prompts"
 	"github.com/BorysSerbyn/autonomator/core/internal/runstatus"
@@ -155,23 +155,23 @@ func newClockCreateCmd(g group) *cobra.Command {
 				if src.from == "" || src.from == "-" {
 					return engine.ErrFromAFile()
 				}
-				r, warning, err := a.Add(cmd.Context(), args[0], src.from, false)
+				path, warning, err := a.Add(cmd.Context(), store.Writers(), args[0], src.from, false)
 				warn(cmd, warning)
 				if err != nil {
 					return err
 				}
-				return added(cmd, a, g, r.Name, r.Path)
+				return added(cmd, a, g, args[0], path)
 			}
 			source, err := src.read(cmd.InOrStdin())
 			if err != nil {
 				return err
 			}
-			r, warning, err := a.CreatePrompt(cmd.Context(), args[0], src.file(), source, false, src.source != "")
+			path, warning, err := a.CreatePrompt(cmd.Context(), store.Writers(), args[0], src.file(), source, false, src.source != "")
 			warn(cmd, warning)
 			if err != nil {
 				return err
 			}
-			return added(cmd, a, g, r.Name, r.Path)
+			return added(cmd, a, g, args[0], path)
 		}),
 	}
 	src.add(cmd)
@@ -234,17 +234,13 @@ func newClockUpdateCmd(g group) *cobra.Command {
 			var warning said.Text
 			var path string
 			if src.from != "" && src.from != "-" && strings.ToLower(filepath.Ext(src.from)) != prompts.Ext {
-				var r hooks.Hook
-				r, warning, err = a.Add(cmd.Context(), name, src.from, true)
-				path = r.Path
+				path, warning, err = a.Add(cmd.Context(), store.Writers(), name, src.from, true)
 			} else {
 				var source string
 				if source, err = src.read(cmd.InOrStdin()); err != nil {
 					return err
 				}
-				var r hooks.Hook
-				r, warning, err = a.CreatePrompt(cmd.Context(), name, src.file(), source, true, src.source != "")
-				path = r.Path
+				path, warning, err = a.CreatePrompt(cmd.Context(), store.Writers(), name, src.file(), source, true, src.source != "")
 			}
 			warn(cmd, warning)
 			if err != nil {
@@ -253,6 +249,9 @@ func newClockUpdateCmd(g group) *cobra.Command {
 			out := Change{Name: name, Path: path}
 			text := fmt.Sprintf("Updated %s (%s).", name, path)
 			if x, err := g.find(a, name); err == nil {
+				for _, w := range leftBehind(a, x) {
+					fmt.Fprintf(cmd.ErrOrStderr(), "warning: %s\n", w)
+				}
 				if c, err := a.RunConfig(x); err == nil {
 					out.Enabled = &c.Enabled
 					text = fmt.Sprintf("Updated %s (%s); enabled: %v.", name, path, c.Enabled)
@@ -279,7 +278,7 @@ func newClockDeleteCmd(g group) *cobra.Command {
 			if err != nil {
 				return err
 			}
-			d, err := a.Delete(x.Store(), args[0])
+			d, err := a.Delete(store.Writers(), x.Store(), args[0])
 			if err != nil {
 				return err
 			}
@@ -314,7 +313,7 @@ func newClockCheckCmd() *cobra.Command {
 				if err != nil {
 					broken(args[0], err.Error())
 				} else {
-					rows = append(rows, views.Hook(x.CheckedView(cmd.Context(), a, status, time.Now()), time.Now()))
+					rows = append(rows, checked(cmd, a, x, status))
 				}
 			} else {
 				called, err := calledOf(kind)
@@ -330,7 +329,7 @@ func newClockCheckCmd() *cobra.Command {
 					broken(b.Path, b.Err.Error())
 				}
 				for _, x := range all {
-					rows = append(rows, views.Hook(x.CheckedView(cmd.Context(), a, status, time.Now()), time.Now()))
+					rows = append(rows, checked(cmd, a, x, status))
 				}
 			}
 			return reportChecks(cmd, rows, edge.Tree, func(r views.HookView) (bool, string) {
@@ -352,4 +351,35 @@ func newClockCheckCmd() *cobra.Command {
 	cmd.Flags().StringVar(&kind, "kind", "", "without an "+edge.Noun+", only this kind: llm or program (default: both)")
 	jsonFlag(cmd.Flags(), []views.HookView{})
 	return cmd
+}
+
+func checked(cmd *cobra.Command, a *engine.App, x *engine.Hook, status *runstatus.Status) views.HookView {
+	v := views.Hook(x.CheckedView(cmd.Context(), a, status, time.Now()), time.Now())
+	v.Warnings = append(v.Warnings, leftBehind(a, x)...)
+	return v
+}
+
+func leftBehind(a *engine.App, x *engine.Hook) []string {
+	now, was := store.Scheduled, store.OnEvents
+	if x.Section() != now.Section {
+		now, was = was, now
+	}
+	var left []string
+	prefix := was.Section + "." + x.Name() + "."
+	if keys, _ := (settings.Store{Path: a.Layout.Config()}).RawKeys(); slices.ContainsFunc(keys, func(k string) bool { return strings.HasPrefix(k, prefix) }) {
+		left = append(left, prefix+"*")
+	}
+	if data := filepath.Join(a.Layout.Data(), was.Data, x.Name()); fileExists(data) {
+		left = append(left, data)
+	}
+	if len(left) == 0 {
+		return nil
+	}
+	return []string{fmt.Sprintf("its file's on: keeps its settings under %s.%s.* and its data in %s; %s, from before, are no longer used",
+		now.Section, x.Name(), filepath.Join(a.Layout.Data(), now.Data, x.Name()), strings.Join(left, " and "))}
+}
+
+func fileExists(path string) bool {
+	_, err := os.Stat(path)
+	return err == nil
 }

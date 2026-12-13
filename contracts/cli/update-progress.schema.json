@@ -1,6 +1,30 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "update-progress.schema.json",
+  "$defs": {
+    "Said": {
+      "properties": {
+        "kind": {
+          "type": "string"
+        },
+        "args": {
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        },
+        "of": {
+          "items": {
+            "$ref": "#/$defs/Said"
+          },
+          "type": "array"
+        }
+      },
+      "additionalProperties": false,
+      "type": "object",
+      "description": "Said is a sentence as a value: its kind, what it's about (Args) and the sentences it holds (Of); the edge words it."
+    }
+  },
   "properties": {
     "state": {
       "type": "string",
@@ -43,6 +67,13 @@
     "text": {
       "type": "string",
       "description": "Text says where it stands, in words (\"Updating to v2.0.0: building\", \"The update failed: …\")."
+    },
+    "stepSays": {
+      "$ref": "#/$defs/Said",
+      "description": "StepSays and ErrorSays are Step and Error as values, as the core gives\nthem; frontends read Step, Error and Text."
+    },
+    "errorSays": {
+      "$ref": "#/$defs/Said"
     }
   },
   "additionalProperties": false,

@@ -201,9 +201,9 @@ func TestAStreamFollowsItsPermission(t *testing.T) {
 		StartedAt: before, FinishedAt: &before, Outcome: runstatus.OutcomeFailed, Reason: "not allowed to listen"})
 	keyboard := errors.New("its stream ended: can't listen to the keyboard")
 	failStream(t, e, a, "keys", keyboard)
-	failing := "spoken (is-failing " + keyboard.Error() + ") (its stream keys)"
+	failing := "spoken (is-failing (text " + keyboard.Error() + ")) (its stream keys)"
 	s, reasons := reasonTexts(t, a)
-	if !slices.Equal(reasons, []string{"outcome on-key failed", "stream-failing (subject keys (is-failing " + keyboard.Error() + ")) (listeners on-key say-hi)"}) || s.Reasons[1].Stream != "keys" || s.Reasons[1].Hook != "" {
+	if !slices.Equal(reasons, []string{"outcome on-key failed", "stream-failing (subject keys (is-failing (text " + keyboard.Error() + "))) (listeners on-key say-hi)"}) || s.Reasons[1].Stream != "keys" || s.Reasons[1].Hook != "" {
 		t.Fatalf("failing: %q", reasons)
 	}
 	if probs := a.Assess(x).Problems; len(probs) != 1 || probs[0].Text().String() != failing || x.problemOf(probs[0]).Stream == "" {

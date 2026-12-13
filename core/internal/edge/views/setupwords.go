@@ -137,6 +137,7 @@ func turnOnWords(st *SetupStep, f engine.SetupStepFacts, lines []string) {
 		return
 	}
 	st.Commands = lines
+	f.When = scheduleText(f.When)
 	switch {
 	case !f.Trusted:
 		st.Status = words.Capitalize(Say(f.Why))

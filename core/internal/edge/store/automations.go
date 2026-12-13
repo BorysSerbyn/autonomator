@@ -6,7 +6,6 @@ import (
 	"io/fs"
 	"os"
 	"path/filepath"
-	"slices"
 	"strings"
 
 	"github.com/BorysSerbyn/autonomator/core/internal/atomicfile"
@@ -55,6 +54,12 @@ type file struct {
 }
 
 func Parse(name, path, source string) (hooks.Hook, error) {
+	h, err := parse(name, path, source)
+	h.Stored = storedAs(h)
+	return h, err
+}
+
+func parse(name, path, source string) (hooks.Hook, error) {
 	switch ext := strings.ToLower(filepath.Ext(path)); ext {
 	case prompts.Ext:
 		return parsePrompt(name, path, source)
@@ -162,10 +167,19 @@ func onOf(raw any) (hooks.On, error) {
 	return on, nil
 }
 
-type Store struct {
-	Dir, Noun string
-	OnEvents  bool
+var (
+	Scheduled = hooks.Stored{Section: "routines", Data: "program-data", Secret: "program"}
+	OnEvents  = hooks.Stored{Section: "hooks", Data: "hook-data", Secret: "hook"}
+)
+
+func storedAs(h hooks.Hook) hooks.Stored {
+	if h.On != nil {
+		return OnEvents
+	}
+	return Scheduled
 }
+
+type Automations struct{ Dir string }
 
 const ProgramFile = "automation.yaml"
 
@@ -180,14 +194,16 @@ func ProgramFileIn(dir string) string {
 	return filepath.Join(dir, ProgramFile)
 }
 
-func (s Store) Prompts() string { return filepath.Join(s.Dir, "prompts") }
+func (s Automations) Prompts() string { return filepath.Join(s.Dir, "prompts") }
 
-func (s Store) Programs() string { return filepath.Join(s.Dir, "programs") }
+func (s Automations) Programs() string { return filepath.Join(s.Dir, "programs") }
 
-func (s Store) promptPath(name string) string { return filepath.Join(s.Prompts(), name+prompts.Ext) }
+func (s Automations) promptPath(name string) string {
+	return filepath.Join(s.Prompts(), name+prompts.Ext)
+}
 
-func (s Store) programs() programs.Folder[hooks.Hook] {
-	return programs.Folder[hooks.Hook]{Dir: s.Programs(), Noun: s.Noun, Create: "create", Read: s.readProgram, File: ProgramFileIn,
+func (s Automations) programs() programs.Folder[hooks.Hook] {
+	return programs.Folder[hooks.Hook]{Dir: s.Programs(), Noun: edge.Noun, Create: "create", Read: s.readProgram, File: ProgramFileIn,
 		Check: func(name, from string, raw []byte) (string, []string, error) {
 			h, err := Parse(name, from, string(raw))
 			if err == nil {
@@ -200,52 +216,41 @@ func (s Store) programs() programs.Folder[hooks.Hook] {
 		}}
 }
 
-func (s Store) Path(name string) string {
+func (s Automations) Path(name string) string {
 	if p := s.promptPath(name); exists(p) {
 		return p
 	}
 	return ProgramFileIn(filepath.Join(s.Programs(), name))
 }
 
-func (s Store) taken(name string) bool {
+func (s Automations) taken(name string) bool {
 	return names.Valid(name) && (exists(s.promptPath(name)) || s.programs().Exists(name))
 }
-
-func (s Store) Exists(name string) bool {
-	if !s.taken(name) {
-		return false
-	}
-	path := s.Path(name)
-	raw, err := os.ReadFile(path)
-	if err != nil {
-		return !s.OnEvents
-	}
-	h, err := Parse(name, path, string(raw))
-	if err != nil {
-		return !s.OnEvents
-	}
-	return s.mine(h)
-}
-
-func (s Store) mine(h hooks.Hook) bool { return (h.On != nil) == s.OnEvents }
 
 func exists(path string) bool {
 	_, err := os.Stat(path)
 	return err == nil
 }
 
-func (s Store) Load() (*programs.Set[hooks.Hook], error) {
+func (s Automations) Load() (hooks.Folder, error) {
+	partials, err := prompts.Load(s.Prompts())
+	if err != nil {
+		return hooks.Folder{}, err
+	}
 	set, err := s.programs().Load()
 	if err != nil {
-		return nil, err
+		return hooks.Folder{}, err
 	}
-	set.Items = slices.DeleteFunc(set.Items, func(h hooks.Hook) bool { return !s.mine(h) })
-	if s.OnEvents {
-		set.Errors = nil
+	out := hooks.Folder{Hooks: set.Items, Partials: partials}
+	broken := func(name, path string, err error) {
+		out.Broken = append(out.Broken, hooks.Broken{Name: name, Path: path, Err: err, Stored: Scheduled})
+	}
+	for _, e := range set.Errors {
+		broken(e.Name, e.Path, e.Err)
 	}
 	entries, err := os.ReadDir(s.Prompts())
 	if err != nil && !errors.Is(err, fs.ErrNotExist) {
-		return nil, err
+		return hooks.Folder{}, err
 	}
 	for _, e := range entries {
 		name, ok := strings.CutSuffix(e.Name(), prompts.Ext)
@@ -257,17 +262,16 @@ func (s Store) Load() (*programs.Set[hooks.Hook], error) {
 		if err == nil && s.programs().Exists(name) {
 			err = fmt.Errorf("it's both %s and %s: delete one (neither runs until then)", path, filepath.Join(s.Programs(), name))
 		}
-		switch {
-		case err != nil && !s.OnEvents:
-			set.Errors = append(set.Errors, &programs.FileError{Name: name, Path: path, Err: err})
-		case err == nil && s.mine(h):
-			set.Items = append(set.Items, h)
+		if err != nil {
+			broken(name, path, err)
+			continue
 		}
+		out.Hooks = append(out.Hooks, h)
 	}
-	return set, nil
+	return out, nil
 }
 
-func (s Store) readPrompt(name string) (hooks.Hook, error) {
+func (s Automations) readPrompt(name string) (hooks.Hook, error) {
 	path := s.promptPath(name)
 	raw, err := os.ReadFile(path)
 	if err != nil {
@@ -281,7 +285,7 @@ func (s Store) readPrompt(name string) (hooks.Hook, error) {
 	return h, nil
 }
 
-func (s Store) readProgram(dir string) (hooks.Hook, error) {
+func (s Automations) readProgram(dir string) (hooks.Hook, error) {
 	name, path := filepath.Base(dir), ProgramFileIn(dir)
 	raw, err := os.ReadFile(path)
 	if err != nil {
@@ -302,9 +306,9 @@ func (s Store) readProgram(dir string) (hooks.Hook, error) {
 	return h, nil
 }
 
-func (s Store) Write(name, from string, raw []byte, replace bool) (hooks.Hook, error) {
+func (s Automations) Write(name, from string, raw []byte, replace bool) (hooks.Hook, error) {
 	if !names.Valid(name) {
-		return hooks.Hook{}, fmt.Errorf("%q can't name a %s: lowercase letters, digits and dashes", name, s.Noun)
+		return hooks.Hook{}, fmt.Errorf("%q can't name an %s: lowercase letters, digits and dashes", name, edge.Noun)
 	}
 	h, err := Parse(name, from, string(raw))
 	if err == nil {
@@ -315,9 +319,9 @@ func (s Store) Write(name, from string, raw []byte, replace bool) (hooks.Hook, e
 	}
 	switch exists := s.taken(name); {
 	case exists && !replace:
-		return hooks.Hook{}, fmt.Errorf("%s %q already exists (%s); update it instead", s.Noun, name, s.Path(name))
+		return hooks.Hook{}, fmt.Errorf("%s %q already exists (%s); update it instead", edge.Noun, name, s.Path(name))
 	case !exists && replace:
-		return hooks.Hook{}, fmt.Errorf("no %s %q to update; add it instead", s.Noun, name)
+		return hooks.Hook{}, fmt.Errorf("no %s %q to update; add it instead", edge.Noun, name)
 	}
 	if h.Program != nil {
 		out, err := s.programs().Write(name, from, raw, s.programs().Exists(name))
@@ -340,22 +344,14 @@ func (s Store) Write(name, from string, raw []byte, replace bool) (hooks.Hook, e
 	return s.readPrompt(name)
 }
 
-func (s Store) Delete(name string) (string, error) {
+func (s Automations) Delete(name string) (string, error) {
 	if p := s.promptPath(name); names.Valid(name) && exists(p) {
 		return p, os.Remove(p)
 	}
 	return s.programs().Delete(name)
 }
 
-func Folder(dir string, onEvents bool) Store {
-	return Store{Dir: dir, Noun: edge.Noun, OnEvents: onEvents}
-}
-
-func Partials(dir string) (*prompts.Set, error) {
-	return prompts.Load(Store{Dir: dir}.Prompts())
-}
-
-func (s Store) Add(name, from string, replace bool) (hooks.Hook, error) {
+func (s Automations) Add(name, from string, replace bool) (hooks.Hook, error) {
 	raw, err := os.ReadFile(from)
 	if err != nil {
 		return hooks.Hook{}, err

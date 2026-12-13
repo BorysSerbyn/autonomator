@@ -23,6 +23,7 @@ import (
 	"golang.org/x/mod/semver"
 
 	"github.com/BorysSerbyn/autonomator/core/internal/product"
+	"github.com/BorysSerbyn/autonomator/core/internal/said"
 )
 
 const SumsName = "SHA256SUMS"
@@ -331,7 +332,7 @@ func sumFor(sumsPath, name string) (string, error) {
 	return "", fmt.Errorf("%s doesn't list %s", SumsName, name)
 }
 
-func (s Source) Install(ctx context.Context, r Release, appRoot, teamID string, step func(string), out io.Writer, installerArgs ...string) error {
+func (s Source) Install(ctx context.Context, r Release, appRoot, teamID string, step func(said.Text), out io.Writer, installerArgs ...string) error {
 	name, err := AssetName(r.Version())
 	if err != nil {
 		return err
@@ -341,7 +342,7 @@ func (s Source) Install(ctx context.Context, r Release, appRoot, teamID string, 
 		return err
 	}
 	defer func() { _ = os.RemoveAll(tmp) }()
-	step("Downloading " + r.Tag)
+	step(said.So("update-downloading", r.Tag))
 	archive, err := s.Fetch(ctx, r, name, tmp)
 	if err != nil {
 		return err
@@ -354,11 +355,11 @@ func (s Source) Install(ctx context.Context, r Release, appRoot, teamID string, 
 	if err != nil {
 		return err
 	}
-	step("Checking " + r.Tag + " is genuine")
+	step(said.So("update-verifying", r.Tag))
 	if err := verifyApp(ctx, app, teamID); err != nil {
 		return err
 	}
-	step("Installing " + r.Tag)
+	step(said.So("update-installing", r.Tag))
 	cmd := InstallerCommand(ctx, script, append([]string{"install", "--to", appRoot}, installerArgs...)...)
 	cmd.Stdout, cmd.Stderr = out, out
 	if err := cmd.Run(); err != nil {

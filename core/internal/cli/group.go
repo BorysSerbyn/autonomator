@@ -19,15 +19,15 @@ func (g group) shows(section string) bool { return g.section == "" || section ==
 
 func (g group) find(a *engine.App, name string) (*engine.Hook, error) {
 	x, err := a.Runnable(name)
-	if err == nil && !g.shows(x.Store().Name()) {
-		return nil, fmt.Errorf("%s isn't in %s: it's in %s (`%s %s …`)", name, g.section, x.Store().Name(), product.Command, x.Store().Name())
+	if err == nil && !g.shows(x.Section()) {
+		return nil, fmt.Errorf("%s isn't in %s: it's in %s (`%s %s …`)", name, g.section, x.Section(), product.Command, x.Section())
 	}
 	return x, err
 }
 
 func (g group) all(a *engine.App) ([]*engine.Hook, []engine.Broken, error) {
 	all, broken, err := a.Runnables()
-	return slices.DeleteFunc(all, func(x *engine.Hook) bool { return !g.shows(x.Store().Name()) }), broken, err
+	return slices.DeleteFunc(all, func(x *engine.Hook) bool { return !g.shows(x.Section()) }), broken, err
 }
 
 const formerStreams = "watchers"

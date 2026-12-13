@@ -11,6 +11,7 @@ import (
 
 	"github.com/BorysSerbyn/autonomator/core/internal/atomicfile"
 	"github.com/BorysSerbyn/autonomator/core/internal/occurrence"
+	"github.com/BorysSerbyn/autonomator/core/internal/said"
 )
 
 type State struct {
@@ -25,6 +26,7 @@ type StreamState struct {
 	StartedAt   *time.Time           `json:"startedAt,omitempty"`
 	LastEventAt *time.Time           `json:"lastEventAt,omitempty"`
 	Error       string               `json:"error,omitempty"`
+	ErrorSays   said.Text            `json:"errorSays,omitzero"`
 	ErrorAt     *time.Time           `json:"errorAt,omitempty"`
 }
 
@@ -105,7 +107,14 @@ func (s *StreamState) New(events []occurrence.Observed, now time.Time) []occurre
 
 func (s *StreamState) Failed(err error, now time.Time) {
 	at := now
-	s.Error, s.ErrorAt = err.Error(), &at
+	s.Error, s.ErrorSays, s.ErrorAt = "", said.TextOf(err), &at
 }
 
-func (s *StreamState) Worked() { s.Error, s.ErrorAt = "", nil }
+func (s *StreamState) Worked() { s.Error, s.ErrorSays, s.ErrorAt = "", said.Text{}, nil }
+
+func (s *StreamState) Failing() said.Text {
+	if s.Error != "" {
+		return said.So("text", s.Error)
+	}
+	return s.ErrorSays
+}

@@ -82,7 +82,7 @@ func TestRunnerHearsALiveStreamAndRecordsItsEnd(t *testing.T) {
 	<-invoked
 	r.Stop()
 	st, err := streams.LoadState(r.StatePath)
-	if err != nil || !strings.Contains(st.Streams[w.Name].Error, "it stopped") {
+	if err != nil || !strings.Contains(st.Streams[w.Name].Failing().String(), "it stopped") {
 		t.Fatalf("state %+v %v", st.Streams[w.Name], err)
 	}
 	if got := heard(); !slices.Equal(got, []string{"cal/s1"}) {

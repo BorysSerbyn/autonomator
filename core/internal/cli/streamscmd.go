@@ -8,6 +8,7 @@ import (
 	"text/tabwriter"
 
 	"github.com/BorysSerbyn/autonomator/core/internal/edge"
+	"github.com/BorysSerbyn/autonomator/core/internal/edge/store"
 	"github.com/BorysSerbyn/autonomator/core/internal/edge/views"
 
 	"github.com/spf13/cobra"
@@ -154,7 +155,7 @@ func newStreamsAddCmd(update bool) *cobra.Command {
 			if from == "" || from == "-" {
 				return errors.New("a stream is added from its description file's path (--from <path>/" + streams.DescriptionFile + "), in a terminal")
 			}
-			w, err := a.AddStream(name, from, update)
+			w, err := a.AddStream(store.Writers(), name, from, update)
 			if err != nil {
 				return err
 			}
@@ -196,7 +197,7 @@ func newStreamsDeleteCmd() *cobra.Command {
 		Args:  cobra.ExactArgs(1),
 		RunE: withAppForEdit(func(cmd *cobra.Command, a *engine.App, args []string) error {
 			name := args[0]
-			d, err := a.Delete(engine.Streams, name)
+			d, err := a.Delete(store.Writers(), engine.Streams, name)
 			if err != nil {
 				return err
 			}

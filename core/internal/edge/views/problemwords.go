@@ -12,7 +12,7 @@ import (
 	"github.com/BorysSerbyn/autonomator/core/internal/words"
 )
 
-var storeNouns = map[string]string{edge.ClockNouns: edge.ClockNoun, edge.EventNouns: edge.EventNoun, "streams": "stream", "apps": "app"}
+var storeNouns = map[string]string{edge.Tree: edge.Noun, edge.ClockNouns: edge.ClockNoun, edge.EventNouns: edge.EventNoun, "streams": "stream", "apps": "app"}
 
 func Noun(store string) string {
 	if n, ok := storeNouns[store]; ok {
@@ -146,9 +146,6 @@ func init() {
 	format("isnt-trusted", "isn't trusted (%s)")
 	format("it-holds-the-app-closed", "it holds the app %s closed")
 	format("it-needs-the-app", "it needs the app %s")
-	says("kind-changed", func(t said.Text) string {
-		return fmt.Sprintf("%s is %s, and this is %s: delete it first, then add this", t.Arg(0), t.Arg(1), Noun(t.Arg(2)))
-	})
 	says("listeners", func(t said.Text) string { return words.And(t.Args) })
 	format("listens-for-undeclared", "it listens for %s, which its stream %s doesn't print (it declares %s)")
 	says("name-taken", func(t said.Text) string { return fmt.Sprintf("a %s named %q already exists", Noun(t.Arg(0)), t.Arg(1)) })
@@ -202,7 +199,6 @@ func init() {
 		return body
 	})
 	format("resume-events", "turn it on (it runs when %s)")
-	format("resume-schedule", "run it on its schedule (%s)")
 	format("resumed-events", "Turned %s on: it runs when %s")
 	format("resumed-schedule", "Resumed %s: it runs on its schedule")
 	format("review-it-with", "%s: review it with `%s`")
@@ -267,6 +263,22 @@ func init() {
 	})
 	says("stream-executable-not-trusted", func(t said.Text) string {
 		return "its executable isn't the one you trusted: review it with `" + cmd("streams", "trust", t.Arg(0)) + "`"
+	})
+	says("cli-not-installed", func(t said.Text) string {
+		text := fmt.Sprintf("%s isn't installed (no %s command found): install it from %s and sign in to it", t.Arg(0), t.Arg(1), t.Arg(2))
+		if login := t.Arg(3); login != "" {
+			text += " with `" + login + "`"
+		}
+		return text
+	})
+	format("cli-unusable", "%s can't be used: %s")
+	format("codex-not-signed-in", "Codex isn't signed in (%s): run `%s` in a terminal")
+	says("remote-not-added", func(t said.Text) string {
+		why := t.Arg(0) + ": " + Say(t.Inner(0))
+		if t.Arg(2) == "true" {
+			why += fmt.Sprintf(". If %s isn't on the PATH an SSH session gets there, give its path: --command ~/.local/bin/%s", t.Arg(1), product.Command)
+		}
+		return why
 	})
 	says("not-on-events", func(t said.Text) string {
 		return fmt.Sprintf("%s doesn't run on events: run it without one (`%s`)", t.Arg(0), cmd("run", t.Arg(0)))

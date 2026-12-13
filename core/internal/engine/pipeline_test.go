@@ -81,7 +81,7 @@ func addOnEvents(t *testing.T, a *App, name, file, source, body string) {
 const recordingHook = "executable: ./act\nwrites: false\non: {stream: cal, type: meeting.started}\n"
 
 func gotEvents(a *App, name string) []string {
-	b, _ := os.ReadFile(filepath.Join(Hooks.data(a.Layout, name), "got.jsonl"))
+	b, _ := os.ReadFile(filepath.Join(dataOf(a, name), "got.jsonl"))
 	var ids []string
 	for _, line := range strings.Split(strings.TrimSpace(string(b)), "\n") {
 		var e occurrence.Observed
@@ -201,7 +201,7 @@ func TestPausingLeavesListenersBeingHeardIntact(t *testing.T) {
 		burst[i] = event(fmt.Sprint(i), "meeting.started", time.Now())
 	}
 	q.heard(context.Background(), "cal", burst, time.Now())
-	if err := os.WriteFile(filepath.Join(Hooks.data(b.Layout, "open-meet"), "go"), nil, 0o600); err != nil {
+	if err := os.WriteFile(filepath.Join(dataOf(b, "open-meet"), "go"), nil, 0o600); err != nil {
 		t.Fatal(err)
 	}
 	q.disp.Wait()
@@ -483,7 +483,7 @@ func TestPausingOrStoppingDropsWaitingEvents(t *testing.T) {
 				if err := a.SetEnabled(x, false); err != nil {
 					t.Fatal(err)
 				}
-				if err := os.WriteFile(filepath.Join(Hooks.data(a.Layout, "open-meet"), "go"), nil, 0o600); err != nil {
+				if err := os.WriteFile(filepath.Join(dataOf(a, "open-meet"), "go"), nil, 0o600); err != nil {
 					t.Fatal(err)
 				}
 			}
@@ -556,4 +556,12 @@ func TestGapsOnEventsFromWhenItStandsAlone(t *testing.T) {
 	if gaps, err := a.Gaps(x, now); err != nil || len(gaps) != 1 || gaps[0].Occurrence != "cal:m2" {
 		t.Fatalf("gaps: %+v %v", gaps, err)
 	}
+}
+
+func dataOf(a *App, name string) string {
+	x, err := a.Runnable(name)
+	if err != nil {
+		panic(err)
+	}
+	return x.dataDir(a.Layout)
 }

@@ -16,6 +16,7 @@ import (
 	"github.com/BorysSerbyn/autonomator/core/internal/notifications"
 	"github.com/BorysSerbyn/autonomator/core/internal/product"
 	"github.com/BorysSerbyn/autonomator/core/internal/runstatus"
+	"github.com/BorysSerbyn/autonomator/core/internal/said"
 )
 
 const AutoUpdateSetting = "update.auto"
@@ -38,20 +39,6 @@ type UpdatePlan struct {
 }
 
 func (p UpdatePlan) Downloads() bool { return p.release != nil }
-
-const (
-	InstallNote = "It downloads the release, checks it's genuine and installs it, in under a minute; " +
-		"the app restarts when it's done."
-	BuildNote = "It builds the release from the source checkout and installs it, which takes a few minutes; " +
-		"the app restarts when it's done."
-)
-
-func (p UpdatePlan) Note() string {
-	if p.release != nil {
-		return InstallNote
-	}
-	return BuildNote
-}
 
 func (a *App) PlanUpdate(ctx context.Context) (UpdatePlan, error) {
 	plan, err := a.planUpdate(ctx)
@@ -85,12 +72,12 @@ func (a *App) planUpdate(ctx context.Context) (UpdatePlan, error) {
 	return UpdatePlan{Tag: tag, dir: dir}, nil
 }
 
-func (p UpdatePlan) Install(ctx context.Context, appRoot string, step func(string), out io.Writer) error {
+func (p UpdatePlan) Install(ctx context.Context, appRoot string, step func(said.Text), out io.Writer) error {
 	if p.release != nil {
 		fmt.Fprintf(out, "Installing %s into %s…\n", p.Tag, appRoot)
 		return p.src.Install(ctx, *p.release, appRoot, product.TeamID, step, out, installerArgs()...)
 	}
-	step("Building " + p.Tag + " from the source checkout")
+	step(said.So("update-building", p.Tag))
 	fmt.Fprintf(out, "Building %s from %s…\n", p.Tag, p.dir)
 	return update.BuildInstall(ctx, p.dir, p.Tag, out, installerArgs()...)
 }
@@ -151,7 +138,7 @@ type UpdateFacts struct {
 	CheckError       string     `json:"checkError,omitempty"`
 	Latest           string     `json:"latest,omitempty"`
 	UpdateAvailable  bool       `json:"updateAvailable"`
-	Waiting          string     `json:"waiting,omitempty"`
+	Waiting          said.Text  `json:"waiting,omitzero"`
 	Installing       bool       `json:"installing"`
 	InstallingTag    string     `json:"installingTag,omitempty"`
 }
@@ -179,7 +166,10 @@ func (a *App) UpdateStatus(now time.Time) (UpdateFacts, error) {
 		out.InstallingTag = p.Tag
 	}
 	if out.Automatic && out.AutomaticBlocked == "" && out.UpdateAvailable && !out.Installing {
-		out.Waiting = st.Waiting
+		out.Waiting = st.WaitingSays
+		if st.Waiting != "" {
+			out.Waiting = said.So("text", st.Waiting)
+		}
 	}
 	return out, nil
 }
@@ -230,8 +220,8 @@ func (a *App) StartDetachedUpdate(automatic bool) error {
 	return startDetached(cmd, a.Layout.UpdateLog())
 }
 
-func (a *App) recordUpdate(title, body string) {
-	n := notifications.Notification{Source: notifications.SourceSystem, Target: runstatus.Target{Action: "show-updates"}, Title: title, Body: body}
+func (a *App) recordUpdate(title, body said.Text) {
+	n := notifications.Notification{Source: notifications.SourceSystem, Target: runstatus.Target{Action: "show-updates"}, Says: title, BodySays: body}
 	if _, err := addNotification(a.Layout, n, time.Now()); err != nil {
 		fmt.Fprintln(os.Stderr, "warning: could not record a notification:", err)
 	}
@@ -245,6 +235,7 @@ type UpdateOutput struct {
 	Started         bool   `json:"started,omitempty" desc:"Started is true when --detach started the update in the background."`
 	InProgress      bool   `json:"inProgress" desc:"InProgress is true while an update is installing (this one, or one\nstarted before)."`
 	Note            string `json:"note,omitempty" desc:"Note says what installing involves, for frontends to show before they\nstart one (set when an update is available)."`
+	Builds          bool   `json:"-"`
 }
 
 type UpdateProgress struct {
@@ -257,51 +248,22 @@ type UpdateProgress struct {
 	Error      string     `json:"error,omitempty" desc:"Error is why it failed."`
 	Log        string     `json:"log" desc:"Log is the file a detached update writes its whole output to."`
 	Text       string     `json:"text" desc:"Text says where it stands, in words (\"Updating to v2.0.0: building\", \"The update failed: …\")."`
-}
-
-func (p *UpdateProgress) said() {
-	switch p.State {
-	case "none":
-		p.Text = "No update has run."
-		return
-	case "failed":
-		p.Text = "The update failed: " + p.Error
-		return
-	case "done":
-		p.Text = p.Step + "."
-		return
-	}
-	p.Text = "Updating"
-	if p.Tag != "" {
-		p.Text += " to " + p.Tag
-	}
-	if p.Step != "" {
-		p.Text += ": " + p.Step
-	}
+	StepSays   said.Text  `json:"stepSays,omitzero" desc:"StepSays and ErrorSays are Step and Error as values, as the core gives\nthem; frontends read Step, Error and Text."`
+	ErrorSays  said.Text  `json:"errorSays,omitzero"`
 }
 
 func (a *App) UpdateProgress(now time.Time) (UpdateProgress, error) {
 	state, p, err := update.Latest(a.Layout.UpdateProgress(), a.Layout.UpdateLock(), a.Layout.UpdateLog(), now)
-	out := UpdateProgress{State: state, Tag: p.Tag, Step: p.Step, Detail: p.Detail, FinishedAt: p.FinishedAt, Error: p.Error,
-		Log: a.Layout.UpdateLog()}
+	out := UpdateProgress{State: state, Tag: p.Tag, Step: p.Step, StepSays: p.StepSays, Detail: p.Detail, FinishedAt: p.FinishedAt,
+		Error: p.Error, ErrorSays: p.ErrorSays, Log: a.Layout.UpdateLog()}
 	if !p.StartedAt.IsZero() {
 		out.StartedAt = &p.StartedAt
 	}
-	out.said()
 	return out, err
 }
 
-func DescribeUpdate(r UpdateOutput) string {
-	switch {
-	case r.Latest == "":
-		return fmt.Sprintf("No releases yet (this is %s).", r.Current)
-	case r.Updated:
-		return fmt.Sprintf("Updated %s → %s.", r.Current, strings.TrimPrefix(r.Latest, "v"))
-	case r.UpdateAvailable:
-		return fmt.Sprintf("%s is available (this is %s). Run `"+product.Command+" update` to install it.", r.Latest, r.Current)
-	default:
-		return fmt.Sprintf("Up to date (this is %s; latest release %s).", r.Current, r.Latest)
-	}
+func (r UpdateOutput) Result() said.Text {
+	return said.So("update-result", r.Current, r.Latest, fmt.Sprint(r.Updated), fmt.Sprint(r.UpdateAvailable))
 }
 
 type UpdateRequest struct {
@@ -312,7 +274,7 @@ type UpdateRequest struct {
 func (a *App) Update(ctx context.Context, r UpdateRequest) (UpdateOutput, error) {
 	detached := os.Getenv(DetachedUpdateEnv) == "1"
 	automatic := detached && os.Getenv(AutoUpdateEnv) == "1"
-	progress := update.NewReporter("", "")
+	progress := update.NewReporter("", said.Text{})
 	if !r.Check {
 		unlock, err := filelock.Lock(a.Layout.UpdateLock(), false)
 		if errors.Is(err, filelock.ErrHeld) {
@@ -325,22 +287,15 @@ func (a *App) Update(ctx context.Context, r UpdateRequest) (UpdateOutput, error)
 			unlock()
 		} else {
 			defer unlock()
-			progress = update.NewReporter(a.Layout.UpdateProgress(), "Checking for the latest release")
+			progress = update.NewReporter(a.Layout.UpdateProgress(), said.So("update-checking"))
 		}
 	}
 	latest := ""
 	failed := func(err error) (UpdateOutput, error) {
-		progress.Finish("", err)
+		progress.Finish(said.Text{}, err)
 		if detached {
-			title, body := "Couldn't update", err.Error()
-			if latest != "" {
-				title = "Couldn't update to " + latest
-			}
-			if automatic {
-				title += " automatically"
-				body += "\n" + product.Name + " " + product.Version + " keeps working."
-			}
-			a.recordUpdate(title, body)
+			how := map[bool]string{true: "automatic"}[automatic]
+			a.recordUpdate(said.So("update-failed", latest, how), said.So("update-failed-body", how, product.Version).With(said.TextOf(err)))
 		}
 		return UpdateOutput{}, err
 	}
@@ -351,9 +306,7 @@ func (a *App) Update(ctx context.Context, r UpdateRequest) (UpdateOutput, error)
 	latest = plan.Tag
 	progress.Tag(latest)
 	res := UpdateOutput{Current: product.Version, Latest: plan.Tag, UpdateAvailable: update.Newer(product.Version, plan.Tag)}
-	if res.UpdateAvailable {
-		res.Note = plan.Note()
-	}
+	res.Builds = !plan.Downloads()
 	if r.Check {
 		res.InProgress = update.Installing(a.Layout.UpdateLock())
 	}
@@ -368,10 +321,10 @@ func (a *App) Update(ctx context.Context, r UpdateRequest) (UpdateOutput, error)
 		}
 	}
 	if res.UpdateAvailable && !r.Check && r.Detach {
-		started := update.NewReporter(a.Layout.UpdateProgress(), "Starting the update")
+		started := update.NewReporter(a.Layout.UpdateProgress(), said.So("update-starting"))
 		started.Tag(latest)
 		if err := a.StartDetachedUpdate(false); err != nil {
-			started.Finish("", err)
+			started.Finish(said.Text{}, err)
 			return UpdateOutput{}, err
 		}
 		res.Started, res.InProgress = true, true
@@ -383,16 +336,11 @@ func (a *App) Update(ctx context.Context, r UpdateRequest) (UpdateOutput, error)
 		}
 		res.Updated = true
 		if detached {
-			title := product.Name + " updated to " + strings.TrimPrefix(latest, "v")
-			body := "Click to see what's new."
-			if automatic {
-				body = "Installed automatically. " + body
-			}
-			a.recordUpdate(title, body)
+			a.recordUpdate(said.So("updated-to", strings.TrimPrefix(latest, "v")), said.So("updated-body", map[bool]string{true: "automatic"}[automatic]))
 		}
 	}
 	if !r.Check {
-		progress.Finish(strings.TrimSuffix(DescribeUpdate(res), "."), nil)
+		progress.Finish(res.Result(), nil)
 	}
 	return res, nil
 }

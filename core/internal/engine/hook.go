@@ -22,6 +22,7 @@ import (
 	"github.com/BorysSerbyn/autonomator/core/internal/streams"
 	"github.com/BorysSerbyn/autonomator/core/internal/sysenv"
 	"github.com/BorysSerbyn/autonomator/core/internal/trust"
+	"github.com/BorysSerbyn/autonomator/core/internal/userfiles"
 )
 
 type action interface {
@@ -47,13 +48,12 @@ var slept = sysenv.Slept
 
 type Hook struct {
 	r       hooks.Hook
-	store   *hookStore
 	trigger trigger
 	action  action
 }
 
-func hookOf(r hooks.Hook, s *hookStore, set *prompts.Set) *Hook {
-	x := &Hook{r: r, store: s, trigger: onSchedule{}}
+func hookOf(r hooks.Hook, set *prompts.Set) *Hook {
+	x := &Hook{r: r, trigger: onSchedule{}}
 	if r.On != nil {
 		x.trigger = &onEvents{name: r.Name, on: *r.On, batch: r.Batch}
 	}
@@ -61,9 +61,9 @@ func hookOf(r hooks.Hook, s *hookStore, set *prompts.Set) *Hook {
 		if set == nil {
 			set = &prompts.Set{Partials: map[string]string{}}
 		}
-		x.action = &promptAction{p: *r.Prompt, set: set, owner: s}
+		x.action = &promptAction{p: *r.Prompt, set: set, stored: r.Stored}
 	} else {
-		x.action = &program{p: *r.Program, owner: s}
+		x.action = &program{p: *r.Program, stored: r.Stored}
 	}
 	return x
 }
@@ -73,7 +73,10 @@ func (x *Hook) Path() string                 { return x.r.Path }
 func (x *Hook) Description() string          { return x.r.Description }
 func (x *Hook) Source() string               { return x.r.Source }
 func (x *Hook) Settings() []settings.Setting { return x.r.Settings(x.key("")) }
-func (x *Hook) Store() Store                 { return x.store }
+func (x *Hook) Store() Store                 { return Hooks }
+func (x *Hook) Section() string              { return x.r.Stored.Section }
+func (x *Hook) secretPrefix() string         { return x.r.Stored.Secret }
+func (x *Hook) dataDir(l Layout) string      { return l.in(x.r.Stored.Data, x.Name()) }
 func (x *Hook) Called() string               { return x.action.called() }
 
 func (x *Hook) secrets() []programs.Secret { return x.action.secrets() }
@@ -82,7 +85,7 @@ func (x *Hook) Prompt() *prompts.Prompt { p, _ := x.action.prompt(); return p }
 
 func (x *Hook) Program() *programs.Program { return x.action.program() }
 
-func (x *Hook) key(field string) string { return x.store.Key(x.Name(), field) }
+func (x *Hook) key(field string) string { return settingKey(x.Section(), x.Name(), field) }
 
 func (x *Hook) problems(a *App, action []node) (stopping, failing []problem.Problem) {
 	stopping = x.action.problems(a)
@@ -122,20 +125,11 @@ func (x *Hook) view(a *App, rd Readiness, status *runstatus.Status, now time.Tim
 	c := rd.Config
 	v.Timeout, v.Folder = settings.DurationText(c.Timeout), c.WorkFolder
 	v.EachRun = settings.EachRunSupersedes
-	v.EachRunText = "Replaces the last"
 	if c.StandsAlone {
 		v.EachRun, v.CatchUpWindow = settings.EachRunStandsAlone, settings.DurationText(c.CatchUpWindow)
-		v.EachRunText = "Stands on its own (gaps within " + v.CatchUpWindow + ")"
 	}
 	x.action.describe(a, &v)
 	x.trigger.describe(a, &v, rd, now)
-	if v.Staleness != "" {
-		v.StalenessText = "Runs up to " + v.Staleness + " late"
-	}
-	if v.Rate > 0 {
-		v.RateText = fmt.Sprintf("At most %d runs an hour", v.Rate)
-	}
-	v.WontRun = wontRun(v.Dependencies)
 	v.Actions = x.actions(v, rd, a.needsTurnOn(x, rd))
 	return v
 }
@@ -149,7 +143,7 @@ func (x *Hook) CheckedView(ctx context.Context, a *App, status *runstatus.Status
 }
 
 func (x *Hook) entry(rd Readiness) runstatus.Entry {
-	e := runstatus.Entry{Name: x.Name(), Shown: x.store.shown, Enabled: rd.broken || rd.Config.Enabled, TurnOn: rd.onlyTrust()}
+	e := runstatus.Entry{Name: x.Name(), Shown: runstatus.Shown{Section: x.Section()}, Enabled: rd.broken || rd.Config.Enabled, TurnOn: rd.onlyTrust()}
 	for _, p := range rd.Problems {
 		e.Problems = append(e.Problems, x.problemOf(p))
 	}
@@ -167,7 +161,7 @@ func (x *Hook) problemOf(p problem.Problem) runstatus.Problem {
 }
 
 func (x *Hook) actions(v HookFacts, rd Readiness, turnOn bool) Actions {
-	name, tree := v.Name, x.store.Name()
+	name, tree := v.Name, Hooks.Name()
 	var as Actions
 	selfTrusted := !rd.broken && len(rd.self) == 0
 	x.trigger.actions(&as, name, selfTrusted, selfTrusted || !rd.broken && !rd.Config.DryRunsNeedTrust)
@@ -228,32 +222,31 @@ type RunResult struct {
 	Line    string
 }
 
-func (a *App) Runnables() ([]*Hook, []Broken, error) { return a.RunnablesIn(Clocked, Hooks) }
-
-func (a *App) RunnablesIn(stores ...Store) ([]*Hook, []Broken, error) {
-	var out []*Hook
-	var broken []Broken
-	for _, s := range stores {
-		installations, b, err := a.installed(s)
-		if err != nil {
-			return nil, nil, err
-		}
-		for _, x := range installations {
-			out = append(out, x.(*Hook))
-		}
-		broken = append(broken, b...)
+func (a *App) Runnables() ([]*Hook, []Broken, error) {
+	installations, broken, err := a.installed(Hooks)
+	if err != nil {
+		return nil, nil, err
 	}
-	slices.SortFunc(out, func(x, y *Hook) int { return strings.Compare(x.Name(), y.Name()) })
-	slices.SortFunc(broken, func(x, y Broken) int { return strings.Compare(x.Name, y.Name) })
+	out := make([]*Hook, len(installations))
+	for i, x := range installations {
+		out[i] = x.(*Hook)
+	}
 	return out, broken, nil
 }
 
-func (a *App) Runnable(name string) (*Hook, error) {
-	return a.RunnableIn(storeNamed(a.Layout, name), name)
+func (a *App) listeners(stream, eventType string) []string {
+	all, _, _ := a.Runnables()
+	var out []string
+	for _, x := range all {
+		if on := x.r.On; on != nil && on.Stream == stream && on.Matches(eventType) {
+			out = append(out, x.Name())
+		}
+	}
+	return out
 }
 
-func (a *App) RunnableIn(s Store, name string) (*Hook, error) {
-	x, err := a.find(s, name)
+func (a *App) Runnable(name string) (*Hook, error) {
+	x, err := a.find(Hooks, name)
 	if err != nil {
 		return nil, err
 	}
@@ -289,23 +282,23 @@ func (a *App) CheckOn(on hooks.On) error {
 
 func ErrFromAFile() error { return said.Err("program-from-a-file") }
 
-func (a *App) CreatePrompt(ctx context.Context, name, file, source string, replace, typed bool) (r hooks.Hook, warning said.Text, err error) {
+func (a *App) CreatePrompt(ctx context.Context, w userfiles.Writers, name, file, source string, replace, typed bool) (path string, warning said.Text, err error) {
 	if replace {
 		if x, err := a.Runnable(name); err == nil && x.Prompt() == nil {
-			return r, warning, said.Err("is-a-program", name)
+			return "", warning, said.Err("is-a-program", name)
 		}
 	}
-	parsed, err := hookFiles.Parse(name, file, source)
+	parsed, err := read.Hook(name, file, source)
 	if err != nil {
-		return r, warning, err
+		return "", warning, err
 	}
 	if parsed.Prompt == nil {
-		return r, warning, ErrFromAFile()
+		return "", warning, ErrFromAFile()
 	}
 	if typed && (parsed.On != nil || a.onEvents(name)) {
-		return r, warning, ErrOnEventsFromAFile()
+		return "", warning, ErrOnEventsFromAFile()
 	}
-	return a.writeHook(ctx, name, name+prompts.Ext, []byte(source), replace)
+	return a.writeHook(ctx, w, name, name+prompts.Ext, []byte(source), replace)
 }
 
 func (a *App) onEvents(name string) bool {
@@ -313,47 +306,41 @@ func (a *App) onEvents(name string) bool {
 	return err == nil && x.On() != nil
 }
 
-func (a *App) Add(ctx context.Context, name, from string, replace bool) (r hooks.Hook, warning said.Text, err error) {
+func (a *App) Add(ctx context.Context, w userfiles.Writers, name, from string, replace bool) (path string, warning said.Text, err error) {
 	raw, err := os.ReadFile(from)
 	if err != nil {
-		return r, warning, err
+		return "", warning, err
 	}
-	return a.writeHook(ctx, name, from, raw, replace)
+	return a.writeHook(ctx, w, name, from, raw, replace)
 }
 
-func (a *App) writeHook(ctx context.Context, name, from string, raw []byte, replace bool) (r hooks.Hook, warning said.Text, err error) {
-	parsed, err := hookFiles.Parse(name, from, string(raw))
+func (a *App) writeHook(ctx context.Context, w userfiles.Writers, name, from string, raw []byte, replace bool) (path string, warning said.Text, err error) {
+	parsed, err := read.Hook(name, from, string(raw))
 	if err != nil {
-		return r, warning, err
+		return "", warning, err
 	}
 	if p := parsed.Prompt; p != nil {
 		if p := a.NoModel(); p != nil {
-			return r, warning, p.Err()
+			return "", warning, p.Err()
 		}
-		if warning, err = a.checkTools(ctx, &promptAction{p: *p, owner: storeFor(parsed)}); err != nil {
-			return r, warning, err
+		if warning, err = a.checkTools(ctx, &promptAction{p: *p, stored: parsed.Stored}); err != nil {
+			return "", warning, err
 		}
 	}
 	if parsed.On != nil {
 		if err := a.CheckOn(*parsed.On); err != nil {
-			return r, warning, err
-		}
-	}
-	s := storeFor(parsed)
-	if replace {
-		if x, err := a.Runnable(name); err == nil && x.store != s {
-			return r, warning, said.Err("kind-changed", name, x.trigger.called(x.action.called()), s.name)
+			return "", warning, err
 		}
 	}
 	if p := parsed.Program; p != nil {
-		if err := a.secretNameFree(s, name, p.Secrets); err != nil {
-			return r, warning, err
+		if err := a.secretNameFree(Hooks, name, p.Secrets); err != nil {
+			return "", warning, err
 		}
 	}
-	r, err = add(a, s, name, parsed.Settings(s.Key(name, "")), replace, func() (hooks.Hook, error) {
-		return s.Files(a.Layout).Write(name, from, raw, replace)
+	path, err = add(a, parsed.Stored.Section, name, parsed.Settings(settingKey(parsed.Stored.Section, name, "")), replace, func() (string, error) {
+		return w.Hooks.Write(a.Layout.Automations(), name, from, raw, replace)
 	})
-	return r, warning, err
+	return path, warning, err
 }
 
 func declaredText(s streams.Stream) string {

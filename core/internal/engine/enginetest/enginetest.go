@@ -195,7 +195,7 @@ func AddProgram(t *testing.T, a *engine.App, name, desc, body string, trusted bo
 	if err := os.WriteFile(filepath.Join(src, "prog"), []byte("#!/bin/sh\n"+body), 0o755); err != nil {
 		t.Fatal(err)
 	}
-	path := filepath.Join(src, engine.ClockProgramFile)
+	path := filepath.Join(src, store.ProgramFile)
 	if err := os.WriteFile(path, []byte(desc), 0o600); err != nil {
 		t.Fatal(err)
 	}
@@ -255,7 +255,7 @@ func AddHook(t *testing.T, a *engine.App, name, file, source, body string, trust
 
 func addFrom(t *testing.T, a *engine.App, name, path string, trusted bool) hooks.Hook {
 	t.Helper()
-	h, err := storeOf(t, path).Files(a.Layout).Add(name, path, false)
+	h, err := store.Automations{Dir: a.Layout.Automations()}.Add(name, path, false)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -283,7 +283,7 @@ func UpdateHook(t *testing.T, a *engine.App, name, file, source, body string) {
 	if err := os.WriteFile(path, []byte(source), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := storeOf(t, path).Files(a.Layout).Add(name, path, true); err != nil {
+	if _, err := (store.Automations{Dir: a.Layout.Automations()}).Add(name, path, true); err != nil {
 		t.Fatal(err)
 	}
 }
@@ -310,22 +310,4 @@ func TurnOn(t *testing.T, a *engine.App, name, schedule string, since time.Time)
 	if err := c.Tick(context.Background(), []clock.Hook{h}, since); err != nil {
 		t.Fatal(err)
 	}
-}
-
-func storeOf(t *testing.T, path string) interface {
-	Files(engine.Layout) engine.HookFolder
-} {
-	t.Helper()
-	raw, err := os.ReadFile(path)
-	if err != nil {
-		t.Fatal(err)
-	}
-	h, err := store.Parse("x", path, string(raw))
-	if err != nil {
-		t.Fatal(err)
-	}
-	if h.On != nil {
-		return engine.Hooks
-	}
-	return engine.Clocked
 }

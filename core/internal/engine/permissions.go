@@ -72,7 +72,7 @@ func (p Permission) view(a *App, users dependents) PermissionFacts {
 }
 
 func (v *PermissionFacts) stated(s permissions.Status) {
-	v.State, v.Blocks, v.Shown, v.StateText = s, s.Blocks(), s.Shown(), s.Text()
+	v.State, v.Blocks, v.Shown = s, s.Blocks(), s.Shown()
 }
 
 func (a *App) RecordPermissions(now time.Time) error {

@@ -921,6 +921,8 @@ type UpdateProgress struct {
 	Error      string     `json:"error,omitempty"`
 	Log        string     `json:"log"`
 	Text       string     `json:"text"`
+	StepSays   Said       `json:"stepSays,omitzero"`
+	ErrorSays  Said       `json:"errorSays,omitzero"`
 }
 
 type UpdateStatus struct {

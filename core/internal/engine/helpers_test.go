@@ -141,17 +141,9 @@ func storeAdd(a *App, name, path string, replace bool) (hooks.Hook, error) {
 	if err != nil {
 		return hooks.Hook{}, err
 	}
-	h, err := store.Parse(name, path, string(raw))
-	if err != nil {
-		return hooks.Hook{}, err
-	}
-	return storeFor(h).Files(a.Layout).Add(name, path, replace)
+	return store.Automations{Dir: a.Layout.Automations()}.Write(name, path, raw, replace)
 }
 
-func promptPath(l Layout, name, src string) string {
-	s := Clocked
-	if strings.Contains(src, "autonomator.on:") {
-		s = Hooks
-	}
-	return filepath.Join(s.Files(l).Prompts(), name+".prompt")
+func promptPath(l Layout, name, _ string) string {
+	return filepath.Join(store.Automations{Dir: l.Automations()}.Prompts(), name+".prompt")
 }

@@ -106,7 +106,7 @@ func (a *App) Untrusted(x Installation) (said.Text, error) {
 }
 
 func TrustCommand(x Installation) said.Text {
-	return said.So("cmd-trust", x.Store().Name(), x.Name())
+	return said.So("cmd-trust", x.Section(), x.Name())
 }
 
 func LoadForEdit(path string, plugins []pluginapi.Plugin, secrets secrets.Store) (a *App, unlock func(), err error) {

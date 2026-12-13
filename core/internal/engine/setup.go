@@ -181,11 +181,11 @@ func (a *App) runnableSteps(stepped map[problem.Thing]bool) (problems, turnOns [
 	}
 	fix := func(name string, why said.Text) {
 		problems = append(problems, SetupStepFacts{Step: StepFix, Subject: name, Title: "Fix " + name, Why: why})
-		problems[len(problems)-1].Actions.add("show", storeNamed(a.Layout, name).Name(), name)
+		problems[len(problems)-1].Actions.add("show", Hooks.Name(), name)
 	}
 	for _, b := range broken {
 		fix(b.Name, said.TextOf(b.Err))
-		problems[len(problems)-1].Section = storeNamed(a.Layout, b.Name).shown.Section
+		problems[len(problems)-1].Section = b.stored.Section
 	}
 	for _, x := range all {
 		rd := a.Assess(x)
@@ -200,11 +200,11 @@ func (a *App) runnableSteps(stepped map[problem.Thing]bool) (problems, turnOns [
 			}
 			if t := x.trigger.turnOn(a, x, rd); t.Step != "" {
 				turnOns = append(turnOns, t.SetupStepFacts)
-				turnOns[len(turnOns)-1].Section = x.store.shown.Section
+				turnOns[len(turnOns)-1].Section = x.Section()
 			}
 		}
 		for i := from; i < len(problems); i++ {
-			problems[i].Section = x.store.shown.Section
+			problems[i].Section = x.Section()
 		}
 	}
 	return problems, turnOns, nil
@@ -253,7 +253,7 @@ func (p Permission) setupStep(a *App, users []DependentFacts) (SetupStepFacts, b
 	v := p.view(a, dependents{})
 	who := strings.Join(namesOf(users, false), ", ")
 	st := SetupStepFacts{Step: StepPermission, Subject: p.id, Title: "Allow " + v.Label, Done: !v.Blocks, Who: namesOf(users, false),
-		Label: v.Label, Why: said.So("text", v.StateText), Blocks: v.Blocks, Openable: v.SettingsURL != "", Fix: v.Fix}
+		Label: v.Label, Why: said.So("permission-state", string(v.State)), Blocks: v.Blocks, Openable: v.SettingsURL != "", Fix: v.Fix}
 	if v.Blocks && v.SettingsURL != "" {
 		st.does("allow", "permissions", p.id)
 	}

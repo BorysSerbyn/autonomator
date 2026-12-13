@@ -116,11 +116,8 @@ func (a *App) AddRemote(ctx context.Context, name, destination, command string, 
 	}
 	checked := a.checkRemote(ctx, name, r)
 	if checked.State != runstatus.RemoteConnected {
-		why := checked.Problem
-		if !strings.ContainsAny(command, `/\`) && checked.State == runstatus.RemoteUnreachable {
-			why += fmt.Sprintf(". If %s isn't on the PATH an SSH session gets there, give its path: --command ~/.local/bin/%s", command, product.Command)
-		}
-		return RemoteAdded{}, fmt.Errorf("%s: %s", name, why)
+		onPath := fmt.Sprint(!strings.ContainsAny(command, `/\`) && checked.State == runstatus.RemoteUnreachable)
+		return RemoteAdded{}, &said.Error{Text: said.So("remote-not-added", name, command, onPath).With(said.So("text", checked.Problem))}
 	}
 	if err := config.SetRemote(a.Layout.Config(), name, r); err != nil {
 		return RemoteAdded{}, err

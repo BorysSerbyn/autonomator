@@ -190,8 +190,7 @@ func (*backend) CheckBuiltins(names []string) error      { return CheckCodexBuil
 func (b *backend) Ready() (said.Text, string) {
 	path, protocol, err := b.find()
 	if err != nil {
-		return said.So("text", llm.CLIProblem("Codex", err, ErrNoCodex, "Codex isn't installed (no codex command found): install it from "+
-			"https://developers.openai.com/codex/cli and sign in to it with `"+Protocols.Newest().LoginCommand()+"`")), ""
+		return llm.CLIProblem("Codex", err, ErrNoCodex, "codex", "https://developers.openai.com/codex/cli", Protocols.Newest().LoginCommand()), ""
 	}
 	problem, _ := login.Get(path, func() (string, error) {
 		ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
@@ -203,7 +202,7 @@ func (b *backend) Ready() (said.Text, string) {
 		return problem, nil
 	})
 	if problem != "" {
-		return said.So("text", "Codex isn't signed in ("+problem+"): run `"+protocol.LoginCommand()+"` in a terminal"), ""
+		return said.So("codex-not-signed-in", problem, protocol.LoginCommand()), ""
 	}
 	return said.Text{}, ""
 }

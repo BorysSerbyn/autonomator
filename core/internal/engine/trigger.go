@@ -12,7 +12,6 @@ import (
 	"github.com/BorysSerbyn/autonomator/core/internal/hooks"
 	"github.com/BorysSerbyn/autonomator/core/internal/occurrence"
 	"github.com/BorysSerbyn/autonomator/core/internal/runstatus"
-	"github.com/BorysSerbyn/autonomator/core/internal/schedule"
 	"github.com/BorysSerbyn/autonomator/core/internal/settings"
 	"github.com/BorysSerbyn/autonomator/core/internal/trust"
 )
@@ -64,10 +63,9 @@ func (onSchedule) rateLimited() bool                                   { return 
 
 func (onSchedule) describe(_ *App, v *HookFacts, rd Readiness, _ time.Time) {
 	c := rd.Config
-	v.Schedule, v.When = string(c.Schedule), "By hand"
+	v.Schedule = string(c.Schedule)
 	if c.Schedule != "" {
-		v.When = schedule.Text(string(c.Schedule))
-		v.Staleness, v.ScheduleText = settings.DurationText(c.Staleness), schedule.Text(string(c.Schedule))
+		v.Staleness = settings.DurationText(c.Staleness)
 	}
 }
 
@@ -110,7 +108,7 @@ func (onSchedule) standing(_ *App, x *Hook, rd Readiness, now time.Time) standin
 
 func (onSchedule) turnOn(_ *App, x *Hook, rd Readiness) TurnOn {
 	c := rd.Config
-	name, when := x.Name(), schedule.Text(string(c.Schedule))
+	name, when := x.Name(), string(c.Schedule)
 	paused := c.Schedule != "" && !c.Enabled
 	trusted := rd.trusted()
 	t := TurnOn{Resumes: paused, Resume: said.So("resume-schedule", when), Resumed: said.So("resumed-schedule", name),
@@ -120,7 +118,7 @@ func (onSchedule) turnOn(_ *App, x *Hook, rd Readiness) TurnOn {
 	if c.Schedule == "" {
 		st.When = ""
 	}
-	st.does("turn-on", Clocked.Name(), name, "--resume")
+	st.does("turn-on", Hooks.Name(), name, "--resume")
 	switch {
 	case !trusted:
 		st.Actions[0].Review = true
@@ -157,7 +155,6 @@ func (t *onEvents) approval() *trust.Trigger {
 
 func (t *onEvents) describe(a *App, v *HookFacts, rd Readiness, _ time.Time) {
 	v.On, v.Batch = a.labeledOn(t.approval()), t.batch
-	v.When = v.On.When()
 	if rd.broken {
 		return
 	}

@@ -9,6 +9,7 @@ import (
 
 	"github.com/BorysSerbyn/autonomator/core/internal/occurrence"
 	"github.com/BorysSerbyn/autonomator/core/internal/programs"
+	"github.com/BorysSerbyn/autonomator/core/internal/said"
 )
 
 const (
@@ -233,7 +234,7 @@ func (r *Runner) handle(ctx context.Context, stream string, evs []occurrence.Obs
 	r.ready()
 	ws := r.state.Of(stream)
 	if err != nil {
-		if ws.Error != err.Error() {
+		if ws.Failing().String() != said.TextOf(err).String() {
 			r.Log("stream %s: %v", stream, err)
 		}
 		ws.Failed(err, now)
@@ -263,7 +264,7 @@ func (r *Runner) ClearErrors(names []string) {
 	r.ready()
 	cleared := false
 	for _, name := range names {
-		if ws := r.state.Streams[name]; ws != nil && ws.Error != "" {
+		if ws := r.state.Streams[name]; ws != nil && !ws.Failing().IsZero() {
 			ws.Worked()
 			cleared = true
 		}

@@ -67,7 +67,7 @@ func setEnabled(t *testing.T, a *App, hook string, on bool) time.Time {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, err := (settings.Store{Path: a.Layout.Config(), Extra: x.Settings()}).Set(x.Store().Key(hook, "enabled"), strconv.FormatBool(on)); err != nil {
+	if _, err := (settings.Store{Path: a.Layout.Config(), Extra: x.Settings()}).Set(x.key("enabled"), strconv.FormatBool(on)); err != nil {
 		t.Fatal(err)
 	}
 	if err := a.Changed(time.Now()); err != nil {

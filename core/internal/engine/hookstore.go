@@ -10,65 +10,85 @@ import (
 	"github.com/BorysSerbyn/autonomator/core/internal/programs"
 	"github.com/BorysSerbyn/autonomator/core/internal/prompts"
 	"github.com/BorysSerbyn/autonomator/core/internal/templates"
+	"github.com/BorysSerbyn/autonomator/core/internal/userfiles"
 )
 
-type hookStore struct {
-	place
-	storeWords
-}
+type hookStore struct{ place }
 
-var (
-	Clocked = newHookStore(clockWords)
-	Hooks   = newHookStore(hookWords)
-)
-
-func newHookStore(w storeWords) *hookStore {
-	return &hookStore{place: place{name: w.storeName, noun: w.storeNoun, tree: runnablesTree, descFiles: w.descFiles, dir: Layout.Automations}, storeWords: w}
-}
-
-func (s *hookStore) Files(l Layout) HookFolder { return s.files(l) }
-
-func (s *hookStore) DescriptionFiles() []string {
-	return append([]string{hookFiles.ProgramFile}, s.place.descFiles...)
-}
-
-func (s *hookStore) Exists(l Layout, name string) bool { return s.Files(l).Exists(name) }
-
-func (s *hookStore) hash(l Layout, name string) (string, error) {
-	if path := s.Files(l).Path(name); filepath.Ext(path) == prompts.Ext {
-		return templates.FileHash(path)
-	}
-	return dirHash(filepath.Join(s.Files(l).Programs(), name))
-}
+var Hooks Store = &hookStore{place{name: "automations", noun: "automation", dir: Layout.Automations,
+	descFiles: []string{"automation.yaml", "routine.yaml", "program.yaml", "hook.yaml", "hook.prompt"}}}
 
 func (s *hookStore) load(l Layout) ([]Installation, []Broken, error) {
-	partials, err := hookFiles.Partials(l.Automations())
+	f, err := read.Hooks(l.Automations())
 	if err != nil {
 		return nil, nil, err
 	}
-	set, err := s.Files(l).Load()
-	return folderLoad(set, err, func(r hooks.Hook) Installation { return hookOf(r, s, partials) })
+	var out []Installation
+	for _, h := range f.Hooks {
+		out = append(out, hookOf(h, f.Partials))
+	}
+	var broken []Broken
+	for _, b := range f.Broken {
+		broken = append(broken, Broken{Name: b.Name, Path: b.Path, Err: b.Err, stored: b.Stored})
+	}
+	return out, broken, nil
 }
 
-func (s *hookStore) add(a *App, name, from string, replace bool) (string, error) {
-	r, _, err := a.Add(context.Background(), name, from, replace)
-	return r.Path, err
+func (a *App) stored(name string) (hooks.Stored, string, bool) {
+	all, broken, _ := a.installed(Hooks)
+	for _, x := range all {
+		if x.Name() == name {
+			return x.(*Hook).r.Stored, x.Path(), true
+		}
+	}
+	for _, b := range broken {
+		if b.Name == name {
+			return b.stored, b.Path, true
+		}
+	}
+	return hooks.Stored{}, "", false
 }
 
-func (s *hookStore) remove(l Layout, name string) (string, error) { return s.Files(l).Delete(name) }
+func (s *hookStore) Exists(a *App, name string) bool {
+	_, _, ok := a.stored(name)
+	return ok
+}
 
-func (s *hookStore) data(l Layout, name string) string { return l.in(s.dataDir, name) }
+func (s *hookStore) section(a *App, name string) string {
+	st, _, _ := a.stored(name)
+	return st.Section
+}
 
-func (s *hookStore) secretPrefix() string { return s.secret }
+func (s *hookStore) hash(a *App, name string) (string, error) {
+	_, path, _ := a.stored(name)
+	if filepath.Ext(path) == prompts.Ext {
+		return templates.FileHash(path)
+	}
+	return dirHash(filepath.Dir(path))
+}
+
+func (s *hookStore) writer(w userfiles.Writers) userfiles.Writer { return w.Hooks }
+
+func (s *hookStore) add(a *App, w userfiles.Writers, name, from string, replace bool) (string, error) {
+	path, _, err := a.Add(context.Background(), w, name, from, replace)
+	return path, err
+}
 
 func (s *hookStore) forget(a *App, name string) error { return a.Memories().Forget(name) }
 
-func (s *hookStore) deleted(l Layout, name, path string) said.Text {
-	return s.deletedText(name, path, s.data(l, name))
+func (s *hookStore) deleted(a *App, name string) said.Text {
+	st, path, _ := a.stored(name)
+	switch x, err := a.Runnable(name); {
+	case err == nil && x.On() != nil:
+		return said.So("deleted", st.Section, name)
+	case filepath.Ext(path) == prompts.Ext:
+		return said.So("deleted-prompt", name, path)
+	}
+	return said.So("deleted-program", name, a.Layout.in(st.Data, name))
 }
 
-func (s *hookStore) installed(id, name, path string) said.Text {
-	return said.So("installed", s.name, id, name, path)
+func (s *hookStore) installed(a *App, id, name, path string) said.Text {
+	return said.So("installed", s.section(a, name), id, name, path)
 }
 
 func (s *hookStore) installFix(name string) said.Text { return said.So("cmd-create", name) }
@@ -77,7 +97,7 @@ func (a *App) AddedText(x *Hook, path string) said.Text {
 	name := x.Name()
 	switch {
 	case x.On() != nil:
-		return said.So("added-on-events", x.store.name, name, path, a.LabeledOn(*x.On()).String())
+		return said.So("added-on-events", x.Section(), name, path, a.LabeledOn(*x.On()).String())
 	case x.Program() != nil:
 		return said.So("added-program", name, x.Program().Executable)
 	}
@@ -85,14 +105,14 @@ func (a *App) AddedText(x *Hook, path string) said.Text {
 }
 
 func (s *hookStore) Read(t *templates.Template, path, text string) error {
-	r, err := hookFiles.Parse(t.Name, path, text)
+	r, err := read.Hook(t.Name, path, text)
 	if err != nil {
 		return err
 	}
 	if err := hooks.RequireOutcome(r); err != nil {
 		return err
 	}
-	t.Form, t.Kind = storeFor(r), templateKind(r)
+	t.Form, t.Kind = s, templateKind(r)
 	t.Describe(r.Description)
 	t.Model = r.Prompt != nil
 	if r.On != nil {
@@ -108,7 +128,7 @@ func (s *hookStore) Read(t *templates.Template, path, text string) error {
 
 func (s *hookStore) missing(a *App, name string, _ []string) error {
 	for _, other := range stores {
-		if !sameTree(s, other) && other.Exists(a.Layout, name) {
+		if other != s && other.Exists(a, name) {
 			return said.Err("is-not-an-automation", name, other.Name())
 		}
 	}
@@ -118,18 +138,4 @@ func (s *hookStore) missing(a *App, name string, _ []string) error {
 		have = append(have, x.Name())
 	}
 	return said.Err("no-automation", append([]string{name}, have...)...)
-}
-
-func storeFor(h hooks.Hook) *hookStore {
-	if h.On != nil {
-		return Hooks
-	}
-	return Clocked
-}
-
-func storeNamed(l Layout, name string) *hookStore {
-	if Hooks.Exists(l, name) {
-		return Hooks
-	}
-	return Clocked
 }

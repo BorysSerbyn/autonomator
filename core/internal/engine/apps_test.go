@@ -11,6 +11,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/BorysSerbyn/autonomator/core/internal/edge/store"
 	"github.com/BorysSerbyn/autonomator/core/internal/said"
 
 	sdk "github.com/modelcontextprotocol/go-sdk/mcp"
@@ -40,12 +41,15 @@ func appFolder(t *testing.T, dir, running, start string) string {
 
 func addApp(t *testing.T, a *App, name, running, start string, trusted bool) {
 	t.Helper()
-	d, err := a.AddExternalApp(name, appFolder(t, t.TempDir(), running, start), false)
-	if err != nil {
+	if _, err := a.AddExternalApp(store.Writers(), name, appFolder(t, t.TempDir(), running, start), false); err != nil {
 		t.Fatal(err)
 	}
 	if trusted {
-		if err := a.Trust(ExternalAppInstallation(d)); err != nil {
+		x, err := a.Installation(Apps, name)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if err := a.Trust(x); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -164,7 +168,7 @@ func TestTheSchedulerKeepsAppsOpen(t *testing.T) {
 	if _, err := a.Run(context.Background(), backup, RunOptions{DryRun: true}); err != nil || starts(log) != 1 {
 		t.Fatalf("a run didn't open the app it needs first: %v, %d starts", err, starts(log))
 	}
-	if _, err := a.Delete(Apps, "bridge-app"); err == nil || !strings.Contains(err.Error(), "needed by backup, standup") {
+	if _, err := a.Delete(store.Writers(), Apps, "bridge-app"); err == nil || !strings.Contains(err.Error(), "needed by backup, standup") {
 		t.Fatalf("deleted an app in use: %v", err)
 	}
 }
@@ -248,7 +252,7 @@ func TestTrustingAProgramTrustsTheAppItNeeds(t *testing.T) {
 	if err := os.WriteFile(desc, []byte("executable: ./prog\nwrites: false\nneeds: [cal-app]\n"), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	if _, _, err := a.Add(context.Background(), "sync", desc, false); err != nil {
+	if _, _, err := a.Add(context.Background(), store.Writers(), "sync", desc, false); err != nil {
 		t.Fatal(err)
 	}
 	x, _ := a.Runnable("sync")

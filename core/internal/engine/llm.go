@@ -12,6 +12,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/BorysSerbyn/autonomator/core/internal/hooks"
 	"github.com/BorysSerbyn/autonomator/core/internal/said"
 
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/problem"
@@ -28,9 +29,9 @@ import (
 )
 
 type promptAction struct {
-	p     prompts.Prompt
-	set   *prompts.Set
-	owner *hookStore
+	p      prompts.Prompt
+	set    *prompts.Set
+	stored hooks.Stored
 }
 
 const toolsCheckTimeout = 30 * time.Second
@@ -67,7 +68,7 @@ func (l *promptAction) memories() bool                   { return true }
 func (l *promptAction) called() string                   { return "prompt" }
 func (l *promptAction) stopGrace() time.Duration         { return 0 }
 func (l *promptAction) unusable(a *App) *problem.Problem { return a.NoModel() }
-func (l *promptAction) key(field string) string          { return l.owner.Key(l.p.Name, field) }
+func (l *promptAction) key(field string) string          { return settingKey(l.stored.Section, l.p.Name, field) }
 func (l *promptAction) settings() []settings.Setting {
 	return settings.FieldSettings(l.key(""), l.p.File, settings.PromptFields)
 }

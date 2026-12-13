@@ -1,16 +1,14 @@
 package engine
 
 import (
+	"cmp"
+
 	"github.com/BorysSerbyn/autonomator/core/internal/settings"
 )
 
 type SettingsFile struct{ layout Layout }
 
 func OpenSettings(configPath string) SettingsFile { return SettingsFile{LayoutOf(configPath)} }
-
-func Scopes() []string {
-	return []string{"all", "app", clockWords.storeName, hookWords.storeName, Streams.Name()}
-}
 
 func (f SettingsFile) List(scope string) ([]settings.State, []Broken, error) {
 	st, owners, skipped, err := f.layout.settingsStore()
@@ -23,7 +21,7 @@ func (f SettingsFile) List(scope string) ([]settings.State, []Broken, error) {
 	}
 	kept := all[:0]
 	for _, s := range all {
-		if owner := owners[s.Key]; owner == nil && scope == "app" || owner != nil && owner.Name() == scope {
+		if cmp.Or(owners[s.Key], "app") == scope {
 			kept = append(kept, s)
 		}
 	}
