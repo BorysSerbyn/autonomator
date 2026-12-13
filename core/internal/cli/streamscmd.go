@@ -223,6 +223,11 @@ func newStreamsTrustCmd() *cobra.Command {
 				}
 				out := a.StreamView(x.Name())
 				describeStream(cmd, out)
+				for _, row := range out.Dependencies {
+					if row.App != nil && row.TrustedToo {
+						describeExternalApp(cmd, *row.App)
+					}
+				}
 				describePermissions(cmd.OutOrStdout(), out.Dependencies)
 			}})
 		}),

@@ -65,7 +65,7 @@ func TestTheTriggerAndActionSayWhatSettingsItHas(t *testing.T) {
 		t.Fatalf("on a schedule: %v", keys)
 	}
 	manual, _ := Parse("adhoc", "x.prompt", "---\ndescription: by hand\n---\nGo.")
-	if keys := settingsOf(manual, ""); keys["schedule"] != nil || keys["staleness"] != nil || keys["enabled"] != true {
+	if keys := settingsOf(manual, ""); keys["schedule"] != nil || keys["staleness"] != "1h" || keys["enabled"] != true {
 		t.Fatalf("by hand: %v", keys)
 	}
 	if !(On{Stream: "w"}).Matches("anything") || (On{Stream: "w", Type: "a"}).Matches("b") {

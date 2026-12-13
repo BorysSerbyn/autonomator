@@ -90,9 +90,9 @@ func Save(dir string, e Entry) error {
 }
 
 type Filter struct {
-	Hook string
-	Since   time.Time
-	Limit   int
+	Hook  string
+	Since time.Time
+	Limit int
 }
 
 func List(dir string, f Filter) ([]Summary, error) {

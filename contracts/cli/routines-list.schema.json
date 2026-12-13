@@ -391,6 +391,14 @@
           "type": "string",
           "description": "About says, in its turn-on review, what it is and when it runs (\"Posts\nmy standup. Runs: At 09:20, Monday through Friday.\")."
         },
+        "accessTitle": {
+          "type": "string",
+          "description": "AccessTitle heads what trusting it approves (\"What it can reach\" for a\nprompt, \"What it runs\" for a program)."
+        },
+        "nextRunText": {
+          "type": "string",
+          "description": "NextRunText says its next run (\"None\" without one), for a routine."
+        },
         "fileTitle": {
           "type": "string",
           "description": "FileTitle heads its file's card (\"Routine file\", \"Prompt file\",\n\"Program file\")."
@@ -563,6 +571,7 @@
         "problemsTitle",
         "listText",
         "about",
+        "accessTitle",
         "fileTitle",
         "when",
         "tools",
@@ -573,7 +582,7 @@
         "trusted",
         "dependencies"
       ],
-      "description": "RoutineView is a routine: its file, what sets it off, its settings, trust, what it depends on, and how it last went; a trust review adds what trusting it approves."
+      "description": "HookView is a routine or a hook: its file, what sets it off, its settings, trust, what it depends on, and how it last went; a trust review adds what trusting it approves."
     },
     "On": {
       "properties": {
@@ -1013,6 +1022,10 @@
     },
     "StreamEvent": {
       "properties": {
+        "hooksText": {
+          "type": "string",
+          "description": "HooksText says that no hook acts on it, when none does."
+        },
         "type": {
           "type": "string"
         },
@@ -1161,6 +1174,21 @@
           "type": "array",
           "description": "Events are the events it declares it prints, in its file's order,\neach with its label and the routines that act on it. Absent when it\ndeclares none: it may print any type (Hint says so)."
         },
+        "listText": {
+          "type": "string",
+          "description": "ListText is what its row in a list says under its name (\"Heard by\nopen-meet\", \"No hook listens\")."
+        },
+        "hooksTitle": {
+          "type": "string",
+          "description": "HooksTitle heads its listeners (\"Hooks listening\"); HooksText says how\nmany, or that none listens and so it doesn't run."
+        },
+        "hooksText": {
+          "type": "string"
+        },
+        "trustNote": {
+          "type": "string",
+          "description": "TrustNote says what trusting it trusts, beside turning on a hook."
+        },
         "hint": {
           "type": "string",
           "description": "Hint is a nudge about how it's written that doesn't keep it from\nrunning (it doesn't declare its events), as a sentence: never a problem."
@@ -1204,7 +1232,11 @@
         "name",
         "fileTitle",
         "enabled",
-        "trusted"
+        "trusted",
+        "listText",
+        "hooksTitle",
+        "hooksText",
+        "trustNote"
       ],
       "description": "StreamView is a stream: what it runs, its trust, the routines listening, and how it last went."
     },

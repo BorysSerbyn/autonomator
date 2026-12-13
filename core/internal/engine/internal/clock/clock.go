@@ -84,9 +84,9 @@ func Listening(statePath, routine string) (occurrence.Listening, bool, error) {
 const stateVersion = 2
 
 type state struct {
-	Version  int                              `json:"version"`
-	Hooks map[string]map[string]string     `json:"routines"`
-	On       map[string]*occurrence.Listening `json:"on,omitempty"`
+	Version int                              `json:"version"`
+	Hooks   map[string]map[string]string     `json:"routines"`
+	On      map[string]*occurrence.Listening `json:"on,omitempty"`
 }
 
 func (st *state) listen(h Hook, now time.Time) {

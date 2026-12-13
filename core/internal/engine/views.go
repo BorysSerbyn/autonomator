@@ -169,6 +169,10 @@ type StreamView struct {
 	Held         string                `json:"held,omitempty" desc:"Held says an app it needs is held closed, and by what: it's stopped\nuntil they're done, and that isn't an error (Error is absent meanwhile)."`
 	Actions      Actions               `json:"actions,omitempty" desc:"Actions are what can be done to it now, each with its command (review,\nturn-on while it isn't trusted, pause or resume, sign-in, delete)."`
 	Events       []StreamEvent         `json:"events,omitempty" desc:"Events are the events it declares it prints, in its file's order,\neach with its label and the routines that act on it. Absent when it\ndeclares none: it may print any type (Hint says so)."`
+	ListText     string                `json:"listText" desc:"ListText is what its row in a list says under its name (\"Heard by\nopen-meet\", \"No hook listens\")."`
+	HooksTitle   string                `json:"hooksTitle" desc:"HooksTitle heads its listeners (\"Hooks listening\"); HooksText says how\nmany, or that none listens and so it doesn't run."`
+	HooksText    string                `json:"hooksText"`
+	TrustNote    string                `json:"trustNote" desc:"TrustNote says what trusting it trusts, beside turning on a hook."`
 	Hint         string                `json:"hint,omitempty" desc:"Hint is a nudge about how it's written that doesn't keep it from\nrunning (it doesn't declare its events), as a sentence: never a problem."`
 	ModeText     string                `json:"modeText,omitempty" desc:"ModeText says how it runs, in words (\"Polls every 5m\", \"Runs live\")."`
 	State        string                `json:"state,omitempty" jsonschema:"enum=ok,enum=paused,enum=untrusted,enum=held,enum=failing,enum=broken" desc:"State is where it stands: ok, paused, untrusted, held (an app it\nneeds is held closed), failing (its last poll or run failed) or broken\n(not installed, doesn't load); Summary says it in words and Health\nis its verdict (error, attention, none or ok)."`
@@ -178,9 +182,10 @@ type StreamView struct {
 }
 
 type StreamEvent struct {
-	Type  string   `json:"type"`
-	Label string   `json:"label" desc:"Label is what it means, in words (\"End key pressed\")."`
-	Hooks []string `json:"hooks" desc:"Hooks are the hooks that act on it: those listening for its type,\nand those listening for every type."`
+	HooksText string   `json:"hooksText,omitempty" desc:"HooksText says that no hook acts on it, when none does."`
+	Type      string   `json:"type"`
+	Label     string   `json:"label" desc:"Label is what it means, in words (\"End key pressed\")."`
+	Hooks     []string `json:"hooks" desc:"Hooks are the hooks that act on it: those listening for its type,\nand those listening for every type."`
 }
 
 type PluginView struct {
@@ -246,7 +251,7 @@ func shellQuote(s string) string {
 const (
 	StepTemplates  = "templates"
 	StepBackend    = "backend"
-	StepRoutine    = "routine"
+	StepFix        = "routine"
 	StepSignIn     = "sign-in"
 	StepTurnOn     = "turn-on"
 	StepUsage      = "usage"

@@ -3,6 +3,7 @@
 package engine
 
 import (
+	"errors"
 	"os"
 	"path/filepath"
 	"strings"
@@ -46,8 +47,8 @@ func TestPromptsFromEarlierVersionsSpeakTheCurrentKeys(t *testing.T) {
 		t.Fatal(err)
 	}
 	a = a.asIfEarlier(t).asIfEarlier(t)
-	routine = filepath.Join(a.Layout.Routines(), "standup", "routine.prompt")
-	hook = filepath.Join(a.Layout.Routines(), "triage", "routine.prompt")
+	routine = filepath.Join(a.Layout.Routines(), "prompts", "standup.prompt")
+	hook = filepath.Join(a.Layout.Hooks(), "prompts", "triage.prompt")
 	for p, want := range map[string]string{routine: want, hook: want + "From {{event.stream}}.\n"} {
 		if got, _ := os.ReadFile(p); string(got) != want {
 			t.Errorf("%s:\n%s", p, got)
@@ -99,29 +100,6 @@ func TestAnAppNamingItsProcessGetsARunningScriptAndStaysTrusted(t *testing.T) {
 	}
 }
 
-func TestTrustFromBothKeysIsKeptOnce(t *testing.T) {
-	a := testApp(t)
-	body := `{"schemaVersion": 1, "routines": {"standup": {"surface": {"servers": ["old"]}}, "backup": {"surface": {"servers": ["kept"]}}},
-		"installations": {"standup": {"surface": {"servers": ["new"]}}}}`
-	if err := os.WriteFile(a.Layout.Trust(), []byte(body), 0o600); err != nil {
-		t.Fatal(err)
-	}
-	a = a.asIfEarlier(t)
-	f, err := a.trustStore().Load()
-	if err != nil {
-		t.Fatal(err)
-	}
-	if s := f.Installations["standup"].Surface; s == nil || s.Servers[0] != "new" {
-		t.Errorf("the current record lost: %+v", f.Installations["standup"])
-	}
-	if s := f.Installations["backup"].Surface; s == nil || s.Servers[0] != "kept" {
-		t.Errorf("a record only under the former key lost: %+v", f.Installations)
-	}
-	if b, _ := os.ReadFile(a.Layout.Trust()); strings.Contains(string(b), `"routines"`) {
-		t.Errorf("the former key is still there: %s", b)
-	}
-}
-
 func TestHooksJoinTheRoutinesInRunStatus(t *testing.T) {
 	a := testApp(t)
 	status := `{"schemaVersion": 2, "routines": [{"name": "standup", "enabled": true}],
@@ -145,18 +123,18 @@ func TestHooksJoinTheRoutinesInRunStatus(t *testing.T) {
 	}
 }
 
-func TestEveryRoutineMovesIntoItsOwnFolderAndKeepsWhatItHad(t *testing.T) {
-	a := testApp(t)
+func write660(t *testing.T, a *App) {
+	t.Helper()
 	data := a.Layout.Data()
-	prompt := "---\nautonomator.schedule: \"0 9 * * *\"\nautonomator.outcome: {done: Done., nothingToDo: []}\n---\nGo.\n"
-	writeFile(t, filepath.Join(a.Layout.Routines(), "standup.prompt"), prompt)
-	writeFile(t, filepath.Join(a.Layout.Routines(), "_about-me.prompt"), "I am me.")
+	writeFile(t, filepath.Join(data, "routines", "standup.prompt"), "---\nautonomator.schedule: \"0 9 * * *\"\nautonomator.outcome: {done: Done., nothingToDo: []}\n---\nGo. {{> about-me}}\n")
+	writeFile(t, filepath.Join(data, "routines", "_about-me.prompt"), "I am me.")
 	backup := filepath.Join(data, "programs", "backup")
 	writeFile(t, filepath.Join(backup, "program.yaml"), "executable: ./prog\nwrites: true\nschedule: \"0 2 * * *\"\nsecrets:\n  - name: token\n")
 	writeExe(t, backup, "prog", "true\n")
 	meet := filepath.Join(data, "hooks", "open-meet")
-	writeFile(t, filepath.Join(meet, "hook.yaml"), "executable: ./act\nwrites: false\non: {stream: cal}\n")
+	writeFile(t, filepath.Join(meet, "hook.yaml"), "executable: ./act\nwrites: false\non: {stream: cal}\nsecrets:\n  - name: key\n")
 	writeExe(t, meet, "act", "true\n")
+	writeFile(t, filepath.Join(data, "hooks", "programs", "hook.prompt"), "---\nautonomator.on: {stream: cal}\nautonomator.outcome: {done: Done., nothingToDo: []}\n---\nGo.\n")
 	writeFile(t, filepath.Join(data, "program-data", "backup", "kept"), "x")
 	writeFile(t, filepath.Join(data, "hook-data", "open-meet", "kept"), "y")
 	writeFile(t, a.Layout.Config(), "settings:\n  hooks.open-meet.rate: 3\n  hooks.open-meet.enabled: true\n  routines.backup.enabled: false\n")
@@ -165,14 +143,13 @@ func TestEveryRoutineMovesIntoItsOwnFolderAndKeepsWhatItHad(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	sums := map[string]string{}
-	for name, path := range map[string]string{"backup": filepath.Join(backup, "prog"), "open-meet": filepath.Join(meet, "act")} {
-		sums[name], _ = programs.Checksum(path)
-	}
+	sum := func(path string) string { s, _ := programs.Checksum(path); return s }
 	approvals := map[string]trust.Approval{
-		"standup":   {Surface: &trust.Surface{}},
-		"backup":    {Program: &trust.Program{Executable: sums["backup"], Description: programs.ChecksumText("executable: ./prog\nwrites: true\nschedule: \"0 2 * * *\"\nsecrets:\n  - name: token\n"), Writes: true, Secrets: []string{"token"}}},
-		"open-meet": {Program: &trust.Program{Executable: sums["open-meet"], Description: programs.ChecksumText("executable: ./act\nwrites: false\non: {stream: cal}\n")}, Trigger: &trust.Trigger{Stream: "cal"}},
+		"standup": {Surface: &trust.Surface{}},
+		"backup": {Program: &trust.Program{Executable: sum(filepath.Join(backup, "prog")), Writes: true, Secrets: []string{"token"},
+			Description: programs.ChecksumText("executable: ./prog\nwrites: true\nschedule: \"0 2 * * *\"\nsecrets:\n  - name: token\n")}},
+		"open-meet": {Program: &trust.Program{Executable: sum(filepath.Join(meet, "act")), Secrets: []string{"key"},
+			Description: programs.ChecksumText("executable: ./act\nwrites: false\non: {stream: cal}\nsecrets:\n  - name: key\n")}, Trigger: &trust.Trigger{Stream: "cal"}},
 	}
 	if err := a.trustStore().Trust(approvals, time.Now()); err != nil {
 		t.Fatal(err)
@@ -181,47 +158,95 @@ func TestEveryRoutineMovesIntoItsOwnFolderAndKeepsWhatItHad(t *testing.T) {
 	if err := a.installStore().Set("backup", installs.Record{Template: "t", Installed: h}); err != nil {
 		t.Fatal(err)
 	}
+}
+
+func TestA660DataFolderMovesIntoTheTwoStoresAndKeepsWhatItHad(t *testing.T) {
+	a := testApp(t)
+	data := a.Layout.Data()
+	write660(t, a)
 
 	a = a.asIfEarlier(t)
-	for _, gone := range []string{"programs", "hooks", "program-data", "hook-data", "routines/standup.prompt"} {
+	for _, gone := range []string{"programs", "hooks/open-meet", "routines/standup.prompt", "routines/_about-me.prompt"} {
 		if exists(filepath.Join(data, gone)) {
 			t.Errorf("%s is still there", gone)
 		}
 	}
-	for _, kept := range []string{"routines/_about-me.prompt", "routines/standup/routine.prompt", "routines/backup/routine.yaml", "routines/backup/prog",
-		"routines/open-meet/routine.yaml", "routine-data/backup/kept", "routine-data/open-meet/kept"} {
+	for _, kept := range []string{"routines/prompts/_about-me.prompt", "routines/prompts/standup.prompt", "routines/programs/backup/routine.yaml",
+		"routines/programs/backup/prog", "hooks/programs/open-meet/hook.yaml", "hooks/prompts/programs.prompt", "program-data/backup/kept", "hook-data/open-meet/kept"} {
 		if !exists(filepath.Join(data, kept)) {
 			t.Errorf("%s is missing", kept)
 		}
 	}
 	all, broken, err := a.Runnables()
-	if err != nil || len(all) != 3 || len(broken) != 0 {
-		t.Fatalf("%d routines, broken %v, %v", len(all), broken, err)
+	if err != nil || len(all) != 4 || len(broken) != 0 {
+		t.Fatalf("%d of them, broken %v, %v", len(all), broken, err)
 	}
-	for _, x := range all {
+	for _, name := range []string{"standup", "backup", "open-meet"} {
+		x, _ := a.Runnable(name)
 		if why, err := a.Untrusted(x); why != "" || err != nil {
-			t.Errorf("%s isn't trusted any more: %s %v", x.Name(), why, err)
+			t.Errorf("%s isn't trusted any more: %s %v", name, why, err)
 		}
 	}
 	meetX, _ := a.Runnable("open-meet")
-	if c, err := a.RunConfig(meetX); err != nil || c.Rate != 3 || !c.Enabled {
+	if c, err := a.RunConfig(meetX); err != nil || c.Rate != 3 || !c.Enabled || c.WorkFolder != filepath.Join(data, "hook-data", "open-meet") {
 		t.Errorf("its settings: %+v %v", c, err)
 	}
 	backupX, _ := a.Runnable("backup")
 	if on, _ := a.Enabled(backupX); on {
 		t.Error("the paused program was turned on")
 	}
-	for former, now := range map[string]string{"program/backup/token": "routine/backup/token"} {
-		if _, has, _ := secrets.Lookup(a.Plugins.Secrets, former); has {
-			t.Errorf("%s is still there", former)
-		}
-		if v, has, _ := secrets.Lookup(a.Plugins.Secrets, now); !has || v != "t1" {
-			t.Errorf("%s: %q", now, v)
+	status, _ := a.RunStatus()
+	for name, x := range map[string]*Hook{"backup": backupX, "open-meet": meetX} {
+		if v := x.View(a, status, time.Now()); v.Program == nil || len(v.Program.Secrets) != 1 || !v.Program.Secrets[0].Stored {
+			t.Errorf("%s lost its secret: %+v", name, v.Program)
 		}
 	}
 	f, _ := a.installStore().Load()
 	if h, _ := a.installedHash("backup"); f.Installs["backup"].Installed != h {
 		t.Error("the moved install counts as edited")
+	}
+}
+
+type failingSecrets struct {
+	secrets.Store
+	failing bool
+}
+
+func (s *failingSecrets) Get(key string) (string, error) {
+	if s.failing {
+		return "", errors.New("secrets.json.lock is a directory")
+	}
+	return s.Store.Get(key)
+}
+
+func TestAMigrationThatFailsStopsThereAndARetryCompletesIt(t *testing.T) {
+	a := testApp(t)
+	write660(t, a)
+	if err := os.Remove(a.Layout.Migrated()); err != nil {
+		t.Fatal(err)
+	}
+	store := &failingSecrets{Store: a.Plugins.Secrets, failing: true}
+	if err := a.Layout.migrate(store); err == nil {
+		t.Fatal("a migration whose secrets can't be read succeeded")
+	}
+	if !exists(filepath.Join(a.Layout.Data(), "programs", "backup")) || migratedUpTo(a.Layout) >= len(migrations) {
+		t.Fatal("the steps after the failed one ran")
+	}
+	store.failing = false
+	if err := a.Layout.migrate(store); err != nil {
+		t.Fatal(err)
+	}
+	b, err := Load(a.Layout.Config(), nil, store)
+	if err != nil {
+		t.Fatal(err)
+	}
+	x, err := b.Runnable("backup")
+	if err != nil {
+		t.Fatal(err)
+	}
+	status, _ := b.RunStatus()
+	if v := x.View(b, status, time.Now()); v.Program == nil || !v.Program.Secrets[0].Stored {
+		t.Fatalf("signed out after the retry: %+v", v.Program)
 	}
 }
 

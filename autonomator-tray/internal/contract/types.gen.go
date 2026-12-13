@@ -194,6 +194,8 @@ type HookView struct {
 	ListText      string          `json:"listText"`
 	BatchText     string          `json:"batchText,omitempty"`
 	About         string          `json:"about"`
+	AccessTitle   string          `json:"accessTitle"`
+	NextRunText   string          `json:"nextRunText,omitempty"`
 	FileTitle     string          `json:"fileTitle"`
 	FireNote      string          `json:"fireNote,omitempty"`
 	When          string          `json:"when"`
@@ -630,6 +632,7 @@ type SchedulePicker struct {
 
 type Section struct {
 	Name       string `json:"name"`
+	Noun       string `json:"noun"`
 	Title      string `json:"title"`
 	Subtitle   string `json:"subtitle,omitempty"`
 	Empty      string `json:"empty"`
@@ -744,9 +747,10 @@ type StopOutput struct {
 }
 
 type StreamEvent struct {
-	Type  string   `json:"type"`
-	Label string   `json:"label"`
-	Hooks []string `json:"hooks"`
+	HooksText string   `json:"hooksText,omitempty"`
+	Type      string   `json:"type"`
+	Label     string   `json:"label"`
+	Hooks     []string `json:"hooks"`
 }
 
 type StreamView struct {
@@ -777,6 +781,10 @@ type StreamView struct {
 	Held         string          `json:"held,omitempty"`
 	Actions      []Action        `json:"actions,omitempty"`
 	Events       []StreamEvent   `json:"events,omitempty"`
+	ListText     string          `json:"listText"`
+	HooksTitle   string          `json:"hooksTitle"`
+	HooksText    string          `json:"hooksText"`
+	TrustNote    string          `json:"trustNote"`
 	Hint         string          `json:"hint,omitempty"`
 	ModeText     string          `json:"modeText,omitempty"`
 	State        string          `json:"state,omitempty"`

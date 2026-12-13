@@ -1822,6 +1822,8 @@ What can't be converted isn't kept: an older program reading `PA_WATCHER` or an 
 - **Trying every migration on every load, with no count**: moving secrets asks the keychain each time, and every command would pay for it
 - **Writing former names too, for a downgrade**: a version can't know what a later one will rename, and it kept both shapes alive in every file
 
+Since replaced, for how a failure is retried, by "a migration stops at its first failure, and a process tries once": the count no longer waits for every pending step.
+
 ## Decision: the tray's types are generated from the core's
 The tray and the windows app read the core's JSON through types `make contracts` generates (`autonomator-tray/internal/contract/types.gen.go`) from the same Go types the contracts come from, named as `openapi.yaml` names them, as the Swift app's are generated from `openapi.yaml`. Hand-written copies drifted: five shapes for a hook and four for a stream, a rejected concept's name (`Source`), and a test that only checked each field existed in a schema. The per-command schemas in `contracts/cli/` reference their types under `$defs` rather than inlining each one wherever it appears, which also lets a type refer to itself (a hook template's `withStream` is a `TemplateInfo`).
 
@@ -1894,6 +1896,8 @@ The engine ran routines and hooks as one `engine.Hook`, but everything around it
 
 Since replaced, for storage, naming and running now, by "one runnable, one store, one folder and one verb set": the hook store, its `hooks.` settings prefix, the `hooks` alias, `Hook.Noun`, `start` and `routines fire` are gone. The reason to keep `routines create` and `routines add` apart stands, with the split restated there. Since replaced, for the protocol, by "compatibility with earlier records lives in migrations" (it's 3), and, for `routines check`, by "one description per thing" (it returns routines' views).
 
+Since replaced again, for the commands and what people see, by "a hook in code, routines and hooks for people": the `hooks` tree, `start` and `hooks fire` are back, over the one `Hook` and its one finder per store.
+
 ## Decision: one runnable, one store, one folder and one verb set
 Routines and hooks were one `engine.Hook` that everything around it split again by where it was stored: three stores (`programStore`, `llmStore`, `hookStore`) in three folders with three file names (`routines/<n>.prompt`, `programs/<n>/program.yaml`, `hooks/<n>/hook.yaml|hook.prompt`), data under `program-data/` and `hook-data/`, settings under `routines.` and `hooks.`, secrets under `program/` and `hook/`, a `kind` (llm or program) on views, records and filters, a parser with a `hook bool`, four settings tables, `IsProgram` for `routines update`, two verbs to run now (`run`/`start` on a schedule, `routines fire`/`fire --detach` on events) and a `hooks` alias. Every reader that needed a key, a folder, a secret or a noun asked the store and got a kind back, so "is it a hook" kept coming back. Now the umbrella word is routine: `engine.Routine` (`RoutineView` in the contract) is an action (a prompt or a program) with a trigger (a schedule, nothing, or a stream's events). Every routine is a folder, `routines/<name>/`, holding `routine.prompt` (a Dotprompt file) or `routine.yaml` (a program's keys) beside its executable; what sets it off is keys in that file (`schedule`, or `on` with `batch` and `rate`). Its data is `routine-data/<name>/`, its settings `routines.<name>.<field>`, its secrets `routine/<name>/<secret>`. The trigger and the action each say which settings they have (`settings.ScheduleFields`/`EventFields`, `PromptFields`, beside `EnabledFields` and `RunFields` that every routine has); the prompt parser takes every trigger key and the routine's own parse refuses what its trigger doesn't take (a schedule and `on`, `rate` or `batch` on a schedule, `parameters` on events). `kind` is gone: a view says what its action is called (`called`: prompt or program), for showing only. One verb runs now: `run <name> [--event <file>|--event-json <json>] [--detach] [--dry-run]`; the trigger refuses what doesn't apply (a schedule refuses an event; events need one, and say how to give it). A view's `run`/`dry-run` actions are `run <name> --detach` and its `fire`/`fire-dry-run` ones `run <name>` given `--event-json`. `routines update` goes through the routine store like `routines add`. One migration step moves what an earlier version left into this shape (folders, files, data, `hooks.` settings, `program/` and `hook/` secrets), keeping trust, enabled state, history, settings and template installs; the migrations before it read the former folders by their own former names.
 
@@ -1905,6 +1909,8 @@ Each kind of installation is a small `Store` (load, add, remove, its template fi
 - **`run` for a schedule and `fire` for events**: two verbs for "run it now", each refusing the other's case; the trigger answers whether an event applies
 - **Merging `routines create` and `routines add`** (still rejected): `create` writes a prompt on a schedule or by hand from its text, which Claude may do over MCP; `add` takes a routine's file from a path, a program or a routine on events, which only I do, in a terminal. The file could say which it is, but then one command would carry the exception that Claude may use it for one case only; two commands carry it in their names. `create` refuses a program and a routine on events by the file's own parse, and `update` from text replaces only a prompt that isn't on events
 - **The stores assembled by `init()`s in each file**: the order they run in and which fields each sets were the reader's to work out
+
+Since replaced by "a hook in code, routines and hooks for people" and "two stores, each with its prompts and its programs": the umbrella name in code is `Hook` (`HookView`), routines and hooks are two stores again (`routines/` and `hooks/`, each with `prompts/` and `programs/`), data, settings and secrets keep their 6.6.0 names, and the CLI and MCP tools are 6.6.0's (`start`, `run`, `hooks fire`). The reason to keep `create` and `add` apart stands.
 
 ## Decision: nothing is trusted that I didn't trust
 A routine was trusted "at first use" while `trust.json` didn't exist (`firstUse` on the LLM store), and `InitTrust` wrote that file approving every LLM routine installed, on every real run, edit, resume and scheduler pass. That covered routines from before trust existed, but every version this repo has released (from 2.0.0) wrote `trust.json` on the scheduler's first pass, and the migration chain upgrades only from those versions, so no supported upgrade lacks it; what remained was a hazard: a deleted `trust.json`, or routines copied into a fresh data folder, made every LLM routine trusted without a review. Now a missing `trust.json` means nothing is trusted, and nothing writes it but trusting something.
@@ -1998,3 +2004,37 @@ Each frontend re-decided what the core already knew: where a status reason leads
 ### Rejected
 - **Words in the frontends, enums in the core**: three copies that drift, as the outcome colours did
 - **Setup's commands as argv only**: an agent setting up with me needs the placeholders and the notes; the shell lines stay for it, the actions for what runs without asking me anything
+
+## Decision: a hook in code, routines and hooks for people
+A routine is a hook whose trigger is the clock; the code says so. The engine, the store's model, trust, the scheduler, readiness and run status know one runnable, `engine.Hook` (`HookView` in the contract), with a trigger (the clock or a stream's events) and an action (a prompt or a program). "Routine" and "hook" are two words people use for it, and one layer gives them: `engine/vocabulary.go` (its own concept in `concepts.txt`) holds the two stores and their folders and file names, a routine file's implicit clock trigger, the settings, data and secret prefixes, each view's `section`, a notification's `icon`, and the words frontends show (labels, headlines, tooltips, file titles, setup group titles, the per-section words in `paths`). The CLI is part of that layer for its own text: its `routines` and `hooks` trees are one set of commands built per store (`group`), and they get the store's choice, trigger and words from `vocabulary`; it decides none of them. What people see is 6.6.0's: two trees, `start`, `run` and `hooks fire`, the `hooks` guide topic, and 6.6.0's MCP tools (Claude may create routines, never adds or trusts hooks or streams). Frontends read `section`, `icon` and the words; they never derive them from `on` or a kind.
+
+### Rejected
+- **"Routine" as the umbrella name in code** (as #129 had it): it turned the runnable into the scheduled case, and every hook read as a routine with an exception
+- **One `routines` tree for both, as #128 and #129 had**: a user-facing change nobody asked for; the split is the users' vocabulary, kept at the edge
+- **Frontends choosing the section by `on`**: the same rule in four apps, and a classifier the core already knows
+
+## Decision: two stores, each with its prompts and its programs
+Routines live in `routines/` and hooks in `hooks/`; each has `prompts/<name>.prompt` (partials, `_x.prompt`, in `routines/prompts/`) and `programs/<name>/routine.yaml` or `hook.yaml` beside the executable, so YAML and Dotprompt files never share a folder. A store parses its files into a `Hook` and refuses one of the other kind (`on` in a routine's file, none in a hook's). Names are unique across both stores: a duplicate is refused when added, created or installed, and one left on disk is a problem of both until one goes. Data folders, settings and secrets keep 6.6.0's names (`program-data/`, `hook-data/`; `routines.<n>.` and `hooks.<n>.`; `program/<n>/` and `hook/<n>/`), so the one migration step (`storeFolders`) only moves files: 6.6.0's `routines/<n>.prompt`, `programs/<n>/program.yaml` and `hooks/<n>/hook.yaml|hook.prompt` go into this layout, and an unedited template install keeps matching its template. No secret moves, so a failed move can't sign anything out. A template's files say its kind: `routine.yaml` or `program.yaml` is a routine program, `hook.yaml` a hook program, `hook.prompt` a hook prompt and a bare `.prompt` a routine prompt.
+
+### Rejected
+- **One folder per runnable, every file named for the umbrella** (#129's `routines/<n>/routine.prompt`): it moved everything a 6.6.0 install had, its secrets included, for a name nobody sees
+- **One data and secret prefix for both stores**: simpler to say, but it moves every program's data and secrets for no one's benefit
+
+## Decision: a migration stops at its first failure, and a process tries once
+The steps run in order and the count is written up to the first one that fails, so a later step never runs on what an earlier one left half done, and a retry starts at the failed step. A load tries the chain once per process for a data folder: after a failure it doesn't try again under the exclusive lock on every command, and `doctor` (area `data`) and setup (a `data` step) say what failed until a new process succeeds.
+
+### Rejected
+- **Running every pending step and joining the errors** (as it was): a step that depends on an earlier one ran anyway, and a failure retried every step on every command
+
+## Decision: a review shows everything its yes trusts
+Trusting a stream also trusts the apps it needs that aren't trusted, so its review shows them as `trustedToo` rows with their scripts and checksums, and the stream isn't `trusted` (state `untrusted`) while one of them isn't. Setup's app step offers its review (`apps trust <app> --check`) and marks its trust action `review: true`; the interactive setup runs the trust without `--yes`, so it shows the review and asks. A view offers a run only when it would run: a real one while the runnable is trusted, a dry run too while a program's dry runs need trust.
+
+### Rejected
+- **Trusting what a stream needs without listing it**: a yes that trusts more than it showed
+
+## Decision: a broken template is skipped and said
+One template that doesn't load is left out of `templates list` and `templates outdated`, with a warning naming it, instead of failing both. A folder template is compared with what's installed under the store's own file name, so a `program.yaml` template still matches the `routine.yaml` it installed.
+
+### Rejected
+- **Failing the whole catalogue**: one bad template hid every other
+

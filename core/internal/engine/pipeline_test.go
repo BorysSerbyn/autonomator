@@ -151,7 +151,7 @@ func TestRateLimitAndLoopPause(t *testing.T) {
 	}
 	runs, _ := history.List(a.Layout.History(), history.Filter{Hook: "open-meet"})
 	if len(runs) != 4 || runs[1].Outcome != runstatus.OutcomeMissed || !strings.Contains(runs[1].Reason, "its rate") || runs[0].Outcome != runstatus.OutcomeSkipped || !strings.Contains(runs[0].Reason, "paused") ||
-		!strings.Contains(runs[0].Reason, "routines resume open-meet") {
+		!strings.Contains(runs[0].Reason, "hooks resume open-meet") {
 		t.Fatalf("runs %+v", runs)
 	}
 	if got := gotEvents(a, "open-meet"); len(got) != 1 {

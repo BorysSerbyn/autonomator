@@ -38,7 +38,6 @@ var migrations = []migration{
 	hookStreams,
 	runningScripts,
 	moveSecrets,
-	trustInstallations,
 	originKeys,
 	installKinds,
 	oneRunList,
@@ -60,7 +59,9 @@ func (l Layout) migrateOnce(s secrets.Store) error {
 		return err
 	}
 	err := l.migrate(s)
-	attempted.Store(l.Data(), err)
+	if err != nil {
+		attempted.Store(l.Data(), err)
+	}
 	return err
 }
 
@@ -127,9 +128,6 @@ func (a *App) keepingUnedited(change func() error) error {
 }
 
 func (a *App) rewrite(name, path string, raw, to []byte, edit func(*trust.Approval)) error {
-	if err := trustInstallations(a, nil); err != nil {
-		return err
-	}
 	return a.keepingUnedited(func() error {
 		if err := atomicfile.Write(path, to); err != nil {
 			return err
@@ -177,6 +175,13 @@ func folders(dir string) []string {
 func exists(path string) bool {
 	_, err := os.Lstat(path)
 	return err == nil
+}
+
+func editRecord(path string, needles []string, edit func(v any) bool) error {
+	if !exists(path + ".lock") {
+		defer func() { _ = os.Remove(path + ".lock") }()
+	}
+	return editJSON(path, needles, edit)
 }
 
 func editJSON(path string, needles []string, edit func(v any) bool) error {

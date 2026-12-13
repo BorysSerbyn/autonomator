@@ -95,7 +95,7 @@ func TestTheSchedulerKeepsAppsOpen(t *testing.T) {
 	x := writePrompt(t, a, "standup", "autonomator.servers: [calendar]\n")
 	step("Not installed; used by standup", "apps add bridge-app")
 	addApp(t, a, "bridge-app", "[ -e '"+log+"' ] && [ ! -e '"+broken+"' ]\n", "echo >> '"+log+"'\n", false)
-	step("Not trusted; used by standup", "apps trust bridge-app --yes")
+	step("Not trusted; used by standup", "apps trust bridge-app --check")
 	d, _ := a.FindExternalApp("bridge-app")
 	if err := a.Trust(ExternalAppInstallation(d)); err != nil {
 		t.Fatal(err)
@@ -182,9 +182,9 @@ func TestWhatKeepsAnAppFromOpening(t *testing.T) {
 		change          func()
 	}{
 		{"missing", "its stream cal needs the app cal-app, which isn't installed", "apps add cal-app --from <folder>/app.yaml", func() {}},
-		{"untrusted", "its stream cal needs the app cal-app, which isn't trusted (not trusted yet)", "routines trust brief (it trusts cal-app too)",
+		{"untrusted", "its stream cal needs the app cal-app, which isn't trusted (not trusted yet)", "hooks trust brief (it trusts cal-app too)",
 			func() { addApp(t, a, "cal-app", "[ -e '"+marker+"' ]\n", "true\n", false) }},
-		{"untrusted, opened by hand", "its stream cal needs the app cal-app, which isn't trusted (not trusted yet)", "routines trust brief (it trusts cal-app too)",
+		{"untrusted, opened by hand", "its stream cal needs the app cal-app, which isn't trusted (not trusted yet)", "hooks trust brief (it trusts cal-app too)",
 			func() { touch(t, marker) }},
 		{"trusted, not running", "its stream cal needs cal-app running", "apps open cal-app", func() {
 			_ = os.Remove(marker)

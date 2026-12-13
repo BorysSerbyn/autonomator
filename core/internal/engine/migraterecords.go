@@ -20,7 +20,7 @@ func completeRecords(a *App, _ secrets.Store) error {
 	var errs []error
 	for _, path := range paths {
 		id := filepath.Base(filepath.Dir(path)) + "/" + strings.TrimSuffix(filepath.Base(path), ".json")
-		errs = append(errs, editJSON(path, []string{`"startedAt"`}, func(v any) bool { return completeRecord(v, id) }))
+		errs = append(errs, editRecord(path, []string{`"startedAt"`}, func(v any) bool { return completeRecord(v, id) }))
 	}
 	return errors.Join(errs...)
 }

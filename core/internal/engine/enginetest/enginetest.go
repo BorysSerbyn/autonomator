@@ -165,9 +165,9 @@ func WaitRun(t *testing.T, a *engine.App, name, what string, done func(runstatus
 	t.Fatalf("%s never became %s (last: %+v)", name, what, LastRun(a, name))
 }
 
-func WritePrompt(t *testing.T, routinesDir, name, src string) string {
+func WritePrompt(t *testing.T, storeDir, name, src string) string {
 	t.Helper()
-	dir := filepath.Join(routinesDir, "prompts")
+	dir := filepath.Join(storeDir, "prompts")
 	if err := os.MkdirAll(dir, 0o700); err != nil {
 		t.Fatal(err)
 	}

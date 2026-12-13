@@ -49,10 +49,10 @@ func Permissions(names []string) []Dependency {
 }
 
 type InProcess struct {
-	Serve          func(h Host) (*sdk.Server, error)
-	Secrets        []SecretSpec
-	RoutineSection bool
-	Dependencies   func(h Host) []Dependency
+	Serve        func(h Host) (*sdk.Server, error)
+	Secrets      []SecretSpec
+	HookSection  bool
+	Dependencies func(h Host) []Dependency
 }
 
 type SecretSpec struct {
@@ -80,9 +80,9 @@ type Notice struct {
 }
 
 type Run struct {
-	Hook string
-	ID      string
-	Folder  string
+	Hook   string
+	ID     string
+	Folder string
 }
 
 type ServerSpec struct {

@@ -103,7 +103,7 @@ func TestPermissionsInTheCLI(t *testing.T) {
 		slices.Contains(st.Commands, "autono permissions request input-monitoring") != asks {
 		t.Fatalf("a missing permission isn't a setup step that grants it where the OS asks (%v): %+v", asks, st)
 	}
-	if st := setupStep(t, cfg, engine.StepRoutine, "perm-click"); st.Step != "" {
+	if st := setupStep(t, cfg, engine.StepFix, "perm-click"); st.Step != "" {
 		t.Fatalf("the routine needing it is a setup step of its own too: %+v", st)
 	}
 	if req := cliJSON[engine.PermissionRequest](t, cfg, "permissions", "request", "input-monitoring"); req.Asked || !strings.Contains(req.Why, "scheduler isn't running") {

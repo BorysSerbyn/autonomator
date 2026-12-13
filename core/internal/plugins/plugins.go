@@ -158,7 +158,7 @@ func SignsIn(p pluginapi.Plugin) bool {
 }
 
 func TakesHookSettings(p pluginapi.Plugin) bool {
-	return p.InProcess != nil && p.InProcess.RoutineSection
+	return p.InProcess != nil && p.InProcess.HookSection
 }
 
 func (s *Set) builtIn(name string) (pluginapi.Plugin, bool) {

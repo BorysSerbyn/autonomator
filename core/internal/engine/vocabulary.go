@@ -144,7 +144,16 @@ func (x *Hook) worded(v *HookView) {
 	v.ProblemsTitle = x.store.problemsTitle
 	wordRows(v.Dependencies, x.Name())
 	program := x.Program() != nil
-	v.FileTitle = "Routine file"
+	v.AccessTitle, v.FileTitle = "What it can reach", "Routine file"
+	trustNote := "Trusting it lets it run for real with what's listed above. Dry runs never need it."
+	if program {
+		v.AccessTitle, trustNote = "What it runs", "Trusting it lets this executable run, dry runs included."
+	}
+	for i, ac := range v.Actions {
+		if ac.Name == "turn-on" && ac.Review {
+			v.Actions[i].Confirm = &Confirm{Title: "Trust and Turn On", Text: trustNote}
+		}
+	}
 	if program {
 		v.FileTitle = "Program file"
 	}
@@ -164,6 +173,10 @@ func (x *Hook) worded(v *HookView) {
 		}
 	default:
 		v.ListText = cmp.Or(v.ScheduleText, "No schedule")
+		v.NextRunText = "None"
+		if v.NextRunAt != nil {
+			v.NextRunText = v.NextRunAt.Local().Format("Mon Jan 2 15:04")
+		}
 		v.About = v.Description
 		if v.ScheduleText != "" {
 			v.About = strings.TrimSpace(v.About + " Runs: " + v.ScheduleText + ".")
@@ -197,7 +210,25 @@ func (s *hookStore) help(action string, trusted bool) string {
 }
 
 func streamWords(v *StreamView) {
-	v.FileTitle = "Stream file"
+	v.FileTitle, v.HooksTitle = "Stream file", "Hooks listening"
+	v.TrustNote = "Turning on a hook that listens to it trusts it too; Turn On trusts it alone."
+	var names []string
+	for _, d := range v.Dependents {
+		names = append(names, d.Name)
+	}
+	switch len(names) {
+	case 0:
+		v.ListText, v.HooksText = "No hook listens", "No hook listens to it, so it doesn't run."
+	case 1:
+		v.ListText, v.HooksText = "Heard by "+names[0], "1 hook"
+	default:
+		v.ListText, v.HooksText = "Heard by "+strings.Join(names, ", "), fmt.Sprintf("%d hooks", len(names))
+	}
+	for i := range v.Events {
+		if len(v.Events[i].Hooks) == 0 {
+			v.Events[i].HooksText = "No hook acts on it"
+		}
+	}
 	for i, ac := range v.Actions {
 		v.Actions[i].Help = map[string]string{
 			"turn-on": "Trust it: turning on a hook that listens to it trusts it too; this trusts it alone",
@@ -209,6 +240,7 @@ func streamWords(v *StreamView) {
 
 type Section struct {
 	Name       string `json:"name" jsonschema:"enum=routines,enum=hooks,enum=streams" desc:"Name is the section's, as views' section says it."`
+	Noun       string `json:"noun" desc:"Noun is what one of its things is called (\"routine\", \"hook\",\n\"stream\"), for sentences such as a bug report's."`
 	Title      string `json:"title"`
 	Subtitle   string `json:"subtitle,omitempty"`
 	Empty      string `json:"empty" desc:"Empty is what its list says with nothing in it."`
@@ -225,12 +257,12 @@ func Sections() []Section {
 		return s
 	}
 	return []Section{
-		stale(Section{Name: Routines.section, Title: "Routines", Empty: "No routines installed.",
+		stale(Section{Name: Routines.section, Noun: Routines.noun, Title: "Routines", Empty: "No routines installed.",
 			TurnOnHelp: "Turn it on: it has nothing new to trust", ReviewHelp: "Review it, then turn it on"}),
-		stale(Section{Name: Hooks.section, Title: "Hooks", Subtitle: "Prompts and programs run when something happens, instead of on a schedule.",
+		stale(Section{Name: Hooks.section, Noun: Hooks.noun, Title: "Hooks", Subtitle: "Prompts and programs run when something happens, instead of on a schedule.",
 			Empty: "No hooks.", Footer: "Add a hook or a stream from a terminal: `" + product.Command + " guide hooks` says how.",
 			TurnOnHelp: "Turn it on: it has nothing new to trust", ReviewHelp: "Review it, then turn it on"}),
-		stale(Section{Name: "streams", Title: "Streams", Empty: "No streams."}),
+		stale(Section{Name: Streams.Name(), Noun: Streams.Noun(), Title: "Streams", Empty: "No streams."}),
 	}
 }
 
@@ -265,13 +297,13 @@ const reviewedTurnOnLabel = "Turn On…"
 
 var setupGroups = map[string]string{
 	StepTemplates: "Templates", StepBackend: "Model backend", StepUsage: "Plan usage", StepMCP: "Claude Code",
-	StepRoutine: "Routines to fix", StepSignIn: "Sign-ins", StepTurnOn: "Turn on routines", StepApp: "Apps to keep running",
+	StepFix: "Routines to fix", StepSignIn: "Sign-ins", StepTurnOn: "Turn on routines", StepApp: "Apps to keep running",
 	StepPermission: "Permissions", StepData: "Data",
 }
 
 func setupProgress(step string, done, of int) string {
 	switch step {
-	case StepRoutine:
+	case StepFix:
 		switch left := of - done; left {
 		case 0:
 			return "All fixed"

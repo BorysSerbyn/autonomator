@@ -241,7 +241,7 @@ func (a *App) runnableSteps(stepped map[problem.Thing]bool) (problems, turnOns [
 		if len(commands) == 0 {
 			commands = []string{product.Command + " doctor   # says what's wrong and how to fix it"}
 		}
-		problems = append(problems, SetupStep{Step: StepRoutine, Subject: name, Title: "Fix " + name,
+		problems = append(problems, SetupStep{Step: StepFix, Subject: name, Title: "Fix " + name,
 			Status: words.Capitalize(why), Commands: commands})
 	}
 	for _, b := range broken {

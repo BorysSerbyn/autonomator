@@ -64,7 +64,7 @@ func hookOf(r hooks.Hook, s *hookStore, set *prompts.Set) *Hook {
 		}
 		x.action = &promptAction{p: *r.Prompt, set: set, owner: s}
 	} else {
-		x.action = &program{p: *r.Program}
+		x.action = &program{p: *r.Program, owner: s}
 	}
 	return x
 }
@@ -124,6 +124,8 @@ type HookView struct {
 	ListText      string                `json:"listText" desc:"ListText is what its row in a list says under its name: its schedule\n(\"No schedule\" without one), or its events."`
 	BatchText     string                `json:"batchText,omitempty" desc:"BatchText says, for a prompt on events, how its runs take events (\"One\nrun per event.\")."`
 	About         string                `json:"about" desc:"About says, in its turn-on review, what it is and when it runs (\"Posts\nmy standup. Runs: At 09:20, Monday through Friday.\")."`
+	AccessTitle   string                `json:"accessTitle" desc:"AccessTitle heads what trusting it approves (\"What it can reach\" for a\nprompt, \"What it runs\" for a program)."`
+	NextRunText   string                `json:"nextRunText,omitempty" desc:"NextRunText says its next run (\"None\" without one), for a routine."`
 	FileTitle     string                `json:"fileTitle" desc:"FileTitle heads its file's card (\"Routine file\", \"Prompt file\",\n\"Program file\")."`
 	FireNote      string                `json:"fireNote,omitempty" desc:"FireNote says, for a hook, what a dry run with a sample event needs."`
 	When          string                `json:"when" desc:"When says what sets it off, in words: its schedule (\"At 09:20, Monday\nthrough Friday\"), \"By hand\", or its events (\"When End key pressed (from\nkeys)\")."`

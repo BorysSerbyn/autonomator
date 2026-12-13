@@ -19,7 +19,7 @@ import (
 	"github.com/BorysSerbyn/autonomator/core/internal/templates"
 )
 
-func folderForms() []templates.Form { return []templates.Form{Routines, Streams, Apps} }
+func folderForms() []templates.Form { return []templates.Form{Routines, Hooks, Streams, Apps} }
 
 func listTemplates(dir string) ([]templates.Template, error) {
 	list, _, err := templates.List(dir, Routines, folderForms()...)

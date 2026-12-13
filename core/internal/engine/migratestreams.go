@@ -128,7 +128,7 @@ func renameHistory(a *App, _ secrets.Store) error {
 	}
 	var errs []error
 	for _, path := range paths {
-		errs = append(errs, editJSON(path, []string{formerStream, formerBackend}, func(v any) bool {
+		errs = append(errs, editRecord(path, []string{formerStream, formerBackend}, func(v any) bool {
 			changed := replaced(field(v, "result"), "backend", formerBackend, "api")
 			for _, e := range items(field(v, "events")) {
 				changed = renamed(e, formerStream, "stream") || changed

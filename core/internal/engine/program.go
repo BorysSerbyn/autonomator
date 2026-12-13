@@ -19,13 +19,16 @@ import (
 	"github.com/BorysSerbyn/autonomator/core/pluginapi"
 )
 
-type program struct{ p programs.Program }
+type program struct {
+	p     programs.Program
+	owner *hookStore
+}
 
 func (p *program) memories() bool                                          { return false }
 func (p *program) called() string                                          { return "program" }
 func (p *program) stopGrace() time.Duration                                { return p.p.StopGrace }
 func (p *program) unusable(*App) *problem.Problem                          { return nil }
-func (p *program) describe(a *App, v *HookView)                            { v.Program = programView(a, Routines, p.p) }
+func (p *program) describe(a *App, v *HookView)                            { v.Program = programView(a, p.owner, p.p) }
 func (p *program) inspect(_ context.Context, a *App, _ *Hook, v *HookView) { p.describe(a, v) }
 
 func (p *program) secrets() []programs.Secret { return p.p.Secrets }
@@ -76,7 +79,7 @@ func (p *program) run(ctx context.Context, a *App, rc runContext) (*RunResult, e
 		programs.ForEnv:     rc.occ.At().Format(time.RFC3339),
 		programs.RunIDEnv:   rc.id,
 	}
-	if err := a.secretEnv(Routines, p.p.Name, p.p.Secrets, vars); err != nil {
+	if err := a.secretEnv(p.owner, p.p.Name, p.p.Secrets, vars); err != nil {
 		return res, err
 	}
 	home, err := os.UserHomeDir()

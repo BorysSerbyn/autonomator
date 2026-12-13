@@ -18,7 +18,6 @@ import (
 	"github.com/BorysSerbyn/autonomator/core/internal/yamlfile"
 )
 
-
 type On struct {
 	Stream string `yaml:"stream" json:"stream"`
 	Type   string `yaml:"type,omitempty" json:"type,omitempty"`

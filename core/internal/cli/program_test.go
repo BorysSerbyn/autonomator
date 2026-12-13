@@ -50,7 +50,7 @@ func TestProgramCommands(t *testing.T) {
 	}
 	cliSays(t, cfg, "Resumed backup", "routines", "trust", "backup", "--yes", "--resume")
 	cliFails(t, cfg, "", "run", "backup")
-	must(t, enginetest.Secrets.Set(engine.SecretKey("routine", "backup", "api-token"), "tok"))
+	must(t, enginetest.Secrets.Set(engine.SecretKey("program", "backup", "api-token"), "tok"))
 	if ran := cliJSON[RunOutput](t, cfg, "run", "backup", "--dry-run"); ran.Program == nil || !strings.Contains(ran.Program.Output, "args: --dry-run") {
 		t.Fatalf("%+v", ran)
 	}
@@ -63,7 +63,7 @@ func TestProgramCommands(t *testing.T) {
 	}
 	cliFails(t, cfg, "from its file's path", "routines", "update", "backup", "--from", "-")
 	mustCLI(t, cfg, "routines", "delete", "backup")
-	if _, err := enginetest.Secrets.Get(engine.SecretKey("routine", "backup", "api-token")); err == nil {
+	if _, err := enginetest.Secrets.Get(engine.SecretKey("program", "backup", "api-token")); err == nil {
 		t.Fatal("its secret outlived it")
 	}
 }

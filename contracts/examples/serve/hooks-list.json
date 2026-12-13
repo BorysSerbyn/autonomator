@@ -133,6 +133,7 @@
     "listText": "When ...",
     "about": "It runs when a meeting.started event (from cal).",
     "fileTitle": "Program file",
-    "fireNote": "A program hook needs trusting even for a dry run."
+    "fireNote": "A program hook needs trusting even for a dry run.",
+    "accessTitle": "What it runs"
   }
 ]

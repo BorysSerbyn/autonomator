@@ -13,6 +13,10 @@
           ],
           "description": "Name is the section's, as views' section says it."
         },
+        "noun": {
+          "type": "string",
+          "description": "Noun is what one of its things is called (\"routine\", \"hook\",\n\"stream\"), for sentences such as a bug report's."
+        },
         "title": {
           "type": "string"
         },
@@ -46,6 +50,7 @@
       "type": "object",
       "required": [
         "name",
+        "noun",
         "title",
         "empty",
         "staleTitle",

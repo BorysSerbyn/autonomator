@@ -324,7 +324,7 @@ type Record struct {
 
 type File struct {
 	SchemaVersion int               `json:"schemaVersion"`
-	Installations map[string]Record `json:"installations"`
+	Installations map[string]Record `json:"routines"`
 }
 
 type Store struct{ Path string }

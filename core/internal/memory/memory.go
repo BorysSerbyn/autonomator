@@ -21,8 +21,8 @@ const Global = ""
 const globalFile = "_global.md"
 
 type Memory struct {
-	ID      string `json:"id"`
-	Text    string `json:"text"`
+	ID   string `json:"id"`
+	Text string `json:"text"`
 	Hook string `json:"routine,omitempty" desc:"Routine is the routine it's for; empty for every routine."`
 }
 

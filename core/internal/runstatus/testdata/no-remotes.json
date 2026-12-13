@@ -17,6 +17,7 @@
   "routines": [
     {
       "name": "broken",
+      "section": "routines",
       "enabled": true,
       "problems": [
         {
@@ -28,6 +29,7 @@
     },
     {
       "name": "digest",
+      "section": "routines",
       "enabled": true,
       "lastRun": {
         "id": "digest-1",
@@ -43,6 +45,7 @@
     },
     {
       "name": "onkey",
+      "section": "hooks",
       "enabled": true,
       "problems": [
         {
@@ -56,12 +59,14 @@
     },
     {
       "name": "paused",
+      "section": "",
       "enabled": false,
       "health": "none",
       "summary": "Paused"
     },
     {
       "name": "standup",
+      "section": "routines",
       "enabled": true,
       "nextRunAt": "2026-11-18T10:30:00Z",
       "lastRun": {
@@ -92,6 +97,7 @@
     {
       "action": "show-run",
       "routine": "broken",
+      "section": "routines",
       "text": "broken can't run",
       "detail": "its file doesn't parse",
       "health": "error"
@@ -99,6 +105,7 @@
     {
       "action": "show-run",
       "routine": "digest",
+      "section": "routines",
       "run": "digest-1",
       "text": "digest failed",
       "detail": "exit 1",

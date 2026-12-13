@@ -151,6 +151,7 @@ func (s Stream) view(a *App, users dependents) StreamView {
 	if p != nil {
 		v.Problem, v.Fix = "it "+p.What, p.Fix
 		v.stand()
+		streamWords(&v)
 		return v
 	}
 	found := x.(*stream).parsed

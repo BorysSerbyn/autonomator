@@ -135,7 +135,7 @@ i=0; while [ $i -lt 20 ]; do echo '{"title":"more"}' >> "$PA_NOTIFY"; i=$((i+1))
 
 func TestAProgramsRun(t *testing.T) {
 	a := enginetest.Fixture(t, nil, nil)
-	key := engine.SecretKey("routine", "backup", "api-token")
+	key := engine.SecretKey("program", "backup", "api-token")
 	if err := enginetest.Secrets.Set(key, "s3cret"); err != nil {
 		t.Fatal(err)
 	}
@@ -158,7 +158,7 @@ func TestAProgramsRun(t *testing.T) {
 		t.Fatalf("%+v", res)
 	}
 	out := res.Program.Output
-	if !strings.Contains(out, "args: --quiet\n") || !strings.Contains(out, filepath.Join("routine-data", "backup")+", trigger") ||
+	if !strings.Contains(out, "args: --quiet\n") || !strings.Contains(out, filepath.Join("program-data", "backup")+", trigger") ||
 		!strings.Contains(out, "trigger manual") || !strings.Contains(out, "token s3cret") {
 		t.Fatalf("output: %s", out)
 	}

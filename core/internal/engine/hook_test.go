@@ -88,7 +88,7 @@ func TestTrustCoversTheTriggerAndStream(t *testing.T) {
 	}
 	rd := a.Assess(x)
 	if len(rd.Problems) != 1 || !strings.Contains(rd.Problems[0].Text(), "its stream cal isn't trusted") ||
-		!strings.HasPrefix(rd.Problems[0].Fix, "autono routines trust ") {
+		!strings.HasPrefix(rd.Problems[0].Fix, "autono hooks trust ") {
 		t.Fatalf("readiness %+v", rd)
 	}
 	if err := a.Trust(engine.StreamInstallation(w)); err != nil {
@@ -116,7 +116,7 @@ func TestTrustCoversTheTriggerAndStream(t *testing.T) {
 	if err != nil || !strings.HasPrefix(why, "changed since you trusted it") || !strings.Contains(why, "acts on meeting.ended events, not meeting.started ones") {
 		t.Fatalf("after another type: %q %v", why, err)
 	}
-	if u, _ := a.Untrusted(x); !strings.Contains(u, "autono routines trust open-meet") {
+	if u, _ := a.Untrusted(x); !strings.Contains(u, "autono hooks trust open-meet") {
 		t.Fatalf("its fix: %q", u)
 	}
 	if err := a.Trust(x); err != nil {

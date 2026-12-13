@@ -65,7 +65,11 @@
         "--resume"
       ],
       "review": true,
-      "help": "Review what it can reach, then turn it on"
+      "help": "Review what it can reach, then turn it on",
+      "confirm": {
+        "title": "Trust and Turn On",
+        "text": "Trusting it lets it run for real with what's listed above. Dry runs never need it."
+      }
     },
     {
       "name": "pause",
@@ -152,5 +156,7 @@
   "problemsTitle": "Can't schedule",
   "listText": "Every hour",
   "about": "Runs: Every hour.",
-  "fileTitle": "Routine file"
+  "fileTitle": "Routine file",
+  "accessTitle": "What it can reach",
+  "nextRunText": "None"
 }

@@ -657,12 +657,17 @@ components:
       type: object
     HookView:
       additionalProperties: false
-      description: 'RoutineView is a routine: its file, what sets it off, its settings, trust, what it depends on, and how it last went; a trust review adds what trusting it approves.'
+      description: 'HookView is a routine or a hook: its file, what sets it off, its settings, trust, what it depends on, and how it last went; a trust review adds what trusting it approves.'
       properties:
         about:
           description: |-
             About says, in its turn-on review, what it is and when it runs ("Posts
             my standup. Runs: At 09:20, Monday through Friday.").
+          type: string
+        accessTitle:
+          description: |-
+            AccessTitle heads what trusting it approves ("What it can reach" for a
+            prompt, "What it runs" for a program).
           type: string
         actions:
           $ref: '#/components/schemas/Actions'
@@ -821,6 +826,9 @@ components:
             up, so one more than SchedulerGrace in the past means it didn't.
           format: date-time
           type: string
+        nextRunText:
+          description: NextRunText says its next run ("None" without one), for a routine.
+          type: string
         oldestGap:
           $ref: '#/components/schemas/RunStatusGap'
         "on":
@@ -963,6 +971,7 @@ components:
         - problemsTitle
         - listText
         - about
+        - accessTitle
         - fileTitle
         - when
         - tools
@@ -2964,6 +2973,11 @@ components:
             - hooks
             - streams
           type: string
+        noun:
+          description: |-
+            Noun is what one of its things is called ("routine", "hook",
+            "stream"), for sentences such as a bug report's.
+          type: string
         reviewHelp:
           type: string
         staleText:
@@ -2984,6 +2998,7 @@ components:
           type: string
       required:
         - name
+        - noun
         - title
         - empty
         - staleTitle
@@ -3315,6 +3330,9 @@ components:
           items:
             type: string
           type: array
+        hooksText:
+          description: HooksText says that no hook acts on it, when none does.
+          type: string
         label:
           description: Label is what it means, in words ("End key pressed").
           type: string
@@ -3397,6 +3415,13 @@ components:
             Hint is a nudge about how it's written that doesn't keep it from
             running (it doesn't declare its events), as a sentence: never a problem.
           type: string
+        hooksText:
+          type: string
+        hooksTitle:
+          description: |-
+            HooksTitle heads its listeners ("Hooks listening"); HooksText says how
+            many, or that none listens and so it doesn't run.
+          type: string
         interval:
           description: |-
             Interval and Timeout are a poll stream's: how often it runs, and how
@@ -3410,6 +3435,11 @@ components:
             LastPollAt is when a poll last worked; StartedAt when a live stream
             last started; LastEventAt when it last printed a new event.
           format: date-time
+          type: string
+        listText:
+          description: |-
+            ListText is what its row in a list says under its name ("Heard by
+            open-meet", "No hook listens").
           type: string
         mode:
           description: |-
@@ -3466,6 +3496,9 @@ components:
           type: string
         timeout:
           type: string
+        trustNote:
+          description: TrustNote says what trusting it trusts, beside turning on a hook.
+          type: string
         trusted:
           type: boolean
         untrusted:
@@ -3481,6 +3514,10 @@ components:
         - fileTitle
         - enabled
         - trusted
+        - listText
+        - hooksTitle
+        - hooksText
+        - trustNote
       type: object
     TemplateBuild:
       additionalProperties: false
