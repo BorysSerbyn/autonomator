@@ -529,6 +529,7 @@ type RunStatusEntry struct {
 	CatchingUp    *RunStatusCatchingUp `json:"catchingUp,omitempty"`
 	Health        string               `json:"health,omitempty"`
 	Summary       string               `json:"summary,omitempty"`
+	Target        RunStatusTarget      `json:"target"`
 	Running       bool                 `json:"running,omitempty"`
 }
 

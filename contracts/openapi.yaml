@@ -987,6 +987,9 @@ components:
             Tag is the word shown beside its name in a list, when one is ("Prompt",
             "Program").
           type: string
+        target:
+          $ref: '#/components/schemas/RunStatusTarget'
+          description: 'Target is what choosing its row shows: its window, on its review.'
         timeout:
           type: string
         tools:
@@ -1036,6 +1039,7 @@ components:
         - sectionTitle
         - icon
         - enabled
+        - target
         - called
         - path
         - problemsTitle
@@ -2542,6 +2546,9 @@ components:
             Summary is its state in a few words ("Next: tomorrow 09:20", "standup
             failed", "Paused"), for frontends to show as is.
           type: string
+        target:
+          $ref: '#/components/schemas/RunStatusTarget'
+          description: 'Target is what choosing its row shows: its window, on its review.'
         turnOn:
           description: |-
             TurnOn is true when all that keeps it from running is that it, or what
@@ -2554,6 +2561,7 @@ components:
         - sectionTitle
         - icon
         - enabled
+        - target
       type: object
     RunStatusGap:
       additionalProperties: false
@@ -2879,6 +2887,71 @@ components:
       required:
         - startedAt
         - outcome
+      type: object
+    RunStatusTarget:
+      additionalProperties: false
+      description: 'Target is where choosing something leads (a reason, a notification): its action, worked out by the core, and what it''s about.'
+      properties:
+        action:
+          description: |-
+            Action is what choosing it shows, worked out by the core: open-url
+            (open URL with the system's default handler), show-run (Hook's
+            window, on Run if there's one, on its gaps with Gaps), show-stream
+            (Stream's window), show-updates (the app's updates), show-setup
+            (setup), show-notifications (the notifications waiting for me to
+            acknowledge them), show-remotes (Remote, among the remotes) or show-app
+            (the app). Frontends map it one to one.
+          enum:
+            - open-url
+            - show-run
+            - show-stream
+            - show-updates
+            - show-setup
+            - show-notifications
+            - show-remotes
+            - show-app
+          type: string
+        command:
+          description: |-
+            Command shows the same in a terminal, for a frontend with no window of
+            its own: the CLI's arguments after its executable (`runs show <run>`,
+            `automations trust <name> --resume`, `automations show <name>`,
+            `streams show <stream>`).
+          items:
+            type: string
+          type: array
+        gaps:
+          description: |-
+            Gaps is true, with show-run, when it's about its gaps: show its window
+            on them.
+          type: boolean
+        remote:
+          description: Remote is the remote it's about, or the one it comes from.
+          type: string
+        review:
+          description: |-
+            Review is true, with show-run, when it's about neither a run nor gaps:
+            show its window on its review.
+          type: boolean
+        routine:
+          description: Hook and Run (a history ID, as `runs show` takes it) are what it's about.
+          type: string
+        run:
+          type: string
+        section:
+          description: Section is the section Hook is shown in.
+          enum:
+            - routines
+            - hooks
+          type: string
+        stream:
+          description: Stream is the stream it's about.
+          type: string
+        url:
+          description: 'URL, for open-url: an http or https link.'
+          type: string
+      required:
+        - action
       type: object
     RunStatusWaiting:
       additionalProperties: false

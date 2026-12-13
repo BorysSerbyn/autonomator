@@ -258,6 +258,7 @@ type Entry struct {
 	CatchingUp    *CatchingUp "json:\"catchingUp,omitempty\" desc:\"CatchingUp is its catch-up while one runs (`catch-up`); absent\\notherwise.\""
 	Health        Health      `json:"health,omitempty" jsonschema:"enum=ok,enum=error,enum=attention,enum=none" desc:"Health is its own verdict: error when it makes the app's\nhealth error; attention when nothing is wrong but it has gaps; ok\nwhile it's enabled and fine; none while it's paused or, after a\nhealth reset (with no gaps), until it runs again."`
 	Summary       string      `json:"summary,omitempty" desc:"Summary is its state in a few words (\"Next: tomorrow 09:20\", \"standup\nfailed\", \"Paused\"), for frontends to show as is."`
+	Target        Target      `json:"target" desc:"Target is what choosing its row shows: its window, on its review."`
 	Running       bool        `json:"running,omitempty" desc:"Running is true while a run of it is going (not stuck): frontends\npulse its dot."`
 }
 
@@ -283,6 +284,7 @@ func (r *Entry) settle(now time.Time) {
 		r.CatchingUp.said()
 	}
 	r.Running = running(*r, now)
+	r.Target = Target{Hook: r.Name, Section: r.Section}.Aimed("")
 }
 
 type Run struct {
