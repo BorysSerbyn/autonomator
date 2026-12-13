@@ -144,7 +144,11 @@ struct StreamDetailView: View {
         }
         .background(Color(nsColor: .windowBackgroundColor))
         .frame(minWidth: 560, idealWidth: 640, minHeight: 420, idealHeight: 680)
-        .modifier(TurnOnPresenter(turnOn: model.turnOn, summary: model.detail?.description))
+        .modifier(
+            TurnOnPresenter(
+                turnOn: model.turnOn,
+                summary: model.detail.map { [$0.description, $0.trustNote].compactMap { $0 }.joined(separator: " ") })
+        )
         .alert(deleteConfirm?.title ?? "", isPresented: $confirmingDelete) {
             Button("Delete", role: .destructive) { model.delete() }
             Button("Cancel", role: .cancel) {}
@@ -246,7 +250,7 @@ struct StreamDetailView: View {
                     Text(event.label).font(.body.weight(.medium))
                     Text(event._type).font(.subheadline.monospaced()).foregroundStyle(.secondary)
                 }
-                Text(event.hooks.isEmpty ? "No hook acts on it" : "Heard by \(event.hooks.joined(separator: ", "))")
+                Text(event.hooksText ?? "Heard by \(event.hooks.joined(separator: ", "))")
                     .font(.subheadline)
                     .foregroundStyle(.secondary)
             }
@@ -258,14 +262,14 @@ struct StreamDetailView: View {
 
     @ViewBuilder private func listening(_ detail: StreamView) -> some View {
         let names = (detail.dependents ?? []).map(\.name)
-        CardTitle(title: "Hooks listening", systemImage: "bolt") {
-            Text(names.count == 1 ? "1 hook" : "\(names.count) hooks")
-                .font(.subheadline)
-                .foregroundStyle(.tertiary)
+        CardTitle(title: detail.hooksTitle, systemImage: "bolt") {
+            if !names.isEmpty {
+                Text(detail.hooksText).font(.subheadline).foregroundStyle(.tertiary)
+            }
         }
         Divider().padding(.leading, SettingsMetrics.rowInset)
         if names.isEmpty {
-            Text("No hook listens to it, so it doesn't run.")
+            Text(detail.hooksText)
                 .foregroundStyle(.secondary)
                 .frame(maxWidth: .infinity)
                 .padding(16)
@@ -361,8 +365,7 @@ struct StreamListRow: View {
                     StreamState(stream: stream)
                 }
                 Text(stream.modeText ?? "").font(.subheadline).foregroundStyle(.secondary)
-                let listening = (stream.dependents ?? []).map(\.name)
-                Text(listening.isEmpty ? "No hook listens" : "Heard by \(listening.joined(separator: ", "))")
+                Text(stream.listText)
                     .font(.subheadline)
                     .foregroundStyle(.secondary)
                 if let error = stream.error, !error.isEmpty {

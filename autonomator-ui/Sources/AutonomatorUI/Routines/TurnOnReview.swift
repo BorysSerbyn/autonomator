@@ -164,6 +164,12 @@ struct TurnOnSheet<Row: ReviewShown>: View {
                 TurnOnReview(summary: summary, turnOn: turnOn)
                     .frame(maxWidth: .infinity, alignment: .leading)
             }
+            if let note = turnOn.action?.confirm?.text, !note.isEmpty {
+                Text(note)
+                    .font(.subheadline)
+                    .foregroundStyle(.secondary)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
             if let error = turnOn.error { RowError(message: error) }
             if let wontRun = turnOn.review?.wontRun, !wontRun.isEmpty {
                 Label(wontRun, systemImage: "hand.raised.fill")

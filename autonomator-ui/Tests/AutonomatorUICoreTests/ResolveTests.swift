@@ -8,7 +8,7 @@ private let gapList = """
      {"occurrence":"2026-11-19T17:00:00Z","at":"2026-11-19T17:00:00Z","origin":"schedule","outcome":"failed","reason":"502","run":"t/2"}]
     """
 private let timesheet = """
-    {"name":"timesheet","path":"/p","called":"prompt","section":"routines","listText":"","problemsTitle":"Can't run","about":"","fileTitle":"Prompt file","when":"By hand","dependencies":[],"tools":[],"enabled":true,"trusted":true,"timeout":"10m","effort":"default","builtinTools":[],
+    {"name":"timesheet","path":"/p","called":"prompt","section":"routines","listText":"","problemsTitle":"Can't run","about":"","fileTitle":"Prompt file","accessTitle":"What it can reach","when":"By hand","dependencies":[],"tools":[],"enabled":true,"trusted":true,"timeout":"10m","effort":"default","builtinTools":[],
      "session":"none","source":"","eachRun":"stands-alone","catchUpWindow":"14d","gaps":2,
      \(actions(("run", "run timesheet --detach"), ("catch-up", "routines catch-up timesheet"), ("dismiss", "routines dismiss timesheet"))),
      "gapList":\(gapList)}

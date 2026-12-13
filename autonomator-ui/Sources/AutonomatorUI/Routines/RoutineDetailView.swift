@@ -219,14 +219,8 @@ struct RoutineOverview: View {
                 Text("Never").foregroundStyle(.secondary)
             }
         }
-        if model.section == .routines {
-            InfoRow(label: "Next run") {
-                if let next = model.detail?.nextRunAt {
-                    Text(Formats.when(next))
-                } else {
-                    Text("None").foregroundStyle(.secondary)
-                }
-            }
+        if let next = model.detail?.nextRunText {
+            InfoRow(label: "Next run") { Text(next) }
         }
         if let eachRun = model.detail?.eachRunText {
             InfoRow(label: "Each run") { Text(eachRun) }
@@ -240,10 +234,9 @@ struct RoutineAccess: View {
     let detail: HookView
 
     var body: some View {
-        let title = detail.program == nil ? "What it can reach" : "What it runs"
-        DisclosureRow(open: model.accessOpen, help: title.lowercased(), toggle: model.toggleAccess) {
+        DisclosureRow(open: model.accessOpen, help: detail.accessTitle.lowercased(), toggle: model.toggleAccess) {
             Image(systemName: "lock.shield").foregroundStyle(.secondary).frame(width: 16)
-            Text(title).font(.headline)
+            Text(detail.accessTitle).font(.headline)
             Spacer(minLength: 8)
             TrustTag(trusted: detail.trusted)
         }

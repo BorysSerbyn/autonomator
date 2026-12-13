@@ -236,7 +236,7 @@ func actions(_ actions: (name: String, command: String)...) -> String {
     let view = try CoreJSON.decoder().decode(
         StreamView.self,
         from: Data(
-            #"{"name":"cal","enabled":true,"trusted":false,"fileTitle":"Stream file",\#(actions(("turn-on", "streams trust cal --yes"), ("sign-in", "auth login cal")))}"#
+            #"{"name":"cal","enabled":true,"trusted":false,"fileTitle":"Stream file","listText":"No hook listens","hooksTitle":"Hooks listening","hooksText":"No hook listens to it, so it doesn't run.","trustNote":"",\#(actions(("turn-on", "streams trust cal --yes"), ("sign-in", "auth login cal")))}"#
                 .utf8))
     #expect(cli.take(view.action("turn-on")) == nil)
     #expect(cli.signIn(view.action("sign-in")) == nil)
@@ -269,14 +269,14 @@ func scriptedCLI(_ replies: [String: String]) throws -> (CLI, URL) {
 }
 
 private let eventReview = """
-    {"name":"open-meet","called":"program","section":"hooks","listText":"","problemsTitle":"Can't run","about":"","fileTitle":"Prompt file","path":"/h","tools":[],"builtinTools":[],"effort":"","session":"",
+    {"name":"open-meet","called":"program","section":"hooks","listText":"","problemsTitle":"Can't run","about":"","fileTitle":"Prompt file","accessTitle":"What it can reach","path":"/h","tools":[],"builtinTools":[],"effort":"","session":"",
      "when":"When a meeting.started event (from cal)","enabled":false,"timeout":"5m","trusted":false,
      "actions":[{"name":"turn-on","label":"Trust and Turn On…","review":true,"command":["routines","trust","open-meet","--yes","--resume"]}],
      "program":{"executable":"/h/act","checksum":"be2b","args":[],"writes":false,"writesText":"It doesn't write","secrets":[]},
      "on":{"stream":"cal","type":"meeting.started"},
      "dependencies":[
        {"name":"cal","called":"stream","by":["it"],"trustedToo":true,
-        "stream":{"name":"cal","enabled":true,"trusted":false,"fileTitle":"Stream file","untrusted":"not trusted yet","mode":"poll"}},
+        "stream":{"name":"cal","enabled":true,"trusted":false,"fileTitle":"Stream file","listText":"No hook listens","hooksTitle":"Hooks listening","hooksText":"No hook listens to it, so it doesn't run.","trustNote":"","untrusted":"not trusted yet","mode":"poll"}},
        {"name":"cal","called":"sign-in","by":["its stream cal"],
         "signIn":{"name":"cal","signedIn":false,"fix":"autono auth login cal"}},
        {"name":"slack","called":"sign-in","by":["it"],"signIn":{"name":"slack","signedIn":true,"fix":""}}]}
@@ -310,7 +310,7 @@ private func reviewable(_ name: String, _ actions: String) throws -> HookView {
 }
 
 private func digest(_ actions: String) -> String {
-    #"{"name":"digest","called":"prompt","section":"routines","listText":"","problemsTitle":"Can't run","about":"","fileTitle":"Prompt file","path":"/p","tools":[],"builtinTools":[],"dependencies":[],"when":"By hand","effort":"default","session":"discard","enabled":false,"timeout":"20m","trusted":true,\#(actions)}"#
+    #"{"name":"digest","called":"prompt","section":"routines","listText":"","problemsTitle":"Can't run","about":"","fileTitle":"Prompt file","accessTitle":"What it can reach","path":"/p","tools":[],"builtinTools":[],"dependencies":[],"when":"By hand","effort":"default","session":"discard","enabled":false,"timeout":"20m","trusted":true,\#(actions)}"#
 }
 
 @MainActor
@@ -668,10 +668,10 @@ private func waitingStatus(_ ids: [String]) throws -> RunStatus {
         [HookView].self,
         from: Data(
             #"""
-            [{"name":"standup","path":"/p","called":"prompt","section":"routines","listText":"","problemsTitle":"Can't run","about":"","fileTitle":"Prompt file","when":"By hand","dependencies":[],"tools":[],"enabled":true,"timeout":"20m","effort":"default","session":"discard","builtinTools":[],"trusted":true},
-             {"name":"homelab:backup","path":"","called":"prompt","section":"routines","listText":"","problemsTitle":"Can't run","about":"","fileTitle":"Prompt file","when":"By hand","dependencies":[],"tools":[],"enabled":true,"timeout":"20m","effort":"default","session":"discard","builtinTools":[],"trusted":true,
+            [{"name":"standup","path":"/p","called":"prompt","section":"routines","listText":"","problemsTitle":"Can't run","about":"","fileTitle":"Prompt file","accessTitle":"What it can reach","when":"By hand","dependencies":[],"tools":[],"enabled":true,"timeout":"20m","effort":"default","session":"discard","builtinTools":[],"trusted":true},
+             {"name":"homelab:backup","path":"","called":"prompt","section":"routines","listText":"","problemsTitle":"Can't run","about":"","fileTitle":"Prompt file","accessTitle":"What it can reach","when":"By hand","dependencies":[],"tools":[],"enabled":true,"timeout":"20m","effort":"default","session":"discard","builtinTools":[],"trusted":true,
               "remote":"homelab","remoteState":"connected","health":"ok","summary":"Running since 09:30","running":true},
-             {"name":"nas:sync","path":"","called":"prompt","section":"routines","listText":"","problemsTitle":"Can't run","about":"","fileTitle":"Prompt file","when":"By hand","dependencies":[],"tools":[],"enabled":true,"timeout":"20m","effort":"default","session":"discard","builtinTools":[],"trusted":true,
+             {"name":"nas:sync","path":"","called":"prompt","section":"routines","listText":"","problemsTitle":"Can't run","about":"","fileTitle":"Prompt file","accessTitle":"What it can reach","when":"By hand","dependencies":[],"tools":[],"enabled":true,"timeout":"20m","effort":"default","session":"discard","builtinTools":[],"trusted":true,
               "remote":"nas","remoteState":"unreachable","health":"error"}]
             """#.utf8))
     let status = try RunStatus.decode(
@@ -727,7 +727,7 @@ private func waitingStatus(_ ids: [String]) throws -> RunStatus {
 
 @Test func aRowOffersExactlyItsActions() throws {
     let hook = { (name: String, extra: String) in
-        #"{"name":"\#(name)","called":"prompt","section":"hooks","listText":"","problemsTitle":"Can't run","about":"","fileTitle":"Prompt file","when":"When any event (from cal)","dependencies":[],"path":"/p","on":{"stream":"cal"},"enabled":false,"staleness":"10m","timeout":"5m","rate":10,"tools":[],"builtinTools":[],"effort":"","session":"","trusted":false,"source":""\#(extra)}"#
+        #"{"name":"\#(name)","called":"prompt","section":"hooks","listText":"","problemsTitle":"Can't run","about":"","fileTitle":"Prompt file","accessTitle":"What it can reach","when":"When any event (from cal)","dependencies":[],"path":"/p","on":{"stream":"cal"},"enabled":false,"staleness":"10m","timeout":"5m","rate":10,"tools":[],"builtinTools":[],"effort":"","session":"","trusted":false,"source":""\#(extra)}"#
     }
     let decode = { (json: String) in
         try CoreJSON.decoder().decode(HookView.self, from: Data(json.utf8))
