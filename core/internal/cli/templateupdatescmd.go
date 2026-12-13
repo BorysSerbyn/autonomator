@@ -6,6 +6,8 @@ import (
 	"strings"
 	"text/tabwriter"
 
+	"github.com/BorysSerbyn/autonomator/core/internal/vocabulary"
+
 	"github.com/spf13/cobra"
 
 	"github.com/BorysSerbyn/autonomator/core/internal/engine"
@@ -26,11 +28,11 @@ func newTemplatesOutdatedCmd() *cobra.Command {
 		Use:         "outdated",
 		Annotations: readOnly(),
 		Short:       "List what I installed from a template that has changed since (--all: changes I didn't take too)",
-		Long: "Lists each routine, stream and app installed from a template whose content changed since " +
+		Long: "Lists each " + vocabulary.ClockNoun + ", stream and app installed from a template whose content changed since " +
 			"(a newer app shipped another): its installed and new versions (a template's version is for reading; " +
 			"its content tells whether it changed), what changed, and whether I edited my copy (edited: yes, no, or " +
 			"unknown for one installed before installs were recorded). blocked says why one can't be overridden; " +
-			"with, the stream overridden with the routine listening to it. A change I chose not to take (`templates skip`) is listed " +
+			"with, the stream overridden with the " + vocabulary.ClockNoun + " listening to it. A change I chose not to take (`templates skip`) is listed " +
 			"only with --all. The app offers these in a window after it updates.",
 		Args: cobra.NoArgs,
 		RunE: withApp(func(cmd *cobra.Command, a *engine.App, _ []string) error {
@@ -38,6 +40,7 @@ func newTemplatesOutdatedCmd() *cobra.Command {
 			if err != nil {
 				return err
 			}
+			warnTemplates(cmd)
 			if wantsJSON(cmd) {
 				return writeJSON(cmd.OutOrStdout(), ups)
 			}
@@ -102,10 +105,10 @@ func newTemplatesOverrideCmd() *cobra.Command {
 	cmd := &cobra.Command{
 		Use:   "override [<name>...]",
 		Short: "Replace what I installed from a template with its new version (`templates outdated` lists them)",
-		Long: "Replaces each named routine, stream or app with its template's new version, filled in with " +
+		Long: "Replaces each named " + vocabulary.ClockNoun + ", stream or app with its template's new version, filled in with " +
 			"my parameter values (a new parameter takes its default), built again when it ships as source. Its name, " +
 			"settings (on or off, schedule, parameter values) and memories are kept; my edits to it are not. One I " +
-			"trusted stays trusted (choosing it is trusting the new version); one I hadn't stays untrusted. A routine's " +
+			"trusted stays trusted (choosing it is trusting the new version); one I hadn't stays untrusted. A " + vocabulary.ClockNoun + "'s " +
 			"stream whose template changed too is overridden with it, first. --all overrides every one offered " +
 			"(not those I chose not to take, nor blocked ones).",
 		Args: cobra.ArbitraryArgs,
@@ -145,7 +148,7 @@ func newTemplatesOverrideCmd() *cobra.Command {
 	}
 	cmd.Flags().BoolVar(&all, "all", false, "override every one offered")
 	jsonFlag(cmd.Flags(), OverrideOutput{})
-	return notATool(cmd, "overriding replaces my routines' and streams' files (and code) and keeps their trust: it's mine, in the app's window or a terminal")
+	return notATool(cmd, "overriding replaces my "+vocabulary.ClockNouns+"' and streams' files (and code) and keeps their trust: it's mine, in the app's window or a terminal")
 }
 
 func newTemplatesSkipCmd() *cobra.Command {

@@ -18,11 +18,11 @@ func TestSaveListGet(t *testing.T) {
 	dir := t.TempDir()
 	fin := t0.Add(time.Minute)
 	runs := []Entry{
-		{Run: runstatus.Run{Routine: "standup", Origin: "schedule", StartedAt: t0, FinishedAt: &fin, Outcome: runstatus.OutcomeFailed,
+		{Run: runstatus.Run{Hook: "standup", Origin: "schedule", StartedAt: t0, FinishedAt: &fin, Outcome: runstatus.OutcomeFailed,
 			Reason: "send_message failed"}, Inputs: map[string]any{"today": "Thursday 2026-11-19"},
 			Result: &llm.Result{ToolCalls: 6, CostUSD: 0.12, Text: "couldn't post"}},
-		{Run: runstatus.Run{Routine: "digest", Origin: "manual", StartedAt: t0.Add(time.Hour), Outcome: runstatus.OutcomeSuccess}},
-		{Run: runstatus.Run{Routine: "standup", Origin: "schedule", StartedAt: t0.Add(-24 * time.Hour), Outcome: runstatus.OutcomeMissed}},
+		{Run: runstatus.Run{Hook: "digest", Origin: "manual", StartedAt: t0.Add(time.Hour), Outcome: runstatus.OutcomeSuccess}},
+		{Run: runstatus.Run{Hook: "standup", Origin: "schedule", StartedAt: t0.Add(-24 * time.Hour), Outcome: runstatus.OutcomeMissed}},
 	}
 	for _, e := range runs {
 		if err := Save(dir, e); err != nil {
@@ -34,13 +34,13 @@ func TestSaveListGet(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(all) != 3 || all[0].Routine != "digest" || all[2].Outcome != runstatus.OutcomeMissed {
+	if len(all) != 3 || all[0].Hook != "digest" || all[2].Outcome != runstatus.OutcomeMissed {
 		t.Fatalf("newest first: %+v", all)
 	}
 	if all[1].ID != "standup/2026-11-19T092022" || all[1].ToolCalls != 6 || all[1].CostUSD != 0.12 {
 		t.Fatalf("summary: %+v", all[1])
 	}
-	if got, _ := List(dir, Filter{Routine: "standup", Since: t0.Add(-time.Hour)}); len(got) != 1 || got[0].Routine != "standup" {
+	if got, _ := List(dir, Filter{Hook: "standup", Since: t0.Add(-time.Hour)}); len(got) != 1 || got[0].Hook != "standup" {
 		t.Fatalf("routine + since filter: %+v", got)
 	}
 	if got, _ := List(dir, Filter{Limit: 1}); len(got) != 1 {
@@ -59,7 +59,7 @@ func TestSaveListGet(t *testing.T) {
 			t.Errorf("%q should be rejected as a malformed id, got %v", bad, err)
 		}
 	}
-	if _, err := List(dir, Filter{Routine: "*"}); err == nil {
+	if _, err := List(dir, Filter{Hook: "*"}); err == nil {
 		t.Error("listed *")
 	}
 }
@@ -72,8 +72,8 @@ func TestMissingHistory(t *testing.T) {
 
 func TestPrune(t *testing.T) {
 	dir := t.TempDir()
-	_ = Save(dir, Entry{Run: runstatus.Run{Routine: "standup", StartedAt: t0, Outcome: runstatus.OutcomeSuccess}})
-	_ = Save(dir, Entry{Run: runstatus.Run{Routine: "standup", StartedAt: t0.Add(time.Hour), Outcome: runstatus.OutcomeSuccess}})
+	_ = Save(dir, Entry{Run: runstatus.Run{Hook: "standup", StartedAt: t0, Outcome: runstatus.OutcomeSuccess}})
+	_ = Save(dir, Entry{Run: runstatus.Run{Hook: "standup", StartedAt: t0.Add(time.Hour), Outcome: runstatus.OutcomeSuccess}})
 	old := filepath.Join(dir, "standup", stamp(t0)+".json")
 	_ = os.Chtimes(old, t0, t0)
 	if err := Prune(dir, t0.Add(time.Minute)); err != nil {
@@ -87,7 +87,7 @@ func TestPrune(t *testing.T) {
 func TestListPage(t *testing.T) {
 	dir := t.TempDir()
 	for i := range 5 {
-		if err := Save(dir, Entry{Run: runstatus.Run{Routine: "standup", StartedAt: t0.Add(time.Duration(i) * time.Minute), Outcome: runstatus.OutcomeSuccess}}); err != nil {
+		if err := Save(dir, Entry{Run: runstatus.Run{Hook: "standup", StartedAt: t0.Add(time.Duration(i) * time.Minute), Outcome: runstatus.OutcomeSuccess}}); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -95,7 +95,7 @@ func TestListPage(t *testing.T) {
 	if err != nil || len(first.Runs) != 2 || !first.More || first.Next != first.Runs[1].ID || first.Runs[0].StartedAt != t0.Add(4*time.Minute) {
 		t.Fatalf("%v %+v", err, first)
 	}
-	if err := Save(dir, Entry{Run: runstatus.Run{Routine: "standup", StartedAt: t0.Add(time.Hour), Outcome: runstatus.OutcomeSuccess}}); err != nil {
+	if err := Save(dir, Entry{Run: runstatus.Run{Hook: "standup", StartedAt: t0.Add(time.Hour), Outcome: runstatus.OutcomeSuccess}}); err != nil {
 		t.Fatal(err)
 	}
 	second, err := ListPage(dir, Filter{Limit: 2}, first.Next)
@@ -106,7 +106,7 @@ func TestListPage(t *testing.T) {
 	if err != nil || len(last.Runs) != 1 || last.More || last.Next != "" {
 		t.Fatalf("%v %+v", err, last)
 	}
-	if _, err := ListPage(dir, Filter{Routine: "digest", Limit: 2}, first.Next); err == nil || err.Error() != first.Next+" is a run of standup, not of digest" {
+	if _, err := ListPage(dir, Filter{Hook: "digest", Limit: 2}, first.Next); err == nil || err.Error() != first.Next+" is a run of standup, not of digest" {
 		t.Fatalf("another routine's run: %v", err)
 	}
 }
@@ -133,7 +133,7 @@ func TestRunsStartedTogetherKeepTheirRecords(t *testing.T) {
 		if l, _ := List(dir, Filter{}); len(l) != 1+len(ids) {
 			t.Fatalf("a reserved record listed: %+v", l)
 		}
-		if err := Save(dir, Entry{Run: runstatus.Run{ID: id, Routine: "quick", StartedAt: at, Outcome: runstatus.OutcomeSuccess}}); err != nil {
+		if err := Save(dir, Entry{Run: runstatus.Run{ID: id, Hook: "quick", StartedAt: at, Outcome: runstatus.OutcomeSuccess}}); err != nil {
 			t.Fatal(err)
 		}
 		ids = append(ids, id)
@@ -141,13 +141,13 @@ func TestRunsStartedTogetherKeepTheirRecords(t *testing.T) {
 	if ids[0] != "quick/2026-11-20T090000" || ids[1] != "quick/2026-11-20T090000.000000001" || ids[2] != "quick/2026-11-20T090000.000000002" {
 		t.Fatalf("%v", ids)
 	}
-	if err := Save(dir, Entry{Run: runstatus.Run{Routine: "quick", StartedAt: at, Outcome: runstatus.OutcomeSuccess}}); err != nil {
+	if err := Save(dir, Entry{Run: runstatus.Run{Hook: "quick", StartedAt: at, Outcome: runstatus.OutcomeSuccess}}); err != nil {
 		t.Fatal(err)
 	}
 	if l, _ := List(dir, Filter{}); len(l) != 5 {
 		t.Fatalf("saved without a reservation, it took a record of its own: %d", len(l))
 	}
-	if err := Save(dir, Entry{Run: runstatus.Run{ID: "other/2026-11-20T090000", Routine: "quick"}}); err == nil {
+	if err := Save(dir, Entry{Run: runstatus.Run{ID: "other/2026-11-20T090000", Hook: "quick"}}); err == nil {
 		t.Fatal("saved another routine's record")
 	}
 	if all, _ := List(dir, Filter{}); all[0].ID != "quick/2026-11-20T090000.000000003" || all[3].ID != ids[0] {
@@ -168,8 +168,8 @@ func TestGapsClosedForGoodAndZones(t *testing.T) {
 		}
 	}
 	ev := []occurrence.Observed{{ID: "42", Stream: "mail", At: at}}
-	save(Entry{Run: runstatus.Run{Routine: "triage", Origin: "event", For: &at, Occurrence: "mail:42", StartedAt: at, Outcome: runstatus.OutcomeSuccess}, Events: ev})
-	save(Entry{Run: runstatus.Run{Routine: "triage", Origin: "event", For: &at, Occurrence: "mail:42", StartedAt: t0, Outcome: runstatus.OutcomeMissed}, Events: ev})
+	save(Entry{Run: runstatus.Run{Hook: "triage", Origin: "event", For: &at, Occurrence: "mail:42", StartedAt: at, Outcome: runstatus.OutcomeSuccess}, Events: ev})
+	save(Entry{Run: runstatus.Run{Hook: "triage", Origin: "event", For: &at, Occurrence: "mail:42", StartedAt: t0, Outcome: runstatus.OutcomeMissed}, Events: ev})
 	if gaps, err := Gaps(dir, "triage", t0.AddDate(0, 0, -14), nil); err != nil || len(gaps) != 0 {
 		t.Fatalf("hook: %+v %v", gaps, err)
 	}
@@ -205,7 +205,7 @@ func TestGaps(t *testing.T) {
 	day := func(d int) time.Time { return t0.AddDate(0, 0, d) }
 	rec := func(occ time.Time, started time.Time, o runstatus.Outcome) {
 		t.Helper()
-		if err := Save(dir, Entry{Run: runstatus.Run{Routine: "timesheet", Origin: "schedule", For: &occ, Occurrence: occurrence.Key(occ), StartedAt: started, Outcome: o}}); err != nil {
+		if err := Save(dir, Entry{Run: runstatus.Run{Hook: "timesheet", Origin: "schedule", For: &occ, Occurrence: occurrence.Key(occ), StartedAt: started, Outcome: o}}); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -225,12 +225,12 @@ func TestGaps(t *testing.T) {
 		!gaps[1].At.Equal(day(-3)) || gaps[1].Outcome != runstatus.OutcomeNeedsReauth || gaps[1].Run == "" || gaps[2].Outcome != runstatus.OutcomeStopped {
 		t.Fatalf("gaps: %+v", gaps)
 	}
-	ev := Entry{Run: runstatus.Run{Routine: "triage", Origin: "event", For: &t0, Occurrence: "mail:e1", StartedAt: t0, Outcome: runstatus.OutcomeFailed}, Events: []occurrence.Observed{{ID: "e1", Stream: "mail", At: t0}}}
+	ev := Entry{Run: runstatus.Run{Hook: "triage", Origin: "event", For: &t0, Occurrence: "mail:e1", StartedAt: t0, Outcome: runstatus.OutcomeFailed}, Events: []occurrence.Observed{{ID: "e1", Stream: "mail", At: t0}}}
 	if err := Save(dir, ev); err != nil {
 		t.Fatal(err)
 	}
 	old := day(-20)
-	if err := Save(dir, Entry{Run: runstatus.Run{Routine: "triage", Origin: "event", For: &old, Occurrence: "mail:e0", StartedAt: t0, Outcome: runstatus.OutcomeFailed}, Events: []occurrence.Observed{{ID: "e0", Stream: "mail", At: old}}}); err != nil {
+	if err := Save(dir, Entry{Run: runstatus.Run{Hook: "triage", Origin: "event", For: &old, Occurrence: "mail:e0", StartedAt: t0, Outcome: runstatus.OutcomeFailed}, Events: []occurrence.Observed{{ID: "e0", Stream: "mail", At: old}}}); err != nil {
 		t.Fatal(err)
 	}
 	if gaps, err := Gaps(dir, "triage", day(-14), nil); err != nil || len(gaps) != 1 || gaps[0].Occurrence != "mail:e1" {

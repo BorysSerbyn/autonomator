@@ -141,13 +141,27 @@ func properties(tool *sdk.Tool) map[string]any {
 
 func TestMCPTools(t *testing.T) {
 	tools := listTools(t, mcpSession(t, testServer(t, false), nil, ""))
-	for _, name := range []string{"routines_list", "routines_create", "settings_set", "auth_login", "run", "run_dry_run", "update_check",
-		"mcp_call", "guide", "routines_pause", "streams_list", "stop"} {
+	var runnables []string
+	for name := range tools {
+		if strings.HasPrefix(name, "routines_") || strings.HasPrefix(name, "hooks_") || slices.Contains([]string{"start", "run", "run_dry_run", "stop"}, name) {
+			runnables = append(runnables, name)
+		}
+	}
+	slices.Sort(runnables)
+	as660 := []string{"hooks_catch_up", "hooks_catch_up_dry_run", "hooks_delete", "hooks_dismiss", "hooks_fire", "hooks_fire_dry_run", "hooks_list",
+		"hooks_logs", "hooks_pause", "hooks_report", "hooks_report_dry_run", "hooks_resume", "hooks_show", "routines_backfill",
+		"routines_backfill_dry_run", "routines_catch_up", "routines_catch_up_dry_run", "routines_check", "routines_create", "routines_delete",
+		"routines_dismiss", "routines_list", "routines_logs", "routines_pause", "routines_report", "routines_report_dry_run", "routines_resume",
+		"routines_show", "routines_update", "run", "run_dry_run", "start", "stop"}
+	if !slices.Equal(runnables, as660) {
+		t.Errorf("routines' and hooks' tools aren't 6.6.0's:\n%v\nwant\n%v", runnables, as660)
+	}
+	for _, name := range []string{"settings_set", "auth_login", "update_check", "mcp_call", "guide", "streams_list"} {
 		if tools[name] == nil {
 			t.Errorf("missing tool %s", name)
 		}
 	}
-	for _, name := range []string{"daemon", "mcp_serve", "help", "completion", "routines_trust", "routines_add", "routines_fire", "start", "streams_add", "streams_trust"} {
+	for _, name := range []string{"daemon", "mcp_serve", "help", "completion", "streams_add", "streams_trust"} {
 		if tools[name] != nil {
 			t.Errorf("%s is served over MCP", name)
 		}
@@ -157,13 +171,13 @@ func TestMCPTools(t *testing.T) {
 			t.Errorf("%s: %+v", name, a)
 		}
 	}
-	for tool, arg := range map[string]string{"routines_create": "from", "run": "event", "status": "watch", "run_dry_run": "dry_run"} {
+	for tool, arg := range map[string]string{"routines_create": "from", "hooks_fire": "event", "status": "watch", "run_dry_run": "dry_run"} {
 		if _, ok := properties(tools[tool])[arg]; ok {
 			t.Errorf("%s takes %s over MCP", tool, arg)
 		}
 	}
-	if _, ok := properties(tools["run"])["event_json"]; !ok {
-		t.Error("run takes no sample event over MCP")
+	if _, ok := properties(tools["hooks_fire"])["event_json"]; !ok {
+		t.Error("hooks_fire takes no sample event over MCP")
 	}
 	for name, tool := range listTools(t, mcpSession(t, testServer(t, true), nil, "")) {
 		if !tool.Annotations.ReadOnlyHint || name == "run_dry_run" {
@@ -188,7 +202,7 @@ func TestServeEndToEnd(t *testing.T) {
 	if res := call("routines_create", map[string]any{"routine": "x", "from": "/etc/hosts"}); !res.IsError {
 		t.Fatal("an unknown argument was taken")
 	}
-	var rows []engine.RoutineView
+	var rows []engine.HookView
 	if err := json.Unmarshal([]byte(call("routines_list", nil).Content[0].(*sdk.TextContent).Text), &rows); err != nil || len(rows) != 1 || rows[0].Name != "hello" || rows[0].Enabled {
 		t.Fatalf("created routine should be listed, disabled: %+v %v", rows, err)
 	}

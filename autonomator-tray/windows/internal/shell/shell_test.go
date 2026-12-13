@@ -98,7 +98,9 @@ func TestEachScreenShowsInItsSection(t *testing.T) {
 		{tray.Window{Kind: tray.SettingsWindow}, tray.SettingsWindow, &ui.Settings{}, "Acme"},
 		{tray.Window{Kind: tray.RoutinesWindow}, tray.RoutinesWindow, &ui.Routines{}, "Acme"},
 		{tray.Window{Kind: tray.RoutineWindow, Name: "standup"}, tray.RoutinesWindow, &ui.Routine{}, "standup — Acme"},
-		{tray.Window{Kind: tray.StreamWindow, Name: "cal"}, tray.RoutinesWindow, &ui.Stream{}, "cal — Acme"},
+		{tray.Window{Kind: tray.HooksWindow}, tray.HooksWindow, &ui.Routines{}, "Acme"},
+		{tray.Window{Kind: tray.HookWindow, Name: "open-meet"}, tray.HooksWindow, &ui.Routine{}, "open-meet — Acme"},
+		{tray.Window{Kind: tray.StreamWindow, Name: "cal"}, tray.HooksWindow, &ui.Stream{}, "cal — Acme"},
 		{tray.Window{Kind: tray.NotificationsWindow}, tray.NotificationsWindow, &ui.Notifications{}, "Acme"},
 		{tray.Window{Kind: tray.UpdatesWindow}, tray.UpdatesWindow, &ui.Updates{}, "Acme"},
 		{tray.Window{Kind: tray.TemplateUpdatesWindow}, tray.TemplateUpdatesWindow, &ui.TemplateUpdates{}, "Acme"},
@@ -150,7 +152,7 @@ func TestTheSidebarChoosesASection(t *testing.T) {
 			names = append(names, b.Text)
 		}
 	}
-	if want := []string{"Routines", "Notifications", "Setup", "Settings", "Updates"}; !slices.Equal(names, want) {
+	if want := []string{"Routines", "Hooks", "Notifications", "Setup", "Settings", "Updates"}; !slices.Equal(names, want) {
 		t.Fatalf("the sidebar: %q", names)
 	}
 	test.Tap(side["Notifications"])
@@ -207,7 +209,7 @@ func TestTemplateUpdatesClosesBackToWhereTheWindowWas(t *testing.T) {
 func TestNotificationClicksOpenTheirScreens(t *testing.T) {
 	s, _, _ := newShell(t)
 	s.Show(tray.Window{Kind: tray.NotificationsWindow})
-	s.Push(clicked(contract.ClickOutput{RunStatusTarget: contract.RunStatusTarget{Action: "show-run", Routine: "standup", Run: "standup/r1"}}))
+	s.Push(clicked(contract.ClickOutput{RunStatusTarget: contract.RunStatusTarget{Action: "show-run", Hook: "standup", Run: "standup/r1"}}))
 	if _, ok := s.Shown().(*ui.Routine); !ok || s.State().Section() != tray.NotificationsWindow || backTitle(s.State()) != "Notifications" {
 		t.Fatalf("%T in %s, back to %q", s.Shown(), s.State().Section(), backTitle(s.State()))
 	}

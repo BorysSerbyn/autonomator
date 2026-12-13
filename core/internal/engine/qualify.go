@@ -6,14 +6,14 @@ import (
 
 type Origin interface {
 	Of(name *string)
-	Standing(r *runstatus.Routine)
+	Standing(r *runstatus.Entry)
 	Actions(name string, actions Actions) Actions
 	From() (string, runstatus.RemoteState)
 }
 
-func (v *RoutineView) Qualify(o Origin) {
+func (v *HookView) Qualify(o Origin) {
 	local := v.Name
-	o.Standing(&v.Routine)
+	o.Standing(&v.Entry)
 	o.Of(&v.Name)
 	if v.On != nil {
 		o.Of(&v.On.Stream)
@@ -42,8 +42,8 @@ func (v *StreamView) Qualify(o Origin) {
 		o.Of(&v.Dependents[i].Name)
 	}
 	for i := range v.Events {
-		for j := range v.Events[i].Routines {
-			o.Of(&v.Events[i].Routines[j])
+		for j := range v.Events[i].Hooks {
+			o.Of(&v.Events[i].Hooks[j])
 		}
 	}
 	v.Remote, v.RemoteState = o.From()
@@ -58,7 +58,7 @@ func (v *LogsOutput) Qualify(o Origin) {
 }
 
 func (v *ClickOutput) Qualify(o Origin) {
-	for _, s := range []*string{&v.Notification, &v.Routine, &v.Run, &v.Stream} {
+	for _, s := range []*string{&v.Notification, &v.Hook, &v.Run, &v.Stream} {
 		o.Of(s)
 	}
 }

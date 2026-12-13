@@ -7,8 +7,8 @@ import (
 	"testing"
 	"time"
 
+	"github.com/BorysSerbyn/autonomator/core/internal/hooks"
 	"github.com/BorysSerbyn/autonomator/core/internal/occurrence"
-	"github.com/BorysSerbyn/autonomator/core/internal/routines"
 	"github.com/BorysSerbyn/autonomator/core/internal/runstatus"
 	"github.com/BorysSerbyn/autonomator/core/internal/secrets"
 )
@@ -26,7 +26,7 @@ func waitOutcome(t *testing.T, a *App, name string, want runstatus.Outcome) {
 	t.Helper()
 	for deadline := time.Now().Add(5 * time.Second); time.Now().Before(deadline); time.Sleep(20 * time.Millisecond) {
 		s, _ := runstatus.Load(a.Layout.RunStatus())
-		for _, r := range s.Routines {
+		for _, r := range s.Entries {
 			if r.Name == name && r.LastRun != nil && r.LastRun.Outcome == want {
 				return
 			}
@@ -75,11 +75,11 @@ func statusFile(t testing.TB, a *App, now time.Time) *runstatus.Status {
 	return s
 }
 
-func statusOf(t testing.TB, a *App, now time.Time) map[string]runstatus.Routine {
+func statusOf(t testing.TB, a *App, now time.Time) map[string]runstatus.Entry {
 	t.Helper()
 	s := statusFile(t, a, now)
-	out := map[string]runstatus.Routine{}
-	for _, r := range s.Routines {
+	out := map[string]runstatus.Entry{}
+	for _, r := range s.Entries {
 		out[r.Name] = r
 	}
 	return out
@@ -88,7 +88,7 @@ func statusOf(t testing.TB, a *App, now time.Time) map[string]runstatus.Routine 
 func statusProblems(t testing.TB, a *App) map[string]string {
 	t.Helper()
 	out := map[string]string{}
-	for _, r := range statusFile(t, a, time.Now()).Routines {
+	for _, r := range statusFile(t, a, time.Now()).Entries {
 		var own []string
 		for _, p := range r.Problems {
 			if p.Stream == "" {
@@ -102,7 +102,7 @@ func statusProblems(t testing.TB, a *App) map[string]string {
 	return out
 }
 
-func writePrompt(t testing.TB, a *App, name, front string) *Routine {
+func writePrompt(t testing.TB, a *App, name, front string) *Hook {
 	t.Helper()
 	x := writeUntrusted(t, a, name, front)
 	if err := a.Trust(x); err != nil {
@@ -111,13 +111,13 @@ func writePrompt(t testing.TB, a *App, name, front string) *Routine {
 	return x
 }
 
-func writeUntrusted(t testing.TB, a *App, name, front string) *Routine {
+func writeUntrusted(t testing.TB, a *App, name, front string) *Hook {
 	t.Helper()
 	src := "---\n" + front + "---\nGo."
 	if front == "" {
 		src = "Go.\n"
 	}
-	writeFile(t, filepath.Join(a.Layout.Routines(), name, routines.PromptFile), src)
+	writeFile(t, promptPath(a.Layout, name, src), src)
 	x, err := a.Runnable(name)
 	if err != nil {
 		t.Fatal(err)
@@ -133,4 +133,24 @@ func writeFile(t testing.TB, path, src string) {
 	if err := os.WriteFile(path, []byte(src), 0o600); err != nil {
 		t.Fatal(err)
 	}
+}
+
+func storeAdd(a *App, name, path string, replace bool) (hooks.Hook, error) {
+	raw, err := os.ReadFile(path)
+	if err != nil {
+		return hooks.Hook{}, err
+	}
+	h, err := hooks.Parse(name, path, string(raw))
+	if err != nil {
+		return hooks.Hook{}, err
+	}
+	return storeFor(h).Files(a.Layout).Add(name, path, replace)
+}
+
+func promptPath(l Layout, name, src string) string {
+	s := Clocked
+	if strings.Contains(src, "autonomator.on:") {
+		s = Hooks
+	}
+	return filepath.Join(s.Files(l).Prompts(), name+".prompt")
 }

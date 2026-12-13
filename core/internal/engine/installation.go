@@ -4,9 +4,11 @@ import (
 	"cmp"
 	"errors"
 	"fmt"
+	"io/fs"
 	"os"
 	"path/filepath"
 	"sort"
+	"strings"
 
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/problem"
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/signin"
@@ -40,7 +42,8 @@ type Store interface {
 	Name() string
 	Key(name, field string) string
 	Exists(l Layout, name string) bool
-	folder(l Layout, name string) string
+	hash(l Layout, name string) (string, error)
+	secretPrefix() string
 	load(l Layout) ([]Installation, []Broken, error)
 	add(a *App, name, from string, replace bool) (string, error)
 	remove(l Layout, name string) (string, error)
@@ -67,7 +70,9 @@ func (p place) DescriptionFiles() []string { return p.descFiles }
 func (p place) Key(name, field string) string {
 	return p.name + "." + name + "." + field
 }
-func (p place) folder(l Layout, name string) string { return filepath.Join(p.dir(l), name) }
+func (p place) folder(l Layout, name string) string        { return filepath.Join(p.dir(l), name) }
+func (p place) hash(l Layout, name string) (string, error) { return dirHash(p.folder(l, name)) }
+func (p place) secretPrefix() string                       { return p.noun }
 func (p place) Exists(l Layout, name string) bool {
 	info, err := os.Stat(p.folder(l, name))
 	return err == nil && info.IsDir()
@@ -87,8 +92,10 @@ func (p place) deleted(_ Layout, name, _ string) string {
 }
 
 var (
-	Routines, Streams, Apps Store
-	stores                  []Store
+	Streams, Apps   Store
+	stores          []Store
+	installedStores []Store
+	promptStore     Store
 )
 
 func folderLoad[T any](set *programs.Set[T], err error, of func(T) Installation) ([]Installation, []Broken, error) {
@@ -155,7 +162,7 @@ func (a *App) find(s Store, name string) (Installation, error) {
 func (a *App) installations() ([]Installation, error) {
 	var out []Installation
 	var first error
-	for _, s := range []Store{Routines, Streams} {
+	for _, s := range installedStores {
 		installations, _, err := a.installed(s)
 		if first == nil {
 			first = err
@@ -187,7 +194,7 @@ func (a *App) findInstallation(name string) (Installation, error) {
 			return a.find(s, name)
 		}
 	}
-	return a.find(Routines, name)
+	return a.find(installedStores[0], name)
 }
 
 func (a *App) takenElsewhere(name string, s Store) string {
@@ -267,12 +274,15 @@ func (a *App) setEnabled(s Store, name string, defs []settings.Setting, on bool)
 
 func (l Layout) settingsStore() (st settings.Store, owners map[string]Store, skipped []Broken, err error) {
 	st, owners = settings.Store{Path: l.Config()}, map[string]Store{}
-	routines, skipped, err := Routines.load(l)
-	if err != nil {
-		return st, owners, nil, err
+	var all []Installation
+	for _, s := range installedStores {
+		found, broken, err := s.load(l)
+		if err != nil {
+			return st, owners, nil, err
+		}
+		all, skipped = append(all, found...), append(skipped, broken...)
 	}
-	streams, _, _ := Streams.load(l)
-	for _, x := range append(routines, streams...) {
+	for _, x := range all {
 		for _, def := range x.Settings() {
 			st.Extra, owners[def.Key] = append(st.Extra, def), x.Store()
 		}
@@ -283,7 +293,7 @@ func (l Layout) settingsStore() (st settings.Store, owners map[string]Store, ski
 func SecretKey(noun, name, secret string) string { return noun + "/" + name + "/" + secret }
 
 func secretOf(s Store, name string, sec programs.Secret) signin.Secret {
-	return signin.Secret{Key: SecretKey(s.Noun(), name, sec.Name), Label: cmp.Or(sec.Prompt, sec.Name)}
+	return signin.Secret{Key: SecretKey(s.secretPrefix(), name, sec.Name), Label: cmp.Or(sec.Prompt, sec.Name)}
 }
 
 func named(l Layout, s Store, name string) []Installation {
@@ -314,4 +324,34 @@ func (a *App) deleteSecrets(keys []string) error {
 		}
 	}
 	return nil
+}
+
+func dirHash(dir string) (string, error) {
+	var lines []string
+	err := filepath.WalkDir(dir, func(path string, d fs.DirEntry, err error) error {
+		if err != nil {
+			return err
+		}
+		if strings.HasPrefix(d.Name(), ".") && path != dir {
+			if d.IsDir() {
+				return filepath.SkipDir
+			}
+			return nil
+		}
+		if !d.Type().IsRegular() {
+			return nil
+		}
+		h, err := templates.FileHash(path)
+		if err != nil {
+			return err
+		}
+		rel, _ := filepath.Rel(dir, path)
+		lines = append(lines, filepath.ToSlash(rel)+" "+h)
+		return nil
+	})
+	if err != nil {
+		return "", err
+	}
+	sort.Strings(lines)
+	return templates.TextHash(strings.Join(lines, "\n")), nil
 }

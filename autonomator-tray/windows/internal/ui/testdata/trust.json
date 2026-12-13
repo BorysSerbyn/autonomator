@@ -1,69 +1,80 @@
 {
- "name": "standup",
- "actions": [
-  {
-   "name": "review",
-   "label": "Review",
-   "command": [
-    "routines",
-    "trust",
-    "standup",
-    "--check"
-   ]
-  },
-  {
-   "name": "turn-on",
-   "label": "Trust and Turn On…",
-   "command": [
-    "routines",
-    "trust",
-    "standup",
-    "--yes",
-    "--resume"
-   ],
-   "review": true
-  },
-  {
-   "name": "memories",
-   "label": "Memories",
-   "command": [
-    "memory",
-    "list",
-    "--routine",
-    "standup"
-   ]
-  }
- ],
- "tools": [
-  "notify_me"
- ],
- "checkedTools": [
-  {
-   "name": "notify_me",
-   "server": "notify",
-   "readOnly": false
-  }
- ],
- "changes": [],
- "trusted": false,
- "path": "",
- "builtinTools": [],
- "enabled": false,
- "timeout": "",
- "effort": "",
- "session": "",
- "called": "prompt",
- "when": "By hand",
- "dependencies": [
-  {
-   "name": "notify",
-   "called": "plugin",
-   "by": [
-    "it"
-   ],
-   "plugin": {
-    "name": "notify"
-   }
-  }
- ]
+  "name": "standup",
+  "actions": [
+    {
+      "name": "review",
+      "label": "Review",
+      "command": [
+        "routines",
+        "trust",
+        "standup",
+        "--check"
+      ]
+    },
+    {
+      "name": "turn-on",
+      "label": "Turn On…",
+      "command": [
+        "routines",
+        "trust",
+        "standup",
+        "--yes",
+        "--resume"
+      ],
+      "review": true,
+      "confirm": {
+        "title": "Trust and Turn On",
+        "text": "Trusting it lets it run for real with what's listed above. Dry runs never need it."
+      }
+    },
+    {
+      "name": "memories",
+      "label": "Memories",
+      "command": [
+        "memory",
+        "list",
+        "--routine",
+        "standup"
+      ]
+    }
+  ],
+  "tools": [
+    "notify_me"
+  ],
+  "checkedTools": [
+    {
+      "name": "notify_me",
+      "server": "notify",
+      "readOnly": false
+    }
+  ],
+  "changes": [],
+  "trusted": false,
+  "path": "",
+  "builtinTools": [],
+  "enabled": false,
+  "timeout": "",
+  "effort": "",
+  "session": "",
+  "called": "prompt",
+  "when": "By hand",
+  "dependencies": [
+    {
+      "name": "notify",
+      "called": "plugin",
+      "by": [
+        "it"
+      ],
+      "plugin": {
+        "name": "notify"
+      }
+    }
+  ],
+  "section": "routines",
+  "listText": "No schedule",
+  "problemsTitle": "Can't schedule",
+  "about": "By hand",
+  "fileTitle": "Routine file",
+  "accessTitle": "What it can reach",
+  "nextRunText": "None"
 }

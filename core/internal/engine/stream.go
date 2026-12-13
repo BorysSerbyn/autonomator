@@ -6,11 +6,12 @@ import (
 	"os"
 	"time"
 
+	"github.com/BorysSerbyn/autonomator/core/internal/vocabulary"
+
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/problem"
 	"github.com/BorysSerbyn/autonomator/core/internal/occurrence"
 	"github.com/BorysSerbyn/autonomator/core/internal/product"
 	"github.com/BorysSerbyn/autonomator/core/internal/programs"
-	"github.com/BorysSerbyn/autonomator/core/internal/routines"
 	"github.com/BorysSerbyn/autonomator/core/internal/runstatus"
 	"github.com/BorysSerbyn/autonomator/core/internal/settings"
 	"github.com/BorysSerbyn/autonomator/core/internal/streams"
@@ -72,8 +73,8 @@ func (s *streamStore) remove(l Layout, name string) (string, error) {
 func (s *streamStore) data(l Layout, name string) string { return l.StreamData(name) }
 
 func (s *streamStore) installed(id, name, path string) string {
-	return fmt.Sprintf("Installed %s as the stream %q (%s), not trusted: it runs once trusted, while a routine that's on listens to it.\n"+
-		"Trusting a routine that listens to it trusts it too ("+product.Command+" routines trust <routine> --resume)", id, name, path)
+	return fmt.Sprintf("Installed %s as the stream %q (%s), not trusted: it runs once trusted, while a "+vocabulary.ClockNoun+" that's on listens to it.\n"+
+		"Trusting a "+vocabulary.EventNoun+" that listens to it trusts it too ("+product.Command+" "+vocabulary.EventNouns+" trust <"+vocabulary.EventNoun+"> --resume)", id, name, path)
 }
 
 func (s *streamStore) Read(t *templates.Template, path, text string) error {
@@ -94,15 +95,15 @@ func (s *streamStore) Read(t *templates.Template, path, text string) error {
 func StreamInstallation(parsed streams.Stream) Installation { return &stream{parsed: parsed} }
 
 type eventStream interface {
-	replay(l occurrence.Listening, routine string, to time.Time) (iter.Seq[occurrence.Expected], bool)
+	replay(l occurrence.Listening, hook string, to time.Time) (iter.Seq[occurrence.Expected], bool)
 	problems(a *App) (stopping, failing []problem.Problem)
 	paused(a *App) string
 }
 
 type theClock struct{}
 
-func (theClock) replay(l occurrence.Listening, routine string, to time.Time) (iter.Seq[occurrence.Expected], bool) {
-	return l.Replay(routine, to), true
+func (theClock) replay(l occurrence.Listening, hook string, to time.Time) (iter.Seq[occurrence.Expected], bool) {
+	return l.Replay(hook, to), true
 }
 
 func (theClock) problems(*App) (stopping, failing []problem.Problem) { return nil, nil }
@@ -152,11 +153,15 @@ func (s Stream) view(a *App, users dependents) StreamView {
 	if p != nil {
 		v.Problem, v.Fix = "it "+p.What, p.Fix
 		v.stand()
+		streamWords(&v)
 		return v
 	}
 	found := x.(*stream).parsed
 	v.Path, v.Description, v.Mode, v.Program = found.Path, found.Description, found.Mode, programView(a, Streams, found.Program)
-	v.Dependencies, v.Hint = a.dependencyRows(x.Dependencies(a).walk(a), nil), StreamHint(found)
+	nodes := x.Dependencies(a).walk(a)
+	untrusted := untrustedIn(a, nodes)
+	v.Dependencies, v.Hint = a.dependencyRows(nodes, untrusted), StreamHint(found)
+	wordRows(v.Dependencies, s.name)
 	v.Held = heldIn(v.Dependencies)
 	if found.Mode == streams.ModePoll {
 		v.Interval, v.Timeout = settings.DurationText(found.Interval), settings.DurationText(found.Timeout)
@@ -169,6 +174,8 @@ func (s Stream) view(a *App, users dependents) StreamView {
 		v.Untrusted = why
 	case p != nil:
 		v.Problem, v.Fix = "it "+p.What, p.Fix
+	case len(untrusted) > 0:
+		v.Untrusted = untrusted[0].Text()
 	default:
 		v.Trusted = true
 	}
@@ -183,11 +190,12 @@ func (s Stream) view(a *App, users dependents) StreamView {
 	}
 	v.stand()
 	v.Actions.toggle(Streams.Name(), s.name, !v.Trusted, v.Enabled, v.Trusted)
+	streamWords(&v)
 	if v.Program != nil && len(v.Program.Secrets) > 0 {
 		v.Actions.add("sign-in", "auth", "login", s.name)
 	}
 	v.Actions.add("edit", Streams.Name(), "update", s.name)
-	v.Actions.deletes(Streams.Name(), s.name, "Its copy, settings, trust, secrets and state are deleted; the routines listening to it stay.")
+	v.Actions.deletes(Streams.Name(), s.name, "Its copy, settings, trust, secrets and state are deleted; the "+vocabulary.EventNouns+" listening to it stay.")
 	return v
 }
 
@@ -274,13 +282,13 @@ func (a *App) AddStream(name, from string, replace bool) (streams.Stream, error)
 }
 
 func (a *App) streamEvents(parsed streams.Stream) []StreamEvent {
-	set, _ := routines.In(a.Layout.Routines()).Load()
+	set, _ := hookWords.files(a.Layout).Load()
 	out := make([]StreamEvent, 0, len(parsed.Events))
 	for _, e := range parsed.Events {
-		ev := StreamEvent{Type: e.Type, Label: e.Label, Routines: []string{}}
+		ev := StreamEvent{Type: e.Type, Label: e.Label, Hooks: []string{}}
 		for _, r := range set.Items {
 			if r.On != nil && r.On.Stream == parsed.Name && r.On.Matches(e.Type) {
-				ev.Routines = append(ev.Routines, r.Name)
+				ev.Hooks = append(ev.Hooks, r.Name)
 			}
 		}
 		out = append(out, ev)
@@ -293,7 +301,7 @@ func StreamHint(parsed streams.Stream) string {
 		return ""
 	}
 	return "it doesn't declare the events it prints: list them under events in its " + streams.DescriptionFile +
-		" (like key.end: End key pressed), so routines pick from them and say what each means"
+		" (like key.end: End key pressed), so " + vocabulary.ClockNouns + " pick from them and say what each means"
 }
 
 func (a *App) Streams() ([]streams.Stream, []Broken, error) {
@@ -380,5 +388,20 @@ func (v *StreamView) stand() {
 		v.State, v.Health, v.Summary = "failing", runstatus.HealthError, "Failing: "+v.Error
 	default:
 		v.State, v.Health, v.Summary = "ok", runstatus.HealthOK, v.ModeText
+	}
+}
+
+func streamWords(v *StreamView) {
+	v.FileTitle, v.HooksTitle, v.TrustNote = streamFileTitle, streamHooksTitle, streamTrustNote
+	names := make([]string, 0, len(v.Dependents))
+	for _, d := range v.Dependents {
+		names = append(names, d.Name)
+	}
+	v.ListText, v.HooksText = streamListeners(names)
+	for i, e := range v.Events {
+		v.Events[i].HooksText = eventListeners(e.Hooks)
+	}
+	for i, ac := range v.Actions {
+		v.Actions[i].Help = streamHelps[ac.Name]
 	}
 }

@@ -13,16 +13,16 @@ import (
 
 	"github.com/firebase/genkit/go/genkit"
 
+	"github.com/BorysSerbyn/autonomator/core/internal/hooks"
 	"github.com/BorysSerbyn/autonomator/core/internal/llm"
 	"github.com/BorysSerbyn/autonomator/core/internal/occurrence"
 	"github.com/BorysSerbyn/autonomator/core/internal/prompts"
-	"github.com/BorysSerbyn/autonomator/core/internal/routines"
 )
 
 type Template struct {
 	ID                          string          `json:"id" desc:"ID is its tag path and name, e.g. \"projects/acme/standup\"."`
 	Name                        string          `json:"name"`
-	Kind                        string          `json:"kind" jsonschema:"enum=routine,enum=stream,enum=app" desc:"Kind is what installing it adds: a routine, a stream or an app."`
+	Kind                        string          `json:"kind" jsonschema:"enum=routine,enum=hook,enum=stream,enum=app" desc:"Kind is what installing it adds."`
 	Tags                        []string        `json:"tags"`
 	Project                     string          `json:"project,omitempty" desc:"Project is the project it's for (its folder under projects/, e.g.\n\"acme\"); empty for every project or none."`
 	Description                 string          `json:"description,omitempty"`
@@ -30,7 +30,7 @@ type Template struct {
 	Backends                    []string        `json:"backends,omitempty" desc:"Backends it works with (llm.backend values); none: any."`
 	Params                      []prompts.Param `json:"params,omitempty"`
 	Build                       *Build          `json:"build,omitempty" desc:"Build is how its executable is built when it's installed (a program's\nor a stream's that ships as source)."`
-	With                        []string        `json:"with,omitempty" desc:"With are the templates it brings, by ID: what it depends on that a\ntemplate is (the stream a routine on events listens to, the apps a\nprogram or stream needs), installed with it while they aren't\ninstalled. Whether one is required (one choice with it) or installed\nonly where it runs is the brought template's own answer."`
+	With                        []string        `json:"with,omitempty" desc:"With are the templates it brings, by ID: what it depends on that a\ntemplate is (the stream it listens to, the apps a\nprogram or stream needs), installed with it while they aren't\ninstalled. Whether one is required (one choice with it) or installed\nonly where it runs is the brought template's own answer."`
 	Version                     string          `json:"version,omitempty" desc:"Version is its version (autonomator.version, or template.yaml's\nversion), for me to read, and Changes what changed in it. Hash is its\ncontent's (Hash): what tells whether it changed since it was installed."`
 	Changes                     string          `json:"changes,omitempty"`
 	Hash                        string          `json:"hash"`
@@ -83,26 +83,27 @@ func (t Template) Supports(backend string) bool {
 	return !t.Model || backend != llm.NoBackend && (len(t.Backends) == 0 || slices.Contains(t.Backends, backend))
 }
 
-func List(dir string, routine Form, forms ...Form) ([]Template, error) {
+func List(dir string, hook Form, forms ...Form) (list []Template, skipped []error, err error) {
 	folders, tfolders, err := scan(dir)
 	if err != nil {
-		return nil, err
+		return nil, nil, err
 	}
 	var out []Template
 	for _, folder := range tfolders {
 		t, err := loadFolder(dir, folder, forms)
 		if err != nil {
-			return nil, fmt.Errorf("template %s: %w", folder, err)
+			skipped = append(skipped, fmt.Errorf("template %s: %w", folder, err))
+			continue
 		}
 		out = append(out, t)
 	}
 	for _, folder := range folders {
 		set, err := prompts.Load(folder)
 		if err != nil {
-			return nil, err
+			return nil, nil, err
 		}
-		if err := checked(set); err != nil {
-			return nil, fmt.Errorf("template %w", err)
+		for _, e := range set.Errors {
+			skipped = append(skipped, fmt.Errorf("template %w", e))
 		}
 		rel, _ := filepath.Rel(dir, folder)
 		var tags []string
@@ -110,8 +111,12 @@ func List(dir string, routine Form, forms ...Form) ([]Template, error) {
 			tags = strings.Split(filepath.ToSlash(rel), "/")
 		}
 		for _, r := range set.Prompts {
+			if _, err := hooks.Parse(r.Name, r.Path, r.Source); err != nil {
+				skipped = append(skipped, fmt.Errorf("template %s: %w", r.Path, err))
+				continue
+			}
 			out = append(out, Template{
-				ID: strings.Join(append(slices.Clone(tags), r.Name), "/"), Name: r.Name, Kind: routine.Noun(), Form: routine, Model: true, Tags: tags, Project: projectOf(tags),
+				ID: strings.Join(append(slices.Clone(tags), r.Name), "/"), Name: r.Name, Kind: hook.Noun(), Form: hook, Model: true, Tags: tags, Project: projectOf(tags),
 				Description: r.Description, Platforms: r.Platforms, Backends: r.Backends, Params: r.Params, Path: r.Path, Prompt: r,
 				Version: r.Version, Changes: r.Changes, Hash: TextHash(r.Source),
 			})
@@ -124,10 +129,10 @@ func List(dir string, routine Form, forms ...Form) ([]Template, error) {
 			out[i].With = append(out[i].With, w.ID)
 		}
 	}
-	return out, nil
+	return out, skipped, nil
 }
 
-func scan(dir string) (routineFolders, templateFolders []string, err error) {
+func scan(dir string) (promptFolders, templateFolders []string, err error) {
 	err = filepath.WalkDir(dir, func(path string, d fs.DirEntry, err error) error {
 		if err != nil {
 			return err
@@ -136,17 +141,17 @@ func scan(dir string) (routineFolders, templateFolders []string, err error) {
 			templateFolders = append(templateFolders, path)
 			return filepath.SkipDir
 		}
-		if !d.IsDir() && strings.HasSuffix(path, prompts.Ext) && !slices.Contains(routineFolders, filepath.Dir(path)) {
-			routineFolders = append(routineFolders, filepath.Dir(path))
+		if !d.IsDir() && strings.HasSuffix(path, prompts.Ext) && !slices.Contains(promptFolders, filepath.Dir(path)) {
+			promptFolders = append(promptFolders, filepath.Dir(path))
 		}
 		return nil
 	})
 	if errors.Is(err, fs.ErrNotExist) {
 		return nil, nil, nil
 	}
-	sort.Strings(routineFolders)
+	sort.Strings(promptFolders)
 	sort.Strings(templateFolders)
-	return routineFolders, templateFolders, err
+	return promptFolders, templateFolders, err
 }
 
 func Check(dir string, forms []Form) error {
@@ -225,8 +230,8 @@ func checkOne(set *prompts.Set, r prompts.Prompt, now time.Time) error {
 	return nil
 }
 
-func Find(dir, id string, routine Form, forms ...Form) (Template, error) {
-	all, err := List(dir, routine, forms...)
+func Find(dir, id string, hook Form, forms ...Form) (Template, error) {
+	all, _, err := List(dir, hook, forms...)
 	if err != nil {
 		return Template{}, err
 	}
@@ -251,7 +256,7 @@ func checked(set *prompts.Set) error {
 		errs = append(errs, e)
 	}
 	for _, p := range set.Prompts {
-		if _, err := routines.Parse(p.Name, p.Path, p.Source); err != nil {
+		if _, err := hooks.Parse(p.Name, p.Path, p.Source); err != nil {
 			errs = append(errs, fmt.Errorf("%s: %w", p.Path, err))
 		}
 	}

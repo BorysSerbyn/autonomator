@@ -110,7 +110,7 @@ func TestQueueAndParallel(t *testing.T) {
 	ctx := context.Background()
 	var queued []string
 	var qmu sync.Mutex
-	r.d.Queued = func(d Due) { qmu.Lock(); queued = append(queued, d.Routine()); qmu.Unlock() }
+	r.d.Queued = func(d Due) { qmu.Lock(); queued = append(queued, d.Hook()); qmu.Unlock() }
 	g := r.gate("first")
 	r.d.Submit(ctx, due("first", "first", false))
 	waitFor(t, func() bool { r.mu.Lock(); defer r.mu.Unlock(); return slices.Contains(r.started, "first") })
@@ -180,7 +180,7 @@ func TestSubmitAll(t *testing.T) {
 	r := newRecorder()
 	var queued []string
 	var qmu sync.Mutex
-	r.d.Queued = func(d Due) { qmu.Lock(); queued = append(queued, d.Routine()); qmu.Unlock() }
+	r.d.Queued = func(d Due) { qmu.Lock(); queued = append(queued, d.Hook()); qmu.Unlock() }
 	g := r.gate("tight")
 	loose := due("loose", "loose", false)
 	loose.Staleness = 2 * time.Hour

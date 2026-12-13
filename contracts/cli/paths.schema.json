@@ -1,6 +1,63 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "paths.schema.json",
+  "$defs": {
+    "Section": {
+      "properties": {
+        "name": {
+          "type": "string",
+          "enum": [
+            "routines",
+            "hooks",
+            "streams"
+          ],
+          "description": "Name is the section's, as views' section says it."
+        },
+        "noun": {
+          "type": "string",
+          "description": "Noun is what one of its things is called (\"routine\", \"hook\",\n\"stream\"), for sentences such as a bug report's."
+        },
+        "title": {
+          "type": "string"
+        },
+        "subtitle": {
+          "type": "string"
+        },
+        "empty": {
+          "type": "string",
+          "description": "Empty is what its list says with nothing in it."
+        },
+        "footer": {
+          "type": "string",
+          "description": "Footer is what its list says under it."
+        },
+        "turnOnHelp": {
+          "type": "string",
+          "description": "TurnOnHelp and ReviewHelp are its list rows' turn-on tooltips: when\nthere's nothing new to trust, and when there is."
+        },
+        "reviewHelp": {
+          "type": "string"
+        },
+        "staleTitle": {
+          "type": "string",
+          "description": "StaleTitle and StaleText say that the scheduler isn't updating its\nstatus, above its list."
+        },
+        "staleText": {
+          "type": "string"
+        }
+      },
+      "additionalProperties": false,
+      "type": "object",
+      "required": [
+        "name",
+        "noun",
+        "title",
+        "empty",
+        "staleTitle",
+        "staleText"
+      ]
+    }
+  },
   "properties": {
     "config": {
       "type": "string"
@@ -10,7 +67,10 @@
     },
     "routines": {
       "type": "string",
-      "description": "Routines and Streams are the routines' and streams' folders: a folder\nfor each, the app's copy of what was added."
+      "description": "Clocked, Hooks and Streams are the folders of the app's copy of\nwhat was added, by section: a prompt in its prompts folder, a program in\nits programs folder."
+    },
+    "hooks": {
+      "type": "string"
     },
     "streams": {
       "type": "string"
@@ -36,6 +96,13 @@
     "templates": {
       "type": "string",
       "description": "Templates is where the app's templates are (empty if unknown)."
+    },
+    "sections": {
+      "items": {
+        "$ref": "#/$defs/Section"
+      },
+      "type": "array",
+      "description": "Sections are the app's lists' fixed words, one per section."
     }
   },
   "additionalProperties": false,
@@ -44,11 +111,13 @@
     "config",
     "data",
     "routines",
+    "hooks",
     "runStatus",
     "history",
     "notifications",
     "mcpChanges",
-    "frontendLog"
+    "frontendLog",
+    "sections"
   ],
   "title": "autono paths --json",
   "description": "PathsOutput is `paths --json`: where the app keeps its files."

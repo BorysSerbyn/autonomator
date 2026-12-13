@@ -157,8 +157,8 @@ func SignsIn(p pluginapi.Plugin) bool {
 	return config.SignsIn(*p.External)
 }
 
-func TakesRoutineSettings(p pluginapi.Plugin) bool {
-	return p.InProcess != nil && p.InProcess.RoutineSection
+func TakesHookSettings(p pluginapi.Plugin) bool {
+	return p.InProcess != nil && p.InProcess.HookSection
 }
 
 func (s *Set) builtIn(name string) (pluginapi.Plugin, bool) {
@@ -516,7 +516,7 @@ type Manifest struct {
 	Args        []string          `yaml:"args" guide:"The command's arguments."`
 	Env         map[string]string `yaml:"env" guide:"Its environment, NAME: value. A value may reference a secret as {key}, which auth login <name> asks for."`
 	Pairing     string            `yaml:"pairing" guide:"For a server that issues its own credential on first contact (an approval dialog, then a key shown once): what to do to approve it. auth login then starts the server first, shows this, and asks for the credential, which must be a secret its env references."`
-	Permissions []string          `yaml:"permissions" guide:"What the OS must allow the server before its tools can work (see Permissions below). Routines that use it need them too: while one isn't granted, they don't run."`
+	Permissions []string          `yaml:"permissions" guide:"What the OS must allow the server before its tools can work (see Permissions below). {ClockTitles} that use it need them too: while one isn't granted, they don't run."`
 }
 
 func ReadManifest(dir string) (Manifest, error) {

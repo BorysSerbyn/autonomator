@@ -11,18 +11,34 @@ import (
 
 	"github.com/BorysSerbyn/autonomator/core/internal/names"
 
+	"github.com/BorysSerbyn/autonomator/core/internal/hooks"
 	"github.com/BorysSerbyn/autonomator/core/internal/llm"
 	"github.com/BorysSerbyn/autonomator/core/internal/product"
 	"github.com/BorysSerbyn/autonomator/core/internal/prompts"
-	"github.com/BorysSerbyn/autonomator/core/internal/routines"
 	"github.com/BorysSerbyn/autonomator/core/internal/settings"
 	"github.com/BorysSerbyn/autonomator/core/internal/templates"
 )
 
-func folderForms() []templates.Form { return []templates.Form{Routines, Streams, Apps} }
+func folderForms() []templates.Form {
+	forms := make([]templates.Form, len(stores))
+	for i, s := range stores {
+		forms[i] = s
+	}
+	return forms
+}
 
 func listTemplates(dir string) ([]templates.Template, error) {
-	return templates.List(dir, Routines, folderForms()...)
+	list, _, err := templates.List(dir, promptStore, folderForms()...)
+	return list, err
+}
+
+func TemplateProblems() []error {
+	dir, err := product.Templates()
+	if err != nil {
+		return nil
+	}
+	_, skipped, _ := templates.List(dir, promptStore, folderForms()...)
+	return skipped
 }
 
 func CheckTemplates(dir string) error { return templates.Check(dir, folderForms()) }
@@ -33,7 +49,7 @@ type TemplateInfo struct {
 	templates.Template
 	RunsHere         bool           `json:"runsHere" desc:"RunsHere is false for templates for another OS (listed with --all)."`
 	SupportsBackend  bool           `json:"supportsBackend" desc:"SupportsBackend is false for a template that doesn't work with the\nselected backend (llm.backend): installing it is refused."`
-	Installed        bool           `json:"installed" desc:"Installed is true when one of its kind with the template's name exists\n(a routine, a stream, an app)."`
+	Installed        bool           `json:"installed" desc:"Installed is true when one of its kind with the template's name exists."`
 	InstalledVersion string         `json:"installedVersion,omitempty" desc:"InstalledVersion is the version the one installed under its name came\nfrom, when it was installed from it and the template says one."`
 	With             []TemplateInfo `json:"with,omitempty" desc:"With are the templates it brings (its stream, the apps it needs), each\nas its own row: installing it installs those not installed too\n(untrusted, as add would). A required one (a stream) is one choice with\nit: it isn't listed on its own, its parameters are among this one's\n(params) while it isn't installed, and it's for the OSes they both run\non. An optional one (an app) is listed on its own too, and brought only\nwhere it runs."`
 }
@@ -123,7 +139,7 @@ func (a *App) PlanTemplate(id, as string) (TemplatePlan, error) {
 	if err != nil {
 		return TemplatePlan{}, err
 	}
-	t, err := templates.Find(dir, id, Routines, folderForms()...)
+	t, err := templates.Find(dir, id, promptStore, folderForms()...)
 	if err != nil {
 		return TemplatePlan{}, err
 	}
@@ -187,7 +203,7 @@ func (a *App) bringing(all []templates.Template, t templates.Template) ([]templa
 }
 
 type Added struct {
-	Kind string `json:"kind" jsonschema:"enum=routine,enum=stream,enum=app" desc:"Kind is routine, stream or app."`
+	Kind string `json:"kind" jsonschema:"enum=routine,enum=hook,enum=stream,enum=app" desc:"Kind is what installing it adds."`
 	Name string `json:"name"`
 	Path string `json:"path" desc:"Path is its file in the app's folders."`
 	Text string `json:"-"`
@@ -196,14 +212,14 @@ type Added struct {
 func (a *App) InstallTemplate(ctx context.Context, plan TemplatePlan, values map[string]string, log io.Writer) (added []Added, warning string, err error) {
 	t, name := plan.Template, plan.Name
 	if !t.Folder() {
-		path, err := a.installRoutine(t, name, values)
+		path, err := a.installPrompt(t, name, values)
 		if err != nil {
 			return nil, "", err
 		}
 		if err := a.RecordInstall(name, t, nil); err != nil {
 			warning = fmt.Sprintf("recording %s's install (so template updates can be offered): %v", name, err)
 		}
-		return []Added{{Kind: t.Kind, Name: name, Path: path, Text: Routines.installed(t.ID, name, path)}}, warning, nil
+		return []Added{{Kind: t.Kind, Name: name, Path: path, Text: promptStore.installed(t.ID, name, path)}}, warning, nil
 	}
 	for _, with := range plan.With {
 		one, err := a.installFolder(ctx, with, with.Name, values, log)
@@ -239,7 +255,7 @@ func (a *App) uninstall(added []Added) {
 	}
 }
 
-func (a *App) installRoutine(t templates.Template, name string, values map[string]string) (string, error) {
+func (a *App) installPrompt(t templates.Template, name string, values map[string]string) (string, error) {
 	if err := prompts.RequireOutcome(t.Prompt); err != nil {
 		return "", fmt.Errorf("template %s: %w", t.ID, err)
 	}
@@ -247,24 +263,24 @@ func (a *App) installRoutine(t templates.Template, name string, values map[strin
 	if err != nil {
 		return "", err
 	}
-	parsed, err := routines.Parse(name, routines.PromptFile, string(src))
+	parsed, err := hooks.Parse(name, name+prompts.Ext, string(src))
 	if err != nil {
 		return "", fmt.Errorf("template %s: %w", t.ID, err)
 	}
-	defs := parsed.Settings(Routines.Key(name, ""))
-	r, err := add(a, Routines, name, defs, false, func() (routines.Routine, error) {
+	defs := parsed.Settings(promptStore.Key(name, ""))
+	r, err := add(a, promptStore, name, defs, false, func() (hooks.Hook, error) {
 		st := settings.Store{Path: a.Layout.Config(), Extra: defs}
 		for _, p := range t.Params {
 			if v, ok := values[p.Name]; ok {
-				if _, err := st.Set(Routines.Key(name, "params."+p.Name), v); err != nil {
-					return routines.Routine{}, err
+				if _, err := st.Set(promptStore.Key(name, "params."+p.Name), v); err != nil {
+					return hooks.Hook{}, err
 				}
 			}
 		}
-		return routines.In(a.Layout.Routines()).Write(name, routines.PromptFile, src, false)
+		return clockWords.files(a.Layout).Write(name, name+prompts.Ext, src, false)
 	})
 	if err != nil {
-		_ = (settings.Store{Path: a.Layout.Config()}).ResetPrefix(Routines.Key(name, ""))
+		_ = (settings.Store{Path: a.Layout.Config()}).ResetPrefix(promptStore.Key(name, ""))
 	}
 	return r.Path, err
 }

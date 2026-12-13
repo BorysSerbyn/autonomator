@@ -20,5 +20,5 @@
     "path"
   ],
   "title": "autono apps update --json",
-  "description": "Change is the output of what adds, changes or deletes a routine, stream or app (`routines create/add/update/delete/pause/resume`, `streams add/update/delete/pause/resume`, `apps add/update/delete`, with --json)."
+  "description": "Change is the output of what adds, changes or deletes a routine, hook, stream or app (`routines|hooks create/add/update/delete/pause/resume`, `streams add/update/delete/pause/resume`, `apps add/update/delete`, with --json)."
 }

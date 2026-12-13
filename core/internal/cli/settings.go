@@ -7,6 +7,8 @@ import (
 	"strings"
 	"text/tabwriter"
 
+	"github.com/BorysSerbyn/autonomator/core/internal/vocabulary"
+
 	"github.com/spf13/cobra"
 
 	"github.com/BorysSerbyn/autonomator/core/internal/engine"
@@ -47,7 +49,7 @@ func newSettingsCmd() *cobra.Command {
 		Use:   "settings",
 		Short: "Read and change settings (see contracts/settings.schema.json)",
 	}
-	var scope, routine string
+	var scope, hook string
 
 	list := &cobra.Command{
 		Use:         "list",
@@ -58,8 +60,8 @@ func newSettingsCmd() *cobra.Command {
 			if !slices.Contains(engine.Scopes(), scope) {
 				return fmt.Errorf("unknown --scope %q: %s", scope, strings.Join(engine.Scopes(), ", "))
 			}
-			if routine != "" && cmd.Flags().Changed("scope") {
-				return errors.New("--routine already picks one routine's settings: leave out --scope")
+			if hook != "" && cmd.Flags().Changed("scope") {
+				return errors.New("--" + vocabulary.ClockNoun + " already picks one " + vocabulary.ClockNoun + "'s settings: leave out --scope")
 			}
 			f, err := openSettings(cmd)
 			if err != nil {
@@ -70,12 +72,12 @@ func newSettingsCmd() *cobra.Command {
 			if err != nil {
 				return err
 			}
-			if routine != "" {
+			if hook != "" {
 				a, err := loadApp(cmd)
 				if err != nil {
 					return err
 				}
-				x, err := a.Runnable(routine)
+				x, err := a.Runnable(hook)
 				if err != nil {
 					return err
 				}
@@ -106,8 +108,8 @@ func newSettingsCmd() *cobra.Command {
 			return tw.Flush()
 		},
 	}
-	list.Flags().StringVar(&scope, "scope", "all", "all, app (app-wide settings), routines (each routine's) or streams (each stream's)")
-	list.Flags().StringVar(&routine, "routine", "", "only this routine's settings")
+	list.Flags().StringVar(&scope, "scope", "all", "all, app (app-wide settings), "+vocabulary.ClockNouns+" (each "+vocabulary.ClockNoun+"'s), "+vocabulary.EventNouns+" (each "+vocabulary.EventNoun+"'s) or streams (each stream's)")
+	list.Flags().StringVar(&hook, vocabulary.ClockNoun, "", "only this "+vocabulary.ClockNoun+"'s settings")
 	get := &cobra.Command{
 		Use:         "get <key>",
 		Annotations: readOnly(),
@@ -120,7 +122,7 @@ func newSettingsCmd() *cobra.Command {
 	set := &cobra.Command{
 		Use:     "set <key> <value>",
 		Short:   "Change a setting (validated against its type and limits)",
-		Example: "  " + product.Command + " settings set llm.backend claude-code\n  " + product.Command + " settings set routines.standup.enabled false",
+		Example: "  " + product.Command + " settings set llm.backend claude-code\n  " + product.Command + " settings set " + vocabulary.ClockNouns + ".standup.enabled false",
 		Args:    cobra.ExactArgs(2),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			return changeSetting(cmd, func(f engine.SettingsFile) (settings.State, []engine.Broken, error) { return f.Set(args[0], args[1]) })

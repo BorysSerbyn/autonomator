@@ -19,7 +19,7 @@ type Host struct {
 	YAML     string
 	Secrets  map[string]string
 	Data     string
-	Routine  any
+	Hook     any
 	Folder   string
 	Notified []pluginapi.Notice
 }
@@ -65,11 +65,11 @@ func (h *Host) DataDir() (string, error) {
 	return h.Data, os.MkdirAll(h.Data, 0o700)
 }
 
-func (h *Host) RoutineConfig(v any) error {
-	if h.Routine == nil {
+func (h *Host) HookConfig(v any) error {
+	if h.Hook == nil {
 		return nil
 	}
-	return yamlfile.DecodeStrict(h.Routine, v)
+	return yamlfile.DecodeStrict(h.Hook, v)
 }
 
 func (h *Host) Run() pluginapi.Run { return pluginapi.Run{Folder: h.Folder} }

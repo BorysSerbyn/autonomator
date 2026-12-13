@@ -1,6 +1,6 @@
 # Writing a routine
 
-A routine is an action, an LLM prompt or a program, and what sets it off: its schedule, nothing (it runs by hand), or a stream's events (`%{command} guide streams`). Each is a folder in the app's routines folder, named as the routine (lowercase letters, digits, dashes), holding its file: `routine.prompt` for a prompt, or `routine.yaml` beside its executable for a program (`%{command} guide programs`). What sets it off is keys in that file: `schedule`, or `on` for events. This is the prompt: a Dotprompt file, YAML frontmatter, then a Handlebars prompt.
+A routine is an LLM prompt or a program run on its schedule, or by hand. Each is named as the routine (lowercase letters, digits, dashes): a prompt is `<name>.prompt` in the app's `routines/prompts/` folder; a program is `routine.yaml` beside its executable in `routines/programs/<name>/` (`%{command} guide programs`). One that runs when a stream prints an event is a hook (`%{command} guide hooks`). This is the prompt: a Dotprompt file, YAML frontmatter, then a Handlebars prompt.
 
 ## Example
 %{file:new-notes.prompt}
@@ -8,7 +8,7 @@ A routine is an action, an LLM prompt or a program, and what sets it off: its sc
 ## Rules
 - Dotprompt keys: `description`, `model`, `tools`, `output` (result schema), `config`
 - App keys are dotted (`autonomator.servers:`); an unknown one is an error. Those marked settings can be overridden: `settings set routines.<routine>.<key> <value>`
-- `autonomator.schedule` runs it on a schedule; left out, it runs only by hand. A prompt on a stream's events has `autonomator.on` instead (`%{command} guide streams`)
+- `autonomator.schedule` runs it on a schedule; left out, it runs only by hand. A prompt on a stream's events is a hook (`%{command} guide hooks`)
 - `tools` are names its servers offer: `%{command} mcp tools <server>`. `routines create` refuses unknown servers and tools
 - A tool two of its servers offer (two accounts of one plugin: `autonomator.servers: [slack, slack-work]`) is named with its server, `server/tool` (`slack-work/slack_search`); an unqualified name offered by both is an error. The model sees `server/tool` as `server__tool`, described as that server's
 - `{{role "system"}}` starts the instructions, `{{role "user"}}` the request; no one answers questions during a run
@@ -45,7 +45,7 @@ Built-in tools:
 %{table:builtins}
 
 ## After writing it
-1. `%{command} routines create <name> --from <file>` (MCP: `routines_create` with `source`): writes it to `routines/<name>/routine.prompt`, paused and untrusted
+1. `%{command} routines create <name> --from <file>` (MCP: `routines_create` with `source`): writes it to `routines/prompts/<name>.prompt`, paused and untrusted
 2. `%{command} run <name> --dry-run`: writes intercepted, no trust needed
 3. `%{command} routines trust <name> --resume`: the person turns it on, in a terminal (not an MCP tool)
-4. `%{command} routines check <name>`; edit with `%{command} routines update <name> --from <file>`; `%{command} run <name> --detach` runs it now in the background
+4. `%{command} routines check <name>`; edit with `%{command} routines update <name> --from <file>`; `%{command} start <name>` runs it now in the background

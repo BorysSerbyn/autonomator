@@ -1,6 +1,6 @@
 Back to [[Home]]. See also [[Guides/Getting started|Getting started]], [[Guides/Remotes|Remotes]].
 
-A **server** is Autonomator with no menu bar app, tray or window: the CLI and the scheduler, on a Linux machine that's always on (a home server, a VPS). Its routines run whether or not anyone is logged in, and you see them from your desktop by adding the server as a remote ([[Guides/Remotes|Remotes]]).
+A **server** is Autonomator with no menu bar app, tray or window: the CLI and the scheduler, on a Linux machine that's always on (a home server, a VPS). Its routines and hooks run whether or not anyone is logged in, and you see them from your desktop by adding the server as a remote ([[Guides/Remotes|Remotes]]).
 
 ## Requirements
 - Linux, x86-64 or ARM64, with a systemd user session (servers are Linux only)

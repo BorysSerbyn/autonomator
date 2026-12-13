@@ -5,6 +5,8 @@ import (
 	"errors"
 	"strings"
 
+	"github.com/BorysSerbyn/autonomator/core/internal/vocabulary"
+
 	sdk "github.com/modelcontextprotocol/go-sdk/mcp"
 
 	"github.com/BorysSerbyn/autonomator/core/pluginapi"
@@ -15,7 +17,7 @@ const Name = "notify"
 func Plugin() pluginapi.Plugin {
 	return pluginapi.Plugin{
 		Name:         Name,
-		Description:  "Lets routines notify me (notify_me) with a desktop notification",
+		Description:  "Lets " + vocabulary.ClockNouns + " notify me (notify_me) with a desktop notification",
 		Dependencies: []pluginapi.Dependency{pluginapi.Permission("notifications")},
 		InProcess:    &pluginapi.InProcess{Serve: serve},
 	}
@@ -33,7 +35,7 @@ func serve(h pluginapi.Host) (*sdk.Server, error) {
 	sdk.AddTool(s, &sdk.Tool{
 		Name: "notify_me",
 		Description: "Notify me with a desktop notification. Keep it brief; use it for what needs my attention, " +
-			"not for routine progress. Give url when it's about something with a link (a pull request, a thread): " +
+			"not for " + vocabulary.ClockNoun + " progress. Give url when it's about something with a link (a pull request, a thread): " +
 			"clicking the notification opens it; without one, clicking opens this run's details. " +
 			"Set acknowledge for what I must act on and mustn't miss (one notification per thing, e.g. each request " +
 			"someone made of me): it waits for me to acknowledge it, and the app's status asks for my attention until I do; " +

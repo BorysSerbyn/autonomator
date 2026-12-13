@@ -1,0 +1,83 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "hooks-dismiss.schema.json",
+  "$defs": {
+    "RunStatusGap": {
+      "properties": {
+        "occurrence": {
+          "type": "string",
+          "description": "Occurrence identifies it: its time (RFC 3339) on a schedule, its\nevent (\u003cstream\u003e:\u003cevent ID\u003e) on events."
+        },
+        "at": {
+          "type": "string",
+          "format": "date-time",
+          "description": "At is when it was due: its time, or the event's."
+        },
+        "origin": {
+          "type": "string",
+          "enum": [
+            "schedule",
+            "backfill",
+            "event"
+          ],
+          "description": "Origin is where it comes from: schedule, backfill, or (on events)\nevent."
+        },
+        "outcome": {
+          "type": "string",
+          "enum": [
+            "missed",
+            "failed",
+            "needs-reauth",
+            "skipped",
+            "stopped"
+          ],
+          "description": "Outcome and Reason are its latest record's; with none, missed \"not\nrun\" (on its schedule) or no outcome, \"not run yet\" (backfilled)."
+        },
+        "reason": {
+          "type": "string"
+        },
+        "run": {
+          "type": "string",
+          "description": "Run is that record's history ID."
+        },
+        "health": {
+          "type": "string",
+          "description": "Health is its outcome's: what colour to show it in."
+        }
+      },
+      "additionalProperties": false,
+      "type": "object",
+      "required": [
+        "occurrence",
+        "at",
+        "origin"
+      ],
+      "description": "Gap is an occurrence of a routine whose runs stand alone that no run succeeded at and I didn't dismiss."
+    }
+  },
+  "properties": {
+    "routine": {
+      "type": "string"
+    },
+    "dismissed": {
+      "items": {
+        "$ref": "#/$defs/RunStatusGap"
+      },
+      "type": "array",
+      "description": "Dismissed are the gaps it dismissed, oldest first."
+    },
+    "gaps": {
+      "type": "integer",
+      "description": "Gaps is how many gaps it has left."
+    }
+  },
+  "additionalProperties": false,
+  "type": "object",
+  "required": [
+    "routine",
+    "dismissed",
+    "gaps"
+  ],
+  "title": "autono hooks dismiss --json",
+  "description": "Dismissed is the output of `routines dismiss --json`."
+}

@@ -1,114 +1,122 @@
 {
- "name": "tell",
- "tools": [
-  "notify_me"
- ],
- "changes": [],
- "trusted": false,
- "on": {
+  "name": "tell",
+  "tools": [
+    "notify_me"
+  ],
+  "changes": [],
+  "trusted": false,
+  "on": {
+    "stream": "home-key",
+    "type": "key.pressed"
+  },
+  "path": "",
+  "builtinTools": [],
+  "enabled": false,
+  "timeout": "",
+  "effort": "",
+  "session": "",
+  "called": "prompt",
+  "when": "When a key.pressed event (from home-key)",
   "stream": "home-key",
-  "type": "key.pressed"
- },
- "path": "",
- "builtinTools": [],
- "enabled": false,
- "timeout": "",
- "effort": "",
- "session": "",
- "called": "prompt",
- "when": "When a key.pressed event (from home-key)",
- "stream": "home-key",
- "dependencies": [
-  {
-   "name": "notify",
-   "called": "plugin",
-   "by": [
-    "it"
-   ],
-   "plugin": {
-    "name": "notify"
-   }
-  },
-  {
-   "name": "input-monitoring",
-   "called": "permission",
-   "by": [
-    "its stream home-key"
-   ],
-   "permission": {
-    "permission": "input-monitoring",
-    "label": "Input Monitoring",
-    "state": "missing",
-    "where": "in System Settings > Privacy & Security > Input Monitoring",
-    "settingsUrl": "x-apple.systempreferences:com.apple.preference.security?Privacy_ListenEvent",
-    "blocks": true,
-    "shown": true,
-    "stateText": "Not allowed"
-   }
-  },
-  {
-   "name": "notifications",
-   "called": "permission",
-   "by": [
-    "its plugin notify"
-   ],
-   "permission": {
-    "permission": "notifications",
-    "label": "Notifications",
-    "state": "not-checked",
-    "where": "in System Settings > Notifications",
-    "settingsUrl": "x-apple.systempreferences:com.apple.Notifications-Settings.extension",
-    "blocks": true,
-    "shown": true,
-    "stateText": "Not checked yet"
-   }
-  },
-  {
-   "name": "full-disk-access",
-   "called": "permission",
-   "by": [
-    "its plugin files"
-   ],
-   "permission": {
-    "permission": "full-disk-access",
-    "label": "Full Disk Access",
-    "state": "unknown",
-    "blocks": false,
-    "shown": false,
-    "stateText": "Can't be checked"
-   }
-  },
-  {
-   "name": "camera",
-   "called": "permission",
-   "by": [
-    "its plugin snap"
-   ],
-   "permission": {
-    "permission": "camera",
-    "label": "Camera",
-    "state": "unsupported",
-    "blocks": false,
-    "shown": false,
-    "stateText": "Not on this computer"
-   }
-  },
-  {
-   "name": "home-key",
-   "called": "stream",
-   "by": [
-    "it"
-   ],
-   "stream": {
-    "name": "home-key",
-    "trusted": true,
-    "enabled": false,
-    "modeText": "Runs live",
-    "state": "paused",
-    "health": "none",
-    "summary": "Paused"
-   }
-  }
- ],
- "wontRun": "It won't run until Input Monitoring and Notifications are allowed."
+  "dependencies": [
+    {
+      "name": "notify",
+      "called": "plugin",
+      "by": [
+        "it"
+      ],
+      "plugin": {
+        "name": "notify"
+      }
+    },
+    {
+      "name": "input-monitoring",
+      "called": "permission",
+      "by": [
+        "its stream home-key"
+      ],
+      "permission": {
+        "permission": "input-monitoring",
+        "label": "Input Monitoring",
+        "state": "missing",
+        "where": "in System Settings > Privacy & Security > Input Monitoring",
+        "settingsUrl": "x-apple.systempreferences:com.apple.preference.security?Privacy_ListenEvent",
+        "blocks": true,
+        "shown": true,
+        "stateText": "Not allowed"
+      }
+    },
+    {
+      "name": "notifications",
+      "called": "permission",
+      "by": [
+        "its plugin notify"
+      ],
+      "permission": {
+        "permission": "notifications",
+        "label": "Notifications",
+        "state": "not-checked",
+        "where": "in System Settings > Notifications",
+        "settingsUrl": "x-apple.systempreferences:com.apple.Notifications-Settings.extension",
+        "blocks": true,
+        "shown": true,
+        "stateText": "Not checked yet"
+      }
+    },
+    {
+      "name": "full-disk-access",
+      "called": "permission",
+      "by": [
+        "its plugin files"
+      ],
+      "permission": {
+        "permission": "full-disk-access",
+        "label": "Full Disk Access",
+        "state": "unknown",
+        "blocks": false,
+        "shown": false,
+        "stateText": "Can't be checked"
+      }
+    },
+    {
+      "name": "camera",
+      "called": "permission",
+      "by": [
+        "its plugin snap"
+      ],
+      "permission": {
+        "permission": "camera",
+        "label": "Camera",
+        "state": "unsupported",
+        "blocks": false,
+        "shown": false,
+        "stateText": "Not on this computer"
+      }
+    },
+    {
+      "name": "home-key",
+      "called": "stream",
+      "by": [
+        "it"
+      ],
+      "stream": {
+        "name": "home-key",
+        "trusted": true,
+        "enabled": false,
+        "modeText": "Runs live",
+        "state": "paused",
+        "health": "none",
+        "summary": "Paused"
+      }
+    }
+  ],
+  "wontRun": "It won't run until Input Monitoring and Notifications are allowed.",
+  "section": "hooks",
+  "listText": "When a key.pressed event (from home-key)",
+  "problemsTitle": "Can't run",
+  "batchText": "One run per event.",
+  "about": "When a key.pressed event (from home-key)",
+  "fileTitle": "Prompt file",
+  "fireNote": "A dry run intercepts its writes, and needs no trust.",
+  "accessTitle": "What it can reach"
 }

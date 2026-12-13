@@ -66,14 +66,14 @@
             "$ref": "#/$defs/DependentRow"
           },
           "type": "array",
-          "description": "Dependents are the routines and streams that need it running, or hold\nit closed (off); it can't be deleted while one does."
+          "description": "Dependents are what runs that needs it running, or holds\nit closed (off); it can't be deleted while one does."
         },
         "heldBy": {
           "items": {
             "type": "string"
           },
           "type": "array",
-          "description": "HeldBy are the runs holding it closed now, by routine: it isn't opened until they're done."
+          "description": "HeldBy are the runs holding it closed now, by name: it isn't opened until they're done."
         },
         "reopenFailed": {
           "type": "string",

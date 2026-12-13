@@ -26,7 +26,10 @@ func TestTheArgumentsNameAWindow(t *testing.T) {
 		{[]string{"routine", "standup", "run", "r-42"}, tray.Window{Kind: tray.RoutineWindow, Name: "standup", Run: "r-42"}, true},
 		{[]string{"routine", "open-meet", "gaps"}, tray.Window{Kind: tray.RoutineWindow, Name: "open-meet", Gaps: true}, true},
 		{[]string{"routine", "standup", "run"}, tray.Window{}, false},
-		{[]string{"hook", "open-meet"}, tray.Window{}, false},
+		{[]string{"hook", "open-meet"}, tray.Window{Kind: tray.HookWindow, Name: "open-meet"}, true},
+		{[]string{"hook", "open-meet", "review"}, tray.Window{Kind: tray.HookWindow, Name: "open-meet", Review: true}, true},
+		{[]string{"hooks"}, tray.Window{Kind: tray.HooksWindow}, true},
+		{[]string{"stream", "cal", "review"}, tray.Window{}, false},
 		{[]string{"template-updates"}, tray.Window{Kind: tray.TemplateUpdatesWindow}, true},
 		{[]string{"nope"}, tray.Window{}, false},
 		{nil, tray.Window{}, false},
@@ -86,7 +89,7 @@ func TestAReasonAboutAStreamOpensItsWindow(t *testing.T) {
 	w := test.NewTempApp(t).NewWindow("Acme")
 	sh := shell.New(cli.CLI{Path: "/nonexistent", Command: "acme-auto"}, w, func(work func() func()) { work()() }, "Acme")
 	sh.Show(which)
-	if _, ok := sh.Shown().(*ui.Stream); !ok || w.Title() != "home-key — Acme" || sh.State().Section() != tray.RoutinesWindow {
+	if _, ok := sh.Shown().(*ui.Stream); !ok || w.Title() != "home-key — Acme" || sh.State().Section() != tray.HooksWindow {
 		t.Fatalf("showing %T titled %q", sh.Shown(), w.Title())
 	}
 }

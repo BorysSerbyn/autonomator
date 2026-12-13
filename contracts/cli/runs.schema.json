@@ -6,7 +6,7 @@
       "properties": {
         "id": {
           "type": "string",
-          "description": "ID is the run's history ID, \"\u003croutine\u003e/\u003cstarted\u003e\" (as `runs show` takes it),\ne.g. \"standup/2026-11-19T092022\"."
+          "description": "ID is the run's history ID, \"\u003cname\u003e/\u003cstarted\u003e\" (as `runs show` takes it),\ne.g. \"standup/2026-11-19T092022\"."
         },
         "routine": {
           "type": "string"
@@ -34,7 +34,7 @@
         },
         "sessionId": {
           "type": "string",
-          "description": "SessionID is the run's saved agent CLI session (routines with\nsession: save): set when the run starts if the app picks its ID, when\nit ends if the CLI does (Backend says which CLI resumes it)."
+          "description": "SessionID is the run's saved agent CLI session (prompts with\nsession: save): set when the run starts if the app picks its ID, when\nit ends if the CLI does (Backend says which CLI resumes it)."
         },
         "backend": {
           "type": "string",
@@ -55,7 +55,7 @@
         "deadline": {
           "type": "string",
           "format": "date-time",
-          "description": "Deadline is when a running run is stopped (its routine's timeout)."
+          "description": "Deadline is when a running run is stopped (its timeout)."
         },
         "queuedAt": {
           "type": "string",

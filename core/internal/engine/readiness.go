@@ -53,7 +53,7 @@ func (rd Readiness) Err() error {
 	return rd.Problems[0].Err()
 }
 
-func (a *App) Assess(x *Routine) Readiness {
+func (a *App) Assess(x *Hook) Readiness {
 	rd := Readiness{trustCommand: TrustCommand(x)}
 	rd.all, rd.action = x.walk(a)
 	rd.untrusted = untrustedIn(a, rd.all)
@@ -86,7 +86,7 @@ func (a *App) Assess(x *Routine) Readiness {
 	return rd
 }
 
-func (rd *Readiness) Check(ctx context.Context, a *App, x *Routine) {
+func (rd *Readiness) Check(ctx context.Context, a *App, x *Hook) {
 	if !rd.broken {
 		x.action.check(ctx, a, rd)
 	}

@@ -118,7 +118,7 @@ func entries(s *contract.RunStatus) []contract.RunStatusEntry {
 	if s == nil {
 		return nil
 	}
-	return s.Routines
+	return s.Entries
 }
 
 func entryChanged(a, b *contract.RunStatus, name string) bool {

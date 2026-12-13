@@ -7,6 +7,8 @@ import (
 	"strings"
 	"text/tabwriter"
 
+	"github.com/BorysSerbyn/autonomator/core/internal/vocabulary"
+
 	"github.com/spf13/cobra"
 
 	"github.com/BorysSerbyn/autonomator/core/internal/apps"
@@ -21,7 +23,7 @@ type ExternalAppOpenOutput struct {
 func newAppsCmd() *cobra.Command {
 	cmd := &cobra.Command{
 		Use:   "apps",
-		Short: "Apps: software outside " + product.Command + " that its routines and streams depend on",
+		Short: "Apps: software outside " + product.Command + " that its " + vocabulary.ClockNouns + " and streams depend on",
 		Long: "An app is described by its app.yaml: the scripts that say whether it's running, open it and quit it. It's added from " +
 			"that file, and its scripts run only once trusted. How to write one: `" + product.Command + " guide apps`.",
 	}
@@ -201,7 +203,7 @@ func newAppsOpenCmd() *cobra.Command {
 	cmd := &cobra.Command{
 		Use:   "open <app>",
 		Short: "Open an app with its start script, unless it's running, and wait for it",
-		Long: "The scheduler keeps the apps that routines and streams that are on need open (apps.keep-open), and a " +
+		Long: "The scheduler keeps the apps that " + vocabulary.ClockNouns + " and streams that are on need open (apps.keep-open), and a " +
 			"run opens the apps it needs first; this opens one now. Its start script runs only once it's trusted.",
 		Args: cobra.ExactArgs(1),
 		RunE: withApp(func(cmd *cobra.Command, a *engine.App, args []string) error {

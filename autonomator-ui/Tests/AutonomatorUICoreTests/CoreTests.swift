@@ -17,7 +17,7 @@ import Testing
     let json = """
         {"schemaVersion":3,"updatedAt":"2026-11-18T11:28:03.713458-05:00",
          "validUntil":"2026-11-18T11:29:03.713458-05:00","health":"ok","busy":false,
-         "routines":[{"name":"standup","enabled":true,"nextRunAt":"2026-11-19T09:20:00-05:00",
+         "routines":[{"name":"standup","section":"routines","enabled":true,"nextRunAt":"2026-11-19T09:20:00-05:00",
            "lastRun":{"startedAt":"2026-11-18T09:20:01.5Z","outcome":"success"}}]}
         """
     let status = try RunStatus.decode(Data(json.utf8))
@@ -87,11 +87,11 @@ import Testing
 @Test func eachReasonOpensWhatItsAbout() throws {
     let json = """
         {"schemaVersion":3,"updatedAt":"2026-11-22T14:55:10Z","health":"error","busy":false,
-         "routines":[{"name":"home-joke","enabled":true,"stream":"home-key","health":"error",
+         "routines":[{"name":"home-joke","section":"hooks","enabled":true,"stream":"home-key","health":"error",
                       "problems":[{"text":"home-key is failing: can't listen to the keyboard","stream":"home-key"}]}],
          "reasons":[{"action":"show-stream","stream":"home-key","health":"error",
                      "text":"home-key is failing: can't listen to the keyboard (home-joke and say-hi listen to it)"},
-                    {"action":"show-run","routine":"say-hi","text":"say-hi failed","run":"say-hi/r1","failed":true,"health":"error"},
+                    {"action":"show-run","routine":"say-hi","section":"hooks","text":"say-hi failed","run":"say-hi/r1","failed":true,"health":"error"},
                     {"action":"show-run","routine":"timesheet","text":"timesheet: 2 runs to catch up","gaps":true,"health":"attention"},
                     {"action":"show-app","text":"The scheduler can't work","health":"error"},
                     {"action":"show-setup","text":"Finish Setup (1 to do)…","health":"error"},
@@ -101,12 +101,14 @@ import Testing
     let status = try RunStatus.decode(Data(json.utf8))
     #expect(
         status.reasons?.map(\.target) == [
-            .show(.stream("home-key")), .show(.routine("say-hi"), run: "say-hi/r1"),
+            .show(.stream("home-key")), .show(.hook("say-hi"), run: "say-hi/r1"),
             .show(.routine("timesheet"), gaps: true), .show(.routines), .show(.setup), .show(.notifications),
             .url(URL(string: "https://example.com/r")!),
         ])
     #expect(status.reasons?.map(\.dot) == [.red, .red, .yellow, .red, .red, .yellow, .yellow])
     #expect(status.routine("home-joke")?.stream == "home-key")
+    #expect(status.entries(in: .hooks).map(\.destination) == [.hook("home-joke")])
+    #expect(status.entries(in: .routines).isEmpty)
 }
 
 @Test func aNotificationClickOpensWhatItsAboutKeepingItsGaps() throws {
@@ -114,6 +116,11 @@ import Testing
         ClickOutput.self,
         from: Data(#"{"notification":"n1","action":"show-run","routine":"timesheet","gaps":true}"#.utf8))
     #expect(click.target == .show(.routine("timesheet"), gaps: true))
+    let hook = try CoreJSON.decoder().decode(
+        ClickOutput.self,
+        from: Data(#"{"notification":"n2","action":"show-run","routine":"open-meet","section":"hooks","run":"r"}"#.utf8)
+    )
+    #expect(hook.target == .show(.hook("open-meet"), run: "r"))
 }
 
 @Test func pulsesOnlyWhileTheCoreSaysBusyAndResponds() throws {
@@ -229,7 +236,7 @@ func actions(_ actions: (name: String, command: String)...) -> String {
     let view = try CoreJSON.decoder().decode(
         StreamView.self,
         from: Data(
-            #"{"name":"cal","enabled":true,"trusted":false,\#(actions(("turn-on", "streams trust cal --yes"), ("sign-in", "auth login cal")))}"#
+            #"{"name":"cal","enabled":true,"trusted":false,"fileTitle":"Stream file","listText":"No hook listens","hooksTitle":"Hooks listening","hooksText":"No hook listens to it, so it doesn't run.","trustNote":"",\#(actions(("turn-on", "streams trust cal --yes"), ("sign-in", "auth login cal")))}"#
                 .utf8))
     #expect(cli.take(view.action("turn-on")) == nil)
     #expect(cli.signIn(view.action("sign-in")) == nil)
@@ -262,22 +269,22 @@ func scriptedCLI(_ replies: [String: String]) throws -> (CLI, URL) {
 }
 
 private let eventReview = """
-    {"name":"open-meet","called":"program","path":"/h","tools":[],"builtinTools":[],"effort":"","session":"",
+    {"name":"open-meet","called":"program","section":"hooks","listText":"","problemsTitle":"Can't run","about":"","fileTitle":"Prompt file","accessTitle":"What it can reach","path":"/h","tools":[],"builtinTools":[],"effort":"","session":"",
      "when":"When a meeting.started event (from cal)","enabled":false,"timeout":"5m","trusted":false,
      "actions":[{"name":"turn-on","label":"Trust and Turn On…","review":true,"command":["routines","trust","open-meet","--yes","--resume"]}],
      "program":{"executable":"/h/act","checksum":"be2b","args":[],"writes":false,"writesText":"It doesn't write","secrets":[]},
      "on":{"stream":"cal","type":"meeting.started"},
      "dependencies":[
        {"name":"cal","called":"stream","by":["it"],"trustedToo":true,
-        "stream":{"name":"cal","enabled":true,"trusted":false,"untrusted":"not trusted yet","mode":"poll"}},
+        "stream":{"name":"cal","enabled":true,"trusted":false,"fileTitle":"Stream file","listText":"No hook listens","hooksTitle":"Hooks listening","hooksText":"No hook listens to it, so it doesn't run.","trustNote":"","untrusted":"not trusted yet","mode":"poll"}},
        {"name":"cal","called":"sign-in","by":["its stream cal"],
         "signIn":{"name":"cal","signedIn":false,"fix":"autono auth login cal"}},
        {"name":"slack","called":"sign-in","by":["it"],"signIn":{"name":"slack","signedIn":true,"fix":""}}]}
     """
 
-private func reviewable(_ name: String, _ actions: String) throws -> RoutineView {
+private func reviewable(_ name: String, _ actions: String) throws -> HookView {
     try CoreJSON.decoder().decode(
-        RoutineView.self, from: Data(digest(actions).replacingOccurrences(of: "digest", with: name).utf8))
+        HookView.self, from: Data(digest(actions).replacingOccurrences(of: "digest", with: name).utf8))
 }
 
 @MainActor
@@ -288,7 +295,7 @@ private func reviewable(_ name: String, _ actions: String) throws -> RoutineView
         "routines trust open-meet --yes --resume --json": on,
     ])
     let view = try reviewable("open-meet", actions(("review", "routines trust open-meet --check")))
-    let turnOn = TurnOn<RoutineView>(name: "open-meet", cli: cli) { $0.routine("open-meet") }
+    let turnOn = TurnOn<HookView>(name: "open-meet", cli: cli) { $0.runnable("open-meet", in: .routines) }
     turnOn.view = { view }
     var reloaded = 0
     turnOn.turnedOn = { reloaded += 1 }
@@ -303,7 +310,7 @@ private func reviewable(_ name: String, _ actions: String) throws -> RoutineView
 }
 
 private func digest(_ actions: String) -> String {
-    #"{"name":"digest","called":"prompt","path":"/p","tools":[],"builtinTools":[],"dependencies":[],"when":"By hand","effort":"default","session":"discard","enabled":false,"timeout":"20m","trusted":true,\#(actions)}"#
+    #"{"name":"digest","called":"prompt","section":"routines","listText":"","problemsTitle":"Can't run","about":"","fileTitle":"Prompt file","accessTitle":"What it can reach","path":"/p","tools":[],"builtinTools":[],"dependencies":[],"when":"By hand","effort":"default","session":"discard","enabled":false,"timeout":"20m","trusted":true,\#(actions)}"#
 }
 
 @MainActor
@@ -314,7 +321,7 @@ private func digest(_ actions: String) -> String {
         "routines trust digest --yes --resume --json": "!the config file is locked",
         "routines show gone --json": "!no routine named gone",
     ])
-    let turnOn = TurnOn<RoutineView>(name: "digest", cli: cli) { $0.routine("digest") }
+    let turnOn = TurnOn<HookView>(name: "digest", cli: cli) { $0.runnable("digest", in: .routines) }
     turnOn.showing = true
     await turnOn.load()
     #expect(turnOn.action?.name == .turn_hyphen_on)
@@ -325,14 +332,14 @@ private func digest(_ actions: String) -> String {
             "routines show digest --json", "routines trust digest --check --json",
             "routines trust digest --yes --resume --json",
         ])
-    let gone = TurnOn<RoutineView>(name: "gone", cli: cli) { $0.routine("gone") }
+    let gone = TurnOn<HookView>(name: "gone", cli: cli) { $0.runnable("gone", in: .routines) }
     await gone.load()
     #expect(gone.review == nil && gone.loadError == "no routine named gone")
 }
 
 @MainActor
 @Test func turningOnOneWithNothingToTrustTakesItAtOnceAndOneToReviewOpensItsReview() async throws {
-    func view(_ name: String) throws -> RoutineView {
+    func view(_ name: String) throws -> HookView {
         try reviewable(
             name,
             actions(
@@ -344,7 +351,7 @@ private func digest(_ actions: String) -> String {
         "routines trust locked --yes --resume --json": "!the config file is locked",
     ])
     let digestView = try view("digest")
-    let turnOn = TurnOn<RoutineView>(name: "digest", cli: cli) { $0.routine("digest") }
+    let turnOn = TurnOn<HookView>(name: "digest", cli: cli) { $0.runnable("digest", in: .routines) }
     turnOn.view = { digestView }
     var reloaded = 0
     turnOn.turnedOn = { reloaded += 1 }
@@ -353,19 +360,40 @@ private func digest(_ actions: String) -> String {
     #expect(!turnOn.showing && turnOn.error == nil)
     #expect(ran(log) == ["routines trust digest --yes --resume --json"])
     let lockedView = try view("locked")
-    let locked = TurnOn<RoutineView>(name: "locked", cli: cli) { $0.routine("locked") }
+    let locked = TurnOn<HookView>(name: "locked", cli: cli) { $0.runnable("locked", in: .routines) }
     locked.view = { lockedView }
     locked.start()
     try await until { locked.review != nil }
     #expect(locked.showing && locked.error == "the config file is locked")
-    let untrusted = try CoreJSON.decoder().decode(RoutineView.self, from: Data(eventReview.utf8))
-    let listed = TurnOn<RoutineView>(name: "open-meet", cli: cli) { $0.routine("open-meet") }
+    let untrusted = try CoreJSON.decoder().decode(HookView.self, from: Data(eventReview.utf8))
+    let listed = TurnOn<HookView>(name: "open-meet", cli: cli) { $0.runnable("open-meet", in: .routines) }
     listed.view = { untrusted }
     var reviewed = 0
     listed.reviewElsewhere = { reviewed += 1 }
     let before = ran(log)
     listed.start()
     #expect(reviewed == 1 && !listed.showing && ran(log) == before)
+    for unreviewed in [
+        try view("quiet").json(replacing: #""trusted":true"#, with: #""trusted":false"#),
+        try view("quiet").json(
+            replacing: #""dependencies":[]"#,
+            with: #""dependencies":[{"name":"cal","called":"stream","by":["it"],"trustedToo":true}]"#),
+    ] {
+        let quiet = TurnOn<HookView>(name: "quiet", cli: cli) { $0.runnable("quiet", in: .routines) }
+        quiet.view = { unreviewed }
+        var opened = 0
+        quiet.reviewElsewhere = { opened += 1 }
+        quiet.start()
+        #expect(opened == 1 && ran(log) == before)
+    }
+}
+
+extension HookView {
+    fileprivate func json(replacing old: String, with new: String) throws -> HookView {
+        let text = String(decoding: try JSONEncoder().encode(self), as: UTF8.self)
+        return try CoreJSON.decoder().decode(
+            HookView.self, from: Data(text.replacingOccurrences(of: old, with: new).utf8))
+    }
 }
 
 @MainActor
@@ -373,7 +401,7 @@ private func digest(_ actions: String) -> String {
     let (cli, _) = try scriptedCLI(["routines trust digest --yes --resume --json": digest("")])
     var view = try reviewable("digest", actions(("turn-on", "routines trust digest --yes --resume")))
     let pending = PendingAction()
-    let turnOn = TurnOn<RoutineView>(name: "digest", cli: cli, pending: pending) { $0.routine("digest") }
+    let turnOn = TurnOn<HookView>(name: "digest", cli: cli, pending: pending) { $0.runnable("digest", in: .routines) }
     var reloaded = 0
     turnOn.view = { view }
     turnOn.turnedOn = { reloaded += 1 }
@@ -402,9 +430,9 @@ private func reportReply(opened: Bool, logs: Bool) -> String {
     """
 }
 
-private func reportable(_ name: String) throws -> RoutineView {
+private func reportable(_ name: String) throws -> HookView {
     try CoreJSON.decoder().decode(
-        RoutineView.self,
+        HookView.self,
         from: Data(
             digest(actions(("logs", "routines logs \(name)"), ("report", "routines report \(name)")))
                 .replacingOccurrences(of: "digest", with: name).utf8))
@@ -514,12 +542,12 @@ private func request(_ permission: String, state: String, asked: Bool, instructi
 
 private let waitingNote = """
     [{"id":"n7","at":"2026-11-23T09:00:00Z","action":"show-run","title":"Scout found a match","body":"3 new listings",
-      "routine":"marco-scout","run":"marco-scout/2026-11-23T090000","acknowledge":true,"source":"run","waiting":true}]
+      "routine":"marco-scout","run":"marco-scout/2026-11-23T090000","acknowledge":true,"source":"run","icon":"hook","section":"hooks","waiting":true}]
     """
 
 private func notesJSON(_ count: Int, source: String = "system") -> String {
     let notes = (1...max(count, 1)).prefix(count).map {
-        #"{"id":"n\#($0)","at":"2026-11-23T09:00:00Z","action":"show-app","title":"Note \#($0)","source":"\#(source)","waiting":false}"#
+        #"{"id":"n\#($0)","at":"2026-11-23T09:00:00Z","action":"show-app","title":"Note \#($0)","source":"\#(source)","icon":"\#(source == "system" ? "system" : "routine")","waiting":false}"#
     }
     return "[\(notes.joined(separator: ","))]"
 }
@@ -637,20 +665,20 @@ private func waitingStatus(_ ids: [String]) throws -> RunStatus {
 
 @Test func theMenuListsMineThenMyRemotesRowsWithTheirRemoteRunningAndProblemsFirstWhenItCantShowAll() throws {
     let rows = try CoreJSON.decoder().decode(
-        [RoutineView].self,
+        [HookView].self,
         from: Data(
             #"""
-            [{"name":"standup","path":"/p","called":"prompt","when":"By hand","dependencies":[],"tools":[],"enabled":true,"timeout":"20m","effort":"default","session":"discard","builtinTools":[],"trusted":true},
-             {"name":"homelab:backup","path":"","called":"prompt","when":"By hand","dependencies":[],"tools":[],"enabled":true,"timeout":"20m","effort":"default","session":"discard","builtinTools":[],"trusted":true,
+            [{"name":"standup","path":"/p","called":"prompt","section":"routines","listText":"","problemsTitle":"Can't run","about":"","fileTitle":"Prompt file","accessTitle":"What it can reach","when":"By hand","dependencies":[],"tools":[],"enabled":true,"timeout":"20m","effort":"default","session":"discard","builtinTools":[],"trusted":true},
+             {"name":"homelab:backup","path":"","called":"prompt","section":"routines","listText":"","problemsTitle":"Can't run","about":"","fileTitle":"Prompt file","accessTitle":"What it can reach","when":"By hand","dependencies":[],"tools":[],"enabled":true,"timeout":"20m","effort":"default","session":"discard","builtinTools":[],"trusted":true,
               "remote":"homelab","remoteState":"connected","health":"ok","summary":"Running since 09:30","running":true},
-             {"name":"nas:sync","path":"","called":"prompt","when":"By hand","dependencies":[],"tools":[],"enabled":true,"timeout":"20m","effort":"default","session":"discard","builtinTools":[],"trusted":true,
+             {"name":"nas:sync","path":"","called":"prompt","section":"routines","listText":"","problemsTitle":"Can't run","about":"","fileTitle":"Prompt file","accessTitle":"What it can reach","when":"By hand","dependencies":[],"tools":[],"enabled":true,"timeout":"20m","effort":"default","session":"discard","builtinTools":[],"trusted":true,
               "remote":"nas","remoteState":"unreachable","health":"error"}]
             """#.utf8))
     let status = try RunStatus.decode(
         Data(
             #"""
             {"schemaVersion":3,"updatedAt":"2026-12-05T09:30:00Z","health":"ok","busy":true,
-             "routines":[{"name":"standup","enabled":true,"health":"ok","summary":"Next: 09:20"}]}
+             "routines":[{"name":"standup","section":"routines","enabled":true,"health":"ok","summary":"Next: 09:20"}]}
             """#.utf8))
     let row = { (name: String, summary: String?, health: String?, running: Bool) in
         MenuRow(name: name, summary: summary, health: health, running: running)
@@ -661,8 +689,10 @@ private func waitingStatus(_ ids: [String]) throws -> RunStatus {
             row("homelab:backup", "Running since 09:30", "ok", true), row("nas:sync", nil, "error", false),
         ])
     #expect(MenuRow.list(mine: [], theirs: rows).rows.first == row("homelab:backup", "Running since 09:30", "ok", true))
-    #expect(MenuRow.list(mine: status.routines, theirs: [RoutineView]()).rows.count == 1)
-    let many = (1...11).map { Components.Schemas.RunStatusEntry(enabled: true, health: .ok, name: "r\($0)") }
+    #expect(MenuRow.list(mine: status.routines, theirs: [HookView]()).rows.count == 1)
+    let many = (1...11).map {
+        Components.Schemas.RunStatusEntry(enabled: true, health: .ok, name: "r\($0)", section: .routines)
+    }
     let bounded = MenuRow.list(mine: many, theirs: rows)
     #expect(bounded.more == 3)
     let shown: [String] = bounded.rows.compactMap { $0?.name }
@@ -690,17 +720,17 @@ private func waitingStatus(_ ids: [String]) throws -> RunStatus {
         ])
     #expect(status.rowsRevisions == ["homelab": 3, "nas": 7])
     #expect(
-        RemoteSection<RoutineView>(remote: "homelab", rows: []).stateText(status)
+        RemoteSection<HookView>(remote: "homelab", rows: []).stateText(status)
             == "homelab can't be reached (since 2 minutes)")
-    #expect(RemoteSection<RoutineView>(remote: "nas", rows: []).stateText(status) == "")
+    #expect(RemoteSection<HookView>(remote: "nas", rows: []).stateText(status) == "")
 }
 
 @Test func aRowOffersExactlyItsActions() throws {
     let hook = { (name: String, extra: String) in
-        #"{"name":"\#(name)","called":"prompt","when":"When any event (from cal)","dependencies":[],"path":"/p","on":{"stream":"cal"},"enabled":false,"staleness":"10m","timeout":"5m","rate":10,"tools":[],"builtinTools":[],"effort":"","session":"","trusted":false,"source":""\#(extra)}"#
+        #"{"name":"\#(name)","called":"prompt","section":"hooks","listText":"","problemsTitle":"Can't run","about":"","fileTitle":"Prompt file","accessTitle":"What it can reach","when":"When any event (from cal)","dependencies":[],"path":"/p","on":{"stream":"cal"},"enabled":false,"staleness":"10m","timeout":"5m","rate":10,"tools":[],"builtinTools":[],"effort":"","session":"","trusted":false,"source":""\#(extra)}"#
     }
     let decode = { (json: String) in
-        try CoreJSON.decoder().decode(RoutineView.self, from: Data(json.utf8))
+        try CoreJSON.decoder().decode(HookView.self, from: Data(json.utf8))
     }
     let mine = try decode(
         hook(

@@ -50,7 +50,7 @@ func (a *App) ReviewTrust(x Installation) (*TrustReview, error) {
 	return r, nil
 }
 
-func (x *Routine) ReviewView(a *App, r *TrustReview) RoutineView {
+func (x *Hook) ReviewView(a *App, r *TrustReview) HookView {
 	status, _ := a.RunStatus()
 	v := x.View(a, status, time.Now())
 	if r.approval.Surface != nil {
@@ -60,7 +60,7 @@ func (x *Routine) ReviewView(a *App, r *TrustReview) RoutineView {
 	return v
 }
 
-func (a *App) InspectTrust(ctx context.Context, x *Routine, v *RoutineView) {
+func (a *App) InspectTrust(ctx context.Context, x *Hook, v *HookView) {
 	x.action.inspect(ctx, a, x, v)
 }
 

@@ -49,6 +49,10 @@
         "review": {
           "type": "boolean",
           "description": "Review is true when taking it trusts something not yet reviewed: show\nits review (the review action's output) first, and take it from there."
+        },
+        "help": {
+          "type": "string",
+          "description": "Help is its button's tooltip, when it has one."
         }
       },
       "additionalProperties": false,
@@ -58,7 +62,7 @@
         "label",
         "command"
       ],
-      "description": "Action is something that can be done to a routine or stream now, with the command that does it."
+      "description": "Action is something that can be done to a routine, hook or stream now, with the command that does it."
     },
     "Actions": {
       "items": {
@@ -130,7 +134,7 @@
             "$ref": "#/$defs/DependentRow"
           },
           "type": "array",
-          "description": "Dependents are the routines and streams that need it."
+          "description": "Dependents are what runs that needs it."
         }
       },
       "additionalProperties": false,

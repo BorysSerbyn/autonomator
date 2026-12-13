@@ -8,6 +8,8 @@ import (
 	"strings"
 	"text/tabwriter"
 
+	"github.com/BorysSerbyn/autonomator/core/internal/vocabulary"
+
 	"github.com/spf13/cobra"
 
 	"github.com/BorysSerbyn/autonomator/core/internal/engine"
@@ -15,13 +17,13 @@ import (
 	"github.com/BorysSerbyn/autonomator/core/internal/words"
 )
 
-func newTrustCmd() *cobra.Command {
+func newTrustCmd(g group) *cobra.Command {
 	var yes, check, resume bool
-	cmd := &cobra.Command{
-		Use:   "trust <routine>",
-		Short: "Review what a routine can reach, and trust it to run for real (--resume: and turn it on)",
-		Long: "Shows the routine's servers, its tools (which ones write), built-in tools, plugin settings and folder, " +
-			"and what changed since you last trusted it, then asks. A routine runs for real only while what it can " +
+	cmd := g.adapt(&cobra.Command{
+		Use:   "trust <" + vocabulary.ClockNoun + ">",
+		Short: "Review what a " + vocabulary.ClockNoun + " can reach, and trust it to run for real (--resume: and turn it on)",
+		Long: "Shows the " + vocabulary.ClockNoun + "'s servers, its tools (which ones write), built-in tools, plugin settings and folder, " +
+			"and what changed since you last trusted it, then asks. A " + vocabulary.ClockNoun + " runs for real only while what it can " +
 			"reach is what you trusted; a change to it (a new server or tool, another folder, ...) takes the trust " +
 			"away until you trust it again. Its prompt, schedule and other settings don't. Dry runs never need it. " +
 			"A program shows the executable that runs (its checksum), whether it writes, its arguments and secrets; " +
@@ -29,13 +31,13 @@ func newTrustCmd() *cobra.Command {
 			"dry runs included. " +
 			"One on events shows what it acts on too (its stream and event type) and, while its stream or an app it needs " +
 			"isn't trusted, what those run: the same yes trusts them too. A prompt on events that can write is flagged: it " +
-			"acts on outside data. With --resume it also turns it on (as `routines resume` does), in the same yes: turning " +
-			"a routine on is one step.",
-		Example: "  " + product.Command + " routines trust digest --check --json   # review only\n" +
-			"  " + product.Command + " routines trust digest --yes --resume    # trust it and run it on its schedule",
+			"acts on outside data. With --resume it also turns it on (as `" + vocabulary.ClockNouns + " resume` does), in the same yes: turning " +
+			"a " + vocabulary.ClockNoun + " on is one step.",
+		Example: "  " + product.Command + " " + vocabulary.ClockNouns + " trust digest --check --json   # review only\n" +
+			"  " + product.Command + " " + vocabulary.ClockNouns + " trust digest --yes --resume    # trust it and run it on its schedule",
 		Args: cobra.ExactArgs(1),
 		RunE: withAppForEdit(func(cmd *cobra.Command, a *engine.App, args []string) error {
-			x, err := a.Runnable(args[0])
+			x, err := g.find(a, args[0])
 			if err != nil {
 				return err
 			}
@@ -58,15 +60,15 @@ func newTrustCmd() *cobra.Command {
 					}
 				}})
 		}),
-	}
+	})
 	cmd.Flags().BoolVar(&yes, "yes", false, "don't ask (after reviewing what it can reach)")
 	cmd.Flags().BoolVar(&check, "check", false, "only show what it can reach and what changed; trust nothing (frontends review with it, then trust with --yes)")
 	cmd.Flags().BoolVar(&resume, "resume", false, "also turn it on, if it's off (turns it on in one step)")
 	cmd.MarkFlagsMutuallyExclusive("check", "yes")
 	cmd.MarkFlagsMutuallyExclusive("check", "resume")
 	cmd.Annotations = map[string]string{annReadOnlyWith: "check"}
-	jsonFlag(cmd.Flags(), engine.RoutineView{})
-	return notATool(cmd, "trusting a routine is my decision, after reviewing what it can reach")
+	jsonFlag(cmd.Flags(), engine.HookView{})
+	return served(notATool(cmd, g.say("trusting a "+vocabulary.ClockNoun+" is my decision, after reviewing what it can reach")), false)
 }
 
 type trusting struct {
@@ -132,7 +134,7 @@ func confirmTrust(cmd *cobra.Command, yes bool, question string) error {
 	return nil
 }
 
-func showTrust(cmd *cobra.Command, out engine.RoutineView) {
+func showTrust(cmd *cobra.Command, out engine.HookView) {
 	describeSurface(cmd, out)
 	var held []engine.DependencyRow
 	var signIns []string
@@ -198,7 +200,7 @@ func describePermissions(w io.Writer, rows []engine.DependencyRow) {
 	_ = tw.Flush()
 }
 
-func describeSurface(cmd *cobra.Command, out engine.RoutineView) {
+func describeSurface(cmd *cobra.Command, out engine.HookView) {
 	w := cmd.OutOrStdout()
 	if out.On != nil {
 		describeEvents(w, out)
@@ -253,7 +255,7 @@ func describeSurface(cmd *cobra.Command, out engine.RoutineView) {
 	}
 }
 
-func describeProgram(w io.Writer, out engine.RoutineView) {
+func describeProgram(w io.Writer, out engine.HookView) {
 	if out.On != nil {
 		fmt.Fprintln(w, "Trusting it lets it run:")
 	} else {
@@ -284,7 +286,7 @@ func describeRuns(w io.Writer, p *engine.ProgramView, writes bool, events []engi
 	}
 }
 
-func describeEvents(w io.Writer, out engine.RoutineView) {
+func describeEvents(w io.Writer, out engine.HookView) {
 	fmt.Fprintf(w, "%s runs on events: when %s", out.Name, out.On.String())
 	if out.Batch {
 		fmt.Fprint(w, ", in batches")
@@ -298,7 +300,7 @@ func describeEvents(w io.Writer, out engine.RoutineView) {
 		case !row.TrustedToo || wt.Program == nil:
 			fmt.Fprintf(w, "Its stream %s can't be trusted: %s.\n", wt.Name, wt.Untrusted)
 		default:
-			fmt.Fprintf(w, "Its stream %s isn't trusted (%s); trusting the routine trusts it too. It runs:\n", wt.Name, wt.Untrusted)
+			fmt.Fprintf(w, "Its stream %s isn't trusted (%s); trusting the "+vocabulary.ClockNoun+" trusts it too. It runs:\n", wt.Name, wt.Untrusted)
 			describeRuns(w, wt.Program, false, wt.Events, wt.Changes)
 		}
 	}

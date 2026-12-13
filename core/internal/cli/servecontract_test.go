@@ -16,7 +16,6 @@ import (
 	"github.com/BorysSerbyn/autonomator/core/internal/llm"
 	"github.com/BorysSerbyn/autonomator/core/internal/occurrence"
 	"github.com/BorysSerbyn/autonomator/core/internal/remote"
-	"github.com/BorysSerbyn/autonomator/core/internal/routines"
 	"github.com/BorysSerbyn/autonomator/core/internal/runstatus"
 )
 
@@ -76,17 +75,17 @@ func serveContract(t *testing.T) (args, outputs map[string]*jsonschema.Resolved)
 func TestServeAnswersMatchContracts(t *testing.T) {
 	a := enginetest.Fixture(t, nil, nil)
 	src := "---\nautonomator.schedule: \"0 * * * *\"\nautonomator.each-run: stands-alone\n---\nhi"
-	enginetest.WritePrompt(t, a.Layout.Routines(), "timesheet", src)
+	enginetest.WritePrompt(t, a.Layout.Clocked(), "timesheet", src)
 	lastHoursGap(t, a, "timesheet")
 	enginetest.AddStream(t, a, "cal", "executable: ./watch\nmode: poll\n", "true\n", true)
-	enginetest.AddRoutine(t, a, "open-meet", routines.DescriptionFile, "executable: ./act\nwrites: false\non: {stream: cal, type: meeting.started}\n", "cat\n", true)
+	enginetest.AddHook(t, a, "open-meet", "routine.yaml", "executable: ./act\nwrites: false\non: {stream: cal, type: meeting.started}\n", "cat\n", true)
 	started := time.Now().Add(-time.Minute)
 	finished := started.Add(time.Second)
-	if err := history.Save(a.Layout.History(), history.Entry{Run: runstatus.Run{Routine: "timesheet", Origin: occurrence.Manual, StartedAt: started, FinishedAt: &finished, Outcome: runstatus.OutcomeSuccess}, Result: &llm.Result{Backend: "claude-code", Outcome: llm.OutcomeDone, Text: "Filed.", Writes: []llm.Write{}}}); err != nil {
+	if err := history.Save(a.Layout.History(), history.Entry{Run: runstatus.Run{Hook: "timesheet", Origin: occurrence.Manual, StartedAt: started, FinishedAt: &finished, Outcome: runstatus.OutcomeSuccess}, Result: &llm.Result{Backend: "claude-code", Outcome: llm.OutcomeDone, Text: "Filed.", Writes: []llm.Write{}}}); err != nil {
 		t.Fatal(err)
 	}
 	id := history.RunID("timesheet", started)
-	must(t, runstatus.Record(a.Layout.RunStatus(), "timesheet", runstatus.Run{ID: id, StartedAt: started, FinishedAt: &finished, Outcome: runstatus.OutcomeSuccess}, time.Now()))
+	must(t, runstatus.Record(a.Layout.RunStatus(), "timesheet", "routines", runstatus.Run{ID: id, StartedAt: started, FinishedAt: &finished, Outcome: runstatus.OutcomeSuccess}, time.Now()))
 
 	message := contractSchema(t, contractFile(t, "serve-message.schema.json"))
 	request := contractSchema(t, contractFile(t, "serve-request.schema.json"))
@@ -112,7 +111,7 @@ func TestServeAnswersMatchContracts(t *testing.T) {
 		args    map[string]any
 	}{
 		{"status", nil}, {"routines list", nil}, {"routines show", map[string]any{"routine": "timesheet"}},
-		{"routines show", map[string]any{"routine": "open-meet"}},
+		{"hooks list", nil}, {"hooks show", map[string]any{"hook": "open-meet"}},
 		{"streams list", nil}, {"streams show", map[string]any{"stream": "cal"}},
 		{"runs", map[string]any{"routine": "timesheet"}}, {"runs show", map[string]any{"id": id}},
 	} {

@@ -57,7 +57,7 @@ func TestDoctor(t *testing.T) {
 	withNotesServer(t, cfg)
 	_, _ = cli(t, cfg, "routines", "create", "new", "--source", "---\nautonomator.outcome: {done: It did it., nothingToDo: []}\nautonomator.servers: [notes]\ntools: [list_notes]\n---\nGo.")
 	_, _ = cli(t, cfg, "routines", "resume", "new")
-	enginetest.WritePrompt(t, a.Layout.Routines(), "old", "---\nautonomator.schedule: \"0 9 * * *\"\n---\nGo. {{> memories}}\n")
+	enginetest.WritePrompt(t, a.Layout.Clocked(), "old", "---\nautonomator.schedule: \"0 9 * * *\"\n---\nGo. {{> memories}}\n")
 	out, err := cli(t, cfg, "doctor", "--json")
 	if err == nil {
 		t.Fatal("doctor passed with problems")

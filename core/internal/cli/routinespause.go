@@ -3,24 +3,26 @@ package cli
 import (
 	"fmt"
 
+	"github.com/BorysSerbyn/autonomator/core/internal/vocabulary"
+
 	"github.com/spf13/cobra"
 
 	"github.com/BorysSerbyn/autonomator/core/internal/engine"
 )
 
-func newPauseCmd(resume bool) *cobra.Command {
-	use, short, verb := "pause <routine>", "Turn a routine off: it no longer runs on its schedule or events (`run` still runs it)", "Paused"
+func newPauseCmd(g group, resume bool) *cobra.Command {
+	use, short, verb := "pause <"+vocabulary.ClockNoun+">", "Turn a "+vocabulary.ClockNoun+" off: it no longer runs on its schedule or events (`run` still runs it)", "Paused"
 	if resume {
-		use, short, verb = "resume <routine>", "Turn a paused routine on again", "Resumed"
+		use, short, verb = "resume <"+vocabulary.ClockNoun+">", "Turn a paused "+vocabulary.ClockNoun+" on again", "Resumed"
 	}
 	var ifTrusted bool
-	cmd := &cobra.Command{
+	cmd := g.adapt(&cobra.Command{
 		Use:   use,
 		Short: short,
 		Args:  cobra.ExactArgs(1),
 		RunE: withApp(func(cmd *cobra.Command, a *engine.App, args []string) error {
 			out, err := remoteOr(cmd, a, args, func() (Change, error) {
-				x, err := a.Runnable(args[0])
+				x, err := g.find(a, args[0])
 				if err != nil {
 					return Change{}, err
 				}
@@ -37,7 +39,7 @@ func newPauseCmd(resume bool) *cobra.Command {
 			}
 			return emit(cmd, out, fmt.Sprintf("%s %s.", verb, out.Name))
 		}),
-	}
+	})
 	jsonFlag(cmd.Flags(), Change{})
 	if resume {
 		ifTrustedFlag(cmd, &ifTrusted)
@@ -45,7 +47,7 @@ func newPauseCmd(resume bool) *cobra.Command {
 	return served(forwarded(cmd), false)
 }
 
-func resumable(a *engine.App, x *engine.Routine, mustBeTrusted bool) error {
+func resumable(a *engine.App, x *engine.Hook, mustBeTrusted bool) error {
 	if !mustBeTrusted {
 		return nil
 	}

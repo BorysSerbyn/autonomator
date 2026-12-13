@@ -5,7 +5,9 @@ import (
 	"strings"
 	"testing"
 
+	"fyne.io/fyne/v2"
 	"fyne.io/fyne/v2/test"
+	"fyne.io/fyne/v2/theme"
 
 	"github.com/BorysSerbyn/autonomator/autonomator-tray/internal/contract"
 )
@@ -32,7 +34,7 @@ func TestTheNotificationsScreen(t *testing.T) {
 	n.Update(&contract.RunStatus{Waiting: []contract.RunStatusWaiting{{ID: "n8"}, {ID: "n7"}}})
 	c := n.Content()
 	mustShow(t, c, "Notifications", "2 need acknowledgement. The dot stays yellow until you acknowledge them.",
-		"Needs acknowledgement", "System", "Routines",
+		"Needs acknowledgement", "System", "Routines & hooks",
 		"Door open", "Scout found a match", "**3** new listings <b>now</b>", "standup failed", "tracker: token expired",
 		"PR reviewed", "Updated to 5.1.0", "Today at", "Yesterday at")
 	rows := notificationRows(n)
@@ -70,7 +72,7 @@ func TestTheNotificationsFilters(t *testing.T) {
 	n.Load()
 	test.Tap(pillNamed(t, n, "System"))
 	f.mustHaveRun(t, "notifications list --source system --limit 51 --json")
-	if !pillNamed(t, n, "System").chosen || pillNamed(t, n, "Routines").chosen {
+	if !pillNamed(t, n, "System").chosen || pillNamed(t, n, "Routines & hooks").chosen {
 		t.Fatal("System not the one chosen")
 	}
 	mustShow(t, n.Content(), "Updated to 5.1.0")
@@ -81,7 +83,7 @@ func TestTheNotificationsFilters(t *testing.T) {
 	}
 	mustShow(t, n.Content(), "Door open", "Updated to 5.1.0")
 	for name, empty := range map[string]string{
-		"Needs acknowledgement": "All caught up", "Routines": "No notifications from routines",
+		"Needs acknowledgement": "All caught up", "Routines & hooks": "No notifications from routines or hooks",
 	} {
 		test.Tap(pillNamed(t, n, name))
 		mustShow(t, n.Content(), empty)
@@ -91,7 +93,7 @@ func TestTheNotificationsFilters(t *testing.T) {
 
 	none := NewNotifications(newFakeCLI(t, map[string]string{list: "[]"}).CLI, now, nil)
 	none.Load()
-	mustShow(t, none.Content(), "No notifications", "What the app and your routines tell you shows here.")
+	mustShow(t, none.Content(), "No notifications", "What the app, your routines and your hooks tell you shows here.")
 	failing := NewNotifications(newFakeCLI(t, map[string]string{list: "!the notifications file is locked"}).CLI, now, nil)
 	failing.Load()
 	mustShow(t, failing.Content(), "Couldn't read notifications", "the notifications file is locked")
@@ -112,7 +114,7 @@ func TestClickingANotification(t *testing.T) {
 	n.Load()
 	rows := notificationRows(n)
 	test.Tap(rows[2])
-	if len(shown) != 1 || shown[0].Action != "show-run" || shown[0].Routine != "standup" || shown[0].Run != "standup/2026-11-21T110000" {
+	if len(shown) != 1 || shown[0].Action != "show-run" || shown[0].Hook != "standup" || shown[0].Run != "standup/2026-11-21T110000" {
 		t.Fatalf("shown %+v", shown)
 	}
 	test.Tap(rows[3])
@@ -125,4 +127,12 @@ func TestClickingANotification(t *testing.T) {
 	test.Tap(notificationRows(n)[4])
 	mustShow(t, n.Content(), "no notification n4")
 
+}
+
+func TestEachNotificationHasTheIconTheCoreSays(t *testing.T) {
+	for icon, want := range map[string]fyne.Resource{"hook": BoltIcon, "routine": ClockIcon, "system": theme.SettingsIcon()} {
+		if got := notificationIcon(contract.ListedNotification{Icon: icon, Notification: contract.Notification{Source: "run"}}); got != want {
+			t.Errorf("%s: %s", icon, got.Name())
+		}
+	}
 }

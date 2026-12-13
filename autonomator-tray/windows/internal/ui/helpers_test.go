@@ -90,20 +90,20 @@ func (f *fakeCLI) answer(t *testing.T, args, reply string) {
 	}
 }
 
-func viewIn(t *testing.T, file string) contract.RoutineView {
+func viewIn(t *testing.T, file string) contract.HookView {
 	t.Helper()
 	b, err := os.ReadFile(filepath.Join("testdata", file))
 	if err != nil {
 		t.Fatal(err)
 	}
-	var v contract.RoutineView
+	var v contract.HookView
 	if err := json.Unmarshal(b, &v); err != nil {
 		t.Fatal(err)
 	}
 	return v
 }
 
-func marshalled(t *testing.T, v contract.RoutineView) string {
+func marshalled(t *testing.T, v contract.HookView) string {
 	t.Helper()
 	b, err := json.Marshal(v)
 	if err != nil {

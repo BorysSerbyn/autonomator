@@ -17,6 +17,8 @@ type bugReporter struct {
 	cli     cli.CLI
 	win     fyne.Window
 	async   Async
+	section string
+	nounOf  string
 	name    string
 	actions func() []contract.Action
 	redraw  func()
@@ -27,9 +29,9 @@ type bugReporter struct {
 	report    *reportDialog
 }
 
-func newBugReporter(c cli.CLI, win fyne.Window, async Async, name string, actions func() []contract.Action,
+func newBugReporter(c cli.CLI, win fyne.Window, async Async, section, name string, actions func() []contract.Action,
 	redraw func(), fail func(string)) *bugReporter {
-	return &bugReporter{cli: c, win: win, async: async, name: name, actions: actions, redraw: redraw, fail: fail, openURL: openURL}
+	return &bugReporter{cli: c, win: win, async: async, section: section, name: name, actions: actions, redraw: redraw, fail: fail, openURL: openURL}
 }
 
 func (b *bugReporter) view() fyne.CanvasObject {
@@ -79,7 +81,7 @@ func (b *bugReporter) exportedView(out contract.LogsOutput, openErr error) fyne.
 	}
 	box.Add(where)
 	box.Add(mono(out.Path))
-	box.Add(secondary("It holds the routine's file, " + runs + " and the app's log lines about them. " +
+	box.Add(secondary("It holds the " + b.noun() + "'s file, " + runs + " and the app's log lines about them. " +
 		"Things that look like secrets are redacted, but the runs' text and tool results are kept: read it before sharing it."))
 	return fixedWidth(460, box)
 }
@@ -140,7 +142,7 @@ func (r *reportDialog) render() {
 		secondary("The issue is filed from your own GitHub account, and is public if the repository is."),
 	}
 	if r.attach.Checked {
-		objects = append(objects, secondary("The logs may hold the routine's text and tool results (things that look like secrets are redacted): read them before attaching them."))
+		objects = append(objects, secondary("The logs may hold the "+r.b.noun()+"'s text and tool results (things that look like secrets are redacted): read them before attaching them."))
 	}
 	if r.err != "" {
 		objects = append(objects, errorRow(r.err))
@@ -206,6 +208,28 @@ func (r *reportDialog) send() {
 				r.result = &res
 			}
 			r.render()
+		}
+	})
+}
+
+func (b *bugReporter) noun() string { return b.nounOf }
+
+func (b *bugReporter) loadNoun() {
+	if b.nounOf != "" {
+		return
+	}
+	b.async(func() func() {
+		paths, err := b.cli.Paths()
+		return func() {
+			if err != nil {
+				return
+			}
+			for _, s := range paths.Sections {
+				if s.Name == b.section {
+					b.nounOf = s.Noun
+				}
+			}
+			b.redraw()
 		}
 	})
 }

@@ -76,7 +76,7 @@ type host struct {
 }
 
 func (a *App) Connect(r prompts.Prompt, folder, id string) llm.Connect {
-	run := plugins.Run{Run: pluginapi.Run{Routine: r.Name, ID: id, Folder: folder}, Plugins: r.Plugins}
+	run := plugins.Run{Run: pluginapi.Run{Hook: r.Name, ID: id, Folder: folder}, Plugins: r.Plugins}
 	return func(ctx context.Context, server string) (*mcp.Session, error) {
 		return a.Plugins.ConnectFor(ctx, server, run)
 	}
@@ -91,7 +91,7 @@ func (h *host) DataDir() (string, error) {
 
 func (h *host) Run() pluginapi.Run { return h.run.Run }
 
-func (h *host) RoutineConfig(v any) error {
+func (h *host) HookConfig(v any) error {
 	section, ok := h.run.Plugins[h.plugin.Name]
 	if !ok {
 		return nil

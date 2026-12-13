@@ -7,6 +7,8 @@ import (
 	"text/tabwriter"
 	"time"
 
+	"github.com/BorysSerbyn/autonomator/core/internal/vocabulary"
+
 	"github.com/spf13/cobra"
 
 	"github.com/BorysSerbyn/autonomator/core/internal/cli/internal/browser"
@@ -21,7 +23,7 @@ func newRunsCmd() *cobra.Command {
 	var since, before, remoteName string
 	var limit int
 	cmd := &cobra.Command{
-		Use:         "runs [<routine>]",
+		Use:         "runs [<" + vocabulary.ClockNoun + ">]",
 		Annotations: readOnly(),
 		Short:       "List past runs (which ran, how they ended and why), newest first",
 		Example: "  " + product.Command + " runs\n  " + product.Command + " runs standup --since 7d\n" +
@@ -85,13 +87,13 @@ func listRuns(cmd *cobra.Command, a *engine.App, args []string, remoteName strin
 		if theirs != "" && remoteName != "" && theirs != remoteName {
 			return history.RunsPage{}, fmt.Errorf("%s is on %s, not --remote %s", args[0], theirs, remoteName)
 		}
-		remoteName, f.Routine = cmp.Or(theirs, remoteName), name
+		remoteName, f.Hook = cmp.Or(theirs, remoteName), name
 	}
 	if remoteName == "" {
 		return local(f)
 	}
 	var page history.RunsPage
-	res, err := forward(cmd, a, remoteName, "runs", slices.DeleteFunc([]string{f.Routine}, func(s string) bool { return s == "" }), nil)
+	res, err := forward(cmd, a, remoteName, "runs", slices.DeleteFunc([]string{f.Hook}, func(s string) bool { return s == "" }), nil)
 	if err == nil {
 		err = decodeAnswer(cmd, a, res, remoteName, &page)
 	}

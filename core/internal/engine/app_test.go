@@ -71,7 +71,7 @@ func TestRunReach(t *testing.T) {
 	seen := map[string]string{}
 	var mu sync.Mutex
 	probe := func(name, next string) pluginapi.Plugin {
-		return pluginapi.Plugin{Name: name, InProcess: &pluginapi.InProcess{RoutineSection: true, Serve: func(h pluginapi.Host) (*sdk.Server, error) {
+		return pluginapi.Plugin{Name: name, InProcess: &pluginapi.InProcess{HookSection: true, Serve: func(h pluginapi.Host) (*sdk.Server, error) {
 			mu.Lock()
 			seen[name] = h.Run().Folder
 			mu.Unlock()

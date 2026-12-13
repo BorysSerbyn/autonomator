@@ -1,7 +1,7 @@
 {
   "name": "timesheet",
   "called": "prompt",
-  "path": "/home/me/.config/autono/routines/timesheet/routine.prompt",
+  "path": "/home/me/.config/autono/routines/prompts/timesheet.prompt",
   "tools": [],
   "enabled": true,
   "schedule": "0 * * * *",
@@ -31,16 +31,15 @@
       "name": "run",
       "label": "Run Now",
       "command": [
-        "run",
-        "timesheet",
-        "--detach"
+        "start",
+        "timesheet"
       ]
     },
     {
       "name": "dry-run",
       "label": "Dry Run",
       "command": [
-        "run",
+        "start",
         "timesheet",
         "--dry-run"
       ]
@@ -57,7 +56,7 @@
     },
     {
       "name": "turn-on",
-      "label": "Trust and Turn On…",
+      "label": "Turn On…",
       "command": [
         "routines",
         "trust",
@@ -65,7 +64,12 @@
         "--yes",
         "--resume"
       ],
-      "review": true
+      "review": true,
+      "help": "Review what it can reach, then turn it on",
+      "confirm": {
+        "title": "Trust and Turn On",
+        "text": "Trusting it lets it run for real with what's listed above. Dry runs never need it."
+      }
     },
     {
       "name": "pause",
@@ -74,7 +78,8 @@
         "routines",
         "pause",
         "timesheet"
-      ]
+      ],
+      "help": "Stop running it on its schedule"
     },
     {
       "name": "logs",
@@ -146,5 +151,12 @@
     }
   ],
   "dependencies": [],
-  "when": "Every hour"
+  "when": "Every hour",
+  "section": "routines",
+  "problemsTitle": "Can't schedule",
+  "listText": "Every hour",
+  "about": "Runs: Every hour.",
+  "fileTitle": "Routine file",
+  "accessTitle": "What it can reach",
+  "nextRunText": "None"
 }

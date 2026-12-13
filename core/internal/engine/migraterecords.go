@@ -20,7 +20,7 @@ func completeRecords(a *App, _ secrets.Store) error {
 	var errs []error
 	for _, path := range paths {
 		id := filepath.Base(filepath.Dir(path)) + "/" + strings.TrimSuffix(filepath.Base(path), ".json")
-		errs = append(errs, editJSON(path, []string{`"startedAt"`}, func(v any) bool { return completeRecord(v, id) }))
+		errs = append(errs, editRecord(path, []string{`"startedAt"`}, func(v any) bool { return completeRecord(v, id) }))
 	}
 	return errors.Join(errs...)
 }
@@ -113,23 +113,6 @@ func notificationSources(a *App, _ secrets.Store) error {
 	return errors.Join(errs...)
 }
 
-func untrustedKeys(a *App, _ secrets.Store) error {
-	return editJSON(a.Layout.Trust(), []string{`"consents"`, `"permissions"`, `"holds"`}, func(v any) bool {
-		changed := false
-		for _, rec := range items(field(v, "installations")) {
-			if m, ok := rec.(map[string]any); ok {
-				for _, gone := range []string{"consents", "permissions", "holds"} {
-					if _, has := m[gone]; has {
-						delete(m, gone)
-						changed = true
-					}
-				}
-			}
-		}
-		return changed
-	})
-}
-
 func unmetByName(a *App, _ secrets.Store) error {
 	return editJSON(a.Layout.Unmet(), []string{"engine."}, func(v any) bool {
 		m, ok := v.(map[string]any)
@@ -161,9 +144,16 @@ func notificationTargets(a *App, _ secrets.Store) error {
 				if !ok || m["action"] != nil {
 					continue
 				}
+				if m["routine"] != nil {
+					m["section"] = Clocked.Name()
+					if m["hook"] == true {
+						m["section"] = Hooks.Name()
+					}
+				}
+				delete(m, "hook")
 				t := runstatus.Target{}
 				t.URL, _ = m["url"].(string)
-				t.Routine, _ = m["routine"].(string)
+				t.Hook, _ = m["routine"].(string)
 				t.Run, _ = m["run"].(string)
 				t.Stream, _ = m["stream"].(string)
 				t.Gaps, _ = m["gaps"].(bool)

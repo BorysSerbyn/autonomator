@@ -1,57 +1,61 @@
 {
- "schemaVersion": 3,
- "updatedAt": "2026-11-21T11:59:30Z",
- "validUntil": "2099-01-01T00:00:00Z",
- "health": "error",
- "busy": false,
- "summary": "1 routine needs you",
- "routines": [
-  {
-   "name": "standup",
-   "enabled": true,
-   "health": "ok",
-   "summary": "Next: Monday 09:20",
-   "nextRunAt": "2026-11-23T09:20:00Z",
-   "lastRun": {
-    "id": "standup/2026-11-21T092001",
-    "origin": "schedule",
-    "startedAt": "2026-11-21T09:20:01Z",
-    "outcome": "success",
-    "health": "ok"
-   }
-  },
-  {
-   "name": "digest",
-   "enabled": false,
-   "health": "error",
-   "summary": "digest can't be scheduled",
-   "problems": [
+  "schemaVersion": 3,
+  "updatedAt": "2026-11-21T11:59:30Z",
+  "validUntil": "2099-01-01T00:00:00Z",
+  "health": "error",
+  "busy": false,
+  "summary": "1 routine needs you",
+  "routines": [
     {
-     "text": "it isn't trusted: it's never been trusted"
+      "name": "standup",
+      "enabled": true,
+      "health": "ok",
+      "summary": "Next: Monday 09:20",
+      "nextRunAt": "2026-11-23T09:20:00Z",
+      "lastRun": {
+        "id": "standup/2026-11-21T092001",
+        "origin": "schedule",
+        "startedAt": "2026-11-21T09:20:01Z",
+        "outcome": "success",
+        "health": "ok"
+      },
+      "section": "routines"
+    },
+    {
+      "name": "digest",
+      "enabled": false,
+      "health": "error",
+      "summary": "digest can't be scheduled",
+      "problems": [
+        {
+          "text": "it isn't trusted: it's never been trusted"
+        }
+      ],
+      "section": "routines"
+    },
+    {
+      "name": "brief",
+      "stream": "cal",
+      "enabled": false,
+      "health": "none",
+      "summary": "Paused",
+      "section": "hooks"
+    },
+    {
+      "name": "open-meet",
+      "stream": "cal",
+      "enabled": true,
+      "health": "ok",
+      "summary": "Waiting for events",
+      "lastRun": {
+        "id": "open-meet/2026-11-21T093000",
+        "origin": "event",
+        "startedAt": "2026-11-21T09:30:00Z",
+        "outcome": "success",
+        "reason": "Opened Meet",
+        "health": "ok"
+      },
+      "section": "hooks"
     }
-   ]
-  },
-  {
-   "name": "brief",
-   "stream": "cal",
-   "enabled": false,
-   "health": "none",
-   "summary": "Paused"
-  },
-  {
-   "name": "open-meet",
-   "stream": "cal",
-   "enabled": true,
-   "health": "ok",
-   "summary": "Waiting for events",
-   "lastRun": {
-    "id": "open-meet/2026-11-21T093000",
-    "origin": "event",
-    "startedAt": "2026-11-21T09:30:00Z",
-    "outcome": "success",
-    "reason": "Opened Meet",
-    "health": "ok"
-   }
-  }
- ]
+  ]
 }

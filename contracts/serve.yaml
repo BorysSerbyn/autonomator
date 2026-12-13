@@ -8,6 +8,140 @@ commands:
       properties: {}
       type: object
     output: cli/doctor.schema.json
+  - command: hooks catch-up
+    readOnly: false
+    args:
+      additionalProperties: false
+      properties:
+        dry_run:
+          description: list what it would take, in order, without running it
+          type: boolean
+        hook:
+          description: argument <hook>
+          type: string
+      required:
+        - hook
+      type: object
+    output: cli/hooks-catch-up.schema.json
+  - command: hooks dismiss
+    readOnly: false
+    args:
+      additionalProperties: false
+      properties:
+        all:
+          description: dismiss every gap
+          type: boolean
+        hook:
+          description: argument <hook>
+          type: string
+        occurrence:
+          description: argument [<occurrence>]
+          type: string
+      required:
+        - hook
+      type: object
+    output: cli/hooks-dismiss.schema.json
+  - command: hooks fire
+    readOnly: false
+    args:
+      additionalProperties: false
+      properties:
+        dry_run:
+          description: intercept an LLM hook's side-effecting tool calls; a program hook that writes gets --dry-run
+          type: boolean
+        event_json:
+          description: the sample event itself, as JSON
+          type: string
+        hook:
+          description: argument <hook>
+          type: string
+      required:
+        - hook
+      type: object
+    output: cli/hooks-fire.schema.json
+  - command: hooks list
+    readOnly: true
+    args:
+      additionalProperties: false
+      properties: {}
+      type: object
+    output: cli/hooks-list.schema.json
+  - command: hooks logs
+    readOnly: false
+    args:
+      additionalProperties: false
+      properties:
+        hook:
+          description: argument <hook>
+          type: string
+        runs:
+          description: the latest this many runs (default 5)
+          type: integer
+        since:
+          description: 'only runs started after this: a duration back (7d, 12h) or a date (2026-11-17)'
+          type: string
+      required:
+        - hook
+      type: object
+    output: cli/hooks-logs.schema.json
+    file: true
+  - command: hooks pause
+    readOnly: false
+    args:
+      additionalProperties: false
+      properties:
+        hook:
+          description: argument <hook>
+          type: string
+      required:
+        - hook
+      type: object
+    output: cli/hooks-pause.schema.json
+  - command: hooks resume
+    readOnly: false
+    args:
+      additionalProperties: false
+      properties:
+        hook:
+          description: argument <hook>
+          type: string
+      required:
+        - hook
+      type: object
+    output: cli/hooks-resume.schema.json
+  - command: hooks show
+    readOnly: true
+    args:
+      additionalProperties: false
+      properties:
+        hook:
+          description: argument <hook>
+          type: string
+      required:
+        - hook
+      type: object
+    output: cli/hooks-show.schema.json
+  - command: hooks trust
+    readOnly: false
+    args:
+      additionalProperties: false
+      properties:
+        check:
+          description: only show what it can reach and what changed; trust nothing (frontends review with it, then trust with --yes)
+          type: boolean
+        hook:
+          description: argument <hook>
+          type: string
+        resume:
+          description: also turn it on, if it's off (turns it on in one step)
+          type: boolean
+        "yes":
+          description: don't ask (after reviewing what it can reach)
+          type: boolean
+      required:
+        - hook
+      type: object
+    output: cli/hooks-trust.schema.json
   - command: notifications ack
     readOnly: false
     args:
@@ -128,7 +262,10 @@ commands:
     readOnly: true
     args:
       additionalProperties: false
-      properties: {}
+      properties:
+        kind:
+          description: 'only this kind: llm or program (default: both)'
+          type: string
       type: object
     output: cli/routines-list.schema.json
   - command: routines logs
@@ -186,20 +323,35 @@ commands:
         - routine
       type: object
     output: cli/routines-show.schema.json
+  - command: routines trust
+    readOnly: false
+    args:
+      additionalProperties: false
+      properties:
+        check:
+          description: only show what it can reach and what changed; trust nothing (frontends review with it, then trust with --yes)
+          type: boolean
+        resume:
+          description: also turn it on, if it's off (turns it on in one step)
+          type: boolean
+        routine:
+          description: argument <routine>
+          type: string
+        "yes":
+          description: don't ask (after reviewing what it can reach)
+          type: boolean
+      required:
+        - routine
+      type: object
+    output: cli/routines-trust.schema.json
   - command: run
     readOnly: false
     args:
       additionalProperties: false
       properties:
-        detach:
-          description: run it in the background and return once it has started
-          type: boolean
         dry_run:
           description: intercept every side-effecting tool call (nothing is posted or written); a program that writes gets --dry-run
           type: boolean
-        event_json:
-          description: the sample event itself, as JSON (one on events)
-          type: string
         routine:
           description: argument <routine>
           type: string
@@ -238,6 +390,21 @@ commands:
         - id
       type: object
     output: cli/runs-show.schema.json
+  - command: start
+    readOnly: false
+    args:
+      additionalProperties: false
+      properties:
+        dry_run:
+          description: intercept every side-effecting tool call (nothing is posted or written); a program that writes gets --dry-run
+          type: boolean
+        routine:
+          description: argument <routine>
+          type: string
+      required:
+        - routine
+      type: object
+    output: cli/start.schema.json
   - command: status
     readOnly: true
     args:

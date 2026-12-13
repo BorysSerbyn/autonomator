@@ -21,9 +21,9 @@ func remoteStatus(rowsRevision int) *contract.RunStatus {
 }
 
 func TestRemoteRoutinesHaveTheirOwnSection(t *testing.T) {
-	f := newFakeCLI(t, map[string]string{"routines list --json": remoteRoutines, "streams list --json": "[]"})
+	f := newFakeCLI(t, map[string]string{"routines list --json": remoteRoutines, "paths --json": "@paths.json"})
 	var opened []string
-	r := NewRoutines(f.CLI, window(t), now, func(n string) { opened = append(opened, n) }, func(string) {})
+	r := NewRoutines(f.CLI, window(t), now, RoutinesSection, func(n string) { opened = append(opened, n) }, func(string) {}, func(string) {})
 	r.now = noon
 	r.Update(remoteStatus(1))
 	c := r.Content()

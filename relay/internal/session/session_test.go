@@ -28,8 +28,8 @@ func TestASessionAsksAndHears(t *testing.T) {
 	if c.Hello.App != "Autonomator" || !c.Hello.ReadOnly {
 		t.Fatalf("%+v", c.Hello)
 	}
-	var rows []wire.RoutineView
-	if err := c.Do(context.Background(), "routines list", nil, &rows); err != nil || rows[1].When != "Every hour" {
+	var rows []wire.HookView
+	if err := c.Do(context.Background(), "routines list", nil, &rows); err != nil || rows[0].When != "Every hour" {
 		t.Fatalf("%+v %v", rows, err)
 	}
 	serve.Set(func(s *fakeserve.Serve) { s.Failures["runs"] = "no such routine" })

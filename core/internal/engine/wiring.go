@@ -1,16 +1,20 @@
 package engine
 
-import "time"
+import (
+	"time"
+)
 
 func init() {
-	Routines = &routineStore{place{name: "routines", noun: "routine", descFiles: routineFiles, dir: Layout.Routines}}
 	Streams = &streamStore{place{name: "streams", noun: "stream", descFiles: streamFiles, dir: Layout.Streams, required: true}}
 	Apps = &appStore{place{name: "apps", noun: "app", descFiles: appFiles, dir: Layout.Apps}}
-	stores = []Store{Routines, Streams, Apps}
+	stores = []Store{Clocked, Hooks, Streams, Apps}
+	installedStores = []Store{Clocked, Hooks, Streams}
+	promptStore = Clocked
+	sectionOf = func(l Layout, name string) string { return storeNamed(l, name).section }
 	afterRuns = []afterRun{
 		syncGaps,
-		func(a *App, _ *Routine, _ *RunConfig) { notifyTurnedRed(a, time.Now()) },
+		func(a *App, _ *Hook, _ *RunConfig) { notifyTurnedRed(a, time.Now()) },
 	}
-	onLoad = []func(a *App){func(a *App) { _ = a.Layout.migrate(a.Plugins.Secrets) }, func(a *App) { a.Plugins.OpenApps = a.openAppsOf }}
+	onLoad = []func(a *App){func(a *App) { _ = a.Layout.migrateOnce(a.Plugins.Secrets) }, func(a *App) { a.Plugins.OpenApps = a.openAppsOf }}
 	forgetters = []forgetter{forgetInstall, forgetSettings, forgetTrust, forgetSecrets, forgetOwn}
 }

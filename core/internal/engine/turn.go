@@ -23,12 +23,12 @@ func lockStep(path string) turnStep {
 	}
 }
 
-func takeTurn(ctx context.Context, a *App, x *Routine, parallel, dryRun bool, waiting func(reason string)) (release func(), inherit []*os.File, err error) {
+func takeTurn(ctx context.Context, a *App, x *Hook, parallel, dryRun bool, waiting func(reason string)) (release func(), inherit []*os.File, err error) {
 	met, err := x.action.dependencies(a).meet(ctx, a, claim{by: x.Name(), holds: !dryRun})
 	if err != nil {
 		return nil, nil, err
 	}
-	steps := append([]turnStep{lockStep(a.Layout.RoutineLock(x.Name()))}, met...)
+	steps := append([]turnStep{lockStep(a.Layout.HookLock(x.Name()))}, met...)
 	if !parallel {
 		steps = append(steps, lockStep(a.Layout.RunQueueLock()))
 	}
@@ -71,19 +71,19 @@ func takeTurn(ctx context.Context, a *App, x *Routine, parallel, dryRun bool, wa
 
 var ErrStopped = errors.New("stopped on request")
 
-func (a *App) RequestStop(routine string, catchUp bool) error {
-	req := a.stopRequest(routine, catchUp)
+func (a *App) RequestStop(hook string, catchUp bool) error {
+	req := a.stopRequest(hook, catchUp)
 	if err := os.MkdirAll(filepath.Dir(req), 0o700); err != nil {
 		return err
 	}
 	return os.WriteFile(req, []byte(time.Now().Format(time.RFC3339)), 0o600)
 }
 
-func (a *App) stopRequest(routine string, catchUp bool) string {
+func (a *App) stopRequest(hook string, catchUp bool) string {
 	if catchUp {
-		return a.Layout.CatchUpStop(routine)
+		return a.Layout.CatchUpStop(hook)
 	}
-	return a.Layout.StopRequest(routine)
+	return a.Layout.StopRequest(hook)
 }
 
 var stopPoll = time.Second

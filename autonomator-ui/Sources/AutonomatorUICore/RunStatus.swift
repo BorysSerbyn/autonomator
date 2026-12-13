@@ -46,7 +46,9 @@ public enum Target: Equatable, Sendable {
     case url(URL)
     case show(Destination, run: String? = nil, gaps: Bool = false)
 
-    public init(action: String, url: String?, routine: String?, run: String?, gaps: Bool?, stream: String?) {
+    public init(
+        action: String, url: String?, routine: String?, section: String?, run: String?, gaps: Bool?, stream: String?
+    ) {
         switch action {
         case "open-url":
             self = url.flatMap(URL.init(string:)).map(Target.url) ?? .show(.routines)
@@ -55,9 +57,10 @@ public enum Target: Equatable, Sendable {
                 self = .show(.routines)
                 return
             }
-            self = .show(.routine(routine), run: run?.isEmpty == false ? run : nil, gaps: gaps == true)
+            self = .show(
+                .runnable(routine, section: section), run: run?.isEmpty == false ? run : nil, gaps: gaps == true)
         case "show-stream":
-            self = stream.map { .show(.stream($0)) } ?? .show(.routines)
+            self = stream.map { .show(.stream($0)) } ?? .show(.hooks)
         case "show-updates": self = .show(.updates)
         case "show-setup": self = .show(.setup)
         case "show-notifications": self = .show(.notifications)
@@ -69,7 +72,9 @@ public enum Target: Equatable, Sendable {
 
 extension RunStatusReason {
     public var target: Target {
-        Target(action: action.rawValue, url: url, routine: routine, run: run, gaps: gaps, stream: stream)
+        Target(
+            action: action.rawValue, url: url, routine: routine, section: section?.rawValue, run: run, gaps: gaps,
+            stream: stream)
     }
 
     public var dot: RunStatus.Light { failed == true ? .red : RunStatus.Light(health: health.rawValue) }
@@ -77,6 +82,8 @@ extension RunStatusReason {
 
 extension ClickOutput {
     public var target: Target {
-        Target(action: action.rawValue, url: url, routine: routine, run: run, gaps: gaps, stream: stream)
+        Target(
+            action: action.rawValue, url: url, routine: routine, section: section?.rawValue, run: run, gaps: gaps,
+            stream: stream)
     }
 }

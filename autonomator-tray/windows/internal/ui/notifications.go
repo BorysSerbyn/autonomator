@@ -38,7 +38,7 @@ type Notifications struct {
 const notificationsPage = 50
 
 var notificationFilters = []struct{ name, filter string }{
-	{"Needs acknowledgement", "waiting"}, {"System", "system"}, {"Routines", "run"},
+	{"Needs acknowledgement", "waiting"}, {"System", "system"}, {"Routines & hooks", "run"},
 }
 
 func NewNotifications(c cli.CLI, async Async, show func(contract.ClickOutput)) *Notifications {
@@ -156,7 +156,7 @@ func (n *Notifications) refresh() {
 }
 
 func (n *Notifications) render() fyne.CanvasObject {
-	subtitle := "Everything the app and your routines told you, newest first."
+	subtitle := "Everything the app, your routines and your hooks told you, newest first."
 	switch w := len(n.waiting); {
 	case w == 1:
 		subtitle = "1 needs acknowledgement. The dot stays yellow until you acknowledge it."
@@ -212,14 +212,14 @@ func (n *Notifications) pills() fyne.CanvasObject {
 }
 
 func (n *Notifications) empty() fyne.CanvasObject {
-	title, hint := "No notifications", "What the app and your routines tell you shows here."
+	title, hint := "No notifications", "What the app, your routines and your hooks tell you shows here."
 	switch n.filter {
 	case "waiting":
 		title, hint = "All caught up", "Nothing needs acknowledgement."
 	case "system":
 		title, hint = "No system notifications", "What the app itself tells you (a run that failed, an update) shows here."
 	case "run":
-		title, hint = "No notifications from routines", "What a routine tells you in its run shows here."
+		title, hint = "No notifications from routines or hooks", "What a routine or hook tells you in its run shows here."
 	}
 	check := widget.NewIcon(theme.NewSuccessThemedResource(theme.ConfirmIcon()))
 	heading := widget.NewLabelWithStyle(title, fyne.TextAlignCenter, fyne.TextStyle{Bold: true})
@@ -229,7 +229,10 @@ func (n *Notifications) empty() fyne.CanvasObject {
 }
 
 func notificationIcon(note contract.ListedNotification) fyne.Resource {
-	if note.Source == "run" {
+	switch note.Icon {
+	case "hook":
+		return BoltIcon
+	case "routine":
 		return ClockIcon
 	}
 	return theme.SettingsIcon()

@@ -10,7 +10,10 @@ import Testing
     #expect(nav.shown == .routine("standup") && nav.canGoBack)
 
     nav.show(.stream("cal"))
-    #expect(nav.section == .routines && nav.path == [.stream("cal")])
+    #expect(nav.section == .hooks && nav.path == [.stream("cal")])
+
+    nav.show(.hook("open-meet"))
+    #expect(nav.section == .hooks && nav.path == [.hook("open-meet")])
 
     for section in SidebarSection.allCases {
         nav.show(section.root)
@@ -20,9 +23,9 @@ import Testing
 
 @Test func aWindowOpenedOnSomethingGoesBackToItsSection() {
     var nav = NavigationState(showing: .stream("cal"))
-    #expect(nav.section == .routines && nav.shown == .stream("cal") && nav.backTitle == "Routines")
+    #expect(nav.section == .hooks && nav.shown == .stream("cal") && nav.backTitle == "Hooks")
     nav.back()
-    #expect(nav.shown == .routines && !nav.canGoBack && nav.forwardTitle == "cal")
+    #expect(nav.shown == .hooks && !nav.canGoBack && nav.forwardTitle == "cal")
     #expect(!NavigationState(showing: .settings).canGoBack)
 }
 

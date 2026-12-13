@@ -22,7 +22,7 @@ public struct MenuRow: Equatable, Sendable {
     public static let shown = 10
 
     public static func list(
-        mine: [Components.Schemas.RunStatusEntry], theirs: [RoutineView]
+        mine: [Components.Schemas.RunStatusEntry], theirs: [HookView]
     ) -> (rows: [MenuRow?], more: Int) {
         let local = mine.map {
             MenuRow(name: $0.name, summary: $0.summary, health: $0.health?.rawValue, running: $0.running == true)
@@ -44,7 +44,7 @@ public struct MenuRow: Equatable, Sendable {
     }
 }
 
-extension RoutineView: Actionable {}
+extension HookView: Actionable {}
 
 extension StreamView: Actionable {}
 

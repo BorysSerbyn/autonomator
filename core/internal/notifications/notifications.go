@@ -13,6 +13,8 @@ import (
 	"strings"
 	"time"
 
+	"github.com/BorysSerbyn/autonomator/core/internal/vocabulary"
+
 	"github.com/BorysSerbyn/autonomator/core/internal/runstatus"
 
 	"github.com/BorysSerbyn/autonomator/core/internal/atomicfile"
@@ -40,7 +42,7 @@ type File struct {
 type Notification struct {
 	ID     string    `json:"id"`
 	At     time.Time `json:"at"`
-	Source string    `json:"source" jsonschema:"enum=system,enum=run" desc:"Source is \"system\" (the app's own: a routine or stream that turned\nred, an update, setup) or \"run\" (what a routine asked for in its run:\na plugin's, such as notify_me's, or a program's through $PA_NOTIFY)."`
+	Source string    `json:"source" jsonschema:"enum=system,enum=run" desc:"Source is \"system\" (the app's own: something that turned red, an update, setup) or \"run\" (what was asked for in a run:\na plugin's, such as notify_me's, or a program's through $PA_NOTIFY)."`
 	Title  string    `json:"title"`
 	Body   string    `json:"body,omitempty"`
 	runstatus.Target
@@ -50,10 +52,21 @@ type Notification struct {
 	AcknowledgedAt *time.Time `json:"acknowledgedAt,omitempty" desc:"AcknowledgedAt is when I acknowledged it; absent while it waits."`
 }
 
+func (n Notification) Icon() string {
+	switch {
+	case n.Section == vocabulary.EventNouns:
+		return vocabulary.EventNoun
+	case n.Source == SourceRun:
+		return vocabulary.ClockNoun
+	}
+	return "system"
+}
+
 func (n Notification) Waiting() bool { return n.Acknowledge && n.AcknowledgedAt == nil }
 
 type ListedNotification struct {
 	Notification
+	Icon    string `json:"icon" jsonschema:"enum=system,enum=routine,enum=hook" desc:"Icon is the icon it's shown with: the section of what it's about, or\nof what asked for it in its run, or system (the app's own)."`
 	Waiting bool   `json:"waiting" desc:"Waiting is true while it waits for me to acknowledge it."`
 	Remote  string `json:"remote,omitempty" desc:"Remote is the remote that made it (\"\": this core's own)."`
 }
@@ -87,7 +100,7 @@ func (f *File) List(filter Filter, limit int) []ListedNotification {
 		if limit > 0 && len(out) == limit {
 			break
 		}
-		out = append(out, ListedNotification{Notification: n, Waiting: n.Waiting()})
+		out = append(out, ListedNotification{Notification: n, Icon: n.Icon(), Waiting: n.Waiting()})
 	}
 	return out
 }
@@ -310,7 +323,7 @@ func update(path string, fn func(*File)) error {
 }
 
 func (n *Notification) Qualify(of func(*string)) {
-	for _, s := range []*string{&n.ID, &n.Routine, &n.Run, &n.Stream} {
+	for _, s := range []*string{&n.ID, &n.Hook, &n.Run, &n.Stream} {
 		of(s)
 	}
 }

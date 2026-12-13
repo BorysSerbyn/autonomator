@@ -8,6 +8,8 @@ import (
 	"slices"
 	"time"
 
+	"github.com/BorysSerbyn/autonomator/core/internal/vocabulary"
+
 	"github.com/BorysSerbyn/autonomator/core/internal/atomicfile"
 	"github.com/BorysSerbyn/autonomator/core/internal/notifications"
 	"github.com/BorysSerbyn/autonomator/core/internal/runstatus"
@@ -67,9 +69,9 @@ func notifyTurnedRed(a *App, now time.Time) {
 
 func held(s *runstatus.Status) map[string]bool {
 	out := map[string]bool{}
-	for _, r := range s.Routines {
+	for _, r := range s.Entries {
 		if !r.Enabled || r.LastRun != nil && (r.LastRun.Outcome == runstatus.OutcomeRunning || r.LastRun.Outcome == runstatus.OutcomeQueued) {
-			out["routine:"+r.Name] = true
+			out[vocabulary.ClockNoun+":"+r.Name] = true
 		}
 	}
 	return out

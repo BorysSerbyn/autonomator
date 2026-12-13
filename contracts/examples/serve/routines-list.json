@@ -1,135 +1,8 @@
 [
   {
-    "name": "open-meet",
-    "called": "program",
-    "path": "/home/me/.config/autono/routines/open-meet/routine.yaml",
-    "on": {
-      "stream": "cal",
-      "type": "meeting.started"
-    },
-    "enabled": true,
-    "staleness": "10m",
-    "timeout": "20m",
-    "rate": 60,
-    "eachRun": "supersedes-previous",
-    "folder": "/home/me/.config/autono/routine-data/open-meet",
-    "trusted": true,
-    "program": {
-      "executable": "/home/me/.config/autono/routines/open-meet/act",
-      "checksum": "be2bb79ee3ec9a659644c659209f2e068fd069fdb1c1c6c4053f9fe0be48746c",
-      "args": [],
-      "writes": false,
-      "secrets": [],
-      "writesText": "Doesn't write: it runs as it is in a dry run"
-    },
-    "actions": [
-      {
-        "name": "fire",
-        "label": "Run with an Event…",
-        "command": [
-          "run",
-          "open-meet"
-        ]
-      },
-      {
-        "name": "fire-dry-run",
-        "label": "Dry Run with an Event…",
-        "command": [
-          "run",
-          "open-meet",
-          "--dry-run"
-        ]
-      },
-      {
-        "name": "review",
-        "label": "Review",
-        "command": [
-          "routines",
-          "trust",
-          "open-meet",
-          "--check"
-        ]
-      },
-      {
-        "name": "pause",
-        "label": "Pause",
-        "command": [
-          "routines",
-          "pause",
-          "open-meet"
-        ]
-      },
-      {
-        "name": "logs",
-        "label": "Logs",
-        "command": [
-          "routines",
-          "logs",
-          "open-meet"
-        ]
-      },
-      {
-        "name": "report",
-        "label": "Report a Problem",
-        "command": [
-          "routines",
-          "report",
-          "open-meet"
-        ]
-      },
-      {
-        "name": "edit",
-        "label": "Edit…",
-        "command": [
-          "routines",
-          "update",
-          "open-meet"
-        ]
-      },
-      {
-        "name": "delete",
-        "label": "Delete…",
-        "command": [
-          "routines",
-          "delete",
-          "open-meet"
-        ],
-        "confirm": {
-          "title": "Delete open-meet?",
-          "text": "Its folder, settings, trust, secrets and memories are deleted; its run history and data folder are kept."
-        }
-      }
-    ],
-    "tools": [],
-    "builtinTools": [],
-    "effort": "",
-    "session": "",
-    "dependencies": [
-      {
-        "name": "cal",
-        "called": "stream",
-        "by": [
-          "its stream cal"
-        ],
-        "stream": {
-          "name": "cal",
-          "mode": "poll",
-          "enabled": true,
-          "trusted": true,
-          "dependents": [
-            {
-              "name": "open-meet"
-            }
-          ]
-        }
-      }
-    ],
-    "when": "When ..."
-  },
-  {
     "name": "timesheet",
     "called": "prompt",
-    "path": "/home/me/.config/autono/routines/timesheet/routine.prompt",
+    "path": "/home/me/.config/autono/routines/prompts/timesheet.prompt",
     "tools": [],
     "enabled": true,
     "schedule": "0 * * * *",
@@ -159,16 +32,15 @@
         "name": "run",
         "label": "Run Now",
         "command": [
-          "run",
-          "timesheet",
-          "--detach"
+          "start",
+          "timesheet"
         ]
       },
       {
         "name": "dry-run",
         "label": "Dry Run",
         "command": [
-          "run",
+          "start",
           "timesheet",
           "--dry-run"
         ]
@@ -185,7 +57,7 @@
       },
       {
         "name": "turn-on",
-        "label": "Trust and Turn On…",
+        "label": "Turn On…",
         "command": [
           "routines",
           "trust",
@@ -193,7 +65,12 @@
           "--yes",
           "--resume"
         ],
-        "review": true
+        "review": true,
+        "help": "Review what it can reach, then turn it on",
+        "confirm": {
+          "title": "Trust and Turn On",
+          "text": "Trusting it lets it run for real with what's listed above. Dry runs never need it."
+        }
       },
       {
         "name": "pause",
@@ -202,7 +79,8 @@
           "routines",
           "pause",
           "timesheet"
-        ]
+        ],
+        "help": "Stop running it on its schedule"
       },
       {
         "name": "logs",
@@ -264,6 +142,13 @@
       }
     ],
     "dependencies": [],
-    "when": "Every hour"
+    "when": "Every hour",
+    "section": "routines",
+    "problemsTitle": "Can't schedule",
+    "listText": "Every hour",
+    "about": "Runs: Every hour.",
+    "fileTitle": "Routine file",
+    "accessTitle": "What it can reach",
+    "nextRunText": "None"
   }
 ]

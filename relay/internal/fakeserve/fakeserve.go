@@ -35,6 +35,7 @@ func New() *Serve {
 		Answers: map[string]json.RawMessage{
 			"status":        statusOutput,
 			"routines list": Example("routines-list.json"),
+			"hooks list":    Example("hooks-list.json"),
 			"runs":          Example("runs.json"),
 			"runs show":     Example("runs-show.json"),
 		},

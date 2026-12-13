@@ -12,6 +12,8 @@ import (
 	"strings"
 	"time"
 
+	"github.com/BorysSerbyn/autonomator/core/internal/vocabulary"
+
 	"github.com/BorysSerbyn/autonomator/core/internal/atomicfile"
 	"github.com/BorysSerbyn/autonomator/core/internal/words"
 )
@@ -19,7 +21,7 @@ import (
 func Load(path string) (*Status, error) {
 	raw, err := os.ReadFile(path)
 	if errors.Is(err, fs.ErrNotExist) {
-		return &Status{SchemaVersion: SchemaVersion, Health: HealthNone, Routines: []Routine{}}, nil
+		return &Status{SchemaVersion: SchemaVersion, Health: HealthNone, Entries: []Entry{}}, nil
 	}
 	if err != nil {
 		return nil, err
@@ -31,50 +33,50 @@ func Load(path string) (*Status, error) {
 	return &s, nil
 }
 
-func Record(path, name string, run Run, now time.Time) error {
+func Record(path, name, section string, run Run, now time.Time) error {
 	return update(path, now, func(s *Status) {
-		for i := range s.Routines {
-			if s.Routines[i].Name == name {
-				s.Routines[i].LastRun = &run
+		for i := range s.Entries {
+			if s.Entries[i].Name == name {
+				s.Entries[i].LastRun = &run
 				return
 			}
 		}
-		s.Routines = append(s.Routines, Routine{Name: name, Enabled: true, LastRun: &run})
+		s.Entries = append(s.Entries, Entry{Name: name, Section: section, Enabled: true, LastRun: &run})
 	})
 }
 
 type Setup struct {
-	Routine
+	Entry
 	KeepGaps, CatchingUp bool
 }
 
 func Sync(path string, setups map[string]Setup, now time.Time) error {
 	return update(path, now, func(s *Status) {
-		prev := map[string]Routine{}
-		for _, r := range s.Routines {
+		prev := map[string]Entry{}
+		for _, r := range s.Entries {
 			prev[r.Name] = r
 		}
-		s.Routines = s.Routines[:0]
+		s.Entries = s.Entries[:0]
 		for name, setup := range setups {
 			setup.Name = name
-			s.Routines = append(s.Routines, setup.After(prev[name], setup.KeepGaps, setup.CatchingUp, now))
+			s.Entries = append(s.Entries, setup.After(prev[name], setup.KeepGaps, setup.CatchingUp, now))
 		}
 	})
 }
 
 func SetGaps(path, name string, gaps []Gap, now time.Time) error {
-	return updateEntry(path, name, now, func(r *Routine) { r.Gaps, r.OldestGap = GapsOf(gaps) })
+	return updateEntry(path, name, now, func(r *Entry) { r.Gaps, r.OldestGap = GapsOf(gaps) })
 }
 
 func SetCatchingUp(path, name string, c *CatchingUp, now time.Time) error {
-	return updateEntry(path, name, now, func(r *Routine) { r.CatchingUp = c })
+	return updateEntry(path, name, now, func(r *Entry) { r.CatchingUp = c })
 }
 
-func updateEntry(path, name string, now time.Time, change func(*Routine)) error {
+func updateEntry(path, name string, now time.Time, change func(*Entry)) error {
 	return update(path, now, func(s *Status) {
-		for i := range s.Routines {
-			if s.Routines[i].Name == name {
-				change(&s.Routines[i])
+		for i := range s.Entries {
+			if s.Entries[i].Name == name {
+				change(&s.Entries[i])
 			}
 		}
 	})
@@ -90,16 +92,16 @@ func GapsOf(gaps []Gap) (int, *Gap) {
 
 func ResetHealth(path string, names []string, now time.Time) error {
 	return update(path, now, func(s *Status) {
-		for i := range s.Routines {
-			if slices.Contains(names, s.Routines[i].Name) {
+		for i := range s.Entries {
+			if slices.Contains(names, s.Entries[i].Name) {
 				at := now
-				s.Routines[i].HealthResetAt = &at
+				s.Entries[i].HealthResetAt = &at
 			}
 		}
 	})
 }
 
-func reset(r Routine) bool {
+func reset(r Entry) bool {
 	if r.HealthResetAt == nil {
 		return false
 	}
@@ -154,7 +156,7 @@ func assess(s *Status, now time.Time) (Health, []Reason) {
 	verdict := HealthNone
 	listeners, streamProblems := map[string][]string{}, map[string][]Problem{}
 	var failing []string
-	for _, r := range s.Routines {
+	for _, r := range s.Entries {
 		if !r.Enabled {
 			continue
 		}
@@ -222,7 +224,7 @@ func onRemote(remote string, why Reason) Reason {
 	if why.Action == "show-setup" {
 		why.Action = "show-remotes"
 	}
-	for _, name := range []*string{&why.Routine, &why.Run, &why.Stream} {
+	for _, name := range []*string{&why.Hook, &why.Run, &why.Stream} {
 		if *name != "" {
 			*name = remote + ":" + *name
 		}
@@ -267,7 +269,7 @@ func (s *Status) SchedulerAlive(now time.Time) bool {
 
 func (s *Status) Own(now time.Time) *Status {
 	own := *s
-	own.Routines, own.Remotes = slices.Clone(s.Routines), nil
+	own.Entries, own.Remotes = slices.Clone(s.Entries), nil
 	recompute(&own, now)
 	return &own
 }
@@ -279,16 +281,16 @@ func (s *Status) Red(now time.Time) map[string]Reason {
 		case why.Health != HealthError:
 		case why.Stream != "":
 			red["stream:"+why.Stream] = why
-		case why.Routine != "":
-			red["routine:"+why.Routine] = why
+		case why.Hook != "":
+			red[vocabulary.ClockNoun+":"+why.Hook] = why
 		}
 	}
 	return red
 }
 
-func turnOnOnly(r Routine) bool { return r.TurnOn && len(r.Problems) > 0 }
+func turnOnOnly(r Entry) bool { return r.TurnOn && len(r.Problems) > 0 }
 
-func (r Routine) split() (own, stream []Problem) {
+func (r Entry) split() (own, stream []Problem) {
 	for _, p := range r.Problems {
 		if p.Stream != "" {
 			stream = append(stream, p)
@@ -312,13 +314,13 @@ func summary(h Health) string {
 	case HealthOK:
 		return "All good"
 	case HealthNone:
-		return "No routines enabled"
+		return "No " + vocabulary.ClockNouns + " enabled"
 	default:
 		return ""
 	}
 }
 
-func entryState(r Routine, now time.Time) (Health, string) {
+func entryState(r Entry, now time.Time) (Health, string) {
 	if !r.Enabled {
 		return HealthNone, "Paused"
 	}
@@ -355,7 +357,7 @@ func entryState(r Routine, now time.Time) (Health, string) {
 	return HealthOK, summary
 }
 
-func gapsText(r Routine) string {
+func gapsText(r Entry) string {
 	if r.Gaps == 0 || r.OldestGap == nil {
 		return ""
 	}
@@ -366,12 +368,12 @@ func gapsText(r Routine) string {
 	return fmt.Sprintf("%s runs to catch up, the oldest %s", GapCount(r.Gaps), oldest)
 }
 
-func gapsReason(r Routine) Reason {
+func gapsReason(r Entry) Reason {
 	text := gapsText(r)
 	if text == "" {
 		return Reason{}
 	}
-	return Reason{Target: Target{Routine: r.Name, Run: r.OldestGap.Run, Gaps: true}.Aimed(""), Health: HealthAttention, Text: r.Name + ": " + text}
+	return Reason{Target: Target{Hook: r.Name, Section: r.Section, Run: r.OldestGap.Run, Gaps: true}.Aimed(""), Health: HealthAttention, Text: r.Name + ": " + text}
 }
 
 func When(t, now time.Time) string { return when(t, now) }
@@ -394,13 +396,13 @@ func when(t, now time.Time) string {
 	}
 }
 
-func running(r Routine, now time.Time) bool {
+func running(r Entry, now time.Time) bool {
 	run := r.LastRun
 	return run != nil && run.Outcome == OutcomeRunning && !stuck(*run, now)
 }
 
 func busy(s *Status) bool {
-	return slices.ContainsFunc(s.Routines, func(r Routine) bool { return r.Running }) ||
+	return slices.ContainsFunc(s.Entries, func(r Entry) bool { return r.Running }) ||
 		slices.ContainsFunc(s.Remotes, func(r Remote) bool { return r.Busy })
 }
 
@@ -411,8 +413,8 @@ func stuck(run Run, now time.Time) bool {
 	return now.Sub(run.StartedAt) > MaxRunDuration
 }
 
-func whyUnhealthy(r Routine, now time.Time) Reason {
-	why := Reason{Target: Target{Routine: r.Name}.Aimed(""), Health: HealthError}
+func whyUnhealthy(r Entry, now time.Time) Reason {
+	why := Reason{Target: Target{Hook: r.Name, Section: r.Section}.Aimed(""), Health: HealthError}
 	if len(r.Problems) > 0 {
 		why.Text, why.Detail = r.Name+" can't run", texts(r.Problems)
 		return why
@@ -474,15 +476,15 @@ func SetProblem(path, problem string, now time.Time) error {
 func MarkInterrupted(path string, now time.Time, mark func(name string, run Run) bool) (map[string]Run, error) {
 	marked := map[string]Run{}
 	err := update(path, now, func(s *Status) {
-		for i := range s.Routines {
-			if run := s.Routines[i].LastRun; run != nil && (run.Outcome == OutcomeRunning || run.Outcome == OutcomeQueued) && mark(s.Routines[i].Name, *run) {
+		for i := range s.Entries {
+			if run := s.Entries[i].LastRun; run != nil && (run.Outcome == OutcomeRunning || run.Outcome == OutcomeQueued) && mark(s.Entries[i].Name, *run) {
 				fin := now
 				run.Reason = "interrupted: the scheduler stopped during the run"
 				if run.Outcome == OutcomeQueued {
 					run.Reason = "interrupted: the scheduler stopped while the run waited for its turn"
 				}
 				run.FinishedAt, run.Outcome = &fin, OutcomeFailed
-				marked[s.Routines[i].Name] = *run
+				marked[s.Entries[i].Name] = *run
 			}
 		}
 	})
@@ -498,13 +500,13 @@ func update(path string, now time.Time, fn func(*Status)) error {
 }
 
 func recompute(s *Status, now time.Time) {
-	sort.Slice(s.Routines, func(i, j int) bool { return s.Routines[i].Name < s.Routines[j].Name })
-	if s.Routines == nil {
-		s.Routines = []Routine{}
+	sort.Slice(s.Entries, func(i, j int) bool { return s.Entries[i].Name < s.Entries[j].Name })
+	if s.Entries == nil {
+		s.Entries = []Entry{}
 	}
 	s.SchemaVersion, s.UpdatedAt = SchemaVersion, now
-	for i := range s.Routines {
-		s.Routines[i].settle(now)
+	for i := range s.Entries {
+		s.Entries[i].settle(now)
 	}
 	s.Health, s.Reasons = assess(s, now)
 	s.Summary = summary(s.Health)

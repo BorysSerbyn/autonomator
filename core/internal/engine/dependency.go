@@ -43,7 +43,7 @@ func (ds *Dependencies) Add(d Dependency, off bool) { *ds = append(*ds, row{d, o
 
 type node struct {
 	row
-	by, open []problem.Named
+	by, open, users []problem.Named
 }
 
 func (ds Dependencies) walk(a *App) []node {
@@ -64,6 +64,9 @@ func (ds Dependencies) walk(a *App) []node {
 			}
 			if !slices.Contains(out[i].by, who) {
 				out[i].by = append(out[i].by, who)
+			}
+			if !slices.Contains(out[i].users, by) {
+				out[i].users = append(out[i].users, by)
 			}
 			opened := !behind && len(out[i].open) == 0
 			if !behind && !slices.Contains(out[i].open, who) {

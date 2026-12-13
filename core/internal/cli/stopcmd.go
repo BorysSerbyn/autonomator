@@ -3,6 +3,8 @@ package cli
 import (
 	"fmt"
 
+	"github.com/BorysSerbyn/autonomator/core/internal/vocabulary"
+
 	"github.com/spf13/cobra"
 
 	"github.com/BorysSerbyn/autonomator/core/internal/engine"
@@ -10,19 +12,19 @@ import (
 )
 
 type StopOutput struct {
-	Routine string            `json:"routine"`
+	Hook    string            `json:"routine"`
 	Outcome runstatus.Outcome `json:"outcome"`
 	Reason  string            `json:"reason,omitempty"`
 }
 
 func (v *StopOutput) qualify(o origin) {
-	o.of(&v.Routine)
+	o.of(&v.Hook)
 }
 
 func newStopCmd() *cobra.Command {
 	cmd := &cobra.Command{
-		Use:   "stop <routine>",
-		Short: "Stop a routine's run in progress (or waiting for its turn), or its catch-up; it's recorded as stopped",
+		Use:   "stop <" + vocabulary.ClockNoun + ">",
+		Short: "Stop a " + vocabulary.ClockNoun + "'s run in progress (or waiting for its turn), or its catch-up; it's recorded as stopped",
 		Long: "Asks the run to stop, whichever process runs it (the scheduler, a terminal, a frontend), and waits " +
 			"for it to end. A stopped run is recorded as stopped, not as a failure. A catch-up (`catch-up`) is stopped as a " +
 			"whole: its run ends, and the gaps it didn't run stay gaps.",
@@ -33,7 +35,7 @@ func newStopCmd() *cobra.Command {
 			if err != nil {
 				return err
 			}
-			return emit(cmd, out, fmt.Sprintf("%s: %s", out.Routine, out.Outcome))
+			return emit(cmd, out, fmt.Sprintf("%s: %s", out.Hook, out.Outcome))
 		}),
 	}
 	jsonFlag(cmd.Flags(), StopOutput{})
@@ -45,5 +47,5 @@ func stop(cmd *cobra.Command, a *engine.App, name string) (StopOutput, error) {
 	if err != nil {
 		return StopOutput{}, err
 	}
-	return StopOutput{Routine: name, Outcome: outcome, Reason: reason}, nil
+	return StopOutput{Hook: name, Outcome: outcome, Reason: reason}, nil
 }

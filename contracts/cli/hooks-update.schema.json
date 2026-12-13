@@ -1,0 +1,24 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "hooks-update.schema.json",
+  "properties": {
+    "name": {
+      "type": "string"
+    },
+    "path": {
+      "type": "string"
+    },
+    "enabled": {
+      "type": "boolean",
+      "description": "Enabled is whether it runs (on its schedule, on its events) after the\nchange: what's added starts off; absent for deletes."
+    }
+  },
+  "additionalProperties": false,
+  "type": "object",
+  "required": [
+    "name",
+    "path"
+  ],
+  "title": "autono hooks update --json",
+  "description": "Change is the output of what adds, changes or deletes a routine, hook, stream or app (`routines|hooks create/add/update/delete/pause/resume`, `streams add/update/delete/pause/resume`, `apps add/update/delete`, with --json)."
+}

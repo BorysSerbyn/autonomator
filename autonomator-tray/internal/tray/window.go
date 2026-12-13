@@ -22,7 +22,9 @@ const (
 	SettingsWindow        WindowKind = "settings"
 	RoutinesWindow        WindowKind = "routines"
 	RoutineWindow         WindowKind = "routine"
+	HooksWindow           WindowKind = "hooks"
 	NotificationsWindow   WindowKind = "notifications"
+	HookWindow            WindowKind = "hook"
 	StreamWindow          WindowKind = "stream"
 	UpdatesWindow         WindowKind = "updates"
 	TemplateUpdatesWindow WindowKind = "template-updates"
@@ -40,6 +42,7 @@ var screens = map[WindowKind][]string{
 	SetupWindow:           {"setup"},
 	SettingsWindow:        {"settings", "list", "--scope", "app"},
 	RoutinesWindow:        {"routines", "list"},
+	HooksWindow:           {"hooks", "list"},
 	NotificationsWindow:   {"notifications", "list"},
 	UpdatesWindow:         {"update", "--ask"},
 	TemplateUpdatesWindow: {"templates", "outdated"},
@@ -50,7 +53,7 @@ func (w Window) Command() []string {
 	case w.Run != "":
 		return []string{"runs", "show", w.Run}
 	case w.Review:
-		return []string{"routines", "trust", w.Name, "--resume"}
+		return []string{string(w.Kind) + "s", "trust", w.Name, "--resume"}
 	case w.Name != "":
 		return []string{string(w.Kind) + "s", "show", w.Name}
 	}

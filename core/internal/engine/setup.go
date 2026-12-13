@@ -8,6 +8,8 @@ import (
 	"strings"
 	"time"
 
+	"github.com/BorysSerbyn/autonomator/core/internal/vocabulary"
+
 	"github.com/BorysSerbyn/autonomator/core/internal/apps"
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/problem"
 	"github.com/BorysSerbyn/autonomator/core/internal/llm/api"
@@ -29,14 +31,9 @@ type SetupOutput struct {
 
 type SetupGroup struct {
 	Title       string `json:"title"`
+	Single      bool   `json:"single,omitempty" desc:"Single is true for a group shown as one prominent step (templates, the\nmodel backend, plan usage, Claude Code)."`
 	Progress    string `json:"progress" desc:"Progress says how many of its steps are done (\"2 of 3 done\")."`
 	steps, done int
-}
-
-var setupGroups = map[string]string{
-	StepTemplates: "Templates", StepBackend: "Model backend", StepUsage: "Model backend", StepMCP: "Model backend",
-	StepRoutine: "Routines", StepApp: "What they need", StepPermission: "What they need", StepSignIn: "What they need",
-	StepTurnOn: "Turn on",
 }
 
 func (a *App) SetupLeft() ([]string, error) {
@@ -77,6 +74,10 @@ func (a *App) Setup() (SetupOutput, error) {
 		return SetupOutput{}, err
 	}
 	steps := []SetupStep{templatesStep(names, a.templatesOffered()), backend}
+	if err := a.MigrationProblem(); err != nil {
+		steps = append(steps, SetupStep{Step: StepData, Subject: a.Layout.Data(), Title: "Convert the data folder", Status: words.Capitalize(err.Error()),
+			Commands: []string{product.Command + " doctor   # says what's wrong; the next command tries again once it's fixed"}})
+	}
 	if st, ok, err := a.usageStep(); err != nil {
 		return SetupOutput{}, err
 	} else if ok {
@@ -101,14 +102,14 @@ func (a *App) Setup() (SetupOutput, error) {
 		g := setupGroups[st.Step]
 		steps[i].Group = g
 		if len(out.Groups) == 0 || out.Groups[len(out.Groups)-1].Title != g {
-			out.Groups = append(out.Groups, SetupGroup{Title: g})
+			out.Groups = append(out.Groups, SetupGroup{Title: g, Single: singleSetupGroups[st.Step]})
 		}
 		group := &out.Groups[len(out.Groups)-1]
 		group.steps++
 		if st.Done {
 			group.done++
 		}
-		group.Progress = fmt.Sprintf("%d of %d done", group.done, group.steps)
+		group.Progress = setupProgress(st.Step, group.done, group.steps)
 		if !st.Done && !st.Optional {
 			out.Remaining++
 		}
@@ -118,21 +119,21 @@ func (a *App) Setup() (SetupOutput, error) {
 }
 
 func templatesStep(names []string, offered int) SetupStep {
-	st := SetupStep{Step: StepTemplates, Title: "Templates", Done: len(names) > 0, Optional: true, Status: "No routines installed yet",
+	st := SetupStep{Step: StepTemplates, Title: "Templates", Done: len(names) > 0, Optional: true, Status: "No " + vocabulary.ClockNouns + " installed yet",
 		Ask: "First, on its own: which of the templates' projects do you work on (name each one, even if there's " +
-			"only one)? Then, each template as its own choice: which should be installed as routines, of those of " +
-			"your projects and those for any project? Templates with the same name are alternatives. A routine on events comes " +
+			"only one)? Then, each template as its own choice: which should be installed as " + vocabulary.ClockNouns + ", of those of " +
+			"your projects and those for any project? Templates with the same name are alternatives. A " + vocabulary.ClockNoun + " on events comes " +
 			"with the stream it listens to (with): it's one choice, installed together. None are picked by default.",
 		Commands: []string{
-			product.Command + " templates list --json   # each template's project (none: for any project); offer only the ones of the projects they work on, and those with none, and only those with supportsBackend (the others need another llm.backend); a routine whose with has a stream is one choice with it, its params theirs together",
+			product.Command + " templates list --json   # each template's project (none: for any project); offer only the ones of the projects they work on, and those with none, and only those with supportsBackend (the others need another llm.backend); a " + vocabulary.ClockNoun + " whose with has a stream is one choice with it, its params theirs together",
 			product.Command + " templates install <template> [--set <param>=<value>]...",
 		}}
 	if offered == 0 {
-		st.Ask = "There are no templates to install. Write a routine of your own instead, or skip this step."
-		st.Commands = []string{product.Command + " routines create <name> --from <file>   # a routine of their own, written with them"}
+		st.Ask = "There are no templates to install. Write a " + vocabulary.ClockNoun + " of your own instead, or skip this step."
+		st.Commands = []string{product.Command + " " + vocabulary.ClockNouns + " create <name> --from <file>   # a " + vocabulary.ClockNoun + " of their own, written with them"}
 	}
 	if st.Done {
-		st.Status = "Routines installed: " + strings.Join(names, ", ")
+		st.Status = vocabulary.ClockTitles + " installed: " + strings.Join(names, ", ")
 	}
 	return st
 }
@@ -163,7 +164,7 @@ func (a *App) backendStep() (SetupStep, error) {
 	}
 	st := SetupStep{Step: StepBackend, Title: "Model backend", Done: b.Problem == "", Status: b.Status(), SignIn: b.SignIn,
 		Setting: def.Key, Settings: backend.Info().Settings,
-		Ask:      "Which backend should run your routines?\n" + strings.Join(ChoiceLines(def, "- ", ": "), "\n"),
+		Ask:      "Which backend should run your " + vocabulary.ClockNouns + "?\n" + strings.Join(ChoiceLines(def, "- ", ": "), "\n"),
 		Commands: []string{product.Command + " settings set " + def.Key + " <" + strings.Join(def.Enum, "|") + ">"}}
 	if b.SignIn != "" {
 		st.does("sign-in", loginArgs(b.SignIn)...)
@@ -242,25 +243,31 @@ func (a *App) runnableSteps(stepped map[problem.Thing]bool) (problems, turnOns [
 		if len(commands) == 0 {
 			commands = []string{product.Command + " doctor   # says what's wrong and how to fix it"}
 		}
-		problems = append(problems, SetupStep{Step: StepRoutine, Subject: name, Title: "Fix " + name,
+		problems = append(problems, SetupStep{Step: StepFix, Subject: name, Title: "Fix " + name,
 			Status: words.Capitalize(why), Commands: commands})
 	}
 	for _, b := range broken {
 		fix(b.Name, b.Err.Error())
+		problems[len(problems)-1].Section = storeNamed(a.Layout, b.Name).Name()
 	}
 	for _, x := range all {
 		rd := a.Assess(x)
+		from := len(problems)
 		if rd.broken {
 			fix(x.Name(), rd.Problems[0].Text())
-			continue
-		}
-		for _, p := range rd.Problems {
-			if !stepped[p.About] {
-				fix(x.Name(), p.Text())
+		} else {
+			for _, p := range rd.Problems {
+				if !stepped[p.About] {
+					fix(x.Name(), p.Text())
+				}
+			}
+			if t := x.trigger.turnOn(a, x, rd); t.Step != "" {
+				turnOns = append(turnOns, t.SetupStep)
+				turnOns[len(turnOns)-1].Section = x.store.Name()
 			}
 		}
-		if t := x.trigger.turnOn(a, x, rd); t.Step != "" {
-			turnOns = append(turnOns, t.SetupStep)
+		for i := from; i < len(problems); i++ {
+			problems[i].Section = x.store.Name()
 		}
 	}
 	return problems, turnOns, nil
@@ -362,7 +369,10 @@ func (e ExternalApp) setupStep(a *App, users []DependentRow) (SetupStep, bool) {
 		st.Done, st.Status = true, "Installed when first needed; used by "+who
 	case v.Untrusted != "":
 		st.Status, st.Ask = "Not trusted; used by "+who, "Review and trust "+name+"?"+need
+		st.Actions.add("review", "apps", "trust", name, "--check")
 		st.does("trust", "apps", "trust", name, "--yes")
+		st.Actions[len(st.Actions)-1].Review = true
+		st.Commands = append([]string{product.Command + " apps trust " + name + " --check --json   # show me its scripts before asking"}, st.Commands...)
 	case v.Problem != "" && v.Fix != "":
 		st.Status, st.Ask, st.Commands = "Not installed; used by "+who, "Install "+name+"?"+need, []string{v.Fix}
 		if t := shippedApp(name); t != nil {

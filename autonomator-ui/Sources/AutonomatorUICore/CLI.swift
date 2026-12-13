@@ -154,12 +154,16 @@ public struct CLI: Sendable {
         perform(["runs", "show", id, "--open"])
     }
 
-    public func routines() -> Result<[RoutineView], Failure> {
-        call([RoutineView].self, ["routines", "list"])
+    public func sections() -> Result<[Components.Schemas.Section], Failure> {
+        call(Components.Schemas.PathsOutput.self, ["paths"]).map(\.sections)
     }
 
-    public func routine(_ name: String) -> Result<RoutineView, Failure> {
-        call(RoutineView.self, ["routines", "show", name])
+    public func runnables(_ section: SidebarSection) -> Result<[HookView], Failure> {
+        call([HookView].self, [section.rawValue, "list"])
+    }
+
+    public func runnable(_ name: String, in section: SidebarSection) -> Result<HookView, Failure> {
+        call(HookView.self, [section.rawValue, "show", name])
     }
 
     public func runs(_ routine: String, limit: Int) -> Result<[Components.Schemas.RunSummary], Failure> {

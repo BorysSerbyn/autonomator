@@ -21,7 +21,7 @@ type Dependency struct {
 	Permission string   `json:"permission,omitempty"`
 	Server     string   `json:"server,omitempty"`
 	TurnedOff  bool     `json:"off,omitempty" desc:"TurnedOff is true for an app it needs turned off (held closed) while a\nrun uses it."`
-	Tools      []string `json:"tools,omitempty" desc:"Tools, when set, are the only tools that need it: a routine depends on\nit only when it's allowed one of them."`
+	Tools      []string `json:"tools,omitempty" desc:"Tools, when set, are the only tools that need it: a prompt depends on\nit only when it's allowed one of them."`
 }
 
 func App(name string) Dependency { return Dependency{App: name} }
@@ -49,10 +49,10 @@ func Permissions(names []string) []Dependency {
 }
 
 type InProcess struct {
-	Serve          func(h Host) (*sdk.Server, error)
-	Secrets        []SecretSpec
-	RoutineSection bool
-	Dependencies   func(h Host) []Dependency
+	Serve        func(h Host) (*sdk.Server, error)
+	Secrets      []SecretSpec
+	HookSection  bool
+	Dependencies func(h Host) []Dependency
 }
 
 type SecretSpec struct {
@@ -67,7 +67,7 @@ type Host interface {
 	Config(v any) error
 	Secret(name string) (string, error)
 	DataDir() (string, error)
-	RoutineConfig(v any) error
+	HookConfig(v any) error
 	Run() Run
 	Notify(n Notice) (id string, err error)
 }
@@ -80,9 +80,9 @@ type Notice struct {
 }
 
 type Run struct {
-	Routine string
-	ID      string
-	Folder  string
+	Hook   string
+	ID     string
+	Folder string
 }
 
 type ServerSpec struct {

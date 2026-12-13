@@ -5,6 +5,8 @@ import (
 	"os"
 	"time"
 
+	"github.com/BorysSerbyn/autonomator/core/internal/vocabulary"
+
 	"github.com/spf13/cobra"
 
 	"github.com/BorysSerbyn/autonomator/core/internal/cli/internal/browser"
@@ -19,18 +21,18 @@ func logFlags(cmd *cobra.Command, o *engine.LogOptions) {
 	cmd.Flags().StringVar(&o.Since, "since", "", "only runs started after this: a duration back (7d, 12h) or a date (2026-11-17)")
 }
 
-func newLogsCmd() *cobra.Command {
+func newLogsCmd(g group) *cobra.Command {
 	var o engine.LogOptions
 	var out string
-	cmd := &cobra.Command{
-		Use:         "logs <routine>",
+	cmd := g.adapt(&cobra.Command{
+		Use:         "logs <" + vocabulary.ClockNoun + ">",
 		Annotations: readOnly(),
-		Short:       "Export a routine's recent logs as a zip: its runs, its file and the app's log lines about them, with secrets redacted",
+		Short:       "Export a " + vocabulary.ClockNoun + "'s recent logs as a zip: its runs, its file and the app's log lines about them, with secrets redacted",
 		Long: "Writes a zip of its latest runs (each as `runs show` prints it, and its record), its file, and " +
 			"the scheduler's and frontends' log lines from those runs or naming it. What looks like a token, key or password " +
 			"is replaced with [redacted] and the home folder is written ~, but the runs' text and tool results are kept: " +
 			"read it before sharing it.",
-		Example: "  " + product.Command + " routines logs standup\n  " + product.Command + " routines logs standup --since 2d --out ~/Desktop/standup.zip",
+		Example: "  " + product.Command + " " + vocabulary.ClockNouns + " logs standup\n  " + product.Command + " " + vocabulary.ClockNouns + " logs standup --since 2d --out ~/Desktop/standup.zip",
 		Args:    cobra.ExactArgs(1),
 		RunE: withApp(func(cmd *cobra.Command, a *engine.App, args []string) error {
 			res, err := remoteLogs(cmd, a, args, out)
@@ -50,7 +52,7 @@ func newLogsCmd() *cobra.Command {
 			}
 			return nil
 		}),
-	}
+	})
 	logFlags(cmd, &o)
 	cmd.Flags().StringVar(&out, "out", "", "write the zip here (default: the app's reports folder, kept a week)")
 	hideFromMCP(cmd, "out")
@@ -70,18 +72,18 @@ func remoteLogs(cmd *cobra.Command, a *engine.App, args []string, out string) (*
 	return &logs, os.WriteFile(logs.Path, res.File, 0o600)
 }
 
-func newReportCmd() *cobra.Command {
+func newReportCmd(g group) *cobra.Command {
 	var o engine.LogOptions
 	var title, description string
 	var includeLogs, dryRun bool
-	cmd := &cobra.Command{
-		Use:   "report <routine>",
-		Short: "Report a bug in a routine: opens a new issue on the app's GitHub repository, filled in, to file from your own account",
+	cmd := g.adapt(&cobra.Command{
+		Use:   "report <" + vocabulary.ClockNoun + ">",
+		Short: "Report a bug in a " + vocabulary.ClockNoun + ": opens a new issue on the app's GitHub repository, filled in, to file from your own account",
 		Long: "Fills in a new issue (the title, what happened, the app's version and OS, its latest runs) and " +
 			"opens it in the browser: you read it and submit it from your GitHub account. With --include-logs, its " +
-			"logs (as `routines logs` exports them) are saved too and shown in the file manager: drag the zip onto " +
+			"logs (as `" + vocabulary.ClockNouns + " logs` exports them) are saved too and shown in the file manager: drag the zip onto " +
 			"the issue (GitHub's page can't be handed a file). Issues on a public repository are public.",
-		Example:     "  " + product.Command + " routines report standup --title \"Posts twice\" --description \"It posted the report twice at 9:20.\" --include-logs",
+		Example:     "  " + product.Command + " " + vocabulary.ClockNouns + " report standup --title \"Posts twice\" --description \"It posted the report twice at 9:20.\" --include-logs",
 		Annotations: map[string]string{annReadOnlyWith: "dry-run"},
 		Args:        cobra.ExactArgs(1),
 		RunE: withApp(func(cmd *cobra.Command, a *engine.App, args []string) error {
@@ -119,7 +121,7 @@ func newReportCmd() *cobra.Command {
 			}
 			return nil
 		}),
-	}
+	})
 	logFlags(cmd, &o)
 	cmd.Flags().StringVar(&title, "title", "", "the issue's title (default: \"<name>: \", to finish on the page)")
 	cmd.Flags().StringVar(&description, "description", "", "what happened, and what you expected")

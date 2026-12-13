@@ -14,6 +14,8 @@ import (
 	"sync"
 	"time"
 
+	"github.com/BorysSerbyn/autonomator/core/internal/vocabulary"
+
 	"github.com/firebase/genkit/go/genkit"
 	"github.com/google/jsonschema-go/jsonschema"
 	sdk "github.com/modelcontextprotocol/go-sdk/mcp"
@@ -50,7 +52,7 @@ type Request struct {
 }
 
 type Write struct {
-	Tool   string         `json:"tool" desc:"Tool is the routine's name for it (server/tool when it names the server)."`
+	Tool   string         `json:"tool" desc:"Tool is the prompt's name for it (server/tool when it names the server)."`
 	Server string         `json:"server,omitempty" desc:"Server is the server offering it."`
 	Args   map[string]any `json:"args"`
 	Error  string         `json:"error,omitempty" desc:"Error is the tool's error, when the call failed."`
@@ -68,11 +70,11 @@ type Result struct {
 	OutputTokens int     `json:"outputTokens"`
 	CachedTokens int     `json:"cachedTokens"`
 	CostUSD      float64 `json:"costUsd,omitempty" desc:"CostUSD is the run's cost at API list prices: api runs on Anthropic's API only (agent CLI\nruns are on the CLI's own plan, and the app never works out a cost for them)."`
-	PromptSource string  `json:"promptSource" desc:"the routine file"`
-	Output       any     `json:"output,omitempty" desc:"Output is the result in the shape the routine declared (Dotprompt\noutput: schema), validated; absent for routines without one."`
-	Outcome      string  `json:"outcome,omitempty" desc:"Outcome is the routine's own report when the run succeeded: done or\nnothing_to_do (a failed report fails the run). Reason says why."`
+	PromptSource string  `json:"promptSource" desc:"the prompt file"`
+	Output       any     `json:"output,omitempty" desc:"Output is the result in the shape the prompt declared (Dotprompt\noutput: schema), validated; absent for prompts without one."`
+	Outcome      string  `json:"outcome,omitempty" desc:"Outcome is the prompt's own report when the run succeeded: done or\nnothing_to_do (a failed report fails the run). Reason says why."`
 	Reason       string  `json:"reason,omitempty"`
-	Case         string  `json:"case,omitempty" desc:"Case is the nothing-to-do case a nothing_to_do report cited (one of\nthe routine's autonomator.outcome.nothingToDo); Evidence is what the\nreport gave as showing its outcome."`
+	Case         string  `json:"case,omitempty" desc:"Case is the nothing-to-do case a nothing_to_do report cited (one of\nthe prompt's autonomator.outcome.nothingToDo); Evidence is what the\nreport gave as showing its outcome."`
 	Evidence     string  `json:"evidence,omitempty"`
 
 	reported *reported
@@ -415,7 +417,7 @@ func effort(e string) string {
 
 func CheckOutput(schema map[string]any, v any) error {
 	if v == nil {
-		return errors.New("the routine declares an output schema, but the result came back without one")
+		return errors.New("the " + vocabulary.ClockNoun + " declares an output schema, but the result came back without one")
 	}
 	b, err := json.Marshal(schema)
 	if err != nil {
@@ -437,7 +439,7 @@ func CheckOutput(schema map[string]any, v any) error {
 		return err
 	}
 	if err := resolved.Validate(instance); err != nil {
-		return fmt.Errorf("the result doesn't match the routine's output schema: %w", err)
+		return fmt.Errorf("the result doesn't match the "+vocabulary.ClockNoun+"'s output schema: %w", err)
 	}
 	return nil
 }

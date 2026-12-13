@@ -12,6 +12,8 @@ import (
 	"slices"
 	"strings"
 
+	"github.com/BorysSerbyn/autonomator/core/internal/vocabulary"
+
 	"github.com/BorysSerbyn/autonomator/core/internal/atomicfile"
 	"github.com/BorysSerbyn/autonomator/core/internal/product"
 )
@@ -21,9 +23,9 @@ const Global = ""
 const globalFile = "_global.md"
 
 type Memory struct {
-	ID      string `json:"id"`
-	Text    string `json:"text"`
-	Routine string `json:"routine,omitempty" desc:"Routine is the routine it's for; empty for every routine."`
+	ID   string `json:"id"`
+	Text string `json:"text"`
+	Hook string `json:"routine,omitempty" desc:"Hook is the name of what it's for; empty for every one."`
 }
 
 type Store struct{ Dir string }
@@ -56,7 +58,7 @@ func (s Store) List(scope string) ([]Memory, error) {
 	for sc.Scan() {
 		if text, ok := strings.CutPrefix(strings.TrimSpace(sc.Text()), "- "); ok {
 			if text = clean(text); text != "" {
-				out = append(out, Memory{ID: ID(text), Text: text, Routine: scope})
+				out = append(out, Memory{ID: ID(text), Text: text, Hook: scope})
 			}
 		}
 	}
@@ -87,16 +89,16 @@ func (s Store) Scopes() ([]string, error) {
 
 func ScopeName(scope string) string {
 	if scope == Global {
-		return "every routine"
+		return "every " + vocabulary.ClockNoun
 	}
 	return scope
 }
 
-func routineArg(scope string) string {
+func hookArg(scope string) string {
 	if scope == Global {
 		return ""
 	}
-	return " --routine " + scope
+	return " --" + vocabulary.ClockNoun + " " + scope
 }
 
 func (s Store) AddWithin(scope, text string, limit int) (Memory, error) {
@@ -111,7 +113,7 @@ func (s Store) AddWithin(scope, text string, limit int) (Memory, error) {
 	if size > limit {
 		return Memory{}, fmt.Errorf("that would make %d characters of memories for %s, past memories.max-chars (%d): "+
 			"compact them (`"+product.Command+" memory compact%s`) or remove some first",
-			size, ScopeName(scope), limit, routineArg(scope))
+			size, ScopeName(scope), limit, hookArg(scope))
 	}
 	return s.Add(scope, text)
 }
@@ -121,7 +123,7 @@ func (s Store) Add(scope, text string) (Memory, error) {
 	if text == "" {
 		return Memory{}, errors.New("a memory needs some text")
 	}
-	m := Memory{ID: ID(text), Text: text, Routine: scope}
+	m := Memory{ID: ID(text), Text: text, Hook: scope}
 	err := s.edit(scope, func(ms []Memory) ([]Memory, error) {
 		for _, x := range ms {
 			if x.ID == m.ID {
@@ -157,7 +159,7 @@ func (s Store) Replace(scope string, texts []string) error {
 		for _, t := range texts {
 			if t = clean(t); t != "" && !seen[ID(t)] {
 				seen[ID(t)] = true
-				out = append(out, Memory{ID: ID(t), Text: t, Routine: scope})
+				out = append(out, Memory{ID: ID(t), Text: t, Hook: scope})
 			}
 		}
 		return out, nil
@@ -230,9 +232,9 @@ func (s Store) rewrite(scope, path string, fn func([]Memory) ([]Memory, error)) 
 func header(path, scope string) (string, error) {
 	raw, err := os.ReadFile(path)
 	if errors.Is(err, fs.ErrNotExist) {
-		who := "every routine"
+		who := "every " + vocabulary.ClockNoun
 		if scope != Global {
-			who = "the " + scope + " routine"
+			who = "the " + scope + " " + vocabulary.ClockNoun
 		}
 		return "# Memories for " + who + "\n\nOne per line starting with \"- \". Edit here or with `" + product.Command + " memory`.\n\n", nil
 	}
@@ -248,12 +250,12 @@ func header(path, scope string) (string, error) {
 	return b.String(), nil
 }
 
-func (s Store) Render(routine string) (string, error) {
+func (s Store) Render(hook string) (string, error) {
 	global, err := s.List(Global)
 	if err != nil {
 		return "", err
 	}
-	own, err := s.List(routine)
+	own, err := s.List(hook)
 	if err != nil {
 		return "", err
 	}

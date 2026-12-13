@@ -25,7 +25,7 @@ func TestAnObservedBatch(t *testing.T) {
 		t.Fatalf("got %s %s %s %v", o.ID(), o.Key(), o.At(), o.Observed())
 	}
 	fresh, stale := o.Split(now, 10*time.Minute)
-	if fresh.Len() != 1 || fresh.Key() != "w:2" || stale.Len() != 1 || stale.Key() != "w:1" || stale.Routine() != "h" {
+	if fresh.Len() != 1 || fresh.Key() != "w:2" || stale.Len() != 1 || stale.Key() != "w:1" || stale.Hook() != "h" {
 		t.Fatalf("split %+v %+v", fresh, stale)
 	}
 	var many []Observed

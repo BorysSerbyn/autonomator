@@ -18,7 +18,7 @@ public final class Resolve: ObservableObject {
 
     public let name: String
     let cli: CLI
-    public var view: () -> RoutineView? = { nil }
+    public var view: () -> HookView? = { nil }
     @Published public var dialog: Dialog?
     @Published public private(set) var gaps: [Gap]?
     @Published public private(set) var left = 0
@@ -40,10 +40,11 @@ public final class Resolve: ObservableObject {
         error = nil
         guard dialog != .choose else { return }
         let catchUp = view()?.action("catch-up")
+        let section = view()?.shownIn ?? .routines
         let result = await cli.background { [name] cli in
             dialog == .catchUp
                 ? cli.take(CatchUpOutput.self, catchUp, ["--dry-run"]).map { ($0.gaps, $0.left) }
-                : cli.routine(name).map { ($0.gapList ?? [], 0) }
+                : cli.runnable(name, in: section).map { ($0.gapList ?? [], 0) }
         }
         guard self.dialog == dialog else { return }
         switch result {

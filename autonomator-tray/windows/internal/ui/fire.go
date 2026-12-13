@@ -19,6 +19,7 @@ type fire struct {
 	async   Async
 	name    string
 	actions func() []contract.Action
+	note    func() string
 	now     func() time.Time
 	fired   func()
 
@@ -31,15 +32,16 @@ type fire struct {
 	err    string
 }
 
-func newFire(c cli.CLI, win fyne.Window, async Async, name string, actions func() []contract.Action, now func() time.Time, fired func()) *fire {
-	return &fire{cli: c, win: win, async: async, name: name, actions: actions, now: now, fired: fired}
+func newFire(c cli.CLI, win fyne.Window, async Async, name string, actions func() []contract.Action, note func() string,
+	now func() time.Time, fired func()) *fire {
+	return &fire{cli: c, win: win, async: async, name: name, actions: actions, note: note, now: now, fired: fired}
 }
 
 func (f *fire) open() {
 	f.dryB = widget.NewButton("Dry Run", func() { f.run("fire-dry-run") })
-	f.fireB = widget.NewButton("Run", func() { f.run("fire") })
+	f.fireB = widget.NewButton("Fire", func() { f.run("fire") })
 	f.fireB.Importance = widget.HighImportance
-	f.dialog = showModal(f.win, "Run "+f.name+" with a sample event",
+	f.dialog = showModal(f.win, "Fire "+f.name+" with a sample event",
 		[]fyne.CanvasObject{widget.NewButton("Close", func() { f.dialog.hide() }), f.dryB, f.fireB},
 		func() { f.dialog = nil })
 	f.draw()
@@ -90,6 +92,9 @@ func (f *fire) view() fyne.CanvasObject {
 	objects := []fyne.CanvasObject{
 		secondary("One event as its stream would print it: an id, a type, and optionally at and data. It runs whatever its staleness and rate."),
 		editor}
+	if note := f.note(); note != "" {
+		objects = append(objects, secondary(note))
+	}
 	if f.firing != "" {
 		what := "Running…"
 		if f.firing == "fire-dry-run" {

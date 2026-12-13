@@ -4,7 +4,6 @@ import (
 	"path/filepath"
 
 	"github.com/BorysSerbyn/autonomator/core/internal/apps"
-	"github.com/BorysSerbyn/autonomator/core/internal/routines"
 	"github.com/BorysSerbyn/autonomator/core/internal/streams"
 )
 
@@ -19,10 +18,6 @@ func (l Layout) Data() string { return filepath.Dir(l.config) }
 func (l Layout) in(elem ...string) string {
 	return filepath.Join(append([]string{l.Data()}, elem...)...)
 }
-
-func (l Layout) Routines() string { return routines.Dir(l.Data()) }
-
-func (l Layout) RoutineData(routine string) string { return l.in("routine-data", routine) }
 
 func (l Layout) Streams() string { return streams.Dir(l.Data()) }
 
@@ -52,7 +47,7 @@ func (l Layout) Plugins() string { return l.in("plugins") }
 
 func (l Layout) PluginData(plugin string) string { return l.in("plugin-data", plugin) }
 
-func (l Layout) SessionFolder(routine string) string { return l.in("session-folders", routine) }
+func (l Layout) SessionFolder(hook string) string { return l.in("session-folders", hook) }
 
 func (l Layout) SchedulerState() string { return l.in("scheduler-state.json") }
 
@@ -84,13 +79,9 @@ func (l Layout) UpdateProgress() string { return l.in("update-progress.json") }
 
 func (l Layout) StopRequests() string { return l.in("stop") }
 
-func (l Layout) StopRequest(routine string) string { return filepath.Join(l.StopRequests(), routine) }
+func (l Layout) StopRequest(hook string) string { return filepath.Join(l.StopRequests(), hook) }
 
 func (l Layout) Locks() string { return l.in("locks") }
-
-func (l Layout) RoutineLock(routine string) string {
-	return filepath.Join(l.Locks(), "routine-"+routine+".lock")
-}
 
 func (l Layout) Dismissed(name string) string { return filepath.Join(l.in("dismissed"), name+".json") }
 

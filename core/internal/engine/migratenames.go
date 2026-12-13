@@ -7,28 +7,6 @@ import (
 	"github.com/BorysSerbyn/autonomator/core/internal/secrets"
 )
 
-func trustInstallations(a *App, _ secrets.Store) error {
-	return editJSON(a.Layout.Trust(), []string{`"routines"`}, func(v any) bool {
-		m, _ := v.(map[string]any)
-		former, ok := m["routines"].(map[string]any)
-		if !ok {
-			return false
-		}
-		now, _ := m["installations"].(map[string]any)
-		if now == nil {
-			now = map[string]any{}
-		}
-		for name, rec := range former {
-			if _, kept := now[name]; !kept {
-				now[name] = rec
-			}
-		}
-		m["installations"] = now
-		delete(m, "routines")
-		return true
-	})
-}
-
 func originKeys(a *App, _ secrets.Store) error {
 	paths, err := filepath.Glob(filepath.Join(a.Layout.History(), "*", "*.json"))
 	if err != nil {
@@ -36,7 +14,7 @@ func originKeys(a *App, _ secrets.Store) error {
 	}
 	var errs []error
 	for _, path := range paths {
-		errs = append(errs, editJSON(path, []string{`"trigger`}, func(v any) bool {
+		errs = append(errs, editRecord(path, []string{`"trigger`}, func(v any) bool {
 			origin := renamed(v, "trigger", "origin")
 			return renamed(v, "triggerId", "occurrenceId") || origin
 		}))

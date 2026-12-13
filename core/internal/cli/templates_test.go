@@ -57,7 +57,7 @@ func TestTemplatesInstall(t *testing.T) {
 		"personal/digest.prompt": digest("1.0", "Post"),
 		"personal/sweep.prompt":  "---\nautonomator.outcome: {done: It did it., nothingToDo: []}\nautonomator.backends: [claude-code]\n---\nSweep.\n",
 	})
-	installed := filepath.Join(filepath.Dir(cfg), "routines", "digest.prompt")
+	installed := filepath.Join(filepath.Dir(cfg), "routines", "prompts", "digest.prompt")
 	cliFails(t, cfg, "channel", "templates", "install", "personal/digest")
 	if _, err := os.Stat(installed); !os.IsNotExist(err) {
 		t.Fatal("a failed install left a routine behind")
@@ -86,7 +86,7 @@ func TestTemplatesInstallFolders(t *testing.T) {
 		"github/gh-reviews/template.yaml":          "version: \"1.0\"\nparams: [{name: login, type: string}]\nbuild: {command: [cp, gh.sh, \"{{output}}\"], dir: ../src}\n",
 		"github/gh-reviews/stream.yaml":            "description: PRs\nexecutable: ./gh\nmode: poll\ninterval: 5m\nargs: [author, \"{{login}}\"]\nevents: {review.requested: A review is requested}\n",
 		"github/pr-review-requested/template.yaml": "version: \"1.0\"\nbuild: {command: [cp, gh.sh, \"{{output}}\"], dir: ../src}\n",
-		"github/pr-review-requested/routine.yaml":  "description: Review requests\nexecutable: ./gh\nwrites: false\nargs: [notify]\non: {stream: gh-reviews, type: review.requested}\n",
+		"github/pr-review-requested/hook.yaml":     "description: Review requests\nexecutable: ./gh\nwrites: false\nargs: [notify]\non: {stream: gh-reviews, type: review.requested}\n",
 		"personal/cleaner/template.yaml":           "description: Cleans up\n",
 		"personal/cleaner/routine.yaml":            "executable: ./clean\nwrites: true\n",
 		"personal/cleaner/clean":                   "#!/bin/sh\ntrue\n",
@@ -100,10 +100,10 @@ func TestTemplatesInstallFolders(t *testing.T) {
 	}
 	cliFails(t, cfg, "login", "templates", "install", "github/pr-review-requested")
 	got := cliJSON[InstallOutput](t, cfg, "templates", "install", "github/pr-review-requested", "--set", "login=rick")
-	if got.Kind != "routine" || len(got.Also) != 1 || got.Also[0].Name != "gh-reviews" {
+	if got.Kind != "hook" || len(got.Also) != 1 || got.Also[0].Name != "gh-reviews" {
 		t.Fatalf("%+v", got)
 	}
-	if h := cliJSON[engine.RoutineView](t, cfg, "routines", "show", "pr-review-requested"); h.Enabled || h.Trusted {
+	if h := cliJSON[engine.HookView](t, cfg, "hooks", "show", "pr-review-requested"); h.Enabled || h.Trusted {
 		t.Fatalf("hook on or trusted: %+v", h)
 	}
 	putTemplates(t, dir, map[string]string{"github/src/gh.sh": "#!/bin/sh\necho v2\n"})
@@ -111,7 +111,7 @@ func TestTemplatesInstallFolders(t *testing.T) {
 		t.Fatalf("offered: %+v", ups)
 	}
 	cliJSON[OverrideOutput](t, cfg, "templates", "override", "pr-review-requested")
-	for _, exe := range []string{"routines/pr-review-requested/gh", "streams/gh-reviews/gh"} {
+	for _, exe := range []string{"hooks/programs/pr-review-requested/gh", "streams/gh-reviews/gh"} {
 		if b, _ := os.ReadFile(filepath.Join(data, exe)); !strings.Contains(string(b), "v2") {
 			t.Fatalf("%s not rebuilt: %s", exe, b)
 		}
@@ -129,7 +129,7 @@ func TestTemplateUpdates(t *testing.T) {
 	plain := "---\nautonomator.outcome: {done: Posted., nothingToDo: []}\n---\nStand.\n"
 	dir := useTemplates(t, map[string]string{"personal/digest.prompt": digest("1.0", "Post"),
 		"projects/acme/standup.prompt": "---\nautonomator.version: \"1.0\"\n" + plain[4:]})
-	routine := filepath.Join(filepath.Dir(cfg), "routines", "digest", "routine.prompt")
+	routine := filepath.Join(filepath.Dir(cfg), "routines", "prompts", "digest.prompt")
 	enginetest.WritePrompt(t, filepath.Join(filepath.Dir(cfg), "routines"), "standup", plain)
 	cliJSON[InstallOutput](t, cfg, "templates", "install", "personal/digest", "--set", "channel=C1")
 	a, err := loadTest(cfg, nil)
@@ -181,10 +181,10 @@ func TestNoModelBackendCommands(t *testing.T) {
 	prompt := routineFiles(t, "brief.prompt", "---\nautonomator.on: {stream: cal, type: meeting.started}\nautonomator.outcome: {done: Briefed, nothingToDo: []}\n---\nBrief me.\n", "", "")
 	for _, args := range [][]string{
 		{"routines", "create", "digest", "--source", "---\nautonomator.outcome: {done: It went., nothingToDo: []}\n---\nGo.\n"},
-		{"routines", "add", "brief", "--from", prompt},
+		{"hooks", "add", "brief", "--from", prompt},
 		{"templates", "install", "personal/digest"},
 		{"run", "standup", "--dry-run"},
-		{"run", "standup", "--detach"},
+		{"start", "standup"},
 	} {
 		if out, err := cli(t, cfg, args...); err == nil || !strings.Contains(err.Error()+out, why) {
 			t.Errorf("%v: %v %s", args, err, out)

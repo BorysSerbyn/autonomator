@@ -103,7 +103,7 @@ final class StreamModel: ObservableObject {
 
 struct StreamDetailView: View {
     @ObservedObject var model: StreamModel
-    let openRoutine: (String) -> Void
+    let openHook: (String) -> Void
     @State private var confirmingDelete = false
 
     var body: some View {
@@ -132,7 +132,8 @@ struct StreamDetailView: View {
                     SettingsCard { access(detail) }
                     SettingsCard {
                         ProgramFile(
-                            description: detail.description, path: detail.path ?? "", source: detail.source ?? "",
+                            title: detail.fileTitle, description: detail.description, path: detail.path ?? "",
+                            source: detail.source ?? "",
                             edit: detail.action("edit"))
                     }
                 }
@@ -143,7 +144,11 @@ struct StreamDetailView: View {
         }
         .background(Color(nsColor: .windowBackgroundColor))
         .frame(minWidth: 560, idealWidth: 640, minHeight: 420, idealHeight: 680)
-        .modifier(TurnOnPresenter(turnOn: model.turnOn, summary: model.detail?.description))
+        .modifier(
+            TurnOnPresenter(
+                turnOn: model.turnOn,
+                summary: model.detail.map { [$0.description, $0.trustNote].compactMap { $0 }.joined(separator: " ") })
+        )
         .alert(deleteConfirm?.title ?? "", isPresented: $confirmingDelete) {
             Button("Delete", role: .destructive) { model.delete() }
             Button("Cancel", role: .cancel) {}
@@ -172,11 +177,7 @@ struct StreamDetailView: View {
             Group {
                 if let detail = model.detail {
                     StateToggle(
-                        row: detail, pending: model.pending,
-                        turnOnHelp:
-                            "Trust it: turning on a routine that listens to it trusts it too; this trusts it alone",
-                        pauseHelp: "Stop it: the routines listening hear nothing until it's resumed",
-                        resumeHelp: "Run it again", turnOn: model.turnOn.start, setPaused: model.setPaused
+                        row: detail, pending: model.pending, turnOn: model.turnOn.start, setPaused: model.setPaused
                     )
                 }
                 Menu {
@@ -249,7 +250,7 @@ struct StreamDetailView: View {
                     Text(event.label).font(.body.weight(.medium))
                     Text(event._type).font(.subheadline.monospaced()).foregroundStyle(.secondary)
                 }
-                Text(event.routines.isEmpty ? "None acts on it" : event.routines.joined(separator: ", "))
+                Text(event.hooksText)
                     .font(.subheadline)
                     .foregroundStyle(.secondary)
             }
@@ -261,10 +262,14 @@ struct StreamDetailView: View {
 
     @ViewBuilder private func listening(_ detail: StreamView) -> some View {
         let names = (detail.dependents ?? []).map(\.name)
-        CardTitle("Routines listening", systemImage: "bolt")
+        CardTitle(title: detail.hooksTitle, systemImage: "bolt") {
+            if !names.isEmpty {
+                Text(detail.hooksText).font(.subheadline).foregroundStyle(.tertiary)
+            }
+        }
         Divider().padding(.leading, SettingsMetrics.rowInset)
         if names.isEmpty {
-            Text("No routine listens to it, so it doesn't run.")
+            Text(detail.hooksText)
                 .foregroundStyle(.secondary)
                 .frame(maxWidth: .infinity)
                 .padding(16)
@@ -272,7 +277,7 @@ struct StreamDetailView: View {
         ForEach(Array(names.enumerated()), id: \.element) { index, name in
             if index > 0 { Divider().padding(.leading, 38) }
             let entry = model.status?.routine(name)
-            ListRow(help: "Show \(name)", open: { openRoutine(name) }) {
+            ListRow(help: "Show \(name)", open: { openHook(name) }) {
                 HealthDot(health: entry?.health?.rawValue, running: entry?.running == true, size: 10)
                 Text(name).font(.body.weight(.medium)).frame(maxWidth: .infinity, alignment: .leading)
                 if let summary = entry?.summary {
@@ -342,7 +347,7 @@ struct StreamState: View {
         if let summary = stream.summary, !summary.isEmpty {
             Tag(
                 text: summary,
-                tint: [nil, .none].contains(stream.health)
+                tint: [nil, "none"].contains(stream.health?.rawValue)
                     ? .secondary : Color(nsColor: RunStatus.Light(health: stream.health?.rawValue).colour))
         }
     }
@@ -360,8 +365,7 @@ struct StreamListRow: View {
                     StreamState(stream: stream)
                 }
                 Text(stream.modeText ?? "").font(.subheadline).foregroundStyle(.secondary)
-                let listening = (stream.dependents ?? []).map(\.name)
-                Text(listening.isEmpty ? "No routine listens" : "Heard by \(listening.joined(separator: ", "))")
+                Text(stream.listText)
                     .font(.subheadline)
                     .foregroundStyle(.secondary)
                 if let error = stream.error, !error.isEmpty {

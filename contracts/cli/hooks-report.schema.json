@@ -1,0 +1,93 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "hooks-report.schema.json",
+  "$defs": {
+    "LogFile": {
+      "properties": {
+        "name": {
+          "type": "string"
+        },
+        "bytes": {
+          "type": "integer"
+        }
+      },
+      "additionalProperties": false,
+      "type": "object",
+      "required": [
+        "name",
+        "bytes"
+      ],
+      "description": "LogFile is one file in a logs zip."
+    },
+    "LogsOutput": {
+      "properties": {
+        "path": {
+          "type": "string",
+          "description": "Path is the zip."
+        },
+        "name": {
+          "type": "string",
+          "description": "Name is what it's about."
+        },
+        "runs": {
+          "items": {
+            "type": "string"
+          },
+          "type": "array",
+          "description": "Runs are the runs in it (history IDs, as `runs show` takes), newest first."
+        },
+        "files": {
+          "items": {
+            "$ref": "#/$defs/LogFile"
+          },
+          "type": "array",
+          "description": "Files are the zip's files."
+        }
+      },
+      "additionalProperties": false,
+      "type": "object",
+      "required": [
+        "path",
+        "name",
+        "runs",
+        "files"
+      ],
+      "description": "LogsOutput is `routines logs --json`: the zip of a routine's recent logs, and what's in it, to show before it's shared."
+    }
+  },
+  "properties": {
+    "repo": {
+      "type": "string",
+      "description": "Repo is the GitHub repository (owner/name) the report goes to."
+    },
+    "url": {
+      "type": "string",
+      "description": "URL is its new-issue page with the title and body filled in: the\nreporter files it from their own GitHub account."
+    },
+    "title": {
+      "type": "string"
+    },
+    "body": {
+      "type": "string"
+    },
+    "logs": {
+      "$ref": "#/$defs/LogsOutput",
+      "description": "Logs is the zip to drag onto the issue (--include-logs): GitHub's\nnew-issue page can't be given a file."
+    },
+    "opened": {
+      "type": "boolean",
+      "description": "Opened is true when the page was opened in the browser (and the logs\nshown in the file manager); false with --dry-run or when that failed."
+    }
+  },
+  "additionalProperties": false,
+  "type": "object",
+  "required": [
+    "repo",
+    "url",
+    "title",
+    "body",
+    "opened"
+  ],
+  "title": "autono hooks report --json",
+  "description": "ReportOutput is `routines report --json`: the bug report's new-issue page, filled in, and the logs to attach to it."
+}

@@ -5,7 +5,6 @@ import (
 	"errors"
 	"fmt"
 	"io"
-	"io/fs"
 	"os"
 	"path/filepath"
 	"slices"
@@ -15,7 +14,6 @@ import (
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/installs"
 	"github.com/BorysSerbyn/autonomator/core/internal/product"
 	"github.com/BorysSerbyn/autonomator/core/internal/prompts"
-	"github.com/BorysSerbyn/autonomator/core/internal/routines"
 	"github.com/BorysSerbyn/autonomator/core/internal/settings"
 	"github.com/BorysSerbyn/autonomator/core/internal/templates"
 )
@@ -28,7 +26,7 @@ const (
 
 type TemplateUpdate struct {
 	Name             string   `json:"name" desc:"Name is what it's installed as, Kind what it is."`
-	Kind             string   `json:"kind" jsonschema:"enum=routine,enum=stream,enum=app"`
+	Kind             string   `json:"kind" jsonschema:"enum=routine,enum=hook,enum=stream,enum=app"`
 	Template         string   `json:"template" desc:"Template is the template's ID; InstalledVersion the version it was\ninstalled at and Version the template's now (\"\" for none), Changes\nwhat the template says changed."`
 	InstalledVersion string   `json:"installedVersion,omitempty"`
 	Version          string   `json:"version,omitempty"`
@@ -36,12 +34,12 @@ type TemplateUpdate struct {
 	Edited           string   `json:"edited" jsonschema:"enum=no,enum=yes,enum=unknown" desc:"Edited is whether my copy changed since it was installed: no, yes, or\nunknown (installed before installs were recorded, and not the\ntemplate's content then); overriding it replaces my edits."`
 	Skipped          bool     `json:"skipped,omitempty" desc:"Skipped is that I chose not to take this change (listed with --all)."`
 	Blocked          string   `json:"blocked,omitempty" desc:"Blocked says why it can't be overridden (\"\" when it can): installing\nthe template again is the way then."`
-	With             []string `json:"with,omitempty" desc:"With are installs overridden with it: the stream of a routine on\nevents whose template changed too."`
+	With             []string `json:"with,omitempty" desc:"With are installs overridden with it: the stream it listens to,\nwhose template changed too."`
 }
 
 type Overridden struct {
 	Name    string `json:"name"`
-	Kind    string `json:"kind" jsonschema:"enum=routine,enum=stream,enum=app"`
+	Kind    string `json:"kind" jsonschema:"enum=routine,enum=hook,enum=stream,enum=app"`
 	Version string `json:"version,omitempty"`
 	Trusted bool   `json:"trusted" desc:"Trusted is whether it's trusted now: kept when it was before."`
 }
@@ -88,37 +86,7 @@ func (a *App) installedHash(name string) (string, error) {
 	if s == nil {
 		return "", fmt.Errorf("nothing named %q is installed", name)
 	}
-	return dirHash(s.folder(a.Layout, name))
-}
-
-func dirHash(dir string) (string, error) {
-	var lines []string
-	err := filepath.WalkDir(dir, func(path string, d fs.DirEntry, err error) error {
-		if err != nil {
-			return err
-		}
-		if strings.HasPrefix(d.Name(), ".") && path != dir {
-			if d.IsDir() {
-				return filepath.SkipDir
-			}
-			return nil
-		}
-		if !d.Type().IsRegular() {
-			return nil
-		}
-		h, err := templates.FileHash(path)
-		if err != nil {
-			return err
-		}
-		rel, _ := filepath.Rel(dir, path)
-		lines = append(lines, filepath.ToSlash(rel)+" "+h)
-		return nil
-	})
-	if err != nil {
-		return "", err
-	}
-	sort.Strings(lines)
-	return templates.TextHash(strings.Join(lines, "\n")), nil
+	return s.hash(a.Layout, name)
 }
 
 func shipped() ([]templates.Template, error) {
@@ -207,12 +175,21 @@ func (a *App) sameAsTemplate(t templates.Template, name, cur string) (bool, erro
 	if err != nil {
 		return false, err
 	}
+	if filepath.Ext(desc) == prompts.Ext {
+		staged, err := templates.FileHash(desc)
+		return err == nil && staged == cur, err
+	}
+	if named := filepath.Join(filepath.Dir(desc), t.Form.DescriptionFiles()[0]); named != desc {
+		if err := os.Rename(desc, named); err != nil {
+			return false, err
+		}
+	}
 	staged, err := dirHash(filepath.Dir(desc))
 	return err == nil && staged == cur, err
 }
 
 func (a *App) sameButVersion(t templates.Template, name string) bool {
-	mine, err := os.ReadFile(filepath.Join(Routines.folder(a.Layout, name), routines.PromptFile))
+	mine, err := os.ReadFile(clockWords.files(a.Layout).Path(name))
 	if err != nil {
 		return false
 	}
@@ -229,12 +206,12 @@ func withoutVersion(src string) string {
 func (a *App) paramsSet(name string, t templates.Template) bool {
 	set := 0
 	for _, p := range t.Params {
-		def := p.Setting(Routines.Key(name, ""))
+		def := p.Setting(promptStore.Key(name, ""))
 		if s, err := (settings.Store{Path: a.Layout.Config(), Extra: []settings.Setting{def}}).Get(def.Key); err == nil && !s.IsDefault {
 			set++
 		}
 	}
-	prefix := Routines.Key(name, "params.")
+	prefix := promptStore.Key(name, "params.")
 	all, err := (settings.Store{Path: a.Layout.Config()}).RawKeys()
 	if err != nil {
 		return false
@@ -328,7 +305,7 @@ func (a *App) blocked(name string, t templates.Template, rec installs.Record, ba
 			continue
 		}
 		if !t.Folder() {
-			def := p.Setting(Routines.Key(name, ""))
+			def := p.Setting(promptStore.Key(name, ""))
 			if s, err := (settings.Store{Path: a.Layout.Config(), Extra: []settings.Setting{def}}).Get(def.Key); err == nil && !s.IsDefault {
 				continue
 			}
@@ -465,7 +442,7 @@ func (a *App) replaceFrom(ctx context.Context, name string, t templates.Template
 	if !t.Folder() {
 		src, err := os.ReadFile(t.Path)
 		if err == nil {
-			_, err = routines.In(a.Layout.Routines()).Write(name, routines.PromptFile, src, true)
+			_, err = clockWords.files(a.Layout).Write(name, name+prompts.Ext, src, true)
 		}
 		return err
 	}

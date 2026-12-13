@@ -14,14 +14,14 @@ func at(d time.Duration) *time.Time { t := t0.Add(d); return &t }
 
 func TestHeartbeat(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "run-status.json")
-	_ = Sync(path, map[string]Setup{"standup": {Routine: Routine{Enabled: true, NextRunAt: at(0)}}}, t0)
+	_ = Sync(path, map[string]Setup{"standup": {Entry: Entry{Enabled: true, NextRunAt: at(0)}}}, t0)
 	if err := Heartbeat(path, t0, time.Minute); err != nil {
 		t.Fatal(err)
 	}
 	if s := load(t, path); !s.ValidUntil.Equal(t0.Add(time.Minute)) || s.Health != HealthOK {
 		t.Fatalf("first beat: %+v", s)
 	}
-	_ = Record(path, "standup", Run{StartedAt: t0, Outcome: OutcomeSuccess}, t0.Add(30*time.Second))
+	_ = Record(path, "standup", "routines", Run{StartedAt: t0, Outcome: OutcomeSuccess}, t0.Add(30*time.Second))
 	if s := load(t, path); !s.ValidUntil.Equal(t0.Add(time.Minute)) {
 		t.Fatalf("a run extended validity: %v", s.ValidUntil)
 	}
@@ -42,8 +42,8 @@ func load(t *testing.T, path string) *Status {
 
 func TestQueuedAndStopped(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "run-status.json")
-	_ = Record(path, "a", Run{StartedAt: t0, Outcome: OutcomeStopped}, t0)
-	_ = Record(path, "b", Run{StartedAt: t0, QueuedAt: &t0, Outcome: OutcomeQueued}, t0)
+	_ = Record(path, "a", "routines", Run{StartedAt: t0, Outcome: OutcomeStopped}, t0)
+	_ = Record(path, "b", "routines", Run{StartedAt: t0, QueuedAt: &t0, Outcome: OutcomeQueued}, t0)
 	if s := load(t, path); s.Health != HealthOK || s.Busy {
 		t.Fatalf("a stopped run and a queued one are healthy and not busy: %+v", s)
 	}
@@ -61,7 +61,7 @@ func TestRed(t *testing.T) {
 	s := &Status{
 		Problem:   "config doesn't load",
 		SetupLeft: []string{"backend"},
-		Routines: []Routine{
+		Entries: []Entry{
 			{Name: "ok", Enabled: true, LastRun: &Run{StartedAt: t0, Outcome: OutcomeSuccess}},
 			{Name: "broken", Enabled: true, Problems: []Problem{{Text: "bad cron"}}},
 			{Name: "paused", LastRun: &Run{StartedAt: t0, Outcome: OutcomeFailed}},
@@ -89,7 +89,7 @@ func TestRed(t *testing.T) {
 
 func TestALongRunIsStuckOnlyPastItsOwnDeadline(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "run-status.json")
-	_ = Record(path, "sweep", Run{StartedAt: t0, Outcome: OutcomeRunning, Deadline: at(MaxRunDuration + time.Hour)}, t0)
+	_ = Record(path, "sweep", "routines", Run{StartedAt: t0, Outcome: OutcomeRunning, Deadline: at(MaxRunDuration + time.Hour)}, t0)
 	_ = Heartbeat(path, t0.Add(MaxRunDuration+time.Minute), time.Minute)
 	if s := load(t, path); s.Health != HealthOK || !s.Busy {
 		t.Fatalf("within its own timeout: %+v", s)
@@ -102,7 +102,7 @@ func TestALongRunIsStuckOnlyPastItsOwnDeadline(t *testing.T) {
 
 func TestSyncKeepsANewerCatchUp(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "run-status.json")
-	setups := map[string]Setup{"timesheet": {Routine: Routine{Enabled: true}}}
+	setups := map[string]Setup{"timesheet": {Entry: Entry{Enabled: true}}}
 	if err := Sync(path, setups, t0); err != nil {
 		t.Fatal(err)
 	}
@@ -126,25 +126,25 @@ func TestOneReasonPerStream(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "run-status.json")
 	failing := "home-key is failing: can't listen to the keyboard"
 	_ = Sync(path, map[string]Setup{
-		"home-joke": {Routine: Routine{Enabled: true, Stream: "home-key", Problems: []Problem{{Text: failing, Stream: "home-key"}}}},
-		"say-hi":    {Routine: Routine{Enabled: true, Stream: "home-key", Problems: []Problem{{Text: failing, Stream: "home-key"}}}},
-		"wave":      {Routine: Routine{Enabled: true, Stream: "home-key", Problems: []Problem{{Text: "it isn't trusted"}, {Text: failing, Stream: "home-key"}}}},
-		"off":       {Routine: Routine{Stream: "home-key", Problems: []Problem{{Text: failing, Stream: "home-key"}}}},
-		"cal-brief": {Routine: Routine{Enabled: true, Stream: "cal"}},
+		"home-joke": {Entry: Entry{Enabled: true, Stream: "home-key", Problems: []Problem{{Text: failing, Stream: "home-key"}}}},
+		"say-hi":    {Entry: Entry{Enabled: true, Stream: "home-key", Problems: []Problem{{Text: failing, Stream: "home-key"}}}},
+		"wave":      {Entry: Entry{Enabled: true, Stream: "home-key", Problems: []Problem{{Text: "it isn't trusted"}, {Text: failing, Stream: "home-key"}}}},
+		"off":       {Entry: Entry{Stream: "home-key", Problems: []Problem{{Text: failing, Stream: "home-key"}}}},
+		"cal-brief": {Entry: Entry{Enabled: true, Stream: "cal"}},
 	}, t0)
 	s := load(t, path)
 	if s.Health != HealthError || len(s.Reasons) != 2 {
 		t.Fatalf("reasons: %s %+v", s.Health, s.Reasons)
 	}
 	own, stream := s.Reasons[0], s.Reasons[1]
-	if own.Routine != "wave" || own.Text != "wave can't run" || own.Detail != "it isn't trusted" {
+	if own.Hook != "wave" || own.Text != "wave can't run" || own.Detail != "it isn't trusted" {
 		t.Errorf("the hook's own reason: %+v", own)
 	}
-	if stream.Stream != "home-key" || stream.Routine != "" ||
+	if stream.Stream != "home-key" || stream.Hook != "" ||
 		stream.Text != failing+" (home-joke, say-hi and wave listen to it)" {
 		t.Errorf("the stream's reason: %+v", stream)
 	}
-	for _, h := range s.Routines {
+	for _, h := range s.Entries {
 		switch h.Name {
 		case "home-joke", "say-hi":
 			if len(h.Problems) != 1 || h.Problems[0].Stream != "home-key" || h.Health != HealthError || h.Summary != h.Name+" can't run" {
@@ -160,7 +160,7 @@ func TestOneReasonPerStream(t *testing.T) {
 			}
 		}
 	}
-	_ = Sync(path, map[string]Setup{"home-joke": {Routine: Routine{Enabled: true, Stream: "home-key", Problems: []Problem{{Text: "home-key is paused", Stream: "home-key"}}}}}, t0)
+	_ = Sync(path, map[string]Setup{"home-joke": {Entry: Entry{Enabled: true, Stream: "home-key", Problems: []Problem{{Text: "home-key is paused", Stream: "home-key"}}}}}, t0)
 	if s = load(t, path); len(s.Reasons) != 1 || s.Reasons[0].Text != "home-key is paused (home-joke listens to it)" {
 		t.Fatalf("one hook: %+v", s.Reasons)
 	}
@@ -168,7 +168,7 @@ func TestOneReasonPerStream(t *testing.T) {
 
 func TestWaitingNotifications(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "run-status.json")
-	if err := Sync(path, map[string]Setup{"a": {Routine: Routine{Enabled: true, NextRunAt: at(time.Hour)}}}, t0); err != nil {
+	if err := Sync(path, map[string]Setup{"a": {Entry: Entry{Enabled: true, NextRunAt: at(time.Hour)}}}, t0); err != nil {
 		t.Fatal(err)
 	}
 	set := func(w ...Waiting) *Status {
@@ -199,10 +199,10 @@ func TestWaitingNotifications(t *testing.T) {
 func TestWhatNeedsTurningOnIsSetups(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "run-status.json")
 	if err := Sync(path, map[string]Setup{
-		"pr-reviewed":   {Routine: Routine{Enabled: true, Problems: []Problem{{Text: "it isn't trusted: its executable changed"}}, TurnOn: true}},
-		"rick-gh-scout": {Routine: Routine{Enabled: true, Stream: "gh", Problems: []Problem{{Text: "gh isn't trusted (not trusted yet)", Stream: "gh"}}, TurnOn: true}},
-		"digest":        {Routine: Routine{Enabled: true, Problems: []Problem{{Text: "not trusted yet"}}, TurnOn: true}},
-		"broken":        {Routine: Routine{Enabled: true, Problems: []Problem{{Text: "its folder is missing"}}}},
+		"pr-reviewed":   {Entry: Entry{Enabled: true, Problems: []Problem{{Text: "it isn't trusted: its executable changed"}}, TurnOn: true}},
+		"rick-gh-scout": {Entry: Entry{Enabled: true, Stream: "gh", Problems: []Problem{{Text: "gh isn't trusted (not trusted yet)", Stream: "gh"}}, TurnOn: true}},
+		"digest":        {Entry: Entry{Enabled: true, Problems: []Problem{{Text: "not trusted yet"}}, TurnOn: true}},
+		"broken":        {Entry: Entry{Enabled: true, Problems: []Problem{{Text: "its folder is missing"}}}},
 	}, t0); err != nil {
 		t.Fatal(err)
 	}
@@ -218,7 +218,7 @@ func TestWhatNeedsTurningOnIsSetups(t *testing.T) {
 		s.Reasons[1].Text != "broken can't run" || s.Health != HealthError {
 		t.Fatalf("reasons %q", texts)
 	}
-	for _, h := range s.Routines {
+	for _, h := range s.Entries {
 		if h.Name != "broken" && (h.Health != HealthError || h.Summary != "Needs turning on") {
 			t.Errorf("%s: %s %q", h.Name, h.Health, h.Summary)
 		}
@@ -227,7 +227,7 @@ func TestWhatNeedsTurningOnIsSetups(t *testing.T) {
 
 func TestSchedulerProblemAndRunningRuns(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "run-status.json")
-	_ = Sync(path, map[string]Setup{"standup": {Routine: Routine{Enabled: true}}}, t0)
+	_ = Sync(path, map[string]Setup{"standup": {Entry: Entry{Enabled: true}}}, t0)
 
 	_ = SetProblem(path, "config: bad yaml", t0)
 	if s := load(t, path); s.Health != HealthError || s.Problem == "" {
@@ -241,12 +241,12 @@ func TestSchedulerProblemAndRunningRuns(t *testing.T) {
 	if load(t, path).Busy {
 		t.Fatal("busy with nothing running")
 	}
-	_ = Record(path, "standup", Run{StartedAt: t0, Outcome: OutcomeRunning}, t0)
-	if s := load(t, path); s.Health != HealthOK || !s.Busy || !s.Routines[0].Running {
+	_ = Record(path, "standup", "routines", Run{StartedAt: t0, Outcome: OutcomeRunning}, t0)
+	if s := load(t, path); s.Health != HealthOK || !s.Busy || !s.Entries[0].Running {
 		t.Fatalf("a fresh run is healthy and busy: %+v", s)
 	}
 	_ = Heartbeat(path, t0.Add(MaxRunDuration+time.Minute), time.Minute)
-	if s := load(t, path); s.Health != HealthError || s.Busy || s.Routines[0].Running {
+	if s := load(t, path); s.Health != HealthError || s.Busy || s.Entries[0].Running {
 		t.Fatalf("a run stuck past MaxRunDuration is unhealthy, not busy: %+v", s)
 	}
 
@@ -255,7 +255,7 @@ func TestSchedulerProblemAndRunningRuns(t *testing.T) {
 		t.Fatalf("marked = %v", marked)
 	}
 	s := load(t, path)
-	if r := s.Routines[0].LastRun; r.Outcome != OutcomeFailed || !strings.Contains(r.Reason, "interrupted") || r.FinishedAt == nil {
+	if r := s.Entries[0].LastRun; r.Outcome != OutcomeFailed || !strings.Contains(r.Reason, "interrupted") || r.FinishedAt == nil {
 		t.Fatalf("interrupted run: %+v", r)
 	}
 }

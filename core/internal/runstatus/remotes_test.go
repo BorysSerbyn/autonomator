@@ -17,14 +17,14 @@ func withLocal(t *testing.T, local Health) string {
 	path := filepath.Join(t.TempDir(), "run-status.json")
 	setups := map[string]Setup{}
 	if local != HealthNone {
-		setups["a"] = Setup{Routine: Routine{Enabled: true}}
+		setups["a"] = Setup{Entry: Entry{Enabled: true}}
 	}
 	if err := Sync(path, setups, t0); err != nil {
 		t.Fatal(err)
 	}
 	switch local {
 	case HealthError:
-		if err := Record(path, "a", Run{StartedAt: t0, Outcome: OutcomeFailed, Reason: "boom"}, t0); err != nil {
+		if err := Record(path, "a", "routines", Run{StartedAt: t0, Outcome: OutcomeFailed, Reason: "boom"}, t0); err != nil {
 			t.Fatal(err)
 		}
 	case HealthAttention:
@@ -44,7 +44,7 @@ func setRemotes(t *testing.T, path string, remotes ...Remote) *Status {
 }
 
 func TestRemoteReasons(t *testing.T) {
-	failed := Reason{Routine: "nightly", Text: "nightly failed", Failed: true, Run: "nightly-1"}
+	failed := Reason{Hook: "nightly", Text: "nightly failed", Failed: true, Run: "nightly-1"}
 	s := setRemotes(t, withLocal(t, HealthError),
 		up("b", HealthError, failed),
 		Remote{Name: "a", State: RemoteUnreachable, Since: t0.Add(-time.Hour), Problem: "ssh: no route", Health: HealthOK, Reasons: []Reason{failed}},
@@ -54,7 +54,7 @@ func TestRemoteReasons(t *testing.T) {
 	)
 	var got []string
 	for _, r := range s.Reasons {
-		got = append(got, r.Remote+"|"+r.Routine+"|"+r.Text+"|"+r.Detail+"|"+r.Run)
+		got = append(got, r.Remote+"|"+r.Hook+"|"+r.Text+"|"+r.Detail+"|"+r.Run)
 	}
 	want := []string{
 		"|a|a failed|boom|",
@@ -91,7 +91,7 @@ func TestOwnStatusIsThisCoresAlone(t *testing.T) {
 }
 
 func TestRemotesRollUp(t *testing.T) {
-	failed := Reason{Routine: "nightly", Text: "nightly failed", Failed: true}
+	failed := Reason{Hook: "nightly", Text: "nightly failed", Failed: true}
 	ack := Reason{Target: Target{Action: "show-notifications"}, Health: HealthAttention, Text: "Needs acknowledgement"}
 	for name, tc := range map[string]struct {
 		local   Health

@@ -11,14 +11,13 @@ import (
 	"github.com/BorysSerbyn/autonomator/core/internal/engine"
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/enginetest"
 	"github.com/BorysSerbyn/autonomator/core/internal/history"
-	"github.com/BorysSerbyn/autonomator/core/internal/routines"
 )
 
 func programSource(t *testing.T, desc, body string) string {
 	t.Helper()
 	dir := t.TempDir()
 	must(t, os.WriteFile(filepath.Join(dir, "prog"), []byte("#!/bin/sh\n"+body), 0o755))
-	path := filepath.Join(dir, routines.DescriptionFile)
+	path := filepath.Join(dir, "routine.yaml")
 	must(t, os.WriteFile(path, []byte(desc), 0o600))
 	return path
 }
@@ -31,27 +30,27 @@ func TestProgramCommands(t *testing.T) {
 	for want, args := range map[string][]string{
 		"file's path":    {"routines", "add", "backup", "--from", "-"},
 		"already exists": {"routines", "add", "standup", "--from", desc},
-		"routines add":   {"routines", "create", "backup", "--from", desc},
 	} {
 		cliFails(t, cfg, want, args...)
 	}
-	if added := cliJSON[Change](t, cfg, "routines", "add", "backup", "--from", desc); *added.Enabled {
+	cliFails(t, cfg, "a hook runs on a stream's events", "hooks", "add", "backup", "--from", desc)
+	if added := cliJSON[Change](t, cfg, "routines", "create", "backup", "--from", desc); *added.Enabled {
 		t.Fatalf("%+v", added)
 	}
-	if list := cliJSON[[]engine.RoutineView](t, cfg, "routines", "list"); len(list) != 2 || list[0].Called != "program" || list[1].Called != "prompt" {
+	if list := cliJSON[[]engine.HookView](t, cfg, "routines", "list"); len(list) != 2 || list[0].Called != "program" || list[1].Called != "prompt" {
 		t.Fatalf("routines list: %+v", list)
 	}
-	if show := cliJSON[engine.RoutineView](t, cfg, "routines", "show", "backup"); show.Program == nil || show.Program.Secrets[0].Env != "API_TOKEN" || show.Trusted {
+	if show := cliJSON[engine.HookView](t, cfg, "routines", "show", "backup"); show.Program == nil || show.Program.Secrets[0].Env != "API_TOKEN" || show.Trusted {
 		t.Fatalf("%+v", show)
 	}
 	cliFails(t, cfg, `unknown setting "routines.backup.effort"`, "settings", "set", "routines.backup.effort", "high")
 	cliFails(t, cfg, "not trusted", "run", "backup", "--dry-run")
-	if review := cliJSON[engine.RoutineView](t, cfg, "routines", "trust", "backup", "--check"); review.Program == nil || review.Program.Checksum == "" {
+	if review := cliJSON[engine.HookView](t, cfg, "routines", "trust", "backup", "--check"); review.Program == nil || review.Program.Checksum == "" {
 		t.Fatalf("%+v", review)
 	}
 	cliSays(t, cfg, "Resumed backup", "routines", "trust", "backup", "--yes", "--resume")
 	cliFails(t, cfg, "", "run", "backup")
-	must(t, enginetest.Secrets.Set(engine.SecretKey("routine", "backup", "api-token"), "tok"))
+	must(t, enginetest.Secrets.Set(engine.SecretKey("program", "backup", "api-token"), "tok"))
 	if ran := cliJSON[RunOutput](t, cfg, "run", "backup", "--dry-run"); ran.Program == nil || !strings.Contains(ran.Program.Output, "args: --dry-run") {
 		t.Fatalf("%+v", ran)
 	}
@@ -64,7 +63,7 @@ func TestProgramCommands(t *testing.T) {
 	}
 	cliFails(t, cfg, "from its file's path", "routines", "update", "backup", "--from", "-")
 	mustCLI(t, cfg, "routines", "delete", "backup")
-	if _, err := enginetest.Secrets.Get(engine.SecretKey("routine", "backup", "api-token")); err == nil {
+	if _, err := enginetest.Secrets.Get(engine.SecretKey("program", "backup", "api-token")); err == nil {
 		t.Fatal("its secret outlived it")
 	}
 }

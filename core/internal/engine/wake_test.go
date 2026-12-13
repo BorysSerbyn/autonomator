@@ -13,7 +13,6 @@ import (
 	"time"
 
 	"github.com/BorysSerbyn/autonomator/core/internal/permissions"
-	"github.com/BorysSerbyn/autonomator/core/internal/routines"
 	"github.com/BorysSerbyn/autonomator/core/internal/runstatus"
 	"github.com/BorysSerbyn/autonomator/core/internal/settings"
 )
@@ -32,14 +31,14 @@ func streamPID(a *App, name string) int {
 	return pid
 }
 
-func statusHook(a *App, hook string) *runstatus.Routine {
+func statusHook(a *App, hook string) *runstatus.Entry {
 	s, err := runstatus.Load(a.Layout.RunStatus())
 	if err != nil || s == nil {
 		return nil
 	}
-	for i := range s.Routines {
-		if s.Routines[i].Name == hook {
-			return &s.Routines[i]
+	for i := range s.Entries {
+		if s.Entries[i].Name == hook {
+			return &s.Entries[i]
 		}
 	}
 	return nil
@@ -68,7 +67,7 @@ func setEnabled(t *testing.T, a *App, hook string, on bool) time.Time {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, err := (settings.Store{Path: a.Layout.Config(), Extra: x.Settings()}).Set("routines."+hook+".enabled", strconv.FormatBool(on)); err != nil {
+	if _, err := (settings.Store{Path: a.Layout.Config(), Extra: x.Settings()}).Set(x.Store().Key(hook, "enabled"), strconv.FormatBool(on)); err != nil {
 		t.Fatal(err)
 	}
 	if err := a.Changed(time.Now()); err != nil {
@@ -96,7 +95,7 @@ func TestChangesTakeEffectAtOnce(t *testing.T) {
 	t.Cleanup(func() { followPoll = poll })
 	a := testApp(t)
 	addStream(t, a, "mail", "executable: ./watch\nmode: live\npermissions: [full-disk-access]\n", pidStream)
-	addOnEvents(t, a, "on-mail", routines.DescriptionFile, "executable: ./act\nwrites: false\non: {stream: mail}\n", "true\n")
+	addOnEvents(t, a, "on-mail", "routine.yaml", "executable: ./act\nwrites: false\non: {stream: mail}\n", "true\n")
 	setEnabled(t, a, "on-mail", false)
 	startDaemon(t, a, "on-mail")
 	setEnabled(t, a, "on-mail", true)

@@ -15,6 +15,8 @@ import (
 	"strings"
 	"time"
 
+	"github.com/BorysSerbyn/autonomator/core/internal/vocabulary"
+
 	"github.com/BorysSerbyn/autonomator/core/internal/names"
 
 	"github.com/google/dotprompt/go/dotprompt"
@@ -63,12 +65,12 @@ var Fields = []Field{
 	{Name: "servers", Type: "list", Description: "The servers its tools come from: the app's plugins and the MCP servers added " +
 		"with `plugins add`. Needed when it lists tools."},
 	{Name: "parameters", Type: "list of parameters", Description: "Values that differ per person or project, each a " +
-		"per-routine setting (routines.<routine>.params.<name>); see Parameters."},
+		"per-" + vocabulary.ClockNoun + " setting (" + vocabulary.ClockNouns + ".<" + vocabulary.ClockNoun + ">.params.<name>); see Parameters."},
 	{Name: "platforms", Type: "list", Description: "The platforms it runs on (" + strings.Join(Platforms, ", ") + "); left out, all."},
 	{Name: "backends", Type: "list", Description: "The llm.backend values it works with; left out, all. A template " +
 		"that doesn't list the selected backend won't install."},
 	{Name: "plugins", Written: Namespace + ".plugins.<name>", Type: "section", Description: "Settings for an in-process " +
-		"plugin that takes them from routines; the plugin must be one of its servers."},
+		"plugin that takes them from " + vocabulary.ClockNouns + "; the plugin must be one of its servers."},
 	{Name: "version", Type: "text", Description: "A template's version, shown beside it and what was installed from it " +
 		"(e.g. \"1.2.0\"); whether a template changed is told by its content, not this."},
 	{Name: "changes", Type: "text", Description: "A template's note of what changed in this version, shown when it's " +
@@ -86,7 +88,7 @@ type Param struct {
 	Default     any      `json:"default,omitempty"`
 	Description string   `json:"description,omitempty"`
 	Enum        []string `json:"enum,omitempty"`
-	Required    bool     "json:\"required\" desc:\"Required is true for a parameter without a default; DefaultText is the\\ndefault written as `templates install --set` takes it. Both are worked\\nout when the routine is parsed.\""
+	Required    bool     "json:\"required\" desc:\"Required is true for a parameter without a default; DefaultText is the\\ndefault written as `templates install --set` takes it. Both are worked\\nout when the prompt is parsed.\""
 	DefaultText string   `json:"defaultText,omitempty"`
 }
 
@@ -190,9 +192,9 @@ func (s *Set) Find(name string) (Prompt, error) {
 		names = append(names, r.Name)
 	}
 	if len(names) == 0 {
-		return Prompt{}, fmt.Errorf("no routine %q: there are no routines installed", name)
+		return Prompt{}, fmt.Errorf("no "+vocabulary.ClockNoun+" %q: there are no "+vocabulary.ClockNouns+" installed", name)
 	}
-	return Prompt{}, fmt.Errorf("no routine %q (have: %s)", name, strings.Join(names, ", "))
+	return Prompt{}, fmt.Errorf("no "+vocabulary.ClockNoun+" %q (have: %s)", name, strings.Join(names, ", "))
 }
 
 func loadPartial(path, name string) (string, error) {
@@ -208,7 +210,7 @@ func loadPartial(path, name string) (string, error) {
 
 func parse(path, name string) (Prompt, error) {
 	if !names.Valid(name) {
-		return Prompt{}, errors.New("routine names are lowercase letters, digits and dashes (variants like name.variant.prompt aren't supported)")
+		return Prompt{}, errors.New(vocabulary.ClockNoun + " names are lowercase letters, digits and dashes (variants like name.variant.prompt aren't supported)")
 	}
 	raw, err := os.ReadFile(path)
 	if err != nil {
@@ -527,7 +529,7 @@ func (s *Set) PromptPartials(memories string) map[string]string {
 
 func Parse(path, name, source string) (Prompt, error) {
 	if !names.Valid(name) {
-		return Prompt{}, fmt.Errorf("%q can't name a routine: lowercase letters, digits and dashes", name)
+		return Prompt{}, fmt.Errorf("%q can't name a "+vocabulary.ClockNoun+": lowercase letters, digits and dashes", name)
 	}
 	if strings.TrimSpace(source) == "" {
 		return Prompt{}, errors.New("the prompt is empty")

@@ -1,51 +1,58 @@
 {
- "name": "open-meet",
- "tools": [],
- "program": {
-  "executable": "/home/me/.config/acme/routines/open-meet/act",
-  "checksum": "666611730ed583c4fae0",
-  "args": [],
-  "writes": true,
-  "secrets": [
-   {
-    "name": "meet-token",
-    "env": "MEET_TOKEN",
-    "stored": false
-   }
-  ],
-  "writesText": "Writes: a dry run passes it --dry-run"
- },
- "changes": [],
- "trusted": true,
- "on": {
+  "name": "open-meet",
+  "tools": [],
+  "program": {
+    "executable": "/home/me/.config/acme/routines/open-meet/act",
+    "checksum": "666611730ed583c4fae0",
+    "args": [],
+    "writes": true,
+    "secrets": [
+      {
+        "name": "meet-token",
+        "env": "MEET_TOKEN",
+        "stored": false
+      }
+    ],
+    "writesText": "Writes: a dry run passes it --dry-run"
+  },
+  "changes": [],
+  "trusted": true,
+  "on": {
+    "stream": "cal",
+    "type": "meeting.started"
+  },
+  "path": "",
+  "builtinTools": [],
+  "enabled": false,
+  "timeout": "",
+  "effort": "",
+  "session": "",
+  "called": "program",
+  "when": "When a meeting.started event (from cal)",
   "stream": "cal",
-  "type": "meeting.started"
- },
- "path": "",
- "builtinTools": [],
- "enabled": false,
- "timeout": "",
- "effort": "",
- "session": "",
- "called": "program",
- "when": "When a meeting.started event (from cal)",
- "stream": "cal",
- "dependencies": [
-  {
-   "name": "cal",
-   "called": "stream",
-   "by": [
-    "it"
-   ],
-   "stream": {
-    "name": "cal",
-    "trusted": true,
-    "enabled": false,
-    "modeText": "Runs live",
-    "state": "paused",
-    "health": "none",
-    "summary": "Paused"
-   }
-  }
- ]
+  "dependencies": [
+    {
+      "name": "cal",
+      "called": "stream",
+      "by": [
+        "it"
+      ],
+      "stream": {
+        "name": "cal",
+        "trusted": true,
+        "enabled": false,
+        "modeText": "Runs live",
+        "state": "paused",
+        "health": "none",
+        "summary": "Paused"
+      }
+    }
+  ],
+  "section": "hooks",
+  "listText": "When a meeting.started event (from cal)",
+  "problemsTitle": "Can't run",
+  "about": "When a meeting.started event (from cal)",
+  "fileTitle": "Program file",
+  "fireNote": "A program hook needs trusting even for a dry run.",
+  "accessTitle": "What it runs"
 }

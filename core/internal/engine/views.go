@@ -17,6 +17,7 @@ type Action struct {
 	Command []string "json:\"command\" desc:\"Command takes it: the CLI's arguments after its executable, to run as\\nthey are (with --json, but sign-in, which asks in a browser: --browser),\\nplus what the action asks for: fire's --event-json, dismiss's occurrence\\nor --all, edit's --from, report's --title and --description.\""
 	Confirm *Confirm `json:"confirm,omitempty" desc:"Confirm, when set, is what to ask before taking it."`
 	Review  bool     `json:"review,omitempty" desc:"Review is true when taking it trusts something not yet reviewed: show\nits review (the review action's output) first, and take it from there."`
+	Help    string   `json:"help,omitempty" desc:"Help is its button's tooltip, when it has one."`
 }
 
 type Confirm struct {
@@ -30,13 +31,6 @@ func (as Actions) Has(name string) bool {
 	return slices.ContainsFunc(as, func(a Action) bool { return a.Name == name })
 }
 
-var actionLabels = map[string]string{
-	"run": "Run Now", "dry-run": "Dry Run", "stop": "Stop", "review": "Review", "turn-on": "Turn On", "pause": "Pause",
-	"resume": "Resume", "logs": "Logs", "report": "Report a Problem", "fire": "Run with an Event…", "fire-dry-run": "Dry Run with an Event…",
-	"sign-in": "Sign In", "catch-up": "Catch Up", "dismiss": "Dismiss", "edit": "Edit…", "delete": "Delete…", "memories": "Memories",
-	"allow": "Allow…", "open": "Open", "trust": "Review and Trust…", "install": "Install", "connect": "Connect",
-}
-
 func (as *Actions) add(name string, command ...string) *Action {
 	*as = append(*as, Action{Name: name, Label: actionLabels[name], Command: command})
 	return &(*as)[len(*as)-1]
@@ -47,7 +41,7 @@ func (as *Actions) toggle(group, name string, turnOn, enabled, trusted bool, tur
 	if turnOn {
 		t := as.add("turn-on", append([]string{group, "trust", name, "--yes"}, turnOnFlags...)...)
 		if !trusted {
-			t.Label, t.Review = "Trust and Turn On…", true
+			t.Label, t.Review = reviewedTurnOnLabel, true
 		}
 	}
 	switch {
@@ -63,16 +57,17 @@ func (as *Actions) deletes(group, name, what string) {
 }
 
 type DependencyRow struct {
-	Name       string          `json:"name"`
-	Called     string          `json:"called" desc:"Called is what it is, in a word (app, permission, sign-in, stream,\nplugin), for saying it: its view is the one field of the row set."`
-	Off        bool            `json:"off,omitempty" desc:"Off is true for an app held closed while it runs, rather than needed\nrunning."`
-	By         []string        `json:"by" desc:"By is what declares it, each named as a sentence would name it (\"its\nplugin imcp\", \"its stream mail-watch\", or \"it\" for its own)."`
-	TrustedToo bool            `json:"trustedToo,omitempty" desc:"TrustedToo is true while it isn't trusted and trusting what depends on it\ntrusts it too (a trust review then shows an app's scripts by checksum)."`
-	App        *AppView        `json:"app,omitempty"`
-	Permission *PermissionView `json:"permission,omitempty"`
-	SignIn     *SignInView     `json:"signIn,omitempty"`
-	Stream     *StreamView     `json:"stream,omitempty" desc:"Stream, and Plugin, leave out their own dependencies: they're rows of\nthe same list, by them."`
-	Plugin     *PluginView     `json:"plugin,omitempty"`
+	Name           string          `json:"name"`
+	Called         string          `json:"called" desc:"Called is what it is, in a word (app, permission, sign-in, stream,\nplugin), for saying it: its view is the one field of the row set."`
+	Off            bool            `json:"off,omitempty" desc:"Off is true for an app held closed while it runs, rather than needed\nrunning."`
+	By             []string        `json:"by" desc:"By is what declares it, each named as a sentence would name it (\"its\nplugin imcp\", \"its stream mail-watch\", or \"it\" for its own)."`
+	TrustedToo     bool            `json:"trustedToo,omitempty" desc:"TrustedToo is true while it isn't trusted and trusting what depends on it\ntrusts it too (a trust review then shows an app's scripts by checksum)."`
+	TrustedTooText string          `json:"trustedTooText,omitempty" desc:"TrustedTooText says, while TrustedToo, what trusting it with what\ndepends on it means (\"Its stream, cal, is trusted with it: …\")."`
+	App            *AppView        `json:"app,omitempty"`
+	Permission     *PermissionView `json:"permission,omitempty"`
+	SignIn         *SignInView     `json:"signIn,omitempty"`
+	Stream         *StreamView     `json:"stream,omitempty" desc:"Stream, and Plugin, leave out their own dependencies: they're rows of\nthe same list, by them."`
+	Plugin         *PluginView     `json:"plugin,omitempty"`
 }
 
 func wontRun(rows []DependencyRow) string {
@@ -117,8 +112,8 @@ type AppView struct {
 	Changes       []string           `json:"changes,omitempty" desc:"Changes since it was last trusted."`
 	Problem       string             `json:"problem,omitempty" desc:"Problem is what keeps it from being opened: not installed, not loading, not trusted."`
 	Fix           string             `json:"fix,omitempty" desc:"Fix is the command that fixes Problem, when there is one."`
-	Dependents    []DependentRow     `json:"dependents,omitempty" desc:"Dependents are the routines and streams that need it running, or hold\nit closed (off); it can't be deleted while one does."`
-	HeldBy        []string           `json:"heldBy,omitempty" desc:"HeldBy are the runs holding it closed now, by routine: it isn't opened until they're done."`
+	Dependents    []DependentRow     `json:"dependents,omitempty" desc:"Dependents are what runs that needs it running, or holds\nit closed (off); it can't be deleted while one does."`
+	HeldBy        []string           `json:"heldBy,omitempty" desc:"HeldBy are the runs holding it closed now, by name: it isn't opened until they're done."`
 	ReopenFailed  string             `json:"reopenFailed,omitempty" desc:"ReopenFailed says it was running before its holds and couldn't be opened again after them, and why; the scheduler tries again every 5 minutes until it runs."`
 	ReopenFix     string             `json:"reopenFix,omitempty" desc:"ReopenFix is the command that fixes ReopenFailed."`
 }
@@ -133,7 +128,7 @@ type PermissionView struct {
 	Blocks      bool               `json:"blocks" desc:"Blocks is true while its state keeps what needs it from running."`
 	Shown       bool               `json:"shown" desc:"Shown is false where there's nothing to show about it (it can't be\nchecked, or isn't on this OS): frontends leave it out."`
 	StateText   string             `json:"stateText" desc:"StateText is its state in words (\"Allowed\", \"Not allowed\", \"Not\nchecked yet\", \"Can't be checked\", \"Not on this computer\")."`
-	Dependents  []DependentRow     `json:"dependents,omitempty" desc:"Dependents are the routines and streams that need it."`
+	Dependents  []DependentRow     `json:"dependents,omitempty" desc:"Dependents are what runs that needs it."`
 }
 
 type SignInView struct {
@@ -143,11 +138,12 @@ type SignInView struct {
 	AccountOf  string         `json:"accountOf,omitempty" desc:"AccountOf is, for an account, the plugin it's an account of."`
 	Fix        string         `json:"fix" desc:"Fix is the command that signs in."`
 	Actions    Actions        `json:"actions,omitempty" desc:"Actions has sign-in while it still needs signing in."`
-	Dependents []DependentRow `json:"dependents,omitempty" desc:"Dependents are the routines and streams that need it."`
+	Dependents []DependentRow `json:"dependents,omitempty" desc:"Dependents are what runs that needs it."`
 }
 
 type StreamView struct {
 	Name         string                `json:"name"`
+	FileTitle    string                `json:"fileTitle" desc:"FileTitle heads its file's card (\"Stream file\")."`
 	Remote       string                `json:"remote,omitempty"`
 	RemoteState  runstatus.RemoteState `json:"remoteState,omitempty" jsonschema:"enum=connected,enum=unreachable,enum=incompatible"`
 	Path         string                `json:"path,omitempty"`
@@ -163,7 +159,7 @@ type StreamView struct {
 	Problem      string                `json:"problem,omitempty" desc:"Problem is what keeps it from running at all: not installed, not loading,\nits trust not readable; Fix the command that fixes it, when there is one."`
 	Fix          string                `json:"fix,omitempty"`
 	Changes      []string              `json:"changes,omitempty" desc:"Changes since it was last trusted."`
-	Dependents   []DependentRow        `json:"dependents,omitempty" desc:"Dependents are the routines that listen to it; it runs while one of\nthem is on (and it's trusted and not paused)."`
+	Dependents   []DependentRow        `json:"dependents,omitempty" desc:"Dependents are what listens to it; it runs while one of\nthem is on (and it's trusted and not paused)."`
 	LastPollAt   *time.Time            `json:"lastPollAt,omitempty" desc:"LastPollAt is when a poll last worked; StartedAt when a live stream\nlast started; LastEventAt when it last printed a new event."`
 	StartedAt    *time.Time            `json:"startedAt,omitempty"`
 	LastEventAt  *time.Time            `json:"lastEventAt,omitempty"`
@@ -172,7 +168,11 @@ type StreamView struct {
 	Dependencies []DependencyRow       `json:"dependencies,omitempty" desc:"Dependencies are what it depends on: the permissions the OS must allow\nit, the apps it needs running, and its sign-in."`
 	Held         string                `json:"held,omitempty" desc:"Held says an app it needs is held closed, and by what: it's stopped\nuntil they're done, and that isn't an error (Error is absent meanwhile)."`
 	Actions      Actions               `json:"actions,omitempty" desc:"Actions are what can be done to it now, each with its command (review,\nturn-on while it isn't trusted, pause or resume, sign-in, delete)."`
-	Events       []StreamEvent         `json:"events,omitempty" desc:"Events are the events it declares it prints, in its file's order,\neach with its label and the routines that act on it. Absent when it\ndeclares none: it may print any type (Hint says so)."`
+	Events       []StreamEvent         `json:"events,omitempty" desc:"Events are the events it declares it prints, in its file's order,\neach with its label and what acts on it. Absent when it\ndeclares none: it may print any type (Hint says so)."`
+	ListText     string                `json:"listText" desc:"ListText is what its row in a list says under its name (\"Heard by\nopen-meet\", or that nothing listens)."`
+	HooksTitle   string                `json:"hooksTitle" desc:"HooksTitle heads its listeners; HooksText says how\nmany, or that none listens and so it doesn't run."`
+	HooksText    string                `json:"hooksText"`
+	TrustNote    string                `json:"trustNote" desc:"TrustNote says what trusting it trusts, beside turning on what listens."`
 	Hint         string                `json:"hint,omitempty" desc:"Hint is a nudge about how it's written that doesn't keep it from\nrunning (it doesn't declare its events), as a sentence: never a problem."`
 	ModeText     string                `json:"modeText,omitempty" desc:"ModeText says how it runs, in words (\"Polls every 5m\", \"Runs live\")."`
 	State        string                `json:"state,omitempty" jsonschema:"enum=ok,enum=paused,enum=untrusted,enum=held,enum=failing,enum=broken" desc:"State is where it stands: ok, paused, untrusted, held (an app it\nneeds is held closed), failing (its last poll or run failed) or broken\n(not installed, doesn't load); Summary says it in words and Health\nis its verdict (error, attention, none or ok)."`
@@ -182,9 +182,10 @@ type StreamView struct {
 }
 
 type StreamEvent struct {
-	Type     string   `json:"type"`
-	Label    string   `json:"label" desc:"Label is what it means, in words (\"End key pressed\")."`
-	Routines []string `json:"routines" desc:"Routines are the routines that act on it: those listening for its type,\nand those listening for every type."`
+	HooksText string   `json:"hooksText" desc:"HooksText says what acts on it (\"Heard by a, b\"), or that nothing does."`
+	Type      string   `json:"type"`
+	Label     string   `json:"label" desc:"Label is what it means, in words (\"End key pressed\")."`
+	Hooks     []string `json:"hooks" desc:"Hooks are what acts on it: what listens for its type,\nand what listens for every type."`
 }
 
 type PluginView struct {
@@ -193,8 +194,8 @@ type PluginView struct {
 	Endpoint     string          `json:"endpoint,omitempty"`
 	Description  string          `json:"description,omitempty"`
 	AccountOf    string          `json:"accountOf,omitempty" desc:"AccountOf is, for an account (a second sign-in of a plugin under a\nname of its own), the plugin it's an account of."`
-	Dependencies []DependencyRow `json:"dependencies,omitempty" desc:"Dependencies are what it depends on whatever tools a routine uses: the\npermissions the OS must allow it, the apps it needs running or held\nclosed, its sign-in and the plugins it uses. An app or permission only\nsome of its tools need is the routine's own, listed by a routine allowed\none of them."`
-	Dependents   []DependentRow  `json:"dependents,omitempty" desc:"Dependents are the routines and streams that depend on it."`
+	Dependencies []DependencyRow `json:"dependencies,omitempty" desc:"Dependencies are what it depends on whatever tools a prompt uses: the\npermissions the OS must allow it, the apps it needs running or held\nclosed, its sign-in and the plugins it uses. An app or permission only\nsome of its tools need is the prompt's own, listed by a prompt allowed\none of them."`
+	Dependents   []DependentRow  `json:"dependents,omitempty" desc:"Dependents are what runs that depends on it."`
 }
 
 type ProgramView struct {
@@ -213,11 +214,12 @@ type ProgramSecretView struct {
 }
 
 type SetupStep struct {
-	Step     string   `json:"step" jsonschema:"enum=templates,enum=backend,enum=routine,enum=sign-in,enum=turn-on,enum=usage,enum=mcp,enum=app,enum=permission" desc:"Step is what it sets up."`
-	Subject  string   `json:"subject,omitempty" desc:"Subject is the server or routine it's about (routine, sign-in,\nturn-on, app)."`
+	Step     string   `json:"step" jsonschema:"enum=templates,enum=backend,enum=routine,enum=sign-in,enum=turn-on,enum=usage,enum=mcp,enum=app,enum=permission,enum=data" desc:"Step is what it sets up (data: the data folder couldn't be\nconverted from an earlier version)."`
+	Subject  string   `json:"subject,omitempty" desc:"Subject is the server or what runs that it's about (when it's about\none)."`
+	Section  string   `json:"section,omitempty" jsonschema:"enum=routines,enum=hooks" desc:"Section is the section Subject is shown in, when it's something that\nruns."`
 	Title    string   `json:"title" desc:"Title names the step (\"Model backend\", \"Sign in to tracker\")."`
 	Done     bool     `json:"done"`
-	Optional bool     `json:"optional,omitempty" desc:"Optional steps don't keep setup from being done: installing templates,\nand resuming a trusted routine once another routine already runs on its\nschedule (a paused one may be paused on purpose)."`
+	Optional bool     `json:"optional,omitempty" desc:"Optional steps don't keep setup from being done: installing templates,\nand resuming a trusted prompt or program once another already runs on\nits schedule (a paused one may be paused on purpose)."`
 	Auto     bool     `json:"auto,omitempty" desc:"Auto steps are done without asking: the interactive setup and\nfrontends run its commands as soon as they come to it (connecting\nClaude Code to the app's MCP server). Ask is empty."`
 	Status   string   `json:"status" desc:"Status says where it stands, and Ask what to ask me before doing it, in\nwords for me."`
 	Ask      string   `json:"ask,omitempty"`
@@ -227,7 +229,7 @@ type SetupStep struct {
 	Settings []string `json:"settings,omitempty" desc:"Settings are further settings the step needs set, for frontends to show\nand set with each setting's own control (backend: the api backend's\nURL and model)."`
 	Commands []string `json:"commands,omitempty" desc:"Commands do the step once I've answered, as shell lines for an agent:\nplaceholders in <angle brackets> are my answers, and a trailing #\ncomment says when a command applies or what to do with its output."`
 	Actions  Actions  `json:"actions,omitempty" desc:"Actions are the step's commands that need no answer of mine, as argv\n(each with its label): what a frontend or the interactive setup runs,\nin order, once I've said yes to Ask."`
-	Group    string   `json:"group" desc:"Group is the title of the group it's shown in (\"Templates\", \"Model\nbackend\", \"Routines\", \"What they need\", \"Turn on\"): SetupOutput.groups\nlists them in order, with their progress."`
+	Group    string   `json:"group" desc:"Group is the title of the group it's shown in (\"Templates\", \"Model\nbackend\", \"What they need\", \"Turn on\"): SetupOutput.groups\nlists them in order, with their progress."`
 }
 
 func (st *SetupStep) does(name string, args ...string) {
@@ -246,18 +248,6 @@ func shellQuote(s string) string {
 	return "'" + strings.ReplaceAll(s, "'", `'\''`) + "'"
 }
 
-const (
-	StepTemplates  = "templates"
-	StepBackend    = "backend"
-	StepRoutine    = "routine"
-	StepSignIn     = "sign-in"
-	StepTurnOn     = "turn-on"
-	StepUsage      = "usage"
-	StepMCP        = "mcp"
-	StepApp        = "app"
-	StepPermission = "permission"
-)
-
 type TurnOn struct {
 	SetupStep
 	Resumes bool
@@ -266,10 +256,10 @@ type TurnOn struct {
 }
 
 type Finding struct {
-	Area    string `json:"area" jsonschema:"enum=scheduler,enum=remote,enum=secrets,enum=usage,enum=notifications,enum=routine,enum=app,enum=run,enum=data" desc:"Area is what it's about: scheduler, remote, secrets, usage, notifications, routine, app (an external app), run or data (the data folder)."`
+	Area    string `json:"area" jsonschema:"enum=scheduler,enum=remote,enum=secrets,enum=usage,enum=notifications,enum=routine,enum=hook,enum=app,enum=run,enum=data" desc:"Area is what it's about, one of its values: app is an external app, data the data folder."`
 	Subject string `json:"subject"`
 	runstatus.Problem
-	Warning bool `json:"warning,omitempty" desc:"Warning is a finding that doesn't make the status red, nor doctor\nfail, but wants doing: an LLM routine without an outcome contract, or\na notification waiting for me to acknowledge it (health attention)."`
+	Warning bool `json:"warning,omitempty" desc:"Warning is a finding that doesn't make the status red, nor doctor\nfail, but wants doing: a prompt without an outcome contract, or\na notification waiting for me to acknowledge it (health attention)."`
 }
 
 type DoctorOutput struct {
@@ -285,4 +275,12 @@ func (o DoctorOutput) Problems() int {
 		}
 	}
 	return n
+}
+
+func wordRows(rows []DependencyRow, of string) {
+	for i, r := range rows {
+		if r.TrustedToo {
+			rows[i].TrustedTooText = trustedTooText(r.Called, r.Name, of)
+		}
+	}
 }

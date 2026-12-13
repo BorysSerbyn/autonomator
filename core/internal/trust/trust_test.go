@@ -10,7 +10,7 @@ import (
 
 func TestReadsSurfacesAsBefore(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "trust.json")
-	body := `{"schemaVersion":1,"installations":{"standup":{"surface":{"servers":["chat"],"tools":["send"]},"trustedAt":"2026-11-01T09:00:00Z"}}}`
+	body := `{"schemaVersion":1,"routines":{"standup":{"surface":{"servers":["chat"],"tools":["send"]},"trustedAt":"2026-11-01T09:00:00Z"}}}`
 	if err := os.WriteFile(path, []byte(body), 0o600); err != nil {
 		t.Fatal(err)
 	}

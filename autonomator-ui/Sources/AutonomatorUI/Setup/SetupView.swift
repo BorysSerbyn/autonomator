@@ -70,7 +70,7 @@ struct SetupGroupSteps {
     var title: String { group.title }
     var progress: String { group.progress }
     var allDone: Bool { steps.allSatisfy(\.done) }
-    var single: Bool { steps.count == 1 }
+    var single: Bool { group.single == true && steps.count == 1 }
 }
 
 struct SetupGroupView: View {
@@ -132,6 +132,7 @@ struct SetupStepView: View {
                 {
                     SignInButton(model: model, step: step, action: signIn)
                 }
+                if let app = model.appReviews[id] { AppReview(model: model, step: step, app: app) }
                 if let error = model.errors[id] { RowError(message: error) }
             }
             .padding(.leading, 56)
@@ -179,6 +180,9 @@ struct SetupStepRow: View {
                     .padding(.leading, 28)
                     .padding(.top, 4)
             }
+            if let app = model.appReviews[id] {
+                AppReview(model: model, step: step, app: app).padding(.leading, 28)
+            }
             if let error = model.errors[id] {
                 RowError(message: error).padding(.leading, 28)
             }
@@ -190,7 +194,7 @@ struct SetupStepRow: View {
 
     @ViewBuilder private var button: some View {
         if step.step == .routine, let routine = step.subject {
-            Button("Open \(routine)…") { model.openRoutine(routine) }
+            Button("Open \(routine)…") { model.openRoutine(.runnable(routine, section: step.section?.rawValue)) }
         } else {
             StepActions(model: model, step: step)
         }
@@ -207,12 +211,35 @@ struct StepActions: View {
             if busy, step.actions?.contains(where: { $0.name == .sign_hyphen_in }) == true {
                 Text("Finish in your browser.").font(.subheadline).foregroundStyle(.secondary)
             }
-            ForEach(step.actions ?? [], id: \.name) { action in
+            ForEach((step.actions ?? []).filter { $0.name != .review }, id: \.name) { action in
                 Button(action.label) { model.take(step, action) }
                     .disabled(busy || model.granter.granting != nil)
             }
             if let permission = step.subject, let note = model.granter.notes[permission] {
                 Text(note).font(.subheadline).fixedSize(horizontal: false, vertical: true)
+            }
+        }
+    }
+}
+
+struct AppReview: View {
+    @ObservedObject var model: SetupViewModel
+    let step: SetupStep
+    let app: Components.Schemas.AppView
+
+    var body: some View {
+        let busy = model.working.contains(SetupViewModel.id(step))
+        VStack(alignment: .leading, spacing: 8) {
+            SettingsCard(nested: true) { AppScriptRows(app: app) }
+            if let action = step.actions?.first(where: { $0.review == true }) {
+                HStack {
+                    if busy { ProgressView().controlSize(.small) }
+                    Spacer()
+                    Button("Cancel") { model.cancelReview(step) }
+                    Button(action.confirm?.title ?? action.label) { model.confirmReviewed(step, action) }
+                        .buttonStyle(.borderedProminent)
+                        .disabled(busy)
+                }
             }
         }
     }
@@ -567,16 +594,16 @@ struct PreparationView: View {
 }
 
 struct SetupTurnOn: View {
-    @ObservedObject var turnOn: TurnOn<RoutineView>
+    @ObservedObject var turnOn: TurnOn<HookView>
     let done: Bool
 
     var body: some View {
         TurnOnReview(summary: nil, turnOn: turnOn)
-        if !done, turnOn.review != nil, let action = turnOn.action {
+        if !done, turnOn.review != nil, turnOn.action != nil {
             HStack {
                 if turnOn.working { ProgressView().controlSize(.small) }
                 Spacer()
-                Button(action.label) { Task { await turnOn.confirm() } }
+                Button(turnOn.confirmTitle) { Task { await turnOn.confirm() } }
                     .buttonStyle(.borderedProminent)
                     .disabled(turnOn.working)
             }

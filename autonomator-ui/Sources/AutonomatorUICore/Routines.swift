@@ -1,9 +1,24 @@
 import Foundation
 import OpenAPIRuntime
 
-public typealias RoutineView = Components.Schemas.RoutineView
+public typealias HookView = Components.Schemas.HookView
 public typealias StreamView = Components.Schemas.StreamView
 public typealias DependencyRow = Components.Schemas.DependencyRow
+
+extension HookView {
+    public var shownIn: SidebarSection { SidebarSection(rawValue: section.rawValue) ?? .routines }
+    public var destination: Destination { .runnable(name, section: section.rawValue) }
+}
+
+extension Components.Schemas.RunStatusEntry {
+    public var destination: Destination { .runnable(name, section: section.rawValue) }
+}
+
+extension RunStatus {
+    public func entries(in section: SidebarSection) -> [Components.Schemas.RunStatusEntry] {
+        routines.filter { $0.section.rawValue == section.rawValue }
+    }
+}
 
 extension Components.Schemas.On {
     public var sampleEvent: String {
@@ -16,6 +31,10 @@ extension Components.Schemas.On {
             }
             """
     }
+}
+
+extension DependencyRow {
+    public var identity: String { called + "\u{0}" + name }
 }
 
 extension [DependencyRow] {

@@ -49,6 +49,10 @@
         "review": {
           "type": "boolean",
           "description": "Review is true when taking it trusts something not yet reviewed: show\nits review (the review action's output) first, and take it from there."
+        },
+        "help": {
+          "type": "string",
+          "description": "Help is its button's tooltip, when it has one."
         }
       },
       "additionalProperties": false,
@@ -58,7 +62,7 @@
         "label",
         "command"
       ],
-      "description": "Action is something that can be done to a routine or stream now, with the command that does it."
+      "description": "Action is something that can be done to a routine, hook or stream now, with the command that does it."
     },
     "Actions": {
       "items": {
@@ -88,6 +92,10 @@
         "title": {
           "type": "string"
         },
+        "single": {
+          "type": "boolean",
+          "description": "Single is true for a group shown as one prominent step (templates, the\nmodel backend, plan usage, Claude Code)."
+        },
         "progress": {
           "type": "string",
           "description": "Progress says how many of its steps are done (\"2 of 3 done\")."
@@ -114,13 +122,22 @@
             "usage",
             "mcp",
             "app",
-            "permission"
+            "permission",
+            "data"
           ],
-          "description": "Step is what it sets up."
+          "description": "Step is what it sets up (data: the data folder couldn't be\nconverted from an earlier version)."
         },
         "subject": {
           "type": "string",
-          "description": "Subject is the server or routine it's about (routine, sign-in,\nturn-on, app)."
+          "description": "Subject is the server or what runs that it's about (when it's about\none)."
+        },
+        "section": {
+          "type": "string",
+          "enum": [
+            "routines",
+            "hooks"
+          ],
+          "description": "Section is the section Subject is shown in, when it's something that\nruns."
         },
         "title": {
           "type": "string",
@@ -131,7 +148,7 @@
         },
         "optional": {
           "type": "boolean",
-          "description": "Optional steps don't keep setup from being done: installing templates,\nand resuming a trusted routine once another routine already runs on its\nschedule (a paused one may be paused on purpose)."
+          "description": "Optional steps don't keep setup from being done: installing templates,\nand resuming a trusted prompt or program once another already runs on\nits schedule (a paused one may be paused on purpose)."
         },
         "auto": {
           "type": "boolean",
@@ -176,7 +193,7 @@
         },
         "group": {
           "type": "string",
-          "description": "Group is the title of the group it's shown in (\"Templates\", \"Model\nbackend\", \"Routines\", \"What they need\", \"Turn on\"): SetupOutput.groups\nlists them in order, with their progress."
+          "description": "Group is the title of the group it's shown in (\"Templates\", \"Model\nbackend\", \"What they need\", \"Turn on\"): SetupOutput.groups\nlists them in order, with their progress."
         }
       },
       "additionalProperties": false,

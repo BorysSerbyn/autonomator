@@ -18,7 +18,6 @@ import (
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/problem"
 	"github.com/BorysSerbyn/autonomator/core/internal/occurrence"
 	"github.com/BorysSerbyn/autonomator/core/internal/permissions"
-	"github.com/BorysSerbyn/autonomator/core/internal/routines"
 	"github.com/BorysSerbyn/autonomator/core/internal/runstatus"
 	"github.com/BorysSerbyn/autonomator/core/internal/secrets"
 	"github.com/BorysSerbyn/autonomator/core/internal/streams"
@@ -163,8 +162,8 @@ func TestAStreamFollowsItsPermission(t *testing.T) {
 	fake := fakePermissions(t, map[string]permissions.Status{"input-monitoring": permissions.Missing})
 	a := testApp(t)
 	addStream(t, a, "keys", "executable: ./watch\nmode: poll\ninterval: 5s\npermissions: [input-monitoring]\n", "true\n")
-	addOnEvents(t, a, "on-key", routines.DescriptionFile, "executable: ./act\nwrites: false\non: {stream: keys}\n", "true\n")
-	addOnEvents(t, a, "say-hi", routines.DescriptionFile, "executable: ./act\nwrites: false\non: {stream: keys}\n", "true\n")
+	addOnEvents(t, a, "on-key", "routine.yaml", "executable: ./act\nwrites: false\non: {stream: keys}\n", "true\n")
+	addOnEvents(t, a, "say-hi", "routine.yaml", "executable: ./act\nwrites: false\non: {stream: keys}\n", "true\n")
 	e := newPipeline(context.Background(), a, func() (*App, error) { return a, nil })
 	recordDependencies(a, e, time.Now())
 	running := func() bool {
@@ -203,7 +202,7 @@ func TestAStreamFollowsItsPermission(t *testing.T) {
 	failStream(t, e, a, "keys", keyboard)
 	failing := "keys is failing: " + keyboard.Error()
 	s, reasons := reasonTexts(t, a)
-	if !slices.Equal(reasons, []string{"on-key failed", failing + " (on-key and say-hi listen to it)"}) || s.Reasons[1].Stream != "keys" || s.Reasons[1].Routine != "" {
+	if !slices.Equal(reasons, []string{"on-key failed", failing + " (on-key and say-hi listen to it)"}) || s.Reasons[1].Stream != "keys" || s.Reasons[1].Hook != "" {
 		t.Fatalf("failing: %q", reasons)
 	}
 	if probs := a.Assess(x).Problems; len(probs) != 1 || probs[0].Text() != "its stream "+failing || x.problemOf(probs[0]).Stream == "" {
@@ -227,7 +226,7 @@ func TestAStreamFollowsItsPermission(t *testing.T) {
 	if len(reasons) != 0 || s.Health != runstatus.HealthOK {
 		t.Fatalf("given back: %s %q", s.Health, reasons)
 	}
-	for _, h := range s.Routines {
+	for _, h := range s.Entries {
 		if h.Health != runstatus.HealthNone || h.Summary != "Permissions changed; waiting for events" {
 			t.Errorf("%s: %s %q, want neutral", h.Name, h.Health, h.Summary)
 		}

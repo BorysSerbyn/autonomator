@@ -17,7 +17,7 @@ const (
 )
 
 type Call struct {
-	Tool        string         `json:"tool" desc:"Tool is the routine's name for it (server/tool when it names the\nserver); report_outcome for the routine's report."`
+	Tool        string         `json:"tool" desc:"Tool is the prompt's name for it (server/tool when it names the\nserver); report_outcome for the prompt's report."`
 	Server      string         `json:"server,omitempty" desc:"Server is the server offering it (absent for report_outcome)."`
 	Args        map[string]any `json:"args"`
 	Write       bool           `json:"write" desc:"Write is whether the tool can change things (not read-only): such\ncalls are intercepted in dry runs, and are also listed in Writes."`

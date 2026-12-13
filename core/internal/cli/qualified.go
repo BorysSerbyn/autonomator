@@ -10,6 +10,8 @@ import (
 	"strconv"
 	"strings"
 
+	"github.com/BorysSerbyn/autonomator/core/internal/vocabulary"
+
 	"github.com/spf13/cobra"
 	"github.com/spf13/pflag"
 
@@ -20,7 +22,7 @@ import (
 
 const annRemote = "remote"
 
-var namingArgs = []string{"<routine>", "[<routine>]", "<stream>"}
+var namingArgs = []string{"<" + vocabulary.ClockNoun + ">", "[<" + vocabulary.ClockNoun + ">]", "<stream>"}
 
 var localFlags = []string{"json", "remote", "local"}
 
@@ -218,7 +220,7 @@ func (o origin) Of(s *string) { o.of(s) }
 
 func (o origin) From() (string, runstatus.RemoteState) { return o.Name, o.State }
 
-func (o origin) Standing(r *runstatus.Routine) {
+func (o origin) Standing(r *runstatus.Entry) {
 	if e := o.Status.Entry(r.Name); e.Name != "" {
 		*r = e
 	}

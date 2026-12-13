@@ -8,7 +8,7 @@ protocol ReviewShown: Reviewable {
     @MainActor @ViewBuilder var reviewDetails: Details { get }
 }
 
-extension RoutineView: ReviewShown {
+extension HookView: ReviewShown {
     var reviewWarnings: [String] {
         (warnings ?? []) + [toolsError.map { "Couldn't check which of its tools write: \($0)" }].compactMap { $0 }
     }
@@ -88,17 +88,17 @@ struct TurnOnReview<Row: ReviewShown>: View {
                     .foregroundStyle(.secondary)
             }
         }
-        ForEach(review.rows.trustedToo, id: \.name) { row in
-            Label("Its \(row.called), \(row.name), is trusted with it.", systemImage: "checkmark.shield")
+        ForEach(review.rows.trustedToo, id: \.identity) { row in
+            Label(row.trustedTooText ?? "", systemImage: row.symbol)
                 .font(.subheadline)
                 .fixedSize(horizontal: false, vertical: true)
         }
         DisclosureGroup("Details", isExpanded: $detailsOpen) {
             SettingsCard(nested: true) {
                 review.reviewDetails
-                ForEach(review.rows.trustedToo, id: \.name) { row in
+                ForEach(review.rows.trustedToo, id: \.identity) { row in
                     Divider().padding(.leading, SettingsMetrics.rowInset)
-                    CardTitle("Its \(row.called), \(row.name)", systemImage: "checkmark.shield")
+                    CardTitle("Its \(row.called), \(row.name)", systemImage: row.symbol)
                     TrustedTooRows(row: row)
                 }
             }
@@ -112,19 +112,27 @@ struct TrustedTooRows: View {
 
     var body: some View {
         if let app = row.app {
-            ForEach(
-                [("Running", app.runningScript), ("Start", app.start), ("Stop", app.stop)], id: \.0
-            ) { label, script in
-                InfoRow(label: label) {
-                    PathText(path: script?.path ?? "")
-                    ChecksumLine(checksum: script?.checksum ?? "")
-                }
-            }
-            ChangedRow(changes: app.changes ?? [])
+            AppScriptRows(app: app)
         }
         if let stream = row.stream {
             StreamReviewRows(stream: stream)
         }
+    }
+}
+
+struct AppScriptRows: View {
+    let app: Components.Schemas.AppView
+
+    var body: some View {
+        ForEach(
+            [("Running", app.runningScript), ("Start", app.start), ("Stop", app.stop)], id: \.0
+        ) { label, script in
+            InfoRow(label: label) {
+                PathText(path: script?.path ?? "")
+                ChecksumLine(checksum: script?.checksum ?? "")
+            }
+        }
+        ChangedRow(changes: app.changes ?? [])
     }
 }
 
@@ -168,7 +176,7 @@ struct TurnOnSheet<Row: ReviewShown>: View {
                 Spacer()
                 Button("Cancel") { dismiss() }
                     .keyboardShortcut(.cancelAction)
-                Button(turnOn.action?.label ?? "Turn On") { Task { await turnOn.confirm() } }
+                Button(turnOn.confirmTitle) { Task { await turnOn.confirm() } }
                     .keyboardShortcut(.defaultAction)
                     .disabled(turnOn.review == nil || turnOn.action == nil || turnOn.working)
             }
@@ -293,7 +301,7 @@ struct DependenciesCard: View {
         if !shown.isEmpty {
             SettingsCard {
                 CardTitle("What it needs", systemImage: "square.stack.3d.up")
-                ForEach(shown, id: \.name) { row in
+                ForEach(shown, id: \.identity) { row in
                     Divider().padding(.leading, SettingsMetrics.rowInset)
                     DependencyRowView(row: row, granter: granter, signIns: signIns, openStream: openStream)
                         .padding(.horizontal, SettingsMetrics.rowInset)
@@ -347,5 +355,13 @@ struct DependencyRowView: View {
             $0.signedIn ? "Signed in" : $0.problem ?? "Not signed in"
         }
             ?? row.plugin?.description
+    }
+}
+
+extension DependencyRow {
+    var symbol: String {
+        if stream != nil { return "antenna.radiowaves.left.and.right" }
+        if app != nil { return "app.badge" }
+        return "checkmark.shield"
     }
 }

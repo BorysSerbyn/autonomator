@@ -3,7 +3,7 @@ installations: installation.go add.go settingsfile.go
 views: views.go
 dependencies: dependency.go
 dependents: dependents.go
-routines: routine.go runconfig.go trigger.go llm.go program.go readiness.go
+hooks: hook.go hookstore.go runconfig.go trigger.go llm.go program.go readiness.go
 streams: stream.go
 plugins: plugin.go
 external apps: externalapp.go holds.go
@@ -25,5 +25,6 @@ review: review.go
 reports: reports.go schedulerlog_*.go
 doctor: doctor.go
 memories: memories.go
+vocabulary: vocabulary.go
 wiring: wiring.go
-migrations: migrate.go migratenames.go migratestreams.go migratesettings.go migrateprompts.go migrateprocess.go migrateprocess_*.go migraterunnables.go migrateroutines.go migraterecords.go
+migrations: migrate.go migratenames.go migratestreams.go migratesettings.go migrateprompts.go migrateprocess.go migrateprocess_*.go migraterunnables.go migratestores.go migraterecords.go

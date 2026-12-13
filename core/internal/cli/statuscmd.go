@@ -8,6 +8,8 @@ import (
 	"os"
 	"time"
 
+	"github.com/BorysSerbyn/autonomator/core/internal/vocabulary"
+
 	"github.com/spf13/cobra"
 
 	"github.com/BorysSerbyn/autonomator/core/internal/engine"
@@ -21,10 +23,10 @@ func newStatusCmd() *cobra.Command {
 	var watch bool
 	cmd := &cobra.Command{
 		Use:   "status",
-		Short: "Show the app's status: health, why, and each routine's last and next run",
+		Short: "Show the app's status: health, why, and each " + vocabulary.ClockNoun + "'s last and next run",
 		Long: "The run status the scheduler keeps: health (error: something's wrong; attention: nothing is, but " +
-			"something waits for me to acknowledge it; ok; none: no routines on) with the reasons, whether a routine " +
-			"is running, and each routine's last and next run. Past validUntil the scheduler isn't responding. " +
+			"something waits for me to acknowledge it; ok; none: no " + vocabulary.ClockNouns + " on) with the reasons, whether a " + vocabulary.ClockNoun + " " +
+			"is running, and each " + vocabulary.ClockNoun + "'s last and next run. Past validUntil the scheduler isn't responding. " +
 			"--watch prints it again, one JSON line each time it changes, until stopped (frontends follow it so).",
 		Annotations: readOnly(),
 		Args:        cobra.NoArgs,
@@ -98,7 +100,7 @@ func printStatus(w io.Writer, s *runstatus.Status) {
 	for _, r := range s.Reasons {
 		fmt.Fprintln(w, "-", r.Text)
 	}
-	for _, r := range s.Routines {
+	for _, r := range s.Entries {
 		if c := r.CatchingUp; c != nil {
 			fmt.Fprintf(w, "%s: catching up, %d done, %d failed, %d to go\n", r.Name, c.Done, c.Failed, c.Left)
 		}

@@ -67,7 +67,7 @@
         "$ref": "#/$defs/DependentRow"
       },
       "type": "array",
-      "description": "Dependents are the routines and streams that need it."
+      "description": "Dependents are what runs that needs it."
     },
     "asked": {
       "type": "boolean",

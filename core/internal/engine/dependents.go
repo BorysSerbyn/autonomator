@@ -10,8 +10,8 @@ import (
 func (a *App) dependencyRows(ns []node, untrusted []problem.Problem) []DependencyRow {
 	out := make([]DependencyRow, len(ns))
 	for i, n := range ns {
-		by := make([]string, len(n.by))
-		for j, d := range n.by {
+		by := make([]string, len(n.users))
+		for j, d := range n.users {
 			by[j] = problem.Who(d)
 		}
 		out[i] = DependencyRow{Name: n.Name(), Called: n.called(), Off: n.Off, By: by,

@@ -5,6 +5,8 @@ import (
 	"os"
 	"path/filepath"
 
+	"github.com/BorysSerbyn/autonomator/core/internal/vocabulary"
+
 	"github.com/spf13/cobra"
 
 	"github.com/BorysSerbyn/autonomator/core/internal/engine"
@@ -84,7 +86,7 @@ func newLoginItemsCmd() *cobra.Command {
 		withJSON(&cobra.Command{
 			Use:   "stop",
 			Short: "Stop the scheduler and the " + anyUI + " now; both start again at the next login (Quit runs this)",
-			Long: "Stops the scheduler, so no routine runs on its schedule until it's started again (`" + product.Command +
+			Long: "Stops the scheduler, so no " + vocabulary.ClockNoun + " runs on its schedule until it's started again (`" + product.Command +
 				" login-items start`, opening " + product.Name + ", or the next login), then the " + anyUI + " if one is " +
 				"running. The process that ran this is left to exit on its own: Quit in the " + anyUI + "'s menu runs " +
 				"it, then quits.",

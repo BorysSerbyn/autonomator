@@ -21,18 +21,18 @@ func (a *App) memoryOwner(name string) error {
 	return fmt.Errorf("%s is a program: only prompts have memories", name)
 }
 
-func (a *App) ListMemories(routine string) ([]memory.Memory, error) {
+func (a *App) ListMemories(hook string) ([]memory.Memory, error) {
 	scopes, err := a.Memories().Scopes()
 	if err != nil {
 		return nil, err
 	}
-	if routine != "" {
-		if _, err := a.Runnable(routine); err == nil {
-			if err := a.memoryOwner(routine); err != nil {
+	if hook != "" {
+		if _, err := a.Runnable(hook); err == nil {
+			if err := a.memoryOwner(hook); err != nil {
 				return nil, err
 			}
 		}
-		scopes = []string{routine}
+		scopes = []string{hook}
 	}
 	all := []memory.Memory{}
 	for _, s := range scopes {
@@ -45,19 +45,19 @@ func (a *App) ListMemories(routine string) ([]memory.Memory, error) {
 	return all, nil
 }
 
-func (a *App) AddMemory(routine, text string) (memory.Memory, error) {
-	if err := a.memoryOwner(routine); err != nil {
+func (a *App) AddMemory(hook, text string) (memory.Memory, error) {
+	if err := a.memoryOwner(hook); err != nil {
 		return memory.Memory{}, err
 	}
 	vals, err := a.Settings()
 	if err != nil {
 		return memory.Memory{}, err
 	}
-	return a.Memories().AddWithin(routine, text, vals.Int("memories.max-chars"))
+	return a.Memories().AddWithin(hook, text, vals.Int("memories.max-chars"))
 }
 
 type CompactOutput struct {
-	Routine string   `json:"routine,omitempty"`
+	Hook    string   `json:"routine,omitempty"`
 	Before  []string `json:"before"`
 	After   []string `json:"after"`
 	Applied bool     `json:"applied"`
@@ -78,15 +78,15 @@ person's own words; don't add, generalise or explain anything.
 - {{this}}
 {{/each}}`
 
-func (a *App) CompactMemories(ctx context.Context, routine string) (CompactOutput, error) {
-	if err := a.memoryOwner(routine); err != nil {
+func (a *App) CompactMemories(ctx context.Context, hook string) (CompactOutput, error) {
+	if err := a.memoryOwner(hook); err != nil {
 		return CompactOutput{}, err
 	}
-	ms, err := a.Memories().List(routine)
+	ms, err := a.Memories().List(hook)
 	if err != nil {
 		return CompactOutput{}, err
 	}
-	out := CompactOutput{Routine: routine, Before: []string{}, After: []string{}}
+	out := CompactOutput{Hook: hook, Before: []string{}, After: []string{}}
 	for _, m := range ms {
 		out.Before = append(out.Before, m.Text)
 	}

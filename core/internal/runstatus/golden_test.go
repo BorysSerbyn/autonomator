@@ -15,14 +15,14 @@ func writeEverything(t *testing.T, path string) {
 	t.Cleanup(func() { time.Local = local })
 	steps := []error{
 		Sync(path, map[string]Setup{
-			"standup": {Routine: Routine{Enabled: true, NextRunAt: at(time.Hour)}},
-			"digest":  {Routine: Routine{Enabled: true}},
+			"standup": {Entry: Entry{Section: "routines", Enabled: true, NextRunAt: at(time.Hour)}},
+			"digest":  {Entry: Entry{Section: "routines", Enabled: true}},
 			"paused":  {},
-			"broken":  {Routine: Routine{Enabled: true, Problems: []Problem{{Text: "its file doesn't parse"}}}},
-			"onkey":   {Routine: Routine{Enabled: true, Stream: "keys", Problems: []Problem{{Text: "keys is failing: boom", Stream: "keys"}}}},
+			"broken":  {Entry: Entry{Section: "routines", Enabled: true, Problems: []Problem{{Text: "its file doesn't parse"}}}},
+			"onkey":   {Entry: Entry{Section: "hooks", Enabled: true, Stream: "keys", Problems: []Problem{{Text: "keys is failing: boom", Stream: "keys"}}}},
 		}, t0),
-		Record(path, "digest", Run{ID: "digest-1", Origin: "schedule", StartedAt: t0, FinishedAt: at(time.Minute), Outcome: OutcomeFailed, Reason: "exit 1"}, t0),
-		Record(path, "standup", Run{ID: "standup-1", StartedAt: t0, Outcome: OutcomeRunning, Deadline: at(10 * time.Minute)}, t0),
+		Record(path, "digest", "routines", Run{ID: "digest-1", Origin: "schedule", StartedAt: t0, FinishedAt: at(time.Minute), Outcome: OutcomeFailed, Reason: "exit 1"}, t0),
+		Record(path, "standup", "routines", Run{ID: "standup-1", StartedAt: t0, Outcome: OutcomeRunning, Deadline: at(10 * time.Minute)}, t0),
 		SetSetup(path, []string{"Sign in to tracker"}, t0),
 		SetWaiting(path, func() ([]Waiting, error) { return []Waiting{{ID: "n1", Title: "Approve"}}, nil }, t0),
 		Heartbeat(path, t0, time.Minute),

@@ -10,7 +10,7 @@
     },
     "routine": {
       "type": "string",
-      "description": "Routine is the routine it's for; empty for every routine."
+      "description": "Hook is the name of what it's for; empty for every one."
     }
   },
   "additionalProperties": false,

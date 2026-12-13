@@ -9,7 +9,7 @@ public enum NotificationFilter: String, CaseIterable, Hashable, Sendable {
         switch self {
         case .waiting: "Needs acknowledgement"
         case .system: "System"
-        case .run: "Routines"
+        case .run: "Routines & hooks"
         }
     }
 

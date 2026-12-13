@@ -14,7 +14,7 @@ import (
 	"github.com/BorysSerbyn/autonomator/core/internal/occurrence"
 )
 
-type Routine struct {
+type Hook struct {
 	Name     string
 	Trigger  occurrence.Trigger
 	On       bool
@@ -22,7 +22,7 @@ type Routine struct {
 	Parallel bool
 }
 
-func (h Routine) due(occ occurrence.Actual) dispatch.Due {
+func (h Hook) due(occ occurrence.Actual) dispatch.Due {
 	return dispatch.Due{Occurrence: occ, Staleness: h.Trigger.Staleness, Parallel: h.Parallel, Batch: h.Trigger.Batch}
 }
 
@@ -31,13 +31,13 @@ type Clock struct {
 	Disp      *dispatch.Dispatcher
 }
 
-func (c *Clock) Tick(ctx context.Context, routines []Routine, now time.Time) error {
+func (c *Clock) Tick(ctx context.Context, hooks []Hook, now time.Time) error {
 	st, err := load(c.StatePath)
 	if err != nil {
 		return err
 	}
 	var due []dispatch.Due
-	for _, h := range routines {
+	for _, h := range hooks {
 		st.listen(h, now)
 		sched := h.Trigger.Schedule
 		switch {
@@ -73,23 +73,23 @@ func (c *Clock) Tick(ctx context.Context, routines []Routine, now time.Time) err
 	return nil
 }
 
-func Listening(statePath, routine string) (occurrence.Listening, bool, error) {
+func Listening(statePath, hook string) (occurrence.Listening, bool, error) {
 	st, err := load(statePath)
-	if err != nil || st.On[routine] == nil {
+	if err != nil || st.On[hook] == nil {
 		return occurrence.Listening{}, false, err
 	}
-	return *st.On[routine], true, nil
+	return *st.On[hook], true, nil
 }
 
 const stateVersion = 2
 
 type state struct {
-	Version  int                              `json:"version"`
-	Routines map[string]map[string]string     `json:"routines"`
-	On       map[string]*occurrence.Listening `json:"on,omitempty"`
+	Version int                              `json:"version"`
+	Hooks   map[string]map[string]string     `json:"routines"`
+	On      map[string]*occurrence.Listening `json:"on,omitempty"`
 }
 
-func (st *state) listen(h Routine, now time.Time) {
+func (st *state) listen(h Hook, now time.Time) {
 	l := st.On[h.Name]
 	if l == nil || l.Schedule != h.Trigger.Schedule || h.Keep == 0 {
 		delete(st.On, h.Name)
@@ -102,8 +102,8 @@ func (st *state) listen(h Routine, now time.Time) {
 	l.Forget(now.Add(-h.Keep))
 }
 
-func (st *state) lastHandled(routine string) (time.Time, bool) {
-	v, ok := st.Routines[routine][occurrence.StoredClock]
+func (st *state) lastHandled(hook string) (time.Time, bool) {
+	v, ok := st.Hooks[hook][occurrence.StoredClock]
 	if !ok {
 		return time.Time{}, false
 	}
@@ -111,15 +111,15 @@ func (st *state) lastHandled(routine string) (time.Time, bool) {
 	return t, err == nil
 }
 
-func (st *state) handled(routine string, t time.Time) {
-	if st.Routines[routine] == nil {
-		st.Routines[routine] = map[string]string{}
+func (st *state) handled(hook string, t time.Time) {
+	if st.Hooks[hook] == nil {
+		st.Hooks[hook] = map[string]string{}
 	}
-	st.Routines[routine][occurrence.StoredClock] = t.Format(time.RFC3339Nano)
+	st.Hooks[hook][occurrence.StoredClock] = t.Format(time.RFC3339Nano)
 }
 
 func load(path string) (*state, error) {
-	st := &state{Version: stateVersion, Routines: map[string]map[string]string{}, On: map[string]*occurrence.Listening{}}
+	st := &state{Version: stateVersion, Hooks: map[string]map[string]string{}, On: map[string]*occurrence.Listening{}}
 	b, err := os.ReadFile(path)
 	if errors.Is(err, fs.ErrNotExist) {
 		return st, nil
@@ -133,8 +133,8 @@ func load(path string) (*state, error) {
 	if st.Version != stateVersion {
 		return nil, fmt.Errorf("%s: unknown state version %d", path, st.Version)
 	}
-	if st.Routines == nil {
-		st.Routines = map[string]map[string]string{}
+	if st.Hooks == nil {
+		st.Hooks = map[string]map[string]string{}
 	}
 	if st.On == nil {
 		st.On = map[string]*occurrence.Listening{}

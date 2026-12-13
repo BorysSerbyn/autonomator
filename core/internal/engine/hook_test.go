@@ -15,7 +15,6 @@ import (
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/enginetest"
 	"github.com/BorysSerbyn/autonomator/core/internal/llm"
 	"github.com/BorysSerbyn/autonomator/core/internal/occurrence"
-	"github.com/BorysSerbyn/autonomator/core/internal/routines"
 	"github.com/BorysSerbyn/autonomator/core/internal/settings"
 )
 
@@ -31,7 +30,7 @@ func TestAPromptGetsDelimitedEvents(t *testing.T) {
 	a := enginetest.Fixture(t, nil, nil)
 	enginetest.UseBackend(t, &enginetest.Backend{Jobs: jobs})
 	enginetest.AddStream(t, a, "cal", calStream, "true\n", true)
-	enginetest.AddRoutine(t, a, "brief", "brief.prompt",
+	enginetest.AddHook(t, a, "brief", "brief.prompt",
 		"---\nautonomator.on: {stream: cal, type: meeting.started}\nautonomator.outcome: {done: It is done, nothingToDo: []}\n---\nBrief me on {{event.data.title}} ({{event.type}}, from {{event.stream}}).\n", "", true)
 	x, _ := a.Runnable("brief")
 	ev := meeting("m1")
@@ -78,7 +77,7 @@ func TestAPromptGetsDelimitedEvents(t *testing.T) {
 func TestTrustCoversTheTriggerAndStream(t *testing.T) {
 	a := enginetest.Fixture(t, nil, nil)
 	w := enginetest.AddStream(t, a, "cal", calStream, "true\n", false)
-	enginetest.AddRoutine(t, a, "open-meet", routines.DescriptionFile,
+	enginetest.AddHook(t, a, "open-meet", "routine.yaml",
 		"executable: ./act\nwrites: false\non: {stream: cal, type: meeting.started}\n", "true\n", false)
 	x, _ := a.Runnable("open-meet")
 	if why, _ := a.Untrusted(x); !strings.HasPrefix(why, "not trusted yet") {
@@ -89,7 +88,7 @@ func TestTrustCoversTheTriggerAndStream(t *testing.T) {
 	}
 	rd := a.Assess(x)
 	if len(rd.Problems) != 1 || !strings.Contains(rd.Problems[0].Text(), "its stream cal isn't trusted") ||
-		!strings.HasPrefix(rd.Problems[0].Fix, "autono routines trust ") {
+		!strings.HasPrefix(rd.Problems[0].Fix, "autono hooks trust ") {
 		t.Fatalf("readiness %+v", rd)
 	}
 	if err := a.Trust(engine.StreamInstallation(w)); err != nil {
@@ -110,14 +109,14 @@ func TestTrustCoversTheTriggerAndStream(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	enginetest.UpdateRoutine(t, a, "open-meet", routines.DescriptionFile,
+	enginetest.UpdateHook(t, a, "open-meet", "routine.yaml",
 		"executable: ./act\nwrites: false\non: {stream: cal, type: meeting.ended}\n", "true\n")
 	x, _ = a.Runnable("open-meet")
 	why, err := a.Untrusted(x)
 	if err != nil || !strings.HasPrefix(why, "changed since you trusted it") || !strings.Contains(why, "acts on meeting.ended events, not meeting.started ones") {
 		t.Fatalf("after another type: %q %v", why, err)
 	}
-	if u, _ := a.Untrusted(x); !strings.Contains(u, "autono routines trust open-meet") {
+	if u, _ := a.Untrusted(x); !strings.Contains(u, "autono hooks trust open-meet") {
 		t.Fatalf("its fix: %q", u)
 	}
 	if err := a.Trust(x); err != nil {
@@ -134,14 +133,14 @@ func TestNamesAcrossRoutinesAndStreams(t *testing.T) {
 	a := enginetest.Fixture(t, map[string]string{"standup": "queue"}, nil)
 	enginetest.AddProgram(t, a, "backup", "executable: ./prog\nwrites: false\n", "true\n", true)
 	enginetest.AddStream(t, a, "cal", calStream, "true\n", true)
-	enginetest.AddRoutine(t, a, "open-meet", routines.DescriptionFile, "executable: ./act\nwrites: false\non: {stream: cal}\n", "true\n", true)
+	enginetest.AddHook(t, a, "open-meet", "routine.yaml", "executable: ./act\nwrites: false\non: {stream: cal}\n", "true\n", true)
 	for _, name := range []string{"standup", "backup", "cal", "open-meet"} {
 		if a.NameTaken(name) == "" {
 			t.Errorf("%s isn't taken", name)
 		}
 	}
 	all, _, err := a.Runnables()
-	if err != nil || len(all) != 3 || slices.ContainsFunc(all, func(x *engine.Routine) bool { return x.Name() == "cal" }) {
+	if err != nil || len(all) != 3 || slices.ContainsFunc(all, func(x *engine.Hook) bool { return x.Name() == "cal" }) {
 		t.Fatalf("runnables: %v %v", all, err)
 	}
 	if x, err := a.Runnable("open-meet"); err != nil || x.On() == nil {
@@ -154,7 +153,7 @@ func TestNamesAcrossRoutinesAndStreams(t *testing.T) {
 	if why := a.NameTaken("backup"); why != `a routine named "backup" already exists` {
 		t.Fatalf("taken: %q", why)
 	}
-	d, err := a.Delete(engine.Routines, "backup")
+	d, err := a.Delete(engine.Clocked, "backup")
 	if err != nil || !strings.HasPrefix(d.Text, "Deleted the routine backup") {
 		t.Fatalf("%+v %v", d, err)
 	}

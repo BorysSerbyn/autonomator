@@ -30,6 +30,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             updates: updates, quit: { [weak self] in self?.quit() },
             openSettings: { [weak self] in self?.window?.show(.settings) },
             openRoutines: { [weak self] in self?.window?.show(.routines) },
+            openHooks: { [weak self] in self?.window?.show(.hooks) },
             openNotifications: { [weak self] in self?.window?.show(.notifications) },
             open: { [weak self] target in self?.window?.open(target) })
         notifier.setUp(cli: cli) { [weak self] click in self?.window?.open(click.target) }
@@ -100,9 +101,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         }
         let revisions = status?.rowsRevisions
         Task {
-            let routines = await cli.background { (try? $0.routines().get()) ?? [] }
+            let rows = await cli.background { cli in
+                [SidebarSection.routines, .hooks].flatMap { (try? cli.runnables($0).get()) ?? [] }
+            }
             guard revisions == status?.rowsRevisions else { return }
-            indicator.remote = routines.filter(\.isRemote)
+            indicator.remote = rows.filter(\.isRemote)
         }
     }
 

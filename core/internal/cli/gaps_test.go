@@ -35,18 +35,18 @@ func recordGaps(t *testing.T, a *engine.App, name string) {
 func TestGapsCommands(t *testing.T) {
 	cfg := filepath.Join(t.TempDir(), "config.yaml")
 	a := enginetest.Load(t, cfg)
-	_ = os.MkdirAll(a.Layout.Routines(), 0o700)
+	_ = os.MkdirAll(a.Layout.Clocked(), 0o700)
 	for name, each := range map[string]string{"timesheet": "stands-alone", "login": "supersedes-previous"} {
 		src := "---\nautonomator.schedule: \"0 * * * *\"\nautonomator.each-run: " + each + "\nautonomator.catch-up-window: 7d\n---\nhi"
-		enginetest.WritePrompt(t, a.Layout.Routines(), name, src)
+		enginetest.WritePrompt(t, a.Layout.Clocked(), name, src)
 	}
 	occ := lastHoursGap(t, a, "timesheet")
 	path := a.Layout.RunStatus()
-	_ = runstatus.Record(path, "timesheet", runstatus.Run{StartedAt: time.Now(), Outcome: runstatus.OutcomeSuccess}, time.Now())
+	_ = runstatus.Record(path, "timesheet", "routines", runstatus.Run{StartedAt: time.Now(), Outcome: runstatus.OutcomeSuccess}, time.Now())
 	recordGaps(t, a, "timesheet")
 
 	cliSays(t, cfg, "  "+occ+"  ", "routines", "show", "timesheet")
-	d := cliJSON[engine.RoutineView](t, cfg, "routines", "show", "timesheet")
+	d := cliJSON[engine.HookView](t, cfg, "routines", "show", "timesheet")
 	if d.Gaps != 1 || d.GapList[0].Occurrence != occ || !d.Actions.Has("dismiss") || !d.Actions.Has("catch-up") || d.Summary != "Needs turning on" {
 		t.Fatalf("show: %+v", d)
 	}
@@ -62,7 +62,7 @@ func TestGapsCommands(t *testing.T) {
 	if got := cliJSON[Dismissed](t, cfg, "routines", "dismiss", "timesheet", occ); len(got.Dismissed) != 1 || got.Gaps != 0 {
 		t.Fatalf("dismiss: %+v", got)
 	}
-	if d := cliJSON[engine.RoutineView](t, cfg, "routines", "show", "timesheet"); d.Gaps != 0 || d.Actions.Has("dismiss") {
+	if d := cliJSON[engine.HookView](t, cfg, "routines", "show", "timesheet"); d.Gaps != 0 || d.Actions.Has("dismiss") {
 		t.Fatalf("after dismissing: %+v", d)
 	}
 }

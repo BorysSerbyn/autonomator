@@ -44,21 +44,21 @@
         },
         "promptSource": {
           "type": "string",
-          "description": "the routine file"
+          "description": "the prompt file"
         },
         "output": {
-          "description": "Output is the result in the shape the routine declared (Dotprompt\noutput: schema), validated; absent for routines without one."
+          "description": "Output is the result in the shape the prompt declared (Dotprompt\noutput: schema), validated; absent for prompts without one."
         },
         "outcome": {
           "type": "string",
-          "description": "Outcome is the routine's own report when the run succeeded: done or\nnothing_to_do (a failed report fails the run). Reason says why."
+          "description": "Outcome is the prompt's own report when the run succeeded: done or\nnothing_to_do (a failed report fails the run). Reason says why."
         },
         "reason": {
           "type": "string"
         },
         "case": {
           "type": "string",
-          "description": "Case is the nothing-to-do case a nothing_to_do report cited (one of\nthe routine's autonomator.outcome.nothingToDo); Evidence is what the\nreport gave as showing its outcome."
+          "description": "Case is the nothing-to-do case a nothing_to_do report cited (one of\nthe prompt's autonomator.outcome.nothingToDo); Evidence is what the\nreport gave as showing its outcome."
         },
         "evidence": {
           "type": "string"
@@ -87,12 +87,12 @@
         },
         "type": {
           "type": "string",
-          "description": "Type is what happened (meeting.started, email.received): routines on\nevents listen for a type."
+          "description": "Type is what happened (meeting.started, email.received): what listens\nlistens for a type."
         },
         "at": {
           "type": "string",
           "format": "date-time",
-          "description": "At is when it happened (RFC 3339); when the stream gives none, when it\nwas printed. A routine on events drops an event older than its staleness."
+          "description": "At is when it happened (RFC 3339); when the stream gives none, when it\nwas printed. What listens drops an event older than its staleness."
         },
         "stream": {
           "type": "string",
@@ -164,7 +164,7 @@
       "properties": {
         "tool": {
           "type": "string",
-          "description": "Tool is the routine's name for it (server/tool when it names the\nserver); report_outcome for the routine's report."
+          "description": "Tool is the prompt's name for it (server/tool when it names the\nserver); report_outcome for the prompt's report."
         },
         "server": {
           "type": "string",
@@ -215,7 +215,7 @@
       "properties": {
         "tool": {
           "type": "string",
-          "description": "Tool is the routine's name for it (server/tool when it names the server)."
+          "description": "Tool is the prompt's name for it (server/tool when it names the server)."
         },
         "server": {
           "type": "string",
@@ -241,7 +241,7 @@
   "properties": {
     "id": {
       "type": "string",
-      "description": "ID is the run's history ID, \"\u003croutine\u003e/\u003cstarted\u003e\" (as `runs show` takes it),\ne.g. \"standup/2026-11-19T092022\"."
+      "description": "ID is the run's history ID, \"\u003cname\u003e/\u003cstarted\u003e\" (as `runs show` takes it),\ne.g. \"standup/2026-11-19T092022\"."
     },
     "routine": {
       "type": "string"
@@ -269,7 +269,7 @@
     },
     "sessionId": {
       "type": "string",
-      "description": "SessionID is the run's saved agent CLI session (routines with\nsession: save): set when the run starts if the app picks its ID, when\nit ends if the CLI does (Backend says which CLI resumes it)."
+      "description": "SessionID is the run's saved agent CLI session (prompts with\nsession: save): set when the run starts if the app picks its ID, when\nit ends if the CLI does (Backend says which CLI resumes it)."
     },
     "backend": {
       "type": "string",
@@ -290,7 +290,7 @@
     "deadline": {
       "type": "string",
       "format": "date-time",
-      "description": "Deadline is when a running run is stopped (its routine's timeout)."
+      "description": "Deadline is when a running run is stopped (its timeout)."
     },
     "queuedAt": {
       "type": "string",
@@ -325,7 +325,7 @@
     },
     "inputs": {
       "type": "object",
-      "description": "Inputs the routine ran with (e.g. today, since): what the run covered."
+      "description": "Inputs it ran with (e.g. today, since): what the run covered."
     },
     "result": {
       "$ref": "#/$defs/AgentResult",

@@ -16,7 +16,6 @@ import (
 	"github.com/BorysSerbyn/autonomator/core/internal/apps"
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/problem"
 	"github.com/BorysSerbyn/autonomator/core/internal/product"
-	"github.com/BorysSerbyn/autonomator/core/internal/routines"
 	"github.com/BorysSerbyn/autonomator/core/internal/runstatus"
 	"github.com/BorysSerbyn/autonomator/core/internal/settings"
 	"github.com/BorysSerbyn/autonomator/core/pluginapi"
@@ -96,7 +95,7 @@ func TestTheSchedulerKeepsAppsOpen(t *testing.T) {
 	x := writePrompt(t, a, "standup", "autonomator.servers: [calendar]\n")
 	step("Not installed; used by standup", "apps add bridge-app")
 	addApp(t, a, "bridge-app", "[ -e '"+log+"' ] && [ ! -e '"+broken+"' ]\n", "echo >> '"+log+"'\n", false)
-	step("Not trusted; used by standup", "apps trust bridge-app --yes")
+	step("Not trusted; used by standup", "apps trust bridge-app --check")
 	d, _ := a.FindExternalApp("bridge-app")
 	if err := a.Trust(ExternalAppInstallation(d)); err != nil {
 		t.Fatal(err)
@@ -142,11 +141,11 @@ func TestTheSchedulerKeepsAppsOpen(t *testing.T) {
 	_ = os.Remove(log)
 	src := t.TempDir()
 	writeExe(t, src, "prog", "true\n")
-	desc := filepath.Join(src, routines.DescriptionFile)
+	desc := filepath.Join(src, "routine.yaml")
 	if err := os.WriteFile(desc, []byte("executable: ./prog\nwrites: false\nneeds: [bridge-app]\n"), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := routines.In(a.Layout.Routines()).Add("backup", desc, false); err != nil {
+	if _, err := storeAdd(a, "backup", desc, false); err != nil {
 		t.Fatal(err)
 	}
 	backup, _ := a.Runnable("backup")
@@ -183,9 +182,9 @@ func TestWhatKeepsAnAppFromOpening(t *testing.T) {
 		change          func()
 	}{
 		{"missing", "its stream cal needs the app cal-app, which isn't installed", "apps add cal-app --from <folder>/app.yaml", func() {}},
-		{"untrusted", "its stream cal needs the app cal-app, which isn't trusted (not trusted yet)", "routines trust brief (it trusts cal-app too)",
+		{"untrusted", "its stream cal needs the app cal-app, which isn't trusted (not trusted yet)", "hooks trust brief (it trusts cal-app too)",
 			func() { addApp(t, a, "cal-app", "[ -e '"+marker+"' ]\n", "true\n", false) }},
-		{"untrusted, opened by hand", "its stream cal needs the app cal-app, which isn't trusted (not trusted yet)", "routines trust brief (it trusts cal-app too)",
+		{"untrusted, opened by hand", "its stream cal needs the app cal-app, which isn't trusted (not trusted yet)", "hooks trust brief (it trusts cal-app too)",
 			func() { touch(t, marker) }},
 		{"trusted, not running", "its stream cal needs cal-app running", "apps open cal-app", func() {
 			_ = os.Remove(marker)
@@ -236,11 +235,11 @@ func TestTrustingAProgramTrustsTheAppItNeeds(t *testing.T) {
 	addApp(t, a, "cal-app", "exit 1\n", "true\n", false)
 	src := t.TempDir()
 	writeExe(t, src, "prog", "true\n")
-	desc := filepath.Join(src, routines.DescriptionFile)
+	desc := filepath.Join(src, "routine.yaml")
 	if err := os.WriteFile(desc, []byte("executable: ./prog\nwrites: false\nneeds: [cal-app]\n"), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	if _, _, err := a.AddRoutine(context.Background(), "sync", desc, false); err != nil {
+	if _, _, err := a.AddIn(context.Background(), Clocked, "sync", desc, false); err != nil {
 		t.Fatal(err)
 	}
 	x, _ := a.Runnable("sync")

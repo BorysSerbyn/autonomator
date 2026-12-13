@@ -1,126 +1,135 @@
 {
- "name": "backup",
- "actions": [
-  {
-   "name": "review",
-   "label": "Review",
-   "command": [
-    "routines",
-    "trust",
-    "backup",
-    "--check"
-   ]
-  },
-  {
-   "name": "run",
-   "label": "Run Now",
-   "command": [
-    "run",
-    "backup",
-    "--detach"
-   ]
-  },
-  {
-   "name": "dry-run",
-   "label": "Dry Run",
-   "command": [
-    "run",
-    "backup",
-    "--detach",
-    "--dry-run"
-   ]
-  },
-  {
-   "name": "turn-on",
-   "label": "Trust and Turn On…",
-   "command": [
-    "routines",
-    "trust",
-    "backup",
-    "--yes",
-    "--resume"
-   ],
-   "review": true
-  },
-  {
-   "name": "logs",
-   "label": "Logs",
-   "command": [
-    "routines",
-    "logs",
-    "backup"
-   ]
-  },
-  {
-   "name": "report",
-   "label": "Report a Problem",
-   "command": [
-    "routines",
-    "report",
-    "backup"
-   ]
-  },
-  {
-   "name": "sign-in",
-   "label": "Sign In",
-   "command": [
-    "auth",
-    "login",
-    "backup"
-   ]
-  },
-  {
-   "name": "edit",
-   "label": "Edit…",
-   "command": [
-    "routines",
-    "update",
-    "backup"
-   ]
-  },
-  {
-   "name": "delete",
-   "label": "Delete…",
-   "command": [
-    "routines",
-    "delete",
-    "backup"
-   ],
-   "confirm": {
-    "title": "Delete backup?",
-    "text": "Its folder, settings, trust, secrets and memories are deleted; its run history and data folder are kept."
-   }
-  }
- ],
- "path": "/home/me/.config/acme/routines/backup/routine.yaml",
- "description": "Backs up my notes",
- "tools": [],
- "enabled": false,
- "timeout": "20m",
- "effort": "",
- "session": "",
- "builtinTools": [],
- "folder": "/home/me/.config/acme/program-data/backup",
- "trusted": false,
- "untrusted": "not trusted yet: review what it can reach with `acme routines trust backup`",
- "program": {
-  "executable": "/home/me/.config/acme/routines/backup/backup",
-  "checksum": "9f86d081884c7d65",
-  "args": [
-   "--quiet"
+  "name": "backup",
+  "actions": [
+    {
+      "name": "review",
+      "label": "Review",
+      "command": [
+        "routines",
+        "trust",
+        "backup",
+        "--check"
+      ]
+    },
+    {
+      "name": "run",
+      "label": "Run Now",
+      "command": [
+        "start",
+        "backup"
+      ]
+    },
+    {
+      "name": "dry-run",
+      "label": "Dry Run",
+      "command": [
+        "start",
+        "backup",
+        "--dry-run"
+      ]
+    },
+    {
+      "name": "turn-on",
+      "label": "Turn On…",
+      "command": [
+        "routines",
+        "trust",
+        "backup",
+        "--yes",
+        "--resume"
+      ],
+      "review": true,
+      "confirm": {
+        "title": "Trust and Turn On",
+        "text": "Trusting it lets this executable run, dry runs included."
+      }
+    },
+    {
+      "name": "logs",
+      "label": "Logs",
+      "command": [
+        "routines",
+        "logs",
+        "backup"
+      ]
+    },
+    {
+      "name": "report",
+      "label": "Report a Problem",
+      "command": [
+        "routines",
+        "report",
+        "backup"
+      ]
+    },
+    {
+      "name": "sign-in",
+      "label": "Sign In",
+      "command": [
+        "auth",
+        "login",
+        "backup"
+      ]
+    },
+    {
+      "name": "edit",
+      "label": "Edit…",
+      "command": [
+        "routines",
+        "update",
+        "backup"
+      ]
+    },
+    {
+      "name": "delete",
+      "label": "Delete…",
+      "command": [
+        "routines",
+        "delete",
+        "backup"
+      ],
+      "confirm": {
+        "title": "Delete backup?",
+        "text": "Its folder, settings, trust, secrets and memories are deleted; its run history and data folder are kept."
+      }
+    }
   ],
-  "writes": true,
-  "secrets": [
-   {
-    "name": "api-token",
-    "env": "API_TOKEN",
-    "stored": false
-   }
-  ],
-  "writesText": "Writes: a dry run passes it --dry-run"
- },
- "source": "executable: ./backup\nwrites: true\n",
- "called": "program",
- "when": "By hand",
- "dependencies": []
+  "path": "/home/me/.config/acme/routines/backup/routine.yaml",
+  "description": "Backs up my notes",
+  "tools": [],
+  "enabled": false,
+  "timeout": "20m",
+  "effort": "",
+  "session": "",
+  "builtinTools": [],
+  "folder": "/home/me/.config/acme/program-data/backup",
+  "trusted": false,
+  "untrusted": "not trusted yet: review what it can reach with `acme routines trust backup`",
+  "program": {
+    "executable": "/home/me/.config/acme/routines/backup/backup",
+    "checksum": "9f86d081884c7d65",
+    "args": [
+      "--quiet"
+    ],
+    "writes": true,
+    "secrets": [
+      {
+        "name": "api-token",
+        "env": "API_TOKEN",
+        "stored": false
+      }
+    ],
+    "writesText": "Writes: a dry run passes it --dry-run"
+  },
+  "source": "executable: ./backup\nwrites: true\n",
+  "called": "program",
+  "when": "By hand",
+  "dependencies": [],
+  "section": "routines",
+  "listText": "No schedule",
+  "problemsTitle": "Can't schedule",
+  "about": "Backs up my notes. By hand",
+  "fileTitle": "Program file",
+  "accessTitle": "What it runs",
+  "nextRunText": "None"
 }

@@ -24,8 +24,8 @@ type job struct {
 	StandsAlone bool
 }
 
-func (j job) hook() Routine {
-	h := Routine{Name: j.Name, Trigger: occurrence.Trigger{Schedule: j.Schedule, Staleness: j.Staleness}, On: j.Enabled, Parallel: j.Parallel}
+func (j job) hook() Hook {
+	h := Hook{Name: j.Name, Trigger: occurrence.Trigger{Schedule: j.Schedule, Staleness: j.Staleness}, On: j.Enabled, Parallel: j.Parallel}
 	if j.StandsAlone {
 		h.Keep = j.Window
 	}
@@ -50,13 +50,13 @@ func newHarness(t *testing.T, now string) *harness {
 		h.now = h.now.Add(h.runTakes)
 	}
 	h.d = &dispatch.Dispatcher{
-		Run: func(ctx context.Context, d dispatch.Due) { h.run(ctx, d.Routine(), d.Occurrence, d.QueuedAt) },
+		Run: func(ctx context.Context, d dispatch.Due) { h.run(ctx, d.Hook(), d.Occurrence, d.QueuedAt) },
 		Missed: func(d dispatch.Due, _ time.Duration) {
-			h.events = append(h.events, "missed "+d.Routine()+" "+d.Occurrence.At().Format("Mon 15:04"))
+			h.events = append(h.events, "missed "+d.Hook()+" "+d.Occurrence.At().Format("Mon 15:04"))
 		},
 		Queued: func(d dispatch.Due) {
 			if h.queued != nil {
-				h.queued(d.Routine(), d.Occurrence, *d.QueuedAt)
+				h.queued(d.Hook(), d.Occurrence, *d.QueuedAt)
 			}
 		},
 		Now: func() time.Time { return h.now },
@@ -66,7 +66,7 @@ func newHarness(t *testing.T, now string) *harness {
 }
 
 func (h *harness) Tick() error {
-	var hooks []Routine
+	var hooks []Hook
 	for _, j := range h.jobs {
 		hooks = append(hooks, j.hook())
 	}

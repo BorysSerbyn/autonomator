@@ -49,6 +49,10 @@
         "review": {
           "type": "boolean",
           "description": "Review is true when taking it trusts something not yet reviewed: show\nits review (the review action's output) first, and take it from there."
+        },
+        "help": {
+          "type": "string",
+          "description": "Help is its button's tooltip, when it has one."
         }
       },
       "additionalProperties": false,
@@ -58,7 +62,7 @@
         "label",
         "command"
       ],
-      "description": "Action is something that can be done to a routine or stream now, with the command that does it."
+      "description": "Action is something that can be done to a routine, hook or stream now, with the command that does it."
     },
     "Actions": {
       "items": {
@@ -130,14 +134,14 @@
             "$ref": "#/$defs/DependentRow"
           },
           "type": "array",
-          "description": "Dependents are the routines and streams that need it running, or hold\nit closed (off); it can't be deleted while one does."
+          "description": "Dependents are what runs that needs it running, or holds\nit closed (off); it can't be deleted while one does."
         },
         "heldBy": {
           "items": {
             "type": "string"
           },
           "type": "array",
-          "description": "HeldBy are the runs holding it closed now, by routine: it isn't opened until they're done."
+          "description": "HeldBy are the runs holding it closed now, by name: it isn't opened until they're done."
         },
         "reopenFailed": {
           "type": "string",
@@ -198,6 +202,10 @@
         "trustedToo": {
           "type": "boolean",
           "description": "TrustedToo is true while it isn't trusted and trusting what depends on it\ntrusts it too (a trust review then shows an app's scripts by checksum)."
+        },
+        "trustedTooText": {
+          "type": "string",
+          "description": "TrustedTooText says, while TrustedToo, what trusting it with what\ndepends on it means (\"Its stream, cal, is trusted with it: …\")."
         },
         "app": {
           "$ref": "#/$defs/AppView"
@@ -307,7 +315,7 @@
             "$ref": "#/$defs/DependentRow"
           },
           "type": "array",
-          "description": "Dependents are the routines and streams that need it."
+          "description": "Dependents are what runs that needs it."
         }
       },
       "additionalProperties": false,
@@ -351,14 +359,14 @@
             "$ref": "#/$defs/DependencyRow"
           },
           "type": "array",
-          "description": "Dependencies are what it depends on whatever tools a routine uses: the\npermissions the OS must allow it, the apps it needs running or held\nclosed, its sign-in and the plugins it uses. An app or permission only\nsome of its tools need is the routine's own, listed by a routine allowed\none of them."
+          "description": "Dependencies are what it depends on whatever tools a prompt uses: the\npermissions the OS must allow it, the apps it needs running or held\nclosed, its sign-in and the plugins it uses. An app or permission only\nsome of its tools need is the prompt's own, listed by a prompt allowed\none of them."
         },
         "dependents": {
           "items": {
             "$ref": "#/$defs/DependentRow"
           },
           "type": "array",
-          "description": "Dependents are the routines and streams that depend on it."
+          "description": "Dependents are what runs that depends on it."
         }
       },
       "additionalProperties": false,
@@ -461,7 +469,7 @@
             "$ref": "#/$defs/DependentRow"
           },
           "type": "array",
-          "description": "Dependents are the routines and streams that need it."
+          "description": "Dependents are what runs that needs it."
         }
       },
       "additionalProperties": false,
@@ -475,6 +483,10 @@
     },
     "StreamEvent": {
       "properties": {
+        "hooksText": {
+          "type": "string",
+          "description": "HooksText says what acts on it (\"Heard by a, b\"), or that nothing does."
+        },
         "type": {
           "type": "string"
         },
@@ -482,20 +494,21 @@
           "type": "string",
           "description": "Label is what it means, in words (\"End key pressed\")."
         },
-        "routines": {
+        "hooks": {
           "items": {
             "type": "string"
           },
           "type": "array",
-          "description": "Routines are the routines that act on it: those listening for its type,\nand those listening for every type."
+          "description": "Hooks are what acts on it: what listens for its type,\nand what listens for every type."
         }
       },
       "additionalProperties": false,
       "type": "object",
       "required": [
+        "hooksText",
         "type",
         "label",
-        "routines"
+        "hooks"
       ],
       "description": "StreamEvent is an event a stream declares, with the routines that act on it."
     },
@@ -503,6 +516,10 @@
       "properties": {
         "name": {
           "type": "string"
+        },
+        "fileTitle": {
+          "type": "string",
+          "description": "FileTitle heads its file's card (\"Stream file\")."
         },
         "remote": {
           "type": "string"
@@ -574,7 +591,7 @@
             "$ref": "#/$defs/DependentRow"
           },
           "type": "array",
-          "description": "Dependents are the routines that listen to it; it runs while one of\nthem is on (and it's trusted and not paused)."
+          "description": "Dependents are what listens to it; it runs while one of\nthem is on (and it's trusted and not paused)."
         },
         "lastPollAt": {
           "type": "string",
@@ -617,7 +634,22 @@
             "$ref": "#/$defs/StreamEvent"
           },
           "type": "array",
-          "description": "Events are the events it declares it prints, in its file's order,\neach with its label and the routines that act on it. Absent when it\ndeclares none: it may print any type (Hint says so)."
+          "description": "Events are the events it declares it prints, in its file's order,\neach with its label and what acts on it. Absent when it\ndeclares none: it may print any type (Hint says so)."
+        },
+        "listText": {
+          "type": "string",
+          "description": "ListText is what its row in a list says under its name (\"Heard by\nopen-meet\", or that nothing listens)."
+        },
+        "hooksTitle": {
+          "type": "string",
+          "description": "HooksTitle heads its listeners; HooksText says how\nmany, or that none listens and so it doesn't run."
+        },
+        "hooksText": {
+          "type": "string"
+        },
+        "trustNote": {
+          "type": "string",
+          "description": "TrustNote says what trusting it trusts, beside turning on what listens."
         },
         "hint": {
           "type": "string",
@@ -660,10 +692,15 @@
       "type": "object",
       "required": [
         "name",
+        "fileTitle",
         "enabled",
-        "trusted"
+        "trusted",
+        "listText",
+        "hooksTitle",
+        "hooksText",
+        "trustNote"
       ],
-      "description": "StreamView is a stream: what it runs, its trust, the routines listening, and how it last went."
+      "description": "StreamView is a stream: what it runs, its trust, the hooks listening, and how it last went."
     }
   },
   "items": {

@@ -80,7 +80,7 @@ func (c *serveClient) ask(t *testing.T, command string, args map[string]any) rem
 func TestServe(t *testing.T) {
 	a := enginetest.Fixture(t, map[string]string{"standup": "queue"}, nil)
 	cfg := a.Layout.Config()
-	enginetest.WritePrompt(t, a.Layout.Routines(), "fresh", "---\nautonomator.outcome: {done: It went., nothingToDo: []}\n---\nGo.\n")
+	enginetest.WritePrompt(t, a.Layout.Clocked(), "fresh", "---\nautonomator.outcome: {done: It went., nothingToDo: []}\n---\nGo.\n")
 	c := startServe(t, cfg, false)
 	if h := c.hello; h.App != product.Name || h.Protocol != remote.Protocol || h.ReadOnly {
 		t.Fatalf("%+v", h)

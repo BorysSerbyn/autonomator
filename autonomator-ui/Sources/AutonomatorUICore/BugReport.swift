@@ -8,7 +8,7 @@ public typealias ReportOutput = Components.Schemas.ReportOutput
 public final class BugReport: ObservableObject {
     public let name: String
     let cli: CLI
-    public var view: () -> RoutineView? = { nil }
+    public var view: () -> HookView? = { nil }
     public var reveal: (URL) -> Void = { _ in }
 
     @Published public private(set) var exporting = false

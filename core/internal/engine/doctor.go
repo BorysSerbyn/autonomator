@@ -5,6 +5,8 @@ import (
 	"slices"
 	"time"
 
+	"github.com/BorysSerbyn/autonomator/core/internal/vocabulary"
+
 	"github.com/BorysSerbyn/autonomator/core/internal/apps"
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/problem"
 	"github.com/BorysSerbyn/autonomator/core/internal/product"
@@ -59,15 +61,21 @@ func (a *App) Diagnose(ctx context.Context, now time.Time, local bool) (out Doct
 		}
 	}
 
+	if err := a.MigrationProblem(); err != nil {
+		add("data", a.Layout.Data(), err.Error(), "fix what it says: the next command tries again")
+	}
+
 	all, broken, err := a.Runnables()
 	if err != nil {
-		add("routine", "routines folder", err.Error(), "")
+		add(vocabulary.ClockNoun, vocabulary.ClockNouns+" folder", err.Error(), "")
 		return out
 	}
 	for _, b := range broken {
-		add("routine", b.Path, b.Err.Error(), "fix the file, or `"+product.Command+" routines delete "+b.Name+"` it")
+		s := storeNamed(a.Layout, b.Name)
+		add(s.noun, b.Path, b.Err.Error(), "fix the file, or `"+product.Command+" "+s.Name()+" delete "+b.Name+"` it")
 	}
 	for _, x := range all {
+		area := x.store.noun
 		rd := a.Assess(x)
 		if !rd.broken && !rd.Config.Enabled {
 			continue
@@ -75,12 +83,12 @@ func (a *App) Diagnose(ctx context.Context, now time.Time, local bool) (out Doct
 		rd.Check(ctx, a, x)
 		name := x.Name()
 		for _, p := range slices.Concat(rd.Problems, rd.self) {
-			addProblem("routine", name, p)
+			addProblem(area, name, p)
 		}
 		for _, w := range rd.Warnings {
-			out.Findings = append(out.Findings, Finding{Area: "routine", Subject: name, Warning: true, Problem: runstatus.Problem{Text: w,
-				Fix: "add " + prompts.Namespace + ".outcome to its prompt (`" + product.Command + " guide routines`), then `" +
-					product.Command + " routines update " + name + " --from <file>`"}})
+			out.Findings = append(out.Findings, Finding{Area: area, Subject: name, Warning: true, Problem: runstatus.Problem{Text: w,
+				Fix: "add " + prompts.Namespace + ".outcome to its prompt (`" + product.Command + " guide " + vocabulary.ClockNouns + "`), then `" +
+					product.Command + " " + vocabulary.ClockNouns + " update " + name + " --from <file>`"}})
 		}
 		if !rd.broken {
 			lastRunFinding(add, status, name)
@@ -91,6 +99,10 @@ func (a *App) Diagnose(ctx context.Context, now time.Time, local bool) (out Doct
 
 func lastRunFinding(add func(area, subject, problem, fix string), status *runstatus.Status, name string) {
 	if run := status.LastRun(name); run != nil && run.Outcome.Health() == runstatus.HealthError {
-		add("run", name, "its last run: it "+run.Outcome.Said()+": "+run.Reason, "see it: "+product.Command+" runs show "+run.ID)
+		if run.Outcome == runstatus.OutcomeNeedsReauth {
+			add("run", name, "its last run needed a sign-in: "+run.Reason, product.Command+" auth status shows which one")
+			return
+		}
+		add("run", name, "its last run "+string(run.Outcome)+": "+run.Reason, "see it: "+product.Command+" runs show "+run.ID)
 	}
 }
