@@ -19,6 +19,8 @@ import (
 	"sync"
 	"time"
 
+	"github.com/BorysSerbyn/autonomator/core/internal/words"
+
 	"github.com/firebase/genkit/go/ai"
 	"github.com/firebase/genkit/go/genkit"
 	sdk "github.com/modelcontextprotocol/go-sdk/mcp"
@@ -70,8 +72,8 @@ type MCPEndpoint struct {
 
 func CLIServer() string { return product.Command }
 
-const defaultSystemPrompt = "You carry out an automated task for the user, unattended: " +
-	"nobody will answer questions, so finish the task with the tools provided, then reply as the task asks."
+const defaultSystemPrompt = "You carry out an automation {ClockNoun} for the user, unattended: " +
+	"nobody will answer questions, so finish the task with the tools provided, then reply as the {ClockNoun} asks."
 
 var cliWaitDelay = 5 * time.Second
 
@@ -97,7 +99,7 @@ func (b *CLI) Run(ctx context.Context, j Job) (*Output, error) {
 		return nil, fmt.Errorf("prompt %s: %w", j.Name, err)
 	}
 	if system == "" {
-		system = defaultSystemPrompt
+		system = words.Fill(defaultSystemPrompt)
 	}
 	if j.Instructions != "" {
 		system += "\n\n" + j.Instructions
@@ -124,7 +126,7 @@ func (b *CLI) Run(ctx context.Context, j Job) (*Output, error) {
 	}
 	if j.Folder != "" {
 		if info, err := os.Stat(j.Folder); err != nil || !info.IsDir() {
-			return nil, fmt.Errorf("folder %s doesn't exist (%s's folder setting)", j.Folder, j.Name)
+			return nil, fmt.Errorf(words.Fill("folder %s doesn't exist ({ClockNouns}.%s.folder)"), j.Folder, j.Name)
 		}
 		cmd.Dir = j.Folder
 	} else {
@@ -189,7 +191,7 @@ func WithProjectInstructions(system, folder, file string) (string, error) {
 	return system + "\n\n# Project instructions (" + path + ")\n\n" + strings.TrimSpace(string(b)), nil
 }
 
-const startMessage = "Run the task now."
+const startMessage = "Run the {ClockNoun} now."
 
 func splitMessages(msgs []*ai.Message) (system, user string, err error) {
 	var sys, usr []string
@@ -207,13 +209,13 @@ func splitMessages(msgs []*ai.Message) (system, user string, err error) {
 		if len(sys) == 0 {
 			return "", "", errors.New("prompt renders nothing")
 		}
-		usr = []string{startMessage}
+		usr = []string{words.Fill(startMessage)}
 	}
 	return strings.Join(sys, "\n\n"), strings.Join(usr, "\n\n"), nil
 }
 
 func serveTools(tools []Tool) (url, token string, stop func(), err error) {
-	srv := sdk.NewServer(&sdk.Implementation{Name: product.Command, Version: "run"}, nil)
+	srv := sdk.NewServer(&sdk.Implementation{Name: product.Command, Version: words.Fill("{ClockNoun}")}, nil)
 	for _, t := range tools {
 		call := t.Call
 		srv.AddTool(&sdk.Tool{

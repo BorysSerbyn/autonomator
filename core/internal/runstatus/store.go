@@ -12,7 +12,6 @@ import (
 	"strings"
 	"time"
 
-
 	"github.com/BorysSerbyn/autonomator/core/internal/atomicfile"
 	"github.com/BorysSerbyn/autonomator/core/internal/words"
 )
@@ -313,7 +312,7 @@ func summary(h Health) string {
 	case HealthOK:
 		return "All good"
 	case HealthNone:
-		return "Nothing enabled"
+		return words.Fill("No {ClockNouns} enabled")
 	default:
 		return ""
 	}

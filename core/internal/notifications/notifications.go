@@ -13,7 +13,6 @@ import (
 	"strings"
 	"time"
 
-
 	"github.com/BorysSerbyn/autonomator/core/internal/runstatus"
 
 	"github.com/BorysSerbyn/autonomator/core/internal/atomicfile"
@@ -51,7 +50,7 @@ type Notification struct {
 	AcknowledgedAt *time.Time `json:"acknowledgedAt,omitempty" desc:"AcknowledgedAt is when I acknowledged it; absent while it waits."`
 }
 
-var IconOf = func(section string, run bool) string { return "system" }
+var IconOf = func(string, bool) string { return "system" }
 
 func (n Notification) Icon() string { return IconOf(n.Section, n.Source == SourceRun) }
 

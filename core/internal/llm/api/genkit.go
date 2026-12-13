@@ -9,6 +9,8 @@ import (
 	"strings"
 	"time"
 
+	"github.com/BorysSerbyn/autonomator/core/internal/words"
+
 	"github.com/firebase/genkit/go/ai"
 	"github.com/firebase/genkit/go/core/api"
 	"github.com/firebase/genkit/go/genkit"
@@ -54,7 +56,7 @@ func Model(serverURL, model, def string) (string, error) {
 	case model != "" && !prefixed:
 		return model, nil
 	case model == "":
-		return "", fmt.Errorf("the prompt names no model, and llm.api.model isn't set: `%s settings set llm.api.model <model>`", product.Command)
+		return "", fmt.Errorf(words.Fill("the {ClockNoun} names no model, and llm.api.model isn't set: `%s settings set llm.api.model <model>`"), product.Command)
 	}
 	return "", fmt.Errorf("its model %s isn't one %s serves, and llm.api.model isn't set: `%s settings set llm.api.model <model>` "+
 		"(the model it runs there)", model, serverURL, product.Command)
@@ -188,11 +190,11 @@ const (
 
 func SetupHints(command, now string) (ask string, commands []string, keyNote string) {
 	ask = fmt.Sprintf("\nOn api: is the model API %s%s, or which (another URL speaks the OpenAI-compatible protocol: "+
-		"OpenAI's, or a server such as Ollama)? And on a server other than Anthropic's, which model should prompts run on?", now, Note(now))
+		words.Fill("OpenAI's, or a server such as Ollama)? And on a server other than Anthropic's, which model should {ClockNouns} run on?"), now, Note(now))
 	return ask, []string{
 		fmt.Sprintf("%s settings set %s <url>   # api only: when the model API isn't %s%s; any other URL speaks the OpenAI-compatible protocol",
 			command, URLSetting, now, Note(now)),
-		fmt.Sprintf("%s settings set %s <model>   # api only: the model prompts run on, its name there (e.g. qwen3:8b)", command, ModelSetting),
+		fmt.Sprintf(words.Fill("%s settings set %s <model>   # api only: the model {ClockNouns} run on, its name there (e.g. qwen3:8b)"), command, ModelSetting),
 	}, "   # api only: its key (Anthropic's and hosted APIs need one; Ollama doesn't)"
 }
 
@@ -268,7 +270,7 @@ func (b *backend) New() (llm.Runner, error) {
 
 func (*backend) Info() llm.Info {
 	return llm.Info{Settings: []string{URLSetting, ModelSetting}, ModelProviders: []string{llm.AnthropicProvider, llm.OpenAIProvider},
-		DefaultModel: "llm.api.model, which also runs every model not named for llm.api.url's protocol; else the prompt's own"}
+		DefaultModel: words.Fill("llm.api.model, which also runs every model not named for llm.api.url's protocol; else the {ClockNoun}'s own")}
 }
 
 func (b *backend) AgentModel(model string) (string, error) {

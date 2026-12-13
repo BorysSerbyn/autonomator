@@ -9,6 +9,8 @@ import (
 	"slices"
 	"strings"
 
+	"github.com/BorysSerbyn/autonomator/core/internal/words"
+
 	"github.com/BorysSerbyn/autonomator/core/internal/llm"
 )
 
@@ -217,7 +219,7 @@ func codexError(msg string) error {
 	low := strings.ToLower(msg)
 	switch {
 	case strings.Contains(low, "required mcp servers failed to initialize"):
-		return fmt.Errorf("codex: the prompt's tools couldn't be reached: %s", msg)
+		return fmt.Errorf(words.Fill("codex: the {ClockNoun}'s tools couldn't be reached: %s"), msg)
 	case strings.Contains(low, "usage limit") || strings.Contains(low, "quota exceeded"):
 		return fmt.Errorf("codex: Codex's usage limit is reached: %s", msg)
 	case strings.Contains(low, "not logged in") || strings.Contains(low, "401") || strings.Contains(low, "unauthorized"):

@@ -76,7 +76,7 @@
             "stream",
             "app"
           ],
-          "description": "Kind is what installing it adds: a routine (a prompt on a schedule),\na program (on a schedule), a hook (on events), a stream or an app."
+          "description": "Kind is what installing it adds, as its enum value names it: a\nprompt on a schedule, a program, a prompt on events, a stream or an app."
         },
         "tags": {
           "items": {

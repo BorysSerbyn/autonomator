@@ -180,7 +180,7 @@ func TestCodexResult(t *testing.T) {
 
 	stderr := readFixture(t, "mcp-unauthorized.stderr")
 	err = func() error { _, err := c.Result(llm.CLIRun{}, nil, stderr, exit); return err }()
-	if err == nil || !strings.HasPrefix(err.Error(), "codex: the prompt's tools couldn't be reached: thread/start: thread/start failed") ||
+	if err == nil || !strings.HasPrefix(err.Error(), "codex: the routine's tools couldn't be reached: thread/start: thread/start failed") ||
 		strings.Contains(err.Error(), "codex login") || len(err.Error()) > 700 {
 		t.Errorf("MCP server refused: %v", err)
 	}

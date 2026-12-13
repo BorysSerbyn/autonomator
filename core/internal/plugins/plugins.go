@@ -41,12 +41,12 @@ type Plugin struct {
 }
 
 type Set struct {
-	List     []Plugin
-	builtin  []pluginapi.Plugin
-	Secrets  secrets.Store
-	Client   *mcp.Client
-	Serve    func(p pluginapi.Plugin, run Run) (*sdk.Server, error)
-	OpenApps func(ctx context.Context, plugin string) error
+	List       []Plugin
+	builtin    []pluginapi.Plugin
+	Secrets    secrets.Store
+	Client     *mcp.Client
+	Serve      func(p pluginapi.Plugin, run Run) (*sdk.Server, error)
+	OpenApps   func(ctx context.Context, plugin string) error
 	Config     string
 	Dir        string
 	ReadFolder func(dir string) (Manifest, error)

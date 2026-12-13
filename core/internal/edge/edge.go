@@ -23,6 +23,7 @@ const (
 var placeholders = strings.NewReplacer(
 	"{ClockNoun}", ClockNoun, "{ClockNouns}", ClockNouns, "{ClockTitle}", ClockTitle, "{ClockTitles}", ClockTitles,
 	"{EventNoun}", EventNoun, "{EventNouns}", EventNouns, "{EventTitle}", EventTitle, "{EventTitles}", EventTitles,
+	"{Noun}", Noun, "{Tree}", Tree,
 )
 
 func Fill(text string) string { return placeholders.Replace(text) }

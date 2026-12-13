@@ -6,11 +6,17 @@ import (
 	"github.com/BorysSerbyn/autonomator/core/internal/engine"
 	"github.com/BorysSerbyn/autonomator/core/internal/memory"
 	"github.com/BorysSerbyn/autonomator/core/internal/notifications"
+	"github.com/BorysSerbyn/autonomator/core/internal/prompts"
+	"github.com/BorysSerbyn/autonomator/core/internal/settings"
+	"github.com/BorysSerbyn/autonomator/core/internal/words"
 )
 
 func Connect() {
 	engine.UseWords(Words())
 	engine.UseFiles(HookFiles(), StreamFiles(), AppFiles(), PluginFiles())
+	words.UseFill(edge.Fill)
+	settings.FillWords()
+	prompts.FillWords()
 	memory.UseWords(memory.Words{Every: "every " + edge.ClockNoun, One: edge.ClockNoun, Flag: "--" + edge.ClockNoun})
 	notifications.IconOf = edge.Icon
 }

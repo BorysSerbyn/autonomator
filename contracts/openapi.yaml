@@ -3846,8 +3846,8 @@ components:
           type: string
         kind:
           description: |-
-            Kind is what installing it adds: a routine (a prompt on a schedule),
-            a program (on a schedule), a hook (on events), a stream or an app.
+            Kind is what installing it adds, as its enum value names it: a
+            prompt on a schedule, a program, a prompt on events, a stream or an app.
           enum:
             - routine
             - program
