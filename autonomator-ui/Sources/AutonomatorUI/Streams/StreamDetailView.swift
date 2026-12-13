@@ -103,7 +103,7 @@ final class StreamModel: ObservableObject {
 
 struct StreamDetailView: View {
     @ObservedObject var model: StreamModel
-    let openRoutine: (String) -> Void
+    let openHook: (String) -> Void
     @State private var confirmingDelete = false
 
     var body: some View {
@@ -174,8 +174,8 @@ struct StreamDetailView: View {
                     StateToggle(
                         row: detail, pending: model.pending,
                         turnOnHelp:
-                            "Trust it: turning on a routine that listens to it trusts it too; this trusts it alone",
-                        pauseHelp: "Stop it: the routines listening hear nothing until it's resumed",
+                            "Trust it: turning on a hook that listens to it trusts it too; this trusts it alone",
+                        pauseHelp: "Stop it: the hooks listening hear nothing until it's resumed",
                         resumeHelp: "Run it again", turnOn: model.turnOn.start, setPaused: model.setPaused
                     )
                 }
@@ -249,7 +249,7 @@ struct StreamDetailView: View {
                     Text(event.label).font(.body.weight(.medium))
                     Text(event._type).font(.subheadline.monospaced()).foregroundStyle(.secondary)
                 }
-                Text(event.routines.isEmpty ? "None acts on it" : event.routines.joined(separator: ", "))
+                Text(event.hooks.isEmpty ? "No hook acts on it" : "Heard by \(event.hooks.joined(separator: ", "))")
                     .font(.subheadline)
                     .foregroundStyle(.secondary)
             }
@@ -261,10 +261,14 @@ struct StreamDetailView: View {
 
     @ViewBuilder private func listening(_ detail: StreamView) -> some View {
         let names = (detail.dependents ?? []).map(\.name)
-        CardTitle("Routines listening", systemImage: "bolt")
+        CardTitle(title: "Hooks listening", systemImage: "bolt") {
+            Text(names.count == 1 ? "1 hook" : "\(names.count) hooks")
+                .font(.subheadline)
+                .foregroundStyle(.tertiary)
+        }
         Divider().padding(.leading, SettingsMetrics.rowInset)
         if names.isEmpty {
-            Text("No routine listens to it, so it doesn't run.")
+            Text("No hook listens to it, so it doesn't run.")
                 .foregroundStyle(.secondary)
                 .frame(maxWidth: .infinity)
                 .padding(16)
@@ -272,7 +276,7 @@ struct StreamDetailView: View {
         ForEach(Array(names.enumerated()), id: \.element) { index, name in
             if index > 0 { Divider().padding(.leading, 38) }
             let entry = model.status?.routine(name)
-            ListRow(help: "Show \(name)", open: { openRoutine(name) }) {
+            ListRow(help: "Show \(name)", open: { openHook(name) }) {
                 HealthDot(health: entry?.health?.rawValue, running: entry?.running == true, size: 10)
                 Text(name).font(.body.weight(.medium)).frame(maxWidth: .infinity, alignment: .leading)
                 if let summary = entry?.summary {
@@ -342,7 +346,7 @@ struct StreamState: View {
         if let summary = stream.summary, !summary.isEmpty {
             Tag(
                 text: summary,
-                tint: [nil, .none].contains(stream.health)
+                tint: [nil, "none"].contains(stream.health?.rawValue)
                     ? .secondary : Color(nsColor: RunStatus.Light(health: stream.health?.rawValue).colour))
         }
     }
@@ -361,7 +365,7 @@ struct StreamListRow: View {
                 }
                 Text(stream.modeText ?? "").font(.subheadline).foregroundStyle(.secondary)
                 let listening = (stream.dependents ?? []).map(\.name)
-                Text(listening.isEmpty ? "No routine listens" : "Heard by \(listening.joined(separator: ", "))")
+                Text(listening.isEmpty ? "No hook listens" : "Heard by \(listening.joined(separator: ", "))")
                     .font(.subheadline)
                     .foregroundStyle(.secondary)
                 if let error = stream.error, !error.isEmpty {

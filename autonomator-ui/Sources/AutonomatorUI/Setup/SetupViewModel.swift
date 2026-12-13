@@ -24,16 +24,17 @@ final class SetupViewModel: ObservableObject {
     @Published var values: [String: [String: String]] = [:]
     @Published var backend: SettingState?
     @Published var backendSettings: [SettingState] = []
-    @Published private(set) var turnOns: [String: TurnOn<RoutineView>] = [:]
+    @Published private(set) var turnOns: [String: TurnOn<HookView>] = [:]
+    @Published private(set) var appReviews: [String: Components.Schemas.AppView] = [:]
     let granter: PermissionGranter
     var granted: () -> Void = {}
     private var autoStarted: Set<String> = []
 
-    let openRoutine: (String) -> Void
+    let openRoutine: (Destination) -> Void
     let changed: () -> Void
     private var generation = 0
 
-    init(cli: CLI, openRoutine: @escaping (String) -> Void = { _ in }, changed: @escaping () -> Void = {}) {
+    init(cli: CLI, openRoutine: @escaping (Destination) -> Void = { _ in }, changed: @escaping () -> Void = {}) {
         self.cli = cli
         self.openRoutine = openRoutine
         self.changed = changed
@@ -90,10 +91,11 @@ final class SetupViewModel: ObservableObject {
     private func prepare(_ step: SetupStep) {
         if step.step == .templates, templates == nil { loadTemplates(step) }
         if step.setting != nil { loadBackend(step) }
-        if step.step == .turn_hyphen_on, let name = step.subject { review(name) }
+        if step.step == .turn_hyphen_on, let name = step.subject { review(name, step.section?.rawValue) }
     }
 
     func take(_ step: SetupStep, _ action: Action) {
+        if action.review == true { return showReview(step) }
         if action.name == .allow, let permission = step.subject {
             Task { await granter.grant(permission) }
             return
@@ -188,13 +190,36 @@ final class SetupViewModel: ObservableObject {
         }
     }
 
-    private func review(_ name: String) {
-        let turnOn = turnOns[name] ?? makeTurnOn(name)
+    func confirmReviewed(_ step: SetupStep, _ action: Action) {
+        let id = Self.id(step)
+        guard appReviews[id] != nil else { return showReview(step) }
+        run(step, { cli in cli.take(action) }, then: { [weak self] in self?.appReviews[id] = nil })
+    }
+
+    func cancelReview(_ step: SetupStep) { appReviews[Self.id(step)] = nil }
+
+    private func showReview(_ step: SetupStep) {
+        let id = Self.id(step)
+        errors[id] = nil
+        guard let review = step.actions?.first(where: { $0.name == .review }) else {
+            errors[id] = CLI.notOffered.message
+            return
+        }
+        Task {
+            switch await cli.background({ $0.take(Components.Schemas.AppView.self, review) }) {
+            case .success(let app): appReviews[id] = app
+            case .failure(let failure): errors[id] = failure.message
+            }
+        }
+    }
+
+    private func review(_ name: String, _ section: String?) {
+        let turnOn = turnOns[name] ?? makeTurnOn(name, section: SidebarSection(rawValue: section ?? "") ?? .routines)
         Task { await turnOn.load() }
     }
 
-    private func makeTurnOn(_ name: String) -> TurnOn<RoutineView> {
-        let turnOn = TurnOn(name: name, cli: cli) { $0.routine(name) }
+    private func makeTurnOn(_ name: String, section: SidebarSection) -> TurnOn<HookView> {
+        let turnOn = TurnOn(name: name, cli: cli) { $0.runnable(name, in: section) }
         turnOn.granter.openURL = { NSWorkspace.shared.open($0) }
         turnOn.granter.granted = { [weak self] _ in self?.granted() }
         turnOn.turnedOn = { [weak self] in

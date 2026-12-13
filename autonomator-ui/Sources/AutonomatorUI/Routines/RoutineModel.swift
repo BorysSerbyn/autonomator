@@ -15,9 +15,10 @@ final class RoutineModel: ObservableObject {
     }
 
     let name: String
+    let section: SidebarSection
     let cli: CLI
     @Published var tab: Tab = .overview
-    @Published var detail: RoutineView?
+    @Published var detail: HookView?
     @Published var loadError: String?
     @Published var status: RunStatus?
     @Published var settings: [SettingState] = []
@@ -32,7 +33,7 @@ final class RoutineModel: ObservableObject {
     @Published var memories: [Memory]?
     @Published var memoryError: String?
     @Published var accessOpen = false
-    let turnOn: TurnOn<RoutineView>
+    let turnOn: TurnOn<HookView>
     let bugReport: BugReport
     @Published var signingIn = false
     @Published var signInError: String?
@@ -50,12 +51,13 @@ final class RoutineModel: ObservableObject {
     var resolveWhenLoaded = false
     private var openedLatestRun = false
 
-    init(name: String, cli: CLI, status: RunStatus?) {
+    init(name: String, section: SidebarSection, cli: CLI, status: RunStatus?) {
         self.name = name
+        self.section = section
         self.cli = cli
         self.status = status
         pending = PendingAction()
-        turnOn = TurnOn(name: name, cli: cli, pending: pending) { $0.routine(name) }
+        turnOn = TurnOn(name: name, cli: cli, pending: pending) { $0.runnable(name, in: section) }
         resolve = Resolve(name: name, cli: cli)
         bugReport = BugReport(name: name, cli: cli)
         pendingChanges = pending.objectWillChange.sink { [weak self] in self?.objectWillChange.send() }
@@ -102,7 +104,7 @@ final class RoutineModel: ObservableObject {
     }
 
     private func readDetail(withSettings: Bool = false) async {
-        switch await cli.background({ [name] in $0.routine(name) }) {
+        switch await cli.background({ [name, section] in $0.runnable(name, in: section) }) {
         case .success(let detail):
             defer { pending.settle() }
             if withSettings, detail.can("edit") { loadSettings() }

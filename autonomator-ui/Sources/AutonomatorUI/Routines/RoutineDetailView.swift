@@ -96,9 +96,9 @@ struct RoutineDetailView: View {
             Button {
                 firing = true
             } label: {
-                Label(model.detail?.action("fire")?.label ?? "Run with an Event…", systemImage: "bolt.fill")
+                Label(model.detail?.action("fire")?.label ?? "Fire…", systemImage: "bolt.fill")
             }
-            .help("Run it now on a sample event, as a dry run or for real, as its stream's event would")
+            .help("Fire with a sample event: run it now, as a dry run or for real, as its stream's event would")
         } else {
             Menu {
                 Button(model.detail?.action("dry-run")?.label ?? "Dry Run", action: model.dryRun)
@@ -124,12 +124,12 @@ struct RoutineDetailView: View {
             ResolveButton(resolve: model.resolve)
         }
         if let detail = model.detail {
+            let help = ToggleHelp(section: model.section)
             StateToggle(
                 row: detail, pending: model.pending,
-                turnOnHelp: detail.action("turn-on")?.review == true
-                    ? "Review what it can reach, then turn it on" : "Turn it on again: \(detail.when)",
-                pauseHelp: "Turn it off: it no longer runs (\(detail.when))",
-                resumeHelp: "Turn it on again: \(detail.when)", turnOn: model.startTurnOn, setPaused: model.setPaused)
+                turnOnHelp: detail.action("turn-on").map(detail.needsReview) == true ? help.review : help.resume,
+                pauseHelp: help.pause, resumeHelp: help.resume, turnOn: model.startTurnOn,
+                setPaused: model.setPaused)
         }
         Menu {
             Button("Export Logs…") { Task { await model.bugReport.exportLogs() } }
@@ -160,6 +160,24 @@ struct RoutineDetailView: View {
     private var runHelp: String {
         ["Run it now, in the background. The arrow offers a dry run.", model.detail?.program?.writesText]
             .compactMap { $0 }.joined(separator: " ")
+    }
+}
+
+struct ToggleHelp {
+    let review: String
+    let resume: String
+    let pause: String
+
+    init(section: SidebarSection) {
+        if section == .hooks {
+            review = "Review what it does and what tells it, then turn it on"
+            resume = "Turn it on again: it runs on its events"
+            pause = "Turn it off: it no longer runs on its events"
+        } else {
+            review = "Review what it can reach, then turn it on"
+            resume = "Run it on its schedule again"
+            pause = "Stop running it on its schedule"
+        }
     }
 }
 
@@ -194,11 +212,10 @@ struct RoutineOverview: View {
         Divider().padding(.leading, SettingsMetrics.rowInset)
         let problems = (model.detail?.problems ?? []).filter { $0.untrusted != true }
         if !problems.isEmpty {
-            InfoRow(label: "Can't run") {
+            InfoRow(label: model.detail?.problemsTitle ?? "") {
                 ForEach(problems, id: \.text) { RowError(message: $0.text) }
             }
         }
-        InfoRow(label: "Runs") { Text(model.detail?.when ?? "") }
         InfoRow(label: "Last run") {
             if let last = model.detail?.lastRun {
                 HStack(spacing: 6) {
@@ -224,8 +241,14 @@ struct RoutineOverview: View {
                 Text("Never").foregroundStyle(.secondary)
             }
         }
-        if let next = model.detail?.nextRunAt {
-            InfoRow(label: "Next run") { Text(Formats.when(next)) }
+        if model.section == .routines {
+            InfoRow(label: "Next run") {
+                if let next = model.detail?.nextRunAt {
+                    Text(Formats.when(next))
+                } else {
+                    Text("None").foregroundStyle(.secondary)
+                }
+            }
         }
         if let eachRun = model.detail?.eachRunText {
             InfoRow(label: "Each run") { Text(eachRun) }
@@ -236,12 +259,13 @@ struct RoutineOverview: View {
 
 struct RoutineAccess: View {
     @ObservedObject var model: RoutineModel
-    let detail: RoutineView
+    let detail: HookView
 
     var body: some View {
-        DisclosureRow(open: model.accessOpen, help: "what it can reach", toggle: model.toggleAccess) {
+        let title = detail.program == nil ? "What it can reach" : "What it runs"
+        DisclosureRow(open: model.accessOpen, help: title.lowercased(), toggle: model.toggleAccess) {
             Image(systemName: "lock.shield").foregroundStyle(.secondary).frame(width: 16)
-            Text("What it can reach").font(.headline)
+            Text(title).font(.headline)
             Spacer(minLength: 8)
             TrustTag(trusted: detail.trusted)
         }
@@ -269,7 +293,7 @@ struct TrustTag: View {
 }
 
 struct TrustReviewView: View {
-    let routine: RoutineView
+    let routine: HookView
     var reviewed = true
     var error: String?
     var signIn: SignInAction?

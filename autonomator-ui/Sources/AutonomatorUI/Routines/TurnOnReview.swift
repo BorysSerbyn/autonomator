@@ -5,10 +5,13 @@ protocol ReviewShown: Reviewable {
     associatedtype Details: View
     var wontRun: String? { get }
     var reviewWarnings: [String] { get }
+    var reviewAbout: String? { get }
     @MainActor @ViewBuilder var reviewDetails: Details { get }
 }
 
-extension RoutineView: ReviewShown {
+extension HookView: ReviewShown {
+    var reviewAbout: String? { about }
+
     var reviewWarnings: [String] {
         (warnings ?? []) + [toolsError.map { "Couldn't check which of its tools write: \($0)" }].compactMap { $0 }
     }
@@ -18,6 +21,7 @@ extension RoutineView: ReviewShown {
 
 extension StreamView: ReviewShown {
     var reviewWarnings: [String] { [] }
+    var reviewAbout: String? { nil }
 
     @MainActor var reviewDetails: some View { StreamReviewRows(stream: self) }
 }
@@ -88,17 +92,17 @@ struct TurnOnReview<Row: ReviewShown>: View {
                     .foregroundStyle(.secondary)
             }
         }
-        ForEach(review.rows.trustedToo, id: \.name) { row in
-            Label("Its \(row.called), \(row.name), is trusted with it.", systemImage: "checkmark.shield")
+        ForEach(review.rows.trustedToo, id: \.identity) { row in
+            Label(row.trustedTooText ?? "", systemImage: row.symbol)
                 .font(.subheadline)
                 .fixedSize(horizontal: false, vertical: true)
         }
         DisclosureGroup("Details", isExpanded: $detailsOpen) {
             SettingsCard(nested: true) {
                 review.reviewDetails
-                ForEach(review.rows.trustedToo, id: \.name) { row in
+                ForEach(review.rows.trustedToo, id: \.identity) { row in
                     Divider().padding(.leading, SettingsMetrics.rowInset)
-                    CardTitle("Its \(row.called), \(row.name)", systemImage: "checkmark.shield")
+                    CardTitle("Its \(row.called), \(row.name)", systemImage: row.symbol)
                     TrustedTooRows(row: row)
                 }
             }
@@ -112,19 +116,27 @@ struct TrustedTooRows: View {
 
     var body: some View {
         if let app = row.app {
-            ForEach(
-                [("Running", app.runningScript), ("Start", app.start), ("Stop", app.stop)], id: \.0
-            ) { label, script in
-                InfoRow(label: label) {
-                    PathText(path: script?.path ?? "")
-                    ChecksumLine(checksum: script?.checksum ?? "")
-                }
-            }
-            ChangedRow(changes: app.changes ?? [])
+            AppScriptRows(app: app)
         }
         if let stream = row.stream {
             StreamReviewRows(stream: stream)
         }
+    }
+}
+
+struct AppScriptRows: View {
+    let app: Components.Schemas.AppView
+
+    var body: some View {
+        ForEach(
+            [("Running", app.runningScript), ("Start", app.start), ("Stop", app.stop)], id: \.0
+        ) { label, script in
+            InfoRow(label: label) {
+                PathText(path: script?.path ?? "")
+                ChecksumLine(checksum: script?.checksum ?? "")
+            }
+        }
+        ChangedRow(changes: app.changes ?? [])
     }
 }
 
@@ -156,6 +168,12 @@ struct TurnOnSheet<Row: ReviewShown>: View {
                 TurnOnReview(summary: summary, turnOn: turnOn)
                     .frame(maxWidth: .infinity, alignment: .leading)
             }
+            if let about = turnOn.review?.reviewAbout, !about.isEmpty {
+                Text(about)
+                    .font(.subheadline)
+                    .foregroundStyle(.secondary)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
             if let error = turnOn.error { RowError(message: error) }
             if let wontRun = turnOn.review?.wontRun, !wontRun.isEmpty {
                 Label(wontRun, systemImage: "hand.raised.fill")
@@ -168,7 +186,7 @@ struct TurnOnSheet<Row: ReviewShown>: View {
                 Spacer()
                 Button("Cancel") { dismiss() }
                     .keyboardShortcut(.cancelAction)
-                Button(turnOn.action?.label ?? "Turn On") { Task { await turnOn.confirm() } }
+                Button(turnOn.confirmTitle) { Task { await turnOn.confirm() } }
                     .keyboardShortcut(.defaultAction)
                     .disabled(turnOn.review == nil || turnOn.action == nil || turnOn.working)
             }
@@ -293,7 +311,7 @@ struct DependenciesCard: View {
         if !shown.isEmpty {
             SettingsCard {
                 CardTitle("What it needs", systemImage: "square.stack.3d.up")
-                ForEach(shown, id: \.name) { row in
+                ForEach(shown, id: \.identity) { row in
                     Divider().padding(.leading, SettingsMetrics.rowInset)
                     DependencyRowView(row: row, granter: granter, signIns: signIns, openStream: openStream)
                         .padding(.horizontal, SettingsMetrics.rowInset)
@@ -347,5 +365,13 @@ struct DependencyRowView: View {
             $0.signedIn ? "Signed in" : $0.problem ?? "Not signed in"
         }
             ?? row.plugin?.description
+    }
+}
+
+extension DependencyRow {
+    var symbol: String {
+        if stream != nil { return "antenna.radiowaves.left.and.right" }
+        if app != nil { return "app.badge" }
+        return "checkmark.shield"
     }
 }

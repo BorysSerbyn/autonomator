@@ -7,7 +7,7 @@ struct FireSheet: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
-            Text("Run \(model.name) with a sample event").font(.headline)
+            Text("Fire \(model.name) with a sample event").font(.headline)
             Text(
                 "One event as its stream would print it: an id, a type, and optionally at and data. It runs whatever its staleness and rate."
             )
@@ -38,7 +38,7 @@ struct FireSheet: View {
                         .offered(
                             model.can("fire-dry-run"), on: model.detail,
                             help: "Run it on this event with every write intercepted")
-                    Button("Run") { model.fire(dryRun: false) }
+                    Button("Fire") { model.fire(dryRun: false) }
                         .keyboardShortcut(.defaultAction)
                         .offered(
                             model.can("fire"), on: model.detail,
@@ -77,7 +77,7 @@ struct FireSheet: View {
 }
 
 struct RoutineTrigger: View {
-    let detail: RoutineView
+    let detail: HookView
     let on: Components.Schemas.On
     let openStream: (String) -> Void
     @State private var open = false
@@ -116,8 +116,8 @@ struct RoutineTrigger: View {
                     Text("Every type")
                 }
             }
-            if let batch = detail.batch {
-                InfoRow(label: "Batches") { Text(batch ? "Yes" : "No") }
+            if let batch = detail.batchText {
+                InfoRow(label: "Batches") { Text(batch) }
             }
             if let staleness = detail.stalenessText {
                 InfoRow(label: "Staleness") { Text(staleness) }

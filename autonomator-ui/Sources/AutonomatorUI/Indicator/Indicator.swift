@@ -21,20 +21,23 @@ final class Indicator: NSObject, NSMenuDelegate {
     private let quit: () -> Void
     private let openSettings: () -> Void
     private let openRoutines: () -> Void
+    private let openHooks: () -> Void
     private let openNotifications: () -> Void
     private let open: (Target) -> Void
     private var status: RunStatus?
-    var remote: [RoutineView] = []
+    var remote: [HookView] = []
 
     private static let iconSize = NSSize(width: 18, height: 18)
     private static let pulseKey = "pulse"
 
     init(
         updates: Updates, quit: @escaping () -> Void, openSettings: @escaping () -> Void,
-        openRoutines: @escaping () -> Void, openNotifications: @escaping () -> Void,
+        openRoutines: @escaping () -> Void, openHooks: @escaping () -> Void,
+        openNotifications: @escaping () -> Void,
         open: @escaping (Target) -> Void
     ) {
         self.openNotifications = openNotifications
+        self.openHooks = openHooks
         self.open = open
         self.updates = updates
         self.quit = quit
@@ -64,6 +67,7 @@ final class Indicator: NSObject, NSMenuDelegate {
         menu.addItem(updates.makeMenuItem())
         menu.addItem(.separator())
         menu.addItem(routinesItem())
+        if let hooks = hooksItem() { menu.addItem(hooks) }
         let notifications = NSMenuItem(
             title: SidebarSection.notifications.menuTitle(for: status), action: #selector(notificationsChosen),
             keyEquivalent: "")
@@ -88,7 +92,8 @@ final class Indicator: NSObject, NSMenuDelegate {
 
     private func routinesItem() -> NSMenuItem {
         let submenu = rowsMenu("Routines", all: #selector(routinesChosen))
-        let rows = MenuRow.list(mine: status?.routines ?? [], theirs: remote)
+        let rows = MenuRow.list(
+            mine: status?.entries(in: .routines) ?? [], theirs: remote.filter { $0.shownIn == .routines })
         if rows.rows.isEmpty {
             let none = status == nil ? "Not responding" : "No routines"
             submenu.addItem(textItem(MenuTextView(text: none, lines: 1, dimmed: true)))
@@ -100,6 +105,23 @@ final class Indicator: NSObject, NSMenuDelegate {
     }
 
     @objc private func routinesChosen() { openRoutines() }
+
+    private func hooksItem() -> NSMenuItem? {
+        let rows = MenuRow.list(
+            mine: status?.entries(in: .hooks) ?? [], theirs: remote.filter { $0.shownIn == .hooks })
+        guard !rows.rows.isEmpty else { return nil }
+        let submenu = rowsMenu("Hooks", all: #selector(hooksChosen))
+        addRows(rows, to: submenu, action: #selector(hookChosen(_:)), all: #selector(hooksChosen)) {
+            [weak self] in self?.open(.show(.hook($0)))
+        }
+        return item(submenu)
+    }
+
+    @objc private func hooksChosen() { openHooks() }
+
+    @objc private func hookChosen(_ item: NSMenuItem) {
+        if let name = item.representedObject as? String { open(.show(.hook(name))) }
+    }
 
     @objc private func routineChosen(_ item: NSMenuItem) {
         if let name = item.representedObject as? String { open(.show(.routine(name))) }

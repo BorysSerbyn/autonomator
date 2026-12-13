@@ -8,7 +8,7 @@ private let gapList = """
      {"occurrence":"2026-11-19T17:00:00Z","at":"2026-11-19T17:00:00Z","origin":"schedule","outcome":"failed","reason":"502","run":"t/2"}]
     """
 private let timesheet = """
-    {"name":"timesheet","path":"/p","called":"prompt","when":"By hand","dependencies":[],"tools":[],"enabled":true,"trusted":true,"timeout":"10m","effort":"default","builtinTools":[],
+    {"name":"timesheet","path":"/p","called":"prompt","section":"routines","listText":"","problemsTitle":"Can't run","about":"","when":"By hand","dependencies":[],"tools":[],"enabled":true,"trusted":true,"timeout":"10m","effort":"default","builtinTools":[],
      "session":"none","source":"","eachRun":"stands-alone","catchUpWindow":"14d","gaps":2,
      \(actions(("run", "run timesheet --detach"), ("catch-up", "routines catch-up timesheet"), ("dismiss", "routines dismiss timesheet"))),
      "gapList":\(gapList)}
@@ -23,7 +23,7 @@ private let timesheet = """
         "routines catch-up timesheet --json": #"{"routine":"timesheet","left":5,"gaps":\#(gapList)}"#,
         "routines dismiss timesheet --all --json": "!the history folder is read-only",
     ])
-    let view = try CoreJSON.decoder().decode(RoutineView.self, from: Data(timesheet.utf8))
+    let view = try CoreJSON.decoder().decode(HookView.self, from: Data(timesheet.utf8))
     let resolve = Resolve(name: "timesheet", cli: cli)
     resolve.view = { view }
     var resolved = 0

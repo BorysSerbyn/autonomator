@@ -14,12 +14,13 @@ final class MainWindow: NSObject, NSWindowDelegate, ObservableObject {
     @Published private(set) var status: RunStatus?
 
     private var routinesModel: RoutinesModel?
+    private var hooksModel: RoutinesModel?
     private var notificationsModel: NotificationsModel?
     private var setupModel: SetupViewModel?
     private var settingsModel: SettingsModel?
     private var templateUpdatesModel: TemplateUpdates?
     private var settingsOpenGroups: Set<String>?
-    private var routineModels: [String: RoutineModel] = [:]
+    private var routineModels: [Destination: RoutineModel] = [:]
     private var streamModels: [String: StreamModel] = [:]
 
     init(cli: CLI, updates: Updates, changed: @escaping () -> Void) {
@@ -103,6 +104,7 @@ final class MainWindow: NSObject, NSWindowDelegate, ObservableObject {
         }
         let open = Set(next.open)
         if !open.contains(.routines) { routinesModel = nil }
+        if !open.contains(.hooks) { hooksModel = nil }
         if !open.contains(.notifications) { notificationsModel = nil }
         if !open.contains(.setup) { setupModel = nil }
         if !open.contains(.templateUpdates) { templateUpdatesModel = nil }
@@ -110,7 +112,7 @@ final class MainWindow: NSObject, NSWindowDelegate, ObservableObject {
             settingsOpenGroups = model.expanded
             settingsModel = nil
         }
-        routineModels = routineModels.filter { open.contains(.routine($0.key)) }
+        routineModels = routineModels.filter { open.contains($0.key) }
         streamModels = streamModels.filter { open.contains(.stream($0.key)) }
         nav = next
         window?.subtitle = nav.shown.isRoot ? "" : nav.shown.title
@@ -120,16 +122,17 @@ final class MainWindow: NSObject, NSWindowDelegate, ObservableObject {
         switch destination {
         case .routines:
             guard routinesModel == nil else { return false }
-            let model = RoutinesModel(cli: cli, status: status)
-            model.review = { [weak self] in self?.push(.routine($0), review: true) }
-            routinesModel = model
+            routinesModel = listModel(.routines)
+        case .hooks:
+            guard hooksModel == nil else { return false }
+            hooksModel = listModel(.hooks)
         case .notifications:
             guard notificationsModel == nil else { return false }
             notificationsModel = NotificationsModel(cli: cli)
         case .setup:
             guard setupModel == nil else { return false }
             let model = SetupViewModel(
-                cli: cli, openRoutine: { [weak self] in self?.push(.routine($0)) }, changed: changed)
+                cli: cli, openRoutine: { [weak self] in self?.push($0) }, changed: changed)
             model.granted = { [weak self] in bringToFront(self?.window) }
             setupModel = model
         case .settings:
@@ -140,12 +143,12 @@ final class MainWindow: NSObject, NSWindowDelegate, ObservableObject {
         case .templateUpdates:
             guard templateUpdatesModel == nil else { return false }
             templateUpdatesModel = TemplateUpdates(cli: cli)
-        case .routine(let name):
-            guard routineModels[name] == nil else { return false }
-            let model = RoutineModel(name: name, cli: cli, status: status)
-            model.onDeleted = { [weak self] in self?.deleted(.routine(name)) }
+        case .routine(let name), .hook(let name):
+            guard routineModels[destination] == nil else { return false }
+            let model = RoutineModel(name: name, section: destination.home, cli: cli, status: status)
+            model.onDeleted = { [weak self] in self?.deleted(destination) }
             frontOnGrant(model.turnOn.granter)
-            routineModels[name] = model
+            routineModels[destination] = model
         case .stream(let name):
             guard streamModels[name] == nil else { return false }
             let model = StreamModel(name: name, cli: cli, status: status)
@@ -156,9 +159,16 @@ final class MainWindow: NSObject, NSWindowDelegate, ObservableObject {
         return true
     }
 
+    private func listModel(_ section: SidebarSection) -> RoutinesModel {
+        let model = RoutinesModel(section: section, cli: cli, status: status)
+        model.review = { [weak self] in self?.push($0, review: true) }
+        return model
+    }
+
     private func load(_ destination: Destination, run: String?, review: Bool, gaps: Bool = false) {
         switch destination {
         case .routines: routinesModel?.load()
+        case .hooks: hooksModel?.load()
         case .notifications:
             if let model = notificationsModel { Task { await model.update(status) } }
         case .setup: setupModel?.load()
@@ -166,8 +176,8 @@ final class MainWindow: NSObject, NSWindowDelegate, ObservableObject {
         case .updates: updates.opened()
         case .templateUpdates:
             if let model = templateUpdatesModel { Task { await model.load() } }
-        case .routine(let name):
-            guard let model = routineModels[name] else { return }
+        case .routine, .hook:
+            guard let model = routineModels[destination] else { return }
             if review { model.reviewWhenLoaded = true }
             if gaps { model.resolveWhenLoaded = true }
             model.load()
@@ -181,6 +191,7 @@ final class MainWindow: NSObject, NSWindowDelegate, ObservableObject {
         next.removed(destination)
         apply(next)
         routinesModel?.load()
+        hooksModel?.load()
     }
 
     private func frontOnGrant(_ granters: PermissionGranter...) {
@@ -192,6 +203,7 @@ final class MainWindow: NSObject, NSWindowDelegate, ObservableObject {
     func update(_ status: RunStatus?) {
         self.status = status
         routinesModel?.update(status)
+        hooksModel?.update(status)
         for model in routineModels.values { model.update(status) }
         for model in streamModels.values { model.update(status) }
         if let model = notificationsModel { Task { await model.update(status) } }
@@ -234,6 +246,7 @@ final class MainWindow: NSObject, NSWindowDelegate, ObservableObject {
             self.mouseMonitor = nil
             self.settingsOpenGroups = self.settingsModel?.expanded ?? self.settingsOpenGroups
             self.routinesModel = nil
+            self.hooksModel = nil
             self.notificationsModel = nil
             self.setupModel = nil
             self.settingsModel = nil
@@ -255,12 +268,9 @@ final class MainWindow: NSObject, NSWindowDelegate, ObservableObject {
     @ViewBuilder func content(for destination: Destination) -> some View {
         switch destination {
         case .routines:
-            if let model = routinesModel {
-                RoutinesListView(
-                    model: model,
-                    openRoutine: { [weak self] in self?.push(.routine($0)) },
-                    openStream: { [weak self] in self?.push(.stream($0)) })
-            }
+            if let model = routinesModel { list(model) }
+        case .hooks:
+            if let model = hooksModel { list(model) }
         case .notifications:
             if let model = notificationsModel {
                 NotificationsView(model: model) { [weak self] click in self?.open(click.target, pushing: true) }
@@ -275,15 +285,21 @@ final class MainWindow: NSObject, NSWindowDelegate, ObservableObject {
             if let model = templateUpdatesModel {
                 TemplateUpdatesView(model: model, close: { [weak self] in self?.closeTemplateUpdates() })
             }
-        case .routine(let name):
-            if let model = routineModels[name] {
+        case .routine, .hook:
+            if let model = routineModels[destination] {
                 RoutineDetailView(model: model, openStream: { [weak self] in self?.push(.stream($0)) })
             }
         case .stream(let name):
             if let model = streamModels[name] {
-                StreamDetailView(model: model, openRoutine: { [weak self] in self?.push(.routine($0)) })
+                StreamDetailView(model: model, openHook: { [weak self] in self?.push(.hook($0)) })
             }
         }
+    }
+
+    private func list(_ model: RoutinesModel) -> some View {
+        RoutinesListView(
+            model: model, open: { [weak self] in self?.push($0) },
+            openStream: { [weak self] in self?.push(.stream($0)) })
     }
 }
 
@@ -358,6 +374,7 @@ extension SidebarSection {
     var systemImage: String {
         switch self {
         case .routines: "clock"
+        case .hooks: "bolt"
         case .notifications: "bell"
         case .setup: "checklist"
         case .settings: "gearshape"

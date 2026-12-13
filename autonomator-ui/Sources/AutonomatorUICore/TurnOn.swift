@@ -3,10 +3,17 @@ import Foundation
 
 public protocol Reviewable: Actionable, Decodable, Sendable {
     var name: String { get }
+    var trusted: Bool { get }
     var rows: [DependencyRow] { get }
 }
 
-extension RoutineView: Reviewable {
+extension Reviewable {
+    public func needsReview(_ turnOn: Action) -> Bool {
+        turnOn.review == true || !trusted || !rows.trustedToo.isEmpty
+    }
+}
+
+extension HookView: Reviewable {
     public var rows: [DependencyRow] { dependencies }
 }
 
@@ -76,9 +83,11 @@ public final class TurnOn<Row: Reviewable>: ObservableObject {
 
     public var action: Action? { (review ?? view())?.action("turn-on") }
 
+    public var confirmTitle: String { action.map { $0.confirm?.title ?? $0.label } ?? "" }
+
     public func start() {
-        guard let turnOn = view()?.action("turn-on") else { return }
-        guard turnOn.review != true else { return open() }
+        guard let view = view(), let turnOn = view.action("turn-on") else { return }
+        guard !view.needsReview(turnOn) else { return open() }
         guard !working else { return }
         Task {
             await confirm()
