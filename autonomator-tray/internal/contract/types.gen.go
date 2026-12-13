@@ -590,6 +590,7 @@ type RunStatusRemote struct {
 	Name                  string            `json:"name"`
 	Destination           string            `json:"destination,omitempty"`
 	Command               string            `json:"command,omitempty"`
+	App                   string            `json:"app,omitempty"`
 	Version               string            `json:"version,omitempty"`
 	State                 string            `json:"state"`
 	Since                 time.Time         `json:"since,omitzero"`

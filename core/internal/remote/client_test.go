@@ -112,7 +112,7 @@ func (f *fakeTransport) Dial() (io.ReadWriteCloser, error) {
 
 func TestClient(t *testing.T) {
 	ctx := context.Background()
-	c, err := Dial(ctx, &fakeTransport{t: t})
+	c, err := Dial(ctx, &fakeTransport{t: t}, false)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -136,19 +136,24 @@ func TestClient(t *testing.T) {
 	if _, err := c.Do(ctx, "status", nil); !errors.Is(err, ErrUnreachable) {
 		t.Fatalf("after closing: %v", err)
 	}
-	if res, err := Once(ctx, &fakeTransport{t: t}, "runs", nil); err != nil || !strings.Contains(string(res.Output), `"runs"`) {
+	if res, err := Once(ctx, &fakeTransport{t: t}, false, "runs", nil); err != nil || !strings.Contains(string(res.Output), `"runs"`) {
 		t.Fatalf("%v %+v", err, res)
 	}
-	if _, err := Dial(ctx, &fakeTransport{t: t, fail: func(int) bool { return true }}); !errors.Is(err, ErrUnreachable) {
+	if _, err := Dial(ctx, &fakeTransport{t: t, fail: func(int) bool { return true }}, true); !errors.Is(err, ErrUnreachable) {
 		t.Errorf("refused: %v", err)
 	}
 	other := Hello{App: "Other", BundleID: "com.example.other", Version: "9.0.0", Protocol: Protocol}
 	var incompatible *IncompatibleError
-	if _, err := Dial(ctx, &fakeTransport{t: t, hello: &other}); !errors.As(err, &incompatible) || !strings.Contains(err.Error(), "Other 9.0.0") {
-		t.Errorf("another app: %v", err)
+	if _, err := Dial(ctx, &fakeTransport{t: t, hello: &other}, false); !errors.As(err, &incompatible) || !strings.Contains(err.Error(), "Other 9.0.0") {
+		t.Errorf("another app, refused: %v", err)
+	}
+	if c, err := Dial(ctx, &fakeTransport{t: t, hello: &other}, true); err != nil || c.Hello.App != "Other" {
+		t.Errorf("another app, accepted: %v", err)
+	} else {
+		_ = c.Close()
 	}
 	newer := Hello{App: product.Name, BundleID: product.BundleID(), Version: "99.0.0", Protocol: Protocol + 1}
-	if _, err := Dial(ctx, &fakeTransport{t: t, hello: &newer}); !errors.As(err, &incompatible) || incompatible.Theirs.Protocol != Protocol+1 {
+	if _, err := Dial(ctx, &fakeTransport{t: t, hello: &newer}, true); !errors.As(err, &incompatible) || incompatible.Theirs.Protocol != Protocol+1 {
 		t.Errorf("another protocol: %v", err)
 	}
 }
@@ -167,7 +172,7 @@ func fakeSSH(t *testing.T, mode, command string) (Command, string) {
 
 func TestSSH(t *testing.T) {
 	ssh, argsFile := fakeSSH(t, "serve", "/opt/my apps/autono")
-	res, err := Once(context.Background(), ssh, "automations list", nil)
+	res, err := Once(context.Background(), ssh, false, "automations list", nil)
 	if err != nil || string(res.Output) != `["served"]` {
 		t.Fatalf("%v %+v", err, res)
 	}
@@ -190,7 +195,7 @@ func TestSSH(t *testing.T) {
 	}
 
 	failing, _ := fakeSSH(t, "fail", "autono")
-	_, err = Once(context.Background(), failing, "status", nil)
+	_, err = Once(context.Background(), failing, false, "status", nil)
 	if !errors.Is(err, ErrUnreachable) || !strings.Contains(err.Error(), "Host key verification failed") || !strings.Contains(err.Error(), "run `ssh me@homelab` yourself") {
 		t.Fatalf("%v", err)
 	}
@@ -200,7 +205,7 @@ func TestHelloTimeout(t *testing.T) {
 	was := helloTimeout
 	helloTimeout = 50 * time.Millisecond
 	t.Cleanup(func() { helloTimeout = was })
-	if _, err := Dial(context.Background(), &fakeTransport{t: t, mute: true}); !errors.Is(err, ErrUnreachable) || !strings.Contains(err.Error(), "no answer") {
+	if _, err := Dial(context.Background(), &fakeTransport{t: t, mute: true}, false); !errors.Is(err, ErrUnreachable) || !strings.Contains(err.Error(), "no answer") {
 		t.Fatalf("%v", err)
 	}
 }
@@ -229,7 +234,7 @@ func TestEventsAreNeverDropped(t *testing.T) {
 		_ = toClient.Close()
 	}()
 	end := func() { _ = toClient.Close(); _ = fromClient.Close() }
-	c, err := Dial(context.Background(), transportOf{&stream{Reader: fromServer, toServer: toServer, end: end}})
+	c, err := Dial(context.Background(), transportOf{&stream{Reader: fromServer, toServer: toServer, end: end}}, false)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -382,7 +387,7 @@ func runLink(t *testing.T, f *fakeTransport, slept func(time.Time) bool) (*recor
 	t.Helper()
 	r := newRecorder()
 	clk := &clock{now: time.Now()}
-	l := NewLink(f, r.state, r.message)
+	l := NewLink(f, false, r.state, r.message)
 	l.now, l.check, l.minBackoff, l.maxBackoff = clk.read, 5*time.Millisecond, 10*time.Millisecond, 80*time.Millisecond
 	l.slept = func(time.Time) bool { return false }
 	if slept != nil {

@@ -24,6 +24,20 @@ var RemoteTransport = func(r config.RemoteCore) remote.Transport {
 	return remote.SSH("ssh", r.Destination, r.Command, false)
 }
 
+const OtherAppsSetting = "remotes.other-apps"
+
+func (a *App) remoteOtherApps() bool {
+	vals, err := a.Settings()
+	return err != nil || vals.Bool(OtherAppsSetting)
+}
+
+func otherApp(h remote.Hello) string {
+	if h.BundleID == product.BundleID() {
+		return ""
+	}
+	return h.App
+}
+
 type RemoteCache struct {
 	runstatus.Remote
 	Hello  *remote.Hello              `json:"hello,omitempty"`
@@ -85,7 +99,7 @@ func (a *App) OnRemote(ctx context.Context, name, command string, args map[strin
 	if !ok {
 		return remote.Response{}, fmt.Errorf("no remote %q", name)
 	}
-	res, err := remote.Once(ctx, RemoteTransport(r), command, args)
+	res, err := remote.Once(ctx, RemoteTransport(r), a.remoteOtherApps(), command, args)
 	if err != nil {
 		return res, fmt.Errorf("%s: %w", name, err)
 	}
@@ -97,7 +111,7 @@ func (a *App) OnRemoteEach(ctx context.Context, name, command string, args []map
 	if !ok {
 		return nil, fmt.Errorf("no remote %q", name)
 	}
-	res, err := remote.Each(ctx, RemoteTransport(r), command, args)
+	res, err := remote.Each(ctx, RemoteTransport(r), a.remoteOtherApps(), command, args)
 	if err != nil {
 		return res, fmt.Errorf("%s: %w", name, err)
 	}
@@ -168,18 +182,18 @@ func (a *App) CheckRemotes(ctx context.Context, name string) (RemotesCheck, erro
 
 func (a *App) checkRemote(ctx context.Context, name string, r config.RemoteCore) checkedRemote {
 	info := runstatus.Remote{Name: name, Destination: r.Destination, Command: r.Command, State: runstatus.RemoteConnected}
-	c, err := remote.Dial(ctx, RemoteTransport(r))
+	c, err := remote.Dial(ctx, RemoteTransport(r), a.remoteOtherApps())
 	var incompatible *remote.IncompatibleError
 	switch {
 	case errors.As(err, &incompatible):
-		info.State, info.Version, info.Problem = runstatus.RemoteIncompatible, incompatible.Theirs.Version, err.Error()
+		info.State, info.App, info.Version, info.Problem = runstatus.RemoteIncompatible, otherApp(incompatible.Theirs), incompatible.Theirs.Version, err.Error()
 		return checkedRemote{Remote: info}
 	case err != nil:
 		info.State, info.Problem = runstatus.RemoteUnreachable, err.Error()
 		return checkedRemote{Remote: info}
 	}
 	defer func() { _ = c.Close() }()
-	info.Version = c.Hello.Version
+	info.App, info.Version = otherApp(c.Hello), c.Hello.Version
 	res, err := c.Do(ctx, "status", nil)
 	switch {
 	case err != nil:
@@ -217,14 +231,14 @@ func (a *App) remoteFindings(ctx context.Context, remotes []runstatus.Remote) []
 			f.Warning = true
 			out = append(out, f)
 		}
-		out = append(out, remoteDoctor(ctx, r, cfg)...)
+		out = append(out, remoteDoctor(ctx, r, cfg, a.remoteOtherApps())...)
 	}
 	return out
 }
 
-func remoteDoctor(ctx context.Context, r runstatus.Remote, cfg config.RemoteCore) []Finding {
+func remoteDoctor(ctx context.Context, r runstatus.Remote, cfg config.RemoteCore, otherApps bool) []Finding {
 	var theirs DoctorFacts
-	res, err := remote.Once(ctx, RemoteTransport(cfg), "doctor", nil)
+	res, err := remote.Once(ctx, RemoteTransport(cfg), otherApps, "doctor", nil)
 	if err != nil || json.Unmarshal(res.Output, &theirs) != nil {
 		theirs.Findings = nil
 		for _, why := range r.Reasons {

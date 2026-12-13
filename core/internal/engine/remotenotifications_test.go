@@ -25,7 +25,7 @@ func keeping(t *testing.T, a *App) (pass func(map[string]config.RemoteCore)) {
 	k.fetchDelay = 20 * time.Millisecond
 	ctx, cancel := context.WithCancel(context.Background())
 	t.Cleanup(func() { cancel(); k.stop() })
-	pass = func(remotes map[string]config.RemoteCore) { k.sync(ctx, remotes) }
+	pass = func(remotes map[string]config.RemoteCore) { k.sync(ctx, remotes, false) }
 	pass(reloaded(t, a).Config.Remotes)
 	return pass
 }

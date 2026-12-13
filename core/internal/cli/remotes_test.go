@@ -47,7 +47,8 @@ func TestRemotes(t *testing.T) {
 		t.Fatalf("unreachable: %v %s", err, out)
 	}
 	useTransport(t, []string{foreignEnv + "=other"})
-	if out, err := cli(t, cfg, "remotes", "add", "homelab", "me@homelab"); err == nil || !strings.Contains(out, "it runs Other 9.0.0") || strings.Contains(out, "\x1b") {
+	mustCLI(t, cfg, "settings", "set", engine.OtherAppsSetting, "false")
+	if out, err := cli(t, cfg, "remotes", "add", "homelab", "me@homelab"); err == nil || !strings.Contains(out, "it runs Other 9.0.0, another app") || strings.Contains(out, "\x1b") {
 		t.Fatalf("another app: %v %q", err, out)
 	}
 	useTransport(t, []string{foreignEnv + "=windows"})

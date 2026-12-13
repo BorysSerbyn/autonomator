@@ -1409,11 +1409,12 @@ dbusmenu has no width: the desktop (GNOME's AppIndicator extension, KDE) sizes t
 - **A width property**: dbusmenu's item properties (label, icon, enabled, visible, toggle, shortcut, children-display) have none, and `fyne.io/systray` sets nothing else
 - **Padding every row, or an empty row of its own**: more to pad, or a blank row in the menu, for the same result
 
-## Decision: a remote must be the same app
-Apps built on the engine differ in their plugins, templates and routine keys, so one's routines mean nothing to another. `hello` names the app by its bundle ID, and a client takes only its own.
+## Decision: a remote can be another app on the same protocol
+An app built on the engine differs only in its names, plugins and templates, and can't add commands, so any one speaking the same serve protocol answers every request the same way. Every action on a remote's row runs on the remote, with its own plugins and data; adding, trusting and installing on a remote are already refused here. At worst, something one app has and the other hasn't gets the remote's own error. The relay already accepts any app by protocol. `remotes.other-apps` (on by default) turns it off, for only this app's bundle ID; the remote's app name is shown when it isn't this one.
 
 ### Rejected
-- **Any app on the same protocol**: rows and actions that look right and fail on what one app has and the other hasn't
+- **Only the same app, by default**: it kept Chrono Auto from showing a host running autono
+- **An environment variable**: the scheduler, started by the login item, never sees my shell's environment
 
 ## Decision: the system's `ssh`, not an SSH library
 My SSH config (host aliases, `ProxyJump`, keys per host), my agent and my known hosts apply as they are, and I can test a destination with `ssh` myself. A library would need each of these done again.

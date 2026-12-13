@@ -58,7 +58,7 @@ func Gap(g *runstatus.Gap) {
 func remoteState(r runstatus.Remote, now time.Time) string {
 	parts := []string{string(r.State)}
 	if r.Version != "" {
-		parts = append(parts, r.Version)
+		parts = append(parts, strings.TrimSpace(r.App+" "+r.Version))
 	}
 	if !r.Since.IsZero() {
 		parts = append(parts, "since "+words.When(r.Since, now))

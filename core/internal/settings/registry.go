@@ -124,6 +124,11 @@ var Registry = []Setting{
 			"running; a run still opens the apps it needs first.",
 	},
 	{
+		Key: "remotes.other-apps", Type: TypeBool, Default: true,
+		Description: "Whether a remote can be another app built on the same engine, when it speaks the same protocol. " +
+			"Off, only this app.",
+	},
+	{
 		Key: "update.auto", Type: TypeBool, Default: true,
 		Description: "Install new releases by themselves, as soon as nothing is running (the scheduler checks " +
 			"every hour). " +

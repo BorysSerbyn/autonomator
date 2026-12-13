@@ -107,6 +107,7 @@ type Remote struct {
 	Name                  string      `json:"name"`
 	Destination           string      `json:"destination,omitempty" desc:"Destination and Command are how it's reached: the ssh destination, and\nits core's command there."`
 	Command               string      `json:"command,omitempty"`
+	App                   string      `json:"app,omitempty" desc:"App is its app's name when it's another app built on the same engine."`
 	Version               string      `json:"version,omitempty" desc:"Version is its core's, as it last said."`
 	State                 RemoteState `json:"state" jsonschema:"enum=connected,enum=unreachable,enum=incompatible,enum=unknown" desc:"State is how its session stands: unknown until the scheduler has tried it."`
 	Since                 time.Time   `json:"since,omitzero" desc:"Since is when it got to State."`
@@ -120,7 +121,7 @@ type Remote struct {
 	Notifications         int         `json:"notifications,omitempty" desc:"Notifications and NotificationsWaiting count all of its notifications, and those waiting, as its last snapshot had them."`
 	NotificationsWaiting  int         `json:"notificationsWaiting,omitempty"`
 	Busy                  bool        `json:"busy,omitempty" desc:"Busy is its own status's, while it's connected and its scheduler runs."`
-	StateText             string      `json:"stateText,omitempty" desc:"StateText says State, its version and since when, in words\n(\"connected · 6.6.0 · since Today at 09:20\")."`
+	StateText             string      `json:"stateText,omitempty" desc:"StateText says State, its version (after App, if any) and since when, in words\n(\"connected · 6.6.0 · since Today at 09:20\")."`
 }
 
 func (r Remote) Down() bool { return r.State != RemoteConnected || !r.SchedulerAlive }

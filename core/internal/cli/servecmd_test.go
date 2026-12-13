@@ -125,10 +125,10 @@ func TestClientOverServe(t *testing.T) {
 	exe := ok(os.Executable())(t)
 	serve := remote.Command{Path: exe, Args: []string{"--config", a.Layout.Config(), "serve"}, Env: []string{cliEnv + "=1"}}
 	ctx := context.Background()
-	if res, err := remote.Once(ctx, serve, "automations list", nil); err != nil || res.ExitCode != 0 || !strings.Contains(string(res.Output), `"standup"`) {
+	if res, err := remote.Once(ctx, serve, false, "automations list", nil); err != nil || res.ExitCode != 0 || !strings.Contains(string(res.Output), `"standup"`) {
 		t.Fatalf("%v %+v", err, res)
 	}
-	c := ok(remote.Dial(ctx, serve))(t)
+	c := ok(remote.Dial(ctx, serve, false))(t)
 	if c.Hello.App != product.Name || c.Hello.ReadOnly {
 		t.Fatalf("%+v", c.Hello)
 	}

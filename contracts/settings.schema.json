@@ -231,6 +231,12 @@
       "x-type": "int",
       "x-unit": "days"
     },
+    "remotes.other-apps": {
+      "default": true,
+      "description": "Whether a remote can be another app built on the same engine, when it speaks the same protocol. Off, only this app.",
+      "type": "boolean",
+      "x-type": "bool"
+    },
     "runs.failure-notifications": {
       "default": true,
       "description": "Notify me when a routine or stream turns red, once until it's well again (clicking one opens what it's about: the run, if it's about one).",
@@ -266,6 +272,7 @@
     "notifications.retention-days",
     "runs.failure-notifications",
     "apps.keep-open",
+    "remotes.other-apps",
     "update.auto",
     "update.source-dir",
     "memories.max-chars"
