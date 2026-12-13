@@ -154,6 +154,10 @@ public struct CLI: Sendable {
         perform(["runs", "show", id, "--open"])
     }
 
+    public func sections() -> Result<[Components.Schemas.Section], Failure> {
+        call(Components.Schemas.PathsOutput.self, ["paths"]).map(\.sections)
+    }
+
     public func runnables(_ section: SidebarSection) -> Result<[HookView], Failure> {
         call([HookView].self, [section.rawValue, "list"])
     }

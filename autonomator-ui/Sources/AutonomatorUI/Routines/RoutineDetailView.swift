@@ -124,12 +124,8 @@ struct RoutineDetailView: View {
             ResolveButton(resolve: model.resolve)
         }
         if let detail = model.detail {
-            let help = ToggleHelp(section: model.section)
             StateToggle(
-                row: detail, pending: model.pending,
-                turnOnHelp: detail.action("turn-on").map(detail.needsReview) == true ? help.review : help.resume,
-                pauseHelp: help.pause, resumeHelp: help.resume, turnOn: model.startTurnOn,
-                setPaused: model.setPaused)
+                row: detail, pending: model.pending, turnOn: model.startTurnOn, setPaused: model.setPaused)
         }
         Menu {
             Button("Export Logs…") { Task { await model.bugReport.exportLogs() } }
@@ -154,30 +150,12 @@ struct RoutineDetailView: View {
 
     private var turnOnSummary: String? {
         guard let detail = model.detail else { return nil }
-        return [detail.description, detail.when].compactMap { $0 }.joined(separator: " · ")
+        return detail.about
     }
 
     private var runHelp: String {
         ["Run it now, in the background. The arrow offers a dry run.", model.detail?.program?.writesText]
             .compactMap { $0 }.joined(separator: " ")
-    }
-}
-
-struct ToggleHelp {
-    let review: String
-    let resume: String
-    let pause: String
-
-    init(section: SidebarSection) {
-        if section == .hooks {
-            review = "Review what it does and what tells it, then turn it on"
-            resume = "Turn it on again: it runs on its events"
-            pause = "Turn it off: it no longer runs on its events"
-        } else {
-            review = "Review what it can reach, then turn it on"
-            resume = "Run it on its schedule again"
-            pause = "Stop running it on its schedule"
-        }
     }
 }
 
@@ -353,7 +331,8 @@ struct RoutineSettingsView: View {
             if let detail = model.detail {
                 SettingsCard {
                     ProgramFile(
-                        description: detail.description, model: detail.agentModel ?? detail.model, path: detail.path,
+                        title: detail.fileTitle, description: detail.description,
+                        model: detail.agentModel ?? detail.model, path: detail.path,
                         folder: detail.folder, source: detail.source ?? "", edit: detail.action("edit"))
                 }
             }
@@ -378,6 +357,7 @@ struct PathText: View {
 }
 
 struct ProgramFile: View {
+    let title: String
     let description: String?
     var model: String?
     let path: String
@@ -386,7 +366,7 @@ struct ProgramFile: View {
     var edit: Action?
 
     var body: some View {
-        CardTitle("File", systemImage: "doc.text")
+        CardTitle(title, systemImage: "doc.text")
         Divider().padding(.leading, SettingsMetrics.rowInset)
         if let description, !description.isEmpty {
             InfoRow(label: "Description") {

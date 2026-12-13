@@ -11,9 +11,6 @@ extension View {
 struct StateToggle: View {
     let row: any Actionable
     @ObservedObject var pending: PendingAction
-    let turnOnHelp: String
-    let pauseHelp: String
-    let resumeHelp: String
     let turnOn: () -> Void
     let setPaused: (Bool) -> Void
 
@@ -23,14 +20,14 @@ struct StateToggle: View {
                 PendingLabel(pending: pending, actions: ["turn-on"], title: action.label, systemImage: "power")
             }
             .buttonStyle(.borderedProminent)
-            .help(turnOnHelp)
+            .help(action.help ?? "")
         } else if let action = row.action("resume") {
             Button {
                 setPaused(false)
             } label: {
                 PendingLabel(pending: pending, actions: ["resume"], title: action.label, systemImage: "play.fill")
             }
-            .help(resumeHelp)
+            .help(action.help ?? "")
         } else {
             Button {
                 setPaused(true)
@@ -39,7 +36,7 @@ struct StateToggle: View {
                     pending: pending, actions: ["pause"], title: row.action("pause")?.label ?? "Pause",
                     systemImage: "pause.fill")
             }
-            .offered(row.can("pause"), on: row, help: pauseHelp)
+            .offered(row.can("pause"), on: row, help: row.action("pause")?.help ?? "")
         }
     }
 }

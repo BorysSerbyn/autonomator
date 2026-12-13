@@ -11,6 +11,7 @@ final class RoutinesModel: ObservableObject {
     @Published var loadError: String?
     @Published var streamsError: String?
     @Published var loaded = false
+    @Published var words: [String: Components.Schemas.Section] = [:]
     @Published private(set) var turnOns: [String: TurnOn<HookView>] = [:]
     var review: (Destination) -> Void = { _ in }
     let cli: CLI
@@ -41,11 +42,15 @@ final class RoutinesModel: ObservableObject {
         Task {
             let section = section
             async let routines = cli.background { $0.runnables(section) }
+            async let sections = cli.background { $0.sections() }
             async let streams = cli.background { cli in
                 section == .hooks ? cli.streams() : .success([])
             }
-            let (r, s) = await (routines, streams)
+            let (r, s, w) = await (routines, streams, sections)
             guard mine == generation else { return }
+            if case .success(let list) = w {
+                words = Dictionary(list.map { ($0.name.rawValue, $0) }, uniquingKeysWith: { first, _ in first })
+            }
             switch r {
             case .success(let list):
                 self.routines = list
@@ -83,15 +88,16 @@ struct RoutinesListView: View {
     let openStream: (String) -> Void
 
     private var hooks: Bool { model.section == .hooks }
+    private var words: Components.Schemas.Section? { model.words[model.section.rawValue] }
+    private var streamWords: Components.Schemas.Section? { model.words["streams"] }
 
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 14) {
                 header
-                if !RunStatus.responding(model.status) {
+                if !RunStatus.responding(model.status), let words {
                     Banner(
-                        title: "Not responding",
-                        message: "The scheduler isn't updating its status, so what's shown may be out of date.",
+                        title: words.staleTitle, message: words.staleText,
                         systemImage: "exclamationmark.triangle.fill", tint: .red)
                 }
                 ForEach(model.turnOns.values.filter { $0.error != nil }, id: \.name) { turnOn in
@@ -101,13 +107,11 @@ struct RoutinesListView: View {
                 }
                 routines
                 if hooks {
-                    Text("Streams").font(.headline).padding(.top, 6)
+                    Text(streamWords?.title ?? "").font(.headline).padding(.top, 6)
                     streams
-                    Text(
-                        "Add a hook or a stream from a terminal: `\(AppInfo.command) guide hooks` says how."
-                    )
-                    .font(.subheadline)
-                    .foregroundStyle(.secondary)
+                }
+                if let footer = words?.footer {
+                    Text(.init(footer)).font(.subheadline).foregroundStyle(.secondary)
                 }
             }
             .padding(20)
@@ -122,13 +126,13 @@ struct RoutinesListView: View {
     @ViewBuilder private var routines: some View {
         if let error = model.loadError {
             Banner(
-                title: hooks ? "Couldn't read the hooks" : "Couldn't read the routines", message: error,
+                title: "Couldn't read the \(words?.title.lowercased() ?? "list")", message: error,
                 systemImage: "xmark.octagon.fill", tint: .red)
         } else {
             let sections = RemoteSection.grouped(model.routines)
             if model.loaded && sections[0].rows.isEmpty {
                 SettingsCard {
-                    Text(hooks ? "No hooks." : "No routines installed.")
+                    Text(words?.empty ?? "")
                         .foregroundStyle(.secondary)
                         .frame(maxWidth: .infinity)
                         .padding(24)
@@ -144,19 +148,21 @@ struct RoutinesListView: View {
         HStack(spacing: 0) {
             RoutineListRow(routine: routine) { open(routine.destination) }
             if let action = routine.action("turn-on"), let turnOn = model.turnOns[routine.name] {
-                TurnOnButton(action: action, turnOn: turnOn)
+                TurnOnButton(action: action, turnOn: turnOn, words: words)
             }
         }
     }
 
     @ViewBuilder private var streams: some View {
         if let error = model.streamsError {
-            Banner(title: "Couldn't read the streams", message: error, systemImage: "xmark.octagon.fill", tint: .red)
+            Banner(
+                title: "Couldn't read the \(streamWords?.title.lowercased() ?? "streams")", message: error,
+                systemImage: "xmark.octagon.fill", tint: .red)
         } else {
             let sections = RemoteSection.grouped(model.streams)
             if model.loaded && sections[0].rows.isEmpty {
                 SettingsCard {
-                    Text("No streams.").foregroundStyle(.secondary).frame(maxWidth: .infinity).padding(24)
+                    Text(streamWords?.empty ?? "").foregroundStyle(.secondary).frame(maxWidth: .infinity).padding(24)
                 }
             } else if !sections[0].rows.isEmpty {
                 RowsCard(rows: sections[0].rows, dividerInset: SettingsMetrics.rowInset, row: streamRow)
@@ -174,9 +180,9 @@ struct RoutinesListView: View {
     private var header: some View {
         HStack(alignment: .center, spacing: 10) {
             VStack(alignment: .leading, spacing: 2) {
-                Text(model.section.title).font(.title2.weight(.semibold))
-                if hooks {
-                    Text("Prompts and programs run when something happens, instead of on a schedule.")
+                Text(words?.title ?? model.section.title).font(.title2.weight(.semibold))
+                if let subtitle = words?.subtitle {
+                    Text(subtitle)
                         .font(.subheadline)
                         .foregroundStyle(.secondary)
                 } else if let summary = model.status?.summary, RunStatus.responding(model.status) {
@@ -232,6 +238,7 @@ struct RoutineListRow: View {
 struct TurnOnButton: View {
     let action: Action
     @ObservedObject var turnOn: TurnOn<HookView>
+    let words: Components.Schemas.Section?
 
     var body: some View {
         Button(turnOn.working ? "Turning On…" : action.label, action: turnOn.start)
@@ -239,6 +246,6 @@ struct TurnOnButton: View {
             .controlSize(.small)
             .disabled(turnOn.working)
             .padding(.trailing, SettingsMetrics.rowInset)
-            .help(action.review == true ? "Review it, then turn it on" : "Turn it on: it has nothing new to trust")
+            .help((action.review == true ? words?.reviewHelp : words?.turnOnHelp) ?? "")
     }
 }

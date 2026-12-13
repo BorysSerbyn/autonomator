@@ -70,7 +70,7 @@ struct SetupGroupSteps {
     var title: String { group.title }
     var progress: String { group.progress }
     var allDone: Bool { steps.allSatisfy(\.done) }
-    var single: Bool { steps.count == 1 }
+    var single: Bool { group.single == true && steps.count == 1 }
 }
 
 struct SetupGroupView: View {

@@ -20,8 +20,8 @@ struct FireSheet: View {
                 .frame(minHeight: 130)
                 .padding(4)
                 .overlay(RoundedRectangle(cornerRadius: 6).strokeBorder(Color.primary.opacity(0.15)))
-            if let writes = model.detail?.program?.writesText {
-                Text(writes).font(.subheadline).foregroundStyle(.secondary)
+            if let note = model.detail?.fireNote {
+                Text(note).font(.subheadline).foregroundStyle(.secondary)
             }
             result
             HStack {
@@ -37,7 +37,7 @@ struct FireSheet: View {
                     Button("Dry Run") { model.fire(dryRun: true) }
                         .offered(
                             model.can("fire-dry-run"), on: model.detail,
-                            help: "Run it on this event with every write intercepted")
+                            help: model.detail?.fireNote ?? "")
                     Button("Fire") { model.fire(dryRun: false) }
                         .keyboardShortcut(.defaultAction)
                         .offered(

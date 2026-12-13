@@ -5,13 +5,10 @@ protocol ReviewShown: Reviewable {
     associatedtype Details: View
     var wontRun: String? { get }
     var reviewWarnings: [String] { get }
-    var reviewAbout: String? { get }
     @MainActor @ViewBuilder var reviewDetails: Details { get }
 }
 
 extension HookView: ReviewShown {
-    var reviewAbout: String? { about }
-
     var reviewWarnings: [String] {
         (warnings ?? []) + [toolsError.map { "Couldn't check which of its tools write: \($0)" }].compactMap { $0 }
     }
@@ -21,7 +18,6 @@ extension HookView: ReviewShown {
 
 extension StreamView: ReviewShown {
     var reviewWarnings: [String] { [] }
-    var reviewAbout: String? { nil }
 
     @MainActor var reviewDetails: some View { StreamReviewRows(stream: self) }
 }
@@ -167,12 +163,6 @@ struct TurnOnSheet<Row: ReviewShown>: View {
             FittingScrollView(maxHeight: 520) {
                 TurnOnReview(summary: summary, turnOn: turnOn)
                     .frame(maxWidth: .infinity, alignment: .leading)
-            }
-            if let about = turnOn.review?.reviewAbout, !about.isEmpty {
-                Text(about)
-                    .font(.subheadline)
-                    .foregroundStyle(.secondary)
-                    .fixedSize(horizontal: false, vertical: true)
             }
             if let error = turnOn.error { RowError(message: error) }
             if let wontRun = turnOn.review?.wontRun, !wontRun.isEmpty {

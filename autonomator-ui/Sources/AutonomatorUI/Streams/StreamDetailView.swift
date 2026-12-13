@@ -132,7 +132,8 @@ struct StreamDetailView: View {
                     SettingsCard { access(detail) }
                     SettingsCard {
                         ProgramFile(
-                            description: detail.description, path: detail.path ?? "", source: detail.source ?? "",
+                            title: detail.fileTitle, description: detail.description, path: detail.path ?? "",
+                            source: detail.source ?? "",
                             edit: detail.action("edit"))
                     }
                 }
@@ -172,11 +173,7 @@ struct StreamDetailView: View {
             Group {
                 if let detail = model.detail {
                     StateToggle(
-                        row: detail, pending: model.pending,
-                        turnOnHelp:
-                            "Trust it: turning on a hook that listens to it trusts it too; this trusts it alone",
-                        pauseHelp: "Stop it: the hooks listening hear nothing until it's resumed",
-                        resumeHelp: "Run it again", turnOn: model.turnOn.start, setPaused: model.setPaused
+                        row: detail, pending: model.pending, turnOn: model.turnOn.start, setPaused: model.setPaused
                     )
                 }
                 Menu {
