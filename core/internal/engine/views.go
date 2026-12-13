@@ -30,13 +30,6 @@ func (as Actions) Has(name string) bool {
 	return slices.ContainsFunc(as, func(a Action) bool { return a.Name == name })
 }
 
-var actionLabels = map[string]string{
-	"run": "Run Now", "dry-run": "Dry Run", "stop": "Stop", "review": "Review", "turn-on": "Turn On", "pause": "Pause",
-	"resume": "Resume", "logs": "Logs", "report": "Report a Problem", "fire": "Run with an Event…", "fire-dry-run": "Dry Run with an Event…",
-	"sign-in": "Sign In", "catch-up": "Catch Up", "dismiss": "Dismiss", "edit": "Edit…", "delete": "Delete…", "memories": "Memories",
-	"allow": "Allow…", "open": "Open", "trust": "Review and Trust…", "install": "Install", "connect": "Connect",
-}
-
 func (as *Actions) add(name string, command ...string) *Action {
 	*as = append(*as, Action{Name: name, Label: actionLabels[name], Command: command})
 	return &(*as)[len(*as)-1]
@@ -47,7 +40,7 @@ func (as *Actions) toggle(group, name string, turnOn, enabled, trusted bool, tur
 	if turnOn {
 		t := as.add("turn-on", append([]string{group, "trust", name, "--yes"}, turnOnFlags...)...)
 		if !trusted {
-			t.Label, t.Review = "Trust and Turn On…", true
+			t.Label, t.Review = reviewedTurnOnLabel, true
 		}
 	}
 	switch {
@@ -63,16 +56,17 @@ func (as *Actions) deletes(group, name, what string) {
 }
 
 type DependencyRow struct {
-	Name       string          `json:"name"`
-	Called     string          `json:"called" desc:"Called is what it is, in a word (app, permission, sign-in, stream,\nplugin), for saying it: its view is the one field of the row set."`
-	Off        bool            `json:"off,omitempty" desc:"Off is true for an app held closed while it runs, rather than needed\nrunning."`
-	By         []string        `json:"by" desc:"By is what declares it, each named as a sentence would name it (\"its\nplugin imcp\", \"its stream mail-watch\", or \"it\" for its own)."`
-	TrustedToo bool            `json:"trustedToo,omitempty" desc:"TrustedToo is true while it isn't trusted and trusting what depends on it\ntrusts it too (a trust review then shows an app's scripts by checksum)."`
-	App        *AppView        `json:"app,omitempty"`
-	Permission *PermissionView `json:"permission,omitempty"`
-	SignIn     *SignInView     `json:"signIn,omitempty"`
-	Stream     *StreamView     `json:"stream,omitempty" desc:"Stream, and Plugin, leave out their own dependencies: they're rows of\nthe same list, by them."`
-	Plugin     *PluginView     `json:"plugin,omitempty"`
+	Name           string          `json:"name"`
+	Called         string          `json:"called" desc:"Called is what it is, in a word (app, permission, sign-in, stream,\nplugin), for saying it: its view is the one field of the row set."`
+	Off            bool            `json:"off,omitempty" desc:"Off is true for an app held closed while it runs, rather than needed\nrunning."`
+	By             []string        `json:"by" desc:"By is what declares it, each named as a sentence would name it (\"its\nplugin imcp\", \"its stream mail-watch\", or \"it\" for its own)."`
+	TrustedToo     bool            `json:"trustedToo,omitempty" desc:"TrustedToo is true while it isn't trusted and trusting what depends on it\ntrusts it too (a trust review then shows an app's scripts by checksum)."`
+	TrustedTooText string          `json:"trustedTooText,omitempty" desc:"TrustedTooText says, while TrustedToo, what trusting it with what\ndepends on it means (\"Its stream, cal, is trusted with it: …\")."`
+	App            *AppView        `json:"app,omitempty"`
+	Permission     *PermissionView `json:"permission,omitempty"`
+	SignIn         *SignInView     `json:"signIn,omitempty"`
+	Stream         *StreamView     `json:"stream,omitempty" desc:"Stream, and Plugin, leave out their own dependencies: they're rows of\nthe same list, by them."`
+	Plugin         *PluginView     `json:"plugin,omitempty"`
 }
 
 func wontRun(rows []DependencyRow) string {

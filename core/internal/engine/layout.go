@@ -19,10 +19,6 @@ func (l Layout) in(elem ...string) string {
 	return filepath.Join(append([]string{l.Data()}, elem...)...)
 }
 
-func (l Layout) Routines() string { return l.in("routines") }
-
-func (l Layout) Hooks() string { return l.in("hooks") }
-
 func (l Layout) Streams() string { return streams.Dir(l.Data()) }
 
 func (l Layout) StreamData(stream string) string { return l.in("stream-data", stream) }

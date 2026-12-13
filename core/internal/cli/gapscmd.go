@@ -25,9 +25,9 @@ func (v *Dismissed) qualify(o origin) {
 	o.gaps(v.Dismissed)
 }
 
-func newDismissCmd() *cobra.Command {
+func newDismissCmd(g group) *cobra.Command {
 	var all bool
-	cmd := &cobra.Command{
+	cmd := g.adapt(&cobra.Command{
 		Use:   "dismiss <routine> [<occurrence>]",
 		Short: "Count a gap of a routine whose runs stand alone as done, as a success would, without running it (one, by its occurrence, or --all)",
 		Long: "A gap is an occurrence (a time it was due, or its event, on events) within its catch-up window that no run succeeded at, whatever the reason. Dismissing it " +
@@ -38,7 +38,7 @@ func newDismissCmd() *cobra.Command {
 				if len(args) == 2 == all {
 					return Dismissed{}, fmt.Errorf("give one gap's occurrence or --all")
 				}
-				x, err := a.Runnable(args[0])
+				x, err := g.find(a, args[0])
 				if err != nil {
 					return Dismissed{}, err
 				}
@@ -63,7 +63,7 @@ func newDismissCmd() *cobra.Command {
 			}
 			return emit(cmd, out, text)
 		}),
-	}
+	})
 	cmd.Flags().BoolVar(&all, "all", false, "dismiss every gap")
 	jsonFlag(cmd.Flags(), Dismissed{})
 	return served(forwarded(cmd), false)
@@ -84,8 +84,8 @@ func (v *CatchUpOutput) qualify(o origin) {
 	v.Log = ""
 }
 
-func newCatchUpCmd() *cobra.Command {
-	return served(catchUpCmd(false, &cobra.Command{
+func newCatchUpCmd(g group) *cobra.Command {
+	return served(catchUpCmd(g, false, g.adapt(&cobra.Command{
 		Use:   "catch-up <routine>",
 		Short: "Run the oldest 20 gaps of a routine whose runs stand alone, in the background, one at a time",
 		Long: "Runs each gap as it would have run at its occurrence (as of its time, or with the event it " +
@@ -95,11 +95,11 @@ func newCatchUpCmd() *cobra.Command {
 			"(catchingUp), `stop` ends it (the gaps not yet run stay gaps), and one notification says how it went. " +
 			"With more than 20 gaps, catching up again takes the next ones. It's refused while it isn't trusted " +
 			"or ready, and while a catch-up of it runs; over the usage limit it warns and runs anyway.",
-	}), false)
+	})), false)
 }
 
 func newBackfillCmd() *cobra.Command {
-	return served(catchUpCmd(true, &cobra.Command{
+	return served(catchUpCmd(routineGroup, true, &cobra.Command{
 		Use:   "backfill <routine>",
 		Short: "Make occurrences of a routine whose runs stand alone at past times (before it existed, or outside its schedule) and catch them up",
 		Long: "Makes occurrences: its schedule's from --from to --to (one day without --to), and each --at " +
@@ -112,7 +112,7 @@ func newBackfillCmd() *cobra.Command {
 	}), false)
 }
 
-func catchUpCmd(backfill bool, cmd *cobra.Command) *cobra.Command {
+func catchUpCmd(g group, backfill bool, cmd *cobra.Command) *cobra.Command {
 	verb := strings.Fields(cmd.Use)[0]
 	var dryRun, here bool
 	var from, to string
@@ -121,7 +121,7 @@ func catchUpCmd(backfill bool, cmd *cobra.Command) *cobra.Command {
 	cmd.Args = cobra.ExactArgs(1)
 	cmd.RunE = withApp(func(cmd *cobra.Command, a *engine.App, args []string) error {
 		if here {
-			x, err := a.Runnable(args[0])
+			x, err := g.find(a, args[0])
 			if err != nil {
 				return err
 			}
@@ -133,7 +133,7 @@ func catchUpCmd(backfill bool, cmd *cobra.Command) *cobra.Command {
 			return nil
 		}
 		out, err := remoteOr(cmd, a, args, func() (CatchUpOutput, error) {
-			x, err := a.Runnable(args[0])
+			x, err := g.find(a, args[0])
 			if err != nil {
 				return CatchUpOutput{}, err
 			}
@@ -165,7 +165,7 @@ func catchUpCmd(backfill bool, cmd *cobra.Command) *cobra.Command {
 				return out, err
 			}
 			out.Warning, out.Log = a.UsageWarning(cmd.Context(), x, now), a.Layout.StartLog()
-			return out, startDetached(a, []string{engine.Routines.Name(), "catch-up", x.Name(), "--here"})
+			return out, startDetached(a, []string{g.name(), "catch-up", x.Name(), "--here"})
 		})
 		if err != nil {
 			return err

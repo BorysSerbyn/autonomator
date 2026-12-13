@@ -91,9 +91,8 @@ func (p place) deleted(_ Layout, name, _ string) string {
 }
 
 var (
-	Routines, Hooks *hookStore
-	Streams, Apps   Store
-	stores          []Store
+	Streams, Apps Store
+	stores        []Store
 )
 
 func folderLoad[T any](set *programs.Set[T], err error, of func(T) Installation) ([]Installation, []Broken, error) {

@@ -106,7 +106,7 @@ func newSettingsCmd() *cobra.Command {
 			return tw.Flush()
 		},
 	}
-	list.Flags().StringVar(&scope, "scope", "all", "all, app (app-wide settings), routines (each routine's) or streams (each stream's)")
+	list.Flags().StringVar(&scope, "scope", "all", "all, app (app-wide settings), routines (each routine's), hooks (each hook's) or streams (each stream's)")
 	list.Flags().StringVar(&routine, "routine", "", "only this routine's settings")
 	get := &cobra.Command{
 		Use:         "get <key>",

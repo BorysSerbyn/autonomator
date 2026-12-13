@@ -38,6 +38,7 @@ func newTemplatesOutdatedCmd() *cobra.Command {
 			if err != nil {
 				return err
 			}
+			warnTemplates(cmd)
 			if wantsJSON(cmd) {
 				return writeJSON(cmd.OutOrStdout(), ups)
 			}

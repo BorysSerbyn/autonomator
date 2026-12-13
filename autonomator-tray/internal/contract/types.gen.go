@@ -99,16 +99,17 @@ type Confirm struct {
 }
 
 type DependencyRow struct {
-	Name       string          `json:"name"`
-	Called     string          `json:"called"`
-	Off        bool            `json:"off,omitempty"`
-	By         []string        `json:"by"`
-	TrustedToo bool            `json:"trustedToo,omitempty"`
-	App        *AppView        `json:"app,omitempty"`
-	Permission *PermissionView `json:"permission,omitempty"`
-	SignIn     *SignInView     `json:"signIn,omitempty"`
-	Stream     *StreamView     `json:"stream,omitempty"`
-	Plugin     *PluginView     `json:"plugin,omitempty"`
+	Name           string          `json:"name"`
+	Called         string          `json:"called"`
+	Off            bool            `json:"off,omitempty"`
+	By             []string        `json:"by"`
+	TrustedToo     bool            `json:"trustedToo,omitempty"`
+	TrustedTooText string          `json:"trustedTooText,omitempty"`
+	App            *AppView        `json:"app,omitempty"`
+	Permission     *PermissionView `json:"permission,omitempty"`
+	SignIn         *SignInView     `json:"signIn,omitempty"`
+	Stream         *StreamView     `json:"stream,omitempty"`
+	Plugin         *PluginView     `json:"plugin,omitempty"`
 }
 
 type DependentRow struct {
@@ -188,6 +189,10 @@ type HookView struct {
 	Description   string          `json:"description,omitempty"`
 	Source        string          `json:"source,omitempty"`
 	On            *On             `json:"on,omitempty"`
+	ProblemsTitle string          `json:"problemsTitle"`
+	ListText      string          `json:"listText"`
+	BatchText     string          `json:"batchText,omitempty"`
+	About         string          `json:"about"`
 	When          string          `json:"when"`
 	EachRunText   string          `json:"eachRunText,omitempty"`
 	RateText      string          `json:"rateText,omitempty"`

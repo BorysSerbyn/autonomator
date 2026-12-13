@@ -72,7 +72,7 @@ func (s *streamStore) data(l Layout, name string) string { return l.StreamData(n
 
 func (s *streamStore) installed(id, name, path string) string {
 	return fmt.Sprintf("Installed %s as the stream %q (%s), not trusted: it runs once trusted, while a routine that's on listens to it.\n"+
-		"Trusting a routine that listens to it trusts it too ("+product.Command+" routines trust <routine> --resume)", id, name, path)
+		"Trusting a hook that listens to it trusts it too ("+product.Command+" hooks trust <hook> --resume)", id, name, path)
 }
 
 func (s *streamStore) Read(t *templates.Template, path, text string) error {
@@ -158,6 +158,7 @@ func (s Stream) view(a *App, users dependents) StreamView {
 	nodes := x.Dependencies(a).walk(a)
 	untrusted := untrustedIn(a, nodes)
 	v.Dependencies, v.Hint = a.dependencyRows(nodes, untrusted), StreamHint(found)
+	wordRows(v.Dependencies, s.name)
 	v.Held = heldIn(v.Dependencies)
 	if found.Mode == streams.ModePoll {
 		v.Interval, v.Timeout = settings.DurationText(found.Interval), settings.DurationText(found.Timeout)
@@ -190,7 +191,7 @@ func (s Stream) view(a *App, users dependents) StreamView {
 		v.Actions.add("sign-in", "auth", "login", s.name)
 	}
 	v.Actions.add("edit", Streams.Name(), "update", s.name)
-	v.Actions.deletes(Streams.Name(), s.name, "Its copy, settings, trust, secrets and state are deleted; the routines listening to it stay.")
+	v.Actions.deletes(Streams.Name(), s.name, "Its copy, settings, trust, secrets and state are deleted; the hooks listening to it stay.")
 	return v
 }
 

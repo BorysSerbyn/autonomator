@@ -22,7 +22,17 @@ import (
 func folderForms() []templates.Form { return []templates.Form{Routines, Streams, Apps} }
 
 func listTemplates(dir string) ([]templates.Template, error) {
-	return templates.List(dir, Routines, folderForms()...)
+	list, _, err := templates.List(dir, Routines, folderForms()...)
+	return list, err
+}
+
+func TemplateProblems() []error {
+	dir, err := product.Templates()
+	if err != nil {
+		return nil
+	}
+	_, skipped, _ := templates.List(dir, Routines, folderForms()...)
+	return skipped
 }
 
 func CheckTemplates(dir string) error { return templates.Check(dir, folderForms()) }

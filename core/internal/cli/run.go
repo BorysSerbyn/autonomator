@@ -15,68 +15,131 @@ import (
 
 	"github.com/BorysSerbyn/autonomator/core/internal/engine"
 	"github.com/BorysSerbyn/autonomator/core/internal/llm"
-	"github.com/BorysSerbyn/autonomator/core/internal/occurrence"
 	"github.com/BorysSerbyn/autonomator/core/internal/product"
 	"github.com/BorysSerbyn/autonomator/core/internal/programs"
 	"github.com/BorysSerbyn/autonomator/core/internal/streams"
 )
 
 func newRunCmd() *cobra.Command {
-	var dryRun, detach bool
-	var event, eventJSON string
+	var dryRun bool
 	cmd := &cobra.Command{
 		Use: "run <routine>",
 		Annotations: map[string]string{
 			annReadOnlyWith: "dry-run",
 			annNotReadOnly:  "running a routine, even a dry run, uses the model or runs its program, and takes a turn in the run queue",
 		},
-		Short: "Run a routine now, whatever its schedule and enabled flag; one on events with a sample event",
-		Long: "Runs a routine now; `routines backfill` runs one on a schedule as of past days. One on events runs for an " +
-			"event, and only with one: --event gives it a sample, as a line its stream would print (id, type, and optionally " +
-			"at and data), whatever its staleness and rate; its run is recorded with origin manual and the event. " +
-			"--detach runs it in the background and returns once it has started (follow it in run status and the run " +
-			"history; `stop` stops it). " +
-			"A program runs its executable; on a dry run, one that writes is passed --dry-run and one that doesn't runs " +
-			"as it is. It's told what the run is for in $PA_TRIGGER and $PA_FOR (and gets the event on stdin), and runs " +
-			"only while trusted, dry runs included. A prompt's dry run intercepts its writes and needs no trust.",
-		Example: "  " + product.Command + " run standup --dry-run   # everything except posting\n" +
-			"  " + product.Command + " run standup --detach\n" +
-			"  " + product.Command + " run open-meet --event sample.json --dry-run\n" +
+		Short: "Run a routine now (either kind), whatever its schedule and enabled flag",
+		Long: "Runs a routine now; `routines backfill` runs one as of past days. A program runs its executable; on a dry " +
+			"run, one that writes is passed --dry-run and one that doesn't runs as it is. It's told what the run is for in " +
+			"$PA_TRIGGER and $PA_FOR, and runs only while trusted, dry runs included. An LLM routine's dry run intercepts " +
+			"its writes and needs no trust. A hook runs for an event: `hooks fire` gives it one.",
+		Example: "  " + product.Command + " run standup --dry-run   # everything except posting",
+		Args:    cobra.ExactArgs(1),
+		RunE: withApp(func(cmd *cobra.Command, a *engine.App, args []string) error {
+			var out RunOutput
+			if _, ok, err := remoteAnswer(cmd, a, args, commandKey(cmd), nil, &out); ok {
+				if err != nil {
+					return err
+				}
+				return showRun(cmd, out)
+			}
+			x, err := routineGroup.find(a, args[0])
+			if err != nil {
+				return err
+			}
+			occ, err := a.RunNow(x, nil, time.Now())
+			if err != nil {
+				return err
+			}
+			res, err := a.Run(cmd.Context(), x, engine.RunOptions{DryRun: dryRun, Occurrence: occ, Log: cmd.ErrOrStderr()})
+			if err != nil {
+				return err
+			}
+			return showRun(cmd, RunOutput{Result: res.Agent, Program: res.Program})
+		}),
+	}
+	cmd.Flags().BoolVar(&dryRun, "dry-run", false, "intercept every side-effecting tool call (nothing is posted or written); a program that writes gets --dry-run")
+	jsonFlag(cmd.Flags(), RunOutput{})
+	return served(forwarded(cmd), false)
+}
+
+func newStartCmd() *cobra.Command {
+	var dryRun bool
+	cmd := &cobra.Command{
+		Use:   "start <routine>",
+		Short: "Start a routine's run (either kind) in the background and return at once (frontends: run now)",
+		Long: "Runs the routine as `run` does, detached, so it keeps going whatever started it. Follow it in run " +
+			"status (running, queued) and the run history; `stop` stops it.",
+		Annotations: map[string]string{annNotReadOnly: "it runs a routine"},
+		Args:        cobra.ExactArgs(1),
+		RunE: withApp(func(cmd *cobra.Command, a *engine.App, args []string) error {
+			out, err := remoteOr(cmd, a, args, func() (StartOutput, error) {
+				x, err := routineGroup.find(a, args[0])
+				if err != nil {
+					return StartOutput{}, err
+				}
+				if err := a.CheckRun(x, dryRun); err != nil {
+					return StartOutput{}, err
+				}
+				return StartOutput{Routine: x.Name(), DryRun: dryRun, Log: a.Layout.StartLog()}, startDetached(a, withDryRun([]string{"run", x.Name()}, dryRun))
+			})
+			if err != nil {
+				return err
+			}
+			if wantsJSON(cmd) {
+				return writeJSON(cmd.OutOrStdout(), out)
+			}
+			fmt.Fprintln(cmd.OutOrStdout(), startedText(out))
+			return nil
+		}),
+	}
+	cmd.Flags().BoolVar(&dryRun, "dry-run", false, "intercept every side-effecting tool call (nothing is posted or written); a program that writes gets --dry-run")
+	jsonFlag(cmd.Flags(), StartOutput{})
+	return served(forwarded(cmd), false)
+}
+
+func newHooksFireCmd() *cobra.Command {
+	var event, eventJSON string
+	var dryRun, detach bool
+	cmd := &cobra.Command{
+		Use: "fire <hook>",
+		Annotations: map[string]string{
+			annReadOnlyWith: "dry-run",
+			annNotReadOnly:  "firing a hook runs it, even a dry run (an LLM hook uses the model)",
+		},
+		Short: "Run a hook now for a sample event (a file or stdin), as its stream would: the way to try one out",
+		Long: "A hook has no run now: it runs for an event. fire gives it one, as a line its stream would print (id, type, " +
+			"and optionally at and data), whatever its staleness and rate, and runs it as `run` runs a routine: --dry-run " +
+			"intercepts an LLM hook's writes, and passes --dry-run to a program hook that writes. A real run needs trust; a " +
+			"program hook needs it for a dry run too. Its run is recorded with origin manual and the event.",
+		Example: "  " + product.Command + " hooks fire open-meet --event sample.json --dry-run\n" +
 			"  echo '{\"id\":\"1\",\"type\":\"meeting.started\",\"data\":{\"link\":\"https://meet.google.com/abc\"}}' | " +
-			product.Command + " run open-meet --event -",
+			product.Command + " hooks fire open-meet --event -",
 		Args: cobra.ExactArgs(1),
 		RunE: withApp(func(cmd *cobra.Command, a *engine.App, args []string) error {
 			raw, err := eventSource(cmd, event, eventJSON)
 			if err != nil {
 				return err
 			}
+			if raw == nil {
+				return errors.New("give the sample event: --event <file> (- for stdin)")
+			}
+			ev, err := streams.ParseEvent(raw, time.Now())
+			if err != nil {
+				return err
+			}
 			var out RunOutput
-			extra := map[string]any{}
-			if raw != nil {
-				extra[toolName("event-json")] = string(raw)
-			}
-			if !dryRun {
-				extra["detach"] = true
-			}
-			if _, ok, err := remoteAnswer(cmd, a, args, commandKey(cmd), extra, &out); ok {
+			if _, ok, err := remoteAnswer(cmd, a, args, commandKey(cmd), map[string]any{toolName("event-json"): string(raw)}, &out); ok {
 				if err != nil {
 					return err
 				}
 				return showRun(cmd, out)
 			}
-			x, err := a.Runnable(args[0])
+			x, err := hookGroup.find(a, args[0])
 			if err != nil {
 				return err
 			}
-			var ev *occurrence.Observed
-			if raw != nil {
-				parsed, err := streams.ParseEvent(raw, time.Now())
-				if err != nil {
-					return err
-				}
-				ev = &parsed
-			}
-			occ, err := a.RunNow(x, ev, time.Now())
+			occ, err := a.RunNow(x, &ev, time.Now())
 			if err != nil {
 				return err
 			}
@@ -84,12 +147,8 @@ func newRunCmd() *cobra.Command {
 				if err := a.CheckRun(x, dryRun); err != nil {
 					return err
 				}
-				argv := []string{"run", x.Name()}
-				if raw != nil {
-					argv = append(argv, "--event-json="+string(raw))
-				}
 				out.Started = &StartOutput{Routine: x.Name(), DryRun: dryRun, Log: a.Layout.StartLog()}
-				if err := startDetached(a, withDryRun(argv, dryRun)); err != nil {
+				if err := startDetached(a, withDryRun([]string{"hooks", "fire", x.Name(), "--event-json=" + string(raw)}, dryRun)); err != nil {
 					return err
 				}
 				return showRun(cmd, out)
@@ -101,28 +160,15 @@ func newRunCmd() *cobra.Command {
 			return showRun(cmd, RunOutput{Result: res.Agent, Program: res.Program})
 		}),
 	}
-	cmd.Flags().BoolVar(&dryRun, "dry-run", false, "intercept every side-effecting tool call (nothing is posted or written); a program that writes gets --dry-run")
+	cmd.Flags().StringVar(&event, "event", "", "the sample event's file: a JSON object as its stream prints it (- for stdin)")
+	cmd.Flags().StringVar(&eventJSON, "event-json", "", "the sample event itself, as JSON")
+	cmd.Flags().BoolVar(&dryRun, "dry-run", false, "intercept an LLM hook's side-effecting tool calls; a program hook that writes gets --dry-run")
 	cmd.Flags().BoolVar(&detach, "detach", false, "run it in the background and return once it has started")
-	cmd.Flags().StringVar(&event, "event", "", "the sample event's file (one on events): a JSON object as its stream prints it (- for stdin)")
-	cmd.Flags().StringVar(&eventJSON, "event-json", "", "the sample event itself, as JSON (one on events)")
 	hideFromMCP(cmd, "event")
+	hideFromMCP(cmd, "detach")
 	_ = cmd.Flags().SetAnnotation("event-json", annViaStdin, []string{"event"})
 	jsonFlag(cmd.Flags(), RunOutput{})
 	return served(forwarded(cmd), false)
-}
-
-func eventSource(cmd *cobra.Command, event, eventJSON string) ([]byte, error) {
-	switch {
-	case event != "" && eventJSON != "":
-		return nil, errors.New("give the sample event once: --event <file> or --event-json <json>")
-	case eventJSON != "":
-		return []byte(eventJSON), nil
-	case event == "-":
-		return io.ReadAll(cmd.InOrStdin())
-	case event != "":
-		return os.ReadFile(event)
-	}
-	return nil, nil
 }
 
 type StartOutput struct {
@@ -227,3 +273,17 @@ func printResult(cmd *cobra.Command, o RunOutput) {
 }
 
 func (RunOutput) JSONSchemaExtend(s *jsonschema.Schema) { s.Required = nil }
+
+func eventSource(cmd *cobra.Command, event, eventJSON string) ([]byte, error) {
+	switch {
+	case event != "" && eventJSON != "":
+		return nil, errors.New("give the sample event once: --event <file> or --event-json <json>")
+	case eventJSON != "":
+		return []byte(eventJSON), nil
+	case event == "-":
+		return io.ReadAll(cmd.InOrStdin())
+	case event != "":
+		return os.ReadFile(event)
+	}
+	return nil, nil
+}

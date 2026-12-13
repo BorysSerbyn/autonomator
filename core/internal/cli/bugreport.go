@@ -19,10 +19,10 @@ func logFlags(cmd *cobra.Command, o *engine.LogOptions) {
 	cmd.Flags().StringVar(&o.Since, "since", "", "only runs started after this: a duration back (7d, 12h) or a date (2026-11-17)")
 }
 
-func newLogsCmd() *cobra.Command {
+func newLogsCmd(g group) *cobra.Command {
 	var o engine.LogOptions
 	var out string
-	cmd := &cobra.Command{
+	cmd := g.adapt(&cobra.Command{
 		Use:         "logs <routine>",
 		Annotations: readOnly(),
 		Short:       "Export a routine's recent logs as a zip: its runs, its file and the app's log lines about them, with secrets redacted",
@@ -50,7 +50,7 @@ func newLogsCmd() *cobra.Command {
 			}
 			return nil
 		}),
-	}
+	})
 	logFlags(cmd, &o)
 	cmd.Flags().StringVar(&out, "out", "", "write the zip here (default: the app's reports folder, kept a week)")
 	hideFromMCP(cmd, "out")
@@ -70,11 +70,11 @@ func remoteLogs(cmd *cobra.Command, a *engine.App, args []string, out string) (*
 	return &logs, os.WriteFile(logs.Path, res.File, 0o600)
 }
 
-func newReportCmd() *cobra.Command {
+func newReportCmd(g group) *cobra.Command {
 	var o engine.LogOptions
 	var title, description string
 	var includeLogs, dryRun bool
-	cmd := &cobra.Command{
+	cmd := g.adapt(&cobra.Command{
 		Use:   "report <routine>",
 		Short: "Report a bug in a routine: opens a new issue on the app's GitHub repository, filled in, to file from your own account",
 		Long: "Fills in a new issue (the title, what happened, the app's version and OS, its latest runs) and " +
@@ -119,7 +119,7 @@ func newReportCmd() *cobra.Command {
 			}
 			return nil
 		}),
-	}
+	})
 	logFlags(cmd, &o)
 	cmd.Flags().StringVar(&title, "title", "", "the issue's title (default: \"<name>: \", to finish on the page)")
 	cmd.Flags().StringVar(&description, "description", "", "what happened, and what you expected")

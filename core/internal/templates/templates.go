@@ -83,26 +83,27 @@ func (t Template) Supports(backend string) bool {
 	return !t.Model || backend != llm.NoBackend && (len(t.Backends) == 0 || slices.Contains(t.Backends, backend))
 }
 
-func List(dir string, routine Form, forms ...Form) ([]Template, error) {
+func List(dir string, routine Form, forms ...Form) (list []Template, skipped []error, err error) {
 	folders, tfolders, err := scan(dir)
 	if err != nil {
-		return nil, err
+		return nil, nil, err
 	}
 	var out []Template
 	for _, folder := range tfolders {
 		t, err := loadFolder(dir, folder, forms)
 		if err != nil {
-			return nil, fmt.Errorf("template %s: %w", folder, err)
+			skipped = append(skipped, fmt.Errorf("template %s: %w", folder, err))
+			continue
 		}
 		out = append(out, t)
 	}
 	for _, folder := range folders {
 		set, err := prompts.Load(folder)
 		if err != nil {
-			return nil, err
+			return nil, nil, err
 		}
-		if err := checked(set); err != nil {
-			return nil, fmt.Errorf("template %w", err)
+		for _, e := range set.Errors {
+			skipped = append(skipped, fmt.Errorf("template %w", e))
 		}
 		rel, _ := filepath.Rel(dir, folder)
 		var tags []string
@@ -110,6 +111,10 @@ func List(dir string, routine Form, forms ...Form) ([]Template, error) {
 			tags = strings.Split(filepath.ToSlash(rel), "/")
 		}
 		for _, r := range set.Prompts {
+			if _, err := hooks.Parse(r.Name, r.Path, r.Source); err != nil {
+				skipped = append(skipped, fmt.Errorf("template %s: %w", r.Path, err))
+				continue
+			}
 			out = append(out, Template{
 				ID: strings.Join(append(slices.Clone(tags), r.Name), "/"), Name: r.Name, Kind: routine.Noun(), Form: routine, Model: true, Tags: tags, Project: projectOf(tags),
 				Description: r.Description, Platforms: r.Platforms, Backends: r.Backends, Params: r.Params, Path: r.Path, Prompt: r,
@@ -124,7 +129,7 @@ func List(dir string, routine Form, forms ...Form) ([]Template, error) {
 			out[i].With = append(out[i].With, w.ID)
 		}
 	}
-	return out, nil
+	return out, skipped, nil
 }
 
 func scan(dir string) (routineFolders, templateFolders []string, err error) {
@@ -226,7 +231,7 @@ func checkOne(set *prompts.Set, r prompts.Prompt, now time.Time) error {
 }
 
 func Find(dir, id string, routine Form, forms ...Form) (Template, error) {
-	all, err := List(dir, routine, forms...)
+	all, _, err := List(dir, routine, forms...)
 	if err != nil {
 		return Template{}, err
 	}

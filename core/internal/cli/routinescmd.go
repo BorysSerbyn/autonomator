@@ -1,7 +1,9 @@
 package cli
 
 import (
+	"cmp"
 	"fmt"
+	"slices"
 
 	"github.com/spf13/cobra"
 
@@ -12,22 +14,52 @@ import (
 func newRoutinesCmd() *cobra.Command {
 	cmd := &cobra.Command{
 		Use:   "routines",
-		Short: "Routines: each an LLM prompt or a program, run on a schedule, by hand, or on a stream's events",
-		Long: "Everything that runs, by name, each a folder in the routines folder: a prompt (routine.prompt) or a " +
-			"program (routine.yaml beside its executable), set off by its schedule, by hand, or when a stream prints an " +
-			"event (`" + product.Command + " streams`). The same commands list, show, trust, pause, resume and delete any; " +
-			"`" + product.Command + " run` runs one now (one on events with a sample event). How to write one: `" +
+		Short: "Routines installed on this device: each an LLM prompt (a .prompt file) or a program (an executable), run on a schedule or by hand",
+		Long: "A routine runs on its schedule, or when started: its action is a prompt (an LLM routine) or a program. " +
+			"Ones that act on a stream's events are hooks (`" + product.Command + " hooks`). How to write one: `" +
 			product.Command + " guide routines`.",
 	}
+	g := routineGroup
+	cmd.AddCommand(newRunnablesListCmd(g), newRoutinesShowCmd(g), newRoutinesCreateCmd(g), newRoutinesAddCmd(g), newRoutinesUpdateCmd(g),
+		newRoutinesDeleteCmd(g), newRoutinesCheckCmd(), newTrustCmd(g), newPauseCmd(g, false), newPauseCmd(g, true), newLogsCmd(g),
+		newReportCmd(g), newCatchUpCmd(g), newBackfillCmd(), newDismissCmd(g))
+	return cmd
+}
+
+func newHooksCmd() *cobra.Command {
+	cmd := &cobra.Command{
+		Use:   "hooks",
+		Short: "Hooks: prompts or programs run when a stream prints an event, instead of on a schedule",
+		Long: "A hook acts on a stream's events (`" + product.Command + " streams`): its action is a prompt (an LLM hook) or a " +
+			"program. Hooks aren't routines: they have no schedule and never show among them. How to write one: `" +
+			product.Command + " guide hooks`.",
+	}
+	g := hookGroup
+	cmd.AddCommand(newRunnablesListCmd(g), newRoutinesShowCmd(g), newRoutinesCreateCmd(g), newRoutinesAddCmd(g), newRoutinesUpdateCmd(g),
+		newRoutinesDeleteCmd(g), newTrustCmd(g), newPauseCmd(g, false), newPauseCmd(g, true), newHooksFireCmd(), newLogsCmd(g),
+		newReportCmd(g), newCatchUpCmd(g), newDismissCmd(g))
+	return cmd
+}
+
+func newRunnablesListCmd(g group) *cobra.Command {
 	var scope listScope
+	var kind string
+	short := "List routines of both kinds with their schedule and enabled state (--kind llm or program: only that kind)"
+	if g.hook() {
+		short = "List hooks: what each acts on, whether it's on, and its last run"
+	}
 	list := &cobra.Command{
 		Use:         "list",
 		Annotations: readOnly(),
-		Short:       "List routines with what sets them off and their enabled state",
+		Short:       short,
 		Args:        cobra.NoArgs,
 		RunE: withApp(func(cmd *cobra.Command, a *engine.App, _ []string) error {
-			rows, err := scoped(cmd, a, scope, "routines", func() ([]engine.HookView, error) {
-				all, broken, err := a.Runnables()
+			called, err := calledOf(kind)
+			if err != nil {
+				return err
+			}
+			rows, err := scoped(cmd, a, scope, g.name(), func() ([]engine.HookView, error) {
+				all, broken, err := g.all(a)
 				if err != nil {
 					return nil, err
 				}
@@ -45,33 +77,64 @@ func newRoutinesCmd() *cobra.Command {
 			if err != nil {
 				return err
 			}
+			rows = slices.DeleteFunc(rows, func(r engine.HookView) bool { return called != "" && r.Called != called })
 			if wantsJSON(cmd) {
 				return writeJSON(cmd.OutOrStdout(), rows)
 			}
 			out := cmd.OutOrStdout()
+			if g.hook() {
+				if len(rows) == 0 {
+					fmt.Fprintf(out, "No hooks. Add one with `%s hooks add <name> --from <file>` (`%s guide hooks`).\n", product.Command, product.Command)
+					return nil
+				}
+				table := [][]string{{"NAME", "KIND", "ENABLED", "RUNS", "LAST RUN"}}
+				for _, r := range rows {
+					table = append(table, []string{rowName(r.Name, r.RemoteState), kindCell(r.Called), fmt.Sprint(r.Enabled), r.When, lastRunCell(r.LastRun)})
+				}
+				return writeTable(out, table)
+			}
 			if len(rows) == 0 {
-				fmt.Fprintf(out, "No routines. Add one: %s routines create <name> --from <file>.prompt (a prompt), or %s routines add <name> --from <folder>/routine.yaml (a program)\n", product.Command, product.Command)
+				fmt.Fprintf(out, "No routines. Add one: %s routines create <name> --from <file> (an LLM prompt, <name>.prompt), or %s routines add <name> --from <folder>/routine.yaml (a program)\n", product.Command, product.Command)
 				return nil
 			}
-			table := [][]string{{"NAME", "ACTION", "ENABLED", "RUNS", "NEXT", "LAST RUN"}}
+			table := [][]string{{"NAME", "KIND", "ENABLED", "SCHEDULE", "NEXT", "LAST RUN"}}
 			for _, r := range rows {
-				next := "-"
+				sched, next := cmp.Or(r.Schedule, "(manual)"), "-"
 				if r.NextRunAt != nil {
 					next = r.NextRunAt.Format("Mon Jan 2 15:04")
 				}
-				table = append(table, []string{rowName(r.Name, r.RemoteState), r.Called, fmt.Sprint(r.Enabled), r.When, next, lastRunCell(r.LastRun)})
+				table = append(table, []string{rowName(r.Name, r.RemoteState), kindCell(r.Called), fmt.Sprint(r.Enabled), sched, next, lastRunCell(r.LastRun)})
 			}
 			_ = writeTable(out, table)
 			fmt.Fprintf(out, "\nFolder: %s\n", a.Layout.Routines())
 			return nil
 		}),
 	}
+	if !g.hook() {
+		list.Flags().StringVar(&kind, "kind", "", "only this kind: llm or program (default: both)")
+	}
 	jsonFlag(list.Flags(), []engine.HookView{})
 	scope.flags(list)
-	cmd.AddCommand(served(list, true), newRoutinesShowCmd(), newRoutinesCreateCmd(), newRoutinesAddCmd(), newRoutinesUpdateCmd(), newRoutinesDeleteCmd(),
-		newRoutinesCheckCmd(), newTrustCmd(), newPauseCmd(false), newPauseCmd(true), newLogsCmd(), newReportCmd(),
-		newCatchUpCmd(), newBackfillCmd(), newDismissCmd())
-	return cmd
+	return served(list, true)
+}
+
+func calledOf(kind string) (string, error) {
+	switch kind {
+	case "", "all":
+		return "", nil
+	case "llm":
+		return "prompt", nil
+	case "program":
+		return "program", nil
+	}
+	return "", fmt.Errorf("--kind %q: llm or program", kind)
+}
+
+func kindCell(called string) string {
+	if called == "prompt" {
+		return "llm"
+	}
+	return called
 }
 
 func warnBroken(cmd *cobra.Command, broken []engine.Broken) {

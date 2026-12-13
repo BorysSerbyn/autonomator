@@ -48,6 +48,7 @@ func newTemplatesListCmd() *cobra.Command {
 			if err != nil {
 				return err
 			}
+			warnTemplates(cmd)
 			if wantsJSON(cmd) {
 				return writeJSON(cmd.OutOrStdout(), rows)
 			}
@@ -218,4 +219,10 @@ func installTemplate(cmd *cobra.Command, a *engine.App, plan engine.TemplatePlan
 		fmt.Fprintln(w, x.Text)
 	}
 	return nil
+}
+
+func warnTemplates(cmd *cobra.Command) {
+	for _, err := range engine.TemplateProblems() {
+		fmt.Fprintf(cmd.ErrOrStderr(), "warning: skipping %v\n", err)
+	}
 }

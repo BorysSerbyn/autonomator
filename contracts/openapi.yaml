@@ -410,6 +410,11 @@ components:
             TrustedToo is true while it isn't trusted and trusting what depends on it
             trusts it too (a trust review then shows an app's scripts by checksum).
           type: boolean
+        trustedTooText:
+          description: |-
+            TrustedTooText says, while TrustedToo, what trusting it with what
+            depends on it means ("Its stream, cal, is trusted with it: …").
+          type: string
       required:
         - name
         - called
@@ -651,6 +656,9 @@ components:
       additionalProperties: false
       description: 'RoutineView is a routine: its file, what sets it off, its settings, trust, what it depends on, and how it last went; a trust review adds what trusting it approves.'
       properties:
+        about:
+          description: About says what trusting it lets it do, for its turn-on review.
+          type: string
         actions:
           $ref: '#/components/schemas/Actions'
           description: |-
@@ -674,6 +682,11 @@ components:
         batch:
           description: Batch (a prompt's on events) gives one run every event that waited for it.
           type: boolean
+        batchText:
+          description: |-
+            BatchText says, for a prompt on events, how its runs take events ("One
+            run per event.").
+          type: string
         builtinTools:
           description: BuiltinTools are the agent CLI built-in tools its runs may use.
           items:
@@ -778,6 +791,11 @@ components:
         lastRun:
           $ref: '#/components/schemas/RunStatusRun'
           description: LastRun is its latest run.
+        listText:
+          description: |-
+            ListText is what its row in a list says under its name: its schedule
+            ("No schedule" without one), or its events.
+          type: string
         model:
           description: 'Model is its model as written in its file (empty: the backend''s default).'
           type: string
@@ -815,6 +833,11 @@ components:
           items:
             $ref: '#/components/schemas/RunStatusProblem'
           type: array
+        problemsTitle:
+          description: |-
+            ProblemsTitle heads its problems ("Can't schedule" for a routine,
+            "Can't run" for a hook).
+          type: string
         program:
           $ref: '#/components/schemas/ProgramView'
           description: 'Program is a program''s own: what runs and with what (by checksum).'
@@ -924,6 +947,9 @@ components:
         - enabled
         - called
         - path
+        - problemsTitle
+        - listText
+        - about
         - when
         - tools
         - builtinTools

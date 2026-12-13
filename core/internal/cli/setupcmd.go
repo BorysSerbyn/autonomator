@@ -105,13 +105,20 @@ func doStep(cmd *cobra.Command, p *prompt, self func(...string), s engine.SetupS
 	asked := s.Auto || s.Ask == ""
 	for _, a := range s.Actions {
 		if key := strings.Join(a.Command, " "); !ran[key] {
+			ran[key] = true
+			if a.Name == "review" {
+				continue
+			}
+			if a.Review {
+				self(slices.DeleteFunc(slices.Clone(a.Command), func(arg string) bool { return arg == "--yes" })...)
+				continue
+			}
 			if !asked && !readOnlyCommand(cmd.Root(), a.Command) {
 				if !p.Confirm("  "+s.Ask, true) {
 					return
 				}
 				asked = true
 			}
-			ran[key] = true
 			self(a.Command...)
 		}
 	}

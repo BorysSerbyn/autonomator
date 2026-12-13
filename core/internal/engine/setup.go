@@ -372,6 +372,7 @@ func (e ExternalApp) setupStep(a *App, users []DependentRow) (SetupStep, bool) {
 		st.Done, st.Status = true, "Installed when first needed; used by "+who
 	case v.Untrusted != "":
 		st.Status, st.Ask = "Not trusted; used by "+who, "Review and trust "+name+"?"+need
+		st.Actions.add("review", "apps", "trust", name, "--check")
 		st.does("trust", "apps", "trust", name, "--yes")
 		st.Actions[len(st.Actions)-1].Review = true
 		st.Commands = append([]string{product.Command + " apps trust " + name + " --check --json   # show me its scripts before asking"}, st.Commands...)

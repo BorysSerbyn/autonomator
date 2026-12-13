@@ -15,9 +15,9 @@ import (
 	"github.com/BorysSerbyn/autonomator/core/internal/words"
 )
 
-func newTrustCmd() *cobra.Command {
+func newTrustCmd(g group) *cobra.Command {
 	var yes, check, resume bool
-	cmd := &cobra.Command{
+	cmd := g.adapt(&cobra.Command{
 		Use:   "trust <routine>",
 		Short: "Review what a routine can reach, and trust it to run for real (--resume: and turn it on)",
 		Long: "Shows the routine's servers, its tools (which ones write), built-in tools, plugin settings and folder, " +
@@ -35,7 +35,7 @@ func newTrustCmd() *cobra.Command {
 			"  " + product.Command + " routines trust digest --yes --resume    # trust it and run it on its schedule",
 		Args: cobra.ExactArgs(1),
 		RunE: withAppForEdit(func(cmd *cobra.Command, a *engine.App, args []string) error {
-			x, err := a.Runnable(args[0])
+			x, err := g.find(a, args[0])
 			if err != nil {
 				return err
 			}
@@ -58,7 +58,7 @@ func newTrustCmd() *cobra.Command {
 					}
 				}})
 		}),
-	}
+	})
 	cmd.Flags().BoolVar(&yes, "yes", false, "don't ask (after reviewing what it can reach)")
 	cmd.Flags().BoolVar(&check, "check", false, "only show what it can reach and what changed; trust nothing (frontends review with it, then trust with --yes)")
 	cmd.Flags().BoolVar(&resume, "resume", false, "also turn it on, if it's off (turns it on in one step)")
@@ -66,7 +66,7 @@ func newTrustCmd() *cobra.Command {
 	cmd.MarkFlagsMutuallyExclusive("check", "resume")
 	cmd.Annotations = map[string]string{annReadOnlyWith: "check"}
 	jsonFlag(cmd.Flags(), engine.HookView{})
-	return notATool(cmd, "trusting a routine is my decision, after reviewing what it can reach")
+	return served(notATool(cmd, g.say("trusting a routine is my decision, after reviewing what it can reach")), false)
 }
 
 type trusting struct {

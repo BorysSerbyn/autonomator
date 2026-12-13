@@ -27,7 +27,7 @@ import (
 	"github.com/BorysSerbyn/autonomator/core/pluginapi"
 )
 
-//go:embed guide/routines.md guide/plugins.md guide/programs.md guide/streams.md guide/apps.md guide/new-notes.prompt guide/testdata/notes-server/main.go guide/testdata/notes-server/plugin.yaml
+//go:embed guide/routines.md guide/plugins.md guide/programs.md guide/hooks.md guide/apps.md guide/new-notes.prompt guide/testdata/notes-server/main.go guide/testdata/notes-server/plugin.yaml
 var guideFiles embed.FS
 
 type guideTopic struct {
@@ -38,7 +38,7 @@ var guideTopics = []guideTopic{
 	{Name: "routines", Summary: "Writing a routine: its folder, what sets it off, and its prompt (keys, inputs, models and tools, how a run ends); turning it on", file: "routines.md"},
 	{Name: "plugins", Summary: "Giving routines new tools: adding an MCP server, or writing one and installing it as a plugin folder", file: "plugins.md"},
 	{Name: "programs", Summary: "Writing a routine that runs a program (an executable) rather than a prompt: its routine.yaml", file: "programs.md"},
-	{Name: "streams", Summary: "Writing a stream (a program that prints events) and a routine that runs on its events, and the event format", file: "streams.md"},
+	{Name: "hooks", Summary: "Writing a hook (a prompt or a program run on a stream's events), the stream it acts on (a program that prints events), and the event format", file: "hooks.md"},
 	{Name: "apps", Summary: "Adding an app (software outside " + product.Command + " that installations depend on): its app.yaml and its start and stop scripts", file: "apps.md"},
 }
 
@@ -77,7 +77,7 @@ func newGuideCmd() *cobra.Command {
 		Use:   "guide [<topic>]",
 		Short: "How to write a routine and how to add a plugin, for people and agents",
 		Long: "Without a topic, lists the topics; with one, prints it. Read `guide routines` before writing a " +
-			"routine, `guide plugins` before adding an MCP server, `guide programs` before writing a program, `guide apps` before adding an app and `guide streams` " +
+			"routine, `guide plugins` before adding an MCP server, `guide programs` before writing a program, `guide apps` before adding an app and `guide hooks` " +
 			"before writing a stream or a routine on its events. Topics:" + list.String(),
 		Example:     "  " + product.Command + " guide routines",
 		Annotations: readOnly(),

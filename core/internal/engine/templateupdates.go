@@ -206,6 +206,17 @@ func (a *App) sameAsTemplate(t templates.Template, name, cur string) (bool, erro
 	if err != nil {
 		return false, err
 	}
+	if hs, ok := formStore(t).(*hookStore); ok {
+		if filepath.Ext(desc) == prompts.Ext {
+			staged, err := templates.FileHash(desc)
+			return err == nil && staged == cur, err
+		}
+		if named := filepath.Join(filepath.Dir(desc), hs.programFile); named != desc {
+			if err := os.Rename(desc, named); err != nil {
+				return false, err
+			}
+		}
+	}
 	staged, err := dirHash(filepath.Dir(desc))
 	return err == nil && staged == cur, err
 }

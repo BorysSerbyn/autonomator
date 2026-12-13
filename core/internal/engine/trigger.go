@@ -124,7 +124,7 @@ func (onSchedule) turnOn(_ *App, x *Hook, rd Readiness) TurnOn {
 	st.does("turn-on", "routines", "trust", name, "--yes", "--resume")
 	switch {
 	case !trusted:
-		st.Actions[0].Label, st.Actions[0].Review = "Trust and Turn On…", true
+		st.Actions[0].Label, st.Actions[0].Review = reviewedTurnOnLabel, true
 		st.Status = words.Capitalize(rd.untrustedText())
 		st.Ask = "Trust " + name + " to run for real with what it can reach"
 		switch {
@@ -258,7 +258,7 @@ func (t *onEvents) turnOn(a *App, x *Hook, rd Readiness) TurnOn {
 			Ask:      "Trust " + name + " (and what it depends on, if it isn't trusted) to run when its events come?",
 			Commands: []string{product.Command + " hooks trust " + name + " --check --json   # show me what it acts on and can reach before asking"}}
 		out.does("turn-on", "hooks", "trust", name, "--yes", "--resume")
-		out.Actions[0].Label, out.Actions[0].Review = "Trust and Turn On…", true
+		out.Actions[0].Label, out.Actions[0].Review = reviewedTurnOnLabel, true
 	}
 	return out
 }

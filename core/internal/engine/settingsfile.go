@@ -8,7 +8,7 @@ type SettingsFile struct{ layout Layout }
 
 func OpenSettings(configPath string) SettingsFile { return SettingsFile{LayoutOf(configPath)} }
 
-func Scopes() []string { return []string{"all", "app", Routines.Name(), Streams.Name()} }
+func Scopes() []string { return []string{"all", "app", Routines.Name(), Hooks.Name(), Streams.Name()} }
 
 func (f SettingsFile) List(scope string) ([]settings.State, []Broken, error) {
 	st, owners, skipped, err := f.layout.settingsStore()

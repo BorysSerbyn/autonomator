@@ -161,7 +161,7 @@ func newStreamsAddCmd(update bool) *cobra.Command {
 			}
 			if !update {
 				return emit(cmd, out, fmt.Sprintf("Added the stream %s (%s), not trusted: it runs only once you trust it.\n"+
-					"Trusting a routine that listens to it trusts it too (%s routines trust <routine> --resume), or: %s streams trust %s%s",
+					"Trusting a hook that listens to it trusts it too (%s hooks trust <hook> --resume), or: %s streams trust %s%s",
 					name, w.Path, product.Command, product.Command, name, hint))
 			}
 			text := fmt.Sprintf("Updated the stream %s (%s).", name, w.Path)
@@ -169,9 +169,9 @@ func newStreamsAddCmd(update bool) *cobra.Command {
 				text += " It isn't trusted: " + why
 			}
 			for _, h := range a.StreamView(name).Dependents {
-				if x, err := a.Runnable(h.Name); err == nil {
+				if x, err := a.Runnable(h.Name); err == nil && x.On() != nil {
 					if err := a.CheckOn(*x.On()); err != nil {
-						text += fmt.Sprintf("\nThe routine %s hears nothing: %v.", h.Name, err)
+						text += fmt.Sprintf("\nThe hook %s hears nothing: %v.", h.Name, err)
 					}
 				}
 			}

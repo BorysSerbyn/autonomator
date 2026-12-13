@@ -6,7 +6,6 @@ import (
 	"fmt"
 	"io"
 	"os"
-	"path/filepath"
 	"slices"
 	"strings"
 	"time"
@@ -23,7 +22,6 @@ import (
 	"github.com/BorysSerbyn/autonomator/core/internal/settings"
 	"github.com/BorysSerbyn/autonomator/core/internal/streams"
 	"github.com/BorysSerbyn/autonomator/core/internal/sysenv"
-	"github.com/BorysSerbyn/autonomator/core/internal/templates"
 	"github.com/BorysSerbyn/autonomator/core/internal/trust"
 )
 
@@ -69,98 +67,6 @@ func hookOf(r hooks.Hook, s *hookStore, set *prompts.Set) *Hook {
 		x.action = &program{p: *r.Program}
 	}
 	return x
-}
-
-type hookStore struct {
-	place
-	programFile string
-	onEvents    bool
-	dataDir     string
-	secret      string
-}
-
-func (s *hookStore) Files(l Layout) hooks.Store {
-	return hooks.Store{Dir: s.dir(l), Noun: s.noun, ProgramFile: s.programFile, OnEvents: s.onEvents}
-}
-
-func (s *hookStore) Exists(l Layout, name string) bool { return s.Files(l).Exists(name) }
-
-func (s *hookStore) hash(l Layout, name string) (string, error) {
-	if path := s.Files(l).Path(name); filepath.Ext(path) == prompts.Ext {
-		return templates.FileHash(path)
-	}
-	return dirHash(filepath.Join(s.Files(l).Programs(), name))
-}
-
-func (s *hookStore) load(l Layout) ([]Installation, []Broken, error) {
-	partials, err := hooks.Partials(l.Routines())
-	if err != nil {
-		return nil, nil, err
-	}
-	set, err := s.Files(l).Load()
-	return folderLoad(set, err, func(r hooks.Hook) Installation { return hookOf(r, s, partials) })
-}
-
-func (s *hookStore) add(a *App, name, from string, _ bool) (string, error) {
-	r, _, err := a.AddHook(context.Background(), name, from, false)
-	return r.Path, err
-}
-
-func (s *hookStore) remove(l Layout, name string) (string, error) { return s.Files(l).Delete(name) }
-
-func (s *hookStore) data(l Layout, name string) string { return l.in(s.dataDir, name) }
-
-func (s *hookStore) secretPrefix() string { return s.secret }
-
-func (s *hookStore) forget(a *App, name string) error { return a.Memories().Forget(name) }
-
-func (s *hookStore) deleted(l Layout, name, path string) string {
-	return fmt.Sprintf("Deleted the %s %s (%s) and its settings (its data folder %s is kept).", s.noun, name, path, s.data(l, name))
-}
-
-func (s *hookStore) installed(id, name, path string) string {
-	return fmt.Sprintf("Installed %s as the %s %q (%s), paused and not trusted.\n"+
-		"Turn it on (trust it, and what it depends on): "+product.Command+" %s trust %s --resume", id, s.noun, name, path, s.name, name)
-}
-
-func (s *hookStore) installFix(name string) string {
-	return product.Command + " " + s.name + " add " + name + " --from <folder>/" + s.programFile
-}
-
-func (s *hookStore) Read(t *templates.Template, path, text string) error {
-	r, err := hooks.Parse(t.Name, path, text)
-	if err != nil {
-		return err
-	}
-	if err := hooks.RequireOutcome(r); err != nil {
-		return err
-	}
-	if err := s.Files(Layout{}).Fits(r); err != nil {
-		return err
-	}
-	t.Describe(r.Description)
-	t.Model = r.Prompt != nil
-	if r.On != nil {
-		t.On = r.On.Type
-		t.Brings(Streams.Noun(), r.On.Stream)
-	}
-	if r.Program != nil {
-		t.Executables = []string{programs.ExecutableBeside(path, text)}
-		t.Brings(Apps.Noun(), templates.AppNames(*r.Program)...)
-	}
-	return nil
-}
-
-func (s *hookStore) missing(a *App, name string, have []string) error {
-	switch {
-	case Streams.Exists(a.Layout, name):
-		return fmt.Errorf("%s is a stream, not a routine (`%s streams show %s`)", name, product.Command, name)
-	case Apps.Exists(a.Layout, name):
-		return fmt.Errorf("%s is an app, not a routine (`%s apps show %s`)", name, product.Command, name)
-	case len(have) == 0:
-		return fmt.Errorf("no routine %q: there are no routines installed", name)
-	}
-	return fmt.Errorf("no routine %q (have: %s)", name, strings.Join(have, ", "))
 }
 
 func (x *Hook) Name() string                 { return x.r.Name }
@@ -214,6 +120,10 @@ type HookView struct {
 	Description   string                `json:"description,omitempty" desc:"Description is what its file says it does."`
 	Source        string                `json:"source,omitempty" desc:"Source is its file as written (show)."`
 	On            *hooks.On             `json:"on,omitempty" desc:"On is what it acts on when it runs on events: a stream's events, of one\ntype (or every type), with the type's label as its stream declares it.\nAbsent for one on a schedule (or by hand)."`
+	ProblemsTitle string                `json:"problemsTitle" desc:"ProblemsTitle heads its problems (\"Can't schedule\" for a routine,\n\"Can't run\" for a hook)."`
+	ListText      string                `json:"listText" desc:"ListText is what its row in a list says under its name: its schedule\n(\"No schedule\" without one), or its events."`
+	BatchText     string                `json:"batchText,omitempty" desc:"BatchText says, for a prompt on events, how its runs take events (\"One\nrun per event.\")."`
+	About         string                `json:"about" desc:"About says what trusting it lets it do, for its turn-on review."`
 	When          string                `json:"when" desc:"When says what sets it off, in words: its schedule (\"At 09:20, Monday\nthrough Friday\"), \"By hand\", or its events (\"When End key pressed (from\nkeys)\")."`
 	EachRunText   string                `json:"eachRunText,omitempty" desc:"EachRunText says EachRun in words."`
 	RateText      string                `json:"rateText,omitempty" desc:"RateText says Rate in words."`
@@ -269,6 +179,7 @@ func (x *Hook) view(a *App, rd Readiness, status *runstatus.Status, now time.Tim
 	}
 	x.action.describe(a, &v)
 	x.trigger.describe(a, &v, rd, now)
+	x.worded(&v)
 	if v.Staleness != "" {
 		v.StalenessText = "Runs up to " + v.Staleness + " late"
 	}
@@ -368,10 +279,12 @@ type RunResult struct {
 	Line    string
 }
 
-func (a *App) Runnables() ([]*Hook, []Broken, error) {
+func (a *App) Runnables() ([]*Hook, []Broken, error) { return a.RunnablesIn(Routines, Hooks) }
+
+func (a *App) RunnablesIn(stores ...Store) ([]*Hook, []Broken, error) {
 	var out []*Hook
 	var broken []Broken
-	for _, s := range []Store{Routines, Hooks} {
+	for _, s := range stores {
 		installations, b, err := a.installed(s)
 		if err != nil {
 			return nil, nil, err
@@ -387,7 +300,11 @@ func (a *App) Runnables() ([]*Hook, []Broken, error) {
 }
 
 func (a *App) Runnable(name string) (*Hook, error) {
-	x, err := a.find(storeNamed(a.Layout, name), name)
+	return a.RunnableIn(storeNamed(a.Layout, name), name)
+}
+
+func (a *App) RunnableIn(s Store, name string) (*Hook, error) {
+	x, err := a.find(s, name)
 	if err != nil {
 		return nil, err
 	}
@@ -429,23 +346,41 @@ func (a *App) AddHook(ctx context.Context, name, from string, replace bool) (r h
 	return a.writeHook(ctx, name, from, raw, replace)
 }
 
-var ErrFromAFile = errors.New("a program, or a routine on events, is added from its file's path, in a terminal (`" + product.Command + " routines add <name> --from <path>`)")
+var ErrFromAFile = errors.New("a program is added from its file's path, in a terminal (`" + product.Command + " routines add <name> --from <path>`)")
 
-func (a *App) CreateRoutine(ctx context.Context, name, file, source string, replace bool) (r hooks.Hook, warning string, err error) {
+func (a *App) CreatePrompt(ctx context.Context, s Store, name, file, source string, replace bool) (r hooks.Hook, warning string, err error) {
 	if replace {
-		if x, err := a.Runnable(name); err == nil && (x.Prompt() == nil || x.On() != nil) {
-			return r, "", fmt.Errorf("%s is %s: it's changed from its file's path, in a terminal (`%s routines update %s --from <path>`)",
-				name, x.trigger.called(x.action.called()), product.Command, name)
+		if x, err := a.RunnableIn(s, name); err == nil && x.Prompt() == nil {
+			return r, "", fmt.Errorf("%s is a program: it's changed from its file's path, in a terminal (`%s %s update %s --from <path>`)",
+				name, product.Command, s.Name(), name)
 		}
 	}
 	parsed, err := hooks.Parse(name, file, source)
 	if err != nil {
 		return r, "", err
 	}
-	if parsed.On != nil || parsed.Prompt == nil {
+	if parsed.Prompt == nil {
 		return r, "", ErrFromAFile
 	}
+	if err := s.(*hookStore).Files(a.Layout).Fits(parsed); err != nil {
+		return r, "", err
+	}
 	return a.writeHook(ctx, name, name+prompts.Ext, []byte(source), replace)
+}
+
+func (a *App) AddIn(ctx context.Context, s Store, name, from string, replace bool) (r hooks.Hook, warning string, err error) {
+	raw, err := os.ReadFile(from)
+	if err != nil {
+		return r, "", err
+	}
+	parsed, err := hooks.Parse(name, from, string(raw))
+	if err != nil {
+		return r, "", err
+	}
+	if err := s.(*hookStore).Files(a.Layout).Fits(parsed); err != nil {
+		return r, "", err
+	}
+	return a.writeHook(ctx, name, from, raw, replace)
 }
 
 func (a *App) writeHook(ctx context.Context, name, from string, raw []byte, replace bool) (r hooks.Hook, warning string, err error) {
@@ -484,13 +419,6 @@ func (a *App) writeHook(ctx context.Context, name, from string, raw []byte, repl
 	return r, warning, err
 }
 
-func StoreFor(h hooks.Hook) *hookStore {
-	if h.On != nil {
-		return Hooks
-	}
-	return Routines
-}
-
 func declaredText(s streams.Stream) string {
 	parts := make([]string, len(s.Events))
 	for i, e := range s.Events {
@@ -505,11 +433,4 @@ func (x *Hook) On() *hooks.On {
 		return nil
 	}
 	return &hooks.On{Stream: t.Stream, Type: t.Type}
-}
-
-func storeNamed(l Layout, name string) *hookStore {
-	if Hooks.Exists(l, name) {
-		return Hooks
-	}
-	return Routines
 }
