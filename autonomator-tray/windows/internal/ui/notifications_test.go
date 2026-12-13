@@ -28,7 +28,7 @@ func pillNamed(t *testing.T, n *Notifications, name string) *pill {
 }
 
 func TestTheNotificationsScreen(t *testing.T) {
-	f := newFakeCLI(t, map[string]string{list: "@notifications.json", "notifications ack --all --json": "!the notifications file is locked"})
+	f := newFakeCLI(t, map[string]string{"paths --json": "@paths.json", list: "@notifications.json", "notifications ack --all --json": "!the notifications file is locked"})
 	n := NewNotifications(f.CLI, now, nil)
 	n.now = noon
 	n.Update(&contract.RunStatus{Waiting: []contract.RunStatusWaiting{{ID: "n8"}, {ID: "n7"}}})
@@ -62,7 +62,8 @@ func TestTheNotificationsScreen(t *testing.T) {
 
 func TestTheNotificationsFilters(t *testing.T) {
 	f := newFakeCLI(t, map[string]string{
-		list: "@notifications.json",
+		list:           "@notifications.json",
+		"paths --json": "@paths.json",
 		"notifications list --waiting --limit 51 --json":       "[]",
 		"notifications list --source system --limit 51 --json": `[{"id":"n4","at":"2026-11-20T08:00:00Z","source":"system","title":"Updated to 5.1.0"}]`,
 		"notifications list --source run --limit 51 --json":    "[]",
@@ -91,10 +92,10 @@ func TestTheNotificationsFilters(t *testing.T) {
 	}
 	f.mustHaveRun(t, "notifications list --waiting --limit 51 --json", "notifications list --source run --limit 51 --json")
 
-	none := NewNotifications(newFakeCLI(t, map[string]string{list: "[]"}).CLI, now, nil)
+	none := NewNotifications(newFakeCLI(t, map[string]string{"paths --json": "@paths.json", list: "[]"}).CLI, now, nil)
 	none.Load()
 	mustShow(t, none.Content(), "No notifications", "What the app, your routines and your hooks tell you shows here.")
-	failing := NewNotifications(newFakeCLI(t, map[string]string{list: "!the notifications file is locked"}).CLI, now, nil)
+	failing := NewNotifications(newFakeCLI(t, map[string]string{"paths --json": "@paths.json", list: "!the notifications file is locked"}).CLI, now, nil)
 	failing.Load()
 	mustShow(t, failing.Content(), "Couldn't read notifications", "the notifications file is locked")
 }
@@ -130,7 +131,7 @@ func TestClickingANotification(t *testing.T) {
 }
 
 func TestEachNotificationHasTheIconTheCoreSays(t *testing.T) {
-	for icon, want := range map[string]fyne.Resource{"hook": BoltIcon, "routine": ClockIcon, "system": theme.SettingsIcon()} {
+	for icon, want := range map[string]fyne.Resource{"bolt": BoltIcon, "clock": ClockIcon, "gear": theme.SettingsIcon()} {
 		if got := notificationIcon(contract.ListedNotification{Icon: icon, Notification: contract.Notification{Source: "run"}}); got != want {
 			t.Errorf("%s: %s", icon, got.Name())
 		}

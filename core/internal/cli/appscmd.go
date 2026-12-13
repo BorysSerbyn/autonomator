@@ -61,9 +61,9 @@ func newAppsListCmd() *cobra.Command {
 				return nil
 			}
 			tw := tabwriter.NewWriter(out, 0, 0, 2, ' ', 0)
-			fmt.Fprintln(tw, "NAME\tRUNNING\tTRUSTED\tUSED BY\tHELD BY")
+			fmt.Fprintln(tw, "NAME\tRUNNING\tTRUSTED\tNEEDED BY\tHELD BY")
 			for _, d := range rows {
-				fmt.Fprintf(tw, "%s\t%s\t%v\t%s\t%s\n", d.Name, d.RunningText, d.Trusted, cmp.Or(dependentsText(d.Dependents), "-"),
+				fmt.Fprintf(tw, "%s\t%s\t%v\t%s\t%s\n", d.Name, runningCell(d), d.Trusted, cmp.Or(dependentsText(d.Dependents), "-"),
 					cmp.Or(strings.Join(d.HeldBy, ", "), "-"))
 			}
 			return tw.Flush()
@@ -242,4 +242,14 @@ func dependentsText(rows []engine.DependentRow) string {
 		}
 	}
 	return strings.Join(out, ", ")
+}
+
+func runningCell(d engine.AppView) string {
+	switch {
+	case !d.Trusted:
+		return "unknown until trusted"
+	case d.RunningError != "":
+		return "unknown (" + d.RunningError + ")"
+	}
+	return fmt.Sprint(d.Running)
 }

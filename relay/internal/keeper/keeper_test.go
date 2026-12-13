@@ -36,10 +36,10 @@ func TestCoresAreKept(t *testing.T) {
 	go func() { k.Run(ctx); close(done) }()
 	eventually(t, "rows fetched", func() bool {
 		c, _ := k.Core("homelab")
-		return c.State == session.Connected && len(c.Routines) == 2 && c.Status != nil
+		return c.State == session.Connected && len(c.Hooks) == 2 && c.Status != nil
 	})
 	c, _ := k.Core("homelab")
-	if c.Status.Health != "attention" || c.Status.Entries[0].Gaps != 1 || c.Routines[1].Section != "hooks" || c.Routines[1].On == nil || c.Routines[1].On.Stream != "cal" || c.Hello.Version != "6.1.0" || c.LastSeen == nil {
+	if c.Status.Health != "attention" || c.Status.Entries[0].Gaps != 1 || c.Hooks[1].Section != "hooks" || c.Hooks[1].On == nil || c.Hooks[1].On.Stream != "cal" || c.Hello.Version != "6.1.0" || c.LastSeen == nil {
 		t.Fatalf("%+v", c)
 	}
 	serve.Send(wire.Message{Type: "status", Status: &wire.RunStatus{Health: "ok", Entries: []wire.RunStatusEntry{{Name: "timesheet"}}}})
@@ -58,7 +58,7 @@ func TestCoresAreKept(t *testing.T) {
 	}
 
 	kept := keeper.Load(paths, "homelab")
-	if kept.Status.Health != "ok" || len(kept.Routines) != 2 {
+	if kept.Status.Health != "ok" || len(kept.Hooks) != 2 {
 		t.Fatalf("kept %+v", kept)
 	}
 	serve.Set(func(s *fakeserve.Serve) { s.Unreachable = context.DeadlineExceeded })
@@ -84,7 +84,7 @@ func TestWhatWasKeptOnAnotherProtocolIsDropped(t *testing.T) {
 		t.Run(c.name, func(t *testing.T) {
 			paths := config.Paths{State: t.TempDir()}
 			core := keeper.Core{Name: "homelab", State: session.Unreachable, Hello: &wire.Hello{App: "Autonomator", Protocol: c.protocol},
-				Status: &wire.RunStatus{Health: "ok"}, Routines: []wire.HookView{{RunStatusEntry: wire.RunStatusEntry{Name: "standup"}}}}
+				Status: &wire.RunStatus{Health: "ok"}, Hooks: []wire.HookView{{RunStatusEntry: wire.RunStatusEntry{Name: "standup"}}}}
 			b, err := json.Marshal(core)
 			if err != nil {
 				t.Fatal(err)
@@ -93,7 +93,7 @@ func TestWhatWasKeptOnAnotherProtocolIsDropped(t *testing.T) {
 				t.Fatal(err)
 			}
 			got := keeper.Load(paths, "homelab")
-			if (got.Status != nil && len(got.Routines) == 1) != c.kept || (got.Status == nil && got.Routines == nil) == c.kept {
+			if (got.Status != nil && len(got.Hooks) == 1) != c.kept || (got.Status == nil && got.Hooks == nil) == c.kept {
 				t.Fatalf("%+v", got)
 			}
 		})

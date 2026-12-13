@@ -16,6 +16,10 @@
     "setting": {
       "type": "string"
     },
+    "automaticText": {
+      "type": "string",
+      "description": "AutomaticText says what automatic updates do, in words."
+    },
     "automaticBlocked": {
       "type": "string",
       "description": "AutomaticBlocked says why this install isn't updated automatically,\neven with them on; empty when it is."
@@ -54,6 +58,7 @@
     "development",
     "automatic",
     "setting",
+    "automaticText",
     "updateAvailable",
     "installing"
   ],

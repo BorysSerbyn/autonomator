@@ -124,7 +124,7 @@ func TestClient(t *testing.T) {
 		wg.Add(1)
 		go func() {
 			defer wg.Done()
-			res, err := c.Do(ctx, "routines show", map[string]any{"routine": routine})
+			res, err := c.Do(ctx, "automations show", map[string]any{"routine": routine})
 			if err != nil || !strings.Contains(string(res.Output), `"routine":"`+routine+`"`) {
 				t.Errorf("%s: %v %s", routine, err, res.Output)
 			}
@@ -167,7 +167,7 @@ func fakeSSH(t *testing.T, mode, command string) (Command, string) {
 
 func TestSSH(t *testing.T) {
 	ssh, argsFile := fakeSSH(t, "serve", "/opt/my apps/autono")
-	res, err := Once(context.Background(), ssh, "routines list", nil)
+	res, err := Once(context.Background(), ssh, "automations list", nil)
 	if err != nil || string(res.Output) != `["served"]` {
 		t.Fatalf("%v %+v", err, res)
 	}
@@ -234,7 +234,7 @@ func TestEventsAreNeverDropped(t *testing.T) {
 		t.Fatal(err)
 	}
 	time.Sleep(30 * time.Millisecond)
-	if res, err := c.Do(context.Background(), "routines list", nil); err != nil || string(res.Output) != "[]" {
+	if res, err := c.Do(context.Background(), "automations list", nil); err != nil || string(res.Output) != "[]" {
 		t.Fatalf("an answer behind unread events: %v %+v", err, res)
 	}
 	sent := out.sent.Load()

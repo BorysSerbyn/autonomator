@@ -40,11 +40,10 @@ public final class Resolve: ObservableObject {
         error = nil
         guard dialog != .choose else { return }
         let catchUp = view()?.action("catch-up")
-        let section = view()?.shownIn ?? .routines
         let result = await cli.background { [name] cli in
             dialog == .catchUp
                 ? cli.take(CatchUpOutput.self, catchUp, ["--dry-run"]).map { ($0.gaps, $0.left) }
-                : cli.runnable(name, in: section).map { ($0.gapList ?? [], 0) }
+                : cli.automation(name).map { ($0.gapList ?? [], 0) }
         }
         guard self.dialog == dialog else { return }
         switch result {

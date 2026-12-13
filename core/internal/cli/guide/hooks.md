@@ -1,6 +1,6 @@
 # Writing a hook, and the stream it acts on
 
-A hook is a prompt or a program run when something happens, instead of on a schedule: a meeting starting, an email arriving. What happens comes from a stream: a program the app runs, which prints events. The model is stream → events → trigger → occurrences → action: the stream says what happened, a hook's trigger (`on`) decides which events matter, and each it accepts is an occurrence its action runs for. The stream declares the events it prints, each with a label in words; a hook picks one and says what it does: a Dotprompt file (an LLM hook), kept as `hooks/prompts/<name>.prompt`, or an executable beside a `hook.yaml` (a program hook), kept in `hooks/programs/<name>/`. Several hooks can listen to one stream. A routine is the same model on the built-in stream, the clock, with its schedule as its trigger. Hooks aren't routines: they have no schedule, and their own commands (`%{command} hooks …`).
+A hook is a prompt or a program run when something happens, instead of on a schedule: a meeting starting, an email arriving. What happens comes from a stream: a program the app runs, which prints events. The model is stream → events → trigger → occurrences → action: the stream says what happened, a hook's trigger (`on`) decides which events matter, and each it accepts is an occurrence its action runs for. The stream declares the events it prints, each with a label in words; a hook picks one and says what it does: a Dotprompt file (an LLM hook), kept as `automations/prompts/<name>.prompt`, or an executable beside an `automation.yaml` (a program hook), kept in `automations/programs/<name>/`. Several hooks can listen to one stream. A routine is the same model on the built-in stream, the clock, with its schedule as its trigger. Hooks have no schedule; they're automations, as routines are, with the same commands (`%{command} automations …`).
 
 ## Example
 A stream, `calendar/stream.yaml`:
@@ -16,7 +16,7 @@ secrets:
   - name: calendar-token       # passed as $CALENDAR_TOKEN
 permissions: [calendars]       # what the OS must allow it
 ```
-A program hook acting on it, `open-meet/hook.yaml`:
+A program hook acting on it, `open-meet/automation.yaml`:
 ```yaml
 description: Opens Google Meet when a meeting starts
 executable: ./open-meet
@@ -66,7 +66,7 @@ A stream prints JSON lines on stdout. An event:
 - It runs only once trusted (trusting a hook that listens to it trusts it too), while it isn't paused, every permission it declares is granted, and a hook that's on listens to it
 
 ## Hooks
-A hook's file is a routine's (`%{command} guide routines`, `%{command} guide programs`) with `on` (`autonomator.on` in a prompt) instead of `schedule`: a program hook's is `hook.yaml`; an LLM hook has no `autonomator.parameters`, and may batch (`autonomator.batch: true`). Its settings (`hooks.<name>.<key>`, set in the file as `<key>` or `autonomator.<key>`):
+A hook's file is a routine's (`%{command} guide automations`, `%{command} guide programs`) with `on` (`autonomator.on` in a prompt) instead of `schedule`: a program hook's is `automation.yaml` too; an LLM hook has no `autonomator.parameters`, and may batch (`autonomator.batch: true`). Its settings (`hooks.<name>.<key>`, set in the file as `<key>` or `autonomator.<key>`):
 %{table:eventSettings}
 
 - **A program hook** gets its event as one JSON object on stdin, `$%{triggerEnv}` (`event`, `catch-up` when a catch-up runs it again, or `manual` when fired by hand), `$%{forEnv}` (the event's time), and the rest of what a program gets (`%{command} guide programs`): its exit code, `$%{resultEnv}`, `$%{notifyEnv}` (the app's notifications about the run, a JSON object a line: `title`, `body`, `url`, `urgent`, `acknowledge`; e.g. `printf '%s\n' '{"title":"Review requested","url":"https://github.com/o/r/pull/7"}' >> "$%{notifyEnv}"`), `%{dryRunFlag}` on a dry run when it writes
@@ -75,19 +75,19 @@ A hook's file is a routine's (`%{command} guide routines`, `%{command} guide pro
 - **Runs**: one at a time per hook; an LLM hook takes its turn in the run queue, a program hook doesn't. At most `rate` runs start in an hour; past %{loopFactor} times that (its action setting it off again, say) the hook is paused, with a run saying why
 
 ## How a run ends
-An LLM hook ends as a routine does (`%{command} guide routines`, How a run ends): `autonomator.outcome` says what done means (`done`), the only cases of nothing to do (`nothingToDo`, `[]` for none) and, optionally, the writes done needs (`writes`), as `triage` above does. `hooks add`, `hooks update` and template installs refuse an LLM hook without it.
+An LLM hook ends as a routine does (`%{command} guide automations`, How a run ends): `autonomator.outcome` says what done means (`done`), the only cases of nothing to do (`nothingToDo`, `[]` for none) and, optionally, the writes done needs (`writes`), as `triage` above does. `automations create`, `automations update` and template installs refuse an LLM hook without it.
 
 - Keep `nothingToDo` to the bare minimum: usually none, at most one. Each is one more way for a failure to pass as a success. An event whose data is missing or makes no sense, or a tool that returns nothing useful, is a failure, not nothing to do
 - The app adds a few lines from it at the end of the instructions and holds the report to it, as for a routine; every call to its tools is kept with the run
 - Don't restate the contract in the prompt: the app adds it. Remove any rule there that contradicts it; at most one line on what's a failure for this hook in particular, when it isn't obvious
-- An LLM hook added before contracts were required still runs, reporting only done or failed; `hooks trust`'s review and `doctor` warn about it. A program hook needs none: its exit code says how it went
+- An LLM hook added before contracts were required still runs, reporting only done or failed; `automations trust`'s review and `doctor` warn about it. A program hook needs none: its exit code says how it went
 
 ## After writing them
 1. `%{command} streams add <name> --from <folder>/stream.yaml`, and `%{command} auth login <name>` for its secrets
-2. `%{command} hooks add <name> --from <file>` (a `.prompt` file, or a `hook.yaml` with its executable beside it): it starts off and untrusted. Only the person adds or trusts a hook or a stream, never Claude
-3. `%{command} hooks fire <name> --event sample.json --dry-run`: tries it with a sample event, one line as the stream would print it
-4. `%{command} hooks trust <name> --resume`: the person reviews it (its stream too, while that isn't trusted), trusts both and turns the hook on
-5. `%{command} hooks list`, `%{command} runs <name>`; `%{command} hooks pause <name>`, `%{command} stop <name>`
+2. `%{command} automations create <name> --from <file>` (a `.prompt` file, or an `automation.yaml` with its executable beside it): it starts off and untrusted. Only the person adds or trusts a hook or a stream, never Claude
+3. `%{command} automations fire <name> --event sample.json --dry-run`: tries it with a sample event, one line as the stream would print it
+4. `%{command} automations trust <name> --resume`: the person reviews it (its stream too, while that isn't trusted), trusts both and turns the hook on
+5. `%{command} automations list`, `%{command} runs <name>`; `%{command} automations pause <name>`, `%{command} stop <name>`
 
 ## Sharing them as templates
-A hook or a stream is a template folder, as a program is (`%{command} guide programs`): its `hook.yaml` (or `hook.prompt`) or `stream.yaml`, its executable or source with a `build`, and `template.yaml`; `{{param}}` fills a stream's `args`, say. Installing a hook's template installs its stream's template too (the one named as its `on.stream`) when the person doesn't have that stream; `templates list` shows the two as one entry, the hook's (its `with` has the stream): offer them as one choice
+A hook or a stream is a template folder, as a program is (`%{command} guide programs`): its `automation.yaml` (or a `.prompt`) or `stream.yaml`, its executable or source with a `build`, and `template.yaml`; `{{param}}` fills a stream's `args`, say. Installing a hook's template installs its stream's template too (the one named as its `on.stream`) when the person doesn't have that stream; `templates list` shows the two as one entry, the hook's (its `with` has the stream): offer them as one choice

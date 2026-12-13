@@ -10,18 +10,18 @@ import (
 )
 
 var openMeetReplies = map[string]string{
-	"hooks show open-meet --json":                  "@routine-open-meet.json",
+	"automations show open-meet --json":            "@routine-open-meet.json",
 	"settings list --routine open-meet --json":     "@routine-settings-open-meet.json",
 	"runs open-meet --limit 50 --json":             "@runs-open-meet.json",
 	"runs show open-meet/2026-11-21T093000 --json": "@run-open-meet.json",
 	"hooks trust open-meet --check --json":         "@trust-open-meet.json",
 }
 
-func newRoutineOnEvents(t *testing.T, name string, replies map[string]string) (*Routine, *fakeCLI, *[]string) {
+func newRoutineOnEvents(t *testing.T, name string, replies map[string]string) (*Hook, *fakeCLI, *[]string) {
 	t.Helper()
 	f := newFakeCLI(t, with(replies, map[string]string{"paths --json": "@paths.json"}))
 	var events []string
-	h := NewRoutine(f.CLI, window(t), now, HooksSection, name, func() { events = append(events, "deleted") },
+	h := NewHook(f.CLI, window(t), now, name, func() { events = append(events, "deleted") },
 		func(w string) { events = append(events, "stream "+w) })
 	h.now = noon
 	h.confirm = func(_, message, _ string, yes func()) {
@@ -98,7 +98,7 @@ func TestRunningARoutineWithAnEvent(t *testing.T) {
 }
 
 var briefReplies = map[string]string{
-	"hooks show brief --json":              "@routine-brief.json",
+	"automations show brief --json":        "@routine-brief.json",
 	"settings list --routine brief --json": "[]",
 	"runs brief --limit 50 --json":         `{"runs":[]}`,
 	"memory list --routine brief --json":   "@memories-standup.json",
@@ -129,7 +129,7 @@ func TestTurningOnARoutineAndItsStream(t *testing.T) {
 		"SHA-256 5d41402abc4b…", "/home/me/.config/acme/apps/zoom/stop", "SHA-256 7d793037a076…")
 	test.Tap(button(t, review(t, h.turnOn), "Sign In"))
 	f.mustHaveRun(t, "auth login cal --browser")
-	f.answer(t, "hooks show brief --json", turnedOn(t, "routine-brief.json"))
+	f.answer(t, "automations show brief --json", turnedOn(t, "routine-brief.json"))
 	test.Tap(button(t, review(t, h.turnOn), "Trust and Turn On"))
 	f.mustHaveRun(t, "hooks trust brief --yes --resume --json")
 	if h.turnOn.dialog != nil {

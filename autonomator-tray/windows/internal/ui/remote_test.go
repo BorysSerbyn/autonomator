@@ -21,9 +21,9 @@ func remoteStatus(rowsRevision int) *contract.RunStatus {
 }
 
 func TestRemoteRoutinesHaveTheirOwnSection(t *testing.T) {
-	f := newFakeCLI(t, map[string]string{"routines list --json": remoteRoutines, "paths --json": "@paths.json"})
+	f := newFakeCLI(t, map[string]string{"automations list --json": remoteRoutines, "paths --json": "@paths.json"})
 	var opened []string
-	r := NewRoutines(f.CLI, window(t), now, RoutinesSection, func(n string) { opened = append(opened, n) }, func(string) {}, func(string) {})
+	r := NewHooks(f.CLI, window(t), now, func(n string) { opened = append(opened, n) }, func(string) {}, func(string) {})
 	r.now = noon
 	r.Update(remoteStatus(1))
 	c := r.Content()
@@ -38,7 +38,7 @@ func TestRemoteRoutinesHaveTheirOwnSection(t *testing.T) {
 }
 
 func TestARemoteRoutineOffersWhatItsActionsSay(t *testing.T) {
-	r, f, _ := newRoutineFor(t, "homelab:backup", map[string]string{"routines show homelab:backup --json": `{"name":"homelab:backup",
+	r, f, _ := newRoutineFor(t, "homelab:backup", map[string]string{"automations show homelab:backup --json": `{"name":"homelab:backup",
 	 "path":"p","servers":[],"tools":[],"enabled":true,"builtinTools":[],"trusted":true,"source":"","remote":"homelab","remoteState":"connected",
 	 "health":"error","summary":"backup failed","running":true,"actions":[{"name":"run","label":"Run Now","command":["run","homelab:backup","--detach"]},
 	 {"name":"dry-run","label":"Dry Run","command":["run","homelab:backup","--detach","--dry-run"]},{"name":"stop","label":"Stop","command":["stop","homelab:backup"]},

@@ -6,17 +6,16 @@ import (
 	"io/fs"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
-
-	"github.com/BorysSerbyn/autonomator/core/internal/vocabulary"
 
 	"github.com/BorysSerbyn/autonomator/core/internal/atomicfile"
 	"github.com/BorysSerbyn/autonomator/core/internal/names"
-
 	"github.com/BorysSerbyn/autonomator/core/internal/programs"
 	"github.com/BorysSerbyn/autonomator/core/internal/prompts"
 	"github.com/BorysSerbyn/autonomator/core/internal/settings"
 	"github.com/BorysSerbyn/autonomator/core/internal/streams"
+	"github.com/BorysSerbyn/autonomator/core/internal/vocabulary"
 	"github.com/BorysSerbyn/autonomator/core/internal/yamlfile"
 )
 
@@ -65,7 +64,11 @@ type Hook struct {
 }
 
 func (r Hook) Settings(prefix string) []settings.Setting {
-	out := settings.FieldSettings(prefix, r.File, settings.EnabledFields, r.triggerFields(), settings.RunFields)
+	enabled := settings.ScheduleEnabled
+	if r.On != nil {
+		enabled = settings.EventEnabled
+	}
+	out := settings.FieldSettings(prefix, r.File, enabled, r.triggerFields(), settings.RunFields)
 	if r.Prompt != nil {
 		out = append(out, settings.FieldSettings(prefix, r.File, settings.PromptFields)...)
 		for _, p := range r.Prompt.Params {
@@ -114,7 +117,7 @@ func Parse(name, path, source string) (Hook, error) {
 		return Hook{}, fmt.Errorf("can't tell what %s is: give a .prompt file or a program's .yaml file", path)
 	}
 	base := filepath.Base(path)
-	if err := programs.CheckName("a "+vocabulary.ClockNoun, name, source); err != nil {
+	if err := programs.CheckName("an "+vocabulary.Noun, name, source); err != nil {
 		return Hook{}, err
 	}
 	var f file
@@ -151,9 +154,9 @@ func (r Hook) checkTrigger(file, prefix string) error {
 	case r.On != nil && has("schedule"):
 		return fmt.Errorf("%s: %sschedule and %son: it runs on a schedule or on a stream's events, not both", file, prefix, prefix)
 	case r.On == nil && has("rate"):
-		return fmt.Errorf("%s: %srate is for a "+vocabulary.ClockNoun+" on events (%son)", file, prefix, prefix)
+		return fmt.Errorf("%s: %srate is for a "+vocabulary.EventNoun+" (one on events: %son)", file, prefix, prefix)
 	case r.On == nil && r.Batch:
-		return fmt.Errorf("%s: %sbatch is for a "+vocabulary.ClockNoun+" on events (%son)", file, prefix, prefix)
+		return fmt.Errorf("%s: %sbatch is for a "+vocabulary.EventNoun+" (one on events: %son)", file, prefix, prefix)
 	case r.On == nil && has("staleness") && !has("schedule"):
 		return fmt.Errorf("%s: %sstaleness needs %sschedule (or %son)", file, prefix, prefix, prefix)
 	case r.On != nil:
@@ -186,7 +189,7 @@ func parsePrompt(name, path, source string) (Hook, error) {
 		return Hook{}, errors.New(strings.TrimPrefix(err.Error(), prompts.Namespace+": "))
 	}
 	if r.On != nil && len(p.Params) > 0 {
-		return Hook{}, fmt.Errorf("%s.parameters: a "+vocabulary.ClockNoun+" on events has none: it gets its event", prompts.Namespace)
+		return Hook{}, fmt.Errorf("%s.parameters: a "+vocabulary.EventNoun+" (on events) has none: it gets its event", prompts.Namespace)
 	}
 	return r, programs.CheckValues(path, r.Settings(""))
 }
@@ -214,8 +217,21 @@ func onOf(raw any) (On, error) {
 }
 
 type Store struct {
-	Dir, Noun, ProgramFile string
-	OnEvents               bool
+	Dir, Noun string
+	OnEvents  bool
+}
+
+const ProgramFile = "automation.yaml"
+
+var ProgramFiles = []string{ProgramFile, "routine.yaml", "hook.yaml", "program.yaml"}
+
+func ProgramFileIn(dir string) string {
+	for _, f := range ProgramFiles {
+		if p := filepath.Join(dir, f); exists(p) {
+			return p
+		}
+	}
+	return filepath.Join(dir, ProgramFile)
 }
 
 func (s Store) Prompts() string  { return filepath.Join(s.Dir, "prompts") }
@@ -224,17 +240,16 @@ func (s Store) Programs() string { return filepath.Join(s.Dir, "programs") }
 func (s Store) promptPath(name string) string { return filepath.Join(s.Prompts(), name+prompts.Ext) }
 
 func (s Store) programs() programs.Folder[Hook] {
-	return programs.Folder[Hook]{Dir: s.Programs(), Noun: s.Noun, Create: "add", Read: s.readProgram,
-		File: func(dir string) string { return filepath.Join(dir, s.ProgramFile) },
+	return programs.Folder[Hook]{Dir: s.Programs(), Noun: s.Noun, Create: "create", Read: s.readProgram, File: ProgramFileIn,
 		Check: func(name, from string, raw []byte) (string, []string, error) {
-			h, err := s.parse(name, from, string(raw))
+			h, err := Parse(name, from, string(raw))
 			if err == nil {
 				err = RequireOutcome(h)
 			}
 			if err != nil {
 				return "", nil, err
 			}
-			return s.ProgramFile, []string{programs.ExecutableBeside(from, h.Source)}, nil
+			return ProgramFile, []string{programs.ExecutableBeside(from, h.Source)}, nil
 		}}
 }
 
@@ -242,40 +257,44 @@ func (s Store) Path(name string) string {
 	if p := s.promptPath(name); exists(p) {
 		return p
 	}
-	return filepath.Join(s.Programs(), name, s.ProgramFile)
+	return ProgramFileIn(filepath.Join(s.Programs(), name))
+}
+
+func (s Store) taken(name string) bool {
+	return names.Valid(name) && (exists(s.promptPath(name)) || s.programs().Exists(name))
 }
 
 func (s Store) Exists(name string) bool {
-	return names.Valid(name) && (exists(s.promptPath(name)) || s.programs().Exists(name))
+	if !s.taken(name) {
+		return false
+	}
+	path := s.Path(name)
+	raw, err := os.ReadFile(path)
+	if err != nil {
+		return !s.OnEvents
+	}
+	h, err := Parse(name, path, string(raw))
+	if err != nil {
+		return !s.OnEvents
+	}
+	return s.mine(h)
 }
+
+func (s Store) mine(h Hook) bool { return (h.On != nil) == s.OnEvents }
 
 func exists(path string) bool {
 	_, err := os.Stat(path)
 	return err == nil
 }
 
-func (s Store) Fits(h Hook) error {
-	switch {
-	case s.OnEvents && h.On == nil:
-		return fmt.Errorf("a %s runs on a stream's events: it needs on (one on a schedule, or by hand, is a "+vocabulary.ClockNoun+")", s.Noun)
-	case !s.OnEvents && h.On != nil:
-		return fmt.Errorf("a %s runs on a schedule, or by hand: one on a stream's events (on) is a "+vocabulary.EventNoun, s.Noun)
-	}
-	return nil
-}
-
-func (s Store) parse(name, path, source string) (Hook, error) {
-	h, err := Parse(name, path, source)
-	if err == nil {
-		err = s.Fits(h)
-	}
-	return h, err
-}
-
 func (s Store) Load() (*programs.Set[Hook], error) {
 	set, err := s.programs().Load()
 	if err != nil {
 		return nil, err
+	}
+	set.Items = slices.DeleteFunc(set.Items, func(h Hook) bool { return !s.mine(h) })
+	if s.OnEvents {
+		set.Errors = nil
 	}
 	entries, err := os.ReadDir(s.Prompts())
 	if err != nil && !errors.Is(err, fs.ErrNotExist) {
@@ -291,11 +310,12 @@ func (s Store) Load() (*programs.Set[Hook], error) {
 		if err == nil && s.programs().Exists(name) {
 			err = fmt.Errorf("it's both %s and %s: delete one (neither runs until then)", path, filepath.Join(s.Programs(), name))
 		}
-		if err != nil {
+		switch {
+		case err != nil && !s.OnEvents:
 			set.Errors = append(set.Errors, &programs.FileError{Name: name, Path: path, Err: err})
-			continue
+		case err == nil && s.mine(h):
+			set.Items = append(set.Items, h)
 		}
-		set.Items = append(set.Items, h)
 	}
 	return set, nil
 }
@@ -306,7 +326,7 @@ func (s Store) readPrompt(name string) (Hook, error) {
 	if err != nil {
 		return Hook{}, err
 	}
-	h, err := s.parse(name, path, string(raw))
+	h, err := Parse(name, path, string(raw))
 	if err != nil {
 		return Hook{}, err
 	}
@@ -315,19 +335,19 @@ func (s Store) readPrompt(name string) (Hook, error) {
 }
 
 func (s Store) readProgram(dir string) (Hook, error) {
-	name, path := filepath.Base(dir), filepath.Join(dir, s.ProgramFile)
+	name, path := filepath.Base(dir), ProgramFileIn(dir)
 	raw, err := os.ReadFile(path)
 	if err != nil {
 		return Hook{}, err
 	}
-	h, err := s.parse(name, path, string(raw))
+	h, err := Parse(name, path, string(raw))
 	if err != nil {
 		return Hook{}, err
 	}
 	if h.Program == nil {
 		return Hook{}, fmt.Errorf("%s holds a prompt: a prompt is a file of its own (%s)", path, s.promptPath(name))
 	}
-	p, err := programs.Locate(*h.Program, dir, s.ProgramFile)
+	p, err := programs.Locate(*h.Program, dir, filepath.Base(path))
 	if err != nil {
 		return Hook{}, err
 	}
@@ -339,14 +359,14 @@ func (s Store) Write(name, from string, raw []byte, replace bool) (Hook, error) 
 	if !names.Valid(name) {
 		return Hook{}, fmt.Errorf("%q can't name a %s: lowercase letters, digits and dashes", name, s.Noun)
 	}
-	h, err := s.parse(name, from, string(raw))
+	h, err := Parse(name, from, string(raw))
 	if err == nil {
 		err = RequireOutcome(h)
 	}
 	if err != nil {
 		return Hook{}, err
 	}
-	switch exists := s.Exists(name); {
+	switch exists := s.taken(name); {
 	case exists && !replace:
 		return Hook{}, fmt.Errorf("%s %q already exists (%s); update it instead", s.Noun, name, s.Path(name))
 	case !exists && replace:
@@ -380,8 +400,8 @@ func (s Store) Delete(name string) (string, error) {
 	return s.programs().Delete(name)
 }
 
-func Partials(hooks string) (*prompts.Set, error) {
-	return prompts.Load(Store{Dir: hooks}.Prompts())
+func Partials(dir string) (*prompts.Set, error) {
+	return prompts.Load(Store{Dir: dir}.Prompts())
 }
 
 func RequireOutcome(r Hook) error {

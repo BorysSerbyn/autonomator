@@ -1,6 +1,6 @@
 Back to [[Home]]. See also [[Guides/Installing a server|Installing a server]], [[Guides/The menu bar app|The menu bar app]].
 
-A **remote** is Autonomator on another machine (a server, or another macOS or Linux desktop) that your desktop connects to over SSH. Its routines and hooks show in the same pages as yours, its problems in your status dot, and its notifications on your desktop.
+A **remote** is Autonomator on another machine (a server, or another macOS or Linux desktop) that your desktop connects to over SSH. Its routines and automations show in the same pages as yours, its problems in your status dot, and its notifications on your desktop.
 
 ## Before you add one
 - **The same app on both**, on versions that speak the same protocol: update them together
@@ -61,19 +61,19 @@ Host homelab-autono
 then `autono remotes add homelab homelab-autono`. Each key has its own access, and one remote serves several desktops at once.
 
 ## Its routines and hooks
-In the app, Routines and Hooks list yours first, then a section per remote, under its name. A remote that can't be reached shows its rows as it last saw them, marked as such.
+In the app, Automations lists yours first, then a section per remote, under its name. A remote that can't be reached shows its rows as it last saw them, marked as such.
 
 In the CLI, a remote's routine or hook is `<remote>:<name>`:
 
 ```sh
-autono routines list                      # yours, then each remote's
-autono routines list --remote homelab     # only homelab's (--local: only yours)
+autono automations list                      # yours, then each remote's
+autono automations list --remote homelab     # only homelab's (--local: only yours)
 autono run homelab:daily-report --dry-run
 autono stop homelab:daily-report
-autono routines pause homelab:daily-report
-autono hooks fire homelab:new-mail --event sample.json --dry-run
+autono automations pause homelab:daily-report
+autono automations fire homelab:new-mail --event sample.json --dry-run
 autono runs homelab:daily-report          # its runs, asked of the remote
-autono routines logs homelab:daily-report
+autono automations logs homelab:daily-report
 ```
 
 Each is done by the remote, as if you'd typed it there; a run you start keeps going if your laptop sleeps. Adding, trusting, editing and deleting routines, hooks, streams and plugins, sign-ins, settings and templates stay on the remote: do them in its own terminal (`ssh -t homelab`). The app shows them as unavailable on a remote's rows. A routine that isn't trusted there can't be resumed from here.

@@ -91,7 +91,7 @@ final class SetupViewModel: ObservableObject {
     private func prepare(_ step: SetupStep) {
         if step.step == .templates, templates == nil { loadTemplates(step) }
         if step.setting != nil { loadBackend(step) }
-        if step.step == .turn_hyphen_on, let name = step.subject { review(name, step.section?.rawValue) }
+        if step.step == .turn_hyphen_on, let name = step.subject { review(name) }
     }
 
     func take(_ step: SetupStep, _ action: Action) {
@@ -213,13 +213,13 @@ final class SetupViewModel: ObservableObject {
         }
     }
 
-    private func review(_ name: String, _ section: String?) {
-        let turnOn = turnOns[name] ?? makeTurnOn(name, section: SidebarSection(rawValue: section ?? "") ?? .routines)
+    private func review(_ name: String) {
+        let turnOn = turnOns[name] ?? makeTurnOn(name)
         Task { await turnOn.load() }
     }
 
-    private func makeTurnOn(_ name: String, section: SidebarSection) -> TurnOn<HookView> {
-        let turnOn = TurnOn(name: name, cli: cli) { $0.runnable(name, in: section) }
+    private func makeTurnOn(_ name: String) -> TurnOn<HookView> {
+        let turnOn = TurnOn(name: name, cli: cli) { $0.automation(name) }
         turnOn.granter.openURL = { NSWorkspace.shared.open($0) }
         turnOn.granter.granted = { [weak self] _ in self?.granted() }
         turnOn.turnedOn = { [weak self] in

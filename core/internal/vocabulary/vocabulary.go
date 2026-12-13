@@ -3,6 +3,13 @@ package vocabulary
 import "strings"
 
 const (
+	Tree   = "automations"
+	Noun   = "automation"
+	Title  = "Automation"
+	Titles = "Automations"
+)
+
+const (
 	ClockNoun   = "routine"
 	ClockNouns  = ClockNoun + "s"
 	ClockTitle  = "Routine"
@@ -19,3 +26,19 @@ var placeholders = strings.NewReplacer(
 )
 
 func Fill(text string) string { return placeholders.Replace(text) }
+
+const (
+	IconClock = "clock"
+	IconBolt  = "bolt"
+	IconGear  = "gear"
+)
+
+func Icon(section string, run bool) string {
+	switch {
+	case section == EventNouns:
+		return IconBolt
+	case run:
+		return IconClock
+	}
+	return IconGear
+}

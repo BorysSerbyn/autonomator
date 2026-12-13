@@ -1,238 +1,257 @@
 {
-  "name": "tell",
-  "actions": [
-    {
-      "name": "review",
-      "label": "Review",
-      "command": [
-        "hooks",
-        "trust",
-        "tell",
-        "--check"
-      ]
-    },
-    {
-      "name": "fire",
-      "label": "Fire…",
-      "command": [
-        "hooks",
-        "fire",
-        "tell"
-      ]
-    },
-    {
-      "name": "fire-dry-run",
-      "label": "Dry Run…",
-      "command": [
-        "hooks",
-        "fire",
-        "tell",
-        "--dry-run"
-      ]
-    },
-    {
-      "name": "turn-on",
-      "label": "Turn On…",
-      "command": [
-        "hooks",
-        "trust",
-        "tell",
-        "--yes",
-        "--resume"
-      ],
-      "review": true,
-      "confirm": {
-        "title": "Trust and Turn On",
-        "text": "Trusting it lets it run for real with what's listed above. Dry runs never need it."
-      }
-    },
-    {
-      "name": "logs",
-      "label": "Logs",
-      "command": [
-        "hooks",
-        "logs",
-        "tell"
-      ]
-    },
-    {
-      "name": "report",
-      "label": "Report a Problem",
-      "command": [
-        "hooks",
-        "report",
-        "tell"
-      ]
-    },
-    {
-      "name": "edit",
-      "label": "Edit…",
-      "command": [
-        "hooks",
-        "update",
-        "tell"
-      ]
-    },
-    {
-      "name": "delete",
-      "label": "Delete…",
-      "command": [
-        "hooks",
-        "delete",
-        "tell"
-      ],
-      "confirm": {
-        "title": "Delete tell?",
-        "text": "Its folder, settings, trust, secrets and memories are deleted; its run history and data folder are kept."
-      }
-    },
-    {
-      "name": "memories",
-      "label": "Memories",
-      "command": [
-        "memory",
-        "list",
-        "--routine",
-        "tell"
-      ]
-    }
-  ],
-  "path": "/home/me/.config/acme/routines/tell/routine.prompt",
-  "description": "Tells me",
-  "on": {
-    "stream": "home-key",
-    "type": "key.pressed"
+ "name": "tell",
+ "actions": [
+  {
+   "name": "review",
+   "label": "Review",
+   "command": [
+    "hooks",
+    "trust",
+    "tell",
+    "--check"
+   ]
   },
-  "enabled": false,
-  "staleness": "10m",
-  "stalenessText": "Runs up to 10m late",
-  "timeout": "20m",
-  "rate": 60,
-  "trusted": false,
-  "tools": [
-    "notify_me"
-  ],
-  "source": "---\nautonomator.on: {stream: home-key}\n---\nTell me.\n",
-  "builtinTools": [],
-  "effort": "",
-  "session": "",
-  "called": "prompt",
-  "problems": [
-    {
-      "text": "its stream home-key needs the Input Monitoring permission"
-    }
-  ],
-  "when": "When a key.pressed event (from home-key)",
-  "rateText": "At most 60 runs an hour",
+  {
+   "name": "fire",
+   "label": "Fire\u2026",
+   "command": [
+    "hooks",
+    "fire",
+    "tell"
+   ]
+  },
+  {
+   "name": "fire-dry-run",
+   "label": "Dry Run\u2026",
+   "command": [
+    "hooks",
+    "fire",
+    "tell",
+    "--dry-run"
+   ]
+  },
+  {
+   "name": "turn-on",
+   "label": "Turn On\u2026",
+   "command": [
+    "hooks",
+    "trust",
+    "tell",
+    "--yes",
+    "--resume"
+   ],
+   "review": true,
+   "confirm": {
+    "title": "Trust and Turn On",
+    "text": "Trusting it lets it run for real with what's listed above. Dry runs never need it."
+   }
+  },
+  {
+   "name": "logs",
+   "label": "Logs",
+   "command": [
+    "hooks",
+    "logs",
+    "tell"
+   ]
+  },
+  {
+   "name": "report",
+   "label": "Report a Problem",
+   "command": [
+    "hooks",
+    "report",
+    "tell"
+   ]
+  },
+  {
+   "name": "edit",
+   "label": "Edit\u2026",
+   "command": [
+    "hooks",
+    "update",
+    "tell"
+   ]
+  },
+  {
+   "name": "delete",
+   "label": "Delete\u2026",
+   "command": [
+    "hooks",
+    "delete",
+    "tell"
+   ],
+   "confirm": {
+    "title": "Delete tell?",
+    "text": "Its folder, settings, trust, secrets and memories are deleted; its run history and data folder are kept."
+   }
+  },
+  {
+   "name": "memories",
+   "label": "Memories",
+   "command": [
+    "memory",
+    "list",
+    "--routine",
+    "tell"
+   ]
+  }
+ ],
+ "path": "/home/me/.config/acme/routines/tell/routine.prompt",
+ "description": "Tells me",
+ "on": {
   "stream": "home-key",
-  "dependencies": [
-    {
-      "name": "notify",
-      "called": "plugin",
-      "by": [
-        "it"
-      ],
-      "plugin": {
-        "name": "notify"
-      }
+  "type": "key.pressed"
+ },
+ "enabled": false,
+ "staleness": "10m",
+ "stalenessText": "Runs up to 10m late",
+ "timeout": "20m",
+ "rate": 60,
+ "trusted": false,
+ "tools": [
+  "notify_me"
+ ],
+ "source": "---\nautonomator.on: {stream: home-key}\n---\nTell me.\n",
+ "builtinTools": [],
+ "effort": "",
+ "session": "",
+ "called": "prompt",
+ "problems": [
+  {
+   "text": "its stream home-key needs the Input Monitoring permission"
+  }
+ ],
+ "when": "When a key.pressed event (from home-key)",
+ "rateText": "At most 60 runs an hour",
+ "stream": "home-key",
+ "dependencies": [
+  {
+   "name": "notify",
+   "called": "plugin",
+   "by": [
+    "it"
+   ],
+   "plugin": {
+    "name": "notify"
+   }
+  },
+  {
+   "name": "input-monitoring",
+   "called": "permission",
+   "by": [
+    "its stream home-key"
+   ],
+   "permission": {
+    "permission": "input-monitoring",
+    "label": "Input Monitoring",
+    "state": "missing",
+    "where": "in System Settings > Privacy & Security > Input Monitoring",
+    "settingsUrl": "x-apple.systempreferences:com.apple.preference.security?Privacy_ListenEvent",
+    "blocks": true,
+    "shown": true,
+    "stateText": "Not allowed"
+   }
+  },
+  {
+   "name": "notifications",
+   "called": "permission",
+   "by": [
+    "its plugin notify"
+   ],
+   "permission": {
+    "permission": "notifications",
+    "label": "Notifications",
+    "state": "not-checked",
+    "where": "in System Settings > Notifications",
+    "settingsUrl": "x-apple.systempreferences:com.apple.Notifications-Settings.extension",
+    "blocks": true,
+    "shown": true,
+    "stateText": "Not checked yet"
+   }
+  },
+  {
+   "name": "full-disk-access",
+   "called": "permission",
+   "by": [
+    "its plugin files"
+   ],
+   "permission": {
+    "permission": "full-disk-access",
+    "label": "Full Disk Access",
+    "state": "unknown",
+    "blocks": false,
+    "shown": false,
+    "stateText": "Can't be checked"
+   }
+  },
+  {
+   "name": "camera",
+   "called": "permission",
+   "by": [
+    "its plugin snap"
+   ],
+   "permission": {
+    "permission": "camera",
+    "label": "Camera",
+    "state": "unsupported",
+    "blocks": false,
+    "shown": false,
+    "stateText": "Not on this computer"
+   }
+  },
+  {
+   "name": "home-key",
+   "called": "stream",
+   "by": [
+    "it"
+   ],
+   "stream": {
+    "name": "home-key",
+    "path": "/w/home-key/stream.yaml",
+    "mode": "live",
+    "program": {
+     "executable": "/w/home-key/watch",
+     "args": [],
+     "writes": false,
+     "secrets": [],
+     "writesText": "Doesn't write: it runs as it is in a dry run"
     },
-    {
-      "name": "input-monitoring",
-      "called": "permission",
-      "by": [
-        "its stream home-key"
-      ],
-      "permission": {
-        "permission": "input-monitoring",
-        "label": "Input Monitoring",
-        "state": "missing",
-        "where": "in System Settings > Privacy & Security > Input Monitoring",
-        "settingsUrl": "x-apple.systempreferences:com.apple.preference.security?Privacy_ListenEvent",
-        "blocks": true,
-        "shown": true,
-        "stateText": "Not allowed"
-      }
-    },
-    {
-      "name": "notifications",
-      "called": "permission",
-      "by": [
-        "its plugin notify"
-      ],
-      "permission": {
-        "permission": "notifications",
-        "label": "Notifications",
-        "state": "not-checked",
-        "where": "in System Settings > Notifications",
-        "settingsUrl": "x-apple.systempreferences:com.apple.Notifications-Settings.extension",
-        "blocks": true,
-        "shown": true,
-        "stateText": "Not checked yet"
-      }
-    },
-    {
-      "name": "full-disk-access",
-      "called": "permission",
-      "by": [
-        "its plugin files"
-      ],
-      "permission": {
-        "permission": "full-disk-access",
-        "label": "Full Disk Access",
-        "state": "unknown",
-        "blocks": false,
-        "shown": false,
-        "stateText": "Can't be checked"
-      }
-    },
-    {
-      "name": "camera",
-      "called": "permission",
-      "by": [
-        "its plugin snap"
-      ],
-      "permission": {
-        "permission": "camera",
-        "label": "Camera",
-        "state": "unsupported",
-        "blocks": false,
-        "shown": false,
-        "stateText": "Not on this computer"
-      }
-    },
-    {
-      "name": "home-key",
-      "called": "stream",
-      "by": [
-        "it"
-      ],
-      "stream": {
-        "name": "home-key",
-        "path": "/w/home-key/stream.yaml",
-        "mode": "live",
-        "program": {
-          "executable": "/w/home-key/watch",
-          "args": [],
-          "writes": false,
-          "secrets": [],
-          "writesText": "Doesn't write: it runs as it is in a dry run"
-        },
-        "enabled": true,
-        "trusted": true,
-        "modeText": "Runs live",
-        "state": "ok",
-        "health": "ok",
-        "summary": "Runs live"
-      }
-    }
-  ],
-  "wontRun": "It won't run until Input Monitoring and Notifications are allowed.",
+    "enabled": true,
+    "trusted": true,
+    "modeText": "Runs live",
+    "state": "ok",
+    "health": "ok",
+    "summary": "Runs live"
+   }
+  }
+ ],
+ "wontRun": "It won't run until Input Monitoring and Notifications are allowed.",
+ "section": "hooks",
+ "listText": "When a key.pressed event (from home-key)",
+ "problemsTitle": "Can't run",
+ "batchText": "One run per event.",
+ "about": "Tells me. When a key.pressed event (from home-key)",
+ "fileTitle": "Prompt file",
+ "fireNote": "A dry run intercepts its writes, and needs no trust.",
+ "accessTitle": "What it can reach",
+ "sectionTitle": "Hook",
+ "icon": "bolt",
+ "noun": "hook",
+ "tag": "Prompt",
+ "target": {
+  "action": "show-run",
+  "routine": "tell",
   "section": "hooks",
-  "listText": "When a key.pressed event (from home-key)",
-  "problemsTitle": "Can't run",
-  "batchText": "One run per event.",
-  "about": "Tells me. When a key.pressed event (from home-key)",
-  "fileTitle": "Prompt file",
-  "fireNote": "A dry run intercepts its writes, and needs no trust.",
-  "accessTitle": "What it can reach"
+  "review": true,
+  "command": [
+   "automations",
+   "trust",
+   "tell",
+   "--resume"
+  ]
+ },
+ "readOnlyNote": "Read-only: the app's copy. Update it from a terminal (`acme-auto automations update tell --from <file>`).",
+ "sampleEvent": "{\n  \"id\": \"sample-1\",\n  \"type\": \"key.pressed\",\n  \"data\": {}\n}",
+ "triggerTitle": "When it runs"
 }

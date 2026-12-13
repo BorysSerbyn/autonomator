@@ -17,6 +17,7 @@ import (
 
 type SignIn struct {
 	Name      string
+	Kind      string
 	Elsewhere string
 	Secrets   []Secret
 	OAuth     bool
@@ -210,13 +211,17 @@ func OfPlugins(ps *plugins.Set) []SignIn {
 }
 
 func ofPlugin(p pluginapi.Plugin) (SignIn, bool) {
-	x := SignIn{Name: p.Name}
+	x := SignIn{Name: p.Name, Kind: "in-process"}
 	srv := p.External
 	if srv == nil {
 		for _, sec := range p.InProcess.Secrets {
 			x.Secrets = append(x.Secrets, Secret{Key: plugins.SecretKey(p.Name, sec.Name), Label: sec.Prompt})
 		}
 		return x, len(x.Secrets) > 0
+	}
+	x.Kind = "local"
+	if srv.URL != "" {
+		x.Kind = "remote"
 	}
 	x.OAuth, x.Pairing = config.OAuth(*srv), srv.Pairing
 	if oc := srv.OAuthClient; oc != nil && x.OAuth {

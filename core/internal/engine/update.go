@@ -146,6 +146,7 @@ type UpdateStatus struct {
 	Development      bool       `json:"development"`
 	Automatic        bool       `json:"automatic" desc:"Automatic is whether automatic updates are on (the update.auto\nsetting, named by Setting)."`
 	Setting          string     `json:"setting"`
+	AutomaticText    string     `json:"automaticText" desc:"AutomaticText says what automatic updates do, in words."`
 	AutomaticBlocked string     `json:"automaticBlocked,omitempty" desc:"AutomaticBlocked says why this install isn't updated automatically,\neven with them on; empty when it is."`
 	CheckedAt        *time.Time `json:"checkedAt,omitempty" desc:"CheckedAt is when the latest release was last asked for, CheckError\nwhy that failed."`
 	CheckError       string     `json:"checkError,omitempty"`
@@ -162,7 +163,7 @@ func (a *App) UpdateStatus(now time.Time) (UpdateStatus, error) {
 		return UpdateStatus{}, err
 	}
 	out := UpdateStatus{
-		Current: product.Version, Development: Development(), Setting: AutoUpdateSetting,
+		Current: product.Version, Development: Development(), Setting: AutoUpdateSetting, AutomaticText: automaticUpdates,
 		AutomaticBlocked: autoBlocked(),
 		CheckedAt:        st.CheckedAt, CheckError: st.CheckError,
 		Latest: st.Latest, UpdateAvailable: update.Newer(product.Version, st.Latest),

@@ -1,7 +1,6 @@
 package ui
 
 import (
-	"strings"
 	"time"
 
 	"fyne.io/fyne/v2"
@@ -190,10 +189,7 @@ func (w *Stream) render() fyne.CanvasObject {
 	if c := w.granter.card(d.Dependencies); c != nil {
 		objects = append(objects, c)
 	}
-	file := sourceFile{title: d.FileTitle, description: d.Description, path: d.Path, source: d.Source}
-	if edit, ok := cli.Find(d.Actions, "edit"); ok {
-		file.update = w.cli.Command + " " + strings.Join(edit.Command, " ") + " --from <folder>/stream.yaml"
-	}
+	file := sourceFile{title: d.FileTitle, description: d.Description, path: d.Path, source: d.Source, note: d.ReadOnlyNote}
 	objects = append(objects, card(false, w.events()...), card(false, w.hooks()...), card(false, w.access()...), descriptionFile(file))
 	for _, o := range objects {
 		box.Add(o)

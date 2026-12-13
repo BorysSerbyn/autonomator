@@ -156,7 +156,7 @@ func TestCatchUpTakesThe20Oldest(t *testing.T) {
 	if take, left, err := a.CatchUpPlan(x, nil, time.Now()); err != nil || len(take) != 20 || left != 3 || take[0].Occurrence != occ[0] {
 		t.Fatalf("plan: %d %d %v", len(take), left, err)
 	}
-	if err := runstatus.Record(a.Layout.RunStatus(), "timesheet", "routines", runstatus.Run{StartedAt: time.Now(), Outcome: runstatus.OutcomeSuccess}, time.Now()); err != nil {
+	if err := runstatus.Record(a.Layout.RunStatus(), "timesheet", runstatus.Shown{Section: "routines", SectionTitle: "Routine", Noun: "routine", Icon: "clock"}, runstatus.Run{StartedAt: time.Now(), Outcome: runstatus.OutcomeSuccess}, time.Now()); err != nil {
 		t.Fatal(err)
 	}
 	if err := a.RequestStop("timesheet", false); err != nil {

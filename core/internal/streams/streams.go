@@ -128,7 +128,7 @@ func Parse(name, source string) (Stream, error) {
 		return Stream{}, fmt.Errorf("%s: %w", DescriptionFile, err)
 	}
 	if len(f.Holds) > 0 {
-		return Stream{}, fmt.Errorf("%s: holds is for a "+vocabulary.ClockNoun+": a stream runs while "+vocabulary.ClockNouns+" listen, so it can't hold an app closed", DescriptionFile)
+		return Stream{}, fmt.Errorf("%s: holds is for an "+vocabulary.Noun+": a stream runs while "+vocabulary.EventNouns+" listen, so it can't hold an app closed", DescriptionFile)
 	}
 	if f.Events.set && len(f.Events.events) == 0 {
 		return Stream{}, fmt.Errorf("%s: events: list each event type it prints with its label, or leave events out", DescriptionFile)

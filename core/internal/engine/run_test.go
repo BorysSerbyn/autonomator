@@ -39,7 +39,7 @@ func TestTurningRedNotifiesOnce(t *testing.T) {
 		!strings.Contains(n.Body, "fell over") || n.Hook != "r" || last == nil || n.Run != last.ID {
 		t.Fatalf("notification: %+v", n)
 	}
-	_ = runstatus.Record(a.Layout.RunStatus(), "r", "routines", runstatus.Run{StartedAt: time.Now(), Outcome: runstatus.OutcomeRunning}, time.Now())
+	_ = runstatus.Record(a.Layout.RunStatus(), "r", runstatus.Shown{Section: "routines", SectionTitle: "Routine", Noun: "routine", Icon: "clock"}, runstatus.Run{StartedAt: time.Now(), Outcome: runstatus.OutcomeRunning}, time.Now())
 	a.NotifyTurnedRed(time.Now())
 	run(failingBackend{}, engine.RunOptions{})
 	redNotifications(t, a, 1)

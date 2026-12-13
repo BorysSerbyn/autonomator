@@ -80,42 +80,42 @@ func (c *serveClient) ask(t *testing.T, command string, args map[string]any) rem
 func TestServe(t *testing.T) {
 	a := enginetest.Fixture(t, map[string]string{"standup": "queue"}, nil)
 	cfg := a.Layout.Config()
-	enginetest.WritePrompt(t, a.Layout.Clocked(), "fresh", "---\nautonomator.outcome: {done: It went., nothingToDo: []}\n---\nGo.\n")
+	enginetest.WritePrompt(t, a.Layout.Automations(), "fresh", "---\nautonomator.outcome: {done: It went., nothingToDo: []}\n---\nGo.\n")
 	c := startServe(t, cfg, false)
 	if h := c.hello; h.App != product.Name || h.Protocol != remote.Protocol || h.ReadOnly {
 		t.Fatalf("%+v", h)
 	}
-	if res := c.ask(t, "routines list", nil); res.ExitCode != 0 || !strings.Contains(string(res.Output), `"standup"`) {
+	if res := c.ask(t, "automations list", nil); res.ExitCode != 0 || !strings.Contains(string(res.Output), `"standup"`) {
 		t.Fatalf("%+v", res)
 	}
-	if res := c.ask(t, "routines pause", map[string]any{"routine": "standup"}); res.ExitCode != 0 {
+	if res := c.ask(t, "automations pause", map[string]any{"automation": "standup"}); res.ExitCode != 0 {
 		t.Fatalf("%+v", res)
 	}
 	for want, args := range map[string]map[string]any{
-		"unknown argument":                   {"routine": "standup", "--config": "/elsewhere"},
-		"--config=/elsewhere":                {"routine": "--config=/elsewhere"},
-		"this core only":                     {"routine": "homelab:standup"},
-		"can't be resumed from another core": {"routine": "fresh"},
+		"unknown argument":                   {"automation": "standup", "--config": "/elsewhere"},
+		"--config=/elsewhere":                {"automation": "--config=/elsewhere"},
+		"this core only":                     {"automation": "homelab:standup"},
+		"can't be resumed from another core": {"automation": "fresh"},
 	} {
-		command := "routines show"
+		command := "automations show"
 		if want == "can't be resumed from another core" {
-			command = "routines resume"
+			command = "automations resume"
 		}
 		if res := c.ask(t, command, args); res.ExitCode == 0 || !strings.Contains(res.Error+string(res.Output), want) {
 			t.Errorf("%v: %+v", args, res)
 		}
 	}
-	if res := c.ask(t, "routines logs", map[string]any{"routine": "standup", "out": "/tmp/x.zip"}); res.ExitCode == 0 {
+	if res := c.ask(t, "automations logs", map[string]any{"automation": "standup", "out": "/tmp/x.zip"}); res.ExitCode == 0 {
 		t.Errorf("logs took --out: %+v", res)
 	}
 	if res := c.ask(t, "runs", map[string]any{"routine": "../../elsewhere"}); res.ExitCode == 0 {
 		t.Errorf("runs read outside the history: %+v", res)
 	}
-	if res := c.ask(t, "routines resume", map[string]any{"routine": "standup"}); res.ExitCode != 0 {
+	if res := c.ask(t, "automations resume", map[string]any{"automation": "standup"}); res.ExitCode != 0 {
 		t.Errorf("a trusted routine wasn't resumed: %+v", res)
 	}
 	ro := startServe(t, cfg, true)
-	if res := ro.ask(t, "routines pause", map[string]any{"routine": "standup"}); !ro.hello.ReadOnly || res.ExitCode == 0 {
+	if res := ro.ask(t, "automations pause", map[string]any{"automation": "standup"}); !ro.hello.ReadOnly || res.ExitCode == 0 {
 		t.Errorf("read-only paused: %+v", res)
 	}
 }
@@ -125,14 +125,14 @@ func TestClientOverServe(t *testing.T) {
 	exe := ok(os.Executable())(t)
 	serve := remote.Command{Path: exe, Args: []string{"--config", a.Layout.Config(), "serve"}, Env: []string{cliEnv + "=1"}}
 	ctx := context.Background()
-	if res, err := remote.Once(ctx, serve, "routines list", nil); err != nil || res.ExitCode != 0 || !strings.Contains(string(res.Output), `"standup"`) {
+	if res, err := remote.Once(ctx, serve, "automations list", nil); err != nil || res.ExitCode != 0 || !strings.Contains(string(res.Output), `"standup"`) {
 		t.Fatalf("%v %+v", err, res)
 	}
 	c := ok(remote.Dial(ctx, serve))(t)
 	if c.Hello.App != product.Name || c.Hello.ReadOnly {
 		t.Fatalf("%+v", c.Hello)
 	}
-	if res, err := c.Do(ctx, "routines pause", map[string]any{"routine": "standup"}); err != nil || res.ExitCode != 0 {
+	if res, err := c.Do(ctx, "automations pause", map[string]any{"automation": "standup"}); err != nil || res.ExitCode != 0 {
 		t.Fatalf("%v %+v", err, res)
 	}
 	must(t, c.Close())

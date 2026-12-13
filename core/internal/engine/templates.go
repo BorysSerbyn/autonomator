@@ -51,6 +51,7 @@ type TemplateInfo struct {
 	SupportsBackend  bool           `json:"supportsBackend" desc:"SupportsBackend is false for a template that doesn't work with the\nselected backend (llm.backend): installing it is refused."`
 	Installed        bool           `json:"installed" desc:"Installed is true when one of its kind with the template's name exists."`
 	InstalledVersion string         `json:"installedVersion,omitempty" desc:"InstalledVersion is the version the one installed under its name came\nfrom, when it was installed from it and the template says one."`
+	ComesWith        string         `json:"comesWith,omitempty" desc:"ComesWith says, for one of With, that it comes with the template\n(\"Comes with the stream cal (cal-watch), installed with it\")."`
 	With             []TemplateInfo `json:"with,omitempty" desc:"With are the templates it brings (its stream, the apps it needs), each\nas its own row: installing it installs those not installed too\n(untrusted, as add would). A required one (a stream) is one choice with\nit: it isn't listed on its own, its parameters are among this one's\n(params) while it isn't installed, and it's for the OSes they both run\non. An optional one (an app) is listed on its own too, and brought only\nwhere it runs."`
 }
 
@@ -104,6 +105,7 @@ func (a *App) Templates(all bool) ([]TemplateInfo, error) {
 			}
 			if !wi.Installed {
 				row.Params = templateParams(row.Params, w)
+				wi.ComesWith = "Comes with the " + w.Kind + " " + w.Name + " (" + w.ID + "), installed with it"
 			}
 			row.With = append(row.With, wi)
 		}
@@ -219,7 +221,7 @@ func (a *App) InstallTemplate(ctx context.Context, plan TemplatePlan, values map
 		if err := a.RecordInstall(name, t, nil); err != nil {
 			warning = fmt.Sprintf("recording %s's install (so template updates can be offered): %v", name, err)
 		}
-		return []Added{{Kind: t.Kind, Name: name, Path: path, Text: promptStore.installed(t.ID, name, path)}}, warning, nil
+		return []Added{{Kind: t.Kind, Name: name, Path: path, Text: formStore(t).installed(t.ID, name, path)}}, warning, nil
 	}
 	for _, with := range plan.With {
 		one, err := a.installFolder(ctx, with, with.Name, values, log)
@@ -267,20 +269,21 @@ func (a *App) installPrompt(t templates.Template, name string, values map[string
 	if err != nil {
 		return "", fmt.Errorf("template %s: %w", t.ID, err)
 	}
-	defs := parsed.Settings(promptStore.Key(name, ""))
-	r, err := add(a, promptStore, name, defs, false, func() (hooks.Hook, error) {
+	ps := storeOfHook(parsed)
+	defs := parsed.Settings(ps.Key(name, ""))
+	r, err := add(a, ps, name, defs, false, func() (hooks.Hook, error) {
 		st := settings.Store{Path: a.Layout.Config(), Extra: defs}
 		for _, p := range t.Params {
 			if v, ok := values[p.Name]; ok {
-				if _, err := st.Set(promptStore.Key(name, "params."+p.Name), v); err != nil {
+				if _, err := st.Set(ps.Key(name, "params."+p.Name), v); err != nil {
 					return hooks.Hook{}, err
 				}
 			}
 		}
-		return clockWords.files(a.Layout).Write(name, name+prompts.Ext, src, false)
+		return automationFiles(a.Layout).Write(name, name+prompts.Ext, src, false)
 	})
 	if err != nil {
-		_ = (settings.Store{Path: a.Layout.Config()}).ResetPrefix(promptStore.Key(name, ""))
+		_ = (settings.Store{Path: a.Layout.Config()}).ResetPrefix(ps.Key(name, ""))
 	}
 	return r.Path, err
 }

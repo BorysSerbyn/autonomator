@@ -28,17 +28,16 @@ func TestProgramCommands(t *testing.T) {
 	desc := programSource(t, "description: Backs up my notes\nexecutable: ./prog\nwrites: true\nschedule: \"0 9 * * *\"\n"+
 		"secrets:\n  - name: api-token\n", "echo \"args: $*\"\necho 'Copied 3 files' > \"$PA_RESULT\"\n")
 	for want, args := range map[string][]string{
-		"file's path":    {"routines", "add", "backup", "--from", "-"},
-		"already exists": {"routines", "add", "standup", "--from", desc},
+		"already exists": {"automations", "create", "standup", "--from", desc},
+		"--kind llm":     {"automations", "create", "backup", "--kind", "llm", "--from", desc},
 	} {
 		cliFails(t, cfg, want, args...)
 	}
-	cliFails(t, cfg, "a hook runs on a stream's events", "hooks", "add", "backup", "--from", desc)
-	if added := cliJSON[Change](t, cfg, "routines", "create", "backup", "--from", desc); *added.Enabled {
+	if added := cliJSON[Change](t, cfg, "routines", "add", "backup", "--from", desc); *added.Enabled {
 		t.Fatalf("%+v", added)
 	}
 	if list := cliJSON[[]engine.HookView](t, cfg, "routines", "list"); len(list) != 2 || list[0].Called != "program" || list[1].Called != "prompt" {
-		t.Fatalf("routines list: %+v", list)
+		t.Fatalf("automations list: %+v", list)
 	}
 	if show := cliJSON[engine.HookView](t, cfg, "routines", "show", "backup"); show.Program == nil || show.Program.Secrets[0].Env != "API_TOKEN" || show.Trusted {
 		t.Fatalf("%+v", show)

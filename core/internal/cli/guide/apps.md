@@ -36,7 +36,7 @@ The running script exits 0 when it's running and 1 when it isn't, as `pgrep` doe
 `%{command} apps list` and `%{command} apps show <name>` say whether each is running and trusted. An app's name is shared with routines and streams: no two of them have the same name.
 
 ## Naming the apps something needs
-A program (its routine.yaml or hook.yaml) or a stream lists them in its file:
+A program (its automation.yaml) or a stream lists them in its file:
 ```yaml
 executable: ./export
 writes: true
@@ -52,7 +52,7 @@ p.Dependencies = []pluginapi.Dependency{
 A run opens the apps it needs first, with their start scripts, and waits up to 20 seconds for each to say it's running; while something that's on needs an app, the scheduler keeps it open (`apps.keep-open`). `%{command} apps open <name>` opens one now. A routine whose stream needs an app that isn't running hears nothing until it is. An app something needs can't be deleted; `%{command} apps show <name>` says what needs it. Nothing stops the person quitting an app by hand: the scheduler opens it again within five minutes.
 
 ## Holding an app closed
-Some work needs an app quit while it runs: backing up its library, say. A program lists those apps in its routine.yaml (or hook.yaml), and a plugin in Go among its dependencies (`pluginapi.App("photos").Off()`, with the same optional `ForTools`):
+Some work needs an app quit while it runs: backing up its library, say. A program lists those apps in its automation.yaml, and a plugin in Go among its dependencies (`pluginapi.App("photos").Off()`, with the same optional `ForTools`):
 ```yaml
 executable: ./backup
 writes: true

@@ -22,7 +22,7 @@ import (
 type Template struct {
 	ID                          string          `json:"id" desc:"ID is its tag path and name, e.g. \"projects/acme/standup\"."`
 	Name                        string          `json:"name"`
-	Kind                        string          `json:"kind" jsonschema:"enum=routine,enum=hook,enum=stream,enum=app" desc:"Kind is what installing it adds."`
+	Kind                        string          `json:"kind" jsonschema:"enum=routine,enum=program,enum=hook,enum=stream,enum=app" desc:"Kind is what installing it adds: a routine (a prompt on a schedule),\na program (on a schedule), a hook (on events), a stream or an app."`
 	Tags                        []string        `json:"tags"`
 	Project                     string          `json:"project,omitempty" desc:"Project is the project it's for (its folder under projects/, e.g.\n\"acme\"); empty for every project or none."`
 	Description                 string          `json:"description,omitempty"`
@@ -111,15 +111,16 @@ func List(dir string, hook Form, forms ...Form) (list []Template, skipped []erro
 			tags = strings.Split(filepath.ToSlash(rel), "/")
 		}
 		for _, r := range set.Prompts {
-			if _, err := hooks.Parse(r.Name, r.Path, r.Source); err != nil {
-				skipped = append(skipped, fmt.Errorf("template %s: %w", r.Path, err))
-				continue
-			}
-			out = append(out, Template{
+			t := Template{
 				ID: strings.Join(append(slices.Clone(tags), r.Name), "/"), Name: r.Name, Kind: hook.Noun(), Form: hook, Model: true, Tags: tags, Project: projectOf(tags),
 				Description: r.Description, Platforms: r.Platforms, Backends: r.Backends, Params: r.Params, Path: r.Path, Prompt: r,
 				Version: r.Version, Changes: r.Changes, Hash: TextHash(r.Source),
-			})
+			}
+			if err := hook.Read(&t, r.Path, r.Source); err != nil {
+				skipped = append(skipped, fmt.Errorf("template %s: %w", r.Path, err))
+				continue
+			}
+			out = append(out, t)
 		}
 	}
 	sort.Slice(out, func(i, j int) bool { return out[i].ID < out[j].ID })

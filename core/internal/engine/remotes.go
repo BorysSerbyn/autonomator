@@ -44,6 +44,7 @@ func (a *App) Remotes() []runstatus.Remote {
 	for _, name := range a.RemoteNames() {
 		r := a.RemoteCache(name).Remote
 		r.Destination, r.Command = a.Config.Remotes[name].Destination, a.Config.Remotes[name].Command
+		r.StateText = r.Said(time.Now())
 		out = append(out, r)
 	}
 	return out

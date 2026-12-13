@@ -63,7 +63,7 @@ func TestAClickShowsWhatTheCoreSays(t *testing.T) {
 
 	tr.Desk().Invoked(n.find("standup failed"), "default")
 	eventually(t, "the routine on its run", func() bool {
-		return w.has(Window{Kind: RoutineWindow, Name: "standup", Run: "r-42"})
+		return w.has(Window{Kind: AutomationWindow, Name: "standup", Run: "r-42"})
 	})
 	if !f.hasRun("notifications open n1 --json") {
 		t.Fatalf("%q", f.ran())
@@ -109,7 +109,7 @@ func TestAcknowledgeOnANotification(t *testing.T) {
 	}
 	tr.Desk().Invoked(n.find("Door open"), "default")
 	eventually(t, "the routine on its run", func() bool {
-		return w.has(Window{Kind: RoutineWindow, Name: "front-door", Run: "r-7"})
+		return w.has(Window{Kind: AutomationWindow, Name: "front-door", Run: "r-7"})
 	})
 	if f.hasRun("notifications ack n7 --json") {
 		t.Fatal("a click acknowledged it")
@@ -136,7 +136,7 @@ func TestAClickOpensItsLink(t *testing.T) {
 	case <-time.After(5 * time.Second):
 		t.Fatal("the link didn't open")
 	}
-	if f.hasRun("notifications ack n9 --json") || w.has(Window{Kind: RoutinesWindow}) {
+	if f.hasRun("notifications ack n9 --json") || w.has(Window{Kind: AutomationsWindow}) {
 		t.Fatal("a click acknowledged it, or opened a window")
 	}
 }

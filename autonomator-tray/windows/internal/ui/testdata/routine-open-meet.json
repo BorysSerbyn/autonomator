@@ -1,177 +1,196 @@
 {
-  "name": "open-meet",
-  "actions": [
-    {
-      "name": "review",
-      "label": "Review",
-      "command": [
-        "hooks",
-        "trust",
-        "open-meet",
-        "--check"
-      ]
-    },
-    {
-      "name": "fire",
-      "label": "Fire…",
-      "command": [
-        "hooks",
-        "fire",
-        "open-meet"
-      ]
-    },
-    {
-      "name": "fire-dry-run",
-      "label": "Dry Run…",
-      "command": [
-        "hooks",
-        "fire",
-        "open-meet",
-        "--dry-run"
-      ]
-    },
-    {
-      "name": "pause",
-      "label": "Pause",
-      "command": [
-        "hooks",
-        "pause",
-        "open-meet"
-      ]
-    },
-    {
-      "name": "logs",
-      "label": "Logs",
-      "command": [
-        "hooks",
-        "logs",
-        "open-meet"
-      ]
-    },
-    {
-      "name": "report",
-      "label": "Report a Problem",
-      "command": [
-        "hooks",
-        "report",
-        "open-meet"
-      ]
-    },
-    {
-      "name": "sign-in",
-      "label": "Sign In",
-      "command": [
-        "auth",
-        "login",
-        "open-meet"
-      ]
-    },
-    {
-      "name": "edit",
-      "label": "Edit…",
-      "command": [
-        "hooks",
-        "update",
-        "open-meet"
-      ]
-    },
-    {
-      "name": "delete",
-      "label": "Delete…",
-      "command": [
-        "hooks",
-        "delete",
-        "open-meet"
-      ],
-      "confirm": {
-        "title": "Delete open-meet?",
-        "text": "Its folder, settings, trust, secrets and memories are deleted; its run history and data folder are kept."
-      }
-    }
-  ],
-  "path": "/home/me/.config/acme/routines/open-meet/routine.yaml",
-  "description": "Opens Meet",
-  "on": {
-    "stream": "cal",
-    "type": "meeting.started"
+ "name": "open-meet",
+ "actions": [
+  {
+   "name": "review",
+   "label": "Review",
+   "command": [
+    "hooks",
+    "trust",
+    "open-meet",
+    "--check"
+   ]
   },
-  "enabled": true,
-  "staleness": "2m",
-  "stalenessText": "Runs up to 2m late",
-  "timeout": "20m",
-  "rate": 20,
-  "folder": "/home/me/.config/acme/hook-data/open-meet",
-  "trusted": true,
-  "program": {
-    "executable": "/home/me/.config/acme/routines/open-meet/act",
-    "checksum": "666611730ed583c4fae0",
-    "args": [],
-    "writes": true,
-    "secrets": [
-      {
-        "name": "meet-token",
-        "env": "MEET_TOKEN",
-        "stored": false
-      }
-    ],
-    "writesText": "Writes: a dry run passes it --dry-run"
+  {
+   "name": "fire",
+   "label": "Fire\u2026",
+   "command": [
+    "hooks",
+    "fire",
+    "open-meet"
+   ]
   },
-  "source": "description: Opens Meet\nexecutable: ./act\nwrites: true\non: {stream: cal, type: meeting.started}\n",
-  "tools": [],
-  "builtinTools": [],
-  "effort": "",
-  "session": "",
-  "called": "program",
-  "when": "When a meeting.started event (from cal)",
-  "rateText": "At most 20 runs an hour",
+  {
+   "name": "fire-dry-run",
+   "label": "Dry Run\u2026",
+   "command": [
+    "hooks",
+    "fire",
+    "open-meet",
+    "--dry-run"
+   ]
+  },
+  {
+   "name": "pause",
+   "label": "Pause",
+   "command": [
+    "hooks",
+    "pause",
+    "open-meet"
+   ]
+  },
+  {
+   "name": "logs",
+   "label": "Logs",
+   "command": [
+    "hooks",
+    "logs",
+    "open-meet"
+   ]
+  },
+  {
+   "name": "report",
+   "label": "Report a Problem",
+   "command": [
+    "hooks",
+    "report",
+    "open-meet"
+   ]
+  },
+  {
+   "name": "sign-in",
+   "label": "Sign In",
+   "command": [
+    "auth",
+    "login",
+    "open-meet"
+   ]
+  },
+  {
+   "name": "edit",
+   "label": "Edit\u2026",
+   "command": [
+    "hooks",
+    "update",
+    "open-meet"
+   ]
+  },
+  {
+   "name": "delete",
+   "label": "Delete\u2026",
+   "command": [
+    "hooks",
+    "delete",
+    "open-meet"
+   ],
+   "confirm": {
+    "title": "Delete open-meet?",
+    "text": "Its folder, settings, trust, secrets and memories are deleted; its run history and data folder are kept."
+   }
+  }
+ ],
+ "path": "/home/me/.config/acme/routines/open-meet/routine.yaml",
+ "description": "Opens Meet",
+ "on": {
   "stream": "cal",
-  "dependencies": [
-    {
-      "name": "cal",
-      "called": "stream",
-      "by": [
-        "it"
-      ],
-      "stream": {
-        "name": "cal",
-        "path": "/home/me/.config/acme/streams/cal/stream.yaml",
-        "mode": "poll",
-        "interval": "30s",
-        "timeout": "30s",
-        "program": {
-          "executable": "/home/me/.config/acme/streams/cal/watch",
-          "checksum": "9ab8",
-          "args": [],
-          "writes": false,
-          "secrets": [],
-          "writesText": "Doesn't write: it runs as it is in a dry run"
-        },
-        "enabled": false,
-        "trusted": true,
-        "error": "exit 1: calendar unreachable",
-        "errorAt": "2026-11-21T11:00:00Z",
-        "modeText": "Polls every 30s",
-        "state": "paused",
-        "health": "none",
-        "summary": "Paused"
-      }
-    }
+  "type": "meeting.started"
+ },
+ "enabled": true,
+ "staleness": "2m",
+ "stalenessText": "Runs up to 2m late",
+ "timeout": "20m",
+ "rate": 20,
+ "folder": "/home/me/.config/acme/hook-data/open-meet",
+ "trusted": true,
+ "program": {
+  "executable": "/home/me/.config/acme/routines/open-meet/act",
+  "checksum": "666611730ed583c4fae0",
+  "args": [],
+  "writes": true,
+  "secrets": [
+   {
+    "name": "meet-token",
+    "env": "MEET_TOKEN",
+    "stored": false
+   }
   ],
-  "health": "ok",
-  "summary": "Waiting for events",
-  "lastRun": {
-    "id": "open-meet/2026-11-21T093000",
-    "origin": "event",
-    "startedAt": "2026-11-21T09:30:00Z",
-    "outcome": "success",
-    "reason": "Opened Meet",
-    "health": "ok"
-  },
+  "writesText": "Writes: a dry run passes it --dry-run"
+ },
+ "source": "description: Opens Meet\nexecutable: ./act\nwrites: true\non: {stream: cal, type: meeting.started}\n",
+ "tools": [],
+ "builtinTools": [],
+ "effort": "",
+ "session": "",
+ "called": "program",
+ "when": "When a meeting.started event (from cal)",
+ "rateText": "At most 20 runs an hour",
+ "stream": "cal",
+ "dependencies": [
+  {
+   "name": "cal",
+   "called": "stream",
+   "by": [
+    "it"
+   ],
+   "stream": {
+    "name": "cal",
+    "path": "/home/me/.config/acme/streams/cal/stream.yaml",
+    "mode": "poll",
+    "interval": "30s",
+    "timeout": "30s",
+    "program": {
+     "executable": "/home/me/.config/acme/streams/cal/watch",
+     "checksum": "9ab8",
+     "args": [],
+     "writes": false,
+     "secrets": [],
+     "writesText": "Doesn't write: it runs as it is in a dry run"
+    },
+    "enabled": false,
+    "trusted": true,
+    "error": "exit 1: calendar unreachable",
+    "errorAt": "2026-11-21T11:00:00Z",
+    "modeText": "Polls every 30s",
+    "state": "paused",
+    "health": "none",
+    "summary": "Paused"
+   }
+  }
+ ],
+ "health": "ok",
+ "summary": "Waiting for events",
+ "lastRun": {
+  "id": "open-meet/2026-11-21T093000",
+  "origin": "event",
+  "startedAt": "2026-11-21T09:30:00Z",
+  "outcome": "success",
+  "reason": "Opened Meet",
+  "health": "ok"
+ },
+ "section": "hooks",
+ "listText": "When a meeting.started event (from cal)",
+ "problemsTitle": "Can't run",
+ "about": "Opens Meet. When a meeting.started event (from cal)",
+ "fileTitle": "Program file",
+ "fireNote": "A program hook needs trusting even for a dry run.",
+ "accessTitle": "What it runs",
+ "sectionTitle": "Hook",
+ "icon": "bolt",
+ "noun": "hook",
+ "tag": "Program",
+ "target": {
+  "action": "show-run",
+  "routine": "open-meet",
   "section": "hooks",
-  "listText": "When a meeting.started event (from cal)",
-  "problemsTitle": "Can't run",
-  "about": "Opens Meet. When a meeting.started event (from cal)",
-  "fileTitle": "Program file",
-  "fireNote": "A program hook needs trusting even for a dry run.",
-  "accessTitle": "What it runs"
+  "review": true,
+  "command": [
+   "automations",
+   "trust",
+   "open-meet",
+   "--resume"
+  ]
+ },
+ "readOnlyNote": "Read-only: the app's copy. Update it from a terminal (`acme-auto automations update open-meet --from <file>`).",
+ "sampleEvent": "{\n  \"id\": \"sample-1\",\n  \"type\": \"meeting.started\",\n  \"data\": {}\n}",
+ "triggerTitle": "When it runs"
 }

@@ -50,7 +50,7 @@ type NoMeter struct{}
 func (NoMeter) Kind() string { return KindNone }
 
 func (NoMeter) Measure(context.Context, Inputs) (Report, error) {
-	return Report{Kind: KindNone, Windows: []Window{}, Title: "No usage limit with this backend: the app can't read its usage, and its runs have no cost."}, nil
+	return Report{Kind: KindNone, Windows: []Window{}, Title: "No usage limit with this backend: its usage can't be read, and its runs have no cost.", TitleInBody: true}, nil
 }
 
 func money(v float64) string { return fmt.Sprintf("$%.2f", v) }

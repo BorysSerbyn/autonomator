@@ -47,25 +47,24 @@ public enum Target: Equatable, Sendable {
     case show(Destination, run: String? = nil, gaps: Bool = false)
 
     public init(
-        action: String, url: String?, routine: String?, section: String?, run: String?, gaps: Bool?, stream: String?
+        action: String, url: String?, routine: String?, run: String?, gaps: Bool?, stream: String?
     ) {
         switch action {
         case "open-url":
-            self = url.flatMap(URL.init(string:)).map(Target.url) ?? .show(.routines)
+            self = url.flatMap(URL.init(string:)).map(Target.url) ?? .show(.automations)
         case "show-run":
             guard let routine, !routine.isEmpty else {
-                self = .show(.routines)
+                self = .show(.automations)
                 return
             }
-            self = .show(
-                .runnable(routine, section: section), run: run?.isEmpty == false ? run : nil, gaps: gaps == true)
+            self = .show(.automation(routine), run: run?.isEmpty == false ? run : nil, gaps: gaps == true)
         case "show-stream":
-            self = stream.map { .show(.stream($0)) } ?? .show(.hooks)
+            self = stream.map { .show(.stream($0)) } ?? .show(.automations)
         case "show-updates": self = .show(.updates)
         case "show-setup": self = .show(.setup)
         case "show-notifications": self = .show(.notifications)
         case "show-remotes": self = .show(.settings)
-        default: self = .show(.routines)
+        default: self = .show(.automations)
         }
     }
 }
@@ -73,17 +72,15 @@ public enum Target: Equatable, Sendable {
 extension RunStatusReason {
     public var target: Target {
         Target(
-            action: action.rawValue, url: url, routine: routine, section: section?.rawValue, run: run, gaps: gaps,
-            stream: stream)
+            action: action.rawValue, url: url, routine: routine, run: run, gaps: gaps, stream: stream)
     }
 
-    public var dot: RunStatus.Light { failed == true ? .red : RunStatus.Light(health: health.rawValue) }
+    public var dot: RunStatus.Light { RunStatus.Light(health: health.rawValue) }
 }
 
 extension ClickOutput {
     public var target: Target {
         Target(
-            action: action.rawValue, url: url, routine: routine, section: section?.rawValue, run: run, gaps: gaps,
-            stream: stream)
+            action: action.rawValue, url: url, routine: routine, run: run, gaps: gaps, stream: stream)
     }
 }

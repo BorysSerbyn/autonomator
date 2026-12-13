@@ -15,10 +15,10 @@ struct NotificationsView: View {
                 }
                 if let error = model.loadError {
                     Banner(
-                        title: "Couldn't read notifications", message: error, systemImage: "xmark.octagon.fill",
+                        title: model.words?.errorTitle ?? "", message: error, systemImage: "xmark.octagon.fill",
                         tint: .red)
                 } else if model.loaded && model.notes.isEmpty {
-                    NotificationsEmpty(filter: model.filter)
+                    NotificationsEmpty(filter: model.filter, words: model.words(model.filter))
                 } else if !model.notes.isEmpty {
                     list
                 } else {
@@ -37,7 +37,7 @@ struct NotificationsView: View {
         HStack(alignment: .center, spacing: 12) {
             VStack(alignment: .leading, spacing: 2) {
                 Text("Notifications").font(.title2.weight(.semibold))
-                Text(Self.subtitle(waiting: model.waitingCount))
+                Text(Self.subtitle(waiting: model.waitingCount, everything: model.words?.subtitle ?? ""))
                     .font(.subheadline)
                     .foregroundStyle(.secondary)
                     .fixedSize(horizontal: false, vertical: true)
@@ -59,9 +59,9 @@ struct NotificationsView: View {
         }
     }
 
-    static func subtitle(waiting: Int) -> String {
+    static func subtitle(waiting: Int, everything: String) -> String {
         switch waiting {
-        case 0: "Everything the app, your routines and your hooks told you, newest first."
+        case 0: everything
         case 1: "1 needs acknowledgement. The dot stays yellow until you acknowledge it."
         default: "\(waiting) need acknowledgement. The dot stays yellow until you acknowledge them."
         }
@@ -70,7 +70,7 @@ struct NotificationsView: View {
     private var pills: some View {
         HStack(spacing: 8) {
             ForEach(NotificationFilter.allCases, id: \.self) { pill in
-                Pill(title: pill.title, selected: model.filter == pill) {
+                Pill(title: model.title(pill), selected: model.filter == pill) {
                     Task { await model.choose(pill) }
                 }
             }
@@ -134,6 +134,7 @@ struct Pill: View {
 
 struct NotificationsEmpty: View {
     let filter: NotificationFilter?
+    let words: (title: String, text: String?)
 
     var body: some View {
         SettingsCard {
@@ -141,8 +142,8 @@ struct NotificationsEmpty: View {
                 Image(systemName: filter == .waiting ? "checkmark.circle.fill" : "bell.slash")
                     .font(.system(size: 30))
                     .foregroundStyle(filter == .waiting ? Color.green : Color.secondary)
-                Text(Self.title(filter)).font(.headline)
-                if let hint = Self.hint(filter) {
+                Text(words.title).font(.headline)
+                if let hint = words.text, !hint.isEmpty {
                     Text(hint)
                         .font(.subheadline)
                         .foregroundStyle(.secondary)
@@ -152,23 +153,6 @@ struct NotificationsEmpty: View {
             .frame(maxWidth: .infinity)
             .padding(.vertical, 32)
             .padding(.horizontal, 24)
-        }
-    }
-
-    static func title(_ filter: NotificationFilter?) -> String {
-        switch filter {
-        case nil: "No notifications"
-        case .waiting: "All caught up"
-        case .system: "No system notifications"
-        case .run: "No notifications from routines or hooks"
-        }
-    }
-
-    static func hint(_ filter: NotificationFilter?) -> String? {
-        switch filter {
-        case nil: "What the app, your routines and your hooks tell you shows here."
-        case .waiting: "Nothing needs acknowledgement."
-        default: nil
         }
     }
 }
@@ -181,11 +165,7 @@ struct NotificationRow: View {
     @State private var hovering = false
 
     static func symbol(_ note: CoreNotification) -> String {
-        switch note.icon {
-        case .system: SidebarSection.settings.systemImage
-        case .routine: SidebarSection.routines.systemImage
-        case .hook: SidebarSection.hooks.systemImage
-        }
+        iconSymbol(note.icon.rawValue)
     }
 
     private static let iconSize: CGFloat = 26

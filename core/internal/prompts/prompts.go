@@ -192,7 +192,7 @@ func (s *Set) Find(name string) (Prompt, error) {
 		names = append(names, r.Name)
 	}
 	if len(names) == 0 {
-		return Prompt{}, fmt.Errorf("no "+vocabulary.ClockNoun+" %q: there are no "+vocabulary.ClockNouns+" installed", name)
+		return Prompt{}, fmt.Errorf("no "+vocabulary.Noun+" %q: there are no "+vocabulary.Tree+" installed", name)
 	}
 	return Prompt{}, fmt.Errorf("no "+vocabulary.ClockNoun+" %q (have: %s)", name, strings.Join(names, ", "))
 }

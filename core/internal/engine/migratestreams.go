@@ -19,7 +19,7 @@ func moveStreamPaths(a *App, _ secrets.Store) error {
 	l := a.Layout
 	var errs []error
 	for from, to := range map[string]string{l.in("watchers"): l.Streams(), l.in("watcher-data"): l.in("stream-data"), l.in("watcher-state.json"): l.StreamState()} {
-		errs = append(errs, move(from, to))
+		errs = append(errs, leftAsIs(move(from, to)))
 	}
 	return errors.Join(errs...)
 }
@@ -64,7 +64,7 @@ func renameStreamFiles(a *App, _ secrets.Store) error {
 		var errs []error
 		for _, dir := range folders(a.Layout.Streams()) {
 			if former, now := filepath.Join(dir, formerStream+".yaml"), filepath.Join(dir, streams.DescriptionFile); exists(former) && !exists(now) {
-				errs = append(errs, os.Rename(former, now))
+				errs = append(errs, leftAsIs(os.Rename(former, now)))
 			}
 		}
 		return errors.Join(errs...)
@@ -128,13 +128,13 @@ func renameHistory(a *App, _ secrets.Store) error {
 	}
 	var errs []error
 	for _, path := range paths {
-		errs = append(errs, editRecord(path, []string{formerStream, formerBackend}, func(v any) bool {
+		errs = append(errs, leftAsIs(editRecord(path, []string{formerStream, formerBackend}, func(v any) bool {
 			changed := replaced(field(v, "result"), "backend", formerBackend, "api")
 			for _, e := range items(field(v, "events")) {
 				changed = renamed(e, formerStream, "stream") || changed
 			}
 			return changed
-		}))
+		})))
 	}
 	return errors.Join(errs...)
 }
@@ -151,7 +151,7 @@ func liveStreams(a *App, _ secrets.Store) error {
 		}
 		to := formerLiveMode.ReplaceAll(raw, []byte("mode:${1}${2}live${3}${4}"))
 		if err := a.rewrite(filepath.Base(dir), path, raw, to, nil); err != nil {
-			errs = append(errs, fmt.Errorf("%s: %w", path, err))
+			errs = append(errs, leftAsIs(fmt.Errorf("%s: %w", path, err)))
 		}
 	}
 	return errors.Join(errs...)
@@ -176,7 +176,7 @@ func hookStreams(a *App, _ secrets.Store) error {
 			continue
 		}
 		if err := a.rewrite(filepath.Base(dir), path, raw, []byte(to), nil); err != nil {
-			errs = append(errs, fmt.Errorf("%s: %w", path, err))
+			errs = append(errs, leftAsIs(fmt.Errorf("%s: %w", path, err)))
 		}
 	}
 	return errors.Join(errs...)

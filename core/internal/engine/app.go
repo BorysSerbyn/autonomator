@@ -33,6 +33,9 @@ type App struct {
 	running apps.RunningChecks
 
 	signIns      sync.Map
+	perPass      bool
+	installs     sync.Map
+	appStates    sync.Map
 	signInsOnce  sync.Once
 	knownSignIns *signin.Set
 }

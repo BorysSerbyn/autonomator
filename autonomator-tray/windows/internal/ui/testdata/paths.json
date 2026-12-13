@@ -1,8 +1,7 @@
 {
   "config": "/home/me/.config/acme",
   "data": "/home/me/.local/share/acme",
-  "routines": "/home/me/.config/acme/routines",
-  "hooks": "/home/me/.config/acme/hooks",
+  "automations": "/home/me/.config/acme/automations",
   "runStatus": "",
   "history": "",
   "notifications": "",
@@ -10,34 +9,57 @@
   "frontendLog": "",
   "sections": [
     {
-      "name": "routines",
-      "title": "Routines",
-      "empty": "No routines installed.",
+      "name": "automations",
+      "title": "Automations",
+      "subtitle": "Prompts and programs run on a schedule, or when something happens.",
+      "empty": "No automations installed.",
+      "errorTitle": "Couldn't read the automations",
+      "footer": "Add one, or a stream, from a terminal: `acme-auto guide automations` says how.",
       "turnOnHelp": "Turn it on: it has nothing new to trust",
       "reviewHelp": "Review it, then turn it on",
+      "noun": "automation",
       "staleTitle": "Not responding",
-      "staleText": "The scheduler isn't updating its status, so what's shown may be out of date.",
-      "noun": "routine"
-    },
-    {
-      "name": "hooks",
-      "title": "Hooks",
-      "subtitle": "Prompts and programs run when something happens, instead of on a schedule.",
-      "empty": "No hooks.",
-      "footer": "Add a hook or a stream from a terminal: `acme-auto guide hooks` says how.",
-      "turnOnHelp": "Turn it on: it has nothing new to trust",
-      "reviewHelp": "Review it, then turn it on",
-      "staleTitle": "Not responding",
-      "staleText": "The scheduler isn't updating its status, so what's shown may be out of date.",
-      "noun": "hook"
+      "staleText": "The scheduler isn't updating its status, so what's shown may be out of date."
     },
     {
       "name": "streams",
       "title": "Streams",
       "empty": "No streams.",
+      "errorTitle": "Couldn't read the streams",
+      "noun": "stream",
+      "staleTitle": "Not responding",
+      "staleText": "The scheduler isn't updating its status, so what's shown may be out of date."
+    },
+    {
+      "name": "notifications",
+      "noun": "notification",
+      "title": "Notifications",
+      "subtitle": "Everything the app, your routines and your hooks told you, newest first.",
+      "emptyTitle": "No notifications",
+      "empty": "What the app, your routines and your hooks tell you shows here.",
+      "errorTitle": "Couldn't read notifications",
       "staleTitle": "Not responding",
       "staleText": "The scheduler isn't updating its status, so what's shown may be out of date.",
-      "noun": "stream"
+      "filters": [
+        {
+          "filter": "waiting",
+          "title": "Needs acknowledgement",
+          "emptyTitle": "All caught up",
+          "empty": "Nothing needs acknowledgement."
+        },
+        {
+          "filter": "system",
+          "title": "System",
+          "emptyTitle": "No system notifications",
+          "empty": "What the app itself tells you (a run that failed, an update) shows here."
+        },
+        {
+          "filter": "run",
+          "title": "Routines & hooks",
+          "emptyTitle": "No notifications from routines or hooks",
+          "empty": "What a routine or hook tells you in its run shows here."
+        }
+      ]
     }
   ]
 }

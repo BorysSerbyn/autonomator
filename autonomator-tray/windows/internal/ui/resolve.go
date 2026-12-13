@@ -25,15 +25,14 @@ type resolve struct {
 	cli        cli.CLI
 	win        fyne.Window
 	async      Async
-	section    string
 	name       string
 	actions    func() []contract.Action
 	resolved   func()
 	whenLoaded bool
 }
 
-func newResolve(c cli.CLI, win fyne.Window, async Async, section, name string, actions func() []contract.Action, resolved func()) *resolve {
-	return &resolve{cli: c, win: win, async: async, section: section, name: name, actions: actions, resolved: resolved}
+func newResolve(c cli.CLI, win fyne.Window, async Async, name string, actions func() []contract.Action, resolved func()) *resolve {
+	return &resolve{cli: c, win: win, async: async, name: name, actions: actions, resolved: resolved}
 }
 
 func (r *resolve) can(action string) bool { return cli.Can(r.actions(), action) }
@@ -103,7 +102,7 @@ func (r *resolve) catchUp() {
 func (r *resolve) dismiss() {
 	r.step("Dismiss missed occurrences of "+r.name, dismissExplain+" It can't be undone.", "Dismiss All", "dismiss", widget.DangerImportance,
 		func() ([]contract.RunStatusGap, int, error) {
-			d, err := r.cli.Routine(r.section, r.name)
+			d, err := r.cli.Hook(r.name)
 			return d.GapList, 0, err
 		},
 		func() error { return r.cli.Act(nil, r.actions(), "dismiss", "--all") })

@@ -58,6 +58,7 @@ components:
             - trust
             - install
             - connect
+            - show
           type: string
         review:
           description: |-
@@ -233,7 +234,7 @@ components:
       type: object
     CatchUpOutput:
       additionalProperties: false
-      description: CatchUpOutput is the output of `routines catch-up --json` and `routines backfill --json`.
+      description: CatchUpOutput is the output of `automations catch-up --json` and `automations backfill --json`.
       properties:
         dryRun:
           description: DryRun is true when it only lists the gaps it would take.
@@ -265,7 +266,7 @@ components:
       type: object
     Change:
       additionalProperties: false
-      description: Change is the output of what adds, changes or deletes a routine, hook, stream or app (`routines|hooks create/add/update/delete/pause/resume`, `streams add/update/delete/pause/resume`, `apps add/update/delete`, with --json).
+      description: Change is the output of what adds, changes or deletes an automation, stream or app (`automations create/update/delete/pause/resume`, `streams add/update/delete/pause/resume`, `apps add/update/delete`, with --json).
       properties:
         enabled:
           description: |-
@@ -308,6 +309,15 @@ components:
             - show-remotes
             - show-app
           type: string
+        command:
+          description: |-
+            Command shows the same in a terminal, for a frontend with no window of
+            its own: the CLI's arguments after its executable (`runs show <run>`,
+            `automations trust <name> --resume`, `automations show <name>`,
+            `streams show <stream>`).
+          items:
+            type: string
+          type: array
         gaps:
           description: |-
             Gaps is true, with show-run, when it's about its gaps: show its window
@@ -318,6 +328,11 @@ components:
         remote:
           description: Remote is the remote it's about, or the one it comes from.
           type: string
+        review:
+          description: |-
+            Review is true, with show-run, when it's about neither a run nor gaps:
+            show its window on its review.
+          type: boolean
         routine:
           description: Hook and Run (a history ID, as `runs show` takes it) are what it's about.
           type: string
@@ -408,6 +423,11 @@ components:
           description: |-
             Stream, and Plugin, leave out their own dependencies: they're rows of
             the same list, by them.
+        title:
+          description: |-
+            Title names it as what it is to what depends on it ("Its stream, cal"),
+            to head its details.
+          type: string
         trustedToo:
           description: |-
             TrustedToo is true while it isn't trusted and trusting what depends on it
@@ -422,6 +442,7 @@ components:
         - name
         - called
         - by
+        - title
       type: object
     DependentRow:
       additionalProperties: false
@@ -439,7 +460,7 @@ components:
       type: object
     DismissOutput:
       additionalProperties: false
-      description: Dismissed is the output of `routines dismiss --json`.
+      description: Dismissed is the output of `automations dismiss --json`.
       properties:
         dismissed:
           description: Dismissed are the gaps it dismissed, oldest first.
@@ -534,6 +555,17 @@ components:
           type: string
       required:
         - path
+      type: object
+    Fact:
+      additionalProperties: false
+      properties:
+        label:
+          type: string
+        text:
+          type: string
+      required:
+        - label
+        - text
       type: object
     Finding:
       additionalProperties: false
@@ -758,6 +790,14 @@ components:
           type: string
         enabled:
           type: boolean
+        facts:
+          description: |-
+            Facts are what its list row and its window say about when it runs, in
+            order: its schedule and next run, or what it acts on and its stream's
+            last event.
+          items:
+            $ref: '#/components/schemas/Fact'
+          type: array
         fileTitle:
           description: FileTitle heads its file's card ("Prompt file", "Program file").
           type: string
@@ -804,6 +844,11 @@ components:
             runs again. Its runs stay in history as they were.
           format: date-time
           type: string
+        icon:
+          enum:
+            - clock
+            - bolt
+          type: string
         lastRun:
           $ref: '#/components/schemas/RunStatusRun'
           description: LastRun is its latest run.
@@ -812,8 +857,18 @@ components:
             ListText is what its row in a list says under its name: its schedule
             ("No schedule" without one), or its events.
           type: string
+        memoriesText:
+          description: MemoriesText says what its memories are, for a prompt.
+          type: string
         model:
           description: 'Model is its model as written in its file (empty: the backend''s default).'
+          type: string
+        modelDefault:
+          type: boolean
+        modelText:
+          description: |-
+            ModelText is its Model row, for a prompt on a schedule: its model, or
+            "The backend's default" (ModelDefault true) without one.
           type: string
         name:
           type: string
@@ -826,6 +881,9 @@ components:
           type: string
         nextRunText:
           description: NextRunText says its next run ("None" without one), on a schedule.
+          type: string
+        noun:
+          description: Noun is its kind in a sentence ("routine", "hook").
           type: string
         oldestGap:
           $ref: '#/components/schemas/RunStatusGap'
@@ -866,6 +924,11 @@ components:
         rateText:
           description: RateText says Rate in words.
           type: string
+        readOnlyNote:
+          description: |-
+            ReadOnlyNote says, under its file, that it's the app's copy and how to
+            update it from a terminal.
+          type: string
         remote:
           type: string
         remoteState:
@@ -882,6 +945,11 @@ components:
             Running is true while a run of it is going (not stuck): frontends
             pulse its dot.
           type: boolean
+        sampleEvent:
+          description: |-
+            SampleEvent is the event JSON to fill in, on events, to fire it with
+            by hand.
+          type: string
         schedule:
           description: Schedule is its cron schedule; absent for one on events or run only by hand.
           type: string
@@ -890,11 +958,15 @@ components:
           type: string
         section:
           description: |-
-            Section is where it's shown: one for what runs on a schedule, or by
-            hand, the other for what runs on a stream's events.
+            Section is which of the two it is shown as: one for what runs on a
+            schedule, or by hand, the other for what runs on a stream's events.
+            SectionTitle names it ("Routine", "Hook"), and Icon is what it's
+            shown with: routine (a clock) or hook (a bolt).
           enum:
             - routines
             - hooks
+          type: string
+        sectionTitle:
           type: string
         session:
           description: |-
@@ -917,6 +989,14 @@ components:
             Summary is its state in a few words ("Next: tomorrow 09:20", "standup
             failed", "Paused"), for frontends to show as is.
           type: string
+        tag:
+          description: |-
+            Tag is the word shown beside its name in a list, when one is ("Prompt",
+            "Program").
+          type: string
+        target:
+          $ref: '#/components/schemas/RunStatusTarget'
+          description: 'Target is what choosing its row shows: its window, on its review.'
         timeout:
           type: string
         tools:
@@ -927,6 +1007,11 @@ components:
           description: |-
             ToolsError says why its tools couldn't be checked (e.g. a server needs
             a sign-in).
+          type: string
+        triggerTitle:
+          description: |-
+            TriggerTitle heads the card about what sets it off, when its window
+            shows one ("When it runs", on events).
           type: string
         trusted:
           description: |-
@@ -963,7 +1048,11 @@ components:
       required:
         - name
         - section
+        - sectionTitle
+        - noun
+        - icon
         - enabled
+        - target
         - called
         - path
         - problemsTitle
@@ -971,6 +1060,7 @@ components:
         - about
         - accessTitle
         - fileTitle
+        - readOnlyNote
         - when
         - tools
         - builtinTools
@@ -1051,6 +1141,15 @@ components:
           type: string
         body:
           type: string
+        command:
+          description: |-
+            Command shows the same in a terminal, for a frontend with no window of
+            its own: the CLI's arguments after its executable (`runs show <run>`,
+            `automations trust <name> --resume`, `automations show <name>`,
+            `streams show <stream>`).
+          items:
+            type: string
+          type: array
         deliveredAt:
           description: DeliveredAt is when a frontend showed it; absent until then.
           format: date-time
@@ -1062,18 +1161,24 @@ components:
           type: boolean
         icon:
           description: |-
-            Icon is the icon it's shown with: the section of what it's about, or
-            of what asked for it in its run, or system (the app's own).
+            Icon is the icon it's shown with: a clock or a bolt for the section of
+            what it's about, or of what asked for it in its run, or a gear (the
+            app's own).
           enum:
-            - system
-            - routine
-            - hook
+            - gear
+            - clock
+            - bolt
           type: string
         id:
           type: string
         remote:
           description: 'Remote is the remote that made it ("": this core''s own).'
           type: string
+        review:
+          description: |-
+            Review is true, with show-run, when it's about neither a run nor gaps:
+            show its window on its review.
+          type: boolean
         routine:
           description: Hook and Run (a history ID, as `runs show` takes it) are what it's about.
           type: string
@@ -1178,7 +1283,7 @@ components:
       type: object
     LogsOutput:
       additionalProperties: false
-      description: 'LogsOutput is `routines logs --json`: the zip of a routine''s recent logs, and what''s in it, to show before it''s shared.'
+      description: 'LogsOutput is `automations logs --json`: the zip of an automation''s recent logs, and what''s in it, to show before it''s shared.'
       properties:
         files:
           description: Files are the zip's files.
@@ -1333,6 +1438,15 @@ components:
           type: string
         body:
           type: string
+        command:
+          description: |-
+            Command shows the same in a terminal, for a frontend with no window of
+            its own: the CLI's arguments after its executable (`runs show <run>`,
+            `automations trust <name> --resume`, `automations show <name>`,
+            `streams show <stream>`).
+          items:
+            type: string
+          type: array
         deliveredAt:
           description: DeliveredAt is when a frontend showed it; absent until then.
           format: date-time
@@ -1347,6 +1461,11 @@ components:
         remote:
           description: Remote is the remote it's about, or the one it comes from.
           type: string
+        review:
+          description: |-
+            Review is true, with show-run, when it's about neither a run nor gaps:
+            show its window on its review.
+          type: boolean
         routine:
           description: Hook and Run (a history ID, as `runs show` takes it) are what it's about.
           type: string
@@ -1483,6 +1602,11 @@ components:
       additionalProperties: false
       description: 'PathsOutput is `paths --json`: where the app keeps its files.'
       properties:
+        automations:
+          description: |-
+            Automations and Streams are the folders of the app's copy of what was
+            added: a prompt in its prompts folder, a program in its programs folder.
+          type: string
         config:
           type: string
         data:
@@ -1494,19 +1618,11 @@ components:
           type: string
         history:
           type: string
-        hooks:
-          type: string
         mcpChanges:
           description: MCPChanges logs every side-effecting call made through `mcp serve`.
           type: string
         notifications:
           description: Notifications is the app's own notifications file.
-          type: string
-        routines:
-          description: |-
-            Clocked, Hooks and Streams are the folders of the app's copy of
-            what was added, by section: a prompt in its prompts folder, a program in
-            its programs folder.
           type: string
         runStatus:
           type: string
@@ -1523,8 +1639,7 @@ components:
       required:
         - config
         - data
-        - routines
-        - hooks
+        - automations
         - runStatus
         - history
         - notifications
@@ -2003,6 +2118,11 @@ components:
             - incompatible
             - unknown
           type: string
+        stateText:
+          description: |-
+            StateText says State, its version and since when, in words
+            ("connected · 6.6.0 · since Today at 09:20").
+          type: string
         version:
           description: Version is its core's, as it last said.
           type: string
@@ -2062,7 +2182,7 @@ components:
       type: object
     RunOutput:
       additionalProperties: false
-      description: 'RunOutput is `run --json` or `hooks fire --json`: how the run went.'
+      description: 'RunOutput is `run --json` or `automations fire --json`: how the run went.'
       properties:
         backend:
           type: string
@@ -2383,6 +2503,11 @@ components:
             runs again. Its runs stay in history as they were.
           format: date-time
           type: string
+        icon:
+          enum:
+            - clock
+            - bolt
+          type: string
         lastRun:
           $ref: '#/components/schemas/RunStatusRun'
           description: LastRun is its latest run.
@@ -2394,6 +2519,9 @@ components:
             scheduled only). The scheduler moves it forward as soon as it picks an occurrence
             up, so one more than SchedulerGrace in the past means it didn't.
           format: date-time
+          type: string
+        noun:
+          description: Noun is its kind in a sentence ("routine", "hook").
           type: string
         oldestGap:
           $ref: '#/components/schemas/RunStatusGap'
@@ -2413,11 +2541,15 @@ components:
           type: boolean
         section:
           description: |-
-            Section is where it's shown: one for what runs on a schedule, or by
-            hand, the other for what runs on a stream's events.
+            Section is which of the two it is shown as: one for what runs on a
+            schedule, or by hand, the other for what runs on a stream's events.
+            SectionTitle names it ("Routine", "Hook"), and Icon is what it's
+            shown with: routine (a clock) or hook (a bolt).
           enum:
             - routines
             - hooks
+          type: string
+        sectionTitle:
           type: string
         stream:
           description: Stream is the stream it listens to (on events).
@@ -2427,6 +2559,9 @@ components:
             Summary is its state in a few words ("Next: tomorrow 09:20", "standup
             failed", "Paused"), for frontends to show as is.
           type: string
+        target:
+          $ref: '#/components/schemas/RunStatusTarget'
+          description: 'Target is what choosing its row shows: its window, on its review.'
         turnOn:
           description: |-
             TurnOn is true when all that keeps it from running is that it, or what
@@ -2436,7 +2571,11 @@ components:
       required:
         - name
         - section
+        - sectionTitle
+        - noun
+        - icon
         - enabled
+        - target
       type: object
     RunStatusGap:
       additionalProperties: false
@@ -2533,6 +2672,15 @@ components:
             - show-remotes
             - show-app
           type: string
+        command:
+          description: |-
+            Command shows the same in a terminal, for a frontend with no window of
+            its own: the CLI's arguments after its executable (`runs show <run>`,
+            `automations trust <name> --resume`, `automations show <name>`,
+            `streams show <stream>`).
+          items:
+            type: string
+          type: array
         detail:
           type: string
         failed:
@@ -2556,6 +2704,11 @@ components:
         remote:
           description: Remote is the remote it's about, or the one it comes from.
           type: string
+        review:
+          description: |-
+            Review is true, with show-run, when it's about neither a run nor gaps:
+            show its window on its review.
+          type: boolean
         routine:
           description: Hook and Run (a history ID, as `runs show` takes it) are what it's about.
           type: string
@@ -2638,6 +2791,11 @@ components:
             - unreachable
             - incompatible
             - unknown
+          type: string
+        stateText:
+          description: |-
+            StateText says State, its version and since when, in words
+            ("connected · 6.6.0 · since Today at 09:20").
           type: string
         version:
           description: Version is its core's, as it last said.
@@ -2743,6 +2901,71 @@ components:
       required:
         - startedAt
         - outcome
+      type: object
+    RunStatusTarget:
+      additionalProperties: false
+      description: 'Target is where choosing something leads (a reason, a notification): its action, worked out by the core, and what it''s about.'
+      properties:
+        action:
+          description: |-
+            Action is what choosing it shows, worked out by the core: open-url
+            (open URL with the system's default handler), show-run (Hook's
+            window, on Run if there's one, on its gaps with Gaps), show-stream
+            (Stream's window), show-updates (the app's updates), show-setup
+            (setup), show-notifications (the notifications waiting for me to
+            acknowledge them), show-remotes (Remote, among the remotes) or show-app
+            (the app). Frontends map it one to one.
+          enum:
+            - open-url
+            - show-run
+            - show-stream
+            - show-updates
+            - show-setup
+            - show-notifications
+            - show-remotes
+            - show-app
+          type: string
+        command:
+          description: |-
+            Command shows the same in a terminal, for a frontend with no window of
+            its own: the CLI's arguments after its executable (`runs show <run>`,
+            `automations trust <name> --resume`, `automations show <name>`,
+            `streams show <stream>`).
+          items:
+            type: string
+          type: array
+        gaps:
+          description: |-
+            Gaps is true, with show-run, when it's about its gaps: show its window
+            on them.
+          type: boolean
+        remote:
+          description: Remote is the remote it's about, or the one it comes from.
+          type: string
+        review:
+          description: |-
+            Review is true, with show-run, when it's about neither a run nor gaps:
+            show its window on its review.
+          type: boolean
+        routine:
+          description: Hook and Run (a history ID, as `runs show` takes it) are what it's about.
+          type: string
+        run:
+          type: string
+        section:
+          description: Section is the section Hook is shown in.
+          enum:
+            - routines
+            - hooks
+          type: string
+        stream:
+          description: Stream is the stream it's about.
+          type: string
+        url:
+          description: 'URL, for open-url: an http or https link.'
+          type: string
+      required:
+        - action
       type: object
     RunStatusWaiting:
       additionalProperties: false
@@ -2954,15 +3177,28 @@ components:
         empty:
           description: Empty is what its list says with nothing in it.
           type: string
+        emptyTitle:
+          description: EmptyTitle heads Empty, when it has a title.
+          type: string
+        errorTitle:
+          description: ErrorTitle heads why its list couldn't be read.
+          type: string
+        filters:
+          description: |-
+            Filters are the ways its list can be narrowed, each with its own empty
+            words.
+          items:
+            $ref: '#/components/schemas/SectionFilter'
+          type: array
         footer:
           description: Footer is what its list says under it.
           type: string
         name:
           description: Name is the section's, as views' section says it.
           enum:
-            - routines
-            - hooks
+            - automations
             - streams
+            - notifications
           type: string
         noun:
           description: |-
@@ -2992,8 +3228,30 @@ components:
         - noun
         - title
         - empty
+        - errorTitle
         - staleTitle
         - staleText
+      type: object
+    SectionFilter:
+      additionalProperties: false
+      properties:
+        empty:
+          type: string
+        emptyTitle:
+          type: string
+        filter:
+          enum:
+            - waiting
+            - system
+            - run
+          type: string
+        title:
+          type: string
+      required:
+        - filter
+        - title
+        - emptyTitle
+        - empty
       type: object
     SettingState:
       additionalProperties: false
@@ -3239,6 +3497,20 @@ components:
         fix:
           description: Fix is the command that signs in.
           type: string
+        kind:
+          description: |-
+            Kind is what it signs in: a remote or local server, an in-process plugin, a
+            model API's key or a token, or a program's, hook's or stream's own secrets.
+          enum:
+            - remote
+            - local
+            - in-process
+            - api-key
+            - token
+            - program
+            - hook
+            - stream
+          type: string
         name:
           type: string
         problem:
@@ -3267,7 +3539,7 @@ components:
       type: object
     StartOutput:
       additionalProperties: false
-      description: 'StartOutput is a run started in the background: `start --json` gives it, and `hooks fire --detach --json` as RunOutput.started.'
+      description: 'StartOutput is a run started in the background: `start --json` gives it, and `automations fire --detach --json` as RunOutput.started.'
       properties:
         dryRun:
           type: boolean
@@ -3456,6 +3728,11 @@ components:
         program:
           $ref: '#/components/schemas/ProgramView'
           description: Program is what runs and with what, which trusting it approves.
+        readOnlyNote:
+          description: |-
+            ReadOnlyNote says, under its file, that it's the app's copy and how to
+            update it from a terminal.
+          type: string
         remote:
           type: string
         remoteState:
@@ -3509,6 +3786,7 @@ components:
         - listText
         - hooksTitle
         - hooksText
+        - readOnlyNote
         - trustNote
       type: object
     TemplateBuild:
@@ -3547,6 +3825,11 @@ components:
             or a stream's that ships as source).
         changes:
           type: string
+        comesWith:
+          description: |-
+            ComesWith says, for one of With, that it comes with the template
+            ("Comes with the stream cal (cal-watch), installed with it").
+          type: string
         description:
           type: string
         hash:
@@ -3563,9 +3846,12 @@ components:
             from, when it was installed from it and the template says one.
           type: string
         kind:
-          description: Kind is what installing it adds.
+          description: |-
+            Kind is what installing it adds: a routine (a prompt on a schedule),
+            a program (on a schedule), a hook (on events), a stream or an app.
           enum:
             - routine
+            - program
             - hook
             - stream
             - app
@@ -3863,6 +4149,9 @@ components:
             AutomaticBlocked says why this install isn't updated automatically,
             even with them on; empty when it is.
           type: string
+        automaticText:
+          description: AutomaticText says what automatic updates do, in words.
+          type: string
         checkError:
           type: string
         checkedAt:
@@ -3905,6 +4194,7 @@ components:
         - development
         - automatic
         - setting
+        - automaticText
         - updateAvailable
         - installing
       type: object
@@ -3959,6 +4249,11 @@ components:
             Title says what's measured, in words, to show above Windows (or alone,
             for a backend with no usage limit); Notes are lines to show below them.
           type: string
+        titleInBody:
+          description: |-
+            TitleInBody is true when Title is all there is to say (a backend with no
+            usage limit): show it in the card's body, not its header.
+          type: boolean
         windows:
           items:
             $ref: '#/components/schemas/UsageWindow'
@@ -3975,6 +4270,9 @@ components:
       properties:
         budgetUsd:
           type: number
+        caption:
+          description: Caption is a line to show under it ("Resets Today at 15:04.").
+          type: string
         label:
           description: |-
             Label names it in words ("5h", "last 7d"), and Text says where it

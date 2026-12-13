@@ -28,6 +28,7 @@ func (a *App) trustedRecord(name string) (trust.Record, bool, error) {
 }
 
 var forgetTrust = forgetter{left: "but not its trust", forget: func(a *App, d deletion) error {
+	defer a.forgetInstalls()
 	return a.trustStore().Forget(d.name)
 }}
 
@@ -38,6 +39,7 @@ func (a *App) Trust(x Installation) error {
 	if err != nil {
 		return err
 	}
+	defer a.forgetInstalls()
 	return a.trustStore().Trust(map[string]trust.Approval{x.Name(): ap}, time.Now())
 }
 
@@ -105,7 +107,7 @@ func (a *App) Untrusted(x Installation) (string, error) {
 }
 
 func TrustCommand(x Installation) string {
-	return product.Command + " " + x.Store().Name() + " trust " + x.Name()
+	return product.Command + " " + x.Store().Tree() + " trust " + x.Name()
 }
 
 func LoadForEdit(path string, plugins []pluginapi.Plugin, secrets secrets.Store) (a *App, unlock func(), err error) {

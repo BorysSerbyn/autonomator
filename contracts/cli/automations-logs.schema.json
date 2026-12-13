@@ -1,0 +1,57 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "automations-logs.schema.json",
+  "$defs": {
+    "LogFile": {
+      "properties": {
+        "name": {
+          "type": "string"
+        },
+        "bytes": {
+          "type": "integer"
+        }
+      },
+      "additionalProperties": false,
+      "type": "object",
+      "required": [
+        "name",
+        "bytes"
+      ],
+      "description": "LogFile is one file in a logs zip."
+    }
+  },
+  "properties": {
+    "path": {
+      "type": "string",
+      "description": "Path is the zip."
+    },
+    "name": {
+      "type": "string",
+      "description": "Name is what it's about."
+    },
+    "runs": {
+      "items": {
+        "type": "string"
+      },
+      "type": "array",
+      "description": "Runs are the runs in it (history IDs, as `runs show` takes), newest first."
+    },
+    "files": {
+      "items": {
+        "$ref": "#/$defs/LogFile"
+      },
+      "type": "array",
+      "description": "Files are the zip's files."
+    }
+  },
+  "additionalProperties": false,
+  "type": "object",
+  "required": [
+    "path",
+    "name",
+    "runs",
+    "files"
+  ],
+  "title": "autono automations logs --json",
+  "description": "LogsOutput is `automations logs --json`: the zip of an automation's recent logs, and what's in it, to show before it's shared."
+}

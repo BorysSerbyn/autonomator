@@ -22,7 +22,7 @@ import (
 
 const annRemote = "remote"
 
-var namingArgs = []string{"<" + vocabulary.ClockNoun + ">", "[<" + vocabulary.ClockNoun + ">]", "<stream>"}
+var namingArgs = []string{"<" + vocabulary.ClockNoun + ">", "[<" + vocabulary.ClockNoun + ">]", "<" + vocabulary.Noun + ">", "[<" + vocabulary.Noun + ">]", "<stream>"}
 
 var localFlags = []string{"json", "remote", "local"}
 

@@ -99,9 +99,8 @@ struct RemotesCard: View {
         HStack(alignment: .center, spacing: 12) {
             VStack(alignment: .leading, spacing: 3) {
                 Text(remote.name).font(.body.weight(.semibold))
-                Text([remote.destination, remote.version].compactMap { $0 }.joined(separator: " · "))
-                    .font(.subheadline)
-                    .foregroundStyle(.secondary)
+                Text(remote.destination ?? "").font(.subheadline).foregroundStyle(.secondary)
+                if let state = remote.stateText { Text(state).font(.subheadline).foregroundStyle(.secondary) }
                 if let problem = remote.problem, !problem.isEmpty { RowError(message: problem) }
             }
             .frame(maxWidth: .infinity, alignment: .leading)

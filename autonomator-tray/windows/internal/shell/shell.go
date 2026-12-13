@@ -60,7 +60,7 @@ type Shell struct {
 func New(c cli.CLI, win fyne.Window, async ui.Async, appName string) *Shell {
 	s := &Shell{
 		cli: c, win: win, async: async, appName: appName,
-		state: nav.New(tray.RoutinesWindow), views: map[nav.Destination]View{},
+		state: nav.New(tray.AutomationsWindow), views: map[nav.Destination]View{},
 		sidebar: container.NewVBox(), bar: container.NewHBox(), body: container.NewStack(),
 	}
 	width := canvas.NewRectangle(sidebarShade())
@@ -240,10 +240,8 @@ func (s *Shell) deleted(d nav.Destination) {
 	next := s.state
 	next.Removed(d)
 	s.apply(next, nav.Destination{})
-	for _, k := range []tray.WindowKind{tray.RoutinesWindow, tray.HooksWindow} {
-		if v := s.views[nav.Destination{Kind: k}]; v != nil {
-			v.Load()
-		}
+	if v := s.views[nav.Destination{Kind: tray.AutomationsWindow}]; v != nil {
+		v.Load()
 	}
 }
 
@@ -255,25 +253,20 @@ func (s *Shell) makeView(d nav.Destination) View {
 	review := func(kind tray.WindowKind) func(string) {
 		return func(name string) { s.Push(tray.Window{Kind: kind, Name: name, Review: true}) }
 	}
-	open := func(section, name string) { s.Push(tray.Window{Kind: tray.Named(section), Name: name}) }
 	deleted := func() { s.deleted(d) }
 	switch d.Kind {
 	case tray.SetupWindow:
-		return ui.NewSetup(c, win, async, open)
+		return ui.NewSetup(c, win, async, push(tray.AutomationWindow))
 	case tray.SettingsWindow:
 		return ui.NewSettings(c, win, async, s.appName)
-	case tray.RoutinesWindow:
-		return ui.NewRoutines(c, win, async, ui.RoutinesSection, push(tray.RoutineWindow), review(tray.RoutineWindow), push(tray.StreamWindow))
-	case tray.HooksWindow:
-		return ui.NewRoutines(c, win, async, ui.HooksSection, push(tray.HookWindow), review(tray.HookWindow), push(tray.StreamWindow))
-	case tray.RoutineWindow:
-		return ui.NewRoutine(c, win, async, ui.RoutinesSection, d.Name, deleted, push(tray.StreamWindow))
-	case tray.HookWindow:
-		return ui.NewRoutine(c, win, async, ui.HooksSection, d.Name, deleted, push(tray.StreamWindow))
+	case tray.AutomationsWindow:
+		return ui.NewHooks(c, win, async, push(tray.AutomationWindow), review(tray.AutomationWindow), push(tray.StreamWindow))
+	case tray.AutomationWindow:
+		return ui.NewHook(c, win, async, d.Name, deleted, push(tray.StreamWindow))
 	case tray.NotificationsWindow:
 		return ui.NewNotifications(c, async, func(click contract.ClickOutput) { s.Push(clicked(click)) })
 	case tray.StreamWindow:
-		return ui.NewStream(c, win, async, d.Name, deleted, push(tray.HookWindow))
+		return ui.NewStream(c, win, async, d.Name, deleted, push(tray.AutomationWindow))
 	case tray.TemplateUpdatesWindow:
 		return ui.NewTemplateUpdates(c, async, s.closeTemplateUpdates)
 	}
@@ -334,10 +327,8 @@ func (s *Shell) drawSidebar() {
 
 func icon(section tray.WindowKind) fyne.Resource {
 	switch section {
-	case tray.RoutinesWindow:
+	case tray.AutomationsWindow:
 		return ui.ClockIcon
-	case tray.HooksWindow:
-		return ui.BoltIcon
 	case tray.NotificationsWindow:
 		return ui.BellIcon
 	case tray.SetupWindow:
@@ -377,5 +368,5 @@ func clicked(click contract.ClickOutput) tray.Window {
 	if a := tray.Target(click.RunStatusTarget); a.Kind == tray.ShowWindow {
 		return a.Window
 	}
-	return tray.Window{Kind: tray.RoutinesWindow}
+	return tray.Window{Kind: tray.AutomationsWindow}
 }

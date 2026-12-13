@@ -2,7 +2,6 @@ package ui
 
 import (
 	"fmt"
-	"strings"
 	"time"
 )
 
@@ -24,10 +23,3 @@ func when(t, now time.Time) string {
 func cost(usd float64) string { return fmt.Sprintf("$%.2f", usd) }
 
 func itoa(n int) string { return fmt.Sprintf("%d", n) }
-
-func capitalized(s string) string {
-	if s == "" {
-		return s
-	}
-	return strings.ToUpper(s[:1]) + s[1:]
-}

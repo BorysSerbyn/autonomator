@@ -17,8 +17,7 @@ type bugReporter struct {
 	cli     cli.CLI
 	win     fyne.Window
 	async   Async
-	section string
-	nounOf  string
+	noun    func() string
 	name    string
 	actions func() []contract.Action
 	redraw  func()
@@ -29,9 +28,9 @@ type bugReporter struct {
 	report    *reportDialog
 }
 
-func newBugReporter(c cli.CLI, win fyne.Window, async Async, section, name string, actions func() []contract.Action,
+func newBugReporter(c cli.CLI, win fyne.Window, async Async, name string, noun func() string, actions func() []contract.Action,
 	redraw func(), fail func(string)) *bugReporter {
-	return &bugReporter{cli: c, win: win, async: async, section: section, name: name, actions: actions, redraw: redraw, fail: fail, openURL: openURL}
+	return &bugReporter{cli: c, win: win, async: async, name: name, noun: noun, actions: actions, redraw: redraw, fail: fail, openURL: openURL}
 }
 
 func (b *bugReporter) view() fyne.CanvasObject {
@@ -208,28 +207,6 @@ func (r *reportDialog) send() {
 				r.result = &res
 			}
 			r.render()
-		}
-	})
-}
-
-func (b *bugReporter) noun() string { return b.nounOf }
-
-func (b *bugReporter) loadNoun() {
-	if b.nounOf != "" {
-		return
-	}
-	b.async(func() func() {
-		paths, err := b.cli.Paths()
-		return func() {
-			if err != nil {
-				return
-			}
-			for _, s := range paths.Sections {
-				if s.Name == b.section {
-					b.nounOf = s.Noun
-				}
-			}
-			b.redraw()
 		}
 	})
 }

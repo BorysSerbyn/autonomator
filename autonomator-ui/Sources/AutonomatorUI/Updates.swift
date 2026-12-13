@@ -275,12 +275,10 @@ struct ManageUpdatesView: View {
                 Toggle(isOn: automatic) {
                     VStack(alignment: .leading, spacing: 3) {
                         Text("Install updates automatically").font(.headline)
-                        Text(
-                            "New releases install by themselves as soon as no routine or hook is running. A notification tells you when one is installed."
-                        )
-                        .font(.subheadline)
-                        .foregroundStyle(.secondary)
-                        .fixedSize(horizontal: false, vertical: true)
+                        Text(model.status?.automaticText ?? "")
+                            .font(.subheadline)
+                            .foregroundStyle(.secondary)
+                            .fixedSize(horizontal: false, vertical: true)
                     }
                 }
                 .toggleStyle(.switch)

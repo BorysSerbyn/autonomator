@@ -2,6 +2,8 @@ package engine
 
 import (
 	"time"
+
+	"github.com/BorysSerbyn/autonomator/core/internal/hooks"
 )
 
 func init() {
@@ -10,7 +12,10 @@ func init() {
 	stores = []Store{Clocked, Hooks, Streams, Apps}
 	installedStores = []Store{Clocked, Hooks, Streams}
 	promptStore = Clocked
-	sectionOf = func(l Layout, name string) string { return storeNamed(l, name).section }
+	storeOfHook = func(h hooks.Hook) Store { return storeFor(h) }
+	storeOfName = func(l Layout, name string) Store { return storeNamed(l, name) }
+	automationFiles = Clocked.Files
+	sectionOf = func(l Layout, name string) string { return storeNamed(l, name).shown.Section }
 	afterRuns = []afterRun{
 		syncGaps,
 		func(a *App, _ *Hook, _ *RunConfig) { notifyTurnedRed(a, time.Now()) },

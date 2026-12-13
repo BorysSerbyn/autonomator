@@ -67,7 +67,7 @@ func (s SignIn) view(a *App, users dependents) SignInView {
 	set := a.signInSet()
 	if x, ok := set.Find(s.name); ok {
 		st, _ := a.signIns.LoadOrStore(s.name, set.State(x))
-		v.SignedIn, v.Problem, v.AccountOf = st.(signin.State).SignedIn, st.(signin.State).Problem, x.AccountOf
+		v.SignedIn, v.Problem, v.AccountOf, v.Kind = st.(signin.State).SignedIn, st.(signin.State).Problem, x.AccountOf, x.Kind
 	}
 	if !v.SignedIn {
 		v.Actions.add("sign-in", "auth", "login", s.name)
@@ -94,7 +94,7 @@ func (a *App) SignIns() *signin.Set {
 		installations, _, _ := st.load(a.Layout)
 		for _, x := range installations {
 			if secs := x.secrets(); len(secs) > 0 {
-				s := signin.SignIn{Name: x.Name()}
+				s := signin.SignIn{Name: x.Name(), Kind: signInKind(st.Name(), st.Noun())}
 				for _, sec := range secs {
 					s.Secrets = append(s.Secrets, secretOf(st, x.Name(), sec))
 				}
@@ -112,9 +112,9 @@ func (a *App) signInsBeside() *signin.Set {
 		for _, k := range b.Keys() {
 			switch {
 			case k.Elsewhere != "":
-				set.List = append(set.List, signin.SignIn{Name: k.Name, Elsewhere: k.Elsewhere})
+				set.List = append(set.List, signin.SignIn{Name: k.Name, Kind: k.Kind, Elsewhere: k.Elsewhere})
 			case !k.Unlisted:
-				set.List = append(set.List, signin.SignIn{Name: k.Name, Optional: k.Optional, Secrets: []signin.Secret{{Key: k.Key, Label: k.Label}}})
+				set.List = append(set.List, signin.SignIn{Name: k.Name, Kind: k.Kind, Optional: k.Optional, Secrets: []signin.Secret{{Key: k.Key, Label: k.Label}}})
 			}
 		}
 	}

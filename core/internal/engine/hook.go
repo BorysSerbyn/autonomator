@@ -77,6 +77,7 @@ func (x *Hook) Description() string          { return x.r.Description }
 func (x *Hook) Source() string               { return x.r.Source }
 func (x *Hook) Settings() []settings.Setting { return x.r.Settings(x.key("")) }
 func (x *Hook) Store() Store                 { return x.store }
+func (x *Hook) Called() string               { return x.action.called() }
 
 func (x *Hook) secrets() []programs.Secret { return x.action.secrets() }
 
@@ -111,7 +112,10 @@ func (x *Hook) approval(a *App) (trust.Approval, error) {
 
 func (x *Hook) WriteWarning(writes []string) string { return x.trigger.writeWarning(writes) }
 
-func (x *Hook) Try(a *App) string { return x.trigger.try(a, x.Name()) }
+type Fact struct {
+	Label string `json:"label"`
+	Text  string `json:"text"`
+}
 
 type HookView struct {
 	runstatus.Entry
@@ -129,6 +133,14 @@ type HookView struct {
 	AccessTitle   string                `json:"accessTitle" desc:"AccessTitle heads what trusting it approves (\"What it can reach\" for a\nprompt, \"What it runs\" for a program)."`
 	NextRunText   string                `json:"nextRunText,omitempty" desc:"NextRunText says its next run (\"None\" without one), on a schedule."`
 	FileTitle     string                `json:"fileTitle" desc:"FileTitle heads its file's card (\"Prompt file\", \"Program file\")."`
+	Tag           string                `json:"tag,omitempty" desc:"Tag is the word shown beside its name in a list, when one is (\"Prompt\",\n\"Program\")."`
+	Facts         []Fact                `json:"facts,omitempty" desc:"Facts are what its list row and its window say about when it runs, in\norder: its schedule and next run, or what it acts on and its stream's\nlast event."`
+	TriggerTitle  string                `json:"triggerTitle,omitempty" desc:"TriggerTitle heads the card about what sets it off, when its window\nshows one (\"When it runs\", on events)."`
+	MemoriesText  string                `json:"memoriesText,omitempty" desc:"MemoriesText says what its memories are, for a prompt."`
+	ModelText     string                `json:"modelText,omitempty" desc:"ModelText is its Model row, for a prompt on a schedule: its model, or\n\"The backend's default\" (ModelDefault true) without one."`
+	ModelDefault  bool                  `json:"modelDefault,omitempty"`
+	SampleEvent   string                `json:"sampleEvent,omitempty" desc:"SampleEvent is the event JSON to fill in, on events, to fire it with\nby hand."`
+	ReadOnlyNote  string                `json:"readOnlyNote" desc:"ReadOnlyNote says, under its file, that it's the app's copy and how to\nupdate it from a terminal."`
 	FireNote      string                `json:"fireNote,omitempty" desc:"FireNote says, on events, what a dry run with a sample event needs."`
 	When          string                `json:"when" desc:"When says what sets it off, in words: its schedule (\"At 09:20, Monday\nthrough Friday\"), \"By hand\", or its events (\"When End key pressed (from\nkeys)\")."`
 	EachRunText   string                `json:"eachRunText,omitempty" desc:"EachRunText says EachRun in words."`
@@ -193,7 +205,7 @@ func (x *Hook) view(a *App, rd Readiness, status *runstatus.Status, now time.Tim
 	}
 	v.WontRun = wontRun(v.Dependencies)
 	v.Actions = x.actions(v, rd, a.needsTurnOn(x, rd))
-	x.worded(&v)
+	x.worded(&v, now)
 	return v
 }
 
@@ -206,7 +218,7 @@ func (x *Hook) CheckedView(ctx context.Context, a *App, status *runstatus.Status
 }
 
 func (x *Hook) entry(rd Readiness) runstatus.Entry {
-	e := runstatus.Entry{Name: x.Name(), Section: x.store.Name(), Enabled: rd.broken || rd.Config.Enabled, TurnOn: rd.onlyTrust()}
+	e := runstatus.Entry{Name: x.Name(), Shown: x.store.shown, Enabled: rd.broken || rd.Config.Enabled, TurnOn: rd.onlyTrust()}
 	for _, p := range rd.Problems {
 		e.Problems = append(e.Problems, x.problemOf(p))
 	}
@@ -224,7 +236,7 @@ func (x *Hook) problemOf(p problem.Problem) runstatus.Problem {
 }
 
 func (x *Hook) actions(v HookView, rd Readiness, turnOn bool) Actions {
-	name, tree := v.Name, x.store.Name()
+	name, tree := v.Name, vocabulary.Tree
 	var as Actions
 	selfTrusted := !rd.broken && len(rd.self) == 0
 	x.trigger.actions(&as, name, selfTrusted, selfTrusted || !rd.broken && !rd.Config.DryRunsNeedTrust)
@@ -247,7 +259,7 @@ func (x *Hook) actions(v HookView, rd Readiness, turnOn bool) Actions {
 		as.add("dismiss", tree, "dismiss", name)
 	}
 	as.add("edit", tree, "update", name)
-	as.deletes(tree, name, "Its folder, settings, trust, secrets and memories are deleted; its run history and data folder are kept.")
+	as.deletes(tree, name, deleteText(v.Program != nil))
 	return as
 }
 
@@ -344,13 +356,13 @@ func (a *App) CheckOn(on hooks.On) error {
 	return fmt.Errorf("on.type %s isn't one of the events the stream %s prints: it declares %s", on.Type, on.Stream, declaredText(found))
 }
 
-var ErrFromAFile = errors.New("a program is added from its file's path, in a terminal (`" + product.Command + " " + vocabulary.ClockNouns + " add <name> --from <path>`)")
+var ErrFromAFile = errors.New("a program is added from its file's path, in a terminal (`" + product.Command + " " + vocabulary.Tree + " create <name> --from <path>`)")
 
-func (a *App) CreatePrompt(ctx context.Context, s Store, name, file, source string, replace bool) (r hooks.Hook, warning string, err error) {
+func (a *App) CreatePrompt(ctx context.Context, name, file, source string, replace, typed bool) (r hooks.Hook, warning string, err error) {
 	if replace {
-		if x, err := a.RunnableIn(s, name); err == nil && x.Prompt() == nil {
+		if x, err := a.Runnable(name); err == nil && x.Prompt() == nil {
 			return r, "", fmt.Errorf("%s is a program: it's changed from its file's path, in a terminal (`%s %s update %s --from <path>`)",
-				name, product.Command, s.Name(), name)
+				name, product.Command, vocabulary.Tree, name)
 		}
 	}
 	parsed, err := hooks.Parse(name, file, source)
@@ -360,22 +372,20 @@ func (a *App) CreatePrompt(ctx context.Context, s Store, name, file, source stri
 	if parsed.Prompt == nil {
 		return r, "", ErrFromAFile
 	}
-	if err := s.(*hookStore).Files(a.Layout).Fits(parsed); err != nil {
-		return r, "", err
+	if typed && (parsed.On != nil || a.onEvents(name)) {
+		return r, "", ErrOnEventsFromAFile
 	}
 	return a.writeHook(ctx, name, name+prompts.Ext, []byte(source), replace)
 }
 
-func (a *App) AddIn(ctx context.Context, s Store, name, from string, replace bool) (r hooks.Hook, warning string, err error) {
+func (a *App) onEvents(name string) bool {
+	x, err := a.Runnable(name)
+	return err == nil && x.On() != nil
+}
+
+func (a *App) Add(ctx context.Context, name, from string, replace bool) (r hooks.Hook, warning string, err error) {
 	raw, err := os.ReadFile(from)
 	if err != nil {
-		return r, "", err
-	}
-	parsed, err := hooks.Parse(name, from, string(raw))
-	if err != nil {
-		return r, "", err
-	}
-	if err := s.(*hookStore).Files(a.Layout).Fits(parsed); err != nil {
 		return r, "", err
 	}
 	return a.writeHook(ctx, name, from, raw, replace)
@@ -403,7 +413,7 @@ func (a *App) writeHook(ctx context.Context, name, from string, raw []byte, repl
 	if replace {
 		if x, err := a.Runnable(name); err == nil && x.store != s {
 			return r, warning, fmt.Errorf("%s is %s, and this is %s: delete it first, then add this", name,
-				x.trigger.called(x.action.called()), s.Files(a.Layout).Noun)
+				x.trigger.called(x.action.called()), s.noun)
 		}
 	}
 	if p := parsed.Program; p != nil {

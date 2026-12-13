@@ -48,7 +48,7 @@ func TestSetupSteps(t *testing.T) {
 	mustCLI(t, cfg, "routines", "create", "fresh", "--source", src)
 	status := func() *runstatus.Status { s, _ := runstatus.Load(a.Layout.RunStatus()); return s }
 	got, m := steps()
-	if s := m["turn-on fresh"]; s.Done || s.Optional || !slices.Contains(s.Commands, "autono routines trust fresh --yes --resume") ||
+	if s := m["turn-on fresh"]; s.Done || s.Optional || !slices.Contains(s.Commands, "autono automations trust fresh --yes --resume") ||
 		!strings.Contains(s.Ask, "and run it on its schedule (At 09:20, Monday through Friday)") || got.Done || got.Remaining != 1 {
 		t.Errorf("turn-on step: %+v (%d remaining)", s, got.Remaining)
 	}

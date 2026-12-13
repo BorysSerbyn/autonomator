@@ -5,7 +5,7 @@ Everything needed to use the app, in reading order:
 - [[Guides/Getting started|Getting started]] (what it is; install, setup, update, uninstall)
 - [[Guides/The menu bar app|The menu bar app]] (the status dot, its menu and window, notifications; the tray on Linux and Windows)
 - [[Guides/Routines|Routines]] (templates, dry runs, trust, turning them on, running, history, memories)
-- [[Guides/Writing a routine|Writing a routine]] (the routine file, through `autono guide routines`)
+- [[Guides/Writing a routine|Writing a routine]] (the routine file, through `autono guide automations`)
 - [[Guides/Writing a program|Writing a program]] (a routine that runs an executable rather than a prompt, through `autono guide programs`)
 - [[Guides/Writing a hook|Writing a hook]] (a prompt or program run on events, and the stream that prints them, through `autono guide hooks`)
 - [[Guides/Plugins and sign-ins|Plugins and sign-ins]] (the model backend, the plugin that ships with the app, signing in)

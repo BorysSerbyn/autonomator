@@ -12,7 +12,7 @@ import (
 )
 
 type Action struct {
-	Name    string   `json:"name" jsonschema:"enum=run,enum=dry-run,enum=stop,enum=review,enum=turn-on,enum=pause,enum=resume,enum=logs,enum=report,enum=fire,enum=fire-dry-run,enum=sign-in,enum=catch-up,enum=dismiss,enum=edit,enum=delete,enum=memories,enum=allow,enum=open,enum=trust,enum=install,enum=connect"`
+	Name    string   `json:"name" jsonschema:"enum=run,enum=dry-run,enum=stop,enum=review,enum=turn-on,enum=pause,enum=resume,enum=logs,enum=report,enum=fire,enum=fire-dry-run,enum=sign-in,enum=catch-up,enum=dismiss,enum=edit,enum=delete,enum=memories,enum=allow,enum=open,enum=trust,enum=install,enum=connect,enum=show"`
 	Label   string   `json:"label" desc:"Label is what a button or menu item for it says."`
 	Command []string "json:\"command\" desc:\"Command takes it: the CLI's arguments after its executable, to run as\\nthey are (with --json, but sign-in, which asks in a browser: --browser),\\nplus what the action asks for: fire's --event-json, dismiss's occurrence\\nor --all, edit's --from, report's --title and --description.\""
 	Confirm *Confirm `json:"confirm,omitempty" desc:"Confirm, when set, is what to ask before taking it."`
@@ -62,6 +62,7 @@ type DependencyRow struct {
 	Off            bool            `json:"off,omitempty" desc:"Off is true for an app held closed while it runs, rather than needed\nrunning."`
 	By             []string        `json:"by" desc:"By is what declares it, each named as a sentence would name it (\"its\nplugin imcp\", \"its stream mail-watch\", or \"it\" for its own)."`
 	TrustedToo     bool            `json:"trustedToo,omitempty" desc:"TrustedToo is true while it isn't trusted and trusting what depends on it\ntrusts it too (a trust review then shows an app's scripts by checksum)."`
+	Title          string          `json:"title" desc:"Title names it as what it is to what depends on it (\"Its stream, cal\"),\nto head its details."`
 	TrustedTooText string          `json:"trustedTooText,omitempty" desc:"TrustedTooText says, while TrustedToo, what trusting it with what\ndepends on it means (\"Its stream, cal, is trusted with it: …\")."`
 	App            *AppView        `json:"app,omitempty"`
 	Permission     *PermissionView `json:"permission,omitempty"`
@@ -133,6 +134,7 @@ type PermissionView struct {
 
 type SignInView struct {
 	Name       string         `json:"name"`
+	Kind       string         `json:"kind,omitempty" jsonschema:"enum=remote,enum=local,enum=in-process,enum=api-key,enum=token,enum=program,enum=hook,enum=stream" desc:"Kind is what it signs in: a remote or local server, an in-process plugin, a\nmodel API's key or a token, or a program's, hook's or stream's own secrets."`
 	SignedIn   bool           `json:"signedIn" desc:"SignedIn is false while it still needs signing in."`
 	Problem    string         `json:"problem,omitempty" desc:"Problem says why it can't be told: a secret that can't be read (a\nlocked Keychain or keyring), which isn't the same as not signed in."`
 	AccountOf  string         `json:"accountOf,omitempty" desc:"AccountOf is, for an account, the plugin it's an account of."`
@@ -172,6 +174,7 @@ type StreamView struct {
 	ListText     string                `json:"listText" desc:"ListText is what its row in a list says under its name (\"Heard by\nopen-meet\", or that nothing listens)."`
 	HooksTitle   string                `json:"hooksTitle" desc:"HooksTitle heads its listeners; HooksText says how\nmany, or that none listens and so it doesn't run."`
 	HooksText    string                `json:"hooksText"`
+	ReadOnlyNote string                `json:"readOnlyNote" desc:"ReadOnlyNote says, under its file, that it's the app's copy and how to\nupdate it from a terminal."`
 	TrustNote    string                `json:"trustNote" desc:"TrustNote says what trusting it trusts, beside turning on what listens."`
 	Hint         string                `json:"hint,omitempty" desc:"Hint is a nudge about how it's written that doesn't keep it from\nrunning (it doesn't declare its events), as a sentence: never a problem."`
 	ModeText     string                `json:"modeText,omitempty" desc:"ModeText says how it runs, in words (\"Polls every 5m\", \"Runs live\")."`
@@ -232,13 +235,14 @@ type SetupStep struct {
 	Group    string   `json:"group" desc:"Group is the title of the group it's shown in (\"Templates\", \"Model\nbackend\", \"What they need\", \"Turn on\"): SetupOutput.groups\nlists them in order, with their progress."`
 }
 
-func (st *SetupStep) does(name string, args ...string) {
-	st.Actions.add(name, args...)
+func (st *SetupStep) does(name string, args ...string) *Action {
+	ac := st.Actions.add(name, args...)
 	quoted := make([]string, len(args))
 	for i, a := range args {
 		quoted[i] = shellQuote(a)
 	}
 	st.Commands = append(st.Commands, product.Command+" "+strings.Join(quoted, " "))
+	return ac
 }
 
 func shellQuote(s string) string {
@@ -279,6 +283,7 @@ func (o DoctorOutput) Problems() int {
 
 func wordRows(rows []DependencyRow, of string) {
 	for i, r := range rows {
+		rows[i].Title = "Its " + r.Called + ", " + r.Name
 		if r.TrustedToo {
 			rows[i].TrustedTooText = trustedTooText(r.Called, r.Name, of)
 		}

@@ -52,21 +52,13 @@ type Notification struct {
 	AcknowledgedAt *time.Time `json:"acknowledgedAt,omitempty" desc:"AcknowledgedAt is when I acknowledged it; absent while it waits."`
 }
 
-func (n Notification) Icon() string {
-	switch {
-	case n.Section == vocabulary.EventNouns:
-		return vocabulary.EventNoun
-	case n.Source == SourceRun:
-		return vocabulary.ClockNoun
-	}
-	return "system"
-}
+func (n Notification) Icon() string { return vocabulary.Icon(n.Section, n.Source == SourceRun) }
 
 func (n Notification) Waiting() bool { return n.Acknowledge && n.AcknowledgedAt == nil }
 
 type ListedNotification struct {
 	Notification
-	Icon    string `json:"icon" jsonschema:"enum=system,enum=routine,enum=hook" desc:"Icon is the icon it's shown with: the section of what it's about, or\nof what asked for it in its run, or system (the app's own)."`
+	Icon    string `json:"icon" jsonschema:"enum=gear,enum=clock,enum=bolt" desc:"Icon is the icon it's shown with: a clock or a bolt for the section of\nwhat it's about, or of what asked for it in its run, or a gear (the\napp's own)."`
 	Waiting bool   `json:"waiting" desc:"Waiting is true while it waits for me to acknowledge it."`
 	Remote  string `json:"remote,omitempty" desc:"Remote is the remote that made it (\"\": this core's own)."`
 }

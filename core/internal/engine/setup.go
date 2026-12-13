@@ -78,6 +78,10 @@ func (a *App) Setup() (SetupOutput, error) {
 		steps = append(steps, SetupStep{Step: StepData, Subject: a.Layout.Data(), Title: "Convert the data folder", Status: words.Capitalize(err.Error()),
 			Commands: []string{product.Command + " doctor   # says what's wrong; the next command tries again once it's fixed"}})
 	}
+	for _, left := range a.Layout.LeftAsIs() {
+		steps = append(steps, SetupStep{Step: StepData, Subject: a.Layout.Data(), Title: "Convert what an earlier version left", Status: words.Capitalize(left),
+			Commands: []string{product.Command + " doctor   # left as it was; the next command tries again once it's fixed"}})
+	}
 	if st, ok, err := a.usageStep(); err != nil {
 		return SetupOutput{}, err
 	} else if ok {
@@ -122,18 +126,18 @@ func templatesStep(names []string, offered int) SetupStep {
 	st := SetupStep{Step: StepTemplates, Title: "Templates", Done: len(names) > 0, Optional: true, Status: "No " + vocabulary.ClockNouns + " installed yet",
 		Ask: "First, on its own: which of the templates' projects do you work on (name each one, even if there's " +
 			"only one)? Then, each template as its own choice: which should be installed as " + vocabulary.ClockNouns + ", of those of " +
-			"your projects and those for any project? Templates with the same name are alternatives. A " + vocabulary.ClockNoun + " on events comes " +
+			"your projects and those for any project? Templates with the same name are alternatives. An " + vocabulary.Noun + " on events comes " +
 			"with the stream it listens to (with): it's one choice, installed together. None are picked by default.",
 		Commands: []string{
-			product.Command + " templates list --json   # each template's project (none: for any project); offer only the ones of the projects they work on, and those with none, and only those with supportsBackend (the others need another llm.backend); a " + vocabulary.ClockNoun + " whose with has a stream is one choice with it, its params theirs together",
+			product.Command + " templates list --json   # each template's project (none: for any project); offer only the ones of the projects they work on, and those with none, and only those with supportsBackend (the others need another llm.backend); an " + vocabulary.Noun + " whose with has a stream is one choice with it, its params theirs together",
 			product.Command + " templates install <template> [--set <param>=<value>]...",
 		}}
 	if offered == 0 {
-		st.Ask = "There are no templates to install. Write a " + vocabulary.ClockNoun + " of your own instead, or skip this step."
-		st.Commands = []string{product.Command + " " + vocabulary.ClockNouns + " create <name> --from <file>   # a " + vocabulary.ClockNoun + " of their own, written with them"}
+		st.Ask = "There are no templates to install. Write an " + vocabulary.Noun + " of your own instead, or skip this step."
+		st.Commands = []string{product.Command + " " + vocabulary.Tree + " create <name> --from <file>   # an " + vocabulary.Noun + " of their own, written with them"}
 	}
 	if st.Done {
-		st.Status = vocabulary.ClockTitles + " installed: " + strings.Join(names, ", ")
+		st.Status = vocabulary.Titles + " installed: " + strings.Join(names, ", ")
 	}
 	return st
 }
@@ -167,7 +171,7 @@ func (a *App) backendStep() (SetupStep, error) {
 		Ask:      "Which backend should run your " + vocabulary.ClockNouns + "?\n" + strings.Join(ChoiceLines(def, "- ", ": "), "\n"),
 		Commands: []string{product.Command + " settings set " + def.Key + " <" + strings.Join(def.Enum, "|") + ">"}}
 	if b.SignIn != "" {
-		st.does("sign-in", loginArgs(b.SignIn)...)
+		st.does("sign-in", loginArgs(b.SignIn)...).Label = "Enter API Key…"
 	}
 	vals, err := a.Settings()
 	if err != nil {
@@ -205,7 +209,7 @@ func (a *App) usageStep() (SetupStep, bool, error) {
 		Ask: "The app can't read your Claude plan's usage from Claude Code right now. Read it from your Claude Code " +
 			"status line instead? Your status line keeps showing what it shows now.",
 	}
-	st.does("install", "usage", "statusline", "install")
+	st.does("install", "usage", "statusline", "install").Label = "Set Up"
 	if !installed {
 		st.Status = "Can't be read from Claude Code's /usage: " + plan.TryError
 	}
@@ -245,10 +249,11 @@ func (a *App) runnableSteps(stepped map[problem.Thing]bool) (problems, turnOns [
 		}
 		problems = append(problems, SetupStep{Step: StepFix, Subject: name, Title: "Fix " + name,
 			Status: words.Capitalize(why), Commands: commands})
+		problems[len(problems)-1].Actions.add("show", vocabulary.Tree, "show", name).Label = "Open " + name + "…"
 	}
 	for _, b := range broken {
 		fix(b.Name, b.Err.Error())
-		problems[len(problems)-1].Section = storeNamed(a.Layout, b.Name).Name()
+		problems[len(problems)-1].Section = storeNamed(a.Layout, b.Name).shown.Section
 	}
 	for _, x := range all {
 		rd := a.Assess(x)
@@ -263,11 +268,11 @@ func (a *App) runnableSteps(stepped map[problem.Thing]bool) (problems, turnOns [
 			}
 			if t := x.trigger.turnOn(a, x, rd); t.Step != "" {
 				turnOns = append(turnOns, t.SetupStep)
-				turnOns[len(turnOns)-1].Section = x.store.Name()
+				turnOns[len(turnOns)-1].Section = x.store.shown.Section
 			}
 		}
 		for i := from; i < len(problems); i++ {
-			problems[i].Section = x.store.Name()
+			problems[i].Section = x.store.shown.Section
 		}
 	}
 	return problems, turnOns, nil
@@ -308,7 +313,7 @@ func (s SignIn) setupStep(a *App, users []DependentRow) (SetupStep, bool) {
 		Status: "Signed in; used by " + who,
 		Ask:    "Sign in to " + s.name + "? " + loginHow(),
 	}
-	st.does("sign-in", loginArgs(s.name)...)
+	st.does("sign-in", loginArgs(s.name)...).Label = "Sign In…"
 	if !v.SignedIn {
 		st.Status, st.SignIn, st.Prepare = "Not signed in; used by "+who, s.name, x.Prepare
 	}
@@ -370,8 +375,8 @@ func (e ExternalApp) setupStep(a *App, users []DependentRow) (SetupStep, bool) {
 	case v.Untrusted != "":
 		st.Status, st.Ask = "Not trusted; used by "+who, "Review and trust "+name+"?"+need
 		st.Actions.add("review", "apps", "trust", name, "--check")
-		st.does("trust", "apps", "trust", name, "--yes")
-		st.Actions[len(st.Actions)-1].Review = true
+		t := st.does("trust", "apps", "trust", name, "--yes")
+		t.Review, t.Confirm = true, &Confirm{Title: "Trust"}
 		st.Commands = append([]string{product.Command + " apps trust " + name + " --check --json   # show me its scripts before asking"}, st.Commands...)
 	case v.Problem != "" && v.Fix != "":
 		st.Status, st.Ask, st.Commands = "Not installed; used by "+who, "Install "+name+"?"+need, []string{v.Fix}
@@ -382,14 +387,14 @@ func (e ExternalApp) setupStep(a *App, users []DependentRow) (SetupStep, bool) {
 	case v.Problem != "":
 		st.Status, st.Ask = "Doesn't load; used by "+who, ""
 	case failure != nil:
-		st.does("open", "apps", "open", name)
+		st.does("open", "apps", "open", name).Help = openHelp
 	case v.Running:
 		st.Done, st.Status = true, "Running; used by "+who
 	case len(v.HeldBy) > 0:
 		st.Done, st.Status = true, words.Capitalize(heldText(name, v.HeldBy))+"; used by "+who
 	default:
 		st.Status = "Not running; used by " + who
-		st.does("open", "apps", "open", name)
+		st.does("open", "apps", "open", name).Help = openHelp
 	}
 	if failure != nil {
 		st.Status = words.Capitalize(failure.Text())

@@ -14,10 +14,10 @@ func originKeys(a *App, _ secrets.Store) error {
 	}
 	var errs []error
 	for _, path := range paths {
-		errs = append(errs, editRecord(path, []string{`"trigger`}, func(v any) bool {
+		errs = append(errs, leftAsIs(editRecord(path, []string{`"trigger`}, func(v any) bool {
 			origin := renamed(v, "trigger", "origin")
 			return renamed(v, "triggerId", "occurrenceId") || origin
-		}))
+		})))
 	}
 	var everywhere func(v any) bool
 	everywhere = func(v any) bool {

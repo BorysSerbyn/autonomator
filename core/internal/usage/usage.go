@@ -22,6 +22,7 @@ type Report struct {
 	Reason       string       `json:"reason,omitempty"`
 	Title        string       `json:"title" desc:"Title says what's measured, in words, to show above Windows (or alone,\nfor a backend with no usage limit); Notes are lines to show below them."`
 	Notes        []string     `json:"notes,omitempty"`
+	TitleInBody  bool         `json:"titleInBody,omitempty" desc:"TitleInBody is true when Title is all there is to say (a backend with no\nusage limit): show it in the card's body, not its header."`
 	Fix          string       `json:"-"`
 }
 
@@ -41,4 +42,5 @@ type Window struct {
 	Over        bool       `json:"over"`
 	Label       string     `json:"label" desc:"Label names it in words (\"5h\", \"last 7d\"), and Text says where it\nstands (\"42%, resets Mon 15:04\", \"$1.20 of $5.00\")."`
 	Text        string     `json:"text"`
+	Caption     string     `json:"caption,omitempty" desc:"Caption is a line to show under it (\"Resets Today at 15:04.\")."`
 }

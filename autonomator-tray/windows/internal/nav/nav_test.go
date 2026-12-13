@@ -8,21 +8,21 @@ import (
 	"github.com/BorysSerbyn/autonomator/autonomator-tray/internal/tray"
 )
 
-func routine(n string) Destination { return Destination{Kind: tray.RoutineWindow, Name: n} }
-func stream(n string) Destination  { return Destination{Kind: tray.StreamWindow, Name: n} }
+func hook(n string) Destination   { return Destination{Kind: tray.AutomationWindow, Name: n} }
+func stream(n string) Destination { return Destination{Kind: tray.StreamWindow, Name: n} }
 
 func TestOpeningFromOutsideShowsItInItsSection(t *testing.T) {
 	s := New(tray.SettingsWindow)
-	s.Show(routine("standup"))
-	if s.Section() != tray.RoutinesWindow || !slices.Equal(s.Path(), []Destination{routine("standup")}) || !s.CanGoBack() {
+	s.Show(hook("standup"))
+	if s.Section() != tray.AutomationsWindow || !slices.Equal(s.Path(), []Destination{hook("standup")}) || !s.CanGoBack() {
 		t.Fatalf("%+v", s)
 	}
 	s.Show(Of(tray.Window{Kind: tray.StreamWindow, Name: "cal"}))
-	if s.Section() != tray.HooksWindow || s.Shown() != stream("cal") {
+	if s.Section() != tray.AutomationsWindow || s.Shown() != stream("cal") {
 		t.Fatalf("%+v", s)
 	}
-	s.Show(Destination{Kind: tray.HookWindow, Name: "open-meet"})
-	if s.Section() != tray.HooksWindow || s.Shown() != (Destination{Kind: tray.HookWindow, Name: "open-meet"}) {
+	s.Show(Destination{Kind: tray.AutomationWindow, Name: "open-meet"})
+	if s.Section() != tray.AutomationsWindow || s.Shown() != (Destination{Kind: tray.AutomationWindow, Name: "open-meet"}) {
 		t.Fatalf("%+v", s)
 	}
 	for _, section := range Sections {
@@ -34,12 +34,12 @@ func TestOpeningFromOutsideShowsItInItsSection(t *testing.T) {
 }
 
 func TestBackGoesToWhatItWasOpenedFrom(t *testing.T) {
-	s := New(tray.RoutinesWindow)
-	s.Show(routine("standup"))
-	if backTitle(s) != "Routines" {
+	s := New(tray.AutomationsWindow)
+	s.Show(hook("standup"))
+	if backTitle(s) != "Automations" {
 		t.Fatal(backTitle(s))
 	}
-	s.Push(routine("digest"))
+	s.Push(hook("digest"))
 	if backTitle(s) != "standup" || len(s.Open()) != 3 {
 		t.Fatal(backTitle(s), s.Open())
 	}
@@ -49,25 +49,25 @@ func TestBackGoesToWhatItWasOpenedFrom(t *testing.T) {
 	if backTitle(s) != "" {
 		t.Fatal(backTitle(s))
 	}
-	if s.Section() != tray.RoutinesWindow || s.Shown() != (Destination{Kind: tray.RoutinesWindow}) {
+	if s.Section() != tray.AutomationsWindow || s.Shown() != (Destination{Kind: tray.AutomationsWindow}) {
 		t.Fatalf("%+v", s)
 	}
 }
 
 func TestOpeningFromInsideStaysInTheSection(t *testing.T) {
 	s := New(tray.SetupWindow)
-	s.Push(routine("standup"))
-	if s.Section() != tray.SetupWindow || s.Shown() != routine("standup") {
+	s.Push(hook("standup"))
+	if s.Section() != tray.SetupWindow || s.Shown() != hook("standup") {
 		t.Fatalf("%+v", s)
 	}
-	s.Show(routine("open-meet"))
+	s.Show(hook("open-meet"))
 	s.Push(stream("cal"))
-	s.Push(routine("other"))
-	if !slices.Equal(s.Path(), []Destination{routine("open-meet"), stream("cal"), routine("other")}) {
+	s.Push(hook("other"))
+	if !slices.Equal(s.Path(), []Destination{hook("open-meet"), stream("cal"), hook("other")}) {
 		t.Fatalf("%+v", s.Path())
 	}
 	s.Push(stream("cal"))
-	if !slices.Equal(s.Path(), []Destination{routine("open-meet"), stream("cal")}) {
+	if !slices.Equal(s.Path(), []Destination{hook("open-meet"), stream("cal")}) {
 		t.Fatalf("%+v", s.Path())
 	}
 	s.Push(Destination{Kind: tray.SettingsWindow})
@@ -77,26 +77,26 @@ func TestOpeningFromInsideStaysInTheSection(t *testing.T) {
 }
 
 func TestWhatsDeletedCloses(t *testing.T) {
-	s := New(tray.RoutinesWindow)
-	s.Show(routine("open-meet"))
+	s := New(tray.AutomationsWindow)
+	s.Show(hook("open-meet"))
 	s.Push(stream("cal"))
-	s.Removed(routine("open-meet"))
-	if s.Section() != tray.RoutinesWindow || len(s.Path()) > 0 {
+	s.Removed(hook("open-meet"))
+	if s.Section() != tray.AutomationsWindow || len(s.Path()) > 0 {
 		t.Fatalf("%+v", s)
 	}
-	s.Removed(routine("gone"))
-	if s.Shown() != (Destination{Kind: tray.RoutinesWindow}) {
+	s.Removed(hook("gone"))
+	if s.Shown() != (Destination{Kind: tray.AutomationsWindow}) {
 		t.Fatalf("%+v", s)
 	}
 }
 
 func TestAWindowOpenedOnSomethingGoesBackToItsSection(t *testing.T) {
 	s := Showing(stream("cal"))
-	if s.Section() != tray.HooksWindow || s.Shown() != stream("cal") || backTitle(s) != "Hooks" {
+	if s.Section() != tray.AutomationsWindow || s.Shown() != stream("cal") || backTitle(s) != "Automations" {
 		t.Fatalf("%+v", s)
 	}
 	s.Back()
-	if s.Shown() != (Destination{Kind: tray.HooksWindow}) || s.CanGoBack() || !s.CanGoForward() {
+	if s.Shown() != (Destination{Kind: tray.AutomationsWindow}) || s.CanGoBack() || !s.CanGoForward() {
 		t.Fatalf("%+v", s)
 	}
 	if Showing(Destination{Kind: tray.SettingsWindow}).CanGoBack() {
@@ -105,10 +105,10 @@ func TestAWindowOpenedOnSomethingGoesBackToItsSection(t *testing.T) {
 }
 
 func TestBackAndForwardGoThroughWhereItsBeen(t *testing.T) {
-	s := New(tray.RoutinesWindow)
-	s.Push(routine("standup"))
+	s := New(tray.AutomationsWindow)
+	s.Push(hook("standup"))
 	s.Select(tray.NotificationsWindow)
-	s.Push(routine("open-meet"))
+	s.Push(hook("open-meet"))
 	s.Push(stream("cal"))
 	if backTitle(s) != "open-meet" || s.CanGoForward() {
 		t.Fatalf("%+v", s)
@@ -118,7 +118,7 @@ func TestBackAndForwardGoThroughWhereItsBeen(t *testing.T) {
 		titles = append(titles, backTitle(s))
 		s.Back()
 	}
-	if !slices.Equal(titles, []string{"open-meet", "Notifications", "standup", "Routines"}) || s.Shown() != (Destination{Kind: tray.RoutinesWindow}) {
+	if !slices.Equal(titles, []string{"open-meet", "Notifications", "standup", "Automations"}) || s.Shown() != (Destination{Kind: tray.AutomationsWindow}) {
 		t.Fatalf("%q %+v", titles, s)
 	}
 	s.Forward()
@@ -145,9 +145,9 @@ func backTitle(s State) string {
 }
 
 func TestTheHistoryIsLimited(t *testing.T) {
-	s := New(tray.RoutinesWindow)
+	s := New(tray.AutomationsWindow)
 	for i := range HistoryLimit + 10 {
-		s.Push(routine(strconv.Itoa(i)))
+		s.Push(hook(strconv.Itoa(i)))
 	}
 	n := 0
 	for ; s.CanGoBack(); n++ {

@@ -74,7 +74,7 @@ func (s *streamStore) data(l Layout, name string) string { return l.StreamData(n
 
 func (s *streamStore) installed(id, name, path string) string {
 	return fmt.Sprintf("Installed %s as the stream %q (%s), not trusted: it runs once trusted, while a "+vocabulary.ClockNoun+" that's on listens to it.\n"+
-		"Trusting a "+vocabulary.EventNoun+" that listens to it trusts it too ("+product.Command+" "+vocabulary.EventNouns+" trust <"+vocabulary.EventNoun+"> --resume)", id, name, path)
+		"Trusting a "+vocabulary.EventNoun+" that listens to it trusts it too ("+product.Command+" "+vocabulary.Tree+" trust <"+vocabulary.EventNoun+"> --resume)", id, name, path)
 }
 
 func (s *streamStore) Read(t *templates.Template, path, text string) error {
@@ -195,7 +195,7 @@ func (s Stream) view(a *App, users dependents) StreamView {
 		v.Actions.add("sign-in", "auth", "login", s.name)
 	}
 	v.Actions.add("edit", Streams.Name(), "update", s.name)
-	v.Actions.deletes(Streams.Name(), s.name, "Its copy, settings, trust, secrets and state are deleted; the "+vocabulary.EventNouns+" listening to it stay.")
+	v.Actions.deletes(Streams.Name(), s.name, streamDeleteText)
 	return v
 }
 
@@ -282,7 +282,7 @@ func (a *App) AddStream(name, from string, replace bool) (streams.Stream, error)
 }
 
 func (a *App) streamEvents(parsed streams.Stream) []StreamEvent {
-	set, _ := hookWords.files(a.Layout).Load()
+	set, _ := eventFiles(a.Layout).Load()
 	out := make([]StreamEvent, 0, len(parsed.Events))
 	for _, e := range parsed.Events {
 		ev := StreamEvent{Type: e.Type, Label: e.Label, Hooks: []string{}}
@@ -325,6 +325,7 @@ func (a *App) TrustWith(approvals map[string]trust.Approval) error {
 	if len(approvals) == 0 {
 		return nil
 	}
+	defer a.forgetInstalls()
 	return a.trustStore().Trust(approvals, time.Now())
 }
 
@@ -393,6 +394,7 @@ func (v *StreamView) stand() {
 
 func streamWords(v *StreamView) {
 	v.FileTitle, v.HooksTitle, v.TrustNote = streamFileTitle, streamHooksTitle, streamTrustNote
+	v.ReadOnlyNote = "Read-only: the app's copy. Update it from a terminal (`" + product.Command + " streams update " + v.Name + " --from <folder>/" + streams.DescriptionFile + "`)."
 	names := make([]string, 0, len(v.Dependents))
 	for _, d := range v.Dependents {
 		names = append(names, d.Name)

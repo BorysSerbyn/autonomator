@@ -10,7 +10,7 @@ import (
 )
 
 var timesheetReplies = map[string]string{
-	"routines show timesheet --json": "@routine-timesheet.json",
+	"automations show timesheet --json": "@routine-timesheet.json",
 	"runs timesheet --limit 50 --json": `{"runs":[{"id":"timesheet/2026-11-19T170001","origin":"schedule","startedAt":"2026-11-19T17:00:01Z",` +
 		`"outcome":"failed","reason":"chrono: 502 Bad Gateway","dismissed":true}]}`,
 	"routines catch-up timesheet --dry-run --json": `{"routine":"timesheet","dryRun":true,"left":0,"gaps":[` +
@@ -26,7 +26,7 @@ func timesheetStatus(gaps int, catchingUp *contract.RunStatusCatchingUp) *contra
 func TestResolveCatchesUp(t *testing.T) {
 	f := newFakeCLI(t, with(timesheetReplies, map[string]string{
 		"routines catch-up timesheet --json": `{"routine":"timesheet","left":0,"gaps":[]}`}))
-	r := NewRoutine(f.CLI, window(t), now, RoutinesSection, "timesheet", func() {}, func(string) {})
+	r := NewHook(f.CLI, window(t), now, "timesheet", func() {}, func(string) {})
 	r.now = noon
 	r.Update(timesheetStatus(3, nil))
 	r.Load()
@@ -54,7 +54,7 @@ func TestResolveCatchesUp(t *testing.T) {
 	v := viewIn(t, "routine-timesheet.json")
 	v.CatchingUp = catchingUp
 	v.Actions = append(v.Actions, contract.Action{Name: "stop", Label: "Stop", Command: []string{"stop", "timesheet"}})
-	f.answer(t, "routines show timesheet --json", marshalled(t, v))
+	f.answer(t, "automations show timesheet --json", marshalled(t, v))
 	r.Update(timesheetStatus(3, catchingUp))
 	c = r.Content()
 	mustShow(t, c, "Catching up", "Caught up 1 of 3; 1 failed")
@@ -68,7 +68,7 @@ func TestResolveDismissesAll(t *testing.T) {
 		"routines catch-up timesheet --dry-run --json": `{"routine":"timesheet","dryRun":true,"left":7,"gaps":[` +
 			`{"occurrence":"2026-11-18T17:00:00Z","at":"2026-11-18T17:00:00Z","outcome":"missed","run":"r"}]}`,
 		"routines dismiss timesheet --all --json": `{"routine":"timesheet","dismissed":[],"gaps":0}`}))
-	r := NewRoutine(f.CLI, window(t), now, RoutinesSection, "timesheet", func() {}, func(string) {})
+	r := NewHook(f.CLI, window(t), now, "timesheet", func() {}, func(string) {})
 	r.Update(timesheetStatus(3, nil))
 	r.Resolve()
 	r.Load()

@@ -65,7 +65,7 @@ func Generate() (map[string][]byte, error) {
 	if files[goTypesFile], err = goTypes("contract", append([]any{runstatus.Status{}, notifications.File{}, cli.ErrorOutput{}}, slices.Collect(maps.Values(outputs))...)...); err != nil {
 		return nil, err
 	}
-	if files[relayTypesFile], err = goTypes("wire", remote.Message{}, remote.Request{}, outputs[vocabulary.ClockNouns+" list"], outputs["runs"], outputs["runs show"]); err != nil {
+	if files[relayTypesFile], err = goTypes("wire", remote.Message{}, remote.Request{}, outputs[vocabulary.Tree+" list"], outputs["runs"], outputs["runs show"]); err != nil {
 		return nil, err
 	}
 

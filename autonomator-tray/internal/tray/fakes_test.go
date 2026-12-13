@@ -5,6 +5,7 @@ import (
 	"errors"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"sync"
 	"testing"
@@ -135,7 +136,8 @@ func (w *windows) has(win Window) bool {
 	w.mu.Lock()
 	defer w.mu.Unlock()
 	for _, o := range w.opened {
-		if o == win {
+		if o.Kind == win.Kind && o.Name == win.Name && o.Review == win.Review && o.Run == win.Run && o.Gaps == win.Gaps &&
+			(win.Terminal == nil || slices.Equal(o.Terminal, win.Terminal)) {
 			return true
 		}
 	}

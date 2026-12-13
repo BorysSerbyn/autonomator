@@ -181,14 +181,27 @@ func heldText(name string, by []string) string {
 	return name + " held closed by " + strings.Join(by, ", ")
 }
 
-func (e ExternalApp) state(a *App) (d apps.ExternalApp, p *problem.Problem, untrusted string) {
+type appState struct {
+	d         apps.ExternalApp
+	p         *problem.Problem
+	untrusted string
+}
+
+func (e ExternalApp) state(a *App) (apps.ExternalApp, *problem.Problem, string) {
+	if v, ok := a.appStates.Load(e.name); ok && a.perPass {
+		s := v.(appState)
+		return s.d, s.p, s.untrusted
+	}
+	var s appState
 	x, p := a.loaded(Apps, e.name)
 	if p != nil {
-		return d, p, ""
+		s.p = p
+	} else {
+		s.d = x.(*appInstallation).d
+		s.untrusted, s.p = a.notTrusted(x)
 	}
-	d = x.(*appInstallation).d
-	untrusted, p = a.notTrusted(x)
-	return d, p, untrusted
+	a.appStates.Store(e.name, s)
+	return s.d, s.p, s.untrusted
 }
 
 func (a *App) ExternalAppRunning(name string) bool {

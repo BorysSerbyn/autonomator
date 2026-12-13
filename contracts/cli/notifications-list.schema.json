@@ -70,6 +70,17 @@
           "type": "string",
           "description": "Remote is the remote that made it (\"\": this core's own)."
         },
+        "review": {
+          "type": "boolean",
+          "description": "Review is true, with show-run, when it's about neither a run nor gaps:\nshow its window on its review."
+        },
+        "command": {
+          "items": {
+            "type": "string"
+          },
+          "type": "array",
+          "description": "Command shows the same in a terminal, for a frontend with no window of\nits own: the CLI's arguments after its executable (`runs show \u003crun\u003e`,\n`automations trust \u003cname\u003e --resume`, `automations show \u003cname\u003e`,\n`streams show \u003cstream\u003e`)."
+        },
         "urgent": {
           "type": "boolean",
           "description": "Urgent breaks through focus modes where the OS allows (macOS\ntime-sensitive, Linux critical urgency)."
@@ -91,11 +102,11 @@
         "icon": {
           "type": "string",
           "enum": [
-            "system",
-            "routine",
-            "hook"
+            "gear",
+            "clock",
+            "bolt"
           ],
-          "description": "Icon is the icon it's shown with: the section of what it's about, or\nof what asked for it in its run, or system (the app's own)."
+          "description": "Icon is the icon it's shown with: a clock or a bolt for the section of\nwhat it's about, or of what asked for it in its run, or a gear (the\napp's own)."
         },
         "waiting": {
           "type": "boolean",

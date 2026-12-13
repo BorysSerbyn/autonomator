@@ -105,6 +105,7 @@ type DependencyRow struct {
 	Off            bool            `json:"off,omitempty"`
 	By             []string        `json:"by"`
 	TrustedToo     bool            `json:"trustedToo,omitempty"`
+	Title          string          `json:"title"`
 	TrustedTooText string          `json:"trustedTooText,omitempty"`
 	App            *AppView        `json:"app,omitempty"`
 	Permission     *PermissionView `json:"permission,omitempty"`
@@ -148,6 +149,11 @@ type ExternalAppOpenOutput struct {
 type ExternalAppScript struct {
 	Path     string `json:"path"`
 	Checksum string `json:"checksum,omitempty"`
+}
+
+type Fact struct {
+	Label string `json:"label"`
+	Text  string `json:"text"`
 }
 
 type Finding struct {
@@ -197,6 +203,14 @@ type HookView struct {
 	AccessTitle   string          `json:"accessTitle"`
 	NextRunText   string          `json:"nextRunText,omitempty"`
 	FileTitle     string          `json:"fileTitle"`
+	Tag           string          `json:"tag,omitempty"`
+	Facts         []Fact          `json:"facts,omitempty"`
+	TriggerTitle  string          `json:"triggerTitle,omitempty"`
+	MemoriesText  string          `json:"memoriesText,omitempty"`
+	ModelText     string          `json:"modelText,omitempty"`
+	ModelDefault  bool            `json:"modelDefault,omitempty"`
+	SampleEvent   string          `json:"sampleEvent,omitempty"`
+	ReadOnlyNote  string          `json:"readOnlyNote"`
 	FireNote      string          `json:"fireNote,omitempty"`
 	When          string          `json:"when"`
 	EachRunText   string          `json:"eachRunText,omitempty"`
@@ -352,8 +366,7 @@ type Parameter struct {
 type PathsOutput struct {
 	Config        string    `json:"config"`
 	Data          string    `json:"data"`
-	Clocked       string    `json:"routines"`
-	Hooks         string    `json:"hooks"`
+	Automations   string    `json:"automations"`
 	Streams       string    `json:"streams,omitempty"`
 	RunStatus     string    `json:"runStatus"`
 	History       string    `json:"history"`
@@ -502,8 +515,8 @@ type RunStatusCatchingUp struct {
 }
 
 type RunStatusEntry struct {
-	Name          string               `json:"name"`
-	Section       string               `json:"section"`
+	Name string `json:"name"`
+	RunStatusShown
 	Enabled       bool                 `json:"enabled"`
 	Problems      []RunStatusProblem   `json:"problems,omitempty"`
 	Stream        string               `json:"stream,omitempty"`
@@ -517,6 +530,7 @@ type RunStatusEntry struct {
 	CatchingUp    *RunStatusCatchingUp `json:"catchingUp,omitempty"`
 	Health        string               `json:"health,omitempty"`
 	Summary       string               `json:"summary,omitempty"`
+	Target        RunStatusTarget      `json:"target"`
 	Running       bool                 `json:"running,omitempty"`
 }
 
@@ -562,6 +576,7 @@ type RunStatusRemote struct {
 	Notifications         int               `json:"notifications,omitempty"`
 	NotificationsWaiting  int               `json:"notificationsWaiting,omitempty"`
 	Busy                  bool              `json:"busy,omitempty"`
+	StateText             string            `json:"stateText,omitempty"`
 }
 
 type RunStatusRun struct {
@@ -584,15 +599,24 @@ type RunStatusRun struct {
 	Health       string     `json:"health,omitempty"`
 }
 
+type RunStatusShown struct {
+	Section      string `json:"section"`
+	SectionTitle string `json:"sectionTitle"`
+	Noun         string `json:"noun"`
+	Icon         string `json:"icon"`
+}
+
 type RunStatusTarget struct {
-	Action  string `json:"action"`
-	URL     string `json:"url,omitempty"`
-	Hook    string `json:"routine,omitempty"`
-	Section string `json:"section,omitempty"`
-	Run     string `json:"run,omitempty"`
-	Gaps    bool   `json:"gaps,omitempty"`
-	Stream  string `json:"stream,omitempty"`
-	Remote  string `json:"remote,omitempty"`
+	Action  string   `json:"action"`
+	URL     string   `json:"url,omitempty"`
+	Hook    string   `json:"routine,omitempty"`
+	Section string   `json:"section,omitempty"`
+	Run     string   `json:"run,omitempty"`
+	Gaps    bool     `json:"gaps,omitempty"`
+	Stream  string   `json:"stream,omitempty"`
+	Remote  string   `json:"remote,omitempty"`
+	Review  bool     `json:"review,omitempty"`
+	Command []string `json:"command,omitempty"`
 }
 
 type RunStatusWaiting struct {
@@ -631,16 +655,26 @@ type SchedulePicker struct {
 }
 
 type Section struct {
-	Name       string `json:"name"`
-	Noun       string `json:"noun"`
+	Name       string          `json:"name"`
+	Noun       string          `json:"noun"`
+	Title      string          `json:"title"`
+	Subtitle   string          `json:"subtitle,omitempty"`
+	EmptyTitle string          `json:"emptyTitle,omitempty"`
+	Empty      string          `json:"empty"`
+	ErrorTitle string          `json:"errorTitle"`
+	Footer     string          `json:"footer,omitempty"`
+	TurnOnHelp string          `json:"turnOnHelp,omitempty"`
+	ReviewHelp string          `json:"reviewHelp,omitempty"`
+	StaleTitle string          `json:"staleTitle"`
+	StaleText  string          `json:"staleText"`
+	Filters    []SectionFilter `json:"filters,omitempty"`
+}
+
+type SectionFilter struct {
+	Filter     string `json:"filter"`
 	Title      string `json:"title"`
-	Subtitle   string `json:"subtitle,omitempty"`
+	EmptyTitle string `json:"emptyTitle"`
 	Empty      string `json:"empty"`
-	Footer     string `json:"footer,omitempty"`
-	TurnOnHelp string `json:"turnOnHelp,omitempty"`
-	ReviewHelp string `json:"reviewHelp,omitempty"`
-	StaleTitle string `json:"staleTitle"`
-	StaleText  string `json:"staleText"`
 }
 
 type Setting struct {
@@ -717,6 +751,7 @@ type ShippedTemplate struct {
 
 type SignInView struct {
 	Name       string         `json:"name"`
+	Kind       string         `json:"kind,omitempty"`
 	SignedIn   bool           `json:"signedIn"`
 	Problem    string         `json:"problem,omitempty"`
 	AccountOf  string         `json:"accountOf,omitempty"`
@@ -784,6 +819,7 @@ type StreamView struct {
 	ListText     string          `json:"listText"`
 	HooksTitle   string          `json:"hooksTitle"`
 	HooksText    string          `json:"hooksText"`
+	ReadOnlyNote string          `json:"readOnlyNote"`
 	TrustNote    string          `json:"trustNote"`
 	Hint         string          `json:"hint,omitempty"`
 	ModeText     string          `json:"modeText,omitempty"`
@@ -804,6 +840,7 @@ type TemplateInfo struct {
 	SupportsBackend  bool           `json:"supportsBackend"`
 	Installed        bool           `json:"installed"`
 	InstalledVersion string         `json:"installedVersion,omitempty"`
+	ComesWith        string         `json:"comesWith,omitempty"`
 	With             []TemplateInfo `json:"with,omitempty"`
 }
 
@@ -876,6 +913,7 @@ type UpdateStatus struct {
 	Development      bool       `json:"development"`
 	Automatic        bool       `json:"automatic"`
 	Setting          string     `json:"setting"`
+	AutomaticText    string     `json:"automaticText"`
 	AutomaticBlocked string     `json:"automaticBlocked,omitempty"`
 	CheckedAt        *time.Time `json:"checkedAt,omitempty"`
 	CheckError       string     `json:"checkError,omitempty"`
@@ -898,6 +936,7 @@ type UsageReport struct {
 	Reason       string        `json:"reason,omitempty"`
 	Title        string        `json:"title"`
 	Notes        []string      `json:"notes,omitempty"`
+	TitleInBody  bool          `json:"titleInBody,omitempty"`
 }
 
 type UsageWindow struct {
@@ -910,6 +949,7 @@ type UsageWindow struct {
 	Over        bool       `json:"over"`
 	Label       string     `json:"label"`
 	Text        string     `json:"text"`
+	Caption     string     `json:"caption,omitempty"`
 }
 
 type VersionOutput struct {

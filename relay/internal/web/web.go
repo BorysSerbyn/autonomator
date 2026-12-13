@@ -6,6 +6,7 @@ import (
 	"net"
 	"net/http"
 	"net/netip"
+	"net/url"
 	"slices"
 	"strconv"
 	"strings"
@@ -35,9 +36,14 @@ func (s *Server) Handler() http.Handler {
 	pages := http.NewServeMux()
 	pages.HandleFunc("GET /{$}", s.cores)
 	pages.HandleFunc("GET /cores/{name}", s.core)
-	pages.HandleFunc("GET /cores/{name}/routines/{row}", s.runs("routines"))
-	pages.HandleFunc("GET /cores/{name}/hooks/{row}", s.runs("hooks"))
+	pages.HandleFunc("GET /cores/{name}/automations/{row}", s.runs())
 	pages.HandleFunc("GET /cores/{name}/runs/{id...}", s.run)
+	formerly := func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Cache-Control", "no-store")
+		http.Redirect(w, r, "/cores/"+url.PathEscape(r.PathValue("name"))+"/automations/"+url.PathEscape(r.PathValue("row")), http.StatusFound)
+	}
+	pages.HandleFunc("GET /cores/{name}/routines/{row}", formerly)
+	pages.HandleFunc("GET /cores/{name}/hooks/{row}", formerly)
 	pages.HandleFunc("/", func(w http.ResponseWriter, _ *http.Request) { notFound(w, "page") })
 
 	files := http.FileServerFS(pwa.Static)

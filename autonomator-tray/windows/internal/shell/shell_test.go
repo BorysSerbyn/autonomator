@@ -96,11 +96,11 @@ func TestEachScreenShowsInItsSection(t *testing.T) {
 	}{
 		{tray.Window{Kind: tray.SetupWindow}, tray.SetupWindow, &ui.Setup{}, "Acme"},
 		{tray.Window{Kind: tray.SettingsWindow}, tray.SettingsWindow, &ui.Settings{}, "Acme"},
-		{tray.Window{Kind: tray.RoutinesWindow}, tray.RoutinesWindow, &ui.Routines{}, "Acme"},
-		{tray.Window{Kind: tray.RoutineWindow, Name: "standup"}, tray.RoutinesWindow, &ui.Routine{}, "standup — Acme"},
-		{tray.Window{Kind: tray.HooksWindow}, tray.HooksWindow, &ui.Routines{}, "Acme"},
-		{tray.Window{Kind: tray.HookWindow, Name: "open-meet"}, tray.HooksWindow, &ui.Routine{}, "open-meet — Acme"},
-		{tray.Window{Kind: tray.StreamWindow, Name: "cal"}, tray.HooksWindow, &ui.Stream{}, "cal — Acme"},
+		{tray.Window{Kind: tray.AutomationsWindow}, tray.AutomationsWindow, &ui.Hooks{}, "Acme"},
+		{tray.Window{Kind: tray.AutomationWindow, Name: "standup"}, tray.AutomationsWindow, &ui.Hook{}, "standup — Acme"},
+		{tray.Window{Kind: tray.AutomationsWindow}, tray.AutomationsWindow, &ui.Hooks{}, "Acme"},
+		{tray.Window{Kind: tray.AutomationWindow, Name: "open-meet"}, tray.AutomationsWindow, &ui.Hook{}, "open-meet — Acme"},
+		{tray.Window{Kind: tray.StreamWindow, Name: "cal"}, tray.AutomationsWindow, &ui.Stream{}, "cal — Acme"},
 		{tray.Window{Kind: tray.NotificationsWindow}, tray.NotificationsWindow, &ui.Notifications{}, "Acme"},
 		{tray.Window{Kind: tray.UpdatesWindow}, tray.UpdatesWindow, &ui.Updates{}, "Acme"},
 		{tray.Window{Kind: tray.TemplateUpdatesWindow}, tray.TemplateUpdatesWindow, &ui.TemplateUpdates{}, "Acme"},
@@ -122,12 +122,12 @@ func arrows(t *testing.T, s *Shell) (back, forward *widget.Button) {
 
 func TestBackGoesToTheList(t *testing.T) {
 	s, w, ran := newShell(t)
-	s.Show(tray.Window{Kind: tray.RoutineWindow, Name: "standup"})
+	s.Show(tray.Window{Kind: tray.AutomationWindow, Name: "standup"})
 	back, forward := arrows(t, s)
-	if back.Disabled() || !forward.Disabled() || !slices.Contains(ran(), "routines list --json") {
+	if back.Disabled() || !forward.Disabled() || !slices.Contains(ran(), "automations list --json") {
 		t.Fatalf("no Back, or the list unread: %q", ran())
 	}
-	list := s.views[nav.Destination{Kind: tray.RoutinesWindow}]
+	list := s.views[nav.Destination{Kind: tray.AutomationsWindow}]
 	test.Tap(back)
 	if s.Shown() != list || s.State().CanGoBack() || w.Title() != "Acme" {
 		t.Fatalf("showing %T", s.Shown())
@@ -137,14 +137,14 @@ func TestBackGoesToTheList(t *testing.T) {
 		t.Fatal("Back and Forward not where the window is")
 	}
 	test.Tap(forward)
-	if _, ok := s.Shown().(*ui.Routine); !ok || w.Title() != "standup — Acme" {
+	if _, ok := s.Shown().(*ui.Hook); !ok || w.Title() != "standup — Acme" {
 		t.Fatalf("showing %T", s.Shown())
 	}
 }
 
 func TestTheSidebarChoosesASection(t *testing.T) {
 	s, _, _ := newShell(t)
-	s.Show(tray.Window{Kind: tray.RoutineWindow, Name: "standup"})
+	s.Show(tray.Window{Kind: tray.AutomationWindow, Name: "standup"})
 	side := buttons(s.sidebar)
 	var names []string
 	for _, b := range s.sidebar.Objects {
@@ -152,7 +152,7 @@ func TestTheSidebarChoosesASection(t *testing.T) {
 			names = append(names, b.Text)
 		}
 	}
-	if want := []string{"Routines", "Hooks", "Notifications", "Setup", "Settings", "Updates"}; !slices.Equal(names, want) {
+	if want := []string{"Automations", "Notifications", "Setup", "Settings", "Updates"}; !slices.Equal(names, want) {
 		t.Fatalf("the sidebar: %q", names)
 	}
 	test.Tap(side["Notifications"])
@@ -179,7 +179,7 @@ func TestTheSidebarSaysWhatWaits(t *testing.T) {
 
 func TestTemplateUpdatesClosesBackToWhereTheWindowWas(t *testing.T) {
 	s, w, _ := newShell(t)
-	s.Show(tray.Window{Kind: tray.RoutineWindow, Name: "open-meet"})
+	s.Show(tray.Window{Kind: tray.AutomationWindow, Name: "open-meet"})
 	s.Show(tray.Window{Kind: tray.TemplateUpdatesWindow})
 	if slices.Contains(nav.Sections, tray.TemplateUpdatesWindow) {
 		t.Error("Template Updates is a sidebar section")
@@ -192,7 +192,7 @@ func TestTemplateUpdatesClosesBackToWhereTheWindowWas(t *testing.T) {
 		t.Fatalf("showing %T", s.Shown())
 	}
 	u.NotNow()
-	if s.State().Shown() != (nav.Destination{Kind: tray.RoutineWindow, Name: "open-meet"}) || w.Title() != "open-meet — Acme" {
+	if s.State().Shown() != (nav.Destination{Kind: tray.AutomationWindow, Name: "open-meet"}) || w.Title() != "open-meet — Acme" {
 		t.Fatalf("back on %+v", s.State().Shown())
 	}
 
@@ -210,7 +210,7 @@ func TestNotificationClicksOpenTheirScreens(t *testing.T) {
 	s, _, _ := newShell(t)
 	s.Show(tray.Window{Kind: tray.NotificationsWindow})
 	s.Push(clicked(contract.ClickOutput{RunStatusTarget: contract.RunStatusTarget{Action: "show-run", Hook: "standup", Run: "standup/r1"}}))
-	if _, ok := s.Shown().(*ui.Routine); !ok || s.State().Section() != tray.NotificationsWindow || backTitle(s.State()) != "Notifications" {
+	if _, ok := s.Shown().(*ui.Hook); !ok || s.State().Section() != tray.NotificationsWindow || backTitle(s.State()) != "Notifications" {
 		t.Fatalf("%T in %s, back to %q", s.Shown(), s.State().Section(), backTitle(s.State()))
 	}
 }
@@ -237,8 +237,8 @@ func TestBackAfterTurningOnShowsTheListOn(t *testing.T) {
 d='%s'
 case "$*" in
   'routines trust digest --yes --resume --json') echo on > "$d/state"; echo '{}' ;;
-  'routines list --json') cat "$d/$(cat "$d/state")-list" ;;
-  'routines show digest --json') cat "$d/$(cat "$d/state")-show" ;;
+  'automations list --json') cat "$d/$(cat "$d/state")-list" ;;
+  'automations show digest --json') cat "$d/$(cat "$d/state")-show" ;;
   *) echo '{}' ;;
 esac
 `, dir)
@@ -257,11 +257,11 @@ esac
 		}
 		return nil
 	}
-	s.Show(tray.Window{Kind: tray.RoutinesWindow})
+	s.Show(tray.Window{Kind: tray.AutomationsWindow})
 	if shown("Turn On") == nil {
 		t.Fatal("the list has no Turn On for a routine that's off")
 	}
-	s.Push(tray.Window{Kind: tray.RoutineWindow, Name: "digest"})
+	s.Push(tray.Window{Kind: tray.AutomationWindow, Name: "digest"})
 	turnOn := shown("Turn On")
 	if turnOn == nil {
 		t.Fatal("no Turn On on its screen")
@@ -271,7 +271,7 @@ esac
 		t.Fatal("its screen doesn't show it on")
 	}
 	s.keys()[fyne.KeyLeft]()
-	if _, ok := s.Shown().(*ui.Routines); !ok {
+	if _, ok := s.Shown().(*ui.Hooks); !ok {
 		t.Fatalf("showing %T", s.Shown())
 	}
 	if shown("Turn On") != nil {

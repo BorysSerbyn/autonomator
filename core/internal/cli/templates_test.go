@@ -57,7 +57,7 @@ func TestTemplatesInstall(t *testing.T) {
 		"personal/digest.prompt": digest("1.0", "Post"),
 		"personal/sweep.prompt":  "---\nautonomator.outcome: {done: It did it., nothingToDo: []}\nautonomator.backends: [claude-code]\n---\nSweep.\n",
 	})
-	installed := filepath.Join(filepath.Dir(cfg), "routines", "prompts", "digest.prompt")
+	installed := filepath.Join(filepath.Dir(cfg), "automations", "prompts", "digest.prompt")
 	cliFails(t, cfg, "channel", "templates", "install", "personal/digest")
 	if _, err := os.Stat(installed); !os.IsNotExist(err) {
 		t.Fatal("a failed install left a routine behind")
@@ -111,7 +111,7 @@ func TestTemplatesInstallFolders(t *testing.T) {
 		t.Fatalf("offered: %+v", ups)
 	}
 	cliJSON[OverrideOutput](t, cfg, "templates", "override", "pr-review-requested")
-	for _, exe := range []string{"hooks/programs/pr-review-requested/gh", "streams/gh-reviews/gh"} {
+	for _, exe := range []string{"automations/programs/pr-review-requested/gh", "streams/gh-reviews/gh"} {
 		if b, _ := os.ReadFile(filepath.Join(data, exe)); !strings.Contains(string(b), "v2") {
 			t.Fatalf("%s not rebuilt: %s", exe, b)
 		}
@@ -129,7 +129,7 @@ func TestTemplateUpdates(t *testing.T) {
 	plain := "---\nautonomator.outcome: {done: Posted., nothingToDo: []}\n---\nStand.\n"
 	dir := useTemplates(t, map[string]string{"personal/digest.prompt": digest("1.0", "Post"),
 		"projects/acme/standup.prompt": "---\nautonomator.version: \"1.0\"\n" + plain[4:]})
-	routine := filepath.Join(filepath.Dir(cfg), "routines", "prompts", "digest.prompt")
+	routine := filepath.Join(filepath.Dir(cfg), "automations", "prompts", "digest.prompt")
 	enginetest.WritePrompt(t, filepath.Join(filepath.Dir(cfg), "routines"), "standup", plain)
 	cliJSON[InstallOutput](t, cfg, "templates", "install", "personal/digest", "--set", "channel=C1")
 	a, err := loadTest(cfg, nil)

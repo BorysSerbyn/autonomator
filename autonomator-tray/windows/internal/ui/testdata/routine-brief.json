@@ -1,165 +1,184 @@
 {
-  "name": "brief",
-  "actions": [
-    {
-      "name": "review",
-      "label": "Review",
-      "command": [
-        "hooks",
-        "trust",
-        "brief",
-        "--check"
-      ]
-    },
-    {
-      "name": "fire",
-      "label": "Fire…",
-      "command": [
-        "hooks",
-        "fire",
-        "brief"
-      ]
-    },
-    {
-      "name": "fire-dry-run",
-      "label": "Dry Run…",
-      "command": [
-        "hooks",
-        "fire",
-        "brief",
-        "--dry-run"
-      ]
-    },
-    {
-      "name": "turn-on",
-      "label": "Turn On…",
-      "command": [
-        "hooks",
-        "trust",
-        "brief",
-        "--yes",
-        "--resume"
-      ],
-      "review": true,
-      "confirm": {
-        "title": "Trust and Turn On",
-        "text": "Trusting it lets it run for real with what's listed above. Dry runs never need it."
-      }
-    },
-    {
-      "name": "logs",
-      "label": "Logs",
-      "command": [
-        "hooks",
-        "logs",
-        "brief"
-      ]
-    },
-    {
-      "name": "report",
-      "label": "Report a Problem",
-      "command": [
-        "hooks",
-        "report",
-        "brief"
-      ]
-    },
-    {
-      "name": "edit",
-      "label": "Edit…",
-      "command": [
-        "hooks",
-        "update",
-        "brief"
-      ]
-    },
-    {
-      "name": "delete",
-      "label": "Delete…",
-      "command": [
-        "hooks",
-        "delete",
-        "brief"
-      ],
-      "confirm": {
-        "title": "Delete brief?",
-        "text": "Its folder, settings, trust, secrets and memories are deleted; its run history and data folder are kept."
-      }
-    },
-    {
-      "name": "memories",
-      "label": "Memories",
-      "command": [
-        "memory",
-        "list",
-        "--routine",
-        "brief"
-      ]
-    }
-  ],
-  "path": "/home/me/.config/acme/routines/brief/routine.prompt",
-  "description": "Briefs me",
-  "on": {
-    "stream": "cal",
-    "type": "meeting.started",
-    "label": "A meeting starts"
+ "name": "brief",
+ "actions": [
+  {
+   "name": "review",
+   "label": "Review",
+   "command": [
+    "hooks",
+    "trust",
+    "brief",
+    "--check"
+   ]
   },
-  "batch": true,
-  "enabled": false,
-  "staleness": "10m",
-  "stalenessText": "Runs up to 10m late",
-  "timeout": "20m",
-  "rate": 60,
-  "trusted": false,
-  "untrusted": "not trusted yet: review what it can reach with `acme-auto routines trust brief`",
-  "builtinTools": [
-    "Bash"
-  ],
-  "source": "---\nautonomator.on: {stream: cal, type: meeting.started}\n---\nBrief me on {{event.data.title}}.\n",
-  "tools": [],
-  "effort": "",
-  "session": "",
-  "called": "prompt",
-  "when": "When A meeting starts (from cal)",
-  "rateText": "At most 60 runs an hour",
+  {
+   "name": "fire",
+   "label": "Fire\u2026",
+   "command": [
+    "hooks",
+    "fire",
+    "brief"
+   ]
+  },
+  {
+   "name": "fire-dry-run",
+   "label": "Dry Run\u2026",
+   "command": [
+    "hooks",
+    "fire",
+    "brief",
+    "--dry-run"
+   ]
+  },
+  {
+   "name": "turn-on",
+   "label": "Turn On\u2026",
+   "command": [
+    "hooks",
+    "trust",
+    "brief",
+    "--yes",
+    "--resume"
+   ],
+   "review": true,
+   "confirm": {
+    "title": "Trust and Turn On",
+    "text": "Trusting it lets it run for real with what's listed above. Dry runs never need it."
+   }
+  },
+  {
+   "name": "logs",
+   "label": "Logs",
+   "command": [
+    "hooks",
+    "logs",
+    "brief"
+   ]
+  },
+  {
+   "name": "report",
+   "label": "Report a Problem",
+   "command": [
+    "hooks",
+    "report",
+    "brief"
+   ]
+  },
+  {
+   "name": "edit",
+   "label": "Edit\u2026",
+   "command": [
+    "hooks",
+    "update",
+    "brief"
+   ]
+  },
+  {
+   "name": "delete",
+   "label": "Delete\u2026",
+   "command": [
+    "hooks",
+    "delete",
+    "brief"
+   ],
+   "confirm": {
+    "title": "Delete brief?",
+    "text": "Its folder, settings, trust, secrets and memories are deleted; its run history and data folder are kept."
+   }
+  },
+  {
+   "name": "memories",
+   "label": "Memories",
+   "command": [
+    "memory",
+    "list",
+    "--routine",
+    "brief"
+   ]
+  }
+ ],
+ "path": "/home/me/.config/acme/routines/brief/routine.prompt",
+ "description": "Briefs me",
+ "on": {
   "stream": "cal",
-  "dependencies": [
-    {
-      "name": "cal",
-      "called": "stream",
-      "by": [
-        "it"
-      ],
-      "stream": {
-        "name": "cal",
-        "path": "/home/me/.config/acme/streams/cal/stream.yaml",
-        "mode": "poll",
-        "interval": "30s",
-        "program": {
-          "executable": "/home/me/.config/acme/streams/cal/watch",
-          "args": [],
-          "writes": false,
-          "secrets": [],
-          "writesText": "Doesn't write: it runs as it is in a dry run"
-        },
-        "enabled": true,
-        "trusted": false,
-        "untrusted": "not trusted yet",
-        "modeText": "Polls every 30s",
-        "state": "untrusted",
-        "health": "attention",
-        "summary": "Not trusted (not trusted yet)"
-      }
-    }
-  ],
-  "health": "none",
-  "summary": "Paused",
+  "type": "meeting.started",
+  "label": "A meeting starts"
+ },
+ "batch": true,
+ "enabled": false,
+ "staleness": "10m",
+ "stalenessText": "Runs up to 10m late",
+ "timeout": "20m",
+ "rate": 60,
+ "trusted": false,
+ "untrusted": "not trusted yet: review what it can reach with `acme-auto routines trust brief`",
+ "builtinTools": [
+  "Bash"
+ ],
+ "source": "---\nautonomator.on: {stream: cal, type: meeting.started}\n---\nBrief me on {{event.data.title}}.\n",
+ "tools": [],
+ "effort": "",
+ "session": "",
+ "called": "prompt",
+ "when": "When A meeting starts (from cal)",
+ "rateText": "At most 60 runs an hour",
+ "stream": "cal",
+ "dependencies": [
+  {
+   "name": "cal",
+   "called": "stream",
+   "by": [
+    "it"
+   ],
+   "stream": {
+    "name": "cal",
+    "path": "/home/me/.config/acme/streams/cal/stream.yaml",
+    "mode": "poll",
+    "interval": "30s",
+    "program": {
+     "executable": "/home/me/.config/acme/streams/cal/watch",
+     "args": [],
+     "writes": false,
+     "secrets": [],
+     "writesText": "Doesn't write: it runs as it is in a dry run"
+    },
+    "enabled": true,
+    "trusted": false,
+    "untrusted": "not trusted yet",
+    "modeText": "Polls every 30s",
+    "state": "untrusted",
+    "health": "attention",
+    "summary": "Not trusted (not trusted yet)"
+   }
+  }
+ ],
+ "health": "none",
+ "summary": "Paused",
+ "section": "hooks",
+ "listText": "When A meeting starts (from cal)",
+ "problemsTitle": "Can't run",
+ "batchText": "One run gets every event that waited for it.",
+ "about": "Briefs me. When A meeting starts (from cal)",
+ "fileTitle": "Prompt file",
+ "fireNote": "A dry run intercepts its writes, and needs no trust.",
+ "accessTitle": "What it can reach",
+ "sectionTitle": "Hook",
+ "icon": "bolt",
+ "noun": "hook",
+ "tag": "Prompt",
+ "target": {
+  "action": "show-run",
+  "routine": "brief",
   "section": "hooks",
-  "listText": "When A meeting starts (from cal)",
-  "problemsTitle": "Can't run",
-  "batchText": "One run gets every event that waited for it.",
-  "about": "Briefs me. When A meeting starts (from cal)",
-  "fileTitle": "Prompt file",
-  "fireNote": "A dry run intercepts its writes, and needs no trust.",
-  "accessTitle": "What it can reach"
+  "review": true,
+  "command": [
+   "automations",
+   "trust",
+   "brief",
+   "--resume"
+  ]
+ },
+ "readOnlyNote": "Read-only: the app's copy. Update it from a terminal (`acme-auto automations update brief --from <file>`).",
+ "sampleEvent": "{\n  \"id\": \"sample-1\",\n  \"type\": \"meeting.started\",\n  \"data\": {}\n}",
+ "triggerTitle": "When it runs"
 }

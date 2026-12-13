@@ -12,7 +12,7 @@ func newSetupFor(t *testing.T, replies map[string]string) (*Setup, *fakeCLI, *[]
 	t.Helper()
 	f := newFakeCLI(t, replies)
 	var opened []string
-	s := NewSetup(f.CLI, window(t), now, func(section, r string) { opened = append(opened, section+" "+r) })
+	s := NewSetup(f.CLI, window(t), now, func(r string) { opened = append(opened, r) })
 	s.Load()
 	return s, f, &opened
 }
@@ -171,7 +171,7 @@ func TestSignInsAndRoutinesToFix(t *testing.T) {
 	test.Tap(buttons(s.Content(), "Sign In")[0])
 	f.mustHaveRun(t, "auth login api --browser")
 	test.Tap(button(t, s.Content(), "Open broken…"))
-	if !slices.Equal(*opened, []string{"routines broken"}) {
+	if !slices.Equal(*opened, []string{"broken"}) {
 		t.Errorf("opened %v", *opened)
 	}
 }
@@ -179,7 +179,7 @@ func TestSignInsAndRoutinesToFix(t *testing.T) {
 func TestErrorsInTheCoresWords(t *testing.T) {
 	s, _, _ := newSetupFor(t, map[string]string{
 		"setup --json":                                 "@setup-claude-code.json",
-		"routines show standup --json":                 `{"name":"standup","actions":[{"name":"review","label":"Review","command":["routines","trust","standup","--check"]}]}`,
+		"automations show standup --json":              `{"name":"standup","actions":[{"name":"review","label":"Review","command":["routines","trust","standup","--check"]}]}`,
 		"routines trust standup --check --json":        "@trust.json",
 		"routines trust standup --yes --resume --json": "!standup can't be trusted: notify doesn't answer",
 		"mcp connect --json":                           "!Claude Code isn't installed",

@@ -193,8 +193,8 @@ struct SetupStepRow: View {
     }
 
     @ViewBuilder private var button: some View {
-        if step.step == .routine, let routine = step.subject {
-            Button("Open \(routine)…") { model.openRoutine(.runnable(routine, section: step.section?.rawValue)) }
+        if let show = step.actions?.first(where: { $0.name == .show }), let name = step.subject {
+            Button(show.label) { model.openRoutine(.automation(name)) }
         } else {
             StepActions(model: model, step: step)
         }
@@ -211,9 +211,10 @@ struct StepActions: View {
             if busy, step.actions?.contains(where: { $0.name == .sign_hyphen_in }) == true {
                 Text("Finish in your browser.").font(.subheadline).foregroundStyle(.secondary)
             }
-            ForEach((step.actions ?? []).filter { $0.name != .review }, id: \.name) { action in
+            ForEach((step.actions ?? []).filter { $0.name != .review && $0.name != .show }, id: \.name) { action in
                 Button(action.label) { model.take(step, action) }
                     .disabled(busy || model.granter.granting != nil)
+                    .help(action.help ?? "")
             }
             if let permission = step.subject, let note = model.granter.notes[permission] {
                 Text(note).font(.subheadline).fixedSize(horizontal: false, vertical: true)
@@ -415,12 +416,10 @@ struct TemplateRow: View {
                             .foregroundStyle(.secondary)
                             .fixedSize(horizontal: false, vertical: true)
                     }
-                    ForEach((template.with ?? []).filter { !$0.installed }, id: \.id) { brought in
-                        Text(
-                            "Comes with the \(brought.kind.rawValue) \(brought.name) (\(brought.id)), installed with it"
-                        )
-                        .font(.subheadline)
-                        .foregroundStyle(.secondary)
+                    ForEach((template.with ?? []).compactMap(\.comesWith), id: \.self) { comesWith in
+                        Text(comesWith)
+                            .font(.subheadline)
+                            .foregroundStyle(.secondary)
                     }
                 }
             }

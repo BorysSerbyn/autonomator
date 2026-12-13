@@ -11,12 +11,12 @@ import (
 )
 
 func newPauseCmd(g group, resume bool) *cobra.Command {
-	use, short, verb := "pause <"+vocabulary.ClockNoun+">", "Turn a "+vocabulary.ClockNoun+" off: it no longer runs on its schedule or events (`run` still runs it)", "Paused"
+	use, short, verb := "pause <"+vocabulary.Noun+">", "Turn an "+vocabulary.Noun+" off: it no longer runs on its own (`run` still runs it)", "Paused"
 	if resume {
-		use, short, verb = "resume <"+vocabulary.ClockNoun+">", "Turn a paused "+vocabulary.ClockNoun+" on again", "Resumed"
+		use, short, verb = "resume <"+vocabulary.Noun+">", "Turn a paused "+vocabulary.Noun+" on again", "Resumed"
 	}
 	var ifTrusted bool
-	cmd := g.adapt(&cobra.Command{
+	cmd := (&cobra.Command{
 		Use:   use,
 		Short: short,
 		Args:  cobra.ExactArgs(1),

@@ -59,7 +59,7 @@ func (e *Entry) Summary() Summary {
 
 func Reserve(dir, hook string, started time.Time) (string, error) {
 	if !plainName(hook) {
-		return "", fmt.Errorf("no "+vocabulary.ClockNoun+" is named %q", hook)
+		return "", fmt.Errorf("no "+vocabulary.Noun+" is named %q", hook)
 	}
 	if err := os.MkdirAll(filepath.Join(dir, hook), 0o700); err != nil {
 		return "", err
@@ -101,7 +101,7 @@ func List(dir string, f Filter) ([]Summary, error) {
 	pattern := filepath.Join(dir, "*", "*.json")
 	if f.Hook != "" {
 		if !plainName(f.Hook) {
-			return nil, fmt.Errorf("no "+vocabulary.ClockNoun+" is named %q", f.Hook)
+			return nil, fmt.Errorf("no "+vocabulary.Noun+" is named %q", f.Hook)
 		}
 		pattern = filepath.Join(dir, f.Hook, "*.json")
 	}
@@ -282,7 +282,7 @@ func readBrief(path string, b []byte) (Brief, error) {
 
 func Scan(dir, hook string, since time.Time, visit func(Brief)) error {
 	if !plainName(hook) {
-		return fmt.Errorf("no "+vocabulary.ClockNoun+" is named %q", hook)
+		return fmt.Errorf("no "+vocabulary.Noun+" is named %q", hook)
 	}
 	paths, err := filepath.Glob(filepath.Join(dir, hook, "*.json"))
 	if err != nil {

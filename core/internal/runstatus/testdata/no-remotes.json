@@ -18,6 +18,9 @@
     {
       "name": "broken",
       "section": "routines",
+      "sectionTitle": "",
+      "noun": "",
+      "icon": "",
       "enabled": true,
       "problems": [
         {
@@ -25,11 +28,26 @@
         }
       ],
       "health": "error",
-      "summary": "broken can't run"
+      "summary": "broken can't run",
+      "target": {
+        "action": "show-run",
+        "routine": "broken",
+        "section": "routines",
+        "review": true,
+        "command": [
+          "automations",
+          "trust",
+          "broken",
+          "--resume"
+        ]
+      }
     },
     {
       "name": "digest",
       "section": "routines",
+      "sectionTitle": "",
+      "noun": "",
+      "icon": "",
       "enabled": true,
       "lastRun": {
         "id": "digest-1",
@@ -41,11 +59,26 @@
         "health": "error"
       },
       "health": "error",
-      "summary": "digest failed"
+      "summary": "digest failed",
+      "target": {
+        "action": "show-run",
+        "routine": "digest",
+        "section": "routines",
+        "review": true,
+        "command": [
+          "automations",
+          "trust",
+          "digest",
+          "--resume"
+        ]
+      }
     },
     {
       "name": "onkey",
       "section": "hooks",
+      "sectionTitle": "",
+      "noun": "",
+      "icon": "",
       "enabled": true,
       "problems": [
         {
@@ -55,18 +88,47 @@
       ],
       "stream": "keys",
       "health": "error",
-      "summary": "onkey can't run"
+      "summary": "onkey can't run",
+      "target": {
+        "action": "show-run",
+        "routine": "onkey",
+        "section": "hooks",
+        "review": true,
+        "command": [
+          "automations",
+          "trust",
+          "onkey",
+          "--resume"
+        ]
+      }
     },
     {
       "name": "paused",
       "section": "",
+      "sectionTitle": "",
+      "noun": "",
+      "icon": "",
       "enabled": false,
       "health": "none",
-      "summary": "Paused"
+      "summary": "Paused",
+      "target": {
+        "action": "show-run",
+        "routine": "paused",
+        "review": true,
+        "command": [
+          "automations",
+          "trust",
+          "paused",
+          "--resume"
+        ]
+      }
     },
     {
       "name": "standup",
       "section": "routines",
+      "sectionTitle": "",
+      "noun": "",
+      "icon": "",
       "enabled": true,
       "nextRunAt": "2026-11-18T10:30:00Z",
       "lastRun": {
@@ -78,6 +140,18 @@
       },
       "health": "ok",
       "summary": "Running since 09:30",
+      "target": {
+        "action": "show-run",
+        "routine": "standup",
+        "section": "routines",
+        "review": true,
+        "command": [
+          "automations",
+          "trust",
+          "standup",
+          "--resume"
+        ]
+      },
       "running": true
     }
   ],
@@ -98,6 +172,13 @@
       "action": "show-run",
       "routine": "broken",
       "section": "routines",
+      "review": true,
+      "command": [
+        "automations",
+        "trust",
+        "broken",
+        "--resume"
+      ],
       "text": "broken can't run",
       "detail": "its file doesn't parse",
       "health": "error"
@@ -107,6 +188,13 @@
       "routine": "digest",
       "section": "routines",
       "run": "digest-1",
+      "review": true,
+      "command": [
+        "automations",
+        "trust",
+        "digest",
+        "--resume"
+      ],
       "text": "digest failed",
       "detail": "exit 1",
       "health": "error",
@@ -115,6 +203,11 @@
     {
       "action": "show-stream",
       "stream": "keys",
+      "command": [
+        "streams",
+        "show",
+        "keys"
+      ],
       "text": "keys is failing: boom (onkey listens to it)",
       "health": "error"
     }

@@ -29,8 +29,7 @@ var rowQueries = []struct {
 	key, command string
 	args         map[string]any
 }{
-	{vocabulary.ClockNouns, vocabulary.ClockNouns + " list", nil},
-	{vocabulary.EventNouns, vocabulary.EventNouns + " list", nil},
+	{vocabulary.Tree, vocabulary.Tree + " list", nil},
 	{"streams", "streams list", nil},
 }
 

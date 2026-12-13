@@ -28,7 +28,8 @@
             "open",
             "trust",
             "install",
-            "connect"
+            "connect",
+            "show"
           ]
         },
         "label": {
@@ -108,6 +109,20 @@
       "properties": {
         "name": {
           "type": "string"
+        },
+        "kind": {
+          "type": "string",
+          "enum": [
+            "remote",
+            "local",
+            "in-process",
+            "api-key",
+            "token",
+            "program",
+            "hook",
+            "stream"
+          ],
+          "description": "Kind is what it signs in: a remote or local server, an in-process plugin, a\nmodel API's key or a token, or a program's, hook's or stream's own secrets."
         },
         "signedIn": {
           "type": "boolean",

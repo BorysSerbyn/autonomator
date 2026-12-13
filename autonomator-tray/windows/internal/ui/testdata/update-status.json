@@ -1,1 +1,12 @@
-{"current": "2.9.0", "development": false, "automatic": true, "setting": "update.auto", "checkedAt": "2026-11-21T11:30:00Z", "latest": "v3.0.0", "updateAvailable": true, "waiting": "v3.0.0 installs automatically after today 13:00, once nothing is running", "installing": false}
+{
+  "current": "2.9.0",
+  "development": false,
+  "automatic": true,
+  "setting": "update.auto",
+  "checkedAt": "2026-11-21T11:30:00Z",
+  "latest": "v3.0.0",
+  "updateAvailable": true,
+  "waiting": "v3.0.0 installs automatically after today 13:00, once nothing is running",
+  "installing": false,
+  "automaticText": "New releases install by themselves as soon as no routine or hook is running. A notification tells you when one is installed."
+}

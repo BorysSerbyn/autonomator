@@ -44,7 +44,13 @@ func (a *App) Daemon(ctx context.Context) error {
 	go heartbeat(ctx, a.Layout.RunStatus())
 	a.prepare(ctx)
 
-	reload := func() (*App, error) { return Load(a.Layout.Config(), a.builtin, a.Plugins.Secrets) }
+	reload := func() (*App, error) {
+		b, err := Load(a.Layout.Config(), a.builtin, a.Plugins.Secrets)
+		if b != nil {
+			b.perPass = true
+		}
+		return b, err
+	}
 	pl := newPipeline(ctx, a, reload)
 	wake := newWaker()
 	pl.wake = wake.poke
@@ -232,7 +238,7 @@ func (a *App) plan(checked gapChecks, now time.Time) (*pass, error) {
 		return nil, err
 	}
 	for _, b := range broken {
-		p.setups[b.Name] = runstatus.Setup{Entry: runstatus.Entry{Name: b.Name, Section: storeNamed(a.Layout, b.Name).section, Enabled: true, Problems: []runstatus.Problem{{Text: b.Err.Error()}}}}
+		p.setups[b.Name] = runstatus.Setup{Entry: runstatus.Entry{Name: b.Name, Shown: storeNamed(a.Layout, b.Name).shown, Enabled: true, Problems: []runstatus.Problem{{Text: b.Err.Error()}}}}
 	}
 	for _, x := range all {
 		rd := a.Assess(x)
@@ -246,7 +252,7 @@ func (p *pass) add(a *App, x *Hook, rd Readiness) {
 	st := x.trigger.standing(a, x, rd, p.now)
 	name, c := x.Name(), rd.Config
 	p.setups[name] = runstatus.Setup{Entry: st.entry}
-	if !st.onClock {
+	if !st.dispatched {
 		return
 	}
 	p.clocked = append(p.clocked, clock.Hook{Name: name, Trigger: c.Trigger, On: st.on, Keep: c.kept(), Parallel: !c.Queued})

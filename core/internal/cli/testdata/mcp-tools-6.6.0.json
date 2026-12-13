@@ -1,0 +1,509 @@
+{
+ "normal": {
+  "apps_delete": [
+   "app"
+  ],
+  "apps_list": null,
+  "apps_open": [
+   "app"
+  ],
+  "apps_show": [
+   "app"
+  ],
+  "auth_login": [
+   "server"
+  ],
+  "auth_logout": [
+   "server"
+  ],
+  "auth_status": null,
+  "doctor": null,
+  "guide": [
+   "topic"
+  ],
+  "hooks_catch_up": [
+   "hook"
+  ],
+  "hooks_catch_up_dry_run": [
+   "hook"
+  ],
+  "hooks_delete": [
+   "hook"
+  ],
+  "hooks_dismiss": [
+   "all",
+   "hook",
+   "occurrence"
+  ],
+  "hooks_fire": [
+   "event_json",
+   "hook"
+  ],
+  "hooks_fire_dry_run": [
+   "event_json",
+   "hook"
+  ],
+  "hooks_list": [
+   "local",
+   "remote"
+  ],
+  "hooks_logs": [
+   "hook",
+   "runs",
+   "since"
+  ],
+  "hooks_pause": [
+   "hook"
+  ],
+  "hooks_report": [
+   "description",
+   "hook",
+   "include_logs",
+   "runs",
+   "since",
+   "title"
+  ],
+  "hooks_report_dry_run": [
+   "description",
+   "hook",
+   "include_logs",
+   "runs",
+   "since",
+   "title"
+  ],
+  "hooks_resume": [
+   "hook"
+  ],
+  "hooks_show": [
+   "hook"
+  ],
+  "login_items_disable": null,
+  "login_items_enable": null,
+  "login_items_start": null,
+  "login_items_status": null,
+  "mcp_call": [
+   "json_args",
+   "server",
+   "tool"
+  ],
+  "mcp_tools": [
+   "server"
+  ],
+  "memory_add": [
+   "routine",
+   "text"
+  ],
+  "memory_compact": [
+   "routine",
+   "yes"
+  ],
+  "memory_edit": [
+   "id",
+   "text"
+  ],
+  "memory_list": [
+   "routine"
+  ],
+  "memory_rm": [
+   "id"
+  ],
+  "notifications_ack": [
+   "all",
+   "id"
+  ],
+  "notifications_delivered": [
+   "id"
+  ],
+  "notifications_list": [
+   "acknowledged",
+   "before",
+   "limit",
+   "local",
+   "pending",
+   "remote",
+   "source",
+   "waiting"
+  ],
+  "notifications_open": [
+   "id"
+  ],
+  "paths": null,
+  "permissions_list": [
+   "all"
+  ],
+  "permissions_request": [
+   "permission"
+  ],
+  "plugins_add": [
+   "account_of",
+   "arg",
+   "auth",
+   "command",
+   "description",
+   "dir",
+   "env",
+   "header",
+   "name",
+   "permission",
+   "replace",
+   "scope",
+   "transport",
+   "url"
+  ],
+  "plugins_check": [
+   "name"
+  ],
+  "plugins_list": null,
+  "plugins_remove": [
+   "name"
+  ],
+  "remotes_add": [
+   "command",
+   "destination",
+   "name",
+   "replace"
+  ],
+  "remotes_check": [
+   "name"
+  ],
+  "remotes_list": null,
+  "remotes_remove": [
+   "name"
+  ],
+  "routines_backfill": [
+   "at",
+   "from",
+   "routine",
+   "to"
+  ],
+  "routines_backfill_dry_run": [
+   "at",
+   "from",
+   "routine",
+   "to"
+  ],
+  "routines_catch_up": [
+   "routine"
+  ],
+  "routines_catch_up_dry_run": [
+   "routine"
+  ],
+  "routines_check": [
+   "kind",
+   "routine"
+  ],
+  "routines_create": [
+   "routine",
+   "source"
+  ],
+  "routines_delete": [
+   "routine"
+  ],
+  "routines_dismiss": [
+   "all",
+   "occurrence",
+   "routine"
+  ],
+  "routines_list": [
+   "kind",
+   "local",
+   "remote"
+  ],
+  "routines_logs": [
+   "routine",
+   "runs",
+   "since"
+  ],
+  "routines_pause": [
+   "routine"
+  ],
+  "routines_report": [
+   "description",
+   "include_logs",
+   "routine",
+   "runs",
+   "since",
+   "title"
+  ],
+  "routines_report_dry_run": [
+   "description",
+   "include_logs",
+   "routine",
+   "runs",
+   "since",
+   "title"
+  ],
+  "routines_resume": [
+   "routine"
+  ],
+  "routines_show": [
+   "routine"
+  ],
+  "routines_update": [
+   "routine",
+   "source"
+  ],
+  "run": [
+   "routine"
+  ],
+  "run_dry_run": [
+   "routine"
+  ],
+  "runs": [
+   "before",
+   "limit",
+   "remote",
+   "routine",
+   "since"
+  ],
+  "runs_show": [
+   "id"
+  ],
+  "schedule_build": [
+   "at",
+   "days"
+  ],
+  "schedule_describe": [
+   "cron"
+  ],
+  "settings_get": [
+   "key"
+  ],
+  "settings_list": [
+   "routine",
+   "scope"
+  ],
+  "settings_reset": [
+   "key"
+  ],
+  "settings_set": [
+   "key",
+   "value"
+  ],
+  "setup": [
+   "backend"
+  ],
+  "setup_json": [
+   "backend"
+  ],
+  "start": [
+   "dry_run",
+   "routine"
+  ],
+  "status": null,
+  "stop": [
+   "routine"
+  ],
+  "streams_delete": [
+   "stream"
+  ],
+  "streams_list": [
+   "local",
+   "remote"
+  ],
+  "streams_pause": [
+   "stream"
+  ],
+  "streams_resume": [
+   "stream"
+  ],
+  "streams_show": [
+   "stream"
+  ],
+  "templates_install": [
+   "as",
+   "set",
+   "template"
+  ],
+  "templates_list": [
+   "all"
+  ],
+  "templates_outdated": [
+   "all"
+  ],
+  "templates_skip": [
+   "all",
+   "name"
+  ],
+  "update": [
+   "ask",
+   "detach"
+  ],
+  "update_check": [
+   "ask",
+   "detach"
+  ],
+  "update_notes": [
+   "release"
+  ],
+  "update_progress": null,
+  "update_status": null,
+  "usage": null,
+  "version": null,
+  "watchers_delete": [
+   "watcher"
+  ],
+  "watchers_list": [
+   "local",
+   "remote"
+  ],
+  "watchers_pause": [
+   "watcher"
+  ],
+  "watchers_resume": [
+   "watcher"
+  ],
+  "watchers_show": [
+   "watcher"
+  ]
+ },
+ "readonly": {
+  "apps_list": null,
+  "apps_show": [
+   "app"
+  ],
+  "auth_status": null,
+  "doctor": null,
+  "guide": [
+   "topic"
+  ],
+  "hooks_catch_up_dry_run": [
+   "hook"
+  ],
+  "hooks_list": [
+   "local",
+   "remote"
+  ],
+  "hooks_logs": [
+   "hook",
+   "runs",
+   "since"
+  ],
+  "hooks_report_dry_run": [
+   "description",
+   "hook",
+   "include_logs",
+   "runs",
+   "since",
+   "title"
+  ],
+  "hooks_show": [
+   "hook"
+  ],
+  "login_items_status": null,
+  "mcp_tools": [
+   "server"
+  ],
+  "memory_list": [
+   "routine"
+  ],
+  "notifications_list": [
+   "acknowledged",
+   "before",
+   "limit",
+   "local",
+   "pending",
+   "remote",
+   "source",
+   "waiting"
+  ],
+  "paths": null,
+  "permissions_list": [
+   "all"
+  ],
+  "plugins_check": [
+   "name"
+  ],
+  "plugins_list": null,
+  "remotes_check": [
+   "name"
+  ],
+  "remotes_list": null,
+  "routines_backfill_dry_run": [
+   "at",
+   "from",
+   "routine",
+   "to"
+  ],
+  "routines_catch_up_dry_run": [
+   "routine"
+  ],
+  "routines_check": [
+   "kind",
+   "routine"
+  ],
+  "routines_list": [
+   "kind",
+   "local",
+   "remote"
+  ],
+  "routines_logs": [
+   "routine",
+   "runs",
+   "since"
+  ],
+  "routines_report_dry_run": [
+   "description",
+   "include_logs",
+   "routine",
+   "runs",
+   "since",
+   "title"
+  ],
+  "routines_show": [
+   "routine"
+  ],
+  "runs": [
+   "before",
+   "limit",
+   "remote",
+   "routine",
+   "since"
+  ],
+  "runs_show": [
+   "id"
+  ],
+  "schedule_build": [
+   "at",
+   "days"
+  ],
+  "schedule_describe": [
+   "cron"
+  ],
+  "settings_get": [
+   "key"
+  ],
+  "settings_list": [
+   "routine",
+   "scope"
+  ],
+  "status": null,
+  "streams_list": [
+   "local",
+   "remote"
+  ],
+  "streams_show": [
+   "stream"
+  ],
+  "templates_list": [
+   "all"
+  ],
+  "templates_outdated": [
+   "all"
+  ],
+  "update_notes": [
+   "release"
+  ],
+  "update_progress": null,
+  "update_status": null,
+  "usage": null,
+  "version": null,
+  "watchers_list": [
+   "local",
+   "remote"
+  ],
+  "watchers_show": [
+   "watcher"
+  ]
+ }
+}

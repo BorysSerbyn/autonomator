@@ -17,10 +17,10 @@ import (
 )
 
 type Setup struct {
-	cli         cli.CLI
-	win         fyne.Window
-	async       Async
-	openRoutine func(section, routine string)
+	cli      cli.CLI
+	win      fyne.Window
+	async    Async
+	openHook func(name string)
 
 	steps     []contract.SetupStep
 	groups    []contract.SetupGroup
@@ -48,9 +48,9 @@ type Setup struct {
 	scroll *container.Scroll
 }
 
-func NewSetup(c cli.CLI, win fyne.Window, async Async, openRoutine func(section, routine string)) *Setup {
+func NewSetup(c cli.CLI, win fyne.Window, async Async, openHook func(name string)) *Setup {
 	s := &Setup{
-		cli: c, win: win, async: async, openRoutine: openRoutine,
+		cli: c, win: win, async: async, openHook: openHook,
 		errors: map[string]string{}, working: map[string]bool{}, toggled: map[string]bool{},
 		chosen: map[string]bool{}, projects: map[string]bool{}, prepared: map[string]bool{},
 		values: map[string]map[string]string{}, turnOns: map[string]*turnOn{}, autoStarted: map[string]bool{},
@@ -314,12 +314,12 @@ func (s *Setup) turnOnFor(step contract.SetupStep) *turnOn {
 		return seen.Trusted, seen.Dependencies
 	}
 	review := func() (reviewed, error) {
-		v, err := s.cli.Routine(step.Section, step.Subject)
+		v, err := s.cli.Hook(step.Subject)
 		if err != nil {
 			return reviewed{}, err
 		}
 		seen = &v
-		return reviewOf(s.cli, func() []contract.Action { return v.Actions }, routineReviewed)()
+		return reviewOf(s.cli, func() []contract.Action { return v.Actions }, hookReviewed)()
 	}
 	t := newTurnOn(s.cli, s.async, s.win, step.Subject, newPendingAction(s.async, s.refresh), s.stepActions(id), standing, review, s.Load)
 	s.turnOns[id] = t
@@ -358,6 +358,9 @@ func (s *Setup) buttons(step contract.SetupStep) []fyne.CanvasObject {
 			} else if b := s.trustFor(step).button(); b != nil {
 				out = append(out, b)
 			}
+		case "show":
+			name := step.Subject
+			out = append(out, widget.NewButton(a.Label, func() { s.openHook(name) }))
 		case "allow":
 			b := widget.NewButton(a.Label, func() { s.granter.grant(step.Subject) })
 			if s.granter.granting != "" {
@@ -367,10 +370,6 @@ func (s *Setup) buttons(step contract.SetupStep) []fyne.CanvasObject {
 		default:
 			out = append(out, s.button(a.Label, step, func() { s.take(step, a) }))
 		}
-	}
-	if step.Step == "routine" && step.Subject != "" {
-		section, routine := step.Section, step.Subject
-		out = append(out, widget.NewButton("Open "+routine+"…", func() { s.openRoutine(section, routine) }))
 	}
 	return out
 }
@@ -657,8 +656,8 @@ func (s *Setup) templateRow(t contract.TemplateInfo) fyne.CanvasObject {
 		about.Add(secondary(t.Description))
 	}
 	for _, w := range t.With {
-		if !w.Installed && w.RunsHere {
-			about.Add(secondary("Comes with the " + w.Kind + " " + w.Name + " (" + w.ID + "), installed with it"))
+		if w.ComesWith != "" {
+			about.Add(secondary(w.ComesWith))
 		}
 	}
 	box := container.NewVBox(container.NewBorder(nil, nil, container.NewVBox(padded(1, 0, 0, -theme.InnerPadding(), check)), nil, about))

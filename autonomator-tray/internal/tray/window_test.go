@@ -52,19 +52,19 @@ func TestTheTerminalFallbackOrder(t *testing.T) {
 }
 
 func TestWindowsAreTheirCommands(t *testing.T) {
-	for w, want := range map[Window][]string{
-		{Kind: SetupWindow}:                                    {"setup"},
-		{Kind: RoutineWindow, Name: "my_report"}:               {"routines", "show", "my_report"},
-		{Kind: RoutineWindow, Name: "my_report", Review: true}: {"routines", "trust", "my_report", "--resume"},
-		{Kind: StreamWindow, Name: "cal"}:                      {"streams", "show", "cal"},
-		{Kind: UpdatesWindow}:                                  {"update", "--ask"},
-		{Kind: RoutineWindow, Name: "my_report", Run: "r-1"}:   {"runs", "show", "r-1"},
-		{Kind: HooksWindow}:                                    {"hooks", "list"},
-		{Kind: HookWindow, Name: "open-meet"}:                  {"hooks", "show", "open-meet"},
-		{Kind: HookWindow, Name: "open-meet", Review: true}:    {"hooks", "trust", "open-meet", "--resume"},
+	trust := []string{"automations", "trust", "my_report", "--resume"}
+	for _, c := range []struct {
+		w    Window
+		want []string
+	}{
+		{Window{Kind: SetupWindow}, []string{"setup"}},
+		{Window{Kind: UpdatesWindow}, []string{"update", "--ask"}},
+		{Window{Kind: AutomationsWindow}, []string{"automations", "list"}},
+		{Window{Kind: AutomationWindow, Name: "my_report", Review: true, Terminal: trust}, trust},
+		{Window{Kind: StreamWindow, Name: "cal", Terminal: []string{"streams", "show", "cal"}}, []string{"streams", "show", "cal"}},
 	} {
-		if got := w.Command(); !reflect.DeepEqual(got, want) {
-			t.Errorf("%+v: %q", w, got)
+		if got := c.w.Command(); !reflect.DeepEqual(got, c.want) {
+			t.Errorf("%+v: %q", c.w, got)
 		}
 	}
 }
@@ -105,11 +105,11 @@ func TestWindowsOpenInTheWindowsAppWhereItHasThem(t *testing.T) {
 	}{
 		{"setup", display, cliPath, Window{Kind: SetupWindow}, []string{app, "setup"}},
 		{"settings on Wayland", wayland, cliPath, Window{Kind: SettingsWindow}, []string{app, "settings"}},
-		{"a routine", display, cliPath, Window{Kind: RoutineWindow, Name: "standup"}, []string{app, "routine", "standup"}},
-		{"a routine's review", display, cliPath, Window{Kind: RoutineWindow, Name: "open-meet", Review: true}, []string{app, "routine", "open-meet", "review"}},
-		{"a routine's run", display, cliPath, Window{Kind: RoutineWindow, Name: "standup", Run: "r-1"}, []string{app, "routine", "standup", "run", "r-1"}},
-		{"a hook's review", display, cliPath, Window{Kind: HookWindow, Name: "open-meet", Review: true}, []string{app, "hook", "open-meet", "review"}},
-		{"a routine's gaps", display, cliPath, Window{Kind: RoutineWindow, Name: "standup", Gaps: true}, []string{app, "routine", "standup", "gaps"}},
+		{"a routine", display, cliPath, Window{Kind: AutomationWindow, Name: "standup"}, []string{app, "automation", "standup"}},
+		{"a routine's review", display, cliPath, Window{Kind: AutomationWindow, Name: "open-meet", Review: true}, []string{app, "automation", "open-meet", "review"}},
+		{"a routine's run", display, cliPath, Window{Kind: AutomationWindow, Name: "standup", Run: "r-1"}, []string{app, "automation", "standup", "run", "r-1"}},
+		{"a hook's review", display, cliPath, Window{Kind: AutomationWindow, Name: "open-meet", Review: true}, []string{app, "automation", "open-meet", "review"}},
+		{"a routine's gaps", display, cliPath, Window{Kind: AutomationWindow, Name: "standup", Gaps: true}, []string{app, "automation", "standup", "gaps"}},
 		{"no display", func(string) string { return "" }, cliPath, Window{Kind: SetupWindow}, nil},
 		{"no windows app", display, windowsApp(t, ""), Window{Kind: SetupWindow}, nil},
 	} {

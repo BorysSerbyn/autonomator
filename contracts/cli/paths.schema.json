@@ -7,9 +7,9 @@
         "name": {
           "type": "string",
           "enum": [
-            "routines",
-            "hooks",
-            "streams"
+            "automations",
+            "streams",
+            "notifications"
           ],
           "description": "Name is the section's, as views' section says it."
         },
@@ -23,9 +23,17 @@
         "subtitle": {
           "type": "string"
         },
+        "emptyTitle": {
+          "type": "string",
+          "description": "EmptyTitle heads Empty, when it has a title."
+        },
         "empty": {
           "type": "string",
           "description": "Empty is what its list says with nothing in it."
+        },
+        "errorTitle": {
+          "type": "string",
+          "description": "ErrorTitle heads why its list couldn't be read."
         },
         "footer": {
           "type": "string",
@@ -44,6 +52,13 @@
         },
         "staleText": {
           "type": "string"
+        },
+        "filters": {
+          "items": {
+            "$ref": "#/$defs/SectionFilter"
+          },
+          "type": "array",
+          "description": "Filters are the ways its list can be narrowed, each with its own empty\nwords."
         }
       },
       "additionalProperties": false,
@@ -53,8 +68,38 @@
         "noun",
         "title",
         "empty",
+        "errorTitle",
         "staleTitle",
         "staleText"
+      ]
+    },
+    "SectionFilter": {
+      "properties": {
+        "filter": {
+          "type": "string",
+          "enum": [
+            "waiting",
+            "system",
+            "run"
+          ]
+        },
+        "title": {
+          "type": "string"
+        },
+        "emptyTitle": {
+          "type": "string"
+        },
+        "empty": {
+          "type": "string"
+        }
+      },
+      "additionalProperties": false,
+      "type": "object",
+      "required": [
+        "filter",
+        "title",
+        "emptyTitle",
+        "empty"
       ]
     }
   },
@@ -65,12 +110,9 @@
     "data": {
       "type": "string"
     },
-    "routines": {
+    "automations": {
       "type": "string",
-      "description": "Clocked, Hooks and Streams are the folders of the app's copy of\nwhat was added, by section: a prompt in its prompts folder, a program in\nits programs folder."
-    },
-    "hooks": {
-      "type": "string"
+      "description": "Automations and Streams are the folders of the app's copy of what was\nadded: a prompt in its prompts folder, a program in its programs folder."
     },
     "streams": {
       "type": "string"
@@ -110,8 +152,7 @@
   "required": [
     "config",
     "data",
-    "routines",
-    "hooks",
+    "automations",
     "runStatus",
     "history",
     "notifications",

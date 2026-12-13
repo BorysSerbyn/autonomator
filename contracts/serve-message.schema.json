@@ -200,7 +200,21 @@
             "routines",
             "hooks"
           ],
-          "description": "Section is where it's shown: one for what runs on a schedule, or by\nhand, the other for what runs on a stream's events."
+          "description": "Section is which of the two it is shown as: one for what runs on a\nschedule, or by hand, the other for what runs on a stream's events.\nSectionTitle names it (\"Routine\", \"Hook\"), and Icon is what it's\nshown with: routine (a clock) or hook (a bolt)."
+        },
+        "sectionTitle": {
+          "type": "string"
+        },
+        "noun": {
+          "type": "string",
+          "description": "Noun is its kind in a sentence (\"routine\", \"hook\")."
+        },
+        "icon": {
+          "type": "string",
+          "enum": [
+            "clock",
+            "bolt"
+          ]
         },
         "enabled": {
           "type": "boolean"
@@ -262,6 +276,10 @@
           "type": "string",
           "description": "Summary is its state in a few words (\"Next: tomorrow 09:20\", \"standup\nfailed\", \"Paused\"), for frontends to show as is."
         },
+        "target": {
+          "$ref": "#/$defs/RunStatusTarget",
+          "description": "Target is what choosing its row shows: its window, on its review."
+        },
         "running": {
           "type": "boolean",
           "description": "Running is true while a run of it is going (not stuck): frontends\npulse its dot."
@@ -272,7 +290,11 @@
       "required": [
         "name",
         "section",
-        "enabled"
+        "sectionTitle",
+        "noun",
+        "icon",
+        "enabled",
+        "target"
       ],
       "description": "Routine is one routine's entry."
     },
@@ -400,6 +422,17 @@
           "type": "string",
           "description": "Remote is the remote it's about, or the one it comes from."
         },
+        "review": {
+          "type": "boolean",
+          "description": "Review is true, with show-run, when it's about neither a run nor gaps:\nshow its window on its review."
+        },
+        "command": {
+          "items": {
+            "type": "string"
+          },
+          "type": "array",
+          "description": "Command shows the same in a terminal, for a frontend with no window of\nits own: the CLI's arguments after its executable (`runs show \u003crun\u003e`,\n`automations trust \u003cname\u003e --resume`, `automations show \u003cname\u003e`,\n`streams show \u003cstream\u003e`)."
+        },
         "text": {
           "type": "string",
           "description": "Text is a short headline (\"standup failed\"); Detail the full story (the\nrun's reason), for frontends to show on demand."
@@ -502,6 +535,10 @@
         "busy": {
           "type": "boolean",
           "description": "Busy is its own status's, while it's connected and its scheduler runs."
+        },
+        "stateText": {
+          "type": "string",
+          "description": "StateText says State, its version and since when, in words\n(\"connected · 6.6.0 · since Today at 09:20\")."
         }
       },
       "additionalProperties": false,
@@ -609,6 +646,72 @@
         "outcome"
       ],
       "description": "Run is one run as its record has it: the head that history's records and listings, and run status's last run, share."
+    },
+    "RunStatusTarget": {
+      "properties": {
+        "action": {
+          "type": "string",
+          "enum": [
+            "open-url",
+            "show-run",
+            "show-stream",
+            "show-updates",
+            "show-setup",
+            "show-notifications",
+            "show-remotes",
+            "show-app"
+          ],
+          "description": "Action is what choosing it shows, worked out by the core: open-url\n(open URL with the system's default handler), show-run (Hook's\nwindow, on Run if there's one, on its gaps with Gaps), show-stream\n(Stream's window), show-updates (the app's updates), show-setup\n(setup), show-notifications (the notifications waiting for me to\nacknowledge them), show-remotes (Remote, among the remotes) or show-app\n(the app). Frontends map it one to one."
+        },
+        "url": {
+          "type": "string",
+          "description": "URL, for open-url: an http or https link."
+        },
+        "routine": {
+          "type": "string",
+          "description": "Hook and Run (a history ID, as `runs show` takes it) are what it's about."
+        },
+        "section": {
+          "type": "string",
+          "enum": [
+            "routines",
+            "hooks"
+          ],
+          "description": "Section is the section Hook is shown in."
+        },
+        "run": {
+          "type": "string"
+        },
+        "gaps": {
+          "type": "boolean",
+          "description": "Gaps is true, with show-run, when it's about its gaps: show its window\non them."
+        },
+        "stream": {
+          "type": "string",
+          "description": "Stream is the stream it's about."
+        },
+        "remote": {
+          "type": "string",
+          "description": "Remote is the remote it's about, or the one it comes from."
+        },
+        "review": {
+          "type": "boolean",
+          "description": "Review is true, with show-run, when it's about neither a run nor gaps:\nshow its window on its review."
+        },
+        "command": {
+          "items": {
+            "type": "string"
+          },
+          "type": "array",
+          "description": "Command shows the same in a terminal, for a frontend with no window of\nits own: the CLI's arguments after its executable (`runs show \u003crun\u003e`,\n`automations trust \u003cname\u003e --resume`, `automations show \u003cname\u003e`,\n`streams show \u003cstream\u003e`)."
+        }
+      },
+      "additionalProperties": false,
+      "type": "object",
+      "required": [
+        "action"
+      ],
+      "description": "Target is where choosing something leads (a reason, a notification): its action, worked out by the core, and what it's about."
     },
     "RunStatusWaiting": {
       "properties": {

@@ -17,15 +17,14 @@ The menu bar app (autonomator-ui, macOS) starts at login. On Linux the tray take
 - The version, then the status: "All good", or **why it's red**, one line per reason. While routines' notifications wait for you to acknowledge them, the first line is "Needs acknowledgement", with a yellow dot: click it for [[#Notifications]]. A run that failed, needs a sign-in, or was skipped or missed has a red dot before it. Hover a reason for the detail; click it to open its routine's (or hook's) screen on the run it's about, or, when nothing ran (it isn't trusted, say), on [[#Turning one on|its review]]. [[Guides/Troubleshooting|Troubleshooting]] lists the reasons and their fixes
 - **Finish Setup (N to do)…** while setup has steps left (it's the status line then): opens [[#Setup]], where what's left is done in turn, turning on each routine, program or hook that needs it one after another
 - **Manage Updates…**, on its own between separators: opens [[#Updates]]. Under it, "v4.0.0 available" when a newer release is out, or "Updating to v4.0.0…" while one installs (the app restarts when it's done)
-- **Routines ›**: **All Routines…**, then each routine with its status ("Next: tomorrow 09:20", "Paused", "Running since 09:20", "digest failed"); a running one's dot pulses. Click one to open it, on its review when it needs turning on. It lists at most 10, those running or with a problem first; "And N more…" opens the rest
-- **Hooks ›**, while there are hooks: **All Hooks…**, then each hook with its status ("Waiting for events", "Running since 09:30", "open-meet can't run"), at most 10 as Routines › lists them. Click one to open it, on its review when it needs turning on. Hooks never show under Routines ›
+- **Automations ›**: **All Automations…**, then each routine and hook with its icon and status ("Next: tomorrow 09:20", "Paused", "Waiting for events", "Running since 09:20", "digest failed"); a running one's dot pulses. Click one to open it, on its review when it needs turning on. It lists at most 10, those running or with a problem first; "And N more…" opens the rest
 - **Notifications**, with how many wait for you to acknowledge ("Notifications (2)"): opens [[#Notifications]]
 - **Settings**, **Quit** (the scheduler stops too)
 
 Everything the menu opens shows in [[#The window|the app's window]].
 
 ## The window
-One window holds everything: a sidebar with **Routines**, **Hooks** and **Notifications**, then **Setup**, **Settings** and **Updates**. Beside them, how many notifications wait for you, how many setup steps are left, and **New** when a newer release is out (**Updating** while one installs). The sidebar is always there. Clicking a routine, hook or stream opens it in the same window. The **‹** and **›** at the top left go back and forward through every screen you've shown since the window opened, across sections, as a browser does (hover one to see where it goes; dimmed when there's nowhere to go): ⌘[ and ⌘], your mouse's back and forward buttons, or a three-finger swipe (when swiping between pages is set to three fingers) do the same. What the menu or a notification opens shows in its own section: a routine under Routines, a hook or a stream under Hooks, the window coming to the front, with **‹** back to the section's list. Close it any time; it opens again centred, with nothing to go back to.
+One window holds everything: a sidebar with **Automations** and **Notifications**, then **Setup**, **Settings** and **Updates**. Beside them, how many notifications wait for you, how many setup steps are left, and **New** when a newer release is out (**Updating** while one installs). The sidebar is always there. Clicking a routine, hook or stream opens it in the same window. The **‹** and **›** at the top left go back and forward through every screen you've shown since the window opened, across sections, as a browser does (hover one to see where it goes; dimmed when there's nowhere to go): ⌘[ and ⌘], your mouse's back and forward buttons, or a three-finger swipe (when swiping between pages is set to three fingers) do the same. What the menu or a notification opens shows in its own section: a routine, a hook or a stream under Automations, the window coming to the front, with **‹** back to the section's list. Close it any time; it opens again centred, with nothing to go back to.
 
 ## Updates
 - **Install updates automatically** (on unless you turn it off): new releases install by themselves. The app checks every hour, and installs a newer release as soon as no routine or hook is running, so it never cuts a run off; the app restarts, the window with it. A notification tells you afterwards ("Autonomator updated to 4.0.0"); click it to see what's new here. If one fails, a notification says why, the version you had keeps working, and it's tried again the next day. Under the switch: why a newer release hasn't installed yet ("v4.0.0 installs automatically once nothing is running (standup is running)"), or why it can't here (a development build updates with `make install`, a Homebrew formula with `brew upgrade`)
@@ -34,11 +33,8 @@ One window holds everything: a sidebar with **Routines**, **Hooks** and **Notifi
 
 `autono update status` says the same in a terminal, `autono update notes` shows the notes, and `autono settings set update.auto false` turns automatic updates off.
 
-## Routines
-Every routine with its health, schedule in words, last run and status, and **Turn On…** beside one that needs turning on. Click a routine to open it.
-
 ## Turning one on
-A routine, a program or a hook that's off or not trusted has **Turn On…**: on its screen (in the header), beside it in Routines and Hooks, and from the menu and the reasons. It opens one review: what it does, in a line; any warning (an LLM hook that can write acts on outside data); what it still needs before it works: each permission macOS hasn't allowed it yet (Input Monitoring "for its stream home-key", Notifications "for the notify plugin") with **Grant…**, and each sign-in with **Sign In…** (it can be turned on before either; the review says it won't run until they're allowed); and **Details**, folded: what it can reach or runs and, for a hook whose stream isn't trusted yet, what its stream runs; for each app it needs that isn't trusted yet (named above), the scripts that start and stop it, with their checksums. One button, **Trust and Turn On** (just **Turn On** when it's trusted already), trusts it, and those streams and apps with it, and turns it on. If the core refuses, the review says why and stays open.
+A routine, a program or a hook that's off or not trusted has **Turn On…**: on its screen (in the header), beside it in Automations, and from the menu and the reasons. It opens one review: what it does, in a line; any warning (an LLM hook that can write acts on outside data); what it still needs before it works: each permission macOS hasn't allowed it yet (Input Monitoring "for its stream home-key", Notifications "for the notify plugin") with **Grant…**, and each sign-in with **Sign In…** (it can be turned on before either; the review says it won't run until they're allowed); and **Details**, folded: what it can reach or runs and, for a hook whose stream isn't trusted yet, what its stream runs; for each app it needs that isn't trusted yet (named above), the scripts that start and stop it, with their checksums. One button, **Trust and Turn On** (just **Turn On** when it's trusted already), trusts it, and those streams and apps with it, and turns it on. If the core refuses, the review says why and stays open.
 
 **Grant…** has the app ask macOS, so its prompt names the app, and says what to do: answer the prompt, or switch the app on in System Settings. When macOS didn't ask (it was refused before, or can't be asked), it opens the page in System Settings where it's switched on; over a prompt it opens nothing, so the prompt and the review stay in front. Once it's allowed, the app's window comes back to the front (macOS gives the focus back to the app that was in front before, or leaves it in System Settings). The row turns allowed by itself once the app has checked again (within seconds); nothing needs closing and reopening. A permission macOS can't check (Full Disk Access, Automation), or one that isn't on this computer, isn't shown as needed.
 
@@ -55,13 +51,13 @@ A program's screen (see [[Guides/Writing a program|Writing a program]]) is the s
 - **Dry Run** says what it does with this program, under it in the arrow's menu: one that writes is passed `--dry-run`; one that doesn't runs as it is. Either way it needs trusting first: until it's trusted, neither **Run Now** nor **Dry Run** is offered
 - **What it runs**, in place of what it can reach: the app's copy of its executable and its SHA-256 (the copy button copies all of it), whether it writes, its arguments, and its secrets, each with the variable it's passed as and whether it's stored. **Sign In…**, while one isn't, opens your browser to enter them
 - **Runs**: each run's summary, exit code, whether it was a dry run, when it finished, and what it printed; past a limit, only its start and end are kept, and it says so
-- **Settings**: fewer settings of its own (no model, effort or folder); then its `routine.yaml`, read-only (`autono routines update` changes it), with its description and data folder, where it works
+- **Settings**: fewer settings of its own (no model, effort or folder); then its `automation.yaml`, read-only (`autono automations update` changes it), with its description and data folder, where it works
 - No **Memories**; **Delete…** removes its copy, settings, trust and secrets, and keeps its run history and data folder
 
 What each of these means is in [[Guides/Routines|Routines]].
 
-## Hooks
-Every hook, prompts and programs together, with its health, when it runs ("When A meeting starts (from calendar)", the label its stream gives the event), whether it's off or not trusted, its last run and status; then every **stream**: how it runs (polled every 30s, or live), whether it's trusted or paused, the hooks listening, and why it's failing. A hook that needs turning on has **Turn On…** beside it. Click a hook or a stream to open it. Hooks and streams are added from a terminal ([[Guides/Writing a hook|Writing a hook]]).
+## Automations
+Every routine and hook in one list, prompts and programs together, each with its icon (a clock or a bolt), its health, when it runs (a routine's schedule and next run; a hook's events, "When A meeting starts (from calendar)", the label its stream gives the event, and its stream's last event), whether it's off or not trusted, its last run and status; then every **stream**: how it runs (polled every 30s, or live), whether it's trusted or paused, the hooks listening, and why it's failing. A hook that needs turning on has **Turn On…** beside it. Click a hook or a stream to open it. Hooks and streams are added from a terminal ([[Guides/Writing a hook|Writing a hook]]).
 
 ## A hook's screen
 A routine's screen (or a program's, for a program hook), but:
@@ -102,11 +98,10 @@ A screen opens in your terminal instead (`$TERMINAL`, else the first of `xdg-ter
 |---|---|
 | Setup | `autono setup` |
 | Settings | `autono settings list --scope app` |
-| Routines | `autono routines list` |
-| A routine | `autono routines show <routine>` (on its review: `autono routines trust <routine> --resume`; on a run: `autono runs show <run>`) |
-| Hooks | `autono hooks list` |
+| Automations | `autono automations list` |
+| A routine | `autono automations show <routine>` (on its review: `autono automations trust <routine> --resume`; on a run: `autono runs show <run>`) |
 | Notifications | `autono notifications list` |
-| A hook | `autono hooks show <hook>` (on its review: `autono hooks trust <hook> --resume`; on a run: `autono runs show <run>`) |
+| A hook | `autono automations show <hook>` (on its review: `autono automations trust <hook> --resume`; on a run: `autono runs show <run>`) |
 | A stream | `autono streams show <stream>` |
 | Updates | `autono update --ask` |
 

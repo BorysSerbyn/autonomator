@@ -115,9 +115,8 @@ func remoteRows(s *contract.RunStatus) string {
 func (t *Tray) readRemote(rows string) {
 	var remote []contract.HookView
 	if rows != "" {
-		routines, _ := t.cli.Routines()
-		hooks, _ := t.cli.Hooks()
-		remote = slices.DeleteFunc(slices.Concat(routines, hooks), func(r contract.HookView) bool { return r.Remote == "" })
+		all, _ := t.cli.Hooks()
+		remote = slices.DeleteFunc(all, func(r contract.HookView) bool { return r.Remote == "" })
 	}
 	t.mu.Lock()
 	if t.rows == rows {

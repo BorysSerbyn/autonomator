@@ -98,7 +98,7 @@ struct TurnOnReview<Row: ReviewShown>: View {
                 review.reviewDetails
                 ForEach(review.rows.trustedToo, id: \.identity) { row in
                     Divider().padding(.leading, SettingsMetrics.rowInset)
-                    CardTitle("Its \(row.called), \(row.name)", systemImage: row.symbol)
+                    CardTitle(row.title, systemImage: row.symbol)
                     TrustedTooRows(row: row)
                 }
             }

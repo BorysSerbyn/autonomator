@@ -5,6 +5,7 @@ package cli
 import (
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 
@@ -45,24 +46,24 @@ func TestRoutinesOnEvents(t *testing.T) {
 		t.Fatalf("%+v", added)
 	}
 	cliSays(t, cfg, "off and not trusted", "hooks", "add", "brief", "--from", prompt)
-	list := cliJSON[[]engine.HookView](t, cfg, "hooks", "list")
+	list := slices.DeleteFunc(cliJSON[[]engine.HookView](t, cfg, "automations", "list"), func(v engine.HookView) bool { return v.Section != "hooks" })
 	if len(list) != 2 || list[1].Called != "program" || list[1].On.Type != "meeting.started" || list[1].Staleness != "2m" || list[1].Enabled || list[1].Trusted || list[1].Section != "hooks" {
-		t.Fatalf("hooks list: %+v", list)
+		t.Fatalf("automations list: %+v", list)
 	}
-	if routines := cliJSON[[]engine.HookView](t, cfg, "routines", "list"); len(routines) != 1 || routines[0].Section != "routines" {
-		t.Fatalf("routines list: %+v", routines)
+	if routines := cliJSON[[]engine.HookView](t, cfg, "routines", "list"); len(routines) != 1 || routines[0].Section != "routines" || routines[0].Icon != "clock" {
+		t.Fatalf("automations list: %+v", routines)
 	}
 
 	sample := routineFiles(t, "sample.json", `{"id": "m1", "type": "meeting.started", "data": {"title": "Standup"}}`, "", "")
 	cliFails(t, cfg, "not trusted", "hooks", "fire", "open-meet", "--event", sample, "--dry-run")
 	cliFails(t, cfg, "give the sample event", "hooks", "fire", "open-meet", "--dry-run")
-	cliFails(t, cfg, "is a hook, not a routine", "run", "open-meet", "--dry-run")
+	cliFails(t, cfg, "automations fire open-meet --event", "run", "open-meet", "--dry-run")
 	if fired := cliJSON[RunOutput](t, cfg, "hooks", "fire", "brief", "--event", sample, "--dry-run"); fired.Result == nil {
 		t.Fatalf("a prompt's dry run with an event: %+v", fired)
 	}
 	trustOut := cliJSON[engine.HookView](t, cfg, "hooks", "trust", "brief", "--check")
 	if trustOut.On == nil || trustOut.On.Stream != "cal" || len(trustOut.Warnings) != 1 || !strings.Contains(trustOut.Warnings[0], "Bash") {
-		t.Fatalf("routines trust --check: %+v", trustOut)
+		t.Fatalf("automations trust --check: %+v", trustOut)
 	}
 	cliSays(t, cfg, "Turned open-meet on", "hooks", "trust", "open-meet", "--yes", "--resume")
 	ran := cliJSON[RunOutput](t, cfg, "hooks", "fire", "open-meet", "--event", sample, "--dry-run")
@@ -74,7 +75,7 @@ func TestRoutinesOnEvents(t *testing.T) {
 		t.Fatalf("runs: %+v", runs)
 	}
 	if p := cliJSON[Change](t, cfg, "hooks", "pause", "open-meet"); *p.Enabled {
-		t.Fatalf("routines pause: %+v", p)
+		t.Fatalf("automations pause: %+v", p)
 	}
 	for _, args := range [][]string{{"hooks", "delete", "open-meet"}, {"streams", "delete", "cal"}} {
 		mustCLI(t, cfg, args...)

@@ -9,8 +9,6 @@ import (
 	"os"
 	"time"
 
-	"github.com/BorysSerbyn/autonomator/core/internal/vocabulary"
-
 	"github.com/BorysSerbyn/autonomator/core/internal/history"
 	"github.com/BorysSerbyn/autonomator/core/internal/mcp"
 	"github.com/BorysSerbyn/autonomator/core/internal/occurrence"
@@ -154,7 +152,7 @@ func (a *App) Run(ctx context.Context, x *Hook, o RunOptions) (*RunResult, error
 		},
 	})
 	if err != nil && ctx.Err() == nil && errors.Is(runCtx.Err(), context.DeadlineExceeded) {
-		err = fmt.Errorf("timed out after %s ("+vocabulary.ClockNouns+".%s.timeout): %w", settings.DurationText(cfg.Timeout), x.Name(), err)
+		err = fmt.Errorf("timed out after %s (%s): %w", settings.DurationText(cfg.Timeout), x.key("timeout"), err)
 	}
 	return res, r.ended(ctx, started, res, err)
 }
@@ -284,7 +282,7 @@ func runOutcome(started, finished time.Time, res *RunResult, runErr error) runst
 }
 
 func writeStatus(a *App, name string, run runstatus.Run) {
-	if err := runstatus.Record(a.Layout.RunStatus(), name, storeNamed(a.Layout, name).section, run, time.Now()); err != nil {
+	if err := runstatus.Record(a.Layout.RunStatus(), name, storeNamed(a.Layout, name).shown, run, time.Now()); err != nil {
 		fmt.Fprintln(os.Stderr, "warning: could not record run status:", err)
 	}
 }
