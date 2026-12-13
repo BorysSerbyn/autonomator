@@ -134,8 +134,8 @@ func overall(wrong, attention bool, enabled Health) Health {
 func assess(s *Status, now time.Time) (Health, []Reason) {
 	reasons := []Reason{}
 	wrong := 0
-	if s.Problem != "" {
-		reasons = append(reasons, Reason{Target: Target{Action: "show-app"}, Health: HealthError, Says: said.So("scheduler-cant-work"), Detail: s.Problem})
+	if s.Problem != "" || !s.ProblemSays.IsZero() {
+		reasons = append(reasons, Reason{Target: Target{Action: "show-app"}, Health: HealthError, Says: said.So("scheduler-cant-work"), Detail: s.Problem, DetailSays: s.ProblemSays})
 		wrong++
 	}
 	if n := len(s.SetupLeft); n > 0 {
@@ -450,8 +450,8 @@ func SetWaiting(path string, waiting func() ([]Waiting, error), now time.Time) e
 	})
 }
 
-func SetProblem(path, problem string, now time.Time) error {
-	return update(path, now, func(s *Status) { s.Problem = problem })
+func SetProblem(path string, problem said.Text, now time.Time) error {
+	return update(path, now, func(s *Status) { s.Problem, s.ProblemSays = "", problem })
 }
 
 func MarkInterrupted(path string, now time.Time, mark func(name string, run Run) bool) (map[string]Run, error) {

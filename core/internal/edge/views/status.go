@@ -3,6 +3,7 @@ package views
 import (
 	"github.com/BorysSerbyn/autonomator/core/internal/edge"
 	"github.com/BorysSerbyn/autonomator/core/internal/runstatus"
+	"github.com/BorysSerbyn/autonomator/core/internal/said"
 )
 
 var shownWords = map[string]runstatus.Shown{
@@ -50,6 +51,9 @@ func Status(s *runstatus.Status) *runstatus.Status {
 	}
 	for i := range s.Remotes {
 		Remote(&s.Remotes[i])
+	}
+	if !s.ProblemSays.IsZero() {
+		s.Problem, s.ProblemSays = Say(s.ProblemSays), said.Text{}
 	}
 	s.Summary = statusSummary(s.Health)
 	return s

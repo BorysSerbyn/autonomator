@@ -127,6 +127,10 @@
           "type": "string",
           "description": "Problem says why the scheduler can't work right now (e.g. the config\nfile doesn't load); set and cleared by the scheduler on every check."
         },
+        "problemSays": {
+          "$ref": "#/$defs/Said",
+          "description": "ProblemSays is Problem as a value, as the core gives it; frontends read\nProblem."
+        },
         "routines": {
           "items": {
             "$ref": "#/$defs/RunStatusEntry"

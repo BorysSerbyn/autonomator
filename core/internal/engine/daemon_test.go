@@ -28,7 +28,7 @@ func TestWhatTheSchedulerSees(t *testing.T) {
 		"nofolder": "autonomator.schedule: \"20 9 * * 1-5\"\nautonomator.folder: " + filepath.Join(dir, "gone") + "\n",
 		"manual":   "autonomator.effort: low\n",
 	} {
-		writeFile(t, filepath.Join(rd, "prompts", name+".prompt"), "---\n"+front+"---\nhi")
+		writeFile(t, filepath.Join(rd, name+".prompt"), "---\n"+front+"---\nhi")
 	}
 	a, err := Load(cfg, nil, secrets.NewMemory())
 	if err != nil {

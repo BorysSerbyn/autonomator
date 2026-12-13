@@ -268,6 +268,7 @@ type RunStatus struct {
 	Busy                    bool               `json:"busy"`
 	Summary                 string             `json:"summary,omitempty"`
 	Problem                 string             `json:"problem,omitempty"`
+	ProblemSays             Said               `json:"problemSays,omitzero"`
 	Entries                 []RunStatusEntry   `json:"routines"`
 	Reasons                 []RunStatusReason  `json:"reasons,omitempty"`
 	Remotes                 []RunStatusRemote  `json:"remotes,omitempty"`

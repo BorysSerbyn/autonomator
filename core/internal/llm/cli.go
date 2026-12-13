@@ -126,7 +126,7 @@ func (b *CLI) Run(ctx context.Context, j Job) (*Output, error) {
 	}
 	if j.Folder != "" {
 		if info, err := os.Stat(j.Folder); err != nil || !info.IsDir() {
-			return nil, said.Err("run-folder-missing", j.Folder, j.Name)
+			return nil, said.Err("run-folder-missing", j.Folder, j.Name, j.Section)
 		}
 		cmd.Dir = j.Folder
 	} else {

@@ -7,7 +7,6 @@ import (
 	"errors"
 	"os"
 	"path/filepath"
-	"strconv"
 	"strings"
 	"testing"
 	"time"
@@ -368,24 +367,6 @@ func TestAnAutomationWhoseNewPlaceIsTakenStaysWhereItWasAndTheRestMove(t *testin
 	}
 }
 
-func TestTheFourFolderLayoutMovesIntoTheAutomationsFolder(t *testing.T) {
-	a := testApp(t)
-	data := a.Layout.Data()
-	writeFile(t, filepath.Join(data, "routines", "programs", "sync", "routine.yaml"), "executable: ./go\nwrites: false\n")
-	writeExe(t, filepath.Join(data, "routines", "programs", "sync"), "go", "true\n")
-	writeFile(t, filepath.Join(data, "hooks", "prompts", "greet.prompt"), "---\nautonomator.on: {stream: cal}\nautonomator.outcome: {done: Done., nothingToDo: []}\n---\nHi.\n")
-
-	a = a.asIfEarlier(t)
-	for _, kept := range []string{"automations/programs/sync/automation.yaml", "automations/prompts/greet.prompt"} {
-		if !exists(filepath.Join(data, kept)) {
-			t.Errorf("%s is missing", kept)
-		}
-	}
-	if x, err := a.Runnable("greet"); err != nil || x.On() == nil {
-		t.Fatalf("the hook isn't one: %v", err)
-	}
-}
-
 func hasFinding(a *App, text string) bool {
 	for _, f := range a.Diagnose(context.Background(), time.Now(), true).Findings {
 		if strings.Contains(f.Text+f.Why, text) {
@@ -395,25 +376,26 @@ func hasFinding(a *App, text string) bool {
 	return false
 }
 
-func TestAHookNamedHookInTheFourFolderLayoutMovesWithTheOthers(t *testing.T) {
+func TestA660HookNamedPromptsKeepsItsNameWhenItMovesOnARetry(t *testing.T) {
 	a := testApp(t)
 	data := a.Layout.Data()
-	for _, name := range []string{"h1", "hook", "h2"} {
-		writeFile(t, filepath.Join(data, "hooks", "prompts", name+".prompt"), "---\nautonomator.on: {stream: cal}\nautonomator.outcome: {done: Done., nothingToDo: []}\n---\nHi.\n")
-	}
-	writeFile(t, a.Layout.Migrated(), strconv.Itoa(storeFoldersStep+1))
+	writeFile(t, filepath.Join(data, "hooks", "prompts", "hook.prompt"), "---\nautonomator.on: {stream: cal}\nautonomator.outcome: {done: Done., nothingToDo: []}\n---\nHi.\n")
+	taken := filepath.Join(data, "automations", "prompts", "prompts.prompt")
+	writeFile(t, taken, "---\nautonomator.outcome: {done: Done., nothingToDo: []}\n---\nMine.\n")
 
+	a = a.asIfEarlier(t)
+	if len(a.Layout.LeftAsIs()) == 0 || !exists(filepath.Join(data, "hooks", "prompts", "hook.prompt")) {
+		t.Fatalf("the conflicting hook moved, or isn't reported: %q", a.Layout.LeftAsIs())
+	}
+	if err := os.Remove(taken); err != nil {
+		t.Fatal(err)
+	}
 	a = a.reloaded(t)
-	for _, name := range []string{"h1", "hook", "h2"} {
-		if x, err := a.Runnable(name); err != nil || x.On() == nil {
-			t.Errorf("%s isn't a hook after the move: %v", name, err)
-		}
+	if x, err := a.Runnable("prompts"); err != nil || x.On() == nil {
+		t.Fatalf("the hook prompts isn't there after the retry: %v (left: %q)", err, a.Layout.LeftAsIs())
 	}
-	if _, err := a.Runnable("prompts"); err == nil {
-		t.Error("the prompts folder became an automation")
-	}
-	if exists(filepath.Join(data, "hooks")) || len(a.Layout.LeftAsIs()) != 0 {
-		t.Fatalf("left behind: %q", a.Layout.LeftAsIs())
+	if _, err := a.Runnable("hook"); err == nil || len(a.Layout.LeftAsIs()) != 0 {
+		t.Fatalf("renamed, or still left: %q", a.Layout.LeftAsIs())
 	}
 }
 

@@ -135,7 +135,7 @@ func (e *RunFailedError) Unwrap() error {
 	return &said.Error{Text: e.Says}
 }
 
-func verdict(res *Result, c Contract) error {
+func verdict(res *Result, c Contract, section string) error {
 	if res.reauth != nil {
 		return res.reauth
 	}
@@ -159,16 +159,16 @@ func verdict(res *Result, c Contract) error {
 	}
 	switch {
 	case r == nil:
-		return &RunFailedError{Says: said.So("ended-without-outcome")}
+		return &RunFailedError{Says: said.So("ended-without-outcome", section)}
 	case r.outcome == OutcomeFailed:
-		return &RunFailedError{Says: said.So("reported-failed", r.reason)}
+		return &RunFailedError{Says: said.So("reported-failed", r.reason, section)}
 	case r.outcome == OutcomeNothingToDo && len(c.NothingToDo) == 0:
-		return &RunFailedError{Says: said.So("nothing-to-do-undeclared", r.reason)}
+		return &RunFailedError{Says: said.So("nothing-to-do-undeclared", r.reason, section)}
 	case r.outcome == OutcomeNothingToDo && !slices.Contains(c.NothingToDo, r.kase):
-		return &RunFailedError{Says: said.So("nothing-to-do-uncited", r.reason)}
+		return &RunFailedError{Says: said.So("nothing-to-do-uncited", r.reason, section)}
 	case r.outcome == OutcomeDone:
 		if missing := res.missingWrites(c.Writes); len(missing) > 0 {
-			return &RunFailedError{Says: said.So("done-but-missing", strings.Join(missing, " and "), r.reason)}
+			return &RunFailedError{Says: said.So("done-but-missing", strings.Join(missing, " and "), r.reason, section)}
 		}
 	}
 	res.Outcome, res.Reason, res.Case, res.Evidence = r.outcome, r.reason, r.kase, r.evidence

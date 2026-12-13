@@ -14,17 +14,15 @@ import (
 )
 
 const (
-	movedPrompts      = "prompts"
-	movedPrograms     = "programs"
-	movedProgramFile  = "automation.yaml"
-	formerRoutines    = "routines"
-	formerHooks       = "hooks"
-	formerHookFile    = "hook.yaml"
-	formerHookPrompt  = "hook.prompt"
-	formerPrograms    = "programs"
-	formerMoving      = ".moving-"
-	formerPromptsDir  = "prompts"
-	formerProgramsDir = "programs"
+	movedPrompts     = "prompts"
+	movedPrograms    = "programs"
+	movedProgramFile = "automation.yaml"
+	formerRoutines   = "routines"
+	formerHooks      = "hooks"
+	formerHookFile   = "hook.yaml"
+	formerHookPrompt = "hook.prompt"
+	formerPrograms   = "programs"
+	formerMoving     = ".moving-"
 )
 
 type formerHook struct {
@@ -42,42 +40,24 @@ func (l Layout) formerHooks() []formerHook {
 	program := func(name, from, file string) {
 		out = append(out, formerHook{name: name, from: from, to: filepath.Join(l.Automations(), movedPrograms, name), file: file})
 	}
-	promptsIn := func(dir string) {
-		files, _ := filepath.Glob(filepath.Join(dir, "*"+prompts.Ext))
-		for _, path := range files {
-			prompt(strings.TrimSuffix(filepath.Base(path), prompts.Ext), path)
-		}
+	for _, path := range glob(l.in(formerRoutines), "*"+prompts.Ext) {
+		prompt(strings.TrimSuffix(filepath.Base(path), prompts.Ext), path)
 	}
-	programsIn := func(dir string) {
-		for _, d := range folders(dir) {
-			for _, file := range []string{movedProgramFile, "routine.yaml", formerHookFile, "program.yaml"} {
-				if exists(filepath.Join(d, file)) {
-					program(filepath.Base(d), d, file)
-					break
-				}
+	for _, d := range folders(l.in(formerPrograms)) {
+		for _, file := range []string{movedProgramFile, "routine.yaml", "program.yaml"} {
+			if exists(filepath.Join(d, file)) {
+				program(filepath.Base(d), d, file)
+				break
 			}
 		}
 	}
-	promptsIn(l.in(formerRoutines))
-	promptsIn(l.in(formerRoutines, formerPromptsDir))
-	programsIn(l.in(formerRoutines, formerProgramsDir))
-	programsIn(l.in(formerPrograms))
-	fourFolders := migratedUpTo(l) > storeFoldersStep
 	for _, dir := range folders(l.in(formerHooks)) {
 		name, _ := strings.CutPrefix(filepath.Base(dir), formerMoving)
 		switch {
-		case fourFolders && name == formerPromptsDir:
-			promptsIn(dir)
-		case fourFolders && name == formerProgramsDir:
-			programsIn(dir)
 		case exists(filepath.Join(dir, formerHookFile)):
 			program(name, dir, formerHookFile)
 		case exists(filepath.Join(dir, formerHookPrompt)):
 			prompt(name, filepath.Join(dir, formerHookPrompt))
-		case name == formerPromptsDir:
-			promptsIn(dir)
-		case name == formerProgramsDir:
-			programsIn(dir)
 		}
 	}
 	return out
@@ -160,8 +140,7 @@ func automationsFolder(a *App, _ secrets.Store) error {
 		}
 		errs = append(errs, leftAsIs(err))
 	}
-	for _, dir := range []string{l.in(formerRoutines, formerPromptsDir), l.in(formerRoutines, formerProgramsDir), l.in(formerRoutines),
-		l.in(formerHooks, formerPromptsDir), l.in(formerHooks, formerProgramsDir), l.in(formerHooks), l.in(formerPrograms)} {
+	for _, dir := range []string{l.in(formerRoutines), l.in(formerHooks), l.in(formerPrograms)} {
 		_ = os.Remove(dir)
 	}
 	errs = append(errs, l.formerLeftovers(stayed)...)
@@ -199,5 +178,10 @@ func (l Layout) formerLeftovers(reported map[string]bool) []error {
 			out = append(out, leftAsIs(fmt.Errorf("%s wasn't moved to %s: move it there by hand, or delete it", path, l.Automations())))
 		}
 	}
+	return out
+}
+
+func glob(dir, pattern string) []string {
+	out, _ := filepath.Glob(filepath.Join(dir, pattern))
 	return out
 }

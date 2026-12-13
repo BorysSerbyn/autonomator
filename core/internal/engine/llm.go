@@ -58,7 +58,7 @@ func (a *App) checkTools(ctx context.Context, l *promptAction) (warning said.Tex
 	case errors.As(err, &wrong):
 		return warning, fmt.Errorf("%s: %w", r.Name, err)
 	case err != nil:
-		return said.So("tools-not-checked", r.Name, err.Error()), nil
+		return said.So("tools-not-checked", r.Name).With(said.TextOf(err)), nil
 	}
 	return warning, nil
 }
@@ -315,7 +315,7 @@ func (l *promptAction) run(ctx context.Context, a *App, rc runContext) (*RunResu
 	ag := &llm.Agent{Connect: a.Connect(r, cfg.WorkFolder, rc.id), Backend: backend, DryRun: rc.dryRun, Log: rc.log}
 	attempt := func() (*llm.Result, error) {
 		return ag.Run(ctx, llm.Request{
-			Name: r.Name, Source: source, Origin: r.Path,
+			Name: r.Name, Section: l.stored.Section, Source: source, Origin: r.Path,
 			Input: withParams(input, cfg.Params), Tools: r.Tools, Servers: r.Servers,
 			Partials: l.set.PromptPartials(mem),
 			Effort:   cfg.Effort,

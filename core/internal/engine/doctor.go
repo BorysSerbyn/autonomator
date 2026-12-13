@@ -28,8 +28,8 @@ func (a *App) Diagnose(ctx context.Context, now time.Time, local bool) (out Doct
 		add("scheduler", "run status", err.Error(), "")
 	case !status.SchedulerAlive(now):
 		kind(Finding{Area: "scheduler", Subject: "scheduler", Kind: "scheduler"})
-	case status.Problem != "":
-		add("scheduler", "scheduler", status.Problem, "")
+	case status.Problem != "" || !status.ProblemSays.IsZero():
+		out.Findings = append(out.Findings, Finding{Area: "scheduler", Subject: "scheduler", Problem: runstatus.Problem{Text: status.Problem, Says: status.ProblemSays}})
 	}
 
 	if status != nil {

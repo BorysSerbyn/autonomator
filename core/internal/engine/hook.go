@@ -337,7 +337,14 @@ func (a *App) writeHook(ctx context.Context, w userfiles.Writers, name, from str
 			return "", warning, err
 		}
 	}
-	path, err = add(a, parsed.Stored.Section, name, parsed.Settings(settingKey(parsed.Stored.Section, name, "")), replace, func() (string, error) {
+	section := parsed.Stored.Section
+	defs := parsed.Settings(settingKey(section, name, ""))
+	if was := a.SectionOf(name); replace && was != "" && was != section {
+		if err := a.setEnabled(section, name, defs, false); err != nil {
+			return "", warning, err
+		}
+	}
+	path, err = add(a, section, name, defs, replace, func() (string, error) {
 		return w.Hooks.Write(a.Layout.Automations(), name, from, raw, replace)
 	})
 	return path, warning, err

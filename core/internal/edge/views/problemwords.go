@@ -1,6 +1,7 @@
 package views
 
 import (
+	"cmp"
 	"fmt"
 	"strings"
 
@@ -207,7 +208,11 @@ func init() {
 	says("runs-with-experimental", func(t said.Text) string { return runsWith(t.Arg(0)+" (experimental, untested)", t.Inner(0)) })
 	says("stopped-on-request", func(said.Text) string { return "stopped on request (" + product.Command + " stop)" })
 	says("tools-not-checked", func(t said.Text) string {
-		return fmt.Sprintf("%s's tools weren't checked (%s); `%s` checks them once that's fixed", t.Arg(0), t.Arg(1), cmd(edge.ClockNouns, "check", t.Arg(0)))
+		why := t.Arg(1)
+		if why == "" {
+			why = Say(t.Inner(0))
+		}
+		return fmt.Sprintf("%s's tools weren't checked (%s); `%s` checks them once that's fixed", t.Arg(0), why, cmd(edge.Tree, "check", t.Arg(0)))
 	})
 	format("trusted", "Trusted %s")
 	format("trusted-its", "Trusted its %s")
@@ -330,23 +335,25 @@ func init() {
 	says("cant-name-prompt", func(t said.Text) string {
 		return fmt.Sprintf("%q can't name a %s: lowercase letters, digits and dashes", t.Arg(0), edge.ClockNoun)
 	})
-	says("no-output", func(said.Text) string {
-		return "the " + edge.ClockNoun + " declares an output schema, but the result came back without one"
+	says("no-output", func(t said.Text) string {
+		return "the " + runNoun(t.Arg(0)) + " declares an output schema, but the result came back without one"
 	})
-	says("output-mismatch", func(said.Text) string { return "the result doesn't match the " + edge.ClockNoun + "'s output schema" })
-	says("ended-without-outcome", func(said.Text) string { return "the " + edge.ClockNoun + " ended without reporting an outcome" })
-	says("reported-failed", func(t said.Text) string { return "the " + edge.ClockNoun + " reported it failed: " + t.Arg(0) })
+	says("output-mismatch", func(t said.Text) string {
+		return "the result doesn't match the " + runNoun(t.Arg(0)) + "'s output schema"
+	})
+	says("ended-without-outcome", func(t said.Text) string { return "the " + runNoun(t.Arg(0)) + " ended without reporting an outcome" })
+	says("reported-failed", func(t said.Text) string { return "the " + runNoun(t.Arg(1)) + " reported it failed: " + t.Arg(0) })
 	says("nothing-to-do-undeclared", func(t said.Text) string {
-		return "the " + edge.ClockNoun + " reported nothing to do, but declares no nothing-to-do cases: " + t.Arg(0)
+		return "the " + runNoun(t.Arg(1)) + " reported nothing to do, but declares no nothing-to-do cases: " + t.Arg(0)
 	})
 	says("nothing-to-do-uncited", func(t said.Text) string {
-		return "the " + edge.ClockNoun + " reported nothing to do without citing one of its cases: " + t.Arg(0)
+		return "the " + runNoun(t.Arg(1)) + " reported nothing to do without citing one of its cases: " + t.Arg(0)
 	})
 	says("done-but-missing", func(t said.Text) string {
-		return fmt.Sprintf("the %s reported done, but %s never succeeded (its outcome contract needs it): %s", edge.ClockNoun, t.Arg(0), t.Arg(1))
+		return fmt.Sprintf("the %s reported done, but %s never succeeded (its outcome contract needs it): %s", runNoun(t.Arg(2)), t.Arg(0), t.Arg(1))
 	})
 	says("run-folder-missing", func(t said.Text) string {
-		return fmt.Sprintf("folder %s doesn't exist (%s.%s.folder)", t.Arg(0), edge.ClockNouns, t.Arg(1))
+		return fmt.Sprintf("folder %s doesn't exist (%s.%s.folder)", t.Arg(0), cmp.Or(t.Arg(2), edge.ClockNouns), t.Arg(1))
 	})
 	says("codex-not-schema-json", func(said.Text) string {
 		return "codex: the result isn't the JSON the " + edge.ClockNoun + "'s output schema asks for"
@@ -356,3 +363,5 @@ func init() {
 		return "the " + edge.ClockNoun + " names no model, and llm.api.model isn't set: `" + cmd("settings", "set", "llm.api.model", "<model>") + "`"
 	})
 }
+
+func runNoun(section string) string { return Noun(cmp.Or(section, edge.ClockNouns)) }

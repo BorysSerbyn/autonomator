@@ -88,6 +88,7 @@ type Status struct {
 	Busy                    bool       `json:"busy" desc:"Busy is true while something is running, here or on a\nconnected remote (not counting runs stuck past MaxRunDuration);\nfrontends show activity from it."`
 	Summary                 string     `json:"summary,omitempty" desc:"Summary is the state in a few words (\"All good\"), for frontends to show when there are no reasons."`
 	Problem                 string     `json:"problem,omitempty" desc:"Problem says why the scheduler can't work right now (e.g. the config\nfile doesn't load); set and cleared by the scheduler on every check."`
+	ProblemSays             said.Text  `json:"problemSays,omitzero" desc:"ProblemSays is Problem as a value, as the core gives it; frontends read\nProblem."`
 	Entries                 []Entry    `json:"routines" desc:"Entries are everything that runs, by name: each with its last run,\nits health and summary; one that listens to a stream has Stream."`
 	Reasons                 []Reason   `json:"reasons,omitempty" desc:"Reasons say why health is error or attention, in words, for frontends\nto show as they are; empty when it's neither. They come from the same\nrules as health: with error, those needing attention are among them."`
 	Remotes                 []Remote   `json:"remotes,omitempty"`

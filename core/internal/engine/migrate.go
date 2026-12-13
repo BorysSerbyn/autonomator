@@ -53,8 +53,6 @@ var migrations = []migration{
 
 func retired(*App, secrets.Store) error { return nil }
 
-const storeFoldersStep = 17
-
 func Migrate(configPath string, s secrets.Store) error { return LayoutOf(configPath).migrate(s) }
 
 var attempted sync.Map

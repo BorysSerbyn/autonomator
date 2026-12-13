@@ -131,7 +131,7 @@ func TestTemplateUpdates(t *testing.T) {
 	dir := useTemplates(t, map[string]string{"personal/digest.prompt": digest("1.0", "Post"),
 		"projects/acme/standup.prompt": "---\nautonomator.version: \"1.0\"\n" + plain[4:]})
 	routine := filepath.Join(filepath.Dir(cfg), "automations", "prompts", "digest.prompt")
-	enginetest.WritePrompt(t, filepath.Join(filepath.Dir(cfg), "routines"), "standup", plain)
+	enginetest.WritePrompt(t, filepath.Join(filepath.Dir(cfg), "automations"), "standup", plain)
 	cliJSON[InstallOutput](t, cfg, "templates", "install", "personal/digest", "--set", "channel=C1")
 	a, err := loadTest(cfg, nil)
 	if err != nil || a.RecordMatchedInstalls() != nil {

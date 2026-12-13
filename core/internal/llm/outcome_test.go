@@ -146,7 +146,7 @@ func TestOutcomes(t *testing.T) {
 
 func TestASignInFailureOutranksWhatTheModelReported(t *testing.T) {
 	reauth := &mcp.NeedsReauthError{Server: "chat"}
-	err := verdict(&Result{reauth: reauth, Writes: []Write{{Tool: "post", Error: "refused"}}, reported: &reported{outcome: OutcomeDone}}, Contract{})
+	err := verdict(&Result{reauth: reauth, Writes: []Write{{Tool: "post", Error: "refused"}}, reported: &reported{outcome: OutcomeDone}}, Contract{}, "")
 	if !errors.Is(err, mcp.ErrNeedsReauth) {
 		t.Fatalf("sign-in failure: %v", err)
 	}

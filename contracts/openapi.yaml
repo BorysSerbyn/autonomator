@@ -2417,6 +2417,11 @@ components:
             Problem says why the scheduler can't work right now (e.g. the config
             file doesn't load); set and cleared by the scheduler on every check.
           type: string
+        problemSays:
+          $ref: '#/components/schemas/Said'
+          description: |-
+            ProblemSays is Problem as a value, as the core gives it; frontends read
+            Problem.
         reasons:
           description: |-
             Reasons say why health is error or attention, in words, for frontends

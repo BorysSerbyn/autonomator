@@ -129,6 +129,8 @@ type Broken struct {
 	stored hooks.Stored
 }
 
+func (b Broken) Section() string { return b.stored.Section }
+
 func (b Broken) Error() string { return fmt.Sprintf("%s: %v", b.Path, b.Err) }
 
 type loadedStore struct {

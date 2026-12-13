@@ -159,14 +159,14 @@ func passer(ctx context.Context, reload func() (*App, error), pl *pipeline, remo
 }
 
 func (a *App) tick(ctx context.Context, pl *pipeline, plan func() (*pass, error)) {
-	problem := ""
+	var problem said.Text
 	p, err := plan()
 	if err == nil {
 		err = pl.tick(ctx, p)
 	}
 	if err != nil && ctx.Err() == nil {
 		logf("scheduler: %v", err)
-		problem = err.Error()
+		problem = said.TextOf(err)
 	}
 	a.recordInterrupted(false)
 	if err := runstatus.SetProblem(a.Layout.RunStatus(), problem, time.Now()); err != nil {
