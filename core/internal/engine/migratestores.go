@@ -20,7 +20,6 @@ const (
 	formerHookFile    = "hook.yaml"
 	formerHookPrompt  = "hook.prompt"
 	formerPrograms    = "programs"
-	formerProgramFile = "program.yaml"
 	formerMoving      = ".moving-"
 	formerPromptsDir  = "prompts"
 	formerProgramsDir = "programs"
@@ -59,9 +58,14 @@ func (l Layout) formerHooks() []formerHook {
 	promptsIn(l.in(formerRoutines, formerPromptsDir))
 	programsIn(l.in(formerRoutines, formerProgramsDir))
 	programsIn(l.in(formerPrograms))
+	fourFolders := migratedUpTo(l) > storeFoldersStep
 	for _, dir := range folders(l.in(formerHooks)) {
 		name, _ := strings.CutPrefix(filepath.Base(dir), formerMoving)
 		switch {
+		case fourFolders && name == formerPromptsDir:
+			promptsIn(dir)
+		case fourFolders && name == formerProgramsDir:
+			programsIn(dir)
 		case exists(filepath.Join(dir, formerHookFile)):
 			program(name, dir, formerHookFile)
 		case exists(filepath.Join(dir, formerHookPrompt)):
@@ -96,7 +100,7 @@ func (f formerHook) hash() (string, error) {
 
 func (f formerHook) move() error {
 	if exists(f.to) {
-		return fmt.Errorf("%s can't move to %s, which is taken: rename or delete the one at %s, then run any command to finish", f.from, f.to, f.from)
+		return fmt.Errorf("%s can't move to %s, which is taken: rename the one at %s to a name not in use, or delete it, then run any command to finish", f.from, f.to, f.from)
 	}
 	if err := os.MkdirAll(filepath.Dir(f.to), 0o700); err != nil {
 		return err
@@ -119,7 +123,7 @@ func automationsFolder(a *App, _ secrets.Store) error {
 	l := a.Layout
 	former := l.formerHooks()
 	if len(former) == 0 {
-		return nil
+		return errors.Join(l.formerLeftovers(nil)...)
 	}
 	records, err := a.installStore().Load()
 	if err != nil {
@@ -134,16 +138,20 @@ func automationsFolder(a *App, _ secrets.Store) error {
 		}
 	}
 	var errs []error
-	moved := map[string]bool{}
+	moved, stayed := map[string]bool{}, map[string]bool{}
 	for _, f := range former {
 		err := f.move()
 		moved[f.name] = err == nil
+		if err != nil {
+			stayed[f.from], stayed[filepath.Dir(f.from)] = true, true
+		}
 		errs = append(errs, leftAsIs(err))
 	}
 	for _, dir := range []string{l.in(formerRoutines, formerPromptsDir), l.in(formerRoutines, formerProgramsDir), l.in(formerRoutines),
 		l.in(formerHooks, formerPromptsDir), l.in(formerHooks, formerProgramsDir), l.in(formerHooks), l.in(formerPrograms)} {
 		_ = os.Remove(dir)
 	}
+	errs = append(errs, l.formerLeftovers(stayed)...)
 	errs = append(errs, a.installStore().Change(func(f *installs.File) error {
 		for name, rec := range unedited {
 			if !moved[name] {
@@ -157,4 +165,25 @@ func automationsFolder(a *App, _ secrets.Store) error {
 		return nil
 	}))
 	return errors.Join(errs...)
+}
+
+func (l Layout) formerLeftovers(reported map[string]bool) []error {
+	var out []error
+	for _, dir := range []string{l.in(formerRoutines), l.in(formerHooks), l.in(formerPrograms)} {
+		entries, err := os.ReadDir(dir)
+		if err != nil {
+			continue
+		}
+		for _, e := range entries {
+			if strings.HasPrefix(e.Name(), ".") && !strings.HasPrefix(e.Name(), formerMoving) {
+				continue
+			}
+			path := filepath.Join(dir, e.Name())
+			if reported[path] {
+				continue
+			}
+			out = append(out, leftAsIs(fmt.Errorf("%s wasn't moved to %s: move it there by hand, or delete it", path, l.Automations())))
+		}
+	}
+	return out
 }
