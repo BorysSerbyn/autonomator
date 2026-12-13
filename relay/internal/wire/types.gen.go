@@ -367,6 +367,7 @@ type RunStatusRun struct {
 type RunStatusShown struct {
 	Section      string `json:"section"`
 	SectionTitle string `json:"sectionTitle"`
+	Noun         string `json:"noun"`
 	Icon         string `json:"icon"`
 }
 

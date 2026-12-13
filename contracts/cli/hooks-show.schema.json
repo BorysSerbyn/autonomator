@@ -1062,6 +1062,10 @@
     "sectionTitle": {
       "type": "string"
     },
+    "noun": {
+      "type": "string",
+      "description": "Noun is its kind in a sentence (\"routine\", \"hook\")."
+    },
     "icon": {
       "type": "string",
       "enum": [
@@ -1385,6 +1389,7 @@
     "name",
     "section",
     "sectionTitle",
+    "noun",
     "icon",
     "enabled",
     "target",

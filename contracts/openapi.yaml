@@ -878,6 +878,9 @@ components:
         nextRunText:
           description: NextRunText says its next run ("None" without one), on a schedule.
           type: string
+        noun:
+          description: Noun is its kind in a sentence ("routine", "hook").
+          type: string
         oldestGap:
           $ref: '#/components/schemas/RunStatusGap'
         "on":
@@ -1037,6 +1040,7 @@ components:
         - name
         - section
         - sectionTitle
+        - noun
         - icon
         - enabled
         - target
@@ -2510,6 +2514,9 @@ components:
             up, so one more than SchedulerGrace in the past means it didn't.
           format: date-time
           type: string
+        noun:
+          description: Noun is its kind in a sentence ("routine", "hook").
+          type: string
         oldestGap:
           $ref: '#/components/schemas/RunStatusGap'
         problems:
@@ -2559,6 +2566,7 @@ components:
         - name
         - section
         - sectionTitle
+        - noun
         - icon
         - enabled
         - target
