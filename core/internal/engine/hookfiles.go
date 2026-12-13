@@ -3,6 +3,7 @@ package engine
 import (
 	"github.com/BorysSerbyn/autonomator/core/internal/apps"
 	"github.com/BorysSerbyn/autonomator/core/internal/hooks"
+	"github.com/BorysSerbyn/autonomator/core/internal/plugins"
 	"github.com/BorysSerbyn/autonomator/core/internal/programs"
 	"github.com/BorysSerbyn/autonomator/core/internal/prompts"
 	"github.com/BorysSerbyn/autonomator/core/internal/streams"
@@ -37,10 +38,17 @@ type AppFiles struct {
 	In    func(dir string) programs.Folder[apps.ExternalApp]
 }
 
+type PluginFiles struct {
+	Read func(dir string) (plugins.Manifest, error)
+}
+
 var (
 	hookFiles   HookFiles
 	streamFiles StreamFiles
 	appFiles    AppFiles
+	pluginFiles PluginFiles
 )
 
-func UseFiles(h HookFiles, s StreamFiles, a AppFiles) { hookFiles, streamFiles, appFiles = h, s, a }
+func UseFiles(h HookFiles, s StreamFiles, a AppFiles, p PluginFiles) {
+	hookFiles, streamFiles, appFiles, pluginFiles = h, s, a, p
+}

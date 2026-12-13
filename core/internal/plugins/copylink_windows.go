@@ -13,7 +13,7 @@ func copyLink(path, link, target string) error {
 		return err
 	}
 	if info.IsDir() {
-		if r, err := filepath.Rel(resolved, path); err == nil && insideDir(resolved, r) {
+		if r, err := filepath.Rel(resolved, path); err == nil && InsideDir(resolved, r) {
 			return fmt.Errorf("symlink %s points to a folder holding it (%s); replace it with a copy", path, link)
 		}
 		return copyTree(resolved, target)

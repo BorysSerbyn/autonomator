@@ -50,6 +50,7 @@ func Load(path string, list []pluginapi.Plugin, secrets secrets.Store) (*App, er
 	if err != nil {
 		return nil, err
 	}
+	set.ReadFolder = pluginFiles.Read
 	a := &App{Config: cfg, Layout: files, Plugins: set, builtin: list}
 	for i, p := range set.List {
 		if p.InProcess != nil && p.InProcess.Dependencies != nil {

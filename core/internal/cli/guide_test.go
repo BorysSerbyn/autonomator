@@ -10,7 +10,6 @@ import (
 
 	"github.com/BorysSerbyn/autonomator/core/internal/edge/store"
 	"github.com/BorysSerbyn/autonomator/core/internal/permissions"
-	"github.com/BorysSerbyn/autonomator/core/internal/plugins"
 	"github.com/BorysSerbyn/autonomator/core/internal/programs"
 	"github.com/BorysSerbyn/autonomator/core/internal/prompts"
 	"github.com/BorysSerbyn/autonomator/core/internal/settings"
@@ -29,7 +28,7 @@ func TestGuide(t *testing.T) {
 	for _, f := range slices.Concat(settings.EnabledFields, settings.ScheduleFields, settings.RunFields, settings.PromptFields) {
 		documented["routines"] = append(documented["routines"], "`autonomator."+f.Name+"`")
 	}
-	typ := reflect.TypeFor[plugins.Manifest]()
+	typ := reflect.TypeFor[store.PluginFileKeys]()
 	for i := range typ.NumField() {
 		documented["plugins"] = append(documented["plugins"], "- `"+typ.Field(i).Tag.Get("yaml")+"` (")
 	}

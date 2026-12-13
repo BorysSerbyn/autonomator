@@ -5,7 +5,7 @@ import (
 	"github.com/BorysSerbyn/autonomator/core/internal/engine"
 )
 
-func Connect() { engine.UseFiles(HookFiles(), StreamFiles(), AppFiles()) }
+func Connect() { engine.UseFiles(HookFiles(), StreamFiles(), AppFiles(), PluginFiles()) }
 
 func HookFiles() engine.HookFiles {
 	return engine.HookFiles{Parse: store.Parse, Partials: store.Partials, ProgramFile: store.ProgramFile, ProgramFileIn: store.ProgramFileIn,
@@ -17,3 +17,5 @@ func StreamFiles() engine.StreamFiles {
 }
 
 func AppFiles() engine.AppFiles { return engine.AppFiles{Parse: store.ParseApp, In: store.AppsIn} }
+
+func PluginFiles() engine.PluginFiles { return engine.PluginFiles{Read: store.ReadPlugin} }

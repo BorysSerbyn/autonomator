@@ -19,7 +19,8 @@ import (
 func TestMain(m *testing.M) {
 	UseFiles(HookFiles{Parse: store.Parse, Partials: store.Partials, ProgramFile: store.ProgramFile, ProgramFileIn: store.ProgramFileIn,
 		Folder: func(dir string, onEvents bool) HookFolder { return store.Folder(dir, onEvents) }},
-		StreamFiles{Parse: store.ParseStream, In: store.StreamsIn}, AppFiles{Parse: store.ParseApp, In: store.AppsIn})
+		StreamFiles{Parse: store.ParseStream, In: store.StreamsIn}, AppFiles{Parse: store.ParseApp, In: store.AppsIn},
+		PluginFiles{Read: store.ReadPlugin})
 	if os.Getenv(PermissionsProbeEnv) != "" {
 		checkPermission = func(name string) permissions.Status {
 			if name == "camera" {
