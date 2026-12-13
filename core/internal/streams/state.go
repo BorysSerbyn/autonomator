@@ -107,7 +107,7 @@ func (s *StreamState) New(events []occurrence.Observed, now time.Time) []occurre
 
 func (s *StreamState) Failed(err error, now time.Time) {
 	at := now
-	s.Error, s.ErrorSays, s.ErrorAt = "", said.TextOf(err), &at
+	s.Error, s.ErrorSays, s.ErrorAt = said.TextOf(err).String(), said.Text{}, &at
 }
 
 func (s *StreamState) Worked() { s.Error, s.ErrorSays, s.ErrorAt = "", said.Text{}, nil }

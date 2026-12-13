@@ -232,11 +232,11 @@ func TestSchedulerProblemAndRunningRuns(t *testing.T) {
 	_ = Sync(path, map[string]Setup{"standup": {Entry: Entry{Enabled: true}}}, t0)
 
 	_ = SetProblem(path, said.T("config: bad yaml"), t0)
-	if s := load(t, path); s.Health != HealthError || s.ProblemSays.IsZero() {
+	if s := load(t, path); s.Health != HealthError || s.Problem != "config: bad yaml" {
 		t.Fatalf("problem not unhealthy: %+v", s)
 	}
 	_ = SetProblem(path, said.Text{}, t0)
-	if s := load(t, path); s.Health != HealthOK || !s.ProblemSays.IsZero() {
+	if s := load(t, path); s.Health != HealthOK || s.Problem != "" {
 		t.Fatalf("problem not cleared: %+v", s)
 	}
 

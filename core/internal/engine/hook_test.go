@@ -103,7 +103,7 @@ func TestTrustCoversTheTriggerAndStream(t *testing.T) {
 		t.Fatal(err)
 	}
 	if all := a.Assess(x).Problems; len(all) != 1 || all[0].Text().String() != "its stream cal is paused" ||
-		all[0].Fix.String() != "{streams resume cal}" {
+		all[0].Fix.String() != "autono streams resume cal" {
 		t.Fatalf("a paused stream: %+v", all)
 	}
 	if _, err := st.Set("streams.cal.enabled", "true"); err != nil {
@@ -117,7 +117,7 @@ func TestTrustCoversTheTriggerAndStream(t *testing.T) {
 	if err != nil || !strings.HasPrefix(why.String(), "changed since you trusted it") || !strings.Contains(why.String(), "acts on meeting.ended events, not meeting.started ones") {
 		t.Fatalf("after another type: %q %v", why, err)
 	}
-	if u, _ := a.Untrusted(x); !strings.Contains(u.String(), "{automations trust open-meet}") {
+	if u, _ := a.Untrusted(x); !strings.Contains(u.String(), "autono automations trust open-meet") {
 		t.Fatalf("its fix: %q", u)
 	}
 	if err := a.Trust(x); err != nil {
@@ -147,11 +147,11 @@ func TestNamesAcrossRoutinesAndStreams(t *testing.T) {
 	if x, err := a.Runnable("open-meet"); err != nil || x.On() == nil {
 		t.Fatalf("a routine on events: %v %v", x, err)
 	}
-	if _, err := a.Runnable("cal"); err == nil || !strings.Contains(err.Error(), "cal is a {streams}, not an {}") {
+	if _, err := a.Runnable("cal"); err == nil || !strings.Contains(err.Error(), "cal is a stream, not an automation") {
 		t.Fatalf("a stream as a runnable: %v", err)
 	}
 
-	if why := a.NameTaken("backup"); why.String() != `a {routines} named "backup" already exists` {
+	if why := a.NameTaken("backup"); why.String() != `a routine named "backup" already exists` {
 		t.Fatalf("taken: %q", why)
 	}
 	d, err := a.Delete(store.Writers(), engine.Hooks, "backup")

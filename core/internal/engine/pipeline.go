@@ -264,7 +264,7 @@ func (p *pipeline) pause(a *App, x *Hook, occ occurrence.Actual, n, rate int, lo
 		p.wake()
 	}
 	now := time.Now()
-	recordRun(a, x, occ, runstatus.Run{StartedAt: now, FinishedAt: &now, Outcome: runstatus.OutcomeSkipped, ReasonSays: why}, nil)
+	recordRun(a, x, occ, runstatus.Run{StartedAt: now, FinishedAt: &now, Outcome: runstatus.OutcomeSkipped, Reason: why.String()}, nil)
 }
 
 func (p *pipeline) missed(d dispatch.Due, late time.Duration) {

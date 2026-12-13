@@ -552,9 +552,13 @@ func recompute(s *Status, now time.Time) {
 	}
 	s.Health, s.Reasons = assess(s, now)
 	s.Busy = busy(s)
+	said.Settle(&s.Problem, &s.ProblemSays)
 	for i := range s.Entries {
 		e := &s.Entries[i]
 		said.Settle(&e.Summary, &e.SummarySays)
+		if e.OldestGap != nil {
+			said.Settle(&e.OldestGap.Reason, &e.OldestGap.ReasonSays)
+		}
 		for j := range e.Problems {
 			said.Settle(&e.Problems[j].Text, &e.Problems[j].Says)
 			said.Settle(&e.Problems[j].Fix, &e.Problems[j].FixSays)

@@ -204,3 +204,17 @@ func TestAProgramsRun(t *testing.T) {
 		t.Fatalf("on the clock: %+v %v", res, err)
 	}
 }
+
+func TestAFailedRunRecordsItsReasonInWords(t *testing.T) {
+	a := enginetest.Fixture(t, nil, nil)
+	enginetest.AddProgram(t, a, "sync", "executable: ./prog\nwrites: false\nneeds: [nosuchapp]\n", "true\n", true)
+	if _, err := run(t, a, "sync", engine.RunOptions{}); err == nil {
+		t.Fatal("ran without the app it needs")
+	}
+	if r := enginetest.LastRun(a, "sync"); r == nil || r.Reason == "" || strings.Contains(r.Reason, "{") {
+		t.Fatalf("recorded reason: %+v", r)
+	}
+	if e := latest(t, a, "sync"); strings.Contains(e.Reason, "{") {
+		t.Fatalf("history: %q", e.Reason)
+	}
+}

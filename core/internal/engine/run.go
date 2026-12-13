@@ -202,7 +202,7 @@ func (r *runRecord) ended(ctx context.Context, started time.Time, res *RunResult
 	switch {
 	case errors.Is(context.Cause(ctx), ErrStopped):
 		err = ErrStopped
-		run.Outcome, run.ReasonSays = runstatus.OutcomeStopped, said.T("stopped on request (", said.Cmd("stop"), ")")
+		run.Outcome, run.Reason = runstatus.OutcomeStopped, said.T("stopped on request (", said.Cmd("stop"), ")").String()
 	case errors.Is(err, context.Canceled), err != nil && ctx.Err() != nil:
 		run.Reason = "interrupted before it finished (the scheduler stopped, or the run was cancelled)"
 	}

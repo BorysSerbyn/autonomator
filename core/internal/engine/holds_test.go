@@ -302,7 +302,7 @@ func TestWhatAHoldIsTrustedWith(t *testing.T) {
 			h = append(h, *row.App)
 		}
 	}
-	if len(h) != 2 || h[0].Name != "photos" || !h[0].Running || h[1].Problem.String() != "it isn't installed" || !strings.Contains(h[1].Fix.String(), "{apps add albums}") {
+	if len(h) != 2 || h[0].Name != "photos" || !h[0].Running || h[1].Problem.String() != "it isn't installed" || !strings.Contains(h[1].Fix.String(), "autono apps add albums") {
 		t.Fatalf("the first review doesn't show what it holds: %+v", h)
 	}
 }
@@ -329,13 +329,13 @@ func TestAFailedReopenStaysAProblemUntilTheAppRuns(t *testing.T) {
 		}
 		n := 0
 		for _, x := range f.Notifications {
-			if x.Title == "photos couldn't be reopened" && strings.Contains(x.BodySays.String(), "no disk") {
+			if x.Title == "photos couldn't be reopened" && strings.Contains(x.Body, "no disk") {
 				n++
 			}
 		}
 		return n
 	}
-	if v := view(); !strings.Contains(v.ReopenFailed.String(), "was running before its holds") || v.ReopenFix.String() != "{apps open photos}" || told() != 1 {
+	if v := view(); !strings.Contains(v.ReopenFailed.String(), "was running before its holds") || v.ReopenFix.String() != "autono apps open photos" || told() != 1 {
 		t.Fatalf("the failed reopen isn't shown, or told once: %+v, %d notifications", v, told())
 	}
 

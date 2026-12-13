@@ -44,7 +44,7 @@ func TestWhatTheSchedulerSees(t *testing.T) {
 		t.Fatalf("jobs = %+v", jobs)
 	}
 	if problems["typo"] == "" || problems["badcron"] == "" || !strings.Contains(problems["nofolder"], "folder") ||
-		!strings.Contains(problems["fresh"], "{automations trust fresh}") || len(problems) != 4 {
+		!strings.Contains(problems["fresh"], "autono automations trust fresh") || len(problems) != 4 {
 		t.Fatalf("problems = %v", problems)
 	}
 	setups := statusOf(t, a, time.Date(2026, 11, 18, 9, 0, 0, 0, time.Local))

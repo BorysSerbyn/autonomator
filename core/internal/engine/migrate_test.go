@@ -384,7 +384,7 @@ func TestA660HookNamedPromptsKeepsItsNameWhenItMovesOnARetry(t *testing.T) {
 	writeFile(t, taken, "---\nautonomator.outcome: {done: Done., nothingToDo: []}\n---\nMine.\n")
 
 	a = a.asIfEarlier(t)
-	if len(a.Layout.LeftAsIs()) == 0 || !exists(filepath.Join(data, "hooks", "prompts", "hook.prompt")) {
+	if len(a.Layout.LeftAsIs()) == 0 || !exists(filepath.Join(data, "hooks", "prompts", "hook.prompt")) || !hasFinding(a, filepath.Join("hooks", "prompts")) {
 		t.Fatalf("the conflicting hook moved, or isn't reported: %q", a.Layout.LeftAsIs())
 	}
 	if err := os.Remove(taken); err != nil {

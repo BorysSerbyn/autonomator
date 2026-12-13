@@ -115,7 +115,14 @@ func Join(sep string, ts ...Text) Text {
 
 func (t Text) IsZero() bool { return len(t.Parts) == 0 }
 
+var words func(Text) string
+
+func UseWords(say func(Text) string) { words = say }
+
 func (t Text) String() string {
+	if words != nil {
+		return words(t)
+	}
 	var b strings.Builder
 	for _, p := range t.Parts {
 		switch {
@@ -166,21 +173,13 @@ func TextOf(err error) Text {
 }
 
 func FromErr(err error) (string, Text) {
-	t := TextOf(err)
-	for _, p := range t.Parts {
-		if p.Text == "" {
-			return "", t
-		}
+	if err == nil {
+		return "", Text{}
 	}
-	return t.String(), Text{}
+	return TextOf(err).String(), Text{}
 }
 
 func Settle(text *string, t *Text) {
-	for _, p := range t.Parts {
-		if p.Text == "" {
-			return
-		}
-	}
 	if !t.IsZero() {
 		*text = t.String()
 	}

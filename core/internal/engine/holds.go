@@ -151,8 +151,7 @@ func reopenWhy(name string, err error) said.Text {
 
 func (a *App) reopenFailed(h apps.Holds, name string, why said.Text) {
 	logf("apps: %s was running before its holds, and isn't reopened: %s", name, why)
-	stored, _ := json.Marshal(why)
-	first, err := h.WriteReopenFailure(string(stored))
+	first, err := h.WriteReopenFailure(why.String())
 	if err != nil {
 		logf("apps: %s: %v", name, err)
 	}
@@ -160,7 +159,7 @@ func (a *App) reopenFailed(h apps.Holds, name string, why said.Text) {
 		return
 	}
 	p := a.reopenProblem(name, why)
-	n := notifications.Notification{Source: notifications.SourceSystem, Title: name + " couldn't be reopened", BodySays: reopenBody(p)}
+	n := notifications.Notification{Source: notifications.SourceSystem, Title: name + " couldn't be reopened", Body: reopenBody(p).String()}
 	if _, err := addNotification(a.Layout, n, time.Now()); err != nil {
 		logf("apps: %s: %v", name, err)
 	}
