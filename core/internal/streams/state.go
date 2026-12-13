@@ -114,7 +114,7 @@ func (s *StreamState) Worked() { s.Error, s.ErrorSays, s.ErrorAt = "", said.Text
 
 func (s *StreamState) Failing() said.Text {
 	if s.Error != "" {
-		return said.So("text", s.Error)
+		return said.T(s.Error)
 	}
 	return s.ErrorSays
 }

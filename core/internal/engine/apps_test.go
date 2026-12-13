@@ -16,7 +16,6 @@ import (
 
 	sdk "github.com/modelcontextprotocol/go-sdk/mcp"
 
-	"github.com/BorysSerbyn/autonomator/core/internal/apps"
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/problem"
 	"github.com/BorysSerbyn/autonomator/core/internal/product"
 	"github.com/BorysSerbyn/autonomator/core/internal/runstatus"
@@ -32,7 +31,7 @@ func appFolder(t *testing.T, dir, running, start string) string {
 	writeExe(t, dir, "running", running)
 	writeExe(t, dir, "start", start)
 	writeExe(t, dir, "stop", "true\n")
-	path := filepath.Join(dir, apps.DescriptionFile)
+	path := filepath.Join(dir, store.AppFile)
 	if err := os.WriteFile(path, []byte("running: ./running\nstart: ./start\nstop: ./stop\n"), 0o600); err != nil {
 		t.Fatal(err)
 	}
@@ -106,7 +105,7 @@ func TestTheSchedulerKeepsAppsOpen(t *testing.T) {
 		t.Fatalf("a step with nothing using it: %+v", st)
 	}
 	x := writePrompt(t, a, "standup", "autonomator.servers: [calendar]\n")
-	step("missing", "cmd-apps-add bridge-app")
+	step("missing", "{apps add bridge-app}")
 	addApp(t, a, "bridge-app", "[ -e '"+log+"' ] && [ ! -e '"+broken+"' ]\n", "echo >> '"+log+"'\n", false)
 	step("untrusted", "review apps bridge-app")
 	d, _ := a.FindExternalApp("bridge-app")
@@ -186,7 +185,7 @@ func TestWhatKeepsAnAppFromOpening(t *testing.T) {
 		t.Helper()
 		ps := a.Assess(hook).Problems
 		if len(ps) != 1 {
-			return problem.Problem{What: said.So("none")}
+			return problem.Problem{What: said.T("none")}
 		}
 		return ps[0]
 	}
@@ -194,12 +193,12 @@ func TestWhatKeepsAnAppFromOpening(t *testing.T) {
 		name, text, fix string
 		change          func()
 	}{
-		{"missing", "spoken (needs-the-app-which cal-app (isnt-installed)) (its stream cal)", "cmd-apps-add cal-app", func() {}},
-		{"untrusted", "spoken (needs-the-app-which cal-app (isnt-trusted (not-trusted-yet))) (its stream cal)", "trusts-too cal-app (cmd-trust hooks brief)",
+		{"missing", "its stream cal needs the app cal-app, which isn't installed", "{apps add cal-app}", func() {}},
+		{"untrusted", "its stream cal needs the app cal-app, which isn't trusted (not trusted yet)", "{automations trust brief} (it trusts cal-app too)",
 			func() { addApp(t, a, "cal-app", "[ -e '"+marker+"' ]\n", "true\n", false) }},
-		{"untrusted, opened by hand", "spoken (needs-the-app-which cal-app (isnt-trusted (not-trusted-yet))) (its stream cal)", "trusts-too cal-app (cmd-trust hooks brief)",
+		{"untrusted, opened by hand", "its stream cal needs the app cal-app, which isn't trusted (not trusted yet)", "{automations trust brief} (it trusts cal-app too)",
 			func() { touch(t, marker) }},
-		{"trusted, not running", "spoken (needs-running cal-app) (its stream cal)", "cmd-apps-open cal-app", func() {
+		{"trusted, not running", "its stream cal needs cal-app running", "{apps open cal-app}", func() {
 			_ = os.Remove(marker)
 			d, _ := a.FindExternalApp("cal-app")
 			if err := a.Trust(ExternalAppInstallation(d)); err != nil {
@@ -215,7 +214,7 @@ func TestWhatKeepsAnAppFromOpening(t *testing.T) {
 			t.Errorf("%s: %+v", c.name, p)
 		}
 	}
-	if ps := (Dependencies{{ExternalApp{"nowhere"}, false}}).Unmet(a); len(ps) != 1 || ps[0].Text().String() != "spoken (needs-the-app-which nowhere (isnt-installed)) (it)" {
+	if ps := (Dependencies{{ExternalApp{"nowhere"}, false}}).Unmet(a); len(ps) != 1 || ps[0].Text().String() != "it needs the app nowhere, which isn't installed" {
 		t.Errorf("a program's missing app: %+v", ps)
 	}
 }
@@ -331,13 +330,13 @@ func TestAProblemIsSpokenFromItsPaths(t *testing.T) {
 		}
 		return out
 	}
-	if got := said(); !slices.Equal(got, []string{"spoken (needs-the-app-which mail (isnt-installed)) (its plugin imcp) (its stream mail-watch)"}) {
+	if got := said(); !slices.Equal(got, []string{"its plugin imcp and its stream mail-watch need the app mail, which isn't installed"}) {
 		t.Fatalf("one app on two paths: %q", got)
 	}
 	if err := a.SetEnabled(StreamInstallation(w), false); err != nil {
 		t.Fatal(err)
 	}
-	if got := said(); !slices.Equal(got, []string{"spoken (needs-the-app-which mail (isnt-installed)) (its plugin imcp)", "spoken (is-paused) (its stream mail-watch)"}) {
+	if got := said(); !slices.Equal(got, []string{"its plugin imcp needs the app mail, which isn't installed", "its stream mail-watch is paused"}) {
 		t.Fatalf("a paused stream's own list: %q", got)
 	}
 }

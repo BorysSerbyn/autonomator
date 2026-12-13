@@ -157,7 +157,7 @@ func TestCodexResult(t *testing.T) {
 	if m, _ := out.Structured.(map[string]any); m["fruit"] != "fig" || len(m) != 2 {
 		t.Errorf("structured: %#v", out.Structured)
 	}
-	if _, err := c.Result(r, readFixture(t, "success.jsonl"), nil, nil); err == nil || !strings.Contains(err.Error(), "codex-not-schema-json") {
+	if _, err := c.Result(r, readFixture(t, "success.jsonl"), nil, nil); err == nil || !strings.Contains(err.Error(), "isn't the JSON") {
 		t.Errorf("non-JSON result with a schema: %v", err)
 	}
 
@@ -180,7 +180,7 @@ func TestCodexResult(t *testing.T) {
 
 	stderr := readFixture(t, "mcp-unauthorized.stderr")
 	err = func() error { _, err := c.Result(llm.CLIRun{}, nil, stderr, exit); return err }()
-	if err == nil || !strings.HasPrefix(err.Error(), "codex-tools-unreachable: thread/start: thread/start failed") ||
+	if err == nil || !strings.HasPrefix(err.Error(), "codex: the prompt's tools couldn't be reached: thread/start: thread/start failed") ||
 		strings.Contains(err.Error(), "codex login") || len(err.Error()) > 700 {
 		t.Errorf("MCP server refused: %v", err)
 	}

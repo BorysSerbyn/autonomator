@@ -17,11 +17,11 @@ import (
 type Plugin struct{ name string }
 
 func (p Plugin) Name() string     { return p.name }
-func (p Plugin) Named() said.Text { return said.So("its", "plugin", p.name) }
+func (p Plugin) Named() said.Text { return said.T("its plugin " + p.name) }
 
 func (p Plugin) Unmet(a *App, _ bool) *problem.Problem {
 	if _, ok := a.Plugins.Find(p.name); !ok {
-		return &problem.Problem{What: said.So("uses-missing-plugin", p.name)}
+		return &problem.Problem{What: said.T("uses " + p.name + ", which no installed plugin or server provides")}
 	}
 	return nil
 }

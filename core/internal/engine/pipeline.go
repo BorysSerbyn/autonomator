@@ -6,7 +6,6 @@ import (
 	"errors"
 	"fmt"
 	"slices"
-	"strconv"
 	"sync"
 	"time"
 
@@ -245,7 +244,12 @@ func (p *pipeline) overflowed(a *App, x *Hook, c RunConfig, occ occurrence.Actua
 
 func (p *pipeline) pause(a *App, x *Hook, occ occurrence.Actual, n, rate int, loop bool) {
 	name := x.Name()
-	why := said.So("paused-loop", strconv.Itoa(n), strconv.Itoa(LoopFactor), strconv.Itoa(rate), strconv.FormatBool(loop), name)
+	cause := ""
+	if loop {
+		cause = "; its action may be setting it off again (a loop)"
+	}
+	why := said.F("paused: it was due to run %d times in the last hour, more than %d times its rate (%d an hour)%s. Resume it with `%s`",
+		n, LoopFactor, rate, cause, said.Cmd(Hooks.Name(), "resume", name))
 	logf("%s: %s", name, why)
 	if err := a.SetEnabled(x, false); err != nil {
 		logf("%s: couldn't pause it: %v", name, err)

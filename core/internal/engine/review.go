@@ -72,10 +72,10 @@ func (a *App) ApplyTrust(x Installation, r *TrustReview, resume bool) (said.Text
 	}
 	var done []said.Text
 	if _, self := r.approvals[name]; self {
-		done = append(done, said.So("trusted", name))
+		done = append(done, said.T("Trusted "+name))
 	}
 	for _, also := range r.Also {
-		done = append(done, said.So("trusted-its", also))
+		done = append(done, said.T("Trusted its "+also))
 	}
 	if resume {
 		if err := a.SetEnabled(x, true); err != nil {
@@ -84,7 +84,11 @@ func (a *App) ApplyTrust(x Installation, r *TrustReview, resume bool) (said.Text
 		done = append(done, r.TurnOn.Resumed)
 	}
 	for _, p := range x.Dependencies(a).Unmet(a) {
-		done = append(done, said.Of("before-it-runs", p.Text(), p.Fix))
+		if p.Fix.IsZero() {
+			done = append(done, said.T("Before it runs, ", p.Text()))
+		} else {
+			done = append(done, said.T("Before it runs, ", p.Text(), " (fix: ", p.Fix, ")"))
+		}
 	}
-	return said.Of("done", done...), nil
+	return said.T(said.Join(". ", done...), "."), nil
 }

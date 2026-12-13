@@ -57,6 +57,13 @@ type AppView struct {
 	ReopenFix     string             `json:"reopenFix,omitempty"`
 }
 
+type Command struct {
+	Of   string   `json:"of"`
+	Args []string `json:"args,omitempty"`
+	From string   `json:"from,omitempty"`
+	For  string   `json:"for,omitempty"`
+}
+
 type Confirm struct {
 	Title string `json:"title"`
 	Text  string `json:"text"`
@@ -180,10 +187,21 @@ type Message struct {
 	SchedulerAlive *bool      `json:"schedulerAlive,omitempty"`
 }
 
+type Noun struct {
+	Section string `json:"section,omitempty"`
+}
+
 type On struct {
 	Stream string `json:"stream"`
 	Type   string `json:"type,omitempty"`
 	Label  string `json:"label,omitempty"`
+}
+
+type Part struct {
+	Text     string   `json:"text,omitempty"`
+	Noun     *Noun    `json:"noun,omitempty"`
+	Command  *Command `json:"command,omitempty"`
+	Schedule string   `json:"schedule,omitempty"`
 }
 
 type PermissionView struct {
@@ -412,9 +430,7 @@ type RunsPage struct {
 }
 
 type Said struct {
-	Kind string   `json:"kind,omitempty"`
-	Args []string `json:"args,omitempty"`
-	Of   []Said   `json:"of,omitempty"`
+	Parts []Part `json:"parts,omitempty"`
 }
 
 type SignInView struct {

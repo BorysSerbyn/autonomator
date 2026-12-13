@@ -10,7 +10,6 @@ import (
 	"os"
 	"path/filepath"
 	"slices"
-	"strconv"
 	"strings"
 
 	"github.com/BorysSerbyn/autonomator/core/internal/said"
@@ -98,7 +97,13 @@ func (s Store) AddWithin(scope, text string, limit int) (Memory, error) {
 		size += len(m.Text)
 	}
 	if size > limit {
-		return Memory{}, said.Err("memories-too-big", strconv.Itoa(size), scope, strconv.Itoa(limit))
+		compact, of := said.Cmd("memory", "compact"), said.T(scope)
+		if scope != Global {
+			compact = said.CmdFor("memory", scope, "compact")
+		} else {
+			of = said.T("every ", said.NounOf(""))
+		}
+		return Memory{}, said.Errorf("that would make %d characters of memories for %s, past memories.max-chars (%d): compact them (`%s`) or remove some first", size, of, limit, compact)
 	}
 	return s.Add(scope, text)
 }

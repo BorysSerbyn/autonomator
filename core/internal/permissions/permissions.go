@@ -99,6 +99,20 @@ func (s Status) Blocks() bool { return s == Missing }
 
 func (s Status) Shown() bool { return s != Unknown && s != Unsupported }
 
+func (s Status) Text() string {
+	switch s {
+	case Granted:
+		return "Allowed"
+	case Missing:
+		return "Not allowed"
+	case Unknown:
+		return "Can't be checked"
+	case Unsupported:
+		return "Not on this computer"
+	}
+	return "Not checked yet"
+}
+
 type State struct {
 	CheckedAt   time.Time          `json:"checkedAt"`
 	Permissions map[string]Status  `json:"permissions"`

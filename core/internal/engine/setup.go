@@ -59,10 +59,10 @@ func (a *App) Setup() (SetupFacts, error) {
 	}
 	steps := []SetupStepFacts{templatesStep(names, a.templatesOffered()), backend}
 	if err := a.MigrationProblem(); err != nil {
-		steps = append(steps, SetupStepFacts{Step: StepData, Subject: a.Layout.Data(), Title: "Convert the data folder", State: "migration", Why: said.So("text", err.Error())})
+		steps = append(steps, SetupStepFacts{Step: StepData, Subject: a.Layout.Data(), Title: "Convert the data folder", State: "migration", Why: said.T(err.Error())})
 	}
 	for _, left := range a.Layout.LeftAsIs() {
-		steps = append(steps, SetupStepFacts{Step: StepData, Subject: a.Layout.Data(), Title: "Convert what an earlier version left", State: "left", Why: said.So("text", left)})
+		steps = append(steps, SetupStepFacts{Step: StepData, Subject: a.Layout.Data(), Title: "Convert what an earlier version left", State: "left", Why: said.T(left)})
 	}
 	if st, ok, err := a.usageStep(); err != nil {
 		return SetupFacts{}, err
@@ -151,7 +151,7 @@ func (a *App) usageStep() (SetupStepFacts, bool, error) {
 	if err != nil {
 		return SetupStepFacts{}, false, err
 	}
-	st := SetupStepFacts{Step: StepUsage, Title: "Plan usage", Done: installed, Why: said.So("text", plan.TryError)}
+	st := SetupStepFacts{Step: StepUsage, Title: "Plan usage", Done: installed, Why: said.T(plan.TryError)}
 	st.does("install", "usage", "")
 	return st, true, nil
 }
@@ -169,7 +169,7 @@ func (a *App) MCPStep() (SetupStepFacts, bool, error) {
 	if err != nil {
 		return SetupStepFacts{}, false, err
 	}
-	st := SetupStepFacts{Step: StepMCP, Title: c.CLI + " connection", Done: why == "", Auto: true, Why: said.So("text", why), CLI: c.CLI, Lists: c.Lists}
+	st := SetupStepFacts{Step: StepMCP, Title: c.CLI + " connection", Done: why == "", Auto: true, Why: said.T(why), CLI: c.CLI, Lists: c.Lists}
 	st.does("connect", "mcp", "")
 	return st, true, nil
 }
@@ -253,7 +253,7 @@ func (p Permission) setupStep(a *App, users []DependentFacts) (SetupStepFacts, b
 	v := p.view(a, dependents{})
 	who := strings.Join(namesOf(users, false), ", ")
 	st := SetupStepFacts{Step: StepPermission, Subject: p.id, Title: "Allow " + v.Label, Done: !v.Blocks, Who: namesOf(users, false),
-		Label: v.Label, Why: said.So("permission-state", string(v.State)), Blocks: v.Blocks, Openable: v.SettingsURL != "", Fix: v.Fix}
+		Label: v.Label, Why: said.T(v.State.Text()), Blocks: v.Blocks, Openable: v.SettingsURL != "", Fix: v.Fix}
 	if v.Blocks && v.SettingsURL != "" {
 		st.does("allow", "permissions", p.id)
 	}
@@ -318,7 +318,7 @@ func (e ExternalApp) setupStep(a *App, users []DependentFacts) (SetupStepFacts, 
 	case v.Running:
 		st.Done, st.State = true, "running"
 	case len(v.HeldBy) > 0:
-		st.Done, st.State, st.Why = true, "held", said.So("held-by", append([]string{name}, v.HeldBy...)...)
+		st.Done, st.State, st.Why = true, "held", said.T(name+" held closed by "+strings.Join(v.HeldBy, ", "))
 	default:
 		st.State = "closed"
 		st.does("open", "apps", name)

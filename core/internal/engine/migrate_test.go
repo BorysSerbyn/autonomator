@@ -11,7 +11,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/BorysSerbyn/autonomator/core/internal/apps"
+	"github.com/BorysSerbyn/autonomator/core/internal/edge/store"
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/installs"
 	"github.com/BorysSerbyn/autonomator/core/internal/history"
 	"github.com/BorysSerbyn/autonomator/core/internal/notifications"
@@ -71,7 +71,7 @@ func TestAnAppNamingItsProcessGetsARunningScriptAndStaysTrusted(t *testing.T) {
 		}
 		writeExe(t, dir, "start", "true\n")
 		writeExe(t, dir, "stop", "true\n")
-		if err := os.WriteFile(filepath.Join(dir, apps.DescriptionFile), []byte(former), 0o600); err != nil {
+		if err := os.WriteFile(filepath.Join(dir, store.AppFile), []byte(former), 0o600); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -96,7 +96,7 @@ func TestAnAppNamingItsProcessGetsARunningScriptAndStaysTrusted(t *testing.T) {
 	if v := a.AppView("photos"); !v.Trusted {
 		t.Fatalf("no longer trusted: %+v", v)
 	}
-	if raw, _ := os.ReadFile(filepath.Join(a.Layout.Apps(), "albums", apps.DescriptionFile)); string(raw) != former {
+	if raw, _ := os.ReadFile(filepath.Join(a.Layout.Apps(), "albums", store.AppFile)); string(raw) != former {
 		t.Fatalf("an app whose running script is taken was changed:\n%s", raw)
 	}
 }
@@ -291,7 +291,7 @@ func TestNothingIsTrustedWithoutATrustFile(t *testing.T) {
 	if why, err := a.Untrusted(x); why.IsZero() || err != nil {
 		t.Fatalf("trusted without a record: %v", err)
 	}
-	if _, err := a.Run(t.Context(), x, RunOptions{}); err == nil || !strings.Contains(err.Error(), "untrusted-for-real") {
+	if _, err := a.Run(t.Context(), x, RunOptions{}); err == nil || !strings.Contains(err.Error(), "isn't trusted to run for real") {
 		t.Fatalf("ran for real: %v", err)
 	}
 	if exists(a.Layout.Trust()) {
@@ -314,7 +314,7 @@ func TestAnAppWhoseRunningScriptIsTakenStaysAsItWasAndTheRestMoves(t *testing.T)
 	write660(t, a)
 	dir := filepath.Join(a.Layout.Apps(), "albums")
 	former := "description: Albums\nprocess: Albums\nstart: ./start\nstop: ./stop\n"
-	writeFile(t, filepath.Join(dir, apps.DescriptionFile), former)
+	writeFile(t, filepath.Join(dir, store.AppFile), former)
 	writeExe(t, dir, "start", "true\n")
 	writeExe(t, dir, "stop", "true\n")
 	writeExe(t, dir, "running", "echo mine\n")
@@ -326,7 +326,7 @@ func TestAnAppWhoseRunningScriptIsTakenStaysAsItWasAndTheRestMoves(t *testing.T)
 	if all, _, _ := a.Runnables(); len(all) != 4 {
 		t.Fatalf("%d automations after the conversion", len(all))
 	}
-	if raw, _ := os.ReadFile(filepath.Join(dir, apps.DescriptionFile)); string(raw) != former {
+	if raw, _ := os.ReadFile(filepath.Join(dir, store.AppFile)); string(raw) != former {
 		t.Fatalf("the app was changed:\n%s", raw)
 	}
 	if left := a.Layout.LeftAsIs(); len(left) != 1 || !strings.Contains(left[0], "albums") {

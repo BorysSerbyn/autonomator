@@ -69,9 +69,9 @@ func (a *App) CheckRun(x *Hook, dryRun bool) error {
 	case why.IsZero():
 		return nil
 	case dryRun:
-		return &said.Error{Text: said.So("untrusted-dry-run", x.Name()).With(why)}
+		return said.Errorf("%s isn't trusted to run, even as a dry run: %s", x.Name(), why)
 	}
-	return &said.Error{Text: said.So("untrusted-for-real", x.Name()).With(why)}
+	return said.Errorf("%s isn't trusted to run for real: %s (a dry run needs no trust)", x.Name(), why)
 }
 
 const notStartedReason = "not run: the scheduler stopped, or the run was cancelled, before its turn"
@@ -202,7 +202,7 @@ func (r *runRecord) ended(ctx context.Context, started time.Time, res *RunResult
 	switch {
 	case errors.Is(context.Cause(ctx), ErrStopped):
 		err = ErrStopped
-		run.Outcome, run.ReasonSays = runstatus.OutcomeStopped, said.So("stopped-on-request")
+		run.Outcome, run.ReasonSays = runstatus.OutcomeStopped, said.T("stopped on request (", said.Cmd("stop"), ")")
 	case errors.Is(err, context.Canceled), err != nil && ctx.Err() != nil:
 		run.Reason = "interrupted before it finished (the scheduler stopped, or the run was cancelled)"
 	}

@@ -53,7 +53,7 @@ func TestAutoUpdatePass(t *testing.T) {
 		t.Fatal(err)
 	}
 	u.pass(context.Background(), a, now)
-	if len(started) != 0 || !strings.Contains(state().WaitingSays.String(), "busy-running standup") {
+	if len(started) != 0 || !strings.Contains(state().Waiting, "standup is running") {
 		t.Fatalf("while running: started %v, %+v", started, state())
 	}
 	finished := now
@@ -74,7 +74,7 @@ func TestAutoUpdatePass(t *testing.T) {
 	if len(started) != 1 || !strings.Contains(strings.Join(started[0], " "), AutoUpdateEnv+"=1") || state().Tried != "v2.0.0" {
 		t.Fatalf("quiet: started %v, %+v", started, state())
 	}
-	if st := state(); st.WaitingSays.Kind != "waiting-retry" {
+	if st := state(); !strings.Contains(st.Waiting, "didn't finish") {
 		t.Fatalf("after a try: %+v", st)
 	}
 
@@ -85,8 +85,8 @@ func TestAutoUpdatePass(t *testing.T) {
 		t.Fatal(err)
 	}
 	list := f.Notifications
-	if len(started) != 2 || len(list) != 1 || list[0].Action != "show-updates" || list[0].Says.String() != "update-failed v2.0.0 " ||
-		list[0].BodySays.Arg(0) != "automatic" {
+	if len(started) != 2 || len(list) != 1 || list[0].Action != "show-updates" || !strings.Contains(list[0].Title, "v2.0.0") ||
+		!strings.Contains(list[0].Body, "keeps working") {
 		t.Fatalf("couldn't start: started %v, %+v", started, list)
 	}
 }
@@ -100,11 +100,11 @@ func TestRunning(t *testing.T) {
 			{Name: "b", LastRun: &runstatus.Run{StartedAt: now, Outcome: runstatus.OutcomeQueued}},
 		},
 	}
-	if busy := running(s, now); !busy.IsZero() {
+	if busy := running(s, now); busy != "" {
 		t.Fatalf("stuck or queued: %q", busy)
 	}
 	s.Entries = []runstatus.Entry{{Name: "h", LastRun: &runstatus.Run{StartedAt: now, Outcome: runstatus.OutcomeRunning}}}
-	if busy := running(s, now); busy.String() != "busy-running h" {
+	if busy := running(s, now); busy != "h is running" {
 		t.Fatalf("a hook running: %q", busy)
 	}
 }

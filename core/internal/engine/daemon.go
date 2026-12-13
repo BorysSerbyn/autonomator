@@ -334,7 +334,7 @@ func stopWaiting(ctx context.Context, a *App, d *dispatch.Dispatcher) {
 			}
 			logf("%s: stopped while waiting for its turn", e.Name())
 			stopped := stoppedWaiting(due.QueuedAt, "")
-			stopped.ReasonSays = said.So("stopped-on-request-waiting")
+			stopped.ReasonSays = said.T("stopped on request (", said.Cmd("stop"), ") while waiting for its turn")
 			recordRun(a, nil, due.Occurrence, stopped, nil)
 		}
 	}

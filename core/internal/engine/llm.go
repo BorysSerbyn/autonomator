@@ -40,7 +40,7 @@ func (a *App) checkTools(ctx context.Context, l *promptAction) (warning said.Tex
 	r := l.p
 	for _, s := range r.Servers {
 		if _, ok := a.Plugins.Find(s); !ok {
-			return warning, said.Err("uses-unknown-server", r.Name, s)
+			return warning, said.Errorf("%s uses %s, which no installed plugin or server provides (`%s`)", r.Name, s, said.Cmd("plugins", "list"))
 		}
 	}
 	if len(r.Tools) == 0 {
@@ -58,7 +58,7 @@ func (a *App) checkTools(ctx context.Context, l *promptAction) (warning said.Tex
 	case errors.As(err, &wrong):
 		return warning, fmt.Errorf("%s: %w", r.Name, err)
 	case err != nil:
-		return said.So("tools-not-checked", r.Name).With(said.TextOf(err)), nil
+		return said.F("%s's tools weren't checked (%s); `%s` checks them once that's fixed", r.Name, err, said.Cmd(Hooks.Name(), "check", r.Name)), nil
 	}
 	return warning, nil
 }
@@ -120,7 +120,7 @@ func (l *promptAction) configFrom(a *App, vals settings.Values) (LLMConfig, erro
 	}
 	for name := range r.Plugins {
 		if p, ok := a.Plugins.Find(name); !ok || !plugins.TakesHookSettings(p.Plugin) {
-			return c, said.Err("plugin-takes-no-settings", name)
+			return c, said.Errorf("autonomator.plugins.%s: the %s plugin takes no settings from %ss", name, name, said.NounOf(""))
 		}
 	}
 	c.SaveSession = vals.String(key("session")) == "save"
@@ -134,7 +134,7 @@ func (l *promptAction) configFrom(a *App, vals settings.Values) (LLMConfig, erro
 	for _, p := range r.Params {
 		v := vals.Value(key("params." + p.Name))
 		if v == nil {
-			return c, said.Err("parameter-needs-value", p.Name, key("params."+p.Name))
+			return c, said.Errorf("parameter %q needs a value: %s", p.Name, said.Cmd("settings", "set", key("params."+p.Name), "<value>"))
 		}
 		c.Params[p.Name] = v
 	}
@@ -210,8 +210,8 @@ func (l *promptAction) problems(a *App) []problem.Problem {
 	if folder := c.Folder; folder != "" {
 		if info, err := os.Stat(folder); err != nil || !info.IsDir() {
 			out = append(out, problem.Problem{
-				What: said.So("folder-missing", folder),
-				Fix:  said.So("fix-create-folder", l.key("folder")),
+				What: said.T("its folder " + folder + " doesn't exist"),
+				Fix:  said.T("create it, or `", said.Cmd("settings", "set", l.key("folder"), "<folder>"), "`"),
 			})
 		}
 	}
@@ -219,8 +219,8 @@ func (l *promptAction) problems(a *App) []problem.Problem {
 		if len(c.BuiltinTools) > 0 {
 			if err := b.CheckBuiltins(c.BuiltinTools); err != nil {
 				out = append(out, problem.Problem{
-					What: said.So("on-backend", b.Name(), err.Error()),
-					Fix:  said.So("fix-builtin-tools", l.key("builtinTools")),
+					What: said.T("on the " + b.Name() + " backend, " + err.Error()),
+					Fix:  said.T("`", said.Cmd("settings", "set", l.key("builtinTools"), "<tools>"), "`, or another llm.backend"),
 				})
 			}
 		}
@@ -257,16 +257,16 @@ func (rd *Readiness) CheckTools(ctx context.Context, a *App, r prompts.Prompt) {
 	rd.Tools = tools
 	for _, t := range tools {
 		if t.Reads() && slices.Contains(r.Outcome.Writes, t.Name) {
-			rd.Problems = append(rd.Problems, problem.Problem{What: said.So("not-a-write-tool", prompts.Namespace, t.Name, t.Server)})
+			rd.Problems = append(rd.Problems, problem.Problem{What: said.T(prompts.Namespace + ".outcome.writes: " + t.Name + " isn't a write tool (" + t.Server + " marks it read-only)")})
 		}
 	}
 	var nr *mcp.NeedsReauthError
 	switch {
 	case err == nil:
 	case !errors.As(err, &nr):
-		rd.Problems = append(rd.Problems, problem.Problem{What: said.So("text", err.Error())})
+		rd.Problems = append(rd.Problems, problem.Problem{What: said.T(err.Error())})
 	case SignIn{nr.Server}.Unmet(a, false) == nil:
-		rd.Problems = append(rd.Problems, problem.Problem{What: said.So("text", err.Error()), Fix: said.So("cmd-auth-login", nr.Server)})
+		rd.Problems = append(rd.Problems, problem.Problem{What: said.T(err.Error()), Fix: said.T(said.Cmd("auth", "login", nr.Server))})
 	}
 }
 

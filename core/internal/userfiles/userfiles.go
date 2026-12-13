@@ -16,6 +16,8 @@ type Readers struct {
 	Apps    func(dir string) (*programs.Set[apps.ExternalApp], error)
 	App     func(name, text string) (apps.ExternalApp, error)
 	Plugin  func(dir string) (plugins.Manifest, error)
+
+	HookFiles, StreamFiles, AppFiles []string
 }
 
 type Writer struct {

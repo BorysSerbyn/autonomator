@@ -1,48 +1,58 @@
 package views
 
 import (
-	"fmt"
+	"cmp"
 	"strings"
-	"time"
 
+	"github.com/BorysSerbyn/autonomator/core/internal/edge"
+	"github.com/BorysSerbyn/autonomator/core/internal/edge/schedule"
+	"github.com/BorysSerbyn/autonomator/core/internal/edge/store"
+	"github.com/BorysSerbyn/autonomator/core/internal/product"
 	"github.com/BorysSerbyn/autonomator/core/internal/said"
-	"github.com/BorysSerbyn/autonomator/core/internal/words"
 )
 
-type saying func(t said.Text) string
+var storeNouns = map[string]string{edge.Tree: edge.Noun, edge.ClockNouns: edge.ClockNoun, edge.EventNouns: edge.EventNoun, "streams": "stream", "apps": "app"}
 
-var sayings = map[string]saying{}
+func Noun(section string) string {
+	if n, ok := storeNouns[section]; ok {
+		return n
+	}
+	return cmp.Or(section, edge.Noun)
+}
 
-func says(kind string, f saying) { sayings[kind] = f }
+var fromFiles = map[string]string{"program": store.ProgramFile, "stream": store.StreamFile, "app": store.AppFile}
 
-func fixed(kind, text string) { says(kind, func(said.Text) string { return text }) }
+func cmd(args ...string) string { return product.Command + " " + strings.Join(args, " ") }
 
-func format(kind, layout string) {
-	says(kind, func(t said.Text) string {
-		args := make([]any, 0, len(t.Args)+len(t.Of))
-		for _, a := range t.Args {
-			args = append(args, a)
-		}
-		for _, o := range t.Of {
-			args = append(args, Say(o))
-		}
-		return fmt.Sprintf(layout, args...)
-	})
+func command(c said.Command) string {
+	args := append([]string{Tree(c.Of)}, c.Args...)
+	if c.For != "" {
+		args = append(args, "--"+edge.ClockNoun, c.For)
+	}
+	if f, ok := fromFiles[c.From]; ok {
+		args = append(args, "--from", "<folder>/"+f)
+	}
+	return cmd(args...)
 }
 
 func Say(t said.Text) string {
-	if f, ok := sayings[t.Kind]; ok {
-		return f(t)
+	var b strings.Builder
+	for _, p := range t.Parts {
+		switch {
+		case p.Noun != nil:
+			b.WriteString(Noun(p.Noun.Section))
+		case p.Command != nil:
+			b.WriteString(command(*p.Command))
+		case p.Schedule != "":
+			b.WriteString(schedule.Text(p.Schedule))
+		default:
+			b.WriteString(p.Text)
+		}
 	}
-	return t.String()
+	return b.String()
 }
 
-func Fix(t said.Text) string {
-	if t.IsZero() {
-		return ""
-	}
-	return Say(t)
-}
+func Fix(t said.Text) string { return Say(t) }
 
 func SayAll(ts []said.Text) []string {
 	out := make([]string, len(ts))
@@ -67,57 +77,9 @@ func Worded(err error) error {
 	if _, ok := err.(worded); ok {
 		return err
 	}
-	text, changed := err.Error(), false
-	for _, e := range chain(err) {
-		if s, ok := e.(*said.Error); ok {
-			if neutral := s.Error(); strings.Contains(text, neutral) {
-				text, changed = strings.Replace(text, neutral, Say(s.Text), 1), true
-			}
-		}
+	t := said.TextOf(err)
+	if text := Say(t); text != err.Error() {
+		return worded{err: err, text: text}
 	}
-	if !changed {
-		return err
-	}
-	return worded{err: err, text: text}
-}
-
-func chain(err error) []error {
-	var out []error
-	var walk func(error)
-	walk = func(e error) {
-		if e == nil {
-			return
-		}
-		out = append(out, e)
-		switch u := e.(type) {
-		case interface{ Unwrap() []error }:
-			for _, x := range u.Unwrap() {
-				walk(x)
-			}
-		case interface{ Unwrap() error }:
-			walk(u.Unwrap())
-		}
-	}
-	walk(err)
-	return out
-}
-
-func timeArg(t said.Text, i int) time.Time {
-	at, _ := time.Parse(time.RFC3339, t.Arg(i))
-	return at
-}
-
-func capitalized(s string) string { return words.Capitalize(s) }
-
-func lowerFirst(s string) string {
-	if s == "" {
-		return s
-	}
-	return strings.ToLower(s[:1]) + s[1:]
-}
-
-func init() {
-	says("text", func(t said.Text) string { return t.Arg(0) })
-	says("capitalized", func(t said.Text) string { return capitalized(Say(t.Inner(0))) })
-	says("named", func(t said.Text) string { return Say(t.Inner(1)) + ": " + Say(t.Inner(0)) })
+	return err
 }

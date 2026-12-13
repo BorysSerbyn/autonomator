@@ -66,7 +66,7 @@ func (a *App) LogsPath(name, out string, now time.Time) (string, error) {
 func (a *App) BugReport(name string, o LogOptions, title, description string, includeLogs bool, now time.Time) (*ReportOutput, error) {
 	repo := product.BugReports
 	if repo == "" {
-		return nil, said.Err("no-bug-reports", name)
+		return nil, said.Errorf("%s takes no bug reports (its build names nowhere to send them): export the logs with `%s` and send them to whoever maintains it", product.Name, said.Cmd(Hooks.Name(), "logs", name))
 	}
 	c, err := a.collect(name, o, now)
 	if err != nil {

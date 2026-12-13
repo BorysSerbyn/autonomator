@@ -11,19 +11,16 @@ import (
 
 	"github.com/BorysSerbyn/autonomator/core/internal/atomicfile"
 	"github.com/BorysSerbyn/autonomator/core/internal/filelock"
-	"github.com/BorysSerbyn/autonomator/core/internal/said"
 )
 
 type Progress struct {
 	Tag        string     `json:"tag,omitempty"`
 	Step       string     `json:"step,omitempty"`
-	StepSays   said.Text  `json:"stepSays,omitzero"`
 	Detail     string     `json:"detail,omitempty"`
 	StartedAt  time.Time  `json:"startedAt"`
 	UpdatedAt  time.Time  `json:"updatedAt"`
 	FinishedAt *time.Time `json:"finishedAt,omitempty"`
 	Error      string     `json:"error,omitempty"`
-	ErrorSays  said.Text  `json:"errorSays,omitzero"`
 }
 
 func ReadProgress(path string) (p Progress, ok bool, err error) {
@@ -70,12 +67,12 @@ func Latest(progressPath, lockPath, logPath string, now time.Time) (state string
 	case !ok:
 		return StateNone, p, nil
 	case held || (p.FinishedAt == nil && now.Sub(p.UpdatedAt) < startGrace):
-		p.FinishedAt, p.Error, p.ErrorSays = nil, "", said.Text{}
+		p.FinishedAt, p.Error = nil, ""
 		return StateInstalling, p, nil
 	case p.FinishedAt == nil:
-		p.Error, p.ErrorSays = "", said.So("update-stopped", logPath)
+		p.Error = "it stopped before it finished (log: " + logPath + ")"
 		return StateFailed, p, nil
-	case p.Error != "" || !p.ErrorSays.IsZero():
+	case p.Error != "":
 		return StateFailed, p, nil
 	}
 	return StateDone, p, nil
@@ -94,10 +91,10 @@ type Reporter struct {
 	now     func() time.Time
 }
 
-func NewReporter(path string, step said.Text) *Reporter {
+func NewReporter(path, step string) *Reporter {
 	r := &Reporter{path: path, now: time.Now}
 	now := r.now()
-	r.p = Progress{StepSays: step, StartedAt: now, UpdatedAt: now}
+	r.p = Progress{Step: step, StartedAt: now, UpdatedAt: now}
 	r.save()
 	return r
 }
@@ -109,22 +106,22 @@ func (r *Reporter) Tag(tag string) {
 	r.save()
 }
 
-func (r *Reporter) Step(step said.Text) {
+func (r *Reporter) Step(step string) {
 	r.mu.Lock()
 	defer r.mu.Unlock()
-	r.p.StepSays, r.p.Detail, r.partial = step, "", nil
+	r.p.Step, r.p.Detail, r.partial = step, "", nil
 	r.save()
 }
 
-func (r *Reporter) Finish(step said.Text, err error) {
+func (r *Reporter) Finish(step string, err error) {
 	r.mu.Lock()
 	defer r.mu.Unlock()
 	now := r.now()
 	r.p.FinishedAt = &now
 	if err != nil {
-		r.p.ErrorSays = said.TextOf(err)
+		r.p.Error = err.Error()
 	} else {
-		r.p.StepSays, r.p.Detail = step, ""
+		r.p.Step, r.p.Detail = step, ""
 	}
 	r.save()
 }

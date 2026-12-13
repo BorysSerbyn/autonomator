@@ -119,7 +119,7 @@ func (b *Codex) Result(r llm.CLIRun, stdout, stderr []byte, runErr error) (*llm.
 		if r.OutputSchema != nil {
 			v, err := p.Structured(r.OutputSchema, ev.Final)
 			if err != nil {
-				return out, fmt.Errorf("%w: %w", said.Err("codex-not-schema-json"), err)
+				return out, fmt.Errorf("%w: %w", errors.New("codex: the result isn't the JSON the prompt's output schema asks for"), err)
 			}
 			out.Structured = v
 		}
@@ -202,7 +202,7 @@ func (b *backend) Ready() (said.Text, string) {
 		return problem, nil
 	})
 	if problem != "" {
-		return said.So("codex-not-signed-in", problem, protocol.LoginCommand()), ""
+		return said.T("Codex isn't signed in (" + problem + "): run `" + protocol.LoginCommand() + "` in a terminal"), ""
 	}
 	return said.Text{}, ""
 }

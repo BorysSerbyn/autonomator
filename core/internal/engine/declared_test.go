@@ -13,7 +13,6 @@ import (
 	"github.com/BorysSerbyn/autonomator/core/internal/edge/store"
 	"github.com/BorysSerbyn/autonomator/core/internal/hooks"
 	"github.com/BorysSerbyn/autonomator/core/internal/occurrence"
-	"github.com/BorysSerbyn/autonomator/core/internal/streams"
 )
 
 const navKeys = "executable: ./watch\nmode: live\nevents:\n  key.home: Home key pressed\n  key.end: End key pressed\n"
@@ -45,7 +44,7 @@ func TestARoutinePicksFromItsStreamsEvents(t *testing.T) {
 
 	src := t.TempDir()
 	writeExe(t, src, "watch", "sleep 60\n")
-	desc := filepath.Join(src, streams.DescriptionFile)
+	desc := filepath.Join(src, store.StreamFile)
 	if err := os.WriteFile(desc, []byte("executable: ./watch\nmode: live\nevents:\n  key.home: Home pressed\n"), 0o600); err != nil {
 		t.Fatal(err)
 	}
@@ -53,7 +52,7 @@ func TestARoutinePicksFromItsStreamsEvents(t *testing.T) {
 		t.Fatal(err)
 	}
 	rd := a.Assess(x)
-	if len(rd.Problems) == 0 || !strings.Contains(rd.Problems[0].Text().String(), "listens-for-undeclared key.end nav-keys") {
+	if len(rd.Problems) == 0 || !strings.Contains(rd.Problems[0].Text().String(), "it listens for key.end, which its stream nav-keys") {
 		t.Fatalf("problems %+v", rd.Problems)
 	}
 	review := a.StreamView("nav-keys")

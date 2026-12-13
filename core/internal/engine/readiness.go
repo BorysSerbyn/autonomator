@@ -75,7 +75,7 @@ func (a *App) Assess(x *Hook) Readiness {
 	stopping, failing := x.problems(a, rd.action)
 	for _, p := range unmetIn(a, rd.all) {
 		if slices.ContainsFunc(rd.untrusted, func(u problem.Problem) bool { return u.About == p.About }) {
-			p.Fix = said.So("trusts-too", p.About.Name()).With(rd.trustCommand)
+			p.Fix = said.T(rd.trustCommand, " (it trusts "+p.About.Name()+" too)")
 		}
 		stopping = append(stopping, p)
 	}

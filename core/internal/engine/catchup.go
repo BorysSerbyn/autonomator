@@ -169,7 +169,7 @@ func (a *App) CheckCatchUp(x *Hook) error {
 		return errSupersedes(x.Name())
 	}
 	if a.CatchingUp(x.Name()) {
-		return said.Err("catching-up-already", x.Name())
+		return said.Errorf("%s is catching up already (`%s` ends it)", x.Name(), said.Cmd("stop", x.Name()))
 	}
 	if err := a.CheckRun(x, false); err != nil {
 		return err

@@ -26,7 +26,7 @@ func TestTrust(t *testing.T) {
 	if err := run("old", false); err != nil {
 		t.Fatalf("a routine from before trust existed was stopped: %v", err)
 	}
-	if err := run("fresh", false); err == nil || !strings.Contains(err.Error(), "not-trusted-yet") {
+	if err := run("fresh", false); err == nil || !strings.Contains(err.Error(), "not trusted yet") {
 		t.Fatalf("an untrusted routine ran for real: %v", err)
 	}
 	cliFails(t, cfg, "trusting is your decision", "routines", "trust", "fresh")
@@ -46,7 +46,7 @@ func TestTrust(t *testing.T) {
 	_, _ = cli(t, cfg, "routines", "trust", "fresh", "--yes")
 	_, _ = cli(t, cfg, "routines", "delete", "fresh")
 	_, _ = cli(t, cfg, "routines", "create", "fresh", "--source", src("list_notes"))
-	if err := run("fresh", false); err == nil || !strings.Contains(err.Error(), "not-trusted-yet") {
+	if err := run("fresh", false); err == nil || !strings.Contains(err.Error(), "not trusted yet") {
 		t.Fatalf("a re-created routine inherited trust: %v", err)
 	}
 }

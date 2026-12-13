@@ -10,11 +10,12 @@ import (
 
 	"go.yaml.in/yaml/v3"
 
-	"github.com/BorysSerbyn/autonomator/core/internal/apps"
 	"github.com/BorysSerbyn/autonomator/core/internal/programs"
 	"github.com/BorysSerbyn/autonomator/core/internal/secrets"
 	"github.com/BorysSerbyn/autonomator/core/internal/trust"
 )
+
+const formerAppFile = "app.yaml"
 
 var processLine = regexp.MustCompile(`(?m)^process:.*$`)
 
@@ -29,7 +30,7 @@ func runningScripts(a *App, _ secrets.Store) error {
 }
 
 func runningScript(a *App, dir string) error {
-	desc := filepath.Join(dir, apps.DescriptionFile)
+	desc := filepath.Join(dir, formerAppFile)
 	raw, err := os.ReadFile(desc)
 	if err != nil {
 		return nil

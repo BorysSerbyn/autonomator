@@ -50,8 +50,6 @@ func (x *appInstallation) approval(*App) (trust.Approval, error) {
 		Description: programs.ChecksumText(x.d.Source)}}, nil
 }
 
-var appDescFiles = []string{apps.DescriptionFile}
-
 type appStore struct{ place }
 
 func (s *appStore) load(l Layout) ([]Installation, []Broken, error) {
@@ -109,13 +107,13 @@ var appWait, appPoll = 20 * time.Second, 250 * time.Millisecond
 func (a *App) installedApp(name string, what said.Text) (apps.ExternalApp, error) {
 	d, err := a.FindExternalApp(name)
 	if err != nil && !Apps.Exists(a, name) {
-		return d, (&problem.Problem{What: said.Of("which-isnt-installed", what), Fix: appInstallFix(name)}).Err()
+		return d, (&problem.Problem{What: said.T(what, ", which isn't installed"), Fix: appInstallFix(name)}).Err()
 	}
 	return d, err
 }
 
 func (a *App) openApp(ctx context.Context, name string) error {
-	d, err := a.installedApp(name, said.So("it-needs-the-app", name))
+	d, err := a.installedApp(name, said.T("it needs the app "+name))
 	if err != nil {
 		return err
 	}
@@ -136,7 +134,7 @@ func (a *App) openApp(ctx context.Context, name string) error {
 
 func (a *App) appScriptsTrusted(d apps.ExternalApp) error {
 	if _, p := a.notTrusted(ExternalAppInstallation(d)); p != nil {
-		return (&problem.Problem{What: said.So("subject", d.Name).With(p.What), Fix: p.Fix}).Err()
+		return (&problem.Problem{What: said.T(d.Name+" ", p.What), Fix: p.Fix}).Err()
 	}
 	return nil
 }
@@ -209,9 +207,9 @@ func (a *App) ExternalAppRunning(name string) bool {
 
 func appInstallFix(name string) said.Text {
 	if t := shippedApp(name); t != nil {
-		return said.So("cmd-templates-install", t.ID)
+		return said.T(said.Cmd("templates", "install", t.ID))
 	}
-	return said.So("cmd-apps-add", name)
+	return said.T(said.CmdFrom("apps", "app", "add", name))
 }
 
 func shippedApp(name string) *templates.Template {
@@ -243,7 +241,7 @@ func (e ExternalApp) view(a *App, users dependents) AppFacts {
 	}
 	v.Trusted = p == nil
 	if p != nil && !e.installedWhenNeeded(a) {
-		v.Problem, v.Fix = said.So("subject", "it").With(p.What), p.Fix
+		v.Problem, v.Fix = said.T("it ", p.What), p.Fix
 	}
 	if p := a.reopenFailure(e.name); p != nil {
 		v.ReopenFailed, v.ReopenFix = p.Text(), p.Fix
@@ -284,11 +282,11 @@ func (e ExternalApp) Unmet(a *App, off bool) *problem.Problem {
 	case p == nil:
 		return nil
 	case off:
-		return &problem.Problem{What: said.So("holds-the-app-closed-which", e.name).With(p.What), Fix: p.Fix}
+		return &problem.Problem{What: said.T("holds the app "+e.name+" closed, which ", p.What), Fix: p.Fix}
 	case e.installedWhenNeeded(a):
 		return nil
 	}
-	return &problem.Problem{What: said.So("needs-the-app-which", e.name).With(p.What), Fix: p.Fix}
+	return &problem.Problem{What: said.T("needs the app "+e.name+", which ", p.What), Fix: p.Fix}
 }
 
 func (e ExternalApp) Resolve(ctx context.Context, a *App, off bool, c claim) (func(), *os.File, error) {

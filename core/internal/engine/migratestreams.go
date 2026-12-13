@@ -10,7 +10,6 @@ import (
 	"strings"
 
 	"github.com/BorysSerbyn/autonomator/core/internal/secrets"
-	"github.com/BorysSerbyn/autonomator/core/internal/streams"
 	"go.yaml.in/yaml/v3"
 )
 
@@ -67,7 +66,7 @@ func renameStreamFiles(a *App, _ secrets.Store) error {
 	return a.keepingUnedited(func() error {
 		var errs []error
 		for _, dir := range folders(a.Layout.Streams()) {
-			if former, now := filepath.Join(dir, formerStream+".yaml"), filepath.Join(dir, streams.DescriptionFile); exists(former) && !exists(now) {
+			if former, now := filepath.Join(dir, formerStream+".yaml"), filepath.Join(dir, formerStreamFile); exists(former) && !exists(now) {
 				errs = append(errs, leftAsIs(os.Rename(former, now)))
 			}
 		}
@@ -148,7 +147,7 @@ var formerLiveMode = regexp.MustCompile(`(?m)^mode:(\s*)(["']?)stream(["']?)(\s*
 func liveStreams(a *App, _ secrets.Store) error {
 	var errs []error
 	for _, dir := range folders(a.Layout.Streams()) {
-		path := filepath.Join(dir, streams.DescriptionFile)
+		path := filepath.Join(dir, formerStreamFile)
 		raw, err := os.ReadFile(path)
 		if err != nil || !formerLiveMode.Match(raw) {
 			continue

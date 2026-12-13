@@ -79,6 +79,30 @@
       ],
       "description": "Result of a run."
     },
+    "Command": {
+      "properties": {
+        "of": {
+          "type": "string"
+        },
+        "args": {
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        },
+        "from": {
+          "type": "string"
+        },
+        "for": {
+          "type": "string"
+        }
+      },
+      "additionalProperties": false,
+      "type": "object",
+      "required": [
+        "of"
+      ]
+    },
     "Event": {
       "properties": {
         "id": {
@@ -111,6 +135,33 @@
         "at"
       ],
       "description": "Event is one thing that happened, as a stream prints it on a line of its own, and as the action of a routine on events gets it."
+    },
+    "Noun": {
+      "properties": {
+        "section": {
+          "type": "string"
+        }
+      },
+      "additionalProperties": false,
+      "type": "object"
+    },
+    "Part": {
+      "properties": {
+        "text": {
+          "type": "string"
+        },
+        "noun": {
+          "$ref": "#/$defs/Noun"
+        },
+        "command": {
+          "$ref": "#/$defs/Command"
+        },
+        "schedule": {
+          "type": "string"
+        }
+      },
+      "additionalProperties": false,
+      "type": "object"
     },
     "ProgramExecution": {
       "properties": {
@@ -162,18 +213,9 @@
     },
     "Said": {
       "properties": {
-        "kind": {
-          "type": "string"
-        },
-        "args": {
+        "parts": {
           "items": {
-            "type": "string"
-          },
-          "type": "array"
-        },
-        "of": {
-          "items": {
-            "$ref": "#/$defs/Said"
+            "$ref": "#/$defs/Part"
           },
           "type": "array"
         }

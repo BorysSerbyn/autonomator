@@ -195,7 +195,7 @@ func TestOpenAIProtocol(t *testing.T) {
 	}
 
 	none := &Genkit{URL: srv.URL + "/v1"}
-	for model, want := range map[string]string{"anthropic/claude-sonnet-5-5": "settings set llm.api.model <model>", "": "names-no-model"} {
+	for model, want := range map[string]string{"anthropic/claude-sonnet-5-5": "settings set llm.api.model <model>", "": "names no model"} {
 		if err := runModel(none, model); err == nil || !strings.Contains(err.Error(), want) {
 			t.Errorf("%q with no llm.api.model: %v", model, err)
 		}

@@ -126,7 +126,7 @@ func TestTemplateFoldersAreChecked(t *testing.T) {
 		}, "outside the templates folder"},
 		"two description files": {func(dir string) {
 			writeTemplateFile(t, filepath.Join(dir, "personal", "cleaner", "stream.yaml"), "executable: ./clean\nmode: poll\n")
-		}, "two-description-files"},
+		}, "it has both"},
 	} {
 		dir := templateFolders(t)
 		tc.edit(dir)

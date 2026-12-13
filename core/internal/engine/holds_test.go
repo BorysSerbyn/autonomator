@@ -32,7 +32,7 @@ func photosApp(t *testing.T, a *App) photos {
 	src := t.TempDir()
 	writeExe(t, src, "start", "echo >> '"+p.starts+"'; [ ! -e '"+p.broken+"' ] || { echo 'no disk' >&2; exit 1; }; touch '"+p.marker+"'\n")
 	writeExe(t, src, "stop", "echo >> '"+p.stops+"'; rm -f '"+p.marker+"'\n")
-	desc := filepath.Join(src, apps.DescriptionFile)
+	desc := filepath.Join(src, store.AppFile)
 	writeExe(t, src, "running", "[ -e '"+p.marker+"' ]\n")
 	if err := os.WriteFile(desc, []byte("running: ./running\nstart: ./start\nstop: ./stop\n"), 0o600); err != nil {
 		t.Fatal(err)
@@ -281,7 +281,7 @@ func TestWhatAHoldIsTrustedWith(t *testing.T) {
 	b := permApp(t, "", lens, shutter)
 	both := writePrompt(t, b, "both", "autonomator.servers: [lens, shutter]\n")
 	if !slices.ContainsFunc(b.Assess(both).Problems, func(p problem.Problem) bool {
-		return strings.HasPrefix(p.Text().String(), "app-conflict (spoken (needs photos) (its plugin lens)) (spoken (holds-it-closed) (its plugin shutter))")
+		return strings.HasPrefix(p.Text().String(), "its plugin lens needs photos and its plugin shutter holds it closed: an app can't be both running and closed")
 	}) {
 		t.Fatalf("a routine whose plugins need and hold one app: %+v", b.Assess(both).Problems)
 	}
@@ -302,7 +302,7 @@ func TestWhatAHoldIsTrustedWith(t *testing.T) {
 			h = append(h, *row.App)
 		}
 	}
-	if len(h) != 2 || h[0].Name != "photos" || !h[0].Running || h[1].Problem.String() != "subject it (isnt-installed)" || !strings.Contains(h[1].Fix.String(), "cmd-apps-add albums") {
+	if len(h) != 2 || h[0].Name != "photos" || !h[0].Running || h[1].Problem.String() != "it isn't installed" || !strings.Contains(h[1].Fix.String(), "{apps add albums}") {
 		t.Fatalf("the first review doesn't show what it holds: %+v", h)
 	}
 }
@@ -329,13 +329,13 @@ func TestAFailedReopenStaysAProblemUntilTheAppRuns(t *testing.T) {
 		}
 		n := 0
 		for _, x := range f.Notifications {
-			if x.Says.String() == "couldnt-be-reopened photos" && strings.Contains(x.BodySays.String(), "no disk") {
+			if x.Title == "photos couldn't be reopened" && strings.Contains(x.BodySays.String(), "no disk") {
 				n++
 			}
 		}
 		return n
 	}
-	if v := view(); !strings.Contains(v.ReopenFailed.String(), "was-running-before-holds") || v.ReopenFix.String() != "cmd-apps-open photos" || told() != 1 {
+	if v := view(); !strings.Contains(v.ReopenFailed.String(), "was running before its holds") || v.ReopenFix.String() != "{apps open photos}" || told() != 1 {
 		t.Fatalf("the failed reopen isn't shown, or told once: %+v, %d notifications", v, told())
 	}
 

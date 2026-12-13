@@ -126,7 +126,7 @@ func (b *CLI) Run(ctx context.Context, j Job) (*Output, error) {
 	}
 	if j.Folder != "" {
 		if info, err := os.Stat(j.Folder); err != nil || !info.IsDir() {
-			return nil, said.Err("run-folder-missing", j.Folder, j.Name, j.Section)
+			return nil, fmt.Errorf("folder %s doesn't exist (%s)", j.Folder, j.Section+"."+j.Name+".folder")
 		}
 		cmd.Dir = j.Folder
 	} else {
@@ -379,11 +379,15 @@ func CLIProblem(name string, err, notFound error, install ...string) said.Text {
 	var old *TooOldError
 	switch {
 	case errors.As(err, &old):
-		return said.So("text", err.Error())
+		return said.T(err.Error())
 	case errors.Is(err, notFound):
-		return said.So("cli-not-installed", append([]string{name}, install...)...)
+		text := fmt.Sprintf("%s isn't installed (no %s command found): install it from %s and sign in to it", name, install[0], install[1])
+		if len(install) > 2 {
+			text += " with `" + install[2] + "`"
+		}
+		return said.T(text)
 	}
-	return said.So("cli-unusable", name).With(said.TextOf(err))
+	return said.F("%s can't be used: %s", name, err)
 }
 
 type Cache struct {

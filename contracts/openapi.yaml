@@ -354,6 +354,22 @@ components:
         - notification
         - action
       type: object
+    Command:
+      additionalProperties: false
+      properties:
+        args:
+          items:
+            type: string
+          type: array
+        for:
+          type: string
+        from:
+          type: string
+        of:
+          type: string
+      required:
+        - of
+      type: object
     CompactOutput:
       additionalProperties: false
       description: CompactOutput is `memory compact --json`.
@@ -1543,6 +1559,12 @@ components:
         - schemaVersion
         - notifications
       type: object
+    Noun:
+      additionalProperties: false
+      properties:
+        section:
+          type: string
+      type: object
     "On":
       additionalProperties: false
       description: 'On is what a hook listens for: a stream''s events, of one type or (no type) every type.'
@@ -1621,6 +1643,18 @@ components:
         - name
         - type
         - required
+      type: object
+    Part:
+      additionalProperties: false
+      properties:
+        command:
+          $ref: '#/components/schemas/Command'
+        noun:
+          $ref: '#/components/schemas/Noun'
+        schedule:
+          type: string
+        text:
+          type: string
       type: object
     PathsOutput:
       additionalProperties: false
@@ -3192,15 +3226,9 @@ components:
       additionalProperties: false
       description: 'Said is a sentence as a value: its kind, what it''s about (Args) and the sentences it holds (Of); the edge words it.'
       properties:
-        args:
+        parts:
           items:
-            type: string
-          type: array
-        kind:
-          type: string
-        of:
-          items:
-            $ref: '#/components/schemas/Said'
+            $ref: '#/components/schemas/Part'
           type: array
       type: object
     ScheduleInfo:
@@ -4185,8 +4213,6 @@ components:
         error:
           description: Error is why it failed.
           type: string
-        errorSays:
-          $ref: '#/components/schemas/Said'
         finishedAt:
           format: date-time
           type: string
@@ -4207,11 +4233,6 @@ components:
         step:
           description: Step is what it's doing (or last did), in words.
           type: string
-        stepSays:
-          $ref: '#/components/schemas/Said'
-          description: |-
-            StepSays and ErrorSays are Step and Error as values, as the core gives
-            them; frontends read Step, Error and Text.
         tag:
           description: Tag is the release being installed, once known.
           type: string

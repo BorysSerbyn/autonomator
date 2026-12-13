@@ -13,7 +13,6 @@ import (
 
 	"github.com/spf13/cobra"
 
-	"github.com/BorysSerbyn/autonomator/core/internal/apps"
 	"github.com/BorysSerbyn/autonomator/core/internal/engine"
 	"github.com/BorysSerbyn/autonomator/core/internal/product"
 )
@@ -60,7 +59,7 @@ func newAppsListCmd() *cobra.Command {
 			out := cmd.OutOrStdout()
 			if len(rows) == 0 {
 				fmt.Fprintf(out, "No apps. Add one with `%s apps add <name> --from <folder>/%s` (`%s guide apps`).\n",
-					product.Command, apps.DescriptionFile, product.Command)
+					product.Command, store.AppFile, product.Command)
 				return nil
 			}
 			tw := tabwriter.NewWriter(out, 0, 0, 2, ' ', 0)
@@ -131,7 +130,7 @@ func newAppsAddCmd(update bool) *cobra.Command {
 		RunE: withAppForEdit(func(cmd *cobra.Command, a *engine.App, args []string) error {
 			name := args[0]
 			if from == "" || from == "-" {
-				return errors.New("an app is added from its description file's path (--from <path>/" + apps.DescriptionFile + "), in a terminal")
+				return errors.New("an app is added from its description file's path (--from <path>/" + store.AppFile + "), in a terminal")
 			}
 			path, err := a.AddExternalApp(store.Writers(), name, from, update)
 			if err != nil {

@@ -59,7 +59,7 @@ func (e *Entry) Summary() Summary {
 
 func Reserve(dir, hook string, started time.Time) (string, error) {
 	if !plainName(hook) {
-		return "", said.Err("no-automation-named", hook)
+		return "", said.Errorf("no %s is named %q", said.NounOf(""), hook)
 	}
 	if err := os.MkdirAll(filepath.Join(dir, hook), 0o700); err != nil {
 		return "", err
@@ -101,7 +101,7 @@ func List(dir string, f Filter) ([]Summary, error) {
 	pattern := filepath.Join(dir, "*", "*.json")
 	if f.Hook != "" {
 		if !plainName(f.Hook) {
-			return nil, said.Err("no-automation-named", f.Hook)
+			return nil, said.Errorf("no %s is named %q", said.NounOf(""), f.Hook)
 		}
 		pattern = filepath.Join(dir, f.Hook, "*.json")
 	}
@@ -177,7 +177,7 @@ var ErrNotFound = errors.New("no such run")
 func Get(dir, id string) (*Entry, error) {
 	hook, started, ok := strings.Cut(id, "/")
 	if !ok || !plainName(hook) || !plainName(started) {
-		return nil, said.Err("bad-run-id", id)
+		return nil, said.Errorf("run id %q: want <%s>/<started>, e.g. standup/2026-11-19T092022", id, said.NounOf(""))
 	}
 	e, err := read(filepath.Join(dir, hook, started+".json"))
 	if errors.Is(err, fs.ErrNotExist) || errors.Is(err, errReserved) {
@@ -284,7 +284,7 @@ func readBrief(path string, b []byte) (Brief, error) {
 
 func Scan(dir, hook string, since time.Time, visit func(Brief)) error {
 	if !plainName(hook) {
-		return said.Err("no-automation-named", hook)
+		return said.Errorf("no %s is named %q", said.NounOf(""), hook)
 	}
 	paths, err := filepath.Glob(filepath.Join(dir, hook, "*.json"))
 	if err != nil {

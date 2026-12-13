@@ -53,8 +53,6 @@ func (x *stream) approval(*App) (trust.Approval, error) {
 	return trust.Approval{Stream: tp}, nil
 }
 
-var streamDescFiles = []string{streams.DescriptionFile}
-
 type streamStore struct{ place }
 
 func (s *streamStore) load(l Layout) ([]Installation, []Broken, error) {
@@ -104,7 +102,7 @@ func (theClock) paused(*App) string                                  { return ""
 type Stream struct{ name string }
 
 func (s Stream) Name() string     { return s.name }
-func (s Stream) Named() said.Text { return said.So("its", "stream", s.name) }
+func (s Stream) Named() said.Text { return said.T("its stream " + s.name) }
 
 func (s Stream) untrusted(a *App) said.Text {
 	x, p := a.loaded(Streams, s.name)
@@ -143,7 +141,7 @@ func (s Stream) view(a *App, users dependents) StreamFacts {
 	v := StreamFacts{Name: s.name, Dependents: users.on(s)}
 	x, p := a.loaded(Streams, s.name)
 	if p != nil {
-		v.Problem, v.Fix = said.So("subject", "it").With(p.What), p.Fix
+		v.Problem, v.Fix = said.T("it ", p.What), p.Fix
 		v.stand()
 		return v
 	}
@@ -163,7 +161,7 @@ func (s Stream) view(a *App, users dependents) StreamFacts {
 	case !why.IsZero():
 		v.Untrusted = why
 	case p != nil:
-		v.Problem, v.Fix = said.So("subject", "it").With(p.What), p.Fix
+		v.Problem, v.Fix = said.T("it ", p.What), p.Fix
 	case len(untrusted) > 0:
 		v.Untrusted = untrusted[0].Text()
 	default:
@@ -225,7 +223,7 @@ func (s Stream) Unmet(a *App, _ bool) *problem.Problem {
 		return p
 	}
 	if why := s.paused(a); why != "" {
-		return &problem.Problem{What: said.So("is-paused"), Fix: said.So("cmd-streams-resume", s.name)}
+		return &problem.Problem{What: said.T("is paused"), Fix: said.T(said.Cmd("streams", "resume", s.name))}
 	}
 	return nil
 }
@@ -242,11 +240,11 @@ func (s Stream) problems(a *App) (stopping, failing []problem.Problem) {
 	by := []problem.Named{s}
 	for _, r := range rows {
 		if r.App != nil && !r.Off && !r.App.Running && r.App.Problem.IsZero() {
-			return []problem.Problem{{What: said.So("needs-running", r.Name), About: s, By: by, Fix: said.So("cmd-apps-open", r.Name)}}, nil
+			return []problem.Problem{{What: said.T("needs " + r.Name + " running"), About: s, By: by, Fix: said.T(said.Cmd("apps", "open", r.Name))}}, nil
 		}
 	}
 	if state := a.StreamStates()[s.name]; state != nil && !state.Failing().IsZero() {
-		return nil, []problem.Problem{{What: said.Of("is-failing", state.Failing()), About: s, By: by}}
+		return nil, []problem.Problem{{What: said.T("is failing: ", state.Failing()), About: s, By: by}}
 	}
 	return nil, nil
 }
@@ -326,7 +324,7 @@ func (a *App) streamInvocation(parsed streams.Stream) (programs.Invocation, erro
 		return programs.Invocation{}, fmt.Errorf("its executable can't be read: %w", err)
 	}
 	if !ok || rec.Stream == nil || rec.Stream.Executable != sum {
-		return programs.Invocation{}, said.Err("stream-executable-not-trusted", parsed.Name)
+		return programs.Invocation{}, said.Errorf("its executable isn't the one you trusted: review it with `%s`", said.Cmd("streams", "trust", parsed.Name))
 	}
 	vars := map[string]string{}
 	if err := a.secretEnv(Streams.Noun(), parsed.Name, parsed.Program.Secrets, vars); err != nil {

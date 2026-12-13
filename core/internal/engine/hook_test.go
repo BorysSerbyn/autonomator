@@ -81,15 +81,15 @@ func TestTrustCoversTheTriggerAndStream(t *testing.T) {
 	enginetest.AddHook(t, a, "open-meet", "routine.yaml",
 		"executable: ./act\nwrites: false\non: {stream: cal, type: meeting.started}\n", "true\n", false)
 	x, _ := a.Runnable("open-meet")
-	if why, _ := a.Untrusted(x); !strings.HasPrefix(why.String(), "review-it-with (not-trusted-yet)") {
+	if why, _ := a.Untrusted(x); !strings.HasPrefix(why.String(), "not trusted yet: review it with") {
 		t.Fatalf("an untrusted hook: %q", why)
 	}
 	if err := a.Trust(x); err != nil {
 		t.Fatal(err)
 	}
 	rd := a.Assess(x)
-	if len(rd.Problems) != 1 || !strings.Contains(rd.Problems[0].Text().String(), "(isnt-trusted (not-trusted-yet)) (its stream cal)") ||
-		!strings.HasPrefix(rd.Problems[0].Fix.String(), "trusts-too cal (cmd-trust ") {
+	if len(rd.Problems) != 1 || !strings.Contains(rd.Problems[0].Text().String(), "its stream cal isn't trusted (not trusted yet)") ||
+		!strings.HasSuffix(rd.Problems[0].Fix.String(), "(it trusts cal too)") {
 		t.Fatalf("readiness %+v", rd)
 	}
 	if err := a.Trust(engine.StreamInstallation(w)); err != nil {
@@ -102,8 +102,8 @@ func TestTrustCoversTheTriggerAndStream(t *testing.T) {
 	if _, err := st.Set("streams.cal.enabled", "false"); err != nil {
 		t.Fatal(err)
 	}
-	if all := a.Assess(x).Problems; len(all) != 1 || all[0].Text().String() != "spoken (is-paused) (its stream cal)" ||
-		all[0].Fix.String() != "cmd-streams-resume cal" {
+	if all := a.Assess(x).Problems; len(all) != 1 || all[0].Text().String() != "its stream cal is paused" ||
+		all[0].Fix.String() != "{streams resume cal}" {
 		t.Fatalf("a paused stream: %+v", all)
 	}
 	if _, err := st.Set("streams.cal.enabled", "true"); err != nil {
@@ -114,10 +114,10 @@ func TestTrustCoversTheTriggerAndStream(t *testing.T) {
 		"executable: ./act\nwrites: false\non: {stream: cal, type: meeting.ended}\n", "true\n")
 	x, _ = a.Runnable("open-meet")
 	why, err := a.Untrusted(x)
-	if err != nil || !strings.HasPrefix(why.String(), "review-it-with (changed-since-trusted") || !strings.Contains(why.String(), "acts on meeting.ended events, not meeting.started ones") {
+	if err != nil || !strings.HasPrefix(why.String(), "changed since you trusted it") || !strings.Contains(why.String(), "acts on meeting.ended events, not meeting.started ones") {
 		t.Fatalf("after another type: %q %v", why, err)
 	}
-	if u, _ := a.Untrusted(x); !strings.Contains(u.String(), "(cmd-trust hooks open-meet)") {
+	if u, _ := a.Untrusted(x); !strings.Contains(u.String(), "{automations trust open-meet}") {
 		t.Fatalf("its fix: %q", u)
 	}
 	if err := a.Trust(x); err != nil {
@@ -147,15 +147,15 @@ func TestNamesAcrossRoutinesAndStreams(t *testing.T) {
 	if x, err := a.Runnable("open-meet"); err != nil || x.On() == nil {
 		t.Fatalf("a routine on events: %v %v", x, err)
 	}
-	if _, err := a.Runnable("cal"); err == nil || !strings.Contains(err.Error(), "is-not-an-automation cal streams") {
+	if _, err := a.Runnable("cal"); err == nil || !strings.Contains(err.Error(), "cal is a {streams}, not an {}") {
 		t.Fatalf("a stream as a runnable: %v", err)
 	}
 
-	if why := a.NameTaken("backup"); why.String() != "name-taken routines backup" {
+	if why := a.NameTaken("backup"); why.String() != `a {routines} named "backup" already exists` {
 		t.Fatalf("taken: %q", why)
 	}
 	d, err := a.Delete(store.Writers(), engine.Hooks, "backup")
-	if err != nil || !strings.HasPrefix(d.Text.String(), "deleted-program backup ") {
+	if err != nil || !strings.HasPrefix(d.Text.String(), "Deleted the program backup ") {
 		t.Fatalf("%+v %v", d, err)
 	}
 	if _, err := a.Runnable("backup"); err == nil {

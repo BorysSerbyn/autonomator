@@ -221,7 +221,7 @@ func TestARemoteIsMirrored(t *testing.T) {
 	if r.RowsRevision != 1 {
 		t.Fatalf("unchanged rows bumped the revision: %+v", r)
 	}
-	if found := reloaded(t, here).remoteFindings(context.Background(), s.Remotes); len(found) != 1 || found[0].Subject != "homelab:setup" || found[0].FixSays.String() != "on-remote-fix homelab autono setup" {
+	if found := reloaded(t, here).remoteFindings(context.Background(), s.Remotes); len(found) != 1 || found[0].Subject != "homelab:setup" || found[0].FixSays.String() != "on homelab: autono setup" {
 		t.Fatalf("its doctor: %+v", found)
 	}
 

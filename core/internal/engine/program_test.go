@@ -89,7 +89,7 @@ func TestProgramTrust(t *testing.T) {
 	a := enginetest.Fixture(t, nil, nil)
 	p := enginetest.AddProgram(t, a, "backup", "executable: ./prog\nwrites: false\n", "echo hi\n", false)
 	for _, dry := range []bool{false, true} {
-		if _, err := run(t, a, "backup", engine.RunOptions{DryRun: dry}); err == nil || !strings.Contains(err.Error(), "not-trusted-yet") {
+		if _, err := run(t, a, "backup", engine.RunOptions{DryRun: dry}); err == nil || !strings.Contains(err.Error(), "not trusted yet") {
 			t.Fatalf("an untrusted program ran (dry run %v): %v", dry, err)
 		}
 	}

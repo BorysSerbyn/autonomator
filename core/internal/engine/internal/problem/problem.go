@@ -1,6 +1,8 @@
 package problem
 
 import (
+	"strings"
+
 	"github.com/BorysSerbyn/autonomator/core/internal/runstatus"
 	"github.com/BorysSerbyn/autonomator/core/internal/said"
 )
@@ -25,7 +27,7 @@ func (p Problem) Text() said.Text {
 
 func Who(d Named) said.Text {
 	if d == nil {
-		return said.So("it")
+		return said.T("it")
 	}
 	return d.Named()
 }
@@ -39,12 +41,15 @@ func Spoken(by []Named, predicate said.Text) said.Text {
 		}
 		who = append(who, Who(d))
 	}
-	return said.Of("spoken", append([]said.Text{predicate}, who...)...)
+	if len(who) > 1 && len(predicate.Parts) > 0 && strings.HasPrefix(predicate.Parts[0].Text, "needs ") {
+		predicate.Parts = append([]said.Part{{Text: "need " + strings.TrimPrefix(predicate.Parts[0].Text, "needs ")}}, predicate.Parts[1:]...)
+	}
+	return said.T(said.Join(" and ", who...), " ", predicate)
 }
 
 func (p Problem) Err() error {
 	if p.Fix.IsZero() {
 		return &said.Error{Text: p.Text()}
 	}
-	return &said.Error{Text: said.Of("problem-fix", p.Text(), p.Fix)}
+	return said.Errorf("%s: `%s`", p.Text(), p.Fix)
 }

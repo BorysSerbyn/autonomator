@@ -156,7 +156,7 @@ func (a *App) PlanTemplate(id, as string) (TemplatePlan, error) {
 		return TemplatePlan{}, fmt.Errorf("%s runs on a model, and %w", t.ID, p.Err())
 	}
 	if !t.Supports(backend.Name()) {
-		return TemplatePlan{}, said.Err("template-backend", t.ID, strings.Join(t.Backends, " or "), backend.Name(), t.Backends[0])
+		return TemplatePlan{}, said.Errorf("%s works only with the %s backend, and llm.backend is %s: switch with `%s` first", t.ID, strings.Join(t.Backends, " or "), backend.Name(), said.Cmd("settings", "set", "llm.backend", t.Backends[0]))
 	}
 	plan := TemplatePlan{Name: cmp.Or(as, t.Name), Template: t}
 	all, err := listTemplates(dir)
@@ -228,7 +228,7 @@ func (a *App) InstallTemplate(ctx context.Context, w userfiles.Writers, plan Tem
 			a.uninstall(w, added)
 			return nil, "", fmt.Errorf("installing the %s %s (%s), which %s needs: %w", with.Kind, with.Name, with.ID, t.ID, err)
 		}
-		one.Text = said.So("installed-needed", one.Kind, one.Name, one.Path)
+		one.Text = said.T("Installed the " + one.Kind + " " + one.Name + " (" + one.Path + "), which it needs, not trusted.")
 		added = append(added, one)
 	}
 	one, err := a.installFolder(ctx, w, t, name, values, log)

@@ -87,6 +87,13 @@ type ClickOutput struct {
 	Acknowledged bool `json:"acknowledged,omitempty"`
 }
 
+type Command struct {
+	Of   string   `json:"of"`
+	Args []string `json:"args,omitempty"`
+	From string   `json:"from,omitempty"`
+	For  string   `json:"for,omitempty"`
+}
+
 type CompactOutput struct {
 	Hook    string   `json:"routine,omitempty"`
 	Before  []string `json:"before"`
@@ -338,6 +345,10 @@ type NotificationsFile struct {
 	Notifications []Notification `json:"notifications"`
 }
 
+type Noun struct {
+	Section string `json:"section,omitempty"`
+}
+
 type On struct {
 	Stream string `json:"stream"`
 	Type   string `json:"type,omitempty"`
@@ -363,6 +374,13 @@ type Parameter struct {
 	Enum        []string `json:"enum,omitempty"`
 	Required    bool     `json:"required"`
 	DefaultText string   `json:"defaultText,omitempty"`
+}
+
+type Part struct {
+	Text     string   `json:"text,omitempty"`
+	Noun     *Noun    `json:"noun,omitempty"`
+	Command  *Command `json:"command,omitempty"`
+	Schedule string   `json:"schedule,omitempty"`
 }
 
 type PathsOutput struct {
@@ -653,9 +671,7 @@ type RunsPage struct {
 }
 
 type Said struct {
-	Kind string   `json:"kind,omitempty"`
-	Args []string `json:"args,omitempty"`
-	Of   []Said   `json:"of,omitempty"`
+	Parts []Part `json:"parts,omitempty"`
 }
 
 type ScheduleInfo struct {
@@ -922,8 +938,6 @@ type UpdateProgress struct {
 	Error      string     `json:"error,omitempty"`
 	Log        string     `json:"log"`
 	Text       string     `json:"text"`
-	StepSays   Said       `json:"stepSays,omitzero"`
-	ErrorSays  Said       `json:"errorSays,omitzero"`
 }
 
 type UpdateStatus struct {

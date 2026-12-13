@@ -2,6 +2,30 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "notifications-ack.schema.json",
   "$defs": {
+    "Command": {
+      "properties": {
+        "of": {
+          "type": "string"
+        },
+        "args": {
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        },
+        "from": {
+          "type": "string"
+        },
+        "for": {
+          "type": "string"
+        }
+      },
+      "additionalProperties": false,
+      "type": "object",
+      "required": [
+        "of"
+      ]
+    },
     "Notification": {
       "properties": {
         "id": {
@@ -118,20 +142,38 @@
       ],
       "description": "Notification is one thing to tell me."
     },
-    "Said": {
+    "Noun": {
       "properties": {
-        "kind": {
+        "section": {
+          "type": "string"
+        }
+      },
+      "additionalProperties": false,
+      "type": "object"
+    },
+    "Part": {
+      "properties": {
+        "text": {
           "type": "string"
         },
-        "args": {
-          "items": {
-            "type": "string"
-          },
-          "type": "array"
+        "noun": {
+          "$ref": "#/$defs/Noun"
         },
-        "of": {
+        "command": {
+          "$ref": "#/$defs/Command"
+        },
+        "schedule": {
+          "type": "string"
+        }
+      },
+      "additionalProperties": false,
+      "type": "object"
+    },
+    "Said": {
+      "properties": {
+        "parts": {
           "items": {
-            "$ref": "#/$defs/Said"
+            "$ref": "#/$defs/Part"
           },
           "type": "array"
         }

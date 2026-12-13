@@ -211,7 +211,7 @@ func installTemplate(cmd *cobra.Command, a *engine.App, plan engine.TemplatePlan
 	if err != nil {
 		return err
 	}
-	warn(cmd, said.So("text", warning))
+	warn(cmd, said.T(warning))
 	last := added[len(added)-1]
 	out := InstallOutput{Template: t.ID, Kind: t.Kind, Hook: last.Name, Path: last.Path, Also: added[:len(added)-1]}
 	if wantsJSON(cmd) {

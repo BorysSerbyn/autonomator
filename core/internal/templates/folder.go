@@ -106,7 +106,7 @@ func loadFolder(root, dir string, forms []Form) (Template, error) {
 			continue
 		}
 		if t.DescFile != "" {
-			return Template{}, said.Err("two-description-files", t.DescFile, e.Name())
+			return Template{}, said.Errorf("it has both %s and %s: a template is one %s, stream or app", t.DescFile, e.Name(), said.NounOf(""))
 		}
 		t.DescFile, t.Form, t.Kind = e.Name(), forms[i], forms[i].Noun()
 	}

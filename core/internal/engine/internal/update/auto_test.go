@@ -6,8 +6,6 @@ import (
 	"strings"
 	"testing"
 	"time"
-
-	"github.com/BorysSerbyn/autonomator/core/internal/said"
 )
 
 func TestDecide(t *testing.T) {
@@ -15,7 +13,7 @@ func TestDecide(t *testing.T) {
 	ago := func(d time.Duration) *time.Time { t := now.Add(-d); return &t }
 	quiet := AutoState{CheckedAt: ago(time.Minute), Latest: "v2.0.0", Downloadable: true}
 	facts := func() Facts {
-		return Facts{Now: now, Enabled: true, Current: "1.0.0"}
+		return Facts{Now: now, Enabled: true, Current: "1.0.0", When: func(t, _ time.Time) string { return t.Format("15:04") }}
 	}
 	for _, tc := range []struct {
 		name    string
@@ -29,9 +27,9 @@ func TestDecide(t *testing.T) {
 		{name: "a dev build", f: func(f *Facts) { f.Blocked = "a development build" }},
 		{name: "installing", f: func(f *Facts) { f.Installing = true }},
 		{name: "up to date", f: func(f *Facts) { f.Current = "2.0.0" }},
-		{name: "no download", st: func(s *AutoState) { s.Downloadable = false }, waiting: "waiting-no-download v2.0.0"},
-		{name: "a run", f: func(f *Facts) { f.Busy = said.So("busy-running", "standup") }, waiting: "waiting-busy v2.0.0 (busy-running standup)"},
-		{name: "failed", st: func(s *AutoState) { s.Tried, s.TriedAt = "v2.0.0", ago(time.Hour) }, waiting: "waiting-retry v2.0.0"},
+		{name: "no download", st: func(s *AutoState) { s.Downloadable = false }, waiting: "has no download"},
+		{name: "a run", f: func(f *Facts) { f.Busy = "standup is running" }, waiting: "once nothing is running (standup is running)"},
+		{name: "failed", st: func(s *AutoState) { s.Tried, s.TriedAt = "v2.0.0", ago(time.Hour) }, waiting: "didn't finish"},
 		{name: "failed long ago", st: func(s *AutoState) { s.Tried, s.TriedAt = "v2.0.0", ago(25*time.Hour) }, install: true},
 	} {
 		st, f := quiet, facts()
@@ -45,7 +43,7 @@ func TestDecide(t *testing.T) {
 		if (plan.Install != "") != tc.install || (tc.install && plan.Install != "v2.0.0") {
 			t.Errorf("%s: install %q", tc.name, plan.Install)
 		}
-		if tc.waiting == "" && !plan.Waiting.IsZero() || !strings.HasPrefix(plan.Waiting.String(), tc.waiting) {
+		if tc.waiting == "" && plan.Waiting != "" || !strings.Contains(plan.Waiting, tc.waiting) {
 			t.Errorf("%s: waiting %q, want %q", tc.name, plan.Waiting, tc.waiting)
 		}
 		if plan.Check {

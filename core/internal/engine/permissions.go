@@ -36,14 +36,14 @@ func (p Permission) Unmet(a *App, _ bool) *problem.Problem {
 	if !a.PermissionState().Of(p.id).Blocks() {
 		return nil
 	}
-	return &problem.Problem{Fix: p.fix(), What: said.So("needs-permission", permissions.Label(p.id))}
+	return &problem.Problem{Fix: p.fix(), What: said.T("needs the " + permissions.Label(p.id) + " permission, which isn't allowed for " + product.Name)}
 }
 
 func (p Permission) fix() said.Text {
 	if where, url := permissionPane(p.id); url == "" {
-		return said.So("turn-it-on-for", where)
+		return said.T(strings.TrimRight("turn it on for "+product.Name+" "+where, " "))
 	}
-	return said.So("cmd-permissions-request", p.id)
+	return said.T(said.Cmd("permissions", "request", p.id))
 }
 
 func (Permission) outcome() runstatus.Outcome { return "" }
@@ -153,7 +153,7 @@ func (a *App) RequestPermission(ctx context.Context, name string, now time.Time)
 	out := PermissionRequestFacts{PermissionFacts: Permission{name}.View(a)}
 	out.instruct()
 	if st, err := runstatus.Load(a.Layout.RunStatus()); err != nil || !st.SchedulerAlive(now) {
-		out.Why = said.So("scheduler-not-running-to-ask")
+		out.Why = said.T("the scheduler isn't running, and only it asks as "+product.Name+": `", said.Cmd("login-items", "start"), "` (opening "+product.Name+" runs it too)")
 		return out, nil
 	}
 	dir := a.Layout.PermissionRequests()
@@ -173,7 +173,7 @@ func (a *App) RequestPermission(ctx context.Context, name string, now time.Time)
 		if ctx.Err() != nil {
 			return out, ctx.Err()
 		}
-		out.Why = said.So("request-not-taken")
+		out.Why = said.T("the scheduler didn't take the request: `", said.Cmd("doctor"), "` says why")
 		return out, nil
 	}
 	var req permissions.Request
@@ -191,7 +191,7 @@ func (a *App) RequestPermission(ctx context.Context, name string, now time.Time)
 	})
 	out.Asked = req.Asked
 	if req.Why != "" {
-		out.Why = said.So("text", req.Why)
+		out.Why = said.T(req.Why)
 	}
 	out.stated(a.PermissionState().Of(name))
 	out.instruct()

@@ -163,6 +163,30 @@
       ],
       "description": "AppView is an app: its scripts, whether it's running and trusted, what keeps it from opening, and what needs or holds it."
     },
+    "Command": {
+      "properties": {
+        "of": {
+          "type": "string"
+        },
+        "args": {
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        },
+        "from": {
+          "type": "string"
+        },
+        "for": {
+          "type": "string"
+        }
+      },
+      "additionalProperties": false,
+      "type": "object",
+      "required": [
+        "of"
+      ]
+    },
     "Confirm": {
       "properties": {
         "title": {
@@ -667,6 +691,15 @@
       ],
       "description": "HookView is a routine or a hook: its file, what sets it off, its settings, trust, what it depends on, and how it last went; a trust review adds what trusting it approves."
     },
+    "Noun": {
+      "properties": {
+        "section": {
+          "type": "string"
+        }
+      },
+      "additionalProperties": false,
+      "type": "object"
+    },
     "On": {
       "properties": {
         "stream": {
@@ -686,6 +719,24 @@
         "stream"
       ],
       "description": "On is what a hook listens for: a stream's events, of one type or (no type) every type."
+    },
+    "Part": {
+      "properties": {
+        "text": {
+          "type": "string"
+        },
+        "noun": {
+          "$ref": "#/$defs/Noun"
+        },
+        "command": {
+          "$ref": "#/$defs/Command"
+        },
+        "schedule": {
+          "type": "string"
+        }
+      },
+      "additionalProperties": false,
+      "type": "object"
     },
     "PermissionView": {
       "properties": {
@@ -1144,18 +1195,9 @@
     },
     "Said": {
       "properties": {
-        "kind": {
-          "type": "string"
-        },
-        "args": {
+        "parts": {
           "items": {
-            "type": "string"
-          },
-          "type": "array"
-        },
-        "of": {
-          "items": {
-            "$ref": "#/$defs/Said"
+            "$ref": "#/$defs/Part"
           },
           "type": "array"
         }

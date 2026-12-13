@@ -56,7 +56,7 @@ func Model(serverURL, model, def string) (string, error) {
 	case model != "" && !prefixed:
 		return model, nil
 	case model == "":
-		return "", said.Err("names-no-model")
+		return "", said.Errorf("the prompt names no model, and llm.api.model isn't set: `%s`", said.Cmd("settings", "set", "llm.api.model", "<model>"))
 	}
 	return "", fmt.Errorf("its model %s isn't one %s serves, and llm.api.model isn't set: `%s settings set llm.api.model <model>` "+
 		"(the model it runs there)", model, serverURL, product.Command)
@@ -246,14 +246,14 @@ func (b *backend) server() (g Genkit, p *llm.Problem, signIn string) {
 	g, err := Load(b.env)
 	switch {
 	case err != nil:
-		return g, &llm.Problem{Text: said.So("text", err.Error())}, ""
+		return g, &llm.Problem{Text: said.T(err.Error())}, ""
 	case Protocol(g.URL) == AnthropicProtocol && g.APIKey == "":
-		return g, &llm.Problem{Text: said.So("no-api-key"), Fix: said.So("cmd-auth-login", APIBackend)}, APIBackend
+		return g, &llm.Problem{Text: said.T("no API key is stored for Anthropic's API"), Fix: said.T(said.Cmd("auth", "login", APIBackend))}, APIBackend
 	case Protocol(g.URL) == AnthropicProtocol:
 		return g, nil, ""
 	}
 	if err := g.Server().CheckURL(); err != nil {
-		return g, &llm.Problem{Text: said.So("api-url-unusable", err.Error()), Fix: said.So("cmd-settings-set", URLSetting, "url")}, ""
+		return g, &llm.Problem{Text: said.T("llm.api.url can't be used: " + err.Error()), Fix: said.T(said.Cmd("settings", "set", URLSetting, "<url>"))}, ""
 	}
 	return g, nil, ""
 }
@@ -297,7 +297,7 @@ func (b *backend) ModelProblem(model string) *llm.Problem {
 		return p
 	}
 	if _, err := Model(g.URL, model, g.Model); err != nil {
-		return &llm.Problem{Text: said.So("text", err.Error()), Fix: said.So("cmd-settings-set", ModelSetting, "model")}
+		return &llm.Problem{Text: said.T(err.Error()), Fix: said.T(said.Cmd("settings", "set", ModelSetting, "<model>"))}
 	}
 	return nil
 }
@@ -312,7 +312,7 @@ func (b *backend) ReachModel(ctx context.Context, model string) *llm.Problem {
 		return nil
 	}
 	if err := g.Server().Probe(ctx, id); err != nil {
-		return &llm.Problem{Text: said.So("runs-on-but", id, err.Error())}
+		return &llm.Problem{Text: said.T("it runs on " + id + ", but " + err.Error())}
 	}
 	return nil
 }

@@ -1,10 +1,14 @@
 package engine
 
-import "time"
+import (
+	"time"
+
+	"github.com/BorysSerbyn/autonomator/core/internal/userfiles"
+)
 
 func init() {
-	Streams = &streamStore{place{name: "streams", noun: "stream", descFiles: streamDescFiles, dir: Layout.Streams, required: true}}
-	Apps = &appStore{place{name: "apps", noun: "app", descFiles: appDescFiles, dir: Layout.Apps}}
+	Streams = &streamStore{place{name: "streams", noun: "stream", descFiles: func(r userfiles.Readers) []string { return r.StreamFiles }, dir: Layout.Streams, required: true}}
+	Apps = &appStore{place{name: "apps", noun: "app", descFiles: func(r userfiles.Readers) []string { return r.AppFiles }, dir: Layout.Apps}}
 	stores = []Store{Hooks, Streams, Apps}
 	installedStores = []Store{Hooks, Streams}
 	promptStore = Hooks

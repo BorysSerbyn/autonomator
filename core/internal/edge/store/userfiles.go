@@ -2,6 +2,7 @@ package store
 
 import (
 	"path/filepath"
+	"slices"
 
 	"github.com/BorysSerbyn/autonomator/core/internal/apps"
 	"github.com/BorysSerbyn/autonomator/core/internal/hooks"
@@ -19,6 +20,10 @@ func Readers() userfiles.Readers {
 		Apps:    func(dir string) (*programs.Set[apps.ExternalApp], error) { return AppsIn(dir).Load() },
 		App:     ParseApp,
 		Plugin:  ReadPlugin,
+
+		HookFiles:   append(slices.Clone(ProgramFiles), "hook.prompt"),
+		StreamFiles: []string{StreamFile},
+		AppFiles:    []string{AppFile},
 	}
 }
 

@@ -2,6 +2,7 @@ package engine
 
 import (
 	"os"
+	"strings"
 	"time"
 
 	"github.com/BorysSerbyn/autonomator/core/internal/said"
@@ -72,9 +73,9 @@ func (a *App) reviewIn(f *trust.File, x Installation) (Review, error) {
 func (r Review) why() said.Text {
 	switch {
 	case !r.Known:
-		return said.So("not-trusted-yet")
+		return said.T("not trusted yet")
 	case !r.Trusted:
-		return said.So("changed-since-trusted", r.Changes...)
+		return said.T("changed since you trusted it (" + strings.Join(r.Changes, "; ") + ")")
 	}
 	return said.Text{}
 }
@@ -83,11 +84,11 @@ func (r Review) state(x Installation, err error) (why said.Text, p *problem.Prob
 	switch why = r.why(); {
 	case r.read && !r.Known:
 	case err != nil:
-		return said.Text{}, &problem.Problem{What: said.So("cant-be-checked", err.Error())}
+		return said.Text{}, &problem.Problem{What: said.T("can't be checked: " + err.Error())}
 	case why.IsZero():
 		return said.Text{}, nil
 	}
-	return why, &problem.Problem{What: said.Of("isnt-trusted", why), Fix: TrustCommand(x)}
+	return why, &problem.Problem{What: said.T("isn't trusted (", why, ")"), Fix: TrustCommand(x)}
 }
 
 func (a *App) notTrusted(x Installation) (why said.Text, p *problem.Problem) {
@@ -98,7 +99,7 @@ func (a *App) notTrusted(x Installation) (why said.Text, p *problem.Problem) {
 func (a *App) Untrusted(x Installation) (said.Text, error) {
 	switch why, p := a.notTrusted(x); {
 	case !why.IsZero():
-		return said.Of("review-it-with", why, TrustCommand(x)), nil
+		return said.T(why, ": review it with `", TrustCommand(x), "`"), nil
 	case p != nil:
 		return said.Text{}, &said.Error{Text: p.What}
 	}
@@ -106,7 +107,7 @@ func (a *App) Untrusted(x Installation) (said.Text, error) {
 }
 
 func TrustCommand(x Installation) said.Text {
-	return said.So("cmd-trust", x.Section(), x.Name())
+	return said.T(said.Cmd(x.Store().Name(), "trust", x.Name()))
 }
 
 func LoadForEdit(path string, plugins []pluginapi.Plugin, secrets secrets.Store) (a *App, unlock func(), err error) {

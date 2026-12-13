@@ -192,9 +192,9 @@ func (s *Set) Find(name string) (Prompt, error) {
 		names = append(names, r.Name)
 	}
 	if len(names) == 0 {
-		return Prompt{}, said.Err("no-automation", name)
+		return Prompt{}, said.Errorf("no %s %q: there are none installed", said.NounOf(""), name)
 	}
-	return Prompt{}, said.Err("no-prompt", append([]string{name}, names...)...)
+	return Prompt{}, said.Errorf("no %s %q (have: %s)", said.NounOf(""), name, strings.Join(names, ", "))
 }
 
 func loadPartial(path, name string) (string, error) {
@@ -210,7 +210,7 @@ func loadPartial(path, name string) (string, error) {
 
 func parse(path, name string) (Prompt, error) {
 	if !names.Valid(name) {
-		return Prompt{}, said.Err("prompt-name-invalid")
+		return Prompt{}, said.Errorf("%s names are lowercase letters, digits and dashes (variants like name.variant.prompt aren't supported)", said.NounOf(""))
 	}
 	raw, err := os.ReadFile(path)
 	if err != nil {
@@ -529,7 +529,7 @@ func (s *Set) PromptPartials(memories string) map[string]string {
 
 func Parse(path, name, source string) (Prompt, error) {
 	if !names.Valid(name) {
-		return Prompt{}, said.Err("cant-name-prompt", name)
+		return Prompt{}, said.Errorf("%q can't name a %s: lowercase letters, digits and dashes", name, said.NounOf(""))
 	}
 	if strings.TrimSpace(source) == "" {
 		return Prompt{}, errors.New("the prompt is empty")

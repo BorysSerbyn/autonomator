@@ -1,74 +1,158 @@
 package said
 
 import (
-	"errors"
+	"fmt"
 	"strings"
 )
 
 type Text struct {
-	Kind string   `json:"kind,omitempty"`
-	Args []string `json:"args,omitempty"`
-	Of   []Text   `json:"of,omitempty"`
+	Parts []Part `json:"parts,omitempty"`
 }
 
-func So(kind string, args ...string) Text { return Text{Kind: kind, Args: args} }
+type Part struct {
+	Text     string   `json:"text,omitempty"`
+	Noun     *Noun    `json:"noun,omitempty"`
+	Command  *Command `json:"command,omitempty"`
+	Schedule string   `json:"schedule,omitempty"`
+}
 
-func Of(kind string, of ...Text) Text { return Text{Kind: kind, Of: of} }
+type Noun struct {
+	Section string `json:"section,omitempty"`
+}
 
-func (t Text) With(of ...Text) Text {
-	t.Of = append(append([]Text(nil), t.Of...), of...)
+type Command struct {
+	Of   string   `json:"of"`
+	Args []string `json:"args,omitempty"`
+	From string   `json:"from,omitempty"`
+	For  string   `json:"for,omitempty"`
+}
+
+func ScheduleOf(cron string) Part { return Part{Schedule: cron} }
+
+func NounOf(section string) Part { return Part{Noun: &Noun{Section: section}} }
+
+func Cmd(of string, args ...string) Part { return Part{Command: &Command{Of: of, Args: args}} }
+
+func CmdFor(of, name string, args ...string) Part {
+	return Part{Command: &Command{Of: of, Args: args, For: name}}
+}
+
+func CmdFrom(of, from string, args ...string) Part {
+	return Part{Command: &Command{Of: of, Args: args, From: from}}
+}
+
+func T(pieces ...any) Text {
+	var t Text
+	for _, p := range pieces {
+		t = t.add(p)
+	}
 	return t
 }
 
-func (t Text) Inner(i int) Text {
-	if i < len(t.Of) {
-		return t.Of[i]
+func (t Text) add(p any) Text {
+	switch v := p.(type) {
+	case Text:
+		for _, q := range v.Parts {
+			t = t.add(q)
+		}
+	case Part:
+		if last := len(t.Parts) - 1; v.Text != "" && last >= 0 && t.Parts[last].Text != "" {
+			t.Parts[last].Text += v.Text
+		} else if v != (Part{}) {
+			t.Parts = append(t.Parts, v)
+		}
+	case string:
+		t = t.add(Part{Text: v})
+	case error:
+		t = t.add(TextOf(v))
+	default:
+		t = t.add(Part{Text: fmt.Sprint(v)})
 	}
-	return Text{}
+	return t
 }
 
-func (t Text) IsZero() bool { return t.Kind == "" }
-
-func (t Text) Arg(i int) string {
-	if i < len(t.Args) {
-		return t.Args[i]
+func F(format string, args ...any) Text {
+	var t Text
+	for {
+		i := strings.IndexByte(format, '%')
+		if i < 0 || i == len(format)-1 {
+			return t.add(format)
+		}
+		t = t.add(format[:i])
+		end := i + 1 + strings.IndexFunc(format[i+1:], func(r rune) bool { return r == '%' || r >= 'a' && r <= 'z' || r >= 'A' && r <= 'Z' })
+		if end < i+1 {
+			return t.add(format[i:])
+		}
+		verb := format[i : end+1]
+		format = format[end+1:]
+		if verb == "%%" {
+			t = t.add("%")
+			continue
+		}
+		var arg any
+		if len(args) > 0 {
+			arg, args = args[0], args[1:]
+		}
+		switch v := arg.(type) {
+		case Text, Part, error:
+			t = t.add(v)
+		default:
+			t = t.add(fmt.Sprintf(verb, v))
+		}
 	}
-	return ""
 }
+
+func Join(sep string, ts ...Text) Text {
+	var t Text
+	for i, x := range ts {
+		if i > 0 {
+			t = t.add(sep)
+		}
+		t = t.add(x)
+	}
+	return t
+}
+
+func (t Text) IsZero() bool { return len(t.Parts) == 0 }
 
 func (t Text) String() string {
-	parts := append([]string{t.Kind}, t.Args...)
-	for _, o := range t.Of {
-		parts = append(parts, "("+o.String()+")")
+	var b strings.Builder
+	for _, p := range t.Parts {
+		switch {
+		case p.Noun != nil:
+			b.WriteString("{" + p.Noun.Section + "}")
+		case p.Command != nil:
+			b.WriteString("{" + strings.Join(append([]string{p.Command.Of}, p.Command.Args...), " ") + "}")
+		case p.Schedule != "":
+			b.WriteString("{" + p.Schedule + "}")
+		default:
+			b.WriteString(p.Text)
+		}
 	}
-	return strings.Join(parts, " ")
+	return b.String()
 }
 
 type Error struct{ Text }
 
-func Err(kind string, args ...string) error { return &Error{So(kind, args...)} }
-
 func (e *Error) Error() string { return e.String() }
 
-func As(err error) (Text, bool) {
-	var e *Error
-	if errors.As(err, &e) {
-		return e.Text, true
-	}
-	return Text{}, false
-}
+func Errorf(format string, args ...any) error { return &Error{F(format, args...)} }
 
-func FromErr(err error) (string, Text) {
+func TextOf(err error) Text {
 	if err == nil {
-		return "", Text{}
+		return Text{}
 	}
-	var found []Text
+	text := err.Error()
+	var out Text
 	var walk func(error)
 	walk = func(e error) {
 		switch u := e.(type) {
 		case nil:
 		case *Error:
-			found = append(found, u.Text)
+			if i := strings.Index(text, u.Error()); i >= 0 {
+				out = out.add(text[:i]).add(u.Text)
+				text = text[i+len(u.Error()):]
+			}
 		case interface{ Unwrap() []error }:
 			for _, x := range u.Unwrap() {
 				walk(x)
@@ -78,24 +162,27 @@ func FromErr(err error) (string, Text) {
 		}
 	}
 	walk(err)
-	if len(found) == 0 {
-		return err.Error(), Text{}
-	}
-	return "", So("error", err.Error()).With(found...)
+	return out.add(text)
 }
 
-func Unsaid(ts []Text) []string {
-	out := make([]string, len(ts))
-	for i, t := range ts {
-		out[i] = t.String()
+func FromErr(err error) (string, Text) {
+	t := TextOf(err)
+	for _, p := range t.Parts {
+		if p.Text == "" {
+			return "", t
+		}
 	}
-	return out
+	return t.String(), Text{}
 }
 
-func TextOf(err error) Text {
-	text, worded := FromErr(err)
-	if worded.IsZero() {
-		return So("text", text)
+func Settle(text *string, t *Text) {
+	for _, p := range t.Parts {
+		if p.Text == "" {
+			return
+		}
 	}
-	return worded
+	if !t.IsZero() {
+		*text = t.String()
+	}
+	*t = Text{}
 }

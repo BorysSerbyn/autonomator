@@ -42,7 +42,7 @@ func addStream(t *testing.T, a *App, name, desc, body string) streams.Stream {
 	t.Helper()
 	src := t.TempDir()
 	writeExe(t, src, "watch", body)
-	path := filepath.Join(src, streams.DescriptionFile)
+	path := filepath.Join(src, store.StreamFile)
 	if err := os.WriteFile(path, []byte(desc), 0o600); err != nil {
 		t.Fatal(err)
 	}
@@ -153,8 +153,7 @@ func TestRateLimitAndLoopPause(t *testing.T) {
 		t.Fatal("not paused")
 	}
 	runs, _ := history.List(a.Layout.History(), history.Filter{Hook: "open-meet"})
-	if len(runs) != 4 || runs[1].Outcome != runstatus.OutcomeMissed || !strings.Contains(runs[1].Reason, "its rate") || runs[0].Outcome != runstatus.OutcomeSkipped || runs[0].ReasonSays.Kind != "paused-loop" ||
-		runs[0].ReasonSays.Arg(4) != "open-meet" {
+	if len(runs) != 4 || runs[1].Outcome != runstatus.OutcomeMissed || !strings.Contains(runs[1].Reason, "its rate") || runs[0].Outcome != runstatus.OutcomeSkipped || !strings.Contains(runs[0].ReasonSays.String(), "{automations resume open-meet}") {
 		t.Fatalf("runs %+v", runs)
 	}
 	if got := gotEvents(a, "open-meet"); len(got) != 1 {
@@ -208,7 +207,7 @@ func TestPausingLeavesListenersBeingHeardIntact(t *testing.T) {
 	runs, _ := history.List(b.Layout.History(), history.Filter{Hook: "open-meet"})
 	pauses := 0
 	for _, r := range runs {
-		if r.Outcome == runstatus.OutcomeSkipped && r.ReasonSays.Kind == "paused-loop" {
+		if r.Outcome == runstatus.OutcomeSkipped && strings.HasPrefix(r.ReasonSays.String(), "paused:") {
 			pauses++
 		}
 	}

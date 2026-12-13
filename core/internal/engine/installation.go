@@ -63,7 +63,7 @@ type Store interface {
 
 type place struct {
 	name, noun string
-	descFiles  []string
+	descFiles  func(userfiles.Readers) []string
 	dir        func(Layout) string
 	required   bool
 }
@@ -71,7 +71,7 @@ type place struct {
 func (p place) Name() string                { return p.name }
 func (p place) Noun() string                { return p.noun }
 func (p place) Required() bool              { return p.required }
-func (p place) DescriptionFiles() []string  { return p.descFiles }
+func (p place) DescriptionFiles() []string  { return p.descFiles(read) }
 func (p place) folder(l Layout) string      { return p.dir(l) }
 func (p place) section(*App, string) string { return p.name }
 func (p place) hash(a *App, name string) (string, error) {
@@ -84,18 +84,18 @@ func (p place) Exists(a *App, name string) bool {
 func (place) inUse(*App, string) error  { return nil }
 func (place) forget(*App, string) error { return nil }
 func (p place) missing(_ *App, name string, _ []string) error {
-	return said.Err("no-such", p.name, name)
+	return said.Errorf("no %s %q", said.NounOf(p.name), name)
 }
 func (p place) installFix(name string) said.Text {
-	return said.So("cmd-add", p.name, name)
+	return said.T(said.CmdFrom(p.name, p.noun, "add", name))
 }
 
 func (p place) deleted(_ *App, name string) said.Text {
-	return said.So("deleted", p.name, name)
+	return said.T("Deleted the ", said.NounOf(p.name), " "+name+".")
 }
 
 func (p place) installed(_ *App, id, name, path string) said.Text {
-	return said.So("installed", p.name, id, name, path)
+	return said.F("Installed %s as the %s %q (%s), not trusted.\nTrust it: %s", id, said.NounOf(p.name), name, path, said.Cmd(p.name, "trust", name))
 }
 
 func settingKey(section, name, field string) string { return section + "." + name + "." + field }
@@ -166,7 +166,7 @@ func (a *App) loadInstalled(s Store) ([]Installation, []Broken, error) {
 	kept := all[:0]
 	for _, x := range all {
 		if why := a.takenElsewhere(x.Name(), s); !why.IsZero() {
-			broken = append(broken, Broken{Name: x.Name(), Path: x.Path(), Err: &said.Error{Text: said.Of("delete-one", why)}})
+			broken = append(broken, Broken{Name: x.Name(), Path: x.Path(), Err: said.Errorf("%s: delete one (neither runs until then)", why)})
 			continue
 		}
 		kept = append(kept, x)
@@ -216,11 +216,11 @@ func (a *App) loaded(s Store, name string) (Installation, *problem.Problem) {
 	case err == nil:
 		return x, nil
 	case !s.Exists(a, name):
-		return nil, &problem.Problem{What: said.So("isnt-installed"), Fix: s.installFix(name)}
+		return nil, &problem.Problem{What: said.T("isn't installed"), Fix: s.installFix(name)}
 	case errors.As(err, &broken):
-		return nil, &problem.Problem{What: said.Of("doesnt-load", said.TextOf(broken.Err))}
+		return nil, &problem.Problem{What: said.T("doesn't load: ", said.TextOf(broken.Err))}
 	}
-	return nil, &problem.Problem{What: said.Of("doesnt-load", said.TextOf(err))}
+	return nil, &problem.Problem{What: said.T("doesn't load: ", said.TextOf(err))}
 }
 
 func (a *App) Installation(s Store, name string) (Installation, error) { return a.find(s, name) }
@@ -254,7 +254,7 @@ func (a *App) SectionOf(name string) string {
 func (a *App) takenElsewhere(name string, s Store) said.Text {
 	for _, other := range stores {
 		if other != s && other.Exists(a, name) {
-			return said.So("name-taken", other.section(a, name), name)
+			return said.F("a %s named %q already exists", said.NounOf(other.section(a, name)), name)
 		}
 	}
 	return said.Text{}

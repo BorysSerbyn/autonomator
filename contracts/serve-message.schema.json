@@ -2,6 +2,30 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "serve-message.schema.json",
   "$defs": {
+    "Command": {
+      "properties": {
+        "of": {
+          "type": "string"
+        },
+        "args": {
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        },
+        "from": {
+          "type": "string"
+        },
+        "for": {
+          "type": "string"
+        }
+      },
+      "additionalProperties": false,
+      "type": "object",
+      "required": [
+        "of"
+      ]
+    },
     "Hello": {
       "properties": {
         "app": {
@@ -47,6 +71,33 @@
         "schedulerAlive"
       ],
       "description": "Hello is serve's first message."
+    },
+    "Noun": {
+      "properties": {
+        "section": {
+          "type": "string"
+        }
+      },
+      "additionalProperties": false,
+      "type": "object"
+    },
+    "Part": {
+      "properties": {
+        "text": {
+          "type": "string"
+        },
+        "noun": {
+          "$ref": "#/$defs/Noun"
+        },
+        "command": {
+          "$ref": "#/$defs/Command"
+        },
+        "schedule": {
+          "type": "string"
+        }
+      },
+      "additionalProperties": false,
+      "type": "object"
     },
     "Response": {
       "properties": {
@@ -763,18 +814,9 @@
     },
     "Said": {
       "properties": {
-        "kind": {
-          "type": "string"
-        },
-        "args": {
+        "parts": {
           "items": {
-            "type": "string"
-          },
-          "type": "array"
-        },
-        "of": {
-          "items": {
-            "$ref": "#/$defs/Said"
+            "$ref": "#/$defs/Part"
           },
           "type": "array"
         }

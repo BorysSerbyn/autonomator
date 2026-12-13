@@ -63,7 +63,7 @@ func (p Problem) Err() error {
 	if p.Fix.IsZero() {
 		return &said.Error{Text: p.Text}
 	}
-	return &said.Error{Text: said.Of("problem-fix", p.Text, p.Fix)}
+	return said.Errorf("%s: `%s`", p.Text, p.Fix)
 }
 
 type Key struct {
@@ -94,13 +94,17 @@ func StateOf(b Backend) State {
 }
 
 func (s State) Status() said.Text {
+	name := s.Name
 	switch {
 	case s.Name == NoBackend:
-		return said.So("no-backend-status")
+		return said.T("No model backend: only programs and streams run")
 	case s.Experimental:
-		return said.So("runs-with-experimental", s.Name).With(s.Problem)
+		name += " (experimental, untested)"
 	}
-	return said.So("runs-with", s.Name).With(s.Problem)
+	if s.Problem.IsZero() {
+		return said.T("Runs with " + name + ", ready")
+	}
+	return said.T("Runs with "+name+", but ", s.Problem)
 }
 
 type PlanLimitError struct {
@@ -149,7 +153,8 @@ func (s BuiltinSet) ReadOnly(name string) bool {
 
 const NoBackend = "none"
 
-var NoModel = Problem{Text: said.So("no-model-backend", NoBackend), Fix: said.So("cmd-settings-set", "llm.backend", strings.Join(modelBackends(), "|"))}
+var NoModel = Problem{Text: said.T("this install has no model backend (llm.backend is " + NoBackend + ")"),
+	Fix: said.T(said.Cmd("settings", "set", "llm.backend", "<"+strings.Join(modelBackends(), "|")+">"))}
 
 func modelBackends() []string {
 	def, _ := settings.Lookup("llm.backend")

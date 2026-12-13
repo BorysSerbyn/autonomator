@@ -74,7 +74,7 @@ func (p *program) run(ctx context.Context, a *App, rc runContext) (*RunResult, e
 		return res, fmt.Errorf("its executable can't be read: %w", err)
 	}
 	if !ok || rec.Program == nil || rec.Program.Executable != sum {
-		return res, &said.Error{Text: said.Of("executable-not-trusted", rc.trustCommand)}
+		return res, said.Errorf("its executable isn't the one you trusted: review it with `%s`", rc.trustCommand)
 	}
 	vars := map[string]string{
 		programs.TriggerEnv: rc.occ.Stored(),

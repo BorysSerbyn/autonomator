@@ -28,12 +28,7 @@
         }
       ],
       "health": "error",
-      "summarySays": {
-        "kind": "cant-run",
-        "args": [
-          "broken"
-        ]
-      },
+      "summary": "broken can't run",
       "target": {
         "action": "show-run",
         "routine": "broken",
@@ -58,13 +53,7 @@
         "health": "error"
       },
       "health": "error",
-      "summarySays": {
-        "kind": "outcome",
-        "args": [
-          "digest",
-          "failed"
-        ]
-      },
+      "summary": "digest failed",
       "target": {
         "action": "show-run",
         "routine": "digest",
@@ -87,12 +76,7 @@
       ],
       "stream": "keys",
       "health": "error",
-      "summarySays": {
-        "kind": "cant-run",
-        "args": [
-          "onkey"
-        ]
-      },
+      "summary": "onkey can't run",
       "target": {
         "action": "show-run",
         "routine": "onkey",
@@ -108,9 +92,7 @@
       "icon": "",
       "enabled": false,
       "health": "none",
-      "summarySays": {
-        "kind": "paused"
-      },
+      "summary": "Paused",
       "target": {
         "action": "show-run",
         "routine": "paused",
@@ -133,12 +115,7 @@
         "health": "ok"
       },
       "health": "ok",
-      "summarySays": {
-        "kind": "running-since",
-        "args": [
-          "2026-11-18T09:30:00Z"
-        ]
-      },
+      "summary": "Running since 09:30",
       "target": {
         "action": "show-run",
         "routine": "standup",
@@ -151,28 +128,14 @@
   "reasons": [
     {
       "action": "show-setup",
-      "text": "",
-      "says": {
-        "kind": "finish-setup",
-        "args": [
-          "1"
-        ]
-      },
-      "detailSays": {
-        "kind": "still-to-do",
-        "args": [
-          "Sign in to tracker"
-        ]
-      },
+      "text": "Finish Setup (1 to do)…",
+      "detail": "Still to do: Sign in to tracker",
       "health": "error"
     },
     {
       "action": "show-notifications",
-      "text": "",
+      "text": "Needs acknowledgement",
       "detail": "Approve",
-      "says": {
-        "kind": "needs-acknowledgement"
-      },
       "health": "attention"
     },
     {
@@ -180,24 +143,8 @@
       "routine": "broken",
       "section": "routines",
       "review": true,
-      "text": "",
-      "says": {
-        "kind": "cant-run",
-        "args": [
-          "broken"
-        ]
-      },
-      "detailSays": {
-        "kind": "problems",
-        "of": [
-          {
-            "kind": "text",
-            "args": [
-              "its file doesn't parse"
-            ]
-          }
-        ]
-      },
+      "text": "broken can't run",
+      "detail": "its file doesn't parse",
       "health": "error"
     },
     {
@@ -206,39 +153,15 @@
       "section": "routines",
       "run": "digest-1",
       "review": true,
-      "text": "",
+      "text": "digest failed",
       "detail": "exit 1",
-      "says": {
-        "kind": "outcome",
-        "args": [
-          "digest",
-          "failed"
-        ]
-      },
       "health": "error",
       "failed": true
     },
     {
       "action": "show-stream",
       "stream": "keys",
-      "text": "",
-      "says": {
-        "kind": "stream-failing",
-        "of": [
-          {
-            "kind": "text",
-            "args": [
-              "keys is failing: boom"
-            ]
-          },
-          {
-            "kind": "listeners",
-            "args": [
-              "onkey"
-            ]
-          }
-        ]
-      },
+      "text": "keys is failing: boom (onkey listens to it)",
       "health": "error"
     }
   ]

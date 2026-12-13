@@ -155,7 +155,7 @@ func (x *Hook) entry(rd Readiness) runstatus.Entry {
 
 func (x *Hook) problemOf(p problem.Problem) runstatus.Problem {
 	if t := x.trigger.approval(); t != nil && slices.Equal(p.By, []problem.Named{Stream{t.Stream}}) {
-		return runstatus.Problem{Says: said.So("subject", t.Stream).With(p.What), FixSays: p.Fix, Stream: t.Stream}
+		return runstatus.Problem{Says: said.T(t.Stream+" ", p.What), FixSays: p.Fix, Stream: t.Stream}
 	}
 	return runstatus.Problem{Says: p.Text(), FixSays: p.Fix}
 }
@@ -280,12 +280,18 @@ func (a *App) CheckOn(on hooks.On) error {
 	return fmt.Errorf("on.type %s isn't one of the events the stream %s prints: it declares %s", on.Type, on.Stream, declaredText(found))
 }
 
-func ErrFromAFile() error { return said.Err("program-from-a-file") }
+func ErrOnEventsFromAFile() error {
+	return said.Errorf("one on a stream's events acts on outside data: it's added and changed from its file's path, in a terminal (`%s`)", said.Cmd(Hooks.Name(), "create", "<name>", "--from", "<path>"))
+}
+
+func ErrFromAFile() error {
+	return said.Errorf("a program is added from its file's path, in a terminal (`%s`)", said.Cmd(Hooks.Name(), "create", "<name>", "--from", "<path>"))
+}
 
 func (a *App) CreatePrompt(ctx context.Context, w userfiles.Writers, name, file, source string, replace, typed bool) (path string, warning said.Text, err error) {
 	if replace {
 		if x, err := a.Runnable(name); err == nil && x.Prompt() == nil {
-			return "", warning, said.Err("is-a-program", name)
+			return "", warning, said.Errorf("%s is a program: it's changed from its file's path, in a terminal (`%s`)", name, said.Cmd(Hooks.Name(), "update", name, "--from", "<path>"))
 		}
 	}
 	parsed, err := read.Hook(name, file, source)

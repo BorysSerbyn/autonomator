@@ -4,8 +4,6 @@ import (
 	"path/filepath"
 )
 
-const DescriptionFile = "app.yaml"
-
 type ExternalApp struct {
 	Name        string
 	Dir, Path   string

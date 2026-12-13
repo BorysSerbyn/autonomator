@@ -6,7 +6,6 @@ import (
 	"github.com/BorysSerbyn/autonomator/core/internal/edge/schedule"
 	"github.com/BorysSerbyn/autonomator/core/internal/engine"
 	"github.com/BorysSerbyn/autonomator/core/internal/permissions"
-	"github.com/BorysSerbyn/autonomator/core/internal/said"
 	"github.com/BorysSerbyn/autonomator/core/internal/settings"
 	"github.com/BorysSerbyn/autonomator/core/internal/streams"
 	"github.com/BorysSerbyn/autonomator/core/internal/words"
@@ -81,19 +80,7 @@ func runningText(f engine.AppFacts) string {
 	return "Not running"
 }
 
-func permissionStateText(s permissions.Status) string {
-	switch s {
-	case permissions.Granted:
-		return "Allowed"
-	case permissions.Missing:
-		return "Not allowed"
-	case permissions.Unknown:
-		return "Can't be checked"
-	case permissions.Unsupported:
-		return "Not on this computer"
-	}
-	return "Not checked yet"
-}
+func permissionStateText(s permissions.Status) string { return s.Text() }
 
 func modeText(f engine.StreamFacts) string {
 	switch {
@@ -103,9 +90,4 @@ func modeText(f engine.StreamFacts) string {
 		return "Runs live"
 	}
 	return ""
-}
-
-func init() {
-	says("permission-state", func(t said.Text) string { return permissionStateText(permissions.Status(t.Arg(0))) })
-	says("resume-schedule", func(t said.Text) string { return "run it on its schedule (" + scheduleText(t.Arg(0)) + ")" })
 }

@@ -23,7 +23,7 @@ func script(t *testing.T, desc, body string) streams.Stream {
 	if err := os.WriteFile(filepath.Join(src, "watch"), []byte("#!/bin/sh\n"+body), 0o755); err != nil {
 		t.Fatal(err)
 	}
-	path := filepath.Join(src, streams.DescriptionFile)
+	path := filepath.Join(src, store.StreamFile)
 	if err := os.WriteFile(path, []byte(desc), 0o600); err != nil {
 		t.Fatal(err)
 	}

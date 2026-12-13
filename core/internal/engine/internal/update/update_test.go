@@ -18,8 +18,6 @@ import (
 	"strings"
 	"testing"
 	"time"
-
-	"github.com/BorysSerbyn/autonomator/core/internal/said"
 )
 
 func fakeGitHub(t *testing.T, token string, releases []Release, files map[string][]byte) *httptest.Server {
@@ -271,18 +269,18 @@ func withRepo(h http.Handler) http.Handler {
 
 func TestReporter(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "update-progress.json")
-	r := NewReporter(path, said.So("update-checking"))
+	r := NewReporter(path, "Checking for the latest release")
 	r.Tag("v1.2.0")
-	r.Step(said.So("update-building", "v1.2.0"))
+	r.Step("Building v1.2.0")
 	clock := time.Now()
 	r.now = func() time.Time { clock = clock.Add(time.Minute); return clock }
 	_, _ = r.Write([]byte("go build ./...\n\ncompiling Swift"))
 	p, ok, err := ReadProgress(path)
-	if err != nil || !ok || p.Tag != "v1.2.0" || p.StepSays.String() != "update-building v1.2.0" || p.Detail != "go build ./..." || p.FinishedAt != nil {
+	if err != nil || !ok || p.Tag != "v1.2.0" || p.Step != "Building v1.2.0" || p.Detail != "go build ./..." || p.FinishedAt != nil {
 		t.Fatalf("%+v %v %v", p, ok, err)
 	}
-	r.Finish(said.Text{}, errors.New("make: *** [install] Error 1"))
-	if p, _, _ = ReadProgress(path); p.FinishedAt == nil || p.ErrorSays.IsZero() || p.StepSays.String() != "update-building v1.2.0" {
+	r.Finish("", errors.New("make: *** [install] Error 1"))
+	if p, _, _ = ReadProgress(path); p.FinishedAt == nil || p.Error == "" || p.Step != "Building v1.2.0" {
 		t.Fatalf("finished: %+v", p)
 	}
 }

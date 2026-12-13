@@ -3,6 +3,7 @@ package engine
 import (
 	"context"
 	"path/filepath"
+	"strings"
 
 	"github.com/BorysSerbyn/autonomator/core/internal/said"
 
@@ -15,8 +16,8 @@ import (
 
 type hookStore struct{ place }
 
-var Hooks Store = &hookStore{place{name: "automations", noun: "automation", dir: Layout.Automations,
-	descFiles: []string{"automation.yaml", "routine.yaml", "program.yaml", "hook.yaml", "hook.prompt"}}}
+var Hooks Store = &hookStore{place{name: automationsDir, dir: Layout.Automations,
+	descFiles: func(r userfiles.Readers) []string { return r.HookFiles }}}
 
 func (s *hookStore) load(l Layout) ([]Installation, []Broken, error) {
 	f, err := read.Hooks(l.Automations())
@@ -80,28 +81,35 @@ func (s *hookStore) deleted(a *App, name string) said.Text {
 	st, path, _ := a.stored(name)
 	switch x, err := a.Runnable(name); {
 	case err == nil && x.On() != nil:
-		return said.So("deleted", st.Section, name)
+		return said.T("Deleted the ", said.NounOf(st.Section), " "+name+" and its settings.")
 	case filepath.Ext(path) == prompts.Ext:
-		return said.So("deleted-prompt", name, path)
+		return said.T("Deleted " + name + " (" + path + ") and its settings.")
 	}
-	return said.So("deleted-program", name, a.Layout.in(st.Data, name))
+	return said.T("Deleted the program " + name + " and its settings (its data folder " + a.Layout.in(st.Data, name) + " is kept).")
 }
 
 func (s *hookStore) installed(a *App, id, name, path string) said.Text {
-	return said.So("installed", s.section(a, name), id, name, path)
+	return said.F("Installed %s as the %s %q (%s), paused and not trusted.\nTurn it on (trust it, and what it depends on): %s",
+		id, said.NounOf(s.section(a, name)), name, path, said.Cmd(Hooks.Name(), "trust", name, "--resume"))
 }
 
-func (s *hookStore) installFix(name string) said.Text { return said.So("cmd-create", name) }
+func (s *hookStore) installFix(name string) said.Text {
+	return said.T(said.CmdFrom(Hooks.Name(), "program", "create", name))
+}
 
 func (a *App) AddedText(x *Hook, path string) said.Text {
 	name := x.Name()
+	turnOn := said.Cmd(Hooks.Name(), "trust", name, "--resume")
 	switch {
 	case x.On() != nil:
-		return said.So("added-on-events", x.Section(), name, path, a.LabeledOn(*x.On()).String())
+		return said.F("Added the %s %s (%s), off and not trusted. It runs when %s.\nTurn it on (trust it, and listen): %s",
+			said.NounOf(x.Section()), name, path, a.LabeledOn(*x.On()).String(), turnOn)
 	case x.Program() != nil:
-		return said.So("added-program", name, x.Program().Executable)
+		return said.F("Added the program %s (%s), paused and not trusted: it runs only once you trust it, dry runs too.\n"+
+			"Turn it on (trust it and run it on its schedule): %s", name, x.Program().Executable, turnOn)
 	}
-	return said.So("added-prompt", name, path)
+	return said.F("Added %s (%s), paused and not trusted.\nTry it: %s\nTurn it on (trust it, and what it depends on): %s",
+		name, path, said.Cmd("run", name, "--dry-run"), turnOn)
 }
 
 func (s *hookStore) Read(t *templates.Template, path, text string) error {
@@ -129,7 +137,7 @@ func (s *hookStore) Read(t *templates.Template, path, text string) error {
 func (s *hookStore) missing(a *App, name string, _ []string) error {
 	for _, other := range stores {
 		if other != s && other.Exists(a, name) {
-			return said.Err("is-not-an-automation", name, other.Name())
+			return said.Errorf("%s is a %s, not an %s (`%s`)", name, said.NounOf(other.Name()), said.NounOf(""), said.Cmd(other.Name(), "show", name))
 		}
 	}
 	all, _, _ := a.Runnables()
@@ -137,5 +145,8 @@ func (s *hookStore) missing(a *App, name string, _ []string) error {
 	for _, x := range all {
 		have = append(have, x.Name())
 	}
-	return said.Err("no-automation", append([]string{name}, have...)...)
+	if len(have) == 0 {
+		return said.Errorf("no %s %q: there are none installed", said.NounOf(""), name)
+	}
+	return said.Errorf("no %s %q (have: %s)", said.NounOf(""), name, strings.Join(have, ", "))
 }

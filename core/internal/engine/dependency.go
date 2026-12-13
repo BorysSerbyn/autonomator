@@ -129,7 +129,7 @@ func conflictIn(ns []node) *problem.Problem {
 	for _, n := range ns {
 		i := slices.IndexFunc(ns, func(o node) bool { return o.row == row{n.Dependency, true} })
 		if !n.Off && i >= 0 {
-			return &problem.Problem{What: said.Of("app-conflict", problem.Spoken(n.by, said.So("needs", n.Name())), problem.Spoken(ns[i].by, said.So("holds-it-closed")))}
+			return &problem.Problem{What: said.F("%s and %s: an app can't be both running and closed for one run", problem.Spoken(n.by, said.T("needs "+n.Name())), problem.Spoken(ns[i].by, said.T("holds it closed")))}
 		}
 	}
 	return nil

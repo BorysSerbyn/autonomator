@@ -419,7 +419,7 @@ func effort(e string) string {
 
 func CheckOutput(schema map[string]any, v any, section string) error {
 	if v == nil {
-		return said.Err("no-output", section)
+		return said.Errorf("the %s declares an output schema, but the result came back without one", said.NounOf(section))
 	}
 	b, err := json.Marshal(schema)
 	if err != nil {
@@ -441,7 +441,7 @@ func CheckOutput(schema map[string]any, v any, section string) error {
 		return err
 	}
 	if err := resolved.Validate(instance); err != nil {
-		return fmt.Errorf("%w: %w", said.Err("output-mismatch", section), err)
+		return fmt.Errorf("%w: %w", said.Errorf("the result doesn't match the %s's output schema", said.NounOf(section)), err)
 	}
 	return nil
 }

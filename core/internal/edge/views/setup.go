@@ -1,23 +1,26 @@
 package views
 
-import "github.com/BorysSerbyn/autonomator/core/internal/engine"
+import (
+	"github.com/BorysSerbyn/autonomator/core/internal/edge"
+	"github.com/BorysSerbyn/autonomator/core/internal/engine"
+)
 
 func Setup(f engine.SetupFacts) SetupOutput {
 	out := SetupOutput{Steps: make([]SetupStep, len(f.Steps)), Groups: []SetupGroup{}, Done: f.Done, Remaining: f.Remaining}
 	for i, sf := range f.Steps {
 		st := Step(sf)
-		g := setupGroups[st.Step]
+		g := setupGroups[sf.Step]
 		st.Group = g
 		out.Steps[i] = st
 		if len(out.Groups) == 0 || out.Groups[len(out.Groups)-1].Title != g {
-			out.Groups = append(out.Groups, SetupGroup{Title: g, Single: singleSetupGroups[st.Step]})
+			out.Groups = append(out.Groups, SetupGroup{Title: g, Single: singleSetupGroups[sf.Step]})
 		}
 		group := &out.Groups[len(out.Groups)-1]
 		group.steps++
 		if st.Done {
 			group.done++
 		}
-		group.Progress = setupProgress(st.Step, group.done, group.steps)
+		group.Progress = setupProgress(sf.Step, group.done, group.steps)
 	}
 	return out
 }
@@ -41,6 +44,9 @@ func Step(f engine.SetupStepFacts) SetupStep {
 		case st.Step == engine.StepApp && a.Name == "open":
 			ac.Help = openHelp
 		}
+	}
+	if st.Step == engine.StepFix {
+		st.Step = edge.ClockNoun
 	}
 	return st
 }

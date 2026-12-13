@@ -2,6 +2,57 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "runs.schema.json",
   "$defs": {
+    "Command": {
+      "properties": {
+        "of": {
+          "type": "string"
+        },
+        "args": {
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        },
+        "from": {
+          "type": "string"
+        },
+        "for": {
+          "type": "string"
+        }
+      },
+      "additionalProperties": false,
+      "type": "object",
+      "required": [
+        "of"
+      ]
+    },
+    "Noun": {
+      "properties": {
+        "section": {
+          "type": "string"
+        }
+      },
+      "additionalProperties": false,
+      "type": "object"
+    },
+    "Part": {
+      "properties": {
+        "text": {
+          "type": "string"
+        },
+        "noun": {
+          "$ref": "#/$defs/Noun"
+        },
+        "command": {
+          "$ref": "#/$defs/Command"
+        },
+        "schedule": {
+          "type": "string"
+        }
+      },
+      "additionalProperties": false,
+      "type": "object"
+    },
     "RunSummary": {
       "properties": {
         "id": {
@@ -110,18 +161,9 @@
     },
     "Said": {
       "properties": {
-        "kind": {
-          "type": "string"
-        },
-        "args": {
+        "parts": {
           "items": {
-            "type": "string"
-          },
-          "type": "array"
-        },
-        "of": {
-          "items": {
-            "$ref": "#/$defs/Said"
+            "$ref": "#/$defs/Part"
           },
           "type": "array"
         }

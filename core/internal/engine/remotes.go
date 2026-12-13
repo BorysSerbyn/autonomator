@@ -10,6 +10,7 @@ import (
 	"os"
 	"slices"
 	"strings"
+	"time"
 
 	"github.com/BorysSerbyn/autonomator/core/internal/said"
 
@@ -116,8 +117,11 @@ func (a *App) AddRemote(ctx context.Context, name, destination, command string, 
 	}
 	checked := a.checkRemote(ctx, name, r)
 	if checked.State != runstatus.RemoteConnected {
-		onPath := fmt.Sprint(!strings.ContainsAny(command, `/\`) && checked.State == runstatus.RemoteUnreachable)
-		return RemoteAdded{}, &said.Error{Text: said.So("remote-not-added", name, command, onPath).With(said.So("text", checked.Problem))}
+		why := checked.Problem
+		if !strings.ContainsAny(command, `/\`) && checked.State == runstatus.RemoteUnreachable {
+			why += fmt.Sprintf(". If %s isn't on the PATH an SSH session gets there, give its path: --command ~/.local/bin/%s", command, product.Command)
+		}
+		return RemoteAdded{}, fmt.Errorf("%s: %s", name, why)
 	}
 	if err := config.SetRemote(a.Layout.Config(), name, r); err != nil {
 		return RemoteAdded{}, err
@@ -197,12 +201,15 @@ func (a *App) remoteFindings(ctx context.Context, remotes []runstatus.Remote) []
 		}
 		r.Destination = cfg.Destination
 		f := Finding{Area: "remote", Subject: r.Name, Problem: runstatus.Problem{Text: r.Problem}}
-		down := runstatus.RemoteDown(r)
+		down := runstatus.RemoteDown(r, time.Now())
 		switch {
 		case !down.IsZero():
-			f.Text, f.Says, f.FixSays = "", said.So("down-because", r.Problem).With(down), said.Of("fix", down)
+			f.Text, f.Says, f.FixSays = "", down, runstatus.RemoteFix(r)
+			if r.Problem != "" {
+				f.Says = said.T(down, ": "+r.Problem)
+			}
 			if agent := a.AgentProblem(); agent != "" && r.State == runstatus.RemoteUnreachable {
-				f.FixSays = said.So("agent-then", agent).With(f.FixSays)
+				f.FixSays = said.T(agent+"; ", f.FixSays)
 			}
 			out = append(out, f)
 			continue
@@ -231,7 +238,10 @@ func remoteDoctor(ctx context.Context, r runstatus.Remote, cfg config.RemoteCore
 		if f.Subject != "" {
 			subject += ":" + remote.Printable(f.Subject)
 		}
-		fix := said.So("on-remote-fix", r.Name, remote.Printable(f.Fix))
+		fix := said.T("on " + r.Name)
+		if f.Fix != "" {
+			fix = said.T("on " + r.Name + ": " + remote.Printable(f.Fix))
+		}
 		out = append(out, Finding{Area: remote.Printable(f.Area), Subject: subject, Problem: runstatus.Problem{Text: remote.Printable(f.Text), FixSays: fix}, Warning: f.Warning})
 	}
 	return out

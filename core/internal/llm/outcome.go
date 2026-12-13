@@ -159,16 +159,16 @@ func verdict(res *Result, c Contract, section string) error {
 	}
 	switch {
 	case r == nil:
-		return &RunFailedError{Says: said.So("ended-without-outcome", section)}
+		return &RunFailedError{Says: said.T("the ", said.NounOf(section), " ended without reporting an outcome")}
 	case r.outcome == OutcomeFailed:
-		return &RunFailedError{Says: said.So("reported-failed", r.reason, section)}
+		return &RunFailedError{Says: said.T("the ", said.NounOf(section), " reported it failed: "+r.reason)}
 	case r.outcome == OutcomeNothingToDo && len(c.NothingToDo) == 0:
-		return &RunFailedError{Says: said.So("nothing-to-do-undeclared", r.reason, section)}
+		return &RunFailedError{Says: said.T("the ", said.NounOf(section), " reported nothing to do, but declares no nothing-to-do cases: "+r.reason)}
 	case r.outcome == OutcomeNothingToDo && !slices.Contains(c.NothingToDo, r.kase):
-		return &RunFailedError{Says: said.So("nothing-to-do-uncited", r.reason, section)}
+		return &RunFailedError{Says: said.T("the ", said.NounOf(section), " reported nothing to do without citing one of its cases: "+r.reason)}
 	case r.outcome == OutcomeDone:
 		if missing := res.missingWrites(c.Writes); len(missing) > 0 {
-			return &RunFailedError{Says: said.So("done-but-missing", strings.Join(missing, " and "), r.reason, section)}
+			return &RunFailedError{Says: said.F("the %s reported done, but %s never succeeded (its outcome contract needs it): %s", said.NounOf(section), strings.Join(missing, " and "), r.reason)}
 		}
 	}
 	res.Outcome, res.Reason, res.Case, res.Evidence = r.outcome, r.reason, r.kase, r.evidence

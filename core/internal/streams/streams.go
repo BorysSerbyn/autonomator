@@ -8,10 +8,6 @@ import (
 )
 
 const (
-	DescriptionFile = "stream.yaml"
-)
-
-const (
 	ModePoll = "poll"
 	ModeLive = "live"
 )

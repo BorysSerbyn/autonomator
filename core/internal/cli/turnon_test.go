@@ -8,17 +8,17 @@ import (
 	"testing"
 	"time"
 
+	"github.com/BorysSerbyn/autonomator/core/internal/edge/store"
 	"github.com/BorysSerbyn/autonomator/core/internal/edge/views"
 	"github.com/BorysSerbyn/autonomator/core/internal/engine"
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/enginetest"
 	"github.com/BorysSerbyn/autonomator/core/internal/permissions"
-	"github.com/BorysSerbyn/autonomator/core/internal/streams"
 )
 
 func TestTurningARoutineOnEventsOnTrustsItsStream(t *testing.T) {
 	a := enginetest.Fixture(t, nil, nil)
 	cfg := a.Layout.Config()
-	stream := routineFiles(t, streams.DescriptionFile, "executable: ./watch\nmode: poll\ninterval: 30s\nsecrets:\n  - name: turnon-cal-token\n", "watch", "true\n")
+	stream := routineFiles(t, store.StreamFile, "executable: ./watch\nmode: poll\ninterval: 30s\nsecrets:\n  - name: turnon-cal-token\n", "watch", "true\n")
 	program := routineFiles(t, "routine.yaml", "executable: ./act\nwrites: false\non: {stream: turnon-cal}\n", "act", "cat\n")
 	cliJSON[Change](t, cfg, "streams", "add", "turnon-cal", "--from", stream)
 	cliJSON[Change](t, cfg, "hooks", "add", "turnon-meet", "--from", program)
@@ -45,7 +45,7 @@ func TestTurningARoutineOnEventsOnTrustsItsStream(t *testing.T) {
 	if st := step(); st.Step != "" {
 		t.Fatalf("a trusted, paused hook is a setup step: %+v", st)
 	}
-	changed := routineFiles(t, streams.DescriptionFile, "executable: ./watch\nmode: poll\n", "watch", "echo changed\n")
+	changed := routineFiles(t, store.StreamFile, "executable: ./watch\nmode: poll\n", "watch", "echo changed\n")
 	mustCLI(t, cfg, "streams", "update", "turnon-cal", "--from", changed)
 	if st := step(); !turnOn() || st.Step == "" || st.Done || !strings.Contains(strings.Join(st.Commands, "\n"), "automations trust turnon-meet --yes --resume") {
 		t.Fatalf("a hook whose stream changed: %+v", st)
@@ -75,7 +75,7 @@ func TestTurningRoutinesOn(t *testing.T) {
 func TestPermissionsInTheCLI(t *testing.T) {
 	a := enginetest.Fixture(t, nil, nil)
 	cfg := a.Layout.Config()
-	stream := routineFiles(t, streams.DescriptionFile, "executable: ./watch\nmode: live\npermissions: [input-monitoring]\n", "watch", "sleep 60\n")
+	stream := routineFiles(t, store.StreamFile, "executable: ./watch\nmode: live\npermissions: [input-monitoring]\n", "watch", "sleep 60\n")
 	program := routineFiles(t, "routine.yaml", "executable: ./act\nwrites: false\non: {stream: perm-keys}\npermissions: [accessibility]\n", "act", "cat\n")
 	cliJSON[Change](t, cfg, "streams", "add", "perm-keys", "--from", stream)
 	cliJSON[Change](t, cfg, "hooks", "add", "perm-click", "--from", program)
