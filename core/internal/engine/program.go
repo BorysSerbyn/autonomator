@@ -3,11 +3,12 @@ package engine
 import (
 	"context"
 	"encoding/json"
-	"errors"
 	"fmt"
 	"os"
 	"strings"
 	"time"
+
+	"github.com/BorysSerbyn/autonomator/core/internal/said"
 
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/problem"
 	"github.com/BorysSerbyn/autonomator/core/internal/notifications"
@@ -72,7 +73,7 @@ func (p *program) run(ctx context.Context, a *App, rc runContext) (*RunResult, e
 		return res, fmt.Errorf("its executable can't be read: %w", err)
 	}
 	if !ok || rec.Program == nil || rec.Program.Executable != sum {
-		return res, errors.New("its executable isn't the one you trusted: review it with `" + rc.trustCommand + "`")
+		return res, &said.Error{Text: said.Of("executable-not-trusted", rc.trustCommand)}
 	}
 	vars := map[string]string{
 		programs.TriggerEnv: rc.occ.Stored(),

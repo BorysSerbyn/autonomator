@@ -11,6 +11,8 @@ import (
 	"strings"
 	"time"
 
+	"github.com/BorysSerbyn/autonomator/core/internal/edge/views"
+
 	"github.com/BorysSerbyn/autonomator/core/internal/edge"
 	"github.com/BorysSerbyn/autonomator/core/internal/edge/store"
 	"github.com/BorysSerbyn/autonomator/core/internal/engine"
@@ -285,10 +287,10 @@ func hookFieldsTable() GuideTable {
 		if f.Written != "" {
 			key = f.Written
 		}
-		t.Rows = append(t.Rows, []string{key, f.Type, "", "no", f.Description})
+		t.Rows = append(t.Rows, []string{key, f.Type, "", "no", views.Describe(f.Description)})
 	}
 	for _, f := range slices.Concat(settings.EnabledFields, settings.ScheduleFields, settings.RunFields, settings.PromptFields) {
-		t.Rows = append(t.Rows, []string{prompts.Namespace + "." + f.Name, fieldType(f), fieldDefault(f), "yes", f.Description})
+		t.Rows = append(t.Rows, []string{prompts.Namespace + "." + f.Name, fieldType(f), fieldDefault(f), "yes", views.Describe(f.Description)})
 	}
 	return t
 }
@@ -322,7 +324,7 @@ func fieldsTable(id string, fields []programs.Field) GuideTable {
 func settingsTable(id string, fields []settings.Field) GuideTable {
 	t := GuideTable{ID: id, Columns: []string{"Key", "Type", "Default", "Meaning"}}
 	for _, f := range fields {
-		t.Rows = append(t.Rows, []string{f.Name, fieldType(f), fieldDefault(f), f.Description})
+		t.Rows = append(t.Rows, []string{f.Name, fieldType(f), fieldDefault(f), views.Describe(f.Description)})
 	}
 	return t
 }
@@ -394,7 +396,7 @@ func backendsTable() (GuideTable, error) {
 				builtins = "any of its tool names; common ones below"
 			}
 		}
-		t.Rows = append(t.Rows, []string{name, strings.Join(models, ", "), b.Info().DefaultModel, builtins, def.EnumHelp[name]})
+		t.Rows = append(t.Rows, []string{name, strings.Join(models, ", "), views.Describe(b.Info().DefaultModel), builtins, def.EnumHelp[name]})
 	}
 	return t, nil
 }

@@ -14,7 +14,7 @@ import (
 	"sync"
 	"time"
 
-	"github.com/BorysSerbyn/autonomator/core/internal/words"
+	"github.com/BorysSerbyn/autonomator/core/internal/said"
 
 	"github.com/firebase/genkit/go/genkit"
 	"github.com/google/jsonschema-go/jsonschema"
@@ -417,7 +417,7 @@ func effort(e string) string {
 
 func CheckOutput(schema map[string]any, v any) error {
 	if v == nil {
-		return errors.New(words.Fill("the {ClockNoun} declares an output schema, but the result came back without one"))
+		return said.Err("no-output")
 	}
 	b, err := json.Marshal(schema)
 	if err != nil {
@@ -439,7 +439,7 @@ func CheckOutput(schema map[string]any, v any) error {
 		return err
 	}
 	if err := resolved.Validate(instance); err != nil {
-		return fmt.Errorf(words.Fill("the result doesn't match the {ClockNoun}'s output schema: %w"), err)
+		return fmt.Errorf("%w: %w", said.Err("output-mismatch"), err)
 	}
 	return nil
 }

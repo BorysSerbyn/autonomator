@@ -224,7 +224,7 @@ func TestAReadOnlySessionShowsNoSecrets(t *testing.T) {
 	run := string(c.ask(t, "runs show", map[string]any{"id": "r/1"}).Output)
 	status := string(c.ask(t, "status", nil).Output)
 	failed := c.ask(t, "runs", map[string]any{"routine": "x"})
-	if !strings.Contains(run, "Posted the report") || !strings.Contains(status, "Needs acknowledgement") || failed.ExitCode != 1 || failed.Error == "" {
+	if !strings.Contains(run, "Posted the report") || !strings.Contains(status, "needs-acknowledgement") || failed.ExitCode != 1 || failed.Error == "" {
 		t.Fatalf("%s\n%s\n%+v", run, status, failed)
 	}
 	if strings.Contains(run+status+string(failed.Output), "secret") {

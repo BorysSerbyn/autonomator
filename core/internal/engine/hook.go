@@ -2,7 +2,6 @@ package engine
 
 import (
 	"context"
-	"errors"
 	"fmt"
 	"io"
 	"os"
@@ -10,11 +9,12 @@ import (
 	"strings"
 	"time"
 
+	"github.com/BorysSerbyn/autonomator/core/internal/said"
+
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/problem"
 	"github.com/BorysSerbyn/autonomator/core/internal/hooks"
 	"github.com/BorysSerbyn/autonomator/core/internal/llm"
 	"github.com/BorysSerbyn/autonomator/core/internal/occurrence"
-	"github.com/BorysSerbyn/autonomator/core/internal/product"
 	"github.com/BorysSerbyn/autonomator/core/internal/programs"
 	"github.com/BorysSerbyn/autonomator/core/internal/prompts"
 	"github.com/BorysSerbyn/autonomator/core/internal/runstatus"
@@ -154,43 +154,43 @@ func (x *Hook) entry(rd Readiness) runstatus.Entry {
 		e.Problems = append(e.Problems, x.problemOf(p))
 	}
 	for _, p := range rd.self {
-		e.Problems = append(e.Problems, runstatus.Problem{Text: p.Text(), Fix: p.Fix, Untrusted: true})
+		e.Problems = append(e.Problems, runstatus.Problem{Says: p.Text(), FixSays: p.Fix, Untrusted: true})
 	}
 	return e
 }
 
 func (x *Hook) problemOf(p problem.Problem) runstatus.Problem {
 	if t := x.trigger.approval(); t != nil && slices.Equal(p.By, []problem.Named{Stream{t.Stream}}) {
-		return runstatus.Problem{Text: t.Stream + " " + p.What, Fix: p.Fix, Stream: t.Stream}
+		return runstatus.Problem{Says: said.So("subject", t.Stream).With(p.What), FixSays: p.Fix, Stream: t.Stream}
 	}
-	return runstatus.Problem{Text: p.Text(), Fix: p.Fix}
+	return runstatus.Problem{Says: p.Text(), FixSays: p.Fix}
 }
 
 func (x *Hook) actions(v HookFacts, rd Readiness, turnOn bool) Actions {
-	name, tree := v.Name, said.Tree
+	name, tree := v.Name, x.store.Name()
 	var as Actions
 	selfTrusted := !rd.broken && len(rd.self) == 0
 	x.trigger.actions(&as, name, selfTrusted, selfTrusted || !rd.broken && !rd.Config.DryRunsNeedTrust)
 	if v.Running || v.CatchingUp != nil || v.LastRun != nil && v.LastRun.Outcome == runstatus.OutcomeQueued {
-		as.add("stop", "stop", name)
+		as.add("stop", "", name)
 	}
 	as.toggle(tree, name, turnOn, v.Enabled, v.Trusted, "--resume")
-	as.add("logs", tree, "logs", name)
-	as.add("report", tree, "report", name)
+	as.add("logs", tree, name)
+	as.add("report", tree, name)
 	if x.action.memories() {
-		as.add("memories", "memory", "list", "--"+said.ClockNoun, name)
+		as.add("memories", tree, name)
 	}
 	if v.Program != nil && len(v.Program.Secrets) > 0 {
-		as.add("sign-in", "auth", "login", name)
+		as.add("sign-in", "", name)
 	}
 	if v.Gaps > 0 {
 		if v.CatchingUp == nil {
-			as.add("catch-up", tree, "catch-up", name)
+			as.add("catch-up", tree, name)
 		}
-		as.add("dismiss", tree, "dismiss", name)
+		as.add("dismiss", tree, name)
 	}
-	as.add("edit", tree, "update", name)
-	as.add("delete", tree, "delete", name)
+	as.add("edit", tree, name)
+	as.add("delete", tree, name)
 	return as
 }
 
@@ -216,7 +216,7 @@ type runContext struct {
 	x            *Hook
 	id           string
 	note         func(func(*runstatus.Run))
-	trustCommand string
+	trustCommand said.Text
 	inherit      []*os.File
 }
 
@@ -287,26 +287,23 @@ func (a *App) CheckOn(on hooks.On) error {
 	return fmt.Errorf("on.type %s isn't one of the events the stream %s prints: it declares %s", on.Type, on.Stream, declaredText(found))
 }
 
-func ErrFromAFile() error {
-	return errors.New("a program is added from its file's path, in a terminal (`" + product.Command + " " + said.Tree + " create <name> --from <path>`)")
-}
+func ErrFromAFile() error { return said.Err("program-from-a-file") }
 
-func (a *App) CreatePrompt(ctx context.Context, name, file, source string, replace, typed bool) (r hooks.Hook, warning string, err error) {
+func (a *App) CreatePrompt(ctx context.Context, name, file, source string, replace, typed bool) (r hooks.Hook, warning said.Text, err error) {
 	if replace {
 		if x, err := a.Runnable(name); err == nil && x.Prompt() == nil {
-			return r, "", fmt.Errorf("%s is a program: it's changed from its file's path, in a terminal (`%s %s update %s --from <path>`)",
-				name, product.Command, said.Tree, name)
+			return r, warning, said.Err("is-a-program", name)
 		}
 	}
 	parsed, err := hookFiles.Parse(name, file, source)
 	if err != nil {
-		return r, "", err
+		return r, warning, err
 	}
 	if parsed.Prompt == nil {
-		return r, "", ErrFromAFile()
+		return r, warning, ErrFromAFile()
 	}
 	if typed && (parsed.On != nil || a.onEvents(name)) {
-		return r, "", ErrOnEventsFromAFile()
+		return r, warning, ErrOnEventsFromAFile()
 	}
 	return a.writeHook(ctx, name, name+prompts.Ext, []byte(source), replace)
 }
@@ -316,22 +313,22 @@ func (a *App) onEvents(name string) bool {
 	return err == nil && x.On() != nil
 }
 
-func (a *App) Add(ctx context.Context, name, from string, replace bool) (r hooks.Hook, warning string, err error) {
+func (a *App) Add(ctx context.Context, name, from string, replace bool) (r hooks.Hook, warning said.Text, err error) {
 	raw, err := os.ReadFile(from)
 	if err != nil {
-		return r, "", err
+		return r, warning, err
 	}
 	return a.writeHook(ctx, name, from, raw, replace)
 }
 
-func (a *App) writeHook(ctx context.Context, name, from string, raw []byte, replace bool) (r hooks.Hook, warning string, err error) {
+func (a *App) writeHook(ctx context.Context, name, from string, raw []byte, replace bool) (r hooks.Hook, warning said.Text, err error) {
 	parsed, err := hookFiles.Parse(name, from, string(raw))
 	if err != nil {
-		return r, "", err
+		return r, warning, err
 	}
 	if p := parsed.Prompt; p != nil {
 		if p := a.NoModel(); p != nil {
-			return r, "", p.Err()
+			return r, warning, p.Err()
 		}
 		if warning, err = a.checkTools(ctx, &promptAction{p: *p, owner: storeFor(parsed)}); err != nil {
 			return r, warning, err
@@ -345,8 +342,7 @@ func (a *App) writeHook(ctx context.Context, name, from string, raw []byte, repl
 	s := storeFor(parsed)
 	if replace {
 		if x, err := a.Runnable(name); err == nil && x.store != s {
-			return r, warning, fmt.Errorf("%s is %s, and this is %s: delete it first, then add this", name,
-				x.trigger.called(x.action.called()), s.noun)
+			return r, warning, said.Err("kind-changed", name, x.trigger.called(x.action.called()), s.name)
 		}
 	}
 	if p := parsed.Program; p != nil {

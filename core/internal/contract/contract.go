@@ -10,6 +10,8 @@ import (
 	"sort"
 	"strings"
 
+	"github.com/BorysSerbyn/autonomator/core/internal/edge/views"
+
 	"github.com/BorysSerbyn/autonomator/core/internal/edge"
 
 	"github.com/invopop/jsonschema"
@@ -340,6 +342,7 @@ var componentNames = map[string]string{
 	"llm.Call":                     "ToolCall",
 	"llm.Write":                    "ToolWrite",
 	"settings.State":               "SettingState",
+	"said.Text":                    "Said",
 	"schedule.Info":                "ScheduleInfo",
 	"schedule.Picker":              "SchedulePicker",
 	"templates.Template":           "ShippedTemplate",
@@ -395,13 +398,13 @@ func settingsSchema() ([]byte, error) {
 		for _, f := range part.fields {
 			key := `^` + edge.ClockNouns + `\.[a-z0-9][a-z0-9-]*\.` + f.Name + `$`
 			if had, ok := patterns[key].(map[string]any); ok {
-				had["description"] = fmt.Sprintf("%s On %s: %s (default %v).", had["description"], part.when, f.Description, f.Default)
+				had["description"] = fmt.Sprintf("%s On %s: %s (default %v).", had["description"], part.when, views.Describe(f.Description), f.Default)
 				had["x-when"] = append(had["x-when"].([]string), part.when)
 				continue
 			}
 			p := settingSchema(settings.Setting{
 				Type: f.Type, Default: f.Default, Unit: f.Unit, Enum: f.Enum, Min: f.Min, Max: f.Max,
-				Description: f.Description + " Defaults to `autonomator." + f.Name + "` (or `" + f.Name + "`) in the " + edge.ClockNoun + "'s file.",
+				Description: views.Describe(f.Description) + " Defaults to `autonomator." + f.Name + "` (or `" + f.Name + "`) in the " + edge.ClockNoun + "'s file.",
 			})
 			if part.when != "" {
 				p["x-when"] = []string{part.when}
@@ -429,7 +432,7 @@ func settingsSchema() ([]byte, error) {
 
 func settingSchema(s settings.Setting) map[string]any {
 	p := map[string]any{
-		"description": s.Description,
+		"description": views.Describe(s.Description),
 		"x-type":      string(s.Type),
 	}
 	if s.Default != nil {

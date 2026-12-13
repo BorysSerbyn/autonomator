@@ -8,6 +8,8 @@ import (
 	"strings"
 	"time"
 
+	"github.com/BorysSerbyn/autonomator/core/internal/said"
+
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/problem"
 	"github.com/BorysSerbyn/autonomator/core/internal/runstatus"
 )
@@ -16,7 +18,7 @@ type Dependency interface {
 	Name() string
 	Unmet(a *App, off bool) *problem.Problem
 	outcome() runstatus.Outcome
-	untrusted(a *App) string
+	untrusted(a *App) said.Text
 	called() string
 	describe(a *App, r *DependencyFacts)
 	setupStep(a *App, users []DependentFacts) (SetupStepFacts, bool)
@@ -114,7 +116,7 @@ func untrustedIn(a *App, ns []node) []problem.Problem {
 		if slices.ContainsFunc(out, func(o problem.Problem) bool { return o.About == n.Dependency }) {
 			continue
 		}
-		if n.untrusted(a) != "" {
+		if !n.untrusted(a).IsZero() {
 			if p := n.unmet(a, n.by); p != nil {
 				out = append(out, *p)
 			}
@@ -127,8 +129,7 @@ func conflictIn(ns []node) *problem.Problem {
 	for _, n := range ns {
 		i := slices.IndexFunc(ns, func(o node) bool { return o.row == row{n.Dependency, true} })
 		if !n.Off && i >= 0 {
-			return &problem.Problem{What: problem.Spoken(n.by, "needs "+n.Name()) + " and " + problem.Spoken(ns[i].by, "holds it closed") +
-				": an app can't be both running and closed for one run"}
+			return &problem.Problem{What: said.Of("app-conflict", problem.Spoken(n.by, said.So("needs", n.Name())), problem.Spoken(ns[i].by, said.So("holds-it-closed")))}
 		}
 	}
 	return nil

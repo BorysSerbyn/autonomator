@@ -67,6 +67,13 @@
         "detail": {
           "type": "string"
         },
+        "says": {
+          "$ref": "#/$defs/Said",
+          "description": "Says and DetailSays are Text and Detail as values (their kind and what\nthey're about), as the core gives them; frontends read Text and Detail."
+        },
+        "detailSays": {
+          "$ref": "#/$defs/Said"
+        },
         "health": {
           "type": "string",
           "enum": [
@@ -178,6 +185,28 @@
         "notificationsRevision"
       ],
       "description": "Remote is another core: how it's reached, and its state as its session last gave it (one row of `remotes list --json`, and of run status's remotes)."
+    },
+    "Said": {
+      "properties": {
+        "kind": {
+          "type": "string"
+        },
+        "args": {
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        },
+        "of": {
+          "items": {
+            "$ref": "#/$defs/Said"
+          },
+          "type": "array"
+        }
+      },
+      "additionalProperties": false,
+      "type": "object",
+      "description": "Said is a sentence as a value: its kind, what it's about (Args) and the sentences it holds (Of); the edge words it."
     }
   },
   "items": {

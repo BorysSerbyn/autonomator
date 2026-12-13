@@ -221,7 +221,7 @@ func TestARemoteIsMirrored(t *testing.T) {
 	if r.RowsRevision != 1 {
 		t.Fatalf("unchanged rows bumped the revision: %+v", r)
 	}
-	if found := reloaded(t, here).remoteFindings(context.Background(), s.Remotes, time.Now()); len(found) != 1 || found[0].Subject != "homelab:setup" || found[0].Fix != "on homelab: autono setup" {
+	if found := reloaded(t, here).remoteFindings(context.Background(), s.Remotes); len(found) != 1 || found[0].Subject != "homelab:setup" || found[0].FixSays.String() != "on-remote-fix homelab autono setup" {
 		t.Fatalf("its doctor: %+v", found)
 	}
 
@@ -309,7 +309,7 @@ func TestARemoteIsMirrored(t *testing.T) {
 	if c := readCache(t, here, "homelab"); r.LastSeen == nil || r.Problem == "" || c.State != runstatus.RemoteUnreachable || len(c.Rows["automations"]) == 0 {
 		t.Fatalf("the cache lost its last rows: %+v %+v", r, c)
 	}
-	if found := reloaded(t, here).remoteFindings(context.Background(), s.Remotes, time.Now()); len(found) != 1 || found[0].Subject != "homelab" || !strings.Contains(found[0].Fix, "ssh me@moved") {
+	if found := reloaded(t, here).remoteFindings(context.Background(), s.Remotes); len(found) != 1 || found[0].Subject != "homelab" || !strings.Contains(found[0].FixSays.String(), "me@moved") {
 		t.Fatalf("%+v", found)
 	}
 }

@@ -2,7 +2,6 @@ package engine
 
 import (
 	"context"
-	"errors"
 	"fmt"
 	"io"
 	"os"
@@ -11,6 +10,8 @@ import (
 	"sort"
 	"strings"
 	"sync"
+
+	"github.com/BorysSerbyn/autonomator/core/internal/said"
 
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/installs"
 	"github.com/BorysSerbyn/autonomator/core/internal/product"
@@ -92,8 +93,15 @@ func (a *App) installedHash(name string) (string, error) {
 
 var shippedOnce = struct {
 	sync.Mutex
-	by map[string][]templates.Template
+	keep bool
+	by   map[string][]templates.Template
 }{by: map[string][]templates.Template{}}
+
+func keepShipped() {
+	shippedOnce.Lock()
+	defer shippedOnce.Unlock()
+	shippedOnce.keep = true
+}
 
 func shipped() ([]templates.Template, error) {
 	dir, err := product.Templates()
@@ -110,7 +118,9 @@ func shipped() ([]templates.Template, error) {
 		return nil, err
 	}
 	list = slices.DeleteFunc(list, func(t templates.Template) bool { return !t.RunsHere() })
-	shippedOnce.by[dir] = list
+	if shippedOnce.keep {
+		shippedOnce.by[dir] = list
+	}
 	return slices.Clone(list), nil
 }
 
@@ -478,10 +488,10 @@ func (a *App) trustedNow(name string) (bool, error) {
 		return false, err
 	}
 	why, p := a.notTrusted(x)
-	if why == "" && p != nil {
-		return false, errors.New(p.What)
+	if why.IsZero() && p != nil {
+		return false, &said.Error{Text: p.What}
 	}
-	return why == "", nil
+	return why.IsZero(), nil
 }
 
 func (a *App) trustNow(name string) error {

@@ -40,6 +40,10 @@ func Doctor(f engine.DoctorFacts) DoctorOutput {
 
 func finding(f engine.Finding) Finding {
 	out := Finding{Area: f.Area, Subject: f.Subject, Problem: f.Problem, Warning: f.Warning}
+	problem(&out.Problem)
+	if !f.WhySays.IsZero() {
+		f.Why = Say(f.WhySays)
+	}
 	if f.Section != "" {
 		out.Area = shownWords[f.Section].Noun
 	}

@@ -5,11 +5,12 @@ import (
 	"slices"
 	"strings"
 
+	"github.com/BorysSerbyn/autonomator/core/internal/said"
+
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/problem"
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/signin"
 	"github.com/BorysSerbyn/autonomator/core/internal/llm/registry"
 	"github.com/BorysSerbyn/autonomator/core/internal/mcp"
-	"github.com/BorysSerbyn/autonomator/core/internal/product"
 	"github.com/BorysSerbyn/autonomator/core/internal/programs"
 	"github.com/BorysSerbyn/autonomator/core/internal/runstatus"
 )
@@ -41,7 +42,7 @@ type SignIn struct{ name string }
 func (s SignIn) Name() string { return s.name }
 
 func (SignIn) outcome() runstatus.Outcome { return runstatus.OutcomeNeedsReauth }
-func (SignIn) untrusted(*App) string      { return "" }
+func (SignIn) untrusted(*App) said.Text   { return said.Text{} }
 func (SignIn) called() string             { return "sign-in" }
 func (s SignIn) describe(a *App, r *DependencyFacts) {
 	v := s.view(a, dependents{})
@@ -50,7 +51,7 @@ func (s SignIn) describe(a *App, r *DependencyFacts) {
 
 func (s SignIn) Unmet(a *App, _ bool) *problem.Problem {
 	if v := s.view(a, dependents{}); !v.SignedIn && v.Problem == "" {
-		return &problem.Problem{What: "needs the " + s.name + " sign-in", Fix: v.Fix}
+		return &problem.Problem{What: said.So("needs-sign-in", s.name), Fix: v.Fix}
 	}
 	return nil
 }
@@ -70,12 +71,12 @@ func (s SignIn) view(a *App, users dependents) SignInFacts {
 		v.SignedIn, v.Problem, v.AccountOf, v.Kind = st.(signin.State).SignedIn, st.(signin.State).Problem, x.AccountOf, x.Kind
 	}
 	if !v.SignedIn {
-		v.Actions.add("sign-in", "auth", "login", s.name)
+		v.Actions.add("sign-in", "", s.name)
 	}
 	return v
 }
 
-func SignInFix(name string) string { return product.Command + " auth login " + name }
+func SignInFix(name string) said.Text { return said.So("cmd-auth-login", name) }
 
 func (a *App) SignInViews() []SignInFacts {
 	set, users := a.SignIns(), a.dependents()
@@ -124,7 +125,7 @@ func (a *App) signInsBeside() *signin.Set {
 
 func (a *App) secretNameFree(s Store, name string, secrets []programs.Secret) error {
 	if _, taken := a.signInsBeside().Find(name); len(secrets) > 0 && taken {
-		return fmt.Errorf("%s is already a sign-in's name (`%s auth login %s`): give a %s with secrets another name", name, product.Command, name, s.Noun())
+		return said.Err("sign-in-name-taken", name, s.Name())
 	}
 	return nil
 }

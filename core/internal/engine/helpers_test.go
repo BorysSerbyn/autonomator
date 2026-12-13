@@ -93,7 +93,7 @@ func statusProblems(t testing.TB, a *App) map[string]string {
 		var own []string
 		for _, p := range r.Problems {
 			if p.Stream == "" {
-				own = append(own, p.Text)
+				own = append(own, p.Text+p.Says.String()+" "+p.FixSays.String())
 			}
 		}
 		if len(own) > 0 {

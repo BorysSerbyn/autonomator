@@ -25,6 +25,13 @@
         "body": {
           "type": "string"
         },
+        "says": {
+          "$ref": "#/$defs/Said",
+          "description": "Says and BodySays are Title and Body as values (their kind and what\nthey're about), as the core gives them; frontends read Title and Body."
+        },
+        "bodySays": {
+          "$ref": "#/$defs/Said"
+        },
         "action": {
           "type": "string",
           "enum": [
@@ -125,6 +132,28 @@
         "waiting"
       ],
       "description": "ListedNotification is a notification as `notifications list` gives it: with whether it waits, and the remote that made it, so frontends needn't work them out."
+    },
+    "Said": {
+      "properties": {
+        "kind": {
+          "type": "string"
+        },
+        "args": {
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        },
+        "of": {
+          "items": {
+            "$ref": "#/$defs/Said"
+          },
+          "type": "array"
+        }
+      },
+      "additionalProperties": false,
+      "type": "object",
+      "description": "Said is a sentence as a value: its kind, what it's about (Args) and the sentences it holds (Of); the edge words it."
     }
   },
   "items": {

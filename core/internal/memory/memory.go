@@ -10,7 +10,10 @@ import (
 	"os"
 	"path/filepath"
 	"slices"
+	"strconv"
 	"strings"
+
+	"github.com/BorysSerbyn/autonomator/core/internal/said"
 
 	"github.com/BorysSerbyn/autonomator/core/internal/atomicfile"
 	"github.com/BorysSerbyn/autonomator/core/internal/product"
@@ -85,30 +88,6 @@ func (s Store) Scopes() ([]string, error) {
 	return out, nil
 }
 
-type Words struct {
-	Every string
-	One   string
-	Flag  string
-}
-
-var words = Words{Every: "every one", One: "one", Flag: "--for"}
-
-func UseWords(w Words) { words = w }
-
-func ScopeName(scope string) string {
-	if scope == Global {
-		return words.Every
-	}
-	return scope
-}
-
-func hookArg(scope string) string {
-	if scope == Global {
-		return ""
-	}
-	return " " + words.Flag + " " + scope
-}
-
 func (s Store) AddWithin(scope, text string, limit int) (Memory, error) {
 	ms, err := s.List(scope)
 	if err != nil {
@@ -119,9 +98,7 @@ func (s Store) AddWithin(scope, text string, limit int) (Memory, error) {
 		size += len(m.Text)
 	}
 	if size > limit {
-		return Memory{}, fmt.Errorf("that would make %d characters of memories for %s, past memories.max-chars (%d): "+
-			"compact them (`"+product.Command+" memory compact%s`) or remove some first",
-			size, ScopeName(scope), limit, hookArg(scope))
+		return Memory{}, said.Err("memories-too-big", strconv.Itoa(size), scope, strconv.Itoa(limit))
 	}
 	return s.Add(scope, text)
 }
@@ -240,9 +217,9 @@ func (s Store) rewrite(scope, path string, fn func([]Memory) ([]Memory, error)) 
 func header(path, scope string) (string, error) {
 	raw, err := os.ReadFile(path)
 	if errors.Is(err, fs.ErrNotExist) {
-		who := words.Every
+		who := "all of them"
 		if scope != Global {
-			who = "the " + scope + " " + words.One
+			who = scope
 		}
 		return "# Memories for " + who + "\n\nOne per line starting with \"- \". Edit here or with `" + product.Command + " memory`.\n\n", nil
 	}

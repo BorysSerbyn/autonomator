@@ -142,8 +142,8 @@ func newAppsAddCmd(update bool) *cobra.Command {
 					name, d.Path, product.Command, name))
 			}
 			text := fmt.Sprintf("Updated the app %s (%s).", name, d.Path)
-			if v := a.AppView(d.Name); v.Untrusted != "" {
-				text += " It isn't trusted: " + v.Untrusted
+			if v := a.AppView(d.Name); !v.Untrusted.IsZero() {
+				text += " It isn't trusted: " + views.Say(v.Untrusted)
 			}
 			return emit(cmd, out, text)
 		}),
@@ -164,7 +164,7 @@ func newAppsDeleteCmd() *cobra.Command {
 			if err != nil {
 				return err
 			}
-			return emit(cmd, Change{Name: args[0], Path: d.Path}, d.Text)
+			return emit(cmd, Change{Name: args[0], Path: d.Path}, views.Say(d.Text))
 		}),
 	}
 	jsonFlag(cmd.Flags(), Change{})

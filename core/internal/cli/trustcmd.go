@@ -92,7 +92,7 @@ func trustFlow(cmd *cobra.Command, a *engine.App, x engine.Installation, t trust
 		question = "Trust " + name + " and its " + strings.Join(r.Also, " and its ") + t.what
 	}
 	if resuming {
-		question += ", and " + r.TurnOn.Resume
+		question += ", and " + views.Say(r.TurnOn.Resume)
 	}
 	already := name + " is already trusted as it is now."
 	switch {
@@ -102,7 +102,7 @@ func trustFlow(cmd *cobra.Command, a *engine.App, x engine.Installation, t trust
 		if !wantsJSON(cmd) {
 			fmt.Fprintln(cmd.OutOrStdout(), already)
 		}
-		question = strings.Replace(words.Capitalize(r.TurnOn.Resume), " it ", " "+name+" ", 1)
+		question = strings.Replace(words.Capitalize(views.Say(r.TurnOn.Resume)), " it ", " "+name+" ", 1)
 	default:
 		t.describe()
 		if t.check {
@@ -121,7 +121,7 @@ func trustFlow(cmd *cobra.Command, a *engine.App, x engine.Installation, t trust
 	if err != nil {
 		return err
 	}
-	return emit(cmd, t.view(), done)
+	return emit(cmd, t.view(), views.Say(done))
 }
 
 func confirmTrust(cmd *cobra.Command, yes bool, question string) error {

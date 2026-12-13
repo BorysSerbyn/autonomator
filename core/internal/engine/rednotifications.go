@@ -57,7 +57,7 @@ func notifyTurnedRed(a *App, now time.Time) {
 			body = string(r[:240]) + "…"
 		}
 		_, err := addNotification(a.Layout, notifications.Notification{
-			Source: notifications.SourceSystem, Title: why.Text, Body: body, Target: why.Target,
+			Source: notifications.SourceSystem, Title: why.Text, Says: why.Says, Body: body, BodySays: why.DetailSays, Target: why.Target,
 		}, now)
 		if err != nil {
 			fmt.Fprintln(os.Stderr, "warning: could not record a notification:", err)

@@ -10,6 +10,7 @@ import (
 
 	"github.com/BorysSerbyn/autonomator/core/internal/edge"
 	"github.com/BorysSerbyn/autonomator/core/internal/edge/views"
+	"github.com/BorysSerbyn/autonomator/core/internal/said"
 
 	"github.com/spf13/cobra"
 
@@ -209,7 +210,7 @@ func installTemplate(cmd *cobra.Command, a *engine.App, plan engine.TemplatePlan
 	if err != nil {
 		return err
 	}
-	warn(cmd, warning)
+	warn(cmd, said.So("text", warning))
 	last := added[len(added)-1]
 	out := InstallOutput{Template: t.ID, Kind: t.Kind, Hook: last.Name, Path: last.Path, Also: added[:len(added)-1]}
 	if wantsJSON(cmd) {
@@ -220,13 +221,13 @@ func installTemplate(cmd *cobra.Command, a *engine.App, plan engine.TemplatePlan
 		fmt.Fprintf(w, "%s: %s\n", t.ID, t.Description)
 	}
 	for _, x := range added {
-		fmt.Fprintln(w, x.Text)
+		fmt.Fprintln(w, views.Say(x.Text))
 	}
 	return nil
 }
 
 func warnTemplates(cmd *cobra.Command) {
 	for _, err := range engine.TemplateProblems() {
-		fmt.Fprintf(cmd.ErrOrStderr(), "warning: skipping %v\n", err)
+		fmt.Fprintf(cmd.ErrOrStderr(), "warning: skipping %v\n", views.Worded(err))
 	}
 }

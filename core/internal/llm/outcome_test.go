@@ -115,17 +115,17 @@ func TestOutcomes(t *testing.T) {
 		outcome   string
 	}{
 		"done":                         {steps: script{call("post", nil), report(OutcomeDone)}, outcome: OutcomeDone},
-		"no report":                    {steps: script{call("post", nil)}, wantErr: "without reporting"},
-		"reported failed":              {steps: script{report(OutcomeFailed)}, wantErr: "reported it failed"},
+		"no report":                    {steps: script{call("post", nil)}, wantErr: "ended-without-outcome"},
+		"reported failed":              {steps: script{report(OutcomeFailed)}, wantErr: "reported-failed"},
 		"write refused, model says ok": {failPosts: 1, steps: script{call("post", nil), report(OutcomeDone)}, wantErr: "post failed: channel is externally shared"},
 		"dry run intercepts writes":    {failPosts: 5, dryRun: true, steps: script{call("post", nil), report(OutcomeDone)}, outcome: OutcomeDone},
 		"bad report then good":         {steps: script{call(OutcomeTool, map[string]any{"outcome": "great"}), report(OutcomeDone)}, outcome: OutcomeDone},
 
-		"nothing to do, none declared":   {steps: script{call("read", nil), report(OutcomeNothingToDo)}, wantErr: "without reporting"},
+		"nothing to do, none declared":   {steps: script{call("read", nil), report(OutcomeNothingToDo)}, wantErr: "ended-without-outcome"},
 		"nothing to do, a declared case": {contract: scrum, steps: script{call("read", nil), reportCase(scrum.NothingToDo[1])}, outcome: OutcomeNothingToDo},
 		"nothing to do, an undeclared case": {contract: scrum, steps: script{call("read", nil),
-			reportCase("No stand-up message in the channel")}, wantErr: "without reporting"},
-		"done without the declared write": {contract: scrum, steps: script{call("read", nil), report(OutcomeDone)}, wantErr: "without reporting"},
+			reportCase("No stand-up message in the channel")}, wantErr: "ended-without-outcome"},
+		"done without the declared write": {contract: scrum, steps: script{call("read", nil), report(OutcomeDone)}, wantErr: "ended-without-outcome"},
 		"done after the declared write":   {contract: scrum, steps: script{call("post", nil), report(OutcomeDone)}, outcome: OutcomeDone},
 	} {
 		t.Run(name, func(t *testing.T) {

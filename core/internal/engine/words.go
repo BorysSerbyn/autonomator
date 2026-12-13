@@ -1,12 +1,11 @@
 package engine
 
 import (
-	"errors"
-	"fmt"
 	"path/filepath"
 
+	"github.com/BorysSerbyn/autonomator/core/internal/said"
+
 	"github.com/BorysSerbyn/autonomator/core/internal/hooks"
-	"github.com/BorysSerbyn/autonomator/core/internal/product"
 	"github.com/BorysSerbyn/autonomator/core/internal/prompts"
 	"github.com/BorysSerbyn/autonomator/core/internal/runstatus"
 )
@@ -19,18 +18,14 @@ type storeWords struct {
 	onEvents             bool
 }
 
-type Words struct {
-	Tree, Noun, Titles    string
-	ClockNoun, ClockNouns string
-	EventNoun, EventNouns string
-}
-
-var said Words
-
 var (
-	clockWords = storeWords{dataDir: "program-data", secret: "program", descFiles: []string{ClockProgramFile, ProgramFile}}
-	hookWords  = storeWords{dataDir: "hook-data", secret: "hook", descFiles: []string{HookFile, HookPrompt}, onEvents: true}
+	clockWords = storeWords{storeName: "routines", storeNoun: "routine", shown: runstatus.Shown{Section: "routines"},
+		dataDir: "program-data", secret: "program", descFiles: []string{ClockProgramFile, ProgramFile}}
+	hookWords = storeWords{storeName: "hooks", storeNoun: "hook", shown: runstatus.Shown{Section: "hooks"},
+		dataDir: "hook-data", secret: "hook", descFiles: []string{HookFile, HookPrompt}, onEvents: true}
 )
+
+const runnablesTree = "runnables"
 
 const (
 	ClockProgramFile = "routine.yaml"
@@ -51,11 +46,11 @@ func eventFiles(l Layout) HookFolder { return hookWords.files(l) }
 func templateKind(h hooks.Hook) string {
 	switch {
 	case h.On != nil:
-		return said.EventNoun
+		return hookWords.storeNoun
 	case h.Program != nil:
 		return "program"
 	}
-	return said.ClockNoun
+	return clockWords.storeNoun
 }
 
 func (l Layout) Automations() string { return l.in("automations") }
@@ -64,19 +59,16 @@ func (l Layout) HookLock(hook string) string {
 	return filepath.Join(l.Locks(), "routine-"+hook+".lock")
 }
 
-func ErrOnEventsFromAFile() error {
-	return errors.New("one on a stream's events acts on outside data: it's added and changed from its file's path, in a terminal (`" +
-		product.Command + " " + said.Tree + " create <name> --from <path>`)")
-}
+func ErrOnEventsFromAFile() error { return said.Err("on-events-from-a-file") }
 
-func (w storeWords) deletedText(name, path, data string) string {
+func (w storeWords) deletedText(name, path, data string) said.Text {
 	switch {
 	case w.onEvents:
-		return fmt.Sprintf("Deleted the %s %s and its settings.", w.storeNoun, name)
+		return said.So("deleted", w.storeName, name)
 	case filepath.Ext(path) == prompts.Ext:
-		return fmt.Sprintf("Deleted %s (%s) and its settings.", name, path)
+		return said.So("deleted-prompt", name, path)
 	}
-	return fmt.Sprintf("Deleted the program %s and its settings (its data folder %s is kept).", name, data)
+	return said.So("deleted-program", name, data)
 }
 
 const (

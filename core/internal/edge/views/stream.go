@@ -1,9 +1,11 @@
 package views
 
 import (
+	"github.com/BorysSerbyn/autonomator/core/internal/edge"
 	"github.com/BorysSerbyn/autonomator/core/internal/engine"
 	"github.com/BorysSerbyn/autonomator/core/internal/product"
 	"github.com/BorysSerbyn/autonomator/core/internal/streams"
+	"github.com/BorysSerbyn/autonomator/core/internal/words"
 )
 
 func Stream(f engine.StreamFacts) StreamView {
@@ -52,5 +54,33 @@ func Permissions(f engine.PermissionReportFacts) PermissionReport {
 }
 
 func Requested(f engine.PermissionRequestFacts) PermissionRequest {
-	return PermissionRequest{PermissionView: permissionView(f.PermissionFacts), Asked: f.Asked, Why: f.Why, Instructions: f.Instructions}
+	return PermissionRequest{PermissionView: permissionView(f.PermissionFacts), Asked: f.Asked, Why: Fix(f.Why), Instructions: f.Instructions}
+}
+
+func streamHint(undeclared bool) string {
+	if !undeclared {
+		return ""
+	}
+	return words.Capitalize(StreamHint()) + "."
+}
+
+func StreamHint() string {
+	return "it doesn't declare the events it prints: list them under events in its " + streams.DescriptionFile +
+		" (like key.end: End key pressed), so " + edge.ClockNouns + " pick from them and say what each means"
+}
+
+func streamSummary(f engine.StreamFacts) string {
+	switch f.State {
+	case "broken":
+		return words.Capitalize(Fix(f.Problem))
+	case "untrusted":
+		return "Not trusted (" + Fix(f.Untrusted) + ")"
+	case "paused":
+		return "Paused"
+	case "held":
+		return "Stopped: " + f.Held
+	case "failing":
+		return "Failing: " + f.Error
+	}
+	return f.ModeText
 }

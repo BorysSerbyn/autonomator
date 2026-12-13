@@ -30,8 +30,6 @@ func (g group) all(a *engine.App) ([]*engine.Hook, []engine.Broken, error) {
 	return slices.DeleteFunc(all, func(x *engine.Hook) bool { return !g.shows(x.Store().Name()) }), broken, err
 }
 
-var formerTrees = []string{edge.ClockNouns, edge.EventNouns}
-
 const formerStreams = "watchers"
 
 var formerTools = map[string][]string{

@@ -4,13 +4,15 @@ import (
 	"slices"
 	"strings"
 
+	"github.com/BorysSerbyn/autonomator/core/internal/said"
+
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/problem"
 )
 
 func (a *App) dependencyRows(ns []node, untrusted []problem.Problem) []DependencyFacts {
 	out := make([]DependencyFacts, len(ns))
 	for i, n := range ns {
-		by := make([]string, len(n.users))
+		by := make([]said.Text, len(n.users))
 		for j, d := range n.users {
 			by[j] = problem.Who(d)
 		}

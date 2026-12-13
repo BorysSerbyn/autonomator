@@ -7,6 +7,8 @@ import (
 	"testing"
 	"time"
 
+	"github.com/BorysSerbyn/autonomator/core/internal/said"
+
 	"github.com/BorysSerbyn/autonomator/core/internal/edge/store"
 	"github.com/BorysSerbyn/autonomator/core/internal/edge/wire"
 	"github.com/BorysSerbyn/autonomator/core/internal/engine"
@@ -114,7 +116,7 @@ type testBackend struct {
 }
 
 func (b *testBackend) New() (llm.Runner, error)                       { return b.runner, nil }
-func (*testBackend) Ready() (string, string)                          { return "", "" }
+func (*testBackend) Ready() (said.Text, string)                       { return said.Text{}, "" }
 func (*testBackend) PlanUsage(context.Context) ([]usage.Limit, error) { return planUsage() }
 
 func Fixture(t *testing.T, hooksByConcurrency map[string]string, gates map[string]chan struct{}) *engine.App {

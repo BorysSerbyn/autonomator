@@ -3,6 +3,8 @@ package contract
 import (
 	"reflect"
 
+	"github.com/BorysSerbyn/autonomator/core/internal/said"
+
 	"github.com/BorysSerbyn/autonomator/core/internal/edge"
 	"github.com/BorysSerbyn/autonomator/core/internal/edge/views"
 
@@ -112,6 +114,7 @@ var typeDescriptions = map[reflect.Type]string{
 	reflect.TypeFor[runstatus.CatchingUp]():             "CatchingUp is a catch-up under way: of the gaps it took, how many were caught up (Done), failed (Failed) and are still to run (Left).",
 	reflect.TypeFor[runstatus.Gap]():                    "Gap is an occurrence of a " + edge.ClockNoun + " whose runs stand alone that no run succeeded at and I didn't dismiss.",
 	reflect.TypeFor[runstatus.Target]():                 "Target is where choosing something leads (a reason, a notification): its action, worked out by the core, and what it's about.",
+	reflect.TypeFor[said.Text]():                        "Said is a sentence as a value: its kind, what it's about (Args) and the sentences it holds (Of); the edge words it.",
 	reflect.TypeFor[runstatus.Problem]():                "Problem is one thing wrong, as a value: what, its fix, and whether it's its own trust or its stream's.",
 	reflect.TypeFor[views.Confirm]():                    "Confirm is what to ask before taking an action.",
 	reflect.TypeFor[views.SetupGroup]():                 "SetupGroup is a group setup's steps are shown in, with its progress.",

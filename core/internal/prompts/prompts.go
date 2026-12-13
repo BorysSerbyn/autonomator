@@ -15,7 +15,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/BorysSerbyn/autonomator/core/internal/words"
+	"github.com/BorysSerbyn/autonomator/core/internal/said"
 
 	"github.com/BorysSerbyn/autonomator/core/internal/names"
 
@@ -65,12 +65,12 @@ var Fields = []Field{
 	{Name: "servers", Type: "list", Description: "The servers its tools come from: the app's plugins and the MCP servers added " +
 		"with `plugins add`. Needed when it lists tools."},
 	{Name: "parameters", Type: "list of parameters", Description: "Values that differ per person or project, each a " +
-		"per-{ClockNoun} setting ({ClockNouns}.<{ClockNoun}>.params.<name>); see Parameters."},
+		"setting of its own (its params.<name>); see Parameters."},
 	{Name: "platforms", Type: "list", Description: "The platforms it runs on (" + strings.Join(Platforms, ", ") + "); left out, all."},
 	{Name: "backends", Type: "list", Description: "The llm.backend values it works with; left out, all. A template " +
 		"that doesn't list the selected backend won't install."},
 	{Name: "plugins", Written: Namespace + ".plugins.<name>", Type: "section", Description: "Settings for an in-process " +
-		"plugin that takes them from {ClockNouns}; the plugin must be one of its servers."},
+		"plugin that takes them from prompts; the plugin must be one of its servers."},
 	{Name: "version", Type: "text", Description: "A template's version, shown beside it and what was installed from it " +
 		"(e.g. \"1.2.0\"); whether a template changed is told by its content, not this."},
 	{Name: "changes", Type: "text", Description: "A template's note of what changed in this version, shown when it's " +
@@ -192,9 +192,9 @@ func (s *Set) Find(name string) (Prompt, error) {
 		names = append(names, r.Name)
 	}
 	if len(names) == 0 {
-		return Prompt{}, fmt.Errorf(words.Fill("no {Noun} %q: there are no {Tree} installed"), name)
+		return Prompt{}, said.Err("no-automation", name)
 	}
-	return Prompt{}, fmt.Errorf(words.Fill("no {ClockNoun} %q (have: %s)"), name, strings.Join(names, ", "))
+	return Prompt{}, said.Err("no-prompt", append([]string{name}, names...)...)
 }
 
 func loadPartial(path, name string) (string, error) {
@@ -210,7 +210,7 @@ func loadPartial(path, name string) (string, error) {
 
 func parse(path, name string) (Prompt, error) {
 	if !names.Valid(name) {
-		return Prompt{}, errors.New(words.Fill("{ClockNoun} names are lowercase letters, digits and dashes (variants like name.variant.prompt aren't supported)"))
+		return Prompt{}, said.Err("prompt-name-invalid")
 	}
 	raw, err := os.ReadFile(path)
 	if err != nil {
@@ -529,7 +529,7 @@ func (s *Set) PromptPartials(memories string) map[string]string {
 
 func Parse(path, name, source string) (Prompt, error) {
 	if !names.Valid(name) {
-		return Prompt{}, fmt.Errorf(words.Fill("%q can't name a {ClockNoun}: lowercase letters, digits and dashes"), name)
+		return Prompt{}, said.Err("cant-name-prompt", name)
 	}
 	if strings.TrimSpace(source) == "" {
 		return Prompt{}, errors.New("the prompt is empty")
@@ -551,10 +551,4 @@ func checkFrontmatter(raw []byte) error {
 		return fmt.Errorf("frontmatter isn't valid YAML: %w", err)
 	}
 	return nil
-}
-
-func FillWords() {
-	for i := range Fields {
-		Fields[i].Description = words.Fill(Fields[i].Description)
-	}
 }

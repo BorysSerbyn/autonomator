@@ -11,6 +11,8 @@ import (
 	"testing"
 	"time"
 
+	"github.com/BorysSerbyn/autonomator/core/internal/said"
+
 	sdk "github.com/modelcontextprotocol/go-sdk/mcp"
 
 	"github.com/BorysSerbyn/autonomator/core/internal/apps"
@@ -87,9 +89,9 @@ func TestTheSchedulerKeepsAppsOpen(t *testing.T) {
 		if st == nil {
 			t.Fatal("no app step")
 		}
-		commands := []string{st.Fix}
+		commands := []string{st.Fix.String()}
 		for _, ac := range st.Actions {
-			commands = append(commands, strings.Join(ac.Command, " "))
+			commands = append(commands, strings.Join(append([]string{ac.Name, ac.Of, ac.Subject}, ac.Flags...), " "))
 		}
 		if st.Title != "Keep bridge-app running" || st.Subject != "bridge-app" || st.State != state ||
 			!slices.Equal(st.Who, []string{"standup"}) || command != "" && !strings.Contains(strings.Join(commands, "\n"), command) {
@@ -100,14 +102,14 @@ func TestTheSchedulerKeepsAppsOpen(t *testing.T) {
 		t.Fatalf("a step with nothing using it: %+v", st)
 	}
 	x := writePrompt(t, a, "standup", "autonomator.servers: [calendar]\n")
-	step("missing", "apps add bridge-app")
+	step("missing", "cmd-apps-add bridge-app")
 	addApp(t, a, "bridge-app", "[ -e '"+log+"' ] && [ ! -e '"+broken+"' ]\n", "echo >> '"+log+"'\n", false)
-	step("untrusted", "apps trust bridge-app --check")
+	step("untrusted", "review apps bridge-app")
 	d, _ := a.FindExternalApp("bridge-app")
 	if err := a.Trust(ExternalAppInstallation(d)); err != nil {
 		t.Fatal(err)
 	}
-	step("closed", "apps open bridge-app")
+	step("closed", "open apps bridge-app")
 
 	set := func(key, value string) {
 		t.Helper()
@@ -180,7 +182,7 @@ func TestWhatKeepsAnAppFromOpening(t *testing.T) {
 		t.Helper()
 		ps := a.Assess(hook).Problems
 		if len(ps) != 1 {
-			return problem.Problem{What: "none"}
+			return problem.Problem{What: said.So("none")}
 		}
 		return ps[0]
 	}
@@ -188,12 +190,12 @@ func TestWhatKeepsAnAppFromOpening(t *testing.T) {
 		name, text, fix string
 		change          func()
 	}{
-		{"missing", "its stream cal needs the app cal-app, which isn't installed", "apps add cal-app --from <folder>/app.yaml", func() {}},
-		{"untrusted", "its stream cal needs the app cal-app, which isn't trusted (not trusted yet)", "automations trust brief (it trusts cal-app too)",
+		{"missing", "spoken (needs-the-app-which cal-app (isnt-installed)) (its stream cal)", "cmd-apps-add cal-app", func() {}},
+		{"untrusted", "spoken (needs-the-app-which cal-app (isnt-trusted (not-trusted-yet))) (its stream cal)", "trusts-too cal-app (cmd-trust hooks brief)",
 			func() { addApp(t, a, "cal-app", "[ -e '"+marker+"' ]\n", "true\n", false) }},
-		{"untrusted, opened by hand", "its stream cal needs the app cal-app, which isn't trusted (not trusted yet)", "automations trust brief (it trusts cal-app too)",
+		{"untrusted, opened by hand", "spoken (needs-the-app-which cal-app (isnt-trusted (not-trusted-yet))) (its stream cal)", "trusts-too cal-app (cmd-trust hooks brief)",
 			func() { touch(t, marker) }},
-		{"trusted, not running", "its stream cal needs cal-app running", "apps open cal-app", func() {
+		{"trusted, not running", "spoken (needs-running cal-app) (its stream cal)", "cmd-apps-open cal-app", func() {
 			_ = os.Remove(marker)
 			d, _ := a.FindExternalApp("cal-app")
 			if err := a.Trust(ExternalAppInstallation(d)); err != nil {
@@ -205,11 +207,11 @@ func TestWhatKeepsAnAppFromOpening(t *testing.T) {
 		c.change()
 		a = a.reloaded(t)
 		p := about()
-		if p.Text() != c.text || !strings.HasSuffix(p.Fix, c.fix) || c.fix != "" && hook.problemOf(p).Stream == "" {
+		if p.Text().String() != c.text || !strings.HasSuffix(p.Fix.String(), c.fix) || c.fix != "" && hook.problemOf(p).Stream == "" {
 			t.Errorf("%s: %+v", c.name, p)
 		}
 	}
-	if ps := (Dependencies{{ExternalApp{"nowhere"}, false}}).Unmet(a); len(ps) != 1 || ps[0].Text() != "it needs the app nowhere, which isn't installed" {
+	if ps := (Dependencies{{ExternalApp{"nowhere"}, false}}).Unmet(a); len(ps) != 1 || ps[0].Text().String() != "spoken (needs-the-app-which nowhere (isnt-installed)) (it)" {
 		t.Errorf("a program's missing app: %+v", ps)
 	}
 }
@@ -258,7 +260,7 @@ func TestTrustingAProgramTrustsTheAppItNeeds(t *testing.T) {
 	if _, err := a.ApplyTrust(x, r, false); err != nil {
 		t.Fatal(err)
 	}
-	if why := a.AppView("cal-app").Untrusted; why != "" {
+	if why := a.AppView("cal-app").Untrusted; !why.IsZero() {
 		t.Fatalf("the app it needs isn't trusted: %s", why)
 	}
 }
@@ -267,7 +269,7 @@ func TestAnUntrustedAppItNeedsAsksForAReview(t *testing.T) {
 	a := testApp(t)
 	addApp(t, a, "cal-app", "exit 1\n", "true\n", false)
 	x := trustedProgram(t, a, "sync", "needs: [cal-app]\n", "true\n")
-	if v := x.View(a, &runstatus.Status{}, time.Now()); v.Trusted || !v.Actions.Has("turn-on") || !strings.Contains(v.Untrusted, "cal-app") {
+	if v := x.View(a, &runstatus.Status{}, time.Now()); v.Trusted || !v.Actions.Has("turn-on") || !strings.Contains(v.Untrusted.String(), "cal-app") {
 		t.Fatalf("a plain Turn On would trust cal-app unseen: %+v", v)
 	}
 	if r, err := a.ReviewTrust(x); err != nil || r.Trusted || len(x.ReviewView(a, r).Dependencies) != 1 || !x.ReviewView(a, r).Dependencies[0].TrustedToo {
@@ -321,17 +323,17 @@ func TestAProblemIsSpokenFromItsPaths(t *testing.T) {
 		}
 		var out []string
 		for _, p := range hook.Dependencies(a).Unmet(a) {
-			out = append(out, p.Text())
+			out = append(out, p.Text().String())
 		}
 		return out
 	}
-	if got := said(); !slices.Equal(got, []string{"its plugin imcp and its stream mail-watch need the app mail, which isn't installed"}) {
+	if got := said(); !slices.Equal(got, []string{"spoken (needs-the-app-which mail (isnt-installed)) (its plugin imcp) (its stream mail-watch)"}) {
 		t.Fatalf("one app on two paths: %q", got)
 	}
 	if err := a.SetEnabled(StreamInstallation(w), false); err != nil {
 		t.Fatal(err)
 	}
-	if got := said(); !slices.Equal(got, []string{"its plugin imcp needs the app mail, which isn't installed", "its stream mail-watch is paused"}) {
+	if got := said(); !slices.Equal(got, []string{"spoken (needs-the-app-which mail (isnt-installed)) (its plugin imcp)", "spoken (is-paused) (its stream mail-watch)"}) {
 		t.Fatalf("a paused stream's own list: %q", got)
 	}
 }
@@ -348,11 +350,11 @@ func TestAnUntrustedAppBehindAPausedStreamAsksForTurningOn(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if v := hook.View(a, &runstatus.Status{}, time.Now()); v.Trusted || !v.Actions.Has("turn-on") || !strings.Contains(v.Untrusted, "cal-app") {
+	if v := hook.View(a, &runstatus.Status{}, time.Now()); v.Trusted || !v.Actions.Has("turn-on") || !strings.Contains(v.Untrusted.String(), "cal-app") {
 		t.Fatalf("a plain Turn On would trust the app behind its paused stream unseen: %+v", v)
 	}
 	_, steps, err := a.runnableSteps(nil)
-	if err != nil || len(steps) != 1 || !strings.Contains(steps[0].Why, "cal-app") || a.isOn(hook) {
+	if err != nil || len(steps) != 1 || !strings.Contains(steps[0].Why.String(), "cal-app") || a.isOn(hook) {
 		t.Fatalf("setup and the keeper see it trusted and on: %+v %v", steps, err)
 	}
 }

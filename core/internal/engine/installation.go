@@ -11,10 +11,11 @@ import (
 	"sort"
 	"strings"
 
+	"github.com/BorysSerbyn/autonomator/core/internal/said"
+
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/problem"
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/signin"
 	"github.com/BorysSerbyn/autonomator/core/internal/hooks"
-	"github.com/BorysSerbyn/autonomator/core/internal/product"
 	"github.com/BorysSerbyn/autonomator/core/internal/programs"
 	"github.com/BorysSerbyn/autonomator/core/internal/secrets"
 	"github.com/BorysSerbyn/autonomator/core/internal/settings"
@@ -50,10 +51,10 @@ type Store interface {
 	load(l Layout) ([]Installation, []Broken, error)
 	add(a *App, name, from string, replace bool) (string, error)
 	remove(l Layout, name string) (string, error)
-	deleted(l Layout, name, path string) string
-	installed(id, name, path string) string
+	deleted(l Layout, name, path string) said.Text
+	installed(id, name, path string) said.Text
 	missing(a *App, name string, have []string) error
-	installFix(name string) string
+	installFix(name string) said.Text
 	inUse(a *App, name string) error
 	forget(a *App, name string) error
 	data(l Layout, name string) string
@@ -86,14 +87,14 @@ func (place) data(Layout, string) string { return "" }
 func (place) inUse(*App, string) error   { return nil }
 func (place) forget(*App, string) error  { return nil }
 func (p place) missing(_ *App, name string, _ []string) error {
-	return fmt.Errorf("no %s %q", p.noun, name)
+	return said.Err("no-such", p.name, name)
 }
-func (p place) installFix(name string) string {
-	return product.Command + " " + p.name + " add " + name + " --from <folder>/" + p.descFiles[0]
+func (p place) installFix(name string) said.Text {
+	return said.So("cmd-add", p.name, name)
 }
 
-func (p place) deleted(_ Layout, name, _ string) string {
-	return fmt.Sprintf("Deleted the %s %s.", p.noun, name)
+func (p place) deleted(_ Layout, name, _ string) said.Text {
+	return said.So("deleted", p.name, name)
 }
 
 var (
@@ -161,8 +162,8 @@ func (a *App) loadInstalled(s Store) ([]Installation, []Broken, error) {
 	}
 	kept := all[:0]
 	for _, x := range all {
-		if why := a.takenElsewhere(x.Name(), s); why != "" {
-			broken = append(broken, Broken{Name: x.Name(), Path: x.Path(), Err: errors.New(why + ": delete one (neither runs until then)")})
+		if why := a.takenElsewhere(x.Name(), s); !why.IsZero() {
+			broken = append(broken, Broken{Name: x.Name(), Path: x.Path(), Err: &said.Error{Text: said.Of("delete-one", why)}})
 			continue
 		}
 		kept = append(kept, x)
@@ -212,11 +213,11 @@ func (a *App) loaded(s Store, name string) (Installation, *problem.Problem) {
 	case err == nil:
 		return x, nil
 	case !s.Exists(a.Layout, name):
-		return nil, &problem.Problem{What: "isn't installed", Fix: s.installFix(name)}
+		return nil, &problem.Problem{What: said.So("isnt-installed"), Fix: s.installFix(name)}
 	case errors.As(err, &broken):
-		return nil, &problem.Problem{What: "doesn't load: " + broken.Err.Error()}
+		return nil, &problem.Problem{What: said.Of("doesnt-load", said.TextOf(broken.Err))}
 	}
-	return nil, &problem.Problem{What: "doesn't load: " + err.Error()}
+	return nil, &problem.Problem{What: said.Of("doesnt-load", said.TextOf(err))}
 }
 
 func (a *App) Installation(s Store, name string) (Installation, error) { return a.find(s, name) }
@@ -230,20 +231,23 @@ func (a *App) findInstallation(name string) (Installation, error) {
 	return a.find(installedStores[0], name)
 }
 
-func (a *App) takenElsewhere(name string, s Store) string {
+func (a *App) takenElsewhere(name string, s Store) said.Text {
 	for _, other := range stores {
 		if other != s && !sameTree(s, other) && other.Exists(a.Layout, name) {
-			return fmt.Sprintf("a %s named %q already exists", other.Noun(), name)
+			return said.So("name-taken", other.Name(), name)
 		}
 	}
-	return ""
+	return said.Text{}
 }
 
 func sameTree(s, other Store) bool { return s != nil && s.Tree() == other.Tree() }
 
-func (a *App) NameTaken(name string) string { return a.takenElsewhere(name, nil) }
+func (a *App) NameTaken(name string) said.Text { return a.takenElsewhere(name, nil) }
 
-type Deleted struct{ Path, Text string }
+type Deleted struct {
+	Path string
+	Text said.Text
+}
 
 func (a *App) Delete(s Store, name string) (Deleted, error) {
 	if s.Exists(a.Layout, name) {

@@ -14,7 +14,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/BorysSerbyn/autonomator/core/internal/words"
+	"github.com/BorysSerbyn/autonomator/core/internal/said"
 
 	"github.com/BorysSerbyn/autonomator/core/internal/names"
 
@@ -106,7 +106,7 @@ func loadFolder(root, dir string, forms []Form) (Template, error) {
 			continue
 		}
 		if t.DescFile != "" {
-			return Template{}, fmt.Errorf(words.Fill("it has both %s and %s: a template is one {ClockNoun}, {EventNoun}, stream or app"), t.DescFile, e.Name())
+			return Template{}, said.Err("two-description-files", t.DescFile, e.Name())
 		}
 		t.DescFile, t.Form, t.Kind = e.Name(), forms[i], forms[i].Noun()
 	}

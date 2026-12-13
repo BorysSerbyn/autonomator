@@ -52,7 +52,7 @@ func TestQueuedAndStopped(t *testing.T) {
 		t.Fatalf("a run queued for hours isn't stuck: %+v", s)
 	}
 	marked, _ := MarkInterrupted(path, t0.Add(time.Minute), func(string, Run) bool { return true })
-	if r, ok := marked["b"]; !ok || r.Outcome != OutcomeFailed || !strings.Contains(r.Reason, "waited for its turn") {
+	if r, ok := marked["b"]; !ok || r.Outcome != OutcomeFailed || r.ReasonSays.Kind != "interrupted-waiting" {
 		t.Fatalf("a run left queued by a restart: %+v", marked)
 	}
 }
@@ -76,13 +76,13 @@ func TestRed(t *testing.T) {
 	if len(red) != 3 {
 		t.Fatalf("red: %+v", red)
 	}
-	if why := red["routine:broken"]; why.Text != "broken can't run" || why.Detail != "bad cron" {
+	if why := red["routine:broken"]; why.Says.String() != "cant-run broken" || why.DetailSays.String() != "problems (text bad cron)" {
 		t.Errorf("routine: %+v", why)
 	}
 	if why := red["routine:h"]; why.Run != "r1" || why.Detail != "boom" {
 		t.Errorf("hook: %+v", why)
 	}
-	if why := red["stream:keys"]; why.Stream != "keys" || !strings.Contains(why.Text, "keys is failing") {
+	if why := red["stream:keys"]; why.Stream != "keys" || !strings.Contains(why.Says.String(), "keys is failing") {
 		t.Errorf("stream: %+v", why)
 	}
 }
@@ -137,17 +137,17 @@ func TestOneReasonPerStream(t *testing.T) {
 		t.Fatalf("reasons: %s %+v", s.Health, s.Reasons)
 	}
 	own, stream := s.Reasons[0], s.Reasons[1]
-	if own.Hook != "wave" || own.Text != "wave can't run" || own.Detail != "it isn't trusted" {
+	if own.Hook != "wave" || own.Says.String() != "cant-run wave" || own.DetailSays.String() != "problems (text it isn't trusted)" {
 		t.Errorf("the hook's own reason: %+v", own)
 	}
 	if stream.Stream != "home-key" || stream.Hook != "" ||
-		stream.Text != failing+" (home-joke, say-hi and wave listen to it)" {
+		stream.Says.String() != "stream-failing (text "+failing+") (listeners home-joke say-hi wave)" {
 		t.Errorf("the stream's reason: %+v", stream)
 	}
 	for _, h := range s.Entries {
 		switch h.Name {
 		case "home-joke", "say-hi":
-			if len(h.Problems) != 1 || h.Problems[0].Stream != "home-key" || h.Health != HealthError || h.Summary != h.Name+" can't run" {
+			if len(h.Problems) != 1 || h.Problems[0].Stream != "home-key" || h.Health != HealthError || h.SummarySays.String() != "cant-run "+h.Name {
 				t.Errorf("%s: %+v", h.Name, h)
 			}
 		case "wave":
@@ -161,7 +161,7 @@ func TestOneReasonPerStream(t *testing.T) {
 		}
 	}
 	_ = Sync(path, map[string]Setup{"home-joke": {Entry: Entry{Enabled: true, Stream: "home-key", Problems: []Problem{{Text: "home-key is paused", Stream: "home-key"}}}}}, t0)
-	if s = load(t, path); len(s.Reasons) != 1 || s.Reasons[0].Text != "home-key is paused (home-joke listens to it)" {
+	if s = load(t, path); len(s.Reasons) != 1 || s.Reasons[0].Says.String() != "stream-failing (text home-key is paused) (listeners home-joke)" {
 		t.Fatalf("one hook: %+v", s.Reasons)
 	}
 }
@@ -181,7 +181,7 @@ func TestWaitingNotifications(t *testing.T) {
 	}
 	s := set(Waiting{ID: "1", Title: "Ana asked for the report"})
 	if s.Health != HealthAttention || s.PendingAcknowledgements != 1 || len(s.Reasons) != 1 || s.Reasons[0].Action != "show-notifications" ||
-		s.Reasons[0].Text != "Needs acknowledgement" || s.Reasons[0].Detail != "Ana asked for the report" {
+		s.Reasons[0].Says.Kind != "needs-acknowledgement" || s.Reasons[0].Detail != "Ana asked for the report" {
 		t.Fatalf("one waiting: %+v", s)
 	}
 	if s := set(); s.Health != HealthOK || len(s.Reasons) != 0 || s.Waiting != nil || s.PendingAcknowledgements != 0 {
@@ -212,14 +212,14 @@ func TestWhatNeedsTurningOnIsSetups(t *testing.T) {
 	s, _ := Load(path)
 	var texts []string
 	for _, r := range s.Reasons {
-		texts = append(texts, r.Text)
+		texts = append(texts, r.Says.String())
 	}
-	if len(s.Reasons) != 2 || s.Reasons[0].Action != "show-setup" || s.Reasons[0].Text != "Finish Setup (3 to do)…" ||
-		s.Reasons[1].Text != "broken can't run" || s.Health != HealthError {
+	if len(s.Reasons) != 2 || s.Reasons[0].Action != "show-setup" || s.Reasons[0].Says.String() != "finish-setup 3" ||
+		s.Reasons[1].Says.String() != "cant-run broken" || s.Health != HealthError {
 		t.Fatalf("reasons %q", texts)
 	}
 	for _, h := range s.Entries {
-		if h.Name != "broken" && (h.Health != HealthError || h.Summary != "Needs turning on") {
+		if h.Name != "broken" && (h.Health != HealthError || h.SummarySays.Kind != "needs-turning-on") {
 			t.Errorf("%s: %s %q", h.Name, h.Health, h.Summary)
 		}
 	}
@@ -255,7 +255,7 @@ func TestSchedulerProblemAndRunningRuns(t *testing.T) {
 		t.Fatalf("marked = %v", marked)
 	}
 	s := load(t, path)
-	if r := s.Entries[0].LastRun; r.Outcome != OutcomeFailed || !strings.Contains(r.Reason, "interrupted") || r.FinishedAt == nil {
+	if r := s.Entries[0].LastRun; r.Outcome != OutcomeFailed || r.ReasonSays.Kind != "interrupted" || r.FinishedAt == nil {
 		t.Fatalf("interrupted run: %+v", r)
 	}
 }

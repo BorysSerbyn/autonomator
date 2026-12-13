@@ -161,8 +161,8 @@ func newStreamsAddCmd(update bool) *cobra.Command {
 			enabled, _ := a.Enabled(engine.StreamInstallation(w))
 			out := Change{Name: name, Path: w.Path, Enabled: &enabled}
 			hint := ""
-			if h := engine.StreamHint(w); h != "" {
-				hint = "\nHint: " + h + "."
+			if engine.StreamUndeclared(w) {
+				hint = "\nHint: " + views.StreamHint() + "."
 			}
 			if !update {
 				return emit(cmd, out, fmt.Sprintf("Added the stream %s (%s), not trusted: it runs only once you trust it.\n"+
@@ -170,8 +170,8 @@ func newStreamsAddCmd(update bool) *cobra.Command {
 					name, w.Path, product.Command, product.Command, name, hint))
 			}
 			text := fmt.Sprintf("Updated the stream %s (%s).", name, w.Path)
-			if why, err := a.Untrusted(engine.StreamInstallation(w)); err == nil && why != "" {
-				text += " It isn't trusted: " + why
+			if why, err := a.Untrusted(engine.StreamInstallation(w)); err == nil && !why.IsZero() {
+				text += " It isn't trusted: " + views.Say(why)
 			}
 			for _, h := range a.StreamView(name).Dependents {
 				if x, err := a.Runnable(h.Name); err == nil && x.On() != nil {
@@ -200,7 +200,7 @@ func newStreamsDeleteCmd() *cobra.Command {
 			if err != nil {
 				return err
 			}
-			return emit(cmd, Change{Name: name, Path: d.Path}, d.Text)
+			return emit(cmd, Change{Name: name, Path: d.Path}, views.Say(d.Text))
 		}),
 	}
 	jsonFlag(cmd.Flags(), Change{})

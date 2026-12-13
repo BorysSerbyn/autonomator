@@ -6,16 +6,17 @@ import (
 	"os"
 	"time"
 
+	"github.com/BorysSerbyn/autonomator/core/internal/product"
+	"github.com/BorysSerbyn/autonomator/core/internal/said"
+
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/problem"
 	"github.com/BorysSerbyn/autonomator/core/internal/occurrence"
-	"github.com/BorysSerbyn/autonomator/core/internal/product"
 	"github.com/BorysSerbyn/autonomator/core/internal/programs"
 	"github.com/BorysSerbyn/autonomator/core/internal/runstatus"
 	"github.com/BorysSerbyn/autonomator/core/internal/settings"
 	"github.com/BorysSerbyn/autonomator/core/internal/streams"
 	"github.com/BorysSerbyn/autonomator/core/internal/templates"
 	"github.com/BorysSerbyn/autonomator/core/internal/trust"
-	"github.com/BorysSerbyn/autonomator/core/internal/words"
 )
 
 type stream struct{ parsed streams.Stream }
@@ -70,9 +71,8 @@ func (s *streamStore) remove(l Layout, name string) (string, error) {
 
 func (s *streamStore) data(l Layout, name string) string { return l.StreamData(name) }
 
-func (s *streamStore) installed(id, name, path string) string {
-	return fmt.Sprintf("Installed %s as the stream %q (%s), not trusted: it runs once trusted, while a "+said.ClockNoun+" that's on listens to it.\n"+
-		"Trusting a "+said.EventNoun+" that listens to it trusts it too ("+product.Command+" "+said.Tree+" trust <"+said.EventNoun+"> --resume)", id, name, path)
+func (s *streamStore) installed(id, name, path string) said.Text {
+	return said.So("installed", s.Name(), id, name, path)
 }
 
 func (s *streamStore) Read(t *templates.Template, path, text string) error {
@@ -109,13 +109,13 @@ func (theClock) paused(*App) string                                  { return ""
 
 type Stream struct{ name string }
 
-func (s Stream) Name() string  { return s.name }
-func (s Stream) Named() string { return "its stream " + s.name }
+func (s Stream) Name() string     { return s.name }
+func (s Stream) Named() said.Text { return said.So("its", "stream", s.name) }
 
-func (s Stream) untrusted(a *App) string {
+func (s Stream) untrusted(a *App) said.Text {
 	x, p := a.loaded(Streams, s.name)
 	if p != nil {
-		return ""
+		return said.Text{}
 	}
 	why, _ := a.notTrusted(x)
 	return why
@@ -130,7 +130,7 @@ func (Stream) replay(occurrence.Listening, string, time.Time) (iter.Seq[occurren
 func (s Stream) paused(a *App) string {
 	if found, err := a.FindStream(s.name); err == nil {
 		if on, err := a.Enabled(StreamInstallation(found)); err == nil && !on {
-			return s.Named() + " is paused"
+			return "paused"
 		}
 	}
 	return ""
@@ -149,7 +149,7 @@ func (s Stream) view(a *App, users dependents) StreamFacts {
 	v := StreamFacts{Name: s.name, Dependents: users.on(s)}
 	x, p := a.loaded(Streams, s.name)
 	if p != nil {
-		v.Problem, v.Fix = "it "+p.What, p.Fix
+		v.Problem, v.Fix = said.So("subject", "it").With(p.What), p.Fix
 		v.stand()
 		return v
 	}
@@ -157,7 +157,7 @@ func (s Stream) view(a *App, users dependents) StreamFacts {
 	v.Path, v.Description, v.Mode, v.Program = found.Path, found.Description, found.Mode, programView(a, Streams, found.Program)
 	nodes := x.Dependencies(a).walk(a)
 	untrusted := untrustedIn(a, nodes)
-	v.Dependencies, v.Hint = a.dependencyRows(nodes, untrusted), StreamHint(found)
+	v.Dependencies, v.Undeclared = a.dependencyRows(nodes, untrusted), StreamUndeclared(found)
 	v.Held = heldIn(v.Dependencies)
 	if found.Mode == streams.ModePoll {
 		v.Interval, v.Timeout = settings.DurationText(found.Interval), settings.DurationText(found.Timeout)
@@ -166,10 +166,10 @@ func (s Stream) view(a *App, users dependents) StreamFacts {
 	rv, err := a.Review(x)
 	v.Changes = rv.Changes
 	switch why, p := rv.state(x, err); {
-	case why != "":
+	case !why.IsZero():
 		v.Untrusted = why
 	case p != nil:
-		v.Problem, v.Fix = "it "+p.What, p.Fix
+		v.Problem, v.Fix = said.So("subject", "it").With(p.What), p.Fix
 	case len(untrusted) > 0:
 		v.Untrusted = untrusted[0].Text()
 	default:
@@ -187,10 +187,10 @@ func (s Stream) view(a *App, users dependents) StreamFacts {
 	v.stand()
 	v.Actions.toggle(Streams.Name(), s.name, !v.Trusted, v.Enabled, v.Trusted)
 	if v.Program != nil && len(v.Program.Secrets) > 0 {
-		v.Actions.add("sign-in", "auth", "login", s.name)
+		v.Actions.add("sign-in", "", s.name)
 	}
-	v.Actions.add("edit", Streams.Name(), "update", s.name)
-	v.Actions.add("delete", Streams.Name(), "delete", s.name)
+	v.Actions.add("edit", Streams.Name(), s.name)
+	v.Actions.add("delete", Streams.Name(), s.name)
 	return v
 }
 
@@ -231,7 +231,7 @@ func (s Stream) Unmet(a *App, _ bool) *problem.Problem {
 		return p
 	}
 	if why := s.paused(a); why != "" {
-		return &problem.Problem{What: "is paused", Fix: product.Command + " streams resume " + s.name}
+		return &problem.Problem{What: said.So("is-paused"), Fix: said.So("cmd-streams-resume", s.name)}
 	}
 	return nil
 }
@@ -247,12 +247,12 @@ func (s Stream) problems(a *App) (stopping, failing []problem.Problem) {
 	}
 	by := []problem.Named{s}
 	for _, r := range rows {
-		if r.App != nil && !r.Off && !r.App.Running && r.App.Problem == "" {
-			return []problem.Problem{{What: "needs " + r.Name + " running", About: s, By: by, Fix: product.Command + " apps open " + r.Name}}, nil
+		if r.App != nil && !r.Off && !r.App.Running && r.App.Problem.IsZero() {
+			return []problem.Problem{{What: said.So("needs-running", r.Name), About: s, By: by, Fix: said.So("cmd-apps-open", r.Name)}}, nil
 		}
 	}
 	if state := a.StreamStates()[s.name]; state != nil && state.Error != "" {
-		return nil, []problem.Problem{{What: "is failing: " + state.Error, About: s, By: by}}
+		return nil, []problem.Problem{{What: said.So("is-failing", state.Error), About: s, By: by}}
 	}
 	return nil, nil
 }
@@ -291,13 +291,7 @@ func (a *App) streamEvents(parsed streams.Stream) []StreamEventFacts {
 	return out
 }
 
-func StreamHint(parsed streams.Stream) string {
-	if parsed.Declared() {
-		return ""
-	}
-	return "it doesn't declare the events it prints: list them under events in its " + streams.DescriptionFile +
-		" (like key.end: End key pressed), so " + said.ClockNouns + " pick from them and say what each means"
-}
+func StreamUndeclared(parsed streams.Stream) bool { return !parsed.Declared() }
 
 func (a *App) Streams() ([]streams.Stream, []Broken, error) {
 	installations, broken, err := a.installed(Streams)
@@ -367,22 +361,19 @@ func (v *StreamFacts) stand() {
 	case v.Mode != "":
 		v.ModeText = "Runs live"
 	}
-	if v.Hint != "" {
-		v.Hint = words.Capitalize(v.Hint) + "."
-	}
 	v.WontRun = wontRun(v.Dependencies)
 	switch {
-	case v.Problem != "":
-		v.State, v.Health, v.Summary = "broken", runstatus.HealthError, words.Capitalize(v.Problem)
+	case !v.Problem.IsZero():
+		v.State, v.Health = "broken", runstatus.HealthError
 	case !v.Trusted:
-		v.State, v.Health, v.Summary = "untrusted", runstatus.HealthAttention, "Not trusted ("+v.Untrusted+")"
+		v.State, v.Health = "untrusted", runstatus.HealthAttention
 	case !v.Enabled:
-		v.State, v.Health, v.Summary = "paused", runstatus.HealthNone, "Paused"
+		v.State, v.Health = "paused", runstatus.HealthNone
 	case v.Held != "":
-		v.State, v.Health, v.Summary = "held", runstatus.HealthNone, "Stopped: "+v.Held
+		v.State, v.Health = "held", runstatus.HealthNone
 	case v.Error != "":
-		v.State, v.Health, v.Summary = "failing", runstatus.HealthError, "Failing: "+v.Error
+		v.State, v.Health = "failing", runstatus.HealthError
 	default:
-		v.State, v.Health, v.Summary = "ok", runstatus.HealthOK, v.ModeText
+		v.State, v.Health = "ok", runstatus.HealthOK
 	}
 }

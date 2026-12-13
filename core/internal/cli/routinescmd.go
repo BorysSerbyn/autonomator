@@ -125,6 +125,6 @@ func kindCell(called string) string {
 
 func warnBroken(cmd *cobra.Command, broken []engine.Broken) {
 	for _, b := range broken {
-		fmt.Fprintf(cmd.ErrOrStderr(), "warning: skipping %v\n", b)
+		fmt.Fprintf(cmd.ErrOrStderr(), "warning: skipping %v\n", views.Worded(b))
 	}
 }

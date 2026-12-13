@@ -52,7 +52,7 @@ func resumable(a *engine.App, x *engine.Hook, mustBeTrusted bool) error {
 		return nil
 	}
 	why, err := a.Untrusted(x)
-	if err != nil || why == "" {
+	if err != nil || why.IsZero() {
 		return err
 	}
 	return fmt.Errorf("%s isn't trusted, so it can't be resumed from another core: trust it on its own core first", x.Name())

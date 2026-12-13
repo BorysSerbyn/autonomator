@@ -142,12 +142,12 @@ func setupBackend(cmd *cobra.Command, a *engine.App, p *prompt, self func(...str
 	if err != nil {
 		return err
 	}
-	fmt.Fprintln(w, "  Now: "+b.Status())
+	fmt.Fprintln(w, "  Now: "+views.Say(b.Status()))
 	chosen, err := a.BackendChosen()
 	switch {
 	case err != nil:
 		return err
-	case chosen && b.Problem == "":
+	case chosen && b.Problem.IsZero():
 		return nil
 	}
 	def, _ := settings.Lookup("llm.backend")
@@ -184,10 +184,10 @@ func setupBackend(cmd *cobra.Command, a *engine.App, p *prompt, self func(...str
 			return err
 		}
 	}
-	if b.SignIn != "" && p.Confirm("  "+words.Capitalize(b.Problem)+". Sign in to "+b.SignIn+" now?", true) {
+	if b.SignIn != "" && p.Confirm("  "+words.Capitalize(views.Say(b.Problem))+". Sign in to "+b.SignIn+" now?", true) {
 		self("auth", "login", b.SignIn)
-	} else if b.Problem != "" {
-		fmt.Fprintln(w, "  Still needed: "+b.Problem)
+	} else if !b.Problem.IsZero() {
+		fmt.Fprintln(w, "  Still needed: "+views.Say(b.Problem))
 	}
 	if st, ok, err := a.MCPStep(); err != nil {
 		return err

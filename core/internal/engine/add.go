@@ -1,14 +1,14 @@
 package engine
 
 import (
-	"errors"
+	"github.com/BorysSerbyn/autonomator/core/internal/said"
 
 	"github.com/BorysSerbyn/autonomator/core/internal/settings"
 )
 
 func (a *App) disableNew(s Store, name string, defs []settings.Setting) (undo func(), err error) {
-	if why := a.NameTaken(name); why != "" {
-		return nil, errors.New(why)
+	if why := a.NameTaken(name); !why.IsZero() {
+		return nil, &said.Error{Text: why}
 	}
 	if err := a.setEnabled(s, name, defs, false); err != nil {
 		return nil, err
@@ -23,8 +23,8 @@ func add[T any](a *App, s Store, name string, defs []settings.Setting, replace b
 	switch {
 	case replace:
 	case defs == nil:
-		if why := a.NameTaken(name); why != "" {
-			return none, errors.New(why)
+		if why := a.NameTaken(name); !why.IsZero() {
+			return none, &said.Error{Text: why}
 		}
 	default:
 		var err error

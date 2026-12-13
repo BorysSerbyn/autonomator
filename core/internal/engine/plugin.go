@@ -4,6 +4,8 @@ import (
 	"slices"
 	"strings"
 
+	"github.com/BorysSerbyn/autonomator/core/internal/said"
+
 	"github.com/BorysSerbyn/autonomator/core/internal/config"
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/problem"
 	"github.com/BorysSerbyn/autonomator/core/internal/plugins"
@@ -14,18 +16,18 @@ import (
 
 type Plugin struct{ name string }
 
-func (p Plugin) Name() string  { return p.name }
-func (p Plugin) Named() string { return "its plugin " + p.name }
+func (p Plugin) Name() string     { return p.name }
+func (p Plugin) Named() said.Text { return said.So("its", "plugin", p.name) }
 
 func (p Plugin) Unmet(a *App, _ bool) *problem.Problem {
 	if _, ok := a.Plugins.Find(p.name); !ok {
-		return &problem.Problem{What: "uses " + p.name + ", which no installed plugin or server provides"}
+		return &problem.Problem{What: said.So("uses-missing-plugin", p.name)}
 	}
 	return nil
 }
 
 func (Plugin) outcome() runstatus.Outcome { return "" }
-func (Plugin) untrusted(*App) string      { return "" }
+func (Plugin) untrusted(*App) said.Text   { return said.Text{} }
 func (Plugin) called() string             { return "plugin" }
 func (p Plugin) describe(a *App, r *DependencyFacts) {
 	v := p.view(a, dependents{})

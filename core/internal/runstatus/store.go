@@ -4,16 +4,16 @@ import (
 	"bytes"
 	"encoding/json"
 	"errors"
-	"fmt"
 	"io/fs"
 	"os"
 	"slices"
 	"sort"
+	"strconv"
 	"strings"
 	"time"
 
 	"github.com/BorysSerbyn/autonomator/core/internal/atomicfile"
-	"github.com/BorysSerbyn/autonomator/core/internal/words"
+	"github.com/BorysSerbyn/autonomator/core/internal/said"
 )
 
 func Load(path string) (*Status, error) {
@@ -135,21 +135,21 @@ func assess(s *Status, now time.Time) (Health, []Reason) {
 	reasons := []Reason{}
 	wrong := 0
 	if s.Problem != "" {
-		reasons = append(reasons, Reason{Target: Target{Action: "show-app"}, Health: HealthError, Text: "The scheduler can't work", Detail: s.Problem})
+		reasons = append(reasons, Reason{Target: Target{Action: "show-app"}, Health: HealthError, Says: said.So("scheduler-cant-work"), Detail: s.Problem})
 		wrong++
 	}
 	if n := len(s.SetupLeft); n > 0 {
-		reasons = append(reasons, Reason{Target: Target{Action: "show-setup"}, Health: HealthError, Text: fmt.Sprintf("Finish Setup (%d to do)…", n),
-			Detail: "Still to do: " + strings.Join(s.SetupLeft, ", ")})
+		reasons = append(reasons, Reason{Target: Target{Action: "show-setup"}, Health: HealthError, Says: said.So("finish-setup", strconv.Itoa(n)),
+			DetailSays: said.So("still-to-do", s.SetupLeft...)})
 		wrong++
 	}
 	attention := len(s.Waiting) > 0
 	if attention {
-		text, titles := "Needs acknowledgement", []string{}
+		titles := []string{}
 		for _, w := range s.Waiting {
 			titles = append(titles, w.Title)
 		}
-		reasons = append(reasons, Reason{Target: Target{Action: "show-notifications"}, Health: HealthAttention, Text: text, Detail: strings.Join(titles, "\n")})
+		reasons = append(reasons, Reason{Target: Target{Action: "show-notifications"}, Health: HealthAttention, Says: said.So("needs-acknowledgement"), Detail: strings.Join(titles, "\n")})
 	}
 	verdict := HealthNone
 	listeners, streamProblems := map[string][]string{}, map[string][]Problem{}
@@ -167,10 +167,10 @@ func assess(s *Status, now time.Time) (Health, []Reason) {
 			listeners[r.Stream] = append(listeners[r.Stream], r.Name)
 			r.Problems = own
 		}
-		if why := whyUnhealthy(r, now); why.Text != "" && !turnOnOnly(r) {
+		if why := whyUnhealthy(r, now); !why.Says.IsZero() && !turnOnOnly(r) {
 			reasons = append(reasons, why)
 			wrong++
-		} else if why := gapsReason(r); why.Text != "" && !turnOnOnly(r) {
+		} else if why := gapsReason(r); !why.Says.IsZero() && !turnOnOnly(r) {
 			reasons = append(reasons, why)
 			attention = true
 		}
@@ -178,17 +178,13 @@ func assess(s *Status, now time.Time) (Health, []Reason) {
 	}
 	sort.Strings(failing)
 	for _, w := range failing {
-		listening, verb := listeners[w], "listens"
-		if len(listening) > 1 {
-			verb = "listen"
-		}
 		reasons = append(reasons, Reason{Target: Target{Stream: w}.Aimed(""), Health: HealthError,
-			Text: fmt.Sprintf("%s (%s %s to it)", texts(streamProblems[w]), words.And(listening), verb)})
+			Says: said.Of("stream-failing", problemTexts(streamProblems[w])...).With(said.So("listeners", listeners[w]...))})
 		wrong++
 	}
 	for _, r := range s.Remotes {
 		if down(r) {
-			reasons = append(reasons, remoteDown(r, now))
+			reasons = append(reasons, remoteDown(r))
 			wrong++
 			continue
 		}
@@ -198,7 +194,7 @@ func assess(s *Status, now time.Time) (Health, []Reason) {
 		switch r.Health {
 		case HealthError:
 			if len(r.Reasons) == 0 {
-				reasons = append(reasons, Reason{Target: Target{Action: "show-remotes", Remote: r.Name}, Health: HealthError, Text: r.Name + " has a problem"})
+				reasons = append(reasons, Reason{Target: Target{Action: "show-remotes", Remote: r.Name}, Health: HealthError, Says: said.So("remote-has-a-problem", r.Name)})
 			}
 			wrong++
 		case HealthAttention:
@@ -210,15 +206,30 @@ func assess(s *Status, now time.Time) (Health, []Reason) {
 	return overall(wrong > 0, attention, verdict), reasons
 }
 
-func down(r Remote) bool { return r.State != RemoteConnected || !r.SchedulerAlive }
+func down(r Remote) bool { return r.Down() }
 
-func remoteDown(r Remote, now time.Time) Reason {
-	text, _ := r.Down(now)
-	return Reason{Target: Target{Action: "show-remotes", Remote: r.Name}, Health: HealthError, Text: text, Detail: r.Problem}
+func remoteDown(r Remote) Reason {
+	return Reason{Target: Target{Action: "show-remotes", Remote: r.Name}, Health: HealthError, Says: RemoteDown(r), Detail: r.Problem}
+}
+
+func RemoteDown(r Remote) said.Text {
+	since := r.Since.Format(time.RFC3339)
+	switch {
+	case r.State == RemoteUnreachable:
+		return said.So("remote-unreachable", r.Name, since, r.Destination)
+	case r.State == RemoteIncompatible:
+		return said.So("remote-incompatible", r.Name, since)
+	case r.State != RemoteConnected:
+		return said.So("remote-not-connected", r.Name)
+	case !r.SchedulerAlive:
+		return said.So("remote-scheduler-down", r.Name)
+	}
+	return said.Text{}
 }
 
 func onRemote(remote string, why Reason) Reason {
-	why.Remote, why.Text = remote, remote+": "+why.Text
+	why.Remote = remote
+	why.Says = said.So("on-remote", remote, why.Text).With(why.Says)
 	if why.Action == "show-setup" {
 		why.Action = "show-remotes"
 	}
@@ -299,99 +310,71 @@ func (r Entry) split() (own, stream []Problem) {
 	return own, stream
 }
 
-func texts(ps []Problem) string {
-	out := make([]string, len(ps))
+func problemTexts(ps []Problem) []said.Text {
+	out := make([]said.Text, len(ps))
 	for i, p := range ps {
-		out[i] = p.Text
+		out[i] = p.Said()
 	}
-	return strings.Join(out, "; ")
+	return out
 }
 
-func summary(h Health) string {
-	switch h {
-	case HealthOK:
-		return "All good"
-	case HealthNone:
-		return words.Fill("No {ClockNouns} enabled")
-	default:
-		return ""
+func (p Problem) Said() said.Text {
+	if p.Says.IsZero() {
+		return said.So("text", p.Text)
 	}
+	return p.Says
 }
 
-func entryState(r Entry, now time.Time) (Health, string) {
+func entryState(r Entry, now time.Time) (Health, said.Text) {
 	if !r.Enabled {
-		return HealthNone, "Paused"
+		return HealthNone, said.So("paused")
 	}
 	if turnOnOnly(r) {
-		return HealthError, "Needs turning on"
+		return HealthError, said.So("needs-turning-on")
 	}
-	if why := whyUnhealthy(r, now); why.Text != "" {
-		return HealthError, why.Text
+	if why := whyUnhealthy(r, now); !why.Says.IsZero() {
+		return HealthError, why.Says
 	}
 	if run := r.LastRun; run != nil {
 		switch run.Outcome {
 		case OutcomeRunning:
-			return HealthOK, "Running since " + run.StartedAt.Local().Format("15:04")
+			return HealthOK, said.So("running-since", run.StartedAt.Format(time.RFC3339))
 		case OutcomeQueued:
-			if run.Reason != "" {
-				return HealthOK, strings.ToUpper(run.Reason[:1]) + run.Reason[1:]
+			if !run.ReasonSays.IsZero() {
+				return HealthOK, said.Of("capitalized", run.ReasonSays)
 			}
-			return HealthOK, "Waiting for its turn"
+			if run.Reason != "" {
+				return HealthOK, said.Of("capitalized", said.So("text", run.Reason))
+			}
+			return HealthOK, said.So("waiting-for-its-turn")
 		}
 	}
-	if text := gapsText(r); text != "" {
-		return HealthAttention, text
+	if r.Gaps > 0 && r.OldestGap != nil {
+		return HealthAttention, GapsSaid(r.Gaps, r.OldestGap.At)
 	}
-	summary := "Runs by hand"
+	summary := said.So("runs-by-hand")
 	switch {
 	case r.Stream != "":
-		summary = "Waiting for events"
+		summary = said.So("waiting-for-events")
 	case r.NextRunAt != nil:
-		summary = "Next: " + when(*r.NextRunAt, now)
+		summary = said.So("next", r.NextRunAt.Format(time.RFC3339))
 	}
 	if reset(r) {
-		return HealthNone, "Permissions changed; " + strings.ToLower(summary[:1]) + summary[1:]
+		return HealthNone, said.Of("permissions-changed", summary)
 	}
 	return HealthOK, summary
 }
 
-func gapsText(r Entry) string {
-	if r.Gaps == 0 || r.OldestGap == nil {
-		return ""
-	}
-	oldest := r.OldestGap.At.Local().Format("Mon 2 Jan 15:04")
-	if r.Gaps == 1 {
-		return "1 run to catch up, " + oldest
-	}
-	return fmt.Sprintf("%s runs to catch up, the oldest %s", GapCount(r.Gaps), oldest)
+func GapsSaid(gaps int, oldest time.Time) said.Text {
+	return said.So("gaps", strconv.Itoa(gaps), oldest.Format(time.RFC3339))
 }
 
 func gapsReason(r Entry) Reason {
-	text := gapsText(r)
-	if text == "" {
+	if r.Gaps == 0 || r.OldestGap == nil {
 		return Reason{}
 	}
-	return Reason{Target: Target{Hook: r.Name, Section: r.Section, Run: r.OldestGap.Run, Gaps: true}.Aimed(""), Health: HealthAttention, Text: r.Name + ": " + text}
-}
-
-func When(t, now time.Time) string { return when(t, now) }
-
-func Stuck(run Run, now time.Time) bool { return run.Outcome == OutcomeRunning && stuck(run, now) }
-
-func when(t, now time.Time) string {
-	t, now = t.Local(), now.Local()
-	day := func(x time.Time) time.Time { return time.Date(x.Year(), x.Month(), x.Day(), 0, 0, 0, 0, time.Local) }
-	days := int(day(t).Sub(day(now)).Hours()/24 + 0.5)
-	switch {
-	case days == 0:
-		return "today " + t.Format("15:04")
-	case days == 1:
-		return "tomorrow " + t.Format("15:04")
-	case days > 1 && days < 7:
-		return t.Format("Mon 15:04")
-	default:
-		return t.Format("Jan 2 15:04")
-	}
+	return Reason{Target: Target{Hook: r.Name, Section: r.Section, Run: r.OldestGap.Run, Gaps: true}.Aimed(""), Health: HealthAttention,
+		Says: said.Of("named", GapsSaid(r.Gaps, r.OldestGap.At)).With(said.So("text", r.Name))}
 }
 
 func running(r Entry, now time.Time) bool {
@@ -414,12 +397,12 @@ func stuck(run Run, now time.Time) bool {
 func whyUnhealthy(r Entry, now time.Time) Reason {
 	why := Reason{Target: Target{Hook: r.Name, Section: r.Section}.Aimed(""), Health: HealthError}
 	if len(r.Problems) > 0 {
-		why.Text, why.Detail = r.Name+" can't run", texts(r.Problems)
+		why.Says, why.DetailSays = said.So("cant-run", r.Name), said.Of("problems", problemTexts(r.Problems)...)
 		return why
 	}
 	if r.NextRunAt != nil && now.Sub(*r.NextRunAt) > SchedulerGrace {
-		why.Text = fmt.Sprintf("%s didn't start at %s", r.Name, r.NextRunAt.Local().Format("15:04"))
-		why.Detail = "Its occurrence passed without a run: the scheduler may be stuck."
+		why.Says = said.So("didnt-start", r.Name, r.NextRunAt.Format(time.RFC3339))
+		why.DetailSays = said.So("occurrence-passed")
 		return why
 	}
 	run := r.LastRun
@@ -431,9 +414,9 @@ func whyUnhealthy(r Entry, now time.Time) Reason {
 	}
 	switch {
 	case run.Outcome == OutcomeRunning && stuck(*run, now):
-		why.Text, why.Detail = r.Name+" is stuck", "Its run is still going past its deadline."
+		why.Says, why.DetailSays = said.So("stuck", r.Name), said.So("past-deadline")
 	case run.Outcome.Health() == HealthError:
-		why.Text, why.Detail, why.Failed = r.Name+" "+run.Outcome.Said(), run.Reason, true
+		why.Says, why.Detail, why.DetailSays, why.Failed = said.So("outcome", r.Name, string(run.Outcome)), run.Reason, run.ReasonSays, true
 	}
 	return why
 }
@@ -477,9 +460,9 @@ func MarkInterrupted(path string, now time.Time, mark func(name string, run Run)
 		for i := range s.Entries {
 			if run := s.Entries[i].LastRun; run != nil && (run.Outcome == OutcomeRunning || run.Outcome == OutcomeQueued) && mark(s.Entries[i].Name, *run) {
 				fin := now
-				run.Reason = "interrupted: the scheduler stopped during the run"
+				run.Reason, run.ReasonSays = "", said.So("interrupted")
 				if run.Outcome == OutcomeQueued {
-					run.Reason = "interrupted: the scheduler stopped while the run waited for its turn"
+					run.ReasonSays = said.So("interrupted-waiting")
 				}
 				run.FinishedAt, run.Outcome = &fin, OutcomeFailed
 				marked[s.Entries[i].Name] = *run
@@ -507,6 +490,7 @@ func recompute(s *Status, now time.Time) {
 		s.Entries[i].settle(now)
 	}
 	s.Health, s.Reasons = assess(s, now)
-	s.Summary = summary(s.Health)
 	s.Busy = busy(s)
 }
+
+func Stuck(run Run, now time.Time) bool { return run.Outcome == OutcomeRunning && stuck(run, now) }

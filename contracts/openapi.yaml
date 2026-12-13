@@ -587,6 +587,13 @@ components:
           type: string
         fix:
           type: string
+        fixSays:
+          $ref: '#/components/schemas/Said'
+        says:
+          $ref: '#/components/schemas/Said'
+          description: |-
+            Says and FixSays are Text and Fix as values (their kind and what they're
+            about), as the core gives them; frontends read Text and Fix.
         stream:
           description: |-
             Stream is the stream it's about, when it's the stream it listens to that
@@ -989,6 +996,9 @@ components:
             Summary is its state in a few words ("Next: tomorrow 09:20", "standup
             failed", "Paused"), for frontends to show as is.
           type: string
+        summarySays:
+          $ref: '#/components/schemas/Said'
+          description: SummarySays is Summary as a value, as the core gives it.
         tag:
           description: |-
             Tag is the word shown beside its name in a list, when one is ("Prompt",
@@ -1141,6 +1151,8 @@ components:
           type: string
         body:
           type: string
+        bodySays:
+          $ref: '#/components/schemas/Said'
         command:
           description: |-
             Command shows the same in a terminal, for a frontend with no window of
@@ -1184,6 +1196,11 @@ components:
           type: string
         run:
           type: string
+        says:
+          $ref: '#/components/schemas/Said'
+          description: |-
+            Says and BodySays are Title and Body as values (their kind and what
+            they're about), as the core gives them; frontends read Title and Body.
         section:
           description: Section is the section Hook is shown in.
           enum:
@@ -1438,6 +1455,8 @@ components:
           type: string
         body:
           type: string
+        bodySays:
+          $ref: '#/components/schemas/Said'
         command:
           description: |-
             Command shows the same in a terminal, for a frontend with no window of
@@ -1471,6 +1490,11 @@ components:
           type: string
         run:
           type: string
+        says:
+          $ref: '#/components/schemas/Said'
+          description: |-
+            Says and BodySays are Title and Body as values (their kind and what
+            they're about), as the core gives them; frontends read Title and Body.
         section:
           description: Section is the section Hook is shown in.
           enum:
@@ -2335,6 +2359,11 @@ components:
           type: string
         reason:
           type: string
+        reasonSays:
+          $ref: '#/components/schemas/Said'
+          description: |-
+            ReasonSays is Reason as a value (its kind and what it's about), when the
+            core gave it one; frontends read Reason.
         result:
           $ref: '#/components/schemas/AgentResult'
           description: |-
@@ -2559,6 +2588,9 @@ components:
             Summary is its state in a few words ("Next: tomorrow 09:20", "standup
             failed", "Paused"), for frontends to show as is.
           type: string
+        summarySays:
+          $ref: '#/components/schemas/Said'
+          description: SummarySays is Summary as a value, as the core gives it.
         target:
           $ref: '#/components/schemas/RunStatusTarget'
           description: 'Target is what choosing its row shows: its window, on its review.'
@@ -2615,6 +2647,11 @@ components:
           type: string
         reason:
           type: string
+        reasonSays:
+          $ref: '#/components/schemas/Said'
+          description: |-
+            ReasonSays is Reason as a value (its kind and what it's about), when the
+            core gave it one; frontends read Reason.
         run:
           description: Run is that record's history ID.
           type: string
@@ -2629,6 +2666,13 @@ components:
       properties:
         fix:
           type: string
+        fixSays:
+          $ref: '#/components/schemas/Said'
+        says:
+          $ref: '#/components/schemas/Said'
+          description: |-
+            Says and FixSays are Text and Fix as values (their kind and what they're
+            about), as the core gives them; frontends read Text and Fix.
         stream:
           description: |-
             Stream is the stream it's about, when it's the stream it listens to that
@@ -2683,6 +2727,8 @@ components:
           type: array
         detail:
           type: string
+        detailSays:
+          $ref: '#/components/schemas/Said'
         failed:
           description: |-
             Failed is true when it's about a run that didn't succeed (its outcome's
@@ -2714,6 +2760,11 @@ components:
           type: string
         run:
           type: string
+        says:
+          $ref: '#/components/schemas/Said'
+          description: |-
+            Says and DetailSays are Text and Detail as values (their kind and what
+            they're about), as the core gives them; frontends read Text and Detail.
         section:
           description: Section is the section Hook is shown in.
           enum:
@@ -2887,6 +2938,11 @@ components:
           type: string
         reason:
           type: string
+        reasonSays:
+          $ref: '#/components/schemas/Said'
+          description: |-
+            ReasonSays is Reason as a value (its kind and what it's about), when the
+            core gave it one; frontends read Reason.
         routine:
           type: string
         sessionId:
@@ -3065,6 +3121,11 @@ components:
           type: string
         reason:
           type: string
+        reasonSays:
+          $ref: '#/components/schemas/Said'
+          description: |-
+            ReasonSays is Reason as a value (its kind and what it's about), when the
+            core gave it one; frontends read Reason.
         routine:
           type: string
         sessionId:
@@ -3121,6 +3182,21 @@ components:
       required:
         - runs
         - more
+      type: object
+    Said:
+      additionalProperties: false
+      description: 'Said is a sentence as a value: its kind, what it''s about (Args) and the sentences it holds (Of); the edge words it.'
+      properties:
+        args:
+          items:
+            type: string
+          type: array
+        kind:
+          type: string
+        of:
+          items:
+            $ref: '#/components/schemas/Said'
+          type: array
       type: object
     ScheduleInfo:
       additionalProperties: false

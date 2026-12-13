@@ -12,6 +12,8 @@ import (
 	"strings"
 	"time"
 
+	"github.com/BorysSerbyn/autonomator/core/internal/said"
+
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/problem"
 	"github.com/BorysSerbyn/autonomator/core/internal/permissions"
 	"github.com/BorysSerbyn/autonomator/core/internal/product"
@@ -34,19 +36,18 @@ func (p Permission) Unmet(a *App, _ bool) *problem.Problem {
 	if !a.PermissionState().Of(p.id).Blocks() {
 		return nil
 	}
-	return &problem.Problem{Fix: p.fix(),
-		What: fmt.Sprintf("needs the %s permission, which isn't allowed for %s", permissions.Label(p.id), product.Name)}
+	return &problem.Problem{Fix: p.fix(), What: said.So("needs-permission", permissions.Label(p.id))}
 }
 
-func (p Permission) fix() string {
+func (p Permission) fix() said.Text {
 	if where, url := permissionPane(p.id); url == "" {
-		return "turn it on for " + product.Name + strings.TrimRight(" "+where, " ")
+		return said.So("turn-it-on-for", where)
 	}
-	return product.Command + " permissions request " + p.id
+	return said.So("cmd-permissions-request", p.id)
 }
 
 func (Permission) outcome() runstatus.Outcome { return "" }
-func (Permission) untrusted(*App) string      { return "" }
+func (Permission) untrusted(*App) said.Text   { return said.Text{} }
 func (Permission) called() string             { return "permission" }
 func (p Permission) describe(a *App, r *DependencyFacts) {
 	v := p.view(a, dependents{})
@@ -119,9 +120,9 @@ func checkInChild() map[string]permissions.Status {
 
 type PermissionRequestFacts struct {
 	PermissionFacts
-	Asked        bool   `json:"asked"`
-	Why          string `json:"why,omitempty"`
-	Instructions string `json:"instructions,omitempty"`
+	Asked        bool      `json:"asked"`
+	Why          said.Text `json:"why,omitzero"`
+	Instructions string    `json:"instructions,omitempty"`
 }
 
 func (r *PermissionRequestFacts) instruct() {
@@ -152,7 +153,7 @@ func (a *App) RequestPermission(ctx context.Context, name string, now time.Time)
 	out := PermissionRequestFacts{PermissionFacts: Permission{name}.View(a)}
 	out.instruct()
 	if st, err := runstatus.Load(a.Layout.RunStatus()); err != nil || !st.SchedulerAlive(now) {
-		out.Why = "the scheduler isn't running, and only it asks as " + product.Name + ": `" + product.Command + " login-items start` (opening " + product.Name + " runs it too)"
+		out.Why = said.So("scheduler-not-running-to-ask")
 		return out, nil
 	}
 	dir := a.Layout.PermissionRequests()
@@ -172,7 +173,7 @@ func (a *App) RequestPermission(ctx context.Context, name string, now time.Time)
 		if ctx.Err() != nil {
 			return out, ctx.Err()
 		}
-		out.Why = "the scheduler didn't take the request: `" + product.Command + " doctor` says why"
+		out.Why = said.So("request-not-taken")
 		return out, nil
 	}
 	var req permissions.Request
@@ -188,7 +189,10 @@ func (a *App) RequestPermission(ctx context.Context, name string, now time.Time)
 		req = r
 		return !r.Asked || s.Of(name) == permissions.Granted
 	})
-	out.Asked, out.Why = req.Asked, req.Why
+	out.Asked = req.Asked
+	if req.Why != "" {
+		out.Why = said.So("text", req.Why)
+	}
 	out.stated(a.PermissionState().Of(name))
 	out.instruct()
 	return out, nil

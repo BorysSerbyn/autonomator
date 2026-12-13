@@ -30,6 +30,13 @@
         "fix": {
           "type": "string"
         },
+        "says": {
+          "$ref": "#/$defs/Said",
+          "description": "Says and FixSays are Text and Fix as values (their kind and what they're\nabout), as the core gives them; frontends read Text and Fix."
+        },
+        "fixSays": {
+          "$ref": "#/$defs/Said"
+        },
         "untrusted": {
           "type": "boolean",
           "description": "Untrusted is true for its own trust: it isn't trusted (yet, or since it\nchanged), which turning it on fixes."
@@ -51,6 +58,28 @@
         "text"
       ],
       "description": "Finding is one problem doctor found, with what fixes it: the problem, and what it's about."
+    },
+    "Said": {
+      "properties": {
+        "kind": {
+          "type": "string"
+        },
+        "args": {
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        },
+        "of": {
+          "items": {
+            "$ref": "#/$defs/Said"
+          },
+          "type": "array"
+        }
+      },
+      "additionalProperties": false,
+      "type": "object",
+      "description": "Said is a sentence as a value: its kind, what it's about (Args) and the sentences it holds (Of); the edge words it."
     }
   },
   "properties": {

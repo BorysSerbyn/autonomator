@@ -3,6 +3,8 @@ package engine
 import (
 	"time"
 
+	"github.com/BorysSerbyn/autonomator/core/internal/said"
+
 	"github.com/BorysSerbyn/autonomator/core/internal/hooks"
 	"github.com/BorysSerbyn/autonomator/core/internal/mcp"
 	"github.com/BorysSerbyn/autonomator/core/internal/permissions"
@@ -42,7 +44,7 @@ type HookFacts struct {
 	AgentModel    string                `json:"agentModel,omitempty"`
 	AgentEffort   string                `json:"agentEffort,omitempty"`
 	Trusted       bool                  `json:"trusted"`
-	Untrusted     string                `json:"untrusted,omitempty"`
+	Untrusted     said.Text             `json:"untrusted,omitempty"`
 	Changes       []string              `json:"changes,omitempty"`
 	Resumed       bool                  `json:"resumed,omitempty"`
 	Actions       Actions               `json:"actions,omitempty"`
@@ -57,7 +59,7 @@ type DependencyFacts struct {
 	Name       string           `json:"name"`
 	Called     string           `json:"called"`
 	Off        bool             `json:"off,omitempty"`
-	By         []string         `json:"by"`
+	By         []said.Text      `json:"by"`
 	TrustedToo bool             `json:"trustedToo,omitempty"`
 	App        *AppFacts        `json:"app,omitempty"`
 	Permission *PermissionFacts `json:"permission,omitempty"`
@@ -78,14 +80,14 @@ type AppFacts struct {
 	RunningText   string           `json:"runningText"`
 	RunningError  string           `json:"runningError,omitempty"`
 	Trusted       bool             `json:"trusted"`
-	Untrusted     string           `json:"untrusted,omitempty"`
+	Untrusted     said.Text        `json:"untrusted,omitempty"`
 	Changes       []string         `json:"changes,omitempty"`
-	Problem       string           `json:"problem,omitempty"`
-	Fix           string           `json:"fix,omitempty"`
+	Problem       said.Text        `json:"problem,omitempty"`
+	Fix           said.Text        `json:"fix,omitempty"`
 	Dependents    []DependentFacts `json:"dependents,omitempty"`
 	HeldBy        []string         `json:"heldBy,omitempty"`
-	ReopenFailed  string           `json:"reopenFailed,omitempty"`
-	ReopenFix     string           `json:"reopenFix,omitempty"`
+	ReopenFailed  said.Text        `json:"reopenFailed,omitempty"`
+	ReopenFix     said.Text        `json:"reopenFix,omitempty"`
 }
 
 type PermissionFacts struct {
@@ -94,7 +96,7 @@ type PermissionFacts struct {
 	State       permissions.Status `json:"state"`
 	Where       string             `json:"where,omitempty"`
 	SettingsURL string             `json:"settingsUrl,omitempty"`
-	Fix         string             `json:"fix,omitempty"`
+	Fix         said.Text          `json:"fix,omitempty"`
 	Blocks      bool               `json:"blocks"`
 	Shown       bool               `json:"shown"`
 	StateText   string             `json:"stateText"`
@@ -107,7 +109,7 @@ type SignInFacts struct {
 	SignedIn   bool             `json:"signedIn"`
 	Problem    string           `json:"problem,omitempty"`
 	AccountOf  string           `json:"accountOf,omitempty"`
-	Fix        string           `json:"fix"`
+	Fix        said.Text        `json:"fix"`
 	Actions    Actions          `json:"actions,omitempty"`
 	Dependents []DependentFacts `json:"dependents,omitempty"`
 }
@@ -125,9 +127,9 @@ type StreamFacts struct {
 	Program      *ProgramFacts         `json:"program,omitempty"`
 	Enabled      bool                  `json:"enabled"`
 	Trusted      bool                  `json:"trusted"`
-	Untrusted    string                `json:"untrusted,omitempty"`
-	Problem      string                `json:"problem,omitempty"`
-	Fix          string                `json:"fix,omitempty"`
+	Untrusted    said.Text             `json:"untrusted,omitempty"`
+	Problem      said.Text             `json:"problem,omitempty"`
+	Fix          said.Text             `json:"fix,omitempty"`
 	Changes      []string              `json:"changes,omitempty"`
 	Dependents   []DependentFacts      `json:"dependents,omitempty"`
 	LastPollAt   *time.Time            `json:"lastPollAt,omitempty"`
@@ -139,10 +141,9 @@ type StreamFacts struct {
 	Held         string                `json:"held,omitempty"`
 	Actions      Actions               `json:"actions,omitempty"`
 	Events       []StreamEventFacts    `json:"events,omitempty"`
-	Hint         string                `json:"hint,omitempty"`
+	Undeclared   bool                  `json:"undeclared,omitempty"`
 	ModeText     string                `json:"modeText,omitempty"`
 	State        string                `json:"state,omitempty"`
-	Summary      string                `json:"summary,omitempty"`
 	Health       runstatus.Health      `json:"health,omitempty"`
 	WontRun      string                `json:"wontRun,omitempty"`
 }
@@ -166,39 +167,41 @@ type PluginFacts struct {
 type Action struct {
 	Line    bool     `json:"-"`
 	Name    string   `json:"name"`
-	Command []string `json:"command"`
+	Of      string   `json:"of,omitempty"`
+	Subject string   `json:"subject,omitempty"`
+	Flags   []string `json:"flags,omitempty"`
 	Review  bool     `json:"review,omitempty"`
 }
 
 type SetupStepFacts struct {
-	Step     string   `json:"step"`
-	Subject  string   `json:"subject,omitempty"`
-	Section  string   `json:"section,omitempty"`
-	Title    string   `json:"title"`
-	Done     bool     `json:"done"`
-	Optional bool     `json:"optional,omitempty"`
-	Auto     bool     `json:"auto,omitempty"`
-	Prepare  string   `json:"prepare,omitempty"`
-	SignIn   string   `json:"signIn,omitempty"`
-	Setting  string   `json:"setting,omitempty"`
-	Settings []string `json:"settings,omitempty"`
-	Actions  Actions  `json:"actions,omitempty"`
-	State    string   `json:"-"`
-	Why      string   `json:"-"`
-	Who      []string `json:"-"`
-	Names    []string `json:"-"`
-	Offered  int      `json:"-"`
-	Label    string   `json:"-"`
-	Fix      string   `json:"-"`
-	When     string   `json:"-"`
-	Trusted  bool     `json:"-"`
-	Paused   bool     `json:"-"`
-	Blocks   bool     `json:"-"`
-	Openable bool     `json:"-"`
-	Backend  string   `json:"-"`
-	APIURL   string   `json:"-"`
-	CLI      string   `json:"-"`
-	Lists    string   `json:"-"`
+	Step     string    `json:"step"`
+	Subject  string    `json:"subject,omitempty"`
+	Section  string    `json:"section,omitempty"`
+	Title    string    `json:"title"`
+	Done     bool      `json:"done"`
+	Optional bool      `json:"optional,omitempty"`
+	Auto     bool      `json:"auto,omitempty"`
+	Prepare  string    `json:"prepare,omitempty"`
+	SignIn   string    `json:"signIn,omitempty"`
+	Setting  string    `json:"setting,omitempty"`
+	Settings []string  `json:"settings,omitempty"`
+	Actions  Actions   `json:"actions,omitempty"`
+	State    string    `json:"-"`
+	Why      said.Text `json:"-"`
+	Who      []string  `json:"-"`
+	Names    []string  `json:"-"`
+	Offered  int       `json:"-"`
+	Label    string    `json:"-"`
+	Fix      said.Text `json:"-"`
+	When     string    `json:"-"`
+	Trusted  bool      `json:"-"`
+	Paused   bool      `json:"-"`
+	Blocks   bool      `json:"-"`
+	Openable bool      `json:"-"`
+	Backend  string    `json:"-"`
+	APIURL   string    `json:"-"`
+	CLI      string    `json:"-"`
+	Lists    string    `json:"-"`
 }
 
 type SetupFacts struct {

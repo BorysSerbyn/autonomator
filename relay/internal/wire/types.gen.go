@@ -297,6 +297,7 @@ type RunStatusEntry struct {
 	CatchingUp    *RunStatusCatchingUp `json:"catchingUp,omitempty"`
 	Health        string               `json:"health,omitempty"`
 	Summary       string               `json:"summary,omitempty"`
+	SummarySays   Said                 `json:"summarySays,omitzero"`
 	Target        RunStatusTarget      `json:"target"`
 	Running       bool                 `json:"running,omitempty"`
 }
@@ -307,6 +308,7 @@ type RunStatusGap struct {
 	Origin     string    `json:"origin"`
 	Outcome    string    `json:"outcome,omitempty"`
 	Reason     string    `json:"reason,omitempty"`
+	ReasonSays Said      `json:"reasonSays,omitzero"`
 	Run        string    `json:"run,omitempty"`
 	Health     string    `json:"health,omitempty"`
 }
@@ -314,16 +316,20 @@ type RunStatusGap struct {
 type RunStatusProblem struct {
 	Text      string `json:"text"`
 	Fix       string `json:"fix,omitempty"`
+	Says      Said   `json:"says,omitzero"`
+	FixSays   Said   `json:"fixSays,omitzero"`
 	Untrusted bool   `json:"untrusted,omitempty"`
 	Stream    string `json:"stream,omitempty"`
 }
 
 type RunStatusReason struct {
 	RunStatusTarget
-	Text   string `json:"text"`
-	Detail string `json:"detail,omitempty"`
-	Health string `json:"health"`
-	Failed bool   `json:"failed,omitempty"`
+	Text       string `json:"text"`
+	Detail     string `json:"detail,omitempty"`
+	Says       Said   `json:"says,omitzero"`
+	DetailSays Said   `json:"detailSays,omitzero"`
+	Health     string `json:"health"`
+	Failed     bool   `json:"failed,omitempty"`
 }
 
 type RunStatusRemote struct {
@@ -363,6 +369,7 @@ type RunStatusRun struct {
 	QueuedAt     *time.Time `json:"queuedAt,omitempty"`
 	Outcome      string     `json:"outcome"`
 	Reason       string     `json:"reason,omitempty"`
+	ReasonSays   Said       `json:"reasonSays,omitzero"`
 	Health       string     `json:"health,omitempty"`
 }
 
@@ -401,6 +408,12 @@ type RunsPage struct {
 	Runs []RunSummary `json:"runs"`
 	More bool         `json:"more"`
 	Next string       `json:"next,omitempty"`
+}
+
+type Said struct {
+	Kind string   `json:"kind,omitempty"`
+	Args []string `json:"args,omitempty"`
+	Of   []Said   `json:"of,omitempty"`
 }
 
 type SignInView struct {

@@ -7,6 +7,8 @@ import (
 	"strings"
 	"text/tabwriter"
 
+	"github.com/BorysSerbyn/autonomator/core/internal/edge/views"
+
 	"github.com/BorysSerbyn/autonomator/core/internal/edge"
 
 	"github.com/spf13/cobra"
@@ -27,7 +29,7 @@ func openSettings(cmd *cobra.Command) (engine.SettingsFile, error) {
 
 func warnSkipped(cmd *cobra.Command, skipped []engine.Broken) {
 	for _, b := range skipped {
-		fmt.Fprintf(cmd.ErrOrStderr(), "warning: skipping %v\n", b)
+		fmt.Fprintf(cmd.ErrOrStderr(), "warning: skipping %v\n", views.Worded(b))
 	}
 }
 
@@ -85,6 +87,9 @@ func newSettingsCmd() *cobra.Command {
 				all = slices.DeleteFunc(all, func(s settings.State) bool {
 					return !slices.ContainsFunc(own, func(d settings.Setting) bool { return d.Key == s.Key })
 				})
+			}
+			for i := range all {
+				all[i].Description = views.Describe(all[i].Description)
 			}
 			if wantsJSON(cmd) {
 				return writeJSON(cmd.OutOrStdout(), all)
@@ -145,6 +150,7 @@ func newSettingsCmd() *cobra.Command {
 const notImplemented = "[not implemented]"
 
 func printState(cmd *cobra.Command, s settings.State) error {
+	s.Description = views.Describe(s.Description)
 	if s.NotImplemented {
 		fmt.Fprintf(cmd.ErrOrStderr(), "note: %s is %s yet; it has no effect\n", s.Key, notImplemented)
 	}

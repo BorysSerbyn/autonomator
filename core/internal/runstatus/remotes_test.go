@@ -54,15 +54,15 @@ func TestRemoteReasons(t *testing.T) {
 	)
 	var got []string
 	for _, r := range s.Reasons {
-		got = append(got, r.Remote+"|"+r.Hook+"|"+r.Text+"|"+r.Detail+"|"+r.Run)
+		got = append(got, r.Remote+"|"+r.Hook+"|"+r.Says.String()+"|"+r.Detail+r.DetailSays.String()+"|"+r.Run)
 	}
 	want := []string{
-		"|a|a failed|boom|",
-		"a||a can't be reached (since " + when(t0.Add(-time.Hour), t0) + ")|ssh: no route|",
-		"b|b:nightly|b: nightly failed||b:nightly-1",
-		"c||c's scheduler isn't running||",
-		"d||d runs an incompatible version (since " + when(t0, t0) + ")|it runs 7.0.0, this is 6.0.0|",
-		"e||e has a problem||",
+		"|a|outcome a failed|boom|",
+		"a||remote-unreachable a 2026-11-18T08:30:00Z |ssh: no route|",
+		"b|b:nightly|on-remote b nightly failed ()||b:nightly-1",
+		"c||remote-scheduler-down c||",
+		"d||remote-incompatible d 2026-11-18T09:30:00Z|it runs 7.0.0, this is 6.0.0|",
+		"e||remote-has-a-problem e||",
 	}
 	if !slices.Equal(got, want) {
 		t.Errorf("reasons:\n%s\nwant:\n%s", strings.Join(got, "\n"), strings.Join(want, "\n"))
@@ -76,7 +76,7 @@ func TestRemoteReasons(t *testing.T) {
 
 func TestOwnStatusIsThisCoresAlone(t *testing.T) {
 	s := setRemotes(t, withLocal(t, HealthNone), up("homelab", HealthOK))
-	if own := s.Own(t0); s.Health != HealthOK || own.Health != HealthNone || own.Summary != "No routines enabled" {
+	if own := s.Own(t0); s.Health != HealthOK || own.Health != HealthNone || own.Summary != "" {
 		t.Errorf("nothing on here, a remote ok: %s; own %s %q", s.Health, own.Health, own.Summary)
 	}
 	s = setRemotes(t, withLocal(t, HealthAttention), up("homelab", HealthAttention, Reason{Target: Target{Action: "show-notifications"}, Health: HealthAttention, Text: "Needs acknowledgement"}))

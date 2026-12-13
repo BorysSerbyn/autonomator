@@ -233,3 +233,5 @@ func (t cliTool) command(ctx context.Context, exe string, env []string, configPa
 	cmd.WaitDelay = 15 * time.Second
 	return cmd, nil
 }
+
+var formerTrees = []string{edge.ClockNouns, edge.EventNouns}

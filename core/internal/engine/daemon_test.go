@@ -44,7 +44,7 @@ func TestWhatTheSchedulerSees(t *testing.T) {
 		t.Fatalf("jobs = %+v", jobs)
 	}
 	if problems["typo"] == "" || problems["badcron"] == "" || !strings.Contains(problems["nofolder"], "folder") ||
-		!strings.Contains(problems["fresh"], "automations trust fresh") || len(problems) != 4 {
+		!strings.Contains(problems["fresh"], "cmd-trust routines fresh") || len(problems) != 4 {
 		t.Fatalf("problems = %v", problems)
 	}
 	setups := statusOf(t, a, time.Date(2026, 11, 18, 9, 0, 0, 0, time.Local))
@@ -125,7 +125,7 @@ func TestARunHoldingItsLockIsntInterrupted(t *testing.T) {
 	}
 	filelock.Drop(lock)
 	a.recordInterrupted(false)
-	if run := a.lastRun("backup"); run.Outcome != runstatus.OutcomeFailed || !strings.Contains(run.Reason, "interrupted") {
+	if run := a.lastRun("backup"); run.Outcome != runstatus.OutcomeFailed || run.ReasonSays.Kind != "interrupted" {
 		t.Fatalf("a run whose lock was let go: %+v", run)
 	}
 }

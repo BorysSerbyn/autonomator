@@ -376,6 +376,10 @@
           "type": "string",
           "description": "Summary is its state in a few words (\"Next: tomorrow 09:20\", \"standup\nfailed\", \"Paused\"), for frontends to show as is."
         },
+        "summarySays": {
+          "$ref": "#/$defs/Said",
+          "description": "SummarySays is Summary as a value, as the core gives it."
+        },
         "target": {
           "$ref": "#/$defs/RunStatusTarget",
           "description": "Target is what choosing its row shows: its window, on its review."
@@ -919,6 +923,10 @@
         "reason": {
           "type": "string"
         },
+        "reasonSays": {
+          "$ref": "#/$defs/Said",
+          "description": "ReasonSays is Reason as a value (its kind and what it's about), when the\ncore gave it one; frontends read Reason."
+        },
         "run": {
           "type": "string",
           "description": "Run is that record's history ID."
@@ -945,6 +953,13 @@
         },
         "fix": {
           "type": "string"
+        },
+        "says": {
+          "$ref": "#/$defs/Said",
+          "description": "Says and FixSays are Text and Fix as values (their kind and what they're\nabout), as the core gives them; frontends read Text and Fix."
+        },
+        "fixSays": {
+          "$ref": "#/$defs/Said"
         },
         "untrusted": {
           "type": "boolean",
@@ -1039,6 +1054,10 @@
         "reason": {
           "type": "string"
         },
+        "reasonSays": {
+          "$ref": "#/$defs/Said",
+          "description": "ReasonSays is Reason as a value (its kind and what it's about), when the\ncore gave it one; frontends read Reason."
+        },
         "health": {
           "type": "string",
           "enum": [
@@ -1122,6 +1141,28 @@
         "action"
       ],
       "description": "Target is where choosing something leads (a reason, a notification): its action, worked out by the core, and what it's about."
+    },
+    "Said": {
+      "properties": {
+        "kind": {
+          "type": "string"
+        },
+        "args": {
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        },
+        "of": {
+          "items": {
+            "$ref": "#/$defs/Said"
+          },
+          "type": "array"
+        }
+      },
+      "additionalProperties": false,
+      "type": "object",
+      "description": "Said is a sentence as a value: its kind, what it's about (Args) and the sentences it holds (Of); the edge words it."
     },
     "SignInView": {
       "properties": {

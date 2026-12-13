@@ -9,6 +9,8 @@ import (
 	"slices"
 	"strings"
 
+	"github.com/BorysSerbyn/autonomator/core/internal/said"
+
 	"github.com/BorysSerbyn/autonomator/core/internal/names"
 
 	"github.com/BorysSerbyn/autonomator/core/internal/hooks"
@@ -154,8 +156,7 @@ func (a *App) PlanTemplate(id, as string) (TemplatePlan, error) {
 		return TemplatePlan{}, fmt.Errorf("%s runs on a model, and %w", t.ID, p.Err())
 	}
 	if !t.Supports(backend.Name()) {
-		return TemplatePlan{}, fmt.Errorf("%s works only with the %s backend, and llm.backend is %s: switch with `%s settings set llm.backend %s` first",
-			t.ID, strings.Join(t.Backends, " or "), backend.Name(), product.Command, t.Backends[0])
+		return TemplatePlan{}, said.Err("template-backend", t.ID, strings.Join(t.Backends, " or "), backend.Name(), t.Backends[0])
 	}
 	plan := TemplatePlan{Name: cmp.Or(as, t.Name), Template: t}
 	all, err := listTemplates(dir)
@@ -203,10 +204,10 @@ func (a *App) bringing(all []templates.Template, t templates.Template) ([]templa
 }
 
 type Added struct {
-	Kind string `json:"kind" jsonschema:"enum=routine,enum=hook,enum=stream,enum=app" desc:"Kind is what installing it adds."`
-	Name string `json:"name"`
-	Path string `json:"path" desc:"Path is its file in the app's folders."`
-	Text string `json:"-"`
+	Kind string    `json:"kind" jsonschema:"enum=routine,enum=hook,enum=stream,enum=app" desc:"Kind is what installing it adds."`
+	Name string    `json:"name"`
+	Path string    `json:"path" desc:"Path is its file in the app's folders."`
+	Text said.Text `json:"-"`
 }
 
 func (a *App) InstallTemplate(ctx context.Context, plan TemplatePlan, values map[string]string, log io.Writer) (added []Added, warning string, err error) {
@@ -227,7 +228,7 @@ func (a *App) InstallTemplate(ctx context.Context, plan TemplatePlan, values map
 			a.uninstall(added)
 			return nil, "", fmt.Errorf("installing the %s %s (%s), which %s needs: %w", with.Kind, with.Name, with.ID, t.ID, err)
 		}
-		one.Text = fmt.Sprintf("Installed the %s %s (%s), which it needs, not trusted.", one.Kind, one.Name, one.Path)
+		one.Text = said.So("installed-needed", one.Kind, one.Name, one.Path)
 		added = append(added, one)
 	}
 	one, err := a.installFolder(ctx, t, name, values, log)

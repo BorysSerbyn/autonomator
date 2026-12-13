@@ -88,7 +88,7 @@ func newPluginsAddCmd() *cobra.Command {
 				if err := a.Plugins.AddAccount(name, accountOf); err != nil {
 					return err
 				}
-				out := PluginChange{PluginView: views.PluginView{Name: name, AccountOf: accountOf, Dependents: []views.DependentRow{}}, SignIn: engine.SignInFix(name)}
+				out := PluginChange{PluginView: views.PluginView{Name: name, AccountOf: accountOf, Dependents: []views.DependentRow{}}, SignIn: views.Say(engine.SignInFix(name))}
 				return emit(cmd, out, fmt.Sprintf("Added %s, an account of %s.\nSign in with its own credentials: %s\nThen: "+product.Command+" plugins check %s", name, accountOf, out.SignIn, name))
 			}
 			if spec.Env, err = keyValues("--env", env); err != nil {
@@ -105,7 +105,7 @@ func newPluginsAddCmd() *cobra.Command {
 			}
 			out := PluginChange{PluginView: views.Plugin(engine.PluginViewOf(pluginapi.Plugin{Name: name, Description: server.Description, External: &server.ServerSpec})), Trial: &trial}
 			if trial.NeedsSignIn {
-				out.SignIn = engine.SignInFix(name)
+				out.SignIn = views.Say(engine.SignInFix(name))
 			}
 			if wantsJSON(cmd) {
 				return writeJSON(cmd.OutOrStdout(), out)
@@ -245,7 +245,7 @@ func newPluginsCheckCmd() *cobra.Command {
 					case err != nil:
 						row.Problem = err.Error()
 					case row.NeedsSignIn:
-						row.Problem = "not signed in: " + engine.SignInFix(name)
+						row.Problem = "not signed in: " + views.Say(engine.SignInFix(name))
 					}
 				}
 				row.OK = row.Problem == ""

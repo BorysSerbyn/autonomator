@@ -12,12 +12,13 @@ import (
 	"strings"
 	"time"
 
+	"github.com/BorysSerbyn/autonomator/core/internal/said"
+
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/problem"
 	"github.com/BorysSerbyn/autonomator/core/internal/llm"
 	"github.com/BorysSerbyn/autonomator/core/internal/mcp"
 	"github.com/BorysSerbyn/autonomator/core/internal/occurrence"
 	"github.com/BorysSerbyn/autonomator/core/internal/plugins"
-	"github.com/BorysSerbyn/autonomator/core/internal/product"
 	"github.com/BorysSerbyn/autonomator/core/internal/programs"
 	"github.com/BorysSerbyn/autonomator/core/internal/prompts"
 	"github.com/BorysSerbyn/autonomator/core/internal/runstatus"
@@ -34,15 +35,15 @@ type promptAction struct {
 
 const toolsCheckTimeout = 30 * time.Second
 
-func (a *App) checkTools(ctx context.Context, l *promptAction) (warning string, err error) {
+func (a *App) checkTools(ctx context.Context, l *promptAction) (warning said.Text, err error) {
 	r := l.p
 	for _, s := range r.Servers {
 		if _, ok := a.Plugins.Find(s); !ok {
-			return "", fmt.Errorf("%s uses %s, which no installed plugin or server provides (`%s plugins list`)", r.Name, s, product.Command)
+			return warning, said.Err("uses-unknown-server", r.Name, s)
 		}
 	}
 	if len(r.Tools) == 0 {
-		return "", nil
+		return warning, nil
 	}
 	folder := ""
 	if c, err := l.llmConfig(a); err == nil {
@@ -54,12 +55,11 @@ func (a *App) checkTools(ctx context.Context, l *promptAction) (warning string, 
 	var wrong *llm.ToolsError
 	switch {
 	case errors.As(err, &wrong):
-		return "", fmt.Errorf("%s: %w", r.Name, err)
+		return warning, fmt.Errorf("%s: %w", r.Name, err)
 	case err != nil:
-		return fmt.Sprintf("%s's tools weren't checked (%v); `%s "+said.ClockNouns+" check %s` checks them once that's fixed",
-			r.Name, err, product.Command, r.Name), nil
+		return said.So("tools-not-checked", r.Name, err.Error()), nil
 	}
-	return "", nil
+	return warning, nil
 }
 
 func (l *promptAction) secrets() []programs.Secret       { return nil }
@@ -119,7 +119,7 @@ func (l *promptAction) configFrom(a *App, vals settings.Values) (LLMConfig, erro
 	}
 	for name := range r.Plugins {
 		if p, ok := a.Plugins.Find(name); !ok || !plugins.TakesHookSettings(p.Plugin) {
-			return c, fmt.Errorf("autonomator.plugins.%s: the %s plugin takes no settings from "+said.ClockNouns, name, name)
+			return c, said.Err("plugin-takes-no-settings", name)
 		}
 	}
 	c.SaveSession = vals.String(key("session")) == "save"
@@ -133,7 +133,7 @@ func (l *promptAction) configFrom(a *App, vals settings.Values) (LLMConfig, erro
 	for _, p := range r.Params {
 		v := vals.Value(key("params." + p.Name))
 		if v == nil {
-			return c, fmt.Errorf("parameter %q needs a value: "+product.Command+" settings set %s <value>", p.Name, key("params."+p.Name))
+			return c, said.Err("parameter-needs-value", p.Name, key("params."+p.Name))
 		}
 		c.Params[p.Name] = v
 	}
@@ -209,8 +209,8 @@ func (l *promptAction) problems(a *App) []problem.Problem {
 	if folder := c.Folder; folder != "" {
 		if info, err := os.Stat(folder); err != nil || !info.IsDir() {
 			out = append(out, problem.Problem{
-				What: fmt.Sprintf("its folder %s doesn't exist", folder),
-				Fix:  fmt.Sprintf("create it, or `"+product.Command+" settings set %s <folder>`", l.key("folder")),
+				What: said.So("folder-missing", folder),
+				Fix:  said.So("fix-create-folder", l.key("folder")),
 			})
 		}
 	}
@@ -218,8 +218,8 @@ func (l *promptAction) problems(a *App) []problem.Problem {
 		if len(c.BuiltinTools) > 0 {
 			if err := b.CheckBuiltins(c.BuiltinTools); err != nil {
 				out = append(out, problem.Problem{
-					What: fmt.Sprintf("on the %s backend, %v", b.Name(), err),
-					Fix:  fmt.Sprintf("`"+product.Command+" settings set %s <tools>`, or another llm.backend", l.key("builtinTools")),
+					What: said.So("on-backend", b.Name(), err.Error()),
+					Fix:  said.So("fix-builtin-tools", l.key("builtinTools")),
 				})
 			}
 		}
@@ -256,17 +256,16 @@ func (rd *Readiness) CheckTools(ctx context.Context, a *App, r prompts.Prompt) {
 	rd.Tools = tools
 	for _, t := range tools {
 		if t.Reads() && slices.Contains(r.Outcome.Writes, t.Name) {
-			rd.Problems = append(rd.Problems, problem.Problem{What: fmt.Sprintf("%s.outcome.writes: %s isn't a write tool (%s marks it read-only)",
-				prompts.Namespace, t.Name, t.Server)})
+			rd.Problems = append(rd.Problems, problem.Problem{What: said.So("not-a-write-tool", prompts.Namespace, t.Name, t.Server)})
 		}
 	}
 	var nr *mcp.NeedsReauthError
 	switch {
 	case err == nil:
 	case !errors.As(err, &nr):
-		rd.Problems = append(rd.Problems, problem.Problem{What: err.Error()})
+		rd.Problems = append(rd.Problems, problem.Problem{What: said.So("text", err.Error())})
 	case SignIn{nr.Server}.Unmet(a, false) == nil:
-		rd.Problems = append(rd.Problems, problem.Problem{What: err.Error(), Fix: product.Command + " auth login " + nr.Server})
+		rd.Problems = append(rd.Problems, problem.Problem{What: said.So("text", err.Error()), Fix: said.So("cmd-auth-login", nr.Server)})
 	}
 }
 

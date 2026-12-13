@@ -1,12 +1,10 @@
 package runstatus
 
 import (
-	"fmt"
-	"strings"
+	"strconv"
 	"time"
 
-	"github.com/BorysSerbyn/autonomator/core/internal/product"
-	"github.com/BorysSerbyn/autonomator/core/internal/words"
+	"github.com/BorysSerbyn/autonomator/core/internal/said"
 )
 
 const SchemaVersion = 3
@@ -49,35 +47,15 @@ func (o Outcome) Health() Health {
 	return HealthOK
 }
 
-func (o Outcome) Said() string {
-	switch o {
-	case OutcomeNeedsReauth:
-		return "needs a sign-in"
-	case OutcomeMissed:
-		return "missed its run"
-	case OutcomeSkipped:
-		return "was skipped"
-	case OutcomeFailed:
-		return "failed"
-	case OutcomeRunning:
-		return "is running"
-	case OutcomeQueued:
-		return "is waiting for its turn"
-	case OutcomeStopped:
-		return "was stopped"
-	}
-	return "succeeded"
-}
-
 func (o Outcome) Started() bool { return o != OutcomeMissed && o != OutcomeSkipped }
 
 const MaxGaps = 1000
 
 func GapCount(n int) string {
 	if n >= MaxGaps {
-		return fmt.Sprintf("%d+", MaxGaps)
+		return strconv.Itoa(MaxGaps) + "+"
 	}
-	return fmt.Sprint(n)
+	return strconv.Itoa(n)
 }
 
 type Gap struct {
@@ -86,6 +64,7 @@ type Gap struct {
 	Origin     string    `json:"origin" jsonschema:"enum=schedule,enum=backfill,enum=event" desc:"Origin is where it comes from: schedule, backfill, or (on events)\nevent."`
 	Outcome    Outcome   `json:"outcome,omitempty" jsonschema:"enum=missed,enum=failed,enum=needs-reauth,enum=skipped,enum=stopped" desc:"Outcome and Reason are its latest record's; with none, missed \"not\nrun\" (on its schedule) or no outcome, \"not run yet\" (backfilled)."`
 	Reason     string    `json:"reason,omitempty"`
+	ReasonSays said.Text `json:"reasonSays,omitzero" desc:"ReasonSays is Reason as a value (its kind and what it's about), when the\ncore gave it one; frontends read Reason."`
 	Run        string    `json:"run,omitempty" desc:"Run is that record's history ID."`
 	Health     Health    `json:"health,omitempty" desc:"Health is its outcome's: what colour to show it in."`
 }
@@ -96,13 +75,6 @@ type CatchingUp struct {
 	Failed    int       `json:"failed"`
 	Left      int       `json:"left"`
 	Text      string    `json:"text,omitempty" desc:"Text says how far it got, in words (\"Caught up 3 of 10; 1 failed\")."`
-}
-
-func (c *CatchingUp) said() {
-	c.Text = fmt.Sprintf("Caught up %d of %d", c.Done, c.Done+c.Failed+c.Left)
-	if c.Failed > 0 {
-		c.Text += fmt.Sprintf("; %d failed", c.Failed)
-	}
 }
 
 type Status struct {
@@ -150,33 +122,7 @@ type Remote struct {
 	StateText             string      `json:"stateText,omitempty" desc:"StateText says State, its version and since when, in words\n(\"connected · 6.6.0 · since Today at 09:20\")."`
 }
 
-func (r Remote) Said(now time.Time) string {
-	parts := []string{string(r.State)}
-	if r.Version != "" {
-		parts = append(parts, r.Version)
-	}
-	if !r.Since.IsZero() {
-		parts = append(parts, "since "+words.When(r.Since, now))
-	}
-	return strings.Join(parts, " · ")
-}
-
-func (r Remote) Down(now time.Time) (text, fix string) {
-	check := "`" + product.Command + " remotes check " + r.Name + "`"
-	switch {
-	case r.State == RemoteUnreachable:
-		return fmt.Sprintf("%s can't be reached (since %s)", r.Name, when(r.Since, now)),
-			"run `ssh " + r.Destination + "` yourself to see why, then " + check
-	case r.State == RemoteIncompatible:
-		return fmt.Sprintf("%s runs an incompatible version (since %s)", r.Name, when(r.Since, now)),
-			"update " + product.Name + " here or on " + r.Name + ", so both speak the same protocol"
-	case r.State != RemoteConnected:
-		return r.Name + " isn't connected", check
-	case !r.SchedulerAlive:
-		return r.Name + "'s scheduler isn't running", "`" + product.Command + " login-items start` on " + r.Name
-	}
-	return "", ""
-}
+func (r Remote) Down() bool { return r.State != RemoteConnected || !r.SchedulerAlive }
 
 type Target struct {
 	Action  string   `json:"action" jsonschema:"enum=open-url,enum=show-run,enum=show-stream,enum=show-updates,enum=show-setup,enum=show-notifications,enum=show-remotes,enum=show-app" desc:"Action is what choosing it shows, worked out by the core: open-url\n(open URL with the system's default handler), show-run (Hook's\nwindow, on Run if there's one, on its gaps with Gaps), show-stream\n(Stream's window), show-updates (the app's updates), show-setup\n(setup), show-notifications (the notifications waiting for me to\nacknowledge them), show-remotes (Remote, among the remotes) or show-app\n(the app). Frontends map it one to one."`
@@ -208,17 +154,21 @@ func (t Target) Aimed(otherwise string) Target {
 
 type Reason struct {
 	Target
-	Text   string `json:"text" desc:"Text is a short headline (\"standup failed\"); Detail the full story (the\nrun's reason), for frontends to show on demand."`
-	Detail string `json:"detail,omitempty"`
-	Health Health `json:"health" jsonschema:"enum=error,enum=attention" desc:"Health is what it makes the app's health: error, or attention (gaps\nto catch up, notifications to acknowledge)."`
-	Failed bool   `json:"failed,omitempty" desc:"Failed is true when it's about a run that didn't succeed (its outcome's\nhealth is error): frontends mark it as a failed run."`
+	Text       string    `json:"text" desc:"Text is a short headline (\"standup failed\"); Detail the full story (the\nrun's reason), for frontends to show on demand."`
+	Detail     string    `json:"detail,omitempty"`
+	Says       said.Text `json:"says,omitzero" desc:"Says and DetailSays are Text and Detail as values (their kind and what\nthey're about), as the core gives them; frontends read Text and Detail."`
+	DetailSays said.Text `json:"detailSays,omitzero"`
+	Health     Health    `json:"health" jsonschema:"enum=error,enum=attention" desc:"Health is what it makes the app's health: error, or attention (gaps\nto catch up, notifications to acknowledge)."`
+	Failed     bool      `json:"failed,omitempty" desc:"Failed is true when it's about a run that didn't succeed (its outcome's\nhealth is error): frontends mark it as a failed run."`
 }
 
 type Problem struct {
-	Text      string `json:"text" desc:"Text says what's wrong, as a sentence would; Fix the command or step\nthat fixes it, when there is one."`
-	Fix       string `json:"fix,omitempty"`
-	Untrusted bool   `json:"untrusted,omitempty" desc:"Untrusted is true for its own trust: it isn't trusted (yet, or since it\nchanged), which turning it on fixes."`
-	Stream    string `json:"stream,omitempty" desc:"Stream is the stream it's about, when it's the stream it listens to that\nhas it (Text then says it of the stream): everything on that stream\nhas it, so run status gives it one reason, about the\nstream."`
+	Text      string    `json:"text" desc:"Text says what's wrong, as a sentence would; Fix the command or step\nthat fixes it, when there is one."`
+	Fix       string    `json:"fix,omitempty"`
+	Says      said.Text `json:"says,omitzero" desc:"Says and FixSays are Text and Fix as values (their kind and what they're\nabout), as the core gives them; frontends read Text and Fix."`
+	FixSays   said.Text `json:"fixSays,omitzero"`
+	Untrusted bool      `json:"untrusted,omitempty" desc:"Untrusted is true for its own trust: it isn't trusted (yet, or since it\nchanged), which turning it on fixes."`
+	Stream    string    `json:"stream,omitempty" desc:"Stream is the stream it's about, when it's the stream it listens to that\nhas it (Text then says it of the stream): everything on that stream\nhas it, so run status gives it one reason, about the\nstream."`
 }
 
 type Waiting struct {
@@ -249,6 +199,7 @@ type Entry struct {
 	CatchingUp    *CatchingUp "json:\"catchingUp,omitempty\" desc:\"CatchingUp is its catch-up while one runs (`catch-up`); absent\\notherwise.\""
 	Health        Health      `json:"health,omitempty" jsonschema:"enum=ok,enum=error,enum=attention,enum=none" desc:"Health is its own verdict: error when it makes the app's\nhealth error; attention when nothing is wrong but it has gaps; ok\nwhile it's enabled and fine; none while it's paused or, after a\nhealth reset (with no gaps), until it runs again."`
 	Summary       string      `json:"summary,omitempty" desc:"Summary is its state in a few words (\"Next: tomorrow 09:20\", \"standup\nfailed\", \"Paused\"), for frontends to show as is."`
+	SummarySays   said.Text   `json:"summarySays,omitzero" desc:"SummarySays is Summary as a value, as the core gives it."`
 	Target        Target      `json:"target" desc:"Target is what choosing its row shows: its window, on its review."`
 	Running       bool        `json:"running,omitempty" desc:"Running is true while a run of it is going (not stuck): frontends\npulse its dot."`
 }
@@ -269,11 +220,7 @@ func (r *Entry) settle(now time.Time) {
 	if r.LastRun != nil {
 		r.LastRun.Health = r.LastRun.Outcome.Health()
 	}
-	r.Health, r.Summary = entryState(*r, now)
-	r.GapsText = gapsText(*r)
-	if r.CatchingUp != nil {
-		r.CatchingUp.said()
-	}
+	r.Health, r.SummarySays = entryState(*r, now)
 	r.Running = running(*r, now)
 	r.Target = Target{Hook: r.Name, Section: r.Section}.Aimed("")
 }
@@ -295,6 +242,7 @@ type Run struct {
 	QueuedAt     *time.Time `json:"queuedAt,omitempty" desc:"QueuedAt is when the run started waiting for its turn, if it had to."`
 	Outcome      Outcome    `json:"outcome" jsonschema:"enum=success,enum=failed,enum=skipped,enum=missed,enum=needs-reauth,enum=running,enum=queued,enum=stopped" desc:"Outcome and Reason are the run's result."`
 	Reason       string     `json:"reason,omitempty"`
+	ReasonSays   said.Text  `json:"reasonSays,omitzero" desc:"ReasonSays is Reason as a value (its kind and what it's about), when the\ncore gave it one; frontends read Reason."`
 	Health       Health     `json:"health,omitempty" jsonschema:"enum=ok,enum=error,enum=none" desc:"Health is its outcome's: error for one that didn't succeed (failed,\nneeded a sign-in, missed, skipped), ok otherwise; frontends colour by it\nalone."`
 }
 

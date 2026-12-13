@@ -1,14 +1,13 @@
 package engine
 
 import (
-	"errors"
 	"os"
-	"strings"
 	"time"
+
+	"github.com/BorysSerbyn/autonomator/core/internal/said"
 
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/problem"
 	"github.com/BorysSerbyn/autonomator/core/internal/filelock"
-	"github.com/BorysSerbyn/autonomator/core/internal/product"
 	"github.com/BorysSerbyn/autonomator/core/internal/secrets"
 	"github.com/BorysSerbyn/autonomator/core/internal/trust"
 	"github.com/BorysSerbyn/autonomator/core/pluginapi"
@@ -70,44 +69,44 @@ func (a *App) reviewIn(f *trust.File, x Installation) (Review, error) {
 	return r, nil
 }
 
-func (r Review) why() string {
+func (r Review) why() said.Text {
 	switch {
 	case !r.Known:
-		return "not trusted yet"
+		return said.So("not-trusted-yet")
 	case !r.Trusted:
-		return "changed since you trusted it (" + strings.Join(r.Changes, "; ") + ")"
+		return said.So("changed-since-trusted", r.Changes...)
 	}
-	return ""
+	return said.Text{}
 }
 
-func (r Review) state(x Installation, err error) (why string, p *problem.Problem) {
+func (r Review) state(x Installation, err error) (why said.Text, p *problem.Problem) {
 	switch why = r.why(); {
 	case r.read && !r.Known:
 	case err != nil:
-		return "", &problem.Problem{What: "can't be checked: " + err.Error()}
-	case why == "":
-		return "", nil
+		return said.Text{}, &problem.Problem{What: said.So("cant-be-checked", err.Error())}
+	case why.IsZero():
+		return said.Text{}, nil
 	}
-	return why, &problem.Problem{What: "isn't trusted (" + why + ")", Fix: TrustCommand(x)}
+	return why, &problem.Problem{What: said.Of("isnt-trusted", why), Fix: TrustCommand(x)}
 }
 
-func (a *App) notTrusted(x Installation) (why string, p *problem.Problem) {
+func (a *App) notTrusted(x Installation) (why said.Text, p *problem.Problem) {
 	r, err := a.Review(x)
 	return r.state(x, err)
 }
 
-func (a *App) Untrusted(x Installation) (string, error) {
+func (a *App) Untrusted(x Installation) (said.Text, error) {
 	switch why, p := a.notTrusted(x); {
-	case why != "":
-		return why + ": review it with `" + TrustCommand(x) + "`", nil
+	case !why.IsZero():
+		return said.Of("review-it-with", why, TrustCommand(x)), nil
 	case p != nil:
-		return "", errors.New(p.What)
+		return said.Text{}, &said.Error{Text: p.What}
 	}
-	return "", nil
+	return said.Text{}, nil
 }
 
-func TrustCommand(x Installation) string {
-	return product.Command + " " + x.Store().Tree() + " trust " + x.Name()
+func TrustCommand(x Installation) said.Text {
+	return said.So("cmd-trust", x.Store().Name(), x.Name())
 }
 
 func LoadForEdit(path string, plugins []pluginapi.Plugin, secrets secrets.Store) (a *App, unlock func(), err error) {

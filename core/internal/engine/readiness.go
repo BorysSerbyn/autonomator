@@ -4,6 +4,8 @@ import (
 	"context"
 	"slices"
 
+	"github.com/BorysSerbyn/autonomator/core/internal/said"
+
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/problem"
 	"github.com/BorysSerbyn/autonomator/core/internal/mcp"
 	"github.com/BorysSerbyn/autonomator/core/internal/prompts"
@@ -16,7 +18,7 @@ type Readiness struct {
 	Warnings []string
 
 	broken       bool
-	trustCommand string
+	trustCommand said.Text
 	all, action  []node
 	untrusted    []problem.Problem
 	self         []problem.Problem
@@ -25,9 +27,9 @@ type Readiness struct {
 
 func (rd Readiness) trusted() bool { return len(rd.untrusted) == 0 }
 
-func (rd Readiness) untrustedText() string {
+func (rd Readiness) untrustedText() said.Text {
 	if rd.trusted() {
-		return ""
+		return said.Text{}
 	}
 	return rd.untrusted[0].Text()
 }
@@ -60,20 +62,20 @@ func (a *App) Assess(x *Hook) Readiness {
 	var self []problem.Problem
 	switch why, err := a.Untrusted(x); {
 	case err != nil:
-		self = []problem.Problem{{What: err.Error(), About: x}}
-	case why != "":
+		self = []problem.Problem{{What: said.TextOf(err), About: x}}
+	case !why.IsZero():
 		self = []problem.Problem{{What: why, Fix: rd.trustCommand, About: x}}
 	}
 	rd.self, rd.untrusted = self, append(self, rd.untrusted...)
 	var err error
 	if rd.Config, err = a.RunConfig(x); err != nil {
-		rd.broken, rd.self, rd.Problems = true, nil, []problem.Problem{{What: err.Error(), About: x}}
+		rd.broken, rd.self, rd.Problems = true, nil, []problem.Problem{{What: said.TextOf(err), About: x}}
 		return rd
 	}
 	stopping, failing := x.problems(a, rd.action)
 	for _, p := range unmetIn(a, rd.all) {
 		if slices.ContainsFunc(rd.untrusted, func(u problem.Problem) bool { return u.About == p.About }) {
-			p.Fix = rd.trustCommand + " (it trusts " + p.About.Name() + " too)"
+			p.Fix = said.So("trusts-too", p.About.Name()).With(rd.trustCommand)
 		}
 		stopping = append(stopping, p)
 	}

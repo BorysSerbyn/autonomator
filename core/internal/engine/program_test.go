@@ -88,7 +88,7 @@ func TestProgramTrust(t *testing.T) {
 	a := enginetest.Fixture(t, nil, nil)
 	p := enginetest.AddProgram(t, a, "backup", "executable: ./prog\nwrites: false\n", "echo hi\n", false)
 	for _, dry := range []bool{false, true} {
-		if _, err := run(t, a, "backup", engine.RunOptions{DryRun: dry}); err == nil || !strings.Contains(err.Error(), "not trusted yet") {
+		if _, err := run(t, a, "backup", engine.RunOptions{DryRun: dry}); err == nil || !strings.Contains(err.Error(), "not-trusted-yet") {
 			t.Fatalf("an untrusted program ran (dry run %v): %v", dry, err)
 		}
 	}
@@ -103,7 +103,7 @@ func TestProgramTrust(t *testing.T) {
 		t.Fatal(err)
 	}
 	why, err := a.Untrusted(x)
-	if err != nil || !strings.Contains(why, "has another executable") {
+	if err != nil || !strings.Contains(why.String(), "has another executable") {
 		t.Fatalf("%q %v", why, err)
 	}
 	if _, err := run(t, a, "backup", engine.RunOptions{}); err == nil {
@@ -117,7 +117,7 @@ func TestProgramTrust(t *testing.T) {
 		t.Fatal(err)
 	}
 	y, _ := a.Runnable("other")
-	if why, _ := a.Untrusted(y); !strings.Contains(why, "now writes") || strings.Contains(why, "description file") {
+	if why, _ := a.Untrusted(y); !strings.Contains(why.String(), "now writes") || strings.Contains(why.String(), "description file") {
 		t.Fatalf("%q", why)
 	}
 }

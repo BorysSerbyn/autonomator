@@ -3,6 +3,8 @@ package engine
 import (
 	"slices"
 
+	"github.com/BorysSerbyn/autonomator/core/internal/said"
+
 	"github.com/BorysSerbyn/autonomator/core/internal/runstatus"
 	"github.com/BorysSerbyn/autonomator/core/internal/words"
 )
@@ -13,22 +15,22 @@ func (as Actions) Has(name string) bool {
 	return slices.ContainsFunc(as, func(a Action) bool { return a.Name == name })
 }
 
-func (as *Actions) add(name string, command ...string) *Action {
-	*as = append(*as, Action{Name: name, Command: command})
+func (as *Actions) add(name, of, subject string, flags ...string) *Action {
+	*as = append(*as, Action{Name: name, Of: of, Subject: subject, Flags: flags})
 	return &(*as)[len(*as)-1]
 }
 
 func (as *Actions) toggle(group, name string, turnOn, enabled, trusted bool, turnOnFlags ...string) {
-	as.add("review", group, "trust", name, "--check")
+	as.add("review", group, name)
 	if turnOn {
-		t := as.add("turn-on", append([]string{group, "trust", name, "--yes"}, turnOnFlags...)...)
+		t := as.add("turn-on", group, name, turnOnFlags...)
 		t.Review = !trusted
 	}
 	switch {
 	case enabled:
-		as.add("pause", group, "pause", name)
+		as.add("pause", group, name)
 	case trusted:
-		as.add("resume", group, "resume", name)
+		as.add("resume", group, name)
 	}
 }
 
@@ -48,8 +50,8 @@ func wontRun(rows []DependencyFacts) string {
 	return "It won't run until " + words.And(labels) + " are allowed."
 }
 
-func (st *SetupStepFacts) does(name string, args ...string) *Action {
-	ac := st.Actions.add(name, args...)
+func (st *SetupStepFacts) does(name, of, subject string, flags ...string) *Action {
+	ac := st.Actions.add(name, of, subject, flags...)
 	ac.Line = true
 	return ac
 }
@@ -57,19 +59,20 @@ func (st *SetupStepFacts) does(name string, args ...string) *Action {
 type TurnOn struct {
 	SetupStepFacts
 	Resumes bool
-	Resume  string
-	Resumed string
+	Resume  said.Text
+	Resumed said.Text
 }
 
 type Finding struct {
 	Area    string `json:"area"`
 	Subject string `json:"subject"`
 	runstatus.Problem
-	Warning bool   `json:"warning,omitempty"`
-	Kind    string `json:"-"`
-	Why     string `json:"-"`
-	Name    string `json:"-"`
-	Section string `json:"-"`
+	Warning bool      `json:"warning,omitempty"`
+	Kind    string    `json:"-"`
+	Why     string    `json:"-"`
+	WhySays said.Text `json:"-"`
+	Name    string    `json:"-"`
+	Section string    `json:"-"`
 }
 
 type DoctorFacts struct {

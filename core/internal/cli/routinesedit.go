@@ -11,6 +11,8 @@ import (
 	"strings"
 	"time"
 
+	"github.com/BorysSerbyn/autonomator/core/internal/said"
+
 	"github.com/BorysSerbyn/autonomator/core/internal/edge"
 	"github.com/BorysSerbyn/autonomator/core/internal/edge/store"
 	"github.com/BorysSerbyn/autonomator/core/internal/edge/views"
@@ -204,14 +206,14 @@ func added(cmd *cobra.Command, a *engine.App, g group, name, path string) error 
 	off := false
 	text := fmt.Sprintf("Added %s (%s), paused and not trusted.", name, path)
 	if x, err := g.find(a, name); err == nil {
-		text = a.AddedText(x, path)
+		text = views.Say(a.AddedText(x, path))
 	}
 	return emit(cmd, Change{Name: name, Path: path, Enabled: &off}, text)
 }
 
-func warn(cmd *cobra.Command, warning string) {
-	if warning != "" {
-		fmt.Fprintf(cmd.ErrOrStderr(), "warning: %s\n", warning)
+func warn(cmd *cobra.Command, warning said.Text) {
+	if !warning.IsZero() {
+		fmt.Fprintf(cmd.ErrOrStderr(), "warning: %s\n", views.Say(warning))
 	}
 }
 
@@ -229,7 +231,8 @@ func newClockUpdateCmd(g group) *cobra.Command {
 		RunE: withAppForEdit(func(cmd *cobra.Command, a *engine.App, args []string) error {
 			name := args[0]
 			var err error
-			var warning, path string
+			var warning said.Text
+			var path string
 			if src.from != "" && src.from != "-" && strings.ToLower(filepath.Ext(src.from)) != prompts.Ext {
 				var r hooks.Hook
 				r, warning, err = a.Add(cmd.Context(), name, src.from, true)
@@ -254,8 +257,8 @@ func newClockUpdateCmd(g group) *cobra.Command {
 					out.Enabled = &c.Enabled
 					text = fmt.Sprintf("Updated %s (%s); enabled: %v.", name, path, c.Enabled)
 				}
-				if why, err := a.Untrusted(x); err == nil && why != "" {
-					text += " It isn't trusted: " + why
+				if why, err := a.Untrusted(x); err == nil && !why.IsZero() {
+					text += " It isn't trusted: " + views.Say(why)
 				}
 			}
 			return emit(cmd, out, text)
@@ -280,7 +283,7 @@ func newClockDeleteCmd(g group) *cobra.Command {
 			if err != nil {
 				return err
 			}
-			return emit(cmd, Change{Name: args[0], Path: d.Path}, d.Text)
+			return emit(cmd, Change{Name: args[0], Path: d.Path}, views.Say(d.Text))
 		}),
 	}
 	jsonFlag(cmd.Flags(), Change{})

@@ -2,15 +2,13 @@ package engine
 
 import (
 	"context"
-	"fmt"
 	"path/filepath"
-	"strings"
+
+	"github.com/BorysSerbyn/autonomator/core/internal/said"
 
 	"github.com/BorysSerbyn/autonomator/core/internal/hooks"
-	"github.com/BorysSerbyn/autonomator/core/internal/product"
 	"github.com/BorysSerbyn/autonomator/core/internal/programs"
 	"github.com/BorysSerbyn/autonomator/core/internal/prompts"
-	"github.com/BorysSerbyn/autonomator/core/internal/runstatus"
 	"github.com/BorysSerbyn/autonomator/core/internal/templates"
 )
 
@@ -24,15 +22,8 @@ var (
 	Hooks   = newHookStore(hookWords)
 )
 
-func UseWords(w Words) {
-	said = w
-	clockWords.storeName, clockWords.storeNoun, clockWords.shown = w.ClockNouns, w.ClockNoun, runstatus.Shown{Section: w.ClockNouns}
-	hookWords.storeName, hookWords.storeNoun, hookWords.shown = w.EventNouns, w.EventNoun, runstatus.Shown{Section: w.EventNouns}
-	*Clocked, *Hooks = *newHookStore(clockWords), *newHookStore(hookWords)
-}
-
 func newHookStore(w storeWords) *hookStore {
-	return &hookStore{place: place{name: w.storeName, noun: w.storeNoun, tree: said.Tree, descFiles: w.descFiles, dir: Layout.Automations}, storeWords: w}
+	return &hookStore{place: place{name: w.storeName, noun: w.storeNoun, tree: runnablesTree, descFiles: w.descFiles, dir: Layout.Automations}, storeWords: w}
 }
 
 func (s *hookStore) Files(l Layout) HookFolder { return s.files(l) }
@@ -72,31 +63,25 @@ func (s *hookStore) secretPrefix() string { return s.secret }
 
 func (s *hookStore) forget(a *App, name string) error { return a.Memories().Forget(name) }
 
-func (s *hookStore) deleted(l Layout, name, path string) string {
+func (s *hookStore) deleted(l Layout, name, path string) said.Text {
 	return s.deletedText(name, path, s.data(l, name))
 }
 
-func (s *hookStore) installed(id, name, path string) string {
-	return fmt.Sprintf("Installed %s as the %s %q (%s), paused and not trusted.\n"+
-		"Turn it on (trust it, and what it depends on): "+product.Command+" "+said.Tree+" trust %s --resume", id, s.noun, name, path, name)
+func (s *hookStore) installed(id, name, path string) said.Text {
+	return said.So("installed", s.name, id, name, path)
 }
 
-func (s *hookStore) installFix(name string) string {
-	return product.Command + " " + said.Tree + " create " + name + " --from <folder>/" + hookFiles.ProgramFile
-}
+func (s *hookStore) installFix(name string) said.Text { return said.So("cmd-create", name) }
 
-func (a *App) AddedText(x *Hook, path string) string {
+func (a *App) AddedText(x *Hook, path string) said.Text {
 	name := x.Name()
-	turnOn := product.Command + " " + said.Tree + " trust " + name + " --resume"
 	switch {
 	case x.On() != nil:
-		return fmt.Sprintf("Added the %s %s (%s), off and not trusted. It runs when %s.\nTurn it on (trust it, and listen): %s",
-			x.store.noun, name, path, a.LabeledOn(*x.On()).String(), turnOn)
+		return said.So("added-on-events", x.store.name, name, path, a.LabeledOn(*x.On()).String())
 	case x.Program() != nil:
-		return fmt.Sprintf("Added the program %s (%s), paused and not trusted: it runs only once you trust it, dry runs too.\n"+
-			"Turn it on (trust it and run it on its schedule): %s", name, x.Program().Executable, turnOn)
+		return said.So("added-program", name, x.Program().Executable)
 	}
-	return fmt.Sprintf("Added %s (%s), paused and not trusted.\nTry it: %s run %s --dry-run\nTurn it on (trust it, and what it depends on): %s", name, path, product.Command, name, turnOn)
+	return said.So("added-prompt", name, path)
 }
 
 func (s *hookStore) Read(t *templates.Template, path, text string) error {
@@ -124,7 +109,7 @@ func (s *hookStore) Read(t *templates.Template, path, text string) error {
 func (s *hookStore) missing(a *App, name string, _ []string) error {
 	for _, other := range stores {
 		if !sameTree(s, other) && other.Exists(a.Layout, name) {
-			return fmt.Errorf("%s is a %s, not an %s (`%s %s show %s`)", name, other.Noun(), said.Noun, product.Command, other.Tree(), name)
+			return said.Err("is-not-an-automation", name, other.Name())
 		}
 	}
 	all, _, _ := a.Runnables()
@@ -132,10 +117,7 @@ func (s *hookStore) missing(a *App, name string, _ []string) error {
 	for _, x := range all {
 		have = append(have, x.Name())
 	}
-	if len(have) == 0 {
-		return fmt.Errorf("no %s %q: there are no %s installed", said.Noun, name, said.Tree)
-	}
-	return fmt.Errorf("no %s %q (have: %s)", said.Noun, name, strings.Join(have, ", "))
+	return said.Err("no-automation", append([]string{name}, have...)...)
 }
 
 func storeFor(h hooks.Hook) *hookStore {

@@ -185,7 +185,7 @@ func TestA660DataFolderMovesIntoTheAutomationsFolderAndKeepsWhatItHad(t *testing
 	}
 	for _, name := range []string{"standup", "backup", "open-meet"} {
 		x, _ := a.Runnable(name)
-		if why, err := a.Untrusted(x); why != "" || err != nil {
+		if why, err := a.Untrusted(x); !why.IsZero() || err != nil {
 			t.Errorf("%s isn't trusted any more: %s %v", name, why, err)
 		}
 	}
@@ -289,10 +289,10 @@ func TestNothingIsTrustedWithoutATrustFile(t *testing.T) {
 	if err := os.Remove(a.Layout.Trust()); err != nil {
 		t.Fatal(err)
 	}
-	if why, err := a.Untrusted(x); why == "" || err != nil {
+	if why, err := a.Untrusted(x); why.IsZero() || err != nil {
 		t.Fatalf("trusted without a record: %v", err)
 	}
-	if _, err := a.Run(t.Context(), x, RunOptions{}); err == nil || !strings.Contains(err.Error(), "isn't trusted") {
+	if _, err := a.Run(t.Context(), x, RunOptions{}); err == nil || !strings.Contains(err.Error(), "untrusted-for-real") {
 		t.Fatalf("ran for real: %v", err)
 	}
 	if exists(a.Layout.Trust()) {

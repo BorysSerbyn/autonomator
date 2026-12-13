@@ -15,7 +15,7 @@ import (
 	"sync"
 	"time"
 
-	"github.com/BorysSerbyn/autonomator/core/internal/words"
+	"github.com/BorysSerbyn/autonomator/core/internal/said"
 
 	"github.com/BorysSerbyn/autonomator/core/internal/atomicfile"
 	"github.com/BorysSerbyn/autonomator/core/internal/llm"
@@ -59,7 +59,7 @@ func (e *Entry) Summary() Summary {
 
 func Reserve(dir, hook string, started time.Time) (string, error) {
 	if !plainName(hook) {
-		return "", fmt.Errorf(words.Fill("no {Noun} is named %q"), hook)
+		return "", said.Err("no-automation-named", hook)
 	}
 	if err := os.MkdirAll(filepath.Join(dir, hook), 0o700); err != nil {
 		return "", err
@@ -101,7 +101,7 @@ func List(dir string, f Filter) ([]Summary, error) {
 	pattern := filepath.Join(dir, "*", "*.json")
 	if f.Hook != "" {
 		if !plainName(f.Hook) {
-			return nil, fmt.Errorf(words.Fill("no {Noun} is named %q"), f.Hook)
+			return nil, said.Err("no-automation-named", f.Hook)
 		}
 		pattern = filepath.Join(dir, f.Hook, "*.json")
 	}
@@ -177,7 +177,7 @@ var ErrNotFound = errors.New("no such run")
 func Get(dir, id string) (*Entry, error) {
 	hook, started, ok := strings.Cut(id, "/")
 	if !ok || !plainName(hook) || !plainName(started) {
-		return nil, fmt.Errorf(words.Fill("run id %q: want <{ClockNoun}>/<started>, e.g. standup/2026-11-19T092022"), id)
+		return nil, said.Err("bad-run-id", id)
 	}
 	e, err := read(filepath.Join(dir, hook, started+".json"))
 	if errors.Is(err, fs.ErrNotExist) || errors.Is(err, errReserved) {
@@ -243,7 +243,7 @@ func read(path string) (*Entry, error) {
 	if err := json.Unmarshal(b, &e); err != nil {
 		return nil, fmt.Errorf("%s: %w", path, err)
 	}
-	e.ID, e.Occurrence, e.Outcome, e.Reason = r.ID, r.Occurrence, r.Outcome, r.Reason
+	e.ID, e.Occurrence, e.Outcome, e.Reason, e.ReasonSays = r.ID, r.Occurrence, r.Outcome, r.Reason, r.ReasonSays
 	e.Health = e.Outcome.Health()
 	if e.Result != nil && e.Result.Writes == nil {
 		e.Result.Writes = []llm.Write{}
@@ -258,6 +258,7 @@ type Brief struct {
 	Occurrence string
 	Outcome    runstatus.Outcome
 	Reason     string
+	ReasonSays said.Text
 }
 
 func readBrief(path string, b []byte) (Brief, error) {
@@ -266,6 +267,7 @@ func readBrief(path string, b []byte) (Brief, error) {
 	}
 	var e struct {
 		ID, Occurrence, Reason string
+		ReasonSays             said.Text
 		For                    *time.Time
 		StartedAt              time.Time
 		Outcome                runstatus.Outcome
@@ -273,7 +275,7 @@ func readBrief(path string, b []byte) (Brief, error) {
 	if err := json.Unmarshal(b, &e); err != nil {
 		return Brief{}, fmt.Errorf("%s: %w", path, err)
 	}
-	r := Brief{ID: e.ID, At: e.StartedAt, StartedAt: e.StartedAt, Occurrence: e.Occurrence, Outcome: e.Outcome, Reason: e.Reason}
+	r := Brief{ID: e.ID, At: e.StartedAt, StartedAt: e.StartedAt, Occurrence: e.Occurrence, Outcome: e.Outcome, Reason: e.Reason, ReasonSays: e.ReasonSays}
 	if e.For != nil {
 		r.At = *e.For
 	}
@@ -282,7 +284,7 @@ func readBrief(path string, b []byte) (Brief, error) {
 
 func Scan(dir, hook string, since time.Time, visit func(Brief)) error {
 	if !plainName(hook) {
-		return fmt.Errorf(words.Fill("no {Noun} is named %q"), hook)
+		return said.Err("no-automation-named", hook)
 	}
 	paths, err := filepath.Glob(filepath.Join(dir, hook, "*.json"))
 	if err != nil {
@@ -365,7 +367,7 @@ func (o Outcomes) Gap(occ occurrence.Expected) (runstatus.Gap, bool) {
 	}
 	g := runstatus.Gap{Occurrence: key, At: occ.At(), Origin: occ.Stored()}
 	if r, ok := o.Latest[key]; ok {
-		g.Outcome, g.Reason, g.Run = r.Outcome, r.Reason, r.ID
+		g.Outcome, g.Reason, g.ReasonSays, g.Run = r.Outcome, r.Reason, r.ReasonSays, r.ID
 	} else if occ.Origin() == occurrence.OnEvent {
 		g.Outcome, g.Reason = runstatus.OutcomeMissed, "not run"
 	} else {
@@ -383,7 +385,7 @@ func Gaps(dir, hook string, since time.Time, dismissed map[string]time.Time) ([]
 	gaps := []runstatus.Gap{}
 	for occ, r := range o.Latest {
 		if !r.At.Before(since) {
-			gaps = append(gaps, runstatus.Gap{Occurrence: occ, At: r.At, Origin: occurrence.OnEvent, Outcome: r.Outcome, Reason: r.Reason, Run: r.ID, Health: r.Outcome.Health()})
+			gaps = append(gaps, runstatus.Gap{Occurrence: occ, At: r.At, Origin: occurrence.OnEvent, Outcome: r.Outcome, Reason: r.Reason, ReasonSays: r.ReasonSays, Run: r.ID, Health: r.Outcome.Health()})
 		}
 	}
 	slices.SortFunc(gaps, func(x, y runstatus.Gap) int {

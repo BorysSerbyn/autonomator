@@ -7,6 +7,8 @@ import (
 	"slices"
 	"text/tabwriter"
 
+	"github.com/BorysSerbyn/autonomator/core/internal/edge/views"
+
 	"github.com/BorysSerbyn/autonomator/core/internal/edge"
 
 	"github.com/spf13/cobra"
@@ -54,7 +56,7 @@ func newMemoryListCmd() *cobra.Command {
 			tw := tabwriter.NewWriter(cmd.OutOrStdout(), 0, 0, 2, ' ', 0)
 			fmt.Fprintln(tw, "ID\tFOR\tMEMORY")
 			for _, m := range all {
-				fmt.Fprintf(tw, "%s\t%s\t%s\n", m.ID, memory.ScopeName(m.Hook), m.Text)
+				fmt.Fprintf(tw, "%s\t%s\t%s\n", m.ID, views.ScopeName(m.Hook), m.Text)
 			}
 			return tw.Flush()
 		}),
@@ -76,7 +78,7 @@ func newMemoryAddCmd() *cobra.Command {
 			if err != nil {
 				return err
 			}
-			return emit(cmd, m, fmt.Sprintf("Remembered for %s (%s).", memory.ScopeName(m.Hook), m.ID))
+			return emit(cmd, m, fmt.Sprintf("Remembered for %s (%s).", views.ScopeName(m.Hook), m.ID))
 		}),
 	}
 	hookFlag(cmd, &hook, "add to")
@@ -164,7 +166,7 @@ func newMemoryCompactCmd() *cobra.Command {
 
 func describeCompact(cmd *cobra.Command, out engine.CompactOutput) {
 	w := cmd.OutOrStdout()
-	fmt.Fprintf(w, "Compacting memories for %s: %d → %d\n", memory.ScopeName(out.Hook), len(out.Before), len(out.After))
+	fmt.Fprintf(w, "Compacting memories for %s: %d → %d\n", views.ScopeName(out.Hook), len(out.Before), len(out.After))
 	for _, b := range out.Before {
 		if !slices.Contains(out.After, b) {
 			fmt.Fprintf(w, "  - %s\n", b)

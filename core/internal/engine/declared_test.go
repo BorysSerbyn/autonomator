@@ -53,7 +53,7 @@ func TestARoutinePicksFromItsStreamsEvents(t *testing.T) {
 		t.Fatal(err)
 	}
 	rd := a.Assess(x)
-	if len(rd.Problems) == 0 || !strings.Contains(rd.Problems[0].Text(), "it listens for key.end, which its stream nav-keys doesn't print") {
+	if len(rd.Problems) == 0 || !strings.Contains(rd.Problems[0].Text().String(), "listens-for-undeclared key.end nav-keys") {
 		t.Fatalf("problems %+v", rd.Problems)
 	}
 	review := a.StreamView("nav-keys")

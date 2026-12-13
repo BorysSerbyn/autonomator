@@ -20,7 +20,7 @@ func wordStep(st *SetupStep, f engine.SetupStepFacts) {
 	case engine.StepBackend:
 		backendWords(st, f, lines)
 	case engine.StepData:
-		st.Status = words.Capitalize(f.Why)
+		st.Status = words.Capitalize(Say(f.Why))
 		st.Commands = []string{product.Command + " doctor   # says what's wrong; the next command tries again once it's fixed"}
 		if f.State == "left" {
 			st.Commands = []string{product.Command + " doctor   # left as it was; the next command tries again once it's fixed"}
@@ -28,19 +28,19 @@ func wordStep(st *SetupStep, f engine.SetupStepFacts) {
 	case engine.StepUsage:
 		st.Status = "Read from your Claude Code status line (Claude Code's /usage can't be read)"
 		if !f.Done {
-			st.Status = "Can't be read from Claude Code's /usage: " + f.Why
+			st.Status = "Can't be read from Claude Code's /usage: " + Say(f.Why)
 		}
 		st.Ask = "The app can't read your Claude plan's usage from Claude Code right now. Read it from your Claude Code " +
 			"status line instead? Your status line keeps showing what it shows now."
 		st.Commands = lines
 	case engine.StepMCP:
 		st.Status = f.CLI + " has " + product.Command + "'s MCP server: " + f.Lists
-		if f.Why != "" {
-			st.Status = words.Capitalize(f.Why)
+		if !f.Why.IsZero() {
+			st.Status = words.Capitalize(Say(f.Why))
 		}
 		st.Commands = lines
 	case engine.StepFix:
-		st.Status = words.Capitalize(f.Why)
+		st.Status = words.Capitalize(Say(f.Why))
 		st.Commands = []string{product.Command + " doctor   # says what's wrong and how to fix it"}
 	case engine.StepSignIn:
 		st.Status, st.Ask, st.Commands = "Signed in; used by "+who, "Sign in to "+f.Subject+"? "+loginHow(), lines
@@ -48,12 +48,12 @@ func wordStep(st *SetupStep, f engine.SetupStepFacts) {
 			st.Status = "Not signed in; used by " + who
 		}
 	case engine.StepPermission:
-		st.Status, st.Commands = f.Why+"; needed by "+who, lines
+		st.Status, st.Commands = Say(f.Why)+"; needed by "+who, lines
 		switch {
 		case f.Blocks && f.Openable:
 			st.Ask = "Ask the OS to allow " + f.Label + " for " + product.Name + "? " + who + " need it."
 		case f.Blocks:
-			st.Status += "; " + f.Fix
+			st.Status += "; " + Fix(f.Fix)
 		}
 	case engine.StepApp:
 		appWords(st, f, who, lines)
@@ -83,10 +83,10 @@ func templatesWords(st *SetupStep, f engine.SetupStepFacts) {
 
 func backendWords(st *SetupStep, f engine.SetupStepFacts, lines []string) {
 	def, _ := settings.Lookup("llm.backend")
-	st.Status = f.Why
+	st.Status = Say(f.Why)
 	st.Ask = "Which backend should run your " + edge.ClockNouns + "?\n" + strings.Join(engine.ChoiceLines(def, "- ", ": "), "\n")
 	st.Commands = append([]string{product.Command + " settings set " + def.Key + " <" + strings.Join(def.Enum, "|") + ">"}, lines...)
-	ask, commands, keyNote := api.SetupHints(product.Command, f.APIURL)
+	ask, commands, keyNote := api.SetupHints(product.Command, edge.ClockNouns, f.APIURL)
 	if f.Backend == api.APIBackend && !f.Done {
 		st.Ask += ask
 	}
@@ -110,7 +110,7 @@ func appWords(st *SetupStep, f engine.SetupStepFacts, who string, lines []string
 		st.Status, st.Ask = "Not trusted; used by "+who, "Review and trust "+name+"?"+need
 		st.Commands = append([]string{product.Command + " apps trust " + name + " --check --json   # show me its scripts before asking"}, lines...)
 	case "missing":
-		st.Status, st.Ask, st.Commands = "Not installed; used by "+who, "Install "+name+"?"+need, []string{f.Fix}
+		st.Status, st.Ask, st.Commands = "Not installed; used by "+who, "Install "+name+"?"+need, []string{Fix(f.Fix)}
 	case "shipped":
 		st.Status, st.Ask, st.Commands = "Not installed; used by "+who, "Install "+name+"?"+need, lines
 	case "broken":
@@ -118,12 +118,12 @@ func appWords(st *SetupStep, f engine.SetupStepFacts, who string, lines []string
 	case "running":
 		st.Status = "Running; used by " + who
 	case "held":
-		st.Status = words.Capitalize(f.Why) + "; used by " + who
+		st.Status = words.Capitalize(Say(f.Why)) + "; used by " + who
 	default:
 		st.Status, st.Commands = "Not running; used by "+who, lines
 	}
-	if f.Why != "" && f.State != "held" {
-		st.Status = words.Capitalize(f.Why)
+	if !f.Why.IsZero() && f.State != "held" {
+		st.Status = words.Capitalize(Say(f.Why))
 	}
 }
 
@@ -131,7 +131,7 @@ func turnOnWords(st *SetupStep, f engine.SetupStepFacts, lines []string) {
 	name := f.Subject
 	check := product.Command + " " + edge.Tree + " trust " + name + " --check --json   # show me what it can reach before asking"
 	if f.Section == edge.EventNouns {
-		st.Status = words.Capitalize(f.Why)
+		st.Status = words.Capitalize(Say(f.Why))
 		st.Ask = "Trust " + name + " (and what it depends on, if it isn't trusted) to run when its events come?"
 		st.Commands = append([]string{product.Command + " " + edge.Tree + " trust " + name + " --check --json   # show me what it acts on and can reach before asking"}, lines...)
 		return
@@ -139,7 +139,7 @@ func turnOnWords(st *SetupStep, f engine.SetupStepFacts, lines []string) {
 	st.Commands = lines
 	switch {
 	case !f.Trusted:
-		st.Status = words.Capitalize(f.Why)
+		st.Status = words.Capitalize(Say(f.Why))
 		st.Ask = "Trust " + name + " to run for real with what it can reach"
 		switch {
 		case f.Paused:
@@ -166,8 +166,9 @@ func actionLines(as engine.Actions) []string {
 		if !a.Line {
 			continue
 		}
-		quoted := make([]string, len(a.Command))
-		for i, x := range a.Command {
+		args := Command(a)
+		quoted := make([]string, len(args))
+		for i, x := range args {
 			quoted[i] = shellQuote(x)
 		}
 		out = append(out, product.Command+" "+strings.Join(quoted, " "))

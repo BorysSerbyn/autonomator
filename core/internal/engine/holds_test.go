@@ -277,7 +277,7 @@ func TestWhatAHoldIsTrustedWith(t *testing.T) {
 	b := permApp(t, "", lens, shutter)
 	both := writePrompt(t, b, "both", "autonomator.servers: [lens, shutter]\n")
 	if !slices.ContainsFunc(b.Assess(both).Problems, func(p problem.Problem) bool {
-		return strings.HasPrefix(p.Text(), "its plugin lens needs photos and its plugin shutter holds it closed")
+		return strings.HasPrefix(p.Text().String(), "app-conflict (spoken (needs photos) (its plugin lens)) (spoken (holds-it-closed) (its plugin shutter))")
 	}) {
 		t.Fatalf("a routine whose plugins need and hold one app: %+v", b.Assess(both).Problems)
 	}
@@ -298,7 +298,7 @@ func TestWhatAHoldIsTrustedWith(t *testing.T) {
 			h = append(h, *row.App)
 		}
 	}
-	if len(h) != 2 || h[0].Name != "photos" || !h[0].Running || h[1].Problem != "it isn't installed" || !strings.Contains(h[1].Fix, "apps add albums") {
+	if len(h) != 2 || h[0].Name != "photos" || !h[0].Running || h[1].Problem.String() != "subject it (isnt-installed)" || !strings.Contains(h[1].Fix.String(), "cmd-apps-add albums") {
 		t.Fatalf("the first review doesn't show what it holds: %+v", h)
 	}
 }
@@ -325,13 +325,13 @@ func TestAFailedReopenStaysAProblemUntilTheAppRuns(t *testing.T) {
 		}
 		n := 0
 		for _, x := range f.Notifications {
-			if x.Title == "photos couldn't be reopened" && strings.Contains(x.Body, "no disk") {
+			if x.Says.String() == "couldnt-be-reopened photos" && strings.Contains(x.BodySays.String(), "no disk") {
 				n++
 			}
 		}
 		return n
 	}
-	if v := view(); !strings.Contains(v.ReopenFailed, "was running before its holds") || !strings.HasSuffix(v.ReopenFix, "apps open photos") || told() != 1 {
+	if v := view(); !strings.Contains(v.ReopenFailed.String(), "was-running-before-holds") || v.ReopenFix.String() != "cmd-apps-open photos" || told() != 1 {
 		t.Fatalf("the failed reopen isn't shown, or told once: %+v, %d notifications", v, told())
 	}
 
@@ -348,7 +348,7 @@ func TestAFailedReopenStaysAProblemUntilTheAppRuns(t *testing.T) {
 	}
 	_ = os.Remove(p.broken)
 	recoverHolds(context.Background(), a.reloaded(t))
-	if v := view(); starts(p.starts) != 3 || !v.Running || v.ReopenFailed != "" {
+	if v := view(); starts(p.starts) != 3 || !v.Running || !v.ReopenFailed.IsZero() {
 		t.Fatalf("not reopened once it could be: %d starts, %+v", starts(p.starts), v)
 	}
 }

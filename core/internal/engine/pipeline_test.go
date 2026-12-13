@@ -15,6 +15,8 @@ import (
 	"testing"
 	"time"
 
+	"github.com/BorysSerbyn/autonomator/core/internal/said"
+
 	"github.com/BorysSerbyn/autonomator/core/internal/edge/store"
 	"github.com/BorysSerbyn/autonomator/core/internal/filelock"
 	"github.com/BorysSerbyn/autonomator/core/internal/history"
@@ -151,8 +153,8 @@ func TestRateLimitAndLoopPause(t *testing.T) {
 		t.Fatal("not paused")
 	}
 	runs, _ := history.List(a.Layout.History(), history.Filter{Hook: "open-meet"})
-	if len(runs) != 4 || runs[1].Outcome != runstatus.OutcomeMissed || !strings.Contains(runs[1].Reason, "its rate") || runs[0].Outcome != runstatus.OutcomeSkipped || !strings.Contains(runs[0].Reason, "paused") ||
-		!strings.Contains(runs[0].Reason, "automations resume open-meet") {
+	if len(runs) != 4 || runs[1].Outcome != runstatus.OutcomeMissed || !strings.Contains(runs[1].Reason, "its rate") || runs[0].Outcome != runstatus.OutcomeSkipped || runs[0].ReasonSays.Kind != "paused-loop" ||
+		runs[0].ReasonSays.Arg(4) != "open-meet" {
 		t.Fatalf("runs %+v", runs)
 	}
 	if got := gotEvents(a, "open-meet"); len(got) != 1 {
@@ -180,7 +182,7 @@ func TestPausingLeavesListenersBeingHeardIntact(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	p.pause(a, x, occurrence.Of(x.Name(), occurrence.OnEvent, event("e1", "meeting.started", time.Now())), 4, 1, "")
+	p.pause(a, x, occurrence.Of(x.Name(), occurrence.OnEvent, event("e1", "meeting.started", time.Now())), 4, 1, false)
 	for i, l := range heard {
 		if l.x == nil {
 			t.Fatalf("listener %d of a pass being heard was cleared by the pause", i)
@@ -206,7 +208,7 @@ func TestPausingLeavesListenersBeingHeardIntact(t *testing.T) {
 	runs, _ := history.List(b.Layout.History(), history.Filter{Hook: "open-meet"})
 	pauses := 0
 	for _, r := range runs {
-		if r.Outcome == runstatus.OutcomeSkipped && strings.Contains(r.Reason, "paused") {
+		if r.Outcome == runstatus.OutcomeSkipped && r.ReasonSays.Kind == "paused-loop" {
 			pauses++
 		}
 	}
@@ -311,7 +313,7 @@ type modelBackend struct {
 }
 
 func (b *modelBackend) New() (llm.Runner, error) { return b.m, nil }
-func (*modelBackend) Ready() (string, string)    { return "", "" }
+func (*modelBackend) Ready() (said.Text, string) { return said.Text{}, "" }
 func (*modelBackend) PlanUsage(context.Context) ([]usage.Limit, error) {
 	return nil, usage.Unreadable("no plan in tests")
 }

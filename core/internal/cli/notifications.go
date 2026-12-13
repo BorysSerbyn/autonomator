@@ -57,7 +57,7 @@ func newNotificationsListCmd() *cobra.Command {
 				return err
 			}
 			for i := range list {
-				views.Aim(&list[i].Target)
+				views.Listed(&list[i])
 			}
 			if wantsJSON(cmd) {
 				return writeJSON(cmd.OutOrStdout(), list)
@@ -178,6 +178,9 @@ func newNotificationsAckCmd() *cobra.Command {
 			done, failed := acknowledge(cmd, a, args, all)
 			if failed != nil && len(done) == 0 {
 				return failed
+			}
+			for i := range done {
+				views.Note(&done[i])
 			}
 			titles := make([]string, len(done))
 			for i, n := range done {

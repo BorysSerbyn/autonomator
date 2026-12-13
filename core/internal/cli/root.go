@@ -11,6 +11,8 @@ import (
 	"syscall"
 	"time"
 
+	"github.com/BorysSerbyn/autonomator/core/internal/edge/views"
+
 	"github.com/BorysSerbyn/autonomator/core/internal/edge"
 
 	"github.com/spf13/cobra"
@@ -42,7 +44,23 @@ func NewRoot(plugins []pluginapi.Plugin) *cobra.Command {
 	}
 	root.SetContext(withPlugins(context.Background(), plugins))
 	refuseRemoteNames(root)
+	worded(root)
 	return root
+}
+
+func worded(c *cobra.Command) {
+	if run := c.RunE; run != nil {
+		c.RunE = func(cmd *cobra.Command, args []string) error { return views.Worded(run(cmd, args)) }
+	}
+	if pre := c.PreRunE; pre != nil {
+		c.PreRunE = func(cmd *cobra.Command, args []string) error { return views.Worded(pre(cmd, args)) }
+	}
+	if pre := c.PersistentPreRunE; pre != nil {
+		c.PersistentPreRunE = func(cmd *cobra.Command, args []string) error { return views.Worded(pre(cmd, args)) }
+	}
+	for _, sub := range c.Commands() {
+		worded(sub)
+	}
 }
 
 func Main(plugins []pluginapi.Plugin) error {

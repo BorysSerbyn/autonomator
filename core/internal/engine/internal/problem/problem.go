@@ -1,63 +1,50 @@
 package problem
 
 import (
-	"errors"
-	"fmt"
-	"slices"
-	"strings"
-
 	"github.com/BorysSerbyn/autonomator/core/internal/runstatus"
+	"github.com/BorysSerbyn/autonomator/core/internal/said"
 )
 
-type Named interface{ Named() string }
+type Named interface{ Named() said.Text }
 
 type Thing interface{ Name() string }
 
 type Problem struct {
-	What, Fix string
+	What, Fix said.Text
 	About     Thing
 	By        []Named
 	Outcome   runstatus.Outcome
 }
 
-func (p Problem) Text() string {
+func (p Problem) Text() said.Text {
 	if len(p.By) == 0 {
 		return p.What
 	}
 	return Spoken(p.By, p.What)
 }
 
-func Who(d Named) string {
+func Who(d Named) said.Text {
 	if d == nil {
-		return "it"
+		return said.So("it")
 	}
 	return d.Named()
 }
 
-func Spoken(by []Named, predicate string) string {
-	if slices.Contains(by, nil) {
-		return Who(nil) + " " + predicate
+func Spoken(by []Named, predicate said.Text) said.Text {
+	who := make([]said.Text, 0, len(by))
+	for _, d := range by {
+		if d == nil {
+			who = []said.Text{Who(nil)}
+			break
+		}
+		who = append(who, Who(d))
 	}
-	who := make([]string, len(by))
-	for i, d := range by {
-		who[i] = Who(d)
-	}
-	if len(by) > 1 {
-		predicate = strings.Replace(predicate, "needs ", "need ", 1)
-	}
-	return strings.Join(who, " and ") + " " + predicate
+	return said.Of("spoken", append([]said.Text{predicate}, who...)...)
 }
 
 func (p Problem) Err() error {
-	if p.Fix == "" {
-		return errors.New(p.Text())
+	if p.Fix.IsZero() {
+		return &said.Error{Text: p.Text()}
 	}
-	return fmt.Errorf("%s: `%s`", p.Text(), p.Fix)
-}
-
-func Capitalize(s string) string {
-	if s == "" {
-		return s
-	}
-	return strings.ToUpper(s[:1]) + s[1:]
+	return &said.Error{Text: said.Of("problem-fix", p.Text(), p.Fix)}
 }

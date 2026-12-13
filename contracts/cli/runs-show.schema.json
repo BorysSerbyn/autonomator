@@ -160,6 +160,28 @@
       ],
       "description": "Execution is how a program's run went: the program's section of its run's record."
     },
+    "Said": {
+      "properties": {
+        "kind": {
+          "type": "string"
+        },
+        "args": {
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        },
+        "of": {
+          "items": {
+            "$ref": "#/$defs/Said"
+          },
+          "type": "array"
+        }
+      },
+      "additionalProperties": false,
+      "type": "object",
+      "description": "Said is a sentence as a value: its kind, what it's about (Args) and the sentences it holds (Of); the edge words it."
+    },
     "ToolCall": {
       "properties": {
         "tool": {
@@ -313,6 +335,10 @@
     },
     "reason": {
       "type": "string"
+    },
+    "reasonSays": {
+      "$ref": "#/$defs/Said",
+      "description": "ReasonSays is Reason as a value (its kind and what it's about), when the\ncore gave it one; frontends read Reason."
     },
     "health": {
       "type": "string",
