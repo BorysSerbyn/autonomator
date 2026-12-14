@@ -1,6 +1,7 @@
 package autonomator
 
 import (
+	"path/filepath"
 	"strings"
 	"testing"
 
@@ -80,7 +81,9 @@ func TestApply(t *testing.T) {
 }
 
 func TestCheckTemplates(t *testing.T) {
-	if err := CheckTemplates(t.TempDir()); err != nil {
-		t.Fatal(err)
+	for _, dir := range []string{t.TempDir(), filepath.Join("..", "..", "templates")} {
+		if err := CheckTemplates(dir); err != nil {
+			t.Fatal(err)
+		}
 	}
 }

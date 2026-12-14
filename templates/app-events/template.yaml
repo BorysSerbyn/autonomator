@@ -1,0 +1,3 @@
+description: The app's own notifications and health changes, as a stream's events
+version: "1"
+platforms: [macos, linux]

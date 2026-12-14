@@ -13,7 +13,7 @@ autono automations update digest --from ./digest.prompt   # replace it later; it
 Both validate the file first. A routine is an LLM prompt or a program, an executable with a `automation.yaml`, which you add from its file in a terminal (`autono automations create backup --from ./backup/routine.yaml`): see [[Guides/Writing a program|Writing a program]]. Prompts are kept in `automations/prompts/`, programs in `automations/programs/<name>/`; hooks, which run on events, are kept apart in `hooks/` ([[Guides/Writing a hook|Writing a hook]]), and no two share a name. `autono automations list` shows both kinds; `--kind llm` or `--kind program` only one. You can also edit files in the routines folder directly (`autono paths` shows where), or ask Claude to write one ([[Guides/Using it from Claude|Using it from Claude]]). `autono automations delete <name>` removes a routine with its settings, trust, secrets and memories; its run history stays.
 
 ## Add one from a template
-Templates are routines (and programs, hooks and streams) shared as files, grouped by tags (general to specific). The app ships none: they come from the repository's `templates/` folder when you or your team add some there, and a release carries whatever that folder holds.
+Templates are routines (and programs, hooks and streams) shared as files, grouped by tags (general to specific). They come from the repository's `templates/` folder when you or your team add some there, and a release carries whatever that folder holds. The app ships one: `app-events` (macOS and Linux), a stream of the app's own notifications and health changes, so a hook can act when the app tells you something (`autono events` prints the same).
 
 ```sh
 autono templates list

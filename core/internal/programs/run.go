@@ -24,6 +24,7 @@ const (
 	ForEnv     = "PA_FOR"
 	RunIDEnv   = "PA_RUN_ID"
 	NotifyEnv  = "PA_NOTIFY"
+	AppEnv     = "PA_APP"
 )
 
 const notifyCap = 256 << 10
@@ -73,6 +74,9 @@ func Environment(home string, vars map[string]string) []string {
 		if v, ok := os.LookupEnv(k); ok && v != "" {
 			env = append(env, k+"="+v)
 		}
+	}
+	if exe, err := os.Executable(); err == nil {
+		env = append(env, AppEnv+"="+exe)
 	}
 	for k, v := range vars {
 		env = append(env, k+"="+v)
