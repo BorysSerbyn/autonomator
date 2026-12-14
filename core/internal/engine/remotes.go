@@ -187,7 +187,7 @@ func (a *App) checkRemote(ctx context.Context, name string, r config.RemoteCore)
 	var incompatible *serve.IncompatibleError
 	switch {
 	case errors.As(err, &incompatible):
-		info.State, info.App, info.Version, info.Problem = runstatus.RemoteIncompatible, otherApp(incompatible.Theirs), incompatible.Theirs.Version, err.Error()
+		info.State, info.App, info.Version, info.Problem = runstatus.RemoteIncompatible, otherApp(*incompatible.Theirs), incompatible.Theirs.Version, err.Error()
 		return checkedRemote{Remote: info}
 	case err != nil:
 		info.State, info.Problem = runstatus.RemoteUnreachable, err.Error()

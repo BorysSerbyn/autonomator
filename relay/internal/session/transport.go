@@ -1,20 +1,15 @@
 package session
 
 import (
-	"bytes"
-	"fmt"
+	"context"
+	"encoding/json"
+	"errors"
 	"io"
-	"os/exec"
 	"strings"
-	"sync"
-	"time"
 
+	"github.com/BorysSerbyn/autonomator/core/serve"
 	"github.com/BorysSerbyn/autonomator/relay/internal/wire"
 )
-
-type Transport interface {
-	Dial() (io.ReadWriteCloser, error)
-}
 
 type SSH struct {
 	Key, KnownHosts, Destination string
@@ -27,29 +22,22 @@ func (s SSH) Args() []string {
 }
 
 func (s SSH) Dial() (io.ReadWriteCloser, error) {
-	cmd := exec.Command("ssh", s.Args()...)
-	p := &process{cmd: cmd, hint: s.hint}
-	cmd.Stderr = &p.stderr
-	in, err := cmd.StdinPipe()
-	if err != nil {
-		return nil, err
-	}
-	out, err := cmd.StdoutPipe()
-	if err != nil {
-		return nil, err
-	}
-	if err := cmd.Start(); err != nil {
-		return nil, err
-	}
-	p.Reader, p.WriteCloser = out, in
-	return p, nil
+	return serve.Command{Path: "ssh", Args: s.Args(), Hint: s.hint}.Dial()
 }
 
 func (s SSH) hint(stderr string) string {
 	if strings.Contains(stderr, "Host key verification failed") {
-		return "accept its host key with `ssh -o UserKnownHostsFile=" + ShellWord(s.KnownHosts) + " -o PreferredAuthentications=publickey " + ShellWord(s.Destination) + "`"
+		return "accept its host key with `ssh -o UserKnownHostsFile=" + serve.ShellWord(s.KnownHosts) + " -o PreferredAuthentications=publickey " + serve.ShellWord(s.Destination) + "`"
 	}
 	return "run `ssh " + strings.Join(quoted(s.Args()), " ") + "` yourself to see why"
+}
+
+func quoted(args []string) []string {
+	out := make([]string, len(args))
+	for i, a := range args {
+		out[i] = serve.ShellWord(a)
+	}
+	return out
 }
 
 func Brief(problem string) string {
@@ -61,74 +49,65 @@ func Brief(problem string) string {
 	return problem
 }
 
-func quoted(args []string) []string {
-	out := make([]string, len(args))
-	for i, a := range args {
-		out[i] = ShellWord(a)
+const notReadOnly = "its key for the relay isn't restricted to `serve --read-only`: its authorized_keys line must force it"
+
+func NotReadOnly(err error) error {
+	var incompatible *serve.IncompatibleError
+	if errors.As(err, &incompatible) && incompatible.Reason == notReadOnly {
+		return incompatible
 	}
-	return out
+	return nil
 }
 
-func ShellWord(s string) string {
-	if rest, ok := strings.CutPrefix(s, "~/"); ok {
-		return "~/" + ShellWord(rest)
+func ReadOnly(h serve.Hello) error {
+	switch {
+	case h.OS == "windows":
+		return &serve.IncompatibleError{Theirs: &h, Reason: "it runs on Windows, which can't be a remote"}
+	case !h.ReadOnly:
+		return &serve.IncompatibleError{Theirs: &h, Reason: notReadOnly}
 	}
-	if s != "" && strings.Trim(s, "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789_./=@:-") == "" {
-		return s
+	return nil
+}
+
+type forced struct{ serve.Transport }
+
+func (f forced) Dial() (io.ReadWriteCloser, error) {
+	s, err := f.Transport.Dial()
+	if err != nil {
+		return nil, err
 	}
-	return "'" + strings.ReplaceAll(s, "'", `'\''`) + "'"
+	return &unforced{ReadWriteCloser: s}, nil
 }
 
-type process struct {
-	io.Reader
-	io.WriteCloser
-	cmd    *exec.Cmd
-	hint   func(stderr string) string
-	stderr tail
-	once   sync.Once
-	err    error
+type unforced struct {
+	io.ReadWriteCloser
+	read bool
 }
 
-func (p *process) Close() error {
-	p.once.Do(func() {
-		_ = p.WriteCloser.Close()
-		done := make(chan error, 1)
-		go func() { done <- p.cmd.Wait() }()
-		select {
-		case p.err = <-done:
-		case <-time.After(3 * time.Second):
-			_ = p.cmd.Process.Kill()
-			p.err = <-done
-		}
-		if p.err != nil {
-			last := p.stderr.lastLine()
-			if last != "" {
-				p.err = fmt.Errorf("%w: %s", p.err, last)
-			}
-			p.err = fmt.Errorf("%w; %s", p.err, p.hint(last))
-		}
-	})
-	return p.err
-}
-
-type tail struct {
-	mu  sync.Mutex
-	buf []byte
-}
-
-func (t *tail) Write(b []byte) (int, error) {
-	t.mu.Lock()
-	defer t.mu.Unlock()
-	t.buf = append(t.buf, b...)
-	if len(t.buf) > 4096 {
-		t.buf = t.buf[len(t.buf)-4096:]
+func (u *unforced) Read(b []byte) (int, error) {
+	n, err := u.ReadWriteCloser.Read(b)
+	if errors.Is(err, io.EOF) && !u.read && n == 0 {
+		return 0, &serve.IncompatibleError{Reason: notReadOnly}
 	}
-	return len(b), nil
+	u.read = u.read || n > 0
+	return n, err
 }
 
-func (t *tail) lastLine() string {
-	t.mu.Lock()
-	defer t.mu.Unlock()
-	lines := strings.Split(string(bytes.TrimSpace(t.buf)), "\n")
-	return wire.Printable(strings.TrimSpace(lines[len(lines)-1]))
+func Dial(ctx context.Context, t serve.Transport) (*wire.Client, error) {
+	return serve.Dial[wire.RunStatus, wire.Notification](ctx, forced{t}, ReadOnly)
+}
+
+func NewLink(t serve.Transport, onState func(wire.LinkState), onMessage func(wire.Message)) *serve.Link[wire.RunStatus, wire.Notification] {
+	return serve.NewLink(forced{t}, ReadOnly, onState, onMessage)
+}
+
+func Ask(ctx context.Context, c *wire.Client, command string, args map[string]any, out any) error {
+	res, err := c.Do(ctx, command, args)
+	if err == nil {
+		err = res.Err()
+	}
+	if err != nil {
+		return err
+	}
+	return json.Unmarshal(res.Output, out)
 }

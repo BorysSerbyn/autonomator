@@ -11,6 +11,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/BorysSerbyn/autonomator/core/serve"
 	"github.com/BorysSerbyn/autonomator/relay/internal/config"
 	"github.com/BorysSerbyn/autonomator/relay/internal/push"
 	"github.com/BorysSerbyn/autonomator/relay/internal/session"
@@ -23,18 +24,18 @@ type Core struct {
 	Since    time.Time       `json:"since"`
 	LastSeen *time.Time      `json:"lastSeen,omitempty"`
 	Problem  string          `json:"problem,omitempty"`
-	Hello    *wire.Hello     `json:"hello,omitempty"`
+	Hello    *serve.Hello    `json:"hello,omitempty"`
 	Status   *wire.RunStatus `json:"status,omitempty"`
 	Hooks    []wire.HookView `json:"routines,omitempty"`
 }
 
 type kept struct {
 	core       Core
-	client     *session.Client
+	client     *wire.Client
 	needStatus bool
 	heardAt    time.Time
 	fetch      chan struct{}
-	link       *session.Link
+	link       *serve.Link[wire.RunStatus, wire.Notification]
 	listener
 }
 
@@ -50,15 +51,15 @@ type Keeper struct {
 	changed    func(Core)
 }
 
-func New(paths config.Paths, remotes map[string]config.Remote, transport func(config.Remote) session.Transport, changed func(Core)) *Keeper {
+func New(paths config.Paths, remotes map[string]config.Remote, transport func(config.Remote) serve.Transport, changed func(Core)) *Keeper {
 	k := &Keeper{paths: paths, FetchDelay: time.Second, Grace: 2 * time.Minute, Later: later, cores: map[string]*kept{}, changed: changed}
 	for name, r := range remotes {
 		c := Load(paths, name)
-		if c.State != session.Incompatible {
-			c.State, c.Problem, c.Since = session.Unreachable, "not connected since the relay started", time.Now()
+		if c.State != serve.Incompatible {
+			c.State, c.Problem, c.Since = serve.Unreachable, "not connected since the relay started", time.Now()
 		}
 		kc := &kept{core: c, fetch: make(chan struct{}, 1), listener: newListener(paths, name)}
-		kc.link = session.NewLink(transport(r), func(s session.State) { k.linked(kc, s) }, func(m wire.Message) { k.heard(kc, m) })
+		kc.link = session.NewLink(transport(r), func(s wire.LinkState) { k.linked(kc, s) }, func(m wire.Message) { k.heard(kc, m) })
 		k.cores[name] = kc
 	}
 	return k
@@ -69,7 +70,7 @@ func Load(paths config.Paths, name string) Core {
 	if b, err := os.ReadFile(paths.Kept(name)); err == nil {
 		_ = json.Unmarshal(b, &c)
 	}
-	if c.Hello == nil || c.Hello.Protocol != wire.Protocol {
+	if c.Hello == nil || c.Hello.Protocol != serve.Protocol {
 		c.Status, c.Hooks = nil, nil
 	}
 	c.Name = name
@@ -93,7 +94,6 @@ func (k *Keeper) Run(ctx context.Context) {
 		}
 		wg.Go(func() { kc.link.Run(ctx) })
 		wg.Go(func() { k.fetchLoop(ctx, kc) })
-		wg.Go(func() { k.listen(ctx, kc) })
 		wg.Go(func() { k.deliver(ctx, kc) })
 	}
 	wg.Wait()
@@ -133,7 +133,7 @@ var ErrNoCore = errors.New("no such core")
 func (k *Keeper) Ask(ctx context.Context, name, command string, args map[string]any, out any) error {
 	k.mu.Lock()
 	kc, ok := k.cores[name]
-	var c *session.Client
+	var c *wire.Client
 	if ok {
 		c = kc.client
 	}
@@ -142,18 +142,19 @@ func (k *Keeper) Ask(ctx context.Context, name, command string, args map[string]
 	case !ok:
 		return ErrNoCore
 	case c == nil:
-		return session.ErrUnreachable
+		return serve.ErrUnreachable
 	}
-	return c.Do(ctx, command, args, out)
+	return session.Ask(ctx, c, command, args, out)
 }
 
-func (k *Keeper) linked(kc *kept, s session.State) {
+func (k *Keeper) linked(kc *kept, s wire.LinkState) {
 	now := time.Now()
 	k.update(kc, func(c *Core) {
 		switch {
-		case s.State == session.Connected:
+		case s.State == serve.Connected:
 			c.LastSeen, kc.heardAt = &now, now
-		case c.State == session.Connected:
+			kc.replaying, kc.replayed, kc.missed = true, nil, nil
+		case c.State == serve.Connected:
 			seen := kc.heardAt
 			c.LastSeen = &seen
 		}
@@ -166,9 +167,9 @@ func (k *Keeper) linked(kc *kept, s session.State) {
 			c.Hello = &h
 		}
 	})
-	if s.State != session.Connected {
+	if s.State != serve.Connected {
 		log.Printf("core %s: %s: %s", kc.core.Name, s.State, s.Problem)
-		if s.State == session.Unreachable {
+		if s.State == serve.Unreachable {
 			k.down(kc)
 		}
 		return
@@ -176,19 +177,21 @@ func (k *Keeper) linked(kc *kept, s session.State) {
 	log.Printf("core %s: connected (%s %s)", kc.core.Name, s.Hello.App, s.Hello.Version)
 	requestFetch(kc)
 	k.up(kc)
-	signal(kc.window)
 }
 
 func (k *Keeper) heard(kc *kept, m wire.Message) {
 	k.mu.Lock()
 	kc.heardAt = time.Now()
+	if m.Type != "notification" || !m.Replayed {
+		k.replayEnded(kc)
+	}
 	k.mu.Unlock()
 	switch {
 	case m.Type == "status" && m.Status != nil:
 		k.update(kc, func(c *Core) { c.Status, kc.needStatus = m.Status, false })
 		requestFetch(kc)
-	case m.Type == "notification":
-		signal(kc.window)
+	case m.Type == "notification" && m.Notification != nil:
+		k.heardNotification(kc, *m.Notification, m.Replayed)
 	case m.Type == "scheduler" && m.SchedulerAlive != nil:
 		k.update(kc, func(c *Core) {
 			if c.Hello != nil {
@@ -240,9 +243,9 @@ func (k *Keeper) refresh(ctx context.Context, kc *kept) {
 	var hooks []wire.HookView
 	var err error
 	if needStatus {
-		err = c.Do(ctx, "status", nil, &status)
+		err = session.Ask(ctx, c, "status", nil, &status)
 	}
-	err = errors.Join(err, c.Do(ctx, "automations list", nil, &hooks))
+	err = errors.Join(err, session.Ask(ctx, c, "automations list", nil, &hooks))
 	if ctx.Err() != nil {
 		return
 	}

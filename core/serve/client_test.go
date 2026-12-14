@@ -32,7 +32,7 @@ const app, bundleID = "Acme", "dev.acme"
 
 func acmeOnly(h Hello) error {
 	if h.BundleID != bundleID {
-		return &IncompatibleError{Theirs: h, Reason: "it runs " + h.App + " " + h.Version + ", another app"}
+		return &IncompatibleError{Theirs: &h, Reason: "it runs " + h.App + " " + h.Version + ", another app"}
 	}
 	return nil
 }
@@ -477,5 +477,22 @@ func TestLinkBacksOffFromAcceptThenDrop(t *testing.T) {
 	}
 	if gap := at[5].Sub(at[4]); gap < 70*time.Millisecond {
 		t.Fatalf("reconnecting every %s", gap)
+	}
+}
+
+func TestAFailedResponseSaysWhy(t *testing.T) {
+	for _, c := range []struct {
+		r    Response
+		want string
+	}{
+		{Response{ExitCode: 1, Error: "Error: no such run\x1b[0m\n"}, "no such run[0m"},
+		{Response{ExitCode: 2}, "it failed (exit 2)"},
+	} {
+		if err := c.r.Err(); err == nil || err.Error() != c.want {
+			t.Errorf("%+v: %v", c.r, err)
+		}
+	}
+	if (Response{}).Err() != nil {
+		t.Error("success failed")
 	}
 }

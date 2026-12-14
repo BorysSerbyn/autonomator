@@ -14,10 +14,10 @@ import (
 	"testing"
 	"time"
 
+	"github.com/BorysSerbyn/autonomator/core/serve"
 	"github.com/BorysSerbyn/autonomator/relay/internal/config"
 	"github.com/BorysSerbyn/autonomator/relay/internal/fakeserve"
 	"github.com/BorysSerbyn/autonomator/relay/internal/keeper"
-	"github.com/BorysSerbyn/autonomator/relay/internal/session"
 	"github.com/BorysSerbyn/autonomator/relay/internal/update"
 	"github.com/BorysSerbyn/autonomator/relay/internal/wire"
 	pwa "github.com/BorysSerbyn/autonomator/relay/web"
@@ -26,22 +26,22 @@ import (
 type cores struct {
 	*relay
 	server *Server
-	serve  *fakeserve.Serve
+	fake   *fakeserve.Serve
 	cookie *http.Cookie
 }
 
 func newCores(t *testing.T) *cores {
-	serve := fakeserve.New()
-	serve.Hello.SchedulerAlive = true
+	fake := fakeserve.New()
+	fake.Hello.SchedulerAlive = true
 	s := &Server{Ping: 20 * time.Millisecond}
-	c := &cores{server: s, serve: serve}
+	c := &cores{server: s, fake: fake}
 	old := fakeserve.New()
 	old.Hello.Protocol = 2
 	remotes := map[string]config.Remote{"homelab": {Destination: "homelab"}, "nas": {Destination: "nas"}, "old": {Destination: "old"}}
-	s.Cores = keeper.New(config.Paths{State: t.TempDir()}, remotes, func(r config.Remote) session.Transport {
+	s.Cores = keeper.New(config.Paths{State: t.TempDir()}, remotes, func(r config.Remote) serve.Transport {
 		switch r.Destination {
 		case "homelab":
-			return serve
+			return fake
 		case "old":
 			return old
 		}
@@ -110,17 +110,17 @@ func TestPages(t *testing.T) {
 		"Automations timesheet Routine Prompt · Every hour success", "open-meet Hook Program · When ...")
 	c.has(t, "/cores/homelab/automations/timesheet", 200, "Routine · Prompt on homelab", "Schedule Every hour",
 		"1 run to catch up, Tue 8 Dec 13:00", "success manual", "41 s")
-	if last := c.serve.Asked()[len(c.serve.Asked())-1]; last.Command != "runs" || !reflect.DeepEqual(last.Args, map[string]any{"routine": "timesheet", "limit": 20.0}) {
+	if last := c.fake.Asked()[len(c.fake.Asked())-1]; last.Command != "runs" || !reflect.DeepEqual(last.Args, map[string]any{"routine": "timesheet", "limit": 20.0}) {
 		t.Fatalf("%+v", last)
 	}
 	c.has(t, "/cores/homelab/automations/open-meet", 200, "Hook · Program on homelab", "Runs When ...")
 	c.has(t, "/cores/homelab/runs/timesheet/2026-12-08T090000.000000000", 200, "timesheet on homelab", "success", "Trigger manual", "Took 41 s", "Output Filed.")
-	if last := c.serve.Asked()[len(c.serve.Asked())-1]; last.Command != "runs show" || last.Args["id"] != "timesheet/2026-12-08T090000.000000000" {
+	if last := c.fake.Asked()[len(c.fake.Asked())-1]; last.Command != "runs show" || last.Args["id"] != "timesheet/2026-12-08T090000.000000000" {
 		t.Fatalf("%+v", last)
 	}
-	c.serve.Set(func(s *fakeserve.Serve) { s.Failures["runs show"] = "no such run" })
+	c.fake.Set(func(s *fakeserve.Serve) { s.Failures["runs show"] = "no such run" })
 	c.has(t, "/cores/homelab/runs/x/1", http.StatusNotFound, "no such run")
-	c.serve.Set(func(s *fakeserve.Serve) { s.Failures["runs show"] = "its folder can't be read" })
+	c.fake.Set(func(s *fakeserve.Serve) { s.Failures["runs show"] = "its folder can't be read" })
 	c.has(t, "/cores/homelab/runs/x/1", http.StatusBadGateway, "its folder can't be read")
 	c.has(t, "/cores/nas/runs/x/1", http.StatusServiceUnavailable, "can't be reached")
 	c.has(t, "/cores/pi", http.StatusNotFound, "No such core.")
@@ -133,10 +133,10 @@ func TestPages(t *testing.T) {
 	}
 	c.has(t, "/cores/pi/runs/x/1", http.StatusNotFound, "no such core")
 
-	c.serve.Send(wire.Message{Type: "status", Status: &wire.RunStatus{Health: "error", Summary: "standup failed\nand more", Entries: []wire.RunStatusEntry{}}})
+	c.fake.Send(wire.Message{Type: "status", Status: &wire.RunStatus{Health: "error", Summary: "standup failed\nand more", Entries: []wire.RunStatusEntry{}}})
 	c.until(t, func(l []Core) bool { return l[0].Health == "error" })
 	c.has(t, "/", 200, "homelab standup failed nas")
-	c.serve.Send(wire.Message{Type: "scheduler", SchedulerAlive: new(false)})
+	c.fake.Send(wire.Message{Type: "scheduler", SchedulerAlive: new(false)})
 	c.until(t, func(l []Core) bool { return l[0].Summary == "Its scheduler isn't running" })
 }
 
@@ -173,7 +173,7 @@ func TestChanges(t *testing.T) {
 	if event, _ := next(); event != "ping" {
 		t.Fatal(event)
 	}
-	c.serve.Send(wire.Message{Type: "status", Status: &wire.RunStatus{Health: "ok", Entries: []wire.RunStatusEntry{}}})
+	c.fake.Send(wire.Message{Type: "status", Status: &wire.RunStatus{Health: "ok", Entries: []wire.RunStatusEntry{}}})
 	pings := 0
 	for {
 		event, data := next()
@@ -268,10 +268,10 @@ func TestANewerRelayIsSaid(t *testing.T) {
 
 func TestAnOfflineCoreIsLastKnown(t *testing.T) {
 	c := newCores(t)
-	c.serve.Set(func(s *fakeserve.Serve) {
+	c.fake.Set(func(s *fakeserve.Serve) {
 		s.Unreachable = errors.New("exit status 255: Permission denied (publickey).; run `ssh -i /state/id_ed25519 homelab true` yourself to see why")
 	})
-	c.serve.Drop()
+	c.fake.Drop()
 	c.until(t, func(l []Core) bool { return l[0].Health == "offline" })
 	c.has(t, "/cores/homelab", 200, "Permission denied (publickey).", "Last seen", "What follows is as last known, as of")
 	_, page := c.get(t, "/cores/homelab")
@@ -291,7 +291,7 @@ func TestAnOfflineCoreIsLastKnown(t *testing.T) {
 func TestAPausedRowLooksPaused(t *testing.T) {
 	routine := wire.RunStatusShown{Section: "routines", SectionTitle: "Routine", Icon: "routine"}
 	hook := wire.RunStatusShown{Section: "hooks", SectionTitle: "Hook", Icon: "hook"}
-	core := keeper.Core{Name: "homelab", State: session.Connected, Hooks: []wire.HookView{
+	core := keeper.Core{Name: "homelab", State: serve.Connected, Hooks: []wire.HookView{
 		{RunStatusEntry: wire.RunStatusEntry{Name: "standup", RunStatusShown: routine, Enabled: false, Health: "none", Summary: "Paused"},
 			Called: "prompt", When: "At 09:20, Monday through Friday"},
 		{RunStatusEntry: wire.RunStatusEntry{Name: "backup", RunStatusShown: routine, Enabled: true, Health: "ok", Summary: "Next: 02:00"},

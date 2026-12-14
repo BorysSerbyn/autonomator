@@ -8,9 +8,9 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/BorysSerbyn/autonomator/core/serve"
 	"github.com/BorysSerbyn/autonomator/relay/internal/config"
 	"github.com/BorysSerbyn/autonomator/relay/internal/fakeserve"
-	"github.com/BorysSerbyn/autonomator/relay/internal/session"
 	"github.com/BorysSerbyn/autonomator/relay/internal/sshkey"
 )
 
@@ -24,7 +24,7 @@ func newRun(t *testing.T) *run {
 	r := &run{serves: map[string]*fakeserve.Serve{}}
 	r.app = &App{Stdin: strings.NewReader(""), Stdout: &r.stdout, Stderr: &r.stderr, Version: "6.2.0",
 		Paths: config.Paths{Config: t.TempDir(), State: t.TempDir()},
-		Transport: func(_ config.Paths, rm config.Remote) session.Transport {
+		Transport: func(_ config.Paths, rm config.Remote) serve.Transport {
 			s, ok := r.serves[rm.Destination]
 			if !ok {
 				s = fakeserve.New()
