@@ -246,6 +246,36 @@ func TestServeEndToEnd(t *testing.T) {
 	}
 }
 
+func TestAServerWhoseBinaryWasReplacedAsksToBeReconnected(t *testing.T) {
+	s := testServer(t, false)
+	link := filepath.Join(t.TempDir(), "cli")
+	if err := os.Symlink(s.exe, link); err != nil {
+		t.Fatal(err)
+	}
+	s.exe, s.binary = link, binaryOf(link)
+	cs := mcpSession(t, s, nil, "")
+	call := func() *sdk.CallToolResult {
+		t.Helper()
+		return ok(cs.CallTool(context.Background(), &sdk.CallToolParams{Name: "version"}))(t)
+	}
+	if res := call(); res.IsError {
+		t.Fatalf("before an update: %s", resultText(res))
+	}
+	other := filepath.Join(t.TempDir(), "updated")
+	if err := os.WriteFile(other, []byte("#!/bin/sh\necho updated\n"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Remove(link); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Symlink(other, link); err != nil {
+		t.Fatal(err)
+	}
+	if res := call(); !res.IsError || !strings.Contains(resultText(res), "reconnect") {
+		t.Fatalf("after an update the old server still served: %s", resultText(res))
+	}
+}
+
 func resultText(res *sdk.CallToolResult) string {
 	var b strings.Builder
 	for _, c := range res.Content {
@@ -301,6 +331,41 @@ func TestMCPLogin(t *testing.T) {
 	res, err := cs.CallTool(context.Background(), &sdk.CallToolParams{Name: "auth_login", Arguments: map[string]any{"server": "api"}})
 	if err != nil || !res.IsError || !strings.Contains(resultText(res), "auth login api` in the server's terminal") {
 		t.Errorf("auth_login on a server: %v %s", err, resultText(res))
+	}
+}
+
+func TestASignInStartedBeforeAnUpdateFinishes(t *testing.T) {
+	_ = testSecrets.Delete(api.AnthropicKey)
+	s := testServer(t, false)
+	link := filepath.Join(t.TempDir(), "cli")
+	if err := os.Symlink(s.exe, link); err != nil {
+		t.Fatal(err)
+	}
+	s.exe, s.binary = link, binaryOf(link)
+	other := filepath.Join(t.TempDir(), "updated")
+	if err := os.WriteFile(other, []byte("#!/bin/sh\n"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	cs := mcpSession(t, s, &sdk.ClientOptions{
+		Capabilities: &sdk.ClientCapabilities{Elicitation: &sdk.ElicitationCapabilities{URL: &sdk.URLElicitationCapabilities{}}},
+		ElicitationHandler: func(_ context.Context, req *sdk.ElicitRequest) (*sdk.ElicitResult, error) {
+			if err := os.Remove(link); err != nil {
+				return nil, err
+			}
+			if err := os.Symlink(other, link); err != nil {
+				return nil, err
+			}
+			go func() { _, _ = http.PostForm(req.Params.URL, url.Values{"value": {"sk-test"}}) }()
+			return &sdk.ElicitResult{Action: "accept"}, nil
+		},
+	}, "")
+	res, err := cs.CallTool(context.Background(), &sdk.CallToolParams{Name: "auth_login", Arguments: map[string]any{"server": "api"}})
+	if got, _ := testSecrets.Get(api.AnthropicKey); err != nil || res.IsError || got != "sk-test" {
+		t.Fatalf("the sign-in was cut off by the update (%q): %v %s", got, err, resultText(res))
+	}
+	res, err = cs.CallTool(context.Background(), &sdk.CallToolParams{Name: "version"})
+	if err != nil || !res.IsError || !strings.Contains(resultText(res), "reconnect") {
+		t.Fatalf("a new call after the update was served: %v %s", err, resultText(res))
 	}
 }
 

@@ -464,6 +464,21 @@ New routines start paused and untrusted, and a routine is only useful once both 
 - **Serving it to routines as a built-in `autonomator` server**: a plugin in name only, special-cased in the core for no routine that needs it
 - **Plugins reading the data folder**: ties every plugin to the core's file layout
 
+## Decision: setup asks about an app only when it needs me
+Setup and its notification are for what only I can do. A closed app isn't: a run opens what it needs, and the scheduler keeps open what's on needs. So the step for an app is done while the app is closed, and stays open only when it's missing, untrusted, broken or its reopen after holds failed. Whether an app runs comes from a script, which a busy computer can make slow: a script that doesn't answer keeps its last answer for two minutes, so one slow check neither closes the app for runs nor shows a step.
+
+### Rejected
+- **A notification only after a step has been left for two checks**: a closed app would still be setup, and still notified about once it stayed closed, though there's nothing for me to do
+- **A longer timeout for the running script**: a script that hangs would hold up every pass for longer, and a slow enough computer would still get past it
+
+## Decision: an MCP server started before an update refuses its tools
+A client starts the server once and keeps it for as long as its session lasts, which can be days and several updates. Its tool list, its instructions and its in-process sign-in are then those of a version that's gone, while the commands it runs are the new one's. So once its binary has been replaced, every call says to reconnect it instead of answering. It keeps running, so a call in progress isn't cut off and the client doesn't just see it fail.
+
+### Rejected
+- **Exiting once replaced**: the client shows the server as failed, with no reason given; a refused call says what to do
+- **Handing over to the new binary**: replaying the client's handshake to a new process behind the old one's pipes is a lot of machinery for something a reconnect does
+- **Nothing**: the tools stay those of the old version for as long as the session runs
+
 ## Decision: MCP sign-in runs across calls
 A sign-in can need several pages, and from protocol 2026-07-28 a tool can't ask the client anything mid-call: it returns the page as an input request and the client calls again. So `auth login` runs the sign-in in the background, keyed by the call's request state, and each call returns the next page or the outcome. For older clients the SDK makes those round trips itself, so one implementation serves both. Secrets go through a page in my browser, never through the model.
 

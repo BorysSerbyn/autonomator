@@ -200,7 +200,7 @@ const appStep = `{"steps":[{"step":"app","subject":"zoom","title":"Keep zoom run
   {"name":"review","label":"Review","command":["apps","trust","zoom","--check"]},
   {"name":"trust","label":"Review and Trust…","command":["apps","trust","zoom","--yes"],"review":true,
    "confirm":{"title":"Trust","text":""}}]}],
- "groups":[{"title":"Apps to keep running","progress":"0 of 1 running"}],"done":false,"remaining":1}`
+ "groups":[{"title":"Apps to keep running","progress":"0 of 1 ready"}],"done":false,"remaining":1}`
 
 func TestSetupTrustsAnAppOnlyAfterItsReview(t *testing.T) {
 	s, f, _ := newSetupFor(t, map[string]string{

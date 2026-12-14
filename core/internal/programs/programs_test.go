@@ -9,6 +9,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
@@ -103,7 +104,7 @@ func TestAProgramKeepsTheLocksItIsGivenUntilItEnds(t *testing.T) {
 	}
 	defer func() { _ = f.Close() }()
 	held := int(f.Fd())
-	exe := script(t, dir, "prog", "while [ ! -e '"+gate+"' ]; do sleep 0.01; done\n")
+	exe := script(t, dir, "prog", "while [ ! -e '"+gate+"' ] && kill -0 "+strconv.Itoa(os.Getpid())+" 2>/dev/null; do sleep 0.01; done\n")
 	done := make(chan error, 1)
 	go func() {
 		_, err := Exec(context.Background(), Invocation{Executable: exe, Dir: dir, Env: Environment(dir, nil), Inherit: []*os.File{f}})

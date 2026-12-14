@@ -16,6 +16,25 @@ const (
 	runningFresh     = 5 * time.Second
 )
 
+var runningKept = 2 * time.Minute
+
+var answers = struct {
+	sync.Mutex
+	last map[string]runningCheck
+}{last: map[string]runningCheck{}}
+
+func lastAnswer(d ExternalApp, running bool, err error, now time.Time) (bool, error) {
+	key := d.Name + "\x00" + d.Running
+	answers.Lock()
+	defer answers.Unlock()
+	if err == nil {
+		answers.last[key] = runningCheck{running, nil, now}
+	} else if last, ok := answers.last[key]; ok && now.Sub(last.at) < runningKept {
+		return last.running, nil
+	}
+	return running, err
+}
+
 type RunningChecks struct {
 	mu   sync.Mutex
 	seen map[string]runningCheck
@@ -51,12 +70,14 @@ func (c *RunningChecks) Check(ctx context.Context, d ExternalApp) (bool, error) 
 	default:
 		err = fmt.Errorf("its running script didn't answer: %w", err)
 	}
+	now := time.Now()
+	running, err = lastAnswer(d, running, err, now)
 	c.mu.Lock()
 	defer c.mu.Unlock()
 	if c.seen == nil {
 		c.seen = map[string]runningCheck{}
 	}
-	c.seen[d.Name] = runningCheck{running, err, time.Now()}
+	c.seen[d.Name] = runningCheck{running, err, now}
 	return running, err
 }
 
