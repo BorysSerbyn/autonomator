@@ -88,11 +88,11 @@ Open the relay's HTTPS address and sign in. To add it to the home screen:
 It opens on its own, without the browser's bars. A page updates by itself within seconds while it's open. You stay signed in for 30 days from your last visit, until you sign out or the password changes.
 
 ## Notifications
-The relay pushes what turns red on your cores (a run that failed or was missed, a stream failing, an update) to your phone, and says when it hasn't reached a core for 2 minutes, then when it's back. What a routine sends you in its run stays on your desktops. Nothing from before the relay first reached a core is sent.
+The relay pushes what turns red on your cores (a run that failed or was missed, a stream failing, an update) to your phone, and says when it hasn't reached a core for 2 minutes, then when it's back. What a routine sends you in its run stays on your desktops. Nothing from before the relay first reached a core is sent. After the relay has been off a while, it sends what's still in a core's newest 50, and one "<N> more notifications" for the rest.
 
 On the cores page, open **Notifications**:
 - **Notify Me** subscribes this browser (Web Push). On an iPhone, add the relay to the home screen first and open it from there. It needs the relay over HTTPS
-- **ntfy**: paste a topic's URL (`https://ntfy.sh/your-topic`, or your own server's) and subscribe to that topic in the ntfy app. On a phone without Google Play services (GrapheneOS without sandboxed Play, say), ntfy is the one that gets through
+- **ntfy**: paste a topic's URL (`https://ntfy.sh/your-topic`, or your own server's) and subscribe to that topic in the ntfy app. On a phone without Google Play services (GrapheneOS without sandboxed Play, say), ntfy is the one that gets through. A server on your network works; one on the relay's own machine (`localhost`) doesn't
 - **Send Test Notification** sends one to every target. Each target is listed, and **Remove** removes it; a browser that unsubscribed is dropped by itself
 
 Opening a notification opens the relay on the run, routine or core it's about.
@@ -100,9 +100,9 @@ Opening a notification opens the relay on the run, routine or core it's about.
 Two settings in `relay.yaml`:
 ```yaml
 push: false                                  # this relay follows notifications but sends none
-heartbeat-url: https://hc-ping.com/<uuid>    # fetched after each test that reached every target
+heartbeat-url: https://hc-ping.com/<uuid>    # fetched after a test you send that reached every target
 ```
-If two relays watch the same cores, set `push: false` on all but one. Restart the relay after changing them.
+The heartbeat is fetched only when you send a test notification by hand, never on its own: a monitor hears from the relay only as often as you send one. If two relays watch the same cores, set `push: false` on all but one: nothing else stops both from sending every notification. Restart the relay after changing them.
 
 ## Update
 The cores page says when a newer relay is released; it never updates itself. Run the installer again:

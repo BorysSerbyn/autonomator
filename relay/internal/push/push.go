@@ -52,14 +52,36 @@ type Target struct {
 }
 
 func (t Target) Shown() string {
+	if u, err := url.Parse(t.URL); err == nil && t.Kind == WebPush {
+		return "This browser, through " + u.Host
+	}
+	return t.where()
+}
+
+func (t Target) where() string {
 	u, err := url.Parse(t.URL)
 	if err != nil {
 		return t.Kind
 	}
 	if t.Kind == WebPush {
-		return "This browser, through " + u.Host
+		return u.Scheme + "://" + u.Host
 	}
 	return u.Scheme + "://" + u.Host + u.EscapedPath()
+}
+
+func origin(raw string) string {
+	u, err := url.Parse(raw)
+	if err != nil {
+		return "the URL"
+	}
+	return u.Scheme + "://" + u.Host
+}
+
+func hide(err error, shown string) error {
+	if ue, ok := errors.AsType[*url.Error](err); ok {
+		ue.URL = shown
+	}
+	return err
 }
 
 type Result struct {
@@ -68,6 +90,7 @@ type Result struct {
 
 type Pusher struct {
 	Client    *http.Client
+	Pinger    *http.Client
 	Off       bool
 	Heartbeat string
 	paths     config.Paths
@@ -80,8 +103,8 @@ func New(paths config.Paths, cfg config.Config) (*Pusher, error) {
 	if err != nil {
 		return nil, err
 	}
-	client := &http.Client{Timeout: 15 * time.Second, CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}
-	return &Pusher{Client: client, Off: !cfg.Pushing(), Heartbeat: cfg.Heartbeat, paths: paths, vapid: v}, nil
+	pinger := &http.Client{Timeout: timeout, CheckRedirect: noRedirect}
+	return &Pusher{Client: guarded(), Pinger: pinger, Off: !cfg.Pushing(), Heartbeat: cfg.Heartbeat, paths: paths, vapid: v}, nil
 }
 
 func (p *Pusher) PublicKey() string { return p.vapid.public }
@@ -180,7 +203,7 @@ func (p *Pusher) Send(ctx context.Context, m Message) Result {
 		log.Printf("push: %v", err)
 		return Result{Failed: 1}
 	}
-	m.Title, m.Body = line(m.Title), text(m.Body)
+	m.Title, m.Body = clip(line(m.Title), maxTitle), clip(text(m.Body), maxBody)
 	var r Result
 	var gone []string
 	for _, t := range list {
@@ -230,23 +253,22 @@ func (p *Pusher) Test(ctx context.Context) (Result, error) {
 
 func (p *Pusher) ping(ctx context.Context) error {
 	req, err := http.NewRequestWithContext(ctx, http.MethodGet, p.Heartbeat, http.NoBody)
-	if err != nil {
-		return err
+	if err == nil {
+		_, err = do(p.Pinger, req)
 	}
-	_, err = p.do(req)
-	return err
+	return hide(err, origin(p.Heartbeat))
 }
 
-func (p *Pusher) do(req *http.Request) (int, error) {
+func do(client *http.Client, req *http.Request) (int, error) {
 	req.Header.Set("User-Agent", "autono-relay")
-	res, err := p.Client.Do(req)
+	res, err := client.Do(req)
 	if err != nil {
 		return 0, err
 	}
 	defer func() { _ = res.Body.Close() }()
-	answer, _ := io.ReadAll(io.LimitReader(res.Body, 512))
+	_, _ = io.Copy(io.Discard, io.LimitReader(res.Body, 4096))
 	if res.StatusCode/100 != 2 {
-		return res.StatusCode, fmt.Errorf("%s: %s", res.Status, line(string(answer)))
+		return res.StatusCode, fmt.Errorf("answered %s", res.Status)
 	}
 	return res.StatusCode, nil
 }
@@ -263,9 +285,10 @@ func (p *Pusher) deliver(ctx context.Context, t Target, m Message) (int, error) 
 		err = fmt.Errorf("unknown kind %q", t.Kind)
 	}
 	if err != nil {
-		return 0, err
+		return 0, hide(err, t.where())
 	}
-	return p.do(req)
+	status, err := do(p.Client, req)
+	return status, hide(err, t.where())
 }
 
 func ntfy(ctx context.Context, t Target, m Message) (*http.Request, error) {
@@ -297,13 +320,20 @@ func NewID(now time.Time) string {
 	return now.UTC().Format("20060102T150405") + "-" + hex.EncodeToString(b)
 }
 
-const maxBody = 1000
+const (
+	maxTitle = 200
+	maxBody  = 1000
+)
+
+func clip(s string, most int) string {
+	if r := []rune(s); len(r) > most {
+		return string(r[:most-1]) + "…"
+	}
+	return s
+}
 
 func header(s string) string {
-	if r := []rune(s); len(r) > 200 {
-		s = string(r[:199]) + "…"
-	}
-	return mime.BEncoding.Encode("UTF-8", s)
+	return mime.BEncoding.Encode("UTF-8", clip(s, maxTitle))
 }
 
 func line(s string) string {
@@ -316,14 +346,10 @@ func line(s string) string {
 }
 
 func text(s string) string {
-	s = strings.Map(func(r rune) rune {
+	return strings.Map(func(r rune) rune {
 		if unicode.IsControl(r) && r != '\n' {
 			return -1
 		}
 		return r
 	}, strings.TrimSpace(s))
-	if r := []rune(s); len(r) > maxBody {
-		s = string(r[:maxBody-1]) + "…"
-	}
-	return s
 }

@@ -24,6 +24,7 @@ import (
 	"regexp"
 	"strings"
 	"time"
+	"unicode/utf8"
 
 	"github.com/BorysSerbyn/autonomator/relay/internal/config"
 )
@@ -177,6 +178,46 @@ type payload struct {
 	Tag   string `json:"tag,omitempty"`
 }
 
+const maxPlain = maxPushBody - 16 - 4 - 1 - 65 - 1 - 16
+
+const maxPushBody = 4096
+
+func fit(p payload) ([]byte, error) {
+	for {
+		var b bytes.Buffer
+		enc := json.NewEncoder(&b)
+		enc.SetEscapeHTML(false)
+		if err := enc.Encode(p); err != nil {
+			return nil, err
+		}
+		plain := bytes.TrimSuffix(b.Bytes(), []byte("\n"))
+		over := len(plain) - maxPlain
+		switch {
+		case over <= 0:
+			return plain, nil
+		case p.Body != "":
+			p.Body = shorten(p.Body, over)
+		case p.URL != "":
+			p.URL = ""
+		case p.Title != "":
+			p.Title = shorten(p.Title, over)
+		default:
+			return nil, errors.New("the notification is too long for Web Push")
+		}
+	}
+}
+
+func shorten(s string, over int) string {
+	n := len(s) - over - len("…")
+	for n > 0 && !utf8.RuneStart(s[n]) {
+		n--
+	}
+	if n <= 0 {
+		return ""
+	}
+	return s[:n] + "…"
+}
+
 func (p *Pusher) webPush(ctx context.Context, t Target, m Message) (*http.Request, error) {
 	endpoint, err := url.Parse(t.URL)
 	if err != nil {
@@ -187,7 +228,7 @@ func (p *Pusher) webPush(ctx context.Context, t Target, m Message) (*http.Reques
 		return nil, err
 	}
 	secret, _ := b64.DecodeString(strings.TrimRight(t.Auth, "="))
-	plain, err := json.Marshal(payload{Title: m.Title, Body: m.Body, URL: m.Path, Tag: m.ID})
+	plain, err := fit(payload{Title: m.Title, Body: m.Body, URL: m.Path, Tag: m.ID})
 	if err != nil {
 		return nil, err
 	}

@@ -80,7 +80,7 @@ func (c Config) Pushing() bool { return c.Push == nil || *c.Push }
 func CheckURL(raw string) (*url.URL, error) {
 	u, err := url.Parse(raw)
 	if err != nil || (u.Scheme != "http" && u.Scheme != "https") || u.Host == "" || len(raw) > 2048 {
-		return nil, fmt.Errorf("%q isn't an http or https URL", raw)
+		return nil, errors.New("that isn't an http or https URL")
 	}
 	return u, nil
 }

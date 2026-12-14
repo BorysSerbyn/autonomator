@@ -1565,22 +1565,41 @@ The pages are rendered on the relay, which can't know the browser's zone without
 - **A time zone setting in `relay.yaml`**: a second way to say what `TZ` says
 
 ## Decision: the relay forwards the cores' notifications, starting from its first connection
-Each core already decides what's worth telling me and gives it a time-sortable ID, so the relay applies no rules of its own: it pushes what a core lists as new, keeping only the last ID it pushed per core. On the very first connection to a core it takes the newest ID as where to start and pushes nothing, so adding a core (or a relay's first start) doesn't flood my phone with its history. Run notifications stay on the core: a read-only session never sees them, so the relay can't leak what a routine wrote. A push that fails isn't retried: the core still shows it, and a retry risks sending it twice.
+Each core already decides what's worth telling me, so the relay applies no rules of its own: it pushes what a core's window holds that it hasn't seen. It goes by membership, not by order: a core can write a notification stamped earlier than one it already wrote (a clock step, a remote's notification), and that one must still go out. The window holds the newest 50, so keeping the last 200 IDs seen covers what can come back into it. On the very first connection to a core it takes what's there as seen and pushes nothing, so adding a core (or a relay's first start) doesn't flood my phone with its history. Run notifications stay on the core: a read-only session never sees them, so the relay can't leak what a routine wrote.
+
+What's to push goes into an outbox kept on disk with the seen IDs, and leaves it only once it was sent to every target, so a relay stopped mid-send sends it again rather than never: a repeat is better than a lost alert. A send a target refuses isn't retried: the core still shows it. After a long outage the window can't hold everything that came, and the core says only how many it has in all, so one summary says how many were missed instead of nothing.
 
 ### Rejected
 - **Pushing whatever is in the window on the first connection**: up to 50 old notifications at once
-- **Remembering every ID pushed**: a list that only grows, when IDs sort by time and the last one says the same
-- **Retrying failed pushes**: a queue to keep across restarts, for notifications the desktops show anyway
+- **Pushing what's newer than the last ID pushed**: one stamped earlier but written later would never go out
+- **Remembering every ID pushed**: a list that only grows, for IDs that can't come back once they're out of the window
+- **Marking a notification pushed when it's queued**: a relay stopping before sending loses it; and a queue in memory that drops what doesn't fit loses a burst
+- **Retrying failed pushes**: a retry policy per target, for notifications the desktops show anyway
 
-## Decision: one relay pushes, chosen by a `push` setting, with `Topic` as a safety net
-Several relays may watch the same cores (one at home, one in the cloud), and I want each notification once. Each relay has `push` (on by default), and I turn it off on the others; they keep following notifications, so turning one back on doesn't send a backlog. Web Push sends carry the core's notification ID as their `Topic`, so if two relays do push the same one, the push service replaces the undelivered copy instead of adding a second.
+## Decision: one relay pushes, chosen by a `push` setting
+Several relays may watch the same cores (one at home, one in the cloud), and I want each notification once. Each relay has `push` (on by default), and I turn it off on the others; they keep following notifications, so turning one back on doesn't send a backlog. Nothing else keeps two relays from both pushing: each has its own VAPID key and origin, so their subscriptions are different ones, and ntfy doesn't de-duplicate.
 
 ### Rejected
 - **Relays agreeing among themselves who pushes**: a protocol between relays, for a choice I make once
+- **Web Push's `Topic` as a safety net**: it replaces an undelivered message only on the same subscription, and another relay's is another subscription
 - **De-duplicating on the phone**: the service worker can't see notifications another relay's subscription delivered
 
+## Decision: pushes refuse loopback and link-local addresses, checked when connecting
+A target is whatever URL is pasted on the Notifications page (or a subscription posted to it), and the relay sends to it from where it runs: next to my cores, and maybe on a cloud machine with a metadata service. So Web Push and ntfy requests refuse loopback and link-local addresses, checked by the dialer on the address it connects to, after DNS, so a name that resolves elsewhere when added can't reach them later. Private ranges stay allowed: a self-hosted ntfy on my network is the point of ntfy. Errors and logs show a target without its query and a refusal without its body: an ntfy URL can hold its token, and what a service answers isn't mine to keep.
+
+### Rejected
+- **Checking the URL when it's added**: DNS can say something else when sending
+- **Refusing private ranges too**: no self-hosted ntfy
+- **Holding the heartbeat to the same rule**: it's in my own `relay.yaml`, and a monitor on the relay's machine is a fair choice
+
+## Decision: the heartbeat is fetched only after a test I send
+The relay has no schedule of its own, and a heartbeat on a timer would say only that the process runs, not that a push gets through. Fetching it after a test that every target accepted says the whole path works, at the cost of a monitor hearing from it only when I send a test.
+
+### Rejected
+- **A heartbeat on a timer**: proves the relay runs, not that my phone hears from it
+
 ## Decision: a core is unreachable only after 2 minutes
-A core that drops for a moment (a restart, Wi-Fi roaming, a laptop's lid) shouldn't buzz my phone twice; most such gaps are shorter than a minute. After 2 minutes unreachable the relay pushes once, and "reconnected" only after that, so a blip pushes nothing. Whether it was sent is kept with the core's last ID, so a relay restart neither repeats it nor misses the reconnection. These are the only notifications the relay makes: a core can't say it's unreachable.
+A core that drops for a moment (a restart, Wi-Fi roaming, a laptop's lid) shouldn't buzz my phone twice; most such gaps are shorter than a minute. After 2 minutes unreachable the relay pushes once, and "reconnected" only after that, so a blip pushes nothing. Whether it was sent is kept with what the relay has seen of the core, so a relay restart neither repeats it nor misses the reconnection. These are the only notifications the relay makes: a core can't say it's unreachable.
 
 ### Rejected
 - **Pushing as soon as a connection drops**: flapping pushes for every blip

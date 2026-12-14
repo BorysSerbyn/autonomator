@@ -18,23 +18,26 @@ import (
 )
 
 type notified struct {
-	Started     bool     `json:"started"`
-	Last        string   `json:"last,omitempty"`
-	Same        []string `json:"same,omitempty"`
-	Unreachable bool     `json:"unreachable,omitempty"`
+	Started     bool           `json:"started"`
+	Seen        []string       `json:"seen,omitempty"`
+	Count       int            `json:"count"`
+	Outbox      []push.Message `json:"outbox,omitempty"`
+	Unreachable bool           `json:"unreachable,omitempty"`
 }
+
+const maxSeen = 200
 
 type listener struct {
 	path     string
 	notified notified
 	window   chan struct{}
-	outbox   chan push.Message
+	ready    chan struct{}
 	stop     func() bool
 	waiting  int
 }
 
 func newListener(paths config.Paths, name string) listener {
-	l := listener{path: paths.Notified(name), window: make(chan struct{}, 1), outbox: make(chan push.Message, 64)}
+	l := listener{path: paths.Notified(name), window: make(chan struct{}, 1), ready: make(chan struct{}, 1)}
 	if b, err := os.ReadFile(l.path); err == nil {
 		_ = json.Unmarshal(b, &l.notified)
 	}
@@ -51,25 +54,6 @@ func words(d time.Duration) string {
 		return "a minute"
 	}
 	return d.String()
-}
-
-func stamp(id string) string {
-	at, _, _ := strings.Cut(id, "-")
-	return at
-}
-
-func (n *notified) fresh(id string) bool {
-	return stamp(id) > stamp(n.Last) || stamp(id) == stamp(n.Last) && !slices.Contains(n.Same, id)
-}
-
-func (n *notified) saw(id string) {
-	switch {
-	case stamp(id) > stamp(n.Last):
-		n.Last, n.Same = id, []string{id}
-	case stamp(id) == stamp(n.Last) && !slices.Contains(n.Same, id):
-		n.Same = append(n.Same, id)
-		n.Last = max(n.Last, id)
-	}
 }
 
 func (k *Keeper) listen(ctx context.Context, kc *kept) {
@@ -97,29 +81,60 @@ func (k *Keeper) listen(ctx context.Context, kc *kept) {
 }
 
 func (k *Keeper) heardWindow(kc *kept, w wire.Window) {
-	list := slices.DeleteFunc(slices.Clone(w.Notifications), func(n wire.Notification) bool { return n.Source != "system" || n.ID == "" })
-	slices.SortFunc(list, func(a, b wire.Notification) int { return strings.Compare(a.ID, b.ID) })
 	k.mu.Lock()
 	defer k.mu.Unlock()
+	seen := map[string]bool{}
+	for _, id := range kc.notified.Seen {
+		seen[id] = true
+	}
+	var fresh []wire.Notification
+	for _, n := range w.Notifications {
+		if n.ID != "" && !seen[n.ID] {
+			seen[n.ID] = true
+			fresh = append(fresh, n)
+		}
+	}
+	if kc.notified.Started {
+		for _, n := range fresh {
+			if n.Source == "system" {
+				k.enqueue(kc, message(kc.core.Name, n))
+			}
+		}
+		if missed := w.Count - kc.notified.Count - len(fresh); missed > 0 {
+			k.enqueue(kc, more(kc.core.Name, missed))
+		}
+	} else {
+		log.Printf("core %s: notifications from now on (%d before ignored)", kc.core.Name, len(w.Notifications))
+	}
 	was := kc.notified
-	was.Same = slices.Clone(was.Same)
-	first := !kc.notified.Started
-	kc.notified.Started = true
-	for _, n := range list {
-		if !kc.notified.fresh(n.ID) {
-			continue
-		}
-		kc.notified.saw(n.ID)
-		if !first {
-			k.enqueue(kc, message(kc.core.Name, n))
-		}
-	}
-	if first {
-		log.Printf("core %s: notifications from now on (%d before ignored)", kc.core.Name, len(list))
-	}
-	if was.Started != kc.notified.Started || was.Last != kc.notified.Last || !slices.Equal(was.Same, kc.notified.Same) {
+	kc.notified.Started, kc.notified.Count, kc.notified.Seen = true, w.Count, remember(w.Notifications, was.Seen)
+	if len(fresh) > 0 || !was.Started || was.Count != w.Count || !slices.Equal(was.Seen, kc.notified.Seen) {
 		k.saveNotified(kc)
 	}
+}
+
+func remember(window []wire.Notification, before []string) []string {
+	var ids []string
+	for _, n := range slices.Backward(window) {
+		if n.ID != "" && !slices.Contains(ids, n.ID) {
+			ids = append(ids, n.ID)
+		}
+	}
+	for _, id := range before {
+		if !slices.Contains(ids, id) {
+			ids = append(ids, id)
+		}
+	}
+	return ids[:min(len(ids), maxSeen)]
+}
+
+func more(core string, missed int) push.Message {
+	title := fmt.Sprintf("%d more notifications from %s", missed, core)
+	if missed == 1 {
+		title = "1 more notification from " + core
+	}
+	return push.Message{ID: push.NewID(time.Now()), Core: core, Title: title,
+		Body: "More came than the relay could see at once: the core lists them all.", Path: corePath(core), Tags: []string{core}}
 }
 
 func message(core string, n wire.Notification) push.Message {
@@ -144,11 +159,8 @@ func message(core string, n wire.Notification) push.Message {
 func corePath(core string) string { return "/cores/" + url.PathEscape(core) }
 
 func (k *Keeper) enqueue(kc *kept, m push.Message) {
-	select {
-	case kc.outbox <- m:
-	default:
-		log.Printf("core %s: too many notifications at once: %q not pushed", kc.core.Name, m.Title)
-	}
+	kc.notified.Outbox = append(kc.notified.Outbox, m)
+	signal(kc.ready)
 }
 
 func (k *Keeper) saveNotified(kc *kept) {
@@ -160,14 +172,31 @@ func (k *Keeper) saveNotified(kc *kept) {
 
 func (k *Keeper) deliver(ctx context.Context, kc *kept) {
 	for {
-		select {
-		case <-ctx.Done():
-			return
-		case m := <-kc.outbox:
-			if k.Notify != nil {
-				k.Notify(ctx, m)
-			}
+		k.mu.Lock()
+		pending := len(kc.notified.Outbox) > 0
+		var m push.Message
+		if pending {
+			m = kc.notified.Outbox[0]
 		}
+		k.mu.Unlock()
+		if !pending {
+			select {
+			case <-ctx.Done():
+				return
+			case <-kc.ready:
+			}
+			continue
+		}
+		if k.Notify != nil {
+			k.Notify(ctx, m)
+		}
+		if ctx.Err() != nil {
+			return
+		}
+		k.mu.Lock()
+		kc.notified.Outbox = slices.Delete(kc.notified.Outbox, 0, 1)
+		k.saveNotified(kc)
+		k.mu.Unlock()
 	}
 }
 
@@ -193,9 +222,9 @@ func (k *Keeper) stillDown(kc *kept, waiting int) {
 		return
 	}
 	kc.notified.Unreachable = true
-	k.saveNotified(kc)
 	k.enqueue(kc, push.Message{ID: push.NewID(time.Now()), Core: kc.core.Name, Title: kc.core.Name + " unreachable",
 		Body: strings.TrimSpace("The relay hasn't reached it for " + words(k.Grace) + ".\n" + session.Brief(kc.core.Problem)), Path: corePath(kc.core.Name), Tags: []string{kc.core.Name}})
+	k.saveNotified(kc)
 }
 
 func (k *Keeper) up(kc *kept) {
@@ -210,7 +239,7 @@ func (k *Keeper) up(kc *kept) {
 		return
 	}
 	kc.notified.Unreachable = false
-	k.saveNotified(kc)
 	k.enqueue(kc, push.Message{ID: push.NewID(time.Now()), Core: kc.core.Name, Title: kc.core.Name + " reconnected",
 		Body: "The relay reaches it again.", Path: corePath(kc.core.Name), Tags: []string{kc.core.Name}})
+	k.saveNotified(kc)
 }

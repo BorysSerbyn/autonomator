@@ -79,7 +79,7 @@ func (s *service) pusher(t *testing.T, paths config.Paths, cfg config.Config) *p
 	if err != nil {
 		t.Fatal(err)
 	}
-	p.Client = s.Client()
+	p.Client, p.Pinger = s.Client(), s.Client()
 	return p
 }
 
@@ -309,6 +309,9 @@ func TestTargets(t *testing.T) {
 			t.Errorf("%q added", bad)
 		}
 	}
+	if err := p.AddNtfy("ntfy.example/alerts?auth=tok", ""); err == nil || strings.Contains(err.Error(), "tok") {
+		t.Fatalf("%v", err)
+	}
 	if err := p.AddNtfy("https://me:secret@ntfy.example/alerts?auth=tok", ""); err != nil {
 		t.Fatal(err)
 	}
@@ -330,5 +333,93 @@ func TestTargets(t *testing.T) {
 	}
 	if list, _ := p.Targets(); len(list) != push.MaxTargets-1 {
 		t.Fatalf("%d", len(list))
+	}
+}
+
+func TestLoopbackAndLinkLocalAreRefused(t *testing.T) {
+	var mu sync.Mutex
+	reached := 0
+	local := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		mu.Lock()
+		reached++
+		mu.Unlock()
+		w.WriteHeader(http.StatusOK)
+	}))
+	t.Cleanup(local.Close)
+	var logged bytes.Buffer
+	log.SetOutput(&logged)
+	t.Cleanup(func() { log.SetOutput(os.Stderr) })
+	p, err := push.New(config.Paths{State: t.TempDir()}, config.Config{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	port := local.URL[strings.LastIndex(local.URL, ":"):]
+	for _, topic := range []string{local.URL + "/a?auth=secret-token", "http://localhost" + port + "/b", "http://[::1]" + port + "/c",
+		"http://169.254.169.254/d", "http://0.0.0.0" + port + "/e", "http://[::ffff:127.0.0.1]" + port + "/f"} {
+		if err := p.AddNtfy(topic, ""); err != nil {
+			t.Fatal(err)
+		}
+	}
+	newBrowser(t).subscribe(t, p, "https://127.0.0.1"+port+"/push/phone")
+	if r := p.Send(context.Background(), push.Message{ID: push.NewID(time.Now()), Title: "x"}); r != (push.Result{Failed: 7}) {
+		t.Fatalf("%+v\n%s", r, logged.String())
+	}
+	if reached != 0 {
+		t.Fatalf("reached %d times", reached)
+	}
+	if strings.Contains(logged.String(), "secret-token") || strings.Count(logged.String(), push.ErrRefused.Error()) != 7 {
+		t.Fatalf("%s", logged.String())
+	}
+}
+
+func TestErrorsShowNeitherTheAnswerNorTheQuery(t *testing.T) {
+	refusing := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		w.WriteHeader(http.StatusForbidden)
+		_, _ = w.Write([]byte("the service's own words"))
+	}))
+	t.Cleanup(refusing.Close)
+	gone := httptest.NewTLSServer(http.NotFoundHandler())
+	gone.Close()
+	var logged bytes.Buffer
+	log.SetOutput(&logged)
+	t.Cleanup(func() { log.SetOutput(os.Stderr) })
+	p, err := push.New(config.Paths{State: t.TempDir()}, config.Config{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	p.Client = refusing.Client()
+	for _, topic := range []string{refusing.URL + "/alerts?auth=secret-token", gone.URL + "/down?auth=secret-token"} {
+		if err := p.AddNtfy(topic, ""); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if r := p.Send(context.Background(), push.Message{ID: push.NewID(time.Now()), Title: "x"}); r != (push.Result{Failed: 2}) {
+		t.Fatalf("%+v", r)
+	}
+	said := logged.String()
+	if strings.Contains(said, "secret-token") || strings.Contains(said, "own words") || !strings.Contains(said, "403 Forbidden") || !strings.Contains(said, gone.URL+"/down") {
+		t.Fatalf("%s", said)
+	}
+}
+
+func TestAWebPushFitsInOneRecord(t *testing.T) {
+	s := newService(t)
+	p := s.pusher(t, config.Paths{State: t.TempDir()}, config.Config{})
+	phone := newBrowser(t)
+	phone.subscribe(t, p, s.URL+"/push/phone")
+	m := push.Message{ID: push.NewID(time.Now()), Title: strings.Repeat("🔥", 500), Body: strings.Repeat("<😀>", 1000), Path: "/cores/homelab"}
+	if r := p.Send(context.Background(), m); r != (push.Result{Sent: 1}) {
+		t.Fatalf("%+v", r)
+	}
+	got := s.received()
+	if len(got) != 1 || len(got[0].Body) > 4096 {
+		t.Fatalf("%d bytes", len(got[0].Body))
+	}
+	var said map[string]string
+	if err := json.Unmarshal(phone.decrypt(t, got[0].Body), &said); err != nil {
+		t.Fatal(err)
+	}
+	if !strings.HasSuffix(said["body"], "…") || !strings.HasPrefix(said["body"], "<😀>") || said["title"] != strings.Repeat("🔥", 199)+"…" || said["url"] != m.Path {
+		t.Fatalf("%v", said)
 	}
 }
