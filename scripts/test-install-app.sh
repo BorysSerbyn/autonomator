@@ -112,9 +112,10 @@ grep -qxF "Name=Acme Auto" "$entry" || fail "the app menu entry doesn't name the
 grep -qxF "Icon=$menu_home/app/share/acme/tray/app.png" "$entry" || fail "the app menu entry's icon: $(grep Icon "$entry")"
 grep -qxF "Categories=Utility;" "$entry" || fail "the app menu entry has no category"
 windows="$menu_home/.local/share/applications/dev.acme.windows.desktop"
-grep -qxF "Icon=$menu_home/app/share/acme/tray/app.png" "$windows" && grep -qxF "NoDisplay=true" "$windows" &&
-  grep -qxF "StartupWMClass=dev.acme.windows" "$windows" ||
+if ! grep -qxF "Icon=$menu_home/app/share/acme/tray/app.png" "$windows" || ! grep -qxF "NoDisplay=true" "$windows" ||
+  ! grep -qxF "StartupWMClass=dev.acme.windows" "$windows"; then
   fail "no hidden entry named for the windows' app id, with the app's icon (Wayland shows its icon from it): $(cat "$windows" 2>&1)"
+fi
 menu remove_menu_entry || fail "remove_menu_entry failed"
 [ ! -e "$entry" ] && [ ! -e "$windows" ] || fail "remove_menu_entry left an entry"
 menu remove_menu_entry || fail "remove_menu_entry of no entry failed"
