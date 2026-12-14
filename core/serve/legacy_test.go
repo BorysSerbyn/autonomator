@@ -15,6 +15,8 @@ type oldServe struct {
 	window  []note
 	refuse  int
 	fetched chan struct{}
+	asked   chan struct{}
+	answer  chan struct{}
 }
 
 func (o *oldServe) Dial() (io.ReadWriteCloser, error) {
@@ -27,6 +29,10 @@ func (o *oldServe) Dial() (io.ReadWriteCloser, error) {
 			var req Request
 			if o.conn.Receive(&req) != nil {
 				return
+			}
+			if o.answer != nil {
+				o.asked <- struct{}{}
+				<-o.answer
 			}
 			o.mu.Lock()
 			res := Response{ID: req.ID}
@@ -116,5 +122,28 @@ func TestAnOldHelloOnAFollowingLinkKeepsTheKeysPower(t *testing.T) {
 	}
 	if c, err := dial(t, &fakeTransport{t: t, hello: &old}, nil); err != nil || !c.Hello.ReadOnlyKey {
 		t.Errorf("asked for a full session, an older core's read-only one is its key's: %+v %v", c, err)
+	}
+}
+
+func TestAnOldServesReplayComesBeforeWhatCameWhileItWasFetched(t *testing.T) {
+	o := &oldServe{fetched: make(chan struct{}, 10), asked: make(chan struct{}), answer: make(chan struct{})}
+	o.set(note{ID: "a", Title: "standup failed"})
+	c, err := dial(t, o, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	select {
+	case <-o.asked:
+	case <-time.After(5 * time.Second):
+		t.Fatal("no window asked")
+	}
+	_ = o.conn.Send(message{Type: "ping"})
+	close(o.answer)
+	fetched(t, o)
+	if m := next(t, c); m.Type != "notification" || !m.Replayed || m.Notification.ID != "a" {
+		t.Fatalf("not the replay first: %+v", m)
+	}
+	if m := next(t, c); m.Type != "ping" {
+		t.Fatalf("%+v", m)
 	}
 }
