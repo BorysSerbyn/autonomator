@@ -464,6 +464,13 @@ New routines start paused and untrusted, and a routine is only useful once both 
 - **Serving it to routines as a built-in `autonomator` server**: a plugin in name only, special-cased in the core for no routine that needs it
 - **Plugins reading the data folder**: ties every plugin to the core's file layout
 
+## Decision: the windows' Wayland icon comes from a hidden entry named for their app ID
+On Wayland a window has no icon of its own: the compositor shows the icon of the desktop entry whose name is the window's app ID, which Fyne sets to the app's unique ID (`<bundle ID>.windows`). With no such entry, KDE shows a generic Wayland icon. So the installer writes one, hidden from the menu so the app is listed once.
+
+### Rejected
+- **Giving the windows the menu entry's name as their app ID**: Fyne keeps an app's preferences under its ID, so the windows would lose theirs, and the ID would differ from Windows' and macOS'
+- **Only the window icon (`SetIcon`)**: X11 shows it, Wayland doesn't
+
 ## Decision: setup asks about an app only when it needs me
 Setup and its notification are for what only I can do. A closed app isn't: a run opens what it needs, and the scheduler keeps open what's on needs. So the step for an app is done while the app is closed, and stays open only when it's missing, untrusted, broken or its reopen after holds failed. Whether an app runs comes from a script, which a busy computer can make slow: a script that doesn't answer keeps its last answer for two minutes, so one slow check neither closes the app for runs nor shows a step.
 

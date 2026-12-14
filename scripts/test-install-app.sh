@@ -99,9 +99,9 @@ menu_home="$tmp/home & \$dir"
 mkdir -p "$menu_home/app/bin" "$menu_home/app/share/acme/tray"
 printf '#!/bin/sh\n' > "$menu_home/app/bin/autonomator-tray"
 chmod +x "$menu_home/app/bin/autonomator-tray"
-cp "$repo/scripts/app.desktop.in" "$tmp/"
+cp "$repo/scripts/app.desktop.in" "$repo/scripts/windows.desktop.in" "$tmp/"
 menu() {
-  HOME="$menu_home" XDG_DATA_HOME="" OS=linux NAME="Acme Auto" COMMAND=acme FOLDER=acme here="$tmp" \
+  HOME="$menu_home" XDG_DATA_HOME="" OS=linux NAME="Acme Auto" COMMAND=acme FOLDER=acme BUNDLE_ID=dev.acme here="$tmp" \
     AUTONO_INSTALL_FILES_ONLY=1 files_only=1 bash -c '. "$1"; shift; "$@"' _ "$repo/scripts/install-app.sh" "$@"
 }
 menu install_menu_entry "$menu_home/app" >/dev/null || fail "install_menu_entry failed"
@@ -111,8 +111,13 @@ grep -qxF "Exec=\"$tmp/home & \\\\\$dir/app/bin/autonomator-tray\" --open" "$ent
 grep -qxF "Name=Acme Auto" "$entry" || fail "the app menu entry doesn't name the app"
 grep -qxF "Icon=$menu_home/app/share/acme/tray/app.png" "$entry" || fail "the app menu entry's icon: $(grep Icon "$entry")"
 grep -qxF "Categories=Utility;" "$entry" || fail "the app menu entry has no category"
+windows="$menu_home/.local/share/applications/dev.acme.windows.desktop"
+if ! grep -qxF "Icon=$menu_home/app/share/acme/tray/app.png" "$windows" || ! grep -qxF "NoDisplay=true" "$windows" ||
+  ! grep -qxF "StartupWMClass=dev.acme.windows" "$windows"; then
+  fail "no hidden entry named for the windows' app id, with the app's icon (Wayland shows its icon from it): $(cat "$windows" 2>&1)"
+fi
 menu remove_menu_entry || fail "remove_menu_entry failed"
-[ ! -e "$entry" ] || fail "remove_menu_entry left the entry"
+[ ! -e "$entry" ] && [ ! -e "$windows" ] || fail "remove_menu_entry left an entry"
 menu remove_menu_entry || fail "remove_menu_entry of no entry failed"
 
 cat > "$tmp/bin/systemctl" <<'EOF2'

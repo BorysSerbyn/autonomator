@@ -223,6 +223,10 @@ install_tray() {
 
 menu_entry() { echo "${XDG_DATA_HOME:-$HOME/.local/share}/applications/$COMMAND.desktop"; }
 
+windows_app_id() { echo "${BUNDLE_ID:-$COMMAND}.windows"; }
+
+windows_entry() { echo "${XDG_DATA_HOME:-$HOME/.local/share}/applications/$(windows_app_id).desktop"; }
+
 install_menu_entry() {
   local app=$1 exe entry
   exe="$app/bin/autonomator-tray" entry=$(menu_entry)
@@ -231,6 +235,9 @@ install_menu_entry() {
   sed -e "s|__NAME__|$(sed_value "$NAME")|g" -e "s|__PROGRAM__|$(sed_value "$(desktop_quoted "$exe")")|" \
     -e "s|__ICON__|$(sed_value "$app/share/$FOLDER/tray/app.png")|" \
     "$here/app.desktop.in" > "$entry"
+  sed -e "s|__NAME__|$(sed_value "$NAME")|g" -e "s|__PROGRAM__|$(sed_value "$(desktop_quoted "$exe")")|" \
+    -e "s|__ICON__|$(sed_value "$app/share/$FOLDER/tray/app.png")|" -e "s|__APP_ID__|$(sed_value "$(windows_app_id)")|" \
+    "$here/windows.desktop.in" > "$(windows_entry)"
   refresh_menu "$(dirname "$entry")"
   echo "App menu: $entry"
 }
@@ -238,8 +245,8 @@ install_menu_entry() {
 remove_menu_entry() {
   local entry
   entry=$(menu_entry)
-  [ -f "$entry" ] || return 0
-  rm -f "$entry"
+  [ -f "$entry" ] || [ -f "$(windows_entry)" ] || return 0
+  rm -f "$entry" "$(windows_entry)"
   refresh_menu "$(dirname "$entry")"
 }
 

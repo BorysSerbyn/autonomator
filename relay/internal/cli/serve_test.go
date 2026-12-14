@@ -112,3 +112,51 @@ func TestServeInstallsAReleaseAndHandsOffToIt(t *testing.T) {
 		t.Fatalf("kept with auto-update off: %v", entries)
 	}
 }
+
+func TestACleanStopSoonAfterAHandOffIsntAFailedStart(t *testing.T) {
+	r := newRun(t)
+	var u auth.Users
+	_ = u.SetPassword("me", auth.Admin, "correct horse battery")
+	_ = u.Save(r.app.Paths.Users())
+	_, _ = sshkey.Ensure(r.app.Paths.Key())
+	_ = config.Config{Listen: "127.0.0.1:0"}.Save(r.app.Paths.File())
+	release := fakerelease.New("9.0.0")
+	defer release.Close()
+	r.app.Releases, r.app.Client, r.app.Platform = release.Releases(), release.Client(), fakerelease.Platform
+	var started []string
+	stopServing := func() {}
+	r.app.Exec = func(path string, _ []string) error {
+		started = append(started, path)
+		stopServing()
+		return nil
+	}
+	dir := filepath.Join(r.app.Paths.State, "update")
+	if err := os.MkdirAll(dir, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	_ = os.WriteFile(filepath.Join(dir, "attempt"), []byte("9.0.0"), 0o600)
+	var logged bytes.Buffer
+	log.SetOutput(&logged)
+	t.Cleanup(func() { log.SetOutput(os.Stderr) })
+
+	builtIn := r.app.Version
+	r.app.Version = "9.0.0"
+	t.Setenv("AUTONO_RELAY_HANDED_OFF", builtIn)
+	ctx, cancel := context.WithTimeout(context.Background(), 300*time.Millisecond)
+	defer cancel()
+	if code := r.app.Run(ctx, []string{"serve"}); code != 0 || !strings.Contains(logged.String(), "9.0.0 serving on http://") {
+		t.Fatalf("%d %s", code, logged.String())
+	}
+	r.app.Version = builtIn
+	t.Setenv("AUTONO_RELAY_HANDED_OFF", "")
+	_ = os.WriteFile(filepath.Join(dir, "autono-relay-9.0.0-"+fakerelease.Platform+".tar.gz"), fakerelease.Archive("9.0.0", fakerelease.Script("9.0.0")), 0o600)
+	restarted, cancelRestart := context.WithTimeout(context.Background(), 10*time.Second)
+	defer cancelRestart()
+	stopServing = cancelRestart
+	if code := r.app.Run(restarted, []string{"serve"}); code != 0 || strings.Contains(logged.String(), "didn't start here") || len(started) != 1 {
+		t.Fatalf("a release stopped cleanly was taken for one that died: %d %q %s", code, started, logged.String())
+	}
+	if _, err := os.Stat(filepath.Join(dir, "bad")); err == nil {
+		t.Fatal("marked bad")
+	}
+}

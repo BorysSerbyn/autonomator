@@ -42,7 +42,7 @@ func newStatusCmd() *cobra.Command {
 			if wantsJSON(cmd) {
 				return writeJSON(cmd.OutOrStdout(), views.Status(s))
 			}
-			printStatus(cmd.OutOrStdout(), s)
+			printStatus(cmd.OutOrStdout(), views.Status(s))
 			return nil
 		}),
 	}
