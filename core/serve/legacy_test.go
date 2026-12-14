@@ -79,14 +79,14 @@ func TestAnOldServesNotificationsComeAsTheNewOnes(t *testing.T) {
 	}
 	fetched(t, o)
 	_ = o.conn.Send(message{Type: "ping"})
+	if m := next(t, c); m.Type != "ping" {
+		t.Fatalf("a ping waited for the window: %+v", m)
+	}
 	fetched(t, o)
 	for _, id := range []string{"a", "b"} {
 		if m := next(t, c); m.Type != "notification" || !m.Replayed || m.Notification == nil || m.Notification.ID != id {
-			t.Fatalf("replayed %s, before what came while it was fetched: %+v", id, m)
+			t.Fatalf("replayed %s: %+v", id, m)
 		}
-	}
-	if m := next(t, c); m.Type != "ping" {
-		t.Fatalf("%+v", m)
 	}
 	o.set(note{ID: "a", Title: "standup failed"}, note{ID: "b", Title: "Ana asked (acknowledged)"}, note{ID: "c", Title: "PR reviewed"})
 	_ = o.conn.Send(message{Type: "notification"})
@@ -102,5 +102,19 @@ func TestAnOldServesNotificationsComeAsTheNewOnes(t *testing.T) {
 	}
 	if res, err := c.Do(context.Background(), "status", nil); err != nil || res.ID == 0 {
 		t.Fatalf("%v %+v", err, res)
+	}
+}
+
+type following struct{ *fakeTransport }
+
+func (following) AsksReadOnly() bool { return true }
+
+func TestAnOldHelloOnAFollowingLinkKeepsTheKeysPower(t *testing.T) {
+	old := Hello{App: app, BundleID: bundleID, Protocol: Protocol, ReadOnly: true}
+	if c, err := dial(t, following{&fakeTransport{t: t, hello: &old}}, nil); err != nil || c.Hello.ReadOnlyKey {
+		t.Errorf("followed read-only, an older core's key can't act: %+v %v", c, err)
+	}
+	if c, err := dial(t, &fakeTransport{t: t, hello: &old}, nil); err != nil || !c.Hello.ReadOnlyKey {
+		t.Errorf("asked for a full session, an older core's read-only one is its key's: %+v %v", c, err)
 	}
 }

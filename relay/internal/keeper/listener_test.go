@@ -271,3 +271,20 @@ func TestARelayFromBeforeTheStreamPushesNothingOld(t *testing.T) {
 		t.Fatalf("pushed what came before it followed the stream: %+v", m)
 	}
 }
+
+func TestAReplayAfterTheSessionMovedOnIsOnlySeen(t *testing.T) {
+	paths := config.Paths{State: t.TempDir()}
+	fake := fakeserve.New()
+	l := listen(t, paths, fake, nil).connected(t)
+	fake.Notify(system("20261213T080000-aaaa", "first"))
+	l.next(t)
+	late := system("20261213T070000-bbbb", "replayed late")
+	fake.Send(wire.Message{Type: "notification", Notification: &late, Replayed: true})
+	changed := late
+	changed.Title = "replayed late, changed"
+	fake.Send(wire.Message{Type: "notification", Notification: &changed})
+	fake.Notify(system("20261213T090000-cccc", "next"))
+	if m := l.next(t); m.ID != "20261213T090000-cccc" {
+		t.Fatalf("pushed one an older core replayed late: %+v", m)
+	}
+}

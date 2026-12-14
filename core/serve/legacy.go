@@ -24,17 +24,16 @@ func (w *window) want() {
 	}
 }
 
-func adapted(h Hello) Hello {
+func adapted(h Hello, askedReadOnly bool) Hello {
 	if h.Revision < 2 {
-		h.ReadOnlyKey = h.ReadOnly
+		h.ReadOnlyKey = h.ReadOnly && !askedReadOnly
 	}
 	return h
 }
 
-func (w *window) isFetched() bool {
-	w.mu.Lock()
-	defer w.mu.Unlock()
-	return w.fetched
+func asksReadOnly(t Transport) bool {
+	asker, ok := t.(interface{ AsksReadOnly() bool })
+	return ok && asker.AsksReadOnly()
 }
 
 func (w *window) heard(signal bool) (consumed bool) {
@@ -71,15 +70,11 @@ func (c *Client[S, N]) followWindow() {
 		if err != nil {
 			continue
 		}
-		c.mu.Lock()
 		w.mu.Lock()
 		msgs := upserts[S, N](w, got.Notifications)
 		w.failing = false
 		w.mu.Unlock()
-		c.queue = append(c.queue, append(msgs, c.held...)...)
-		c.held = nil
-		c.mu.Unlock()
-		c.signal()
+		c.enqueue(msgs...)
 	}
 }
 
