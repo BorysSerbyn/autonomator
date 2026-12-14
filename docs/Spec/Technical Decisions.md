@@ -1928,7 +1928,7 @@ Each kind of installation is a small `Store` (load, add, remove, its template fi
 - **Keeping three stores with a group and one finder over them** (as #128 left it): the model said one runnable and the storage said three kinds; every new reader asked which
 - **A folder per trigger or per action** (`routines/` and `hooks/`): the split is two by two, so either cut repeats the other in every reader
 - **`run` for a schedule and `fire` for events**: two verbs for "run it now", each refusing the other's case; the trigger answers whether an event applies
-- **Merging `automations create` and `automations create`** (still rejected): `create` writes a prompt on a schedule or by hand from its text, which Claude may do over MCP; `add` takes a routine's file from a path, a program or a routine on events, which only I do, in a terminal. The file could say which it is, but then one command would carry the exception that Claude may use it for one case only; two commands carry it in their names. `create` refuses a program and a routine on events by the file's own parse, and `update` from text replaces only a prompt that isn't on events
+- **Separate commands for what Claude may add and what only I add**: since replaced, see "Claude adds any automation; only I trust"
 - **The stores assembled by `init()`s in each file**: the order they run in and which fields each sets were the reader's to work out
 
 Since replaced by "a hook in code, routines and hooks for people" and "two stores, each with its prompts and its programs": the umbrella name in code is `Hook` (`HookView`), routines and hooks are two stores again (`routines/` and `hooks/`, each with `prompts/` and `programs/`), data, settings and secrets keep their 6.6.0 names, and the CLI and MCP tools are 6.6.0's (`start`, `run`, `automations fire`). The reason to keep `create` and `add` apart stands.
@@ -2143,3 +2143,10 @@ The core writes plain English for everything that reads the same whatever an aut
 - **Placeholders in the core's text, filled through a global the edge sets** (`words.Fill`, `{ClockNoun}`): the core still wrote the sentences, any entry point or test that skipped the setup showed `{ClockNoun}`, and the fill was one more mutable global; values the edge words need neither
 - **Words handed to the engine and memory at startup** (`engine.UseWords`, `memory.UseWords`, `notifications.IconOf`): the same global by another name; the edge words what they return instead
 - **Every sentence as a kind the edge registers words for** (`said.So("kind", args…)`, 181 sayings): most never depended on routine or hook, the kinds were strings a typo broke silently, and a test parsing the source stood in for the compiler; plain English with four typed holes says the same in far less
+
+## Decision: Claude adds any automation; only I trust
+Over MCP, Claude adds and updates any automation: a prompt on a schedule, by hand or on a stream's events, and a program from its description file's path. Trust is the gate, not adding: whatever is added or changed starts paused and untrusted, a program's copy doesn't run until I trust it (dry runs included), and a hook acts on a stream's events only once I've trusted it, after a review that says what it can do. Keeping adding to a terminal made Claude hand me files to add that I'd review the same way when trusting. Streams and apps stay mine to add, in a terminal: they're code of their own the automations lean on, not automations.
+
+### Rejected
+- **Only prompts on a schedule or by hand from Claude**: the review at trust already covers programs and hooks, so the rule only cost a round trip through the terminal
+- **Streams and apps from Claude too**: a stream's watcher and an app's scripts run outside any automation's review

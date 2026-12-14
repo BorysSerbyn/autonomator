@@ -101,7 +101,6 @@ type sourceFlags struct{ from, source string }
 func (f *sourceFlags) add(cmd *cobra.Command) {
 	cmd.Flags().StringVar(&f.from, "from", "", "read the "+edge.Noun+"'s file from this path (- for stdin); a program's description file, from its path")
 	cmd.Flags().StringVar(&f.source, "source", "", "the "+edge.Noun+" file's content (frontmatter and prompt)")
-	hideFromMCP(cmd, "from")
 	_ = cmd.Flags().SetAnnotation("source", annViaStdin, []string{"from"})
 }
 
@@ -115,7 +114,7 @@ func (f *sourceFlags) file() string {
 func (f *sourceFlags) read(in io.Reader) (string, error) {
 	switch {
 	case (f.from == "") == (f.source == ""):
-		return "", errors.New("give the " + edge.Noun + "'s content: source (the file's text), or --from <path> on a terminal")
+		return "", errors.New("give the " + edge.Noun + "'s content: source (the file's text), or --from <path>")
 	case f.source != "":
 		return f.source, nil
 	case f.from == "-":
@@ -139,7 +138,7 @@ func newClockCreateCmd(g group) *cobra.Command {
 			"It starts paused and untrusted: try it with `run <" + edge.Noun + "> --dry-run` (or `" + edge.Tree + " fire` for one on events), " +
 			"then turn it on with `" + edge.Tree + " trust <" + edge.Noun + "> --resume`.\n\n" +
 			"An LLM prompt: a Dotprompt file (--from <file>.prompt, or its text as --source or on stdin), written to the " +
-			"prompts folder as <" + edge.Noun + ">.prompt. One on a stream's events is added only from its file, in a terminal: it acts on outside data.\n\n" +
+			"prompts folder as <" + edge.Noun + ">.prompt.\n\n" +
 			"A program: --from is its description file (" + store.ProgramFile + "), and the executable it names is copied with it " +
 			"into the programs folder; that copy is what runs, only once trusted, dry runs included. How to write " +
 			"one: `" + product.Command + " guide " + edge.Tree + "`.",
@@ -166,7 +165,7 @@ func newClockCreateCmd(g group) *cobra.Command {
 			if err != nil {
 				return err
 			}
-			path, warning, err := a.CreatePrompt(cmd.Context(), store.Writers(), args[0], src.file(), source, false, src.source != "")
+			path, warning, err := a.CreatePrompt(cmd.Context(), store.Writers(), args[0], src.file(), source, false)
 			warn(cmd, warning)
 			if err != nil {
 				return err
@@ -223,8 +222,8 @@ func newClockUpdateCmd(g group) *cobra.Command {
 		Use:   "update <" + edge.Noun + ">",
 		Short: "Replace an " + edge.Noun + "'s file, validated first (its settings are kept)",
 		Long: "Replaces the " + edge.Noun + "'s file after validating it like any " + edge.Noun + ". Its settings are kept; changing what it " +
-			"can reach, its program or what sets it off takes its trust away. A prompt not on a stream's events takes " +
-			"its new text as --source or on stdin; anything else comes from its file's path (--from), in a terminal, as " +
+			"can reach, its program or what sets it off takes its trust away. A prompt takes " +
+			"its new text as --source or on stdin; a program comes from its file's path (--from), as " +
 			"`" + edge.Tree + " create` takes it: a program's executable is copied again. How to write one: `" + product.Command +
 			" guide " + edge.Tree + "`.",
 		Args: cobra.ExactArgs(1),
@@ -240,7 +239,7 @@ func newClockUpdateCmd(g group) *cobra.Command {
 				if source, err = src.read(cmd.InOrStdin()); err != nil {
 					return err
 				}
-				path, warning, err = a.CreatePrompt(cmd.Context(), store.Writers(), name, src.file(), source, true, src.source != "")
+				path, warning, err = a.CreatePrompt(cmd.Context(), store.Writers(), name, src.file(), source, true)
 			}
 			warn(cmd, warning)
 			if err != nil {

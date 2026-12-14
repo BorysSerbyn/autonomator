@@ -280,18 +280,14 @@ func (a *App) CheckOn(on hooks.On) error {
 	return fmt.Errorf("on.type %s isn't one of the events the stream %s prints: it declares %s", on.Type, on.Stream, declaredText(found))
 }
 
-func ErrOnEventsFromAFile() error {
-	return said.Errorf("one on a stream's events acts on outside data: it's added and changed from its file's path, in a terminal (`%s`)", said.Cmd(Hooks.Name(), "create", "<name>", "--from", "<path>"))
-}
-
 func ErrFromAFile() error {
-	return said.Errorf("a program is added from its file's path, in a terminal (`%s`)", said.Cmd(Hooks.Name(), "create", "<name>", "--from", "<path>"))
+	return said.Errorf("a program is added from its file's path (`%s`)", said.Cmd(Hooks.Name(), "create", "<name>", "--from", "<path>"))
 }
 
-func (a *App) CreatePrompt(ctx context.Context, w userfiles.Writers, name, file, source string, replace, typed bool) (path string, warning said.Text, err error) {
+func (a *App) CreatePrompt(ctx context.Context, w userfiles.Writers, name, file, source string, replace bool) (path string, warning said.Text, err error) {
 	if replace {
 		if x, err := a.Runnable(name); err == nil && x.Prompt() == nil {
-			return "", warning, said.Errorf("%s is a program: it's changed from its file's path, in a terminal (`%s`)", name, said.Cmd(Hooks.Name(), "update", name, "--from", "<path>"))
+			return "", warning, said.Errorf("%s is a program: it's changed from its file's path (`%s`)", name, said.Cmd(Hooks.Name(), "update", name, "--from", "<path>"))
 		}
 	}
 	parsed, err := read.Hook(name, file, source)
@@ -301,15 +297,7 @@ func (a *App) CreatePrompt(ctx context.Context, w userfiles.Writers, name, file,
 	if parsed.Prompt == nil {
 		return "", warning, ErrFromAFile()
 	}
-	if typed && (parsed.On != nil || a.onEvents(name)) {
-		return "", warning, ErrOnEventsFromAFile()
-	}
 	return a.writeHook(ctx, w, name, name+prompts.Ext, []byte(source), replace)
-}
-
-func (a *App) onEvents(name string) bool {
-	x, err := a.Runnable(name)
-	return err == nil && x.On() != nil
 }
 
 func (a *App) Add(ctx context.Context, w userfiles.Writers, name, from string, replace bool) (path string, warning said.Text, err error) {
