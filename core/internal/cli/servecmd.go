@@ -44,7 +44,7 @@ func newServeCmd() *cobra.Command {
 		}),
 	}
 	cmd.Flags().BoolVar(&readOnly, "read-only", false, "run only status and the list and show commands")
-	return notATool(cmd, "another core's session, over SSH")
+	return notATool(lasting(cmd), "another core's session, over SSH")
 }
 
 func serve(ctx context.Context, root *cobra.Command, exe string, in io.Reader, out io.Writer, l engine.Layout, readOnly bool) error {
