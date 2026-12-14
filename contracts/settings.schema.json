@@ -24,7 +24,7 @@
     },
     "^routines\\.[a-z0-9][a-z0-9-]*\\.concurrency$": {
       "default": "queue",
-      "description": "queue waits for other queued runs (one at a time on this device, whichever goes stale soonest first); parallel runs alongside them. A routine never overlaps itself either way. Defaults to `autonomator.concurrency` (or `concurrency`) in the routine's file.",
+      "description": "queue waits for other queued runs (one at a time on this device, whichever goes stale soonest first); parallel runs alongside them. An automation never overlaps itself either way. Defaults to `autonomator.concurrency` (or `concurrency`) in the routine's file.",
       "enum": [
         "queue",
         "parallel"
@@ -70,7 +70,7 @@
       "x-type": "bool"
     },
     "^routines\\.[a-z0-9][a-z0-9-]*\\.folder$": {
-      "description": "Folder the run works in (agent CLI backends), with its project instructions added to the routine's (CLAUDE.md on claude-code, AGENTS.md on codex). Without one, runs work in an empty temporary folder, or, with session save, in an empty folder of the routine's own that's kept. Defaults to `autonomator.folder` (or `folder`) in the routine's file.",
+      "description": "Folder the run works in (agent CLI backends), with its project instructions added to the automation's (CLAUDE.md on claude-code, AGENTS.md on codex). Without one, runs work in an empty temporary folder, or, with session save, in an empty folder of the automation's own that's kept. Defaults to `autonomator.folder` (or `folder`) in the routine's file.",
       "type": "string",
       "x-type": "path",
       "x-when": [
@@ -103,7 +103,7 @@
     },
     "^routines\\.[a-z0-9][a-z0-9-]*\\.session$": {
       "default": "discard",
-      "description": "save keeps the agent CLI session and records its ID, folder and backend with the run, so it can be resumed from that folder with that backend's CLI (the routine's folder, or one of its own when it has none); discard leaves nothing behind. Defaults to `autonomator.session` (or `session`) in the routine's file.",
+      "description": "save keeps the agent CLI session and records its ID, folder and backend with the run, so it can be resumed from that folder with that backend's CLI (the automation's folder, or one of its own when it has none); discard leaves nothing behind. Defaults to `autonomator.session` (or `session`) in the routine's file.",
       "enum": [
         "discard",
         "save"
@@ -134,7 +134,7 @@
   "properties": {
     "apps.keep-open": {
       "default": true,
-      "description": "Keep open the apps that routines and streams need (iMCP, say): the scheduler runs an app's start script when it isn't running and something that's on needs it. Off, setup says when one isn't running; a run still opens the apps it needs first.",
+      "description": "Keep open the apps that automations and streams need (iMCP, say): the scheduler runs an app's start script when it isn't running and something that's on needs it. Off, setup says when one isn't running; a run still opens the apps it needs first.",
       "type": "boolean",
       "x-type": "bool"
     },
@@ -154,19 +154,19 @@
     },
     "llm.api.model": {
       "default": "",
-      "description": "The model routines run on with the api backend: its name on llm.api.url (e.g. claude-sonnet-5-5, gpt-5.5, qwen3:8b). It replaces the model a routine names, unless that's one named for llm.api.url's protocol (anthropic/<model> on Anthropic's API; openai/<model> on any other, so a model whose name has a slash is written openai/org/model, e.g. openai/hf.co/org/model). Empty: each routine's own.",
+      "description": "The model automations run on with the api backend: its name on llm.api.url (e.g. claude-sonnet-5-5, gpt-5.5, qwen3:8b). It replaces the model an automation names, unless that's one named for llm.api.url's protocol (anthropic/<model> on Anthropic's API; openai/<model> on any other, so a model whose name has a slash is written openai/org/model, e.g. openai/hf.co/org/model). Empty: each automation's own.",
       "type": "string",
       "x-type": "string"
     },
     "llm.api.url": {
       "default": "https://api.anthropic.com",
-      "description": "The model API the api backend runs routines on. Anthropic's API (the default) speaks its own protocol and its runs count toward the llm.budget.* budgets at list prices; any other URL speaks the OpenAI-compatible one: OpenAI's (https://api.openai.com/v1), DeepSeek, Kimi, or your own server such as Ollama (http://localhost:11434/v1), llama.cpp's llama-server, vLLM or LM Studio (experimental, untested); those runs have no list price. Its key: `auth login api` (Ollama needs none).",
+      "description": "The model API the api backend runs automations on. Anthropic's API (the default) speaks its own protocol and its runs count toward the llm.budget.* budgets at list prices; any other URL speaks the OpenAI-compatible one: OpenAI's (https://api.openai.com/v1), DeepSeek, Kimi, or your own server such as Ollama (http://localhost:11434/v1), llama.cpp's llama-server, vLLM or LM Studio (experimental, untested); those runs have no list price. Its key: `auth login api` (Ollama needs none).",
       "type": "string",
       "x-type": "string"
     },
     "llm.backend": {
       "default": "api",
-      "description": "What runs your routines.",
+      "description": "What runs your automations.",
       "enum": [
         "claude-code",
         "api",
@@ -209,7 +209,7 @@
     },
     "memories.max-chars": {
       "default": 4000,
-      "description": "How much each memories file may hold (every routine's, and each routine's own): what a run's prompt gets, kept small. Past it, `memory add` asks to compact first.",
+      "description": "How much each memories file may hold (every automation's, and each automation's own): what a run's prompt gets, kept small. Past it, `memory add` asks to compact first.",
       "minimum": 200,
       "type": "integer",
       "x-type": "int",
@@ -239,13 +239,13 @@
     },
     "runs.failure-notifications": {
       "default": true,
-      "description": "Notify me when a routine or stream turns red, once until it's well again (clicking one opens what it's about: the run, if it's about one).",
+      "description": "Notify me when an automation or stream turns red, once until it's well again (clicking one opens what it's about: the run, if it's about one).",
       "type": "boolean",
       "x-type": "bool"
     },
     "update.auto": {
       "default": true,
-      "description": "Install new releases by themselves, as soon as no routine is running (the scheduler checks every hour). A notification says when one is installed, or failed.",
+      "description": "Install new releases by themselves, as soon as no automation is running (the scheduler checks every hour). A notification says when one is installed, or failed.",
       "type": "boolean",
       "x-type": "bool"
     },

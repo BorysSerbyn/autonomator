@@ -5,6 +5,7 @@ import "strings"
 const (
 	Tree   = "automations"
 	Noun   = "automation"
+	Nouns  = Noun + "s"
 	Title  = "Automation"
 	Titles = "Automations"
 )
@@ -23,7 +24,7 @@ const (
 var placeholders = strings.NewReplacer(
 	"{ClockNoun}", ClockNoun, "{ClockNouns}", ClockNouns, "{ClockTitle}", ClockTitle, "{ClockTitles}", ClockTitles,
 	"{EventNoun}", EventNoun, "{EventNouns}", EventNouns, "{EventTitle}", EventTitle, "{EventTitles}", EventTitles,
-	"{Noun}", Noun, "{Tree}", Tree,
+	"{Noun}", Noun, "{Nouns}", Nouns, "{Titles}", Titles, "{Tree}", Tree,
 )
 
 func Fill(text string) string { return placeholders.Replace(text) }

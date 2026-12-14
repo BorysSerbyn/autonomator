@@ -20,7 +20,7 @@ import (
 func newPermissionsCmd() *cobra.Command {
 	cmd := &cobra.Command{
 		Use:   "permissions",
-		Short: "What the OS must allow before " + edge.ClockNouns + " and streams can work, and asking it for one",
+		Short: "What the OS must allow before " + edge.Nouns + " and streams can work, and asking it for one",
 		Long: "Plugins, programs and streams declare the permissions they need (input-monitoring, " +
 			"notifications, …); a prompt needs those of the plugins it uses. The scheduler checks them with the OS on every " +
 			"pass, as the app (a check from a terminal would answer for the terminal), and records what it found; one that " +

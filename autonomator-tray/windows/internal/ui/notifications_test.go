@@ -34,7 +34,7 @@ func TestTheNotificationsScreen(t *testing.T) {
 	n.Update(&contract.RunStatus{Waiting: []contract.RunStatusWaiting{{ID: "n8"}, {ID: "n7"}}})
 	c := n.Content()
 	mustShow(t, c, "Notifications", "2 need acknowledgement. The dot stays yellow until you acknowledge them.",
-		"Needs acknowledgement", "System", "Routines & hooks",
+		"Needs acknowledgement", "System", "Automations",
 		"Door open", "Scout found a match", "**3** new listings <b>now</b>", "standup failed", "tracker: token expired",
 		"PR reviewed", "Updated to 5.1.0", "Today at", "Yesterday at")
 	rows := notificationRows(n)
@@ -73,7 +73,7 @@ func TestTheNotificationsFilters(t *testing.T) {
 	n.Load()
 	test.Tap(pillNamed(t, n, "System"))
 	f.mustHaveRun(t, "notifications list --source system --limit 51 --json")
-	if !pillNamed(t, n, "System").chosen || pillNamed(t, n, "Routines & hooks").chosen {
+	if !pillNamed(t, n, "System").chosen || pillNamed(t, n, "Automations").chosen {
 		t.Fatal("System not the one chosen")
 	}
 	mustShow(t, n.Content(), "Updated to 5.1.0")
@@ -84,7 +84,7 @@ func TestTheNotificationsFilters(t *testing.T) {
 	}
 	mustShow(t, n.Content(), "Door open", "Updated to 5.1.0")
 	for name, empty := range map[string]string{
-		"Needs acknowledgement": "All caught up", "Routines & hooks": "No notifications from routines or hooks",
+		"Needs acknowledgement": "All caught up", "Automations": "No notifications from automations",
 	} {
 		test.Tap(pillNamed(t, n, name))
 		mustShow(t, n.Content(), empty)
@@ -94,7 +94,7 @@ func TestTheNotificationsFilters(t *testing.T) {
 
 	none := NewNotifications(newFakeCLI(t, map[string]string{"paths --json": "@paths.json", list: "[]"}).CLI, now, nil)
 	none.Load()
-	mustShow(t, none.Content(), "No notifications", "What the app, your routines and your hooks tell you shows here.")
+	mustShow(t, none.Content(), "No notifications", "What the app and your automations tell you shows here.")
 	failing := NewNotifications(newFakeCLI(t, map[string]string{"paths --json": "@paths.json", list: "!the notifications file is locked"}).CLI, now, nil)
 	failing.Load()
 	mustShow(t, failing.Content(), "Couldn't read notifications", "the notifications file is locked")

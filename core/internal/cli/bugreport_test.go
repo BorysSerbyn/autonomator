@@ -72,8 +72,8 @@ func TestRoutineLogs(t *testing.T) {
 	for _, f := range res.Files {
 		all += files[f.Name]
 	}
-	if len(files) != len(res.Files) || !strings.Contains(files["routine/standup.prompt"], "Go. {{> memories}}") ||
-		!strings.Contains(files["about.txt"], "routine: standup (a prompt)") {
+	if len(files) != len(res.Files) || !strings.Contains(files["automation/standup.prompt"], "Go. {{> memories}}") ||
+		!strings.Contains(files["about.txt"], "automation: standup (a prompt)") {
 		t.Errorf("files: %v", res.Files)
 	}
 	if strings.Contains(all, "xoxb-1234567890") || strings.Contains(all, home) || !strings.Contains(all, "[redacted]") || !strings.Contains(all, "~/notes") {
@@ -113,7 +113,7 @@ func TestLogsOfARoutineOnEvents(t *testing.T) {
 	enginetest.AddHook(t, a, "meet", "routine.yaml", "executable: ./act\nwrites: false\non: {stream: cal}\n", "true\n", false)
 	run := saveRun(t, a, "meet", time.Now().Add(-time.Hour), runstatus.OutcomeFailed, "exit 1")
 	res := cliJSON[engine.LogsOutput](t, cfg, "routines", "logs", "meet")
-	if !slices.Equal(res.Runs, []string{run}) || !strings.Contains(readZip(t, res.Path)["about.txt"], "routine: meet (a program on events)") {
+	if !slices.Equal(res.Runs, []string{run}) || !strings.Contains(readZip(t, res.Path)["about.txt"], "automation: meet (a program on events)") {
 		t.Fatalf("%+v", res)
 	}
 }

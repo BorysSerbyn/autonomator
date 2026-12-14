@@ -23,7 +23,7 @@ const (
 		`"reasons":[{"action":"show-run","routine":"standup","text":"standup needs a sign-in","detail":"tracker: token expired","run":"r-42","failed":true,"health":"error"},` +
 		`{"action":"show-setup","text":"Finish Setup (1 to do)…","health":"error"}]}`
 	lineNone = `{"schemaVersion":3,"updatedAt":"2026-11-17T08:05:00Z","validUntil":"2026-11-17T08:06:00Z","health":"none","busy":false,` +
-		`"summary":"No routines enabled","routines":[]}`
+		`"summary":"No automations enabled","routines":[]}`
 	lineHooks = `{"schemaVersion":3,"updatedAt":"2026-11-17T08:05:00Z","validUntil":"2026-11-17T08:06:00Z","health":"error","busy":false,` +
 		`"routines":[{"name":"standup","enabled":true,"health":"ok","summary":"Next: tomorrow 09:20"},` +
 		`{"name":"brief","section":"hooks","stream":"cal","enabled":false,"health":"none","summary":"Paused"},` +

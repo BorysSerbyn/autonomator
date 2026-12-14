@@ -89,5 +89,5 @@
     "opened"
   ],
   "title": "autono automations report --json",
-  "description": "ReportOutput is `routines report --json`: the bug report's new-issue page, filled in, and the logs to attach to it."
+  "description": "ReportOutput is `automations report --json`: the bug report's new-issue page, filled in, and the logs to attach to it."
 }

@@ -5,7 +5,7 @@
       "title": "Templates",
       "done": true,
       "optional": true,
-      "status": "Routines installed: digest, standup",
+      "status": "Automations installed: digest, standup",
       "ask": "First, on its own: which of the templates' projects do you work on (name each one, even if there's only one)? Then, each template as its own choice: which should be installed as routines, of those of your projects and those for any project? Templates with the same name are alternatives. None are picked by default.",
       "commands": [
         "autono templates list --json   # each template's project (none: for any project); offer only the ones of the projects they work on, and those with none, and only those with supportsBackend (the others need another llm.backend)",
@@ -18,12 +18,12 @@
       "title": "Model backend",
       "done": false,
       "status": "Runs with claude-code, but Claude Code isn't installed (no claude command found): install it from https://claude.com/claude-code and sign in to it",
-      "ask": "Which backend should run your routines?\n- claude-code: Claude Code on your Claude subscription (recommended)\n- api: A model API with your key: Anthropic's, paid per token, or any OpenAI-compatible server, hosted or your own (llm.api.url)\n- codex: OpenAI's Codex CLI (experimental, untested)",
+      "ask": "Which backend should run your automations?\n- claude-code: Claude Code on your Claude subscription (recommended)\n- api: A model API with your key: Anthropic's, paid per token, or any OpenAI-compatible server, hosted or your own (llm.api.url)\n- codex: OpenAI's Codex CLI (experimental, untested)",
       "setting": "llm.backend",
       "commands": [
         "autono settings set llm.backend <claude-code|api|codex>",
         "autono settings set llm.api.url <url>   # api only: when the model API isn't https://api.anthropic.com (Anthropic's API); any other URL speaks the OpenAI-compatible protocol",
-        "autono settings set llm.api.model <model>   # api only: the model routines run on, its name there (e.g. qwen3:8b)",
+        "autono settings set llm.api.model <model>   # api only: the model automations run on, its name there (e.g. qwen3:8b)",
         "autono auth login api --browser   # api only: its key (Anthropic's and hosted APIs need one; Ollama doesn't)"
       ],
       "group": "Model backend"

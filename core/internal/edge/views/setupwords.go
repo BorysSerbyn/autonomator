@@ -63,9 +63,9 @@ func wordStep(st *SetupStep, f engine.SetupStepFacts) {
 }
 
 func templatesWords(st *SetupStep, f engine.SetupStepFacts) {
-	st.Status = "No " + edge.ClockNouns + " installed yet"
+	st.Status = "No " + edge.Nouns + " installed yet"
 	st.Ask = "First, on its own: which of the templates' projects do you work on (name each one, even if there's " +
-		"only one)? Then, each template as its own choice: which should be installed as " + edge.ClockNouns + ", of those of " +
+		"only one)? Then, each template as its own choice: which should be installed as " + edge.Nouns + ", of those of " +
 		"your projects and those for any project? Templates with the same name are alternatives. An " + edge.Noun + " on events comes " +
 		"with the stream it listens to (with): it's one choice, installed together. None are picked by default."
 	st.Commands = []string{
@@ -84,9 +84,9 @@ func templatesWords(st *SetupStep, f engine.SetupStepFacts) {
 func backendWords(st *SetupStep, f engine.SetupStepFacts, lines []string) {
 	def, _ := settings.Lookup("llm.backend")
 	st.Status = Say(f.Why)
-	st.Ask = "Which backend should run your " + edge.ClockNouns + "?\n" + strings.Join(engine.ChoiceLines(def, "- ", ": "), "\n")
+	st.Ask = "Which backend should run your " + edge.Nouns + "?\n" + strings.Join(engine.ChoiceLines(def, "- ", ": "), "\n")
 	st.Commands = append([]string{product.Command + " settings set " + def.Key + " <" + strings.Join(def.Enum, "|") + ">"}, lines...)
-	ask, commands, keyNote := api.SetupHints(product.Command, edge.ClockNouns, f.APIURL)
+	ask, commands, keyNote := api.SetupHints(product.Command, edge.Nouns, f.APIURL)
 	if f.Backend == api.APIBackend && !f.Done {
 		st.Ask += ask
 	}

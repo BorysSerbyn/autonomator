@@ -14,7 +14,7 @@ components:
       type: object
     Action:
       additionalProperties: false
-      description: Action is something that can be done to a routine, hook or stream now, with the command that does it.
+      description: Action is something that can be done to an automation or stream now, with the command that does it.
       properties:
         command:
           description: |-
@@ -462,7 +462,7 @@ components:
       type: object
     DependentRow:
       additionalProperties: false
-      description: DependentRow is one routine or stream that depends on a thing, and whether it holds it off.
+      description: DependentRow is one automation or stream that depends on a thing, and whether it holds it off.
       properties:
         name:
           type: string
@@ -519,7 +519,7 @@ components:
       type: object
     Event:
       additionalProperties: false
-      description: Event is one thing that happened, as a stream prints it on a line of its own, and as the action of a routine on events gets it.
+      description: Event is one thing that happened, as a stream prints it on a line of its own, and as the action of a hook gets it.
       properties:
         at:
           description: |-
@@ -712,7 +712,7 @@ components:
       type: object
     HookView:
       additionalProperties: false
-      description: 'HookView is a routine or a hook: its file, what sets it off, its settings, trust, what it depends on, and how it last went; a trust review adds what trusting it approves.'
+      description: 'HookView is an automation (a routine or a hook): its file, what sets it off, its settings, trust, what it depends on, and how it last went; a trust review adds what trusting it approves.'
       properties:
         about:
           description: |-
@@ -1618,7 +1618,7 @@ components:
       type: object
     Parameter:
       additionalProperties: false
-      description: Param is one routine parameter.
+      description: Param is one automation parameter.
       properties:
         default: {}
         defaultText:
@@ -2210,7 +2210,7 @@ components:
       type: object
     ReportOutput:
       additionalProperties: false
-      description: 'ReportOutput is `routines report --json`: the bug report''s new-issue page, filled in, and the logs to attach to it.'
+      description: 'ReportOutput is `automations report --json`: the bug report''s new-issue page, filled in, and the logs to attach to it.'
       properties:
         body:
           type: string
@@ -2537,7 +2537,7 @@ components:
       type: object
     RunStatusEntry:
       additionalProperties: false
-      description: Routine is one routine's entry.
+      description: Entry is one automation's entry.
       properties:
         catchingUp:
           $ref: '#/components/schemas/RunStatusCatchingUp'
@@ -2653,7 +2653,7 @@ components:
       type: object
     RunStatusGap:
       additionalProperties: false
-      description: Gap is an occurrence of a routine whose runs stand alone that no run succeeded at and I didn't dismiss.
+      description: Gap is an occurrence of an automation whose runs stand alone that no run succeeded at and I didn't dismiss.
       properties:
         at:
           description: 'At is when it was due: its time, or the event''s.'
@@ -3460,7 +3460,7 @@ components:
       type: object
     SetupOutput:
       additionalProperties: false
-      description: 'SetupOutput is `setup --json`: every step, in order of kind (templates, backend, plan usage, Claude Code''s MCP connection, routines to fix, what they depend on (apps, permissions, sign-ins), routines to turn on).'
+      description: 'SetupOutput is `setup --json`: every step, in order of kind (templates, backend, plan usage, Claude Code''s MCP connection, automations to fix, what they depend on (apps, permissions, sign-ins), automations to turn on).'
       properties:
         done:
           description: |-
@@ -3699,7 +3699,7 @@ components:
       type: object
     StreamEvent:
       additionalProperties: false
-      description: StreamEvent is an event a stream declares, with the routines that act on it.
+      description: StreamEvent is an event a stream declares, with the hooks that act on it.
       properties:
         hooks:
           description: |-
@@ -4085,7 +4085,7 @@ components:
       type: object
     Tool:
       additionalProperties: false
-      description: 'Tool is an MCP server''s tool: one row of `mcp tools --json`, of a plugin''s trial, and of a routine''s checked allowlist.'
+      description: 'Tool is an MCP server''s tool: one row of `mcp tools --json`, of a plugin''s trial, and of an automation''s checked allowlist.'
       properties:
         description:
           type: string

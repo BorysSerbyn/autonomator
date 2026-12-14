@@ -35,7 +35,7 @@
         "type",
         "required"
       ],
-      "description": "Param is one routine parameter."
+      "description": "Param is one automation parameter."
     },
     "TemplateBuild": {
       "properties": {

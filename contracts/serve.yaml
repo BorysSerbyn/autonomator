@@ -202,7 +202,7 @@ commands:
           description: only those not delivered yet, oldest first
           type: boolean
         source:
-          description: 'only those of a source: system (the app''s own) or run (what a routine asked for)'
+          description: 'only those of a source: system (the app''s own) or run (what an automation asked for)'
           type: string
         waiting:
           description: only those waiting for me to acknowledge them

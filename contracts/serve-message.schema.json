@@ -355,7 +355,7 @@
         "enabled",
         "target"
       ],
-      "description": "Routine is one routine's entry."
+      "description": "Entry is one automation's entry."
     },
     "RunStatusGap": {
       "properties": {
@@ -411,7 +411,7 @@
         "at",
         "origin"
       ],
-      "description": "Gap is an occurrence of a routine whose runs stand alone that no run succeeded at and I didn't dismiss."
+      "description": "Gap is an occurrence of an automation whose runs stand alone that no run succeeded at and I didn't dismiss."
     },
     "RunStatusProblem": {
       "properties": {

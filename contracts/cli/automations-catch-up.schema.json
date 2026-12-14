@@ -107,7 +107,7 @@
         "at",
         "origin"
       ],
-      "description": "Gap is an occurrence of a routine whose runs stand alone that no run succeeded at and I didn't dismiss."
+      "description": "Gap is an occurrence of an automation whose runs stand alone that no run succeeded at and I didn't dismiss."
     },
     "Said": {
       "properties": {

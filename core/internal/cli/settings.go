@@ -64,7 +64,7 @@ func newSettingsCmd() *cobra.Command {
 				return fmt.Errorf("unknown --scope %q: %s", scope, strings.Join(settingScopes, ", "))
 			}
 			if hook != "" && cmd.Flags().Changed("scope") {
-				return errors.New("--" + edge.ClockNoun + " already picks one " + edge.ClockNoun + "'s settings: leave out --scope")
+				return errors.New("--" + edge.ClockNoun + " already picks one " + edge.Noun + "'s settings: leave out --scope")
 			}
 			f, err := openSettings(cmd)
 			if err != nil {
@@ -115,7 +115,7 @@ func newSettingsCmd() *cobra.Command {
 		},
 	}
 	list.Flags().StringVar(&scope, "scope", "all", "all, app (app-wide settings), "+edge.ClockNouns+" (each "+edge.ClockNoun+"'s), "+edge.EventNouns+" (each "+edge.EventNoun+"'s) or streams (each stream's)")
-	list.Flags().StringVar(&hook, edge.ClockNoun, "", "only this "+edge.ClockNoun+"'s settings")
+	list.Flags().StringVar(&hook, edge.ClockNoun, "", "only this "+edge.Noun+"'s settings")
 	get := &cobra.Command{
 		Use:         "get <key>",
 		Annotations: readOnly(),

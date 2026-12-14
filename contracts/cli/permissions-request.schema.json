@@ -17,7 +17,7 @@
       "required": [
         "name"
       ],
-      "description": "DependentRow is one routine or stream that depends on a thing, and whether it holds it off."
+      "description": "DependentRow is one automation or stream that depends on a thing, and whether it holds it off."
     }
   },
   "properties": {

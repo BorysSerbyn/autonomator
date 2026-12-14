@@ -17,7 +17,7 @@ import (
 
 func TestGuide(t *testing.T) {
 	cfg := filepath.Join(t.TempDir(), "config.yaml")
-	if out := mustCLI(t, cfg, "guide"); !strings.Contains(out, "routines ") || !strings.Contains(out, "hooks ") {
+	if out := mustCLI(t, cfg, "guide"); !strings.Contains(out, "automations ") || !strings.Contains(out, "hooks ") {
 		t.Errorf("topics:\n%s", out)
 	}
 	cliFails(t, cfg, "", "guide", "nope")
