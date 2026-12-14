@@ -1219,7 +1219,7 @@ components:
         source:
           description: |-
             Source is "system" (the app's own: something that turned red or recovered, a catch-up's end,
-            an app not reopened, an update, setup) or "run" (what was asked for in a run:
+            an app not reopened, an update) or "run" (what was asked for in a run:
             a plugin's, such as notify_me's, or a program's through $PA_NOTIFY).
           enum:
             - system
@@ -1507,7 +1507,7 @@ components:
         source:
           description: |-
             Source is "system" (the app's own: something that turned red or recovered, a catch-up's end,
-            an app not reopened, an update, setup) or "run" (what was asked for in a run:
+            an app not reopened, an update) or "run" (what was asked for in a run:
             a plugin's, such as notify_me's, or a program's through $PA_NOTIFY).
           enum:
             - system

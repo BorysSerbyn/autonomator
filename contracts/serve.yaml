@@ -192,9 +192,6 @@ commands:
         acknowledged:
           description: only those I've acknowledged
           type: boolean
-        before:
-          description: the page after this notification (an ID), with --remote (asked of it now) or --local
-          type: string
         limit:
           description: 'at most this many, the first in the order listed (0: all) (default 0)'
           type: integer

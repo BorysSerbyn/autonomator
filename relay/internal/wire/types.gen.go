@@ -114,6 +114,7 @@ type Hello struct {
 	Executable     string    `json:"executable"`
 	OS             string    `json:"os"`
 	Protocol       int       `json:"protocol"`
+	Revision       int       `json:"revision,omitempty"`
 	ReadOnly       bool      `json:"readOnly"`
 	StartedAt      time.Time `json:"startedAt"`
 	SchedulerAlive bool      `json:"schedulerAlive"`
@@ -180,11 +181,26 @@ type HookView struct {
 }
 
 type Message struct {
-	Type           string     `json:"type"`
-	Hello          *Hello     `json:"hello,omitempty"`
-	Response       *Response  `json:"response,omitempty"`
-	Status         *RunStatus `json:"status,omitempty"`
-	SchedulerAlive *bool      `json:"schedulerAlive,omitempty"`
+	Type           string        `json:"type"`
+	Hello          *Hello        `json:"hello,omitempty"`
+	Response       *Response     `json:"response,omitempty"`
+	Status         *RunStatus    `json:"status,omitempty"`
+	Notification   *Notification `json:"notification,omitempty"`
+	Replayed       bool          `json:"replayed,omitempty"`
+	SchedulerAlive *bool         `json:"schedulerAlive,omitempty"`
+}
+
+type Notification struct {
+	ID     string    `json:"id"`
+	At     time.Time `json:"at"`
+	Source string    `json:"source"`
+	Title  string    `json:"title"`
+	Body   string    `json:"body,omitempty"`
+	RunStatusTarget
+	Urgent         bool       `json:"urgent,omitempty"`
+	DeliveredAt    *time.Time `json:"deliveredAt,omitempty"`
+	Acknowledge    bool       `json:"acknowledge,omitempty"`
+	AcknowledgedAt *time.Time `json:"acknowledgedAt,omitempty"`
 }
 
 type Noun struct {

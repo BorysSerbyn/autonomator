@@ -52,7 +52,7 @@ func Generate() (map[string][]byte, error) {
 		"notifications.schema.json":        {notifications.File{}, "Notifications", "Written by the Go core, delivered by frontends: "},
 		"serve-request.schema.json":        {serve.Request{}, "Serve request", "One line a client sends `serve`: "},
 		"serve-message.schema.json":        {remote.Message{}, "Serve message", "One line `serve` sends: "},
-		"notifications-window.schema.json": {notifications.Window{}, "Notifications window", "What `serve` answers `" + remote.WindowCommand + "` with: "},
+		"notifications-window.schema.json": {notifications.Window{}, "Notifications window", "What `serve` answers `" + serve.WindowCommand + "` with: "},
 	} {
 		if files[name], err = f.schema(name); err != nil {
 			return nil, err
@@ -155,7 +155,7 @@ func serveReference(root *cobra.Command, outputs map[string]any) ([]byte, error)
 		return nil, err
 	}
 	doc := serveDoc{Protocol: serve.Protocol, Commands: []servedDoc{{
-		Command: remote.WindowCommand, ReadOnly: true, Args: map[string]any{"type": "object", "properties": map[string]any{}, "additionalProperties": false},
+		Command: serve.WindowCommand, ReadOnly: true, Args: map[string]any{"type": "object", "properties": map[string]any{}, "additionalProperties": false},
 		Output: "notifications-window.schema.json",
 	}}}
 	for _, c := range cli.ServedCommands(root) {

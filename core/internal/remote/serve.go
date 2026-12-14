@@ -18,8 +18,6 @@ import (
 	"github.com/BorysSerbyn/autonomator/core/serve"
 )
 
-const WindowCommand = "notifications window"
-
 type Ran struct {
 	Stdout   []byte
 	Stderr   string
@@ -45,7 +43,7 @@ type Server struct {
 type watched struct {
 	status []byte
 	alive  bool
-	window []byte
+	notes  map[string][]byte
 }
 
 func (s *Server) Serve(ctx context.Context) error {
@@ -56,10 +54,15 @@ func (s *Server) Serve(ctx context.Context) error {
 	w := s.start(now)
 	err := s.conn.Send(Message{Type: "hello", Hello: &serve.Hello{
 		App: product.Name, BundleID: product.BundleID(), Version: product.Version, Executable: s.Executable, OS: s.OS, Protocol: serve.Protocol,
-		ReadOnly: s.ReadOnly, StartedAt: now, SchedulerAlive: w.alive,
+		Revision: serve.Revision, ReadOnly: s.ReadOnly, StartedAt: now, SchedulerAlive: w.alive,
 	}})
 	if err != nil {
 		return err
+	}
+	for _, m := range s.notes(w, true) {
+		if err := s.conn.Send(m); err != nil {
+			return err
+		}
 	}
 	requests := make(chan serve.Request)
 	ended := make(chan error, 3)
@@ -120,7 +123,7 @@ func (s *Server) respond(res serve.Response) error {
 
 func (s *Server) answer(ctx context.Context, req serve.Request) serve.Response {
 	res := serve.Response{ID: req.ID, ExitCode: 1}
-	if req.Command == WindowCommand {
+	if req.Command == serve.WindowCommand {
 		out, err := s.window()
 		if err != nil {
 			res.Error = err.Error()
@@ -193,14 +196,6 @@ func (s *Server) status(st *runstatus.Status, now time.Time) *runstatus.Status {
 	if s.Worded != nil {
 		own = s.Worded(own)
 	}
-	if s.ReadOnly {
-		own.Waiting = nil
-		for i := range own.Reasons {
-			if own.Reasons[i].Action == "show-notifications" {
-				own.Reasons[i].Detail = ""
-			}
-		}
-	}
 	return own
 }
 
@@ -227,9 +222,8 @@ func (s *Server) watch(ctx context.Context, w *watched) error {
 }
 
 func (s *Server) start(now time.Time) *watched {
-	w := &watched{}
+	w := &watched{notes: map[string][]byte{}}
 	s.lookStatus(w, now)
-	w.window, _ = s.window()
 	return w
 }
 
@@ -243,10 +237,27 @@ func (s *Server) changes(w *watched, now time.Time) []Message {
 	if own != nil && !bytes.Equal(w.status, wasStatus) {
 		msgs = append(msgs, Message{Type: "status", Status: own})
 	}
-	if b, _ := s.window(); !bytes.Equal(b, w.window) {
-		w.window = b
-		msgs = append(msgs, Message{Type: "notification"})
+	return append(msgs, s.notes(w, false)...)
+}
+
+func (s *Server) notes(w *watched, replayed bool) []Message {
+	f, err := notifications.Load(s.Notifications)
+	if err != nil {
+		return nil
 	}
+	var msgs []Message
+	sent := map[string][]byte{}
+	for _, n := range f.Notifications {
+		b, err := json.Marshal(n)
+		if err != nil {
+			continue
+		}
+		sent[n.ID] = b
+		if !bytes.Equal(w.notes[n.ID], b) {
+			msgs = append(msgs, Message{Type: "notification", Notification: &n, Replayed: replayed})
+		}
+	}
+	w.notes = sent
 	return msgs
 }
 
@@ -268,8 +279,5 @@ func (s *Server) window() ([]byte, error) {
 	if err != nil {
 		return nil, err
 	}
-	f.Notifications = slices.DeleteFunc(f.Notifications, func(n notifications.Notification) bool {
-		return notifications.IsSetup(n) || s.ReadOnly && n.Source != notifications.SourceSystem
-	})
 	return json.Marshal(f.Window())
 }

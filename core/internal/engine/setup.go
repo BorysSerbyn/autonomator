@@ -34,14 +34,15 @@ func (a *App) SetupLeft() ([]string, error) {
 	return left, nil
 }
 
-func (a *App) RecordSetup(now time.Time) (left []string, read bool, err error) {
-	if left, err = a.SetupLeft(); err != nil {
-		return nil, false, fmt.Errorf("setup: %w", err)
+func (a *App) RecordSetup(now time.Time) error {
+	left, err := a.SetupLeft()
+	if err != nil {
+		return fmt.Errorf("setup: %w", err)
 	}
 	if err := runstatus.SetSetup(a.Layout.RunStatus(), left, now); err != nil {
-		return left, true, fmt.Errorf("run status: %w", err)
+		return fmt.Errorf("run status: %w", err)
 	}
-	return left, true, nil
+	return nil
 }
 
 func (a *App) Setup() (SetupFacts, error) {

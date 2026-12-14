@@ -119,6 +119,9 @@ func TestServe(t *testing.T) {
 	if res := ro.ask(t, "automations pause", map[string]any{"automation": "standup"}); !ro.hello.ReadOnly || res.ExitCode == 0 {
 		t.Errorf("read-only paused: %+v", res)
 	}
+	if res := ro.ask(t, "notifications ack", map[string]any{"id": []string{"x"}}); res.ExitCode == 0 || !strings.Contains(res.Error, "doesn't run") {
+		t.Errorf("read-only acknowledged: %+v", res)
+	}
 }
 
 func TestClientOverServe(t *testing.T) {

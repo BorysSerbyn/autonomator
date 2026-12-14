@@ -125,8 +125,6 @@ func (p *program) run(ctx context.Context, a *App, rc runContext) (*RunResult, e
 	return res, err
 }
 
-const NotifyLimit = 20
-
 type programNotice struct {
 	Title       string `json:"title"`
 	Body        string `json:"body"`

@@ -46,6 +46,10 @@
         "protocol": {
           "type": "integer"
         },
+        "revision": {
+          "type": "integer",
+          "description": "Revision is what the server adds within its protocol (absent: 0); a\nclient never refuses one."
+        },
         "readOnly": {
           "type": "boolean"
         },
@@ -71,6 +75,115 @@
         "schedulerAlive"
       ],
       "description": "Hello is serve's first message."
+    },
+    "Notification": {
+      "properties": {
+        "id": {
+          "type": "string"
+        },
+        "at": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "source": {
+          "type": "string",
+          "enum": [
+            "system",
+            "run"
+          ],
+          "description": "Source is \"system\" (the app's own: something that turned red or recovered, a catch-up's end,\nan app not reopened, an update) or \"run\" (what was asked for in a run:\na plugin's, such as notify_me's, or a program's through $PA_NOTIFY)."
+        },
+        "title": {
+          "type": "string"
+        },
+        "body": {
+          "type": "string"
+        },
+        "action": {
+          "type": "string",
+          "enum": [
+            "open-url",
+            "show-run",
+            "show-stream",
+            "show-updates",
+            "show-setup",
+            "show-notifications",
+            "show-remotes",
+            "show-app"
+          ],
+          "description": "Action is what choosing it shows, worked out by the core: open-url\n(open URL with the system's default handler), show-run (Hook's\nwindow, on Run if there's one, on its gaps with Gaps), show-stream\n(Stream's window), show-updates (the app's updates), show-setup\n(setup), show-notifications (the notifications waiting for me to\nacknowledge them), show-remotes (Remote, among the remotes) or show-app\n(the app). Frontends map it one to one."
+        },
+        "url": {
+          "type": "string",
+          "description": "URL, for open-url: an http or https link."
+        },
+        "routine": {
+          "type": "string",
+          "description": "Hook and Run (a history ID, as `runs show` takes it) are what it's about."
+        },
+        "section": {
+          "type": "string",
+          "enum": [
+            "routines",
+            "hooks"
+          ],
+          "description": "Section is the section Hook is shown in."
+        },
+        "run": {
+          "type": "string"
+        },
+        "gaps": {
+          "type": "boolean",
+          "description": "Gaps is true, with show-run, when it's about its gaps: show its window\non them."
+        },
+        "stream": {
+          "type": "string",
+          "description": "Stream is the stream it's about."
+        },
+        "remote": {
+          "type": "string",
+          "description": "Remote is the remote it's about, or the one it comes from."
+        },
+        "review": {
+          "type": "boolean",
+          "description": "Review is true, with show-run, when it's about neither a run nor gaps:\nshow its window on its review."
+        },
+        "command": {
+          "items": {
+            "type": "string"
+          },
+          "type": "array",
+          "description": "Command shows the same in a terminal, for a frontend with no window of\nits own: the CLI's arguments after its executable (`runs show \u003crun\u003e`,\n`automations trust \u003cname\u003e --resume`, `automations show \u003cname\u003e`,\n`streams show \u003cstream\u003e`)."
+        },
+        "urgent": {
+          "type": "boolean",
+          "description": "Urgent breaks through focus modes where the OS allows (macOS\ntime-sensitive, Linux critical urgency)."
+        },
+        "deliveredAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "DeliveredAt is when a frontend showed it; absent until then."
+        },
+        "acknowledge": {
+          "type": "boolean",
+          "description": "Acknowledge is true when it waits for me to acknowledge it (only source\nrun may): frontends show it with an Acknowledge action that runs\n`notifications ack \u003cid\u003e`, and health is attention (unless something\nmakes it error) until then."
+        },
+        "acknowledgedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "AcknowledgedAt is when I acknowledged it; absent while it waits."
+        }
+      },
+      "additionalProperties": false,
+      "type": "object",
+      "required": [
+        "id",
+        "at",
+        "source",
+        "title",
+        "action"
+      ],
+      "description": "Notification is one thing to tell me."
     },
     "Noun": {
       "properties": {
@@ -850,6 +963,14 @@
     },
     "status": {
       "$ref": "#/$defs/RunStatus"
+    },
+    "notification": {
+      "$ref": "#/$defs/Notification",
+      "description": "Notification is one notification, whole (type notification): an upsert\nby its ID."
+    },
+    "replayed": {
+      "type": "boolean",
+      "description": "Replayed is true for one sent on connecting, which was there before the\nsession."
     },
     "schedulerAlive": {
       "type": "boolean"

@@ -133,7 +133,7 @@ func (a *App) prepare(ctx context.Context) {
 }
 
 func passer(ctx context.Context, reload func() (*App, error), pl *pipeline, remotes *remoteKeeper) func() (*pass, error) {
-	setup, apps, checked := &setupNotifier{}, &appKeeper{}, gapChecks{}
+	apps, checked := &appKeeper{}, gapChecks{}
 	return func() (*pass, error) {
 		cur, err := reload()
 		if err != nil {
@@ -150,7 +150,9 @@ func passer(ctx context.Context, reload func() (*App, error), pl *pipeline, remo
 		}
 		recoverHolds(ctx, cur)
 		apps.keep(ctx, cur, time.Now())
-		recordSetup(cur, setup)
+		if err := cur.RecordSetup(time.Now()); err != nil {
+			logf("%v", err)
+		}
 		pl.sync(ctx, cur, p.listening)
 		remotes.sync(ctx, cur.Config.Remotes, cur.remoteOtherApps())
 		p.now = time.Now()
@@ -337,16 +339,5 @@ func stopWaiting(ctx context.Context, a *App, d *dispatch.Dispatcher) {
 			stopped.Reason = said.T("stopped on request (", said.Cmd("stop"), ") while waiting for its turn").String()
 			recordRun(a, nil, due.Occurrence, stopped, nil)
 		}
-	}
-}
-
-func recordSetup(a *App, n *setupNotifier) {
-	now := time.Now()
-	left, read, err := a.RecordSetup(now)
-	if err != nil {
-		logf("%v", err)
-	}
-	if read {
-		n.record(a, left)
 	}
 }

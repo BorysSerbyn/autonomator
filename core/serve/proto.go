@@ -13,6 +13,8 @@ import (
 
 const Protocol = 4
 
+const Revision = 1
+
 const (
 	MaxMessage = 64 << 20
 	MaxRequest = 1 << 20
@@ -29,6 +31,7 @@ type Hello struct {
 	Executable     string    `json:"executable"`
 	OS             string    `json:"os"`
 	Protocol       int       `json:"protocol"`
+	Revision       int       `json:"revision,omitempty" desc:"Revision is what the server adds within its protocol (absent: 0); a\nclient never refuses one."`
 	ReadOnly       bool      `json:"readOnly"`
 	StartedAt      time.Time `json:"startedAt"`
 	SchedulerAlive bool      `json:"schedulerAlive"`
@@ -58,11 +61,13 @@ func (r Response) Err() error {
 	return fmt.Errorf("it failed (exit %d)", r.ExitCode)
 }
 
-type Message[S any] struct {
+type Message[S, N any] struct {
 	Type           string    `json:"type" jsonschema:"enum=hello,enum=response,enum=status,enum=notification,enum=scheduler,enum=ping"`
 	Hello          *Hello    `json:"hello,omitempty"`
 	Response       *Response `json:"response,omitempty"`
 	Status         *S        `json:"status,omitempty"`
+	Notification   *N        `json:"notification,omitempty" desc:"Notification is one notification, whole (type notification): an upsert\nby its ID."`
+	Replayed       bool      `json:"replayed,omitempty" desc:"Replayed is true for one sent on connecting, which was there before the\nsession."`
 	SchedulerAlive *bool     `json:"schedulerAlive,omitempty"`
 }
 

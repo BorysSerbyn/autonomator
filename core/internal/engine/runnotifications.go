@@ -9,6 +9,8 @@ import (
 	"github.com/BorysSerbyn/autonomator/core/pluginapi"
 )
 
+const NotifyLimit = 20
+
 func (h *host) Notify(n pluginapi.Notice) (string, error) {
 	run := h.run.Run
 	note, err := addRunNotification(h.a.Layout, run.Hook, h.a.SectionOf(run.Hook), run.ID, n, time.Now)

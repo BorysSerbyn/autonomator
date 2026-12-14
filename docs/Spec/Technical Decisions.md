@@ -493,7 +493,7 @@ On Wayland a window has no icon of its own: the compositor shows the icon of the
 - **Only the window icon (`SetIcon`)**: X11 shows it, Wayland doesn't
 
 ## Decision: setup asks about an app only when it needs me
-Setup and its notification are for what only I can do. A closed app isn't: a run opens what it needs, and the scheduler keeps open what's on needs. So the step for an app is done while the app is closed, and stays open only when it's missing, untrusted, broken or its reopen after holds failed. Whether an app runs comes from a script, which a busy computer can make slow: a script that doesn't answer keeps its last answer for two minutes, so one slow check neither closes the app for runs nor shows a step.
+Setup and its reason are for what only I can do. A closed app isn't: a run opens what it needs, and the scheduler keeps open what's on needs. So the step for an app is done while the app is closed, and stays open only when it's missing, untrusted, broken or its reopen after holds failed. Whether an app runs comes from a script, which a busy computer can make slow: a script that doesn't answer keeps its last answer for two minutes, so one slow check neither closes the app for runs nor shows a step.
 
 ### Rejected
 - **A notification only after a step has been left for two checks**: a closed app would still be setup, and still notified about once it stayed closed, though there's nothing for me to do
@@ -665,13 +665,12 @@ Run status's `setupLeft` (the menu's Finish Setup…) is refreshed after every c
 - **A list of the commands that change setup**: it goes stale whenever a step depends on something new
 - **Frontends computing setup themselves**: the menu would need setup's logic; it only shows the core's output
 
-## Decision: the scheduler tells me about setup once per new step, remembered in memory
-Unfinished setup turned the dot red, but nothing told me: after login, or when a new routine needed turning on, I found out only by looking. The scheduler, which checks setup on every pass, records a setup notification when the steps left include one it hasn't told me about since it started. What it told is kept in memory, so each start (login, an update's restart) tells me again while setup is unfinished, and a pass with the same steps left tells me nothing.
+## Decision: unfinished setup is a status reason, not a notification
+Unfinished setup turns the dot red with one reason, **Finish Setup (N to do)…**, which says what's left and opens Setup; the menu and the window's sidebar say it too. A notification about it said the same a second time, and lived on in the list after setup was done unless something deleted it, so every reader (each desktop, a remote's copy, the relay) had to know to leave setup's out. What's left is a state, which status is for; notifications are for what happened.
 
 ### Rejected
-- **Whenever `setupLeft` in run status changes**: a command recording it first (`automations create` before the scheduler's pass) would hide the change from the scheduler, and a start with the same steps as the last session (login) would tell me nothing
-- **On every pass while steps are left**: a notification every minute
-- **Commands recording it**: a step I'm setting up in the app's window would notify me about itself
+- **A notification once per new step, remembered in memory** (what it was): the same as the reason, plus a rule in every client to drop it, and a stale one on every remote's copy
+- **Whenever `setupLeft` in run status changes**: a command recording it first would hide the change from the scheduler
 
 ## Decision: the core notifies what turns red, not each failed run
 A notification for every run that failed, needed a sign-in, or was skipped or missed told me about some of what turns the dot red and not the rest (a routine that can't load, an occurrence not picked up, a stuck run, a failing stream, a missing permission), and told me again on every run of a routine that kept failing. Now the core notifies each routine, hook or stream once as it turns red, for any reason, with the reason run status already gives: what's red is one rule (run status's reasons), and the transition is noticed by comparing them with what was red at the last look, kept in a file of its own. Both a recorded run and every scheduler pass look, so a failed run is told at once (even one run by hand, without the scheduler) and anything that turns red with time within a pass. The file outlives the scheduler, so a restart tells me nothing new, and what turned red while it was stopped is told once when it starts; with no file yet (the first start after an update) what's red counts as told, so an update doesn't bring a burst. Red that's mine (a stream I paused) isn't told, and a routine or hook that's running, queued or paused keeps what the file says of it: a run in progress isn't red, and treating it as well would tell me again at every run of one that keeps failing, as would pausing and resuming one whose last run failed. The kind (`failure`) and its setting (`runs.failure-notifications`) are kept, so filters, frontends and my config need nothing new; a click opens the run when the reason is about one, else the routine's, hook's or stream's screen.
@@ -1489,16 +1488,31 @@ A remote I can't reach is something that needs me, whether it's rebooting or dow
 - **A grace period before red**: a down server hidden for that long, and one more setting
 - **Unreachable as yellow, or a colour of its own**: yellow means something to acknowledge, and a fifth colour is one more thing to learn
 
-## Decision: a remote's notifications are a bounded mirror, with a mark for what's been shown
-Several desktops can connect to one remote, and acknowledging is about the thing I had to act on, so it's acknowledged once, on the remote, for all of them. Each desktop keeps a snapshot of a fixed window of the remote's notifications (the newest, the oldest waiting, and counts), fetched again and replaced whole when something changes, and one mark of how far it has shown them. Nothing is merged or reconciled, every part has a known size (the snapshot, each fetch, the status's waiting list), and older notifications are paged from the remote like run history. A snapshot that can't be refreshed is deleted rather than kept: what's shown is always what the remote last said while reachable, or nothing.
+## Decision: an extremity keeps what came through the stream
+Several desktops can connect to one remote, and acknowledging is about the thing I had to act on, so it's acknowledged once, on the remote, for all of them. The remote's `serve` stream sends each of its notifications whole: all of them on connecting, then each one as it's made or changes. A desktop keeps them in a file of its own per remote, by ID: a new one is added and pruned as mine are, a changed one replaced. That copy is the desktop's, so it says what this desktop has delivered; one replayed on connecting is recorded delivered, so only what happens while connected pops up. It outlives the remote being unreachable (what I was told is still true, and the status says the remote is red), and goes only with the remote. Every notification the copy keeps is one the stream sent, so nothing is paged and nothing is fetched to list them.
 
 ### Rejected
-- **Copies kept and reconciled on each desktop**: importing, catching up, settling acknowledgements and pruning, each with its own races, for what a replaced snapshot gives
+- **A bounded window fetched again on each change, replaced whole** (what it was): what wasn't in the window was missing (the 51st newest, a waiting one past the oldest 50) and had to be paged from the remote live, a snapshot that failed to refresh was deleted, so an unreachable remote's notifications vanished, and a mark kept apart said what had been shown
+- **Paging older ones from the remote**: a live session per page for what the stream already sent
 - **A numbered event log per remote**: exact, but a log to keep, compact and version
 - **No local state, every list asked live**: a handshake per remote for the Notifications screen, and nothing shown while one is unreachable
 - **Each client keeping acknowledgements**: acknowledging on one desktop would leave the others yellow
 - **Delivery kept on the remote**: the first desktop to show one would mark it delivered, and the others would never show it
-- **Expiring notifications left waiting**: it would quietly change what "needs acknowledgement" means; a remote's waiting list is paged instead
+
+## Decision: acknowledging is a request to the core that owns the notification
+Delivery is each follower's (every desktop pops a notification up once, by its own copy); acknowledging is the owner's, since it's about the thing I had to act on and every desktop must agree. So acknowledging one from a remote is `notifications ack` sent to that core, on a session of its own (not the stream's, which may be read-only), and only once the core answers does the desktop record it in its copy; the stream's upsert says the same moments later. **Acknowledge All** is one acknowledgement per waiting notification listed, each sent to the core it came from; `ack --all` stays this core's own.
+
+### Rejected
+- **Marking the copy first and telling the remote after**: a desktop would show acknowledged what its core never heard of, and the others would disagree
+- **Acknowledging through the stream's session**: it may be read-only, and the stream is for what happened, not requests
+- **`ack --all` reaching every remote**: one command acting on several cores, partly failing, for what the screen already lists
+
+## Decision: serve's revisions add to the protocol, said in hello, adapted in one place
+A change that only adds to serve (a field, what an event carries) is a revision: `hello.revision`, absent for 0, never refused by anyone; the protocol number changes only for what an old client can't read. A new server talking to an old client sends what it always did plus what's new (an old desktop or relay ignores a `notification`'s payload and fetches the window as before). A new client talking to an old server is adapted in `core/serve` alone (`legacy.go`): for revision 0 it fetches `notifications window` on connecting and on each bare signal and passes on the same messages a revision-1 server would send, so nothing past it knows old servers exist. The window command and that adapter go together at protocol 5.
+
+### Rejected
+- **A protocol bump for the stream**: every desktop, relay and remote updated at once, or refused
+- **Each client handling both**: the engine, the relay and `autono events` each with a branch for old servers
 
 ## Decision: a core serves only its own routines, never its remotes'
 Serving remotes' routines would let one core reach another's through a third, make loops possible (two desktops with each other as remotes) and blur whose problem a reason is. Each client connects to each core it wants.
@@ -1595,13 +1609,13 @@ Releases come often, and a relay left on an old version drifts from its cores' p
 - **Signing the relay's releases**: a key to keep and rotate; `SHA256SUMS` over https from the release is what `install.sh` trusts already
 - **Never updating itself, only saying an update is available**: an update in a container meant copying a binary and rebuilding an image by hand, so relays stayed old
 
-## Decision: a read-only session gets the core's own notifications, never routines'
-`serve --read-only` sends `notification` events and answers `notifications window` so a relay can push what needs my attention to my phone, but its window holds only `system` notifications (what turned red or recovered, updates), never `run` ones, and never setup's. A routine's notification carries what the routine chose to say, its body and its link, which can be anything it read; the relay is the most exposed part (reachable from the network, ssh-keyed into every core), so it gets the core's own words about its health, which its status already shows, and nothing a routine wrote. Setup's are left out as for every client: status gives unfinished setup as a reason.
+## Decision: every core streams all its notifications; extremities filter
+`serve` sends every one of a core's notifications, on every session, read-only or not: each whole, all of them on connecting (`replayed`), then each new or changed one. One stream, the same for everyone, is the simplest thing a core can offer, and what to do with it is the follower's: a desktop shows them all and pops up only what came live, the relay pushes only `system` ones, `autono events` prints them all. A filter in the core was a rule about each client in the one place that knows none of them: the relay's wish (no routine's words on the most exposed machine) shaped what every read-only session got, and setup's were dropped for everyone. The relay keeps its rule, in its own code, where it can later be per subscriber. Acknowledging stays out of reach of a read-only session.
 
 ### Rejected
-- **Every notification, as a full session gets**: a routine's messages and their bodies on the most exposed machine
-- **No notifications read-only**: push needs to know what's new, and status alone says only what's red now, not what recovered or what each event was
-- **A flag on the relay's key choosing what it gets**: one more thing to set per core for what should be the same everywhere
+- **Only `system` notifications in a read-only session** (what it was): a policy for one client inside the core, and a stream that differed by session
+- **A filter asked for in serve's arguments**: the core would still own every client's rules, and an older relay would ask for what a newer core no longer filters
+- **A bare signal, the follower fetching a window**: a round trip per change, and a window that can't hold what came during an outage
 
 ## Decision: the relay never asks for serve; only a forced command answers
 Whatever ssh runs when the key isn't restricted is what the relay asks for. Asking for `serve --read-only` would get a read-only session from a plain key, and leave the relay's key a shell on the core; asking for `true` gets nothing from a plain key, so a session exists only where the core forces one, and a core that sends no hello is refused as unrestricted.
@@ -1638,7 +1652,7 @@ The pages are rendered on the relay, which can't know the browser's zone without
 - **A time zone setting in `relay.yaml`**: a second way to say what `TZ` says
 
 ## Decision: the relay forwards the cores' notifications, starting from its first connection
-Each core already decides what's worth telling me, so the relay applies no rules of its own: it pushes what a core's window holds that it hasn't seen. It goes by membership, not by order: a core can write a notification stamped earlier than one it already wrote (a clock step, a remote's notification), and that one must still go out. The window holds the newest 50, so keeping the last 200 IDs seen covers what can come back into it. On the very first connection to a core it takes what's there as seen and pushes nothing, so adding a core (or a relay's first start) doesn't flood my phone with its history. Run notifications stay on the core: a read-only session never sees them, so the relay can't leak what a routine wrote.
+Each core already decides what's worth telling me, so the relay applies no rules of its own: it pushes what a core's window holds that it hasn't seen. It goes by membership, not by order: a core can write a notification stamped earlier than one it already wrote (a clock step, a remote's notification), and that one must still go out. The window holds the newest 50, so keeping the last 200 IDs seen covers what can come back into it. On the very first connection to a core it takes what's there as seen and pushes nothing, so adding a core (or a relay's first start) doesn't flood my phone with its history. Run notifications stay on the core: the relay pushes only `system` ones, so it never sends my phone what a routine wrote.
 
 What's to push goes into an outbox kept on disk with the seen IDs, and leaves it only once it was sent to every target, so a relay stopped mid-send sends it again rather than never: a repeat is better than a lost alert. A send a target refuses isn't retried: the core still shows it. After a long outage the window can't hold everything that came, and the core says only how many it has in all, so one summary says how many were missed instead of nothing.
 
@@ -1760,7 +1774,7 @@ The CLI computed things about routines, hooks and streams that the engine also k
 - **review**, a new concept (`review.go`): `ReviewTrust` (built on `App.Review`), `InspectTrust` (the tools check, as it was: no timeout, unknown servers not skipped) and `ApplyTrust`; the review it shows is the routine's or hook's own `HookView`, with what trusting it approves filled in (since: one view per thing). It's a sink: it asks trust, hooks, streams, sign-ins and permissions, and nothing asks it
 - **views**, a new concept (`views.go`): `ProgramInfo` and `ProgramSecret`; a sink too. Each thing's own view is now beside it (`Hook.View`, `Stream.View`, `ExternalApp.View`), and the CLI prints it as is
 - **runs and gaps**: `RunStatus` and `Stop` (the 250ms poll, the one-minute wait and the error texts as they were), beside catch-up, since stopping one is gaps'
-- **setup**: `RecordSetup`, which the daemon's pass calls too; its notifier stays the daemon's
+- **setup**: `RecordSetup`, which the daemon's pass calls too
 - **hooks**: `AddRoutine` and `CheckHookTools` beside `AddHook` and `AddProgram`, keeping the add-time policy (30s, fail only on a tools error, warn when a server can't be reached)
 - **trust**: its store is private (`trustStore`), so nothing outside the engine reaches `trust.json`; programs and streams read their record (`trustedRecord`) and their secrets (`secretEnv`) one way, and a program whose executable changed names its own trust command, so a program hook says `automations trust`
 

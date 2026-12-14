@@ -3,6 +3,7 @@ package serve
 import (
 	"bytes"
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"io"
@@ -134,34 +135,35 @@ func printableHello(h Hello) Hello {
 
 var helloTimeout = 20 * time.Second
 
-type Client[S any] struct {
+type Client[S, N any] struct {
 	Hello   Hello
 	conn    *Conn
 	stream  io.ReadWriteCloser
-	events  chan Message[S]
+	events  chan Message[S, N]
 	more    chan struct{}
 	closing chan struct{}
 	done    chan struct{}
 	mu      sync.Mutex
-	queue   []Message[S]
+	queue   []Message[S, N]
 	ended   bool
 	nextID  int
 	pending map[int]chan Response
 	err     error
 	once    sync.Once
+	window  *window
 }
 
-func Dial[S any](ctx context.Context, t Transport, accept func(Hello) error) (*Client[S], error) {
+func Dial[S, N any](ctx context.Context, t Transport, accept func(Hello) error) (*Client[S, N], error) {
 	stream, err := t.Dial()
 	if err != nil {
 		return nil, fmt.Errorf("%w: %w", ErrUnreachable, err)
 	}
-	c := &Client[S]{conn: NewConn(stream, stream, MaxMessage), stream: stream, events: make(chan Message[S]), more: make(chan struct{}, 1),
+	c := &Client[S, N]{conn: NewConn(stream, stream, MaxMessage), stream: stream, events: make(chan Message[S, N]), more: make(chan struct{}, 1),
 		closing: make(chan struct{}), done: make(chan struct{}), pending: map[int]chan Response{}}
 	waiting, cancel := context.WithTimeout(ctx, helloTimeout)
 	defer cancel()
 	stop := context.AfterFunc(waiting, func() { _ = stream.Close() })
-	var hello Message[S]
+	var hello Message[S, N]
 	err = c.conn.Receive(&hello)
 	stop()
 	if err == nil && (hello.Type != "hello" || hello.Hello == nil) {
@@ -192,23 +194,27 @@ func Dial[S any](ctx context.Context, t Transport, accept func(Hello) error) (*C
 		_ = stream.Close()
 		return nil, refused
 	}
+	if c.Hello.Revision == 0 {
+		c.window = &window{ask: make(chan struct{}, 1), sent: map[string]json.RawMessage{}}
+		c.window.want()
+		go c.followWindow()
+	}
 	go c.read()
 	go c.pump()
 	return c, nil
 }
 
-func (c *Client[S]) read() {
+func (c *Client[S, N]) read() {
 	var err error
 	for {
-		var m Message[S]
+		var m Message[S, N]
 		if err = c.conn.Receive(&m); err != nil {
 			break
 		}
 		if m.Type != "response" || m.Response == nil {
-			c.mu.Lock()
-			c.queue = append(c.queue, m)
-			c.mu.Unlock()
-			c.signal()
+			if c.window == nil || !c.window.heard(m.Type == "notification" && m.Notification == nil) {
+				c.enqueue(m)
+			}
 			continue
 		}
 		c.mu.Lock()
@@ -229,14 +235,24 @@ func (c *Client[S]) read() {
 	c.signal()
 }
 
-func (c *Client[S]) signal() {
+func (c *Client[S, N]) enqueue(ms ...Message[S, N]) {
+	if len(ms) == 0 {
+		return
+	}
+	c.mu.Lock()
+	c.queue = append(c.queue, ms...)
+	c.mu.Unlock()
+	c.signal()
+}
+
+func (c *Client[S, N]) signal() {
 	select {
 	case c.more <- struct{}{}:
 	default:
 	}
 }
 
-func (c *Client[S]) pump() {
+func (c *Client[S, N]) pump() {
 	defer close(c.events)
 	for {
 		c.mu.Lock()
@@ -259,7 +275,7 @@ func (c *Client[S]) pump() {
 	}
 }
 
-func (c *Client[S]) Do(ctx context.Context, command string, args map[string]any) (Response, error) {
+func (c *Client[S, N]) Do(ctx context.Context, command string, args map[string]any) (Response, error) {
 	answer := make(chan Response, 1)
 	c.mu.Lock()
 	c.nextID++
@@ -286,17 +302,17 @@ func (c *Client[S]) Do(ctx context.Context, command string, args map[string]any)
 	}
 }
 
-func (c *Client[S]) Events() <-chan Message[S] { return c.events }
+func (c *Client[S, N]) Events() <-chan Message[S, N] { return c.events }
 
-func (c *Client[S]) Done() <-chan struct{} { return c.done }
+func (c *Client[S, N]) Done() <-chan struct{} { return c.done }
 
-func (c *Client[S]) Err() error {
+func (c *Client[S, N]) Err() error {
 	c.mu.Lock()
 	defer c.mu.Unlock()
 	return c.err
 }
 
-func (c *Client[S]) Close() error {
+func (c *Client[S, N]) Close() error {
 	c.once.Do(func() { close(c.closing) })
 	return c.stream.Close()
 }

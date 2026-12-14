@@ -21,7 +21,12 @@ type status struct {
 	Health string `json:"health"`
 }
 
-type message = Message[status]
+type note struct {
+	ID    string `json:"id"`
+	Title string `json:"title"`
+}
+
+type message = Message[status, note]
 
 const app, bundleID = "Acme", "dev.acme"
 
@@ -34,7 +39,7 @@ func acmeOnly(h Hello) error {
 
 func fakeServe(in io.Reader, out io.Writer, ping time.Duration) {
 	conn := NewConn(in, out, MaxRequest)
-	_ = conn.Send(message{Type: "hello", Hello: &Hello{App: app, BundleID: bundleID, Protocol: Protocol, ReadOnly: true}})
+	_ = conn.Send(message{Type: "hello", Hello: &Hello{App: app, BundleID: bundleID, Protocol: Protocol, Revision: Revision, ReadOnly: true}})
 	if ping > 0 {
 		go func() {
 			for range time.Tick(ping) {
@@ -112,7 +117,7 @@ func (f *fakeTransport) Dial() (io.ReadWriteCloser, error) {
 	if f.hello != nil || f.mute || f.drop {
 		hello := f.hello
 		if f.drop {
-			hello = &Hello{App: app, BundleID: bundleID, Protocol: Protocol}
+			hello = &Hello{App: app, BundleID: bundleID, Protocol: Protocol, Revision: Revision}
 		}
 		go func() {
 			if hello != nil {
@@ -133,9 +138,9 @@ func (f *fakeTransport) Dial() (io.ReadWriteCloser, error) {
 	return &stream{Reader: fromServer, toServer: toServer, end: end}, nil
 }
 
-func dial(t *testing.T, tr Transport, accept func(Hello) error) (*Client[status], error) {
+func dial(t *testing.T, tr Transport, accept func(Hello) error) (*Client[status, note], error) {
 	t.Helper()
-	c, err := Dial[status](context.Background(), tr, accept)
+	c, err := Dial[status, note](context.Background(), tr, accept)
 	if err == nil {
 		t.Cleanup(func() { _ = c.Close() })
 	}
@@ -291,21 +296,21 @@ func (t transportOf) Dial() (io.ReadWriteCloser, error) { return t.s, nil }
 
 type recorder struct {
 	mu     sync.Mutex
-	states []LinkState[status]
+	states []LinkState[status, note]
 	events []message
 	seen   chan struct{}
 }
 
 func newRecorder() *recorder { return &recorder{seen: make(chan struct{}, 100)} }
 
-func (r *recorder) state(s LinkState[status]) {
+func (r *recorder) state(s LinkState[status, note]) {
 	r.mu.Lock()
 	r.states = append(r.states, s)
 	r.mu.Unlock()
 	r.seen <- struct{}{}
 }
 
-func (r *recorder) at(i int) LinkState[status] {
+func (r *recorder) at(i int) LinkState[status, note] {
 	r.mu.Lock()
 	defer r.mu.Unlock()
 	return r.states[i]
