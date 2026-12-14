@@ -44,7 +44,10 @@ func asset(tag string) string {
 }
 
 func (r *Release) Publish(version string) {
-	archive := Archive(version, Script(version))
+	r.PublishArchive(version, Archive(version, Script(version)))
+}
+
+func (r *Release) PublishArchive(version string, archive []byte) {
 	r.mu.Lock()
 	defer r.mu.Unlock()
 	r.tag, r.archive = "v"+version, archive
@@ -78,18 +81,27 @@ func Sum(b []byte) string {
 	return hex.EncodeToString(h[:])
 }
 
+type File struct {
+	Name, Link string
+	Body       []byte
+}
+
 func Archive(version string, binary []byte) []byte {
+	root := "autono-relay-" + version + "-" + Platform + "/"
+	return Pack(File{Name: root + "share/autono-relay/LICENSE.md", Body: []byte("license")}, File{Name: root + "bin/autono-relay", Body: binary})
+}
+
+func Pack(files ...File) []byte {
 	var buf bytes.Buffer
 	gz := gzip.NewWriter(&buf)
 	tw := tar.NewWriter(gz)
-	root := "autono-relay-" + version + "-" + Platform + "/"
-	files := []struct {
-		name string
-		body []byte
-	}{{root + "share/autono-relay/LICENSE.md", []byte("license")}, {root + "bin/autono-relay", binary}}
 	for _, f := range files {
-		_ = tw.WriteHeader(&tar.Header{Name: f.name, Mode: 0o755, Size: int64(len(f.body)), Typeflag: tar.TypeReg})
-		_, _ = tw.Write(f.body)
+		h := &tar.Header{Name: f.Name, Mode: 0o755, Size: int64(len(f.Body)), Typeflag: tar.TypeReg}
+		if f.Link != "" {
+			h = &tar.Header{Name: f.Name, Mode: 0o777, Linkname: f.Link, Typeflag: tar.TypeSymlink}
+		}
+		_ = tw.WriteHeader(h)
+		_, _ = tw.Write(f.Body)
 	}
 	_ = tw.Close()
 	_ = gz.Close()

@@ -10,6 +10,7 @@ import (
 	"net/http"
 	"slices"
 	"strings"
+	"time"
 
 	"github.com/BorysSerbyn/autonomator/relay/internal/config"
 	"github.com/BorysSerbyn/autonomator/relay/internal/session"
@@ -25,6 +26,7 @@ type App struct {
 	Client         *http.Client
 	Platform       string
 	Exec           func(path string, env []string) error
+	Healthy        time.Duration
 	in             *bufio.Reader
 }
 

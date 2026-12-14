@@ -10,7 +10,11 @@ import (
 	"time"
 )
 
-const Every = 24 * time.Hour
+const (
+	Every        = 24 * time.Hour
+	firstRetry   = time.Minute
+	longestRetry = time.Hour
+)
 
 type Checker struct {
 	Releases string
@@ -19,7 +23,9 @@ type Checker struct {
 	Auto     bool
 	Dir      string
 	Platform string
+	Limit    int64
 	Staged   func(context.Context)
+	After    func(time.Duration) <-chan time.Time
 	mu       sync.Mutex
 	newer    string
 	problem  string
@@ -29,33 +35,53 @@ func (c *Checker) Run(ctx context.Context) {
 	if _, ok := parse(c.Current); !ok || c.Releases == "" {
 		return
 	}
+	after := c.After
+	if after == nil {
+		after = time.After
+	}
+	var retry time.Duration
+	said := ""
 	for {
-		if err := c.Check(ctx); err != nil && ctx.Err() == nil {
+		err := c.Check(ctx)
+		if err != nil && ctx.Err() == nil && err.Error() != said {
 			log.Printf("update check: %v", err)
+			said = err.Error()
+		}
+		wait := Every
+		if err != nil || c.Problem() != "" {
+			retry = min(max(2*retry, firstRetry), longestRetry)
+			wait = retry
+		} else {
+			retry, said = 0, ""
 		}
 		select {
 		case <-ctx.Done():
 			return
-		case <-time.After(Every):
+		case <-after(wait):
 		}
 	}
 }
 
-func (c *Checker) Check(ctx context.Context) error {
+func (c *Checker) latest(ctx context.Context) (string, error) {
 	client := *httpClient(c.Client)
 	client.CheckRedirect = func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }
 	req, err := http.NewRequestWithContext(ctx, http.MethodGet, strings.TrimSuffix(c.Releases, "/")+"/releases/latest", nil)
 	if err != nil {
-		return err
+		return "", err
 	}
 	res, err := client.Do(req)
 	if err != nil {
-		return err
+		return "", err
 	}
 	_ = res.Body.Close()
-	_, tag, found := strings.Cut(res.Header.Get("Location"), "/releases/tag/")
-	if !found {
-		return nil
+	_, tag, _ := strings.Cut(res.Header.Get("Location"), "/releases/tag/")
+	return tag, nil
+}
+
+func (c *Checker) Check(ctx context.Context) error {
+	tag, err := c.latest(ctx)
+	if err != nil {
+		return err
 	}
 	newer := ""
 	if Newer(c.Current, tag) {
