@@ -9,6 +9,7 @@ import (
 	"io"
 	"os"
 	"os/exec"
+	"slices"
 	"strings"
 	"sync"
 	"time"
@@ -43,6 +44,8 @@ func SSH(ssh, destination, command string, readOnly bool) Command {
 	hint := "run `ssh " + destination + "` yourself to see why"
 	return Command{Path: ssh, Args: args, Hint: func(string) string { return hint }}
 }
+
+func (c Command) AsksReadOnly() bool { return slices.Contains(c.Args, "--read-only") }
 
 func (c Command) Dial() (io.ReadWriteCloser, error) {
 	cmd := exec.Command(c.Path, c.Args...)
@@ -151,7 +154,6 @@ type Client[S, N any] struct {
 	err     error
 	once    sync.Once
 	window  *window
-	held    []Message[S, N]
 }
 
 func Dial[S, N any](ctx context.Context, t Transport, accept func(Hello) error) (*Client[S, N], error) {
@@ -182,7 +184,7 @@ func Dial[S, N any](ctx context.Context, t Transport, accept func(Hello) error) 
 		}
 		return nil, fmt.Errorf("%w: %w", ErrUnreachable, err)
 	}
-	c.Hello = adapted(printableHello(*hello.Hello))
+	c.Hello = adapted(printableHello(*hello.Hello), asksReadOnly(t))
 	var refused error
 	if accept != nil {
 		refused = accept(c.Hello)
@@ -214,7 +216,7 @@ func (c *Client[S, N]) read() {
 		}
 		if m.Type != "response" || m.Response == nil {
 			if c.window == nil || !c.window.heard(m.Type == "notification" && m.Notification == nil) {
-				c.enqueueOrHold(m)
+				c.enqueue(m)
 			}
 			continue
 		}
@@ -236,14 +238,9 @@ func (c *Client[S, N]) read() {
 	c.signal()
 }
 
-func (c *Client[S, N]) enqueueOrHold(m Message[S, N]) {
+func (c *Client[S, N]) enqueue(ms ...Message[S, N]) {
 	c.mu.Lock()
-	if c.window != nil && !c.window.isFetched() {
-		c.held = append(c.held, m)
-		c.mu.Unlock()
-		return
-	}
-	c.queue = append(c.queue, m)
+	c.queue = append(c.queue, ms...)
 	c.mu.Unlock()
 	c.signal()
 }

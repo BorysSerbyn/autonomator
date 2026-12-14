@@ -62,6 +62,7 @@ func TestEventsPrintWhatComesAsAStreamsEvents(t *testing.T) {
 	a := enginetest.Fixture(t, nil, nil)
 	cfg := a.Layout.Config()
 	before := addNotification(t, a, notifications.Notification{Source: notifications.SourceSystem, Title: "before"}, time.Now().Add(-time.Minute))
+	ancient := addNotification(t, a, notifications.Notification{Source: notifications.SourceSystem, Title: "ancient"}, time.Now().Add(-3*time.Hour))
 	next, stop := startEvents(t, cfg, "")
 	if _, cursor := next(); cursor == nil {
 		t.Fatal("no cursor first")
@@ -87,17 +88,30 @@ func TestEventsPrintWhatComesAsAStreamsEvents(t *testing.T) {
 		t.Fatalf("%s", b)
 	}
 
+	at, err := time.Parse(time.RFC3339Nano, cursor)
+	if err != nil {
+		t.Fatalf("cursor %q", cursor)
+	}
+	late := addNotification(t, a, notifications.Notification{Source: notifications.SourceSystem, Title: "written late, stamped earlier"}, at.Add(-time.Minute))
 	next, stop = startEvents(t, cfg, cursor)
 	defer stop()
 	later := addNotification(t, a, notifications.Notification{Source: notifications.SourceSystem, Title: "later"}, time.Now())
-	for {
+	for seen := map[string]bool{}; !seen[late] || !seen[later]; {
 		ev, _ := next()
-		if ev == nil {
-			continue
+		switch {
+		case ev == nil:
+		case ev.Type != "notification" || ev.ID == ancient:
+			t.Fatalf("restarted, it printed %+v (a health it already had, or one long before its cursor)", ev)
+		default:
+			seen[ev.ID] = true
 		}
-		if ev.ID != later {
-			t.Fatalf("restarted, it printed %+v again (or a health it already had)", ev)
+	}
+
+	next, stop = startEvents(t, cfg, "started")
+	defer stop()
+	for {
+		if ev, _ := next(); ev != nil && ev.ID == ancient {
+			break
 		}
-		break
 	}
 }

@@ -36,7 +36,8 @@ func newEventsCmd() *cobra.Command {
 			"for each notification the first time it comes (its data the notification), and one `status` each time the " +
 			"app's health changes from what it was when this started (its data the health and its reasons). Its cursor is " +
 			"the time of the newest notification printed: with $" + streams.CursorEnv + " empty (a first start) it prints " +
-			"the time it started and nothing from before; with one, the notifications the core kept after it.",
+			"the time it started and nothing from before; with one, the notifications the core kept from an hour before it " +
+			"(those the stream has seen are dropped by its runner), or all of them for a cursor that isn't a time.",
 		Annotations: readOnly(),
 		Args:        cobra.NoArgs,
 		RunE: withApp(func(cmd *cobra.Command, a *engine.App, _ []string) error {
@@ -61,6 +62,8 @@ func newEventsCmd() *cobra.Command {
 	return notATool(lasting(cmd), "a stream's events, for as long as it runs")
 }
 
+const cursorSlack = time.Hour
+
 func printEvents(ctx context.Context, w io.Writer, c *remote.Client, cursor string, now time.Time) error {
 	out := json.NewEncoder(w)
 	var health runstatus.Health
@@ -77,18 +80,22 @@ func printEvents(ctx context.Context, w io.Writer, c *remote.Client, cursor stri
 	}
 	health = st.Health
 	after, err := time.Parse(time.RFC3339Nano, cursor)
-	if err != nil {
+	switch {
+	case cursor == "":
 		after = now
 		if err := out.Encode(map[string]string{"cursor": after.Format(time.RFC3339Nano)}); err != nil {
 			return err
 		}
+	case err != nil:
+		after = time.Time{}
 	}
+	newest := after
 	printed := map[string]bool{}
 	for m := range c.Events() {
 		switch {
 		case m.Type == "notification" && m.Notification != nil:
 			n := *m.Notification
-			if printed[n.ID] || m.Replayed && !n.At.After(after) {
+			if printed[n.ID] || m.Replayed && n.At.Before(after.Add(-cursorSlack)) {
 				printed[n.ID] = true
 				continue
 			}
@@ -96,9 +103,9 @@ func printEvents(ctx context.Context, w io.Writer, c *remote.Client, cursor stri
 			if err := out.Encode(appEvent{ID: n.ID, Type: "notification", At: n.At.Format(time.RFC3339Nano), Data: n}); err != nil {
 				return err
 			}
-			if n.At.After(after) {
-				after = n.At
-				if err := out.Encode(map[string]string{"cursor": after.Format(time.RFC3339Nano)}); err != nil {
+			if n.At.After(newest) {
+				newest = n.At
+				if err := out.Encode(map[string]string{"cursor": newest.Format(time.RFC3339Nano)}); err != nil {
 					return err
 				}
 			}

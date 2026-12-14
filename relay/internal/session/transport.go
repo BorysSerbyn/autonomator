@@ -63,7 +63,7 @@ func ReadOnly(h serve.Hello) error {
 	switch {
 	case h.OS == "windows":
 		return &serve.IncompatibleError{Theirs: &h, Reason: "it runs on Windows, which can't be a remote"}
-	case !h.ReadOnly:
+	case !h.ReadOnlyKey:
 		return &serve.IncompatibleError{Theirs: &h, Reason: notReadOnly}
 	}
 	return nil
