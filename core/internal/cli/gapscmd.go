@@ -119,7 +119,7 @@ func catchUpCmd(g group, backfill bool, cmd *cobra.Command) *cobra.Command {
 	var dryRun, here bool
 	var from, to string
 	var at []string
-	cmd.Annotations = map[string]string{annReadOnlyWith: "dry-run"}
+	cmd.Annotations = map[string]string{annReadOnlyWith: "dry-run", annLasting: "true"}
 	cmd.Args = cobra.ExactArgs(1)
 	cmd.RunE = withApp(func(cmd *cobra.Command, a *engine.App, args []string) error {
 		if here {

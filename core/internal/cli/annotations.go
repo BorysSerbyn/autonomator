@@ -27,6 +27,7 @@ func ranReadOnly(c *cobra.Command) bool {
 const (
 	annNotForMCP = "autono/not-for-mcp"
 	annNoTool    = "autono/no-tool"
+	annLasting   = "autono/lasting"
 	annSignsIn   = "autono/signs-in"
 	annPlainText = "autono/plain-text"
 	annAfterTool = "autono/after-tool"
@@ -61,4 +62,12 @@ func served(c *cobra.Command, readOnlyToo bool) *cobra.Command {
 		return annotate(c, annServedRO, "true")
 	}
 	return annotate(c, annServed, "true")
+}
+
+func lasting(c *cobra.Command) *cobra.Command {
+	if c.Annotations == nil {
+		c.Annotations = map[string]string{}
+	}
+	c.Annotations[annLasting] = "true"
+	return c
 }

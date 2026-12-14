@@ -13,7 +13,7 @@ import (
 )
 
 func newDaemonCmd() *cobra.Command {
-	return notATool(&cobra.Command{
+	return notATool(lasting(&cobra.Command{
 		Use:   "daemon",
 		Short: "Run " + edge.ClockNouns + " on their schedules and streams' events (started at login by the scheduler LaunchAgent)",
 		Long: "Runs in the foreground and checks every 30s for due " + edge.ClockNouns + ". Config, settings and " + edge.ClockNoun + " " +
@@ -24,5 +24,5 @@ func newDaemonCmd() *cobra.Command {
 			defer stop()
 			return a.Daemon(ctx)
 		}),
-	}, "runs forever; it's started at login, not called")
+	}), "runs forever; it's started at login, not called")
 }
