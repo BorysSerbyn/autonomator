@@ -22,8 +22,8 @@ import (
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/enginetest"
 	"github.com/BorysSerbyn/autonomator/core/internal/history"
 	"github.com/BorysSerbyn/autonomator/core/internal/product"
-	"github.com/BorysSerbyn/autonomator/core/internal/remote"
 	"github.com/BorysSerbyn/autonomator/core/internal/runstatus"
+	"github.com/BorysSerbyn/autonomator/core/serve"
 )
 
 func remoteCore(t *testing.T) (here, there *engine.App, slow string) {
@@ -144,7 +144,7 @@ func TestRowActions(t *testing.T) {
 	}
 	status := func(readOnly bool) func(*engine.RemoteCache) {
 		return func(c *engine.RemoteCache) {
-			c.Hello = &remote.Hello{ReadOnly: readOnly}
+			c.Hello = &serve.Hello{ReadOnly: readOnly}
 			c.Status = &runstatus.Status{Entries: []runstatus.Entry{{Name: "backup", Health: runstatus.HealthError, Summary: "backup failed", Shown: runstatus.Shown{Section: "routines"}}}}
 		}
 	}

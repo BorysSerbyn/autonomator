@@ -15,14 +15,15 @@ import (
 	"github.com/BorysSerbyn/autonomator/core/internal/product"
 	"github.com/BorysSerbyn/autonomator/core/internal/remote"
 	"github.com/BorysSerbyn/autonomator/core/internal/runstatus"
+	"github.com/BorysSerbyn/autonomator/core/serve"
 )
 
 const foreignEnv = "AUTONO_TEST_FOREIGN_SERVE"
 
 func serveForeignHello() {
-	h := remote.Hello{App: "Oth\x1ber\x07", BundleID: "com.example.other", Version: "9.0.0", Protocol: remote.Protocol}
+	h := serve.Hello{App: "Oth\x1ber\x07", BundleID: "com.example.other", Version: "9.0.0", Protocol: serve.Protocol}
 	if os.Getenv(foreignEnv) == "windows" {
-		h = remote.Hello{App: product.Name, BundleID: product.BundleID(), Version: product.Version, Protocol: remote.Protocol, OS: "windows"}
+		h = serve.Hello{App: product.Name, BundleID: product.BundleID(), Version: product.Version, Protocol: serve.Protocol, OS: "windows"}
 	}
 	b, _ := json.Marshal(remote.Message{Type: "hello", Hello: &h})
 	_, _ = os.Stdout.Write(append(b, '\n'))
@@ -32,8 +33,8 @@ func serveForeignHello() {
 func useTransport(t *testing.T, env []string, args ...string) {
 	t.Helper()
 	exe := ok(os.Executable())(t)
-	swap(t, &engine.RemoteTransport, func(config.RemoteCore) remote.Transport {
-		return remote.Command{Path: exe, Args: args, Env: env}
+	swap(t, &engine.RemoteTransport, func(config.RemoteCore) serve.Transport {
+		return serve.Command{Path: exe, Args: args, Env: env}
 	})
 }
 
@@ -58,7 +59,7 @@ func TestRemotes(t *testing.T) {
 	}
 	useTransport(t, []string{cliEnv + "=1"}, "--config", there.Layout.Config(), "serve")
 	added := cliJSON[engine.RemoteAdded](t, cfg, "remotes", "add", "homelab", "me@homelab")
-	want := `restrict,command="` + strings.ReplaceAll(remote.ShellWord(exe)+" serve", `"`, `\"`) + `"`
+	want := `restrict,command="` + strings.ReplaceAll(serve.ShellWord(exe)+" serve", `"`, `\"`) + `"`
 	if added.State != "connected" || added.AuthorizedKeys != want || !strings.Contains(added.Problem, "scheduler isn't running") {
 		t.Fatalf("%+v", added)
 	}

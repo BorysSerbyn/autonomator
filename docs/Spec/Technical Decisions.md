@@ -75,6 +75,14 @@ The identity is said three times (the `App`, `install.sh` and the Makefile) beca
 - **Link-time values set by the app in internal packages** (`-X …/internal/…`): a renamed variable is silently ignored by the linker, across two repositories
 - **Templates compiled into the binary**: `paths`, `uninstall` and frontends use the templates folder, and a shipped folder keeps templates readable and editable in a checkout
 
+## Decision: serve's one client is a public package of the standard library only, `core/serve`
+The core's remotes and the relay both talk to `serve`, each with its own copy of the protocol: the messages, the line framing, dialing over `ssh`, the handshake, the session's reconnects, so every change to the protocol is two changes, in two modules. `core/serve` is the core's client, made public to be the only one: the messages, `Conn`, `Command` and `SSH`, `Dial`, `Client` and `Link`. It imports nothing but the standard library, so a module of its own such as the relay can take it without the engine's dependencies; what a message carries that the core defines (its status) is a type parameter the caller fills with its own type (the core with `runstatus.Status`). What a caller accepts of a `hello` (the core: its own app unless `remotes.other-apps`, never Windows) is an `Accept` it passes to `Dial`; the protocol version is checked in the package. The server stays the core's (`internal/remote`), as do the names of a remote's things (`Join`, `Split`). A process group for `ssh` is the package's own per-OS files (a group on Unix, one killed whole when it won't close; on Windows only the `ssh` process, which starts none of its own).
+
+### Rejected
+- **A copy in each module**: the copies drift (the relay's handshake and the core's already say different things)
+- **The engine's packages in it** (`procgroup`, `product`, `runstatus`): another module would take the engine's whole dependency tree, and the core's types with it
+- **`any` for the status in a message**: each caller would decode it again
+
 ## Decision: pluginapi holds only what a plugin is written against
 `pluginapi` has what an app's author writes: a `Plugin` that is either a preset external server (`External`) or Go code (`InProcess`, the fields that only Go code has), the `Host` the engine gives Go code, the run it serves, the server spec, two helpers for calling another server's tools, and `plugintest` for tests. Validating specs and plugins, expanding secret references and naming secrets in the store are the engine's (`internal/config`, `internal/engine`), so they change without breaking an app, and an app's plugins are checked once, when `autonomator.Main` starts. The engine's own record of a run (with every plugin's routine section) is internal too: a plugin only ever sees its own section.
 

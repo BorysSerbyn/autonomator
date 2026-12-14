@@ -17,6 +17,7 @@ import (
 	"github.com/BorysSerbyn/autonomator/core/internal/occurrence"
 	"github.com/BorysSerbyn/autonomator/core/internal/remote"
 	"github.com/BorysSerbyn/autonomator/core/internal/runstatus"
+	"github.com/BorysSerbyn/autonomator/core/serve"
 )
 
 var contractsDir = filepath.Join("..", "..", "..", "contracts")
@@ -115,7 +116,7 @@ func TestServeAnswersMatchContracts(t *testing.T) {
 		{"streams list", nil}, {"streams show", map[string]any{"stream": "cal"}},
 		{"runs", map[string]any{"routine": "timesheet"}}, {"runs show", map[string]any{"id": id}},
 	} {
-		validates(t, request, q.command+" request", remote.Request{ID: 1, Command: q.command, Args: q.args})
+		validates(t, request, q.command+" request", serve.Request{ID: 1, Command: q.command, Args: q.args})
 		if q.args != nil {
 			validates(t, args[q.command], q.command+" args", q.args)
 		}
