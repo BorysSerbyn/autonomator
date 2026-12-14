@@ -24,6 +24,19 @@ func (w *window) want() {
 	}
 }
 
+func adapted(h Hello) Hello {
+	if h.Revision < 2 {
+		h.ReadOnlyKey = h.ReadOnly
+	}
+	return h
+}
+
+func (w *window) isFetched() bool {
+	w.mu.Lock()
+	defer w.mu.Unlock()
+	return w.fetched
+}
+
 func (w *window) heard(signal bool) (consumed bool) {
 	w.mu.Lock()
 	failing := w.failing
@@ -42,6 +55,9 @@ func (c *Client[S, N]) followWindow() {
 			return
 		case <-w.ask:
 		}
+		w.mu.Lock()
+		w.failing = true
+		w.mu.Unlock()
 		res, err := c.Do(context.Background(), WindowCommand, nil)
 		if err == nil {
 			err = res.Err()
@@ -52,13 +68,18 @@ func (c *Client[S, N]) followWindow() {
 		if err == nil {
 			err = json.Unmarshal(res.Output, &got)
 		}
-		w.mu.Lock()
-		w.failing = err != nil
-		w.mu.Unlock()
 		if err != nil {
 			continue
 		}
-		c.enqueue(upserts[S, N](w, got.Notifications)...)
+		c.mu.Lock()
+		w.mu.Lock()
+		msgs := upserts[S, N](w, got.Notifications)
+		w.failing = false
+		w.mu.Unlock()
+		c.queue = append(c.queue, append(msgs, c.held...)...)
+		c.held = nil
+		c.mu.Unlock()
+		c.signal()
 	}
 }
 

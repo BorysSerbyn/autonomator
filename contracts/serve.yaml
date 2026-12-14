@@ -192,6 +192,9 @@ commands:
         acknowledged:
           description: only those I've acknowledged
           type: boolean
+        before:
+          description: 'lists nothing: kept for clients from before every notification came through serve''s stream (until serve''s protocol 5)'
+          type: string
         limit:
           description: 'at most this many, the first in the order listed (0: all) (default 0)'
           type: integer

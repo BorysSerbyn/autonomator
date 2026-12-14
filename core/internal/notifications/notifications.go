@@ -15,6 +15,7 @@ import (
 	"time"
 
 	"github.com/BorysSerbyn/autonomator/core/internal/runstatus"
+	"github.com/BorysSerbyn/autonomator/core/internal/said"
 
 	"github.com/BorysSerbyn/autonomator/core/internal/atomicfile"
 )
@@ -51,6 +52,29 @@ type Notification struct {
 	AcknowledgedAt *time.Time `json:"acknowledgedAt,omitempty" desc:"AcknowledgedAt is when I acknowledged it; absent while it waits."`
 }
 
+func (n *Notification) UnmarshalJSON(b []byte) error {
+	type plain Notification
+	var v struct {
+		plain
+		Says     said.Text `json:"says"`
+		BodySays said.Text `json:"bodySays"`
+	}
+	if err := json.Unmarshal(b, &v); err != nil {
+		return err
+	}
+	*n = Notification(v.plain)
+	if n.Title == "" && !v.Says.IsZero() {
+		n.Title = v.Says.String()
+	}
+	if n.Body == "" && !v.BodySays.IsZero() {
+		n.Body = v.BodySays.String()
+		if r := []rune(n.Body); len(r) > 240 {
+			n.Body = string(r[:240]) + "…"
+		}
+	}
+	return nil
+}
+
 func (n Notification) Waiting() bool { return n.Acknowledge && n.AcknowledgedAt == nil }
 
 func (n Notification) Readable() Notification {
@@ -74,6 +98,22 @@ type ListedNotification struct {
 	Icon    string `json:"icon" jsonschema:"enum=gear,enum=clock,enum=bolt" desc:"Icon is the icon it's shown with: a clock or a bolt for the section of\nwhat it's about, or of what asked for it in its run, or a gear (the\napp's own)."`
 	Waiting bool   `json:"waiting" desc:"Waiting is true while it waits for me to acknowledge it."`
 	Remote  string `json:"remote,omitempty" desc:"Remote is the remote that made it (\"\": this core's own)."`
+}
+
+func (l *ListedNotification) UnmarshalJSON(b []byte) error {
+	if err := l.Notification.UnmarshalJSON(b); err != nil {
+		return err
+	}
+	var listed struct {
+		Icon    string `json:"icon"`
+		Waiting bool   `json:"waiting"`
+		Remote  string `json:"remote"`
+	}
+	if err := json.Unmarshal(b, &listed); err != nil {
+		return err
+	}
+	l.Icon, l.Waiting, l.Remote = listed.Icon, listed.Waiting, listed.Remote
+	return nil
 }
 
 type Filter struct {

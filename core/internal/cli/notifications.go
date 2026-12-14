@@ -2,7 +2,6 @@ package cli
 
 import (
 	"cmp"
-	"encoding/json"
 	"errors"
 	"fmt"
 	"maps"
@@ -30,6 +29,7 @@ func newNotificationsCmd() *cobra.Command {
 func newNotificationsListCmd() *cobra.Command {
 	var filter notifications.Filter
 	var limit int
+	var before string
 	var scope listScope
 	cmd := &cobra.Command{
 		Use:   "list",
@@ -55,6 +55,9 @@ func newNotificationsListCmd() *cobra.Command {
 			list, err := a.ListNotifications(scope.sources(a), filter, limit)
 			if err != nil {
 				return err
+			}
+			if before != "" {
+				list = list[:0]
 			}
 			for i := range list {
 				views.Listed(&list[i])
@@ -85,6 +88,7 @@ func newNotificationsListCmd() *cobra.Command {
 	cmd.Flags().BoolVar(&filter.Acknowledged, "acknowledged", false, "only those I've acknowledged")
 	cmd.Flags().StringVar(&filter.Source, "source", "", "only those of a source: system (the app's own) or run (what an "+edge.Noun+" asked for)")
 	cmd.Flags().IntVar(&limit, "limit", 0, "at most this many, the first in the order listed (0: all)")
+	cmd.Flags().StringVar(&before, "before", "", "lists nothing: kept for clients from before every notification came through serve's stream (until serve's protocol 5)")
 	scope.flags(cmd)
 	jsonFlag(cmd.Flags(), []notifications.ListedNotification{})
 	return served(cmd, false)
@@ -118,6 +122,11 @@ func newNotificationsOpenCmd() *cobra.Command {
 			out, err := remoteOr(cmd, a, args, func() (engine.ClickOutput, error) { return a.Click(args[0], time.Now()) })
 			if err != nil {
 				return err
+			}
+			if r, id := remote.Split(args[0]); r != "" && out.Acknowledged {
+				if err := a.AcknowledgedOn(r, []string{id}, time.Now()); err != nil {
+					return err
+				}
 			}
 			views.Aim(&out.Target)
 			text := strings.TrimSpace(out.Action + " " + cmp.Or(out.Run, out.Hook, out.Stream, out.URL))
@@ -226,11 +235,7 @@ func acknowledgeOn(cmd *cobra.Command, a *engine.App, r string, ids []string) ([
 		if why := res.Err(); why != nil {
 			return done, failedOn(r, ids[i:i+1], why)
 		}
-		var theirs AckOutput
-		if err := json.Unmarshal(res.Output, &theirs); err != nil {
-			return done, fmt.Errorf("%s: %w", r, err)
-		}
-		if err := a.AcknowledgeRemote(r, theirs.Acknowledged); err != nil {
+		if err := a.AcknowledgedOn(r, ids[i:i+1], time.Now()); err != nil {
 			return done, err
 		}
 		var out AckOutput

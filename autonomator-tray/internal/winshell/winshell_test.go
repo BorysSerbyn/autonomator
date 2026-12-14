@@ -42,6 +42,9 @@ func TestToastXML(t *testing.T) {
 	if urgent := (Toast{Title: "Hi", Urgent: true}).XML("pa", 1); !strings.Contains(urgent, `scenario="urgent"`) {
 		t.Errorf("an urgent toast isn't: %s", urgent)
 	}
+	if waits := (Toast{Title: "Hi", Urgent: true, Persistent: true, Actions: []string{"default", "Open", "ack", "Acknowledge"}}).XML("pa", 1); !strings.Contains(waits, `scenario="reminder"`) {
+		t.Errorf("an urgent one that waits doesn't stay: %s", waits)
+	}
 }
 
 func TestToastContentIsntScript(t *testing.T) {

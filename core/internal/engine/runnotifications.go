@@ -59,11 +59,7 @@ func (a *App) Click(id string, now time.Time) (ClickOutput, error) {
 	} else {
 		n, err = notifications.Get(a.Layout.Notifications(), id)
 	}
-	out := ClickOutput{Notification: n.ID, Target: n.Target, Acknowledged: acked}
-	if out.Action == "" {
-		out.Action = "show-app"
-	}
-	return out, err
+	return ClickOutput{Notification: n.ID, Target: n.Readable().Target, Acknowledged: acked}, err
 }
 
 func syncWaiting(files Layout, now time.Time) error {

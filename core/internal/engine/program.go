@@ -96,6 +96,7 @@ func (p *program) run(ctx context.Context, a *App, rc runContext) (*RunResult, e
 	if rc.dryRun && p.p.Writes {
 		args = append(append([]string{}, args...), programs.DryRunFlag)
 	}
+	vars[programs.ConfigEnv] = a.Layout.Config()
 	inv := programs.Invocation{
 		Executable: p.p.Executable, Args: args, Dir: rc.cfg.WorkFolder,
 		Env: programs.Environment(home, vars), Log: rc.log, Inherit: rc.inherit, StopGrace: p.p.StopGrace,

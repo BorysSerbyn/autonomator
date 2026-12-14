@@ -13,7 +13,7 @@ import (
 
 const Protocol = 4
 
-const Revision = 1
+const Revision = 2
 
 const (
 	MaxMessage = 64 << 20
@@ -33,6 +33,7 @@ type Hello struct {
 	Protocol       int       `json:"protocol"`
 	Revision       int       `json:"revision,omitempty" desc:"Revision is what the server adds within its protocol (absent: 0); a\nclient never refuses one."`
 	ReadOnly       bool      `json:"readOnly"`
+	ReadOnlyKey    bool      `json:"readOnlyKey,omitempty" desc:"ReadOnlyKey is true when the key the session came in with is forced to\nserve --read-only: whatever a session asks for, nothing on this core may\nbe acted on with it (revision 2; before it, ReadOnly said both)."`
 	StartedAt      time.Time `json:"startedAt"`
 	SchedulerAlive bool      `json:"schedulerAlive"`
 }

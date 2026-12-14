@@ -122,6 +122,22 @@ func TestServe(t *testing.T) {
 	if res := ro.ask(t, "notifications ack", map[string]any{"id": []string{"x"}}); res.ExitCode == 0 || !strings.Contains(res.Error, "doesn't run") {
 		t.Errorf("read-only acknowledged: %+v", res)
 	}
+	if ro.hello.ReadOnlyKey {
+		t.Errorf("a key that isn't forced is read-only: %+v", ro.hello)
+	}
+	asked := func(command string) func(*exec.Cmd) {
+		return func(c *exec.Cmd) { c.Env = append(c.Env, "SSH_ORIGINAL_COMMAND="+command) }
+	}
+	following := startServe(t, cfg, false, asked("autono serve --read-only"))
+	if h := following.hello; !h.ReadOnly || h.ReadOnlyKey {
+		t.Errorf("following through a key that may act: %+v", h)
+	}
+	if res := following.ask(t, "automations pause", map[string]any{"automation": "standup"}); res.ExitCode == 0 {
+		t.Errorf("a session asked read-only paused: %+v", res)
+	}
+	if h := startServe(t, cfg, true, asked("autono serve")).hello; !h.ReadOnly || !h.ReadOnlyKey {
+		t.Errorf("a key forced read-only: %+v", h)
+	}
 }
 
 func TestClientOverServe(t *testing.T) {

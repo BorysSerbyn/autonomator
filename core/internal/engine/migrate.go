@@ -49,6 +49,7 @@ var migrations = []migration{
 	unmetByName,
 	notificationTargets,
 	automationsFolder,
+	remoteStreamCopies,
 }
 
 func retired(*App, secrets.Store) error { return nil }

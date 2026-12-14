@@ -104,7 +104,7 @@ func useRemote(t *testing.T, there *App) *pipeRemote {
 	p := &pipeRemote{core: there.Layout, asked: map[string]int{},
 		rows: map[string]string{"automations list": `[{"name":"nightly"}]`, "streams list": `[]`}}
 	was := RemoteTransport
-	RemoteTransport = func(r config.RemoteCore) serve.Transport {
+	RemoteTransport = func(r config.RemoteCore, _ bool) serve.Transport {
 		if r.Destination != "me@homelab" {
 			return refused{}
 		}

@@ -10,6 +10,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"slices"
 	"strings"
 	"time"
 
@@ -40,14 +41,26 @@ func newServeCmd() *cobra.Command {
 				return err
 			}
 			ignoreBrokenPipes()
-			return serveSession(cmd.Context(), cmd.Root(), exe, cmd.InOrStdin(), cmd.OutOrStdout(), a.Layout, readOnly)
+			k := keyOf(readOnly, os.Getenv("SSH_ORIGINAL_COMMAND"))
+			return serveSession(cmd.Context(), cmd.Root(), exe, cmd.InOrStdin(), cmd.OutOrStdout(), a.Layout, k)
 		}),
 	}
 	cmd.Flags().BoolVar(&readOnly, "read-only", false, "run only status and the list and show commands")
 	return notATool(lasting(cmd), "another core's session, over SSH")
 }
 
-func serveSession(ctx context.Context, root *cobra.Command, exe string, in io.Reader, out io.Writer, l engine.Layout, readOnly bool) error {
+type sessionKey struct{ readOnly, keyReadOnly bool }
+
+func keyOf(readOnly bool, asked string) sessionKey {
+	forced := asked != ""
+	return sessionKey{
+		readOnly:    readOnly || forced && slices.Contains(strings.Fields(asked), "--read-only"),
+		keyReadOnly: forced && readOnly,
+	}
+}
+
+func serveSession(ctx context.Context, root *cobra.Command, exe string, in io.Reader, out io.Writer, l engine.Layout, k sessionKey) error {
+	readOnly := k.readOnly
 	commands := servedKeys(root, readOnly)
 	tools, err := serveTools(root, commands)
 	if err != nil {
@@ -60,7 +73,7 @@ func serveSession(ctx context.Context, root *cobra.Command, exe string, in io.Re
 		}
 	}
 	srv := remote.Server{
-		Executable: invokedAs(os.Args[0], exe), OS: servedOS(), In: in, Out: out, RunStatus: l.RunStatus(), Notifications: l.Notifications(), ReadOnly: readOnly,
+		Executable: invokedAs(os.Args[0], exe), OS: servedOS(), In: in, Out: out, RunStatus: l.RunStatus(), Notifications: l.Notifications(), ReadOnly: readOnly, ReadOnlyKey: k.keyReadOnly,
 		Commands: commands, FileCommands: files,
 		Poll: time.Second, Ping: 15 * time.Second, Worded: views.Status,
 		Run: func(ctx context.Context, command string, args map[string]any, extra []string) (remote.Ran, error) {

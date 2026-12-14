@@ -151,6 +151,7 @@ type Client[S, N any] struct {
 	err     error
 	once    sync.Once
 	window  *window
+	held    []Message[S, N]
 }
 
 func Dial[S, N any](ctx context.Context, t Transport, accept func(Hello) error) (*Client[S, N], error) {
@@ -181,7 +182,7 @@ func Dial[S, N any](ctx context.Context, t Transport, accept func(Hello) error) 
 		}
 		return nil, fmt.Errorf("%w: %w", ErrUnreachable, err)
 	}
-	c.Hello = printableHello(*hello.Hello)
+	c.Hello = adapted(printableHello(*hello.Hello))
 	var refused error
 	if accept != nil {
 		refused = accept(c.Hello)
@@ -195,7 +196,7 @@ func Dial[S, N any](ctx context.Context, t Transport, accept func(Hello) error) 
 		return nil, refused
 	}
 	if c.Hello.Revision == 0 {
-		c.window = &window{ask: make(chan struct{}, 1), sent: map[string]json.RawMessage{}}
+		c.window = &window{ask: make(chan struct{}, 1), failing: true, sent: map[string]json.RawMessage{}}
 		c.window.want()
 		go c.followWindow()
 	}
@@ -213,7 +214,7 @@ func (c *Client[S, N]) read() {
 		}
 		if m.Type != "response" || m.Response == nil {
 			if c.window == nil || !c.window.heard(m.Type == "notification" && m.Notification == nil) {
-				c.enqueue(m)
+				c.enqueueOrHold(m)
 			}
 			continue
 		}
@@ -235,12 +236,14 @@ func (c *Client[S, N]) read() {
 	c.signal()
 }
 
-func (c *Client[S, N]) enqueue(ms ...Message[S, N]) {
-	if len(ms) == 0 {
+func (c *Client[S, N]) enqueueOrHold(m Message[S, N]) {
+	c.mu.Lock()
+	if c.window != nil && !c.window.isFetched() {
+		c.held = append(c.held, m)
+		c.mu.Unlock()
 		return
 	}
-	c.mu.Lock()
-	c.queue = append(c.queue, ms...)
+	c.queue = append(c.queue, m)
 	c.mu.Unlock()
 	c.signal()
 }

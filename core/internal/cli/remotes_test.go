@@ -33,7 +33,7 @@ func serveForeignHello() {
 func useTransport(t *testing.T, env []string, args ...string) {
 	t.Helper()
 	exe := ok(os.Executable())(t)
-	swap(t, &engine.RemoteTransport, func(config.RemoteCore) serve.Transport {
+	swap(t, &engine.RemoteTransport, func(config.RemoteCore, bool) serve.Transport {
 		return serve.Command{Path: exe, Args: args, Env: env}
 	})
 }

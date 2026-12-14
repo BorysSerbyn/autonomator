@@ -50,6 +50,15 @@ func (o *oldServe) set(window ...note) {
 	o.mu.Unlock()
 }
 
+func fetched(t *testing.T, o *oldServe) {
+	t.Helper()
+	select {
+	case <-o.fetched:
+	case <-time.After(5 * time.Second):
+		t.Fatal("no window fetched")
+	}
+}
+
 func next(t *testing.T, c *Client[status, note]) message {
 	t.Helper()
 	select {
@@ -68,20 +77,20 @@ func TestAnOldServesNotificationsComeAsTheNewOnes(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	<-o.fetched
+	fetched(t, o)
 	_ = o.conn.Send(message{Type: "ping"})
+	fetched(t, o)
+	for _, id := range []string{"a", "b"} {
+		if m := next(t, c); m.Type != "notification" || !m.Replayed || m.Notification == nil || m.Notification.ID != id {
+			t.Fatalf("replayed %s, before what came while it was fetched: %+v", id, m)
+		}
+	}
 	if m := next(t, c); m.Type != "ping" {
 		t.Fatalf("%+v", m)
 	}
-	<-o.fetched
-	for _, id := range []string{"a", "b"} {
-		if m := next(t, c); m.Type != "notification" || !m.Replayed || m.Notification == nil || m.Notification.ID != id {
-			t.Fatalf("replayed %s: %+v", id, m)
-		}
-	}
 	o.set(note{ID: "a", Title: "standup failed"}, note{ID: "b", Title: "Ana asked (acknowledged)"}, note{ID: "c", Title: "PR reviewed"})
 	_ = o.conn.Send(message{Type: "notification"})
-	<-o.fetched
+	fetched(t, o)
 	for _, want := range []note{{ID: "b", Title: "Ana asked (acknowledged)"}, {ID: "c", Title: "PR reviewed"}} {
 		if m := next(t, c); m.Type != "notification" || m.Replayed || *m.Notification != want {
 			t.Fatalf("live %s: %+v", want.ID, m)

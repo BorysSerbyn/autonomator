@@ -18,19 +18,18 @@ import (
 	"github.com/BorysSerbyn/autonomator/core/internal/streams"
 )
 
-func TestEventsPrintWhatComesAsAStreamsEvents(t *testing.T) {
-	a := enginetest.Fixture(t, nil, nil)
-	before := addNotification(t, a, notifications.Notification{Source: notifications.SourceSystem, Title: "before"}, time.Now())
-	cmd := exec.Command(ok(os.Executable())(t), "--config", a.Layout.Config(), "events")
-	cmd.Env = append(os.Environ(), cliEnv+"=1", streams.CursorEnv+"=")
+func startEvents(t *testing.T, cfg, cursor string) (next func() (*occurrence.Observed, *string), stop func()) {
+	t.Helper()
+	cmd := exec.Command(ok(os.Executable())(t), "--config", cfg, "events")
+	cmd.Env = append(os.Environ(), cliEnv+"=1", streams.CursorEnv+"="+cursor)
 	stdout := ok(cmd.StdoutPipe())(t)
 	must(t, cmd.Start())
-	t.Cleanup(func() {
+	stop = func() {
 		_ = cmd.Process.Signal(syscall.SIGTERM)
 		if err := cmd.Wait(); err != nil {
 			t.Errorf("events didn't end cleanly: %v", err)
 		}
-	})
+	}
 	lines := make(chan []byte)
 	go func() {
 		in := bufio.NewScanner(stdout)
@@ -39,37 +38,66 @@ func TestEventsPrintWhatComesAsAStreamsEvents(t *testing.T) {
 		}
 		close(lines)
 	}()
-	next := func() []byte {
+	next = func() (*occurrence.Observed, *string) {
 		t.Helper()
 		select {
 		case l, open := <-lines:
 			if !open {
 				t.Fatal("events ended")
 			}
-			return l
+			ev, cursor, err := streams.ParseLine(l, time.Now())
+			if err != nil {
+				t.Fatalf("%s: %v", l, err)
+			}
+			return ev, cursor
 		case <-time.After(10 * time.Second):
 			t.Fatal("nothing printed")
 		}
-		return nil
+		return nil, nil
 	}
-	if _, cursor, err := streams.ParseLine(next(), time.Now()); err != nil || cursor == nil {
-		t.Fatalf("no cursor first: %v", err)
+	return next, stop
+}
+
+func TestEventsPrintWhatComesAsAStreamsEvents(t *testing.T) {
+	a := enginetest.Fixture(t, nil, nil)
+	cfg := a.Layout.Config()
+	before := addNotification(t, a, notifications.Notification{Source: notifications.SourceSystem, Title: "before"}, time.Now().Add(-time.Minute))
+	next, stop := startEvents(t, cfg, "")
+	if _, cursor := next(); cursor == nil {
+		t.Fatal("no cursor first")
 	}
 	after := addNotification(t, a, notifications.Notification{Source: notifications.SourceRun, Title: "after"}, time.Now())
 	must(t, runstatus.SetSetup(a.Layout.RunStatus(), []string{"Sign in to Slack"}, time.Now()))
 	got := map[string]occurrence.Observed{}
-	for len(got) < 2 {
-		ev, _, err := streams.ParseLine(next(), time.Now())
-		if err != nil || ev == nil {
-			t.Fatalf("not an event: %v", err)
+	var cursor string
+	for len(got) < 2 || cursor == "" {
+		ev, c := next()
+		if c != nil {
+			cursor = *c
+			continue
 		}
 		got[ev.Type] = *ev
 	}
+	stop()
 	if n := got["notification"]; n.ID != after || n.ID == before || n.Data["title"] != "after" {
 		t.Fatalf("%+v", n)
 	}
 	if s := got["status"]; s.Data["health"] != string(runstatus.HealthError) || len(s.Data["reasons"].([]any)) == 0 {
 		b, _ := json.Marshal(s)
 		t.Fatalf("%s", b)
+	}
+
+	next, stop = startEvents(t, cfg, cursor)
+	defer stop()
+	later := addNotification(t, a, notifications.Notification{Source: notifications.SourceSystem, Title: "later"}, time.Now())
+	for {
+		ev, _ := next()
+		if ev == nil {
+			continue
+		}
+		if ev.ID != later {
+			t.Fatalf("restarted, it printed %+v again (or a health it already had)", ev)
+		}
+		break
 	}
 }

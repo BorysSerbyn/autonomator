@@ -118,7 +118,7 @@ func (k *remoteKeeper) start(ctx context.Context, name string, cfg config.Remote
 	k.mu.Lock()
 	k.kept[name] = r
 	k.mu.Unlock()
-	link := remote.NewLink(RemoteTransport(cfg), otherApps,
+	link := remote.NewLink(RemoteTransport(cfg, true), otherApps,
 		func(s remote.LinkState) { k.linked(r, s) },
 		func(m remote.Message) { k.heard(r, m) })
 	var wg sync.WaitGroup
@@ -172,10 +172,8 @@ func (k *remoteKeeper) keep(r *keptRemote, n notifications.Notification, replaye
 	}
 	path := k.layout.RemoteNotifications(r.name)
 	changed, err := notifications.Upsert(path, n, notificationKeep(k.layout), now)
-	if err != nil || !changed {
-		if err != nil {
-			logf("remote %s: notifications: %v", r.name, err)
-		}
+	if err != nil {
+		logf("remote %s: notifications: %v", r.name, err)
 		return
 	}
 	f, err := notifications.Load(path)
@@ -183,9 +181,16 @@ func (k *remoteKeeper) keep(r *keptRemote, n notifications.Notification, replaye
 		logf("remote %s: notifications: %v", r.name, err)
 		return
 	}
+	count, waiting := len(f.Notifications), len(f.Waiting())
+	k.mu.Lock()
+	same := !changed && r.cache.Notifications == count && r.cache.NotificationsWaiting == waiting
+	k.mu.Unlock()
+	if same {
+		return
+	}
 	k.update(r, func(c *RemoteCache) {
 		c.NotificationsRevision++
-		c.Notifications, c.NotificationsWaiting = len(f.Notifications), len(f.Waiting())
+		c.Notifications, c.NotificationsWaiting = count, waiting
 	})
 }
 

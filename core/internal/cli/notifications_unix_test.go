@@ -52,6 +52,9 @@ func TestRemoteNotifications(t *testing.T) {
 	if theirs, _ := notifications.Load(there.Layout.Notifications()); len(theirs.Waiting()) != 0 {
 		t.Fatalf("not acknowledged on the remote: %+v", theirs.Waiting())
 	}
+	if got := ids("--waiting"); got != q("gone") {
+		t.Fatalf("opened there, still waiting here: %s", got)
+	}
 	waits := addNotification(t, here, notifications.Notification{Source: notifications.SourceRun, Title: "waits", Body: "here", Acknowledge: true}, now)
 	if out, err := cli(t, cfg, "notifications", "ack", waits, q("nope")); err == nil || !strings.Contains(out, "Acknowledged 1: waits") || !strings.Contains(out, q("nope")) {
 		t.Fatalf("a part failing hid what was acknowledged: %v %s", err, out)

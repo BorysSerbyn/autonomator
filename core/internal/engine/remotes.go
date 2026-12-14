@@ -21,8 +21,8 @@ import (
 	"github.com/BorysSerbyn/autonomator/core/serve"
 )
 
-var RemoteTransport = func(r config.RemoteCore) serve.Transport {
-	return serve.SSH("ssh", r.Destination, r.Command, false)
+var RemoteTransport = func(r config.RemoteCore, readOnly bool) serve.Transport {
+	return serve.SSH("ssh", r.Destination, r.Command, readOnly)
 }
 
 const OtherAppsSetting = "remotes.other-apps"
@@ -76,7 +76,7 @@ func (a *App) RemoteCache(name string) RemoteCache {
 	return c
 }
 
-func (c RemoteCache) ReadOnly() bool { return c.Hello != nil && c.Hello.ReadOnly }
+func (c RemoteCache) ReadOnly() bool { return c.Hello != nil && c.Hello.ReadOnlyKey }
 
 func (a *App) RemoteCaches(list string) []RemoteCache {
 	out := []RemoteCache{}
@@ -100,7 +100,7 @@ func (a *App) OnRemote(ctx context.Context, name, command string, args map[strin
 	if !ok {
 		return serve.Response{}, fmt.Errorf("no remote %q", name)
 	}
-	res, err := remote.Once(ctx, RemoteTransport(r), a.remoteOtherApps(), command, args)
+	res, err := remote.Once(ctx, RemoteTransport(r, false), a.remoteOtherApps(), command, args)
 	if err != nil {
 		return res, fmt.Errorf("%s: %w", name, err)
 	}
@@ -112,7 +112,7 @@ func (a *App) OnRemoteEach(ctx context.Context, name, command string, args []map
 	if !ok {
 		return nil, fmt.Errorf("no remote %q", name)
 	}
-	res, err := remote.Each(ctx, RemoteTransport(r), a.remoteOtherApps(), command, args)
+	res, err := remote.Each(ctx, RemoteTransport(r, false), a.remoteOtherApps(), command, args)
 	if err != nil {
 		return res, fmt.Errorf("%s: %w", name, err)
 	}
@@ -183,7 +183,7 @@ func (a *App) CheckRemotes(ctx context.Context, name string) (RemotesCheck, erro
 
 func (a *App) checkRemote(ctx context.Context, name string, r config.RemoteCore) checkedRemote {
 	info := runstatus.Remote{Name: name, Destination: r.Destination, Command: r.Command, State: runstatus.RemoteConnected}
-	c, err := remote.Dial(ctx, RemoteTransport(r), a.remoteOtherApps())
+	c, err := remote.Dial(ctx, RemoteTransport(r, false), a.remoteOtherApps())
 	var incompatible *serve.IncompatibleError
 	switch {
 	case errors.As(err, &incompatible):
@@ -239,7 +239,7 @@ func (a *App) remoteFindings(ctx context.Context, remotes []runstatus.Remote) []
 
 func remoteDoctor(ctx context.Context, r runstatus.Remote, cfg config.RemoteCore, otherApps bool) []Finding {
 	var theirs DoctorFacts
-	res, err := remote.Once(ctx, RemoteTransport(cfg), otherApps, "doctor", nil)
+	res, err := remote.Once(ctx, RemoteTransport(cfg, false), otherApps, "doctor", nil)
 	if err != nil || json.Unmarshal(res.Output, &theirs) != nil {
 		theirs.Findings = nil
 		for _, why := range r.Reasons {
