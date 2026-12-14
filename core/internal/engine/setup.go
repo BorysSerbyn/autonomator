@@ -315,12 +315,14 @@ func (e ExternalApp) setupStep(a *App, users []DependentFacts) (SetupStepFacts, 
 	case failure != nil:
 		st.State = "closed"
 		st.does("open", "apps", name)
+	case v.RunningError != "":
+		st.State, st.Why = "broken", said.T(name+": "+v.RunningError)
 	case v.Running:
 		st.Done, st.State = true, "running"
 	case len(v.HeldBy) > 0:
 		st.Done, st.State, st.Why = true, "held", said.T(name+" held closed by "+strings.Join(v.HeldBy, ", "))
 	default:
-		st.State = "closed"
+		st.Done, st.State = true, "closed"
 		st.does("open", "apps", name)
 	}
 	if failure != nil {

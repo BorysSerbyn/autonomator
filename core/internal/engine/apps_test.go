@@ -113,6 +113,9 @@ func TestTheSchedulerKeepsAppsOpen(t *testing.T) {
 		t.Fatal(err)
 	}
 	step("closed", "open apps bridge-app")
+	if st := appStep(t, a); !st.Done {
+		t.Fatalf("a closed app holds up setup, though a run opens it: %+v", st)
+	}
 
 	set := func(key, value string) {
 		t.Helper()
@@ -310,6 +313,16 @@ func TestARunningScriptThatAnswersNeitherYesNorNoIsAnError(t *testing.T) {
 	d, _ := a.FindExternalApp("cal-app")
 	if v := (ExternalApp{d.Name}).View(a); v.Running || v.RunningError == "" {
 		t.Fatalf("reported as an answer: %+v", v)
+	}
+}
+
+func TestAnAppWhoseRunningScriptDoesntAnswerIsLeftInSetup(t *testing.T) {
+	bridge := pluginapi.Plugin{Name: "bridge", Dependencies: []pluginapi.Dependency{pluginapi.App("bridge-app")}, InProcess: &pluginapi.InProcess{Serve: serving("bridge")}}
+	a := permApp(t, "", bridge)
+	writePrompt(t, a, "standup", "autonomator.servers: [bridge]\n")
+	addApp(t, a, "bridge-app", "exit 3\n", "true\n", true)
+	if st := appStep(t, a); st == nil || st.Done || st.State != "broken" || !strings.Contains(st.Why.String(), "neither 0 (running) nor 1") {
+		t.Fatalf("an app no one can tell is running counted as ready: %+v", st)
 	}
 }
 

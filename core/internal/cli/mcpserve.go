@@ -40,7 +40,7 @@ func newMCPServeCmd() *cobra.Command {
 				return err
 			}
 			s := &autonomatorServer{
-				root: cmd.Root(), exe: exe, configPath: a.Layout.Config(),
+				root: cmd.Root(), exe: exe, binary: binaryOf(exe), configPath: a.Layout.Config(),
 				plugins: pluginsFrom(cmd.Context()), readOnly: readOnlyMode, base: cmd.Context(),
 			}
 			srv, err := s.build()
@@ -62,6 +62,7 @@ func newMCPServeCmd() *cobra.Command {
 type autonomatorServer struct {
 	root       *cobra.Command
 	exe        string
+	binary     os.FileInfo
 	env        []string
 	configPath string
 	plugins    []pluginapi.Plugin
@@ -200,6 +201,9 @@ func (s *autonomatorServer) build() (*sdk.Server, error) {
 		srv.AddTool(t.tool, func(ctx context.Context, req *sdk.CallToolRequest) (*sdk.CallToolResult, error) {
 			s.inflight.Add(1)
 			defer s.inflight.Done()
+			if s.replaced() && !s.continuesLogin(req) {
+				return toolText(product.Name+" was updated after this MCP server started, so its tools may no longer match: reconnect the server (/mcp in Claude Code) to use the new version.", true), nil
+			}
 			if s.base != nil {
 				var cancel context.CancelFunc
 				ctx, cancel = context.WithCancel(ctx)
@@ -282,6 +286,27 @@ func (s *autonomatorServer) run(ctx context.Context, req *sdk.CallToolRequest, t
 		res.Content = []sdk.Content{&sdk.TextContent{Text: "done"}}
 	}
 	return res
+}
+
+func binaryOf(exe string) os.FileInfo {
+	info, err := os.Stat(exe)
+	if err != nil {
+		return nil
+	}
+	return info
+}
+
+func (s *autonomatorServer) continuesLogin(req *sdk.CallToolRequest) bool {
+	state := req.Params.RequestState
+	return state != "" && s.logins.get(state) != nil
+}
+
+func (s *autonomatorServer) replaced() bool {
+	if s.binary == nil {
+		return false
+	}
+	now := binaryOf(s.exe)
+	return now == nil || !os.SameFile(s.binary, now) || !now.ModTime().Equal(s.binary.ModTime()) || now.Size() != s.binary.Size()
 }
 
 func toolText(text string, isError bool) *sdk.CallToolResult {

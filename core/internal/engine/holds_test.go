@@ -7,6 +7,7 @@ import (
 	"os"
 	"path/filepath"
 	"slices"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
@@ -80,7 +81,7 @@ func trustedProgram(t *testing.T, a *App, name, desc, body string) *Hook {
 func holder(t *testing.T, a *App, name string) (x *Hook, release func()) {
 	t.Helper()
 	gate := filepath.Join(t.TempDir(), "go")
-	x = trustedProgram(t, a, name, "holds: [photos]\n", "while [ ! -e '"+gate+"' ]; do sleep 0.01; done\n")
+	x = trustedProgram(t, a, name, "holds: [photos]\n", untilExists(gate))
 	return x, func() {
 		if err := os.WriteFile(gate, nil, 0o600); err != nil {
 			t.Fatal(err)
@@ -174,7 +175,7 @@ func TestAHoldWaitsForRunsThatNeedTheApp(t *testing.T) {
 	a := testApp(t)
 	p := photosApp(t, a)
 	gate := filepath.Join(t.TempDir(), "go")
-	viewer := trustedProgram(t, a, "viewer", "needs: [photos]\n", "while [ ! -e '"+gate+"' ]; do sleep 0.01; done\n")
+	viewer := trustedProgram(t, a, "viewer", "needs: [photos]\n", untilExists(gate))
 	backup, release := holder(t, a, "backup")
 	release()
 	needing := inBackground(a, viewer, false)
@@ -355,4 +356,8 @@ func TestAFailedReopenStaysAProblemUntilTheAppRuns(t *testing.T) {
 	if v := view(); starts(p.starts) != 3 || !v.Running || !v.ReopenFailed.IsZero() {
 		t.Fatalf("not reopened once it could be: %d starts, %+v", starts(p.starts), v)
 	}
+}
+
+func untilExists(gate string) string {
+	return "while [ ! -e '" + gate + "' ] && kill -0 " + strconv.Itoa(os.Getpid()) + " 2>/dev/null; do sleep 0.01; done\n"
 }

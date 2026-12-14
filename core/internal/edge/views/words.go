@@ -218,7 +218,7 @@ func setupProgress(step string, done, of int) string {
 	case engine.StepTurnOn:
 		return fmt.Sprintf("%d of %d on", done, of)
 	case engine.StepApp:
-		return fmt.Sprintf("%d of %d running", done, of)
+		return fmt.Sprintf("%d of %d ready", done, of)
 	case engine.StepPermission:
 		return fmt.Sprintf("%d of %d allowed", done, of)
 	}

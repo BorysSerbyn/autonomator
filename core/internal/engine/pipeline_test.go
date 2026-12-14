@@ -193,7 +193,7 @@ func TestPausingLeavesListenersBeingHeardIntact(t *testing.T) {
 
 	b := testApp(t)
 	addStream(t, b, "cal", "executable: ./watch\nmode: live\n", "true\n")
-	addOnEvents(t, b, "open-meet", "routine.yaml", recordingHook+"rate: 10\n", "cat >> got.jsonl\nwhile [ ! -e go ]; do sleep 0.01; done\n")
+	addOnEvents(t, b, "open-meet", "routine.yaml", recordingHook+"rate: 10\n", "cat >> got.jsonl\n"+untilExists("go"))
 	q := listen(t, b)
 	burst := make([]occurrence.Observed, 300)
 	for i := range burst {
@@ -463,7 +463,7 @@ func TestPausingOrStoppingDropsWaitingEvents(t *testing.T) {
 		t.Run(how, func(t *testing.T) {
 			a := testApp(t)
 			w := addStream(t, a, "cal", "executable: ./watch\nmode: live\n", "true\n")
-			addOnEvents(t, a, "open-meet", "routine.yaml", recordingHook, "cat >> got.jsonl\nwhile [ ! -e go ]; do sleep 0.01; done\n")
+			addOnEvents(t, a, "open-meet", "routine.yaml", recordingHook, "cat >> got.jsonl\n"+untilExists("go"))
 			ctx, stop := context.WithCancel(context.Background())
 			defer stop()
 			p := newPipeline(ctx, a, func() (*App, error) { return a, nil })
