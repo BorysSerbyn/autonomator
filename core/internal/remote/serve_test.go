@@ -216,7 +216,7 @@ func TestAReadOnlySessionShowsNoSecrets(t *testing.T) {
 	if !c.next(t, "hello").Hello.ReadOnly {
 		t.Fatal("not read-only")
 	}
-	for _, cmd := range []string{"run", "notifications list", WindowCommand} {
+	for _, cmd := range []string{"run", "notifications list"} {
 		if res := c.ask(t, cmd, nil); res.ExitCode == 0 || !strings.Contains(res.Error, "doesn't run") || ran != 0 {
 			t.Errorf("ran %q: %+v", cmd, res)
 		}
@@ -229,6 +229,25 @@ func TestAReadOnlySessionShowsNoSecrets(t *testing.T) {
 	}
 	if strings.Contains(run+status+string(failed.Output), "secret") {
 		t.Fatalf("a secret shown read-only:\n%s\n%s\n%s", run, status, failed.Output)
+	}
+}
+
+func TestAReadOnlySessionGetsOnlySystemNotifications(t *testing.T) {
+	notes := filepath.Join(t.TempDir(), "notifications.json")
+	c := serve(t, &Server{ReadOnly: true, Notifications: notes})
+	c.next(t, "hello")
+	if err := atomicfile.WriteJSON(notes, notifications.File{SchemaVersion: notifications.SchemaVersion, Notifications: []notifications.Notification{
+		{ID: "a", At: time.Now(), Source: notifications.SourceRun, Title: "secret message", Body: "secret body", Acknowledge: true},
+		{ID: "b", At: time.Now(), Source: notifications.SourceSystem, Title: "standup failed"},
+		{ID: "c", At: time.Now(), Source: notifications.SourceSystem, Title: "Sign in to Slack", Target: runstatus.Target{Action: "show-setup"}},
+	}}); err != nil {
+		t.Fatal(err)
+	}
+	c.next(t, "notification")
+	res := c.ask(t, WindowCommand, nil)
+	var w notifications.Window
+	if err := json.Unmarshal(res.Output, &w); err != nil || res.ExitCode != 0 || len(w.Notifications) != 1 || w.Notifications[0].ID != "b" || w.Count != 1 || w.Waiting != 0 {
+		t.Fatalf("window: %+v %v", res, err)
 	}
 }
 

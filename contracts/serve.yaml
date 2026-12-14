@@ -222,7 +222,7 @@ commands:
       type: object
     output: cli/notifications-open.schema.json
   - command: notifications window
-    readOnly: false
+    readOnly: true
     args:
       additionalProperties: false
       properties: {}

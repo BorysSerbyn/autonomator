@@ -119,7 +119,7 @@ func (s *Server) respond(res Response) error {
 
 func (s *Server) answer(ctx context.Context, req Request) Response {
 	res := Response{ID: req.ID, ExitCode: 1}
-	if req.Command == WindowCommand && !s.ReadOnly {
+	if req.Command == WindowCommand {
 		out, err := s.window()
 		if err != nil {
 			res.Error = err.Error()
@@ -228,9 +228,7 @@ func (s *Server) watch(ctx context.Context, w *watched) error {
 func (s *Server) start(now time.Time) *watched {
 	w := &watched{}
 	s.lookStatus(w, now)
-	if !s.ReadOnly {
-		w.window, _ = s.window()
-	}
+	w.window, _ = s.window()
 	return w
 }
 
@@ -243,9 +241,6 @@ func (s *Server) changes(w *watched, now time.Time) []Message {
 	}
 	if own != nil && !bytes.Equal(w.status, wasStatus) {
 		msgs = append(msgs, Message{Type: "status", Status: own})
-	}
-	if s.ReadOnly {
-		return msgs
 	}
 	if b, _ := s.window(); !bytes.Equal(b, w.window) {
 		w.window = b
@@ -272,6 +267,8 @@ func (s *Server) window() ([]byte, error) {
 	if err != nil {
 		return nil, err
 	}
-	f.Notifications = slices.DeleteFunc(f.Notifications, notifications.IsSetup)
+	f.Notifications = slices.DeleteFunc(f.Notifications, func(n notifications.Notification) bool {
+		return notifications.IsSetup(n) || s.ReadOnly && n.Source != notifications.SourceSystem
+	})
 	return json.Marshal(f.Window())
 }

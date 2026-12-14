@@ -18,6 +18,6 @@ func notificationKeep(files Layout) notifications.Keep {
 	}
 }
 
-func addNotification(files Layout, n notifications.Notification, now time.Time) (notifications.Notification, error) {
-	return notifications.Add(files.Notifications(), n, now, notificationKeep(files))
+func addNotification(files Layout, n notifications.Notification, clock func() time.Time) (notifications.Notification, error) {
+	return notifications.Add(files.Notifications(), n, clock, notificationKeep(files))
 }

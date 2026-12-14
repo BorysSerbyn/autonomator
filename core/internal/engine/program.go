@@ -153,7 +153,7 @@ func (p *program) notify(a *App, rc runContext, lines []string) (notified, probl
 			notified = append(notified, "would notify: "+n.Title)
 		default:
 			_, err := addRunNotification(a.Layout, rc.x.Name(), rc.x.Section(), rc.id,
-				pluginapi.Notice{Title: n.Title, Body: n.Body, URL: n.URL, Urgent: n.Urgent, Acknowledge: n.Acknowledge}, time.Now())
+				pluginapi.Notice{Title: n.Title, Body: n.Body, URL: n.URL, Urgent: n.Urgent, Acknowledge: n.Acknowledge}, time.Now)
 			if err != nil {
 				problems = append(problems, fmt.Sprintf("$%s line %d: %v", programs.NotifyEnv, i+1, err))
 				continue
