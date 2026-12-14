@@ -88,7 +88,7 @@ Open the relay's HTTPS address and sign in. To add it to the home screen:
 It opens on its own, without the browser's bars. A page updates by itself within seconds while it's open. You stay signed in for 30 days from your last visit, until you sign out or the password changes.
 
 ## Notifications
-The relay pushes what turns red on your cores (a run that failed or was missed, a stream failing, an update) to your phone, and says when it hasn't reached a core for 2 minutes, then when it's back. What a routine sends you in its run stays on your desktops. Nothing from before the relay first reached a core is sent. After the relay has been off a while, it sends what's still in a core's newest 50, and one "<N> more notifications" for the rest.
+The relay pushes what turns red on your cores (a run that failed or was missed, a stream failing, an update) to your phone, and says when it hasn't reached a core for 2 minutes, then when it's back. What a routine sends you in its run stays on your desktops. Nothing from before the relay first reached a core is sent. After the relay has been off a while, it sends the newest 10 it missed, and one "<N> more notifications" for the rest.
 
 On the cores page, open **Notifications**:
 - **Notify Me** subscribes this browser (Web Push). On an iPhone, add the relay to the home screen first and open it from there. It needs the relay over HTTPS

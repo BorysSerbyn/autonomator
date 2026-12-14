@@ -88,7 +88,7 @@ func (l *Link[S, N]) Run(ctx context.Context) {
 func failed[S, N any](err error) LinkState[S, N] {
 	var incompatible *IncompatibleError
 	if errors.As(err, &incompatible) {
-		return LinkState[S, N]{State: Incompatible, Problem: err.Error(), Hello: &incompatible.Theirs}
+		return LinkState[S, N]{State: Incompatible, Problem: err.Error(), Hello: incompatible.Theirs}
 	}
 	return LinkState[S, N]{State: Unreachable, Problem: err.Error()}
 }

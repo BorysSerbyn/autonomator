@@ -17,7 +17,7 @@ import (
 var ErrUnreachable = errors.New("can't be reached")
 
 type IncompatibleError struct {
-	Theirs Hello
+	Theirs *Hello
 	Reason string
 }
 
@@ -187,7 +187,7 @@ func Dial[S, N any](ctx context.Context, t Transport, accept func(Hello) error) 
 		refused = accept(c.Hello)
 	}
 	if c.Hello.Protocol != Protocol {
-		refused = &IncompatibleError{Theirs: c.Hello, Reason: fmt.Sprintf("it runs %s %s, on serve protocol %d; this speaks protocol %d",
+		refused = &IncompatibleError{Theirs: &c.Hello, Reason: fmt.Sprintf("it runs %s %s, on serve protocol %d; this speaks protocol %d",
 			c.Hello.App, c.Hello.Version, c.Hello.Protocol, Protocol)}
 	}
 	if refused != nil {

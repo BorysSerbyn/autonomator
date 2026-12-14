@@ -5,15 +5,14 @@ import (
 	"errors"
 	"fmt"
 	"slices"
-	"strings"
 	"testing"
 	"time"
 
+	"github.com/BorysSerbyn/autonomator/core/serve"
 	"github.com/BorysSerbyn/autonomator/relay/internal/config"
 	"github.com/BorysSerbyn/autonomator/relay/internal/fakeserve"
 	"github.com/BorysSerbyn/autonomator/relay/internal/keeper"
 	"github.com/BorysSerbyn/autonomator/relay/internal/push"
-	"github.com/BorysSerbyn/autonomator/relay/internal/session"
 	"github.com/BorysSerbyn/autonomator/relay/internal/wire"
 )
 
@@ -23,11 +22,11 @@ type listening struct {
 	stop   func()
 }
 
-func listen(t *testing.T, paths config.Paths, serve *fakeserve.Serve, change func(*keeper.Keeper)) *listening {
+func listen(t *testing.T, paths config.Paths, fake *fakeserve.Serve, change func(*keeper.Keeper)) *listening {
 	t.Helper()
 	remotes := map[string]config.Remote{"homelab": {Destination: "homelab", Command: "autono"}}
-	l := &listening{pushed: make(chan push.Message, 200)}
-	l.Keeper = keeper.New(paths, remotes, func(config.Remote) session.Transport { return serve }, nil)
+	l := &listening{pushed: make(chan push.Message, 300)}
+	l.Keeper = keeper.New(paths, remotes, func(config.Remote) serve.Transport { return fake }, nil)
 	l.FetchDelay, l.Backoff = time.Millisecond, time.Millisecond
 	l.Notify = func(_ context.Context, m push.Message) bool { l.pushed <- m; return true }
 	if change != nil {
@@ -38,6 +37,12 @@ func listen(t *testing.T, paths config.Paths, serve *fakeserve.Serve, change fun
 	go func() { l.Run(ctx); close(done) }()
 	l.stop = func() { cancel(); <-done }
 	t.Cleanup(l.stop)
+	return l
+}
+
+func (l *listening) connected(t *testing.T) *listening {
+	t.Helper()
+	eventually(t, "connected", func() bool { c, _ := l.Core("homelab"); return c.State == serve.Connected })
 	return l
 }
 
@@ -52,30 +57,21 @@ func (l *listening) next(t *testing.T) push.Message {
 	return push.Message{}
 }
 
-func windowsAsked(serve *fakeserve.Serve) int {
-	n := 0
-	for _, r := range serve.Asked() {
-		if r.Command == wire.WindowCommand {
-			n++
-		}
-	}
-	return n
-}
+var t0 = time.Date(2026, 12, 13, 7, 0, 0, 0, time.UTC)
 
 func system(id, title string) wire.Notification {
-	return wire.Notification{ID: id, Source: "system", Title: title, Action: "show-run"}
+	return wire.Notification{ID: id, At: t0, Source: "system", Title: title, RunStatusTarget: wire.RunStatusTarget{Action: "show-run"}}
 }
 
 func TestEachNewSystemNotificationIsPushedOnce(t *testing.T) {
 	paths := config.Paths{State: t.TempDir()}
-	serve := fakeserve.New()
-	serve.Window = wire.Window{Notifications: []wire.Notification{system("20261213T070000-aaaa", "Old news")}, Count: 1}
-	l := listen(t, paths, serve, nil)
-	eventually(t, "the first window", func() bool { return windowsAsked(serve) == 1 })
+	fake := fakeserve.New()
+	fake.Notes = []wire.Notification{system("20261213T070000-aaaa", "Old news")}
+	l := listen(t, paths, fake, nil).connected(t)
 
 	failed := system("20261213T080000-bbbb", "timesheet failed")
 	failed.Body, failed.Hook, failed.Run, failed.Urgent = "It exited 1", "timesheet", "timesheet/2026-12-13T080000", true
-	serve.Notify(failed, wire.Notification{ID: "20261213T080001-cccc", Source: "run", Title: "A routine's own", Action: "show-run"})
+	fake.Notify(failed, wire.Notification{ID: "20261213T080001-cccc", Source: "run", Title: "A routine's own", RunStatusTarget: wire.RunStatusTarget{Action: "show-run"}})
 	m := l.next(t)
 	want := push.Message{ID: failed.ID, Core: "homelab", Title: "homelab: timesheet failed", Body: "It exited 1",
 		Path: "/cores/homelab/runs/timesheet/2026-12-13T080000", Tags: []string{"homelab", "timesheet"}, Urgent: true}
@@ -83,28 +79,33 @@ func TestEachNewSystemNotificationIsPushedOnce(t *testing.T) {
 		t.Fatalf("%+v", m)
 	}
 
-	serve.Send(wire.Message{Type: "notification"})
-	serve.Notify(system("20261213T090000-dddd", "standup missed its run"))
+	changed := failed
+	changed.Title = "timesheet failed (seen)"
+	fake.Send(wire.Message{Type: "notification", Notification: &changed})
+	fake.Notify(system("20261213T090000-dddd", "standup missed its run"))
 	if m := l.next(t); m.ID != "20261213T090000-dddd" || m.Path != "/cores/homelab" {
-		t.Fatalf("pushed again, or not the new one: %+v", m)
+		t.Fatalf("a changed one pushed again, or a run's pushed: %+v", m)
 	}
 
-	serve.Notify(system("20261213T085900-eeee", "written late, stamped earlier"))
+	fake.Notify(system("20261213T085900-eeee", "written late, stamped earlier"))
 	if m := l.next(t); m.ID != "20261213T085900-eeee" {
 		t.Fatalf("an older-stamped one written later: %+v", m)
 	}
 
-	asked := windowsAsked(serve)
-	serve.Drop()
-	eventually(t, "a reconnection", func() bool { return serve.Dials() >= 2 && windowsAsked(serve) > asked })
-	serve.Notify(system("20261213T100000-ffff", "after the reconnection"))
+	dials := fake.Dials()
+	fake.Drop()
+	eventually(t, "a reconnection", func() bool {
+		c, _ := l.Core("homelab")
+		return fake.Dials() > dials && c.State == serve.Connected
+	})
+	fake.Notify(system("20261213T100000-ffff", "after the reconnection"))
 	if m := l.next(t); m.ID != "20261213T100000-ffff" {
 		t.Fatalf("pushed again after reconnecting: %+v", m)
 	}
 
 	l.stop()
-	l = listen(t, paths, serve, nil)
-	serve.Notify(system("20261213T100000-0000", "same second, another one"))
+	l = listen(t, paths, fake, nil).connected(t)
+	fake.Notify(system("20261213T100000-0000", "same second, another one"))
 	if m := l.next(t); m.ID != "20261213T100000-0000" {
 		t.Fatalf("after a restart: %+v", m)
 	}
@@ -112,11 +113,10 @@ func TestEachNewSystemNotificationIsPushedOnce(t *testing.T) {
 
 func TestNothingIsPushedOnTheFirstConnection(t *testing.T) {
 	paths := config.Paths{State: t.TempDir()}
-	serve := fakeserve.New()
-	serve.Window = wire.Window{Notifications: []wire.Notification{system("20261213T070000-aaaa", "Old"), system("20261213T070500-bbbb", "Older news")}, Count: 2}
-	l := listen(t, paths, serve, nil)
-	eventually(t, "the first window", func() bool { return windowsAsked(serve) == 1 })
-	serve.Notify(system("20261213T080000-cccc", "New"))
+	fake := fakeserve.New()
+	fake.Notes = []wire.Notification{system("20261213T070000-aaaa", "Old"), system("20261213T070500-bbbb", "Older news")}
+	l := listen(t, paths, fake, nil).connected(t)
+	fake.Notify(system("20261213T080000-cccc", "New"))
 	if m := l.next(t); m.ID != "20261213T080000-cccc" {
 		t.Fatalf("%+v", m)
 	}
@@ -124,20 +124,47 @@ func TestNothingIsPushedOnTheFirstConnection(t *testing.T) {
 	if err := keeper.Forget(paths, "homelab"); err != nil {
 		t.Fatal(err)
 	}
-	l = listen(t, paths, serve, nil)
-	eventually(t, "the window again", func() bool { return windowsAsked(serve) == 3 })
-	serve.Notify(system("20261213T090000-dddd", "Newer"))
+	l = listen(t, paths, fake, nil).connected(t)
+	fake.Notify(system("20261213T090000-dddd", "Newer"))
 	if m := l.next(t); m.ID != "20261213T090000-dddd" {
 		t.Fatalf("a forgotten core starts again from its newest: %+v", m)
 	}
 }
 
+func TestWhatWasMissedIsPushedNewestFirstThenCounted(t *testing.T) {
+	paths := config.Paths{State: t.TempDir()}
+	fake := fakeserve.New()
+	fake.Notes = []wire.Notification{system("20261213T070000-aaaa", "Old")}
+	l := listen(t, paths, fake, nil).connected(t)
+	fake.Notify(system("20261213T070100-bbbb", "Seen"))
+	l.next(t)
+	l.stop()
+	for i := range 213 {
+		n := system(fmt.Sprintf("20261213T080000-%04d", i), fmt.Sprint("missed ", i))
+		n.At = t0.Add(time.Duration(i) * time.Minute)
+		fake.Notes = append(fake.Notes, n, wire.Notification{ID: fmt.Sprintf("run-%04d", i), Source: "run", Title: "a routine's"})
+	}
+	l = listen(t, paths, fake, nil).connected(t)
+	fake.Send(wire.Message{Type: "ping"})
+	var titles []string
+	for range 11 {
+		titles = append(titles, l.next(t).Title)
+	}
+	if titles[0] != "homelab: missed 212" || titles[9] != "homelab: missed 203" || titles[10] != "203 more notifications from homelab" {
+		t.Fatalf("%q", titles)
+	}
+	fake.Notify(system("20261213T090000-zzzz", "live"))
+	if m := l.next(t); m.ID != "20261213T090000-zzzz" {
+		t.Fatalf("%+v", m)
+	}
+}
+
 func TestUnreachableAfterTheGraceThenReconnected(t *testing.T) {
 	paths := config.Paths{State: t.TempDir()}
-	serve := fakeserve.New()
+	fake := fakeserve.New()
 	timers := make(chan func(), 10)
 	var graces []time.Duration
-	l := listen(t, paths, serve, func(k *keeper.Keeper) {
+	l := listen(t, paths, fake, func(k *keeper.Keeper) {
 		k.Later = func(d time.Duration, f func()) func() bool {
 			graces = append(graces, d)
 			timers <- f
@@ -157,17 +184,17 @@ func TestUnreachableAfterTheGraceThenReconnected(t *testing.T) {
 	state := func(want string) func() bool {
 		return func() bool { c, _ := l.Core("homelab"); return c.State == want }
 	}
-	eventually(t, "connected", state(session.Connected))
+	eventually(t, "connected", state(serve.Connected))
 
-	serve.Set(func(s *fakeserve.Serve) { s.Unreachable = errors.New("connection refused") })
-	serve.Drop()
+	fake.Set(func(s *fakeserve.Serve) { s.Unreachable = errors.New("connection refused") })
+	fake.Drop()
 	brief := timer()
-	serve.Set(func(s *fakeserve.Serve) { s.Unreachable = nil })
-	eventually(t, "back within the grace", state(session.Connected))
+	fake.Set(func(s *fakeserve.Serve) { s.Unreachable = nil })
+	eventually(t, "back within the grace", state(serve.Connected))
 	brief()
 
-	serve.Set(func(s *fakeserve.Serve) { s.Unreachable = errors.New("connection refused") })
-	serve.Drop()
+	fake.Set(func(s *fakeserve.Serve) { s.Unreachable = errors.New("connection refused") })
+	fake.Drop()
 	timer()()
 	if m := l.next(t); m.Title != "homelab unreachable" || m.Path != "/cores/homelab" || m.Body != "The relay hasn't reached it for 2 minutes.\ncan't be reached: connection refused" {
 		t.Fatalf("%+v", m)
@@ -177,43 +204,22 @@ func TestUnreachableAfterTheGraceThenReconnected(t *testing.T) {
 	}
 
 	l.stop()
-	l = listen(t, paths, serve, nil)
-	serve.Set(func(s *fakeserve.Serve) { s.Unreachable = nil })
+	l = listen(t, paths, fake, nil)
+	fake.Set(func(s *fakeserve.Serve) { s.Unreachable = nil })
 	if m := l.next(t); m.Title != "homelab reconnected" {
 		t.Fatalf("%+v", m)
 	}
 }
 
-func TestNotificationsTheWindowMissedAreCounted(t *testing.T) {
-	paths := config.Paths{State: t.TempDir()}
-	serve := fakeserve.New()
-	serve.Window = wire.Window{Notifications: []wire.Notification{system("20261213T070000-aaaa", "Old")}, Count: 1}
-	l := listen(t, paths, serve, nil)
-	eventually(t, "the first window", func() bool { return windowsAsked(serve) == 1 })
-
-	serve.Set(func(s *fakeserve.Serve) {
-		s.Window = wire.Window{Notifications: []wire.Notification{system("20261213T080000-bbbb", "B"), system("20261213T080100-cccc", "C")}, Count: 6}
-	})
-	serve.Send(wire.Message{Type: "notification"})
-	var titles []string
-	for range 3 {
-		titles = append(titles, l.next(t).Title)
-	}
-	if strings.Join(titles, " | ") != "homelab: B | homelab: C | 3 more notifications from homelab" {
-		t.Fatalf("%q", titles)
-	}
-}
-
 func TestEveryNewNotificationIsPushedEvenInABurst(t *testing.T) {
 	paths := config.Paths{State: t.TempDir()}
-	serve := fakeserve.New()
-	l := listen(t, paths, serve, nil)
-	eventually(t, "the first window", func() bool { return windowsAsked(serve) == 1 })
+	fake := fakeserve.New()
+	l := listen(t, paths, fake, nil).connected(t)
 	var burst []wire.Notification
 	for i := range 70 {
 		burst = append(burst, system(fmt.Sprintf("20261213T080000-%04d", i), "burst"))
 	}
-	serve.Notify(burst...)
+	fake.Notify(burst...)
 	for i := range 70 {
 		if m := l.next(t); m.ID != burst[i].ID {
 			t.Fatalf("%d: %+v", i, m)
@@ -223,17 +229,16 @@ func TestEveryNewNotificationIsPushedEvenInABurst(t *testing.T) {
 
 func TestAPushCutShortIsSentAfterARestart(t *testing.T) {
 	paths := config.Paths{State: t.TempDir()}
-	serve := fakeserve.New()
+	fake := fakeserve.New()
 	sending := make(chan push.Message, 1)
-	l := listen(t, paths, serve, func(k *keeper.Keeper) {
+	l := listen(t, paths, fake, func(k *keeper.Keeper) {
 		k.Notify = func(ctx context.Context, m push.Message) bool {
 			sending <- m
 			<-ctx.Done()
 			return false
 		}
-	})
-	eventually(t, "the first window", func() bool { return windowsAsked(serve) == 1 })
-	serve.Notify(system("20261213T080000-bbbb", "timesheet failed"))
+	}).connected(t)
+	fake.Notify(system("20261213T080000-bbbb", "timesheet failed"))
 	select {
 	case <-sending:
 	case <-time.After(5 * time.Second):
@@ -241,11 +246,11 @@ func TestAPushCutShortIsSentAfterARestart(t *testing.T) {
 	}
 	l.stop()
 
-	l = listen(t, paths, serve, nil)
+	l = listen(t, paths, fake, nil).connected(t)
 	if m := l.next(t); m.ID != "20261213T080000-bbbb" {
 		t.Fatalf("%+v", m)
 	}
-	serve.Notify(system("20261213T090000-cccc", "next"))
+	fake.Notify(system("20261213T090000-cccc", "next"))
 	if m := l.next(t); m.ID != "20261213T090000-cccc" {
 		t.Fatalf("pushed twice: %+v", m)
 	}

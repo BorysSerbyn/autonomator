@@ -9,19 +9,20 @@ import (
 	"runtime"
 	"sync"
 
+	"github.com/BorysSerbyn/autonomator/core/serve"
 	"github.com/BorysSerbyn/autonomator/relay/internal/wire"
 )
 
 type Serve struct {
-	Hello       wire.Hello
+	Hello       serve.Hello
 	Answers     map[string]json.RawMessage
 	Failures    map[string]string
-	Window      wire.Window
+	Notes       []wire.Notification
 	Unreachable error
 	Plain       bool
 	mu          sync.Mutex
-	conns       map[*wire.Conn]io.Closer
-	asked       []wire.Request
+	conns       map[*serve.Conn]io.Closer
+	asked       []serve.Request
 	dials       int
 }
 
@@ -40,7 +41,6 @@ func New() *Serve {
 			"runs show":        Example("runs-show.json"),
 		},
 		Failures: map[string]string{},
-		Window:   wire.Window{Notifications: []wire.Notification{}},
 	}
 }
 
@@ -60,7 +60,7 @@ func Example(name string) json.RawMessage {
 func (s *Serve) Dial() (io.ReadWriteCloser, error) {
 	s.mu.Lock()
 	s.dials++
-	unreachable, hello, plain := s.Unreachable, s.Hello, s.Plain
+	unreachable, hello, plain, notes := s.Unreachable, s.Hello, s.Plain, s.Notes
 	s.mu.Unlock()
 	if unreachable != nil {
 		return nil, unreachable
@@ -72,13 +72,7 @@ func (s *Serve) Dial() (io.ReadWriteCloser, error) {
 	}
 	toServe, fromRelay := io.Pipe()
 	fromServe, toRelay := io.Pipe()
-	conn := wire.NewConn(toServe, toRelay)
-	s.mu.Lock()
-	if s.conns == nil {
-		s.conns = map[*wire.Conn]io.Closer{}
-	}
-	s.conns[conn] = toRelay
-	s.mu.Unlock()
+	conn := serve.NewConn(toServe, toRelay, serve.MaxRequest)
 	go func() {
 		defer func() {
 			_ = toRelay.Close()
@@ -86,22 +80,19 @@ func (s *Serve) Dial() (io.ReadWriteCloser, error) {
 			delete(s.conns, conn)
 			s.mu.Unlock()
 		}()
-		if conn.Send(wire.Message{Type: "hello", Hello: &hello}) != nil {
+		if !s.greet(conn, toRelay, hello, notes) {
 			return
 		}
 		for {
-			var req wire.Request
+			var req serve.Request
 			if conn.Receive(&req) != nil {
 				return
 			}
 			s.mu.Lock()
 			s.asked = append(s.asked, req)
-			res := wire.Response{ID: req.ID, Output: s.Answers[req.Command]}
-			if req.Command == wire.WindowCommand {
-				res.Output, _ = json.Marshal(s.Window)
-			}
+			res := serve.Response{ID: req.ID, Output: s.Answers[req.Command]}
 			if why, failed := s.Failures[req.Command]; failed {
-				res = wire.Response{ID: req.ID, ExitCode: 1, Error: "Error: " + why}
+				res = serve.Response{ID: req.ID, ExitCode: 1, Error: "Error: " + why}
 			}
 			s.mu.Unlock()
 			if conn.Send(wire.Message{Type: "response", Response: &res}) != nil {
@@ -110,6 +101,24 @@ func (s *Serve) Dial() (io.ReadWriteCloser, error) {
 		}
 	}()
 	return pipes{Reader: fromServe, WriteCloser: fromRelay, closers: []io.Closer{fromServe, toServe}}, nil
+}
+
+func (s *Serve) greet(conn *serve.Conn, toRelay io.Closer, hello serve.Hello, notes []wire.Notification) bool {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if s.conns == nil {
+		s.conns = map[*serve.Conn]io.Closer{}
+	}
+	s.conns[conn] = toRelay
+	if conn.Send(wire.Message{Type: "hello", Hello: &hello}) != nil {
+		return false
+	}
+	for _, n := range notes {
+		if conn.Send(wire.Message{Type: "notification", Notification: &n, Replayed: true}) != nil {
+			return false
+		}
+	}
+	return true
 }
 
 func (s *Serve) Send(m wire.Message) {
@@ -122,10 +131,11 @@ func (s *Serve) Send(m wire.Message) {
 
 func (s *Serve) Notify(list ...wire.Notification) {
 	s.mu.Lock()
-	s.Window.Notifications = append(s.Window.Notifications, list...)
-	s.Window.Count = len(s.Window.Notifications)
+	s.Notes = append(s.Notes, list...)
 	s.mu.Unlock()
-	s.Send(wire.Message{Type: "notification"})
+	for _, n := range list {
+		s.Send(wire.Message{Type: "notification", Notification: &n})
+	}
 }
 
 func (s *Serve) Drop() {
@@ -136,10 +146,10 @@ func (s *Serve) Drop() {
 	}
 }
 
-func (s *Serve) Asked() []wire.Request {
+func (s *Serve) Asked() []serve.Request {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	return append([]wire.Request(nil), s.asked...)
+	return append([]serve.Request(nil), s.asked...)
 }
 
 func (s *Serve) Dials() int {

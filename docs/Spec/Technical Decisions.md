@@ -76,10 +76,10 @@ The identity is said three times (the `App`, `install.sh` and the Makefile) beca
 - **Templates compiled into the binary**: `paths`, `uninstall` and frontends use the templates folder, and a shipped folder keeps templates readable and editable in a checkout
 
 ## Decision: serve's one client is a public package of the standard library only, `core/serve`
-The core's remotes and the relay both talk to `serve`, each with its own copy of the protocol: the messages, the line framing, dialing over `ssh`, the handshake, the session's reconnects, so every change to the protocol is two changes, in two modules. `core/serve` is the core's client, made public to be the only one: the messages, `Conn`, `Command` and `SSH`, `Dial`, `Client` and `Link`. It imports nothing but the standard library, so a module of its own such as the relay can take it without the engine's dependencies; what a message carries that the core defines (its status) is a type parameter the caller fills with its own type (the core with `runstatus.Status`). What a caller accepts of a `hello` (the core: its own app unless `remotes.other-apps`, never Windows) is an `Accept` it passes to `Dial`; the protocol version is checked in the package. The server stays the core's (`internal/remote`), as do the names of a remote's things (`Join`, `Split`). A process group for `ssh` is the package's own per-OS files (a group on Unix, one killed whole when it won't close; on Windows only the `ssh` process, which starts none of its own).
+The core's remotes and the relay both talk to `serve`, and each had its own copy of the protocol: the messages, the line framing, dialing over `ssh`, the handshake, the session's reconnects, so every change to the protocol was two changes, in two modules. `core/serve` is the one client: the messages, `Conn`, `Command` and `SSH`, `Dial`, `Client` and `Link`. It imports nothing but the standard library, so the relay, a module of its own, takes it without the engine's dependencies; what a message carries that the core defines (its status and notifications) are type parameters each caller fills with its own types (the core with `runstatus.Status` and `notifications.Notification`, the relay with its generated ones). What a caller accepts of a `hello` (the core: its own app unless `remotes.other-apps`, never Windows; the relay: a read-only session, never Windows) is an `Accept` it passes to `Dial`; the protocol version is checked in the package. The server stays the core's (`internal/remote`), as do the names of a remote's things (`Join`, `Split`). A process group for `ssh` is the package's own per-OS files (a group on Unix, one killed whole when it won't close; on Windows only the `ssh` process, which starts none of its own).
 
 ### Rejected
-- **A copy in each module**: the copies drift (the relay's handshake and the core's already say different things)
+- **A copy in each module** (what it was): the copies drifted (the relay's handshake and the core's said different things)
 - **The engine's packages in it** (`procgroup`, `product`, `runstatus`): another module would take the engine's whole dependency tree, and the core's types with it
 - **`any` for the status in a message**: each caller would decode it again
 
@@ -1556,8 +1556,8 @@ Windows' OpenSSH server runs a session's command through `cmd`, whose quoting is
 ### Rejected
 - **Quoting for `cmd` and PowerShell now**: a second command line to get right and test, for a platform still experimental
 
-## Decision: the relay is an app of its own, sharing nothing with a core but the wire
-The relay is the one part reachable from my phone, so it's the likeliest to be attacked, and a server may run it beside a core. Kept apart (its own binary, module and process, no core files, user or code), taken over it can reach a core only through what SSH and the core's forced command allow: `serve --read-only`. serve's protocol and its contracts are the whole interface, so the relay and the core change apart, tied only by the protocol number. A relay machine runs nothing that could run a model or a program.
+## Decision: the relay is an app of its own, sharing nothing with a core but the wire and its one client
+The relay is the one part reachable from my phone, so it's the likeliest to be attacked, and a server may run it beside a core. Kept apart (its own binary, module and process, no core files or user), taken over it can reach a core only through what SSH and the core's forced command allow: `serve --read-only`. serve's protocol and its contracts are the whole interface, so the relay and the core change apart, tied only by the protocol number. The one code it takes from the core is serve's client, `core/serve` (standard library only, nothing of the engine), so the protocol is written once; its message types are generated from the core's contracts. A relay machine runs nothing that could run a model or a program.
 
 ### Rejected
 - **The relay as a kind of core install** (`--relay`): the whole core on a machine that needs a web server, and the relay's process able to do what the core's code can
@@ -1651,15 +1651,17 @@ The pages are rendered on the relay, which can't know the browser's zone without
 - **Converting times in the browser**: a script on every page, for what `TZ` already says
 - **A time zone setting in `relay.yaml`**: a second way to say what `TZ` says
 
-## Decision: the relay forwards the cores' notifications, starting from its first connection
-Each core already decides what's worth telling me, so the relay applies no rules of its own: it pushes what a core's window holds that it hasn't seen. It goes by membership, not by order: a core can write a notification stamped earlier than one it already wrote (a clock step, a remote's notification), and that one must still go out. The window holds the newest 50, so keeping the last 200 IDs seen covers what can come back into it. On the very first connection to a core it takes what's there as seen and pushes nothing, so adding a core (or a relay's first start) doesn't flood my phone with its history. Run notifications stay on the core: the relay pushes only `system` ones, so it never sends my phone what a routine wrote.
+## Decision: the relay pushes system notifications, filtered in its own code, missed ones counted by IDs
+Every core streams all its notifications; what reaches my phone is the relay's choice, made in its own code: `system` ones only, so it never sends what a routine wrote, and later per subscriber if it needs to. It goes by membership, not by order: a core can write a notification stamped earlier than one it already wrote (a clock step, a remote's notification), and that one must still go out. What it has seen is the IDs the core replayed on the last connection plus each heard since, so the list stays the size of the core's own. On the very first connection to a core it takes what was replayed as seen and pushes nothing, so adding a core (or a relay's first start) doesn't flood my phone with its history. After an outage the replay holds everything the core kept, so what was missed is known exactly: the newest 10 are pushed, and one summary gives the exact count of the rest.
 
-What's to push goes into an outbox kept on disk with the seen IDs, and leaves it only once it was sent to every target, so a relay stopped mid-send sends it again rather than never: a repeat is better than a lost alert. A send a target refuses isn't retried: the core still shows it. After a long outage the window can't hold everything that came, and the core says only how many it has in all, so one summary says how many were missed instead of nothing.
+What's to push goes into an outbox kept on disk with the seen IDs, and leaves it only once it was sent to every target, so a relay stopped mid-send sends it again rather than never: a repeat is better than a lost alert. A send a target refuses isn't retried: the core still shows it.
 
 ### Rejected
-- **Pushing whatever is in the window on the first connection**: up to 50 old notifications at once
+- **The core filtering for the relay** (a read-only session with only `system` ones): a rule about one client inside every core, the same for every subscriber
+- **A window fetched on each signal, missed ones counted from its `count`**: a window holds 50, so an outage lost all but those, and the count was a difference of totals, not of what was missed
+- **Pushing everything missed**: a long outage would bury my phone; the newest few and a count say the same
+- **Pushing whatever was replayed on the first connection**: the core's whole history at once
 - **Pushing what's newer than the last ID pushed**: one stamped earlier but written later would never go out
-- **Remembering every ID pushed**: a list that only grows, for IDs that can't come back once they're out of the window
 - **Marking a notification pushed when it's queued**: a relay stopping before sending loses it; and a queue in memory that drops what doesn't fit loses a burst
 - **Retrying failed pushes**: a retry policy per target, for notifications the desktops show anyway
 

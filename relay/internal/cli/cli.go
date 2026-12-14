@@ -12,6 +12,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/BorysSerbyn/autonomator/core/serve"
 	"github.com/BorysSerbyn/autonomator/relay/internal/config"
 	"github.com/BorysSerbyn/autonomator/relay/internal/session"
 )
@@ -21,7 +22,7 @@ type App struct {
 	Stdout, Stderr io.Writer
 	Version        string
 	Paths          config.Paths
-	Transport      func(config.Paths, config.Remote) session.Transport
+	Transport      func(config.Paths, config.Remote) serve.Transport
 	Releases       string
 	Client         *http.Client
 	Platform       string
@@ -30,7 +31,7 @@ type App struct {
 	in             *bufio.Reader
 }
 
-func SSH(p config.Paths, r config.Remote) session.Transport {
+func SSH(p config.Paths, r config.Remote) serve.Transport {
 	return session.SSH{Key: p.Key(), KnownHosts: p.KnownHosts(), Destination: r.Destination}
 }
 

@@ -11,6 +11,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/BorysSerbyn/autonomator/core/serve"
 	"github.com/BorysSerbyn/autonomator/relay/internal/config"
 	"github.com/BorysSerbyn/autonomator/relay/internal/push"
 	"github.com/BorysSerbyn/autonomator/relay/internal/session"
@@ -20,24 +21,25 @@ import (
 type notified struct {
 	Started     bool           `json:"started"`
 	Seen        []string       `json:"seen,omitempty"`
-	Count       int            `json:"count"`
 	Outbox      []push.Message `json:"outbox,omitempty"`
 	Unreachable bool           `json:"unreachable,omitempty"`
 }
 
-const maxSeen = 200
+const missedPushed = 10
 
 type listener struct {
-	path     string
-	notified notified
-	window   chan struct{}
-	ready    chan struct{}
-	stop     func() bool
-	waiting  int
+	path      string
+	notified  notified
+	ready     chan struct{}
+	stop      func() bool
+	waiting   int
+	replaying bool
+	replayed  []string
+	missed    []wire.Notification
 }
 
 func newListener(paths config.Paths, name string) listener {
-	l := listener{path: paths.Notified(name), window: make(chan struct{}, 1), ready: make(chan struct{}, 1)}
+	l := listener{path: paths.Notified(name), ready: make(chan struct{}, 1)}
 	if b, err := os.ReadFile(l.path); err == nil {
 		_ = json.Unmarshal(b, &l.notified)
 	}
@@ -56,76 +58,46 @@ func words(d time.Duration) string {
 	return d.String()
 }
 
-func (k *Keeper) listen(ctx context.Context, kc *kept) {
-	for {
-		select {
-		case <-ctx.Done():
-			return
-		case <-kc.window:
-		}
-		k.mu.Lock()
-		c := kc.client
-		k.mu.Unlock()
-		if c == nil {
-			continue
-		}
-		var w wire.Window
-		if err := c.Do(ctx, wire.WindowCommand, nil, &w); err != nil {
-			if ctx.Err() == nil {
-				log.Printf("core %s: notifications: %v", kc.core.Name, err)
-			}
-			continue
-		}
-		k.heardWindow(kc, w)
-	}
-}
-
-func (k *Keeper) heardWindow(kc *kept, w wire.Window) {
+func (k *Keeper) heardNotification(kc *kept, n wire.Notification, replayed bool) {
 	k.mu.Lock()
 	defer k.mu.Unlock()
-	seen := map[string]bool{}
-	for _, id := range kc.notified.Seen {
-		seen[id] = true
-	}
-	var fresh []wire.Notification
-	for _, n := range w.Notifications {
-		if n.ID != "" && !seen[n.ID] {
-			seen[n.ID] = true
-			fresh = append(fresh, n)
+	seen := slices.Contains(kc.notified.Seen, n.ID)
+	if replayed {
+		kc.replayed = append(kc.replayed, n.ID)
+		if !seen && n.Source == "system" {
+			kc.missed = append(kc.missed, n)
 		}
+		return
 	}
-	if kc.notified.Started {
-		for _, n := range fresh {
-			if n.Source == "system" {
-				k.enqueue(kc, message(kc.core.Name, n))
-			}
-		}
-		if missed := w.Count - kc.notified.Count - len(fresh); missed > 0 {
-			k.enqueue(kc, more(kc.core.Name, missed))
-		}
-	} else {
-		log.Printf("core %s: notifications from now on (%d before ignored)", kc.core.Name, len(w.Notifications))
+	if seen || n.ID == "" {
+		return
 	}
-	was := kc.notified
-	kc.notified.Started, kc.notified.Count, kc.notified.Seen = true, w.Count, remember(w.Notifications, was.Seen)
-	if len(fresh) > 0 || !was.Started || was.Count != w.Count || !slices.Equal(was.Seen, kc.notified.Seen) {
-		k.saveNotified(kc)
+	kc.notified.Seen = append(kc.notified.Seen, n.ID)
+	if n.Source == "system" {
+		k.enqueue(kc, message(kc.core.Name, n))
 	}
+	k.saveNotified(kc)
 }
 
-func remember(window []wire.Notification, before []string) []string {
-	var ids []string
-	for _, n := range slices.Backward(window) {
-		if n.ID != "" && !slices.Contains(ids, n.ID) {
-			ids = append(ids, n.ID)
-		}
+func (k *Keeper) replayEnded(kc *kept) {
+	if !kc.replaying {
+		return
 	}
-	for _, id := range before {
-		if !slices.Contains(ids, id) {
-			ids = append(ids, id)
+	kc.replaying = false
+	if kc.notified.Started {
+		missed := slices.SortedFunc(slices.Values(kc.missed), func(a, b wire.Notification) int { return b.At.Compare(a.At) })
+		for _, n := range missed[:min(len(missed), missedPushed)] {
+			k.enqueue(kc, message(kc.core.Name, n))
 		}
+		if rest := len(missed) - missedPushed; rest > 0 {
+			k.enqueue(kc, more(kc.core.Name, rest))
+		}
+	} else {
+		log.Printf("core %s: notifications from now on (%d before ignored)", kc.core.Name, len(kc.replayed))
 	}
-	return ids[:min(len(ids), maxSeen)]
+	kc.notified.Started, kc.notified.Seen = true, kc.replayed
+	kc.replayed, kc.missed = nil, nil
+	k.saveNotified(kc)
 }
 
 func more(core string, missed int) push.Message {
@@ -134,7 +106,7 @@ func more(core string, missed int) push.Message {
 		title = "1 more notification from " + core
 	}
 	return push.Message{ID: push.NewID(time.Now()), Core: core, Title: title,
-		Body: "More came than the relay could see at once: the core lists them all.", Path: corePath(core), Tags: []string{core}}
+		Body: "More came while the relay couldn't see them: the core lists them all.", Path: corePath(core), Tags: []string{core}}
 }
 
 func message(core string, n wire.Notification) push.Message {
@@ -215,7 +187,7 @@ func (k *Keeper) stillDown(kc *kept, waiting int) {
 		return
 	}
 	kc.stop = nil
-	if kc.core.State != session.Unreachable {
+	if kc.core.State != serve.Unreachable {
 		return
 	}
 	kc.notified.Unreachable = true

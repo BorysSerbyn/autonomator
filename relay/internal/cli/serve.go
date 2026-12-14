@@ -14,11 +14,11 @@ import (
 	"sync"
 	"time"
 
+	"github.com/BorysSerbyn/autonomator/core/serve"
 	"github.com/BorysSerbyn/autonomator/relay/internal/auth"
 	"github.com/BorysSerbyn/autonomator/relay/internal/config"
 	"github.com/BorysSerbyn/autonomator/relay/internal/keeper"
 	"github.com/BorysSerbyn/autonomator/relay/internal/push"
-	"github.com/BorysSerbyn/autonomator/relay/internal/session"
 	"github.com/BorysSerbyn/autonomator/relay/internal/sshkey"
 	"github.com/BorysSerbyn/autonomator/relay/internal/update"
 	"github.com/BorysSerbyn/autonomator/relay/internal/web"
@@ -61,7 +61,7 @@ func (a *App) serve(ctx context.Context, p config.Paths, _ []string) error {
 	s := &web.Server{Proxies: proxies, Users: p.Users(), Sessions: auth.OpenSessions(p.Sessions(), p.Users()), Backoff: auth.NewBackoff()}
 	s.Updates = updates
 	s.Push = pusher
-	s.Cores = keeper.New(p, cfg.Remotes, func(r config.Remote) session.Transport { return a.Transport(p, r) }, s.Changed)
+	s.Cores = keeper.New(p, cfg.Remotes, func(r config.Remote) serve.Transport { return a.Transport(p, r) }, s.Changed)
 	var sending gate
 	s.Cores.Notify = func(ctx context.Context, m push.Message) bool {
 		return sending.do(ctx, func() {

@@ -13,6 +13,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/BorysSerbyn/autonomator/core/serve"
 	"github.com/BorysSerbyn/autonomator/relay/internal/keeper"
 	"github.com/BorysSerbyn/autonomator/relay/internal/session"
 	"github.com/BorysSerbyn/autonomator/relay/internal/wire"
@@ -32,7 +33,7 @@ type Core struct {
 	Running  bool
 }
 
-func (c Core) Away() bool { return c.State != session.Connected }
+func (c Core) Away() bool { return c.State != serve.Connected }
 
 type Reason struct {
 	Text, Health, Href string
@@ -127,9 +128,9 @@ func view(c keeper.Core) Core {
 	}
 	v.Summary = cmp.Or(v.Summary, healthWords[v.Health])
 	switch {
-	case c.State == session.Unreachable:
+	case c.State == serve.Unreachable:
 		v.Health, v.Summary = "offline", "Offline"
-	case c.State == session.Incompatible:
+	case c.State == serve.Incompatible:
 		v.Health, v.Summary = "incompatible", "Incompatible"
 	case !alive:
 		v.Health, v.Summary = "error", "Its scheduler isn't running"
@@ -168,7 +169,7 @@ func rows(c keeper.Core) []Row {
 		if !r.Enabled && r.Summary != "" {
 			row.When = oneLine(r.Summary)
 		}
-		if c.State != session.Connected {
+		if c.State != serve.Connected {
 			row.Health, row.Summary, row.NextRunAt, row.Running = "stale", "Last known", nil, false
 		}
 		list = append(list, row)
@@ -324,7 +325,7 @@ func (s *Server) ask(r *http.Request, command string, args map[string]any, out a
 		return http.StatusOK, nil
 	case errors.Is(err, keeper.ErrNoCore):
 		return http.StatusNotFound, errors.New("no such core")
-	case errors.Is(err, session.ErrUnreachable):
+	case errors.Is(err, serve.ErrUnreachable):
 		return http.StatusServiceUnavailable, errors.New("the core can't be reached")
 	case errors.Is(err, context.DeadlineExceeded):
 		return http.StatusServiceUnavailable, errors.New("the core didn't answer in time")

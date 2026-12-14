@@ -6,10 +6,10 @@ import (
 	"testing"
 	"time"
 
+	"github.com/BorysSerbyn/autonomator/core/serve"
 	"github.com/BorysSerbyn/autonomator/relay/internal/config"
 	"github.com/BorysSerbyn/autonomator/relay/internal/fakeserve"
 	"github.com/BorysSerbyn/autonomator/relay/internal/keeper"
-	"github.com/BorysSerbyn/autonomator/relay/internal/session"
 	"github.com/BorysSerbyn/autonomator/relay/internal/wire"
 )
 
@@ -26,23 +26,23 @@ func eventually(t *testing.T, what string, ok func() bool) {
 
 func TestCoresAreKept(t *testing.T) {
 	paths := config.Paths{State: t.TempDir()}
-	serve := fakeserve.New()
+	fake := fakeserve.New()
 	remotes := map[string]config.Remote{"homelab": {Destination: "homelab", Command: "autono"}}
 	changed := make(chan keeper.Core, 100)
-	k := keeper.New(paths, remotes, func(config.Remote) session.Transport { return serve }, func(c keeper.Core) { changed <- c })
+	k := keeper.New(paths, remotes, func(config.Remote) serve.Transport { return fake }, func(c keeper.Core) { changed <- c })
 	k.FetchDelay = time.Millisecond
 	ctx, cancel := context.WithCancel(context.Background())
 	done := make(chan struct{})
 	go func() { k.Run(ctx); close(done) }()
 	eventually(t, "rows fetched", func() bool {
 		c, _ := k.Core("homelab")
-		return c.State == session.Connected && len(c.Hooks) == 2 && c.Status != nil
+		return c.State == serve.Connected && len(c.Hooks) == 2 && c.Status != nil
 	})
 	c, _ := k.Core("homelab")
 	if c.Status.Health != "attention" || c.Status.Entries[0].Gaps != 1 || c.Hooks[1].Section != "hooks" || c.Hooks[1].On == nil || c.Hooks[1].On.Stream != "cal" || c.Hello.Version != "6.1.0" || c.LastSeen == nil {
 		t.Fatalf("%+v", c)
 	}
-	serve.Send(wire.Message{Type: "status", Status: &wire.RunStatus{Health: "ok", Entries: []wire.RunStatusEntry{{Name: "timesheet"}}}})
+	fake.Send(wire.Message{Type: "status", Status: &wire.RunStatus{Health: "ok", Entries: []wire.RunStatusEntry{{Name: "timesheet"}}}})
 	eventually(t, "the new status", func() bool { c, _ := k.Core("homelab"); return c.Status.Health == "ok" })
 	var runs wire.RunsPage
 	if err := k.Ask(ctx, "homelab", "runs", map[string]any{"routine": "timesheet"}, &runs); err != nil || runs.Runs[0].Outcome != "success" {
@@ -61,13 +61,13 @@ func TestCoresAreKept(t *testing.T) {
 	if kept.Status.Health != "ok" || len(kept.Hooks) != 2 {
 		t.Fatalf("kept %+v", kept)
 	}
-	serve.Set(func(s *fakeserve.Serve) { s.Unreachable = context.DeadlineExceeded })
-	k = keeper.New(paths, remotes, func(config.Remote) session.Transport { return serve }, nil)
+	fake.Set(func(s *fakeserve.Serve) { s.Unreachable = context.DeadlineExceeded })
+	k = keeper.New(paths, remotes, func(config.Remote) serve.Transport { return fake }, nil)
 	c, _ = k.Core("homelab")
-	if c.State != session.Unreachable || c.Status.Health != "ok" || c.LastSeen == nil {
+	if c.State != serve.Unreachable || c.Status.Health != "ok" || c.LastSeen == nil {
 		t.Fatalf("offline %+v", c)
 	}
-	if err := k.Ask(context.Background(), "homelab", "runs", nil, &runs); err != session.ErrUnreachable {
+	if err := k.Ask(context.Background(), "homelab", "runs", nil, &runs); err != serve.ErrUnreachable {
 		t.Fatalf("asked offline: %v", err)
 	}
 	if err := keeper.Forget(paths, "homelab"); err != nil || keeper.Load(paths, "homelab").Status != nil {
@@ -80,10 +80,10 @@ func TestWhatWasKeptOnAnotherProtocolIsDropped(t *testing.T) {
 		name     string
 		protocol int
 		kept     bool
-	}{{"this protocol", wire.Protocol, true}, {"an older one", 1, false}} {
+	}{{"this protocol", serve.Protocol, true}, {"an older one", 1, false}} {
 		t.Run(c.name, func(t *testing.T) {
 			paths := config.Paths{State: t.TempDir()}
-			core := keeper.Core{Name: "homelab", State: session.Unreachable, Hello: &wire.Hello{App: "Autonomator", Protocol: c.protocol},
+			core := keeper.Core{Name: "homelab", State: serve.Unreachable, Hello: &serve.Hello{App: "Autonomator", Protocol: c.protocol},
 				Status: &wire.RunStatus{Health: "ok"}, Hooks: []wire.HookView{{RunStatusEntry: wire.RunStatusEntry{Name: "standup"}}}}
 			b, err := json.Marshal(core)
 			if err != nil {

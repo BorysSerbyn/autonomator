@@ -7,6 +7,7 @@ import (
 	"text/tabwriter"
 	"time"
 
+	"github.com/BorysSerbyn/autonomator/core/serve"
 	"github.com/BorysSerbyn/autonomator/relay/internal/config"
 	"github.com/BorysSerbyn/autonomator/relay/internal/keeper"
 	"github.com/BorysSerbyn/autonomator/relay/internal/session"
@@ -43,17 +44,16 @@ func (a *App) addRemote(ctx context.Context, p config.Paths, args []string, comm
 }
 
 func (a *App) check(ctx context.Context, p config.Paths, r config.Remote, public string) (string, error) {
-	c, err := session.Dial(ctx, a.Transport(p, r), nil)
-	var notReadOnly *session.NotReadOnlyError
+	c, err := session.Dial(ctx, a.Transport(p, r))
 	switch {
-	case errors.As(err, &notReadOnly):
+	case session.NotReadOnly(err) != nil:
 		fmt.Fprintf(a.Stdout, "On %s, give the relay's key this line in ~/.ssh/authorized_keys (in place of any other for it):\n\n%s\n\n",
 			r.Destination, sshkey.AuthorizedKeysLine(r.Command, public))
-		return "", err
-	case errors.Is(err, session.ErrUnreachable):
+		return "", session.NotReadOnly(err)
+	case errors.Is(err, serve.ErrUnreachable):
 		key := "autono-relay key"
 		if r.Command != config.DefaultCommand {
-			key += " --command " + session.ShellWord(r.Command)
+			key += " --command " + serve.ShellWord(r.Command)
 		}
 		return "", fmt.Errorf("%w (`%s` prints the authorized_keys line it needs)", err, key)
 	case err != nil:

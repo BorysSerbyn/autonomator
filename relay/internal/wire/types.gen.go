@@ -3,7 +3,6 @@
 package wire
 
 import (
-	"encoding/json"
 	"time"
 )
 
@@ -107,19 +106,6 @@ type Fact struct {
 	Text  string `json:"text"`
 }
 
-type Hello struct {
-	App            string    `json:"app"`
-	BundleID       string    `json:"bundleId"`
-	Version        string    `json:"version"`
-	Executable     string    `json:"executable"`
-	OS             string    `json:"os"`
-	Protocol       int       `json:"protocol"`
-	Revision       int       `json:"revision,omitempty"`
-	ReadOnly       bool      `json:"readOnly"`
-	StartedAt      time.Time `json:"startedAt"`
-	SchedulerAlive bool      `json:"schedulerAlive"`
-}
-
 type HookView struct {
 	RunStatusEntry
 	Remote        string          `json:"remote,omitempty"`
@@ -178,16 +164,6 @@ type HookView struct {
 	ToolsError    string          `json:"toolsError,omitempty"`
 	Dependencies  []DependencyRow `json:"dependencies"`
 	Warnings      []string        `json:"warnings,omitempty"`
-}
-
-type Message struct {
-	Type           string        `json:"type"`
-	Hello          *Hello        `json:"hello,omitempty"`
-	Response       *Response     `json:"response,omitempty"`
-	Status         *RunStatus    `json:"status,omitempty"`
-	Notification   *Notification `json:"notification,omitempty"`
-	Replayed       bool          `json:"replayed,omitempty"`
-	SchedulerAlive *bool         `json:"schedulerAlive,omitempty"`
 }
 
 type Notification struct {
@@ -267,20 +243,6 @@ type ProgramView struct {
 	Writes     bool                `json:"writes"`
 	WritesText string              `json:"writesText"`
 	Secrets    []ProgramSecretView `json:"secrets"`
-}
-
-type Request struct {
-	ID      int            `json:"id"`
-	Command string         `json:"command"`
-	Args    map[string]any `json:"args,omitempty"`
-}
-
-type Response struct {
-	ID       int             `json:"id"`
-	ExitCode int             `json:"exitCode"`
-	Output   json.RawMessage `json:"output,omitempty"`
-	Error    string          `json:"error,omitempty"`
-	File     []uint8         `json:"file,omitempty"`
 }
 
 type RunRecord struct {

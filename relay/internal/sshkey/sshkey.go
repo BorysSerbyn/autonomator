@@ -11,8 +11,8 @@ import (
 
 	"golang.org/x/crypto/ssh"
 
+	"github.com/BorysSerbyn/autonomator/core/serve"
 	"github.com/BorysSerbyn/autonomator/relay/internal/config"
-	"github.com/BorysSerbyn/autonomator/relay/internal/session"
 )
 
 const comment = "autono-relay"
@@ -55,6 +55,6 @@ func Public(path string) (string, error) {
 }
 
 func AuthorizedKeysLine(command, public string) string {
-	forced := session.ShellWord(command) + " serve --read-only"
+	forced := serve.ShellWord(command) + " serve --read-only"
 	return `restrict,command="` + strings.ReplaceAll(forced, `"`, `\"`) + `" ` + public
 }

@@ -21,9 +21,9 @@ func Accept(otherApps bool) func(serve.Hello) error {
 	return func(h serve.Hello) error {
 		switch {
 		case h.BundleID != product.BundleID() && !otherApps:
-			return &serve.IncompatibleError{Theirs: h, Reason: fmt.Sprintf("it runs %s %s, another app, and remotes.other-apps is off", h.App, h.Version)}
+			return &serve.IncompatibleError{Theirs: &h, Reason: fmt.Sprintf("it runs %s %s, another app, and remotes.other-apps is off", h.App, h.Version)}
 		case h.OS == "windows":
-			return &serve.IncompatibleError{Theirs: h, Reason: "it runs on Windows, which can't be a remote yet"}
+			return &serve.IncompatibleError{Theirs: &h, Reason: "it runs on Windows, which can't be a remote yet"}
 		}
 		return nil
 	}
