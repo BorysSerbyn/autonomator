@@ -17,14 +17,14 @@ type setupNotifier struct {
 	started bool
 }
 
-func (n *setupNotifier) record(a *App, left []string, now time.Time) {
+func (n *setupNotifier) record(a *App, left []string) {
 	news := slices.ContainsFunc(left, func(step string) bool { return !slices.Contains(n.told, step) })
 	done := len(left) == 0 && (len(n.told) > 0 || !n.started)
 	n.told, n.started = slices.Clone(left), true
 	var err error
 	switch {
 	case news:
-		_, err = addNotification(a.Layout, setupNotification(left), now)
+		_, err = addNotification(a.Layout, setupNotification(left), time.Now)
 	case done:
 		err = notifications.DropSetup(a.Layout.Notifications())
 	}

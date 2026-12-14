@@ -641,12 +641,14 @@ A notification for every run that failed, needed a sign-in, or was skipped or mi
 - **Remembering the reason told, and telling again when it changes**: a routine failing for a new reason each time would notify at every run
 
 ## Decision: what turned red and is well again is a notification too
-Something that turned red told me so, and nothing told me when it was fixed: I had to open the app to know whether a failing routine had come back. Now the same look that notices what turned red notices what left `red.json`, and tells me once that it recovered, under the same setting, aimed at the run that was well or at the stream. Leaving red because of me isn't recovery: a paused routine or hook keeps its entry already, and one deleted, a paused or deleted stream, or a routine that only needs turning on is dropped from the file without a word.
+Something that turned red told me so, and nothing told me when it was fixed: I had to open the app to know whether a failing routine had come back. Now the same look that notices what turned red notices what left `red.json`, and tells me once that it recovered, under the same setting, aimed at the run that was well or at the stream. "Recovered" means it's well, not just no longer red: a routine or hook recovers only when a run since it turned red succeeded (its entry in `red.json` keeps the last finished run it had then), so resuming it, dismissing a missed occurrence or gap, a permission change resetting its health, or an error easing to a warning drops it from the file without a word, as does leaving red because of me (deleted, a paused or deleted stream, only needing turning on; a paused one keeps its entry already). A stream recovers when it's on and no longer failing. A recovery answers a notification: each entry keeps whether I was told it turned red, and only those recover, once, as the entry leaves the file; what was red when the file was first made, or turned red while `runs.failure-notifications` was off or its stream paused, never does.
 
 ### Rejected
 - **No notification for recovery, only for turning red**: a failure I was told about stays open in my mind until I look
 - **A setting of its own**: recovery only follows a notification that `runs.failure-notifications` governs; one switch keeps them paired
-- **Recovery for whatever left the file**: pausing or deleting one would tell me it recovered
+- **Recovery for whatever left the file**: pausing, deleting, resuming or dismissing one would tell me it recovered, though nothing ran well
+- **Recovery once it's no longer red, whatever its last run**: a routine whose missed occurrence I dismissed would be told well on the strength of a success from before it turned red
+- **Recovery for a red I wasn't told about**: an answer to a question I never got
 
 ## Decision: /usage can't be read only after it keeps failing
 Setup's `usage` step comes up when `/usage` answered without a usage report the app can read, or 3 tries in a row failed. One failed try (a slow start while a routine runs, its rate limit) used to make it a setup step that the next reading took away.

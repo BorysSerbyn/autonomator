@@ -14,7 +14,16 @@ import (
 	"github.com/BorysSerbyn/autonomator/core/internal/runstatus"
 )
 
+type redSince struct {
+	Told  bool   `json:"told,omitempty"`
+	After string `json:"after,omitempty"`
+}
+
 func notifyTurnedRed(a *App, now time.Time) {
+	tell := true
+	if vals, err := a.Settings(); err == nil && !vals.Bool("runs.failure-notifications") {
+		tell = false
+	}
 	var turned, recovered []runstatus.Reason
 	err := atomicfile.Locked(a.Layout.Red(), func() error {
 		s, err := runstatus.Load(a.Layout.RunStatus())
@@ -22,30 +31,39 @@ func notifyTurnedRed(a *App, now time.Time) {
 			return err
 		}
 		red := s.Red(now)
-		var was []string
-		raw, err := os.ReadFile(a.Layout.Red())
-		fresh := err != nil || json.Unmarshal(raw, &was) != nil
+		was, fresh := readRed(a.Layout.Red())
 		if fresh {
-			was = slices.Collect(maps.Keys(red))
+			for key := range red {
+				was[key] = redSince{}
+			}
 		}
 		for key := range held(s) {
-			if _, ok := red[key]; !ok && slices.Contains(was, key) {
-				red[key] = runstatus.Reason{}
+			if _, ok := red[key]; !ok {
+				if _, ok := was[key]; ok {
+					red[key] = runstatus.Reason{}
+				}
 			}
 		}
 		streams := streamsOn(a)
-		is := slices.Sorted(maps.Keys(red))
-		for _, key := range is {
-			if on, ok := streams[red[key].Stream]; !slices.Contains(was, key) && (!ok || on) {
+		is := map[string]redSince{}
+		for _, key := range slices.Sorted(maps.Keys(red)) {
+			if since, ok := was[key]; ok {
+				is[key] = since
+				continue
+			}
+			on, ok := streams[red[key].Stream]
+			since := redSince{Told: tell && (!ok || on), After: lastFinished(s, key)}
+			if since.Told {
 				turned = append(turned, red[key])
 			}
+			is[key] = since
 		}
-		for _, key := range slices.Sorted(slices.Values(was)) {
-			if _, ok := red[key]; !ok {
-				recovered = append(recovered, recovery(s, streams, key)...)
+		for _, key := range slices.Sorted(maps.Keys(was)) {
+			if _, ok := is[key]; !ok && was[key].Told && tell {
+				recovered = append(recovered, recovery(s, streams, key, was[key].After)...)
 			}
 		}
-		if !fresh && slices.Equal(slices.Sorted(slices.Values(was)), is) {
+		if !fresh && maps.Equal(was, is) {
 			return nil
 		}
 		return atomicfile.WriteJSON(a.Layout.Red(), is)
@@ -54,11 +72,8 @@ func notifyTurnedRed(a *App, now time.Time) {
 		fmt.Fprintln(os.Stderr, "warning: could not check what turned red:", err)
 		return
 	}
-	if vals, err := a.Settings(); err == nil && !vals.Bool("runs.failure-notifications") {
-		return
-	}
 	for _, why := range recovered {
-		if _, err := addNotification(a.Layout, notifications.Notification{Source: notifications.SourceSystem, Title: why.Text, Target: why.Target}, now); err != nil {
+		if _, err := addNotification(a.Layout, notifications.Notification{Source: notifications.SourceSystem, Title: why.Text, Target: why.Target}, time.Now); err != nil {
 			fmt.Fprintln(os.Stderr, "warning: could not record a notification:", err)
 		}
 	}
@@ -69,11 +84,31 @@ func notifyTurnedRed(a *App, now time.Time) {
 		}
 		_, err := addNotification(a.Layout, notifications.Notification{
 			Source: notifications.SourceSystem, Title: why.Text, Says: why.Says, Body: body, BodySays: why.DetailSays, Target: why.Target,
-		}, now)
+		}, time.Now)
 		if err != nil {
 			fmt.Fprintln(os.Stderr, "warning: could not record a notification:", err)
 		}
 	}
+}
+
+func readRed(path string) (map[string]redSince, bool) {
+	raw, err := os.ReadFile(path)
+	if err != nil {
+		return map[string]redSince{}, true
+	}
+	var was map[string]redSince
+	if json.Unmarshal(raw, &was) == nil && was != nil {
+		return was, false
+	}
+	var keys []string
+	if json.Unmarshal(raw, &keys) != nil {
+		return map[string]redSince{}, true
+	}
+	was = map[string]redSince{}
+	for _, key := range keys {
+		was[key] = redSince{}
+	}
+	return was, false
 }
 
 func held(s *runstatus.Status) map[string]bool {
@@ -86,20 +121,33 @@ func held(s *runstatus.Status) map[string]bool {
 	return out
 }
 
-func recovery(s *runstatus.Status, streams map[string]bool, key string) []runstatus.Reason {
+func statusEntry(s *runstatus.Status, key string) *runstatus.Entry {
+	name, ok := strings.CutPrefix(key, "routine:")
+	i := slices.IndexFunc(s.Entries, func(r runstatus.Entry) bool { return r.Name == name })
+	if !ok || i < 0 {
+		return nil
+	}
+	return &s.Entries[i]
+}
+
+func lastFinished(s *runstatus.Status, key string) string {
+	r := statusEntry(s, key)
+	if r == nil || r.LastRun == nil || r.LastRun.Outcome == runstatus.OutcomeRunning || r.LastRun.Outcome == runstatus.OutcomeQueued {
+		return ""
+	}
+	return r.LastRun.ID
+}
+
+func recovery(s *runstatus.Status, streams map[string]bool, key, after string) []runstatus.Reason {
 	if name, ok := strings.CutPrefix(key, "stream:"); ok && streams[name] {
 		return []runstatus.Reason{{Target: runstatus.Target{Stream: name}.Aimed(""), Text: name + " recovered"}}
 	}
-	name, ok := strings.CutPrefix(key, "routine:")
-	i := slices.IndexFunc(s.Entries, func(r runstatus.Entry) bool { return r.Name == name })
-	if !ok || i < 0 || s.Entries[i].TurnOn {
+	r := statusEntry(s, key)
+	if r == nil || r.TurnOn || r.LastRun == nil || r.LastRun.Outcome != runstatus.OutcomeSuccess || r.LastRun.ID == after {
 		return nil
 	}
-	t := runstatus.Target{Hook: name, Section: s.Entries[i].Section}
-	if run := s.Entries[i].LastRun; run != nil {
-		t.Run = run.ID
-	}
-	return []runstatus.Reason{{Target: t.Aimed(""), Text: name + " recovered"}}
+	t := runstatus.Target{Hook: r.Name, Section: r.Section, Run: r.LastRun.ID}
+	return []runstatus.Reason{{Target: t.Aimed(""), Text: r.Name + " recovered"}}
 }
 
 func streamsOn(a *App) map[string]bool {

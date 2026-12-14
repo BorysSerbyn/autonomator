@@ -146,15 +146,16 @@ func Sorted(list []Notification) []Notification {
 	return out
 }
 
-func Add(path string, n Notification, now time.Time, keep Keep) (Notification, error) {
+func Add(path string, n Notification, clock func() time.Time, keep Keep) (Notification, error) {
 	if n.Action == "" {
 		n.Target = n.Aimed("show-app")
 	}
 	b := make([]byte, 8)
 	_, _ = rand.Read(b)
-	n.ID, n.At = now.UTC().Format("20060102T150405")+"-"+hex.EncodeToString(b), now
 	n.AcknowledgedAt = nil
 	err := update(path, func(f *File) {
+		now := clock()
+		n.ID, n.At = now.UTC().Format("20060102T150405")+"-"+hex.EncodeToString(b), now
 		if IsSetup(n) {
 			f.Notifications = slices.DeleteFunc(f.Notifications, IsSetup)
 		}

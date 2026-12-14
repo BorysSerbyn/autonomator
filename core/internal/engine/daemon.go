@@ -347,6 +347,6 @@ func recordSetup(a *App, n *setupNotifier) {
 		logf("%v", err)
 	}
 	if read {
-		n.record(a, left, now)
+		n.record(a, left)
 	}
 }

@@ -160,7 +160,7 @@ func (a *App) reopenFailed(h apps.Holds, name string, why said.Text) {
 	}
 	p := a.reopenProblem(name, why)
 	n := notifications.Notification{Source: notifications.SourceSystem, Title: name + " couldn't be reopened", Body: reopenBody(p).String()}
-	if _, err := addNotification(a.Layout, n, time.Now()); err != nil {
+	if _, err := addNotification(a.Layout, n, time.Now); err != nil {
 		logf("apps: %s: %v", name, err)
 	}
 }

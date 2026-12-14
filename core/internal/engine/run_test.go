@@ -82,6 +82,33 @@ func TestPausingARedRoutineIsNoRecovery(t *testing.T) {
 	}
 }
 
+func TestRecoveryIsAGoodRunAfterANotifiedRed(t *testing.T) {
+	a := enginetest.Fixture(t, map[string]string{"r": "queue"}, nil)
+	r, _ := a.Runnable("r")
+	run := func(b llm.Runner) {
+		enginetest.UseBackend(t, b)
+		_, _ = a.Run(context.Background(), r, engine.RunOptions{})
+	}
+	run(failingBackend{})
+	run(&enginetest.Backend{})
+	redNotifications(t, a, 0)
+	run(failingBackend{})
+	redNotifications(t, a, 1)
+	if err := runstatus.ResetHealth(a.Layout.RunStatus(), []string{"r"}, time.Now()); err != nil {
+		t.Fatal(err)
+	}
+	a.NotifyTurnedRed(time.Now())
+	if s, err := runstatus.Load(a.Layout.RunStatus()); err != nil || len(s.Red(time.Now())) != 0 {
+		t.Fatalf("still red: %v", err)
+	}
+	redNotifications(t, a, 1)
+	run(failingBackend{})
+	run(&enginetest.Backend{})
+	if n := redNotifications(t, a, 3)[2]; n.Title != "r recovered" {
+		t.Fatalf("%+v", n)
+	}
+}
+
 func redNotifications(t *testing.T, a *engine.App, want int) []notifications.Notification {
 	t.Helper()
 	f, _ := notifications.Load(a.Layout.Notifications())

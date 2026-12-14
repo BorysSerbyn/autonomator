@@ -15,7 +15,7 @@ import (
 
 func addNotification(t *testing.T, a *engine.App, n notifications.Notification, at time.Time) string {
 	t.Helper()
-	return ok(notifications.Add(a.Layout.Notifications(), n, at, notifications.DefaultKeep))(t).ID
+	return ok(notifications.Add(a.Layout.Notifications(), n, func() time.Time { return at }, notifications.DefaultKeep))(t).ID
 }
 
 func TestNotificationClick(t *testing.T) {
