@@ -105,7 +105,9 @@ heartbeat-url: https://hc-ping.com/<uuid>    # fetched after a test you send tha
 The heartbeat is fetched only when you send a test notification by hand, never on its own: a monitor hears from the relay only as often as you send one. If two relays watch the same cores, set `push: false` on all but one: nothing else stops both from sending every notification. Restart the relay after changing them.
 
 ## Update
-The cores page says when a newer relay is released; it never updates itself. Run the installer again:
+The relay updates itself: when a newer release comes out, it downloads it into its state folder (`~/.local/state/autono-relay/update`, or the state volume), checks it against the release's `SHA256SUMS`, and restarts into it between notifications, whether it runs as yourself, in Docker or Podman, or under systemd. Its program and image stay as installed: each time it starts, it checks the update against the release again and starts it from the state folder, and until it reaches GitHub it runs the version it was installed with, trying again within the hour. An update that stops within its first minute isn't started again: the relay stays on its installed version until a newer release, and says so. To try that one again, delete `update/bad` in its state folder and restart it. The cores page says when a newer relay is out, and why when it can't install it itself (its log says so too). An image built from an earlier example's Dockerfile has no CA certificates to reach GitHub with: copy the new Dockerfile from the examples and rebuild it once.
+
+To update by hand instead, put `auto-update: false` in `relay.yaml` and restart it; the cores page then only says when a newer relay is out. Run the installer again:
 ```sh
 curl -fsSL https://github.com/BorysSerbyn/autonomator/releases/latest/download/install.sh | bash -s -- --relay
 ```

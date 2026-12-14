@@ -16,6 +16,10 @@
 # Secure and each client is slowed on its own:
 #   proxies: ["172.16.0.0/12"]   (your network's subnet: docker network inspect <network>)
 # setup warns about 0.0.0.0: expected here, as the port is published on 127.0.0.1.
+# The relay updates itself into its state volume (the image stays as built) and
+# starts the update from there, after checking it against the release again;
+# auto-update: false in relay.yaml turns that off. Rebuilding the image with a
+# newer binary needs no more than docker compose build && docker compose up -d.
 x-relay: &relay
   image: autono-relay
   build: .

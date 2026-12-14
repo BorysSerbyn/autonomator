@@ -7,8 +7,10 @@ import (
 	"flag"
 	"fmt"
 	"io"
+	"net/http"
 	"slices"
 	"strings"
+	"time"
 
 	"github.com/BorysSerbyn/autonomator/relay/internal/config"
 	"github.com/BorysSerbyn/autonomator/relay/internal/session"
@@ -21,6 +23,10 @@ type App struct {
 	Paths          config.Paths
 	Transport      func(config.Paths, config.Remote) session.Transport
 	Releases       string
+	Client         *http.Client
+	Platform       string
+	Exec           func(path string, env []string) error
+	Healthy        time.Duration
 	in             *bufio.Reader
 }
 

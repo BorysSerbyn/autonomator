@@ -187,10 +187,7 @@ func (k *Keeper) deliver(ctx context.Context, kc *kept) {
 			}
 			continue
 		}
-		if k.Notify != nil {
-			k.Notify(ctx, m)
-		}
-		if ctx.Err() != nil {
+		if k.Notify != nil && !k.Notify(ctx, m) {
 			return
 		}
 		k.mu.Lock()

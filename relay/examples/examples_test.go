@@ -24,7 +24,7 @@ func TestTheExamplesConfineTheRelay(t *testing.T) {
 		"PrivateTmp=yes", "PrivateDevices=yes", "CapabilityBoundingSet=\n", "RestrictAddressFamilies=AF_INET AF_INET6 AF_UNIX",
 		"SystemCallFilter=@system-service", "MemoryDenyWriteExecute=yes", "UMask=0077", "StateDirectory=autono-relay", "Environment=TZ=",
 		"ExecStart=/usr/local/bin/autono-relay serve --config %d --state %S/autono-relay")
-	has(t, "Dockerfile", "USER relay", "ENV XDG_CONFIG_HOME=/etc XDG_STATE_HOME=/var/lib TZ=", `CMD ["serve"]`)
+	has(t, "Dockerfile", "RUN apk add --no-cache openssh-client ca-certificates", "USER relay", "ENV XDG_CONFIG_HOME=/etc XDG_STATE_HOME=/var/lib TZ=", `CMD ["serve"]`)
 	has(t, "compose.yaml", "  read_only: true", "  cap_drop: [ALL]", "    TZ: ", "    - ./config:/etc/autono-relay:ro",
 		"    - state:/var/lib/autono-relay", `    ports: ["127.0.0.1:8470:8470"]`)
 }

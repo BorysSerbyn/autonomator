@@ -1,5 +1,5 @@
 {{define "body"}}{{template "bar" .}}<main><h1>Cores</h1><p class="lede">{{len .Cores}} {{if eq (len .Cores) 1}}core{{else}}cores{{end}}</p>
-{{with .Update}}<p class="update">autono-relay {{.}} is available: <code>install.sh --relay</code> updates it.</p>{{end}}
+{{with .Update}}{{if .Version}}<p class="update">autono-relay {{.Version}} is available: {{if .Problem}}it can't install itself ({{.Problem}}): <code>install.sh --relay</code> updates it, or rebuild the image it runs in.{{else if .Auto}}it's installing itself, then restarts.{{else}}<code>install.sh --relay</code> updates it.{{end}}</p>{{end}}{{end}}
 <section class="section"><div class="card">{{range .Cores}}
 <a class="row top" href="/cores/{{.Name}}">{{template "dot" (dot .Health .Running)}}<div class="main">
 <div class="title"><span>{{.Name}}</span>{{if .Away}}<span class="tag">{{.Summary}}</span>{{end}}</div>

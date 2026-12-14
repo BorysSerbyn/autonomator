@@ -18,7 +18,8 @@ var (
 
 func main() {
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
-	app := &cli.App{Stdin: os.Stdin, Stdout: os.Stdout, Stderr: os.Stderr, Version: version, Paths: config.DefaultPaths(), Transport: cli.SSH, Releases: releases}
+	app := &cli.App{Stdin: os.Stdin, Stdout: os.Stdout, Stderr: os.Stderr, Version: version, Paths: config.DefaultPaths(), Transport: cli.SSH, Releases: releases,
+		Exec: func(path string, env []string) error { return syscall.Exec(path, os.Args, env) }}
 	code := app.Run(ctx, os.Args[1:])
 	stop()
 	os.Exit(code)

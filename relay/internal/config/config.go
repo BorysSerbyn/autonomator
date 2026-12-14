@@ -54,6 +54,8 @@ func (p Paths) Targets() string { return filepath.Join(p.State, "push", "targets
 
 func (p Paths) VAPID() string { return filepath.Join(p.State, "push", "vapid.pem") }
 
+func (p Paths) Updates() string { return filepath.Join(p.State, "update") }
+
 func ListenWarning(listen string) string {
 	host, _, _ := net.SplitHostPort(listen)
 	if ip := net.ParseIP(host); host == "localhost" || ip != nil && ip.IsLoopback() {
@@ -68,14 +70,17 @@ type Remote struct {
 }
 
 type Config struct {
-	Listen    string            `yaml:"listen"`
-	Proxies   []string          `yaml:"proxies,omitempty"`
-	Push      *bool             `yaml:"push,omitempty"`
-	Heartbeat string            `yaml:"heartbeat-url,omitempty"`
-	Remotes   map[string]Remote `yaml:"remotes"`
+	Listen     string            `yaml:"listen"`
+	Proxies    []string          `yaml:"proxies,omitempty"`
+	Push       *bool             `yaml:"push,omitempty"`
+	Heartbeat  string            `yaml:"heartbeat-url,omitempty"`
+	AutoUpdate *bool             `yaml:"auto-update,omitempty"`
+	Remotes    map[string]Remote `yaml:"remotes"`
 }
 
 func (c Config) Pushing() bool { return c.Push == nil || *c.Push }
+
+func (c Config) AutoUpdating() bool { return c.AutoUpdate == nil || *c.AutoUpdate }
 
 func CheckURL(raw string) (*url.URL, error) {
 	u, err := url.Parse(raw)

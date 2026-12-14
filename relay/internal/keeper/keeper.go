@@ -42,7 +42,7 @@ type Keeper struct {
 	paths      config.Paths
 	FetchDelay time.Duration
 	Backoff    time.Duration
-	Notify     func(context.Context, push.Message)
+	Notify     func(context.Context, push.Message) bool
 	Grace      time.Duration
 	Later      func(time.Duration, func()) (stop func() bool)
 	mu         sync.Mutex

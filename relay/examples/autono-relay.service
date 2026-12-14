@@ -8,6 +8,8 @@
 # The config stays root's in /etc/autono-relay: the service reads a copy
 # (LoadCredential), made on each start, so restart it after setup, password or
 # remotes add|remove. Its state, the key included, is /var/lib/autono-relay.
+# It updates itself into its state (/usr/local/bin stays as installed) and
+# starts the update from there; auto-update: false in relay.yaml turns that off.
 [Unit]
 Description=Autonomator relay
 Wants=network-online.target
