@@ -50,6 +50,7 @@ func (f SettingsFile) keyed(do func(settings.Store) (settings.State, error)) (se
 }
 
 func (a *App) SetSetting(key, value string) (settings.State, error) {
+	defer a.Reread()
 	return settings.Store{Path: a.Layout.Config()}.Set(key, value)
 }
 

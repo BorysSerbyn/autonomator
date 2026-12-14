@@ -139,6 +139,8 @@ type Target struct {
 	Command []string "json:\"command,omitempty\" desc:\"Command shows the same in a terminal, for a frontend with no window of\\nits own: the CLI's arguments after its executable (`runs show <run>`,\\n`automations trust <name> --resume`, `automations show <name>`,\\n`streams show <stream>`).\""
 }
 
+var Actions = []string{"open-url", "show-run", "show-stream", "show-updates", "show-setup", "show-notifications", "show-remotes", "show-app"}
+
 func (t Target) Aimed(otherwise string) Target {
 	switch {
 	case t.URL != "":

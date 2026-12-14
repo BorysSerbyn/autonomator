@@ -56,6 +56,16 @@ type Notification struct {
 
 func (n Notification) Waiting() bool { return n.Acknowledge && n.AcknowledgedAt == nil }
 
+func (n Notification) Readable() Notification {
+	if !slices.Contains(runstatus.Actions, n.Action) {
+		n.Target = n.Aimed("show-app")
+	}
+	if n.Source != SourceSystem && n.Source != SourceRun {
+		n.Source = SourceSystem
+	}
+	return n
+}
+
 type ListedNotification struct {
 	Notification
 	Icon    string `json:"icon" jsonschema:"enum=gear,enum=clock,enum=bolt" desc:"Icon is the icon it's shown with: a clock or a bolt for the section of\nwhat it's about, or of what asked for it in its run, or a gear (the\napp's own)."`

@@ -48,6 +48,9 @@ func (a *App) notificationsOf(r string, toTheGap bool) ([]notifications.Notifica
 		if err != nil {
 			return nil, err
 		}
+		for i := range f.Notifications {
+			f.Notifications[i] = f.Notifications[i].Readable()
+		}
 		return f.Notifications, nil
 	}
 	if _, ok := a.Config.Remotes[r]; !ok {
@@ -60,7 +63,7 @@ func (a *App) notificationsOf(r string, toTheGap bool) ([]notifications.Notifica
 	}
 	here := a.shownHere(r)
 	for i := range list {
-		list[i] = here(list[i])
+		list[i] = here(list[i].Readable())
 	}
 	return list, nil
 }
@@ -79,7 +82,7 @@ func (a *App) FromRemote(r string, list []notifications.ListedNotification) []no
 	list = slices.DeleteFunc(list, func(l notifications.ListedNotification) bool { return notifications.IsSetup(l.Notification) })
 	here := a.shownHere(r)
 	for i := range list {
-		list[i].Notification, list[i].Remote = here(list[i].Notification), r
+		list[i].Notification, list[i].Remote = here(list[i].Readable()), r
 	}
 	return list
 }

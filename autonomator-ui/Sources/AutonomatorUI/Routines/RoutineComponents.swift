@@ -174,6 +174,15 @@ enum Formats {
     }
 }
 
+struct Loading: View {
+    var body: some View {
+        ProgressView()
+            .controlSize(.regular)
+            .frame(maxWidth: .infinity)
+            .padding(.vertical, 40)
+    }
+}
+
 struct Banner<Actions: View>: View {
     let title: String
     let message: String?

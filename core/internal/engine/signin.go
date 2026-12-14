@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"slices"
 	"strings"
+	"sync"
 
 	"github.com/BorysSerbyn/autonomator/core/internal/said"
 
@@ -57,7 +58,17 @@ func (s SignIn) Unmet(a *App, _ bool) *problem.Problem {
 }
 
 func (a *App) signInSet() *signin.Set {
-	a.signInsOnce.Do(func() { a.knownSignIns = a.SignIns() })
+	a.passMu.Lock()
+	defer a.passMu.Unlock()
+	if a.knownSignIns == nil {
+		set := a.SignIns()
+		var wg sync.WaitGroup
+		for _, x := range set.List {
+			wg.Go(func() { a.signIns.LoadOrStore(x.Name, set.State(x)) })
+		}
+		wg.Wait()
+		a.knownSignIns = set
+	}
 	return a.knownSignIns
 }
 
@@ -67,7 +78,10 @@ func (s SignIn) view(a *App, users dependents) SignInFacts {
 	v := SignInFacts{Name: s.name, SignedIn: true, Fix: SignInFix(s.name), Dependents: users.on(s)}
 	set := a.signInSet()
 	if x, ok := set.Find(s.name); ok {
-		st, _ := a.signIns.LoadOrStore(s.name, set.State(x))
+		st, ok := a.signIns.Load(s.name)
+		if !ok {
+			st, _ = a.signIns.LoadOrStore(s.name, set.State(x))
+		}
 		v.SignedIn, v.Problem, v.AccountOf, v.Kind = st.(signin.State).SignedIn, st.(signin.State).Problem, x.AccountOf, x.Kind
 	}
 	if !v.SignedIn {

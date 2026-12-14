@@ -30,7 +30,7 @@ func addFolder(a *App, w userfiles.Writer, s Store, name, from string, replace b
 }
 
 func add[T any](a *App, section string, name string, defs []settings.Setting, replace bool, write func() (T, error)) (T, error) {
-	defer a.forgetInstalls()
+	defer a.Reread()
 	var none T
 	undo := func() {}
 	switch {

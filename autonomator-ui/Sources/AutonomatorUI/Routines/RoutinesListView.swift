@@ -97,6 +97,9 @@ struct RoutinesListView: View {
                         title: "Couldn't turn on \(turnOn.name): \(turnOn.error ?? "")", message: nil,
                         systemImage: "xmark.octagon.fill", tint: .red)
                 }
+                if !model.loaded && model.loadError == nil {
+                    Loading()
+                }
                 routines
                 if !model.streams.isEmpty || model.streamsError != nil {
                     Text(streamWords?.title ?? "").font(.headline).padding(.top, 6)

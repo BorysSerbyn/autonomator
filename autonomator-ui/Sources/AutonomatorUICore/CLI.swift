@@ -97,6 +97,10 @@ public struct CLI: Sendable {
         }
     }
 
+    func callEach<T: Decodable>(_ type: T.Type, _ arguments: [String]) -> Result<[T], Failure> {
+        call([Readable<T>].self, arguments).map { $0.compactMap(\.value) }
+    }
+
     func perform(_ arguments: [String], timeout: TimeInterval? = nil) -> Failure? {
         let output = exec(arguments, timeout: timeout)
         return output.ok ? nil : output.failure
@@ -217,7 +221,7 @@ public struct CLI: Sendable {
     }
 
     public func pendingNotifications() -> Result<[CoreNotification], Failure> {
-        call([CoreNotification].self, ["notifications", "list", "--pending"])
+        callEach(CoreNotification.self, ["notifications", "list", "--pending"])
     }
 
     public func markDelivered(_ ids: [String]) {
@@ -260,5 +264,13 @@ final class LockedData: @unchecked Sendable {
         lock.lock()
         defer { lock.unlock() }
         return data
+    }
+}
+
+struct Readable<T: Decodable>: Decodable {
+    let value: T?
+
+    init(from decoder: Decoder) throws {
+        value = try? T(from: decoder)
     }
 }

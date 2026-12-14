@@ -335,6 +335,7 @@ func runSelf(a *engine.App, in io.Reader, out, errOut io.Writer, args ...string)
 		c.Stdin, c.Stdout, c.Stderr = in, out, errOut
 		err = c.Run()
 	}
+	a.Reread()
 	var exit *exec.ExitError
 	if err != nil && !errors.As(err, &exit) {
 		fmt.Fprintln(errOut, "  ", err)

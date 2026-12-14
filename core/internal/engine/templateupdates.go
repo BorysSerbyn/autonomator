@@ -464,7 +464,7 @@ func (a *App) override(ctx context.Context, w userfiles.Writers, name string, t 
 }
 
 func (a *App) replaceFrom(ctx context.Context, w userfiles.Writers, name string, t templates.Template, rec installs.Record, log io.Writer) error {
-	defer a.forgetInstalls()
+	defer a.Reread()
 	if !t.Folder() {
 		src, err := os.ReadFile(t.Path)
 		if err == nil {
