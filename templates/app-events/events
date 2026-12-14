@@ -1,2 +1,2 @@
 #!/bin/sh
-exec "$PA_APP" events
+exec "$PA_APP" --config "$PA_CONFIG" events

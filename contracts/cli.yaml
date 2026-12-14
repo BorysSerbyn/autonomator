@@ -493,6 +493,9 @@ commands:
       - name: --acknowledged
         type: bool
         usage: only those I've acknowledged
+      - name: --before
+        type: string
+        usage: 'lists nothing: kept for clients from before every notification came through serve''s stream (until serve''s protocol 5)'
       - name: --json
         type: bool
         usage: machine-readable output

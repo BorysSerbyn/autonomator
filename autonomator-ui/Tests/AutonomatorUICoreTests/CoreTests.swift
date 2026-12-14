@@ -654,6 +654,7 @@ private let notificationWords = """
         "paths --json": notificationWords,
         "notifications list --limit 51 --json": waitingNote,
         "notifications ack n7 --json": "!the notifications file is locked",
+        "notifications list --waiting --limit 0 --json": waitingNote,
         "notifications open n7 --json":
             #"{"notification":"n7","action":"show-run","routine":"marco-scout","run":"marco-scout/2026-11-23T090000"}"#,
     ])
@@ -667,8 +668,8 @@ private let notificationWords = """
     #expect(
         ran(log) == [
             "notifications ack n7 --json", "paths --json", "notifications list --limit 51 --json",
-            "notifications ack n7 --json", "notifications list --limit 51 --json",
-            "notifications open n7 --json",
+            "notifications list --waiting --limit 0 --json", "notifications ack n7 --json",
+            "notifications list --limit 51 --json", "notifications open n7 --json",
         ])
 }
 

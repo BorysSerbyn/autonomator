@@ -10,7 +10,6 @@ import (
 	"github.com/spf13/cobra"
 
 	"github.com/BorysSerbyn/autonomator/core/internal/engine"
-	"github.com/BorysSerbyn/autonomator/core/internal/notifications"
 	"github.com/BorysSerbyn/autonomator/core/internal/remote"
 	"github.com/BorysSerbyn/autonomator/core/internal/runstatus"
 	"github.com/BorysSerbyn/autonomator/core/internal/streams"
@@ -35,9 +34,9 @@ func newEventsCmd() *cobra.Command {
 		Short: "Print the app's notifications and health changes as a stream's events, as they come",
 		Long: "Follows this core's `serve --read-only` stream and prints a stream's event lines: one `notification` " +
 			"for each notification the first time it comes (its data the notification), and one `status` each time the " +
-			"app's health changes (its data the health and its reasons). With $" + streams.CursorEnv + " empty (a first " +
-			"start) it prints a cursor and nothing from before; with one, every notification the core keeps, for the " +
-			"stream's runner to drop those it has seen.",
+			"app's health changes from what it was when this started (its data the health and its reasons). Its cursor is " +
+			"the time of the newest notification printed: with $" + streams.CursorEnv + " empty (a first start) it prints " +
+			"the time it started and nothing from before; with one, the notifications the core kept after it.",
 		Annotations: readOnly(),
 		Args:        cobra.NoArgs,
 		RunE: withApp(func(cmd *cobra.Command, a *engine.App, _ []string) error {
@@ -45,15 +44,14 @@ func newEventsCmd() *cobra.Command {
 			if err != nil {
 				return err
 			}
-			c, err := serve.Dial[runstatus.Status, notifications.Notification](cmd.Context(),
-				serve.Command{Path: exe, Args: []string{"--config", a.Layout.Config(), "serve", "--read-only"}}, nil)
+			c, err := remote.Dial(cmd.Context(), serve.Command{Path: exe, Args: []string{"--config", a.Layout.Config(), "serve", "--read-only"}}, true)
 			if err != nil {
 				return err
 			}
 			stop := context.AfterFunc(cmd.Context(), func() { _ = c.Close() })
 			defer stop()
 			defer func() { _ = c.Close() }()
-			err = printEvents(cmd.OutOrStdout(), c, os.Getenv(streams.CursorEnv) != "")
+			err = printEvents(cmd.Context(), cmd.OutOrStdout(), c, os.Getenv(streams.CursorEnv), time.Now())
 			if cmd.Context().Err() != nil {
 				return nil
 			}
@@ -63,31 +61,51 @@ func newEventsCmd() *cobra.Command {
 	return notATool(lasting(cmd), "a stream's events, for as long as it runs")
 }
 
-func printEvents(w io.Writer, c *remote.Client, resuming bool) error {
+func printEvents(ctx context.Context, w io.Writer, c *remote.Client, cursor string, now time.Time) error {
 	out := json.NewEncoder(w)
-	if !resuming {
-		if err := out.Encode(map[string]string{"cursor": "started"}); err != nil {
+	var health runstatus.Health
+	res, err := c.Do(ctx, "status", nil)
+	if err == nil {
+		err = res.Err()
+	}
+	var st runstatus.Status
+	if err == nil {
+		err = json.Unmarshal(res.Output, &st)
+	}
+	if err != nil {
+		return err
+	}
+	health = st.Health
+	after, err := time.Parse(time.RFC3339Nano, cursor)
+	if err != nil {
+		after = now
+		if err := out.Encode(map[string]string{"cursor": after.Format(time.RFC3339Nano)}); err != nil {
 			return err
 		}
 	}
 	printed := map[string]bool{}
-	var health runstatus.Health
 	for m := range c.Events() {
-		var ev *appEvent
 		switch {
 		case m.Type == "notification" && m.Notification != nil:
 			n := *m.Notification
-			if !printed[n.ID] && (resuming || !m.Replayed) {
-				ev = &appEvent{ID: n.ID, Type: "notification", At: n.At.Format(time.RFC3339), Data: n}
+			if printed[n.ID] || m.Replayed && !n.At.After(after) {
+				printed[n.ID] = true
+				continue
 			}
 			printed[n.ID] = true
+			if err := out.Encode(appEvent{ID: n.ID, Type: "notification", At: n.At.Format(time.RFC3339Nano), Data: n}); err != nil {
+				return err
+			}
+			if n.At.After(after) {
+				after = n.At
+				if err := out.Encode(map[string]string{"cursor": after.Format(time.RFC3339Nano)}); err != nil {
+					return err
+				}
+			}
 		case m.Type == "status" && m.Status != nil && m.Status.Health != health:
 			health = m.Status.Health
 			at := m.Status.UpdatedAt.Format(time.RFC3339Nano)
-			ev = &appEvent{ID: "status:" + at, Type: "status", At: at, Data: healthChange{Health: health, Reasons: m.Status.Reasons}}
-		}
-		if ev != nil {
-			if err := out.Encode(ev); err != nil {
+			if err := out.Encode(appEvent{ID: "status:" + at, Type: "status", At: at, Data: healthChange{Health: health, Reasons: m.Status.Reasons}}); err != nil {
 				return err
 			}
 		}

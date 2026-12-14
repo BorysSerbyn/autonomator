@@ -1,6 +1,6 @@
 # Templates
 
-Routines, hooks, streams and apps tracked here so anyone can install them as is or adapt them, project-specific ones included. The app ships one: `app-events/`, a stream of the app's own notifications and health changes (it runs `autono events` through `$PA_APP`), on macOS and Linux. An app built on the engine ships its own folder; with none, `autono templates list` is empty and setup's templates step has nothing to offer.
+Routines, hooks, streams and apps tracked here so anyone can install them as is or adapt them, project-specific ones included. The app ships one: `app-events/`, a stream of the app's own notifications and health changes (it runs `autono events` through `$PA_APP`, with `$PA_CONFIG`), on macOS and Linux. An app built on the engine ships its own folder; with none, `autono templates list` is empty and setup's templates step has nothing to offer.
 
 Templates are grouped by tags, as folders, general to specific:
 

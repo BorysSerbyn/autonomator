@@ -255,3 +255,19 @@ func TestAPushCutShortIsSentAfterARestart(t *testing.T) {
 		t.Fatalf("pushed twice: %+v", m)
 	}
 }
+
+func TestARelayFromBeforeTheStreamPushesNothingOld(t *testing.T) {
+	paths := config.Paths{State: t.TempDir()}
+	if err := config.WriteFile(paths.Notified("homelab"), []byte(`{"started":true,"seen":["20261213T070000-aaaa"],"count":1}`), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	fake := fakeserve.New()
+	for i := range 12 {
+		fake.Notes = append(fake.Notes, system(fmt.Sprintf("20261213T080000-%04d", i), "old"))
+	}
+	l := listen(t, paths, fake, nil).connected(t)
+	fake.Notify(system("20261213T090000-zzzz", "new"))
+	if m := l.next(t); m.ID != "20261213T090000-zzzz" {
+		t.Fatalf("pushed what came before it followed the stream: %+v", m)
+	}
+}

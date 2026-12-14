@@ -409,3 +409,16 @@ func TestWhatCantBeMovedStaysInDoctor(t *testing.T) {
 		t.Fatal("a file left under hooks/ isn't reported")
 	}
 }
+
+func TestARemotesWindowAndItsShownMarkGoOnce(t *testing.T) {
+	a := testApp(t)
+	old, kept := a.Layout.RemoteNotifications("homelab"), a.Layout.RemoteNotifications("nas")
+	shown := filepath.Join(filepath.Dir(old), "homelab.shown.json")
+	writeFile(t, old, `{"notifications":[{"id":"a","title":"t"}],"count":1,"waiting":0}`)
+	writeFile(t, shown, `{"delivered":{}}`)
+	writeFile(t, kept, `{"schemaVersion":1,"notifications":[{"id":"b","title":"u"}]}`)
+	a.asIfEarlier(t)
+	if exists(old) || exists(shown) || !exists(kept) {
+		t.Fatalf("window %v, shown %v, a stream's copy %v", exists(old), exists(shown), exists(kept))
+	}
+}

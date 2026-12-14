@@ -30,6 +30,7 @@ type Server struct {
 	RunStatus     string
 	Notifications string
 	ReadOnly      bool
+	ReadOnlyKey   bool
 	Commands      []string
 	FileCommands  []string
 	Executable    string
@@ -54,7 +55,7 @@ func (s *Server) Serve(ctx context.Context) error {
 	w := s.start(now)
 	err := s.conn.Send(Message{Type: "hello", Hello: &serve.Hello{
 		App: product.Name, BundleID: product.BundleID(), Version: product.Version, Executable: s.Executable, OS: s.OS, Protocol: serve.Protocol,
-		Revision: serve.Revision, ReadOnly: s.ReadOnly, StartedAt: now, SchedulerAlive: w.alive,
+		Revision: serve.Revision, ReadOnly: s.ReadOnly, ReadOnlyKey: s.ReadOnlyKey, StartedAt: now, SchedulerAlive: w.alive,
 	}})
 	if err != nil {
 		return err

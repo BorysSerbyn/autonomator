@@ -25,6 +25,7 @@ const (
 	RunIDEnv   = "PA_RUN_ID"
 	NotifyEnv  = "PA_NOTIFY"
 	AppEnv     = "PA_APP"
+	ConfigEnv  = "PA_CONFIG"
 )
 
 const notifyCap = 256 << 10

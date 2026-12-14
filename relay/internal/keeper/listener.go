@@ -42,6 +42,12 @@ func newListener(paths config.Paths, name string) listener {
 	l := listener{path: paths.Notified(name), ready: make(chan struct{}, 1)}
 	if b, err := os.ReadFile(l.path); err == nil {
 		_ = json.Unmarshal(b, &l.notified)
+		var windowed struct {
+			Count *int `json:"count"`
+		}
+		if json.Unmarshal(b, &windowed) == nil && windowed.Count != nil {
+			l.notified.Started = false
+		}
 	}
 	return l
 }

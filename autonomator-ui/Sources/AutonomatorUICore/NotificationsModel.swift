@@ -100,9 +100,11 @@ public final class NotificationsModel: ObservableObject {
     }
 
     public func acknowledgeAll() async {
-        let ids = notes.filter(\.waiting).map(\.id)
-        guard !ids.isEmpty else { return }
-        await ack("*") { $0.acknowledge(ids).map { _ in () } }
+        await ack("*") { cli in
+            cli.notifications(.waiting, limit: 0).flatMap { waiting in
+                waiting.isEmpty ? .success(()) : cli.acknowledge(waiting.map(\.id)).map { _ in () }
+            }
+        }
     }
 
     public func click(_ id: String) async -> Components.Schemas.ClickOutput? {

@@ -57,12 +57,14 @@ func (t Toast) XML(scheme string, id uint32) string {
 		}
 	}
 	switch {
-	case t.Urgent:
-		attr("scenario", "urgent")
 	case t.Persistent && buttons > 0:
 		attr("scenario", "reminder")
-	}
-	if t.Persistent && (t.Urgent || buttons == 0) {
+	case t.Urgent:
+		attr("scenario", "urgent")
+		if t.Persistent {
+			attr("duration", "long")
+		}
+	case t.Persistent:
 		attr("duration", "long")
 	}
 	b.WriteString("><visual><binding template=\"ToastGeneric\"><text>")

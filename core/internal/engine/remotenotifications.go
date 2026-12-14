@@ -2,6 +2,7 @@ package engine
 
 import (
 	"fmt"
+	"slices"
 	"time"
 
 	"github.com/BorysSerbyn/autonomator/core/internal/notifications"
@@ -77,14 +78,19 @@ func (a *App) MarkDelivered(ids []string, now time.Time) error {
 	return nil
 }
 
-func (a *App) AcknowledgeRemote(r string, acked []notifications.Notification) error {
+func (a *App) AcknowledgedOn(r string, ids []string, at time.Time) error {
 	if _, ok := a.Config.Remotes[r]; !ok {
 		return fmt.Errorf("no remote %q", r)
 	}
-	for _, n := range acked {
-		if _, err := notifications.Upsert(a.Layout.RemoteNotifications(r), n, notificationKeep(a.Layout), time.Now()); err != nil {
-			return err
-		}
+	path := a.Layout.RemoteNotifications(r)
+	f, err := notifications.Load(path)
+	if err != nil {
+		return err
 	}
-	return nil
+	kept := slices.DeleteFunc(slices.Clone(ids), func(id string) bool { return !f.Has(id) })
+	if len(kept) == 0 {
+		return nil
+	}
+	_, err = notifications.Acknowledge(path, kept, false, at)
+	return err
 }
