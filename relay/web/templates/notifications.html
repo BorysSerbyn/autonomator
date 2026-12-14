@@ -1,0 +1,17 @@
+{{define "body"}}{{template "bar" .}}<main><h1>Notifications</h1>
+<p class="lede">What turns red on a core, and a core the relay can't reach, sent to each target below.</p>
+{{if .Push.Off}}<p class="update">Pushing is off on this relay (<code>push: false</code> in <code>relay.yaml</code>): it sends nothing.</p>{{end}}
+{{with .Said}}<p class="said" role="status">{{.}}</p>{{end}}{{with .Error}}<p class="error" role="alert">{{.}}</p>{{end}}
+<section class="section"><h2>Targets</h2><div class="card plain">{{range .Push.Targets}}
+<div class="row"><div class="main"><div class="title"><span>{{.Shown}}</span><span class="tag">{{if eq .Kind "ntfy"}}ntfy{{else}}Web Push{{end}}</span></div>
+<div class="sub">Added {{short .Added}}</div></div>
+<form method="post" action="/notifications/targets/{{.ID}}/remove"><button class="remove">Remove</button></form></div>
+{{else}}<p class="empty">No targets yet.</p>{{end}}</div></section>
+<section class="section"><h2>This device</h2>
+<button type="button" class="btn" id="notify-me" data-key="{{.Push.Key}}" hidden>Notify Me</button>
+<p class="foot" id="notify-hint">Notifications on this device need its browser to allow them, and the relay over HTTPS.</p></section>
+<section class="section"><h2>ntfy</h2><form method="post" action="/notifications/ntfy">
+<div class="card"><input class="field" name="url" type="url" placeholder="https://ntfy.sh/your-topic" required autocapitalize="none"></div>
+<button class="btn">Add Topic</button></form></section>
+<section class="section"><form method="post" action="/notifications/test"><button class="btn secondary">Send Test Notification</button></form></section>
+</main>{{end}}

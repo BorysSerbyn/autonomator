@@ -69,3 +69,30 @@ func TestProxies(t *testing.T) {
 		t.Fatalf("%v", err)
 	}
 }
+
+func TestPushSettings(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "relay.yaml")
+	c, _ := Load(path)
+	if !c.Pushing() || c.Heartbeat != "" {
+		t.Fatalf("defaults: %+v", c)
+	}
+	_ = os.WriteFile(path, []byte("push: false\nheartbeat-url: https://hc.example/ping/abc\n"), 0o600)
+	c, err := Load(path)
+	if err != nil || c.Pushing() || c.Heartbeat != "https://hc.example/ping/abc" {
+		t.Fatalf("%+v %v", c, err)
+	}
+	if err := c.Save(path); err != nil {
+		t.Fatal(err)
+	}
+	if again, _ := Load(path); again.Pushing() || again.Heartbeat != c.Heartbeat {
+		t.Fatalf("not kept: %+v", again)
+	}
+	_ = os.WriteFile(path, []byte("push: true\n"), 0o600)
+	if c, _ := Load(path); !c.Pushing() {
+		t.Fatal("push: true isn't pushing")
+	}
+	_ = os.WriteFile(path, []byte("heartbeat-url: ftp://hc.example\n"), 0o600)
+	if _, err := Load(path); err == nil || !strings.Contains(err.Error(), "heartbeat-url") {
+		t.Fatalf("%v", err)
+	}
+}

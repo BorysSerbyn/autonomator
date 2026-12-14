@@ -12,6 +12,7 @@ import (
 	"time"
 
 	"github.com/BorysSerbyn/autonomator/relay/internal/config"
+	"github.com/BorysSerbyn/autonomator/relay/internal/push"
 	"github.com/BorysSerbyn/autonomator/relay/internal/session"
 	"github.com/BorysSerbyn/autonomator/relay/internal/wire"
 )
@@ -34,24 +35,29 @@ type kept struct {
 	heardAt    time.Time
 	fetch      chan struct{}
 	link       *session.Link
+	listener
 }
 
 type Keeper struct {
 	paths      config.Paths
 	FetchDelay time.Duration
+	Backoff    time.Duration
+	Notify     func(context.Context, push.Message)
+	Grace      time.Duration
+	Later      func(time.Duration, func()) (stop func() bool)
 	mu         sync.Mutex
 	cores      map[string]*kept
 	changed    func(Core)
 }
 
 func New(paths config.Paths, remotes map[string]config.Remote, transport func(config.Remote) session.Transport, changed func(Core)) *Keeper {
-	k := &Keeper{paths: paths, FetchDelay: time.Second, cores: map[string]*kept{}, changed: changed}
+	k := &Keeper{paths: paths, FetchDelay: time.Second, Grace: 2 * time.Minute, Later: later, cores: map[string]*kept{}, changed: changed}
 	for name, r := range remotes {
 		c := Load(paths, name)
 		if c.State != session.Incompatible {
 			c.State, c.Problem, c.Since = session.Unreachable, "not connected since the relay started", time.Now()
 		}
-		kc := &kept{core: c, fetch: make(chan struct{}, 1)}
+		kc := &kept{core: c, fetch: make(chan struct{}, 1), listener: newListener(paths, name)}
 		kc.link = session.NewLink(transport(r), func(s session.State) { k.linked(kc, s) }, func(m wire.Message) { k.heard(kc, m) })
 		k.cores[name] = kc
 	}
@@ -71,8 +77,10 @@ func Load(paths config.Paths, name string) Core {
 }
 
 func Forget(paths config.Paths, name string) error {
-	if err := os.Remove(paths.Kept(name)); err != nil && !errors.Is(err, os.ErrNotExist) {
-		return err
+	for _, path := range []string{paths.Kept(name), paths.Notified(name)} {
+		if err := os.Remove(path); err != nil && !errors.Is(err, os.ErrNotExist) {
+			return err
+		}
 	}
 	return nil
 }
@@ -80,10 +88,23 @@ func Forget(paths config.Paths, name string) error {
 func (k *Keeper) Run(ctx context.Context) {
 	var wg sync.WaitGroup
 	for _, kc := range k.cores {
+		if k.Backoff > 0 {
+			kc.link.MinBackoff, kc.link.MaxBackoff = k.Backoff, k.Backoff
+		}
 		wg.Go(func() { kc.link.Run(ctx) })
 		wg.Go(func() { k.fetchLoop(ctx, kc) })
+		wg.Go(func() { k.listen(ctx, kc) })
+		wg.Go(func() { k.deliver(ctx, kc) })
 	}
 	wg.Wait()
+	for _, kc := range k.cores {
+		k.mu.Lock()
+		if kc.stop != nil {
+			kc.stop()
+			kc.stop = nil
+		}
+		k.mu.Unlock()
+	}
 }
 
 func (k *Keeper) Cores() []Core {
@@ -147,10 +168,15 @@ func (k *Keeper) linked(kc *kept, s session.State) {
 	})
 	if s.State != session.Connected {
 		log.Printf("core %s: %s: %s", kc.core.Name, s.State, s.Problem)
+		if s.State == session.Unreachable {
+			k.down(kc)
+		}
 		return
 	}
 	log.Printf("core %s: connected (%s %s)", kc.core.Name, s.Hello.App, s.Hello.Version)
 	requestFetch(kc)
+	k.up(kc)
+	signal(kc.window)
 }
 
 func (k *Keeper) heard(kc *kept, m wire.Message) {
@@ -161,6 +187,8 @@ func (k *Keeper) heard(kc *kept, m wire.Message) {
 	case m.Type == "status" && m.Status != nil:
 		k.update(kc, func(c *Core) { c.Status, kc.needStatus = m.Status, false })
 		requestFetch(kc)
+	case m.Type == "notification":
+		signal(kc.window)
 	case m.Type == "scheduler" && m.SchedulerAlive != nil:
 		k.update(kc, func(c *Core) {
 			if c.Hello != nil {
@@ -172,9 +200,11 @@ func (k *Keeper) heard(kc *kept, m wire.Message) {
 	}
 }
 
-func requestFetch(kc *kept) {
+func requestFetch(kc *kept) { signal(kc.fetch) }
+
+func signal(ch chan struct{}) {
 	select {
-	case kc.fetch <- struct{}{}:
+	case ch <- struct{}{}:
 	default:
 	}
 }

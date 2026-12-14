@@ -80,6 +80,9 @@ type page struct {
 	Run      wire.RunRecord
 	Output   string
 	Update   string
+	Said     string
+	Push     pushView
+	Notify   bool
 }
 
 var healthWords = map[string]string{"ok": "OK", "attention": "Attention", "error": "Error", "none": "Not running"}
@@ -264,7 +267,7 @@ var templates = func() map[string]*template.Template {
 		"dot":   func(health string, running bool) dot { return dot{health, running} },
 		"asset": func(path string) string { return "/static/" + path + "?v=" + pwa.Version }}
 	m := map[string]*template.Template{}
-	for _, name := range []string{"signin", "cores", "core", "runs", "run", "problem"} {
+	for _, name := range []string{"signin", "cores", "core", "runs", "run", "problem", "notifications"} {
 		m[name] = template.Must(template.New("").Funcs(funcs).ParseFS(pwa.Templates, "layout.html", name+".html"))
 	}
 	return m
@@ -288,7 +291,7 @@ func notFound(w http.ResponseWriter, what string) {
 }
 
 func (s *Server) cores(w http.ResponseWriter, _ *http.Request) {
-	p := page{Title: "Cores", Update: s.Updates.Available()}
+	p := page{Title: "Cores", Update: s.Updates.Available(), Notify: s.Push != nil}
 	for _, c := range s.Cores.Cores() {
 		p.Cores = append(p.Cores, view(c))
 	}
