@@ -48,7 +48,7 @@ restrict,command="/home/me/.local/lib/autonomator/bin/autono serve" ssh-ed25519 
 ```
 
 - **`serve`** (full access): see everything, and run, stop, pause, resume, fire and acknowledge; never add, trust, edit, sign in or read secrets
-- **`serve --read-only`**: only see routines, hooks, streams and runs, without their tool calls, logs or files, and no notifications
+- **`serve --read-only`**: only see routines, hooks, streams, runs and notifications, without runs' tool calls, logs or files, and acknowledge nothing
 
 A key limited this way can't open a shell any more, so give the remote a key of its own and keep yours for logging in, with a host of its own in `~/.ssh/config`:
 
@@ -88,8 +88,8 @@ A remote's problems are yours: one that's red makes your dot red, and one waitin
 **Windows can't be a remote yet**: a Windows machine is refused as incompatible. A Windows desktop can add remotes.
 
 ## Notifications from a remote
-A remote's notifications (a failed run, an update, and what its routines and hooks send, including those to acknowledge) appear on every desktop connected to it, saying which remote they're from; clicking one opens what it's about on that remote. The Notifications screen lists them with yours, labelled with the remote, and loads older ones as you scroll.
+A remote's notifications (a failed run, an update, and what its routines and hooks send, including those to acknowledge) appear on every desktop connected to it, saying which remote they're from; clicking one opens what it's about on that remote. The Notifications screen lists them with yours, labelled with the remote: all it had when your desktop connected, and each since, kept as yours are.
 
-Acknowledging one (its button, opening it, or `autono notifications ack homelab:<id>`) acknowledges it on the remote, so it's gone from every desktop connected to it. `notifications ack --all` acknowledges only yours.
+Acknowledging one (its button, opening it, or `autono notifications ack homelab:<id>`) acknowledges it on the remote, so it's gone from every desktop connected to it. `notifications ack --all` acknowledges only yours; **Acknowledge All** in the Notifications screen acknowledges every waiting one it lists, each on its own core.
 
-While a remote can't be reached, its notifications aren't shown at all; when it's back they are, and those made in between are listed but don't pop up.
+While a remote can't be reached, its notifications stay listed as they were; when it's back, those made in between are listed but don't pop up.

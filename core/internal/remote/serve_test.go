@@ -180,7 +180,7 @@ func TestASession(t *testing.T) {
 	}
 	c.next(t, "notification")
 	var w notifications.Window
-	if res := c.ask(t, WindowCommand, nil); json.Unmarshal(res.Output, &w) != nil || w.Count != 2 || w.Waiting != 1 {
+	if res := c.ask(t, serve.WindowCommand, nil); json.Unmarshal(res.Output, &w) != nil || w.Count != 2 || w.Waiting != 1 {
 		t.Fatalf("window: %+v", res)
 	}
 	if err := runstatus.SetSetup(status, []string{"Sign in to Slack"}, time.Now()); err != nil {
@@ -205,7 +205,7 @@ func TestASession(t *testing.T) {
 
 func TestAReadOnlySessionShowsNoSecrets(t *testing.T) {
 	e := history.Entry{Run: runstatus.Run{ID: "r/1", Hook: "r", Outcome: runstatus.OutcomeSuccess}, Inputs: map[string]any{"since": "secret input"}, Result: &llm.Result{Text: "Posted the report", Evidence: "secret evidence", Calls: []llm.Call{{Tool: "secret_call"}}}}
-	st := runstatus.Status{SchemaVersion: runstatus.SchemaVersion, PendingAcknowledgements: 1, Waiting: []runstatus.Waiting{{ID: "n1", Title: "secret waiting"}}}
+	st := runstatus.Status{SchemaVersion: runstatus.SchemaVersion, PendingAcknowledgements: 1, Waiting: []runstatus.Waiting{{ID: "n1", Title: "Fix the build"}}}
 	answers := map[string]Ran{
 		"runs show": {Stdout: []byte(mustJSON(t, e))},
 		"status":    {Stdout: []byte(mustJSON(t, st))},
@@ -235,22 +235,37 @@ func TestAReadOnlySessionShowsNoSecrets(t *testing.T) {
 	}
 }
 
-func TestAReadOnlySessionGetsOnlySystemNotifications(t *testing.T) {
-	notes := filepath.Join(t.TempDir(), "notifications.json")
-	c := startSession(t, &Server{ReadOnly: true, Notifications: notes})
-	c.next(t, "hello")
-	if err := atomicfile.WriteJSON(notes, notifications.File{SchemaVersion: notifications.SchemaVersion, Notifications: []notifications.Notification{
-		{ID: "a", At: time.Now(), Source: notifications.SourceRun, Title: "secret message", Body: "secret body", Acknowledge: true},
-		{ID: "b", At: time.Now(), Source: notifications.SourceSystem, Title: "standup failed"},
-		{ID: "c", At: time.Now(), Source: notifications.SourceSystem, Title: "Sign in to Slack", Target: runstatus.Target{Action: "show-setup"}},
-	}}); err != nil {
-		t.Fatal(err)
-	}
-	c.next(t, "notification")
-	res := c.ask(t, WindowCommand, nil)
-	var w notifications.Window
-	if err := json.Unmarshal(res.Output, &w); err != nil || res.ExitCode != 0 || len(w.Notifications) != 1 || w.Notifications[0].ID != "b" || w.Count != 1 || w.Waiting != 0 {
-		t.Fatalf("window: %+v %v", res, err)
+func TestEveryNotificationStreams(t *testing.T) {
+	for _, readOnly := range []bool{false, true} {
+		notes := filepath.Join(t.TempDir(), "notifications.json")
+		if err := atomicfile.WriteJSON(notes, notifications.File{SchemaVersion: notifications.SchemaVersion, Notifications: []notifications.Notification{
+			{ID: "a", At: time.Now(), Source: notifications.SourceRun, Title: "Ana asked", Body: "in #team", Acknowledge: true},
+			{ID: "b", At: time.Now(), Source: notifications.SourceSystem, Title: "standup failed"},
+		}}); err != nil {
+			t.Fatal(err)
+		}
+		c := startSession(t, &Server{ReadOnly: readOnly, Notifications: notes})
+		if h := c.next(t, "hello").Hello; h.Revision != serve.Revision {
+			t.Fatalf("%+v", h)
+		}
+		for _, id := range []string{"a", "b"} {
+			if m := c.next(t, "notification"); !m.Replayed || m.Notification == nil || m.Notification.ID != id || m.Notification.Title == "" {
+				t.Fatalf("read-only %v, replayed %s: %+v", readOnly, id, m)
+			}
+		}
+		added, err := notifications.Add(notes, notifications.Notification{Source: notifications.SourceRun, Title: "PR reviewed"}, time.Now, notifications.DefaultKeep)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if m := c.next(t, "notification"); m.Replayed || m.Notification.ID != added.ID || m.Notification.Title != "PR reviewed" {
+			t.Fatalf("read-only %v, a new one: %+v", readOnly, m)
+		}
+		if _, err := notifications.Acknowledge(notes, []string{"a"}, false, time.Now()); err != nil {
+			t.Fatal(err)
+		}
+		if m := c.next(t, "notification"); m.Replayed || m.Notification.ID != "a" || m.Notification.AcknowledgedAt == nil || m.Notification.Body != "in #team" {
+			t.Fatalf("read-only %v, acknowledged: %+v", readOnly, m)
+		}
 	}
 }
 

@@ -176,6 +176,8 @@ func TestMCPTools(t *testing.T) {
 	}
 }
 
+var retiredArguments = map[string]string{"notifications_list": "before"}
+
 func TestMCPServesEvery660ToolWithItsArguments(t *testing.T) {
 	var was map[string]map[string][]string
 	if err := json.Unmarshal(ok(os.ReadFile(filepath.Join("testdata", "mcp-tools-6.6.0.json")))(t), &was); err != nil {
@@ -190,6 +192,7 @@ func TestMCPServesEvery660ToolWithItsArguments(t *testing.T) {
 				continue
 			}
 			got := slices.Sorted(maps.Keys(properties(tool)))
+			args = slices.DeleteFunc(args, func(arg string) bool { return retiredArguments[name] == arg })
 			if !slices.Equal(got, args) {
 				t.Errorf("%s: %s takes %v, 6.6.0's took %v", mode, name, got, args)
 			}

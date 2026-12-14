@@ -50,7 +50,6 @@ type keptRemote struct {
 	client     *remote.Client
 	needStatus bool
 	lastSeen   time.Time
-	needNotes  bool
 }
 
 func newRemoteKeeper(layout Layout) *remoteKeeper {
@@ -96,8 +95,8 @@ func (k *remoteKeeper) sync(ctx context.Context, remotes map[string]config.Remot
 }
 
 func (k *remoteKeeper) forget(name string) {
-	notes, shown := k.layout.RemoteNotifications(name), k.layout.RemoteShown(name)
-	for _, f := range []string{k.layout.RemoteCache(name), notes, notes + ".lock", shown, shown + ".lock"} {
+	notes := k.layout.RemoteNotifications(name)
+	for _, f := range []string{k.layout.RemoteCache(name), notes, notes + ".lock"} {
 		_ = os.Remove(f)
 	}
 }
@@ -106,7 +105,6 @@ func (k *remoteKeeper) stop() {
 	for _, r := range k.kept {
 		r.cancel()
 		<-r.done
-		k.update(r, k.dropNotes)
 	}
 }
 
@@ -117,8 +115,6 @@ func (k *remoteKeeper) start(ctx context.Context, name string, cfg config.Remote
 		_ = json.Unmarshal(b, &r.cache)
 	}
 	r.cache.Name, r.cache.Destination, r.cache.Command = name, cfg.Destination, cfg.Command
-	_ = os.Remove(k.layout.RemoteNotifications(name))
-	r.cache.Notifications, r.cache.NotificationsWaiting = 0, 0
 	k.mu.Lock()
 	k.kept[name] = r
 	k.mu.Unlock()
@@ -143,15 +139,12 @@ func (k *remoteKeeper) linked(r *keptRemote, s remote.LinkState) {
 			c.Hello, c.App, c.Version = s.Hello, otherApp(*s.Hello), s.Hello.Version
 		}
 		if state == runstatus.RemoteConnected {
-			c.SchedulerAlive, r.lastSeen, r.needStatus, r.needNotes = s.Hello.SchedulerAlive, now, true, true
-		} else {
-			k.dropNotes(c)
+			c.SchedulerAlive, r.lastSeen, r.needStatus = s.Hello.SchedulerAlive, now, true
 		}
 	}) {
 		logf("remote %s: %s %s", r.name, state, s.Problem)
 	}
 	if state == runstatus.RemoteConnected {
-		_ = os.Remove(k.layout.RemoteShown(r.name))
 		requestFetch(r)
 	}
 }
@@ -166,12 +159,34 @@ func (k *remoteKeeper) heard(r *keptRemote, m remote.Message) {
 		requestFetch(r)
 	case m.Type == "scheduler" && m.SchedulerAlive != nil:
 		k.update(r, func(c *RemoteCache) { c.SchedulerAlive = *m.SchedulerAlive })
-	case m.Type == "notification":
-		k.mu.Lock()
-		r.needNotes = true
-		k.mu.Unlock()
-		requestFetch(r)
+	case m.Type == "notification" && m.Notification != nil:
+		k.keep(r, *m.Notification, m.Replayed)
 	}
+}
+
+func (k *remoteKeeper) keep(r *keptRemote, n notifications.Notification, replayed bool) {
+	now := time.Now()
+	n.DeliveredAt = nil
+	if replayed {
+		n.DeliveredAt = &now
+	}
+	path := k.layout.RemoteNotifications(r.name)
+	changed, err := notifications.Upsert(path, n, notificationKeep(k.layout), now)
+	if err != nil || !changed {
+		if err != nil {
+			logf("remote %s: notifications: %v", r.name, err)
+		}
+		return
+	}
+	f, err := notifications.Load(path)
+	if err != nil {
+		logf("remote %s: notifications: %v", r.name, err)
+		return
+	}
+	k.update(r, func(c *RemoteCache) {
+		c.NotificationsRevision++
+		c.Notifications, c.NotificationsWaiting = len(f.Notifications), len(f.Waiting())
+	})
 }
 
 func setStatus(c *RemoteCache, s *runstatus.Status) {
@@ -205,8 +220,7 @@ func (k *remoteKeeper) fetchLoop(ctx context.Context, r *keptRemote) {
 
 func (k *remoteKeeper) refresh(ctx context.Context, r *keptRemote) {
 	k.mu.Lock()
-	c, needStatus, needNotes := r.client, r.needStatus, r.needNotes && (r.cache.Hello == nil || !r.cache.Hello.ReadOnly)
-	r.needNotes = false
+	c, needStatus := r.client, r.needStatus
 	k.mu.Unlock()
 	if c == nil {
 		return
@@ -227,13 +241,6 @@ func (k *remoteKeeper) refresh(ctx context.Context, r *keptRemote) {
 		}
 		rows[q.key] = out
 	}
-	var window *notifications.Window
-	if needNotes {
-		window = &notifications.Window{}
-		if err := ask(ctx, c, remote.WindowCommand, nil, window); err != nil {
-			failed, window = append(failed, err.Error()), nil
-		}
-	}
 	if ctx.Err() != nil {
 		return
 	}
@@ -250,13 +257,6 @@ func (k *remoteKeeper) refresh(ctx context.Context, r *keptRemote) {
 			setStatus(cache, status)
 			r.needStatus = false
 		}
-		switch {
-		case window != nil:
-			k.keepNotes(cache, *window)
-		case needNotes:
-			k.dropNotes(cache)
-			r.needNotes = true
-		}
 		cache.Problem = problem
 		merged := maps.Clone(cache.Rows)
 		if merged == nil {
@@ -269,28 +269,6 @@ func (k *remoteKeeper) refresh(ctx context.Context, r *keptRemote) {
 			cache.RowsRevision++
 		}
 	})
-}
-
-func (k *remoteKeeper) keepNotes(c *RemoteCache, w notifications.Window) {
-	path := k.layout.RemoteNotifications(c.Name)
-	b, _ := json.Marshal(w)
-	if was, err := os.ReadFile(path); err == nil && bytes.Equal(was, b) {
-		return
-	}
-	if err := atomicfile.Write(path, b); err != nil {
-		logf("remote %s: notifications: %v", c.Name, err)
-		k.dropNotes(c)
-		return
-	}
-	c.NotificationsRevision++
-	c.Notifications, c.NotificationsWaiting = w.Count, w.Waiting
-}
-
-func (k *remoteKeeper) dropNotes(c *RemoteCache) {
-	if err := os.Remove(k.layout.RemoteNotifications(c.Name)); err == nil {
-		c.NotificationsRevision++
-	}
-	c.Notifications, c.NotificationsWaiting = 0, 0
 }
 
 func ask(ctx context.Context, c *remote.Client, command string, args map[string]any, out any) error {

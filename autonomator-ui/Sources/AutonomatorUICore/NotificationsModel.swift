@@ -28,10 +28,6 @@ extension CLI {
     public func acknowledge(_ ids: [String]) -> Result<Components.Schemas.AckOutput, Failure> {
         call(Components.Schemas.AckOutput.self, ["notifications", "ack"] + ids)
     }
-
-    public func acknowledgeAll() -> Result<Components.Schemas.AckOutput, Failure> {
-        call(Components.Schemas.AckOutput.self, ["notifications", "ack", "--all"])
-    }
 }
 
 @MainActor
@@ -104,7 +100,9 @@ public final class NotificationsModel: ObservableObject {
     }
 
     public func acknowledgeAll() async {
-        await ack("*") { $0.acknowledgeAll().map { _ in () } }
+        let ids = notes.filter(\.waiting).map(\.id)
+        guard !ids.isEmpty else { return }
+        await ack("*") { $0.acknowledge(ids).map { _ in () } }
     }
 
     public func click(_ id: String) async -> Components.Schemas.ClickOutput? {

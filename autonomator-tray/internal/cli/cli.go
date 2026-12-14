@@ -112,9 +112,6 @@ func (c CLI) Notifications(filter string, limit int) ([]contract.ListedNotificat
 
 func (c CLI) Acknowledge(ids ...string) error {
 	args := append([]string{"notifications", "ack"}, ids...)
-	if len(ids) == 0 {
-		args = append(args, "--all")
-	}
 	var out map[string]any
 	return c.call(&out, args...)
 }

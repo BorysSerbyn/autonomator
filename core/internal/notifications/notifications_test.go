@@ -80,8 +80,6 @@ func TestList(t *testing.T) {
 	check("system", f.List(Filter{Source: SourceSystem}, 0), update, failed)
 	check("pending", f.List(Filter{Pending: true}, 0), oldWait, update, acked, newWait)
 	check("limit", f.List(Filter{}, 3), newWait, oldWait, link)
-	check("before", f.List(Filter{Before: link.ID}, 2), acked, update)
-	check("before, filtered", f.List(Filter{Before: oldWait.ID, Source: SourceSystem}, 0), update, failed)
 }
 
 func TestKeep(t *testing.T) {

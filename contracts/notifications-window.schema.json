@@ -17,7 +17,7 @@
             "system",
             "run"
           ],
-          "description": "Source is \"system\" (the app's own: something that turned red or recovered, a catch-up's end,\nan app not reopened, an update, setup) or \"run\" (what was asked for in a run:\na plugin's, such as notify_me's, or a program's through $PA_NOTIFY)."
+          "description": "Source is \"system\" (the app's own: something that turned red or recovered, a catch-up's end,\nan app not reopened, an update) or \"run\" (what was asked for in a run:\na plugin's, such as notify_me's, or a program's through $PA_NOTIFY)."
         },
         "title": {
           "type": "string"
@@ -134,5 +134,5 @@
     "waiting"
   ],
   "title": "Notifications window",
-  "description": "What `serve` answers `notifications window` with: Window is a bounded part of a core's notifications: the newest WindowSize, the oldest WindowSize waiting, and how many there are, and waiting. Setup's are left out, and a read-only session's holds only source system."
+  "description": "What `serve` answers `notifications window` with: Window is a bounded part of a core's notifications: the newest WindowSize, the oldest WindowSize waiting, and how many there are, and waiting; serve answers it for clients from before revision 1, which follow it instead of the notification messages."
 }

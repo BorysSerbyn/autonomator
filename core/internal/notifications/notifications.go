@@ -9,6 +9,7 @@ import (
 	"io/fs"
 	"net/url"
 	"os"
+	"reflect"
 	"slices"
 	"strings"
 	"time"
@@ -40,7 +41,7 @@ type File struct {
 type Notification struct {
 	ID     string    `json:"id"`
 	At     time.Time `json:"at"`
-	Source string    `json:"source" jsonschema:"enum=system,enum=run" desc:"Source is \"system\" (the app's own: something that turned red or recovered, a catch-up's end,\nan app not reopened, an update, setup) or \"run\" (what was asked for in a run:\na plugin's, such as notify_me's, or a program's through $PA_NOTIFY)."`
+	Source string    `json:"source" jsonschema:"enum=system,enum=run" desc:"Source is \"system\" (the app's own: something that turned red or recovered, a catch-up's end,\nan app not reopened, an update) or \"run\" (what was asked for in a run:\na plugin's, such as notify_me's, or a program's through $PA_NOTIFY)."`
 	Title  string    `json:"title"`
 	Body   string    `json:"body,omitempty"`
 	runstatus.Target
@@ -79,7 +80,6 @@ type Filter struct {
 	Waiting, Acknowledged bool
 	Source                string
 	Pending               bool
-	Before                string
 }
 
 func (f *File) List(filter Filter, limit int) []ListedNotification {
@@ -88,10 +88,6 @@ func (f *File) List(filter Filter, limit int) []ListedNotification {
 	if filter.Pending {
 		list = slices.Clone(f.Notifications)
 		slices.SortStableFunc(list, func(a, b Notification) int { return a.At.Compare(b.At) })
-	}
-	if filter.Before != "" {
-		i := slices.IndexFunc(list, func(n Notification) bool { return n.ID == filter.Before })
-		list = list[i+1:]
 	}
 	for _, n := range list {
 		switch {
@@ -185,9 +181,6 @@ func AddRun(path string, n Notification, clock func() time.Time, keep Keep, limi
 		}
 		now := clock()
 		n.ID, n.At = now.UTC().Format("20060102T150405")+"-"+hex.EncodeToString(b), now
-		if IsSetup(n) {
-			f.Notifications = slices.DeleteFunc(f.Notifications, IsSetup)
-		}
 		f.Notifications = prune(append(f.Notifications, n), keep, now)
 		f.SchemaVersion = SchemaVersion
 		return nil
@@ -195,11 +188,32 @@ func AddRun(path string, n Notification, clock func() time.Time, keep Keep, limi
 	return n, err
 }
 
-func DropSetup(path string) error {
-	return update(path, func(f *File) { f.Notifications = slices.DeleteFunc(f.Notifications, IsSetup) })
+var errUnchanged = errors.New("unchanged")
+
+func Upsert(path string, n Notification, keep Keep, now time.Time) (changed bool, err error) {
+	err = atomicfile.UpdateJSON(path, Load, func(f *File) error {
+		i := slices.IndexFunc(f.Notifications, func(x Notification) bool { return x.ID == n.ID })
+		switch {
+		case i < 0:
+			f.Notifications = prune(append(f.Notifications, n), keep, now)
+		case reflect.DeepEqual(withDelivery(n, f.Notifications[i].DeliveredAt), f.Notifications[i]):
+			return errUnchanged
+		default:
+			f.Notifications[i] = withDelivery(n, f.Notifications[i].DeliveredAt)
+		}
+		f.SchemaVersion = SchemaVersion
+		return nil
+	})
+	if errors.Is(err, errUnchanged) {
+		return false, nil
+	}
+	return err == nil, err
 }
 
-func IsSetup(n Notification) bool { return n.Action == "show-setup" }
+func withDelivery(n Notification, at *time.Time) Notification {
+	n.DeliveredAt = at
+	return n
+}
 
 func Prune(path string, keep Keep, now time.Time) error {
 	f, err := Load(path)

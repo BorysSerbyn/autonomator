@@ -119,20 +119,14 @@ func (n *Notifications) more() {
 	n.Load()
 }
 
-func (n *Notifications) acknowledge(id string) {
-	key := id
-	if key == "" {
-		key = "*"
+func (n *Notifications) acknowledge(key string, ids []string) {
+	if len(ids) == 0 {
+		return
 	}
 	n.acknowledging[key], n.err = true, ""
 	n.refresh()
 	n.async(func() func() {
-		var err error
-		if id == "" {
-			err = n.cli.Acknowledge()
-		} else {
-			err = n.cli.Acknowledge(id)
-		}
+		err := n.cli.Acknowledge(ids...)
 		return func() {
 			delete(n.acknowledging, key)
 			n.err = ""
@@ -143,6 +137,16 @@ func (n *Notifications) acknowledge(id string) {
 			n.Load()
 		}
 	})
+}
+
+func (n *Notifications) waitingShown() []string {
+	var ids []string
+	for _, note := range n.list {
+		if note.Waiting {
+			ids = append(ids, note.ID)
+		}
+	}
+	return ids
 }
 
 func (n *Notifications) open(id string) {
@@ -182,7 +186,7 @@ func (n *Notifications) render() fyne.CanvasObject {
 	title := lines(pageTitle("Notifications"), secondary(subtitle))
 	var all fyne.CanvasObject = container.NewHBox()
 	if n.waiting > 1 {
-		b := widget.NewButton("Acknowledge All", func() { n.acknowledge("") })
+		b := widget.NewButton("Acknowledge All", func() { n.acknowledge("*", n.waitingShown()) })
 		if n.acknowledging["*"] {
 			b.Disable()
 		}
@@ -274,7 +278,7 @@ func (n *Notifications) row(note contract.ListedNotification) fyne.CanvasObject 
 	case n.acknowledging[id]:
 		body.Add(container.NewHBox(spinner()))
 	default:
-		ack := widget.NewButton("Acknowledge", func() { n.acknowledge(id) })
+		ack := widget.NewButton("Acknowledge", func() { n.acknowledge(id, []string{id}) })
 		ack.Importance = widget.HighImportance
 		body.Add(padded(2, 2, 0, 0, container.NewHBox(ack)))
 	}

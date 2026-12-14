@@ -18,9 +18,11 @@ func TestRemoteNotifications(t *testing.T) {
 	now := time.Now()
 	look := addNotification(t, there, notifications.Notification{Source: notifications.SourceRun, Title: "look", Body: "now", Acknowledge: true, Hook: "backup", Run: "r1"}, now.Add(-3*time.Minute))
 	app := addNotification(t, there, notifications.Notification{Source: notifications.SourceSystem, Title: "updated"}, now.Add(-time.Minute))
+	ask := addNotification(t, there, notifications.Notification{Source: notifications.SourceRun, Title: "ask", Body: "now", Acknowledge: true}, now.Add(-4*time.Minute))
 	mine := addNotification(t, here, notifications.Notification{Source: notifications.SourceSystem, Title: "mine"}, now.Add(-90*time.Second))
 	f, _ := notifications.Load(there.Layout.Notifications())
-	must(t, atomicfile.WriteJSON(here.Layout.RemoteNotifications("homelab"), f.Window()))
+	f.Notifications = append(f.Notifications, notifications.Notification{ID: "gone", At: now.Add(-5 * time.Minute), Source: notifications.SourceRun, Title: "gone", Body: "b", Acknowledge: true})
+	must(t, atomicfile.WriteJSON(here.Layout.RemoteNotifications("homelab"), f))
 	ids := func(args ...string) string {
 		t.Helper()
 		list := cliJSON[[]notifications.ListedNotification](t, cfg, append([]string{"notifications", "list"}, args...)...)
@@ -29,19 +31,20 @@ func TestRemoteNotifications(t *testing.T) {
 	q := func(id string) string { return "homelab:" + id }
 
 	list := cliJSON[[]notifications.ListedNotification](t, cfg, "notifications", "list")
-	if got := strings.Join(names(list, func(n notifications.ListedNotification) string { return n.ID }), " "); got != q(look)+" "+q(app)+" "+mine {
+	if got := strings.Join(names(list, func(n notifications.ListedNotification) string { return n.ID }), " "); got != q(look)+" "+q(ask)+" "+q("gone")+" "+q(app)+" "+mine {
 		t.Fatalf("one order across all: %s", got)
 	}
 	if l := list[0]; l.Remote != "homelab" || l.Hook != "homelab:backup" || l.Run != "homelab:r1" || !l.Waiting {
 		t.Fatalf("%+v", l)
 	}
-	cliFails(t, cfg, "needs --remote", "notifications", "list", "--before", q(look))
-	if got := ids("--remote", "homelab", "--before", q(look)); got != q(app) {
-		t.Fatalf("--before asked of the remote: %s", got)
-	}
-	mustCLI(t, cfg, "notifications", "delivered", q(look), mine)
+	mustCLI(t, cfg, "notifications", "delivered", q(look), q("pruned"), mine, q("gone"), q(ask))
 	if got := ids("--pending"); got != q(app) {
-		t.Fatalf("delivered here: %s", got)
+		t.Fatalf("delivered here, one no longer kept among them: %s", got)
+	}
+	mustCLI(t, cfg, "notifications", "ack", q(ask))
+	cliFails(t, cfg, "gone", "notifications", "ack", q("gone"))
+	if got := ids("--waiting"); got != q(look)+" "+q("gone") {
+		t.Fatalf("acknowledged here only once the remote did: %s", got)
 	}
 	if c := cliJSON[engine.ClickOutput](t, cfg, "notifications", "open", q(look)); c.Action != "show-run" || c.Run != "homelab:r1" || !c.Acknowledged {
 		t.Fatalf("%+v", c)

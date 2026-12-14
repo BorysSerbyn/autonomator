@@ -16,7 +16,7 @@ trust: trust.go
 permissions: permissions.go
 sign-ins: signin.go
 apps: apps.go
-setup: setup.go setupnotification.go
+setup: setup.go
 templates: templates.go templateupdates.go
 notifications: rednotifications.go runnotifications.go keepnotifications.go
 remotes: remotes.go remotesync.go remotenotifications.go qualify.go

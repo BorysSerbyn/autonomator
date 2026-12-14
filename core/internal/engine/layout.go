@@ -67,8 +67,6 @@ func (l Layout) RemoteNotifications(name string) string {
 	return l.in("remotes", name+".notifications.json")
 }
 
-func (l Layout) RemoteShown(name string) string { return l.in("remotes", name+".shown.json") }
-
 func (l Layout) StartLog() string { return l.in("start.log") }
 
 func (l Layout) FrontendLog() string { return l.in("frontend.log") }

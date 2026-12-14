@@ -653,22 +653,21 @@ private let notificationWords = """
     let (cli, log) = try scriptedCLI([
         "paths --json": notificationWords,
         "notifications list --limit 51 --json": waitingNote,
-        "notifications ack n7 --json": #"{"acknowledged":[]}"#,
-        "notifications ack --all --json": "!the notifications file is locked",
+        "notifications ack n7 --json": "!the notifications file is locked",
         "notifications open n7 --json":
             #"{"notification":"n7","action":"show-run","routine":"marco-scout","run":"marco-scout/2026-11-23T090000"}"#,
     ])
     let model = NotificationsModel(cli: cli)
     await model.acknowledge("n7")
-    #expect(model.error == nil && model.acknowledging.isEmpty)
+    #expect(model.error == "the notifications file is locked" && model.acknowledging.isEmpty)
     await model.acknowledgeAll()
-    #expect(model.error == "the notifications file is locked")
+    #expect(model.error == "the notifications file is locked" && model.acknowledging.isEmpty)
     let click = await model.click("n7")
     #expect(click?.action == .show_hyphen_run && click?.routine == "marco-scout" && model.error == nil)
     #expect(
         ran(log) == [
             "notifications ack n7 --json", "paths --json", "notifications list --limit 51 --json",
-            "notifications ack --all --json", "notifications list --limit 51 --json",
+            "notifications ack n7 --json", "notifications list --limit 51 --json",
             "notifications open n7 --json",
         ])
 }

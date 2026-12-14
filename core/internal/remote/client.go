@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 
+	"github.com/BorysSerbyn/autonomator/core/internal/notifications"
 	"github.com/BorysSerbyn/autonomator/core/internal/product"
 	"github.com/BorysSerbyn/autonomator/core/internal/runstatus"
 	"github.com/BorysSerbyn/autonomator/core/internal/sysenv"
@@ -11,9 +12,9 @@ import (
 )
 
 type (
-	Message   = serve.Message[runstatus.Status]
-	Client    = serve.Client[runstatus.Status]
-	LinkState = serve.LinkState[runstatus.Status]
+	Message   = serve.Message[runstatus.Status, notifications.Notification]
+	Client    = serve.Client[runstatus.Status, notifications.Notification]
+	LinkState = serve.LinkState[runstatus.Status, notifications.Notification]
 )
 
 func Accept(otherApps bool) func(serve.Hello) error {
@@ -29,10 +30,10 @@ func Accept(otherApps bool) func(serve.Hello) error {
 }
 
 func Dial(ctx context.Context, t serve.Transport, otherApps bool) (*Client, error) {
-	return serve.Dial[runstatus.Status](ctx, t, Accept(otherApps))
+	return serve.Dial[runstatus.Status, notifications.Notification](ctx, t, Accept(otherApps))
 }
 
-func NewLink(t serve.Transport, otherApps bool, onState func(LinkState), onMessage func(Message)) *serve.Link[runstatus.Status] {
+func NewLink(t serve.Transport, otherApps bool, onState func(LinkState), onMessage func(Message)) *serve.Link[runstatus.Status, notifications.Notification] {
 	l := serve.NewLink(t, Accept(otherApps), onState, onMessage)
 	l.Slept = sysenv.Slept
 	return l
