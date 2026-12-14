@@ -34,24 +34,27 @@ type App struct {
 
 	signIns      sync.Map
 	perPass      bool
+	passMu       sync.Mutex
+	chosen       llm.Backend
+	secretReads  *secrets.Remembered
 	installs     sync.Map
 	appStates    sync.Map
-	signInsOnce  sync.Once
 	knownSignIns *signin.Set
 }
 
-func Load(path string, list []pluginapi.Plugin, secrets secrets.Store) (*App, error) {
+func Load(path string, list []pluginapi.Plugin, store secrets.Store) (*App, error) {
 	files := LayoutOf(path)
 	cfg, err := config.Load(path)
 	if err != nil {
 		return nil, err
 	}
-	set, err := plugins.New(cfg, list, secrets, path, files.Plugins(), files.Locks())
+	reads := secrets.Remember(store)
+	set, err := plugins.New(cfg, list, reads, path, files.Plugins(), files.Locks())
 	if err != nil {
 		return nil, err
 	}
 	set.ReadFolder = read.Plugin
-	a := &App{Config: cfg, Layout: files, Plugins: set, builtin: list}
+	a := &App{Config: cfg, Layout: files, Plugins: set, builtin: list, secretReads: reads}
 	for i, p := range set.List {
 		if p.InProcess != nil && p.InProcess.Dependencies != nil {
 			set.List[i].Dependencies = slices.Concat(p.Dependencies, p.InProcess.Dependencies(a.host(p.Plugin, plugins.Run{})))

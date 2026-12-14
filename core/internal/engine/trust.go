@@ -28,7 +28,7 @@ func (a *App) trustedRecord(name string) (trust.Record, bool, error) {
 }
 
 var forgetTrust = forgetter{left: "but not its trust", forget: func(a *App, d deletion) error {
-	defer a.forgetInstalls()
+	defer a.Reread()
 	return a.trustStore().Forget(d.name)
 }}
 
@@ -39,7 +39,7 @@ func (a *App) Trust(x Installation) error {
 	if err != nil {
 		return err
 	}
-	defer a.forgetInstalls()
+	defer a.Reread()
 	return a.trustStore().Trust(map[string]trust.Approval{x.Name(): ap}, time.Now())
 }
 

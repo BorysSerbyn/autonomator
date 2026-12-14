@@ -19,7 +19,30 @@ var secretStore = engine.SecretStore
 type pluginsKey struct{}
 
 func withPlugins(ctx context.Context, ps []pluginapi.Plugin) context.Context {
-	return context.WithValue(ctx, pluginsKey{}, ps)
+	return context.WithValue(context.WithValue(ctx, pluginsKey{}, ps), usedKey{}, &usedApp{})
+}
+
+type usedKey struct{}
+
+type usedApp struct{ a *engine.App }
+
+func used(cmd *cobra.Command) *usedApp {
+	u, _ := cmd.Context().Value(usedKey{}).(*usedApp)
+	if u == nil {
+		return &usedApp{}
+	}
+	return u
+}
+
+func (u *usedApp) take() *engine.App {
+	a := u.a
+	u.a = nil
+	return a
+}
+
+func onePass(cmd *cobra.Command, a *engine.App) {
+	a.OnePass()
+	used(cmd).a = a
 }
 
 func pluginsFrom(ctx context.Context) []pluginapi.Plugin {
@@ -56,6 +79,7 @@ func withApp(run func(cmd *cobra.Command, a *engine.App, args []string) error) f
 		if err != nil {
 			return err
 		}
+		onePass(cmd, a)
 		warnLeft(cmd, a)
 		return run(cmd, a, args)
 	}
@@ -68,6 +92,7 @@ func withAppForEdit(run func(cmd *cobra.Command, a *engine.App, args []string) e
 			return err
 		}
 		defer unlock()
+		onePass(cmd, a)
 		warnLeft(cmd, a)
 		return run(cmd, a, args)
 	}

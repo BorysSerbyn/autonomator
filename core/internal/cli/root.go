@@ -126,9 +126,13 @@ func refreshStatus(cmd *cobra.Command) {
 	if _, err := os.Stat(filepath.Dir(cfg)); err != nil {
 		return
 	}
-	a, err := loadApp(cmd)
-	if err != nil {
-		return
+	a := used(cmd).take()
+	if a == nil || !ranReadOnly(cmd) {
+		var err error
+		if a, err = loadApp(cmd); err != nil {
+			return
+		}
+		a.OnePass()
 	}
 	if !ranReadOnly(cmd) {
 		_ = a.Changed(time.Now())

@@ -138,9 +138,23 @@ type loadedStore struct {
 	broken []Broken
 }
 
-func (a *App) forgetInstalls() {
+func (a *App) Reread() {
 	a.installs.Clear()
 	a.appStates.Clear()
+	a.passMu.Lock()
+	a.chosen, a.knownSignIns = nil, nil
+	a.signIns.Clear()
+	a.passMu.Unlock()
+	if a.secretReads != nil {
+		a.secretReads.Forget()
+	}
+}
+
+func (a *App) OnePass() {
+	a.perPass = true
+	if a.secretReads != nil {
+		a.secretReads.Start()
+	}
 }
 
 func (a *App) installed(s Store) ([]Installation, []Broken, error) {
@@ -275,7 +289,7 @@ func (a *App) Delete(w userfiles.Writers, s Store, name string) (Deleted, error)
 	}
 	gone := deletion{store: s, name: name, section: s.section(a, name), installations: named(a.Layout, s, name)}
 	text := s.deleted(a, name)
-	defer a.forgetInstalls()
+	defer a.Reread()
 	path, err := s.writer(w).Delete(s.folder(a.Layout), name)
 	if err != nil {
 		return Deleted{}, err

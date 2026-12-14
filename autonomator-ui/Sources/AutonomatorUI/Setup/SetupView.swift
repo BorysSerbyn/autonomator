@@ -8,6 +8,9 @@ struct SetupView: View {
         ScrollView {
             VStack(alignment: .leading, spacing: 14) {
                 header
+                if !model.loaded && model.loadError == nil {
+                    Loading()
+                }
                 if let error = model.loadError {
                     Banner(
                         title: "Couldn't read setup", message: error, systemImage: "xmark.octagon.fill", tint: .red)

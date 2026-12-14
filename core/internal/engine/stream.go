@@ -302,7 +302,7 @@ func (a *App) TrustWith(approvals map[string]trust.Approval) error {
 	if len(approvals) == 0 {
 		return nil
 	}
-	defer a.forgetInstalls()
+	defer a.Reread()
 	return a.trustStore().Trust(approvals, time.Now())
 }
 
