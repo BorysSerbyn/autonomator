@@ -17,6 +17,7 @@ coverage.*
 # Claude Code: the skills are shared; settings and worktrees stay local
 .claude/*
 !.claude/skills/
+!.claude/rules/
 CLAUDE.local.md
 
 # Secrets and local settings
