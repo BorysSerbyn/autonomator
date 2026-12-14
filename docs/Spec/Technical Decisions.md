@@ -154,8 +154,8 @@ A routine's schedule is one of its settings: in its file, overridable in setting
 ### Rejected
 - **Schedules as separate entries pointing at routines** (as Goose does with recipes): one routine would have several healths and histories
 
-## Decision: templates are shared routine files; none ship
-A **template** is a routine file tracked in the repository's `templates/` so anyone can install it as is or adapt it, project-specific ones included; installed, it's an ordinary routine. "Routine" is what runs and "template" what's shared, so one thing never has two names. The app ships none of its own: templates are the user's or their team's to add, and the feature works with an empty folder.
+## Decision: templates are shared routine files; one ships
+A **template** is a routine file tracked in the repository's `templates/` so anyone can install it as is or adapt it, project-specific ones included; installed, it's an ordinary routine. "Routine" is what runs and "template" what's shared, so one thing never has two names. The app ships none of its own but `app-events` (see "`autono events` streams what the app tells me"): templates are the user's or their team's to add, and the feature works with an empty folder.
 
 ### Rejected
 - **"Recipe"** (Goose's name): a second name for a routine
@@ -317,6 +317,14 @@ A program, hook or stream shared as a template is a folder: its description file
 - **Parameters as settings (`hooks.<name>.params.<param>`)**: no program, hook or stream reads settings for its arguments, and a setting changing them would change what was trusted without a review
 
 Since replaced, for how a template says what it brings, by "a template brings templates, in one list": `withStream` and `withApps` are one `with`. Since replaced, for how it's added, by "one runnable, one store, one folder and one verb set": a program or hook template is added as a routine (`App.AddRoutine`).
+
+## Decision: `autono events` streams what the app tells me, and `$PA_APP` names the app
+A hook should be able to act on what the app itself tells me: forward a failure to a chat, light a lamp while something waits. The app already streams its notifications and its status to its remotes (`serve`), so `autono events` follows its own `serve --read-only` and prints them as a stream's event lines: each notification once, by its ID, and each change of health. On a first start (no cursor) it prints a cursor and skips what was there, so installing it fires nothing for the past; on a restart it prints everything kept and the stream's runner drops what it has seen. The template that runs it, `app-events`, is Autonomator's first, a few lines of shell; it needs the app's executable, which a program can't find on its own (the CLI may not be on its PATH, and an app built on the engine has its own name), so every program and stream gets `$PA_APP`, the running executable's path. It's not an MCP tool: it never ends. Windows is left out for now: a Windows core can't serve yet.
+
+### Rejected
+- **A built-in stream in the engine**: a second kind of stream to supervise, trust and show, for what an ordinary stream does with one command
+- **Reading `notifications.json` and run status directly**: a stream depending on the core's files, which only the core and the CLI read
+- **`$PATH` lookup of the CLI's name**: wrong for an app built on the engine, and absent where the CLI isn't linked
 
 ## Decision: programs ask the app to notify through a file, `$PA_NOTIFY`
 A program or program hook (one polling GitHub for review requests) needs the app's notifications: one posted with `osascript` is Script Editor's, and a click opens Script Editor, not the pull request. It names a file in the run's environment, as `$PA_RESULT` does, and writes a JSON object a line to it; the app reads it when the run ends and records each valid line as one of its notifications about the run, so it opens the link, waits to be acknowledged, and is in the run's history like the rest of the run. A file keeps a program's contract what it was: environment variables and files any language writes, nothing to link or connect to, and it runs by hand all the same. At most 20 a run: a loop gone wrong mustn't bury me. A bad line is noted, not fatal: the run did its work; a notification it got wrong is the program's bug to see in its record.

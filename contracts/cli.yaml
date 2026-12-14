@@ -344,6 +344,9 @@ commands:
         type: bool
         usage: check this core only, not its remotes
     jsonOutput: cli/doctor.schema.json
+  - command: events
+    usage: autono events
+    summary: Print the app's notifications and health changes as a stream's events, as they come
   - command: guide
     usage: autono guide [<topic>] [flags]
     summary: How to write an automation and how to add a plugin, for people and agents

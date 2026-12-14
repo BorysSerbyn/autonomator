@@ -1,0 +1,2 @@
+#!/bin/sh
+exec "$PA_APP" events
