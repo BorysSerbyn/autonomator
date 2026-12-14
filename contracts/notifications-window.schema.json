@@ -205,5 +205,5 @@
     "waiting"
   ],
   "title": "Notifications window",
-  "description": "What `serve` answers `notifications window` with: Window is a bounded part of a core's notifications: the newest WindowSize, the oldest WindowSize waiting, and how many there are, and waiting."
+  "description": "What `serve` answers `notifications window` with: Window is a bounded part of a core's notifications: the newest WindowSize, the oldest WindowSize waiting, and how many there are, and waiting. Setup's are left out, and a read-only session's holds only source system."
 }

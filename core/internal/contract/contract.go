@@ -154,7 +154,7 @@ func serveReference(root *cobra.Command, outputs map[string]any) ([]byte, error)
 		return nil, err
 	}
 	doc := serveDoc{Protocol: remote.Protocol, Commands: []servedDoc{{
-		Command: remote.WindowCommand, Args: map[string]any{"type": "object", "properties": map[string]any{}, "additionalProperties": false},
+		Command: remote.WindowCommand, ReadOnly: true, Args: map[string]any{"type": "object", "properties": map[string]any{}, "additionalProperties": false},
 		Output: "notifications-window.schema.json",
 	}}}
 	for _, c := range cli.ServedCommands(root) {

@@ -65,6 +65,7 @@ func TestCatchUpOnEventsReplaysAndStaysGreen(t *testing.T) {
 	if e := entryOf(t, a, "notes"); e.Gaps != 2 || e.Health != runstatus.HealthAttention {
 		t.Fatalf("before: %+v", e)
 	}
+	told := len(notificationsOf(t, a))
 	was := turnPoll
 	turnPoll = time.Millisecond
 	t.Cleanup(func() { turnPoll = was })
@@ -87,7 +88,7 @@ func TestCatchUpOnEventsReplaysAndStaysGreen(t *testing.T) {
 	if e.LastRun.Outcome != runstatus.OutcomeSuccess || e.Health != runstatus.HealthAttention || e.Gaps != 1 {
 		t.Fatalf("after: %+v", e)
 	}
-	for _, n := range notificationsOf(t, a) {
+	for _, n := range notificationsOf(t, a)[told:] {
 		if n.Source == notifications.SourceSystem && !n.Gaps {
 			t.Fatalf("a failed catch-up notified: %+v", n)
 		}

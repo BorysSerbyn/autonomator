@@ -640,6 +640,14 @@ A notification for every run that failed, needed a sign-in, or was skipped or mi
 - **Remembering it in memory only**: every restart would tell me again about everything red
 - **Remembering the reason told, and telling again when it changes**: a routine failing for a new reason each time would notify at every run
 
+## Decision: what turned red and is well again is a notification too
+Something that turned red told me so, and nothing told me when it was fixed: I had to open the app to know whether a failing routine had come back. Now the same look that notices what turned red notices what left `red.json`, and tells me once that it recovered, under the same setting, aimed at the run that was well or at the stream. Leaving red because of me isn't recovery: a paused routine or hook keeps its entry already, and one deleted, a paused or deleted stream, or a routine that only needs turning on is dropped from the file without a word.
+
+### Rejected
+- **No notification for recovery, only for turning red**: a failure I was told about stays open in my mind until I look
+- **A setting of its own**: recovery only follows a notification that `runs.failure-notifications` governs; one switch keeps them paired
+- **Recovery for whatever left the file**: pausing or deleting one would tell me it recovered
+
 ## Decision: /usage can't be read only after it keeps failing
 Setup's `usage` step comes up when `/usage` answered without a usage report the app can read, or 3 tries in a row failed. One failed try (a slow start while a routine runs, its rate limit) used to make it a setup step that the next reading took away.
 
@@ -1529,6 +1537,14 @@ What the relay controls it keeps closed by default: it listens only on this mach
 ### Rejected
 - **Refusing a relay address beyond this machine**: the app can't know what's in front of it; a warning says what's at stake
 - **Getting certificates for it**: what's in front of it (Tailscale, Caddy, nginx) already does
+
+## Decision: a read-only session gets the core's own notifications, never routines'
+`serve --read-only` sends `notification` events and answers `notifications window` so a relay can push what needs my attention to my phone, but its window holds only `system` notifications (what turned red or recovered, updates), never `run` ones, and never setup's. A routine's notification carries what the routine chose to say, its body and its link, which can be anything it read; the relay is the most exposed part (reachable from the network, ssh-keyed into every core), so it gets the core's own words about its health, which its status already shows, and nothing a routine wrote. Setup's are left out as for every client: status gives unfinished setup as a reason.
+
+### Rejected
+- **Every notification, as a full session gets**: a routine's messages and their bodies on the most exposed machine
+- **No notifications read-only**: push needs to know what's new, and status alone says only what's red now, not what recovered or what each event was
+- **A flag on the relay's key choosing what it gets**: one more thing to set per core for what should be the same everywhere
 
 ## Decision: the relay never asks for serve; only a forced command answers
 Whatever ssh runs when the key isn't restricted is what the relay asks for. Asking for `serve --read-only` would get a read-only session from a plain key, and leave the relay's key a shell on the core; asking for `true` gets nothing from a plain key, so a session exists only where the core forces one, and a core that sends no hello is refused as unrestricted.

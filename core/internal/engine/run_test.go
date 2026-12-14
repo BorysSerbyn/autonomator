@@ -46,14 +46,40 @@ func TestTurningRedNotifiesOnce(t *testing.T) {
 	enginetest.Load(t, a.Layout.Config()).NotifyTurnedRed(time.Now())
 	redNotifications(t, a, 1)
 	run(&enginetest.Backend{}, engine.RunOptions{})
-	run(failingBackend{}, engine.RunOptions{})
+	n = redNotifications(t, a, 2)[1]
+	if last := enginetest.LastRun(a, "r"); n.Source != notifications.SourceSystem || n.Title != "r recovered" || n.Hook != "r" || n.Run != last.ID || n.Action != "show-run" {
+		t.Fatalf("recovery: %+v", n)
+	}
+	a.NotifyTurnedRed(time.Now())
 	redNotifications(t, a, 2)
+	run(failingBackend{}, engine.RunOptions{})
+	redNotifications(t, a, 3)
 	run(&enginetest.Backend{}, engine.RunOptions{})
 	run(failingBackend{}, engine.RunOptions{DryRun: true})
-	redNotifications(t, a, 2)
+	redNotifications(t, a, 4)
 	enginetest.Set(t, a.Layout.Config(), "runs.failure-notifications", "false")
 	run(failingBackend{}, engine.RunOptions{})
-	redNotifications(t, a, 2)
+	run(&enginetest.Backend{}, engine.RunOptions{})
+	redNotifications(t, a, 4)
+}
+
+func TestPausingARedRoutineIsNoRecovery(t *testing.T) {
+	a := enginetest.Fixture(t, map[string]string{"r": "queue"}, nil)
+	r, _ := a.Runnable("r")
+	a.NotifyTurnedRed(time.Now())
+	enginetest.UseBackend(t, failingBackend{})
+	_, _ = a.Run(context.Background(), r, engine.RunOptions{})
+	redNotifications(t, a, 1)
+	if err := a.SetEnabled(r, false); err != nil {
+		t.Fatal(err)
+	}
+	if err := a.SyncStatus(time.Now()); err != nil {
+		t.Fatal(err)
+	}
+	a.NotifyTurnedRed(time.Now())
+	if n := redNotifications(t, a, 1)[0]; n.Title != "r failed" {
+		t.Fatalf("%+v", n)
+	}
 }
 
 func redNotifications(t *testing.T, a *engine.App, want int) []notifications.Notification {
