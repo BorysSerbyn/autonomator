@@ -29,7 +29,7 @@ func listen(t *testing.T, paths config.Paths, serve *fakeserve.Serve, change fun
 	l := &listening{pushed: make(chan push.Message, 200)}
 	l.Keeper = keeper.New(paths, remotes, func(config.Remote) session.Transport { return serve }, nil)
 	l.FetchDelay, l.Backoff = time.Millisecond, time.Millisecond
-	l.Notify = func(_ context.Context, m push.Message) { l.pushed <- m }
+	l.Notify = func(_ context.Context, m push.Message) bool { l.pushed <- m; return true }
 	if change != nil {
 		change(l.Keeper)
 	}
@@ -226,9 +226,10 @@ func TestAPushCutShortIsSentAfterARestart(t *testing.T) {
 	serve := fakeserve.New()
 	sending := make(chan push.Message, 1)
 	l := listen(t, paths, serve, func(k *keeper.Keeper) {
-		k.Notify = func(ctx context.Context, m push.Message) {
+		k.Notify = func(ctx context.Context, m push.Message) bool {
 			sending <- m
 			<-ctx.Done()
+			return false
 		}
 	})
 	eventually(t, "the first window", func() bool { return windowsAsked(serve) == 1 })

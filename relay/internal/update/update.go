@@ -16,8 +16,13 @@ type Checker struct {
 	Releases string
 	Current  string
 	Client   *http.Client
+	Auto     bool
+	Dir      string
+	Platform string
+	Staged   func(context.Context)
 	mu       sync.Mutex
 	newer    string
+	problem  string
 }
 
 func (c *Checker) Run(ctx context.Context) {
@@ -59,7 +64,45 @@ func (c *Checker) Check(ctx context.Context) error {
 	c.mu.Lock()
 	c.newer = newer
 	c.mu.Unlock()
+	if newer == "" || !c.Auto {
+		c.Fail(nil)
+		return nil
+	}
+	if err := c.stage(ctx, newer); err != nil {
+		c.Fail(err)
+		return nil
+	}
+	c.Fail(nil)
+	if c.Staged != nil {
+		c.Staged(ctx)
+	}
 	return nil
+}
+
+func (c *Checker) Fail(err error) {
+	problem := ""
+	if err != nil {
+		problem = err.Error()
+	}
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	if problem != "" && problem != c.problem {
+		log.Printf("the relay can't update itself: %s", problem)
+	}
+	c.problem = problem
+}
+
+func (c *Checker) Problem() string {
+	if c == nil {
+		return ""
+	}
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	return c.problem
+}
+
+func (c *Checker) Automatic() bool {
+	return c != nil && c.Auto
 }
 
 func httpClient(c *http.Client) *http.Client {

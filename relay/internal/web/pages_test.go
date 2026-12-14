@@ -260,6 +260,10 @@ func TestANewerRelayIsSaid(t *testing.T) {
 		t.Fatal(err)
 	}
 	c.has(t, "/", 200, "autono-relay 9.0.0 is available: install.sh --relay updates it.")
+	c.server.Updates.Auto = true
+	c.has(t, "/", 200, "autono-relay 9.0.0 is available: it's installing itself, then restarts.")
+	c.server.Updates.Fail(errors.New("releases have the relay only for Linux"))
+	c.has(t, "/", 200, "autono-relay 9.0.0 is available: it can't install itself (releases have the relay only for Linux): install.sh --relay updates it, or rebuild the image it runs in.")
 }
 
 func TestAnOfflineCoreIsLastKnown(t *testing.T) {

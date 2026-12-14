@@ -70,21 +70,21 @@ func TestProxies(t *testing.T) {
 	}
 }
 
-func TestPushSettings(t *testing.T) {
+func TestPushAndUpdateSettings(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "relay.yaml")
 	c, _ := Load(path)
-	if !c.Pushing() || c.Heartbeat != "" {
+	if !c.Pushing() || c.Heartbeat != "" || !c.AutoUpdating() {
 		t.Fatalf("defaults: %+v", c)
 	}
-	_ = os.WriteFile(path, []byte("push: false\nheartbeat-url: https://hc.example/ping/abc\n"), 0o600)
+	_ = os.WriteFile(path, []byte("push: false\nheartbeat-url: https://hc.example/ping/abc\nauto-update: false\n"), 0o600)
 	c, err := Load(path)
-	if err != nil || c.Pushing() || c.Heartbeat != "https://hc.example/ping/abc" {
+	if err != nil || c.Pushing() || c.Heartbeat != "https://hc.example/ping/abc" || c.AutoUpdating() {
 		t.Fatalf("%+v %v", c, err)
 	}
 	if err := c.Save(path); err != nil {
 		t.Fatal(err)
 	}
-	if again, _ := Load(path); again.Pushing() || again.Heartbeat != c.Heartbeat {
+	if again, _ := Load(path); again.Pushing() || again.Heartbeat != c.Heartbeat || again.AutoUpdating() {
 		t.Fatalf("not kept: %+v", again)
 	}
 	_ = os.WriteFile(path, []byte("push: true\n"), 0o600)

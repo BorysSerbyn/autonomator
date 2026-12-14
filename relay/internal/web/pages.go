@@ -79,10 +79,15 @@ type page struct {
 	Runs     []wire.RunSummary
 	Run      wire.RunRecord
 	Output   string
-	Update   string
+	Update   updateView
 	Said     string
 	Push     pushView
 	Notify   bool
+}
+
+type updateView struct {
+	Version, Problem string
+	Auto             bool
 }
 
 var healthWords = map[string]string{"ok": "OK", "attention": "Attention", "error": "Error", "none": "Not running"}
@@ -291,7 +296,7 @@ func notFound(w http.ResponseWriter, what string) {
 }
 
 func (s *Server) cores(w http.ResponseWriter, _ *http.Request) {
-	p := page{Title: "Cores", Update: s.Updates.Available(), Notify: s.Push != nil}
+	p := page{Title: "Cores", Update: updateView{Version: s.Updates.Available(), Problem: s.Updates.Problem(), Auto: s.Updates.Automatic()}, Notify: s.Push != nil}
 	for _, c := range s.Cores.Cores() {
 		p.Cores = append(p.Cores, view(c))
 	}

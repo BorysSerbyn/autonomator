@@ -7,6 +7,7 @@ import (
 	"flag"
 	"fmt"
 	"io"
+	"net/http"
 	"slices"
 	"strings"
 
@@ -21,6 +22,9 @@ type App struct {
 	Paths          config.Paths
 	Transport      func(config.Paths, config.Remote) session.Transport
 	Releases       string
+	Client         *http.Client
+	Platform       string
+	Exec           func(path string, env []string) error
 	in             *bufio.Reader
 }
 

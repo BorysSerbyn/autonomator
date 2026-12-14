@@ -186,13 +186,14 @@ The relay (`autono-relay`) shows every core's status, read-only, on my phone.
 - **One relay pushes**: `push: false` in `relay.yaml` keeps a relay following its cores' notifications but sending nothing, for when several relays watch the same cores. It's the only thing that does: two relays pushing each send every notification
 - **A heartbeat**: an optional `heartbeat-url`, fetched only after a test notification I send by hand that reached every target. The relay never fetches it on its own, so a monitoring service hears from it only as often as I send a test
 - **Signing in**: one admin user, with a name and a password set in `setup` and changed with `autono-relay password`. Every page but the sign-in page needs me signed in; I stay signed in on a device for 30 days, or until I sign out or the password changes
+- **Updates itself**: with `auto-update` on in `relay.yaml` (the default), a newer release (never a pre-release, never an older one) is installed by the relay itself, however it runs (as a user, in a container with a read-only root, as a sandboxed systemd unit), and it restarts into it between pushes, finishing the one in flight. Only a release whose archive matches its `SHA256SUMS` is installed, checked when it's downloaded and again each time the relay starts into it. The cores page says when a newer relay is released: that it's installing itself, or, when it can't (why, such as a state folder it can't write), that `install.sh --relay` or rebuilding its image updates it. With `auto-update: false` it only says a newer relay is released
 - **Who can reach it is mine to decide**: the relay serves on the address I give it (only this machine unless I say otherwise). Putting HTTPS in front of it and keeping it off the open internet (a tailnet, say) is mine to set up; giving it an address beyond this machine warns that, without HTTPS in front, the password crosses the network readable
 
 ## The relay, kept harmless
 If the relay is taken over, it can do no more than read what it already shows.
 - **Divorced from the cores**: it shares no process, files, user or code with a core, even on the same machine; it reaches every core, a local one included, only over SSH
 - **Read-only, enforced by the cores**: each core decides what the relay's key may do, through the key's `authorized_keys` line, which fixes the command to `serve --read-only`. The relay refuses a core whose session isn't read-only, so a key that could do more is never used
-- **Confined as I run it**: the examples run it as a non-root user that can write only its state, with its program and config read-only; it never updates itself and says when an update is available
+- **Confined as I run it**: the examples run it as a non-root user that can write only its state, with its program and config read-only; it updates itself without writing outside its state (see [[#The relay]])
 - **Nothing worth stealing**: it holds no core's secrets or sign-ins, only its own SSH key, its users' password hashes, and where it pushes to (its Web Push key, the browsers' subscriptions, the ntfy topics)
 
 ## Notifications
