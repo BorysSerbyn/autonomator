@@ -1,0 +1,34 @@
+package engine
+
+import (
+	"os"
+	"testing"
+
+	"github.com/BorysSerbyn/autonomator/core/internal/notifications"
+)
+
+func TestANotificationWrittenByAnOlderVersionStillLists(t *testing.T) {
+	a := testApp(t)
+	old := `{"schemaVersion":1,"notifications":[` +
+		`{"id":"20261213T075430-21a876eff9b6787f","at":"2026-12-13T02:54:30Z","source":"","title":"Autonomator updated to 7.0.0","body":"Installed automatically.","action":""},` +
+		`{"id":"20261213T075431-aaaaaaaaaaaaaaaa","at":"2026-12-13T02:54:31Z","source":"run","title":"later","action":"show-something-new","url":"https://example.com/x"}]}`
+	if err := os.WriteFile(a.Layout.Notifications(), []byte(old), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	list, err := a.ListNotifications([]string{""}, notifications.Filter{}, 0)
+	if err != nil || len(list) != 2 {
+		t.Fatalf("%+v %v", list, err)
+	}
+	for _, n := range list {
+		switch n.Title {
+		case "Autonomator updated to 7.0.0":
+			if n.Action != "show-app" || n.Source != notifications.SourceSystem {
+				t.Errorf("the old one: action %q, source %q", n.Action, n.Source)
+			}
+		case "later":
+			if n.Action != "open-url" || n.Source != notifications.SourceRun {
+				t.Errorf("the unknown action: %q, source %q", n.Action, n.Source)
+			}
+		}
+	}
+}

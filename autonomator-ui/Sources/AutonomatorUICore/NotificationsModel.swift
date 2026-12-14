@@ -20,8 +20,8 @@ extension CoreNotification {
 
 extension CLI {
     public func notifications(_ filter: NotificationFilter?, limit: Int) -> Result<[CoreNotification], Failure> {
-        call(
-            [CoreNotification].self,
+        callEach(
+            CoreNotification.self,
             ["notifications", "list"] + (filter?.arguments ?? []) + ["--limit", String(limit)])
     }
 

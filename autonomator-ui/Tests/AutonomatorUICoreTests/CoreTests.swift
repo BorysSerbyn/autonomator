@@ -606,6 +606,20 @@ private let notificationWords = """
 }
 
 @MainActor
+@Test func aNotificationTheAppCantReadIsLeftOutNotTheList() async throws {
+    let unreadable =
+        #"{"id":"bad","at":"2026-11-23T09:00:00Z","action":"","title":"Autonomator updated to 7.0.0","source":"","icon":"gear","waiting":false}"#
+    let list = notesJSON(2).replacingOccurrences(of: "},{", with: "},\(unreadable),{")
+    let (cli, _) = try scriptedCLI([
+        "paths --json": notificationWords,
+        "notifications list --limit 51 --json": list,
+    ])
+    let model = NotificationsModel(cli: cli)
+    await model.load()
+    #expect(model.notes.map(\.id) == ["n1", "n2"])
+}
+
+@MainActor
 @Test func aPillFiltersAndChosenAgainShowsEveryOne() async throws {
     let (cli, log) = try scriptedCLI([
         "paths --json": notificationWords,

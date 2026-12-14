@@ -41,6 +41,9 @@ func (u *usedApp) take() *engine.App {
 }
 
 func onePass(cmd *cobra.Command, a *engine.App) {
+	if !ranReadOnly(cmd) || cmd.Annotations[annReadOnlyWith] == "dry-run" {
+		return
+	}
 	a.OnePass()
 	used(cmd).a = a
 }
