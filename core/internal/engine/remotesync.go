@@ -133,24 +133,24 @@ func (k *remoteKeeper) start(ctx context.Context, name string, cfg config.Remote
 }
 
 func (k *remoteKeeper) linked(r *keptRemote, s remote.LinkState) {
-	now := time.Now()
+	now, state := time.Now(), runstatus.RemoteState(s.State)
 	if k.update(r, func(c *RemoteCache) {
-		if c.State != s.State {
+		if c.State != state {
 			c.Since = now
 		}
-		c.State, c.Problem, r.client = s.State, s.Problem, s.Client
+		c.State, c.Problem, r.client = state, s.Problem, s.Client
 		if s.Hello != nil {
 			c.Hello, c.App, c.Version = s.Hello, otherApp(*s.Hello), s.Hello.Version
 		}
-		if s.State == runstatus.RemoteConnected {
+		if state == runstatus.RemoteConnected {
 			c.SchedulerAlive, r.lastSeen, r.needStatus, r.needNotes = s.Hello.SchedulerAlive, now, true, true
 		} else {
 			k.dropNotes(c)
 		}
 	}) {
-		logf("remote %s: %s %s", r.name, s.State, s.Problem)
+		logf("remote %s: %s %s", r.name, state, s.Problem)
 	}
-	if s.State == runstatus.RemoteConnected {
+	if state == runstatus.RemoteConnected {
 		_ = os.Remove(k.layout.RemoteShown(r.name))
 		requestFetch(r)
 	}

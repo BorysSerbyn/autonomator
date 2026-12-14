@@ -19,6 +19,7 @@ import (
 	"github.com/BorysSerbyn/autonomator/core/internal/engine"
 	"github.com/BorysSerbyn/autonomator/core/internal/remote"
 	"github.com/BorysSerbyn/autonomator/core/internal/runstatus"
+	"github.com/BorysSerbyn/autonomator/core/serve"
 )
 
 const annRemote = "remote"
@@ -70,7 +71,7 @@ func doneOnRemote(cmd *cobra.Command, r string, args []string) error {
 	words := append(append([]string{command}, strings.Fields(commandKey(cmd))...), args...)
 	visitSet(cmd, func(f *pflag.Flag) { words = append(words, flagWords(f)...) })
 	for i, w := range words {
-		words[i] = remote.ShellWord(w)
+		words[i] = serve.ShellWord(w)
 	}
 	return fmt.Errorf("done on the remote, on %s: `%s`", r, strings.Join(words, " "))
 }
@@ -114,13 +115,13 @@ func remoteOr[T any](cmd *cobra.Command, a *engine.App, args []string, local fun
 	return local()
 }
 
-func remoteAnswer(cmd *cobra.Command, a *engine.App, args []string, command string, extra map[string]any, out any) (remote.Response, bool, error) {
+func remoteAnswer(cmd *cobra.Command, a *engine.App, args []string, command string, extra map[string]any, out any) (serve.Response, bool, error) {
 	if len(args) == 0 {
-		return remote.Response{}, false, nil
+		return serve.Response{}, false, nil
 	}
 	r, name := remote.Split(args[0])
 	if r == "" {
-		return remote.Response{}, false, nil
+		return serve.Response{}, false, nil
 	}
 	res, err := forward(cmd, a, r, command, append([]string{name}, args[1:]...), extra)
 	if err == nil {
@@ -129,7 +130,7 @@ func remoteAnswer(cmd *cobra.Command, a *engine.App, args []string, command stri
 	return res, true, err
 }
 
-func decodeAnswer(cmd *cobra.Command, a *engine.App, res remote.Response, r string, out any) error {
+func decodeAnswer(cmd *cobra.Command, a *engine.App, res serve.Response, r string, out any) error {
 	if err := json.Unmarshal(res.Output, out); err != nil {
 		return fmt.Errorf("%s: %w", r, err)
 	}
@@ -140,10 +141,10 @@ func decodeAnswer(cmd *cobra.Command, a *engine.App, res remote.Response, r stri
 	return nil
 }
 
-func forward(cmd *cobra.Command, a *engine.App, r, command string, args []string, extra map[string]any) (remote.Response, error) {
+func forward(cmd *cobra.Command, a *engine.App, r, command string, args []string, extra map[string]any) (serve.Response, error) {
 	req, err := requestArgs(cmd, r, command, args)
 	if err != nil {
-		return remote.Response{}, err
+		return serve.Response{}, err
 	}
 	maps.Copy(req, extra)
 	res, err := a.OnRemote(cmd.Context(), r, command, req)

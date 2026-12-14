@@ -40,14 +40,14 @@ func newServeCmd() *cobra.Command {
 				return err
 			}
 			ignoreBrokenPipes()
-			return serve(cmd.Context(), cmd.Root(), exe, cmd.InOrStdin(), cmd.OutOrStdout(), a.Layout, readOnly)
+			return serveSession(cmd.Context(), cmd.Root(), exe, cmd.InOrStdin(), cmd.OutOrStdout(), a.Layout, readOnly)
 		}),
 	}
 	cmd.Flags().BoolVar(&readOnly, "read-only", false, "run only status and the list and show commands")
 	return notATool(lasting(cmd), "another core's session, over SSH")
 }
 
-func serve(ctx context.Context, root *cobra.Command, exe string, in io.Reader, out io.Writer, l engine.Layout, readOnly bool) error {
+func serveSession(ctx context.Context, root *cobra.Command, exe string, in io.Reader, out io.Writer, l engine.Layout, readOnly bool) error {
 	commands := servedKeys(root, readOnly)
 	tools, err := serveTools(root, commands)
 	if err != nil {

@@ -1,4 +1,4 @@
-package remote
+package serve
 
 import (
 	"bufio"
@@ -9,20 +9,18 @@ import (
 	"strings"
 	"sync"
 	"time"
-
-	"github.com/BorysSerbyn/autonomator/core/internal/runstatus"
 )
 
 const Protocol = 4
 
 const (
-	maxMessage = 64 << 20
-	maxRequest = 1 << 20
+	MaxMessage = 64 << 20
+	MaxRequest = 1 << 20
 )
 
 var ErrTooBig = errors.New("a message is over the size limit")
 
-var errMalformed = errors.New("not a message")
+var ErrMalformed = errors.New("not a message")
 
 type Hello struct {
 	App            string    `json:"app"`
@@ -60,12 +58,12 @@ func (r Response) Err() error {
 	return fmt.Errorf("it failed (exit %d)", r.ExitCode)
 }
 
-type Message struct {
-	Type           string            `json:"type" jsonschema:"enum=hello,enum=response,enum=status,enum=notification,enum=scheduler,enum=ping"`
-	Hello          *Hello            `json:"hello,omitempty"`
-	Response       *Response         `json:"response,omitempty"`
-	Status         *runstatus.Status `json:"status,omitempty"`
-	SchedulerAlive *bool             `json:"schedulerAlive,omitempty"`
+type Message[S any] struct {
+	Type           string    `json:"type" jsonschema:"enum=hello,enum=response,enum=status,enum=notification,enum=scheduler,enum=ping"`
+	Hello          *Hello    `json:"hello,omitempty"`
+	Response       *Response `json:"response,omitempty"`
+	Status         *S        `json:"status,omitempty"`
+	SchedulerAlive *bool     `json:"schedulerAlive,omitempty"`
 }
 
 type Conn struct {
@@ -74,11 +72,9 @@ type Conn struct {
 	out io.Writer
 }
 
-func NewConn(r io.Reader, w io.Writer) *Conn { return newConn(r, w, maxMessage) }
-
-func newConn(r io.Reader, w io.Writer, readCap int) *Conn {
+func NewConn(r io.Reader, w io.Writer, readLimit int) *Conn {
 	in := bufio.NewScanner(r)
-	in.Buffer(make([]byte, 0, 64<<10), readCap+1)
+	in.Buffer(make([]byte, 0, 64<<10), readLimit+1)
 	return &Conn{in: in, out: w}
 }
 
@@ -87,7 +83,7 @@ func (c *Conn) Send(v any) error {
 	if err != nil {
 		return err
 	}
-	if len(b) > maxMessage {
+	if len(b) > MaxMessage {
 		return ErrTooBig
 	}
 	c.mu.Lock()
@@ -107,7 +103,7 @@ func (c *Conn) Receive(v any) error {
 		return io.EOF
 	}
 	if err := json.Unmarshal(c.in.Bytes(), v); err != nil {
-		return fmt.Errorf("%w: %v", errMalformed, err)
+		return fmt.Errorf("%w: %v", ErrMalformed, err)
 	}
 	return nil
 }

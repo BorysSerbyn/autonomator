@@ -16,17 +16,18 @@ import (
 	"github.com/BorysSerbyn/autonomator/core/internal/llm"
 	"github.com/BorysSerbyn/autonomator/core/internal/notifications"
 	"github.com/BorysSerbyn/autonomator/core/internal/runstatus"
+	"github.com/BorysSerbyn/autonomator/core/serve"
 )
 
 type client struct {
-	conn     *Conn
+	conn     *serve.Conn
 	raw      io.WriteCloser
 	messages chan Message
 	nextID   int
 	ended    chan error
 }
 
-func serve(t *testing.T, srv *Server) *client {
+func startSession(t *testing.T, srv *Server) *client {
 	t.Helper()
 	dir := t.TempDir()
 	if srv.RunStatus == "" {
@@ -50,7 +51,7 @@ func serve(t *testing.T, srv *Server) *client {
 		done <- srv.Serve(ctx)
 		_ = toClient.Close()
 	}()
-	c := &client{conn: NewConn(fromServer, toServer), raw: toServer, messages: make(chan Message, 100)}
+	c := &client{conn: serve.NewConn(fromServer, toServer, serve.MaxMessage), raw: toServer, messages: make(chan Message, 100)}
 	go func() {
 		for {
 			var m Message
@@ -87,10 +88,10 @@ func (c *client) next(t *testing.T, kind string) Message {
 	}
 }
 
-func (c *client) ask(t *testing.T, command string, args map[string]any) Response {
+func (c *client) ask(t *testing.T, command string, args map[string]any) serve.Response {
 	t.Helper()
 	c.nextID++
-	if err := c.conn.Send(Request{ID: c.nextID, Command: command, Args: args}); err != nil {
+	if err := c.conn.Send(serve.Request{ID: c.nextID, Command: command, Args: args}); err != nil {
 		t.Fatal(err)
 	}
 	res := *c.next(t, "response").Response
@@ -121,7 +122,7 @@ func TestASession(t *testing.T) {
 	var out string
 	st := runstatus.Status{SchemaVersion: runstatus.SchemaVersion, Health: runstatus.HealthError,
 		Remotes: []runstatus.Remote{{Name: "homelab", State: runstatus.RemoteUnreachable}}}
-	c := serve(t, &Server{RunStatus: status, Notifications: notes, Ping: 50 * time.Millisecond, Commands: served, FileCommands: []string{"automations logs"},
+	c := startSession(t, &Server{RunStatus: status, Notifications: notes, Ping: 50 * time.Millisecond, Commands: served, FileCommands: []string{"automations logs"},
 		Run: func(_ context.Context, command string, args map[string]any, extra []string) (Ran, error) {
 			ran = append(ran, command+" "+mustJSON(t, args)+" "+strings.Join(extra, " "))
 			switch command {
@@ -134,7 +135,7 @@ func TestASession(t *testing.T) {
 			return Ran{Stdout: []byte(`[]`)}, nil
 		}})
 	h := c.next(t, "hello").Hello
-	if h.Protocol != Protocol || h.ReadOnly || !h.SchedulerAlive || h.BundleID == "" || h.StartedAt.IsZero() {
+	if h.Protocol != serve.Protocol || h.ReadOnly || !h.SchedulerAlive || h.BundleID == "" || h.StartedAt.IsZero() {
 		t.Fatalf("%+v", h)
 	}
 	for _, cmd := range []string{"automations create", "update", "automations list --json", ""} {
@@ -193,8 +194,10 @@ func TestASession(t *testing.T) {
 	}
 	c.next(t, "ping")
 
-	go func() { _, _ = io.WriteString(c.raw, `{"id":1,"command":"`+strings.Repeat("x", maxRequest)+"\"}\n") }()
-	if err := <-c.ended; err == nil || !errors.Is(err, ErrTooBig) {
+	go func() {
+		_, _ = io.WriteString(c.raw, `{"id":1,"command":"`+strings.Repeat("x", serve.MaxRequest)+"\"}\n")
+	}()
+	if err := <-c.ended; err == nil || !errors.Is(err, serve.ErrTooBig) {
 		t.Fatalf("an oversize request: %v", err)
 	}
 	c.ended <- nil
@@ -209,7 +212,7 @@ func TestAReadOnlySessionShowsNoSecrets(t *testing.T) {
 		"runs":      {Stdout: []byte(`{"error": "secret failure"}`), Stderr: "Error: no such routine", ExitCode: 1},
 	}
 	ran := 0
-	c := serve(t, &Server{ReadOnly: true, Commands: []string{"status", "runs", "runs show"}, Run: func(_ context.Context, command string, _ map[string]any, _ []string) (Ran, error) {
+	c := startSession(t, &Server{ReadOnly: true, Commands: []string{"status", "runs", "runs show"}, Run: func(_ context.Context, command string, _ map[string]any, _ []string) (Ran, error) {
 		ran++
 		return answers[command], nil
 	}})
@@ -234,7 +237,7 @@ func TestAReadOnlySessionShowsNoSecrets(t *testing.T) {
 
 func TestAReadOnlySessionGetsOnlySystemNotifications(t *testing.T) {
 	notes := filepath.Join(t.TempDir(), "notifications.json")
-	c := serve(t, &Server{ReadOnly: true, Notifications: notes})
+	c := startSession(t, &Server{ReadOnly: true, Notifications: notes})
 	c.next(t, "hello")
 	if err := atomicfile.WriteJSON(notes, notifications.File{SchemaVersion: notifications.SchemaVersion, Notifications: []notifications.Notification{
 		{ID: "a", At: time.Now(), Source: notifications.SourceRun, Title: "secret message", Body: "secret body", Acknowledge: true},
@@ -253,13 +256,13 @@ func TestAReadOnlySessionGetsOnlySystemNotifications(t *testing.T) {
 
 func TestDisconnectStopsTheCommand(t *testing.T) {
 	stopped := make(chan struct{})
-	c := serve(t, &Server{Commands: served, Run: func(ctx context.Context, _ string, _ map[string]any, _ []string) (Ran, error) {
+	c := startSession(t, &Server{Commands: served, Run: func(ctx context.Context, _ string, _ map[string]any, _ []string) (Ran, error) {
 		<-ctx.Done()
 		close(stopped)
 		return Ran{}, ctx.Err()
 	}})
 	c.next(t, "hello")
-	if err := c.conn.Send(Request{ID: 1, Command: "automations logs", Args: map[string]any{"routine": "r"}}); err != nil {
+	if err := c.conn.Send(serve.Request{ID: 1, Command: "automations logs", Args: map[string]any{"routine": "r"}}); err != nil {
 		t.Fatal(err)
 	}
 	_ = c.raw.Close()

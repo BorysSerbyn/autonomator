@@ -18,10 +18,11 @@ import (
 	"github.com/BorysSerbyn/autonomator/core/internal/product"
 	"github.com/BorysSerbyn/autonomator/core/internal/remote"
 	"github.com/BorysSerbyn/autonomator/core/internal/runstatus"
+	"github.com/BorysSerbyn/autonomator/core/serve"
 )
 
-var RemoteTransport = func(r config.RemoteCore) remote.Transport {
-	return remote.SSH("ssh", r.Destination, r.Command, false)
+var RemoteTransport = func(r config.RemoteCore) serve.Transport {
+	return serve.SSH("ssh", r.Destination, r.Command, false)
 }
 
 const OtherAppsSetting = "remotes.other-apps"
@@ -31,7 +32,7 @@ func (a *App) remoteOtherApps() bool {
 	return err != nil || vals.Bool(OtherAppsSetting)
 }
 
-func otherApp(h remote.Hello) string {
+func otherApp(h serve.Hello) string {
 	if h.BundleID == product.BundleID() {
 		return ""
 	}
@@ -40,7 +41,7 @@ func otherApp(h remote.Hello) string {
 
 type RemoteCache struct {
 	runstatus.Remote
-	Hello  *remote.Hello              `json:"hello,omitempty"`
+	Hello  *serve.Hello               `json:"hello,omitempty"`
 	Status *runstatus.Status          `json:"status,omitempty"`
 	Rows   map[string]json.RawMessage `json:"rows,omitempty"`
 }
@@ -94,10 +95,10 @@ func (a *App) RemoteCommand(name string) (string, bool) {
 	return r.Command, ok
 }
 
-func (a *App) OnRemote(ctx context.Context, name, command string, args map[string]any) (remote.Response, error) {
+func (a *App) OnRemote(ctx context.Context, name, command string, args map[string]any) (serve.Response, error) {
 	r, ok := a.Config.Remotes[name]
 	if !ok {
-		return remote.Response{}, fmt.Errorf("no remote %q", name)
+		return serve.Response{}, fmt.Errorf("no remote %q", name)
 	}
 	res, err := remote.Once(ctx, RemoteTransport(r), a.remoteOtherApps(), command, args)
 	if err != nil {
@@ -106,7 +107,7 @@ func (a *App) OnRemote(ctx context.Context, name, command string, args map[strin
 	return res, nil
 }
 
-func (a *App) OnRemoteEach(ctx context.Context, name, command string, args []map[string]any) ([]remote.Response, error) {
+func (a *App) OnRemoteEach(ctx context.Context, name, command string, args []map[string]any) ([]serve.Response, error) {
 	r, ok := a.Config.Remotes[name]
 	if !ok {
 		return nil, fmt.Errorf("no remote %q", name)
@@ -147,7 +148,7 @@ func authorizedKeys(executable, command string) string {
 	if !strings.HasPrefix(executable, "/") {
 		executable = command
 	}
-	return `restrict,command="` + strings.ReplaceAll(remote.ShellWord(executable)+" serve", `"`, `\"`) + `"`
+	return `restrict,command="` + strings.ReplaceAll(serve.ShellWord(executable)+" serve", `"`, `\"`) + `"`
 }
 
 func (a *App) RemoveRemote(name string) error {
@@ -183,7 +184,7 @@ func (a *App) CheckRemotes(ctx context.Context, name string) (RemotesCheck, erro
 func (a *App) checkRemote(ctx context.Context, name string, r config.RemoteCore) checkedRemote {
 	info := runstatus.Remote{Name: name, Destination: r.Destination, Command: r.Command, State: runstatus.RemoteConnected}
 	c, err := remote.Dial(ctx, RemoteTransport(r), a.remoteOtherApps())
-	var incompatible *remote.IncompatibleError
+	var incompatible *serve.IncompatibleError
 	switch {
 	case errors.As(err, &incompatible):
 		info.State, info.App, info.Version, info.Problem = runstatus.RemoteIncompatible, otherApp(incompatible.Theirs), incompatible.Theirs.Version, err.Error()
@@ -250,13 +251,13 @@ func remoteDoctor(ctx context.Context, r runstatus.Remote, cfg config.RemoteCore
 	for _, f := range theirs.Findings {
 		subject := r.Name
 		if f.Subject != "" {
-			subject += ":" + remote.Printable(f.Subject)
+			subject += ":" + serve.Printable(f.Subject)
 		}
 		fix := said.T("on " + r.Name)
 		if f.Fix != "" {
-			fix = said.T("on " + r.Name + ": " + remote.Printable(f.Fix))
+			fix = said.T("on " + r.Name + ": " + serve.Printable(f.Fix))
 		}
-		out = append(out, Finding{Area: remote.Printable(f.Area), Subject: subject, Problem: runstatus.Problem{Text: remote.Printable(f.Text), FixSays: fix}, Warning: f.Warning})
+		out = append(out, Finding{Area: serve.Printable(f.Area), Subject: subject, Problem: runstatus.Problem{Text: serve.Printable(f.Text), FixSays: fix}, Warning: f.Warning})
 	}
 	return out
 }

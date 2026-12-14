@@ -28,6 +28,7 @@ import (
 	"github.com/BorysSerbyn/autonomator/core/internal/templates"
 	"github.com/BorysSerbyn/autonomator/core/internal/trust"
 	"github.com/BorysSerbyn/autonomator/core/internal/usage"
+	"github.com/BorysSerbyn/autonomator/core/serve"
 )
 
 var typeDescriptions = map[reflect.Type]string{
@@ -106,10 +107,10 @@ var typeDescriptions = map[reflect.Type]string{
 	reflect.TypeFor[notifications.Window]():             "Window is a bounded part of a core's notifications: the newest WindowSize, the oldest WindowSize waiting, and how many there are, and waiting. Setup's are left out, and a read-only session's holds only source system.",
 	reflect.TypeFor[plugins.Trial]():                    "PluginTrial is what trying a plugin found.",
 	reflect.TypeFor[programs.Execution]():               "Execution is how a program's run went: the program's section of its run's record.",
-	reflect.TypeFor[remote.Hello]():                     "Hello is serve's first message.",
+	reflect.TypeFor[serve.Hello]():                      "Hello is serve's first message.",
 	reflect.TypeFor[remote.Message]():                   "Message is what serve sends: Type says which of its fields is set.",
-	reflect.TypeFor[remote.Request]():                   "Request is a CLI command for serve to run.",
-	reflect.TypeFor[remote.Response]():                  "Response answers the request with the same ID.",
+	reflect.TypeFor[serve.Request]():                    "Request is a CLI command for serve to run.",
+	reflect.TypeFor[serve.Response]():                   "Response answers the request with the same ID.",
 	reflect.TypeFor[prompts.Param]():                    "Param is one " + edge.Noun + " parameter.",
 	reflect.TypeFor[runstatus.CatchingUp]():             "CatchingUp is a catch-up under way: of the gaps it took, how many were caught up (Done), failed (Failed) and are still to run (Left).",
 	reflect.TypeFor[runstatus.Gap]():                    "Gap is an occurrence of an " + edge.Noun + " whose runs stand alone that no run succeeded at and I didn't dismiss.",

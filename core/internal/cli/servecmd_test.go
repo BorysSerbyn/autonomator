@@ -12,12 +12,13 @@ import (
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/enginetest"
 	"github.com/BorysSerbyn/autonomator/core/internal/product"
 	"github.com/BorysSerbyn/autonomator/core/internal/remote"
+	"github.com/BorysSerbyn/autonomator/core/serve"
 )
 
 type serveClient struct {
-	conn   *remote.Conn
+	conn   *serve.Conn
 	cmd    *exec.Cmd
-	hello  *remote.Hello
+	hello  *serve.Hello
 	nextID int
 }
 
@@ -38,7 +39,7 @@ func startServe(t *testing.T, cfg string, readOnly bool, prepare ...func(*exec.C
 	stdin := ok(cmd.StdinPipe())(t)
 	stdout := ok(cmd.StdoutPipe())(t)
 	must(t, cmd.Start())
-	c := &serveClient{conn: remote.NewConn(stdout, stdin), cmd: cmd}
+	c := &serveClient{conn: serve.NewConn(stdout, stdin, serve.MaxMessage), cmd: cmd}
 	t.Cleanup(func() {
 		_ = stdin.Close()
 		done := make(chan struct{})
@@ -61,10 +62,10 @@ func startServe(t *testing.T, cfg string, readOnly bool, prepare ...func(*exec.C
 	return c
 }
 
-func (c *serveClient) ask(t *testing.T, command string, args map[string]any) remote.Response {
+func (c *serveClient) ask(t *testing.T, command string, args map[string]any) serve.Response {
 	t.Helper()
 	c.nextID++
-	must(t, c.conn.Send(remote.Request{ID: c.nextID, Command: command, Args: args}))
+	must(t, c.conn.Send(serve.Request{ID: c.nextID, Command: command, Args: args}))
 	for {
 		var m remote.Message
 		must(t, c.conn.Receive(&m))
@@ -82,7 +83,7 @@ func TestServe(t *testing.T) {
 	cfg := a.Layout.Config()
 	enginetest.WritePrompt(t, a.Layout.Automations(), "fresh", "---\nautonomator.outcome: {done: It went., nothingToDo: []}\n---\nGo.\n")
 	c := startServe(t, cfg, false)
-	if h := c.hello; h.App != product.Name || h.Protocol != remote.Protocol || h.ReadOnly {
+	if h := c.hello; h.App != product.Name || h.Protocol != serve.Protocol || h.ReadOnly {
 		t.Fatalf("%+v", h)
 	}
 	if res := c.ask(t, "automations list", nil); res.ExitCode != 0 || !strings.Contains(string(res.Output), `"standup"`) {
@@ -123,7 +124,7 @@ func TestServe(t *testing.T) {
 func TestClientOverServe(t *testing.T) {
 	a := enginetest.Fixture(t, map[string]string{"standup": "queue"}, nil)
 	exe := ok(os.Executable())(t)
-	serve := remote.Command{Path: exe, Args: []string{"--config", a.Layout.Config(), "serve"}, Env: []string{cliEnv + "=1"}}
+	serve := serve.Command{Path: exe, Args: []string{"--config", a.Layout.Config(), "serve"}, Env: []string{cliEnv + "=1"}}
 	ctx := context.Background()
 	if res, err := remote.Once(ctx, serve, false, "automations list", nil); err != nil || res.ExitCode != 0 || !strings.Contains(string(res.Output), `"standup"`) {
 		t.Fatalf("%v %+v", err, res)

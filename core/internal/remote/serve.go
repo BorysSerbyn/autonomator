@@ -15,6 +15,7 @@ import (
 	"github.com/BorysSerbyn/autonomator/core/internal/notifications"
 	"github.com/BorysSerbyn/autonomator/core/internal/product"
 	"github.com/BorysSerbyn/autonomator/core/internal/runstatus"
+	"github.com/BorysSerbyn/autonomator/core/serve"
 )
 
 const WindowCommand = "notifications window"
@@ -38,7 +39,7 @@ type Server struct {
 	Poll, Ping    time.Duration
 	Run           func(ctx context.Context, command string, args map[string]any, extra []string) (Ran, error)
 	Worded        func(*runstatus.Status) *runstatus.Status
-	conn          *Conn
+	conn          *serve.Conn
 }
 
 type watched struct {
@@ -50,17 +51,17 @@ type watched struct {
 func (s *Server) Serve(ctx context.Context) error {
 	ctx, cancel := context.WithCancel(ctx)
 	defer cancel()
-	s.conn = newConn(s.In, s.Out, maxRequest)
+	s.conn = serve.NewConn(s.In, s.Out, serve.MaxRequest)
 	now := time.Now()
 	w := s.start(now)
-	err := s.conn.Send(Message{Type: "hello", Hello: &Hello{
-		App: product.Name, BundleID: product.BundleID(), Version: product.Version, Executable: s.Executable, OS: s.OS, Protocol: Protocol,
+	err := s.conn.Send(Message{Type: "hello", Hello: &serve.Hello{
+		App: product.Name, BundleID: product.BundleID(), Version: product.Version, Executable: s.Executable, OS: s.OS, Protocol: serve.Protocol,
 		ReadOnly: s.ReadOnly, StartedAt: now, SchedulerAlive: w.alive,
 	}})
 	if err != nil {
 		return err
 	}
-	requests := make(chan Request)
+	requests := make(chan serve.Request)
 	ended := make(chan error, 3)
 	go func() { ended <- s.read(ctx, requests) }()
 	go func() { ended <- s.answerAll(ctx, requests) }()
@@ -75,12 +76,12 @@ func (s *Server) Serve(ctx context.Context) error {
 	return err
 }
 
-func (s *Server) read(ctx context.Context, requests chan<- Request) error {
+func (s *Server) read(ctx context.Context, requests chan<- serve.Request) error {
 	for {
-		var req Request
+		var req serve.Request
 		err := s.conn.Receive(&req)
-		if errors.Is(err, errMalformed) {
-			if err := s.respond(Response{ExitCode: 1, Error: err.Error()}); err != nil {
+		if errors.Is(err, serve.ErrMalformed) {
+			if err := s.respond(serve.Response{ExitCode: 1, Error: err.Error()}); err != nil {
 				return err
 			}
 			continue
@@ -96,7 +97,7 @@ func (s *Server) read(ctx context.Context, requests chan<- Request) error {
 	}
 }
 
-func (s *Server) answerAll(ctx context.Context, requests <-chan Request) error {
+func (s *Server) answerAll(ctx context.Context, requests <-chan serve.Request) error {
 	for {
 		select {
 		case req := <-requests:
@@ -109,16 +110,16 @@ func (s *Server) answerAll(ctx context.Context, requests <-chan Request) error {
 	}
 }
 
-func (s *Server) respond(res Response) error {
+func (s *Server) respond(res serve.Response) error {
 	err := s.conn.Send(Message{Type: "response", Response: &res})
-	if errors.Is(err, ErrTooBig) {
-		err = s.conn.Send(Message{Type: "response", Response: &Response{ID: res.ID, ExitCode: 1, Error: err.Error()}})
+	if errors.Is(err, serve.ErrTooBig) {
+		err = s.conn.Send(Message{Type: "response", Response: &serve.Response{ID: res.ID, ExitCode: 1, Error: err.Error()}})
 	}
 	return err
 }
 
-func (s *Server) answer(ctx context.Context, req Request) Response {
-	res := Response{ID: req.ID, ExitCode: 1}
+func (s *Server) answer(ctx context.Context, req serve.Request) serve.Response {
+	res := serve.Response{ID: req.ID, ExitCode: 1}
 	if req.Command == WindowCommand {
 		out, err := s.window()
 		if err != nil {

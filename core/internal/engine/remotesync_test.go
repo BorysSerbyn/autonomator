@@ -17,6 +17,7 @@ import (
 	"github.com/BorysSerbyn/autonomator/core/internal/remote"
 	"github.com/BorysSerbyn/autonomator/core/internal/runstatus"
 	"github.com/BorysSerbyn/autonomator/core/internal/secrets"
+	"github.com/BorysSerbyn/autonomator/core/serve"
 )
 
 type pipeRemote struct {
@@ -107,7 +108,7 @@ func useRemote(t *testing.T, there *App) *pipeRemote {
 	p := &pipeRemote{core: there.Layout, asked: map[string]int{},
 		rows: map[string]string{"automations list": `[{"name":"nightly"}]`, "streams list": `[]`}}
 	was := RemoteTransport
-	RemoteTransport = func(r config.RemoteCore) remote.Transport {
+	RemoteTransport = func(r config.RemoteCore) serve.Transport {
 		if r.Destination != "me@homelab" {
 			return refused{}
 		}
