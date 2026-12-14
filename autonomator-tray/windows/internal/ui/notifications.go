@@ -29,7 +29,7 @@ type Notifications struct {
 	loaded        bool
 	loadError     string
 	errTitle, err string
-	waiting       []string
+	waiting       int
 	acknowledging map[string]bool
 	words         *contract.Section
 
@@ -87,14 +87,12 @@ func (n *Notifications) Load() {
 }
 
 func (n *Notifications) Update(s *contract.RunStatus) {
-	ids := []string{}
+	waiting := 0
 	if s != nil {
-		for _, w := range s.Waiting {
-			ids = append(ids, w.ID)
-		}
+		waiting = s.PendingAcknowledgements
 	}
-	if !reflect.DeepEqual(ids, n.waiting) {
-		n.waiting = ids
+	if waiting != n.waiting {
+		n.waiting = waiting
 		n.refresh()
 	}
 	n.Load()
@@ -175,7 +173,7 @@ func (n *Notifications) refresh() {
 func (n *Notifications) render() fyne.CanvasObject {
 	words := n.wording()
 	subtitle := words.Subtitle
-	switch w := len(n.waiting); {
+	switch w := n.waiting; {
 	case w == 1:
 		subtitle = "1 needs acknowledgement. The dot stays yellow until you acknowledge it."
 	case w > 1:
@@ -183,7 +181,7 @@ func (n *Notifications) render() fyne.CanvasObject {
 	}
 	title := lines(pageTitle("Notifications"), secondary(subtitle))
 	var all fyne.CanvasObject = container.NewHBox()
-	if len(n.waiting) > 1 {
+	if n.waiting > 1 {
 		b := widget.NewButton("Acknowledge All", func() { n.acknowledge("") })
 		if n.acknowledging["*"] {
 			b.Disable()

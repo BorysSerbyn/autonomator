@@ -326,13 +326,11 @@ type NotesOutput struct {
 }
 
 type Notification struct {
-	ID       string    `json:"id"`
-	At       time.Time `json:"at"`
-	Source   string    `json:"source"`
-	Title    string    `json:"title"`
-	Body     string    `json:"body,omitempty"`
-	Says     Said      `json:"says,omitzero"`
-	BodySays Said      `json:"bodySays,omitzero"`
+	ID     string    `json:"id"`
+	At     time.Time `json:"at"`
+	Source string    `json:"source"`
+	Title  string    `json:"title"`
+	Body   string    `json:"body,omitempty"`
 	RunStatusTarget
 	Urgent         bool       `json:"urgent,omitempty"`
 	DeliveredAt    *time.Time `json:"deliveredAt,omitempty"`

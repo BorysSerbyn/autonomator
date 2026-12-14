@@ -12,6 +12,7 @@ import (
 	"github.com/BorysSerbyn/autonomator/core/internal/atomicfile"
 	"github.com/BorysSerbyn/autonomator/core/internal/notifications"
 	"github.com/BorysSerbyn/autonomator/core/internal/runstatus"
+	"github.com/BorysSerbyn/autonomator/core/internal/said"
 )
 
 type redSince struct {
@@ -78,12 +79,14 @@ func notifyTurnedRed(a *App, now time.Time) {
 		}
 	}
 	for _, why := range turned {
+		said.Settle(&why.Text, &why.Says)
+		said.Settle(&why.Detail, &why.DetailSays)
 		body := why.Detail
 		if r := []rune(body); len(r) > 240 {
 			body = string(r[:240]) + "…"
 		}
 		_, err := addNotification(a.Layout, notifications.Notification{
-			Source: notifications.SourceSystem, Title: why.Text, Says: why.Says, Body: body, BodySays: why.DetailSays, Target: why.Target,
+			Source: notifications.SourceSystem, Title: why.Text, Body: body, Target: why.Target,
 		}, time.Now)
 		if err != nil {
 			fmt.Fprintln(os.Stderr, "warning: could not record a notification:", err)

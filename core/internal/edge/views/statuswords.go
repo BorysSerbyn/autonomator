@@ -99,16 +99,6 @@ func entryWords(e *runstatus.Entry) {
 }
 
 func Note(n *notifications.Notification) {
-	if !n.Says.IsZero() {
-		n.Title, n.Says = Say(n.Says), said.Text{}
-	}
-	if !n.BodySays.IsZero() {
-		body := Say(n.BodySays)
-		if r := []rune(body); len(r) > 240 {
-			body = string(r[:240]) + "…"
-		}
-		n.Body, n.BodySays = body, said.Text{}
-	}
 	Aim(&n.Target)
 }
 

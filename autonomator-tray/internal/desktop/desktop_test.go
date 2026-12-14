@@ -12,7 +12,6 @@ import (
 
 type fakeObject struct {
 	calls []fakeCall
-	caps  []string
 	down  bool
 }
 
@@ -32,8 +31,6 @@ func (o *fakeObject) CallWithContext(ctx context.Context, method string, _ dbus.
 	switch method {
 	case notificationsIface + ".Notify":
 		return &dbus.Call{Body: []any{uint32(len(o.calls))}}
-	case notificationsIface + ".GetCapabilities":
-		return &dbus.Call{Body: []any{o.caps}}
 	case "dev.acme.Tray.Open":
 		return &dbus.Call{}
 	}
@@ -56,19 +53,6 @@ func TestNotifyPostsAsTheApp(t *testing.T) {
 	_, _ = n.Notify(tray.Note{Summary: "Update to v2?", Persistent: true})
 	if args := o.calls[1].args; !reflect.DeepEqual(args[5], []string{}) || args[7] != int32(0) {
 		t.Fatalf("%#v", args)
-	}
-}
-
-func TestCanAskAsksAgainUntilTheServerAnswers(t *testing.T) {
-	o := &fakeObject{caps: []string{"actions"}, down: true}
-	n := &Notifications{obj: o}
-	if n.CanAsk() {
-		t.Fatal("no server, yet it can ask")
-	}
-	o.down = false
-	first, second := n.CanAsk(), n.CanAsk()
-	if !first || !second || len(o.calls) != 2 {
-		t.Fatalf("asked %d times", len(o.calls))
 	}
 }
 

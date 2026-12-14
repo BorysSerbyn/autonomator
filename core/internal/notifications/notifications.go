@@ -13,8 +13,6 @@ import (
 	"strings"
 	"time"
 
-	"github.com/BorysSerbyn/autonomator/core/internal/said"
-
 	"github.com/BorysSerbyn/autonomator/core/internal/runstatus"
 
 	"github.com/BorysSerbyn/autonomator/core/internal/atomicfile"
@@ -40,13 +38,11 @@ type File struct {
 }
 
 type Notification struct {
-	ID       string    `json:"id"`
-	At       time.Time `json:"at"`
-	Source   string    `json:"source" jsonschema:"enum=system,enum=run" desc:"Source is \"system\" (the app's own: something that turned red, an update, setup) or \"run\" (what was asked for in a run:\na plugin's, such as notify_me's, or a program's through $PA_NOTIFY)."`
-	Title    string    `json:"title"`
-	Body     string    `json:"body,omitempty"`
-	Says     said.Text `json:"says,omitzero" desc:"Says and BodySays are Title and Body as values (their kind and what\nthey're about), as the core gives them; frontends read Title and Body."`
-	BodySays said.Text `json:"bodySays,omitzero"`
+	ID     string    `json:"id"`
+	At     time.Time `json:"at"`
+	Source string    `json:"source" jsonschema:"enum=system,enum=run" desc:"Source is \"system\" (the app's own: something that turned red or recovered, a catch-up's end,\nan app not reopened, an update, setup) or \"run\" (what was asked for in a run:\na plugin's, such as notify_me's, or a program's through $PA_NOTIFY)."`
+	Title  string    `json:"title"`
+	Body   string    `json:"body,omitempty"`
 	runstatus.Target
 	Urgent         bool       `json:"urgent,omitempty" desc:"Urgent breaks through focus modes where the OS allows (macOS\ntime-sensitive, Linux critical urgency)."`
 	DeliveredAt    *time.Time `json:"deliveredAt,omitempty" desc:"DeliveredAt is when a frontend showed it; absent until then."`
@@ -57,7 +53,13 @@ type Notification struct {
 func (n Notification) Waiting() bool { return n.Acknowledge && n.AcknowledgedAt == nil }
 
 func (n Notification) Readable() Notification {
-	if !slices.Contains(runstatus.Actions, n.Action) {
+	if !slices.Contains(runstatus.Actions, n.Action) || n.Action == "open-url" && Link(n.URL) != nil || n.Action == "show-run" && n.Hook == "" {
+		if Link(n.URL) != nil {
+			n.URL = ""
+		}
+		if n.Hook == "" {
+			n.Run = ""
+		}
 		n.Target = n.Aimed("show-app")
 	}
 	if n.Source != SourceSystem && n.Source != SourceRun {
@@ -156,20 +158,39 @@ func Sorted(list []Notification) []Notification {
 	return out
 }
 
+var ErrRunLimit = errors.New("too many notifications for one run")
+
 func Add(path string, n Notification, clock func() time.Time, keep Keep) (Notification, error) {
+	return AddRun(path, n, clock, keep, 0)
+}
+
+func AddRun(path string, n Notification, clock func() time.Time, keep Keep, limit int) (Notification, error) {
 	if n.Action == "" {
 		n.Target = n.Aimed("show-app")
 	}
 	b := make([]byte, 8)
 	_, _ = rand.Read(b)
 	n.AcknowledgedAt = nil
-	err := update(path, func(f *File) {
+	err := atomicfile.UpdateJSON(path, Load, func(f *File) error {
+		if limit > 0 && n.Run != "" {
+			count := 0
+			for _, x := range f.Notifications {
+				if x.Source == SourceRun && x.Run == n.Run {
+					count++
+				}
+			}
+			if count >= limit {
+				return fmt.Errorf("%w: a run may ask for %d", ErrRunLimit, limit)
+			}
+		}
 		now := clock()
 		n.ID, n.At = now.UTC().Format("20060102T150405")+"-"+hex.EncodeToString(b), now
 		if IsSetup(n) {
 			f.Notifications = slices.DeleteFunc(f.Notifications, IsSetup)
 		}
 		f.Notifications = prune(append(f.Notifications, n), keep, now)
+		f.SchemaVersion = SchemaVersion
+		return nil
 	})
 	return n, err
 }
@@ -193,11 +214,15 @@ func Valid(title, body, link string, acknowledge bool) error {
 		return errors.New("title is required")
 	}
 	if acknowledge && strings.TrimSpace(body) == "" {
-		return errors.New("body is required with acknowledge")
+		return errors.New("body is required with acknowledge: say what it's about, in full if need be")
 	}
 	if link == "" {
 		return nil
 	}
+	return Link(link)
+}
+
+func Link(link string) error {
 	u, err := url.Parse(link)
 	if err != nil || (u.Scheme != "http" && u.Scheme != "https") || u.Host == "" {
 		return fmt.Errorf("url %q isn't an http or https link", link)

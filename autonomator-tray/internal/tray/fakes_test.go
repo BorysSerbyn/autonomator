@@ -76,11 +76,10 @@ type fakeNotifications struct {
 	notes  map[uint32]Note
 	next   uint32
 	refuse map[string]bool
-	canAsk bool
 }
 
 func newFakeNotifications() *fakeNotifications {
-	return &fakeNotifications{notes: map[uint32]Note{}, refuse: map[string]bool{}, canAsk: true}
+	return &fakeNotifications{notes: map[uint32]Note{}, refuse: map[string]bool{}}
 }
 
 func (f *fakeNotifications) Notify(n Note) (uint32, error) {
@@ -93,8 +92,6 @@ func (f *fakeNotifications) Notify(n Note) (uint32, error) {
 	f.notes[f.next] = n
 	return f.next, nil
 }
-
-func (f *fakeNotifications) CanAsk() bool { return f.canAsk }
 
 func (f *fakeNotifications) find(summary string) uint32 {
 	f.mu.Lock()

@@ -32,6 +32,14 @@ func TestRunNotification(t *testing.T) {
 	if s.Health != runstatus.HealthAttention || len(s.Waiting) != 1 || s.Waiting[0].ID != id {
 		t.Fatalf("status: %+v", s)
 	}
+	for range NotifyLimit - 1 {
+		if _, err := h.Notify(pluginapi.Notice{Title: "more"}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if _, err := h.Notify(pluginapi.Notice{Title: "one too many"}); err == nil {
+		t.Fatal("a run notified past its limit")
+	}
 }
 
 func TestANotificationOfARunOnEventsSaysItsRoutine(t *testing.T) {

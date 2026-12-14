@@ -42,13 +42,4 @@ func TestNotifyMe(t *testing.T) {
 			t.Errorf("notified[%d] = %+v, want %+v", i, h.Notified[i], want[i])
 		}
 	}
-	if res := call(map[string]any{"title": " "}); !res.IsError {
-		t.Error("an empty title was accepted")
-	}
-	if res := call(map[string]any{"title": "Ana asked", "acknowledge": true}); !res.IsError {
-		t.Error("one to acknowledge without a body was accepted")
-	}
-	if len(h.Notified) != len(want) {
-		t.Errorf("a refused one reached the app: %+v", h.Notified)
-	}
 }

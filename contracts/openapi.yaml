@@ -1167,8 +1167,6 @@ components:
           type: string
         body:
           type: string
-        bodySays:
-          $ref: '#/components/schemas/Said'
         command:
           description: |-
             Command shows the same in a terminal, for a frontend with no window of
@@ -1212,11 +1210,6 @@ components:
           type: string
         run:
           type: string
-        says:
-          $ref: '#/components/schemas/Said'
-          description: |-
-            Says and BodySays are Title and Body as values (their kind and what
-            they're about), as the core gives them; frontends read Title and Body.
         section:
           description: Section is the section Hook is shown in.
           enum:
@@ -1225,7 +1218,8 @@ components:
           type: string
         source:
           description: |-
-            Source is "system" (the app's own: something that turned red, an update, setup) or "run" (what was asked for in a run:
+            Source is "system" (the app's own: something that turned red or recovered, a catch-up's end,
+            an app not reopened, an update, setup) or "run" (what was asked for in a run:
             a plugin's, such as notify_me's, or a program's through $PA_NOTIFY).
           enum:
             - system
@@ -1471,8 +1465,6 @@ components:
           type: string
         body:
           type: string
-        bodySays:
-          $ref: '#/components/schemas/Said'
         command:
           description: |-
             Command shows the same in a terminal, for a frontend with no window of
@@ -1506,11 +1498,6 @@ components:
           type: string
         run:
           type: string
-        says:
-          $ref: '#/components/schemas/Said'
-          description: |-
-            Says and BodySays are Title and Body as values (their kind and what
-            they're about), as the core gives them; frontends read Title and Body.
         section:
           description: Section is the section Hook is shown in.
           enum:
@@ -1519,7 +1506,8 @@ components:
           type: string
         source:
           description: |-
-            Source is "system" (the app's own: something that turned red, an update, setup) or "run" (what was asked for in a run:
+            Source is "system" (the app's own: something that turned red or recovered, a catch-up's end,
+            an app not reopened, an update, setup) or "run" (what was asked for in a run:
             a plugin's, such as notify_me's, or a program's through $PA_NOTIFY).
           enum:
             - system

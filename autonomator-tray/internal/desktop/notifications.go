@@ -2,7 +2,6 @@ package desktop
 
 import (
 	"context"
-	"sync"
 	"time"
 
 	"github.com/godbus/dbus/v5"
@@ -32,9 +31,6 @@ type Notifications struct {
 	obj     caller
 	appName string
 	appIcon string
-
-	mu      sync.Mutex
-	actions *bool
 }
 
 func NewNotifications(conn *dbus.Conn, appName, appIcon string) *Notifications {
@@ -58,21 +54,4 @@ func (n *Notifications) Notify(note tray.Note) (uint32, error) {
 	var id uint32
 	err := n.call("Notify", n.appName, uint32(0), n.appIcon, note.Summary, note.Body, actions, hints, timeout).Store(&id)
 	return id, err
-}
-
-func (n *Notifications) CanAsk() bool {
-	n.mu.Lock()
-	defer n.mu.Unlock()
-	if n.actions == nil {
-		var caps []string
-		if n.call("GetCapabilities").Store(&caps) != nil {
-			return false
-		}
-		actions := false
-		for _, c := range caps {
-			actions = actions || c == "actions"
-		}
-		n.actions = &actions
-	}
-	return *n.actions
 }

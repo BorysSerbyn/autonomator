@@ -36,8 +36,8 @@ func newNotificationsListCmd() *cobra.Command {
 		Short: "List notifications, those waiting to be acknowledged first, then the rest, each newest first",
 		Long: "Every one of the app's notifications, as the Notifications screen shows them: those waiting for me to " +
 			"acknowledge them first, then the rest, each newest first (with --pending, the order to deliver them in: " +
-			"oldest first). Each has a source: system (the app's own: an " + edge.Noun + " or stream that turned red; " +
-			"an update; setup) or run (what an " + edge.Noun + " asked for in its run, through a plugin such " +
+			"oldest first). Each has a source: system (the app's own: an " + edge.Noun + " or stream that turned red or recovered; " +
+			"a catch-up's end; an app not reopened; an update; setup) or run (what an " + edge.Noun + " asked for in its run, through a plugin such " +
 			"as notify_me, or a program's $PA_NOTIFY); and waiting, while it waits for `notifications ack`. A remote's are " +
 			"those of its last snapshot (the newest and the oldest waiting); --remote with --before asks it for the next page.",
 		Annotations: readOnly(),

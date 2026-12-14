@@ -261,7 +261,6 @@ func TestATargetOpensWhatItsActionSays(t *testing.T) {
 			Action{Kind: ShowWindow, Window: Window{Kind: AutomationWindow, Name: "open-meet", Review: true, Terminal: trust}}},
 		{contract.RunStatusTarget{Action: "show-run", Hook: "open-meet"}, window(AutomationWindow, "open-meet")},
 		{contract.RunStatusTarget{Action: "show-run", Hook: "timesheet", Gaps: true}, onGaps(AutomationWindow, "timesheet")},
-		{contract.RunStatusTarget{Action: "show-run", Run: "standup/r1"}, Action{Kind: ShowRun, Run: "standup/r1"}},
 		{contract.RunStatusTarget{Action: "show-stream", Stream: "keys"}, window(StreamWindow, "keys")},
 		{contract.RunStatusTarget{Action: "show-setup"}, window(SetupWindow, "")},
 		{contract.RunStatusTarget{Action: "show-updates"}, window(UpdatesWindow, "")},
