@@ -82,7 +82,7 @@ func (a *App) FromRemote(r string, list []notifications.ListedNotification) []no
 	list = slices.DeleteFunc(list, func(l notifications.ListedNotification) bool { return notifications.IsSetup(l.Notification) })
 	here := a.shownHere(r)
 	for i := range list {
-		list[i].Notification, list[i].Remote = here(list[i].Notification.Readable()), r
+		list[i].Notification, list[i].Remote = here(list[i].Readable()), r
 	}
 	return list
 }
