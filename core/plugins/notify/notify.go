@@ -2,10 +2,6 @@ package notify
 
 import (
 	"context"
-	"errors"
-	"strings"
-
-	"github.com/BorysSerbyn/autonomator/core/internal/edge"
 
 	sdk "github.com/modelcontextprotocol/go-sdk/mcp"
 
@@ -17,7 +13,7 @@ const Name = "notify"
 func Plugin() pluginapi.Plugin {
 	return pluginapi.Plugin{
 		Name:         Name,
-		Description:  "Lets " + edge.ClockNouns + " notify me (notify_me) with a desktop notification",
+		Description:  "Notifies me (notify_me) with a desktop notification",
 		Dependencies: []pluginapi.Dependency{pluginapi.Permission("notifications")},
 		InProcess:    &pluginapi.InProcess{Serve: serve},
 	}
@@ -35,19 +31,13 @@ func serve(h pluginapi.Host) (*sdk.Server, error) {
 	sdk.AddTool(s, &sdk.Tool{
 		Name: "notify_me",
 		Description: "Notify me with a desktop notification. Keep it brief; use it for what needs my attention, " +
-			"not for " + edge.ClockNoun + " progress. Give url when it's about something with a link (a pull request, a thread): " +
+			"not for progress reports. Give url when it's about something with a link (a pull request, a thread): " +
 			"clicking the notification opens it; without one, clicking opens this run's details. " +
 			"Set acknowledge for what I must act on and mustn't miss (one notification per thing, e.g. each request " +
 			"someone made of me): it waits for me to acknowledge it, and the app's status asks for my attention until I do; " +
 			"plain notifications are for what's only worth knowing.",
 		Annotations: &sdk.ToolAnnotations{ReadOnlyHint: false, DestructiveHint: new(false), OpenWorldHint: new(false)},
 	}, func(_ context.Context, _ *sdk.CallToolRequest, args in) (*sdk.CallToolResult, any, error) {
-		if strings.TrimSpace(args.Title) == "" {
-			return nil, nil, errors.New("title is required")
-		}
-		if args.Acknowledge && strings.TrimSpace(args.Body) == "" {
-			return nil, nil, errors.New("body is required with acknowledge: say what it's about, in full if need be")
-		}
 		id, err := h.Notify(pluginapi.Notice{Title: args.Title, Body: args.Body, URL: args.URL, Urgent: args.Urgent, Acknowledge: args.Acknowledge})
 		if err != nil {
 			return nil, nil, err

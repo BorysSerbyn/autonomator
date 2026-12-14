@@ -2,30 +2,6 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "notifications-list.schema.json",
   "$defs": {
-    "Command": {
-      "properties": {
-        "of": {
-          "type": "string"
-        },
-        "args": {
-          "items": {
-            "type": "string"
-          },
-          "type": "array"
-        },
-        "from": {
-          "type": "string"
-        },
-        "for": {
-          "type": "string"
-        }
-      },
-      "additionalProperties": false,
-      "type": "object",
-      "required": [
-        "of"
-      ]
-    },
     "ListedNotification": {
       "properties": {
         "id": {
@@ -41,20 +17,13 @@
             "system",
             "run"
           ],
-          "description": "Source is \"system\" (the app's own: something that turned red, an update, setup) or \"run\" (what was asked for in a run:\na plugin's, such as notify_me's, or a program's through $PA_NOTIFY)."
+          "description": "Source is \"system\" (the app's own: something that turned red or recovered, a catch-up's end,\nan app not reopened, an update, setup) or \"run\" (what was asked for in a run:\na plugin's, such as notify_me's, or a program's through $PA_NOTIFY)."
         },
         "title": {
           "type": "string"
         },
         "body": {
           "type": "string"
-        },
-        "says": {
-          "$ref": "#/$defs/Said",
-          "description": "Says and BodySays are Title and Body as values (their kind and what\nthey're about), as the core gives them; frontends read Title and Body."
-        },
-        "bodySays": {
-          "$ref": "#/$defs/Said"
         },
         "action": {
           "type": "string",
@@ -156,46 +125,6 @@
         "waiting"
       ],
       "description": "ListedNotification is a notification as `notifications list` gives it: with whether it waits, and the remote that made it, so frontends needn't work them out."
-    },
-    "Noun": {
-      "properties": {
-        "section": {
-          "type": "string"
-        }
-      },
-      "additionalProperties": false,
-      "type": "object"
-    },
-    "Part": {
-      "properties": {
-        "text": {
-          "type": "string"
-        },
-        "noun": {
-          "$ref": "#/$defs/Noun"
-        },
-        "command": {
-          "$ref": "#/$defs/Command"
-        },
-        "schedule": {
-          "type": "string"
-        }
-      },
-      "additionalProperties": false,
-      "type": "object"
-    },
-    "Said": {
-      "properties": {
-        "parts": {
-          "items": {
-            "$ref": "#/$defs/Part"
-          },
-          "type": "array"
-        }
-      },
-      "additionalProperties": false,
-      "type": "object",
-      "description": "Said is a sentence as a value: its kind, what it's about (Args) and the sentences it holds (Of); the edge words it."
     }
   },
   "items": {

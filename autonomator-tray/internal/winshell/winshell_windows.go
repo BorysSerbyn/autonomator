@@ -142,7 +142,7 @@ func (t *Toasts) Notify(n tray.Note) (uint32, error) {
 	if t.Gone != nil && id > KeptToasts {
 		t.Gone(id - KeptToasts)
 	}
-	content := Toast{Title: n.Summary, Body: n.Body, Actions: n.Actions, Persistent: n.Persistent}.XML(t.Scheme, id)
+	content := Toast{Title: n.Summary, Body: n.Body, Actions: n.Actions, Persistent: n.Persistent, Urgent: n.Urgent}.XML(t.Scheme, id)
 	ctx, cancel := context.WithTimeout(context.Background(), toastTimeout)
 	defer cancel()
 	cmd := exec.CommandContext(ctx, "powershell.exe", "-NoProfile", "-NonInteractive", "-EncodedCommand", pwsh.Encode(ToastScript))
@@ -154,5 +154,3 @@ func (t *Toasts) Notify(n tray.Note) (uint32, error) {
 	}
 	return id, nil
 }
-
-func (t *Toasts) CanAsk() bool { return true }

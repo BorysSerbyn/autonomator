@@ -76,7 +76,6 @@ type ActionKind string
 const (
 	None       ActionKind = ""
 	ShowWindow ActionKind = "show-window"
-	ShowRun    ActionKind = "show-run"
 	OpenLink   ActionKind = "open-url"
 	Quit       ActionKind = "quit"
 )
@@ -84,7 +83,6 @@ const (
 type Action struct {
 	Kind   ActionKind
 	Window Window
-	Run    string
 	URL    string
 }
 
@@ -95,9 +93,6 @@ func Target(t contract.RunStatusTarget) Action {
 	case "open-url":
 		return Action{Kind: OpenLink, URL: t.URL}
 	case "show-run":
-		if t.Hook == "" {
-			return Action{Kind: ShowRun, Run: t.Run}
-		}
 		return Action{Kind: ShowWindow, Window: Window{Kind: AutomationWindow, Name: t.Hook, Run: t.Run, Gaps: t.Gaps,
 			Review: t.Review, Terminal: t.Command}}
 	case "show-stream":

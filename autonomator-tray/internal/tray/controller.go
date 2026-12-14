@@ -197,8 +197,6 @@ func (t *Tray) Choose(a Action) {
 	switch a.Kind {
 	case ShowWindow:
 		t.open(a.Window)
-	case ShowRun:
-		t.openRun(a.Run)
 	case OpenLink:
 		if err := t.openURL(a.URL); err != nil {
 			t.Alert("Couldn't open the link", err.Error())
@@ -253,12 +251,6 @@ func (t *Tray) open(w Window) {
 			"Run `"+t.info.Command+" "+strings.Join(w.Command(), " ")+"` in a terminal. ("+err.Error()+")")
 	case err != nil:
 		t.Alert("Couldn't open it", err.Error())
-	}
-}
-
-func (t *Tray) openRun(id string) {
-	if err := t.cli.OpenRun(id); err != nil {
-		t.Alert("Couldn't open the run", err.Error())
 	}
 }
 

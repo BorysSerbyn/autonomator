@@ -140,13 +140,3 @@ func TestAClickOpensItsLink(t *testing.T) {
 		t.Fatal("a click acknowledged it, or opened a window")
 	}
 }
-
-func TestAClickOnAnUnnamedRun(t *testing.T) {
-	f := newFakeCLI(t)
-	f.answer("notifications list --pending --json", pending)
-	f.answer("notifications open n2 --json", `{"notification":"n2","action":"show-run","run":"r-10"}`)
-	tr, _, n, _ := newTray(t, f)
-	tr.notifier.deliver()
-	tr.Desk().Invoked(n.find("Updated to v2.2.0"), "default")
-	eventually(t, "the run's report", func() bool { return f.hasRun("runs show r-10 --open") })
-}

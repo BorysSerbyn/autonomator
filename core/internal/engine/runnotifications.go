@@ -19,10 +19,10 @@ func addRunNotification(files Layout, name, section, runID string, n pluginapi.N
 	if err := notifications.Valid(n.Title, n.Body, n.URL, n.Acknowledge); err != nil {
 		return notifications.Notification{}, err
 	}
-	note, err := addNotification(files, notifications.Notification{
+	note, err := notifications.AddRun(files.Notifications(), notifications.Notification{
 		Source: notifications.SourceRun, Title: n.Title, Body: n.Body, Urgent: n.Urgent, Acknowledge: n.Acknowledge,
 		Target: runstatus.Target{URL: n.URL, Hook: name, Section: section, Run: runID},
-	}, clock)
+	}, clock, notificationKeep(files), NotifyLimit)
 	if err != nil || !note.Acknowledge {
 		return note, err
 	}

@@ -3,6 +3,7 @@ package engine
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"os"
 	"strings"
@@ -147,13 +148,17 @@ func (p *program) notify(a *App, rc runContext, lines []string) (notified, probl
 		switch {
 		case err != nil:
 			problems = append(problems, fmt.Sprintf("$%s line %d: %v", programs.NotifyEnv, i+1, err))
-		case len(notified) >= NotifyLimit:
+		case rc.dryRun && len(notified) >= NotifyLimit:
 			dropped++
 		case rc.dryRun:
 			notified = append(notified, "would notify: "+n.Title)
 		default:
 			_, err := addRunNotification(a.Layout, rc.x.Name(), rc.x.Section(), rc.id,
 				pluginapi.Notice{Title: n.Title, Body: n.Body, URL: n.URL, Urgent: n.Urgent, Acknowledge: n.Acknowledge}, time.Now)
+			if errors.Is(err, notifications.ErrRunLimit) {
+				dropped++
+				continue
+			}
 			if err != nil {
 				problems = append(problems, fmt.Sprintf("$%s line %d: %v", programs.NotifyEnv, i+1, err))
 				continue

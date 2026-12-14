@@ -318,6 +318,19 @@ A program or program hook (one polling GitHub for review requests) needs the app
 - **A socket or the CLI (`notifications add`)**: a server to keep up, or the app's CLI on a program's fixed PATH and its config to find; and notifications from runs that end up dry runs would have to be held back by whoever's listening
 - **Reading the file as it's written**: notifications sooner within a long run, for a tail to keep up and a partly written line to handle; the programs this is for run seconds
 
+## Decision: one cap per run for every notification it asks for
+A run may ask for 20 notifications, whichever way it asks: a plugin's (`notify_me`) and a program's `$PA_NOTIFY` lines count together, against the notifications file, under its lock, as each is added (`notifications.AddRun`). A loop gone wrong mustn't bury me, and a cap one way of asking ignores is no cap: an LLM routine calling `notify_me` in a loop had none. Counting what's in the file needs no counter kept anywhere else, holds across processes, and a dry run, which records nothing, still says which would have been dropped.
+
+### Rejected
+- **A counter in each caller** (the program's loop, the plugin host): two counts of the same thing, and the host's would live in a process the plugin's server shares with nothing
+- **A cap per routine over a time window**: a routine that runs often and rightly notifies each time would be cut off by its own history
+
+## Decision: a notification's words are rendered when it's recorded
+A system notification about what turned red takes its title and body from the reason's words (`said.Text`), rendered as it's recorded, so `notifications.json` holds text and nothing else. Whatever reads a notification (the frontends, a remote's copy, the relay, an older version) reads `title` and `body`; values with holes in a stored record would need the edge's words wherever it's read, and a remote's or the relay's reader has none of this core's.
+
+### Rejected
+- **Keeping `says` and `bodySays` beside the text, worded when listed**: a second copy of the same words that only this core's CLI could read, and a record that read differently depending on who read it
+
 ## Decision: cgo for macOS permission checks, and only there
 The core is pure Go, except one darwin-only cgo file: sysenv's permission checks (`permcheck_darwin.go`), since IOKit's, Accessibility's, CoreGraphics', UserNotifications', EventKit's, Contacts' and AVFoundation's answers are Objective-C or C calls that must come from the process macOS attributes to the app. It builds only with `darwin && cgo` (without cgo, every permission is "unknown"), so Linux and Windows builds and cross-compiles stay CGO-free, and Linux uses D-Bus and file access in pure Go. The frameworks are linked directly: from the dyld shared cache they add no measurable start-up time to a command.
 
@@ -349,7 +362,7 @@ Code carries no comments, doc comments included: names and structure say what co
 - **A `desc` tag on a blank `_ struct{}` field for a type's description**: it changes every described type's layout and its reflection (the guide reads `store.PluginFileKeys`'s fields one by one), for text only the generator reads
 
 ## Decision: autonomator-ui is a separate Swift app, macOS only
-The UI is a native SwiftUI/AppKit app, separate from the Go core, which stays pure Go (but for one cgo file, see the notify plugin). Every cross-platform option loses on macOS what the Swift app does well (dependable notification clicks, time-sensitive notifications, native menu bar behaviour, about 11 MB idle), so Linux has a frontend of its own (the tray, below). The app is named for being a UI app (autonomator-ui); the indicator is its menu bar part.
+The UI is a native SwiftUI/AppKit app, separate from the Go core, which stays pure Go (but for one cgo file, see "cgo for macOS permission checks, and only there"). Every cross-platform option loses on macOS what the Swift app does well (dependable notification clicks, time-sensitive notifications, native menu bar behaviour, about 11 MB idle), so Linux has a frontend of its own (the tray, below). The app is named for being a UI app (autonomator-ui); the indicator is its menu bar part.
 
 ### Rejected
 - **A Go menu bar library** (e.g. `fyne.io/systray`): one binary, but reaches AppKit through cgo

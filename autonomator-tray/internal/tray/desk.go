@@ -12,7 +12,6 @@ type Note struct {
 
 type Notifications interface {
 	Notify(Note) (uint32, error)
-	CanAsk() bool
 }
 
 type Desk struct {
@@ -51,8 +50,6 @@ func (d *Desk) Post(n Note, onAction func(action string)) error {
 	}
 	return nil
 }
-
-func (d *Desk) CanAsk() bool { return d.notifications.CanAsk() }
 
 func (d *Desk) Invoked(id uint32, action string) {
 	d.mu.Lock()

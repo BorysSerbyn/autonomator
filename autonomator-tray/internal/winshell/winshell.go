@@ -13,6 +13,7 @@ type Toast struct {
 	Title, Body string
 	Actions     []string
 	Persistent  bool
+	Urgent      bool
 }
 
 func ActivationURL(scheme string, id uint32, action string) string {
@@ -55,12 +56,14 @@ func (t Toast) XML(scheme string, id uint32) string {
 			buttons++
 		}
 	}
-	if t.Persistent {
-		if buttons > 0 {
-			attr("scenario", "reminder")
-		} else {
-			attr("duration", "long")
-		}
+	switch {
+	case t.Urgent:
+		attr("scenario", "urgent")
+	case t.Persistent && buttons > 0:
+		attr("scenario", "reminder")
+	}
+	if t.Persistent && (t.Urgent || buttons == 0) {
+		attr("duration", "long")
 	}
 	b.WriteString("><visual><binding template=\"ToastGeneric\"><text>")
 	_ = xml.EscapeText(&b, []byte(t.Title))

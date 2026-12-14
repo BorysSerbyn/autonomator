@@ -23,8 +23,6 @@ func (s *slowNotes) Notify(Note) (uint32, error) {
 	return id, nil
 }
 
-func (s *slowNotes) CanAsk() bool { return true }
-
 func TestDeskDoesntWaitOnNotify(t *testing.T) {
 	n := &slowNotes{showing: make(chan uint32), shown: make(chan struct{})}
 	d := NewDesk(n)

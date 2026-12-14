@@ -31,8 +31,10 @@ final class Notifier: NSObject, UNUserNotificationCenterDelegate {
         guard canNotify, let cli, !asking else { return }
         asking = true
         Task {
-            let pending = (try? await cli.background { $0.pendingNotifications() }.get()) ?? []
+            let result = await cli.background { $0.pendingNotifications() }
             asking = false
+            guard case .success(let pending) = result else { return }
+            posted.formIntersection(pending.map(\.id))
             post(pending.filter { !posted.contains($0.id) }, cli: cli)
         }
     }
