@@ -93,9 +93,9 @@ func (r *linkRow) CreateRenderer() fyne.WidgetRenderer {
 	return widget.NewSimpleRenderer(container.NewStack(r.hover, padded(4, 4, rowInset-theme.InnerPadding(), rowInset, row)))
 }
 
-const listInset = rowInset + 10 + 10
+func listInset() float32 { return rowInset + 20 + 2*theme.Padding() + theme.IconInlineSize() }
 
-func listRow(health string, running bool, content fyne.CanvasObject, summary, reason string, turnOn *widget.Button, open func()) *linkRow {
+func listRow(health string, running bool, icon fyne.Resource, first fyne.CanvasObject, rest []fyne.CanvasObject, summary, reason string, turnOn *widget.Button, open func()) *linkRow {
 	var trailing []fyne.CanvasObject
 	if summary != "" {
 		trailing = append(trailing, fixedWidth(180, summaryText(summary, health == "error")))
@@ -104,13 +104,36 @@ func listRow(health string, running bool, content fyne.CanvasObject, summary, re
 		trailing = append(trailing, turnOn)
 	}
 	dot := padded(0, 0, theme.InnerPadding(), 10-theme.InnerPadding(), healthDot(health, running, 10))
-	r := newLinkRow(open, container.NewBorder(nil, nil, dot, nil, content), trailing...)
+	lead := container.NewHBox(dot, sized(theme.IconInlineSize(), widget.NewIcon(icon)))
+	body := lines(append([]fyne.CanvasObject{first}, rest...)...)
+	r := newLinkRow(open, padded(4, 4, 0, 0, besideFirst(lead, first, body)), trailing...)
 	r.copies = []copyItem{{"Copy Status", summary}, {"Copy Reason", reason}}
 	return r
 }
 
 func listDivider() fyne.CanvasObject {
-	return padded(0, 0, listInset, 0, widget.NewSeparator())
+	return padded(0, 0, listInset(), 0, widget.NewSeparator())
+}
+
+func besideFirst(lead, first, body fyne.CanvasObject) fyne.CanvasObject {
+	return container.New(&besideFirstLayout{first: first}, lead, body)
+}
+
+type besideFirstLayout struct{ first fyne.CanvasObject }
+
+func (l *besideFirstLayout) Layout(objects []fyne.CanvasObject, size fyne.Size) {
+	lead, body := objects[0], objects[1]
+	ls := lead.MinSize()
+	lead.Resize(ls)
+	lead.Move(fyne.NewPos(0, (l.first.MinSize().Height-ls.Height)/2))
+	x := ls.Width + theme.Padding()
+	body.Move(fyne.NewPos(x, 0))
+	body.Resize(fyne.NewSize(size.Width-x, size.Height))
+}
+
+func (l *besideFirstLayout) MinSize(objects []fyne.CanvasObject) fyne.Size {
+	ls, bs := objects[0].MinSize(), objects[1].MinSize()
+	return fyne.NewSize(ls.Width+theme.Padding()+bs.Width, max(ls.Height, bs.Height))
 }
 
 func (r *linkRow) Tapped(*fyne.PointEvent) { r.open() }

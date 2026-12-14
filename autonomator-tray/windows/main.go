@@ -92,6 +92,17 @@ func asked(line string) (tray.Window, bool) {
 	return w, err == nil
 }
 
+const appIconFile = "app.png"
+
+func appIcon(icons string) fyne.Resource {
+	b, err := os.ReadFile(filepath.Join(icons, appIconFile))
+	if err != nil {
+		log.Printf("the app's icon: %v", err)
+		return nil
+	}
+	return fyne.NewStaticResource(appIconFile, b)
+}
+
 func run(dir string, which tray.Window) error {
 	exe, err := os.Executable()
 	if err == nil {
@@ -117,6 +128,9 @@ func run(dir string, which tray.Window) error {
 	c := cli.CLI{Path: info.CLI, Command: info.Command}
 	ui.AppName = info.Name
 	a := fyneapp.NewWithID(id + ".windows")
+	if icon := appIcon(info.Icons); icon != nil {
+		a.SetIcon(icon)
+	}
 	a.Settings().SetTheme(ui.Theme())
 	w := a.NewWindow(info.Name)
 	sh := shell.New(c, w, ui.Background, info.Name)

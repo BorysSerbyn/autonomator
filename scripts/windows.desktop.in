@@ -1,0 +1,8 @@
+[Desktop Entry]
+Type=Application
+Name=__NAME__
+Exec=__PROGRAM__ --open
+Icon=__ICON__
+Terminal=false
+NoDisplay=true
+StartupWMClass=__APP_ID__

@@ -95,6 +95,9 @@ func (a *App) serve(ctx context.Context, p config.Paths, _ []string) error {
 	select {
 	case err = <-served:
 	case <-ctx.Done():
+		if os.Getenv(handedOff) != "" {
+			updates.Healthy()
+		}
 		_ = srv.Close()
 		err = <-served
 	case next = <-restart:

@@ -1,6 +1,7 @@
 package main
 
 import (
+	"bytes"
 	"encoding/json"
 	"os"
 	"path/filepath"
@@ -92,5 +93,19 @@ func TestAReasonAboutAStreamOpensItsWindow(t *testing.T) {
 	sh.Show(which)
 	if _, ok := sh.Shown().(*ui.Stream); !ok || w.Title() != "home-key — Acme" || sh.State().Section() != tray.AutomationsWindow {
 		t.Fatalf("showing %T titled %q", sh.Shown(), w.Title())
+	}
+}
+
+func TestTheWindowsCarryTheAppsOwnIcon(t *testing.T) {
+	dir := t.TempDir()
+	png := []byte("\x89PNG\r\n\x1a\nthe app's logo")
+	if err := os.WriteFile(filepath.Join(dir, "app.png"), png, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if icon := appIcon(dir); icon == nil || !bytes.Equal(icon.Content(), png) {
+		t.Fatalf("the icon isn't the app's: %v", icon)
+	}
+	if icon := appIcon(t.TempDir()); icon != nil {
+		t.Fatalf("an icon from nowhere: %v", icon)
 	}
 }

@@ -295,12 +295,34 @@ const waitingLines = 4
 func clipped(s string, lines int) fyne.CanvasObject {
 	t := secondary(s)
 	t.Truncation = fyne.TextTruncateEllipsis
-	return container.New(&linesTallLayout{lines: lines}, t)
+	return container.New(&linesTallLayout{lines: lines, text: s}, t)
 }
 
-type linesTallLayout struct{ lines int }
+const narrowestBody = 480
+
+func wrappedLines(text string, width float32, style fyne.TextStyle) int {
+	n, line := 1, ""
+	for _, word := range strings.Fields(text) {
+		next := word
+		if line != "" {
+			next = line + " " + word
+		}
+		if line != "" && fyne.MeasureText(next, theme.TextSize(), style).Width > width {
+			n, next = n+1, word
+		}
+		line = next
+	}
+	return n
+}
+
+type linesTallLayout struct {
+	lines int
+	text  string
+	width float32
+}
 
 func (l *linesTallLayout) Layout(objects []fyne.CanvasObject, size fyne.Size) {
+	l.width = size.Width
 	for _, o := range objects {
 		o.Move(fyne.Position{})
 		o.Resize(size)
@@ -308,8 +330,14 @@ func (l *linesTallLayout) Layout(objects []fyne.CanvasObject, size fyne.Size) {
 }
 
 func (l *linesTallLayout) MinSize([]fyne.CanvasObject) fyne.Size {
-	line := fyne.MeasureText("M", theme.TextSize(), fyne.TextStyle{}).Height
-	return fyne.NewSize(0, float32(l.lines)*line+float32(l.lines-1)*theme.LineSpacing()+2*theme.InnerPadding())
+	style := fyne.TextStyle{}
+	line := fyne.MeasureText("M", theme.TextSize(), style).Height
+	width := l.width - 2*theme.InnerPadding()
+	if width <= 0 {
+		width = narrowestBody
+	}
+	n := min(wrappedLines(l.text, width, style), l.lines)
+	return fyne.NewSize(0, float32(n)*line+float32(n-1)*theme.LineSpacing()+2*theme.InnerPadding())
 }
 
 type pill struct {

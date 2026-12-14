@@ -149,18 +149,18 @@ func (r *Hooks) header(words contract.Section) fyne.CanvasObject {
 }
 
 func (r *Hooks) row(rt contract.HookView) fyne.CanvasObject {
-	name := container.NewHBox(widget.NewIcon(hookIcon(rt.Icon)), rowTitle(rt.Name))
+	name := container.NewHBox(rowTitle(rt.Name))
 	if rt.Tag != "" {
 		name.Add(tag(rt.Tag, ""))
 	}
-	body := lines(name, secondary(rt.ListText))
+	rest := []fyne.CanvasObject{secondary(rt.ListText)}
 	reason := ""
 	if last := rt.LastRun; last != nil {
-		body.Add(lastRunLine(last, r.now()))
+		rest = append(rest, lastRunLine(last, r.now()))
 		reason = last.Reason
 	}
 	n := rt.Name
-	return listRow(rt.Health, rt.Running, padded(4, 4, 0, 0, body), rt.Summary, reason, r.turnOn(rt).button(),
+	return listRow(rt.Health, rt.Running, hookIcon(rt.Icon), name, rest, rt.Summary, reason, r.turnOn(rt).button(),
 		func() { r.openHook(n) })
 }
 

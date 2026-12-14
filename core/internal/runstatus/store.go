@@ -546,7 +546,7 @@ func recompute(s *Status, now time.Time) {
 	if s.Entries == nil {
 		s.Entries = []Entry{}
 	}
-	s.SchemaVersion, s.UpdatedAt = SchemaVersion, now
+	s.SchemaVersion, s.UpdatedAt, s.Summary = SchemaVersion, now, ""
 	for i := range s.Entries {
 		s.Entries[i].settle(now)
 	}

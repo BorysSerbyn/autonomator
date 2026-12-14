@@ -52,7 +52,7 @@ func reportRows(r *contract.UsageReport) []fyne.CanvasObject {
 	}
 	switch {
 	case len(notes) > 0 && len(r.Windows) > 0:
-		objects = append(objects, padded(0, 8, rowInset+114, rowInset, lines(notes...)))
+		objects = append(objects, padded(0, 8, rowInset-8+114, rowInset-8, lines(notes...)))
 	case len(notes) > 0:
 		objects = append(objects, padded(-12, 6, rowInset-8, rowInset-8, lines(notes...)))
 	}

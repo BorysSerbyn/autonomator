@@ -201,10 +201,11 @@ func (r *resolve) status(d contract.HookView) []fyne.CanvasObject {
 	return objects
 }
 
-func detailHeader(health string, running bool, title, controls fyne.CanvasObject, stacked bool) fyne.CanvasObject {
+func detailHeader(health string, running bool, title *fyne.Container, controls fyne.CanvasObject, stacked bool) fyne.CanvasObject {
 	dot := padded(0, 0, 0, 2, healthDot(health, running, 12))
+	named := besideFirst(dot, title.Objects[0], title)
 	if stacked {
-		return container.NewVBox(container.NewBorder(nil, nil, dot, nil, title), right(controls))
+		return container.NewVBox(named, right(controls))
 	}
-	return container.NewBorder(nil, nil, dot, container.NewCenter(controls), title)
+	return container.NewBorder(nil, nil, nil, container.NewCenter(controls), named)
 }

@@ -433,14 +433,10 @@ func (s *Setup) groupView(g contract.SetupGroup, steps []contract.SetupStep) []f
 	if allDone {
 		progress.Importance = widget.LowImportance
 	}
-	trailing := container.NewHBox(progress)
-	if allDone {
-		trailing.Objects = append([]fyne.CanvasObject{container.NewCenter(sized(18, doneMark()))}, trailing.Objects...)
-	}
 	objects := []fyne.CanvasObject{newDisclosure(open, true, func() {
 		s.toggled[id] = !open
 		s.refresh()
-	}, container.NewBorder(nil, nil, nil, trailing, heading(g.Title, true)))}
+	}, container.NewBorder(nil, nil, container.NewCenter(mark(contract.SetupStep{Done: allDone})), container.NewCenter(progress), heading(g.Title, true)))}
 	if !open {
 		return objects
 	}
