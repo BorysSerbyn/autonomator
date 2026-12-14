@@ -41,7 +41,11 @@ var formerTools = map[string][]string{
 	formerStreams: {"delete", "list", "pause", "resume", "show"},
 }
 
-var formerExtra = map[string][]string{toolName(edge.EventNouns, "list"): {"kind"}}
+var formerExtra = map[string][]string{
+	toolName(edge.EventNouns, "list"):   {"kind"},
+	toolName(edge.ClockNouns, "create"): {"from"},
+	toolName(edge.ClockNouns, "update"): {"from"},
+}
 
 var formerArgs = map[string][2]string{
 	edge.ClockNouns: {edge.Noun, edge.ClockNoun},

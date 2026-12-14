@@ -159,9 +159,14 @@ func TestMCPTools(t *testing.T) {
 			t.Errorf("%s: %+v", name, a)
 		}
 	}
-	for _, hidden := range [][2]string{{"automations_create", "from"}, {"automations_create", "kind"}, {"automations_fire", "event"}, {"status", "watch"}, {"run_dry_run", "dry_run"}} {
+	for _, hidden := range [][2]string{{"routines_create", "from"}, {"routines_update", "from"}, {"automations_create", "kind"}, {"automations_fire", "event"}, {"status", "watch"}, {"run_dry_run", "dry_run"}} {
 		if _, ok := properties(tools[hidden[0]])[hidden[1]]; ok {
 			t.Errorf("%s takes %s over MCP", hidden[0], hidden[1])
+		}
+	}
+	for _, tool := range []string{"automations_create", "automations_update"} {
+		if _, ok := properties(tools[tool])["from"]; !ok {
+			t.Errorf("%s doesn't take from over MCP", tool)
 		}
 	}
 	for name, tool := range listTools(t, mcpSession(t, testServer(t, true), nil, "")) {
@@ -212,10 +217,32 @@ func TestServeEndToEnd(t *testing.T) {
 	if err := json.Unmarshal([]byte(call("routines_list", nil).Content[0].(*sdk.TextContent).Text), &rows); err != nil || len(rows) != 1 || rows[0].Name != "hello" || rows[0].Enabled {
 		t.Fatalf("created routine should be listed, disabled: %+v %v", rows, err)
 	}
+	onEvents := "---\nautonomator.outcome: {done: It did it., nothingToDo: []}\nautonomator.servers: [notes]\non: {stream: inbox}\n---\nSay hi.\n"
+	if res := call("automations_create", map[string]any{"automation": "greet", "source": onEvents}); res.IsError {
+		t.Fatalf("a prompt on events from its text: %s", resultText(res))
+	}
+	dir := t.TempDir()
+	if err := os.WriteFile(filepath.Join(dir, "prog"), []byte("#!/bin/sh\necho hi\n"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(dir, "automation.yaml"), []byte("executable: ./prog\nwrites: false\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if res := call("automations_create", map[string]any{"automation": "tidy", "from": filepath.Join(dir, "automation.yaml")}); res.IsError {
+		t.Fatalf("a program from its path: %s", resultText(res))
+	}
+	if err := json.Unmarshal([]byte(call("automations_list", nil).Content[0].(*sdk.TextContent).Text), &rows); err != nil || len(rows) != 3 {
+		t.Fatalf("three added: %+v %v", rows, err)
+	}
+	for _, r := range rows {
+		if r.Enabled || r.Trusted {
+			t.Errorf("%s was added on or trusted: %+v", r.Name, r)
+		}
+	}
 	call("plugins_add", map[string]any{"name": "acme", "url": "http://127.0.0.1:1/mcp", "auth": "headers", "header": []any{"Authorization=Bearer sk-hidden"}})
 	log, err := os.ReadFile(engine.LayoutOf(s.configPath).MCPChanges())
-	if err != nil || strings.Count(string(log), "\n") != 2 || !strings.Contains(string(log), `"tool":"routines_create"`) || strings.Contains(string(log), "sk-hidden") {
-		t.Fatalf("change log (a create and a plugin, its header redacted, no reads): %s %v", log, err)
+	if err != nil || strings.Count(string(log), "\n") != 4 || !strings.Contains(string(log), `"tool":"routines_create"`) || !strings.Contains(string(log), `"tool":"automations_create"`) || strings.Contains(string(log), "sk-hidden") {
+		t.Fatalf("change log (three creates and a plugin, its header redacted, no reads): %s %v", log, err)
 	}
 }
 
