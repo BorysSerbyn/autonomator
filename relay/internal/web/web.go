@@ -14,6 +14,7 @@ import (
 
 	"github.com/BorysSerbyn/autonomator/relay/internal/auth"
 	"github.com/BorysSerbyn/autonomator/relay/internal/keeper"
+	"github.com/BorysSerbyn/autonomator/relay/internal/push"
 	"github.com/BorysSerbyn/autonomator/relay/internal/update"
 	pwa "github.com/BorysSerbyn/autonomator/relay/web"
 )
@@ -27,6 +28,7 @@ type Server struct {
 	Cores    *keeper.Keeper
 	Proxies  []netip.Prefix
 	Updates  *update.Checker
+	Push     *push.Pusher
 	Ping     time.Duration
 	events   hub
 }
@@ -44,6 +46,7 @@ func (s *Server) Handler() http.Handler {
 	}
 	pages.HandleFunc("GET /cores/{name}/routines/{row}", formerly)
 	pages.HandleFunc("GET /cores/{name}/hooks/{row}", formerly)
+	s.notificationRoutes(pages)
 	pages.HandleFunc("/", func(w http.ResponseWriter, _ *http.Request) { notFound(w, "page") })
 
 	files := http.FileServerFS(pwa.Static)

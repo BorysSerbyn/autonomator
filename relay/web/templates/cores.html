@@ -6,4 +6,5 @@
 <div class="sub">{{if .Away}}{{.Problem}}{{else}}{{.Summary}}{{end}}</div>
 {{if .Away}}{{with .LastSeen}}<div class="seen">Last seen {{ago .}}</div>{{end}}{{end}}</div></a>
 {{else}}<p class="empty">No cores yet: add one with <code>autono-relay remotes add</code>.</p>{{end}}</div></section>
+{{if .Notify}}<section class="section"><div class="card"><a class="row" href="/notifications"><div class="main">Notifications</div></a></div></section>{{end}}
 <form method="post" action="/logout"><button class="signout">Sign Out</button></form></main>{{end}}

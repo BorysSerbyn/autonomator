@@ -6,3 +6,12 @@ self.addEventListener("fetch", (e) => {
   const fallback = e.request.mode === "navigate" ? "/static/offline.html" : !url.search && shell.includes(url.pathname) && url.pathname;
   if (fallback) e.respondWith(Promise.resolve(e.preloadResponse).then((r) => r || fetch(e.request)).catch(() => caches.match(fallback)));
 });
+self.addEventListener("push", (e) => {
+  const n = e.data?.json() ?? {};
+  e.waitUntil(self.registration.showNotification(n.title || "Autonomator Relay", { body: n.body, tag: n.tag, icon: "/static/icons/icon-192.png", data: { url: n.url } }));
+});
+self.addEventListener("notificationclick", (e) => {
+  e.notification.close();
+  const url = new URL(e.notification.data?.url || "/", self.location.origin);
+  e.waitUntil(clients.openWindow(url.origin === self.location.origin ? url.href : "/"));
+});

@@ -117,6 +117,9 @@ a.row::after { content: ""; flex: none; width: 7px; height: 7px; border: solid v
 .field + .field { border-top: .5px solid var(--separator); }
 .btn { display: block; width: 100%; margin-top: 16px; padding: 14px; border: 0; border-radius: 12px; font: 600 var(--fs-body) var(--font); color: #fff; background: var(--blue); }
 .signin .foot { font-size: var(--fs-foot); color: var(--secondary); margin-top: 16px; }
+.btn.secondary { color: var(--blue); background: var(--card); }
+.remove { flex: none; font: inherit; font-size: var(--fs-sub); background: none; border: 0; color: var(--red); padding: 6px 0; }
+.said { color: var(--green); font-size: var(--fs-sub); margin: -8px 0 20px; }
 .signout { display: block; margin: 0 auto; font: inherit; background: none; border: 0; color: var(--red); padding: 12px; }
 .error { color: var(--red); font-size: var(--fs-foot); margin: 12px 0 0; }
 .empty { padding: 12px var(--inset); color: var(--secondary); font-size: var(--fs-sub); margin: 0; }

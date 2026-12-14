@@ -1564,6 +1564,41 @@ The pages are rendered on the relay, which can't know the browser's zone without
 - **Converting times in the browser**: a script on every page, for what `TZ` already says
 - **A time zone setting in `relay.yaml`**: a second way to say what `TZ` says
 
+## Decision: the relay forwards the cores' notifications, starting from its first connection
+Each core already decides what's worth telling me and gives it a time-sortable ID, so the relay applies no rules of its own: it pushes what a core lists as new, keeping only the last ID it pushed per core. On the very first connection to a core it takes the newest ID as where to start and pushes nothing, so adding a core (or a relay's first start) doesn't flood my phone with its history. Run notifications stay on the core: a read-only session never sees them, so the relay can't leak what a routine wrote. A push that fails isn't retried: the core still shows it, and a retry risks sending it twice.
+
+### Rejected
+- **Pushing whatever is in the window on the first connection**: up to 50 old notifications at once
+- **Remembering every ID pushed**: a list that only grows, when IDs sort by time and the last one says the same
+- **Retrying failed pushes**: a queue to keep across restarts, for notifications the desktops show anyway
+
+## Decision: one relay pushes, chosen by a `push` setting, with `Topic` as a safety net
+Several relays may watch the same cores (one at home, one in the cloud), and I want each notification once. Each relay has `push` (on by default), and I turn it off on the others; they keep following notifications, so turning one back on doesn't send a backlog. Web Push sends carry the core's notification ID as their `Topic`, so if two relays do push the same one, the push service replaces the undelivered copy instead of adding a second.
+
+### Rejected
+- **Relays agreeing among themselves who pushes**: a protocol between relays, for a choice I make once
+- **De-duplicating on the phone**: the service worker can't see notifications another relay's subscription delivered
+
+## Decision: a core is unreachable only after 2 minutes
+A core that drops for a moment (a restart, Wi-Fi roaming, a laptop's lid) shouldn't buzz my phone twice; most such gaps are shorter than a minute. After 2 minutes unreachable the relay pushes once, and "reconnected" only after that, so a blip pushes nothing. Whether it was sent is kept with the core's last ID, so a relay restart neither repeats it nor misses the reconnection. These are the only notifications the relay makes: a core can't say it's unreachable.
+
+### Rejected
+- **Pushing as soon as a connection drops**: flapping pushes for every blip
+- **A grace setting**: one more thing to choose, for a value nobody needs to tune
+
+## Decision: Web Push built on the standard library
+Sending Web Push is a signed JWT and one encrypted record (RFC 8291, 8292), which Go's `crypto/ecdh`, `crypto/ecdsa` and `crypto/hkdf` do in about a hundred lines. The relay holds the keys that reach my phone and is the part most exposed, so it adds no dependency for this, and its tests decrypt what it sends to prove it.
+
+### Rejected
+- **A Web Push library**: a dependency, with its own dependencies, for code that's short and fixed by the RFCs
+- **Only ntfy**: browsers that can't run ntfy (an iPhone) would get nothing
+
+## Decision: a push links to the relay as the browser saw it
+The relay doesn't know its own address: what's in front of it (Tailscale, Caddy) decides. Each target keeps the origin of the page it was added from, which is the address I reach the relay by, and its links (ntfy's `Click`, the VAPID `sub`) use it. Web Push links are relative, opened by the service worker on its own origin.
+
+### Rejected
+- **An address setting in `relay.yaml`**: one more thing to set, and wrong when what's in front of it changes
+
 ## Decision: a routine is a hook on the built-in clock
 A routine runs on its schedule, a hook on a stream's events, and both are run, missed, batched and recorded the same way. Seeing the clock as the built-in stream, one that emits computed events, makes that one model: an event is observed (an installed stream printed it) or synthetic (the clock computed it, so it can be computed again), and an occurrence is a hook's batch of events, actual (handed to the dispatcher) or expected (enumerated for next runs, gaps, backfill and catch-up). These are types (`occurrence.Observed`, `Synthetic`, `Actual`, `Expected`), not a flag checked by kind, so code that needs an observed event or an actual occurrence can't be handed the other: an occurrence's fields are its own, it's built only by `At`, `Of` and `Expected.Act`, and batching (`Actual.With`) merges observed events, asked for only by a trigger whose condition batches (a schedule's later occurrence replaces the earlier). What can't be typed stays a string: an occurrence's origin, and a gap's, from which a catch-up rebuilds its occurrence (a time, or the events its record kept). An interrupted run, whose occurrence wasn't kept, is recorded without one. Nothing asks whether an occurrence is the clock's: each event describes itself. The scheduler had its own job struct copying `RunConfig`, checked cron itself, did the first start's window and the on/off spans in its own arithmetic, built dispatch entries and sorted them with a copy of the dispatcher's order; the next run, gaps and backfill each expanded cron separately. Now `occurrence` holds the arithmetic, `clock` only ticks hooks into actual occurrences, hands them to the dispatcher and keeps its state file, and the dispatcher owns its order. The clock hands a missed occurrence over before it saves its state and a due one after: a missed one recorded twice (the daemon stopping between the two) is recorded once, as history checks, while a due one is run at most once.
 

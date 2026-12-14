@@ -47,7 +47,7 @@ func newCores(t *testing.T) *cores {
 		}
 		return &fakeserve.Serve{Unreachable: errors.New("connection refused")}
 	}, s.Changed)
-	s.Cores.FetchDelay = time.Millisecond
+	s.Cores.FetchDelay, s.Cores.Backoff = time.Millisecond, time.Millisecond
 	c.relay = newRelay(t, s)
 	_, c.cookie = c.signIn("correct horse battery")
 	ctx, cancel := context.WithCancel(context.Background())

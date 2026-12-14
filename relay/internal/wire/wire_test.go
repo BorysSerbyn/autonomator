@@ -18,6 +18,7 @@ func TestTypesMatchTheContracts(t *testing.T) {
 		"cli/automations-list.schema.json": []HookView{},
 		"cli/runs.schema.json":             RunsPage{},
 		"cli/runs-show.schema.json":        RunRecord{},
+		"notifications-window.schema.json": Window{},
 	} {
 		node := contracttest.Load(t, filepath.Join("..", "..", "..", "contracts", schema))
 		contracttest.Fields(t, schema, reflect.TypeOf(v), node, node)

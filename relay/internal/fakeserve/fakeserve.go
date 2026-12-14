@@ -16,6 +16,7 @@ type Serve struct {
 	Hello       wire.Hello
 	Answers     map[string]json.RawMessage
 	Failures    map[string]string
+	Window      wire.Window
 	Unreachable error
 	Plain       bool
 	mu          sync.Mutex
@@ -39,6 +40,7 @@ func New() *Serve {
 			"runs show":        Example("runs-show.json"),
 		},
 		Failures: map[string]string{},
+		Window:   wire.Window{Notifications: []wire.Notification{}},
 	}
 }
 
@@ -95,6 +97,9 @@ func (s *Serve) Dial() (io.ReadWriteCloser, error) {
 			s.mu.Lock()
 			s.asked = append(s.asked, req)
 			res := wire.Response{ID: req.ID, Output: s.Answers[req.Command]}
+			if req.Command == wire.WindowCommand {
+				res.Output, _ = json.Marshal(s.Window)
+			}
 			if why, failed := s.Failures[req.Command]; failed {
 				res = wire.Response{ID: req.ID, ExitCode: 1, Error: "Error: " + why}
 			}
@@ -113,6 +118,14 @@ func (s *Serve) Send(m wire.Message) {
 	for c := range s.conns {
 		_ = c.Send(m)
 	}
+}
+
+func (s *Serve) Notify(list ...wire.Notification) {
+	s.mu.Lock()
+	s.Window.Notifications = append(s.Window.Notifications, list...)
+	s.Window.Count = len(s.Window.Notifications)
+	s.mu.Unlock()
+	s.Send(wire.Message{Type: "notification"})
 }
 
 func (s *Serve) Drop() {

@@ -8,6 +8,7 @@ import (
 	"maps"
 	"net"
 	"net/netip"
+	"net/url"
 	"os"
 	"path/filepath"
 	"regexp"
@@ -47,6 +48,12 @@ func (p Paths) Sessions() string { return filepath.Join(p.State, "sessions.json"
 
 func (p Paths) Kept(name string) string { return filepath.Join(p.State, "cores", name+".json") }
 
+func (p Paths) Notified(name string) string { return filepath.Join(p.State, "notified", name+".json") }
+
+func (p Paths) Targets() string { return filepath.Join(p.State, "push", "targets.json") }
+
+func (p Paths) VAPID() string { return filepath.Join(p.State, "push", "vapid.pem") }
+
 func ListenWarning(listen string) string {
 	host, _, _ := net.SplitHostPort(listen)
 	if ip := net.ParseIP(host); host == "localhost" || ip != nil && ip.IsLoopback() {
@@ -61,9 +68,21 @@ type Remote struct {
 }
 
 type Config struct {
-	Listen  string            `yaml:"listen"`
-	Proxies []string          `yaml:"proxies,omitempty"`
-	Remotes map[string]Remote `yaml:"remotes"`
+	Listen    string            `yaml:"listen"`
+	Proxies   []string          `yaml:"proxies,omitempty"`
+	Push      *bool             `yaml:"push,omitempty"`
+	Heartbeat string            `yaml:"heartbeat-url,omitempty"`
+	Remotes   map[string]Remote `yaml:"remotes"`
+}
+
+func (c Config) Pushing() bool { return c.Push == nil || *c.Push }
+
+func CheckURL(raw string) (*url.URL, error) {
+	u, err := url.Parse(raw)
+	if err != nil || (u.Scheme != "http" && u.Scheme != "https") || u.Host == "" || len(raw) > 2048 {
+		return nil, fmt.Errorf("%q isn't an http or https URL", raw)
+	}
+	return u, nil
 }
 
 func (c Config) TrustedProxies() ([]netip.Prefix, error) {
@@ -111,6 +130,11 @@ func Load(path string) (Config, error) {
 	}
 	if _, err := c.TrustedProxies(); err != nil {
 		return c, fmt.Errorf("%s: %w", path, err)
+	}
+	if c.Heartbeat != "" {
+		if _, err := CheckURL(c.Heartbeat); err != nil {
+			return c, fmt.Errorf("%s: heartbeat-url: %w", path, err)
+		}
 	}
 	for name, r := range c.Remotes {
 		if err := CheckName(name); err != nil {
