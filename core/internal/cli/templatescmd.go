@@ -31,7 +31,7 @@ type InstallOutput struct {
 func newTemplatesCmd() *cobra.Command {
 	cmd := &cobra.Command{
 		Use:   "templates",
-		Short: "Templates shipped with the app (" + edge.ClockNouns + ", streams, apps), to install as your own (as is, or to adapt)",
+		Short: "Templates shipped with the app (" + edge.Nouns + ", streams, apps), to install as your own (as is, or to adapt)",
 	}
 	cmd.AddCommand(newTemplatesListCmd(), newTemplatesInstallCmd(), newTemplatesOutdatedCmd(), newTemplatesOverrideCmd(), newTemplatesSkipCmd())
 	return cmd
@@ -42,10 +42,10 @@ func newTemplatesListCmd() *cobra.Command {
 	cmd := &cobra.Command{
 		Use:         "list",
 		Annotations: readOnly(),
-		Short:       "List templates for this OS (--all for every OS); a " + edge.ClockNoun + " on events comes with its stream, as one",
-		Long: "Lists the templates to install. A template of a " + edge.ClockNoun + " on events and the stream template it listens to " +
-			"are one entry, the " + edge.ClockNoun + "'s: with lists the templates it brings, installed with it while they aren't (a stream's " +
-			"parameters are among the " + edge.ClockNoun + "'s while it isn't installed, and it isn't listed on its own; an app it needs is " +
+		Short:       "List templates for this OS (--all for every OS); a " + edge.EventNoun + " comes with its stream, as one",
+		Long: "Lists the templates to install. A template of a " + edge.EventNoun + " and the stream template it listens to " +
+			"are one entry, the " + edge.EventNoun + "'s: with lists the templates it brings, installed with it while they aren't (a stream's " +
+			"parameters are among the " + edge.EventNoun + "'s while it isn't installed, and it isn't listed on its own; an app it needs is " +
 			"listed on its own too); `templates install <stream>` still installs a stream alone.",
 		Args: cobra.NoArgs,
 		RunE: withApp(func(cmd *cobra.Command, a *engine.App, _ []string) error {
@@ -115,12 +115,12 @@ func newTemplatesInstallCmd() *cobra.Command {
 	var sets []string
 	cmd := &cobra.Command{
 		Use:   "install <template>",
-		Short: "Install a template: a " + edge.ClockNoun + ", a stream or an app; it starts off and untrusted",
-		Long: "A " + edge.ClockNoun + " template is copied into the " + edge.ClockNouns + " folder (never over an existing " + edge.ClockNoun + "), its " +
-			"parameter values stored as " + edge.ClockNouns + ".<name>.params.<param> settings. A " + edge.ClockNoun + ", stream or app template folder is " +
+		Short: "Install a template: an " + edge.Noun + ", a stream or an app; it starts off and untrusted",
+		Long: "A prompt template is copied into the " + edge.Tree + " folder (never over an existing " + edge.Noun + "), its " +
+			"parameter values stored as " + edge.ClockNouns + ".<name>.params.<param> settings. An " + edge.Noun + ", stream or app template folder is " +
 			"added as `" + edge.Tree + " create` or `streams add` would add it, its parameter values " +
 			"filled into its description file, and its executable built first when it ships as source (the build's " +
-			"toolchain must be installed). The stream of a " + edge.ClockNoun + " on events is installed with it from its template when it isn't there. " +
+			"toolchain must be installed). The stream of a " + edge.EventNoun + " is installed with it from its template when it isn't there. " +
 			"Each starts off and untrusted (turn it on with `" + edge.Tree + " trust <name> --resume`). " +
 			"Values come from --set, then the template's defaults; required ones without a value are asked for (or an " +
 			"error, without a terminal).",
@@ -139,7 +139,7 @@ func newTemplatesInstallCmd() *cobra.Command {
 			return installTemplate(cmd, a, plan, values)
 		}),
 	}
-	cmd.Flags().StringVar(&as, "as", "", edge.ClockNoun+" name (default: the template's name)")
+	cmd.Flags().StringVar(&as, "as", "", edge.Noun+" name (default: the template's name)")
 	cmd.Flags().StringArrayVar(&sets, "set", nil, "a parameter value, param=value (repeatable)")
 	jsonFlag(cmd.Flags(), InstallOutput{})
 	return cmd

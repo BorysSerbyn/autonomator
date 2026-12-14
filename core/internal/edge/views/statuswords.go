@@ -19,7 +19,7 @@ func statusSummary(h runstatus.Health) string {
 	case runstatus.HealthOK:
 		return "All good"
 	case runstatus.HealthNone:
-		return "No " + edge.ClockNouns + " enabled"
+		return "No " + edge.Nouns + " enabled"
 	}
 	return ""
 }

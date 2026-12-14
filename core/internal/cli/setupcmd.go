@@ -28,7 +28,7 @@ func newSetupCmd() *cobra.Command {
 	var backendOnly bool
 	cmd := &cobra.Command{
 		Use:   "setup",
-		Short: "Guided first run: templates, the model backend, sign-ins, and turning " + edge.ClockNouns + " on",
+		Short: "Guided first run: templates, the model backend, sign-ins, and turning " + edge.Nouns + " on",
 		Long: "In a terminal, walks through each step and asks before doing anything. With --json it changes " +
 			"nothing: it lists the steps, what's done, what to ask, and the commands that do each one, for an LLM " +
 			"or a frontend guiding me. Run it again any time; done steps are skipped.",
@@ -74,7 +74,7 @@ func setupInteractive(cmd *cobra.Command, a *engine.App, backendOnly bool) error
 		return err
 	}
 
-	fmt.Fprintln(w, "\n3. "+edge.ClockTitles+" and sign-ins")
+	fmt.Fprintln(w, "\n3. "+edge.Titles+" and sign-ins")
 	steps, err := a.Setup()
 	if err != nil {
 		return err
@@ -151,7 +151,7 @@ func setupBackend(cmd *cobra.Command, a *engine.App, p *prompt, self func(...str
 		return nil
 	}
 	def, _ := settings.Lookup("llm.backend")
-	fmt.Fprintln(w, "  Which backend should run your "+edge.ClockNouns+"?")
+	fmt.Fprintln(w, "  Which backend should run your "+edge.Nouns+"?")
 	for i, line := range engine.ChoiceLines(def, "", "  ") {
 		fmt.Fprintf(w, "    %d. %s\n", i+1, line)
 	}
@@ -244,14 +244,14 @@ func setupAPI(ctx context.Context, a *engine.App, p *prompt, self func(...string
 	if now := vals.String(api.ModelSetting); now != "" {
 		keep = " [Enter keeps " + now + "]"
 	}
-	byName := "  Which model should " + edge.ClockNouns + " run on? Its name on the server (e.g. qwen3:8b)" + keep + ":"
+	byName := "  Which model should " + edge.Nouns + " run on? Its name on the server (e.g. qwen3:8b)" + keep + ":"
 	var model string
 	switch {
 	case err != nil:
 		fmt.Fprintln(w, "  "+words.Capitalize(err.Error())+".")
 		model = p.Ask(byName)
 	case listed && len(ids) > 0:
-		fmt.Fprintln(w, "  Which model should "+edge.ClockNouns+" run on? The server has:")
+		fmt.Fprintln(w, "  Which model should "+edge.Nouns+" run on? The server has:")
 		for i, id := range ids {
 			fmt.Fprintf(w, "    %d. %s\n", i+1, id)
 		}

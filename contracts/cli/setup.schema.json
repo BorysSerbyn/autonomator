@@ -63,7 +63,7 @@
         "label",
         "command"
       ],
-      "description": "Action is something that can be done to a routine, hook or stream now, with the command that does it."
+      "description": "Action is something that can be done to an automation or stream now, with the command that does it."
     },
     "Actions": {
       "items": {
@@ -240,5 +240,5 @@
     "remaining"
   ],
   "title": "autono setup --json",
-  "description": "SetupOutput is `setup --json`: every step, in order of kind (templates, backend, plan usage, Claude Code's MCP connection, routines to fix, what they depend on (apps, permissions, sign-ins), routines to turn on)."
+  "description": "SetupOutput is `setup --json`: every step, in order of kind (templates, backend, plan usage, Claude Code's MCP connection, automations to fix, what they depend on (apps, permissions, sign-ins), automations to turn on)."
 }

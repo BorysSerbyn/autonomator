@@ -30,7 +30,7 @@
       "required": [
         "name"
       ],
-      "description": "Tool is an MCP server's tool: one row of `mcp tools --json`, of a plugin's trial, and of a routine's checked allowlist."
+      "description": "Tool is an MCP server's tool: one row of `mcp tools --json`, of a plugin's trial, and of an automation's checked allowlist."
     }
   },
   "items": {

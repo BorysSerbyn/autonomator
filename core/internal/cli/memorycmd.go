@@ -19,16 +19,16 @@ import (
 )
 
 func hookFlag(cmd *cobra.Command, hook *string, verb string) {
-	cmd.Flags().StringVar(hook, edge.ClockNoun, "", verb+" a "+edge.ClockNoun+"'s own memories (default: those every "+edge.ClockNoun+" gets)")
+	cmd.Flags().StringVar(hook, edge.ClockNoun, "", verb+" an "+edge.Noun+"'s own memories (default: those every "+edge.Noun+" gets)")
 }
 
 func newMemoryCmd() *cobra.Command {
 	cmd := &cobra.Command{
 		Use:   "memory",
-		Short: "What " + edge.ClockNouns + " should remember: mine to add; " + edge.ClockNouns + " only read them",
-		Long: "Memories are plain files in the data folder: memories/_global.md for every " + edge.ClockNoun + ", " +
-			"memories/<" + edge.ClockNoun + ">.md for one, one memory per \"- \" line (edit them by hand too). A run gets the " +
-			"global ones and its " + edge.ClockNoun + "'s through the {{> memories}} partial.",
+		Short: "What " + edge.Nouns + " should remember: mine to add; " + edge.Nouns + " only read them",
+		Long: "Memories are plain files in the data folder: memories/_global.md for every " + edge.Noun + ", " +
+			"memories/<" + edge.Noun + ">.md for one, one memory per \"- \" line (edit them by hand too). A run gets the " +
+			"global ones and its " + edge.Noun + "'s through the {{> memories}} partial.",
 	}
 	cmd.AddCommand(newMemoryListCmd(), newMemoryAddCmd(), newMemoryRmCmd(), newMemoryEditCmd(), newMemoryCompactCmd())
 	return cmd
@@ -38,7 +38,7 @@ func newMemoryListCmd() *cobra.Command {
 	var hook string
 	cmd := &cobra.Command{
 		Use:         "list",
-		Short:       "List memories (all, or one " + edge.ClockNoun + "'s with --" + edge.ClockNoun + ")",
+		Short:       "List memories (all, or one " + edge.Noun + "'s with --" + edge.ClockNoun + ")",
 		Annotations: readOnly(),
 		Args:        cobra.NoArgs,
 		RunE: withApp(func(cmd *cobra.Command, a *engine.App, _ []string) error {
@@ -70,7 +70,7 @@ func newMemoryAddCmd() *cobra.Command {
 	var hook string
 	cmd := &cobra.Command{
 		Use:     "add <text>",
-		Short:   "Remember something (for every " + edge.ClockNoun + ", or one with --" + edge.ClockNoun + ")",
+		Short:   "Remember something (for every " + edge.Noun + ", or one with --" + edge.ClockNoun + ")",
 		Example: "  " + product.Command + " memory add \"The team's thread is in #eng-updates\" --" + edge.ClockNoun + " standup",
 		Args:    cobra.ExactArgs(1),
 		RunE: withApp(func(cmd *cobra.Command, a *engine.App, args []string) error {

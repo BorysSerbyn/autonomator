@@ -22,7 +22,7 @@ func logFlags(cmd *cobra.Command, o *engine.LogOptions) {
 }
 
 func newLogsCmd() *cobra.Command {
-	o := engine.LogOptions{Noun: edge.ClockNoun}
+	o := engine.LogOptions{Noun: edge.Noun}
 	var out string
 	cmd := (&cobra.Command{
 		Use:         "logs <" + edge.Noun + ">",
@@ -73,7 +73,7 @@ func remoteLogs(cmd *cobra.Command, a *engine.App, args []string, out string) (*
 }
 
 func newReportCmd() *cobra.Command {
-	o := engine.LogOptions{Noun: edge.ClockNoun}
+	o := engine.LogOptions{Noun: edge.Noun}
 	var title, description string
 	var includeLogs, dryRun bool
 	cmd := (&cobra.Command{

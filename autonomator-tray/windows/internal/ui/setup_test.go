@@ -24,7 +24,7 @@ func TestSetupStepsRenderFromSetupJSON(t *testing.T) {
 	})
 	c := s.Content()
 	mustShow(t, c, "Setup", "4 steps to go.",
-		"Templates", "Routines installed: digest, standup",
+		"Templates", "Automations installed: digest, standup",
 		"Model backend", "0 of 2 done", "Runs with claude-code, but Claude Code isn't installed",
 		"Claude Code connection",
 		"Turn on", "Turn on digest", "Turn on standup")
@@ -92,7 +92,7 @@ func TestTemplatePicker(t *testing.T) {
 		"templates list --json":            "@templates.json",
 	})
 	mustNotShow(t, s.Content(), "Templates for any project are below")
-	test.Tap(rowOf(t, s.Content(), "No routines installed yet"))
+	test.Tap(rowOf(t, s.Content(), "No automations installed yet"))
 	f.mustHaveRun(t, "templates list --json")
 	c := s.Content()
 	mustShow(t, c, "Templates for any project are below", "standup", "Sends me a short standup note")

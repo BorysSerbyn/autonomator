@@ -207,7 +207,7 @@ else
   }
   backend_in() { HOME="$sandbox/fresh-$1" XDG_CONFIG_HOME="$sandbox/fresh-$1/.config" "$sandbox/fresh-$1/.local/bin/$command" settings get llm.backend --json; }
   out=$(PATH=$system fresh none '9\nnone\nn\n') || fail "choosing none failed: $out"
-  grep -q "Which backend should run your routines" <<<"$out" || fail "a new install with a terminal didn't ask for the backend: $out"
+  grep -q "Which backend should run your automations" <<<"$out" || fail "a new install with a terminal didn't ask for the backend: $out"
   grep -q "9 isn't one of them" <<<"$out" || fail "a wrong answer wasn't asked again: $out"
   grep -q "Set it up now (templates, sign-ins)" <<<"$out" || fail "setup offered the backend again: $out"
   backend_in none | grep -q '"value": *"none"' || fail "choosing none didn't set it: $(backend_in none)"

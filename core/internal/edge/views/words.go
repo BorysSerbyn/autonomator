@@ -34,7 +34,7 @@ const (
 )
 
 func (w wording) said(h hookWording) hookSaid {
-	out := hookSaid{accessTitle: "What it can reach", fileTitle: "Routine file",
+	out := hookSaid{accessTitle: "What it can reach", fileTitle: "Prompt file",
 		turnOnNote: "Trusting it lets it run for real with what's listed above. Dry runs never need it."}
 	if h.program {
 		out.accessTitle, out.fileTitle = "What it runs", "Program file"
@@ -53,7 +53,7 @@ func (w wording) said(h hookWording) hookSaid {
 		out.fireNote = "A program hook needs trusting even for a dry run."
 		return out
 	}
-	out.fileTitle, out.batchText = "Prompt file", "One run per event."
+	out.batchText = "One run per event."
 	if h.batch {
 		out.batchText = "One run gets every event that waited for it."
 	}
@@ -75,7 +75,7 @@ const noNextRun = "None"
 const triggerTitle = "When it runs"
 
 func memoriesText(name string) string {
-	return "What " + name + "'s runs are given to remember, besides the ones every " + edge.ClockNoun + " gets."
+	return "What " + name + "'s runs are given to remember, besides the ones every " + edge.Noun + " gets."
 }
 
 const backendDefault = "The backend's default"
@@ -162,14 +162,14 @@ func Sections() []Section {
 			TurnOnHelp: "Turn it on: it has nothing new to trust", ReviewHelp: "Review it, then turn it on"}),
 		stale(Section{Name: "streams", Noun: "stream", Title: "Streams", Empty: "No streams.", ErrorTitle: "Couldn't read the streams"}),
 		stale(Section{Name: "notifications", Noun: "notification", Title: "Notifications",
-			Subtitle:   "Everything the app, your " + edge.ClockNouns + " and your " + edge.EventNouns + " told you, newest first.",
-			EmptyTitle: "No notifications", Empty: "What the app, your " + edge.ClockNouns + " and your " + edge.EventNouns + " tell you shows here.",
+			Subtitle:   "Everything the app and your " + edge.Nouns + " told you, newest first.",
+			EmptyTitle: "No notifications", Empty: "What the app and your " + edge.Nouns + " tell you shows here.",
 			ErrorTitle: "Couldn't read the notifications",
 			Filters: []SectionFilter{
 				{Filter: "waiting", Title: "Needs acknowledgement", EmptyTitle: "All caught up", Empty: "Nothing needs acknowledgement."},
 				{Filter: "system", Title: "System", EmptyTitle: "No system notifications", Empty: "What the app itself tells you (a run that failed, an update) shows here."},
-				{Filter: "run", Title: edge.ClockTitles + " & " + edge.EventNouns, EmptyTitle: "No notifications from " + edge.ClockNouns + " or " + edge.EventNouns,
-					Empty: "What a " + edge.ClockNoun + " or " + edge.EventNoun + " tells you in its run shows here."},
+				{Filter: "run", Title: edge.Titles, EmptyTitle: "No notifications from " + edge.Nouns,
+					Empty: "What an " + edge.Noun + " tells you in its run shows here."},
 			}}),
 	}
 }
@@ -196,7 +196,7 @@ const openHelp = "Open the app in the background"
 
 var setupGroups = map[string]string{
 	engine.StepTemplates: "Templates", engine.StepBackend: "Model backend", engine.StepUsage: "Plan usage", engine.StepMCP: "Claude Code",
-	engine.StepFix: "Routines to fix", engine.StepSignIn: "Sign-ins", engine.StepTurnOn: "Turn on routines", engine.StepApp: "Apps to keep running",
+	engine.StepFix: edge.Titles + " to fix", engine.StepSignIn: "Sign-ins", engine.StepTurnOn: "Turn on " + edge.Nouns, engine.StepApp: "Apps to keep running",
 	engine.StepPermission: "Permissions", engine.StepData: "Data",
 }
 

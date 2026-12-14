@@ -24,10 +24,10 @@ func newStatusCmd() *cobra.Command {
 	var watch bool
 	cmd := &cobra.Command{
 		Use:   "status",
-		Short: "Show the app's status: health, why, and each " + edge.ClockNoun + "'s last and next run",
+		Short: "Show the app's status: health, why, and each " + edge.Noun + "'s last and next run",
 		Long: "The run status the scheduler keeps: health (error: something's wrong; attention: nothing is, but " +
-			"something waits for me to acknowledge it; ok; none: no " + edge.ClockNouns + " on) with the reasons, whether a " + edge.ClockNoun + " " +
-			"is running, and each " + edge.ClockNoun + "'s last and next run. Past validUntil the scheduler isn't responding. " +
+			"something waits for me to acknowledge it; ok; none: no " + edge.Nouns + " on) with the reasons, whether an " + edge.Noun + " " +
+			"is running, and each " + edge.Noun + "'s last and next run. Past validUntil the scheduler isn't responding. " +
 			"--watch prints it again, one JSON line each time it changes, until stopped (frontends follow it so).",
 		Annotations: readOnly(),
 		Args:        cobra.NoArgs,

@@ -38,7 +38,7 @@ type guideTopic struct {
 
 var guideTopics = []guideTopic{
 	{Name: edge.Tree, Summary: "Writing an " + edge.Noun + ": its file, what sets it off, and its prompt (keys, inputs, models and tools, how a run ends); turning it on", file: edge.Tree + ".md"},
-	{Name: "plugins", Summary: "Giving " + edge.ClockNouns + " new tools: adding an MCP server, or writing one and installing it as a plugin folder", file: "plugins.md"},
+	{Name: "plugins", Summary: "Giving " + edge.Nouns + " new tools: adding an MCP server, or writing one and installing it as a plugin folder", file: "plugins.md"},
 	{Name: "programs", Summary: "Writing an " + edge.Noun + " that runs a program (an executable) rather than a prompt: its " + store.ProgramFile, file: "programs.md"},
 	{Name: edge.EventNouns, Summary: "Writing a " + edge.EventNoun + " (a prompt or a program run on a stream's events), the stream it acts on (a program that prints events), and the event format", file: edge.EventNouns + ".md"},
 	{Name: "apps", Summary: "Adding an app (software outside " + product.Command + " that installations depend on): its app.yaml and its start and stop scripts", file: "apps.md"},
@@ -342,7 +342,7 @@ var inputHelp = [][2]string{
 	{"since", "the start of the previous workday (on Monday, Friday)"},
 	{"now", "the time it runs for: the scheduled time, or when it was started"},
 	{"trigger.kind", "what started it: " + codeList([]string{occurrence.StoredClock, occurrence.Manual, occurrence.CatchUp, occurrence.Backfill}, "or")},
-	{"trigger.id", "the occurrence's ID, unique per " + edge.ClockNoun + " and trigger"},
+	{"trigger.id", "the occurrence's ID, unique per " + edge.Noun + " and trigger"},
 	{"trigger.at", "the time it runs for, as {{now}} gives it"},
 }
 

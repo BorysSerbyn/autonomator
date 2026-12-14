@@ -25,7 +25,7 @@ import (
 func NewRoot(plugins []pluginapi.Plugin) *cobra.Command {
 	root := &cobra.Command{
 		Use:           product.Command,
-		Short:         edge.ClockTitles + ", each an LLM prompt or a program, run on a schedule, by hand or on a stream's events",
+		Short:         edge.Titles + ", each an LLM prompt or a program, run on a schedule, by hand or on a stream's events",
 		Version:       product.Version,
 		SilenceUsage:  true,
 		SilenceErrors: false,

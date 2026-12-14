@@ -66,7 +66,7 @@ func streamHint(undeclared bool) string {
 
 func StreamHint() string {
 	return "it doesn't declare the events it prints: list them under events in its " + store.StreamFile +
-		" (like key.end: End key pressed), so " + edge.ClockNouns + " pick from them and say what each means"
+		" (like key.end: End key pressed), so " + edge.EventNouns + " pick from them and say what each means"
 }
 
 func streamSummary(f engine.StreamFacts) string {

@@ -1,4 +1,4 @@
-# Writing a routine
+# Writing an automation
 
 An automation is an LLM prompt or a program, run on its schedule (a routine), when a stream prints an event (a hook), or by hand. Each is named (lowercase letters, digits, dashes): a prompt is `<name>.prompt` in the app's `automations/prompts/` folder; a program is `automation.yaml` beside its executable in `automations/programs/<name>/` (`%{command} guide programs`). One that runs when a stream prints an event is a hook (`%{command} guide hooks`). This is the prompt: a Dotprompt file, YAML frontmatter, then a Handlebars prompt.
 
@@ -12,7 +12,7 @@ An automation is an LLM prompt or a program, run on its schedule (a routine), wh
 - `tools` are names its servers offer: `%{command} mcp tools <server>`. `automations create` refuses unknown servers and tools
 - A tool two of its servers offer (two accounts of one plugin: `autonomator.servers: [slack, slack-work]`) is named with its server, `server/tool` (`slack-work/slack_search`); an unqualified name offered by both is an error. The model sees `server/tool` as `server__tool`, described as that server's
 - `{{role "system"}}` starts the instructions, `{{role "user"}}` the request; no one answers questions during a run
-- The model ends by calling `%{outcomeTool}` (%{outcomes}), held to the routine's outcome contract (How a run ends); a run that never reports fails. Don't list it in `tools`
+- The model ends by calling `%{outcomeTool}` (%{outcomes}), held to the automation's outcome contract (How a run ends); a run that never reports fails. Don't list it in `tools`
 - Parameters: `name`, `type` (%{paramTypes}), `description`, optional `default`; used as `{{name}}`
 - `{{> memories}}` adds my memories; `notify_me` (server `notify`) notifies me, and with `acknowledge: true` waits for me to acknowledge it (the app stays red until I do): use it for each thing I must act on
 
@@ -26,9 +26,9 @@ autonomator.outcome:
   writes: [slack_send_message]  # optional: done needs a successful call of each
 ```
 
-- Keep `nothingToDo` to the bare minimum: usually none, at most one. Models writing routines tend to list many, and each is one more way for a failure to pass as a success. A missing thread, an empty search or a read that returns only old items is a failure, not nothing to do
+- Keep `nothingToDo` to the bare minimum: usually none, at most one. Models writing automations tend to list many, and each is one more way for a failure to pass as a success. A missing thread, an empty search or a read that returns only old items is a failure, not nothing to do
 - The app adds a few lines from it at the end of the instructions, and refuses a report that breaks it (the model can correct it): `nothing_to_do` must name one of the cases, `done` needs each of `writes` to have succeeded (a dry run's intercepted call counts). A write whose last call failed fails the run, whatever the report
-- Don't restate the contract in the prompt: the app adds it. Remove any rule there that contradicts it ("if the thread isn't there, don't post and say why" turns a failure into a success); at most one line on what's a failure for this routine in particular, when it isn't obvious
+- Don't restate the contract in the prompt: the app adds it. Remove any rule there that contradicts it ("if the thread isn't there, don't post and say why" turns a failure into a success); at most one line on what's a failure for this automation in particular, when it isn't obvious
 - Every call to its tools is kept with the run: arguments, when, and the result (up to %{callCap} KiB a call, %{runCap} KiB a run) or error: `%{command} runs show <id>`. An agent CLI's built-in tools (Read, Bash…) aren't
 - A prompt written before contracts were required still runs, reporting only done or failed; `automations check` and `doctor` warn about it
 

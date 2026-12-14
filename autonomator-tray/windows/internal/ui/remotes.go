@@ -76,7 +76,7 @@ func (r *remotes) add() {
 }
 
 func (r *remotes) remove(name string) {
-	r.confirm("Remove "+name+"?", "Its routines, hooks and notifications are no longer shown here.", "Remove", func() {
+	r.confirm("Remove "+name+"?", "Its automations and notifications are no longer shown here.", "Remove", func() {
 		r.async(func() func() {
 			err := r.cli.RemoveRemote(name)
 			return func() {

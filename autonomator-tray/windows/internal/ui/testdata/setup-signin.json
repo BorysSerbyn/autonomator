@@ -5,7 +5,7 @@
       "title": "Model backend",
       "done": false,
       "status": "Runs with api, but no API key is stored for Anthropic's API",
-      "ask": "Which backend should run your routines?",
+      "ask": "Which backend should run your automations?",
       "signIn": "api",
       "setting": "llm.backend",
       "group": "Model backend",

@@ -9,7 +9,7 @@ A plugin is an MCP server. `%{command} plugins add <name>` starts it, does the h
 - `--permission <permission>` (with `--url` or `--command`; repeatable): what the OS must allow it (below), kept as `permissions` in its config entry
 
 ## A second account
-`%{command} plugins add <name> --account-of <plugin>` adds another account of a plugin (built in or added; one that signs in): the same server under `<name>`, with credentials of its own (`%{command} auth login <name>`: its own tokens, secrets and, for a pre-registered OAuth app, its own client ID and secret). It's a plugin like any other: a routine lists it in `autonomator.servers`, beside the first one, and names a tool both offer with its server (`guide automations`). `plugins remove <name>` forgets only its credentials. An account of an account isn't taken
+`%{command} plugins add <name> --account-of <plugin>` adds another account of a plugin (built in or added; one that signs in): the same server under `<name>`, with credentials of its own (`%{command} auth login <name>`: its own tokens, secrets and, for a pre-registered OAuth app, its own client ID and secret). It's a plugin like any other: an automation lists it in `autonomator.servers`, beside the first one, and names a tool both offer with its server (`guide automations`). `plugins remove <name>` forgets only its credentials. An account of an account isn't taken
 
 ## A plugin folder
 `plugin.yaml` and the server (`command: ./server` runs from the copy):
@@ -21,7 +21,7 @@ A plugin is an MCP server. `%{command} plugins add <name>` starts it, does the h
 %{file:testdata/notes-server/main.go}
 
 ## Permissions
-What the OS must allow a server before its tools can work, declared by the plugin, never by a routine: a folder's `plugin.yaml` `permissions`, a server's `--permission` (its config entry's `permissions`), a Go plugin's `pluginapi.Permission("<name>")` among its `Dependencies`, the one list of what it depends on (its apps too, and the plugins it uses: `pluginapi.Server("<name>")`; an in-process plugin whose list depends on its settings gives it from `InProcess.Dependencies`, called with its host). A config entry for a built-in server replaces the preset's whole list with its `permissions`. The notify plugin declares `notifications`.
+What the OS must allow a server before its tools can work, declared by the plugin, never by an automation: a folder's `plugin.yaml` `permissions`, a server's `--permission` (its config entry's `permissions`), a Go plugin's `pluginapi.Permission("<name>")` among its `Dependencies`, the one list of what it depends on (its apps too, and the plugins it uses: `pluginapi.Server("<name>")`; an in-process plugin whose list depends on its settings gives it from `InProcess.Dependencies`, called with its host). A config entry for a built-in server replaces the preset's whole list with its `permissions`. The notify plugin declares `notifications`.
 %{table:permissions}
 
 - A prompt needs the permissions of the plugins in its `autonomator.servers`, and shows them when it's reviewed; a permission a plugin adds later is needed at once, with no new review: a permission is granted or not, never trusted
@@ -34,4 +34,4 @@ What the OS must allow a server before its tools can work, declared by the plugi
 - Secrets are `{key}` in env or headers, entered by the person with `%{command} auth login <name>`, never in config or chat
 
 ## Then
-`%{command} plugins check <name>`, `%{command} mcp tools <name>`, then list `<name>` in a routine's `autonomator.servers` and its tools in `tools`. Go plugins compiled into an app (`core/pluginapi`) need a rebuild: see the engine's repository.
+`%{command} plugins check <name>`, `%{command} mcp tools <name>`, then list `<name>` in an automation's `autonomator.servers` and its tools in `tools`. Go plugins compiled into an app (`core/pluginapi`) need a rebuild: see the engine's repository.

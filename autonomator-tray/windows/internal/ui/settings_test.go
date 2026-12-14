@@ -21,7 +21,7 @@ func TestSettingsControlsPerType(t *testing.T) {
 	s, _ := newSettingsFor(t, map[string]string{"settings list --scope app --json": "@settings.json"})
 	c := s.Content()
 	mustShow(t, c, "llm", "history", "runs", "update", "memories", "budget", "3 settings",
-		"backend", "What runs your routines.",
+		"backend", "What runs your automations.",
 		"A model API with your key: Anthropic's, paid per token, or any OpenAI-compatible server, hosted or your own (llm.api.url)",
 		"usage-limit", "only used with llm.backend claude-code", "retention-days", "failure-notifications")
 	mustNotShow(t, c, "window-usd")

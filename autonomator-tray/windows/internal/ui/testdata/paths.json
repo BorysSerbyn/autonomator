@@ -34,9 +34,9 @@
       "name": "notifications",
       "noun": "notification",
       "title": "Notifications",
-      "subtitle": "Everything the app, your routines and your hooks told you, newest first.",
+      "subtitle": "Everything the app and your automations told you, newest first.",
       "emptyTitle": "No notifications",
-      "empty": "What the app, your routines and your hooks tell you shows here.",
+      "empty": "What the app and your automations tell you shows here.",
       "errorTitle": "Couldn't read notifications",
       "staleTitle": "Not responding",
       "staleText": "The scheduler isn't updating its status, so what's shown may be out of date.",
@@ -55,9 +55,9 @@
         },
         {
           "filter": "run",
-          "title": "Routines & hooks",
-          "emptyTitle": "No notifications from routines or hooks",
-          "empty": "What a routine or hook tells you in its run shows here."
+          "title": "Automations",
+          "emptyTitle": "No notifications from automations",
+          "empty": "What an automation tells you in its run shows here."
         }
       ]
     }

@@ -5,7 +5,7 @@
       "title": "Templates",
       "done": false,
       "optional": true,
-      "status": "No routines installed yet",
+      "status": "No automations installed yet",
       "ask": "First, on its own: which of the templates' projects do you work on (name each one, even if there's only one)? Then, each template as its own choice: which should be installed as routines, of those of your projects and those for any project? Templates with the same name are alternatives. None are picked by default.",
       "commands": [
         "autono templates list --json   # each template's project (none: for any project); offer only the ones of the projects they work on, and those with none, and only those with supportsBackend (the others need another llm.backend)",
@@ -18,7 +18,7 @@
       "title": "Model backend",
       "done": false,
       "status": "Runs with api, but llm.api.url can't be used: its URL \"localhost:11434\" isn't an http(s) URL",
-      "ask": "Which backend should run your routines?\n- claude-code: Claude Code on your Claude subscription (recommended)\n- api: A model API with your key: Anthropic's, paid per token, or any OpenAI-compatible server, hosted or your own (llm.api.url)\n- codex: OpenAI's Codex CLI (experimental, untested)\nOn api: is the model API localhost:11434, or which (another URL speaks the OpenAI-compatible protocol: OpenAI's, or a server such as Ollama)? And on a server other than Anthropic's, which model should routines run on?",
+      "ask": "Which backend should run your automations?\n- claude-code: Claude Code on your Claude subscription (recommended)\n- api: A model API with your key: Anthropic's, paid per token, or any OpenAI-compatible server, hosted or your own (llm.api.url)\n- codex: OpenAI's Codex CLI (experimental, untested)\nOn api: is the model API localhost:11434, or which (another URL speaks the OpenAI-compatible protocol: OpenAI's, or a server such as Ollama)? And on a server other than Anthropic's, which model should automations run on?",
       "setting": "llm.backend",
       "settings": [
         "llm.api.url",

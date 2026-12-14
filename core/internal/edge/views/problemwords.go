@@ -7,7 +7,7 @@ import (
 
 func ScopeName(scope string) string {
 	if scope == memory.Global {
-		return "every " + edge.ClockNoun
+		return "every " + edge.Noun
 	}
 	return scope
 }

@@ -1,6 +1,6 @@
 Back to [[Home]]. See also [[Guides/Installing a server|Installing a server]], [[Guides/The menu bar app|The menu bar app]].
 
-A **remote** is Autonomator on another machine (a server, or another macOS or Linux desktop) that your desktop connects to over SSH. Its routines and automations show in the same pages as yours, its problems in your status dot, and its notifications on your desktop.
+A **remote** is Autonomator on another machine (a server, or another macOS or Linux desktop) that your desktop connects to over SSH. Its automations show in the same pages as yours, its problems in your status dot, and its notifications on your desktop.
 
 ## Before you add one
 - **Versions that speak the same protocol** on both: update them together. The remote can be another app built on the same engine (its name shows with its version), unless `remotes.other-apps` is off

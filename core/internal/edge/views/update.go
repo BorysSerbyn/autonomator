@@ -7,7 +7,7 @@ import (
 	"github.com/BorysSerbyn/autonomator/core/internal/engine"
 )
 
-const automaticUpdates = "New releases install by themselves as soon as no " + edge.ClockNoun + " or " + edge.EventNoun + " is running. A notification tells you when one is installed."
+const automaticUpdates = "New releases install by themselves as soon as no " + edge.Noun + " is running. A notification tells you when one is installed."
 
 type UpdateStatus struct {
 	Current          string     `json:"current" desc:"Current is this build's version, Development whether it's a\ndevelopment build rather than a release."`

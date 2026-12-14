@@ -63,7 +63,7 @@
         "label",
         "command"
       ],
-      "description": "Action is something that can be done to a routine, hook or stream now, with the command that does it."
+      "description": "Action is something that can be done to an automation or stream now, with the command that does it."
     },
     "Actions": {
       "items": {
@@ -254,7 +254,7 @@
       "required": [
         "name"
       ],
-      "description": "DependentRow is one routine or stream that depends on a thing, and whether it holds it off."
+      "description": "DependentRow is one automation or stream that depends on a thing, and whether it holds it off."
     },
     "ExternalAppScript": {
       "properties": {
@@ -553,7 +553,7 @@
         "label",
         "hooks"
       ],
-      "description": "StreamEvent is an event a stream declares, with the routines that act on it."
+      "description": "StreamEvent is an event a stream declares, with the hooks that act on it."
     },
     "StreamView": {
       "properties": {
@@ -778,7 +778,7 @@
       "required": [
         "name"
       ],
-      "description": "Tool is an MCP server's tool: one row of `mcp tools --json`, of a plugin's trial, and of a routine's checked allowlist."
+      "description": "Tool is an MCP server's tool: one row of `mcp tools --json`, of a plugin's trial, and of an automation's checked allowlist."
     }
   },
   "properties": {

@@ -76,8 +76,8 @@ commands:
         usage: machine-readable output
     jsonOutput: cli/apps-update.schema.json
   - command: auth login
-    usage: autono auth login <server|api|claude-code|routine|stream> [flags]
-    summary: 'Sign in to a server (browser for remote servers; paste credentials for local ones; `api` stores the model API''s key: Anthropic''s, or an OpenAI-compatible server''s, optional; `claude-code` stores a `claude setup-token` token, optional; a routine''s (a program''s) or stream''s name stores its secrets; codex keeps its own sign-in: `codex login`)'
+    usage: autono auth login <server|api|claude-code|automation|stream> [flags]
+    summary: 'Sign in to a server (browser for remote servers; paste credentials for local ones; `api` stores the model API''s key: Anthropic''s, or an OpenAI-compatible server''s, optional; `claude-code` stores a `claude setup-token` token, optional; an automation''s (a program''s) or stream''s name stores its secrets; codex keeps its own sign-in: `codex login`)'
     flags:
       - name: --browser
         type: bool
@@ -89,7 +89,7 @@ commands:
         type: bool
         usage: print the sign-in address instead of opening it, and paste back where the browser ended up
   - command: auth logout
-    usage: autono auth logout <server|api|claude-code|routine|stream>
+    usage: autono auth logout <server|api|claude-code|automation|stream>
     summary: Forget a server's stored credentials
   - command: auth status
     usage: autono auth status [flags]
@@ -332,10 +332,10 @@ commands:
     jsonOutput: cli/automations-update.schema.json
   - command: daemon
     usage: autono daemon
-    summary: Run routines on their schedules and streams' events (started at login by the scheduler LaunchAgent)
+    summary: Run routines on their schedules and hooks on streams' events (started at login by the scheduler LaunchAgent)
   - command: doctor
     usage: autono doctor [flags]
-    summary: 'Explain a red indicator: check the scheduler, enabled routines, their plugins and last runs'
+    summary: 'Explain a red indicator: check the scheduler, enabled automations, their plugins and last runs'
     flags:
       - name: --json
         type: bool
@@ -423,7 +423,7 @@ commands:
     jsonOutput: cli/mcp-tools.schema.json
   - command: memory add
     usage: autono memory add <text> [flags]
-    summary: Remember something (for every routine, or one with --routine)
+    summary: Remember something (for every automation, or one with --routine)
     example: 'autono memory add "The team''s thread is in #eng-updates" --routine standup'
     flags:
       - name: --json
@@ -431,7 +431,7 @@ commands:
         usage: machine-readable output
       - name: --routine
         type: string
-        usage: 'add to a routine''s own memories (default: those every routine gets)'
+        usage: 'add to an automation''s own memories (default: those every automation gets)'
     jsonOutput: cli/memory-add.schema.json
   - command: memory compact
     usage: autono memory compact [flags]
@@ -442,7 +442,7 @@ commands:
         usage: machine-readable output
       - name: --routine
         type: string
-        usage: 'compact a routine''s own memories (default: those every routine gets)'
+        usage: 'compact an automation''s own memories (default: those every automation gets)'
       - name: --yes
         type: bool
         usage: save without asking (after reviewing the result)
@@ -457,14 +457,14 @@ commands:
     jsonOutput: cli/memory-edit.schema.json
   - command: memory list
     usage: autono memory list [flags]
-    summary: List memories (all, or one routine's with --routine)
+    summary: List memories (all, or one automation's with --routine)
     flags:
       - name: --json
         type: bool
         usage: machine-readable output
       - name: --routine
         type: string
-        usage: 'list a routine''s own memories (default: those every routine gets)'
+        usage: 'list an automation''s own memories (default: those every automation gets)'
     jsonOutput: cli/memory-list.schema.json
   - command: memory rm
     usage: autono memory rm <id>
@@ -511,7 +511,7 @@ commands:
         usage: only this remote's rows (as it last gave them)
       - name: --source
         type: string
-        usage: 'only those of a source: system (the app''s own) or run (what a routine asked for)'
+        usage: 'only those of a source: system (the app''s own) or run (what an automation asked for)'
       - name: --waiting
         type: bool
         usage: only those waiting for me to acknowledge them
@@ -554,7 +554,7 @@ commands:
     jsonOutput: cli/permissions-request.schema.json
   - command: plugins add
     usage: autono plugins add <name> [flags]
-    summary: Add an MCP server routines can use, after trying it (this starts the server)
+    summary: Add an MCP server automations can use, after trying it (this starts the server)
     example: |-
       autono plugins add notion --url https://mcp.notion.com/mcp
       autono plugins add weather --dir ./weather-mcp
@@ -607,7 +607,7 @@ commands:
     jsonOutput: cli/plugins-add.schema.json
   - command: plugins check
     usage: autono plugins check [<name>] [flags]
-    summary: 'Try plugins: start each server, check its tools, report what routines would get'
+    summary: 'Try plugins: start each server, check its tools, report what automations would get'
     flags:
       - name: --json
         type: bool
@@ -761,7 +761,7 @@ commands:
         usage: machine-readable output
       - name: --routine
         type: string
-        usage: only this routine's settings
+        usage: only this automation's settings
       - name: --scope
         type: string
         default: all
@@ -788,7 +788,7 @@ commands:
     jsonOutput: cli/settings-set.schema.json
   - command: setup
     usage: autono setup [flags]
-    summary: 'Guided first run: templates, the model backend, sign-ins, and turning routines on'
+    summary: 'Guided first run: templates, the model backend, sign-ins, and turning automations on'
     flags:
       - name: --backend
         type: bool
@@ -810,7 +810,7 @@ commands:
     jsonOutput: cli/start.schema.json
   - command: status
     usage: autono status [flags]
-    summary: 'Show the app''s status: health, why, and each routine''s last and next run'
+    summary: 'Show the app''s status: health, why, and each automation''s last and next run'
     flags:
       - name: --json
         type: bool
@@ -821,7 +821,7 @@ commands:
     jsonOutput: cli/status.schema.json
   - command: stop
     usage: autono stop <routine> [flags]
-    summary: Stop a routine's run in progress (or waiting for its turn), or its catch-up; it's recorded as stopped
+    summary: Stop an automation's run in progress (or waiting for its turn), or its catch-up; it's recorded as stopped
     flags:
       - name: --json
         type: bool
@@ -913,14 +913,14 @@ commands:
     jsonOutput: cli/streams-update.schema.json
   - command: templates install
     usage: autono templates install <template> [flags]
-    summary: 'Install a template: a routine, a stream or an app; it starts off and untrusted'
+    summary: 'Install a template: an automation, a stream or an app; it starts off and untrusted'
     example: |-
       autono templates install projects/acme/standup
       autono templates install personal/digest --set lookback=72h
     flags:
       - name: --as
         type: string
-        usage: 'routine name (default: the template''s name)'
+        usage: 'automation name (default: the template''s name)'
       - name: --json
         type: bool
         usage: machine-readable output
@@ -930,7 +930,7 @@ commands:
     jsonOutput: cli/templates-install.schema.json
   - command: templates list
     usage: autono templates list [flags]
-    summary: List templates for this OS (--all for every OS); a routine on events comes with its stream, as one
+    summary: List templates for this OS (--all for every OS); a hook comes with its stream, as one
     flags:
       - name: --all
         type: bool
@@ -974,11 +974,11 @@ commands:
     jsonOutput: cli/templates-skip.schema.json
   - command: uninstall
     usage: autono uninstall [flags]
-    summary: Remove the app, its CLI link and its login items; --purge also your config, routines, history, logs and secrets
+    summary: Remove the app, its CLI link and its login items; --purge also your config, automations, history, logs and secrets
     flags:
       - name: --purge
         type: bool
-        usage: also remove config, routines, history, logs and secrets
+        usage: also remove config, automations, history, logs and secrets
       - name: --yes
         type: bool
         usage: don't ask (needed without a terminal)

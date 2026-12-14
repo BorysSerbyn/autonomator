@@ -134,7 +134,7 @@
         "type",
         "at"
       ],
-      "description": "Event is one thing that happened, as a stream prints it on a line of its own, and as the action of a routine on events gets it."
+      "description": "Event is one thing that happened, as a stream prints it on a line of its own, and as the action of a hook gets it."
     },
     "Noun": {
       "properties": {

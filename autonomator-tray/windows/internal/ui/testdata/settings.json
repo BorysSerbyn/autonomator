@@ -3,7 +3,7 @@
     "key": "llm.backend",
     "type": "enum",
     "default": "api",
-    "description": "What runs your routines.",
+    "description": "What runs your automations.",
     "enum": [
       "claude-code",
       "api",

@@ -1,6 +1,6 @@
 # Writing a program
 
-A routine's action is an LLM prompt (`%{command} guide automations`) or a program, an executable: for work that needs no judgement, done the same way every time. Any executable will do; a Go binary is the usual one. Beside it goes its file, `automation.yaml`: the program's keys and its schedule. A program run on a stream's events (`on` instead of `schedule`) is a hook (`%{command} guide hooks`).
+An automation's action is an LLM prompt (`%{command} guide automations`) or a program, an executable: for work that needs no judgement, done the same way every time. Any executable will do; a Go binary is the usual one. Beside it goes its file, `automation.yaml`: the program's keys and its schedule. A program run on a stream's events (`on` instead of `schedule`) is a hook (`%{command} guide hooks`).
 
 ## Example
 ```yaml

@@ -1,6 +1,6 @@
 # Adding an app
 
-An app is software outside %{command} that its routines and streams depend on: an app on the desktop, a daemon, a service. It's described once, by an `app.yaml` beside three scripts: one that says whether it's running, one that opens it and one that quits it. An app's scripts run only once it's trusted; until then whether it's running is unknown.
+An app is software outside %{command} that its automations and streams depend on: an app on the desktop, a daemon, a service. It's described once, by an `app.yaml` beside three scripts: one that says whether it's running, one that opens it and one that quits it. An app's scripts run only once it's trusted; until then whether it's running is unknown.
 
 ## Example
 `photos/app.yaml`:
@@ -33,7 +33,7 @@ The running script exits 0 when it's running and 1 when it isn't, as `pgrep` doe
 2. `%{command} apps trust <name>`: the person reviews its scripts' checksums, and trusts it
 3. After changing it: `%{command} apps update <name> --from <folder>/app.yaml`, then trust it again. Another script or a changed `app.yaml` takes the trust away
 
-`%{command} apps list` and `%{command} apps show <name>` say whether each is running and trusted. An app's name is shared with routines and streams: no two of them have the same name.
+`%{command} apps list` and `%{command} apps show <name>` say whether each is running and trusted. An app's name is shared with automations and streams: no two of them have the same name.
 
 ## Naming the apps something needs
 A program (its automation.yaml) or a stream lists them in its file:
@@ -42,14 +42,14 @@ executable: ./export
 writes: true
 needs: [photos]
 ```
-A plugin compiled into the app lists them in Go among its dependencies, each optionally with the tools that need it (connecting to the plugin then doesn't open it; only routines that allow one of those tools need it):
+A plugin compiled into the app lists them in Go among its dependencies, each optionally with the tools that need it (connecting to the plugin then doesn't open it; only automations that allow one of those tools need it):
 ```go
 p.Dependencies = []pluginapi.Dependency{
 	pluginapi.App("imcp"),
 	pluginapi.App("mail").ForTools("mail_messages_search"),
 }
 ```
-A run opens the apps it needs first, with their start scripts, and waits up to 20 seconds for each to say it's running; while something that's on needs an app, the scheduler keeps it open (`apps.keep-open`). `%{command} apps open <name>` opens one now. A routine whose stream needs an app that isn't running hears nothing until it is. An app something needs can't be deleted; `%{command} apps show <name>` says what needs it. Nothing stops the person quitting an app by hand: the scheduler opens it again within five minutes.
+A run opens the apps it needs first, with their start scripts, and waits up to 20 seconds for each to say it's running; while something that's on needs an app, the scheduler keeps it open (`apps.keep-open`). `%{command} apps open <name>` opens one now. A hook whose stream needs an app that isn't running hears nothing until it is. An app something needs can't be deleted; `%{command} apps show <name>` says what needs it. Nothing stops the person quitting an app by hand: the scheduler opens it again within five minutes.
 
 ## Holding an app closed
 Some work needs an app quit while it runs: backing up its library, say. A program lists those apps in its automation.yaml, and a plugin in Go among its dependencies (`pluginapi.App("photos").Off()`, with the same optional `ForTools`):
@@ -61,4 +61,4 @@ holds: [photos]
 Before the run, the first hold quits the app with its stop script and waits for its running script to say it isn't; if it isn't, the run fails and nothing is killed. Holds of one app may overlap: after the last one, the app is opened again, if it was running before the first. If it can't be (its start script fails, or it's no longer trusted), it stays a problem of the app (`%{command} apps show <name>`, `%{command} doctor`, setup, and one notification) and the scheduler tries again every 5 minutes until it runs. Meanwhile runs that need it wait (their status says so), nothing opens it (`apps open` refuses, the scheduler waits), and streams that need it stop without an error. A stopped run's holds end once its program has exited: give it a `stop-grace` long enough to stop its work cleanly. A hold whose run died is released, and the app reopened, by the scheduler. A dry run holds nothing. An app something holds can't be deleted. `%{command} apps show <name>` says what holds it. Streams can't hold an app, and nothing can both need and hold one.
 
 ## Sharing it as a template
-A folder in the app's templates, `templates/<tags>/<name>/`: `app.yaml`, its three scripts, and `template.yaml` with `description`, `platforms` (`macos`, `linux`, `windows`; scripts are usually for one OS) and `params` (each `{{name}}` in `app.yaml` is filled in at install). Its scripts are copied, never built. `%{command} templates install <tags>/<name>` adds it as `apps add` would. A routine or stream template that `needs` an app brings its template along, installed with it while the app isn't installed
+A folder in the app's templates, `templates/<tags>/<name>/`: `app.yaml`, its three scripts, and `template.yaml` with `description`, `platforms` (`macos`, `linux`, `windows`; scripts are usually for one OS) and `params` (each `{{name}}` in `app.yaml` is filled in at install). Its scripts are copied, never built. `%{command} templates install <tags>/<name>` adds it as `apps add` would. An automation or stream template that `needs` an app brings its template along, installed with it while the app isn't installed

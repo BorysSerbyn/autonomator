@@ -63,7 +63,7 @@
         "label",
         "command"
       ],
-      "description": "Action is something that can be done to a routine, hook or stream now, with the command that does it."
+      "description": "Action is something that can be done to an automation or stream now, with the command that does it."
     },
     "Actions": {
       "items": {
@@ -278,7 +278,7 @@
       "required": [
         "name"
       ],
-      "description": "DependentRow is one routine or stream that depends on a thing, and whether it holds it off."
+      "description": "DependentRow is one automation or stream that depends on a thing, and whether it holds it off."
     },
     "ExternalAppScript": {
       "properties": {
@@ -616,7 +616,7 @@
         "at",
         "origin"
       ],
-      "description": "Gap is an occurrence of a routine whose runs stand alone that no run succeeded at and I didn't dismiss."
+      "description": "Gap is an occurrence of an automation whose runs stand alone that no run succeeded at and I didn't dismiss."
     },
     "RunStatusProblem": {
       "properties": {
@@ -913,7 +913,7 @@
         "label",
         "hooks"
       ],
-      "description": "StreamEvent is an event a stream declares, with the routines that act on it."
+      "description": "StreamEvent is an event a stream declares, with the hooks that act on it."
     },
     "StreamView": {
       "properties": {
@@ -1138,7 +1138,7 @@
       "required": [
         "name"
       ],
-      "description": "Tool is an MCP server's tool: one row of `mcp tools --json`, of a plugin's trial, and of a routine's checked allowlist."
+      "description": "Tool is an MCP server's tool: one row of `mcp tools --json`, of a plugin's trial, and of an automation's checked allowlist."
     }
   },
   "properties": {
@@ -1517,5 +1517,5 @@
     "dependencies"
   ],
   "title": "autono automations trust --json",
-  "description": "HookView is a routine or a hook: its file, what sets it off, its settings, trust, what it depends on, and how it last went; a trust review adds what trusting it approves."
+  "description": "HookView is an automation (a routine or a hook): its file, what sets it off, its settings, trust, what it depends on, and how it last went; a trust review adds what trusting it approves."
 }
