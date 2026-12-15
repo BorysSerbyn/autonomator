@@ -1,8 +1,8 @@
-Back to [[Home]]. See also: [[De-complexify]], [[Spec/Technical Decisions|Technical Decisions]].
+Back to [[Home]]. See also: [[Complexity analysis/De-complexify|De-complexify]], [[Spec/Technical Decisions|Technical Decisions]].
 
 # Plan: problems, and a tree of statuses
 
-Setup, doctor, status and health rebuilt on one concept: a problem. Why, and what's wrong today: [[De-complexify#Setup, doctor, status and health|De-complexify]]. Parked until the frontends plan (`frontends-decomplexify`) has finished.
+Setup, doctor, status and health rebuilt on one concept: a problem. Why, and what's wrong today: [[Complexity analysis/De-complexify#Setup, doctor, status and health|De-complexify]]. Parked until the frontends plan (`frontends-decomplexify`) has finished.
 
 ## The design: problems, and a tree of statuses
 
