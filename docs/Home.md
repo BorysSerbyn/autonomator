@@ -29,3 +29,7 @@ What the app is, and why it's built the way it is:
 
 ## Glossary
 [[Glossary]]: the terms the code and the docs use, each defined as the code has it.
+
+## Working notes
+- [[De-complexify]] (the concepts in the app, their rough sizes, and where complexity could be cut)
+- [[Plans/Problems|Plan: problems, and a tree of statuses]] (setup, doctor, status and health on one concept)

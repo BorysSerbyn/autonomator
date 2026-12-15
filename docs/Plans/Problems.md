@@ -1,0 +1,59 @@
+Back to [[Home]]. See also: [[De-complexify]], [[Spec/Technical Decisions|Technical Decisions]].
+
+# Plan: problems, and a tree of statuses
+
+Setup, doctor, status and health rebuilt on one concept: a problem. Why, and what's wrong today: [[De-complexify#Setup, doctor, status and health|De-complexify]]. Parked until the frontends plan (`frontends-decomplexify`) has finished.
+
+## The design: problems, and a tree of statuses
+
+**A problem** is one thing that's wrong right now and harms the app's health. There's one blueprint for all of them, and it has no kind field:
+
+| Field | What it holds |
+|---|---|
+| on | the thing that's broken: a node in the dependency graph, or the app itself |
+| what | what's wrong, as one value (`said.Text`), worded at the edge |
+| fix | the command or click target that fixes it |
+| severity | `error` (red) or `attention` (yellow) |
+| setup | true for a one-time step only I can take before the app can do its job: sign in, allow a permission, choose a backend, trust something new. A failed run, a stuck run or an unreachable remote is never setup |
+
+Rules:
+- **No kind fields.** A field is allowed only if every consumer can handle it without knowing which problem it's looking at. Severity and setup pass that test; doctor's `Kind` and setup's `State` don't.
+- **Everything is a problem.** If something shows in doctor or setup but doesn't affect health, that's a bug.
+- **Problems are never stored or cleared.** They're worked out again from the current facts each time. History is one of those facts (runs, gaps, acknowledgements), so a problem ends when the facts change: a later run succeeds, I acknowledge, I sign in. The blueprint knows nothing about state or history; only the thing a problem is on knows how to produce it.
+- **Each text is held once**, as a value. The `Text`/`Says` pairs go.
+- **"Can it run?" stays the scheduler's question,** answered by readiness. It isn't part of a problem.
+
+**A tree of statuses.** A problem lives on the thing that's broken, and status is worked out up the dependency graph:
+- each thing (sign-in, permission, stream, plugin, app, program, automation) has its own problems;
+- an automation's status is the worst of its own problems (from its runs) and its dependencies' statuses, so it turns red before a run fails, and the fix is offered ahead of time;
+- the top status is the worst of the automations, the app's own problems (scheduler, backend, data folder, secrets, usage limit) and the remotes' top statuses;
+- "why is it red" is answered by walking down to the problem at the bottom, and a problem shared by many automations is shown once.
+
+What the four become:
+- **Status and health:** the tree. Health is a node's worst severity.
+- **Doctor:** the same list of problems. The slow checks (connecting to MCP servers, probing remotes) are run by the daemon now and then, and their results are facts like any other, so doctor and the dot always agree. `doctor` can also run them right now.
+- **Setup:** the open problems marked `setup`. The done steps shown with a ✓ go away.
+- **Notifications:** a thing whose status turns red, or is well again, gets a notification. A thing is identified by its name (plus its core, for a remote's).
+
+Decided by default (say if any is wrong):
+- A paused automation passes nothing up: its dependencies' problems don't reach the top through it.
+- A broken thing nothing uses affects nothing, so it isn't reported.
+- A prompt with no declared outcome becomes an `attention` problem on its automation.
+- "No automations installed yet" becomes an `attention` setup problem on the app, offering the templates.
+- An untrusted automation that's on is `error` and `setup`. The top line may still sum up setup problems as one "Finish setup (N)", but that's only wording.
+- The tree is worked out by one function. The daemon writes its result after each pass, and a command that changes something triggers the same function. There's one writer, not eleven.
+
+## Plan
+
+This is a multi-phase plan: too much for one context to hold. It gets its own feature branch, `problems`, with a subagent and a branch per phase, merged into the feature branch, and one review before `main`. The core phases (1–4) touch no frontend code. Phases 5 and 6 do, so they start after `frontends-decomplexify` has merged, to avoid conflicts. The items in that plan's "waits on the conditions decision" list are done in phase 6.
+
+| # | Phase | Depends on | What it removes |
+|---|---|---|---|
+| 1 | **The model.** The problem blueprint, each thing producing its own problems, and the tree worked out by one pure function over the facts. Readiness keeps only "can it run" and takes its problems from the tree. Decisions recorded in Technical Decisions. | | `problem.By`, `Spoken`'s grammar, the `self`/`untrusted`/`onlyTrust` flags in `Readiness` |
+| 2 | **Status from the tree.** `run-status.json` becomes the tree's snapshot, written in one place; the `--json` shape and contracts change, and frontends read the new shape with as little change as possible. | 1 | `assess`, `whyUnhealthy`, `entryState`, `turnOnOnly`, `TurnOn`, the stream grouping, `SetupLeft`, `Status.Problem`, the `Text`/`Says` pairs, ten of the eleven writers |
+| 3 | **Notifications from status changes**, per thing. | 2 | `Red`, the `red` file's keys, `notifyTurnedRed`'s comparisons |
+| 4 | **Doctor from the tree.** The daemon runs the slow checks now and then; doctor prints the problems. | 2 | `Finding`, its ten kinds, `lastRunFinding`, `remoteFindings` as a second path |
+| 5 | **Setup from the tree.** Setup lists the setup problems, and the frontends' setup screens are built on them. | 2, `frontends-decomplexify` merged | `SetupStepFacts`, its ten step kinds and `State` strings, `setupwords.go`'s switch, the frontends' branching on step kinds |
+| 6 | **Frontends and the relay on the tree:** the relay reads a core's top status instead of working out health, plus the rest of the frontends plan's waiting list (the sidebar badge, what opening the app shows, the ranking). | 2–5 | the relay's own health rules, the frontends' remaining copies of them |
+
+Phases 3 and 4 can run at the same time. Swift can't be built on Linux, so phases 2, 5 and 6 report their Swift changes as unverified.
