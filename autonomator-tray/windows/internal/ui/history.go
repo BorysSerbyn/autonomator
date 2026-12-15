@@ -39,7 +39,8 @@ func newRunHistory(c cli.CLI, async Async, name string, now func() time.Time, re
 
 func (h *runHistory) load() {
 	h.async(func() func() {
-		list, err := h.cli.Runs(h.name, RunsShown)
+		page, err := h.cli.Runs(h.name, cli.RunsFlags{Limit: new(RunsShown)})
+		list := page.Runs
 		return func() {
 			if err != nil {
 				h.err = err.Error()
@@ -72,7 +73,7 @@ func (h *runHistory) open(id string) {
 		return
 	}
 	h.async(func() func() {
-		e, err := h.cli.Run(id)
+		e, err := h.cli.RunsShow(id, cli.RunsShowFlags{})
 		return func() {
 			if err != nil {
 				h.runErrors[id] = err.Error()
@@ -87,7 +88,7 @@ func (h *runHistory) open(id string) {
 
 func (h *runHistory) openReport(id string) {
 	h.async(func() func() {
-		err := h.cli.OpenRun(id)
+		_, err := h.cli.RunsShow(id, cli.RunsShowFlags{Open: true})
 		return func() {
 			if err != nil {
 				h.failed(err.Error())
@@ -256,7 +257,7 @@ func newMemoryList(c cli.CLI, async Async, name string, text func() string, redr
 
 func (m *memoryList) load() {
 	m.async(func() func() {
-		list, err := m.cli.Memories(m.name)
+		list, err := m.cli.MemoryList(cli.MemoryListFlags{Routine: m.name})
 		return func() {
 			if err != nil {
 				m.err = err.Error()
@@ -274,7 +275,7 @@ func (m *memoryList) add(text string) {
 		return
 	}
 	m.async(func() func() {
-		err := m.cli.AddMemory(m.name, text)
+		_, err := m.cli.MemoryAdd(text, cli.MemoryAddFlags{Routine: m.name})
 		return func() {
 			if err != nil {
 				m.err = err.Error()
@@ -288,7 +289,7 @@ func (m *memoryList) add(text string) {
 
 func (m *memoryList) remove(id string) {
 	m.async(func() func() {
-		err := m.cli.RemoveMemory(id)
+		err := m.cli.MemoryRm(id)
 		return func() {
 			m.err = ""
 			if err != nil {

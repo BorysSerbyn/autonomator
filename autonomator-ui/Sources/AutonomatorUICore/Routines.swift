@@ -36,13 +36,3 @@ extension Components.Schemas.Event {
         return text == "{\n\n}" || text == "{}" ? "" : text
     }
 }
-
-extension CLI {
-    public func streams() -> Result<[StreamView], Failure> {
-        call([StreamView].self, ["streams", "list"])
-    }
-
-    public func stream(_ name: String) -> Result<StreamView, Failure> {
-        call(StreamView.self, ["streams", "show", name])
-    }
-}

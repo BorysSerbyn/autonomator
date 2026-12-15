@@ -105,7 +105,7 @@ final class SetupViewModel: ObservableObject {
 
     func loadTemplates(_ step: SetupStep) {
         Task {
-            switch await cli.background({ $0.templates() }) {
+            switch await cli.background({ $0.templatesList() }) {
             case .success(let list): templates = list
             case .failure(let failure): errors[Self.id(step)] = failure.message
             }
@@ -146,7 +146,7 @@ final class SetupViewModel: ObservableObject {
         run(step) { cli in
             var failures: [String] = []
             for (id, values) in typed {
-                if case .failure(let failure) = cli.installTemplate(id, values: values) {
+                if case .failure(let failure) = cli.templatesInstall(id, set: values.map { "\($0.name)=\($0.value)" }) {
                     failures.append("\(id): \(failure.message)")
                 }
             }
@@ -159,7 +159,7 @@ final class SetupViewModel: ObservableObject {
 
     func loadBackend(_ step: SetupStep) {
         Task {
-            switch await cli.background({ $0.appSettings() }) {
+            switch await cli.background({ $0.settingsList(scope: "app") }) {
             case .success(let list):
                 backend = list.first { $0.key == step.setting }
                 backendSettings = (step.settings ?? []).compactMap { key in list.first { $0.key == key } }
@@ -174,7 +174,7 @@ final class SetupViewModel: ObservableObject {
         guard let key = backend?.key else { return }
         backend?.valueText = value
         run(step) { cli in
-            if case .failure(let failure) = cli.setSetting(key, value) { return failure }
+            if case .failure(let failure) = cli.settingsSet(key, value: value) { return failure }
             return nil
         }
     }
@@ -184,7 +184,7 @@ final class SetupViewModel: ObservableObject {
             backendSettings[index].valueText = value
         }
         run(step) { cli in
-            let result = value.map { cli.setSetting(key, $0) } ?? cli.resetSetting(key)
+            let result = value.map { cli.settingsSet(key, value: $0) } ?? cli.settingsReset(key)
             if case .failure(let failure) = result { return failure }
             return nil
         }
@@ -219,7 +219,7 @@ final class SetupViewModel: ObservableObject {
     }
 
     private func makeTurnOn(_ name: String) -> TurnOn<HookView> {
-        let turnOn = TurnOn(name: name, cli: cli) { $0.automation(name) }
+        let turnOn = TurnOn(name: name, cli: cli) { $0.automationsShow(name) }
         turnOn.granter.openURL = { NSWorkspace.shared.open($0) }
         turnOn.granter.granted = { [weak self] _ in self?.granted() }
         turnOn.turnedOn = { [weak self] in

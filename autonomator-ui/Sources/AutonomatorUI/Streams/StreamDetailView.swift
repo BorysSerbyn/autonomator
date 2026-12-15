@@ -22,7 +22,7 @@ final class StreamModel: ObservableObject {
         self.name = name
         self.cli = cli
         self.status = status
-        turnOn = TurnOn(name: name, cli: cli, pending: pending) { $0.stream(name) }
+        turnOn = TurnOn(name: name, cli: cli, pending: pending) { $0.streamsShow(name) }
         turnOn.view = { [weak self] in self?.detail }
         turnOn.turnedOn = { [weak self] in self?.load() }
         turnOn.afterSignIn = { [weak self] in self?.load() }
@@ -39,7 +39,7 @@ final class StreamModel: ObservableObject {
     }
 
     private func read() async {
-        switch await cli.background({ [name] in $0.stream(name) }) {
+        switch await cli.background({ [name] in $0.streamsShow(name) }) {
         case .success(let detail):
             defer { pending.settle() }
             granter.saw(detail.rows.permissions)

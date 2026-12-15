@@ -39,7 +39,7 @@ final class MainWindow: NSObject, NSWindowDelegate, ObservableObject {
 
     func offerTemplateUpdates() {
         Task {
-            guard case .success(let updates) = await cli.background({ $0.outdatedTemplates() }), !updates.isEmpty
+            guard case .success(let updates) = await cli.background({ $0.templatesOutdated() }), !updates.isEmpty
             else { return }
             show(.templateUpdates)
         }

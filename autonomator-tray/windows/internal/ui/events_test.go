@@ -10,11 +10,11 @@ import (
 )
 
 var openMeetReplies = map[string]string{
-	"automations show open-meet --json":            "@routine-open-meet.json",
-	"settings list --routine open-meet --json":     "@routine-settings-open-meet.json",
-	"runs open-meet --limit 50 --json":             "@runs-open-meet.json",
-	"runs show open-meet/2026-11-21T093000 --json": "@run-open-meet.json",
-	"hooks trust open-meet --check --json":         "@trust-open-meet.json",
+	"automations show --json -- open-meet":            "@routine-open-meet.json",
+	"settings list --routine open-meet --json":        "@routine-settings-open-meet.json",
+	"runs --limit 50 --json -- open-meet":             "@runs-open-meet.json",
+	"runs show --json -- open-meet/2026-11-21T093000": "@run-open-meet.json",
+	"hooks trust open-meet --check --json":            "@trust-open-meet.json",
 }
 
 func newRoutineOnEvents(t *testing.T, name string, replies map[string]string) (*Hook, *fakeCLI, *[]string) {
@@ -85,10 +85,10 @@ func TestRunningARoutineWithAnEvent(t *testing.T) {
 	editors[0].SetText(event)
 	test.Tap(button(t, fire(), "Dry Run"))
 	mustShow(t, fire(), "How it went", "exit 0", "dry run", "would open it")
-	runs := f.count("runs open-meet --limit 50 --json")
+	runs := f.count("runs --limit 50 --json -- open-meet")
 	test.Tap(button(t, fire(), "Fire"))
 	mustShow(t, fire(), "open-meet isn't trusted to run for real")
-	if f.count("runs open-meet --limit 50 --json") != runs+1 {
+	if f.count("runs --limit 50 --json -- open-meet") != runs+1 {
 		t.Error("its runs weren't read after a real run")
 	}
 	test.Tap(button(t, fire(), "Close"))
@@ -98,9 +98,9 @@ func TestRunningARoutineWithAnEvent(t *testing.T) {
 }
 
 var briefReplies = map[string]string{
-	"automations show brief --json":        "@routine-brief.json",
+	"automations show --json -- brief":     "@routine-brief.json",
 	"settings list --routine brief --json": "[]",
-	"runs brief --limit 50 --json":         `{"runs":[]}`,
+	"runs --limit 50 --json -- brief":      `{"runs":[]}`,
 	"memory list --routine brief --json":   "@memories-standup.json",
 	"hooks trust brief --check --json":     "@trust-brief.json",
 }
@@ -129,7 +129,7 @@ func TestTurningOnARoutineAndItsStream(t *testing.T) {
 		"SHA-256 5d41402abc4b…", "/home/me/.config/acme/apps/zoom/stop", "SHA-256 7d793037a076…")
 	test.Tap(button(t, review(t, h.turnOn), "Sign In"))
 	f.mustHaveRun(t, "auth login cal --browser")
-	f.answer(t, "automations show brief --json", turnedOn(t, "routine-brief.json"))
+	f.answer(t, "automations show --json -- brief", turnedOn(t, "routine-brief.json"))
 	test.Tap(button(t, review(t, h.turnOn), "Trust and Turn On"))
 	f.mustHaveRun(t, "hooks trust brief --yes --resume --json")
 	if h.turnOn.dialog != nil {
@@ -171,7 +171,7 @@ func TestARoutinesRunsShowTheirEvents(t *testing.T) {
 }
 
 var inboxReplies = map[string]string{
-	"streams show inbox --json":          "@stream-inbox.json",
+	"streams show --json -- inbox":       "@stream-inbox.json",
 	"streams trust inbox --check --json": "@trust-stream-inbox.json",
 }
 

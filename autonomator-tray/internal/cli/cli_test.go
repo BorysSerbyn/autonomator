@@ -31,11 +31,11 @@ func TestFailuresAreTheCoresWords(t *testing.T) {
 esac`)
 	for arg, want := range map[string]string{"json": "no such run", "text": "config doesn't load",
 		"partial": "the build of inbox failed", "silent": "acme-auto failed"} {
-		if _, err := c.Exec(arg); err == nil || err.Error() != want {
+		if _, err := c.exec(Timeout, []string{arg}); err == nil || err.Error() != want {
 			t.Errorf("%s: got %v, want %q", arg, err, want)
 		}
 	}
-	if _, err := (CLI{Path: "/nonexistent/acme-auto", Command: "acme-auto"}).Exec(); err == nil ||
+	if _, err := (CLI{Path: "/nonexistent/acme-auto", Command: "acme-auto"}).exec(Timeout, nil); err == nil ||
 		err.Error() != "couldn't start acme-auto" {
 		t.Errorf("missing CLI: %v", err)
 	}
@@ -47,7 +47,7 @@ func TestAHungCommandTimesOut(t *testing.T) {
 	t.Cleanup(func() { Timeout = orig })
 	c := fake(t, "exec sleep 30\n")
 	start := time.Now()
-	_, err := c.PendingNotifications()
+	_, err := c.Paths()
 	if err == nil || !strings.Contains(err.Error(), "didn't answer") {
 		t.Errorf("err = %v", err)
 	}
@@ -56,7 +56,7 @@ func TestAHungCommandTimesOut(t *testing.T) {
 	}
 }
 
-func TestCallsRunTheCommandsAutonomatorUIRuns(t *testing.T) {
+func TestCommandsRunWithTheirFlagsAndArgumentsLast(t *testing.T) {
 	log := filepath.Join(t.TempDir(), "log")
 	c := fake(t, `echo "$*" >> '`+log+`'
 case "$*" in
@@ -64,33 +64,42 @@ case "$*" in
   "notifications list --pending --json") echo '[{"id":"n1","at":"2026-11-17T08:00:00Z","title":"standup failed","body":"why","routine":"standup","run":"r1","source":"system","waiting":false}]' ;;
   *) echo '{}' ;;
 esac`)
-	u, err := c.UpdateCheck()
+	u, err := c.Update(UpdateFlags{Check: true})
 	if err != nil || u != (contract.UpdateOutput{Current: "1.0.0", Latest: "v1.1.0", UpdateAvailable: true, Note: "It restarts."}) {
 		t.Fatalf("%+v %v", u, err)
 	}
-	n, err := c.PendingNotifications()
+	n, err := c.NotificationsList(NotificationsListFlags{Pending: true})
 	at := time.Date(2026, 11, 17, 8, 0, 0, 0, time.UTC)
 	if err != nil || !reflect.DeepEqual(n, []contract.ListedNotification{{Notification: contract.Notification{ID: "n1", At: at, Source: "system", Title: "standup failed", Body: "why",
 		RunStatusTarget: contract.RunStatusTarget{Hook: "standup", Run: "r1"}}}}) {
 		t.Fatalf("%+v %v", n, err)
 	}
-	_ = c.MarkDelivered([]string{"n1", "n2"})
-	_ = c.OpenRun("r1")
-	_, _ = c.OpenNotification("n1")
-	_, _ = c.StartUpdate()
-	_, _ = c.UpdateProgress()
-	for _, filter := range []string{"", "waiting", "system", "run"} {
-		_, _ = c.Notifications(filter, 51)
-	}
-	_, _ = c.Notifications("", 0)
+	_ = c.NotificationsDelivered([]string{"n1", "n2"})
+	_, _ = c.RunsShow("r1", RunsShowFlags{Open: true})
+	_, _ = c.Runs("standup", RunsFlags{Limit: new(0)})
+	_, _ = c.NotificationsList(NotificationsListFlags{Source: "run", Limit: new(51)})
+	_, _ = c.MemoryAdd("- buy milk", MemoryAddFlags{Routine: "standup"})
+	_, _ = c.TemplatesInstall("digest", TemplatesInstallFlags{Set: []string{"a=1", "b=2"}})
 	b, _ := os.ReadFile(log)
-	want := "update --check --json\nnotifications list --pending --json\nnotifications delivered n1 n2\n" +
-		"runs show r1 --open\nnotifications open n1 --json\nupdate --detach --json\nupdate progress --json\n" +
-		"notifications list --limit 51 --json\nnotifications list --waiting --limit 51 --json\n" +
-		"notifications list --source system --limit 51 --json\nnotifications list --source run --limit 51 --json\n" +
-		"notifications list --json\n"
+	want := "update --check --json\nnotifications list --pending --json\nnotifications delivered -- n1 n2\n" +
+		"runs show --open --json -- r1\nruns --limit 0 --json -- standup\n" +
+		"notifications list --limit 51 --source run --json\nmemory add --routine standup --json -- - buy milk\n" +
+		"templates install --set a=1 --set b=2 --json -- digest\n"
 	if string(b) != want {
 		t.Fatalf("ran:\n%s\nwant:\n%s", b, want)
+	}
+}
+
+func TestWithinGivesOneCallItsOwnTimeLimit(t *testing.T) {
+	orig := Timeout
+	Timeout = 200 * time.Millisecond
+	t.Cleanup(func() { Timeout = orig })
+	c := fake(t, "sleep 1; echo '{}'\n")
+	if _, err := c.Paths(); err == nil {
+		t.Fatal("the default limit didn't apply")
+	}
+	if _, err := c.Within(5 * time.Second).Paths(); err != nil {
+		t.Fatalf("err = %v", err)
 	}
 }
 
@@ -143,7 +152,7 @@ func TestSigningInAndFiringHaveNoTimeLimit(t *testing.T) {
 	if err := c.Await(&fired, fire, "fire-dry-run", "--event-json", `{"id":"1"}`); err != nil || fired.Program == nil || !fired.Program.DryRun {
 		t.Fatalf("firing stopped: %+v %v", fired, err)
 	}
-	if _, err := c.Setup(); err == nil || !strings.Contains(err.Error(), "didn't answer") {
+	if _, err := c.Setup(SetupFlags{}); err == nil || !strings.Contains(err.Error(), "didn't answer") {
 		t.Fatalf("setup wasn't stopped: %v", err)
 	}
 }

@@ -25,7 +25,7 @@ func TestPendingNotificationsAreDeliveredOnce(t *testing.T) {
 	if !reflect.DeepEqual(n.notes, want) {
 		t.Fatalf("posted %+v", n.notes)
 	}
-	if !f.hasRun("notifications delivered n1 n2") {
+	if !f.hasRun("notifications delivered -- n1 n2") {
 		t.Fatalf("not marked delivered: %q", f.ran())
 	}
 	tr.notifier.deliver()
@@ -40,12 +40,12 @@ func TestUnshownNotificationsStayPending(t *testing.T) {
 	tr, _, n, _ := newTray(t, f)
 	n.refuse["standup failed"] = true
 	tr.notifier.deliver()
-	if !f.hasRun("notifications delivered n2") || f.hasRun("notifications delivered n1 n2") {
+	if !f.hasRun("notifications delivered -- n2") || f.hasRun("notifications delivered -- n1 n2") {
 		t.Fatalf("marked: %q", f.ran())
 	}
 	delete(n.refuse, "standup failed")
 	tr.notifier.deliver()
-	if n.find("standup failed") == 0 || !f.hasRun("notifications delivered n1") {
+	if n.find("standup failed") == 0 || !f.hasRun("notifications delivered -- n1") {
 		t.Fatalf("not posted again: %+v %q", n.notes, f.ran())
 	}
 }
@@ -55,9 +55,9 @@ func TestAClickShowsWhatTheCoreSays(t *testing.T) {
 	f.answer("notifications list --pending --json", strings.TrimSuffix(pending, "\n]")+`,
  {"id":"n3","at":"2026-11-17T08:02:00Z","kind":"app","setup":true,"title":"Finish setting up","body":"Still to do: Model backend"}
 ]`)
-	f.answer("notifications open n1 --json", `{"notification":"n1","action":"show-run","routine":"standup","run":"r-42"}`)
-	f.answer("notifications open n2 --json", `{"notification":"n2","action":"show-updates"}`)
-	f.answer("notifications open n3 --json", `{"notification":"n3","action":"show-setup"}`)
+	f.answer("notifications open --json -- n1", `{"notification":"n1","action":"show-run","routine":"standup","run":"r-42"}`)
+	f.answer("notifications open --json -- n2", `{"notification":"n2","action":"show-updates"}`)
+	f.answer("notifications open --json -- n3", `{"notification":"n3","action":"show-setup"}`)
 	tr, _, n, w := newTray(t, f)
 	tr.notifier.deliver()
 
@@ -65,7 +65,7 @@ func TestAClickShowsWhatTheCoreSays(t *testing.T) {
 	eventually(t, "the routine on its run", func() bool {
 		return w.has(Window{Kind: AutomationWindow, Name: "standup", Run: "r-42"})
 	})
-	if !f.hasRun("notifications open n1 --json") {
+	if !f.hasRun("notifications open --json -- n1") {
 		t.Fatalf("%q", f.ran())
 	}
 	tr.Desk().Invoked(n.find("Updated to v2.2.0"), "default")
@@ -86,7 +86,7 @@ func TestAClickShowsWhatTheCoreSays(t *testing.T) {
 func TestAClickThatFailsSaysWhy(t *testing.T) {
 	f := newFakeCLI(t)
 	f.answer("notifications list --pending --json", pending)
-	f.fail("notifications open n1 --json", "no notification n1")
+	f.fail("notifications open --json -- n1", "no notification n1")
 	tr, _, n, _ := newTray(t, f)
 	tr.notifier.deliver()
 	tr.Desk().Invoked(n.find("standup failed"), "default")
@@ -100,7 +100,7 @@ func TestAcknowledgeOnANotification(t *testing.T) {
 	f := newFakeCLI(t)
 	f.answer("notifications list --pending --json", `[{"id":"n7","at":"2026-11-23T09:00:00Z","kind":"run",`+
 		`"title":"Door open","routine":"front-door","run":"r-7","urgent":true,"acknowledge":true,"source":"run","waiting":true}]`)
-	f.answer("notifications open n7 --json", `{"notification":"n7","action":"show-run","routine":"front-door","run":"r-7"}`)
+	f.answer("notifications open --json -- n7", `{"notification":"n7","action":"show-run","routine":"front-door","run":"r-7"}`)
 	tr, _, n, w := newTray(t, f)
 	tr.notifier.deliver()
 	want := Note{Summary: "Door open", Actions: []string{"default", "Open", "acknowledge", "Acknowledge"}, Persistent: true, Urgent: true}
@@ -111,18 +111,18 @@ func TestAcknowledgeOnANotification(t *testing.T) {
 	eventually(t, "the routine on its run", func() bool {
 		return w.has(Window{Kind: AutomationWindow, Name: "front-door", Run: "r-7"})
 	})
-	if f.hasRun("notifications ack n7 --json") {
+	if f.hasRun("notifications ack --json -- n7") {
 		t.Fatal("a click acknowledged it")
 	}
 	tr.Desk().Invoked(n.find("Door open"), "acknowledge")
-	eventually(t, "it to be acknowledged", func() bool { return f.hasRun("notifications ack n7 --json") })
+	eventually(t, "it to be acknowledged", func() bool { return f.hasRun("notifications ack --json -- n7") })
 }
 
 func TestAClickOpensItsLink(t *testing.T) {
 	f := newFakeCLI(t)
 	f.answer("notifications list --pending --json", `[{"id":"n9","at":"2026-11-23T09:00:00Z","kind":"run",`+
 		`"title":"Review requested","url":"https://github.com/acme/app/pull/7"}]`)
-	f.answer("notifications open n9 --json", `{"notification":"n9","action":"open-url","url":"https://github.com/acme/app/pull/7"}`)
+	f.answer("notifications open --json -- n9", `{"notification":"n9","action":"open-url","url":"https://github.com/acme/app/pull/7"}`)
 	tr, _, n, w := newTray(t, f)
 	opened := make(chan string, 1)
 	tr.openURL = func(u string) error { opened <- u; return nil }
@@ -136,7 +136,7 @@ func TestAClickOpensItsLink(t *testing.T) {
 	case <-time.After(5 * time.Second):
 		t.Fatal("the link didn't open")
 	}
-	if f.hasRun("notifications ack n9 --json") || w.has(Window{Kind: AutomationsWindow}) {
+	if f.hasRun("notifications ack --json -- n9") || w.has(Window{Kind: AutomationsWindow}) {
 		t.Fatal("a click acknowledged it, or opened a window")
 	}
 }

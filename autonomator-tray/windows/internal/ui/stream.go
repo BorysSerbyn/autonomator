@@ -64,7 +64,7 @@ func (w *Stream) Content() fyne.CanvasObject { return w.scroll }
 
 func (w *Stream) Load() {
 	w.async(func() func() {
-		d, err := w.cli.Stream(w.name)
+		d, err := w.cli.StreamsShow(w.name)
 		return func() {
 			if err != nil {
 				w.loadError = err.Error()

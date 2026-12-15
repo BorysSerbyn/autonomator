@@ -71,8 +71,8 @@ private func loaded(failOverride: Bool = false, withStream: Bool = false) async 
     await model.override()
     #expect(
         ran(log) == [
-            "templates outdated --json", "templates override standup open-meet --json",
-            "templates skip digest --json",
+            "templates outdated --json", "templates override --json -- standup open-meet",
+            "templates skip --json -- digest",
         ])
     #expect(model.phase == .done && model.error == nil && !model.undecided)
     #expect(model.overridden.map(\.name) == ["standup", "open-meet"])
@@ -97,7 +97,7 @@ private func loaded(failOverride: Bool = false, withStream: Bool = false) async 
     #expect(await model.notNow())
     #expect(model.phase == .done && !model.undecided)
     #expect(await model.notNow())
-    #expect(ran(log) == ["templates outdated --json", "templates skip standup digest open-meet sync --json"])
+    #expect(ran(log) == ["templates outdated --json", "templates skip --json -- standup digest open-meet sync"])
 }
 
 @MainActor

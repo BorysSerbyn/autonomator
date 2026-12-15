@@ -149,7 +149,7 @@ final class ManageUpdatesModel: ObservableObject {
         if case .loaded = installedNotes { return }
         installedNotes = .loading
         Task {
-            switch await cli.background({ $0.releaseNotes() }) {
+            switch await cli.background({ $0.updateNotes() }) {
             case .success(let notes): installedNotes = .loaded(notes)
             case .failure(let failure): installedNotes = .failed(failure.message)
             }
@@ -176,7 +176,7 @@ final class ManageUpdatesModel: ObservableObject {
         availableNotes = nil
         startError = nil
         Task {
-            switch await cli.background({ $0.updateCheck() }) {
+            switch await cli.background({ $0.update(check: true) }) {
             case .failure(let failure):
                 check = .failed(failure.message)
             case .success(let answer) where answer.inProgress:
@@ -186,7 +186,7 @@ final class ManageUpdatesModel: ObservableObject {
                 check = .available(answer)
                 availableNotes = .loading
                 let tag = answer.latest
-                switch await cli.background({ $0.releaseNotes(tag) }) {
+                switch await cli.background({ $0.updateNotes(tag) }) {
                 case .success(let notes): availableNotes = .loaded(notes)
                 case .failure(let failure): availableNotes = .failed(failure.message)
                 }
@@ -202,7 +202,7 @@ final class ManageUpdatesModel: ObservableObject {
         starting = true
         startError = nil
         Task {
-            let result = await cli.background { $0.startUpdate() }
+            let result = await cli.background { $0.update(detach: true) }
             starting = false
             switch result {
             case .success(let answer) where answer.started == true || answer.inProgress:
@@ -223,7 +223,7 @@ final class ManageUpdatesModel: ObservableObject {
         savingAutomatic = true
         automaticError = nil
         Task {
-            let result = await cli.background { $0.setSetting(setting, on ? "true" : "false") }
+            let result = await cli.background { $0.settingsSet(setting, value: on ? "true" : "false") }
             savingAutomatic = false
             if case .failure(let failure) = result { automaticError = failure.message }
             refresh()

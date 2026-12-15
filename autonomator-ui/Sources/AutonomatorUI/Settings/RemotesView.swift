@@ -16,12 +16,12 @@ final class RemotesModel: ObservableObject {
     init(cli: CLI) { self.cli = cli }
 
     func load() {
-        Task { if let list = await perform({ $0.remotes() }) { remotes = list } }
+        Task { if let list = await perform({ $0.remotesList() }) { remotes = list } }
     }
 
     func check() {
         Task {
-            guard let check = await perform({ $0.checkRemotes() }) else { return }
+            guard let check = await perform({ $0.remotesCheck() }) else { return }
             remotes = check.remotes
             agentProblem = check.agentProblem
         }
@@ -29,8 +29,9 @@ final class RemotesModel: ObservableObject {
 
     func add() {
         let (name, destination, command) = (trimmed(name), trimmed(destination), trimmed(command))
+        let given = command.isEmpty ? nil : command
         Task {
-            guard let added = await perform({ $0.addRemote(name, destination: destination, command: command) })
+            guard let added = await perform({ $0.remotesAdd(name, destination: destination, command: given) })
             else { return }
             self.added = added
             self.name = ""
@@ -43,7 +44,7 @@ final class RemotesModel: ObservableObject {
     func remove(_ name: String) {
         Task {
             let removed = await perform { cli -> Result<Void, CLI.Failure> in
-                cli.removeRemote(name).map { .failure($0) } ?? .success(())
+                cli.remotesRemove(name).map { .failure($0) } ?? .success(())
             }
             if removed != nil { load() }
         }

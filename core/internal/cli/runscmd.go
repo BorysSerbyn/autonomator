@@ -127,8 +127,10 @@ func newRunsShowCmd() *cobra.Command {
 				if err != nil {
 					return err
 				}
-				fmt.Fprintln(cmd.OutOrStdout(), path)
-				return nil
+				if !wantsJSON(cmd) {
+					fmt.Fprintln(cmd.OutOrStdout(), path)
+					return nil
+				}
 			}
 			if wantsJSON(cmd) {
 				return writeJSON(cmd.OutOrStdout(), e)
@@ -140,6 +142,5 @@ func newRunsShowCmd() *cobra.Command {
 	jsonFlag(cmd.Flags(), history.Entry{})
 	cmd.Flags().BoolVar(&open, "open", false, "open a readable report of the run in the default app (frontends showing a run)")
 	hideFromMCP(cmd, "open")
-	cmd.MarkFlagsMutuallyExclusive("open", "json")
 	return served(forwarded(cmd), true)
 }

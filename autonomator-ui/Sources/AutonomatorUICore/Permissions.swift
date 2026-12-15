@@ -3,12 +3,6 @@ import Foundation
 
 public typealias PermissionView = Components.Schemas.PermissionView
 
-extension CLI {
-    public func requestPermission(_ permission: String) -> Result<Components.Schemas.PermissionRequest, Failure> {
-        call(Components.Schemas.PermissionRequest.self, ["permissions", "request", permission])
-    }
-}
-
 @MainActor
 public final class PermissionGranter: ObservableObject {
     let cli: CLI
@@ -28,7 +22,7 @@ public final class PermissionGranter: ObservableObject {
     public func grant(_ permission: String) async {
         granting = permission
         errors[permission] = nil
-        let result = await cli.background { $0.requestPermission(permission) }
+        let result = await cli.background { $0.permissionsRequest(permission) }
         granting = nil
         switch result {
         case .success(let request):

@@ -170,7 +170,7 @@ func (r *Hook) loadDetail() { r.read(nil) }
 
 func (r *Hook) read(local func()) {
 	r.async(func() func() {
-		d, err := r.cli.Hook(r.name)
+		d, err := r.cli.AutomationsShow(r.name)
 		return func() {
 			if err != nil {
 				r.loadError = err.Error()
@@ -201,7 +201,7 @@ func (r *Hook) read(local func()) {
 
 func (r *Hook) loadSettings() {
 	r.async(func() func() {
-		list, err := r.cli.HookSettings(r.name)
+		list, err := r.cli.SettingsList(cli.SettingsListFlags{Routine: r.name})
 		return func() {
 			if err != nil {
 				r.loadError = err.Error()
@@ -273,14 +273,14 @@ func (r *Hook) askDelete() {
 
 func (r *Hook) set(key, value string) {
 	r.apply(key, func() error {
-		_, err := r.cli.SetSetting(key, value)
+		_, err := r.cli.SettingsSet(key, value)
 		return err
 	})
 }
 
 func (r *Hook) reset(key string) {
 	r.apply(key, func() error {
-		_, err := r.cli.ResetSetting(key)
+		_, err := r.cli.SettingsReset(key)
 		return err
 	})
 }

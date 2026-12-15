@@ -58,7 +58,7 @@ func (u *Updates) Load() {
 	u.loadStatus()
 	if u.notes == nil {
 		u.async(func() func() {
-			n, err := u.cli.ReleaseNotes("")
+			n, err := u.cli.UpdateNotes("")
 			return func() {
 				if err != nil {
 					u.notesError = err.Error()
@@ -120,11 +120,11 @@ func (u *Updates) check() {
 	u.checking, u.checked, u.checkError, u.available, u.availableErr, u.startError = true, nil, "", nil, "", ""
 	u.refresh()
 	u.async(func() func() {
-		out, err := u.cli.UpdateCheck()
+		out, err := u.cli.Update(cli.UpdateFlags{Check: true})
 		var notes contract.NotesOutput
 		var notesErr error
 		if err == nil && out.UpdateAvailable && !out.InProgress {
-			notes, notesErr = u.cli.ReleaseNotes(out.Latest)
+			notes, notesErr = u.cli.UpdateNotes(out.Latest)
 		}
 		return func() {
 			u.checking = false
@@ -151,7 +151,7 @@ func (u *Updates) install() {
 	u.starting, u.startError = true, ""
 	u.refresh()
 	u.async(func() func() {
-		out, err := u.cli.StartUpdate()
+		out, err := u.cli.Update(cli.UpdateFlags{Detach: true})
 		return func() {
 			u.starting = false
 			switch {
@@ -180,7 +180,7 @@ func (u *Updates) setAutomatic(on bool) {
 		if on {
 			value = "true"
 		}
-		_, err := u.cli.SetSetting(setting, value)
+		_, err := u.cli.SettingsSet(setting, value)
 		return func() {
 			u.saving = false
 			if err != nil {

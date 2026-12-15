@@ -9,15 +9,15 @@ import (
 
 func tellReplies(show string) map[string]string {
 	return map[string]string{
-		"automations show tell --json":        show,
+		"automations show --json -- tell":     show,
 		"hooks trust tell --check --json":     "@trust-tell.json",
 		"settings list --routine tell --json": "[]",
-		"runs tell --limit 50 --json":         `{"runs":[]}`,
+		"runs --limit 50 --json -- tell":      `{"runs":[]}`,
 		"memory list --routine tell --json":   "[]",
-		"permissions request input-monitoring --json": `{"permission":"input-monitoring","label":"Input Monitoring","state":"missing","asked":true,` +
+		"permissions request --json -- input-monitoring": `{"permission":"input-monitoring","label":"Input Monitoring","state":"missing","asked":true,` +
 			`"instructions":"Answer the prompt, or switch on Acme in System Settings > Privacy & Security > Input Monitoring.",` +
 			`"where":"in System Settings > Privacy & Security > Input Monitoring","settingsUrl":"x-apple.systempreferences:com.apple.preference.security?Privacy_ListenEvent"}`,
-		"permissions request notifications --json": `{"permission":"notifications","label":"Notifications","state":"not-checked","asked":false,"why":"it can't be asked",` +
+		"permissions request --json -- notifications": `{"permission":"notifications","label":"Notifications","state":"not-checked","asked":false,"why":"it can't be asked",` +
 			`"where":"in Settings > Notifications","settingsUrl":"x-test:notifications"}`,
 	}
 }
@@ -39,13 +39,13 @@ func TestTheReviewAsksForPermissions(t *testing.T) {
 		t.Fatalf("%d Grant… buttons", n)
 	}
 	test.Tap(buttons(c, "Grant…")[0])
-	f.mustHaveRun(t, "permissions request input-monitoring --json")
+	f.mustHaveRun(t, "permissions request --json -- input-monitoring")
 	if len(opened) != 0 {
 		t.Fatalf("opened %q over the OS's prompt", opened)
 	}
 	mustShow(t, review(t, h.turnOn), "Answer the prompt, or switch on Acme in System Settings > Privacy & Security > Input Monitoring.")
 	test.Tap(buttons(review(t, h.turnOn), "Grant…")[1])
-	f.mustHaveRun(t, "permissions request notifications --json")
+	f.mustHaveRun(t, "permissions request --json -- notifications")
 	if strings.Join(opened, ",") != "x-test:notifications" {
 		t.Fatalf("opened %q", opened)
 	}

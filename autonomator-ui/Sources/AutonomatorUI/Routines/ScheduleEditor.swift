@@ -163,12 +163,12 @@ struct ScheduleEditor: View {
     private func build() {
         let chosen = Day.allCases.filter(days.contains)
         let time = Self.text(at)
-        ask { $0.buildSchedule(days: chosen, at: time) }
+        ask { $0.scheduleBuild(at: time, days: chosen.map(\.rawValue)) }
     }
 
     private func describeCustom() {
         let text = custom
-        ask { $0.describeSchedule(text) }
+        ask { $0.scheduleDescribe(text) }
     }
 
     private func ask(_ work: @escaping @Sendable (CLI) -> Result<ScheduleInfo, CLI.Failure>) {

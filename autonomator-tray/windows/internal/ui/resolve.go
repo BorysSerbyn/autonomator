@@ -102,7 +102,7 @@ func (r *resolve) catchUp() {
 func (r *resolve) dismiss() {
 	r.step("Dismiss missed occurrences of "+r.name, dismissExplain+" It can't be undone.", "Dismiss All", "dismiss", widget.DangerImportance,
 		func() ([]contract.RunStatusGap, int, error) {
-			d, err := r.cli.Hook(r.name)
+			d, err := r.cli.AutomationsShow(r.name)
 			return d.GapList, 0, err
 		},
 		func() error { return r.cli.Act(nil, r.actions(), "dismiss", "--all") })
