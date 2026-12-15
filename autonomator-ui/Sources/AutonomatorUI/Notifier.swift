@@ -31,7 +31,7 @@ final class Notifier: NSObject, UNUserNotificationCenterDelegate {
         guard canNotify, let cli, !asking else { return }
         asking = true
         Task {
-            let result = await cli.background { $0.pendingNotifications() }
+            let result = await cli.background { $0.notificationsList(pending: true) }
             asking = false
             guard case .success(let pending) = result else { return }
             posted.formIntersection(pending.map(\.id))
@@ -67,7 +67,7 @@ final class Notifier: NSObject, UNUserNotificationCenterDelegate {
             }
             guard !delivered.isEmpty else { return }
             let ids = delivered
-            await cli.background { $0.markDelivered(ids) }
+            await cli.background { _ = $0.notificationsDelivered(ids) }
         }
     }
 
@@ -77,13 +77,13 @@ final class Notifier: NSObject, UNUserNotificationCenterDelegate {
         guard let id = response.notification.request.content.userInfo["id"] as? String, let cli = CLI.bundled
         else { return }
         if response.actionIdentifier == Self.acknowledgeAction {
-            if case .failure(let failure) = await cli.background({ $0.acknowledge([id]) }) {
+            if case .failure(let failure) = await cli.background({ $0.notificationsAck([id]) }) {
                 await MainActor.run { showAlert("Couldn't acknowledge it", failure.message) }
             }
             return
         }
         guard response.actionIdentifier == UNNotificationDefaultActionIdentifier else { return }
-        let result = await cli.background { $0.openNotification(id) }
+        let result = await cli.background { $0.notificationsOpen(id) }
         await MainActor.run {
             switch result {
             case .success(let click): show(click)

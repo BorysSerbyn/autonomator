@@ -85,7 +85,7 @@ func (s *Setup) Load() {
 	s.generation++
 	mine := s.generation
 	s.async(func() func() {
-		out, err := s.cli.Setup()
+		out, err := s.cli.Setup(cli.SetupFlags{})
 		return func() {
 			if mine != s.generation {
 				return
@@ -159,7 +159,7 @@ func (s *Setup) setError(id string, err error) {
 
 func (s *Setup) loadTemplates(step contract.SetupStep) {
 	s.async(func() func() {
-		list, err := s.cli.Templates()
+		list, err := s.cli.TemplatesList(cli.TemplatesListFlags{})
 		return func() {
 			if err != nil {
 				s.errors[stepID(step)] = err.Error()
@@ -194,7 +194,7 @@ func (s *Setup) offered() []contract.TemplateInfo {
 func (s *Setup) install(step contract.SetupStep) {
 	type pick struct {
 		id     string
-		values []cli.Value
+		values []string
 	}
 	var picked []pick
 	for _, t := range s.offered() {
@@ -204,16 +204,16 @@ func (s *Setup) install(step contract.SetupStep) {
 		p := pick{id: t.ID}
 		for name, v := range s.values[t.ID] {
 			if v != "" {
-				p.values = append(p.values, cli.Value{Name: name, Value: v})
+				p.values = append(p.values, name+"="+v)
 			}
 		}
-		slices.SortFunc(p.values, func(a, b cli.Value) int { return strings.Compare(a.Name, b.Name) })
+		slices.Sort(p.values)
 		picked = append(picked, p)
 	}
 	s.run(step, func() error {
 		var failures []string
 		for _, p := range picked {
-			if err := s.cli.InstallTemplate(p.id, p.values); err != nil {
+			if _, err := s.cli.TemplatesInstall(p.id, cli.TemplatesInstallFlags{Set: p.values}); err != nil {
 				failures = append(failures, fmt.Sprintf("%s: %v", p.id, err))
 			}
 		}
@@ -229,7 +229,7 @@ func (s *Setup) install(step contract.SetupStep) {
 
 func (s *Setup) loadBackend(step contract.SetupStep) {
 	s.async(func() func() {
-		list, err := s.cli.AppSettings()
+		list, err := s.cli.SettingsList(cli.SettingsListFlags{Scope: "app"})
 		return func() {
 			if err != nil {
 				s.errors[stepID(step)] = err.Error()
@@ -268,7 +268,7 @@ func (s *Setup) setBackend(step contract.SetupStep, value string) {
 	key := s.backend.Key
 	s.backend.ValueText = value
 	s.run(step, func() error {
-		_, err := s.cli.SetSetting(key, value)
+		_, err := s.cli.SettingsSet(key, value)
 		return err
 	}, nil)
 }
@@ -282,9 +282,9 @@ func (s *Setup) setBackendSetting(step contract.SetupStep, key, value string, re
 	s.run(step, func() error {
 		var err error
 		if reset {
-			_, err = s.cli.ResetSetting(key)
+			_, err = s.cli.SettingsReset(key)
 		} else {
-			_, err = s.cli.SetSetting(key, value)
+			_, err = s.cli.SettingsSet(key, value)
 		}
 		return err
 	}, nil)
@@ -307,7 +307,7 @@ func (s *Setup) turnOnFor(step contract.SetupStep) *turnOn {
 		return t
 	}
 	review := func() (reviewed, error) {
-		v, err := s.cli.Hook(step.Subject)
+		v, err := s.cli.AutomationsShow(step.Subject)
 		if err != nil {
 			return reviewed{}, err
 		}

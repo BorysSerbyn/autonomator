@@ -115,7 +115,7 @@ func remoteRows(s *contract.RunStatus) string {
 func (t *Tray) readRemote(rows string) {
 	var remote []contract.HookView
 	if rows != "" {
-		all, _ := t.cli.Hooks()
+		all, _ := t.cli.AutomationsList(cli.AutomationsListFlags{})
 		remote = slices.DeleteFunc(all, func(r contract.HookView) bool { return r.Remote == "" })
 	}
 	t.mu.Lock()
@@ -207,13 +207,13 @@ func (t *Tray) Choose(a Action) {
 }
 
 func (t *Tray) startScheduler() {
-	if _, err := t.cli.StartScheduler(); err != nil {
+	if _, err := t.cli.LoginItemsStart(); err != nil {
 		log.Printf("couldn't start the scheduler: %v", err)
 	}
 }
 
 func (t *Tray) offerTemplateUpdates() {
-	ups, err := t.cli.TemplateUpdates()
+	ups, err := t.cli.TemplatesOutdated(cli.TemplatesOutdatedFlags{})
 	if err != nil {
 		log.Printf("couldn't read template updates: %v", err)
 		return
@@ -225,7 +225,7 @@ func (t *Tray) offerTemplateUpdates() {
 }
 
 func (t *Tray) quitApp() {
-	if _, err := t.cli.StopApp(); err != nil {
+	if _, err := t.cli.LoginItemsStop(); err != nil {
 		log.Printf("Quit: couldn't stop the scheduler: %v", err)
 		t.Alert("Couldn't stop the scheduler", err.Error())
 	}

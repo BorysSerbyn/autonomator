@@ -23,7 +23,7 @@ final class RoutinesModel: ObservableObject {
     }
 
     private func makeTurnOn(_ name: String) {
-        let made = TurnOn(name: name, cli: cli) { $0.automation(name) }
+        let made = TurnOn(name: name, cli: cli) { $0.automationsShow(name) }
         made.view = { [weak self] in self?.routines.first { $0.name == name } }
         made.reviewElsewhere = { [weak self] in
             guard let self, let view = self.routines.first(where: { $0.name == name }) else { return }
@@ -38,9 +38,9 @@ final class RoutinesModel: ObservableObject {
         generation += 1
         let mine = generation
         Task {
-            async let routines = cli.background { $0.automations() }
-            async let sections = cli.background { $0.sections() }
-            async let streams = cli.background { $0.streams() }
+            async let routines = cli.background { $0.automationsList() }
+            async let sections = cli.background { $0.paths().map(\.sections) }
+            async let streams = cli.background { $0.streamsList() }
             let (r, s, w) = await (routines, streams, sections)
             guard mine == generation else { return }
             if case .success(let list) = w {

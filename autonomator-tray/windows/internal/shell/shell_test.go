@@ -238,7 +238,7 @@ d='%s'
 case "$*" in
   'routines trust digest --yes --resume --json') echo on > "$d/state"; echo '{}' ;;
   'automations list --json') cat "$d/$(cat "$d/state")-list" ;;
-  'automations show digest --json') cat "$d/$(cat "$d/state")-show" ;;
+  'automations show --json -- digest') cat "$d/$(cat "$d/state")-show" ;;
   *) echo '{}' ;;
 esac
 `, dir)

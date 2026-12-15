@@ -85,10 +85,20 @@ public struct CLI: Sendable {
         return s >= 60 && s % 60 == 0 ? "\(s / 60) minute\(s == 60 ? "" : "s")" : "\(s) second\(s == 1 ? "" : "s")"
     }
 
+    public func within(_ timeout: TimeInterval) -> CLI {
+        var cli = self
+        cli.timeout = timeout
+        return cli
+    }
+
+    static func command(_ arguments: [String], trailing: [String]) -> [String] {
+        trailing.isEmpty ? arguments : arguments + ["--"] + trailing
+    }
+
     func call<T: Decodable>(
         _ type: T.Type, _ arguments: [String], trailing: [String] = [], timeout: TimeInterval? = nil
     ) -> Result<T, Failure> {
-        let output = exec(arguments + ["--json"] + (trailing.isEmpty ? [] : ["--"] + trailing), timeout: timeout)
+        let output = exec(Self.command(arguments + ["--json"], trailing: trailing), timeout: timeout)
         guard output.ok else { return .failure(output.failure) }
         do {
             return .success(try CoreJSON.decoder().decode(T.self, from: output.stdout))
@@ -97,139 +107,15 @@ public struct CLI: Sendable {
         }
     }
 
-    func callEach<T: Decodable>(_ type: T.Type, _ arguments: [String]) -> Result<[T], Failure> {
-        call([Readable<T>].self, arguments).map { $0.compactMap(\.value) }
+    func callEach<T: Decodable>(
+        _ type: T.Type, _ arguments: [String], trailing: [String] = []
+    ) -> Result<[T], Failure> {
+        call([Readable<T>].self, arguments, trailing: trailing).map { $0.compactMap(\.value) }
     }
 
-    func perform(_ arguments: [String], timeout: TimeInterval? = nil) -> Failure? {
-        let output = exec(arguments, timeout: timeout)
+    func perform(_ arguments: [String], trailing: [String] = [], timeout: TimeInterval? = nil) -> Failure? {
+        let output = exec(Self.command(arguments, trailing: trailing), timeout: timeout)
         return output.ok ? nil : output.failure
-    }
-
-    public func appSettings() -> Result<[Components.Schemas.SettingState], Failure> {
-        call([Components.Schemas.SettingState].self, ["settings", "list", "--scope", "app"])
-    }
-
-    public func setSetting(_ key: String, _ text: String) -> Result<Components.Schemas.SettingState, Failure> {
-        call(Components.Schemas.SettingState.self, ["settings", "set", key, text])
-    }
-
-    public func resetSetting(_ key: String) -> Result<Components.Schemas.SettingState, Failure> {
-        call(Components.Schemas.SettingState.self, ["settings", "reset", key])
-    }
-
-    public func updateStatus() -> Result<Components.Schemas.UpdateStatus, Failure> {
-        call(Components.Schemas.UpdateStatus.self, ["update", "status"])
-    }
-
-    public func releaseNotes(_ tag: String? = nil) -> Result<Components.Schemas.NotesOutput, Failure> {
-        call(Components.Schemas.NotesOutput.self, ["update", "notes"] + (tag.map { [$0] } ?? []))
-    }
-
-    public func updateCheck() -> Result<Components.Schemas.UpdateOutput, Failure> {
-        call(Components.Schemas.UpdateOutput.self, ["update", "--check"])
-    }
-
-    public func startUpdate() -> Result<Components.Schemas.UpdateOutput, Failure> {
-        call(Components.Schemas.UpdateOutput.self, ["update", "--detach"])
-    }
-
-    public func updateProgress() -> Result<Components.Schemas.UpdateProgress, Failure> {
-        call(Components.Schemas.UpdateProgress.self, ["update", "progress"])
-    }
-
-    public func loginItems() -> Result<Components.Schemas.LoginItemsOutput, Failure> {
-        call(Components.Schemas.LoginItemsOutput.self, ["login-items", "status"])
-    }
-
-    public func setStartAtLogin(_ on: Bool) -> Result<Components.Schemas.LoginItemsOutput, Failure> {
-        call(Components.Schemas.LoginItemsOutput.self, ["login-items", on ? "enable" : "disable"])
-    }
-
-    public func startScheduler() -> Result<Components.Schemas.RunningOutput, Failure> {
-        call(Components.Schemas.RunningOutput.self, ["login-items", "start"])
-    }
-
-    public func stopApp() -> Result<Components.Schemas.RunningOutput, Failure> {
-        call(Components.Schemas.RunningOutput.self, ["login-items", "stop"])
-    }
-
-    public func openRun(_ id: String) -> Failure? {
-        perform(["runs", "show", id, "--open"])
-    }
-
-    public func sections() -> Result<[Components.Schemas.Section], Failure> {
-        call(Components.Schemas.PathsOutput.self, ["paths"]).map(\.sections)
-    }
-
-    public func automations() -> Result<[HookView], Failure> {
-        call([HookView].self, ["automations", "list"])
-    }
-
-    public func automation(_ name: String) -> Result<HookView, Failure> {
-        call(HookView.self, ["automations", "show", name])
-    }
-
-    public func runs(_ routine: String, limit: Int) -> Result<[Components.Schemas.RunSummary], Failure> {
-        call(Components.Schemas.RunsPage.self, ["runs", routine, "--limit", String(limit)]).map(\.runs)
-    }
-
-    public func run(_ id: String) -> Result<Components.Schemas.RunRecord, Failure> {
-        call(Components.Schemas.RunRecord.self, ["runs", "show", id])
-    }
-
-    public func routineSettings(_ routine: String) -> Result<[Components.Schemas.SettingState], Failure> {
-        call([Components.Schemas.SettingState].self, ["settings", "list", "--routine", routine])
-    }
-
-    public func setup() -> Result<Components.Schemas.SetupOutput, Failure> {
-        call(Components.Schemas.SetupOutput.self, ["setup"])
-    }
-
-    public func templates() -> Result<[Components.Schemas.TemplateInfo], Failure> {
-        call([Components.Schemas.TemplateInfo].self, ["templates", "list"])
-    }
-
-    public func installTemplate(_ id: String, values: [(name: String, value: String)])
-        -> Result<Components.Schemas.InstallOutput, Failure>
-    {
-        let sets = values.flatMap { ["--set", "\($0.name)=\($0.value)"] }
-        return call(Components.Schemas.InstallOutput.self, ["templates", "install", id] + sets)
-    }
-
-    public func usage() -> Result<Components.Schemas.UsageReport, Failure> {
-        call(Components.Schemas.UsageReport.self, ["usage"])
-    }
-
-    public func describeSchedule(_ cron: String) -> Result<Components.Schemas.ScheduleInfo, Failure> {
-        call(Components.Schemas.ScheduleInfo.self, ["schedule", "describe"], trailing: [cron])
-    }
-
-    public func buildSchedule(days: [Components.Schemas.SchedulePicker.daysPayloadPayload], at: String)
-        -> Result<Components.Schemas.ScheduleInfo, Failure>
-    {
-        let names = days.map(\.rawValue).joined(separator: ",")
-        return call(Components.Schemas.ScheduleInfo.self, ["schedule", "build", "--days", names, "--at", at])
-    }
-
-    public func addMemory(_ text: String, routine: String) -> Result<Components.Schemas.Memory, Failure> {
-        call(Components.Schemas.Memory.self, ["memory", "add", "--routine", routine], trailing: [text])
-    }
-
-    public func removeMemory(_ id: String) -> Failure? {
-        perform(["memory", "rm", id])
-    }
-
-    public func pendingNotifications() -> Result<[CoreNotification], Failure> {
-        callEach(CoreNotification.self, ["notifications", "list", "--pending"])
-    }
-
-    public func markDelivered(_ ids: [String]) {
-        _ = perform(["notifications", "delivered"] + ids)
-    }
-
-    public func openNotification(_ id: String) -> Result<Components.Schemas.ClickOutput, Failure> {
-        call(Components.Schemas.ClickOutput.self, ["notifications", "open", id])
     }
 }
 

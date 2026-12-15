@@ -17,7 +17,7 @@ private let timesheet = """
 @MainActor
 @Test func resolveCatchesUpOrDismissesAll() async throws {
     let (cli, log) = try scriptedCLI([
-        "automations show timesheet --json": timesheet,
+        "automations show --json -- timesheet": timesheet,
         "routines catch-up timesheet --dry-run --json":
             #"{"routine":"timesheet","dryRun":true,"left":5,"gaps":\#(gapList)}"#,
         "routines catch-up timesheet --json": #"{"routine":"timesheet","left":5,"gaps":\#(gapList)}"#,
@@ -39,7 +39,7 @@ private let timesheet = """
     #expect(
         logged(log) == [
             "routines catch-up timesheet --dry-run --json", "routines catch-up timesheet --json",
-            "automations show timesheet --json", "routines dismiss timesheet --all --json",
+            "automations show --json -- timesheet", "routines dismiss timesheet --all --json",
         ])
 }
 

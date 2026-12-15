@@ -55,7 +55,7 @@ final class RoutineModel: ObservableObject {
         self.cli = cli
         self.status = status
         pending = PendingAction()
-        turnOn = TurnOn(name: name, cli: cli, pending: pending) { $0.automation(name) }
+        turnOn = TurnOn(name: name, cli: cli, pending: pending) { $0.automationsShow(name) }
         resolve = Resolve(name: name, cli: cli)
         bugReport = BugReport(name: name, cli: cli)
         pendingChanges = pending.objectWillChange.sink { [weak self] in self?.objectWillChange.send() }
@@ -102,7 +102,7 @@ final class RoutineModel: ObservableObject {
     }
 
     private func readDetail(withSettings: Bool = false) async {
-        switch await cli.background({ [name] in $0.automation(name) }) {
+        switch await cli.background({ [name] in $0.automationsShow(name) }) {
         case .success(let detail):
             defer { pending.settle() }
             if withSettings, detail.can("edit") { loadSettings() }
@@ -131,7 +131,7 @@ final class RoutineModel: ObservableObject {
 
     private func loadSettings() {
         Task {
-            switch await cli.background({ [name] in $0.routineSettings(name) }) {
+            switch await cli.background({ [name] in $0.settingsList(routine: name) }) {
             case .success(let list):
                 settings = list
                 describeSchedule()
@@ -147,13 +147,13 @@ final class RoutineModel: ObservableObject {
             return
         }
         Task {
-            schedule = try? await cli.background({ $0.describeSchedule(cron) }).get()
+            schedule = try? await cli.background({ $0.scheduleDescribe(cron) }).get()
         }
     }
 
     func loadRuns() {
         Task {
-            switch await cli.background({ [name] in $0.runs(name, limit: 50) }) {
+            switch await cli.background({ [name] in $0.runs(name, limit: 50).map(\.runs) }) {
             case .success(let list):
                 runs = list
                 runsError = nil
@@ -183,7 +183,7 @@ final class RoutineModel: ObservableObject {
         openRuns.insert(id)
         guard runEntries[id] == nil else { return }
         Task {
-            switch await cli.background({ $0.run(id) }) {
+            switch await cli.background({ $0.runsShow(id) }) {
             case .success(let entry):
                 runEntries[id] = entry
                 runErrors[id] = nil
@@ -195,7 +195,9 @@ final class RoutineModel: ObservableObject {
 
     func openReport(_ id: String) {
         Task {
-            if let failure = await cli.background({ $0.openRun(id) }) { actionError = failure.message }
+            if let message = await cli.background({ $0.runsShow(id, open: true).failureMessage }) {
+                actionError = message
+            }
         }
     }
 
@@ -258,11 +260,11 @@ final class RoutineModel: ObservableObject {
     }
 
     func set(_ key: String, _ text: String) {
-        apply(key) { $0.setSetting(key, text) }
+        apply(key) { $0.settingsSet(key, value: text) }
     }
 
     func reset(_ key: String) {
-        apply(key) { $0.resetSetting(key) }
+        apply(key) { $0.settingsReset(key) }
     }
 
     private func apply(_ key: String, _ change: @escaping @Sendable (CLI) -> Result<SettingState, CLI.Failure>) {
@@ -284,7 +286,7 @@ final class RoutineModel: ObservableObject {
     }
 
     func addMemory(_ text: String) async -> Bool {
-        switch await cli.background({ [name] in $0.addMemory(text, routine: name) }) {
+        switch await cli.background({ [name] in $0.memoryAdd(text, routine: name) }) {
         case .success:
             memoryError = nil
             loadMemories()
@@ -297,7 +299,7 @@ final class RoutineModel: ObservableObject {
 
     func removeMemory(_ id: String) {
         Task {
-            memoryError = await cli.background({ $0.removeMemory(id) })?.message
+            memoryError = await cli.background({ $0.memoryRm(id) })?.message
             loadMemories()
         }
     }

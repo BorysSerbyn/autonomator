@@ -2,6 +2,7 @@ package ui
 
 import (
 	"strings"
+	"time"
 
 	"fyne.io/fyne/v2"
 	"fyne.io/fyne/v2/container"
@@ -12,6 +13,8 @@ import (
 	"github.com/BorysSerbyn/autonomator/autonomator-tray/internal/cli"
 	"github.com/BorysSerbyn/autonomator/autonomator-tray/internal/contract"
 )
+
+var overrideTimeout = 30 * time.Minute
 
 type TemplateUpdates struct {
 	cli   cli.CLI
@@ -42,7 +45,7 @@ func (u *TemplateUpdates) Content() fyne.CanvasObject { return u.scroll }
 
 func (u *TemplateUpdates) Load() {
 	u.async(func() func() {
-		list, err := u.cli.TemplateUpdates()
+		list, err := u.cli.TemplatesOutdated(cli.TemplatesOutdatedFlags{})
 		return func() {
 			if err != nil {
 				u.loadError = err.Error()
@@ -122,10 +125,10 @@ func (u *TemplateUpdates) Override() {
 	u.working, u.err = "override", ""
 	u.refresh()
 	u.async(func() func() {
-		out, err := u.cli.OverrideTemplates(names...)
+		out, err := u.cli.Within(overrideTimeout).TemplatesOverride(names, cli.TemplatesOverrideFlags{})
 		var skipErr error
 		if err == nil && len(others) > 0 {
-			skipErr = u.cli.SkipTemplateUpdates(others...)
+			_, skipErr = u.cli.TemplatesSkip(others, cli.TemplatesSkipFlags{})
 		}
 		return func() {
 			u.working = ""
@@ -156,7 +159,7 @@ func (u *TemplateUpdates) NotNow() {
 	u.working, u.err = "skip", ""
 	u.refresh()
 	u.async(func() func() {
-		err := u.cli.SkipTemplateUpdates(names...)
+		_, err := u.cli.TemplatesSkip(names, cli.TemplatesSkipFlags{})
 		return func() {
 			u.working = ""
 			if err != nil {
@@ -175,7 +178,7 @@ func (u *TemplateUpdates) Closed() {
 		return
 	}
 	u.chosen = true
-	if err := u.cli.SkipTemplateUpdates(u.names()...); err != nil {
+	if _, err := u.cli.TemplatesSkip(u.names(), cli.TemplatesSkipFlags{}); err != nil {
 		fyne.LogError("leaving the template updates as they are", err)
 	}
 }

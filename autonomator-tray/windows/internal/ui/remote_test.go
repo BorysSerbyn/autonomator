@@ -38,7 +38,7 @@ func TestRemoteRoutinesHaveTheirOwnSection(t *testing.T) {
 }
 
 func TestARemoteRoutineOffersWhatItsActionsSay(t *testing.T) {
-	r, f, _ := newRoutineFor(t, "homelab:backup", map[string]string{"automations show homelab:backup --json": `{"name":"homelab:backup",
+	r, f, _ := newRoutineFor(t, "homelab:backup", map[string]string{"automations show --json -- homelab:backup": `{"name":"homelab:backup",
 	 "path":"p","servers":[],"tools":[],"enabled":true,"builtinTools":[],"trusted":true,"source":"","remote":"homelab","remoteState":"connected",
 	 "health":"error","summary":"backup failed","running":true,"actions":[{"name":"run","label":"Run Now","command":["run","homelab:backup","--detach"]},
 	 {"name":"dry-run","label":"Dry Run","command":["run","homelab:backup","--detach","--dry-run"]},{"name":"stop","label":"Stop","command":["stop","homelab:backup"]},
@@ -73,7 +73,7 @@ func TestSettingsListsAddsChecksAndRemovesRemotes(t *testing.T) {
 	s, f := newSettingsFor(t, map[string]string{
 		"remotes list --json": `[{"name":"homelab","destination":"me@homelab","command":"autono","state":"connected","version":"6.0.0",
 		 "since":"2026-11-21T11:00:00Z","stateText":"connected · Autonomator 6.0.0 · since Today at 11:00"}]`,
-		"remotes add nas me@nas --command /opt/autono --json": `{"name":"nas","destination":"me@nas","command":"/opt/autono","state":"connected",
+		"remotes add --command /opt/autono --json -- nas me@nas": `{"name":"nas","destination":"me@nas","command":"/opt/autono","state":"connected",
 		 "authorizedKeys":"restrict,command=\"/opt/autono serve\" ssh-ed25519 KEY"}`,
 		"settings list --scope app --json": "[]",
 		"remotes check --json":             `{"remotes":[],"agentProblem":"no SSH agent"}`,
@@ -89,5 +89,5 @@ func TestSettingsListsAddsChecksAndRemovesRemotes(t *testing.T) {
 	s.remotes.list = []contract.RunStatusRemote{{Name: "homelab"}}
 	s.refresh()
 	test.Tap(button(t, s.Content(), "Remove…"))
-	f.mustHaveRun(t, "remotes remove homelab")
+	f.mustHaveRun(t, "remotes remove -- homelab")
 }

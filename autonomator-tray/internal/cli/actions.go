@@ -52,5 +52,5 @@ func (c CLI) take(limit time.Duration, out any, a contract.Action, extra []strin
 	if out == nil {
 		out = new(any)
 	}
-	return c.callWithin(limit, out, append(slices.Clone(a.Command), extra...)...)
+	return c.callWithin(limit, out, append(append(slices.Clone(a.Command), extra...), "--json")...)
 }

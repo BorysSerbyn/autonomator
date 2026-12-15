@@ -67,7 +67,7 @@ func TestBackendPickerAndItsSettings(t *testing.T) {
 		t.Fatalf("selected %q", radio.Selected)
 	}
 	radio.SetSelected("claude-code")
-	f.mustHaveRun(t, "settings set llm.backend claude-code --json")
+	f.mustHaveRun(t, "settings set --json -- llm.backend claude-code")
 
 	var model *commitEntry
 	for _, e := range all[*commitEntry](s.Content()) {
@@ -80,9 +80,9 @@ func TestBackendPickerAndItsSettings(t *testing.T) {
 	}
 	model.SetText("llama3.3")
 	model.OnSubmitted(model.Text)
-	f.mustHaveRun(t, "settings set llm.api.model llama3.3 --json")
+	f.mustHaveRun(t, "settings set --json -- llm.api.model llama3.3")
 	test.Tap(buttons(s.Content(), "Reset")[len(buttons(s.Content(), "Reset"))-1])
-	f.mustHaveRun(t, "settings reset llm.api.model --json")
+	f.mustHaveRun(t, "settings reset --json -- llm.api.model")
 }
 
 func TestTemplatePicker(t *testing.T) {
@@ -129,8 +129,8 @@ func TestTemplatePicker(t *testing.T) {
 	}
 	tone.SetSelected("detailed")
 	test.Tap(button(t, s.Content(), "Install Selected"))
-	f.mustHaveRun(t, "templates install projects/acme/digest --json",
-		"templates install standup --set team=core --set tone=detailed --json")
+	f.mustHaveRun(t, "templates install --json -- projects/acme/digest",
+		"templates install --set team=core --set tone=detailed --json -- standup")
 }
 
 func TestSignInsAndRoutinesToFix(t *testing.T) {
@@ -179,7 +179,7 @@ func TestSignInsAndRoutinesToFix(t *testing.T) {
 func TestErrorsInTheCoresWords(t *testing.T) {
 	s, _, _ := newSetupFor(t, map[string]string{
 		"setup --json":                                 "@setup-claude-code.json",
-		"automations show standup --json":              `{"name":"standup","actions":[{"name":"review","label":"Review","command":["routines","trust","standup","--check"]}]}`,
+		"automations show --json -- standup":           `{"name":"standup","actions":[{"name":"review","label":"Review","command":["routines","trust","standup","--check"]}]}`,
 		"routines trust standup --check --json":        "@trust.json",
 		"routines trust standup --yes --resume --json": "!standup can't be trusted: notify doesn't answer",
 		"mcp connect --json":                           "!Claude Code isn't installed",

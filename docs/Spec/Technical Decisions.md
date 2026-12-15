@@ -2003,6 +2003,14 @@ The tray and the windows app read the core's JSON through types `make contracts`
 ### Rejected
 - **An OpenAPI generator in the tray's module**: a dependency and a second reading of `openapi.yaml`, when the core already has the types
 - **A public Go package of contract types the tray imports**: the core's types would become an API for the tray, and the tray stays independent of the core module
+
+## Decision: the frontends call the CLI through a client generated from `cli.yaml`
+`make contracts` writes a client for each frontend from `cli.yaml` (`autonomator-tray/internal/cli/commands.gen.go` for the tray and the windows app, `AutonomatorUICore/Commands.gen.swift`): a function per command, named after it, taking its arguments and its flags typed, and answering with its `--json` output in the generated types. About 70 hand-written wrappers, each a list of arguments typed out again, were the commands said a third and fourth time; a flag renamed in the core broke them only at run time. Now it breaks the build. Every command answers its `--json` whatever its other flags (`runs show --open` included), so the client has one shape. Lists decode each item on its own in Swift, as notifications already did: one item this build can't read no longer empties a screen. A view's actions stay as they are; they say which actions apply now.
+
+### Rejected
+- **Generating from `openapi.yaml`'s `paths`**: the commands aren't HTTP; `cli.yaml` already says each one's arguments, flags and output
+- **A hand-written client checked against `cli.yaml` by a test**: still every call written twice
+- **Only the commands the frontends call**: a list to keep, when a function nobody calls costs nothing
 - **One shared definitions file the per-command schemas refer to**: every reader of a schema would need to resolve another file
 
 Since replaced, for the example, by "a template brings templates, in one list": `withStream` is `with`, a list of `TemplateInfo`.

@@ -34,11 +34,17 @@ func Generate() (map[string][]byte, error) {
 	root := cli.NewRoot(nil)
 	outputs := cli.JSONOutputs(root)
 
-	ref, err := commandReference(root, outputs)
-	if err != nil {
+	ref := commandReference(root, outputs)
+	var err error
+	if files["cli.yaml"], err = encodeYAML(ref); err != nil {
 		return nil, err
 	}
-	files["cli.yaml"] = ref
+	if files[goClientFile], err = goClient(ref, outputs); err != nil {
+		return nil, err
+	}
+	if files[swiftClientFile], err = swiftClient(ref, outputs); err != nil {
+		return nil, err
+	}
 
 	for path, v := range outputs {
 		b, err := outputSchema(path, v)
@@ -105,7 +111,7 @@ type reference struct {
 	Commands    []commandDoc `yaml:"commands"`
 }
 
-func commandReference(root *cobra.Command, outputs map[string]any) ([]byte, error) {
+func commandReference(root *cobra.Command, outputs map[string]any) reference {
 	ref := reference{Binary: root.Name(), GlobalFlags: flags(root.PersistentFlags())}
 	var walk func(c *cobra.Command)
 	walk = func(c *cobra.Command) {
@@ -132,7 +138,7 @@ func commandReference(root *cobra.Command, outputs map[string]any) ([]byte, erro
 	}
 	walk(root)
 	sort.Slice(ref.Commands, func(i, j int) bool { return ref.Commands[i].Command < ref.Commands[j].Command })
-	return encodeYAML(ref)
+	return ref
 }
 
 type serveDoc struct {

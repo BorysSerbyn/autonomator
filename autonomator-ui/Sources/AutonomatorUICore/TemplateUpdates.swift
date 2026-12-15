@@ -20,24 +20,10 @@ extension TemplateUpdate {
     }
 }
 
-extension CLI {
-    static let overrideTimeout: TimeInterval = 30 * 60
-
-    public func outdatedTemplates() -> Result<[TemplateUpdate], Failure> {
-        call([TemplateUpdate].self, ["templates", "outdated"])
-    }
-
-    public func overrideTemplates(_ names: [String]) -> Result<Components.Schemas.OverrideOutput, Failure> {
-        call(Components.Schemas.OverrideOutput.self, ["templates", "override"] + names, timeout: Self.overrideTimeout)
-    }
-
-    public func skipTemplates(_ names: [String]) -> Result<Components.Schemas.SkipOutput, Failure> {
-        call(Components.Schemas.SkipOutput.self, ["templates", "skip"] + names)
-    }
-}
-
 @MainActor
 public final class TemplateUpdates: ObservableObject {
+    static let overrideTimeout: TimeInterval = 30 * 60
+
     public enum Phase: Equatable, Sendable {
         case choosing
         case overriding
@@ -60,7 +46,7 @@ public final class TemplateUpdates: ObservableObject {
     public var undecided: Bool { phase == .choosing && !updates.isEmpty }
 
     public func load() async {
-        let result = await cli.background { $0.outdatedTemplates() }
+        let result = await cli.background { $0.templatesOutdated() }
         switch result {
         case .success(let list):
             updates = list
@@ -101,7 +87,7 @@ public final class TemplateUpdates: ObservableObject {
         let skip = toSkip
         phase = .overriding
         error = nil
-        switch await cli.background({ $0.overrideTemplates(names) }) {
+        switch await cli.background({ $0.within(Self.overrideTimeout).templatesOverride(names) }) {
         case .success(let output):
             overridden = output.overridden
         case .failure(let failure):
@@ -110,7 +96,7 @@ public final class TemplateUpdates: ObservableObject {
             phase = .choosing
             return
         }
-        if !skip.isEmpty, case .failure(let failure) = await cli.background({ $0.skipTemplates(skip) }) {
+        if !skip.isEmpty, case .failure(let failure) = await cli.background({ $0.templatesSkip(skip) }) {
             error = failure.message
         }
         phase = .done
@@ -122,7 +108,7 @@ public final class TemplateUpdates: ObservableObject {
         let names = updates.map(\.name)
         phase = .skipping
         error = nil
-        if case .failure(let failure) = await cli.background({ $0.skipTemplates(names) }) {
+        if case .failure(let failure) = await cli.background({ $0.templatesSkip(names) }) {
             error = failure.message
             phase = .choosing
             return false

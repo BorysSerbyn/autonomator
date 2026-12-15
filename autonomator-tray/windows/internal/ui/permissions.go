@@ -52,7 +52,7 @@ func (g *granter) grant(permission string) {
 	delete(g.errors, permission)
 	g.redraw()
 	g.async(func() func() {
-		r, err := g.cli.RequestPermission(permission)
+		r, err := g.cli.PermissionsRequest(permission)
 		return func() {
 			g.granting = ""
 			if err != nil {

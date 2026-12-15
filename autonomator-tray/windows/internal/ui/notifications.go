@@ -55,7 +55,7 @@ func (n *Notifications) Load() {
 		if !worded {
 			paths, _ = n.cli.Paths()
 		}
-		list, err := n.cli.Notifications(filter, limit)
+		list, err := n.cli.NotificationsList(listFlags(filter, limit))
 		return func() {
 			changed := false
 			for _, w := range paths.Sections {
@@ -125,7 +125,7 @@ func (n *Notifications) acknowledge(key string, ids func() ([]string, error)) {
 	n.async(func() func() {
 		list, err := ids()
 		if err == nil && len(list) > 0 {
-			err = n.cli.Acknowledge(list...)
+			_, err = n.cli.NotificationsAck(list, cli.NotificationsAckFlags{})
 		}
 		return func() {
 			delete(n.acknowledging, key)
@@ -140,7 +140,7 @@ func (n *Notifications) acknowledge(key string, ids func() ([]string, error)) {
 }
 
 func (n *Notifications) waitingIDs() ([]string, error) {
-	list, err := n.cli.Notifications("waiting", 0)
+	list, err := n.cli.NotificationsList(listFlags("waiting", 0))
 	var ids []string
 	for _, note := range list {
 		ids = append(ids, note.ID)
@@ -150,7 +150,7 @@ func (n *Notifications) waitingIDs() ([]string, error) {
 
 func (n *Notifications) open(id string) {
 	n.async(func() func() {
-		click, err := n.cli.OpenNotification(id)
+		click, err := n.cli.NotificationsOpen(id)
 		if err == nil && click.Action == "open-url" && click.URL != "" {
 			err = n.openURL(click.URL)
 		}
@@ -388,3 +388,18 @@ func (p *pill) MouseOut() {
 }
 
 func (p *pill) Cursor() desktop.Cursor { return desktop.PointerCursor }
+
+func listFlags(filter string, limit int) cli.NotificationsListFlags {
+	f := cli.NotificationsListFlags{}
+	switch filter {
+	case "":
+	case "waiting":
+		f.Waiting = true
+	default:
+		f.Source = filter
+	}
+	if limit > 0 {
+		f.Limit = &limit
+	}
+	return f
+}

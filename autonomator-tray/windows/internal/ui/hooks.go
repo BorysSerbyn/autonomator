@@ -55,8 +55,8 @@ func (r *Hooks) Load() {
 		if r.words == nil {
 			paths, _ = r.cli.Paths()
 		}
-		list, err := r.cli.Hooks()
-		streams, serr := r.cli.Streams()
+		list, err := r.cli.AutomationsList(cli.AutomationsListFlags{})
+		streams, serr := r.cli.StreamsList(cli.StreamsListFlags{})
 		return func() {
 			if mine != r.generation {
 				return

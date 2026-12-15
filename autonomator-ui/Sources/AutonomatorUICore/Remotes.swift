@@ -88,23 +88,3 @@ extension CoreNotification {
         return "\(remote): \(title)"
     }
 }
-
-extension CLI {
-    public func remotes() -> Result<[Remote], Failure> {
-        call([Remote].self, ["remotes", "list"])
-    }
-
-    public func addRemote(_ name: String, destination: String, command: String) -> Result<RemoteAdded, Failure> {
-        call(
-            RemoteAdded.self,
-            ["remotes", "add", name, destination] + (command.isEmpty ? [] : ["--command", command]))
-    }
-
-    public func checkRemotes() -> Result<RemotesCheck, Failure> {
-        call(RemotesCheck.self, ["remotes", "check"])
-    }
-
-    public func removeRemote(_ name: String) -> Failure? {
-        perform(["remotes", "remove", name])
-    }
-}
