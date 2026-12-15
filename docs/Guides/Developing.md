@@ -3,21 +3,25 @@ Back to [[Home]]. See also: [[Spec/Requirements/Technical/Distribution|Technical
 # Developing
 
 ## Everyday
+The same commands work on macOS and on Linux; what differs between them is in `scripts/host/` (see [[Spec/Requirements/Technical/Distribution#Building from a checkout|Building from a checkout]]).
+
 ```sh
-make deps      # dev tools (Go, golangci-lint, shellcheck) via Homebrew
-make test      # Go + Swift tests
+make deps      # dev tools: the Brewfile on macOS; on Linux Go, shellcheck and the windows app's C libraries (dnf or apt, with sudo), and golangci-lint
+make test      # Go tests, and autonomator-ui's Swift tests on macOS
 make lint
-make ci        # before pushing: tests, lint, Linux/Windows builds, the tray's Linux and Windows builds, shellcheck, the Linux package (Docker), the macOS artifact's install test; in parallel, each step timed (build/timings.tsv)
-make install   # build, sign, install to ~/Applications, (re)start; CLI linked to ~/.local/bin
+make ci        # before pushing: tests, lint, the other OSes' builds, the tray's Linux and Windows builds, shellcheck, the Linux package (Docker), this machine's artifact's install test; in parallel, each step timed (build/timings.tsv)
+make install   # build, install from this checkout and (re)start; CLI linked to ~/.local/bin (macOS: signed, into ~/Applications; Linux: its package, into ~/.local/lib)
 make help      # everything else
 ```
+
+autonomator-ui is macOS-only: on Linux, its tests are left to the CI workflow's macOS job, and its Swift lint to `make lint` on a Mac. Where a distribution's Go pins `GOTOOLCHAIN=local` (Fedora's does), `make` sets `auto`, so the Go version `go.mod` asks for is downloaded; to run `go` yourself there, `go env -w GOTOOLCHAIN=auto` once.
 
 Development builds are signed with a self-signed certificate so macOS keeps permission grants across rebuilds: create it once as in [[Guides/Getting started#Building it from the checkout|Building it from the checkout]], or use another identity with `make install SIGN_IDENTITY="..."`. Build identifiers derive from `BUNDLE_PREFIX` (default `dev`); set your own reverse-DNS prefix with `make install BUNDLE_PREFIX=com.example`.
 
 ## The Linux windows app needs Docker
-The Linux package's windows app (`autonomator-tray/windows`, Fyne) needs cgo against Linux's OpenGL, X11 and Wayland libraries, so `make package-linux` (and so `make ci` and `make publish`) builds it in a Docker container, for amd64 and arm64 alike: any Docker engine that runs Linux containers (OrbStack, Docker Desktop, Colima; on Linux, Docker itself), running. The first build makes the image (`scripts/linux-windows.Dockerfile`) and fills Go's caches (Docker volumes `autonomator-windows-gomod-go<version>` and `autonomator-windows-gocache-go<version>`), a few minutes; later ones take seconds, and a binary built before from the same sources is copied from `~/Library/Caches/autonomator-build` without starting Docker (`NO_BUILD_CACHE=1` builds anyway). Without Docker, `make package-linux LINUX_WINDOWS=none` packages without the windows app (the tray then opens every screen in a terminal). The tray and the core stay CGO-free.
+The Linux package's windows app (`autonomator-tray/windows`, Fyne) needs cgo against Linux's OpenGL, X11 and Wayland libraries, so `make package-linux` (and so `make ci` and `make publish`) builds it in a Docker container, for amd64 and arm64 alike: any Docker engine that runs Linux containers (OrbStack, Docker Desktop, Colima; on Linux, Docker itself), running. The first build makes the image (`scripts/linux-windows.Dockerfile`) and fills Go's caches (Docker volumes `autonomator-windows-gomod-go<version>` and `autonomator-windows-gocache-go<version>`), a few minutes; later ones take seconds, and a binary built before from the same sources is copied from the user cache folder's `autonomator-build` (`~/Library/Caches` on macOS, `~/.cache` on Linux) without starting Docker (`NO_BUILD_CACHE=1` builds anyway). Without Docker, `make package-linux LINUX_WINDOWS=none` packages without the windows app (the tray then opens every screen in a terminal). The tray and the core stay CGO-free.
 
-Its tests run on the Mac with Fyne's headless test driver (`make test`), and lint builds it there with cgo. To look at its window without a Linux desktop, run a package's `bin/autonomator-windows setup` under Xvfb in a Linux VM.
+Its tests run with Fyne's headless test driver (`make test`), and lint builds it with cgo: on Linux against the libraries `make deps` installs. To look at its window without a Linux desktop, run a package's `bin/autonomator-windows setup` under Xvfb in a Linux VM.
 
 The Windows version (experimental) is `make package-windows`: the core, `autonomator-start` and the tray cross-compiled (no cgo), and the windows app built for Windows in the same Docker image, with MinGW-w64 (`WINDOWS_APP=docker`; `none` leaves it out; a path uses an `.exe` built elsewhere, as the Release workflow does with one built on `windows-latest`). CI only cross-compiles the core and the tray for Windows; the Release workflow runs `scripts/test-install.ps1` on `windows-latest` before publishing (the zip installed into a throwaway profile, used, updated over a running copy and uninstalled). To try it for real, a Windows 11 arm64 VM on the Mac (`~/vms/windows11/`: QEMU, headless, `start.sh`, `stop.sh`, `ssh.sh`, Git and Go inside) runs the amd64 build under emulation: copy the zip in (`scp` with the VM's key) and run `install.ps1 --from <zip>`; GUI programs run in the desktop session only, so start them there through an interactive scheduled task, and read the screen over VNC (`tools/vncshot.py`). The VM has no GPU driver: the windows app needs Mesa's `opengl32.dll` and `libgallium_wgl.dll` (`C:\Tools\mesa\x64`) beside it, with `GALLIUM_DRIVER=softpipe` (llvmpipe's JIT fails under x64 emulation on Arm).
 

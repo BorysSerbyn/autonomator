@@ -9,11 +9,9 @@ TEMPLATES     ?= $(CURDIR)/templates
 LOGO          ?= $(CURDIR)/autonomator-ui/Resources/Logo
 TRAY_DIR      ?= $(CURDIR)/autonomator-tray
 BUNDLE_PREFIX ?= dev
-INSTALL_DIR   ?= $(HOME)/Applications
 BIN_DIR       ?= $(HOME)/.local/bin
 SOURCE_DIR    ?= $(CURDIR)
 SIGN_FLAGS    ?=
-LINUX_ARCH    ?= amd64
 LINUX_WINDOWS ?= docker
 WINDOWS_APP   ?= docker
 RELEASE_API   ?=
@@ -30,37 +28,20 @@ install_var = $(shell sed -n 's/^$(1)=//p' "$(INSTALL_SH)" | tr -d '"')
 APP_NAME  := $(call install_var,NAME)
 CLI       := $(call install_var,COMMAND)
 FOLDER    := $(call install_var,FOLDER)
-SIGN_IDENTITY ?= $(APP_NAME) Dev
 
 BUNDLE_ID := $(BUNDLE_PREFIX).$(CLI)
-APP       := $(INSTALL_DIR)/$(APP_NAME).app
 UI_LABEL  := $(BUNDLE_ID).ui
 SCHED_LABEL := $(BUNDLE_ID).scheduler
 LINUX_UI_LABEL := $(CLI)-tray.desktop
 LINUX_SCHED_LABEL := $(CLI)-scheduler.service
 CORE_BIN  := $(BUILD)/$(CLI)
-APP_BUILD := $(BUILD)/$(APP_NAME).app
 DIST      := $(BUILD)/dist
-UI_SCRATCH := .build-release
-UI_BIN     = $(shell cd autonomator-ui && swift build -c release --scratch-path $(UI_SCRATCH) --show-bin-path)/AutonomatorUI
 AUTONOMATOR := github.com/BorysSerbyn/autonomator/core/autonomator
 COMMON_LDFLAGS := -s -w -X "$(AUTONOMATOR).version=$(VERSION)" -X "$(AUTONOMATOR).sourceDir=$(SOURCE_DIR)" \
              -X "$(AUTONOMATOR).bundlePrefix=$(BUNDLE_PREFIX)" -X "$(AUTONOMATOR).releaseAPI=$(RELEASE_API)" \
              -X "$(AUTONOMATOR).releaseWeb=$(RELEASE_WEB)"
-LDFLAGS   := $(COMMON_LDFLAGS) -X "$(AUTONOMATOR).templatesDir=../Resources/templates"
 LINUX_LDFLAGS := $(COMMON_LDFLAGS) -X "$(AUTONOMATOR).templatesDir=../share/$(FOLDER)/templates"
 
-define MACOS_INSTALL_ENV
-OS=macos
-NAME="$(APP_NAME)"
-COMMAND=$(CLI)
-FOLDER=$(FOLDER)
-VERSION=$(VERSION)
-BUNDLE_ID=$(BUNDLE_ID)
-UI_LABEL=$(UI_LABEL)
-SCHED_LABEL=$(SCHED_LABEL)
-KEYCHAIN_SERVICE=$(BUNDLE_ID)
-endef
 define LINUX_INSTALL_ENV
 OS=linux
 NAME="$(APP_NAME)"
@@ -84,37 +65,23 @@ SCHED_LABEL=$(CLI)-scheduler
 URL_SCHEME=$(CLI)-tray
 KEYCHAIN_SERVICE=$(BUNDLE_ID)
 endef
-export MACOS_INSTALL_ENV LINUX_INSTALL_ENV WINDOWS_INSTALL_ENV
+export LINUX_INSTALL_ENV WINDOWS_INSTALL_ENV
 
 TIMED = TIMINGS="$(TIMINGS)" "$(CURDIR)/scripts/timed.sh"
+HOST_OS   := $(shell uname -s | tr '[:upper:]' '[:lower:]')
+OTHER_OSES := $(filter-out $(HOST_OS),darwin linux windows)
+CI_JOBS   ?= $(shell getconf _NPROCESSORS_ONLN 2>/dev/null || echo 4)
+ifeq ($(origin GOTOOLCHAIN)$(shell go env GOTOOLCHAIN 2>/dev/null),undefinedlocal)
+export GOTOOLCHAIN := auto
+endif
 
-.PHONY: contracts coupling help deps build build-core build-ui bundle package package-linux package-relay package-windows test test-core test-tray test-windows test-relay test-ui lint fmt install uninstall release publish ci version clean check-identity
+.PHONY: contracts coupling help package-linux package-relay package-windows test test-core test-tray test-windows test-relay lint fmt uninstall release ci version clean
 
 help: ## Show targets
-	@grep -E '^[a-z-]+:.*## ' $(MAKEFILE_LIST) | awk -F':.*## ' '{printf "  %-16s %s\n", $$1, $$2}'
-
-deps: ## Install dev tools (Brewfile)
-	brew bundle --file=Brewfile
+	@grep -hE '^[a-z-]+:.*## ' $(MAKEFILE_LIST) | awk -F':.*## ' '{printf "  %-16s %s\n", $$1, $$2}'
 
 version: ## Print the build version
 	@echo $(VERSION)
-
-build: build-core build-ui ## Build the core and autonomator-ui
-
-build-core:
-	@mkdir -p "$(BUILD)"
-	cd "$(GO_DIR)" && MACOSX_DEPLOYMENT_TARGET=14.0 CGO_CFLAGS="-O2 -g -mmacosx-version-min=14.0" go build -trimpath -ldflags '$(LDFLAGS)' -o "$(CORE_BIN)" $(MAIN)
-
-build-ui:
-	@$(TIMED) "· autonomator-ui (swift build)" 'cd autonomator-ui && swift build -c release --scratch-path $(UI_SCRATCH)'
-
-bundle: build check-identity ## Assemble and sign the .app
-	@printf '%s\n' "$$MACOS_INSTALL_ENV" > "$(BUILD)/install.env"
-	SIGN_FLAGS="$(SIGN_FLAGS)" TEMPLATES="$(TEMPLATES)" LOGO="$(LOGO)" \
-	  scripts/bundle.sh "$(CORE_BIN)" "$(UI_BIN)" "$(BUILD)" "$(SIGN_IDENTITY)" "$(BUILD)/install.env"
-
-package: bundle ## Release artifact for macOS (build/dist): the signed .app, zipped
-	scripts/package.sh macos "$(APP_BUILD)" "$(DIST)"
 
 package-linux: ## Release artifact for Linux (build/dist), for LINUX_ARCH=amd64|arm64: the core, the tray, the windows app (Docker), templates, installer
 	@mkdir -p "$(BUILD)/linux-$(LINUX_ARCH)"
@@ -170,7 +137,7 @@ coupling: ## Check the engine's and the CLI's concepts (concepts.txt in each): n
 	cd tools/coupling && go run . ../../core ./internal/engine ../../core/internal/engine/concepts.txt; \
 	  go run . ../../core ./internal/cli ../../core/internal/cli/concepts.txt
 
-test: test-core test-tray test-windows test-relay test-ui ## Run all tests (RACE= for the Go ones without the race detector)
+test: test-core test-tray test-windows test-relay ## Run all tests (RACE= for the Go ones without the race detector)
 
 test-core:
 	cd core && go test $(RACE) ./...
@@ -184,42 +151,29 @@ test-windows:
 test-relay:
 	cd relay && go test $(RACE) ./...
 
-test-ui:
-	cd autonomator-ui && swift test
-
-lint: ## Lint Go and Swift (the tray as built for Linux and Windows, too; the windows app as built here, with cgo)
+lint: ## Lint Go, and Swift on macOS (the tray as built for Linux and Windows, too; the windows app as built here, with cgo)
 	cd core && golangci-lint run
 	cd autonomator-tray && golangci-lint run && GOOS=linux golangci-lint run && GOOS=windows golangci-lint run
 	cd autonomator-tray/windows && golangci-lint run
 	cd relay && golangci-lint run
-	cd autonomator-ui && swift format lint --recursive --strict Sources Tests
 
-fmt: ## Format Go and Swift
+fmt: ## Format Go, and Swift on macOS
 	cd core && gofmt -w .
 	cd autonomator-tray && gofmt -w .
 	cd relay && gofmt -w .
-	cd autonomator-ui && swift format --in-place --recursive Sources Tests
-
-install: bundle ## Build, install and (re)start in place (the installer every install runs)
-	INSTALL_DIR="$(INSTALL_DIR)" BIN_DIR="$(BIN_DIR)" "$(APP_BUILD)/Contents/Resources/install-app.sh" install
 
 uninstall: ## Remove the app, CLI link and login items; PURGE=1 also removes config, data, routines folder, logs and secrets
-	BIN_DIR="$(BIN_DIR)" "$(APP)/Contents/Resources/install-app.sh" uninstall $(if $(PURGE),--purge)
+	"$(BIN_DIR)/$(CLI)" uninstall --yes $(if $(PURGE),--purge)
 
 release: ## Tag a release: make release PART=major|minor|patch
 	scripts/release.sh $(PART)
 
-publish: ## Build, sign, test and publish the release tagged at HEAD (SIGN_IDENTITY or SIGN_P12): see scripts/publish.sh
-	scripts/publish.sh
-
-CI_JOBS ?= $(shell sysctl -n hw.ncpu 2>/dev/null || nproc 2>/dev/null || echo 4)
-CI_STEPS := ci-test-core ci-test-tray ci-test-windows ci-test-relay ci-test-ui ci-lint ci-coupling ci-cross-core ci-cross-tray ci-relay-package \
-  ci-shellcheck ci-test-install-app ci-test-build-linux-windows ci-package-linux \
-  ci-windows-arm64 ci-package-macos ci-install-macos
+CI_STEPS := ci-test-core ci-test-tray ci-test-windows ci-test-relay ci-lint ci-coupling ci-cross-core ci-cross-tray ci-relay-package \
+  ci-shellcheck ci-test-install-app ci-test-build-linux-windows ci-package-linux
 .PHONY: $(CI_STEPS)
 
 ci: export TIMINGS = $(BUILD)/timings.tsv
-ci: ## The checks CI runs, here: tests, lint, Linux/Windows builds, shellcheck, the Linux package (Docker, for the windows app), and the macOS artifact's install test; in parallel, each step timed
+ci: ## The checks CI runs, here: tests, lint, the other OSes' builds, shellcheck, the Linux package (Docker, for the windows app), and this machine's artifact's install test; in parallel, each step timed
 	@mkdir -p "$(BUILD)" && : > "$(TIMINGS)" && rm -rf "$(BUILD)/ci"
 	@$(TIMED) "· make ci (wall time: the steps run in parallel)" 'TIMED_HOLD=1 $(MAKE) --no-print-directory -j$(CI_JOBS) $(CI_STEPS)'; \
 	  status=$$?; scripts/timed.sh --summary "$(TIMINGS)"; exit $$status
@@ -232,42 +186,34 @@ ci-test-windows:
 	@$(TIMED) "test: windows app" '$(MAKE) test-windows'
 ci-test-relay:
 	@$(TIMED) "test: relay" '$(MAKE) test-relay'
-ci-test-ui:
-	@$(TIMED) "test: autonomator-ui (swift)" '$(MAKE) test-ui'
 ci-lint:
 	@$(TIMED) "lint" '$(MAKE) lint'
 ci-coupling:
 	@$(TIMED) "coupling (reports, never fails)" '$(MAKE) --no-print-directory coupling'
 ci-cross-core:
-	@$(TIMED) "cross-compile: core (linux, windows)" 'cd core && GOOS=linux go build ./... && GOOS=windows go vet ./...'
+	@$(TIMED) "vet as built for the other OSes: core ($(OTHER_OSES))" 'cd core && for os in $(OTHER_OSES); do CGO_ENABLED=0 GOOS=$$os go vet ./... || exit 1; done'
 ci-cross-tray:
 	@$(TIMED) "cross-compile: tray (linux amd64, arm64; windows amd64)" 'cd autonomator-tray && for arch in amd64 arm64; do CGO_ENABLED=0 GOOS=linux GOARCH=$$arch go build ./... || exit 1; done && CGO_ENABLED=0 GOOS=windows GOARCH=amd64 go build ./...'
 ci-relay-package:
 	@$(TIMED) "package and install test: relay (linux amd64, arm64)" 'for arch in amd64 arm64; do $(MAKE) package-relay LINUX_ARCH=$$arch DIST="$(BUILD)/ci/relay" >/dev/null || exit 1; done && \
-	  scripts/test-install.sh --relay "$(BUILD)"/ci/relay/autono-relay-*-linux-amd64.tar.gz'
+	  scripts/test-install.sh --relay "$(BUILD)"/ci/relay/autono-relay-*-linux-$(LINUX_ARCH).tar.gz'
 ci-shellcheck:
-	@$(TIMED) "shellcheck" 'if command -v shellcheck >/dev/null; then shellcheck install.sh scripts/*.sh; \
+	@$(TIMED) "shellcheck" 'if command -v shellcheck >/dev/null; then shellcheck install.sh scripts/*.sh scripts/host/*.sh; \
 	  else echo "shellcheck skipped: not installed (make deps)"; fi'
 ci-test-install-app:
 	@$(TIMED) "test: install-app.sh" 'scripts/test-install-app.sh'
 ci-test-build-linux-windows:
 	@$(TIMED) "test: build-linux-windows.sh" 'scripts/test-build-linux-windows.sh'
 ci-package-linux:
-	@$(TIMED) "package: linux amd64" '$(MAKE) package-linux BUNDLE_PREFIX=ci.test DIST="$(BUILD)/ci"'
-	@tar -tzf "$(BUILD)"/ci/*-linux-amd64.tar.gz | grep -Eq '^[^/]+/bin/autonomator-tray$$' && \
-	  tar -tzf "$(BUILD)"/ci/*-linux-amd64.tar.gz | grep -Eq '^[^/]+/bin/autonomator-windows$$' && \
-	  tar -tzf "$(BUILD)"/ci/*-linux-amd64.tar.gz | grep -Eq '^[^/]+/share/[^/]+/tray/status-green-dim\.png$$' || \
+	@$(TIMED) "package: linux $(LINUX_ARCH)" '$(MAKE) package-linux BUNDLE_PREFIX=ci.test DIST="$(BUILD)/ci"'
+	@tar -tzf "$(BUILD)"/ci/*-linux-$(LINUX_ARCH).tar.gz | grep -Eq '^[^/]+/bin/autonomator-tray$$' && \
+	  tar -tzf "$(BUILD)"/ci/*-linux-$(LINUX_ARCH).tar.gz | grep -Eq '^[^/]+/bin/autonomator-windows$$' && \
+	  tar -tzf "$(BUILD)"/ci/*-linux-$(LINUX_ARCH).tar.gz | grep -Eq '^[^/]+/share/[^/]+/tray/status-green-dim\.png$$' || \
 	  { echo "the Linux package lacks the tray, the windows app or the tray's icons"; exit 1; }
-ci-windows-arm64: | ci-package-linux
-	@$(TIMED) "windows app: linux arm64 (docker; for make publish)" 'scripts/build-linux-windows.sh "$(TRAY_DIR)" arm64 "$(BUILD)/ci/autonomator-windows-arm64"'
-ci-package-macos:
-	@$(TIMED) "package: macos" '$(MAKE) package SIGN_IDENTITY=- BUNDLE_PREFIX=ci.test DIST="$(BUILD)/ci"'
-ci-install-macos: ci-package-macos
-	@$(TIMED) "test: install (macos artifact)" 'scripts/test-install.sh "$(BUILD)"/ci/*-macos.zip'
 
 clean: ## Remove build output
-	rm -rf "$(BUILD)" autonomator-ui/.build autonomator-ui/$(UI_SCRATCH)
+	rm -rf "$(BUILD)"
 
-check-identity:
-	@[ "$(SIGN_IDENTITY)" = "-" ] || security find-identity -p codesigning | grep -qF -e "\"$(SIGN_IDENTITY)\"" -e ") $(SIGN_IDENTITY) " || { \
-	  echo "Signing identity '$(SIGN_IDENTITY)' not found. Create it (see docs/Guides/Getting started.md) or set SIGN_IDENTITY=..."; exit 1; }
+HOST_MK := $(CURDIR)/scripts/host/$(HOST_OS).mk
+$(if $(wildcard $(HOST_MK)),,$(error no host layer for $(shell uname -s): developing is supported on macOS and Linux (scripts/host/)))
+include $(HOST_MK)

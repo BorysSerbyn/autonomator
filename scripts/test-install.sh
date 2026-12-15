@@ -4,6 +4,8 @@ relay=""
 if [ "${1:-}" = --relay ]; then relay=1; shift; fi
 artifact="$(cd "$(dirname "$1")" && pwd)/$(basename "$1")"
 repo="$(cd "$(dirname "$0")/.." && pwd)"
+# shellcheck source=scripts/host.sh
+. "$repo/scripts/host.sh"
 installer="$(cd "$(dirname "${INSTALL_SH:-$repo/install.sh}")" && pwd)/$(basename "${INSTALL_SH:-install.sh}")"
 install_var() { sed -n "s/^$1=//p" "$installer" | tr -d '"'; }
 name=$(install_var NAME) command=$(install_var COMMAND) folder=$(install_var FOLDER)
@@ -16,10 +18,9 @@ export AUTONO_INSTALL_UNSIGNED=${AUTONO_INSTALL_UNSIGNED-1}
 unset INSTALL_DIR BIN_DIR
 mkdir -p "$HOME"
 fail() { echo "test-install: $*" >&2; exit 1; }
-sum() { if command -v sha256sum >/dev/null; then sha256sum "$@"; else shasum -a 256 "$@"; fi; }
 
 cp "$artifact" "$sandbox/"
-(cd "$sandbox" && sum "$(basename "$artifact")" > SHA256SUMS)
+(cd "$sandbox" && sha256 "$(basename "$artifact")" > SHA256SUMS)
 system=/usr/bin:/bin:/usr/sbin:/sbin
 python=$(command -v python3 || true)
 with_tty() {
@@ -128,7 +129,7 @@ if [ -n "$relay" ]; then
     fail "it wrote more than the relay: $files"
 
   echo "--- update the relay"
-  printf '#!/bin/sh\necho 0.0.1\n' > "$bin"
+  printf '#!/bin/sh\necho 0.0.1\n' > "$bin.tmp" && chmod +x "$bin.tmp" && mv "$bin.tmp" "$bin"
   out=$(relay_install --from "$sandbox/$base") || fail "install.sh --relay again: $out"
   case $out in *"Updated autono-relay from 0.0.1 to $v"*) ;; *) fail "not updated: $out" ;; esac
   installed
