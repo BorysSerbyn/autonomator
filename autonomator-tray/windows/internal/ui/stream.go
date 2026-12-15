@@ -40,7 +40,7 @@ func NewStream(c cli.CLI, win fyne.Window, async Async, name string, deleted fun
 	w := &Stream{cli: c, async: async, name: name, now: time.Now, deleted: deleted, openHook: openHook}
 	w.granter = newGranter(c, async, w.refresh, w.Load)
 	w.pending = newPendingAction(async, w.refresh)
-	w.turnOn = newTurnOn(c, async, win, name, w.pending, w.actions, w.standing, reviewOf(c, w.actions, streamReviewed), w.Load)
+	w.turnOn = newTurnOn(c, async, win, name, w.pending, w.actions, reviewOf(c, w.actions, streamReviewed), w.Load)
 	w.confirm = confirmDialog(win)
 	w.scroll = container.NewVScroll(container.NewVBox())
 	w.refresh()
@@ -52,13 +52,6 @@ func (w *Stream) actions() []contract.Action {
 		return nil
 	}
 	return w.detail.Actions
-}
-
-func (w *Stream) standing() (bool, []contract.DependencyRow) {
-	if w.detail == nil {
-		return false, nil
-	}
-	return w.detail.Trusted, w.detail.Dependencies
 }
 
 func (w *Stream) can(action string) bool { return cli.Can(w.actions(), action) }

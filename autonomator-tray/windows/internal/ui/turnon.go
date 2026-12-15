@@ -1,7 +1,6 @@
 package ui
 
 import (
-	"slices"
 	"strings"
 
 	"fyne.io/fyne/v2"
@@ -68,7 +67,6 @@ type turnOn struct {
 	actions   func() []contract.Action
 	load      func() (reviewed, error)
 	turnedOn  func()
-	standing  func() (bool, []contract.DependencyRow)
 	elsewhere func()
 	verb      string
 
@@ -86,8 +84,8 @@ type turnOn struct {
 }
 
 func newTurnOn(c cli.CLI, async Async, win fyne.Window, name string, pending *pendingAction, actions func() []contract.Action,
-	standing func() (bool, []contract.DependencyRow), load func() (reviewed, error), turnedOn func()) *turnOn {
-	t := &turnOn{cli: c, async: async, win: win, name: name, pending: pending, actions: actions, standing: standing, load: load,
+	load func() (reviewed, error), turnedOn func()) *turnOn {
+	t := &turnOn{cli: c, async: async, win: win, name: name, pending: pending, actions: actions, load: load,
 		turnedOn: turnedOn, verb: "turn-on"}
 	t.granter = newGranter(c, async, t.update, t.reload)
 	return t
@@ -219,11 +217,7 @@ func (t *turnOn) poll() {
 
 func (t *turnOn) needsReview() bool {
 	a, ok := t.action()
-	if !ok {
-		return false
-	}
-	trusted, deps := t.standing()
-	return a.Review || !trusted || slices.ContainsFunc(deps, func(d contract.DependencyRow) bool { return d.TrustedToo })
+	return ok && a.Review
 }
 
 func (t *turnOn) start() {

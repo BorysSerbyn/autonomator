@@ -341,7 +341,7 @@ private func digest(_ actions: String) -> String {
 }
 
 @MainActor
-@Test func turningOnOneWithNothingToTrustTakesItAtOnceAndOneToReviewOpensItsReview() async throws {
+@Test func turningOnTakesItAtOnceUnlessItsActionAsksForAReview() async throws {
     func view(_ name: String) throws -> HookView {
         try reviewable(
             name,
@@ -376,21 +376,13 @@ private func digest(_ actions: String) -> String {
     let before = ran(log)
     listed.start()
     #expect(reviewed == 1 && !listed.showing && ran(log) == before)
-    for unreviewed in [
-        try view("quiet").json(replacing: #""trusted":true"#, with: #""trusted":false"#),
-        try view("quiet").json(
-            replacing: #""dependencies":[]"#,
-            with:
-                #""dependencies":[{"name":"cal","called":"stream","title":"Its stream, cal","by":["it"],"trustedToo":true}]"#
-        ),
-    ] {
-        let quiet = TurnOn<HookView>(name: "quiet", cli: cli) { $0.automation("quiet") }
-        quiet.view = { unreviewed }
-        var opened = 0
-        quiet.reviewElsewhere = { opened += 1 }
-        quiet.start()
-        #expect(opened == 1 && ran(log) == before)
-    }
+    let unreviewed = try view("quiet").json(replacing: #""name":"turn-on""#, with: #""name":"turn-on","review":true"#)
+    let quiet = TurnOn<HookView>(name: "quiet", cli: cli) { $0.automation("quiet") }
+    quiet.view = { unreviewed }
+    var opened = 0
+    quiet.reviewElsewhere = { opened += 1 }
+    quiet.start()
+    #expect(opened == 1 && ran(log) == before)
 }
 
 extension HookView {
