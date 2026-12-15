@@ -8,6 +8,7 @@ import (
 	"strings"
 
 	"github.com/BorysSerbyn/autonomator/core/internal/edge"
+	"github.com/BorysSerbyn/autonomator/core/internal/edge/views"
 
 	"github.com/spf13/cobra"
 
@@ -36,6 +37,7 @@ func newRemotesCmd() *cobra.Command {
 			if err != nil {
 				return err
 			}
+			views.Remote(&added.Remote)
 			if wantsJSON(cmd) {
 				return writeJSON(cmd.OutOrStdout(), added)
 			}
@@ -73,7 +75,7 @@ func newRemotesCmd() *cobra.Command {
 		Short:       "List the remotes, each as the scheduler last saw it (unknown until it has)",
 		Args:        cobra.NoArgs,
 		RunE: withApp(func(cmd *cobra.Command, a *engine.App, _ []string) error {
-			rows := a.Remotes()
+			rows := remoteViews(a.Remotes())
 			if wantsJSON(cmd) {
 				return writeJSON(cmd.OutOrStdout(), rows)
 			}
@@ -94,6 +96,7 @@ func newRemotesCmd() *cobra.Command {
 				name = args[0]
 			}
 			out, err := a.CheckRemotes(cmd.Context(), name)
+			out.Remotes = remoteViews(out.Remotes)
 			if err != nil {
 				return err
 			}
@@ -120,6 +123,13 @@ func newRemotesCmd() *cobra.Command {
 
 	cmd.AddCommand(add, remove, list, check)
 	return cmd
+}
+
+func remoteViews(rows []runstatus.Remote) []runstatus.Remote {
+	for i := range rows {
+		views.Remote(&rows[i])
+	}
+	return rows
 }
 
 func printRemotes(w io.Writer, rows []runstatus.Remote) {

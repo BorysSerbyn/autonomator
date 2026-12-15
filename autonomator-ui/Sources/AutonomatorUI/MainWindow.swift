@@ -58,11 +58,11 @@ final class MainWindow: NSObject, NSWindowDelegate, ObservableObject {
     func open(_ target: Target, pushing: Bool = false) {
         switch target {
         case .url(let url): NSWorkspace.shared.open(url)
-        case .show(let destination, let run, let gaps):
+        case .show(let destination, let run, let gaps, let review):
             if pushing {
-                push(destination, run: run, gaps: gaps)
+                push(destination, run: run, review: review, gaps: gaps)
             } else {
-                show(destination, run: run, gaps: gaps)
+                show(destination, run: run, review: review, gaps: gaps)
             }
         }
     }
