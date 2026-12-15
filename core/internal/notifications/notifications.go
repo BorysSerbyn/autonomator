@@ -100,6 +100,22 @@ type ListedNotification struct {
 	Remote  string `json:"remote,omitempty" desc:"Remote is the remote that made it (\"\": this core's own)."`
 }
 
+func (l *ListedNotification) UnmarshalJSON(b []byte) error {
+	var own struct {
+		Icon    string `json:"icon"`
+		Waiting bool   `json:"waiting"`
+		Remote  string `json:"remote"`
+	}
+	if err := json.Unmarshal(b, &own); err != nil {
+		return err
+	}
+	if err := json.Unmarshal(b, &l.Notification); err != nil {
+		return err
+	}
+	l.Icon, l.Waiting, l.Remote = own.Icon, own.Waiting, own.Remote
+	return nil
+}
+
 type Filter struct {
 	Waiting, Acknowledged bool
 	Source                string

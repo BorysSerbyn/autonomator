@@ -144,7 +144,7 @@ func TestRowActions(t *testing.T) {
 	}
 	status := func(readOnly bool) func(*engine.RemoteCache) {
 		return func(c *engine.RemoteCache) {
-			c.Hello = &serve.Hello{ReadOnly: true, ReadOnlyKey: readOnly}
+			c.Hello = &serve.Hello{ReadOnlyKey: readOnly}
 			c.Status = &runstatus.Status{Entries: []runstatus.Entry{{Name: "backup", Health: runstatus.HealthError, Summary: "backup failed", Shown: runstatus.Shown{Section: "routines"}}}}
 		}
 	}

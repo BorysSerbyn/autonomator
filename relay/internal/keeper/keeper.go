@@ -153,7 +153,6 @@ func (k *Keeper) linked(kc *kept, s wire.LinkState) {
 		switch {
 		case s.State == serve.Connected:
 			c.LastSeen, kc.heardAt = &now, now
-			kc.replaying, kc.replayed, kc.missed = true, nil, nil
 		case c.State == serve.Connected:
 			seen := kc.heardAt
 			c.LastSeen = &seen
@@ -182,16 +181,15 @@ func (k *Keeper) linked(kc *kept, s wire.LinkState) {
 func (k *Keeper) heard(kc *kept, m wire.Message) {
 	k.mu.Lock()
 	kc.heardAt = time.Now()
-	if m.Type != "notification" || !m.Replayed {
-		k.replayEnded(kc)
-	}
 	k.mu.Unlock()
 	switch {
+	case m.Type == "replay":
+		k.heardReplay(kc, m.Replay)
 	case m.Type == "status" && m.Status != nil:
 		k.update(kc, func(c *Core) { c.Status, kc.needStatus = m.Status, false })
 		requestFetch(kc)
 	case m.Type == "notification" && m.Notification != nil:
-		k.heardNotification(kc, *m.Notification, m.Replayed)
+		k.heardNotification(kc, *m.Notification)
 	case m.Type == "scheduler" && m.SchedulerAlive != nil:
 		k.update(kc, func(c *Core) {
 			if c.Hello != nil {

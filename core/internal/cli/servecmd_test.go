@@ -83,7 +83,7 @@ func TestServe(t *testing.T) {
 	cfg := a.Layout.Config()
 	enginetest.WritePrompt(t, a.Layout.Automations(), "fresh", "---\nautonomator.outcome: {done: It went., nothingToDo: []}\n---\nGo.\n")
 	c := startServe(t, cfg, false)
-	if h := c.hello; h.App != product.Name || h.Protocol != serve.Protocol || h.ReadOnly {
+	if h := c.hello; h.App != product.Name || h.Protocol != serve.Protocol {
 		t.Fatalf("%+v", h)
 	}
 	if res := c.ask(t, "automations list", nil); res.ExitCode != 0 || !strings.Contains(string(res.Output), `"standup"`) {
@@ -116,7 +116,7 @@ func TestServe(t *testing.T) {
 		t.Errorf("a trusted routine wasn't resumed: %+v", res)
 	}
 	ro := startServe(t, cfg, true)
-	if res := ro.ask(t, "automations pause", map[string]any{"automation": "standup"}); !ro.hello.ReadOnly || res.ExitCode == 0 {
+	if res := ro.ask(t, "automations pause", map[string]any{"automation": "standup"}); res.ExitCode == 0 {
 		t.Errorf("read-only paused: %+v", res)
 	}
 	if res := ro.ask(t, "notifications ack", map[string]any{"id": []string{"x"}}); res.ExitCode == 0 || !strings.Contains(res.Error, "doesn't run") {
@@ -129,13 +129,13 @@ func TestServe(t *testing.T) {
 		return func(c *exec.Cmd) { c.Env = append(c.Env, "SSH_ORIGINAL_COMMAND="+command) }
 	}
 	following := startServe(t, cfg, false, asked("autono serve --read-only"))
-	if h := following.hello; !h.ReadOnly || h.ReadOnlyKey {
+	if h := following.hello; h.ReadOnlyKey {
 		t.Errorf("following through a key that may act: %+v", h)
 	}
 	if res := following.ask(t, "automations pause", map[string]any{"automation": "standup"}); res.ExitCode == 0 {
 		t.Errorf("a session asked read-only paused: %+v", res)
 	}
-	if h := startServe(t, cfg, true, asked("autono serve")).hello; !h.ReadOnly || !h.ReadOnlyKey {
+	if h := startServe(t, cfg, true, asked("autono serve")).hello; !h.ReadOnlyKey {
 		t.Errorf("a key forced read-only: %+v", h)
 	}
 }
@@ -149,7 +149,7 @@ func TestClientOverServe(t *testing.T) {
 		t.Fatalf("%v %+v", err, res)
 	}
 	c := ok(remote.Dial(ctx, serve, false))(t)
-	if c.Hello.App != product.Name || c.Hello.ReadOnly {
+	if c.Hello.App != product.Name {
 		t.Fatalf("%+v", c.Hello)
 	}
 	if res, err := c.Do(ctx, "automations pause", map[string]any{"automation": "standup"}); err != nil || res.ExitCode != 0 {

@@ -60,9 +60,6 @@ func Each(ctx context.Context, t serve.Transport, otherApps bool, command string
 			return out, err
 		}
 		out = append(out, res)
-		if res.Err() != nil {
-			break
-		}
 	}
 	return out, nil
 }

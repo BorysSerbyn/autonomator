@@ -113,12 +113,7 @@ func (s *Serve) greet(conn *serve.Conn, toRelay io.Closer, hello serve.Hello, no
 	if conn.Send(wire.Message{Type: "hello", Hello: &hello}) != nil {
 		return false
 	}
-	for _, n := range notes {
-		if conn.Send(wire.Message{Type: "notification", Notification: &n, Replayed: true}) != nil {
-			return false
-		}
-	}
-	return conn.Send(wire.Message{Type: "ping"}) == nil
+	return conn.Send(wire.Message{Type: "replay", Replay: notes}) == nil
 }
 
 func (s *Serve) Send(m wire.Message) {

@@ -145,7 +145,6 @@ func TestWhatWasMissedIsPushedNewestFirstThenCounted(t *testing.T) {
 		fake.Notes = append(fake.Notes, n, wire.Notification{ID: fmt.Sprintf("run-%04d", i), Source: "run", Title: "a routine's"})
 	}
 	l = listen(t, paths, fake, nil).connected(t)
-	fake.Send(wire.Message{Type: "ping"})
 	var titles []string
 	for range 11 {
 		titles = append(titles, l.next(t).Title)

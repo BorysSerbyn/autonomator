@@ -135,7 +135,7 @@ func TestASession(t *testing.T) {
 			return Ran{Stdout: []byte(`[]`)}, nil
 		}})
 	h := c.next(t, "hello").Hello
-	if h.Protocol != serve.Protocol || h.ReadOnly || !h.SchedulerAlive || h.BundleID == "" || h.StartedAt.IsZero() {
+	if h.Protocol != serve.Protocol || !h.SchedulerAlive || h.BundleID == "" || h.StartedAt.IsZero() {
 		t.Fatalf("%+v", h)
 	}
 	for _, cmd := range []string{"automations create", "update", "automations list --json", ""} {
@@ -212,9 +212,7 @@ func TestAReadOnlySessionShowsNoSecrets(t *testing.T) {
 		ran++
 		return answers[command], nil
 	}})
-	if !c.next(t, "hello").Hello.ReadOnly {
-		t.Fatal("not read-only")
-	}
+	c.next(t, "hello")
 	for _, cmd := range []string{"run", "notifications list"} {
 		if res := c.ask(t, cmd, nil); res.ExitCode == 0 || !strings.Contains(res.Error, "doesn't run") || ran != 0 {
 			t.Errorf("ran %q: %+v", cmd, res)
@@ -242,23 +240,20 @@ func TestEveryNotificationStreams(t *testing.T) {
 		}
 		c := startSession(t, &Server{ReadOnly: readOnly, Notifications: notes})
 		c.next(t, "hello")
-		for _, id := range []string{"a", "b"} {
-			if m := c.next(t, "notification"); !m.Replayed || m.Notification == nil || m.Notification.ID != id || m.Notification.Title == "" {
-				t.Fatalf("read-only %v, replayed %s: %+v", readOnly, id, m)
-			}
+		if m := <-c.messages; m.Type != "replay" || len(m.Replay) != 2 || m.Replay[0].ID != "a" || m.Replay[1].ID != "b" || m.Replay[0].Title == "" {
+			t.Fatalf("read-only %v, the replay: %+v", readOnly, m)
 		}
-		c.next(t, "ping")
 		added, err := notifications.Add(notes, notifications.Notification{Source: notifications.SourceRun, Title: "PR reviewed"}, time.Now, notifications.DefaultKeep)
 		if err != nil {
 			t.Fatal(err)
 		}
-		if m := c.next(t, "notification"); m.Replayed || m.Notification.ID != added.ID || m.Notification.Title != "PR reviewed" {
+		if m := c.next(t, "notification"); m.Notification.ID != added.ID || m.Notification.Title != "PR reviewed" {
 			t.Fatalf("read-only %v, a new one: %+v", readOnly, m)
 		}
 		if _, err := notifications.Acknowledge(notes, []string{"a"}, false, time.Now()); err != nil {
 			t.Fatal(err)
 		}
-		if m := c.next(t, "notification"); m.Replayed || m.Notification.ID != "a" || m.Notification.AcknowledgedAt == nil || m.Notification.Body != "in #team" {
+		if m := c.next(t, "notification"); m.Notification.ID != "a" || m.Notification.AcknowledgedAt == nil || m.Notification.Body != "in #team" {
 			t.Fatalf("read-only %v, acknowledged: %+v", readOnly, m)
 		}
 	}

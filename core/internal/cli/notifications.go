@@ -224,19 +224,23 @@ func acknowledgeOn(cmd *cobra.Command, a *engine.App, r string, ids []string) ([
 		reqs[i] = req
 	}
 	answers, err := a.OnRemoteEach(cmd.Context(), r, "notifications ack", reqs)
+	failed := []error{err}
 	var done []notifications.Notification
 	for i, res := range answers {
 		if why := res.Err(); why != nil {
-			return done, failedOn(r, ids[i:i+1], why)
+			failed = append(failed, failedOn(r, ids[i:i+1], why))
+			continue
 		}
 		if err := a.AcknowledgedOn(r, ids[i:i+1], time.Now()); err != nil {
-			return done, err
+			failed = append(failed, err)
+			continue
 		}
 		var out AckOutput
 		if err := decodeAnswer(cmd, a, res, r, &out); err != nil {
-			return done, err
+			failed = append(failed, err)
+			continue
 		}
 		done = append(done, out.Acknowledged...)
 	}
-	return done, err
+	return done, errors.Join(failed...)
 }
