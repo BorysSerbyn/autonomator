@@ -943,19 +943,20 @@ type UpdateProgress struct {
 }
 
 type UpdateStatus struct {
-	Current          string     `json:"current"`
-	Development      bool       `json:"development"`
-	Automatic        bool       `json:"automatic"`
-	Setting          string     `json:"setting"`
-	AutomaticText    string     `json:"automaticText"`
-	AutomaticBlocked string     `json:"automaticBlocked,omitempty"`
-	CheckedAt        *time.Time `json:"checkedAt,omitempty"`
-	CheckError       string     `json:"checkError,omitempty"`
-	Latest           string     `json:"latest,omitempty"`
-	UpdateAvailable  bool       `json:"updateAvailable"`
-	Waiting          string     `json:"waiting,omitempty"`
-	Installing       bool       `json:"installing"`
-	InstallingTag    string     `json:"installingTag,omitempty"`
+	Current          string         `json:"current"`
+	Development      bool           `json:"development"`
+	Automatic        bool           `json:"automatic"`
+	Setting          string         `json:"setting"`
+	AutomaticText    string         `json:"automaticText"`
+	AutomaticBlocked string         `json:"automaticBlocked,omitempty"`
+	CheckedAt        *time.Time     `json:"checkedAt,omitempty"`
+	CheckError       string         `json:"checkError,omitempty"`
+	Latest           string         `json:"latest,omitempty"`
+	UpdateAvailable  bool           `json:"updateAvailable"`
+	Waiting          string         `json:"waiting,omitempty"`
+	Progress         UpdateProgress `json:"progress"`
+	Note             string         `json:"note,omitempty"`
+	Badge            string         `json:"badge,omitempty"`
 }
 
 type UsageReport struct {

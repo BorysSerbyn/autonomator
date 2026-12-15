@@ -20,7 +20,6 @@ type Updates struct {
 
 	mu        sync.Mutex
 	status    *contract.UpdateStatus
-	progress  *contract.UpdateProgress
 	following bool
 	asking    bool
 	running   sync.WaitGroup
@@ -47,33 +46,12 @@ func (u *Updates) Start(stop <-chan struct{}) {
 	})
 }
 
-func (u *Updates) installing() bool {
-	if u.progress != nil {
-		return u.progress.State == "installing"
-	}
-	return u.status != nil && u.status.Installing
-}
-
 func (u *Updates) MenuItem() MenuItem {
 	u.mu.Lock()
 	defer u.mu.Unlock()
 	text := "Manage Updates…"
-	switch {
-	case u.installing():
-		tag := ""
-		if u.progress != nil {
-			tag = u.progress.Tag
-		}
-		if tag == "" && u.status != nil {
-			tag = u.status.InstallingTag
-		}
-		if tag == "" {
-			text += " (updating…)"
-		} else {
-			text += " (updating to " + tag + "…)"
-		}
-	case u.status != nil && u.status.UpdateAvailable && u.status.Latest != "":
-		text += " (" + u.status.Latest + " available)"
+	if u.status != nil && u.status.Note != "" {
+		text += " (" + u.status.Note + ")"
 	}
 	return MenuItem{Text: text, Action: Action{Kind: ShowWindow, Window: Window{Kind: UpdatesWindow}}}
 }
@@ -94,11 +72,8 @@ func (u *Updates) Refresh() {
 	if err == nil {
 		u.status = &answer
 	}
-	follow := err == nil && answer.Installing && !u.following
-	if follow {
-		u.following = true
-		u.progress = nil
-	}
+	follow := err == nil && answer.Progress.State == "installing" && !u.following
+	u.following = u.following || follow
 	u.mu.Unlock()
 	if follow {
 		u.running.Go(u.follow)
@@ -108,25 +83,22 @@ func (u *Updates) Refresh() {
 
 func (u *Updates) follow() {
 	for failures := 0; failures < ProgressFailures; {
-		p, err := u.cli.UpdateProgress()
+		time.Sleep(ProgressEvery)
+		answer, err := u.cli.UpdateStatus()
 		if err != nil {
 			failures++
-			time.Sleep(ProgressEvery)
 			continue
 		}
 		failures = 0
 		u.mu.Lock()
-		u.progress = &p
-		over := !u.installing()
+		u.status = &answer
 		u.mu.Unlock()
 		u.changed()
-		if over {
+		if answer.Progress.State != "installing" {
 			break
 		}
-		time.Sleep(ProgressEvery)
 	}
 	u.mu.Lock()
-	u.following, u.progress = false, nil
+	u.following = false
 	u.mu.Unlock()
-	u.Refresh()
 }

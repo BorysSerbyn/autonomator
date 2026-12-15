@@ -40,18 +40,6 @@ func Badge(section tray.WindowKind, s *contract.RunStatus) string {
 	return ""
 }
 
-func UpdatesBadge(u *contract.UpdateStatus) string {
-	switch {
-	case u == nil:
-		return ""
-	case u.Installing:
-		return "Updating"
-	case u.UpdateAvailable:
-		return "New"
-	}
-	return ""
-}
-
 type Destination struct {
 	Kind tray.WindowKind
 	Name string

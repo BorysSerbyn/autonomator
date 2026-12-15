@@ -1,6 +1,62 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "update-status.schema.json",
+  "$defs": {
+    "UpdateProgress": {
+      "properties": {
+        "state": {
+          "type": "string",
+          "enum": [
+            "none",
+            "installing",
+            "done",
+            "failed"
+          ],
+          "description": "State is none (no update has run), installing, done or failed."
+        },
+        "tag": {
+          "type": "string",
+          "description": "Tag is the release being installed, once known."
+        },
+        "step": {
+          "type": "string",
+          "description": "Step is what it's doing (or last did), in words."
+        },
+        "detail": {
+          "type": "string",
+          "description": "Detail is the latest line of the step's output (a build's), if any."
+        },
+        "startedAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "finishedAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "error": {
+          "type": "string",
+          "description": "Error is why it failed."
+        },
+        "log": {
+          "type": "string",
+          "description": "Log is the file a detached update writes its whole output to."
+        },
+        "text": {
+          "type": "string",
+          "description": "Text says where it stands, in words (\"Updating to v2.0.0: building\", \"The update failed: …\")."
+        }
+      },
+      "additionalProperties": false,
+      "type": "object",
+      "required": [
+        "state",
+        "log",
+        "text"
+      ],
+      "description": "UpdateProgress is `update progress --json`: the latest update, as it goes."
+    }
+  },
   "properties": {
     "current": {
       "type": "string",
@@ -43,11 +99,15 @@
       "type": "string",
       "description": "Waiting says why the newer release isn't installing by itself yet (or\nwon't), in words, while automatic updates are on."
     },
-    "installing": {
-      "type": "boolean",
-      "description": "Installing is true while an update installs, and InstallingTag the\nrelease, once known (`update progress` says what it's doing)."
+    "progress": {
+      "$ref": "#/$defs/UpdateProgress",
+      "description": "Progress is the latest update's, as `update progress` gives it: installing\nwhile one installs."
     },
-    "installingTag": {
+    "note": {
+      "type": "string",
+      "description": "Note says where updates stand in a few words while one installs or\nis available (\"Updating to v2.0.0…\", \"v2.0.0 available\"), and Badge in\none (Updating, New); both empty otherwise."
+    },
+    "badge": {
       "type": "string"
     }
   },
@@ -60,7 +120,7 @@
     "setting",
     "automaticText",
     "updateAvailable",
-    "installing"
+    "progress"
   ],
   "title": "autono update status --json",
   "description": "UpdateStatus is where updates stand (`update status --json`), from what the app already knows: nothing is asked of GitHub."

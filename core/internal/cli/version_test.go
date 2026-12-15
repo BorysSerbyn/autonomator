@@ -76,6 +76,9 @@ func TestUpdateStopsWhenReleasesCantBeRead(t *testing.T) {
 	if json.Unmarshal([]byte(out), &p) != nil || p.State != "failed" || !strings.Contains(p.Error, "can't read the releases") {
 		t.Fatalf("update progress: %s", out)
 	}
+	if st := cliJSON[views.UpdateStatus](t, cfg, "update", "status"); st.Progress.State != "failed" || st.Progress.Text != p.Text || st.Badge != "" {
+		t.Fatalf("update status doesn't carry the progress: %+v", st)
+	}
 }
 
 func releasesAt(t *testing.T, public bool, url, repo string) {
@@ -154,7 +157,7 @@ func TestUpdateStatusNotes(t *testing.T) {
 	product.ReleaseAPI = gh.URL
 	cfg := filepath.Join(t.TempDir(), "config.yaml")
 	must(t, enginetest.RecordCheck(engine.LayoutOf(cfg).UpdateAuto(), "v2.0.0", true, nil, time.Now()))
-	if st := cliJSON[views.UpdateStatus](t, cfg, "update", "status"); st.Latest != "v2.0.0" || !st.Automatic || st.CheckedAt == nil || st.Installing {
+	if st := cliJSON[views.UpdateStatus](t, cfg, "update", "status"); st.Latest != "v2.0.0" || !st.Automatic || st.CheckedAt == nil || st.Progress.State == "installing" || st.Note != "v2.0.0 available" || st.Badge != "New" {
 		t.Fatalf("update status: %+v", st)
 	}
 	if n := cliJSON[NotesOutput](t, cfg, "update", "notes", "v2.0.0"); n.Notes != "- new things" {

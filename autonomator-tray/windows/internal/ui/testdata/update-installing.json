@@ -1,1 +1,20 @@
-{"state": "installing", "tag": "v3.0.0", "step": "Checking it's genuine", "detail": "shasum: OK", "startedAt": "2026-11-21T11:58:00Z", "log": "", "text": "Updating to v3.0.0: Checking it's genuine"}
+{
+  "current": "2.9.0",
+  "development": false,
+  "automatic": true,
+  "setting": "update.auto",
+  "latest": "v3.0.0",
+  "updateAvailable": true,
+  "automaticText": "",
+  "progress": {
+    "state": "installing",
+    "tag": "v3.0.0",
+    "step": "Checking it's genuine",
+    "detail": "shasum: OK",
+    "startedAt": "2026-11-21T11:58:00Z",
+    "log": "",
+    "text": "Updating to v3.0.0: Checking it's genuine"
+  },
+  "note": "Updating to v3.0.0\u2026",
+  "badge": "Updating"
+}
