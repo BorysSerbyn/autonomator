@@ -68,12 +68,12 @@ func TestRemotes(t *testing.T) {
 	must(t, atomicfile.WriteJSON(here.Layout.RemoteCache("homelab"), cache))
 	cliFails(t, cfg, "already a remote", "remotes", "add", "homelab", "me@elsewhere")
 	cliJSON[engine.RemoteAdded](t, cfg, "remotes", "add", "homelab", "me@elsewhere", "--replace")
-	if r := cliJSON[[]runstatus.Remote](t, cfg, "remotes", "list"); len(r) != 1 || r[0].Destination != "me@elsewhere" || r[0].State != "unreachable" || r[0].Problem != "no word" {
+	if r := cliJSON[[]runstatus.Remote](t, cfg, "remotes", "list"); len(r) != 1 || r[0].Destination != "me@elsewhere" || r[0].State != "unreachable" || r[0].Problem != "no word" || !strings.HasPrefix(r[0].StateText, "unreachable · since ") {
 		t.Fatalf("re-added, or its cache: %+v", r)
 	}
 	cliFails(t, cfg, "scheduler isn't running", "remotes", "check", "homelab")
 	must(t, runstatus.Heartbeat(there.Layout.RunStatus(), time.Now(), time.Minute))
-	if check := cliJSON[engine.RemotesCheck](t, cfg, "remotes", "check"); check.Remotes[0].State != "connected" || check.Remotes[0].Problem != "" {
+	if check := cliJSON[engine.RemotesCheck](t, cfg, "remotes", "check"); check.Remotes[0].State != "connected" || check.Remotes[0].Problem != "" || !strings.HasPrefix(check.Remotes[0].StateText, "connected · ") {
 		t.Fatalf("%+v", check)
 	}
 	mustCLI(t, cfg, "remotes", "remove", "homelab")

@@ -39,7 +39,7 @@ type Settings struct {
 func NewSettings(c cli.CLI, win fyne.Window, async Async, appName string) *Settings {
 	s := &Settings{cli: c, win: win, async: async, appName: appName, now: time.Now,
 		errors: map[string]string{}, expanded: map[string]bool{}}
-	s.remotes = newRemotes(c, win, async, s.refresh, func() time.Time { return s.now() })
+	s.remotes = newRemotes(c, win, async, s.refresh)
 	s.scroll = container.NewVScroll(container.NewVBox())
 	s.refresh()
 	return s

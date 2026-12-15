@@ -2,7 +2,6 @@ package ui
 
 import (
 	"strings"
-	"time"
 
 	"fyne.io/fyne/v2"
 	"fyne.io/fyne/v2/container"
@@ -16,7 +15,6 @@ type remotes struct {
 	cli     cli.CLI
 	async   Async
 	redraw  func()
-	now     func() time.Time
 	confirm func(title, message, action string, yes func())
 
 	list         []contract.RunStatusRemote
@@ -29,8 +27,8 @@ type remotes struct {
 	added                      *contract.RemoteAdded
 }
 
-func newRemotes(c cli.CLI, win fyne.Window, async Async, redraw func(), now func() time.Time) *remotes {
-	return &remotes{cli: c, async: async, redraw: redraw, now: now, confirm: confirmDialog(win)}
+func newRemotes(c cli.CLI, win fyne.Window, async Async, redraw func()) *remotes {
+	return &remotes{cli: c, async: async, redraw: redraw, confirm: confirmDialog(win)}
 }
 
 func (r *remotes) load() {
@@ -126,18 +124,10 @@ func (r *remotes) view() fyne.CanvasObject {
 }
 
 func (r *remotes) row(rm contract.RunStatusRemote) fyne.CanvasObject {
-	state := rm.State
-	if !rm.Since.IsZero() {
-		state += " since " + when(rm.Since, r.now())
+	body := lines(heading(rm.Name, false), secondary(rm.Destination))
+	if rm.StateText != "" {
+		body.Add(secondary(rm.StateText))
 	}
-	if rm.LastSeen != nil {
-		state += " · last seen " + when(*rm.LastSeen, r.now())
-	}
-	details := []string{rm.Destination, state}
-	if rm.Version != "" {
-		details = append(details, rm.Version)
-	}
-	body := lines(heading(rm.Name, false), secondary(strings.Join(details, " · ")))
 	if rm.Problem != "" {
 		body.Add(errorRow(rm.Problem))
 	}

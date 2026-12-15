@@ -18,6 +18,7 @@ public struct MenuRow: Equatable, Sendable {
     public let summary: String?
     public let health: String?
     public let running: Bool
+    public let target: Target
 
     public static let shown = 10
 
@@ -25,10 +26,14 @@ public struct MenuRow: Equatable, Sendable {
         mine: [Components.Schemas.RunStatusEntry], theirs: [HookView]
     ) -> (rows: [MenuRow?], more: Int) {
         let local = mine.map {
-            MenuRow(name: $0.name, summary: $0.summary, health: $0.health?.rawValue, running: $0.running == true)
+            MenuRow(
+                name: $0.name, summary: $0.summary, health: $0.health?.rawValue, running: $0.running == true,
+                target: $0.target.opens)
         }
         let remote = theirs.filter(\.isRemote).map {
-            MenuRow(name: $0.name, summary: $0.summary, health: $0.health?.rawValue, running: $0.running == true)
+            MenuRow(
+                name: $0.name, summary: $0.summary, health: $0.health?.rawValue, running: $0.running == true,
+                target: $0.target.opens)
         }
         let all = local + remote
         let kept = Set(all.indices.sorted { (all[$0].rank, $0) < (all[$1].rank, $1) }.prefix(shown))

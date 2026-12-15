@@ -206,10 +206,10 @@ Already shared: the generated types (three generators from one contract), `core/
 
 **Bugs and inconsistencies (as read).**
 - **macOS drops `review`.** `Target` has no review case, and `MainWindow.open(_:)` never passes one. A reason such as "X can't run" (`Review` true, `store.go`) opens the routine's review on Linux and only its window on macOS. macOS menu rows also ignore the entry's `target` (`open(.show(.automation(name)))`), while the tray follows it (`Target(r.Target)`).
-- **The windows app ignores `StateText`.** `remotes.row` and `remoteHeader` build "unreachable since … · last seen …" from the raw `State` enum, where Swift shows the core's `stateText`.
+- **`stateText` missing from `remotes list`.** The contract has it, but `remotes list`, `check` and `add` printed it empty (only `status` worded remotes), so Swift's Settings showed no state and the windows app built its own ("unreachable since … · last seen …"). Confirmed by a test.
 - **Auto setup steps.** The contract says frontends run an auto step's commands; Swift takes every action (`SetupViewModel.load`), the windows app only the first, and only if it isn't a review. Today the one auto step (Claude Code's connection) has one action, so it doesn't show.
 - **Run now.** Swift waits for `can("stop")` or a new `lastRun`; the windows app for `running` or a new `lastRun`. `running` is false for a stuck run, so if Stop is still offered for one, the two settle differently (not checked).
-- **Unknown health.** Swift shows it grey; the tray shows red, and `ParseStatus` drops the whole status, so the menu says "Not responding".
+- **Unknown health: not a bug.** Swift's generated enums reject a status whose health they don't know, as the tray's `ParseStatus` does: both show "Not responding".
 - **Tool calls** look different for the same record (writes folded in, or listed apart), from the fallback above.
 - **Commands half offered.** Swift lists memories through the view's `memories` action but adds and removes them with hard-coded `memory add`/`rm`; the windows app hard-codes all three.
 
@@ -245,7 +245,7 @@ Phases, in order:
 
 | # | Phase | What it removes from the explanation |
 |---|---|---|
-| 1 | **Clicks.** Swift's `Target` carries `review`, and the macOS menu's rows follow each entry's `target`; the tray reads a health it doesn't know as Swift does, and no longer drops the status over it; the windows app's remote rows show the core's `stateText`. Bugs: macOS dropping `review`, unknown health, `stateText` ignored. | "macOS opens it differently", the tray's list of health values, and a second wording of a remote's state |
+| 1 | **Clicks.** Swift's `Target` carries `review`, and the macOS menu's rows follow each entry's `target`; the `remotes` commands word each remote (`stateText`), and the windows app shows it. Bugs: macOS dropping `review`, `stateText` missing. | "macOS opens it differently", and a second wording of a remote's state |
 | 2 | **Turning on.** The core's `turn-on` action carries `review` whenever a review is needed (its own trust or a dependency's `trustedToo`); `needsReview` goes from both frontends. | The second half of the review rule, twice |
 | 3 | **The generated client.** `make contracts` writes a client per language from `cli.yaml`: a function per command, its arguments and flags typed, its `--json` output decoded into the generated types. `CLI.swift`'s wrappers and the tray's `internal/cli` command functions go; what stays is running the executable, its errors and `status --watch`. | About 70 hand-written wrappers, and every hard-coded argument list |
 | 4 | **Acknowledging.** `notifications ack --all` acknowledges what `list --waiting` shows, remotes' included; each notification filter in `paths`' words carries the flags it lists with. Both frontends' list-then-ack and their filter mappings go. | Two copies of "acknowledge all" and of the filters' flags |
