@@ -8,9 +8,19 @@ import (
 	"time"
 
 	"github.com/BorysSerbyn/autonomator/core/internal/atomicfile"
+	"github.com/BorysSerbyn/autonomator/core/internal/config"
 	"github.com/BorysSerbyn/autonomator/core/internal/engine"
 	"github.com/BorysSerbyn/autonomator/core/internal/notifications"
+	"github.com/BorysSerbyn/autonomator/core/internal/product"
 )
+
+type listed struct {
+	ID      string `json:"id"`
+	Hook    string `json:"routine"`
+	Run     string `json:"run"`
+	Waiting bool   `json:"waiting"`
+	Remote  string `json:"remote"`
+}
 
 func TestRemoteNotifications(t *testing.T) {
 	here, there, _ := remoteCore(t)
@@ -25,13 +35,13 @@ func TestRemoteNotifications(t *testing.T) {
 	must(t, atomicfile.WriteJSON(here.Layout.RemoteNotifications("homelab"), f))
 	ids := func(args ...string) string {
 		t.Helper()
-		list := cliJSON[[]notifications.ListedNotification](t, cfg, append([]string{"notifications", "list"}, args...)...)
-		return strings.Join(names(list, func(n notifications.ListedNotification) string { return n.ID }), " ")
+		list := cliJSON[[]listed](t, cfg, append([]string{"notifications", "list"}, args...)...)
+		return strings.Join(names(list, func(n listed) string { return n.ID }), " ")
 	}
 	q := func(id string) string { return "homelab:" + id }
 
-	list := cliJSON[[]notifications.ListedNotification](t, cfg, "notifications", "list")
-	if got := strings.Join(names(list, func(n notifications.ListedNotification) string { return n.ID }), " "); got != q(look)+" "+q(ask)+" "+q("gone")+" "+q(app)+" "+mine {
+	list := cliJSON[[]listed](t, cfg, "notifications", "list")
+	if got := strings.Join(names(list, func(n listed) string { return n.ID }), " "); got != q(look)+" "+q(ask)+" "+q("gone")+" "+q(app)+" "+mine {
 		t.Fatalf("one order across all: %s", got)
 	}
 	if l := list[0]; l.Remote != "homelab" || l.Hook != "homelab:backup" || l.Run != "homelab:r1" || !l.Waiting {
@@ -58,5 +68,9 @@ func TestRemoteNotifications(t *testing.T) {
 	waits := addNotification(t, here, notifications.Notification{Source: notifications.SourceRun, Title: "waits", Body: "here", Acknowledge: true}, now)
 	if out, err := cli(t, cfg, "notifications", "ack", waits, q("nope")); err == nil || !strings.Contains(out, "Acknowledged 1: waits") || !strings.Contains(out, q("nope")) {
 		t.Fatalf("a part failing hid what was acknowledged: %v %s", err, out)
+	}
+	must(t, config.SetRemote(cfg, "nas", config.RemoteCore{Destination: "me@nas", Command: product.Command}))
+	if out, err := cli(t, cfg, "notifications", "ack", q("nope"), "nas:nope"); err == nil || !strings.Contains(out, q("nope")) || !strings.Contains(out, "nas:nope") {
+		t.Fatalf("one remote failing hid another's failure: %v %s", err, out)
 	}
 }

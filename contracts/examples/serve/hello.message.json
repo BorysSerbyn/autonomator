@@ -6,9 +6,9 @@
     "version": "6.1.0",
     "executable": "/home/me/.local/bin/autono",
     "os": "linux",
-    "protocol": 4,
-    "revision": 1,
+    "protocol": 5,
     "readOnly": true,
+    "readOnlyKey": true,
     "startedAt": "2026-12-08T14:05:00-05:00",
     "schedulerAlive": false
   }

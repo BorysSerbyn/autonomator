@@ -35,7 +35,7 @@ func script(t *testing.T, desc, body string) streams.Stream {
 }
 
 func invocation(t *testing.T, w streams.Stream) programs.Invocation {
-	return programs.Invocation{Executable: w.Program.Executable, Dir: t.TempDir(), Env: programs.Environment(t.TempDir(), nil)}
+	return programs.Invocation{Executable: w.Program.Executable, Dir: t.TempDir(), Env: programs.Environment(t.TempDir(), "", nil)}
 }
 
 func TestParse(t *testing.T) {

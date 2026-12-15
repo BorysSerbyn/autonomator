@@ -68,13 +68,6 @@ func (k *Keeper) heardNotification(kc *kept, n wire.Notification, replayed bool)
 	k.mu.Lock()
 	defer k.mu.Unlock()
 	seen := slices.Contains(kc.notified.Seen, n.ID)
-	if replayed && !kc.replaying {
-		if !seen && n.ID != "" {
-			kc.notified.Seen = append(kc.notified.Seen, n.ID)
-			k.saveNotified(kc)
-		}
-		return
-	}
 	if replayed {
 		kc.replayed = append(kc.replayed, n.ID)
 		if !seen && n.Source == "system" {

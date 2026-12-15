@@ -15,7 +15,6 @@ import (
 	"github.com/BorysSerbyn/autonomator/core/internal/notifications"
 	"github.com/BorysSerbyn/autonomator/core/internal/runstatus"
 	"github.com/BorysSerbyn/autonomator/core/pluginapi"
-	"github.com/BorysSerbyn/autonomator/core/serve"
 )
 
 func keeping(t *testing.T, a *App) (pass func(map[string]config.RemoteCore)) {
@@ -173,13 +172,10 @@ func TestARemoteIsMirrored(t *testing.T) {
 	}
 	waitUntil(t, "the counts and rows", func() bool {
 		_, r := statusRemote(t, here)
-		return r.Notifications == 2 && r.NotificationsWaiting == 1 && r.NotificationsRevision >= 1 && r.State == runstatus.RemoteConnected && r.RowsRevision == 1
+		return r.Notifications == 2 && r.NotificationsWaiting == 1 && r.State == runstatus.RemoteConnected && r.RowsRevision == 1
 	})
-	if _, r := statusRemote(t, here); !r.SchedulerAlive || r.Health == runstatus.HealthError {
-		t.Fatalf("connected: %+v", r)
-	}
-	if p.ask(serve.WindowCommand) != 0 {
-		t.Fatal("asked for a window")
+	if _, r := statusRemote(t, here); !r.SchedulerAlive || r.Health == runstatus.HealthError || r.NotificationsRevision != 1 {
+		t.Fatalf("connected, its replay kept at once: %+v", r)
 	}
 
 	rows := p.ask("automations list")

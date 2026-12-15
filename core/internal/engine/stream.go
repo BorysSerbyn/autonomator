@@ -326,7 +326,7 @@ func (a *App) streamInvocation(parsed streams.Stream) (programs.Invocation, erro
 	if !ok || rec.Stream == nil || rec.Stream.Executable != sum {
 		return programs.Invocation{}, said.Errorf("its executable isn't the one you trusted: review it with `%s`", said.Cmd("streams", "trust", parsed.Name))
 	}
-	vars := map[string]string{programs.ConfigEnv: a.Layout.Config()}
+	vars := map[string]string{}
 	if err := a.secretEnv(Streams.Noun(), parsed.Name, parsed.Program.Secrets, vars); err != nil {
 		return programs.Invocation{}, err
 	}
@@ -338,7 +338,7 @@ func (a *App) streamInvocation(parsed streams.Stream) (programs.Invocation, erro
 	if err := os.MkdirAll(dir, 0o700); err != nil {
 		return programs.Invocation{}, err
 	}
-	return programs.Invocation{Executable: parsed.Program.Executable, Args: parsed.Program.Args, Dir: dir, Env: programs.Environment(home, vars),
+	return programs.Invocation{Executable: parsed.Program.Executable, Args: parsed.Program.Args, Dir: dir, Env: programs.Environment(home, a.Layout.Config(), vars),
 		StopGrace: parsed.Program.StopGrace}, nil
 }
 

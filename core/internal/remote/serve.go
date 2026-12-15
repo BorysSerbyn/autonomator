@@ -55,12 +55,12 @@ func (s *Server) Serve(ctx context.Context) error {
 	w := s.start(now)
 	err := s.conn.Send(Message{Type: "hello", Hello: &serve.Hello{
 		App: product.Name, BundleID: product.BundleID(), Version: product.Version, Executable: s.Executable, OS: s.OS, Protocol: serve.Protocol,
-		Revision: serve.Revision, ReadOnly: s.ReadOnly, ReadOnlyKey: s.ReadOnlyKey, StartedAt: now, SchedulerAlive: w.alive,
+		ReadOnly: s.ReadOnly, ReadOnlyKey: s.ReadOnlyKey, StartedAt: now, SchedulerAlive: w.alive,
 	}})
 	if err != nil {
 		return err
 	}
-	for _, m := range s.notes(w, true) {
+	for _, m := range append(s.notes(w, true), Message{Type: "ping"}) {
 		if err := s.conn.Send(m); err != nil {
 			return err
 		}
@@ -124,15 +124,6 @@ func (s *Server) respond(res serve.Response) error {
 
 func (s *Server) answer(ctx context.Context, req serve.Request) serve.Response {
 	res := serve.Response{ID: req.ID, ExitCode: 1}
-	if req.Command == serve.WindowCommand {
-		out, err := s.window()
-		if err != nil {
-			res.Error = err.Error()
-			return res
-		}
-		res.ExitCode, res.Output = 0, out
-		return res
-	}
 	if !slices.Contains(s.Commands, req.Command) {
 		res.Error = "serve doesn't run " + req.Command
 		return res
@@ -273,12 +264,4 @@ func (s *Server) lookStatus(w *watched, now time.Time) *runstatus.Status {
 	quiet.UpdatedAt, quiet.ValidUntil = time.Time{}, nil
 	w.status, _ = json.Marshal(quiet)
 	return own
-}
-
-func (s *Server) window() ([]byte, error) {
-	f, err := notifications.Load(s.Notifications)
-	if err != nil {
-		return nil, err
-	}
-	return json.Marshal(f.Window())
 }

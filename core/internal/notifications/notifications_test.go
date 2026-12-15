@@ -1,7 +1,6 @@
 package notifications
 
 import (
-	"fmt"
 	"os"
 	"path/filepath"
 	"slices"
@@ -112,29 +111,6 @@ func TestKeep(t *testing.T) {
 	}
 	if f, _ := Load(path); len(f.Notifications) != 1 || f.Notifications[0].ID != wait.ID {
 		t.Fatalf("pruned past For: %+v", f.Notifications)
-	}
-}
-
-func TestWindow(t *testing.T) {
-	now := time.Date(2026, 11, 19, 9, 0, 0, 0, time.UTC)
-	f := &File{}
-	add := func(i int, waits bool) {
-		f.Notifications = append(f.Notifications, Notification{ID: fmt.Sprintf("n%03d", i), At: now.Add(time.Duration(i) * time.Minute), Source: SourceRun, Title: "t", Acknowledge: waits})
-	}
-	for i := range 300 {
-		add(i, i%2 == 0 && i < 200)
-	}
-	acked := now
-	f.Notifications[0].AcknowledgedAt = &acked
-	w := f.Window()
-	if w.Count != 300 || w.Waiting != 99 || len(w.Notifications) != 100 {
-		t.Fatalf("counts %d %d, %d in it", w.Count, w.Waiting, len(w.Notifications))
-	}
-	if w.Notifications[0].ID != "n002" || w.Notifications[49].ID != "n100" || w.Notifications[50].ID != "n250" || w.Notifications[99].ID != "n299" {
-		t.Fatalf("the oldest waiting, then the newest: %s %s %s %s", w.Notifications[0].ID, w.Notifications[49].ID, w.Notifications[50].ID, w.Notifications[99].ID)
-	}
-	if w := (&File{}).Window(); w.Notifications == nil || w.Count != 0 {
-		t.Fatalf("empty: %+v", w)
 	}
 }
 

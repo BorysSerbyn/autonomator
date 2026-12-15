@@ -18,8 +18,6 @@ type Serve struct {
 	Answers     map[string]json.RawMessage
 	Failures    map[string]string
 	Notes       []wire.Notification
-	Legacy      bool
-	WindowGate  chan struct{}
 	Unreachable error
 	Plain       bool
 	mu          sync.Mutex
@@ -62,10 +60,7 @@ func Example(name string) json.RawMessage {
 func (s *Serve) Dial() (io.ReadWriteCloser, error) {
 	s.mu.Lock()
 	s.dials++
-	unreachable, hello, plain, notes, legacy, gate := s.Unreachable, s.Hello, s.Plain, s.Notes, s.Legacy, s.WindowGate
-	if legacy {
-		hello.Revision, notes = 0, nil
-	}
+	unreachable, hello, plain, notes := s.Unreachable, s.Hello, s.Plain, s.Notes
 	s.mu.Unlock()
 	if unreachable != nil {
 		return nil, unreachable
@@ -93,15 +88,9 @@ func (s *Serve) Dial() (io.ReadWriteCloser, error) {
 			if conn.Receive(&req) != nil {
 				return
 			}
-			if req.Command == serve.WindowCommand && gate != nil {
-				<-gate
-			}
 			s.mu.Lock()
 			s.asked = append(s.asked, req)
 			res := serve.Response{ID: req.ID, Output: s.Answers[req.Command]}
-			if req.Command == serve.WindowCommand {
-				res.Output, _ = json.Marshal(map[string]any{"notifications": s.Notes, "count": len(s.Notes)})
-			}
 			if why, failed := s.Failures[req.Command]; failed {
 				res = serve.Response{ID: req.ID, ExitCode: 1, Error: "Error: " + why}
 			}
@@ -129,7 +118,7 @@ func (s *Serve) greet(conn *serve.Conn, toRelay io.Closer, hello serve.Hello, no
 			return false
 		}
 	}
-	return true
+	return conn.Send(wire.Message{Type: "ping"}) == nil
 }
 
 func (s *Serve) Send(m wire.Message) {
@@ -144,10 +133,6 @@ func (s *Serve) Notify(list ...wire.Notification) {
 	s.mu.Lock()
 	s.Notes = append(s.Notes, list...)
 	s.mu.Unlock()
-	if s.Legacy {
-		s.Send(wire.Message{Type: "notification"})
-		return
-	}
 	for _, n := range list {
 		s.Send(wire.Message{Type: "notification", Notification: &n})
 	}

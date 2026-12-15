@@ -28,4 +28,4 @@ doctor: doctor.go
 memories: memories.go
 words: words.go
 wiring: wiring.go
-migrations: migrate.go migrateremotecopies.go migratenames.go migratestreams.go migratesettings.go migrateprompts.go migrateprocess.go migrateprocess_*.go migraterunnables.go migratestores.go migraterecords.go
+migrations: migrate.go migrateremotecopies.go migratesetupnotifications.go migratenames.go migratestreams.go migratesettings.go migrateprompts.go migrateprocess.go migrateprocess_*.go migraterunnables.go migratestores.go migraterecords.go

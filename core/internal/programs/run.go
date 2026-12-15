@@ -69,7 +69,7 @@ type Execution struct {
 
 var DisplayEnv = []string{"DISPLAY", "WAYLAND_DISPLAY", "XAUTHORITY", "XDG_RUNTIME_DIR", "DBUS_SESSION_BUS_ADDRESS", "XDG_SESSION_TYPE", "XDG_CURRENT_DESKTOP"}
 
-func Environment(home string, vars map[string]string) []string {
+func Environment(home, config string, vars map[string]string) []string {
 	env := []string{"PATH=" + DefaultPath, "HOME=" + home, "TMPDIR=" + os.TempDir()}
 	for _, k := range append(slices.Clone(DisplayEnv), systemEnv...) {
 		if v, ok := os.LookupEnv(k); ok && v != "" {
@@ -78,6 +78,9 @@ func Environment(home string, vars map[string]string) []string {
 	}
 	if exe, err := os.Executable(); err == nil {
 		env = append(env, AppEnv+"="+exe)
+	}
+	if config != "" {
+		env = append(env, ConfigEnv+"="+config)
 	}
 	for k, v := range vars {
 		env = append(env, k+"="+v)

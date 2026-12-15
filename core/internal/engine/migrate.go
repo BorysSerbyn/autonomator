@@ -50,6 +50,7 @@ var migrations = []migration{
 	notificationTargets,
 	automationsFolder,
 	remoteStreamCopies,
+	setupNotifications,
 }
 
 func retired(*App, secrets.Store) error { return nil }

@@ -93,5 +93,5 @@ func (d ExternalApp) exec(ctx context.Context, script string, grace time.Duratio
 	if err != nil {
 		return nil, err
 	}
-	return programs.Exec(ctx, programs.Invocation{Executable: script, Dir: d.Dir, Env: programs.Environment(home, nil), StopGrace: grace})
+	return programs.Exec(ctx, programs.Invocation{Executable: script, Dir: d.Dir, Env: programs.Environment(home, "", nil), StopGrace: grace})
 }

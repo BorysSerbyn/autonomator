@@ -40,7 +40,7 @@ func (p *pipeRemote) Dial() (io.ReadWriteCloser, error) {
 	fromClient, toServer := io.Pipe()
 	p.sessions = append(p.sessions, toClient)
 	commands := []string{"status", "automations list", "streams list", "automations show", "notifications list", "notifications ack", "run", "doctor"}
-	s := &remote.Server{In: requests{fromClient, p}, Out: toClient, RunStatus: p.core.RunStatus(), Notifications: p.core.Notifications(), Commands: commands,
+	s := &remote.Server{In: fromClient, Out: toClient, RunStatus: p.core.RunStatus(), Notifications: p.core.Notifications(), Commands: commands,
 		Poll: 20 * time.Millisecond, Ping: 50 * time.Millisecond, Run: p.run}
 	go func() { _ = toClient.CloseWithError(s.Serve(context.Background())) }()
 	return pipeConn{fromServer, toServer}, nil
@@ -58,21 +58,6 @@ func (p *pipeRemote) run(_ context.Context, command string, _ map[string]any, _ 
 		return remote.Ran{ExitCode: 1, Stderr: "refused"}, nil
 	}
 	return remote.Ran{Stdout: []byte(p.rows[command])}, nil
-}
-
-type requests struct {
-	io.Reader
-	p *pipeRemote
-}
-
-func (r requests) Read(b []byte) (int, error) {
-	n, err := r.Reader.Read(b)
-	if k := bytes.Count(b[:n], []byte(`"command":"`+serve.WindowCommand+`"`)); k > 0 {
-		r.p.mu.Lock()
-		r.p.asked[serve.WindowCommand] += k
-		r.p.mu.Unlock()
-	}
-	return n, err
 }
 
 type refused struct{}

@@ -179,10 +179,6 @@ func TestASession(t *testing.T) {
 		t.Fatal(err)
 	}
 	c.next(t, "notification")
-	var w notifications.Window
-	if res := c.ask(t, serve.WindowCommand, nil); json.Unmarshal(res.Output, &w) != nil || w.Count != 2 || w.Waiting != 1 {
-		t.Fatalf("window: %+v", res)
-	}
 	if err := runstatus.SetSetup(status, []string{"Sign in to Slack"}, time.Now()); err != nil {
 		t.Fatal(err)
 	}
@@ -245,14 +241,13 @@ func TestEveryNotificationStreams(t *testing.T) {
 			t.Fatal(err)
 		}
 		c := startSession(t, &Server{ReadOnly: readOnly, Notifications: notes})
-		if h := c.next(t, "hello").Hello; h.Revision != serve.Revision {
-			t.Fatalf("%+v", h)
-		}
+		c.next(t, "hello")
 		for _, id := range []string{"a", "b"} {
 			if m := c.next(t, "notification"); !m.Replayed || m.Notification == nil || m.Notification.ID != id || m.Notification.Title == "" {
 				t.Fatalf("read-only %v, replayed %s: %+v", readOnly, id, m)
 			}
 		}
+		c.next(t, "ping")
 		added, err := notifications.Add(notes, notifications.Notification{Source: notifications.SourceRun, Title: "PR reviewed"}, time.Now, notifications.DefaultKeep)
 		if err != nil {
 			t.Fatal(err)

@@ -3,7 +3,7 @@ Back to [[Home]]. See also [[Guides/Installing a server|Installing a server]], [
 A **remote** is Autonomator on another machine (a server, or another macOS or Linux desktop) that your desktop connects to over SSH. Its automations show in the same pages as yours, its problems in your status dot, and its notifications on your desktop.
 
 ## Before you add one
-- **Versions that speak the same protocol** on both: update them together. The remote can be another app built on the same engine (its name shows with its version), unless `remotes.other-apps` is off
+- **Versions that speak the same protocol** on both: a remote on another shows as incompatible until the older one updates (each install updates itself; `autono update` does it now). The remote can be another app built on the same engine (its name shows with its version), unless `remotes.other-apps` is off
 - **SSH from your machine to the remote with a key**, with no password or prompt: the scheduler runs `ssh` as you, with your SSH config (`~/.ssh/config`), keys and agent, and can't answer questions. A key with a passphrase works only through an SSH agent the scheduler can reach
 - **The remote's host key known**: the app never accepts a new or changed one for you. Connect once yourself and check it:
 

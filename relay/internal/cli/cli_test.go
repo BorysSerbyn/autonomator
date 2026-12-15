@@ -46,7 +46,7 @@ func TestRemotes(t *testing.T) {
 	r := newRun(t)
 	r.serves["me@homelab"] = fakeserve.New()
 	full := fakeserve.New()
-	full.Hello.ReadOnly = false
+	full.Hello.ReadOnlyKey = false
 	r.serves["nas"] = full
 	plain := fakeserve.New()
 	plain.Plain = true

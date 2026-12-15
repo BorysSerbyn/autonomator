@@ -33,7 +33,7 @@ func run(ctx context.Context, t *testing.T, body string, args ...string) (*Execu
 	dir := t.TempDir()
 	exe := script(t, dir, "prog", body)
 	var log bytes.Buffer
-	res, err := Exec(ctx, Invocation{Executable: exe, Args: args, Dir: dir, Env: Environment(dir, map[string]string{"GREETING": "hi"}), Log: &log})
+	res, err := Exec(ctx, Invocation{Executable: exe, Args: args, Dir: dir, Env: Environment(dir, "", map[string]string{"GREETING": "hi"}), Log: &log})
 	return res, log.String(), err
 }
 
@@ -71,7 +71,7 @@ func TestAStoppedProgramGetsItsStopGraceToEndCleanly(t *testing.T) {
 			}
 			cancel()
 		}()
-		res, err := Exec(ctx, Invocation{Executable: exe, Dir: dir, Env: Environment(dir, nil), StopGrace: c.grace})
+		res, err := Exec(ctx, Invocation{Executable: exe, Dir: dir, Env: Environment(dir, "", nil), StopGrace: c.grace})
 		if err == nil || (res.ExitCode == 3 && strings.Contains(res.Output, "cleaned up")) != c.clean {
 			t.Errorf("a %s grace: %v, exit %d, %q", c.grace, err, res.ExitCode, res.Output)
 		}
@@ -82,8 +82,8 @@ func TestEnvironmentPassesTheDisplay(t *testing.T) {
 	t.Setenv("DISPLAY", ":7")
 	t.Setenv("WAYLAND_DISPLAY", "")
 	t.Setenv("ANTHROPIC_API_KEY", "not for programs")
-	env := strings.Join(Environment("/home/me", map[string]string{"TOKEN": "t"}), "\n")
-	for _, want := range []string{"DISPLAY=:7", "HOME=/home/me", "TOKEN=t", "PATH=" + DefaultPath} {
+	env := strings.Join(Environment("/home/me", "/home/me/config.yaml", map[string]string{"TOKEN": "t"}), "\n")
+	for _, want := range []string{"DISPLAY=:7", "HOME=/home/me", "TOKEN=t", "PATH=" + DefaultPath, ConfigEnv + "=/home/me/config.yaml"} {
 		if !strings.Contains(env, want) {
 			t.Errorf("lacks %s:\n%s", want, env)
 		}
@@ -107,7 +107,7 @@ func TestAProgramKeepsTheLocksItIsGivenUntilItEnds(t *testing.T) {
 	exe := script(t, dir, "prog", "while [ ! -e '"+gate+"' ] && kill -0 "+strconv.Itoa(os.Getpid())+" 2>/dev/null; do sleep 0.01; done\n")
 	done := make(chan error, 1)
 	go func() {
-		_, err := Exec(context.Background(), Invocation{Executable: exe, Dir: dir, Env: Environment(dir, nil), Inherit: []*os.File{f}})
+		_, err := Exec(context.Background(), Invocation{Executable: exe, Dir: dir, Env: Environment(dir, "", nil), Inherit: []*os.File{f}})
 		done <- err
 	}()
 	for deadline := time.Now().Add(5 * time.Second); ; time.Sleep(5 * time.Millisecond) {

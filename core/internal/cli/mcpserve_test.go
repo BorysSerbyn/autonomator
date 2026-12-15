@@ -185,9 +185,11 @@ func TestMCPServesEvery660ToolWithItsArguments(t *testing.T) {
 	if err := json.Unmarshal(ok(os.ReadFile(filepath.Join("testdata", "mcp-tools-6.6.0.json")))(t), &was); err != nil {
 		t.Fatal(err)
 	}
+	retired := map[string][]string{"notifications_list": {"before"}}
 	for mode, readOnly := range map[string]bool{"normal": false, "readonly": true} {
 		tools := listTools(t, mcpSession(t, testServer(t, readOnly), nil, ""))
 		for name, args := range was[mode] {
+			args = slices.DeleteFunc(slices.Clone(args), func(a string) bool { return slices.Contains(retired[name], a) })
 			tool := tools[name]
 			if tool == nil {
 				t.Errorf("%s: 6.6.0's %s isn't served", mode, name)

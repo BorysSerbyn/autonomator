@@ -29,7 +29,6 @@ func newNotificationsCmd() *cobra.Command {
 func newNotificationsListCmd() *cobra.Command {
 	var filter notifications.Filter
 	var limit int
-	var before string
 	var scope listScope
 	cmd := &cobra.Command{
 		Use:   "list",
@@ -55,9 +54,6 @@ func newNotificationsListCmd() *cobra.Command {
 			list, err := a.ListNotifications(scope.sources(a), filter, limit)
 			if err != nil {
 				return err
-			}
-			if before != "" {
-				list = list[:0]
 			}
 			for i := range list {
 				views.Listed(&list[i])
@@ -88,7 +84,6 @@ func newNotificationsListCmd() *cobra.Command {
 	cmd.Flags().BoolVar(&filter.Acknowledged, "acknowledged", false, "only those I've acknowledged")
 	cmd.Flags().StringVar(&filter.Source, "source", "", "only those of a source: system (the app's own) or run (what an "+edge.Noun+" asked for)")
 	cmd.Flags().IntVar(&limit, "limit", 0, "at most this many, the first in the order listed (0: all)")
-	cmd.Flags().StringVar(&before, "before", "", "lists nothing: kept for clients from before every notification came through serve's stream (until serve's protocol 5)")
 	scope.flags(cmd)
 	jsonFlag(cmd.Flags(), []notifications.ListedNotification{})
 	return served(cmd, false)
@@ -210,14 +205,13 @@ func acknowledge(cmd *cobra.Command, a *engine.App, ids []string, all bool) ([]n
 			return nil, err
 		}
 	}
+	var failed []error
 	for _, r := range slices.Sorted(maps.Keys(theirs)) {
 		acked, err := acknowledgeOn(cmd, a, r, theirs[r])
 		done = append(done, acked...)
-		if err != nil {
-			return done, err
-		}
+		failed = append(failed, err)
 	}
-	return done, nil
+	return done, errors.Join(failed...)
 }
 
 func acknowledgeOn(cmd *cobra.Command, a *engine.App, r string, ids []string) ([]notifications.Notification, error) {

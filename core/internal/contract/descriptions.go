@@ -104,7 +104,6 @@ var typeDescriptions = map[reflect.Type]string{
 	reflect.TypeFor[notifications.File]():               "File is the notifications file: written and read by the core only.",
 	reflect.TypeFor[notifications.ListedNotification](): "ListedNotification is a notification as `notifications list` gives it: with whether it waits, and the remote that made it, so frontends needn't work them out.",
 	reflect.TypeFor[notifications.Notification]():       "Notification is one thing to tell me.",
-	reflect.TypeFor[notifications.Window]():             "Window is a bounded part of a core's notifications: the newest WindowSize, the oldest WindowSize waiting, and how many there are, and waiting; serve answers it for clients from before revision 1, which follow it instead of the notification messages.",
 	reflect.TypeFor[plugins.Trial]():                    "PluginTrial is what trying a plugin found.",
 	reflect.TypeFor[programs.Execution]():               "Execution is how a program's run went: the program's section of its run's record.",
 	reflect.TypeFor[serve.Hello]():                      "Hello is serve's first message.",

@@ -46,16 +46,12 @@
         "protocol": {
           "type": "integer"
         },
-        "revision": {
-          "type": "integer",
-          "description": "Revision is what the server adds within its protocol (absent: 0); a\nclient never refuses one."
-        },
         "readOnly": {
           "type": "boolean"
         },
         "readOnlyKey": {
           "type": "boolean",
-          "description": "ReadOnlyKey is true when the key the session came in with is forced to\nserve --read-only: whatever a session asks for, nothing on this core may\nbe acted on with it (revision 2; before it, ReadOnly said both)."
+          "description": "ReadOnlyKey is true when the key the session came in with is forced to\nserve --read-only: whatever a session asks for, nothing on this core may\nbe acted on with it."
         },
         "startedAt": {
           "type": "string",
