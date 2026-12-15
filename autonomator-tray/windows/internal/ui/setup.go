@@ -81,12 +81,17 @@ func (s *Setup) toggle(step contract.SetupStep) {
 	s.refresh()
 }
 
-func (s *Setup) Load() {
+func (s *Setup) Load() { s.reload(nil) }
+
+func (s *Setup) reload(then func()) {
 	s.generation++
 	mine := s.generation
 	s.async(func() func() {
 		out, err := s.cli.Setup(cli.SetupFlags{})
 		return func() {
+			if then != nil {
+				defer then()
+			}
 			if mine != s.generation {
 				return
 			}
@@ -313,7 +318,7 @@ func (s *Setup) turnOnFor(step contract.SetupStep) *turnOn {
 		}
 		return reviewOf(s.cli, func() []contract.Action { return v.Actions }, hookReviewed)()
 	}
-	t := newTurnOn(s.cli, s.async, s.win, step.Subject, newPendingAction(s.async, s.refresh), s.stepActions(id), review, s.Load)
+	t := newTurnOn(s.cli, s.async, s.win, step.Subject, newPendingAction(s.async, s.refresh), s.stepActions(id), review, s.reload)
 	s.turnOns[id] = t
 	return t
 }
@@ -325,7 +330,7 @@ func (s *Setup) trustFor(step contract.SetupStep) *turnOn {
 	}
 	actions := s.stepActions(stepID(step))
 	t := newTurnOn(s.cli, s.async, s.win, step.Subject, newPendingAction(s.async, s.refresh), actions,
-		reviewOf(s.cli, actions, appReviewed), s.Load)
+		reviewOf(s.cli, actions, appReviewed), s.reload)
 	t.verb = "trust"
 	s.turnOns[id] = t
 	return t

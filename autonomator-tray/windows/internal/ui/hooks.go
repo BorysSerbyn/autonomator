@@ -47,7 +47,9 @@ func NewHooks(c cli.CLI, win fyne.Window, async Async, openHook, review, openStr
 
 func (r *Hooks) Content() fyne.CanvasObject { return r.scroll }
 
-func (r *Hooks) Load() {
+func (r *Hooks) Load() { r.reload(nil) }
+
+func (r *Hooks) reload(then func()) {
 	r.generation++
 	mine := r.generation
 	r.async(func() func() {
@@ -59,6 +61,9 @@ func (r *Hooks) Load() {
 		streams, serr := r.cli.StreamsList(cli.StreamsListFlags{})
 		return func() {
 			if mine != r.generation {
+				if then != nil {
+					then()
+				}
 				return
 			}
 			if r.words == nil && len(paths.Sections) > 0 {
@@ -79,10 +84,10 @@ func (r *Hooks) Load() {
 				r.streams = streams
 			}
 			r.loaded = true
-			for _, t := range r.turning {
-				t.pending.settle()
-			}
 			r.refresh()
+			if then != nil {
+				then()
+			}
 		}
 	})
 }
@@ -179,7 +184,7 @@ func (r *Hooks) turnOn(rt contract.HookView) *turnOn {
 	}
 	actions := func() []contract.Action { return view().Actions }
 	t := newTurnOn(r.cli, r.async, r.win, rt.Name, newPendingAction(r.async, r.refresh), actions,
-		reviewOf(r.cli, actions, hookReviewed), r.Load)
+		reviewOf(r.cli, actions, hookReviewed), r.reload)
 	name := rt.Name
 	t.elsewhere = func() { r.review(name) }
 	r.turning[key] = t

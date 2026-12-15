@@ -799,7 +799,7 @@ commands:
     jsonOutput: cli/setup.schema.json
   - command: start
     usage: autono start <routine> [flags]
-    summary: 'Start an automation''s run (either kind) in the background and return at once (frontends: run now)'
+    summary: 'Start an automation''s run (either kind) in the background, returning once run status shows it (frontends: run now)'
     flags:
       - name: --dry-run
         type: bool

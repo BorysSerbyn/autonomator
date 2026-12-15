@@ -69,9 +69,10 @@ func newStartCmd() *cobra.Command {
 	var dryRun bool
 	cmd := &cobra.Command{
 		Use:   "start <" + edge.ClockNoun + ">",
-		Short: "Start an " + edge.Noun + "'s run (either kind) in the background and return at once (frontends: run now)",
-		Long: "Runs the " + edge.Noun + " as `run` does, detached, so it keeps going whatever started it. Follow it in run " +
-			"status (running, queued) and the run history; `stop` stops it.",
+		Short: "Start an " + edge.Noun + "'s run (either kind) in the background, returning once run status shows it (frontends: run now)",
+		Long: "Runs the " + edge.Noun + " as `run` does, detached, so it keeps going whatever started it. It returns once run " +
+			"status shows the run (running, queued, or already ended), or its process ended, or 30 seconds passed; a dry run, " +
+			"which run status doesn't show, returns at once. Follow it in run status and the run history; `stop` stops it.",
 		Annotations: map[string]string{annNotReadOnly: "it runs an " + edge.Noun},
 		Args:        cobra.ExactArgs(1),
 		RunE: withApp(func(cmd *cobra.Command, a *engine.App, args []string) error {
@@ -83,7 +84,15 @@ func newStartCmd() *cobra.Command {
 				if err := a.CheckRun(x, dryRun); err != nil {
 					return StartOutput{}, err
 				}
-				return StartOutput{Hook: x.Name(), DryRun: dryRun, Log: a.Layout.StartLog()}, startDetached(a, withDryRun([]string{"run", x.Name()}, dryRun))
+				out := StartOutput{Hook: x.Name(), DryRun: dryRun, Log: a.Layout.StartLog()}
+				start := func() (<-chan struct{}, error) {
+					return startDetached(a, withDryRun([]string{"run", x.Name()}, dryRun))
+				}
+				if dryRun {
+					_, err := start()
+					return out, err
+				}
+				return out, a.Started(x.Name(), start)
 			})
 			if err != nil {
 				return err
@@ -150,7 +159,7 @@ func newFireCmd() *cobra.Command {
 					return err
 				}
 				out.Started = &StartOutput{Hook: x.Name(), DryRun: dryRun, Log: a.Layout.StartLog()}
-				if err := startDetached(a, withDryRun([]string{edge.Tree, "fire", x.Name(), "--event-json=" + string(raw)}, dryRun)); err != nil {
+				if _, err := startDetached(a, withDryRun([]string{edge.Tree, "fire", x.Name(), "--event-json=" + string(raw)}, dryRun)); err != nil {
 					return err
 				}
 				return showRun(cmd, out)
@@ -202,23 +211,29 @@ func withDryRun(args []string, dryRun bool) []string {
 	return args
 }
 
-func startDetached(a *engine.App, args []string) error {
+func startDetached(a *engine.App, args []string) (<-chan struct{}, error) {
 	exe, err := os.Executable()
 	if err != nil {
-		return err
+		return nil, err
 	}
 	logf, err := os.OpenFile(a.Layout.StartLog(), os.O_APPEND|os.O_CREATE|os.O_WRONLY, 0o600)
 	if err != nil {
-		return err
+		return nil, err
 	}
-	defer func() { _ = logf.Close() }()
 	cmd := exec.Command(exe, append([]string{"--config", a.Layout.Config()}, args...)...)
 	cmd.Stdout, cmd.Stderr = logf, logf
 	detach(cmd)
-	if err := cmd.Start(); err != nil {
-		return err
+	err = cmd.Start()
+	_ = logf.Close()
+	if err != nil {
+		return nil, err
 	}
-	return cmd.Process.Release()
+	ended := make(chan struct{})
+	go func() {
+		_ = cmd.Wait()
+		close(ended)
+	}()
+	return ended, nil
 }
 
 type RunOutput struct {

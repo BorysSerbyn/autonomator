@@ -79,7 +79,7 @@ func NewHook(c cli.CLI, win fyne.Window, async Async, name string, deleted func(
 		func(msg string) { r.actionError = msg; r.refresh() })
 	r.memories = newMemoryList(c, async, name, r.memoriesText, r.refresh)
 	r.pending = newPendingAction(async, r.refresh)
-	r.turnOn = newTurnOn(c, async, win, name, r.pending, r.actions, reviewOf(c, r.actions, hookReviewed), r.Load)
+	r.turnOn = newTurnOn(c, async, win, name, r.pending, r.actions, reviewOf(c, r.actions, hookReviewed), r.reload)
 	r.granter = newGranter(c, async, r.refresh, r.loadDetail)
 	r.bugs = newBugReporter(c, win, async, name, r.noun, r.actions, r.refresh, func(msg string) { r.actionError = msg; r.refresh() })
 	r.confirm = confirmDialog(win)
@@ -91,8 +91,6 @@ func NewHook(c cli.CLI, win fyne.Window, async Async, name string, deleted func(
 }
 
 func (r *Hook) Content() fyne.CanvasObject { return r.scroll }
-
-func (r *Hook) running() bool { return r.detail != nil && r.detail.Running }
 
 func (r *Hook) actions() []contract.Action {
 	if r.detail == nil {
@@ -134,7 +132,7 @@ func (r *Hook) act(action string) func() error {
 }
 
 func (r *Hook) Load() {
-	r.read(r.loadSettings)
+	r.read(r.loadSettings, nil)
 	r.history.load()
 }
 
@@ -149,9 +147,7 @@ func (r *Hook) Update(s *contract.RunStatus) {
 	changed := entryChanged(r.status, s, r.name) || rowsChanged(r.status, s)
 	shown := shownChanged(r.status, s, r.now())
 	r.status = s
-	busy := r.pending.busy()
-	r.pending.settle()
-	if shown || busy != r.pending.busy() {
+	if shown {
 		r.refresh()
 	}
 	if changed {
@@ -166,9 +162,11 @@ func (r *Hook) ShowTab(tab string) {
 	r.refresh()
 }
 
-func (r *Hook) loadDetail() { r.read(nil) }
+func (r *Hook) loadDetail() { r.read(nil, nil) }
 
-func (r *Hook) read(local func()) {
+func (r *Hook) reload(then func()) { r.read(r.loadSettings, then) }
+
+func (r *Hook) read(local, then func()) {
 	r.async(func() func() {
 		d, err := r.cli.AutomationsShow(r.name)
 		return func() {
@@ -179,7 +177,6 @@ func (r *Hook) read(local func()) {
 					r.fire.sample = d.SampleEvent
 				}
 				r.detail, r.loadError = &d, ""
-				r.pending.settle()
 				r.granter.saw(d.Dependencies)
 				r.watchPermissions()
 				if cli.Can(d.Actions, "edit") && local != nil {
@@ -195,6 +192,9 @@ func (r *Hook) read(local func()) {
 				r.resolve.loaded()
 			}
 			r.refresh()
+			if then != nil {
+				then()
+			}
 		}
 	})
 }
@@ -221,8 +221,8 @@ func (r *Hook) showRun(id string) {
 	r.refresh()
 }
 
-func (r *Hook) control(action, label string, until func() bool, work func() error, then func()) {
-	r.pending.run(action, label, until, work, func(err error) {
+func (r *Hook) control(action string, label string, reload func(func()), then func()) {
+	r.pending.run(action, label, r.act(action), reload, func(err error) {
 		if err != nil {
 			r.actionError = err.Error()
 			return
@@ -234,31 +234,16 @@ func (r *Hook) control(action, label string, until func() bool, work func() erro
 	})
 }
 
-func (r *Hook) runNow(action string) {
-	var before time.Time
-	if d := r.detail; d != nil && d.LastRun != nil {
-		before = d.LastRun.StartedAt
-	}
-	started := func() bool {
-		d := r.detail
-		return r.running() || (d != nil && d.LastRun != nil && !d.LastRun.StartedAt.Equal(before))
-	}
-	if action != "run" {
-		started = nil
-	}
-	r.control(action, "Starting…", started, r.act(action), r.loadDetail)
-}
+func (r *Hook) runNow(action string) { r.control(action, "Starting…", r.reload, nil) }
 
-func (r *Hook) stop() {
-	r.control("stop", "Stopping…", func() bool { return !r.can("stop") }, r.act("stop"), r.loadDetail)
-}
+func (r *Hook) stop() { r.control("stop", "Stopping…", r.reload, nil) }
 
 func (r *Hook) setPaused(paused bool) {
 	action, label := "resume", "Resuming…"
 	if paused {
 		action, label = "pause", "Pausing…"
 	}
-	r.control(action, label, func() bool { return r.detail != nil && r.detail.Enabled != paused }, r.act(action), r.Load)
+	r.control(action, label, r.reload, r.history.load)
 }
 
 func (r *Hook) askDelete() {
@@ -267,7 +252,7 @@ func (r *Hook) askDelete() {
 		return
 	}
 	r.confirm(a.Confirm.Title, a.Confirm.Text, "Delete", func() {
-		r.control("delete", "Deleting…", nil, r.act("delete"), r.deleted)
+		r.control("delete", "Deleting…", nil, r.deleted)
 	})
 }
 
