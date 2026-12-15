@@ -177,7 +177,7 @@ commands:
       additionalProperties: false
       properties:
         all:
-          description: every notification waiting on this core (not its remotes')
+          description: 'every notification waiting: what `list --waiting` shows, its remotes'' included'
           type: boolean
         id:
           description: argument [<id>...]

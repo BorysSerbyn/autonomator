@@ -4,8 +4,6 @@ public enum NotificationFilter: String, CaseIterable, Hashable, Sendable {
     case waiting
     case system
     case run
-
-    var source: String? { self == .waiting ? nil : rawValue }
 }
 
 extension CoreNotification {
@@ -46,8 +44,9 @@ public final class NotificationsModel: ObservableObject {
         }
         let filter = filter
         let limit = shown + 1
+        let flags = words?.filters?.first { $0.filter.rawValue == filter?.rawValue }
         let result = await cli.background {
-            $0.notificationsList(limit: limit, source: filter?.source, waiting: filter == .waiting)
+            $0.notificationsList(limit: limit, source: flags?.source, waiting: flags?.waiting == true)
         }
         guard filter == self.filter, limit == shown + 1 else { return }
         switch result {
@@ -84,11 +83,7 @@ public final class NotificationsModel: ObservableObject {
     }
 
     public func acknowledgeAll() async {
-        await ack("*") { cli in
-            cli.notificationsList(limit: 0, waiting: true).flatMap { waiting in
-                waiting.isEmpty ? .success(()) : cli.notificationsAck(waiting.map(\.id)).map { _ in () }
-            }
-        }
+        await ack("*") { $0.notificationsAck(all: true).map { _ in () } }
     }
 
     public func click(_ id: String) async -> Components.Schemas.ClickOutput? {

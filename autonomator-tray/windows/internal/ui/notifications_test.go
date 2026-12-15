@@ -28,7 +28,7 @@ func pillNamed(t *testing.T, n *Notifications, name string) *pill {
 }
 
 func TestTheNotificationsScreen(t *testing.T) {
-	f := newFakeCLI(t, map[string]string{"paths --json": "@paths.json", list: "@notifications.json", "notifications list --waiting --json": "@notifications.json", "notifications ack --json -- n8 n7 n6 n5 n4": "!the notifications file is locked"})
+	f := newFakeCLI(t, map[string]string{"paths --json": "@paths.json", list: "@notifications.json", "notifications ack --all --json": "!the notifications file is locked"})
 	n := NewNotifications(f.CLI, now, nil)
 	n.now = noon
 	n.Update(&contract.RunStatus{PendingAcknowledgements: 73, Waiting: []contract.RunStatusWaiting{{ID: "n8"}, {ID: "n7"}}})
@@ -50,7 +50,7 @@ func TestTheNotificationsScreen(t *testing.T) {
 	}
 	test.Tap(buttons(c, "Acknowledge")[0])
 	test.Tap(button(t, n.Content(), "Acknowledge All"))
-	f.mustHaveRun(t, "notifications ack --json -- n8", "notifications list --waiting --json", "notifications ack --json -- n8 n7 n6 n5 n4")
+	f.mustHaveRun(t, "notifications ack --json -- n8", "notifications ack --all --json")
 	mustShow(t, n.Content(), "Couldn't acknowledge", "the notifications file is locked")
 
 	n.Update(&contract.RunStatus{PendingAcknowledgements: 1, Waiting: []contract.RunStatusWaiting{{ID: "n8"}}})

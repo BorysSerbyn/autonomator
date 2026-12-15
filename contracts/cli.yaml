@@ -478,7 +478,7 @@ commands:
     flags:
       - name: --all
         type: bool
-        usage: every notification waiting on this core (not its remotes')
+        usage: 'every notification waiting: what `list --waiting` shows, its remotes'' included'
       - name: --json
         type: bool
         usage: machine-readable output

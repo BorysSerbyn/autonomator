@@ -65,3 +65,23 @@ func TestRemoteNotifications(t *testing.T) {
 		t.Fatalf("one remote failing hid another's failure: %v %s", err, out)
 	}
 }
+
+func TestAcknowledgingAllCoversWhatListWaitingShows(t *testing.T) {
+	here, there, _ := remoteCore(t)
+	cfg := here.Layout.Config()
+	now := time.Now()
+	theirs := addNotification(t, there, notifications.Notification{Source: notifications.SourceRun, Title: "theirs", Body: "b", Acknowledge: true}, now.Add(-time.Minute))
+	addNotification(t, here, notifications.Notification{Source: notifications.SourceRun, Title: "mine", Body: "b", Acknowledge: true}, now)
+	f, _ := notifications.Load(there.Layout.Notifications())
+	must(t, atomicfile.WriteJSON(here.Layout.RemoteNotifications("homelab"), f))
+	acked := cliJSON[AckOutput](t, cfg, "notifications", "ack", "--all")
+	if got := names(acked.Acknowledged, func(n notifications.Notification) string { return n.Title }); strings.Join(got, " ") != "mine theirs" {
+		t.Fatalf("acknowledged %v", got)
+	}
+	if waiting := cliJSON[[]notifications.ListedNotification](t, cfg, "notifications", "list", "--waiting"); len(waiting) != 0 {
+		t.Fatalf("still waiting: %+v", waiting)
+	}
+	if f, _ := notifications.Load(there.Layout.Notifications()); len(f.Waiting()) != 0 || theirs == "" {
+		t.Fatalf("not acknowledged on the remote: %+v", f.Waiting())
+	}
+}
