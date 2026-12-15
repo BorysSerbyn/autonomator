@@ -83,10 +83,8 @@ jobs:
       matrix:
         include:
           - os: macos-latest
-            package: make package SIGN_IDENTITY=- BUNDLE_PREFIX=ci.test
             artifact: build/dist/autonomator-*-macos.zip
           - os: ubuntu-latest
-            package: make package-linux BUNDLE_PREFIX=ci.test
             artifact: build/dist/autonomator-*-linux-amd64.tar.gz
     runs-on: ${{ matrix.os }}
     steps:
@@ -112,9 +110,9 @@ jobs:
           path: ~/.cache/autonomator-build
           key: linux-windows-${{ hashFiles('autonomator-tray/**', 'scripts/linux-windows.Dockerfile') }}
           restore-keys: linux-windows-
-      - run: shellcheck install.sh scripts/*.sh
+      - run: shellcheck install.sh scripts/*.sh scripts/host/*.sh
         if: runner.os == 'Linux'
-      - run: ${{ matrix.package }}
+      - run: make package SIGN_IDENTITY=- BUNDLE_PREFIX=ci.test
       - run: scripts/test-install.sh ${{ matrix.artifact }}
       - name: The relay's package and install
         if: runner.os == 'Linux'

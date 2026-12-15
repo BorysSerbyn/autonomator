@@ -65,7 +65,7 @@ When there's no published release for your machine, `install.sh` says so. Build 
   1. Install the Xcode command line tools (`xcode-select --install`) and Homebrew, then `make deps` (Go and the other build tools)
   2. Create a code-signing certificate once, so macOS keeps its permission grants across rebuilds: Keychain Access › Certificate Assistant › Create a Certificate…, named `Autonomator Dev`, Identity Type **Self-Signed Root**, Certificate Type **Code Signing**. `security find-identity -v -p codesigning` should list it
   3. `make install`: builds, installs and starts the app as above. `autono update` then builds newer release tags from this checkout
-- **Linux**: install Go, then `make package-linux LINUX_ARCH=amd64` (or `arm64`) and `./install.sh --from build/dist/<the .tar.gz it made>`
+- **Linux**: `make deps` (Go and the build tools, through dnf or apt), then `make install`: builds this machine's package and installs it as `install.sh` would. Its window is built in Docker; without Docker, `make install LINUX_WINDOWS=none` (the tray then opens its screens in a terminal). `autono update` then builds newer release tags from this checkout, with Docker running
 
 ### Homebrew
 If you've been given access to the private Homebrew tap: `brew install --cask autonomator` on macOS, `brew install autonomator` on Linux, with `HOMEBREW_GITHUB_API_TOKEN` set to a token that can read the repository. An app installed with Homebrew is removed with `brew`; on Linux it's also updated with `brew upgrade`.

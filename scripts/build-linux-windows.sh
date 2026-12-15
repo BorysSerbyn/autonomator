@@ -1,6 +1,8 @@
 #!/usr/bin/env bash
 set -euo pipefail
 scripts="$(cd "$(dirname "$0")" && pwd)"
+# shellcheck source=scripts/host.sh
+. "$scripts/host.sh"
 tray=${1:?usage: build-linux-windows.sh <tray-dir> <amd64|arm64|windows-amd64> <output-binary>}
 arch=${2:?usage: build-linux-windows.sh <tray-dir> <amd64|arm64|windows-amd64> <output-binary>}
 out=${3:?usage: build-linux-windows.sh <tray-dir> <amd64|arm64|windows-amd64> <output-binary>}
@@ -18,12 +20,12 @@ go_version=$(sed -n 's/^go //p' "$tray/windows/go.mod")
 [ -n "$go_version" ] || die "no go version in $tray/windows/go.mod"
 mkdir -p "$(dirname "$out")"
 
-sha() { shasum -a 256 | cut -d' ' -f1; }
-sources=$(cd "$tray" && find . -type f ! -path './.git/*' -print0 | LC_ALL=C sort -z | xargs -0 shasum -a 256 | sha)
+sha() { sha256 | cut -d' ' -f1; }
+files=()
+while IFS= read -r -d '' f; do files+=("$f"); done < <(cd "$tray" && find . -type f ! -path './.git/*' -print0 | LC_ALL=C sort -z)
+sources=$(cd "$tray" && sha256 "${files[@]}" | sha)
 key=$(printf '%s\n' "$sources" "$arch" "$go_version" "$(sha < "$scripts/linux-windows.Dockerfile")" | sha)
-if [[ $(uname) == Darwin ]]; then default_cache=$HOME/Library/Caches/autonomator-build
-else default_cache=${XDG_CACHE_HOME:-$HOME/.cache}/autonomator-build; fi
-cache="${PA_BUILD_CACHE:-$default_cache}/linux-windows"
+cache="${PA_BUILD_CACHE:-$(user_cache_dir)/autonomator-build}/linux-windows"
 if [[ -z ${NO_BUILD_CACHE:-} && -f $cache/$key/autonomator-windows ]]; then
   cp "$cache/$key/autonomator-windows" "$out"
   touch "$cache/$key"

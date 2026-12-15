@@ -33,7 +33,7 @@ func SourceLatest(ctx context.Context, dir string) (string, error) {
 }
 
 func BuildInstall(ctx context.Context, dir, tag string, out io.Writer, installerArgs ...string) error {
-	steps, err := buildSteps(dir, installerArgs)
+	args, err := buildCommand(dir, installerArgs)
 	if err != nil {
 		return err
 	}
@@ -48,12 +48,10 @@ func BuildInstall(ctx context.Context, dir, tag string, out io.Writer, installer
 	defer func() {
 		_, _ = git(context.Background(), dir, "worktree", "remove", "--force", tmp)
 	}()
-	for _, args := range steps {
-		cmd := exec.CommandContext(ctx, args[0], args[1:]...)
-		cmd.Dir, cmd.Stdout, cmd.Stderr = tmp, out, out
-		if err := cmd.Run(); err != nil {
-			return fmt.Errorf("%s: %w", strings.Join(args, " "), err)
-		}
+	cmd := exec.CommandContext(ctx, args[0], args[1:]...)
+	cmd.Dir, cmd.Stdout, cmd.Stderr = tmp, out, out
+	if err := cmd.Run(); err != nil {
+		return fmt.Errorf("%s: %w", strings.Join(args, " "), err)
 	}
 	return nil
 }
