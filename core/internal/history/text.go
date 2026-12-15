@@ -69,17 +69,6 @@ func (e *Entry) WriteText(w io.Writer) {
 	}
 	if len(r.Calls) > 0 {
 		writeCalls(w, r.Calls)
-	} else {
-		for _, wr := range r.Writes {
-			status := "done"
-			switch {
-			case r.DryRun:
-				status = "intercepted (dry run)"
-			case wr.Error != "":
-				status = "failed: " + wr.Error
-			}
-			fmt.Fprintf(w, "  write %s: %s\n", wr.Tool, status)
-		}
 	}
 	if text := strings.TrimSpace(r.Text); text != "" {
 		fmt.Fprintf(w, "\n%s\n", text)

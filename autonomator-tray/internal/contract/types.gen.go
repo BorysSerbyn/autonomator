@@ -455,6 +455,7 @@ type ProgramExecution struct {
 	Summary         string   `json:"summary,omitempty"`
 	Output          string   `json:"output,omitempty"`
 	OutputTruncated bool     `json:"outputTruncated,omitempty"`
+	Clipped         string   `json:"clipped,omitempty"`
 	DryRun          bool     `json:"dryRun"`
 	Checksum        string   `json:"checksum,omitempty"`
 	Notified        []string `json:"notified,omitempty"`
@@ -911,6 +912,7 @@ type ToolCall struct {
 	Truncated   bool           `json:"truncated,omitempty"`
 	ResultSize  int            `json:"resultSize,omitempty"`
 	Intercepted bool           `json:"intercepted,omitempty"`
+	Clipped     string         `json:"clipped,omitempty"`
 }
 
 type ToolWrite struct {

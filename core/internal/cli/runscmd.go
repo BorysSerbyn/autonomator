@@ -12,6 +12,7 @@ import (
 	"github.com/spf13/cobra"
 
 	"github.com/BorysSerbyn/autonomator/core/internal/cli/internal/browser"
+	"github.com/BorysSerbyn/autonomator/core/internal/edge/views"
 	"github.com/BorysSerbyn/autonomator/core/internal/engine"
 	"github.com/BorysSerbyn/autonomator/core/internal/history"
 	"github.com/BorysSerbyn/autonomator/core/internal/occurrence"
@@ -119,6 +120,7 @@ func newRunsShowCmd() *cobra.Command {
 				return err
 			}
 			e := &found
+			views.RunRecord(e)
 			if open {
 				path, err := a.RunReport(e, time.Now())
 				if err == nil {

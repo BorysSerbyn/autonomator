@@ -2027,6 +2027,9 @@ components:
         checksum:
           description: Checksum is the SHA-256 of the executable that ran.
           type: string
+        clipped:
+          description: Clipped says so in words; set where a record is shown, never kept in it.
+          type: string
         dryRun:
           type: boolean
         exitCode:
@@ -4119,6 +4122,11 @@ components:
         at:
           description: At is when it was made.
           format: date-time
+          type: string
+        clipped:
+          description: |-
+            Clipped says, in words, how much of a clipped Result (or Error) was
+            kept; set where a record is shown, never kept in it.
           type: string
         error:
           description: Error is the tool's error, when the call failed.

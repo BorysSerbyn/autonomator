@@ -4,9 +4,11 @@ package engine
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"os"
 	"path/filepath"
+	"reflect"
 	"strings"
 	"testing"
 	"time"
@@ -14,6 +16,7 @@ import (
 	"github.com/BorysSerbyn/autonomator/core/internal/edge/store"
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/installs"
 	"github.com/BorysSerbyn/autonomator/core/internal/history"
+	"github.com/BorysSerbyn/autonomator/core/internal/llm"
 	"github.com/BorysSerbyn/autonomator/core/internal/notifications"
 	"github.com/BorysSerbyn/autonomator/core/internal/occurrence"
 	"github.com/BorysSerbyn/autonomator/core/internal/programs"
@@ -453,5 +456,27 @@ func TestANotificationsOldWordsBecomeItsTitleAndBody(t *testing.T) {
 		if w.Title != "standup failed" || w.Body != strings.Repeat("x", 240)+"…" || k.Title != "kept" {
 			t.Errorf("%s: %+v %+v", path, w, k)
 		}
+	}
+}
+
+func TestAnOldRecordsWritesBecomeItsCalls(t *testing.T) {
+	a := testApp(t)
+	old := filepath.Join(a.Layout.History(), "standup", "2026-11-18T092000.json")
+	both := filepath.Join(a.Layout.History(), "standup", "2026-11-19T092000.json")
+	writeFile(t, old, `{"id":"standup/2026-11-18T092000","routine":"standup","origin":"schedule","startedAt":"2026-11-18T09:20:00Z","outcome":"success",`+
+		`"result":{"text":"done","writes":[{"tool":"slack/send","server":"slack","args":{"text":"hi"}},{"tool":"jira/create","args":{},"error":"denied"}],"backend":"api"}}`)
+	writeFile(t, both, `{"id":"standup/2026-11-19T092000","routine":"standup","origin":"schedule","startedAt":"2026-11-19T09:20:00Z","outcome":"success",`+
+		`"result":{"text":"done","writes":[{"tool":"slack/send","args":{}}],"calls":[{"tool":"slack/read","args":{},"write":false},{"tool":"slack/send","args":{},"write":true}],"backend":"api"}}`)
+	a.asIfEarlier(t)
+	var e history.Entry
+	if b, err := os.ReadFile(old); err != nil || json.Unmarshal(b, &e) != nil {
+		t.Fatal(err)
+	}
+	want := []llm.Call{{Tool: "slack/send", Server: "slack", Args: map[string]any{"text": "hi"}, Write: true}, {Tool: "jira/create", Args: map[string]any{}, Write: true, Error: "denied"}}
+	if !reflect.DeepEqual(e.Result.Calls, want) || len(e.Result.Writes) != 2 {
+		t.Fatalf("%+v", e.Result)
+	}
+	if b, err := os.ReadFile(both); err != nil || json.Unmarshal(b, &e) != nil || len(e.Result.Calls) != 2 || e.Result.Calls[0].Tool != "slack/read" {
+		t.Fatalf("a record with calls changed: %+v %v", e.Result, err)
 	}
 }
