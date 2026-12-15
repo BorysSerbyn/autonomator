@@ -103,13 +103,12 @@ func TestWindowsOpenInTheWindowsAppWhereItHasThem(t *testing.T) {
 		w      Window
 		want   []string
 	}{
-		{"setup", display, cliPath, Window{Kind: SetupWindow}, []string{app, "setup"}},
-		{"settings on Wayland", wayland, cliPath, Window{Kind: SettingsWindow}, []string{app, "settings"}},
-		{"a routine", display, cliPath, Window{Kind: AutomationWindow, Name: "standup"}, []string{app, "automation", "standup"}},
-		{"a routine's review", display, cliPath, Window{Kind: AutomationWindow, Name: "open-meet", Review: true}, []string{app, "automation", "open-meet", "review"}},
-		{"a routine's run", display, cliPath, Window{Kind: AutomationWindow, Name: "standup", Run: "r-1"}, []string{app, "automation", "standup", "run", "r-1"}},
-		{"a hook's review", display, cliPath, Window{Kind: AutomationWindow, Name: "open-meet", Review: true}, []string{app, "automation", "open-meet", "review"}},
-		{"a routine's gaps", display, cliPath, Window{Kind: AutomationWindow, Name: "standup", Gaps: true}, []string{app, "automation", "standup", "gaps"}},
+		{"setup", display, cliPath, Window{Kind: SetupWindow}, []string{app, `{"kind":"setup"}`}},
+		{"settings on Wayland", wayland, cliPath, Window{Kind: SettingsWindow}, []string{app, `{"kind":"settings"}`}},
+		{"a routine", display, cliPath, Window{Kind: AutomationWindow, Name: "standup"}, []string{app, `{"kind":"automation","name":"standup"}`}},
+		{"a routine's review", display, cliPath, Window{Kind: AutomationWindow, Name: "open-meet", Review: true}, []string{app, `{"kind":"automation","name":"open-meet","review":true}`}},
+		{"a routine's run", display, cliPath, Window{Kind: AutomationWindow, Name: "standup", Run: "r-1"}, []string{app, `{"kind":"automation","name":"standup","run":"r-1"}`}},
+		{"a routine's gaps", display, cliPath, Window{Kind: AutomationWindow, Name: "standup", Gaps: true}, []string{app, `{"kind":"automation","name":"standup","gaps":true}`}},
 		{"no display", func(string) string { return "" }, cliPath, Window{Kind: SetupWindow}, nil},
 		{"no windows app", display, windowsApp(t, ""), Window{Kind: SetupWindow}, nil},
 	} {

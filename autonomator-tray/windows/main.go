@@ -20,6 +20,7 @@ import (
 	"github.com/BorysSerbyn/autonomator/autonomator-tray/internal/contract"
 	"github.com/BorysSerbyn/autonomator/autonomator-tray/internal/tray"
 	"github.com/BorysSerbyn/autonomator/autonomator-tray/windows/internal/instance"
+	"github.com/BorysSerbyn/autonomator/autonomator-tray/windows/internal/nav"
 	"github.com/BorysSerbyn/autonomator/autonomator-tray/windows/internal/shell"
 	"github.com/BorysSerbyn/autonomator/autonomator-tray/windows/internal/ui"
 )
@@ -29,7 +30,7 @@ func main() {
 	log.SetPrefix("autonomator-windows: ")
 	dir := flag.String("app", "", "the app's share folder, holding install.env (default: found beside this program)")
 	flag.Usage = func() {
-		fmt.Fprintln(flag.CommandLine.Output(), "usage: autonomator-windows [--app <folder>] setup|settings|automations|automation <name> [review|gaps|run <id>]|stream <name>|notifications|updates|template-updates")
+		fmt.Fprintln(flag.CommandLine.Output(), `usage: autonomator-windows [--app <folder>] '{"kind":"automation","name":"standup","run":"<id>"}'`)
 		flag.PrintDefaults()
 	}
 	flag.Parse()
@@ -49,34 +50,14 @@ const StatusEvery = time.Minute
 var Size = fyne.NewSize(960, 760)
 
 func window(args []string) (tray.Window, error) {
-	if len(args) == 0 {
-		return tray.Window{}, errors.New("which window?")
+	var w tray.Window
+	if len(args) != 1 || json.Unmarshal([]byte(args[0]), &w) != nil {
+		return w, errors.New("give the window as JSON")
 	}
-	w := tray.Window{Kind: tray.WindowKind(args[0])}
-	switch w.Kind {
-	case tray.SetupWindow, tray.SettingsWindow, tray.AutomationsWindow, tray.NotificationsWindow, tray.UpdatesWindow,
-		tray.TemplateUpdatesWindow:
-		if len(args) == 1 {
-			return w, nil
-		}
-	case tray.AutomationWindow, tray.StreamWindow:
-		switch {
-		case len(args) == 3 && args[2] == "review" && w.Kind != tray.StreamWindow:
-			w.Review, args = true, args[:2]
-		case len(args) == 3 && args[2] == "gaps" && w.Kind != tray.StreamWindow:
-			w.Gaps, args = true, args[:2]
-		case len(args) == 4 && args[2] == "run" && args[3] != "" && w.Kind != tray.StreamWindow:
-			w.Run, args = args[3], args[:2]
-		}
-		if len(args) == 2 && args[1] != "" {
-			w.Name = args[1]
-			return w, nil
-		}
-		return w, fmt.Errorf("which %s?", w.Kind)
-	default:
-		return w, fmt.Errorf("no %q window", args[0])
+	if nav.Title(w.Kind) != "" && w.Name == "" || (w.Kind == tray.AutomationWindow || w.Kind == tray.StreamWindow) && w.Name != "" {
+		return w, nil
 	}
-	return w, fmt.Errorf("the %s window takes no arguments", w.Kind)
+	return w, fmt.Errorf("no window %s", args[0])
 }
 
 const lockName = "window"
@@ -84,11 +65,7 @@ const lockName = "window"
 var ReplaceWait = 3 * time.Second
 
 func asked(line string) (tray.Window, bool) {
-	var args []string
-	if json.Unmarshal([]byte(line), &args) != nil {
-		return tray.Window{}, false
-	}
-	w, err := window(args)
+	w, err := window([]string{line})
 	return w, err == nil
 }
 

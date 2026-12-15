@@ -2,6 +2,7 @@ package tray
 
 import (
 	"bytes"
+	"encoding/json"
 	"errors"
 	"io"
 	"log"
@@ -29,12 +30,12 @@ const (
 )
 
 type Window struct {
-	Kind     WindowKind
-	Name     string
-	Review   bool
-	Run      string
-	Gaps     bool
-	Terminal []string
+	Kind     WindowKind `json:"kind"`
+	Name     string     `json:"name,omitempty"`
+	Review   bool       `json:"review,omitempty"`
+	Run      string     `json:"run,omitempty"`
+	Gaps     bool       `json:"gaps,omitempty"`
+	Terminal []string   `json:"-"`
 }
 
 var screens = map[WindowKind][]string{
@@ -51,23 +52,6 @@ func (w Window) Command() []string {
 		return w.Terminal
 	}
 	return screens[w.Kind]
-}
-
-func (w Window) Args() []string {
-	args := []string{string(w.Kind)}
-	if w.Name == "" {
-		return args
-	}
-	args = append(args, w.Name)
-	switch {
-	case w.Gaps:
-		return append(args, "gaps")
-	case w.Run != "":
-		return append(args, "run", w.Run)
-	case w.Review:
-		return append(args, "review")
-	}
-	return args
 }
 
 const WindowsApp = "autonomator-windows"
@@ -124,7 +108,8 @@ func WindowsCommand(getenv func(string) string, cliPath string, w Window) []stri
 		log.Printf("the %s window: no windows app at %s; opening it in a terminal", w.Kind, exe)
 		return nil
 	}
-	return append([]string{exe}, w.Args()...)
+	b, _ := json.Marshal(w)
+	return []string{exe, string(b)}
 }
 
 func openInTerminal(cliPath string, w Window) error {
