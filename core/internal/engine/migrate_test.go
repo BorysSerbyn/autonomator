@@ -432,3 +432,26 @@ func TestAnOldFinishSetupNotificationGoes(t *testing.T) {
 		t.Fatalf("%+v %v", f, err)
 	}
 }
+
+func TestANotificationsOldWordsBecomeItsTitleAndBody(t *testing.T) {
+	a := testApp(t)
+	old := `{"schemaVersion":1,"notifications":[{"id":"w","title":"","says":{"parts":[{"text":"standup failed"}]},"bodySays":{"parts":[{"text":"` + strings.Repeat("x", 300) + `"}]},"action":"show-app"},{"id":"k","title":"kept","says":{"parts":[{"text":"other"}]}}]}`
+	remote := a.Layout.RemoteNotifications("homelab")
+	writeFile(t, a.Layout.Notifications(), old)
+	writeFile(t, remote, old)
+	a.asIfEarlier(t)
+	for _, path := range []string{a.Layout.Notifications(), remote} {
+		raw, err := os.ReadFile(path)
+		if err != nil || strings.Contains(string(raw), "says") || strings.Contains(string(raw), "bodySays") {
+			t.Fatalf("%s: %s %v", path, raw, err)
+		}
+		f, err := notifications.Load(path)
+		if err != nil || len(f.Notifications) != 2 {
+			t.Fatalf("%+v %v", f, err)
+		}
+		w, k := f.Notifications[0], f.Notifications[1]
+		if w.Title != "standup failed" || w.Body != strings.Repeat("x", 240)+"…" || k.Title != "kept" {
+			t.Errorf("%s: %+v %+v", path, w, k)
+		}
+	}
+}

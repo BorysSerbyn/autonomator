@@ -60,8 +60,7 @@ func (s *Server) Serve(ctx context.Context) error {
 	if err != nil {
 		return err
 	}
-	all, _ := s.notes(w)
-	if err := s.conn.Send(Message{Type: "replay", Replay: all}); err != nil {
+	if err := s.conn.Send(Message{Type: "replay", Replay: s.notes(w)}); err != nil {
 		return err
 	}
 	requests := make(chan serve.Request)
@@ -228,17 +227,16 @@ func (s *Server) changes(w *watched, now time.Time) []Message {
 	if own != nil && !bytes.Equal(w.status, wasStatus) {
 		msgs = append(msgs, Message{Type: "status", Status: own})
 	}
-	_, changed := s.notes(w)
-	for _, n := range changed {
+	for _, n := range s.notes(w) {
 		msgs = append(msgs, Message{Type: "notification", Notification: &n})
 	}
 	return msgs
 }
 
-func (s *Server) notes(w *watched) (all, changed []notifications.Notification) {
+func (s *Server) notes(w *watched) (changed []notifications.Notification) {
 	f, err := notifications.Load(s.Notifications)
 	if err != nil {
-		return nil, nil
+		return nil
 	}
 	sent := map[string][]byte{}
 	for _, n := range f.Notifications {
@@ -247,13 +245,12 @@ func (s *Server) notes(w *watched) (all, changed []notifications.Notification) {
 			continue
 		}
 		sent[n.ID] = b
-		all = append(all, n)
 		if !bytes.Equal(w.notes[n.ID], b) {
 			changed = append(changed, n)
 		}
 	}
 	w.notes = sent
-	return all, changed
+	return changed
 }
 
 func (s *Server) lookStatus(w *watched, now time.Time) *runstatus.Status {

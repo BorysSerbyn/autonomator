@@ -90,14 +90,11 @@ func printEvents(ctx context.Context, w io.Writer, c *remote.Client, cursor stri
 	}
 	newest := after
 	printed := map[string]bool{}
-	emit := func(n notifications.Notification, skipped bool) error {
+	emit := func(n notifications.Notification) error {
 		if printed[n.ID] {
 			return nil
 		}
 		printed[n.ID] = true
-		if skipped {
-			return nil
-		}
 		if err := out.Encode(appEvent{ID: n.ID, Type: "notification", At: n.At.Format(time.RFC3339Nano), Data: n}); err != nil {
 			return err
 		}
@@ -111,12 +108,16 @@ func printEvents(ctx context.Context, w io.Writer, c *remote.Client, cursor stri
 		switch {
 		case m.Type == "replay":
 			for _, n := range m.Replay {
-				if err := emit(n, first || n.At.Before(after.Add(-cursorSlack))); err != nil {
+				if first || n.At.Before(after.Add(-cursorSlack)) {
+					printed[n.ID] = true
+					continue
+				}
+				if err := emit(n); err != nil {
 					return err
 				}
 			}
 		case m.Type == "notification" && m.Notification != nil:
-			if err := emit(*m.Notification, false); err != nil {
+			if err := emit(*m.Notification); err != nil {
 				return err
 			}
 		case m.Type == "status" && m.Status != nil && m.Status.Health != health:
