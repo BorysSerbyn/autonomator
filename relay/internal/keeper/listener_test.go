@@ -288,3 +288,27 @@ func TestAReplayAfterTheSessionMovedOnIsOnlySeen(t *testing.T) {
 		t.Fatalf("pushed one an older core replayed late: %+v", m)
 	}
 }
+
+func TestAnOlderCoresMissedArePushedThoughAPingCameFirst(t *testing.T) {
+	paths := config.Paths{State: t.TempDir()}
+	fake := fakeserve.New()
+	fake.Legacy = true
+	fake.Notes = []wire.Notification{system("20261213T070000-aaaa", "Old")}
+	l := listen(t, paths, fake, nil).connected(t)
+	fake.Notify(system("20261213T070100-bbbb", "Seen"))
+	if m := l.next(t); m.ID != "20261213T070100-bbbb" {
+		t.Fatalf("%+v", m)
+	}
+	l.stop()
+	missed := system("20261213T080000-cccc", "missed")
+	missed.At = t0.Add(time.Hour)
+	fake.Notes = append(fake.Notes, missed)
+	gate := make(chan struct{})
+	fake.WindowGate = gate
+	l = listen(t, paths, fake, nil).connected(t)
+	fake.Send(wire.Message{Type: "ping"})
+	close(gate)
+	if m := l.next(t); m.ID != missed.ID {
+		t.Fatalf("what it missed wasn't pushed: %+v", m)
+	}
+}

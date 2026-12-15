@@ -79,15 +79,12 @@ func printEvents(ctx context.Context, w io.Writer, c *remote.Client, cursor stri
 		return err
 	}
 	health = st.Health
-	after, err := time.Parse(time.RFC3339Nano, cursor)
-	switch {
-	case cursor == "":
+	after, _ := time.Parse(time.RFC3339Nano, cursor)
+	if cursor == "" {
 		after = now
 		if err := out.Encode(map[string]string{"cursor": after.Format(time.RFC3339Nano)}); err != nil {
 			return err
 		}
-	case err != nil:
-		after = time.Time{}
 	}
 	newest := after
 	printed := map[string]bool{}

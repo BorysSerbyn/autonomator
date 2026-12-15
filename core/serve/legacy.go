@@ -68,13 +68,14 @@ func (c *Client[S, N]) followWindow() {
 			err = json.Unmarshal(res.Output, &got)
 		}
 		if err != nil {
+			c.settle(nil)
 			continue
 		}
 		w.mu.Lock()
 		msgs := upserts[S, N](w, got.Notifications)
 		w.failing = false
 		w.mu.Unlock()
-		c.enqueue(msgs...)
+		c.settle(msgs)
 	}
 }
 

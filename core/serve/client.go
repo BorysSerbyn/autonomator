@@ -154,6 +154,8 @@ type Client[S, N any] struct {
 	err     error
 	once    sync.Once
 	window  *window
+	held    []Message[S, N]
+	settled bool
 }
 
 func Dial[S, N any](ctx context.Context, t Transport, accept func(Hello) error) (*Client[S, N], error) {
@@ -216,7 +218,7 @@ func (c *Client[S, N]) read() {
 		}
 		if m.Type != "response" || m.Response == nil {
 			if c.window == nil || !c.window.heard(m.Type == "notification" && m.Notification == nil) {
-				c.enqueue(m)
+				c.enqueueOrHold(m)
 			}
 			continue
 		}
@@ -235,6 +237,25 @@ func (c *Client[S, N]) read() {
 	c.err, c.ended = fmt.Errorf("%w: %w", ErrUnreachable, err), true
 	c.mu.Unlock()
 	close(c.done)
+	c.signal()
+}
+
+func (c *Client[S, N]) enqueueOrHold(m Message[S, N]) {
+	c.mu.Lock()
+	if c.window != nil && !c.settled {
+		c.held = append(c.held, m)
+		c.mu.Unlock()
+		return
+	}
+	c.mu.Unlock()
+	c.enqueue(m)
+}
+
+func (c *Client[S, N]) settle(first []Message[S, N]) {
+	c.mu.Lock()
+	c.queue = append(append(c.queue, first...), c.held...)
+	c.held, c.settled = nil, true
+	c.mu.Unlock()
 	c.signal()
 }
 
