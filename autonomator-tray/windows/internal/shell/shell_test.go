@@ -168,7 +168,7 @@ func TestTheSidebarSaysWhatWaits(t *testing.T) {
 	s, _, _ := newShell(t)
 	s.Show(tray.Window{Kind: tray.SettingsWindow})
 	s.Update(&contract.RunStatus{SetupLeft: []string{"backend"}, PendingAcknowledgements: 73, Waiting: []contract.RunStatusWaiting{{ID: "a"}, {ID: "b"}}})
-	s.UpdateStatus(&contract.UpdateStatus{UpdateAvailable: true})
+	s.UpdateStatus(&contract.UpdateStatus{UpdateAvailable: true, Badge: "New"})
 	got := texts(s.sidebar)
 	for _, want := range []string{"73", "1 to do", "New"} {
 		if !slices.Contains(got, want) {

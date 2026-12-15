@@ -152,8 +152,7 @@ type UpdateFacts struct {
 	Latest           string     `json:"latest,omitempty"`
 	UpdateAvailable  bool       `json:"updateAvailable"`
 	Waiting          string     `json:"waiting,omitempty"`
-	Installing       bool       `json:"installing"`
-	InstallingTag    string     `json:"installingTag,omitempty"`
+	Progress         UpdateProgress
 }
 
 func (a *App) UpdateStatus(now time.Time) (UpdateFacts, error) {
@@ -170,15 +169,10 @@ func (a *App) UpdateStatus(now time.Time) (UpdateFacts, error) {
 	if vals, err := a.Settings(); err == nil {
 		out.Automatic = vals.Bool(AutoUpdateSetting)
 	}
-	state, p, err := update.Latest(a.Layout.UpdateProgress(), a.Layout.UpdateLock(), a.Layout.UpdateLog(), now)
-	if err != nil {
+	if out.Progress, err = a.UpdateProgress(now); err != nil {
 		return out, err
 	}
-	out.Installing = state == update.StateInstalling
-	if out.Installing {
-		out.InstallingTag = p.Tag
-	}
-	if out.Automatic && out.AutomaticBlocked == "" && out.UpdateAvailable && !out.Installing {
+	if out.Automatic && out.AutomaticBlocked == "" && out.UpdateAvailable && out.Progress.State != update.StateInstalling {
 		out.Waiting = st.Waiting
 	}
 	return out, nil

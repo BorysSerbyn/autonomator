@@ -4267,6 +4267,8 @@ components:
         automaticText:
           description: AutomaticText says what automatic updates do, in words.
           type: string
+        badge:
+          type: string
         checkError:
           type: string
         checkedAt:
@@ -4282,19 +4284,23 @@ components:
           type: string
         development:
           type: boolean
-        installing:
-          description: |-
-            Installing is true while an update installs, and InstallingTag the
-            release, once known (`update progress` says what it's doing).
-          type: boolean
-        installingTag:
-          type: string
         latest:
           description: |-
             Latest is the newest release the last check found ("" when there are
             none, or none was found yet); UpdateAvailable whether it's newer than
             this build.
           type: string
+        note:
+          description: |-
+            Note says where updates stand in a few words while one installs or
+            is available ("Updating to v2.0.0…", "v2.0.0 available"), and Badge in
+            one (Updating, New); both empty otherwise.
+          type: string
+        progress:
+          $ref: '#/components/schemas/UpdateProgress'
+          description: |-
+            Progress is the latest update's, as `update progress` gives it: installing
+            while one installs.
         setting:
           type: string
         updateAvailable:
@@ -4311,7 +4317,7 @@ components:
         - setting
         - automaticText
         - updateAvailable
-        - installing
+        - progress
       type: object
     UsageReport:
       additionalProperties: false

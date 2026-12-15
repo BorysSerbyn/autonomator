@@ -33,7 +33,6 @@ type Updates struct {
 	checkError    string
 	available     *contract.NotesOutput
 	availableErr  string
-	progress      *contract.UpdateProgress
 	sawInstalling bool
 	following     bool
 	starting      bool
@@ -69,7 +68,6 @@ func (u *Updates) Load() {
 			}
 		})
 	}
-	u.readProgress()
 }
 
 func (u *Updates) loadStatus() {
@@ -80,28 +78,12 @@ func (u *Updates) loadStatus() {
 				u.statusError = err.Error()
 			} else {
 				u.status, u.statusError = &st, ""
-				if st.Installing && !u.following {
-					u.readProgress()
-				}
-			}
-			u.refresh()
-		}
-	})
-}
-
-func (u *Updates) readProgress() {
-	u.following = true
-	u.async(func() func() {
-		p, err := u.cli.UpdateProgress()
-		return func() {
-			u.following = false
-			if err == nil {
-				u.progress = &p
-				if p.State == "installing" {
+				if u.installing() && !u.following {
 					u.sawInstalling, u.following = true, true
-					u.after(ProgressEvery, u.readProgress)
-				} else if u.status != nil && u.status.Installing {
-					u.loadStatus()
+					u.after(ProgressEvery, func() {
+						u.following = false
+						u.loadStatus()
+					})
 				}
 			}
 			u.refresh()
@@ -110,10 +92,7 @@ func (u *Updates) readProgress() {
 }
 
 func (u *Updates) installing() bool {
-	if u.progress != nil {
-		return u.progress.State == "installing"
-	}
-	return u.status != nil && u.status.Installing
+	return u.status != nil && u.status.Progress.State == "installing"
 }
 
 func (u *Updates) check() {
@@ -132,7 +111,6 @@ func (u *Updates) check() {
 			case err != nil:
 				u.checkError = err.Error()
 			case out.InProgress:
-				u.readProgress()
 			default:
 				u.checked = &out
 				if notesErr != nil {
@@ -159,7 +137,7 @@ func (u *Updates) install() {
 				u.startError = err.Error()
 			case out.Started || out.InProgress:
 				u.checked, u.available, u.sawInstalling = nil, nil, true
-				u.readProgress()
+				u.loadStatus()
 			default:
 				u.checked = &out
 			}
@@ -257,7 +235,8 @@ func (u *Updates) updatesView() fyne.CanvasObject {
 		objects = append(objects, u.installingView()...)
 	} else {
 		objects = append(objects, u.checkView()...)
-		if p := u.progress; u.sawInstalling && p != nil && p.State == "failed" {
+		if u.status != nil && u.sawInstalling && u.status.Progress.State == "failed" {
+			p := u.status.Progress
 			message := ""
 			if p.Log != "" {
 				message = "Log: " + p.Log
@@ -328,16 +307,9 @@ func (u *Updates) checkView() []fyne.CanvasObject {
 }
 
 func (u *Updates) installingView() []fyne.CanvasObject {
-	p := u.progress
-	title := "Updating"
-	if u.status != nil && u.status.InstallingTag != "" {
-		title += " to " + u.status.InstallingTag
-	}
-	if p != nil && p.Text != "" {
-		title = p.Text
-	}
-	head := lines(heading(title, false))
-	if p != nil && p.StartedAt != nil {
+	p := u.status.Progress
+	head := lines(heading(p.Text, false))
+	if p.StartedAt != nil {
 		head.Add(secondary("Started " + lowerDay(when(*p.StartedAt, u.now()))))
 	}
 	check := widget.NewButton("Check for Updates", nil)
@@ -346,7 +318,7 @@ func (u *Updates) installingView() []fyne.CanvasObject {
 		container.NewBorder(nil, nil, container.NewVBox(sized(32, widget.NewIcon(theme.DownloadIcon()))), container.NewCenter(check), head),
 		widget.NewProgressBarInfinite(),
 	}
-	if p != nil && p.Detail != "" {
+	if p.Detail != "" {
 		d := widget.NewLabelWithStyle(p.Detail, fyne.TextAlignLeading, fyne.TextStyle{Monospace: true})
 		d.Truncation = fyne.TextTruncateEllipsis
 		d.SizeName = captionSize

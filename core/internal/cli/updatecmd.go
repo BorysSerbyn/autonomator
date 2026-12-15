@@ -138,10 +138,8 @@ func newUpdateStatusCmd() *cobra.Command {
 func describeStatus(st views.UpdateStatus) string {
 	lines := []string{"This is " + st.Current + "."}
 	switch {
-	case st.Installing && st.InstallingTag != "":
-		lines = append(lines, "Updating to "+st.InstallingTag+" (`"+product.Command+" update progress` follows it).")
-	case st.Installing:
-		lines = append(lines, "An update is installing (`"+product.Command+" update progress` follows it).")
+	case st.Progress.State == "installing":
+		lines = append(lines, st.Progress.Text+" (`"+product.Command+" update progress` follows it).")
 	case st.UpdateAvailable:
 		lines = append(lines, st.Latest+" is available.")
 	case st.Latest != "":

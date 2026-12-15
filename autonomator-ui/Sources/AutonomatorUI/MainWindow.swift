@@ -324,8 +324,7 @@ struct MainView: View {
 
     private func badge(_ section: SidebarSection) -> String? {
         guard section == .updates else { return section.badge(for: main.status) }
-        if updates.installing { return "Updating" }
-        return updates.status?.updateAvailable == true ? "New" : nil
+        return updates.status?.badge
     }
 
     private var bar: some View {

@@ -756,11 +756,12 @@ An update installs over the running app's own location, whatever installed it, s
 - **Building from the checkout whenever releases can't be read**: a missing sign-in or a network error turned into a build of minutes, from whatever the checkout's tags were, instead of saying what was wrong
 
 ## Decision: an update's progress is a file the installing process keeps
-An update runs detached from whoever started it (autonomator-ui restarts during it), and a build from the checkout takes minutes, so the process installing writes its step and the latest line of its output to `update-progress.json` as it goes, and `update progress` reports it. The step and the error are kept as values (`stepSays`, `errorSays`) the edge words when it's shown; the text fields an older version wrote are still read. So are why an automatic update waits (`update-auto.json`'s `waitingSays`) and a stream's failure in its state (`errorSays`): no older process reads what a newer one writes there. A frontend asks for it every few seconds while one installs; the lock still says whether one is.
+An update runs detached from whoever started it (autonomator-ui restarts during it), and a build from the checkout takes minutes, so the process installing writes its step and the latest line of its output to `update-progress.json` as it goes, and `update progress` reports it. The step and the error are kept as values (`stepSays`, `errorSays`) the edge words when it's shown; the text fields an older version wrote are still read. So are why an automatic update waits (`update-auto.json`'s `waitingSays`) and a stream's failure in its state (`errorSays`): no older process reads what a newer one writes there. `update status` carries it as its `progress`, with the words for where updates stand (`note`, `badge`), so a frontend asks one command, every few seconds while one installs; the lock still says whether one is.
 
 ### Rejected
 - **Reading `update.log`**: frontends read no file of the core's, and a log says what was printed, not what step it's at
 - **`update progress --watch`, a stream like `status --watch`**: a second long-lived process for something that lasts minutes, a few times a year
+- **Frontends asking `update status` and `update progress` and merging them**: three shapes (status, progress, a check's answer) merged by each frontend, with its own words for the menu and the badge
 - **Progress in run status**: the scheduler writes run status; an update isn't a run, and runs without the scheduler
 
 ## Decision: the scheduler installs updates by itself, as soon as nothing is running

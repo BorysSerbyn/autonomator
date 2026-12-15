@@ -1,1 +1,20 @@
-{"state": "failed", "tag": "v3.0.0", "step": "Installing", "error": "the checksum doesn't match", "log": "/home/me/.config/acme/update.log", "startedAt": "2026-11-21T11:58:00Z", "text": "The update failed: the checksum doesn't match"}
+{
+  "current": "2.9.0",
+  "development": false,
+  "automatic": true,
+  "setting": "update.auto",
+  "latest": "v3.0.0",
+  "updateAvailable": true,
+  "automaticText": "",
+  "progress": {
+    "state": "failed",
+    "tag": "v3.0.0",
+    "step": "Installing",
+    "error": "the checksum doesn't match",
+    "log": "/home/me/.config/acme/update.log",
+    "startedAt": "2026-11-21T11:58:00Z",
+    "text": "The update failed: the checksum doesn't match"
+  },
+  "note": "v3.0.0 available",
+  "badge": "New"
+}
