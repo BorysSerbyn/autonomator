@@ -81,12 +81,8 @@ func notifyTurnedRed(a *App, now time.Time) {
 	for _, why := range turned {
 		said.Settle(&why.Text, &why.Says)
 		said.Settle(&why.Detail, &why.DetailSays)
-		body := why.Detail
-		if r := []rune(body); len(r) > 240 {
-			body = string(r[:240]) + "…"
-		}
 		_, err := addNotification(a.Layout, notifications.Notification{
-			Source: notifications.SourceSystem, Title: why.Text, Body: body, Target: why.Target,
+			Source: notifications.SourceSystem, Title: why.Text, Body: systemBody(why.Detail), Target: why.Target,
 		}, time.Now)
 		if err != nil {
 			fmt.Fprintln(os.Stderr, "warning: could not record a notification:", err)
@@ -164,4 +160,11 @@ func streamsOn(a *App) map[string]bool {
 		out[x.Name()] = err != nil || on
 	}
 	return out
+}
+
+func systemBody(s string) string {
+	if r := []rune(s); len(r) > 240 {
+		return string(r[:240]) + "…"
+	}
+	return s
 }

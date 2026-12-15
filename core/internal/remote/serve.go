@@ -44,7 +44,7 @@ type Server struct {
 type watched struct {
 	status []byte
 	alive  bool
-	notes  map[string][]byte
+	sent   map[string][]byte
 }
 
 func (s *Server) Serve(ctx context.Context) error {
@@ -60,7 +60,7 @@ func (s *Server) Serve(ctx context.Context) error {
 	if err != nil {
 		return err
 	}
-	if err := s.conn.Send(Message{Type: "replay", Replay: s.notes(w)}); err != nil {
+	if err := s.conn.Send(Message{Type: "replay", Replay: s.changedNotes(w)}); err != nil {
 		return err
 	}
 	requests := make(chan serve.Request)
@@ -212,7 +212,7 @@ func (s *Server) watch(ctx context.Context, w *watched) error {
 }
 
 func (s *Server) start(now time.Time) *watched {
-	w := &watched{notes: map[string][]byte{}}
+	w := &watched{}
 	s.lookStatus(w, now)
 	return w
 }
@@ -227,13 +227,13 @@ func (s *Server) changes(w *watched, now time.Time) []Message {
 	if own != nil && !bytes.Equal(w.status, wasStatus) {
 		msgs = append(msgs, Message{Type: "status", Status: own})
 	}
-	for _, n := range s.notes(w) {
+	for _, n := range s.changedNotes(w) {
 		msgs = append(msgs, Message{Type: "notification", Notification: &n})
 	}
 	return msgs
 }
 
-func (s *Server) notes(w *watched) (changed []notifications.Notification) {
+func (s *Server) changedNotes(w *watched) (changed []notifications.Notification) {
 	f, err := notifications.Load(s.Notifications)
 	if err != nil {
 		return nil
@@ -245,11 +245,11 @@ func (s *Server) notes(w *watched) (changed []notifications.Notification) {
 			continue
 		}
 		sent[n.ID] = b
-		if !bytes.Equal(w.notes[n.ID], b) {
+		if !bytes.Equal(w.sent[n.ID], b) {
 			changed = append(changed, n)
 		}
 	}
-	w.notes = sent
+	w.sent = sent
 	return changed
 }
 
