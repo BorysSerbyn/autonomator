@@ -40,6 +40,13 @@
         "$ref": "#/$defs/Overridden"
       },
       "type": "array"
+    },
+    "skipped": {
+      "items": {
+        "type": "string"
+      },
+      "type": "array",
+      "description": "Skipped are those left as they are, with --skip-rest."
     }
   },
   "additionalProperties": false,

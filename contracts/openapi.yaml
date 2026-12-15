@@ -1601,6 +1601,11 @@ components:
           items:
             $ref: '#/components/schemas/Overridden'
           type: array
+        skipped:
+          description: Skipped are those left as they are, with --skip-rest.
+          items:
+            type: string
+          type: array
       required:
         - overridden
       type: object

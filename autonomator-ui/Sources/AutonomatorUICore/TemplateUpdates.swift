@@ -76,18 +76,12 @@ public final class TemplateUpdates: ObservableObject {
 
     public var toOverride: [String] { selectable.map(\.name).filter(ticked.contains) }
 
-    public var toSkip: [String] {
-        let with = Set(updates.filter { ticked.contains($0.name) }.flatMap { $0.with ?? [] })
-        return selectable.map(\.name).filter { !ticked.contains($0) && !with.contains($0) }
-    }
-
     public func override() async {
         guard canOverride else { return }
         let names = toOverride
-        let skip = toSkip
         phase = .overriding
         error = nil
-        switch await cli.background({ $0.within(Self.overrideTimeout).templatesOverride(names) }) {
+        switch await cli.background({ $0.within(Self.overrideTimeout).templatesOverride(names, skipRest: true) }) {
         case .success(let output):
             overridden = output.overridden
         case .failure(let failure):
@@ -96,19 +90,15 @@ public final class TemplateUpdates: ObservableObject {
             phase = .choosing
             return
         }
-        if !skip.isEmpty, case .failure(let failure) = await cli.background({ $0.templatesSkip(skip) }) {
-            error = failure.message
-        }
         phase = .done
     }
 
     @discardableResult
     public func notNow() async -> Bool {
         guard undecided else { return true }
-        let names = updates.map(\.name)
         phase = .skipping
         error = nil
-        if case .failure(let failure) = await cli.background({ $0.templatesSkip(names) }) {
+        if case .failure(let failure) = await cli.background({ $0.templatesSkip(all: true) }) {
             error = failure.message
             phase = .choosing
             return false

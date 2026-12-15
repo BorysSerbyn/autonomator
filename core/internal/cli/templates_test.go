@@ -111,7 +111,9 @@ func TestTemplatesInstallFolders(t *testing.T) {
 	if ups := outdated(t, cfg); len(ups["pr-review-requested"].With) != 1 || ups["gh-reviews"].Kind != "stream" {
 		t.Fatalf("offered: %+v", ups)
 	}
-	cliJSON[OverrideOutput](t, cfg, "templates", "override", "pr-review-requested")
+	if out := cliJSON[OverrideOutput](t, cfg, "templates", "override", "pr-review-requested", "--skip-rest"); len(out.Skipped) != 0 {
+		t.Fatalf("skipped the stream overridden with it: %+v", out)
+	}
 	for _, exe := range []string{"automations/programs/pr-review-requested/gh", "streams/gh-reviews/gh"} {
 		if b, _ := os.ReadFile(filepath.Join(data, exe)); !strings.Contains(string(b), "v2") {
 			t.Fatalf("%s not rebuilt: %s", exe, b)
@@ -149,7 +151,12 @@ func TestTemplateUpdates(t *testing.T) {
 	if u := ups["standup"]; u.Template != "projects/acme/standup" || u.Edited != engine.EditedNo {
 		t.Fatalf("matched: %+v", u)
 	}
-	cliSays(t, cfg, "still trusted", "templates", "override", "digest")
+	if out := ok(cli(t, cfg, "templates", "override", "digest", "--skip-rest"))(t); !strings.Contains(out, "still trusted") || !strings.Contains(out, "Left as they are: standup.") {
+		t.Fatalf("override --skip-rest: %s", out)
+	}
+	if ups := outdated(t, cfg, "--all"); !ups["standup"].Skipped {
+		t.Fatalf("the rest wasn't left as it is: %+v", ups)
+	}
 	if b, _ := os.ReadFile(routine); string(b) != digest("2.0", "Post now") {
 		t.Fatalf("routine is now:\n%s", b)
 	}

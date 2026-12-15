@@ -654,9 +654,10 @@ extension CLI {
         return callEach(Components.Schemas.TemplateUpdate.self, arguments, trailing: trailing)
     }
 
-    public func templatesOverride(_ names: [String] = [], all: Bool = false) -> Result<Components.Schemas.OverrideOutput, Failure> {
+    public func templatesOverride(_ names: [String] = [], all: Bool = false, skipRest: Bool = false) -> Result<Components.Schemas.OverrideOutput, Failure> {
         var arguments: [String] = ["templates", "override"]
         if all { arguments.append("--all") }
+        if skipRest { arguments.append("--skip-rest") }
         var trailing: [String] = []
         trailing += names
         return call(Components.Schemas.OverrideOutput.self, arguments, trailing: trailing)
