@@ -578,8 +578,9 @@ private let notificationWords = """
     {"config":"","data":"","automations":"","runStatus":"","history":"","notifications":"","mcpChanges":"","frontendLog":"",
      "sections":[{"name":"notifications","noun":"notification","title":"Notifications","empty":"Nothing yet.","emptyTitle":"No notifications",
                   "errorTitle":"Couldn't read the notifications","staleTitle":"","staleText":"",
-                  "filters":[{"filter":"waiting","title":"Needs acknowledgement","emptyTitle":"All caught up","empty":"Nothing waits."},
-                             {"filter":"run","title":"From runs","emptyTitle":"None from runs","empty":""}]}]}
+                  "filters":[{"filter":"waiting","waiting":true,"title":"Needs acknowledgement","emptyTitle":"All caught up","empty":"Nothing waits."},
+                             {"filter":"system","source":"system","title":"System","emptyTitle":"","empty":""},
+                             {"filter":"run","source":"run","title":"From runs","emptyTitle":"None from runs","empty":""}]}]}
     """
 
 @MainActor
@@ -650,7 +651,7 @@ private let notificationWords = """
         "paths --json": notificationWords,
         "notifications list --limit 51 --json": waitingNote,
         "notifications ack --json -- n7": "!the notifications file is locked",
-        "notifications list --limit 0 --waiting --json": waitingNote,
+        "notifications ack --all --json": "!the notifications file is locked",
         "notifications open --json -- n7":
             #"{"notification":"n7","action":"show-run","routine":"marco-scout","run":"marco-scout/2026-11-23T090000"}"#,
     ])
@@ -664,7 +665,7 @@ private let notificationWords = """
     #expect(
         ran(log) == [
             "notifications ack --json -- n7", "paths --json", "notifications list --limit 51 --json",
-            "notifications list --limit 0 --waiting --json", "notifications ack --json -- n7",
+            "notifications ack --all --json",
             "notifications list --limit 51 --json", "notifications open --json -- n7",
         ])
 }

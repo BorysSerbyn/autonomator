@@ -98,3 +98,32 @@ func TestNotificationClickAcknowledges(t *testing.T) {
 		t.Fatalf("time moved: %v, was %v", again.AcknowledgedAt, n.AcknowledgedAt)
 	}
 }
+
+func TestEachNotificationFilterListsWithItsFlags(t *testing.T) {
+	a := enginetest.Fixture(t, nil, nil)
+	cfg := a.Layout.Config()
+	now := time.Now()
+	addNotification(t, a, notifications.Notification{Source: notifications.SourceRun, Title: "asks", Body: "b", Acknowledge: true}, now)
+	addNotification(t, a, notifications.Notification{Source: notifications.SourceRun, Title: "says", Body: "b"}, now)
+	addNotification(t, a, notifications.Notification{Source: notifications.SourceSystem, Title: "updated"}, now)
+	want := map[string]string{"waiting": "asks", "run": "asks says", "system": "updated"}
+	for _, s := range cliJSON[PathsOutput](t, cfg, "paths").Sections {
+		for _, f := range s.Filters {
+			args := []string{"notifications", "list"}
+			if f.Waiting {
+				args = append(args, "--waiting")
+			}
+			if f.Source != "" {
+				args = append(args, "--source", f.Source)
+			}
+			titles := names(cliJSON[[]notifications.ListedNotification](t, cfg, args...), func(n notifications.ListedNotification) string { return n.Title })
+			if got := strings.Join(titles, " "); got != want[f.Filter] {
+				t.Errorf("%s lists %q, want %q", f.Filter, got, want[f.Filter])
+			}
+			delete(want, f.Filter)
+		}
+	}
+	if len(want) != 0 {
+		t.Errorf("no filter for %v", want)
+	}
+}

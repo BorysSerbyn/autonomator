@@ -7,6 +7,7 @@ import (
 	"github.com/BorysSerbyn/autonomator/core/internal/edge"
 	"github.com/BorysSerbyn/autonomator/core/internal/engine"
 	"github.com/BorysSerbyn/autonomator/core/internal/hooks"
+	"github.com/BorysSerbyn/autonomator/core/internal/notifications"
 	"github.com/BorysSerbyn/autonomator/core/internal/product"
 )
 
@@ -166,9 +167,9 @@ func Sections() []Section {
 			EmptyTitle: "No notifications", Empty: "What the app and your " + edge.Nouns + " tell you shows here.",
 			ErrorTitle: "Couldn't read the notifications",
 			Filters: []SectionFilter{
-				{Filter: "waiting", Title: "Needs acknowledgement", EmptyTitle: "All caught up", Empty: "Nothing needs acknowledgement."},
-				{Filter: "system", Title: "System", EmptyTitle: "No system notifications", Empty: "What the app itself tells you (a run that failed, an update) shows here."},
-				{Filter: "run", Title: edge.Titles, EmptyTitle: "No notifications from " + edge.Nouns,
+				{Filter: "waiting", Waiting: true, Title: "Needs acknowledgement", EmptyTitle: "All caught up", Empty: "Nothing needs acknowledgement."},
+				{Filter: "system", Source: notifications.SourceSystem, Title: "System", EmptyTitle: "No system notifications", Empty: "What the app itself tells you (a run that failed, an update) shows here."},
+				{Filter: "run", Source: notifications.SourceRun, Title: edge.Titles, EmptyTitle: "No notifications from " + edge.Nouns,
 					Empty: "What an " + edge.Noun + " tells you in its run shows here."},
 			}}),
 	}

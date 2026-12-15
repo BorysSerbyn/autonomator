@@ -43,18 +43,21 @@
       "filters": [
         {
           "filter": "waiting",
+          "waiting": true,
           "title": "Needs acknowledgement",
           "emptyTitle": "All caught up",
           "empty": "Nothing needs acknowledgement."
         },
         {
           "filter": "system",
+          "source": "system",
           "title": "System",
           "emptyTitle": "No system notifications",
           "empty": "What the app itself tells you (a run that failed, an update) shows here."
         },
         {
           "filter": "run",
+          "source": "run",
           "title": "Automations",
           "emptyTitle": "No notifications from automations",
           "empty": "What an automation tells you in its run shows here."

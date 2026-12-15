@@ -183,12 +183,21 @@ func newNotificationsAckCmd() *cobra.Command {
 			return failed
 		}),
 	}
-	cmd.Flags().BoolVar(&all, "all", false, "every notification waiting on this core (not its remotes')")
+	cmd.Flags().BoolVar(&all, "all", false, "every notification waiting: what `list --waiting` shows, its remotes' included")
 	jsonFlag(cmd.Flags(), AckOutput{})
 	return served(cmd, false)
 }
 
 func acknowledge(cmd *cobra.Command, a *engine.App, ids []string, all bool) ([]notifications.Notification, error) {
+	if all {
+		waiting, err := a.ListNotifications(a.RemoteNames(), notifications.Filter{Waiting: true}, 0)
+		if err != nil {
+			return nil, err
+		}
+		for _, n := range waiting {
+			ids = append(ids, n.ID)
+		}
+	}
 	var mine []string
 	theirs := map[string][]string{}
 	for _, id := range ids {
@@ -221,6 +230,7 @@ func acknowledgeOn(cmd *cobra.Command, a *engine.App, r string, ids []string) ([
 		if err != nil {
 			return nil, err
 		}
+		delete(req, "all")
 		reqs[i] = req
 	}
 	answers, err := a.OnRemoteEach(cmd.Context(), r, "notifications ack", reqs)

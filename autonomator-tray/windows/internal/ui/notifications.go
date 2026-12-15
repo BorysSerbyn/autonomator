@@ -50,12 +50,18 @@ func (n *Notifications) Content() fyne.CanvasObject { return n.scroll }
 
 func (n *Notifications) Load() {
 	filter, limit, worded := n.filter, n.shown+1, n.words != nil
+	flags := cli.NotificationsListFlags{Limit: &limit}
+	for _, f := range n.wording().Filters {
+		if f.Filter == filter {
+			flags.Waiting, flags.Source = f.Waiting, f.Source
+		}
+	}
 	n.async(func() func() {
 		var paths contract.PathsOutput
 		if !worded {
 			paths, _ = n.cli.Paths()
 		}
-		list, err := n.cli.NotificationsList(listFlags(filter, limit))
+		list, err := n.cli.NotificationsList(flags)
 		return func() {
 			changed := false
 			for _, w := range paths.Sections {
@@ -119,14 +125,11 @@ func (n *Notifications) more() {
 	n.Load()
 }
 
-func (n *Notifications) acknowledge(key string, ids func() ([]string, error)) {
+func (n *Notifications) acknowledge(key string, ids []string, flags cli.NotificationsAckFlags) {
 	n.acknowledging[key], n.err = true, ""
 	n.refresh()
 	n.async(func() func() {
-		list, err := ids()
-		if err == nil && len(list) > 0 {
-			_, err = n.cli.NotificationsAck(list, cli.NotificationsAckFlags{})
-		}
+		_, err := n.cli.NotificationsAck(ids, flags)
 		return func() {
 			delete(n.acknowledging, key)
 			n.err = ""
@@ -137,15 +140,6 @@ func (n *Notifications) acknowledge(key string, ids func() ([]string, error)) {
 			n.Load()
 		}
 	})
-}
-
-func (n *Notifications) waitingIDs() ([]string, error) {
-	list, err := n.cli.NotificationsList(listFlags("waiting", 0))
-	var ids []string
-	for _, note := range list {
-		ids = append(ids, note.ID)
-	}
-	return ids, err
 }
 
 func (n *Notifications) open(id string) {
@@ -185,7 +179,7 @@ func (n *Notifications) render() fyne.CanvasObject {
 	title := lines(pageTitle("Notifications"), secondary(subtitle))
 	var all fyne.CanvasObject = container.NewHBox()
 	if n.waiting > 1 {
-		b := widget.NewButton("Acknowledge All", func() { n.acknowledge("*", n.waitingIDs) })
+		b := widget.NewButton("Acknowledge All", func() { n.acknowledge("*", nil, cli.NotificationsAckFlags{All: true}) })
 		if n.acknowledging["*"] {
 			b.Disable()
 		}
@@ -277,7 +271,7 @@ func (n *Notifications) row(note contract.ListedNotification) fyne.CanvasObject 
 	case n.acknowledging[id]:
 		body.Add(container.NewHBox(spinner()))
 	default:
-		ack := widget.NewButton("Acknowledge", func() { n.acknowledge(id, func() ([]string, error) { return []string{id}, nil }) })
+		ack := widget.NewButton("Acknowledge", func() { n.acknowledge(id, []string{id}, cli.NotificationsAckFlags{}) })
 		ack.Importance = widget.HighImportance
 		body.Add(padded(2, 2, 0, 0, container.NewHBox(ack)))
 	}
@@ -388,18 +382,3 @@ func (p *pill) MouseOut() {
 }
 
 func (p *pill) Cursor() desktop.Cursor { return desktop.PointerCursor }
-
-func listFlags(filter string, limit int) cli.NotificationsListFlags {
-	f := cli.NotificationsListFlags{}
-	switch filter {
-	case "":
-	case "waiting":
-		f.Waiting = true
-	default:
-		f.Source = filter
-	}
-	if limit > 0 {
-		f.Limit = &limit
-	}
-	return f
-}

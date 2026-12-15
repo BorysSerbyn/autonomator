@@ -703,6 +703,8 @@ type Section struct {
 
 type SectionFilter struct {
 	Filter     string `json:"filter"`
+	Waiting    bool   `json:"waiting,omitempty"`
+	Source     string `json:"source,omitempty"`
 	Title      string `json:"title"`
 	EmptyTitle string `json:"emptyTitle"`
 	Empty      string `json:"empty"`

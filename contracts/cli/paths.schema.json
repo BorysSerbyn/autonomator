@@ -83,6 +83,13 @@
             "run"
           ]
         },
+        "waiting": {
+          "type": "boolean",
+          "description": "Waiting and Source are the flags notifications list takes to list it\n(--waiting, --source)."
+        },
+        "source": {
+          "type": "string"
+        },
         "title": {
           "type": "string"
         },

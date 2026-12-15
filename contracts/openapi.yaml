@@ -3348,8 +3348,15 @@ components:
             - system
             - run
           type: string
+        source:
+          type: string
         title:
           type: string
+        waiting:
+          description: |-
+            Waiting and Source are the flags notifications list takes to list it
+            (--waiting, --source).
+          type: boolean
       required:
         - filter
         - title
