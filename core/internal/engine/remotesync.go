@@ -50,7 +50,6 @@ type keptRemote struct {
 	client     *remote.Client
 	needStatus bool
 	lastSeen   time.Time
-	replay     []notifications.Notification
 }
 
 func newRemoteKeeper(layout Layout) *remoteKeeper {
@@ -140,7 +139,7 @@ func (k *remoteKeeper) linked(r *keptRemote, s remote.LinkState) {
 			c.Hello, c.App, c.Version = s.Hello, otherApp(*s.Hello), s.Hello.Version
 		}
 		if state == runstatus.RemoteConnected {
-			c.SchedulerAlive, r.lastSeen, r.needStatus, r.replay = s.Hello.SchedulerAlive, now, true, nil
+			c.SchedulerAlive, r.lastSeen, r.needStatus = s.Hello.SchedulerAlive, now, true
 		}
 	}) {
 		logf("remote %s: %s %s", r.name, state, s.Problem)
@@ -153,18 +152,10 @@ func (k *remoteKeeper) linked(r *keptRemote, s remote.LinkState) {
 func (k *remoteKeeper) heard(r *keptRemote, m remote.Message) {
 	k.mu.Lock()
 	r.lastSeen = time.Now()
-	if m.Type == "notification" && m.Replayed && m.Notification != nil {
-		r.replay = append(r.replay, *m.Notification)
-		k.mu.Unlock()
-		return
-	}
-	replay := r.replay
-	r.replay = nil
 	k.mu.Unlock()
-	if len(replay) > 0 {
-		k.keep(r, replay, true)
-	}
 	switch {
+	case m.Type == "replay":
+		k.keep(r, m.Replay, true)
 	case m.Type == "status" && m.Status != nil:
 		k.update(r, func(c *RemoteCache) { setStatus(c, m.Status) })
 		requestFetch(r)

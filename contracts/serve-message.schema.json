@@ -46,9 +46,6 @@
         "protocol": {
           "type": "integer"
         },
-        "readOnly": {
-          "type": "boolean"
-        },
         "readOnlyKey": {
           "type": "boolean",
           "description": "ReadOnlyKey is true when the key the session came in with is forced to\nserve --read-only: whatever a session asks for, nothing on this core may\nbe acted on with it."
@@ -70,7 +67,6 @@
         "executable",
         "os",
         "protocol",
-        "readOnly",
         "startedAt",
         "schedulerAlive"
       ],
@@ -950,6 +946,7 @@
         "hello",
         "response",
         "status",
+        "replay",
         "notification",
         "scheduler",
         "ping"
@@ -964,13 +961,16 @@
     "status": {
       "$ref": "#/$defs/RunStatus"
     },
+    "replay": {
+      "items": {
+        "$ref": "#/$defs/Notification"
+      },
+      "type": "array",
+      "description": "Replay is every notification the core keeps (type replay), sent once on\nconnecting, right after hello."
+    },
     "notification": {
       "$ref": "#/$defs/Notification",
-      "description": "Notification is one notification, whole (type notification): an upsert\nby its ID."
-    },
-    "replayed": {
-      "type": "boolean",
-      "description": "Replayed is true for one sent on connecting, which was there before the\nsession."
+      "description": "Notification is one notification, whole (type notification), new or\nchanged since the replay: an upsert by its ID."
     },
     "schedulerAlive": {
       "type": "boolean"

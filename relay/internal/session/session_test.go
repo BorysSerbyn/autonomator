@@ -25,7 +25,7 @@ func TestASessionAsksAndHears(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer func() { _ = c.Close() }()
-	if c.Hello.App != "Autonomator" || !c.Hello.ReadOnly {
+	if c.Hello.App != "Autonomator" || !c.Hello.ReadOnlyKey {
 		t.Fatalf("%+v", c.Hello)
 	}
 	var rows []wire.HookView
@@ -35,6 +35,9 @@ func TestASessionAsksAndHears(t *testing.T) {
 	fake.Set(func(s *fakeserve.Serve) { s.Failures["runs"] = "no such routine" })
 	if err := session.Ask(context.Background(), c, "runs", nil, &struct{}{}); err == nil || err.Error() != "no such routine" {
 		t.Fatalf("failure: %v", err)
+	}
+	if m := <-c.Events(); m.Type != "replay" {
+		t.Fatalf("first: %+v", m)
 	}
 	fake.Send(wire.Message{Type: "ping"})
 	if m := <-c.Events(); m.Type != "ping" {
@@ -178,7 +181,7 @@ func TestSSH(t *testing.T) {
 	_ = json.Compact(&hello, fakeserve.Example("hello.message.json"))
 	stub("printf '%s\\n' '" + hello.String() + "'\nexec cat >/dev/null\n")
 	c, err := session.Dial(context.Background(), s)
-	if err != nil || !c.Hello.ReadOnly {
+	if err != nil || !c.Hello.ReadOnlyKey {
 		t.Fatalf("a forced command: %v", err)
 	}
 	_ = c.Close()

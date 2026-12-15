@@ -10,6 +10,7 @@ import (
 	"github.com/spf13/cobra"
 
 	"github.com/BorysSerbyn/autonomator/core/internal/engine"
+	"github.com/BorysSerbyn/autonomator/core/internal/notifications"
 	"github.com/BorysSerbyn/autonomator/core/internal/remote"
 	"github.com/BorysSerbyn/autonomator/core/internal/runstatus"
 	"github.com/BorysSerbyn/autonomator/core/internal/streams"
@@ -89,23 +90,34 @@ func printEvents(ctx context.Context, w io.Writer, c *remote.Client, cursor stri
 	}
 	newest := after
 	printed := map[string]bool{}
+	emit := func(n notifications.Notification, skipped bool) error {
+		if printed[n.ID] {
+			return nil
+		}
+		printed[n.ID] = true
+		if skipped {
+			return nil
+		}
+		if err := out.Encode(appEvent{ID: n.ID, Type: "notification", At: n.At.Format(time.RFC3339Nano), Data: n}); err != nil {
+			return err
+		}
+		if !n.At.After(newest) {
+			return nil
+		}
+		newest = n.At
+		return out.Encode(map[string]string{"cursor": newest.Format(time.RFC3339Nano)})
+	}
 	for m := range c.Events() {
 		switch {
-		case m.Type == "notification" && m.Notification != nil:
-			n := *m.Notification
-			if printed[n.ID] || m.Replayed && (first || n.At.Before(after.Add(-cursorSlack))) {
-				printed[n.ID] = true
-				continue
-			}
-			printed[n.ID] = true
-			if err := out.Encode(appEvent{ID: n.ID, Type: "notification", At: n.At.Format(time.RFC3339Nano), Data: n}); err != nil {
-				return err
-			}
-			if n.At.After(newest) {
-				newest = n.At
-				if err := out.Encode(map[string]string{"cursor": newest.Format(time.RFC3339Nano)}); err != nil {
+		case m.Type == "replay":
+			for _, n := range m.Replay {
+				if err := emit(n, first || n.At.Before(after.Add(-cursorSlack))); err != nil {
 					return err
 				}
+			}
+		case m.Type == "notification" && m.Notification != nil:
+			if err := emit(*m.Notification, false); err != nil {
+				return err
 			}
 		case m.Type == "status" && m.Status != nil && m.Status.Health != health:
 			health = m.Status.Health

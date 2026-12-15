@@ -14,14 +14,6 @@ import (
 	"github.com/BorysSerbyn/autonomator/core/internal/product"
 )
 
-type listed struct {
-	ID      string `json:"id"`
-	Hook    string `json:"routine"`
-	Run     string `json:"run"`
-	Waiting bool   `json:"waiting"`
-	Remote  string `json:"remote"`
-}
-
 func TestRemoteNotifications(t *testing.T) {
 	here, there, _ := remoteCore(t)
 	cfg := here.Layout.Config()
@@ -35,13 +27,13 @@ func TestRemoteNotifications(t *testing.T) {
 	must(t, atomicfile.WriteJSON(here.Layout.RemoteNotifications("homelab"), f))
 	ids := func(args ...string) string {
 		t.Helper()
-		list := cliJSON[[]listed](t, cfg, append([]string{"notifications", "list"}, args...)...)
-		return strings.Join(names(list, func(n listed) string { return n.ID }), " ")
+		list := cliJSON[[]notifications.ListedNotification](t, cfg, append([]string{"notifications", "list"}, args...)...)
+		return strings.Join(names(list, func(n notifications.ListedNotification) string { return n.ID }), " ")
 	}
 	q := func(id string) string { return "homelab:" + id }
 
-	list := cliJSON[[]listed](t, cfg, "notifications", "list")
-	if got := strings.Join(names(list, func(n listed) string { return n.ID }), " "); got != q(look)+" "+q(ask)+" "+q("gone")+" "+q(app)+" "+mine {
+	list := cliJSON[[]notifications.ListedNotification](t, cfg, "notifications", "list")
+	if got := strings.Join(names(list, func(n notifications.ListedNotification) string { return n.ID }), " "); got != q(look)+" "+q(ask)+" "+q("gone")+" "+q(app)+" "+mine {
 		t.Fatalf("one order across all: %s", got)
 	}
 	if l := list[0]; l.Remote != "homelab" || l.Hook != "homelab:backup" || l.Run != "homelab:r1" || !l.Waiting {
@@ -51,8 +43,7 @@ func TestRemoteNotifications(t *testing.T) {
 	if got := ids("--pending"); got != q(app) {
 		t.Fatalf("delivered here, one no longer kept among them: %s", got)
 	}
-	mustCLI(t, cfg, "notifications", "ack", q(ask))
-	cliFails(t, cfg, "gone", "notifications", "ack", q("gone"))
+	cliFails(t, cfg, "gone", "notifications", "ack", q("gone"), q(ask))
 	if got := ids("--waiting"); got != q(look)+" "+q("gone") {
 		t.Fatalf("acknowledged here only once the remote did: %s", got)
 	}

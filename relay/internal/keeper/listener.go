@@ -28,14 +28,11 @@ type notified struct {
 const missedPushed = 10
 
 type listener struct {
-	path      string
-	notified  notified
-	ready     chan struct{}
-	stop      func() bool
-	waiting   int
-	replaying bool
-	replayed  []string
-	missed    []wire.Notification
+	path     string
+	notified notified
+	ready    chan struct{}
+	stop     func() bool
+	waiting  int
 }
 
 func newListener(paths config.Paths, name string) listener {
@@ -64,18 +61,10 @@ func words(d time.Duration) string {
 	return d.String()
 }
 
-func (k *Keeper) heardNotification(kc *kept, n wire.Notification, replayed bool) {
+func (k *Keeper) heardNotification(kc *kept, n wire.Notification) {
 	k.mu.Lock()
 	defer k.mu.Unlock()
-	seen := slices.Contains(kc.notified.Seen, n.ID)
-	if replayed {
-		kc.replayed = append(kc.replayed, n.ID)
-		if !seen && n.Source == "system" {
-			kc.missed = append(kc.missed, n)
-		}
-		return
-	}
-	if seen || n.ID == "" {
+	if slices.Contains(kc.notified.Seen, n.ID) || n.ID == "" {
 		return
 	}
 	kc.notified.Seen = append(kc.notified.Seen, n.ID)
@@ -85,13 +74,19 @@ func (k *Keeper) heardNotification(kc *kept, n wire.Notification, replayed bool)
 	k.saveNotified(kc)
 }
 
-func (k *Keeper) replayEnded(kc *kept) {
-	if !kc.replaying {
-		return
+func (k *Keeper) heardReplay(kc *kept, replay []wire.Notification) {
+	k.mu.Lock()
+	defer k.mu.Unlock()
+	ids := make([]string, 0, len(replay))
+	var missed []wire.Notification
+	for _, n := range replay {
+		ids = append(ids, n.ID)
+		if n.Source == "system" && !slices.Contains(kc.notified.Seen, n.ID) {
+			missed = append(missed, n)
+		}
 	}
-	kc.replaying = false
 	if kc.notified.Started {
-		missed := slices.SortedFunc(slices.Values(kc.missed), func(a, b wire.Notification) int { return b.At.Compare(a.At) })
+		slices.SortFunc(missed, func(a, b wire.Notification) int { return b.At.Compare(a.At) })
 		for _, n := range missed[:min(len(missed), missedPushed)] {
 			k.enqueue(kc, message(kc.core.Name, n))
 		}
@@ -99,13 +94,12 @@ func (k *Keeper) replayEnded(kc *kept) {
 			k.enqueue(kc, more(kc.core.Name, rest))
 		}
 	} else {
-		log.Printf("core %s: notifications from now on (%d before ignored)", kc.core.Name, len(kc.replayed))
+		log.Printf("core %s: notifications from now on (%d before ignored)", kc.core.Name, len(replay))
 	}
 	kc.notified.Started = true
-	if len(kc.replayed) > 0 {
-		kc.notified.Seen = kc.replayed
+	if len(ids) > 0 {
+		kc.notified.Seen = ids
 	}
-	kc.replayed, kc.missed = nil, nil
 	k.saveNotified(kc)
 }
 

@@ -55,15 +55,14 @@ func (s *Server) Serve(ctx context.Context) error {
 	w := s.start(now)
 	err := s.conn.Send(Message{Type: "hello", Hello: &serve.Hello{
 		App: product.Name, BundleID: product.BundleID(), Version: product.Version, Executable: s.Executable, OS: s.OS, Protocol: serve.Protocol,
-		ReadOnly: s.ReadOnly, ReadOnlyKey: s.ReadOnlyKey, StartedAt: now, SchedulerAlive: w.alive,
+		ReadOnlyKey: s.ReadOnlyKey, StartedAt: now, SchedulerAlive: w.alive,
 	}})
 	if err != nil {
 		return err
 	}
-	for _, m := range append(s.notes(w, true), Message{Type: "ping"}) {
-		if err := s.conn.Send(m); err != nil {
-			return err
-		}
+	all, _ := s.notes(w)
+	if err := s.conn.Send(Message{Type: "replay", Replay: all}); err != nil {
+		return err
 	}
 	requests := make(chan serve.Request)
 	ended := make(chan error, 3)
@@ -229,15 +228,18 @@ func (s *Server) changes(w *watched, now time.Time) []Message {
 	if own != nil && !bytes.Equal(w.status, wasStatus) {
 		msgs = append(msgs, Message{Type: "status", Status: own})
 	}
-	return append(msgs, s.notes(w, false)...)
+	_, changed := s.notes(w)
+	for _, n := range changed {
+		msgs = append(msgs, Message{Type: "notification", Notification: &n})
+	}
+	return msgs
 }
 
-func (s *Server) notes(w *watched, replayed bool) []Message {
+func (s *Server) notes(w *watched) (all, changed []notifications.Notification) {
 	f, err := notifications.Load(s.Notifications)
 	if err != nil {
-		return nil
+		return nil, nil
 	}
-	var msgs []Message
 	sent := map[string][]byte{}
 	for _, n := range f.Notifications {
 		b, err := json.Marshal(n)
@@ -245,12 +247,13 @@ func (s *Server) notes(w *watched, replayed bool) []Message {
 			continue
 		}
 		sent[n.ID] = b
+		all = append(all, n)
 		if !bytes.Equal(w.notes[n.ID], b) {
-			msgs = append(msgs, Message{Type: "notification", Notification: &n, Replayed: replayed})
+			changed = append(changed, n)
 		}
 	}
 	w.notes = sent
-	return msgs
+	return all, changed
 }
 
 func (s *Server) lookStatus(w *watched, now time.Time) *runstatus.Status {

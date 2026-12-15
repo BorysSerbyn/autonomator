@@ -1624,12 +1624,18 @@ Releases come often, and a relay left on an old version drifts from its cores' p
 - **Never updating itself, only saying an update is available**: an update in a container meant copying a binary and rebuilding an image by hand, so relays stayed old
 
 ## Decision: every core streams all its notifications; extremities filter
-`serve` sends every one of a core's notifications, on every session, read-only or not: each whole, all of them on connecting (`replayed`), then each new or changed one. One stream, the same for everyone, is the simplest thing a core can offer, and what to do with it is the follower's: a desktop shows them all and pops up only what came live, the relay pushes only `system` ones, `autono events` prints them all. A filter in the core was a rule about each client in the one place that knows none of them: the relay's wish (no routine's words on the most exposed machine) shaped what every read-only session got, and setup's were dropped for everyone. The relay keeps its rule, in its own code, where it can later be per subscriber. Acknowledging stays out of reach of a read-only session.
+`serve` sends every one of a core's notifications, on every session, read-only or not: each whole, all of them on connecting (one `replay` message), then each new or changed one. One stream, the same for everyone, is the simplest thing a core can offer, and what to do with it is the follower's: a desktop shows them all and pops up only what came live, the relay pushes only `system` ones, `autono events` prints them all. A filter in the core was a rule about each client in the one place that knows none of them: the relay's wish (no routine's words on the most exposed machine) shaped what every read-only session got, and setup's were dropped for everyone. The relay keeps its rule, in its own code, where it can later be per subscriber. Acknowledging stays out of reach of a read-only session.
 
 ### Rejected
 - **Only `system` notifications in a read-only session** (what it was): a policy for one client inside the core, and a stream that differed by session
 - **A filter asked for in serve's arguments**: the core would still own every client's rules, and an older relay would ask for what a newer core no longer filters
 - **A bare signal, the follower fetching a window**: a round trip per change, and a window that can't hold what came during an outage
+
+## Decision: the replay is one message
+On connecting, `serve` sends every notification it keeps in one `replay` message right after `hello`, then each new or changed one as a `notification`. Every follower treats the replay differently from what comes live (a desktop records it delivered, the relay counts what it missed, `autono events` skips the past), and as one message it's handled once, whole, where it arrives: no follower buffers notifications until it can tell the replay has ended. A core keeps 200 by default (`notifications.max-kept`), far under the 64 MiB a message may be.
+
+### Rejected
+- **One `notification` message each, flagged `replayed`, then a `ping` marking the end**: every follower kept a buffer and end-of-replay state, guessed the end from the first other message, and had a path for a flagged one arriving late
 
 ## Decision: the relay never asks for serve; only a forced command answers
 Whatever ssh runs when the key isn't restricted is what the relay asks for. Asking for `serve --read-only` would get a read-only session from a plain key, and leave the relay's key a shell on the core; asking for `true` gets nothing from a plain key, so a session exists only where the core forces one, and a core that sends no hello is refused as unrestricted.
