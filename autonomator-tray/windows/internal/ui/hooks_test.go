@@ -78,18 +78,15 @@ func TestTheListShowsEachAutomationAndStream(t *testing.T) {
 	}
 }
 
-func TestATrustedRowTurnsOnInPlaceUnlessSomethingElseGetsTrusted(t *testing.T) {
+func TestARowTurnsOnInPlaceUnlessTurningOnAsksForAReview(t *testing.T) {
 	for _, c := range []struct {
-		name       string
-		trusted    bool
-		trustedToo bool
-		inPlace    bool
-	}{{"trusted", true, false, true}, {"untrusted", false, false, false}, {"its stream untrusted", true, true, false}} {
+		name    string
+		review  bool
+		inPlace bool
+	}{{"no review", false, true}, {"a review", true, false}} {
 		t.Run(c.name, func(t *testing.T) {
 			v := listView(t, "digest")
-			v.Trusted = c.trusted
-			v.Dependencies = []contract.DependencyRow{{Name: "cal", Called: "stream", By: []string{"it"}, TrustedToo: c.trustedToo}}
-			v.Actions = swapped(v.Actions, "turn-on", contract.Action{Name: "turn-on", Label: "Turn On",
+			v.Actions = swapped(v.Actions, "turn-on", contract.Action{Name: "turn-on", Label: "Turn On", Review: c.review,
 				Command: []string{"routines", "trust", "digest", "--yes", "--resume"}})
 			f := newFakeCLI(t, map[string]string{"automations list --json": "[" + marshalled(t, v) + "]",
 				"routines trust digest --yes --resume --json": "{}"})

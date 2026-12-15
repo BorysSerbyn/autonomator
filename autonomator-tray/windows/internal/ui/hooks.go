@@ -178,8 +178,7 @@ func (r *Hooks) turnOn(rt contract.HookView) *turnOn {
 		return contract.HookView{}
 	}
 	actions := func() []contract.Action { return view().Actions }
-	standing := func() (bool, []contract.DependencyRow) { v := view(); return v.Trusted, v.Dependencies }
-	t := newTurnOn(r.cli, r.async, r.win, rt.Name, newPendingAction(r.async, r.refresh), actions, standing,
+	t := newTurnOn(r.cli, r.async, r.win, rt.Name, newPendingAction(r.async, r.refresh), actions,
 		reviewOf(r.cli, actions, hookReviewed), r.Load)
 	name := rt.Name
 	t.elsewhere = func() { r.review(name) }

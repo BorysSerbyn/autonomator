@@ -79,7 +79,7 @@ func NewHook(c cli.CLI, win fyne.Window, async Async, name string, deleted func(
 		func(msg string) { r.actionError = msg; r.refresh() })
 	r.memories = newMemoryList(c, async, name, r.memoriesText, r.refresh)
 	r.pending = newPendingAction(async, r.refresh)
-	r.turnOn = newTurnOn(c, async, win, name, r.pending, r.actions, r.standing, reviewOf(c, r.actions, hookReviewed), r.Load)
+	r.turnOn = newTurnOn(c, async, win, name, r.pending, r.actions, reviewOf(c, r.actions, hookReviewed), r.Load)
 	r.granter = newGranter(c, async, r.refresh, r.loadDetail)
 	r.bugs = newBugReporter(c, win, async, name, r.noun, r.actions, r.refresh, func(msg string) { r.actionError = msg; r.refresh() })
 	r.confirm = confirmDialog(win)
@@ -99,13 +99,6 @@ func (r *Hook) actions() []contract.Action {
 		return nil
 	}
 	return r.detail.Actions
-}
-
-func (r *Hook) standing() (bool, []contract.DependencyRow) {
-	if r.detail == nil {
-		return false, nil
-	}
-	return r.detail.Trusted, r.detail.Dependencies
 }
 
 func (r *Hook) fireNote() string {

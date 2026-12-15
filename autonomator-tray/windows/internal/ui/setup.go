@@ -306,22 +306,14 @@ func (s *Setup) turnOnFor(step contract.SetupStep) *turnOn {
 	if t, ok := s.turnOns[id]; ok {
 		return t
 	}
-	var seen *contract.HookView
-	standing := func() (bool, []contract.DependencyRow) {
-		if seen == nil {
-			return false, nil
-		}
-		return seen.Trusted, seen.Dependencies
-	}
 	review := func() (reviewed, error) {
 		v, err := s.cli.Hook(step.Subject)
 		if err != nil {
 			return reviewed{}, err
 		}
-		seen = &v
 		return reviewOf(s.cli, func() []contract.Action { return v.Actions }, hookReviewed)()
 	}
-	t := newTurnOn(s.cli, s.async, s.win, step.Subject, newPendingAction(s.async, s.refresh), s.stepActions(id), standing, review, s.Load)
+	t := newTurnOn(s.cli, s.async, s.win, step.Subject, newPendingAction(s.async, s.refresh), s.stepActions(id), review, s.Load)
 	s.turnOns[id] = t
 	return t
 }
@@ -332,8 +324,7 @@ func (s *Setup) trustFor(step contract.SetupStep) *turnOn {
 		return t
 	}
 	actions := s.stepActions(stepID(step))
-	standing := func() (bool, []contract.DependencyRow) { return false, nil }
-	t := newTurnOn(s.cli, s.async, s.win, step.Subject, newPendingAction(s.async, s.refresh), actions, standing,
+	t := newTurnOn(s.cli, s.async, s.win, step.Subject, newPendingAction(s.async, s.refresh), actions,
 		reviewOf(s.cli, actions, appReviewed), s.Load)
 	t.verb = "trust"
 	s.turnOns[id] = t
