@@ -9,9 +9,6 @@ public final class PendingAction: ObservableObject {
     }
 
     @Published public private(set) var pending: Pending?
-    public var timeout: Duration = .seconds(30)
-    private var until: (@MainActor () -> Bool)?
-    private var token = 0
 
     public init() {}
 
@@ -21,40 +18,14 @@ public final class PendingAction: ObservableObject {
 
     @discardableResult
     public func run(
-        _ action: String, label: String, until: (@MainActor () -> Bool)? = nil,
+        _ action: String, label: String, then reload: () async -> Void = {},
         _ work: @escaping @Sendable () async -> String?
     ) async -> String? {
-        token += 1
-        let mine = token
         pending = Pending(action: action, label: label)
-        self.until = nil
+        defer { pending = nil }
         let failure = await work()
-        guard mine == token else { return failure }
-        if failure != nil || until == nil {
-            end()
-            return failure
-        }
-        self.until = until
-        settle()
-        if pending != nil {
-            let timeout = timeout
-            Task { [weak self] in
-                try? await Task.sleep(for: timeout)
-                guard let self, self.token == mine else { return }
-                self.end()
-            }
-        }
-        return nil
-    }
-
-    public func settle() {
-        if let until, until() { end() }
-    }
-
-    private func end() {
-        pending = nil
-        until = nil
-        token += 1
+        if failure == nil { await reload() }
+        return failure
     }
 }
 

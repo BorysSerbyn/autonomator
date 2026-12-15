@@ -29,43 +29,44 @@ final class RoutinesModel: ObservableObject {
             guard let self, let view = self.routines.first(where: { $0.name == name }) else { return }
             self.review(view.destination)
         }
-        made.turnedOn = { [weak self] in self?.load() }
+        made.turnedOn = { [weak self] in await self?.read() }
         turnOnChanges[name] = made.objectWillChange.sink { [weak self] in self?.objectWillChange.send() }
         turnOns[name] = made
     }
 
     func load() {
+        Task { await read() }
+    }
+
+    private func read() async {
         generation += 1
         let mine = generation
-        Task {
-            async let routines = cli.background { $0.automationsList() }
-            async let sections = cli.background { $0.paths().map(\.sections) }
-            async let streams = cli.background { $0.streamsList() }
-            let (r, s, w) = await (routines, streams, sections)
-            guard mine == generation else { return }
-            if case .success(let list) = w {
-                words = Dictionary(list.map { ($0.name.rawValue, $0) }, uniquingKeysWith: { first, _ in first })
-            }
-            switch r {
-            case .success(let list):
-                self.routines = list
-                loadError = nil
-                for routine in list where routine.can("turn-on") && turnOns[routine.name] == nil {
-                    makeTurnOn(routine.name)
-                }
-            case .failure(let failure):
-                loadError = failure.message
-            }
-            switch s {
-            case .success(let list):
-                self.streams = list
-                streamsError = nil
-            case .failure(let failure):
-                streamsError = failure.message
-            }
-            loaded = true
-            for turnOn in turnOns.values { turnOn.pending.settle() }
+        async let routines = cli.background { $0.automationsList() }
+        async let sections = cli.background { $0.paths().map(\.sections) }
+        async let streams = cli.background { $0.streamsList() }
+        let (r, s, w) = await (routines, streams, sections)
+        guard mine == generation else { return }
+        if case .success(let list) = w {
+            words = Dictionary(list.map { ($0.name.rawValue, $0) }, uniquingKeysWith: { first, _ in first })
         }
+        switch r {
+        case .success(let list):
+            self.routines = list
+            loadError = nil
+            for routine in list where routine.can("turn-on") && turnOns[routine.name] == nil {
+                makeTurnOn(routine.name)
+            }
+        case .failure(let failure):
+            loadError = failure.message
+        }
+        switch s {
+        case .success(let list):
+            self.streams = list
+            streamsError = nil
+        case .failure(let failure):
+            streamsError = failure.message
+        }
+        loaded = true
     }
 
     func update(_ status: RunStatus?) {

@@ -48,10 +48,6 @@ func TestARoutineOnEvents(t *testing.T) {
 	mustShow(t, h.Content(), "/home/me/.config/acme/routines/open-meet/act", "meet-token", "Not stored")
 	test.Tap(button(t, h.Content(), "Sign In…"))
 	test.Tap(button(t, h.Content(), "Pause"))
-	if len(buttons(h.Content(), "Pausing…")) != 1 || !button(t, h.Content(), "Delete…").Disabled() {
-		t.Error("Pause doesn't say it's pausing, or another control can be tapped meanwhile")
-	}
-	release(h.pending)
 	test.Tap(button(t, h.Content(), "Delete…"))
 	f.mustHaveRun(t, "auth login open-meet --browser", "hooks pause open-meet --json", "hooks delete open-meet --json")
 	if f.count("hooks trust open-meet --check --json") != 0 {
@@ -201,7 +197,6 @@ func TestAStreamsWindow(t *testing.T) {
 	test.Tap(rowOf(t, review(t, w.turnOn), "Details"))
 	mustShow(t, review(t, w.turnOn), "Turn on inbox", "its executable changed")
 	test.Tap(button(t, review(t, w.turnOn), "Trust and Turn On"))
-	release(w.pending)
 	test.Tap(button(t, w.Content(), "Delete…"))
 	f.mustHaveRun(t, "auth login inbox --browser", "streams trust inbox --check --json", "streams trust inbox --yes --json",
 		"streams delete inbox --json")

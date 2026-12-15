@@ -216,9 +216,6 @@ func TestNotificationClicksOpenTheirScreens(t *testing.T) {
 }
 
 func TestBackAfterTurningOnShowsTheListOn(t *testing.T) {
-	timeout := ui.PendingTimeout
-	ui.PendingTimeout = 0
-	t.Cleanup(func() { ui.PendingTimeout = timeout })
 	dir := t.TempDir()
 	row := func(on bool) string {
 		action := `{"name": "turn-on", "label": "Turn On", "command": ["routines", "trust", "digest", "--yes", "--resume"]}`

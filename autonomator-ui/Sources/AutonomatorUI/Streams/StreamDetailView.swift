@@ -24,7 +24,7 @@ final class StreamModel: ObservableObject {
         self.status = status
         turnOn = TurnOn(name: name, cli: cli, pending: pending) { $0.streamsShow(name) }
         turnOn.view = { [weak self] in self?.detail }
-        turnOn.turnedOn = { [weak self] in self?.load() }
+        turnOn.turnedOn = { [weak self] in await self?.read() }
         turnOn.afterSignIn = { [weak self] in self?.load() }
         turnOn.granter.openURL = { NSWorkspace.shared.open($0) }
         pendingChanges = pending.objectWillChange.sink { [weak self] in self?.objectWillChange.send() }
@@ -41,7 +41,6 @@ final class StreamModel: ObservableObject {
     private func read() async {
         switch await cli.background({ [name] in $0.streamsShow(name) }) {
         case .success(let detail):
-            defer { pending.settle() }
             granter.saw(detail.rows.permissions)
             self.detail = detail
             if blocked {
@@ -78,21 +77,19 @@ final class StreamModel: ObservableObject {
     }
 
     func setPaused(_ paused: Bool) {
-        control(
-            paused ? "pause" : "resume", paused ? "Pausing…" : "Resuming…",
-            until: { [weak self] in self?.detail?.enabled != paused }, then: load)
+        control(paused ? "pause" : "resume", paused ? "Pausing…" : "Resuming…")
     }
 
     func delete() {
-        control("delete", "Deleting…", then: { self.onDeleted() })
+        control("delete", "Deleting…", reads: false, then: { self.onDeleted() })
     }
 
     private func control(
-        _ action: String, _ label: String, until: (@MainActor () -> Bool)? = nil, then: @escaping () -> Void = {}
+        _ action: String, _ label: String, reads: Bool = true, then: @escaping () -> Void = {}
     ) {
         let (cli, taken) = (cli, detail?.action(action))
         Task {
-            let failure = await pending.run(action, label: label, until: until) {
+            let failure = await pending.run(action, label: label, then: { if reads { await read() } }) {
                 await cli.background { $0.take(taken) }?.message
             }
             actionError = failure

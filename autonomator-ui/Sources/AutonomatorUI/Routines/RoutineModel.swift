@@ -63,7 +63,10 @@ final class RoutineModel: ObservableObject {
         turnOn.view = view
         resolve.view = view
         bugReport.view = view
-        turnOn.turnedOn = { [weak self] in self?.load() }
+        turnOn.turnedOn = { [weak self] in
+            await self?.readDetail(withSettings: true)
+            self?.loadRuns()
+        }
         turnOn.afterSignIn = { [weak self] in self?.loadDetail() }
         resolve.resolved = { [weak self] in self?.load() }
         turnOn.granter.openURL = { NSWorkspace.shared.open($0) }
@@ -84,7 +87,6 @@ final class RoutineModel: ObservableObject {
     }
 
     func update(_ status: RunStatus?) {
-        defer { pending.settle() }
         let changed =
             status?.routine(name) != self.status?.routine(name) || status?.rowsRevisions != self.status?.rowsRevisions
         self.status = status
@@ -104,7 +106,6 @@ final class RoutineModel: ObservableObject {
     private func readDetail(withSettings: Bool = false) async {
         switch await cli.background({ [name] in $0.automationsShow(name) }) {
         case .success(let detail):
-            defer { pending.settle() }
             if withSettings, detail.can("edit") { loadSettings() }
             granter.saw(detail.dependencies.permissions)
             if self.detail == nil, sampleEvent.isEmpty, let sample = detail.sampleEvent { sampleEvent = sample }
@@ -202,10 +203,7 @@ final class RoutineModel: ObservableObject {
     }
 
     func runNow() {
-        let before = detail?.lastRun?.startedAt
-        control(
-            "run", "Starting…",
-            until: { [weak self] in self.map { $0.can("stop") || $0.detail?.lastRun?.startedAt != before } ?? true })
+        control("run", "Starting…")
     }
 
     func dryRun() {
@@ -213,26 +211,23 @@ final class RoutineModel: ObservableObject {
     }
 
     func stop() {
-        control("stop", "Stopping…", until: { [weak self] in !(self?.can("stop") ?? false) })
+        control("stop", "Stopping…")
     }
 
     func setPaused(_ paused: Bool) {
-        control(
-            paused ? "pause" : "resume", paused ? "Pausing…" : "Resuming…",
-            until: { [weak self] in self?.detail?.enabled != paused }, then: load)
+        control(paused ? "pause" : "resume", paused ? "Pausing…" : "Resuming…", then: loadRuns)
     }
 
     func delete() {
-        control("delete", "Deleting…", then: { self.onDeleted() })
+        control("delete", "Deleting…", reads: false, then: { self.onDeleted() })
     }
 
     private func control(
-        _ action: String, _ label: String, until: (@MainActor () -> Bool)? = nil,
-        then: @escaping () -> Void = {}
+        _ action: String, _ label: String, reads: Bool = true, then: @escaping () -> Void = {}
     ) {
         let (cli, taken) = (cli, detail?.action(action))
         Task {
-            let failure = await pending.run(action, label: label, until: until) {
+            let failure = await pending.run(action, label: label, then: { if reads { await readDetail(withSettings: true) } }) {
                 await cli.background { $0.take(taken) }?.message
             }
             actionError = failure
@@ -276,9 +271,8 @@ final class RoutineModel: ObservableObject {
     }
 
     func loadMemories() {
-        let list = detail?.action("memories")
         Task {
-            switch await cli.background({ $0.take([Memory].self, list) }) {
+            switch await cli.background({ [name] in $0.memoryList(routine: name) }) {
             case .success(let list): memories = list
             case .failure(let failure): memoryError = failure.message
             }

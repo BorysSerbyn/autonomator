@@ -163,10 +163,8 @@ func TestARoutinesOverviewAndControls(t *testing.T) {
 	mustNotShow(t, c, "Not trusted")
 	mustNotShow(t, c, "When it runs")
 	test.Tap(button(t, c, "Run Now"))
-	release(r.pending)
 	test.Tap(button(t, r.Content(), "Dry Run"))
 	test.Tap(button(t, r.Content(), "Pause"))
-	release(r.pending)
 	test.Tap(button(t, r.Content(), "Delete…"))
 	f.mustHaveRun(t, "start standup --json", "start standup --dry-run --json", "routines pause standup --json",
 		"routines delete standup --json")
@@ -314,33 +312,27 @@ func runningStandup(t *testing.T) string {
 	return marshalled(t, v)
 }
 
-func TestRunNowWaitsForTheRunToShow(t *testing.T) {
-	r, f, _ := newRoutineFor(t, "standup", standupReplies)
+func TestRunNowStaysStartingUntilItsScreenIsReadAgain(t *testing.T) {
+	f := newFakeCLI(t, with(standupReplies, map[string]string{"paths --json": "@paths.json"}))
+	a := &held{}
+	r := NewHook(f.CLI, window(t), a.async, "standup", func() {}, func(string) {})
+	r.now = noon
+	r.Update(statusFrom(t, "status-routines.json"))
+	r.Load()
+	a.drain()
 	test.Tap(button(t, r.Content(), "Run Now"))
-	f.mustHaveRun(t, "start standup --json")
 	c := r.Content()
 	if b := button(t, c, "Starting…"); !b.Disabled() || !button(t, c, "Dry Run").Disabled() || !button(t, c, "Pause").Disabled() {
 		t.Fatal("Run Now isn't Starting…, or a control can be tapped meanwhile")
 	}
-	r.Update(statusFrom(t, "status-routines.json"))
-	if len(buttons(r.Content(), "Starting…")) != 1 {
-		t.Fatal("it let go before the run showed")
-	}
 	f.answer(t, "automations show --json -- standup", runningStandup(t))
-	running := statusFrom(t, "status-routines.json")
-	running.Entries[0].LastRun.Outcome = "running"
-	r.Update(running)
+	a.next()
+	if len(buttons(r.Content(), "Starting…")) != 1 {
+		t.Fatal("it let go before its screen was read again")
+	}
+	a.drain()
 	c = r.Content()
 	if b := button(t, c, "Stop"); b.Disabled() || len(buttons(c, "Starting…")) != 0 {
 		t.Fatal("the run shows, but Stop isn't there to tap")
-	}
-	test.Tap(button(t, c, "Stop"))
-	if !button(t, r.Content(), "Stopping…").Disabled() {
-		t.Fatal("Stop isn't Stopping…")
-	}
-	f.answer(t, "automations show --json -- standup", "@routine-standup.json")
-	r.Update(statusFrom(t, "status-routines.json"))
-	if b := button(t, r.Content(), "Run Now"); b.Disabled() {
-		t.Fatal("stopped, but Run Now can't be tapped")
 	}
 }

@@ -51,7 +51,7 @@ public final class TurnOn<Row: Reviewable>: ObservableObject {
     public let signIns: SignIns
     public var afterSignIn: () -> Void = {}
     public var view: () -> Row? = { nil }
-    public var turnedOn: () -> Void = {}
+    public var turnedOn: () async -> Void = {}
     public var reviewElsewhere: (() -> Void)?
     private var pendingChanges: AnyCancellable?
     private var signInChanges: AnyCancellable?
@@ -132,14 +132,10 @@ public final class TurnOn<Row: Reviewable>: ObservableObject {
     public func confirm() async {
         error = nil
         let turnOn = action
-        let on: @MainActor () -> Bool = { [weak self] in self?.view()?.can("turn-on") != true }
-        error = await pending.run("turn-on", label: "Turning On…", until: on) { [cli] in
+        error = await pending.run("turn-on", label: "Turning On…", then: turnedOn) { [cli] in
             await cli.background { $0.take(turnOn)?.message }
         }
-        if error == nil {
-            showing = false
-            turnedOn()
-        }
+        if error == nil { showing = false }
     }
 
     private func signedIn() async {
