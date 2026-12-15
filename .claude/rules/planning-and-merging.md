@@ -1,0 +1,6 @@
+# Planning, merging and reviewing work
+
+Work takes one of two shapes, and how it's reviewed follows from its shape. A review is always the `review` skill, with what changed (the scope) and why (the purpose) as its arguments, and nothing about what to look for or how to report; it runs as a reviewer agent of its own, and what it finds gets fixed. Every pull request into `main` gets exactly one review, before it merges.
+
+- **A simple change** is done on its own branch and merged straight into `main`, after its one review. That includes large work that could be split into chunks, as long as one go can finish it.
+- **A multi-phase plan** is for work that isn't feasible in one go: too big for one context to hold and finish, not merely divisible. Splitting work into phases costs far more tokens (a subagent per phase, each with its own context and its own merge), so it's the shape only when the task requires it. Such a plan gets a feature branch. Each phase is done by its own subagent on a branch of its own, and merged into the feature branch independently: concurrently where phases don't depend on each other, in order where they do. The feature branch merges into `main` after its one review, which covers the whole plan. Phases aren't reviewed by default; each is reviewed before it merges into the feature branch only when I ask for it.
