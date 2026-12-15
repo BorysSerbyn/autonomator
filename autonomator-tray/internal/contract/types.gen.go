@@ -362,6 +362,7 @@ type Overridden struct {
 
 type OverrideOutput struct {
 	Overridden []Overridden `json:"overridden"`
+	Skipped    []string     `json:"skipped,omitempty"`
 }
 
 type Parameter struct {

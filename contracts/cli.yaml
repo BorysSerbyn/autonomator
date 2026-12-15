@@ -960,6 +960,9 @@ commands:
       - name: --json
         type: bool
         usage: machine-readable output
+      - name: --skip-rest
+        type: bool
+        usage: leave every other one offered as it is (as `templates skip`)
     jsonOutput: cli/templates-override.schema.json
   - command: templates skip
     usage: autono templates skip [<name>...] [flags]

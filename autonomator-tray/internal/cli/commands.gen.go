@@ -1139,13 +1139,17 @@ func (c CLI) TemplatesOutdated(f TemplatesOutdatedFlags) ([]contract.TemplateUpd
 }
 
 type TemplatesOverrideFlags struct {
-	All bool
+	All      bool
+	SkipRest bool
 }
 
 func (c CLI) TemplatesOverride(names []string, f TemplatesOverrideFlags) (contract.OverrideOutput, error) {
 	args := []string{"templates", "override"}
 	if f.All {
 		args = append(args, "--all")
+	}
+	if f.SkipRest {
+		args = append(args, "--skip-rest")
 	}
 	var trailing []string
 	trailing = append(trailing, names...)

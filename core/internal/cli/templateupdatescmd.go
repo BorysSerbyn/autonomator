@@ -3,6 +3,7 @@ package cli
 import (
 	"errors"
 	"fmt"
+	"slices"
 	"strings"
 	"text/tabwriter"
 
@@ -21,6 +22,7 @@ type SkipOutput struct {
 
 type OverrideOutput struct {
 	Overridden []engine.Overridden `json:"overridden"`
+	Skipped    []string            `json:"skipped,omitempty" desc:"Skipped are those left as they are, with --skip-rest."`
 }
 
 func newTemplatesOutdatedCmd() *cobra.Command {
@@ -80,6 +82,29 @@ func newTemplatesOutdatedCmd() *cobra.Command {
 	return cmd
 }
 
+func restOffered(a *engine.App, names []string) ([]string, error) {
+	ups, err := a.TemplateUpdates(false)
+	if err != nil {
+		return nil, err
+	}
+	taken := map[string]bool{}
+	for _, u := range ups {
+		if slices.Contains(names, u.Name) {
+			taken[u.Name] = true
+			for _, w := range u.With {
+				taken[w] = true
+			}
+		}
+	}
+	var rest []string
+	for _, u := range ups {
+		if !taken[u.Name] && u.Blocked == "" {
+			rest = append(rest, u.Name)
+		}
+	}
+	return rest, nil
+}
+
 func pickUpdates(a *engine.App, names []string, all bool) ([]string, error) {
 	switch {
 	case all && len(names) > 0:
@@ -102,7 +127,7 @@ func pickUpdates(a *engine.App, names []string, all bool) ([]string, error) {
 }
 
 func newTemplatesOverrideCmd() *cobra.Command {
-	var all bool
+	var all, skipRest bool
 	cmd := &cobra.Command{
 		Use:   "override [<name>...]",
 		Short: "Replace what I installed from a template with its new version (`templates outdated` lists them)",
@@ -111,7 +136,8 @@ func newTemplatesOverrideCmd() *cobra.Command {
 			"settings (on or off, schedule, parameter values) and memories are kept; my edits to it are not. One I " +
 			"trusted stays trusted (choosing it is trusting the new version); one I hadn't stays untrusted. A " + edge.EventNoun + "'s " +
 			"stream whose template changed too is overridden with it, first. --all overrides every one offered " +
-			"(not those I chose not to take, nor blocked ones).",
+			"(not those I chose not to take, nor blocked ones). --skip-rest then leaves every other one offered as it is, " +
+			"as `templates skip` does, once all of those named were overridden.",
 		Args: cobra.ArbitraryArgs,
 		RunE: withAppForEdit(func(cmd *cobra.Command, a *engine.App, args []string) error {
 			names, err := pickUpdates(a, args, all)
@@ -120,6 +146,12 @@ func newTemplatesOverrideCmd() *cobra.Command {
 			}
 			if len(names) == 0 {
 				return emit(cmd, OverrideOutput{Overridden: []engine.Overridden{}}, "Nothing to override.")
+			}
+			var rest []string
+			if skipRest {
+				if rest, err = restOffered(a, names); err != nil {
+					return err
+				}
 			}
 			done, err := a.OverrideFromTemplates(cmd.Context(), store.Writers(), names, cmd.ErrOrStderr())
 			out := OverrideOutput{Overridden: done}
@@ -138,6 +170,12 @@ func newTemplatesOverrideCmd() *cobra.Command {
 					text.WriteString(", not trusted.\n")
 				}
 			}
+			if err == nil && len(rest) > 0 {
+				if err = a.SkipTemplateUpdates(rest); err == nil {
+					out.Skipped = rest
+					fmt.Fprintf(&text, "Left as they are: %s.\n", strings.Join(rest, ", "))
+				}
+			}
 			if err != nil {
 				if len(done) > 0 {
 					fmt.Fprint(cmd.OutOrStdout(), text.String())
@@ -148,6 +186,7 @@ func newTemplatesOverrideCmd() *cobra.Command {
 		}),
 	}
 	cmd.Flags().BoolVar(&all, "all", false, "override every one offered")
+	cmd.Flags().BoolVar(&skipRest, "skip-rest", false, "leave every other one offered as it is (as `templates skip`)")
 	jsonFlag(cmd.Flags(), OverrideOutput{})
 	return notATool(cmd, "overriding replaces my "+edge.Nouns+"' and streams' files (and code) and keeps their trust: it's mine, in the app's window or a terminal")
 }
