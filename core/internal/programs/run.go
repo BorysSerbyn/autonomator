@@ -60,6 +60,7 @@ type Execution struct {
 	Summary         string   `json:"summary,omitempty" desc:"Summary is the line it wrote to $PA_RESULT, if it wrote one."`
 	Output          string   `json:"output,omitempty" desc:"Output is what it printed (stdout and stderr): all of it, or its first\nand last 32 KiB with what was left out marked between them."`
 	OutputTruncated bool     `json:"outputTruncated,omitempty" desc:"OutputTruncated is true when it printed more than Output holds."`
+	Clipped         string   `json:"clipped,omitempty" desc:"Clipped says so in words; set where a record is shown, never kept in it."`
 	DryRun          bool     `json:"dryRun"`
 	Checksum        string   `json:"checksum,omitempty" desc:"Checksum is the SHA-256 of the executable that ran."`
 	NotifyLines     []string `json:"-"`

@@ -11,6 +11,7 @@
   "summary": "Copied 3 files",
   "output": "copying notes.md\n[… 40 KiB of output left out …]\ncopied 3 files",
   "outputTruncated": true,
+  "clipped": "It printed more than is kept: this is its start and its end, with what was left out marked between them.",
   "dryRun": true,
   "checksum": "9f86d081884c7d65"
  },

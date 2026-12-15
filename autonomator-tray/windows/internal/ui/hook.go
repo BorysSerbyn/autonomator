@@ -593,11 +593,6 @@ func (r *Hook) access() []fyne.CanvasObject {
 func toolCalls(res *contract.AgentResult, open bool, toggle func()) fyne.CanvasObject {
 	calls := res.Calls
 	if len(calls) == 0 {
-		for _, w := range res.Writes {
-			calls = append(calls, contract.ToolCall{Tool: w.Tool, Args: w.Args, Write: true, Error: w.Error})
-		}
-	}
-	if len(calls) == 0 {
 		return container.NewHBox()
 	}
 	writes, failed := 0, 0
@@ -655,33 +650,12 @@ func toolCalls(res *contract.AgentResult, open bool, toggle func()) fyne.CanvasO
 			out.Selectable = true
 			row.Add(padded(-8, -4, 24, 0, withCopy(out, c.Result)))
 		}
-		if note := clippedText(c); note != "" {
-			row.Add(padded(0, 0, 24, 0, quiet(note)))
+		if c.Clipped != "" {
+			row.Add(padded(0, 0, 24, 0, quiet(c.Clipped)))
 		}
 		rows = append(rows, padded(2, 2, 6, 6, row))
 	}
 	return container.NewVBox(head, card(true, rows...))
-}
-
-func clippedText(c contract.ToolCall) string {
-	if !c.Truncated {
-		return ""
-	}
-	kept := len(c.Result)
-	if c.Error != "" {
-		kept = len(c.Error)
-	}
-	if c.ResultSize <= 0 {
-		return "Clipped: the run's record keeps only so much."
-	}
-	return "Clipped: " + byteSize(kept) + " of " + byteSize(c.ResultSize) + " kept."
-}
-
-func byteSize(n int) string {
-	if n < 1024 {
-		return itoa(n) + " bytes"
-	}
-	return itoa((n+512)/1024) + " KiB"
 }
 
 func arguments(args map[string]any) []string {

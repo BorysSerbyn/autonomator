@@ -26,7 +26,8 @@
     "at": "2026-11-21T09:20:05Z",
     "result": "3 messages, the latest at 09:02",
     "truncated": true,
-    "resultSize": 9000
+    "resultSize": 9000,
+    "clipped": "Clipped: 31 bytes of 9 KiB kept."
    },
    {
     "tool": "post_message",

@@ -83,8 +83,8 @@ func programRun(p contract.ProgramExecution, finished *time.Time, now time.Time)
 		out = scroll
 	}
 	box.Add(card(true, withCopy(out, p.Output)))
-	if p.OutputTruncated {
-		box.Add(secondary("It printed more than is kept: this is its start and its end, with what was left out marked between them."))
+	if p.Clipped != "" {
+		box.Add(secondary(p.Clipped))
 	}
 	return box
 }

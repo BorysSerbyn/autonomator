@@ -4,6 +4,7 @@ import (
 	"bufio"
 	"bytes"
 	"context"
+	"encoding/json"
 	"fmt"
 	"io"
 	"net/http"
@@ -270,6 +271,13 @@ func TestRunsShowToolCalls(t *testing.T) {
 		if !strings.Contains(out, want) {
 			t.Errorf("runs show lacks %q:\n%s", want, out)
 		}
+	}
+	var e history.Entry
+	if err := json.Unmarshal([]byte(ok(cli(t, a.Layout.Config(), "runs", "show", history.RunID("scrum", started), "--json"))(t)), &e); err != nil {
+		t.Fatal(err)
+	}
+	if c := e.Result.Calls; c[0].Clipped != "Clipped: 15 bytes of 9 KiB kept." || c[1].Clipped != "" {
+		t.Errorf("the clipped notes: %+v", c)
 	}
 }
 

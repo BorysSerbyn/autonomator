@@ -27,6 +27,7 @@ type Call struct {
 	Truncated   bool           `json:"truncated,omitempty" desc:"Truncated says Result (or Error) was clipped; ResultSize is then its\nsize in bytes before it was."`
 	ResultSize  int            `json:"resultSize,omitempty"`
 	Intercepted bool           `json:"intercepted,omitempty" desc:"Intercepted is a write a dry run didn't make (it counts as done)."`
+	Clipped     string         `json:"clipped,omitempty" desc:"Clipped says, in words, how much of a clipped Result (or Error) was\nkept; set where a record is shown, never kept in it."`
 
 	ended bool
 }
