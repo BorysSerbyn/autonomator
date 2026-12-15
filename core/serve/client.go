@@ -3,13 +3,11 @@ package serve
 import (
 	"bytes"
 	"context"
-	"encoding/json"
 	"errors"
 	"fmt"
 	"io"
 	"os"
 	"os/exec"
-	"slices"
 	"strings"
 	"sync"
 	"time"
@@ -44,8 +42,6 @@ func SSH(ssh, destination, command string, readOnly bool) Command {
 	hint := "run `ssh " + destination + "` yourself to see why"
 	return Command{Path: ssh, Args: args, Hint: func(string) string { return hint }}
 }
-
-func (c Command) AsksReadOnly() bool { return slices.Contains(c.Args, "--read-only") }
 
 func (c Command) Dial() (io.ReadWriteCloser, error) {
 	cmd := exec.Command(c.Path, c.Args...)
@@ -153,9 +149,6 @@ type Client[S, N any] struct {
 	pending map[int]chan Response
 	err     error
 	once    sync.Once
-	window  *window
-	held    []Message[S, N]
-	settled bool
 }
 
 func Dial[S, N any](ctx context.Context, t Transport, accept func(Hello) error) (*Client[S, N], error) {
@@ -186,23 +179,18 @@ func Dial[S, N any](ctx context.Context, t Transport, accept func(Hello) error) 
 		}
 		return nil, fmt.Errorf("%w: %w", ErrUnreachable, err)
 	}
-	c.Hello = adapted(printableHello(*hello.Hello), asksReadOnly(t))
+	c.Hello = printableHello(*hello.Hello)
 	var refused error
-	if accept != nil {
-		refused = accept(c.Hello)
-	}
-	if c.Hello.Protocol != Protocol {
+	switch {
+	case c.Hello.Protocol != Protocol:
 		refused = &IncompatibleError{Theirs: &c.Hello, Reason: fmt.Sprintf("it runs %s %s, on serve protocol %d; this speaks protocol %d",
 			c.Hello.App, c.Hello.Version, c.Hello.Protocol, Protocol)}
+	case accept != nil:
+		refused = accept(c.Hello)
 	}
 	if refused != nil {
 		_ = stream.Close()
 		return nil, refused
-	}
-	if c.Hello.Revision == 0 {
-		c.window = &window{ask: make(chan struct{}, 1), failing: true, sent: map[string]json.RawMessage{}}
-		c.window.want()
-		go c.followWindow()
 	}
 	go c.read()
 	go c.pump()
@@ -217,9 +205,7 @@ func (c *Client[S, N]) read() {
 			break
 		}
 		if m.Type != "response" || m.Response == nil {
-			if c.window == nil || !c.window.heard(m.Type == "notification" && m.Notification == nil) {
-				c.enqueueOrHold(m)
-			}
+			c.enqueue(m)
 			continue
 		}
 		c.mu.Lock()
@@ -240,28 +226,9 @@ func (c *Client[S, N]) read() {
 	c.signal()
 }
 
-func (c *Client[S, N]) enqueueOrHold(m Message[S, N]) {
+func (c *Client[S, N]) enqueue(m Message[S, N]) {
 	c.mu.Lock()
-	if c.window != nil && !c.settled {
-		c.held = append(c.held, m)
-		c.mu.Unlock()
-		return
-	}
-	c.mu.Unlock()
-	c.enqueue(m)
-}
-
-func (c *Client[S, N]) settle(first []Message[S, N]) {
-	c.mu.Lock()
-	c.queue = append(append(c.queue, first...), c.held...)
-	c.held, c.settled = nil, true
-	c.mu.Unlock()
-	c.signal()
-}
-
-func (c *Client[S, N]) enqueue(ms ...Message[S, N]) {
-	c.mu.Lock()
-	c.queue = append(c.queue, ms...)
+	c.queue = append(c.queue, m)
 	c.mu.Unlock()
 	c.signal()
 }

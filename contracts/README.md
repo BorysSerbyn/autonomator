@@ -9,9 +9,8 @@ The interfaces between the Go core and anything that talks to it (the menu bar a
 | `settings.schema.json` | Every setting: type, default, limits, unit, description | Generated from the settings registry |
 | `run-status.schema.json` | The run-status file the core writes and frontends watch | Generated from the run-status types |
 | `notifications.schema.json` | The notifications file the core writes and frontends deliver (each with its `source` and the `action` a click takes) | Generated from the notification types |
-| `notifications-window.schema.json` | What `serve` answers `notifications window` with: a remote's newest notifications and those waiting, with how many there are | Generated from the notification types |
 | `serve-request.schema.json`, `serve-message.schema.json` | The `serve` protocol: one JSON line per request, and per hello, response or event | Generated from the protocol types |
-| `serve.yaml` | Every command `serve` runs: whether `--read-only` runs it, its request's `args` (a JSON Schema), its response's `output` schema, and whether the response carries a file (`notifications window`'s is `notifications-window.schema.json`) | Generated from the served commands |
+| `serve.yaml` | Every command `serve` runs: whether `--read-only` runs it, its request's `args` (a JSON Schema), its response's `output` schema, and whether the response carries a file | Generated from the served commands |
 | `openapi.yaml` | Every type a frontend reads (run status, each `--json` output) as OpenAPI components | Generated |
 | `examples/` | Example files both the Go and Swift test suites check against; `examples/serve/` has `serve --read-only`'s messages (`*.message.json`) and answers (named after the command) | Hand-written |
 

@@ -77,10 +77,13 @@ func TestEventsPrintWhatComesAsAStreamsEvents(t *testing.T) {
 			cursor = *c
 			continue
 		}
+		if ev.Type == "notification" && ev.ID != after {
+			t.Fatalf("on a first start, it printed one from before it (%s, before %s, ancient %s): %+v", ev.ID, before, ancient, ev)
+		}
 		got[ev.Type] = *ev
 	}
 	stop()
-	if n := got["notification"]; n.ID != after || n.ID == before || n.Data["title"] != "after" {
+	if n := got["notification"]; n.Data["title"] != "after" {
 		t.Fatalf("%+v", n)
 	}
 	if s := got["status"]; s.Data["health"] != string(runstatus.HealthError) || len(s.Data["reasons"].([]any)) == 0 {
@@ -104,14 +107,6 @@ func TestEventsPrintWhatComesAsAStreamsEvents(t *testing.T) {
 			t.Fatalf("restarted, it printed %+v (a health it already had, or one long before its cursor)", ev)
 		default:
 			seen[ev.ID] = true
-		}
-	}
-
-	next, stop = startEvents(t, cfg, "started")
-	defer stop()
-	for {
-		if ev, _ := next(); ev != nil && ev.ID == ancient {
-			break
 		}
 	}
 }

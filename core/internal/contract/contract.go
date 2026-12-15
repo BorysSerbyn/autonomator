@@ -48,11 +48,10 @@ func Generate() (map[string][]byte, error) {
 		files["cli/"+schemaName(path)] = b
 	}
 	for name, f := range map[string]fileContract{
-		"run-status.schema.json":           {runstatus.Status{}, "Run status", "Written by the Go core, watched by frontends: "},
-		"notifications.schema.json":        {notifications.File{}, "Notifications", "Written by the Go core, delivered by frontends: "},
-		"serve-request.schema.json":        {serve.Request{}, "Serve request", "One line a client sends `serve`: "},
-		"serve-message.schema.json":        {remote.Message{}, "Serve message", "One line `serve` sends: "},
-		"notifications-window.schema.json": {notifications.Window{}, "Notifications window", "What `serve` answers `" + serve.WindowCommand + "` with: "},
+		"run-status.schema.json":    {runstatus.Status{}, "Run status", "Written by the Go core, watched by frontends: "},
+		"notifications.schema.json": {notifications.File{}, "Notifications", "Written by the Go core, delivered by frontends: "},
+		"serve-request.schema.json": {serve.Request{}, "Serve request", "One line a client sends `serve`: "},
+		"serve-message.schema.json": {remote.Message{}, "Serve message", "One line `serve` sends: "},
 	} {
 		if files[name], err = f.schema(name); err != nil {
 			return nil, err
@@ -154,10 +153,7 @@ func serveReference(root *cobra.Command, outputs map[string]any) ([]byte, error)
 	if err != nil {
 		return nil, err
 	}
-	doc := serveDoc{Protocol: serve.Protocol, Commands: []servedDoc{{
-		Command: serve.WindowCommand, ReadOnly: true, Args: map[string]any{"type": "object", "properties": map[string]any{}, "additionalProperties": false},
-		Output: "notifications-window.schema.json",
-	}}}
+	doc := serveDoc{Protocol: serve.Protocol}
 	for _, c := range cli.ServedCommands(root) {
 		if _, ok := outputs[c.Key]; !ok {
 			return nil, fmt.Errorf("serve runs %s, which has no --json output", c.Key)

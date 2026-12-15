@@ -100,22 +100,6 @@ type ListedNotification struct {
 	Remote  string `json:"remote,omitempty" desc:"Remote is the remote that made it (\"\": this core's own)."`
 }
 
-func (l *ListedNotification) UnmarshalJSON(b []byte) error {
-	if err := l.Notification.UnmarshalJSON(b); err != nil {
-		return err
-	}
-	var listed struct {
-		Icon    string `json:"icon"`
-		Waiting bool   `json:"waiting"`
-		Remote  string `json:"remote"`
-	}
-	if err := json.Unmarshal(b, &listed); err != nil {
-		return err
-	}
-	l.Icon, l.Waiting, l.Remote = listed.Icon, listed.Waiting, listed.Remote
-	return nil
-}
-
 type Filter struct {
 	Waiting, Acknowledged bool
 	Source                string
@@ -147,34 +131,6 @@ func (f *File) List(filter Filter, limit int) []ListedNotification {
 
 func (f *File) Has(id string) bool {
 	return slices.ContainsFunc(f.Notifications, func(n Notification) bool { return n.ID == id })
-}
-
-const WindowSize = 50
-
-type Window struct {
-	Notifications []Notification `json:"notifications"`
-	Count         int            `json:"count"`
-	Waiting       int            `json:"waiting"`
-}
-
-func (f *File) Window() Window {
-	byAge := slices.Clone(f.Notifications)
-	slices.SortStableFunc(byAge, func(a, b Notification) int { return a.At.Compare(b.At) })
-	waiting := slices.DeleteFunc(slices.Clone(byAge), func(n Notification) bool { return !n.Waiting() })
-	in := map[string]bool{}
-	for _, n := range byAge[max(0, len(byAge)-WindowSize):] {
-		in[n.ID] = true
-	}
-	for _, n := range waiting[:min(len(waiting), WindowSize)] {
-		in[n.ID] = true
-	}
-	w := Window{Notifications: []Notification{}, Count: len(byAge), Waiting: len(waiting)}
-	for _, n := range byAge {
-		if in[n.ID] {
-			w.Notifications = append(w.Notifications, n)
-		}
-	}
-	return w
 }
 
 func Sorted(list []Notification) []Notification {
@@ -230,17 +186,24 @@ func AddRun(path string, n Notification, clock func() time.Time, keep Keep, limi
 
 var errUnchanged = errors.New("unchanged")
 
-func Upsert(path string, n Notification, keep Keep, now time.Time) (changed bool, err error) {
+func Upsert(path string, list []Notification, keep Keep, now time.Time) (changed bool, err error) {
 	err = atomicfile.UpdateJSON(path, Load, func(f *File) error {
-		i := slices.IndexFunc(f.Notifications, func(x Notification) bool { return x.ID == n.ID })
-		switch {
-		case i < 0:
-			f.Notifications = prune(append(f.Notifications, n), keep, now)
-		case reflect.DeepEqual(withDelivery(n, f.Notifications[i].DeliveredAt), f.Notifications[i]):
-			return errUnchanged
-		default:
-			f.Notifications[i] = withDelivery(n, f.Notifications[i].DeliveredAt)
+		for _, n := range list {
+			i := slices.IndexFunc(f.Notifications, func(x Notification) bool { return x.ID == n.ID })
+			switch {
+			case i < 0:
+				f.Notifications = append(f.Notifications, n)
+			case reflect.DeepEqual(withDelivery(n, f.Notifications[i].DeliveredAt), f.Notifications[i]):
+				continue
+			default:
+				f.Notifications[i] = withDelivery(n, f.Notifications[i].DeliveredAt)
+			}
+			changed = true
 		}
+		if !changed {
+			return errUnchanged
+		}
+		f.Notifications = prune(f.Notifications, keep, now)
 		f.SchemaVersion = SchemaVersion
 		return nil
 	})

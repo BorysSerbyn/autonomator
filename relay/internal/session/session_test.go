@@ -50,7 +50,7 @@ func TestASessionAsksAndHears(t *testing.T) {
 func TestOnlyReadOnlySessionsOnTheProtocol(t *testing.T) {
 	var incompatible *serve.IncompatibleError
 	for name, change := range map[string]func(*serve.Hello){
-		"full":     func(h *serve.Hello) { h.ReadOnly = false },
+		"full":     func(h *serve.Hello) { h.ReadOnlyKey = false },
 		"protocol": func(h *serve.Hello) { h.Protocol = 2 },
 		"windows":  func(h *serve.Hello) { h.OS = "windows" },
 	} {
@@ -131,7 +131,7 @@ func TestTheLinkKeepsTheSession(t *testing.T) {
 
 func TestTheLinkSaysWhyACoreIsIncompatible(t *testing.T) {
 	fake := fakeserve.New()
-	fake.Hello.ReadOnly = false
+	fake.Hello.ReadOnlyKey = false
 	l := &link{}
 	quick(t, fake, l)
 	if s := l.wait(t, 1)[0]; s.State != serve.Incompatible || !strings.Contains(s.Problem, "read-only") || s.Hello == nil {

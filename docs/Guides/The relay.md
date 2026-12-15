@@ -116,4 +116,4 @@ Then put the new binary where it runs, and restart it:
 - **Docker or Podman**: in `~/relay`, `cp ~/.local/bin/autono-relay .`, then `docker compose build && docker compose up -d`
 - **systemd**: `sudo install -m 755 ~/.local/bin/autono-relay /usr/local/bin/ && sudo systemctl restart autono-relay`
 
-The relay works with any core on the same serve protocol; a core on another shows as incompatible, saying which.
+The relay works with any core on the same serve protocol; a core on another shows as incompatible, saying which, until the older of the two updates.

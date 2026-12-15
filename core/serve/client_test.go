@@ -39,7 +39,7 @@ func acmeOnly(h Hello) error {
 
 func fakeServe(in io.Reader, out io.Writer, ping time.Duration) {
 	conn := NewConn(in, out, MaxRequest)
-	_ = conn.Send(message{Type: "hello", Hello: &Hello{App: app, BundleID: bundleID, Protocol: Protocol, Revision: Revision, ReadOnly: true}})
+	_ = conn.Send(message{Type: "hello", Hello: &Hello{App: app, BundleID: bundleID, Protocol: Protocol, ReadOnly: true}})
 	if ping > 0 {
 		go func() {
 			for range time.Tick(ping) {
@@ -117,7 +117,7 @@ func (f *fakeTransport) Dial() (io.ReadWriteCloser, error) {
 	if f.hello != nil || f.mute || f.drop {
 		hello := f.hello
 		if f.drop {
-			hello = &Hello{App: app, BundleID: bundleID, Protocol: Protocol, Revision: Revision}
+			hello = &Hello{App: app, BundleID: bundleID, Protocol: Protocol}
 		}
 		go func() {
 			if hello != nil {

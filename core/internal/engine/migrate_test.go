@@ -422,3 +422,13 @@ func TestARemotesWindowAndItsShownMarkGoOnce(t *testing.T) {
 		t.Fatalf("window %v, shown %v, a stream's copy %v", exists(old), exists(shown), exists(kept))
 	}
 }
+
+func TestAnOldFinishSetupNotificationGoes(t *testing.T) {
+	a := testApp(t)
+	writeFile(t, a.Layout.Notifications(), `{"schemaVersion":1,"notifications":[{"id":"s","title":"Finish setting up","action":"show-setup"},{"id":"k","title":"kept","action":"show-app"}]}`)
+	a.asIfEarlier(t)
+	f, err := notifications.Load(a.Layout.Notifications())
+	if err != nil || len(f.Notifications) != 1 || f.Notifications[0].ID != "k" {
+		t.Fatalf("%+v %v", f, err)
+	}
+}
