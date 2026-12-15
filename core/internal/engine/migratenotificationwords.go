@@ -3,25 +3,14 @@ package engine
 import (
 	"encoding/json"
 	"errors"
-	"os"
-	"path/filepath"
-	"strings"
 
 	"github.com/BorysSerbyn/autonomator/core/internal/said"
 	"github.com/BorysSerbyn/autonomator/core/internal/secrets"
 )
 
 func notificationWords(a *App, _ secrets.Store) error {
-	paths := []string{a.Layout.Notifications()}
-	dir := filepath.Dir(a.Layout.RemoteNotifications("x"))
-	entries, _ := os.ReadDir(dir)
-	for _, e := range entries {
-		if strings.HasSuffix(e.Name(), ".notifications.json") {
-			paths = append(paths, filepath.Join(dir, e.Name()))
-		}
-	}
 	var errs []error
-	for _, path := range paths {
+	for _, path := range notificationFiles(a) {
 		errs = append(errs, leftAsIs(editJSON(path, []string{`"says"`, `"bodySays"`}, func(v any) bool {
 			changed := false
 			for _, n := range items(field(v, "notifications")) {
@@ -29,8 +18,8 @@ func notificationWords(a *App, _ secrets.Store) error {
 				if !ok {
 					continue
 				}
-				changed = worded(m, "title", "says", 0) || changed
-				changed = worded(m, "body", "bodySays", 240) || changed
+				changed = worded(m, "title", "says", nil) || changed
+				changed = worded(m, "body", "bodySays", systemBody) || changed
 			}
 			return changed
 		})))
@@ -38,7 +27,7 @@ func notificationWords(a *App, _ secrets.Store) error {
 	return errors.Join(errs...)
 }
 
-func worded(m map[string]any, key, from string, limit int) bool {
+func worded(m map[string]any, key, from string, finish func(string) string) bool {
 	was, ok := m[from]
 	if !ok {
 		return false
@@ -52,8 +41,8 @@ func worded(m map[string]any, key, from string, limit int) bool {
 		return true
 	}
 	text := t.String()
-	if r := []rune(text); limit > 0 && len(r) > limit {
-		text = string(r[:limit]) + "…"
+	if finish != nil {
+		text = finish(text)
 	}
 	m[key] = text
 	return true

@@ -81,9 +81,8 @@ func completeRecord(v any, id string) bool {
 }
 
 func notificationSources(a *App, _ secrets.Store) error {
-	paths, _ := filepath.Glob(filepath.Join(a.Layout.in("remotes"), "*.notifications.json"))
 	var errs []error
-	for _, path := range append(paths, a.Layout.Notifications()) {
+	for _, path := range notificationFiles(a) {
 		errs = append(errs, leftAsIs(editJSON(path, []string{`"kind"`}, func(v any) bool {
 			list, _ := field(v, "notifications").([]any)
 			if list == nil {
@@ -134,9 +133,8 @@ func unmetByName(a *App, _ secrets.Store) error {
 }
 
 func notificationTargets(a *App, _ secrets.Store) error {
-	paths, _ := filepath.Glob(filepath.Join(a.Layout.in("remotes"), "*.notifications.json"))
 	var errs []error
-	for _, path := range append(paths, a.Layout.Notifications()) {
+	for _, path := range notificationFiles(a) {
 		errs = append(errs, leftAsIs(editJSON(path, []string{`"notifications"`}, func(v any) bool {
 			changed := false
 			for _, n := range items(field(v, "notifications")) {
@@ -173,4 +171,9 @@ func notificationTargets(a *App, _ secrets.Store) error {
 		})))
 	}
 	return errors.Join(errs...)
+}
+
+func notificationFiles(a *App) []string {
+	paths, _ := filepath.Glob(a.Layout.RemoteNotifications("*"))
+	return append(paths, a.Layout.Notifications())
 }
