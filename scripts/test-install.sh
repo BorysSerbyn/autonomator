@@ -210,7 +210,7 @@ else
   out=$(PATH=$system fresh none '9\nnone\nn\n') || fail "choosing none failed: $out"
   grep -q "Which backend should run your automations" <<<"$out" || fail "a new install with a terminal didn't ask for the backend: $out"
   grep -q "9 isn't one of them" <<<"$out" || fail "a wrong answer wasn't asked again: $out"
-  grep -q "Set it up now (templates, sign-ins)" <<<"$out" || fail "setup offered the backend again: $out"
+  grep -q "Set it up now (sign-ins, trusting what's installed)" <<<"$out" || fail "setup offered the backend again: $out"
   backend_in none | grep -q '"value": *"none"' || fail "choosing none didn't set it: $(backend_in none)"
   out=$(PATH=$system fresh none 'n\n') || fail "reinstalling on none failed: $out"
   ! grep -q "Which backend" <<<"$out" || fail "a reinstall asked for the backend again: $out"
@@ -249,7 +249,7 @@ fi
 "$cli" daemon >/dev/null 2>&1 </dev/null &
 daemon=$!
 for _ in $(seq 50); do "$cli" setup --json >/dev/null 2>&1 && break; sleep 0.2; done
-expect "setup --json lists no backend step" '"step": "backend"' "$cli" setup --json
+expect "setup --json doesn't offer to choose the backend" '"setting": "llm.backend"' "$cli" setup --json
 kill "$daemon" && wait "$daemon" 2>/dev/null || true
 daemon=""
 expect "login-items doesn't see the installed login items" '"installed": true' "$cli" login-items status --json

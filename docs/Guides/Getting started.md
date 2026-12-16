@@ -74,17 +74,18 @@ If you've been given access to the private Homebrew tap: `brew install --cask au
 Tell Claude Code (or another coding agent) to "find the autonomator repo and install it". It follows `AGENTS.md` in the repository: it installs the app, then walks you through setup, asking you for each choice instead of choosing for you.
 
 ## Set it up
-Setup takes you through what the app needs, in order:
+On a first install with a terminal, the installer asks which model backend runs your routines, then offers the templates: if any are made for particular projects, which projects you work on; then which templates to install. None are picked by default.
 
-1. **Templates** (optional): if any templates are made for particular projects, which projects you work on; then which templates to install. None are picked by default, and with no templates available the step has nothing to offer
-2. **Model backend**: `claude-code`, `api` or `codex`, and its sign-in; on `api`, the model API's URL and, on a server other than Anthropic's, which of its models to run ([[Guides/Plugins and sign-ins#Model backend|Model backend]])
-3. **Plan usage** (only if the app can't read your Claude plan's usage from Claude Code): reading it from your Claude Code status line instead ([[Guides/Settings#Usage limit|Usage limit]])
-4. **Claude Code** (on the `claude-code` backend): setup connects Claude Code to the app's MCP server, without asking, so `/mcp` lists it in every folder ([[Guides/Using it from Claude|Using it from Claude]])
-5. **Automations to fix**: any routine or hook that can't run, and why (and, under **Data**, if after an update an earlier version's files couldn't be converted, what failed)
-6. **Apps to keep running**, **Permissions** and **Sign-ins**: each app they need (open or install it, or **Review and Trust…**, which shows its scripts and their checksums before you trust it), each permission the OS must allow, and each server your routines and hooks sign in to. One that needs something set up first walks you through it before asking for anything ([[Guides/Plugins and sign-ins|Plugins and sign-ins]])
-7. **Turn on automations**: what each routine or hook can reach, for you to approve; one yes trusts it and runs it on its schedule, or a hook on its events ([[Guides/Routines#Turn it on|Turn it on]])
+Setup then lists what only you can set up, each with what's wrong and how to fix it:
+- **The model backend**, while none is chosen or the one chosen doesn't work: `claude-code`, `api`, `codex` or `none`, and its sign-in; on `api`, the model API's URL and, on a server other than Anthropic's, which of its models to run ([[Guides/Plugins and sign-ins#Model backend|Model backend]])
+- **Plan usage**, only if the app can't read your Claude plan's usage from Claude Code: reading it from your Claude Code status line instead ([[Guides/Settings#Usage limit|Usage limit]])
+- **An earlier version's files** that couldn't be converted after an update, and what failed
+- **Sign-ins and permissions**: each server your routines and hooks sign in to (one that needs something set up first shows it on the sign-in page), and each permission the OS must allow ([[Guides/Plugins and sign-ins|Plugins and sign-ins]])
+- **Trusting what's new**: each routine or hook you haven't turned on yet, and the apps and streams they need: what each can reach, for you to approve; one yes trusts it and runs it on its schedule, or a hook on its events ([[Guides/Routines#Turn it on|Turn it on]]). One you paused after turning it on stays paused, and isn't setup
 
-Run it in a terminal with `autono setup`, which asks before each step and skips what's done, or open **Finish Setup (N to do)…** from the menu bar or the tray (also **Setup** in the app's window), which shows every step with a button for each. Run it again any time, e.g. after adding a routine. Until the required steps are done, the menu bar dot is red with "Setup isn't finished".
+On the `claude-code` backend the app connects Claude Code to its MCP server by itself, so `/mcp` lists it in every folder ([[Guides/Using it from Claude|Using it from Claude]]); `mcp.connect` off leaves Claude Code alone.
+
+Run it in a terminal with `autono setup`, which asks before each fix, or open **Finish Setup (N to do)…** from the menu bar or the tray (also **Setup** in the app's window), which shows each with a button for its fix. Run it again any time, e.g. after adding a routine.
 
 ## Update
 New releases install by themselves, as soon as no routine or hook is running, and a notification tells you; **Manage Updates…** in the menu bar app's or tray's menu turns that off, shows what's new, and checks and installs now (see [[Guides/The menu bar app#Updates|Updates]]). In a terminal, `autono update` installs the latest release if it's newer (`--check` only reports; `update progress` says what one installing is doing; `update status` where updates stand). It verifies the download like the installer, replaces the app where it is and restarts it. Your routines, settings and sign-ins are kept.

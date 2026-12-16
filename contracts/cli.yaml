@@ -788,14 +788,14 @@ commands:
     jsonOutput: cli/settings-set.schema.json
   - command: setup
     usage: autono setup [flags]
-    summary: 'Guided first run: templates, the model backend, sign-ins, and turning automations on'
+    summary: 'Guided setup: what only I can set up, such as the model backend, sign-ins, permissions and trusting automations'
     flags:
       - name: --backend
         type: bool
-        usage: only the model backend step (the installer runs it)
+        usage: only choose the model backend (the installer runs it)
       - name: --json
         type: bool
-        usage: list the steps and the commands for each, changing nothing
+        usage: list the setup problems and the commands that fix each, changing nothing
     jsonOutput: cli/setup.schema.json
   - command: start
     usage: autono start <routine> [flags]
@@ -912,7 +912,7 @@ commands:
         usage: machine-readable output
     jsonOutput: cli/streams-update.schema.json
   - command: templates install
-    usage: autono templates install <template> [flags]
+    usage: autono templates install [<template>] [flags]
     summary: 'Install a template: an automation, a stream or an app; it starts off and untrusted'
     example: |-
       autono templates install projects/acme/standup

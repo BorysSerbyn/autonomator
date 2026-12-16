@@ -31,14 +31,7 @@ func (as *Actions) toggle(group, name string, turnOn, enabled, trusted bool, tur
 	}
 }
 
-func (st *SetupStepFacts) does(name, of, subject string, flags ...string) *Action {
-	ac := st.Actions.add(name, of, subject, flags...)
-	ac.Line = true
-	return ac
-}
-
 type TurnOn struct {
-	SetupStepFacts
 	Resumes bool
 	Resume  said.Text
 	Resumed said.Text

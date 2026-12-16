@@ -13,6 +13,7 @@ type Action struct {
 	Confirm *Confirm `json:"confirm,omitempty"`
 	Review  bool     `json:"review,omitempty"`
 	Help    string   `json:"help,omitempty"`
+	Setting string   `json:"setting,omitempty"`
 }
 
 type AgentResult struct {

@@ -9,17 +9,33 @@ import (
 	"github.com/BorysSerbyn/autonomator/core/internal/runstatus"
 )
 
-func (g *graph) judge(was *runstatus.Status, now, validUntil time.Time) (*runstatus.Status, error) {
-	a := g.current()
-	s, top, err := g.status(now)
-	if err != nil {
-		return nil, err
-	}
-	s = runstatus.Next(was, s, now, validUntil)
-	return s, a.noteChanges(top, s, now)
+func (g *graph) judge(was *runstatus.Status, now, validUntil time.Time) (s *runstatus.Status, err error) {
+	err = g.judged(now, func(judged *runstatus.Status, top *appNode) error {
+		s = runstatus.Next(was, judged, now, validUntil)
+		return g.current().noteChanges(top, s, now)
+	})
+	return s, err
 }
 
-func (g *graph) status(now time.Time) (*runstatus.Status, *appNode, error) {
+func (g *graph) status(now time.Time) (s *runstatus.Status, err error) {
+	err = g.judged(now, func(judged *runstatus.Status, _ *appNode) error {
+		s = judged
+		return nil
+	})
+	return s, err
+}
+
+func (g *graph) judged(now time.Time, use func(*runstatus.Status, *appNode) error) error {
+	g.judging.Lock()
+	defer g.judging.Unlock()
+	s, top, err := g.statusOf(now)
+	if err != nil {
+		return err
+	}
+	return use(s, top)
+}
+
+func (g *graph) statusOf(now time.Time) (*runstatus.Status, *appNode, error) {
 	a := g.current()
 	facts, err := a.RunFacts()
 	if err != nil {
@@ -30,10 +46,25 @@ func (g *graph) status(now time.Time) (*runstatus.Status, *appNode, error) {
 	if err != nil {
 		return nil, nil, err
 	}
-	s := statusSaying(problemsBelow(top))
+	s := statusSaying(top.problems())
 	s.Entries, s.Remotes, s.PendingAcknowledgements = entries, g.remoteStates(), len(waiting)
 	s.Waiting = waiting[:min(len(waiting), runstatus.WaitingShown)]
 	return s, top, nil
+}
+
+func (top *appNode) problems() []problem.Problem {
+	out := problemsBelow(top)
+	for _, n := range top.paused {
+		if n.neverStarted() {
+			for _, p := range n.Problems() {
+				if p.Setup {
+					p.On = n
+					out = append(out, p)
+				}
+			}
+		}
+	}
+	return out
 }
 
 func statusSaying(problems []problem.Problem) *runstatus.Status {

@@ -40,18 +40,6 @@ func streamReviewed(v contract.StreamView) reviewed {
 	return r
 }
 
-func appReviewed(v contract.AppView) reviewed {
-	r := reviewed{about: v.Description}
-	if v.Problem != "" {
-		r.problems = []contract.RunStatusProblem{{Text: v.Problem, Fix: v.Fix}}
-	}
-	r.details = append(r.details, scriptRow("Running", v.RunningScript)...)
-	r.details = append(r.details, scriptRow("Start", v.Start)...)
-	r.details = append(r.details, scriptRow("Stop", v.Stop)...)
-	r.details = append(r.details, changedRows(v.Changes)...)
-	return r
-}
-
 func reviewOf[V any](c cli.CLI, actions func() []contract.Action, of func(V) reviewed) func() (reviewed, error) {
 	return func() (reviewed, error) {
 		var v V

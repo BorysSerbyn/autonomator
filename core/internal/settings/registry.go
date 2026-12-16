@@ -125,8 +125,8 @@ var Registry = []Setting{
 	{
 		Key: "apps.keep-open", Type: TypeBool, Default: true,
 		Description: "Keep open the apps that prompts, programs and streams need (iMCP, say): the scheduler runs an app's " +
-			"start script when it isn't running and something that's on needs it. Off, setup says when one isn't " +
-			"running; a run still opens the apps it needs first.",
+			"start script when it isn't running and something that's on needs it. Off, a closed one stays closed until " +
+			"a run opens the apps it needs first.",
 	},
 	{
 		Key: "remotes.other-apps", Type: TypeBool, Default: true,

@@ -163,43 +163,6 @@ type Action struct {
 	Review  bool     `json:"review,omitempty"`
 }
 
-type SetupStepFacts struct {
-	Step     string    `json:"step"`
-	Subject  string    `json:"subject,omitempty"`
-	Section  string    `json:"section,omitempty"`
-	Title    string    `json:"title"`
-	Done     bool      `json:"done"`
-	Optional bool      `json:"optional,omitempty"`
-	Auto     bool      `json:"auto,omitempty"`
-	Prepare  string    `json:"prepare,omitempty"`
-	SignIn   string    `json:"signIn,omitempty"`
-	Setting  string    `json:"setting,omitempty"`
-	Settings []string  `json:"settings,omitempty"`
-	Actions  Actions   `json:"actions,omitempty"`
-	State    string    `json:"state,omitempty"`
-	Why      said.Text `json:"why,omitempty"`
-	Who      []string  `json:"who,omitempty"`
-	Names    []string  `json:"names,omitempty"`
-	Offered  int       `json:"offered,omitempty"`
-	Label    string    `json:"label,omitempty"`
-	Fix      said.Text `json:"fix,omitempty"`
-	When     string    `json:"when,omitempty"`
-	Trusted  bool      `json:"trusted,omitempty"`
-	Paused   bool      `json:"paused,omitempty"`
-	Blocks   bool      `json:"blocks,omitempty"`
-	Openable bool      `json:"openable,omitempty"`
-	Backend  string    `json:"backend,omitempty"`
-	APIURL   string    `json:"apiURL,omitempty"`
-	CLI      string    `json:"cli,omitempty"`
-	Lists    string    `json:"lists,omitempty"`
-}
-
-type SetupFacts struct {
-	Steps     []SetupStepFacts `json:"steps"`
-	Done      bool             `json:"done"`
-	Remaining int              `json:"remaining"`
-}
-
 type ProgramFacts struct {
 	Executable string               `json:"executable"`
 	Checksum   string               `json:"checksum,omitempty"`

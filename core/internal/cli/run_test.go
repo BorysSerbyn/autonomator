@@ -31,48 +31,37 @@ import (
 	"github.com/BorysSerbyn/autonomator/core/pluginapi"
 )
 
-func TestSetupSteps(t *testing.T) {
+func TestSetupIsTheSetupProblems(t *testing.T) {
 	connectClaude(t)
 	a := enginetest.Fixture(t, map[string]string{"old": "queue"}, nil)
 	cfg := a.Layout.Config()
 	enginetest.UsePlanUsage()
 	enginetest.Daemon(t, cfg)
-	steps := func() (views.SetupOutput, map[string]views.SetupStep) {
-		t.Helper()
-		got := cliJSON[views.SetupOutput](t, cfg, "setup")
-		m := map[string]views.SetupStep{}
-		for _, s := range got.Steps {
-			m[s.Step+" "+s.Subject] = s
-		}
-		return got, m
-	}
-	if got, m := steps(); !got.Done || !m["turn-on old"].Done {
+	if got := cliJSON[views.SetupOutput](t, cfg, "setup"); len(got.Problems) != 0 {
 		t.Errorf("a trusted routine on: %+v", got)
 	}
 	src := "---\nautonomator.outcome: {done: It did it., nothingToDo: []}\nautonomator.schedule: \"20 9 * * 1-5\"\n---\nGo.\n"
 	mustCLI(t, cfg, "routines", "create", "fresh", "--source", src)
 	status := func() *runstatus.Status { return ok(a.Status(context.Background()))(t) }
-	got, m := steps()
-	if s := m["turn-on fresh"]; s.Done || s.Optional || !slices.Contains(s.Commands, "autono automations trust fresh --yes --resume") ||
-		!strings.Contains(s.Ask, "and run it on its schedule (At 09:20, Monday through Friday)") || got.Done || got.Remaining != 1 {
-		t.Errorf("turn-on step: %+v (%d remaining)", s, got.Remaining)
-	}
-	mustCLI(t, cfg, "routines", "trust", "fresh", "--yes")
-	cliSays(t, cfg, "Resumed fresh", "routines", "trust", "fresh", "--yes", "--resume")
 	freshSetup := func(r runstatus.Reason) bool { return r.Setup && strings.Contains(r.Text, "fresh") }
-	if _, m = steps(); !m["turn-on fresh"].Done || slices.ContainsFunc(status().Reasons, freshSetup) {
-		t.Errorf("after turning it on: %+v %v", m["turn-on fresh"], status().Reasons)
+	if p := setupAbout(t, cfg, "fresh"); !hasAction(p, "trust", "automations", "trust", "fresh", "--yes") || !p.Review || p.Hook != "fresh" ||
+		!slices.ContainsFunc(status().Reasons, freshSetup) {
+		t.Errorf("a routine added off and never trusted: %+v %v", p, status().Reasons)
+	}
+	cliSays(t, cfg, "Resumed fresh", "routines", "trust", "fresh", "--yes", "--resume")
+	if p := setupAbout(t, cfg, "fresh"); p != nil || slices.ContainsFunc(status().Reasons, freshSetup) {
+		t.Errorf("after turning it on: %+v %v", p, status().Reasons)
 	}
 	mustCLI(t, cfg, "routines", "pause", "fresh")
-	if got, m = steps(); !m["turn-on fresh"].Optional || !got.Done {
-		t.Errorf("paused again: %+v", m["turn-on fresh"])
+	if p := setupAbout(t, cfg, "fresh"); p != nil {
+		t.Errorf("paused on purpose: %+v", p)
 	}
 	mustCLI(t, cfg, "settings", "set", "routines.old.timeout", "1h")
 	raw, _ := os.ReadFile(cfg)
 	_ = os.WriteFile(cfg, []byte(strings.Replace(string(raw), "1h", "bogus", 1)), 0o600)
 	must(t, a.Changed())
-	if _, m = steps(); !strings.Contains(m["routine old"].Status, "timeout") {
-		t.Errorf("broken settings: %+v", m["routine old"])
+	if p := setupAbout(t, cfg, "old"); p != nil {
+		t.Errorf("a broken routine is setup: %+v", p)
 	}
 }
 
@@ -152,15 +141,15 @@ func TestPlanUsageFallback(t *testing.T) {
 		t.Fatal(err)
 	}
 	enginetest.Daemon(t, cfg)
-	step := func() views.SetupStep { return setupStep(t, cfg, engine.StepUsage, "") }
-	if s := step(); s.Step == "" || s.Done {
-		t.Fatalf("no unfinished plan usage step: %+v", s)
+	step := func() *views.SetupProblem { return setupAbout(t, cfg, "the plan's usage can't be read") }
+	if p := step(); !hasAction(p, "install", "usage", "statusline", "install") {
+		t.Fatalf("no plan usage problem: %+v", p)
 	}
 	settings := filepath.Join(os.Getenv("CLAUDE_CONFIG_DIR"), "settings.json")
 	_ = os.WriteFile(settings, []byte(`{"statusLine": {"type": "command", "command": "printf mine"}}`), 0o600)
 	mustCLI(t, cfg, "usage", "statusline", "install")
-	if s := step(); !s.Done {
-		t.Errorf("installed, yet: %+v", s)
+	if p := step(); p != nil {
+		t.Errorf("installed, yet: %+v", p)
 	}
 	root := NewRoot(nil)
 	var out bytes.Buffer

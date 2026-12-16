@@ -47,6 +47,7 @@ func (e *edges) link(below []Node) { e.below.Store(&below) }
 type graph struct {
 	on         atomic.Pointer[App]
 	loading    sync.Mutex
+	judging    sync.Mutex
 	mu         sync.Mutex
 	kept       map[string]Node
 	used       map[string]bool

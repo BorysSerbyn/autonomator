@@ -21,7 +21,7 @@ autono templates install projects/acme/standup --set channel=C0123456789
 ```
 
 - `--set <param>=<value>` gives a parameter its value (repeatable); a required one you leave out is asked for. `--as <name>` names the routine differently, e.g. to install one template twice with different parameters
-- Templates under `projects/<project>/` are for that project's members; setup asks which projects you work on before offering them
+- Templates under `projects/<project>/` are for that project's members; the installer asks which projects you work on before offering them
 - The template is copied into your routines folder, where it's yours to edit. Parameter values become settings (`routines.<name>.params.<param>`), so you can change them later (see [[Guides/Settings|Settings]])
 - `templates list` shows only the ones for your OS; `--all` shows every one
 - Programs, hooks and streams can be templates too: `templates list` shows each one's kind. Installing one adds it off and untrusted, as adding it from its files would; one that ships as source is built first, so its toolchain (e.g. `go`, or Xcode's `swiftc`) must be installed. Installing a hook installs the stream it listens to with it when you don't have it. Turn them on with `automations trust <name> --resume` or `automations trust <name> --resume`. A template that can't be read is skipped with a warning saying why, and the others are listed and install as usual

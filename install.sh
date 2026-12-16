@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Installs the app (NAME below) from its latest release (macOS or Linux),
-# then offers first-run setup (templates, model backend, sign-ins).
+# then offers first-run setup (model backend, templates, sign-ins).
 #
 #   ./install.sh                         from a checkout
 #   curl -fsSL https://github.com/<REPO>/releases/latest/download/install.sh | bash
@@ -122,10 +122,11 @@ main() {
 
   bash "$installer" install ${files_only:+--files-only} ${server:+--server}
 
-  local cli="${BIN_DIR:-$HOME/.local/bin}/$COMMAND" steps="templates, model backend, sign-ins"
+  local cli="${BIN_DIR:-$HOME/.local/bin}/$COMMAND" steps="model backend, sign-ins, trusting what's installed"
   if [ -z "$yes" ] && have_tty && ! backend_chosen "$cli"; then
     "$cli" setup --backend < /dev/tty > /dev/tty 2>&1 || true
-    steps="templates, sign-ins"
+    "$cli" templates install < /dev/tty > /dev/tty 2>&1 || true
+    steps="sign-ins, trusting what's installed"
   fi
   case ":$PATH:" in
     *":$(dirname "$cli"):"*) ;;
@@ -140,7 +141,7 @@ main() {
       *) "$cli" setup < /dev/tty > /dev/tty 2>&1 || true; return 0 ;;
     esac
   fi
-  say "Next: \`$COMMAND setup\` picks templates, the model backend and sign-ins (\`$COMMAND setup --json\` lists the steps)."
+  say "Next: \`$COMMAND setup\` sets up the model backend, sign-ins and what's installed (\`$COMMAND setup --json\` lists what's left)."
 }
 
 say() { echo "$*" >&2; }

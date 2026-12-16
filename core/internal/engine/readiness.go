@@ -200,6 +200,10 @@ func (n *automation) held() bool {
 	return !st.ran.Enabled || last != nil && (last.Outcome == runstatus.OutcomeRunning || last.Outcome == runstatus.OutcomeQueued)
 }
 
+func (n *automation) neverStarted() bool {
+	return !n.state.Load().ran.Enabled && n.trusted.Load() == nil
+}
+
 func (n *automation) Problems() []problem.Problem {
 	st := n.state.Load()
 	out := slices.Clone(st.checks)

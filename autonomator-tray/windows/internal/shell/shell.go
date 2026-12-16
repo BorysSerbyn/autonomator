@@ -256,7 +256,7 @@ func (s *Shell) makeView(d nav.Destination) View {
 	deleted := func() { s.deleted(d) }
 	switch d.Kind {
 	case tray.SetupWindow:
-		return ui.NewSetup(c, win, async, push(tray.AutomationWindow))
+		return ui.NewSetup(c, win, async, func(t contract.RunStatusTarget) { s.Push(clicked(contract.ClickOutput{RunStatusTarget: t})) })
 	case tray.SettingsWindow:
 		return ui.NewSettings(c, win, async, s.appName)
 	case tray.AutomationsWindow:

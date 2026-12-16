@@ -17,16 +17,3 @@ func templateKind(h hooks.Definition) string {
 const automationsDir = "automations"
 
 func (l Layout) Automations() string { return l.in(automationsDir) }
-
-const (
-	StepTemplates  = "templates"
-	StepBackend    = "backend"
-	StepFix        = "fix"
-	StepSignIn     = "sign-in"
-	StepTurnOn     = "turn-on"
-	StepUsage      = "usage"
-	StepMCP        = "mcp"
-	StepApp        = "app"
-	StepPermission = "permission"
-	StepData       = "data"
-)

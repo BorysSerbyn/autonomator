@@ -29,7 +29,8 @@
             "trust",
             "install",
             "connect",
-            "show"
+            "show",
+            "set"
           ]
         },
         "label": {
@@ -54,6 +55,10 @@
         "help": {
           "type": "string",
           "description": "Help is its button's tooltip, when it has one."
+        },
+        "setting": {
+          "type": "string",
+          "description": "Setting, for set, is the setting it sets: show that setting's row, which\nsets it with `settings set`, rather than a button."
         }
       },
       "additionalProperties": false,

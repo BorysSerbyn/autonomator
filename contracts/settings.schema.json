@@ -134,7 +134,7 @@
   "properties": {
     "apps.keep-open": {
       "default": true,
-      "description": "Keep open the apps that automations and streams need (iMCP, say): the scheduler runs an app's start script when it isn't running and something that's on needs it. Off, setup says when one isn't running; a run still opens the apps it needs first.",
+      "description": "Keep open the apps that automations and streams need (iMCP, say): the scheduler runs an app's start script when it isn't running and something that's on needs it. Off, a closed one stays closed until a run opens the apps it needs first.",
       "type": "boolean",
       "x-type": "bool"
     },

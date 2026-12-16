@@ -17,6 +17,7 @@ type Action struct {
 	Confirm *Confirm `json:"confirm,omitempty"`
 	Review  bool     `json:"review,omitempty"`
 	Help    string   `json:"help,omitempty"`
+	Setting string   `json:"setting,omitempty"`
 }
 
 type AddedWithTemplate struct {
@@ -720,36 +721,15 @@ type SettingState struct {
 	Inactive    string `json:"inactive,omitempty"`
 }
 
-type SetupGroup struct {
-	Title    string `json:"title"`
-	Single   bool   `json:"single,omitempty"`
-	Progress string `json:"progress"`
-}
-
 type SetupOutput struct {
-	Steps     []SetupStep  `json:"steps"`
-	Groups    []SetupGroup `json:"groups"`
-	Done      bool         `json:"done"`
-	Remaining int          `json:"remaining"`
+	Problems []SetupProblem `json:"problems"`
 }
 
-type SetupStep struct {
-	Step     string   `json:"step"`
-	Subject  string   `json:"subject,omitempty"`
-	Section  string   `json:"section,omitempty"`
-	Title    string   `json:"title"`
-	Done     bool     `json:"done"`
-	Optional bool     `json:"optional,omitempty"`
-	Auto     bool     `json:"auto,omitempty"`
-	Status   string   `json:"status"`
-	Ask      string   `json:"ask,omitempty"`
-	Prepare  string   `json:"prepare,omitempty"`
-	SignIn   string   `json:"signIn,omitempty"`
-	Setting  string   `json:"setting,omitempty"`
-	Settings []string `json:"settings,omitempty"`
-	Commands []string `json:"commands,omitempty"`
-	Actions  []Action `json:"actions,omitempty"`
-	Group    string   `json:"group"`
+type SetupProblem struct {
+	RunStatusTarget
+	Text    string   `json:"text"`
+	Fix     string   `json:"fix,omitempty"`
+	Actions []Action `json:"actions"`
 }
 
 type ShippedTemplate struct {

@@ -194,12 +194,13 @@ type PluginView struct {
 }
 
 type Action struct {
-	Name    string   `json:"name" jsonschema:"enum=run,enum=dry-run,enum=stop,enum=review,enum=turn-on,enum=pause,enum=resume,enum=logs,enum=report,enum=fire,enum=fire-dry-run,enum=sign-in,enum=catch-up,enum=dismiss,enum=edit,enum=delete,enum=memories,enum=allow,enum=open,enum=trust,enum=install,enum=connect,enum=show"`
+	Name    string   `json:"name" jsonschema:"enum=run,enum=dry-run,enum=stop,enum=review,enum=turn-on,enum=pause,enum=resume,enum=logs,enum=report,enum=fire,enum=fire-dry-run,enum=sign-in,enum=catch-up,enum=dismiss,enum=edit,enum=delete,enum=memories,enum=allow,enum=open,enum=trust,enum=install,enum=connect,enum=show,enum=set"`
 	Label   string   `json:"label" desc:"Label is what a button or menu item for it says."`
 	Command []string "json:\"command\" desc:\"Command takes it: the CLI's arguments after its executable, to run as\\nthey are (with --json, but sign-in, which asks in a browser: --browser),\\nplus what the action asks for: fire's --event-json, dismiss's occurrence\\nor --all, edit's --from, report's --title and --description.\""
 	Confirm *Confirm `json:"confirm,omitempty" desc:"Confirm, when set, is what to ask before taking it."`
 	Review  bool     `json:"review,omitempty" desc:"Review is true when taking it trusts something not yet reviewed: show\nits review (the review action's output) first, and take it from there."`
 	Help    string   `json:"help,omitempty" desc:"Help is its button's tooltip, when it has one."`
+	Setting string   "json:\"setting,omitempty\" desc:\"Setting, for set, is the setting it sets: show that setting's row, which\\nsets it with `settings set`, rather than a button.\""
 }
 
 type Confirm struct {
@@ -207,37 +208,15 @@ type Confirm struct {
 	Text  string `json:"text"`
 }
 
-type SetupStep struct {
-	Step     string   `json:"step" jsonschema:"enum=templates,enum=backend,enum=routine,enum=sign-in,enum=turn-on,enum=usage,enum=mcp,enum=app,enum=permission,enum=data" desc:"Step is what it sets up (data: the data folder couldn't be\nconverted from an earlier version)."`
-	Subject  string   `json:"subject,omitempty" desc:"Subject is the server or what runs that it's about (when it's about\none)."`
-	Section  string   `json:"section,omitempty" jsonschema:"enum=routines,enum=hooks" desc:"Section is the section Subject is shown in, when it's something that\nruns."`
-	Title    string   `json:"title" desc:"Title names the step (\"Model backend\", \"Sign in to tracker\")."`
-	Done     bool     `json:"done"`
-	Optional bool     `json:"optional,omitempty" desc:"Optional steps don't keep setup from being done: installing templates,\nand resuming a trusted prompt or program once another already runs on\nits schedule (a paused one may be paused on purpose)."`
-	Auto     bool     `json:"auto,omitempty" desc:"Auto steps are done without asking: the interactive setup and\nfrontends run its commands as soon as they come to it (connecting\nClaude Code to the app's MCP server). Ask is empty."`
-	Status   string   `json:"status" desc:"Status says where it stands, and Ask what to ask me before doing it, in\nwords for me."`
-	Ask      string   `json:"ask,omitempty"`
-	Prepare  string   "json:\"prepare,omitempty\" desc:\"Prepare is what to do outside the app before signing in (a sign-in\\nstep whose plugin needs it, e.g. creating a Slack app): numbered steps\\nto show, and have done, first. `auth login` shows them too.\""
-	SignIn   string   "json:\"signIn,omitempty\" desc:\"SignIn is what the step still needs signed in (`auth login <signIn>`,\\nwith --browser on a desktop): a server, or the api backend's key.\""
-	Setting  string   `json:"setting,omitempty" desc:"Setting is the setting the step chooses, for frontends to show and set\n(backend: llm.backend)."`
-	Settings []string `json:"settings,omitempty" desc:"Settings are further settings the step needs set, for frontends to show\nand set with each setting's own control (backend: the api backend's\nURL and model)."`
-	Commands []string `json:"commands,omitempty" desc:"Commands do the step once I've answered, as shell lines for an agent:\nplaceholders in <angle brackets> are my answers, and a trailing #\ncomment says when a command applies or what to do with its output."`
-	Actions  Actions  `json:"actions,omitempty" desc:"Actions are the step's commands that need no answer of mine, as argv\n(each with its label): what a frontend or the interactive setup runs,\nin order, once I've said yes to Ask."`
-	Group    string   `json:"group" desc:"Group is the title of the group it's shown in (\"Templates\", \"Model\nbackend\", \"What they need\", \"Turn on\"): SetupOutput.groups\nlists them in order, with their progress."`
+type SetupProblem struct {
+	runstatus.Target
+	Text    string   `json:"text" desc:"Text says what only I can set up, as a status reason says it; Fix how,\nwhen there's a way."`
+	Fix     string   `json:"fix,omitempty"`
+	Actions []Action `json:"actions" desc:"Actions are the commands in Fix that a frontend can take: a button\neach, but one with Setting, which is that setting's row. One with\nReview trusts something: show its review first, on its Target."`
 }
 
 type SetupOutput struct {
-	Steps     []SetupStep  `json:"steps"`
-	Groups    []SetupGroup `json:"groups" desc:"Groups are the groups steps are shown in, in order, each with its\nprogress in words; a step names its group."`
-	Done      bool         `json:"done" desc:"Done is true when every step that isn't optional is; Remaining counts\nthose that aren't."`
-	Remaining int          `json:"remaining"`
-}
-
-type SetupGroup struct {
-	Title       string `json:"title"`
-	Single      bool   `json:"single,omitempty" desc:"Single is true for a group shown as one prominent step (templates, the\nmodel backend, plan usage, Claude Code)."`
-	Progress    string `json:"progress" desc:"Progress says how many of its steps are done (\"2 of 3 done\")."`
-	steps, done int
+	Problems []SetupProblem `json:"problems" desc:"Problems are the setup problems still open, in the status's order;\nsetup is done when there are none."`
 }
 
 type Section struct {

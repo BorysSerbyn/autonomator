@@ -59,12 +59,18 @@ components:
             - install
             - connect
             - show
+            - set
           type: string
         review:
           description: |-
             Review is true when taking it trusts something not yet reviewed: show
             its review (the review action's output) first, and take it from there.
           type: boolean
+        setting:
+          description: |-
+            Setting, for set, is the setting it sets: show that setting's row, which
+            sets it with `settings set`, rather than a button.
+          type: string
       required:
         - name
         - label
@@ -2369,7 +2375,7 @@ components:
           type: integer
         setup:
           description: |-
-            Setup is how many of the problems are setup steps still to take (`setup`
+            Setup is how many of the problems are setup's (`setup`
             lists them); none when setup is done.
           type: integer
         summary:
@@ -2661,7 +2667,7 @@ components:
             - hooks
           type: string
         setup:
-          description: Setup is true for a setup step still to take (setup lists it).
+          description: Setup is true for a problem only I can set up (setup lists it).
           type: boolean
         stream:
           description: Stream is the stream it's about.
@@ -3288,159 +3294,92 @@ components:
         - valueText
         - defaultText
       type: object
-    SetupGroup:
-      additionalProperties: false
-      description: SetupGroup is a group setup's steps are shown in, with its progress.
-      properties:
-        progress:
-          description: Progress says how many of its steps are done ("2 of 3 done").
-          type: string
-        single:
-          description: |-
-            Single is true for a group shown as one prominent step (templates, the
-            model backend, plan usage, Claude Code).
-          type: boolean
-        title:
-          type: string
-      required:
-        - title
-        - progress
-      type: object
     SetupOutput:
       additionalProperties: false
-      description: 'SetupOutput is `setup --json`: every step, in order of kind (templates, backend, plan usage, Claude Code''s MCP connection, automations to fix, what they depend on (apps, permissions, sign-ins), automations to turn on).'
+      description: 'SetupOutput is `setup --json`: the setup problems, what only I can set up (the model backend, sign-ins, permissions, trusting automations and apps).'
       properties:
-        done:
+        problems:
           description: |-
-            Done is true when every step that isn't optional is; Remaining counts
-            those that aren't.
-          type: boolean
-        groups:
-          description: |-
-            Groups are the groups steps are shown in, in order, each with its
-            progress in words; a step names its group.
+            Problems are the setup problems still open, in the status's order;
+            setup is done when there are none.
           items:
-            $ref: '#/components/schemas/SetupGroup'
-          type: array
-        remaining:
-          type: integer
-        steps:
-          items:
-            $ref: '#/components/schemas/SetupStep'
+            $ref: '#/components/schemas/SetupProblem'
           type: array
       required:
-        - steps
-        - groups
-        - done
-        - remaining
+        - problems
       type: object
-    SetupStep:
+    SetupProblem:
       additionalProperties: false
-      description: SetupStep is one thing first-run setup covers.
+      description: 'SetupProblem is one setup problem: a status reason marked setup, with the actions its fix offers.'
       properties:
+        action:
+          description: |-
+            Action is what choosing it shows, worked out by the core: open-url
+            (open URL with the system's default handler), show-run (Hook's
+            window, on Run if there's one, on its gaps with Gaps), show-stream
+            (Stream's window), show-updates (the app's updates), show-setup
+            (setup), show-notifications (the notifications waiting for me to
+            acknowledge them), show-remotes (Remote, among the remotes) or show-app
+            (the app). Frontends map it one to one.
+          enum:
+            - open-url
+            - show-run
+            - show-stream
+            - show-updates
+            - show-setup
+            - show-notifications
+            - show-remotes
+            - show-app
+          type: string
         actions:
-          $ref: '#/components/schemas/Actions'
           description: |-
-            Actions are the step's commands that need no answer of mine, as argv
-            (each with its label): what a frontend or the interactive setup runs,
-            in order, once I've said yes to Ask.
-        ask:
-          type: string
-        auto:
-          description: |-
-            Auto steps are done without asking: the interactive setup and
-            frontends run its commands as soon as they come to it (connecting
-            Claude Code to the app's MCP server). Ask is empty.
-          type: boolean
-        commands:
-          description: |-
-            Commands do the step once I've answered, as shell lines for an agent:
-            placeholders in <angle brackets> are my answers, and a trailing #
-            comment says when a command applies or what to do with its output.
+            Actions are the commands in Fix that a frontend can take: a button
+            each, but one with Setting, which is that setting's row. One with
+            Review trusts something: show its review first, on its Target.
           items:
-            type: string
+            $ref: '#/components/schemas/Action'
           type: array
-        done:
-          type: boolean
-        group:
-          description: |-
-            Group is the title of the group it's shown in ("Templates", "Model
-            backend", "What they need", "Turn on"): SetupOutput.groups
-            lists them in order, with their progress.
+        fix:
           type: string
-        optional:
+        gaps:
           description: |-
-            Optional steps don't keep setup from being done: installing templates,
-            and resuming a trusted prompt or program once another already runs on
-            its schedule (a paused one may be paused on purpose).
+            Gaps is true, with show-run, when it's about its gaps: show its window
+            on them.
           type: boolean
-        prepare:
+        remote:
+          description: Remote is the remote it's about, or the one it comes from.
+          type: string
+        review:
           description: |-
-            Prepare is what to do outside the app before signing in (a sign-in
-            step whose plugin needs it, e.g. creating a Slack app): numbered steps
-            to show, and have done, first. `auth login` shows them too.
+            Review is true, with show-run, when it's about neither a run nor gaps:
+            show its window on its review.
+          type: boolean
+        routine:
+          description: Hook and Run (a history ID, as `runs show` takes it) are what it's about.
+          type: string
+        run:
           type: string
         section:
-          description: |-
-            Section is the section Subject is shown in, when it's something that
-            runs.
+          description: Section is the section Hook is shown in.
           enum:
             - routines
             - hooks
           type: string
-        setting:
-          description: |-
-            Setting is the setting the step chooses, for frontends to show and set
-            (backend: llm.backend).
+        stream:
+          description: Stream is the stream it's about.
           type: string
-        settings:
+        text:
           description: |-
-            Settings are further settings the step needs set, for frontends to show
-            and set with each setting's own control (backend: the api backend's
-            URL and model).
-          items:
-            type: string
-          type: array
-        signIn:
-          description: |-
-            SignIn is what the step still needs signed in (`auth login <signIn>`,
-            with --browser on a desktop): a server, or the api backend's key.
+            Text says what only I can set up, as a status reason says it; Fix how,
+            when there's a way.
           type: string
-        status:
-          description: |-
-            Status says where it stands, and Ask what to ask me before doing it, in
-            words for me.
-          type: string
-        step:
-          description: |-
-            Step is what it sets up (data: the data folder couldn't be
-            converted from an earlier version).
-          enum:
-            - templates
-            - backend
-            - routine
-            - sign-in
-            - turn-on
-            - usage
-            - mcp
-            - app
-            - permission
-            - data
-          type: string
-        subject:
-          description: |-
-            Subject is the server or what runs that it's about (when it's about
-            one).
-          type: string
-        title:
-          description: Title names the step ("Model backend", "Sign in to tracker").
+        url:
+          description: 'URL, for open-url: an http or https link.'
           type: string
       required:
-        - step
-        - title
-        - done
-        - status
-        - group
+        - action
+        - text
+        - actions
       type: object
     SignInView:
       additionalProperties: false

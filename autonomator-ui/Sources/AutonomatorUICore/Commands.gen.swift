@@ -631,12 +631,12 @@ extension CLI {
         return call(Components.Schemas.Change.self, arguments, trailing: trailing)
     }
 
-    public func templatesInstall(_ template: String, `as`: String? = nil, set: [String] = []) -> Result<Components.Schemas.InstallOutput, Failure> {
+    public func templatesInstall(_ template: String? = nil, `as`: String? = nil, set: [String] = []) -> Result<Components.Schemas.InstallOutput, Failure> {
         var arguments: [String] = ["templates", "install"]
         if let value = `as` { arguments += ["--as", value] }
         for value in set { arguments += ["--set", value] }
         var trailing: [String] = []
-        trailing.append(template)
+        if let value = template { trailing.append(value) }
         return call(Components.Schemas.InstallOutput.self, arguments, trailing: trailing)
     }
 

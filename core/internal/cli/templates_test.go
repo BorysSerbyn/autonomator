@@ -208,8 +208,8 @@ func TestNoModelBackendCommands(t *testing.T) {
 	if out, _ := cli(t, cfg, "doctor"); strings.Contains(out, "sign in") || strings.Contains(out, "API key") {
 		t.Errorf("doctor asks for a backend: %s", out)
 	}
-	if st := setupStep(t, cfg, engine.StepBackend, ""); !st.Done {
-		t.Errorf("setup asks for a backend: %+v", st)
+	if p := backendSetup(t, cfg); p != nil {
+		t.Errorf("setup asks for a backend: %+v", p)
 	}
 	if rows := cliJSON[[]views.TemplateInfo](t, cfg, "templates", "list"); len(rows) != 1 || rows[0].ID != "personal/cleaner" {
 		t.Fatalf("templates list: %+v", rows)
