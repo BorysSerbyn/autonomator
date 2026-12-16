@@ -102,7 +102,7 @@ func waitUntil(t *testing.T, what string, cond func() bool) {
 func listen(t *testing.T, a *App) *pipeline {
 	t.Helper()
 	p := newPipeline(context.Background(), a)
-	p.hold(daemonPass(t, p, a))
+	p.hold(daemonPass(t, a))
 	return p
 }
 
@@ -163,29 +163,7 @@ func TestRateLimitAndLoopPause(t *testing.T) {
 	}
 }
 
-func TestPausingLeavesListenersBeingHeardIntact(t *testing.T) {
-	a := testApp(t)
-	addStream(t, a, "cal", "executable: ./watch\nmode: live\n", "true\n")
-	addOnEvents(t, a, "alpha", "routine.yaml", recordingHook, "cat >> got.jsonl\n")
-	addOnEvents(t, a, "zulu", "routine.yaml", recordingHook, "cat >> got.jsonl\n")
-	p := listen(t, a)
-	p.mu.Lock()
-	heard := p.listening["cal"]
-	p.mu.Unlock()
-	if len(heard) != 2 {
-		t.Fatalf("listening: %+v", heard)
-	}
-	x := heard[0].x
-	heard[0].pause(occurrence.Of(x.Name(), occurrence.OnEvent, event("e1", "meeting.started", time.Now())), 4, false)
-	for i, l := range heard {
-		if l.x == nil {
-			t.Fatalf("listener %d of a pass being heard was cleared by the pause", i)
-		}
-	}
-	if got := p.listening["cal"]; len(got) != 1 || got[0].x.Name() == x.Name() {
-		t.Fatalf("still listening after the pause: %+v", got)
-	}
-
+func TestABurstPausesItOnce(t *testing.T) {
 	b := testApp(t)
 	addStream(t, b, "cal", "executable: ./watch\nmode: live\n", "true\n")
 	addOnEvents(t, b, "open-meet", "routine.yaml", recordingHook+"rate: 10\n", "cat >> got.jsonl\n"+untilExists("go"))
@@ -367,7 +345,7 @@ func TestMissedScheduledRunRecordedOnce(t *testing.T) {
 	p := newPipeline(context.Background(), a)
 	tick := func(now time.Time) {
 		t.Helper()
-		ps, err := a.held().load(a).plan(p, nil, now)
+		ps, err := a.held().load(a).plan(nil, now)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -415,7 +393,7 @@ echo '{"cursor":"c1"}'
 		t.Helper()
 		ctx, cancel := context.WithCancel(context.Background())
 		p := newPipeline(context.Background(), a)
-		p.sync(ctx, a, daemonPass(t, p, a))
+		p.sync(ctx, a, daemonPass(t, a))
 		waitUntil(t, "the poll's events", func() bool { return len(gotEvents(a, "open-meet")) == want })
 		cancel()
 		p.stop()
@@ -460,7 +438,7 @@ func TestPausingOrStoppingDropsWaitingEvents(t *testing.T) {
 			ctx, stop := context.WithCancel(context.Background())
 			defer stop()
 			p := newPipeline(ctx, a)
-			p.hold(daemonPass(t, p, a))
+			p.hold(daemonPass(t, a))
 			p.heard(context.Background(), "cal", []occurrence.Observed{event("1", "meeting.started", time.Now())}, time.Now())
 			waitUntil(t, "the first run", func() bool { return len(gotEvents(a, "open-meet")) == 1 })
 			p.heard(context.Background(), "cal", []occurrence.Observed{event("2", "meeting.started", time.Now()), event("3", "meeting.started", time.Now())}, time.Now())

@@ -28,7 +28,7 @@ func (g *graph) gathering() *graph {
 func daemonGatherers(g *graph) []*Hook {
 	checking := func(what string, every time.Duration, gt *gatherer) *Hook {
 		gt.g = g
-		return &Hook{Name: "check " + what, Trigger: Trigger{Trigger: occurrence.Trigger{Schedule: occurrence.Schedule("@every " + every.String()), Staleness: every, Batch: true}}, Action: gt}
+		return newHook("check "+what, Trigger{Trigger: occurrence.Trigger{Schedule: occurrence.Schedule("@every " + every.String()), Staleness: every, Batch: true}}, gt, false)
 	}
 	return []*Hook{
 		checking("sign-ins", time.Minute, &gatherer{kind: SignIn{}.called(), check: gathered}),
@@ -40,6 +40,8 @@ func daemonGatherers(g *graph) []*Hook {
 }
 
 func gathered(ctx context.Context, a *App, n Node) error { return n.(object).gather(ctx, a) }
+
+func (gt *gatherer) Missed(*App, dispatch.Due, time.Duration) {}
 
 func (gt *gatherer) Run(ctx context.Context, a *App, _ dispatch.Due, _ func(runstatus.Run)) *runstatus.Run {
 	started := time.Now()

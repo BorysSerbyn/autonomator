@@ -25,8 +25,6 @@ const (
 	HeartbeatInterval = 10 * time.Second
 	HeartbeatTTL      = time.Minute
 	GapsRefresh       = 5 * time.Minute
-	WakeSettle        = 15 * time.Second
-	awakePoll         = 15 * time.Second
 )
 
 func (a *App) Daemon(ctx context.Context) error {
@@ -179,7 +177,7 @@ func passer(ctx context.Context, load func() error, live *graph, pl *pipeline, r
 		cur := live.current()
 		recordDependencies(cur, pl, time.Now())
 		now := time.Now()
-		p, err := live.plan(pl, checked, now)
+		p, err := live.plan(checked, now)
 		if err != nil {
 			return nil, err
 		}
@@ -221,19 +219,6 @@ func shutdown(pl *pipeline, remotes *remoteKeeper) {
 	logf("daemon stopped")
 }
 
-func untilFullyAwake(ctx context.Context, name string) bool {
-	if sysenv.FullyAwake() {
-		return true
-	}
-	logf("%s: waiting for the computer to wake fully (it's in a maintenance wake)", name)
-	for !sysenv.FullyAwake() {
-		if !sysenv.Wait(ctx, awakePoll) {
-			return false
-		}
-	}
-	return sysenv.Wait(ctx, WakeSettle)
-}
-
 func keepAlive(ctx context.Context, j *judging) {
 	t := time.NewTicker(HeartbeatInterval)
 	defer t.Stop()
@@ -249,40 +234,37 @@ func keepAlive(ctx context.Context, j *judging) {
 
 type pass struct {
 	app       *App
-	admitting map[string]*admission
+	given     map[string]bool
 	clocked   []clock.Hook
-	listening map[string][]*admission
+	listening map[string][]*automation
 	now       time.Time
 }
 
-func (g *graph) plan(pl *pipeline, checked gapChecks, now time.Time) (*pass, error) {
+func (g *graph) plan(checked gapChecks, now time.Time) (*pass, error) {
 	a := g.current()
-	p := &pass{admitting: map[string]*admission{}, listening: map[string][]*admission{}, now: now}
+	p := &pass{given: map[string]bool{}, listening: map[string][]*automation{}, now: now}
 	all, _, err := a.Runnables()
 	if err != nil {
 		return nil, err
 	}
 	for _, x := range all {
 		rd := g.assess(x)
-		p.add(pl, a, x, rd)
+		p.add(x, rd)
 		a.checkGaps(x, rd, checked, now)
 	}
 	return p, nil
 }
 
-func (p *pass) add(pl *pipeline, a *App, x *Automation, rd Readiness) {
+func (p *pass) add(x *Automation, rd Readiness) {
 	on, ok := x.given(rd)
 	if !ok {
 		return
 	}
-	c := rd.Config
 	h := rd.node.hook
-	h.Trigger, h.Queued = Trigger{On: x.On(), Trigger: c.Trigger}, c.Queued
-	r := &admission{p: pl, a: a, x: x, c: c}
-	p.admitting[h.Name] = r
-	p.clocked = append(p.clocked, clock.Hook{Name: h.Name, Trigger: h.Trigger.Trigger, On: on, Keep: c.kept(), Parallel: !h.Queued})
-	if hears := h.Trigger.On; on && hears != nil {
-		p.listening[hears.Stream] = append(p.listening[hears.Stream], r)
+	p.given[h.Name] = true
+	p.clocked = append(p.clocked, clock.Hook{Name: h.Name, Trigger: h.Trigger().Trigger, On: on, Keep: rd.Config.kept(), Parallel: !h.Queued()})
+	if hears := h.Trigger().On; on && hears != nil {
+		p.listening[hears.Stream] = append(p.listening[hears.Stream], rd.node)
 	}
 }
 

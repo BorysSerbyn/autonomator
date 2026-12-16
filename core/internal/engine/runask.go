@@ -61,9 +61,16 @@ func (q *runAsk) wait(ctx context.Context) (*RunResult, error) {
 	}
 }
 
-func (n *automation) Run(ctx context.Context, a *App, d dispatch.Due, note func(runstatus.Run)) *runstatus.Run {
-	ask := askedBy(d)
-	o := RunOptions{Occurrence: d.Occurrence, QueuedAt: d.QueuedAt, StaleAfter: d.Occurrence.At().Add(d.Staleness), Log: logWriter{n.name}}
+func (r *automationAction) Run(ctx context.Context, a *App, d dispatch.Due, note func(runstatus.Run)) *runstatus.Run {
+	ask, name := askedBy(d), r.x.Name()
+	if ask == nil {
+		occ, ok := r.admit(ctx, a, d)
+		if !ok {
+			return nil
+		}
+		d.Occurrence = occ
+	}
+	o := RunOptions{Occurrence: d.Occurrence, QueuedAt: d.QueuedAt, StaleAfter: d.Occurrence.At().Add(d.Staleness), Log: logWriter{name}}
 	if ask != nil {
 		var cancel context.CancelCauseFunc
 		ctx, cancel = context.WithCancelCause(ctx)
@@ -72,20 +79,15 @@ func (n *automation) Run(ctx context.Context, a *App, d dispatch.Due, note func(
 		o.DryRun, o.Log = ask.dryRun, ask.log
 		ask.begin()
 	}
-	x, err := a.Runnable(n.name)
-	var res *RunResult
-	var run *runstatus.Run
-	if err == nil {
-		logf("%s: running %s", n.name, d.Occurrence.ForText())
-		res, run, err = a.run(ctx, x, o, note)
-	}
+	logf("%s: running %s", name, d.Occurrence.ForText())
+	res, run, err := a.run(ctx, r.x, o, note)
 	switch {
 	case errors.Is(err, ErrStopped):
-		logf("%s: stopped", n.name)
+		logf("%s: stopped", name)
 	case err != nil:
-		logf("%s: failed: %v", n.name, err)
+		logf("%s: failed: %v", name, err)
 	default:
-		logf("%s: done [%s]", n.name, res.Line)
+		logf("%s: done [%s]", name, res.Line)
 	}
 	ask.answer(res, err)
 	return run

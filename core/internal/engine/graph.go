@@ -253,7 +253,7 @@ func (g *graph) hook(name string) *Hook {
 	}
 	g.mu.Lock()
 	defer g.mu.Unlock()
-	if x, ok := g.kept[automationKey(name)].(*automation); ok {
+	if x, ok := g.kept[automationKey(name)].(*automation); ok && x.hook.defined() {
 		return x.hook
 	}
 	return nil

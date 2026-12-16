@@ -10,6 +10,7 @@ import (
 	"github.com/BorysSerbyn/autonomator/core/internal/atomicfile"
 	"github.com/BorysSerbyn/autonomator/core/internal/said"
 
+	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/dispatch"
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/problem"
 	"github.com/BorysSerbyn/autonomator/core/internal/mcp"
 	"github.com/BorysSerbyn/autonomator/core/internal/runstatus"
@@ -63,7 +64,9 @@ func (g *graph) assess(x *Automation) Readiness {
 	rd := Readiness{node: g.automation(x)}
 	rd.all, rd.action = x.walk(a)
 	var err error
-	if rd.Config, err = a.RunConfig(x); err != nil {
+	rd.Config, err = a.RunConfig(x)
+	rd.node.define(x, rd.Config)
+	if err != nil {
 		rd.broken = true
 		rd.Problems = []problem.Problem{{On: x, What: said.TextOf(err), Severity: problem.Error}}
 		rd.node.state.Store(&automationState{checks: rd.Problems})
@@ -109,14 +112,26 @@ type automation struct {
 	state atomic.Pointer[automationState]
 	edges
 	installationState
-	hook *Hook
-	ran  atomic.Pointer[runstatus.Ran]
+	hook   *Hook
+	action atomic.Pointer[automationAction]
+	limit  atomic.Pointer[dispatch.Limiter]
+	ran    atomic.Pointer[runstatus.Ran]
 }
 
 func newAutomationNode(name string) *automation {
-	n := &automation{name: name}
-	n.hook = &Hook{Name: name, Action: n}
-	return n
+	return &automation{name: name, hook: &Hook{Name: name}}
+}
+
+type automationAction struct {
+	n *automation
+	x *Automation
+	c RunConfig
+}
+
+func (n *automation) define(x *Automation, c RunConfig) {
+	act := &automationAction{n: n, x: x, c: c}
+	n.action.Store(act)
+	n.hook.swap(Trigger{On: x.On(), Trigger: c.Trigger}, act, c.Queued)
 }
 
 type automationState struct {
