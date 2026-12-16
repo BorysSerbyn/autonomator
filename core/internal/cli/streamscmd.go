@@ -173,7 +173,11 @@ func newStreamsAddCmd(update bool) *cobra.Command {
 			if why, err := a.Untrusted(engine.StreamInstallation(w)); err == nil && !why.IsZero() {
 				text += " It isn't trusted: " + views.Say(why)
 			}
-			for _, h := range a.StreamView(name).Dependents {
+			v, err := a.StreamView(name)
+			if err != nil {
+				return err
+			}
+			for _, h := range v.Dependents {
 				if x, err := a.Runnable(h.Name); err == nil && x.On() != nil {
 					if err := a.CheckOn(*x.On()); err != nil {
 						text += fmt.Sprintf("\nThe "+edge.EventNoun+" %s hears nothing: %v.", h.Name, err)
@@ -221,12 +225,16 @@ func newStreamsTrustCmd() *cobra.Command {
 			if err != nil {
 				return err
 			}
-			view := func() any { return views.Stream(a.StreamView(x.Name())) }
-			return trustFlow(cmd, a, x, trusting{yes: yes, check: check, what: " to run", view: view, describe: func() {
-				if wantsJSON(cmd) {
-					return
+			view := func() (any, error) {
+				v, err := a.StreamView(x.Name())
+				return views.Stream(v), err
+			}
+			return trustFlow(cmd, a, x, trusting{yes: yes, check: check, what: " to run", view: view, describe: func() error {
+				v, err := a.StreamView(x.Name())
+				if err != nil || wantsJSON(cmd) {
+					return err
 				}
-				out := views.Stream(a.StreamView(x.Name()))
+				out := views.Stream(v)
 				describeStream(cmd, out)
 				for _, row := range out.Dependencies {
 					if row.App != nil && row.TrustedToo {
@@ -234,6 +242,7 @@ func newStreamsTrustCmd() *cobra.Command {
 					}
 				}
 				describePermissions(cmd.OutOrStdout(), out.Dependencies)
+				return nil
 			}})
 		}),
 	}

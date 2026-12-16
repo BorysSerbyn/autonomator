@@ -155,7 +155,7 @@ func TestEarlierAndCurrentCopiesBothThere(t *testing.T) {
 	at("watcher-data/mail/seen", "former", now)
 	at("stream-state.json", `{"version": 1, "streams": {"cal": {"cursor": "c-1"}}}`, now.Add(-time.Hour))
 	at("watcher-state.json", `{"version": 1, "watchers": {"cal": {"cursor": "c-2"}}}`, now)
-	mustCLI(t, cfg, "streams", "list")
+	enginetest.Daemon(t, cfg)
 	for path, want := range map[string]string{"stream-data/cal/seen": "new", "stream-data/mail/seen": "former", "watcher-data/cal/seen": "former"} {
 		if b, _ := os.ReadFile(filepath.Join(data, path)); string(b) != want {
 			t.Errorf("%s: %q, want %q", path, b, want)

@@ -27,7 +27,11 @@ func newPluginsCmd() *cobra.Command {
 		Short:       "List installed plugins: the built-in ones plus servers added in config",
 		Args:        cobra.NoArgs,
 		RunE: withApp(func(cmd *cobra.Command, a *engine.App, _ []string) error {
-			rows := views.Plugins(a.PluginViews())
+			facts, err := a.PluginViews()
+			if err != nil {
+				return err
+			}
+			rows := views.Plugins(facts)
 			if wantsJSON(cmd) {
 				return writeJSON(cmd.OutOrStdout(), rows)
 			}
@@ -222,7 +226,6 @@ func newPluginsCheckCmd() *cobra.Command {
 		Annotations: readOnly(),
 		Args:        cobra.MaximumNArgs(1),
 		RunE: withApp(func(cmd *cobra.Command, a *engine.App, args []string) error {
-			var err error
 			var names []string
 			if len(args) == 1 {
 				names = args
@@ -232,10 +235,20 @@ func newPluginsCheckCmd() *cobra.Command {
 				}
 				sort.Strings(names)
 			}
+			facts, err := a.PluginViews(names...)
+			if err != nil {
+				return err
+			}
+			byName := map[string]engine.PluginFacts{}
+			for _, f := range facts {
+				byName[f.Name] = f
+			}
 			var rows []PluginCheck
 			for _, name := range names {
 				p, found := a.Plugins.Find(name)
-				row := PluginCheck{PluginView: views.Plugin(a.PluginView(name))}
+				v := byName[name]
+				v.Name = name
+				row := PluginCheck{PluginView: views.Plugin(v)}
 				switch {
 				case !found:
 					row.Problem = "no such plugin"

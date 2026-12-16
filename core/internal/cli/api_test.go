@@ -52,6 +52,7 @@ func TestAPISignIn(t *testing.T) {
 	}
 	forget()
 	t.Cleanup(forget)
+	enginetest.Daemon(t, cfg)
 	if s := setupStep(t, cfg, engine.StepBackend, ""); s.Done || s.SignIn != "api" {
 		t.Errorf("no key: %+v", s)
 	}
@@ -83,14 +84,17 @@ func TestAPISignIn(t *testing.T) {
 	_ = l.Close()
 	enginetest.Set(t, cfg, api.URLSetting, down)
 	enginetest.WritePrompt(t, enginetest.Load(t, cfg).Layout.Automations(), "local", "---\nmodel: openai/qwen3:8b\n---\nGo. {{> memories}}\n")
-	enginetest.Daemon(t, cfg)
 	cliFails(t, cfg, "it runs on qwen3:8b, but nothing answers at "+down, "automations", "check", "local")
 }
 
 func TestAuthStatusUnreadable(t *testing.T) {
-	swap(t, &secretStore, func(string) secrets.Store { return lockedSecrets{secrets.NewMemory()} })
+	locked := lockedSecrets{secrets.NewMemory()}
+	swap(t, &secretStore, func(string) secrets.Store { return locked })
+	swap(t, &enginetest.Secrets, secrets.Store(locked))
+	cfg := filepath.Join(t.TempDir(), "config.yaml")
+	enginetest.Daemon(t, cfg)
 	got := map[string]views.SignInView{}
-	for _, r := range cliJSON[[]views.SignInView](t, filepath.Join(t.TempDir(), "config.yaml"), "auth", "status") {
+	for _, r := range cliJSON[[]views.SignInView](t, cfg, "auth", "status") {
 		got[r.Name] = r
 	}
 	for _, name := range []string{"api", "claude-code"} {

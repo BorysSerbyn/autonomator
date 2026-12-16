@@ -321,7 +321,7 @@ func TestAFailedReopenStaysAProblemUntilTheAppRuns(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		return ExternalApp{d.Name}.View(b)
+		return ok(b.AppView(d.Name))(t)
 	}
 	told := func() int {
 		f, err := a.Notifications()

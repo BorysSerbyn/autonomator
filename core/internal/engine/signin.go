@@ -99,8 +99,6 @@ func (a *App) signInSet() *signin.Set {
 	return a.knownSignIns
 }
 
-func (s SignIn) View(a *App) SignInFacts { return s.view(a, a.dependents()) }
-
 func (s SignIn) view(a *App, users dependents) SignInFacts {
 	v := SignInFacts{Name: s.name, SignedIn: true, Fix: SignInFix(s.name), Dependents: users.on(s)}
 	if x, st, ok := a.signInState(s.name); ok {
@@ -127,15 +125,22 @@ func (a *App) signInState(name string) (signin.SignIn, signin.State, bool) {
 
 func SignInFix(name string) said.Text { return said.T(said.Cmd("auth", "login", name)) }
 
-func (a *App) SignInViews() []SignInFacts {
+type signInsAsked struct{}
+
+func (a *App) SignInViews() ([]SignInFacts, error) {
+	return answered[[]SignInFacts](a, &signInsAsked{})
+}
+
+func (*signInsAsked) answer(_ context.Context, g *graph) (any, error) {
+	a := g.current()
 	set, users := a.SignIns(), a.dependents()
-	var out []SignInFacts
+	out := []SignInFacts{}
 	for _, x := range set.List {
 		if set.Listed(x) {
 			out = append(out, SignIn{x.Name}.view(a, users))
 		}
 	}
-	return out
+	return out, users.err
 }
 
 func (a *App) SignIns() *signin.Set {

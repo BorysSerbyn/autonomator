@@ -16,7 +16,6 @@ import (
 	"github.com/BorysSerbyn/autonomator/core/internal/said"
 
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/problem"
-	"github.com/BorysSerbyn/autonomator/core/internal/filelock"
 	"github.com/BorysSerbyn/autonomator/core/internal/permissions"
 	"github.com/BorysSerbyn/autonomator/core/internal/product"
 	"github.com/BorysSerbyn/autonomator/core/internal/runstatus"
@@ -83,8 +82,6 @@ func (a *App) PermissionState() *permissions.State {
 	}
 	return s
 }
-
-func (p Permission) View(a *App) PermissionFacts { return p.view(a, a.dependents()) }
 
 func (p Permission) view(a *App, users dependents) PermissionFacts {
 	where, url := permissionPane(p.id)
@@ -172,12 +169,17 @@ func (a *App) RequestPermission(ctx context.Context, name string, now time.Time)
 	if !permissions.Known(name) {
 		return PermissionRequestFacts{}, fmt.Errorf("unknown permission %q (one of: %s)", name, strings.Join(permissions.Names(), ", "))
 	}
-	out := PermissionRequestFacts{PermissionFacts: Permission{name}.View(a)}
-	out.instruct()
-	if !filelock.Held(a.Layout.DaemonLock()) {
-		out.Why = said.T("the scheduler isn't running, and only it asks as "+product.Name+": `", said.Cmd("login-items", "start"), "` (opening "+product.Name+" runs it too)")
-		return out, nil
+	report, err := a.PermissionReport(true)
+	if err != nil {
+		return PermissionRequestFacts{}, err
 	}
+	out := PermissionRequestFacts{}
+	for _, v := range report.Permissions {
+		if v.Permission == name {
+			out.PermissionFacts = v
+		}
+	}
+	out.instruct()
 	dir := a.Layout.PermissionRequests()
 	if err := os.MkdirAll(dir, 0o700); err != nil {
 		return out, err
@@ -237,7 +239,14 @@ type PermissionReportFacts struct {
 	Permissions []PermissionFacts `json:"permissions"`
 }
 
+type permissionsAsked struct{ All bool }
+
 func (a *App) PermissionReport(all bool) (PermissionReportFacts, error) {
+	return answered[PermissionReportFacts](a, &permissionsAsked{all})
+}
+
+func (q *permissionsAsked) answer(_ context.Context, g *graph) (any, error) {
+	a, all := g.current(), q.All
 	state := a.PermissionState()
 	out := PermissionReportFacts{Permissions: []PermissionFacts{}}
 	if state != nil {

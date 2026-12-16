@@ -153,6 +153,7 @@ func listening(t *testing.T, path string) (told func() int) {
 func TestRoutinesSayTheirStreamsLabels(t *testing.T) {
 	a := enginetest.Fixture(t, nil, nil)
 	cfg := a.Layout.Config()
+	enginetest.Daemon(t, cfg)
 	stream := routineFiles(t, store.StreamFile, "executable: ./watch\nmode: live\n"+
 		"events:\n  key.home: Home key pressed\n  key.end: End key pressed\n", "watch", "true\n")
 	cliJSON[Change](t, cfg, "streams", "add", "nav-keys", "--from", stream)

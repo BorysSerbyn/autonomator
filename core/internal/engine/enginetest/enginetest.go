@@ -31,7 +31,7 @@ import (
 	"github.com/BorysSerbyn/autonomator/core/pluginapi"
 )
 
-var Secrets = secrets.NewMemory()
+var Secrets secrets.Store = secrets.NewMemory()
 
 var AssetName, RecordCheck = update.AssetName, update.RecordCheck
 

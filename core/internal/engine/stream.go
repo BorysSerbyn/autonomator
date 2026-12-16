@@ -141,8 +141,6 @@ func (s Stream) Dependencies(a *App) Dependencies {
 	return nil
 }
 
-func (s Stream) View(a *App) StreamFacts { return s.view(a, a.dependents()) }
-
 func (s Stream) view(a *App, users dependents) StreamFacts {
 	v := StreamFacts{Name: s.name, Dependents: users.on(s)}
 	x, p := a.loaded(Streams, s.name)
@@ -209,16 +207,25 @@ func heldIn(rows []DependencyFacts) string {
 	return ""
 }
 
+type streamsAsked struct{ Names []string }
+
 func (a *App) StreamViews(names []string) ([]StreamFacts, error) {
+	return answered[[]StreamFacts](a, &streamsAsked{names})
+}
+
+func (a *App) StreamView(name string) (StreamFacts, error) {
+	return first(a.StreamViews([]string{name}))
+}
+
+func (q *streamsAsked) answer(_ context.Context, g *graph) (any, error) {
+	a := g.current()
 	users := a.dependents()
-	out := make([]StreamFacts, len(names))
-	for i, name := range names {
+	out := make([]StreamFacts, len(q.Names))
+	for i, name := range q.Names {
 		out[i] = Stream{name}.view(a, users)
 	}
 	return out, users.err
 }
-
-func (a *App) StreamView(name string) StreamFacts { return Stream{name}.View(a) }
 
 type streamObject struct {
 	def   Stream
