@@ -127,3 +127,11 @@ func TestEachNotificationFilterListsWithItsFlags(t *testing.T) {
 		t.Errorf("no filter for %v", want)
 	}
 }
+
+func names[T any](rows []T, name func(T) string) []string {
+	out := []string{}
+	for _, r := range rows {
+		out = append(out, name(r))
+	}
+	return out
+}

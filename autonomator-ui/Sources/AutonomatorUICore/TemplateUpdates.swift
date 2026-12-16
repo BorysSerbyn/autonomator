@@ -78,10 +78,10 @@ public final class TemplateUpdates: ObservableObject {
 
     public func override() async {
         guard canOverride else { return }
-        let names = toOverride
+        let (names, limit) = (toOverride, Self.overrideTimeout)
         phase = .overriding
         error = nil
-        switch await cli.background({ $0.within(Self.overrideTimeout).templatesOverride(names, skipRest: true) }) {
+        switch await cli.background({ $0.within(limit).templatesOverride(names, skipRest: true) }) {
         case .success(let output):
             overridden = output.overridden
         case .failure(let failure):
