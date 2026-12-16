@@ -59,6 +59,7 @@ var migrations = []migration{
 	oneStateFile,
 	locksInMemory,
 	appRecordsInState,
+	permissionsInMemory,
 }
 
 func retired(*App, secrets.Store) error { return nil }

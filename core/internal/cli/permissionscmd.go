@@ -5,7 +5,6 @@ import (
 	"fmt"
 	"strings"
 	"text/tabwriter"
-	"time"
 
 	"github.com/BorysSerbyn/autonomator/core/internal/edge"
 	"github.com/BorysSerbyn/autonomator/core/internal/edge/views"
@@ -22,8 +21,8 @@ func newPermissionsCmd() *cobra.Command {
 		Use:   "permissions",
 		Short: "What the OS must allow before " + edge.Nouns + " and streams can work, and asking it for one",
 		Long: "Plugins, programs and streams declare the permissions they need (input-monitoring, " +
-			"notifications, …); a prompt needs those of the plugins it uses. The scheduler checks them with the OS on every " +
-			"pass, as the app (a check from a terminal would answer for the terminal), and records what it found; one that " +
+			"notifications, …); a prompt needs those of the plugins it uses. The scheduler checks them with the OS every " +
+			"minute, as the app (a check from a terminal would answer for the terminal), and records what it found; one that " +
 			"isn't granted keeps what needs it from running, saying so.",
 	}
 	cmd.AddCommand(newPermissionsListCmd(), newPermissionsRequestCmd())
@@ -86,7 +85,7 @@ func newPermissionsRequestCmd() *cobra.Command {
 		Args:        cobra.ExactArgs(1),
 		ValidArgs:   permissions.Names(),
 		RunE: withApp(func(cmd *cobra.Command, a *engine.App, args []string) error {
-			facts, err := a.RequestPermission(cmd.Context(), args[0], time.Now())
+			facts, err := a.RequestPermission(cmd.Context(), args[0])
 			if err != nil {
 				return err
 			}

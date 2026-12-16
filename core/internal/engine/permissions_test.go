@@ -106,20 +106,20 @@ func problemsAbout(rd Readiness) map[string]problem.Problem {
 func TestRequestPermission(t *testing.T) {
 	fake := fakePermissions(t, map[string]permissions.Status{"input-monitoring": permissions.Missing, "full-disk-access": permissions.Unknown})
 	a := testApp(t)
-	ctx, cancel := context.WithCancel(context.Background())
-	defer cancel()
-	if _, err := a.RequestPermission(ctx, "keyboard", time.Now()); err == nil {
+	addOnEvents(t, a, "backup", "program.yaml", "executable: ./act\nwrites: false\nschedule: \"0 2 * * *\"\n", "true\n")
+	startDaemon(t, a, "backup")
+	ctx := context.Background()
+	if _, err := a.RequestPermission(ctx, "keyboard"); err == nil {
 		t.Fatal("an unknown permission")
 	}
-	go servePermissionRequests(ctx, a, newFollower(newWaker()))
-	out, err := a.RequestPermission(ctx, "input-monitoring", time.Now())
+	out, err := a.RequestPermission(ctx, "input-monitoring")
 	if err != nil || !out.Asked || out.State != permissions.Granted || out.SettingsURL != "x-test:input-monitoring" {
 		t.Fatalf("asked: %+v %v", out, err)
 	}
 	if !slices.Equal(fake.asked, []string{"input-monitoring"}) {
 		t.Fatalf("the OS was asked for %v", fake.asked)
 	}
-	out, err = a.RequestPermission(ctx, "full-disk-access", time.Now())
+	out, err = a.RequestPermission(ctx, "full-disk-access")
 	if err != nil || out.Asked || out.Why.String() != "no way to ask" {
 		t.Fatalf("one the OS can't be asked for: %+v %v", out, err)
 	}
@@ -258,9 +258,7 @@ func sayAll(ts []said.Text) []string {
 
 func gatherPermissions(t *testing.T, a *App, e *pipeline) {
 	t.Helper()
-	if err := a.RecordPermissions(time.Now()); err != nil {
-		t.Fatal(err)
-	}
+	a.held().checkPermissions()
 	a.held().fillAgain()
 	recordDependencies(a, e, time.Now())
 }

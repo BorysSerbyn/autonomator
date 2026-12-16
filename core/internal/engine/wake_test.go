@@ -104,14 +104,14 @@ func TestChangesTakeEffectAtOnce(t *testing.T) {
 	if streamPID(a, "mail") != 0 {
 		t.Fatal("a stream runs without the permission it needs")
 	}
-	out, err := a.RequestPermission(context.Background(), "full-disk-access", time.Now())
+	out, err := a.RequestPermission(context.Background(), "full-disk-access")
 	if err != nil || out.Asked {
 		t.Fatalf("%+v %v", out, err)
 	}
 	fake.set("full-disk-access", permissions.Granted)
 	within(t, "the stream started", time.Now(), func() bool { return streamPID(a, "mail") != 0 })
-	if got := a.PermissionState().Of("full-disk-access"); got != permissions.Granted {
-		t.Fatalf("recorded %s", got)
+	if report, err := a.PermissionReport(true); err != nil || report.Permissions[permissions.Index("full-disk-access")].State != permissions.Granted {
+		t.Fatalf("recorded %+v %v", report, err)
 	}
 	pid := streamPID(a, "mail")
 	at := setEnabled(t, a, "on-mail", false)

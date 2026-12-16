@@ -111,7 +111,7 @@ func TestPermissionsInTheCLI(t *testing.T) {
 	if st := setupStep(t, cfg, engine.StepFix, "perm-click"); st.Step != "" {
 		t.Fatalf("the routine needing it is a setup step of its own too: %+v", st)
 	}
+	cliFails(t, cfg, "unknown permission", "permissions", "request", "keyboard")
 	stop()
 	cliFails(t, cfg, "scheduler isn't running", "permissions", "request", "input-monitoring")
-	cliFails(t, cfg, "unknown permission", "permissions", "request", "keyboard")
 }
