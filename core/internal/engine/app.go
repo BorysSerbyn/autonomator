@@ -7,6 +7,7 @@ import (
 	"os/exec"
 	"slices"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"github.com/BorysSerbyn/autonomator/core/internal/notifications"
@@ -35,16 +36,17 @@ type App struct {
 	builtin []pluginapi.Plugin
 	running apps.RunningChecks
 
-	signIns      sync.Map
-	perPass      bool
-	passMu       sync.Mutex
-	chosen       llm.Backend
-	secretReads  *secrets.Remembered
-	installs     sync.Map
-	appStates    sync.Map
-	knownSignIns *signin.Set
-	passNow      func()
-	keeps        bool
+	signIns       sync.Map
+	perPass       bool
+	passMu        sync.Mutex
+	chosen        llm.Backend
+	secretReads   *secrets.Remembered
+	installs      sync.Map
+	savedSettings atomic.Pointer[map[string]any]
+	appStates     sync.Map
+	knownSignIns  *signin.Set
+	passNow       func()
+	keeps         bool
 }
 
 func Load(path string, list []pluginapi.Plugin, store secrets.Store) (*App, error) {
@@ -146,7 +148,24 @@ func (h *host) AppName() string { return product.Name }
 func (h *host) Secret(name string) (string, error) { return h.a.Plugins.Secret(h.plugin, name) }
 
 func (a *App) Settings() (settings.Values, error) {
-	return (settings.Store{Path: a.Layout.Config()}).Values()
+	return a.settingsWith(nil).Values()
+}
+
+func (a *App) settingsWith(defs []settings.Setting) settings.Store {
+	st := settings.Store{Path: a.Layout.Config(), Extra: defs}
+	if saved := a.savedSettings.Load(); saved != nil {
+		st.Loaded = *saved
+	}
+	return st
+}
+
+func (a *App) loadSettings() {
+	saved, err := settings.Store{Path: a.Layout.Config()}.Saved()
+	if err != nil {
+		a.savedSettings.Store(nil)
+		return
+	}
+	a.savedSettings.Store(&saved)
 }
 
 func (a *App) Memories() memory.Store {

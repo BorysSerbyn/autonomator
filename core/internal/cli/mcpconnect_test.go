@@ -123,6 +123,7 @@ func TestMCPConnect(t *testing.T) {
 		t.Errorf("a server whose command is gone counts: %+v", s)
 	}
 	enginetest.Set(t, cfg, "llm.backend", "codex")
+	a.Reread()
 	if c := cliJSON[MCPConnectOutput](t, cfg, "mcp", "connect"); len(c.Clients) != 2 || c.Already {
 		t.Fatalf("connect on codex: %+v", c)
 	}

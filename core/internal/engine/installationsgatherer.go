@@ -7,7 +7,10 @@ var alwaysHeld []func(g *graph)
 func (g *graph) load(a *App) *graph {
 	g.loading.Lock()
 	defer g.loading.Unlock()
-	g.on.Store(a)
+	a.loadSettings()
+	if was := g.on.Swap(a); was != nil && was != a {
+		was.savedSettings.Store(nil)
+	}
 	g.fillAgain()
 	g.install()
 	return g

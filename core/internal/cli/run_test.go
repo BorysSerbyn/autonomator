@@ -70,6 +70,7 @@ func TestSetupSteps(t *testing.T) {
 	mustCLI(t, cfg, "settings", "set", "routines.old.timeout", "1h")
 	raw, _ := os.ReadFile(cfg)
 	_ = os.WriteFile(cfg, []byte(strings.Replace(string(raw), "1h", "bogus", 1)), 0o600)
+	must(t, a.Changed())
 	if _, m = steps(); !strings.Contains(m["routine old"].Status, "timeout") {
 		t.Errorf("broken settings: %+v", m["routine old"])
 	}

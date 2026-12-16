@@ -140,6 +140,7 @@ type loadedStore struct {
 }
 
 func (a *App) Reread() {
+	a.savedSettings.Store(nil)
 	a.installs.Clear()
 	a.appStates.Clear()
 	a.passMu.Lock()
@@ -339,7 +340,7 @@ var (
 )
 
 func (a *App) Enabled(x Installation) (bool, error) {
-	vals, err := (settings.Store{Path: a.Layout.Config(), Extra: x.Settings()}).Values()
+	vals, err := a.settingsWith(x.Settings()).Values()
 	if err != nil {
 		return false, err
 	}
@@ -352,6 +353,7 @@ func (a *App) SetEnabled(x Installation, on bool) error {
 
 func (a *App) setEnabled(section, name string, defs []settings.Setting, on bool) error {
 	_, err := (settings.Store{Path: a.Layout.Config(), Extra: defs}).Set(settingKey(section, name, "enabled"), fmt.Sprint(on))
+	a.Reread()
 	return err
 }
 
