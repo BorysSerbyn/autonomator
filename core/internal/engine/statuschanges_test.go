@@ -18,7 +18,7 @@ func TestAStatusChangeIsToldAndLoggedOnce(t *testing.T) {
 		cal := &streamObject{def: Stream{"cal"}}
 		cal.state.Store(&st)
 		top := &appNode{below: []Node{cal, cal}}
-		top.state.Store(&coreState{automations: 2})
+		top.state.Store(&coreState{})
 		logged = stderrLines(t, func() {
 			if err := a.noteChanges(top, &runstatus.Status{}, time.Now()); err != nil {
 				t.Fatal(err)

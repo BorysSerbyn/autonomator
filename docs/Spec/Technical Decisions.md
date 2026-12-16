@@ -478,13 +478,14 @@ People make routines by talking to Claude, so Claude is another frontend: `auton
 - **Claude uses the CLI through a shell**: works in Claude Code, but not in clients without a shell, not inside routines, and the model would parse help text instead of typed tools
 - **Withholding real runs and enabling from MCP**: safer by default, but breaks parity; per-call approval gives the same control
 
-## Decision: setup connects Claude Code to the app's MCP server, without asking
-On the `claude-code` backend I already live in Claude Code, so its `/mcp` should list the app from the start: an install that only offers it gets skipped. So it's a required setup step, done without asking (`auto`): it only adds a server to Claude Code, whose own approval still guards every call that changes anything. It's registered at user scope, so it's there in every folder, and by the `~/.local/bin` link rather than the binary inside the app, so an update doesn't break it. Whether it's connected is read from Claude Code's config file: the scheduler checks setup on every pass, and that must stay quick and can't depend on Claude Code starting.
+## Decision: the daemon connects Claude Code to the app's MCP server, without asking
+On the `claude-code` backend I already live in Claude Code, so its `/mcp` should list the app from the start: an install that only offers it gets skipped. So the daemon connects it without asking: it only adds a server to Claude Code, whose own approval still guards every call that changes anything. It's registered at user scope, so it's there in every folder, and by the `~/.local/bin` link rather than the binary inside the app, so an update doesn't break it. The connection is a node under the app, beside the automations: a hook of the app's checks it every few minutes, reading Claude Code's config file (quick, and without starting Claude Code), connects it when it's missing, and a connection that fails is a problem on that node, fixed with `mcp connect`. Not using the MCP server is a choice too: with `mcp.connect` off, Claude Code's config is left alone and the node has no problem.
 
 ### Rejected
 - **Offering it at the end of the install**: optional steps after everything works get skipped, and then Claude doesn't know the app
-- **`claude mcp get` to check it**: starts Claude Code on every scheduler pass, slow and flaky when it updates itself or isn't signed in
+- **`claude mcp get` to check it**: starts Claude Code on every check, slow and flaky when it updates itself or isn't signed in
 - **Asking first**: a question with only one sensible answer; the change is to Claude Code's list of servers, and undone with `claude mcp remove`
+- **A setup step the frontends take without asking (`auto`)**: every frontend had to know to take it, and they took it differently; the daemon does it once for all of them
 
 ## Decision: turning a routine on is one step: trust and resume
 New routines start paused and untrusted, and a routine is only useful once both are undone, so setup asks once per routine: what it can reach, then one yes that trusts it and resumes it (`automations trust --resume`). Trust and pause stay separate states, and separate commands: trusting doesn't resume, so a routine paused on purpose stays paused when its trust is renewed after a change, and pausing keeps its trust.
