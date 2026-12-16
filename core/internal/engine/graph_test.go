@@ -11,6 +11,7 @@ import (
 	"time"
 
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/problem"
+	"github.com/BorysSerbyn/autonomator/core/internal/occurrence"
 	"github.com/BorysSerbyn/autonomator/core/internal/runstatus"
 	"github.com/BorysSerbyn/autonomator/core/internal/secrets"
 	"github.com/BorysSerbyn/autonomator/core/internal/usage"
@@ -66,7 +67,7 @@ func TestAGathererThatCouldntAskIsAttentionUntilItCan(t *testing.T) {
 	addOnEvents(t, a, "backup", "program.yaml", "executable: ./act\nwrites: false\nschedule: \"0 2 * * *\"\nsecrets:\n  - name: token\n", "true\n")
 	setEnabled(t, a, "backup", true)
 	store.failing = true
-	live := newGraph().gathering(daemonGatherers()...)
+	live := gatheringGraph()
 	reasons := func(b *App) []string {
 		t.Helper()
 		s := judgedOn(t, b, live, time.Now())
@@ -76,13 +77,16 @@ func TestAGathererThatCouldntAskIsAttentionUntilItCan(t *testing.T) {
 		}
 		return out
 	}
-	couldnt := "attention: can't check backup: a secret can't be read: secrets.json.lock is a directory"
+	couldnt := "attention: can't check sign-ins: backup: a secret can't be read: secrets.json.lock is a directory"
+	reasons(a.reloaded(t))
+	gather(live, "sign-ins")
 	if got := reasons(a.reloaded(t)); !slices.Contains(got, couldnt) || slices.ContainsFunc(got, func(r string) bool { return strings.Contains(r, "isn't signed in") }) {
 		t.Fatalf("couldn't ask: %q", got)
 	}
 	store.failing = false
 	b := a.reloaded(t)
-	live.gatherersOf(SignIn{}.called())[0].Gather(context.Background(), b)
+	reasons(b)
+	gather(live, "sign-ins")
 	if got := reasons(b); slices.Contains(got, couldnt) || !slices.Contains(got, "error: backup isn't signed in") {
 		t.Fatalf("asked again: %q", got)
 	}
@@ -92,12 +96,10 @@ func TestAServerThatCantBeReachedIsRedOnItsPlugin(t *testing.T) {
 	a := permApp(t, "mcpServers:\n  cal:\n    command: /bin/false\n")
 	writePrompt(t, a, "agenda", "autonomator.servers: [cal]\nschedule: \"0 9 * * *\"\n")
 	setEnabled(t, a, "agenda", true)
-	live := newGraph().gathering(daemonGatherers()...)
+	live := gatheringGraph()
 	b := a.reloaded(t)
 	judgedOn(t, b, live, time.Now())
-	for _, gt := range live.gatherersOf(Plugin{}.called()) {
-		gt.Gather(context.Background(), b)
-	}
+	gather(live, "MCP servers")
 	s := judgedOn(t, b, live, time.Now())
 	if !slices.ContainsFunc(s.Reasons, func(r runstatus.Reason) bool {
 		return r.Health == runstatus.HealthError && strings.HasPrefix(r.Text, "the plugin cal can't be reached: ")
@@ -116,15 +118,26 @@ func TestOverTheUsageLimitIsAttentionOnTheApp(t *testing.T) {
 	}
 	t.Cleanup(func() { measureUsage = was })
 	a := testApp(t)
-	live := newGraph().gathering(daemonGatherers()...)
+	live := gatheringGraph()
 	judgedOn(t, a, live, time.Now())
-	for _, gt := range live.gatherersOf(appKey) {
-		gt.Gather(context.Background(), a)
-	}
+	gather(live, "plan usage")
 	s := judgedOn(t, a, live, time.Now())
 	if !slices.ContainsFunc(s.Reasons, func(r runstatus.Reason) bool {
 		return r.Health == runstatus.HealthAttention && r.Text == "scheduled runs don't start: the plan's 5-hour usage is at 95%"
 	}) {
 		t.Fatalf("%+v", s.Reasons)
 	}
+}
+
+func gather(g *graph, what string) {
+	for _, h := range g.top().gatherers {
+		if h.Name == "check "+what {
+			h.run(context.Background(), occurrence.Actual{})
+		}
+	}
+}
+
+func gatheringGraph() *graph {
+	g := newGraph()
+	return g.gathering(func() (*App, error) { return g.current(), nil })
 }
