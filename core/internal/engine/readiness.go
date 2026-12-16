@@ -8,7 +8,6 @@ import (
 
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/problem"
 	"github.com/BorysSerbyn/autonomator/core/internal/mcp"
-	"github.com/BorysSerbyn/autonomator/core/internal/prompts"
 )
 
 type Readiness struct {
@@ -17,35 +16,33 @@ type Readiness struct {
 	Tools    []mcp.Tool
 	Warnings []string
 
-	broken       bool
-	trustCommand said.Text
-	all, action  []node
-	untrusted    []problem.Problem
-	self         []problem.Problem
-	blocked      bool
+	broken      bool
+	stopping    []problem.Problem
+	branch      *problem.Node
+	all, action []node
 }
 
-func (rd Readiness) trusted() bool { return len(rd.untrusted) == 0 }
+func (rd Readiness) runs() bool { return !rd.broken && len(rd.stopping) == 0 }
 
-func (rd Readiness) untrustedText() said.Text {
-	if rd.trusted() {
-		return said.Text{}
+func (rd Readiness) self() []problem.Problem {
+	if rd.broken {
+		return nil
 	}
-	return rd.untrusted[0].Text()
+	return slices.DeleteFunc(slices.Clone(rd.branch.Problems), func(p problem.Problem) bool { return !p.Setup })
 }
 
-func (rd Readiness) runs() bool { return !rd.broken && rd.trusted() && !rd.blocked }
+func (rd Readiness) untrusted(a *App) []problem.Problem {
+	return append(rd.self(), untrustedIn(a, rd.all)...)
+}
 
-func (rd Readiness) onlyTrust() bool {
-	if rd.broken || rd.trusted() {
+func (rd Readiness) onlyTrust(a *App) bool {
+	untrusted := rd.untrusted(a)
+	if rd.broken || len(untrusted) == 0 {
 		return false
 	}
-	for _, p := range rd.Problems {
-		if blocking(p) && !slices.ContainsFunc(rd.untrusted, func(u problem.Problem) bool { return u.About == p.About }) {
-			return false
-		}
-	}
-	return true
+	return !slices.ContainsFunc(rd.stopping, func(p problem.Problem) bool {
+		return !slices.ContainsFunc(untrusted, func(u problem.Problem) bool { return u.On == p.On })
+	})
 }
 
 func (rd Readiness) Err() error {
@@ -55,41 +52,46 @@ func (rd Readiness) Err() error {
 	return rd.Problems[0].Err()
 }
 
-func (a *App) Assess(x *Hook) Readiness {
-	rd := Readiness{trustCommand: TrustCommand(x)}
+func (a *App) Assess(x *Hook) Readiness { return a.grower().assess(x) }
+
+func (g *grower) assess(x *Hook) Readiness {
+	a := g.a
+	rd := Readiness{branch: &problem.Node{Thing: x}}
 	rd.all, rd.action = x.walk(a)
-	rd.untrusted = untrustedIn(a, rd.all)
-	var self []problem.Problem
-	switch why, err := a.Untrusted(x); {
-	case err != nil:
-		self = []problem.Problem{{What: said.TextOf(err), About: x}}
-	case !why.IsZero():
-		self = []problem.Problem{{What: why, Fix: rd.trustCommand, About: x}}
-	}
-	rd.self, rd.untrusted = self, append(self, rd.untrusted...)
 	var err error
 	if rd.Config, err = a.RunConfig(x); err != nil {
-		rd.broken, rd.self, rd.Problems = true, nil, []problem.Problem{{What: said.TextOf(err), About: x}}
+		rd.broken = true
+		rd.branch.Problems = []problem.Problem{{On: x, What: said.TextOf(err), Severity: problem.Error}}
+		rd.Problems = rd.branch.Problems
 		return rd
 	}
-	stopping, failing := x.problems(a, rd.action)
-	for _, p := range unmetIn(a, rd.all) {
-		if slices.ContainsFunc(rd.untrusted, func(u problem.Problem) bool { return u.About == p.About }) {
-			p.Fix = said.T(rd.trustCommand, " (it trusts "+p.About.Name()+" too)")
-		}
-		stopping = append(stopping, p)
+	rd.branch.Problems = x.problems(a, rd.action)
+	for _, d := range x.Dependencies(a) {
+		rd.branch.Below = append(rd.branch.Below, g.node(d.Dependency, d.Off))
 	}
-	rd.blocked = slices.ContainsFunc(stopping, blocking)
-	rd.Problems = slices.Concat(stopping, failing)
-	if x.action.undeclaredOutcome() {
-		rd.Warnings = append(rd.Warnings, prompts.ErrNoOutcome.Error()+
-			"; until it does, it can report only done or failed, told nothing of what done means")
+	all := rd.branch.All()
+	rd.Problems = problem.Errors(all)
+	for _, p := range all {
+		if p.Severity == problem.Attention {
+			rd.Warnings = append(rd.Warnings, p.What.String())
+		}
+	}
+	rd.stopping = problem.Errors(rd.branch.Problems)
+	for _, n := range rd.all {
+		if p := n.unmet(a); p != nil && (!n.untrusted(a).IsZero() || len(n.open) > 0 && n.outcome() == "") {
+			rd.stopping = append(rd.stopping, *p)
+		}
 	}
 	return rd
 }
 
 func (rd *Readiness) Check(ctx context.Context, a *App, x *Hook) {
-	if !rd.broken {
-		x.action.check(ctx, a, rd)
+	if rd.broken {
+		return
+	}
+	from := len(rd.Problems)
+	x.action.check(ctx, a, rd)
+	for i := from; i < len(rd.Problems); i++ {
+		rd.Problems[i].On, rd.Problems[i].Severity = x, problem.Error
 	}
 }

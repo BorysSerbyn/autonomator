@@ -84,11 +84,11 @@ func (r Review) state(x Installation, err error) (why said.Text, p *problem.Prob
 	switch why = r.why(); {
 	case r.read && !r.Known:
 	case err != nil:
-		return said.Text{}, &problem.Problem{What: said.T("can't be checked: " + err.Error())}
+		return said.Text{}, &problem.Problem{What: said.T("can't be checked: " + err.Error()), Severity: problem.Error}
 	case why.IsZero():
 		return said.Text{}, nil
 	}
-	return why, &problem.Problem{What: said.T("isn't trusted (", why, ")"), Fix: TrustCommand(x)}
+	return why, &problem.Problem{What: said.T("isn't trusted (", why, ")"), Fix: TrustCommand(x), Severity: problem.Error, Setup: true}
 }
 
 func (a *App) notTrusted(x Installation) (why said.Text, p *problem.Problem) {

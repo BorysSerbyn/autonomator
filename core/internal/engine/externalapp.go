@@ -244,7 +244,7 @@ func (e ExternalApp) view(a *App, users dependents) AppFacts {
 		v.Problem, v.Fix = said.T("it ", p.What), p.Fix
 	}
 	if p := a.reopenFailure(e.name); p != nil {
-		v.ReopenFailed, v.ReopenFix = p.Text(), p.Fix
+		v.ReopenFailed, v.ReopenFix = p.What, p.Fix
 	}
 	if v.Trusted {
 		var err error
@@ -278,15 +278,19 @@ func (e ExternalApp) installedWhenNeeded(a *App) bool {
 
 func (e ExternalApp) Unmet(a *App, off bool) *problem.Problem {
 	_, p, _ := e.state(a)
-	switch {
-	case p == nil:
-		return nil
-	case off:
-		return &problem.Problem{What: said.T("holds the app "+e.name+" closed, which ", p.What), Fix: p.Fix}
-	case e.installedWhenNeeded(a):
+	if p == nil || !off && e.installedWhenNeeded(a) {
 		return nil
 	}
-	return &problem.Problem{What: said.T("needs the app "+e.name+", which ", p.What), Fix: p.Fix}
+	out := *p
+	out.What = said.T("the app "+e.name+" ", p.What)
+	return &out
+}
+
+func (e ExternalApp) problems(a *App) []problem.Problem {
+	if p := a.reopenFailure(e.name); p != nil {
+		return []problem.Problem{*p}
+	}
+	return nil
 }
 
 func (e ExternalApp) Resolve(ctx context.Context, a *App, off bool, c claim) (func(), *os.File, error) {

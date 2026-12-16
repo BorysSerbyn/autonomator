@@ -36,8 +36,10 @@ func (p Permission) Unmet(a *App, _ bool) *problem.Problem {
 	if !a.PermissionState().Of(p.id).Blocks() {
 		return nil
 	}
-	return &problem.Problem{Fix: p.fix(), What: said.T("needs the " + permissions.Label(p.id) + " permission, which isn't allowed for " + product.Name)}
+	return &problem.Problem{Fix: p.fix(), What: said.T("the " + permissions.Label(p.id) + " permission isn't allowed for " + product.Name), Severity: problem.Error, Setup: true}
 }
+
+func (Permission) problems(*App) []problem.Problem { return nil }
 
 func (p Permission) fix() said.Text {
 	if where, url := permissionPane(p.id); url == "" {

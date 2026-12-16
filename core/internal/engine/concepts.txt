@@ -5,6 +5,7 @@ facts: facts.go views.go
 dependencies: dependency.go
 dependents: dependents.go
 hooks: hook.go hookstore.go runconfig.go trigger.go llm.go program.go readiness.go
+status tree: tree.go
 streams: stream.go
 plugins: plugin.go
 external apps: externalapp.go holds.go

@@ -48,11 +48,12 @@ func (a *App) SecretsProblems() []problem.Problem {
 		switch {
 		case errors.Is(err, fs.ErrNotExist):
 		case err != nil:
-			out = append(out, problem.Problem{What: said.T(err.Error())})
+			out = append(out, problem.Problem{What: said.T(err.Error()), Severity: problem.Error})
 		case info.Mode().Perm()&^c.mode != 0:
 			out = append(out, problem.Problem{
-				What: said.F("%s is open to others (mode %04o; it should be %04o)", c.path, info.Mode().Perm(), c.mode),
-				Fix:  said.F("chmod %o '%s'", c.mode, c.path),
+				Severity: problem.Error,
+				What:     said.F("%s is open to others (mode %04o; it should be %04o)", c.path, info.Mode().Perm(), c.mode),
+				Fix:      said.F("chmod %o '%s'", c.mode, c.path),
 			})
 		}
 	}

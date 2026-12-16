@@ -2,7 +2,6 @@ package engine
 
 import (
 	"context"
-	"slices"
 	"time"
 
 	"github.com/BorysSerbyn/autonomator/core/internal/apps"
@@ -18,7 +17,7 @@ func (a *App) Diagnose(ctx context.Context, now time.Time, local bool) (out Doct
 		out.Findings = append(out.Findings, Finding{Area: area, Subject: subject, Problem: runstatus.Problem{Text: text, Fix: fix}})
 	}
 	addProblem := func(area, subject string, p problem.Problem) {
-		out.Findings = append(out.Findings, Finding{Area: area, Subject: subject, Problem: runstatus.Problem{Says: p.Text(), FixSays: p.Fix}})
+		out.Findings = append(out.Findings, Finding{Area: area, Subject: subject, Problem: runstatus.Problem{Says: p.What, FixSays: p.Fix}})
 	}
 	kind := func(f Finding) { out.Findings = append(out.Findings, f) }
 
@@ -80,8 +79,8 @@ func (a *App) Diagnose(ctx context.Context, now time.Time, local bool) (out Doct
 		}
 		rd.Check(ctx, a, x)
 		name := x.Name()
-		for _, p := range slices.Concat(rd.Problems, rd.self) {
-			kind(Finding{Subject: name, Section: section, Problem: runstatus.Problem{Says: p.Text(), FixSays: p.Fix}})
+		for _, p := range rd.Problems {
+			kind(Finding{Subject: name, Section: section, Problem: runstatus.Problem{Says: p.What, FixSays: p.Fix}})
 		}
 		for _, w := range rd.Warnings {
 			kind(Finding{Subject: name, Section: section, Kind: "outcome", Why: w, Name: name, Warning: true})

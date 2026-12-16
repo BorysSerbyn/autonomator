@@ -230,11 +230,11 @@ func (a *App) loaded(s Store, name string) (Installation, *problem.Problem) {
 	case err == nil:
 		return x, nil
 	case !s.Exists(a, name):
-		return nil, &problem.Problem{What: said.T("isn't installed"), Fix: s.installFix(name)}
+		return nil, &problem.Problem{What: said.T("isn't installed"), Fix: s.installFix(name), Severity: problem.Error}
 	case errors.As(err, &broken):
-		return nil, &problem.Problem{What: said.T("doesn't load: ", said.TextOf(broken.Err))}
+		return nil, &problem.Problem{What: said.T("doesn't load: ", said.TextOf(broken.Err)), Severity: problem.Error}
 	}
-	return nil, &problem.Problem{What: said.T("doesn't load: ", said.TextOf(err))}
+	return nil, &problem.Problem{What: said.T("doesn't load: ", said.TextOf(err)), Severity: problem.Error}
 }
 
 func (a *App) Installation(s Store, name string) (Installation, error) { return a.find(s, name) }

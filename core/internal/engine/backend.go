@@ -52,7 +52,7 @@ func problemOf(p *llm.Problem) *problem.Problem {
 	if p == nil {
 		return nil
 	}
-	return &problem.Problem{What: p.Text, Fix: p.Fix}
+	return &problem.Problem{What: p.Text, Fix: p.Fix, Severity: problem.Error}
 }
 
 var saveLoginPath = sysenv.SaveLoginShellPath

@@ -52,10 +52,12 @@ func (s SignIn) describe(a *App, r *DependencyFacts) {
 
 func (s SignIn) Unmet(a *App, _ bool) *problem.Problem {
 	if v := s.view(a, dependents{}); !v.SignedIn && v.Problem == "" {
-		return &problem.Problem{What: said.T("needs the " + s.name + " sign-in"), Fix: v.Fix}
+		return &problem.Problem{What: said.T(s.name + " isn't signed in"), Fix: v.Fix, Severity: problem.Error, Setup: true}
 	}
 	return nil
 }
+
+func (SignIn) problems(*App) []problem.Problem { return nil }
 
 func (a *App) signInSet() *signin.Set {
 	a.passMu.Lock()

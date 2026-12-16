@@ -210,8 +210,9 @@ func (l *promptAction) problems(a *App) []problem.Problem {
 	if folder := c.Folder; folder != "" {
 		if info, err := os.Stat(folder); err != nil || !info.IsDir() {
 			out = append(out, problem.Problem{
-				What: said.T("its folder " + folder + " doesn't exist"),
-				Fix:  said.T("create it, or `", said.Cmd("settings", "set", l.key("folder"), "<folder>"), "`"),
+				Severity: problem.Error,
+				What:     said.T("its folder " + folder + " doesn't exist"),
+				Fix:      said.T("create it, or `", said.Cmd("settings", "set", l.key("folder"), "<folder>"), "`"),
 			})
 		}
 	}
@@ -219,8 +220,9 @@ func (l *promptAction) problems(a *App) []problem.Problem {
 		if len(c.BuiltinTools) > 0 {
 			if err := b.CheckBuiltins(c.BuiltinTools); err != nil {
 				out = append(out, problem.Problem{
-					What: said.T("on the " + b.Name() + " backend, " + err.Error()),
-					Fix:  said.T("`", said.Cmd("settings", "set", l.key("builtinTools"), "<tools>"), "`, or another llm.backend"),
+					Severity: problem.Error,
+					What:     said.T("on the " + b.Name() + " backend, " + err.Error()),
+					Fix:      said.T("`", said.Cmd("settings", "set", l.key("builtinTools"), "<tools>"), "`, or another llm.backend"),
 				})
 			}
 		}

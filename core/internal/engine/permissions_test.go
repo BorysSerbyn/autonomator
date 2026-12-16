@@ -93,7 +93,7 @@ func (a *App) reloaded(t *testing.T) *App {
 func problemsAbout(rd Readiness) map[string]problem.Problem {
 	out := map[string]problem.Problem{}
 	for _, p := range rd.Problems {
-		if permission, ok := p.About.(Permission); ok {
+		if permission, ok := p.On.(Permission); ok {
 			out[permission.id] = p
 		}
 	}
@@ -180,12 +180,12 @@ func TestAStreamFollowsItsPermission(t *testing.T) {
 		t.Fatal("started without its permission")
 	}
 	x, _ := a.Runnable("on-key")
-	if probs := problemsAbout(a.Assess(x)); probs["input-monitoring"].Text().String() != "its stream keys needs the Input Monitoring permission, which isn't allowed for Autonomator" {
+	if probs := problemsAbout(a.Assess(x)); probs["input-monitoring"].What.String() != "the Input Monitoring permission isn't allowed for Autonomator" {
 		t.Fatalf("the hook's problem: %+v", probs)
 	}
 	setups := statusOf(t, a, time.Now())
 	if ps := setups["on-key"].Problems; setups["on-key"].Stream != "keys" || len(ps) != 1 || ps[0].Stream != "keys" ||
-		ps[0].Text != "keys needs the Input Monitoring permission, which isn't allowed for Autonomator" {
+		ps[0].Text != "the Input Monitoring permission isn't allowed for Autonomator" {
 		t.Fatalf("run status: %+v", setups["on-key"])
 	}
 
@@ -202,19 +202,19 @@ func TestAStreamFollowsItsPermission(t *testing.T) {
 		StartedAt: before, FinishedAt: &before, Outcome: runstatus.OutcomeFailed, Reason: "not allowed to listen"})
 	keyboard := errors.New("its stream ended: can't listen to the keyboard")
 	failStream(t, e, a, "keys", keyboard)
-	failing := "its stream keys is failing: " + keyboard.Error()
+	failing := "the stream keys is failing: " + keyboard.Error()
 	s, reasons := reasonTexts(t, a)
-	if !slices.Equal(reasons, []string{"on-key failed", "keys is failing: " + keyboard.Error() + " (on-key and say-hi listen to it)"}) || s.Reasons[1].Stream != "keys" || s.Reasons[1].Hook != "" {
+	if !slices.Equal(reasons, []string{"on-key failed", failing + " (on-key and say-hi listen to it)"}) || s.Reasons[1].Stream != "keys" || s.Reasons[1].Hook != "" {
 		t.Fatalf("failing: %q", reasons)
 	}
-	if probs := a.Assess(x).Problems; len(probs) != 1 || probs[0].Text().String() != failing || x.problemOf(probs[0]).Stream == "" {
+	if probs := a.Assess(x).Problems; len(probs) != 1 || probs[0].What.String() != failing || x.problemOf(a.Assess(x), probs[0]).Stream == "" {
 		t.Fatalf("the hook's problems: %+v", probs)
 	}
 
 	fake.set("input-monitoring", permissions.Missing)
 	recordDependencies(a, e, time.Now())
 	s, reasons = reasonTexts(t, a)
-	if len(reasons) != 1 || reasons[0] != "keys needs the Input Monitoring permission, which isn't allowed for Autonomator (on-key and say-hi listen to it)" || s.Health != runstatus.HealthError {
+	if len(reasons) != 1 || reasons[0] != "the Input Monitoring permission isn't allowed for Autonomator (on-key and say-hi listen to it)" || s.Health != runstatus.HealthError {
 		t.Fatalf("taken away: %s %q", s.Health, reasons)
 	}
 	if st, _ := streams.LoadState(a.Layout.StreamState()); st.Streams["keys"].Error != "" {

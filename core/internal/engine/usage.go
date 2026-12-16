@@ -80,3 +80,20 @@ func (a *App) SetStatusLine(command string) (StatusLineOutput, error) {
 	out.Wraps, _ = statusline.Original(format, a.Layout.StatusLine())
 	return out, nil
 }
+
+func (a *App) planUsageUnread() (why string, installed, ok bool, err error) {
+	b, err := a.Backend()
+	if err != nil || b.Usage().Kind() != usage.KindPlan {
+		return "", false, false, err
+	}
+	plan, err := usage.LoadPlan(a.Layout.PlanUsage())
+	if err != nil || !plan.CantRead() {
+		return "", false, false, err
+	}
+	format, err := claudecode.StatusLine(a.LLMEnv())
+	if err != nil {
+		return "", false, false, nil
+	}
+	installed, err = statusline.Installed(format)
+	return plan.TryError, installed, err == nil, err
+}

@@ -166,7 +166,7 @@ func (a *App) reopenFailed(h apps.Holds, name string, why said.Text) {
 }
 
 func reopenBody(p problem.Problem) said.Text {
-	body := p.Text()
+	body := p.What
 	if len(body.Parts) > 0 {
 		body.Parts[0].Text = words.Capitalize(body.Parts[0].Text)
 	}
@@ -180,7 +180,7 @@ func (a *App) reopenProblem(name string, why said.Text) problem.Problem {
 	if len(why.Parts) > 0 {
 		why.Parts[0].Text = strings.TrimPrefix(why.Parts[0].Text, "it ")
 	}
-	p := problem.Problem{What: said.T("was running before its holds and couldn't be reopened: ", why), Fix: said.T(said.Cmd("apps", "open", name))}
+	p := problem.Problem{On: ExternalApp{name}, What: said.T(name+" was running before its holds and couldn't be reopened: ", why), Fix: said.T(said.Cmd("apps", "open", name)), Severity: problem.Error}
 	if _, now, _ := (ExternalApp{name}).state(a); now != nil {
 		p.Fix = now.Fix
 	}

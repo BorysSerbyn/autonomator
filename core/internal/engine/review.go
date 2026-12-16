@@ -85,9 +85,9 @@ func (a *App) ApplyTrust(x Installation, r *TrustReview, resume bool) (said.Text
 	}
 	for _, p := range x.Dependencies(a).Unmet(a) {
 		if p.Fix.IsZero() {
-			done = append(done, said.T("Before it runs, ", p.Text()))
+			done = append(done, said.T("Before it runs, ", p.What))
 		} else {
-			done = append(done, said.T("Before it runs, ", p.Text(), " (fix: ", p.Fix, ")"))
+			done = append(done, said.T("Before it runs, ", p.What, " (fix: ", p.Fix, ")"))
 		}
 	}
 	return said.T(said.Join(". ", done...), "."), nil

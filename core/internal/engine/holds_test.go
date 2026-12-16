@@ -282,7 +282,7 @@ func TestWhatAHoldIsTrustedWith(t *testing.T) {
 	b := permApp(t, "", lens, shutter)
 	both := writePrompt(t, b, "both", "autonomator.servers: [lens, shutter]\n")
 	if !slices.ContainsFunc(b.Assess(both).Problems, func(p problem.Problem) bool {
-		return strings.HasPrefix(p.Text().String(), "its plugin lens needs photos and its plugin shutter holds it closed: an app can't be both running and closed")
+		return strings.HasPrefix(p.What.String(), "needs the app photos running and holds it closed")
 	}) {
 		t.Fatalf("a routine whose plugins need and hold one app: %+v", b.Assess(both).Problems)
 	}

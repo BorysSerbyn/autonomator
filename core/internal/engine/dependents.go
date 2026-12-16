@@ -9,15 +9,15 @@ import (
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/problem"
 )
 
-func (a *App) dependencyRows(ns []node, untrusted []problem.Problem) []DependencyFacts {
+func (a *App) dependencyRows(ns []node, untrusted ...problem.Problem) []DependencyFacts {
 	out := make([]DependencyFacts, len(ns))
 	for i, n := range ns {
 		by := make([]said.Text, len(n.users))
 		for j, d := range n.users {
-			by[j] = problem.Who(d)
+			by[j] = who(d)
 		}
 		out[i] = DependencyFacts{Name: n.Name(), Called: n.called(), Off: n.Off, By: by,
-			TrustedToo: slices.ContainsFunc(untrusted, func(p problem.Problem) bool { return p.About == n.Dependency })}
+			TrustedToo: slices.ContainsFunc(untrusted, func(p problem.Problem) bool { return p.On == n.Dependency })}
 		n.describe(a, &out[i])
 	}
 	return out

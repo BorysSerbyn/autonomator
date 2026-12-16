@@ -456,11 +456,16 @@ func stuck(run Run, now time.Time) bool {
 }
 
 func whyUnhealthy(r Entry, now time.Time) Reason {
-	why := Reason{Target: Target{Hook: r.Name, Section: r.Section}.Aimed(""), Health: HealthError}
 	if len(r.Problems) > 0 {
+		why := Reason{Target: Target{Hook: r.Name, Section: r.Section}.Aimed(""), Health: HealthError}
 		why.Says, why.DetailSays = said.T(r.Name+" can't run"), said.Join("; ", problemTexts(r.Problems)...)
 		return why
 	}
+	return r.RunTrouble(now)
+}
+
+func (r Entry) RunTrouble(now time.Time) Reason {
+	why := Reason{Target: Target{Hook: r.Name, Section: r.Section}.Aimed(""), Health: HealthError}
 	if r.NextRunAt != nil && now.Sub(*r.NextRunAt) > SchedulerGrace {
 		why.Says = said.F("%s didn't start at %s", r.Name, r.NextRunAt.Local().Format("15:04"))
 		why.DetailSays = said.T("Its occurrence passed without a run: the scheduler may be stuck.")

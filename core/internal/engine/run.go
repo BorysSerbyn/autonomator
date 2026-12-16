@@ -299,7 +299,7 @@ func runOutcome(started, finished time.Time, res *RunResult, runErr error) runst
 	var unmet unmetError
 	switch {
 	case errors.As(runErr, &unmet):
-		run.Outcome = outcomeOf(unmet.Problem)
+		run.Outcome = unmet.outcome
 		run.Reason, run.ReasonSays = said.FromErr(runErr)
 	case errors.Is(runErr, mcp.ErrNeedsReauth):
 		run.Outcome = runstatus.OutcomeNeedsReauth
