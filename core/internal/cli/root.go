@@ -32,7 +32,7 @@ func NewRoot(plugins []pluginapi.Plugin) *cobra.Command {
 	root.PersistentPreRun = func(cmd *cobra.Command, _ []string) { adoptLoginPath(cmd) }
 	root.PersistentPostRun = func(cmd *cobra.Command, _ []string) { refreshStatus(cmd) }
 	root.AddCommand(newAutomationsCmds()...)
-	root.AddCommand(newVersionCmd(), newAuthCmd(), newSettingsCmd(), newMCPCmd(), newRunCmd(), newDaemonCmd(), newPathsCmd(), newUpdateCmd(), newRunsCmd(), newTemplatesCmd(), newPluginsCmd(), newStartCmd(), newStopCmd(), newScheduleCmd(), newUsageCmd(), newSetupCmd(), newNotificationsCmd(), newStatusCmd(), newServeCmd(), newEventsCmd(), newRemotesCmd(), newDoctorCmd(), newMemoryCmd(), newLoginItemsCmd(), newUninstallCmd(), newGuideCmd(), newStreamsCmd(), newAppsCmd(), newPermissionsCmd())
+	root.AddCommand(newVersionCmd(), newAuthCmd(), newSettingsCmd(), newMCPCmd(), newRunCmd(), newDaemonCmd(), newPathsCmd(), newUpdateCmd(), newRunsCmd(), newTemplatesCmd(), newPluginsCmd(), newStartCmd(), newStopCmd(), newScheduleCmd(), newUsageCmd(), newSetupCmd(), newNotificationsCmd(), newStatusCmd(), newServeCmd(), newEventsCmd(), newRemotesCmd(), newDoctorCmd(), newMemoryCmd(), newLoginItemsCmd(), newUninstallCmd(), newGuideCmd(), newStreamsCmd(), newAppsCmd(), newPermissionsCmd(), newWatchCmd())
 	root.InitDefaultHelpCmd()
 	root.InitDefaultCompletionCmd()
 	for name, why := range map[string]string{"help": "tool descriptions carry the help", "completion": "shell completion scripts"} {

@@ -29,6 +29,7 @@ import (
 	"github.com/BorysSerbyn/autonomator/core/internal/permissions"
 	"github.com/BorysSerbyn/autonomator/core/internal/product"
 	"github.com/BorysSerbyn/autonomator/core/internal/secrets"
+	"github.com/BorysSerbyn/autonomator/core/internal/watch"
 	"github.com/BorysSerbyn/autonomator/core/pluginapi"
 	sdk "github.com/modelcontextprotocol/go-sdk/mcp"
 )
@@ -88,6 +89,10 @@ func TestMain(m *testing.M) {
 	}
 	if os.Getenv(engine.PermissionsProbeEnv) != "" {
 		printPermissionsProbe()
+		os.Exit(0)
+	}
+	if len(os.Args) > 1 && os.Args[1] == engine.WatchCommand {
+		_ = watch.Print(context.Background(), os.Stdout, os.Args[2:], 100*time.Millisecond)
 		os.Exit(0)
 	}
 	if os.Getenv(foreignEnv) != "" {

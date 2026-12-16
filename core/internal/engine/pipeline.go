@@ -45,7 +45,9 @@ func newPipeline(ctx context.Context, a *App) *pipeline {
 func (p *pipeline) tick(ctx context.Context, ps *pass) error {
 	clocked := slices.Clone(ps.clocked)
 	for _, h := range p.gatherers {
-		clocked = append(clocked, clock.Hook{Name: h.Name, Trigger: h.Trigger().Trigger, On: true, Parallel: true})
+		if h.Trigger().On == nil {
+			clocked = append(clocked, clock.Hook{Name: h.Name, Trigger: h.Trigger().Trigger, On: true, Parallel: true})
+		}
 	}
 	return p.clock.Tick(ctx, clocked, ps.now)
 }
@@ -75,7 +77,7 @@ func (p *pipeline) sync(ctx context.Context, a *App, ps *pass) {
 		logf("streams: %v", err)
 		return
 	}
-	p.runner.Sync(ctx, want)
+	p.runner.Sync(ctx, append(want, p.a.held().top().streams...))
 }
 
 func (p *pipeline) hold(ps *pass) {
@@ -119,6 +121,11 @@ func streamRuns(a *App, listening map[string][]*automation) ([]streams.Run, erro
 }
 
 func (p *pipeline) heard(ctx context.Context, stream string, evs []occurrence.Observed, now time.Time) {
+	for _, h := range p.gatherers {
+		if on := h.Trigger().On; on != nil && on.Stream == stream {
+			p.disp.Submit(ctx, dispatch.Due{Occurrence: occurrence.Of(h.Name, occurrence.OnEvent, evs...), Staleness: h.Trigger().Staleness, Parallel: !h.Queued(), Batch: true})
+		}
+	}
 	for _, ev := range evs {
 		p.mu.Lock()
 		targets := p.listening[stream]

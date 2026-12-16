@@ -135,3 +135,17 @@ func TestDoctorSeesASignInMadeAfterTheSchedulerStarted(t *testing.T) {
 		t.Fatalf("doctor didn't check the sign-in again first: %+v %v", s, err)
 	}
 }
+
+func TestAnAutomationDeletedByHandLeavesTheDaemon(t *testing.T) {
+	a := testApp(t)
+	addOnEvents(t, a, "backup", "program.yaml", "executable: ./act\nwrites: false\nschedule: \"0 2 * * *\"\n", "true\n")
+	startDaemon(t, a, "backup")
+	x, err := a.Runnable("backup")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := os.RemoveAll(filepath.Dir(x.Path())); err != nil {
+		t.Fatal(err)
+	}
+	within(t, "it left run status", time.Now(), func() bool { return statusHook(a, "backup") == nil })
+}

@@ -9,6 +9,7 @@ import (
 	"github.com/BorysSerbyn/autonomator/core/internal/llm"
 	"github.com/BorysSerbyn/autonomator/core/internal/runstatus"
 	"github.com/BorysSerbyn/autonomator/core/internal/said"
+	"github.com/BorysSerbyn/autonomator/core/internal/streams"
 	"github.com/BorysSerbyn/autonomator/core/internal/usage"
 )
 
@@ -20,6 +21,7 @@ type appNode struct {
 	below, paused       []Node
 	gatherers           []*Hook
 	checkingPermissions *Hook
+	streams             []streams.Run
 }
 
 func (g *graph) top() *appNode { return g.hold(appKey, func() Node { return &appNode{} }).(*appNode) }
@@ -31,6 +33,7 @@ type coreState struct {
 	secrets          []problem.Problem
 	automations      int
 	waiting          []runstatus.Waiting
+	streamsFailing   []said.Text
 }
 
 type backendReading struct {
@@ -116,6 +119,9 @@ func (n *appNode) Problems() []problem.Problem {
 	if u := n.usage.Load(); u != nil && u.Over {
 		add(said.T("scheduled runs don't start: "+u.Reason), said.T(u.Fix), problem.Attention, false)
 	}
+	for _, failing := range st.streamsFailing {
+		add(failing, said.Text{}, problem.Error, false)
+	}
 	for _, h := range n.gatherers {
 		if run := h.LastRun(); run != nil && run.Outcome == runstatus.OutcomeFailed {
 			add(said.T("can't "+h.Name+": "+run.Reason), said.Text{}, problem.Attention, false)
@@ -131,9 +137,16 @@ func (n *appNode) Problems() []problem.Problem {
 	return out
 }
 
-func (a *App) coreState(problem said.Text, automations int, waiting []runstatus.Waiting) *coreState {
-	return &coreState{schedulerProblem: problem, migration: a.MigrationProblem(), leftAsIs: a.Layout.LeftAsIs(),
+func (a *App) coreState(problem said.Text, automations int, waiting []runstatus.Waiting, own []streams.Run) *coreState {
+	st := &coreState{schedulerProblem: problem, migration: a.MigrationProblem(), leftAsIs: a.Layout.LeftAsIs(),
 		secrets: a.SecretsProblems(), automations: automations, waiting: waiting}
+	states := a.StreamStates()
+	for _, r := range own {
+		if s := states[r.Stream.Name]; s != nil && !s.Failing().IsZero() {
+			st.streamsFailing = append(st.streamsFailing, said.T("can't "+r.Stream.Name+": ", s.Failing()))
+		}
+	}
+	return st
 }
 
 type brokenHook struct{ b Broken }
@@ -202,7 +215,7 @@ func (a *App) judgement(g *graph, f *runstatus.Facts, waiting []runstatus.Waitin
 	}
 	defer g.forgetUnused()
 	top := g.app()
-	top.state.Store(a.coreState(g.schedulerProblem(), len(all)+len(broken), waiting))
+	top.state.Store(a.coreState(g.schedulerProblem(), len(all)+len(broken), waiting, top.streams))
 	if len(top.gatherers) == 0 {
 		_ = readBackend(context.Background(), a, top)
 	}

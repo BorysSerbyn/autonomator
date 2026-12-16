@@ -1,6 +1,12 @@
 package engine
 
-import "fmt"
+import (
+	"fmt"
+	"os"
+
+	"github.com/BorysSerbyn/autonomator/core/internal/programs"
+	"github.com/BorysSerbyn/autonomator/core/internal/streams"
+)
 
 var alwaysHeld []func(g *graph)
 
@@ -65,4 +71,18 @@ func (g *graph) owners() []owner {
 		}
 	}
 	return out
+}
+
+const WatchCommand = "watch"
+
+func watchingInstallations(l Layout) streams.Run {
+	exe, err := os.Executable()
+	args := []string{WatchCommand, l.Config(), l.Plugins()}
+	for _, s := range stores {
+		args = append(args, s.folder(l))
+	}
+	s := streams.Stream{Name: "watch the installations", Mode: streams.ModeLive, Program: programs.Program{Executable: exe, Args: args}}
+	return streams.Run{Stream: s, Invoke: func() (programs.Invocation, error) {
+		return programs.Invocation{Executable: exe, Args: args, Dir: l.Data(), Env: os.Environ(), Log: logWriter{"stream " + s.Name}}, err
+	}}
 }
