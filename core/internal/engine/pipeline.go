@@ -86,9 +86,19 @@ func (p *pipeline) gathers(gatherers []*gatherer) {
 }
 
 func (p *pipeline) gatherAll(ctx context.Context) {
+	p.gatherNow(ctx, func(*gatherer) bool { return true })
+}
+
+func (p *pipeline) gatherDue(ctx context.Context) {
+	p.gatherNow(ctx, func(gt *gatherer) bool { return gt.due.Load() })
+}
+
+func (p *pipeline) gatherNow(ctx context.Context, which func(gt *gatherer) bool) {
 	var dues []dispatch.Due
 	for name, gt := range p.gatherers {
-		dues = append(dues, dispatch.Due{Occurrence: occurrence.At(name, occurrence.Manual, time.Now()), Staleness: gt.every, Parallel: true, Batch: true})
+		if which(gt) {
+			dues = append(dues, dispatch.Due{Occurrence: occurrence.At(name, occurrence.Manual, time.Now()), Staleness: gt.every, Parallel: true, Batch: true})
+		}
 	}
 	p.disp.SubmitAll(ctx, dues)
 }

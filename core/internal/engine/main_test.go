@@ -14,6 +14,7 @@ import (
 	"github.com/BorysSerbyn/autonomator/core/internal/llm/claudecode"
 	"github.com/BorysSerbyn/autonomator/core/internal/llm/codex"
 	"github.com/BorysSerbyn/autonomator/core/internal/permissions"
+	"github.com/BorysSerbyn/autonomator/core/internal/usage"
 )
 
 func TestMain(m *testing.M) {
@@ -32,7 +33,7 @@ func TestMain(m *testing.M) {
 	undo := fakeCLIsOnPath()
 	codex.CodexLoginStatus = func(context.Context, string, codex.Protocol) (string, error) { return "", nil }
 	saveLoginPath = func(string) error { return nil }
-	refreshUsage = func(context.Context, *App) error { return nil }
+	measureUsage = func(context.Context, *App) (usage.Report, error) { return usage.Report{}, nil }
 	autoUpdates = false
 	updateCommand = func(*App, []string) (*exec.Cmd, error) { return nil, errors.New("tests never install updates") }
 	checkPermission = func(string) permissions.Status { return permissions.Unsupported }

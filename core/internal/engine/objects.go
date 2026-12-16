@@ -3,6 +3,7 @@ package engine
 import (
 	"context"
 	"maps"
+	"slices"
 	"sync"
 	"sync/atomic"
 
@@ -83,13 +84,23 @@ func (g *graph) object(d Dependency) object {
 	return o
 }
 
-func (g *graph) gatherer(kind string) *gatherer {
+func (g *graph) gatherersOf(kind string) []*gatherer {
+	var out []*gatherer
 	for _, gt := range g.gatherers {
 		if gt.kind == kind {
-			return gt
+			out = append(out, gt)
 		}
 	}
-	return nil
+	return out
+}
+
+func (g *graph) added(n Node, kind string, kept bool) {
+	if kept {
+		return
+	}
+	for _, gt := range g.gatherersOf(kind) {
+		gt.added(context.Background(), g.a, n)
+	}
 }
 
 func (g *graph) gathering(gatherers ...*gatherer) *graph {
@@ -100,25 +111,24 @@ func (g *graph) gathering(gatherers ...*gatherer) *graph {
 	return g
 }
 
-func (g *graph) of(kind string) []object {
+func (g *graph) of(kind string) []Node {
 	g.mu.Lock()
 	defer g.mu.Unlock()
-	var out []object
-	for _, n := range g.kept {
-		if o, ok := n.(object); ok && o.definition().called() == kind {
-			out = append(out, o)
+	var out []Node
+	for key, n := range g.kept {
+		if o, ok := n.(object); ok && o.definition().called() == kind || key == kind {
+			out = append(out, n)
 		}
 	}
 	return out
 }
 
 func (g *graph) fill(o object, kept bool) {
-	switch gt := g.gatherer(o.definition().called()); {
-	case gt == nil:
+	kind := o.definition().called()
+	if !slices.ContainsFunc(g.gatherersOf(kind), func(gt *gatherer) bool { return gt.owns }) {
 		_ = o.gather(context.Background(), g.a)
-	case !kept:
-		gt.check(context.Background(), g.a, o)
 	}
+	g.added(o, kind, kept)
 	if sub, ok := o.definition().(Dependent); ok {
 		o.(linked).link(g.nodes(sub.Dependencies(g.a)))
 	}
