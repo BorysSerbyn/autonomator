@@ -40,6 +40,7 @@ type remoteKeeper struct {
 	swept      bool
 	changed    func()
 	change     func(StateChange) error
+	notes      func(remote string) (*notifications.File, error)
 	published  string
 }
 
@@ -103,25 +104,6 @@ func (k *remoteKeeper) forget(name string) {
 	if err := k.change(&remoteForgotten{Name: name}); err != nil {
 		logf("remote %s: %v", name, err)
 	}
-}
-
-type mirrored struct {
-	Remote        string
-	Notifications []notifications.Notification
-	At            time.Time
-}
-
-func (c *mirrored) Apply(a *App) error {
-	return a.Layout.changeNotes(c.Remote, func(f *notifications.File) error {
-		f.Upsert(c.Notifications, notificationKeep(a.Layout), c.At)
-		return nil
-	})
-}
-
-type remoteForgotten struct{ Name string }
-
-func (c *remoteForgotten) Apply(a *App) error {
-	return atomicfile.Forget(a.Layout.State(), notesKey+c.Name)
 }
 
 func (k *remoteKeeper) stop() {
@@ -197,7 +179,7 @@ func (k *remoteKeeper) keep(r *keptRemote, list []notifications.Notification, re
 			list[i].DeliveredAt = &now
 		}
 	}
-	f, err := k.layout.notes(r.name)
+	f, err := k.notes(r.name)
 	if err != nil {
 		logf("remote %s: notifications: %v", r.name, err)
 		return

@@ -7,6 +7,10 @@ import (
 	"sync"
 	"sync/atomic"
 
+	"github.com/BorysSerbyn/autonomator/core/internal/atomicfile"
+	"github.com/BorysSerbyn/autonomator/core/internal/notifications"
+	"github.com/BorysSerbyn/autonomator/core/internal/trust"
+
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/problem"
 	"github.com/BorysSerbyn/autonomator/core/internal/runstatus"
 	"github.com/BorysSerbyn/autonomator/core/internal/said"
@@ -40,16 +44,20 @@ type linked interface{ link(below []Node) }
 func (e *edges) link(below []Node) { e.below.Store(&below) }
 
 type graph struct {
-	a         *App
-	mu        sync.Mutex
-	kept      map[string]Node
-	used      map[string]bool
-	gatherers []*gatherer
-	scheduler atomic.Pointer[said.Text]
-	remotes   func() []runstatus.Remote
+	a          *App
+	mu         sync.Mutex
+	kept       map[string]Node
+	used       map[string]bool
+	installed  map[string]bool
+	installing map[string]bool
+	gatherers  []*gatherer
+	scheduler  atomic.Pointer[said.Text]
+	remotes    func() []runstatus.Remote
 }
 
-func newGraph() *graph { return &graph{kept: map[string]Node{}, used: map[string]bool{}} }
+func newGraph() *graph {
+	return &graph{kept: map[string]Node{}, used: map[string]bool{}, installed: map[string]bool{}}
+}
 
 func (a *App) graph() *graph { return newGraph().reload(a) }
 
@@ -77,7 +85,7 @@ func (g *graph) schedulerProblem() said.Text {
 func (g *graph) forgetUnused() {
 	g.mu.Lock()
 	defer g.mu.Unlock()
-	maps.DeleteFunc(g.kept, func(key string, _ Node) bool { return !g.used[key] })
+	maps.DeleteFunc(g.kept, func(key string, _ Node) bool { return !g.used[key] && !g.installed[key] })
 }
 
 func (g *graph) keep(key string, made func() Node) (n Node, kept, fresh bool) {
@@ -134,7 +142,7 @@ func (g *graph) of(kind string) []Node {
 	defer g.mu.Unlock()
 	var out []Node
 	for key, n := range g.kept {
-		if o, ok := n.(object); ok && o.definition().called() == kind || key == kind {
+		if o, ok := n.(object); ok && o.definition().called() == kind || !ok && key == kind {
 			out = append(out, n)
 		}
 	}
@@ -187,4 +195,122 @@ func problemsBelow(top Node) []problem.Problem {
 	}
 	visit(top)
 	return out
+}
+
+type owner interface {
+	Node
+	own() *installationState
+}
+
+type installationState struct {
+	trusted atomic.Pointer[trust.Record]
+	ran     atomic.Pointer[runstatus.Ran]
+}
+
+type savedInstallation struct {
+	Trust *trust.Record  `json:"trust,omitempty"`
+	Runs  *runstatus.Ran `json:"runs,omitempty"`
+}
+
+func (s *installationState) own() *installationState { return s }
+
+func (s *installationState) runs() runstatus.Ran {
+	if r := s.ran.Load(); r != nil {
+		return *r
+	}
+	return runstatus.Ran{}
+}
+
+func (s *installationState) changeRuns(change func(*runstatus.Ran)) {
+	r := s.runs()
+	change(&r)
+	s.ran.Store(&r)
+}
+
+func (s *installationState) saved() any {
+	v := savedInstallation{Trust: s.trusted.Load(), Runs: s.ran.Load()}
+	if v.Trust == nil && v.Runs == nil {
+		return nil
+	}
+	return v
+}
+
+func (s *installationState) restore(states atomicfile.States, key string) error {
+	v, err := atomicfile.Load[savedInstallation](states, key)
+	s.trusted.Store(v.Trust)
+	s.ran.Store(v.Runs)
+	return err
+}
+
+func (g *graph) hold(key string, made func() Node) Node {
+	g.mu.Lock()
+	defer g.mu.Unlock()
+	n, ok := g.kept[key]
+	if !ok {
+		n = made()
+		g.kept[key] = n
+	}
+	g.installed[key] = true
+	if g.installing != nil {
+		g.installing[key] = true
+	}
+	return n
+}
+
+const appKey = "core"
+
+type coreNotes struct {
+	notes atomic.Pointer[map[string]notifications.File]
+}
+
+func (n *coreNotes) notesOwn() *coreNotes { return n }
+
+func (g *graph) notes() *coreNotes {
+	g.mu.Lock()
+	defer g.mu.Unlock()
+	return g.kept[appKey].(interface{ notesOwn() *coreNotes }).notesOwn()
+}
+
+type savedApp struct {
+	Notifications map[string]notifications.File `json:"notifications,omitempty"`
+}
+
+func (n *coreNotes) saved() any {
+	notes := n.notes.Load()
+	if notes == nil || len(*notes) == 0 {
+		return nil
+	}
+	return savedApp{Notifications: *notes}
+}
+
+func (n *coreNotes) restore(s atomicfile.States, key string) error {
+	v, err := atomicfile.Load[savedApp](s, key)
+	n.notes.Store(&v.Notifications)
+	return err
+}
+
+func (n *coreNotes) notesOf(remote string) *notifications.File {
+	f := notifications.File{}
+	if notes := n.notes.Load(); notes != nil {
+		f = (*notes)[remote]
+	}
+	return &notifications.File{Notifications: slices.Clone(f.Notifications)}
+}
+
+func (n *coreNotes) changeNotes(remote string, change func(f *notifications.File) error) error {
+	f := n.notesOf(remote)
+	if err := change(f); err != nil {
+		return err
+	}
+	n.setNotes(func(m map[string]notifications.File) { m[remote] = *f })
+	return nil
+}
+
+func (n *coreNotes) setNotes(change func(m map[string]notifications.File)) {
+	m := map[string]notifications.File{}
+	if notes := n.notes.Load(); notes != nil {
+		maps.Copy(m, *notes)
+	}
+	change(m)
+	n.notes.Store(&m)
 }

@@ -59,6 +59,7 @@ type Store interface {
 	forget(a *App, name string) error
 	section(a *App, name string) string
 	folder(l Layout) string
+	holder(g *graph, name string) owner
 }
 
 type place struct {
@@ -427,4 +428,13 @@ func dirHash(dir string) (string, error) {
 	}
 	sort.Strings(lines)
 	return templates.TextHash(strings.Join(lines, "\n")), nil
+}
+
+func (a *App) storeHaving(name string) Store {
+	for _, s := range stores {
+		if s.Exists(a, name) {
+			return s
+		}
+	}
+	return nil
 }

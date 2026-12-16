@@ -13,14 +13,15 @@ import (
 	"github.com/BorysSerbyn/autonomator/core/internal/usage"
 )
 
-const appKey = "app"
-
 type appNode struct {
-	state         atomic.Pointer[coreState]
-	backend       atomic.Pointer[backendReading]
-	usage         atomic.Pointer[usage.Report]
+	state   atomic.Pointer[coreState]
+	backend atomic.Pointer[backendReading]
+	usage   atomic.Pointer[usage.Report]
+	coreNotes
 	below, paused []Node
 }
+
+func (g *graph) top() *appNode { return g.hold(appKey, func() Node { return &appNode{} }).(*appNode) }
 
 type coreState struct {
 	schedulerProblem said.Text
@@ -191,6 +192,7 @@ func (a *App) judgement(g *graph, f *runstatus.Facts, waiting []runstatus.Waitin
 	if err != nil {
 		return nil, nil, err
 	}
+	g.install()
 	defer g.forgetUnused()
 	top := g.app()
 	top.state.Store(a.coreState(g.schedulerProblem(), len(all)+len(broken), waiting))

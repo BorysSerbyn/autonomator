@@ -20,7 +20,7 @@ func keeping(t *testing.T, a *App) (pass func(map[string]config.RemoteCore)) {
 	t.Helper()
 	k := newRemoteKeeper(a.Layout)
 	k.fetchDelay = 20 * time.Millisecond
-	k.changed, k.change = func() {}, a.change
+	k.changed, k.change, k.notes = func() {}, a.change, a.notesOf
 	keepers.Store(a.Layout.Data(), k)
 	ctx, cancel := context.WithCancel(context.Background())
 	t.Cleanup(func() { cancel(); k.stop() })
@@ -29,20 +29,18 @@ func keeping(t *testing.T, a *App) (pass func(map[string]config.RemoteCore)) {
 	return pass
 }
 
-func snapshot(t *testing.T, a *App) (*notifications.File, bool) {
-	t.Helper()
-	s, err := atomicfile.ReadStates(a.Layout.State())
-	if err != nil {
-		t.Fatal(err)
-	}
-	if _, ok := s[notesKey+"homelab"]; !ok {
+func copyOf(a *App, remote string) (*notifications.File, bool) {
+	notes := a.held().notes().notes.Load()
+	if notes == nil {
 		return &notifications.File{}, false
 	}
-	f, err := a.Layout.notes("homelab")
-	if err != nil {
-		t.Fatal(err)
-	}
-	return f, true
+	f, ok := (*notes)[remote]
+	return &f, ok
+}
+
+func snapshot(t *testing.T, a *App) (*notifications.File, bool) {
+	t.Helper()
+	return copyOf(a, "homelab")
 }
 
 func ids(list []notifications.Notification) string {
@@ -105,14 +103,12 @@ func TestRemoteNotificationsDelivered(t *testing.T) {
 	if err := atomicfile.WriteJSON(gone, struct{}{}); err != nil {
 		t.Fatal(err)
 	}
-	if err := atomicfile.Save(here.Layout.State(), map[string]notifications.File{notesKey + "gone": {}}); err != nil {
-		t.Fatal(err)
-	}
+	here.held().notes().setNotes(func(m map[string]notifications.File) { m["gone"] = notifications.File{} })
 	setRemote(t, other, "me@homelab")
 	keeping(t, other)
 	setRemote(t, here, "me@homelab")
 	pass := keeping(t, here)
-	if s, _ := atomicfile.ReadStates(here.Layout.State()); exists(gone) || s[notesKey+"gone"] != nil {
+	if _, kept := copyOf(here, "gone"); exists(gone) || kept {
 		t.Fatal("a removed remote's files were kept")
 	}
 	waitUntil(t, "both connected", func() bool {
@@ -163,7 +159,7 @@ func TestARemoteIsMirrored(t *testing.T) {
 	p := useRemote(t, there)
 	there.passNow = func() {
 		now := time.Now()
-		if s, err := there.judge(newGraph(), p.status.Load(), now, now.Add(time.Hour)); err == nil {
+		if s, err := there.judge(there.held(), p.status.Load(), now, now.Add(time.Hour)); err == nil {
 			p.status.Store(s)
 		}
 	}

@@ -57,6 +57,11 @@ func (x *stream) approval(*App) (trust.Approval, error) {
 
 type streamStore struct{ place }
 
+func (s *streamStore) holder(g *graph, name string) owner {
+	d := Stream{name}
+	return g.hold(d.called()+":"+name, func() Node { return d.object() }).(owner)
+}
+
 func (s *streamStore) load(l Layout) ([]Installation, []Broken, error) {
 	set, err := read.Streams(l.Streams())
 	return folderLoad(set, err, func(parsed streams.Stream) Installation { return &stream{parsed: parsed} })
@@ -219,6 +224,7 @@ type streamObject struct {
 	def   Stream
 	state atomic.Pointer[streamState]
 	edges
+	installationState
 }
 
 type streamState struct {

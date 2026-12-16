@@ -4,6 +4,8 @@ import (
 	"encoding/json"
 	"errors"
 
+	"github.com/BorysSerbyn/autonomator/core/internal/notifications"
+
 	"github.com/BorysSerbyn/autonomator/core/internal/said"
 	"github.com/BorysSerbyn/autonomator/core/internal/secrets"
 )
@@ -19,7 +21,7 @@ func notificationWords(a *App, _ secrets.Store) error {
 					continue
 				}
 				changed = worded(m, "title", "says", nil) || changed
-				changed = worded(m, "body", "bodySays", systemBody) || changed
+				changed = worded(m, "body", "bodySays", notifications.SystemBody) || changed
 			}
 			return changed
 		})))

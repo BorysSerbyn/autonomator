@@ -210,6 +210,7 @@ func TestMCPServesEvery660ToolWithItsArguments(t *testing.T) {
 func TestServeEndToEnd(t *testing.T) {
 	s := testServer(t, false)
 	withNotesServer(t, s.configPath)
+	enginetest.Daemon(t, s.configPath)
 	cs := mcpSession(t, s, nil, "")
 	call := func(name string, args map[string]any) *sdk.CallToolResult {
 		t.Helper()

@@ -48,6 +48,7 @@ func TestAutoUpdatePass(t *testing.T) {
 	}
 
 	running := runstatus.Run{StartedAt: now, Outcome: runstatus.OutcomeRunning}
+	writeUntrusted(t, a, "standup", "")
 	recordRan(t, a, "standup", running)
 	u.pass(context.Background(), a, now)
 	if len(started) != 0 || !strings.Contains(state().Waiting, "standup is running") {

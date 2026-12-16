@@ -8,7 +8,6 @@ import (
 	"testing"
 	"time"
 
-	"github.com/BorysSerbyn/autonomator/core/internal/atomicfile"
 	"github.com/BorysSerbyn/autonomator/core/internal/notifications"
 	"github.com/BorysSerbyn/autonomator/core/internal/said"
 
@@ -155,13 +154,7 @@ func LastRun(a *engine.App, name string) *runstatus.Run {
 
 func Ran(t *testing.T, a *engine.App, name string, change func(*runstatus.Ran)) {
 	t.Helper()
-	f, err := a.RunFacts()
-	if err != nil {
-		t.Fatal(err)
-	}
-	r := f.Ran(name)
-	change(&r)
-	if err := atomicfile.Save(a.Layout.State(), map[string]runstatus.Ran{"runs:" + name: r}); err != nil {
+	if err := a.ChangeRuns(name, change); err != nil {
 		t.Fatal(err)
 	}
 }
@@ -173,15 +166,8 @@ func Record(t *testing.T, a *engine.App, name string, run runstatus.Run) {
 
 func Notify(t *testing.T, a *engine.App, n notifications.Notification, at time.Time) notifications.Notification {
 	t.Helper()
-	f, err := a.Notifications()
-	if err != nil {
-		t.Fatal(err)
-	}
 	n = notifications.New(n, at)
-	if err := f.Add(n, notifications.DefaultKeep, 0); err != nil {
-		t.Fatal(err)
-	}
-	if err := atomicfile.Save(a.Layout.State(), map[string]*notifications.File{"notifications:": f}); err != nil {
+	if err := a.ChangeNotifications("", func(f *notifications.File) error { return f.Add(n, notifications.DefaultKeep, 0) }); err != nil {
 		t.Fatal(err)
 	}
 	return n
@@ -189,7 +175,7 @@ func Notify(t *testing.T, a *engine.App, n notifications.Notification, at time.T
 
 func Mirror(t *testing.T, a *engine.App, remote string, f *notifications.File) {
 	t.Helper()
-	if err := atomicfile.Save(a.Layout.State(), map[string]*notifications.File{"notifications:" + remote: f}); err != nil {
+	if err := a.ChangeNotifications(remote, func(mine *notifications.File) error { *mine = *f; return nil }); err != nil {
 		t.Fatal(err)
 	}
 }

@@ -18,10 +18,11 @@ import (
 )
 
 const (
-	askStatus  = "status"
-	askChanged = "changed"
-	askDoctor  = "doctor"
-	askApply   = "apply"
+	askStatus   = "status"
+	askChanged  = "changed"
+	askDoctor   = "doctor"
+	askApply    = "apply"
+	askQuestion = "question"
 )
 
 var (
@@ -103,8 +104,18 @@ func (a *App) sendChange(c StateChange) error {
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), answerWait)
 	defer cancel()
-	_, err = a.askFor(ctx, askApply, map[string]any{"kind": changeKind(c), "change": json.RawMessage(raw)})
+	_, err = a.askFor(ctx, askApply, map[string]any{"kind": kindOf(c), "change": json.RawMessage(raw)})
 	return err
+}
+
+func (a *App) sendQuestion(kind string, q question) (json.RawMessage, error) {
+	raw, err := json.Marshal(q)
+	if err != nil {
+		return nil, err
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), answerWait)
+	defer cancel()
+	return a.askFor(ctx, askQuestion, map[string]any{"kind": kind, "question": json.RawMessage(raw)})
 }
 
 func schedulerDown() *runstatus.Status {

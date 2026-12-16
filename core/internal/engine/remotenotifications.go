@@ -35,7 +35,7 @@ func (a *App) notificationsOf(r string) ([]notifications.Notification, error) {
 	if _, ok := a.Config.Remotes[r]; !ok && r != "" {
 		return nil, fmt.Errorf("no remote %q", r)
 	}
-	f, err := a.Layout.notes(r)
+	f, err := a.notesOf(r)
 	if err != nil {
 		return nil, err
 	}
@@ -74,7 +74,7 @@ func (a *App) AcknowledgedOn(r string, ids []string, at time.Time) error {
 	if _, ok := a.Config.Remotes[r]; !ok {
 		return fmt.Errorf("no remote %q", r)
 	}
-	f, err := a.Layout.notes(r)
+	f, err := a.notesOf(r)
 	if err != nil {
 		return err
 	}

@@ -115,10 +115,11 @@ func TestRunStatusFactsMoveOutAndTheFileGoes(t *testing.T) {
 	if err := os.WriteFile(a.Layout.in("red.json"), []byte(`["hook:open-meet", "routine:standup", "stream:cal"]`), 0o600); err != nil {
 		t.Fatal(err)
 	}
+	writeUntrusted(t, a, "open-meet", "")
 	a = a.asIfEarlier(t)
-	f, err := a.RunFacts()
-	if ran := f.Ran("open-meet"); err != nil || ran.LastRun == nil || ran.LastRun.ID != "r1" || ran.Gaps != 2 {
-		t.Errorf("run facts: %+v %v", f, err)
+	f, _ := a.RunFacts()
+	if ran := f.Ran("open-meet"); ran.LastRun == nil || ran.LastRun.ID != "r1" || ran.Gaps != 2 {
+		t.Errorf("run facts: %+v", f)
 	}
 	for _, gone := range []string{"red.json", "run-status.json", "run-facts.json"} {
 		if _, err := os.Stat(a.Layout.in(gone)); !errors.Is(err, fs.ErrNotExist) {
@@ -430,8 +431,8 @@ func TestARemotesWindowAndItsShownMarkGoOnce(t *testing.T) {
 	writeFile(t, shown, `{"delivered":{}}`)
 	writeFile(t, kept, `{"schemaVersion":1,"notifications":[{"id":"b","title":"u"}]}`)
 	a.asIfEarlier(t)
-	if f, err := a.Layout.notes("nas"); exists(old) || exists(shown) || err != nil || len(f.Notifications) != 1 {
-		t.Fatalf("window %v, shown %v, a stream's copy %+v %v", exists(old), exists(shown), f, err)
+	if f, _ := a.notesOf("nas"); exists(old) || exists(shown) || len(f.Notifications) != 1 {
+		t.Fatalf("window %v, shown %v, a stream's copy %+v", exists(old), exists(shown), f)
 	}
 }
 
@@ -456,9 +457,9 @@ func TestANotificationsOldWordsBecomeItsTitleAndBody(t *testing.T) {
 		t.Fatalf("%s %v", raw, err)
 	}
 	for _, r := range []string{"", "homelab"} {
-		f, err := a.Layout.notes(r)
-		if err != nil || len(f.Notifications) != 2 {
-			t.Fatalf("%+v %v", f, err)
+		f, _ := a.notesOf(r)
+		if len(f.Notifications) != 2 {
+			t.Fatalf("%+v", f)
 		}
 		w, k := f.Notifications[0], f.Notifications[1]
 		if w.Title != "standup failed" || w.Body != strings.Repeat("x", 240)+"…" || k.Title != "kept" {

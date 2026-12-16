@@ -15,14 +15,13 @@ import (
 	"time"
 
 	"github.com/BorysSerbyn/autonomator/core/internal/config"
-	"github.com/BorysSerbyn/autonomator/core/internal/notifications"
 	"github.com/BorysSerbyn/autonomator/core/internal/remote"
 	"github.com/BorysSerbyn/autonomator/core/internal/runstatus"
 	"github.com/BorysSerbyn/autonomator/core/serve"
 )
 
 type pipeRemote struct {
-	core     Layout
+	core     *App
 	status   atomic.Pointer[runstatus.Status]
 	mu       sync.Mutex
 	rows     map[string]string
@@ -42,7 +41,7 @@ func (p *pipeRemote) Dial() (io.ReadWriteCloser, error) {
 	fromClient, toServer := io.Pipe()
 	p.sessions = append(p.sessions, toClient)
 	commands := []string{"status", "automations list", "streams list", "automations show", "notifications list", "notifications ack", "run", "doctor"}
-	s := &remote.Server{In: fromClient, Out: toClient, Status: p.status.Load, Notifications: func() (*notifications.File, error) { return p.core.notes("") }, Commands: commands,
+	s := &remote.Server{In: fromClient, Out: toClient, Status: p.status.Load, Notifications: p.core.Notifications, Commands: commands,
 		Poll: 20 * time.Millisecond, Ping: 50 * time.Millisecond, Run: p.run}
 	go func() { _ = toClient.CloseWithError(s.Serve(context.Background())) }()
 	return pipeConn{fromServer, toServer}, nil
@@ -88,7 +87,7 @@ func (p *pipeRemote) drop() {
 
 func useRemote(t *testing.T, there *App) *pipeRemote {
 	t.Helper()
-	p := &pipeRemote{core: there.Layout, asked: map[string]int{},
+	p := &pipeRemote{core: there, asked: map[string]int{},
 		rows: map[string]string{"automations list": `[{"name":"nightly"}]`, "streams list": `[]`}}
 	setSetup(p)
 	was := RemoteTransport
@@ -106,7 +105,7 @@ var keepers sync.Map
 
 func statusRemote(t *testing.T, a *App) (*runstatus.Status, *runstatus.Remote) {
 	t.Helper()
-	g := newGraph()
+	g := a.held()
 	if k, ok := keepers.Load(a.Layout.Data()); ok {
 		g.remotes = k.(*remoteKeeper).list
 	}

@@ -3,6 +3,8 @@ package engine
 import (
 	"time"
 
+	"github.com/BorysSerbyn/autonomator/core/internal/notifications"
+
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/problem"
 	"github.com/BorysSerbyn/autonomator/core/internal/runstatus"
 )
@@ -21,10 +23,7 @@ func (a *App) status(g *graph, now time.Time) (*runstatus.Status, *appNode, erro
 	if err != nil {
 		return nil, nil, err
 	}
-	waiting, err := a.waiting()
-	if err != nil {
-		return nil, nil, err
-	}
+	waiting := waitingIn(g.top().notesOf(""))
 	top, entries, err := a.judgement(g, facts, waiting, now)
 	if err != nil {
 		return nil, nil, err
@@ -48,14 +47,10 @@ func statusSaying(problems []problem.Problem) *runstatus.Status {
 	return s
 }
 
-func (a *App) waiting() ([]runstatus.Waiting, error) {
-	f, err := a.Notifications()
-	if err != nil {
-		return nil, err
-	}
+func waitingIn(f *notifications.File) []runstatus.Waiting {
 	out := []runstatus.Waiting{}
 	for _, n := range f.Waiting() {
 		out = append(out, runstatus.Waiting{ID: n.ID, Title: n.Title})
 	}
-	return out, nil
+	return out
 }

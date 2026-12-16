@@ -13,7 +13,6 @@ import (
 
 func TestRunNotification(t *testing.T) {
 	a := testApp(t)
-	files := a.Layout
 	h := &host{a: a, run: plugins.Run{Run: pluginapi.Run{Hook: "scout", ID: "scout/2026-11-23T090000"}}}
 	for _, bad := range []pluginapi.Notice{{Title: " "}, {Title: "x", Acknowledge: true}, {Title: "x", URL: "file:///etc/passwd"}, {Title: "x", URL: "https://"}} {
 		if _, err := h.Notify(bad); err == nil {
@@ -24,7 +23,7 @@ func TestRunNotification(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	n, err := ok(files.notes(""))(t).Get(id)
+	n, err := ok(a.notesOf(""))(t).Get(id)
 	if err != nil || n.Source != notifications.SourceRun || !n.Waiting() || !n.Urgent ||
 		n.Hook != "scout" || n.Run != "scout/2026-11-23T090000" || n.Body != "in #team" {
 		t.Fatalf("%+v %v", n, err)
