@@ -41,6 +41,7 @@ type App struct {
 	appStates    sync.Map
 	knownSignIns *signin.Set
 	passNow      func()
+	keeper       func(StateChange) error
 }
 
 func Load(path string, list []pluginapi.Plugin, store secrets.Store) (*App, error) {

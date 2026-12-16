@@ -37,13 +37,14 @@ func TestARemoteThatCantBeReachedSaysWhyAndHowToLook(t *testing.T) {
 		t.Fatal(err)
 	}
 	now := time.Now()
-	if _, err := runstatus.SetRemotes(a.Layout.RunFacts(), []runstatus.Remote{
-		{Name: "homelab", State: runstatus.RemoteUnreachable, Since: now, Problem: "timed out"},
-		{Name: "pi", State: runstatus.RemoteConnected, Since: now, SchedulerAlive: true, Health: runstatus.HealthOK},
-	}); err != nil {
-		t.Fatal(err)
+	g := newGraph()
+	g.remotes = func() []runstatus.Remote {
+		return []runstatus.Remote{
+			{Name: "homelab", State: runstatus.RemoteUnreachable, Since: now, Problem: "timed out"},
+			{Name: "pi", State: runstatus.RemoteConnected, Since: now, SchedulerAlive: true, Health: runstatus.HealthOK},
+		}
 	}
-	reasons := judgedStatus(t, reloaded(t, a), now).Reasons
+	reasons := judgedOn(t, reloaded(t, a), g, now).Reasons
 	if !slices.ContainsFunc(reasons, func(r runstatus.Reason) bool {
 		return strings.HasPrefix(r.Text, "homelab can't be reached (since ") && strings.HasSuffix(r.Text, "): timed out") &&
 			strings.HasPrefix(r.Detail, "no agent; run `ssh me@homelab` yourself")

@@ -8,6 +8,8 @@ import (
 	"sync/atomic"
 
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/problem"
+	"github.com/BorysSerbyn/autonomator/core/internal/runstatus"
+	"github.com/BorysSerbyn/autonomator/core/internal/said"
 )
 
 type Node interface {
@@ -43,6 +45,8 @@ type graph struct {
 	kept      map[string]Node
 	used      map[string]bool
 	gatherers []*gatherer
+	scheduler atomic.Pointer[said.Text]
+	remotes   func() []runstatus.Remote
 }
 
 func newGraph() *graph { return &graph{kept: map[string]Node{}, used: map[string]bool{}} }
@@ -54,6 +58,20 @@ func (g *graph) reload(a *App) *graph {
 	g.a, g.used = a, map[string]bool{}
 	g.mu.Unlock()
 	return g
+}
+
+func (g *graph) remoteStates() []runstatus.Remote {
+	if g.remotes == nil {
+		return nil
+	}
+	return g.remotes()
+}
+
+func (g *graph) schedulerProblem() said.Text {
+	if p := g.scheduler.Load(); p != nil {
+		return *p
+	}
+	return said.Text{}
 }
 
 func (g *graph) forgetUnused() {

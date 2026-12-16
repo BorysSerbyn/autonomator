@@ -79,6 +79,7 @@ func permApp(t *testing.T, config string, plugins ...pluginapi.Plugin) *App {
 	if err != nil {
 		t.Fatal(err)
 	}
+	a.OwnState()
 	return a
 }
 
@@ -88,6 +89,7 @@ func (a *App) reloaded(t *testing.T) *App {
 	if err != nil {
 		t.Fatal(err)
 	}
+	b.OwnState()
 	return b
 }
 

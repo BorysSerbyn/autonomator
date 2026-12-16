@@ -9,7 +9,6 @@ import (
 
 	"github.com/BorysSerbyn/autonomator/core/internal/filelock"
 	"github.com/BorysSerbyn/autonomator/core/internal/product"
-	"github.com/BorysSerbyn/autonomator/core/internal/runstatus"
 
 	"github.com/BorysSerbyn/autonomator/core/internal/apps"
 	"github.com/BorysSerbyn/autonomator/core/internal/streams"
@@ -39,6 +38,8 @@ func (l Layout) RunStatus() string { return l.in("run-status.json") }
 func (l Layout) RunFacts() string  { return l.in("run-facts.json") }
 
 func (l Layout) Statuses() string { return l.in("statuses.json") }
+
+func (l Layout) State() string { return l.in("state.json") }
 
 func (l Layout) Notifications() string { return l.in("notifications.json") }
 
@@ -148,8 +149,6 @@ func (a *App) CatchingUp(name string) bool {
 	unlock()
 	return false
 }
-
-func (a *App) RunFacts() (*runstatus.Facts, error) { return runstatus.LoadFacts(a.Layout.RunFacts()) }
 
 var statusWriter func(a *App) error
 

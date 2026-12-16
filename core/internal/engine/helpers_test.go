@@ -20,7 +20,15 @@ func testApp(t testing.TB) *App {
 	if err != nil {
 		t.Fatal(err)
 	}
+	a.OwnState()
 	return a
+}
+
+func recordRan(t testing.TB, a *App, name string, run runstatus.Run) {
+	t.Helper()
+	if err := a.change(&ranRun{Name: name, Run: run}); err != nil {
+		t.Fatal(err)
+	}
 }
 
 func waitOutcome(t *testing.T, a *App, name string, want runstatus.Outcome) {
@@ -164,5 +172,6 @@ func reloaded(t *testing.T, a *App) *App {
 	if err != nil {
 		t.Fatal(err)
 	}
+	cur.OwnState()
 	return cur
 }

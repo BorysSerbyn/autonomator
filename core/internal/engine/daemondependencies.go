@@ -12,7 +12,6 @@ import (
 
 	"github.com/BorysSerbyn/autonomator/core/internal/atomicfile"
 	"github.com/BorysSerbyn/autonomator/core/internal/permissions"
-	"github.com/BorysSerbyn/autonomator/core/internal/runstatus"
 )
 
 const requestPoll = 500 * time.Millisecond
@@ -26,7 +25,7 @@ func recordDependencies(a *App, pl *pipeline, now time.Time) {
 		return
 	}
 	logf("dependencies: changed for %s; their health starts afresh", strings.Join(changed, ", "))
-	if err := runstatus.ResetHealth(a.Layout.RunFacts(), changed, now); err != nil {
+	if err := a.change(&healthReset{Names: changed, At: now}); err != nil {
 		logf("run status: %v", err)
 	}
 	pl.runner.ClearErrors(changed)

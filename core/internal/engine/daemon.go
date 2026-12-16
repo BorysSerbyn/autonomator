@@ -42,30 +42,34 @@ func (a *App) Daemon(ctx context.Context) error {
 	defer unlock()
 	logf("daemon started (config %s)", a.Layout.Config())
 	wake, changed := newWaker(), newWaker()
-	a.passNow = wake.poke
-	a.recordInterrupted(true)
-	a.prepare()
-
+	live := newGraph().gathering(daemonGatherers()...)
+	var judged *judging
 	reload := func() (*App, error) {
 		b, err := Load(a.Layout.Config(), a.builtin, a.Plugins.Secrets)
 		if b != nil {
 			b.perPass, b.passNow = true, wake.poke
+			b.keeper = func(c StateChange) error { return judged.apply(b, c) }
 		}
 		return b, err
 	}
-	live := newGraph().gathering(daemonGatherers()...)
+	judged = newJudging(reload, live)
+	a.passNow, a.keeper = wake.poke, func(c StateChange) error { return judged.apply(a, c) }
+	a.recordInterrupted(true)
+	a.prepare()
+
 	pl := newPipeline(ctx, a, reload)
 	pl.wake = wake.poke
 	pl.gathers(live.gatherers)
-	judged := newJudgements()
 	go keepAlive(ctx, judged)
-	asked := &daemonSocket{judgements: judged, pass: wake.poke, gathering: changed.poke, gatherAll: pl.gatherEvery, startedAt: time.Now()}
+	asked := &daemonSocket{judge: judged.judge, latest: judged.now, ready: judged.ready, changed: changed.poke, gatherAll: pl.gatherEvery,
+		apply: a.keeper, startedAt: time.Now()}
 	if err := asked.listen(ctx, a.Layout.DaemonSocket()); err != nil {
 		return fmt.Errorf("listening for commands: %w", err)
 	}
 	recordAgentProblem(a.Layout)
 	remotes := newRemoteKeeper(a.Layout)
 	remotes.changed = wake.poke
+	live.remotes = remotes.list
 	pass := passer(ctx, reload, pl, remotes)
 	go stopWaiting(ctx, a, pl.disp)
 	go servePermissionRequests(ctx, a, newFollower(changed))
@@ -112,20 +116,28 @@ func daemonGatherers() []*gatherer {
 }
 
 func (a *App) recordInterrupted(starting bool) {
-	marked, err := runstatus.MarkInterrupted(a.Layout.RunFacts(), time.Now(), func(name string, run runstatus.Run) bool {
-		return (starting || run.Outcome == runstatus.OutcomeRunning) && !filelock.Held(a.Layout.HookLock(name))
-	})
+	f, err := a.RunFacts()
 	if err != nil {
 		logf("run status: %v", err)
+		return
 	}
-	for name, run := range marked {
+	for name, r := range f.Hooks {
+		run, now := r.LastRun, time.Now()
+		if run == nil || !(run.Outcome == runstatus.OutcomeRunning || starting && run.Outcome == runstatus.OutcomeQueued) || filelock.Held(a.Layout.HookLock(name)) {
+			continue
+		}
+		run.Reason, run.ReasonSays = "interrupted: the scheduler stopped during the run", said.Text{}
+		if run.Outcome == runstatus.OutcomeQueued {
+			run.Reason = "interrupted: the scheduler stopped while the run waited for its turn"
+		}
+		run.FinishedAt, run.Outcome = &now, runstatus.OutcomeFailed
 		logf("%s: %s", name, run.Reason)
 		run.Origin = cmp.Or(run.Origin, occurrence.StoredClock)
 		run.Hook, run.Occurrence = name, occurrence.Key(time.Time{})
 		if run.For != nil {
 			run.Occurrence = occurrence.Key(*run.For)
 		}
-		writeRun(a, run, nil, nil, true)
+		writeRun(a, *run, nil, nil, true)
 		afterRecord(a, name, nil, nil)
 	}
 }
@@ -167,29 +179,22 @@ func passer(ctx context.Context, reload func() (*App, error), pl *pipeline, remo
 	}
 }
 
-func (a *App) tick(ctx context.Context, pl *pipeline, plan func() (*pass, error), live *graph, judged *judgements) {
-	judged.starting()
+func (a *App) tick(ctx context.Context, pl *pipeline, plan func() (*pass, error), live *graph, judged *judging) {
 	var problem said.Text
-	cur := a
 	p, err := plan()
 	if err == nil {
-		cur, err = p.app, pl.tick(ctx, p)
+		err = pl.tick(ctx, p)
 	}
 	if err != nil && ctx.Err() == nil {
 		logf("scheduler: %v", err)
 		problem = said.TextOf(err)
 	}
 	a.recordInterrupted(false)
-	if err := runstatus.SetProblem(a.Layout.RunFacts(), problem); err != nil {
+	live.scheduler.Store(&problem)
+	if _, err := judged.judge(true); err != nil {
 		logf("run status: %v", err)
 	}
-	was, _ := judged.now()
-	now := time.Now()
-	s, err := cur.judge(live, was, now, now.Add(HeartbeatTTL))
-	if err != nil {
-		logf("run status: %v", err)
-	}
-	judged.judged(s, err)
+	judged.started()
 }
 
 func shutdown(pl *pipeline, remotes *remoteKeeper) {
@@ -217,7 +222,7 @@ func untilFullyAwake(ctx context.Context, name string) bool {
 	return sysenv.Wait(ctx, WakeSettle)
 }
 
-func keepAlive(ctx context.Context, j *judgements) {
+func keepAlive(ctx context.Context, j *judging) {
 	t := time.NewTicker(HeartbeatInterval)
 	defer t.Stop()
 	for {
@@ -285,7 +290,7 @@ func (a *App) checkGaps(x *Hook, rd Readiness, checked gapChecks, now time.Time)
 		return
 	}
 	if gaps, err := a.gapsOf(x, rd.Config, nil, now); err == nil {
-		if err := runstatus.SetGaps(a.Layout.RunFacts(), name, gaps); err != nil {
+		if err := a.change(&foundGaps{Name: name, Gaps: gaps}); err != nil {
 			logf("run status: %v", err)
 		}
 		checked[name] = cur

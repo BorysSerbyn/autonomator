@@ -26,19 +26,15 @@ func recordGaps(t *testing.T, a *engine.App, name string) {
 	t.Helper()
 	x := ok(a.Runnable(name))(t)
 	gaps, err := a.Gaps(x, time.Now())
-	if err == nil {
-		err = runstatus.SetGaps(a.Layout.RunFacts(), name, gaps)
-	}
-	if err == nil {
-		err = a.Changed()
-	}
 	if err != nil {
 		t.Fatal(err)
 	}
+	enginetest.Ran(t, a, name, func(r *runstatus.Ran) { r.Gaps, r.OldestGap = runstatus.GapsOf(gaps) })
 }
 
 func TestGapsCommands(t *testing.T) {
 	cfg := filepath.Join(t.TempDir(), "config.yaml")
+	enginetest.Daemon(t, cfg)
 	a := enginetest.Load(t, cfg)
 	_ = os.MkdirAll(a.Layout.Automations(), 0o700)
 	for name, each := range map[string]string{"timesheet": "stands-alone", "login": "supersedes-previous"} {
@@ -46,7 +42,7 @@ func TestGapsCommands(t *testing.T) {
 		enginetest.WritePrompt(t, a.Layout.Automations(), name, src)
 	}
 	occ := lastHoursGap(t, a, "timesheet")
-	_ = runstatus.Record(a.Layout.RunFacts(), "timesheet", runstatus.Run{StartedAt: time.Now(), Outcome: runstatus.OutcomeSuccess})
+	enginetest.Record(t, a, "timesheet", runstatus.Run{StartedAt: time.Now(), Outcome: runstatus.OutcomeSuccess})
 	recordGaps(t, a, "timesheet")
 
 	cliSays(t, cfg, "  "+occ+"  ", "routines", "show", "timesheet")

@@ -317,6 +317,7 @@ func TestMemories(t *testing.T) {
 	var got []string
 	enginetest.UseBackend(t, partialsBackend{&got})
 	cfg := a.Layout.Config()
+	enginetest.Daemon(t, cfg)
 	for _, args := range [][]string{
 		{"memory", "add", "Weeks start on Monday"},
 		{"memory", "add", "The team's thread is in #eng-updates", "--routine", "standup"},

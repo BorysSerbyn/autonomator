@@ -18,6 +18,7 @@ import (
 func TestTurningARoutineOnEventsOnTrustsItsStream(t *testing.T) {
 	a := enginetest.Fixture(t, nil, nil)
 	cfg := a.Layout.Config()
+	enginetest.Daemon(t, cfg)
 	stream := routineFiles(t, store.StreamFile, "executable: ./watch\nmode: poll\ninterval: 30s\nsecrets:\n  - name: turnon-cal-token\n", "watch", "true\n")
 	program := routineFiles(t, "routine.yaml", "executable: ./act\nwrites: false\non: {stream: turnon-cal}\n", "act", "cat\n")
 	cliJSON[Change](t, cfg, "streams", "add", "turnon-cal", "--from", stream)
@@ -58,6 +59,7 @@ func TestTurningARoutineOnEventsOnTrustsItsStream(t *testing.T) {
 func TestTurningRoutinesOn(t *testing.T) {
 	a := enginetest.Fixture(t, nil, nil)
 	cfg := a.Layout.Config()
+	enginetest.Daemon(t, cfg)
 	desc := programSource(t, "executable: ./prog\nwrites: false\nschedule: \"0 9 * * *\"\n", "true\n")
 	cliJSON[Change](t, cfg, "routines", "add", "turnon-backup", "--from", desc)
 	turnOn := func() bool {
@@ -95,7 +97,9 @@ func TestPermissionsInTheCLI(t *testing.T) {
 	}); err != nil {
 		t.Fatal(err)
 	}
-	cliJSON[views.HookView](t, cfg, "hooks", "trust", "perm-click", "--yes", "--resume")
+	x := ok(a.Runnable("perm-click"))(t)
+	r := ok(a.ReviewTrust(x))(t)
+	_ = ok(a.ApplyTrust(x, r, true))(t)
 	list := cliJSON[views.PermissionReport](t, cfg, "permissions", "list")
 	im := list.Permissions[0]
 	if len(list.Permissions) != 2 || im.Permission != "input-monitoring" || len(im.Dependents) != 2 {

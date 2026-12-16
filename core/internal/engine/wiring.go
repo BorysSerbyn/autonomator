@@ -10,6 +10,7 @@ func init() {
 	promptStore = Hooks
 	listenersOf = (*App).listeners
 	statusWriter = (*App).Changed
+	sendChange = (*App).sendChange
 	afterRuns = []afterRun{syncGaps}
 	onLoad = []func(a *App){func(a *App) { _ = a.Layout.migrateOnce(a.Plugins.Secrets) }, func(a *App) { a.Plugins.OpenApps = a.openAppsOf }}
 	forgetters = []forgetter{forgetInstall, forgetSettings, forgetTrust, forgetSecrets, forgetOwn}

@@ -62,6 +62,7 @@ func TestAGathererThatCouldntAskIsAttentionUntilItCan(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	a.OwnState()
 	addOnEvents(t, a, "backup", "program.yaml", "executable: ./act\nwrites: false\nschedule: \"0 2 * * *\"\nsecrets:\n  - name: token\n", "true\n")
 	setEnabled(t, a, "backup", true)
 	store.failing = true

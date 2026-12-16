@@ -193,7 +193,7 @@ func (a *App) judgement(g *graph, f *runstatus.Facts, waiting []runstatus.Waitin
 	}
 	defer g.forgetUnused()
 	top := g.app()
-	top.state.Store(a.coreState(f.Problem, len(all)+len(broken), waiting))
+	top.state.Store(a.coreState(g.schedulerProblem(), len(all)+len(broken), waiting))
 	if len(g.gatherers) == 0 {
 		_ = readBackend(context.Background(), a, top)
 	}
@@ -219,7 +219,7 @@ func (a *App) judgement(g *graph, f *runstatus.Facts, waiting []runstatus.Waitin
 	for _, gt := range g.gatherers {
 		top.below = append(top.below, gt)
 	}
-	for _, r := range f.Remotes {
+	for _, r := range g.remoteStates() {
 		n := &remoteNode{name: r.Name}
 		r.Destination = a.Config.Remotes[r.Name].Destination
 		n.state.Store(&remoteState{r, a.AgentProblem(), now})
