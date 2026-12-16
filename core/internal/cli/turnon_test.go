@@ -80,26 +80,24 @@ func TestTurningRoutinesOn(t *testing.T) {
 func TestPermissionsInTheCLI(t *testing.T) {
 	a := enginetest.Fixture(t, nil, nil)
 	cfg := a.Layout.Config()
+	osAnswers(t, map[string]permissions.Status{"input-monitoring": permissions.Missing, "accessibility": permissions.Granted})
+	stop := enginetest.Daemon(t, cfg)
 	stream := routineFiles(t, store.StreamFile, "executable: ./watch\nmode: live\npermissions: [input-monitoring]\n", "watch", "sleep 60\n")
 	program := routineFiles(t, "routine.yaml", "executable: ./act\nwrites: false\non: {stream: perm-keys}\npermissions: [accessibility]\n", "act", "cat\n")
 	cliJSON[Change](t, cfg, "streams", "add", "perm-keys", "--from", stream)
 	cliJSON[Change](t, cfg, "hooks", "add", "perm-click", "--from", program)
-	cliSays(t, cfg, "Not checked yet", "hooks", "trust", "perm-click", "--check")
-	review := cliJSON[views.HookView](t, cfg, "hooks", "trust", "perm-click", "--check")
-	asked := rowsCalled(review.Dependencies, "permission")
+	var asked []views.DependencyRow
+	for deadline := time.Now().Add(10 * time.Second); time.Now().Before(deadline); time.Sleep(50 * time.Millisecond) {
+		asked = rowsCalled(cliJSON[views.HookView](t, cfg, "hooks", "trust", "perm-click", "--check").Dependencies, "permission")
+		if len(asked) == 2 && asked[0].Permission.State != permissions.NotChecked {
+			break
+		}
+	}
 	if len(asked) != 2 || asked[1].Name != "input-monitoring" || asked[1].By[0] != "its stream perm-keys" ||
-		asked[0].Permission.State != permissions.NotChecked {
+		asked[0].Permission.State != permissions.Granted || asked[1].Permission.State != permissions.Missing {
 		t.Fatalf("the review's permissions: %+v", asked)
 	}
-	if err := permissions.Update(a.Layout.Permissions(), func(s *permissions.State) {
-		s.CheckedAt = time.Now()
-		s.Permissions = map[string]permissions.Status{"input-monitoring": permissions.Missing, "accessibility": permissions.Granted}
-	}); err != nil {
-		t.Fatal(err)
-	}
-	x := ok(a.Runnable("perm-click"))(t)
-	r := ok(a.ReviewTrust(x))(t)
-	_ = ok(a.ApplyTrust(x, r, true))(t)
+	cliJSON[views.HookView](t, cfg, "hooks", "trust", "perm-click", "--yes", "--resume")
 	list := cliJSON[views.PermissionReport](t, cfg, "permissions", "list")
 	im := list.Permissions[0]
 	if len(list.Permissions) != 2 || im.Permission != "input-monitoring" || len(im.Dependents) != 2 {
@@ -113,6 +111,7 @@ func TestPermissionsInTheCLI(t *testing.T) {
 	if st := setupStep(t, cfg, engine.StepFix, "perm-click"); st.Step != "" {
 		t.Fatalf("the routine needing it is a setup step of its own too: %+v", st)
 	}
+	stop()
 	if req := cliJSON[views.PermissionRequest](t, cfg, "permissions", "request", "input-monitoring"); req.Asked || !strings.Contains(req.Why, "scheduler isn't running") {
 		t.Fatalf("a request without the scheduler: %+v", req)
 	}

@@ -47,7 +47,7 @@ func (a *App) Daemon(ctx context.Context) error {
 	reload := func() (*App, error) {
 		b, err := Load(a.Layout.Config(), a.builtin, a.Plugins.Secrets)
 		if b != nil {
-			b.perPass, b.passNow = true, wake.poke
+			b.perPass, b.passNow, b.keeps = true, wake.poke, true
 		}
 		return b, err
 	}

@@ -4,6 +4,8 @@ package cli
 
 import (
 	"encoding/json"
+	"io"
+	"net"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -62,6 +64,8 @@ func keepRows(t *testing.T, here, there *engine.App, state runstatus.RemoteState
 func TestRemoteLists(t *testing.T) {
 	here, there, _ := remoteCore(t)
 	cfg := here.Layout.Config()
+	swap(t, &engine.RemoteTransport, func(config.RemoteCore, bool) serve.Transport { return silentRemote{} })
+	enginetest.Daemon(t, cfg)
 	routineName := func(r views.HookView) string { return r.Name }
 	keepRows(t, here, there, runstatus.RemoteUnreachable)
 	all := cliJSON[[]views.HookView](t, cfg, "automations", "list")
@@ -91,7 +95,6 @@ func TestRemoteLists(t *testing.T) {
 			t.Errorf("%s: running %v", state, r[0].Running)
 		}
 	}
-	enginetest.Daemon(t, cfg)
 	served := startServe(t, cfg, false)
 	if res := served.ask(t, "automations list", nil); res.ExitCode != 0 || strings.Contains(string(res.Output), "homelab") {
 		t.Fatalf("serve gave its remotes' rows: %+v", res)
@@ -104,6 +107,7 @@ func TestRemoteLists(t *testing.T) {
 func TestRowActions(t *testing.T) {
 	here, there, _ := remoteCore(t)
 	cfg, thereCfg := here.Layout.Config(), there.Layout.Config()
+	enginetest.Daemon(t, cfg)
 	enginetest.AddProgram(t, here, "raw", "executable: ./prog\nwrites: false\nsecrets:\n  - name: raw-token\n", "true\n", false)
 	enginetest.AddProgram(t, there, "raw", "executable: ./prog\nwrites: false\n", "true\n", false)
 	stream := routineFiles(t, store.StreamFile, "executable: ./watch\nmode: poll\ninterval: 30s\n", "watch", "true\n")
@@ -222,4 +226,11 @@ func TestServedRunOutlivesItsSession(t *testing.T) {
 			t.Fatal("the run didn't end")
 		}
 	}
+}
+
+type silentRemote struct{}
+
+func (silentRemote) Dial() (io.ReadWriteCloser, error) {
+	here, _ := net.Pipe()
+	return here, nil
 }

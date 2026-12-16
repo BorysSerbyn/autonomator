@@ -28,6 +28,7 @@ func (a *App) own(write func(g *graph) error) error {
 }
 
 func (a *App) OwnState() {
+	a.keeps = true
 	if a.kept() != nil {
 		return
 	}

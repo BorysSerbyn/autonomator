@@ -42,6 +42,9 @@ func (a *App) loadState() *heldState {
 }
 
 func (a *App) kept() *heldState {
+	if !a.keeps {
+		return nil
+	}
 	if st, ok := helds.Load(a.Layout.Data()); ok && st.(*heldState).keep != nil {
 		return st.(*heldState)
 	}
@@ -54,6 +57,7 @@ func (a *App) keepState(keep func(a *App, c StateChange) error) (undo func()) {
 	was, had := helds.Load(a.Layout.Data())
 	st := a.loadState()
 	st.keep = keep
+	a.keeps = true
 	helds.Store(a.Layout.Data(), st)
 	return func() {
 		if had {
