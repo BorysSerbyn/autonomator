@@ -34,7 +34,7 @@ func (a *App) Daemon(ctx context.Context) error {
 	defer keepShipped()()
 	ctx, done := daemonContext(ctx, a)
 	defer done()
-	unlock, err := filelock.Lock(a.Layout.DaemonLock(), false)
+	unlock, err := lockAlone(ctx, a.Layout.DaemonLock())
 	if err != nil {
 		return errors.New("another " + product.Command + " daemon is already running")
 	}
