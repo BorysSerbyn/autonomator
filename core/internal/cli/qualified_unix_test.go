@@ -91,6 +91,7 @@ func TestRemoteLists(t *testing.T) {
 			t.Errorf("%s: running %v", state, r[0].Running)
 		}
 	}
+	enginetest.Daemon(t, cfg)
 	served := startServe(t, cfg, false)
 	if res := served.ask(t, "automations list", nil); res.ExitCode != 0 || strings.Contains(string(res.Output), "homelab") {
 		t.Fatalf("serve gave its remotes' rows: %+v", res)

@@ -8,22 +8,10 @@ import (
 	"strings"
 	"time"
 
-	"github.com/BorysSerbyn/autonomator/core/internal/atomicfile"
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/problem"
 	"github.com/BorysSerbyn/autonomator/core/internal/notifications"
 	"github.com/BorysSerbyn/autonomator/core/internal/runstatus"
 )
-
-type statuses struct {
-	Nodes map[string]nodeStatus `json:"nodes"`
-}
-
-type nodeStatus struct {
-	Health   runstatus.Health `json:"health"`
-	Problems []string         `json:"problems,omitempty"`
-	Red      bool             `json:"red,omitempty"`
-	Told     bool             `json:"told,omitempty"`
-}
 
 func nodeStatusOf(n Node) nodeStatus {
 	st := nodeStatus{Health: runstatus.HealthOK}
@@ -63,7 +51,11 @@ func (a *App) noteChanges(top *appNode, s *runstatus.Status, now time.Time) erro
 	if vals, err := a.Settings(); err == nil && !vals.Bool("runs.failure-notifications") {
 		tell = false
 	}
-	was, fresh := readStatuses(a.Layout)
+	was, fresh := statuses{Nodes: map[string]nodeStatus{}}, true
+	verdicts := &a.state().verdicts
+	if told := verdicts.told.Load(); told != nil && told.Nodes != nil {
+		was, fresh = *told, false
+	}
 	is := statuses{Nodes: map[string]nodeStatus{}}
 	var notes []notifications.Notification
 	visit := func(n Node) {
@@ -108,13 +100,16 @@ func (a *App) noteChanges(top *appNode, s *runstatus.Status, now time.Time) erro
 	}) {
 		return nil
 	}
-	var errs []error
-	for _, n := range notes {
-		if err := applyHere(a, &notified{Notification: notifications.New(n, now)}); err != nil {
-			errs = append(errs, err)
+	return a.own(func(g *graph) error {
+		var errs []error
+		for _, n := range notes {
+			errs = append(errs, g.notes().changeNotes("", func(f *notifications.File) error {
+				return f.Add(notifications.New(n, now), notificationKeep(a.Layout), 0)
+			}))
 		}
-	}
-	return errors.Join(append(errs, atomicfile.Save(a.Layout.State(), map[string]statuses{statusesKey: is}))...)
+		verdicts.told.Store(&is)
+		return errors.Join(errs...)
+	})
 }
 
 func walk(top Node, visit func(Node)) {
@@ -147,7 +142,7 @@ func turnedRed(n Node, s *runstatus.Status) notifications.Notification {
 			body = last.Reason
 		}
 	}
-	return notifications.Notification{Source: notifications.SourceSystem, Title: why.What.String(), Body: systemBody(body), Target: target}
+	return notifications.Notification{Source: notifications.SourceSystem, Title: why.What.String(), Body: notifications.SystemBody(body), Target: target}
 }
 
 func recovered(n Node) notifications.Notification {
@@ -181,18 +176,4 @@ func missing(from, in []string) []string {
 		}
 	}
 	return out
-}
-
-const statusesKey = "statuses"
-
-func readStatuses(l Layout) (statuses, bool) {
-	s, err := atomicfile.ReadStates(l.State())
-	if err != nil {
-		return statuses{Nodes: map[string]nodeStatus{}}, true
-	}
-	v, err := atomicfile.Load[statuses](s, statusesKey)
-	if err != nil || v.Nodes == nil {
-		return statuses{Nodes: map[string]nodeStatus{}}, true
-	}
-	return v, false
 }

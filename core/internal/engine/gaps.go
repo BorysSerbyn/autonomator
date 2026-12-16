@@ -240,8 +240,8 @@ type foundGaps struct {
 	Gaps []runstatus.Gap
 }
 
-func (c *foundGaps) Apply(a *App) error {
-	return a.ran(c.Name, func(r *runstatus.Ran) { r.Gaps, r.OldestGap = runstatus.GapsOf(c.Gaps) })
+func (c *foundGaps) Apply(g *graph) error {
+	return g.ran(c.Name, func(r *runstatus.Ran) { r.Gaps, r.OldestGap = runstatus.GapsOf(c.Gaps) })
 }
 
 type catchingUp struct {
@@ -249,6 +249,6 @@ type catchingUp struct {
 	CatchingUp *runstatus.CatchingUp
 }
 
-func (c *catchingUp) Apply(a *App) error {
-	return a.ran(c.Name, func(r *runstatus.Ran) { r.CatchingUp = c.CatchingUp })
+func (c *catchingUp) Apply(g *graph) error {
+	return g.ran(c.Name, func(r *runstatus.Ran) { r.CatchingUp = c.CatchingUp })
 }

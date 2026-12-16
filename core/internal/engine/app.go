@@ -7,6 +7,9 @@ import (
 	"os/exec"
 	"slices"
 	"sync"
+	"time"
+
+	"github.com/BorysSerbyn/autonomator/core/internal/notifications"
 
 	sdk "github.com/modelcontextprotocol/go-sdk/mcp"
 
@@ -41,7 +44,6 @@ type App struct {
 	appStates    sync.Map
 	knownSignIns *signin.Set
 	passNow      func()
-	keeper       func(StateChange) error
 }
 
 func Load(path string, list []pluginapi.Plugin, store secrets.Store) (*App, error) {
@@ -148,4 +150,15 @@ func (a *App) Settings() (settings.Values, error) {
 
 func (a *App) Memories() memory.Store {
 	return memory.Store{Dir: a.Layout.Memories()}
+}
+
+func notificationKeep(files Layout) notifications.Keep {
+	vals, err := (settings.Store{Path: files.Config()}).Values()
+	if err != nil {
+		return notifications.DefaultKeep
+	}
+	return notifications.Keep{
+		Count: vals.Int("notifications.max-kept"),
+		For:   time.Duration(vals.Int("notifications.retention-days")) * 24 * time.Hour,
+	}
 }

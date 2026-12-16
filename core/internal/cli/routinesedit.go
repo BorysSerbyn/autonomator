@@ -38,7 +38,7 @@ func newClockShowCmd(g group) *cobra.Command {
 				}
 				status, err := a.RunFacts()
 				if err != nil {
-					fmt.Fprintf(cmd.ErrOrStderr(), "warning: can't read run status: %v\n", err)
+					return views.HookView{}, err
 				}
 				d := hookView(cmd, a, status, x)
 				d.Source, d.GapList = x.Source(), gapList(cmd, a, x)

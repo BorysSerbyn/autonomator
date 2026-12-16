@@ -93,16 +93,18 @@ func (g *graph) assess(x *Hook) Readiness {
 }
 
 func (g *graph) automation(x *Hook) *automation {
-	n, _, _ := g.keep("automation:"+x.Name(), func() Node { return &automation{} })
+	n, _, _ := g.keep("automation:"+x.Name(), func() Node { return &automation{name: x.Name()} })
 	a := n.(*automation)
 	a.x = x
 	return a
 }
 
 type automation struct {
+	name  string
 	x     *Hook
 	state atomic.Pointer[automationState]
 	edges
+	installationState
 }
 
 type automationState struct {
@@ -111,7 +113,7 @@ type automationState struct {
 	at     time.Time
 }
 
-func (n *automation) Name() string { return n.x.Name() }
+func (n *automation) Name() string { return n.name }
 
 func (n *automation) Target() runstatus.Target {
 	t, st := runstatus.Target{Hook: n.x.Name(), Section: n.x.Section()}, n.state.Load()

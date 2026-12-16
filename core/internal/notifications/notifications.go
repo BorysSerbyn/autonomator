@@ -277,3 +277,10 @@ func (n *Notification) Qualify(of func(*string)) {
 		of(s)
 	}
 }
+
+func SystemBody(s string) string {
+	if r := []rune(s); len(r) > 240 {
+		return string(r[:240]) + "…"
+	}
+	return s
+}

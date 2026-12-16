@@ -74,6 +74,11 @@ func (s *appStore) Read(t *templates.Template, path, text string) error {
 	return nil
 }
 
+func (s *appStore) holder(g *graph, name string) owner {
+	d := ExternalApp{name}
+	return g.hold(d.called()+":"+name, func() Node { return d.object() }).(owner)
+}
+
 func (s *appStore) forget(a *App, name string) error { return a.forgetHolds(name) }
 
 func (s *appStore) installFix(name string) said.Text { return appInstallFix(name) }
@@ -281,6 +286,7 @@ func (e ExternalApp) installedWhenNeeded(a *App) bool {
 type externalAppObject struct {
 	def   ExternalApp
 	state atomic.Pointer[externalAppState]
+	installationState
 }
 
 type externalAppState struct {

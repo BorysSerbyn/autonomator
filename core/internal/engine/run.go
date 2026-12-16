@@ -7,10 +7,7 @@ import (
 	"fmt"
 	"io"
 	"os"
-	"strings"
 	"time"
-
-	"github.com/BorysSerbyn/autonomator/core/internal/atomicfile"
 
 	"github.com/BorysSerbyn/autonomator/core/internal/said"
 
@@ -332,40 +329,24 @@ func overBudget(ctx context.Context, a *App, occ occurrence.Actual, log io.Write
 	return "", nil
 }
 
-const runsKey = "runs:"
-
 type ranRun struct {
 	Name string
 	Run  runstatus.Run
 }
 
-func (c *ranRun) Apply(a *App) error {
-	return a.ran(c.Name, func(r *runstatus.Ran) { r.LastRun = &c.Run })
+func (c *ranRun) Apply(g *graph) error {
+	return g.ran(c.Name, func(r *runstatus.Ran) { r.LastRun = &c.Run })
 }
 
-func (a *App) ran(name string, change func(*runstatus.Ran)) error {
-	s, err := atomicfile.ReadStates(a.Layout.State())
+func (a *App) ChangeRuns(name string, change func(*runstatus.Ran)) error {
+	return a.own(func(g *graph) error { return g.ran(name, change) })
+}
+
+func (g *graph) ran(name string, change func(*runstatus.Ran)) error {
+	o, err := g.owner(name)
 	if err != nil {
 		return err
 	}
-	r, err := atomicfile.Load[runstatus.Ran](s, runsKey+name)
-	if err != nil {
-		return err
-	}
-	change(&r)
-	return atomicfile.Save(a.Layout.State(), map[string]runstatus.Ran{runsKey + name: r})
-}
-
-func (a *App) RunFacts() (*runstatus.Facts, error) {
-	s, err := a.states()
-	if err != nil {
-		return nil, err
-	}
-	f := &runstatus.Facts{Hooks: map[string]runstatus.Ran{}}
-	for _, key := range s.Keys(runsKey) {
-		if f.Hooks[strings.TrimPrefix(key, runsKey)], err = atomicfile.Load[runstatus.Ran](s, key); err != nil {
-			return nil, err
-		}
-	}
-	return f, nil
+	o.own().changeRuns(change)
+	return nil
 }

@@ -24,6 +24,11 @@ func testApp(t testing.TB) *App {
 	return a
 }
 
+func restarted(a *App) {
+	helds.Delete(a.Layout.Data())
+	a.OwnState()
+}
+
 func ok[T any](v T, err error) func(testing.TB) T {
 	return func(t testing.TB) T {
 		t.Helper()
@@ -83,7 +88,7 @@ func jobsOf(t testing.TB, a *App) []job {
 
 func judgedStatus(t testing.TB, a *App, now time.Time) *runstatus.Status {
 	t.Helper()
-	return judgedOn(t, a, newGraph(), now)
+	return judgedOn(t, a, a.held(), now)
 }
 
 func judgedOn(t testing.TB, a *App, g *graph, now time.Time) *runstatus.Status {
@@ -170,7 +175,7 @@ func judgingOnChange(t *testing.T) {
 	was := statusWriter
 	statusWriter = func(a *App) error {
 		now := time.Now()
-		_, err := a.judge(newGraph(), nil, now, now.Add(HeartbeatTTL))
+		_, err := a.judge(a.held(), nil, now, now.Add(HeartbeatTTL))
 		return err
 	}
 	t.Cleanup(func() { statusWriter = was })

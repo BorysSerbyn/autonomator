@@ -9,89 +9,100 @@ import (
 	"path/filepath"
 	"strings"
 
-	"github.com/BorysSerbyn/autonomator/core/internal/atomicfile"
+	"github.com/BorysSerbyn/autonomator/core/internal/notifications"
+	"github.com/BorysSerbyn/autonomator/core/internal/runstatus"
 	"github.com/BorysSerbyn/autonomator/core/internal/secrets"
+	"github.com/BorysSerbyn/autonomator/core/internal/trust"
 )
 
 func oneStateFile(a *App, _ secrets.Store) error {
-	var errs []error
-	for _, old := range []struct {
-		path, key, prefix string
-	}{{a.Layout.RunFacts(), "hooks", "runs:"}, {a.Layout.Trust(), "routines", "trust:"}} {
-		if err := intoState(a.Layout.State(), old.path, old.key, old.prefix); err != nil {
-			errs = append(errs, leftAsIs(fmt.Errorf("%s: %w", old.path, err)))
+	st := a.state()
+	var moved []string
+	var failed []error
+	move := func(path string, into func(raw []byte) error) {
+		raw, err := os.ReadFile(path)
+		if errors.Is(err, fs.ErrNotExist) {
+			return
 		}
+		if err == nil {
+			err = into(raw)
+		}
+		if err != nil {
+			failed = append(failed, leftAsIs(fmt.Errorf("%s: %w", path, err)))
+			return
+		}
+		moved = append(moved, path, path+".lock")
 	}
-	if err := wholeIntoState(a.Layout.State(), a.Layout.Statuses(), "statuses"); err != nil {
-		errs = append(errs, leftAsIs(fmt.Errorf("%s: %w", a.Layout.Statuses(), err)))
-	}
+	move(a.Layout.RunFacts(), func(raw []byte) error {
+		return intoOwners(raw, "hooks", st.g, func(s *installationState, r runstatus.Ran) {
+			if s.ran.Load() == nil {
+				s.ran.Store(&r)
+			}
+		})
+	})
+	move(a.Layout.Trust(), func(raw []byte) error {
+		return intoOwners(raw, "routines", st.g, func(s *installationState, r trust.Record) {
+			if s.trusted.Load() == nil {
+				s.trusted.Store(&r)
+			}
+		})
+	})
+	move(a.Layout.Statuses(), func(raw []byte) error {
+		var told statuses
+		if err := json.Unmarshal(raw, &told); err != nil {
+			return err
+		}
+		st.verdicts.told.CompareAndSwap(nil, &told)
+		return nil
+	})
 	copies, _ := filepath.Glob(a.Layout.RemoteNotifications("*"))
 	for _, path := range append(copies, a.Layout.Notifications()) {
 		remote := strings.TrimSuffix(filepath.Base(path), ".notifications.json")
 		if path == a.Layout.Notifications() {
 			remote = ""
 		}
-		if err := wholeIntoState(a.Layout.State(), path, "notifications:"+remote); err != nil {
-			errs = append(errs, leftAsIs(fmt.Errorf("%s: %w", path, err)))
-		}
+		move(path, func(raw []byte) error {
+			var f notifications.File
+			if err := json.Unmarshal(raw, &f); err != nil {
+				return err
+			}
+			st.g.notes().setNotes(func(m map[string]notifications.File) {
+				if _, ok := m[remote]; !ok {
+					m[remote] = f
+				}
+			})
+			return nil
+		})
 	}
-	return errors.Join(errs...)
+	if len(moved) == 0 {
+		return errors.Join(failed...)
+	}
+	if err := st.save(); err != nil {
+		return err
+	}
+	for _, path := range moved {
+		failed = append(failed, removeIfThere(path))
+	}
+	return errors.Join(failed...)
 }
 
-func wholeIntoState(state, path, key string) error {
-	raw, err := os.ReadFile(path)
-	if errors.Is(err, fs.ErrNotExist) {
-		return nil
-	}
-	if err != nil {
-		return err
-	}
-	var v json.RawMessage
-	if err := json.Unmarshal(raw, &v); err != nil {
-		return err
-	}
-	have, err := atomicfile.ReadStates(state)
-	if err != nil {
-		return err
-	}
-	if _, ok := have[key]; !ok {
-		if err := atomicfile.Save(state, map[string]json.RawMessage{key: v}); err != nil {
-			return err
-		}
-	}
-	return errors.Join(os.Remove(path), removeIfThere(path+".lock"))
-}
-
-func intoState(state, path, key, prefix string) error {
-	raw, err := os.ReadFile(path)
-	if errors.Is(err, fs.ErrNotExist) {
-		return nil
-	}
-	if err != nil {
-		return err
-	}
+func intoOwners[T any](raw []byte, field string, g *graph, put func(s *installationState, v T)) error {
 	var file map[string]json.RawMessage
-	old := map[string]json.RawMessage{}
 	if err := json.Unmarshal(raw, &file); err != nil {
 		return err
 	}
-	if err := json.Unmarshal(file[key], &old); file[key] != nil && err != nil {
-		return err
-	}
-	have, err := atomicfile.ReadStates(state)
-	if err != nil {
-		return err
-	}
-	moved := map[string]json.RawMessage{}
-	for name, v := range old {
-		if _, ok := have[prefix+name]; !ok {
-			moved[prefix+name] = v
+	var old map[string]T
+	if f, ok := file[field]; ok {
+		if err := json.Unmarshal(f, &old); err != nil {
+			return err
 		}
 	}
-	if err := atomicfile.Save(state, moved); err != nil {
-		return err
+	for name, v := range old {
+		if o, err := g.owner(name); err == nil {
+			put(o.own(), v)
+		}
 	}
-	return errors.Join(os.Remove(path), removeIfThere(path+".lock"))
+	return nil
 }
 
 func removeIfThere(path string) error {

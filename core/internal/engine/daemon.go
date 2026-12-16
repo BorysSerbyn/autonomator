@@ -41,18 +41,18 @@ func (a *App) Daemon(ctx context.Context) error {
 	defer unlock()
 	logf("daemon started (config %s)", a.Layout.Config())
 	wake, changed := newWaker(), newWaker()
-	live := newGraph().gathering(daemonGatherers()...)
 	var judged *judging
+	defer a.keepState(func(b *App, c StateChange) error { return judged.apply(b, c) })()
+	live := a.held().gathering(daemonGatherers()...)
 	reload := func() (*App, error) {
 		b, err := Load(a.Layout.Config(), a.builtin, a.Plugins.Secrets)
 		if b != nil {
 			b.perPass, b.passNow = true, wake.poke
-			b.keeper = func(c StateChange) error { return judged.apply(b, c) }
 		}
 		return b, err
 	}
 	judged = newJudging(reload, live)
-	a.passNow, a.keeper = wake.poke, func(c StateChange) error { return judged.apply(a, c) }
+	a.passNow = wake.poke
 	a.recordInterrupted(true)
 	a.prepare()
 
@@ -61,13 +61,13 @@ func (a *App) Daemon(ctx context.Context) error {
 	pl.gathers(live.gatherers)
 	go keepAlive(ctx, judged)
 	asked := &daemonSocket{judge: judged.judge, latest: judged.now, ready: judged.ready, changed: changed.poke, gatherAll: pl.gatherEvery,
-		apply: a.keeper, startedAt: time.Now()}
+		apply: a.change, answerOf: func(q question) (any, error) { return q.answer(a.held()) }, startedAt: time.Now()}
 	if err := asked.listen(ctx, a.Layout.DaemonSocket()); err != nil {
 		return fmt.Errorf("listening for commands: %w", err)
 	}
 	recordAgentProblem(a.Layout)
 	remotes := newRemoteKeeper(a.Layout)
-	remotes.changed, remotes.change = wake.poke, a.keeper
+	remotes.changed, remotes.change, remotes.notes = wake.poke, a.change, a.notesOf
 	live.remotes = remotes.list
 	pass := passer(ctx, reload, pl, remotes)
 	go stopWaiting(ctx, a, pl.disp)

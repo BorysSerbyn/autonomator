@@ -128,9 +128,9 @@ type healthReset struct {
 	At    time.Time
 }
 
-func (c *healthReset) Apply(a *App) error {
+func (c *healthReset) Apply(g *graph) error {
 	for _, name := range c.Names {
-		if err := a.ran(name, func(r *runstatus.Ran) { r.HealthResetAt = &c.At }); err != nil {
+		if err := g.ran(name, func(r *runstatus.Ran) { r.HealthResetAt = &c.At }); err != nil {
 			return err
 		}
 	}

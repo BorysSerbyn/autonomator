@@ -5,57 +5,94 @@ import (
 	"fmt"
 	"reflect"
 	"sync"
-
-	"github.com/BorysSerbyn/autonomator/core/internal/atomicfile"
 )
 
 type StateChange interface {
-	Apply(a *App) error
+	Apply(g *graph) error
 }
 
 var stateChanges []StateChange
 
 var applying sync.Mutex
 
-func applyHere(a *App, c StateChange) error {
+func applyHere(a *App, c StateChange) error { return a.own(c.Apply) }
+
+func (a *App) own(write func(g *graph) error) error {
 	applying.Lock()
 	defer applying.Unlock()
-	return c.Apply(a)
+	st := a.state()
+	st.g.mu.Lock()
+	st.g.a = a
+	st.g.mu.Unlock()
+	if err := write(st.g); err != nil {
+		return err
+	}
+	return st.save()
 }
 
 func (a *App) OwnState() {
-	a.keeper = func(c StateChange) error {
+	if a.kept() != nil {
+		return
+	}
+	a.keepState(func(a *App, c StateChange) error {
 		if err := applyHere(a, c); err != nil {
 			return err
 		}
 		return a.statusChanged()
-	}
+	})
 }
 
 var sendChange func(a *App, c StateChange) error
 
 func (a *App) change(c StateChange) error {
-	if a.keeper != nil {
-		return a.keeper(c)
+	if st := a.kept(); st != nil {
+		return st.keep(a, c)
 	}
 	return sendChange(a, c)
 }
 
-func changeKind(c StateChange) string { return reflect.TypeOf(c).Elem().Name() }
+func kindOf(v any) string { return reflect.TypeOf(v).Elem().Name() }
 
-func changeOf(args map[string]any) (StateChange, error) {
+func decoded[T any](known []T, args map[string]any, field string) (T, error) {
 	kind, _ := args["kind"].(string)
-	for _, c := range stateChanges {
-		if changeKind(c) == kind {
-			made := reflect.New(reflect.TypeOf(c).Elem()).Interface().(StateChange)
-			raw, err := json.Marshal(args["change"])
+	for _, k := range known {
+		if kindOf(k) == kind {
+			made := reflect.New(reflect.TypeOf(k).Elem()).Interface().(T)
+			raw, err := json.Marshal(args[field])
 			if err != nil {
-				return nil, err
+				return made, err
 			}
 			return made, json.Unmarshal(raw, made)
 		}
 	}
-	return nil, fmt.Errorf("the scheduler doesn't know the change %q", kind)
+	var none T
+	return none, fmt.Errorf("the scheduler doesn't know %q", kind)
 }
 
-func (a *App) states() (atomicfile.States, error) { return atomicfile.ReadStates(a.Layout.State()) }
+func changeOf(args map[string]any) (StateChange, error) { return decoded(stateChanges, args, "change") }
+
+type question interface {
+	answer(g *graph) (any, error)
+}
+
+var questions []question
+
+var sendQuestion func(a *App, kind string, q question) (json.RawMessage, error)
+
+func answered[T any](a *App, q question) (T, error) {
+	var v T
+	if st := a.kept(); st != nil {
+		out, err := q.answer(st.g)
+		if err != nil {
+			return v, err
+		}
+		return out.(T), nil
+	}
+	raw, err := sendQuestion(a, kindOf(q), q)
+	if err != nil {
+		return v, err
+	}
+	return v, json.Unmarshal(raw, &v)
+}
+
+func questionOf(args map[string]any) (question, error) { return decoded(questions, args, "question") }

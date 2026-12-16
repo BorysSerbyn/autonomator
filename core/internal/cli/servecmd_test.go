@@ -82,6 +82,7 @@ func TestServe(t *testing.T) {
 	a := enginetest.Fixture(t, map[string]string{"standup": "queue"}, nil)
 	cfg := a.Layout.Config()
 	enginetest.WritePrompt(t, a.Layout.Automations(), "fresh", "---\nautonomator.outcome: {done: It went., nothingToDo: []}\n---\nGo.\n")
+	enginetest.Daemon(t, cfg)
 	c := startServe(t, cfg, false)
 	if h := c.hello; h.App != product.Name || h.Protocol != serve.Protocol {
 		t.Fatalf("%+v", h)
@@ -143,6 +144,7 @@ func TestServe(t *testing.T) {
 func TestClientOverServe(t *testing.T) {
 	a := enginetest.Fixture(t, map[string]string{"standup": "queue"}, nil)
 	exe := ok(os.Executable())(t)
+	enginetest.Daemon(t, a.Layout.Config())
 	serve := serve.Command{Path: exe, Args: []string{"--config", a.Layout.Config(), "serve"}, Env: []string{cliEnv + "=1"}}
 	ctx := context.Background()
 	if res, err := remote.Once(ctx, serve, false, "automations list", nil); err != nil || res.ExitCode != 0 || !strings.Contains(string(res.Output), `"standup"`) {
