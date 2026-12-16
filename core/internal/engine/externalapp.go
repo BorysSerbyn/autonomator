@@ -177,7 +177,7 @@ func wrapApp(name string, err error) error {
 	return fmt.Errorf("%s: %w", name, err)
 }
 
-func (a *App) heldBy(name string) []string { return apps.HoldsOf(a.Layout.Locks(), name).Holders() }
+func (a *App) heldBy(name string) []string { return a.claimsOn(name).Holders() }
 
 func heldText(name string, by []string) string {
 	return name + " held closed by " + strings.Join(by, ", ")
@@ -322,22 +322,22 @@ func (o *externalAppObject) Problems() []problem.Problem {
 	return out
 }
 
-func (e ExternalApp) Resolve(ctx context.Context, a *App, off bool, c claim) (func(), *os.File, error) {
+func (e ExternalApp) Resolve(ctx context.Context, a *App, off bool, c claim) (func(), error) {
 	if off {
 		return a.hold(ctx, e.name, c)
 	}
 	if err := a.installShipped(ctx, e.name); err != nil {
-		return nil, nil, err
+		return nil, err
 	}
-	release, f, err := use(ctx, a, e.name)
+	release, err := use(ctx, a, e.name)
 	if err != nil {
-		return nil, nil, err
+		return nil, err
 	}
 	if err := a.openApp(ctx, e.name); err != nil {
 		release()
-		return nil, nil, err
+		return nil, err
 	}
-	return release, f, nil
+	return release, nil
 }
 
 var shippedWrites = userfiles.Writers{Apps: userfiles.Writer{Write: func(dir, name, from string, _ []byte, _ bool) (string, error) {

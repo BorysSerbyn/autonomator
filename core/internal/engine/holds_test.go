@@ -220,42 +220,27 @@ func TestOverlappingHoldsReopenOnceTheLastIsDone(t *testing.T) {
 	}
 }
 
-func TestADeadHoldersAppIsReopenedOnceNoHolderLives(t *testing.T) {
+func TestAClosedAppIsReopenedOnceNoHoldRemains(t *testing.T) {
 	a := testApp(t)
 	p := photosApp(t, a)
 	if err := os.Remove(p.marker); err != nil {
 		t.Fatal(err)
 	}
-	h := apps.HoldsOf(a.Layout.Locks(), "photos")
-	unguard, err := h.Guard(true)
+	live, err := a.claimsOn("photos").Hold("live")
 	if err != nil {
 		t.Fatal(err)
 	}
-	_, dead, err := h.Hold("crashed")
-	if err != nil {
+	if err := apps.HoldsOf(a.Layout.Locks(), "photos").WriteRecord(true); err != nil {
 		t.Fatal(err)
 	}
-	_, live, err := h.Hold("live")
-	if err != nil {
-		t.Fatal(err)
-	}
-	if err := h.WriteRecord(true); err != nil {
-		t.Fatal(err)
-	}
-	unguard()
-	dead()
-	if err := os.WriteFile(filepath.Join(a.Layout.Locks(), "apps", "photos", "holders", "crashed.lock"), nil, 0o600); err != nil {
-		t.Fatal(err)
-	}
-
 	recoverHolds(context.Background(), a)
 	if starts(p.starts) != 0 {
-		t.Fatal("reopened while a live holder remained")
+		t.Fatal("reopened while a hold remained")
 	}
 	live()
 	recoverHolds(context.Background(), a)
 	if starts(p.starts) != 1 || len(apps.ClosedApps(a.Layout.Locks())) != 0 {
-		t.Fatalf("not reopened once the last holder was gone: %d starts", starts(p.starts))
+		t.Fatalf("not reopened once the last hold was gone: %d starts", starts(p.starts))
 	}
 }
 

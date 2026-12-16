@@ -97,22 +97,17 @@ func TestStoppingARunWaitingForItsTurn(t *testing.T) {
 	}
 }
 
-func TestARunHoldingItsLockIsntInterrupted(t *testing.T) {
+func TestADaemonStartingEndsTheRunsItFindsGoing(t *testing.T) {
 	a := testApp(t)
 	writePrompt(t, a, "backup", "")
+	writePrompt(t, a, "sync", "")
 	recordRan(t, a, "backup", runstatus.Run{StartedAt: time.Now(), Outcome: runstatus.OutcomeRunning})
-	lock, err := filelock.Take(a.Layout.HookLock("backup"), false)
-	if err != nil {
-		t.Fatal(err)
-	}
-	a.recordInterrupted(true)
-	if run := lastRunOf(a, "backup"); run.Outcome != runstatus.OutcomeRunning {
-		t.Fatalf("a run still holding its lock was marked: %+v", run)
-	}
-	filelock.Drop(lock)
-	a.recordInterrupted(false)
-	if run := lastRunOf(a, "backup"); run.Outcome != runstatus.OutcomeFailed || !strings.HasPrefix(run.Reason, "interrupted") {
-		t.Fatalf("a run whose lock was let go: %+v", run)
+	recordRan(t, a, "sync", runstatus.Run{StartedAt: time.Now(), Outcome: runstatus.OutcomeQueued})
+	a.recordInterrupted()
+	for name, why := range map[string]string{"backup": "during the run", "sync": "while the run waited for its turn"} {
+		if run := lastRunOf(a, name); run.Outcome != runstatus.OutcomeFailed || !strings.HasSuffix(run.Reason, why) {
+			t.Fatalf("%s: %+v", name, run)
+		}
 	}
 }
 

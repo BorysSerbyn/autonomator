@@ -3,34 +3,15 @@ package engine
 import (
 	"context"
 	"errors"
-	"os"
 	"time"
 
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/problem"
-	"github.com/BorysSerbyn/autonomator/core/internal/filelock"
 )
 
-func lockStep(path string) turnStep {
-	return func() (func(), *os.File, error) {
-		f, err := filelock.Take(path, false)
-		if errors.Is(err, filelock.ErrHeld) {
-			return nil, nil, waitError{}
-		}
-		if err != nil {
-			return nil, nil, err
-		}
-		return func() { filelock.Drop(f) }, f, nil
-	}
-}
-
-func takeTurn(ctx context.Context, a *App, x *Automation, parallel, dryRun bool, waiting func(reason string)) (release func(), inherit []*os.File, err error) {
-	met, err := x.action.dependencies(a).meet(ctx, a, claim{by: x.Name(), holds: !dryRun}, func() (map[string]problem.Problem, error) { return a.blockingFor(x) })
+func takeTurn(ctx context.Context, a *App, x *Automation, dryRun bool, waiting func(reason string)) (release func(), err error) {
+	steps, err := x.action.dependencies(a).meet(ctx, a, claim{by: x.Name(), holds: !dryRun}, func() (map[string]problem.Problem, error) { return a.blockingFor(x) })
 	if err != nil {
-		return nil, nil, err
-	}
-	steps := append([]turnStep{lockStep(a.Layout.HookLock(x.Name()))}, met...)
-	if !parallel {
-		steps = append(steps, lockStep(a.Layout.RunQueueLock()))
+		return nil, err
 	}
 	var unlocks []func()
 	release = func() {
@@ -41,18 +22,15 @@ func takeTurn(ctx context.Context, a *App, x *Automation, parallel, dryRun bool,
 	said := "-"
 	for _, step := range steps {
 		for {
-			unlock, f, err := step()
+			unlock, err := step()
 			if err == nil {
 				unlocks = append(unlocks, unlock)
-				if f != nil {
-					inherit = append(inherit, f)
-				}
 				break
 			}
 			var wait waitError
 			if !errors.As(err, &wait) {
 				release()
-				return nil, nil, err
+				return nil, err
 			}
 			if wait.reason != said {
 				said = wait.reason
@@ -61,12 +39,12 @@ func takeTurn(ctx context.Context, a *App, x *Automation, parallel, dryRun bool,
 			select {
 			case <-ctx.Done():
 				release()
-				return nil, nil, context.Cause(ctx)
+				return nil, context.Cause(ctx)
 			case <-time.After(turnPoll):
 			}
 		}
 	}
-	return release, inherit, nil
+	return release, nil
 }
 
 var ErrStopped = errors.New("stopped on request")

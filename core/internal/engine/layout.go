@@ -95,8 +95,6 @@ func (l Layout) ReleaseNotes() string { return l.in("release-notes") }
 
 func (l Layout) UpdateLock() string { return filepath.Join(l.Locks(), "update.lock") }
 
-func (l Layout) RunQueueLock() string { return l.in("run.lock") }
-
 func (l Layout) EditLock() string { return l.in("edit.lock") }
 
 func (l Layout) Permissions() string { return l.in("permissions.json") }

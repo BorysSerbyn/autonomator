@@ -55,6 +55,7 @@ type graph struct {
 	grew       atomic.Bool
 	scheduler  atomic.Pointer[said.Text]
 	remotes    func() []runstatus.Remote
+	appClaims  sync.Map
 }
 
 func newGraph() *graph {

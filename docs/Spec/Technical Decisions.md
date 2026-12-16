@@ -276,6 +276,8 @@ A program's process group outlives the CLI or scheduler that ran it, so its rout
 ### Rejected
 - **Marking only at start**: an orphan's run would show `running` until the next restart
 
+Since "the daemon runs every run, so what runs are kept apart in memory", reversed: there's no lock to give, and a daemon starting fails every run it finds going as interrupted.
+
 ## Decision: backfill makes occurrences and hands them to catch-up
 Backfilling and catching up both run occurrences as of their times; the only difference is where the occurrences come from. So a backfill only adds times to the routine's backfilled ones, and catching up does the rest: the runs, progress, `stop` and the notification. They're kept as times until each succeeds or is dismissed, since nothing about the schedule says they exist, and a schedule change leaves them, as they were never its occurrences. A routine whose runs supersede has no gaps, so it has nothing to backfill into.
 
@@ -1908,6 +1910,7 @@ A dry run takes no holds and runs no stop script; it still waits for and opens t
 - **Dry runs holding apps**: an untrusted routine's try could quit an app
 - **Holding apps for streams**: a stream runs for as long as hooks listen, which would hold an app closed indefinitely
 
+Since "the daemon runs every run, so what runs are kept apart in memory", the claims on an app are the daemon's, in memory: the lock files, their liveness checks and the locks given to programs are gone, and an opener outside the daemon asks it.
 
 ## Decision: a dependency is what's depended on; a run meets its dependencies first
 Permissions, sign-ins and a hook's stream were each checked their own way: permissions as needs merged by who declared them (`Source`), sign-ins as names an action reaches, the stream as a chain in its trigger, a program's secrets once more in its live checks. Each is now an `engine.Dependency` with a name and an `Unmet` problem, and whatever depends on things (`engine.Dependent`: every installation and hook) lists them, in the graph described in "a dependency is the thing itself, and the lists form a graph". Readiness, the health reset and the review read the same lists, and a run meets its action's before it waits for anything else (`Dependencies.meet`, in its turn after its routine lock), so it fails with the fix rather than midway. What declared one is the thing the walk came by (the dependent itself, or the plugin or stream it's in), named in a sentence by that thing ("its plugin cal"), as `by` in JSON.
@@ -1978,6 +1981,7 @@ Three gaps in holds stay as they are, each cheaper to live with than to close:
 - **Pruning holder files on release or recovery**: a race with a new hold of the same name hides a live holder
 - **A queue of holders ahead of needers**: a new lock file and ordering rule for a wait that needs two routines that keep overlapping
 
+Since "the daemon runs every run, so what runs are kept apart in memory", there are no holder files or lock folders left to prune; the third limit stays.
 
 ## Decision: whether an app runs is a script the app declares
 An app said it was running when its process name was found (`pgrep -x`, or a Windows image name). Many apps run under generic names (Ghost is `node`, Minecraft `java`, a database `postgres`), several containers on a host can share one, and on Linux a container's processes are visible to the host's `pgrep`: an unrelated process made an app look running, so a hold failed with "still running" after its stop script, or an app something needed looked open while it was down, and such an app couldn't be described at all. So an app declares a third script, `running`, beside `start` and `stop`: exit 0 means running. What knows whether it runs is the app's own (its service manager, its container, a health check), as what opens and quits it already was, and the engine keeps no per-OS process lookup. The script is trusted like the other two (its checksum in the approval) and runs only once the app is: until then whether it runs is unknown, and it's handled as an untrusted app already was, unmet, its fix the trust command. It runs often, so actions (opening, quitting, waiting) ask it each time, what only reports reuses an answer for 5 seconds, the keeper asks once per app per pass, and it gets 10 seconds, not a start script's 30.
@@ -2486,3 +2490,10 @@ A run was recorded twice: the automation kept its last run with its gaps (`runs`
 - **A new hook per pass, with the record kept on the automation**: two records again, and a run asked for between passes would have no hook to run on
 - **Runs by hand taking a turn from the dispatcher and running in the asker's goroutine**: a second way to run, with the record written outside the dispatcher
 - **Dry runs going around the dispatcher**: they'd run beside a real run of the same automation, in the same folder
+
+## Decision: the daemon runs every run, so what runs are kept apart in memory
+Runs ran in several processes (the daemon, a command's, a detached catch-up), so what kept them apart were locks between processes: a routine's lock so it never overlapped itself, the run queue's lock, and each app's guard, in-use and holder files, all handed to the program so they outlived its runner. Now the daemon runs every run through its one dispatcher, so the dispatcher keeps a routine from overlapping itself and its queue is the run queue, and an app's claims (its guard, who uses it, who holds it closed) are memory on the daemon's graph. Anything outside the daemon that opens an app (`apps open`, a plugin connecting in `mcp serve`) asks it. A program still outlives a daemon killed under it, and nothing now keeps a new daemon from running the routine again or reopening an app it held; a daemon stopping cancels its runs, which ends their programs, so that's only after a crash, and a daemon starting fails every run it finds going as interrupted.
+
+### Rejected
+- **Keeping the file locks with the daemon as the only runner**: two mechanisms for one rule, and lock files' liveness checks for processes that are all one
+- **Recording each program's process group, to find orphans at start**: a crash's case, at the cost of a record and an OS-specific check of whether a group still lives

@@ -1,8 +1,6 @@
 package engine
 
 import (
-	"path/filepath"
-
 	"github.com/BorysSerbyn/autonomator/core/internal/hooks"
 )
 
@@ -19,10 +17,6 @@ func templateKind(h hooks.Definition) string {
 const automationsDir = "automations"
 
 func (l Layout) Automations() string { return l.in(automationsDir) }
-
-func (l Layout) HookLock(hook string) string {
-	return filepath.Join(l.Locks(), "routine-"+hook+".lock")
-}
 
 const (
 	StepTemplates  = "templates"

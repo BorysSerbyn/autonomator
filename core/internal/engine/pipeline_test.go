@@ -17,7 +17,6 @@ import (
 	"github.com/BorysSerbyn/autonomator/core/internal/said"
 
 	"github.com/BorysSerbyn/autonomator/core/internal/edge/store"
-	"github.com/BorysSerbyn/autonomator/core/internal/filelock"
 	"github.com/BorysSerbyn/autonomator/core/internal/history"
 	"github.com/BorysSerbyn/autonomator/core/internal/llm"
 	"github.com/BorysSerbyn/autonomator/core/internal/llm/claudecode"
@@ -243,18 +242,15 @@ func TestPausingAStreamLeavesARoutineQueuedBehindItsWork(t *testing.T) {
 	}
 }
 
-func TestWaitingForTheRunQueueAtShutdownIsMissed(t *testing.T) {
+func TestWaitingForItsTurnAtShutdownIsMissed(t *testing.T) {
 	a := testApp(t)
-	useModel(t, a, &fakeModel{})
-	x := writePrompt(t, a, "standup", "autonomator.outcome: {done: It is done, nothingToDo: []}\n")
-	if err := a.Trust(x); err != nil {
-		t.Fatal(err)
-	}
-	unlock, err := filelock.Lock(a.Layout.RunQueueLock(), false)
+	photosApp(t, a)
+	x := trustedProgram(t, a, "standup", "needs: [photos]\n", "true\n")
+	release, err := a.claimsOn("photos").Hold("backup")
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer unlock()
+	defer release()
 	was := turnPoll
 	turnPoll = time.Millisecond
 	t.Cleanup(func() { turnPoll = was })

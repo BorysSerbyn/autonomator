@@ -235,7 +235,7 @@ func TestAShippedAppIsInstalledWhenFirstNeeded(t *testing.T) {
 	if p := a.held().blocking(ExternalApp{"imcp"}); p != nil {
 		t.Fatalf("an app its template installs is unmet: %+v", p)
 	}
-	if _, _, err := (ExternalApp{"imcp"}).Resolve(context.Background(), a, false, claim{}); err != nil {
+	if _, err := (ExternalApp{"imcp"}).Resolve(context.Background(), a, false, claim{}); err != nil {
 		t.Fatal(err)
 	}
 	recs, err := a.installStore().Load()

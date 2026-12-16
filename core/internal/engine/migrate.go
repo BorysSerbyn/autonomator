@@ -57,6 +57,7 @@ var migrations = []migration{
 	noRedFile,
 	noStatusFile,
 	oneStateFile,
+	locksInMemory,
 }
 
 func retired(*App, secrets.Store) error { return nil }

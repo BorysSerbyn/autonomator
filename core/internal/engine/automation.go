@@ -270,7 +270,6 @@ type runContext struct {
 	id           string
 	note         func(func(*runstatus.Run))
 	trustCommand said.Text
-	inherit      []*os.File
 }
 
 type RunResult struct {
