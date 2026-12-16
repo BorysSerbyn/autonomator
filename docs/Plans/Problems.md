@@ -97,14 +97,23 @@ type Gatherer interface {
 - **"Couldn't ask" isn't "the answer is bad".** Each gatherer decides which of its errors mean it couldn't find out (the `claude` CLI crashed, a probe timed out) and which are the answer (a server that's down, a permission denied). A bad answer is the object's state, and a problem on it. Couldn't ask leaves the object's state as it was, and the gatherer writes the error onto itself: an `attention` problem ("can't check X"), gone as soon as it succeeds again.
 - **State is swapped whole.** A gatherer stores a new state value with one atomic swap while the walk reads, so no node needs a lock. One judgement may see a sign-in from one second and a plugin from the next; each is true, and the next judgement catches up.
 
+**The judge is a function, not a list.** Nothing stores problems or verdicts. Refreshing state belongs to gatherers and state changes; the judge only computes, from the state the objects hold right now, whenever it's asked:
+
+```go
+func Judge(n Node) Verdict  // the worst severity over n and below it, and the problems that make it so
+```
+
+- **Every answer is judged on the spot.** A question (the status, the automations list, a `show`, "is standup ready to run?") is answered by calling the judge then, so a verdict is never stale and there's no cache to keep in step. Judging is a walk over objects in memory, so it costs next to nothing.
+- **What's remembered is only each node's last verdict, for telling changes.** After every write to state (a gatherer's or a state change's), the daemon judges the top node and compares it with the last verdict it told. A node whose verdict changed gets its notification, its log line and a push to `status --watch`, all from that one step. That last verdict is the notifier's own state, saved like any other.
+
 **Only the daemon judges, and commands only ask it.**
 - **The daemon listens on a local Unix socket,** in the user's data folder and open only to that user, speaking the serve protocol (`autono serve`, as remotes and the relay already use). Unix sockets work on Windows 10 and later too, so it's one mechanism on every OS. Nothing goes through files: no status file to watch, no wake file.
+- **A command asks its actual question and gets the finished answer.** It holds no graph and no state of its own, so it has nothing to judge with. The lists, `show`, review, setup and `run`'s readiness check are answered by the daemon like `status` is.
 - **Every command that needs a judgement or changes state asks the daemon:** `status`, `doctor`, `setup`, `run`, `trust`, acknowledging, review and `automations check`. `status --watch` relays the daemon's events.
 - **No command judges for itself.** If the daemon isn't running or doesn't answer, the command says so and how to start it, and does nothing else: no throwaway graph, no gathering of its own. That's `doctor`'s diagnosis then. A failed run started by hand while the scheduler is stopped isn't possible, so nothing goes untold.
 - `doctor`, and setup's check, ask the daemon to run every gatherer now, wait, then ask for the tree.
-- After a command changes a definition or signs in, it tells the daemon, which runs the gatherers it affects and judges again.
+- After a command changes a definition or signs in, it tells the daemon, which runs the gatherers it affects. A state change sent to the daemon is applied at once, so the next answer already reflects it, with no waiting for a pass.
 - On start, the daemon runs the installations gatherer, then every other gatherer once, before its first judgement, so a restart never shows a wrong status, only a short "checking".
-- **Every status change leaves a trace.** Each time a node's status changes, the daemon logs one line: the node, its old and new status, and the problems that appeared or cleared.
 
 What the four become:
 - **Status and health:** the tree, judged by the daemon. Health is a node's worst severity.
