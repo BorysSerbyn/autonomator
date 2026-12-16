@@ -184,20 +184,3 @@ func action(f engine.Action) Action {
 		Review:  f.Review,
 	}
 }
-
-func setupStep(f engine.SetupStepFacts) SetupStep {
-	return SetupStep{
-		Step:     f.Step,
-		Subject:  f.Subject,
-		Section:  f.Section,
-		Title:    f.Title,
-		Done:     f.Done,
-		Optional: f.Optional,
-		Auto:     f.Auto,
-		Prepare:  f.Prepare,
-		SignIn:   f.SignIn,
-		Setting:  f.Setting,
-		Settings: f.Settings,
-		Actions:  actions(f.Actions),
-	}
-}

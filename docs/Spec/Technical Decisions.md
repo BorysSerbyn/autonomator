@@ -681,6 +681,8 @@ Run status is the scheduler's record, but a command that changes something also 
 ## Decision: a paused routine is never unfinished setup
 Once a routine is trusted, it has been turned on once; pausing it after that is my choice. Its setup step only offers to resume it, and never counts as unfinished, so pausing or resuming a routine never turns the light red.
 
+Since replaced, for setup, by "setup is the setup problems": a routine paused afterwards raises nothing, not even an offer to resume it.
+
 ### Rejected
 - **Required while no other routine runs on its schedule**: pausing my last running routine turned the light red, as if setup were broken
 
@@ -1247,7 +1249,7 @@ A routine, program or hook that isn't trusted (or whose stream isn't), never or 
 - **A reason per item, each opening its window**: three changed hooks were three lines, and turning each on meant opening the menu, the window, acting, closing, and again
 - **Turning them all on with one confirm, unreviewed**: each changed executable is what trust exists to show
 
-Since replaced, for run status, by "status is the tree's snapshot, written by one function": an untrusted automation that's on is a reason of its own, `error` and `setup`; it notifies nothing, as no setup step does, and `turnOn` left run status.
+Since replaced, for run status, by "status is the tree's snapshot, written by one function": an untrusted automation that's on is a reason of its own, `error` and `setup`; it notifies nothing, as no setup step does, and `turnOn` left run status. Since "setup is the setup problems", one never started is a reason too, on or off, and one paused afterwards isn't.
 
 ## Decision: a reopen from a notification click is told by its sender
 macOS delivers a click on one of the app's notifications twice: the notification response, then a reopen Apple event sent by `usernoted`, the same event Finder, Spotlight and Launchpad send. autonomator-ui answers a reopen with Setup or Settings, so it reads the reopen's sender (its PID, then its executable) and opens nothing for one from `usernoted`: the click alone decides what opens.
@@ -2531,3 +2533,14 @@ With every run in the daemon and nothing kept apart by files, a program that out
 - **A parent-death signal on Linux** (`Pdeathsig`): it reaches only the program itself, not what it started, and macOS needs the watcher anyway, so one mechanism serves both
 - **The daemon putting itself in a job on Windows**: what it starts that must outlive it (an update) would have to break away, and a program assigned on its own is the same rule as on macOS and Linux
 - **Finding orphans when the daemon starts**: a record of each group and an OS-specific check of whether it still lives, and the orphan runs until then
+
+## Decision: setup is the setup problems
+Setup was its own model: ten step kinds, each built from its own sources (the backend, the MCP connection, the apps, the dependents of each sign-in and permission, a turn-on per routine), with a `State` string per kind, worded by a switch at the edge, and frontends branching on the kinds to draw them (and taking the auto step differently). Now setup is the status's reasons marked `setup`, nothing more: what only I can set up, judged by the same walk as status, so the two always agree. Each comes with its fix, and the actions its fix offers are its commands, read from the fix at the edge, so the fix is held once: a button each, a setting's row for `settings set`, and for a trust the review of the routine or hook that needs it. Done steps, optional ones and what isn't setup (a routine that fails, a closed app, a reopen after holds that failed) leave setup; they're in status and `doctor`. Installing templates isn't setup: the installer offers them on a first install. A backend not chosen yet is setup (`attention`), and one chosen and broken (`error`); `none` is a choice.
+
+A routine or hook is set up when it's first turned on, so whether one that's paused is setup's comes from its own state: **never started** (paused and never trusted, as everything new starts) waits to be set up, and its own setup problems count in status and in setup; **paused afterwards** (trusted once, then turned off) was my choice, and raises nothing. Its node reports its own problems either way; the walk's rule stays that a paused one passes nothing up from what's below it.
+
+### Rejected
+- **Keeping the step kinds, built on the problems**: the kinds, their states and the frontends' branching were the complexity
+- **Words of their own for setup** (`ask`, `commands`, a status per step): a second text for what each problem already says
+- **A paused routine that changed since I trusted it as setup**: it was paused afterwards, so turning it back on is mine to choose, and its review shows what changed then
+- **Leaving paused routines out of setup altogether**: something newly installed would never ask to be turned on

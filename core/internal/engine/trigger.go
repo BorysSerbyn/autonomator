@@ -85,28 +85,9 @@ func (onSchedule) sample(_ *App, name string, _ occurrence.Observed) (occurrence
 
 func (onSchedule) turnOn(_ *App, x *Automation, rd Readiness) TurnOn {
 	c := rd.Config
-	name, when := x.Name(), string(c.Schedule)
-	paused := c.Schedule != "" && !c.Enabled
-	untrusted := rd.untrusted()
-	trusted := len(untrusted) == 0
-	t := TurnOn{Resumes: paused, Resume: said.T("run it on its schedule (", said.ScheduleOf(when), ")"), Resumed: said.T("Resumed " + name + ": it runs on its schedule"),
-		SetupStepFacts: SetupStepFacts{Step: StepTurnOn, Subject: name, Title: "Turn on " + name, Done: trusted && !paused}}
-	st := &t.SetupStepFacts
-	st.Trusted, st.Paused, st.When = trusted, paused, when
-	if !trusted {
-		st.Why = untrusted[0].What
-	}
-	if c.Schedule == "" {
-		st.When = ""
-	}
-	st.does("turn-on", Hooks.Name(), name, "--resume")
-	switch {
-	case !trusted:
-		st.Actions[0].Review = true
-	case paused:
-		st.Optional = true
-	}
-	return t
+	name := x.Name()
+	return TurnOn{Resumes: c.Schedule != "" && !c.Enabled, Resume: said.T("run it on its schedule (", said.ScheduleOf(string(c.Schedule)), ")"),
+		Resumed: said.T("Resumed " + name + ": it runs on its schedule")}
 }
 
 type onEvents struct {
@@ -189,17 +170,7 @@ func (t *onEvents) sample(a *App, name string, ev occurrence.Observed) (occurren
 
 func (t *onEvents) turnOn(a *App, x *Automation, rd Readiness) TurnOn {
 	name, when := x.Name(), a.LabeledOn(t.on).String()
-	out := TurnOn{Resumes: !rd.Config.Enabled, Resume: said.T("turn it on (it runs when " + when + ")"), Resumed: said.T("Turned " + name + " on: it runs when " + when)}
-	if untrusted := rd.untrusted(); len(untrusted) > 0 {
-		var why []said.Text
-		for _, p := range untrusted {
-			why = append(why, p.What)
-		}
-		out.SetupStepFacts = SetupStepFacts{Step: StepTurnOn, Subject: name, Title: "Turn on " + name, Why: said.Join("; ", why...)}
-		out.does("turn-on", Hooks.Name(), name, "--resume")
-		out.Actions[0].Review = true
-	}
-	return out
+	return TurnOn{Resumes: !rd.Config.Enabled, Resume: said.T("turn it on (it runs when " + when + ")"), Resumed: said.T("Turned " + name + " on: it runs when " + when)}
 }
 
 func (t *onEvents) writeWarning(writes []string) string {

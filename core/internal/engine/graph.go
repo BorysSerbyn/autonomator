@@ -18,7 +18,8 @@ type appNode struct {
 	backend atomic.Pointer[backendReading]
 	usage   atomic.Pointer[usage.Report]
 	coreNotes
-	below, paused       []Node
+	below               []Node
+	paused              []*automation
 	gatherers           []*Hook
 	checkingPermissions *Hook
 	streams             []streams.Run
@@ -37,6 +38,7 @@ type coreState struct {
 
 type backendReading struct {
 	state       llm.State
+	settings    []string
 	chosen      bool
 	err         error
 	usageWhy    string
@@ -55,16 +57,26 @@ func (g *graph) app() *appNode {
 
 func readBackend(_ context.Context, a *App, n Node) error {
 	r := backendReading{}
-	r.state, r.err = a.BackendReady()
-	if r.err == nil {
-		r.chosen, r.err = a.BackendChosen()
+	b, err := a.Backend()
+	if err == nil {
+		r.state, r.settings = llm.StateOf(b), b.Info().Settings
+		r.chosen, err = a.BackendChosen()
 	}
+	r.err = err
 	why, installed, ok, err := a.planUsageUnread()
 	if ok && !installed {
 		r.usageWhy, r.usageUnread = why, true
 	}
 	n.(*appNode).backend.Store(&r)
 	return err
+}
+
+func (b *backendReading) choose() said.Text {
+	t := said.T("choose the backend: `", said.Cmd("settings", "set", "llm.backend", "<backend>"), "`")
+	for _, key := range b.settings {
+		t = said.T(t, ", `", said.Cmd("settings", "set", key, "<value>"), "`")
+	}
+	return t
 }
 
 var measureUsage = func(ctx context.Context, a *App) (usage.Report, error) { return a.Usage(ctx, time.Now()) }
@@ -101,13 +113,13 @@ func (n *appNode) Problems() []problem.Problem {
 	case b.err != nil:
 		add(said.TextOf(b.err), said.Text{}, problem.Error, true)
 	case !b.state.Problem.IsZero():
-		fix := said.Text{}
+		fix := b.choose()
 		if b.state.SignIn != "" {
-			fix = said.T(said.Cmd("sign-in", b.state.SignIn))
+			fix = said.T("sign in: `", said.Cmd("auth", "login", b.state.SignIn), "`; or ", fix)
 		}
 		add(b.state.Status(), fix, problem.Error, true)
 	case !b.chosen:
-		add(said.T("no model backend is chosen yet: prompts run with the default, "+b.state.Name), said.T(said.Cmd("settings", "set", "llm.backend", "<backend>")), problem.Attention, true)
+		add(said.T("no model backend is chosen yet: prompts run with the default, "+b.state.Name), b.choose(), problem.Attention, true)
 	}
 	if st.migration != nil {
 		add(said.T("the data folder can't be converted: "+st.migration.Error()), said.T("fix what it says: the next command tries again"), problem.Error, true)
@@ -119,7 +131,7 @@ func (n *appNode) Problems() []problem.Problem {
 		add(p.What, p.Fix, problem.Error, false)
 	}
 	if b != nil && b.usageUnread {
-		add(said.T("the plan's usage can't be read: "+b.usageWhy), said.T(said.Cmd("usage", "install")), problem.Error, true)
+		add(said.T("the plan's usage can't be read: "+b.usageWhy), said.T("read it from the Claude Code status line instead: `", said.Cmd("usage", "statusline", "install"), "`"), problem.Error, true)
 	}
 	if u := n.usage.Load(); u != nil && u.Over {
 		add(said.T("scheduled runs don't start: "+u.Reason), said.T(u.Fix), problem.Attention, false)

@@ -2,9 +2,11 @@ package cli
 
 import (
 	"bufio"
+	"errors"
 	"fmt"
 	"io"
 	"os"
+	"strconv"
 	"strings"
 	"text/tabwriter"
 
@@ -18,6 +20,7 @@ import (
 	"github.com/BorysSerbyn/autonomator/core/internal/engine"
 	"github.com/BorysSerbyn/autonomator/core/internal/product"
 	"github.com/BorysSerbyn/autonomator/core/internal/prompts"
+	"github.com/BorysSerbyn/autonomator/core/internal/templates"
 )
 
 type InstallOutput struct {
@@ -111,10 +114,11 @@ func newTemplatesListCmd() *cobra.Command {
 }
 
 func newTemplatesInstallCmd() *cobra.Command {
+	var install func(*cobra.Command, []string) error
 	var as string
 	var sets []string
 	cmd := &cobra.Command{
-		Use:   "install <template>",
+		Use:   "install [<template>]",
 		Short: "Install a template: an " + edge.Noun + ", a stream or an app; it starts off and untrusted",
 		Long: "A prompt template is copied into the " + edge.Tree + " folder (never over an existing " + edge.Noun + "), its " +
 			"parameter values stored as " + edge.ClockNouns + ".<name>.params.<param> settings. An " + edge.Noun + ", stream or app template folder is " +
@@ -123,22 +127,29 @@ func newTemplatesInstallCmd() *cobra.Command {
 			"toolchain must be installed). The stream of a " + edge.EventNoun + " is installed with it from its template when it isn't there. " +
 			"Each starts off and untrusted (turn it on with `" + edge.Tree + " trust <name> --resume`). " +
 			"Values come from --set, then the template's defaults; required ones without a value are asked for (or an " +
-			"error, without a terminal).",
+			"error, without a terminal). With no template, in a terminal, it asks which projects I work on, then which " +
+			"of their templates and those for any project to install (the installer runs it on a first install).",
 		Example: "  " + product.Command + " templates install projects/acme/standup\n" +
 			"  " + product.Command + " templates install personal/digest --set lookback=72h",
-		Args: cobra.ExactArgs(1),
-		RunE: withAppForEdit(func(cmd *cobra.Command, a *engine.App, args []string) error {
-			plan, err := a.PlanTemplate(args[0], as)
-			if err != nil {
-				return err
+		Args: cobra.MaximumNArgs(1),
+		RunE: func(cmd *cobra.Command, args []string) error {
+			if len(args) == 0 {
+				return withApp(pickTemplates)(cmd, args)
 			}
-			values, err := paramValues(plan.Params, plan.Name, sets, cmd.InOrStdin(), cmd.ErrOrStderr())
-			if err != nil {
-				return err
-			}
-			return installTemplate(cmd, a, plan, values)
-		}),
+			return install(cmd, args)
+		},
 	}
+	install = withAppForEdit(func(cmd *cobra.Command, a *engine.App, args []string) error {
+		plan, err := a.PlanTemplate(args[0], as)
+		if err != nil {
+			return err
+		}
+		values, err := paramValues(plan.Params, plan.Name, sets, cmd.InOrStdin(), cmd.ErrOrStderr())
+		if err != nil {
+			return err
+		}
+		return installTemplate(cmd, a, plan, values)
+	})
 	cmd.Flags().StringVar(&as, "as", "", edge.Noun+" name (default: the template's name)")
 	cmd.Flags().StringArrayVar(&sets, "set", nil, "a parameter value, param=value (repeatable)")
 	jsonFlag(cmd.Flags(), InstallOutput{})
@@ -231,4 +242,67 @@ func warnTemplates(cmd *cobra.Command) {
 	for _, err := range engine.TemplateProblems() {
 		fmt.Fprintf(cmd.ErrOrStderr(), "warning: skipping %v\n", views.Worded(err))
 	}
+}
+
+func pickTemplates(cmd *cobra.Command, a *engine.App, _ []string) error {
+	if !isTerminal(os.Stdin) {
+		return errors.New("name the template to install: `" + product.Command + " templates list` lists them")
+	}
+	p := newPrompt(cmd)
+	self := func(args ...string) { runSelf(a, cmd.InOrStdin(), cmd.OutOrStdout(), cmd.ErrOrStderr(), args...) }
+	w := p.out
+	facts, err := a.Templates(false)
+	if err != nil {
+		return err
+	}
+	rows := views.Templates(facts)
+	list := make([]templates.Template, 0, len(rows))
+	for _, t := range rows {
+		list = append(list, t.Template)
+	}
+	mine := map[string]bool{}
+	if projects := templates.Projects(list); len(projects) > 0 {
+		fmt.Fprintln(w, "  Projects with their own templates:")
+		for i, p := range projects {
+			fmt.Fprintf(w, "  %d. %s\n", i+1, p)
+		}
+		for _, n := range pickNumbers(w, p.Ask("  Which do you work on? Numbers, comma-separated (Enter for none):"), len(projects)) {
+			mine[projects[n]] = true
+		}
+	}
+	var offer []views.TemplateInfo
+	for _, t := range rows {
+		if t.Installable() && (t.Project == "" || mine[t.Project]) {
+			offer = append(offer, t)
+		}
+	}
+	if len(rows) == 0 {
+		fmt.Fprintln(w, "  No templates to offer. Write an "+edge.Noun+" of your own with `"+product.Command+" "+edge.Tree+" create`.")
+		return nil
+	}
+	if len(offer) == 0 {
+		fmt.Fprintln(w, "  No templates to offer: those for your projects are installed.")
+		return nil
+	}
+	fmt.Fprintln(w, "  Templates for your projects, and for any project:")
+	for i, t := range offer {
+		fmt.Fprintf(w, "  %d. %s: %s\n", i+1, t.ID, oneLine(t.Description, 80))
+	}
+	for _, n := range pickNumbers(w, p.Ask("  Install which? Numbers, comma-separated (Enter for none):"), len(offer)) {
+		self("templates", "install", offer[n].ID)
+	}
+	return nil
+}
+
+func pickNumbers(w io.Writer, answer string, n int) []int {
+	var out []int
+	for _, f := range strings.FieldsFunc(answer, func(r rune) bool { return r == ',' || r == ' ' }) {
+		i, err := strconv.Atoi(f)
+		if err != nil || i < 1 || i > n {
+			fmt.Fprintf(w, "  %q isn't one of the numbers; skipped\n", f)
+			continue
+		}
+		out = append(out, i-1)
+	}
+	return out
 }

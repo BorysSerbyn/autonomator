@@ -82,7 +82,7 @@ type Status struct {
 	UpdatedAt               time.Time  `json:"updatedAt"`
 	ValidUntil              *time.Time `json:"validUntil,omitempty" desc:"ValidUntil is the scheduler's heartbeat: the status holds until then.\nPast it (or absent), the core isn't responding."`
 	Health                  Health     `json:"health" jsonschema:"enum=ok,enum=error,enum=attention,enum=none" desc:"Health is the app's verdict: the worst of its own problems, the\nautomations that are on and the remotes (error, or attention while\nnothing is wrong but something waits for me: a notification to\nacknowledge, gaps to catch up); ok while what runs is on and fine;\nnone while none is on."`
-	Setup                   int        "json:\"setup,omitempty\" desc:\"Setup is how many of the problems are setup steps still to take (`setup`\\nlists them); none when setup is done.\""
+	Setup                   int        "json:\"setup,omitempty\" desc:\"Setup is how many of the problems are setup's (`setup`\\nlists them); none when setup is done.\""
 	PendingAcknowledgements int        `json:"pendingAcknowledgements,omitempty" desc:"PendingAcknowledgements is how many notifications wait for me to\nacknowledge them; any makes health attention, unless something makes\nit error."`
 	Waiting                 []Waiting  "json:\"waiting,omitempty\" desc:\"Waiting are the first WaitingShown of them (`notifications list\\n--waiting` has them all), oldest first.\""
 	Busy                    bool       `json:"busy" desc:"Busy is true while something is running, here or on a\nconnected remote (not counting runs stuck past MaxRunDuration);\nfrontends show activity from it."`
@@ -159,7 +159,7 @@ type Reason struct {
 	Detail string `json:"detail,omitempty"`
 	Health Health `json:"health" jsonschema:"enum=error,enum=attention" desc:"Health is its severity: error, or attention (gaps to catch up,\nnotifications to acknowledge)."`
 	Failed bool   `json:"failed,omitempty" desc:"Failed is true when it's about a run that didn't succeed: frontends\nmark it as a failed run."`
-	Setup  bool   `json:"setup,omitempty" desc:"Setup is true for a setup step still to take (setup lists it)."`
+	Setup  bool   `json:"setup,omitempty" desc:"Setup is true for a problem only I can set up (setup lists it)."`
 }
 
 type Problem struct {

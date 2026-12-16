@@ -28,7 +28,7 @@ func (j *judging) judge(note bool) (*runstatus.Status, error) {
 	var err error
 	if note {
 		s, err = j.live.judge(j.latest, now, now.Add(HeartbeatTTL))
-	} else if s, _, err = j.live.status(now); err == nil {
+	} else if s, err = j.live.status(now); err == nil {
 		s = runstatus.Next(j.latest, s, now, now.Add(HeartbeatTTL))
 	}
 	if s != nil {

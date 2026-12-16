@@ -14,8 +14,6 @@ import (
 	"fyne.io/fyne/v2/layout"
 	"fyne.io/fyne/v2/theme"
 	"fyne.io/fyne/v2/widget"
-
-	"github.com/BorysSerbyn/autonomator/autonomator-tray/internal/contract"
 )
 
 const rowInset = 14
@@ -404,20 +402,6 @@ func rich(line string) *widget.RichText {
 	return t
 }
 
-func numbered(s string) (lines []struct{ number, text string }) {
-	for _, raw := range strings.Split(s, "\n") {
-		if strings.TrimSpace(raw) == "" {
-			continue
-		}
-		line := struct{ number, text string }{text: raw}
-		if dot := strings.IndexByte(raw, '.'); dot > 0 && strings.Trim(raw[:dot], "0123456789") == "" {
-			line.number, line.text = raw[:dot+1], strings.TrimSpace(raw[dot+1:])
-		}
-		lines = append(lines, line)
-	}
-	return lines
-}
-
 type commitEntry struct {
 	widget.Entry
 	committed string
@@ -453,8 +437,6 @@ const (
 func primaryIcon(name string) fyne.Resource { return theme.NewPrimaryThemedResource(icon(name)) }
 func successIcon(name string) fyne.Resource { return theme.NewSuccessThemedResource(icon(name)) }
 func refreshIcon() fyne.Resource            { return theme.ViewRefreshIcon() }
-func addIcon() fyne.Resource                { return theme.ContentAddIcon() }
-func checkIcon() fyne.Resource              { return theme.ConfirmIcon() }
 
 func icon(name string) fyne.Resource {
 	switch name {
@@ -470,33 +452,6 @@ func icon(name string) fyne.Resource {
 
 func sized(side float32, o fyne.CanvasObject) fyne.CanvasObject {
 	return container.NewGridWrap(fyne.NewSquareSize(side), o)
-}
-
-func mark(step contract.SetupStep) fyne.CanvasObject {
-	if step.Done {
-		return sized(20, doneMark())
-	}
-	ring := canvas.NewCircle(color.Transparent)
-	ring.StrokeWidth = 1.5
-	ring.StrokeColor = theme.Color(theme.ColorNamePrimary)
-	if step.Optional {
-		ring.StrokeColor = theme.Color(theme.ColorNamePlaceHolder)
-	}
-	return sized(20, ring)
-}
-
-func doneMark() fyne.CanvasObject {
-	disc := canvas.NewCircle(theme.Color(theme.ColorNameSuccess))
-	check := widget.NewIcon(theme.NewColoredResource(theme.ConfirmIcon(), theme.ColorNameForegroundOnSuccess))
-	return container.NewStack(disc, padded(3, 3, 3, 3, check))
-}
-
-func tinted(o fyne.CanvasObject) fyne.CanvasObject {
-	bg := canvas.NewRectangle(tint(theme.ColorNamePrimary, 18))
-	bg.StrokeColor = tint(theme.ColorNamePrimary, 51)
-	bg.StrokeWidth = 1
-	bg.CornerRadius = 8
-	return container.NewStack(bg, padded(4, 4, 6, 6, o))
 }
 
 func picker(options []string, selected string, changed func(string)) (*widget.Select, fyne.CanvasObject) {

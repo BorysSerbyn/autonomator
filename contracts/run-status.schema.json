@@ -338,7 +338,7 @@
         },
         "setup": {
           "type": "boolean",
-          "description": "Setup is true for a setup step still to take (setup lists it)."
+          "description": "Setup is true for a problem only I can set up (setup lists it)."
         }
       },
       "additionalProperties": false,
@@ -659,7 +659,7 @@
     },
     "setup": {
       "type": "integer",
-      "description": "Setup is how many of the problems are setup steps still to take (`setup`\nlists them); none when setup is done."
+      "description": "Setup is how many of the problems are setup's (`setup`\nlists them); none when setup is done."
     },
     "pendingAcknowledgements": {
       "type": "integer",

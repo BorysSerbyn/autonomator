@@ -1105,7 +1105,9 @@ func (c CLI) TemplatesInstall(template string, f TemplatesInstallFlags) (contrac
 		args = append(args, "--set", v)
 	}
 	var trailing []string
-	trailing = append(trailing, template)
+	if template != "" {
+		trailing = append(trailing, template)
+	}
 	var out contract.InstallOutput
 	return out, c.answer(&out, args, trailing)
 }

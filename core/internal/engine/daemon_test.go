@@ -55,7 +55,7 @@ func TestWhatTheSchedulerSees(t *testing.T) {
 		t.Errorf("manual-only routines have no next run: %+v", s)
 	}
 	if s := setups["fresh"]; s.Health != runstatus.HealthError || len(s.Problems) != 1 || !s.Problems[0].Setup {
-		t.Fatalf("an untrusted routine that's on is a setup step: %+v", s)
+		t.Fatalf("an untrusted routine that's on is a setup problem: %+v", s)
 	}
 	config := func(name string) (RunConfig, LLMConfig) {
 		t.Helper()

@@ -20,7 +20,6 @@ type Dependency interface {
 	untrusted(a *App) said.Text
 	called() string
 	describe(a *App, r *DependencyFacts)
-	setupStep(a *App, users []DependentFacts) (SetupStepFacts, bool)
 }
 
 type Resolvable interface {

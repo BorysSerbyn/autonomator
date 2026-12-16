@@ -74,7 +74,7 @@
         },
         "setup": {
           "type": "boolean",
-          "description": "Setup is true for a setup step still to take (setup lists it)."
+          "description": "Setup is true for a problem only I can set up (setup lists it)."
         }
       },
       "additionalProperties": false,

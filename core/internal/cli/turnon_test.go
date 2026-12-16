@@ -10,7 +10,6 @@ import (
 
 	"github.com/BorysSerbyn/autonomator/core/internal/edge/store"
 	"github.com/BorysSerbyn/autonomator/core/internal/edge/views"
-	"github.com/BorysSerbyn/autonomator/core/internal/engine"
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/enginetest"
 	"github.com/BorysSerbyn/autonomator/core/internal/permissions"
 )
@@ -26,9 +25,9 @@ func TestTurningARoutineOnEventsOnTrustsItsStream(t *testing.T) {
 	turnOn := func() bool {
 		return cliJSON[[]views.HookView](t, cfg, "hooks", "list")[0].Actions.Has("turn-on")
 	}
-	step := func() views.SetupStep { return setupStep(t, cfg, engine.StepTurnOn, "turnon-meet") }
-	if !turnOn() || step().Step == "" {
-		t.Fatal("an off, untrusted hook doesn't need turning on")
+	step := func() *views.SetupProblem { return setupAbout(t, cfg, "turnon-meet") }
+	if !turnOn() || !hasAction(step(), "trust") {
+		t.Fatalf("an off, untrusted hook doesn't need turning on: %+v", step())
 	}
 	review := cliJSON[views.HookView](t, cfg, "hooks", "trust", "turnon-meet", "--check")
 	streamRows, signIns := rowsCalled(review.Dependencies, "stream"), rowsCalled(review.Dependencies, "sign-in")
@@ -46,13 +45,17 @@ func TestTurningARoutineOnEventsOnTrustsItsStream(t *testing.T) {
 		t.Fatal("its stream wasn't trusted with it")
 	}
 	cliJSON[Change](t, cfg, "hooks", "pause", "turnon-meet")
-	if st := step(); st.Step != "" {
-		t.Fatalf("a trusted, paused hook is a setup step: %+v", st)
+	if p := step(); p != nil {
+		t.Fatalf("a trusted, paused hook is a setup problem: %+v", p)
 	}
 	changed := routineFiles(t, store.StreamFile, "executable: ./watch\nmode: poll\n", "watch", "echo changed\n")
 	mustCLI(t, cfg, "streams", "update", "turnon-cal", "--from", changed)
-	if st := step(); !turnOn() || st.Step == "" || st.Done || !strings.Contains(strings.Join(st.Commands, "\n"), "automations trust turnon-meet --yes --resume") {
-		t.Fatalf("a hook whose stream changed: %+v", st)
+	if p := step(); !turnOn() || p != nil {
+		t.Fatalf("a paused hook whose stream changed: %+v", p)
+	}
+	mustCLI(t, cfg, "hooks", "resume", "turnon-meet")
+	if p := setupAbout(t, cfg, "turnon-cal"); !hasAction(p, "trust", "streams", "trust", "turnon-cal", "--yes") || p.Hook != "turnon-meet" || !p.Review {
+		t.Fatalf("a hook on whose stream changed: %+v", p)
 	}
 }
 
@@ -104,12 +107,11 @@ func TestPermissionsInTheCLI(t *testing.T) {
 		t.Fatalf("the list: %+v", list)
 	}
 	asks := strings.Contains(im.Fix, "permissions request")
-	if st := setupStep(t, cfg, engine.StepPermission, "input-monitoring"); st.Done || !strings.Contains(st.Status, "perm-click") ||
-		slices.Contains(st.Commands, "autono permissions request input-monitoring") != asks {
-		t.Fatalf("a missing permission isn't a setup step that grants it where the OS asks (%v): %+v", asks, st)
+	if p := setupAbout(t, cfg, "permission isn't allowed"); p == nil || hasAction(p, "allow", "permissions", "request", "input-monitoring") != asks {
+		t.Fatalf("a missing permission isn't a setup problem that grants it where the OS asks (%v): %+v", asks, p)
 	}
-	if st := setupStep(t, cfg, engine.StepFix, "perm-click"); st.Step != "" {
-		t.Fatalf("the routine needing it is a setup step of its own too: %+v", st)
+	if p := setupAbout(t, cfg, "perm-click"); p != nil {
+		t.Fatalf("the routine needing it is a setup problem of its own too: %+v", p)
 	}
 	cliFails(t, cfg, "unknown permission", "permissions", "request", "keyboard")
 	stop()

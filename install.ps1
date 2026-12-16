@@ -126,16 +126,17 @@ function Main([string[]]$argv) {
     $cli = Join-Path $bin "$COMMAND.exe"
     if (-not (($env:Path -split ';') -contains $bin)) { $env:Path = "$env:Path;$bin" }
     $interactive = -not $yes -and [Environment]::UserInteractive -and -not [Console]::IsInputRedirected
-    $steps = 'templates, model backend, sign-ins'
+    $steps = "model backend, sign-ins, trusting what's installed"
     if ($interactive -and -not (Backend-Chosen $cli)) {
         & $cli setup --backend
-        $steps = 'templates, sign-ins'
+        & $cli templates install
+        $steps = "sign-ins, trusting what's installed"
     }
     if ($interactive) {
         $answer = Read-Host "Set it up now ($steps)? [Y/n]"
         if ($answer -notmatch '^(n|no)$') { & $cli setup; return }
     }
-    Say "Next: ``$COMMAND setup`` picks templates, the model backend and sign-ins (``$COMMAND setup --json`` lists the steps)."
+    Say "Next: ``$COMMAND setup`` sets up the model backend, sign-ins and what's installed (``$COMMAND setup --json`` lists what's left)."
 }
 
 try {

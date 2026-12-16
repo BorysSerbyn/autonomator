@@ -64,15 +64,15 @@ func serving(name string) func(pluginapi.Host) (*sdk.Server, error) {
 	}
 }
 
-func appStep(t *testing.T, a *App) *SetupStepFacts {
+func setupAbout(t *testing.T, a *App, name string) *SetupProblem {
 	t.Helper()
-	out, err := a.Setup()
+	ps, err := a.Setup()
 	if err != nil {
 		t.Fatal(err)
 	}
-	for _, st := range out.Steps {
-		if st.Step == StepApp {
-			return &st
+	for _, p := range ps {
+		if strings.Contains(p.What.String(), name) {
+			return &p
 		}
 	}
 	return nil
@@ -85,35 +85,20 @@ func TestTheSchedulerKeepsAppsOpen(t *testing.T) {
 	a := permApp(t, "", bridge, calendar)
 	log, broken := filepath.Join(t.TempDir(), "started"), filepath.Join(t.TempDir(), "broken")
 	shortAppWait(t)
-	step := func(state, command string) {
-		t.Helper()
-		st := appStep(t, a)
-		if st == nil {
-			t.Fatal("no app step")
-		}
-		commands := []string{st.Fix.String()}
-		for _, ac := range st.Actions {
-			commands = append(commands, strings.Join(append([]string{ac.Name, ac.Of, ac.Subject}, ac.Flags...), " "))
-		}
-		if st.Title != "Keep bridge-app running" || st.Subject != "bridge-app" || st.State != state ||
-			!slices.Equal(st.Who, []string{"standup"}) || command != "" && !strings.Contains(strings.Join(commands, "\n"), command) {
-			t.Fatalf("setup: %+v", st)
-		}
-	}
-	if st := appStep(t, a); st != nil {
-		t.Fatalf("a step with nothing using it: %+v", st)
+	if p := setupAbout(t, a, "bridge-app"); p != nil {
+		t.Fatalf("a setup problem with nothing using it: %+v", p)
 	}
 	x := writePrompt(t, a, "standup", "autonomator.servers: [calendar]\n")
-	step("missing", "autono apps add bridge-app")
 	addApp(t, a, "bridge-app", "[ -e '"+log+"' ] && [ ! -e '"+broken+"' ]\n", "echo >> '"+log+"'\n", false)
-	step("untrusted", "review apps bridge-app")
+	if p := setupAbout(t, a, "bridge-app"); p == nil || !strings.Contains(p.Fix.String(), "apps trust bridge-app") || p.Target.Hook != "standup" || !p.Target.Review {
+		t.Fatalf("an untrusted app isn't setup, opening the review of what needs it: %+v", p)
+	}
 	d, _ := a.FindExternalApp("bridge-app")
 	if err := a.Trust(ExternalAppInstallation(d)); err != nil {
 		t.Fatal(err)
 	}
-	step("closed", "open apps bridge-app")
-	if st := appStep(t, a); !st.Done {
-		t.Fatalf("a closed app holds up setup, though a run opens it: %+v", st)
+	if p := setupAbout(t, a, "bridge-app"); p != nil {
+		t.Fatalf("a closed app holds up setup, though a run opens it: %+v", p)
 	}
 
 	set := func(key, value string) {
@@ -315,16 +300,6 @@ func TestARunningScriptThatAnswersNeitherYesNorNoIsAnError(t *testing.T) {
 	}
 }
 
-func TestAnAppWhoseRunningScriptDoesntAnswerIsLeftInSetup(t *testing.T) {
-	bridge := pluginapi.Plugin{Name: "bridge", Dependencies: []pluginapi.Dependency{pluginapi.App("bridge-app")}, InProcess: &pluginapi.InProcess{Serve: serving("bridge")}}
-	a := permApp(t, "", bridge)
-	writePrompt(t, a, "standup", "autonomator.servers: [bridge]\n")
-	addApp(t, a, "bridge-app", "exit 3\n", "true\n", true)
-	if st := appStep(t, a); st == nil || st.Done || st.State != "broken" || !strings.Contains(st.Why.String(), "neither 0 (running) nor 1") {
-		t.Fatalf("an app no one can tell is running counted as ready: %+v", st)
-	}
-}
-
 func TestAProblemIsSaidOnceWhateverPathsLeadToIt(t *testing.T) {
 	imcp := pluginapi.Plugin{Name: "imcp", Dependencies: []pluginapi.Dependency{pluginapi.App("mail")}, InProcess: &pluginapi.InProcess{Serve: serving("imcp")}}
 	a := permApp(t, "", imcp)
@@ -369,8 +344,7 @@ func TestAnUntrustedAppBehindAPausedStreamAsksForTurningOn(t *testing.T) {
 	if v := viewOf(t, a, hook); v.Trusted || !v.Actions.Has("turn-on") || !strings.Contains(v.Untrusted.String(), "cal-app") {
 		t.Fatalf("a plain Turn On would trust the app behind its paused stream unseen: %+v", v)
 	}
-	_, steps, err := a.runnableSteps(nil)
-	if err != nil || len(steps) != 1 || !strings.Contains(steps[0].Why.String(), "cal-app") || a.isOn(hook) {
-		t.Fatalf("setup and the keeper see it trusted and on: %+v %v", steps, err)
+	if a.isOn(hook) {
+		t.Fatal("the keeper sees it trusted and on")
 	}
 }
