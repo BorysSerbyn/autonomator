@@ -33,14 +33,23 @@ type Permission struct{ id string }
 func (p Permission) Name() string           { return p.id }
 func (Permission) Target() runstatus.Target { return runstatus.Target{Action: "show-setup"} }
 
-func (p Permission) Unmet(a *App, _ bool) *problem.Problem {
-	if !a.PermissionState().Of(p.id).Blocks() {
-		return nil
-	}
-	return &problem.Problem{Fix: p.fix(), What: said.T("the " + permissions.Label(p.id) + " permission isn't allowed for " + product.Name), Severity: problem.Error, Setup: true}
+type permissionState struct {
+	p       Permission
+	blocked bool
 }
 
-func (Permission) problems(*App) []problem.Problem { return nil }
+func (p Permission) read(a *App, _ bool) state {
+	return permissionState{p, a.PermissionState().Of(p.id).Blocks()}
+}
+
+func (s permissionState) unmet() *problem.Problem {
+	if !s.blocked {
+		return nil
+	}
+	return &problem.Problem{Fix: s.p.fix(), What: said.T("the " + permissions.Label(s.p.id) + " permission isn't allowed for " + product.Name), Severity: problem.Error, Setup: true}
+}
+
+func (permissionState) problems() []problem.Problem { return nil }
 
 func (p Permission) fix() said.Text {
 	if where, url := permissionPane(p.id); url == "" {

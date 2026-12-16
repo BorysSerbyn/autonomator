@@ -16,8 +16,7 @@ import (
 
 type Dependency interface {
 	problem.Thing
-	Unmet(a *App, off bool) *problem.Problem
-	problems(a *App) []problem.Problem
+	read(a *App, off bool) state
 	outcome() runstatus.Outcome
 	untrusted(a *App) said.Text
 	called() string
@@ -44,7 +43,7 @@ func who(d Named) said.Text {
 	return d.Named()
 }
 
-type row = struct {
+type row struct {
 	Dependency
 	Off bool
 }
@@ -82,7 +81,7 @@ func (ds Dependencies) walk(a *App) []node {
 				out[i].open = append(out[i].open, who)
 			}
 			if isDependent && (!seen || opened) {
-				visit(sub.Dependencies(a), sub, behind || d.Unmet(a, d.Off) != nil)
+				visit(sub.Dependencies(a), sub, behind || d.unmet(a) != nil)
 			}
 		}
 	}
@@ -93,7 +92,7 @@ func (ds Dependencies) walk(a *App) []node {
 func (ds Dependencies) Unmet(a *App) []problem.Problem { return unmetIn(a, ds.walk(a)) }
 
 func (n node) unmet(a *App) *problem.Problem {
-	p := n.Unmet(a, n.Off)
+	p := n.row.unmet(a)
 	if p != nil {
 		p.On = n.Dependency
 	}
@@ -132,32 +131,89 @@ func conflictIn(ns []node) *problem.Problem {
 	return nil
 }
 
-type grower struct {
-	a     *App
-	nodes map[row]*problem.Node
+type state interface {
+	unmet() *problem.Problem
+	problems() []problem.Problem
 }
 
-func (a *App) grower() *grower { return &grower{a: a, nodes: map[row]*problem.Node{}} }
+func (r row) unmet(a *App) *problem.Problem { return r.read(a, r.Off).unmet() }
 
-func (g *grower) node(d Dependency, off bool) *problem.Node {
-	key := row{d, off}
-	if n, ok := g.nodes[key]; ok {
+type Node interface {
+	problem.Thing
+	Problems() []problem.Problem
+	Below() []Node
+}
+
+type dependencyNode struct {
+	row
+	st    state
+	below []Node
+}
+
+func (n *dependencyNode) Problems() []problem.Problem {
+	var out []problem.Problem
+	if p := n.st.unmet(); p != nil {
+		out = append(out, *p)
+	}
+	return append(out, n.st.problems()...)
+}
+
+func (n *dependencyNode) Below() []Node { return n.below }
+
+type grower struct {
+	a     *App
+	nodes map[row]*dependencyNode
+}
+
+func (a *App) grower() *grower { return &grower{a: a, nodes: map[row]*dependencyNode{}} }
+
+func (g *grower) node(r row) *dependencyNode {
+	if n, ok := g.nodes[r]; ok {
 		return n
 	}
-	n := &problem.Node{Thing: d}
-	g.nodes[key] = n
-	unmet := d.Unmet(g.a, off)
-	if unmet != nil {
-		unmet.On = d
-		n.Problems = append(n.Problems, *unmet)
-	}
-	n.Problems = append(n.Problems, d.problems(g.a)...)
-	if sub, ok := d.(Dependent); ok && unmet == nil {
-		for _, r := range sub.Dependencies(g.a) {
-			n.Below = append(n.Below, g.node(r.Dependency, r.Off))
-		}
+	n := &dependencyNode{row: r, st: r.read(g.a, r.Off)}
+	g.nodes[r] = n
+	if sub, ok := r.Dependency.(Dependent); ok {
+		n.below = g.nodesOf(sub.Dependencies(g.a))
 	}
 	return n
+}
+
+func (g *grower) nodesOf(ds Dependencies) []Node {
+	out := make([]Node, len(ds))
+	for i, d := range ds {
+		out[i] = g.node(d)
+	}
+	return out
+}
+
+func problemsBelow(top Node) []problem.Problem {
+	var out []problem.Problem
+	seen := map[Node]bool{}
+	var visit func(n Node)
+	visit = func(n Node) {
+		if seen[n] {
+			return
+		}
+		seen[n] = true
+		on := problem.Thing(n)
+		d, isDependency := n.(*dependencyNode)
+		if isDependency {
+			on = d.Dependency
+		}
+		for _, p := range n.Problems() {
+			p.On = on
+			out = append(out, p)
+		}
+		if isDependency && d.st.unmet() != nil {
+			return
+		}
+		for _, b := range n.Below() {
+			visit(b)
+		}
+	}
+	visit(top)
+	return out
 }
 
 type unmetError struct {

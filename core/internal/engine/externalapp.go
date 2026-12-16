@@ -277,19 +277,29 @@ func (e ExternalApp) installedWhenNeeded(a *App) bool {
 	return !Apps.Exists(a, e.name) && shippedApp(e.name) != nil
 }
 
-func (e ExternalApp) Unmet(a *App, off bool) *problem.Problem {
+type externalAppState struct {
+	name             string
+	unusable, reopen *problem.Problem
+	installedOnNeed  bool
+}
+
+func (e ExternalApp) read(a *App, off bool) state {
 	_, p, _ := e.state(a)
-	if p == nil || !off && e.installedWhenNeeded(a) {
+	return externalAppState{name: e.name, unusable: p, installedOnNeed: !off && e.installedWhenNeeded(a), reopen: a.reopenFailure(e.name)}
+}
+
+func (s externalAppState) unmet() *problem.Problem {
+	if s.unusable == nil || s.installedOnNeed {
 		return nil
 	}
-	out := *p
-	out.What = said.T("the app "+e.name+" ", p.What)
+	out := *s.unusable
+	out.What = said.T("the app "+s.name+" ", s.unusable.What)
 	return &out
 }
 
-func (e ExternalApp) problems(a *App) []problem.Problem {
-	if p := a.reopenFailure(e.name); p != nil {
-		return []problem.Problem{*p}
+func (s externalAppState) problems() []problem.Problem {
+	if s.reopen != nil {
+		return []problem.Problem{*s.reopen}
 	}
 	return nil
 }

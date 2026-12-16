@@ -108,18 +108,6 @@ func (a *App) AddBackfilled(x *Hook, at []time.Time) error {
 	return nil
 }
 
-func (a *App) CatchingUp(name string) bool {
-	if _, err := os.Stat(a.Layout.CatchUpLock(name)); err != nil {
-		return false
-	}
-	unlock, err := filelock.Lock(a.Layout.CatchUpLock(name), false)
-	if err != nil {
-		return errors.Is(err, filelock.ErrHeld)
-	}
-	unlock()
-	return false
-}
-
 const stopWait = time.Minute
 
 func (a *App) Stop(ctx context.Context, name string) (runstatus.Outcome, string, error) {
@@ -178,9 +166,7 @@ func (a *App) CheckCatchUp(x *Hook) error {
 	rd := a.Assess(x)
 	var stream []problem.Problem
 	if on := x.On(); on != nil {
-		if n := rd.branch.Find(Stream{on.Stream}); n != nil {
-			stream = n.All()
-		}
+		stream = problemsBelow(a.grower().node(row{Stream{on.Stream}, false}))
 	}
 	for _, p := range rd.Problems {
 		if !slices.ContainsFunc(stream, func(s problem.Problem) bool { return s.On == p.On }) {
@@ -227,7 +213,7 @@ func (a *App) CatchUp(ctx context.Context, x *Hook, log io.Writer) (CaughtUp, er
 		if err := runstatus.SetCatchingUp(a.Layout.RunFacts(), name, c); err != nil {
 			fmt.Fprintln(os.Stderr, "warning: could not record the catch-up:", err)
 		}
-		if err := a.WriteStatus(time.Now()); err != nil {
+		if err := a.statusChanged(time.Now()); err != nil {
 			fmt.Fprintln(os.Stderr, "warning: could not record run status:", err)
 		}
 	}

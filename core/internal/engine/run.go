@@ -312,7 +312,7 @@ func runOutcome(started, finished time.Time, res *RunResult, runErr error) runst
 func writeStatus(a *App, name string, run runstatus.Run) {
 	err := runstatus.Record(a.Layout.RunFacts(), name, run)
 	if err == nil {
-		err = a.WriteStatus(time.Now())
+		err = a.statusChanged(time.Now())
 	}
 	if err != nil {
 		fmt.Fprintln(os.Stderr, "warning: could not record run status:", err)

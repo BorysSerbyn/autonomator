@@ -51,14 +51,25 @@ func (s SignIn) describe(a *App, r *DependencyFacts) {
 	r.SignIn = &v
 }
 
-func (s SignIn) Unmet(a *App, _ bool) *problem.Problem {
-	if v := s.view(a, dependents{}); !v.SignedIn && v.Problem == "" {
-		return &problem.Problem{What: said.T(s.name + " isn't signed in"), Fix: v.Fix, Severity: problem.Error, Setup: true}
+type signInState struct {
+	name            string
+	found, signedIn bool
+	couldntFindOut  string
+}
+
+func (s SignIn) read(a *App, _ bool) state {
+	_, st, ok := a.signInState(s.name)
+	return signInState{s.name, ok, st.SignedIn, st.Problem}
+}
+
+func (s signInState) unmet() *problem.Problem {
+	if s.found && !s.signedIn && s.couldntFindOut == "" {
+		return &problem.Problem{What: said.T(s.name + " isn't signed in"), Fix: SignInFix(s.name), Severity: problem.Error, Setup: true}
 	}
 	return nil
 }
 
-func (SignIn) problems(*App) []problem.Problem { return nil }
+func (signInState) problems() []problem.Problem { return nil }
 
 func (a *App) signInSet() *signin.Set {
 	a.passMu.Lock()
@@ -79,18 +90,26 @@ func (s SignIn) View(a *App) SignInFacts { return s.view(a, a.dependents()) }
 
 func (s SignIn) view(a *App, users dependents) SignInFacts {
 	v := SignInFacts{Name: s.name, SignedIn: true, Fix: SignInFix(s.name), Dependents: users.on(s)}
-	set := a.signInSet()
-	if x, ok := set.Find(s.name); ok {
-		st, ok := a.signIns.Load(s.name)
-		if !ok {
-			st, _ = a.signIns.LoadOrStore(s.name, set.State(x))
-		}
-		v.SignedIn, v.Problem, v.AccountOf, v.Kind = st.(signin.State).SignedIn, st.(signin.State).Problem, x.AccountOf, x.Kind
+	if x, st, ok := a.signInState(s.name); ok {
+		v.SignedIn, v.Problem, v.AccountOf, v.Kind = st.SignedIn, st.Problem, x.AccountOf, x.Kind
 	}
 	if !v.SignedIn {
 		v.Actions.add("sign-in", "", s.name)
 	}
 	return v
+}
+
+func (a *App) signInState(name string) (signin.SignIn, signin.State, bool) {
+	set := a.signInSet()
+	x, ok := set.Find(name)
+	if !ok {
+		return x, signin.State{}, false
+	}
+	st, ok := a.signIns.Load(name)
+	if !ok {
+		st, _ = a.signIns.LoadOrStore(name, set.State(x))
+	}
+	return x, st.(signin.State), true
 }
 
 func SignInFix(name string) said.Text { return said.T(said.Cmd("auth", "login", name)) }

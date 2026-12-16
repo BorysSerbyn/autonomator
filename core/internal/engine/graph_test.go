@@ -16,24 +16,24 @@ func TestAProblemLivesOnTheBrokenThingAndPassesUpThroughWhatIsOn(t *testing.T) {
 	addStream(t, a, "cal", "executable: ./watch\nmode: live\nneeds: [cal-app]\n", "true\n")
 	addOnEvents(t, a, "brief", "hook.yaml", recordingHook, "true\n")
 	addOnEvents(t, a, "digest", "hook.yaml", recordingHook, "true\n")
-	grow := func() Tree {
+	below := func(of func(top *appNode) Node) []problem.Problem {
 		t.Helper()
-		tree, err := a.reloaded(t).Tree(Facts{Facts: &runstatus.Facts{}, Alive: true}, time.Now())
+		top, _, err := a.reloaded(t).graph(&runstatus.Facts{}, true, nil, time.Now())
 		if err != nil {
 			t.Fatal(err)
 		}
-		return tree
+		return slices.DeleteFunc(problemsBelow(of(top)), func(p problem.Problem) bool { return p.On != ExternalApp{"cal-app"} })
 	}
-	onTheApp := func(n *problem.Node) []problem.Problem {
-		return slices.DeleteFunc(n.All(), func(p problem.Problem) bool { return p.On != ExternalApp{"cal-app"} })
+	top := func(n *appNode) Node { return n }
+	hook := func(name string) func(*appNode) Node {
+		return func(*appNode) Node { b := a.reloaded(t); x, _ := b.Runnable(name); return b.Assess(x).node }
 	}
 
-	tree := grow()
-	if ps := onTheApp(tree.App); len(ps) != 1 || ps[0].What.String() != "the app cal-app isn't installed" || tree.App.Status() != problem.Error {
+	if ps := below(top); len(ps) != 1 || ps[0].What.String() != "the app cal-app isn't installed" || ps[0].Severity != problem.Error {
 		t.Fatalf("two automations on one missing app: %+v", ps)
 	}
-	if tree.Automations["brief"].Status() != problem.Error || tree.Automations["digest"].Status() != problem.Error {
-		t.Fatal("an automation isn't red while what it needs is broken")
+	if len(below(hook("brief"))) != 1 || len(below(hook("digest"))) != 1 {
+		t.Fatal("an automation doesn't see that what it needs is broken")
 	}
 
 	for _, name := range []string{"brief", "digest"} {
@@ -42,11 +42,10 @@ func TestAProblemLivesOnTheBrokenThingAndPassesUpThroughWhatIsOn(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	tree = grow()
-	if ps := onTheApp(tree.App); len(ps) != 0 {
+	if ps := below(top); len(ps) != 0 {
 		t.Fatalf("paused automations passed their app's problem up: %+v", ps)
 	}
-	if len(onTheApp(tree.Automations["brief"])) != 1 {
+	if len(below(hook("brief"))) != 1 {
 		t.Fatal("a paused automation lost sight of its own branch")
 	}
 }

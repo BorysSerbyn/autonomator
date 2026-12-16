@@ -213,36 +213,56 @@ func (a *App) StreamViews(names []string) ([]StreamFacts, error) {
 
 func (a *App) StreamView(name string) StreamFacts { return Stream{name}.View(a) }
 
-func (s Stream) Unmet(a *App, _ bool) *problem.Problem {
+type streamState struct {
+	name         string
+	unusable     *problem.Problem
+	paused, held bool
+	waitsForApp  string
+	failing      said.Text
+}
+
+func (s Stream) read(a *App, _ bool) state {
+	st := streamState{name: s.name, paused: s.paused(a) != ""}
 	x, p := a.loaded(Streams, s.name)
 	if p == nil {
 		_, p = a.notTrusted(x)
 	}
-	if p == nil && s.paused(a) != "" {
+	st.unusable = p
+	if found, err := a.FindStream(s.name); err == nil {
+		rows := a.dependencyRows(StreamInstallation(found).Dependencies(a).walk(a))
+		st.held = heldIn(rows) != ""
+		for _, r := range rows {
+			if r.App != nil && !r.Off && !r.App.Running && r.App.Problem.IsZero() && st.waitsForApp == "" {
+				st.waitsForApp = r.Name
+			}
+		}
+	}
+	if state := a.StreamStates()[s.name]; state != nil {
+		st.failing = state.Failing()
+	}
+	return st
+}
+
+func (s streamState) unmet() *problem.Problem {
+	p := s.unusable
+	if p == nil && s.paused {
 		p = &problem.Problem{What: said.T("is paused"), Fix: said.T(said.Cmd("streams", "resume", s.name)), Severity: problem.Error}
 	}
 	if p != nil {
-		p.What = said.T("the stream "+s.name+" ", p.What)
+		out := *p
+		out.What = said.T("the stream "+s.name+" ", p.What)
+		return &out
 	}
-	return p
+	return nil
 }
 
-func (s Stream) problems(a *App) []problem.Problem {
-	found, err := a.FindStream(s.name)
-	if err != nil {
-		return nil
-	}
-	rows := a.dependencyRows(StreamInstallation(found).Dependencies(a).walk(a))
-	if heldIn(rows) != "" {
-		return nil
-	}
-	for _, r := range rows {
-		if r.App != nil && !r.Off && !r.App.Running && r.App.Problem.IsZero() {
-			return []problem.Problem{{On: s, What: said.T("the stream " + s.name + " needs " + r.Name + " running"), Fix: said.T(said.Cmd("apps", "open", r.Name)), Severity: problem.Error}}
-		}
-	}
-	if state := a.StreamStates()[s.name]; state != nil && !state.Failing().IsZero() {
-		return []problem.Problem{{On: s, What: said.T("the stream "+s.name+" is failing: ", state.Failing()), Severity: problem.Error}}
+func (s streamState) problems() []problem.Problem {
+	switch {
+	case s.held:
+	case s.waitsForApp != "":
+		return []problem.Problem{{What: said.T("the stream " + s.name + " needs " + s.waitsForApp + " running"), Fix: said.T(said.Cmd("apps", "open", s.waitsForApp)), Severity: problem.Error}}
+	case !s.failing.IsZero():
+		return []problem.Problem{{What: said.T("the stream "+s.name+" is failing: ", s.failing), Severity: problem.Error}}
 	}
 	return nil
 }
