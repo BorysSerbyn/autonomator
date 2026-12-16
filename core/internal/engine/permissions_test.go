@@ -115,7 +115,7 @@ func TestRequestPermission(t *testing.T) {
 	if err := runstatus.Heartbeat(a.Layout.RunStatus(), time.Now(), time.Minute); err != nil {
 		t.Fatal(err)
 	}
-	go servePermissionRequests(ctx, a, newPipeline(context.Background(), a, nil), func() (*App, error) { return a, nil }, newFollower(newWaker()))
+	go servePermissionRequests(ctx, a, newFollower(newWaker()))
 	out, err = a.RequestPermission(ctx, "input-monitoring", time.Now())
 	if err != nil || !out.Asked || out.State != permissions.Granted {
 		t.Fatalf("asked: %+v %v", out, err)
@@ -170,7 +170,7 @@ func TestAStreamFollowsItsPermission(t *testing.T) {
 	addOnEvents(t, a, "on-key", "routine.yaml", "executable: ./act\nwrites: false\non: {stream: keys}\n", "true\n")
 	addOnEvents(t, a, "say-hi", "routine.yaml", "executable: ./act\nwrites: false\non: {stream: keys}\n", "true\n")
 	e := newPipeline(context.Background(), a, func() (*App, error) { return a, nil })
-	recordDependencies(a, e, time.Now())
+	gatherPermissions(t, a, e)
 	running := func() bool {
 		t.Helper()
 		runs, err := streamRuns(a, daemonPass(t, a).listening)
@@ -193,7 +193,7 @@ func TestAStreamFollowsItsPermission(t *testing.T) {
 	}
 
 	fake.set("input-monitoring", permissions.Granted)
-	recordDependencies(a, e, time.Now())
+	gatherPermissions(t, a, e)
 	if !running() {
 		t.Fatal("not started once granted")
 	}
@@ -215,7 +215,7 @@ func TestAStreamFollowsItsPermission(t *testing.T) {
 	}
 
 	fake.set("input-monitoring", permissions.Missing)
-	recordDependencies(a, e, time.Now())
+	gatherPermissions(t, a, e)
 	s, reasons = reasonTexts(t, a)
 	if len(reasons) != 1 || reasons[0] != "the Input Monitoring permission isn't allowed for Autonomator" || s.Health != runstatus.HealthError {
 		t.Fatalf("taken away: %s %q", s.Health, reasons)
@@ -225,7 +225,7 @@ func TestAStreamFollowsItsPermission(t *testing.T) {
 	}
 
 	fake.set("input-monitoring", permissions.Granted)
-	recordDependencies(a, e, time.Now())
+	gatherPermissions(t, a, e)
 	s, reasons = reasonTexts(t, a)
 	if len(reasons) != 0 {
 		t.Fatalf("given back: %q", reasons)
@@ -264,4 +264,12 @@ func sayAll(ts []said.Text) []string {
 		out[i] = t.String()
 	}
 	return out
+}
+
+func gatherPermissions(t *testing.T, a *App, e *pipeline) {
+	t.Helper()
+	if err := a.RecordPermissions(time.Now()); err != nil {
+		t.Fatal(err)
+	}
+	recordDependencies(a, e, time.Now())
 }

@@ -2380,3 +2380,12 @@ The objects were built again for every judgement, in the daemon too. Now the dae
 ### Rejected
 - **The graph as a field of the app**: the app is loaded again every pass, and its concept would depend on the dependencies' (a cycle)
 - **Judging with the app the daemon started with**: its per-app readings (sign-ins) were kept for as long as the daemon ran, so a sign-in made later never reached the daemon's status
+
+## Decision: gatherers run on the routines' clock, and only the daemon writes status while it runs
+What's slow to find out (a sign-in, a permission) was read again for every judgement, by whichever process judged. Now a gatherer writes it onto the objects of its kind in the daemon's graph, and the daemon schedules each gatherer like a routine: a schedule (`@every 1m`) on the same clock, run through the same dispatcher, with its own name there; that a gatherer isn't a hook is known only to the daemon's pipeline, so it can become one later. A thing new to the graph is checked as it's added, so the first judgement, and one after installing something, has every reading. Couldn't ask isn't a bad answer: the thing keeps its reading, and the error is the gatherer's own `attention` problem until it can ask again. The wake file means a command changed something, so it starts every gatherer; a gatherer finishing, or status changing inside the daemon, makes only a pass. Since a command's own graph has none of the gatherers' readings, a command writing status while the daemon runs would undo what the daemon found, and tell about it: so while the scheduler's heartbeat holds, a command only wakes it.
+
+### Rejected
+- **A command writing status from its own readings, as before**: status, and notifications with it, would go back and forth between the daemon's readings and the command's
+- **A scheduler of the gatherers' own**: a second clock beside the routines', for what a routine on the clock already is
+- **Every wake starting every gatherer**: a run recorded or a remote's change would check every server again
+

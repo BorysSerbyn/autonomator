@@ -144,4 +144,10 @@ func (a *App) RunFacts() (*runstatus.Facts, error) { return runstatus.LoadFacts(
 
 var statusWriter func(a *App, now time.Time) error
 
-func (a *App) statusChanged(now time.Time) error { return statusWriter(a, now) }
+func (a *App) statusChanged(now time.Time) error {
+	if a.passNow != nil {
+		a.passNow()
+		return nil
+	}
+	return statusWriter(a, now)
+}

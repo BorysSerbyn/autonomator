@@ -1,6 +1,7 @@
 package engine
 
 import (
+	"context"
 	"slices"
 	"strings"
 	"sync/atomic"
@@ -35,9 +36,10 @@ func (o *pluginObject) Name() string             { return o.def.name }
 func (o *pluginObject) Target() runstatus.Target { return o.def.Target() }
 func (o *pluginObject) definition() Dependency   { return o.def }
 
-func (o *pluginObject) gather(a *App) {
+func (o *pluginObject) gather(_ context.Context, a *App) error {
 	_, ok := a.Plugins.Find(o.def.name)
 	o.state.Store(&pluginState{ok})
+	return nil
 }
 
 func (o *pluginObject) Problems() []problem.Problem {

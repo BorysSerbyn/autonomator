@@ -3,12 +3,16 @@
 package engine
 
 import (
+	"context"
+	"path/filepath"
 	"slices"
+	"strings"
 	"testing"
 	"time"
 
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/problem"
 	"github.com/BorysSerbyn/autonomator/core/internal/runstatus"
+	"github.com/BorysSerbyn/autonomator/core/internal/secrets"
 )
 
 func TestAProblemLivesOnTheBrokenThingAndPassesUpThroughWhatIsOn(t *testing.T) {
@@ -48,5 +52,42 @@ func TestAProblemLivesOnTheBrokenThingAndPassesUpThroughWhatIsOn(t *testing.T) {
 	}
 	if len(below(hook("brief"))) != 1 {
 		t.Fatal("a paused automation lost sight of its own branch")
+	}
+}
+
+func TestAGathererThatCouldntAskIsAttentionUntilItCan(t *testing.T) {
+	store := &failingSecrets{Store: secrets.NewMemory()}
+	a, err := Load(filepath.Join(t.TempDir(), "config.yaml"), nil, store)
+	if err != nil {
+		t.Fatal(err)
+	}
+	addOnEvents(t, a, "backup", "program.yaml", "executable: ./act\nwrites: false\nschedule: \"0 2 * * *\"\nsecrets:\n  - name: token\n", "true\n")
+	setEnabled(t, a, "backup", true)
+	store.failing = true
+	live := newGraph().gathering(daemonGatherers()...)
+	reasons := func(b *App) []string {
+		t.Helper()
+		if err := b.writeStatus(live, time.Now()); err != nil {
+			t.Fatal(err)
+		}
+		s, err := b.RunStatus()
+		if err != nil {
+			t.Fatal(err)
+		}
+		var out []string
+		for _, r := range s.Reasons {
+			out = append(out, string(r.Health)+": "+r.Text)
+		}
+		return out
+	}
+	couldnt := "attention: can't check backup: a secret can't be read: secrets.json.lock is a directory"
+	if got := reasons(a.reloaded(t)); !slices.Contains(got, couldnt) || slices.ContainsFunc(got, func(r string) bool { return strings.Contains(r, "isn't signed in") }) {
+		t.Fatalf("couldn't ask: %q", got)
+	}
+	store.failing = false
+	b := a.reloaded(t)
+	live.gatherer(SignIn{}.called()).Gather(context.Background(), b)
+	if got := reasons(b); slices.Contains(got, couldnt) || !slices.Contains(got, "error: backup isn't signed in") {
+		t.Fatalf("asked again: %q", got)
 	}
 }

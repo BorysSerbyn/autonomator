@@ -166,6 +166,9 @@ func (a *App) judgement(g *graph, f *runstatus.Facts, alive bool, waiting []runs
 	for _, name := range apps.ClosedApps(a.Layout.Locks()) {
 		top.below = append(top.below, g.object(ExternalApp{name}))
 	}
+	for _, gt := range g.gatherers {
+		top.below = append(top.below, gt)
+	}
 	for _, r := range f.Remotes {
 		n := &remoteNode{name: r.Name}
 		n.state.Store(&remoteState{r, now})

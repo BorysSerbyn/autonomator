@@ -98,10 +98,7 @@ func TestChangesTakeEffectAtOnce(t *testing.T) {
 	addOnEvents(t, a, "on-mail", "routine.yaml", "executable: ./act\nwrites: false\non: {stream: mail}\n", "true\n")
 	setEnabled(t, a, "on-mail", false)
 	startDaemon(t, a, "on-mail")
-	setEnabled(t, a, "on-mail", true)
-	if h := statusHook(a, "on-mail"); h == nil || !h.Enabled {
-		t.Fatal("run status doesn't say it's on")
-	}
+	within(t, "run status says it's on", setEnabled(t, a, "on-mail", true), func() bool { h := statusHook(a, "on-mail"); return h != nil && h.Enabled })
 	time.Sleep(200 * time.Millisecond)
 	if streamPID(a, "mail") != 0 {
 		t.Fatal("a stream runs without the permission it needs")
@@ -117,9 +114,7 @@ func TestChangesTakeEffectAtOnce(t *testing.T) {
 	}
 	pid := streamPID(a, "mail")
 	at := setEnabled(t, a, "on-mail", false)
-	if h := statusHook(a, "on-mail"); h == nil || h.Enabled {
-		t.Fatal("run status doesn't say it's off")
-	}
+	within(t, "run status says it's off", at, func() bool { h := statusHook(a, "on-mail"); return h != nil && !h.Enabled })
 	within(t, "the stream stopped", at, func() bool { return syscall.Kill(pid, 0) != nil })
 	if _, err := os.Stat(a.Layout.WakeRequest()); !os.IsNotExist(err) {
 		t.Fatalf("the wake file is left: %v", err)

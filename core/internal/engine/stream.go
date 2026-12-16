@@ -1,6 +1,7 @@
 package engine
 
 import (
+	"context"
 	"fmt"
 	"iter"
 	"os"
@@ -235,7 +236,7 @@ func (o *streamObject) definition() Dependency   { return o.def }
 
 func (o *streamObject) held() bool { s := o.state.Load(); return s != nil && s.paused }
 
-func (o *streamObject) gather(a *App) {
+func (o *streamObject) gather(_ context.Context, a *App) error {
 	s := o.def
 	st := streamState{paused: s.paused(a) != ""}
 	x, p := a.loaded(Streams, s.name)
@@ -256,6 +257,7 @@ func (o *streamObject) gather(a *App) {
 		st.failing = state.Failing()
 	}
 	o.state.Store(&st)
+	return nil
 }
 
 func (o *streamObject) Problems() []problem.Problem {

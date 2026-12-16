@@ -40,6 +40,7 @@ type App struct {
 	installs     sync.Map
 	appStates    sync.Map
 	knownSignIns *signin.Set
+	passNow      func()
 }
 
 func Load(path string, list []pluginapi.Plugin, store secrets.Store) (*App, error) {

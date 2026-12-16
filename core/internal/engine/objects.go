@@ -1,6 +1,7 @@
 package engine
 
 import (
+	"context"
 	"maps"
 	"sync"
 	"sync/atomic"
@@ -17,7 +18,7 @@ type Node interface {
 type object interface {
 	Node
 	definition() Dependency
-	gather(a *App)
+	gather(ctx context.Context, a *App) error
 }
 
 type held interface{ held() bool }
@@ -36,16 +37,14 @@ type linked interface{ link(below []Node) }
 func (e *edges) link(below []Node) { e.below.Store(&below) }
 
 type graph struct {
-	a           *App
-	mu          sync.Mutex
-	objs        map[string]object
-	automations map[string]*automation
-	used        map[string]bool
+	a         *App
+	mu        sync.Mutex
+	kept      map[string]Node
+	used      map[string]bool
+	gatherers []*gatherer
 }
 
-func newGraph() *graph {
-	return &graph{objs: map[string]object{}, automations: map[string]*automation{}, used: map[string]bool{}}
-}
+func newGraph() *graph { return &graph{kept: map[string]Node{}, used: map[string]bool{}} }
 
 func (a *App) graph() *graph { return newGraph().reload(a) }
 
@@ -59,41 +58,67 @@ func (g *graph) reload(a *App) *graph {
 func (g *graph) forgetUnused() {
 	g.mu.Lock()
 	defer g.mu.Unlock()
-	maps.DeleteFunc(g.objs, func(key string, _ object) bool { return !g.used[key] })
-	maps.DeleteFunc(g.automations, func(name string, _ *automation) bool { return !g.used["automation:"+name] })
+	maps.DeleteFunc(g.kept, func(key string, _ Node) bool { return !g.used[key] })
+}
+
+func (g *graph) keep(key string, made func() Node) (n Node, kept, fresh bool) {
+	g.mu.Lock()
+	defer g.mu.Unlock()
+	n, kept = g.kept[key]
+	if !kept {
+		n = made()
+		g.kept[key] = n
+	}
+	fresh = !g.used[key]
+	g.used[key] = true
+	return n, kept, fresh
 }
 
 func (g *graph) object(d Dependency) object {
-	key := d.called() + ":" + d.Name()
-	g.mu.Lock()
-	o, kept := g.objs[key]
-	if !kept {
-		o = d.object()
-		g.objs[key] = o
-	}
-	fresh := !g.used[key]
-	g.used[key] = true
-	g.mu.Unlock()
+	n, kept, fresh := g.keep(d.called()+":"+d.Name(), func() Node { return d.object() })
+	o := n.(object)
 	if fresh {
-		g.fill(o)
+		g.fill(o, kept)
 	}
 	return o
 }
 
-func (g *graph) automation(x *Hook) *automation {
-	g.mu.Lock()
-	defer g.mu.Unlock()
-	n := g.automations[x.Name()]
-	if n == nil {
-		n = &automation{}
-		g.automations[x.Name()] = n
+func (g *graph) gatherer(kind string) *gatherer {
+	for _, gt := range g.gatherers {
+		if gt.kind == kind {
+			return gt
+		}
 	}
-	n.x, g.used["automation:"+x.Name()] = x, true
-	return n
+	return nil
 }
 
-func (g *graph) fill(o object) {
-	o.gather(g.a)
+func (g *graph) gathering(gatherers ...*gatherer) *graph {
+	for _, gt := range gatherers {
+		gt.g = g
+	}
+	g.gatherers = gatherers
+	return g
+}
+
+func (g *graph) of(kind string) []object {
+	g.mu.Lock()
+	defer g.mu.Unlock()
+	var out []object
+	for _, n := range g.kept {
+		if o, ok := n.(object); ok && o.definition().called() == kind {
+			out = append(out, o)
+		}
+	}
+	return out
+}
+
+func (g *graph) fill(o object, kept bool) {
+	switch gt := g.gatherer(o.definition().called()); {
+	case gt == nil:
+		_ = o.gather(context.Background(), g.a)
+	case !kept:
+		gt.check(context.Background(), g.a, o)
+	}
 	if sub, ok := o.definition().(Dependent); ok {
 		o.(linked).link(g.nodes(sub.Dependencies(g.a)))
 	}

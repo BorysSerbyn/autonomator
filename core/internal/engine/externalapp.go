@@ -295,9 +295,10 @@ func (o *externalAppObject) Target() runstatus.Target { return o.def.Target() }
 func (o *externalAppObject) Below() []Node            { return nil }
 func (o *externalAppObject) definition() Dependency   { return o.def }
 
-func (o *externalAppObject) gather(a *App) {
+func (o *externalAppObject) gather(_ context.Context, a *App) error {
 	_, p, _ := o.def.state(a)
 	o.state.Store(&externalAppState{unusable: p, installedOnNeed: o.def.installedWhenNeeded(a), reopen: a.reopenFailure(o.def.name)})
+	return nil
 }
 
 func (o *externalAppObject) Problems() []problem.Problem {
