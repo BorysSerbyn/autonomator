@@ -54,8 +54,8 @@ func TestWhatTheSchedulerSees(t *testing.T) {
 	if s := setups["manual"]; !s.Enabled || s.NextRunAt != nil {
 		t.Errorf("manual-only routines have no next run: %+v", s)
 	}
-	if !setups["fresh"].TurnOn || setups["nofolder"].TurnOn || setups["typo"].TurnOn {
-		t.Fatalf("turn on: %+v", setups)
+	if s := setups["fresh"]; s.Health != runstatus.HealthError || len(s.Problems) != 1 || !s.Problems[0].Setup {
+		t.Fatalf("an untrusted routine that's on is a setup step: %+v", s)
 	}
 	config := func(name string) (RunConfig, LLMConfig) {
 		t.Helper()
@@ -112,7 +112,7 @@ func TestStopWaitingInDaemonQueue(t *testing.T) {
 func TestARunHoldingItsLockIsntInterrupted(t *testing.T) {
 	a := testApp(t)
 	writePrompt(t, a, "backup", "")
-	if err := runstatus.Record(a.Layout.RunStatus(), "backup", runstatus.Shown{Section: "routines", SectionTitle: "Routine", Noun: "routine", Icon: "clock"}, runstatus.Run{StartedAt: time.Now(), Outcome: runstatus.OutcomeRunning}, time.Now()); err != nil {
+	if err := runstatus.Record(a.Layout.RunFacts(), "backup", runstatus.Run{StartedAt: time.Now(), Outcome: runstatus.OutcomeRunning}); err != nil {
 		t.Fatal(err)
 	}
 	lock, err := filelock.Take(a.Layout.HookLock("backup"), false)

@@ -153,7 +153,13 @@ func reloaded(t *testing.T, a *App) *App {
 
 func setSetup(t *testing.T, a *App, left ...string) {
 	t.Helper()
-	if err := runstatus.SetSetup(a.Layout.RunStatus(), left, time.Now()); err != nil {
+	if err := runstatus.Write(a.Layout.RunStatus(), time.Now(), func(*runstatus.Status) (*runstatus.Status, error) {
+		s := &runstatus.Status{Setup: len(left)}
+		for _, step := range left {
+			s.Reasons = append(s.Reasons, runstatus.Reason{Target: runstatus.Target{Action: "show-setup"}, Text: step, Health: runstatus.HealthError, Setup: true})
+		}
+		return s, nil
+	}); err != nil {
 		t.Fatal(err)
 	}
 }

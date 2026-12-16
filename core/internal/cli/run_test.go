@@ -57,8 +57,9 @@ func TestSetupSteps(t *testing.T) {
 	}
 	mustCLI(t, cfg, "routines", "trust", "fresh", "--yes")
 	cliSays(t, cfg, "Resumed fresh", "routines", "trust", "fresh", "--yes", "--resume")
-	if _, m = steps(); !m["turn-on fresh"].Done || slices.Contains(status().SetupLeft, "Turn on fresh") {
-		t.Errorf("after turning it on: %+v %v", m["turn-on fresh"], status().SetupLeft)
+	freshSetup := func(r runstatus.Reason) bool { return r.Setup && strings.Contains(r.Text, "fresh") }
+	if _, m = steps(); !m["turn-on fresh"].Done || slices.ContainsFunc(status().Reasons, freshSetup) {
+		t.Errorf("after turning it on: %+v %v", m["turn-on fresh"], status().Reasons)
 	}
 	mustCLI(t, cfg, "routines", "pause", "fresh")
 	info, _ := os.Stat(a.Layout.RunStatus())

@@ -21,6 +21,7 @@ func keeping(t *testing.T, a *App) (pass func(map[string]config.RemoteCore)) {
 	t.Helper()
 	k := newRemoteKeeper(a.Layout)
 	k.fetchDelay = 20 * time.Millisecond
+	k.changed = func() { _ = a.WriteStatus(time.Now()) }
 	ctx, cancel := context.WithCancel(context.Background())
 	t.Cleanup(func() { cancel(); k.stop() })
 	pass = func(remotes map[string]config.RemoteCore) { k.sync(ctx, remotes, false) }
@@ -160,6 +161,7 @@ func TestARemoteIsMirrored(t *testing.T) {
 	}
 	before := notify(t, there, "before", true, time.Now().Add(-time.Minute))
 	old := notify(t, there, "old", false, time.Now().Add(-30*time.Second))
+	setSetup(t, there)
 	setRemote(t, here, "me@homelab")
 	pass := keeping(t, here)
 
@@ -189,7 +191,7 @@ func TestARemoteIsMirrored(t *testing.T) {
 	if r.RowsRevision != 1 {
 		t.Fatalf("unchanged rows bumped the revision: %+v", r)
 	}
-	if found := reloaded(t, here).remoteFindings(context.Background(), s.Remotes); len(found) != 1 || found[0].Subject != "homelab:setup" || found[0].FixSays.String() != "on homelab: autono setup" {
+	if found := reloaded(t, here).remoteFindings(context.Background(), s.Remotes); len(found) != 1 || found[0].Subject != "homelab:setup" || found[0].Fix != "on homelab: autono setup" {
 		t.Fatalf("its doctor: %+v", found)
 	}
 
@@ -253,7 +255,7 @@ func TestARemoteIsMirrored(t *testing.T) {
 	if got := listed(t, here, false); !strings.Contains(got, q(old)) || !strings.Contains(got, q(missed)) {
 		t.Fatalf("unreachable, it lost what it had: %s", got)
 	}
-	if found := reloaded(t, here).remoteFindings(context.Background(), s.Remotes); len(found) != 1 || found[0].Subject != "homelab" || !strings.Contains(found[0].FixSays.String(), "me@moved") {
+	if found := reloaded(t, here).remoteFindings(context.Background(), s.Remotes); len(found) != 1 || found[0].Subject != "homelab" || !strings.Contains(found[0].Fix, "me@moved") {
 		t.Fatalf("%+v", found)
 	}
 }

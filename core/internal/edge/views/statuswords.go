@@ -24,8 +24,6 @@ func statusSummary(h runstatus.Health) string {
 	return ""
 }
 
-
-
 func run(r *runstatus.Run) {
 	if r != nil && !r.ReasonSays.IsZero() {
 		r.Reason, r.ReasonSays = Say(r.ReasonSays), said.Text{}

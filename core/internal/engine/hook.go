@@ -67,8 +67,10 @@ func hookOf(r hooks.Hook, set *prompts.Set) *Hook {
 	return x
 }
 
-func (x *Hook) Name() string                 { return x.r.Name }
-func (x *Hook) Target() runstatus.Target     { return runstatus.Target{Hook: x.Name(), Section: x.Section()}.Aimed("") }
+func (x *Hook) Name() string { return x.r.Name }
+func (x *Hook) Target() runstatus.Target {
+	return runstatus.Target{Hook: x.Name(), Section: x.Section()}.Aimed("")
+}
 func (x *Hook) Path() string                 { return x.r.Path }
 func (x *Hook) Description() string          { return x.r.Description }
 func (x *Hook) Source() string               { return x.r.Source }

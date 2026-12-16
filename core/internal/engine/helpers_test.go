@@ -92,9 +92,7 @@ func statusProblems(t testing.TB, a *App) map[string]string {
 	for _, r := range statusFile(t, a, time.Now()).Entries {
 		var own []string
 		for _, p := range r.Problems {
-			if p.Stream == "" {
-				own = append(own, p.Text+p.Says.String()+" "+p.FixSays.String())
-			}
+			own = append(own, p.Text+" "+p.Fix)
 		}
 		if len(own) > 0 {
 			out[r.Name] = strings.Join(own, "; ")

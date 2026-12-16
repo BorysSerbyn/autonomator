@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -86,7 +87,7 @@ func TestServeAnswersMatchContracts(t *testing.T) {
 		t.Fatal(err)
 	}
 	id := history.RunID("timesheet", started)
-	must(t, runstatus.Record(a.Layout.RunStatus(), "timesheet", runstatus.Shown{Section: "routines", SectionTitle: "Routine", Noun: "routine", Icon: "clock"}, runstatus.Run{ID: id, StartedAt: started, FinishedAt: &finished, Outcome: runstatus.OutcomeSuccess}, time.Now()))
+	must(t, runstatus.Record(a.Layout.RunFacts(), "timesheet", runstatus.Run{ID: id, StartedAt: started, FinishedAt: &finished, Outcome: runstatus.OutcomeSuccess}))
 
 	message := contractSchema(t, contractFile(t, "serve-message.schema.json"))
 	request := contractSchema(t, contractFile(t, "serve-request.schema.json"))
@@ -101,7 +102,7 @@ func TestServeAnswersMatchContracts(t *testing.T) {
 		_ = json.Unmarshal(raw, &m)
 		validates(t, message, m.Type+" message", raw)
 		if m.Type == "status" {
-			if m.Status.Health != runstatus.HealthAttention {
+			if !slices.ContainsFunc(m.Status.Reasons, func(r runstatus.Reason) bool { return r.Gaps && r.Health == runstatus.HealthAttention }) {
 				t.Errorf("no gaps to catch up in %s", raw)
 			}
 			break

@@ -39,7 +39,7 @@ func TestTurningRedNotifiesOnce(t *testing.T) {
 		!strings.Contains(n.Body, "fell over") || n.Hook != "r" || last == nil || n.Run != last.ID {
 		t.Fatalf("notification: %+v", n)
 	}
-	_ = runstatus.Record(a.Layout.RunStatus(), "r", runstatus.Shown{Section: "routines", SectionTitle: "Routine", Noun: "routine", Icon: "clock"}, runstatus.Run{StartedAt: time.Now(), Outcome: runstatus.OutcomeRunning}, time.Now())
+	_ = runstatus.Record(a.Layout.RunFacts(), "r", runstatus.Run{StartedAt: time.Now(), Outcome: runstatus.OutcomeRunning})
 	a.NotifyTurnedRed(time.Now())
 	run(failingBackend{}, engine.RunOptions{})
 	redNotifications(t, a, 1)
@@ -94,11 +94,14 @@ func TestRecoveryIsAGoodRunAfterANotifiedRed(t *testing.T) {
 	redNotifications(t, a, 0)
 	run(failingBackend{})
 	redNotifications(t, a, 1)
-	if err := runstatus.ResetHealth(a.Layout.RunStatus(), []string{"r"}, time.Now()); err != nil {
+	if err := runstatus.ResetHealth(a.Layout.RunFacts(), []string{"r"}, time.Now()); err != nil {
+		t.Fatal(err)
+	}
+	if err := a.WriteStatus(time.Now()); err != nil {
 		t.Fatal(err)
 	}
 	a.NotifyTurnedRed(time.Now())
-	if s, err := runstatus.Load(a.Layout.RunStatus()); err != nil || len(s.Red(time.Now())) != 0 {
+	if s, err := runstatus.Load(a.Layout.RunStatus()); err != nil || len(s.Red()) != 0 {
 		t.Fatalf("still red: %v", err)
 	}
 	redNotifications(t, a, 1)
@@ -269,12 +272,11 @@ func TestStopEndsEveryRunThatBeganBeforeIt(t *testing.T) {
 
 func TestStartingAnswersOnceRunStatusShowsTheRun(t *testing.T) {
 	a := enginetest.Fixture(t, map[string]string{"r": "queue"}, nil)
-	shown := runstatus.Shown{Section: "routines", SectionTitle: "Routine", Noun: "routine", Icon: "clock"}
-	_ = runstatus.Record(a.Layout.RunStatus(), "r", shown, runstatus.Run{StartedAt: time.Now().Add(-time.Hour), Outcome: runstatus.OutcomeSuccess}, time.Now())
+	_ = runstatus.Record(a.Layout.RunFacts(), "r", runstatus.Run{StartedAt: time.Now().Add(-time.Hour), Outcome: runstatus.OutcomeSuccess})
 	err := a.Started("r", func() (<-chan struct{}, error) {
 		go func() {
 			time.Sleep(200 * time.Millisecond)
-			_ = runstatus.Record(a.Layout.RunStatus(), "r", shown, runstatus.Run{StartedAt: time.Now(), Outcome: runstatus.OutcomeRunning}, time.Now())
+			_ = runstatus.Record(a.Layout.RunFacts(), "r", runstatus.Run{StartedAt: time.Now(), Outcome: runstatus.OutcomeRunning})
 		}()
 		return make(chan struct{}), nil
 	})

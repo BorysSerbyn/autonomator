@@ -12,8 +12,9 @@ import (
 )
 
 func TestRunNotification(t *testing.T) {
-	files := LayoutOf(filepath.Join(t.TempDir(), "config.yaml"))
-	h := &host{a: &App{Layout: files}, run: plugins.Run{Run: pluginapi.Run{Hook: "scout", ID: "scout/2026-11-23T090000"}}}
+	a := testApp(t)
+	files := a.Layout
+	h := &host{a: a, run: plugins.Run{Run: pluginapi.Run{Hook: "scout", ID: "scout/2026-11-23T090000"}}}
 	for _, bad := range []pluginapi.Notice{{Title: " "}, {Title: "x", Acknowledge: true}, {Title: "x", URL: "file:///etc/passwd"}, {Title: "x", URL: "https://"}} {
 		if _, err := h.Notify(bad); err == nil {
 			t.Fatalf("accepted %+v", bad)
@@ -29,7 +30,7 @@ func TestRunNotification(t *testing.T) {
 		t.Fatalf("%+v %v", n, err)
 	}
 	s, _ := runstatus.Load(files.RunStatus())
-	if s.Health != runstatus.HealthAttention || len(s.Waiting) != 1 || s.Waiting[0].ID != id {
+	if s.PendingAcknowledgements != 1 || len(s.Waiting) != 1 || s.Waiting[0].ID != id {
 		t.Fatalf("status: %+v", s)
 	}
 	for range NotifyLimit - 1 {

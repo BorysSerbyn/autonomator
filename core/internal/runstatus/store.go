@@ -47,7 +47,12 @@ func Write(path string, now time.Time, build func(was *Status) (*Status, error))
 			return err
 		}
 		s.ValidUntil = was.ValidUntil
-		s.settle(now)
+		s.settle(was.UpdatedAt)
+		before, _ := json.Marshal(was)
+		if after, _ := json.Marshal(s); string(before) == string(after) {
+			return nil
+		}
+		s.UpdatedAt = now
 		return atomicfile.WriteJSON(path, s)
 	})
 }

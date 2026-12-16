@@ -3,6 +3,7 @@ package cli
 import (
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 	"time"
 
@@ -26,7 +27,10 @@ func recordGaps(t *testing.T, a *engine.App, name string) {
 	x := ok(a.Runnable(name))(t)
 	gaps, err := a.Gaps(x, time.Now())
 	if err == nil {
-		err = runstatus.SetGaps(a.Layout.RunStatus(), name, gaps, time.Now())
+		err = runstatus.SetGaps(a.Layout.RunFacts(), name, gaps)
+	}
+	if err == nil {
+		err = a.WriteStatus(time.Now())
 	}
 	if err != nil {
 		t.Fatal(err)
@@ -42,13 +46,12 @@ func TestGapsCommands(t *testing.T) {
 		enginetest.WritePrompt(t, a.Layout.Automations(), name, src)
 	}
 	occ := lastHoursGap(t, a, "timesheet")
-	path := a.Layout.RunStatus()
-	_ = runstatus.Record(path, "timesheet", runstatus.Shown{Section: "routines", SectionTitle: "Routine", Noun: "routine", Icon: "clock"}, runstatus.Run{StartedAt: time.Now(), Outcome: runstatus.OutcomeSuccess}, time.Now())
+	_ = runstatus.Record(a.Layout.RunFacts(), "timesheet", runstatus.Run{StartedAt: time.Now(), Outcome: runstatus.OutcomeSuccess})
 	recordGaps(t, a, "timesheet")
 
 	cliSays(t, cfg, "  "+occ+"  ", "routines", "show", "timesheet")
 	d := cliJSON[views.HookView](t, cfg, "routines", "show", "timesheet")
-	if d.Gaps != 1 || d.GapList[0].Occurrence != occ || !d.Actions.Has("dismiss") || !d.Actions.Has("catch-up") || d.Summary != "Needs turning on" {
+	if d.Gaps != 1 || d.GapList[0].Occurrence != occ || !d.Actions.Has("dismiss") || !d.Actions.Has("catch-up") || !strings.Contains(d.Summary, "isn't trusted") {
 		t.Fatalf("show: %+v", d)
 	}
 	if dry := cliJSON[CatchUpOutput](t, cfg, "routines", "catch-up", "timesheet", "--dry-run"); !dry.DryRun || len(dry.Gaps) != 1 || dry.Gaps[0].Occurrence != occ {

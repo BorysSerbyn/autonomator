@@ -25,9 +25,10 @@ func notifyTurnedRed(a *App, now time.Time) {
 		tell = false
 	}
 	var turned, recovered []runstatus.Reason
+	var s *runstatus.Status
 	err := atomicfile.Locked(a.Layout.Red(), func() error {
-		s, err := runstatus.Load(a.Layout.RunStatus())
-		if err != nil {
+		var err error
+		if s, err = runstatus.Load(a.Layout.RunStatus()); err != nil {
 			return err
 		}
 		red := s.Red()
@@ -79,12 +80,21 @@ func notifyTurnedRed(a *App, now time.Time) {
 	}
 	for _, why := range turned {
 		_, err := addNotification(a.Layout, notifications.Notification{
-			Source: notifications.SourceSystem, Title: why.Text, Body: systemBody(why.Detail), Target: why.Target,
+			Source: notifications.SourceSystem, Title: why.Text, Body: systemBody(failure(s, why)), Target: why.Target,
 		}, time.Now)
 		if err != nil {
 			fmt.Fprintln(os.Stderr, "warning: could not record a notification:", err)
 		}
 	}
+}
+
+func failure(s *runstatus.Status, why runstatus.Reason) string {
+	for _, e := range s.Entries {
+		if why.Failed && e.Name == why.Hook && e.LastRun != nil && e.LastRun.Reason != "" {
+			return e.LastRun.Reason
+		}
+	}
+	return why.Detail
 }
 
 func readRed(path string) (map[string]redSince, bool) {

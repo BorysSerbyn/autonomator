@@ -179,10 +179,10 @@ func TestASession(t *testing.T) {
 		t.Fatal(err)
 	}
 	c.next(t, "notification")
-	if err := runstatus.SetSetup(status, []string{"Sign in to Slack"}, time.Now()); err != nil {
+	if err := runstatus.Write(status, time.Now(), func(*runstatus.Status) (*runstatus.Status, error) { return &runstatus.Status{Setup: 1}, nil }); err != nil {
 		t.Fatal(err)
 	}
-	if st := c.next(t, "status").Status; len(st.SetupLeft) != 1 {
+	if st := c.next(t, "status").Status; st.Setup != 1 {
 		t.Fatalf("%+v", st)
 	}
 	if alive := c.next(t, "scheduler").SchedulerAlive; alive == nil || *alive {
@@ -201,7 +201,8 @@ func TestASession(t *testing.T) {
 
 func TestAReadOnlySessionShowsNoSecrets(t *testing.T) {
 	e := history.Entry{Run: runstatus.Run{ID: "r/1", Hook: "r", Outcome: runstatus.OutcomeSuccess}, Inputs: map[string]any{"since": "secret input"}, Result: &llm.Result{Text: "Posted the report", Evidence: "secret evidence", Calls: []llm.Call{{Tool: "secret_call"}}}}
-	st := runstatus.Status{SchemaVersion: runstatus.SchemaVersion, PendingAcknowledgements: 1, Waiting: []runstatus.Waiting{{ID: "n1", Title: "Fix the build"}}}
+	st := runstatus.Status{SchemaVersion: runstatus.SchemaVersion, PendingAcknowledgements: 1, Waiting: []runstatus.Waiting{{ID: "n1", Title: "Fix the build"}},
+		Reasons: []runstatus.Reason{{Target: runstatus.Target{Action: "show-notifications"}, Text: "Fix the build waits for me to acknowledge it", Health: runstatus.HealthAttention}}}
 	answers := map[string]Ran{
 		"runs show": {Stdout: []byte(mustJSON(t, e))},
 		"status":    {Stdout: []byte(mustJSON(t, st))},
@@ -221,7 +222,7 @@ func TestAReadOnlySessionShowsNoSecrets(t *testing.T) {
 	run := string(c.ask(t, "runs show", map[string]any{"id": "r/1"}).Output)
 	status := string(c.ask(t, "status", nil).Output)
 	failed := c.ask(t, "runs", map[string]any{"routine": "x"})
-	if !strings.Contains(run, "Posted the report") || !strings.Contains(status, "Needs acknowledgement") || failed.ExitCode != 1 || failed.Error == "" {
+	if !strings.Contains(run, "Posted the report") || !strings.Contains(status, "waits for me to acknowledge it") || failed.ExitCode != 1 || failed.Error == "" {
 		t.Fatalf("%s\n%s\n%+v", run, status, failed)
 	}
 	if strings.Contains(run+status+string(failed.Output), "secret") {

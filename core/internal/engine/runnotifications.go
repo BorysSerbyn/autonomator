@@ -61,4 +61,3 @@ func (a *App) Click(id string, now time.Time) (ClickOutput, error) {
 	}
 	return ClickOutput{Notification: n.ID, Target: n.Readable().Target, Acknowledged: acked}, err
 }
-

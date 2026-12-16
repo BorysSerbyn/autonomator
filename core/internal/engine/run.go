@@ -27,7 +27,6 @@ type RunOptions struct {
 	Log        io.Writer
 }
 
-
 func (a *App) lastRun(name string) *runstatus.Run {
 	f, _ := a.RunFacts()
 	return f.Ran(name).LastRun

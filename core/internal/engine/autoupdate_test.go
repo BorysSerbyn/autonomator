@@ -49,7 +49,7 @@ func TestAutoUpdatePass(t *testing.T) {
 	}
 
 	running := runstatus.Run{StartedAt: now, Outcome: runstatus.OutcomeRunning}
-	if err := runstatus.Record(a.Layout.RunStatus(), "standup", runstatus.Shown{Section: "routines", SectionTitle: "Routine", Noun: "routine", Icon: "clock"}, running, now); err != nil {
+	if err := runstatus.Record(a.Layout.RunFacts(), "standup", running); err != nil {
 		t.Fatal(err)
 	}
 	u.pass(context.Background(), a, now)
@@ -58,7 +58,7 @@ func TestAutoUpdatePass(t *testing.T) {
 	}
 	finished := now
 	running.Outcome, running.FinishedAt = runstatus.OutcomeSuccess, &finished
-	if err := runstatus.Record(a.Layout.RunStatus(), "standup", runstatus.Shown{Section: "routines", SectionTitle: "Routine", Noun: "routine", Icon: "clock"}, running, now); err != nil {
+	if err := runstatus.Record(a.Layout.RunFacts(), "standup", running); err != nil {
 		t.Fatal(err)
 	}
 
@@ -94,16 +94,14 @@ func TestAutoUpdatePass(t *testing.T) {
 func TestRunning(t *testing.T) {
 	now := time.Now()
 	old := now.Add(-time.Hour)
-	s := &runstatus.Status{
-		Entries: []runstatus.Entry{
-			{Name: "a", LastRun: &runstatus.Run{StartedAt: old, Deadline: &old, Outcome: runstatus.OutcomeRunning}},
-			{Name: "b", LastRun: &runstatus.Run{StartedAt: now, Outcome: runstatus.OutcomeQueued}},
-		},
-	}
+	s := &runstatus.Facts{Hooks: map[string]runstatus.Ran{
+		"a": {LastRun: &runstatus.Run{StartedAt: old, Deadline: &old, Outcome: runstatus.OutcomeRunning}},
+		"b": {LastRun: &runstatus.Run{StartedAt: now, Outcome: runstatus.OutcomeQueued}},
+	}}
 	if busy := running(s, now); busy != "" {
 		t.Fatalf("stuck or queued: %q", busy)
 	}
-	s.Entries = []runstatus.Entry{{Name: "h", LastRun: &runstatus.Run{StartedAt: now, Outcome: runstatus.OutcomeRunning}}}
+	s.Hooks = map[string]runstatus.Ran{"h": {LastRun: &runstatus.Run{StartedAt: now, Outcome: runstatus.OutcomeRunning}}}
 	if busy := running(s, now); busy != "h is running" {
 		t.Fatalf("a hook running: %q", busy)
 	}

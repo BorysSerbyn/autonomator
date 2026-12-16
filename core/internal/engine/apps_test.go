@@ -213,7 +213,7 @@ func TestWhatKeepsAnAppFromOpening(t *testing.T) {
 		c.change()
 		a = a.reloaded(t)
 		p := about()
-		if p.What.String() != c.text || !strings.HasSuffix(p.Fix.String(), c.fix) || c.fix != "" && hook.problemOf(a.Assess(hook), p).Stream == "" {
+		if p.What.String() != c.text || !strings.HasSuffix(p.Fix.String(), c.fix) {
 			t.Errorf("%s: %+v", c.name, p)
 		}
 	}
@@ -275,7 +275,7 @@ func TestAnUntrustedAppItNeedsAsksForAReview(t *testing.T) {
 	a := testApp(t)
 	addApp(t, a, "cal-app", "exit 1\n", "true\n", false)
 	x := trustedProgram(t, a, "sync", "needs: [cal-app]\n", "true\n")
-	if v := x.View(a, &runstatus.Status{}, time.Now()); v.Trusted || !v.Actions.Has("turn-on") || !strings.Contains(v.Untrusted.String(), "cal-app") {
+	if v := x.View(a, &runstatus.Facts{}, time.Now()); v.Trusted || !v.Actions.Has("turn-on") || !strings.Contains(v.Untrusted.String(), "cal-app") {
 		t.Fatalf("a plain Turn On would trust cal-app unseen: %+v", v)
 	}
 	if r, err := a.ReviewTrust(x); err != nil || r.Trusted || len(x.ReviewView(a, r).Dependencies) != 1 || !x.ReviewView(a, r).Dependencies[0].TrustedToo {
@@ -285,7 +285,7 @@ func TestAnUntrustedAppItNeedsAsksForAReview(t *testing.T) {
 	if err := a.Trust(ExternalAppInstallation(d)); err != nil {
 		t.Fatal(err)
 	}
-	if v := x.View(a, &runstatus.Status{}, time.Now()); !v.Trusted || v.Actions.Has("turn-on") {
+	if v := x.View(a, &runstatus.Facts{}, time.Now()); !v.Trusted || v.Actions.Has("turn-on") {
 		t.Fatalf("still asks for a review: %+v", v)
 	}
 }
@@ -366,7 +366,7 @@ func TestAnUntrustedAppBehindAPausedStreamAsksForTurningOn(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if v := hook.View(a, &runstatus.Status{}, time.Now()); v.Trusted || !v.Actions.Has("turn-on") || !strings.Contains(v.Untrusted.String(), "cal-app") {
+	if v := hook.View(a, &runstatus.Facts{}, time.Now()); v.Trusted || !v.Actions.Has("turn-on") || !strings.Contains(v.Untrusted.String(), "cal-app") {
 		t.Fatalf("a plain Turn On would trust the app behind its paused stream unseen: %+v", v)
 	}
 	_, steps, err := a.runnableSteps(nil)

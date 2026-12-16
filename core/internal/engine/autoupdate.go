@@ -72,7 +72,7 @@ func (a *App) decideAuto(st update.AutoState, now time.Time) update.AutoPlan {
 	if vals, err := a.Settings(); err == nil {
 		f.Enabled = vals.Bool(AutoUpdateSetting)
 	}
-	if s, err := runstatus.Load(a.Layout.RunStatus()); err == nil {
+	if s, err := runstatus.LoadFacts(a.Layout.RunFacts()); err == nil {
 		f.Busy = running(s, now)
 	} else {
 		f.Busy = "run status can't be read"
@@ -80,10 +80,10 @@ func (a *App) decideAuto(st update.AutoState, now time.Time) update.AutoPlan {
 	return update.Decide(st, f)
 }
 
-func running(s *runstatus.Status, now time.Time) string {
-	for _, r := range s.Entries {
+func running(f *runstatus.Facts, now time.Time) string {
+	for name, r := range f.Hooks {
 		if run := r.LastRun; run != nil && run.Outcome == runstatus.OutcomeRunning && !runstatus.Stuck(*run, now) {
-			return r.Name + " is running"
+			return name + " is running"
 		}
 	}
 	return ""

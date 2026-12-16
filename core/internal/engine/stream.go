@@ -101,7 +101,7 @@ type Stream struct{ name string }
 
 func (s Stream) Name() string             { return s.name }
 func (s Stream) Target() runstatus.Target { return runstatus.Target{Stream: s.name}.Aimed("") }
-func (s Stream) Named() said.Text { return said.T("its stream " + s.name) }
+func (s Stream) Named() said.Text         { return said.T("its stream " + s.name) }
 
 func (s Stream) untrusted(a *App) said.Text {
 	x, p := a.loaded(Streams, s.name)
