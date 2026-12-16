@@ -97,6 +97,8 @@ type Gatherer interface {
 - **"Couldn't ask" isn't "the answer is bad".** Each gatherer decides which of its errors mean it couldn't find out (the `claude` CLI crashed, a probe timed out) and which are the answer (a server that's down, a permission denied). A bad answer is the object's state, and a problem on it. Couldn't ask leaves the object's state as it was, and the gatherer writes the error onto itself: an `attention` problem ("can't check X"), gone as soon as it succeeds again.
 - **State is swapped whole.** A gatherer stores a new state value with one atomic swap while the walk reads, so no node needs a lock. One judgement may see a sign-in from one second and a plugin from the next; each is true, and the next judgement catches up.
 
+**Storage is touched at known moments; everything else is memory.** The program talks to itself through memory: objects hold their state, and nodes, the judge, gatherers and state changes read and write only objects. Disk is touched at exactly two moments: on start, saved state is loaded onto the objects; after a state change, the changed state is saved. `state.json` is the saved copy of the objects' state, keyed by node name, never something a judgement reads.
+
 **The judge is a function, not a list.** Nothing stores problems or verdicts. Refreshing state belongs to gatherers and state changes; the judge only computes, from the state the objects hold right now, whenever it's asked:
 
 ```go
