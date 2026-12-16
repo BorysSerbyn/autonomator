@@ -1,6 +1,7 @@
 package engine
 
 import (
+	"context"
 	"time"
 
 	"github.com/BorysSerbyn/autonomator/core/internal/notifications"
@@ -8,7 +9,9 @@ import (
 
 type notesAsked struct{ Remote string }
 
-func (q *notesAsked) answer(g *graph) (any, error) { return g.notes().notesOf(q.Remote), nil }
+func (q *notesAsked) answer(_ context.Context, g *graph) (any, error) {
+	return g.notes().notesOf(q.Remote), nil
+}
 
 func (a *App) notesOf(remote string) (*notifications.File, error) {
 	return answered[*notifications.File](a, &notesAsked{Remote: remote})

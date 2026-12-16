@@ -167,7 +167,11 @@ func TestABrokenSettingOffersNoTurnOnAndSaysWhy(t *testing.T) {
 	a := enginetest.Fixture(t, map[string]string{"r": "queue"}, nil)
 	x, _ := a.Runnable("r")
 	enginetest.Set(t, a.Layout.Config(), "routines.r.folder", "relative/path", x.Settings()...)
-	v := x.View(a, nil, time.Now())
+	vs, err := a.HookViews(x.Name())
+	if err != nil || len(vs) != 1 {
+		t.Fatal(vs, err)
+	}
+	v := vs[0]
 	if len(v.Problems) != 1 || !strings.Contains(v.Problems[0].Text, "absolute path") || slices.ContainsFunc(v.Actions, func(ac engine.Action) bool { return ac.Name == "turn-on" }) {
 		t.Fatalf("problems %+v, actions %+v", v.Problems, v.Actions)
 	}

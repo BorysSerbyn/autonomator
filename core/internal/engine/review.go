@@ -2,7 +2,6 @@ package engine
 
 import (
 	"context"
-	"time"
 
 	"github.com/BorysSerbyn/autonomator/core/internal/said"
 
@@ -51,14 +50,17 @@ func (a *App) ReviewTrust(x Installation) (*TrustReview, error) {
 	return r, nil
 }
 
-func (x *Hook) ReviewView(a *App, r *TrustReview) HookFacts {
-	facts, _ := a.RunFacts()
-	v := x.View(a, facts, time.Now())
+func (x *Hook) ReviewView(a *App, r *TrustReview) (HookFacts, error) {
+	vs, err := a.HookViews(x.Name())
+	if err != nil || len(vs) == 0 {
+		return HookFacts{}, err
+	}
+	v := vs[0]
 	if r.approval.Surface != nil {
 		v.Plugins = r.approval.Surface.Plugins
 	}
 	v.Changes = r.Changes
-	return v
+	return v, nil
 }
 
 func (a *App) InspectTrust(ctx context.Context, x *Hook, v *HookFacts) {

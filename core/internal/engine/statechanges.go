@@ -1,10 +1,12 @@
 package engine
 
 import (
+	"context"
 	"encoding/json"
 	"fmt"
 	"reflect"
 	"sync"
+	"time"
 )
 
 type StateChange interface {
@@ -70,23 +72,31 @@ func decoded[T any](known []T, args map[string]any, field string) (T, error) {
 func changeOf(args map[string]any) (StateChange, error) { return decoded(stateChanges, args, "change") }
 
 type question interface {
-	answer(g *graph) (any, error)
+	answer(ctx context.Context, g *graph) (any, error)
 }
 
 var questions []question
 
-var sendQuestion func(a *App, kind string, q question) (json.RawMessage, error)
+var answerWait = 10 * time.Second
+
+var sendQuestion func(a *App, ctx context.Context, kind string, q question) (json.RawMessage, error)
 
 func answered[T any](a *App, q question) (T, error) {
+	ctx, cancel := context.WithTimeout(context.Background(), answerWait)
+	defer cancel()
+	return answeredBy[T](ctx, a, q)
+}
+
+func answeredBy[T any](ctx context.Context, a *App, q question) (T, error) {
 	var v T
 	if st := a.kept(); st != nil {
-		out, err := q.answer(st.g)
+		out, err := q.answer(ctx, st.g)
 		if err != nil {
 			return v, err
 		}
 		return out.(T), nil
 	}
-	raw, err := sendQuestion(a, kindOf(q), q)
+	raw, err := sendQuestion(a, ctx, kindOf(q), q)
 	if err != nil {
 		return v, err
 	}

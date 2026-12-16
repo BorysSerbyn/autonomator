@@ -54,42 +54,55 @@ func (ds *Dependencies) Add(d Dependency, off bool) { *ds = append(*ds, row{d, o
 
 type node struct {
 	row
-	open, users []Named
+	users []Named
 }
 
 func (ds Dependencies) walk(a *App) []node {
 	var out []node
 	at := map[row]int{}
-	var visit func(ds Dependencies, by Named, behind bool)
-	visit = func(ds Dependencies, by Named, behind bool) {
+	var visit func(ds Dependencies, by Named)
+	visit = func(ds Dependencies, by Named) {
 		for _, d := range ds {
 			i, seen := at[d]
 			if !seen {
 				i, at[d] = len(out), len(out)
 				out = append(out, node{row: d})
 			}
-			sub, isDependent := d.Dependency.(Dependent)
-			who := by
-			if isDependent {
-				who = sub
-			}
 			if !slices.Contains(out[i].users, by) {
 				out[i].users = append(out[i].users, by)
 			}
-			opened := !behind && len(out[i].open) == 0
-			if !behind && !slices.Contains(out[i].open, who) {
-				out[i].open = append(out[i].open, who)
-			}
-			if isDependent && (!seen || opened) {
-				visit(sub.Dependencies(a), sub, behind || d.unmet(a) != nil)
+			if sub, ok := d.Dependency.(Dependent); ok && !seen {
+				visit(sub.Dependencies(a), sub)
 			}
 		}
 	}
-	visit(ds, nil, false)
+	visit(ds, nil)
 	return out
 }
 
-func (ds Dependencies) Unmet(a *App) []problem.Problem { return unmetIn(a, ds.walk(a)) }
+func (ds Dependencies) Unmet(a *App) []problem.Problem { return a.graph().unmet(ds) }
+
+func (g *graph) unmet(ds Dependencies) []problem.Problem {
+	var out []problem.Problem
+	seen := map[Node]bool{}
+	var visit func(ns []Node)
+	visit = func(ns []Node) {
+		for _, n := range ns {
+			if seen[n] {
+				continue
+			}
+			seen[n] = true
+			if p := problem.Blocking(n.Problems()); p != nil {
+				p.On = n.(object).definition()
+				out = append(out, *p)
+				continue
+			}
+			visit(n.Below())
+		}
+	}
+	visit(g.nodes(ds))
+	return out
+}
 
 func (n node) unmet(a *App) *problem.Problem {
 	p := n.row.unmet(a)
@@ -101,16 +114,6 @@ func (n node) unmet(a *App) *problem.Problem {
 
 func (r row) unmet(a *App) *problem.Problem {
 	return problem.Blocking(a.graph().object(r.Dependency).Problems())
-}
-
-func unmetIn(a *App, ns []node) []problem.Problem {
-	var out []problem.Problem
-	for _, n := range ns {
-		if p := n.unmet(a); p != nil && len(n.open) > 0 {
-			out = append(out, *p)
-		}
-	}
-	return out
 }
 
 func untrustedIn(a *App, ns []node) []problem.Problem {

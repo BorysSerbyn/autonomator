@@ -245,7 +245,7 @@ func TestWhatAPromptsToolsNeedIsSaidToBeItsOwn(t *testing.T) {
 		InProcess: &pluginapi.InProcess{Serve: func(pluginapi.Host) (*sdk.Server, error) { return nil, nil }}}
 	a := permApp(t, "", cal)
 	x := writePrompt(t, a, "agenda", "autonomator.servers: [cal]\ntools: [events]\n")
-	v := x.View(a, nil, time.Now())
+	v := viewOf(t, a, x)
 	var by [][]string
 	for _, row := range v.Dependencies {
 		if row.Permission != nil {

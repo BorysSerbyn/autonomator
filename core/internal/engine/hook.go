@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"io"
 	"os"
+	"slices"
 	"strings"
 	"time"
 
@@ -133,8 +134,42 @@ func (x *Hook) approval(a *App) (trust.Approval, error) {
 
 func (x *Hook) WriteWarning(writes []string) string { return x.trigger.writeWarning(writes) }
 
-func (x *Hook) View(a *App, facts *runstatus.Facts, now time.Time) HookFacts {
-	return x.view(a, a.Assess(x), facts, now)
+type hooksAsked struct {
+	Names []string
+	Check bool
+}
+
+func (a *App) HookViews(names ...string) ([]HookFacts, error) {
+	return answered[[]HookFacts](a, &hooksAsked{Names: names})
+}
+
+func (a *App) CheckedHookViews(ctx context.Context, names ...string) ([]HookFacts, error) {
+	return answeredBy[[]HookFacts](ctx, a, &hooksAsked{Names: names, Check: true})
+}
+
+func (q *hooksAsked) answer(ctx context.Context, g *graph) (any, error) {
+	a := g.current()
+	all, _, err := a.Runnables()
+	if err != nil {
+		return nil, err
+	}
+	runs, now := g.runs(), time.Now()
+	out := []HookFacts{}
+	for _, x := range all {
+		if len(q.Names) > 0 && !slices.Contains(q.Names, x.Name()) {
+			continue
+		}
+		rd := g.assess(x)
+		if q.Check {
+			rd.Check(ctx, a, x)
+		}
+		v := x.view(a, rd, runs, now)
+		if q.Check {
+			v.CheckedTools, v.Warnings = rd.Tools, rd.Warnings
+		}
+		out = append(out, v)
+	}
+	return out, nil
 }
 
 func (x *Hook) view(a *App, rd Readiness, facts *runstatus.Facts, now time.Time) HookFacts {
@@ -154,14 +189,6 @@ func (x *Hook) view(a *App, rd Readiness, facts *runstatus.Facts, now time.Time)
 	x.action.describe(a, &v)
 	x.trigger.describe(a, &v, rd, now)
 	v.Actions = x.actions(v, rd, a.needsTurnOn(x, rd))
-	return v
-}
-
-func (x *Hook) CheckedView(ctx context.Context, a *App, facts *runstatus.Facts, now time.Time) HookFacts {
-	rd := a.Assess(x)
-	rd.Check(ctx, a, x)
-	v := x.view(a, rd, facts, now)
-	v.CheckedTools, v.Warnings = rd.Tools, rd.Warnings
 	return v
 }
 

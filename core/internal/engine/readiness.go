@@ -83,10 +83,10 @@ func (g *graph) assess(x *Hook) Readiness {
 			rd.Warnings = append(rd.Warnings, p.What.String())
 		}
 	}
-	rd.stopping = problem.Errors(checks)
-	for _, n := range rd.all {
-		if p := n.unmet(a); p != nil && (!n.untrusted(a).IsZero() || len(n.open) > 0 && n.outcome() == "") {
-			rd.stopping = append(rd.stopping, *p)
+	rd.stopping = append(problem.Errors(checks), untrustedIn(a, rd.all)...)
+	for _, p := range g.unmet(x.Dependencies(a)) {
+		if p.On.(Dependency).outcome() == "" && !slices.ContainsFunc(rd.stopping, func(s problem.Problem) bool { return s.On == p.On }) {
+			rd.stopping = append(rd.stopping, p)
 		}
 	}
 	return rd

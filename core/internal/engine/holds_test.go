@@ -297,7 +297,7 @@ func TestWhatAHoldIsTrustedWith(t *testing.T) {
 		t.Fatal(err)
 	}
 	var h []AppFacts
-	for _, row := range x.ReviewView(a, r).Dependencies {
+	for _, row := range reviewOf(t, a, x, r).Dependencies {
 		if row.Off {
 			h = append(h, *row.App)
 		}

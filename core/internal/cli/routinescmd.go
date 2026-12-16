@@ -56,15 +56,7 @@ func newRunnablesListCmd(g group) *cobra.Command {
 					return nil, err
 				}
 				warnBroken(cmd, broken)
-				status, err := a.RunFacts()
-				if err != nil {
-					return nil, err
-				}
-				rows := make([]views.HookView, 0, len(all))
-				for _, x := range all {
-					rows = append(rows, hookView(cmd, a, status, x))
-				}
-				return rows, nil
+				return hookViews(cmd, a, all...)
 			})
 			if err != nil {
 				return err

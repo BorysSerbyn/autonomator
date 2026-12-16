@@ -1,6 +1,7 @@
 package engine
 
 import (
+	"context"
 	"errors"
 	"fmt"
 	"sync"
@@ -124,7 +125,7 @@ func (v *lastVerdicts) restore(s atomicfile.States, key string) error {
 
 type trustAsked struct{}
 
-func (*trustAsked) answer(g *graph) (any, error) {
+func (*trustAsked) answer(_ context.Context, g *graph) (any, error) {
 	out := map[string]trust.Record{}
 	for _, o := range g.owners() {
 		if r := o.own().trusted.Load(); r != nil {
@@ -140,14 +141,16 @@ func (a *App) trustRecords() (map[string]trust.Record, error) {
 
 type runsAsked struct{}
 
-func (*runsAsked) answer(g *graph) (any, error) {
+func (*runsAsked) answer(_ context.Context, g *graph) (any, error) { return g.runs(), nil }
+
+func (g *graph) runs() *runstatus.Facts {
 	f := &runstatus.Facts{Hooks: map[string]runstatus.Ran{}}
 	for _, o := range g.owners() {
 		if r := o.own().ran.Load(); r != nil {
 			f.Hooks[o.Name()] = cloned(*r)
 		}
 	}
-	return f, nil
+	return f
 }
 
 func (a *App) RunFacts() (*runstatus.Facts, error) {
