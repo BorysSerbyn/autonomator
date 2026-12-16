@@ -10,6 +10,7 @@ import (
 
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/dispatch"
 	"github.com/BorysSerbyn/autonomator/core/internal/occurrence"
+	"github.com/BorysSerbyn/autonomator/core/internal/runstatus"
 )
 
 type gatherer struct {
@@ -40,10 +41,13 @@ func daemonGatherers(g *graph) []*Hook {
 
 func gathered(ctx context.Context, a *App, n Node) error { return n.(object).gather(ctx, a) }
 
-func (gt *gatherer) Missed(dispatch.Due, time.Duration) {}
+func (gt *gatherer) Run(ctx context.Context, a *App, _ dispatch.Due, _ func(runstatus.Run)) *runstatus.Run {
+	started := time.Now()
+	err := gt.gather(ctx, a)
+	return new(runOutcome(started, time.Now(), nil, err))
+}
 
-func (gt *gatherer) Run(ctx context.Context, _ dispatch.Due) error {
-	a := gt.g.current()
+func (gt *gatherer) gather(ctx context.Context, a *App) error {
 	a.forgetReadings()
 	if gt.ask != nil {
 		if err := gt.ask(a); err != nil {

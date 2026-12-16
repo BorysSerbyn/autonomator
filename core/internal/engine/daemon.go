@@ -5,14 +5,12 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"io"
 	"os"
 	"time"
 
 	"github.com/BorysSerbyn/autonomator/core/internal/said"
 
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/clock"
-	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/dispatch"
 	"github.com/BorysSerbyn/autonomator/core/internal/filelock"
 	"github.com/BorysSerbyn/autonomator/core/internal/history"
 	"github.com/BorysSerbyn/autonomator/core/internal/occurrence"
@@ -70,9 +68,8 @@ func (a *App) Daemon(ctx context.Context) error {
 	pl.gatherers = gatherers
 	go keepAlive(ctx, judged)
 	asked := &daemonSocket{load: load, judge: judged.judge, latest: judged.now, ready: judged.ready, changed: changed.poke, gatherAll: func(ctx context.Context) { pl.runNowAndWait(ctx, gatherers...) },
-		apply: a.change, run: func(rctx context.Context, q RunAsked, log io.Writer) (*RunResult, error) {
-			return q.run(rctx, ctx, a.held(), log)
-		}, answerOf: func(ctx context.Context, q question) (any, error) { return q.answer(ctx, a.held()) }, startedAt: time.Now()}
+		apply: a.change, run: pl.runAsked, stop: pl.stopAsked, catchUp: pl.catchUp,
+		answerOf: func(ctx context.Context, q question) (any, error) { return q.answer(ctx, a.held()) }, startedAt: time.Now()}
 	if err := asked.listen(ctx, a.Layout.DaemonSocket()); err != nil {
 		return fmt.Errorf("listening for commands: %w", err)
 	}
@@ -81,7 +78,6 @@ func (a *App) Daemon(ctx context.Context) error {
 	remotes.changed, remotes.change, remotes.notes = wake.poke, a.change, a.notesOf
 	live.remotes = remotes.list
 	pass := passer(ctx, load, live, pl, remotes)
-	go stopWaiting(ctx, a, pl.disp)
 	go servePermissionRequests(ctx, a, newFollower(changed))
 
 	lastPrune, lastTick := time.Time{}, time.Now()
@@ -134,6 +130,11 @@ func (a *App) recordInterrupted(starting bool) {
 		return
 	}
 	for name, r := range f.Hooks {
+		if starting && r.CatchingUp != nil {
+			if err := a.change(&catchingUp{Name: name}); err != nil {
+				logf("%s: %v", name, err)
+			}
+		}
 		run, now := r.LastRun, time.Now()
 		interrupted := run != nil && (run.Outcome == runstatus.OutcomeRunning || starting && run.Outcome == runstatus.OutcomeQueued)
 		if !interrupted || filelock.Held(a.Layout.HookLock(name)) {
@@ -150,7 +151,7 @@ func (a *App) recordInterrupted(starting bool) {
 		if run.For != nil {
 			run.Occurrence = occurrence.Key(*run.For)
 		}
-		writeRun(a, *run, nil, nil, true)
+		writeStatus(a, name, archive(a, *run, nil, nil))
 		afterRecord(a, name, nil, nil)
 	}
 }
@@ -250,15 +251,15 @@ func keepAlive(ctx context.Context, j *judging) {
 
 type pass struct {
 	app       *App
-	hooks     []*Hook
+	admitting map[string]*admission
 	clocked   []clock.Hook
-	listening map[string][]*automationRun
+	listening map[string][]*admission
 	now       time.Time
 }
 
 func (g *graph) plan(pl *pipeline, checked gapChecks, now time.Time) (*pass, error) {
 	a := g.current()
-	p := &pass{listening: map[string][]*automationRun{}, now: now}
+	p := &pass{admitting: map[string]*admission{}, listening: map[string][]*admission{}, now: now}
 	all, _, err := a.Runnables()
 	if err != nil {
 		return nil, err
@@ -277,10 +278,11 @@ func (p *pass) add(pl *pipeline, a *App, x *Automation, rd Readiness) {
 		return
 	}
 	c := rd.Config
-	r := &automationRun{p: pl, a: a, x: x, c: c}
-	h := &Hook{Name: x.Name(), Trigger: Trigger{On: x.On(), Trigger: c.Trigger}, Queued: c.Queued, Action: r}
-	p.hooks = append(p.hooks, h)
-	p.clocked = append(p.clocked, clock.Hook{Name: h.Name, Trigger: c.Trigger, On: on, Keep: c.kept(), Parallel: !c.Queued})
+	h := rd.node.hook
+	h.Trigger, h.Queued = Trigger{On: x.On(), Trigger: c.Trigger}, c.Queued
+	r := &admission{p: pl, a: a, x: x, c: c}
+	p.admitting[h.Name] = r
+	p.clocked = append(p.clocked, clock.Hook{Name: h.Name, Trigger: h.Trigger.Trigger, On: on, Keep: c.kept(), Parallel: !h.Queued})
 	if hears := h.Trigger.On; on && hears != nil {
 		p.listening[hears.Stream] = append(p.listening[hears.Stream], r)
 	}
@@ -327,36 +329,5 @@ func pruneHistory(a *App) {
 	days := vals.Int("history.retention-days")
 	if err := history.Prune(a.Layout.History(), time.Now().AddDate(0, 0, -days)); err != nil {
 		logf("history: %v", err)
-	}
-}
-
-func stopWaiting(ctx context.Context, a *App, d *dispatch.Dispatcher) {
-	t := time.NewTicker(stopPoll)
-	defer t.Stop()
-	dir := a.Layout.StopRequests()
-	for {
-		select {
-		case <-ctx.Done():
-			return
-		case <-t.C:
-		}
-		entries, err := os.ReadDir(dir)
-		if err != nil {
-			continue
-		}
-		for _, e := range entries {
-			asked, err := e.Info()
-			if err != nil {
-				continue
-			}
-			due, ok := d.Drop(e.Name(), asked.ModTime())
-			if !ok {
-				continue
-			}
-			logf("%s: stopped while waiting for its turn", e.Name())
-			stopped := stoppedWaiting(due.QueuedAt, "")
-			stopped.Reason = said.T("stopped on request (", said.Cmd("stop"), ") while waiting for its turn").String()
-			recordRun(a, nil, due.Occurrence, stopped, nil)
-		}
 	}
 }

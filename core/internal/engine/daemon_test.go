@@ -8,7 +8,6 @@ import (
 	"testing"
 	"time"
 
-	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/clock"
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/dispatch"
 	"github.com/BorysSerbyn/autonomator/core/internal/filelock"
 	"github.com/BorysSerbyn/autonomator/core/internal/occurrence"
@@ -75,38 +74,26 @@ func TestWhatTheSchedulerSees(t *testing.T) {
 	}
 }
 
-func TestStopWaitingInDaemonQueue(t *testing.T) {
-	StopPolls(t, time.Millisecond)
+func TestStoppingARunWaitingForItsTurn(t *testing.T) {
 	a := testApp(t)
 	writePrompt(t, a, "first", "")
 	writePrompt(t, a, "second", "")
 	release := make(chan struct{})
 	defer close(release)
-	hook := func(name string, staleness time.Duration) clock.Hook {
-		return clock.Hook{Name: name, Trigger: occurrence.Trigger{Schedule: "20 9 * * *", Staleness: staleness}, On: true}
+	p := newPipeline(context.Background(), a)
+	p.disp.Run = func(context.Context, dispatch.Due) { <-release }
+	for _, name := range []string{"first", "second"} {
+		p.disp.Submit(context.Background(), dispatch.Due{Occurrence: occurrence.At(name, occurrence.Manual, time.Now()), Staleness: dispatch.NeverStale})
 	}
-	hooks := []clock.Hook{hook("first", time.Minute), hook("second", time.Hour)}
-	now := time.Date(2026, 11, 18, 8, 0, 0, 0, time.Local)
-	d := &dispatch.Dispatcher{Run: func(context.Context, dispatch.Due) { <-release }, Missed: func(dispatch.Due, time.Duration) {},
-		Now: func() time.Time { return now }}
-	c := &clock.Clock{StatePath: filepath.Join(t.TempDir(), "state.json"), Disp: d}
-	ctx, cancel := context.WithCancel(context.Background())
-	defer cancel()
-	tick := func() {
-		if err := c.Tick(ctx, hooks, now); err != nil {
-			t.Fatal(err)
-		}
+	waitOutcome(t, a, "second", runstatus.OutcomeQueued)
+	if out, err := p.stopAsked(context.Background(), "second"); err != nil || out.Outcome != runstatus.OutcomeStopped || !strings.Contains(out.Reason, "while waiting for its turn") {
+		t.Fatalf("stopped: %+v %v", out, err)
 	}
-	tick()
-	now = now.Add(80 * time.Minute)
-	tick()
-	done := make(chan struct{})
-	go func() { stopWaiting(ctx, a, d); close(done) }()
-	defer func() { cancel(); <-done }()
-	_ = a.RequestStop("second", false)
-	waitOutcome(t, a, "second", runstatus.OutcomeStopped)
-	if _, ok := d.Drop("second", time.Now()); ok {
+	if d := p.disp.Drop("second"); len(d) != 0 {
 		t.Fatal("still queued after being stopped")
+	}
+	if _, err := p.stopAsked(context.Background(), "second"); err == nil {
+		t.Fatal("stopped what isn't running")
 	}
 }
 
@@ -119,12 +106,12 @@ func TestARunHoldingItsLockIsntInterrupted(t *testing.T) {
 		t.Fatal(err)
 	}
 	a.recordInterrupted(true)
-	if run := a.lastRun("backup"); run.Outcome != runstatus.OutcomeRunning {
+	if run := lastRunOf(a, "backup"); run.Outcome != runstatus.OutcomeRunning {
 		t.Fatalf("a run still holding its lock was marked: %+v", run)
 	}
 	filelock.Drop(lock)
 	a.recordInterrupted(false)
-	if run := a.lastRun("backup"); run.Outcome != runstatus.OutcomeFailed || !strings.HasPrefix(run.Reason, "interrupted") {
+	if run := lastRunOf(a, "backup"); run.Outcome != runstatus.OutcomeFailed || !strings.HasPrefix(run.Reason, "interrupted") {
 		t.Fatalf("a run whose lock was let go: %+v", run)
 	}
 }

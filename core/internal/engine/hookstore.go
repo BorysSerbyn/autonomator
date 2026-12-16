@@ -76,7 +76,7 @@ func (s *hookStore) add(a *App, w userfiles.Writers, name, from string, replace 
 }
 
 func (s *hookStore) holder(g *graph, name string) owner {
-	return g.hold("automation:"+name, func() Node { return &automation{name: name} }).(owner)
+	return g.hold(automationKey(name), func() Node { return newAutomationNode(name) }).(owner)
 }
 
 func (s *hookStore) forget(a *App, name string) error { return a.Memories().Forget(name) }

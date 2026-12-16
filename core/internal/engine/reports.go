@@ -268,7 +268,7 @@ func (c *collected) files(a *App) []namedText {
 	}
 	add("logs/scheduler.log", sched)
 	for _, l := range []struct{ name, path string }{
-		{"logs/start.log", a.Layout.StartLog()}, {"logs/frontend.log", a.Layout.FrontendLog()},
+		{"logs/frontend.log", a.Layout.FrontendLog()},
 	} {
 		if b, err := os.ReadFile(l.path); err == nil {
 			add(l.name, c.logLines(string(b), since))

@@ -9,10 +9,6 @@ import (
 	"syscall"
 )
 
-func detach(cmd *exec.Cmd) {
-	cmd.SysProcAttr = &syscall.SysProcAttr{Setsid: true}
-}
-
 func ignoreBrokenPipes() { signal.Ignore(syscall.SIGPIPE) }
 
 func runShell(command string, stdin io.Reader, stdout, stderr io.Writer) error {

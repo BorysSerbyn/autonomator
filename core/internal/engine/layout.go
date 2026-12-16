@@ -3,11 +3,9 @@ package engine
 import (
 	"crypto/sha256"
 	"encoding/hex"
-	"errors"
 	"os"
 	"path/filepath"
 
-	"github.com/BorysSerbyn/autonomator/core/internal/filelock"
 	"github.com/BorysSerbyn/autonomator/core/internal/product"
 
 	"github.com/BorysSerbyn/autonomator/core/internal/apps"
@@ -77,17 +75,11 @@ func (l Layout) RemoteNotifications(name string) string {
 	return l.in("remotes", name+".notifications.json")
 }
 
-func (l Layout) StartLog() string { return l.in("start.log") }
-
 func (l Layout) FrontendLog() string { return l.in("frontend.log") }
 
 func (l Layout) UpdateLog() string { return l.in("update.log") }
 
 func (l Layout) UpdateProgress() string { return l.in("update-progress.json") }
-
-func (l Layout) StopRequests() string { return l.in("stop") }
-
-func (l Layout) StopRequest(hook string) string { return filepath.Join(l.StopRequests(), hook) }
 
 func (l Layout) Locks() string { return l.in("locks") }
 
@@ -95,14 +87,6 @@ func (l Layout) Dismissed(name string) string { return filepath.Join(l.in("dismi
 
 func (l Layout) Backfilled(name string) string {
 	return filepath.Join(l.in("backfilled"), name+".json")
-}
-
-func (l Layout) CatchUpStop(name string) string {
-	return filepath.Join(l.Locks(), "catch-up-"+name+".stop")
-}
-
-func (l Layout) CatchUpLock(name string) string {
-	return filepath.Join(l.Locks(), "catch-up-"+name+".lock")
 }
 
 func (l Layout) UpdateAuto() string { return l.in("update-auto.json") }
@@ -137,18 +121,6 @@ func (l Layout) DaemonSocket() string {
 }
 
 const socketPathMax = 100
-
-func (a *App) CatchingUp(name string) bool {
-	if _, err := os.Stat(a.Layout.CatchUpLock(name)); err != nil {
-		return false
-	}
-	unlock, err := filelock.Lock(a.Layout.CatchUpLock(name), false)
-	if err != nil {
-		return errors.Is(err, filelock.ErrHeld)
-	}
-	unlock()
-	return false
-}
 
 var statusWriter func(a *App) error
 

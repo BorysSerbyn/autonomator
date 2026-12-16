@@ -233,3 +233,28 @@ func (a *App) judgement(g *graph, f *runstatus.Facts, waiting []runstatus.Waitin
 	}
 	return top, entries, nil
 }
+
+func (g *graph) hookNamed(name string) (*Hook, error) {
+	if h := g.hook(name); h != nil {
+		return h, nil
+	}
+	x, err := g.automationNamed(name)
+	if err != nil {
+		return nil, err
+	}
+	return x.hook, nil
+}
+
+func (g *graph) hook(name string) *Hook {
+	for _, h := range g.top().gatherers {
+		if h.Name == name {
+			return h
+		}
+	}
+	g.mu.Lock()
+	defer g.mu.Unlock()
+	if x, ok := g.kept[automationKey(name)].(*automation); ok {
+		return x.hook
+	}
+	return nil
+}

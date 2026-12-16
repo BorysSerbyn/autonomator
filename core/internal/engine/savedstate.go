@@ -139,24 +139,6 @@ func (a *App) trustRecords() (map[string]trust.Record, error) {
 	return answered[map[string]trust.Record](a, &trustAsked{})
 }
 
-type runsAsked struct{}
-
-func (*runsAsked) answer(_ context.Context, g *graph) (any, error) { return g.runs(), nil }
-
-func (g *graph) runs() *runstatus.Facts {
-	f := &runstatus.Facts{Hooks: map[string]runstatus.Ran{}}
-	for _, o := range g.owners() {
-		if r := o.own().ran.Load(); r != nil {
-			f.Hooks[o.Name()] = cloned(*r)
-		}
-	}
-	return f
-}
-
-func (a *App) RunFacts() (*runstatus.Facts, error) {
-	return answered[*runstatus.Facts](a, &runsAsked{})
-}
-
 type statuses struct {
 	Nodes map[string]nodeStatus `json:"nodes"`
 }

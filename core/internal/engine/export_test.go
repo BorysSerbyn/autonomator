@@ -9,15 +9,9 @@ func FakeSleep(t interface{ Cleanup(func()) }) {
 }
 
 func FastPolls(t interface{ Cleanup(func()) }) {
-	turn, stop := turnPoll, stopPoll
-	turnPoll, stopPoll = time.Millisecond, time.Millisecond
-	t.Cleanup(func() { turnPoll, stopPoll = turn, stop })
-}
-
-func StopPolls(t interface{ Cleanup(func()) }, every time.Duration) {
-	was := stopPoll
-	stopPoll = every
-	t.Cleanup(func() { stopPoll = was })
+	was := turnPoll
+	turnPoll = time.Millisecond
+	t.Cleanup(func() { turnPoll = was })
 }
 
 func (a *App) LoadInstallations() { a.held().load(a) }

@@ -28,19 +28,22 @@ const rateWindow = time.Hour
 
 type pipeline struct {
 	a         *App
+	ctx       context.Context
 	disp      *dispatch.Dispatcher
 	clock     *clock.Clock
 	runner    *streams.Runner
 	limit     *dispatch.Limiter
 	wake      func()
-	hooks     map[string]*Hook
 	mu        sync.Mutex
-	listening map[string][]*automationRun
+	listening map[string][]*admission
+	admitting map[string]*admission
+	catchUps  map[string]*catchUpLoop
 	gatherers []*Hook
 }
 
 func newPipeline(ctx context.Context, a *App) *pipeline {
-	p := &pipeline{a: a, listening: map[string][]*automationRun{}, hooks: map[string]*Hook{}, limit: &dispatch.Limiter{Window: rateWindow, Factor: LoopFactor, Started: a.startedSince}}
+	p := &pipeline{a: a, ctx: ctx, listening: map[string][]*admission{}, admitting: map[string]*admission{}, catchUps: map[string]*catchUpLoop{},
+		limit: &dispatch.Limiter{Window: rateWindow, Factor: LoopFactor, Started: a.startedSince}}
 	p.runner = &streams.Runner{StatePath: a.Layout.StreamState(), Awake: sysenv.FullyAwake, Slept: sysenv.Slept,
 		Settle: WakeSettle, AwakePoll: awakePoll, MinBackoff: time.Second, Log: logf, Heard: p.heard}
 	p.runner.Load()
@@ -100,22 +103,20 @@ func (p *pipeline) sync(ctx context.Context, a *App, ps *pass) {
 }
 
 func (p *pipeline) hold(ps *pass) {
-	hooks := map[string]*Hook{}
-	for _, h := range append(slices.Clone(p.gatherers), ps.hooks...) {
-		hooks[h.Name] = h
-	}
 	p.mu.Lock()
-	p.hooks, p.listening = hooks, ps.listening
+	p.admitting, p.listening = ps.admitting, ps.listening
 	p.mu.Unlock()
 }
 
-func (p *pipeline) hook(name string) *Hook {
+func (p *pipeline) hook(name string) *Hook { return p.a.held().hook(name) }
+
+func (p *pipeline) admission(name string) *admission {
 	p.mu.Lock()
 	defer p.mu.Unlock()
-	return p.hooks[name]
+	return p.admitting[name]
 }
 
-func streamRuns(a *App, listening map[string][]*automationRun) ([]streams.Run, error) {
+func streamRuns(a *App, listening map[string][]*admission) ([]streams.Run, error) {
 	all, _, err := a.Streams()
 	if err != nil {
 		return nil, err
@@ -155,31 +156,78 @@ func (p *pipeline) heard(ctx context.Context, stream string, evs []occurrence.Ob
 }
 
 func (p *pipeline) run(ctx context.Context, d dispatch.Due) {
-	h := p.hook(d.Hook())
-	if h == nil {
-		logf("%s: not run %s: it's no longer installed", d.Hook(), d.Occurrence.ForText())
+	name := d.Hook()
+	h, r := p.hook(name), p.admission(name)
+	switch {
+	case h == nil:
+		logf("%s: not run %s: it's no longer installed", name, d.Occurrence.ForText())
+		askedBy(d).answer(nil, fmt.Errorf("%s isn't installed", name))
+		return
+	case d.Asked != nil:
+	case r != nil:
+		occ, ok := r.admit(ctx, d)
+		if !ok {
+			return
+		}
+		d.Occurrence = occ
+	case !slices.Contains(p.gatherers, h):
+		logf("%s: not run %s: it's no longer given to the clock or a stream", name, d.Occurrence.ForText())
 		return
 	}
-	h.run(ctx, d)
+	a := p.a.held().current()
+	h.run(ctx, a, d, a.hookRan(name, d.Occurrence))
 	if p.wake != nil {
 		p.wake()
 	}
 }
 
 func (p *pipeline) missed(d dispatch.Due, late time.Duration) {
-	if h := p.hook(d.Hook()); h != nil {
-		h.Action.Missed(d, late)
+	if ask := askedBy(d); ask != nil {
+		ask.answer(nil, fmt.Errorf("not run: %d runs of %s are waiting already", dispatch.MaxPending, d.Hook()))
+		return
+	}
+	if r := p.admission(d.Hook()); r != nil {
+		r.Missed(d, late)
 	}
 }
 
-type automationRun struct {
+func (p *pipeline) queued(d dispatch.Due) {
+	if d.QueuedAt == nil {
+		return
+	}
+	logf("%s: queued behind another run %s", d.Hook(), d.Occurrence.ForText())
+	ask := askedBy(d)
+	ask.begin()
+	if ask.shows(d.Occurrence) {
+		writeStatus(p.a, d.Hook(), forOccurrence(runstatus.Run{StartedAt: *d.QueuedAt, QueuedAt: d.QueuedAt, Outcome: runstatus.OutcomeQueued}, d.Occurrence))
+	}
+}
+
+func (p *pipeline) drop(name, why string) int {
+	dropped := p.disp.Drop(name)
+	for _, d := range dropped {
+		ask := askedBy(d)
+		ask.answer(nil, errors.New(why))
+		if d.QueuedAt != nil && ask.shows(d.Occurrence) {
+			recordRun(p.a.held().current(), nil, d.Occurrence, stoppedWaiting(d.QueuedAt, why), nil)
+		}
+	}
+	return len(dropped)
+}
+
+func (p *pipeline) ask(x *Automation, occ occurrence.Actual, ask *runAsk) {
+	c, err := p.a.held().current().RunConfig(x)
+	p.disp.Submit(p.ctx, dispatch.Due{Occurrence: occ, Staleness: dispatch.NeverStale, Parallel: err != nil || !c.Queued, Asked: ask})
+}
+
+type admission struct {
 	p *pipeline
 	a *App
 	x *Automation
 	c RunConfig
 }
 
-func (r *automationRun) offer(ctx context.Context, ev occurrence.Observed, now time.Time) {
+func (r *admission) offer(ctx context.Context, ev occurrence.Observed, now time.Time) {
 	name, c := r.x.Name(), r.c
 	occ := occurrence.Of(name, occurrence.OnEvent, ev)
 	if late, stale := occ.Stale(now, c.Staleness); stale {
@@ -193,7 +241,7 @@ func (r *automationRun) offer(ctx context.Context, ev occurrence.Observed, now t
 	r.p.disp.Submit(ctx, dueOf(c, occ))
 }
 
-func (r *automationRun) paused(occ occurrence.Actual) string {
+func (r *admission) paused(occ occurrence.Actual) string {
 	if occ.Origin() != occurrence.OnEvent {
 		return ""
 	}
@@ -203,24 +251,24 @@ func (r *automationRun) paused(occ occurrence.Actual) string {
 	return r.x.trigger.stream().paused(r.a)
 }
 
-func (r *automationRun) Run(ctx context.Context, d dispatch.Due) error {
-	a, x, c, name := r.a, r.x, r.c, r.x.Name()
+func (r *admission) admit(ctx context.Context, d dispatch.Due) (occurrence.Actual, bool) {
+	a, x, name := r.a, r.x, r.x.Name()
 	if why := r.paused(d.Occurrence); why != "" {
-		r.p.disp.Drop(name, time.Now())
 		logf("%s: dropped %s and what waited after it: %s", name, d.Occurrence.ID(), why)
+		r.p.drop(name, "not run: "+why+" while it waited for its turn")
 		if d.QueuedAt != nil {
 			recordRun(a, x, d.Occurrence, stoppedWaiting(d.QueuedAt, "not run: "+why+" while it waited for its turn"), nil)
 		}
-		return nil
+		return d.Occurrence, false
 	}
 	if ctx.Err() != nil {
 		logf("%s: %s %s", name, notStartedReason, d.Occurrence.ForText())
 		recordMissed(a, x, d.Occurrence, droppedRun(notStartedReason))
-		return nil
+		return d.Occurrence, false
 	}
-	occ, ok := r.admit(d.Occurrence)
+	occ, ok := r.rated(d.Occurrence)
 	if !ok {
-		return nil
+		return occ, false
 	}
 	if !untilFullyAwake(ctx, name) {
 		err := errors.New("interrupted before it started (the scheduler stopped while waiting for the computer to wake fully)")
@@ -228,23 +276,12 @@ func (r *automationRun) Run(ctx context.Context, d dispatch.Due) error {
 		run := runOutcome(d.Occurrence.At(), time.Now(), nil, err)
 		run.QueuedAt = d.QueuedAt
 		recordRun(a, x, d.Occurrence, run, nil)
-		return err
+		return occ, false
 	}
-	logf("%s: running %s", name, occ.ForText())
-	res, err := a.Run(ctx, x, RunOptions{Occurrence: occ, QueuedAt: d.QueuedAt, StaleAfter: occ.At().Add(c.Staleness), Log: logWriter{name}})
-	switch {
-	case errors.Is(err, ErrStopped):
-		r.p.disp.Drop(name, time.Now())
-		logf("%s: stopped", name)
-	case err != nil:
-		logf("%s: failed: %v", name, err)
-	default:
-		logf("%s: done [%s]", name, res.Line)
-	}
-	return err
+	return occ, true
 }
 
-func (r *automationRun) admit(occ occurrence.Actual) (occurrence.Actual, bool) {
+func (r *admission) rated(occ occurrence.Actual) (occurrence.Actual, bool) {
 	a, x, c, name := r.a, r.x, r.c, r.x.Name()
 	if len(occ.Observed()) > 0 {
 		fresh, stale := occ.Split(time.Now(), c.Staleness)
@@ -269,7 +306,7 @@ func (r *automationRun) admit(occ occurrence.Actual) (occurrence.Actual, bool) {
 	return occ, true
 }
 
-func (r *automationRun) pause(occ occurrence.Actual, n int, loop bool) {
+func (r *admission) pause(occ occurrence.Actual, n int, loop bool) {
 	a, x, rate, name := r.a, r.x, r.c.Rate, r.x.Name()
 	cause := ""
 	if loop {
@@ -282,11 +319,12 @@ func (r *automationRun) pause(occ occurrence.Actual, n int, loop bool) {
 		logf("%s: couldn't pause it: %v", name, err)
 	}
 	p := r.p
-	p.disp.Drop(name, time.Now())
+	p.drop(name, "not run: "+why.String())
 	p.mu.Lock()
 	for w, rs := range p.listening {
-		p.listening[w] = slices.DeleteFunc(slices.Clone(rs), func(l *automationRun) bool { return l.x.Name() == name })
+		p.listening[w] = slices.DeleteFunc(slices.Clone(rs), func(l *admission) bool { return l.x.Name() == name })
 	}
+	delete(p.admitting, name)
 	p.mu.Unlock()
 	if p.wake != nil {
 		p.wake()
@@ -295,7 +333,7 @@ func (r *automationRun) pause(occ occurrence.Actual, n int, loop bool) {
 	recordRun(a, x, occ, runstatus.Run{StartedAt: now, FinishedAt: &now, Outcome: runstatus.OutcomeSkipped, Reason: why.String()}, nil)
 }
 
-func (r *automationRun) Missed(d dispatch.Due, late time.Duration) {
+func (r *admission) Missed(d dispatch.Due, late time.Duration) {
 	a, x, name, occ := r.a, r.x, r.x.Name(), d.Occurrence
 	if late <= d.Staleness {
 		logf("%s: dropped %s: %d runs of it are waiting already", name, occ.ID(), dispatch.MaxPending)
@@ -325,14 +363,6 @@ func recordMissed(a *App, x *Automation, occ occurrence.Actual, run runstatus.Ru
 		return
 	}
 	recordRun(a, x, occ, run, nil)
-}
-
-func (p *pipeline) queued(d dispatch.Due) {
-	if d.QueuedAt == nil {
-		return
-	}
-	logf("%s: queued behind another run %s", d.Hook(), d.Occurrence.ForText())
-	writeStatus(p.a, d.Hook(), forOccurrence(runstatus.Run{StartedAt: *d.QueuedAt, QueuedAt: d.QueuedAt, Outcome: runstatus.OutcomeQueued}, d.Occurrence))
 }
 
 func (p *pipeline) stop() {

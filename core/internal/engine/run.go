@@ -11,6 +11,7 @@ import (
 
 	"github.com/BorysSerbyn/autonomator/core/internal/said"
 
+	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/dispatch"
 	"github.com/BorysSerbyn/autonomator/core/internal/history"
 	"github.com/BorysSerbyn/autonomator/core/internal/mcp"
 	"github.com/BorysSerbyn/autonomator/core/internal/occurrence"
@@ -25,48 +26,6 @@ type RunOptions struct {
 	QueuedAt   *time.Time
 	StaleAfter time.Time
 	Log        io.Writer
-}
-
-func (a *App) lastRun(name string) *runstatus.Run {
-	f, _ := a.RunFacts()
-	return f.Ran(name).LastRun
-}
-
-func (a *App) inProgressBy(name string, t time.Time) bool {
-	run := a.lastRun(name)
-	return run != nil && (run.Outcome == runstatus.OutcomeRunning || run.Outcome == runstatus.OutcomeQueued) && begunBy(run, t)
-}
-
-const StartShows = 30 * time.Second
-
-func (a *App) Started(name string, start func() (ended <-chan struct{}, err error)) error {
-	before := begun(a.lastRun(name))
-	ended, err := start()
-	if err != nil {
-		return err
-	}
-	limit := time.After(StartShows)
-	for begun(a.lastRun(name)).Equal(before) {
-		select {
-		case <-ended:
-			return nil
-		case <-limit:
-			return nil
-		case <-time.After(50 * time.Millisecond):
-		}
-	}
-	return nil
-}
-
-func begun(run *runstatus.Run) time.Time {
-	if run == nil {
-		return time.Time{}
-	}
-	return *cmp.Or(run.QueuedAt, &run.StartedAt)
-}
-
-func begunBy(run *runstatus.Run, t time.Time) bool {
-	return !cmp.Or(run.QueuedAt, &run.StartedAt).After(t)
 }
 
 func (a *App) RunNow(x *Automation, ev *occurrence.Observed, now time.Time) (occurrence.Actual, error) {
@@ -105,28 +64,36 @@ func (a *App) CheckRun(x *Automation, dryRun bool) error {
 const notStartedReason = "not run: the scheduler stopped, or the run was cancelled, before its turn"
 
 func (a *App) Run(ctx context.Context, x *Automation, o RunOptions) (*RunResult, error) {
-	called := time.Now()
 	occ := o.Occurrence
 	if occ.Origin() == "" {
-		occ = occurrence.At(x.Name(), occurrence.Manual, called)
+		occ = occurrence.At(x.Name(), occurrence.Manual, time.Now())
 	}
+	staleness := dispatch.NeverStale
+	if !o.StaleAfter.IsZero() {
+		staleness = o.StaleAfter.Sub(occ.At())
+	}
+	ask := newRunAsk(ctx, o.DryRun, o.Log)
+	a.held().automation(x).hook.run(ctx, a, dispatch.Due{Occurrence: occ, Staleness: staleness, QueuedAt: o.QueuedAt, Asked: ask}, a.hookRan(x.Name(), occ))
+	return ask.wait(context.Background())
+}
+
+func (a *App) hookRan(name string, occ occurrence.Actual) func(runstatus.Run, bool) {
+	return func(run runstatus.Run, ended bool) {
+		writeStatus(a, name, forOccurrence(run, occ))
+		if ended {
+			afterRecord(a, name, nil, nil)
+		}
+	}
+}
+
+func (a *App) run(ctx context.Context, x *Automation, o RunOptions, note func(runstatus.Run)) (*RunResult, *runstatus.Run, error) {
+	called := time.Now()
+	occ := o.Occurrence
 	cfg, cfgErr := a.RunConfig(x)
 	if err := a.CheckRun(x, o.DryRun); err != nil {
-		return nil, err
+		return nil, nil, err
 	}
-	r := &runRecord{a: a, x: x, occ: occ, dryRun: o.DryRun, queuedAt: o.QueuedAt, live: runstatus.Run{Folder: cfg.WorkFolder}}
-	if cfgErr == nil {
-		r.cfg = &cfg
-	}
-	if !occ.CatchesUp() {
-		since := called
-		if o.QueuedAt != nil {
-			since = *o.QueuedAt
-		}
-		var endWatch func()
-		ctx, endWatch = watchStop(ctx, a.Layout.StopRequest(x.Name()), since)
-		defer endWatch()
-	}
+	r := &runRecord{a: a, x: x, occ: occ, dryRun: o.DryRun, queuedAt: o.QueuedAt, live: runstatus.Run{Folder: cfg.WorkFolder}, note: note}
 	release, inherit, err := takeTurn(ctx, a, x, !cfg.Queued, o.DryRun, func(reason string) {
 		if r.queuedAt == nil {
 			r.queuedAt = &called
@@ -135,38 +102,35 @@ func (a *App) Run(ctx context.Context, x *Automation, o RunOptions) (*RunResult,
 	})
 	if err != nil && ctx.Err() != nil && !errors.Is(context.Cause(ctx), ErrStopped) {
 		now := time.Now()
-		r.finish(runstatus.Run{StartedAt: called, FinishedAt: &now, Outcome: runstatus.OutcomeMissed, Reason: notStartedReason}, nil)
-		return nil, errors.New("missed: " + notStartedReason)
+		return nil, r.finish(runstatus.Run{StartedAt: called, FinishedAt: &now, Outcome: runstatus.OutcomeMissed, Reason: notStartedReason}, nil), errors.New("missed: " + notStartedReason)
 	}
 	if err != nil {
-		return nil, r.ended(ctx, called, nil, err)
+		return r.ended(ctx, called, nil, err)
 	}
 	defer release()
 	started := time.Now()
 	id := history.RunID(x.Name(), started)
 	if !o.DryRun {
 		if id, err = history.Reserve(a.Layout.History(), x.Name(), started); err != nil {
-			return nil, r.ended(ctx, started, nil, err)
+			return r.ended(ctx, started, nil, err)
 		}
 		r.live.ID = id
 	}
 	if !o.StaleAfter.IsZero() && started.After(o.StaleAfter) {
 		reason := fmt.Sprintf("got its turn at %s, past its staleness (other runs took longer); not run", started.Format("15:04"))
-		r.finish(runstatus.Run{StartedAt: started, FinishedAt: &started, Outcome: runstatus.OutcomeMissed, Reason: reason}, nil)
-		return nil, errors.New("missed: " + reason)
+		return nil, r.finish(runstatus.Run{StartedAt: started, FinishedAt: &started, Outcome: runstatus.OutcomeMissed, Reason: reason}, nil), errors.New("missed: " + reason)
 	}
 	if !o.DryRun && cfg.UsesModel {
 		if skip, err := overBudget(ctx, a, occ, o.Log, started); err != nil {
-			return nil, r.ended(ctx, started, nil, err)
+			return r.ended(ctx, started, nil, err)
 		} else if skip != "" {
-			r.finish(runstatus.Run{StartedAt: started, FinishedAt: &started, Outcome: runstatus.OutcomeSkipped, Reason: skip}, nil)
-			return nil, errors.New("skipped: " + skip)
+			return nil, r.finish(runstatus.Run{StartedAt: started, FinishedAt: &started, Outcome: runstatus.OutcomeSkipped, Reason: skip}, nil), errors.New("skipped: " + skip)
 		}
 	}
 	defer sysenv.KeepAwake()()
 	r.record(runstatus.Run{StartedAt: started, Outcome: runstatus.OutcomeRunning})
 	if cfgErr != nil {
-		return nil, r.ended(ctx, started, nil, cfgErr)
+		return r.ended(ctx, started, nil, cfgErr)
 	}
 	deadline := started.Add(cfg.Timeout)
 	running := runstatus.Run{StartedAt: started, Outcome: runstatus.OutcomeRunning, Deadline: &deadline}
@@ -183,7 +147,7 @@ func (a *App) Run(ctx context.Context, x *Automation, o RunOptions) (*RunResult,
 	if err != nil && ctx.Err() == nil && errors.Is(runCtx.Err(), context.DeadlineExceeded) {
 		err = fmt.Errorf("timed out after %s (%s): %w", settings.DurationText(cfg.Timeout), x.key("timeout"), err)
 	}
-	return res, r.ended(ctx, started, res, err)
+	return r.ended(ctx, started, res, err)
 }
 
 func carryOut(ctx context.Context, a *App, x *Automation, rc runContext) (*RunResult, error) {
@@ -202,7 +166,7 @@ type runRecord struct {
 	dryRun   bool
 	queuedAt *time.Time
 	live     runstatus.Run
-	cfg      *RunConfig
+	note     func(runstatus.Run)
 }
 
 func (r *runRecord) withLive(run runstatus.Run) runstatus.Run {
@@ -213,19 +177,22 @@ func (r *runRecord) withLive(run runstatus.Run) runstatus.Run {
 
 func (r *runRecord) record(run runstatus.Run) {
 	if !r.dryRun && !r.occ.CatchesUp() {
-		writeStatus(r.a, r.x.Name(), forOccurrence(r.withLive(run), r.occ))
+		r.note(r.withLive(run))
 	}
 }
 
-func (r *runRecord) finish(run runstatus.Run, res *RunResult) {
+func (r *runRecord) finish(run runstatus.Run, res *RunResult) *runstatus.Run {
 	if r.dryRun {
-		return
+		return nil
 	}
-	saveRun(r.a, r.occ, r.withLive(run), res, !r.occ.CatchesUp())
-	afterRecord(r.a, r.x.Name(), r.x, r.cfg)
+	run = archive(r.a, forOccurrence(r.withLive(run), r.occ), r.occ.Observed(), res)
+	if r.occ.CatchesUp() {
+		return nil
+	}
+	return &run
 }
 
-func (r *runRecord) ended(ctx context.Context, started time.Time, res *RunResult, err error) error {
+func (r *runRecord) ended(ctx context.Context, started time.Time, res *RunResult, err error) (*RunResult, *runstatus.Run, error) {
 	run := runOutcome(started, time.Now(), res, err)
 	switch {
 	case errors.Is(context.Cause(ctx), ErrStopped):
@@ -234,8 +201,7 @@ func (r *runRecord) ended(ctx context.Context, started time.Time, res *RunResult
 	case errors.Is(err, context.Canceled), err != nil && ctx.Err() != nil:
 		run.Reason = "interrupted before it finished (the scheduler stopped, or the run was cancelled)"
 	}
-	r.finish(run, res)
-	return err
+	return res, r.finish(run, res), err
 }
 
 func forOccurrence(run runstatus.Run, o occurrence.Actual) runstatus.Run {
@@ -253,21 +219,14 @@ func recordRun(a *App, x *Automation, occ occurrence.Actual, run runstatus.Run, 
 			return
 		}
 	}
-	saveRun(a, occ, run, res, true)
+	writeStatus(a, occ.Hook(), archive(a, forOccurrence(run, occ), occ.Observed(), res))
 	afterRecord(a, occ.Hook(), x, nil)
 }
 
-func saveRun(a *App, occ occurrence.Actual, run runstatus.Run, res *RunResult, status bool) {
-	writeRun(a, forOccurrence(run, occ), occ.Observed(), res, status)
-}
-
-func writeRun(a *App, run runstatus.Run, events []occurrence.Observed, res *RunResult, status bool) {
+func archive(a *App, run runstatus.Run, events []occurrence.Observed, res *RunResult) runstatus.Run {
 	var err error
 	if run.ID == "" {
 		run.ID, err = history.Reserve(a.Layout.History(), run.Hook, run.StartedAt)
-	}
-	if status {
-		writeStatus(a, run.Hook, run)
 	}
 	e := history.Entry{Run: run, Events: events}
 	if res != nil {
@@ -277,8 +236,9 @@ func writeRun(a *App, run runstatus.Run, events []occurrence.Observed, res *RunR
 		err = history.Save(a.Layout.History(), e)
 	}
 	if err != nil {
-		fmt.Fprintln(os.Stderr, "warning: could not save run history:", err)
+		logf("%s: could not save run history: %v", run.Hook, err)
 	}
+	return run
 }
 
 type afterRun func(a *App, x *Automation, cfg *RunConfig)
@@ -339,7 +299,11 @@ type ranRun struct {
 }
 
 func (c *ranRun) Apply(g *graph) error {
-	return g.ran(c.Name, func(r *runstatus.Ran) { r.LastRun = &c.Run })
+	h, err := g.hookNamed(c.Name)
+	if err == nil {
+		h.last.Store(&c.Run)
+	}
+	return err
 }
 
 func (a *App) ChangeRuns(name string, change func(*runstatus.Ran)) error {
@@ -347,10 +311,9 @@ func (a *App) ChangeRuns(name string, change func(*runstatus.Ran)) error {
 }
 
 func (g *graph) ran(name string, change func(*runstatus.Ran)) error {
-	o, err := g.owner(name)
-	if err != nil {
-		return err
+	x, err := g.automationNamed(name)
+	if err == nil {
+		x.changeRuns(change)
 	}
-	o.own().changeRuns(change)
-	return nil
+	return err
 }
