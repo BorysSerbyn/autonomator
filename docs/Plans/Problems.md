@@ -29,13 +29,14 @@ Rules:
 - the top status is the worst of the automations, the app's own problems (scheduler, backend, data folder, secrets, usage limit) and the remotes' top statuses;
 - "why is it red" is answered by walking down to the problem at the bottom, and a problem shared by many automations is shown once.
 
-**Every node has a definition and a state.** The app (the root), each automation, each dependency, each remote and each gatherer is a node:
-- its **definition** is what I wrote: an automation's file, a plugin's config, a setting;
-- its **state** is what the app knows about it right now: a sign-in signed in or refused, a permission granted, a server reachable, an automation's last run, gaps and trust approval, a gatherer's last error.
+**The graph is live objects in the daemon.** The daemon keeps one object per thing: the app (the root), each automation, stream, plugin, sign-in, permission and external app, each remote, each gatherer, and each hook file that won't parse. The object is the node: there's no graph built beside the objects and no wrapper around them. A sign-in used by five automations is one object, and an edge is a pointer to it.
 
-There are no "facts" apart from the nodes: everything a judgement needs is the node's own definition and state.
+**Each object holds three things:**
+- its **definition**, what I wrote: an automation's file, a plugin's config, which account a sign-in is for;
+- its **state**, the physical reality of that thing right now: signed in or not, a permission granted, a server reachable, an automation's last run, gaps and trust approval, a gatherer's last error. State is plain data, a struct per kind with no methods. Kinds share no state interface, since a sign-in's reality and a permission's have nothing in common;
+- its **edges**, pointers to what it depends on.
 
-**Every node implements one interface:**
+**Every object implements one interface, and judges only what it owns:**
 
 ```go
 type Node interface {
@@ -46,35 +47,54 @@ type Node interface {
 }
 ```
 
-- **A node judges only its own definition and state.** `Problems` takes nothing, returns values, and can't write or make a slow call: a node holds values, not the app. A run's outcome is part of its automation's state, so a failed run is one of the automation's own problems.
-- **A node gives its inputs, never its verdict.** Status is one generic walk: the worst severity over a node and everything below it. No node works out its own status, so no two can disagree on what red means.
-- **`Below` is only what's directly below a node,** never its whole subtree. Reaching the bottom is one recursive function, the same walk that works out status and "why is it red". It visits a node shared by many paths once.
-- **The dependency graph and the tree are one graph.** `Below` is the dependency edge: for an automation or a dependency, its dependencies. Only the app, the remotes and the gatherers aren't dependencies, and the app's `Below` is the automations that are on, the remotes and the gatherers. Everything that follows edges is a walk over this one graph: status (the worst problem below), trust (what turning on would also trust), resolving a run (what must be ready first), and dependents (the same edges reversed). A walk's own rules stay in the walk, not in the edges: status stops below an unmet thing and leaves paused automations out, while trust and resolving see the whole graph.
+```go
+type SignIn struct {
+    name  string                       // definition
+    state atomic.Pointer[SignInState]  // state, swapped whole by its gatherer
+}
+
+func (s *SignIn) Problems() []problem.Problem { /* reads s.name and s.state, nothing else */ }
+func (s *SignIn) Below() []Node              { return nil }
+```
+
+- **`Problems` reads only the object's own definition and state.** It takes nothing, holds no app, and can't write or make a slow call: everything it could look at is already on the object. A run's outcome is its automation's state, so a failed run is one of the automation's own problems. A notification waiting is the app's state, and a remote's reasons are the remote's: facts about a node, not nodes. A thing is a node if it can be broken on its own and something can depend on it.
+- **A node judges itself; the walk combines.** Status is one function, `StatusOf(n Node)`: the worst severity over a node and everything below it. No node works out its own status, so the rule (and its exceptions) is written once and no two nodes can disagree on what red means.
+- **`Below` is only what's directly below a node,** never its whole subtree. Reaching the bottom is one recursive walk, the same one that works out status and "why is it red". It visits a node shared by many paths once.
+- **The dependency graph and the tree are one graph.** `Below` is the dependency edge. Only the app, the remotes and the gatherers aren't dependencies, and the app's `Below` is the automations that are on, the remotes and the gatherers. Everything that follows edges is a walk over this one graph: status, trust (what turning on would also trust), resolving a run (what must be ready first), and dependents (the same edges reversed). A walk's own rules stay in the walk: status stops below an unmet thing and leaves paused automations out, while trust and resolving see the whole graph. What only resolving needs (holding a stream closed while a run goes, trusting, describing itself) stays on `Dependency`; "unmet" goes if it's always just "has an error problem".
 - **A node doesn't say who a problem is on.** The walk sets `On` to the node it asked.
 
-**The daemon owns state, and judges.**
-- **Gathered state lives in the daemon's memory.** A gatherer finds out what talks to something outside our own files (another process, the OS, the network) and writes it onto the nodes it covers. The daemon is its only writer.
-- **Recorded state stays on disk:** runs, gaps, trust approvals, acknowledgements. It can't be gathered again after a restart. The commands that change it today keep writing it, then tell the daemon.
-- **Only the daemon builds the graph and judges it.** `status`, `doctor` and `setup` ask the daemon for the tree through the serve protocol (`autono serve`, as remotes and the relay already do), and `status --watch` relays the daemon's events. Nothing else works the tree out.
-- **`doctor`, and setup's check, ask the daemon to run every gatherer now,** wait for them, then ask for the tree.
-- **A command that changes something** (signing in, trusting, connecting Claude Code) tells the daemon, which gathers what it affects again and judges.
-- **On start, the daemon runs every gatherer once before its first judgement,** so a restart never shows a wrong status, only a short "checking".
-- **When the daemon isn't running, there's no state to ask for.** Commands say the scheduler isn't running and how to start it; that's `doctor`'s diagnosis then. Other commands (adding automations, settings, editing files) keep working on files as they do now.
+**Gatherers are the only writers of state.** A gatherer finds something out and writes it onto objects. The scheduler is the one other writer: when a run ends, it writes the outcome onto its automation and appends it to the run history on disk.
 
-**Gatherers.**
-- **There's one gatherer per kind of slow fact, and the app defines them all:** the backend CLI, the Claude Code connection, plan usage, OS permissions, MCP servers and remotes. Users never define one, and installing something never starts one. Each time it runs, a gatherer reads the current set it covers (the installed plugins, the configured remotes), checks them side by side, and writes each item's state onto its node. Errors are per item, so one server that can't be reached doesn't blind the rest. The remotes' gatherer is what the engine's `remoteKeeper` already is: a live session per remote.
+| Gatherer | Writes onto | What |
+|---|---|---|
+| installations | the app | which objects exist, their definitions and edges, and their history from disk (runs, gaps, trust, acknowledgements) |
+| sign-ins | each sign-in | signed in or not |
+| permissions | each permission | granted or not |
+| MCP servers | each plugin | reachable, its tools |
+| remotes | each remote | its session and status (what the engine's `remoteKeeper` already is) |
+| backend, Claude Code, plan usage | the app | their readings |
 
-  ```go
-  type Gatherer interface {
-      Name() string
-      Every() time.Duration          // how often it's due
-      Gather(ctx context.Context)    // writes what it finds onto the nodes it covers
-  }
-  ```
+```go
+type Gatherer interface {
+    Name() string
+    Every() time.Duration        // how often it's due; installations has none and runs on change
+    Gather(ctx context.Context)  // writes what it finds onto the objects it covers
+}
+```
 
+- **The app defines every gatherer.** Users never define one, and installing something never starts one. Each run, a gatherer goes through the objects of its kind, checks them side by side, and writes each one's state. Errors are per object, so one server that can't be reached doesn't blind the rest.
+- **The installations gatherer runs first, and on change.** On start, and whenever a command says it changed something. It keeps the existing object for each name that's still there, so editing an automation never loses a sign-in's state; new objects start "not checked yet" and their gatherers check them now. A file that won't parse becomes a broken-hook object with its error.
 - **Gatherers share the clock, not the hook interface.** The daemon schedules them with the same clock and dispatcher as automations. They aren't hooks: a hook is an installation (a file, trust, settings, lists, history), and its action is a prompt or a program.
-- **"Couldn't ask" isn't "the answer is bad".** Each kind of gatherer decides which of its errors mean it couldn't find out (the `claude` CLI crashed, a probe timed out) and which are the answer (a server that's down, a permission that's denied). A bad answer is the item's state, and a problem on its node, red if it should be. Couldn't ask leaves the item's state as it was, and the gatherer writes the error onto its own node: an `attention` problem on the app ("can't check X"), gone as soon as it succeeds again.
-- **Every status change leaves a trace.** Each time a node's status changes, the daemon logs one line: the node, its old and new status, and the problems that appeared or cleared. A red or yellow that came and went can be explained afterwards.
+- **"Couldn't ask" isn't "the answer is bad".** Each gatherer decides which of its errors mean it couldn't find out (the `claude` CLI crashed, a probe timed out) and which are the answer (a server that's down, a permission denied). A bad answer is the object's state, and a problem on it. Couldn't ask leaves the object's state as it was, and the gatherer writes the error onto itself: an `attention` problem ("can't check X"), gone as soon as it succeeds again.
+- **State is swapped whole.** A gatherer stores a new state value with one atomic swap while the walk reads, so no node needs a lock. One judgement may see a sign-in from one second and a plugin from the next; each is true, and the next judgement catches up.
+
+**Only the daemon judges.**
+- `status`, `doctor` and `setup` ask the daemon for the tree through the serve protocol (`autono serve`, as remotes and the relay already do), and `status --watch` relays the daemon's events.
+- `doctor`, and setup's check, ask the daemon to run every gatherer now, wait, then ask for the tree.
+- A command that changes something (signing in, trusting, connecting Claude Code, adding an automation) does its work, then tells the daemon, which runs the gatherers it affects and judges again. Other commands keep working on files as they do now.
+- On start, the daemon runs the installations gatherer, then every other gatherer once, before its first judgement, so a restart never shows a wrong status, only a short "checking".
+- When the daemon isn't running, there's no state to ask for. Commands say the scheduler isn't running and how to start it; that's `doctor`'s diagnosis then.
+- **Every status change leaves a trace.** Each time a node's status changes, the daemon logs one line: the node, its old and new status, and the problems that appeared or cleared.
 
 What the four become:
 - **Status and health:** the tree, judged by the daemon. Health is a node's worst severity.
@@ -103,7 +123,7 @@ This is a multi-phase plan: too much for one context to hold. It gets its own fe
 | 2a | **Status from the tree.** `run-status.json` becomes the tree's snapshot, written in one place; the `--json` shape and contracts change, and frontends read the new shape with as little change as possible. *Merged:* what happens (runs, gaps, catch-up, health resets, the scheduler's problem, remotes) is written to `run-facts.json` by writers that only record; `App.WriteStatus` alone writes `run-status.json` (schema 4) from the tree, worded as it's written, after each of them, each pass and each command that changes something. Each problem is one reason with its fix as its detail; `setup` counts the setup ones. A migration moves the facts out of an old status once. Plan usage's limit waits for phase 4's gatherer. | 1 | `assess`, `whyUnhealthy`, `entryState`, `turnOnOnly`, `TurnOn`, the stream grouping, `SetupLeft`, `Status.Problem`, the `Text`/`Says` pairs, ten of the eleven writers |
 | 2b | **One interface over one graph, with no facts.** Every node implements `Node`: `Problems()` and `Below()` take nothing, and each node is built holding its own definition and state. A run's outcome is its automation's state, so run problems are the automation's own. Status, trust, resolving and dependents are walks over one graph. *Merged:* each dependency kind reads a state value that judges itself (`read` → `unmet`, `problems`); an automation node holds its checks, its dependencies and its last run and gaps; the app node its own state; one walk (`problemsBelow`) serves status, readiness and catch-up. Writers below the status tree call `statusChanged`, wired to `WriteStatus`, which also clears the concept cycles 2a had left. | 2a | `Facts`, the per-kind cases in `Tree`, the second traversal of the dependency edges |
 | 3 | **Notifications from status changes**, per thing, and a scheduler log line for every status change (the node, old and new status, problems appeared and cleared). *Merged:* writing run status compares each node's status with `statuses.json` (replacing `red.json`, deleted by a migration) under its lock; held is the node's (`held()`); the log lines wait in the file for the scheduler's pass, so a command's changes are logged too; the reopen-failed notification is now its app's node turning red. | 2 | `Red`, the `red` file's keys, `notifyTurnedRed`'s comparisons |
-| 4 | **The daemon owns state.** Gatherers write gathered state onto nodes in the daemon's memory; the daemon alone builds and judges the graph; `status`, `doctor` and `setup` ask it through the serve protocol, `doctor` after running every gatherer now; commands that change something tell it; it gathers once before its first judgement; commands say so when it isn't running. Doctor becomes the tree's problems. | 2b | the inline slow checks, `Finding`, its ten kinds, `lastRunFinding`, `remoteFindings`, `run-status.json` as a file every command recomputes |
+| 4 | **The daemon owns the graph.** The nodes become live objects in the daemon, each holding its definition, its state (plain data) and pointers to what it depends on; `Problems()` reads only those. Gatherers, the installations gatherer first, are the only writers of state, with the scheduler writing runs; `status`, `doctor` and `setup` ask the daemon through the serve protocol, `doctor` after running every gatherer now; commands that change something tell it; it gathers once before its first judgement. Doctor becomes the tree's problems. | 2b | the per-pass rebuild of nodes, `read`, the `state` interface and the wrapper nodes (`dependencyNode`, `waitingNote`, `remoteReason`), the inline slow checks, `Finding`, its ten kinds, `lastRunFinding`, `remoteFindings`, `run-status.json` as a file every command recomputes |
 | 5 | **Setup from the tree.** Setup lists the setup problems, and the frontends' setup screens are built on them. | 2, `frontends-decomplexify` merged | `SetupStepFacts`, its ten step kinds and `State` strings, `setupwords.go`'s switch, the frontends' branching on step kinds |
 | 6 | **Frontends and the relay on the tree** (in detail below): the relay reads a core's top status instead of working out health, plus the rest of the frontends plan's waiting list (the sidebar badge, what opening the app shows, the ranking). | 2–5 | the relay's own health rules, the frontends' remaining copies of them |
 
