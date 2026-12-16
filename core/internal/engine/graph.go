@@ -139,12 +139,12 @@ func (n *remoteNode) Problems() []problem.Problem {
 	return out
 }
 
-func (a *App) judgement(f *runstatus.Facts, alive bool, waiting []runstatus.Waiting, now time.Time) (*appNode, []runstatus.Entry, error) {
+func (a *App) judgement(g *graph, f *runstatus.Facts, alive bool, waiting []runstatus.Waiting, now time.Time) (*appNode, []runstatus.Entry, error) {
 	all, broken, err := a.Runnables()
 	if err != nil {
 		return nil, nil, err
 	}
-	g := a.graph()
+	defer g.forgetUnused()
 	top := &appNode{}
 	top.state.Store(a.coreState(alive, f.Problem, len(all)+len(broken), waiting))
 	var entries []runstatus.Entry

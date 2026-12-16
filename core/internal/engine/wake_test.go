@@ -125,3 +125,20 @@ func TestChangesTakeEffectAtOnce(t *testing.T) {
 		t.Fatalf("the wake file is left: %v", err)
 	}
 }
+
+func TestTheSchedulerSeesASignInMadeAfterItStarted(t *testing.T) {
+	a := testApp(t)
+	addOnEvents(t, a, "backup", "program.yaml", "executable: ./act\nwrites: false\nschedule: \"0 2 * * *\"\nsecrets:\n  - name: token\n", "true\n")
+	startDaemon(t, a, "backup")
+	if h := statusHook(a, "backup"); h == nil || h.Health != runstatus.HealthError {
+		t.Fatalf("not red before signing in: %+v", h)
+	}
+	x, _ := a.Runnable("backup")
+	if err := a.Plugins.Secrets.Set(SecretKey(x.secretPrefix(), "backup", "token"), "t"); err != nil {
+		t.Fatal(err)
+	}
+	if err := a.Wake(); err != nil {
+		t.Fatal(err)
+	}
+	within(t, "the status saw the sign-in", time.Now(), func() bool { h := statusHook(a, "backup"); return h != nil && h.Health != runstatus.HealthError })
+}

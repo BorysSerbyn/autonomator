@@ -7,9 +7,11 @@ import (
 	"github.com/BorysSerbyn/autonomator/core/internal/runstatus"
 )
 
-func (a *App) WriteStatus(now time.Time) error {
+func (a *App) WriteStatus(now time.Time) error { return a.writeStatus(newGraph(), now) }
+
+func (a *App) writeStatus(g *graph, now time.Time) error {
 	return runstatus.Write(a.Layout.RunStatus(), now, func(was *runstatus.Status) (*runstatus.Status, error) {
-		s, top, err := a.status(was.SchedulerAlive(now), now)
+		s, top, err := a.status(g.reload(a), was.SchedulerAlive(now), now)
 		if err == nil {
 			err = a.noteChanges(top, s, now)
 		}
@@ -17,7 +19,7 @@ func (a *App) WriteStatus(now time.Time) error {
 	})
 }
 
-func (a *App) status(alive bool, now time.Time) (*runstatus.Status, *appNode, error) {
+func (a *App) status(g *graph, alive bool, now time.Time) (*runstatus.Status, *appNode, error) {
 	facts, err := a.RunFacts()
 	if err != nil {
 		return nil, nil, err
@@ -26,7 +28,7 @@ func (a *App) status(alive bool, now time.Time) (*runstatus.Status, *appNode, er
 	if err != nil {
 		return nil, nil, err
 	}
-	top, entries, err := a.judgement(facts, alive, waiting, now)
+	top, entries, err := a.judgement(g, facts, alive, waiting, now)
 	if err != nil {
 		return nil, nil, err
 	}

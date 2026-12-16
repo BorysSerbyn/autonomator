@@ -1,6 +1,7 @@
 package engine
 
 import (
+	"maps"
 	"sync"
 	"sync/atomic"
 
@@ -35,26 +36,60 @@ type linked interface{ link(below []Node) }
 func (e *edges) link(below []Node) { e.below.Store(&below) }
 
 type graph struct {
-	a    *App
-	mu   sync.Mutex
-	objs map[string]object
+	a           *App
+	mu          sync.Mutex
+	objs        map[string]object
+	automations map[string]*automation
+	used        map[string]bool
 }
 
-func (a *App) graph() *graph { return &graph{a: a, objs: map[string]object{}} }
+func newGraph() *graph {
+	return &graph{objs: map[string]object{}, automations: map[string]*automation{}, used: map[string]bool{}}
+}
+
+func (a *App) graph() *graph { return newGraph().reload(a) }
+
+func (g *graph) reload(a *App) *graph {
+	g.mu.Lock()
+	g.a, g.used = a, map[string]bool{}
+	g.mu.Unlock()
+	return g
+}
+
+func (g *graph) forgetUnused() {
+	g.mu.Lock()
+	defer g.mu.Unlock()
+	maps.DeleteFunc(g.objs, func(key string, _ object) bool { return !g.used[key] })
+	maps.DeleteFunc(g.automations, func(name string, _ *automation) bool { return !g.used["automation:"+name] })
+}
 
 func (g *graph) object(d Dependency) object {
 	key := d.called() + ":" + d.Name()
 	g.mu.Lock()
-	o, ok := g.objs[key]
-	if !ok {
+	o, kept := g.objs[key]
+	if !kept {
 		o = d.object()
 		g.objs[key] = o
 	}
+	fresh := !g.used[key]
+	g.used[key] = true
 	g.mu.Unlock()
-	if !ok {
+	if fresh {
 		g.fill(o)
 	}
 	return o
+}
+
+func (g *graph) automation(x *Hook) *automation {
+	g.mu.Lock()
+	defer g.mu.Unlock()
+	n := g.automations[x.Name()]
+	if n == nil {
+		n = &automation{}
+		g.automations[x.Name()] = n
+	}
+	n.x, g.used["automation:"+x.Name()] = x, true
+	return n
 }
 
 func (g *graph) fill(o object) {
