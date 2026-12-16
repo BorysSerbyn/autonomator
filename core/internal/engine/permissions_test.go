@@ -163,7 +163,7 @@ func TestAStreamFollowsItsPermission(t *testing.T) {
 	gatherPermissions(t, a, e)
 	running := func() bool {
 		t.Helper()
-		runs, err := streamRuns(a, daemonPass(t, e, a).listening)
+		runs, err := streamRuns(a, daemonPass(t, a).listening)
 		if err != nil {
 			t.Fatal(err)
 		}

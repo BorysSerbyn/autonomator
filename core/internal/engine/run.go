@@ -73,7 +73,7 @@ func (a *App) Run(ctx context.Context, x *Automation, o RunOptions) (*RunResult,
 		staleness = o.StaleAfter.Sub(occ.At())
 	}
 	ask := newRunAsk(ctx, o.DryRun, o.Log)
-	a.held().automation(x).hook.run(ctx, a, dispatch.Due{Occurrence: occ, Staleness: staleness, QueuedAt: o.QueuedAt, Asked: ask}, a.hookRan(x.Name(), occ))
+	a.held().assess(x).node.hook.run(ctx, a, dispatch.Due{Occurrence: occ, Staleness: staleness, QueuedAt: o.QueuedAt, Asked: ask}, a.hookRan(x.Name(), occ))
 	return ask.wait(context.Background())
 }
 

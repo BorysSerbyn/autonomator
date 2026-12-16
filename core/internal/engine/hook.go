@@ -13,15 +13,37 @@ import (
 )
 
 type Hook struct {
-	Name    string
-	Trigger Trigger
-	Action  Runner
-	Queued  bool
-	last    atomic.Pointer[runstatus.Run]
-	mu      sync.Mutex
-	halt    context.CancelCauseFunc
-	ended   chan struct{}
+	Name  string
+	parts atomic.Pointer[hookParts]
+	last  atomic.Pointer[runstatus.Run]
+	mu    sync.Mutex
+	halt  context.CancelCauseFunc
+	ended chan struct{}
 }
+
+type hookParts struct {
+	trigger Trigger
+	action  Runner
+	queued  bool
+}
+
+func newHook(name string, t Trigger, action Runner, queued bool) *Hook {
+	h := &Hook{Name: name}
+	h.swap(t, action, queued)
+	return h
+}
+
+func (h *Hook) swap(t Trigger, action Runner, queued bool) {
+	h.parts.Store(&hookParts{trigger: t, action: action, queued: queued})
+}
+
+func (h *Hook) Trigger() Trigger { return h.parts.Load().trigger }
+
+func (h *Hook) Queued() bool { return h.parts.Load().queued }
+
+func (h *Hook) action() Runner { return h.parts.Load().action }
+
+func (h *Hook) defined() bool { return h.parts.Load() != nil }
 
 type Trigger struct {
 	On *hooks.On
@@ -30,6 +52,7 @@ type Trigger struct {
 
 type Runner interface {
 	Run(ctx context.Context, a *App, d dispatch.Due, note func(runstatus.Run)) *runstatus.Run
+	Missed(a *App, d dispatch.Due, late time.Duration)
 }
 
 func (h *Hook) LastRun() *runstatus.Run { return h.last.Load() }
@@ -40,7 +63,7 @@ func (h *Hook) run(ctx context.Context, a *App, d dispatch.Due, record func(run 
 	h.mu.Lock()
 	h.halt = halt
 	h.mu.Unlock()
-	if run := h.Action.Run(ctx, a, d, func(run runstatus.Run) { record(run, false) }); run != nil {
+	if run := h.action().Run(ctx, a, d, func(run runstatus.Run) { record(run, false) }); run != nil {
 		record(*run, true)
 	}
 	h.mu.Lock()
