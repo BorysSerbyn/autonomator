@@ -15,6 +15,7 @@ import (
 )
 
 type daemonSocket struct {
+	load      func() error
 	judge     func(note bool) (*runstatus.Status, error)
 	latest    func() (*runstatus.Status, <-chan struct{})
 	ready     <-chan struct{}
@@ -99,7 +100,9 @@ func (d *daemonSocket) answer(ctx context.Context, req serve.Request) *serve.Res
 	case req.Command == askStatus:
 		out, err = d.judge(false)
 	case req.Command == askChanged:
-		out, err = d.judge(true)
+		if err = d.load(); err == nil {
+			out, err = d.judge(true)
+		}
 		d.changed()
 	case req.Command == askDoctor:
 		d.gatherAll(ctx)

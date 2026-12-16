@@ -4,6 +4,7 @@ user files: userfiles.go
 facts: facts.go views.go
 dependencies: dependency.go objects.go gatherers.go
 saved state: statechanges.go savedstate.go
+installations gatherer: installationsgatherer.go
 dependents: dependents.go
 hooks: hook.go hookstore.go runconfig.go trigger.go llm.go program.go readiness.go
 status tree: graph.go status.go statuschanges.go

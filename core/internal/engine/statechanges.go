@@ -21,7 +21,6 @@ func (a *App) own(write func(g *graph) error) error {
 	applying.Lock()
 	defer applying.Unlock()
 	st := a.state()
-	st.g.on.Store(a)
 	if err := write(st.g); err != nil {
 		return err
 	}

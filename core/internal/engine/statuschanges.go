@@ -148,7 +148,7 @@ func turnedRed(n Node, s *runstatus.Status) notifications.Notification {
 func recovered(n Node) notifications.Notification {
 	target := n.Target()
 	if x, ok := n.(*automation); ok && x.state.Load().ran.LastRun != nil {
-		target = runstatus.Target{Hook: x.Name(), Section: x.x.Section(), Run: x.state.Load().ran.LastRun.ID}.Aimed("")
+		target = runstatus.Target{Hook: x.Name(), Section: x.x.Load().Section(), Run: x.state.Load().ran.LastRun.ID}.Aimed("")
 	}
 	return notifications.Notification{Source: notifications.SourceSystem, Title: n.Name() + " recovered", Target: target}
 }

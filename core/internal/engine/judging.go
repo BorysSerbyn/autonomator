@@ -9,7 +9,6 @@ import (
 
 type judging struct {
 	mu      sync.Mutex
-	reload  func() (*App, error)
 	live    *graph
 	latest  *runstatus.Status
 	changed chan struct{}
@@ -17,22 +16,19 @@ type judging struct {
 	once    sync.Once
 }
 
-func newJudging(reload func() (*App, error), live *graph) *judging {
-	return &judging{reload: reload, live: live, changed: make(chan struct{}), ready: make(chan struct{})}
+func newJudging(live *graph) *judging {
+	return &judging{live: live, changed: make(chan struct{}), ready: make(chan struct{})}
 }
 
 func (j *judging) judge(note bool) (*runstatus.Status, error) {
 	j.mu.Lock()
 	defer j.mu.Unlock()
-	cur, err := j.reload()
-	if err != nil {
-		return nil, err
-	}
 	now := time.Now()
 	var s *runstatus.Status
+	var err error
 	if note {
-		s, err = cur.judge(j.live, j.latest, now, now.Add(HeartbeatTTL))
-	} else if s, _, err = cur.status(j.live.reload(cur), now); err == nil {
+		s, err = j.live.judge(j.latest, now, now.Add(HeartbeatTTL))
+	} else if s, _, err = j.live.status(now); err == nil {
 		s = runstatus.Next(j.latest, s, now, now.Add(HeartbeatTTL))
 	}
 	if s != nil {

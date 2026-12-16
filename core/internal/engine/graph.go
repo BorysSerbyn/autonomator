@@ -192,7 +192,6 @@ func (a *App) judgement(g *graph, f *runstatus.Facts, waiting []runstatus.Waitin
 	if err != nil {
 		return nil, nil, err
 	}
-	g.install()
 	defer g.forgetUnused()
 	top := g.app()
 	top.state.Store(a.coreState(g.schedulerProblem(), len(all)+len(broken), waiting))

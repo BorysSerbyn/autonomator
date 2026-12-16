@@ -16,54 +16,6 @@ type saver interface {
 	restore(s atomicfile.States, key string) error
 }
 
-func (g *graph) install() {
-	g.mu.Lock()
-	g.installing = map[string]bool{}
-	g.mu.Unlock()
-	defer func() {
-		g.mu.Lock()
-		g.installed, g.installing = g.installing, nil
-		g.mu.Unlock()
-	}()
-	for _, held := range alwaysHeld {
-		held(g)
-	}
-	for _, s := range stores {
-		all, broken, err := g.current().installed(s)
-		if err != nil {
-			logf("%s: %v", s.Name(), err)
-		}
-		for _, x := range all {
-			s.holder(g, x.Name())
-		}
-		for _, b := range broken {
-			s.holder(g, b.Name)
-		}
-	}
-}
-
-func (g *graph) owner(name string) (owner, error) {
-	s := g.current().storeHaving(name)
-	if s == nil {
-		return nil, fmt.Errorf("nothing named %q is installed", name)
-	}
-	return s.holder(g, name), nil
-}
-
-func (g *graph) owners() []owner {
-	g.mu.Lock()
-	defer g.mu.Unlock()
-	var out []owner
-	for key, n := range g.kept {
-		if o, ok := n.(owner); ok && g.installed[key] {
-			out = append(out, o)
-		}
-	}
-	return out
-}
-
-var alwaysHeld []func(g *graph)
-
 const verdictsKey = "verdicts"
 
 type heldState struct {
@@ -82,8 +34,7 @@ func (a *App) state() *heldState {
 }
 
 func (a *App) loadState() *heldState {
-	st := &heldState{g: newGraph().reload(a)}
-	st.g.install()
+	st := &heldState{g: newGraph().load(a)}
 	if err := st.restore(); err != nil {
 		logf("state: %v", err)
 	}

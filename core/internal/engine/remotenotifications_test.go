@@ -159,7 +159,7 @@ func TestARemoteIsMirrored(t *testing.T) {
 	p := useRemote(t, there)
 	there.passNow = func() {
 		now := time.Now()
-		if s, err := there.judge(there.held(), p.status.Load(), now, now.Add(time.Hour)); err == nil {
+		if s, err := there.held().load(there).judge(p.status.Load(), now, now.Add(time.Hour)); err == nil {
 			p.status.Store(s)
 		}
 	}

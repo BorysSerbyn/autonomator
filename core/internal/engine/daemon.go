@@ -51,7 +51,14 @@ func (a *App) Daemon(ctx context.Context) error {
 		}
 		return b, err
 	}
-	judged = newJudging(reload, live)
+	load := func() error {
+		b, err := reload()
+		if err == nil {
+			live.load(b)
+		}
+		return err
+	}
+	judged = newJudging(live)
 	a.passNow = wake.poke
 	a.recordInterrupted(true)
 	a.prepare()
@@ -60,7 +67,7 @@ func (a *App) Daemon(ctx context.Context) error {
 	pl.wake = wake.poke
 	pl.gathers(live.gatherers)
 	go keepAlive(ctx, judged)
-	asked := &daemonSocket{judge: judged.judge, latest: judged.now, ready: judged.ready, changed: changed.poke, gatherAll: pl.gatherEvery,
+	asked := &daemonSocket{load: load, judge: judged.judge, latest: judged.now, ready: judged.ready, changed: changed.poke, gatherAll: pl.gatherEvery,
 		apply: a.change, answerOf: func(q question) (any, error) { return q.answer(a.held()) }, startedAt: time.Now()}
 	if err := asked.listen(ctx, a.Layout.DaemonSocket()); err != nil {
 		return fmt.Errorf("listening for commands: %w", err)
@@ -69,7 +76,7 @@ func (a *App) Daemon(ctx context.Context) error {
 	remotes := newRemoteKeeper(a.Layout)
 	remotes.changed, remotes.change, remotes.notes = wake.poke, a.change, a.notesOf
 	live.remotes = remotes.list
-	pass := passer(ctx, reload, pl, remotes)
+	pass := passer(ctx, load, live, pl, remotes)
 	go stopWaiting(ctx, a, pl.disp)
 	go servePermissionRequests(ctx, a, newFollower(changed))
 
@@ -157,16 +164,16 @@ func (a *App) prepare() {
 	}
 }
 
-func passer(ctx context.Context, reload func() (*App, error), pl *pipeline, remotes *remoteKeeper) func() (*pass, error) {
+func passer(ctx context.Context, load func() error, live *graph, pl *pipeline, remotes *remoteKeeper) func() (*pass, error) {
 	apps, checked := &appKeeper{}, gapChecks{}
 	return func() (*pass, error) {
-		cur, err := reload()
-		if err != nil {
+		if err := load(); err != nil {
 			return nil, err
 		}
+		cur := live.current()
 		recordDependencies(cur, pl, time.Now())
 		now := time.Now()
-		p, err := cur.plan(checked, now)
+		p, err := live.plan(checked, now)
 		if err != nil {
 			return nil, err
 		}
@@ -242,14 +249,15 @@ type pass struct {
 	now       time.Time
 }
 
-func (a *App) plan(checked gapChecks, now time.Time) (*pass, error) {
+func (g *graph) plan(checked gapChecks, now time.Time) (*pass, error) {
+	a := g.current()
 	p := &pass{listening: map[string][]listener{}, now: now}
 	all, _, err := a.Runnables()
 	if err != nil {
 		return nil, err
 	}
 	for _, x := range all {
-		rd := a.Assess(x)
+		rd := g.assess(x)
 		p.add(a, x, rd)
 		a.checkGaps(x, rd, checked, now)
 	}
