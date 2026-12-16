@@ -55,7 +55,8 @@ type Hook interface {
   - The installations gatherer on a stream watching the hooks folder replaces commands telling the daemon a definition changed, and catches edits made outside the CLI too.
   - A permissions gatherer could listen for the OS's permission changes instead of checking every minute.
 
+**Remotes publish; nothing gathers them.** A remote runs its own gatherers, keeps its own state and judges its own tree; all it publishes is what goes through the protocol: its verdict and the problems its walk found. Locally, a remote's node holds only its connection (reachable, or the session's error) and what the remote published. The session is a stream (the remote's events, with `remoteKeeper` as its source), and a plain hook on it writes each event onto the remote's node. So remotes need no gatherer of their own kind.
+
 ## Open
 
-- Where the remotes' gatherer fits: its sessions report as things happen, which is close to a stream but not one today.
 - Whether `Trigger` and the automation's extras split cleanly, or whether some of the 15 trigger methods turn out to be needed by every hook.
