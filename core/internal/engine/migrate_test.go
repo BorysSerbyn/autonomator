@@ -10,6 +10,7 @@ import (
 	"path/filepath"
 	"reflect"
 	"slices"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
@@ -17,6 +18,7 @@ import (
 	"github.com/BorysSerbyn/autonomator/core/internal/atomicfile"
 	"github.com/BorysSerbyn/autonomator/core/internal/edge/store"
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/installs"
+	"github.com/BorysSerbyn/autonomator/core/internal/filelock"
 	"github.com/BorysSerbyn/autonomator/core/internal/history"
 	"github.com/BorysSerbyn/autonomator/core/internal/llm"
 	"github.com/BorysSerbyn/autonomator/core/internal/notifications"
@@ -127,6 +129,39 @@ func TestRunStatusFactsMoveOutAndTheFileGoes(t *testing.T) {
 		if _, err := os.Stat(a.Layout.in(gone)); !errors.Is(err, fs.ErrNotExist) {
 			t.Errorf("%s is still there: %v", gone, err)
 		}
+	}
+}
+
+func TestARunningDaemonKeepsTheOldStateFilesForItsNextStart(t *testing.T) {
+	a := testApp(t)
+	writeUntrusted(t, a, "open-meet", "")
+	facts := `{"hooks": {"open-meet": {"lastRun": {"id": "r1", "startedAt": "2026-12-01T09:00:00Z", "outcome": "failed"}}}}`
+	if err := os.WriteFile(a.Layout.RunFacts(), []byte(facts), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(a.Layout.Migrated(), []byte(strconv.Itoa(len(migrations)-1)), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	unlock, err := filelock.Lock(a.Layout.DaemonLock(), false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	b := a.reloaded(t)
+	if _, err := os.Stat(a.Layout.State()); !errors.Is(err, fs.ErrNotExist) {
+		t.Fatalf("state.json was written while a daemon ran: %v", err)
+	}
+	if !exists(a.Layout.RunFacts()) {
+		t.Fatal("run-facts.json went while a daemon ran")
+	}
+	unlock()
+	attempted.Delete(a.Layout.Data())
+	b = b.reloaded(t)
+	restarted(b)
+	if ran := ok(b.RunFacts())(t).Ran("open-meet"); ran.LastRun == nil || ran.LastRun.ID != "r1" {
+		t.Errorf("not moved once the daemon stopped: %+v", ran)
+	}
+	if exists(a.Layout.RunFacts()) {
+		t.Error("run-facts.json is still there")
 	}
 }
 

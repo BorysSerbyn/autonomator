@@ -9,6 +9,7 @@ import (
 	"path/filepath"
 	"strings"
 
+	"github.com/BorysSerbyn/autonomator/core/internal/filelock"
 	"github.com/BorysSerbyn/autonomator/core/internal/notifications"
 	"github.com/BorysSerbyn/autonomator/core/internal/runstatus"
 	"github.com/BorysSerbyn/autonomator/core/internal/secrets"
@@ -16,16 +17,16 @@ import (
 )
 
 func oneStateFile(a *App, _ secrets.Store) error {
-	st := a.kept()
-	if st == nil {
-		st = a.loadState()
-	}
+	st, running := a.loadState(), filelock.Held(a.Layout.DaemonLock())
 	var moved []string
 	var failed []error
 	move := func(path string, into func(raw []byte) error) {
 		raw, err := os.ReadFile(path)
 		if errors.Is(err, fs.ErrNotExist) {
 			return
+		}
+		if err == nil && running {
+			err = errors.New("left for the daemon, which moves it when it next starts")
 		}
 		if err == nil {
 			err = into(raw)
