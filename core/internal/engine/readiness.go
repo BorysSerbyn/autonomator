@@ -56,7 +56,7 @@ func (rd Readiness) Err() error {
 	return rd.Problems[0].Err()
 }
 
-func (g *graph) assess(x *Hook) Readiness {
+func (g *graph) assess(x *Automation) Readiness {
 	a := g.current()
 	rd := Readiness{node: g.automation(x)}
 	rd.all, rd.action = x.walk(a)
@@ -92,7 +92,7 @@ func (g *graph) assess(x *Hook) Readiness {
 	return rd
 }
 
-func (g *graph) automation(x *Hook) *automation {
+func (g *graph) automation(x *Automation) *automation {
 	n, _, _ := g.keep("automation:"+x.Name(), func() Node { return &automation{name: x.Name()} })
 	a := n.(*automation)
 	a.x.Store(x)
@@ -101,7 +101,7 @@ func (g *graph) automation(x *Hook) *automation {
 
 type automation struct {
 	name  string
-	x     atomic.Pointer[Hook]
+	x     atomic.Pointer[Automation]
 	state atomic.Pointer[automationState]
 	edges
 	installationState
@@ -151,7 +151,7 @@ func (n *automation) Problems() []problem.Problem {
 	return out
 }
 
-func (rd *Readiness) Check(ctx context.Context, a *App, x *Hook) {
+func (rd *Readiness) Check(ctx context.Context, a *App, x *Automation) {
 	if rd.broken {
 		return
 	}
@@ -162,7 +162,7 @@ func (rd *Readiness) Check(ctx context.Context, a *App, x *Hook) {
 	}
 }
 
-func (a *App) entryOf(x *Hook, rd Readiness, ran runstatus.Ran, now time.Time) runstatus.Entry {
+func (a *App) entryOf(x *Automation, rd Readiness, ran runstatus.Ran, now time.Time) runstatus.Entry {
 	e := x.trigger.standing(a, x, rd, now).entry
 	e.Ran = ran
 	if c := ran.CatchingUp; c != nil && !a.CatchingUp(x.Name()) && !c.StartedAt.After(now) {

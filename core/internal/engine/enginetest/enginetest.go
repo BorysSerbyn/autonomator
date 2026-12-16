@@ -268,7 +268,7 @@ func AddStream(t *testing.T, a *engine.App, name, desc, body string, trusted boo
 	return w
 }
 
-func AddHook(t *testing.T, a *engine.App, name, file, source, body string, trusted bool) hooks.Hook {
+func AddHook(t *testing.T, a *engine.App, name, file, source, body string, trusted bool) hooks.Definition {
 	t.Helper()
 	src := t.TempDir()
 	if body != "" {
@@ -283,7 +283,7 @@ func AddHook(t *testing.T, a *engine.App, name, file, source, body string, trust
 	return addFrom(t, a, name, path, trusted)
 }
 
-func addFrom(t *testing.T, a *engine.App, name, path string, trusted bool) hooks.Hook {
+func addFrom(t *testing.T, a *engine.App, name, path string, trusted bool) hooks.Definition {
 	t.Helper()
 	h, err := store.Automations{Dir: a.Layout.Automations()}.Add(name, path, false)
 	if err != nil {

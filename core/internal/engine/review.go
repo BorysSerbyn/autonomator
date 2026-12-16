@@ -70,7 +70,7 @@ func (q *reviewAsked) answer(_ context.Context, g *graph) (any, error) {
 	return r, nil
 }
 
-func (x *Hook) ReviewView(a *App, r *TrustReview) (HookFacts, error) {
+func (x *Automation) ReviewView(a *App, r *TrustReview) (HookFacts, error) {
 	vs, err := a.HookViews(x.Name())
 	if err != nil || len(vs) == 0 {
 		return HookFacts{}, err
@@ -83,7 +83,7 @@ func (x *Hook) ReviewView(a *App, r *TrustReview) (HookFacts, error) {
 	return v, nil
 }
 
-func (a *App) InspectTrust(ctx context.Context, x *Hook, v *HookFacts) {
+func (a *App) InspectTrust(ctx context.Context, x *Automation, v *HookFacts) {
 	x.action.inspect(ctx, a, x, v)
 }
 

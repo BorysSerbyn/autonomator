@@ -185,7 +185,7 @@ func (l *promptAction) describe(a *App, v *HookFacts) {
 	}
 }
 
-func (l *promptAction) inspect(ctx context.Context, a *App, x *Hook, v *HookFacts) {
+func (l *promptAction) inspect(ctx context.Context, a *App, x *Automation, v *HookFacts) {
 	rc, _ := l.llmConfig(a)
 	var toolsErr error
 	v.CheckedTools, toolsErr = llm.CheckTools(ctx, a.Connect(l.p, rc.WorkFolder, ""), l.p.Servers, l.p.Tools)

@@ -41,19 +41,19 @@ type action interface {
 	called() string
 	stopGrace() time.Duration
 	describe(a *App, v *HookFacts)
-	inspect(ctx context.Context, a *App, x *Hook, v *HookFacts)
+	inspect(ctx context.Context, a *App, x *Automation, v *HookFacts)
 }
 
 var slept = sysenv.Slept
 
-type Hook struct {
-	r       hooks.Hook
+type Automation struct {
+	r       hooks.Definition
 	trigger trigger
 	action  action
 }
 
-func hookOf(r hooks.Hook, set *prompts.Set) *Hook {
-	x := &Hook{r: r, trigger: onSchedule{}}
+func automationOf(r hooks.Definition, set *prompts.Set) *Automation {
+	x := &Automation{r: r, trigger: onSchedule{}}
 	if r.On != nil {
 		x.trigger = &onEvents{name: r.Name, on: *r.On, batch: r.Batch}
 	}
@@ -68,29 +68,29 @@ func hookOf(r hooks.Hook, set *prompts.Set) *Hook {
 	return x
 }
 
-func (x *Hook) Name() string { return x.r.Name }
-func (x *Hook) Target() runstatus.Target {
+func (x *Automation) Name() string { return x.r.Name }
+func (x *Automation) Target() runstatus.Target {
 	return runstatus.Target{Hook: x.Name(), Section: x.Section()}.Aimed("")
 }
-func (x *Hook) Path() string                 { return x.r.Path }
-func (x *Hook) Description() string          { return x.r.Description }
-func (x *Hook) Source() string               { return x.r.Source }
-func (x *Hook) Settings() []settings.Setting { return x.r.Settings(x.key("")) }
-func (x *Hook) Store() Store                 { return Hooks }
-func (x *Hook) Section() string              { return x.r.Stored.Section }
-func (x *Hook) secretPrefix() string         { return x.r.Stored.Secret }
-func (x *Hook) dataDir(l Layout) string      { return l.in(x.r.Stored.Data, x.Name()) }
-func (x *Hook) Called() string               { return x.action.called() }
+func (x *Automation) Path() string                 { return x.r.Path }
+func (x *Automation) Description() string          { return x.r.Description }
+func (x *Automation) Source() string               { return x.r.Source }
+func (x *Automation) Settings() []settings.Setting { return x.r.Settings(x.key("")) }
+func (x *Automation) Store() Store                 { return Hooks }
+func (x *Automation) Section() string              { return x.r.Stored.Section }
+func (x *Automation) secretPrefix() string         { return x.r.Stored.Secret }
+func (x *Automation) dataDir(l Layout) string      { return l.in(x.r.Stored.Data, x.Name()) }
+func (x *Automation) Called() string               { return x.action.called() }
 
-func (x *Hook) secrets() []programs.Secret { return x.action.secrets() }
+func (x *Automation) secrets() []programs.Secret { return x.action.secrets() }
 
-func (x *Hook) Prompt() *prompts.Prompt { p, _ := x.action.prompt(); return p }
+func (x *Automation) Prompt() *prompts.Prompt { p, _ := x.action.prompt(); return p }
 
-func (x *Hook) Program() *programs.Program { return x.action.program() }
+func (x *Automation) Program() *programs.Program { return x.action.program() }
 
-func (x *Hook) key(field string) string { return settingKey(x.Section(), x.Name(), field) }
+func (x *Automation) key(field string) string { return settingKey(x.Section(), x.Name(), field) }
 
-func (x *Hook) problems(a *App, action []node) []problem.Problem {
+func (x *Automation) problems(a *App, action []node) []problem.Problem {
 	var out []problem.Problem
 	var own []problem.Problem
 	switch why, p := a.notTrusted(x); {
@@ -118,21 +118,21 @@ func (x *Hook) problems(a *App, action []node) []problem.Problem {
 	return out
 }
 
-func (x *Hook) Dependencies(a *App) Dependencies {
+func (x *Automation) Dependencies(a *App) Dependencies {
 	return append(x.action.dependencies(a), x.trigger.dependencies()...)
 }
 
-func (x *Hook) walk(a *App) (all, action []node) {
+func (x *Automation) walk(a *App) (all, action []node) {
 	return x.Dependencies(a).walk(a), x.action.dependencies(a).walk(a)
 }
 
-func (x *Hook) approval(a *App) (trust.Approval, error) {
+func (x *Automation) approval(a *App) (trust.Approval, error) {
 	ap, err := x.action.approval(a)
 	ap.Trigger = x.trigger.approval()
 	return ap, err
 }
 
-func (x *Hook) WriteWarning(writes []string) string { return x.trigger.writeWarning(writes) }
+func (x *Automation) WriteWarning(writes []string) string { return x.trigger.writeWarning(writes) }
 
 type hooksAsked struct {
 	Names []string
@@ -172,7 +172,7 @@ func (q *hooksAsked) answer(ctx context.Context, g *graph) (any, error) {
 	return out, nil
 }
 
-func (x *Hook) view(a *App, rd Readiness, facts *runstatus.Facts, now time.Time) HookFacts {
+func (x *Automation) view(a *App, rd Readiness, facts *runstatus.Facts, now time.Time) HookFacts {
 	v := HookFacts{Entry: a.entryOf(x, rd, facts.Ran(x.Name()), now), Called: x.action.called(), Path: x.Path(),
 		Description: x.Description(), Tools: []string{}, BuiltinTools: []string{}}
 	untrusted := rd.untrusted()
@@ -192,7 +192,7 @@ func (x *Hook) view(a *App, rd Readiness, facts *runstatus.Facts, now time.Time)
 	return v
 }
 
-func (x *Hook) entry(rd Readiness) runstatus.Entry {
+func (x *Automation) entry(rd Readiness) runstatus.Entry {
 	e := runstatus.Entry{Name: x.Name(), Shown: runstatus.Shown{Section: x.Section()}, Enabled: rd.broken || rd.Config.Enabled}
 	for _, p := range rd.Problems {
 		e.Problems = append(e.Problems, runstatus.Problem{Text: p.What.String(), Fix: p.Fix.String(), Setup: p.Setup})
@@ -200,7 +200,7 @@ func (x *Hook) entry(rd Readiness) runstatus.Entry {
 	return e
 }
 
-func (x *Hook) actions(v HookFacts, rd Readiness, turnOn bool) Actions {
+func (x *Automation) actions(v HookFacts, rd Readiness, turnOn bool) Actions {
 	name, tree := v.Name, Hooks.Name()
 	var as Actions
 	selfTrusted := !rd.broken && len(rd.self()) == 0
@@ -228,7 +228,7 @@ func (x *Hook) actions(v HookFacts, rd Readiness, turnOn bool) Actions {
 	return as
 }
 
-func (x *Hook) turnOn(a *App) (TurnOn, error) {
+func (x *Automation) turnOn(a *App) (TurnOn, error) {
 	rd := a.held().assess(x)
 	if rd.broken {
 		return TurnOn{}, rd.Err()
@@ -236,7 +236,7 @@ func (x *Hook) turnOn(a *App) (TurnOn, error) {
 	return x.trigger.turnOn(a, x, rd), nil
 }
 
-func (a *App) needsTurnOn(x *Hook, rd Readiness) bool {
+func (a *App) needsTurnOn(x *Automation, rd Readiness) bool {
 	return !rd.broken && (len(rd.untrusted()) > 0 || x.trigger.turnOn(a, x, rd).Resumes)
 }
 
@@ -247,7 +247,7 @@ type runContext struct {
 	log          io.Writer
 	cfg          RunConfig
 	events       []occurrence.Observed
-	x            *Hook
+	x            *Automation
 	id           string
 	note         func(func(*runstatus.Run))
 	trustCommand said.Text
@@ -262,14 +262,14 @@ type RunResult struct {
 	Line    string
 }
 
-func (a *App) Runnables() ([]*Hook, []Broken, error) {
+func (a *App) Runnables() ([]*Automation, []Broken, error) {
 	installations, broken, err := a.installed(Hooks)
 	if err != nil {
 		return nil, nil, err
 	}
-	out := make([]*Hook, len(installations))
+	out := make([]*Automation, len(installations))
 	for i, x := range installations {
-		out[i] = x.(*Hook)
+		out[i] = x.(*Automation)
 	}
 	return out, broken, nil
 }
@@ -285,12 +285,12 @@ func (a *App) listeners(stream, eventType string) []string {
 	return out
 }
 
-func (a *App) Runnable(name string) (*Hook, error) {
+func (a *App) Runnable(name string) (*Automation, error) {
 	x, err := a.find(Hooks, name)
 	if err != nil {
 		return nil, err
 	}
-	return x.(*Hook), nil
+	return x.(*Automation), nil
 }
 
 func (a *App) labeledOn(t *trust.Trigger) *hooks.On {
@@ -392,7 +392,7 @@ func declaredText(s streams.Stream) string {
 	return strings.Join(parts, ", ")
 }
 
-func (x *Hook) On() *hooks.On {
+func (x *Automation) On() *hooks.On {
 	t := x.trigger.approval()
 	if t == nil {
 		return nil

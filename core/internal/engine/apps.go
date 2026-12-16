@@ -29,7 +29,7 @@ func (q *appsAsked) answer(_ context.Context, g *graph) (any, error) {
 	return out, users.err
 }
 
-func (a *App) isOn(x *Hook) bool {
+func (a *App) isOn(x *Automation) bool {
 	rd := a.held().assess(x)
 	return !rd.broken && rd.Config.Enabled && len(rd.untrusted()) == 0
 }

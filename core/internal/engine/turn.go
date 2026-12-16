@@ -24,7 +24,7 @@ func lockStep(path string) turnStep {
 	}
 }
 
-func takeTurn(ctx context.Context, a *App, x *Hook, parallel, dryRun bool, waiting func(reason string)) (release func(), inherit []*os.File, err error) {
+func takeTurn(ctx context.Context, a *App, x *Automation, parallel, dryRun bool, waiting func(reason string)) (release func(), inherit []*os.File, err error) {
 	met, err := x.action.dependencies(a).meet(ctx, a, claim{by: x.Name(), holds: !dryRun}, func() (map[string]problem.Problem, error) { return a.blockingFor(x) })
 	if err != nil {
 		return nil, nil, err
@@ -112,7 +112,7 @@ func watchStop(ctx context.Context, path string, since time.Time) (context.Conte
 
 type blockingAsked struct{ Name string }
 
-func (a *App) blockingFor(x *Hook) (map[string]problem.Problem, error) {
+func (a *App) blockingFor(x *Automation) (map[string]problem.Problem, error) {
 	return answered[map[string]problem.Problem](a, &blockingAsked{x.Name()})
 }
 

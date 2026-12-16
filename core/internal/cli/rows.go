@@ -15,7 +15,7 @@ import (
 	"github.com/spf13/cobra"
 )
 
-func hookViews(cmd *cobra.Command, a *engine.App, xs ...*engine.Hook) ([]views.HookView, error) {
+func hookViews(cmd *cobra.Command, a *engine.App, xs ...*engine.Automation) ([]views.HookView, error) {
 	names := make([]string, len(xs))
 	for i, x := range xs {
 		names[i] = x.Name()
