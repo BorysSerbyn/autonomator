@@ -307,7 +307,7 @@ func newClockCheckCmd() *cobra.Command {
 			broken := func(name, why string) {
 				rows = append(rows, views.HookView{Entry: runstatus.Entry{Name: name, Problems: []runstatus.Problem{{Text: why}}}})
 			}
-			var all []*engine.Hook
+			var all []*engine.Automation
 			if len(args) == 1 {
 				x, err := autos.find(a, args[0])
 				if err != nil {
@@ -324,7 +324,7 @@ func newClockCheckCmd() *cobra.Command {
 				if all, bad, err = autos.all(a); err != nil {
 					return err
 				}
-				all = slices.DeleteFunc(all, func(x *engine.Hook) bool { return called != "" && x.Called() != called })
+				all = slices.DeleteFunc(all, func(x *engine.Automation) bool { return called != "" && x.Called() != called })
 				for _, b := range bad {
 					broken(b.Path, b.Err.Error())
 				}
@@ -355,11 +355,11 @@ func newClockCheckCmd() *cobra.Command {
 	return cmd
 }
 
-func checked(cmd *cobra.Command, a *engine.App, all []*engine.Hook) ([]views.HookView, error) {
+func checked(cmd *cobra.Command, a *engine.App, all []*engine.Automation) ([]views.HookView, error) {
 	if len(all) == 0 {
 		return nil, nil
 	}
-	byName := map[string]*engine.Hook{}
+	byName := map[string]*engine.Automation{}
 	for _, x := range all {
 		byName[x.Name()] = x
 	}
@@ -372,7 +372,7 @@ func checked(cmd *cobra.Command, a *engine.App, all []*engine.Hook) ([]views.Hoo
 	return out, err
 }
 
-func leftBehind(a *engine.App, x *engine.Hook) []string {
+func leftBehind(a *engine.App, x *engine.Automation) []string {
 	now, was := store.Scheduled, store.OnEvents
 	if x.Section() != now.Section {
 		now, was = was, now

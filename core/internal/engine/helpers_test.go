@@ -125,7 +125,7 @@ func statusProblems(t testing.TB, a *App) map[string]string {
 	return out
 }
 
-func writePrompt(t testing.TB, a *App, name, front string) *Hook {
+func writePrompt(t testing.TB, a *App, name, front string) *Automation {
 	t.Helper()
 	x := writeUntrusted(t, a, name, front)
 	if err := a.Trust(x); err != nil {
@@ -134,7 +134,7 @@ func writePrompt(t testing.TB, a *App, name, front string) *Hook {
 	return x
 }
 
-func writeUntrusted(t testing.TB, a *App, name, front string) *Hook {
+func writeUntrusted(t testing.TB, a *App, name, front string) *Automation {
 	t.Helper()
 	src := "---\n" + front + "---\nGo."
 	if front == "" {
@@ -158,10 +158,10 @@ func writeFile(t testing.TB, path, src string) {
 	}
 }
 
-func storeAdd(a *App, name, path string, replace bool) (hooks.Hook, error) {
+func storeAdd(a *App, name, path string, replace bool) (hooks.Definition, error) {
 	raw, err := os.ReadFile(path)
 	if err != nil {
-		return hooks.Hook{}, err
+		return hooks.Definition{}, err
 	}
 	return store.Automations{Dir: a.Layout.Automations()}.Write(name, path, raw, replace)
 }
@@ -191,7 +191,7 @@ func reloaded(t *testing.T, a *App) *App {
 	return cur
 }
 
-func viewOf(t testing.TB, a *App, x *Hook) HookFacts {
+func viewOf(t testing.TB, a *App, x *Automation) HookFacts {
 	t.Helper()
 	vs, err := a.HookViews(x.Name())
 	if err != nil || len(vs) != 1 {
@@ -200,7 +200,7 @@ func viewOf(t testing.TB, a *App, x *Hook) HookFacts {
 	return vs[0]
 }
 
-func reviewOf(t testing.TB, a *App, x *Hook, r *TrustReview) HookFacts {
+func reviewOf(t testing.TB, a *App, x *Automation, r *TrustReview) HookFacts {
 	t.Helper()
 	return ok(x.ReviewView(a, r))(t)
 }

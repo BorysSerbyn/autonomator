@@ -41,7 +41,7 @@ type pipeline struct {
 }
 
 type listener struct {
-	x  *Hook
+	x  *Automation
 	on hooks.On
 	c  RunConfig
 }
@@ -198,7 +198,7 @@ func (p *pipeline) offer(ctx context.Context, l listener, ev occurrence.Observed
 	p.disp.Submit(ctx, dueOf(l.c, occ))
 }
 
-func (p *pipeline) hook(name string) (*App, *Hook, RunConfig, error) {
+func (p *pipeline) hook(name string) (*App, *Automation, RunConfig, error) {
 	a, err := p.reload()
 	if err != nil {
 		return p.a, nil, RunConfig{}, err
@@ -211,7 +211,7 @@ func (p *pipeline) hook(name string) (*App, *Hook, RunConfig, error) {
 	return a, x, c, err
 }
 
-func paused(a *App, x *Hook, c RunConfig, occ occurrence.Actual) string {
+func paused(a *App, x *Automation, c RunConfig, occ occurrence.Actual) string {
 	if occ.Origin() != occurrence.OnEvent {
 		return ""
 	}
@@ -272,7 +272,7 @@ func (p *pipeline) run(ctx context.Context, d dispatch.Due) {
 	}
 }
 
-func (p *pipeline) admit(a *App, x *Hook, c RunConfig, occ occurrence.Actual) (occurrence.Actual, bool) {
+func (p *pipeline) admit(a *App, x *Automation, c RunConfig, occ occurrence.Actual) (occurrence.Actual, bool) {
 	if !x.trigger.rateLimited() {
 		return occ, true
 	}
@@ -297,7 +297,7 @@ func (p *pipeline) admit(a *App, x *Hook, c RunConfig, occ occurrence.Actual) (o
 	return fresh, true
 }
 
-func (p *pipeline) overflowed(a *App, x *Hook, c RunConfig, occ occurrence.Actual) {
+func (p *pipeline) overflowed(a *App, x *Automation, c RunConfig, occ occurrence.Actual) {
 	if !x.trigger.rateLimited() {
 		return
 	}
@@ -306,7 +306,7 @@ func (p *pipeline) overflowed(a *App, x *Hook, c RunConfig, occ occurrence.Actua
 	}
 }
 
-func (p *pipeline) pause(a *App, x *Hook, occ occurrence.Actual, n, rate int, loop bool) {
+func (p *pipeline) pause(a *App, x *Automation, occ occurrence.Actual, n, rate int, loop bool) {
 	name := x.Name()
 	cause := ""
 	if loop {
@@ -360,7 +360,7 @@ func stoppedWaiting(queuedAt *time.Time, reason string) runstatus.Run {
 	return runstatus.Run{StartedAt: now, FinishedAt: &now, QueuedAt: queuedAt, Outcome: runstatus.OutcomeStopped, Reason: reason}
 }
 
-func recordMissed(a *App, x *Hook, occ occurrence.Actual, run runstatus.Run) {
+func recordMissed(a *App, x *Automation, occ occurrence.Actual, run runstatus.Run) {
 	if done, err := history.Recorded(a.Layout.History(), occ.Hook(), occ.Key(), occ.At().Add(-history.Day)); err != nil || done {
 		return
 	}

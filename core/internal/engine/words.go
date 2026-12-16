@@ -6,7 +6,7 @@ import (
 	"github.com/BorysSerbyn/autonomator/core/internal/hooks"
 )
 
-func templateKind(h hooks.Hook) string {
+func templateKind(h hooks.Definition) string {
 	switch {
 	case h.On != nil:
 		return "hook"

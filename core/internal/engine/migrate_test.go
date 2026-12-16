@@ -249,7 +249,7 @@ func TestA660DataFolderMovesIntoTheAutomationsFolderAndKeepsWhatItHad(t *testing
 	if on, _ := a.Enabled(backupX); on {
 		t.Error("the paused program was turned on")
 	}
-	for name, x := range map[string]*Hook{"backup": backupX, "open-meet": meetX} {
+	for name, x := range map[string]*Automation{"backup": backupX, "open-meet": meetX} {
 		if v := viewOf(t, a, x); v.Program == nil || len(v.Program.Secrets) != 1 || !v.Program.Secrets[0].Stored {
 			t.Errorf("%s lost its secret: %+v", name, v.Program)
 		}

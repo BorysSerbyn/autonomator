@@ -143,7 +143,7 @@ func TestNamesAcrossRoutinesAndStreams(t *testing.T) {
 		}
 	}
 	all, _, err := a.Runnables()
-	if err != nil || len(all) != 3 || slices.ContainsFunc(all, func(x *engine.Hook) bool { return x.Name() == "cal" }) {
+	if err != nil || len(all) != 3 || slices.ContainsFunc(all, func(x *engine.Automation) bool { return x.Name() == "cal" }) {
 		t.Fatalf("runnables: %v %v", all, err)
 	}
 	if x, err := a.Runnable("open-meet"); err != nil || x.On() == nil {

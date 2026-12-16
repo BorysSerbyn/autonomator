@@ -15,7 +15,7 @@ import (
 	"github.com/BorysSerbyn/autonomator/core/internal/settings"
 )
 
-func (a *App) Gaps(x *Hook, now time.Time) ([]runstatus.Gap, error) {
+func (a *App) Gaps(x *Automation, now time.Time) ([]runstatus.Gap, error) {
 	c, err := a.RunConfig(x)
 	if err != nil {
 		return nil, err
@@ -23,7 +23,7 @@ func (a *App) Gaps(x *Hook, now time.Time) ([]runstatus.Gap, error) {
 	return a.gapsOf(x, c, nil, now)
 }
 
-func (a *App) gapsOf(x *Hook, c RunConfig, backfill []time.Time, now time.Time) ([]runstatus.Gap, error) {
+func (a *App) gapsOf(x *Automation, c RunConfig, backfill []time.Time, now time.Time) ([]runstatus.Gap, error) {
 	name := x.Name()
 	if !c.StandsAlone {
 		return nil, nil
@@ -104,7 +104,7 @@ func errSupersedes(name string) error {
 	return fmt.Errorf("%s has no gaps: each of its runs replaces the last (each-run %s)", name, settings.EachRunSupersedes)
 }
 
-func syncGaps(a *App, x *Hook, cfg *RunConfig) {
+func syncGaps(a *App, x *Automation, cfg *RunConfig) {
 	if x == nil {
 		return
 	}
@@ -126,7 +126,7 @@ func syncGaps(a *App, x *Hook, cfg *RunConfig) {
 	}
 }
 
-func (a *App) Dismiss(x *Hook, occurrence string, all bool, now time.Time) ([]runstatus.Gap, error) {
+func (a *App) Dismiss(x *Automation, occurrence string, all bool, now time.Time) ([]runstatus.Gap, error) {
 	c, err := a.RunConfig(x)
 	if err != nil {
 		return nil, err

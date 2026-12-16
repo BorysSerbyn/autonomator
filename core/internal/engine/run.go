@@ -69,7 +69,7 @@ func begunBy(run *runstatus.Run, t time.Time) bool {
 	return !cmp.Or(run.QueuedAt, &run.StartedAt).After(t)
 }
 
-func (a *App) RunNow(x *Hook, ev *occurrence.Observed, now time.Time) (occurrence.Actual, error) {
+func (a *App) RunNow(x *Automation, ev *occurrence.Observed, now time.Time) (occurrence.Actual, error) {
 	if ev != nil {
 		return x.trigger.sample(a, x.Name(), *ev)
 	}
@@ -78,7 +78,7 @@ func (a *App) RunNow(x *Hook, ev *occurrence.Observed, now time.Time) (occurrenc
 	return occ, err
 }
 
-func (a *App) CheckRun(x *Hook, dryRun bool) error {
+func (a *App) CheckRun(x *Automation, dryRun bool) error {
 	records, err := a.trustRecords()
 	if err != nil {
 		return err
@@ -104,7 +104,7 @@ func (a *App) CheckRun(x *Hook, dryRun bool) error {
 
 const notStartedReason = "not run: the scheduler stopped, or the run was cancelled, before its turn"
 
-func (a *App) Run(ctx context.Context, x *Hook, o RunOptions) (*RunResult, error) {
+func (a *App) Run(ctx context.Context, x *Automation, o RunOptions) (*RunResult, error) {
 	called := time.Now()
 	occ := o.Occurrence
 	if occ.Origin() == "" {
@@ -186,7 +186,7 @@ func (a *App) Run(ctx context.Context, x *Hook, o RunOptions) (*RunResult, error
 	return res, r.ended(ctx, started, res, err)
 }
 
-func carryOut(ctx context.Context, a *App, x *Hook, rc runContext) (*RunResult, error) {
+func carryOut(ctx context.Context, a *App, x *Automation, rc runContext) (*RunResult, error) {
 	evs, err := x.trigger.events(rc.occ)
 	if err != nil {
 		return &RunResult{}, err
@@ -197,7 +197,7 @@ func carryOut(ctx context.Context, a *App, x *Hook, rc runContext) (*RunResult, 
 
 type runRecord struct {
 	a        *App
-	x        *Hook
+	x        *Automation
 	occ      occurrence.Actual
 	dryRun   bool
 	queuedAt *time.Time
@@ -246,7 +246,7 @@ func forOccurrence(run runstatus.Run, o occurrence.Actual) runstatus.Run {
 	return run
 }
 
-func recordRun(a *App, x *Hook, occ occurrence.Actual, run runstatus.Run, res *RunResult) {
+func recordRun(a *App, x *Automation, occ occurrence.Actual, run runstatus.Run, res *RunResult) {
 	if x == nil {
 		var err error
 		if x, err = a.Runnable(occ.Hook()); err != nil {
@@ -281,11 +281,11 @@ func writeRun(a *App, run runstatus.Run, events []occurrence.Observed, res *RunR
 	}
 }
 
-type afterRun func(a *App, x *Hook, cfg *RunConfig)
+type afterRun func(a *App, x *Automation, cfg *RunConfig)
 
 var afterRuns []afterRun
 
-func afterRecord(a *App, name string, x *Hook, cfg *RunConfig) {
+func afterRecord(a *App, name string, x *Automation, cfg *RunConfig) {
 	if x == nil {
 		x, _ = a.Runnable(name)
 	}

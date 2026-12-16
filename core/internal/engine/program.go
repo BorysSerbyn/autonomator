@@ -27,12 +27,12 @@ type program struct {
 	stored hooks.Stored
 }
 
-func (p *program) memories() bool                                           { return false }
-func (p *program) called() string                                           { return "program" }
-func (p *program) stopGrace() time.Duration                                 { return p.p.StopGrace }
-func (p *program) unusable(*App) *problem.Problem                           { return nil }
-func (p *program) describe(a *App, v *HookFacts)                            { v.Program = programView(a, p.stored.Secret, p.p) }
-func (p *program) inspect(_ context.Context, a *App, _ *Hook, v *HookFacts) { p.describe(a, v) }
+func (p *program) memories() bool                                                 { return false }
+func (p *program) called() string                                                 { return "program" }
+func (p *program) stopGrace() time.Duration                                       { return p.p.StopGrace }
+func (p *program) unusable(*App) *problem.Problem                                 { return nil }
+func (p *program) describe(a *App, v *HookFacts)                                  { v.Program = programView(a, p.stored.Secret, p.p) }
+func (p *program) inspect(_ context.Context, a *App, _ *Automation, v *HookFacts) { p.describe(a, v) }
 
 func (p *program) secrets() []programs.Secret { return p.p.Secrets }
 

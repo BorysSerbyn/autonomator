@@ -56,7 +56,7 @@ func (p photos) open(t *testing.T) {
 	touch(t, p.marker)
 }
 
-func trustedProgram(t *testing.T, a *App, name, desc, body string) *Hook {
+func trustedProgram(t *testing.T, a *App, name, desc, body string) *Automation {
 	t.Helper()
 	src := t.TempDir()
 	writeExe(t, src, "prog", body)
@@ -77,7 +77,7 @@ func trustedProgram(t *testing.T, a *App, name, desc, body string) *Hook {
 	return x
 }
 
-func holder(t *testing.T, a *App, name string) (x *Hook, release func()) {
+func holder(t *testing.T, a *App, name string) (x *Automation, release func()) {
 	t.Helper()
 	gate := filepath.Join(t.TempDir(), "go")
 	x = trustedProgram(t, a, name, "holds: [photos]\n", untilExists(gate))
@@ -88,7 +88,7 @@ func holder(t *testing.T, a *App, name string) (x *Hook, release func()) {
 	}
 }
 
-func inBackground(a *App, x *Hook, dryRun bool) chan error {
+func inBackground(a *App, x *Automation, dryRun bool) chan error {
 	done := make(chan error, 1)
 	go func() {
 		_, err := a.Run(context.Background(), x, RunOptions{DryRun: dryRun})

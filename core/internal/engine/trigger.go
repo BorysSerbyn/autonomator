@@ -26,8 +26,8 @@ type trigger interface {
 	stream() eventStream
 	events(occ occurrence.Actual) ([]occurrence.Observed, error)
 	recall(a *App, hook string, g runstatus.Gap) (occurrence.Actual, error)
-	standing(a *App, x *Hook, rd Readiness, now time.Time) standing
-	turnOn(a *App, x *Hook, rd Readiness) TurnOn
+	standing(a *App, x *Automation, rd Readiness, now time.Time) standing
+	turnOn(a *App, x *Automation, rd Readiness) TurnOn
 	sample(a *App, name string, ev occurrence.Observed) (occurrence.Actual, error)
 	writeWarning(writes []string) string
 	rateLimited() bool
@@ -93,7 +93,7 @@ func (onSchedule) sample(_ *App, name string, _ occurrence.Observed) (occurrence
 	return occurrence.Actual{}, said.Errorf("%s doesn't run on events: run it without one (`%s`)", name, said.Cmd("run", name))
 }
 
-func (onSchedule) standing(_ *App, x *Hook, rd Readiness, now time.Time) standing {
+func (onSchedule) standing(_ *App, x *Automation, rd Readiness, now time.Time) standing {
 	c, e := rd.Config, x.entry(rd)
 	err := c.Schedule.Check()
 	if c.Schedule != "" && err != nil {
@@ -106,7 +106,7 @@ func (onSchedule) standing(_ *App, x *Hook, rd Readiness, now time.Time) standin
 	return standing{entry: e, dispatched: true, on: c.Enabled}
 }
 
-func (onSchedule) turnOn(_ *App, x *Hook, rd Readiness) TurnOn {
+func (onSchedule) turnOn(_ *App, x *Automation, rd Readiness) TurnOn {
 	c := rd.Config
 	name, when := x.Name(), string(c.Schedule)
 	paused := c.Schedule != "" && !c.Enabled
@@ -202,7 +202,7 @@ func (t *onEvents) problems(a *App) []problem.Problem {
 
 func (t *onEvents) dependencies() Dependencies { return Dependencies{{Stream{t.on.Stream}, false}} }
 
-func (t *onEvents) standing(_ *App, x *Hook, rd Readiness, _ time.Time) standing {
+func (t *onEvents) standing(_ *App, x *Automation, rd Readiness, _ time.Time) standing {
 	e := x.entry(rd)
 	e.Stream = t.on.Stream
 	if rd.broken {
@@ -225,7 +225,7 @@ func (t *onEvents) sample(a *App, name string, ev occurrence.Observed) (occurren
 	return occurrence.Of(name, occurrence.Manual, ev), nil
 }
 
-func (t *onEvents) turnOn(a *App, x *Hook, rd Readiness) TurnOn {
+func (t *onEvents) turnOn(a *App, x *Automation, rd Readiness) TurnOn {
 	name, when := x.Name(), a.LabeledOn(t.on).String()
 	out := TurnOn{Resumes: !rd.Config.Enabled, Resume: said.T("turn it on (it runs when " + when + ")"), Resumed: said.T("Turned " + name + " on: it runs when " + when)}
 	if untrusted := rd.untrusted(); len(untrusted) > 0 {

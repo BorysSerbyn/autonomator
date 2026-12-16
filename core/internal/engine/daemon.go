@@ -264,7 +264,7 @@ func (g *graph) plan(checked gapChecks, now time.Time) (*pass, error) {
 	return p, nil
 }
 
-func (p *pass) add(a *App, x *Hook, rd Readiness) {
+func (p *pass) add(a *App, x *Automation, rd Readiness) {
 	st := x.trigger.standing(a, x, rd, p.now)
 	name, c := x.Name(), rd.Config
 	if !st.dispatched {
@@ -284,7 +284,7 @@ type gapCheck struct {
 	at time.Time
 }
 
-func (a *App) checkGaps(x *Hook, rd Readiness, checked gapChecks, now time.Time) {
+func (a *App) checkGaps(x *Automation, rd Readiness, checked gapChecks, now time.Time) {
 	name := x.Name()
 	if rd.broken || checked == nil {
 		return

@@ -53,30 +53,30 @@ type file struct {
 	Rate          *int      `yaml:"rate"`
 }
 
-func Parse(name, path, source string) (hooks.Hook, error) {
+func Parse(name, path, source string) (hooks.Definition, error) {
 	h, err := parse(name, path, source)
 	h.Stored = storedAs(h)
 	return h, err
 }
 
-func parse(name, path, source string) (hooks.Hook, error) {
+func parse(name, path, source string) (hooks.Definition, error) {
 	switch ext := strings.ToLower(filepath.Ext(path)); ext {
 	case prompts.Ext:
 		return parsePrompt(name, path, source)
 	case ".yaml", ".yml":
 	default:
-		return hooks.Hook{}, fmt.Errorf("can't tell what %s is: give a .prompt file or a program's .yaml file", path)
+		return hooks.Definition{}, fmt.Errorf("can't tell what %s is: give a .prompt file or a program's .yaml file", path)
 	}
 	base := filepath.Base(path)
 	if err := programs.CheckName("an "+edge.Noun, name, source); err != nil {
-		return hooks.Hook{}, err
+		return hooks.Definition{}, err
 	}
 	var f file
 	if err := yamlfile.DecodeStrict([]byte(source), &f); err != nil {
-		return hooks.Hook{}, fmt.Errorf("%s: %w", base, err)
+		return hooks.Definition{}, fmt.Errorf("%s: %w", base, err)
 	}
 	if f.Batch != nil {
-		return hooks.Hook{}, fmt.Errorf("%s: batch is for a prompt: a program gets one event per run", base)
+		return hooks.Definition{}, fmt.Errorf("%s: batch is for a prompt: a program gets one event per run", base)
 	}
 	vals := map[string]any{}
 	for k, v := range map[string]*string{"schedule": f.Schedule, "staleness": f.Staleness, "timeout": f.Timeout, "each-run": f.EachRun, "catch-up-window": f.CatchUp} {
@@ -87,19 +87,19 @@ func parse(name, path, source string) (hooks.Hook, error) {
 	if f.Rate != nil {
 		vals["rate"] = *f.Rate
 	}
-	r := hooks.Hook{Name: name, Description: f.Description, On: f.On, File: vals, Source: source}
+	r := hooks.Definition{Name: name, Description: f.Description, On: f.On, File: vals, Source: source}
 	if err := checkTrigger(r, base, ""); err != nil {
-		return hooks.Hook{}, err
+		return hooks.Definition{}, err
 	}
 	p, err := programs.Build(name, base, f.File, f.Writes, source)
 	if err != nil {
-		return hooks.Hook{}, err
+		return hooks.Definition{}, err
 	}
 	r.Program = &p
 	return r, programs.CheckValues(base, r.Settings(""))
 }
 
-func checkTrigger(r hooks.Hook, file, prefix string) error {
+func checkTrigger(r hooks.Definition, file, prefix string) error {
 	has := func(k string) bool { _, ok := r.File[k]; return ok }
 	switch {
 	case r.On != nil && has("schedule"):
@@ -116,31 +116,31 @@ func checkTrigger(r hooks.Hook, file, prefix string) error {
 	return nil
 }
 
-func parsePrompt(name, path, source string) (hooks.Hook, error) {
+func parsePrompt(name, path, source string) (hooks.Definition, error) {
 	p, err := prompts.Parse(path, name, source)
 	if err != nil {
-		return hooks.Hook{}, err
+		return hooks.Definition{}, err
 	}
-	r := hooks.Hook{Name: name, Description: p.Description, Prompt: &p, File: p.File, Source: source}
+	r := hooks.Definition{Name: name, Description: p.Description, Prompt: &p, File: p.File, Source: source}
 	if raw, ok := p.File["on"]; ok {
 		on, err := onOf(raw)
 		if err != nil {
-			return hooks.Hook{}, err
+			return hooks.Definition{}, err
 		}
 		r.On = &on
 	}
 	if v, ok := p.File["batch"]; ok {
 		b, ok := v.(bool)
 		if !ok {
-			return hooks.Hook{}, fmt.Errorf("%s.batch: want true or false", prompts.Namespace)
+			return hooks.Definition{}, fmt.Errorf("%s.batch: want true or false", prompts.Namespace)
 		}
 		r.Batch = b
 	}
 	if err := checkTrigger(r, prompts.Namespace, prompts.Namespace+"."); err != nil {
-		return hooks.Hook{}, errors.New(strings.TrimPrefix(err.Error(), prompts.Namespace+": "))
+		return hooks.Definition{}, errors.New(strings.TrimPrefix(err.Error(), prompts.Namespace+": "))
 	}
 	if r.On != nil && len(p.Params) > 0 {
-		return hooks.Hook{}, fmt.Errorf("%s.parameters: a "+edge.EventNoun+" (on events) has none: it gets its event", prompts.Namespace)
+		return hooks.Definition{}, fmt.Errorf("%s.parameters: a "+edge.EventNoun+" (on events) has none: it gets its event", prompts.Namespace)
 	}
 	return r, programs.CheckValues(path, r.Settings(""))
 }
@@ -172,7 +172,7 @@ var (
 	OnEvents  = hooks.Stored{Section: "hooks", Data: "hook-data", Secret: "hook"}
 )
 
-func storedAs(h hooks.Hook) hooks.Stored {
+func storedAs(h hooks.Definition) hooks.Stored {
 	if h.On != nil {
 		return OnEvents
 	}
@@ -202,8 +202,8 @@ func (s Automations) promptPath(name string) string {
 	return filepath.Join(s.Prompts(), name+prompts.Ext)
 }
 
-func (s Automations) programs() programs.Folder[hooks.Hook] {
-	return programs.Folder[hooks.Hook]{Dir: s.Programs(), Noun: edge.Noun, Create: "create", Read: s.readProgram, File: ProgramFileIn,
+func (s Automations) programs() programs.Folder[hooks.Definition] {
+	return programs.Folder[hooks.Definition]{Dir: s.Programs(), Noun: edge.Noun, Create: "create", Read: s.readProgram, File: ProgramFileIn,
 		Check: func(name, from string, raw []byte) (string, []string, error) {
 			h, err := Parse(name, from, string(raw))
 			if err == nil {
@@ -271,57 +271,57 @@ func (s Automations) Load() (hooks.Folder, error) {
 	return out, nil
 }
 
-func (s Automations) readPrompt(name string) (hooks.Hook, error) {
+func (s Automations) readPrompt(name string) (hooks.Definition, error) {
 	path := s.promptPath(name)
 	raw, err := os.ReadFile(path)
 	if err != nil {
-		return hooks.Hook{}, err
+		return hooks.Definition{}, err
 	}
 	h, err := Parse(name, path, string(raw))
 	if err != nil {
-		return hooks.Hook{}, err
+		return hooks.Definition{}, err
 	}
 	h.Dir, h.Path, h.Prompt.Path = s.Prompts(), path, path
 	return h, nil
 }
 
-func (s Automations) readProgram(dir string) (hooks.Hook, error) {
+func (s Automations) readProgram(dir string) (hooks.Definition, error) {
 	name, path := filepath.Base(dir), ProgramFileIn(dir)
 	raw, err := os.ReadFile(path)
 	if err != nil {
-		return hooks.Hook{}, err
+		return hooks.Definition{}, err
 	}
 	h, err := Parse(name, path, string(raw))
 	if err != nil {
-		return hooks.Hook{}, err
+		return hooks.Definition{}, err
 	}
 	if h.Program == nil {
-		return hooks.Hook{}, fmt.Errorf("%s holds a prompt: a prompt is a file of its own (%s)", path, s.promptPath(name))
+		return hooks.Definition{}, fmt.Errorf("%s holds a prompt: a prompt is a file of its own (%s)", path, s.promptPath(name))
 	}
 	p, err := programs.Locate(*h.Program, dir, filepath.Base(path))
 	if err != nil {
-		return hooks.Hook{}, err
+		return hooks.Definition{}, err
 	}
 	h.Dir, h.Path, h.Program = dir, path, &p
 	return h, nil
 }
 
-func (s Automations) Write(name, from string, raw []byte, replace bool) (hooks.Hook, error) {
+func (s Automations) Write(name, from string, raw []byte, replace bool) (hooks.Definition, error) {
 	if !names.Valid(name) {
-		return hooks.Hook{}, fmt.Errorf("%q can't name an %s: lowercase letters, digits and dashes", name, edge.Noun)
+		return hooks.Definition{}, fmt.Errorf("%q can't name an %s: lowercase letters, digits and dashes", name, edge.Noun)
 	}
 	h, err := Parse(name, from, string(raw))
 	if err == nil {
 		err = hooks.RequireOutcome(h)
 	}
 	if err != nil {
-		return hooks.Hook{}, err
+		return hooks.Definition{}, err
 	}
 	switch exists := s.taken(name); {
 	case exists && !replace:
-		return hooks.Hook{}, fmt.Errorf("%s %q already exists (%s); update it instead", edge.Noun, name, s.Path(name))
+		return hooks.Definition{}, fmt.Errorf("%s %q already exists (%s); update it instead", edge.Noun, name, s.Path(name))
 	case !exists && replace:
-		return hooks.Hook{}, fmt.Errorf("no %s %q to update; add it instead", edge.Noun, name)
+		return hooks.Definition{}, fmt.Errorf("no %s %q to update; add it instead", edge.Noun, name)
 	}
 	if h.Program != nil {
 		out, err := s.programs().Write(name, from, raw, s.programs().Exists(name))
@@ -331,14 +331,14 @@ func (s Automations) Write(name, from string, raw []byte, replace bool) (hooks.H
 		return out, err
 	}
 	if err := os.MkdirAll(s.Prompts(), 0o700); err != nil {
-		return hooks.Hook{}, err
+		return hooks.Definition{}, err
 	}
 	if err := atomicfile.Write(s.promptPath(name), raw); err != nil {
-		return hooks.Hook{}, err
+		return hooks.Definition{}, err
 	}
 	if s.programs().Exists(name) {
 		if _, err := s.programs().Delete(name); err != nil {
-			return hooks.Hook{}, err
+			return hooks.Definition{}, err
 		}
 	}
 	return s.readPrompt(name)
@@ -351,10 +351,10 @@ func (s Automations) Delete(name string) (string, error) {
 	return s.programs().Delete(name)
 }
 
-func (s Automations) Add(name, from string, replace bool) (hooks.Hook, error) {
+func (s Automations) Add(name, from string, replace bool) (hooks.Definition, error) {
 	raw, err := os.ReadFile(from)
 	if err != nil {
-		return hooks.Hook{}, err
+		return hooks.Definition{}, err
 	}
 	return s.Write(name, from, raw, replace)
 }
