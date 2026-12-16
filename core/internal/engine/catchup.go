@@ -166,7 +166,7 @@ func (a *App) CheckCatchUp(x *Hook) error {
 	rd := a.Assess(x)
 	var stream []problem.Problem
 	if on := x.On(); on != nil {
-		stream = problemsBelow(a.grower().node(row{Stream{on.Stream}, false}))
+		stream = problemsBelow(a.graph().object(Stream{on.Stream}))
 	}
 	for _, p := range rd.Problems {
 		if !slices.ContainsFunc(stream, func(s problem.Problem) bool { return s.On == p.On }) {

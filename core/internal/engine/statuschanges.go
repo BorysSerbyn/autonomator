@@ -34,7 +34,8 @@ const unloggedKept = 500
 func nodeStatusOf(n Node) nodeStatus {
 	st := nodeStatus{Health: runstatus.HealthOK}
 	if a, ok := n.(*automation); ok {
-		st.Health, _ = a.ran.Calm(a.at)
+		s := a.state.Load()
+		st.Health, _ = s.ran.Calm(s.at)
 	}
 	worst := map[problem.Severity]runstatus.Health{problem.Error: runstatus.HealthError, problem.Attention: runstatus.HealthAttention}
 	for _, p := range n.Problems() {
@@ -51,8 +52,8 @@ func keyOf(n Node) (key string, notified bool) {
 	switch n := n.(type) {
 	case *automation, brokenHook:
 		return "automation:" + n.Name(), true
-	case *dependencyNode:
-		return n.called() + ":" + n.Name(), true
+	case object:
+		return n.definition().called() + ":" + n.Name(), true
 	case *appNode:
 		return "core", false
 	case *remoteNode:
@@ -156,8 +157,8 @@ func turnedRed(n Node, s *runstatus.Status) notifications.Notification {
 
 func recovered(n Node) notifications.Notification {
 	target := n.Target()
-	if x, ok := n.(*automation); ok && x.ran.LastRun != nil {
-		target = runstatus.Target{Hook: x.Name(), Section: x.x.Section(), Run: x.ran.LastRun.ID}.Aimed("")
+	if x, ok := n.(*automation); ok && x.state.Load().ran.LastRun != nil {
+		target = runstatus.Target{Hook: x.Name(), Section: x.x.Section(), Run: x.state.Load().ran.LastRun.ID}.Aimed("")
 	}
 	return notifications.Notification{Source: notifications.SourceSystem, Title: n.Name() + " recovered", Target: target}
 }

@@ -23,6 +23,24 @@ type Problem struct {
 	Fix      said.Text
 	Severity Severity
 	Setup    bool
+	Blocks   bool
+	Opens    runstatus.Target
+}
+
+func (p Problem) Target() runstatus.Target {
+	if p.Opens != (runstatus.Target{}) {
+		return p.Opens
+	}
+	return p.On.Target()
+}
+
+func Blocking(ps []Problem) *Problem {
+	for _, p := range ps {
+		if p.Blocks {
+			return &p
+		}
+	}
+	return nil
 }
 
 func (p Problem) Err() error {

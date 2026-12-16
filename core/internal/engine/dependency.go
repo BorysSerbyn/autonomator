@@ -16,7 +16,7 @@ import (
 
 type Dependency interface {
 	problem.Thing
-	read(a *App, off bool) state
+	object() object
 	outcome() runstatus.Outcome
 	untrusted(a *App) said.Text
 	called() string
@@ -99,6 +99,10 @@ func (n node) unmet(a *App) *problem.Problem {
 	return p
 }
 
+func (r row) unmet(a *App) *problem.Problem {
+	return problem.Blocking(a.graph().object(r.Dependency).Problems())
+}
+
 func unmetIn(a *App, ns []node) []problem.Problem {
 	var out []problem.Problem
 	for _, n := range ns {
@@ -129,95 +133,6 @@ func conflictIn(ns []node) *problem.Problem {
 		}
 	}
 	return nil
-}
-
-type state interface {
-	unmet() *problem.Problem
-	problems() []problem.Problem
-}
-
-func (r row) unmet(a *App) *problem.Problem { return r.read(a, r.Off).unmet() }
-
-type Node interface {
-	problem.Thing
-	Problems() []problem.Problem
-	Below() []Node
-}
-
-type dependencyNode struct {
-	row
-	st    state
-	below []Node
-}
-
-func (n *dependencyNode) Problems() []problem.Problem {
-	var out []problem.Problem
-	if p := n.st.unmet(); p != nil {
-		out = append(out, *p)
-	}
-	return append(out, n.st.problems()...)
-}
-
-func (n *dependencyNode) Below() []Node { return n.below }
-
-type held interface{ held() bool }
-
-func (n *dependencyNode) held() bool { h, ok := n.st.(held); return ok && h.held() }
-
-type grower struct {
-	a     *App
-	nodes map[row]*dependencyNode
-}
-
-func (a *App) grower() *grower { return &grower{a: a, nodes: map[row]*dependencyNode{}} }
-
-func (g *grower) node(r row) *dependencyNode {
-	if n, ok := g.nodes[r]; ok {
-		return n
-	}
-	n := &dependencyNode{row: r, st: r.read(g.a, r.Off)}
-	g.nodes[r] = n
-	if sub, ok := r.Dependency.(Dependent); ok {
-		n.below = g.nodesOf(sub.Dependencies(g.a))
-	}
-	return n
-}
-
-func (g *grower) nodesOf(ds Dependencies) []Node {
-	out := make([]Node, len(ds))
-	for i, d := range ds {
-		out[i] = g.node(d)
-	}
-	return out
-}
-
-func problemsBelow(top Node) []problem.Problem {
-	var out []problem.Problem
-	seen := map[Node]bool{}
-	var visit func(n Node)
-	visit = func(n Node) {
-		if seen[n] {
-			return
-		}
-		seen[n] = true
-		on := problem.Thing(n)
-		d, isDependency := n.(*dependencyNode)
-		if isDependency {
-			on = d.Dependency
-		}
-		for _, p := range n.Problems() {
-			p.On = on
-			out = append(out, p)
-		}
-		if isDependency && d.st.unmet() != nil {
-			return
-		}
-		for _, b := range n.Below() {
-			visit(b)
-		}
-	}
-	visit(top)
-	return out
 }
 
 type unmetError struct {

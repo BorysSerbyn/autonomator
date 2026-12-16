@@ -5,6 +5,7 @@ import (
 	"slices"
 	"strings"
 	"sync"
+	"sync/atomic"
 
 	"github.com/BorysSerbyn/autonomator/core/internal/said"
 
@@ -51,25 +52,34 @@ func (s SignIn) describe(a *App, r *DependencyFacts) {
 	r.SignIn = &v
 }
 
+type signInObject struct {
+	def   SignIn
+	state atomic.Pointer[signInState]
+}
+
 type signInState struct {
-	name            string
 	found, signedIn bool
 	couldntFindOut  string
 }
 
-func (s SignIn) read(a *App, _ bool) state {
-	_, st, ok := a.signInState(s.name)
-	return signInState{s.name, ok, st.SignedIn, st.Problem}
+func (s SignIn) object() object { return &signInObject{def: s} }
+
+func (o *signInObject) Name() string             { return o.def.name }
+func (o *signInObject) Target() runstatus.Target { return o.def.Target() }
+func (o *signInObject) Below() []Node            { return nil }
+func (o *signInObject) definition() Dependency   { return o.def }
+
+func (o *signInObject) gather(a *App) {
+	_, st, ok := a.signInState(o.def.name)
+	o.state.Store(&signInState{ok, st.SignedIn, st.Problem})
 }
 
-func (s signInState) unmet() *problem.Problem {
-	if s.found && !s.signedIn && s.couldntFindOut == "" {
-		return &problem.Problem{What: said.T(s.name + " isn't signed in"), Fix: SignInFix(s.name), Severity: problem.Error, Setup: true}
+func (o *signInObject) Problems() []problem.Problem {
+	if s := o.state.Load(); s != nil && s.found && !s.signedIn && s.couldntFindOut == "" {
+		return []problem.Problem{{What: said.T(o.def.name + " isn't signed in"), Fix: SignInFix(o.def.name), Severity: problem.Error, Setup: true, Blocks: true}}
 	}
 	return nil
 }
-
-func (signInState) problems() []problem.Problem { return nil }
 
 func (a *App) signInSet() *signin.Set {
 	a.passMu.Lock()

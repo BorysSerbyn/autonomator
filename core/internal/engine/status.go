@@ -3,7 +3,6 @@ package engine
 import (
 	"time"
 
-	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/problem"
 	"github.com/BorysSerbyn/autonomator/core/internal/notifications"
 	"github.com/BorysSerbyn/autonomator/core/internal/runstatus"
 )
@@ -27,17 +26,14 @@ func (a *App) status(alive bool, now time.Time) (*runstatus.Status, *appNode, er
 	if err != nil {
 		return nil, nil, err
 	}
-	top, entries, err := a.graph(facts, alive, waiting, now)
+	top, entries, err := a.judgement(facts, alive, waiting, now)
 	if err != nil {
 		return nil, nil, err
 	}
 	s := &runstatus.Status{Entries: entries, Remotes: facts.Remotes, PendingAcknowledgements: len(waiting),
 		Waiting: waiting[:min(len(waiting), runstatus.WaitingShown)], Reasons: []runstatus.Reason{}}
 	for _, p := range problemsBelow(top) {
-		target := p.On.Target()
-		if p.On == problem.Thing(top) && p.Setup {
-			target = runstatus.Target{Action: "show-setup"}
-		}
+		target := p.Target()
 		s.Reasons = append(s.Reasons, runstatus.Reason{Target: target, Text: p.What.String(), Detail: p.Fix.String(),
 			Health: runstatus.Health(p.Severity), Failed: target.Run != "" && !target.Gaps, Setup: p.Setup})
 		if p.Setup {
