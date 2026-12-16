@@ -29,11 +29,30 @@ Rules:
 - the top status is the worst of the automations, the app's own problems (scheduler, backend, data folder, secrets, usage limit) and the remotes' top statuses;
 - "why is it red" is answered by walking down to the problem at the bottom, and a problem shared by many automations is shown once.
 
+**Every node implements one interface.** The app (the root), each automation, each dependency and each remote is a node:
+
+```go
+type Node interface {
+    Name() string
+    Target() runstatus.Target  // where clicking it takes me
+    Problems(f Facts) []problem.Problem
+    Below(f Facts) []Node
+}
+```
+
+- **A node gives its inputs, never its verdict.** Status is one generic walk: the worst severity over a node and everything below it. No node works out its own status, so no two can disagree on what red means.
+- **A node decides what's below it.** An unmet dependency has nothing below it, since nothing behind it is asked. The app leaves out paused automations.
+- **Producing problems is a pure judgement over facts.** `Problems` takes a read-only `Facts` snapshot, never the app itself, and returns values. It doesn't write, connect, retry or clear anything, and the same facts always give the same problems. Slow or side-effecting work (connecting to an MCP server, probing a remote, reading `/usage`) gathers facts instead: the daemon runs it now and then and records what it found, and a producer only reads the record.
+- **A producer doesn't say who a problem is on.** The walk sets `On` to the node it asked.
+
 What the four become:
 - **Status and health:** the tree. Health is a node's worst severity.
 - **Doctor:** the same list of problems. The slow checks (connecting to MCP servers, probing remotes) are run by the daemon now and then, and their results are facts like any other, so doctor and the dot always agree. `doctor` can also run them right now.
 - **Setup:** the open problems marked `setup`. The done steps shown with a ✓ go away.
 - **Notifications:** a thing whose status turns red, or is well again, gets a notification. A thing is identified by its name (plus its core, for a remote's).
+
+Decided since:
+- Pausing a stream turns the automations on it red: they depend on it.
 
 Decided by default (say if any is wrong):
 - A paused automation passes nothing up: its dependencies' problems don't reach the top through it.
@@ -50,7 +69,7 @@ This is a multi-phase plan: too much for one context to hold. It gets its own fe
 | # | Phase | Depends on | What it removes |
 |---|---|---|---|
 | 1 | **The model.** The problem blueprint, each thing producing its own problems, and the tree worked out by one pure function over the facts. Readiness keeps only "can it run" and takes its problems from the tree. Decisions recorded in Technical Decisions. *Merged:* `problem.Problem` (`On`, `What`, `Fix`, `Severity`, `Setup`) and `problem.Node`; `App.Tree` grows the tree, `Readiness` is a hook's branch of it. The tree reads facts through `App` rather than a facts struct, and leaves out the slow checks (MCP connection) for phase 4. A stream failing or waiting for its app no longer stops its hooks listening. Status, doctor and setup still read `Readiness` as before, with each problem naming its own thing. | | `problem.By`, `Spoken`'s grammar, the `self`/`untrusted`/`onlyTrust` flags in `Readiness` |
-| 2 | **Status from the tree.** `run-status.json` becomes the tree's snapshot, written in one place; the `--json` shape and contracts change, and frontends read the new shape with as little change as possible. | 1 | `assess`, `whyUnhealthy`, `entryState`, `turnOnOnly`, `TurnOn`, the stream grouping, `SetupLeft`, `Status.Problem`, the `Text`/`Says` pairs, ten of the eleven writers |
+| 2 | **Status from the tree.** `run-status.json` becomes the tree's snapshot, written in one place; the `--json` shape and contracts change, and frontends read the new shape with as little change as possible. Every node implements `Node`, and producers get only `Facts`: the per-kind cases in `Tree` (`grower.node`'s `Unmet` and `problems`, `ranProblems`, `ownProblems`, `remoteProblems`) and their wrapper types go. | 1 | `assess`, `whyUnhealthy`, `entryState`, `turnOnOnly`, `TurnOn`, the stream grouping, `SetupLeft`, `Status.Problem`, the `Text`/`Says` pairs, ten of the eleven writers |
 | 3 | **Notifications from status changes**, per thing. | 2 | `Red`, the `red` file's keys, `notifyTurnedRed`'s comparisons |
 | 4 | **Doctor from the tree.** The daemon runs the slow checks now and then; doctor prints the problems. | 2 | `Finding`, its ten kinds, `lastRunFinding`, `remoteFindings` as a second path |
 | 5 | **Setup from the tree.** Setup lists the setup problems, and the frontends' setup screens are built on them. | 2, `frontends-decomplexify` merged | `SetupStepFacts`, its ten step kinds and `State` strings, `setupwords.go`'s switch, the frontends' branching on step kinds |
