@@ -14,7 +14,6 @@ import (
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/dispatch"
 	"github.com/BorysSerbyn/autonomator/core/internal/filelock"
 	"github.com/BorysSerbyn/autonomator/core/internal/history"
-	"github.com/BorysSerbyn/autonomator/core/internal/notifications"
 	"github.com/BorysSerbyn/autonomator/core/internal/occurrence"
 	"github.com/BorysSerbyn/autonomator/core/internal/product"
 	"github.com/BorysSerbyn/autonomator/core/internal/programs"
@@ -68,7 +67,7 @@ func (a *App) Daemon(ctx context.Context) error {
 	}
 	recordAgentProblem(a.Layout)
 	remotes := newRemoteKeeper(a.Layout)
-	remotes.changed = wake.poke
+	remotes.changed, remotes.change = wake.poke, a.keeper
 	live.remotes = remotes.list
 	pass := passer(ctx, reload, pl, remotes)
 	go stopWaiting(ctx, a, pl.disp)
@@ -299,7 +298,7 @@ func (a *App) checkGaps(x *Hook, rd Readiness, checked gapChecks, now time.Time)
 }
 
 func pruneHistory(a *App) {
-	if err := notifications.Prune(a.Layout.Notifications(), notificationKeep(a.Layout), time.Now()); err != nil {
+	if err := a.change(&notificationsPruned{At: time.Now()}); err != nil {
 		logf("notifications: %v", err)
 	}
 	vals, err := a.Settings()

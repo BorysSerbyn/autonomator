@@ -262,10 +262,10 @@ func (a *App) notifyCaughtUp(x *Hook, res CaughtUp, now time.Time) {
 	if gaps, err := a.Gaps(x, now); err == nil {
 		body = fmt.Sprintf("%s gaps left.", runstatus.GapCount(len(gaps)))
 	}
-	_, err := addNotification(a.Layout, notifications.Notification{
+	_, err := a.notify(notifications.Notification{
 		Source: notifications.SourceSystem, Title: x.Name() + ": " + title, Body: body,
 		Target: runstatus.Target{Hook: x.Name(), Section: x.Section(), Gaps: true},
-	}, time.Now)
+	}, 0, time.Now())
 	if err != nil {
 		fmt.Fprintln(os.Stderr, "warning: could not record a notification:", err)
 	}

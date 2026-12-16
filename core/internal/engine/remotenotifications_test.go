@@ -4,7 +4,6 @@ package engine
 
 import (
 	"context"
-	"os"
 	"slices"
 	"strings"
 	"testing"
@@ -21,7 +20,7 @@ func keeping(t *testing.T, a *App) (pass func(map[string]config.RemoteCore)) {
 	t.Helper()
 	k := newRemoteKeeper(a.Layout)
 	k.fetchDelay = 20 * time.Millisecond
-	k.changed = func() {}
+	k.changed, k.change = func() {}, a.change
 	keepers.Store(a.Layout.Data(), k)
 	ctx, cancel := context.WithCancel(context.Background())
 	t.Cleanup(func() { cancel(); k.stop() })
@@ -32,10 +31,14 @@ func keeping(t *testing.T, a *App) (pass func(map[string]config.RemoteCore)) {
 
 func snapshot(t *testing.T, a *App) (*notifications.File, bool) {
 	t.Helper()
-	if _, err := os.Stat(a.Layout.RemoteNotifications("homelab")); os.IsNotExist(err) {
+	s, err := atomicfile.ReadStates(a.Layout.State())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, ok := s[notesKey+"homelab"]; !ok {
 		return &notifications.File{}, false
 	}
-	f, err := notifications.Load(a.Layout.RemoteNotifications("homelab"))
+	f, err := a.Layout.notes("homelab")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -66,7 +69,7 @@ func listed(t *testing.T, a *App, pending bool) string {
 func mirrors(t *testing.T, here, there *App) func() bool {
 	return func() bool {
 		copied, ok := snapshot(t, here)
-		theirs, err := notifications.Load(there.Layout.Notifications())
+		theirs, err := there.Notifications()
 		if !ok || err != nil || len(copied.Notifications) != len(theirs.Notifications) {
 			return false
 		}
@@ -98,17 +101,18 @@ func q(n notifications.Notification) string { return "homelab:" + n.ID }
 func TestRemoteNotificationsDelivered(t *testing.T) {
 	here, other, there := testApp(t), testApp(t), testApp(t)
 	useRemote(t, there)
-	gone := []string{here.Layout.RemoteCache("gone"), here.Layout.RemoteNotifications("gone") + ".lock"}
-	for _, f := range gone {
-		if err := atomicfile.WriteJSON(f, struct{}{}); err != nil {
-			t.Fatal(err)
-		}
+	gone := here.Layout.RemoteCache("gone")
+	if err := atomicfile.WriteJSON(gone, struct{}{}); err != nil {
+		t.Fatal(err)
+	}
+	if err := atomicfile.Save(here.Layout.State(), map[string]notifications.File{notesKey + "gone": {}}); err != nil {
+		t.Fatal(err)
 	}
 	setRemote(t, other, "me@homelab")
 	keeping(t, other)
 	setRemote(t, here, "me@homelab")
 	pass := keeping(t, here)
-	if slices.ContainsFunc(gone, func(f string) bool { _, err := os.Stat(f); return err == nil }) {
+	if s, _ := atomicfile.ReadStates(here.Layout.State()); exists(gone) || s[notesKey+"gone"] != nil {
 		t.Fatal("a removed remote's files were kept")
 	}
 	waitUntil(t, "both connected", func() bool {
@@ -132,7 +136,7 @@ func TestRemoteNotificationsDelivered(t *testing.T) {
 	if got := listed(t, other, true); got != all {
 		t.Fatalf("the other client's changed: %s", got)
 	}
-	if n, _ := notifications.Get(there.Layout.Notifications(), second.ID); n.DeliveredAt != nil {
+	if n, _ := ok(there.Notifications())(t).Get(second.ID); n.DeliveredAt != nil {
 		t.Fatal("delivered on the remote")
 	}
 	if err := reloaded(t, here).RemoveRemote("homelab"); err != nil {

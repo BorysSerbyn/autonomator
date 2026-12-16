@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"github.com/BorysSerbyn/autonomator/core/internal/atomicfile"
+	"github.com/BorysSerbyn/autonomator/core/internal/notifications"
 	"github.com/BorysSerbyn/autonomator/core/internal/said"
 
 	"github.com/BorysSerbyn/autonomator/core/internal/edge/store"
@@ -168,6 +169,29 @@ func Ran(t *testing.T, a *engine.App, name string, change func(*runstatus.Ran)) 
 func Record(t *testing.T, a *engine.App, name string, run runstatus.Run) {
 	t.Helper()
 	Ran(t, a, name, func(r *runstatus.Ran) { r.LastRun = &run })
+}
+
+func Notify(t *testing.T, a *engine.App, n notifications.Notification, at time.Time) notifications.Notification {
+	t.Helper()
+	f, err := a.Notifications()
+	if err != nil {
+		t.Fatal(err)
+	}
+	n = notifications.New(n, at)
+	if err := f.Add(n, notifications.DefaultKeep, 0); err != nil {
+		t.Fatal(err)
+	}
+	if err := atomicfile.Save(a.Layout.State(), map[string]*notifications.File{"notifications:": f}); err != nil {
+		t.Fatal(err)
+	}
+	return n
+}
+
+func Mirror(t *testing.T, a *engine.App, remote string, f *notifications.File) {
+	t.Helper()
+	if err := atomicfile.Save(a.Layout.State(), map[string]*notifications.File{"notifications:" + remote: f}); err != nil {
+		t.Fatal(err)
+	}
 }
 
 func WaitOutcome(t *testing.T, a *engine.App, name string, want runstatus.Outcome) {

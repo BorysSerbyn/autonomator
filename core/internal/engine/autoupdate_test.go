@@ -10,7 +10,6 @@ import (
 	"time"
 
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/update"
-	"github.com/BorysSerbyn/autonomator/core/internal/notifications"
 	"github.com/BorysSerbyn/autonomator/core/internal/product"
 	"github.com/BorysSerbyn/autonomator/core/internal/runstatus"
 )
@@ -76,7 +75,7 @@ func TestAutoUpdatePass(t *testing.T) {
 
 	startErr = errors.New("no executable")
 	u.pass(context.Background(), a, now.Add(25*time.Hour))
-	f, err := notifications.Load(a.Layout.Notifications())
+	f, err := a.Notifications()
 	if err != nil {
 		t.Fatal(err)
 	}

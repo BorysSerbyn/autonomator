@@ -21,25 +21,25 @@ func (a *App) addRunNotification(name, section, runID string, n pluginapi.Notice
 	if err := notifications.Valid(n.Title, n.Body, n.URL, n.Acknowledge); err != nil {
 		return notifications.Notification{}, err
 	}
-	note, err := notifications.AddRun(a.Layout.Notifications(), notifications.Notification{
+	return a.notify(notifications.Notification{
 		Source: notifications.SourceRun, Title: n.Title, Body: n.Body, Urgent: n.Urgent, Acknowledge: n.Acknowledge,
 		Target: runstatus.Target{URL: n.URL, Hook: name, Section: section, Run: runID},
-	}, clock, notificationKeep(a.Layout), NotifyLimit)
-	if err != nil || !note.Acknowledge {
-		return note, err
-	}
-	return note, a.statusChanged()
+	}, NotifyLimit, clock())
 }
 
 func (a *App) Acknowledge(ids []string, all bool, now time.Time) ([]notifications.Notification, error) {
 	if len(ids) == 0 && !all {
 		return nil, errors.New("name the notifications to acknowledge, or all of them")
 	}
-	done, err := notifications.Acknowledge(a.Layout.Notifications(), ids, all, now)
+	f, err := a.Notifications()
 	if err != nil {
 		return nil, err
 	}
-	return done, a.statusChanged()
+	done, err := f.Acknowledge(ids, all, now)
+	if err != nil || len(done) == 0 {
+		return done, err
+	}
+	return done, a.change(&acknowledged{IDs: ids, All: all, At: now})
 }
 
 type ClickOutput struct {
@@ -57,7 +57,10 @@ func (a *App) Click(id string, now time.Time) (ClickOutput, error) {
 	if acked {
 		n = done[0]
 	} else {
-		n, err = notifications.Get(a.Layout.Notifications(), id)
+		var f *notifications.File
+		if f, err = a.Notifications(); err == nil {
+			n, err = f.Get(id)
+		}
 	}
 	return ClickOutput{Notification: n.ID, Target: n.Readable().Target, Acknowledged: acked}, err
 }

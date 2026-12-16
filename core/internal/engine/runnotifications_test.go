@@ -24,7 +24,7 @@ func TestRunNotification(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	n, err := notifications.Get(files.Notifications(), id)
+	n, err := ok(files.notes(""))(t).Get(id)
 	if err != nil || n.Source != notifications.SourceRun || !n.Waiting() || !n.Urgent ||
 		n.Hook != "scout" || n.Run != "scout/2026-11-23T090000" || n.Body != "in #team" {
 		t.Fatalf("%+v %v", n, err)
@@ -57,7 +57,7 @@ func TestANotificationOfARunOnEventsSaysItsRoutine(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if n, err := notifications.Get(a.Layout.Notifications(), id); err != nil || n.Hook != "scout" {
+	if n, err := ok(a.Notifications())(t).Get(id); err != nil || n.Hook != "scout" {
 		t.Fatalf("%+v %v", n, err)
 	}
 }

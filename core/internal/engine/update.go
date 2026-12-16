@@ -226,7 +226,7 @@ func (a *App) StartDetachedUpdate(automatic bool) error {
 
 func (a *App) recordUpdate(title, body string) {
 	n := notifications.Notification{Source: notifications.SourceSystem, Target: runstatus.Target{Action: "show-updates"}, Title: title, Body: body}
-	if _, err := addNotification(a.Layout, n, time.Now); err != nil {
+	if _, err := a.notify(n, 0, time.Now()); err != nil {
 		fmt.Fprintln(os.Stderr, "warning: could not record a notification:", err)
 	}
 }

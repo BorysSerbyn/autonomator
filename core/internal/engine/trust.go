@@ -5,6 +5,8 @@ import (
 	"strings"
 	"time"
 
+	"github.com/BorysSerbyn/autonomator/core/internal/atomicfile"
+
 	"github.com/BorysSerbyn/autonomator/core/internal/said"
 
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/problem"
@@ -124,4 +126,39 @@ func LoadForEdit(path string, plugins []pluginapi.Plugin, secrets secrets.Store)
 		return nil, nil, err
 	}
 	return a, unlock, nil
+}
+
+const trustKey = "trust:"
+
+type trusted struct {
+	Approvals map[string]trust.Approval
+	At        time.Time
+}
+
+func (c *trusted) Apply(a *App) error {
+	records := map[string]trust.Record{}
+	for name, ap := range c.Approvals {
+		records[trustKey+name] = trust.Record{Approval: ap.Normalized(), TrustedAt: c.At}
+	}
+	return atomicfile.Save(a.Layout.State(), records)
+}
+
+type trustForgotten struct{ Name string }
+
+func (c *trustForgotten) Apply(a *App) error {
+	return atomicfile.Forget(a.Layout.State(), trustKey+c.Name)
+}
+
+func (a *App) trustRecords() (map[string]trust.Record, error) {
+	s, err := a.states()
+	if err != nil {
+		return nil, err
+	}
+	out := map[string]trust.Record{}
+	for _, key := range s.Keys(trustKey) {
+		if out[strings.TrimPrefix(key, trustKey)], err = atomicfile.Load[trust.Record](s, key); err != nil {
+			return nil, err
+		}
+	}
+	return out, nil
 }

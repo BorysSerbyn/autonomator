@@ -24,6 +24,16 @@ func testApp(t testing.TB) *App {
 	return a
 }
 
+func ok[T any](v T, err error) func(testing.TB) T {
+	return func(t testing.TB) T {
+		t.Helper()
+		if err != nil {
+			t.Fatal(err)
+		}
+		return v
+	}
+}
+
 func recordRan(t testing.TB, a *App, name string, run runstatus.Run) {
 	t.Helper()
 	if err := a.change(&ranRun{Name: name, Run: run}); err != nil {

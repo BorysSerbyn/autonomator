@@ -93,7 +93,7 @@ New releases install by themselves, as soon as no routine or hook is running, an
 `autono uninstall` removes the app, its `autono` link and its login items. Your config, routines, history, logs and secrets stay, unless you add `--purge`.
 
 ## Where things are
-`autono paths` shows where the app keeps its config file, routines and hooks folders, run status, history, notifications and templates. The data folder is `~/Library/Application Support/autonomator/` on macOS, `~/.config/autonomator/` on Linux and `%APPDATA%\autonomator\` on Windows; on macOS the scheduler logs to `~/Library/Logs/autonomator/scheduler.log`, on Windows to `scheduler.log` in the data folder.
+`autono paths` shows where the app keeps its config file, routines and hooks folders, history, saved state (runs, trust, notifications) and templates. The data folder is `~/Library/Application Support/autonomator/` on macOS, `~/.config/autonomator/` on Linux and `%APPDATA%\autonomator\` on Windows; on macOS the scheduler logs to `~/Library/Logs/autonomator/scheduler.log`, on Windows to `scheduler.log` in the data folder.
 
 ## On Linux
 The CLI and the scheduler work as on macOS. Only templates that run on Linux are offered. The scheduler is the systemd user unit `autono-scheduler.service` (logs: `journalctl --user -u autono-scheduler`). systemd runs it only while you're logged in: on a server, to run routines when you're not, turn on lingering once (`sudo loginctl enable-linger $USER`; the installer says so when it's off). If you set `XDG_CONFIG_HOME`, set it for systemd's user session too (`~/.config/environment.d/`), or the scheduler reads another config folder than `autono` (the installer notes it).

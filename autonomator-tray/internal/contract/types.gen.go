@@ -332,7 +332,6 @@ type Notification struct {
 }
 
 type NotificationsFile struct {
-	SchemaVersion int            `json:"schemaVersion"`
 	Notifications []Notification `json:"notifications"`
 }
 
@@ -376,16 +375,16 @@ type Part struct {
 }
 
 type PathsOutput struct {
-	Config        string    `json:"config"`
-	Data          string    `json:"data"`
-	Automations   string    `json:"automations"`
-	Streams       string    `json:"streams,omitempty"`
-	History       string    `json:"history"`
-	Notifications string    `json:"notifications"`
-	MCPChanges    string    `json:"mcpChanges"`
-	FrontendLog   string    `json:"frontendLog"`
-	Templates     string    `json:"templates,omitempty"`
-	Sections      []Section `json:"sections"`
+	Config      string    `json:"config"`
+	Data        string    `json:"data"`
+	Automations string    `json:"automations"`
+	Streams     string    `json:"streams,omitempty"`
+	History     string    `json:"history"`
+	State       string    `json:"state"`
+	MCPChanges  string    `json:"mcpChanges"`
+	FrontendLog string    `json:"frontendLog"`
+	Templates   string    `json:"templates,omitempty"`
+	Sections    []Section `json:"sections"`
 }
 
 type PermissionReport struct {
