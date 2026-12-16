@@ -594,20 +594,11 @@ components:
           type: string
         fix:
           type: string
-        fixSays:
-          $ref: '#/components/schemas/Said'
-        says:
-          $ref: '#/components/schemas/Said'
+        setup:
           description: |-
-            Says and FixSays are Text and Fix as values (their kind and what they're
-            about), as the core gives them; frontends read Text and Fix.
-        stream:
-          description: |-
-            Stream is the stream it's about, when it's the stream it listens to that
-            has it (Text then says it of the stream): everything on that stream
-            has it, so run status gives it one reason, about the
-            stream.
-          type: string
+            Setup is true for a one-time step only I can take (trust it, sign in,
+            allow a permission), which setup lists.
+          type: boolean
         subject:
           type: string
         text:
@@ -615,11 +606,6 @@ components:
             Text says what's wrong, as a sentence would; Fix the command or step
             that fixes it, when there is one.
           type: string
-        untrusted:
-          description: |-
-            Untrusted is true for its own trust: it isn't trusted (yet, or since it
-            changed), which turning it on fixes.
-          type: boolean
         warning:
           description: |-
             Warning is a finding that doesn't make the status red, nor doctor
@@ -833,17 +819,18 @@ components:
         gaps:
           description: |-
             Gaps is how many gaps it has (each-run stands-alone), and OldestGap
-            the oldest of them. A health reset doesn't clear them. GapsText says
-            them in words, with the count ("1000+ runs to catch up, the oldest …").
+            the oldest of them. A health reset doesn't clear them.
           type: integer
         gapsText:
+          description: |-
+            GapsText says Gaps in words, with the count ("1000+ runs to catch
+            up, the oldest …").
           type: string
         health:
           description: |-
-            Health is its own verdict: error when it makes the app's
-            health error; attention when nothing is wrong but it has gaps; ok
-            while it's enabled and fine; none while it's paused or, after a
-            health reset (with no gaps), until it runs again.
+            Health is its own verdict: the worst of its problems, its runs' and
+            those of what it needs; ok while it's enabled and fine; none while it's
+            paused or, after a health reset (with no gaps), until it runs again.
           enum:
             - ok
             - error
@@ -889,8 +876,8 @@ components:
         nextRunAt:
           description: |-
             NextRunAt is the next occurrence the scheduler will handle (enabled and
-            scheduled only). The scheduler moves it forward as soon as it picks an occurrence
-            up, so one more than SchedulerGrace in the past means it didn't.
+            scheduled only). One more than SchedulerGrace in the past means it
+            didn't.
           format: date-time
           type: string
         nextRunText:
@@ -1003,9 +990,6 @@ components:
             Summary is its state in a few words ("Next: tomorrow 09:20", "standup
             failed", "Paused"), for frontends to show as is.
           type: string
-        summarySays:
-          $ref: '#/components/schemas/Said'
-          description: SummarySays is Summary as a value, as the core gives it.
         tag:
           description: |-
             Tag is the word shown beside its name in a list, when one is ("Prompt",
@@ -1035,12 +1019,6 @@ components:
             Trusted is whether it may run for real: what it can reach is what I
             trusted, and so is each app or stream it depends on; Untrusted says
             why not.
-          type: boolean
-        turnOn:
-          description: |-
-            TurnOn is true when all that keeps it from running is that it, or what
-            it depends on, isn't trusted: turning it on fixes it, setup lists it,
-            and it's no reason of its own (setup's reason covers it).
           type: boolean
         untrusted:
           type: string
@@ -2402,10 +2380,11 @@ components:
           type: boolean
         health:
           description: |-
-            Health is the app's verdict, from all that's true now: error while
-            anything is wrong (whatever else is true); attention while nothing
-            is, but something waits for me to see to it (a notification to
-            acknowledge, gaps to catch up); ok while what runs is on and fine; none while none is on.
+            Health is the app's verdict: the worst of its own problems, the
+            automations that are on and the remotes (error, or attention while
+            nothing is wrong but something waits for me: a notification to
+            acknowledge, gaps to catch up); ok while what runs is on and fine;
+            none while none is on.
           enum:
             - ok
             - error
@@ -2418,21 +2397,11 @@ components:
             acknowledge them; any makes health attention, unless something makes
             it error.
           type: integer
-        problem:
-          description: |-
-            Problem says why the scheduler can't work right now (e.g. the config
-            file doesn't load); set and cleared by the scheduler on every check.
-          type: string
-        problemSays:
-          $ref: '#/components/schemas/Said'
-          description: |-
-            ProblemSays is Problem as a value, as the core gives it; frontends read
-            Problem.
         reasons:
           description: |-
-            Reasons say why health is error or attention, in words, for frontends
-            to show as they are; empty when it's neither. They come from the same
-            rules as health: with error, those needing attention are among them.
+            Reasons are the problems that make health error or attention, each
+            once however many things it holds up, in words for frontends to show as
+            they are; empty when it's neither.
           items:
             $ref: '#/components/schemas/RunStatusReason'
           type: array
@@ -2449,13 +2418,11 @@ components:
           type: array
         schemaVersion:
           type: integer
-        setupLeft:
+        setup:
           description: |-
-            SetupLeft names the setup steps still to do (`setup --json`'s titles;
-            empty when setup is done). Unfinished setup makes health error.
-          items:
-            type: string
-          type: array
+            Setup is how many of the problems are setup steps still to take (`setup`
+            lists them); none when setup is done.
+          type: integer
         summary:
           description: Summary is the state in a few words ("All good"), for frontends to show when there are no reasons.
           type: string
@@ -2518,17 +2485,18 @@ components:
         gaps:
           description: |-
             Gaps is how many gaps it has (each-run stands-alone), and OldestGap
-            the oldest of them. A health reset doesn't clear them. GapsText says
-            them in words, with the count ("1000+ runs to catch up, the oldest …").
+            the oldest of them. A health reset doesn't clear them.
           type: integer
         gapsText:
+          description: |-
+            GapsText says Gaps in words, with the count ("1000+ runs to catch
+            up, the oldest …").
           type: string
         health:
           description: |-
-            Health is its own verdict: error when it makes the app's
-            health error; attention when nothing is wrong but it has gaps; ok
-            while it's enabled and fine; none while it's paused or, after a
-            health reset (with no gaps), until it runs again.
+            Health is its own verdict: the worst of its problems, its runs' and
+            those of what it needs; ok while it's enabled and fine; none while it's
+            paused or, after a health reset (with no gaps), until it runs again.
           enum:
             - ok
             - error
@@ -2556,8 +2524,8 @@ components:
         nextRunAt:
           description: |-
             NextRunAt is the next occurrence the scheduler will handle (enabled and
-            scheduled only). The scheduler moves it forward as soon as it picks an occurrence
-            up, so one more than SchedulerGrace in the past means it didn't.
+            scheduled only). One more than SchedulerGrace in the past means it
+            didn't.
           format: date-time
           type: string
         noun:
@@ -2599,18 +2567,9 @@ components:
             Summary is its state in a few words ("Next: tomorrow 09:20", "standup
             failed", "Paused"), for frontends to show as is.
           type: string
-        summarySays:
-          $ref: '#/components/schemas/Said'
-          description: SummarySays is Summary as a value, as the core gives it.
         target:
           $ref: '#/components/schemas/RunStatusTarget'
           description: 'Target is what choosing its row shows: its window, on its review.'
-        turnOn:
-          description: |-
-            TurnOn is true when all that keeps it from running is that it, or what
-            it depends on, isn't trusted: turning it on fixes it, setup lists it,
-            and it's no reason of its own (setup's reason covers it).
-          type: boolean
       required:
         - name
         - section
@@ -2677,30 +2636,16 @@ components:
       properties:
         fix:
           type: string
-        fixSays:
-          $ref: '#/components/schemas/Said'
-        says:
-          $ref: '#/components/schemas/Said'
+        setup:
           description: |-
-            Says and FixSays are Text and Fix as values (their kind and what they're
-            about), as the core gives them; frontends read Text and Fix.
-        stream:
-          description: |-
-            Stream is the stream it's about, when it's the stream it listens to that
-            has it (Text then says it of the stream): everything on that stream
-            has it, so run status gives it one reason, about the
-            stream.
-          type: string
+            Setup is true for a one-time step only I can take (trust it, sign in,
+            allow a permission), which setup lists.
+          type: boolean
         text:
           description: |-
             Text says what's wrong, as a sentence would; Fix the command or step
             that fixes it, when there is one.
           type: string
-        untrusted:
-          description: |-
-            Untrusted is true for its own trust: it isn't trusted (yet, or since it
-            changed), which turning it on fixes.
-          type: boolean
       required:
         - text
       type: object
@@ -2729,12 +2674,10 @@ components:
           type: string
         detail:
           type: string
-        detailSays:
-          $ref: '#/components/schemas/Said'
         failed:
           description: |-
-            Failed is true when it's about a run that didn't succeed (its outcome's
-            health is error): frontends mark it as a failed run.
+            Failed is true when it's about a run that didn't succeed: frontends
+            mark it as a failed run.
           type: boolean
         gaps:
           description: |-
@@ -2743,8 +2686,8 @@ components:
           type: boolean
         health:
           description: |-
-            Health is what it makes the app's health: error, or attention (gaps
-            to catch up, notifications to acknowledge).
+            Health is its severity: error, or attention (gaps to catch up,
+            notifications to acknowledge).
           enum:
             - error
             - attention
@@ -2762,24 +2705,22 @@ components:
           type: string
         run:
           type: string
-        says:
-          $ref: '#/components/schemas/Said'
-          description: |-
-            Says and DetailSays are Text and Detail as values (their kind and what
-            they're about), as the core gives them; frontends read Text and Detail.
         section:
           description: Section is the section Hook is shown in.
           enum:
             - routines
             - hooks
           type: string
+        setup:
+          description: Setup is true for a setup step still to take (setup lists it).
+          type: boolean
         stream:
           description: Stream is the stream it's about.
           type: string
         text:
           description: |-
-            Text is a short headline ("standup failed"); Detail the full story (the
-            run's reason), for frontends to show on demand.
+            Text says what's wrong ("standup failed", "the app mail isn't installed");
+            Detail how to fix it, when there's a fix, for frontends to show on demand.
           type: string
         url:
           description: 'URL, for open-url: an http or https link.'

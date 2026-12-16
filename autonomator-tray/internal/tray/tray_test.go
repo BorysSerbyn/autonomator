@@ -196,12 +196,12 @@ func TestRunOffersTemplateUpdates(t *testing.T) {
 func TestOpeningTheAppOpensSetupOrSettings(t *testing.T) {
 	f := newFakeCLI(t)
 	tr, _, _, w := newTray(t, f)
-	f.answer("status --json", `{"schemaVersion":3,"health":"error","busy":false,"setupLeft":["backend"],"routines":[]}`)
+	f.answer("status --json", `{"schemaVersion":4,"health":"error","busy":false,"setup":1,"routines":[]}`)
 	tr.OpenApp()
 	if !f.hasRun("login-items start --json") || !w.has(Window{Kind: SetupWindow}) {
 		t.Fatalf("%q %+v", f.ran(), w.opened)
 	}
-	f.answer("status --json", `{"schemaVersion":3,"health":"ok","busy":false,"routines":[]}`)
+	f.answer("status --json", `{"schemaVersion":4,"health":"ok","busy":false,"routines":[]}`)
 	tr.OpenApp()
 	if !w.has(Window{Kind: SettingsWindow}) {
 		t.Fatalf("%+v", w.opened)

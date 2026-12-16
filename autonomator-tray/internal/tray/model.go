@@ -255,7 +255,7 @@ func shorten(s string) string {
 }
 
 func ReopenWindow(s *contract.RunStatus) Window {
-	if s != nil && len(s.SetupLeft) > 0 {
+	if s != nil && s.Setup > 0 {
 		return Window{Kind: SetupWindow}
 	}
 	return Window{Kind: SettingsWindow}

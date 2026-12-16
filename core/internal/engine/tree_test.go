@@ -3,7 +3,6 @@
 package engine
 
 import (
-	"context"
 	"slices"
 	"testing"
 	"time"
@@ -17,10 +16,9 @@ func TestAProblemLivesOnTheBrokenThingAndPassesUpThroughWhatIsOn(t *testing.T) {
 	addStream(t, a, "cal", "executable: ./watch\nmode: live\nneeds: [cal-app]\n", "true\n")
 	addOnEvents(t, a, "brief", "hook.yaml", recordingHook, "true\n")
 	addOnEvents(t, a, "digest", "hook.yaml", recordingHook, "true\n")
-	until := time.Now().Add(time.Hour)
 	grow := func() Tree {
 		t.Helper()
-		tree, err := a.reloaded(t).Tree(context.Background(), &runstatus.Status{ValidUntil: &until}, time.Now())
+		tree, err := a.reloaded(t).Tree(Facts{Facts: &runstatus.Facts{}, Alive: true}, time.Now())
 		if err != nil {
 			t.Fatal(err)
 		}

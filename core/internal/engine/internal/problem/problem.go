@@ -3,10 +3,14 @@ package problem
 import (
 	"slices"
 
+	"github.com/BorysSerbyn/autonomator/core/internal/runstatus"
 	"github.com/BorysSerbyn/autonomator/core/internal/said"
 )
 
-type Thing interface{ Name() string }
+type Thing interface {
+	Name() string
+	Target() runstatus.Target
+}
 
 type Severity string
 

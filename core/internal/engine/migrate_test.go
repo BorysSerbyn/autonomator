@@ -104,10 +104,11 @@ func TestAnAppNamingItsProcessGetsARunningScriptAndStaysTrusted(t *testing.T) {
 	}
 }
 
-func TestHooksJoinTheRoutinesInRunStatus(t *testing.T) {
+func TestHooksJoinTheRoutinesInRunStatusAndItsFactsMoveOut(t *testing.T) {
 	a := testApp(t)
 	status := `{"schemaVersion": 2, "routines": [{"name": "standup", "enabled": true}],
-		"hooks": [{"name": "open-meet", "enabled": true, "stream": "cal", "lastRun": {"id": "r1", "startedAt": "2026-12-01T09:00:00Z", "outcome": "failed"}}]}`
+		"hooks": [{"name": "open-meet", "enabled": true, "stream": "cal", "gaps": 2, "lastRun": {"id": "r1", "startedAt": "2026-12-01T09:00:00Z", "outcome": "failed"}}],
+		"remotes": [{"name": "homelab", "state": "connected", "since": "2026-12-01T09:00:00Z"}]}`
 	if err := os.WriteFile(a.Layout.RunStatus(), []byte(status), 0o600); err != nil {
 		t.Fatal(err)
 	}
@@ -121,6 +122,10 @@ func TestHooksJoinTheRoutinesInRunStatus(t *testing.T) {
 	}
 	if e := s.Entry("open-meet"); e.Stream != "cal" || e.LastRun == nil || e.LastRun.ID != "r1" || s.Entry("standup").Name == "" {
 		t.Errorf("run status: %+v", s.Entries)
+	}
+	f, err := runstatus.LoadFacts(a.Layout.RunFacts())
+	if ran := f.Ran("open-meet"); err != nil || ran.LastRun == nil || ran.LastRun.ID != "r1" || ran.Gaps != 2 || len(f.Remotes) != 1 || f.Remotes[0].Name != "homelab" {
+		t.Errorf("run facts: %+v %v", f, err)
 	}
 	if b, _ := os.ReadFile(a.Layout.Red()); !strings.Contains(string(b), `"routine:open-meet"`) || strings.Contains(string(b), "hook:") {
 		t.Errorf("red: %s", b)
@@ -199,7 +204,7 @@ func TestA660DataFolderMovesIntoTheAutomationsFolderAndKeepsWhatItHad(t *testing
 	if on, _ := a.Enabled(backupX); on {
 		t.Error("the paused program was turned on")
 	}
-	status, _ := a.RunStatus()
+	status, _ := a.RunFacts()
 	for name, x := range map[string]*Hook{"backup": backupX, "open-meet": meetX} {
 		if v := x.View(a, status, time.Now()); v.Program == nil || len(v.Program.Secrets) != 1 || !v.Program.Secrets[0].Stored {
 			t.Errorf("%s lost its secret: %+v", name, v.Program)
@@ -248,7 +253,7 @@ func TestAMigrationThatFailsStopsThereAndARetryCompletesIt(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	status, _ := b.RunStatus()
+	status, _ := b.RunFacts()
 	if v := x.View(b, status, time.Now()); v.Program == nil || !v.Program.Secrets[0].Stored {
 		t.Fatalf("signed out after the retry: %+v", v.Program)
 	}

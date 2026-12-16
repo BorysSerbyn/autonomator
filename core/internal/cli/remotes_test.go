@@ -87,10 +87,10 @@ func TestDoctorRemotes(t *testing.T) {
 	}
 	must(t, atomicfile.Write(a.Layout.SSHAgentProblem(), []byte("no agent")))
 	now := time.Now()
-	if err := runstatus.SetRemotes(a.Layout.RunStatus(), []runstatus.Remote{
+	if _, err := runstatus.SetRemotes(a.Layout.RunFacts(), []runstatus.Remote{
 		{Name: "homelab", State: runstatus.RemoteUnreachable, Since: now, Problem: "timed out"},
 		{Name: "pi", State: runstatus.RemoteConnected, Since: now, SchedulerAlive: true, Health: runstatus.HealthOK},
-	}, now); err != nil {
+	}); err != nil {
 		t.Fatal(err)
 	}
 	out, _ := cli(t, cfg, "doctor", "--json")

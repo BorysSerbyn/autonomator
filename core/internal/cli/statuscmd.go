@@ -14,7 +14,6 @@ import (
 	"github.com/spf13/cobra"
 
 	"github.com/BorysSerbyn/autonomator/core/internal/engine"
-	"github.com/BorysSerbyn/autonomator/core/internal/product"
 	"github.com/BorysSerbyn/autonomator/core/internal/runstatus"
 )
 
@@ -35,6 +34,7 @@ func newStatusCmd() *cobra.Command {
 			if watch {
 				return watchStatus(cmd.Context(), a.Layout.RunStatus(), cmd.OutOrStdout())
 			}
+			_ = a.WriteStatus(time.Now())
 			s, err := a.RunStatus()
 			if err != nil {
 				return err
@@ -90,13 +90,6 @@ func printStatus(w io.Writer, s *runstatus.Status) {
 		fmt.Fprintf(w, "%s: %s\n", s.Health, s.Summary)
 	} else {
 		fmt.Fprintln(w, s.Health)
-	}
-	if !s.SchedulerAlive(time.Now()) {
-		fmt.Fprintf(w, "The scheduler isn't responding (no recent heartbeat): `%s login-items start` starts it, `%s doctor` says more.\n",
-			product.Command, product.Command)
-	}
-	if s.Problem != "" {
-		fmt.Fprintln(w, "Problem:", s.Problem)
 	}
 	for _, r := range s.Reasons {
 		fmt.Fprintln(w, "-", r.Text)

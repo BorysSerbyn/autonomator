@@ -142,16 +142,11 @@ func Fixture(t *testing.T, hooksByConcurrency map[string]string, gates map[strin
 }
 
 func LastRun(a *engine.App, name string) *runstatus.Run {
-	s, err := runstatus.Load(a.Layout.RunStatus())
+	f, err := runstatus.LoadFacts(a.Layout.RunFacts())
 	if err != nil {
 		return nil
 	}
-	for _, r := range s.Entries {
-		if r.Name == name {
-			return r.LastRun
-		}
-	}
-	return nil
+	return f.Ran(name).LastRun
 }
 
 func WaitOutcome(t *testing.T, a *engine.App, name string, want runstatus.Outcome) {

@@ -1,5 +1,5 @@
 {
-  "schemaVersion": 3,
+  "schemaVersion": 4,
   "updatedAt": "2026-11-17T08:05:00Z",
   "validUntil": "2026-11-17T08:06:00Z",
   "health": "error",
@@ -31,6 +31,7 @@
       "enabled": true,
       "lastRun": {
         "startedAt": "2026-11-17T08:04:00Z",
+        "id": "standup/2026-11-17T080400",
         "outcome": "needs-reauth",
         "reason": "tracker: token expired",
         "health": "error"
@@ -51,14 +52,16 @@
     {
       "action": "show-run",
       "routine": "standup",
+      "run": "standup/2026-11-17T080400",
       "text": "standup needs a sign-in",
-      "detail": "tracker: token expired",
-      "health": "error"
+      "detail": "autono runs show standup/2026-11-17T080400",
+      "health": "error",
+      "failed": true
     },
     {
       "action": "show-remotes",
       "text": "homelab can't be reached (since today 07:50)",
-      "detail": "ssh: connect to host homelab port 22: Connection refused",
+      "detail": "run `ssh homelab` yourself to see why, then `autono remotes check homelab`",
       "remote": "homelab",
       "health": "error"
     }

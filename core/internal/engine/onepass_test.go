@@ -37,7 +37,7 @@ func TestOnePassReadsEachSecretOnce(t *testing.T) {
 	}
 	b.OnePass()
 	store.gets = map[string]int{}
-	status, _ := b.RunStatus()
+	status, _ := b.RunFacts()
 	for range 3 {
 		for _, name := range []string{"backup", "open-meet"} {
 			x, err := b.Runnable(name)

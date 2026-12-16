@@ -56,7 +56,7 @@ func newRunnablesListCmd(g group) *cobra.Command {
 					return nil, err
 				}
 				warnBroken(cmd, broken)
-				status, err := a.RunStatus()
+				status, err := a.RunFacts()
 				if err != nil {
 					fmt.Fprintf(cmd.ErrOrStderr(), "warning: can't read run status: %v\n", err)
 				}

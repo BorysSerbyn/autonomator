@@ -53,6 +53,7 @@ var migrations = []migration{
 	setupNotifications,
 	notificationWords,
 	writesAsCalls,
+	runFactsApart,
 }
 
 func retired(*App, secrets.Store) error { return nil }

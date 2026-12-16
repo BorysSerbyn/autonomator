@@ -57,7 +57,7 @@ func TestNotificationsAck(t *testing.T) {
 		ids = append(ids, addNotification(t, a, notifications.Notification{Source: notifications.SourceRun, Title: title, Body: "b", Acknowledge: true, Target: runstatus.Target{Hook: "r"}}, now))
 	}
 	addNotification(t, a, notifications.Notification{Source: notifications.SourceSystem, Title: "r failed", Target: runstatus.Target{Hook: "r"}}, now.Add(-time.Hour))
-	must(t, a.SyncStatus(now))
+	must(t, a.WriteStatus(now))
 	if waiting := cliJSON[[]notifications.Notification](t, cfg, "notifications", "list", "--waiting"); len(waiting) != 2 {
 		t.Fatalf("waiting: %+v", waiting)
 	}
@@ -83,7 +83,7 @@ func TestNotificationClickAcknowledges(t *testing.T) {
 	plain := addNotification(t, a, notifications.Notification{Source: notifications.SourceRun, Title: "FYI", Target: runstatus.Target{Hook: "r", URL: "https://example.com/fyi"}}, time.Now())
 	asked := addNotification(t, a, notifications.Notification{Source: notifications.SourceRun, Title: "Ana asked for a review", Body: "b",
 		Acknowledge: true, Target: runstatus.Target{Hook: "r", URL: "https://github.com/o/r/pull/2"}}, time.Now())
-	must(t, a.SyncStatus(time.Now()))
+	must(t, a.WriteStatus(time.Now()))
 	if got := cliJSON[engine.ClickOutput](t, cfg, "notifications", "open", plain); got.Acknowledged || waiting() != 1 {
 		t.Fatalf("a plain click: %+v, %d waiting", got, waiting())
 	}

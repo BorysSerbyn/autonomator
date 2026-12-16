@@ -168,7 +168,7 @@ func TestABrokenSettingOffersNoTurnOnAndSaysWhy(t *testing.T) {
 	x, _ := a.Runnable("r")
 	enginetest.Set(t, a.Layout.Config(), "routines.r.folder", "relative/path", x.Settings()...)
 	v := x.View(a, nil, time.Now())
-	if len(v.Problems) != 1 || !strings.Contains(v.Problems[0].Says.String(), "absolute path") || slices.ContainsFunc(v.Actions, func(ac engine.Action) bool { return ac.Name == "turn-on" }) {
+	if len(v.Problems) != 1 || !strings.Contains(v.Problems[0].Text, "absolute path") || slices.ContainsFunc(v.Actions, func(ac engine.Action) bool { return ac.Name == "turn-on" }) {
 		t.Fatalf("problems %+v, actions %+v", v.Problems, v.Actions)
 	}
 	if _, err := a.ReviewTrust(x); err == nil {

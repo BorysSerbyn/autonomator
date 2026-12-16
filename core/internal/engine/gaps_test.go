@@ -41,7 +41,7 @@ func entryOf(t *testing.T, a *App, name string) runstatus.Entry {
 
 func TestGapsByEachRun(t *testing.T) {
 	a := testApp(t)
-	const sched = "autonomator.schedule: \"0 * * * *\"\nautonomator.staleness: 2h\n"
+	const sched = "autonomator.schedule: \"0 * * * *\"\nautonomator.staleness: 2h\nautonomator.outcome: {done: It went., nothingToDo: []}\n"
 	sheet := writePrompt(t, a, "timesheet", sched+"autonomator.each-run: stands-alone\n")
 	login := writePrompt(t, a, "login", sched)
 	hour := time.Now().Truncate(time.Hour)

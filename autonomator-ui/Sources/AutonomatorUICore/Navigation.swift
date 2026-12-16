@@ -33,7 +33,7 @@ public enum SidebarSection: String, CaseIterable, Hashable, Sendable {
             let n = status?.pendingAcknowledgements ?? 0
             return n > 0 ? "\(n)" : nil
         case .setup:
-            let n = status?.setupLeft?.count ?? 0
+            let n = status?.setup ?? 0
             return n > 0 ? "\(n) to do" : nil
         default: return nil
         }

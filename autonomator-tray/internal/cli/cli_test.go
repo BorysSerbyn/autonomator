@@ -159,10 +159,10 @@ func TestSigningInAndFiringHaveNoTimeLimit(t *testing.T) {
 
 func TestParseStatus(t *testing.T) {
 	for line, ok := range map[string]bool{
-		`{"schemaVersion":3,"updatedAt":"2026-11-17T08:05:00Z","health":"ok","busy":false,"routines":[]}`:        true,
-		`{"schemaVersion":3,"updatedAt":"2026-11-17T08:05:00Z","health":"attention","busy":false,"routines":[]}`: true,
+		`{"schemaVersion":4,"updatedAt":"2026-11-17T08:05:00Z","health":"ok","busy":false,"routines":[]}`:        true,
+		`{"schemaVersion":4,"updatedAt":"2026-11-17T08:05:00Z","health":"attention","busy":false,"routines":[]}`: true,
 		`{"schemaVersion":2,"updatedAt":"2026-11-17T08:05:00Z","health":"ok","busy":false,"routines":[]}`:        false,
-		`{"schemaVersion":3,"updatedAt":"2026-11-17T08:05:00Z","health":"great","busy":false,"routines":[]}`:     false,
+		`{"schemaVersion":4,"updatedAt":"2026-11-17T08:05:00Z","health":"great","busy":false,"routines":[]}`:     false,
 		`not json`: false,
 	} {
 		if got := ParseStatus([]byte(line)) != nil; got != ok {
@@ -176,7 +176,7 @@ func TestFollowRestartsTheWatch(t *testing.T) {
 	RestartDelay = 10 * time.Millisecond
 	t.Cleanup(func() { RestartDelay = saved })
 	c := fake(t, `[ "$*" = "status --watch" ] || exit 2
-echo '{"schemaVersion":3,"updatedAt":"2026-11-17T08:05:00Z","health":"ok","busy":true,"routines":[{"name":"a","enabled":true}]}'
+echo '{"schemaVersion":4,"updatedAt":"2026-11-17T08:05:00Z","health":"ok","busy":true,"routines":[{"name":"a","enabled":true}]}'
 echo 'garbage'
 `)
 	ctx, cancel := context.WithCancel(context.Background())

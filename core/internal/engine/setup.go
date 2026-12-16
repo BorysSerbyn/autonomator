@@ -6,41 +6,14 @@ import (
 	"fmt"
 	"slices"
 	"strings"
-	"time"
 
 	"github.com/BorysSerbyn/autonomator/core/internal/said"
 
 	"github.com/BorysSerbyn/autonomator/core/internal/apps"
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/problem"
 	"github.com/BorysSerbyn/autonomator/core/internal/llm/api"
-	"github.com/BorysSerbyn/autonomator/core/internal/runstatus"
 	"github.com/BorysSerbyn/autonomator/core/internal/settings"
 )
-
-func (a *App) SetupLeft() ([]string, error) {
-	out, err := a.Setup()
-	if err != nil {
-		return nil, err
-	}
-	var left []string
-	for _, st := range out.Steps {
-		if !st.Done && !st.Optional {
-			left = append(left, st.Title)
-		}
-	}
-	return left, nil
-}
-
-func (a *App) RecordSetup(now time.Time) error {
-	left, err := a.SetupLeft()
-	if err != nil {
-		return fmt.Errorf("setup: %w", err)
-	}
-	if err := runstatus.SetSetup(a.Layout.RunStatus(), left, now); err != nil {
-		return fmt.Errorf("run status: %w", err)
-	}
-	return nil
-}
 
 func (a *App) Setup() (SetupFacts, error) {
 	installed, _, err := a.Runnables()

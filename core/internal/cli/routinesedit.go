@@ -36,7 +36,7 @@ func newClockShowCmd(g group) *cobra.Command {
 				if err != nil {
 					return views.HookView{}, err
 				}
-				status, err := a.RunStatus()
+				status, err := a.RunFacts()
 				if err != nil {
 					fmt.Fprintf(cmd.ErrOrStderr(), "warning: can't read run status: %v\n", err)
 				}
@@ -85,7 +85,7 @@ func printHook(out io.Writer, d views.HookView) {
 		fmt.Fprintf(out, "  program   %s (writes: %v)\n", p.Executable, p.Writes)
 	}
 	for _, p := range d.Problems {
-		if !p.Untrusted {
+		if !ownTrust(d, p) {
 			fmt.Fprintf(out, "  problem   %s\n", p.Text)
 		}
 	}
@@ -306,7 +306,7 @@ func newClockCheckCmd() *cobra.Command {
 			broken := func(name, why string) {
 				rows = append(rows, views.HookView{Entry: runstatus.Entry{Name: name, Problems: []runstatus.Problem{{Text: why}}}})
 			}
-			status, _ := a.RunStatus()
+			status, _ := a.RunFacts()
 			if len(args) == 1 {
 				x, err := autos.find(a, args[0])
 				if err != nil {
@@ -336,7 +336,7 @@ func newClockCheckCmd() *cobra.Command {
 				for _, w := range r.Warnings {
 					warn += "\n      warning: " + w
 				}
-				i := slices.IndexFunc(r.Problems, func(p runstatus.Problem) bool { return !p.Untrusted })
+				i := slices.IndexFunc(r.Problems, func(p runstatus.Problem) bool { return !ownTrust(r, p) })
 				switch {
 				case i < 0 && r.Program != nil:
 					return true, fmt.Sprintf("ok    %s (program)%s", r.Name, warn)
@@ -352,7 +352,7 @@ func newClockCheckCmd() *cobra.Command {
 	return cmd
 }
 
-func checked(cmd *cobra.Command, a *engine.App, x *engine.Hook, status *runstatus.Status) views.HookView {
+func checked(cmd *cobra.Command, a *engine.App, x *engine.Hook, status *runstatus.Facts) views.HookView {
 	v := views.Hook(x.CheckedView(cmd.Context(), a, status, time.Now()), time.Now())
 	v.Warnings = append(v.Warnings, leftBehind(a, x)...)
 	return v
@@ -386,3 +386,5 @@ func fileExists(path string) bool {
 	_, err := os.Stat(path)
 	return err == nil
 }
+
+func ownTrust(v views.HookView, p runstatus.Problem) bool { return p.Setup && p.Text == v.Untrusted }

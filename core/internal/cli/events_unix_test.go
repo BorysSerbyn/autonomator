@@ -68,7 +68,9 @@ func TestEventsPrintWhatComesAsAStreamsEvents(t *testing.T) {
 		t.Fatal("no cursor first")
 	}
 	after := addNotification(t, a, notifications.Notification{Source: notifications.SourceRun, Title: "after"}, time.Now())
-	must(t, runstatus.SetSetup(a.Layout.RunStatus(), []string{"Sign in to Slack"}, time.Now()))
+	must(t, runstatus.Write(a.Layout.RunStatus(), time.Now(), func(*runstatus.Status) (*runstatus.Status, error) {
+		return &runstatus.Status{Reasons: []runstatus.Reason{{Text: "after waits for me to acknowledge it", Health: runstatus.HealthAttention}}}, nil
+	}))
 	got := map[string]occurrence.Observed{}
 	var cursor string
 	for len(got) < 2 || cursor == "" {
@@ -86,7 +88,7 @@ func TestEventsPrintWhatComesAsAStreamsEvents(t *testing.T) {
 	if n := got["notification"]; n.Data["title"] != "after" {
 		t.Fatalf("%+v", n)
 	}
-	if s := got["status"]; s.Data["health"] != string(runstatus.HealthError) || len(s.Data["reasons"].([]any)) == 0 {
+	if s := got["status"]; s.Data["health"] != string(runstatus.HealthAttention) || len(s.Data["reasons"].([]any)) == 0 {
 		b, _ := json.Marshal(s)
 		t.Fatalf("%s", b)
 	}

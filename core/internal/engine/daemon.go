@@ -61,6 +61,7 @@ func (a *App) Daemon(ctx context.Context) error {
 	go watchWake(ctx, a.Layout.WakeRequest(), wake)
 	recordAgentProblem(a.Layout)
 	remotes := newRemoteKeeper(a.Layout)
+	remotes.changed = wake.poke
 	pass := passer(ctx, reload, pl, remotes)
 	go stopWaiting(ctx, a, pl.disp)
 	go servePermissionRequests(ctx, a, pl, reload, newFollower(wake))
@@ -94,7 +95,7 @@ func (a *App) Daemon(ctx context.Context) error {
 }
 
 func (a *App) recordInterrupted(starting bool) {
-	marked, err := runstatus.MarkInterrupted(a.Layout.RunStatus(), time.Now(), func(name string, run runstatus.Run) bool {
+	marked, err := runstatus.MarkInterrupted(a.Layout.RunFacts(), time.Now(), func(name string, run runstatus.Run) bool {
 		return (starting || run.Outcome == runstatus.OutcomeRunning) && !filelock.Held(a.Layout.HookLock(name))
 	})
 	if err != nil {
@@ -145,14 +146,8 @@ func passer(ctx context.Context, reload func() (*App, error), pl *pipeline, remo
 		if err != nil {
 			return nil, err
 		}
-		if err := runstatus.Sync(cur.Layout.RunStatus(), p.setups, now); err != nil {
-			logf("run status: %v", err)
-		}
 		recoverHolds(ctx, cur)
 		apps.keep(ctx, cur, time.Now())
-		if err := cur.RecordSetup(time.Now()); err != nil {
-			logf("%v", err)
-		}
 		pl.sync(ctx, cur, p.listening)
 		remotes.sync(ctx, cur.Config.Remotes, cur.remoteOtherApps())
 		p.now = time.Now()
@@ -171,13 +166,13 @@ func (a *App) tick(ctx context.Context, pl *pipeline, plan func() (*pass, error)
 		problem = said.TextOf(err)
 	}
 	a.recordInterrupted(false)
-	if err := runstatus.SetProblem(a.Layout.RunStatus(), problem, time.Now()); err != nil {
+	if err := runstatus.SetProblem(a.Layout.RunFacts(), problem); err != nil {
 		logf("run status: %v", err)
 	}
-	if err := syncWaiting(a.Layout, time.Now()); err != nil {
-		logf("run status: notifications waiting: %v", err)
+	if err := a.WriteStatus(time.Now()); err != nil {
+		logf("run status: %v", err)
 	}
-	notifyTurnedRed(a, time.Now())
+	notifyTurnedRed(a)
 }
 
 func shutdown(pl *pipeline, remotes *remoteKeeper) {
@@ -220,35 +215,22 @@ func heartbeat(ctx context.Context, path string) {
 	}
 }
 
-func (a *App) SyncStatus(now time.Time) error {
-	waitErr := syncWaiting(a.Layout, now)
-	p, err := a.plan(nil, now)
-	if err != nil {
-		return err
-	}
-	return errors.Join(waitErr, runstatus.Sync(a.Layout.RunStatus(), p.setups, now))
-}
-
 type pass struct {
 	clocked   []clock.Hook
 	listening map[string][]listener
-	setups    map[string]runstatus.Setup
 	now       time.Time
 }
 
 func (a *App) plan(checked gapChecks, now time.Time) (*pass, error) {
-	p := &pass{listening: map[string][]listener{}, setups: map[string]runstatus.Setup{}, now: now}
-	all, broken, err := a.Runnables()
+	p := &pass{listening: map[string][]listener{}, now: now}
+	all, _, err := a.Runnables()
 	if err != nil {
 		return nil, err
-	}
-	for _, b := range broken {
-		p.setups[b.Name] = runstatus.Setup{Entry: runstatus.Entry{Name: b.Name, Shown: runstatus.Shown{Section: b.stored.Section}, Enabled: true, Problems: []runstatus.Problem{{Says: said.TextOf(b.Err)}}}}
 	}
 	for _, x := range all {
 		rd := a.Assess(x)
 		p.add(a, x, rd)
-		p.setups[x.Name()] = a.withGaps(x, rd, p.setups[x.Name()], checked, now)
+		a.checkGaps(x, rd, checked, now)
 	}
 	return p, nil
 }
@@ -256,7 +238,6 @@ func (a *App) plan(checked gapChecks, now time.Time) (*pass, error) {
 func (p *pass) add(a *App, x *Hook, rd Readiness) {
 	st := x.trigger.standing(a, x, rd, p.now)
 	name, c := x.Name(), rd.Config
-	p.setups[name] = runstatus.Setup{Entry: st.entry}
 	if !st.dispatched {
 		return
 	}
@@ -274,11 +255,10 @@ type gapCheck struct {
 	at time.Time
 }
 
-func (a *App) withGaps(x *Hook, rd Readiness, s runstatus.Setup, checked gapChecks, now time.Time) runstatus.Setup {
+func (a *App) checkGaps(x *Hook, rd Readiness, checked gapChecks, now time.Time) {
 	name := x.Name()
-	s.KeepGaps, s.CatchingUp = true, a.CatchingUp(name)
 	if rd.broken || checked == nil {
-		return s
+		return
 	}
 	on, _, _ := clock.Listening(a.Layout.SchedulerState(), name)
 	was, seen := checked[name]
@@ -286,14 +266,14 @@ func (a *App) withGaps(x *Hook, rd Readiness, s runstatus.Setup, checked gapChec
 	c.LLM = nil
 	cur := gapCheck{c: c, on: fmt.Sprint(on), at: now}
 	if seen && was.c == cur.c && was.on == cur.on && now.Sub(was.at) < GapsRefresh {
-		return s
+		return
 	}
 	if gaps, err := a.gapsOf(x, rd.Config, nil, now); err == nil {
-		s.Gaps, s.OldestGap = runstatus.GapsOf(gaps)
-		s.KeepGaps = false
+		if err := runstatus.SetGaps(a.Layout.RunFacts(), name, gaps); err != nil {
+			logf("run status: %v", err)
+		}
 		checked[name] = cur
 	}
-	return s
 }
 
 func pruneHistory(a *App) {

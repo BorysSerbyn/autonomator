@@ -40,7 +40,7 @@ func TestTrust(t *testing.T) {
 	if err := run("fresh", false); err == nil || !strings.Contains(err.Error(), "adds tool notify_me") {
 		t.Fatalf("a new tool kept the trust: %v", err)
 	}
-	if out, _ := cli(t, cfg, "routines", "list", "--json"); !strings.Contains(out, `"untrusted": "changed since you trusted it (adds tool notify_me)`) {
+	if out, _ := cli(t, cfg, "routines", "list", "--json"); !strings.Contains(out, `"untrusted": "fresh isn't trusted (changed since you trusted it (adds tool notify_me))`) {
 		t.Fatalf("automations list: %s", out)
 	}
 	_, _ = cli(t, cfg, "routines", "trust", "fresh", "--yes")
@@ -67,6 +67,6 @@ func TestDoctor(t *testing.T) {
 			t.Errorf("doctor lacks %s:\n%s", want, out)
 		}
 	}
-	cliSays(t, cfg, "warning: it declares no autonomator.outcome", "routines", "check", "old")
+	cliSays(t, cfg, "warning: old: it declares no autonomator.outcome", "routines", "check", "old")
 	cliFails(t, cfg, "", "routines", "pause", "nope")
 }

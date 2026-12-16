@@ -12,7 +12,6 @@ import (
 	"github.com/BorysSerbyn/autonomator/core/internal/atomicfile"
 	"github.com/BorysSerbyn/autonomator/core/internal/notifications"
 	"github.com/BorysSerbyn/autonomator/core/internal/runstatus"
-	"github.com/BorysSerbyn/autonomator/core/internal/said"
 )
 
 type redSince struct {
@@ -20,18 +19,19 @@ type redSince struct {
 	After string `json:"after,omitempty"`
 }
 
-func notifyTurnedRed(a *App, now time.Time) {
+func notifyTurnedRed(a *App) {
 	tell := true
 	if vals, err := a.Settings(); err == nil && !vals.Bool("runs.failure-notifications") {
 		tell = false
 	}
 	var turned, recovered []runstatus.Reason
+	var s *runstatus.Status
 	err := atomicfile.Locked(a.Layout.Red(), func() error {
-		s, err := runstatus.Load(a.Layout.RunStatus())
-		if err != nil {
+		var err error
+		if s, err = runstatus.Load(a.Layout.RunStatus()); err != nil {
 			return err
 		}
-		red := s.Red(now)
+		red := s.Red()
 		was, fresh := readRed(a.Layout.Red())
 		if fresh {
 			for key := range red {
@@ -79,15 +79,22 @@ func notifyTurnedRed(a *App, now time.Time) {
 		}
 	}
 	for _, why := range turned {
-		said.Settle(&why.Text, &why.Says)
-		said.Settle(&why.Detail, &why.DetailSays)
 		_, err := addNotification(a.Layout, notifications.Notification{
-			Source: notifications.SourceSystem, Title: why.Text, Body: systemBody(why.Detail), Target: why.Target,
+			Source: notifications.SourceSystem, Title: why.Text, Body: systemBody(failure(s, why)), Target: why.Target,
 		}, time.Now)
 		if err != nil {
 			fmt.Fprintln(os.Stderr, "warning: could not record a notification:", err)
 		}
 	}
+}
+
+func failure(s *runstatus.Status, why runstatus.Reason) string {
+	for _, e := range s.Entries {
+		if why.Failed && e.Name == why.Hook && e.LastRun != nil && e.LastRun.Reason != "" {
+			return e.LastRun.Reason
+		}
+	}
+	return why.Detail
 }
 
 func readRed(path string) (map[string]redSince, bool) {
@@ -142,7 +149,7 @@ func recovery(s *runstatus.Status, streams map[string]bool, key, after string) [
 		return []runstatus.Reason{{Target: runstatus.Target{Stream: name}.Aimed(""), Text: name + " recovered"}}
 	}
 	r := statusEntry(s, key)
-	if r == nil || r.TurnOn || r.LastRun == nil || r.LastRun.Outcome != runstatus.OutcomeSuccess || r.LastRun.ID == after {
+	if r == nil || r.LastRun == nil || r.LastRun.Outcome != runstatus.OutcomeSuccess || r.LastRun.ID == after {
 		return nil
 	}
 	t := runstatus.Target{Hook: r.Name, Section: r.Section, Run: r.LastRun.ID}

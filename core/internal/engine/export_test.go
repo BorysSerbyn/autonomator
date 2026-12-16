@@ -20,4 +20,4 @@ func StopPolls(t interface{ Cleanup(func()) }, every time.Duration) {
 	t.Cleanup(func() { stopPoll = was })
 }
 
-func (a *App) NotifyTurnedRed(now time.Time) { notifyTurnedRed(a, now) }
+func (a *App) NotifyTurnedRed() { notifyTurnedRed(a) }

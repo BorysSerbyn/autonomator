@@ -62,7 +62,7 @@ func TestCatchUpOnEventsReplaysAndStaysGreen(t *testing.T) {
 		}
 		record(a, occurrence.Of("notes", occurrence.OnEvent, ev), runstatus.Run{StartedAt: time.Now(), Outcome: outcome})
 	}
-	if e := entryOf(t, a, "notes"); e.Gaps != 2 || e.Health != runstatus.HealthAttention {
+	if e := entryOf(t, a, "notes"); e.Gaps != 2 || e.Health != runstatus.HealthError || e.Summary != "the stream cal isn't installed" {
 		t.Fatalf("before: %+v", e)
 	}
 	told := len(notificationsOf(t, a))
@@ -85,7 +85,7 @@ func TestCatchUpOnEventsReplaysAndStaysGreen(t *testing.T) {
 		t.Fatalf("its catch-up record: %+v", rec)
 	}
 	e := entryOf(t, a, "notes")
-	if e.LastRun.Outcome != runstatus.OutcomeSuccess || e.Health != runstatus.HealthAttention || e.Gaps != 1 {
+	if e.LastRun.Outcome != runstatus.OutcomeSuccess || e.Gaps != 1 {
 		t.Fatalf("after: %+v", e)
 	}
 	for _, n := range notificationsOf(t, a)[told:] {
@@ -157,7 +157,7 @@ func TestCatchUpTakesThe20Oldest(t *testing.T) {
 	if take, left, err := a.CatchUpPlan(x, nil, time.Now()); err != nil || len(take) != 20 || left != 3 || take[0].Occurrence != occ[0] {
 		t.Fatalf("plan: %d %d %v", len(take), left, err)
 	}
-	if err := runstatus.Record(a.Layout.RunStatus(), "timesheet", runstatus.Shown{Section: "routines", SectionTitle: "Routine", Noun: "routine", Icon: "clock"}, runstatus.Run{StartedAt: time.Now(), Outcome: runstatus.OutcomeSuccess}, time.Now()); err != nil {
+	if err := runstatus.Record(a.Layout.RunFacts(), "timesheet", runstatus.Run{StartedAt: time.Now(), Outcome: runstatus.OutcomeSuccess}); err != nil {
 		t.Fatal(err)
 	}
 	if err := a.RequestStop("timesheet", false); err != nil {
@@ -166,7 +166,7 @@ func TestCatchUpTakesThe20Oldest(t *testing.T) {
 	calls := 0
 	fakeCatchUpRun(t, func(ctx context.Context, o RunOptions) error {
 		calls++
-		if err := a.SyncStatus(time.Now()); err != nil {
+		if err := a.WriteStatus(time.Now()); err != nil {
 			t.Error(err)
 		}
 		if !a.CatchingUp("timesheet") || entryOf(t, a, "timesheet").CatchingUp == nil {

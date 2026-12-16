@@ -166,7 +166,7 @@ func (s *Server) shown(command string, ran Ran) (json.RawMessage, error) {
 	case ran.ExitCode != 0:
 		return out, nil
 	case command == "status":
-		return reshape(out, func(st *runstatus.Status) any { return s.status(st, time.Now()) })
+		return reshape(out, func(st *runstatus.Status) any { return s.status(st) })
 	case command == "runs show" && s.ReadOnly:
 		return reshape(out, func(e *history.Entry) any { return e.Public() })
 	}
@@ -181,8 +181,8 @@ func reshape[T any](raw []byte, f func(*T) any) (json.RawMessage, error) {
 	return json.Marshal(f(&v))
 }
 
-func (s *Server) status(st *runstatus.Status, now time.Time) *runstatus.Status {
-	own := st.Own(now)
+func (s *Server) status(st *runstatus.Status) *runstatus.Status {
+	own := st.Own()
 	if s.Worded != nil {
 		own = s.Worded(own)
 	}
@@ -259,7 +259,7 @@ func (s *Server) lookStatus(w *watched, now time.Time) *runstatus.Status {
 		return nil
 	}
 	w.alive = st.SchedulerAlive(now)
-	own := s.status(st, now)
+	own := s.status(st)
 	quiet := *own
 	quiet.UpdatedAt, quiet.ValidUntil = time.Time{}, nil
 	w.status, _ = json.Marshal(quiet)

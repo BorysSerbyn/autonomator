@@ -684,12 +684,16 @@ Run status's `setupLeft` (the menu's Finish Setup…) is refreshed after every c
 - **A list of the commands that change setup**: it goes stale whenever a step depends on something new
 - **Frontends computing setup themselves**: the menu would need setup's logic; it only shows the core's output
 
+Since replaced by "status is the tree's snapshot, written by one function": run status counts the setup problems (`setup`) as it's written, with nothing recorded apart.
+
 ## Decision: unfinished setup is a status reason, not a notification
 Unfinished setup turns the dot red with one reason, **Finish Setup (N to do)…**, which says what's left and opens Setup; the menu and the window's sidebar say it too. A notification about it said the same a second time, and lived on in the list after setup was done unless something deleted it, so every reader (each desktop, a remote's copy, the relay) had to know to leave setup's out. What's left is a state, which status is for; notifications are for what happened.
 
 ### Rejected
 - **A notification once per new step, remembered in memory** (what it was): the same as the reason, plus a rule in every client to drop it, and a stale one on every remote's copy
 - **Whenever `setupLeft` in run status changes**: a command recording it first would hide the change from the scheduler
+
+Since replaced, for the reason, by "status is the tree's snapshot, written by one function": each setup problem is a reason of its own, marked `setup`, and run status counts them (`setup`); summing them up as one line is the frontends' wording.
 
 ## Decision: the core notifies what turns red, not each failed run
 A notification for every run that failed, needed a sign-in, or was skipped or missed told me about some of what turns the dot red and not the rest (a routine that can't load, an occurrence not picked up, a stuck run, a failing stream, a missing permission), and told me again on every run of a routine that kept failing. Now the core notifies each routine, hook or stream once as it turns red, for any reason, with the reason run status already gives: what's red is one rule (run status's reasons), and the transition is noticed by comparing them with what was red at the last look, kept in a file of its own. Both a recorded run and every scheduler pass look, so a failed run is told at once (even one run by hand, without the scheduler) and anything that turns red with time within a pass. The file outlives the scheduler, so a restart tells me nothing new, and what turned red while it was stopped is told once when it starts; with no file yet (the first start after an update) what's red counts as told, so an update doesn't bring a burst. Red that's mine (a stream I paused) isn't told, and a routine or hook that's running, queued or paused keeps what the file says of it: a run in progress isn't red, and treating it as well would tell me again at every run of one that keeps failing, as would pausing and resuming one whose last run failed. The kind (`failure`) and its setting (`runs.failure-notifications`) are kept, so filters, frontends and my config need nothing new; a click opens the run when the reason is about one, else the routine's, hook's or stream's screen.
@@ -1225,6 +1229,8 @@ A routine, program or hook that isn't trusted (or whose stream isn't), never or 
 ### Rejected
 - **A reason per item, each opening its window**: three changed hooks were three lines, and turning each on meant opening the menu, the window, acting, closing, and again
 - **Turning them all on with one confirm, unreviewed**: each changed executable is what trust exists to show
+
+Since replaced, for run status, by "status is the tree's snapshot, written by one function": an untrusted automation that's on is a reason of its own, `error` and `setup`; it notifies nothing, as no setup step does, and `turnOn` left run status.
 
 ## Decision: a reopen from a notification click is told by its sender
 macOS delivers a click on one of the app's notifications twice: the notification response, then a reopen Apple event sent by `usernoted`, the same event Finder, Spotlight and Launchpad send. autonomator-ui answers a reopen with Setup or Settings, so it reads the reopen's sender (its PID, then its executable) and opens nothing for one from `usernoted`: the click alone decides what opens.
@@ -2332,3 +2338,10 @@ The tree is worked out by one function, `App.Tree`, over the facts as they are, 
 - **Storing problems and clearing them on a fix**: a missed clear leaves a stale problem, and history already says when one ended
 - **"Blocking" as a field on a problem**: whether a run can still try is the scheduler's question about the thing, not part of what's wrong
 
+## Decision: status is the tree's snapshot, written by one function
+Run status was written by eleven functions (a run recorded, gaps, a catch-up, setup, remotes, the scheduler's problem, notifications waiting, …), each changing its part and then working health out again from the file with rules of its own (`assess`, `whyUnhealthy`, `entryState`, the stream grouping), so what one wrote another could undo, and the file held both what happened and what it meant. Now the two are apart. What happens is written to `run-facts.json` (each automation's last run, gaps, catch-up and health reset, the scheduler's problem, the remotes), by small writers that only record. What it means is `run-status.json`, written by one function, `App.WriteStatus`, which grows the tree from the facts and the app as they are and writes its snapshot: each problem below the top is a reason, said once, with its fix as its detail; each automation's entry carries its own branch's worst problem; health is the worst reason. A writer of facts then calls `WriteStatus`; so do the scheduler's pass and every command that changes something. Texts are worded as the snapshot is written, so it holds each one once, as words: the `Text`/`Says` pairs go. Schema 4.
+
+### Rejected
+- **One file, with the tree's writer the only one**: a run recorded in another process would wait for the tree to be grown under the file's lock, and the facts would be rewritten from what they meant
+- **Keeping `setupLeft` and `turnOn`**: setup is the problems marked `setup`; a count is all the menu and the sidebar need until setup is built on them
+- **Keeping each text also as a value (`Says`)**: the snapshot is only ever read as words, and two copies had to be kept in step

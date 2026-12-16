@@ -15,7 +15,7 @@ func TestStatusTextAgreesWithTheStateNotAFormerSummary(t *testing.T) {
 		t.Fatal(err)
 	}
 	out := mustCLI(t, a.Layout.Config(), "status")
-	if strings.Contains(out, "No routines enabled") || !strings.HasPrefix(out, "ok") {
+	if strings.Contains(out, "No routines enabled") || !strings.Contains(out, "- no automations are installed yet") {
 		t.Fatalf("status printed a summary an older scheduler left: %q", out)
 	}
 }
