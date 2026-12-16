@@ -9,7 +9,6 @@ import (
 
 	"github.com/BorysSerbyn/autonomator/core/internal/said"
 
-	"github.com/BorysSerbyn/autonomator/core/internal/apps"
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/problem"
 	"github.com/BorysSerbyn/autonomator/core/internal/llm/api"
 	"github.com/BorysSerbyn/autonomator/core/internal/settings"
@@ -185,7 +184,7 @@ func (a *App) dependencySteps() ([]SetupStepFacts, map[problem.Thing]bool) {
 	for d, users := range a.dependents().of {
 		step(d, users)
 	}
-	for _, name := range apps.ClosedApps(a.Layout.Locks()) {
+	for _, name := range a.held().closedApps() {
 		step(ExternalApp{name}, nil)
 	}
 	slices.SortFunc(steps, func(x, y SetupStepFacts) int {

@@ -5,7 +5,6 @@ import (
 	"sync/atomic"
 	"time"
 
-	"github.com/BorysSerbyn/autonomator/core/internal/apps"
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/problem"
 	"github.com/BorysSerbyn/autonomator/core/internal/llm"
 	"github.com/BorysSerbyn/autonomator/core/internal/runstatus"
@@ -222,7 +221,7 @@ func (a *App) judgement(g *graph, f *runstatus.Facts, waiting []runstatus.Waitin
 		}
 		entries = append(entries, e)
 	}
-	for _, name := range apps.ClosedApps(a.Layout.Locks()) {
+	for _, name := range g.closedApps() {
 		top.below = append(top.below, g.object(ExternalApp{name}))
 	}
 	for _, r := range g.remoteStates() {
