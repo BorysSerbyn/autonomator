@@ -26,6 +26,7 @@ import (
 	"github.com/BorysSerbyn/autonomator/core/internal/llm/api"
 	"github.com/BorysSerbyn/autonomator/core/internal/llm/claudecode"
 	"github.com/BorysSerbyn/autonomator/core/internal/llm/codex"
+	"github.com/BorysSerbyn/autonomator/core/internal/permissions"
 	"github.com/BorysSerbyn/autonomator/core/internal/product"
 	"github.com/BorysSerbyn/autonomator/core/internal/secrets"
 	"github.com/BorysSerbyn/autonomator/core/pluginapi"
@@ -86,7 +87,7 @@ func TestMain(m *testing.M) {
 		os.Exit(0)
 	}
 	if os.Getenv(engine.PermissionsProbeEnv) != "" {
-		_ = engine.PrintPermissionsProbe(os.Stdout)
+		printPermissionsProbe()
 		os.Exit(0)
 	}
 	if os.Getenv(foreignEnv) != "" {
@@ -415,4 +416,26 @@ func TestPluginConnectsToTheApp(t *testing.T) {
 	if r.err != nil || !slices.Contains(r.tools, "routines_list") || slices.Contains(r.tools, "run") || !strings.Contains(r.runs, `"runs": []`) {
 		t.Fatalf("the app's read-only server: %+v", r)
 	}
+}
+
+const osAnswersEnv = "PA_TEST_PERMISSIONS"
+
+func osAnswers(t *testing.T, found map[string]permissions.Status) {
+	raw, err := json.Marshal(found)
+	must(t, err)
+	t.Setenv(osAnswersEnv, string(raw))
+}
+
+func printPermissionsProbe() {
+	var found map[string]permissions.Status
+	if json.Unmarshal([]byte(os.Getenv(osAnswersEnv)), &found) != nil {
+		_ = engine.PrintPermissionsProbe(os.Stdout)
+		return
+	}
+	for _, name := range permissions.Names() {
+		if _, ok := found[name]; !ok {
+			found[name] = permissions.Unsupported
+		}
+	}
+	_ = json.NewEncoder(os.Stdout).Encode(found)
 }

@@ -34,7 +34,9 @@ func (a *App) asIfEarlier(t *testing.T) *App {
 	if err := os.Remove(a.Layout.Migrated()); err != nil {
 		t.Fatal(err)
 	}
-	return a.reloaded(t)
+	b := a.reloaded(t)
+	restarted(b)
+	return b
 }
 
 func TestPromptsFromEarlierVersionsSpeakTheCurrentKeys(t *testing.T) {

@@ -73,6 +73,7 @@ func TestAnInstallFromAnEarlierVersionKeepsWorking(t *testing.T) {
 		}
 	})
 
+	enginetest.Daemon(t, cfg)
 	listed := cliJSON[[]views.StreamView](t, cfg, "streams", "list")
 	if len(listed) != 1 || listed[0].Mode != "live" || listed[0].Enabled || !listed[0].Trusted || listed[0].LastEventAt == nil || !listed[0].Program.Secrets[0].Stored {
 		t.Fatalf("the stream from before: %+v", listed)

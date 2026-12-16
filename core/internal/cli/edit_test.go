@@ -213,6 +213,7 @@ func TestABrokenSettingIsAWarningInTextOutput(t *testing.T) {
 	a := enginetest.Fixture(t, map[string]string{"r": "queue"}, nil)
 	cfg := a.Layout.Config()
 	must(t, os.WriteFile(cfg, []byte("settings:\n  llm.backend: claude-code\n  routines.r.timeout: soon\n"), 0o600))
+	enginetest.Daemon(t, cfg)
 	cliSays(t, cfg, "warning: r: ", "routines", "list")
 	if out, _ := cli(t, cfg, "routines", "list", "--json"); strings.Contains(out, "warning:") {
 		t.Fatalf("a warning in JSON output:\n%s", out)
