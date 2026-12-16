@@ -2,7 +2,7 @@ Back to [[Home]]. See also: [[Plans/Problems|Plan: problems]].
 
 # Plan: a minimal hook
 
-What a hook is today bundles two things: what runs and when, and everything an installed thing carries. I want a minimal hook that a gatherer can be, with the automation implementing it and more. This starts once [[Plans/Problems|the problems plan]] has merged; that plan leaves room for it (gatherers go through the automations' clock and dispatcher, and "a gatherer isn't a hook" is kept to the daemon's wiring).
+What a hook is today bundles two things: what runs and when, and everything an installed thing carries. I want a minimal hook that a gatherer can be, with the automation implementing it and more. It's phase 4d of [[Plans/Problems|the problems plan]], on its branch, right after 4c: the stopgaps that plan's gatherers needed (installations re-read every pass, permissions polled, gatherers recording their own errors, "a gatherer isn't a hook" in the daemon's wiring) exist only there, so they go before it merges.
 
 ## What a hook is today
 
@@ -57,6 +57,20 @@ type Hook interface {
 
 **Remotes publish; nothing gathers them.** A remote runs its own gatherers, keeps its own state and judges its own tree; all it publishes is what goes through the protocol: its verdict and the problems its walk found. Locally, a remote's node holds only its connection (reachable, or the session's error) and what the remote published. The session is a stream (the remote's events, with `remoteKeeper` as its source), and a plain hook on it writes each event onto the remote's node. So remotes need no gatherer of their own kind.
 
+## How the trigger's methods divide
+
+A first reading of `trigger.go`; the phase starts by vetting it thoroughly against the code, and reports before building on it.
+
+**A schedule is already a stream:** `onSchedule.stream()` returns `theClock{}`, an `eventStream`. So the minimal trigger may need no schedule-or-stream choice: every hook listens to a stream, with parameters, and the clock is the stream whose events are a schedule's ticks.
+
+| Belongs to | Methods |
+|---|---|
+| **The hook:** when, and what it hears | `stream()`; `events(occ)`; the `occurrence.Trigger` value `config` returns (schedule, staleness, rate, batch), while reading it from settings is the automation's; the scheduling half of `standing()` (next run, what it hears) |
+| **The automation:** being installed | `approval()`, `writeWarning()`, `problems()` (its file's `on.type` against its stream), `dependencies()`, `recall()` (gaps and catch-up), `sample()` (`fire` with a sample event), `turnOn()` (goes in phase 5) |
+| **Views and words**, not a trigger's at all | `called()` (words, so the edge), `actions()` and `describe()` (the view), the view half of `standing()`; `rateLimited()` probably folds into the `occurrence.Trigger` value |
+
+What to check: that `standing()` pulls apart cleanly, that `onSchedule` and `onEvents` differ at the core only in their stream, and that nothing the dispatcher needs is hidden in the automation's half.
+
 ## Open
 
-- Whether `Trigger` and the automation's extras split cleanly, or whether some of the 15 trigger methods turn out to be needed by every hook.
+- Whatever the vetting of the trigger's split turns up.
