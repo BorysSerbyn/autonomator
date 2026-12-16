@@ -35,9 +35,9 @@ if [[ -z ${NO_BUILD_CACHE:-} && -f $cache/$key/autonomator-windows ]]; then
 fi
 
 command -v docker >/dev/null ||
-  die "Docker is needed to build the Linux windows app (install OrbStack, Docker Desktop or Colima; see docs/Guides/Developing.md), or package without it: LINUX_WINDOWS=none"
+  die "Docker is needed to build the Linux windows app (install OrbStack, Docker Desktop or Colima; see docs/Guides/Developing.md), or, on Linux, build it here: LINUX_WINDOWS=native"
 docker info >/dev/null 2>&1 ||
-  die "Docker isn't running: start it (OrbStack, Docker Desktop, Colima), or package without the windows app: LINUX_WINDOWS=none"
+  die "Docker isn't running: start it (OrbStack, Docker Desktop, Colima), or, on Linux, build it here: LINUX_WINDOWS=native"
 
 image="autonomator-windows-build:go$go_version"
 gomod="autonomator-windows-gomod-go$go_version" gocache="autonomator-windows-gocache-go$go_version"

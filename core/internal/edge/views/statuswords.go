@@ -40,7 +40,6 @@ func reason(r *runstatus.Reason) {
 	if !r.DetailSays.IsZero() {
 		r.Detail, r.DetailSays = Say(r.DetailSays), said.Text{}
 	}
-	Aim(&r.Target)
 }
 
 func run(r *runstatus.Run) {
@@ -98,11 +97,6 @@ func entryWords(e *runstatus.Entry) {
 	}
 }
 
-func Note(n *notifications.Notification) {
-	Aim(&n.Target)
-}
-
 func Listed(n *notifications.ListedNotification) {
-	Note(&n.Notification)
 	n.Icon = edge.Icon(n.Section, n.Source == notifications.SourceRun)
 }

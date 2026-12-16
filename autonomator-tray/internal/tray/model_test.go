@@ -68,12 +68,11 @@ func status(t *testing.T, line string) *contract.RunStatus {
 }
 
 func rowTarget(name string) contract.RunStatusTarget {
-	return contract.RunStatusTarget{Action: "show-run", Hook: name, Review: true, Command: []string{"automations", "trust", name, "--resume"}}
+	return contract.RunStatusTarget{Action: "show-run", Hook: name, Review: true}
 }
 
 func row(name string) Action {
-	return Action{Kind: ShowWindow, Window: Window{Kind: AutomationWindow, Name: name, Review: true,
-		Terminal: []string{"automations", "trust", name, "--resume"}}}
+	return Action{Kind: ShowWindow, Window: Window{Kind: AutomationWindow, Name: name, Review: true}}
 }
 
 func TestTheLight(t *testing.T) {
@@ -250,15 +249,14 @@ func waiting(n int, tail []MenuItem) []MenuItem {
 }
 
 func TestATargetOpensWhatItsActionSays(t *testing.T) {
-	trust := []string{"automations", "trust", "open-meet", "--resume"}
 	for _, c := range []struct {
 		target contract.RunStatusTarget
 		want   Action
 	}{
 		{contract.RunStatusTarget{Action: "show-run", Hook: "standup", Run: "standup/r1"}, onRun(AutomationWindow, "standup", "standup/r1")},
 		{contract.RunStatusTarget{Action: "show-run", Hook: "open-meet", Run: "r2"}, onRun(AutomationWindow, "open-meet", "r2")},
-		{contract.RunStatusTarget{Action: "show-run", Hook: "open-meet", Review: true, Command: trust},
-			Action{Kind: ShowWindow, Window: Window{Kind: AutomationWindow, Name: "open-meet", Review: true, Terminal: trust}}},
+		{contract.RunStatusTarget{Action: "show-run", Hook: "open-meet", Review: true},
+			Action{Kind: ShowWindow, Window: Window{Kind: AutomationWindow, Name: "open-meet", Review: true}}},
 		{contract.RunStatusTarget{Action: "show-run", Hook: "open-meet"}, window(AutomationWindow, "open-meet")},
 		{contract.RunStatusTarget{Action: "show-run", Hook: "timesheet", Gaps: true}, onGaps(AutomationWindow, "timesheet")},
 		{contract.RunStatusTarget{Action: "show-stream", Stream: "keys"}, window(StreamWindow, "keys")},

@@ -2,7 +2,6 @@ package tray
 
 import (
 	"context"
-	"errors"
 	"fmt"
 	"log"
 	"reflect"
@@ -28,7 +27,7 @@ type Tray struct {
 	cli        cli.CLI
 	view       View
 	desk       *Desk
-	openWindow func(cliPath string, w Window) error
+	openWindow func(cliPath string, w Window, failed func(error)) error
 	openURL    func(string) error
 	quit       func()
 	now        func() time.Time
@@ -46,7 +45,7 @@ type Tray struct {
 	shownMenu []MenuItem
 }
 
-func New(info app.Info, view View, notifications Notifications, openWindow func(string, Window) error, quit func()) *Tray {
+func New(info app.Info, view View, notifications Notifications, openWindow func(string, Window, func(error)) error, quit func()) *Tray {
 	t := &Tray{
 		info: info, cli: cli.CLI{Path: info.CLI, Command: info.Command}, view: view, desk: NewDesk(notifications),
 		openWindow: openWindow, quit: quit, now: time.Now, openURL: OpenURL,
@@ -244,13 +243,12 @@ func (t *Tray) OpenApp() {
 }
 
 func (t *Tray) open(w Window) {
-	err := t.openWindow(t.info.CLI, w)
-	switch {
-	case errors.Is(err, ErrNoTerminal):
-		t.Alert("No terminal to open it in",
-			"Run `"+t.info.Command+" "+strings.Join(w.Command(), " ")+"` in a terminal. ("+err.Error()+")")
-	case err != nil:
-		t.Alert("Couldn't open it", err.Error())
+	failed := func(err error) {
+		t.Alert("Couldn't open the window", err.Error()+". `"+t.info.Command+"` still works in a terminal.")
+	}
+	if err := t.openWindow(t.info.CLI, w, failed); err != nil {
+		log.Printf("the %s window: %v", w.Kind, err)
+		failed(err)
 	}
 }
 

@@ -1,6 +1,7 @@
 package tray
 
 import (
+	"errors"
 	"reflect"
 	"strings"
 	"sync"
@@ -112,10 +113,10 @@ func TestChoosingMenuItems(t *testing.T) {
 		t.Fatalf("Quit didn't stop the scheduler: %q", f.ran())
 	}
 
-	w.err = ErrNoTerminal
+	w.err = errors.New("no window app at /opt/acme/bin/autonomator-windows")
 	tr.Choose(Action{Kind: ShowWindow, Window: Window{Kind: SetupWindow}})
-	id := n.find("No terminal to open it in")
-	if id == 0 || !strings.Contains(n.note(id).Body, "Run `acme-auto setup` in a terminal") {
+	id := n.find("Couldn't open the window")
+	if id == 0 || !strings.Contains(n.note(id).Body, "no window app at /opt/acme/bin/autonomator-windows. `acme-auto` still works in a terminal.") {
 		t.Fatalf("%+v", n.notes)
 	}
 }

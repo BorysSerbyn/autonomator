@@ -23,13 +23,7 @@
         "action": "show-run",
         "routine": "weekly-report",
         "section": "routines",
-        "review": true,
-        "command": [
-          "automations",
-          "trust",
-          "weekly-report",
-          "--resume"
-        ]
+        "review": true
       }
     },
     {
@@ -49,13 +43,7 @@
         "action": "show-run",
         "routine": "standup",
         "section": "routines",
-        "review": true,
-        "command": [
-          "automations",
-          "trust",
-          "standup",
-          "--resume"
-        ]
+        "review": true
       }
     }
   ],

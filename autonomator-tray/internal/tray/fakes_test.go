@@ -5,7 +5,6 @@ import (
 	"errors"
 	"os"
 	"path/filepath"
-	"slices"
 	"strings"
 	"sync"
 	"testing"
@@ -122,7 +121,7 @@ type windows struct {
 	err    error
 }
 
-func (w *windows) open(_ string, win Window) error {
+func (w *windows) open(_ string, win Window, _ func(error)) error {
 	w.mu.Lock()
 	defer w.mu.Unlock()
 	w.opened = append(w.opened, win)
@@ -133,8 +132,7 @@ func (w *windows) has(win Window) bool {
 	w.mu.Lock()
 	defer w.mu.Unlock()
 	for _, o := range w.opened {
-		if o.Kind == win.Kind && o.Name == win.Name && o.Review == win.Review && o.Run == win.Run && o.Gaps == win.Gaps &&
-			(win.Terminal == nil || slices.Equal(o.Terminal, win.Terminal)) {
+		if o.Kind == win.Kind && o.Name == win.Name && o.Review == win.Review && o.Run == win.Run && o.Gaps == win.Gaps {
 			return true
 		}
 	}

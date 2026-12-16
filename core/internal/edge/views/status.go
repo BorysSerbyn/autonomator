@@ -17,25 +17,8 @@ func Shown(s *runstatus.Shown) {
 	}
 }
 
-func Aim(t *runstatus.Target) {
-	switch t.Action {
-	case "show-run":
-		switch {
-		case t.Run != "":
-			t.Command = []string{"runs", "show", t.Run}
-		case t.Review:
-			t.Command = []string{edge.Tree, "trust", t.Hook, "--resume"}
-		default:
-			t.Command = []string{edge.Tree, "show", t.Hook}
-		}
-	case "show-stream":
-		t.Command = []string{"streams", "show", t.Stream}
-	}
-}
-
 func Entry(e *runstatus.Entry) {
 	Shown(&e.Shown)
-	Aim(&e.Target)
 	entryWords(e)
 }
 

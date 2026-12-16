@@ -54,13 +54,6 @@
       "type": "boolean",
       "description": "Review is true, with show-run, when it's about neither a run nor gaps:\nshow its window on its review."
     },
-    "command": {
-      "items": {
-        "type": "string"
-      },
-      "type": "array",
-      "description": "Command shows the same in a terminal, for a frontend with no window of\nits own: the CLI's arguments after its executable (`runs show \u003crun\u003e`,\n`automations trust \u003cname\u003e --resume`, `automations show \u003cname\u003e`,\n`streams show \u003cstream\u003e`)."
-    },
     "acknowledged": {
       "type": "boolean",
       "description": "Acknowledged is true when the click acknowledged it: it was waiting\nfor me to acknowledge it, and no longer is."

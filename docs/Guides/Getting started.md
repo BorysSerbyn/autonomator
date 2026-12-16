@@ -55,7 +55,7 @@ It checks Claude Code, downloads the latest release and checks its checksum, ins
 The Windows version is experimental:
 - **Unsigned**: releases are checked by checksum, not signed. Installing with `install.ps1` keeps SmartScreen from asking. **Smart App Control**, where it's on (some new Windows 11 installs: Windows Security › App & browser control), blocks unsigned programs, so the app won't run; turning it off is the way (Windows doesn't let you turn it back on without resetting)
 - **The tray's icon** goes to the taskbar's overflow (`^`) at first: drag it out, or turn it on in Settings › Personalization › Taskbar › Other system tray icons
-- **The window** (Setup, Settings, Routines…) needs OpenGL, which a PC's graphics driver has; where it can't open, the tray opens each screen as its command in a terminal
+- **The window** (Setup, Settings, Routines…) needs OpenGL, which a PC's graphics driver has; where it can't open, the tray says why in an alert, and `autono` still works in a terminal
 - **Sign-ins** are kept in Credential Manager, which an SSH session can't reach: sign in from your desktop
 
 ### Building it from the checkout
@@ -65,7 +65,7 @@ When there's no published release for your machine, `install.sh` says so. Build 
   1. Install the Xcode command line tools (`xcode-select --install`) and Homebrew, then `make deps` (Go and the other build tools)
   2. Create a code-signing certificate once, so macOS keeps its permission grants across rebuilds: Keychain Access › Certificate Assistant › Create a Certificate…, named `Autonomator Dev`, Identity Type **Self-Signed Root**, Certificate Type **Code Signing**. `security find-identity -v -p codesigning` should list it
   3. `make install`: builds, installs and starts the app as above. `autono update` then builds newer release tags from this checkout
-- **Linux**: `make deps` (Go and the build tools, through dnf or apt), then `make install`: builds this machine's package and installs it as `install.sh` would. Its window is built in Docker; without Docker, `make install LINUX_WINDOWS=none` (the tray then opens its screens in a terminal). `autono update` then builds newer release tags from this checkout, with Docker running
+- **Linux**: `make deps` (Go and the build tools, through dnf or apt), then `make install`: builds this machine's package and installs it as `install.sh` would. Its window is built in Docker; without Docker, `make install LINUX_WINDOWS=native` builds it with the libraries `make deps` installed. `autono update` then builds newer release tags from this checkout, with Docker running
 
 ### Homebrew
 If you've been given access to the private Homebrew tap: `brew install --cask autonomator` on macOS, `brew install autonomator` on Linux, with `HOMEBREW_GITHUB_API_TOKEN` set to a token that can read the repository. An app installed with Homebrew is removed with `brew`; on Linux it's also updated with `brew upgrade`.

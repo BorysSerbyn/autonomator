@@ -63,7 +63,7 @@ func TestAReasonAboutAStreamOpensItsWindow(t *testing.T) {
 		}
 		return ""
 	}
-	argv := tray.WindowsCommand(display, filepath.Join(dir, "acme-auto"), reason.Action.Window)
+	argv, _ := tray.WindowsCommand(display, filepath.Join(dir, "acme-auto"), reason.Action.Window)
 	if len(argv) < 2 {
 		t.Fatalf("not the windows app: %q", argv)
 	}

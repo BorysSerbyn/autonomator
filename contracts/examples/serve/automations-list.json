@@ -157,13 +157,7 @@
       "action": "show-run",
       "routine": "timesheet",
       "section": "routines",
-      "review": true,
-      "command": [
-        "automations",
-        "trust",
-        "timesheet",
-        "--resume"
-      ]
+      "review": true
     },
     "readOnlyNote": "Read-only: the app's copy. Update it from a terminal (`autono automations update timesheet --from <file>`).",
     "facts": [
@@ -327,13 +321,7 @@
       "action": "show-run",
       "routine": "open-meet",
       "section": "hooks",
-      "review": true,
-      "command": [
-        "automations",
-        "trust",
-        "open-meet",
-        "--resume"
-      ]
+      "review": true
     },
     "readOnlyNote": "Read-only: the app's copy. Update it from a terminal (`autono automations update open-meet --from <file>`).",
     "facts": [

@@ -18,7 +18,7 @@ case $kind in
     echo "$zip"
     ;;
   linux)
-    core=$1 out=$2 arch=$3 env=$4 tray=$5 icons=$6 windows=${7:-}
+    core=$1 out=$2 arch=$3 env=$4 tray=$5 icons=$6 windows=${7:?usage: package.sh linux <core> <out> <arch> <env> <tray> <icons> <windows-app>}
     version=$(env_var "$env" VERSION) folder=$(env_var "$env" FOLDER) command=$(env_var "$env" COMMAND)
     templates=${TEMPLATES:-$scripts/../templates}
     name="$folder-$version-linux-$arch"
@@ -28,11 +28,8 @@ case $kind in
     mkdir -p "$tree/bin" "$tree/share/$folder"
     cp "$core" "$tree/bin/$command"
     cp "$tray" "$tree/bin/autonomator-tray"
-    chmod 755 "$tree/bin/$command" "$tree/bin/autonomator-tray"
-    if [ -n "$windows" ]; then
-      cp "$windows" "$tree/bin/autonomator-windows"
-      chmod 755 "$tree/bin/autonomator-windows"
-    fi
+    cp "$windows" "$tree/bin/autonomator-windows"
+    chmod 755 "$tree/bin/$command" "$tree/bin/autonomator-tray" "$tree/bin/autonomator-windows"
     cp -R "$icons" "$tree/share/$folder/tray"
     if [ -d "$templates" ]; then cp -R "$templates" "$tree/share/$folder/templates"; else mkdir "$tree/share/$folder/templates"; fi
     cp "$scripts/install-app.sh" "$scripts/scheduler.service.in" "$scripts/tray.desktop.in" "$scripts/app.desktop.in" "$scripts/windows.desktop.in" "$tree/share/$folder/"
@@ -44,7 +41,7 @@ case $kind in
     echo "$out/$name.tar.gz"
     ;;
   windows)
-    core=$1 out=$2 env=$3 start=$4 tray=$5 icons=$6 windows=${7:-}
+    core=$1 out=$2 env=$3 start=$4 tray=$5 icons=$6 windows=${7:?usage: package.sh windows <core> <out> <env> <start> <tray> <icons> <windows-app>}
     version=$(env_var "$env" VERSION) folder=$(env_var "$env" FOLDER) command=$(env_var "$env" COMMAND)
     templates=${TEMPLATES:-$scripts/../templates}
     name="$folder-$version-windows-amd64"
@@ -55,7 +52,7 @@ case $kind in
     cp "$core" "$tree/bin/$command.exe"
     cp "$start" "$tree/bin/autonomator-start.exe"
     cp "$tray" "$tree/bin/autonomator-tray.exe"
-    if [ -n "$windows" ]; then cp "$windows" "$tree/bin/autonomator-windows.exe"; fi
+    cp "$windows" "$tree/bin/autonomator-windows.exe"
     cp -R "$icons" "$tree/share/$folder/tray"
     if [ -d "$templates" ]; then cp -R "$templates" "$tree/share/$folder/templates"; else mkdir "$tree/share/$folder/templates"; fi
     cp "$scripts/install-app.ps1" "$tree/share/$folder/"
