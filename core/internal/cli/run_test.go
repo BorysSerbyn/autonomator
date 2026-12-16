@@ -97,9 +97,6 @@ func TestUsageLimitPlan(t *testing.T) {
 	if _, err := a.Run(context.Background(), r, engine.RunOptions{}); err != nil {
 		t.Fatalf("a run started by hand was stopped: %v", err)
 	}
-	if out, _ := cli(t, cfg, "doctor"); !strings.Contains(out, "scheduled runs don't start") {
-		t.Errorf("doctor doesn't say:\n%s", out)
-	}
 }
 
 func TestUsageLimitHoldsBackEvents(t *testing.T) {

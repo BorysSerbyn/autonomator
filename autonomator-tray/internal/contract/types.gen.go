@@ -133,8 +133,8 @@ type DismissOutput struct {
 }
 
 type DoctorOutput struct {
-	OK       bool      `json:"ok"`
-	Findings []Finding `json:"findings"`
+	OK       bool              `json:"ok"`
+	Problems []RunStatusReason `json:"problems"`
 }
 
 type ErrorOutput struct {
@@ -161,13 +161,6 @@ type ExternalAppScript struct {
 type Fact struct {
 	Label string `json:"label"`
 	Text  string `json:"text"`
-}
-
-type Finding struct {
-	Area    string `json:"area"`
-	Subject string `json:"subject"`
-	RunStatusProblem
-	Warning bool `json:"warning,omitempty"`
 }
 
 type GuideOutput struct {

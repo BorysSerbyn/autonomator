@@ -182,18 +182,14 @@ func TestARemoteIsMirrored(t *testing.T) {
 	}
 
 	rows := p.ask("automations list")
-	p.setRows("doctor", `{"ok":false,"findings":[{"area":"scheduler","subject":"setup","problem":"Sign in","fix":"autono setup"}]}`)
 	setSetup(t, there, "Sign in")
 	waitUntil(t, "its red", func() bool {
 		s, r := statusRemote(t, here)
 		return r.Health == runstatus.HealthError && s.Health == runstatus.HealthError && fromRemote(s) && p.ask("automations list") > rows
 	})
-	s, r := statusRemote(t, here)
+	_, r := statusRemote(t, here)
 	if r.RowsRevision != 1 {
 		t.Fatalf("unchanged rows bumped the revision: %+v", r)
-	}
-	if found := reloaded(t, here).remoteFindings(context.Background(), s.Remotes); len(found) != 1 || found[0].Subject != "homelab:setup" || found[0].Fix != "on homelab: autono setup" {
-		t.Fatalf("its doctor: %+v", found)
 	}
 
 	p.setRows("automations list", `[{"name":"nightly"},{"name":"backup"}]`)
@@ -249,14 +245,14 @@ func TestARemoteIsMirrored(t *testing.T) {
 		s, r := statusRemote(t, here)
 		return r != nil && r.State == runstatus.RemoteUnreachable && s.Health == runstatus.HealthError && fromRemote(s)
 	})
-	s, r = statusRemote(t, here)
+	_, r = statusRemote(t, here)
 	if c := readCache(t, here, "homelab"); r.LastSeen == nil || r.Problem == "" || c.State != runstatus.RemoteUnreachable || len(c.Rows["automations"]) == 0 {
 		t.Fatalf("the cache lost its last rows: %+v %+v", r, c)
 	}
 	if got := listed(t, here, false); !strings.Contains(got, q(old)) || !strings.Contains(got, q(missed)) {
 		t.Fatalf("unreachable, it lost what it had: %s", got)
 	}
-	if found := reloaded(t, here).remoteFindings(context.Background(), s.Remotes); len(found) != 1 || found[0].Subject != "homelab" || !strings.Contains(found[0].Fix, "me@moved") {
-		t.Fatalf("%+v", found)
+	if s := statusFile(t, reloaded(t, here), time.Now()); !slices.ContainsFunc(s.Reasons, func(r runstatus.Reason) bool { return r.Remote == "homelab" && strings.Contains(r.Detail, "me@moved") }) {
+		t.Fatalf("%+v", s.Reasons)
 	}
 }

@@ -335,7 +335,7 @@ commands:
     summary: Run routines on their schedules and hooks on streams' events (started at login by the scheduler LaunchAgent)
   - command: doctor
     usage: autono doctor [flags]
-    summary: 'Explain a red indicator: check the scheduler, enabled automations, their plugins and last runs'
+    summary: 'Explain a red or yellow indicator: every problem the status has, with what fixes it'
     flags:
       - name: --json
         type: bool

@@ -488,16 +488,17 @@ components:
       additionalProperties: false
       description: DoctorOutput is `doctor --json`.
       properties:
-        findings:
-          items:
-            $ref: '#/components/schemas/Finding'
-          type: array
         ok:
-          description: OK is that there are no findings but warnings.
+          description: 'OK is that no problem is an error: attention ones don''t fail doctor.'
           type: boolean
+        problems:
+          description: 'Problems are run status''s reasons: every problem in the tree, each once, with its fix as its detail.'
+          items:
+            $ref: '#/components/schemas/RunStatusReason'
+          type: array
       required:
         - ok
-        - findings
+        - problems
       type: object
     ErrorOutput:
       additionalProperties: false
@@ -572,49 +573,6 @@ components:
           type: string
       required:
         - label
-        - text
-      type: object
-    Finding:
-      additionalProperties: false
-      description: 'Finding is one problem doctor found, with what fixes it: the problem, and what it''s about.'
-      properties:
-        area:
-          description: 'Area is what it''s about, one of its values: app is an external app, data the data folder.'
-          enum:
-            - scheduler
-            - remote
-            - secrets
-            - usage
-            - notifications
-            - routine
-            - hook
-            - app
-            - run
-            - data
-          type: string
-        fix:
-          type: string
-        setup:
-          description: |-
-            Setup is true for a one-time step only I can take (trust it, sign in,
-            allow a permission), which setup lists.
-          type: boolean
-        subject:
-          type: string
-        text:
-          description: |-
-            Text says what's wrong, as a sentence would; Fix the command or step
-            that fixes it, when there is one.
-          type: string
-        warning:
-          description: |-
-            Warning is a finding that doesn't make the status red, nor doctor
-            fail, but wants doing: a prompt without an outcome contract, or
-            a notification waiting for me to acknowledge it (health attention).
-          type: boolean
-      required:
-        - area
-        - subject
         - text
       type: object
     GuideOutput:

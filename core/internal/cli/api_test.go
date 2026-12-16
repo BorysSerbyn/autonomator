@@ -83,7 +83,7 @@ func TestAPISignIn(t *testing.T) {
 	_ = l.Close()
 	enginetest.Set(t, cfg, api.URLSetting, down)
 	enginetest.WritePrompt(t, enginetest.Load(t, cfg).Layout.Automations(), "local", "---\nmodel: openai/qwen3:8b\n---\nGo. {{> memories}}\n")
-	cliFails(t, cfg, "it runs on qwen3:8b, but nothing answers at "+down, "doctor")
+	cliFails(t, cfg, "it runs on qwen3:8b, but nothing answers at "+down, "automations", "check", "local")
 }
 
 func TestAuthStatusUnreadable(t *testing.T) {

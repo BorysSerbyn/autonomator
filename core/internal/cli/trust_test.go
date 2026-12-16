@@ -62,7 +62,7 @@ func TestDoctor(t *testing.T) {
 	if err == nil {
 		t.Fatal("doctor passed with problems")
 	}
-	for _, want := range []string{`"area": "scheduler"`, `"fix": "autono automations trust new"`, `"subject": "old"`, `"warning": true`} {
+	for _, want := range []string{`"text": "the scheduler isn't running`, `"detail": "autono automations trust new"`, `"routine": "old"`, `"health": "attention"`} {
 		if !strings.Contains(out, want) {
 			t.Errorf("doctor lacks %s:\n%s", want, out)
 		}

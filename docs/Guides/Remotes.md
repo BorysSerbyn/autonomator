@@ -83,7 +83,7 @@ Each is done by the remote, as if you'd typed it there; a run you start keeps go
 ## Its status
 A remote's problems are yours: one that's red makes your dot red, and one waiting for an acknowledgement makes it yellow. Its reasons are listed under its name, each opening what it's about.
 
-**Unreachable is red**: a remote you can't reach (rebooting or down), one on an incompatible version, or one whose scheduler isn't running is red within a minute, with a reason saying which and why. `autono doctor` checks each remote, with its own problems (`--local` leaves them out); for one that can't be reached, try `ssh` to it yourself, then `autono remotes check <name>`.
+**Unreachable is red**: a remote you can't reach (rebooting or down), one on an incompatible version, or one whose scheduler isn't running is red within a minute, with a reason saying which and why. `autono doctor` lists each remote's problems with yours (`--local` leaves them out); for one that can't be reached, try `ssh` to it yourself, then `autono remotes check <name>`.
 
 **Windows can't be a remote yet**: a Windows machine is refused as incompatible. A Windows desktop can add remotes.
 

@@ -3,13 +3,13 @@
 package engine
 
 import (
-	"context"
 	"encoding/json"
 	"errors"
 	"io/fs"
 	"os"
 	"path/filepath"
 	"reflect"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -377,12 +377,8 @@ func TestAnAutomationWhoseNewPlaceIsTakenStaysWhereItWasAndTheRestMove(t *testin
 }
 
 func hasFinding(a *App, text string) bool {
-	for _, f := range a.Diagnose(context.Background(), time.Now(), true).Findings {
-		if strings.Contains(f.Text+f.Why, text) {
-			return true
-		}
-	}
-	return false
+	s, err := a.Diagnose(time.Now(), true)
+	return err == nil && slices.ContainsFunc(s.Reasons, func(r runstatus.Reason) bool { return strings.Contains(r.Text, text) })
 }
 
 func TestA660HookNamedPromptsKeepsItsNameWhenItMovesOnARetry(t *testing.T) {

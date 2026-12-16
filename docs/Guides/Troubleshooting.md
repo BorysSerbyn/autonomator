@@ -5,7 +5,7 @@ Back to [[Home]]. See also [[Guides/The menu bar app|The menu bar app]], [[Guide
 autono doctor
 ```
 
-It explains a red dot without calling the model or any tool: whether the scheduler is responding, whether an earlier version's files were converted, and for each enabled routine whether it loads, is trusted, its folder exists, its servers connect (signed in) and offer its tools, and its last run went well. Each problem comes with its fix, often the command to run.
+It lists every problem behind a red or yellow dot, the same ones the menu shows: the scheduler, the backend, sign-ins, permissions, servers that can't be reached, streams, apps, each routine that's on (trust, settings, its last run, gaps) and your remotes. Each comes with its fix, often the command to run.
 
 Narrower checks:
 - `autono automations check [<name>]`: whether a routine would run (file, settings, servers, allowed tools), paused or not

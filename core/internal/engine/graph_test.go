@@ -13,6 +13,7 @@ import (
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/problem"
 	"github.com/BorysSerbyn/autonomator/core/internal/runstatus"
 	"github.com/BorysSerbyn/autonomator/core/internal/secrets"
+	"github.com/BorysSerbyn/autonomator/core/internal/usage"
 )
 
 func TestAProblemLivesOnTheBrokenThingAndPassesUpThroughWhatIsOn(t *testing.T) {
@@ -118,5 +119,33 @@ func TestAServerThatCantBeReachedIsRedOnItsPlugin(t *testing.T) {
 	}
 	if e := statusHook(b, "agenda"); e == nil || e.Health != runstatus.HealthError {
 		t.Fatalf("the automation that needs it: %+v", e)
+	}
+}
+
+func TestOverTheUsageLimitIsAttentionOnTheApp(t *testing.T) {
+	was := measureUsage
+	measureUsage = func(context.Context, *App) (usage.Report, error) {
+		return usage.Report{Over: true, Reason: "the plan's 5-hour usage is at 95%"}, nil
+	}
+	t.Cleanup(func() { measureUsage = was })
+	a := testApp(t)
+	live := newGraph().gathering(daemonGatherers()...)
+	if err := a.writeStatus(live, time.Now()); err != nil {
+		t.Fatal(err)
+	}
+	for _, gt := range live.gatherersOf(appKey) {
+		gt.Gather(context.Background(), a)
+	}
+	if err := a.writeStatus(live, time.Now()); err != nil {
+		t.Fatal(err)
+	}
+	s, err := a.RunStatus()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !slices.ContainsFunc(s.Reasons, func(r runstatus.Reason) bool {
+		return r.Health == runstatus.HealthAttention && r.Text == "scheduled runs don't start: the plan's 5-hour usage is at 95%"
+	}) {
+		t.Fatalf("%+v", s.Reasons)
 	}
 }
