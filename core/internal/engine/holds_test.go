@@ -4,6 +4,8 @@ package engine
 
 import (
 	"context"
+	"errors"
+	"io/fs"
 	"os"
 	"path/filepath"
 	"slices"
@@ -12,7 +14,6 @@ import (
 	"testing"
 	"time"
 
-	"github.com/BorysSerbyn/autonomator/core/internal/apps"
 	"github.com/BorysSerbyn/autonomator/core/internal/edge/store"
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/problem"
 	"github.com/BorysSerbyn/autonomator/core/internal/runstatus"
@@ -230,16 +231,14 @@ func TestAClosedAppIsReopenedOnceNoHoldRemains(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err := apps.HoldsOf(a.Layout.Locks(), "photos").WriteRecord(true); err != nil {
-		t.Fatal(err)
-	}
+	a.changeClosed("photos", &closedApp{WasRunning: true})
 	recoverHolds(context.Background(), a)
 	if starts(p.starts) != 0 {
 		t.Fatal("reopened while a hold remained")
 	}
 	live()
 	recoverHolds(context.Background(), a)
-	if starts(p.starts) != 1 || len(apps.ClosedApps(a.Layout.Locks())) != 0 {
+	if starts(p.starts) != 1 || len(a.held().closedApps()) != 0 {
 		t.Fatalf("not reopened once the last hold was gone: %d starts", starts(p.starts))
 	}
 }
@@ -345,4 +344,28 @@ func TestAFailedReopenStaysAProblemUntilTheAppRuns(t *testing.T) {
 
 func untilExists(gate string) string {
 	return "while [ ! -e '" + gate + "' ] && kill -0 " + strconv.Itoa(os.Getpid()) + " 2>/dev/null; do sleep 0.01; done\n"
+}
+
+func TestAClosedRecordFromBeforeIsKept(t *testing.T) {
+	a := testApp(t)
+	photosApp(t, a)
+	dir := filepath.Join(a.Layout.Locks(), "apps", "photos")
+	if err := os.MkdirAll(filepath.Join(dir, "holders"), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	for name, text := range map[string]string{"closed": "was running", "reopen-failed": "its start script failed", "guard.lock": ""} {
+		if err := os.WriteFile(filepath.Join(dir, name), []byte(text), 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := errors.Join(locksInMemory(a, nil), appRecordsInState(a, nil)); err != nil {
+		t.Fatal(err)
+	}
+	restarted(a)
+	if c := a.closedRecord("photos"); c == nil || !c.WasRunning || c.ReopenFailed == nil || c.ReopenFailed.Why.String() != "its start script failed" {
+		t.Fatalf("the record: %+v", c)
+	}
+	if _, err := os.Stat(dir); !errors.Is(err, fs.ErrNotExist) {
+		t.Fatalf("the files stayed: %v", err)
+	}
 }

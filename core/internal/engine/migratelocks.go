@@ -6,7 +6,6 @@ import (
 	"os"
 	"path/filepath"
 
-	"github.com/BorysSerbyn/autonomator/core/internal/apps"
 	"github.com/BorysSerbyn/autonomator/core/internal/secrets"
 )
 
@@ -16,10 +15,11 @@ func locksInMemory(a *App, _ secrets.Store) error {
 		found, _ := filepath.Glob(filepath.Join(a.Layout.Locks(), pattern))
 		paths = append(paths, found...)
 	}
-	held, _ := os.ReadDir(apps.HoldsDir(a.Layout.Locks()))
+	appLocks := filepath.Join(a.Layout.Locks(), "apps")
+	held, _ := os.ReadDir(appLocks)
 	for _, e := range held {
 		for _, name := range []string{"guard.lock", "in-use.lock", "holders"} {
-			paths = append(paths, filepath.Join(apps.HoldsDir(a.Layout.Locks()), e.Name(), name))
+			paths = append(paths, filepath.Join(appLocks, e.Name(), name))
 		}
 	}
 	var errs []error

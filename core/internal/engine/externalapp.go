@@ -19,6 +19,7 @@ import (
 	"github.com/BorysSerbyn/autonomator/core/internal/templates"
 
 	"github.com/BorysSerbyn/autonomator/core/internal/apps"
+	"github.com/BorysSerbyn/autonomator/core/internal/atomicfile"
 	"github.com/BorysSerbyn/autonomator/core/internal/programs"
 	"github.com/BorysSerbyn/autonomator/core/internal/settings"
 	"github.com/BorysSerbyn/autonomator/core/internal/trust"
@@ -282,9 +283,30 @@ func (e ExternalApp) installedWhenNeeded(a *App) bool {
 }
 
 type externalAppObject struct {
-	def   ExternalApp
-	state atomic.Pointer[externalAppState]
+	def    ExternalApp
+	state  atomic.Pointer[externalAppState]
+	closed atomic.Pointer[closedApp]
 	installationState
+}
+
+type savedExternalApp struct {
+	Trust  *trust.Record `json:"trust,omitempty"`
+	Closed *closedApp    `json:"closed,omitempty"`
+}
+
+func (o *externalAppObject) saved() any {
+	v := savedExternalApp{Trust: o.trusted.Load(), Closed: o.closed.Load()}
+	if v.Trust == nil && v.Closed == nil {
+		return nil
+	}
+	return v
+}
+
+func (o *externalAppObject) restore(states atomicfile.States, key string) error {
+	v, err := atomicfile.Load[savedExternalApp](states, key)
+	o.trusted.Store(v.Trust)
+	o.closed.Store(v.Closed)
+	return err
 }
 
 type externalAppState struct {

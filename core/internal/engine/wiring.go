@@ -14,7 +14,7 @@ func init() {
 	sendQuestion = (*App).sendQuestion
 	questions = []question{&notesAsked{}, &trustAsked{}, &runsAsked{}, &hooksAsked{}, &streamsAsked{}, &appsAsked{}, &pluginsAsked{}, &signInsAsked{}, &permissionsAsked{}, &setupAsked{}, &reviewAsked{}, &blockingAsked{}, &catchUpAsked{}, &appOpenAsked{}, &pluginAppsAsked{}}
 	stateChanges = []StateChange{&ranRun{}, &foundGaps{}, &catchingUp{}, &healthReset{}, &trusted{}, &trustForgotten{},
-		&notified{}, &acknowledged{}, &delivered{}, &notificationsPruned{}, &mirrored{}, &remoteForgotten{}}
+		&notified{}, &acknowledged{}, &delivered{}, &notificationsPruned{}, &mirrored{}, &remoteForgotten{}, &appClosed{}}
 	alwaysHeld = []func(g *graph){func(g *graph) { g.top() }}
 	afterRuns = []afterRun{syncGaps}
 	onLoad = []func(a *App){func(a *App) { _ = a.Layout.migrateOnce(a.Plugins.Secrets) }, func(a *App) { a.Plugins.OpenApps = a.openAppsOf }}

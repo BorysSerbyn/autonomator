@@ -2,9 +2,9 @@ package engine
 
 import (
 	"context"
-	"encoding/json"
 	"errors"
 	"fmt"
+	"slices"
 	"strings"
 	"time"
 
@@ -49,8 +49,7 @@ func (a *App) hold(ctx context.Context, name string, c claim) (func(), error) {
 	if errors.Is(err, apps.ErrInUse) {
 		return nil, waitError{"waiting for " + name + ": " + err.Error()}
 	}
-	h := apps.HoldsOf(a.Layout.Locks(), name)
-	if err := a.quitApp(ctx, h, name); err != nil {
+	if err := a.quitApp(ctx, name); err != nil {
 		free()
 		a.reopenUnheld(context.Background(), name)
 		return nil, err
@@ -66,20 +65,15 @@ func (a *App) hold(ctx context.Context, name string, c claim) (func(), error) {
 var reopenRetry = 5 * time.Minute
 
 func (a *App) reopenUnheld(ctx context.Context, name string) []string {
-	h := apps.HoldsOf(a.Layout.Locks(), name)
 	if by := a.claimsOn(name).Holders(); len(by) > 0 {
 		return by
 	}
-	wasRunning, closed := h.Record()
-	if !closed {
+	closed := a.closedRecord(name)
+	if closed == nil {
 		return nil
 	}
-	forget := func() {
-		if err := h.ClearRecord(); err != nil {
-			logf("apps: %s: %v", name, err)
-		}
-	}
-	if !wasRunning {
+	forget := func() { a.changeClosed(name, nil) }
+	if !closed.WasRunning {
 		forget()
 		return nil
 	}
@@ -90,13 +84,13 @@ func (a *App) reopenUnheld(ctx context.Context, name string) []string {
 			return nil
 		}
 	}
-	switch _, tried, failed := h.ReopenFailure(); {
-	case failed && time.Since(tried) < reopenRetry:
+	switch failed := closed.ReopenFailed; {
+	case failed != nil && time.Since(failed.At) < reopenRetry:
 	case p != nil:
-		a.reopenFailed(h, name, said.T("it ", p.What))
+		a.reopenFailed(name, said.T("it ", p.What))
 	default:
 		if err := a.openApp(ctx, name); err != nil {
-			a.reopenFailed(h, name, reopenWhy(name, err))
+			a.reopenFailed(name, reopenWhy(name, err))
 		} else {
 			forget()
 		}
@@ -118,11 +112,9 @@ func reopenWhy(name string, err error) said.Text {
 	return said.T(text)
 }
 
-func (a *App) reopenFailed(h apps.Holds, name string, why said.Text) {
+func (a *App) reopenFailed(name string, why said.Text) {
 	logf("apps: %s was running before its holds, and isn't reopened: %s", name, why)
-	if err := errors.Join(h.WriteReopenFailure(why.String()), a.statusChanged()); err != nil {
-		logf("apps: %s: %v", name, err)
-	}
+	a.changeClosed(name, &closedApp{WasRunning: true, ReopenFailed: &reopenFailure{Why: why, At: time.Now()}})
 }
 
 func (a *App) reopenProblem(name string, why said.Text) problem.Problem {
@@ -137,20 +129,16 @@ func (a *App) reopenProblem(name string, why said.Text) problem.Problem {
 }
 
 func (a *App) reopenFailure(name string) *problem.Problem {
-	stored, _, failed := apps.HoldsOf(a.Layout.Locks(), name).ReopenFailure()
-	if !failed {
+	closed := a.closedRecord(name)
+	if closed == nil || closed.ReopenFailed == nil {
 		return nil
 	}
-	var why said.Text
-	if json.Unmarshal([]byte(stored), &why) != nil || why.IsZero() {
-		why = said.T(stored)
-	}
-	p := a.reopenProblem(name, why)
+	p := a.reopenProblem(name, closed.ReopenFailed.Why)
 	return &p
 }
 
 func recoverHolds(ctx context.Context, a *App) {
-	for _, name := range apps.ClosedApps(a.Layout.Locks()) {
+	for _, name := range a.held().closedApps() {
 		unguard, ok := a.claimsOn(name).TryGuard()
 		if !ok {
 			continue
@@ -160,7 +148,7 @@ func recoverHolds(ctx context.Context, a *App) {
 	}
 }
 
-func (a *App) quitApp(ctx context.Context, h apps.Holds, name string) error {
+func (a *App) quitApp(ctx context.Context, name string) error {
 	d, err := a.installedApp(name, said.T("it holds the app "+name+" closed"))
 	if err != nil {
 		return err
@@ -172,10 +160,8 @@ func (a *App) quitApp(ctx context.Context, h apps.Holds, name string) error {
 	if err != nil {
 		return wrapApp(name, err)
 	}
-	if _, closed := h.Record(); !closed {
-		if err := h.WriteRecord(running); err != nil {
-			return err
-		}
+	if a.closedRecord(name) == nil {
+		a.changeClosed(name, &closedApp{WasRunning: running})
 	}
 	if !running {
 		return nil
@@ -214,5 +200,48 @@ func (q *appOpenAsked) answer(ctx context.Context, g *graph) (any, error) {
 }
 
 func (a *App) forgetHolds(name string) error {
-	return apps.HoldsOf(a.Layout.Locks(), name).ClearRecord()
+	return a.change(&appClosed{Name: name})
+}
+
+type closedApp struct {
+	WasRunning   bool           `json:"wasRunning"`
+	ReopenFailed *reopenFailure `json:"reopenFailed,omitempty"`
+}
+
+type reopenFailure struct {
+	Why said.Text `json:"why"`
+	At  time.Time `json:"at"`
+}
+
+type appClosed struct {
+	Name   string
+	Closed *closedApp
+}
+
+func (c *appClosed) Apply(g *graph) error {
+	g.externalApp(c.Name).closed.Store(c.Closed)
+	return nil
+}
+
+func (a *App) changeClosed(name string, closed *closedApp) {
+	if err := a.change(&appClosed{Name: name, Closed: closed}); err != nil {
+		logf("apps: %s: %v", name, err)
+	}
+}
+
+func (a *App) closedRecord(name string) *closedApp { return a.held().externalApp(name).closed.Load() }
+
+func (g *graph) externalApp(name string) *externalAppObject {
+	return g.object(ExternalApp{name}).(*externalAppObject)
+}
+
+func (g *graph) closedApps() []string {
+	var out []string
+	for _, n := range g.of(ExternalApp{}.called()) {
+		if o := n.(*externalAppObject); o.closed.Load() != nil {
+			out = append(out, o.def.name)
+		}
+	}
+	slices.Sort(out)
+	return out
 }
