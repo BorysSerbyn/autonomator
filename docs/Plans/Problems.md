@@ -41,6 +41,7 @@ type Node interface {
 ```
 
 - **A node gives its inputs, never its verdict.** Status is one generic walk: the worst severity over a node and everything below it. No node works out its own status, so no two can disagree on what red means.
+- **`Below` is only what's directly below a node,** never its whole subtree. Reaching the bottom is one recursive function, the same walk that works out status and "why is it red". It visits a node shared by many paths once.
 - **A node decides what's below it.** An unmet dependency has nothing below it, since nothing behind it is asked. The app leaves out paused automations.
 - **Producing problems is a pure judgement over facts.** `Problems` takes a read-only `Facts` snapshot, never the app itself, and returns values. It doesn't write, connect, retry or clear anything, and the same facts always give the same problems. Slow or side-effecting work (connecting to an MCP server, probing a remote, reading `/usage`) gathers facts instead: the daemon runs it now and then and records what it found, and a producer only reads the record.
 - **A producer doesn't say who a problem is on.** The walk sets `On` to the node it asked.
