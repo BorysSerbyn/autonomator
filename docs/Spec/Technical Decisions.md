@@ -2401,7 +2401,7 @@ What's slow to find out (a sign-in, a permission) was read again for every judge
 - **A scheduler of the gatherers' own**: a second clock beside the routines', for what a routine on the clock already is
 - **Every wake starting every gatherer**: a run recorded or a remote's change would check every server again
 
-Since "commands ask the daemon over a local socket", a command never judges, the scheduler running or not.
+Since "commands ask the daemon over a local socket", a command never judges, the scheduler running or not. Since "a gatherer is a plain hook, and its error is its last run", a gatherer is a hook like any other, and what it couldn't ask about is its failed run.
 
 ## Decision: the slow checks are gatherers, each writing only its own part of a thing's state
 Whether a server answers, the backend's readiness and the plan's usage were read inline: the server only by doctor, the backend on every judgement, the usage limit only by doctor and before a run. Now each is a gatherer: `MCP servers` writes whether each plugin can be reached, `backend` and `plan usage` write their readings onto the app's node, which the graph keeps like any other. A thing's state can have more than one writer, each with its own part behind its own pointer: a plugin's being installed is read with the installations, its reachability by its gatherer. A gatherer that writes a thing's whole state (sign-ins, permissions) checks a new thing as it's added; one that writes only a part is started right after, so a slow probe never holds up a pass. A server that fails is an error on its plugin, but not one that blocks: a run still tries it. A plugin that needs an app isn't connected, since connecting would open the app. Over the usage limit is `attention`: nothing is broken, scheduled runs wait.
@@ -2450,3 +2450,10 @@ Each judgement loaded the app again (the config and every store's folder) and he
 - **Loading only when a command says it changed something**: a file I edit or add by hand would never be seen
 - **Gatherers reading through the loaded app**: it remembers what it read at the load, so doctor couldn't see a sign-in made since
 - **A state change for something not loaded yet failing**: a program added by hand and run at once would lose its run
+
+## Decision: a gatherer is a plain hook, and its error is its last run
+A gatherer was a type of its own beside the automations: the daemon's pipeline knew a gatherer wasn't a hook and ran it apart, and each gatherer recorded the things it couldn't ask about on itself, a node below the app with problems of its own. Now a hook is a name, a trigger, an action and its last run, and a gatherer is one: its action checks every thing of its kind and fails naming each one it couldn't ask about. The dispatcher writes every hook's last run onto it, and the app's node, which owns the gatherers, says "can't check" for each whose last run failed, so the run is the only place the error lives. A new thing reads what it can itself as it's added, and the gatherers all start after the pass that added it, so a gatherer needs no list of what it's due for. Waiting for a gatherer (doctor) is waiting for its next run to end. A gatherer still loads the app afresh for each run, since reading the outside is its job.
+
+### Rejected
+- **A gatherer as a node below the app**: it can't be broken on its own or depended on; what's wrong is that the app can't check something
+- **Each gatherer starting only for the kinds it covers**: a list per gatherer of what's new, kept for the rare time something is installed

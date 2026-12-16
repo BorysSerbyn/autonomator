@@ -43,7 +43,6 @@ func (a *App) Daemon(ctx context.Context) error {
 	wake, changed := newWaker(), newWaker()
 	var judged *judging
 	defer a.keepState(func(b *App, c StateChange) error { return judged.apply(b, c) })()
-	live := a.held().gathering(daemonGatherers()...)
 	reload := func() (*App, error) {
 		b, err := Load(a.Layout.Config(), a.builtin, a.Plugins.Secrets)
 		if b != nil {
@@ -51,6 +50,7 @@ func (a *App) Daemon(ctx context.Context) error {
 		}
 		return b, err
 	}
+	live := a.held().gathering(reload)
 	load := func() error {
 		b, err := reload()
 		if err == nil {
@@ -65,9 +65,10 @@ func (a *App) Daemon(ctx context.Context) error {
 
 	pl := newPipeline(ctx, a, reload)
 	pl.wake = wake.poke
-	pl.gathers(live.gatherers)
+	pl.register(live.top().gatherers...)
+	gatherers := live.top().gatherers
 	go keepAlive(ctx, judged)
-	asked := &daemonSocket{load: load, judge: judged.judge, latest: judged.now, ready: judged.ready, changed: changed.poke, gatherAll: pl.gatherEvery, gatherOwn: pl.gatherOwning,
+	asked := &daemonSocket{load: load, judge: judged.judge, latest: judged.now, ready: judged.ready, changed: changed.poke, gatherAll: func(ctx context.Context) { pl.runNowAndWait(ctx, gatherers...) },
 		apply: a.change, answerOf: func(ctx context.Context, q question) (any, error) { return q.answer(ctx, a.held()) }, startedAt: time.Now()}
 	if err := asked.listen(ctx, a.Layout.DaemonSocket()); err != nil {
 		return fmt.Errorf("listening for commands: %w", err)
@@ -89,7 +90,9 @@ func (a *App) Daemon(ctx context.Context) error {
 		}
 		lastTick = time.Now()
 		a.tick(ctx, pl, pass, live, judged)
-		pl.gatherDue(ctx)
+		if live.grew.Swap(false) {
+			pl.runNow(ctx, gatherers...)
+		}
 		if time.Since(lastPrune) > time.Hour {
 			if cur, err := reload(); err == nil {
 				pruneHistory(cur)
@@ -106,18 +109,8 @@ func (a *App) Daemon(ctx context.Context) error {
 		case <-time.After(TickInterval):
 		case <-wake.c:
 		case <-changed.c:
-			pl.gatherAll(ctx)
+			pl.runNow(ctx, gatherers...)
 		}
-	}
-}
-
-func daemonGatherers() []*gatherer {
-	return []*gatherer{
-		{name: "sign-ins", every: time.Minute, kind: SignIn{}.called(), owns: true, check: gathered},
-		{name: "permissions", every: time.Minute, kind: Permission{}.called(), owns: true, check: gathered, ask: func(a *App) error { return a.RecordPermissions(time.Now()) }},
-		{name: "MCP servers", every: 5 * time.Minute, kind: Plugin{}.called(), check: reachPlugin},
-		{name: "backend", every: time.Minute, kind: appKey, check: readBackend},
-		{name: "plan usage", every: 5 * time.Minute, kind: appKey, check: readUsage},
 	}
 }
 

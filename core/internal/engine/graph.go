@@ -19,6 +19,7 @@ type appNode struct {
 	usage   atomic.Pointer[usage.Report]
 	coreNotes
 	below, paused []Node
+	gatherers     []*Hook
 }
 
 func (g *graph) top() *appNode { return g.hold(appKey, func() Node { return &appNode{} }).(*appNode) }
@@ -43,7 +44,9 @@ func (g *graph) app() *appNode {
 	n, kept, _ := g.keep(appKey, func() Node { return &appNode{} })
 	top := n.(*appNode)
 	top.below, top.paused = nil, nil
-	g.added(top, appKey, kept)
+	if !kept {
+		g.grew.Store(true)
+	}
 	return top
 }
 
@@ -112,6 +115,11 @@ func (n *appNode) Problems() []problem.Problem {
 	}
 	if u := n.usage.Load(); u != nil && u.Over {
 		add(said.T("scheduled runs don't start: "+u.Reason), said.T(u.Fix), problem.Attention, false)
+	}
+	for _, h := range n.gatherers {
+		if run := h.LastRun(); run != nil && run.Outcome == runstatus.OutcomeFailed {
+			add(said.T("can't "+h.Name+": "+run.Reason), said.Text{}, problem.Attention, false)
+		}
 	}
 	if st.automations == 0 {
 		add(said.T("no "+Hooks.Name()+" are installed yet"), said.T(said.Cmd("templates", "list")), problem.Attention, true)
@@ -195,7 +203,7 @@ func (a *App) judgement(g *graph, f *runstatus.Facts, waiting []runstatus.Waitin
 	defer g.forgetUnused()
 	top := g.app()
 	top.state.Store(a.coreState(g.schedulerProblem(), len(all)+len(broken), waiting))
-	if len(g.gatherers) == 0 {
+	if len(top.gatherers) == 0 {
 		_ = readBackend(context.Background(), a, top)
 	}
 	var entries []runstatus.Entry
@@ -216,9 +224,6 @@ func (a *App) judgement(g *graph, f *runstatus.Facts, waiting []runstatus.Waitin
 	}
 	for _, name := range apps.ClosedApps(a.Layout.Locks()) {
 		top.below = append(top.below, g.object(ExternalApp{name}))
-	}
-	for _, gt := range g.gatherers {
-		top.below = append(top.below, gt)
 	}
 	for _, r := range g.remoteStates() {
 		n := &remoteNode{name: r.Name}

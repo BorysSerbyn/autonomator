@@ -52,7 +52,7 @@ type graph struct {
 	used       map[string]bool
 	installed  map[string]bool
 	installing map[string]bool
-	gatherers  []*gatherer
+	grew       atomic.Bool
 	scheduler  atomic.Pointer[said.Text]
 	remotes    func() []runstatus.Remote
 }
@@ -111,33 +111,6 @@ func (g *graph) object(d Dependency) object {
 	return o
 }
 
-func (g *graph) gatherersOf(kind string) []*gatherer {
-	var out []*gatherer
-	for _, gt := range g.gatherers {
-		if gt.kind == kind {
-			out = append(out, gt)
-		}
-	}
-	return out
-}
-
-func (g *graph) added(n Node, kind string, kept bool) {
-	if kept {
-		return
-	}
-	for _, gt := range g.gatherersOf(kind) {
-		gt.added(context.Background(), g.current(), n)
-	}
-}
-
-func (g *graph) gathering(gatherers ...*gatherer) *graph {
-	for _, gt := range gatherers {
-		gt.g = g
-	}
-	g.gatherers = gatherers
-	return g
-}
-
 func (g *graph) of(kind string) []Node {
 	g.mu.Lock()
 	defer g.mu.Unlock()
@@ -151,11 +124,10 @@ func (g *graph) of(kind string) []Node {
 }
 
 func (g *graph) fill(o object, kept bool) {
-	kind := o.definition().called()
-	if !slices.ContainsFunc(g.gatherersOf(kind), func(gt *gatherer) bool { return gt.owns }) {
-		_ = o.gather(context.Background(), g.current())
+	_ = o.gather(context.Background(), g.current())
+	if !kept {
+		g.grew.Store(true)
 	}
-	g.added(o, kind, kept)
 	if sub, ok := o.definition().(Dependent); ok {
 		o.(linked).link(g.nodes(sub.Dependencies(g.current())))
 	}

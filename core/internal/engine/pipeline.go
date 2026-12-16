@@ -35,7 +35,7 @@ type pipeline struct {
 	runner    *streams.Runner
 	limit     *dispatch.Limiter
 	wake      func()
-	gatherers map[string]*gatherer
+	hooks     map[string]*Hook
 	mu        sync.Mutex
 	listening map[string][]listener
 }
@@ -47,7 +47,7 @@ type listener struct {
 }
 
 func newPipeline(ctx context.Context, a *App, reload func() (*App, error)) *pipeline {
-	p := &pipeline{a: a, reload: reload, listening: map[string][]listener{}, limit: &dispatch.Limiter{Window: rateWindow, Factor: LoopFactor, Started: a.startedSince}}
+	p := &pipeline{a: a, reload: reload, listening: map[string][]listener{}, hooks: map[string]*Hook{}, limit: &dispatch.Limiter{Window: rateWindow, Factor: LoopFactor, Started: a.startedSince}}
 	p.runner = &streams.Runner{StatePath: a.Layout.StreamState(), Awake: sysenv.FullyAwake, Slept: sysenv.Slept,
 		Settle: WakeSettle, AwakePoll: awakePoll, MinBackoff: time.Second, Log: logf, Heard: p.heard}
 	p.runner.Load()
@@ -72,65 +72,34 @@ func dueOf(c RunConfig, occ occurrence.Actual) dispatch.Due {
 
 func (p *pipeline) tick(ctx context.Context, ps *pass) error {
 	clocked := slices.Clone(ps.clocked)
-	for name, gt := range p.gatherers {
-		clocked = append(clocked, clock.Hook{Name: name, Trigger: gt.trigger(), On: true, Parallel: true})
+	for _, h := range p.hooks {
+		clocked = append(clocked, clock.Hook{Name: h.Name, Trigger: h.Trigger, On: true, Parallel: true})
 	}
 	return p.clock.Tick(ctx, clocked, ps.now)
 }
 
-func (p *pipeline) gathers(gatherers []*gatherer) {
-	p.gatherers = map[string]*gatherer{}
-	for _, gt := range gatherers {
-		p.gatherers[gt.clockName()] = gt
+func (p *pipeline) register(hooks ...*Hook) {
+	for _, h := range hooks {
+		p.hooks[h.Name] = h
 	}
 }
 
-func (p *pipeline) gatherAll(ctx context.Context) {
-	p.gatherNow(ctx, func(*gatherer) bool { return true })
-}
-
-func (p *pipeline) gatherEvery(ctx context.Context) {
-	p.gatherNowAndWait(ctx, func(*gatherer) bool { return true })
-}
-
-func (p *pipeline) gatherOwning(ctx context.Context) {
-	p.gatherNowAndWait(ctx, func(gt *gatherer) bool { return gt.owns })
-}
-
-func (p *pipeline) gatherNowAndWait(ctx context.Context, which func(gt *gatherer) bool) {
-	var wg sync.WaitGroup
-	for _, gt := range p.gatherers {
-		if which(gt) {
-			wg.Go(func() { p.gather(ctx, gt) })
-		}
-	}
-	wg.Wait()
-}
-
-func (p *pipeline) gatherDue(ctx context.Context) {
-	p.gatherNow(ctx, func(gt *gatherer) bool { return gt.due.Load() })
-}
-
-func (p *pipeline) gatherNow(ctx context.Context, which func(gt *gatherer) bool) {
-	var dues []dispatch.Due
-	for name, gt := range p.gatherers {
-		if which(gt) {
-			dues = append(dues, dispatch.Due{Occurrence: occurrence.At(name, occurrence.Manual, time.Now()), Staleness: gt.every, Parallel: true, Batch: true})
-		}
+func (p *pipeline) runNow(ctx context.Context, hooks ...*Hook) {
+	dues := make([]dispatch.Due, len(hooks))
+	for i, h := range hooks {
+		dues[i] = dispatch.Due{Occurrence: occurrence.At(h.Name, occurrence.Manual, time.Now()), Staleness: h.Trigger.Staleness, Parallel: true, Batch: true}
 	}
 	p.disp.SubmitAll(ctx, dues)
 }
 
-func (p *pipeline) gather(ctx context.Context, gt *gatherer) {
-	a, err := p.reload()
-	if err != nil {
-		logf("%s: %v", gt.clockName(), err)
-		return
+func (p *pipeline) runNowAndWait(ctx context.Context, hooks ...*Hook) {
+	asked := time.Now()
+	var wg sync.WaitGroup
+	for _, h := range hooks {
+		wg.Go(func() { h.ranSince(ctx, asked) })
 	}
-	gt.Gather(ctx, a)
-	if p.wake != nil {
-		p.wake()
-	}
+	p.runNow(ctx, hooks...)
+	wg.Wait()
 }
 
 func (p *pipeline) sync(ctx context.Context, a *App, listening map[string][]listener) {
@@ -223,8 +192,11 @@ func paused(a *App, x *Automation, c RunConfig, occ occurrence.Actual) string {
 
 func (p *pipeline) run(ctx context.Context, d dispatch.Due) {
 	name := d.Hook()
-	if gt := p.gatherers[name]; gt != nil {
-		p.gather(ctx, gt)
+	if h := p.hooks[name]; h != nil {
+		h.run(ctx, d.Occurrence)
+		if p.wake != nil {
+			p.wake()
+		}
 		return
 	}
 	a, x, c, err := p.hook(name)
@@ -333,7 +305,7 @@ func (p *pipeline) pause(a *App, x *Automation, occ occurrence.Actual, n, rate i
 
 func (p *pipeline) missed(d dispatch.Due, late time.Duration) {
 	name, occ := d.Hook(), d.Occurrence
-	if p.gatherers[name] != nil {
+	if p.hooks[name] != nil {
 		return
 	}
 	a, x, c, err := p.hook(name)
