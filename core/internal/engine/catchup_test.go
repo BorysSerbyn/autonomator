@@ -38,7 +38,7 @@ func fakeCatchUpRun(t *testing.T, run func(ctx context.Context, o RunOptions) er
 
 func notificationsOf(t *testing.T, a *App) []notifications.Notification {
 	t.Helper()
-	f, err := notifications.Load(a.Layout.Notifications())
+	f, err := a.Notifications()
 	if err != nil {
 		t.Fatal(err)
 	}

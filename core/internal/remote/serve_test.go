@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"io"
+	"io/fs"
 	"os"
 	"path/filepath"
 	"strings"
@@ -30,14 +31,42 @@ type client struct {
 
 func noStatus() *runstatus.Status { return runstatus.Settled(&runstatus.Status{}) }
 
+func fileNotes(path string) func() (*notifications.File, error) {
+	return func() (*notifications.File, error) {
+		f := &notifications.File{}
+		raw, err := os.ReadFile(path)
+		if errors.Is(err, fs.ErrNotExist) {
+			return f, nil
+		}
+		if err == nil {
+			err = json.Unmarshal(raw, f)
+		}
+		return f, err
+	}
+}
+
+func changeNotes(t *testing.T, path string, change func(f *notifications.File) error) {
+	t.Helper()
+	f, err := fileNotes(path)()
+	if err == nil {
+		err = change(f)
+	}
+	if err == nil {
+		err = atomicfile.WriteJSON(path, f)
+	}
+	if err != nil {
+		t.Fatal(err)
+	}
+}
+
 func startSession(t *testing.T, srv *Server) *client {
 	t.Helper()
 	dir := t.TempDir()
 	if srv.Status == nil {
 		srv.Status = noStatus
 	}
-	if srv.Notifications == "" {
-		srv.Notifications = filepath.Join(dir, "notifications.json")
+	if srv.Notifications == nil {
+		srv.Notifications = fileNotes(filepath.Join(dir, "notifications.json"))
 	}
 	if srv.Poll == 0 {
 		srv.Poll = 10 * time.Millisecond
@@ -125,7 +154,7 @@ func TestASession(t *testing.T) {
 	var out string
 	st := runstatus.Status{SchemaVersion: runstatus.SchemaVersion, Health: runstatus.HealthError,
 		Remotes: []runstatus.Remote{{Name: "homelab", State: runstatus.RemoteUnreachable}}}
-	c := startSession(t, &Server{Status: status.Load, Notifications: notes, Ping: 50 * time.Millisecond, Commands: served, FileCommands: []string{"automations logs"},
+	c := startSession(t, &Server{Status: status.Load, Notifications: fileNotes(notes), Ping: 50 * time.Millisecond, Commands: served, FileCommands: []string{"automations logs"},
 		Run: func(_ context.Context, command string, args map[string]any, extra []string) (Ran, error) {
 			ran = append(ran, command+" "+mustJSON(t, args)+" "+strings.Join(extra, " "))
 			switch command {
@@ -175,7 +204,7 @@ func TestASession(t *testing.T) {
 		t.Fatalf("%+v", res)
 	}
 
-	if err := atomicfile.WriteJSON(notes, notifications.File{SchemaVersion: notifications.SchemaVersion, Notifications: []notifications.Notification{
+	if err := atomicfile.WriteJSON(notes, notifications.File{Notifications: []notifications.Notification{
 		{ID: "a", At: time.Now(), Source: notifications.SourceRun, Title: "t", Body: "b", Acknowledge: true},
 		{ID: "b", At: time.Now(), Source: notifications.SourceSystem, Title: "u"},
 	}}); err != nil {
@@ -234,27 +263,26 @@ func TestAReadOnlySessionShowsNoSecrets(t *testing.T) {
 func TestEveryNotificationStreams(t *testing.T) {
 	for _, readOnly := range []bool{false, true} {
 		notes := filepath.Join(t.TempDir(), "notifications.json")
-		if err := atomicfile.WriteJSON(notes, notifications.File{SchemaVersion: notifications.SchemaVersion, Notifications: []notifications.Notification{
+		if err := atomicfile.WriteJSON(notes, notifications.File{Notifications: []notifications.Notification{
 			{ID: "a", At: time.Now(), Source: notifications.SourceRun, Title: "Ana asked", Body: "in #team", Acknowledge: true},
 			{ID: "b", At: time.Now(), Source: notifications.SourceSystem, Title: "standup failed"},
 		}}); err != nil {
 			t.Fatal(err)
 		}
-		c := startSession(t, &Server{ReadOnly: readOnly, Notifications: notes})
+		c := startSession(t, &Server{ReadOnly: readOnly, Notifications: fileNotes(notes)})
 		c.next(t, "hello")
 		if m := <-c.messages; m.Type != "replay" || len(m.Replay) != 2 || m.Replay[0].ID != "a" || m.Replay[1].ID != "b" || m.Replay[0].Title == "" {
 			t.Fatalf("read-only %v, the replay: %+v", readOnly, m)
 		}
-		added, err := notifications.Add(notes, notifications.Notification{Source: notifications.SourceRun, Title: "PR reviewed"}, time.Now, notifications.DefaultKeep)
-		if err != nil {
-			t.Fatal(err)
-		}
+		added := notifications.New(notifications.Notification{Source: notifications.SourceRun, Title: "PR reviewed"}, time.Now())
+		changeNotes(t, notes, func(f *notifications.File) error { return f.Add(added, notifications.DefaultKeep, 0) })
 		if m := c.next(t, "notification"); m.Notification.ID != added.ID || m.Notification.Title != "PR reviewed" {
 			t.Fatalf("read-only %v, a new one: %+v", readOnly, m)
 		}
-		if _, err := notifications.Acknowledge(notes, []string{"a"}, false, time.Now()); err != nil {
-			t.Fatal(err)
-		}
+		changeNotes(t, notes, func(f *notifications.File) error {
+			_, err := f.Acknowledge([]string{"a"}, false, time.Now())
+			return err
+		})
 		if m := c.next(t, "notification"); m.Notification.ID != "a" || m.Notification.AcknowledgedAt == nil || m.Notification.Body != "in #team" {
 			t.Fatalf("read-only %v, acknowledged: %+v", readOnly, m)
 		}

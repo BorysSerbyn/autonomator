@@ -10,6 +10,8 @@ import (
 	"sync"
 	"time"
 
+	"github.com/BorysSerbyn/autonomator/core/internal/runstatus"
+
 	"github.com/BorysSerbyn/autonomator/core/internal/atomicfile"
 	"github.com/BorysSerbyn/autonomator/core/internal/permissions"
 )
@@ -119,4 +121,18 @@ func servePermissionRequests(ctx context.Context, a *App, f *follower) {
 			}()
 		}
 	}
+}
+
+type healthReset struct {
+	Names []string
+	At    time.Time
+}
+
+func (c *healthReset) Apply(a *App) error {
+	for _, name := range c.Names {
+		if err := a.ran(name, func(r *runstatus.Ran) { r.HealthResetAt = &c.At }); err != nil {
+			return err
+		}
+	}
+	return nil
 }

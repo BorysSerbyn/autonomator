@@ -16,7 +16,7 @@ import (
 
 func addNotification(t *testing.T, a *engine.App, n notifications.Notification, at time.Time) string {
 	t.Helper()
-	return ok(notifications.Add(a.Layout.Notifications(), n, func() time.Time { return at }, notifications.DefaultKeep))(t).ID
+	return enginetest.Notify(t, a, n, at).ID
 }
 
 func TestNotificationClick(t *testing.T) {
@@ -24,6 +24,7 @@ func TestNotificationClick(t *testing.T) {
 	swap(t, &browser.Open, func(target string) error { opened = append(opened, target); return nil })
 	a := enginetest.Fixture(t, map[string]string{"r": "queue"}, nil)
 	cfg := a.Layout.Config()
+	enginetest.Daemon(t, cfg)
 	now := time.Now()
 	for _, c := range []struct {
 		n    notifications.Notification
@@ -94,11 +95,11 @@ func TestNotificationClickAcknowledges(t *testing.T) {
 	if got := cliJSON[engine.ClickOutput](t, cfg, "notifications", "open", asked); !got.Acknowledged || waiting() != 0 {
 		t.Fatalf("a waiting click: %+v, %d waiting", got, waiting())
 	}
-	n := ok(notifications.Get(a.Layout.Notifications(), asked))(t)
+	n := ok(ok(a.Notifications())(t).Get(asked))(t)
 	if out := mustCLI(t, cfg, "notifications", "open", asked); strings.Contains(out, "acknowledged") || n.AcknowledgedAt == nil {
 		t.Fatalf("clicked again: %s", out)
 	}
-	if again := ok(notifications.Get(a.Layout.Notifications(), asked))(t); !again.AcknowledgedAt.Equal(*n.AcknowledgedAt) {
+	if again := ok(ok(a.Notifications())(t).Get(asked))(t); !again.AcknowledgedAt.Equal(*n.AcknowledgedAt) {
 		t.Fatalf("time moved: %v, was %v", again.AcknowledgedAt, n.AcknowledgedAt)
 	}
 }

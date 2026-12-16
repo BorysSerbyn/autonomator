@@ -15,6 +15,7 @@ import (
 	"time"
 
 	"github.com/BorysSerbyn/autonomator/core/internal/config"
+	"github.com/BorysSerbyn/autonomator/core/internal/notifications"
 	"github.com/BorysSerbyn/autonomator/core/internal/remote"
 	"github.com/BorysSerbyn/autonomator/core/internal/runstatus"
 	"github.com/BorysSerbyn/autonomator/core/serve"
@@ -41,7 +42,7 @@ func (p *pipeRemote) Dial() (io.ReadWriteCloser, error) {
 	fromClient, toServer := io.Pipe()
 	p.sessions = append(p.sessions, toClient)
 	commands := []string{"status", "automations list", "streams list", "automations show", "notifications list", "notifications ack", "run", "doctor"}
-	s := &remote.Server{In: fromClient, Out: toClient, Status: p.status.Load, Notifications: p.core.Notifications(), Commands: commands,
+	s := &remote.Server{In: fromClient, Out: toClient, Status: p.status.Load, Notifications: func() (*notifications.File, error) { return p.core.notes("") }, Commands: commands,
 		Poll: 20 * time.Millisecond, Ping: 50 * time.Millisecond, Run: p.run}
 	go func() { _ = toClient.CloseWithError(s.Serve(context.Background())) }()
 	return pipeConn{fromServer, toServer}, nil

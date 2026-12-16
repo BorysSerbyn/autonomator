@@ -127,9 +127,9 @@
     "history": {
       "type": "string"
     },
-    "notifications": {
+    "state": {
       "type": "string",
-      "description": "Notifications is the app's own notifications file."
+      "description": "State is where the scheduler saves what must outlive a restart: runs, trust,\nnotifications."
     },
     "mcpChanges": {
       "type": "string",
@@ -158,7 +158,7 @@
     "data",
     "automations",
     "history",
-    "notifications",
+    "state",
     "mcpChanges",
     "frontendLog",
     "sections"

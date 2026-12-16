@@ -1450,10 +1450,7 @@ components:
           items:
             $ref: '#/components/schemas/Notification'
           type: array
-        schemaVersion:
-          type: integer
       required:
-        - schemaVersion
         - notifications
       type: object
     Noun:
@@ -1581,14 +1578,16 @@ components:
         mcpChanges:
           description: MCPChanges logs every side-effecting call made through `mcp serve`.
           type: string
-        notifications:
-          description: Notifications is the app's own notifications file.
-          type: string
         sections:
           description: Sections are the app's lists' fixed words, one per section.
           items:
             $ref: '#/components/schemas/Section'
           type: array
+        state:
+          description: |-
+            State is where the scheduler saves what must outlive a restart: runs, trust,
+            notifications.
+          type: string
         streams:
           type: string
         templates:
@@ -1599,7 +1598,7 @@ components:
         - data
         - automations
         - history
-        - notifications
+        - state
         - mcpChanges
         - frontendLog
         - sections

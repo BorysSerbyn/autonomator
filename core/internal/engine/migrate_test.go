@@ -291,7 +291,7 @@ func TestRecordsFromEarlierVersionsAreCompleted(t *testing.T) {
 	if b, _ := os.ReadFile(filepath.Join(a.Layout.History(), "standup", "2026-11-17T092000.json")); strings.Contains(string(b), `"error"`) {
 		t.Errorf("the former error stayed: %s", b)
 	}
-	f, err := notifications.Load(a.Layout.Notifications())
+	f, err := a.Notifications()
 	if err != nil || len(f.Notifications) != 2 || f.Notifications[0].Source != notifications.SourceRun || f.Notifications[1].Source != notifications.SourceSystem ||
 		f.Notifications[0].Action != "show-app" || f.Notifications[1].Action != "show-updates" {
 		t.Fatalf("notifications: %+v %v", f, err)
@@ -430,8 +430,8 @@ func TestARemotesWindowAndItsShownMarkGoOnce(t *testing.T) {
 	writeFile(t, shown, `{"delivered":{}}`)
 	writeFile(t, kept, `{"schemaVersion":1,"notifications":[{"id":"b","title":"u"}]}`)
 	a.asIfEarlier(t)
-	if exists(old) || exists(shown) || !exists(kept) {
-		t.Fatalf("window %v, shown %v, a stream's copy %v", exists(old), exists(shown), exists(kept))
+	if f, err := a.Layout.notes("nas"); exists(old) || exists(shown) || err != nil || len(f.Notifications) != 1 {
+		t.Fatalf("window %v, shown %v, a stream's copy %+v %v", exists(old), exists(shown), f, err)
 	}
 }
 
@@ -439,7 +439,7 @@ func TestAnOldFinishSetupNotificationGoes(t *testing.T) {
 	a := testApp(t)
 	writeFile(t, a.Layout.Notifications(), `{"schemaVersion":1,"notifications":[{"id":"s","title":"Finish setting up","action":"show-setup"},{"id":"k","title":"kept","action":"show-app"}]}`)
 	a.asIfEarlier(t)
-	f, err := notifications.Load(a.Layout.Notifications())
+	f, err := a.Notifications()
 	if err != nil || len(f.Notifications) != 1 || f.Notifications[0].ID != "k" {
 		t.Fatalf("%+v %v", f, err)
 	}
@@ -452,18 +452,17 @@ func TestANotificationsOldWordsBecomeItsTitleAndBody(t *testing.T) {
 	writeFile(t, a.Layout.Notifications(), old)
 	writeFile(t, remote, old)
 	a.asIfEarlier(t)
-	for _, path := range []string{a.Layout.Notifications(), remote} {
-		raw, err := os.ReadFile(path)
-		if err != nil || strings.Contains(string(raw), "says") || strings.Contains(string(raw), "bodySays") {
-			t.Fatalf("%s: %s %v", path, raw, err)
-		}
-		f, err := notifications.Load(path)
+	if raw, err := os.ReadFile(a.Layout.State()); err != nil || strings.Contains(string(raw), "says") || exists(remote) {
+		t.Fatalf("%s %v", raw, err)
+	}
+	for _, r := range []string{"", "homelab"} {
+		f, err := a.Layout.notes(r)
 		if err != nil || len(f.Notifications) != 2 {
 			t.Fatalf("%+v %v", f, err)
 		}
 		w, k := f.Notifications[0], f.Notifications[1]
 		if w.Title != "standup failed" || w.Body != strings.Repeat("x", 240)+"…" || k.Title != "kept" {
-			t.Errorf("%s: %+v %+v", path, w, k)
+			t.Errorf("%q: %+v %+v", r, w, k)
 		}
 	}
 }

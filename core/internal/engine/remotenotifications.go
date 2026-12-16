@@ -32,14 +32,10 @@ func (a *App) ListNotifications(sources []string, filter notifications.Filter, l
 }
 
 func (a *App) notificationsOf(r string) ([]notifications.Notification, error) {
-	path := a.Layout.Notifications()
-	if r != "" {
-		if _, ok := a.Config.Remotes[r]; !ok {
-			return nil, fmt.Errorf("no remote %q", r)
-		}
-		path = a.Layout.RemoteNotifications(r)
+	if _, ok := a.Config.Remotes[r]; !ok && r != "" {
+		return nil, fmt.Errorf("no remote %q", r)
 	}
-	f, err := notifications.Load(path)
+	f, err := a.Layout.notes(r)
 	if err != nil {
 		return nil, err
 	}
@@ -64,14 +60,10 @@ func (a *App) MarkDelivered(ids []string, now time.Time) error {
 		byRemote[r] = append(byRemote[r], n)
 	}
 	for r, ids := range byRemote {
-		path := a.Layout.Notifications()
-		if r != "" {
-			if _, ok := a.Config.Remotes[r]; !ok {
-				continue
-			}
-			path = a.Layout.RemoteNotifications(r)
+		if _, ok := a.Config.Remotes[r]; !ok && r != "" {
+			continue
 		}
-		if err := notifications.MarkDelivered(path, ids, now); err != nil {
+		if err := a.change(&delivered{Remote: r, IDs: ids, At: now}); err != nil {
 			return err
 		}
 	}
@@ -82,8 +74,7 @@ func (a *App) AcknowledgedOn(r string, ids []string, at time.Time) error {
 	if _, ok := a.Config.Remotes[r]; !ok {
 		return fmt.Errorf("no remote %q", r)
 	}
-	path := a.Layout.RemoteNotifications(r)
-	f, err := notifications.Load(path)
+	f, err := a.Layout.notes(r)
 	if err != nil {
 		return err
 	}
@@ -91,6 +82,5 @@ func (a *App) AcknowledgedOn(r string, ids []string, at time.Time) error {
 	if len(kept) == 0 {
 		return nil
 	}
-	_, err = notifications.Acknowledge(path, kept, false, at)
-	return err
+	return a.change(&acknowledged{Remote: r, IDs: kept, At: at})
 }

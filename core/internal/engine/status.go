@@ -4,7 +4,6 @@ import (
 	"time"
 
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/problem"
-	"github.com/BorysSerbyn/autonomator/core/internal/notifications"
 	"github.com/BorysSerbyn/autonomator/core/internal/runstatus"
 )
 
@@ -50,7 +49,7 @@ func statusSaying(problems []problem.Problem) *runstatus.Status {
 }
 
 func (a *App) waiting() ([]runstatus.Waiting, error) {
-	f, err := notifications.Load(a.Layout.Notifications())
+	f, err := a.Notifications()
 	if err != nil {
 		return nil, err
 	}

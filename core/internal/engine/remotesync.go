@@ -39,6 +39,7 @@ type remoteKeeper struct {
 	kept       map[string]*keptRemote
 	swept      bool
 	changed    func()
+	change     func(StateChange) error
 	published  string
 }
 
@@ -98,10 +99,29 @@ func (k *remoteKeeper) sync(ctx context.Context, remotes map[string]config.Remot
 }
 
 func (k *remoteKeeper) forget(name string) {
-	notes := k.layout.RemoteNotifications(name)
-	for _, f := range []string{k.layout.RemoteCache(name), notes, notes + ".lock"} {
-		_ = os.Remove(f)
+	_ = os.Remove(k.layout.RemoteCache(name))
+	if err := k.change(&remoteForgotten{Name: name}); err != nil {
+		logf("remote %s: %v", name, err)
 	}
+}
+
+type mirrored struct {
+	Remote        string
+	Notifications []notifications.Notification
+	At            time.Time
+}
+
+func (c *mirrored) Apply(a *App) error {
+	return a.Layout.changeNotes(c.Remote, func(f *notifications.File) error {
+		f.Upsert(c.Notifications, notificationKeep(a.Layout), c.At)
+		return nil
+	})
+}
+
+type remoteForgotten struct{ Name string }
+
+func (c *remoteForgotten) Apply(a *App) error {
+	return atomicfile.Forget(a.Layout.State(), notesKey+c.Name)
 }
 
 func (k *remoteKeeper) stop() {
@@ -177,16 +197,17 @@ func (k *remoteKeeper) keep(r *keptRemote, list []notifications.Notification, re
 			list[i].DeliveredAt = &now
 		}
 	}
-	path := k.layout.RemoteNotifications(r.name)
-	changed, err := notifications.Upsert(path, list, notificationKeep(k.layout), now)
+	f, err := k.layout.notes(r.name)
 	if err != nil {
 		logf("remote %s: notifications: %v", r.name, err)
 		return
 	}
-	f, err := notifications.Load(path)
-	if err != nil {
-		logf("remote %s: notifications: %v", r.name, err)
-		return
+	changed := f.Upsert(list, notificationKeep(k.layout), now)
+	if changed {
+		if err := k.change(&mirrored{Remote: r.name, Notifications: list, At: now}); err != nil {
+			logf("remote %s: notifications: %v", r.name, err)
+			return
+		}
 	}
 	count, waiting := len(f.Notifications), len(f.Waiting())
 	k.mu.Lock()

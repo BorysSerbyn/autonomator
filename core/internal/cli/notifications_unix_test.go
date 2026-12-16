@@ -7,9 +7,9 @@ import (
 	"testing"
 	"time"
 
-	"github.com/BorysSerbyn/autonomator/core/internal/atomicfile"
 	"github.com/BorysSerbyn/autonomator/core/internal/config"
 	"github.com/BorysSerbyn/autonomator/core/internal/engine"
+	"github.com/BorysSerbyn/autonomator/core/internal/engine/enginetest"
 	"github.com/BorysSerbyn/autonomator/core/internal/notifications"
 	"github.com/BorysSerbyn/autonomator/core/internal/product"
 )
@@ -22,9 +22,10 @@ func TestRemoteNotifications(t *testing.T) {
 	app := addNotification(t, there, notifications.Notification{Source: notifications.SourceSystem, Title: "updated"}, now.Add(-time.Minute))
 	ask := addNotification(t, there, notifications.Notification{Source: notifications.SourceRun, Title: "ask", Body: "now", Acknowledge: true}, now.Add(-4*time.Minute))
 	mine := addNotification(t, here, notifications.Notification{Source: notifications.SourceSystem, Title: "mine"}, now.Add(-90*time.Second))
-	f, _ := notifications.Load(there.Layout.Notifications())
+	f, _ := there.Notifications()
 	f.Notifications = append(f.Notifications, notifications.Notification{ID: "gone", At: now.Add(-5 * time.Minute), Source: notifications.SourceRun, Title: "gone", Body: "b", Acknowledge: true})
-	must(t, atomicfile.WriteJSON(here.Layout.RemoteNotifications("homelab"), f))
+	enginetest.Mirror(t, here, "homelab", f)
+	enginetest.Daemon(t, cfg)
 	ids := func(args ...string) string {
 		t.Helper()
 		list := cliJSON[[]notifications.ListedNotification](t, cfg, append([]string{"notifications", "list"}, args...)...)
@@ -50,7 +51,7 @@ func TestRemoteNotifications(t *testing.T) {
 	if c := cliJSON[engine.ClickOutput](t, cfg, "notifications", "open", q(look)); c.Action != "show-run" || c.Run != "homelab:r1" || !c.Acknowledged {
 		t.Fatalf("%+v", c)
 	}
-	if theirs, _ := notifications.Load(there.Layout.Notifications()); len(theirs.Waiting()) != 0 {
+	if theirs, _ := there.Notifications(); len(theirs.Waiting()) != 0 {
 		t.Fatalf("not acknowledged on the remote: %+v", theirs.Waiting())
 	}
 	if got := ids("--waiting"); got != q("gone") {
@@ -72,8 +73,9 @@ func TestAcknowledgingAllCoversWhatListWaitingShows(t *testing.T) {
 	now := time.Now()
 	theirs := addNotification(t, there, notifications.Notification{Source: notifications.SourceRun, Title: "theirs", Body: "b", Acknowledge: true}, now.Add(-time.Minute))
 	addNotification(t, here, notifications.Notification{Source: notifications.SourceRun, Title: "mine", Body: "b", Acknowledge: true}, now)
-	f, _ := notifications.Load(there.Layout.Notifications())
-	must(t, atomicfile.WriteJSON(here.Layout.RemoteNotifications("homelab"), f))
+	f, _ := there.Notifications()
+	enginetest.Mirror(t, here, "homelab", f)
+	enginetest.Daemon(t, cfg)
 	acked := cliJSON[AckOutput](t, cfg, "notifications", "ack", "--all")
 	if got := names(acked.Acknowledged, func(n notifications.Notification) string { return n.Title }); strings.Join(got, " ") != "mine theirs" {
 		t.Fatalf("acknowledged %v", got)
@@ -81,7 +83,7 @@ func TestAcknowledgingAllCoversWhatListWaitingShows(t *testing.T) {
 	if waiting := cliJSON[[]notifications.ListedNotification](t, cfg, "notifications", "list", "--waiting"); len(waiting) != 0 {
 		t.Fatalf("still waiting: %+v", waiting)
 	}
-	if f, _ := notifications.Load(there.Layout.Notifications()); len(f.Waiting()) != 0 || theirs == "" {
+	if f, _ := there.Notifications(); len(f.Waiting()) != 0 || theirs == "" {
 		t.Fatalf("not acknowledged on the remote: %+v", f.Waiting())
 	}
 }

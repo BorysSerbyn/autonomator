@@ -1,11 +1,9 @@
 package engine
 
 import (
-	"encoding/json"
 	"errors"
 	"fmt"
 	"maps"
-	"os"
 	"slices"
 	"strings"
 	"time"
@@ -65,7 +63,7 @@ func (a *App) noteChanges(top *appNode, s *runstatus.Status, now time.Time) erro
 	if vals, err := a.Settings(); err == nil && !vals.Bool("runs.failure-notifications") {
 		tell = false
 	}
-	was, fresh := readStatuses(a.Layout.Statuses())
+	was, fresh := readStatuses(a.Layout)
 	is := statuses{Nodes: map[string]nodeStatus{}}
 	var notes []notifications.Notification
 	visit := func(n Node) {
@@ -112,11 +110,11 @@ func (a *App) noteChanges(top *appNode, s *runstatus.Status, now time.Time) erro
 	}
 	var errs []error
 	for _, n := range notes {
-		if _, err := addNotification(a.Layout, n, func() time.Time { return now }); err != nil {
+		if err := applyHere(a, &notified{Notification: notifications.New(n, now)}); err != nil {
 			errs = append(errs, err)
 		}
 	}
-	return errors.Join(append(errs, atomicfile.WriteJSON(a.Layout.Statuses(), is))...)
+	return errors.Join(append(errs, atomicfile.Save(a.Layout.State(), map[string]statuses{statusesKey: is}))...)
 }
 
 func walk(top Node, visit func(Node)) {
@@ -185,11 +183,16 @@ func missing(from, in []string) []string {
 	return out
 }
 
-func readStatuses(path string) (statuses, bool) {
-	var s statuses
-	raw, err := os.ReadFile(path)
-	if err != nil || json.Unmarshal(raw, &s) != nil || s.Nodes == nil {
+const statusesKey = "statuses"
+
+func readStatuses(l Layout) (statuses, bool) {
+	s, err := atomicfile.ReadStates(l.State())
+	if err != nil {
 		return statuses{Nodes: map[string]nodeStatus{}}, true
 	}
-	return s, false
+	v, err := atomicfile.Load[statuses](s, statusesKey)
+	if err != nil || v.Nodes == nil {
+		return statuses{Nodes: map[string]nodeStatus{}}, true
+	}
+	return v, false
 }

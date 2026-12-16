@@ -234,3 +234,21 @@ func (a *App) RunEntry(id string) (*history.Entry, error) {
 	_, e.Dismissed = dismissed[e.Occurrence]
 	return e, nil
 }
+
+type foundGaps struct {
+	Name string
+	Gaps []runstatus.Gap
+}
+
+func (c *foundGaps) Apply(a *App) error {
+	return a.ran(c.Name, func(r *runstatus.Ran) { r.Gaps, r.OldestGap = runstatus.GapsOf(c.Gaps) })
+}
+
+type catchingUp struct {
+	Name       string
+	CatchingUp *runstatus.CatchingUp
+}
+
+func (c *catchingUp) Apply(a *App) error {
+	return a.ran(c.Name, func(r *runstatus.Ran) { r.CatchingUp = c.CatchingUp })
+}

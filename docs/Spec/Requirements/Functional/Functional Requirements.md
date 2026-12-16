@@ -261,5 +261,5 @@ Managing the app is possible entirely from macOS's menu bar app (autonomator-ui)
 ## CLI
 - **Everything is a command**: every feature, including what the UI does, with `--help` on each; an unknown subcommand of a group (`routines lsit`) is an error, not the group's help
 - **Settings**: one generic `settings list/get/set/reset` surface reads and writes any setting, app-wide, per routine (`routines.<name>.<field>`), per hook (`hooks.<name>.<field>`) or per stream (`streams.<name>.enabled`); values are checked before they're saved and apply without a restart
-- **Paths**: `paths` shows where the app keeps its config, routines, programs, hooks, streams, run status, history, notifications, templates and the frontends' log
+- **Paths**: `paths` shows where the app keeps its config, routines, programs, hooks, streams, history, saved state, templates and the frontends' log
 - **Guide**: `guide` explains, from the app itself, how to write a routine (`guide automations`) and how to add a plugin or write my own, with the permissions one can declare (`guide plugins`), how to write a program (`guide programs`) how to write a hook and a stream (`guide hooks`) and how to add an app (`guide apps`), with examples that work, as text or `--json`; `automations create`, `automations update`, `automations create`, `streams add` and `plugins add` point to it

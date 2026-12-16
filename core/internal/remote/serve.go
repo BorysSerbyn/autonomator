@@ -28,7 +28,7 @@ type Server struct {
 	In            io.Reader
 	Out           io.Writer
 	Status        func() *runstatus.Status
-	Notifications string
+	Notifications func() (*notifications.File, error)
 	ReadOnly      bool
 	ReadOnlyKey   bool
 	Commands      []string
@@ -234,7 +234,7 @@ func (s *Server) changes(w *watched, now time.Time) []Message {
 }
 
 func (s *Server) changedNotes(w *watched) (changed []notifications.Notification) {
-	f, err := notifications.Load(s.Notifications)
+	f, err := s.Notifications()
 	if err != nil {
 		return nil
 	}

@@ -7,7 +7,6 @@ import (
 	"testing"
 	"time"
 
-	"github.com/BorysSerbyn/autonomator/core/internal/notifications"
 	"github.com/BorysSerbyn/autonomator/core/internal/runstatus"
 	"github.com/BorysSerbyn/autonomator/core/internal/said"
 )
@@ -25,7 +24,7 @@ func TestAStatusChangeIsToldAndLoggedOnce(t *testing.T) {
 				t.Fatal(err)
 			}
 		})
-		f, _ := notifications.Load(a.Layout.Notifications())
+		f, _ := a.Notifications()
 		for _, n := range f.Notifications {
 			titles = append(titles, n.Title)
 		}

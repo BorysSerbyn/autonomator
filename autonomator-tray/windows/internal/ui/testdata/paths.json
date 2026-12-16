@@ -2,9 +2,8 @@
   "config": "/home/me/.config/acme",
   "data": "/home/me/.local/share/acme",
   "automations": "/home/me/.config/acme/automations",
-  "runStatus": "",
   "history": "",
-  "notifications": "",
+  "state": "",
   "mcpChanges": "",
   "frontendLog": "",
   "sections": [
