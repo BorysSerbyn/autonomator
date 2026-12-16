@@ -196,12 +196,12 @@ func TestWhatKeepsAnAppFromOpening(t *testing.T) {
 		name, text, fix string
 		change          func()
 	}{
-		{"missing", "its stream cal needs the app cal-app, which isn't installed", "autono apps add cal-app --from <folder>/app.yaml", func() {}},
-		{"untrusted", "its stream cal needs the app cal-app, which isn't trusted (not trusted yet)", "autono automations trust brief (it trusts cal-app too)",
+		{"missing", "the app cal-app isn't installed", "autono apps add cal-app --from <folder>/app.yaml", func() {}},
+		{"untrusted", "the app cal-app isn't trusted (not trusted yet)", "autono apps trust cal-app",
 			func() { addApp(t, a, "cal-app", "[ -e '"+marker+"' ]\n", "true\n", false) }},
-		{"untrusted, opened by hand", "its stream cal needs the app cal-app, which isn't trusted (not trusted yet)", "autono automations trust brief (it trusts cal-app too)",
+		{"untrusted, opened by hand", "the app cal-app isn't trusted (not trusted yet)", "autono apps trust cal-app",
 			func() { touch(t, marker) }},
-		{"trusted, not running", "its stream cal needs cal-app running", "autono apps open cal-app", func() {
+		{"trusted, not running", "the stream cal needs cal-app running", "autono apps open cal-app", func() {
 			_ = os.Remove(marker)
 			d, _ := a.FindExternalApp("cal-app")
 			if err := a.Trust(ExternalAppInstallation(d)); err != nil {
@@ -213,11 +213,11 @@ func TestWhatKeepsAnAppFromOpening(t *testing.T) {
 		c.change()
 		a = a.reloaded(t)
 		p := about()
-		if p.Text().String() != c.text || !strings.HasSuffix(p.Fix.String(), c.fix) || c.fix != "" && hook.problemOf(p).Stream == "" {
+		if p.What.String() != c.text || !strings.HasSuffix(p.Fix.String(), c.fix) || c.fix != "" && hook.problemOf(a.Assess(hook), p).Stream == "" {
 			t.Errorf("%s: %+v", c.name, p)
 		}
 	}
-	if ps := (Dependencies{{ExternalApp{"nowhere"}, false}}).Unmet(a); len(ps) != 1 || ps[0].Text().String() != "it needs the app nowhere, which isn't installed" {
+	if ps := (Dependencies{{ExternalApp{"nowhere"}, false}}).Unmet(a); len(ps) != 1 || ps[0].What.String() != "the app nowhere isn't installed" {
 		t.Errorf("a program's missing app: %+v", ps)
 	}
 }
@@ -326,7 +326,7 @@ func TestAnAppWhoseRunningScriptDoesntAnswerIsLeftInSetup(t *testing.T) {
 	}
 }
 
-func TestAProblemIsSpokenFromItsPaths(t *testing.T) {
+func TestAProblemIsSaidOnceWhateverPathsLeadToIt(t *testing.T) {
 	imcp := pluginapi.Plugin{Name: "imcp", Dependencies: []pluginapi.Dependency{pluginapi.App("mail")}, InProcess: &pluginapi.InProcess{Serve: serving("imcp")}}
 	a := permApp(t, "", imcp)
 	w := addStream(t, a, "mail-watch", "executable: ./watch\nmode: live\nneeds: [mail]\n", "true\n")
@@ -339,17 +339,17 @@ func TestAProblemIsSpokenFromItsPaths(t *testing.T) {
 		}
 		var out []string
 		for _, p := range hook.Dependencies(a).Unmet(a) {
-			out = append(out, p.Text().String())
+			out = append(out, p.What.String())
 		}
 		return out
 	}
-	if got := said(); !slices.Equal(got, []string{"its plugin imcp and its stream mail-watch need the app mail, which isn't installed"}) {
+	if got := said(); !slices.Equal(got, []string{"the app mail isn't installed"}) {
 		t.Fatalf("one app on two paths: %q", got)
 	}
 	if err := a.SetEnabled(StreamInstallation(w), false); err != nil {
 		t.Fatal(err)
 	}
-	if got := said(); !slices.Equal(got, []string{"its plugin imcp needs the app mail, which isn't installed", "its stream mail-watch is paused"}) {
+	if got := said(); !slices.Equal(got, []string{"the app mail isn't installed", "the stream mail-watch is paused"}) {
 		t.Fatalf("a paused stream's own list: %q", got)
 	}
 }

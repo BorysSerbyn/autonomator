@@ -17,6 +17,7 @@ import (
 type Dependency interface {
 	Name() string
 	Unmet(a *App, off bool) *problem.Problem
+	problems(a *App) []problem.Problem
 	outcome() runstatus.Outcome
 	untrusted(a *App) said.Text
 	called() string
@@ -29,9 +30,18 @@ type Resolvable interface {
 	Resolve(ctx context.Context, a *App, off bool, c claim) (release func(), keep *os.File, err error)
 }
 
+type Named interface{ Named() said.Text }
+
 type Dependent interface {
-	problem.Named
+	Named
 	Dependencies(a *App) Dependencies
+}
+
+func who(d Named) said.Text {
+	if d == nil {
+		return said.T("it")
+	}
+	return d.Named()
 }
 
 type row = struct {
@@ -45,14 +55,14 @@ func (ds *Dependencies) Add(d Dependency, off bool) { *ds = append(*ds, row{d, o
 
 type node struct {
 	row
-	by, open, users []problem.Named
+	open, users []Named
 }
 
 func (ds Dependencies) walk(a *App) []node {
 	var out []node
 	at := map[row]int{}
-	var visit func(ds Dependencies, by problem.Named, behind bool)
-	visit = func(ds Dependencies, by problem.Named, behind bool) {
+	var visit func(ds Dependencies, by Named, behind bool)
+	visit = func(ds Dependencies, by Named, behind bool) {
 		for _, d := range ds {
 			i, seen := at[d]
 			if !seen {
@@ -63,9 +73,6 @@ func (ds Dependencies) walk(a *App) []node {
 			who := by
 			if isDependent {
 				who = sub
-			}
-			if !slices.Contains(out[i].by, who) {
-				out[i].by = append(out[i].by, who)
 			}
 			if !slices.Contains(out[i].users, by) {
 				out[i].users = append(out[i].users, by)
@@ -85,25 +92,18 @@ func (ds Dependencies) walk(a *App) []node {
 
 func (ds Dependencies) Unmet(a *App) []problem.Problem { return unmetIn(a, ds.walk(a)) }
 
-func blocking(p problem.Problem) bool { return p.Outcome == "" }
-
-func outcomeOf(p problem.Problem) runstatus.Outcome {
-	return cmp.Or(p.Outcome, runstatus.OutcomeFailed)
-}
-
-func (n node) unmet(a *App, by []problem.Named) *problem.Problem {
+func (n node) unmet(a *App) *problem.Problem {
 	p := n.Unmet(a, n.Off)
-	if p == nil {
-		return nil
+	if p != nil {
+		p.On = n.Dependency
 	}
-	p.About, p.By, p.Outcome = n.Dependency, by, n.outcome()
 	return p
 }
 
 func unmetIn(a *App, ns []node) []problem.Problem {
 	var out []problem.Problem
 	for _, n := range ns {
-		if p := n.unmet(a, n.open); p != nil && len(n.open) > 0 {
+		if p := n.unmet(a); p != nil && len(n.open) > 0 {
 			out = append(out, *p)
 		}
 	}
@@ -113,13 +113,11 @@ func unmetIn(a *App, ns []node) []problem.Problem {
 func untrustedIn(a *App, ns []node) []problem.Problem {
 	var out []problem.Problem
 	for _, n := range ns {
-		if slices.ContainsFunc(out, func(o problem.Problem) bool { return o.About == n.Dependency }) {
+		if n.untrusted(a).IsZero() || slices.ContainsFunc(out, func(o problem.Problem) bool { return o.On == n.Dependency }) {
 			continue
 		}
-		if !n.untrusted(a).IsZero() {
-			if p := n.unmet(a, n.by); p != nil {
-				out = append(out, *p)
-			}
+		if p := n.unmet(a); p != nil {
+			out = append(out, *p)
 		}
 	}
 	return out
@@ -127,15 +125,45 @@ func untrustedIn(a *App, ns []node) []problem.Problem {
 
 func conflictIn(ns []node) *problem.Problem {
 	for _, n := range ns {
-		i := slices.IndexFunc(ns, func(o node) bool { return o.row == row{n.Dependency, true} })
-		if !n.Off && i >= 0 {
-			return &problem.Problem{What: said.F("%s and %s: an app can't be both running and closed for one run", problem.Spoken(n.by, said.T("needs "+n.Name())), problem.Spoken(ns[i].by, said.T("holds it closed")))}
+		if !n.Off && slices.ContainsFunc(ns, func(o node) bool { return o.row == row{n.Dependency, true} }) {
+			return &problem.Problem{What: said.T("needs the app " + n.Name() + " running and holds it closed: an app can't be both for one run"), Severity: problem.Error}
 		}
 	}
 	return nil
 }
 
-type unmetError struct{ problem.Problem }
+type grower struct {
+	a     *App
+	nodes map[row]*problem.Node
+}
+
+func (a *App) grower() *grower { return &grower{a: a, nodes: map[row]*problem.Node{}} }
+
+func (g *grower) node(d Dependency, off bool) *problem.Node {
+	key := row{d, off}
+	if n, ok := g.nodes[key]; ok {
+		return n
+	}
+	n := &problem.Node{Thing: d}
+	g.nodes[key] = n
+	unmet := d.Unmet(g.a, off)
+	if unmet != nil {
+		unmet.On = d
+		n.Problems = append(n.Problems, *unmet)
+	}
+	n.Problems = append(n.Problems, d.problems(g.a)...)
+	if sub, ok := d.(Dependent); ok && unmet == nil {
+		for _, r := range sub.Dependencies(g.a) {
+			n.Below = append(n.Below, g.node(r.Dependency, r.Off))
+		}
+	}
+	return n
+}
+
+type unmetError struct {
+	problem.Problem
+	outcome runstatus.Outcome
+}
 
 func (e unmetError) Error() string { return e.Err().Error() }
 
@@ -161,8 +189,8 @@ func (ds Dependencies) meet(ctx context.Context, a *App, c claim) ([]turnStep, e
 	steps := make([]turnStep, len(ns))
 	for i, n := range ns {
 		steps[i] = func() (func(), *os.File, error) {
-			if p := n.unmet(a, n.by); p != nil {
-				return nil, nil, unmetError{*p}
+			if p := n.unmet(a); p != nil {
+				return nil, nil, unmetError{*p, cmp.Or(n.outcome(), runstatus.OutcomeFailed)}
 			}
 			if r, ok := n.Dependency.(Resolvable); ok {
 				return r.Resolve(ctx, a, n.Off, c)

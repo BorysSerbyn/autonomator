@@ -88,8 +88,8 @@ func TestTrustCoversTheTriggerAndStream(t *testing.T) {
 		t.Fatal(err)
 	}
 	rd := a.Assess(x)
-	if len(rd.Problems) != 1 || !strings.Contains(rd.Problems[0].Text().String(), "its stream cal isn't trusted (not trusted yet)") ||
-		!strings.HasSuffix(rd.Problems[0].Fix.String(), "(it trusts cal too)") {
+	if len(rd.Problems) != 1 || !strings.Contains(rd.Problems[0].What.String(), "the stream cal isn't trusted (not trusted yet)") ||
+		!strings.HasSuffix(rd.Problems[0].Fix.String(), "streams trust cal") {
 		t.Fatalf("readiness %+v", rd)
 	}
 	if err := a.Trust(engine.StreamInstallation(w)); err != nil {
@@ -102,7 +102,7 @@ func TestTrustCoversTheTriggerAndStream(t *testing.T) {
 	if _, err := st.Set("streams.cal.enabled", "false"); err != nil {
 		t.Fatal(err)
 	}
-	if all := a.Assess(x).Problems; len(all) != 1 || all[0].Text().String() != "its stream cal is paused" ||
+	if all := a.Assess(x).Problems; len(all) != 1 || all[0].What.String() != "the stream cal is paused" ||
 		all[0].Fix.String() != "autono streams resume cal" {
 		t.Fatalf("a paused stream: %+v", all)
 	}

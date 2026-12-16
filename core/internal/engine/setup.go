@@ -13,11 +13,8 @@ import (
 	"github.com/BorysSerbyn/autonomator/core/internal/apps"
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/problem"
 	"github.com/BorysSerbyn/autonomator/core/internal/llm/api"
-	"github.com/BorysSerbyn/autonomator/core/internal/llm/claudecode"
 	"github.com/BorysSerbyn/autonomator/core/internal/runstatus"
 	"github.com/BorysSerbyn/autonomator/core/internal/settings"
-	"github.com/BorysSerbyn/autonomator/core/internal/statusline"
-	"github.com/BorysSerbyn/autonomator/core/internal/usage"
 )
 
 func (a *App) SetupLeft() ([]string, error) {
@@ -136,23 +133,11 @@ func (a *App) backendStep() (SetupStepFacts, error) {
 }
 
 func (a *App) usageStep() (SetupStepFacts, bool, error) {
-	b, err := a.Backend()
-	if err != nil || b.Usage().Kind() != usage.KindPlan {
+	why, installed, ok, err := a.planUsageUnread()
+	if !ok || err != nil {
 		return SetupStepFacts{}, false, err
 	}
-	plan, err := usage.LoadPlan(a.Layout.PlanUsage())
-	if err != nil || !plan.CantRead() {
-		return SetupStepFacts{}, false, err
-	}
-	format, err := claudecode.StatusLine(a.LLMEnv())
-	if err != nil {
-		return SetupStepFacts{}, false, nil
-	}
-	installed, err := statusline.Installed(format)
-	if err != nil {
-		return SetupStepFacts{}, false, err
-	}
-	st := SetupStepFacts{Step: StepUsage, Title: "Plan usage", Done: installed, Why: said.T(plan.TryError)}
+	st := SetupStepFacts{Step: StepUsage, Title: "Plan usage", Done: installed, Why: said.T(why)}
 	st.does("install", "usage", "")
 	return st, true, nil
 }
@@ -192,11 +177,11 @@ func (a *App) runnableSteps(stepped map[problem.Thing]bool) (problems, turnOns [
 		rd := a.Assess(x)
 		from := len(problems)
 		if rd.broken {
-			fix(x.Name(), rd.Problems[0].Text())
+			fix(x.Name(), rd.Problems[0].What)
 		} else {
 			for _, p := range rd.Problems {
-				if !stepped[p.About] {
-					fix(x.Name(), p.Text())
+				if !stepped[p.On] && (p.On != x || !p.Setup) {
+					fix(x.Name(), p.What)
 				}
 			}
 			if t := x.trigger.turnOn(a, x, rd); t.Step != "" {
@@ -327,7 +312,7 @@ func (e ExternalApp) setupStep(a *App, users []DependentFacts) (SetupStepFacts, 
 		st.does("open", "apps", name)
 	}
 	if failure != nil {
-		st.Why = failure.Text()
+		st.Why = failure.What
 	}
 	return st, true
 }

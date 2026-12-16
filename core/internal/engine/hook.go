@@ -87,13 +87,27 @@ func (x *Hook) Program() *programs.Program { return x.action.program() }
 
 func (x *Hook) key(field string) string { return settingKey(x.Section(), x.Name(), field) }
 
-func (x *Hook) problems(a *App, action []node) (stopping, failing []problem.Problem) {
-	stopping = x.action.problems(a)
-	if p := conflictIn(action); p != nil {
-		stopping = append(stopping, *p)
+func (x *Hook) problems(a *App, action []node) []problem.Problem {
+	var out []problem.Problem
+	switch why, err := a.Untrusted(x); {
+	case err != nil:
+		out = append(out, problem.Problem{What: said.TextOf(err), Severity: problem.Error, Setup: true})
+	case !why.IsZero():
+		out = append(out, problem.Problem{What: why, Fix: TrustCommand(x), Severity: problem.Error, Setup: true})
 	}
-	more, failing := x.trigger.problems(a)
-	return append(stopping, more...), failing
+	out = append(out, x.action.problems(a)...)
+	if p := conflictIn(action); p != nil {
+		out = append(out, *p)
+	}
+	out = append(out, x.trigger.problems(a)...)
+	if x.action.undeclaredOutcome() {
+		out = append(out, problem.Problem{What: said.T(prompts.ErrNoOutcome.Error() +
+			"; until it does, it can report only done or failed, told nothing of what done means"), Severity: problem.Attention})
+	}
+	for i := range out {
+		out[i].On = x
+	}
+	return out
 }
 
 func (x *Hook) Dependencies(a *App) Dependencies {
@@ -119,9 +133,12 @@ func (x *Hook) View(a *App, status *runstatus.Status, now time.Time) HookFacts {
 func (x *Hook) view(a *App, rd Readiness, status *runstatus.Status, now time.Time) HookFacts {
 	st := x.trigger.standing(a, x, rd, now)
 	v := HookFacts{Entry: st.entry.After(status.Entry(x.Name()), true, true, now), Called: x.action.called(), Path: x.Path(),
-		Description: x.Description(), Tools: []string{}, BuiltinTools: []string{}, Dependencies: a.dependencyRows(rd.all, rd.untrusted)}
-	v.Untrusted = rd.untrustedText()
-	v.Trusted = rd.trusted()
+		Description: x.Description(), Tools: []string{}, BuiltinTools: []string{}}
+	untrusted := rd.untrusted(a)
+	v.Dependencies = a.dependencyRows(rd.all, untrusted...)
+	if v.Trusted = len(untrusted) == 0; !v.Trusted {
+		v.Untrusted = untrusted[0].What
+	}
 	c := rd.Config
 	v.Timeout, v.Folder = settings.DurationText(c.Timeout), c.WorkFolder
 	v.EachRun = settings.EachRunSupersedes
@@ -142,28 +159,33 @@ func (x *Hook) CheckedView(ctx context.Context, a *App, status *runstatus.Status
 	return v
 }
 
-func (x *Hook) entry(rd Readiness) runstatus.Entry {
-	e := runstatus.Entry{Name: x.Name(), Shown: runstatus.Shown{Section: x.Section()}, Enabled: rd.broken || rd.Config.Enabled, TurnOn: rd.onlyTrust()}
+func (x *Hook) entry(a *App, rd Readiness) runstatus.Entry {
+	e := runstatus.Entry{Name: x.Name(), Shown: runstatus.Shown{Section: x.Section()}, Enabled: rd.broken || rd.Config.Enabled, TurnOn: rd.onlyTrust(a)}
+	var self []runstatus.Problem
 	for _, p := range rd.Problems {
-		e.Problems = append(e.Problems, x.problemOf(p))
+		if p.On == x && p.Setup {
+			self = append(self, runstatus.Problem{Says: p.What, FixSays: p.Fix, Untrusted: true})
+		} else {
+			e.Problems = append(e.Problems, x.problemOf(rd, p))
+		}
 	}
-	for _, p := range rd.self {
-		e.Problems = append(e.Problems, runstatus.Problem{Says: p.Text(), FixSays: p.Fix, Untrusted: true})
-	}
+	e.Problems = append(e.Problems, self...)
 	return e
 }
 
-func (x *Hook) problemOf(p problem.Problem) runstatus.Problem {
-	if t := x.trigger.approval(); t != nil && slices.Equal(p.By, []problem.Named{Stream{t.Stream}}) {
-		return runstatus.Problem{Says: said.T(t.Stream+" ", p.What), FixSays: p.Fix, Stream: t.Stream}
+func (x *Hook) problemOf(rd Readiness, p problem.Problem) runstatus.Problem {
+	if t := x.trigger.approval(); t != nil && rd.branch != nil {
+		if s := rd.branch.Find(Stream{t.Stream}); s != nil && slices.ContainsFunc(s.All(), func(o problem.Problem) bool { return o.On == p.On }) {
+			return runstatus.Problem{Says: p.What, FixSays: p.Fix, Stream: t.Stream}
+		}
 	}
-	return runstatus.Problem{Says: p.Text(), FixSays: p.Fix}
+	return runstatus.Problem{Says: p.What, FixSays: p.Fix}
 }
 
 func (x *Hook) actions(v HookFacts, rd Readiness, turnOn bool) Actions {
 	name, tree := v.Name, Hooks.Name()
 	var as Actions
-	selfTrusted := !rd.broken && len(rd.self) == 0
+	selfTrusted := !rd.broken && len(rd.self()) == 0
 	x.trigger.actions(&as, name, selfTrusted, selfTrusted || !rd.broken && !rd.Config.DryRunsNeedTrust)
 	if v.Running || v.CatchingUp != nil || v.LastRun != nil && v.LastRun.Outcome == runstatus.OutcomeQueued {
 		as.add("stop", "", name)
@@ -197,7 +219,7 @@ func (x *Hook) turnOn(a *App) (TurnOn, error) {
 }
 
 func (a *App) needsTurnOn(x *Hook, rd Readiness) bool {
-	return !rd.broken && (!rd.trusted() || x.trigger.turnOn(a, x, rd).Resumes)
+	return !rd.broken && (len(rd.untrusted(a)) > 0 || x.trigger.turnOn(a, x, rd).Resumes)
 }
 
 type runContext struct {

@@ -174,8 +174,9 @@ func (a *App) CheckCatchUp(x *Hook) error {
 	if err := a.CheckRun(x, false); err != nil {
 		return err
 	}
-	for _, p := range a.Assess(x).Problems {
-		if x.problemOf(p).Stream == "" {
+	rd := a.Assess(x)
+	for _, p := range rd.Problems {
+		if x.problemOf(rd, p).Stream == "" {
 			return fmt.Errorf("%s can't run: %w", x.Name(), p.Err())
 		}
 	}

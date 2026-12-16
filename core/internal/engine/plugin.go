@@ -21,10 +21,12 @@ func (p Plugin) Named() said.Text { return said.T("its plugin " + p.name) }
 
 func (p Plugin) Unmet(a *App, _ bool) *problem.Problem {
 	if _, ok := a.Plugins.Find(p.name); !ok {
-		return &problem.Problem{What: said.T("uses " + p.name + ", which no installed plugin or server provides")}
+		return &problem.Problem{What: said.T("no installed plugin or server provides " + p.name), Severity: problem.Error}
 	}
 	return nil
 }
+
+func (Plugin) problems(*App) []problem.Problem { return nil }
 
 func (Plugin) outcome() runstatus.Outcome { return "" }
 func (Plugin) untrusted(*App) said.Text   { return said.Text{} }
@@ -89,7 +91,7 @@ func (p Plugin) view(a *App, users dependents) PluginFacts {
 	found, _ := a.Plugins.Find(p.name)
 	v := PluginViewOf(found.Plugin)
 	v.Name, v.AccountOf, v.Dependents = p.name, found.AccountOf, users.on(p)
-	v.Dependencies = a.dependencyRows(p.Dependencies(a).walk(a), nil)
+	v.Dependencies = a.dependencyRows(p.Dependencies(a).walk(a))
 	return v
 }
 
