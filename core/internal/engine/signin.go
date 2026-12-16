@@ -1,6 +1,8 @@
 package engine
 
 import (
+	"context"
+	"errors"
 	"fmt"
 	"slices"
 	"strings"
@@ -57,10 +59,7 @@ type signInObject struct {
 	state atomic.Pointer[signInState]
 }
 
-type signInState struct {
-	found, signedIn bool
-	couldntFindOut  string
-}
+type signInState struct{ found, signedIn bool }
 
 func (s SignIn) object() object { return &signInObject{def: s} }
 
@@ -69,13 +68,17 @@ func (o *signInObject) Target() runstatus.Target { return o.def.Target() }
 func (o *signInObject) Below() []Node            { return nil }
 func (o *signInObject) definition() Dependency   { return o.def }
 
-func (o *signInObject) gather(a *App) {
+func (o *signInObject) gather(_ context.Context, a *App) error {
 	_, st, ok := a.signInState(o.def.name)
-	o.state.Store(&signInState{ok, st.SignedIn, st.Problem})
+	if st.Problem != "" {
+		return errors.New(st.Problem)
+	}
+	o.state.Store(&signInState{ok, st.SignedIn})
+	return nil
 }
 
 func (o *signInObject) Problems() []problem.Problem {
-	if s := o.state.Load(); s != nil && s.found && !s.signedIn && s.couldntFindOut == "" {
+	if s := o.state.Load(); s != nil && s.found && !s.signedIn {
 		return []problem.Problem{{What: said.T(o.def.name + " isn't signed in"), Fix: SignInFix(o.def.name), Severity: problem.Error, Setup: true, Blocks: true}}
 	}
 	return nil

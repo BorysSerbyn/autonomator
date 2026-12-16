@@ -159,6 +159,7 @@ func TestARemoteIsMirrored(t *testing.T) {
 	if err := runstatus.Heartbeat(there.Layout.RunStatus(), time.Now(), time.Hour); err != nil {
 		t.Fatal(err)
 	}
+	there.passNow = func() { _ = there.writeStatus(newGraph(), time.Now()) }
 	before := notify(t, there, "before", true, time.Now().Add(-time.Minute))
 	old := notify(t, there, "old", false, time.Now().Add(-30*time.Second))
 	setSetup(t, there)

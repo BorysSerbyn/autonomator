@@ -58,6 +58,8 @@ func keyOf(n Node) (key string, notified bool) {
 		return "core", false
 	case *remoteNode:
 		return "remote:" + n.Name(), false
+	case *gatherer:
+		return "gatherer:" + n.Name(), false
 	}
 	return "", false
 }

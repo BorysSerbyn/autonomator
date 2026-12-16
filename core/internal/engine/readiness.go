@@ -92,6 +92,13 @@ func (g *graph) assess(x *Hook) Readiness {
 	return rd
 }
 
+func (g *graph) automation(x *Hook) *automation {
+	n, _, _ := g.keep("automation:"+x.Name(), func() Node { return &automation{} })
+	a := n.(*automation)
+	a.x = x
+	return a
+}
+
 type automation struct {
 	x     *Hook
 	state atomic.Pointer[automationState]

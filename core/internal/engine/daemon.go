@@ -43,6 +43,8 @@ func (a *App) Daemon(ctx context.Context) error {
 	}
 	defer unlock()
 	logf("daemon started (config %s)", a.Layout.Config())
+	wake, changed := newWaker(), newWaker()
+	a.passNow = wake.poke
 	a.recordInterrupted(true)
 	go heartbeat(ctx, a.Layout.RunStatus())
 	a.prepare(ctx)
@@ -50,21 +52,22 @@ func (a *App) Daemon(ctx context.Context) error {
 	reload := func() (*App, error) {
 		b, err := Load(a.Layout.Config(), a.builtin, a.Plugins.Secrets)
 		if b != nil {
-			b.perPass = true
+			b.perPass, b.passNow = true, wake.poke
 		}
 		return b, err
 	}
+	live := newGraph().gathering(daemonGatherers()...)
 	pl := newPipeline(ctx, a, reload)
-	wake := newWaker()
 	pl.wake = wake.poke
+	pl.gathers(live.gatherers)
 	_ = os.Remove(a.Layout.WakeRequest())
-	go watchWake(ctx, a.Layout.WakeRequest(), wake)
+	go watchWake(ctx, a.Layout.WakeRequest(), changed)
 	recordAgentProblem(a.Layout)
 	remotes := newRemoteKeeper(a.Layout)
 	remotes.changed = wake.poke
-	pass, live := passer(ctx, reload, pl, remotes), newGraph()
+	pass := passer(ctx, reload, pl, remotes)
 	go stopWaiting(ctx, a, pl.disp)
-	go servePermissionRequests(ctx, a, pl, reload, newFollower(wake))
+	go servePermissionRequests(ctx, a, newFollower(changed))
 
 	lastPrune, lastTick := time.Time{}, time.Now()
 	updates := newAutoUpdater()
@@ -90,7 +93,16 @@ func (a *App) Daemon(ctx context.Context) error {
 			return nil
 		case <-time.After(TickInterval):
 		case <-wake.c:
+		case <-changed.c:
+			pl.gatherAll(ctx)
 		}
+	}
+}
+
+func daemonGatherers() []*gatherer {
+	return []*gatherer{
+		{name: "sign-ins", every: time.Minute, kind: SignIn{}.called()},
+		{name: "permissions", every: time.Minute, kind: Permission{}.called(), ask: func(a *App) error { return a.RecordPermissions(time.Now()) }},
 	}
 }
 

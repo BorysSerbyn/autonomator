@@ -48,8 +48,9 @@ func (o *permissionObject) Target() runstatus.Target { return o.def.Target() }
 func (o *permissionObject) Below() []Node            { return nil }
 func (o *permissionObject) definition() Dependency   { return o.def }
 
-func (o *permissionObject) gather(a *App) {
+func (o *permissionObject) gather(_ context.Context, a *App) error {
 	o.state.Store(&permissionState{a.PermissionState().Of(o.def.id).Blocks()})
+	return nil
 }
 
 func (o *permissionObject) Problems() []problem.Problem {

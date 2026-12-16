@@ -18,9 +18,6 @@ import (
 const requestPoll = 500 * time.Millisecond
 
 func recordDependencies(a *App, pl *pipeline, now time.Time) {
-	if err := a.RecordPermissions(now); err != nil {
-		logf("permissions: %v", err)
-	}
 	changed, err := recordUnmet(a)
 	if err != nil {
 		logf("dependencies: %v", err)
@@ -67,7 +64,7 @@ func unmetKey(name string, off bool) string {
 	return name
 }
 
-func servePermissionRequests(ctx context.Context, a *App, pl *pipeline, reload func() (*App, error), f *follower) {
+func servePermissionRequests(ctx context.Context, a *App, f *follower) {
 	t := time.NewTicker(requestPoll)
 	defer t.Stop()
 	dir := a.Layout.PermissionRequests()
@@ -115,16 +112,10 @@ func servePermissionRequests(ctx context.Context, a *App, pl *pipeline, reload f
 				mu.Lock()
 				delete(asking, name)
 				mu.Unlock()
-				cur, err := reload()
-				if err != nil {
+				if err := a.RecordPermissions(time.Now()); err != nil {
 					logf("permissions: %v", err)
-					return
 				}
-				recordDependencies(cur, pl, time.Now())
-				logf("permissions: %s is %s", name, cur.PermissionState().Of(name))
-				if err := cur.statusChanged(time.Now()); err != nil {
-					logf("run status: %v", err)
-				}
+				logf("permissions: %s is %s", name, a.PermissionState().Of(name))
 				f.wake.poke()
 			}()
 		}

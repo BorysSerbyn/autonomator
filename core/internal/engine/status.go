@@ -7,7 +7,17 @@ import (
 	"github.com/BorysSerbyn/autonomator/core/internal/runstatus"
 )
 
-func (a *App) WriteStatus(now time.Time) error { return a.writeStatus(newGraph(), now) }
+func (a *App) WriteStatus(now time.Time) error {
+	if a.schedulerAlive(now) {
+		return nil
+	}
+	return a.writeStatus(newGraph(), now)
+}
+
+func (a *App) schedulerAlive(now time.Time) bool {
+	s, err := a.RunStatus()
+	return err == nil && s != nil && s.SchedulerAlive(now)
+}
 
 func (a *App) writeStatus(g *graph, now time.Time) error {
 	return runstatus.Write(a.Layout.RunStatus(), now, func(was *runstatus.Status) (*runstatus.Status, error) {

@@ -35,6 +35,7 @@ type pipeline struct {
 	runner    *streams.Runner
 	limit     *dispatch.Limiter
 	wake      func()
+	gatherers map[string]*gatherer
 	mu        sync.Mutex
 	listening map[string][]listener
 }
@@ -70,7 +71,38 @@ func dueOf(c RunConfig, occ occurrence.Actual) dispatch.Due {
 }
 
 func (p *pipeline) tick(ctx context.Context, ps *pass) error {
-	return p.clock.Tick(ctx, ps.clocked, ps.now)
+	clocked := slices.Clone(ps.clocked)
+	for name, gt := range p.gatherers {
+		clocked = append(clocked, clock.Hook{Name: name, Trigger: gt.trigger(), On: true, Parallel: true})
+	}
+	return p.clock.Tick(ctx, clocked, ps.now)
+}
+
+func (p *pipeline) gathers(gatherers []*gatherer) {
+	p.gatherers = map[string]*gatherer{}
+	for _, gt := range gatherers {
+		p.gatherers[gt.clockName()] = gt
+	}
+}
+
+func (p *pipeline) gatherAll(ctx context.Context) {
+	var dues []dispatch.Due
+	for name, gt := range p.gatherers {
+		dues = append(dues, dispatch.Due{Occurrence: occurrence.At(name, occurrence.Manual, time.Now()), Staleness: gt.every, Parallel: true, Batch: true})
+	}
+	p.disp.SubmitAll(ctx, dues)
+}
+
+func (p *pipeline) gather(ctx context.Context, gt *gatherer) {
+	a, err := p.reload()
+	if err != nil {
+		logf("%s: %v", gt.clockName(), err)
+		return
+	}
+	gt.Gather(ctx, a)
+	if p.wake != nil {
+		p.wake()
+	}
 }
 
 func (p *pipeline) sync(ctx context.Context, a *App, listening map[string][]listener) {
@@ -163,6 +195,10 @@ func paused(a *App, x *Hook, c RunConfig, occ occurrence.Actual) string {
 
 func (p *pipeline) run(ctx context.Context, d dispatch.Due) {
 	name := d.Hook()
+	if gt := p.gatherers[name]; gt != nil {
+		p.gather(ctx, gt)
+		return
+	}
 	a, x, c, err := p.hook(name)
 	fail := func(err error) {
 		logf("%s: %v", name, err)
@@ -269,6 +305,9 @@ func (p *pipeline) pause(a *App, x *Hook, occ occurrence.Actual, n, rate int, lo
 
 func (p *pipeline) missed(d dispatch.Due, late time.Duration) {
 	name, occ := d.Hook(), d.Occurrence
+	if p.gatherers[name] != nil {
+		return
+	}
 	a, x, c, err := p.hook(name)
 	if late <= d.Staleness {
 		logf("%s: dropped %s: %d runs of it are waiting already", name, occ.ID(), dispatch.MaxPending)
