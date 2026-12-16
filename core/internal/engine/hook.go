@@ -6,29 +6,37 @@ import (
 	"sync/atomic"
 	"time"
 
+	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/dispatch"
+	"github.com/BorysSerbyn/autonomator/core/internal/hooks"
 	"github.com/BorysSerbyn/autonomator/core/internal/occurrence"
 	"github.com/BorysSerbyn/autonomator/core/internal/runstatus"
 )
 
 type Hook struct {
 	Name    string
-	Trigger occurrence.Trigger
+	Trigger Trigger
 	Action  Runner
+	Queued  bool
 	last    atomic.Pointer[runstatus.Run]
 	mu      sync.Mutex
 	ended   chan struct{}
 }
 
+type Trigger struct {
+	On *hooks.On
+	occurrence.Trigger
+}
+
 type Runner interface {
-	Run(ctx context.Context, occ occurrence.Actual) error
-	StopGrace() time.Duration
+	Run(ctx context.Context, d dispatch.Due) error
+	Missed(d dispatch.Due, late time.Duration)
 }
 
 func (h *Hook) LastRun() *runstatus.Run { return h.last.Load() }
 
-func (h *Hook) run(ctx context.Context, occ occurrence.Actual) {
+func (h *Hook) run(ctx context.Context, d dispatch.Due) {
 	started := time.Now()
-	err := h.Action.Run(ctx, occ)
+	err := h.Action.Run(ctx, d)
 	ended := time.Now()
 	run := runstatus.Run{StartedAt: started, FinishedAt: &ended, Outcome: runstatus.OutcomeSuccess}
 	if err != nil {

@@ -10,8 +10,8 @@ import (
 	"testing"
 	"time"
 
+	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/dispatch"
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/problem"
-	"github.com/BorysSerbyn/autonomator/core/internal/occurrence"
 	"github.com/BorysSerbyn/autonomator/core/internal/runstatus"
 	"github.com/BorysSerbyn/autonomator/core/internal/secrets"
 	"github.com/BorysSerbyn/autonomator/core/internal/usage"
@@ -132,7 +132,7 @@ func TestOverTheUsageLimitIsAttentionOnTheApp(t *testing.T) {
 func gather(g *graph, what string) {
 	for _, h := range g.top().gatherers {
 		if h.Name == "check "+what {
-			h.run(context.Background(), occurrence.Actual{})
+			h.run(context.Background(), dispatch.Due{})
 		}
 	}
 }

@@ -163,7 +163,7 @@ func (rd *Readiness) Check(ctx context.Context, a *App, x *Automation) {
 }
 
 func (a *App) entryOf(x *Automation, rd Readiness, ran runstatus.Ran, now time.Time) runstatus.Entry {
-	e := x.trigger.standing(a, x, rd, now).entry
+	e := x.entry(rd, now)
 	e.Ran = ran
 	if c := ran.CatchingUp; c != nil && !a.CatchingUp(x.Name()) && !c.StartedAt.After(now) {
 		e.CatchingUp = nil

@@ -1,6 +1,7 @@
 package engine
 
 import (
+	"context"
 	"os"
 	"path/filepath"
 	"strings"
@@ -62,9 +63,9 @@ func record(a *App, occ occurrence.Actual, run runstatus.Run) {
 	recordRun(a, nil, occ, run, nil)
 }
 
-func daemonPass(t testing.TB, a *App) *pass {
+func daemonPass(t testing.TB, pl *pipeline, a *App) *pass {
 	t.Helper()
-	p, err := a.held().load(a).plan(nil, time.Now())
+	p, err := a.held().load(a).plan(pl, nil, time.Now())
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -78,7 +79,7 @@ type job struct {
 }
 
 func jobsOf(t testing.TB, a *App) []job {
-	p := daemonPass(t, a)
+	p := daemonPass(t, newPipeline(context.Background(), a), a)
 	var out []job
 	for _, h := range p.clocked {
 		out = append(out, job{Name: h.Name, Schedule: string(h.Trigger.Schedule), Enabled: h.On, Parallel: h.Parallel})

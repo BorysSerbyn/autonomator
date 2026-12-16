@@ -26,19 +26,10 @@ type trigger interface {
 	stream() eventStream
 	events(occ occurrence.Actual) ([]occurrence.Observed, error)
 	recall(a *App, hook string, g runstatus.Gap) (occurrence.Actual, error)
-	standing(a *App, x *Automation, rd Readiness, now time.Time) standing
 	turnOn(a *App, x *Automation, rd Readiness) TurnOn
 	sample(a *App, name string, ev occurrence.Observed) (occurrence.Actual, error)
 	writeWarning(writes []string) string
-	rateLimited() bool
 	describe(a *App, v *HookFacts, rd Readiness, now time.Time)
-}
-
-type standing struct {
-	entry      runstatus.Entry
-	dispatched bool
-	on         bool
-	hears      *hooks.On
 }
 
 type onSchedule struct{}
@@ -59,7 +50,6 @@ func (onSchedule) approval() *trust.Trigger        { return nil }
 func (onSchedule) problems(*App) []problem.Problem { return nil }
 func (onSchedule) dependencies() Dependencies      { return nil }
 func (onSchedule) writeWarning([]string) string    { return "" }
-func (onSchedule) rateLimited() bool               { return false }
 
 func (onSchedule) describe(_ *App, v *HookFacts, rd Readiness, _ time.Time) {
 	c := rd.Config
@@ -93,19 +83,6 @@ func (onSchedule) sample(_ *App, name string, _ occurrence.Observed) (occurrence
 	return occurrence.Actual{}, said.Errorf("%s doesn't run on events: run it without one (`%s`)", name, said.Cmd("run", name))
 }
 
-func (onSchedule) standing(_ *App, x *Automation, rd Readiness, now time.Time) standing {
-	c, e := rd.Config, x.entry(rd)
-	err := c.Schedule.Check()
-	if c.Schedule != "" && err != nil {
-		e.Problems = append(e.Problems, runstatus.Problem{Text: said.TextOf(err).String()})
-	}
-	if (rd.broken || (c.Schedule != "" && (err != nil || c.Enabled))) && !rd.runs() {
-		return standing{entry: e, dispatched: rd.onlyTrust()}
-	}
-	e.NextRunAt = c.Next(x.Name(), now)
-	return standing{entry: e, dispatched: true, on: c.Enabled}
-}
-
 func (onSchedule) turnOn(_ *App, x *Automation, rd Readiness) TurnOn {
 	c := rd.Config
 	name, when := x.Name(), string(c.Schedule)
@@ -137,8 +114,6 @@ type onEvents struct {
 	on    hooks.On
 	batch bool
 }
-
-func (t *onEvents) rateLimited() bool { return true }
 
 func (t *onEvents) called(action string) string { return "a " + action + " on events" }
 
@@ -201,19 +176,6 @@ func (t *onEvents) problems(a *App) []problem.Problem {
 }
 
 func (t *onEvents) dependencies() Dependencies { return Dependencies{{Stream{t.on.Stream}, false}} }
-
-func (t *onEvents) standing(_ *App, x *Automation, rd Readiness, _ time.Time) standing {
-	e := x.entry(rd)
-	e.Stream = t.on.Stream
-	if rd.broken {
-		return standing{entry: e}
-	}
-	s := standing{entry: e, dispatched: true, on: rd.Config.Enabled}
-	if rd.Config.Enabled && rd.runs() {
-		s.hears = &t.on
-	}
-	return s
-}
 
 func (t *onEvents) sample(a *App, name string, ev occurrence.Observed) (occurrence.Actual, error) {
 	if ev.Stream == "" {

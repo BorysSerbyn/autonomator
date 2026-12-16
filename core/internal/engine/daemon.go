@@ -63,10 +63,10 @@ func (a *App) Daemon(ctx context.Context) error {
 	a.recordInterrupted(true)
 	a.prepare()
 
-	pl := newPipeline(ctx, a, reload)
+	pl := newPipeline(ctx, a)
 	pl.wake = wake.poke
-	pl.register(live.top().gatherers...)
 	gatherers := live.top().gatherers
+	pl.gatherers = gatherers
 	go keepAlive(ctx, judged)
 	asked := &daemonSocket{load: load, judge: judged.judge, latest: judged.now, ready: judged.ready, changed: changed.poke, gatherAll: func(ctx context.Context) { pl.runNowAndWait(ctx, gatherers...) },
 		apply: a.change, answerOf: func(ctx context.Context, q question) (any, error) { return q.answer(ctx, a.held()) }, startedAt: time.Now()}
@@ -176,13 +176,13 @@ func passer(ctx context.Context, load func() error, live *graph, pl *pipeline, r
 		cur := live.current()
 		recordDependencies(cur, pl, time.Now())
 		now := time.Now()
-		p, err := live.plan(checked, now)
+		p, err := live.plan(pl, checked, now)
 		if err != nil {
 			return nil, err
 		}
 		recoverHolds(ctx, cur)
 		apps.keep(ctx, cur, time.Now())
-		pl.sync(ctx, cur, p.listening)
+		pl.sync(ctx, cur, p)
 		remotes.sync(ctx, cur.Config.Remotes, cur.remoteOtherApps())
 		p.app, p.now = cur, time.Now()
 		return p, nil
@@ -247,35 +247,39 @@ func keepAlive(ctx context.Context, j *judging) {
 
 type pass struct {
 	app       *App
+	hooks     []*Hook
 	clocked   []clock.Hook
-	listening map[string][]listener
+	listening map[string][]*automationRun
 	now       time.Time
 }
 
-func (g *graph) plan(checked gapChecks, now time.Time) (*pass, error) {
+func (g *graph) plan(pl *pipeline, checked gapChecks, now time.Time) (*pass, error) {
 	a := g.current()
-	p := &pass{listening: map[string][]listener{}, now: now}
+	p := &pass{listening: map[string][]*automationRun{}, now: now}
 	all, _, err := a.Runnables()
 	if err != nil {
 		return nil, err
 	}
 	for _, x := range all {
 		rd := g.assess(x)
-		p.add(a, x, rd)
+		p.add(pl, a, x, rd)
 		a.checkGaps(x, rd, checked, now)
 	}
 	return p, nil
 }
 
-func (p *pass) add(a *App, x *Automation, rd Readiness) {
-	st := x.trigger.standing(a, x, rd, p.now)
-	name, c := x.Name(), rd.Config
-	if !st.dispatched {
+func (p *pass) add(pl *pipeline, a *App, x *Automation, rd Readiness) {
+	on, ok := x.given(rd)
+	if !ok {
 		return
 	}
-	p.clocked = append(p.clocked, clock.Hook{Name: name, Trigger: c.Trigger, On: st.on, Keep: c.kept(), Parallel: !c.Queued})
-	if st.hears != nil {
-		p.listening[st.hears.Stream] = append(p.listening[st.hears.Stream], listener{x: x, on: *st.hears, c: c})
+	c := rd.Config
+	r := &automationRun{p: pl, a: a, x: x, c: c}
+	h := &Hook{Name: x.Name(), Trigger: Trigger{On: x.On(), Trigger: c.Trigger}, Queued: c.Queued, Action: r}
+	p.hooks = append(p.hooks, h)
+	p.clocked = append(p.clocked, clock.Hook{Name: h.Name, Trigger: c.Trigger, On: on, Keep: c.kept(), Parallel: !c.Queued})
+	if hears := h.Trigger.On; on && hears != nil {
+		p.listening[hears.Stream] = append(p.listening[hears.Stream], r)
 	}
 }
 
