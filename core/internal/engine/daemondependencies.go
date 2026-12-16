@@ -1,23 +1,17 @@
 package engine
 
 import (
-	"context"
 	"encoding/json"
 	"os"
-	"path/filepath"
 	"slices"
 	"strings"
-	"sync"
 	"time"
 
 	"github.com/BorysSerbyn/autonomator/core/internal/runstatus"
 
 	"github.com/BorysSerbyn/autonomator/core/internal/atomicfile"
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/problem"
-	"github.com/BorysSerbyn/autonomator/core/internal/permissions"
 )
-
-const requestPoll = 500 * time.Millisecond
 
 func recordDependencies(a *App, pl *pipeline, now time.Time) {
 	changed, err := recordUnmet(a)
@@ -68,64 +62,6 @@ func unmetKey(name string, off bool) string {
 		return name + " off"
 	}
 	return name
-}
-
-func servePermissionRequests(ctx context.Context, a *App, f *follower) {
-	t := time.NewTicker(requestPoll)
-	defer t.Stop()
-	dir := a.Layout.PermissionRequests()
-	var mu sync.Mutex
-	asking := map[string]bool{}
-	for {
-		select {
-		case <-ctx.Done():
-			return
-		case <-t.C:
-		}
-		entries, err := os.ReadDir(dir)
-		if err != nil {
-			continue
-		}
-		for _, e := range entries {
-			name := e.Name()
-			if err := os.Remove(filepath.Join(dir, name)); err != nil || !permissions.Known(name) {
-				continue
-			}
-			ok, why := canRequestPermission(name)
-			mu.Lock()
-			already := asking[name]
-			asking[name] = asking[name] || ok
-			mu.Unlock()
-			if err := permissions.Update(a.Layout.Permissions(), func(s *permissions.State) {
-				if s.Requests == nil {
-					s.Requests = map[string]permissions.Request{}
-				}
-				s.Requests[name] = permissions.Request{At: time.Now(), Asked: ok, Why: why}
-			}); err != nil {
-				logf("permissions: %v", err)
-			}
-			go f.follow(ctx, a, name)
-			if !ok {
-				logf("permissions: can't ask the OS for %s: %s", name, why)
-				continue
-			}
-			if already {
-				continue
-			}
-			logf("permissions: asking the OS for %s", name)
-			go func() {
-				requestPermission(name)
-				mu.Lock()
-				delete(asking, name)
-				mu.Unlock()
-				if err := a.RecordPermissions(time.Now()); err != nil {
-					logf("permissions: %v", err)
-				}
-				logf("permissions: %s is %s", name, a.PermissionState().Of(name))
-				f.wake.poke()
-			}()
-		}
-	}
 }
 
 type healthReset struct {

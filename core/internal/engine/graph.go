@@ -17,8 +17,9 @@ type appNode struct {
 	backend atomic.Pointer[backendReading]
 	usage   atomic.Pointer[usage.Report]
 	coreNotes
-	below, paused []Node
-	gatherers     []*Hook
+	below, paused       []Node
+	gatherers           []*Hook
+	checkingPermissions *Hook
 }
 
 func (g *graph) top() *appNode { return g.hold(appKey, func() Node { return &appNode{} }).(*appNode) }

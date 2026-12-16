@@ -64,9 +64,11 @@ func (a *App) Daemon(ctx context.Context) error {
 	pl.wake = wake.poke
 	gatherers := live.top().gatherers
 	pl.gatherers = gatherers
+	live.checkPermissions()
+	permissionsAsked := newPermissionRequests(ctx, live, func() { pl.runNowAndWait(ctx, live.top().checkingPermissions) })
 	go keepAlive(ctx, judged)
 	asked := &daemonSocket{load: load, judge: judged.judge, latest: judged.now, ready: judged.ready, changed: changed.poke, gatherAll: func(ctx context.Context) { pl.runNowAndWait(ctx, gatherers...) },
-		apply: a.change, run: pl.runAsked, stop: pl.stopAsked, catchUp: pl.catchUp,
+		apply: a.change, run: pl.runAsked, requestPermission: permissionsAsked.request, stop: pl.stopAsked, catchUp: pl.catchUp,
 		answerOf: func(ctx context.Context, q question) (any, error) { return q.answer(ctx, a.held()) }, startedAt: time.Now()}
 	if err := asked.listen(ctx, a.Layout.DaemonSocket()); err != nil {
 		return fmt.Errorf("listening for commands: %w", err)
@@ -76,7 +78,6 @@ func (a *App) Daemon(ctx context.Context) error {
 	remotes.changed, remotes.change, remotes.notes = wake.poke, a.change, a.notesOf
 	live.remotes = remotes.list
 	pass := passer(ctx, load, live, pl, remotes)
-	go servePermissionRequests(ctx, a, newFollower(changed))
 
 	lastPrune, lastTick := time.Time{}, time.Now()
 	updates := newAutoUpdater()

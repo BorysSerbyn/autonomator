@@ -19,11 +19,12 @@ import (
 )
 
 const (
-	askStatus   = "status"
-	askChanged  = "changed"
-	askDoctor   = "doctor"
-	askApply    = "apply"
-	askQuestion = "question"
+	askStatus     = "status"
+	askChanged    = "changed"
+	askDoctor     = "doctor"
+	askApply      = "apply"
+	askQuestion   = "question"
+	askPermission = "permission"
 )
 
 var watchRetry = time.Second
@@ -142,4 +143,13 @@ func (a *App) sendQuestion(ctx context.Context, kind string, q question) (json.R
 func schedulerDown() *runstatus.Status {
 	return runstatus.Settled(statusSaying([]problem.Problem{{What: said.T("the scheduler isn't running, or stopped responding"),
 		Fix: said.T(said.Cmd("login-items", "start")), Severity: problem.Error, Opens: runstatus.Target{Action: "show-app"}}}))
+}
+
+func (a *App) RequestPermission(ctx context.Context, name string) (PermissionRequestFacts, error) {
+	raw, err := a.askFor(ctx, askPermission, map[string]any{"name": name})
+	if err != nil {
+		return PermissionRequestFacts{}, err
+	}
+	var out PermissionRequestFacts
+	return out, json.Unmarshal(raw, &out)
 }

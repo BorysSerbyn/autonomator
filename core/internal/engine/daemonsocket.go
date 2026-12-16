@@ -28,6 +28,8 @@ type daemonSocket struct {
 	stop      func(ctx context.Context, name string) (Stopped, error)
 	catchUp   func(name string) error
 	startedAt time.Time
+
+	requestPermission func(ctx context.Context, name string) (PermissionRequestFacts, error)
 }
 
 func (d *daemonSocket) listen(ctx context.Context, path string) error {
@@ -135,6 +137,9 @@ func (d *daemonSocket) answer(ctx context.Context, req serve.Request, log io.Wri
 	case req.Command == askCatchUp:
 		name, _ := req.Args["name"].(string)
 		err = d.catchUp(name)
+	case req.Command == askPermission:
+		name, _ := req.Args["name"].(string)
+		out, err = d.requestPermission(ctx, name)
 	default:
 		err = errors.New("the scheduler doesn't answer " + req.Command)
 	}

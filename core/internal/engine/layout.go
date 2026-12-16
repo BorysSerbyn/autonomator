@@ -97,13 +97,9 @@ func (l Layout) UpdateLock() string { return filepath.Join(l.Locks(), "update.lo
 
 func (l Layout) EditLock() string { return l.in("edit.lock") }
 
-func (l Layout) Permissions() string { return l.in("permissions.json") }
-
 func (l Layout) Unmet() string { return l.in("unmet.json") }
 
 func (l Layout) TemplateInstalls() string { return l.in("template-installs.json") }
-
-func (l Layout) PermissionRequests() string { return l.in("permission-requests") }
 
 func (l Layout) DaemonLock() string { return l.in("daemon.lock") }
 

@@ -16,27 +16,23 @@ import (
 type gatherer struct {
 	kind  string
 	check func(ctx context.Context, a *App, n Node) error
-	ask   func(a *App) error
 	g     *graph
 }
 
 func (g *graph) gathering() *graph {
-	g.top().gatherers = daemonGatherers(g)
+	checking := func(what string, every time.Duration, action Runner) *Hook {
+		return newHook("check "+what, Trigger{Trigger: occurrence.Trigger{Schedule: occurrence.Schedule("@every " + every.String()), Staleness: every, Batch: true}}, action, false)
+	}
+	top := g.top()
+	top.checkingPermissions = checking("permissions", time.Minute, checkingPermissions{g})
+	top.gatherers = []*Hook{
+		checking("sign-ins", time.Minute, &gatherer{kind: SignIn{}.called(), check: gathered, g: g}),
+		top.checkingPermissions,
+		checking("MCP servers", 5*time.Minute, &gatherer{kind: Plugin{}.called(), check: reachPlugin, g: g}),
+		checking("the backend", time.Minute, &gatherer{kind: appKey, check: readBackend, g: g}),
+		checking("plan usage", 5*time.Minute, &gatherer{kind: appKey, check: readUsage, g: g}),
+	}
 	return g
-}
-
-func daemonGatherers(g *graph) []*Hook {
-	checking := func(what string, every time.Duration, gt *gatherer) *Hook {
-		gt.g = g
-		return newHook("check "+what, Trigger{Trigger: occurrence.Trigger{Schedule: occurrence.Schedule("@every " + every.String()), Staleness: every, Batch: true}}, gt, false)
-	}
-	return []*Hook{
-		checking("sign-ins", time.Minute, &gatherer{kind: SignIn{}.called(), check: gathered}),
-		checking("permissions", time.Minute, &gatherer{kind: Permission{}.called(), check: gathered, ask: func(a *App) error { return a.RecordPermissions(time.Now()) }}),
-		checking("MCP servers", 5*time.Minute, &gatherer{kind: Plugin{}.called(), check: reachPlugin}),
-		checking("the backend", time.Minute, &gatherer{kind: appKey, check: readBackend}),
-		checking("plan usage", 5*time.Minute, &gatherer{kind: appKey, check: readUsage}),
-	}
 }
 
 func gathered(ctx context.Context, a *App, n Node) error { return n.(object).gather(ctx, a) }
@@ -51,11 +47,6 @@ func (gt *gatherer) Run(ctx context.Context, a *App, _ dispatch.Due, _ func(runs
 
 func (gt *gatherer) gather(ctx context.Context, a *App) error {
 	a.forgetReadings()
-	if gt.ask != nil {
-		if err := gt.ask(a); err != nil {
-			return err
-		}
-	}
 	nodes := gt.g.of(gt.kind)
 	slices.SortFunc(nodes, func(m, n Node) int { return strings.Compare(m.Name(), n.Name()) })
 	couldnt := make([]string, len(nodes))
@@ -73,3 +64,13 @@ func (gt *gatherer) gather(ctx context.Context, a *App) error {
 	}
 	return nil
 }
+
+type checkingPermissions struct{ g *graph }
+
+func (c checkingPermissions) Run(context.Context, *App, dispatch.Due, func(runstatus.Run)) *runstatus.Run {
+	started := time.Now()
+	c.g.checkPermissions()
+	return new(runOutcome(started, time.Now(), nil, nil))
+}
+
+func (checkingPermissions) Missed(*App, dispatch.Due, time.Duration) {}

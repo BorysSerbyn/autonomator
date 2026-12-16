@@ -25,7 +25,7 @@ What the OS must allow a server before its tools can work, declared by the plugi
 %{table:permissions}
 
 - A prompt needs the permissions of the plugins in its `autonomator.servers`, and shows them when it's reviewed; a permission a plugin adds later is needed at once, with no new review: a permission is granted or not, never trusted
-- The scheduler checks them with the OS on every pass, as the app (from a terminal the OS would answer for the terminal). One that isn't granted keeps what needs it from running and is its problem from the start, not found when its first run fails
+- The scheduler checks them with the OS every minute, as the app (from a terminal the OS would answer for the terminal). One that isn't granted keeps what needs it from running and is its problem from the start, not found when its first run fails
 - `%{command} permissions list` shows what's needed, by what, and what the scheduler found; `%{command} permissions request <permission>` asks the OS, as the app (macOS asks once; after that it's turned on in System Settings, at the address it prints)
 - Only macOS's are checked, and on Linux `input-monitoring` (read access to `/dev/input`); the rest show as not checked on this OS, never as missing
 
