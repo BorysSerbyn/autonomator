@@ -140,7 +140,7 @@ func (b *CLI) Run(ctx context.Context, j Job) (*Output, error) {
 	cmd.Stdin = strings.NewReader(user)
 	var stdout, stderr bytes.Buffer
 	cmd.Stdout, cmd.Stderr = &stdout, &stderr
-	runErr := RunInGroup(cmd, cmd.Run)
+	runErr := RunInGroup(cmd)
 	out, err := b.Tool.Result(run, stdout.Bytes(), stderr.Bytes(), runErr)
 	if out != nil {
 		out.Schema = OutputSchema(rendered)
@@ -154,8 +154,7 @@ func (b *CLI) Run(ctx context.Context, j Job) (*Output, error) {
 	return out, err
 }
 
-func RunInGroup(cmd *exec.Cmd, run func() error) error {
-	procgroup.New(cmd)
+func RunInGroup(cmd *exec.Cmd) error {
 	if cmd.Cancel != nil {
 		cmd.Cancel = func() error {
 			procgroup.Signal(cmd, false)
@@ -163,8 +162,11 @@ func RunInGroup(cmd *exec.Cmd, run func() error) error {
 		}
 	}
 	cmd.WaitDelay = cliWaitDelay
+	if err := procgroup.Start(cmd); err != nil {
+		return err
+	}
 	defer procgroup.Signal(cmd, true)
-	return run()
+	return cmd.Wait()
 }
 
 func OutputSchema(opts *ai.GenerateActionOptions) map[string]any {
