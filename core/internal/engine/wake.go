@@ -2,8 +2,6 @@ package engine
 
 import (
 	"context"
-	"errors"
-	"os"
 	"sync"
 	"time"
 
@@ -11,20 +9,10 @@ import (
 	"github.com/BorysSerbyn/autonomator/core/internal/sysenv"
 )
 
-const WakePoll = 250 * time.Millisecond
-
 var (
 	followPoll = 2 * time.Second
 	followFor  = 3 * time.Minute
 )
-
-func (a *App) Wake() error {
-	return os.WriteFile(a.Layout.WakeRequest(), nil, 0o600)
-}
-
-func (a *App) Changed(now time.Time) error {
-	return errors.Join(a.WriteStatus(now), a.Wake())
-}
 
 type waker struct{ c chan struct{} }
 
@@ -34,21 +22,6 @@ func (w *waker) poke() {
 	select {
 	case w.c <- struct{}{}:
 	default:
-	}
-}
-
-func watchWake(ctx context.Context, path string, w *waker) {
-	t := time.NewTicker(WakePoll)
-	defer t.Stop()
-	for {
-		select {
-		case <-ctx.Done():
-			return
-		case <-t.C:
-		}
-		if os.Remove(path) == nil {
-			w.poke()
-		}
 	}
 }
 

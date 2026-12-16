@@ -4,7 +4,6 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"io/fs"
 	"maps"
 	"os"
 	"slices"
@@ -18,8 +17,7 @@ import (
 )
 
 type statuses struct {
-	Nodes    map[string]nodeStatus `json:"nodes"`
-	Unlogged []string              `json:"unlogged,omitempty"`
+	Nodes map[string]nodeStatus `json:"nodes"`
 }
 
 type nodeStatus struct {
@@ -28,8 +26,6 @@ type nodeStatus struct {
 	Red      bool             `json:"red,omitempty"`
 	Told     bool             `json:"told,omitempty"`
 }
-
-const unloggedKept = 500
 
 func nodeStatusOf(n Node) nodeStatus {
 	st := nodeStatus{Health: runstatus.HealthOK}
@@ -70,7 +66,7 @@ func (a *App) noteChanges(top *appNode, s *runstatus.Status, now time.Time) erro
 		tell = false
 	}
 	was, fresh := readStatuses(a.Layout.Statuses())
-	is := statuses{Nodes: map[string]nodeStatus{}, Unlogged: was.Unlogged}
+	is := statuses{Nodes: map[string]nodeStatus{}}
 	var notes []notifications.Notification
 	visit := func(n Node) {
 		key, notified := keyOf(n)
@@ -101,7 +97,7 @@ func (a *App) noteChanges(top *appNode, s *runstatus.Status, now time.Time) erro
 			st.Told = old.Told && st.Health != runstatus.HealthOK
 		}
 		if !fresh && (!known || old.Health != st.Health || !slices.Equal(old.Problems, st.Problems)) {
-			is.Unlogged = append(is.Unlogged, changeLine(key, old, st, known, now))
+			logf("%s", changeLine(key, old, st, known))
 		}
 		is.Nodes[key] = st
 	}
@@ -109,10 +105,9 @@ func (a *App) noteChanges(top *appNode, s *runstatus.Status, now time.Time) erro
 	for _, n := range top.paused {
 		visit(n)
 	}
-	is.Unlogged = is.Unlogged[max(0, len(is.Unlogged)-unloggedKept):]
 	if !fresh && maps.EqualFunc(was.Nodes, is.Nodes, func(x, y nodeStatus) bool {
 		return x.Health == y.Health && x.Red == y.Red && x.Told == y.Told && slices.Equal(x.Problems, y.Problems)
-	}) && len(is.Unlogged) == len(was.Unlogged) {
+	}) {
 		return nil
 	}
 	var errs []error
@@ -165,12 +160,12 @@ func recovered(n Node) notifications.Notification {
 	return notifications.Notification{Source: notifications.SourceSystem, Title: n.Name() + " recovered", Target: target}
 }
 
-func changeLine(key string, old, is nodeStatus, known bool, now time.Time) string {
+func changeLine(key string, old, is nodeStatus, known bool) string {
 	from := string(old.Health)
 	if !known {
 		from = "new"
 	}
-	line := fmt.Sprintf("%s status: %s %s → %s", now.Format("2006-01-02 15:04:05"), key, from, is.Health)
+	line := fmt.Sprintf("status: %s %s → %s", key, from, is.Health)
 	if added := missing(is.Problems, old.Problems); len(added) > 0 {
 		line += "; appeared: " + strings.Join(added, "; ")
 	}
@@ -197,21 +192,4 @@ func readStatuses(path string) (statuses, bool) {
 		return statuses{Nodes: map[string]nodeStatus{}}, true
 	}
 	return s, false
-}
-
-func (a *App) logStatusChanges() {
-	err := atomicfile.Locked(a.Layout.RunStatus(), func() error {
-		s, fresh := readStatuses(a.Layout.Statuses())
-		if fresh || len(s.Unlogged) == 0 {
-			return nil
-		}
-		for _, line := range s.Unlogged {
-			fmt.Fprintln(os.Stderr, line)
-		}
-		s.Unlogged = nil
-		return atomicfile.WriteJSON(a.Layout.Statuses(), s)
-	})
-	if err != nil && !errors.Is(err, fs.ErrNotExist) {
-		logf("status changes: %v", err)
-	}
 }

@@ -213,7 +213,7 @@ func (a *App) CatchUp(ctx context.Context, x *Hook, log io.Writer) (CaughtUp, er
 		if err := runstatus.SetCatchingUp(a.Layout.RunFacts(), name, c); err != nil {
 			fmt.Fprintln(os.Stderr, "warning: could not record the catch-up:", err)
 		}
-		if err := a.statusChanged(time.Now()); err != nil {
+		if err := a.statusChanged(); err != nil {
 			fmt.Fprintln(os.Stderr, "warning: could not record run status:", err)
 		}
 	}

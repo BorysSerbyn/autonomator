@@ -3,6 +3,7 @@
 package cli
 
 import (
+	"net"
 	"os"
 	"path/filepath"
 	"slices"
@@ -13,6 +14,7 @@ import (
 	"github.com/BorysSerbyn/autonomator/core/internal/edge/views"
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/enginetest"
 	"github.com/BorysSerbyn/autonomator/core/internal/history"
+	"github.com/BorysSerbyn/autonomator/core/serve"
 )
 
 func routineFiles(t *testing.T, file, source, exe, body string) string {
@@ -82,14 +84,11 @@ func TestRoutinesOnEvents(t *testing.T) {
 	}
 }
 
-func TestChangesWakeTheScheduler(t *testing.T) {
+func TestChangesTellTheScheduler(t *testing.T) {
 	a := enginetest.Fixture(t, map[string]string{"standup": "queue"}, nil)
 	cfg := a.Layout.Config()
-	woken := func() bool {
-		_, err := os.Stat(a.Layout.WakeRequest())
-		_ = os.Remove(a.Layout.WakeRequest())
-		return err == nil
-	}
+	told := listening(t, a.Layout.DaemonSocket())
+	woken := func() bool { return told() > 0 }
 	stream := routineFiles(t, store.StreamFile, "executable: ./watch\nmode: live\n", "watch", "true\n")
 	program := routineFiles(t, "routine.yaml", "executable: ./act\nwrites: false\non: {stream: keys}\n", "act", "true\n")
 	for _, args := range [][]string{
@@ -105,6 +104,47 @@ func TestChangesWakeTheScheduler(t *testing.T) {
 	for _, args := range [][]string{{"routines", "list"}, {"setup", "--json"}} {
 		if out, err := cli(t, cfg, args...); err != nil || woken() {
 			t.Errorf("%v woke the scheduler: %v %s", args, err, out)
+		}
+	}
+}
+
+func listening(t *testing.T, path string) (told func() int) {
+	t.Helper()
+	l, err := net.Listen("unix", path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = l.Close() })
+	asked := make(chan string, 100)
+	go func() {
+		for {
+			c, err := l.Accept()
+			if err != nil {
+				return
+			}
+			go func() {
+				defer func() { _ = c.Close() }()
+				conn := serve.NewConn(c, c, serve.MaxRequest)
+				_ = conn.Send(map[string]any{"type": "hello", "hello": serve.Hello{Protocol: serve.Protocol}})
+				var req serve.Request
+				for conn.Receive(&req) == nil {
+					asked <- req.Command
+					_ = conn.Send(map[string]any{"type": "response", "response": serve.Response{ID: req.ID, Output: []byte("{}")}})
+				}
+			}()
+		}
+	}()
+	return func() int {
+		n := 0
+		for {
+			select {
+			case command := <-asked:
+				if command == "changed" {
+					n++
+				}
+			default:
+				return n
+			}
 		}
 	}
 }

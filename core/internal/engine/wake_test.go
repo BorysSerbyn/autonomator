@@ -6,6 +6,7 @@ import (
 	"context"
 	"os"
 	"path/filepath"
+	"slices"
 	"strconv"
 	"strings"
 	"syscall"
@@ -32,8 +33,8 @@ func streamPID(a *App, name string) int {
 }
 
 func statusHook(a *App, hook string) *runstatus.Entry {
-	s, err := runstatus.Load(a.Layout.RunStatus())
-	if err != nil || s == nil {
+	s, err := a.Status(context.Background())
+	if err != nil {
 		return nil
 	}
 	for i := range s.Entries {
@@ -70,7 +71,7 @@ func setEnabled(t *testing.T, a *App, hook string, on bool) time.Time {
 	if _, err := (settings.Store{Path: a.Layout.Config(), Extra: x.Settings()}).Set(x.key("enabled"), strconv.FormatBool(on)); err != nil {
 		t.Fatal(err)
 	}
-	if err := a.Changed(time.Now()); err != nil {
+	if err := a.Changed(); err != nil {
 		t.Fatal(err)
 	}
 	return time.Now()
@@ -116,10 +117,9 @@ func TestChangesTakeEffectAtOnce(t *testing.T) {
 	at := setEnabled(t, a, "on-mail", false)
 	within(t, "run status says it's off", at, func() bool { h := statusHook(a, "on-mail"); return h != nil && !h.Enabled })
 	within(t, "the stream stopped", at, func() bool { return syscall.Kill(pid, 0) != nil })
-	within(t, "the wake file was taken", at, func() bool { _, err := os.Stat(a.Layout.WakeRequest()); return os.IsNotExist(err) })
 }
 
-func TestTheSchedulerSeesASignInMadeAfterItStarted(t *testing.T) {
+func TestDoctorSeesASignInMadeAfterTheSchedulerStarted(t *testing.T) {
 	a := testApp(t)
 	addOnEvents(t, a, "backup", "program.yaml", "executable: ./act\nwrites: false\nschedule: \"0 2 * * *\"\nsecrets:\n  - name: token\n", "true\n")
 	startDaemon(t, a, "backup")
@@ -130,8 +130,8 @@ func TestTheSchedulerSeesASignInMadeAfterItStarted(t *testing.T) {
 	if err := a.Plugins.Secrets.Set(SecretKey(x.secretPrefix(), "backup", "token"), "t"); err != nil {
 		t.Fatal(err)
 	}
-	if err := a.Wake(); err != nil {
-		t.Fatal(err)
+	s, err := a.Diagnose(context.Background(), true)
+	if err != nil || s.Entry("backup").Health == runstatus.HealthError || slices.ContainsFunc(s.Reasons, func(r runstatus.Reason) bool { return strings.Contains(r.Text, "isn't signed in") }) {
+		t.Fatalf("doctor didn't check the sign-in again first: %+v %v", s, err)
 	}
-	within(t, "the status saw the sign-in", time.Now(), func() bool { h := statusHook(a, "backup"); return h != nil && h.Health != runstatus.HealthError })
 }

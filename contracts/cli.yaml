@@ -526,7 +526,7 @@ commands:
     jsonOutput: cli/notifications-open.schema.json
   - command: paths
     usage: autono paths [flags]
-    summary: Show where the app keeps its config, automations, streams, run status and history
+    summary: Show where the app keeps its config, automations, streams and history
     flags:
       - name: --json
         type: bool

@@ -8,6 +8,7 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -27,11 +28,13 @@ type client struct {
 	ended    chan error
 }
 
+func noStatus() *runstatus.Status { return runstatus.Settled(&runstatus.Status{}) }
+
 func startSession(t *testing.T, srv *Server) *client {
 	t.Helper()
 	dir := t.TempDir()
-	if srv.RunStatus == "" {
-		srv.RunStatus = filepath.Join(dir, "run-status.json")
+	if srv.Status == nil {
+		srv.Status = noStatus
 	}
 	if srv.Notifications == "" {
 		srv.Notifications = filepath.Join(dir, "notifications.json")
@@ -114,15 +117,15 @@ var served = []string{"status", "automations list", "automations show", "streams
 
 func TestASession(t *testing.T) {
 	dir := t.TempDir()
-	status, notes := filepath.Join(dir, "run-status.json"), filepath.Join(dir, "notifications.json")
-	if err := runstatus.Heartbeat(status, time.Now(), 300*time.Millisecond); err != nil {
-		t.Fatal(err)
-	}
+	notes := filepath.Join(dir, "notifications.json")
+	var status atomic.Pointer[runstatus.Status]
+	until := time.Now().Add(300 * time.Millisecond)
+	status.Store(runstatus.Next(nil, &runstatus.Status{}, time.Now(), until))
 	var ran []string
 	var out string
 	st := runstatus.Status{SchemaVersion: runstatus.SchemaVersion, Health: runstatus.HealthError,
 		Remotes: []runstatus.Remote{{Name: "homelab", State: runstatus.RemoteUnreachable}}}
-	c := startSession(t, &Server{RunStatus: status, Notifications: notes, Ping: 50 * time.Millisecond, Commands: served, FileCommands: []string{"automations logs"},
+	c := startSession(t, &Server{Status: status.Load, Notifications: notes, Ping: 50 * time.Millisecond, Commands: served, FileCommands: []string{"automations logs"},
 		Run: func(_ context.Context, command string, args map[string]any, extra []string) (Ran, error) {
 			ran = append(ran, command+" "+mustJSON(t, args)+" "+strings.Join(extra, " "))
 			switch command {
@@ -179,9 +182,7 @@ func TestASession(t *testing.T) {
 		t.Fatal(err)
 	}
 	c.next(t, "notification")
-	if err := runstatus.Write(status, time.Now(), func(*runstatus.Status) (*runstatus.Status, error) { return &runstatus.Status{Setup: 1}, nil }); err != nil {
-		t.Fatal(err)
-	}
+	status.Store(runstatus.Next(status.Load(), &runstatus.Status{Setup: 1}, time.Now(), until))
 	if st := c.next(t, "status").Status; st.Setup != 1 {
 		t.Fatalf("%+v", st)
 	}

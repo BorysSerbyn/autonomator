@@ -98,10 +98,15 @@ var shippedOnce = struct {
 	by   map[string][]templates.Template
 }{by: map[string][]templates.Template{}}
 
-func keepShipped() {
+func keepShipped() (forget func()) {
 	shippedOnce.Lock()
 	defer shippedOnce.Unlock()
 	shippedOnce.keep = true
+	return func() {
+		shippedOnce.Lock()
+		defer shippedOnce.Unlock()
+		shippedOnce.keep, shippedOnce.by = false, map[string][]templates.Template{}
+	}
 }
 
 func shipped() ([]templates.Template, error) {

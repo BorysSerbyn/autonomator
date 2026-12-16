@@ -18,6 +18,7 @@ import (
 	sdk "github.com/modelcontextprotocol/go-sdk/mcp"
 
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/problem"
+	"github.com/BorysSerbyn/autonomator/core/internal/filelock"
 	"github.com/BorysSerbyn/autonomator/core/internal/occurrence"
 	"github.com/BorysSerbyn/autonomator/core/internal/permissions"
 	"github.com/BorysSerbyn/autonomator/core/internal/runstatus"
@@ -112,9 +113,11 @@ func TestRequestPermission(t *testing.T) {
 	if err != nil || out.Asked || !strings.Contains(out.Why.String(), "scheduler isn't running") || out.SettingsURL != "x-test:input-monitoring" {
 		t.Fatalf("no scheduler: %+v %v", out, err)
 	}
-	if err := runstatus.Heartbeat(a.Layout.RunStatus(), time.Now(), time.Minute); err != nil {
+	unlock, err := filelock.Lock(a.Layout.DaemonLock(), false)
+	if err != nil {
 		t.Fatal(err)
 	}
+	defer unlock()
 	go servePermissionRequests(ctx, a, newFollower(newWaker()))
 	out, err = a.RequestPermission(ctx, "input-monitoring", time.Now())
 	if err != nil || !out.Asked || out.State != permissions.Granted {
@@ -131,16 +134,10 @@ func TestRequestPermission(t *testing.T) {
 
 func reasonTexts(t *testing.T, a *App) (*runstatus.Status, []string) {
 	t.Helper()
-	if err := a.WriteStatus(time.Now()); err != nil {
-		t.Fatal(err)
-	}
-	s, err := runstatus.Load(a.Layout.RunStatus())
-	if err != nil {
-		t.Fatal(err)
-	}
+	s := judgedStatus(t, a, time.Now())
 	var out []string
 	for _, r := range s.Reasons {
-		if strings.HasPrefix(r.Text, "the scheduler isn't running") || strings.HasPrefix(r.Text, "Runs with api") {
+		if strings.HasPrefix(r.Text, "Runs with api") {
 			continue
 		}
 		out = append(out, r.Text)

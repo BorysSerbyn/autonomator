@@ -95,6 +95,7 @@ func TestServeAnswersMatchContracts(t *testing.T) {
 	c := startServe(t, a.Layout.Config(), true)
 	validates(t, message, "hello", remote.Message{Type: "hello", Hello: c.hello})
 	recordGaps(t, a, "timesheet")
+	enginetest.Daemon(t, a.Layout.Config())
 	for {
 		var raw json.RawMessage
 		must(t, c.conn.Receive(&raw))

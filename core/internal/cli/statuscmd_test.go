@@ -1,21 +1,21 @@
 package cli
 
 import (
-	"os"
 	"strings"
 	"testing"
 
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/enginetest"
 )
 
-func TestStatusTextAgreesWithTheStateNotAFormerSummary(t *testing.T) {
+func TestWithoutTheSchedulerStatusAndDoctorSaySoAndNothingElse(t *testing.T) {
 	a := enginetest.Fixture(t, nil, nil)
-	stale := `{"schemaVersion":3,"health":"ok","summary":"No routines enabled","entries":[]}`
-	if err := os.WriteFile(a.Layout.RunStatus(), []byte(stale), 0o600); err != nil {
-		t.Fatal(err)
+	cfg := a.Layout.Config()
+	if out := mustCLI(t, cfg, "status"); !strings.Contains(out, "- the scheduler isn't running") || strings.Count(out, "\n- ") != 1 {
+		t.Fatalf("status: %q", out)
 	}
-	out := mustCLI(t, a.Layout.Config(), "status")
-	if strings.Contains(out, "No routines enabled") || !strings.Contains(out, "- no automations are installed yet") {
-		t.Fatalf("status printed a summary an older scheduler left: %q", out)
+	cliFails(t, cfg, "1 problem", "doctor")
+	out, _ := cli(t, cfg, "doctor")
+	if !strings.Contains(out, "✗ the scheduler isn't running") || !strings.Contains(out, "fix: autono login-items start") || strings.Count(out, "✗") != 1 {
+		t.Fatalf("doctor: %q", out)
 	}
 }

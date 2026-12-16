@@ -149,7 +149,7 @@ func reopenWhy(name string, err error) said.Text {
 
 func (a *App) reopenFailed(h apps.Holds, name string, why said.Text) {
 	logf("apps: %s was running before its holds, and isn't reopened: %s", name, why)
-	if err := errors.Join(h.WriteReopenFailure(why.String()), a.statusChanged(time.Now())); err != nil {
+	if err := errors.Join(h.WriteReopenFailure(why.String()), a.statusChanged()); err != nil {
 		logf("apps: %s: %v", name, err)
 	}
 }

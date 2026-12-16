@@ -24,7 +24,7 @@ func TestAProblemLivesOnTheBrokenThingAndPassesUpThroughWhatIsOn(t *testing.T) {
 	below := func(of func(top *appNode) Node) []problem.Problem {
 		t.Helper()
 		b := a.reloaded(t)
-		top, _, err := b.judgement(b.graph(), &runstatus.Facts{}, true, nil, time.Now())
+		top, _, err := b.judgement(b.graph(), &runstatus.Facts{}, nil, time.Now())
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -68,13 +68,7 @@ func TestAGathererThatCouldntAskIsAttentionUntilItCan(t *testing.T) {
 	live := newGraph().gathering(daemonGatherers()...)
 	reasons := func(b *App) []string {
 		t.Helper()
-		if err := b.writeStatus(live, time.Now()); err != nil {
-			t.Fatal(err)
-		}
-		s, err := b.RunStatus()
-		if err != nil {
-			t.Fatal(err)
-		}
+		s := judgedOn(t, b, live, time.Now())
 		var out []string
 		for _, r := range s.Reasons {
 			out = append(out, string(r.Health)+": "+r.Text)
@@ -99,25 +93,17 @@ func TestAServerThatCantBeReachedIsRedOnItsPlugin(t *testing.T) {
 	setEnabled(t, a, "agenda", true)
 	live := newGraph().gathering(daemonGatherers()...)
 	b := a.reloaded(t)
-	if err := b.writeStatus(live, time.Now()); err != nil {
-		t.Fatal(err)
-	}
+	judgedOn(t, b, live, time.Now())
 	for _, gt := range live.gatherersOf(Plugin{}.called()) {
 		gt.Gather(context.Background(), b)
 	}
-	if err := b.writeStatus(live, time.Now()); err != nil {
-		t.Fatal(err)
-	}
-	s, err := b.RunStatus()
-	if err != nil {
-		t.Fatal(err)
-	}
+	s := judgedOn(t, b, live, time.Now())
 	if !slices.ContainsFunc(s.Reasons, func(r runstatus.Reason) bool {
 		return r.Health == runstatus.HealthError && strings.HasPrefix(r.Text, "the plugin cal can't be reached: ")
 	}) {
 		t.Fatalf("%+v", s.Reasons)
 	}
-	if e := statusHook(b, "agenda"); e == nil || e.Health != runstatus.HealthError {
+	if e := s.Entry("agenda"); e.Health != runstatus.HealthError {
 		t.Fatalf("the automation that needs it: %+v", e)
 	}
 }
@@ -130,19 +116,11 @@ func TestOverTheUsageLimitIsAttentionOnTheApp(t *testing.T) {
 	t.Cleanup(func() { measureUsage = was })
 	a := testApp(t)
 	live := newGraph().gathering(daemonGatherers()...)
-	if err := a.writeStatus(live, time.Now()); err != nil {
-		t.Fatal(err)
-	}
+	judgedOn(t, a, live, time.Now())
 	for _, gt := range live.gatherersOf(appKey) {
 		gt.Gather(context.Background(), a)
 	}
-	if err := a.writeStatus(live, time.Now()); err != nil {
-		t.Fatal(err)
-	}
-	s, err := a.RunStatus()
-	if err != nil {
-		t.Fatal(err)
-	}
+	s := judgedOn(t, a, live, time.Now())
 	if !slices.ContainsFunc(s.Reasons, func(r runstatus.Reason) bool {
 		return r.Health == runstatus.HealthAttention && r.Text == "scheduled runs don't start: the plan's 5-hour usage is at 95%"
 	}) {

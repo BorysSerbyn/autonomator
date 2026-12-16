@@ -124,9 +124,6 @@
     "streams": {
       "type": "string"
     },
-    "runStatus": {
-      "type": "string"
-    },
     "history": {
       "type": "string"
     },
@@ -160,7 +157,6 @@
     "config",
     "data",
     "automations",
-    "runStatus",
     "history",
     "notifications",
     "mcpChanges",

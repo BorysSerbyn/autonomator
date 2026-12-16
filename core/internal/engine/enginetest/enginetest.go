@@ -306,3 +306,23 @@ func TurnOn(t *testing.T, a *engine.App, name, schedule string, since time.Time)
 		t.Fatal(err)
 	}
 }
+
+func Daemon(t *testing.T, cfg string, plugins ...pluginapi.Plugin) {
+	t.Helper()
+	a := Load(t, cfg, plugins...)
+	ctx, cancel := context.WithCancel(context.Background())
+	done := make(chan error, 1)
+	go func() { done <- a.Daemon(ctx) }()
+	t.Cleanup(func() {
+		cancel()
+		if err := <-done; err != nil {
+			t.Error(err)
+		}
+	})
+	for deadline := time.Now().Add(10 * time.Second); time.Now().Before(deadline); time.Sleep(20 * time.Millisecond) {
+		if s, err := a.Status(ctx); err == nil && s.SchedulerAlive(time.Now()) {
+			return
+		}
+	}
+	t.Fatal("the daemon never answered")
+}

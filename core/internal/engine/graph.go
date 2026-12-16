@@ -23,7 +23,6 @@ type appNode struct {
 }
 
 type coreState struct {
-	alive            bool
 	schedulerProblem said.Text
 	migration        error
 	leftAsIs         []string
@@ -83,9 +82,6 @@ func (n *appNode) Problems() []problem.Problem {
 		}
 		out = append(out, p)
 	}
-	if !st.alive {
-		add(said.T("the scheduler isn't running, or stopped responding"), said.T(said.Cmd("login-items", "start")), problem.Error, false)
-	}
 	if !st.schedulerProblem.IsZero() {
 		add(said.T("the scheduler can't work: ", st.schedulerProblem), said.Text{}, problem.Error, false)
 	}
@@ -126,8 +122,8 @@ func (n *appNode) Problems() []problem.Problem {
 	return out
 }
 
-func (a *App) coreState(alive bool, problem said.Text, automations int, waiting []runstatus.Waiting) *coreState {
-	return &coreState{alive: alive, schedulerProblem: problem, migration: a.MigrationProblem(), leftAsIs: a.Layout.LeftAsIs(),
+func (a *App) coreState(problem said.Text, automations int, waiting []runstatus.Waiting) *coreState {
+	return &coreState{schedulerProblem: problem, migration: a.MigrationProblem(), leftAsIs: a.Layout.LeftAsIs(),
 		secrets: a.SecretsProblems(), automations: automations, waiting: waiting}
 }
 
@@ -190,14 +186,14 @@ func (n *remoteNode) Problems() []problem.Problem {
 	return out
 }
 
-func (a *App) judgement(g *graph, f *runstatus.Facts, alive bool, waiting []runstatus.Waiting, now time.Time) (*appNode, []runstatus.Entry, error) {
+func (a *App) judgement(g *graph, f *runstatus.Facts, waiting []runstatus.Waiting, now time.Time) (*appNode, []runstatus.Entry, error) {
 	all, broken, err := a.Runnables()
 	if err != nil {
 		return nil, nil, err
 	}
 	defer g.forgetUnused()
 	top := g.app()
-	top.state.Store(a.coreState(alive, f.Problem, len(all)+len(broken), waiting))
+	top.state.Store(a.coreState(f.Problem, len(all)+len(broken), waiting))
 	if len(g.gatherers) == 0 {
 		_ = readBackend(context.Background(), a, top)
 	}

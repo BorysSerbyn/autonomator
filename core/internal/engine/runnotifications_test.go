@@ -4,10 +4,10 @@ import (
 	"os"
 	"path/filepath"
 	"testing"
+	"time"
 
 	"github.com/BorysSerbyn/autonomator/core/internal/notifications"
 	"github.com/BorysSerbyn/autonomator/core/internal/plugins"
-	"github.com/BorysSerbyn/autonomator/core/internal/runstatus"
 	"github.com/BorysSerbyn/autonomator/core/pluginapi"
 )
 
@@ -29,7 +29,7 @@ func TestRunNotification(t *testing.T) {
 		n.Hook != "scout" || n.Run != "scout/2026-11-23T090000" || n.Body != "in #team" {
 		t.Fatalf("%+v %v", n, err)
 	}
-	s, _ := runstatus.Load(files.RunStatus())
+	s := judgedStatus(t, a, time.Now())
 	if s.PendingAcknowledgements != 1 || len(s.Waiting) != 1 || s.Waiting[0].ID != id {
 		t.Fatalf("status: %+v", s)
 	}

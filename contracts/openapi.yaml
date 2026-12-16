@@ -1584,8 +1584,6 @@ components:
         notifications:
           description: Notifications is the app's own notifications file.
           type: string
-        runStatus:
-          type: string
         sections:
           description: Sections are the app's lists' fixed words, one per section.
           items:
@@ -1600,7 +1598,6 @@ components:
         - config
         - data
         - automations
-        - runStatus
         - history
         - notifications
         - mcpChanges

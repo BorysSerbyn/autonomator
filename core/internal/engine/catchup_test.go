@@ -166,9 +166,6 @@ func TestCatchUpTakesThe20Oldest(t *testing.T) {
 	calls := 0
 	fakeCatchUpRun(t, func(ctx context.Context, o RunOptions) error {
 		calls++
-		if err := a.WriteStatus(time.Now()); err != nil {
-			t.Error(err)
-		}
 		if !a.CatchingUp("timesheet") || entryOf(t, a, "timesheet").CatchingUp == nil {
 			t.Error("run status doesn't show the catch-up")
 		}

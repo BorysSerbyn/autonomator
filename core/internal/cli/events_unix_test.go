@@ -59,18 +59,18 @@ func startEvents(t *testing.T, cfg, cursor string) (next func() (*occurrence.Obs
 }
 
 func TestEventsPrintWhatComesAsAStreamsEvents(t *testing.T) {
-	a := enginetest.Fixture(t, nil, nil)
+	a := enginetest.Fixture(t, map[string]string{"r": "queue"}, nil)
 	cfg := a.Layout.Config()
+	enginetest.UsePlanUsage()
+	enginetest.Daemon(t, cfg)
 	before := addNotification(t, a, notifications.Notification{Source: notifications.SourceSystem, Title: "before"}, time.Now().Add(-time.Minute))
 	ancient := addNotification(t, a, notifications.Notification{Source: notifications.SourceSystem, Title: "ancient"}, time.Now().Add(-3*time.Hour))
 	next, stop := startEvents(t, cfg, "")
 	if _, cursor := next(); cursor == nil {
 		t.Fatal("no cursor first")
 	}
-	after := addNotification(t, a, notifications.Notification{Source: notifications.SourceRun, Title: "after"}, time.Now())
-	must(t, runstatus.Write(a.Layout.RunStatus(), time.Now(), func(*runstatus.Status) (*runstatus.Status, error) {
-		return &runstatus.Status{Reasons: []runstatus.Reason{{Text: "after waits for me to acknowledge it", Health: runstatus.HealthAttention}}}, nil
-	}))
+	after := addNotification(t, a, notifications.Notification{Source: notifications.SourceRun, Title: "after", Acknowledge: true}, time.Now())
+	must(t, a.Changed())
 	got := map[string]occurrence.Observed{}
 	var cursor string
 	for len(got) < 2 || cursor == "" {

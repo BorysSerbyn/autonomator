@@ -55,6 +55,7 @@ func TestDoctor(t *testing.T) {
 	a := enginetest.Fixture(t, map[string]string{"ok": "queue"}, nil)
 	cfg := a.Layout.Config()
 	withNotesServer(t, cfg)
+	enginetest.Daemon(t, cfg)
 	_, _ = cli(t, cfg, "routines", "create", "new", "--source", "---\nautonomator.outcome: {done: It did it., nothingToDo: []}\nautonomator.servers: [notes]\ntools: [list_notes]\n---\nGo.")
 	_, _ = cli(t, cfg, "routines", "resume", "new")
 	enginetest.WritePrompt(t, a.Layout.Automations(), "old", "---\nautonomator.schedule: \"0 9 * * *\"\n---\nGo. {{> memories}}\n")
@@ -62,7 +63,7 @@ func TestDoctor(t *testing.T) {
 	if err == nil {
 		t.Fatal("doctor passed with problems")
 	}
-	for _, want := range []string{`"text": "the scheduler isn't running`, `"detail": "autono automations trust new"`, `"routine": "old"`, `"health": "attention"`} {
+	for _, want := range []string{`"detail": "autono automations trust new"`, `"routine": "old"`, `"health": "attention"`} {
 		if !strings.Contains(out, want) {
 			t.Errorf("doctor lacks %s:\n%s", want, out)
 		}

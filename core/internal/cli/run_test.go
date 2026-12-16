@@ -35,6 +35,8 @@ func TestSetupSteps(t *testing.T) {
 	connectClaude(t)
 	a := enginetest.Fixture(t, map[string]string{"old": "queue"}, nil)
 	cfg := a.Layout.Config()
+	enginetest.UsePlanUsage()
+	enginetest.Daemon(t, cfg)
 	steps := func() (views.SetupOutput, map[string]views.SetupStep) {
 		t.Helper()
 		got := cliJSON[views.SetupOutput](t, cfg, "setup")
@@ -49,7 +51,7 @@ func TestSetupSteps(t *testing.T) {
 	}
 	src := "---\nautonomator.outcome: {done: It did it., nothingToDo: []}\nautonomator.schedule: \"20 9 * * 1-5\"\n---\nGo.\n"
 	mustCLI(t, cfg, "routines", "create", "fresh", "--source", src)
-	status := func() *runstatus.Status { s, _ := runstatus.Load(a.Layout.RunStatus()); return s }
+	status := func() *runstatus.Status { return ok(a.Status(context.Background()))(t) }
 	got, m := steps()
 	if s := m["turn-on fresh"]; s.Done || s.Optional || !slices.Contains(s.Commands, "autono automations trust fresh --yes --resume") ||
 		!strings.Contains(s.Ask, "and run it on its schedule (At 09:20, Monday through Friday)") || got.Done || got.Remaining != 1 {
@@ -62,12 +64,8 @@ func TestSetupSteps(t *testing.T) {
 		t.Errorf("after turning it on: %+v %v", m["turn-on fresh"], status().Reasons)
 	}
 	mustCLI(t, cfg, "routines", "pause", "fresh")
-	info, _ := os.Stat(a.Layout.RunStatus())
 	if got, m = steps(); !m["turn-on fresh"].Optional || !got.Done {
 		t.Errorf("paused again: %+v", m["turn-on fresh"])
-	}
-	if after, _ := os.Stat(a.Layout.RunStatus()); !after.ModTime().Equal(info.ModTime()) {
-		t.Error("setup --json rewrote run status")
 	}
 	mustCLI(t, cfg, "settings", "set", "routines.old.timeout", "1h")
 	raw, _ := os.ReadFile(cfg)

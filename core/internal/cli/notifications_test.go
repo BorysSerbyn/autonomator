@@ -1,6 +1,7 @@
 package cli
 
 import (
+	"context"
 	"reflect"
 	"strings"
 	"testing"
@@ -51,13 +52,15 @@ func TestNotificationClick(t *testing.T) {
 func TestNotificationsAck(t *testing.T) {
 	a := enginetest.Fixture(t, map[string]string{"r": "queue"}, nil)
 	cfg := a.Layout.Config()
+	enginetest.UsePlanUsage()
+	enginetest.Daemon(t, cfg)
 	now := time.Now()
 	var ids []string
 	for _, title := range []string{"Ana asked for the report", "Ben asked for a review"} {
 		ids = append(ids, addNotification(t, a, notifications.Notification{Source: notifications.SourceRun, Title: title, Body: "b", Acknowledge: true, Target: runstatus.Target{Hook: "r"}}, now))
 	}
 	addNotification(t, a, notifications.Notification{Source: notifications.SourceSystem, Title: "r failed", Target: runstatus.Target{Hook: "r"}}, now.Add(-time.Hour))
-	must(t, a.WriteStatus(now))
+	must(t, a.Changed())
 	if waiting := cliJSON[[]notifications.Notification](t, cfg, "notifications", "list", "--waiting"); len(waiting) != 2 {
 		t.Fatalf("waiting: %+v", waiting)
 	}
@@ -79,11 +82,12 @@ func TestNotificationsAck(t *testing.T) {
 func TestNotificationClickAcknowledges(t *testing.T) {
 	a := enginetest.Fixture(t, map[string]string{"r": "queue"}, nil)
 	cfg := a.Layout.Config()
-	waiting := func() int { return ok(runstatus.Load(a.Layout.RunStatus()))(t).PendingAcknowledgements }
+	enginetest.Daemon(t, cfg)
+	waiting := func() int { return ok(a.Status(context.Background()))(t).PendingAcknowledgements }
 	plain := addNotification(t, a, notifications.Notification{Source: notifications.SourceRun, Title: "FYI", Target: runstatus.Target{Hook: "r", URL: "https://example.com/fyi"}}, time.Now())
 	asked := addNotification(t, a, notifications.Notification{Source: notifications.SourceRun, Title: "Ana asked for a review", Body: "b",
 		Acknowledge: true, Target: runstatus.Target{Hook: "r", URL: "https://github.com/o/r/pull/2"}}, time.Now())
-	must(t, a.WriteStatus(time.Now()))
+	must(t, a.Changed())
 	if got := cliJSON[engine.ClickOutput](t, cfg, "notifications", "open", plain); got.Acknowledged || waiting() != 1 {
 		t.Fatalf("a plain click: %+v, %d waiting", got, waiting())
 	}

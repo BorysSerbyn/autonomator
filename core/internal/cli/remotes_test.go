@@ -72,29 +72,9 @@ func TestRemotes(t *testing.T) {
 		t.Fatalf("re-added, or its cache: %+v", r)
 	}
 	cliFails(t, cfg, "scheduler isn't running", "remotes", "check", "homelab")
-	must(t, runstatus.Heartbeat(there.Layout.RunStatus(), time.Now(), time.Minute))
+	enginetest.Daemon(t, there.Layout.Config())
 	if check := cliJSON[engine.RemotesCheck](t, cfg, "remotes", "check"); check.Remotes[0].State != "connected" || check.Remotes[0].Problem != "" || !strings.HasPrefix(check.Remotes[0].StateText, "connected · ") {
 		t.Fatalf("%+v", check)
 	}
 	mustCLI(t, cfg, "remotes", "remove", "homelab")
-}
-
-func TestDoctorRemotes(t *testing.T) {
-	a := enginetest.Fixture(t, nil, nil)
-	cfg := a.Layout.Config()
-	for _, name := range []string{"homelab", "pi"} {
-		must(t, config.SetRemote(cfg, name, config.RemoteCore{Destination: "me@" + name, Command: product.Command}))
-	}
-	must(t, atomicfile.Write(a.Layout.SSHAgentProblem(), []byte("no agent")))
-	now := time.Now()
-	if _, err := runstatus.SetRemotes(a.Layout.RunFacts(), []runstatus.Remote{
-		{Name: "homelab", State: runstatus.RemoteUnreachable, Since: now, Problem: "timed out"},
-		{Name: "pi", State: runstatus.RemoteConnected, Since: now, SchedulerAlive: true, Health: runstatus.HealthOK},
-	}); err != nil {
-		t.Fatal(err)
-	}
-	out, _ := cli(t, cfg, "doctor", "--json")
-	if !strings.Contains(out, "homelab can't be reached (since ") || !strings.Contains(out, "): timed out") || !strings.Contains(out, "no agent; run `ssh me@homelab` yourself") || strings.Contains(out, `"subject": "pi"`) {
-		t.Errorf("doctor:\n%s", out)
-	}
 }
