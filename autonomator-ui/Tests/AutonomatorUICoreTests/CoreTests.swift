@@ -88,7 +88,7 @@ import Testing
     let json = """
         {"schemaVersion":4,"updatedAt":"2026-11-22T14:55:10Z","health":"error","busy":false,
          "routines":[{"name":"home-joke","section":"hooks","sectionTitle":"Hook","noun":"hook","icon":"bolt","target":{"action":"show-run"},"enabled":true,"stream":"home-key","health":"error",
-                      "problems":[{"text":"home-key is failing: can't listen to the keyboard","stream":"home-key"}]}],
+                      "problems":[{"text":"the stream home-key is failing: can't listen to the keyboard"}]}],
          "reasons":[{"action":"show-stream","stream":"home-key","health":"error",
                      "text":"home-key is failing: can't listen to the keyboard (home-joke and say-hi listen to it)"},
                     {"action":"show-run","routine":"say-hi","section":"hooks","text":"say-hi failed","run":"say-hi/r1","failed":true,"health":"error"},
