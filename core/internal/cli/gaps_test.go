@@ -30,7 +30,7 @@ func recordGaps(t *testing.T, a *engine.App, name string) {
 		err = runstatus.SetGaps(a.Layout.RunFacts(), name, gaps)
 	}
 	if err == nil {
-		err = a.WriteStatus(time.Now())
+		err = a.Changed()
 	}
 	if err != nil {
 		t.Fatal(err)

@@ -26,8 +26,7 @@ func testApp(t testing.TB) *App {
 func waitOutcome(t *testing.T, a *App, name string, want runstatus.Outcome) {
 	t.Helper()
 	for deadline := time.Now().Add(5 * time.Second); time.Now().Before(deadline); time.Sleep(20 * time.Millisecond) {
-		s, _ := runstatus.Load(a.Layout.RunStatus())
-		for _, r := range s.Entries {
+		for _, r := range judgedStatus(t, a, time.Now()).Entries {
 			if r.Name == name && r.LastRun != nil && r.LastRun.Outcome == want {
 				return
 			}
@@ -64,12 +63,14 @@ func jobsOf(t testing.TB, a *App) []job {
 	return out
 }
 
-func statusFile(t testing.TB, a *App, now time.Time) *runstatus.Status {
+func judgedStatus(t testing.TB, a *App, now time.Time) *runstatus.Status {
 	t.Helper()
-	if err := a.WriteStatus(now); err != nil {
-		t.Fatal(err)
-	}
-	s, err := runstatus.Load(a.Layout.RunStatus())
+	return judgedOn(t, a, newGraph(), now)
+}
+
+func judgedOn(t testing.TB, a *App, g *graph, now time.Time) *runstatus.Status {
+	t.Helper()
+	s, err := a.judge(g, nil, now, now.Add(HeartbeatTTL))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -78,7 +79,7 @@ func statusFile(t testing.TB, a *App, now time.Time) *runstatus.Status {
 
 func statusOf(t testing.TB, a *App, now time.Time) map[string]runstatus.Entry {
 	t.Helper()
-	s := statusFile(t, a, now)
+	s := judgedStatus(t, a, now)
 	out := map[string]runstatus.Entry{}
 	for _, r := range s.Entries {
 		out[r.Name] = r
@@ -89,7 +90,7 @@ func statusOf(t testing.TB, a *App, now time.Time) map[string]runstatus.Entry {
 func statusProblems(t testing.TB, a *App) map[string]string {
 	t.Helper()
 	out := map[string]string{}
-	for _, r := range statusFile(t, a, time.Now()).Entries {
+	for _, r := range judgedStatus(t, a, time.Now()).Entries {
 		var own []string
 		for _, p := range r.Problems {
 			own = append(own, p.Text+" "+p.Fix)
@@ -144,4 +145,15 @@ func storeAdd(a *App, name, path string, replace bool) (hooks.Hook, error) {
 
 func promptPath(l Layout, name, _ string) string {
 	return filepath.Join(store.Automations{Dir: l.Automations()}.Prompts(), name+".prompt")
+}
+
+func judgingOnChange(t *testing.T) {
+	t.Helper()
+	was := statusWriter
+	statusWriter = func(a *App) error {
+		now := time.Now()
+		_, err := a.judge(newGraph(), nil, now, now.Add(HeartbeatTTL))
+		return err
+	}
+	t.Cleanup(func() { statusWriter = was })
 }

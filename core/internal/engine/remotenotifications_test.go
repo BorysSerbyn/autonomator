@@ -21,7 +21,7 @@ func keeping(t *testing.T, a *App) (pass func(map[string]config.RemoteCore)) {
 	t.Helper()
 	k := newRemoteKeeper(a.Layout)
 	k.fetchDelay = 20 * time.Millisecond
-	k.changed = func() { _ = a.WriteStatus(time.Now()) }
+	k.changed = func() {}
 	ctx, cancel := context.WithCancel(context.Background())
 	t.Cleanup(func() { cancel(); k.stop() })
 	pass = func(remotes map[string]config.RemoteCore) { k.sync(ctx, remotes, false) }
@@ -156,13 +156,15 @@ func TestRemoteNotificationsDelivered(t *testing.T) {
 func TestARemoteIsMirrored(t *testing.T) {
 	here, there := testApp(t), testApp(t)
 	p := useRemote(t, there)
-	if err := runstatus.Heartbeat(there.Layout.RunStatus(), time.Now(), time.Hour); err != nil {
-		t.Fatal(err)
+	there.passNow = func() {
+		now := time.Now()
+		if s, err := there.judge(newGraph(), p.status.Load(), now, now.Add(time.Hour)); err == nil {
+			p.status.Store(s)
+		}
 	}
-	there.passNow = func() { _ = there.writeStatus(newGraph(), time.Now()) }
 	before := notify(t, there, "before", true, time.Now().Add(-time.Minute))
 	old := notify(t, there, "old", false, time.Now().Add(-30*time.Second))
-	setSetup(t, there)
+	setSetup(p)
 	setRemote(t, here, "me@homelab")
 	pass := keeping(t, here)
 
@@ -182,7 +184,7 @@ func TestARemoteIsMirrored(t *testing.T) {
 	}
 
 	rows := p.ask("automations list")
-	setSetup(t, there, "Sign in")
+	setSetup(p, "Sign in")
 	waitUntil(t, "its red", func() bool {
 		s, r := statusRemote(t, here)
 		return r.Health == runstatus.HealthError && s.Health == runstatus.HealthError && fromRemote(s) && p.ask("automations list") > rows
@@ -194,7 +196,7 @@ func TestARemoteIsMirrored(t *testing.T) {
 
 	p.setRows("automations list", `[{"name":"nightly"},{"name":"backup"}]`)
 	p.setRows("streams list", "!")
-	setSetup(t, there, "again")
+	setSetup(p, "again")
 	waitUntil(t, "the new rows, despite a list refused", func() bool {
 		_, r := statusRemote(t, here)
 		return r.RowsRevision == 2 && strings.Contains(r.Problem, "streams list failed: refused")
@@ -203,7 +205,7 @@ func TestARemoteIsMirrored(t *testing.T) {
 		t.Fatalf("the refused list's last rows were lost: %+v", c.Rows)
 	}
 	p.setRows("streams list", `[]`)
-	setSetup(t, there)
+	setSetup(p)
 	waitUntil(t, "the problem cleared", func() bool {
 		_, r := statusRemote(t, here)
 		return r.Problem == "" && r.RowsRevision == 2
@@ -252,7 +254,7 @@ func TestARemoteIsMirrored(t *testing.T) {
 	if got := listed(t, here, false); !strings.Contains(got, q(old)) || !strings.Contains(got, q(missed)) {
 		t.Fatalf("unreachable, it lost what it had: %s", got)
 	}
-	if s := statusFile(t, reloaded(t, here), time.Now()); !slices.ContainsFunc(s.Reasons, func(r runstatus.Reason) bool { return r.Remote == "homelab" && strings.Contains(r.Detail, "me@moved") }) {
+	if s := judgedStatus(t, reloaded(t, here), time.Now()); !slices.ContainsFunc(s.Reasons, func(r runstatus.Reason) bool { return r.Remote == "homelab" && strings.Contains(r.Detail, "me@moved") }) {
 		t.Fatalf("%+v", s.Reasons)
 	}
 }

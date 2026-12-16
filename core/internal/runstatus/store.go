@@ -17,10 +17,6 @@ import (
 	"github.com/BorysSerbyn/autonomator/core/internal/words"
 )
 
-func Load(path string) (*Status, error) {
-	return loadJSON(path, &Status{SchemaVersion: SchemaVersion, Health: HealthNone, Entries: []Entry{}})
-}
-
 func loadJSON[T any](path string, empty *T) (*T, error) {
 	raw, err := os.ReadFile(path)
 	if errors.Is(err, fs.ErrNotExist) {
@@ -36,33 +32,29 @@ func loadJSON[T any](path string, empty *T) (*T, error) {
 	return &v, nil
 }
 
-func Write(path string, now time.Time, build func(was *Status) (*Status, error)) error {
-	return atomicfile.Locked(path, func() error {
-		was, err := Load(path)
-		if err != nil {
-			was = &Status{}
-		}
-		s, err := build(was)
-		if err != nil {
-			return err
-		}
-		s.ValidUntil = was.ValidUntil
-		s.settle(was.UpdatedAt)
-		before, _ := json.Marshal(was)
-		if after, _ := json.Marshal(s); string(before) == string(after) {
-			return nil
-		}
+func Next(was, s *Status, now, validUntil time.Time) *Status {
+	if was == nil {
+		was = &Status{}
+	}
+	s.ValidUntil = was.ValidUntil
+	s.settle(was.UpdatedAt)
+	before, _ := json.Marshal(was)
+	if after, _ := json.Marshal(s); string(before) != string(after) {
 		s.UpdatedAt = now
-		return atomicfile.WriteJSON(path, s)
-	})
+	}
+	s.ValidUntil = &validUntil
+	return s
 }
 
-func Heartbeat(path string, now time.Time, ttl time.Duration) error {
-	return atomicfile.UpdateJSON(path, Load, func(s *Status) error {
-		until := now.Add(ttl)
-		s.ValidUntil = &until
-		return nil
-	})
+func Settled(s *Status) *Status {
+	s.settle(time.Time{})
+	return s
+}
+
+func (s *Status) Until(validUntil time.Time) *Status {
+	c := *s
+	c.ValidUntil = &validUntil
+	return &c
 }
 
 func (s *Status) settle(now time.Time) {

@@ -89,6 +89,14 @@ func (p *pipeline) gatherAll(ctx context.Context) {
 	p.gatherNow(ctx, func(*gatherer) bool { return true })
 }
 
+func (p *pipeline) gatherEvery(ctx context.Context) {
+	var wg sync.WaitGroup
+	for _, gt := range p.gatherers {
+		wg.Go(func() { p.gather(ctx, gt) })
+	}
+	wg.Wait()
+}
+
 func (p *pipeline) gatherDue(ctx context.Context) {
 	p.gatherNow(ctx, func(gt *gatherer) bool { return gt.due.Load() })
 }

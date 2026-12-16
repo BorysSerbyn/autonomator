@@ -18,7 +18,6 @@ type PathsOutput struct {
 	Data          string          `json:"data"`
 	Automations   string          `json:"automations" desc:"Automations and Streams are the folders of the app's copy of what was\nadded: a prompt in its prompts folder, a program in its programs folder."`
 	Streams       string          `json:"streams,omitempty"`
-	RunStatus     string          `json:"runStatus"`
 	History       string          `json:"history"`
 	Notifications string          `json:"notifications" desc:"Notifications is the app's own notifications file."`
 	MCPChanges    string          "json:\"mcpChanges\" desc:\"MCPChanges logs every side-effecting call made through `mcp serve`.\""
@@ -29,7 +28,7 @@ type PathsOutput struct {
 
 func pathsOf(l engine.Layout) PathsOutput {
 	p := PathsOutput{
-		Config: l.Config(), Data: l.Data(), Automations: l.Automations(), Streams: l.Streams(), RunStatus: l.RunStatus(),
+		Config: l.Config(), Data: l.Data(), Automations: l.Automations(), Streams: l.Streams(),
 		History: l.History(), Notifications: l.Notifications(), MCPChanges: l.MCPChanges(),
 		FrontendLog: l.FrontendLog(), Sections: views.Sections(),
 	}
@@ -41,7 +40,7 @@ func newPathsCmd() *cobra.Command {
 	cmd := &cobra.Command{
 		Use:         "paths",
 		Annotations: readOnly(),
-		Short:       "Show where the app keeps its config, " + edge.Tree + ", streams, run status and history",
+		Short:       "Show where the app keeps its config, " + edge.Tree + ", streams and history",
 		Args:        cobra.NoArgs,
 		RunE: withApp(func(cmd *cobra.Command, a *engine.App, _ []string) error {
 			p := pathsOf(a.Layout)
@@ -51,7 +50,7 @@ func newPathsCmd() *cobra.Command {
 			tw := tabwriter.NewWriter(cmd.OutOrStdout(), 0, 0, 2, ' ', 0)
 			for _, row := range [][2]string{
 				{"config", p.Config}, {"data", p.Data}, {edge.Tree, p.Automations}, {"streams", p.Streams},
-				{"run status", p.RunStatus}, {"history", p.History}, {"notifications", p.Notifications}, {"mcp changes", p.MCPChanges},
+				{"history", p.History}, {"notifications", p.Notifications}, {"mcp changes", p.MCPChanges},
 				{"frontend log", p.FrontendLog},
 				{"templates", orDash(p.Templates)},
 			} {

@@ -5,6 +5,7 @@ import (
 	"errors"
 	"os"
 	"strings"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -25,12 +26,30 @@ func (failingBackend) Run(context.Context, llm.Job) (*llm.Output, error) {
 	return nil, errors.New("the model fell over")
 }
 
+type switched struct{ cur atomic.Pointer[llm.Runner] }
+
+func (*switched) Name() string { return "fake" }
+
+func (s *switched) Run(ctx context.Context, j llm.Job) (*llm.Output, error) {
+	return (*s.cur.Load()).Run(ctx, j)
+}
+
+func switching(t *testing.T) func(llm.Runner) {
+	s := &switched{}
+	s.use(&enginetest.Backend{})
+	enginetest.UseBackend(t, s)
+	return s.use
+}
+
+func (s *switched) use(r llm.Runner) { s.cur.Store(&r) }
+
 func TestTurningRedNotifiesOnce(t *testing.T) {
 	a := enginetest.Fixture(t, map[string]string{"r": "queue"}, nil)
+	use := switching(t)
+	enginetest.Daemon(t, a.Layout.Config())
 	r, _ := a.Runnable("r")
-	_ = a.WriteStatus(time.Now())
 	run := func(b llm.Runner, opts engine.RunOptions) {
-		enginetest.UseBackend(t, b)
+		use(b)
 		_, _ = a.Run(context.Background(), r, opts)
 	}
 	run(failingBackend{}, engine.RunOptions{})
@@ -40,17 +59,17 @@ func TestTurningRedNotifiesOnce(t *testing.T) {
 		t.Fatalf("notification: %+v", n)
 	}
 	_ = runstatus.Record(a.Layout.RunFacts(), "r", runstatus.Run{StartedAt: time.Now(), Outcome: runstatus.OutcomeRunning})
-	_ = a.WriteStatus(time.Now())
+	_ = a.Changed()
 	run(failingBackend{}, engine.RunOptions{})
 	redNotifications(t, a, 1)
-	_ = enginetest.Load(t, a.Layout.Config()).WriteStatus(time.Now())
+	_ = enginetest.Load(t, a.Layout.Config()).Changed()
 	redNotifications(t, a, 1)
 	run(&enginetest.Backend{}, engine.RunOptions{})
 	n = redNotifications(t, a, 2)[1]
 	if last := enginetest.LastRun(a, "r"); n.Source != notifications.SourceSystem || n.Title != "r recovered" || n.Hook != "r" || n.Run != last.ID || n.Action != "show-run" {
 		t.Fatalf("recovery: %+v", n)
 	}
-	_ = a.WriteStatus(time.Now())
+	_ = a.Changed()
 	redNotifications(t, a, 2)
 	run(failingBackend{}, engine.RunOptions{})
 	redNotifications(t, a, 3)
@@ -65,18 +84,17 @@ func TestTurningRedNotifiesOnce(t *testing.T) {
 
 func TestPausingARedRoutineIsNoRecovery(t *testing.T) {
 	a := enginetest.Fixture(t, map[string]string{"r": "queue"}, nil)
+	switching(t)(failingBackend{})
+	enginetest.Daemon(t, a.Layout.Config())
 	r, _ := a.Runnable("r")
-	_ = a.WriteStatus(time.Now())
-	enginetest.UseBackend(t, failingBackend{})
 	_, _ = a.Run(context.Background(), r, engine.RunOptions{})
 	redNotifications(t, a, 1)
 	if err := a.SetEnabled(r, false); err != nil {
 		t.Fatal(err)
 	}
-	if err := a.WriteStatus(time.Now()); err != nil {
+	if err := a.Changed(); err != nil {
 		t.Fatal(err)
 	}
-	_ = a.WriteStatus(time.Now())
 	if n := redNotifications(t, a, 1)[0]; n.Title != "r failed" {
 		t.Fatalf("%+v", n)
 	}
@@ -84,9 +102,11 @@ func TestPausingARedRoutineIsNoRecovery(t *testing.T) {
 
 func TestRecoveryIsAGoodRunAfterANotifiedRed(t *testing.T) {
 	a := enginetest.Fixture(t, map[string]string{"r": "queue"}, nil)
+	use := switching(t)
+	enginetest.Daemon(t, a.Layout.Config())
 	r, _ := a.Runnable("r")
 	run := func(b llm.Runner) {
-		enginetest.UseBackend(t, b)
+		use(b)
 		_, _ = a.Run(context.Background(), r, engine.RunOptions{})
 	}
 	run(failingBackend{})
@@ -94,11 +114,10 @@ func TestRecoveryIsAGoodRunAfterANotifiedRed(t *testing.T) {
 	if err := runstatus.ResetHealth(a.Layout.RunFacts(), []string{"r"}, time.Now()); err != nil {
 		t.Fatal(err)
 	}
-	if err := a.WriteStatus(time.Now()); err != nil {
+	if err := a.Changed(); err != nil {
 		t.Fatal(err)
 	}
-	_ = a.WriteStatus(time.Now())
-	if s, err := runstatus.Load(a.Layout.RunStatus()); err != nil || s.Entries[0].Health == runstatus.HealthError {
+	if s, err := a.Status(context.Background()); err != nil || s.Entries[0].Health == runstatus.HealthError {
 		t.Fatalf("still red: %v", err)
 	}
 	redNotifications(t, a, 1)

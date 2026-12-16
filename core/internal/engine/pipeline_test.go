@@ -132,6 +132,7 @@ func failStream(t *testing.T, p *pipeline, a *App, name string, err error) {
 }
 
 func TestRateLimitAndLoopPause(t *testing.T) {
+	judgingOnChange(t)
 	a := testApp(t)
 	addStream(t, a, "cal", "executable: ./watch\nmode: live\n", "true\n")
 	addOnEvents(t, a, "open-meet", "routine.yaml", recordingHook+"rate: 1\n", "cat >> got.jsonl\n")
@@ -200,6 +201,9 @@ func TestPausingLeavesListenersBeingHeardIntact(t *testing.T) {
 		burst[i] = event(fmt.Sprint(i), "meeting.started", time.Now())
 	}
 	q.heard(context.Background(), "cal", burst, time.Now())
+	if err := os.MkdirAll(dataOf(b, "open-meet"), 0o700); err != nil {
+		t.Fatal(err)
+	}
 	if err := os.WriteFile(filepath.Join(dataOf(b, "open-meet"), "go"), nil, 0o600); err != nil {
 		t.Fatal(err)
 	}

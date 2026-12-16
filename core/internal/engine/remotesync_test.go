@@ -10,6 +10,7 @@ import (
 	"io"
 	"os"
 	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -22,6 +23,7 @@ import (
 
 type pipeRemote struct {
 	core     Layout
+	status   atomic.Pointer[runstatus.Status]
 	mu       sync.Mutex
 	rows     map[string]string
 	asked    map[string]int
@@ -40,7 +42,7 @@ func (p *pipeRemote) Dial() (io.ReadWriteCloser, error) {
 	fromClient, toServer := io.Pipe()
 	p.sessions = append(p.sessions, toClient)
 	commands := []string{"status", "automations list", "streams list", "automations show", "notifications list", "notifications ack", "run", "doctor"}
-	s := &remote.Server{In: fromClient, Out: toClient, RunStatus: p.core.RunStatus(), Notifications: p.core.Notifications(), Commands: commands,
+	s := &remote.Server{In: fromClient, Out: toClient, Status: p.status.Load, Notifications: p.core.Notifications(), Commands: commands,
 		Poll: 20 * time.Millisecond, Ping: 50 * time.Millisecond, Run: p.run}
 	go func() { _ = toClient.CloseWithError(s.Serve(context.Background())) }()
 	return pipeConn{fromServer, toServer}, nil
@@ -48,7 +50,7 @@ func (p *pipeRemote) Dial() (io.ReadWriteCloser, error) {
 
 func (p *pipeRemote) run(_ context.Context, command string, _ map[string]any, _ []string) (remote.Ran, error) {
 	if command == "status" {
-		b, err := os.ReadFile(p.core.RunStatus())
+		b, err := json.Marshal(p.status.Load())
 		return remote.Ran{Stdout: b}, err
 	}
 	p.mu.Lock()
@@ -88,6 +90,7 @@ func useRemote(t *testing.T, there *App) *pipeRemote {
 	t.Helper()
 	p := &pipeRemote{core: there.Layout, asked: map[string]int{},
 		rows: map[string]string{"automations list": `[{"name":"nightly"}]`, "streams list": `[]`}}
+	setSetup(p)
 	was := RemoteTransport
 	RemoteTransport = func(r config.RemoteCore, _ bool) serve.Transport {
 		if r.Destination != "me@homelab" {
@@ -101,8 +104,8 @@ func useRemote(t *testing.T, there *App) *pipeRemote {
 
 func statusRemote(t *testing.T, a *App) (*runstatus.Status, *runstatus.Remote) {
 	t.Helper()
-	s, err := runstatus.Load(a.Layout.RunStatus())
-	if err != nil || len(s.Remotes) == 0 {
+	s := judgedStatus(t, reloaded(t, a), time.Now())
+	if len(s.Remotes) == 0 {
 		return s, nil
 	}
 	return s, &s.Remotes[0]
@@ -137,7 +140,7 @@ func setRemote(t *testing.T, a *App, destination string) {
 	if err := config.SetRemote(a.Layout.Config(), "homelab", config.RemoteCore{Destination: destination, Command: "autono"}); err != nil {
 		t.Fatal(err)
 	}
-	if err := a.Wake(); err != nil {
+	if err := a.Changed(); err != nil {
 		t.Fatal(err)
 	}
 }
@@ -151,15 +154,11 @@ func reloaded(t *testing.T, a *App) *App {
 	return cur
 }
 
-func setSetup(t *testing.T, a *App, left ...string) {
-	t.Helper()
-	if err := runstatus.Write(a.Layout.RunStatus(), time.Now(), func(*runstatus.Status) (*runstatus.Status, error) {
-		s := &runstatus.Status{Setup: len(left)}
-		for _, step := range left {
-			s.Reasons = append(s.Reasons, runstatus.Reason{Target: runstatus.Target{Action: "show-setup"}, Text: step, Health: runstatus.HealthError, Setup: true})
-		}
-		return s, nil
-	}); err != nil {
-		t.Fatal(err)
+func setSetup(p *pipeRemote, left ...string) {
+	s := &runstatus.Status{Setup: len(left)}
+	for _, step := range left {
+		s.Reasons = append(s.Reasons, runstatus.Reason{Target: runstatus.Target{Action: "show-setup"}, Text: step, Health: runstatus.HealthError, Setup: true})
 	}
+	now := time.Now()
+	p.status.Store(runstatus.Next(p.status.Load(), s, now, now.Add(time.Hour)))
 }

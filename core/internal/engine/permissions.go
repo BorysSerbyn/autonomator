@@ -16,6 +16,7 @@ import (
 	"github.com/BorysSerbyn/autonomator/core/internal/said"
 
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/problem"
+	"github.com/BorysSerbyn/autonomator/core/internal/filelock"
 	"github.com/BorysSerbyn/autonomator/core/internal/permissions"
 	"github.com/BorysSerbyn/autonomator/core/internal/product"
 	"github.com/BorysSerbyn/autonomator/core/internal/runstatus"
@@ -173,7 +174,7 @@ func (a *App) RequestPermission(ctx context.Context, name string, now time.Time)
 	}
 	out := PermissionRequestFacts{PermissionFacts: Permission{name}.View(a)}
 	out.instruct()
-	if st, err := runstatus.Load(a.Layout.RunStatus()); err != nil || !st.SchedulerAlive(now) {
+	if !filelock.Held(a.Layout.DaemonLock()) {
 		out.Why = said.T("the scheduler isn't running, and only it asks as "+product.Name+": `", said.Cmd("login-items", "start"), "` (opening "+product.Name+" runs it too)")
 		return out, nil
 	}

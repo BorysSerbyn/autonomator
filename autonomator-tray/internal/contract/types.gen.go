@@ -380,7 +380,6 @@ type PathsOutput struct {
 	Data          string    `json:"data"`
 	Automations   string    `json:"automations"`
 	Streams       string    `json:"streams,omitempty"`
-	RunStatus     string    `json:"runStatus"`
 	History       string    `json:"history"`
 	Notifications string    `json:"notifications"`
 	MCPChanges    string    `json:"mcpChanges"`

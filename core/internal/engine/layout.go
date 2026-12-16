@@ -1,12 +1,14 @@
 package engine
 
 import (
+	"crypto/sha256"
+	"encoding/hex"
 	"errors"
 	"os"
 	"path/filepath"
-	"time"
 
 	"github.com/BorysSerbyn/autonomator/core/internal/filelock"
+	"github.com/BorysSerbyn/autonomator/core/internal/product"
 	"github.com/BorysSerbyn/autonomator/core/internal/runstatus"
 
 	"github.com/BorysSerbyn/autonomator/core/internal/apps"
@@ -124,7 +126,16 @@ func (l Layout) DaemonLock() string { return l.in("daemon.lock") }
 
 func (l Layout) SSHAgentProblem() string { return l.in("ssh-agent-problem") }
 
-func (l Layout) WakeRequest() string { return l.in("wake") }
+func (l Layout) DaemonSocket() string {
+	path := l.in("daemon.sock")
+	if len(path) <= socketPathMax {
+		return path
+	}
+	sum := sha256.Sum256([]byte(path))
+	return filepath.Join(os.TempDir(), product.Command+"-"+hex.EncodeToString(sum[:6])+".sock")
+}
+
+const socketPathMax = 100
 
 func (a *App) CatchingUp(name string) bool {
 	if _, err := os.Stat(a.Layout.CatchUpLock(name)); err != nil {
@@ -138,16 +149,14 @@ func (a *App) CatchingUp(name string) bool {
 	return false
 }
 
-func (a *App) RunStatus() (*runstatus.Status, error) { return runstatus.Load(a.Layout.RunStatus()) }
-
 func (a *App) RunFacts() (*runstatus.Facts, error) { return runstatus.LoadFacts(a.Layout.RunFacts()) }
 
-var statusWriter func(a *App, now time.Time) error
+var statusWriter func(a *App) error
 
-func (a *App) statusChanged(now time.Time) error {
+func (a *App) statusChanged() error {
 	if a.passNow != nil {
 		a.passNow()
 		return nil
 	}
-	return statusWriter(a, now)
+	return statusWriter(a)
 }

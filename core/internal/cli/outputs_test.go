@@ -7,12 +7,13 @@ import (
 	"encoding/json"
 	"io"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
-	"time"
 
 	"github.com/spf13/cobra"
 
+	"github.com/BorysSerbyn/autonomator/core/internal/engine/enginetest"
 	"github.com/BorysSerbyn/autonomator/core/internal/runstatus"
 )
 
@@ -58,13 +59,12 @@ func TestJSONErrors(t *testing.T) {
 	}
 }
 
-func TestWatchStatus(t *testing.T) {
-	swap(t, &watchPoll, 10*time.Millisecond)
-	path := filepath.Join(t.TempDir(), "run-status.json")
+func TestWatchStatusFollowsTheScheduler(t *testing.T) {
+	a := enginetest.Fixture(t, nil, nil)
 	r, w := io.Pipe()
 	ctx, cancel := context.WithCancel(context.Background())
-	done := make(chan error, 1)
-	go func() { done <- watchStatus(ctx, path, w); _ = w.Close() }()
+	done := make(chan struct{})
+	go func() { watchStatus(ctx, a, w); _ = w.Close(); close(done) }()
 	lines := bufio.NewScanner(r)
 	next := func() runstatus.Status {
 		t.Helper()
@@ -75,14 +75,14 @@ func TestWatchStatus(t *testing.T) {
 		must(t, json.Unmarshal(lines.Bytes(), &s))
 		return s
 	}
-	if s := next(); s.Health != runstatus.HealthNone {
-		t.Fatalf("missing file: %+v", s)
+	if s := next(); s.Health != runstatus.HealthError || len(s.Reasons) != 1 || !strings.HasPrefix(s.Reasons[0].Text, "the scheduler isn't running") {
+		t.Fatalf("no scheduler: %+v", s)
 	}
-	must(t, runstatus.Heartbeat(path, time.Now(), time.Minute))
-	if s := next(); s.ValidUntil == nil {
-		t.Fatalf("after a heartbeat: %+v", s)
+	enginetest.Daemon(t, a.Layout.Config())
+	if s := next(); s.ValidUntil == nil || slices.ContainsFunc(s.Reasons, func(r runstatus.Reason) bool { return strings.HasPrefix(r.Text, "the scheduler isn't running") }) {
+		t.Fatalf("its scheduler's: %+v", s)
 	}
 	cancel()
 	go func() { _, _ = io.Copy(io.Discard, r) }()
-	must(t, <-done)
+	<-done
 }

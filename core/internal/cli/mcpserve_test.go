@@ -85,6 +85,10 @@ func TestMain(m *testing.M) {
 		servePluginFixture(mode)
 		os.Exit(0)
 	}
+	if os.Getenv(engine.PermissionsProbeEnv) != "" {
+		_ = engine.PrintPermissionsProbe(os.Stdout)
+		os.Exit(0)
+	}
 	if os.Getenv(foreignEnv) != "" {
 		serveForeignHello()
 		os.Exit(0)

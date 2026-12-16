@@ -7,9 +7,7 @@ import (
 	"os"
 	"os/signal"
 	"path/filepath"
-	"strings"
 	"syscall"
-	"time"
 
 	"github.com/BorysSerbyn/autonomator/core/internal/edge/views"
 
@@ -112,11 +110,7 @@ func adoptLoginPath(cmd *cobra.Command) {
 }
 
 func refreshStatus(cmd *cobra.Command) {
-	path := strings.TrimPrefix(cmd.CommandPath(), cmd.Root().Name()+" ")
-	if isReadOnly(cmd) && path != "usage" {
-		return
-	}
-	if path == "usage statusline" {
+	if ranReadOnly(cmd) || commandKey(cmd) == "usage statusline" {
 		return
 	}
 	cfg, err := configPath(cmd)
@@ -127,16 +121,10 @@ func refreshStatus(cmd *cobra.Command) {
 		return
 	}
 	a := used(cmd).take()
-	if a == nil || !ranReadOnly(cmd) {
-		var err error
+	if a == nil {
 		if a, err = loadApp(cmd); err != nil {
 			return
 		}
-		a.OnePass()
 	}
-	if !ranReadOnly(cmd) {
-		_ = a.Changed(time.Now())
-		return
-	}
-	_ = a.WriteStatus(time.Now())
+	_ = a.Changed()
 }

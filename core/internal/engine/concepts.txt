@@ -25,8 +25,9 @@ update: update.go autoupdate.go updatedetach_*.go
 review: review.go
 
 reports: reports.go schedulerlog_*.go
+the daemon's socket: daemonsocket.go asking.go
 doctor: doctor.go
 memories: memories.go
 words: words.go
 wiring: wiring.go
-migrations: migrate.go migrateremotecopies.go migratesetupnotifications.go migratenames.go migratestreams.go migratesettings.go migrateprompts.go migrateprocess.go migrateprocess_*.go migraterunnables.go migratestores.go migraterecords.go migraterunfacts.go migratewrites.go migratenotificationwords.go
+migrations: migrate.go migrateremotecopies.go migratesetupnotifications.go migratenames.go migratestreams.go migratesettings.go migrateprompts.go migrateprocess.go migrateprocess_*.go migraterunnables.go migratestores.go migraterecords.go migraterunfacts.go migratestatusfile.go migratewrites.go migratenotificationwords.go

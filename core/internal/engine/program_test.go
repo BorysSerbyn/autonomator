@@ -179,8 +179,8 @@ func TestAProgramsRun(t *testing.T) {
 	if e := latest(t, a, "backup"); e.Program == nil || e.Program.Summary != "Copied 3 files" || e.Program.Checksum == "" || len(e.Program.NotifyProblems) != 4 {
 		t.Fatalf("history: %+v", e.Program)
 	}
-	if s, _ := runstatus.Load(a.Layout.RunStatus()); s.PendingAcknowledgements != 1 {
-		t.Fatalf("waiting: %+v", s.Waiting)
+	if f, _ := notifications.Load(a.Layout.Notifications()); len(f.Waiting()) != 1 {
+		t.Fatalf("waiting: %+v", f.Waiting())
 	}
 
 	if _, err := run(t, a, "fails", engine.RunOptions{}); err == nil {

@@ -310,6 +310,7 @@ func TestWhatAHoldIsTrustedWith(t *testing.T) {
 
 func TestAFailedReopenStaysAProblemUntilTheAppRuns(t *testing.T) {
 	FastPolls(t)
+	judgingOnChange(t)
 	a := testApp(t)
 	p := photosApp(t, a)
 	touch(t, p.broken)

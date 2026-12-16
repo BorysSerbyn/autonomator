@@ -32,7 +32,7 @@ const (
 )
 
 func (a *App) Daemon(ctx context.Context) error {
-	keepShipped()
+	defer keepShipped()()
 	ctx, done := daemonContext(ctx, a)
 	defer done()
 	unlock, err := filelock.Lock(a.Layout.DaemonLock(), false)
@@ -44,7 +44,6 @@ func (a *App) Daemon(ctx context.Context) error {
 	wake, changed := newWaker(), newWaker()
 	a.passNow = wake.poke
 	a.recordInterrupted(true)
-	go heartbeat(ctx, a.Layout.RunStatus())
 	a.prepare()
 
 	reload := func() (*App, error) {
@@ -58,8 +57,12 @@ func (a *App) Daemon(ctx context.Context) error {
 	pl := newPipeline(ctx, a, reload)
 	pl.wake = wake.poke
 	pl.gathers(live.gatherers)
-	_ = os.Remove(a.Layout.WakeRequest())
-	go watchWake(ctx, a.Layout.WakeRequest(), changed)
+	judged := newJudgements()
+	go keepAlive(ctx, judged)
+	asked := &daemonSocket{judgements: judged, pass: wake.poke, gathering: changed.poke, gatherAll: pl.gatherEvery, startedAt: time.Now()}
+	if err := asked.listen(ctx, a.Layout.DaemonSocket()); err != nil {
+		return fmt.Errorf("listening for commands: %w", err)
+	}
 	recordAgentProblem(a.Layout)
 	remotes := newRemoteKeeper(a.Layout)
 	remotes.changed = wake.poke
@@ -75,7 +78,7 @@ func (a *App) Daemon(ctx context.Context) error {
 			sysenv.Wait(ctx, WakeSettle)
 		}
 		lastTick = time.Now()
-		a.tick(ctx, pl, pass, live)
+		a.tick(ctx, pl, pass, live, judged)
 		pl.gatherDue(ctx)
 		if time.Since(lastPrune) > time.Hour {
 			if cur, err := reload(); err == nil {
@@ -164,7 +167,8 @@ func passer(ctx context.Context, reload func() (*App, error), pl *pipeline, remo
 	}
 }
 
-func (a *App) tick(ctx context.Context, pl *pipeline, plan func() (*pass, error), live *graph) {
+func (a *App) tick(ctx context.Context, pl *pipeline, plan func() (*pass, error), live *graph, judged *judgements) {
+	judged.starting()
 	var problem said.Text
 	cur := a
 	p, err := plan()
@@ -179,10 +183,13 @@ func (a *App) tick(ctx context.Context, pl *pipeline, plan func() (*pass, error)
 	if err := runstatus.SetProblem(a.Layout.RunFacts(), problem); err != nil {
 		logf("run status: %v", err)
 	}
-	if err := cur.writeStatus(live, time.Now()); err != nil {
+	was, _ := judged.now()
+	now := time.Now()
+	s, err := cur.judge(live, was, now, now.Add(HeartbeatTTL))
+	if err != nil {
 		logf("run status: %v", err)
 	}
-	a.logStatusChanges()
+	judged.judged(s, err)
 }
 
 func shutdown(pl *pipeline, remotes *remoteKeeper) {
@@ -210,17 +217,15 @@ func untilFullyAwake(ctx context.Context, name string) bool {
 	return sysenv.Wait(ctx, WakeSettle)
 }
 
-func heartbeat(ctx context.Context, path string) {
+func keepAlive(ctx context.Context, j *judgements) {
 	t := time.NewTicker(HeartbeatInterval)
 	defer t.Stop()
 	for {
-		if err := runstatus.Heartbeat(path, time.Now(), HeartbeatTTL); err != nil {
-			logf("heartbeat: %v", err)
-		}
 		select {
 		case <-ctx.Done():
 			return
-		case <-t.C:
+		case now := <-t.C:
+			j.heartbeat(now.Add(HeartbeatTTL))
 		}
 	}
 }

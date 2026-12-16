@@ -105,7 +105,7 @@ func TestAnAppNamingItsProcessGetsARunningScriptAndStaysTrusted(t *testing.T) {
 	}
 }
 
-func TestHooksJoinTheRoutinesInRunStatusAndItsFactsMoveOut(t *testing.T) {
+func TestRunStatusFactsMoveOutAndTheFileGoes(t *testing.T) {
 	a := testApp(t)
 	status := `{"schemaVersion": 2, "routines": [{"name": "standup", "enabled": true}],
 		"hooks": [{"name": "open-meet", "enabled": true, "stream": "cal", "gaps": 2, "lastRun": {"id": "r1", "startedAt": "2026-12-01T09:00:00Z", "outcome": "failed"}}],
@@ -117,19 +117,14 @@ func TestHooksJoinTheRoutinesInRunStatusAndItsFactsMoveOut(t *testing.T) {
 		t.Fatal(err)
 	}
 	a = a.asIfEarlier(t)
-	s, err := runstatus.Load(a.Layout.RunStatus())
-	if err != nil {
-		t.Fatal(err)
-	}
-	if e := s.Entry("open-meet"); e.Stream != "cal" || e.LastRun == nil || e.LastRun.ID != "r1" || s.Entry("standup").Name == "" {
-		t.Errorf("run status: %+v", s.Entries)
-	}
 	f, err := runstatus.LoadFacts(a.Layout.RunFacts())
 	if ran := f.Ran("open-meet"); err != nil || ran.LastRun == nil || ran.LastRun.ID != "r1" || ran.Gaps != 2 || len(f.Remotes) != 1 || f.Remotes[0].Name != "homelab" {
 		t.Errorf("run facts: %+v %v", f, err)
 	}
-	if _, err := os.Stat(a.Layout.in("red.json")); !errors.Is(err, fs.ErrNotExist) {
-		t.Errorf("red.json is still there: %v", err)
+	for _, gone := range []string{"red.json", "run-status.json"} {
+		if _, err := os.Stat(a.Layout.in(gone)); !errors.Is(err, fs.ErrNotExist) {
+			t.Errorf("%s is still there: %v", gone, err)
+		}
 	}
 }
 
@@ -341,7 +336,7 @@ func TestAnAppWhoseRunningScriptIsTakenStaysAsItWasAndTheRestMoves(t *testing.T)
 	if left := a.Layout.LeftAsIs(); len(left) != 1 || !strings.Contains(left[0], "albums") {
 		t.Fatalf("left as it was: %q", left)
 	}
-	if !hasFinding(a, "albums") {
+	if !hasFinding(t, a, "albums") {
 		t.Fatal("doctor doesn't say the app was left as it was")
 	}
 }
@@ -376,9 +371,9 @@ func TestAnAutomationWhoseNewPlaceIsTakenStaysWhereItWasAndTheRestMove(t *testin
 	}
 }
 
-func hasFinding(a *App, text string) bool {
-	s, err := a.Diagnose(time.Now(), true)
-	return err == nil && slices.ContainsFunc(s.Reasons, func(r runstatus.Reason) bool { return strings.Contains(r.Text, text) })
+func hasFinding(t *testing.T, a *App, text string) bool {
+	t.Helper()
+	return slices.ContainsFunc(judgedStatus(t, a, time.Now()).Reasons, func(r runstatus.Reason) bool { return strings.Contains(r.Text, text) })
 }
 
 func TestA660HookNamedPromptsKeepsItsNameWhenItMovesOnARetry(t *testing.T) {
@@ -389,7 +384,7 @@ func TestA660HookNamedPromptsKeepsItsNameWhenItMovesOnARetry(t *testing.T) {
 	writeFile(t, taken, "---\nautonomator.outcome: {done: Done., nothingToDo: []}\n---\nMine.\n")
 
 	a = a.asIfEarlier(t)
-	if len(a.Layout.LeftAsIs()) == 0 || !exists(filepath.Join(data, "hooks", "prompts", "hook.prompt")) || !hasFinding(a, filepath.Join("hooks", "prompts")) {
+	if len(a.Layout.LeftAsIs()) == 0 || !exists(filepath.Join(data, "hooks", "prompts", "hook.prompt")) || !hasFinding(t, a, filepath.Join("hooks", "prompts")) {
 		t.Fatalf("the conflicting hook moved, or isn't reported: %q", a.Layout.LeftAsIs())
 	}
 	if err := os.Remove(taken); err != nil {

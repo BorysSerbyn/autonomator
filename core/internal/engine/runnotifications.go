@@ -28,7 +28,7 @@ func (a *App) addRunNotification(name, section, runID string, n pluginapi.Notice
 	if err != nil || !note.Acknowledge {
 		return note, err
 	}
-	return note, a.statusChanged(clock())
+	return note, a.statusChanged()
 }
 
 func (a *App) Acknowledge(ids []string, all bool, now time.Time) ([]notifications.Notification, error) {
@@ -39,7 +39,7 @@ func (a *App) Acknowledge(ids []string, all bool, now time.Time) ([]notification
 	if err != nil {
 		return nil, err
 	}
-	return done, a.statusChanged(now)
+	return done, a.statusChanged()
 }
 
 type ClickOutput struct {

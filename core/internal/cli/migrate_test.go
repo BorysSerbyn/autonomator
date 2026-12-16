@@ -121,8 +121,8 @@ func TestAnInstallFromAnEarlierVersionKeepsWorking(t *testing.T) {
 			t.Errorf("%s still has %s:\n%s", path, former, b)
 		}
 	}
-	if b, _ := os.ReadFile(status); !strings.Contains(string(b), `"origin": "event"`) && !strings.Contains(string(b), `"origin":"event"`) {
-		t.Errorf("run status lost the origin of a run from before:\n%s", b)
+	if _, err := os.Stat(status); !os.IsNotExist(err) {
+		t.Errorf("run-status.json is still there: %v", err)
 	}
 
 	files := map[string]string{}

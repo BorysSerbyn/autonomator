@@ -5,8 +5,6 @@ import (
 	"encoding/json"
 	"fmt"
 	"io"
-	"os"
-	"time"
 
 	"github.com/BorysSerbyn/autonomator/core/internal/edge"
 	"github.com/BorysSerbyn/autonomator/core/internal/edge/views"
@@ -16,8 +14,6 @@ import (
 	"github.com/BorysSerbyn/autonomator/core/internal/engine"
 	"github.com/BorysSerbyn/autonomator/core/internal/runstatus"
 )
-
-var watchPoll = 250 * time.Millisecond
 
 func newStatusCmd() *cobra.Command {
 	var watch bool
@@ -32,10 +28,10 @@ func newStatusCmd() *cobra.Command {
 		Args:        cobra.NoArgs,
 		RunE: withApp(func(cmd *cobra.Command, a *engine.App, _ []string) error {
 			if watch {
-				return watchStatus(cmd.Context(), a.Layout.RunStatus(), cmd.OutOrStdout())
+				watchStatus(cmd.Context(), a, cmd.OutOrStdout())
+				return nil
 			}
-			_ = a.WriteStatus(time.Now())
-			s, err := a.RunStatus()
+			s, err := a.Status(cmd.Context())
 			if err != nil {
 				return err
 			}
@@ -52,37 +48,18 @@ func newStatusCmd() *cobra.Command {
 	return served(cmd, true)
 }
 
-func watchStatus(ctx context.Context, path string, w io.Writer) error {
-	var last os.FileInfo
-	first := true
-	t := time.NewTicker(watchPoll)
-	defer t.Stop()
-	for {
-		info, err := os.Stat(path)
+func watchStatus(ctx context.Context, a *engine.App, w io.Writer) {
+	ctx, stop := context.WithCancel(ctx)
+	defer stop()
+	a.WatchStatus(ctx, func(s *runstatus.Status) {
+		b, err := json.Marshal(views.Status(s))
+		if err == nil {
+			_, err = w.Write(append(b, '\n'))
+		}
 		if err != nil {
-			info = nil
+			stop()
 		}
-		changed := first || (info == nil) != (last == nil) ||
-			info != nil && (!info.ModTime().Equal(last.ModTime()) || info.Size() != last.Size())
-		if changed {
-			s, err := runstatus.Load(path)
-			if err == nil {
-				b, err := json.Marshal(views.Status(s))
-				if err != nil {
-					return err
-				}
-				if _, err := w.Write(append(b, '\n')); err != nil {
-					return nil
-				}
-				first, last = false, info
-			}
-		}
-		select {
-		case <-ctx.Done():
-			return nil
-		case <-t.C:
-		}
-	}
+	})
 }
 
 func printStatus(w io.Writer, s *runstatus.Status) {

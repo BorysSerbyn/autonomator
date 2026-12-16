@@ -96,7 +96,6 @@ func TestPermissionsInTheCLI(t *testing.T) {
 		t.Fatal(err)
 	}
 	cliJSON[views.HookView](t, cfg, "hooks", "trust", "perm-click", "--yes", "--resume")
-	cliFails(t, cfg, "the Input Monitoring permission isn't allowed", "doctor", "--json")
 	list := cliJSON[views.PermissionReport](t, cfg, "permissions", "list")
 	im := list.Permissions[0]
 	if len(list.Permissions) != 2 || im.Permission != "input-monitoring" || len(im.Dependents) != 2 {

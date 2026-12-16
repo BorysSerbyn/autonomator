@@ -27,7 +27,7 @@ type Ran struct {
 type Server struct {
 	In            io.Reader
 	Out           io.Writer
-	RunStatus     string
+	Status        func() *runstatus.Status
 	Notifications string
 	ReadOnly      bool
 	ReadOnlyKey   bool
@@ -254,8 +254,8 @@ func (s *Server) changedNotes(w *watched) (changed []notifications.Notification)
 }
 
 func (s *Server) lookStatus(w *watched, now time.Time) *runstatus.Status {
-	st, err := runstatus.Load(s.RunStatus)
-	if err != nil {
+	st := s.Status()
+	if st == nil {
 		return nil
 	}
 	w.alive = st.SchedulerAlive(now)
