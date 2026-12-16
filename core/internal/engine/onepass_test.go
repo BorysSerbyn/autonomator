@@ -6,7 +6,6 @@ import (
 	"os"
 	"sync"
 	"testing"
-	"time"
 
 	"github.com/BorysSerbyn/autonomator/core/internal/secrets"
 )
@@ -38,14 +37,13 @@ func TestOnePassReadsEachSecretOnce(t *testing.T) {
 	b.OwnState()
 	b.OnePass()
 	store.gets = map[string]int{}
-	status, _ := b.RunFacts()
 	for range 3 {
 		for _, name := range []string{"backup", "open-meet"} {
 			x, err := b.Runnable(name)
 			if err != nil {
 				t.Fatal(err)
 			}
-			x.View(b, status, time.Now())
+			viewOf(t, b, x)
 		}
 		if _, err := b.Setup(); err != nil {
 			t.Fatal(err)

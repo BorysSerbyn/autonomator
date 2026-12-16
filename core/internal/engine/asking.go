@@ -25,10 +25,7 @@ const (
 	askQuestion = "question"
 )
 
-var (
-	answerWait = 10 * time.Second
-	watchRetry = time.Second
-)
+var watchRetry = time.Second
 
 type socketPath string
 
@@ -108,13 +105,11 @@ func (a *App) sendChange(c StateChange) error {
 	return err
 }
 
-func (a *App) sendQuestion(kind string, q question) (json.RawMessage, error) {
+func (a *App) sendQuestion(ctx context.Context, kind string, q question) (json.RawMessage, error) {
 	raw, err := json.Marshal(q)
 	if err != nil {
 		return nil, err
 	}
-	ctx, cancel := context.WithTimeout(context.Background(), answerWait)
-	defer cancel()
 	return a.askFor(ctx, askQuestion, map[string]any{"kind": kind, "question": json.RawMessage(raw)})
 }
 

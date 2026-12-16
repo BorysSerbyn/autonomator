@@ -130,7 +130,7 @@ func listening(t *testing.T, path string) (told func() int) {
 				var req serve.Request
 				for conn.Receive(&req) == nil {
 					asked <- req.Command
-					_ = conn.Send(map[string]any{"type": "response", "response": serve.Response{ID: req.ID, Output: []byte("{}")}})
+					_ = conn.Send(map[string]any{"type": "response", "response": serve.Response{ID: req.ID, Output: []byte("null")}})
 				}
 			}()
 		}

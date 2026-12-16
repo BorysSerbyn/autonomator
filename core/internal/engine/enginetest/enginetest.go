@@ -256,6 +256,7 @@ func AddStream(t *testing.T, a *engine.App, name, desc, body string, trusted boo
 	if err != nil {
 		t.Fatal(err)
 	}
+	told(t, a)
 	if trusted {
 		if err := a.Trust(engine.StreamInstallation(w)); err != nil {
 			t.Fatal(err)
@@ -285,6 +286,7 @@ func addFrom(t *testing.T, a *engine.App, name, path string, trusted bool) hooks
 	if err != nil {
 		t.Fatal(err)
 	}
+	told(t, a)
 	if trusted {
 		x, err := a.Runnable(name)
 		if err != nil {
@@ -312,6 +314,7 @@ func UpdateHook(t *testing.T, a *engine.App, name, file, source, body string) {
 	if _, err := (store.Automations{Dir: a.Layout.Automations()}).Add(name, path, true); err != nil {
 		t.Fatal(err)
 	}
+	told(t, a)
 }
 
 func UpdateStream(t *testing.T, a *engine.App, name, desc, body string) {
@@ -325,6 +328,14 @@ func UpdateStream(t *testing.T, a *engine.App, name, desc, body string) {
 		t.Fatal(err)
 	}
 	if _, err := store.StreamsIn(a.Layout.Streams()).Add(name, path, true); err != nil {
+		t.Fatal(err)
+	}
+	told(t, a)
+}
+
+func told(t *testing.T, a *engine.App) {
+	t.Helper()
+	if err := a.Changed(); err != nil {
 		t.Fatal(err)
 	}
 }

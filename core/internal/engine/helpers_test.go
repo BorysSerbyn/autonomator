@@ -190,3 +190,17 @@ func reloaded(t *testing.T, a *App) *App {
 	cur.OwnState()
 	return cur
 }
+
+func viewOf(t testing.TB, a *App, x *Hook) HookFacts {
+	t.Helper()
+	vs, err := a.HookViews(x.Name())
+	if err != nil || len(vs) != 1 {
+		t.Fatalf("%s's view: %v, %+v", x.Name(), err, vs)
+	}
+	return vs[0]
+}
+
+func reviewOf(t testing.TB, a *App, x *Hook, r *TrustReview) HookFacts {
+	t.Helper()
+	return ok(x.ReviewView(a, r))(t)
+}

@@ -47,9 +47,12 @@ func newTrustCmd(g group) *cobra.Command {
 			if err != nil {
 				return err
 			}
-			reviewed := x.ReviewView(a, r)
+			reviewed, err := x.ReviewView(a, r)
+			if err != nil {
+				return err
+			}
 			view := func() any {
-				v := x.ReviewView(a, r)
+				v, _ := x.ReviewView(a, r)
 				v.CheckedTools, v.ToolsError, v.Warnings = reviewed.CheckedTools, reviewed.ToolsError, reviewed.Warnings
 				v.Resumed = resume && r.TurnOn.Resumes && v.Enabled
 				return views.Hook(v, time.Now())

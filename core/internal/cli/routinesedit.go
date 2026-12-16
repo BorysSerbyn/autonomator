@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"maps"
 	"os"
 	"path/filepath"
 	"slices"
@@ -36,11 +37,11 @@ func newClockShowCmd(g group) *cobra.Command {
 				if err != nil {
 					return views.HookView{}, err
 				}
-				status, err := a.RunFacts()
-				if err != nil {
-					return views.HookView{}, err
+				vs, err := hookViews(cmd, a, x)
+				if err != nil || len(vs) == 0 {
+					return views.HookView{}, cmp.Or(err, fmt.Errorf("%s isn't installed", x.Name()))
 				}
-				d := hookView(cmd, a, status, x)
+				d := vs[0]
 				d.Source, d.GapList = x.Source(), gapList(cmd, a, x)
 				return d, nil
 			})
@@ -306,31 +307,33 @@ func newClockCheckCmd() *cobra.Command {
 			broken := func(name, why string) {
 				rows = append(rows, views.HookView{Entry: runstatus.Entry{Name: name, Problems: []runstatus.Problem{{Text: why}}}})
 			}
-			status, _ := a.RunFacts()
+			var all []*engine.Hook
 			if len(args) == 1 {
 				x, err := autos.find(a, args[0])
 				if err != nil {
 					broken(args[0], err.Error())
 				} else {
-					rows = append(rows, checked(cmd, a, x, status))
+					all = append(all, x)
 				}
 			} else {
 				called, err := calledOf(kind)
 				if err != nil {
 					return err
 				}
-				all, bad, err := autos.all(a)
-				if err != nil {
+				var bad []engine.Broken
+				if all, bad, err = autos.all(a); err != nil {
 					return err
 				}
 				all = slices.DeleteFunc(all, func(x *engine.Hook) bool { return called != "" && x.Called() != called })
 				for _, b := range bad {
 					broken(b.Path, b.Err.Error())
 				}
-				for _, x := range all {
-					rows = append(rows, checked(cmd, a, x, status))
-				}
 			}
+			checked, err := checked(cmd, a, all)
+			if err != nil {
+				return err
+			}
+			rows = append(rows, checked...)
 			return reportChecks(cmd, rows, edge.Tree, func(r views.HookView) (bool, string) {
 				var warn string
 				for _, w := range r.Warnings {
@@ -352,10 +355,21 @@ func newClockCheckCmd() *cobra.Command {
 	return cmd
 }
 
-func checked(cmd *cobra.Command, a *engine.App, x *engine.Hook, status *runstatus.Facts) views.HookView {
-	v := views.Hook(x.CheckedView(cmd.Context(), a, status, time.Now()), time.Now())
-	v.Warnings = append(v.Warnings, leftBehind(a, x)...)
-	return v
+func checked(cmd *cobra.Command, a *engine.App, all []*engine.Hook) ([]views.HookView, error) {
+	if len(all) == 0 {
+		return nil, nil
+	}
+	byName := map[string]*engine.Hook{}
+	for _, x := range all {
+		byName[x.Name()] = x
+	}
+	facts, err := a.CheckedHookViews(cmd.Context(), slices.Collect(maps.Keys(byName))...)
+	out := make([]views.HookView, len(facts))
+	for i, f := range facts {
+		out[i] = views.Hook(f, time.Now())
+		out[i].Warnings = append(out[i].Warnings, leftBehind(a, byName[f.Name])...)
+	}
+	return out, err
 }
 
 func leftBehind(a *engine.App, x *engine.Hook) []string {

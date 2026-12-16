@@ -13,6 +13,7 @@ import (
 	"github.com/BorysSerbyn/autonomator/core/internal/runstatus"
 
 	"github.com/BorysSerbyn/autonomator/core/internal/atomicfile"
+	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/problem"
 	"github.com/BorysSerbyn/autonomator/core/internal/permissions"
 )
 
@@ -38,8 +39,12 @@ func recordUnmet(a *App) ([]string, error) {
 	all, _ := a.installations()
 	for _, x := range all {
 		unmet[x.Name()] = []string{}
+		blocked := map[problem.Thing]bool{}
+		for _, p := range a.held().unmet(x.Dependencies(a)) {
+			blocked[p.On] = true
+		}
 		for _, n := range x.Dependencies(a).walk(a) {
-			if len(n.open) > 0 && n.row.unmet(a) != nil {
+			if blocked[n.Dependency] {
 				unmet[x.Name()] = append(unmet[x.Name()], unmetKey(n.Name(), n.Off))
 			}
 		}

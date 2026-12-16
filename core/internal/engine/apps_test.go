@@ -18,7 +18,6 @@ import (
 
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/problem"
 	"github.com/BorysSerbyn/autonomator/core/internal/product"
-	"github.com/BorysSerbyn/autonomator/core/internal/runstatus"
 	"github.com/BorysSerbyn/autonomator/core/internal/settings"
 	"github.com/BorysSerbyn/autonomator/core/pluginapi"
 )
@@ -259,7 +258,7 @@ func TestTrustingAProgramTrustsTheAppItNeeds(t *testing.T) {
 	}
 	x, _ := a.Runnable("sync")
 	r, err := a.ReviewTrust(x)
-	v := x.ReviewView(a, r)
+	v := reviewOf(t, a, x, r)
 	if err != nil || !slices.Equal(r.Also, []string{"app cal-app"}) || len(v.Dependencies) != 1 || !v.Dependencies[0].TrustedToo || v.Dependencies[0].App.Start.Checksum == "" {
 		t.Fatalf("%v %+v", err, r)
 	}
@@ -275,17 +274,17 @@ func TestAnUntrustedAppItNeedsAsksForAReview(t *testing.T) {
 	a := testApp(t)
 	addApp(t, a, "cal-app", "exit 1\n", "true\n", false)
 	x := trustedProgram(t, a, "sync", "needs: [cal-app]\n", "true\n")
-	if v := x.View(a, &runstatus.Facts{}, time.Now()); v.Trusted || !v.Actions.Has("turn-on") || !strings.Contains(v.Untrusted.String(), "cal-app") {
+	if v := viewOf(t, a, x); v.Trusted || !v.Actions.Has("turn-on") || !strings.Contains(v.Untrusted.String(), "cal-app") {
 		t.Fatalf("a plain Turn On would trust cal-app unseen: %+v", v)
 	}
-	if r, err := a.ReviewTrust(x); err != nil || r.Trusted || len(x.ReviewView(a, r).Dependencies) != 1 || !x.ReviewView(a, r).Dependencies[0].TrustedToo {
+	if r, err := a.ReviewTrust(x); err != nil || r.Trusted || len(reviewOf(t, a, x, r).Dependencies) != 1 || !reviewOf(t, a, x, r).Dependencies[0].TrustedToo {
 		t.Fatalf("its review says it may run for real: %v %+v", err, r)
 	}
 	d, _ := a.FindExternalApp("cal-app")
 	if err := a.Trust(ExternalAppInstallation(d)); err != nil {
 		t.Fatal(err)
 	}
-	if v := x.View(a, &runstatus.Facts{}, time.Now()); !v.Trusted || v.Actions.Has("turn-on") {
+	if v := viewOf(t, a, x); !v.Trusted || v.Actions.Has("turn-on") {
 		t.Fatalf("still asks for a review: %+v", v)
 	}
 }
@@ -366,7 +365,7 @@ func TestAnUntrustedAppBehindAPausedStreamAsksForTurningOn(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if v := hook.View(a, &runstatus.Facts{}, time.Now()); v.Trusted || !v.Actions.Has("turn-on") || !strings.Contains(v.Untrusted.String(), "cal-app") {
+	if v := viewOf(t, a, hook); v.Trusted || !v.Actions.Has("turn-on") || !strings.Contains(v.Untrusted.String(), "cal-app") {
 		t.Fatalf("a plain Turn On would trust the app behind its paused stream unseen: %+v", v)
 	}
 	_, steps, err := a.runnableSteps(nil)

@@ -15,11 +15,23 @@ import (
 	"github.com/spf13/cobra"
 )
 
-func hookView(cmd *cobra.Command, a *engine.App, status *runstatus.Facts, x *engine.Hook) views.HookView {
-	if _, err := a.RunConfig(x); err != nil && !wantsJSON(cmd) {
-		fmt.Fprintf(cmd.ErrOrStderr(), "warning: %s: %v\n", x.Name(), err)
+func hookViews(cmd *cobra.Command, a *engine.App, xs ...*engine.Hook) ([]views.HookView, error) {
+	names := make([]string, len(xs))
+	for i, x := range xs {
+		names[i] = x.Name()
+		if _, err := a.RunConfig(x); err != nil && !wantsJSON(cmd) {
+			fmt.Fprintf(cmd.ErrOrStderr(), "warning: %s: %v\n", x.Name(), err)
+		}
 	}
-	return views.Hook(x.View(a, status, time.Now()), time.Now())
+	if len(xs) == 0 {
+		return []views.HookView{}, nil
+	}
+	facts, err := a.HookViews(names...)
+	out := make([]views.HookView, len(facts))
+	for i, f := range facts {
+		out[i] = views.Hook(f, time.Now())
+	}
+	return out, err
 }
 
 type Change struct {

@@ -22,7 +22,7 @@ type daemonSocket struct {
 	changed   func()
 	gatherAll func(ctx context.Context)
 	apply     func(c StateChange) error
-	answerOf  func(q question) (any, error)
+	answerOf  func(ctx context.Context, q question) (any, error)
 	startedAt time.Time
 }
 
@@ -115,7 +115,7 @@ func (d *daemonSocket) answer(ctx context.Context, req serve.Request) *serve.Res
 	case req.Command == askQuestion:
 		var q question
 		if q, err = questionOf(req.Args); err == nil {
-			out, err = d.answerOf(q)
+			out, err = d.answerOf(ctx, q)
 		}
 	default:
 		err = errors.New("the scheduler doesn't answer " + req.Command)

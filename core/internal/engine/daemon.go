@@ -68,7 +68,7 @@ func (a *App) Daemon(ctx context.Context) error {
 	pl.gathers(live.gatherers)
 	go keepAlive(ctx, judged)
 	asked := &daemonSocket{load: load, judge: judged.judge, latest: judged.now, ready: judged.ready, changed: changed.poke, gatherAll: pl.gatherEvery,
-		apply: a.change, answerOf: func(q question) (any, error) { return q.answer(a.held()) }, startedAt: time.Now()}
+		apply: a.change, answerOf: func(ctx context.Context, q question) (any, error) { return q.answer(ctx, a.held()) }, startedAt: time.Now()}
 	if err := asked.listen(ctx, a.Layout.DaemonSocket()); err != nil {
 		return fmt.Errorf("listening for commands: %w", err)
 	}
