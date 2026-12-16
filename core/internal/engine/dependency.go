@@ -160,6 +160,10 @@ func (n *dependencyNode) Problems() []problem.Problem {
 
 func (n *dependencyNode) Below() []Node { return n.below }
 
+type held interface{ held() bool }
+
+func (n *dependencyNode) held() bool { h, ok := n.st.(held); return ok && h.held() }
+
 type grower struct {
 	a     *App
 	nodes map[row]*dependencyNode

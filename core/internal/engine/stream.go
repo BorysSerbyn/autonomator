@@ -214,11 +214,11 @@ func (a *App) StreamViews(names []string) ([]StreamFacts, error) {
 func (a *App) StreamView(name string) StreamFacts { return Stream{name}.View(a) }
 
 type streamState struct {
-	name         string
-	unusable     *problem.Problem
-	paused, held bool
-	waitsForApp  string
-	failing      said.Text
+	name           string
+	unusable       *problem.Problem
+	paused, onHold bool
+	waitsForApp    string
+	failing        said.Text
 }
 
 func (s Stream) read(a *App, _ bool) state {
@@ -230,7 +230,7 @@ func (s Stream) read(a *App, _ bool) state {
 	st.unusable = p
 	if found, err := a.FindStream(s.name); err == nil {
 		rows := a.dependencyRows(StreamInstallation(found).Dependencies(a).walk(a))
-		st.held = heldIn(rows) != ""
+		st.onHold = heldIn(rows) != ""
 		for _, r := range rows {
 			if r.App != nil && !r.Off && !r.App.Running && r.App.Problem.IsZero() && st.waitsForApp == "" {
 				st.waitsForApp = r.Name
@@ -242,6 +242,8 @@ func (s Stream) read(a *App, _ bool) state {
 	}
 	return st
 }
+
+func (s streamState) held() bool { return s.paused }
 
 func (s streamState) unmet() *problem.Problem {
 	p := s.unusable
@@ -258,7 +260,7 @@ func (s streamState) unmet() *problem.Problem {
 
 func (s streamState) problems() []problem.Problem {
 	switch {
-	case s.held:
+	case s.onHold:
 	case s.waitsForApp != "":
 		return []problem.Problem{{What: said.T("the stream " + s.name + " needs " + s.waitsForApp + " running"), Fix: said.T(said.Cmd("apps", "open", s.waitsForApp)), Severity: problem.Error}}
 	case !s.failing.IsZero():

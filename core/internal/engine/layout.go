@@ -36,7 +36,7 @@ func (l Layout) StreamState() string { return l.in("stream-state.json") }
 func (l Layout) RunStatus() string { return l.in("run-status.json") }
 func (l Layout) RunFacts() string  { return l.in("run-facts.json") }
 
-func (l Layout) Red() string { return l.in("red.json") }
+func (l Layout) Statuses() string { return l.in("statuses.json") }
 
 func (l Layout) Notifications() string { return l.in("notifications.json") }
 

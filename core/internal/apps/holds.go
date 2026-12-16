@@ -116,12 +116,8 @@ func (h Holds) ReopenFailure() (why string, at time.Time, failed bool) {
 	return string(b), info.ModTime(), true
 }
 
-func (h Holds) WriteReopenFailure(why string) (first bool, err error) {
-	_, _, failed := h.ReopenFailure()
-	if err := os.WriteFile(h.reopenFailure(), []byte(why), 0o600); err != nil {
-		return false, err
-	}
-	return !failed, nil
+func (h Holds) WriteReopenFailure(why string) error {
+	return os.WriteFile(h.reopenFailure(), []byte(why), 0o600)
 }
 
 func (h Holds) inUse() string           { return filepath.Join(h.dir, "in-use.lock") }

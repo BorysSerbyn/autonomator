@@ -21,3 +21,10 @@ func notificationKeep(files Layout) notifications.Keep {
 func addNotification(files Layout, n notifications.Notification, clock func() time.Time) (notifications.Notification, error) {
 	return notifications.Add(files.Notifications(), n, clock, notificationKeep(files))
 }
+
+func systemBody(s string) string {
+	if r := []rune(s); len(r) > 240 {
+		return string(r[:240]) + "…"
+	}
+	return s
+}

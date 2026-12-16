@@ -6,6 +6,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"io/fs"
 	"os"
 	"path/filepath"
 	"reflect"
@@ -112,7 +113,7 @@ func TestHooksJoinTheRoutinesInRunStatusAndItsFactsMoveOut(t *testing.T) {
 	if err := os.WriteFile(a.Layout.RunStatus(), []byte(status), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	if err := os.WriteFile(a.Layout.Red(), []byte(`["hook:open-meet", "routine:standup", "stream:cal"]`), 0o600); err != nil {
+	if err := os.WriteFile(a.Layout.in("red.json"), []byte(`["hook:open-meet", "routine:standup", "stream:cal"]`), 0o600); err != nil {
 		t.Fatal(err)
 	}
 	a = a.asIfEarlier(t)
@@ -127,8 +128,8 @@ func TestHooksJoinTheRoutinesInRunStatusAndItsFactsMoveOut(t *testing.T) {
 	if ran := f.Ran("open-meet"); err != nil || ran.LastRun == nil || ran.LastRun.ID != "r1" || ran.Gaps != 2 || len(f.Remotes) != 1 || f.Remotes[0].Name != "homelab" {
 		t.Errorf("run facts: %+v %v", f, err)
 	}
-	if b, _ := os.ReadFile(a.Layout.Red()); !strings.Contains(string(b), `"routine:open-meet"`) || strings.Contains(string(b), "hook:") {
-		t.Errorf("red: %s", b)
+	if _, err := os.Stat(a.Layout.in("red.json")); !errors.Is(err, fs.ErrNotExist) {
+		t.Errorf("red.json is still there: %v", err)
 	}
 }
 

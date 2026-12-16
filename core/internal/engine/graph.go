@@ -21,7 +21,7 @@ type appNode struct {
 	usageWhy         string
 	usageUnread      bool
 	automations      int
-	below            []Node
+	below, paused    []Node
 }
 
 func (*appNode) Name() string             { return "" }
@@ -172,6 +172,8 @@ func (a *App) graph(f *runstatus.Facts, alive bool, waiting []runstatus.Waiting,
 		e := a.entryOf(x, rd, f.Ran(x.Name()), now)
 		if e.Enabled {
 			top.below = append(top.below, rd.node)
+		} else {
+			top.paused = append(top.paused, rd.node)
 		}
 		entries = append(entries, e)
 	}
