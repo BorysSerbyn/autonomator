@@ -38,17 +38,19 @@ func oneStateFile(a *App, _ secrets.Store) error {
 		moved = append(moved, path, path+".lock")
 	}
 	move(a.Layout.RunFacts(), func(raw []byte) error {
-		return intoOwners(raw, "hooks", st.g, func(s *installationState, r runstatus.Ran) {
-			if s.ran.Load() == nil {
-				s.ran.Store(&r)
+		return intoOwners(raw, "hooks", st.g, func(o owner, r runstatus.Ran) {
+			if x, ok := o.(*automation); ok {
+				x.changeRuns(func(had *runstatus.Ran) {
+					if *had == (runstatus.Ran{}) {
+						*had = r
+					}
+				})
 			}
 		})
 	})
 	move(a.Layout.Trust(), func(raw []byte) error {
-		return intoOwners(raw, "routines", st.g, func(s *installationState, r trust.Record) {
-			if s.trusted.Load() == nil {
-				s.trusted.Store(&r)
-			}
+		return intoOwners(raw, "routines", st.g, func(o owner, r trust.Record) {
+			o.own().trusted.CompareAndSwap(nil, &r)
 		})
 	})
 	move(a.Layout.Statuses(), func(raw []byte) error {
@@ -90,7 +92,7 @@ func oneStateFile(a *App, _ secrets.Store) error {
 	return errors.Join(failed...)
 }
 
-func intoOwners[T any](raw []byte, field string, g *graph, put func(s *installationState, v T)) error {
+func intoOwners[T any](raw []byte, field string, g *graph, put func(o owner, v T)) error {
 	var file map[string]json.RawMessage
 	if err := json.Unmarshal(raw, &file); err != nil {
 		return err
@@ -103,7 +105,7 @@ func intoOwners[T any](raw []byte, field string, g *graph, put func(s *installat
 	}
 	for name, v := range old {
 		if o, err := g.owner(name); err == nil {
-			put(o.own(), v)
+			put(o, v)
 		}
 	}
 	return nil

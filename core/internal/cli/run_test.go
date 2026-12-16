@@ -78,6 +78,7 @@ func TestSetupSteps(t *testing.T) {
 
 func TestStopNothingRunning(t *testing.T) {
 	a := enginetest.Fixture(t, map[string]string{"idle": "queue"}, nil)
+	enginetest.Daemon(t, a.Layout.Config())
 	cliFails(t, a.Layout.Config(), "idle isn't running", "stop", "idle")
 }
 

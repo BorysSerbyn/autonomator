@@ -44,7 +44,7 @@ A routine stays red until its next run goes well (or you pause it).
 | Scheduler (Linux) | `journalctl --user -u autono-scheduler` |
 | Scheduler (Windows) | `scheduler.log` in the data folder (`%APPDATA%\autonomator\`) |
 | Tray and its window (Linux, Windows) | `frontend.log` in the data folder (started again past 1 MB; the one before is `frontend.log.old`): why a window didn't open, why the scheduler didn't start |
-| Runs started in the background (`start`, **Run Now** in the menu bar app) | `start.log` in the data folder |
+| Runs started in the background (`start`, **Run Now** in the menu bar app, a catch-up) | The scheduler's log |
 | Updates (installed automatically, or from Updates) | `update.log` in the data folder |
 | Changes made by Claude through the MCP server | `mcp-changes.jsonl` in the data folder |
 

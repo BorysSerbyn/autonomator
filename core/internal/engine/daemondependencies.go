@@ -135,8 +135,8 @@ type healthReset struct {
 
 func (c *healthReset) Apply(g *graph) error {
 	for _, name := range c.Names {
-		if err := g.ran(name, func(r *runstatus.Ran) { r.HealthResetAt = &c.At }); err != nil {
-			return err
+		if x, err := g.automationNamed(name); err == nil {
+			x.changeRuns(func(r *runstatus.Ran) { r.HealthResetAt = &c.At })
 		}
 	}
 	return nil

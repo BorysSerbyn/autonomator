@@ -135,7 +135,7 @@ func TestAHoldKeepsAnAppClosedForItsRun(t *testing.T) {
 
 	needing := inBackground(a, viewer, false)
 	eventually(t, "viewer isn't waiting for photos", func() bool {
-		r := a.lastRun("viewer")
+		r := lastRunOf(a, "viewer")
 		return r != nil && r.Outcome == runstatus.OutcomeQueued && r.Reason == "waiting for photos: backup holds it closed"
 	})
 	if _, err := (settings.Store{Path: a.Layout.Config(), Extra: viewer.Settings()}).Set("routines.viewer.enabled", "true"); err != nil {
@@ -178,10 +178,10 @@ func TestAHoldWaitsForRunsThatNeedTheApp(t *testing.T) {
 	backup, release := holder(t, a, "backup")
 	release()
 	needing := inBackground(a, viewer, false)
-	eventually(t, "viewer never started", func() bool { r := a.lastRun("viewer"); return r != nil && r.Outcome == runstatus.OutcomeRunning })
+	eventually(t, "viewer never started", func() bool { r := lastRunOf(a, "viewer"); return r != nil && r.Outcome == runstatus.OutcomeRunning })
 	holding := inBackground(a, backup, false)
 	eventually(t, "backup isn't waiting for viewer", func() bool {
-		r := a.lastRun("backup")
+		r := lastRunOf(a, "backup")
 		return r != nil && r.Outcome == runstatus.OutcomeQueued && r.Reason == "waiting for photos: a run that needs it running is using it"
 	})
 	if starts(p.stops) != 0 {

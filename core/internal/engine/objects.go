@@ -177,7 +177,6 @@ type owner interface {
 
 type installationState struct {
 	trusted atomic.Pointer[trust.Record]
-	ran     atomic.Pointer[runstatus.Ran]
 }
 
 type savedInstallation struct {
@@ -187,31 +186,16 @@ type savedInstallation struct {
 
 func (s *installationState) own() *installationState { return s }
 
-func (s *installationState) runs() runstatus.Ran {
-	if r := s.ran.Load(); r != nil {
-		return cloned(*r)
-	}
-	return runstatus.Ran{}
-}
-
-func (s *installationState) changeRuns(change func(*runstatus.Ran)) {
-	r := s.runs()
-	change(&r)
-	s.ran.Store(&r)
-}
-
 func (s *installationState) saved() any {
-	v := savedInstallation{Trust: s.trusted.Load(), Runs: s.ran.Load()}
-	if v.Trust == nil && v.Runs == nil {
-		return nil
+	if t := s.trusted.Load(); t != nil {
+		return savedInstallation{Trust: t}
 	}
-	return v
+	return nil
 }
 
 func (s *installationState) restore(states atomicfile.States, key string) error {
 	v, err := atomicfile.Load[savedInstallation](states, key)
 	s.trusted.Store(v.Trust)
-	s.ran.Store(v.Runs)
 	return err
 }
 

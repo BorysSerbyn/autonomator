@@ -5,7 +5,6 @@ package engine
 import (
 	"context"
 	"errors"
-	"os"
 	"slices"
 	"testing"
 	"time"
@@ -29,11 +28,11 @@ func hourlyGaps(t *testing.T, a *App, name string, n int) []string {
 	return occ
 }
 
-func fakeCatchUpRun(t *testing.T, run func(ctx context.Context, o RunOptions) error) {
-	t.Helper()
-	was := catchUpRun
-	catchUpRun = func(ctx context.Context, _ *App, _ *Automation, o RunOptions) error { return run(ctx, o) }
-	t.Cleanup(func() { catchUpRun = was })
+func runHere(a *App, x *Automation) func(ctx context.Context, occ occurrence.Actual) error {
+	return func(ctx context.Context, occ occurrence.Actual) error {
+		_, err := a.Run(ctx, x, RunOptions{Occurrence: occ})
+		return err
+	}
 }
 
 func notificationsOf(t *testing.T, a *App) []notifications.Notification {
@@ -69,7 +68,7 @@ func TestCatchUpOnEventsReplaysAndStaysGreen(t *testing.T) {
 	was := turnPoll
 	turnPoll = time.Millisecond
 	t.Cleanup(func() { turnPoll = was })
-	res, err := a.CatchUp(context.Background(), x, nil)
+	res, err := a.CatchUp(context.Background(), x, runHere(a, x))
 	if err != nil || res.Done != 1 || res.Failed != 1 {
 		t.Fatalf("%+v %v", res, err)
 	}
@@ -150,7 +149,6 @@ func TestBackfill(t *testing.T) {
 }
 
 func TestCatchUpTakesThe20Oldest(t *testing.T) {
-	StopPolls(t, time.Millisecond)
 	a := testApp(t)
 	x := writePrompt(t, a, "timesheet", "autonomator.schedule: \"0 * * * *\"\nautonomator.each-run: stands-alone\n")
 	occ := hourlyGaps(t, a, "timesheet", 23)
@@ -158,27 +156,18 @@ func TestCatchUpTakesThe20Oldest(t *testing.T) {
 		t.Fatalf("plan: %d %d %v", len(take), left, err)
 	}
 	recordRan(t, a, "timesheet", runstatus.Run{StartedAt: time.Now(), Outcome: runstatus.OutcomeSuccess})
-	if err := a.RequestStop("timesheet", false); err != nil {
-		t.Fatal(err)
-	}
 	calls := 0
-	fakeCatchUpRun(t, func(ctx context.Context, o RunOptions) error {
+	ctx, stop := context.WithCancelCause(context.Background())
+	res, err := a.CatchUp(ctx, x, func(ctx context.Context, o occurrence.Actual) error {
 		calls++
-		if !a.CatchingUp("timesheet") || entryOf(t, a, "timesheet").CatchingUp == nil {
+		if entryOf(t, a, "timesheet").CatchingUp == nil {
 			t.Error("run status doesn't show the catch-up")
 		}
-		switch o.Occurrence.Key() {
-		case occ[0]:
-			return nil
-		case occ[1]:
-			if err := a.RequestStop("timesheet", true); err != nil {
-				t.Error(err)
-			}
+		if o.Key() == occ[1] {
+			stop(ErrStopped)
 		}
-		<-ctx.Done()
 		return context.Cause(ctx)
 	})
-	res, err := a.CatchUp(context.Background(), x, nil)
 	if err != nil || !res.Stopped || res.Done != 1 || res.Left != 19 || calls != 2 {
 		t.Fatalf("result %+v after %d runs: %v", res, calls, err)
 	}
@@ -188,22 +177,18 @@ func TestCatchUpTakesThe20Oldest(t *testing.T) {
 	if gaps, _ := a.Gaps(x, time.Now()); len(gaps) != 23 {
 		t.Fatalf("the stopped and unrun aren't gaps: %d", len(gaps))
 	}
-	if _, err := os.Stat(a.Layout.StopRequest("timesheet")); err != nil {
-		t.Fatalf("the catch-up took the routine's stop request: %v", err)
-	}
 
 	var ran []string
-	fakeCatchUpRun(t, func(_ context.Context, o RunOptions) error {
-		if o.Occurrence.Origin() != occurrence.CatchUp {
+	res, err = a.CatchUp(context.Background(), x, func(_ context.Context, o occurrence.Actual) error {
+		if o.Origin() != occurrence.CatchUp {
 			t.Errorf("not a catch-up as of its time: %+v", o)
 		}
-		ran = append(ran, o.Occurrence.Key())
+		ran = append(ran, o.Key())
 		if len(ran)%3 == 0 {
 			return errors.New("failed")
 		}
 		return nil
 	})
-	res, err = a.CatchUp(context.Background(), x, nil)
 	if err != nil || !slices.Equal(ran, occ[:20]) {
 		t.Fatalf("ran %v, want the oldest 20: %v", ran, err)
 	}
@@ -214,7 +199,7 @@ func TestCatchUpTakesThe20Oldest(t *testing.T) {
 	if n := ns[len(ns)-1]; len(ns) != 2 || !n.Gaps || n.Hook != "timesheet" || n.Source != notifications.SourceSystem || n.Title != "timesheet: Caught up 14 of 20; 6 failed" {
 		t.Fatalf("notifications: %+v", ns)
 	}
-	if e := entryOf(t, a, "timesheet"); e.CatchingUp != nil || a.CatchingUp("timesheet") {
+	if e := entryOf(t, a, "timesheet"); e.CatchingUp != nil {
 		t.Fatalf("still catching up: %+v", e.CatchingUp)
 	}
 }

@@ -5,7 +5,6 @@ import (
 	"fmt"
 	"io"
 	"os"
-	"os/exec"
 	"strings"
 	"time"
 
@@ -171,31 +170,6 @@ func startedText(s StartOutput) string {
 		return fmt.Sprintf("Started a dry run of %s in the background (its output goes to the daemon's log).", s.Hook)
 	}
 	return fmt.Sprintf("Started %s in the background (its output goes to the daemon's log).", s.Hook)
-}
-
-func startDetached(a *engine.App, args []string) (<-chan struct{}, error) {
-	exe, err := os.Executable()
-	if err != nil {
-		return nil, err
-	}
-	logf, err := os.OpenFile(a.Layout.StartLog(), os.O_APPEND|os.O_CREATE|os.O_WRONLY, 0o600)
-	if err != nil {
-		return nil, err
-	}
-	cmd := exec.Command(exe, append([]string{"--config", a.Layout.Config()}, args...)...)
-	cmd.Stdout, cmd.Stderr = logf, logf
-	detach(cmd)
-	err = cmd.Start()
-	_ = logf.Close()
-	if err != nil {
-		return nil, err
-	}
-	ended := make(chan struct{})
-	go func() {
-		_ = cmd.Wait()
-		close(ended)
-	}()
-	return ended, nil
 }
 
 type RunOutput struct {

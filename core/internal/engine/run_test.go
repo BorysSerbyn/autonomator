@@ -3,6 +3,7 @@ package engine_test
 import (
 	"context"
 	"errors"
+	"io"
 	"os"
 	"strings"
 	"sync/atomic"
@@ -248,14 +249,14 @@ func TestWhatWaitedBehindAnInterruptedRun(t *testing.T) {
 }
 
 func TestStopEndsEveryRunThatBeganBeforeIt(t *testing.T) {
-	engine.StopPolls(t, 200*time.Millisecond)
 	gate := make(chan struct{})
+	defer close(gate)
 	a := enginetest.Fixture(t, map[string]string{"manual": "queue"}, map[string]chan struct{}{"manual": gate})
-	r, _ := a.Runnable("manual")
+	enginetest.Daemon(t, a.Layout.Config())
 	ended := make(chan error, 2)
 	start := func() {
 		go func() {
-			_, err := a.Run(context.Background(), r, engine.RunOptions{})
+			_, err := a.RunByDaemon(context.Background(), engine.RunAsked{Name: "manual"}, io.Discard)
 			ended <- err
 		}()
 	}
@@ -263,43 +264,35 @@ func TestStopEndsEveryRunThatBeganBeforeIt(t *testing.T) {
 	enginetest.WaitRun(t, a, "manual", "running at its backend", func(run runstatus.Run) bool {
 		return run.Outcome == runstatus.OutcomeRunning && run.Backend != ""
 	})
-	engine.FastPolls(t)
 	start()
-	enginetest.WaitOutcome(t, a, "manual", runstatus.OutcomeQueued)
+	time.Sleep(100 * time.Millisecond)
 	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 	defer cancel()
-	if outcome, _, err := a.Stop(ctx, "manual"); err != nil || outcome != runstatus.OutcomeStopped {
-		t.Fatalf("stop: %s %v", outcome, err)
+	if out, err := a.Stop(ctx, "manual"); err != nil || out.Outcome != runstatus.OutcomeStopped {
+		t.Fatalf("stop: %+v %v", out, err)
 	}
-	defer close(gate)
 	for range 2 {
 		select {
 		case err := <-ended:
-			if !errors.Is(err, engine.ErrStopped) {
+			if err == nil || !strings.Contains(err.Error(), "stopped on request") {
 				t.Fatalf("a run ended with %v", err)
 			}
 		case <-ctx.Done():
-			t.Fatal("the run whose watch polls last ran on")
+			t.Fatal("a run that began before the stop ran on")
 		}
+	}
+	if run := enginetest.LastRun(a, "manual"); run.Outcome != runstatus.OutcomeStopped {
+		t.Fatalf("recorded %+v", run)
 	}
 }
 
-func TestStartingAnswersOnceRunStatusShowsTheRun(t *testing.T) {
-	a := enginetest.Fixture(t, map[string]string{"r": "queue"}, nil)
-	enginetest.Record(t, a, "r", runstatus.Run{StartedAt: time.Now().Add(-time.Hour), Outcome: runstatus.OutcomeSuccess})
-	err := a.Started("r", func() (<-chan struct{}, error) {
-		go func() {
-			time.Sleep(200 * time.Millisecond)
-			enginetest.Record(t, a, "r", runstatus.Run{StartedAt: time.Now(), Outcome: runstatus.OutcomeRunning})
-		}()
-		return make(chan struct{}), nil
-	})
-	if last := enginetest.LastRun(a, "r"); err != nil || last == nil || last.Outcome != runstatus.OutcomeRunning {
-		t.Fatalf("it answered before the run showed: %+v %v", last, err)
-	}
-	ended := make(chan struct{})
-	close(ended)
-	if err := a.Started("r", func() (<-chan struct{}, error) { return ended, nil }); err != nil {
+func TestStartingAnswersOnceTheRunBegins(t *testing.T) {
+	gate := make(chan struct{})
+	defer close(gate)
+	a := enginetest.Fixture(t, map[string]string{"r": "queue"}, map[string]chan struct{}{"r": gate})
+	enginetest.Daemon(t, a.Layout.Config())
+	if _, err := a.RunByDaemon(context.Background(), engine.RunAsked{Name: "r", Detach: true}, io.Discard); err != nil {
 		t.Fatal(err)
 	}
+	enginetest.WaitOutcome(t, a, "r", runstatus.OutcomeRunning)
 }

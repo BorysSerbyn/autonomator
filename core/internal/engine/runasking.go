@@ -5,14 +5,18 @@ import (
 	"encoding/json"
 	"errors"
 	"io"
-	"time"
 
 	"github.com/BorysSerbyn/autonomator/core/internal/occurrence"
 	"github.com/BorysSerbyn/autonomator/core/internal/remote"
+	"github.com/BorysSerbyn/autonomator/core/internal/runstatus"
 	"github.com/BorysSerbyn/autonomator/core/serve"
 )
 
-const askRun = "run"
+const (
+	askRun     = "run"
+	askStop    = "stop"
+	askCatchUp = "catch-up"
+)
 
 type RunAsked struct {
 	Name   string               `json:"name"`
@@ -71,35 +75,21 @@ func (l connLog) Write(p []byte) (int, error) {
 	return len(p), nil
 }
 
-func (q RunAsked) run(ctx, daemon context.Context, g *graph, log io.Writer) (*RunResult, error) {
-	if _, err := g.owner(q.Name); err != nil {
-		return nil, err
+type Stopped struct {
+	Outcome runstatus.Outcome `json:"outcome"`
+	Reason  string            `json:"reason,omitempty"`
+}
+
+func (a *App) Stop(ctx context.Context, name string) (Stopped, error) {
+	var out Stopped
+	raw, err := a.askFor(ctx, askStop, map[string]any{"name": name})
+	if err == nil {
+		err = json.Unmarshal(raw, &out)
 	}
-	a := g.current()
-	x, err := a.Runnable(q.Name)
-	if err != nil {
-		return nil, err
-	}
-	occ, err := a.RunNow(x, q.Event, time.Now())
-	if err != nil {
-		return nil, err
-	}
-	o := RunOptions{DryRun: q.DryRun, Occurrence: occ, Log: log}
-	if !q.Detach {
-		return a.Run(ctx, x, o)
-	}
-	if err := a.CheckRun(x, q.DryRun); err != nil {
-		return nil, err
-	}
-	o.Log = logWriter{x.Name()}
-	start := func() (<-chan struct{}, error) {
-		ended := make(chan struct{})
-		go func() { _, _ = a.Run(daemon, x, o); close(ended) }()
-		return ended, nil
-	}
-	if q.DryRun {
-		_, err := start()
-		return nil, err
-	}
-	return nil, a.Started(x.Name(), start)
+	return out, err
+}
+
+func (a *App) StartCatchUp(ctx context.Context, name string) error {
+	_, err := a.askFor(ctx, askCatchUp, map[string]any{"name": name})
+	return err
 }

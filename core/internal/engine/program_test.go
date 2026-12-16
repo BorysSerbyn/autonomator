@@ -47,6 +47,7 @@ func latest(t *testing.T, a *engine.App, name string) *history.Entry {
 func TestProgramStopKillsTheGroup(t *testing.T) {
 	engine.FastPolls(t)
 	a := enginetest.Fixture(t, nil, nil)
+	enginetest.Daemon(t, a.Layout.Config())
 	pidFile := filepath.Join(t.TempDir(), "child.pid")
 	enginetest.AddProgram(t, a, "loop", "executable: ./prog\nwrites: false\n",
 		"sh -c 'trap \"\" TERM; while :; do sleep 1; done' &\necho $! > "+pidFile+"\nwait\n", true)
@@ -60,7 +61,7 @@ func TestProgramStopKillsTheGroup(t *testing.T) {
 			t.Fatal("it never started its child")
 		}
 	}
-	if err := a.RequestStop("loop", false); err != nil {
+	if _, err := a.Stop(context.Background(), "loop"); err != nil {
 		t.Fatal(err)
 	}
 	select {

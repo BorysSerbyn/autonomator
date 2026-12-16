@@ -47,6 +47,11 @@ func recordRan(t testing.TB, a *App, name string, run runstatus.Run) {
 	}
 }
 
+func lastRunOf(a *App, name string) *runstatus.Run {
+	f, _ := a.RunFacts()
+	return f.Ran(name).LastRun
+}
+
 func waitOutcome(t *testing.T, a *App, name string, want runstatus.Outcome) {
 	t.Helper()
 	for deadline := time.Now().Add(5 * time.Second); time.Now().Before(deadline); time.Sleep(20 * time.Millisecond) {

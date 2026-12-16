@@ -25,8 +25,8 @@ func newStopCmd() *cobra.Command {
 	cmd := &cobra.Command{
 		Use:   "stop <" + edge.ClockNoun + ">",
 		Short: "Stop an " + edge.Noun + "'s run in progress (or waiting for its turn), or its catch-up; it's recorded as stopped",
-		Long: "Asks the run to stop, whichever process runs it (the scheduler, a terminal, a frontend), and waits " +
-			"for it to end. A stopped run is recorded as stopped, not as a failure. A catch-up (`catch-up`) is stopped as a " +
+		Long: "Asks the daemon, which runs every run, to stop it: its run going ends, what waits for its turn is dropped, " +
+			"and it waits for the run to end. A stopped run is recorded as stopped, not as a failure. A catch-up (`catch-up`) is stopped as a " +
 			"whole: its run ends, and the gaps it didn't run stay gaps.",
 		Annotations: map[string]string{annNotReadOnly: "it stops runs"},
 		Args:        cobra.ExactArgs(1),
@@ -43,9 +43,9 @@ func newStopCmd() *cobra.Command {
 }
 
 func stop(cmd *cobra.Command, a *engine.App, name string) (StopOutput, error) {
-	outcome, reason, err := a.Stop(cmd.Context(), name)
+	stopped, err := a.Stop(cmd.Context(), name)
 	if err != nil {
 		return StopOutput{}, err
 	}
-	return StopOutput{Hook: name, Outcome: outcome, Reason: reason}, nil
+	return StopOutput{Hook: name, Outcome: stopped.Outcome, Reason: stopped.Reason}, nil
 }

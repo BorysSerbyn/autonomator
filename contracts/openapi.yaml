@@ -249,11 +249,6 @@ components:
         left:
           description: Left is how many are left beyond them, for another catch-up.
           type: integer
-        log:
-          description: |-
-            Log is where its runs' output goes; how it went is in run status
-            (catchingUp while it runs), the run history and its notification.
-          type: string
         routine:
           type: string
         warning:

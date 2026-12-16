@@ -4,7 +4,6 @@ import (
 	"context"
 	"errors"
 	"os"
-	"path/filepath"
 	"time"
 
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/problem"
@@ -71,44 +70,6 @@ func takeTurn(ctx context.Context, a *App, x *Automation, parallel, dryRun bool,
 }
 
 var ErrStopped = errors.New("stopped on request")
-
-func (a *App) RequestStop(hook string, catchUp bool) error {
-	req := a.stopRequest(hook, catchUp)
-	if err := os.MkdirAll(filepath.Dir(req), 0o700); err != nil {
-		return err
-	}
-	return os.WriteFile(req, []byte(time.Now().Format(time.RFC3339)), 0o600)
-}
-
-func (a *App) stopRequest(hook string, catchUp bool) string {
-	if catchUp {
-		return a.Layout.CatchUpStop(hook)
-	}
-	return a.Layout.StopRequest(hook)
-}
-
-var stopPoll = time.Second
-
-func watchStop(ctx context.Context, path string, since time.Time) (context.Context, func()) {
-	ctx, cancel := context.WithCancelCause(ctx)
-	poll := stopPoll
-	go func() {
-		t := time.NewTicker(poll)
-		defer t.Stop()
-		for {
-			select {
-			case <-ctx.Done():
-				return
-			case <-t.C:
-				if fi, err := os.Stat(path); err == nil && !fi.ModTime().Before(since) {
-					cancel(ErrStopped)
-					return
-				}
-			}
-		}
-	}()
-	return ctx, func() { cancel(nil) }
-}
 
 type blockingAsked struct{ Name string }
 

@@ -259,12 +259,16 @@ Its runs end when it does, so they watch nothing themselves; the routine's stop 
 ### Rejected
 - **One request per name for both**: the wrong one stops
 
+Since "one run record, on a hook that lasts, and every run through the dispatcher", there's no request to share: `stop` asks the daemon, which ends the catch-up and the routine's runs together, in memory.
+
 ## Decision: a stop request stops every run that began before it
 Run status keeps one last run per routine, and a routine can have a run going and another waiting (from the scheduler, a terminal, a frontend). A request taken by the first to see it stopped one of them: the other ran on, and `stop` either waited out its minute for it or reported the stopped one while the other still ran. So the request is a time: every run that began waiting before it ends (each run's own watch and the dispatcher compare that time), and nothing takes or removes it: a run whose watch polls after `stop` has seen the others end still finds it, and a run that begins later compares its own start with it. A run that began after it isn't stopped, so a new event isn't dropped by a stop still being carried out.
 
 ### Rejected
 - **One request per run**: `stop` would have to know every run, in every process, before it asks
 - **The first to see it takes it**: only one of two runs stops
+
+Since "one run record, on a hook that lasts, and every run through the dispatcher", every run is in the daemon, so a stop is a request to it, which drops what waits and cancels what runs at once: no file, no poll, and nothing to compare by time.
 
 ## Decision: a routine's lock goes with its program
 A program's process group outlives the CLI or scheduler that ran it, so its routine's lock, held only by the runner, ended first: a scheduler restarting marked the run interrupted while it still ran, and could start another beside it. So the routine's lock is taken as holds are (`filelock.Take`) and given to the program, and a run is marked interrupted only when its routine's lock is free: at start, running or queued; on each pass, running only, since what waits in the dispatcher holds no lock. A run takes its lock before it records `running` and records its end before it lets go, so a free lock means nothing records it any more.
@@ -2465,9 +2469,20 @@ The dispatcher knew a run only by its routine's name, so each run loaded the who
 - **Loading the app again for each run**: a run would read storage the daemon already holds, at an unknown moment
 - **Each hook keeping its own copy of whether it's paused**: pausing between passes (by me, or by the loop pause) would let what's already waiting run
 
+Since "one run record, on a hook that lasts, and every run through the dispatcher", an automation's hook lasts as long as its object, and a pass gives it its trigger and what admits its dues; it reads the definition the daemon holds when its run starts.
+
 ## Decision: the daemon runs what I run by hand
 `run`, `start` and `fire` ran a routine in the command's own process (`start` in a detached one it spawned), so two processes recorded runs, each through its own copy of the app, and the locks between processes kept them from overlapping. Now the command asks the daemon, which runs it with the app it holds; what the run logs comes back over the same connection as `log` messages before the answer, and a background run's log is the daemon's. Closing the command (Ctrl-C) closes its connection, which stops the run. With the daemon stopped, nothing runs. This is the first step of the daemon being the only runner: catch-up and backfill follow, and then the locks between processes become memory, with runs by hand taking their turn in the dispatcher.
 
 ### Rejected
 - **Relaying the log through the serve client's event queue**: a line could reach the command after the answer; reading the connection in order keeps the log before the answer
 - **Writing the log to a file the command follows**: storage touched for what is the program talking to itself
+
+## Decision: one run record, on a hook that lasts, and every run through the dispatcher
+A run was recorded twice: the automation kept its last run with its gaps (`runs` on its object), and the hook the dispatcher ran kept another, which each pass threw away with the hook. Runs by hand, catch-ups and stops still went around the dispatcher: a manual run took its turn through the locks between processes, a catch-up ran in a process of its own, and `stop` wrote a file every run polled. Now each automation's object owns one hook for as long as the daemon keeps it, and the hook's last run is the only record of how its last run went: the dispatcher's hook writes it as the run goes and as it ends, a state change like any other, saved with the automation. The automation keeps only what's its own on top: gaps, catch-up and health resets. A run someone asks for (`run`, `start`, `fire`, each gap of a catch-up) is a due like the clock's, carrying its asker: whether it's a dry run, where its log goes and who waits for the answer; a due that's dropped or can't wait answers its asker. A catch-up is a loop in the daemon, and `stop` a request to it, cancelling in memory. The object is its own hook's action: running an automation is running what the daemon holds under its name at that moment, so the hook's action never changes, and a pass gives the hook only its trigger and what admits its dues (paused, stale, its rate, a full wake), which a due I asked for skips.
+
+### Rejected
+- **The hook writing its run only when it ends, the run writing nothing as it goes**: queued and running, and what a run learns (its session, its folder), would show only once it's over
+- **A new hook per pass, with the record kept on the automation**: two records again, and a run asked for between passes would have no hook to run on
+- **Runs by hand taking a turn from the dispatcher and running in the asker's goroutine**: a second way to run, with the record written outside the dispatcher
+- **Dry runs going around the dispatcher**: they'd run beside a real run of the same automation, in the same folder

@@ -72,7 +72,6 @@ type CatchUpOutput struct {
 	Gaps    []RunStatusGap `json:"gaps"`
 	Left    int            `json:"left"`
 	Warning string         `json:"warning,omitempty"`
-	Log     string         `json:"log,omitempty"`
 }
 
 type Change struct {

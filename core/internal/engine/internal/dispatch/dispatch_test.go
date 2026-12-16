@@ -148,8 +148,8 @@ func TestPendingCapAndDrop(t *testing.T) {
 	if _, missed := r.got(); len(missed) != 2 {
 		t.Fatalf("missed %d, want 2", len(missed))
 	}
-	if _, ok := r.d.Drop("a", time.Now()); ok {
-		t.Fatal("a running target's run was dropped as if it were waiting")
+	if dropped := r.d.Drop("a"); len(dropped) != MaxPending || label(dropped[0]) != "more" {
+		t.Fatalf("dropped %d, want the %d waiting behind the running one", len(dropped), MaxPending)
 	}
 	close(g)
 	r.d.Wait()
@@ -162,12 +162,8 @@ func TestPendingCapAndDrop(t *testing.T) {
 	r2.d.Submit(ctx, due("x", "x", false))
 	waitFor(t, func() bool { r2.mu.Lock(); defer r2.mu.Unlock(); return slices.Contains(r2.started, "x") })
 	r2.d.Submit(ctx, due("y", "y", false))
-	if _, ok := r2.d.Drop("y", time.Time{}); ok {
-		t.Fatal("dropped a run that began waiting after the cut-off")
-	}
-	d, ok := r2.d.Drop("y", time.Now())
-	if !ok || label(d) != "y" || d.QueuedAt == nil {
-		t.Fatalf("dropped %+v %v", d, ok)
+	if d := r2.d.Drop("y"); len(d) != 1 || label(d[0]) != "y" || d[0].QueuedAt == nil {
+		t.Fatalf("dropped %+v", d)
 	}
 	close(g2)
 	r2.d.Wait()

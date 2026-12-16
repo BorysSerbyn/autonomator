@@ -14,8 +14,8 @@ streams: stream.go
 plugins: plugin.go
 external apps: externalapp.go holds.go
 program dependencies: programdependencies.go
-daemon: daemon.go judging.go wake.go pipeline.go daemondependencies.go daemonstop_*.go
-runs: run.go turn.go
+daemon: daemon.go judging.go wake.go pipeline.go asked.go daemondependencies.go daemonstop_*.go
+runs: run.go runask.go turn.go
 gaps: gaps.go catchup.go
 trust: trust.go
 permissions: permissions.go

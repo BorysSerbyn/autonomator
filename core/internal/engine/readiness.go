@@ -2,10 +2,12 @@ package engine
 
 import (
 	"context"
+	"fmt"
 	"slices"
 	"sync/atomic"
 	"time"
 
+	"github.com/BorysSerbyn/autonomator/core/internal/atomicfile"
 	"github.com/BorysSerbyn/autonomator/core/internal/said"
 
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/problem"
@@ -93,11 +95,13 @@ func (g *graph) assess(x *Automation) Readiness {
 }
 
 func (g *graph) automation(x *Automation) *automation {
-	n, _, _ := g.keep("automation:"+x.Name(), func() Node { return &automation{name: x.Name()} })
+	n, _, _ := g.keep(automationKey(x.Name()), func() Node { return newAutomationNode(x.Name()) })
 	a := n.(*automation)
 	a.x.Store(x)
 	return a
 }
+
+func automationKey(name string) string { return "automation:" + name }
 
 type automation struct {
 	name  string
@@ -105,12 +109,62 @@ type automation struct {
 	state atomic.Pointer[automationState]
 	edges
 	installationState
+	hook *Hook
+	ran  atomic.Pointer[runstatus.Ran]
+}
+
+func newAutomationNode(name string) *automation {
+	n := &automation{name: name}
+	n.hook = &Hook{Name: name, Action: n}
+	return n
 }
 
 type automationState struct {
 	checks []problem.Problem
 	ran    runstatus.Entry
 	at     time.Time
+}
+
+func (n *automation) runs() runstatus.Ran {
+	r := runstatus.Ran{}
+	if own := n.ran.Load(); own != nil {
+		r = cloned(*own)
+	}
+	if last := n.hook.LastRun(); last != nil {
+		r.LastRun = new(cloned(*last))
+	}
+	return r
+}
+
+func (n *automation) changeRuns(change func(*runstatus.Ran)) {
+	r := n.runs()
+	change(&r)
+	n.hook.last.Store(r.LastRun)
+	r.LastRun = nil
+	n.ran.Store(&r)
+}
+
+func (n *automation) saved() any {
+	v := savedInstallation{Trust: n.trusted.Load()}
+	if r := n.runs(); r != (runstatus.Ran{}) {
+		v.Runs = &r
+	}
+	if v.Trust == nil && v.Runs == nil {
+		return nil
+	}
+	return v
+}
+
+func (n *automation) restore(states atomicfile.States, key string) error {
+	v, err := atomicfile.Load[savedInstallation](states, key)
+	n.trusted.Store(v.Trust)
+	n.changeRuns(func(r *runstatus.Ran) {
+		*r = runstatus.Ran{}
+		if v.Runs != nil {
+			*r = *v.Runs
+		}
+	})
+	return err
 }
 
 func (n *automation) Name() string { return n.name }
@@ -165,9 +219,6 @@ func (rd *Readiness) Check(ctx context.Context, a *App, x *Automation) {
 func (a *App) entryOf(x *Automation, rd Readiness, ran runstatus.Ran, now time.Time) runstatus.Entry {
 	e := x.entry(rd, now)
 	e.Ran = ran
-	if c := ran.CatchingUp; c != nil && !a.CatchingUp(x.Name()) && !c.StartedAt.After(now) {
-		e.CatchingUp = nil
-	}
 	e.Settle(now)
 	rd.node.state.Store(&automationState{checks: rd.node.state.Load().checks, ran: e, at: now})
 	judge(&e, problemsBelow(rd.node), now)
@@ -189,4 +240,34 @@ func judge(e *runstatus.Entry, all []problem.Problem, now time.Time) {
 		return
 	}
 	e.Health, e.Summary = health, calm.String()
+}
+
+type runsAsked struct{}
+
+func (*runsAsked) answer(_ context.Context, g *graph) (any, error) { return g.runs(), nil }
+
+func (g *graph) runs() *runstatus.Facts {
+	f := &runstatus.Facts{Hooks: map[string]runstatus.Ran{}}
+	for _, o := range g.owners() {
+		if x, ok := o.(*automation); ok {
+			f.Hooks[x.name] = x.runs()
+		}
+	}
+	return f
+}
+
+func (a *App) RunFacts() (*runstatus.Facts, error) {
+	return answered[*runstatus.Facts](a, &runsAsked{})
+}
+
+func (g *graph) automationNamed(name string) (*automation, error) {
+	o, err := g.owner(name)
+	if err != nil {
+		return nil, err
+	}
+	x, ok := o.(*automation)
+	if !ok {
+		return nil, fmt.Errorf("%s doesn't run", name)
+	}
+	return x, nil
 }

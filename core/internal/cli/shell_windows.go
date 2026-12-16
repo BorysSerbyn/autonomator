@@ -8,11 +8,7 @@ import (
 	"regexp"
 
 	"golang.org/x/sys/windows"
-
-	"github.com/BorysSerbyn/autonomator/core/internal/winproc"
 )
-
-func detach(cmd *exec.Cmd) { winproc.Detach(cmd) }
 
 func runShell(command string, stdin io.Reader, stdout, stderr io.Writer) error {
 	var cmd *exec.Cmd
