@@ -10,4 +10,6 @@ Work takes one of two shapes, and how it's reviewed follows from its shape. A re
 
   Between phases, the orchestrator (the main session) judges whether the next phase fits in the agent's context. If it fears the agent would compact partway through, cutting the work in half, it has the agent compact at the checkpoint first, so the phase starts with room to finish. If the agent can't be compacted, a fresh one takes the next phase, with a handover note from the old one.
 
+  The macOS jobs in CI wait a long time for a runner, so a phase never waits on them. Once the other jobs are green, the agent reports and goes on to the next phase, while a watcher reruns the macOS jobs if no runner picks them up. If one fails, the fix goes in the phase it's working on, and that phase's report says so.
+
   The feature branch merges into `main` after its one review, which covers the whole plan. Phases aren't reviewed by default; each is reviewed before it merges into the feature branch only when I ask for it.
