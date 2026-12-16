@@ -63,7 +63,7 @@ func (s *SignIn) Below() []Node              { return nil }
 - **The dependency graph and the tree are one graph.** `Below` is the dependency edge. Only the app, the remotes and the gatherers aren't dependencies, and the app's `Below` is the automations that are on, the remotes and the gatherers. Everything that follows edges is a walk over this one graph: status, trust (what turning on would also trust), resolving a run (what must be ready first), and dependents (the same edges reversed). A walk's own rules stay in the walk: status stops below an unmet thing and leaves paused automations out, while trust and resolving see the whole graph. What only resolving needs (holding a stream closed while a run goes, trusting, describing itself) stays on `Dependency`; "unmet" goes if it's always just "has an error problem".
 - **A node doesn't say who a problem is on.** The walk sets `On` to the node it asked.
 
-**Gatherers are the only writers of state.** A gatherer finds something out and writes it onto objects. The scheduler is the one other writer: when a run ends, it writes the outcome onto its automation and appends it to the run history on disk.
+**Gatherers and actions are the only writers of state, and both write only inside the daemon.** A gatherer writes what's found out (a sign-in, a permission, a server). An action writes what happens: a run ends, I trust something, I acknowledge a notification. An action writes straight onto its object's state, and the daemon also saves what must survive a restart (runs, gaps, trust, acknowledgements) to disk, which the installations gatherer loads back on start. Definitions are different: they're what I wrote, so they stay files, and a command that changes one (adding or editing an automation) writes the file and tells the daemon, whose installations gatherer reloads it.
 
 | Gatherer | Writes onto | What |
 |---|---|---|
@@ -88,12 +88,13 @@ type Gatherer interface {
 - **"Couldn't ask" isn't "the answer is bad".** Each gatherer decides which of its errors mean it couldn't find out (the `claude` CLI crashed, a probe timed out) and which are the answer (a server that's down, a permission denied). A bad answer is the object's state, and a problem on it. Couldn't ask leaves the object's state as it was, and the gatherer writes the error onto itself: an `attention` problem ("can't check X"), gone as soon as it succeeds again.
 - **State is swapped whole.** A gatherer stores a new state value with one atomic swap while the walk reads, so no node needs a lock. One judgement may see a sign-in from one second and a plugin from the next; each is true, and the next judgement catches up.
 
-**Only the daemon judges.**
-- `status`, `doctor` and `setup` ask the daemon for the tree through the serve protocol (`autono serve`, as remotes and the relay already do), and `status --watch` relays the daemon's events.
+**Only the daemon judges, and commands only ask it.**
+- **The daemon listens on a local Unix socket,** in the user's data folder and open only to that user, speaking the serve protocol (`autono serve`, as remotes and the relay already use). Unix sockets work on Windows 10 and later too, so it's one mechanism on every OS. Nothing goes through files: no status file to watch, no wake file.
+- **Every command that needs a judgement or changes state asks the daemon:** `status`, `doctor`, `setup`, `run`, `trust`, acknowledging, review and `automations check`. `status --watch` relays the daemon's events.
+- **No command judges for itself.** If the daemon isn't running or doesn't answer, the command says so and how to start it, and does nothing else: no throwaway graph, no gathering of its own. That's `doctor`'s diagnosis then. A failed run started by hand while the scheduler is stopped isn't possible, so nothing goes untold.
 - `doctor`, and setup's check, ask the daemon to run every gatherer now, wait, then ask for the tree.
-- A command that changes something (signing in, trusting, connecting Claude Code, adding an automation) does its work, then tells the daemon, which runs the gatherers it affects and judges again. Other commands keep working on files as they do now.
+- After a command changes a definition or signs in, it tells the daemon, which runs the gatherers it affects and judges again.
 - On start, the daemon runs the installations gatherer, then every other gatherer once, before its first judgement, so a restart never shows a wrong status, only a short "checking".
-- When the daemon isn't running, there's no state to ask for. Commands say the scheduler isn't running and how to start it; that's `doctor`'s diagnosis then.
 - **Every status change leaves a trace.** Each time a node's status changes, the daemon logs one line: the node, its old and new status, and the problems that appeared or cleared.
 
 What the four become:
