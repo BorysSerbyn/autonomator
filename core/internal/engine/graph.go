@@ -1,6 +1,7 @@
 package engine
 
 import (
+	"context"
 	"sync/atomic"
 	"time"
 
@@ -9,25 +10,63 @@ import (
 	"github.com/BorysSerbyn/autonomator/core/internal/llm"
 	"github.com/BorysSerbyn/autonomator/core/internal/runstatus"
 	"github.com/BorysSerbyn/autonomator/core/internal/said"
+	"github.com/BorysSerbyn/autonomator/core/internal/usage"
 )
+
+const appKey = "app"
 
 type appNode struct {
 	state         atomic.Pointer[coreState]
+	backend       atomic.Pointer[backendReading]
+	usage         atomic.Pointer[usage.Report]
 	below, paused []Node
 }
 
 type coreState struct {
 	alive            bool
 	schedulerProblem said.Text
-	backend          llm.State
-	backendErr       error
 	migration        error
 	leftAsIs         []string
 	secrets          []problem.Problem
-	usageWhy         string
-	usageUnread      bool
 	automations      int
 	waiting          []runstatus.Waiting
+}
+
+type backendReading struct {
+	state       llm.State
+	err         error
+	usageWhy    string
+	usageUnread bool
+}
+
+func (g *graph) app() *appNode {
+	n, kept, _ := g.keep(appKey, func() Node { return &appNode{} })
+	top := n.(*appNode)
+	top.below, top.paused = nil, nil
+	g.added(top, appKey, kept)
+	return top
+}
+
+func readBackend(_ context.Context, a *App, n Node) error {
+	r := backendReading{}
+	r.state, r.err = a.BackendReady()
+	why, installed, ok, err := a.planUsageUnread()
+	if ok && !installed {
+		r.usageWhy, r.usageUnread = why, true
+	}
+	n.(*appNode).backend.Store(&r)
+	return err
+}
+
+var measureUsage = func(ctx context.Context, a *App) (usage.Report, error) { return a.Usage(ctx, time.Now()) }
+
+func readUsage(ctx context.Context, a *App, n Node) error {
+	r, err := measureUsage(ctx, a)
+	if err != nil {
+		return err
+	}
+	n.(*appNode).usage.Store(&r)
+	return nil
 }
 
 func (*appNode) Name() string             { return "" }
@@ -50,14 +89,17 @@ func (n *appNode) Problems() []problem.Problem {
 	if !st.schedulerProblem.IsZero() {
 		add(said.T("the scheduler can't work: ", st.schedulerProblem), said.Text{}, problem.Error, false)
 	}
-	if st.backendErr != nil {
-		add(said.TextOf(st.backendErr), said.Text{}, problem.Error, true)
-	} else if b := st.backend; !b.Problem.IsZero() {
+	b := n.backend.Load()
+	switch {
+	case b == nil:
+	case b.err != nil:
+		add(said.TextOf(b.err), said.Text{}, problem.Error, true)
+	case !b.state.Problem.IsZero():
 		fix := said.Text{}
-		if b.SignIn != "" {
-			fix = said.T(said.Cmd("sign-in", b.SignIn))
+		if b.state.SignIn != "" {
+			fix = said.T(said.Cmd("sign-in", b.state.SignIn))
 		}
-		add(b.Status(), fix, problem.Error, true)
+		add(b.state.Status(), fix, problem.Error, true)
 	}
 	if st.migration != nil {
 		add(said.T("the data folder can't be converted: "+st.migration.Error()), said.T("fix what it says: the next command tries again"), problem.Error, true)
@@ -68,8 +110,11 @@ func (n *appNode) Problems() []problem.Problem {
 	for _, p := range st.secrets {
 		add(p.What, p.Fix, problem.Error, false)
 	}
-	if st.usageUnread {
-		add(said.T("the plan's usage can't be read: "+st.usageWhy), said.T(said.Cmd("usage", "install")), problem.Error, true)
+	if b != nil && b.usageUnread {
+		add(said.T("the plan's usage can't be read: "+b.usageWhy), said.T(said.Cmd("usage", "install")), problem.Error, true)
+	}
+	if u := n.usage.Load(); u != nil && u.Over {
+		add(said.T("scheduled runs don't start: "+u.Reason), said.T(u.Fix), problem.Attention, false)
 	}
 	if st.automations == 0 {
 		add(said.T("no "+Hooks.Name()+" are installed yet"), said.T(said.Cmd("templates", "list")), problem.Attention, true)
@@ -82,13 +127,8 @@ func (n *appNode) Problems() []problem.Problem {
 }
 
 func (a *App) coreState(alive bool, problem said.Text, automations int, waiting []runstatus.Waiting) *coreState {
-	st := &coreState{alive: alive, schedulerProblem: problem, migration: a.MigrationProblem(), leftAsIs: a.Layout.LeftAsIs(),
+	return &coreState{alive: alive, schedulerProblem: problem, migration: a.MigrationProblem(), leftAsIs: a.Layout.LeftAsIs(),
 		secrets: a.SecretsProblems(), automations: automations, waiting: waiting}
-	st.backend, st.backendErr = a.BackendReady()
-	if why, installed, ok, _ := a.planUsageUnread(); ok && !installed {
-		st.usageWhy, st.usageUnread = why, true
-	}
-	return st
 }
 
 type brokenHook struct{ b Broken }
@@ -145,8 +185,11 @@ func (a *App) judgement(g *graph, f *runstatus.Facts, alive bool, waiting []runs
 		return nil, nil, err
 	}
 	defer g.forgetUnused()
-	top := &appNode{}
+	top := g.app()
 	top.state.Store(a.coreState(alive, f.Problem, len(all)+len(broken), waiting))
+	if len(g.gatherers) == 0 {
+		_ = readBackend(context.Background(), a, top)
+	}
 	var entries []runstatus.Entry
 	for _, b := range broken {
 		top.below = append(top.below, brokenHook{b: b})

@@ -2389,3 +2389,11 @@ What's slow to find out (a sign-in, a permission) was read again for every judge
 - **A scheduler of the gatherers' own**: a second clock beside the routines', for what a routine on the clock already is
 - **Every wake starting every gatherer**: a run recorded or a remote's change would check every server again
 
+## Decision: the slow checks are gatherers, each writing only its own part of a thing's state
+Whether a server answers, the backend's readiness and the plan's usage were read inline: the server only by doctor, the backend on every judgement, the usage limit only by doctor and before a run. Now each is a gatherer: `MCP servers` writes whether each plugin can be reached, `backend` and `plan usage` write their readings onto the app's node, which the graph keeps like any other. A thing's state can have more than one writer, each with its own part behind its own pointer: a plugin's being installed is read with the installations, its reachability by its gatherer. A gatherer that writes a thing's whole state (sign-ins, permissions) checks a new thing as it's added; one that writes only a part is started right after, so a slow probe never holds up a pass. A server that fails is an error on its plugin, but not one that blocks: a run still tries it. A plugin that needs an app isn't connected, since connecting would open the app. Over the usage limit is `attention`: nothing is broken, scheduled runs wait.
+
+### Rejected
+- **Checking a new plugin's server inside the pass**: a server that hangs would hold up the pass for as long as its probe lasts
+- **Over the usage limit as an error**: it's a limit I set, working as meant, so the dot would be red for days of normal use
+- **Connecting a plugin that needs an app**: the gatherer would open my apps every few minutes
+

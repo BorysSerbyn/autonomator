@@ -86,8 +86,37 @@ func TestAGathererThatCouldntAskIsAttentionUntilItCan(t *testing.T) {
 	}
 	store.failing = false
 	b := a.reloaded(t)
-	live.gatherer(SignIn{}.called()).Gather(context.Background(), b)
+	live.gatherersOf(SignIn{}.called())[0].Gather(context.Background(), b)
 	if got := reasons(b); slices.Contains(got, couldnt) || !slices.Contains(got, "error: backup isn't signed in") {
 		t.Fatalf("asked again: %q", got)
+	}
+}
+
+func TestAServerThatCantBeReachedIsRedOnItsPlugin(t *testing.T) {
+	a := permApp(t, "mcpServers:\n  cal:\n    command: /bin/false\n")
+	writePrompt(t, a, "agenda", "autonomator.servers: [cal]\nschedule: \"0 9 * * *\"\n")
+	setEnabled(t, a, "agenda", true)
+	live := newGraph().gathering(daemonGatherers()...)
+	b := a.reloaded(t)
+	if err := b.writeStatus(live, time.Now()); err != nil {
+		t.Fatal(err)
+	}
+	for _, gt := range live.gatherersOf(Plugin{}.called()) {
+		gt.Gather(context.Background(), b)
+	}
+	if err := b.writeStatus(live, time.Now()); err != nil {
+		t.Fatal(err)
+	}
+	s, err := b.RunStatus()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !slices.ContainsFunc(s.Reasons, func(r runstatus.Reason) bool {
+		return r.Health == runstatus.HealthError && strings.HasPrefix(r.Text, "the plugin cal can't be reached: ")
+	}) {
+		t.Fatalf("%+v", s.Reasons)
+	}
+	if e := statusHook(b, "agenda"); e == nil || e.Health != runstatus.HealthError {
+		t.Fatalf("the automation that needs it: %+v", e)
 	}
 }

@@ -2,14 +2,18 @@ package engine
 
 import (
 	"context"
+	"errors"
+	"fmt"
 	"slices"
 	"strings"
 	"sync/atomic"
+	"time"
 
 	"github.com/BorysSerbyn/autonomator/core/internal/said"
 
 	"github.com/BorysSerbyn/autonomator/core/internal/config"
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/problem"
+	"github.com/BorysSerbyn/autonomator/core/internal/mcp"
 	"github.com/BorysSerbyn/autonomator/core/internal/plugins"
 	"github.com/BorysSerbyn/autonomator/core/internal/prompts"
 	"github.com/BorysSerbyn/autonomator/core/internal/runstatus"
@@ -25,10 +29,39 @@ func (p Plugin) Named() said.Text       { return said.T("its plugin " + p.name) 
 type pluginObject struct {
 	def   Plugin
 	state atomic.Pointer[pluginState]
+	reach atomic.Pointer[pluginReach]
 	edges
 }
 
 type pluginState struct{ installed bool }
+
+type pluginReach struct{ unreachable string }
+
+const reachTimeout = 30 * time.Second
+
+func reachPlugin(ctx context.Context, a *App, n Node) error {
+	o := n.(*pluginObject)
+	if s := o.state.Load(); s == nil || !s.installed || slices.ContainsFunc(o.def.Dependencies(a), func(r row) bool { _, app := r.Dependency.(ExternalApp); return app }) {
+		return nil
+	}
+	ctx, cancel := context.WithTimeout(ctx, reachTimeout)
+	defer cancel()
+	session, err := a.Plugins.Connect(ctx, o.def.name)
+	if err == nil {
+		_, err = session.ListTools(ctx, nil)
+		_ = session.Close()
+	}
+	var reauth *mcp.NeedsReauthError
+	switch {
+	case ctx.Err() != nil:
+		return fmt.Errorf("it didn't answer within %s", reachTimeout)
+	case err == nil || errors.As(err, &reauth):
+		o.reach.Store(&pluginReach{})
+	default:
+		o.reach.Store(&pluginReach{err.Error()})
+	}
+	return nil
+}
 
 func (p Plugin) object() object { return &pluginObject{def: p} }
 
@@ -45,6 +78,9 @@ func (o *pluginObject) gather(_ context.Context, a *App) error {
 func (o *pluginObject) Problems() []problem.Problem {
 	if s := o.state.Load(); s != nil && !s.installed {
 		return []problem.Problem{{What: said.T("no installed plugin or server provides " + o.def.name), Severity: problem.Error, Blocks: true}}
+	}
+	if r := o.reach.Load(); r != nil && r.unreachable != "" {
+		return []problem.Problem{{What: said.T("the plugin " + o.def.name + " can't be reached: " + r.unreachable), Severity: problem.Error}}
 	}
 	return nil
 }

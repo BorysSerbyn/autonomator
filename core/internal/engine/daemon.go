@@ -31,8 +31,6 @@ const (
 	awakePoll         = 15 * time.Second
 )
 
-var refreshUsage = func(ctx context.Context, a *App) error { _, err := a.Usage(ctx, time.Now()); return err }
-
 func (a *App) Daemon(ctx context.Context) error {
 	keepShipped()
 	ctx, done := daemonContext(ctx, a)
@@ -47,7 +45,7 @@ func (a *App) Daemon(ctx context.Context) error {
 	a.passNow = wake.poke
 	a.recordInterrupted(true)
 	go heartbeat(ctx, a.Layout.RunStatus())
-	a.prepare(ctx)
+	a.prepare()
 
 	reload := func() (*App, error) {
 		b, err := Load(a.Layout.Config(), a.builtin, a.Plugins.Secrets)
@@ -78,6 +76,7 @@ func (a *App) Daemon(ctx context.Context) error {
 		}
 		lastTick = time.Now()
 		a.tick(ctx, pl, pass, live)
+		pl.gatherDue(ctx)
 		if time.Since(lastPrune) > time.Hour {
 			if cur, err := reload(); err == nil {
 				pruneHistory(cur)
@@ -101,8 +100,11 @@ func (a *App) Daemon(ctx context.Context) error {
 
 func daemonGatherers() []*gatherer {
 	return []*gatherer{
-		{name: "sign-ins", every: time.Minute, kind: SignIn{}.called()},
-		{name: "permissions", every: time.Minute, kind: Permission{}.called(), ask: func(a *App) error { return a.RecordPermissions(time.Now()) }},
+		{name: "sign-ins", every: time.Minute, kind: SignIn{}.called(), owns: true, check: gathered},
+		{name: "permissions", every: time.Minute, kind: Permission{}.called(), owns: true, check: gathered, ask: func(a *App) error { return a.RecordPermissions(time.Now()) }},
+		{name: "MCP servers", every: 5 * time.Minute, kind: Plugin{}.called(), check: reachPlugin},
+		{name: "backend", every: time.Minute, kind: appKey, check: readBackend},
+		{name: "plan usage", every: 5 * time.Minute, kind: appKey, check: readUsage},
 	}
 }
 
@@ -125,7 +127,7 @@ func (a *App) recordInterrupted(starting bool) {
 	}
 }
 
-func (a *App) prepare(ctx context.Context) {
+func (a *App) prepare() {
 	if err := a.Layout.migrateOnce(a.Plugins.Secrets); err != nil {
 		logf("migrating what an earlier version left: %v", err)
 	}
@@ -138,11 +140,6 @@ func (a *App) prepare(ctx context.Context) {
 	} else {
 		logf("login shell PATH added (%s)", time.Since(pathStart).Round(100*time.Millisecond))
 	}
-	go func() {
-		if err := refreshUsage(ctx, a); err != nil {
-			logf("usage: %v", err)
-		}
-	}()
 }
 
 func passer(ctx context.Context, reload func() (*App, error), pl *pipeline, remotes *remoteKeeper) func() (*pass, error) {

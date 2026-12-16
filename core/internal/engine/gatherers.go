@@ -18,12 +18,17 @@ type gatherer struct {
 	name  string
 	every time.Duration
 	kind  string
+	owns  bool
+	check func(ctx context.Context, a *App, n Node) error
 	ask   func(a *App) error
 	g     *graph
 
 	mu      sync.Mutex
 	couldnt atomic.Pointer[map[string]error]
+	due     atomic.Bool
 }
+
+func gathered(ctx context.Context, a *App, n Node) error { return n.(object).gather(ctx, a) }
 
 func (gt *gatherer) Name() string             { return gt.name }
 func (gt *gatherer) Target() runstatus.Target { return runstatus.Target{Action: "show-app"} }
@@ -46,7 +51,8 @@ func (gt *gatherer) Problems() []problem.Problem {
 }
 
 func (gt *gatherer) Gather(ctx context.Context, a *App) {
-	objs := gt.g.of(gt.kind)
+	gt.due.Store(false)
+	nodes := gt.g.of(gt.kind)
 	couldnt := map[string]error{}
 	if gt.ask != nil {
 		if err := gt.ask(a); err != nil {
@@ -57,11 +63,11 @@ func (gt *gatherer) Gather(ctx context.Context, a *App) {
 	}
 	var mu sync.Mutex
 	var wg sync.WaitGroup
-	for _, o := range objs {
+	for _, n := range nodes {
 		wg.Go(func() {
-			if err := o.gather(ctx, a); err != nil {
+			if err := gt.check(ctx, a, n); err != nil {
 				mu.Lock()
-				couldnt[o.Name()] = err
+				couldnt[n.Name()] = err
 				mu.Unlock()
 			}
 		})
@@ -70,12 +76,16 @@ func (gt *gatherer) Gather(ctx context.Context, a *App) {
 	gt.note(func(m map[string]error) { clear(m); maps.Copy(m, couldnt) })
 }
 
-func (gt *gatherer) check(ctx context.Context, a *App, o object) {
-	err := o.gather(ctx, a)
+func (gt *gatherer) added(ctx context.Context, a *App, n Node) {
+	if !gt.owns {
+		gt.due.Store(true)
+		return
+	}
+	err := gt.check(ctx, a, n)
 	gt.note(func(m map[string]error) {
-		delete(m, o.Name())
+		delete(m, n.Name())
 		if err != nil {
-			m[o.Name()] = err
+			m[n.Name()] = err
 		}
 	})
 }
