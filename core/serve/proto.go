@@ -59,13 +59,14 @@ func (r Response) Err() error {
 }
 
 type Message[S, N any] struct {
-	Type           string    `json:"type" jsonschema:"enum=hello,enum=response,enum=status,enum=replay,enum=notification,enum=scheduler,enum=ping"`
+	Type           string    `json:"type" jsonschema:"enum=hello,enum=response,enum=status,enum=replay,enum=notification,enum=scheduler,enum=ping,enum=log"`
 	Hello          *Hello    `json:"hello,omitempty"`
 	Response       *Response `json:"response,omitempty"`
 	Status         *S        `json:"status,omitempty"`
 	Replay         []N       `json:"replay,omitempty" desc:"Replay is every notification the core keeps (type replay), sent once on\nconnecting, right after hello."`
 	Notification   *N        `json:"notification,omitempty" desc:"Notification is one notification, whole (type notification), new or\nchanged since the replay: an upsert by its ID."`
 	SchedulerAlive *bool     `json:"schedulerAlive,omitempty"`
+	Log            string    `json:"log,omitempty" desc:"Log is output of the run a request started (type log), sent before its\nresponse on the connection that asked."`
 }
 
 type Conn struct {

@@ -34,7 +34,8 @@ func newRunCmd() *cobra.Command {
 		Long: "Runs an " + edge.Noun + " now; `" + edge.Tree + " backfill` runs one as of past days. A program runs its executable; on a dry " +
 			"run, one that writes is passed --dry-run and one that doesn't runs as it is. It's told what the run is for in " +
 			"$PA_TRIGGER and $PA_FOR, and runs only while trusted, dry runs included. An LLM " + edge.Noun + "'s dry run intercepts " +
-			"its writes and needs no trust. One on a stream's events runs for an event: `" + edge.Tree + " fire` gives it one.",
+			"its writes and needs no trust. One on a stream's events runs for an event: `" + edge.Tree + " fire` gives it one. The " +
+			"daemon runs it, and its output comes back here as it goes; with the daemon stopped, nothing runs.",
 		Example: "  " + product.Command + " run standup --dry-run   # everything except posting",
 		Args:    cobra.ExactArgs(1),
 		RunE: withApp(func(cmd *cobra.Command, a *engine.App, args []string) error {
@@ -49,11 +50,7 @@ func newRunCmd() *cobra.Command {
 			if err != nil {
 				return err
 			}
-			occ, err := a.RunNow(x, nil, time.Now())
-			if err != nil {
-				return err
-			}
-			res, err := a.Run(cmd.Context(), x, engine.RunOptions{DryRun: dryRun, Occurrence: occ, Log: cmd.ErrOrStderr()})
+			res, err := a.RunByDaemon(cmd.Context(), engine.RunAsked{Name: x.Name(), DryRun: dryRun}, cmd.ErrOrStderr())
 			if err != nil {
 				return err
 			}
@@ -71,7 +68,7 @@ func newStartCmd() *cobra.Command {
 		Use:   "start <" + edge.ClockNoun + ">",
 		Short: "Start an " + edge.Noun + "'s run (either kind) in the background, returning once run status shows it (frontends: run now)",
 		Long: "Runs the " + edge.Noun + " as `run` does, detached, so it keeps going whatever started it. It returns once run " +
-			"status shows the run (running, queued, or already ended), or its process ended, or 30 seconds passed; a dry run, " +
+			"status shows the run (running, queued, or already ended), or it ended, or 30 seconds passed; a dry run, " +
 			"which run status doesn't show, returns at once. Follow it in run status and the run history; `stop` stops it.",
 		Annotations: map[string]string{annNotReadOnly: "it runs an " + edge.Noun},
 		Args:        cobra.ExactArgs(1),
@@ -81,18 +78,8 @@ func newStartCmd() *cobra.Command {
 				if err != nil {
 					return StartOutput{}, err
 				}
-				if err := a.CheckRun(x, dryRun); err != nil {
-					return StartOutput{}, err
-				}
-				out := StartOutput{Hook: x.Name(), DryRun: dryRun, Log: a.Layout.StartLog()}
-				start := func() (<-chan struct{}, error) {
-					return startDetached(a, withDryRun([]string{"run", x.Name()}, dryRun))
-				}
-				if dryRun {
-					_, err := start()
-					return out, err
-				}
-				return out, a.Started(x.Name(), start)
+				_, err = a.RunByDaemon(cmd.Context(), engine.RunAsked{Name: x.Name(), DryRun: dryRun, Detach: true}, io.Discard)
+				return StartOutput{Hook: x.Name(), DryRun: dryRun}, err
 			})
 			if err != nil {
 				return err
@@ -150,23 +137,13 @@ func newFireCmd() *cobra.Command {
 			if err != nil {
 				return err
 			}
-			occ, err := a.RunNow(x, &ev, time.Now())
+			res, err := a.RunByDaemon(cmd.Context(), engine.RunAsked{Name: x.Name(), DryRun: dryRun, Event: &ev, Detach: detach}, cmd.ErrOrStderr())
 			if err != nil {
 				return err
 			}
 			if detach {
-				if err := a.CheckRun(x, dryRun); err != nil {
-					return err
-				}
-				out.Started = &StartOutput{Hook: x.Name(), DryRun: dryRun, Log: a.Layout.StartLog()}
-				if _, err := startDetached(a, withDryRun([]string{edge.Tree, "fire", x.Name(), "--event-json=" + string(raw)}, dryRun)); err != nil {
-					return err
-				}
+				out.Started = &StartOutput{Hook: x.Name(), DryRun: dryRun}
 				return showRun(cmd, out)
-			}
-			res, err := a.Run(cmd.Context(), x, engine.RunOptions{DryRun: dryRun, Occurrence: occ, Log: cmd.ErrOrStderr()})
-			if err != nil {
-				return err
 			}
 			return showRun(cmd, RunOutput{Result: res.Agent, Program: res.Program})
 		}),
@@ -185,30 +162,15 @@ func newFireCmd() *cobra.Command {
 type StartOutput struct {
 	Hook   string `json:"routine"`
 	DryRun bool   `json:"dryRun"`
-	Log    string `json:"log" desc:"Log is where the run's output goes; its outcome is in run status and\nthe run history, as for any run."`
 }
 
-func (v *StartOutput) qualify(o origin) {
-	o.of(&v.Hook)
-	v.Log = ""
-}
+func (v *StartOutput) qualify(o origin) { o.of(&v.Hook) }
 
 func startedText(s StartOutput) string {
-	kind := "Started"
 	if s.DryRun {
-		kind = "Started a dry run of"
+		return fmt.Sprintf("Started a dry run of %s in the background (its output goes to the daemon's log).", s.Hook)
 	}
-	if s.Log == "" {
-		return fmt.Sprintf("%s %s in the background.", kind, s.Hook)
-	}
-	return fmt.Sprintf("%s %s in the background (log: %s).", kind, s.Hook, s.Log)
-}
-
-func withDryRun(args []string, dryRun bool) []string {
-	if dryRun {
-		return append(args, "--dry-run")
-	}
-	return args
+	return fmt.Sprintf("Started %s in the background (its output goes to the daemon's log).", s.Hook)
 }
 
 func startDetached(a *engine.App, args []string) (<-chan struct{}, error) {

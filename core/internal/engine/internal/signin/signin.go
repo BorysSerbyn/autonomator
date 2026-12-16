@@ -126,6 +126,8 @@ func (s *Set) Forget(x SignIn, all bool) error {
 	return nil
 }
 
+func (s *Set) ReadAgain() { s.known.Clear() }
+
 func (s *Set) Delete(keys []string) error {
 	defer s.known.Clear()
 	for _, k := range keys {

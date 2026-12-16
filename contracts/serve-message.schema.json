@@ -896,7 +896,8 @@
         "replay",
         "notification",
         "scheduler",
-        "ping"
+        "ping",
+        "log"
       ]
     },
     "hello": {
@@ -921,6 +922,10 @@
     },
     "schedulerAlive": {
       "type": "boolean"
+    },
+    "log": {
+      "type": "string",
+      "description": "Log is output of the run a request started (type log), sent before its\nresponse on the connection that asked."
     }
   },
   "additionalProperties": false,

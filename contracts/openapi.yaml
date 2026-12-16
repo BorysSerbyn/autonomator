@@ -3511,17 +3511,11 @@ components:
       properties:
         dryRun:
           type: boolean
-        log:
-          description: |-
-            Log is where the run's output goes; its outcome is in run status and
-            the run history, as for any run.
-          type: string
         routine:
           type: string
       required:
         - routine
         - dryRun
-        - log
       type: object
     StatusLineOutput:
       additionalProperties: false

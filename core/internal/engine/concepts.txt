@@ -29,7 +29,7 @@ update: update.go autoupdate.go updatedetach_*.go
 review: review.go
 
 reports: reports.go schedulerlog_*.go
-the daemon's socket: daemonsocket.go asking.go
+the daemon's socket: daemonsocket.go asking.go runasking.go
 doctor: doctor.go
 memories: memories.go
 words: words.go
