@@ -128,3 +128,26 @@ func TestARunHoldingItsLockIsntInterrupted(t *testing.T) {
 		t.Fatalf("a run whose lock was let go: %+v", run)
 	}
 }
+
+func TestACommandAskingWhileTheDaemonStartsWaitsForItsAnswer(t *testing.T) {
+	a := testApp(t)
+	unlock, err := filelock.Lock(a.Layout.DaemonLock(), false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer unlock()
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	ready := make(chan struct{})
+	close(ready)
+	answering := &daemonSocket{ready: ready, judge: func(bool) (*runstatus.Status, error) { return &runstatus.Status{Summary: "listening"}, nil },
+		latest: func() (*runstatus.Status, <-chan struct{}) { return nil, ctx.Done() }}
+	time.AfterFunc(300*time.Millisecond, func() {
+		if err := answering.listen(ctx, a.Layout.DaemonSocket()); err != nil {
+			t.Error(err)
+		}
+	})
+	if s := ok(a.Status(ctx))(t); s.Summary != "listening" {
+		t.Fatalf("asked while the daemon started: %+v", s)
+	}
+}

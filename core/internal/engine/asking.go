@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/problem"
+	"github.com/BorysSerbyn/autonomator/core/internal/filelock"
 	"github.com/BorysSerbyn/autonomator/core/internal/notifications"
 	"github.com/BorysSerbyn/autonomator/core/internal/remote"
 	"github.com/BorysSerbyn/autonomator/core/internal/runstatus"
@@ -75,8 +76,25 @@ func (a *App) ask(ctx context.Context, command string) (*runstatus.Status, error
 
 var errSchedulerDown error = &said.Error{Text: said.T("the scheduler isn't running, or stopped responding: start it with `", said.Cmd("login-items", "start"), "`")}
 
+var startingWait = 10 * time.Second
+
+func (a *App) dial(ctx context.Context) (*serve.Client[runstatus.Status, notifications.Notification], error) {
+	until := time.Now().Add(startingWait)
+	for {
+		c, err := serve.Dial[runstatus.Status, notifications.Notification](ctx, socketPath(a.Layout.DaemonSocket()), nil)
+		if !errors.Is(err, serve.ErrUnreachable) || time.Now().After(until) || !filelock.Held(a.Layout.DaemonLock()) {
+			return c, err
+		}
+		select {
+		case <-ctx.Done():
+			return nil, err
+		case <-time.After(100 * time.Millisecond):
+		}
+	}
+}
+
 func (a *App) askFor(ctx context.Context, command string, args map[string]any) (json.RawMessage, error) {
-	c, err := serve.Dial[runstatus.Status, notifications.Notification](ctx, socketPath(a.Layout.DaemonSocket()), nil)
+	c, err := a.dial(ctx)
 	if errors.Is(err, serve.ErrUnreachable) {
 		return nil, errSchedulerDown
 	}
