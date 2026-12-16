@@ -123,7 +123,8 @@ func (a *App) recordInterrupted(starting bool) {
 	}
 	for name, r := range f.Hooks {
 		run, now := r.LastRun, time.Now()
-		if run == nil || !(run.Outcome == runstatus.OutcomeRunning || starting && run.Outcome == runstatus.OutcomeQueued) || filelock.Held(a.Layout.HookLock(name)) {
+		interrupted := run != nil && (run.Outcome == runstatus.OutcomeRunning || starting && run.Outcome == runstatus.OutcomeQueued)
+		if !interrupted || filelock.Held(a.Layout.HookLock(name)) {
 			continue
 		}
 		run.Reason, run.ReasonSays = "interrupted: the scheduler stopped during the run", said.Text{}
