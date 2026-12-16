@@ -137,7 +137,4 @@ func gather(g *graph, what string) {
 	}
 }
 
-func gatheringGraph() *graph {
-	g := newGraph()
-	return g.gathering(func() (*App, error) { return g.current(), nil })
-}
+func gatheringGraph() *graph { return newGraph().gathering() }

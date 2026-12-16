@@ -78,16 +78,24 @@ var errSchedulerDown error = &said.Error{Text: said.T("the scheduler isn't runni
 
 var startingWait = 10 * time.Second
 
-func (a *App) dial(ctx context.Context) (*serve.Client[runstatus.Status, notifications.Notification], error) {
+func (a *App) dial(ctx context.Context) (c *serve.Client[runstatus.Status, notifications.Notification], err error) {
+	err = a.whileStarting(ctx, func() error {
+		c, err = serve.Dial[runstatus.Status, notifications.Notification](ctx, socketPath(a.Layout.DaemonSocket()), nil)
+		return err
+	})
+	return c, err
+}
+
+func (a *App) whileStarting(ctx context.Context, dial func() error) error {
 	until := time.Now().Add(startingWait)
 	for {
-		c, err := serve.Dial[runstatus.Status, notifications.Notification](ctx, socketPath(a.Layout.DaemonSocket()), nil)
+		err := dial()
 		if !errors.Is(err, serve.ErrUnreachable) || time.Now().After(until) || !filelock.Held(a.Layout.DaemonLock()) {
-			return c, err
+			return err
 		}
 		select {
 		case <-ctx.Done():
-			return nil, err
+			return err
 		case <-time.After(100 * time.Millisecond):
 		}
 	}

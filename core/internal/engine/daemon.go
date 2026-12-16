@@ -5,6 +5,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"io"
 	"os"
 	"time"
 
@@ -50,7 +51,7 @@ func (a *App) Daemon(ctx context.Context) error {
 		}
 		return b, err
 	}
-	live := a.held().gathering(reload)
+	live := a.held().gathering()
 	load := func() error {
 		b, err := reload()
 		if err == nil {
@@ -69,7 +70,9 @@ func (a *App) Daemon(ctx context.Context) error {
 	pl.gatherers = gatherers
 	go keepAlive(ctx, judged)
 	asked := &daemonSocket{load: load, judge: judged.judge, latest: judged.now, ready: judged.ready, changed: changed.poke, gatherAll: func(ctx context.Context) { pl.runNowAndWait(ctx, gatherers...) },
-		apply: a.change, answerOf: func(ctx context.Context, q question) (any, error) { return q.answer(ctx, a.held()) }, startedAt: time.Now()}
+		apply: a.change, run: func(rctx context.Context, q RunAsked, log io.Writer) (*RunResult, error) {
+			return q.run(rctx, ctx, a.held(), log)
+		}, answerOf: func(ctx context.Context, q question) (any, error) { return q.answer(ctx, a.held()) }, startedAt: time.Now()}
 	if err := asked.listen(ctx, a.Layout.DaemonSocket()); err != nil {
 		return fmt.Errorf("listening for commands: %w", err)
 	}

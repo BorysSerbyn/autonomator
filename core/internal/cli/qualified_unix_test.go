@@ -208,7 +208,7 @@ func TestServedRunOutlivesItsSession(t *testing.T) {
 	enginetest.Daemon(t, a.Layout.Config())
 	pidFile := filepath.Join(t.TempDir(), "run.pid")
 	enginetest.AddProgram(t, a, "backup", "executable: ./prog\nwrites: false\n",
-		"echo $PPID > '"+pidFile+"'\nsleep 0.5\necho 'Copied' > \"$PA_RESULT\"\n", true)
+		"echo $$ > '"+pidFile+"'\nsleep 0.5\necho 'Copied' > \"$PA_RESULT\"\n", true)
 	enginetest.AddProgram(t, a, "untrusted", "executable: ./prog\nwrites: false\n", "true\n", false)
 	c := startServe(t, a.Layout.Config(), false, func(cmd *exec.Cmd) { cmd.SysProcAttr = &syscall.SysProcAttr{Setpgid: true} })
 	if res := c.ask(t, "start", map[string]any{"routine": "untrusted"}); res.ExitCode == 0 || !strings.Contains(res.Error, "isn't trusted") {

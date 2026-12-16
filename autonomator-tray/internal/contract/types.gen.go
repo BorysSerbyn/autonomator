@@ -788,7 +788,6 @@ type SkipOutput struct {
 type StartOutput struct {
 	Hook   string `json:"routine"`
 	DryRun bool   `json:"dryRun"`
-	Log    string `json:"log"`
 }
 
 type StatusLineOutput struct {

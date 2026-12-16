@@ -152,6 +152,18 @@ func (a *App) Reread() {
 	}
 }
 
+func (a *App) forgetReadings() {
+	a.passMu.Lock()
+	a.signIns.Clear()
+	if a.knownSignIns != nil {
+		a.knownSignIns.ReadAgain()
+	}
+	a.passMu.Unlock()
+	if a.secretReads != nil {
+		a.secretReads.Forget()
+	}
+}
+
 func (a *App) OnePass() {
 	a.perPass = true
 	if a.secretReads != nil {

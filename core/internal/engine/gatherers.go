@@ -17,17 +17,16 @@ type gatherer struct {
 	check func(ctx context.Context, a *App, n Node) error
 	ask   func(a *App) error
 	g     *graph
-	load  func() (*App, error)
 }
 
-func (g *graph) gathering(load func() (*App, error)) *graph {
-	g.top().gatherers = daemonGatherers(g, load)
+func (g *graph) gathering() *graph {
+	g.top().gatherers = daemonGatherers(g)
 	return g
 }
 
-func daemonGatherers(g *graph, load func() (*App, error)) []*Hook {
+func daemonGatherers(g *graph) []*Hook {
 	checking := func(what string, every time.Duration, gt *gatherer) *Hook {
-		gt.g, gt.load = g, load
+		gt.g = g
 		return &Hook{Name: "check " + what, Trigger: Trigger{Trigger: occurrence.Trigger{Schedule: occurrence.Schedule("@every " + every.String()), Staleness: every, Batch: true}}, Action: gt}
 	}
 	return []*Hook{
@@ -44,10 +43,8 @@ func gathered(ctx context.Context, a *App, n Node) error { return n.(object).gat
 func (gt *gatherer) Missed(dispatch.Due, time.Duration) {}
 
 func (gt *gatherer) Run(ctx context.Context, _ dispatch.Due) error {
-	a, err := gt.load()
-	if err != nil {
-		return err
-	}
+	a := gt.g.current()
+	a.forgetReadings()
 	if gt.ask != nil {
 		if err := gt.ask(a); err != nil {
 			return err

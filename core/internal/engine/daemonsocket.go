@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"io"
 	"net"
 	"os"
 	"time"
@@ -23,6 +24,7 @@ type daemonSocket struct {
 	gatherAll func(ctx context.Context)
 	apply     func(c StateChange) error
 	answerOf  func(ctx context.Context, q question) (any, error)
+	run       func(ctx context.Context, q RunAsked, log io.Writer) (*RunResult, error)
 	startedAt time.Time
 }
 
@@ -62,7 +64,7 @@ func (d *daemonSocket) serve(ctx context.Context, c net.Conn) {
 		if err := conn.Receive(&req); err != nil {
 			return
 		}
-		if conn.Send(remote.Message{Type: "response", Response: d.answer(ctx, req)}) != nil {
+		if conn.Send(remote.Message{Type: "response", Response: d.answer(ctx, req, connLog{conn})}) != nil {
 			return
 		}
 	}
@@ -86,7 +88,7 @@ func (d *daemonSocket) follow(ctx context.Context, conn *serve.Conn) {
 	}
 }
 
-func (d *daemonSocket) answer(ctx context.Context, req serve.Request) *serve.Response {
+func (d *daemonSocket) answer(ctx context.Context, req serve.Request, log io.Writer) *serve.Response {
 	res := &serve.Response{ID: req.ID}
 	var out any
 	var err error
@@ -116,6 +118,14 @@ func (d *daemonSocket) answer(ctx context.Context, req serve.Request) *serve.Res
 		var q question
 		if q, err = questionOf(req.Args); err == nil {
 			out, err = d.answerOf(ctx, q)
+		}
+	case req.Command == askRun:
+		var q RunAsked
+		var raw []byte
+		if raw, err = json.Marshal(req.Args["run"]); err == nil {
+			if err = json.Unmarshal(raw, &q); err == nil {
+				out, err = d.run(ctx, q, log)
+			}
 		}
 	default:
 		err = errors.New("the scheduler doesn't answer " + req.Command)
