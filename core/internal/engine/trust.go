@@ -14,22 +14,15 @@ import (
 	"github.com/BorysSerbyn/autonomator/core/pluginapi"
 )
 
-func (a *App) trustStore() trust.Store {
-	return trust.Store{Path: a.Layout.Trust()}
-}
-
 func (a *App) trustedRecord(name string) (trust.Record, bool, error) {
-	f, err := a.trustStore().Load()
-	if err != nil {
-		return trust.Record{}, false, err
-	}
-	rec, ok := f.Installations[name]
-	return rec, ok, nil
+	records, err := a.trustRecords()
+	rec, ok := records[name]
+	return rec, ok, err
 }
 
 var forgetTrust = forgetter{left: "but not its trust", forget: func(a *App, d deletion) error {
 	defer a.Reread()
-	return a.trustStore().Forget(d.name)
+	return a.change(&trustForgotten{Name: d.name})
 }}
 
 func (a *App) Approval(x Installation) (trust.Approval, error) { return x.approval(a) }
@@ -39,8 +32,15 @@ func (a *App) Trust(x Installation) error {
 	if err != nil {
 		return err
 	}
+	return a.TrustWith(map[string]trust.Approval{x.Name(): ap})
+}
+
+func (a *App) TrustWith(approvals map[string]trust.Approval) error {
+	if len(approvals) == 0 {
+		return nil
+	}
 	defer a.Reread()
-	return a.trustStore().Trust(map[string]trust.Approval{x.Name(): ap}, time.Now())
+	return a.change(&trusted{Approvals: approvals, At: time.Now()})
 }
 
 type Review struct {
@@ -51,15 +51,15 @@ type Review struct {
 }
 
 func (a *App) Review(x Installation) (Review, error) {
-	f, err := a.trustStore().Load()
+	records, err := a.trustRecords()
 	if err != nil {
 		return Review{}, err
 	}
-	return a.reviewIn(f, x)
+	return a.reviewIn(records, x)
 }
 
-func (a *App) reviewIn(f *trust.File, x Installation) (Review, error) {
-	rec, ok := f.Installations[x.Name()]
+func (a *App) reviewIn(records map[string]trust.Record, x Installation) (Review, error) {
+	rec, ok := records[x.Name()]
 	r := Review{Known: ok, read: true}
 	var err error
 	r.Approval, err = x.approval(a)

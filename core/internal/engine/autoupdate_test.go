@@ -49,18 +49,14 @@ func TestAutoUpdatePass(t *testing.T) {
 	}
 
 	running := runstatus.Run{StartedAt: now, Outcome: runstatus.OutcomeRunning}
-	if err := runstatus.Record(a.Layout.RunFacts(), "standup", running); err != nil {
-		t.Fatal(err)
-	}
+	recordRan(t, a, "standup", running)
 	u.pass(context.Background(), a, now)
 	if len(started) != 0 || !strings.Contains(state().Waiting, "standup is running") {
 		t.Fatalf("while running: started %v, %+v", started, state())
 	}
 	finished := now
 	running.Outcome, running.FinishedAt = runstatus.OutcomeSuccess, &finished
-	if err := runstatus.Record(a.Layout.RunFacts(), "standup", running); err != nil {
-		t.Fatal(err)
-	}
+	recordRan(t, a, "standup", running)
 
 	blocked = "a development build"
 	u.pass(context.Background(), a, now)

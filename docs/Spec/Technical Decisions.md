@@ -2253,6 +2253,8 @@ One template that doesn't load is left out of `templates list` and `templates ou
 ### Rejected
 - **Renaming the key to `installations` by a migration** (as before this release): every 6.6.0 process alive during the update saw nothing trusted
 
+Since replaced by "one state file, changed only by the scheduler": trust records moved to `state.json`, so a 6.6.0 process still running during an update finds nothing trusted until it exits.
+
 
 ## Decision: one automations list, tree and folder
 Everything that runs is one list for people too: the apps show one Automations list (and one sidebar or menu entry), the CLI has one tree, `automations …` (create, list, show, update, delete, check, trust, pause, resume, fire, logs, report, catch-up, backfill, dismiss), the MCP server `automations_*` tools, and the store one folder, `automations/`, flat: `prompts/<name>.prompt` and `programs/<name>/automation.yaml`. A routine and a hook differ only in how they're shown: the edge layer gives each entry its `section`, `sectionTitle`, `noun` and `icon`, and each view its `facts` (a routine's schedule and next run, a hook's events and its stream's last event), `tag`, `triggerTitle`, notes and sentences, so the apps render fields and never branch on `section`. The file decides which one it is: `on` makes a hook, anything else (a `schedule`, or none: by hand) a routine, read by the store's interpretation layer (`edge/store`) into one store, each file keeping 6.6.0's settings, data and secret names for its kind. `automations create` reads the file (`--kind` only checks it). Claude still never adds a hook: one on events is refused as `--source` text (`ErrOnEventsFromAFile`), so only a terminal adds one, from its file.
@@ -2422,3 +2424,16 @@ Run status was a file, `run-status.json`, which the scheduler wrote on every pas
 - **Answering a request by running the command, as `serve` does**: the command would ask the scheduler, which would be waiting on it
 - **Keeping the file for when the scheduler is stopped**: a status nobody judges is stale the moment it stops, and it was a second way to read the same thing
 - **`status` making a pass of its own**: a command that changed something has already waited for its pass, so the latest judgement is current, and a pass loads everything again
+
+Since "one state file, changed only by the scheduler", `status` and `changed` are judged when they're asked, and `changed` no longer waits for a pass.
+
+## Decision: one state file, changed only by the scheduler
+What must outlive a restart had a file each, with its own format and its own lock: `run-facts.json` (runs, gaps, catch-ups, health resets), `trust.json`, each written by whichever process recorded something, so a command and the scheduler raced on them and the scheduler learned of a change only when it was told to make a pass, then answered from its last judgement, up to 10 seconds later. Now it's one file, `state.json`, each value under its key (`runs:<name>`, `trust:<name>`), read and written by one generic pair, `atomicfile.Load[T]` and `atomicfile.Save[T]`, so no kind has saving code of its own. What happens is a state change (`StateChange`: a run recorded, gaps found, a catch-up's progress, a health reset, trusting, forgetting a trust), and only the scheduler applies one, one at a time: its own directly, a command's sent over its socket (`apply`, carrying the change's kind and its fields). A change is applied, then the scheduler judges, notifies and pushes to `status --watch`, then answers, so whatever the command asks next already reflects it. Nothing stores a judgement: `status` and `changed` are judged when they're asked, from the state as it is then. While the scheduler isn't running, a state change fails, saying so, as `status` does. One migration moves the two files' records in. Tests that run no scheduler make their own process the one that applies (`App.OwnState`), which also tells a scheduler, if one runs, that something changed.
+
+Run state stays in the file, read again at each judgement, rather than on the graph's objects: an automation's object exists only while a judgement reaches it, but its runs and its trust must be there for a paused automation, a stream nothing uses and a deleted name's leftovers, so the file is where they live, and the changes write it (`Apply(a *App)`, not onto the graph). Gathered readings and the scheduler's problem aren't saved: the scheduler gathers everything before its first judgement, and a remote's state is the remote keeper's, in memory.
+
+### Rejected
+- **A file per kind, as before**: a format, a lock and a writer per kind, and a command writing state the scheduler then had to be told about
+- **Applying a command's change in the command and asking for a pass**: two writers again, and the answer after it waited for a pass
+- **Saving gathered readings**: the scheduler reads them again before it first judges, so a saved one is only ever stale
+

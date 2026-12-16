@@ -126,7 +126,7 @@ func TestAnInstallFromAnEarlierVersionKeepsWorking(t *testing.T) {
 	}
 
 	files := map[string]string{}
-	for _, path := range []string{run, installs, filepath.Join(data, "trust.json"), cfg, filepath.Join(data, "streams", "cal", "stream.yaml")} {
+	for _, path := range []string{run, installs, filepath.Join(data, "state.json"), cfg, filepath.Join(data, "streams", "cal", "stream.yaml")} {
 		files[path] = string(ok(os.ReadFile(path))(t))
 	}
 	must(t, os.Remove(filepath.Join(data, "migrated")))

@@ -22,7 +22,7 @@ func TestDeleteStopsWhereItsTrustCantBeForgotten(t *testing.T) {
 	if err := a.SetEnabled(x, false); err != nil {
 		t.Fatal(err)
 	}
-	if err := os.WriteFile(a.Layout.Trust(), []byte("not json"), 0o600); err != nil {
+	if err := os.WriteFile(a.Layout.State(), []byte("not json"), 0o600); err != nil {
 		t.Fatal(err)
 	}
 	d, err := a.Delete(store.Writers(), engine.Hooks, "standup")

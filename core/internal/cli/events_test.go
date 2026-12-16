@@ -31,6 +31,7 @@ func routineFiles(t *testing.T, file, source, exe, body string) string {
 func TestRoutinesOnEvents(t *testing.T) {
 	a := enginetest.Fixture(t, map[string]string{"standup": "queue"}, nil)
 	cfg := a.Layout.Config()
+	enginetest.Daemon(t, cfg)
 	stream := routineFiles(t, store.StreamFile, "description: My calendar\nexecutable: ./watch\nmode: poll\ninterval: 30s\n", "watch", "true\n")
 	program := routineFiles(t, "routine.yaml", "description: Opens Meet\nexecutable: ./act\nwrites: true\n"+
 		"on: {stream: cal, type: meeting.started}\nstaleness: 2m\n", "act", "echo \"args: $*\"\ncat\n")

@@ -14,6 +14,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/BorysSerbyn/autonomator/core/internal/atomicfile"
 	"github.com/BorysSerbyn/autonomator/core/internal/edge/store"
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/installs"
 	"github.com/BorysSerbyn/autonomator/core/internal/history"
@@ -84,9 +85,7 @@ func TestAnAppNamingItsProcessGetsARunningScriptAndStaysTrusted(t *testing.T) {
 	start, _ := programs.Checksum(filepath.Join(dir, "start"))
 	stop, _ := programs.Checksum(filepath.Join(dir, "stop"))
 	was := trust.Approval{ExternalApp: &trust.ExternalApp{Start: start, Stop: stop, Description: programs.ChecksumText(former)}}
-	if err := a.trustStore().Trust(map[string]trust.Approval{"photos": was}, time.Now()); err != nil {
-		t.Fatal(err)
-	}
+	trustFormerly(t, a, map[string]trust.Approval{"photos": was})
 
 	a = a.asIfEarlier(t)
 	d, err := a.FindExternalApp("photos")
@@ -117,14 +116,28 @@ func TestRunStatusFactsMoveOutAndTheFileGoes(t *testing.T) {
 		t.Fatal(err)
 	}
 	a = a.asIfEarlier(t)
-	f, err := runstatus.LoadFacts(a.Layout.RunFacts())
-	if ran := f.Ran("open-meet"); err != nil || ran.LastRun == nil || ran.LastRun.ID != "r1" || ran.Gaps != 2 || len(f.Remotes) != 1 || f.Remotes[0].Name != "homelab" {
+	f, err := a.RunFacts()
+	if ran := f.Ran("open-meet"); err != nil || ran.LastRun == nil || ran.LastRun.ID != "r1" || ran.Gaps != 2 {
 		t.Errorf("run facts: %+v %v", f, err)
 	}
-	for _, gone := range []string{"red.json", "run-status.json"} {
+	for _, gone := range []string{"red.json", "run-status.json", "run-facts.json"} {
 		if _, err := os.Stat(a.Layout.in(gone)); !errors.Is(err, fs.ErrNotExist) {
 			t.Errorf("%s is still there: %v", gone, err)
 		}
+	}
+}
+
+func trustFormerly(t *testing.T, a *App, approvals map[string]trust.Approval) {
+	t.Helper()
+	f, err := formerTrust(a.Layout)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for name, ap := range approvals {
+		f.Routines[name] = trust.Record{Approval: ap.Normalized(), TrustedAt: time.Now()}
+	}
+	if err := atomicfile.WriteJSON(a.Layout.Trust(), f); err != nil {
+		t.Fatal(err)
 	}
 }
 
@@ -156,9 +169,7 @@ func write660(t *testing.T, a *App) {
 		"open-meet": {Program: &trust.Program{Executable: sum(filepath.Join(meet, "act")), Secrets: []string{"key"},
 			Description: programs.ChecksumText("executable: ./act\nwrites: false\non: {stream: cal}\nsecrets:\n  - name: key\n")}, Trigger: &trust.Trigger{Stream: "cal"}},
 	}
-	if err := a.trustStore().Trust(approvals, time.Now()); err != nil {
-		t.Fatal(err)
-	}
+	trustFormerly(t, a, approvals)
 	h, _ := dirHash(backup)
 	if err := a.installStore().Set("backup", installs.Record{Template: "t", Installed: h}); err != nil {
 		t.Fatal(err)
@@ -245,6 +256,7 @@ func TestAMigrationThatFailsStopsThereAndARetryCompletesIt(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	b.OwnState()
 	x, err := b.Runnable("backup")
 	if err != nil {
 		t.Fatal(err)
@@ -286,10 +298,10 @@ func TestRecordsFromEarlierVersionsAreCompleted(t *testing.T) {
 	}
 }
 
-func TestNothingIsTrustedWithoutATrustFile(t *testing.T) {
+func TestNothingIsTrustedWithoutATrustRecord(t *testing.T) {
 	a := testApp(t)
 	x := writePrompt(t, a, "standup", "autonomator.schedule: \"0 9 * * *\"\n")
-	if err := os.Remove(a.Layout.Trust()); err != nil {
+	if err := a.change(&trustForgotten{Name: "standup"}); err != nil {
 		t.Fatal(err)
 	}
 	if why, err := a.Untrusted(x); why.IsZero() || err != nil {

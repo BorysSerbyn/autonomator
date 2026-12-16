@@ -26,6 +26,7 @@ func programSource(t *testing.T, desc, body string) string {
 func TestProgramCommands(t *testing.T) {
 	a := enginetest.Fixture(t, map[string]string{"standup": "queue"}, nil)
 	cfg := a.Layout.Config()
+	enginetest.Daemon(t, cfg)
 	desc := programSource(t, "description: Backs up my notes\nexecutable: ./prog\nwrites: true\nschedule: \"0 9 * * *\"\n"+
 		"secrets:\n  - name: api-token\n", "echo \"args: $*\"\necho 'Copied 3 files' > \"$PA_RESULT\"\n")
 	for want, args := range map[string][]string{

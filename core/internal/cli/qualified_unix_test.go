@@ -34,6 +34,7 @@ func remoteCore(t *testing.T) (here, there *engine.App, slow string) {
 	enginetest.AddProgram(t, there, "backup", "executable: ./prog\nwrites: false\n", "while [ -f '"+slow+"' ] && kill -0 "+strconv.Itoa(os.Getpid())+" 2>/dev/null; do sleep 0.1; done\necho 'Copied' > \"$PA_RESULT\"\n", true)
 	enginetest.AddProgram(t, here, "mine", "executable: ./prog\nwrites: false\n", "true\n", true)
 	thereCfg := there.Layout.Config()
+	enginetest.Daemon(t, thereCfg)
 	stream := routineFiles(t, store.StreamFile, "description: My calendar\nexecutable: ./watch\nmode: poll\ninterval: 30s\n", "watch", "true\n")
 	program := routineFiles(t, "routine.yaml", "description: Opens Meet\nexecutable: ./act\nwrites: true\non: {stream: cal, type: meeting.started}\n", "act", "true\n")
 	for _, args := range [][]string{{"streams", "add", "cal", "--from", stream}, {"hooks", "add", "open-meet", "--from", program}} {
@@ -199,6 +200,7 @@ func TestRemoteActions(t *testing.T) {
 
 func TestServedRunOutlivesItsSession(t *testing.T) {
 	a := enginetest.Fixture(t, nil, nil)
+	enginetest.Daemon(t, a.Layout.Config())
 	pidFile := filepath.Join(t.TempDir(), "run.pid")
 	enginetest.AddProgram(t, a, "backup", "executable: ./prog\nwrites: false\n",
 		"echo $PPID > '"+pidFile+"'\nsleep 0.5\necho 'Copied' > \"$PA_RESULT\"\n", true)

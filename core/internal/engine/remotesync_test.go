@@ -101,9 +101,15 @@ func useRemote(t *testing.T, there *App) *pipeRemote {
 	return p
 }
 
+var keepers sync.Map
+
 func statusRemote(t *testing.T, a *App) (*runstatus.Status, *runstatus.Remote) {
 	t.Helper()
-	s := judgedStatus(t, reloaded(t, a), time.Now())
+	g := newGraph()
+	if k, ok := keepers.Load(a.Layout.Data()); ok {
+		g.remotes = k.(*remoteKeeper).list
+	}
+	s := judgedOn(t, reloaded(t, a), g, time.Now())
 	if len(s.Remotes) == 0 {
 		return s, nil
 	}

@@ -6,7 +6,6 @@ import (
 	"errors"
 	"net"
 	"os"
-	"sync"
 	"time"
 
 	"github.com/BorysSerbyn/autonomator/core/internal/product"
@@ -15,88 +14,14 @@ import (
 	"github.com/BorysSerbyn/autonomator/core/serve"
 )
 
-type judgements struct {
-	mu            sync.Mutex
-	latest        *runstatus.Status
-	err           error
-	started, done int
-	changed       chan struct{}
-}
-
-func newJudgements() *judgements { return &judgements{changed: make(chan struct{})} }
-
-func (j *judgements) starting() {
-	j.mu.Lock()
-	defer j.mu.Unlock()
-	j.started++
-}
-
-func (j *judgements) judged(s *runstatus.Status, err error) {
-	j.mu.Lock()
-	defer j.mu.Unlock()
-	j.done, j.err = j.started, err
-	if s != nil {
-		j.latest = s
-	}
-	j.announce()
-}
-
-func (j *judgements) heartbeat(validUntil time.Time) {
-	j.mu.Lock()
-	defer j.mu.Unlock()
-	if j.latest != nil {
-		j.latest = j.latest.Until(validUntil)
-		j.announce()
-	}
-}
-
-func (j *judgements) announce() {
-	close(j.changed)
-	j.changed = make(chan struct{})
-}
-
-func (j *judgements) now() (*runstatus.Status, <-chan struct{}) {
-	j.mu.Lock()
-	defer j.mu.Unlock()
-	return j.latest, j.changed
-}
-
-func (j *judgements) after(ctx context.Context, pass func()) (*runstatus.Status, error) {
-	j.mu.Lock()
-	asked := j.started
-	j.mu.Unlock()
-	pass()
-	return j.until(ctx, func() bool { return j.done > asked })
-}
-
-func (j *judgements) first(ctx context.Context) (*runstatus.Status, error) {
-	return j.until(ctx, func() bool { return j.done > 0 })
-}
-
-func (j *judgements) until(ctx context.Context, judged func() bool) (*runstatus.Status, error) {
-	for {
-		j.mu.Lock()
-		s, err, changed, ok := j.latest, j.err, j.changed, judged()
-		j.mu.Unlock()
-		switch {
-		case ok && s != nil:
-			return s, nil
-		case ok:
-			return nil, err
-		}
-		select {
-		case <-ctx.Done():
-			return nil, ctx.Err()
-		case <-changed:
-		}
-	}
-}
-
 type daemonSocket struct {
-	judgements      *judgements
-	pass, gathering func()
-	gatherAll       func(ctx context.Context)
-	startedAt       time.Time
+	judge     func(note bool) (*runstatus.Status, error)
+	latest    func() (*runstatus.Status, <-chan struct{})
+	ready     <-chan struct{}
+	changed   func()
+	gatherAll func(ctx context.Context)
+	apply     func(c StateChange) error
+	startedAt time.Time
 }
 
 func (d *daemonSocket) listen(ctx context.Context, path string) error {
@@ -144,7 +69,7 @@ func (d *daemonSocket) serve(ctx context.Context, c net.Conn) {
 func (d *daemonSocket) follow(ctx context.Context, conn *serve.Conn) {
 	var sent *runstatus.Status
 	for {
-		s, changed := d.judgements.now()
+		s, changed := d.latest()
 		if s != nil && s != sent {
 			if conn.Send(remote.Message{Type: "status", Status: s}) != nil {
 				return
@@ -161,21 +86,33 @@ func (d *daemonSocket) follow(ctx context.Context, conn *serve.Conn) {
 
 func (d *daemonSocket) answer(ctx context.Context, req serve.Request) *serve.Response {
 	res := &serve.Response{ID: req.ID}
-	var s *runstatus.Status
+	var out any
 	var err error
-	switch req.Command {
-	case askStatus:
-		s, err = d.judgements.first(ctx)
-	case askChanged:
-		s, err = d.judgements.after(ctx, d.gathering)
-	case askDoctor:
+	select {
+	case <-ctx.Done():
+		err = ctx.Err()
+	case <-d.ready:
+	}
+	switch {
+	case err != nil:
+	case req.Command == askStatus:
+		out, err = d.judge(false)
+	case req.Command == askChanged:
+		out, err = d.judge(true)
+		d.changed()
+	case req.Command == askDoctor:
 		d.gatherAll(ctx)
-		s, err = d.judgements.after(ctx, d.pass)
+		out, err = d.judge(true)
+	case req.Command == askApply:
+		var c StateChange
+		if c, err = changeOf(req.Args); err == nil {
+			err = d.apply(c)
+		}
 	default:
 		err = errors.New("the scheduler doesn't answer " + req.Command)
 	}
 	if err == nil {
-		res.Output, err = json.Marshal(s)
+		res.Output, err = json.Marshal(out)
 	}
 	if err != nil {
 		res.ExitCode, res.Error = 1, err.Error()

@@ -23,11 +23,11 @@ func (a *App) ReviewTrust(x Installation) (*TrustReview, error) {
 	if err != nil {
 		return nil, err
 	}
-	f, err := a.trustStore().Load()
+	records, err := a.trustRecords()
 	if err != nil {
 		return nil, err
 	}
-	rv, err := a.reviewIn(f, x)
+	rv, err := a.reviewIn(records, x)
 	if err != nil {
 		return nil, err
 	}
@@ -43,7 +43,7 @@ func (a *App) ReviewTrust(x Installation) (*TrustReview, error) {
 		if err != nil {
 			continue
 		}
-		if rv, err := a.reviewIn(f, y); err == nil {
+		if rv, err := a.reviewIn(records, y); err == nil {
 			r.approvals[y.Name()], r.Also = rv.Approval, append(r.Also, n.called()+" "+n.Name())
 		}
 	}

@@ -31,7 +31,7 @@ func (a *App) status(g *graph, now time.Time) (*runstatus.Status, *appNode, erro
 		return nil, nil, err
 	}
 	s := statusSaying(problemsBelow(top))
-	s.Entries, s.Remotes, s.PendingAcknowledgements = entries, facts.Remotes, len(waiting)
+	s.Entries, s.Remotes, s.PendingAcknowledgements = entries, g.remoteStates(), len(waiting)
 	s.Waiting = waiting[:min(len(waiting), runstatus.WaitingShown)]
 	return s, top, nil
 }

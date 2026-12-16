@@ -87,7 +87,7 @@ func TestServeAnswersMatchContracts(t *testing.T) {
 		t.Fatal(err)
 	}
 	id := history.RunID("timesheet", started)
-	must(t, runstatus.Record(a.Layout.RunFacts(), "timesheet", runstatus.Run{ID: id, StartedAt: started, FinishedAt: &finished, Outcome: runstatus.OutcomeSuccess}))
+	enginetest.Record(t, a, "timesheet", runstatus.Run{ID: id, StartedAt: started, FinishedAt: &finished, Outcome: runstatus.OutcomeSuccess})
 
 	message := contractSchema(t, contractFile(t, "serve-message.schema.json"))
 	request := contractSchema(t, contractFile(t, "serve-request.schema.json"))

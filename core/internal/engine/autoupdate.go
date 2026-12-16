@@ -72,7 +72,7 @@ func (a *App) decideAuto(st update.AutoState, now time.Time) update.AutoPlan {
 	if vals, err := a.Settings(); err == nil {
 		f.Enabled = vals.Bool(AutoUpdateSetting)
 	}
-	if s, err := runstatus.LoadFacts(a.Layout.RunFacts()); err == nil {
+	if s, err := a.RunFacts(); err == nil {
 		f.Busy = running(s, now)
 	} else {
 		f.Busy = "run status can't be read"

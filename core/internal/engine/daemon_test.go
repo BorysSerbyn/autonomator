@@ -34,6 +34,7 @@ func TestWhatTheSchedulerSees(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	a.OwnState()
 	all, _, _ := a.Runnables()
 	for _, x := range all {
 		_ = a.Trust(x)
@@ -112,9 +113,7 @@ func TestStopWaitingInDaemonQueue(t *testing.T) {
 func TestARunHoldingItsLockIsntInterrupted(t *testing.T) {
 	a := testApp(t)
 	writePrompt(t, a, "backup", "")
-	if err := runstatus.Record(a.Layout.RunFacts(), "backup", runstatus.Run{StartedAt: time.Now(), Outcome: runstatus.OutcomeRunning}); err != nil {
-		t.Fatal(err)
-	}
+	recordRan(t, a, "backup", runstatus.Run{StartedAt: time.Now(), Outcome: runstatus.OutcomeRunning})
 	lock, err := filelock.Take(a.Layout.HookLock("backup"), false)
 	if err != nil {
 		t.Fatal(err)

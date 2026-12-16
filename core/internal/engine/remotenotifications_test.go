@@ -22,6 +22,7 @@ func keeping(t *testing.T, a *App) (pass func(map[string]config.RemoteCore)) {
 	k := newRemoteKeeper(a.Layout)
 	k.fetchDelay = 20 * time.Millisecond
 	k.changed = func() {}
+	keepers.Store(a.Layout.Data(), k)
 	ctx, cancel := context.WithCancel(context.Background())
 	t.Cleanup(func() { cancel(); k.stop() })
 	pass = func(remotes map[string]config.RemoteCore) { k.sync(ctx, remotes, false) }
@@ -254,7 +255,7 @@ func TestARemoteIsMirrored(t *testing.T) {
 	if got := listed(t, here, false); !strings.Contains(got, q(old)) || !strings.Contains(got, q(missed)) {
 		t.Fatalf("unreachable, it lost what it had: %s", got)
 	}
-	if s := judgedStatus(t, reloaded(t, here), time.Now()); !slices.ContainsFunc(s.Reasons, func(r runstatus.Reason) bool { return r.Remote == "homelab" && strings.Contains(r.Detail, "me@moved") }) {
+	if s, _ := statusRemote(t, here); !slices.ContainsFunc(s.Reasons, func(r runstatus.Reason) bool { return r.Remote == "homelab" && strings.Contains(r.Detail, "me@moved") }) {
 		t.Fatalf("%+v", s.Reasons)
 	}
 }

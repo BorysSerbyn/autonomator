@@ -9,6 +9,7 @@ import (
 	"maps"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"sync"
 	"time"
@@ -38,6 +39,7 @@ type remoteKeeper struct {
 	kept       map[string]*keptRemote
 	swept      bool
 	changed    func()
+	published  string
 }
 
 type keptRemote struct {
@@ -308,20 +310,29 @@ func (k *remoteKeeper) update(r *keptRemote, change func(*RemoteCache)) (stateCh
 	return was.State != r.cache.State || was.SchedulerAlive != r.cache.SchedulerAlive
 }
 
-func (k *remoteKeeper) publish() {
-	list := make([]runstatus.Remote, 0, len(k.kept))
+func (k *remoteKeeper) list() []runstatus.Remote {
+	k.mu.Lock()
+	defer k.mu.Unlock()
+	return k.listed()
+}
+
+func (k *remoteKeeper) listed() []runstatus.Remote {
+	var list []runstatus.Remote
 	for _, r := range k.kept {
 		if r.cache.State != "" {
-			list = append(list, r.cache.Remote)
+			list = append(list, runstatus.Normalized(r.cache.Remote))
 		}
 	}
-	changed, err := runstatus.SetRemotes(k.layout.RunFacts(), list)
-	if err != nil {
-		logf("run status: remotes: %v", err)
-	}
-	if changed && k.changed != nil {
+	slices.SortFunc(list, func(x, y runstatus.Remote) int { return strings.Compare(x.Name, y.Name) })
+	return list
+}
+
+func (k *remoteKeeper) publish() {
+	is, _ := json.Marshal(k.listed())
+	if changed := string(is) != k.published; changed && k.changed != nil {
 		k.changed()
 	}
+	k.published = string(is)
 }
 
 func recordAgentProblem(l Layout) {

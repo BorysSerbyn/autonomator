@@ -142,7 +142,8 @@ func TestTemplateUpdates(t *testing.T) {
 	if ups := outdated(t, cfg, "--all"); len(ups) != 0 {
 		t.Fatalf("just installed, or the template's content but its version line, offered: %+v", ups)
 	}
-	mustCLI(t, cfg, "routines", "trust", "digest", "--yes")
+	owner := enginetest.Load(t, cfg)
+	must(t, owner.Trust(ok(owner.Runnable("digest"))(t)))
 	putTemplates(t, dir, map[string]string{"personal/digest.prompt": digest("2.0", "Post now"), "projects/acme/standup.prompt": "---\nautonomator.version: \"1.0\"\n" + strings.Replace(plain[4:], "Stand.", "Stand up.", 1)})
 	ups := outdated(t, cfg)
 	if u := ups["digest"]; u.Edited != engine.EditedNo || u.InstalledVersion != "1.0" || u.Version != "2.0" || u.Changes != "Now 2.0" {
@@ -151,9 +152,11 @@ func TestTemplateUpdates(t *testing.T) {
 	if u := ups["standup"]; u.Template != "projects/acme/standup" || u.Edited != engine.EditedNo {
 		t.Fatalf("matched: %+v", u)
 	}
+	stop := enginetest.Daemon(t, cfg)
 	if out := ok(cli(t, cfg, "templates", "override", "digest", "--skip-rest"))(t); !strings.Contains(out, "still trusted") || !strings.Contains(out, "Left as they are: standup.") {
 		t.Fatalf("override --skip-rest: %s", out)
 	}
+	stop()
 	if ups := outdated(t, cfg, "--all"); !ups["standup"].Skipped {
 		t.Fatalf("the rest wasn't left as it is: %+v", ups)
 	}

@@ -35,6 +35,7 @@ func TestOnePassReadsEachSecretOnce(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	b.OwnState()
 	b.OnePass()
 	store.gets = map[string]int{}
 	status, _ := b.RunFacts()

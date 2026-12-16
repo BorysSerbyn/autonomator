@@ -2,35 +2,16 @@ package runstatus
 
 import (
 	"encoding/json"
-	"errors"
 	"fmt"
-	"io/fs"
-	"os"
 	"slices"
 	"sort"
 	"strings"
 	"time"
 
-	"github.com/BorysSerbyn/autonomator/core/internal/atomicfile"
 	"github.com/BorysSerbyn/autonomator/core/internal/product"
 	"github.com/BorysSerbyn/autonomator/core/internal/said"
 	"github.com/BorysSerbyn/autonomator/core/internal/words"
 )
-
-func loadJSON[T any](path string, empty *T) (*T, error) {
-	raw, err := os.ReadFile(path)
-	if errors.Is(err, fs.ErrNotExist) {
-		return empty, nil
-	}
-	if err != nil {
-		return nil, err
-	}
-	var v T
-	if err := json.Unmarshal(raw, &v); err != nil {
-		return nil, err
-	}
-	return &v, nil
-}
 
 func Next(was, s *Status, now, validUntil time.Time) *Status {
 	if was == nil {
@@ -126,12 +107,8 @@ func (r Entry) Calm(now time.Time) (Health, said.Text) {
 }
 
 type Facts struct {
-	Problem said.Text      `json:"problem,omitzero"`
-	Hooks   map[string]Ran `json:"hooks,omitempty"`
-	Remotes []Remote       `json:"remotes,omitempty"`
+	Hooks map[string]Ran
 }
-
-func LoadFacts(path string) (*Facts, error) { return loadJSON(path, &Facts{}) }
 
 func (f *Facts) Ran(name string) Ran {
 	if f == nil {
@@ -140,60 +117,12 @@ func (f *Facts) Ran(name string) Ran {
 	return f.Hooks[name]
 }
 
-func updateFacts(path string, change func(*Facts)) error {
-	return atomicfile.UpdateJSON(path, LoadFacts, func(f *Facts) error {
-		if f.Hooks == nil {
-			f.Hooks = map[string]Ran{}
-		}
-		change(f)
-		return nil
-	})
-}
-
-func updateRan(path, name string, change func(*Ran)) error {
-	return updateFacts(path, func(f *Facts) {
-		r := f.Hooks[name]
-		change(&r)
-		f.Hooks[name] = r
-	})
-}
-
-func Record(path, name string, run Run) error {
-	return updateRan(path, name, func(r *Ran) { r.LastRun = &run })
-}
-
-func SetGaps(path, name string, gaps []Gap) error {
-	return updateRan(path, name, func(r *Ran) { r.Gaps, r.OldestGap = GapsOf(gaps) })
-}
-
-func SetCatchingUp(path, name string, c *CatchingUp) error {
-	return updateRan(path, name, func(r *Ran) { r.CatchingUp = c })
-}
-
-func SetProblem(path string, problem said.Text) error {
-	if f, err := LoadFacts(path); err == nil && f.Problem.String() == problem.String() {
-		return nil
-	}
-	return updateFacts(path, func(f *Facts) { f.Problem = problem })
-}
-
 func GapsOf(gaps []Gap) (int, *Gap) {
 	if len(gaps) == 0 {
 		return 0, nil
 	}
 	oldest := gaps[0]
 	return len(gaps), &oldest
-}
-
-func ResetHealth(path string, names []string, now time.Time) error {
-	return updateFacts(path, func(f *Facts) {
-		for _, name := range names {
-			r := f.Hooks[name]
-			at := now
-			r.HealthResetAt = &at
-			f.Hooks[name] = r
-		}
-	})
 }
 
 func reset(r Ran) bool {
@@ -208,40 +137,6 @@ func reset(r Ran) bool {
 		return false
 	}
 	return run.StartedAt.Before(*r.HealthResetAt)
-}
-
-func MarkInterrupted(path string, now time.Time, mark func(name string, run Run) bool) (map[string]Run, error) {
-	marked := map[string]Run{}
-	err := updateFacts(path, func(f *Facts) {
-		for name, r := range f.Hooks {
-			if run := r.LastRun; run != nil && (run.Outcome == OutcomeRunning || run.Outcome == OutcomeQueued) && mark(name, *run) {
-				fin := now
-				run.Reason, run.ReasonSays = "interrupted: the scheduler stopped during the run", said.Text{}
-				if run.Outcome == OutcomeQueued {
-					run.Reason = "interrupted: the scheduler stopped while the run waited for its turn"
-				}
-				run.FinishedAt, run.Outcome = &fin, OutcomeFailed
-				marked[name] = *run
-			}
-		}
-	})
-	return marked, err
-}
-
-func SetRemotes(path string, remotes []Remote) (bool, error) {
-	list := make([]Remote, 0, len(remotes))
-	for _, r := range remotes {
-		list = append(list, normalized(r))
-	}
-	sort.Slice(list, func(i, j int) bool { return list[i].Name < list[j].Name })
-	changed := false
-	err := updateFacts(path, func(f *Facts) {
-		was, _ := json.Marshal(f.Remotes)
-		is, _ := json.Marshal(list)
-		changed = string(was) != string(is) && len(f.Remotes)+len(list) > 0
-		f.Remotes = list
-	})
-	return changed, err
 }
 
 func RemoteDown(r Remote, now time.Time) said.Text {
@@ -294,7 +189,7 @@ func OnRemote(remote string, why Reason) Reason {
 	return why
 }
 
-func normalized(r Remote) Remote {
+func Normalized(r Remote) Remote {
 	if r.State == RemoteConnected {
 		r.LastSeen = nil
 	}

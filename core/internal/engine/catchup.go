@@ -210,11 +210,8 @@ func (a *App) CatchUp(ctx context.Context, x *Hook, log io.Writer) (CaughtUp, er
 	}
 	res := CaughtUp{Taken: len(take), Left: len(take)}
 	show := func(c *runstatus.CatchingUp) {
-		if err := runstatus.SetCatchingUp(a.Layout.RunFacts(), name, c); err != nil {
+		if err := a.change(&catchingUp{Name: name, CatchingUp: c}); err != nil {
 			fmt.Fprintln(os.Stderr, "warning: could not record the catch-up:", err)
-		}
-		if err := a.statusChanged(); err != nil {
-			fmt.Fprintln(os.Stderr, "warning: could not record run status:", err)
 		}
 	}
 	progress := func() {

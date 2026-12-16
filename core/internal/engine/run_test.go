@@ -58,7 +58,7 @@ func TestTurningRedNotifiesOnce(t *testing.T) {
 		!strings.Contains(n.Body, "fell over") || n.Hook != "r" || last == nil || n.Run != last.ID {
 		t.Fatalf("notification: %+v", n)
 	}
-	_ = runstatus.Record(a.Layout.RunFacts(), "r", runstatus.Run{StartedAt: time.Now(), Outcome: runstatus.OutcomeRunning})
+	enginetest.Record(t, a, "r", runstatus.Run{StartedAt: time.Now(), Outcome: runstatus.OutcomeRunning})
 	_ = a.Changed()
 	run(failingBackend{}, engine.RunOptions{})
 	redNotifications(t, a, 1)
@@ -111,9 +111,7 @@ func TestRecoveryIsAGoodRunAfterANotifiedRed(t *testing.T) {
 	}
 	run(failingBackend{})
 	redNotifications(t, a, 1)
-	if err := runstatus.ResetHealth(a.Layout.RunFacts(), []string{"r"}, time.Now()); err != nil {
-		t.Fatal(err)
-	}
+	enginetest.Ran(t, a, "r", func(r *runstatus.Ran) { now := time.Now(); r.HealthResetAt = &now })
 	if err := a.Changed(); err != nil {
 		t.Fatal(err)
 	}
@@ -288,11 +286,11 @@ func TestStopEndsEveryRunThatBeganBeforeIt(t *testing.T) {
 
 func TestStartingAnswersOnceRunStatusShowsTheRun(t *testing.T) {
 	a := enginetest.Fixture(t, map[string]string{"r": "queue"}, nil)
-	_ = runstatus.Record(a.Layout.RunFacts(), "r", runstatus.Run{StartedAt: time.Now().Add(-time.Hour), Outcome: runstatus.OutcomeSuccess})
+	enginetest.Record(t, a, "r", runstatus.Run{StartedAt: time.Now().Add(-time.Hour), Outcome: runstatus.OutcomeSuccess})
 	err := a.Started("r", func() (<-chan struct{}, error) {
 		go func() {
 			time.Sleep(200 * time.Millisecond)
-			_ = runstatus.Record(a.Layout.RunFacts(), "r", runstatus.Run{StartedAt: time.Now(), Outcome: runstatus.OutcomeRunning})
+			enginetest.Record(t, a, "r", runstatus.Run{StartedAt: time.Now(), Outcome: runstatus.OutcomeRunning})
 		}()
 		return make(chan struct{}), nil
 	})

@@ -334,14 +334,6 @@ func (a *App) FindStream(name string) (streams.Stream, error) {
 	return x.(*stream).parsed, nil
 }
 
-func (a *App) TrustWith(approvals map[string]trust.Approval) error {
-	if len(approvals) == 0 {
-		return nil
-	}
-	defer a.Reread()
-	return a.trustStore().Trust(approvals, time.Now())
-}
-
 func (a *App) StreamStates() map[string]*streams.StreamState {
 	st, err := streams.LoadState(a.Layout.StreamState())
 	if err != nil {

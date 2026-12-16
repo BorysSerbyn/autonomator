@@ -4,9 +4,11 @@ import (
 	"context"
 	"os"
 	"path/filepath"
+	"sync"
 	"testing"
 	"time"
 
+	"github.com/BorysSerbyn/autonomator/core/internal/atomicfile"
 	"github.com/BorysSerbyn/autonomator/core/internal/said"
 
 	"github.com/BorysSerbyn/autonomator/core/internal/edge/store"
@@ -41,6 +43,7 @@ func Load(t *testing.T, cfg string, plugins ...pluginapi.Plugin) *engine.App {
 	if err != nil {
 		t.Fatal(err)
 	}
+	a.OwnState()
 	return a
 }
 
@@ -142,11 +145,29 @@ func Fixture(t *testing.T, hooksByConcurrency map[string]string, gates map[strin
 }
 
 func LastRun(a *engine.App, name string) *runstatus.Run {
-	f, err := runstatus.LoadFacts(a.Layout.RunFacts())
+	f, err := a.RunFacts()
 	if err != nil {
 		return nil
 	}
 	return f.Ran(name).LastRun
+}
+
+func Ran(t *testing.T, a *engine.App, name string, change func(*runstatus.Ran)) {
+	t.Helper()
+	f, err := a.RunFacts()
+	if err != nil {
+		t.Fatal(err)
+	}
+	r := f.Ran(name)
+	change(&r)
+	if err := atomicfile.Save(a.Layout.State(), map[string]runstatus.Ran{"runs:" + name: r}); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func Record(t *testing.T, a *engine.App, name string, run runstatus.Run) {
+	t.Helper()
+	Ran(t, a, name, func(r *runstatus.Ran) { r.LastRun = &run })
 }
 
 func WaitOutcome(t *testing.T, a *engine.App, name string, want runstatus.Outcome) {
@@ -307,22 +328,27 @@ func TurnOn(t *testing.T, a *engine.App, name, schedule string, since time.Time)
 	}
 }
 
-func Daemon(t *testing.T, cfg string, plugins ...pluginapi.Plugin) {
+func Daemon(t *testing.T, cfg string, plugins ...pluginapi.Plugin) (stop func()) {
 	t.Helper()
 	a := Load(t, cfg, plugins...)
 	ctx, cancel := context.WithCancel(context.Background())
 	done := make(chan error, 1)
 	go func() { done <- a.Daemon(ctx) }()
-	t.Cleanup(func() {
-		cancel()
-		if err := <-done; err != nil {
-			t.Error(err)
-		}
-	})
+	var once sync.Once
+	stop = func() {
+		once.Do(func() {
+			cancel()
+			if err := <-done; err != nil {
+				t.Error(err)
+			}
+		})
+	}
+	t.Cleanup(stop)
 	for deadline := time.Now().Add(10 * time.Second); time.Now().Before(deadline); time.Sleep(20 * time.Millisecond) {
 		if s, err := a.Status(ctx); err == nil && s.SchedulerAlive(time.Now()) {
-			return
+			return stop
 		}
 	}
 	t.Fatal("the daemon never answered")
+	return stop
 }

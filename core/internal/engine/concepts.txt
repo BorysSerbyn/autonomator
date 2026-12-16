@@ -1,4 +1,4 @@
-app: app.go layout.go server.go backend.go usage.go logf.go
+app: app.go statechanges.go layout.go server.go backend.go usage.go logf.go
 installations: installation.go add.go settingsfile.go
 user files: userfiles.go
 facts: facts.go views.go
@@ -10,7 +10,7 @@ streams: stream.go
 plugins: plugin.go
 external apps: externalapp.go holds.go
 program dependencies: programdependencies.go
-daemon: daemon.go wake.go pipeline.go daemondependencies.go daemonstop_*.go
+daemon: daemon.go judging.go wake.go pipeline.go daemondependencies.go daemonstop_*.go
 runs: run.go turn.go
 gaps: gaps.go catchup.go
 trust: trust.go
@@ -30,4 +30,4 @@ doctor: doctor.go
 memories: memories.go
 words: words.go
 wiring: wiring.go
-migrations: migrate.go migrateremotecopies.go migratesetupnotifications.go migratenames.go migratestreams.go migratesettings.go migrateprompts.go migrateprocess.go migrateprocess_*.go migraterunnables.go migratestores.go migraterecords.go migraterunfacts.go migratestatusfile.go migratewrites.go migratenotificationwords.go
+migrations: migrate.go migrateremotecopies.go migratesetupnotifications.go migratenames.go migratestreams.go migratesettings.go migrateprompts.go migrateprocess.go migrateprocess_*.go migraterunnables.go migratestores.go migraterecords.go migraterunfacts.go migratestatusfile.go migratestate.go migratewrites.go migratenotificationwords.go
