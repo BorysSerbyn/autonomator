@@ -46,18 +46,35 @@ func (s *appStore) inUse(a *App, name string) error {
 }
 
 func (a *App) openAppsOf(ctx context.Context, plugin string) error {
+	if len(appsNeededBy(a, plugin)) == 0 {
+		return nil
+	}
+	_, err := answeredBy[bool](ctx, a, &pluginAppsAsked{Plugin: plugin})
+	return err
+}
+
+func appsNeededBy(a *App, plugin string) []Resolvable {
+	var out []Resolvable
 	for _, n := range (Plugin{plugin}).Dependencies(a).walk(a) {
-		r, ok := n.Dependency.(Resolvable)
-		if !ok || n.Off {
-			continue
+		if r, ok := n.Dependency.(Resolvable); ok && !n.Off {
+			out = append(out, r)
 		}
-		release, _, err := r.Resolve(ctx, a, false, claim{})
+	}
+	return out
+}
+
+type pluginAppsAsked struct{ Plugin string }
+
+func (q *pluginAppsAsked) answer(ctx context.Context, g *graph) (any, error) {
+	a := g.current()
+	for _, r := range appsNeededBy(a, q.Plugin) {
+		release, err := r.Resolve(ctx, a, false, claim{})
 		if err != nil {
-			return err
+			return nil, err
 		}
 		release()
 	}
-	return nil
+	return true, nil
 }
 
 type appKeeper struct {
@@ -93,7 +110,7 @@ func (k *appKeeper) keep(ctx context.Context, a *App, now time.Time) {
 		if !ok || !on || now.Sub(k.tried[d.Name()]) < appRetry || a.held().blocking(d) != nil {
 			continue
 		}
-		release, _, err := r.Resolve(ctx, a, false, claim{})
+		release, err := r.Resolve(ctx, a, false, claim{})
 		switch {
 		case errors.As(err, new(waitError)):
 		case err != nil:

@@ -12,7 +12,7 @@ func init() {
 	statusWriter = (*App).Changed
 	sendChange = (*App).sendChange
 	sendQuestion = (*App).sendQuestion
-	questions = []question{&notesAsked{}, &trustAsked{}, &runsAsked{}, &hooksAsked{}, &streamsAsked{}, &appsAsked{}, &pluginsAsked{}, &signInsAsked{}, &permissionsAsked{}, &setupAsked{}, &reviewAsked{}, &blockingAsked{}, &catchUpAsked{}}
+	questions = []question{&notesAsked{}, &trustAsked{}, &runsAsked{}, &hooksAsked{}, &streamsAsked{}, &appsAsked{}, &pluginsAsked{}, &signInsAsked{}, &permissionsAsked{}, &setupAsked{}, &reviewAsked{}, &blockingAsked{}, &catchUpAsked{}, &appOpenAsked{}, &pluginAppsAsked{}}
 	stateChanges = []StateChange{&ranRun{}, &foundGaps{}, &catchingUp{}, &healthReset{}, &trusted{}, &trustForgotten{},
 		&notified{}, &acknowledged{}, &delivered{}, &notificationsPruned{}, &mirrored{}, &remoteForgotten{}}
 	alwaysHeld = []func(g *graph){func(g *graph) { g.top() }}

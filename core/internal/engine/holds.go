@@ -5,7 +5,6 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"os"
 	"strings"
 	"time"
 
@@ -13,36 +12,17 @@ import (
 
 	"github.com/BorysSerbyn/autonomator/core/internal/apps"
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/problem"
-	"github.com/BorysSerbyn/autonomator/core/internal/filelock"
 )
 
-func guardOrWait(h apps.Holds) (func(), error) {
-	unguard, err := h.Guard(false)
-	if errors.Is(err, filelock.ErrHeld) {
+func (a *App) claimsOn(name string) *apps.Claims {
+	c, _ := a.held().appClaims.LoadOrStore(name, apps.NewClaims())
+	return c.(*apps.Claims)
+}
+
+func use(ctx context.Context, a *App, name string) (func(), error) {
+	unguard, ok := a.claimsOn(name).TryGuard()
+	if !ok {
 		return nil, waitError{}
-	}
-	return unguard, err
-}
-
-func guardWhenFree(ctx context.Context, h apps.Holds) (func(), error) {
-	for {
-		unguard, err := h.Guard(false)
-		if !errors.Is(err, filelock.ErrHeld) {
-			return unguard, err
-		}
-		select {
-		case <-ctx.Done():
-			return nil, context.Cause(ctx)
-		case <-time.After(turnPoll):
-		}
-	}
-}
-
-func use(ctx context.Context, a *App, name string) (func(), *os.File, error) {
-	h := apps.HoldsOf(a.Layout.Locks(), name)
-	unguard, err := guardOrWait(h)
-	if err != nil {
-		return nil, nil, err
 	}
 	defer unguard()
 	if by := a.reopenUnheld(ctx, name); len(by) > 0 {
@@ -50,53 +30,44 @@ func use(ctx context.Context, a *App, name string) (func(), *os.File, error) {
 		if len(by) > 1 {
 			verb = "hold"
 		}
-		return nil, nil, waitError{fmt.Sprintf("waiting for %s: %s %s it closed", name, strings.Join(by, ", "), verb)}
+		return nil, waitError{fmt.Sprintf("waiting for %s: %s %s it closed", name, strings.Join(by, ", "), verb)}
 	}
-	f, release, err := h.Use()
-	return release, f, err
+	return a.claimsOn(name).Use(), nil
 }
 
-func (a *App) hold(ctx context.Context, name string, c claim) (func(), *os.File, error) {
+func (a *App) hold(ctx context.Context, name string, c claim) (func(), error) {
 	if !c.holds {
-		return func() {}, nil, nil
+		return func() {}, nil
 	}
-	h := apps.HoldsOf(a.Layout.Locks(), name)
-	unguard, err := guardOrWait(h)
-	if err != nil {
-		return nil, nil, err
+	claims := a.claimsOn(name)
+	unguard, ok := claims.TryGuard()
+	if !ok {
+		return nil, waitError{}
 	}
 	defer unguard()
-	f, free, err := h.Hold(c.by)
-	switch {
-	case errors.Is(err, apps.ErrInUse):
-		return nil, nil, waitError{"waiting for " + name + ": " + err.Error()}
-	case errors.Is(err, filelock.ErrHeld):
-		return nil, nil, waitError{}
-	case err != nil:
-		return nil, nil, err
+	free, err := claims.Hold(c.by)
+	if errors.Is(err, apps.ErrInUse) {
+		return nil, waitError{"waiting for " + name + ": " + err.Error()}
 	}
+	h := apps.HoldsOf(a.Layout.Locks(), name)
 	if err := a.quitApp(ctx, h, name); err != nil {
 		free()
 		a.reopenUnheld(context.Background(), name)
-		return nil, nil, err
+		return nil, err
 	}
 	return func() {
-		unguard, err := h.Guard(true)
-		free()
-		if err != nil {
-			logf("apps: %s: %v", name, err)
-			return
-		}
+		unguard, _ := claims.Guard(context.Background())
 		defer unguard()
+		free()
 		a.reopenUnheld(context.Background(), name)
-	}, f, nil
+	}, nil
 }
 
 var reopenRetry = 5 * time.Minute
 
 func (a *App) reopenUnheld(ctx context.Context, name string) []string {
 	h := apps.HoldsOf(a.Layout.Locks(), name)
-	if by := h.Holders(); len(by) > 0 {
+	if by := a.claimsOn(name).Holders(); len(by) > 0 {
 		return by
 	}
 	wasRunning, closed := h.Record()
@@ -180,13 +151,8 @@ func (a *App) reopenFailure(name string) *problem.Problem {
 
 func recoverHolds(ctx context.Context, a *App) {
 	for _, name := range apps.ClosedApps(a.Layout.Locks()) {
-		h := apps.HoldsOf(a.Layout.Locks(), name)
-		unguard, err := h.Guard(false)
-		if errors.Is(err, filelock.ErrHeld) {
-			continue
-		}
-		if err != nil {
-			logf("apps: %s: %v", name, err)
+		unguard, ok := a.claimsOn(name).TryGuard()
+		if !ok {
 			continue
 		}
 		a.reopenUnheld(ctx, name)
@@ -224,22 +190,27 @@ func (a *App) quitApp(ctx context.Context, h apps.Holds, name string) error {
 }
 
 func (a *App) OpenExternalApp(ctx context.Context, name string) error {
-	h := apps.HoldsOf(a.Layout.Locks(), name)
-	unguard, err := guardWhenFree(ctx, h)
+	_, err := answeredBy[bool](ctx, a, &appOpenAsked{Name: name})
+	return err
+}
+
+type appOpenAsked struct{ Name string }
+
+func (q *appOpenAsked) answer(ctx context.Context, g *graph) (any, error) {
+	a := g.current()
+	claims := a.claimsOn(q.Name)
+	unguard, err := claims.Guard(ctx)
 	if err != nil {
-		return err
+		return nil, err
 	}
-	if by := h.Holders(); len(by) > 0 {
+	if by := claims.Holders(); len(by) > 0 {
 		unguard()
-		return fmt.Errorf("%s is held closed by %s: it opens again when they're done", name, strings.Join(by, ", "))
+		return nil, fmt.Errorf("%s is held closed by %s: it opens again when they're done", q.Name, strings.Join(by, ", "))
 	}
-	_, release, err := h.Use()
+	release := claims.Use()
 	unguard()
-	if err != nil {
-		return err
-	}
 	defer release()
-	return a.openApp(ctx, name)
+	return true, a.openApp(ctx, q.Name)
 }
 
 func (a *App) forgetHolds(name string) error {

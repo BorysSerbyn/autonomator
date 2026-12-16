@@ -139,7 +139,7 @@ func TestARunningDaemonKeepsTheOldStateFilesForItsNextStart(t *testing.T) {
 	if err := os.WriteFile(a.Layout.RunFacts(), []byte(facts), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	if err := os.WriteFile(a.Layout.Migrated(), []byte(strconv.Itoa(len(migrations)-1)), 0o600); err != nil {
+	if err := os.WriteFile(a.Layout.Migrated(), []byte(strconv.Itoa(slices.IndexFunc(migrations, func(m migration) bool { return reflect.ValueOf(m).Pointer() == reflect.ValueOf(oneStateFile).Pointer() }))), 0o600); err != nil {
 		t.Fatal(err)
 	}
 	unlock, err := filelock.Lock(a.Layout.DaemonLock(), false)

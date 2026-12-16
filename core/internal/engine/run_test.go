@@ -213,41 +213,6 @@ func TestCatchingUpWarnsPastTheUsageLimit(t *testing.T) {
 	}
 }
 
-func TestWhatWaitedBehindAnInterruptedRun(t *testing.T) {
-	engine.FastPolls(t)
-	gate := make(chan struct{})
-	defer close(gate)
-	a := enginetest.Fixture(t, map[string]string{"manual": "queue", "sched": "queue"}, map[string]chan struct{}{"manual": gate})
-	execute := func(ctx context.Context, name string, o engine.RunOptions) chan error {
-		r, _ := a.Runnable(name)
-		done := make(chan error, 1)
-		go func() {
-			_, err := a.Run(ctx, r, o)
-			done <- err
-		}()
-		return done
-	}
-	ctx, cancel := context.WithCancel(context.Background())
-	manual := execute(ctx, "manual", engine.RunOptions{})
-	enginetest.WaitOutcome(t, a, "manual", runstatus.OutcomeRunning)
-	sched := execute(context.Background(), "sched", engine.RunOptions{StaleAfter: time.Now().Add(30 * time.Millisecond)})
-	enginetest.WaitOutcome(t, a, "sched", runstatus.OutcomeQueued)
-	time.Sleep(40 * time.Millisecond)
-	cancel()
-	if err := <-manual; !errors.Is(err, context.Canceled) {
-		t.Fatalf("cancelled run returned %v", err)
-	}
-	if run := enginetest.LastRun(a, "manual"); run.Outcome != runstatus.OutcomeFailed || !strings.Contains(run.Reason, "interrupted") {
-		t.Fatalf("recorded %+v", run)
-	}
-	if err := <-sched; err == nil || !strings.Contains(err.Error(), "missed") {
-		t.Fatalf("stale run: %v", err)
-	}
-	if run := enginetest.LastRun(a, "sched"); run.Outcome != runstatus.OutcomeMissed {
-		t.Fatalf("recorded %+v", run)
-	}
-}
-
 func TestStopEndsEveryRunThatBeganBeforeIt(t *testing.T) {
 	gate := make(chan struct{})
 	defer close(gate)

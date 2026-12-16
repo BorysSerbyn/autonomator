@@ -59,7 +59,7 @@ func (a *App) Daemon(ctx context.Context) error {
 	}
 	judged = newJudging(live)
 	a.passNow = wake.poke
-	a.recordInterrupted(true)
+	a.recordInterrupted()
 	a.prepare()
 
 	pl := newPipeline(ctx, a)
@@ -123,21 +123,20 @@ func lockAlone(ctx context.Context, path string) (func(), error) {
 	}
 }
 
-func (a *App) recordInterrupted(starting bool) {
+func (a *App) recordInterrupted() {
 	f, err := a.RunFacts()
 	if err != nil {
 		logf("run status: %v", err)
 		return
 	}
 	for name, r := range f.Hooks {
-		if starting && r.CatchingUp != nil {
+		if r.CatchingUp != nil {
 			if err := a.change(&catchingUp{Name: name}); err != nil {
 				logf("%s: %v", name, err)
 			}
 		}
 		run, now := r.LastRun, time.Now()
-		interrupted := run != nil && (run.Outcome == runstatus.OutcomeRunning || starting && run.Outcome == runstatus.OutcomeQueued)
-		if !interrupted || filelock.Held(a.Layout.HookLock(name)) {
+		if run == nil || run.Outcome != runstatus.OutcomeRunning && run.Outcome != runstatus.OutcomeQueued {
 			continue
 		}
 		run.Reason, run.ReasonSays = "interrupted: the scheduler stopped during the run", said.Text{}
@@ -203,7 +202,6 @@ func (a *App) tick(ctx context.Context, pl *pipeline, plan func() (*pass, error)
 		logf("scheduler: %v", err)
 		problem = said.TextOf(err)
 	}
-	a.recordInterrupted(false)
 	live.scheduler.Store(&problem)
 	if _, err := judged.judge(true); err != nil {
 		logf("run status: %v", err)

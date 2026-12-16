@@ -94,7 +94,7 @@ func (a *App) run(ctx context.Context, x *Automation, o RunOptions, note func(ru
 		return nil, nil, err
 	}
 	r := &runRecord{a: a, x: x, occ: occ, dryRun: o.DryRun, queuedAt: o.QueuedAt, live: runstatus.Run{Folder: cfg.WorkFolder}, note: note}
-	release, inherit, err := takeTurn(ctx, a, x, !cfg.Queued, o.DryRun, func(reason string) {
+	release, err := takeTurn(ctx, a, x, o.DryRun, func(reason string) {
 		if r.queuedAt == nil {
 			r.queuedAt = &called
 		}
@@ -138,7 +138,7 @@ func (a *App) run(ctx context.Context, x *Automation, o RunOptions, note func(ru
 	runCtx, cancel := context.WithDeadline(ctx, deadline)
 	defer cancel()
 	res, err := carryOut(runCtx, a, x, runContext{
-		occ: occ, started: started, dryRun: o.DryRun, log: o.Log, cfg: cfg, id: id, inherit: inherit,
+		occ: occ, started: started, dryRun: o.DryRun, log: o.Log, cfg: cfg, id: id,
 		note: func(change func(*runstatus.Run)) {
 			change(&r.live)
 			r.record(running)

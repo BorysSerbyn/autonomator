@@ -3,7 +3,6 @@ package engine
 import (
 	"cmp"
 	"context"
-	"os"
 	"slices"
 	"strings"
 	"time"
@@ -26,7 +25,7 @@ type Dependency interface {
 
 type Resolvable interface {
 	Dependency
-	Resolve(ctx context.Context, a *App, off bool, c claim) (release func(), keep *os.File, err error)
+	Resolve(ctx context.Context, a *App, off bool, c claim) (release func(), err error)
 }
 
 type Named interface{ Named() said.Text }
@@ -146,7 +145,7 @@ type claim struct {
 
 var turnPoll = 500 * time.Millisecond
 
-type turnStep func() (release func(), inherit *os.File, err error)
+type turnStep func() (release func(), err error)
 
 type waitError struct{ reason string }
 
@@ -162,19 +161,19 @@ func (ds Dependencies) meet(ctx context.Context, a *App, c claim, blocking func(
 	slices.SortStableFunc(ns, func(x, y node) int { return strings.Compare(x.Name(), y.Name()) })
 	steps := make([]turnStep, len(ns))
 	for i, n := range ns {
-		steps[i] = func() (func(), *os.File, error) {
+		steps[i] = func() (func(), error) {
 			unmet, err := blocking()
 			if err != nil {
-				return nil, nil, err
+				return nil, err
 			}
 			if p, ok := unmet[objectKey(n.Dependency)]; ok {
 				p.On = n.Dependency
-				return nil, nil, unmetError{p, cmp.Or(n.outcome(), runstatus.OutcomeFailed)}
+				return nil, unmetError{p, cmp.Or(n.outcome(), runstatus.OutcomeFailed)}
 			}
 			if r, ok := n.Dependency.(Resolvable); ok {
 				return r.Resolve(ctx, a, n.Off, c)
 			}
-			return func() {}, nil, nil
+			return func() {}, nil
 		}
 	}
 	return steps, nil
