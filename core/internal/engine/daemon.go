@@ -62,7 +62,7 @@ func (a *App) Daemon(ctx context.Context) error {
 	recordAgentProblem(a.Layout)
 	remotes := newRemoteKeeper(a.Layout)
 	remotes.changed = wake.poke
-	pass := passer(ctx, reload, pl, remotes)
+	pass, live := passer(ctx, reload, pl, remotes), newGraph()
 	go stopWaiting(ctx, a, pl.disp)
 	go servePermissionRequests(ctx, a, pl, reload, newFollower(wake))
 
@@ -74,7 +74,7 @@ func (a *App) Daemon(ctx context.Context) error {
 			sysenv.Wait(ctx, WakeSettle)
 		}
 		lastTick = time.Now()
-		a.tick(ctx, pl, pass)
+		a.tick(ctx, pl, pass, live)
 		if time.Since(lastPrune) > time.Hour {
 			if cur, err := reload(); err == nil {
 				pruneHistory(cur)
@@ -150,16 +150,17 @@ func passer(ctx context.Context, reload func() (*App, error), pl *pipeline, remo
 		apps.keep(ctx, cur, time.Now())
 		pl.sync(ctx, cur, p.listening)
 		remotes.sync(ctx, cur.Config.Remotes, cur.remoteOtherApps())
-		p.now = time.Now()
+		p.app, p.now = cur, time.Now()
 		return p, nil
 	}
 }
 
-func (a *App) tick(ctx context.Context, pl *pipeline, plan func() (*pass, error)) {
+func (a *App) tick(ctx context.Context, pl *pipeline, plan func() (*pass, error), live *graph) {
 	var problem said.Text
+	cur := a
 	p, err := plan()
 	if err == nil {
-		err = pl.tick(ctx, p)
+		cur, err = p.app, pl.tick(ctx, p)
 	}
 	if err != nil && ctx.Err() == nil {
 		logf("scheduler: %v", err)
@@ -169,7 +170,7 @@ func (a *App) tick(ctx context.Context, pl *pipeline, plan func() (*pass, error)
 	if err := runstatus.SetProblem(a.Layout.RunFacts(), problem); err != nil {
 		logf("run status: %v", err)
 	}
-	if err := a.WriteStatus(time.Now()); err != nil {
+	if err := cur.writeStatus(live, time.Now()); err != nil {
 		logf("run status: %v", err)
 	}
 	a.logStatusChanges()
@@ -216,6 +217,7 @@ func heartbeat(ctx context.Context, path string) {
 }
 
 type pass struct {
+	app       *App
 	clocked   []clock.Hook
 	listening map[string][]listener
 	now       time.Time

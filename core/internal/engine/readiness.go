@@ -59,7 +59,7 @@ func (a *App) Assess(x *Hook) Readiness { return a.graph().assess(x) }
 
 func (g *graph) assess(x *Hook) Readiness {
 	a := g.a
-	rd := Readiness{node: &automation{x: x}}
+	rd := Readiness{node: g.automation(x)}
 	rd.all, rd.action = x.walk(a)
 	var err error
 	if rd.Config, err = a.RunConfig(x); err != nil {

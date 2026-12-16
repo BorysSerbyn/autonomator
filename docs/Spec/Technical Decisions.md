@@ -2373,3 +2373,10 @@ After "every node holds its definition and its state", a dependency was still on
 ### Rejected
 - **Unmet as "has an error problem"**: a failing stream would stop its hooks listening again, which phase 1 undid on purpose
 - **One state interface for every kind**: a sign-in's state and a stream's have nothing in common, and the interface only existed to make the wrapper node work
+
+## Decision: the daemon keeps one graph, and each judgement reloads it
+The objects were built again for every judgement, in the daemon too. Now the daemon keeps one graph for as long as it runs. Each judgement reloads it with the app it loaded for its pass: the object for each thing still reached is kept, by its kind and name, and gathered again; an automation is kept by its name, holding its latest definition; whatever wasn't reached is forgotten. A command builds a graph of its own for one judgement, which is the same code with nothing kept. The graph holds the pass's app, the objects never do, so nothing kept outlives the app it was gathered with.
+
+### Rejected
+- **The graph as a field of the app**: the app is loaded again every pass, and its concept would depend on the dependencies' (a cycle)
+- **Judging with the app the daemon started with**: its per-app readings (sign-ins) were kept for as long as the daemon ran, so a sign-in made later never reached the daemon's status
