@@ -122,7 +122,7 @@ func syncGaps(a *App, x *Hook, cfg *RunConfig) {
 		err = runstatus.SetGaps(a.Layout.RunFacts(), name, gaps)
 	}
 	if err == nil {
-		err = a.WriteStatus(now)
+		err = a.statusChanged(now)
 	}
 	if err != nil {
 		fmt.Fprintln(os.Stderr, "warning: could not record gaps:", err)

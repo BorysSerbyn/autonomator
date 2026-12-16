@@ -3,13 +3,10 @@ package engine
 import (
 	"time"
 
+	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/problem"
 	"github.com/BorysSerbyn/autonomator/core/internal/notifications"
 	"github.com/BorysSerbyn/autonomator/core/internal/runstatus"
 )
-
-func (a *App) RunStatus() (*runstatus.Status, error) { return runstatus.Load(a.Layout.RunStatus()) }
-
-func (a *App) RunFacts() (*runstatus.Facts, error) { return runstatus.LoadFacts(a.Layout.RunFacts()) }
 
 func (a *App) WriteStatus(now time.Time) error {
 	return runstatus.Write(a.Layout.RunStatus(), now, func(was *runstatus.Status) (*runstatus.Status, error) {
@@ -26,14 +23,17 @@ func (a *App) status(alive bool, now time.Time) (*runstatus.Status, error) {
 	if err != nil {
 		return nil, err
 	}
-	t, err := a.Tree(Facts{Facts: facts, Alive: alive, Waiting: waiting}, now)
+	top, entries, err := a.graph(facts, alive, waiting, now)
 	if err != nil {
 		return nil, err
 	}
-	s := &runstatus.Status{Entries: t.entries, Remotes: facts.Remotes, PendingAcknowledgements: len(waiting),
+	s := &runstatus.Status{Entries: entries, Remotes: facts.Remotes, PendingAcknowledgements: len(waiting),
 		Waiting: waiting[:min(len(waiting), runstatus.WaitingShown)], Reasons: []runstatus.Reason{}}
-	for _, p := range t.App.All() {
-		target := appTarget(p)
+	for _, p := range problemsBelow(top) {
+		target := p.On.Target()
+		if p.On == problem.Thing(top) && p.Setup {
+			target = runstatus.Target{Action: "show-setup"}
+		}
 		s.Reasons = append(s.Reasons, runstatus.Reason{Target: target, Text: p.What.String(), Detail: p.Fix.String(),
 			Health: runstatus.Health(p.Severity), Failed: target.Run != "" && !target.Gaps, Setup: p.Setup})
 		if p.Setup {

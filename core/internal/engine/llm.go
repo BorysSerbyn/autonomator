@@ -267,7 +267,7 @@ func (rd *Readiness) CheckTools(ctx context.Context, a *App, r prompts.Prompt) {
 	case err == nil:
 	case !errors.As(err, &nr):
 		rd.Problems = append(rd.Problems, problem.Problem{What: said.T(err.Error())})
-	case SignIn{nr.Server}.Unmet(a, false) == nil:
+	case SignIn{nr.Server}.read(a, false).unmet() == nil:
 		rd.Problems = append(rd.Problems, problem.Problem{What: said.T(err.Error()), Fix: said.T(said.Cmd("auth", "login", nr.Server))})
 	}
 }

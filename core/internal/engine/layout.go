@@ -1,7 +1,13 @@
 package engine
 
 import (
+	"errors"
+	"os"
 	"path/filepath"
+	"time"
+
+	"github.com/BorysSerbyn/autonomator/core/internal/filelock"
+	"github.com/BorysSerbyn/autonomator/core/internal/runstatus"
 
 	"github.com/BorysSerbyn/autonomator/core/internal/apps"
 	"github.com/BorysSerbyn/autonomator/core/internal/streams"
@@ -119,3 +125,23 @@ func (l Layout) DaemonLock() string { return l.in("daemon.lock") }
 func (l Layout) SSHAgentProblem() string { return l.in("ssh-agent-problem") }
 
 func (l Layout) WakeRequest() string { return l.in("wake") }
+
+func (a *App) CatchingUp(name string) bool {
+	if _, err := os.Stat(a.Layout.CatchUpLock(name)); err != nil {
+		return false
+	}
+	unlock, err := filelock.Lock(a.Layout.CatchUpLock(name), false)
+	if err != nil {
+		return errors.Is(err, filelock.ErrHeld)
+	}
+	unlock()
+	return false
+}
+
+func (a *App) RunStatus() (*runstatus.Status, error) { return runstatus.Load(a.Layout.RunStatus()) }
+
+func (a *App) RunFacts() (*runstatus.Facts, error) { return runstatus.LoadFacts(a.Layout.RunFacts()) }
+
+var statusWriter func(a *App, now time.Time) error
+
+func (a *App) statusChanged(now time.Time) error { return statusWriter(a, now) }

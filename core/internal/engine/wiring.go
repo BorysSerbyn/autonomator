@@ -9,6 +9,7 @@ func init() {
 	installedStores = []Store{Hooks, Streams}
 	promptStore = Hooks
 	listenersOf = (*App).listeners
+	statusWriter = (*App).WriteStatus
 	afterRuns = []afterRun{
 		syncGaps,
 		func(a *App, _ *Hook, _ *RunConfig) { notifyTurnedRed(a) },

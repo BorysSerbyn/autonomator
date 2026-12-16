@@ -41,7 +41,7 @@ func recordUnmet(a *App) ([]string, error) {
 	for _, x := range all {
 		unmet[x.Name()] = []string{}
 		for _, n := range x.Dependencies(a).walk(a) {
-			if len(n.open) > 0 && n.Unmet(a, n.Off) != nil {
+			if len(n.open) > 0 && n.row.unmet(a) != nil {
 				unmet[x.Name()] = append(unmet[x.Name()], unmetKey(n.Name(), n.Off))
 			}
 		}
@@ -122,7 +122,7 @@ func servePermissionRequests(ctx context.Context, a *App, pl *pipeline, reload f
 				}
 				recordDependencies(cur, pl, time.Now())
 				logf("permissions: %s is %s", name, cur.PermissionState().Of(name))
-				if err := cur.WriteStatus(time.Now()); err != nil {
+				if err := cur.statusChanged(time.Now()); err != nil {
 					logf("run status: %v", err)
 				}
 				f.wake.poke()

@@ -20,14 +20,24 @@ func (p Plugin) Name() string           { return p.name }
 func (Plugin) Target() runstatus.Target { return runstatus.Target{Action: "show-app"} }
 func (p Plugin) Named() said.Text       { return said.T("its plugin " + p.name) }
 
-func (p Plugin) Unmet(a *App, _ bool) *problem.Problem {
-	if _, ok := a.Plugins.Find(p.name); !ok {
-		return &problem.Problem{What: said.T("no installed plugin or server provides " + p.name), Severity: problem.Error}
+type pluginState struct {
+	name      string
+	installed bool
+}
+
+func (p Plugin) read(a *App, _ bool) state {
+	_, ok := a.Plugins.Find(p.name)
+	return pluginState{p.name, ok}
+}
+
+func (s pluginState) unmet() *problem.Problem {
+	if !s.installed {
+		return &problem.Problem{What: said.T("no installed plugin or server provides " + s.name), Severity: problem.Error}
 	}
 	return nil
 }
 
-func (Plugin) problems(*App) []problem.Problem { return nil }
+func (pluginState) problems() []problem.Problem { return nil }
 
 func (Plugin) outcome() runstatus.Outcome { return "" }
 func (Plugin) untrusted(*App) said.Text   { return said.Text{} }
