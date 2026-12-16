@@ -127,16 +127,15 @@ type Remote struct {
 func (r Remote) Down() bool { return r.State != RemoteConnected || !r.SchedulerAlive }
 
 type Target struct {
-	Action  string   `json:"action" jsonschema:"enum=open-url,enum=show-run,enum=show-stream,enum=show-updates,enum=show-setup,enum=show-notifications,enum=show-remotes,enum=show-app" desc:"Action is what choosing it shows, worked out by the core: open-url\n(open URL with the system's default handler), show-run (Hook's\nwindow, on Run if there's one, on its gaps with Gaps), show-stream\n(Stream's window), show-updates (the app's updates), show-setup\n(setup), show-notifications (the notifications waiting for me to\nacknowledge them), show-remotes (Remote, among the remotes) or show-app\n(the app). Frontends map it one to one."`
-	URL     string   `json:"url,omitempty" desc:"URL, for open-url: an http or https link."`
-	Hook    string   "json:\"routine,omitempty\" desc:\"Hook and Run (a history ID, as `runs show` takes it) are what it's about.\""
-	Section string   `json:"section,omitempty" jsonschema:"enum=routines,enum=hooks" desc:"Section is the section Hook is shown in."`
-	Run     string   `json:"run,omitempty"`
-	Gaps    bool     `json:"gaps,omitempty" desc:"Gaps is true, with show-run, when it's about its gaps: show its window\non them."`
-	Stream  string   `json:"stream,omitempty" desc:"Stream is the stream it's about."`
-	Remote  string   `json:"remote,omitempty" desc:"Remote is the remote it's about, or the one it comes from."`
-	Review  bool     `json:"review,omitempty" desc:"Review is true, with show-run, when it's about neither a run nor gaps:\nshow its window on its review."`
-	Command []string "json:\"command,omitempty\" desc:\"Command shows the same in a terminal, for a frontend with no window of\\nits own: the CLI's arguments after its executable (`runs show <run>`,\\n`automations trust <name> --resume`, `automations show <name>`,\\n`streams show <stream>`).\""
+	Action  string `json:"action" jsonschema:"enum=open-url,enum=show-run,enum=show-stream,enum=show-updates,enum=show-setup,enum=show-notifications,enum=show-remotes,enum=show-app" desc:"Action is what choosing it shows, worked out by the core: open-url\n(open URL with the system's default handler), show-run (Hook's\nwindow, on Run if there's one, on its gaps with Gaps), show-stream\n(Stream's window), show-updates (the app's updates), show-setup\n(setup), show-notifications (the notifications waiting for me to\nacknowledge them), show-remotes (Remote, among the remotes) or show-app\n(the app). Frontends map it one to one."`
+	URL     string `json:"url,omitempty" desc:"URL, for open-url: an http or https link."`
+	Hook    string "json:\"routine,omitempty\" desc:\"Hook and Run (a history ID, as `runs show` takes it) are what it's about.\""
+	Section string `json:"section,omitempty" jsonschema:"enum=routines,enum=hooks" desc:"Section is the section Hook is shown in."`
+	Run     string `json:"run,omitempty"`
+	Gaps    bool   `json:"gaps,omitempty" desc:"Gaps is true, with show-run, when it's about its gaps: show its window\non them."`
+	Stream  string `json:"stream,omitempty" desc:"Stream is the stream it's about."`
+	Remote  string `json:"remote,omitempty" desc:"Remote is the remote it's about, or the one it comes from."`
+	Review  bool   `json:"review,omitempty" desc:"Review is true, with show-run, when it's about neither a run nor gaps:\nshow its window on its review."`
 }
 
 var Actions = []string{"open-url", "show-run", "show-stream", "show-updates", "show-setup", "show-notifications", "show-remotes", "show-app"}

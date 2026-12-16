@@ -166,13 +166,7 @@
     "action": "show-run",
     "routine": "timesheet",
     "section": "routines",
-    "review": true,
-    "command": [
-      "automations",
-      "trust",
-      "timesheet",
-      "--resume"
-    ]
+    "review": true
   },
   "readOnlyNote": "Read-only: the app's copy. Update it from a terminal (`autono automations update timesheet --from <file>`).",
   "facts": [

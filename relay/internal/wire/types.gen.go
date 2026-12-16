@@ -380,16 +380,15 @@ type RunStatusShown struct {
 }
 
 type RunStatusTarget struct {
-	Action  string   `json:"action"`
-	URL     string   `json:"url,omitempty"`
-	Hook    string   `json:"routine,omitempty"`
-	Section string   `json:"section,omitempty"`
-	Run     string   `json:"run,omitempty"`
-	Gaps    bool     `json:"gaps,omitempty"`
-	Stream  string   `json:"stream,omitempty"`
-	Remote  string   `json:"remote,omitempty"`
-	Review  bool     `json:"review,omitempty"`
-	Command []string `json:"command,omitempty"`
+	Action  string `json:"action"`
+	URL     string `json:"url,omitempty"`
+	Hook    string `json:"routine,omitempty"`
+	Section string `json:"section,omitempty"`
+	Run     string `json:"run,omitempty"`
+	Gaps    bool   `json:"gaps,omitempty"`
+	Stream  string `json:"stream,omitempty"`
+	Remote  string `json:"remote,omitempty"`
+	Review  bool   `json:"review,omitempty"`
 }
 
 type RunStatusWaiting struct {

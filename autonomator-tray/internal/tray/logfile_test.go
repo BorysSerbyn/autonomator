@@ -52,22 +52,21 @@ func TestTheLogHasTheWindowsAppsErrors(t *testing.T) {
 		log.SetOutput(out)
 	})
 	cliPath := windowsApp(t, "echo 'no OpenGL here' >&2; exit 1\n")
-	opened := make(chan struct{})
-	if err := openWindow(display, cliPath, Window{Kind: SettingsWindow}, func() error { close(opened); return nil }); err != nil {
+	failed := make(chan error, 1)
+	if err := openWindow(display, cliPath, Window{Kind: SettingsWindow}, func(err error) { failed <- err }); err != nil {
 		t.Fatal(err)
 	}
 	select {
-	case <-opened:
+	case err := <-failed:
+		if !strings.Contains(err.Error(), "what it said is in the log") {
+			t.Errorf("the alert: %v", err)
+		}
 	case <-time.After(10 * time.Second):
-		t.Fatal("not opened in the terminal")
+		t.Fatal("no failure said")
 	}
 	b, _ := os.ReadFile(path)
 	if !strings.Contains(string(b), "no OpenGL here\n") ||
-		!strings.Contains(string(b), "the settings window didn't open (exit status 1: what it said is above); opening it in a terminal") {
-		t.Fatalf("%s", b)
-	}
-	_ = openWindow(display, windowsApp(t, ""), Window{Kind: SetupWindow}, func() error { return nil })
-	if b, _ := os.ReadFile(path); !strings.Contains(string(b), "the setup window: no windows app at ") {
+		!strings.Contains(string(b), "the settings window didn't open (exit status 1: what it said is in the log)") {
 		t.Fatalf("%s", b)
 	}
 }

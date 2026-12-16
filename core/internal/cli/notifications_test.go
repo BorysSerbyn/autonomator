@@ -28,9 +28,9 @@ func TestNotificationClick(t *testing.T) {
 		n    notifications.Notification
 		want engine.ClickOutput
 	}{
-		{notifications.Notification{Source: notifications.SourceSystem, Title: "r failed", Target: runstatus.Target{Hook: "r", Run: "r/1"}}, engine.ClickOutput{Target: runstatus.Target{Action: "show-run", Hook: "r", Run: "r/1", Command: []string{"runs", "show", "r/1"}}}},
-		{notifications.Notification{Source: notifications.SourceSystem, Title: "h can't run", Target: runstatus.Target{Hook: "h"}}, engine.ClickOutput{Target: runstatus.Target{Action: "show-run", Hook: "h", Review: true, Command: []string{"automations", "trust", "h", "--resume"}}}},
-		{notifications.Notification{Source: notifications.SourceSystem, Title: "keys is failing", Target: runstatus.Target{Stream: "keys"}}, engine.ClickOutput{Target: runstatus.Target{Action: "show-stream", Stream: "keys", Command: []string{"streams", "show", "keys"}}}},
+		{notifications.Notification{Source: notifications.SourceSystem, Title: "r failed", Target: runstatus.Target{Hook: "r", Run: "r/1"}}, engine.ClickOutput{Target: runstatus.Target{Action: "show-run", Hook: "r", Run: "r/1"}}},
+		{notifications.Notification{Source: notifications.SourceSystem, Title: "h can't run", Target: runstatus.Target{Hook: "h"}}, engine.ClickOutput{Target: runstatus.Target{Action: "show-run", Hook: "h", Review: true}}},
+		{notifications.Notification{Source: notifications.SourceSystem, Title: "keys is failing", Target: runstatus.Target{Stream: "keys"}}, engine.ClickOutput{Target: runstatus.Target{Action: "show-stream", Stream: "keys"}}},
 		{notifications.Notification{Source: notifications.SourceRun, Title: "PR", Target: runstatus.Target{URL: "https://github.com/o/r/pull/1"}}, engine.ClickOutput{Target: runstatus.Target{Action: "open-url", URL: "https://github.com/o/r/pull/1"}}},
 		{notifications.Notification{Source: notifications.SourceSystem, Title: "Updated"}, engine.ClickOutput{Target: runstatus.Target{Action: "show-app"}}},
 		{notifications.Notification{Source: notifications.SourceSystem, Title: "Updated to 2.0.0", Target: runstatus.Target{Action: "show-updates"}}, engine.ClickOutput{Target: runstatus.Target{Action: "show-updates"}}},

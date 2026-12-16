@@ -123,7 +123,6 @@ func newNotificationsOpenCmd() *cobra.Command {
 					return err
 				}
 			}
-			views.Aim(&out.Target)
 			text := strings.TrimSpace(out.Action + " " + cmp.Or(out.Run, out.Hook, out.Stream, out.URL))
 			if out.Acknowledged {
 				text += " (acknowledged)"
@@ -163,9 +162,6 @@ func newNotificationsAckCmd() *cobra.Command {
 			if failed != nil && len(done) == 0 {
 				return failed
 			}
-			for i := range done {
-				views.Note(&done[i])
-			}
 			titles := make([]string, len(done))
 			for i, n := range done {
 				titles[i] = n.Title
@@ -173,9 +169,6 @@ func newNotificationsAckCmd() *cobra.Command {
 			text := "Nothing was waiting."
 			if len(done) > 0 {
 				text = fmt.Sprintf("Acknowledged %d: %s", len(done), strings.Join(titles, "; "))
-			}
-			for i := range done {
-				views.Aim(&done[i].Target)
 			}
 			if err := emit(cmd, AckOutput{Acknowledged: done}, text); err != nil {
 				return err

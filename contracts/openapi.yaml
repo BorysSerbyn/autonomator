@@ -309,15 +309,6 @@ components:
             - show-remotes
             - show-app
           type: string
-        command:
-          description: |-
-            Command shows the same in a terminal, for a frontend with no window of
-            its own: the CLI's arguments after its executable (`runs show <run>`,
-            `automations trust <name> --resume`, `automations show <name>`,
-            `streams show <stream>`).
-          items:
-            type: string
-          type: array
         gaps:
           description: |-
             Gaps is true, with show-run, when it's about its gaps: show its window
@@ -1167,15 +1158,6 @@ components:
           type: string
         body:
           type: string
-        command:
-          description: |-
-            Command shows the same in a terminal, for a frontend with no window of
-            its own: the CLI's arguments after its executable (`runs show <run>`,
-            `automations trust <name> --resume`, `automations show <name>`,
-            `streams show <stream>`).
-          items:
-            type: string
-          type: array
         deliveredAt:
           description: DeliveredAt is when a frontend showed it; absent until then.
           format: date-time
@@ -1465,15 +1447,6 @@ components:
           type: string
         body:
           type: string
-        command:
-          description: |-
-            Command shows the same in a terminal, for a frontend with no window of
-            its own: the CLI's arguments after its executable (`runs show <run>`,
-            `automations trust <name> --resume`, `automations show <name>`,
-            `streams show <stream>`).
-          items:
-            type: string
-          type: array
         deliveredAt:
           description: DeliveredAt is when a frontend showed it; absent until then.
           format: date-time
@@ -2754,15 +2727,6 @@ components:
             - show-remotes
             - show-app
           type: string
-        command:
-          description: |-
-            Command shows the same in a terminal, for a frontend with no window of
-            its own: the CLI's arguments after its executable (`runs show <run>`,
-            `automations trust <name> --resume`, `automations show <name>`,
-            `streams show <stream>`).
-          items:
-            type: string
-          type: array
         detail:
           type: string
         detailSays:
@@ -3022,15 +2986,6 @@ components:
             - show-remotes
             - show-app
           type: string
-        command:
-          description: |-
-            Command shows the same in a terminal, for a frontend with no window of
-            its own: the CLI's arguments after its executable (`runs show <run>`,
-            `automations trust <name> --resume`, `automations show <name>`,
-            `streams show <stream>`).
-          items:
-            type: string
-          type: array
         gaps:
           description: |-
             Gaps is true, with show-run, when it's about its gaps: show its window
