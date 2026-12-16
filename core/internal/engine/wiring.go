@@ -1,10 +1,6 @@
 package engine
 
-import (
-	"time"
-
-	"github.com/BorysSerbyn/autonomator/core/internal/userfiles"
-)
+import "github.com/BorysSerbyn/autonomator/core/internal/userfiles"
 
 func init() {
 	Streams = &streamStore{place{name: "streams", noun: "stream", descFiles: func(r userfiles.Readers) []string { return r.StreamFiles }, dir: Layout.Streams, required: true}}
@@ -15,7 +11,7 @@ func init() {
 	listenersOf = (*App).listeners
 	afterRuns = []afterRun{
 		syncGaps,
-		func(a *App, _ *Hook, _ *RunConfig) { notifyTurnedRed(a, time.Now()) },
+		func(a *App, _ *Hook, _ *RunConfig) { notifyTurnedRed(a) },
 	}
 	onLoad = []func(a *App){func(a *App) { _ = a.Layout.migrateOnce(a.Plugins.Secrets) }, func(a *App) { a.Plugins.OpenApps = a.openAppsOf }}
 	forgetters = []forgetter{forgetInstall, forgetSettings, forgetTrust, forgetSecrets, forgetOwn}

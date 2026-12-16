@@ -135,9 +135,9 @@ func (r Entry) Calm(now time.Time) (Health, said.Text) {
 
 func (s *Status) Red() map[string]Reason {
 	red := map[string]Reason{}
-	for _, why := range s.Reasons {
+	for _, why := range slices.Backward(s.Reasons) {
 		switch {
-		case why.Health != HealthError || why.Remote != "":
+		case why.Health != HealthError || why.Remote != "" || why.Setup:
 		case why.Stream != "":
 			red["stream:"+why.Stream] = why
 		case why.Hook != "":

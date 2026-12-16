@@ -19,7 +19,7 @@ type redSince struct {
 	After string `json:"after,omitempty"`
 }
 
-func notifyTurnedRed(a *App, now time.Time) {
+func notifyTurnedRed(a *App) {
 	tell := true
 	if vals, err := a.Settings(); err == nil && !vals.Bool("runs.failure-notifications") {
 		tell = false

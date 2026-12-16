@@ -202,7 +202,7 @@ func (t *onEvents) problems(a *App) []problem.Problem {
 
 func (t *onEvents) dependencies() Dependencies { return Dependencies{{Stream{t.on.Stream}, false}} }
 
-func (t *onEvents) standing(a *App, x *Hook, rd Readiness, _ time.Time) standing {
+func (t *onEvents) standing(_ *App, x *Hook, rd Readiness, _ time.Time) standing {
 	e := x.entry(rd)
 	e.Stream = t.on.Stream
 	if rd.broken {

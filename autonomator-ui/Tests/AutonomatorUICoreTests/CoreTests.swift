@@ -15,7 +15,7 @@ import Testing
 
 @Test func decodesWhatTheCoreWrites() throws {
     let json = """
-        {"schemaVersion":3,"updatedAt":"2026-11-18T11:28:03.713458-05:00",
+        {"schemaVersion":4,"updatedAt":"2026-11-18T11:28:03.713458-05:00",
          "validUntil":"2026-11-18T11:29:03.713458-05:00","health":"ok","busy":false,
          "routines":[{"name":"standup","section":"routines","sectionTitle":"Routine","noun":"routine","icon":"clock","target":{"action":"show-run"},"enabled":true,"nextRunAt":"2026-11-19T09:20:00-05:00",
            "lastRun":{"startedAt":"2026-11-18T09:20:01.5Z","outcome":"success"}}]}
@@ -32,7 +32,7 @@ import Testing
         return try RunStatus.decode(
             Data(
                 """
-                {"schemaVersion":3,"updatedAt":"2026-11-18T09:30:00Z",\(valid)"health":"\(health)","busy":false,"routines":[]}
+                {"schemaVersion":4,"updatedAt":"2026-11-18T09:30:00Z",\(valid)"health":"\(health)","busy":false,"routines":[]}
                 """.utf8))
     }
     let now = try #require(CoreJSON.parseDate("2026-11-18T09:30:30Z"))
@@ -86,7 +86,7 @@ import Testing
 
 @Test func eachReasonOpensWhatItsAbout() throws {
     let json = """
-        {"schemaVersion":3,"updatedAt":"2026-11-22T14:55:10Z","health":"error","busy":false,
+        {"schemaVersion":4,"updatedAt":"2026-11-22T14:55:10Z","health":"error","busy":false,
          "routines":[{"name":"home-joke","section":"hooks","sectionTitle":"Hook","noun":"hook","icon":"bolt","target":{"action":"show-run"},"enabled":true,"stream":"home-key","health":"error",
                       "problems":[{"text":"home-key is failing: can't listen to the keyboard","stream":"home-key"}]}],
          "reasons":[{"action":"show-stream","stream":"home-key","health":"error",
@@ -131,7 +131,7 @@ import Testing
         try RunStatus.decode(
             Data(
                 """
-                {"schemaVersion":3,"updatedAt":"2026-11-18T09:30:00Z","validUntil":"\(validUntil)",
+                {"schemaVersion":4,"updatedAt":"2026-11-18T09:30:00Z","validUntil":"\(validUntil)",
                  "health":"ok","busy":\(busy),"routines":[]}
                 """.utf8))
     }
@@ -143,7 +143,7 @@ import Testing
 }
 
 @Test func statusStreamSplitsLines() {
-    let one = #"{"schemaVersion":3,"updatedAt":"2026-11-18T09:30:00Z","health":"ok","busy":false,"routines":[]}"#
+    let one = #"{"schemaVersion":4,"updatedAt":"2026-11-18T09:30:00Z","health":"ok","busy":false,"routines":[]}"#
     var buffer = Data((one + "\n" + one.prefix(20)).utf8)
     let lines = StatusStream.lines(from: &buffer)
     #expect(lines.count == 1)
@@ -176,15 +176,15 @@ private func ran(_ log: URL) -> [String] {
 }
 
 @Test func reopeningShowsSetupWhileSetupIsLeftElseSettings() throws {
-    func status(_ setupLeft: String) throws -> RunStatus {
+    func status(_ setup: String) throws -> RunStatus {
         try RunStatus.decode(
             Data(
                 """
-                {"schemaVersion":3,"updatedAt":"2026-11-18T09:30:00Z","health":"ok","busy":false,"routines":[]\(setupLeft)}
+                {"schemaVersion":4,"updatedAt":"2026-11-18T09:30:00Z","health":"ok","busy":false,"routines":[]\(setup)}
                 """.utf8))
     }
-    #expect(Lifecycle.reopenWindow(for: try status(#","setupLeft":["backend"]"#)) == .setup)
-    #expect(Lifecycle.reopenWindow(for: try status(#","setupLeft":[]"#)) == .settings)
+    #expect(Lifecycle.reopenWindow(for: try status(#","setup":1"#)) == .setup)
+    #expect(Lifecycle.reopenWindow(for: try status(#","setup":0"#)) == .settings)
     #expect(Lifecycle.reopenWindow(for: try status("")) == .settings)
     #expect(Lifecycle.reopenWindow(for: nil) == .settings)
 }
@@ -555,7 +555,7 @@ private func waitingStatus(_ ids: [String]) throws -> RunStatus {
     try RunStatus.decode(
         Data(
             """
-            {"schemaVersion":3,"updatedAt":"2026-11-23T09:00:00Z","health":"error","busy":false,"routines":[],
+            {"schemaVersion":4,"updatedAt":"2026-11-23T09:00:00Z","health":"error","busy":false,"routines":[],
              "pendingAcknowledgements":\(ids.count),"waiting":[\(ids.map { #"{"id":"\#($0)","title":"t"}"# }.joined(separator: ","))]}
             """.utf8))
 }
@@ -564,7 +564,7 @@ private func waitingStatus(_ ids: [String]) throws -> RunStatus {
     let status = try RunStatus.decode(
         Data(
             """
-            {"schemaVersion":3,"updatedAt":"2026-11-23T09:00:00Z","validUntil":"2026-11-23T09:01:00Z",
+            {"schemaVersion":4,"updatedAt":"2026-11-23T09:00:00Z","validUntil":"2026-11-23T09:01:00Z",
              "health":"attention","busy":false,"routines":[],"waiting":[{"id":"n7","title":"a"}],
              "reasons":[{"action":"show-notifications","text":"Needs acknowledgement","detail":"a","health":"attention"},
                         {"action":"show-run","routine":"standup","text":"standup failed","run":"standup/r1","failed":true,"health":"error"}]}
@@ -699,7 +699,7 @@ private let notificationWords = """
     let status = try RunStatus.decode(
         Data(
             #"""
-            {"schemaVersion":3,"updatedAt":"2026-12-05T09:30:00Z","health":"ok","busy":true,
+            {"schemaVersion":4,"updatedAt":"2026-12-05T09:30:00Z","health":"ok","busy":true,
              "routines":[{"name":"standup","section":"routines","sectionTitle":"Routine","noun":"routine","icon":"clock","target":{"action":"show-run","routine":"standup","review":true},"enabled":true,"health":"ok","summary":"Next: 09:20"}]}
             """#.utf8))
     let row = { (name: String, summary: String?, health: String?, running: Bool) in
@@ -728,7 +728,7 @@ private let notificationWords = """
 
 @Test func remoteReasonsOpenWhatTheyreAboutThere() throws {
     let json = """
-        {"schemaVersion":3,"updatedAt":"2026-12-05T09:30:00Z","health":"error","busy":false,"routines":[],
+        {"schemaVersion":4,"updatedAt":"2026-12-05T09:30:00Z","health":"error","busy":false,"routines":[],
          "reasons":[{"action":"show-run","routine":"standup","text":"standup failed","run":"standup/r1","failed":true,"health":"error"},
                     {"action":"show-remotes","remote":"homelab","text":"homelab can't be reached (since 2 minutes)","health":"error"},
                     {"action":"show-run","remote":"homelab","routine":"homelab:digest","text":"homelab: digest failed","run":"homelab:digest/r2","health":"error"},

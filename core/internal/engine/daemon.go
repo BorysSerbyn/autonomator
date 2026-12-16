@@ -172,7 +172,7 @@ func (a *App) tick(ctx context.Context, pl *pipeline, plan func() (*pass, error)
 	if err := a.WriteStatus(time.Now()); err != nil {
 		logf("run status: %v", err)
 	}
-	notifyTurnedRed(a, time.Now())
+	notifyTurnedRed(a)
 }
 
 func shutdown(pl *pipeline, remotes *remoteKeeper) {

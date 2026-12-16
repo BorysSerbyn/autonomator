@@ -86,8 +86,8 @@ import Testing
     let status = try RunStatus.decode(
         Data(
             """
-            {"schemaVersion":3,"updatedAt":"2026-11-18T09:30:00Z","health":"error","busy":false,"routines":[],
-             "setupLeft":["backend","turn-on"],"pendingAcknowledgements":60,
+            {"schemaVersion":4,"updatedAt":"2026-11-18T09:30:00Z","health":"error","busy":false,"routines":[],
+             "setup":2,"pendingAcknowledgements":60,
              "waiting":[{"id":"a","title":"Hi"}]}
             """.utf8))
     #expect(SidebarSection.notifications.badge(for: status) == "60")

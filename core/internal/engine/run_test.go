@@ -28,7 +28,7 @@ func (failingBackend) Run(context.Context, llm.Job) (*llm.Output, error) {
 func TestTurningRedNotifiesOnce(t *testing.T) {
 	a := enginetest.Fixture(t, map[string]string{"r": "queue"}, nil)
 	r, _ := a.Runnable("r")
-	a.NotifyTurnedRed(time.Now())
+	a.NotifyTurnedRed()
 	run := func(b llm.Runner, opts engine.RunOptions) {
 		enginetest.UseBackend(t, b)
 		_, _ = a.Run(context.Background(), r, opts)
@@ -40,17 +40,17 @@ func TestTurningRedNotifiesOnce(t *testing.T) {
 		t.Fatalf("notification: %+v", n)
 	}
 	_ = runstatus.Record(a.Layout.RunFacts(), "r", runstatus.Run{StartedAt: time.Now(), Outcome: runstatus.OutcomeRunning})
-	a.NotifyTurnedRed(time.Now())
+	a.NotifyTurnedRed()
 	run(failingBackend{}, engine.RunOptions{})
 	redNotifications(t, a, 1)
-	enginetest.Load(t, a.Layout.Config()).NotifyTurnedRed(time.Now())
+	enginetest.Load(t, a.Layout.Config()).NotifyTurnedRed()
 	redNotifications(t, a, 1)
 	run(&enginetest.Backend{}, engine.RunOptions{})
 	n = redNotifications(t, a, 2)[1]
 	if last := enginetest.LastRun(a, "r"); n.Source != notifications.SourceSystem || n.Title != "r recovered" || n.Hook != "r" || n.Run != last.ID || n.Action != "show-run" {
 		t.Fatalf("recovery: %+v", n)
 	}
-	a.NotifyTurnedRed(time.Now())
+	a.NotifyTurnedRed()
 	redNotifications(t, a, 2)
 	run(failingBackend{}, engine.RunOptions{})
 	redNotifications(t, a, 3)
@@ -66,7 +66,7 @@ func TestTurningRedNotifiesOnce(t *testing.T) {
 func TestPausingARedRoutineIsNoRecovery(t *testing.T) {
 	a := enginetest.Fixture(t, map[string]string{"r": "queue"}, nil)
 	r, _ := a.Runnable("r")
-	a.NotifyTurnedRed(time.Now())
+	a.NotifyTurnedRed()
 	enginetest.UseBackend(t, failingBackend{})
 	_, _ = a.Run(context.Background(), r, engine.RunOptions{})
 	redNotifications(t, a, 1)
@@ -76,7 +76,7 @@ func TestPausingARedRoutineIsNoRecovery(t *testing.T) {
 	if err := a.WriteStatus(time.Now()); err != nil {
 		t.Fatal(err)
 	}
-	a.NotifyTurnedRed(time.Now())
+	a.NotifyTurnedRed()
 	if n := redNotifications(t, a, 1)[0]; n.Title != "r failed" {
 		t.Fatalf("%+v", n)
 	}
@@ -100,7 +100,7 @@ func TestRecoveryIsAGoodRunAfterANotifiedRed(t *testing.T) {
 	if err := a.WriteStatus(time.Now()); err != nil {
 		t.Fatal(err)
 	}
-	a.NotifyTurnedRed(time.Now())
+	a.NotifyTurnedRed()
 	if s, err := runstatus.Load(a.Layout.RunStatus()); err != nil || len(s.Red()) != 0 {
 		t.Fatalf("still red: %v", err)
 	}

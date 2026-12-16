@@ -4,7 +4,7 @@ public enum Lifecycle {
     public enum Window: Equatable, Sendable { case setup, settings }
 
     public static func reopenWindow(for status: RunStatus?) -> Window {
-        status?.setupLeft?.isEmpty == false ? .setup : .settings
+        (status?.setup ?? 0) > 0 ? .setup : .settings
     }
 
     public static func opened(_ cli: CLI) async -> CLI.Failure? {

@@ -461,7 +461,7 @@ func (r *Hook) statusRows() []fyne.CanvasObject {
 		return append(rows, padded(0, 6, 0, 0, container.NewHBox()))
 	}
 	for _, p := range d.Problems {
-		if !p.Untrusted {
+		if p.Text != d.Untrusted {
 			rows = append(rows, infoRow(d.ProblemsTitle, errorRow(p.Text)))
 		}
 	}

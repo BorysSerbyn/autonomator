@@ -104,10 +104,11 @@ func TestAnAppNamingItsProcessGetsARunningScriptAndStaysTrusted(t *testing.T) {
 	}
 }
 
-func TestHooksJoinTheRoutinesInRunStatus(t *testing.T) {
+func TestHooksJoinTheRoutinesInRunStatusAndItsFactsMoveOut(t *testing.T) {
 	a := testApp(t)
 	status := `{"schemaVersion": 2, "routines": [{"name": "standup", "enabled": true}],
-		"hooks": [{"name": "open-meet", "enabled": true, "stream": "cal", "lastRun": {"id": "r1", "startedAt": "2026-12-01T09:00:00Z", "outcome": "failed"}}]}`
+		"hooks": [{"name": "open-meet", "enabled": true, "stream": "cal", "gaps": 2, "lastRun": {"id": "r1", "startedAt": "2026-12-01T09:00:00Z", "outcome": "failed"}}],
+		"remotes": [{"name": "homelab", "state": "connected", "since": "2026-12-01T09:00:00Z"}]}`
 	if err := os.WriteFile(a.Layout.RunStatus(), []byte(status), 0o600); err != nil {
 		t.Fatal(err)
 	}
@@ -121,6 +122,10 @@ func TestHooksJoinTheRoutinesInRunStatus(t *testing.T) {
 	}
 	if e := s.Entry("open-meet"); e.Stream != "cal" || e.LastRun == nil || e.LastRun.ID != "r1" || s.Entry("standup").Name == "" {
 		t.Errorf("run status: %+v", s.Entries)
+	}
+	f, err := runstatus.LoadFacts(a.Layout.RunFacts())
+	if ran := f.Ran("open-meet"); err != nil || ran.LastRun == nil || ran.LastRun.ID != "r1" || ran.Gaps != 2 || len(f.Remotes) != 1 || f.Remotes[0].Name != "homelab" {
+		t.Errorf("run facts: %+v %v", f, err)
 	}
 	if b, _ := os.ReadFile(a.Layout.Red()); !strings.Contains(string(b), `"routine:open-meet"`) || strings.Contains(string(b), "hook:") {
 		t.Errorf("red: %s", b)
