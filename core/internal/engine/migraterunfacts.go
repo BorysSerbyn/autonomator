@@ -48,3 +48,10 @@ func runFactsApart(a *App, _ secrets.Store) error {
 	}
 	return atomicfile.WriteJSON(a.Layout.RunFacts(), facts)
 }
+
+func noRedFile(a *App, _ secrets.Store) error {
+	if err := os.Remove(a.Layout.in("red.json")); !errors.Is(err, fs.ErrNotExist) {
+		return err
+	}
+	return nil
+}

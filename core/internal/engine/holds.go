@@ -10,12 +10,10 @@ import (
 	"time"
 
 	"github.com/BorysSerbyn/autonomator/core/internal/said"
-	"github.com/BorysSerbyn/autonomator/core/internal/words"
 
 	"github.com/BorysSerbyn/autonomator/core/internal/apps"
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/problem"
 	"github.com/BorysSerbyn/autonomator/core/internal/filelock"
-	"github.com/BorysSerbyn/autonomator/core/internal/notifications"
 )
 
 func guardOrWait(h apps.Holds) (func(), error) {
@@ -151,29 +149,9 @@ func reopenWhy(name string, err error) said.Text {
 
 func (a *App) reopenFailed(h apps.Holds, name string, why said.Text) {
 	logf("apps: %s was running before its holds, and isn't reopened: %s", name, why)
-	first, err := h.WriteReopenFailure(why.String())
-	if err != nil {
+	if err := errors.Join(h.WriteReopenFailure(why.String()), a.statusChanged(time.Now())); err != nil {
 		logf("apps: %s: %v", name, err)
 	}
-	if !first {
-		return
-	}
-	p := a.reopenProblem(name, why)
-	n := notifications.Notification{Source: notifications.SourceSystem, Title: name + " couldn't be reopened", Body: reopenBody(p).String()}
-	if _, err := addNotification(a.Layout, n, time.Now); err != nil {
-		logf("apps: %s: %v", name, err)
-	}
-}
-
-func reopenBody(p problem.Problem) said.Text {
-	body := p.What
-	if len(body.Parts) > 0 {
-		body.Parts[0].Text = words.Capitalize(body.Parts[0].Text)
-	}
-	if p.Fix.IsZero() {
-		return said.T(body, ".")
-	}
-	return said.T(body, ". Fix: ", p.Fix)
 }
 
 func (a *App) reopenProblem(name string, why said.Text) problem.Problem {

@@ -31,7 +31,7 @@ var migrations = []migration{
 	renameStreamFiles,
 	renameStreamTrust,
 	renameStreamState,
-	renameRedStreams,
+	retired,
 	renameNotificationStreams,
 	renameHistory,
 	migrateSettings,
@@ -54,6 +54,7 @@ var migrations = []migration{
 	notificationWords,
 	writesAsCalls,
 	runFactsApart,
+	noRedFile,
 }
 
 func retired(*App, secrets.Store) error { return nil }

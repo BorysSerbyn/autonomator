@@ -330,7 +330,7 @@ func TestAFailedReopenStaysAProblemUntilTheAppRuns(t *testing.T) {
 		}
 		n := 0
 		for _, x := range f.Notifications {
-			if x.Title == "photos couldn't be reopened" && strings.Contains(x.Body, "no disk") {
+			if strings.HasPrefix(x.Title, "photos was running before its holds and couldn't be reopened") && strings.Contains(x.Title, "no disk") {
 				n++
 			}
 		}

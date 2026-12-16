@@ -10,22 +10,26 @@ import (
 
 func (a *App) WriteStatus(now time.Time) error {
 	return runstatus.Write(a.Layout.RunStatus(), now, func(was *runstatus.Status) (*runstatus.Status, error) {
-		return a.status(was.SchedulerAlive(now), now)
+		s, top, err := a.status(was.SchedulerAlive(now), now)
+		if err == nil {
+			err = a.noteChanges(top, s, now)
+		}
+		return s, err
 	})
 }
 
-func (a *App) status(alive bool, now time.Time) (*runstatus.Status, error) {
+func (a *App) status(alive bool, now time.Time) (*runstatus.Status, *appNode, error) {
 	facts, err := a.RunFacts()
 	if err != nil {
-		return nil, err
+		return nil, nil, err
 	}
 	waiting, err := a.waiting()
 	if err != nil {
-		return nil, err
+		return nil, nil, err
 	}
 	top, entries, err := a.graph(facts, alive, waiting, now)
 	if err != nil {
-		return nil, err
+		return nil, nil, err
 	}
 	s := &runstatus.Status{Entries: entries, Remotes: facts.Remotes, PendingAcknowledgements: len(waiting),
 		Waiting: waiting[:min(len(waiting), runstatus.WaitingShown)], Reasons: []runstatus.Reason{}}
@@ -40,7 +44,7 @@ func (a *App) status(alive bool, now time.Time) (*runstatus.Status, error) {
 			s.Setup++
 		}
 	}
-	return s, nil
+	return s, top, nil
 }
 
 func (a *App) waiting() ([]runstatus.Waiting, error) {

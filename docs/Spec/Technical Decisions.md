@@ -705,6 +705,8 @@ A notification for every run that failed, needed a sign-in, or was skipped or mi
 - **Remembering it in memory only**: every restart would tell me again about everything red
 - **Remembering the reason told, and telling again when it changes**: a routine failing for a new reason each time would notify at every run
 
+Since replaced by "a status change is the node's, told and logged once": what turns red is a node of the graph, not a status reason, and `red.json` went.
+
 ## Decision: what turned red and is well again is a notification too
 Something that turned red told me so, and nothing told me when it was fixed: I had to open the app to know whether a failing routine had come back. Now the same look that notices what turned red notices what left `red.json`, and tells me once that it recovered, under the same setting, aimed at the run that was well or at the stream. "Recovered" means it's well, not just no longer red: a routine or hook recovers only when a run since it turned red succeeded (its entry in `red.json` keeps the last finished run it had then), so resuming it, dismissing a missed occurrence or gap, a permission change resetting its health, or an error easing to a warning drops it from the file without a word, as does leaving red because of me (deleted, a paused or deleted stream, only needing turning on; a paused one keeps its entry already). A stream recovers when it's on and no longer failing. A recovery answers a notification: each entry keeps whether I was told it turned red, and only those recover, once, as the entry leaves the file; what was red when the file was first made, or turned red while `runs.failure-notifications` was off or its stream paused, never does.
 
@@ -714,6 +716,8 @@ Something that turned red told me so, and nothing told me when it was fixed: I h
 - **Recovery for whatever left the file**: pausing, deleting, resuming or dismissing one would tell me it recovered, though nothing ran well
 - **Recovery once it's no longer red, whatever its last run**: a routine whose missed occurrence I dismissed would be told well on the strength of a success from before it turned red
 - **Recovery for a red I wasn't told about**: an answer to a question I never got
+
+Since replaced by "a status change is the node's, told and logged once": recovered means the node's health is `ok` again, whatever made it so.
 
 ## Decision: /usage can't be read only after it keeps failing
 Setup's `usage` step comes up when `/usage` answered without a usage report the app can read, or 3 tries in a row failed. One failed try (a slow start while a routine runs, its rate limit) used to make it a setup step that the next reading took away.
@@ -2354,3 +2358,11 @@ The tree was grown by `App.Tree` into `problem.Node` values, with a case per kin
 ### Rejected
 - **A `Facts` interface handed to every producer**: one interface over every concept's reads names every concept, and every concept names it, so the concepts ran in cycles through it; a node holding its own state needs no such hub
 - **Runs as nodes beside their automation**: a run's outcome is what the automation did, and readiness needs no special case once blocking is the resolve walk's rule
+
+## Decision: a status change is the node's, told and logged once
+Notifications compared run status's reasons with `red.json`: `Status.Red` turned reasons into `routine:` and `stream:` keys, and `notifyTurnedRed` ran after each run and each pass, with its own rules for what's held, what was told and the run each had when it turned red, so a recovery needed a run since. Nothing but the notifications could see a status change, and a red or yellow that came and went left no trace. Now the write of run status, which has just built the graph, compares each node's status (its health and problems, from its own problems) with what `statuses.json` kept of it, under the same lock, so one process sees each change once. A node that turns red is told once, on the thing that's broken: a plugin two routines need is one notification, and an app that couldn't be reopened is told as its node turning red, not by the code that reopens it. One I was told about recovers once its health is `ok`, so dismissing the missed occurrence that made it red, or a permission change that reset it before a good run, is well again in the first case and owes it in the second. Held is the node's own (`held()`): an automation that's paused or busy, a stream I paused. Every change is also a log line (the node, its old and new health, the problems that appeared and cleared), kept in the file until the scheduler logs it on its pass, so a change a command made is in the scheduler's log too. The core and its remotes are logged, never told: the core's own problems are the dot's and setup's, and a remote's are told by its core.
+
+### Rejected
+- **Logging from whichever process saw the change**: a command's stderr isn't the scheduler's log, so a run started by hand would leave no trace
+- **Comparing in the scheduler alone, in memory**: a run by hand that fails would wait for the next pass to be told, and a change and its undoing between two passes would never be seen
+- **Keeping the run each had when it turned red**: "well again" is the node's health, which already says whether its last run succeeded; the extra key only told a dismissed miss apart from a good run

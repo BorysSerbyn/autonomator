@@ -7,7 +7,6 @@ import (
 	"os"
 	"path/filepath"
 	"regexp"
-	"strings"
 
 	"github.com/BorysSerbyn/autonomator/core/internal/secrets"
 	"go.yaml.in/yaml/v3"
@@ -98,19 +97,6 @@ func renameStreamInstalls(a *App, _ secrets.Store) error {
 func renameStreamState(a *App, _ secrets.Store) error {
 	return editJSON(a.Layout.StreamState(), []string{formerStream}, func(v any) bool {
 		return renamed(v, formerStream+"s", "streams")
-	})
-}
-
-func renameRedStreams(a *App, _ secrets.Store) error {
-	return editJSON(a.Layout.Red(), []string{formerStream + ":"}, func(v any) bool {
-		changed := false
-		keys, _ := v.([]any)
-		for i, k := range keys {
-			if s, ok := k.(string); ok && strings.HasPrefix(s, formerStream+":") {
-				keys[i], changed = "stream:"+strings.TrimPrefix(s, formerStream+":"), true
-			}
-		}
-		return changed
 	})
 }
 

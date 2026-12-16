@@ -111,6 +111,11 @@ func (n *automation) Target() runstatus.Target {
 
 func (n *automation) Below() []Node { return n.below }
 
+func (n *automation) held() bool {
+	last := n.ran.LastRun
+	return !n.ran.Enabled || last != nil && (last.Outcome == runstatus.OutcomeRunning || last.Outcome == runstatus.OutcomeQueued)
+}
+
 func (n *automation) Problems() []problem.Problem {
 	out := slices.Clone(n.checks)
 	if !n.ran.Enabled {
