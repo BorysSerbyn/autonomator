@@ -163,17 +163,27 @@ func (a *App) CheckCatchUp(x *Hook) error {
 	if err := a.CheckRun(x, false); err != nil {
 		return err
 	}
-	rd := a.Assess(x)
+	_, err = answered[bool](a, &catchUpAsked{x.Name()})
+	return err
+}
+
+type catchUpAsked struct{ Name string }
+
+func (q *catchUpAsked) answer(_ context.Context, g *graph) (any, error) {
+	x, err := g.current().Runnable(q.Name)
+	if err != nil {
+		return nil, err
+	}
 	var stream []problem.Problem
 	if on := x.On(); on != nil {
-		stream = problemsBelow(a.graph().object(Stream{on.Stream}))
+		stream = problemsBelow(g.object(Stream{on.Stream}))
 	}
-	for _, p := range rd.Problems {
+	for _, p := range g.assess(x).Problems {
 		if !slices.ContainsFunc(stream, func(s problem.Problem) bool { return s.On == p.On }) {
-			return fmt.Errorf("%s can't run: %w", x.Name(), p.Err())
+			return nil, fmt.Errorf("%s can't run: %w", x.Name(), p.Err())
 		}
 	}
-	return nil
+	return true, nil
 }
 
 func (a *App) UsageWarning(ctx context.Context, x *Hook, now time.Time) string {

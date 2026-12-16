@@ -52,6 +52,9 @@ func Set(t *testing.T, cfg, key, value string, extra ...settings.Setting) {
 	if _, err := (settings.Store{Path: cfg, Extra: extra}).Set(key, value); err != nil {
 		t.Fatal(err)
 	}
+	if a, err := engine.Load(cfg, nil, Secrets); err == nil {
+		told(t, a)
+	}
 }
 
 type Backend struct {

@@ -7,6 +7,7 @@ import (
 	"path/filepath"
 	"time"
 
+	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/problem"
 	"github.com/BorysSerbyn/autonomator/core/internal/filelock"
 )
 
@@ -24,7 +25,7 @@ func lockStep(path string) turnStep {
 }
 
 func takeTurn(ctx context.Context, a *App, x *Hook, parallel, dryRun bool, waiting func(reason string)) (release func(), inherit []*os.File, err error) {
-	met, err := x.action.dependencies(a).meet(ctx, a, claim{by: x.Name(), holds: !dryRun})
+	met, err := x.action.dependencies(a).meet(ctx, a, claim{by: x.Name(), holds: !dryRun}, func() (map[string]problem.Problem, error) { return a.blockingFor(x) })
 	if err != nil {
 		return nil, nil, err
 	}
@@ -107,4 +108,25 @@ func watchStop(ctx context.Context, path string, since time.Time) (context.Conte
 		}
 	}()
 	return ctx, func() { cancel(nil) }
+}
+
+type blockingAsked struct{ Name string }
+
+func (a *App) blockingFor(x *Hook) (map[string]problem.Problem, error) {
+	return answered[map[string]problem.Problem](a, &blockingAsked{x.Name()})
+}
+
+func (q *blockingAsked) answer(_ context.Context, g *graph) (any, error) {
+	a := g.current()
+	x, err := a.Runnable(q.Name)
+	if err != nil {
+		return nil, err
+	}
+	out := map[string]problem.Problem{}
+	for _, n := range x.action.dependencies(a).walk(a) {
+		if p := g.blocking(n.Dependency); p != nil {
+			out[objectKey(n.Dependency)] = *p
+		}
+	}
+	return out, nil
 }

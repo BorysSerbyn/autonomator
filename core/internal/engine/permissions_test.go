@@ -261,5 +261,6 @@ func gatherPermissions(t *testing.T, a *App, e *pipeline) {
 	if err := a.RecordPermissions(time.Now()); err != nil {
 		t.Fatal(err)
 	}
+	a.held().fillAgain()
 	recordDependencies(a, e, time.Now())
 }

@@ -149,6 +149,7 @@ func TestPlanUsageFallback(t *testing.T) {
 	if _, err := a.Usage(context.Background(), time.Now()); err != nil {
 		t.Fatal(err)
 	}
+	enginetest.Daemon(t, cfg)
 	step := func() views.SetupStep { return setupStep(t, cfg, engine.StepUsage, "") }
 	if s := step(); s.Step == "" || s.Done {
 		t.Fatalf("no unfinished plan usage step: %+v", s)

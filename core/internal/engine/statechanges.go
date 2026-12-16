@@ -26,6 +26,7 @@ func (a *App) own(write func(g *graph) error) error {
 	if err := write(st.g); err != nil {
 		return err
 	}
+	st.g.fillAgain()
 	return st.save()
 }
 

@@ -16,7 +16,10 @@ import (
 )
 
 func oneStateFile(a *App, _ secrets.Store) error {
-	st := a.state()
+	st := a.kept()
+	if st == nil {
+		st = a.loadState()
+	}
 	var moved []string
 	var failed []error
 	move := func(path string, into func(raw []byte) error) {

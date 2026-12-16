@@ -20,7 +20,10 @@ func (a *App) trustedRecord(name string) (trust.Record, bool, error) {
 	return rec, ok, err
 }
 
-var forgetTrust = forgetter{left: "but not its trust", forget: func(a *App, d deletion) error {
+var forgetTrust = forgetter{left: "but not its trust", able: func(a *App) error {
+	_, err := a.trustRecords()
+	return err
+}, forget: func(a *App, d deletion) error {
 	defer a.Reread()
 	return a.change(&trustForgotten{Name: d.name})
 }}
@@ -97,7 +100,16 @@ func (a *App) notTrusted(x Installation) (why said.Text, p *problem.Problem) {
 }
 
 func (a *App) Untrusted(x Installation) (said.Text, error) {
-	switch why, p := a.notTrusted(x); {
+	records, err := a.trustRecords()
+	if err != nil {
+		return said.Text{}, err
+	}
+	return a.untrustedWith(records, x)
+}
+
+func (a *App) untrustedWith(records map[string]trust.Record, x Installation) (said.Text, error) {
+	r, err := a.reviewIn(records, x)
+	switch why, p := r.state(x, err); {
 	case !why.IsZero():
 		return said.T(why, ": review it with `", TrustCommand(x), "`"), nil
 	case p != nil:

@@ -36,6 +36,7 @@ func TestOnePassReadsEachSecretOnce(t *testing.T) {
 	}
 	b.OwnState()
 	b.OnePass()
+	b.held().load(b)
 	store.gets = map[string]int{}
 	for range 3 {
 		for _, name := range []string{"backup", "open-meet"} {

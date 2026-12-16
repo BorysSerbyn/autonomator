@@ -52,6 +52,7 @@ func TestProgramCommands(t *testing.T) {
 	cliSays(t, cfg, "Resumed backup", "routines", "trust", "backup", "--yes", "--resume")
 	cliFails(t, cfg, "", "run", "backup")
 	must(t, enginetest.Secrets.Set(engine.SecretKey("program", "backup", "api-token"), "tok"))
+	must(t, a.Changed())
 	if ran := cliJSON[RunOutput](t, cfg, "run", "backup", "--dry-run"); ran.Program == nil || !strings.Contains(ran.Program.Output, "args: --dry-run") {
 		t.Fatalf("%+v", ran)
 	}

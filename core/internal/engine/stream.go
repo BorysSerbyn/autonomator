@@ -152,7 +152,7 @@ func (s Stream) view(a *App, users dependents) StreamFacts {
 	found := x.(*stream).parsed
 	v.Path, v.Description, v.Mode, v.Program = found.Path, found.Description, found.Mode, programView(a, Streams.Noun(), found.Program)
 	nodes := x.Dependencies(a).walk(a)
-	untrusted := untrustedIn(a, nodes)
+	untrusted := a.held().untrustedIn(a, nodes)
 	v.Dependencies, v.Undeclared = a.dependencyRows(nodes, untrusted...), StreamUndeclared(found)
 	v.Held = heldIn(v.Dependencies)
 	if found.Mode == streams.ModePoll {

@@ -18,7 +18,7 @@ const (
 )
 
 type Problem struct {
-	On       Thing
+	On       Thing `json:"-"`
 	What     said.Text
 	Fix      said.Text
 	Severity Severity

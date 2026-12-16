@@ -79,6 +79,10 @@ func (a *App) RunNow(x *Hook, ev *occurrence.Observed, now time.Time) (occurrenc
 }
 
 func (a *App) CheckRun(x *Hook, dryRun bool) error {
+	records, err := a.trustRecords()
+	if err != nil {
+		return err
+	}
 	if p := x.action.unusable(a); p != nil {
 		return p.Err()
 	}
@@ -86,7 +90,7 @@ func (a *App) CheckRun(x *Hook, dryRun bool) error {
 	if err != nil || (dryRun && !cfg.DryRunsNeedTrust) {
 		return nil
 	}
-	why, err := a.Untrusted(x)
+	why, err := a.untrustedWith(records, x)
 	switch {
 	case err != nil:
 		return err

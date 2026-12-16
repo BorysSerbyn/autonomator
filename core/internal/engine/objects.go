@@ -61,16 +61,12 @@ func newGraph() *graph {
 	return &graph{kept: map[string]Node{}, used: map[string]bool{}, installed: map[string]bool{}}
 }
 
-func (a *App) graph() *graph { return newGraph().reload(a) }
-
 func (g *graph) current() *App { return g.on.Load() }
 
-func (g *graph) reload(a *App) *graph {
+func (g *graph) fillAgain() {
 	g.mu.Lock()
+	defer g.mu.Unlock()
 	g.used = map[string]bool{}
-	g.on.Store(a)
-	g.mu.Unlock()
-	return g
 }
 
 func (g *graph) remoteStates() []runstatus.Remote {
@@ -107,7 +103,7 @@ func (g *graph) keep(key string, made func() Node) (n Node, kept, fresh bool) {
 }
 
 func (g *graph) object(d Dependency) object {
-	n, kept, fresh := g.keep(d.called()+":"+d.Name(), func() Node { return d.object() })
+	n, kept, fresh := g.keep(objectKey(d), func() Node { return d.object() })
 	o := n.(object)
 	if fresh {
 		g.fill(o, kept)
