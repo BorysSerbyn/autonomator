@@ -20,17 +20,21 @@ So the bloat isn't only in `Hook`: its trigger and its action each mix "what run
 
 ## The design
 
-**A hook is a trigger and an action, and nothing else:**
+**A hook is a trigger, an action and its run history:**
 
 ```go
-type Hook interface {
-    Trigger() Trigger  // when: a stream, with its parameters (the clock is a stream too)
-    Action() Action    // what it does
+type Hook struct {
+    Trigger Trigger  // when: a stream, with its parameters (the clock is a stream too)
+    Action  Action   // what it does
+    Runs    []Run    // its run history, written by the dispatcher as each run ends
 }
 ```
 
-- **A hook and a node are separate concepts.** A node is something in the graph, with problems and what's below it; a hook is something that runs. One type can be both, without either defining the other: an automation is a hook, a node and an installation; a gatherer is a hook, and a node only so its failed runs show; a sign-in is a node and never a hook.
-- **The dispatcher gives every hook the same things:** one clock and one dispatcher, and a run history it records for whatever it dispatches (outcome, error, duration).
+- **A hook is never a node; a node can own hooks.** A node is something in the graph that can be broken and depended on; a hook is how something runs. A node that owns a hook judges its run history as part of its own state:
+  - an automation is an installation, which is the node, and it has a hook: its `Problems()` reads the hook's runs (failed, stuck, gaps);
+  - the app node owns the gatherers: its `Problems()` gives "can't check X", `attention`, for each gatherer whose last run failed. Gatherers aren't nodes, and nothing sits under the app for them.
+- **Struct or interface: open.** If the dispatcher writes the run history onto the hook, a struct may be all a hook needs, with the variety in `Trigger` and `Action`. The vetting answers it.
+- **The dispatcher gives every hook the same things:** one clock and one dispatcher, and the run history it writes onto the hook (outcome, error, duration).
 - **`Trigger` is only the when:** a stream and its parameters. A schedule is the clock's stream.
 - **A plain hook's runs supersede each other.** A run that works makes earlier failures irrelevant, so a plain hook has no gaps and no catch-up. Treating each run as standing alone (gaps, catch-up) is part of the automation.
 
@@ -50,7 +54,7 @@ type Hook interface {
 - it doesn't batch.
 
 **What this unifies.**
-- **A failing gatherer is a failing hook.** A gatherer that couldn't ask is just a hook whose last run failed, so the "can't check X" problem is the failed-run problem every hook has. A gatherer's own error recording goes.
+- **A failing gatherer is a failing hook.** A gatherer that couldn't ask is just a hook whose last run failed, and the app node, which owns it, says "can't check X". A gatherer's own error recording, and its node, go.
 - **Gatherers can listen to streams,** not only run on a schedule:
   - The installations gatherer on a stream watching the hooks folder replaces commands telling the daemon a definition changed, and catches edits made outside the CLI too.
   - A permissions gatherer could listen for the OS's permission changes instead of checking every minute.
