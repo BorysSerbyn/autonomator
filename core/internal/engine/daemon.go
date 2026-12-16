@@ -114,6 +114,16 @@ func (a *App) Daemon(ctx context.Context) error {
 	}
 }
 
+func lockAlone(ctx context.Context, path string) (func(), error) {
+	deadline := time.Now().Add(time.Second)
+	for {
+		unlock, err := filelock.Lock(path, false)
+		if err == nil || time.Now().After(deadline) || !sysenv.Wait(ctx, 50*time.Millisecond) {
+			return unlock, err
+		}
+	}
+}
+
 func (a *App) recordInterrupted(starting bool) {
 	f, err := a.RunFacts()
 	if err != nil {
