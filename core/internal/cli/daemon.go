@@ -17,7 +17,7 @@ func newDaemonCmd() *cobra.Command {
 		Use:   "daemon",
 		Short: "Run " + edge.ClockNouns + " on their schedules and " + edge.EventNouns + " on streams' events (started at login by the scheduler LaunchAgent)",
 		Long: "Runs in the foreground and checks every 30s for due " + edge.ClockNouns + ". Config, settings and " + edge.Noun + " " +
-			"files are re-read on every check, so changes apply without a restart. Only one daemon runs at a time.",
+			"files are read again within seconds of changing, so changes apply without a restart. Only one daemon runs at a time.",
 		Args: cobra.NoArgs,
 		RunE: withApp(func(cmd *cobra.Command, a *engine.App, _ []string) error {
 			ctx, stop := signal.NotifyContext(cmd.Context(), os.Interrupt, syscall.SIGTERM)

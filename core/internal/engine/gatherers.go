@@ -9,8 +9,10 @@ import (
 	"time"
 
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/dispatch"
+	"github.com/BorysSerbyn/autonomator/core/internal/hooks"
 	"github.com/BorysSerbyn/autonomator/core/internal/occurrence"
 	"github.com/BorysSerbyn/autonomator/core/internal/runstatus"
+	"github.com/BorysSerbyn/autonomator/core/internal/streams"
 )
 
 type gatherer struct {
@@ -19,13 +21,16 @@ type gatherer struct {
 	g     *graph
 }
 
-func (g *graph) gathering() *graph {
+func (g *graph) gathering(l Layout, load func() error) *graph {
 	checking := func(what string, every time.Duration, action Runner) *Hook {
 		return newHook("check "+what, Trigger{Trigger: occurrence.Trigger{Schedule: occurrence.Schedule("@every " + every.String()), Staleness: every, Batch: true}}, action, false)
 	}
 	top := g.top()
+	watching := watchingInstallations(l)
+	top.streams = []streams.Run{watching}
 	top.checkingPermissions = checking("permissions", time.Minute, checkingPermissions{g})
 	top.gatherers = []*Hook{
+		newHook("read the installations", Trigger{On: &hooks.On{Stream: watching.Stream.Name}, Trigger: occurrence.Trigger{Staleness: dispatch.NeverStale, Batch: true}}, loading(load), false),
 		checking("sign-ins", time.Minute, &gatherer{kind: SignIn{}.called(), check: gathered, g: g}),
 		top.checkingPermissions,
 		checking("MCP servers", 5*time.Minute, &gatherer{kind: Plugin{}.called(), check: reachPlugin, g: g}),
@@ -74,3 +79,13 @@ func (c checkingPermissions) Run(context.Context, *App, dispatch.Due, func(runst
 }
 
 func (checkingPermissions) Missed(*App, dispatch.Due, time.Duration) {}
+
+type loading func() error
+
+func (l loading) Run(context.Context, *App, dispatch.Due, func(runstatus.Run)) *runstatus.Run {
+	started := time.Now()
+	err := l()
+	return new(runOutcome(started, time.Now(), nil, err))
+}
+
+func (loading) Missed(*App, dispatch.Due, time.Duration) {}

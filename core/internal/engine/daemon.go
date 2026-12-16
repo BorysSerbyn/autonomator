@@ -47,7 +47,7 @@ func (a *App) Daemon(ctx context.Context) error {
 		}
 		return b, err
 	}
-	live := a.held().gathering()
+	live := a.held()
 	load := func() error {
 		b, err := reload()
 		if err == nil {
@@ -55,6 +55,7 @@ func (a *App) Daemon(ctx context.Context) error {
 		}
 		return err
 	}
+	live.gathering(a.Layout, load)
 	judged = newJudging(live)
 	a.passNow = wake.poke
 	a.recordInterrupted()
@@ -172,8 +173,10 @@ func (a *App) prepare() {
 func passer(ctx context.Context, load func() error, live *graph, pl *pipeline, remotes *remoteKeeper) func() (*pass, error) {
 	apps, checked := &appKeeper{}, gapChecks{}
 	return func() (*pass, error) {
-		if err := load(); err != nil {
-			return nil, err
+		if live.current() == nil {
+			if err := load(); err != nil {
+				return nil, err
+			}
 		}
 		cur := live.current()
 		recordDependencies(cur, pl, time.Now())

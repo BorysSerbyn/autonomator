@@ -4,6 +4,6 @@ forwarding: qualified.go servecmd.go remotescmd.go rows.go
 installations: routinescmd.go routinesedit.go routinespause.go programcmd.go hookscmd.go streamscmd.go trustcmd.go appscmd.go
 runs: run.go startcmd.go stopcmd.go runscmd.go gapscmd.go statuscmd.go bugreport.go
 mcp: mcpserve.go mcptools.go mcpconnect.go mcplogin.go secretpage.go preparesteps.go auth.go
-app: setupcmd.go doctor.go settings.go templatescmd.go templateupdatescmd.go updatecmd.go uninstallcmd.go usagecmd.go memorycmd.go notifications.go events.go permissionscmd.go pluginscmd.go loginitems.go paths.go schedulecmd.go guide.go daemon*.go
+app: watchcmd.go setupcmd.go doctor.go settings.go templatescmd.go templateupdatescmd.go updatecmd.go uninstallcmd.go usagecmd.go memorycmd.go notifications.go events.go permissionscmd.go pluginscmd.go loginitems.go paths.go schedulecmd.go guide.go daemon*.go
 root: root.go wiring.go
 groups: group.go

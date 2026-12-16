@@ -8,6 +8,7 @@ import (
 	"path/filepath"
 	"runtime"
 	"testing"
+	"time"
 
 	"github.com/BorysSerbyn/autonomator/core/internal/edge/store"
 	"github.com/BorysSerbyn/autonomator/core/internal/llm"
@@ -15,6 +16,7 @@ import (
 	"github.com/BorysSerbyn/autonomator/core/internal/llm/codex"
 	"github.com/BorysSerbyn/autonomator/core/internal/permissions"
 	"github.com/BorysSerbyn/autonomator/core/internal/usage"
+	"github.com/BorysSerbyn/autonomator/core/internal/watch"
 )
 
 func TestMain(m *testing.M) {
@@ -27,6 +29,10 @@ func TestMain(m *testing.M) {
 			return permissions.Granted
 		}
 		_ = PrintPermissionsProbe(os.Stdout)
+		os.Exit(0)
+	}
+	if len(os.Args) > 1 && os.Args[1] == WatchCommand {
+		_ = watch.Print(context.Background(), os.Stdout, os.Args[2:], 100*time.Millisecond)
 		os.Exit(0)
 	}
 	checkAll = checkHere

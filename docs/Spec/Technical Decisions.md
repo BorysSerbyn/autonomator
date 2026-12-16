@@ -2463,6 +2463,8 @@ Each judgement loaded the app again (the config and every store's folder) and he
 - **Gatherers reading through the loaded app**: it remembers what it read at the load, so doctor couldn't see a sign-in made since
 - **A state change for something not loaded yet failing**: a program added by hand and run at once would lose its run
 
+Since "the installations are read again when a stream of the app's own says their files changed", a pass no longer loads them: that stream's events do, as do `changed` and the scheduler's start.
+
 ## Decision: a gatherer is a plain hook, and its error is its last run
 A gatherer was a type of its own beside the automations: the daemon's pipeline knew a gatherer wasn't a hook and ran it apart, and each gatherer recorded the things it couldn't ask about on itself, a node below the app with problems of its own. Now a hook is a name, a trigger, an action and its last run, and a gatherer is one: its action checks every thing of its kind and fails naming each one it couldn't ask about. The dispatcher writes every hook's last run onto it, and the app's node, which owns the gatherers, says "can't check" for each whose last run failed, so the run is the only place the error lives. A new thing reads what it can itself as it's added, and the gatherers all start after the pass that added it, so a gatherer needs no list of what it's due for. Waiting for a gatherer (doctor) is waiting for its next run to end. A gatherer takes the things it covers from the graph in memory and reaches outside only for what it checks: it drops what the app the daemon holds remembers of the outside (sign-ins, secret reads) and reads them again. Reading our own config and installations isn't a gatherer's job: the installations gatherer already holds them.
 
@@ -2510,3 +2512,11 @@ What the scheduler found of each permission was a file, `permissions.json`, writ
 - **Listening for the OS's permission changes**: no OS offers such events
 - **Holding objects only for the permissions something needs**: a review of something just added would say "not checked" for the permission it's about to need, as when only what's enabled was checked
 - **Keeping the last answers across restarts**: an answer from before the scheduler started may be stale, and it checks before its first pass anyway
+
+## Decision: the installations are read again when a stream of the app's own says their files changed
+The scheduler loaded config, settings and every installation on each pass, every 30 seconds and after every wake, to see what I edited by hand; a hand edit waited up to 30 seconds, and nothing had changed most of the time. Now the app ships a stream of its own, `watch the installations`: its own binary as a hidden `autono watch <path>...`, which polls the files under `config.yaml`, the plugins folder and the stores' folders every 2 seconds and prints an event per file added, changed or removed, and one as it starts. A plain hook the app owns, `read the installations`, listens to it and loads them; a pass loads only when nothing is loaded yet. It's an ordinary stream: the same runner supervises it and the same dispatcher runs its listener, so there's no source interface. The app's own streams and gatherers are the app's, like its code: they're in no view, nothing can pause, delete, edit, trust or set them, and one that fails is a problem on the app.
+
+### Rejected
+- **File-system notifications** (fsnotify): a new dependency, a watch per automation folder, and on macOS a file descriptor per file; polling a few dozen files every 2 seconds is the same on every OS
+- **The stream as an installation in the streams folder, trusted by the app**: it would show in the lists and could be paused, edited or deleted, and a file I can edit isn't the app's
+- **Reloading on each pass, as before**: storage read every 30 seconds for changes that happen a few times a day, and a hand edit waiting for the next pass
