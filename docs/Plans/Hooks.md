@@ -87,6 +87,7 @@ The 4d agent vetted the split against the code; Borys decided:
 - **`standing()` goes:** the automation decides whether to give its hook to the dispatcher, and its view is built on its own.
 - **No OS offers permission-change events,** so the permissions gatherer stays on the clock. A permission request is a request to the daemon over the socket, which asks the OS, runs the permissions hook a few more times while the prompt may still be answered, and replies with the permission's state.
 - **App locks:** a closed app and a failed reopen are state changes on the app's object, saved like any state.
+- **A run's programs die with the daemon.** With every run in the daemon and nothing kept apart by files, a program that outlived a crashed daemon could run alongside a new daemon's run of the same automation, or keep an app the new daemon reopens. So the daemon's children end when it does, by each OS's own means: a parent-death signal on Linux, a job object that kills its processes on Windows, a process group a watcher ends on macOS. `core/serve` already has per-OS process-group code to build on.
 
 ## Open
 
