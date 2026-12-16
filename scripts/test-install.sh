@@ -11,8 +11,8 @@ install_var() { sed -n "s/^$1=//p" "$installer" | tr -d '"'; }
 name=$(install_var NAME) command=$(install_var COMMAND) folder=$(install_var FOLDER)
 [ -n "$name" ] && [ -n "$command" ] && [ -n "$folder" ] || { echo "test-install: $installer doesn't name the app" >&2; exit 1; }
 sandbox=$(cd "$(mktemp -d "${TMPDIR:-/tmp}/$command-install-test.XXXXXX")" && pwd -P)
-server=""
-trap '[ -z "$server" ] || kill "$server" 2>/dev/null; rm -rf "$sandbox"' EXIT
+server="" daemon=""
+trap '[ -z "$server" ] || kill "$server" 2>/dev/null; [ -z "$daemon" ] || kill "$daemon" 2>/dev/null; rm -rf "$sandbox"' EXIT
 export HOME="$sandbox/home & dir" XDG_CONFIG_HOME="$sandbox/home & dir/.config" AUTONO_INSTALL_FILES_ONLY=1
 export AUTONO_INSTALL_UNSIGNED=${AUTONO_INSTALL_UNSIGNED-1}
 unset INSTALL_DIR BIN_DIR
@@ -246,7 +246,12 @@ else
   listed=$("$cli" templates list --all --json | grep -o '"id": *"[^"]*"' | sort -u | wc -l | tr -d ' ')
   [ "$listed" -eq "$shipped" ] || fail "templates list lists $listed of the $shipped templates shipped"
 fi
+"$cli" daemon >/dev/null 2>&1 </dev/null &
+daemon=$!
+for _ in $(seq 50); do "$cli" setup --json >/dev/null 2>&1 && break; sleep 0.2; done
 expect "setup --json lists no backend step" '"step": "backend"' "$cli" setup --json
+kill "$daemon" && wait "$daemon" 2>/dev/null || true
+daemon=""
 expect "login-items doesn't see the installed login items" '"installed": true' "$cli" login-items status --json
 if [ "$(uname -s)" = Linux ]; then
   "$cli" login-items status | grep -q "^ui .* starts at login" || fail "login-items doesn't see the tray start at login"

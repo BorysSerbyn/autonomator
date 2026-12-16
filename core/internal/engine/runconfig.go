@@ -21,7 +21,7 @@ type RunConfig struct {
 }
 
 func (a *App) RunConfig(x *Hook) (RunConfig, error) {
-	vals, err := (settings.Store{Path: a.Layout.Config(), Extra: x.Settings()}).Values()
+	vals, err := a.settingsWith(x.Settings()).Values()
 	if err != nil {
 		return RunConfig{}, err
 	}

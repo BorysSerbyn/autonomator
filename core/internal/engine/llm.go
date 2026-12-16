@@ -98,7 +98,7 @@ func (l *promptAction) llmConfig(a *App) (LLMConfig, error) {
 	for _, p := range l.p.Params {
 		defs = append(defs, p.Setting(l.key("")))
 	}
-	vals, err := (settings.Store{Path: a.Layout.Config(), Extra: defs}).Values()
+	vals, err := a.settingsWith(defs).Values()
 	if err != nil {
 		return LLMConfig{}, err
 	}

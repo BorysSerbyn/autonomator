@@ -26,8 +26,9 @@ type State struct {
 }
 
 type Store struct {
-	Path  string
-	Extra []Setting
+	Path   string
+	Extra  []Setting
+	Loaded map[string]any
 }
 
 func (s Store) all() []Setting { return append(append([]Setting{}, Registry...), s.Extra...) }
@@ -133,7 +134,14 @@ func unknownKey(key string) error {
 	return fmt.Errorf("unknown setting %q (see `"+product.Command+" settings list`)", key)
 }
 
+func (s Store) Saved() (map[string]any, error) {
+	return Store{Path: s.Path}.read()
+}
+
 func (s Store) read() (map[string]any, error) {
+	if s.Loaded != nil {
+		return s.Loaded, nil
+	}
 	raw, err := os.ReadFile(s.Path)
 	if errors.Is(err, fs.ErrNotExist) {
 		return map[string]any{}, nil

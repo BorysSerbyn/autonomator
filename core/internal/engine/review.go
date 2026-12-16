@@ -103,6 +103,9 @@ func (a *App) ApplyTrust(x Installation, r *TrustReview, resume bool) (said.Text
 		if err := a.SetEnabled(x, true); err != nil {
 			return said.Text{}, err
 		}
+		if err := a.Changed(); err != nil {
+			return said.Text{}, err
+		}
 		done = append(done, r.TurnOn.Resumed)
 	}
 	after, err := a.ReviewTrust(x)

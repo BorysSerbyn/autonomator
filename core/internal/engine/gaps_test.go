@@ -91,6 +91,7 @@ func TestGapsByEachRun(t *testing.T) {
 	if _, err := (settings.Store{Path: a.Layout.Config(), Extra: login.Settings()}).Set("routines.login.each-run", "stands-alone"); err != nil {
 		t.Fatal(err)
 	}
+	a.Reread()
 	if gaps, _ := a.Gaps(login, time.Now()); len(gaps) != 3 {
 		t.Fatalf("overridden: %+v", gaps)
 	}
