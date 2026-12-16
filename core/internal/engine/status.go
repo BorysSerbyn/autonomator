@@ -9,8 +9,9 @@ import (
 	"github.com/BorysSerbyn/autonomator/core/internal/runstatus"
 )
 
-func (a *App) judge(g *graph, was *runstatus.Status, now, validUntil time.Time) (*runstatus.Status, error) {
-	s, top, err := a.status(g.reload(a), now)
+func (g *graph) judge(was *runstatus.Status, now, validUntil time.Time) (*runstatus.Status, error) {
+	a := g.current()
+	s, top, err := g.status(now)
 	if err != nil {
 		return nil, err
 	}
@@ -18,7 +19,8 @@ func (a *App) judge(g *graph, was *runstatus.Status, now, validUntil time.Time) 
 	return s, a.noteChanges(top, s, now)
 }
 
-func (a *App) status(g *graph, now time.Time) (*runstatus.Status, *appNode, error) {
+func (g *graph) status(now time.Time) (*runstatus.Status, *appNode, error) {
+	a := g.current()
 	facts, err := a.RunFacts()
 	if err != nil {
 		return nil, nil, err

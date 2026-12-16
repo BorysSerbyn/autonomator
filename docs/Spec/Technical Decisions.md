@@ -2391,6 +2391,8 @@ The objects were built again for every judgement, in the daemon too. Now the dae
 - **The graph as a field of the app**: the app is loaded again every pass, and its concept would depend on the dependencies' (a cycle)
 - **Judging with the app the daemon started with**: its per-app readings (sign-ins) were kept for as long as the daemon ran, so a sign-in made later never reached the daemon's status
 
+Since "the installations are read at known moments", a judgement no longer reloads the graph: the installations gatherer does, at known moments.
+
 ## Decision: gatherers run on the routines' clock, and only the daemon writes status while it runs
 What's slow to find out (a sign-in, a permission) was read again for every judgement, by whichever process judged. Now a gatherer writes it onto the objects of its kind in the daemon's graph, and the daemon schedules each gatherer like a routine: a schedule (`@every 1m`) on the same clock, run through the same dispatcher, with its own name there; that a gatherer isn't a hook is known only to the daemon's pipeline, so it can become one later. A thing new to the graph is checked as it's added, so the first judgement, and one after installing something, has every reading. Couldn't ask isn't a bad answer: the thing keeps its reading, and the error is the gatherer's own `attention` problem until it can ask again. The wake file means a command changed something, so it starts every gatherer; a gatherer finishing, or status changing inside the daemon, makes only a pass. Since a command's own graph has none of the gatherers' readings, a command writing status while the daemon runs would undo what the daemon found, and tell about it: so while the scheduler's heartbeat holds, a command only wakes it.
 
@@ -2440,3 +2442,11 @@ The last verdicts aren't any node's state: telling how a node's health changed i
 - **The state in the file, read again at each judgement** (`Apply(a *App)`, as first built): storage became part of every question, and a node looked outside itself; it was there only because a paused automation or a stream nothing uses had no object, which every installed thing now has
 - **The last verdicts on each node, or on the app's**: recording how health changed isn't a node's job, and a remote, a gatherer or a broken file comes and goes but is still compared
 - **Saving gathered readings**: the scheduler reads them again before it first judges, so a saved one is only ever stale
+
+## Decision: the installations are read at known moments, and a judgement reads only memory
+Each judgement loaded the app again (the config and every store's folder) and held an object for every installed thing, and an object was filled again the first time each judgement reached it, so every question read storage. Now the installations gatherer does that, at known moments: when the scheduler starts, at each of its passes, when a command says it changed something (`changed`), and when a state change names something it doesn't hold yet. It keeps the app it loaded and an object for each installed thing, and an object's state is filled the first time it's reached after a load. A judgement, and every question, reads only what that holds. A gatherer still loads the app afresh, since reading the outside is its job, and a run still reads its own definition as it starts.
+
+### Rejected
+- **Loading only when a command says it changed something**: a file I edit or add by hand would never be seen
+- **Gatherers reading through the loaded app**: it remembers what it read at the load, so doctor couldn't see a sign-in made since
+- **A state change for something not loaded yet failing**: a program added by hand and run at once would lose its run

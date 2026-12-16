@@ -1,0 +1,64 @@
+package engine
+
+import "fmt"
+
+var alwaysHeld []func(g *graph)
+
+func (g *graph) load(a *App) *graph {
+	g.loading.Lock()
+	defer g.loading.Unlock()
+	g.reload(a)
+	g.install()
+	return g
+}
+
+func (g *graph) install() {
+	g.mu.Lock()
+	g.installing = map[string]bool{}
+	g.mu.Unlock()
+	defer func() {
+		g.mu.Lock()
+		g.installed, g.installing = g.installing, nil
+		g.mu.Unlock()
+	}()
+	for _, held := range alwaysHeld {
+		held(g)
+	}
+	for _, s := range stores {
+		all, broken, err := g.current().installed(s)
+		if err != nil {
+			logf("%s: %v", s.Name(), err)
+		}
+		for _, x := range all {
+			s.holder(g, x.Name())
+		}
+		for _, b := range broken {
+			s.holder(g, b.Name)
+		}
+	}
+}
+
+func (g *graph) owner(name string) (owner, error) {
+	s := g.current().storeHaving(name)
+	if s == nil {
+		a := g.current()
+		a.Reread()
+		s = g.load(a).current().storeHaving(name)
+	}
+	if s == nil {
+		return nil, fmt.Errorf("nothing named %q is installed", name)
+	}
+	return s.holder(g, name), nil
+}
+
+func (g *graph) owners() []owner {
+	g.mu.Lock()
+	defer g.mu.Unlock()
+	var out []owner
+	for key, n := range g.kept {
+		if o, ok := n.(owner); ok && g.installed[key] {
+			out = append(out, o)
+		}
+	}
+	return out
+}

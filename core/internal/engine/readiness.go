@@ -95,13 +95,13 @@ func (g *graph) assess(x *Hook) Readiness {
 func (g *graph) automation(x *Hook) *automation {
 	n, _, _ := g.keep("automation:"+x.Name(), func() Node { return &automation{name: x.Name()} })
 	a := n.(*automation)
-	a.x = x
+	a.x.Store(x)
 	return a
 }
 
 type automation struct {
 	name  string
-	x     *Hook
+	x     atomic.Pointer[Hook]
 	state atomic.Pointer[automationState]
 	edges
 	installationState
@@ -116,7 +116,7 @@ type automationState struct {
 func (n *automation) Name() string { return n.name }
 
 func (n *automation) Target() runstatus.Target {
-	t, st := runstatus.Target{Hook: n.x.Name(), Section: n.x.Section()}, n.state.Load()
+	t, st := runstatus.Target{Hook: n.name, Section: n.x.Load().Section()}, n.state.Load()
 	if _, run := st.ran.RunTrouble(st.at); run != "" {
 		t.Run = run
 	} else if st.ran.Gaps > 0 && st.ran.OldestGap != nil {

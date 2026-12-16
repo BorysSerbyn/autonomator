@@ -64,7 +64,7 @@ func record(a *App, occ occurrence.Actual, run runstatus.Run) {
 
 func daemonPass(t testing.TB, a *App) *pass {
 	t.Helper()
-	p, err := a.plan(nil, time.Now())
+	p, err := a.held().load(a).plan(nil, time.Now())
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -93,7 +93,7 @@ func judgedStatus(t testing.TB, a *App, now time.Time) *runstatus.Status {
 
 func judgedOn(t testing.TB, a *App, g *graph, now time.Time) *runstatus.Status {
 	t.Helper()
-	s, err := a.judge(g, nil, now, now.Add(HeartbeatTTL))
+	s, err := g.load(a).judge(nil, now, now.Add(HeartbeatTTL))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -175,7 +175,7 @@ func judgingOnChange(t *testing.T) {
 	was := statusWriter
 	statusWriter = func(a *App) error {
 		now := time.Now()
-		_, err := a.judge(a.held(), nil, now, now.Add(HeartbeatTTL))
+		_, err := a.held().load(a).judge(nil, now, now.Add(HeartbeatTTL))
 		return err
 	}
 	t.Cleanup(func() { statusWriter = was })
