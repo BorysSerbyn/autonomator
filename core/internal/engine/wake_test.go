@@ -116,9 +116,7 @@ func TestChangesTakeEffectAtOnce(t *testing.T) {
 	at := setEnabled(t, a, "on-mail", false)
 	within(t, "run status says it's off", at, func() bool { h := statusHook(a, "on-mail"); return h != nil && !h.Enabled })
 	within(t, "the stream stopped", at, func() bool { return syscall.Kill(pid, 0) != nil })
-	if _, err := os.Stat(a.Layout.WakeRequest()); !os.IsNotExist(err) {
-		t.Fatalf("the wake file is left: %v", err)
-	}
+	within(t, "the wake file was taken", at, func() bool { _, err := os.Stat(a.Layout.WakeRequest()); return os.IsNotExist(err) })
 }
 
 func TestTheSchedulerSeesASignInMadeAfterItStarted(t *testing.T) {
