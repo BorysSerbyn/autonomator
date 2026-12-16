@@ -39,7 +39,7 @@ final class MainWindow: NSObject, NSWindowDelegate, ObservableObject {
 
     func offerTemplateUpdates() {
         Task {
-            guard case .success(let updates) = await cli.background({ $0.outdatedTemplates() }), !updates.isEmpty
+            guard case .success(let updates) = await cli.background({ $0.templatesOutdated() }), !updates.isEmpty
             else { return }
             show(.templateUpdates)
         }
@@ -58,11 +58,11 @@ final class MainWindow: NSObject, NSWindowDelegate, ObservableObject {
     func open(_ target: Target, pushing: Bool = false) {
         switch target {
         case .url(let url): NSWorkspace.shared.open(url)
-        case .show(let destination, let run, let gaps):
+        case .show(let destination, let run, let gaps, let review):
             if pushing {
-                push(destination, run: run, gaps: gaps)
+                push(destination, run: run, review: review, gaps: gaps)
             } else {
-                show(destination, run: run, gaps: gaps)
+                show(destination, run: run, review: review, gaps: gaps)
             }
         }
     }
@@ -324,8 +324,7 @@ struct MainView: View {
 
     private func badge(_ section: SidebarSection) -> String? {
         guard section == .updates else { return section.badge(for: main.status) }
-        if updates.installing { return "Updating" }
-        return updates.status?.updateAvailable == true ? "New" : nil
+        return updates.status?.badge
     }
 
     private var bar: some View {

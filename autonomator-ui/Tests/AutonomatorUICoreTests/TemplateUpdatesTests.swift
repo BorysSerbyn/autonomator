@@ -10,9 +10,7 @@ private let outdated = """
      {"name":"sync","kind":"routine","template":"sync","edited":"no","blocked":"its template has no program now"}]
     """
 
-private let calRow = #"{"name":"cal","kind":"stream","template":"cal","edited":"no"}"#
-
-private func fakeCLI(failOverride: Bool = false, withStream: Bool = false) throws -> (CLI, URL) {
+private func fakeCLI(failOverride: Bool = false) throws -> (CLI, URL) {
     let dir = FileManager.default.temporaryDirectory.appending(path: "autonomator-ui-test-\(UUID().uuidString)")
     try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
     let log = dir.appending(path: "log")
@@ -31,7 +29,7 @@ private func fakeCLI(failOverride: Bool = false, withStream: Bool = false) throw
             echo '[{"name":"digest","kind":"routine","template":"digest","edited":"unknown"}]'
         else
             cat <<'EOF'
-    \(withStream ? String(outdated.dropLast()) + ",\n " + calRow + "]" : outdated)
+    \(outdated)
     EOF
         fi ;;
     "templates override") \(override) ;;
@@ -47,8 +45,8 @@ private func ran(_ log: URL) -> [String] {
 }
 
 @MainActor
-private func loaded(failOverride: Bool = false, withStream: Bool = false) async throws -> (TemplateUpdates, URL) {
-    let (cli, log) = try fakeCLI(failOverride: failOverride, withStream: withStream)
+private func loaded(failOverride: Bool = false) async throws -> (TemplateUpdates, URL) {
+    let (cli, log) = try fakeCLI(failOverride: failOverride)
     let model = TemplateUpdates(cli: cli)
     await model.load()
     return (model, log)
@@ -71,8 +69,7 @@ private func loaded(failOverride: Bool = false, withStream: Bool = false) async 
     await model.override()
     #expect(
         ran(log) == [
-            "templates outdated --json", "templates override standup open-meet --json",
-            "templates skip digest --json",
+            "templates outdated --json", "templates override --skip-rest --json -- standup open-meet",
         ])
     #expect(model.phase == .done && model.error == nil && !model.undecided)
     #expect(model.overridden.map(\.name) == ["standup", "open-meet"])
@@ -97,15 +94,5 @@ private func loaded(failOverride: Bool = false, withStream: Bool = false) async 
     #expect(await model.notNow())
     #expect(model.phase == .done && !model.undecided)
     #expect(await model.notNow())
-    #expect(ran(log) == ["templates outdated --json", "templates skip standup digest open-meet sync --json"])
-}
-
-@MainActor
-@Test func tickedRoutineKeepsItsStream() async throws {
-    let (model, _) = try await loaded(withStream: true)
-    model.setTicked("open-meet", true)
-    #expect(!model.toSkip.contains("cal"))
-    #expect(model.toSkip == ["standup", "digest"])
-    model.setTicked("open-meet", false)
-    #expect(model.toSkip.contains("cal"))
+    #expect(ran(log) == ["templates outdated --json", "templates skip --all --json"])
 }

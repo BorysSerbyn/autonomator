@@ -120,6 +120,10 @@ import Testing
         from: Data(#"{"notification":"n2","action":"show-run","routine":"open-meet","section":"hooks","run":"r"}"#.utf8)
     )
     #expect(hook.target == .show(.automation("open-meet"), run: "r"))
+    let review = try CoreJSON.decoder().decode(
+        ClickOutput.self,
+        from: Data(#"{"notification":"n3","action":"show-run","routine":"standup","review":true}"#.utf8))
+    #expect(review.target == .show(.automation("standup"), review: true))
 }
 
 @Test func pulsesOnlyWhileTheCoreSaysBusyAndResponds() throws {
@@ -294,7 +298,7 @@ private func reviewable(_ name: String, _ actions: String) throws -> HookView {
         "routines trust open-meet --yes --resume --json": on,
     ])
     let view = try reviewable("open-meet", actions(("review", "routines trust open-meet --check")))
-    let turnOn = TurnOn<HookView>(name: "open-meet", cli: cli) { $0.automation("open-meet") }
+    let turnOn = TurnOn<HookView>(name: "open-meet", cli: cli) { $0.automationsShow("open-meet") }
     turnOn.view = { view }
     var reloaded = 0
     turnOn.turnedOn = { reloaded += 1 }
@@ -315,12 +319,12 @@ private func digest(_ actions: String) -> String {
 @MainActor
 @Test func turningOnWithNoScreenReadsItFirstAndSaysWhyItCouldnt() async throws {
     let (cli, log) = try scriptedCLI([
-        "automations show digest --json": digest(actions(("review", "routines trust digest --check"))),
+        "automations show --json -- digest": digest(actions(("review", "routines trust digest --check"))),
         "routines trust digest --check --json": digest(actions(("turn-on", "routines trust digest --yes --resume"))),
         "routines trust digest --yes --resume --json": "!the config file is locked",
-        "automations show gone --json": "!no routine named gone",
+        "automations show --json -- gone": "!no routine named gone",
     ])
-    let turnOn = TurnOn<HookView>(name: "digest", cli: cli) { $0.automation("digest") }
+    let turnOn = TurnOn<HookView>(name: "digest", cli: cli) { $0.automationsShow("digest") }
     turnOn.showing = true
     await turnOn.load()
     #expect(turnOn.action?.name == .turn_hyphen_on)
@@ -328,16 +332,16 @@ private func digest(_ actions: String) -> String {
     #expect(turnOn.showing && turnOn.error == "the config file is locked" && !turnOn.working)
     #expect(
         ran(log) == [
-            "automations show digest --json", "routines trust digest --check --json",
+            "automations show --json -- digest", "routines trust digest --check --json",
             "routines trust digest --yes --resume --json",
         ])
-    let gone = TurnOn<HookView>(name: "gone", cli: cli) { $0.automation("gone") }
+    let gone = TurnOn<HookView>(name: "gone", cli: cli) { $0.automationsShow("gone") }
     await gone.load()
     #expect(gone.review == nil && gone.loadError == "no routine named gone")
 }
 
 @MainActor
-@Test func turningOnOneWithNothingToTrustTakesItAtOnceAndOneToReviewOpensItsReview() async throws {
+@Test func turningOnTakesItAtOnceUnlessItsActionAsksForAReview() async throws {
     func view(_ name: String) throws -> HookView {
         try reviewable(
             name,
@@ -350,7 +354,7 @@ private func digest(_ actions: String) -> String {
         "routines trust locked --yes --resume --json": "!the config file is locked",
     ])
     let digestView = try view("digest")
-    let turnOn = TurnOn<HookView>(name: "digest", cli: cli) { $0.automation("digest") }
+    let turnOn = TurnOn<HookView>(name: "digest", cli: cli) { $0.automationsShow("digest") }
     turnOn.view = { digestView }
     var reloaded = 0
     turnOn.turnedOn = { reloaded += 1 }
@@ -359,34 +363,26 @@ private func digest(_ actions: String) -> String {
     #expect(!turnOn.showing && turnOn.error == nil)
     #expect(ran(log) == ["routines trust digest --yes --resume --json"])
     let lockedView = try view("locked")
-    let locked = TurnOn<HookView>(name: "locked", cli: cli) { $0.automation("locked") }
+    let locked = TurnOn<HookView>(name: "locked", cli: cli) { $0.automationsShow("locked") }
     locked.view = { lockedView }
     locked.start()
     try await until { locked.review != nil }
     #expect(locked.showing && locked.error == "the config file is locked")
     let untrusted = try CoreJSON.decoder().decode(HookView.self, from: Data(eventReview.utf8))
-    let listed = TurnOn<HookView>(name: "open-meet", cli: cli) { $0.automation("open-meet") }
+    let listed = TurnOn<HookView>(name: "open-meet", cli: cli) { $0.automationsShow("open-meet") }
     listed.view = { untrusted }
     var reviewed = 0
     listed.reviewElsewhere = { reviewed += 1 }
     let before = ran(log)
     listed.start()
     #expect(reviewed == 1 && !listed.showing && ran(log) == before)
-    for unreviewed in [
-        try view("quiet").json(replacing: #""trusted":true"#, with: #""trusted":false"#),
-        try view("quiet").json(
-            replacing: #""dependencies":[]"#,
-            with:
-                #""dependencies":[{"name":"cal","called":"stream","title":"Its stream, cal","by":["it"],"trustedToo":true}]"#
-        ),
-    ] {
-        let quiet = TurnOn<HookView>(name: "quiet", cli: cli) { $0.automation("quiet") }
-        quiet.view = { unreviewed }
-        var opened = 0
-        quiet.reviewElsewhere = { opened += 1 }
-        quiet.start()
-        #expect(opened == 1 && ran(log) == before)
-    }
+    let unreviewed = try view("quiet").json(replacing: #""name":"turn-on""#, with: #""name":"turn-on","review":true"#)
+    let quiet = TurnOn<HookView>(name: "quiet", cli: cli) { $0.automationsShow("quiet") }
+    quiet.view = { unreviewed }
+    var opened = 0
+    quiet.reviewElsewhere = { opened += 1 }
+    quiet.start()
+    #expect(opened == 1 && ran(log) == before)
 }
 
 extension HookView {
@@ -398,18 +394,20 @@ extension HookView {
 }
 
 @MainActor
-@Test func turningOnWaitsUntilItReadsAsOn() async throws {
+@Test func turningOnStaysWorkingUntilItsScreenIsReadAgain() async throws {
     let (cli, _) = try scriptedCLI(["routines trust digest --yes --resume --json": digest("")])
-    var view = try reviewable("digest", actions(("turn-on", "routines trust digest --yes --resume")))
+    let view = try reviewable("digest", actions(("turn-on", "routines trust digest --yes --resume")))
     let pending = PendingAction()
-    let turnOn = TurnOn<HookView>(name: "digest", cli: cli, pending: pending) { $0.automation("digest") }
+    let turnOn = TurnOn<HookView>(name: "digest", cli: cli, pending: pending) { $0.automationsShow("digest") }
     var reloaded = 0
+    var workingWhileRead = false
     turnOn.view = { view }
-    turnOn.turnedOn = { reloaded += 1 }
+    turnOn.turnedOn = {
+        reloaded += 1
+        workingWhileRead = turnOn.working && pending.pending?.label == "Turning On…"
+    }
     await turnOn.confirm()
-    #expect(reloaded == 1 && turnOn.working && pending.busy && pending.pending?.label == "Turning On…")
-    view.actions = []
-    pending.settle()
+    #expect(reloaded == 1 && workingWhileRead)
     #expect(!turnOn.working && !pending.busy && turnOn.error == nil)
 }
 
@@ -516,11 +514,11 @@ private func request(_ permission: String, state: String, asked: Bool, instructi
 @MainActor
 @Test func grantAsksThenOpensTheSettingsPage() async throws {
     let (cli, log) = try scriptedCLI([
-        "permissions request input-monitoring --json": request(
+        "permissions request --json -- input-monitoring": request(
             "input-monitoring", state: "missing", asked: true, instructions: "Answer the prompt."),
-        "permissions request camera --json": request("camera", state: "missing", asked: false),
-        "permissions request notifications --json": request("notifications", state: "granted", asked: true),
-        "permissions request accessibility --json": "!the scheduler isn't running",
+        "permissions request --json -- camera": request("camera", state: "missing", asked: false),
+        "permissions request --json -- notifications": request("notifications", state: "granted", asked: true),
+        "permissions request --json -- accessibility": "!the scheduler isn't running",
     ])
     let granter = PermissionGranter(cli: cli)
     var opened: [URL] = []
@@ -582,8 +580,9 @@ private let notificationWords = """
     {"config":"","data":"","automations":"","runStatus":"","history":"","notifications":"","mcpChanges":"","frontendLog":"",
      "sections":[{"name":"notifications","noun":"notification","title":"Notifications","empty":"Nothing yet.","emptyTitle":"No notifications",
                   "errorTitle":"Couldn't read the notifications","staleTitle":"","staleText":"",
-                  "filters":[{"filter":"waiting","title":"Needs acknowledgement","emptyTitle":"All caught up","empty":"Nothing waits."},
-                             {"filter":"run","title":"From runs","emptyTitle":"None from runs","empty":""}]}]}
+                  "filters":[{"filter":"waiting","waiting":true,"title":"Needs acknowledgement","emptyTitle":"All caught up","empty":"Nothing waits."},
+                             {"filter":"system","source":"system","title":"System","emptyTitle":"","empty":""},
+                             {"filter":"run","source":"run","title":"From runs","emptyTitle":"None from runs","empty":""}]}]}
     """
 
 @MainActor
@@ -624,9 +623,9 @@ private let notificationWords = """
     let (cli, log) = try scriptedCLI([
         "paths --json": notificationWords,
         "notifications list --limit 51 --json": notesJSON(3),
-        "notifications list --waiting --limit 51 --json": waitingNote,
-        "notifications list --source system --limit 51 --json": notesJSON(2),
-        "notifications list --source run --limit 51 --json": "[]",
+        "notifications list --limit 51 --waiting --json": waitingNote,
+        "notifications list --limit 51 --source system --json": notesJSON(2),
+        "notifications list --limit 51 --source run --json": "[]",
     ])
     let model = NotificationsModel(cli: cli)
     await model.load()
@@ -642,9 +641,9 @@ private let notificationWords = """
     #expect(model.filter == nil && model.notes.count == 3)
     #expect(
         ran(log) == [
-            "paths --json", "notifications list --limit 51 --json", "notifications list --waiting --limit 51 --json",
-            "notifications list --source system --limit 51 --json",
-            "notifications list --source run --limit 51 --json", "notifications list --limit 51 --json",
+            "paths --json", "notifications list --limit 51 --json", "notifications list --limit 51 --waiting --json",
+            "notifications list --limit 51 --source system --json",
+            "notifications list --limit 51 --source run --json", "notifications list --limit 51 --json",
         ])
 }
 
@@ -653,9 +652,9 @@ private let notificationWords = """
     let (cli, log) = try scriptedCLI([
         "paths --json": notificationWords,
         "notifications list --limit 51 --json": waitingNote,
-        "notifications ack n7 --json": "!the notifications file is locked",
-        "notifications list --waiting --limit 0 --json": waitingNote,
-        "notifications open n7 --json":
+        "notifications ack --json -- n7": "!the notifications file is locked",
+        "notifications ack --all --json": "!the notifications file is locked",
+        "notifications open --json -- n7":
             #"{"notification":"n7","action":"show-run","routine":"marco-scout","run":"marco-scout/2026-11-23T090000"}"#,
     ])
     let model = NotificationsModel(cli: cli)
@@ -667,30 +666,23 @@ private let notificationWords = """
     #expect(click?.action == .show_hyphen_run && click?.routine == "marco-scout" && model.error == nil)
     #expect(
         ran(log) == [
-            "notifications ack n7 --json", "paths --json", "notifications list --limit 51 --json",
-            "notifications list --waiting --limit 0 --json", "notifications ack n7 --json",
-            "notifications list --limit 51 --json", "notifications open n7 --json",
+            "notifications ack --json -- n7", "paths --json", "notifications list --limit 51 --json",
+            "notifications ack --all --json",
+            "notifications list --limit 51 --json", "notifications open --json -- n7",
         ])
 }
 
 @MainActor
-@Test func aPendingActionWaitsForItsState() async throws {
+@Test func aPendingActionLastsUntilItsScreenIsReadAgain() async throws {
     let pending = PendingAction()
-    var running = false
-    let isRunning: @MainActor () -> Bool = { running }
-    let failure = await pending.run("run", label: "Starting…", until: isRunning) { nil }
-    #expect(failure == nil && pending.isPending("run") && pending.busy)
-    #expect(pending.pending?.label == "Starting…")
-    pending.settle()
-    #expect(pending.isPending("run"))
-    running = true
-    pending.settle()
-    #expect(!pending.busy)
-    let never: @MainActor () -> Bool = { false }
-    let refused = await pending.run("stop", label: "Stopping…", until: never) { "standup isn't running" }
-    #expect(refused == "standup isn't running" && !pending.busy)
-    await pending.run("dry-run", label: "Starting dry run…") { nil }
-    #expect(!pending.busy)
+    var pendingWhileRead = false
+    let failure = await pending.run(
+        "run", label: "Starting…", then: { pendingWhileRead = pending.pending?.label == "Starting…" }
+    ) { nil }
+    #expect(failure == nil && pendingWhileRead && !pending.busy)
+    var read = false
+    let refused = await pending.run("stop", label: "Stopping…", then: { read = true }) { "standup isn't running" }
+    #expect(refused == "standup isn't running" && !read && !pending.busy)
 }
 
 @Test func theMenuListsMineThenMyRemotesRowsWithTheirRemoteRunningAndProblemsFirstWhenItCantShowAll() throws {
@@ -698,20 +690,22 @@ private let notificationWords = """
         [HookView].self,
         from: Data(
             #"""
-            [{"name":"standup","path":"/p","called":"prompt","section":"routines","sectionTitle":"Routine","noun":"routine","icon":"clock","target":{"action":"show-run"},"listText":"","problemsTitle":"Can't run","about":"","fileTitle":"Prompt file","readOnlyNote":"","accessTitle":"What it can reach","when":"By hand","dependencies":[],"tools":[],"enabled":true,"timeout":"20m","effort":"default","session":"discard","builtinTools":[],"trusted":true},
-             {"name":"homelab:backup","path":"","called":"prompt","section":"routines","sectionTitle":"Routine","noun":"routine","icon":"clock","target":{"action":"show-run"},"listText":"","problemsTitle":"Can't run","about":"","fileTitle":"Prompt file","readOnlyNote":"","accessTitle":"What it can reach","when":"By hand","dependencies":[],"tools":[],"enabled":true,"timeout":"20m","effort":"default","session":"discard","builtinTools":[],"trusted":true,
+            [{"name":"standup","path":"/p","called":"prompt","section":"routines","sectionTitle":"Routine","noun":"routine","icon":"clock","target":{"action":"show-run","routine":"standup","review":true},"listText":"","problemsTitle":"Can't run","about":"","fileTitle":"Prompt file","readOnlyNote":"","accessTitle":"What it can reach","when":"By hand","dependencies":[],"tools":[],"enabled":true,"timeout":"20m","effort":"default","session":"discard","builtinTools":[],"trusted":true},
+             {"name":"homelab:backup","path":"","called":"prompt","section":"routines","sectionTitle":"Routine","noun":"routine","icon":"clock","target":{"action":"show-run","routine":"homelab:backup","review":true},"listText":"","problemsTitle":"Can't run","about":"","fileTitle":"Prompt file","readOnlyNote":"","accessTitle":"What it can reach","when":"By hand","dependencies":[],"tools":[],"enabled":true,"timeout":"20m","effort":"default","session":"discard","builtinTools":[],"trusted":true,
               "remote":"homelab","remoteState":"connected","health":"ok","summary":"Running since 09:30","running":true},
-             {"name":"nas:sync","path":"","called":"prompt","section":"routines","sectionTitle":"Routine","noun":"routine","icon":"clock","target":{"action":"show-run"},"listText":"","problemsTitle":"Can't run","about":"","fileTitle":"Prompt file","readOnlyNote":"","accessTitle":"What it can reach","when":"By hand","dependencies":[],"tools":[],"enabled":true,"timeout":"20m","effort":"default","session":"discard","builtinTools":[],"trusted":true,
+             {"name":"nas:sync","path":"","called":"prompt","section":"routines","sectionTitle":"Routine","noun":"routine","icon":"clock","target":{"action":"show-run","routine":"nas:sync","review":true},"listText":"","problemsTitle":"Can't run","about":"","fileTitle":"Prompt file","readOnlyNote":"","accessTitle":"What it can reach","when":"By hand","dependencies":[],"tools":[],"enabled":true,"timeout":"20m","effort":"default","session":"discard","builtinTools":[],"trusted":true,
               "remote":"nas","remoteState":"unreachable","health":"error"}]
             """#.utf8))
     let status = try RunStatus.decode(
         Data(
             #"""
             {"schemaVersion":3,"updatedAt":"2026-12-05T09:30:00Z","health":"ok","busy":true,
-             "routines":[{"name":"standup","section":"routines","sectionTitle":"Routine","noun":"routine","icon":"clock","target":{"action":"show-run"},"enabled":true,"health":"ok","summary":"Next: 09:20"}]}
+             "routines":[{"name":"standup","section":"routines","sectionTitle":"Routine","noun":"routine","icon":"clock","target":{"action":"show-run","routine":"standup","review":true},"enabled":true,"health":"ok","summary":"Next: 09:20"}]}
             """#.utf8))
     let row = { (name: String, summary: String?, health: String?, running: Bool) in
-        MenuRow(name: name, summary: summary, health: health, running: running)
+        MenuRow(
+            name: name, summary: summary, health: health, running: running,
+            target: .show(.automation(name), review: true))
     }
     #expect(
         MenuRow.list(mine: status.routines, theirs: rows).rows == [

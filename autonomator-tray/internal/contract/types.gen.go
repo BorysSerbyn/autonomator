@@ -362,6 +362,7 @@ type Overridden struct {
 
 type OverrideOutput struct {
 	Overridden []Overridden `json:"overridden"`
+	Skipped    []string     `json:"skipped,omitempty"`
 }
 
 type Parameter struct {
@@ -454,6 +455,7 @@ type ProgramExecution struct {
 	Summary         string   `json:"summary,omitempty"`
 	Output          string   `json:"output,omitempty"`
 	OutputTruncated bool     `json:"outputTruncated,omitempty"`
+	Clipped         string   `json:"clipped,omitempty"`
 	DryRun          bool     `json:"dryRun"`
 	Checksum        string   `json:"checksum,omitempty"`
 	Notified        []string `json:"notified,omitempty"`
@@ -634,16 +636,15 @@ type RunStatusShown struct {
 }
 
 type RunStatusTarget struct {
-	Action  string   `json:"action"`
-	URL     string   `json:"url,omitempty"`
-	Hook    string   `json:"routine,omitempty"`
-	Section string   `json:"section,omitempty"`
-	Run     string   `json:"run,omitempty"`
-	Gaps    bool     `json:"gaps,omitempty"`
-	Stream  string   `json:"stream,omitempty"`
-	Remote  string   `json:"remote,omitempty"`
-	Review  bool     `json:"review,omitempty"`
-	Command []string `json:"command,omitempty"`
+	Action  string `json:"action"`
+	URL     string `json:"url,omitempty"`
+	Hook    string `json:"routine,omitempty"`
+	Section string `json:"section,omitempty"`
+	Run     string `json:"run,omitempty"`
+	Gaps    bool   `json:"gaps,omitempty"`
+	Stream  string `json:"stream,omitempty"`
+	Remote  string `json:"remote,omitempty"`
+	Review  bool   `json:"review,omitempty"`
 }
 
 type RunStatusWaiting struct {
@@ -703,6 +704,8 @@ type Section struct {
 
 type SectionFilter struct {
 	Filter     string `json:"filter"`
+	Waiting    bool   `json:"waiting,omitempty"`
+	Source     string `json:"source,omitempty"`
 	Title      string `json:"title"`
 	EmptyTitle string `json:"emptyTitle"`
 	Empty      string `json:"empty"`
@@ -908,6 +911,7 @@ type ToolCall struct {
 	Truncated   bool           `json:"truncated,omitempty"`
 	ResultSize  int            `json:"resultSize,omitempty"`
 	Intercepted bool           `json:"intercepted,omitempty"`
+	Clipped     string         `json:"clipped,omitempty"`
 }
 
 type ToolWrite struct {
@@ -940,19 +944,20 @@ type UpdateProgress struct {
 }
 
 type UpdateStatus struct {
-	Current          string     `json:"current"`
-	Development      bool       `json:"development"`
-	Automatic        bool       `json:"automatic"`
-	Setting          string     `json:"setting"`
-	AutomaticText    string     `json:"automaticText"`
-	AutomaticBlocked string     `json:"automaticBlocked,omitempty"`
-	CheckedAt        *time.Time `json:"checkedAt,omitempty"`
-	CheckError       string     `json:"checkError,omitempty"`
-	Latest           string     `json:"latest,omitempty"`
-	UpdateAvailable  bool       `json:"updateAvailable"`
-	Waiting          string     `json:"waiting,omitempty"`
-	Installing       bool       `json:"installing"`
-	InstallingTag    string     `json:"installingTag,omitempty"`
+	Current          string         `json:"current"`
+	Development      bool           `json:"development"`
+	Automatic        bool           `json:"automatic"`
+	Setting          string         `json:"setting"`
+	AutomaticText    string         `json:"automaticText"`
+	AutomaticBlocked string         `json:"automaticBlocked,omitempty"`
+	CheckedAt        *time.Time     `json:"checkedAt,omitempty"`
+	CheckError       string         `json:"checkError,omitempty"`
+	Latest           string         `json:"latest,omitempty"`
+	UpdateAvailable  bool           `json:"updateAvailable"`
+	Waiting          string         `json:"waiting,omitempty"`
+	Progress         UpdateProgress `json:"progress"`
+	Note             string         `json:"note,omitempty"`
+	Badge            string         `json:"badge,omitempty"`
 }
 
 type UsageReport struct {

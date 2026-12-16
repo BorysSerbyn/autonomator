@@ -39,7 +39,7 @@ type Settings struct {
 func NewSettings(c cli.CLI, win fyne.Window, async Async, appName string) *Settings {
 	s := &Settings{cli: c, win: win, async: async, appName: appName, now: time.Now,
 		errors: map[string]string{}, expanded: map[string]bool{}}
-	s.remotes = newRemotes(c, win, async, s.refresh, func() time.Time { return s.now() })
+	s.remotes = newRemotes(c, win, async, s.refresh)
 	s.scroll = container.NewVScroll(container.NewVBox())
 	s.refresh()
 	return s
@@ -60,10 +60,10 @@ func (s *Settings) Load() {
 		var a answer
 		done := make(chan struct{})
 		go func() {
-			a.items, a.iErr = s.cli.LoginItems()
+			a.items, a.iErr = s.cli.LoginItemsStatus()
 			close(done)
 		}()
-		a.list, a.err = s.cli.AppSettings()
+		a.list, a.err = s.cli.SettingsList(cli.SettingsListFlags{Scope: "app"})
 		<-done
 		return func() {
 			if mine != s.generation {
@@ -124,14 +124,14 @@ func (s *Settings) toggle(id string) {
 
 func (s *Settings) set(key, value string) {
 	s.apply(key, func() error {
-		_, err := s.cli.SetSetting(key, value)
+		_, err := s.cli.SettingsSet(key, value)
 		return err
 	})
 }
 
 func (s *Settings) reset(key string) {
 	s.apply(key, func() error {
-		_, err := s.cli.ResetSetting(key)
+		_, err := s.cli.SettingsReset(key)
 		return err
 	})
 }
@@ -152,7 +152,11 @@ func (s *Settings) apply(key string, change func() error) {
 
 func (s *Settings) setStartAtLogin(on bool) {
 	s.async(func() func() {
-		items, err := s.cli.SetStartAtLogin(on)
+		loginItems := s.cli.LoginItemsDisable
+		if on {
+			loginItems = s.cli.LoginItemsEnable
+		}
+		items, err := loginItems()
 		return func() {
 			if err != nil {
 				s.loginError = err.Error()

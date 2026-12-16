@@ -32,28 +32,28 @@ func TestSettingsControlsPerType(t *testing.T) {
 
 func TestSettingsSetAndReset(t *testing.T) {
 	s, f := newSettingsFor(t, map[string]string{
-		"settings list --scope app --json":                     "@settings.json",
-		"settings set memories.max-chars lots --json":          "!memories.max-chars: \"lots\" isn't a whole number",
-		"settings set runs.failure-notifications false --json": `{"key":"runs.failure-notifications"}`,
+		"settings list --scope app --json":                        "@settings.json",
+		"settings set --json -- memories.max-chars lots":          "!memories.max-chars: \"lots\" isn't a whole number",
+		"settings set --json -- runs.failure-notifications false": `{"key":"runs.failure-notifications"}`,
 	})
 	all[*widget.Select](s.Content())[0].SetSelected("codex")
-	f.mustHaveRun(t, "settings set llm.backend codex --json")
+	f.mustHaveRun(t, "settings set --json -- llm.backend codex")
 	for _, ch := range all[*widget.Check](s.Content()) {
 		if ch.Checked {
 			test.Tap(ch)
 		}
 	}
-	f.mustHaveRun(t, "settings set runs.failure-notifications false --json")
+	f.mustHaveRun(t, "settings set --json -- runs.failure-notifications false")
 	for _, e := range all[*commitEntry](s.Content()) {
 		if e.Text == "4000" {
 			e.SetText("lots")
 			e.FocusLost()
 		}
 	}
-	f.mustHaveRun(t, "settings set memories.max-chars lots --json")
+	f.mustHaveRun(t, "settings set --json -- memories.max-chars lots")
 	mustShow(t, s.Content(), `memories.max-chars: "lots" isn't a whole number`)
 	test.Tap(button(t, s.Content(), "Reset"))
-	f.mustHaveRun(t, "settings reset llm.backend --json")
+	f.mustHaveRun(t, "settings reset --json -- llm.backend")
 }
 
 func TestStartAtLogin(t *testing.T) {

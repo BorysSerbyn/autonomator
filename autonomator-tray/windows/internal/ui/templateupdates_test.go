@@ -11,9 +11,8 @@ func checks(u *TemplateUpdates) []*widget.Check { return all[*widget.Check](u.Co
 
 func TestTemplateUpdatesOverrideTheTickedSkipTheRest(t *testing.T) {
 	f := newFakeCLI(t, map[string]string{
-		"templates outdated --json":                   "@template-updates.json",
-		"templates override standup open-meet --json": `{"overridden": [{"name": "calendar", "kind": "stream", "version": "1.1", "trusted": true}, {"name": "standup", "kind": "routine", "version": "1.3", "trusted": true}, {"name": "open-meet", "kind": "routine", "version": "1.1", "trusted": false}]}`,
-		"templates skip digest --json":                `{"skipped": ["digest"]}`,
+		"templates outdated --json":                                  "@template-updates.json",
+		"templates override --skip-rest --json -- standup open-meet": `{"overridden": [{"name": "calendar", "kind": "stream", "version": "1.1", "trusted": true}, {"name": "standup", "kind": "routine", "version": "1.3", "trusted": true}, {"name": "open-meet", "kind": "routine", "version": "1.1", "trusted": false}], "skipped": ["digest"]}`,
 	})
 	closed := 0
 	u := NewTemplateUpdates(f.CLI, now, func() { closed++ })
@@ -21,20 +20,17 @@ func TestTemplateUpdatesOverrideTheTickedSkipTheRest(t *testing.T) {
 	test.Tap(checks(u)[0])
 	test.Tap(checks(u)[2])
 	test.Tap(button(t, u.Content(), "Override"))
-	f.mustHaveRun(t, "templates override standup open-meet --json", "templates skip digest --json")
+	f.mustHaveRun(t, "templates override --skip-rest --json -- standup open-meet")
 	mustShow(t, u.Content(), "Overridden with version 1.3, still trusted.", "Overridden with version 1.1, not trusted")
-	if n := f.count("templates skip digest --json"); n != 1 {
-		t.Errorf("skipped %d times", n)
-	}
 	test.Tap(button(t, u.Content(), "Done"))
 	u.Closed()
-	if closed != 1 || len(f.ran()) != 3 {
+	if closed != 1 || len(f.ran()) != 2 {
 		t.Errorf("closed %d; ran %q", closed, f.ran())
 	}
 }
 
 func TestTemplateUpdatesNotNowSkipsAll(t *testing.T) {
-	skipAll := "templates skip standup digest open-meet calendar backup --json"
+	skipAll := "templates skip --all --json"
 	f := newFakeCLI(t, map[string]string{"templates outdated --json": "@template-updates.json", skipAll: `{"skipped": []}`})
 	closed := false
 	u := NewTemplateUpdates(f.CLI, now, func() { closed = true })

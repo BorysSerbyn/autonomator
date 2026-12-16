@@ -1,6 +1,7 @@
 package tray
 
 import (
+	"errors"
 	"reflect"
 	"strings"
 	"sync"
@@ -112,10 +113,10 @@ func TestChoosingMenuItems(t *testing.T) {
 		t.Fatalf("Quit didn't stop the scheduler: %q", f.ran())
 	}
 
-	w.err = ErrNoTerminal
+	w.err = errors.New("no window app at /opt/acme/bin/autonomator-windows")
 	tr.Choose(Action{Kind: ShowWindow, Window: Window{Kind: SetupWindow}})
-	id := n.find("No terminal to open it in")
-	if id == 0 || !strings.Contains(n.note(id).Body, "Run `acme-auto setup` in a terminal") {
+	id := n.find("Couldn't open the window")
+	if id == 0 || !strings.Contains(n.note(id).Body, "no window app at /opt/acme/bin/autonomator-windows. `acme-auto` still works in a terminal.") {
 		t.Fatalf("%+v", n.notes)
 	}
 }
@@ -133,7 +134,8 @@ func TestTheUpdatesItem(t *testing.T) {
 	if got := u.MenuItem(); !reflect.DeepEqual(got, item("Manage Updates…")) {
 		t.Fatalf("%+v", got)
 	}
-	f.answer("update status --json", `{"current":"2.1.0","development":false,"automatic":false,"setting":"update.auto","latest":"v2.2.0","updateAvailable":true,"installing":false}`)
+	available := `{"current":"2.1.0","development":false,"automatic":false,"setting":"update.auto","latest":"v2.2.0","updateAvailable":true,"progress":{"state":"failed","tag":"v2.2.0","log":"/x/update.log","text":"The update failed: checksum mismatch"},"note":"v2.2.0 available","badge":"New"}`
+	f.answer("update status --json", available)
 	u.Refresh()
 	if got := u.MenuItem(); !reflect.DeepEqual(got, item("Manage Updates… (v2.2.0 available)")) {
 		t.Fatalf("available: %+v", got)
@@ -143,14 +145,10 @@ func TestTheUpdatesItem(t *testing.T) {
 		t.Fatalf("opened %+v", w.opened)
 	}
 
-	f.answer("update status --json", `{"current":"2.1.0","development":false,"automatic":true,"setting":"update.auto","latest":"v2.2.0","updateAvailable":true,"installing":true,"installingTag":"v2.2.0"}`)
-	f.answer("update progress --json", `{"state":"installing","tag":"v2.2.0","step":"Downloading","log":"/x/update.log"}`)
+	f.answer("update status --json", `{"current":"2.1.0","development":false,"automatic":true,"setting":"update.auto","latest":"v2.2.0","updateAvailable":true,"progress":{"state":"installing","tag":"v2.2.0","step":"Downloading","log":"/x/update.log","text":"Updating to v2.2.0: Downloading"},"note":"Updating to v2.2.0…","badge":"Updating"}`)
 	tr.MenuOpened()
-	eventually(t, "updating to v2.2.0", func() bool {
-		return reflect.DeepEqual(u.MenuItem(), item("Manage Updates… (updating to v2.2.0…)")) && f.hasRun("update progress --json")
-	})
-	f.answer("update status --json", `{"current":"2.1.0","development":false,"automatic":true,"setting":"update.auto","latest":"v2.2.0","updateAvailable":true,"installing":false}`)
-	f.answer("update progress --json", `{"state":"failed","tag":"v2.2.0","error":"checksum mismatch","log":"/x/update.log"}`)
+	eventually(t, "updating to v2.2.0", func() bool { return reflect.DeepEqual(u.MenuItem(), item("Manage Updates… (Updating to v2.2.0…)")) })
+	f.answer("update status --json", available)
 	eventually(t, "available again", func() bool { return reflect.DeepEqual(u.MenuItem(), item("Manage Updates… (v2.2.0 available)")) })
 }
 

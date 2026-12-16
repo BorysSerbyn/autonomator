@@ -5,8 +5,6 @@ import (
 	"syscall"
 
 	win "golang.org/x/sys/windows"
-
-	"github.com/BorysSerbyn/autonomator/autonomator-tray/internal/pwsh"
 )
 
 func detach(cmd *exec.Cmd) {
@@ -14,16 +12,6 @@ func detach(cmd *exec.Cmd) {
 }
 
 func noDisplay(func(string) string) string { return "" }
-
-func terminal(command []string) (*exec.Cmd, error) {
-	cmd := exec.Command("cmd.exe")
-	cmd.SysProcAttr = &syscall.SysProcAttr{
-		CmdLine: `cmd.exe /d /c start "" powershell.exe -NoExit -NoProfile -EncodedCommand ` +
-			pwsh.Encode(pwsh.Call(command)),
-		CreationFlags: win.CREATE_NO_WINDOW | win.CREATE_NEW_PROCESS_GROUP,
-	}
-	return cmd, nil
-}
 
 func openURL(url string) error {
 	verb, err := win.UTF16PtrFromString("open")

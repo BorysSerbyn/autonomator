@@ -21,13 +21,3 @@ func DataText(e contract.Event) string {
 	}
 	return strings.TrimSuffix(b.String(), "\n")
 }
-
-func (c CLI) Streams() ([]contract.StreamView, error) {
-	var out []contract.StreamView
-	return out, c.call(&out, "streams", "list")
-}
-
-func (c CLI) Stream(name string) (contract.StreamView, error) {
-	var out contract.StreamView
-	return out, c.call(&out, "streams", "show", name)
-}

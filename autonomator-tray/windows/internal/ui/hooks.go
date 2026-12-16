@@ -47,7 +47,9 @@ func NewHooks(c cli.CLI, win fyne.Window, async Async, openHook, review, openStr
 
 func (r *Hooks) Content() fyne.CanvasObject { return r.scroll }
 
-func (r *Hooks) Load() {
+func (r *Hooks) Load() { r.reload(nil) }
+
+func (r *Hooks) reload(then func()) {
 	r.generation++
 	mine := r.generation
 	r.async(func() func() {
@@ -55,10 +57,13 @@ func (r *Hooks) Load() {
 		if r.words == nil {
 			paths, _ = r.cli.Paths()
 		}
-		list, err := r.cli.Hooks()
-		streams, serr := r.cli.Streams()
+		list, err := r.cli.AutomationsList(cli.AutomationsListFlags{})
+		streams, serr := r.cli.StreamsList(cli.StreamsListFlags{})
 		return func() {
 			if mine != r.generation {
+				if then != nil {
+					then()
+				}
 				return
 			}
 			if r.words == nil && len(paths.Sections) > 0 {
@@ -79,10 +84,10 @@ func (r *Hooks) Load() {
 				r.streams = streams
 			}
 			r.loaded = true
-			for _, t := range r.turning {
-				t.pending.settle()
-			}
 			r.refresh()
+			if then != nil {
+				then()
+			}
 		}
 	})
 }
@@ -178,9 +183,8 @@ func (r *Hooks) turnOn(rt contract.HookView) *turnOn {
 		return contract.HookView{}
 	}
 	actions := func() []contract.Action { return view().Actions }
-	standing := func() (bool, []contract.DependencyRow) { v := view(); return v.Trusted, v.Dependencies }
-	t := newTurnOn(r.cli, r.async, r.win, rt.Name, newPendingAction(r.async, r.refresh), actions, standing,
-		reviewOf(r.cli, actions, hookReviewed), r.Load)
+	t := newTurnOn(r.cli, r.async, r.win, rt.Name, newPendingAction(r.async, r.refresh), actions,
+		reviewOf(r.cli, actions, hookReviewed), r.reload)
 	name := rt.Name
 	t.elsewhere = func() { r.review(name) }
 	r.turning[key] = t

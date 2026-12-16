@@ -28,9 +28,9 @@ func TestNotificationClick(t *testing.T) {
 		n    notifications.Notification
 		want engine.ClickOutput
 	}{
-		{notifications.Notification{Source: notifications.SourceSystem, Title: "r failed", Target: runstatus.Target{Hook: "r", Run: "r/1"}}, engine.ClickOutput{Target: runstatus.Target{Action: "show-run", Hook: "r", Run: "r/1", Command: []string{"runs", "show", "r/1"}}}},
-		{notifications.Notification{Source: notifications.SourceSystem, Title: "h can't run", Target: runstatus.Target{Hook: "h"}}, engine.ClickOutput{Target: runstatus.Target{Action: "show-run", Hook: "h", Review: true, Command: []string{"automations", "trust", "h", "--resume"}}}},
-		{notifications.Notification{Source: notifications.SourceSystem, Title: "keys is failing", Target: runstatus.Target{Stream: "keys"}}, engine.ClickOutput{Target: runstatus.Target{Action: "show-stream", Stream: "keys", Command: []string{"streams", "show", "keys"}}}},
+		{notifications.Notification{Source: notifications.SourceSystem, Title: "r failed", Target: runstatus.Target{Hook: "r", Run: "r/1"}}, engine.ClickOutput{Target: runstatus.Target{Action: "show-run", Hook: "r", Run: "r/1"}}},
+		{notifications.Notification{Source: notifications.SourceSystem, Title: "h can't run", Target: runstatus.Target{Hook: "h"}}, engine.ClickOutput{Target: runstatus.Target{Action: "show-run", Hook: "h", Review: true}}},
+		{notifications.Notification{Source: notifications.SourceSystem, Title: "keys is failing", Target: runstatus.Target{Stream: "keys"}}, engine.ClickOutput{Target: runstatus.Target{Action: "show-stream", Stream: "keys"}}},
 		{notifications.Notification{Source: notifications.SourceRun, Title: "PR", Target: runstatus.Target{URL: "https://github.com/o/r/pull/1"}}, engine.ClickOutput{Target: runstatus.Target{Action: "open-url", URL: "https://github.com/o/r/pull/1"}}},
 		{notifications.Notification{Source: notifications.SourceSystem, Title: "Updated"}, engine.ClickOutput{Target: runstatus.Target{Action: "show-app"}}},
 		{notifications.Notification{Source: notifications.SourceSystem, Title: "Updated to 2.0.0", Target: runstatus.Target{Action: "show-updates"}}, engine.ClickOutput{Target: runstatus.Target{Action: "show-updates"}}},
@@ -97,4 +97,41 @@ func TestNotificationClickAcknowledges(t *testing.T) {
 	if again := ok(notifications.Get(a.Layout.Notifications(), asked))(t); !again.AcknowledgedAt.Equal(*n.AcknowledgedAt) {
 		t.Fatalf("time moved: %v, was %v", again.AcknowledgedAt, n.AcknowledgedAt)
 	}
+}
+
+func TestEachNotificationFilterListsWithItsFlags(t *testing.T) {
+	a := enginetest.Fixture(t, nil, nil)
+	cfg := a.Layout.Config()
+	now := time.Now()
+	addNotification(t, a, notifications.Notification{Source: notifications.SourceRun, Title: "asks", Body: "b", Acknowledge: true}, now)
+	addNotification(t, a, notifications.Notification{Source: notifications.SourceRun, Title: "says", Body: "b"}, now)
+	addNotification(t, a, notifications.Notification{Source: notifications.SourceSystem, Title: "updated"}, now)
+	want := map[string]string{"waiting": "asks", "run": "asks says", "system": "updated"}
+	for _, s := range cliJSON[PathsOutput](t, cfg, "paths").Sections {
+		for _, f := range s.Filters {
+			args := []string{"notifications", "list"}
+			if f.Waiting {
+				args = append(args, "--waiting")
+			}
+			if f.Source != "" {
+				args = append(args, "--source", f.Source)
+			}
+			titles := names(cliJSON[[]notifications.ListedNotification](t, cfg, args...), func(n notifications.ListedNotification) string { return n.Title })
+			if got := strings.Join(titles, " "); got != want[f.Filter] {
+				t.Errorf("%s lists %q, want %q", f.Filter, got, want[f.Filter])
+			}
+			delete(want, f.Filter)
+		}
+	}
+	if len(want) != 0 {
+		t.Errorf("no filter for %v", want)
+	}
+}
+
+func names[T any](rows []T, name func(T) string) []string {
+	out := []string{}
+	for _, r := range rows {
+		out = append(out, name(r))
+	}
+	return out
 }

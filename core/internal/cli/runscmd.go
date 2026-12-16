@@ -12,6 +12,7 @@ import (
 	"github.com/spf13/cobra"
 
 	"github.com/BorysSerbyn/autonomator/core/internal/cli/internal/browser"
+	"github.com/BorysSerbyn/autonomator/core/internal/edge/views"
 	"github.com/BorysSerbyn/autonomator/core/internal/engine"
 	"github.com/BorysSerbyn/autonomator/core/internal/history"
 	"github.com/BorysSerbyn/autonomator/core/internal/occurrence"
@@ -119,6 +120,7 @@ func newRunsShowCmd() *cobra.Command {
 				return err
 			}
 			e := &found
+			views.RunRecord(e)
 			if open {
 				path, err := a.RunReport(e, time.Now())
 				if err == nil {
@@ -127,8 +129,10 @@ func newRunsShowCmd() *cobra.Command {
 				if err != nil {
 					return err
 				}
-				fmt.Fprintln(cmd.OutOrStdout(), path)
-				return nil
+				if !wantsJSON(cmd) {
+					fmt.Fprintln(cmd.OutOrStdout(), path)
+					return nil
+				}
 			}
 			if wantsJSON(cmd) {
 				return writeJSON(cmd.OutOrStdout(), e)
@@ -140,6 +144,5 @@ func newRunsShowCmd() *cobra.Command {
 	jsonFlag(cmd.Flags(), history.Entry{})
 	cmd.Flags().BoolVar(&open, "open", false, "open a readable report of the run in the default app (frontends showing a run)")
 	hideFromMCP(cmd, "open")
-	cmd.MarkFlagsMutuallyExclusive("open", "json")
 	return served(forwarded(cmd), true)
 }

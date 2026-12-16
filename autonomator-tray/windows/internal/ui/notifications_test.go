@@ -28,7 +28,7 @@ func pillNamed(t *testing.T, n *Notifications, name string) *pill {
 }
 
 func TestTheNotificationsScreen(t *testing.T) {
-	f := newFakeCLI(t, map[string]string{"paths --json": "@paths.json", list: "@notifications.json", "notifications list --waiting --json": "@notifications.json", "notifications ack n8 n7 n6 n5 n4 --json": "!the notifications file is locked"})
+	f := newFakeCLI(t, map[string]string{"paths --json": "@paths.json", list: "@notifications.json", "notifications ack --all --json": "!the notifications file is locked"})
 	n := NewNotifications(f.CLI, now, nil)
 	n.now = noon
 	n.Update(&contract.RunStatus{PendingAcknowledgements: 73, Waiting: []contract.RunStatusWaiting{{ID: "n8"}, {ID: "n7"}}})
@@ -50,7 +50,7 @@ func TestTheNotificationsScreen(t *testing.T) {
 	}
 	test.Tap(buttons(c, "Acknowledge")[0])
 	test.Tap(button(t, n.Content(), "Acknowledge All"))
-	f.mustHaveRun(t, "notifications ack n8 --json", "notifications list --waiting --json", "notifications ack n8 n7 n6 n5 n4 --json")
+	f.mustHaveRun(t, "notifications ack --json -- n8", "notifications ack --all --json")
 	mustShow(t, n.Content(), "Couldn't acknowledge", "the notifications file is locked")
 
 	n.Update(&contract.RunStatus{PendingAcknowledgements: 1, Waiting: []contract.RunStatusWaiting{{ID: "n8"}}})
@@ -64,15 +64,15 @@ func TestTheNotificationsFilters(t *testing.T) {
 	f := newFakeCLI(t, map[string]string{
 		list:           "@notifications.json",
 		"paths --json": "@paths.json",
-		"notifications list --waiting --limit 51 --json":       "[]",
-		"notifications list --source system --limit 51 --json": `[{"id":"n4","at":"2026-11-20T08:00:00Z","source":"system","title":"Updated to 5.1.0"}]`,
-		"notifications list --source run --limit 51 --json":    "[]",
+		"notifications list --limit 51 --waiting --json":       "[]",
+		"notifications list --limit 51 --source system --json": `[{"id":"n4","at":"2026-11-20T08:00:00Z","source":"system","title":"Updated to 5.1.0"}]`,
+		"notifications list --limit 51 --source run --json":    "[]",
 	})
 	n := NewNotifications(f.CLI, now, nil)
 	n.now = noon
 	n.Load()
 	test.Tap(pillNamed(t, n, "System"))
-	f.mustHaveRun(t, "notifications list --source system --limit 51 --json")
+	f.mustHaveRun(t, "notifications list --limit 51 --source system --json")
 	if !pillNamed(t, n, "System").chosen || pillNamed(t, n, "Automations").chosen {
 		t.Fatal("System not the one chosen")
 	}
@@ -90,7 +90,7 @@ func TestTheNotificationsFilters(t *testing.T) {
 		mustShow(t, n.Content(), empty)
 		test.Tap(pillNamed(t, n, name))
 	}
-	f.mustHaveRun(t, "notifications list --waiting --limit 51 --json", "notifications list --source run --limit 51 --json")
+	f.mustHaveRun(t, "notifications list --limit 51 --waiting --json", "notifications list --limit 51 --source run --json")
 
 	none := NewNotifications(newFakeCLI(t, map[string]string{"paths --json": "@paths.json", list: "[]"}).CLI, now, nil)
 	none.Load()
@@ -102,10 +102,10 @@ func TestTheNotificationsFilters(t *testing.T) {
 
 func TestClickingANotification(t *testing.T) {
 	f := newFakeCLI(t, map[string]string{
-		list:                           "@notifications.json",
-		"notifications open n6 --json": `{"notification":"n6","action":"show-run","routine":"standup","run":"standup/2026-11-21T110000"}`,
-		"notifications open n5 --json": `{"notification":"n5","action":"open-url","url":"https://github.com/o/r/pull/1"}`,
-		"notifications open n4 --json": "!no notification n4",
+		list:                              "@notifications.json",
+		"notifications open --json -- n6": `{"notification":"n6","action":"show-run","routine":"standup","run":"standup/2026-11-21T110000"}`,
+		"notifications open --json -- n5": `{"notification":"n5","action":"open-url","url":"https://github.com/o/r/pull/1"}`,
+		"notifications open --json -- n4": "!no notification n4",
 	})
 	var shown []contract.ClickOutput
 	var opened []string

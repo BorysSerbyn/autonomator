@@ -95,7 +95,7 @@ final class Indicator: NSObject, NSMenuDelegate {
             submenu.addItem(textItem(MenuTextView(text: none, lines: 1, dimmed: true)))
         }
         addRows(rows, to: submenu, action: #selector(automationChosen(_:)), all: #selector(automationsChosen)) {
-            [weak self] in self?.open(.show(.automation($0)))
+            [weak self] in self?.open($0)
         }
         return item(submenu)
     }
@@ -103,7 +103,7 @@ final class Indicator: NSObject, NSMenuDelegate {
     @objc private func automationsChosen() { openAutomations() }
 
     @objc private func automationChosen(_ item: NSMenuItem) {
-        if let name = item.representedObject as? String { open(.show(.automation(name))) }
+        if let target = item.representedObject as? Target { open(target) }
     }
 
     private func rowsMenu(_ title: String, all action: Selector) -> NSMenu {
@@ -119,7 +119,7 @@ final class Indicator: NSObject, NSMenuDelegate {
 
     private func addRows(
         _ rows: (rows: [MenuRow?], more: Int), to menu: NSMenu, action: Selector, all: Selector,
-        open: @escaping (String) -> Void
+        open: @escaping (Target) -> Void
     ) {
         for row in rows.rows {
             guard let row else {
@@ -128,10 +128,10 @@ final class Indicator: NSObject, NSMenuDelegate {
             }
             let item = NSMenuItem(title: row.name, action: action, keyEquivalent: "")
             item.target = self
-            item.representedObject = row.name
+            item.representedObject = row.target
             item.view = RoutineMenuView(
                 name: row.name, summary: row.summary, health: row.health, running: row.running
-            ) { open(row.name) }
+            ) { open(row.target) }
             menu.addItem(item)
         }
         guard rows.more > 0 else { return }

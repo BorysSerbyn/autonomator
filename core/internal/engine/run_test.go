@@ -266,3 +266,24 @@ func TestStopEndsEveryRunThatBeganBeforeIt(t *testing.T) {
 		}
 	}
 }
+
+func TestStartingAnswersOnceRunStatusShowsTheRun(t *testing.T) {
+	a := enginetest.Fixture(t, map[string]string{"r": "queue"}, nil)
+	shown := runstatus.Shown{Section: "routines", SectionTitle: "Routine", Noun: "routine", Icon: "clock"}
+	_ = runstatus.Record(a.Layout.RunStatus(), "r", shown, runstatus.Run{StartedAt: time.Now().Add(-time.Hour), Outcome: runstatus.OutcomeSuccess}, time.Now())
+	err := a.Started("r", func() (<-chan struct{}, error) {
+		go func() {
+			time.Sleep(200 * time.Millisecond)
+			_ = runstatus.Record(a.Layout.RunStatus(), "r", shown, runstatus.Run{StartedAt: time.Now(), Outcome: runstatus.OutcomeRunning}, time.Now())
+		}()
+		return make(chan struct{}), nil
+	})
+	if last := enginetest.LastRun(a, "r"); err != nil || last == nil || last.Outcome != runstatus.OutcomeRunning {
+		t.Fatalf("it answered before the run showed: %+v %v", last, err)
+	}
+	ended := make(chan struct{})
+	close(ended)
+	if err := a.Started("r", func() (<-chan struct{}, error) { return ended, nil }); err != nil {
+		t.Fatal(err)
+	}
+}

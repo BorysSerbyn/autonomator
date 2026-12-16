@@ -1,73 +1,13 @@
 package tray
 
 import (
-	"errors"
 	"os"
 	"path/filepath"
 	"reflect"
+	"strings"
 	"testing"
 	"time"
 )
-
-func TestTheTerminalFallbackOrder(t *testing.T) {
-	command := []string{"/opt/acme/bin/acme-auto", "setup"}
-	shell := []string{"sh", "-c", keepOpen, "/opt/acme/bin/acme-auto", "setup"}
-	for _, c := range []struct {
-		name      string
-		terminal  string
-		installed []string
-		want      []string
-	}{
-		{"$TERMINAL first", "alacritty --class x", []string{"alacritty", "xterm"}, append([]string{"alacritty", "--class", "x", "-e"}, shell...)},
-		{"$TERMINAL whose -e takes one string", "/usr/bin/xfce4-terminal", []string{"/usr/bin/xfce4-terminal"}, append([]string{"/usr/bin/xfce4-terminal", "-x"}, shell...)},
-		{"xdg-terminal-exec", "", []string{"xterm", "x-terminal-emulator", "xdg-terminal-exec"}, append([]string{"xdg-terminal-exec"}, shell...)},
-		{"gnome-terminal", "", []string{"xterm", "konsole", "gnome-terminal"}, append([]string{"gnome-terminal", "--"}, shell...)},
-		{"xterm", "", []string{"xterm"}, append([]string{"xterm", "-e"}, shell...)},
-	} {
-		installed := map[string]bool{}
-		for _, n := range c.installed {
-			installed[n] = true
-		}
-		getenv := func(k string) string {
-			if k == "TERMINAL" {
-				return c.terminal
-			}
-			return ""
-		}
-		lookPath := func(n string) (string, error) {
-			if installed[n] {
-				return "/usr/bin/" + n, nil
-			}
-			return "", errors.New("not found")
-		}
-		got, err := TerminalCommand(getenv, lookPath, command)
-		if err != nil || !reflect.DeepEqual(got, c.want) {
-			t.Errorf("%s: got %q %v\nwant %q", c.name, got, err, c.want)
-		}
-	}
-	none := func(string) (string, error) { return "", errors.New("not found") }
-	if _, err := TerminalCommand(func(string) string { return "" }, none, command); !errors.Is(err, ErrNoTerminal) {
-		t.Errorf("no terminal: %v", err)
-	}
-}
-
-func TestWindowsAreTheirCommands(t *testing.T) {
-	trust := []string{"automations", "trust", "my_report", "--resume"}
-	for _, c := range []struct {
-		w    Window
-		want []string
-	}{
-		{Window{Kind: SetupWindow}, []string{"setup"}},
-		{Window{Kind: UpdatesWindow}, []string{"update", "--ask"}},
-		{Window{Kind: AutomationsWindow}, []string{"automations", "list"}},
-		{Window{Kind: AutomationWindow, Name: "my_report", Review: true, Terminal: trust}, trust},
-		{Window{Kind: StreamWindow, Name: "cal", Terminal: []string{"streams", "show", "cal"}}, []string{"streams", "show", "cal"}},
-	} {
-		if got := c.w.Command(); !reflect.DeepEqual(got, c.want) {
-			t.Errorf("%+v: %q", c.w, got)
-		}
-	}
-}
 
 func windowsApp(t *testing.T, body string) string {
 	t.Helper()
@@ -103,54 +43,51 @@ func TestWindowsOpenInTheWindowsAppWhereItHasThem(t *testing.T) {
 		w      Window
 		want   []string
 	}{
-		{"setup", display, cliPath, Window{Kind: SetupWindow}, []string{app, "setup"}},
-		{"settings on Wayland", wayland, cliPath, Window{Kind: SettingsWindow}, []string{app, "settings"}},
-		{"a routine", display, cliPath, Window{Kind: AutomationWindow, Name: "standup"}, []string{app, "automation", "standup"}},
-		{"a routine's review", display, cliPath, Window{Kind: AutomationWindow, Name: "open-meet", Review: true}, []string{app, "automation", "open-meet", "review"}},
-		{"a routine's run", display, cliPath, Window{Kind: AutomationWindow, Name: "standup", Run: "r-1"}, []string{app, "automation", "standup", "run", "r-1"}},
-		{"a hook's review", display, cliPath, Window{Kind: AutomationWindow, Name: "open-meet", Review: true}, []string{app, "automation", "open-meet", "review"}},
-		{"a routine's gaps", display, cliPath, Window{Kind: AutomationWindow, Name: "standup", Gaps: true}, []string{app, "automation", "standup", "gaps"}},
+		{"setup", display, cliPath, Window{Kind: SetupWindow}, []string{app, `{"kind":"setup"}`}},
+		{"settings on Wayland", wayland, cliPath, Window{Kind: SettingsWindow}, []string{app, `{"kind":"settings"}`}},
+		{"a routine", display, cliPath, Window{Kind: AutomationWindow, Name: "standup"}, []string{app, `{"kind":"automation","name":"standup"}`}},
+		{"a routine's review", display, cliPath, Window{Kind: AutomationWindow, Name: "open-meet", Review: true}, []string{app, `{"kind":"automation","name":"open-meet","review":true}`}},
+		{"a routine's run", display, cliPath, Window{Kind: AutomationWindow, Name: "standup", Run: "r-1"}, []string{app, `{"kind":"automation","name":"standup","run":"r-1"}`}},
+		{"a routine's gaps", display, cliPath, Window{Kind: AutomationWindow, Name: "standup", Gaps: true}, []string{app, `{"kind":"automation","name":"standup","gaps":true}`}},
 		{"no display", func(string) string { return "" }, cliPath, Window{Kind: SetupWindow}, nil},
 		{"no windows app", display, windowsApp(t, ""), Window{Kind: SetupWindow}, nil},
 	} {
-		if got := WindowsCommand(c.getenv, c.cli, c.w); !reflect.DeepEqual(got, c.want) {
+		if got, _ := WindowsCommand(c.getenv, c.cli, c.w); !reflect.DeepEqual(got, c.want) {
 			t.Errorf("%s: %q, want %q", c.name, got, c.want)
 		}
 	}
 }
 
-func TestAWindowsAppThatFailsFallsBackToTheTerminal(t *testing.T) {
+func TestAWindowThatCantOpenSaysWhy(t *testing.T) {
 	for _, c := range []struct {
-		name     string
-		body     string
-		terminal bool
+		name   string
+		body   string
+		failed bool
 	}{
 		{"fails", "echo 'no display' >&2; exit 1\n", true},
 		{"handed over", "exit 0\n", false},
 	} {
-		cliPath := windowsApp(t, c.body)
-		opened := make(chan struct{}, 1)
-		err := openWindow(display, cliPath, Window{Kind: SetupWindow}, func() error {
-			opened <- struct{}{}
-			return nil
-		})
-		if err != nil {
+		failed := make(chan error, 1)
+		if err := openWindow(display, windowsApp(t, c.body), Window{Kind: SetupWindow}, func(err error) { failed <- err }); err != nil {
 			t.Fatalf("%s: %v", c.name, err)
 		}
 		select {
-		case <-opened:
-			if !c.terminal {
-				t.Errorf("%s: opened in the terminal", c.name)
+		case err := <-failed:
+			if !c.failed || !strings.Contains(err.Error(), "no display") {
+				t.Errorf("%s: %v", c.name, err)
 			}
-		case <-time.After(wait(c.terminal)):
-			if c.terminal {
-				t.Errorf("%s: not opened in the terminal", c.name)
+		case <-time.After(wait(c.failed)):
+			if c.failed {
+				t.Errorf("%s: no failure said", c.name)
 			}
 		}
 	}
-	called := false
-	if err := openWindow(display, windowsApp(t, ""), Window{Kind: SettingsWindow}, func() error { called = true; return ErrNoTerminal }); !errors.Is(err, ErrNoTerminal) || !called {
-		t.Errorf("no windows app: %v %v", err, called)
+	err := openWindow(display, windowsApp(t, ""), Window{Kind: SettingsWindow}, func(error) { t.Error("failed late") })
+	if err == nil || !strings.Contains(err.Error(), "no window app at ") {
+		t.Errorf("no windows app: %v", err)
+	}
+	if err := openWindow(func(string) string { return "" }, windowsApp(t, "exit 0\n"), Window{Kind: SetupWindow}, nil); err == nil {
+		t.Error("opened without a display")
 	}
 }
 

@@ -40,7 +40,7 @@ func (n *Notifier) Deliver() {
 func (n *Notifier) Wait() { n.asked.Wait() }
 
 func (n *Notifier) deliver() {
-	pending, err := n.cli.PendingNotifications()
+	pending, err := n.cli.NotificationsList(cli.NotificationsListFlags{Pending: true})
 	n.mu.Lock()
 	n.asking = false
 	var fresh []contract.ListedNotification
@@ -75,7 +75,7 @@ func (n *Notifier) deliver() {
 			case "default":
 				n.open(id)
 			case "acknowledge":
-				if err := n.cli.Acknowledge(id); err != nil {
+				if _, err := n.cli.NotificationsAck([]string{id}, cli.NotificationsAckFlags{}); err != nil {
 					n.alert("Couldn't acknowledge it", err.Error())
 				}
 			}
@@ -89,12 +89,12 @@ func (n *Notifier) deliver() {
 		delivered = append(delivered, id)
 	}
 	if len(delivered) > 0 {
-		_ = n.cli.MarkDelivered(delivered)
+		_ = n.cli.NotificationsDelivered(delivered)
 	}
 }
 
 func (n *Notifier) open(id string) {
-	click, err := n.cli.OpenNotification(id)
+	click, err := n.cli.NotificationsOpen(id)
 	if err != nil {
 		n.alert("Couldn't open the notification", err.Error())
 		return

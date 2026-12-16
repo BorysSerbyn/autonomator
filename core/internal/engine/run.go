@@ -41,6 +41,34 @@ func (a *App) inProgressBy(name string, t time.Time) bool {
 	return run != nil && (run.Outcome == runstatus.OutcomeRunning || run.Outcome == runstatus.OutcomeQueued) && begunBy(run, t)
 }
 
+const StartShows = 30 * time.Second
+
+func (a *App) Started(name string, start func() (ended <-chan struct{}, err error)) error {
+	before := begun(a.lastRun(name))
+	ended, err := start()
+	if err != nil {
+		return err
+	}
+	limit := time.After(StartShows)
+	for begun(a.lastRun(name)).Equal(before) {
+		select {
+		case <-ended:
+			return nil
+		case <-limit:
+			return nil
+		case <-time.After(50 * time.Millisecond):
+		}
+	}
+	return nil
+}
+
+func begun(run *runstatus.Run) time.Time {
+	if run == nil {
+		return time.Time{}
+	}
+	return *cmp.Or(run.QueuedAt, &run.StartedAt)
+}
+
 func begunBy(run *runstatus.Run, t time.Time) bool {
 	return !cmp.Or(run.QueuedAt, &run.StartedAt).After(t)
 }

@@ -93,13 +93,14 @@ package-linux: ## Release artifact for Linux (build/dist), for LINUX_ARCH=amd64|
 	cd "$(TRAY_DIR)" && go run ./cmd/trayicons "$(LOGO)" "$(BUILD)/linux-$(LINUX_ARCH)/tray"
 	@case "$(LINUX_WINDOWS)" in \
 	  docker) $(TIMED) "· windows app, linux $(LINUX_ARCH) (docker)" 'scripts/build-linux-windows.sh "$(TRAY_DIR)" $(LINUX_ARCH) "$(BUILD)/linux-$(LINUX_ARCH)/autonomator-windows"' ;; \
-	  none) echo "package-linux: without the windows app (LINUX_WINDOWS=none): the tray opens every window in a terminal" ;; \
-	  *) echo "package-linux: LINUX_WINDOWS is docker or none, not $(LINUX_WINDOWS)"; exit 1 ;; \
+	  native) cd "$(TRAY_DIR)/windows" && CGO_ENABLED=1 GOOS=linux GOARCH=$(LINUX_ARCH) go build -trimpath -ldflags '-s -w' \
+	    -o "$(BUILD)/linux-$(LINUX_ARCH)/autonomator-windows" . ;; \
+	  *) echo "package-linux: LINUX_WINDOWS is docker or native, not $(LINUX_WINDOWS)"; exit 1 ;; \
 	esac
 	@printf '%s\n' "$$LINUX_INSTALL_ENV" > "$(BUILD)/linux-$(LINUX_ARCH)/install.env"
 	TEMPLATES="$(TEMPLATES)" scripts/package.sh linux "$(BUILD)/linux-$(LINUX_ARCH)/$(CLI)" "$(DIST)" $(LINUX_ARCH) \
 	  "$(BUILD)/linux-$(LINUX_ARCH)/install.env" "$(BUILD)/linux-$(LINUX_ARCH)/autonomator-tray" "$(BUILD)/linux-$(LINUX_ARCH)/tray" \
-	  $(if $(filter docker,$(LINUX_WINDOWS)),"$(BUILD)/linux-$(LINUX_ARCH)/autonomator-windows")
+	  "$(BUILD)/linux-$(LINUX_ARCH)/autonomator-windows"
 
 package-relay: ## The relay's release artifact (build/dist), for LINUX_ARCH=amd64|arm64: autono-relay and its examples
 	cd relay && CGO_ENABLED=0 GOOS=linux GOARCH=$(LINUX_ARCH) go build -trimpath -ldflags '-s -w -X main.version=$(VERSION)' \
@@ -120,15 +121,14 @@ package-windows: ## Release artifact for Windows amd64 (build/dist; experimental
 	rm -f "$(BUILD)/windows-amd64/autonomator-windows.exe"
 	@case "$(WINDOWS_APP)" in \
 	  docker) $(TIMED) "· windows app, windows amd64 (docker)" 'scripts/build-linux-windows.sh "$(TRAY_DIR)" windows-amd64 "$(BUILD)/windows-amd64/autonomator-windows.exe"' ;; \
-	  none) echo "package-windows: without the windows app (WINDOWS_APP=none): the tray opens every window in a terminal" ;; \
-	  *) [ -f "$(WINDOWS_APP)" ] || { echo "package-windows: WINDOWS_APP is docker, none or a built autonomator-windows.exe, not $(WINDOWS_APP)"; exit 1; }; \
+	  *) [ -f "$(WINDOWS_APP)" ] || { echo "package-windows: WINDOWS_APP is docker or a built autonomator-windows.exe, not $(WINDOWS_APP)"; exit 1; }; \
 	     cp "$(WINDOWS_APP)" "$(BUILD)/windows-amd64/autonomator-windows.exe" ;; \
 	esac
 	@printf '%s\n' "$$WINDOWS_INSTALL_ENV" > "$(BUILD)/windows-amd64/install.env"
 	TEMPLATES="$(TEMPLATES)" scripts/package.sh windows "$(BUILD)/windows-amd64/$(CLI).exe" "$(DIST)" \
 	  "$(BUILD)/windows-amd64/install.env" "$(BUILD)/windows-amd64/autonomator-start.exe" \
 	  "$(BUILD)/windows-amd64/autonomator-tray.exe" "$(BUILD)/windows-amd64/tray" \
-	  $(if $(filter-out none,$(WINDOWS_APP)),"$(BUILD)/windows-amd64/autonomator-windows.exe")
+	  "$(BUILD)/windows-amd64/autonomator-windows.exe"
 
 contracts: ## Regenerate contracts/ (CLI reference, output schemas, settings schema) from code
 	cd core && go run ./cmd/gencontracts ../contracts

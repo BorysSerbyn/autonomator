@@ -2,6 +2,7 @@ package ui
 
 import (
 	"strings"
+	"time"
 
 	"fyne.io/fyne/v2"
 	"fyne.io/fyne/v2/container"
@@ -12,6 +13,8 @@ import (
 	"github.com/BorysSerbyn/autonomator/autonomator-tray/internal/cli"
 	"github.com/BorysSerbyn/autonomator/autonomator-tray/internal/contract"
 )
+
+var overrideTimeout = 30 * time.Minute
 
 type TemplateUpdates struct {
 	cli   cli.CLI
@@ -25,7 +28,6 @@ type TemplateUpdates struct {
 	working       string
 	err, errTitle string
 	result        *contract.OverrideOutput
-	skipError     string
 	chosen        bool
 
 	scroll *container.Scroll
@@ -42,7 +44,7 @@ func (u *TemplateUpdates) Content() fyne.CanvasObject { return u.scroll }
 
 func (u *TemplateUpdates) Load() {
 	u.async(func() func() {
-		list, err := u.cli.TemplateUpdates()
+		list, err := u.cli.TemplatesOutdated(cli.TemplatesOutdatedFlags{})
 		return func() {
 			if err != nil {
 				u.loadError = err.Error()
@@ -79,32 +81,6 @@ func (u *TemplateUpdates) Ticked() []string {
 	return out
 }
 
-func (u *TemplateUpdates) unticked() []string {
-	with := map[string]bool{}
-	for _, up := range u.updates {
-		if u.ticked[up.Name] {
-			for _, w := range up.With {
-				with[w] = true
-			}
-		}
-	}
-	var out []string
-	for _, up := range u.updates {
-		if !u.ticked[up.Name] && up.Blocked == "" && !with[up.Name] {
-			out = append(out, up.Name)
-		}
-	}
-	return out
-}
-
-func (u *TemplateUpdates) names() []string {
-	out := make([]string, 0, len(u.updates))
-	for _, up := range u.updates {
-		out = append(out, up.Name)
-	}
-	return out
-}
-
 func (u *TemplateUpdates) SelectAll() {
 	for _, up := range u.updates {
 		if up.Blocked == "" {
@@ -115,18 +91,14 @@ func (u *TemplateUpdates) SelectAll() {
 }
 
 func (u *TemplateUpdates) Override() {
-	names, others := u.Ticked(), u.unticked()
+	names := u.Ticked()
 	if len(names) == 0 || u.working != "" {
 		return
 	}
 	u.working, u.err = "override", ""
 	u.refresh()
 	u.async(func() func() {
-		out, err := u.cli.OverrideTemplates(names...)
-		var skipErr error
-		if err == nil && len(others) > 0 {
-			skipErr = u.cli.SkipTemplateUpdates(others...)
-		}
+		out, err := u.cli.Within(overrideTimeout).TemplatesOverride(names, cli.TemplatesOverrideFlags{SkipRest: true})
 		return func() {
 			u.working = ""
 			if err != nil {
@@ -135,20 +107,16 @@ func (u *TemplateUpdates) Override() {
 				return
 			}
 			u.result, u.chosen = &out, true
-			if skipErr != nil {
-				u.skipError = skipErr.Error()
-			}
 			u.refresh()
 		}
 	})
 }
 
 func (u *TemplateUpdates) NotNow() {
-	names := u.names()
 	if u.working != "" {
 		return
 	}
-	if len(names) == 0 {
+	if len(u.updates) == 0 {
 		u.chosen = true
 		u.done()
 		return
@@ -156,7 +124,7 @@ func (u *TemplateUpdates) NotNow() {
 	u.working, u.err = "skip", ""
 	u.refresh()
 	u.async(func() func() {
-		err := u.cli.SkipTemplateUpdates(names...)
+		_, err := u.cli.TemplatesSkip(nil, cli.TemplatesSkipFlags{All: true})
 		return func() {
 			u.working = ""
 			if err != nil {
@@ -175,7 +143,7 @@ func (u *TemplateUpdates) Closed() {
 		return
 	}
 	u.chosen = true
-	if err := u.cli.SkipTemplateUpdates(u.names()...); err != nil {
+	if _, err := u.cli.TemplatesSkip(nil, cli.TemplatesSkipFlags{All: true}); err != nil {
 		fyne.LogError("leaving the template updates as they are", err)
 	}
 }
@@ -349,9 +317,6 @@ func (u *TemplateUpdates) overridden() fyne.CanvasObject {
 		box.Add(card(false, rows...))
 	} else {
 		box.Add(secondary("Nothing was overridden."))
-	}
-	if u.skipError != "" {
-		box.Add(banner("Couldn't leave the others as they are", u.skipError+" They'll be offered again."))
 	}
 	done := widget.NewButton("Done", u.done)
 	done.Importance = widget.HighImportance

@@ -292,7 +292,9 @@ func (s *Shell) drawSidebar() {
 	for _, section := range nav.Sections {
 		badges[section] = nav.Badge(section, s.status)
 	}
-	badges[tray.UpdatesWindow] = nav.UpdatesBadge(s.updates)
+	if s.updates != nil {
+		badges[tray.UpdatesWindow] = s.updates.Badge
+	}
 	shown := fmt.Sprint(s.state.Section(), badges)
 	if shown == s.sidebarShown {
 		return

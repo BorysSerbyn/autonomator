@@ -92,18 +92,7 @@ In a Linux desktop session the tray (autonomator-tray) shows the same icon and d
 
 Its window is the menu bar app's ([[#The window]]), with the same sections and screens; what the tray opens shows in it, and the window comes to the front. Back and Forward are Alt+Left and Alt+Right; the mouse's back and forward buttons do nothing there. A routine's screen has the same controls and tabs (**Overview**, **Runs**, **Memories**, **Settings**), but no days-and-time picker: its schedule is its `schedule` setting, in cron, under **Settings**. A program's is the menu bar app's too; what **Dry Run** does with it is written under the controls. **Turn On…** opens its review above the tabs, and so does a hook's **Fire…** with its sample event; the permissions rows are the menu bar app's, and on Linux, where most permissions aren't checked, there are usually none, and a reason about a hook with no run opens its screen.
 
-A screen opens in your terminal instead (`$TERMINAL`, else the first of `xdg-terminal-exec`, `x-terminal-emulator`, `ptyxis`, `kgx`, `gnome-terminal`, `konsole`, `xfce4-terminal` and `xterm`, kept open until you press Enter) when the window can't open: no display, no OpenGL, or a package built without the windows app. The tray's log says why:
-
-| Screen | Runs |
-|---|---|
-| Setup | `autono setup` |
-| Settings | `autono settings list --scope app` |
-| Automations | `autono automations list` |
-| A routine | `autono automations show <routine>` (on its review: `autono automations trust <routine> --resume`; on a run: `autono runs show <run>`) |
-| Notifications | `autono notifications list` |
-| A hook | `autono automations show <hook>` (on its review: `autono automations trust <hook> --resume`; on a run: `autono runs show <run>`) |
-| A stream | `autono streams show <stream>` |
-| Updates | `autono update --ask` |
+When the window can't open (no display, no OpenGL), the tray says why in an alert, and the tray's log has the details; everything the window does, `autono` does in a terminal.
 
 On GNOME the tray needs the AppIndicator extension (Ubuntu has it on); see [[Guides/Getting started#On Linux|On Linux]].
 

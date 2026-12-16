@@ -2,7 +2,6 @@ package main
 
 import (
 	"bytes"
-	"encoding/json"
 	"os"
 	"path/filepath"
 	"reflect"
@@ -17,45 +16,29 @@ import (
 	"github.com/BorysSerbyn/autonomator/autonomator-tray/windows/internal/ui"
 )
 
-func TestTheArgumentsNameAWindow(t *testing.T) {
+func TestTheArgumentNamesAWindow(t *testing.T) {
 	for _, c := range []struct {
-		args []string
+		arg  string
 		want tray.Window
 		ok   bool
 	}{
-		{[]string{"setup"}, tray.Window{Kind: tray.SetupWindow}, true},
-		{[]string{"automation", "standup"}, tray.Window{Kind: tray.AutomationWindow, Name: "standup"}, true},
-		{[]string{"automation", "standup", "run", "r-42"}, tray.Window{Kind: tray.AutomationWindow, Name: "standup", Run: "r-42"}, true},
-		{[]string{"automation", "open-meet", "gaps"}, tray.Window{Kind: tray.AutomationWindow, Name: "open-meet", Gaps: true}, true},
-		{[]string{"automation", "standup", "run"}, tray.Window{}, false},
-		{[]string{"automation", "open-meet"}, tray.Window{Kind: tray.AutomationWindow, Name: "open-meet"}, true},
-		{[]string{"automation", "open-meet", "review"}, tray.Window{Kind: tray.AutomationWindow, Name: "open-meet", Review: true}, true},
-		{[]string{"automations"}, tray.Window{Kind: tray.AutomationsWindow}, true},
-		{[]string{"stream", "cal", "review"}, tray.Window{}, false},
-		{[]string{"template-updates"}, tray.Window{Kind: tray.TemplateUpdatesWindow}, true},
-		{[]string{"nope"}, tray.Window{}, false},
-		{nil, tray.Window{}, false},
+		{`{"kind":"setup"}`, tray.Window{Kind: tray.SetupWindow}, true},
+		{`{"kind":"automation","name":"standup","run":"r-42"}`, tray.Window{Kind: tray.AutomationWindow, Name: "standup", Run: "r-42"}, true},
+		{`{"kind":"automation","name":"open-meet","review":true}`, tray.Window{Kind: tray.AutomationWindow, Name: "open-meet", Review: true}, true},
+		{`{"kind":"template-updates"}`, tray.Window{Kind: tray.TemplateUpdatesWindow}, true},
+		{`{"kind":"automation"}`, tray.Window{}, false},
+		{`{"kind":"settings","name":"x"}`, tray.Window{}, false},
+		{`{"kind":"nope"}`, tray.Window{}, false},
+		{`["setup"]`, tray.Window{}, false},
+		{"quit", tray.Window{}, false},
+		{"", tray.Window{}, false},
 	} {
-		got, err := window(c.args)
+		got, err := window([]string{c.arg})
 		if (err == nil) != c.ok || (c.ok && !reflect.DeepEqual(got, c.want)) {
-			t.Errorf("%q: %+v %v", c.args, got, err)
+			t.Errorf("%s: %+v %v", c.arg, got, err)
 		}
-	}
-}
-
-func TestAnOlderStartHandsItsScreenToTheWindow(t *testing.T) {
-	for _, args := range [][]string{
-		{"setup"}, {"automation", "my report"}, {"automation", "open-meet", "review"}, {"automation", "standup", "run", "r-42"}, {"automation", "standup", "gaps"},
-	} {
-		b, _ := json.Marshal(args)
-		want, _ := window(args)
-		if got, ok := asked(string(b)); !ok || !reflect.DeepEqual(got, want) {
-			t.Errorf("%q: %+v", args, got)
-		}
-	}
-	for _, line := range []string{"raise", "review", "quit", `["nope"]`, ""} {
-		if _, ok := asked(line); ok {
-			t.Errorf("%q asked for a screen", line)
+		if w, ok := asked(c.arg); ok != c.ok || (ok && !reflect.DeepEqual(w, c.want)) {
+			t.Errorf("asked %s: %+v", c.arg, w)
 		}
 	}
 }
@@ -80,7 +63,7 @@ func TestAReasonAboutAStreamOpensItsWindow(t *testing.T) {
 		}
 		return ""
 	}
-	argv := tray.WindowsCommand(display, filepath.Join(dir, "acme-auto"), reason.Action.Window)
+	argv, _ := tray.WindowsCommand(display, filepath.Join(dir, "acme-auto"), reason.Action.Window)
 	if len(argv) < 2 {
 		t.Fatalf("not the windows app: %q", argv)
 	}

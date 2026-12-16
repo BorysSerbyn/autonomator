@@ -12,6 +12,7 @@ The interfaces between the Go core and anything that talks to it (the menu bar a
 | `serve-request.schema.json`, `serve-message.schema.json` | The `serve` protocol: one JSON line per request, and per hello, response or event | Generated from the protocol types |
 | `serve.yaml` | Every command `serve` runs: whether `--read-only` runs it, its request's `args` (a JSON Schema), its response's `output` schema, and whether the response carries a file | Generated from the served commands |
 | `openapi.yaml` | Every type a frontend reads (run status, each `--json` output) as OpenAPI components | Generated |
+| `../autonomator-tray/internal/cli/commands.gen.go`, `../autonomator-ui/Sources/AutonomatorUICore/Commands.gen.swift` | The client each frontend calls the CLI through: a function per command in `cli.yaml`, its arguments and flags typed, its `--json` output decoded into the generated types | Generated from the commands |
 | `examples/` | Example files both the Go and Swift test suites check against; `examples/serve/` has `serve --read-only`'s messages (`*.message.json`) and answers (named after the command) | Hand-written |
 
 Generated files come from `core/` (`make contracts`) and are committed; the Go types' `desc` tags become schema descriptions. A Go test fails when they're out of date, so the code and the contract can't drift.

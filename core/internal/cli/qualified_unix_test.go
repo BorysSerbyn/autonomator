@@ -58,14 +58,6 @@ func keepRows(t *testing.T, here, there *engine.App, state runstatus.RemoteState
 	must(t, atomicfile.WriteJSON(here.Layout.RemoteCache("homelab"), c))
 }
 
-func names[T any](rows []T, name func(T) string) []string {
-	out := []string{}
-	for _, r := range rows {
-		out = append(out, name(r))
-	}
-	return out
-}
-
 func TestRemoteLists(t *testing.T) {
 	here, there, _ := remoteCore(t)
 	cfg := here.Layout.Config()

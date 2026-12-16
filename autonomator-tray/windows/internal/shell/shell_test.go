@@ -168,7 +168,7 @@ func TestTheSidebarSaysWhatWaits(t *testing.T) {
 	s, _, _ := newShell(t)
 	s.Show(tray.Window{Kind: tray.SettingsWindow})
 	s.Update(&contract.RunStatus{SetupLeft: []string{"backend"}, PendingAcknowledgements: 73, Waiting: []contract.RunStatusWaiting{{ID: "a"}, {ID: "b"}}})
-	s.UpdateStatus(&contract.UpdateStatus{UpdateAvailable: true})
+	s.UpdateStatus(&contract.UpdateStatus{UpdateAvailable: true, Badge: "New"})
 	got := texts(s.sidebar)
 	for _, want := range []string{"73", "1 to do", "New"} {
 		if !slices.Contains(got, want) {
@@ -216,9 +216,6 @@ func TestNotificationClicksOpenTheirScreens(t *testing.T) {
 }
 
 func TestBackAfterTurningOnShowsTheListOn(t *testing.T) {
-	timeout := ui.PendingTimeout
-	ui.PendingTimeout = 0
-	t.Cleanup(func() { ui.PendingTimeout = timeout })
 	dir := t.TempDir()
 	row := func(on bool) string {
 		action := `{"name": "turn-on", "label": "Turn On", "command": ["routines", "trust", "digest", "--yes", "--resume"]}`
@@ -238,7 +235,7 @@ d='%s'
 case "$*" in
   'routines trust digest --yes --resume --json') echo on > "$d/state"; echo '{}' ;;
   'automations list --json') cat "$d/$(cat "$d/state")-list" ;;
-  'automations show digest --json') cat "$d/$(cat "$d/state")-show" ;;
+  'automations show --json -- digest') cat "$d/$(cat "$d/state")-show" ;;
   *) echo '{}' ;;
 esac
 `, dir)

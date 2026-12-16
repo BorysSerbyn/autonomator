@@ -20,6 +20,10 @@
           "type": "boolean",
           "description": "OutputTruncated is true when it printed more than Output holds."
         },
+        "clipped": {
+          "type": "string",
+          "description": "Clipped says so in words; set where a record is shown, never kept in it."
+        },
         "dryRun": {
           "type": "boolean"
         },
@@ -112,6 +116,10 @@
         "intercepted": {
           "type": "boolean",
           "description": "Intercepted is a write a dry run didn't make (it counts as done)."
+        },
+        "clipped": {
+          "type": "string",
+          "description": "Clipped says, in words, how much of a clipped Result (or Error) was\nkept; set where a record is shown, never kept in it."
         }
       },
       "additionalProperties": false,

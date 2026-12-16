@@ -12,12 +12,11 @@ func TestManageUpdates(t *testing.T) {
 	AppName = "Acme"
 	t.Cleanup(func() { AppName = "" })
 	f := newFakeCLI(t, map[string]string{
-		"update status --json":                  "@update-status.json",
-		"update notes --json":                   "@update-notes.json",
-		"update progress --json":                `{"state": "none", "log": "/x/update.log"}`,
-		"update --check --json":                 "@update-check.json",
-		"update notes v3.0.0 --json":            `{"tag": "v3.0.0", "notes": "- automatic updates", "url": "https://github.com/acme/app/releases/tag/v3.0.0"}`,
-		"settings set update.auto false --json": `{"key": "update.auto", "value": false}`,
+		"update status --json":                     "@update-status.json",
+		"update notes --json":                      "@update-notes.json",
+		"update --check --json":                    "@update-check.json",
+		"update notes --json -- v3.0.0":            `{"tag": "v3.0.0", "notes": "- automatic updates", "url": "https://github.com/acme/app/releases/tag/v3.0.0"}`,
+		"settings set --json -- update.auto false": `{"key": "update.auto", "value": false}`,
 	})
 	u := NewUpdates(f.CLI, now)
 	var next []func()
@@ -41,16 +40,15 @@ func TestManageUpdates(t *testing.T) {
 		t.Fatalf("the toggle: %+v", toggle)
 	}
 	toggle[0].SetChecked(false)
-	f.mustHaveRun(t, "settings set update.auto false --json")
+	f.mustHaveRun(t, "settings set --json -- update.auto false")
 
 	test.Tap(button(t, u.Content(), "Check for Updates"))
-	f.mustHaveRun(t, "update --check --json", "update notes v3.0.0 --json")
+	f.mustHaveRun(t, "update --check --json", "update notes --json -- v3.0.0")
 	mustShow(t, u.Content(), "An update is available", "Version 3.0.0", "automatic updates", "It downloads about 30 MB.")
 
 	f2 := newFakeCLI(t, map[string]string{
 		"update --detach --json": `{"current": "2.9.0", "latest": "v3.0.0", "updateAvailable": true, "inProgress": true, "started": true}`,
-		"update progress --json": "@update-installing.json",
-		"update status --json":   `{"current": "2.9.0", "development": false, "automatic": true, "setting": "update.auto", "latest": "v3.0.0", "updateAvailable": true, "installing": true, "installingTag": "v3.0.0"}`,
+		"update status --json":   "@update-installing.json",
 	})
 	u.cli = f2.CLI
 	test.Tap(button(t, u.Content(), "Install Now"))
@@ -62,7 +60,7 @@ func TestManageUpdates(t *testing.T) {
 	if len(next) != 1 {
 		t.Fatalf("%d reads scheduled", len(next))
 	}
-	u.cli = newFakeCLI(t, map[string]string{"update progress --json": "@update-failed.json"}).CLI
+	u.cli = newFakeCLI(t, map[string]string{"update status --json": "@update-failed.json"}).CLI
 	next[0]()
 	mustShow(t, u.Content(), "The update failed: the checksum doesn't match", "Log: /home/me/.config/acme/update.log")
 }

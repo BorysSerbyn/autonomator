@@ -4,30 +4,10 @@ public enum NotificationFilter: String, CaseIterable, Hashable, Sendable {
     case waiting
     case system
     case run
-
-    public var arguments: [String] {
-        switch self {
-        case .waiting: ["--waiting"]
-        case .system: ["--source", "system"]
-        case .run: ["--source", "run"]
-        }
-    }
 }
 
 extension CoreNotification {
     public var textLines: Int { waiting ? 4 : 2 }
-}
-
-extension CLI {
-    public func notifications(_ filter: NotificationFilter?, limit: Int) -> Result<[CoreNotification], Failure> {
-        callEach(
-            CoreNotification.self,
-            ["notifications", "list"] + (filter?.arguments ?? []) + ["--limit", String(limit)])
-    }
-
-    public func acknowledge(_ ids: [String]) -> Result<Components.Schemas.AckOutput, Failure> {
-        call(Components.Schemas.AckOutput.self, ["notifications", "ack"] + ids)
-    }
 }
 
 @MainActor
@@ -59,12 +39,15 @@ public final class NotificationsModel: ObservableObject {
     }
 
     public func load() async {
-        if words == nil, case .success(let sections) = await cli.background({ $0.sections() }) {
+        if words == nil, case .success(let sections) = await cli.background({ $0.paths().map(\.sections) }) {
             words = sections.first { $0.name == .notifications }
         }
         let filter = filter
         let limit = shown + 1
-        let result = await cli.background { $0.notifications(filter, limit: limit) }
+        let flags = words?.filters?.first { $0.filter.rawValue == filter?.rawValue }
+        let result = await cli.background {
+            $0.notificationsList(limit: limit, source: flags?.source, waiting: flags?.waiting == true)
+        }
         guard filter == self.filter, limit == shown + 1 else { return }
         switch result {
         case .success(let list):
@@ -96,20 +79,16 @@ public final class NotificationsModel: ObservableObject {
     }
 
     public func acknowledge(_ id: String) async {
-        await ack(id) { $0.acknowledge([id]).map { _ in () } }
+        await ack(id) { $0.notificationsAck([id]).map { _ in () } }
     }
 
     public func acknowledgeAll() async {
-        await ack("*") { cli in
-            cli.notifications(.waiting, limit: 0).flatMap { waiting in
-                waiting.isEmpty ? .success(()) : cli.acknowledge(waiting.map(\.id)).map { _ in () }
-            }
-        }
+        await ack("*") { $0.notificationsAck(all: true).map { _ in () } }
     }
 
     public func click(_ id: String) async -> Components.Schemas.ClickOutput? {
         error = nil
-        switch await cli.background({ $0.openNotification(id) }) {
+        switch await cli.background({ $0.notificationsOpen(id) }) {
         case .success(let click): return click
         case .failure(let failure):
             error = failure.message

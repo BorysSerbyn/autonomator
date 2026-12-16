@@ -4,6 +4,7 @@ import (
 	"bufio"
 	"bytes"
 	"context"
+	"encoding/json"
 	"fmt"
 	"io"
 	"net/http"
@@ -17,6 +18,7 @@ import (
 
 	sdk "github.com/modelcontextprotocol/go-sdk/mcp"
 
+	"github.com/BorysSerbyn/autonomator/core/internal/cli/internal/browser"
 	"github.com/BorysSerbyn/autonomator/core/internal/edge/views"
 	"github.com/BorysSerbyn/autonomator/core/internal/engine"
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/enginetest"
@@ -270,6 +272,13 @@ func TestRunsShowToolCalls(t *testing.T) {
 			t.Errorf("runs show lacks %q:\n%s", want, out)
 		}
 	}
+	var e history.Entry
+	if err := json.Unmarshal([]byte(ok(cli(t, a.Layout.Config(), "runs", "show", history.RunID("scrum", started), "--json"))(t)), &e); err != nil {
+		t.Fatal(err)
+	}
+	if c := e.Result.Calls; c[0].Clipped != "Clipped: 15 bytes of 9 KiB kept." || c[1].Clipped != "" {
+		t.Errorf("the clipped notes: %+v", c)
+	}
 }
 
 func TestPlanLimitHit(t *testing.T) {
@@ -339,5 +348,19 @@ func TestMemories(t *testing.T) {
 	_, _ = cli(t, cfg, "routines", "delete", "other")
 	if out, _ := cli(t, cfg, "memory", "list"); strings.Contains(out, "not for standup") {
 		t.Fatalf("deleted routine's memories kept:\n%s", out)
+	}
+}
+
+func TestRunsShowOpensTheReportAndAnswersWithTheRun(t *testing.T) {
+	a := enginetest.Fixture(t, nil, nil)
+	started := time.Now().Add(-time.Minute)
+	_ = history.Save(a.Layout.History(), history.Entry{Run: runstatus.Run{Hook: "scrum", Origin: occurrence.Manual, StartedAt: started, Outcome: runstatus.OutcomeSuccess}})
+	var opened string
+	orig := browser.Open
+	browser.Open = func(target string) error { opened = target; return nil }
+	t.Cleanup(func() { browser.Open = orig })
+	got := cliJSON[history.Entry](t, a.Layout.Config(), "runs", "show", "--open", history.RunID("scrum", started))
+	if got.Hook != "scrum" || opened == "" {
+		t.Errorf("answered %+v, opened %q", got, opened)
 	}
 }

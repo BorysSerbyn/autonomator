@@ -258,6 +258,8 @@ type Section struct {
 
 type SectionFilter struct {
 	Filter     string `json:"filter" jsonschema:"enum=waiting,enum=system,enum=run"`
+	Waiting    bool   `json:"waiting,omitempty" desc:"Waiting and Source are the flags notifications list takes to list it\n(--waiting, --source)."`
+	Source     string `json:"source,omitempty"`
 	Title      string `json:"title"`
 	EmptyTitle string `json:"emptyTitle"`
 	Empty      string `json:"empty"`

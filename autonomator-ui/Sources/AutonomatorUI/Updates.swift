@@ -57,15 +57,14 @@ final class Updates: NSObject {
         following = Timer.scheduledTimer(withTimeInterval: 2, repeats: true) { [weak self] _ in
             MainActor.assumeIsolated {
                 guard let self else { return }
-                self.model.readProgress()
-                if !self.model.installing {
+                guard self.model.installing else {
                     self.following?.invalidate()
                     self.following = nil
-                    self.model.refresh()
+                    return
                 }
+                self.model.refresh()
             }
         }
-        model.readProgress()
     }
 
     @objc func show() { open() }
@@ -99,27 +98,18 @@ final class ManageUpdatesModel: ObservableObject {
     @Published var installedNotes: Notes = .loading
     @Published var check: Check = .idle
     @Published var availableNotes: Notes?
-    @Published var progress: Components.Schemas.UpdateProgress?
     @Published var starting = false
     @Published var startError: String?
     @Published var sawInstalling = false
     @Published var savingAutomatic = false
     @Published var automaticError: String?
     private var refreshing = false
-    private var reading = false
 
     init(cli: CLI?) { self.cli = cli }
 
-    var installing: Bool { progress?.state == .installing || (progress == nil && status?.installing == true) }
+    var installing: Bool { status?.progress.state == .installing }
 
-    var menuNote: String? {
-        if installing {
-            let tag = progress?.tag ?? status?.installingTag ?? ""
-            return tag.isEmpty ? "Updating…" : "Updating to \(tag)…"
-        }
-        if let status, status.updateAvailable, let latest = status.latest { return "\(latest) available" }
-        return nil
-    }
+    var menuNote: String? { status?.note }
 
     func refresh() {
         guard let cli, !refreshing else { return }
@@ -131,7 +121,7 @@ final class ManageUpdatesModel: ObservableObject {
             case .success(let answer):
                 status = answer
                 statusError = nil
-                if answer.installing && progress?.state != .installing { readProgress() }
+                if answer.progress.state == .installing { sawInstalling = true }
             case .failure(let failure): statusError = failure.message
             }
             changed()
@@ -141,7 +131,6 @@ final class ManageUpdatesModel: ObservableObject {
     func load() {
         refresh()
         loadInstalledNotes()
-        readProgress()
     }
 
     private func loadInstalledNotes() {
@@ -149,24 +138,10 @@ final class ManageUpdatesModel: ObservableObject {
         if case .loaded = installedNotes { return }
         installedNotes = .loading
         Task {
-            switch await cli.background({ $0.releaseNotes() }) {
+            switch await cli.background({ $0.updateNotes() }) {
             case .success(let notes): installedNotes = .loaded(notes)
             case .failure(let failure): installedNotes = .failed(failure.message)
             }
-        }
-    }
-
-    func readProgress() {
-        guard let cli, !reading else { return }
-        reading = true
-        Task {
-            let result = await cli.background { $0.updateProgress() }
-            reading = false
-            if case .success(let answer) = result {
-                progress = answer
-                if answer.state == .installing { sawInstalling = true }
-            }
-            changed()
         }
     }
 
@@ -176,17 +151,16 @@ final class ManageUpdatesModel: ObservableObject {
         availableNotes = nil
         startError = nil
         Task {
-            switch await cli.background({ $0.updateCheck() }) {
+            switch await cli.background({ $0.update(check: true) }) {
             case .failure(let failure):
                 check = .failed(failure.message)
             case .success(let answer) where answer.inProgress:
                 check = .idle
-                readProgress()
             case .success(let answer) where answer.updateAvailable:
                 check = .available(answer)
                 availableNotes = .loading
                 let tag = answer.latest
-                switch await cli.background({ $0.releaseNotes(tag) }) {
+                switch await cli.background({ $0.updateNotes(tag) }) {
                 case .success(let notes): availableNotes = .loaded(notes)
                 case .failure(let failure): availableNotes = .failed(failure.message)
                 }
@@ -202,13 +176,12 @@ final class ManageUpdatesModel: ObservableObject {
         starting = true
         startError = nil
         Task {
-            let result = await cli.background { $0.startUpdate() }
+            let result = await cli.background { $0.update(detach: true) }
             starting = false
             switch result {
             case .success(let answer) where answer.started == true || answer.inProgress:
                 check = .idle
                 sawInstalling = true
-                readProgress()
             case .success(let answer):
                 check = .upToDate(current: answer.current)
             case .failure(let failure):
@@ -223,7 +196,7 @@ final class ManageUpdatesModel: ObservableObject {
         savingAutomatic = true
         automaticError = nil
         Task {
-            let result = await cli.background { $0.setSetting(setting, on ? "true" : "false") }
+            let result = await cli.background { $0.settingsSet(setting, value: on ? "true" : "false") }
             savingAutomatic = false
             if case .failure(let failure) = result { automaticError = failure.message }
             refresh()
@@ -342,7 +315,7 @@ struct ManageUpdatesView: View {
                 } else {
                     checkView
                 }
-                if !model.installing, model.sawInstalling, let p = model.progress, p.state == .failed {
+                if !model.installing, model.sawInstalling, let p = model.status?.progress, p.state == .failed {
                     Banner(
                         title: "The update\(p.tag.map { " to \($0)" } ?? "") failed",
                         message: [p.error, p.log.isEmpty ? nil : "Log: \(p.log)"].compactMap { $0 }.joined(
@@ -450,8 +423,8 @@ struct ManageUpdatesView: View {
     }
 
     private var installingView: some View {
-        let p = model.progress
-        let tag = p?.tag ?? model.status?.installingTag
+        let p = model.status?.progress
+        let tag = p?.tag
         return VStack(alignment: .leading, spacing: 8) {
             HStack(spacing: 10) {
                 Image(systemName: "arrow.down.circle").font(.title2).foregroundStyle(Color.accentColor)

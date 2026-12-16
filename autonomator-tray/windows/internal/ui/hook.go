@@ -79,7 +79,7 @@ func NewHook(c cli.CLI, win fyne.Window, async Async, name string, deleted func(
 		func(msg string) { r.actionError = msg; r.refresh() })
 	r.memories = newMemoryList(c, async, name, r.memoriesText, r.refresh)
 	r.pending = newPendingAction(async, r.refresh)
-	r.turnOn = newTurnOn(c, async, win, name, r.pending, r.actions, r.standing, reviewOf(c, r.actions, hookReviewed), r.Load)
+	r.turnOn = newTurnOn(c, async, win, name, r.pending, r.actions, reviewOf(c, r.actions, hookReviewed), r.reload)
 	r.granter = newGranter(c, async, r.refresh, r.loadDetail)
 	r.bugs = newBugReporter(c, win, async, name, r.noun, r.actions, r.refresh, func(msg string) { r.actionError = msg; r.refresh() })
 	r.confirm = confirmDialog(win)
@@ -92,20 +92,11 @@ func NewHook(c cli.CLI, win fyne.Window, async Async, name string, deleted func(
 
 func (r *Hook) Content() fyne.CanvasObject { return r.scroll }
 
-func (r *Hook) running() bool { return r.detail != nil && r.detail.Running }
-
 func (r *Hook) actions() []contract.Action {
 	if r.detail == nil {
 		return nil
 	}
 	return r.detail.Actions
-}
-
-func (r *Hook) standing() (bool, []contract.DependencyRow) {
-	if r.detail == nil {
-		return false, nil
-	}
-	return r.detail.Trusted, r.detail.Dependencies
 }
 
 func (r *Hook) fireNote() string {
@@ -141,7 +132,7 @@ func (r *Hook) act(action string) func() error {
 }
 
 func (r *Hook) Load() {
-	r.read(r.loadSettings)
+	r.read(r.loadSettings, nil)
 	r.history.load()
 }
 
@@ -156,9 +147,7 @@ func (r *Hook) Update(s *contract.RunStatus) {
 	changed := entryChanged(r.status, s, r.name) || rowsChanged(r.status, s)
 	shown := shownChanged(r.status, s, r.now())
 	r.status = s
-	busy := r.pending.busy()
-	r.pending.settle()
-	if shown || busy != r.pending.busy() {
+	if shown {
 		r.refresh()
 	}
 	if changed {
@@ -173,11 +162,13 @@ func (r *Hook) ShowTab(tab string) {
 	r.refresh()
 }
 
-func (r *Hook) loadDetail() { r.read(nil) }
+func (r *Hook) loadDetail() { r.read(nil, nil) }
 
-func (r *Hook) read(local func()) {
+func (r *Hook) reload(then func()) { r.read(r.loadSettings, then) }
+
+func (r *Hook) read(local, then func()) {
 	r.async(func() func() {
-		d, err := r.cli.Hook(r.name)
+		d, err := r.cli.AutomationsShow(r.name)
 		return func() {
 			if err != nil {
 				r.loadError = err.Error()
@@ -186,7 +177,6 @@ func (r *Hook) read(local func()) {
 					r.fire.sample = d.SampleEvent
 				}
 				r.detail, r.loadError = &d, ""
-				r.pending.settle()
 				r.granter.saw(d.Dependencies)
 				r.watchPermissions()
 				if cli.Can(d.Actions, "edit") && local != nil {
@@ -202,13 +192,16 @@ func (r *Hook) read(local func()) {
 				r.resolve.loaded()
 			}
 			r.refresh()
+			if then != nil {
+				then()
+			}
 		}
 	})
 }
 
 func (r *Hook) loadSettings() {
 	r.async(func() func() {
-		list, err := r.cli.HookSettings(r.name)
+		list, err := r.cli.SettingsList(cli.SettingsListFlags{Routine: r.name})
 		return func() {
 			if err != nil {
 				r.loadError = err.Error()
@@ -228,8 +221,8 @@ func (r *Hook) showRun(id string) {
 	r.refresh()
 }
 
-func (r *Hook) control(action, label string, until func() bool, work func() error, then func()) {
-	r.pending.run(action, label, until, work, func(err error) {
+func (r *Hook) control(action string, label string, reload func(func()), then func()) {
+	r.pending.run(action, label, r.act(action), reload, func(err error) {
 		if err != nil {
 			r.actionError = err.Error()
 			return
@@ -241,31 +234,16 @@ func (r *Hook) control(action, label string, until func() bool, work func() erro
 	})
 }
 
-func (r *Hook) runNow(action string) {
-	var before time.Time
-	if d := r.detail; d != nil && d.LastRun != nil {
-		before = d.LastRun.StartedAt
-	}
-	started := func() bool {
-		d := r.detail
-		return r.running() || (d != nil && d.LastRun != nil && !d.LastRun.StartedAt.Equal(before))
-	}
-	if action != "run" {
-		started = nil
-	}
-	r.control(action, "Starting…", started, r.act(action), r.loadDetail)
-}
+func (r *Hook) runNow(action string) { r.control(action, "Starting…", r.reload, nil) }
 
-func (r *Hook) stop() {
-	r.control("stop", "Stopping…", func() bool { return !r.can("stop") }, r.act("stop"), r.loadDetail)
-}
+func (r *Hook) stop() { r.control("stop", "Stopping…", r.reload, nil) }
 
 func (r *Hook) setPaused(paused bool) {
 	action, label := "resume", "Resuming…"
 	if paused {
 		action, label = "pause", "Pausing…"
 	}
-	r.control(action, label, func() bool { return r.detail != nil && r.detail.Enabled != paused }, r.act(action), r.Load)
+	r.control(action, label, r.reload, r.history.load)
 }
 
 func (r *Hook) askDelete() {
@@ -274,20 +252,20 @@ func (r *Hook) askDelete() {
 		return
 	}
 	r.confirm(a.Confirm.Title, a.Confirm.Text, "Delete", func() {
-		r.control("delete", "Deleting…", nil, r.act("delete"), r.deleted)
+		r.control("delete", "Deleting…", nil, r.deleted)
 	})
 }
 
 func (r *Hook) set(key, value string) {
 	r.apply(key, func() error {
-		_, err := r.cli.SetSetting(key, value)
+		_, err := r.cli.SettingsSet(key, value)
 		return err
 	})
 }
 
 func (r *Hook) reset(key string) {
 	r.apply(key, func() error {
-		_, err := r.cli.ResetSetting(key)
+		_, err := r.cli.SettingsReset(key)
 		return err
 	})
 }
@@ -600,11 +578,6 @@ func (r *Hook) access() []fyne.CanvasObject {
 func toolCalls(res *contract.AgentResult, open bool, toggle func()) fyne.CanvasObject {
 	calls := res.Calls
 	if len(calls) == 0 {
-		for _, w := range res.Writes {
-			calls = append(calls, contract.ToolCall{Tool: w.Tool, Args: w.Args, Write: true, Error: w.Error})
-		}
-	}
-	if len(calls) == 0 {
 		return container.NewHBox()
 	}
 	writes, failed := 0, 0
@@ -662,33 +635,12 @@ func toolCalls(res *contract.AgentResult, open bool, toggle func()) fyne.CanvasO
 			out.Selectable = true
 			row.Add(padded(-8, -4, 24, 0, withCopy(out, c.Result)))
 		}
-		if note := clippedText(c); note != "" {
-			row.Add(padded(0, 0, 24, 0, quiet(note)))
+		if c.Clipped != "" {
+			row.Add(padded(0, 0, 24, 0, quiet(c.Clipped)))
 		}
 		rows = append(rows, padded(2, 2, 6, 6, row))
 	}
 	return container.NewVBox(head, card(true, rows...))
-}
-
-func clippedText(c contract.ToolCall) string {
-	if !c.Truncated {
-		return ""
-	}
-	kept := len(c.Result)
-	if c.Error != "" {
-		kept = len(c.Error)
-	}
-	if c.ResultSize <= 0 {
-		return "Clipped: the run's record keeps only so much."
-	}
-	return "Clipped: " + byteSize(kept) + " of " + byteSize(c.ResultSize) + " kept."
-}
-
-func byteSize(n int) string {
-	if n < 1024 {
-		return itoa(n) + " bytes"
-	}
-	return itoa((n+512)/1024) + " KiB"
 }
 
 func arguments(args map[string]any) []string {

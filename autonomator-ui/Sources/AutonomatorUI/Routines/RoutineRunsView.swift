@@ -159,15 +159,6 @@ struct RunDetail: View {
         }
         if let calls = result.calls, !calls.isEmpty {
             ToolCallsView(calls: calls)
-        } else if !result.writes.isEmpty {
-            VStack(alignment: .leading, spacing: 8) {
-                Text(result.writes.count == 1 ? "1 write" : "\(result.writes.count) writes")
-                    .font(.subheadline.weight(.semibold))
-                    .foregroundStyle(.secondary)
-                ForEach(Array(result.writes.enumerated()), id: \.offset) { _, write in
-                    WriteView(write: write)
-                }
-            }
         }
     }
 
@@ -204,7 +195,7 @@ struct ProgramRunView: View {
         if let output = run.output, !output.isEmpty {
             VStack(alignment: .leading, spacing: 6) {
                 outputBox(output)
-                if let note = run.truncatedText {
+                if let note = run.clipped {
                     Label(note, systemImage: "scissors")
                         .font(.subheadline)
                         .foregroundStyle(.secondary)
@@ -317,7 +308,7 @@ struct CallRow: View {
                 } else if let result = call.result, !result.isEmpty {
                     CallResultView(text: result)
                 }
-                if let note = call.truncatedText {
+                if let note = call.clipped {
                     Label(note, systemImage: "scissors").font(.caption).foregroundStyle(.secondary)
                 }
             }
@@ -348,25 +339,6 @@ struct CallResultView: View {
         } else {
             label.background(Color.primary.opacity(0.035), in: shape).copyable(text)
         }
-    }
-}
-
-struct WriteView: View {
-    let write: Components.Schemas.ToolWrite
-
-    var body: some View {
-        VStack(alignment: .leading, spacing: 6) {
-            HStack(spacing: 6) {
-                Image(systemName: "square.and.pencil").foregroundStyle(.orange)
-                Text(write.tool).font(.callout.monospaced().weight(.medium))
-            }
-            ArgumentsView(args: write.args)
-            if let error = write.error, !error.isEmpty { RowError(message: error) }
-        }
-        .padding(10)
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .background(Color.orange.opacity(0.06), in: RoundedRectangle(cornerRadius: 8, style: .continuous))
-        .overlay(RoundedRectangle(cornerRadius: 8, style: .continuous).strokeBorder(Color.orange.opacity(0.18)))
     }
 }
 

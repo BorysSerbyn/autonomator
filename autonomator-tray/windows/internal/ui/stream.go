@@ -40,7 +40,7 @@ func NewStream(c cli.CLI, win fyne.Window, async Async, name string, deleted fun
 	w := &Stream{cli: c, async: async, name: name, now: time.Now, deleted: deleted, openHook: openHook}
 	w.granter = newGranter(c, async, w.refresh, w.Load)
 	w.pending = newPendingAction(async, w.refresh)
-	w.turnOn = newTurnOn(c, async, win, name, w.pending, w.actions, w.standing, reviewOf(c, w.actions, streamReviewed), w.Load)
+	w.turnOn = newTurnOn(c, async, win, name, w.pending, w.actions, reviewOf(c, w.actions, streamReviewed), w.reload)
 	w.confirm = confirmDialog(win)
 	w.scroll = container.NewVScroll(container.NewVBox())
 	w.refresh()
@@ -54,13 +54,6 @@ func (w *Stream) actions() []contract.Action {
 	return w.detail.Actions
 }
 
-func (w *Stream) standing() (bool, []contract.DependencyRow) {
-	if w.detail == nil {
-		return false, nil
-	}
-	return w.detail.Trusted, w.detail.Dependencies
-}
-
 func (w *Stream) can(action string) bool { return cli.Can(w.actions(), action) }
 
 func (w *Stream) act(action string) func() error {
@@ -69,19 +62,23 @@ func (w *Stream) act(action string) func() error {
 
 func (w *Stream) Content() fyne.CanvasObject { return w.scroll }
 
-func (w *Stream) Load() {
+func (w *Stream) Load() { w.reload(nil) }
+
+func (w *Stream) reload(then func()) {
 	w.async(func() func() {
-		d, err := w.cli.Stream(w.name)
+		d, err := w.cli.StreamsShow(w.name)
 		return func() {
 			if err != nil {
 				w.loadError = err.Error()
 			} else {
 				w.detail, w.loadError = &d, ""
-				w.pending.settle()
 				w.granter.saw(d.Dependencies)
 				w.watchPermissions()
 			}
 			w.refresh()
+			if then != nil {
+				then()
+			}
 		}
 	})
 }
@@ -130,14 +127,16 @@ func (w *Stream) signIn() {
 	})
 }
 
-func (w *Stream) control(action, label string, until func() bool, work func() error, then func()) {
-	w.pending.run(action, label, until, work, func(err error) {
+func (w *Stream) control(action, label string, reload func(func()), then func()) {
+	w.pending.run(action, label, w.act(action), reload, func(err error) {
 		if err != nil {
 			w.actionError = err.Error()
 			return
 		}
 		w.actionError = ""
-		then()
+		if then != nil {
+			then()
+		}
 	})
 }
 
@@ -146,8 +145,7 @@ func (w *Stream) setPaused(paused bool) {
 	if paused {
 		action, label = "pause", "Pausing…"
 	}
-	w.control(action, label, func() bool { return w.detail != nil && w.detail.Enabled != paused },
-		w.act(action), w.Load)
+	w.control(action, label, w.reload, nil)
 }
 
 func (w *Stream) askDelete() {
@@ -156,7 +154,7 @@ func (w *Stream) askDelete() {
 		return
 	}
 	w.confirm(a.Confirm.Title, a.Confirm.Text, "Delete", func() {
-		w.control("delete", "Deleting…", nil, w.act("delete"), w.deleted)
+		w.control("delete", "Deleting…", nil, w.deleted)
 	})
 }
 

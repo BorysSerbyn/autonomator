@@ -94,9 +94,9 @@ func Target(t contract.RunStatusTarget) Action {
 		return Action{Kind: OpenLink, URL: t.URL}
 	case "show-run":
 		return Action{Kind: ShowWindow, Window: Window{Kind: AutomationWindow, Name: t.Hook, Run: t.Run, Gaps: t.Gaps,
-			Review: t.Review, Terminal: t.Command}}
+			Review: t.Review}}
 	case "show-stream":
-		return Action{Kind: ShowWindow, Window: Window{Kind: StreamWindow, Name: t.Stream, Terminal: t.Command}}
+		return Action{Kind: ShowWindow, Window: Window{Kind: StreamWindow, Name: t.Stream}}
 	case "show-updates":
 		return show(UpdatesWindow)
 	case "show-setup":

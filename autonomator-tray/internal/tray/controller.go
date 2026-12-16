@@ -2,7 +2,6 @@ package tray
 
 import (
 	"context"
-	"errors"
 	"fmt"
 	"log"
 	"reflect"
@@ -28,7 +27,7 @@ type Tray struct {
 	cli        cli.CLI
 	view       View
 	desk       *Desk
-	openWindow func(cliPath string, w Window) error
+	openWindow func(cliPath string, w Window, failed func(error)) error
 	openURL    func(string) error
 	quit       func()
 	now        func() time.Time
@@ -46,7 +45,7 @@ type Tray struct {
 	shownMenu []MenuItem
 }
 
-func New(info app.Info, view View, notifications Notifications, openWindow func(string, Window) error, quit func()) *Tray {
+func New(info app.Info, view View, notifications Notifications, openWindow func(string, Window, func(error)) error, quit func()) *Tray {
 	t := &Tray{
 		info: info, cli: cli.CLI{Path: info.CLI, Command: info.Command}, view: view, desk: NewDesk(notifications),
 		openWindow: openWindow, quit: quit, now: time.Now, openURL: OpenURL,
@@ -115,7 +114,7 @@ func remoteRows(s *contract.RunStatus) string {
 func (t *Tray) readRemote(rows string) {
 	var remote []contract.HookView
 	if rows != "" {
-		all, _ := t.cli.Hooks()
+		all, _ := t.cli.AutomationsList(cli.AutomationsListFlags{})
 		remote = slices.DeleteFunc(all, func(r contract.HookView) bool { return r.Remote == "" })
 	}
 	t.mu.Lock()
@@ -207,13 +206,13 @@ func (t *Tray) Choose(a Action) {
 }
 
 func (t *Tray) startScheduler() {
-	if _, err := t.cli.StartScheduler(); err != nil {
+	if _, err := t.cli.LoginItemsStart(); err != nil {
 		log.Printf("couldn't start the scheduler: %v", err)
 	}
 }
 
 func (t *Tray) offerTemplateUpdates() {
-	ups, err := t.cli.TemplateUpdates()
+	ups, err := t.cli.TemplatesOutdated(cli.TemplatesOutdatedFlags{})
 	if err != nil {
 		log.Printf("couldn't read template updates: %v", err)
 		return
@@ -225,7 +224,7 @@ func (t *Tray) offerTemplateUpdates() {
 }
 
 func (t *Tray) quitApp() {
-	if _, err := t.cli.StopApp(); err != nil {
+	if _, err := t.cli.LoginItemsStop(); err != nil {
 		log.Printf("Quit: couldn't stop the scheduler: %v", err)
 		t.Alert("Couldn't stop the scheduler", err.Error())
 	}
@@ -244,13 +243,12 @@ func (t *Tray) OpenApp() {
 }
 
 func (t *Tray) open(w Window) {
-	err := t.openWindow(t.info.CLI, w)
-	switch {
-	case errors.Is(err, ErrNoTerminal):
-		t.Alert("No terminal to open it in",
-			"Run `"+t.info.Command+" "+strings.Join(w.Command(), " ")+"` in a terminal. ("+err.Error()+")")
-	case err != nil:
-		t.Alert("Couldn't open it", err.Error())
+	failed := func(err error) {
+		t.Alert("Couldn't open the window", err.Error()+". `"+t.info.Command+"` still works in a terminal.")
+	}
+	if err := t.openWindow(t.info.CLI, w, failed); err != nil {
+		log.Printf("the %s window: %v", w.Kind, err)
+		failed(err)
 	}
 }
 

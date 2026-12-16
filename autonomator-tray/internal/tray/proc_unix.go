@@ -3,7 +3,6 @@
 package tray
 
 import (
-	"os"
 	"os/exec"
 	"syscall"
 )
@@ -17,16 +16,6 @@ func noDisplay(getenv func(string) string) string {
 		return "no display (DISPLAY, WAYLAND_DISPLAY)"
 	}
 	return ""
-}
-
-func terminal(command []string) (*exec.Cmd, error) {
-	argv, err := TerminalCommand(os.Getenv, exec.LookPath, command)
-	if err != nil {
-		return nil, err
-	}
-	cmd := exec.Command(argv[0], argv[1:]...)
-	detach(cmd)
-	return cmd, nil
 }
 
 func openURL(url string) error {

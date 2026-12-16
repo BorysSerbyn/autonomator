@@ -2,7 +2,6 @@ package ui
 
 import (
 	"strings"
-	"time"
 
 	"fyne.io/fyne/v2"
 	"fyne.io/fyne/v2/container"
@@ -16,7 +15,6 @@ type remotes struct {
 	cli     cli.CLI
 	async   Async
 	redraw  func()
-	now     func() time.Time
 	confirm func(title, message, action string, yes func())
 
 	list         []contract.RunStatusRemote
@@ -29,13 +27,13 @@ type remotes struct {
 	added                      *contract.RemoteAdded
 }
 
-func newRemotes(c cli.CLI, win fyne.Window, async Async, redraw func(), now func() time.Time) *remotes {
-	return &remotes{cli: c, async: async, redraw: redraw, now: now, confirm: confirmDialog(win)}
+func newRemotes(c cli.CLI, win fyne.Window, async Async, redraw func()) *remotes {
+	return &remotes{cli: c, async: async, redraw: redraw, confirm: confirmDialog(win)}
 }
 
 func (r *remotes) load() {
 	r.async(func() func() {
-		list, err := r.cli.Remotes()
+		list, err := r.cli.RemotesList()
 		return func() {
 			r.list, r.problem = list, errText(err)
 			r.redraw()
@@ -47,7 +45,7 @@ func (r *remotes) check() {
 	r.checking = true
 	r.redraw()
 	r.async(func() func() {
-		out, err := r.cli.CheckRemotes()
+		out, err := r.cli.RemotesCheck("")
 		return func() {
 			r.checking, r.problem, r.agentProblem = false, errText(err), out.AgentProblem
 			if err == nil {
@@ -63,7 +61,7 @@ func (r *remotes) add() {
 	r.redraw()
 	name, destination, command := strings.TrimSpace(r.name), strings.TrimSpace(r.destination), strings.TrimSpace(r.command)
 	r.async(func() func() {
-		out, err := r.cli.AddRemote(name, destination, command)
+		out, err := r.cli.RemotesAdd(name, destination, cli.RemotesAddFlags{Command: command})
 		return func() {
 			r.adding, r.problem = false, errText(err)
 			if err == nil {
@@ -78,7 +76,7 @@ func (r *remotes) add() {
 func (r *remotes) remove(name string) {
 	r.confirm("Remove "+name+"?", "Its automations and notifications are no longer shown here.", "Remove", func() {
 		r.async(func() func() {
-			err := r.cli.RemoveRemote(name)
+			err := r.cli.RemotesRemove(name)
 			return func() {
 				r.problem = errText(err)
 				if err == nil {
@@ -126,18 +124,10 @@ func (r *remotes) view() fyne.CanvasObject {
 }
 
 func (r *remotes) row(rm contract.RunStatusRemote) fyne.CanvasObject {
-	state := rm.State
-	if !rm.Since.IsZero() {
-		state += " since " + when(rm.Since, r.now())
+	body := lines(heading(rm.Name, false), secondary(rm.Destination))
+	if rm.StateText != "" {
+		body.Add(secondary(rm.StateText))
 	}
-	if rm.LastSeen != nil {
-		state += " · last seen " + when(*rm.LastSeen, r.now())
-	}
-	details := []string{rm.Destination, state}
-	if rm.Version != "" {
-		details = append(details, rm.Version)
-	}
-	body := lines(heading(rm.Name, false), secondary(strings.Join(details, " · ")))
 	if rm.Problem != "" {
 		body.Add(errorRow(rm.Problem))
 	}

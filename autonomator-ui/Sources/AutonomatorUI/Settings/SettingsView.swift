@@ -31,8 +31,8 @@ final class SettingsModel: ObservableObject {
         generation += 1
         let mine = generation
         Task {
-            async let list = cli.background { $0.appSettings() }
-            async let login = cli.background { $0.loginItems() }
+            async let list = cli.background { $0.settingsList(scope: "app") }
+            async let login = cli.background { $0.loginItemsStatus() }
             let (settings, items) = await (list, login)
             guard mine == generation else { return }
             switch settings {
@@ -81,11 +81,11 @@ final class SettingsModel: ObservableObject {
     }
 
     func set(_ key: String, _ text: String) {
-        apply(key) { $0.setSetting(key, text) }
+        apply(key) { $0.settingsSet(key, value: text) }
     }
 
     func reset(_ key: String) {
-        apply(key) { $0.resetSetting(key) }
+        apply(key) { $0.settingsReset(key) }
     }
 
     private func apply(_ key: String, _ change: @escaping @Sendable (CLI) -> Result<SettingState, CLI.Failure>) {
@@ -102,7 +102,7 @@ final class SettingsModel: ObservableObject {
 
     func setStartAtLogin(_ on: Bool) {
         Task {
-            switch await cli.background({ $0.setStartAtLogin(on) }) {
+            switch await cli.background({ on ? $0.loginItemsEnable() : $0.loginItemsDisable() }) {
             case .success(let items):
                 loginItems = items
                 loginError = nil

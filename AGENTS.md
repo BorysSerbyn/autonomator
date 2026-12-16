@@ -47,7 +47,7 @@ It downloads the latest release for this machine, checks its checksum (and on ma
 2. A code-signing identity named `Autonomator Dev`, which keeps macOS permission grants across rebuilds. *They* create it in Keychain Access, following `docs/Guides/Getting started.md` → "Building it from the checkout"; check with `security find-identity -v -p codesigning`.
 3. `make install`. It builds the core and the app, installs them as above, and remembers this checkout: `autono update` builds newer tagged releases from it until releases are published.
 
-On Linux: ask *them* to run `make deps` in their own terminal (it installs Go and the build tools through dnf or apt, with sudo, which asks for their password), then `make install LINUX_WINDOWS=none` (without Docker the app's window can't be built, and the tray opens its screens in a terminal; with Docker running, leave out `LINUX_WINDOWS=none`). It remembers this checkout too, but `autono update` builds from it only with Docker running.
+On Linux: ask *them* to run `make deps` in their own terminal (it installs Go and the build tools through dnf or apt, with sudo, which asks for their password), then `make install LINUX_WINDOWS=native` (without Docker the app's window is built with this machine's libraries, which `make deps` installed; with Docker running, leave out `LINUX_WINDOWS=native`). It remembers this checkout too, but `autono update` builds from it only with Docker running.
 
 If `~/.local/bin` isn't on their PATH, use `~/.local/bin/autono` below and tell them how to add it.
 

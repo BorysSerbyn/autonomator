@@ -100,7 +100,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         }
         let revisions = status?.rowsRevisions
         Task {
-            let rows = await cli.background { (try? $0.automations().get()) ?? [] }
+            let rows = await cli.background { (try? $0.automationsList().get()) ?? [] }
             guard revisions == status?.rowsRevisions else { return }
             indicator.remote = rows.filter(\.isRemote)
         }

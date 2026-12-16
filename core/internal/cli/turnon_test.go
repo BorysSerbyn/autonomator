@@ -35,6 +35,9 @@ func TestTurningARoutineOnEventsOnTrustsItsStream(t *testing.T) {
 		len(signIns) != 1 || signIns[0].SignIn.SignedIn || signIns[0].SignIn.Fix != "autono auth login turnon-cal" {
 		t.Fatalf("the review lacks what its stream runs: %+v", review)
 	}
+	if i := slices.IndexFunc(review.Actions, func(a views.Action) bool { return a.Name == "turn-on" }); i < 0 || !review.Actions[i].Review {
+		t.Fatalf("turning it on, which trusts its stream too, asks for no review: %+v", review.Actions)
+	}
 	if on := cliJSON[views.HookView](t, cfg, "hooks", "trust", "turnon-meet", "--yes", "--resume"); !on.Resumed || !rowsCalled(on.Dependencies, "stream")[0].Stream.Trusted {
 		t.Fatalf("turning it on: %+v", on)
 	}

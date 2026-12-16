@@ -123,7 +123,6 @@ func newNotificationsOpenCmd() *cobra.Command {
 					return err
 				}
 			}
-			views.Aim(&out.Target)
 			text := strings.TrimSpace(out.Action + " " + cmp.Or(out.Run, out.Hook, out.Stream, out.URL))
 			if out.Acknowledged {
 				text += " (acknowledged)"
@@ -163,9 +162,6 @@ func newNotificationsAckCmd() *cobra.Command {
 			if failed != nil && len(done) == 0 {
 				return failed
 			}
-			for i := range done {
-				views.Note(&done[i])
-			}
 			titles := make([]string, len(done))
 			for i, n := range done {
 				titles[i] = n.Title
@@ -174,21 +170,27 @@ func newNotificationsAckCmd() *cobra.Command {
 			if len(done) > 0 {
 				text = fmt.Sprintf("Acknowledged %d: %s", len(done), strings.Join(titles, "; "))
 			}
-			for i := range done {
-				views.Aim(&done[i].Target)
-			}
 			if err := emit(cmd, AckOutput{Acknowledged: done}, text); err != nil {
 				return err
 			}
 			return failed
 		}),
 	}
-	cmd.Flags().BoolVar(&all, "all", false, "every notification waiting on this core (not its remotes')")
+	cmd.Flags().BoolVar(&all, "all", false, "every notification waiting: what `list --waiting` shows, its remotes' included")
 	jsonFlag(cmd.Flags(), AckOutput{})
 	return served(cmd, false)
 }
 
 func acknowledge(cmd *cobra.Command, a *engine.App, ids []string, all bool) ([]notifications.Notification, error) {
+	if all {
+		waiting, err := a.ListNotifications(a.RemoteNames(), notifications.Filter{Waiting: true}, 0)
+		if err != nil {
+			return nil, err
+		}
+		for _, n := range waiting {
+			ids = append(ids, n.ID)
+		}
+	}
 	var mine []string
 	theirs := map[string][]string{}
 	for _, id := range ids {
@@ -221,6 +223,7 @@ func acknowledgeOn(cmd *cobra.Command, a *engine.App, r string, ids []string) ([
 		if err != nil {
 			return nil, err
 		}
+		delete(req, "all")
 		reqs[i] = req
 	}
 	answers, err := a.OnRemoteEach(cmd.Context(), r, "notifications ack", reqs)

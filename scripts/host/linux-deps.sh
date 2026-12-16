@@ -18,4 +18,4 @@ bin=${BIN_DIR:-$HOME/.local/bin}
 go_version=$(sed -n 's/^go //p' "$(dirname "$0")/../../core/go.mod")
 GOTOOLCHAIN="go$go_version+auto" GOBIN="$bin" go install github.com/golangci/golangci-lint/v2/cmd/golangci-lint@latest
 case ":$PATH:" in *":$bin:"*) ;; *) echo "linux-deps.sh: golangci-lint is in $bin, which isn't on your PATH" ;; esac
-command -v docker >/dev/null || echo "linux-deps.sh: Docker isn't installed: make package-linux, install and ci need it for the windows app (or LINUX_WINDOWS=none)"
+command -v docker >/dev/null || echo "linux-deps.sh: Docker isn't installed: make package-linux, install and ci need it for the windows app (or LINUX_WINDOWS=native, which builds it with these libraries)"
