@@ -32,7 +32,7 @@ type notified struct {
 
 func (c *notified) Apply(g *graph) error {
 	return g.notes().changeNotes("", func(f *notifications.File) error {
-		return f.Add(c.Notification, notificationKeep(g.a.Layout), c.Limit)
+		return f.Add(c.Notification, notificationKeep(g.current().Layout), c.Limit)
 	})
 }
 
@@ -67,7 +67,7 @@ type notificationsPruned struct{ At time.Time }
 
 func (c *notificationsPruned) Apply(g *graph) error {
 	return g.notes().changeNotes("", func(f *notifications.File) error {
-		f.Prune(notificationKeep(g.a.Layout), c.At)
+		f.Prune(notificationKeep(g.current().Layout), c.At)
 		return nil
 	})
 }
@@ -80,7 +80,7 @@ type mirrored struct {
 
 func (c *mirrored) Apply(g *graph) error {
 	return g.notes().changeNotes(c.Remote, func(f *notifications.File) error {
-		f.Upsert(c.Notifications, notificationKeep(g.a.Layout), c.At)
+		f.Upsert(c.Notifications, notificationKeep(g.current().Layout), c.At)
 		return nil
 	})
 }
