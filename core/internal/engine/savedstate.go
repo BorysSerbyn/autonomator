@@ -29,7 +29,7 @@ func (g *graph) install() {
 		held(g)
 	}
 	for _, s := range stores {
-		all, broken, err := g.a.installed(s)
+		all, broken, err := g.current().installed(s)
 		if err != nil {
 			logf("%s: %v", s.Name(), err)
 		}
@@ -43,7 +43,7 @@ func (g *graph) install() {
 }
 
 func (g *graph) owner(name string) (owner, error) {
-	s := g.a.storeHaving(name)
+	s := g.current().storeHaving(name)
 	if s == nil {
 		return nil, fmt.Errorf("nothing named %q is installed", name)
 	}
@@ -126,7 +126,7 @@ func (st *heldState) savers() map[string]saver {
 }
 
 func (st *heldState) restore() error {
-	s, err := atomicfile.ReadStates(st.g.a.Layout.State())
+	s, err := atomicfile.ReadStates(st.g.current().Layout.State())
 	if err != nil {
 		return err
 	}
@@ -146,7 +146,7 @@ func (st *heldState) save() error {
 			values[key] = v
 		}
 	}
-	return atomicfile.Save(st.g.a.Layout.State(), values)
+	return atomicfile.Save(st.g.current().Layout.State(), values)
 }
 
 type lastVerdicts struct{ told atomic.Pointer[statuses] }
@@ -173,7 +173,7 @@ func (*trustAsked) answer(g *graph) (any, error) {
 	out := map[string]trust.Record{}
 	for _, o := range g.owners() {
 		if r := o.own().trusted.Load(); r != nil {
-			out[o.Name()] = *r
+			out[o.Name()] = cloned(*r)
 		}
 	}
 	return out, nil
@@ -189,7 +189,7 @@ func (*runsAsked) answer(g *graph) (any, error) {
 	f := &runstatus.Facts{Hooks: map[string]runstatus.Ran{}}
 	for _, o := range g.owners() {
 		if r := o.own().ran.Load(); r != nil {
-			f.Hooks[o.Name()] = *r
+			f.Hooks[o.Name()] = cloned(*r)
 		}
 	}
 	return f, nil

@@ -58,7 +58,7 @@ func (rd Readiness) Err() error {
 func (a *App) Assess(x *Hook) Readiness { return a.graph().assess(x) }
 
 func (g *graph) assess(x *Hook) Readiness {
-	a := g.a
+	a := g.current()
 	rd := Readiness{node: g.automation(x)}
 	rd.all, rd.action = x.walk(a)
 	var err error

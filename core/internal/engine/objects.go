@@ -2,6 +2,7 @@ package engine
 
 import (
 	"context"
+	"encoding/json"
 	"maps"
 	"slices"
 	"sync"
@@ -44,7 +45,7 @@ type linked interface{ link(below []Node) }
 func (e *edges) link(below []Node) { e.below.Store(&below) }
 
 type graph struct {
-	a          *App
+	on         atomic.Pointer[App]
 	mu         sync.Mutex
 	kept       map[string]Node
 	used       map[string]bool
@@ -61,9 +62,12 @@ func newGraph() *graph {
 
 func (a *App) graph() *graph { return newGraph().reload(a) }
 
+func (g *graph) current() *App { return g.on.Load() }
+
 func (g *graph) reload(a *App) *graph {
 	g.mu.Lock()
-	g.a, g.used = a, map[string]bool{}
+	g.used = map[string]bool{}
+	g.on.Store(a)
 	g.mu.Unlock()
 	return g
 }
@@ -125,7 +129,7 @@ func (g *graph) added(n Node, kind string, kept bool) {
 		return
 	}
 	for _, gt := range g.gatherersOf(kind) {
-		gt.added(context.Background(), g.a, n)
+		gt.added(context.Background(), g.current(), n)
 	}
 }
 
@@ -152,11 +156,11 @@ func (g *graph) of(kind string) []Node {
 func (g *graph) fill(o object, kept bool) {
 	kind := o.definition().called()
 	if !slices.ContainsFunc(g.gatherersOf(kind), func(gt *gatherer) bool { return gt.owns }) {
-		_ = o.gather(context.Background(), g.a)
+		_ = o.gather(context.Background(), g.current())
 	}
 	g.added(o, kind, kept)
 	if sub, ok := o.definition().(Dependent); ok {
-		o.(linked).link(g.nodes(sub.Dependencies(g.a)))
+		o.(linked).link(g.nodes(sub.Dependencies(g.current())))
 	}
 }
 
@@ -216,7 +220,7 @@ func (s *installationState) own() *installationState { return s }
 
 func (s *installationState) runs() runstatus.Ran {
 	if r := s.ran.Load(); r != nil {
-		return *r
+		return cloned(*r)
 	}
 	return runstatus.Ran{}
 }
@@ -313,4 +317,12 @@ func (n *coreNotes) setNotes(change func(m map[string]notifications.File)) {
 	}
 	change(m)
 	n.notes.Store(&m)
+}
+
+func cloned[T any](v T) T {
+	var out T
+	if raw, err := json.Marshal(v); err != nil || json.Unmarshal(raw, &out) != nil {
+		return v
+	}
+	return out
 }
