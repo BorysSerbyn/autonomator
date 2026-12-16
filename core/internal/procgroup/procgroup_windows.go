@@ -15,12 +15,17 @@ import (
 
 var started sync.Map
 
-func New(cmd *exec.Cmd) {
+func Start(cmd *exec.Cmd) error {
 	if cmd.SysProcAttr == nil {
 		cmd.SysProcAttr = &syscall.SysProcAttr{}
 	}
 	cmd.SysProcAttr.CreationFlags |= windows.CREATE_NEW_PROCESS_GROUP
 	started.Store(cmd, time.Now().Add(-time.Second))
+	if err := cmd.Start(); err != nil {
+		return err
+	}
+	endWithThisProcess(cmd.Process.Pid)
+	return nil
 }
 
 func Signal(cmd *exec.Cmd, kill bool) {

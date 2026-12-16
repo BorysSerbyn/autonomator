@@ -139,8 +139,7 @@ func Exec(ctx context.Context, inv Invocation) (*Execution, error) {
 		defer func() { _ = in.Close() }()
 		cmd.Stdin = in
 	}
-	procgroup.New(cmd)
-	startErr := cmd.Start()
+	startErr := procgroup.Start(cmd)
 	_ = w.Close()
 	if outW != nil {
 		_ = outW.Close()

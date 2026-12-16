@@ -7,7 +7,7 @@ import (
 	"os/exec"
 )
 
-func New(*exec.Cmd) {}
+func Start(cmd *exec.Cmd) error { return cmd.Start() }
 
 func Signal(cmd *exec.Cmd, _ bool) {
 	if cmd.Process != nil {
