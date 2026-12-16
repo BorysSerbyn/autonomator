@@ -46,6 +46,20 @@ type Node interface {
 - **Producing problems is a pure judgement over facts.** `Problems` takes a read-only `Facts` snapshot, never the app itself, and returns values. It doesn't write, connect, retry or clear anything, and the same facts always give the same problems. Slow or side-effecting work (connecting to an MCP server, probing a remote, reading `/usage`) gathers facts instead: the daemon runs it now and then and records what it found, and a producer only reads the record.
 - **A producer doesn't say who a problem is on.** The walk sets `On` to the node it asked.
 - **Gatherers find out the slow facts.** Anything that talks to something outside our own files (another process, the OS, the network) is gathered, not judged: connecting to an MCP server, the `claude` CLI and its version, OS permissions, plan usage. A gatherer is a kind of routine of the app's own. The daemon runs each on its own schedule and records a reading: what it found (`value`), when it last tried (`checkedAt`), and its last error (`error`). Producers only read the last reading. A command that changes something gathers the reading it affects again at once, and `doctor` can gather everything now. A remote's live session is its gatherer, and its last report is the reading.
+- **A gatherer is one value per kind, registered by the app:**
+
+  ```go
+  type Gatherer interface {
+      Name() string
+      Every() time.Duration                        // how often it's due
+      Gather(ctx context.Context, f Facts) Reading // a result per item, errors per item
+  }
+  ```
+
+  - **It runs on its own schedule,** through the same clock as automations, not in a loop of its own. The remotes' sessions are the exception: they report as things happen.
+  - **It picks out what it covers from `Facts`** (the installed plugins, the configured remotes), so the daemon never knows which gatherer covers what. One with no items (plan usage, the backend CLI) ignores them.
+  - **It reads installations, never the tree.** The tree reads readings, so the dependency goes one way.
+  - **One runner runs a gatherer and records its reading.** The daemon's clock calls it when a gatherer is due. A command that changes what a gatherer measures (signing in, connecting Claude Code) calls it once at once. `doctor` can call it for every gatherer now.
 - **There's one gatherer per kind of slow fact, and the app defines them all:** the backend CLI, the Claude Code connection, plan usage, OS permissions, MCP servers and remotes. Users never define one, and installing something never starts one. A gatherer reads the current set it covers each time it runs (the installed plugins, the configured remotes), checks them side by side, and records one reading with a result per item. Errors are per item too, so one server that can't be reached doesn't blind the rest, and the app's problem names it ("can't check github's server"). The remotes' gatherer is what the engine's `remoteKeeper` already is: one keeper, a live session per remote. A node's `Problems` reads its item's result.
 - **Gatherers share the clock, not the hook interface.** The daemon schedules them with the same clock and dispatcher as automations. They aren't hooks, though: a hook is an installation (a file, trust, settings, lists, history), and its action is a prompt or a program. In the tree, a gatherer is a node under the app, so it reports its status like an automation.
 - **"Couldn't ask" isn't "the answer is bad".** Each kind of gatherer decides which of its errors mean it couldn't find out (the `claude` CLI crashed, a probe timed out) and which are the answer (a server that's down, a permission that's denied). The first is the gatherer failing; the second is a reading whose value is a problem for the thing it's about.
