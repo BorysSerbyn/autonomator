@@ -112,8 +112,6 @@ func TestPermissionsInTheCLI(t *testing.T) {
 		t.Fatalf("the routine needing it is a setup step of its own too: %+v", st)
 	}
 	stop()
-	if req := cliJSON[views.PermissionRequest](t, cfg, "permissions", "request", "input-monitoring"); req.Asked || !strings.Contains(req.Why, "scheduler isn't running") {
-		t.Fatalf("a request without the scheduler: %+v", req)
-	}
+	cliFails(t, cfg, "scheduler isn't running", "permissions", "request", "input-monitoring")
 	cliFails(t, cfg, "unknown permission", "permissions", "request", "keyboard")
 }

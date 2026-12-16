@@ -265,7 +265,7 @@ func TestTrustingAProgramTrustsTheAppItNeeds(t *testing.T) {
 	if _, err := a.ApplyTrust(x, r, false); err != nil {
 		t.Fatal(err)
 	}
-	if why := a.AppView("cal-app").Untrusted; !why.IsZero() {
+	if why := ok(a.AppView("cal-app"))(t).Untrusted; !why.IsZero() {
 		t.Fatalf("the app it needs isn't trusted: %s", why)
 	}
 }
@@ -310,7 +310,7 @@ func TestARunningScriptThatAnswersNeitherYesNorNoIsAnError(t *testing.T) {
 		t.Fatalf("opened on a broken answer: %v, %d starts", err, starts(log))
 	}
 	d, _ := a.FindExternalApp("cal-app")
-	if v := (ExternalApp{d.Name}).View(a); v.Running || v.RunningError == "" {
+	if v := ok(a.AppView(d.Name))(t); v.Running || v.RunningError == "" {
 		t.Fatalf("reported as an answer: %+v", v)
 	}
 }

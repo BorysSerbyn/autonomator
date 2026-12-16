@@ -152,14 +152,21 @@ func (p Plugin) view(a *App, users dependents) PluginFacts {
 	return v
 }
 
-func (a *App) PluginView(name string) PluginFacts { return Plugin{name}.view(a, a.dependents()) }
+type pluginsAsked struct{ Names []string }
 
-func (a *App) PluginViews() []PluginFacts {
+func (a *App) PluginViews(names ...string) ([]PluginFacts, error) {
+	return answered[[]PluginFacts](a, &pluginsAsked{names})
+}
+
+func (q *pluginsAsked) answer(_ context.Context, g *graph) (any, error) {
+	a := g.current()
 	list := slices.SortedFunc(slices.Values(a.Plugins.List), func(x, y plugins.Plugin) int { return strings.Compare(x.Name, y.Name) })
 	users := a.dependents()
-	out := make([]PluginFacts, 0, len(list))
+	out := []PluginFacts{}
 	for _, p := range list {
-		out = append(out, Plugin{p.Name}.view(a, users))
+		if len(q.Names) == 0 || slices.Contains(q.Names, p.Name) {
+			out = append(out, Plugin{p.Name}.view(a, users))
+		}
 	}
-	return out
+	return out, users.err
 }

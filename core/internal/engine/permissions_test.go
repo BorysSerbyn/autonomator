@@ -18,7 +18,6 @@ import (
 	sdk "github.com/modelcontextprotocol/go-sdk/mcp"
 
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/problem"
-	"github.com/BorysSerbyn/autonomator/core/internal/filelock"
 	"github.com/BorysSerbyn/autonomator/core/internal/occurrence"
 	"github.com/BorysSerbyn/autonomator/core/internal/permissions"
 	"github.com/BorysSerbyn/autonomator/core/internal/runstatus"
@@ -90,6 +89,7 @@ func (a *App) reloaded(t *testing.T) *App {
 		t.Fatal(err)
 	}
 	b.OwnState()
+	b.held().load(b)
 	return b
 }
 
@@ -111,18 +111,9 @@ func TestRequestPermission(t *testing.T) {
 	if _, err := a.RequestPermission(ctx, "keyboard", time.Now()); err == nil {
 		t.Fatal("an unknown permission")
 	}
-	out, err := a.RequestPermission(ctx, "input-monitoring", time.Now())
-	if err != nil || out.Asked || !strings.Contains(out.Why.String(), "scheduler isn't running") || out.SettingsURL != "x-test:input-monitoring" {
-		t.Fatalf("no scheduler: %+v %v", out, err)
-	}
-	unlock, err := filelock.Lock(a.Layout.DaemonLock(), false)
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer unlock()
 	go servePermissionRequests(ctx, a, newFollower(newWaker()))
-	out, err = a.RequestPermission(ctx, "input-monitoring", time.Now())
-	if err != nil || !out.Asked || out.State != permissions.Granted {
+	out, err := a.RequestPermission(ctx, "input-monitoring", time.Now())
+	if err != nil || !out.Asked || out.State != permissions.Granted || out.SettingsURL != "x-test:input-monitoring" {
 		t.Fatalf("asked: %+v %v", out, err)
 	}
 	if !slices.Equal(fake.asked, []string{"input-monitoring"}) {

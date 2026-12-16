@@ -103,4 +103,12 @@ func answeredBy[T any](ctx context.Context, a *App, q question) (T, error) {
 	return v, json.Unmarshal(raw, &v)
 }
 
+func first[T any](vs []T, err error) (T, error) {
+	var none T
+	if err != nil || len(vs) == 0 {
+		return none, err
+	}
+	return vs[0], nil
+}
+
 func questionOf(args map[string]any) (question, error) { return decoded(questions, args, "question") }

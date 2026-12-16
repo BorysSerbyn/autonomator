@@ -193,6 +193,7 @@ func TestRoutineCreateAndDelete(t *testing.T) {
 
 func TestPluginAccounts(t *testing.T) {
 	cfg := filepath.Join(t.TempDir(), "config.yaml")
+	enginetest.Daemon(t, cfg)
 	remote := signInServer(t)
 	mustCLI(t, cfg, "plugins", "add", "acme", "--url", remote, "--auth", "headers", "--header", "Authorization=Bearer {acme-key}")
 	cliSays(t, cfg, "auth login acme-two", "plugins", "add", "acme-two", "--account-of", "acme")

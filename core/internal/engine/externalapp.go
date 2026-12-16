@@ -229,8 +229,6 @@ func shippedApp(name string) *templates.Template {
 	return nil
 }
 
-func (e ExternalApp) View(a *App) AppFacts { return e.view(a, a.dependents()) }
-
 func (e ExternalApp) view(a *App, users dependents) AppFacts {
 	v := AppFacts{Name: e.name, HeldBy: a.heldBy(e.name), Dependents: users.on(e)}
 	x, p := a.loaded(Apps, e.name)

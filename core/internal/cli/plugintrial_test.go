@@ -54,6 +54,7 @@ func TestPluginFolderTrial(t *testing.T) {
 	}
 	cliSays(t, cfg, "1 read-only, 1 write", "plugins", "add", "fx", "--dir", pluginFolder(t, "good"))
 	cliFails(t, cfg, "", "plugins", "add", "fx", "--replace", "--dir", pluginFolder(t, "empty"))
+	enginetest.Daemon(t, cfg)
 	cliSays(t, cfg, "ok    fx", "plugins", "check", "fx")
 	exe, _ := os.Executable()
 	cliSays(t, cfg, "warning: tools without annotations: write_thing", "plugins", "add", "ext", "--command", exe, "--env", pluginEnv+"=unannotated")

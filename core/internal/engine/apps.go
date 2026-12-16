@@ -11,16 +11,23 @@ import (
 
 const appRetry = 5 * time.Minute
 
+type appsAsked struct{ Names []string }
+
 func (a *App) AppViews(names []string) ([]AppFacts, error) {
+	return answered[[]AppFacts](a, &appsAsked{names})
+}
+
+func (a *App) AppView(name string) (AppFacts, error) { return first(a.AppViews([]string{name})) }
+
+func (q *appsAsked) answer(_ context.Context, g *graph) (any, error) {
+	a := g.current()
 	users := a.dependents()
-	out := make([]AppFacts, len(names))
-	for i, name := range names {
+	out := make([]AppFacts, len(q.Names))
+	for i, name := range q.Names {
 		out[i] = ExternalApp{name}.view(a, users)
 	}
 	return out, users.err
 }
-
-func (a *App) AppView(name string) AppFacts { return ExternalApp{name}.View(a) }
 
 func (a *App) isOn(x *Hook) bool {
 	rd := a.Assess(x)
