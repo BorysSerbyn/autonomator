@@ -66,7 +66,7 @@ func jobsOf(t testing.TB, a *App) []job {
 
 func statusFile(t testing.TB, a *App, now time.Time) *runstatus.Status {
 	t.Helper()
-	if err := a.SyncStatus(now); err != nil {
+	if err := a.WriteStatus(now); err != nil {
 		t.Fatal(err)
 	}
 	s, err := runstatus.Load(a.Layout.RunStatus())

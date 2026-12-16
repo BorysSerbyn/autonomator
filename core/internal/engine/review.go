@@ -52,8 +52,8 @@ func (a *App) ReviewTrust(x Installation) (*TrustReview, error) {
 }
 
 func (x *Hook) ReviewView(a *App, r *TrustReview) HookFacts {
-	status, _ := a.RunStatus()
-	v := x.View(a, status, time.Now())
+	facts, _ := a.RunFacts()
+	v := x.View(a, facts, time.Now())
 	if r.approval.Surface != nil {
 		v.Plugins = r.approval.Surface.Plugins
 	}

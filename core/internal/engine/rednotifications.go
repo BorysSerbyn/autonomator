@@ -12,7 +12,6 @@ import (
 	"github.com/BorysSerbyn/autonomator/core/internal/atomicfile"
 	"github.com/BorysSerbyn/autonomator/core/internal/notifications"
 	"github.com/BorysSerbyn/autonomator/core/internal/runstatus"
-	"github.com/BorysSerbyn/autonomator/core/internal/said"
 )
 
 type redSince struct {
@@ -31,7 +30,7 @@ func notifyTurnedRed(a *App, now time.Time) {
 		if err != nil {
 			return err
 		}
-		red := s.Red(now)
+		red := s.Red()
 		was, fresh := readRed(a.Layout.Red())
 		if fresh {
 			for key := range red {
@@ -79,8 +78,6 @@ func notifyTurnedRed(a *App, now time.Time) {
 		}
 	}
 	for _, why := range turned {
-		said.Settle(&why.Text, &why.Says)
-		said.Settle(&why.Detail, &why.DetailSays)
 		_, err := addNotification(a.Layout, notifications.Notification{
 			Source: notifications.SourceSystem, Title: why.Text, Body: systemBody(why.Detail), Target: why.Target,
 		}, time.Now)
@@ -142,7 +139,7 @@ func recovery(s *runstatus.Status, streams map[string]bool, key, after string) [
 		return []runstatus.Reason{{Target: runstatus.Target{Stream: name}.Aimed(""), Text: name + " recovered"}}
 	}
 	r := statusEntry(s, key)
-	if r == nil || r.TurnOn || r.LastRun == nil || r.LastRun.Outcome != runstatus.OutcomeSuccess || r.LastRun.ID == after {
+	if r == nil || r.LastRun == nil || r.LastRun.Outcome != runstatus.OutcomeSuccess || r.LastRun.ID == after {
 		return nil
 	}
 	t := runstatus.Target{Hook: r.Name, Section: r.Section, Run: r.LastRun.ID}

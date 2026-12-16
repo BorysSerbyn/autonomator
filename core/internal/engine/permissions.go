@@ -30,7 +30,8 @@ var (
 
 type Permission struct{ id string }
 
-func (p Permission) Name() string { return p.id }
+func (p Permission) Name() string           { return p.id }
+func (Permission) Target() runstatus.Target { return runstatus.Target{Action: "show-setup"} }
 
 func (p Permission) Unmet(a *App, _ bool) *problem.Problem {
 	if !a.PermissionState().Of(p.id).Blocks() {

@@ -73,7 +73,7 @@ func TestPausingARedRoutineIsNoRecovery(t *testing.T) {
 	if err := a.SetEnabled(r, false); err != nil {
 		t.Fatal(err)
 	}
-	if err := a.SyncStatus(time.Now()); err != nil {
+	if err := a.WriteStatus(time.Now()); err != nil {
 		t.Fatal(err)
 	}
 	a.NotifyTurnedRed(time.Now())

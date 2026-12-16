@@ -151,7 +151,7 @@ func (p *program) notify(a *App, rc runContext, lines []string) (notified, probl
 		case rc.dryRun:
 			notified = append(notified, "would notify: "+n.Title)
 		default:
-			_, err := addRunNotification(a.Layout, rc.x.Name(), rc.x.Section(), rc.id,
+			_, err := a.addRunNotification(rc.x.Name(), rc.x.Section(), rc.id,
 				pluginapi.Notice{Title: n.Title, Body: n.Body, URL: n.URL, Urgent: n.Urgent, Acknowledge: n.Acknowledge}, time.Now)
 			if errors.Is(err, notifications.ErrRunLimit) {
 				dropped++

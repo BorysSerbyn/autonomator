@@ -23,7 +23,7 @@ func (a *App) Wake() error {
 }
 
 func (a *App) Changed(now time.Time) error {
-	return errors.Join(a.SyncStatus(now), a.Wake())
+	return errors.Join(a.WriteStatus(now), a.Wake())
 }
 
 type waker struct{ c chan struct{} }

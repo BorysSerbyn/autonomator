@@ -16,7 +16,8 @@ import (
 
 type Plugin struct{ name string }
 
-func (p Plugin) Name() string     { return p.name }
+func (p Plugin) Name() string           { return p.name }
+func (Plugin) Target() runstatus.Target { return runstatus.Target{Action: "show-app"} }
 func (p Plugin) Named() said.Text { return said.T("its plugin " + p.name) }
 
 func (p Plugin) Unmet(a *App, _ bool) *problem.Problem {

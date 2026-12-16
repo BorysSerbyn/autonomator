@@ -94,10 +94,10 @@ func (onSchedule) sample(_ *App, name string, _ occurrence.Observed) (occurrence
 }
 
 func (onSchedule) standing(a *App, x *Hook, rd Readiness, now time.Time) standing {
-	c, e := rd.Config, x.entry(a, rd)
+	c, e := rd.Config, x.entry(rd)
 	err := c.Schedule.Check()
 	if c.Schedule != "" && err != nil {
-		e.Problems = append(e.Problems, runstatus.Problem{Says: said.TextOf(err)})
+		e.Problems = append(e.Problems, runstatus.Problem{Text: said.TextOf(err).String()})
 	}
 	if (rd.broken || (c.Schedule != "" && (err != nil || c.Enabled))) && !rd.runs() {
 		return standing{entry: e, dispatched: rd.onlyTrust(a)}
@@ -203,7 +203,7 @@ func (t *onEvents) problems(a *App) []problem.Problem {
 func (t *onEvents) dependencies() Dependencies { return Dependencies{{Stream{t.on.Stream}, false}} }
 
 func (t *onEvents) standing(a *App, x *Hook, rd Readiness, _ time.Time) standing {
-	e := x.entry(a, rd)
+	e := x.entry(rd)
 	e.Stream = t.on.Stream
 	if rd.broken {
 		return standing{entry: e}

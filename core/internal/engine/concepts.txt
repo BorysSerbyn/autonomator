@@ -5,7 +5,7 @@ facts: facts.go views.go
 dependencies: dependency.go
 dependents: dependents.go
 hooks: hook.go hookstore.go runconfig.go trigger.go llm.go program.go readiness.go
-status tree: tree.go
+status tree: tree.go status.go
 streams: stream.go
 plugins: plugin.go
 external apps: externalapp.go holds.go
@@ -29,4 +29,4 @@ doctor: doctor.go
 memories: memories.go
 words: words.go
 wiring: wiring.go
-migrations: migrate.go migrateremotecopies.go migratesetupnotifications.go migratenames.go migratestreams.go migratesettings.go migrateprompts.go migrateprocess.go migrateprocess_*.go migraterunnables.go migratestores.go migraterecords.go
+migrations: migrate.go migrateremotecopies.go migratesetupnotifications.go migratenames.go migratestreams.go migratesettings.go migrateprompts.go migrateprocess.go migrateprocess_*.go migraterunnables.go migratestores.go migraterecords.go migraterunfacts.go

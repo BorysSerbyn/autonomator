@@ -27,13 +27,10 @@ type RunOptions struct {
 	Log        io.Writer
 }
 
-func (a *App) RunStatus() (*runstatus.Status, error) {
-	return runstatus.Load(a.Layout.RunStatus())
-}
 
 func (a *App) lastRun(name string) *runstatus.Run {
-	s, _ := a.RunStatus()
-	return s.LastRun(name)
+	f, _ := a.RunFacts()
+	return f.Ran(name).LastRun
 }
 
 func (a *App) inProgressBy(name string, t time.Time) bool {
@@ -314,7 +311,11 @@ func runOutcome(started, finished time.Time, res *RunResult, runErr error) runst
 }
 
 func writeStatus(a *App, name string, run runstatus.Run) {
-	if err := runstatus.Record(a.Layout.RunStatus(), name, runstatus.Shown{Section: a.SectionOf(name)}, run, time.Now()); err != nil {
+	err := runstatus.Record(a.Layout.RunFacts(), name, run)
+	if err == nil {
+		err = a.WriteStatus(time.Now())
+	}
+	if err != nil {
 		fmt.Fprintln(os.Stderr, "warning: could not record run status:", err)
 	}
 }

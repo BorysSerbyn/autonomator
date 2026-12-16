@@ -95,9 +95,6 @@ func printStatus(w io.Writer, s *runstatus.Status) {
 		fmt.Fprintf(w, "The scheduler isn't responding (no recent heartbeat): `%s login-items start` starts it, `%s doctor` says more.\n",
 			product.Command, product.Command)
 	}
-	if s.Problem != "" {
-		fmt.Fprintln(w, "Problem:", s.Problem)
-	}
 	for _, r := range s.Reasons {
 		fmt.Fprintln(w, "-", r.Text)
 	}

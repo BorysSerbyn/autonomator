@@ -37,6 +37,7 @@ type remoteKeeper struct {
 	mu         sync.Mutex
 	kept       map[string]*keptRemote
 	swept      bool
+	changed    func()
 }
 
 type keptRemote struct {
@@ -314,8 +315,12 @@ func (k *remoteKeeper) publish() {
 			list = append(list, r.cache.Remote)
 		}
 	}
-	if err := runstatus.SetRemotes(k.layout.RunStatus(), list, time.Now()); err != nil {
+	changed, err := runstatus.SetRemotes(k.layout.RunFacts(), list)
+	if err != nil {
 		logf("run status: remotes: %v", err)
+	}
+	if changed && k.changed != nil {
+		k.changed()
 	}
 }
 

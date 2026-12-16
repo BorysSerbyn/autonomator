@@ -15,7 +15,7 @@ import (
 )
 
 type Dependency interface {
-	Name() string
+	problem.Thing
 	Unmet(a *App, off bool) *problem.Problem
 	problems(a *App) []problem.Problem
 	outcome() runstatus.Outcome

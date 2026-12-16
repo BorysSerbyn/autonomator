@@ -12,6 +12,7 @@ import (
 	"github.com/BorysSerbyn/autonomator/core/internal/said"
 
 	"github.com/BorysSerbyn/autonomator/core/internal/filelock"
+	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/problem"
 	"github.com/BorysSerbyn/autonomator/core/internal/history"
 	"github.com/BorysSerbyn/autonomator/core/internal/notifications"
 	"github.com/BorysSerbyn/autonomator/core/internal/occurrence"
@@ -175,8 +176,14 @@ func (a *App) CheckCatchUp(x *Hook) error {
 		return err
 	}
 	rd := a.Assess(x)
+	var stream []problem.Problem
+	if on := x.On(); on != nil {
+		if n := rd.branch.Find(Stream{on.Stream}); n != nil {
+			stream = n.All()
+		}
+	}
 	for _, p := range rd.Problems {
-		if x.problemOf(rd, p).Stream == "" {
+		if !slices.ContainsFunc(stream, func(s problem.Problem) bool { return s.On == p.On }) {
 			return fmt.Errorf("%s can't run: %w", x.Name(), p.Err())
 		}
 	}
@@ -216,15 +223,19 @@ func (a *App) CatchUp(ctx context.Context, x *Hook, log io.Writer) (CaughtUp, er
 		return CaughtUp{}, err
 	}
 	res := CaughtUp{Taken: len(take), Left: len(take)}
-	path := a.Layout.RunStatus()
-	show := func() {
-		c := &runstatus.CatchingUp{StartedAt: started, Done: res.Done, Failed: res.Failed, Left: res.Left}
-		if err := runstatus.SetCatchingUp(path, name, c, time.Now()); err != nil {
+	show := func(c *runstatus.CatchingUp) {
+		if err := runstatus.SetCatchingUp(a.Layout.RunFacts(), name, c); err != nil {
 			fmt.Fprintln(os.Stderr, "warning: could not record the catch-up:", err)
 		}
+		if err := a.WriteStatus(time.Now()); err != nil {
+			fmt.Fprintln(os.Stderr, "warning: could not record run status:", err)
+		}
 	}
-	show()
-	defer func() { _ = runstatus.SetCatchingUp(path, name, nil, time.Now()) }()
+	progress := func() {
+		show(&runstatus.CatchingUp{StartedAt: started, Done: res.Done, Failed: res.Failed, Left: res.Left})
+	}
+	progress()
+	defer show(nil)
 
 	ctx, endWatch := watchStop(ctx, a.Layout.CatchUpStop(name), started)
 	defer endWatch()
@@ -246,7 +257,7 @@ func (a *App) CatchUp(ctx context.Context, x *Hook, log io.Writer) (CaughtUp, er
 			logTo(log, "%s: %s failed: %v", name, g.Occurrence, err)
 		}
 		res.Left--
-		show()
+		progress()
 	}
 	res.Stopped = ctx.Err() != nil
 	if err := a.settleBackfilled(name); err != nil {

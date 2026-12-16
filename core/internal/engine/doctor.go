@@ -2,6 +2,7 @@ package engine
 
 import (
 	"context"
+	"errors"
 	"time"
 
 	"github.com/BorysSerbyn/autonomator/core/internal/apps"
@@ -17,23 +18,24 @@ func (a *App) Diagnose(ctx context.Context, now time.Time, local bool) (out Doct
 		out.Findings = append(out.Findings, Finding{Area: area, Subject: subject, Problem: runstatus.Problem{Text: text, Fix: fix}})
 	}
 	addProblem := func(area, subject string, p problem.Problem) {
-		out.Findings = append(out.Findings, Finding{Area: area, Subject: subject, Problem: runstatus.Problem{Says: p.What, FixSays: p.Fix}})
+		out.Findings = append(out.Findings, Finding{Area: area, Subject: subject, Problem: runstatus.Problem{Text: p.What.String(), Fix: p.Fix.String()}})
 	}
 	kind := func(f Finding) { out.Findings = append(out.Findings, f) }
 
 	status, err := a.RunStatus()
+	facts, factsErr := a.RunFacts()
 	switch {
-	case err != nil:
-		add("scheduler", "run status", err.Error(), "")
+	case errors.Join(err, factsErr) != nil:
+		add("scheduler", "run status", errors.Join(err, factsErr).Error(), "")
 	case !status.SchedulerAlive(now):
 		kind(Finding{Area: "scheduler", Subject: "scheduler", Kind: "scheduler"})
-	case status.Problem != "" || !status.ProblemSays.IsZero():
-		out.Findings = append(out.Findings, Finding{Area: "scheduler", Subject: "scheduler", Problem: runstatus.Problem{Text: status.Problem, Says: status.ProblemSays}})
+	case !facts.Problem.IsZero():
+		add("scheduler", "scheduler", facts.Problem.String(), "")
 	}
 
-	if status != nil {
+	if status != nil && facts != nil {
 		if !local {
-			out.Findings = append(out.Findings, a.remoteFindings(ctx, status.Remotes)...)
+			out.Findings = append(out.Findings, a.remoteFindings(ctx, facts.Remotes)...)
 		}
 		for _, w := range status.Waiting {
 			kind(Finding{Area: "notifications", Subject: w.Title, Kind: "waiting", Name: w.ID, Warning: true})
@@ -80,7 +82,7 @@ func (a *App) Diagnose(ctx context.Context, now time.Time, local bool) (out Doct
 		rd.Check(ctx, a, x)
 		name := x.Name()
 		for _, p := range rd.Problems {
-			kind(Finding{Subject: name, Section: section, Problem: runstatus.Problem{Says: p.What, FixSays: p.Fix}})
+			kind(Finding{Subject: name, Section: section, Problem: runstatus.Problem{Text: p.What.String(), Fix: p.Fix.String()}})
 		}
 		for _, w := range rd.Warnings {
 			kind(Finding{Subject: name, Section: section, Kind: "outcome", Why: w, Name: name, Warning: true})

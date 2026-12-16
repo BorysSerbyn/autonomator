@@ -219,13 +219,14 @@ func (a *App) remoteFindings(ctx context.Context, remotes []runstatus.Remote) []
 		down := runstatus.RemoteDown(r, time.Now())
 		switch {
 		case !down.IsZero():
-			f.Text, f.Says, f.FixSays = "", down, runstatus.RemoteFix(r)
+			what, fix := down, runstatus.RemoteFix(r)
 			if r.Problem != "" {
-				f.Says = said.T(down, ": "+r.Problem)
+				what = said.T(down, ": "+r.Problem)
 			}
 			if agent := a.AgentProblem(); agent != "" && r.State == runstatus.RemoteUnreachable {
-				f.FixSays = said.T(agent+"; ", f.FixSays)
+				fix = said.T(agent+"; ", fix)
 			}
+			f.Text, f.Fix = what.String(), fix.String()
 			out = append(out, f)
 			continue
 		case r.Problem != "":
@@ -244,7 +245,7 @@ func remoteDoctor(ctx context.Context, r runstatus.Remote, cfg config.RemoteCore
 		theirs.Findings = nil
 		for _, why := range r.Reasons {
 			theirs.Findings = append(theirs.Findings, Finding{Area: "remote", Subject: cmp.Or(why.Hook, why.Stream),
-				Problem: runstatus.Problem{Text: why.Text, Says: why.Says}, Warning: why.Health != runstatus.HealthError})
+				Problem: runstatus.Problem{Text: why.Text}, Warning: why.Health != runstatus.HealthError})
 		}
 	}
 	out := make([]Finding, 0, len(theirs.Findings))
@@ -253,11 +254,11 @@ func remoteDoctor(ctx context.Context, r runstatus.Remote, cfg config.RemoteCore
 		if f.Subject != "" {
 			subject += ":" + serve.Printable(f.Subject)
 		}
-		fix := said.T("on " + r.Name)
+		fix := "on " + r.Name
 		if f.Fix != "" {
-			fix = said.T("on " + r.Name + ": " + serve.Printable(f.Fix))
+			fix += ": " + serve.Printable(f.Fix)
 		}
-		out = append(out, Finding{Area: serve.Printable(f.Area), Subject: subject, Problem: runstatus.Problem{Text: serve.Printable(f.Text), FixSays: fix}, Warning: f.Warning})
+		out = append(out, Finding{Area: serve.Printable(f.Area), Subject: subject, Problem: runstatus.Problem{Text: serve.Printable(f.Text), Fix: fix}, Warning: f.Warning})
 	}
 	return out
 }

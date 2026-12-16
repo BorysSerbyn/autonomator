@@ -1,7 +1,6 @@
 package engine
 
 import (
-	"context"
 	"time"
 
 	"github.com/BorysSerbyn/autonomator/core/internal/said"
@@ -14,81 +13,135 @@ import (
 type Tree struct {
 	App         *problem.Node
 	Automations map[string]*problem.Node
+	entries     []runstatus.Entry
 }
 
-func (a *App) Tree(ctx context.Context, status *runstatus.Status, now time.Time) (Tree, error) {
+type Facts struct {
+	*runstatus.Facts
+	Alive   bool
+	Waiting []runstatus.Waiting
+}
+
+func (a *App) Tree(f Facts, now time.Time) (Tree, error) {
 	all, broken, err := a.Runnables()
 	if err != nil {
 		return Tree{}, err
 	}
-	if status == nil {
-		status = &runstatus.Status{}
-	}
 	g := a.grower()
-	t := Tree{App: &problem.Node{Problems: a.ownProblems(ctx, status, now, len(all)+len(broken))}, Automations: map[string]*problem.Node{}}
+	t := Tree{App: &problem.Node{Problems: a.ownProblems(f, len(all)+len(broken))}, Automations: map[string]*problem.Node{}}
 	for _, b := range broken {
-		n := &problem.Node{Thing: brokenHook(b.Name), Problems: []problem.Problem{{On: brokenHook(b.Name), What: said.TextOf(b.Err), Severity: problem.Error,
+		on := brokenHook{b.Name, b.stored.Section}
+		n := &problem.Node{Thing: on, Problems: []problem.Problem{{On: on, What: said.TextOf(b.Err), Severity: problem.Error,
 			Fix: said.T("fix the file, or `", said.Cmd(Hooks.Name(), "delete", b.Name), "`")}}}
 		t.Automations[b.Name], t.App.Below = n, append(t.App.Below, n)
+		t.entries = append(t.entries, runstatus.Entry{Name: b.Name, Shown: runstatus.Shown{Section: b.stored.Section}, Enabled: true,
+			Problems: []runstatus.Problem{{Text: said.TextOf(b.Err).String()}}})
 	}
 	for _, x := range all {
 		rd := g.assess(x)
-		n := rd.branch
-		if rd.broken || rd.Config.Enabled {
-			n.Problems = append(n.Problems, ranProblems(x, status.Entry(x.Name()), now)...)
-			t.App.Below = append(t.App.Below, n)
+		e := a.entryOf(x, rd, f.Ran(x.Name()), now)
+		if e.Enabled {
+			t.App.Below = append(t.App.Below, rd.branch)
 		}
-		t.Automations[x.Name()] = n
+		t.Automations[x.Name()], t.entries = rd.branch, append(t.entries, e)
 	}
 	for _, name := range apps.ClosedApps(a.Layout.Locks()) {
 		if n := g.node(ExternalApp{name}, false); len(n.Problems) > 0 {
 			t.App.Below = append(t.App.Below, n)
 		}
 	}
-	for _, r := range status.Remotes {
-		t.App.Below = append(t.App.Below, &problem.Node{Thing: remoteCore(r.Name), Problems: remoteProblems(r, now)})
+	for _, r := range f.Remotes {
+		t.App.Below = append(t.App.Below, &problem.Node{Thing: remoteThing{r.Name, runstatus.Target{Action: "show-remotes", Remote: r.Name}}, Problems: remoteProblems(r, now)})
 	}
 	return t, nil
 }
 
-type brokenHook string
+func (a *App) entryOf(x *Hook, rd Readiness, ran runstatus.Ran, now time.Time) runstatus.Entry {
+	e := x.trigger.standing(a, x, rd, now).entry
+	e.Ran = ran
+	if c := ran.CatchingUp; c != nil && !a.CatchingUp(x.Name()) && !c.StartedAt.After(now) {
+		e.CatchingUp = nil
+	}
+	e.Settle(now)
+	if e.Enabled {
+		rd.branch.Problems = append(rd.branch.Problems, ranProblems(x, e, now)...)
+	}
+	judge(&e, rd.branch, now)
+	return e
+}
 
-func (b brokenHook) Name() string { return string(b) }
+func judge(e *runstatus.Entry, n *problem.Node, now time.Time) {
+	if !e.Enabled {
+		e.Health, e.Summary = runstatus.HealthNone, "Paused"
+		return
+	}
+	health, calm := e.Calm(now)
+	all := n.All()
+	if errs := problem.Errors(all); len(errs) > 0 {
+		e.Health, e.Summary = runstatus.HealthError, errs[0].What.String()
+		return
+	}
+	if busy := e.LastRun != nil && (e.LastRun.Outcome == runstatus.OutcomeRunning || e.LastRun.Outcome == runstatus.OutcomeQueued); len(all) > 0 && !busy {
+		e.Health, e.Summary = runstatus.HealthAttention, all[0].What.String()
+		return
+	}
+	e.Health, e.Summary = health, calm.String()
+}
 
-type remoteCore string
+type brokenHook struct{ name, section string }
 
-func (r remoteCore) Name() string { return string(r) }
+func (b brokenHook) Name() string { return b.name }
+func (b brokenHook) Target() runstatus.Target {
+	return runstatus.Target{Hook: b.name, Section: b.section}.Aimed("")
+}
+
+type remoteThing struct {
+	name   string
+	target runstatus.Target
+}
+
+func (r remoteThing) Name() string             { return r.name }
+func (r remoteThing) Target() runstatus.Target { return r.target }
+
+type ranOf struct {
+	x      *Hook
+	target runstatus.Target
+}
+
+func (r ranOf) Name() string             { return r.x.Name() }
+func (r ranOf) Target() runstatus.Target { return r.target }
+
+type waitingOn struct{ id string }
+
+func (w waitingOn) Name() string           { return w.id }
+func (waitingOn) Target() runstatus.Target { return runstatus.Target{Action: "show-notifications"} }
 
 func ranProblems(x *Hook, e runstatus.Entry, now time.Time) []problem.Problem {
 	var out []problem.Problem
-	if why := e.RunTrouble(now); !why.Says.IsZero() {
-		p := problem.Problem{On: x, What: why.Says, Severity: problem.Error}
-		if !why.DetailSays.IsZero() {
-			p.What = said.T(why.Says, ": ", why.DetailSays)
-		}
-		if why.Run != "" {
-			p.Fix = said.T(said.Cmd("runs", "show", why.Run))
+	if what, run := e.RunTrouble(now); !what.IsZero() {
+		p := problem.Problem{On: ranOf{x, runstatus.Target{Hook: x.Name(), Section: x.Section(), Run: run}.Aimed("")}, What: what, Severity: problem.Error}
+		if run != "" {
+			p.Fix = said.T(said.Cmd("runs", "show", run))
 		}
 		out = append(out, p)
 	}
 	if e.Gaps > 0 && e.OldestGap != nil {
-		out = append(out, problem.Problem{On: x, What: runstatus.GapsSaid(e.Gaps, e.OldestGap.At), Severity: problem.Attention,
+		t := runstatus.Target{Hook: x.Name(), Section: x.Section(), Run: e.OldestGap.Run, Gaps: true}.Aimed("")
+		out = append(out, problem.Problem{On: ranOf{x, t}, What: said.T(x.Name()+": ", runstatus.GapsSaid(e.Gaps, e.OldestGap.At)), Severity: problem.Attention,
 			Fix: said.T(said.Cmd(Hooks.Name(), "catch-up", x.Name()))})
 	}
 	return out
 }
 
 func remoteProblems(r runstatus.Remote, now time.Time) []problem.Problem {
-	on := remoteCore(r.Name)
+	on := remoteThing{r.Name, runstatus.Target{Action: "show-remotes", Remote: r.Name}}
 	if r.Down() {
 		return []problem.Problem{{On: on, What: runstatus.RemoteDown(r, now), Fix: runstatus.RemoteFix(r), Severity: problem.Error}}
 	}
 	var out []problem.Problem
 	for _, why := range r.Reasons {
-		p := problem.Problem{On: on, What: said.T(r.Name+": ", why.Says), Severity: problem.Attention}
-		if why.Says.IsZero() {
-			p.What = said.T(r.Name + ": " + why.Text)
-		}
+		why = runstatus.OnRemote(r.Name, why)
+		p := problem.Problem{On: remoteThing{r.Name, why.Target}, What: said.T(why.Text), Fix: said.T(why.Detail), Severity: problem.Attention, Setup: why.Setup}
 		if why.Health == runstatus.HealthError {
 			p.Severity = problem.Error
 		}
@@ -100,19 +153,20 @@ func remoteProblems(r runstatus.Remote, now time.Time) []problem.Problem {
 	return out
 }
 
-func (a *App) ownProblems(ctx context.Context, status *runstatus.Status, now time.Time, automations int) []problem.Problem {
+func (a *App) ownProblems(f Facts, automations int) []problem.Problem {
 	var out []problem.Problem
 	add := func(what, fix said.Text, severity problem.Severity, setup bool) {
 		out = append(out, problem.Problem{What: what, Fix: fix, Severity: severity, Setup: setup})
 	}
-	if !status.SchedulerAlive(now) {
+	if !f.Alive {
 		add(said.T("the scheduler isn't running, or stopped responding"), said.T(said.Cmd("login-items", "start")), problem.Error, false)
 	}
-	if !status.ProblemSays.IsZero() || status.Problem != "" {
-		add(said.T("the scheduler can't work: ", status.ProblemSays, status.Problem), said.Text{}, problem.Error, false)
+	if !f.Problem.IsZero() {
+		add(said.T("the scheduler can't work: ", f.Problem), said.Text{}, problem.Error, false)
 	}
-	for _, w := range status.Waiting {
-		add(said.T(w.Title+" waits for me to acknowledge it"), said.T(said.Cmd("notifications", "ack", w.ID)), problem.Attention, false)
+	for _, w := range f.Waiting {
+		out = append(out, problem.Problem{On: waitingOn{w.ID}, What: said.T(w.Title + " waits for me to acknowledge it"),
+			Fix: said.T(said.Cmd("notifications", "ack", w.ID)), Severity: problem.Attention})
 	}
 	if b, err := a.BackendReady(); err != nil {
 		add(said.TextOf(err), said.Text{}, problem.Error, true)
@@ -135,13 +189,18 @@ func (a *App) ownProblems(ctx context.Context, status *runstatus.Status, now tim
 	if why, installed, ok, _ := a.planUsageUnread(); ok && !installed {
 		add(said.T("the plan's usage can't be read: "+why), said.T(said.Cmd("usage", "install")), problem.Error, true)
 	}
-	if r, err := a.Usage(ctx, now); err != nil {
-		add(said.T("the usage limit can't be checked: "+err.Error()), said.Text{}, problem.Error, false)
-	} else if r.Over {
-		add(said.T("scheduled runs don't start: "+r.Reason), said.T(r.Fix), problem.Error, false)
-	}
 	if automations == 0 {
 		add(said.T("no "+Hooks.Name()+" are installed yet"), said.T(said.Cmd("templates", "list")), problem.Attention, true)
 	}
 	return out
+}
+
+func appTarget(p problem.Problem) runstatus.Target {
+	switch {
+	case p.On != nil:
+		return p.On.Target()
+	case p.Setup:
+		return runstatus.Target{Action: "show-setup"}
+	}
+	return runstatus.Target{Action: "show-app"}
 }

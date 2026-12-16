@@ -257,7 +257,8 @@ func (e ExternalApp) view(a *App, users dependents) AppFacts {
 
 type ExternalApp struct{ name string }
 
-func (e ExternalApp) Name() string { return e.name }
+func (e ExternalApp) Name() string           { return e.name }
+func (ExternalApp) Target() runstatus.Target { return runstatus.Target{Action: "show-app"} }
 
 func (ExternalApp) outcome() runstatus.Outcome { return runstatus.OutcomeFailed }
 func (ExternalApp) called() string             { return "app" }

@@ -7,7 +7,7 @@ import (
 	"github.com/BorysSerbyn/autonomator/core/internal/said"
 )
 
-const SchemaVersion = 3
+const SchemaVersion = 4
 
 type Health string
 
@@ -81,16 +81,14 @@ type Status struct {
 	SchemaVersion           int        `json:"schemaVersion"`
 	UpdatedAt               time.Time  `json:"updatedAt"`
 	ValidUntil              *time.Time `json:"validUntil,omitempty" desc:"ValidUntil is the scheduler's heartbeat: the status holds until then.\nPast it (or absent), the core isn't responding."`
-	Health                  Health     `json:"health" jsonschema:"enum=ok,enum=error,enum=attention,enum=none" desc:"Health is the app's verdict, from all that's true now: error while\nanything is wrong (whatever else is true); attention while nothing\nis, but something waits for me to see to it (a notification to\nacknowledge, gaps to catch up); ok while what runs is on and fine; none while none is on."`
-	SetupLeft               []string   "json:\"setupLeft,omitempty\" desc:\"SetupLeft names the setup steps still to do (`setup --json`'s titles;\\nempty when setup is done). Unfinished setup makes health error.\""
+	Health                  Health     `json:"health" jsonschema:"enum=ok,enum=error,enum=attention,enum=none" desc:"Health is the app's verdict: the worst of its own problems, the\nautomations that are on and the remotes (error, or attention while\nnothing is wrong but something waits for me: a notification to\nacknowledge, gaps to catch up); ok while what runs is on and fine;\nnone while none is on."`
+	Setup                   int        "json:\"setup,omitempty\" desc:\"Setup is how many of the problems are setup steps still to take (`setup`\\nlists them); none when setup is done.\""
 	PendingAcknowledgements int        `json:"pendingAcknowledgements,omitempty" desc:"PendingAcknowledgements is how many notifications wait for me to\nacknowledge them; any makes health attention, unless something makes\nit error."`
 	Waiting                 []Waiting  "json:\"waiting,omitempty\" desc:\"Waiting are the first WaitingShown of them (`notifications list\\n--waiting` has them all), oldest first.\""
 	Busy                    bool       `json:"busy" desc:"Busy is true while something is running, here or on a\nconnected remote (not counting runs stuck past MaxRunDuration);\nfrontends show activity from it."`
 	Summary                 string     `json:"summary,omitempty" desc:"Summary is the state in a few words (\"All good\"), for frontends to show when there are no reasons."`
-	Problem                 string     `json:"problem,omitempty" desc:"Problem says why the scheduler can't work right now (e.g. the config\nfile doesn't load); set and cleared by the scheduler on every check."`
-	ProblemSays             said.Text  `json:"problemSays,omitzero" desc:"ProblemSays is Problem as a value, as the core gives it; frontends read\nProblem."`
 	Entries                 []Entry    `json:"routines" desc:"Entries are everything that runs, by name: each with its last run,\nits health and summary; one that listens to a stream has Stream."`
-	Reasons                 []Reason   `json:"reasons,omitempty" desc:"Reasons say why health is error or attention, in words, for frontends\nto show as they are; empty when it's neither. They come from the same\nrules as health: with error, those needing attention are among them."`
+	Reasons                 []Reason   `json:"reasons,omitempty" desc:"Reasons are the problems that make health error or attention, each\nonce however many things it holds up, in words for frontends to show as\nthey are; empty when it's neither."`
 	Remotes                 []Remote   `json:"remotes,omitempty"`
 }
 
@@ -157,21 +155,17 @@ func (t Target) Aimed(otherwise string) Target {
 
 type Reason struct {
 	Target
-	Text       string    `json:"text" desc:"Text is a short headline (\"standup failed\"); Detail the full story (the\nrun's reason), for frontends to show on demand."`
-	Detail     string    `json:"detail,omitempty"`
-	Says       said.Text `json:"says,omitzero" desc:"Says and DetailSays are Text and Detail as values (their kind and what\nthey're about), as the core gives them; frontends read Text and Detail."`
-	DetailSays said.Text `json:"detailSays,omitzero"`
-	Health     Health    `json:"health" jsonschema:"enum=error,enum=attention" desc:"Health is what it makes the app's health: error, or attention (gaps\nto catch up, notifications to acknowledge)."`
-	Failed     bool      `json:"failed,omitempty" desc:"Failed is true when it's about a run that didn't succeed (its outcome's\nhealth is error): frontends mark it as a failed run."`
+	Text   string `json:"text" desc:"Text says what's wrong (\"standup failed\", \"the app mail isn't installed\");\nDetail how to fix it, when there's a fix, for frontends to show on demand."`
+	Detail string `json:"detail,omitempty"`
+	Health Health `json:"health" jsonschema:"enum=error,enum=attention" desc:"Health is its severity: error, or attention (gaps to catch up,\nnotifications to acknowledge)."`
+	Failed bool   `json:"failed,omitempty" desc:"Failed is true when it's about a run that didn't succeed: frontends\nmark it as a failed run."`
+	Setup  bool   `json:"setup,omitempty" desc:"Setup is true for a setup step still to take (setup lists it)."`
 }
 
 type Problem struct {
-	Text      string    `json:"text" desc:"Text says what's wrong, as a sentence would; Fix the command or step\nthat fixes it, when there is one."`
-	Fix       string    `json:"fix,omitempty"`
-	Says      said.Text `json:"says,omitzero" desc:"Says and FixSays are Text and Fix as values (their kind and what they're\nabout), as the core gives them; frontends read Text and Fix."`
-	FixSays   said.Text `json:"fixSays,omitzero"`
-	Untrusted bool      `json:"untrusted,omitempty" desc:"Untrusted is true for its own trust: it isn't trusted (yet, or since it\nchanged), which turning it on fixes."`
-	Stream    string    `json:"stream,omitempty" desc:"Stream is the stream it's about, when it's the stream it listens to that\nhas it (Text then says it of the stream): everything on that stream\nhas it, so run status gives it one reason, about the\nstream."`
+	Text  string `json:"text" desc:"Text says what's wrong, as a sentence would; Fix the command or step\nthat fixes it, when there is one."`
+	Fix   string `json:"fix,omitempty"`
+	Setup bool   `json:"setup,omitempty" desc:"Setup is true for a one-time step only I can take (trust it, sign in,\nallow a permission), which setup lists."`
 }
 
 type Waiting struct {
@@ -186,46 +180,27 @@ type Shown struct {
 	Icon         string `json:"icon" jsonschema:"enum=clock,enum=bolt"`
 }
 
+type Ran struct {
+	LastRun       *Run        `json:"lastRun,omitempty" desc:"LastRun is its latest run."`
+	Gaps          int         `json:"gaps,omitempty" desc:"Gaps is how many gaps it has (each-run stands-alone), and OldestGap\nthe oldest of them. A health reset doesn't clear them."`
+	OldestGap     *Gap        `json:"oldestGap,omitempty"`
+	CatchingUp    *CatchingUp "json:\"catchingUp,omitempty\" desc:\"CatchingUp is its catch-up while one runs (`catch-up`); absent\\notherwise.\""
+	HealthResetAt *time.Time  `json:"healthResetAt,omitempty" desc:"HealthResetAt is when the scheduler last found that a permission it\nneeds changed (its state, or which ones it needs): a run that started\nbefore then no longer counts toward its health, which is none until it\nruns again. Its runs stay in history as they were."`
+}
+
 type Entry struct {
 	Name string `json:"name"`
 	Shown
-	Enabled       bool        `json:"enabled"`
-	Problems      []Problem   `json:"problems,omitempty" desc:"Problems are why it can't run, or what would fail when it runs (its\nfile or settings broken, it or what it depends on not trusted, a\nsign-in missing, its stream failing, ...): current state, gone as\nsoon as each is fixed."`
-	Stream        string      `json:"stream,omitempty" desc:"Stream is the stream it listens to (on events)."`
-	TurnOn        bool        `json:"turnOn,omitempty" desc:"TurnOn is true when all that keeps it from running is that it, or what\nit depends on, isn't trusted: turning it on fixes it, setup lists it,\nand it's no reason of its own (setup's reason covers it)."`
-	HealthResetAt *time.Time  `json:"healthResetAt,omitempty" desc:"HealthResetAt is when the scheduler last found that a permission it\nneeds changed (its state, or which ones it needs): a run that started\nbefore then no longer counts toward its health, which is none until it\nruns again. Its runs stay in history as they were."`
-	NextRunAt     *time.Time  `json:"nextRunAt,omitempty" desc:"NextRunAt is the next occurrence the scheduler will handle (enabled and\nscheduled only). The scheduler moves it forward as soon as it picks an occurrence\nup, so one more than SchedulerGrace in the past means it didn't."`
-	LastRun       *Run        `json:"lastRun,omitempty" desc:"LastRun is its latest run."`
-	Gaps          int         `json:"gaps,omitempty" desc:"Gaps is how many gaps it has (each-run stands-alone), and OldestGap\nthe oldest of them. A health reset doesn't clear them. GapsText says\nthem in words, with the count (\"1000+ runs to catch up, the oldest …\")."`
-	GapsText      string      `json:"gapsText,omitempty"`
-	OldestGap     *Gap        `json:"oldestGap,omitempty"`
-	CatchingUp    *CatchingUp "json:\"catchingUp,omitempty\" desc:\"CatchingUp is its catch-up while one runs (`catch-up`); absent\\notherwise.\""
-	Health        Health      `json:"health,omitempty" jsonschema:"enum=ok,enum=error,enum=attention,enum=none" desc:"Health is its own verdict: error when it makes the app's\nhealth error; attention when nothing is wrong but it has gaps; ok\nwhile it's enabled and fine; none while it's paused or, after a\nhealth reset (with no gaps), until it runs again."`
-	Summary       string      `json:"summary,omitempty" desc:"Summary is its state in a few words (\"Next: tomorrow 09:20\", \"standup\nfailed\", \"Paused\"), for frontends to show as is."`
-	SummarySays   said.Text   `json:"summarySays,omitzero" desc:"SummarySays is Summary as a value, as the core gives it."`
-	Target        Target      `json:"target" desc:"Target is what choosing its row shows: its window, on its review."`
-	Running       bool        `json:"running,omitempty" desc:"Running is true while a run of it is going (not stuck): frontends\npulse its dot."`
-}
-
-func (r Entry) After(was Entry, keepGaps, catchingUp bool, now time.Time) Entry {
-	r.LastRun, r.HealthResetAt, r.CatchingUp = was.LastRun, was.HealthResetAt, nil
-	if c := was.CatchingUp; c != nil && (catchingUp || c.StartedAt.After(now)) {
-		r.CatchingUp = c
-	}
-	if keepGaps {
-		r.Gaps, r.OldestGap = was.Gaps, was.OldestGap
-	}
-	r.settle(now)
-	return r
-}
-
-func (r *Entry) settle(now time.Time) {
-	if r.LastRun != nil {
-		r.LastRun.Health = r.LastRun.Outcome.Health()
-	}
-	r.Health, r.SummarySays = entryState(*r, now)
-	r.Running = running(*r, now)
-	r.Target = Target{Hook: r.Name, Section: r.Section}.Aimed("")
+	Ran
+	Enabled   bool       `json:"enabled"`
+	Problems  []Problem  `json:"problems,omitempty" desc:"Problems are why it can't run, or what would fail when it runs (its\nfile or settings broken, it or what it depends on not trusted, a\nsign-in missing, its stream failing, ...): current state, gone as\nsoon as each is fixed."`
+	Stream    string     `json:"stream,omitempty" desc:"Stream is the stream it listens to (on events)."`
+	NextRunAt *time.Time `json:"nextRunAt,omitempty" desc:"NextRunAt is the next occurrence the scheduler will handle (enabled and\nscheduled only). One more than SchedulerGrace in the past means it\ndidn't."`
+	GapsText  string     `json:"gapsText,omitempty" desc:"GapsText says Gaps in words, with the count (\"1000+ runs to catch\nup, the oldest …\")."`
+	Health    Health     `json:"health,omitempty" jsonschema:"enum=ok,enum=error,enum=attention,enum=none" desc:"Health is its own verdict: the worst of its problems, its runs' and\nthose of what it needs; ok while it's enabled and fine; none while it's\npaused or, after a health reset (with no gaps), until it runs again."`
+	Summary   string     `json:"summary,omitempty" desc:"Summary is its state in a few words (\"Next: tomorrow 09:20\", \"standup\nfailed\", \"Paused\"), for frontends to show as is."`
+	Target    Target     `json:"target" desc:"Target is what choosing its row shows: its window, on its review."`
+	Running   bool       `json:"running,omitempty" desc:"Running is true while a run of it is going (not stuck): frontends\npulse its dot."`
 }
 
 type Run struct {

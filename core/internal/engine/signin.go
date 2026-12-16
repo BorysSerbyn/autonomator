@@ -40,7 +40,8 @@ func (a *App) secretEnv(secretPrefix, name string, secrets []programs.Secret, va
 
 type SignIn struct{ name string }
 
-func (s SignIn) Name() string { return s.name }
+func (s SignIn) Name() string           { return s.name }
+func (SignIn) Target() runstatus.Target { return runstatus.Target{Action: "show-setup"} }
 
 func (SignIn) outcome() runstatus.Outcome { return runstatus.OutcomeNeedsReauth }
 func (SignIn) untrusted(*App) said.Text   { return said.Text{} }

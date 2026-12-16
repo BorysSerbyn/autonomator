@@ -29,7 +29,7 @@ func recordDependencies(a *App, pl *pipeline, now time.Time) {
 		return
 	}
 	logf("dependencies: changed for %s; their health starts afresh", strings.Join(changed, ", "))
-	if err := runstatus.ResetHealth(a.Layout.RunStatus(), changed, now); err != nil {
+	if err := runstatus.ResetHealth(a.Layout.RunFacts(), changed, now); err != nil {
 		logf("run status: %v", err)
 	}
 	pl.runner.ClearErrors(changed)
@@ -122,7 +122,7 @@ func servePermissionRequests(ctx context.Context, a *App, pl *pipeline, reload f
 				}
 				recordDependencies(cur, pl, time.Now())
 				logf("permissions: %s is %s", name, cur.PermissionState().Of(name))
-				if err := cur.SyncStatus(time.Now()); err != nil {
+				if err := cur.WriteStatus(time.Now()); err != nil {
 					logf("run status: %v", err)
 				}
 				f.wake.poke()

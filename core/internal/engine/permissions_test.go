@@ -131,7 +131,7 @@ func TestRequestPermission(t *testing.T) {
 
 func reasonTexts(t *testing.T, a *App) (*runstatus.Status, []string) {
 	t.Helper()
-	if err := a.SyncStatus(time.Now()); err != nil {
+	if err := a.WriteStatus(time.Now()); err != nil {
 		t.Fatal(err)
 	}
 	s, err := runstatus.Load(a.Layout.RunStatus())

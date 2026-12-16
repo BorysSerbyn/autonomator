@@ -92,11 +92,11 @@ func minTime(a, b time.Time) time.Time {
 }
 
 func (a *App) runningFor(name string, t time.Time) bool {
-	st, err := runstatus.Load(a.Layout.RunStatus())
+	f, err := a.RunFacts()
 	if err != nil {
 		return false
 	}
-	r := st.Entry(name).LastRun
+	r := f.Ran(name).LastRun
 	return r != nil && r.For != nil && r.For.Equal(t) && (r.Outcome == runstatus.OutcomeRunning || r.Outcome == runstatus.OutcomeQueued)
 }
 
@@ -119,7 +119,10 @@ func syncGaps(a *App, x *Hook, cfg *RunConfig) {
 	now := time.Now()
 	gaps, err := a.gapsOf(x, *cfg, nil, now)
 	if err == nil {
-		err = runstatus.SetGaps(a.Layout.RunStatus(), name, gaps, now)
+		err = runstatus.SetGaps(a.Layout.RunFacts(), name, gaps)
+	}
+	if err == nil {
+		err = a.WriteStatus(now)
 	}
 	if err != nil {
 		fmt.Fprintln(os.Stderr, "warning: could not record gaps:", err)

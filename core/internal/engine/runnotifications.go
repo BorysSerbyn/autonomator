@@ -13,22 +13,22 @@ const NotifyLimit = 20
 
 func (h *host) Notify(n pluginapi.Notice) (string, error) {
 	run := h.run.Run
-	note, err := addRunNotification(h.a.Layout, run.Hook, h.a.SectionOf(run.Hook), run.ID, n, time.Now)
+	note, err := h.a.addRunNotification(run.Hook, h.a.SectionOf(run.Hook), run.ID, n, time.Now)
 	return note.ID, err
 }
 
-func addRunNotification(files Layout, name, section, runID string, n pluginapi.Notice, clock func() time.Time) (notifications.Notification, error) {
+func (a *App) addRunNotification(name, section, runID string, n pluginapi.Notice, clock func() time.Time) (notifications.Notification, error) {
 	if err := notifications.Valid(n.Title, n.Body, n.URL, n.Acknowledge); err != nil {
 		return notifications.Notification{}, err
 	}
-	note, err := notifications.AddRun(files.Notifications(), notifications.Notification{
+	note, err := notifications.AddRun(a.Layout.Notifications(), notifications.Notification{
 		Source: notifications.SourceRun, Title: n.Title, Body: n.Body, Urgent: n.Urgent, Acknowledge: n.Acknowledge,
 		Target: runstatus.Target{URL: n.URL, Hook: name, Section: section, Run: runID},
-	}, clock, notificationKeep(files), NotifyLimit)
+	}, clock, notificationKeep(a.Layout), NotifyLimit)
 	if err != nil || !note.Acknowledge {
 		return note, err
 	}
-	return note, syncWaiting(files, clock())
+	return note, a.WriteStatus(clock())
 }
 
 func (a *App) Acknowledge(ids []string, all bool, now time.Time) ([]notifications.Notification, error) {
@@ -39,7 +39,7 @@ func (a *App) Acknowledge(ids []string, all bool, now time.Time) ([]notification
 	if err != nil {
 		return nil, err
 	}
-	return done, syncWaiting(a.Layout, now)
+	return done, a.WriteStatus(now)
 }
 
 type ClickOutput struct {
@@ -62,16 +62,3 @@ func (a *App) Click(id string, now time.Time) (ClickOutput, error) {
 	return ClickOutput{Notification: n.ID, Target: n.Readable().Target, Acknowledged: acked}, err
 }
 
-func syncWaiting(files Layout, now time.Time) error {
-	return runstatus.SetWaiting(files.RunStatus(), func() ([]runstatus.Waiting, error) {
-		f, err := notifications.Load(files.Notifications())
-		if err != nil {
-			return nil, err
-		}
-		var out []runstatus.Waiting
-		for _, n := range f.Waiting() {
-			out = append(out, runstatus.Waiting{ID: n.ID, Title: n.Title})
-		}
-		return out, nil
-	}, now)
-}
