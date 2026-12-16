@@ -96,6 +96,25 @@ This is a multi-phase plan: too much for one context to hold. It gets its own fe
 | 3 | **Notifications from status changes**, per thing, and a scheduler log line for every status change (the node, old and new status, problems appeared and cleared). | 2 | `Red`, the `red` file's keys, `notifyTurnedRed`'s comparisons |
 | 4 | **Doctor from the tree.** The daemon runs the slow checks now and then; doctor prints the problems. Gatherers (below) replace the inline slow checks; a failing gatherer is an `attention` problem on the app until it succeeds again. | 2 | `Finding`, its ten kinds, `lastRunFinding`, `remoteFindings` as a second path |
 | 5 | **Setup from the tree.** Setup lists the setup problems, and the frontends' setup screens are built on them. | 2, `frontends-decomplexify` merged | `SetupStepFacts`, its ten step kinds and `State` strings, `setupwords.go`'s switch, the frontends' branching on step kinds |
-| 6 | **Frontends and the relay on the tree** (to be planned in detail once phase 5 lands): the relay reads a core's top status instead of working out health, plus the rest of the frontends plan's waiting list (the sidebar badge, what opening the app shows, the ranking). | 2–5 | the relay's own health rules, the frontends' remaining copies of them |
+| 6 | **Frontends and the relay on the tree** (in detail below): the relay reads a core's top status instead of working out health, plus the rest of the frontends plan's waiting list (the sidebar badge, what opening the app shows, the ranking). | 2–5 | the relay's own health rules, the frontends' remaining copies of them |
 
 Phases 3 and 4 can run at the same time. Swift can't be built on Linux, so phases 2, 5 and 6 report their Swift changes as unverified.
+
+## Phase 6 in detail: the frontends and the relay on the tree
+
+Once phases 2–5 land, the core's status is the tree. Phase 6 removes what the frontends and the relay still work out themselves. Each item below is a rule a frontend has today and the field the core gives instead.
+
+| # | Today, in the frontends | From the core instead | What goes |
+|---|---|---|---|
+| 1 | **The order of rows.** Each menu ranks rows itself (running first, then error, then attention) and caps them at 10 with "And N more…". | Status gives its automations in order of what matters most, the order being a fact about the app. Each menu shows the first ten. | `MenuRow.list`, `bounded`, `rank` |
+| 2 | **Remote rows.** Rows from remotes are read again from `automations list` whenever a remote's `rowsRevision` changes, then merged with the local ones. | The app's node already has the remotes below it. Each remote's node carries its automations (from the remote's own status, through the session the core already keeps), so status gives them with the local ones, each with its core. | `readRemoteRows`, `remoteRows` and their revision checks, in both frontends |
+| 3 | **A remote section's header.** Swift picks a status reason; the windows app words the raw state. | The remote's node gives its worst problem as its header, or its state words when it has none. | two different header rules |
+| 4 | **Opening the app.** "Setup if anything's left, else Settings" is decided in `Lifecycle.reopenWindow` and `tray.ReopenWindow`, while `show-app` means Automations in all three frontends. | Status gives `open`, the target opening the app shows: `show-setup` while a `setup` problem is open, else `show-app`. `show-app` means the app's main window, the same everywhere. | `reopenWindow`, `ReopenWindow`, three readings of `show-app` |
+| 5 | **The sidebar's "N to do".** | Phase 2a's `setup` count. Check that both frontends read only that. | any leftover use of `setupLeft` |
+| 6 | **The relay's verdict.** `view()` in `relay/internal/web/pages.go` works out a core's health and words: "Its scheduler isn't running" from the hello, a summary falling back to the first reason or the health words, and a hint picked by whether a reason is about notifications or gaps. | A core's top node already says all of it: the scheduler not running is a problem on the app, the summary is the top node's worst problem, and each reason's `fix` says whether it needs a desktop. The relay keeps only what's about its own session with the core: offline, incompatible, connecting, and "last known" while away. | the relay's scheduler check, its summary fallback, `healthWords`, the hint's reason-kind test |
+
+Already done by phase 5: the setup screens built on setup problems, and with them the frontends' branching on step kinds and the auto-step bug.
+
+Questions to settle before phase 6 starts:
+- Item 2 makes `status --watch` carry every remote's automations, so each change on any remote is a new status line on every desktop. Is that acceptable, or should remote automations stay a separate, revision-driven read?
+- Item 6: the relay shares only the wire and `core/serve`'s client with the core (Technical Decisions). Everything above reads fields the core already sends, so that decision holds. Confirm the relay may drop its own words for the scheduler's state.
