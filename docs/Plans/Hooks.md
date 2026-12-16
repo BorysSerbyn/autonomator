@@ -20,30 +20,30 @@ So the bloat isn't only in `Hook`: its trigger and its action each mix "what run
 
 ## The design
 
-**A hook is something that runs, and when:**
+**A hook is a trigger and an action, and nothing else:**
 
 ```go
 type Hook interface {
-    Node                          // Name, Target, Problems, Below
-    Trigger() Trigger             // when: a schedule, or a stream's events
-    Run(ctx context.Context) error
+    Trigger() Trigger  // when: a stream, with its parameters (the clock is a stream too)
+    Action() Action    // what it does
 }
 ```
 
-- **The dispatcher gives every hook the same things:** one clock and one dispatcher, a run history (outcome, error, duration), and a place in the graph as a node whose problems come from its runs.
-- **`Trigger` is only the when:** the next time for a schedule, or the events of a stream.
+- **A hook and a node are separate concepts.** A node is something in the graph, with problems and what's below it; a hook is something that runs. One type can be both, without either defining the other: an automation is a hook, a node and an installation; a gatherer is a hook, and a node only so its failed runs show; a sign-in is a node and never a hook.
+- **The dispatcher gives every hook the same things:** one clock and one dispatcher, and a run history it records for whatever it dispatches (outcome, error, duration).
+- **`Trigger` is only the when:** a stream and its parameters. A schedule is the clock's stream.
 - **A plain hook's runs supersede each other.** A run that works makes earlier failures irrelevant, so a plain hook has no gaps and no catch-up. Treating each run as standing alone (gaps, catch-up) is part of the automation.
 
 **An automation is a hook, and more.** Everything about being installed is the automation's:
 - the file, folder, source, description and settings section;
 - trust and approval, secrets and settings values;
-- the prompt or the program, which the automation's `Run` dispatches to;
+- the prompt or the program, the two kinds of action it can have;
 - dependencies (its `Below`);
 - turn-on steps, write warnings, review, `describe` and `inspect`;
 - memories and declared outcomes;
 - each run standing alone (gaps and catch-up), and batching.
 
-**A gatherer is a plain hook.** Its `Run` is Go code shipped with the app, so:
+**A gatherer is a plain hook.** Its action is Go code shipped with the app, so:
 - it's trusted as part of the app and needs no approval;
 - it has no dependencies: as Go code, it handles what it needs in Go;
 - its runs always supersede each other: a missed check simply runs next time;
