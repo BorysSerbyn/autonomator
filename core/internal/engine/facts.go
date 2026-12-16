@@ -155,7 +155,7 @@ type PluginFacts struct {
 }
 
 type Action struct {
-	Line    bool     `json:"-"`
+	Line    bool     `json:"line,omitempty"`
 	Name    string   `json:"name"`
 	Of      string   `json:"of,omitempty"`
 	Subject string   `json:"subject,omitempty"`
@@ -176,22 +176,22 @@ type SetupStepFacts struct {
 	Setting  string    `json:"setting,omitempty"`
 	Settings []string  `json:"settings,omitempty"`
 	Actions  Actions   `json:"actions,omitempty"`
-	State    string    `json:"-"`
-	Why      said.Text `json:"-"`
-	Who      []string  `json:"-"`
-	Names    []string  `json:"-"`
-	Offered  int       `json:"-"`
-	Label    string    `json:"-"`
-	Fix      said.Text `json:"-"`
-	When     string    `json:"-"`
-	Trusted  bool      `json:"-"`
-	Paused   bool      `json:"-"`
-	Blocks   bool      `json:"-"`
-	Openable bool      `json:"-"`
-	Backend  string    `json:"-"`
-	APIURL   string    `json:"-"`
-	CLI      string    `json:"-"`
-	Lists    string    `json:"-"`
+	State    string    `json:"state,omitempty"`
+	Why      said.Text `json:"why,omitempty"`
+	Who      []string  `json:"who,omitempty"`
+	Names    []string  `json:"names,omitempty"`
+	Offered  int       `json:"offered,omitempty"`
+	Label    string    `json:"label,omitempty"`
+	Fix      said.Text `json:"fix,omitempty"`
+	When     string    `json:"when,omitempty"`
+	Trusted  bool      `json:"trusted,omitempty"`
+	Paused   bool      `json:"paused,omitempty"`
+	Blocks   bool      `json:"blocks,omitempty"`
+	Openable bool      `json:"openable,omitempty"`
+	Backend  string    `json:"backend,omitempty"`
+	APIURL   string    `json:"apiURL,omitempty"`
+	CLI      string    `json:"cli,omitempty"`
+	Lists    string    `json:"lists,omitempty"`
 }
 
 type SetupFacts struct {

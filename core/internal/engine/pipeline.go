@@ -90,9 +90,19 @@ func (p *pipeline) gatherAll(ctx context.Context) {
 }
 
 func (p *pipeline) gatherEvery(ctx context.Context) {
+	p.gatherNowAndWait(ctx, func(*gatherer) bool { return true })
+}
+
+func (p *pipeline) gatherOwning(ctx context.Context) {
+	p.gatherNowAndWait(ctx, func(gt *gatherer) bool { return gt.owns })
+}
+
+func (p *pipeline) gatherNowAndWait(ctx context.Context, which func(gt *gatherer) bool) {
 	var wg sync.WaitGroup
 	for _, gt := range p.gatherers {
-		wg.Go(func() { p.gather(ctx, gt) })
+		if which(gt) {
+			wg.Go(func() { p.gather(ctx, gt) })
+		}
 	}
 	wg.Wait()
 }
@@ -149,7 +159,7 @@ func streamRuns(a *App, listening map[string][]listener) ([]streams.Run, error) 
 		if enabled, err := a.Enabled(x); err != nil || !enabled {
 			continue
 		}
-		if r, err := a.Review(x); err == nil && r.Trusted && len(x.Dependencies(a).Unmet(a)) == 0 {
+		if r, err := a.Review(x); err == nil && r.Trusted && len(a.held().unmet(x.Dependencies(a))) == 0 {
 			b, _ := json.Marshal(r.Approval)
 			want = append(want, streams.Run{Stream: found, Key: string(b) + found.Mode, Invoke: func() (programs.Invocation, error) {
 				inv, err := a.streamInvocation(found)

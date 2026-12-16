@@ -19,3 +19,7 @@ func StopPolls(t interface{ Cleanup(func()) }, every time.Duration) {
 	stopPoll = every
 	t.Cleanup(func() { stopPoll = was })
 }
+
+func (a *App) LoadInstallations() { a.held().load(a) }
+
+func (a *App) Assess(x *Hook) Readiness { return a.held().assess(x) }

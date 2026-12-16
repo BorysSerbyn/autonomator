@@ -30,8 +30,8 @@ func (q *appsAsked) answer(_ context.Context, g *graph) (any, error) {
 }
 
 func (a *App) isOn(x *Hook) bool {
-	rd := a.Assess(x)
-	return !rd.broken && rd.Config.Enabled && len(rd.untrusted(a)) == 0
+	rd := a.held().assess(x)
+	return !rd.broken && rd.Config.Enabled && len(rd.untrusted()) == 0
 }
 
 func (s *appStore) inUse(a *App, name string) error {
@@ -90,7 +90,7 @@ func (k *appKeeper) keep(ctx context.Context, a *App, now time.Time) {
 	}
 	for d, on := range needed {
 		r, ok := d.(Resolvable)
-		if !ok || !on || now.Sub(k.tried[d.Name()]) < appRetry || (row{d, false}).unmet(a) != nil {
+		if !ok || !on || now.Sub(k.tried[d.Name()]) < appRetry || a.held().blocking(d) != nil {
 			continue
 		}
 		release, _, err := r.Resolve(ctx, a, false, claim{})

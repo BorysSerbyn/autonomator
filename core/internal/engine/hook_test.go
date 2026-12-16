@@ -95,6 +95,7 @@ func TestTrustCoversTheTriggerAndStream(t *testing.T) {
 	if err := a.Trust(engine.StreamInstallation(w)); err != nil {
 		t.Fatal(err)
 	}
+	a.LoadInstallations()
 	if rd := a.Assess(x); len(rd.Problems) != 0 {
 		t.Fatalf("still a problem: %+v", rd.Problems)
 	}
@@ -102,6 +103,7 @@ func TestTrustCoversTheTriggerAndStream(t *testing.T) {
 	if _, err := st.Set("streams.cal.enabled", "false"); err != nil {
 		t.Fatal(err)
 	}
+	a.LoadInstallations()
 	if all := a.Assess(x).Problems; len(all) != 1 || all[0].What.String() != "the stream cal is paused" ||
 		all[0].Fix.String() != "autono streams resume cal" {
 		t.Fatalf("a paused stream: %+v", all)

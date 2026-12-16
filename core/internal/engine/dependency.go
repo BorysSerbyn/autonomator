@@ -80,8 +80,6 @@ func (ds Dependencies) walk(a *App) []node {
 	return out
 }
 
-func (ds Dependencies) Unmet(a *App) []problem.Problem { return a.graph().unmet(ds) }
-
 func (g *graph) unmet(ds Dependencies) []problem.Problem {
 	var out []problem.Problem
 	seen := map[Node]bool{}
@@ -104,25 +102,21 @@ func (g *graph) unmet(ds Dependencies) []problem.Problem {
 	return out
 }
 
-func (n node) unmet(a *App) *problem.Problem {
-	p := n.row.unmet(a)
+func (g *graph) blocking(d Dependency) *problem.Problem {
+	p := problem.Blocking(g.object(d).Problems())
 	if p != nil {
-		p.On = n.Dependency
+		p.On = d
 	}
 	return p
 }
 
-func (r row) unmet(a *App) *problem.Problem {
-	return problem.Blocking(a.graph().object(r.Dependency).Problems())
-}
-
-func untrustedIn(a *App, ns []node) []problem.Problem {
+func (g *graph) untrustedIn(a *App, ns []node) []problem.Problem {
 	var out []problem.Problem
 	for _, n := range ns {
 		if n.untrusted(a).IsZero() || slices.ContainsFunc(out, func(o problem.Problem) bool { return o.On == n.Dependency }) {
 			continue
 		}
-		if p := n.unmet(a); p != nil {
+		if p := g.blocking(n.Dependency); p != nil {
 			out = append(out, *p)
 		}
 	}
@@ -158,7 +152,9 @@ type waitError struct{ reason string }
 
 func (e waitError) Error() string { return e.reason }
 
-func (ds Dependencies) meet(ctx context.Context, a *App, c claim) ([]turnStep, error) {
+func objectKey(d Dependency) string { return d.called() + ":" + d.Name() }
+
+func (ds Dependencies) meet(ctx context.Context, a *App, c claim, blocking func() (map[string]problem.Problem, error)) ([]turnStep, error) {
 	ns := ds.walk(a)
 	if p := conflictIn(ns); p != nil {
 		return nil, p.Err()
@@ -167,8 +163,13 @@ func (ds Dependencies) meet(ctx context.Context, a *App, c claim) ([]turnStep, e
 	steps := make([]turnStep, len(ns))
 	for i, n := range ns {
 		steps[i] = func() (func(), *os.File, error) {
-			if p := n.unmet(a); p != nil {
-				return nil, nil, unmetError{*p, cmp.Or(n.outcome(), runstatus.OutcomeFailed)}
+			unmet, err := blocking()
+			if err != nil {
+				return nil, nil, err
+			}
+			if p, ok := unmet[objectKey(n.Dependency)]; ok {
+				p.On = n.Dependency
+				return nil, nil, unmetError{p, cmp.Or(n.outcome(), runstatus.OutcomeFailed)}
 			}
 			if r, ok := n.Dependency.(Resolvable); ok {
 				return r.Resolve(ctx, a, n.Off, c)

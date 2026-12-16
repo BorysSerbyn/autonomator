@@ -93,24 +93,24 @@ func (onSchedule) sample(_ *App, name string, _ occurrence.Observed) (occurrence
 	return occurrence.Actual{}, said.Errorf("%s doesn't run on events: run it without one (`%s`)", name, said.Cmd("run", name))
 }
 
-func (onSchedule) standing(a *App, x *Hook, rd Readiness, now time.Time) standing {
+func (onSchedule) standing(_ *App, x *Hook, rd Readiness, now time.Time) standing {
 	c, e := rd.Config, x.entry(rd)
 	err := c.Schedule.Check()
 	if c.Schedule != "" && err != nil {
 		e.Problems = append(e.Problems, runstatus.Problem{Text: said.TextOf(err).String()})
 	}
 	if (rd.broken || (c.Schedule != "" && (err != nil || c.Enabled))) && !rd.runs() {
-		return standing{entry: e, dispatched: rd.onlyTrust(a)}
+		return standing{entry: e, dispatched: rd.onlyTrust()}
 	}
 	e.NextRunAt = c.Next(x.Name(), now)
 	return standing{entry: e, dispatched: true, on: c.Enabled}
 }
 
-func (onSchedule) turnOn(a *App, x *Hook, rd Readiness) TurnOn {
+func (onSchedule) turnOn(_ *App, x *Hook, rd Readiness) TurnOn {
 	c := rd.Config
 	name, when := x.Name(), string(c.Schedule)
 	paused := c.Schedule != "" && !c.Enabled
-	untrusted := rd.untrusted(a)
+	untrusted := rd.untrusted()
 	trusted := len(untrusted) == 0
 	t := TurnOn{Resumes: paused, Resume: said.T("run it on its schedule (", said.ScheduleOf(when), ")"), Resumed: said.T("Resumed " + name + ": it runs on its schedule"),
 		SetupStepFacts: SetupStepFacts{Step: StepTurnOn, Subject: name, Title: "Turn on " + name, Done: trusted && !paused}}
@@ -228,7 +228,7 @@ func (t *onEvents) sample(a *App, name string, ev occurrence.Observed) (occurren
 func (t *onEvents) turnOn(a *App, x *Hook, rd Readiness) TurnOn {
 	name, when := x.Name(), a.LabeledOn(t.on).String()
 	out := TurnOn{Resumes: !rd.Config.Enabled, Resume: said.T("turn it on (it runs when " + when + ")"), Resumed: said.T("Turned " + name + " on: it runs when " + when)}
-	if untrusted := rd.untrusted(a); len(untrusted) > 0 {
+	if untrusted := rd.untrusted(); len(untrusted) > 0 {
 		var why []said.Text
 		for _, p := range untrusted {
 			why = append(why, p.What)

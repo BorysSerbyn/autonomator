@@ -175,7 +175,7 @@ func (q *hooksAsked) answer(ctx context.Context, g *graph) (any, error) {
 func (x *Hook) view(a *App, rd Readiness, facts *runstatus.Facts, now time.Time) HookFacts {
 	v := HookFacts{Entry: a.entryOf(x, rd, facts.Ran(x.Name()), now), Called: x.action.called(), Path: x.Path(),
 		Description: x.Description(), Tools: []string{}, BuiltinTools: []string{}}
-	untrusted := rd.untrusted(a)
+	untrusted := rd.untrusted()
 	v.Dependencies = a.dependencyRows(rd.all, untrusted...)
 	if v.Trusted = len(untrusted) == 0; !v.Trusted {
 		v.Untrusted = untrusted[0].What
@@ -229,7 +229,7 @@ func (x *Hook) actions(v HookFacts, rd Readiness, turnOn bool) Actions {
 }
 
 func (x *Hook) turnOn(a *App) (TurnOn, error) {
-	rd := a.Assess(x)
+	rd := a.held().assess(x)
 	if rd.broken {
 		return TurnOn{}, rd.Err()
 	}
@@ -237,7 +237,7 @@ func (x *Hook) turnOn(a *App) (TurnOn, error) {
 }
 
 func (a *App) needsTurnOn(x *Hook, rd Readiness) bool {
-	return !rd.broken && (len(rd.untrusted(a)) > 0 || x.trigger.turnOn(a, x, rd).Resumes)
+	return !rd.broken && (len(rd.untrusted()) > 0 || x.trigger.turnOn(a, x, rd).Resumes)
 }
 
 type runContext struct {

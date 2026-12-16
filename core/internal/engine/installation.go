@@ -283,6 +283,14 @@ type Deleted struct {
 }
 
 func (a *App) Delete(w userfiles.Writers, s Store, name string) (Deleted, error) {
+	for _, f := range forgetters {
+		if f.able == nil {
+			continue
+		}
+		if err := f.able(a); err != nil {
+			return Deleted{}, err
+		}
+	}
 	if s.Exists(a, name) {
 		if err := s.inUse(a, name); err != nil {
 			return Deleted{}, err
@@ -312,6 +320,7 @@ type deletion struct {
 
 type forgetter struct {
 	left   string
+	able   func(a *App) error
 	forget func(a *App, d deletion) error
 }
 

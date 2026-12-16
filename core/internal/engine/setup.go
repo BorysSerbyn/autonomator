@@ -15,7 +15,12 @@ import (
 	"github.com/BorysSerbyn/autonomator/core/internal/settings"
 )
 
-func (a *App) Setup() (SetupFacts, error) {
+type setupAsked struct{}
+
+func (a *App) Setup() (SetupFacts, error) { return answered[SetupFacts](a, &setupAsked{}) }
+
+func (*setupAsked) answer(_ context.Context, g *graph) (any, error) {
+	a := g.current()
 	installed, _, err := a.Runnables()
 	if err != nil {
 		return SetupFacts{}, err
@@ -147,7 +152,7 @@ func (a *App) runnableSteps(stepped map[problem.Thing]bool) (problems, turnOns [
 		problems[len(problems)-1].Section = b.stored.Section
 	}
 	for _, x := range all {
-		rd := a.Assess(x)
+		rd := a.held().assess(x)
 		from := len(problems)
 		if rd.broken {
 			fix(x.Name(), rd.Problems[0].What)

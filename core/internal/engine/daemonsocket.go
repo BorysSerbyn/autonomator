@@ -21,6 +21,7 @@ type daemonSocket struct {
 	ready     <-chan struct{}
 	changed   func()
 	gatherAll func(ctx context.Context)
+	gatherOwn func(ctx context.Context)
 	apply     func(c StateChange) error
 	answerOf  func(ctx context.Context, q question) (any, error)
 	startedAt time.Time
@@ -101,6 +102,7 @@ func (d *daemonSocket) answer(ctx context.Context, req serve.Request) *serve.Res
 		out, err = d.judge(false)
 	case req.Command == askChanged:
 		if err = d.load(); err == nil {
+			d.gatherOwn(ctx)
 			out, err = d.judge(true)
 		}
 		d.changed()

@@ -28,10 +28,10 @@ func recordDependencies(a *App, pl *pipeline, now time.Time) {
 		return
 	}
 	logf("dependencies: changed for %s; their health starts afresh", strings.Join(changed, ", "))
+	pl.runner.ClearErrors(changed)
 	if err := a.change(&healthReset{Names: changed, At: now}); err != nil {
 		logf("run status: %v", err)
 	}
-	pl.runner.ClearErrors(changed)
 }
 
 func recordUnmet(a *App) ([]string, error) {

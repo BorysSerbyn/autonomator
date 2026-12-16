@@ -29,6 +29,7 @@ func setupStep(t *testing.T, cfg, step, subject string) views.SetupStep {
 
 func TestAPISetupJSON(t *testing.T) {
 	cfg := filepath.Join(t.TempDir(), "config.yaml")
+	enginetest.Daemon(t, cfg)
 	enginetest.Set(t, cfg, "llm.backend", "api")
 	enginetest.Set(t, cfg, api.URLSetting, "localhost:11434")
 	if s := setupStep(t, cfg, engine.StepBackend, ""); s.Done || !strings.Contains(s.Status, "its URL \"localhost:11434\" isn't an http(s) URL") ||
@@ -114,6 +115,7 @@ func TestCodexBackend(t *testing.T) {
 	a := enginetest.Load(t, cfg)
 	t.Setenv("PATH", t.TempDir())
 	_ = os.WriteFile(a.Layout.LoginPath(), []byte(t.TempDir()), 0o600)
+	enginetest.Daemon(t, cfg)
 	for _, s := range cliJSON[views.SetupOutput](t, cfg, "setup").Steps {
 		if s.Step == engine.StepBackend && (s.Done || !strings.Contains(s.Status, "Codex isn't installed")) || s.Step == engine.StepUsage {
 			t.Errorf("setup on codex: %+v", s)

@@ -21,6 +21,7 @@ type Readiness struct {
 
 	broken      bool
 	stopping    []problem.Problem
+	distrusted  []problem.Problem
 	node        *automation
 	all, action []node
 }
@@ -34,12 +35,12 @@ func (rd Readiness) self() []problem.Problem {
 	return slices.DeleteFunc(slices.Clone(rd.node.state.Load().checks), func(p problem.Problem) bool { return !p.Setup })
 }
 
-func (rd Readiness) untrusted(a *App) []problem.Problem {
-	return append(rd.self(), untrustedIn(a, rd.all)...)
+func (rd Readiness) untrusted() []problem.Problem {
+	return append(rd.self(), rd.distrusted...)
 }
 
-func (rd Readiness) onlyTrust(a *App) bool {
-	untrusted := rd.untrusted(a)
+func (rd Readiness) onlyTrust() bool {
+	untrusted := rd.untrusted()
 	if rd.broken || len(untrusted) == 0 {
 		return false
 	}
@@ -54,8 +55,6 @@ func (rd Readiness) Err() error {
 	}
 	return rd.Problems[0].Err()
 }
-
-func (a *App) Assess(x *Hook) Readiness { return a.graph().assess(x) }
 
 func (g *graph) assess(x *Hook) Readiness {
 	a := g.current()
@@ -83,7 +82,8 @@ func (g *graph) assess(x *Hook) Readiness {
 			rd.Warnings = append(rd.Warnings, p.What.String())
 		}
 	}
-	rd.stopping = append(problem.Errors(checks), untrustedIn(a, rd.all)...)
+	rd.distrusted = g.untrustedIn(a, rd.all)
+	rd.stopping = append(problem.Errors(checks), rd.distrusted...)
 	for _, p := range g.unmet(x.Dependencies(a)) {
 		if p.On.(Dependency).outcome() == "" && !slices.ContainsFunc(rd.stopping, func(s problem.Problem) bool { return s.On == p.On }) {
 			rd.stopping = append(rd.stopping, p)

@@ -216,7 +216,7 @@ func TestWhatKeepsAnAppFromOpening(t *testing.T) {
 			t.Errorf("%s: %+v", c.name, p)
 		}
 	}
-	if ps := (Dependencies{{ExternalApp{"nowhere"}, false}}).Unmet(a); len(ps) != 1 || ps[0].What.String() != "the app nowhere isn't installed" {
+	if ps := a.held().unmet(Dependencies{{ExternalApp{"nowhere"}, false}}); len(ps) != 1 || ps[0].What.String() != "the app nowhere isn't installed" {
 		t.Errorf("a program's missing app: %+v", ps)
 	}
 }
@@ -232,7 +232,7 @@ func TestAShippedAppIsInstalledWhenFirstNeeded(t *testing.T) {
 	product.TemplatesDir = root
 	t.Cleanup(func() { product.TemplatesDir = was })
 	a := testApp(t)
-	if p := (row{ExternalApp{"imcp"}, false}).unmet(a); p != nil {
+	if p := a.held().blocking(ExternalApp{"imcp"}); p != nil {
 		t.Fatalf("an app its template installs is unmet: %+v", p)
 	}
 	if _, _, err := (ExternalApp{"imcp"}).Resolve(context.Background(), a, false, claim{}); err != nil {
@@ -337,7 +337,7 @@ func TestAProblemIsSaidOnceWhateverPathsLeadToIt(t *testing.T) {
 			t.Fatal(err)
 		}
 		var out []string
-		for _, p := range hook.Dependencies(a).Unmet(a) {
+		for _, p := range a.held().unmet(hook.Dependencies(a)) {
 			out = append(out, p.What.String())
 		}
 		return out
@@ -348,6 +348,7 @@ func TestAProblemIsSaidOnceWhateverPathsLeadToIt(t *testing.T) {
 	if err := a.SetEnabled(StreamInstallation(w), false); err != nil {
 		t.Fatal(err)
 	}
+	a.LoadInstallations()
 	if got := said(); !slices.Equal(got, []string{"the app mail isn't installed", "the stream mail-watch is paused"}) {
 		t.Fatalf("a paused stream's own list: %q", got)
 	}
