@@ -146,7 +146,7 @@ final class SetupViewModel: ObservableObject {
         run(step) { cli in
             var failures: [String] = []
             for (id, values) in typed {
-                if case .failure(let failure) = cli.templatesInstall(id, set: values.map { "\($0.name)=\($0.value)" }) {
+                if case .failure(let failure) = cli.templatesInstall(id, set: values.map { "\($0.0)=\($0.1)" }) {
                     failures.append("\(id): \(failure.message)")
                 }
             }

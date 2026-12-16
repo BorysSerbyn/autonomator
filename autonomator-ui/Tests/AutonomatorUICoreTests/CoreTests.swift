@@ -394,18 +394,20 @@ extension HookView {
 }
 
 @MainActor
-@Test func turningOnWaitsUntilItReadsAsOn() async throws {
+@Test func turningOnStaysWorkingUntilItsScreenIsReadAgain() async throws {
     let (cli, _) = try scriptedCLI(["routines trust digest --yes --resume --json": digest("")])
-    var view = try reviewable("digest", actions(("turn-on", "routines trust digest --yes --resume")))
+    let view = try reviewable("digest", actions(("turn-on", "routines trust digest --yes --resume")))
     let pending = PendingAction()
     let turnOn = TurnOn<HookView>(name: "digest", cli: cli, pending: pending) { $0.automationsShow("digest") }
     var reloaded = 0
+    var workingWhileRead = false
     turnOn.view = { view }
-    turnOn.turnedOn = { reloaded += 1 }
+    turnOn.turnedOn = {
+        reloaded += 1
+        workingWhileRead = turnOn.working && pending.pending?.label == "Turning On…"
+    }
     await turnOn.confirm()
-    #expect(reloaded == 1 && turnOn.working && pending.busy && pending.pending?.label == "Turning On…")
-    view.actions = []
-    pending.settle()
+    #expect(reloaded == 1 && workingWhileRead)
     #expect(!turnOn.working && !pending.busy && turnOn.error == nil)
 }
 
@@ -671,23 +673,16 @@ private let notificationWords = """
 }
 
 @MainActor
-@Test func aPendingActionWaitsForItsState() async throws {
+@Test func aPendingActionLastsUntilItsScreenIsReadAgain() async throws {
     let pending = PendingAction()
-    var running = false
-    let isRunning: @MainActor () -> Bool = { running }
-    let failure = await pending.run("run", label: "Starting…", until: isRunning) { nil }
-    #expect(failure == nil && pending.isPending("run") && pending.busy)
-    #expect(pending.pending?.label == "Starting…")
-    pending.settle()
-    #expect(pending.isPending("run"))
-    running = true
-    pending.settle()
-    #expect(!pending.busy)
-    let never: @MainActor () -> Bool = { false }
-    let refused = await pending.run("stop", label: "Stopping…", until: never) { "standup isn't running" }
-    #expect(refused == "standup isn't running" && !pending.busy)
-    await pending.run("dry-run", label: "Starting dry run…") { nil }
-    #expect(!pending.busy)
+    var pendingWhileRead = false
+    let failure = await pending.run(
+        "run", label: "Starting…", then: { pendingWhileRead = pending.pending?.label == "Starting…" }
+    ) { nil }
+    #expect(failure == nil && pendingWhileRead && !pending.busy)
+    var read = false
+    let refused = await pending.run("stop", label: "Stopping…", then: { read = true }) { "standup isn't running" }
+    #expect(refused == "standup isn't running" && !read && !pending.busy)
 }
 
 @Test func theMenuListsMineThenMyRemotesRowsWithTheirRemoteRunningAndProblemsFirstWhenItCantShowAll() throws {
