@@ -577,7 +577,7 @@ private func waitingStatus(_ ids: [String]) throws -> RunStatus {
 }
 
 private let notificationWords = """
-    {"config":"","data":"","automations":"","runStatus":"","history":"","notifications":"","mcpChanges":"","frontendLog":"",
+    {"config":"","data":"","automations":"","history":"","notifications":"","mcpChanges":"","frontendLog":"",
      "sections":[{"name":"notifications","noun":"notification","title":"Notifications","empty":"Nothing yet.","emptyTitle":"No notifications",
                   "errorTitle":"Couldn't read the notifications","staleTitle":"","staleText":"",
                   "filters":[{"filter":"waiting","waiting":true,"title":"Needs acknowledgement","emptyTitle":"All caught up","empty":"Nothing waits."},

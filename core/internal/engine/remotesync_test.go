@@ -17,7 +17,6 @@ import (
 	"github.com/BorysSerbyn/autonomator/core/internal/config"
 	"github.com/BorysSerbyn/autonomator/core/internal/remote"
 	"github.com/BorysSerbyn/autonomator/core/internal/runstatus"
-	"github.com/BorysSerbyn/autonomator/core/internal/secrets"
 	"github.com/BorysSerbyn/autonomator/core/serve"
 )
 
@@ -143,15 +142,6 @@ func setRemote(t *testing.T, a *App, destination string) {
 	if err := a.Changed(); err != nil {
 		t.Fatal(err)
 	}
-}
-
-func reloaded(t *testing.T, a *App) *App {
-	t.Helper()
-	cur, err := Load(a.Layout.Config(), nil, secrets.NewMemory())
-	if err != nil {
-		t.Fatal(err)
-	}
-	return cur
 }
 
 func setSetup(p *pipeRemote, left ...string) {

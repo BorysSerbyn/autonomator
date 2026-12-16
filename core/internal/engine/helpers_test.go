@@ -157,3 +157,12 @@ func judgingOnChange(t *testing.T) {
 	}
 	t.Cleanup(func() { statusWriter = was })
 }
+
+func reloaded(t *testing.T, a *App) *App {
+	t.Helper()
+	cur, err := Load(a.Layout.Config(), nil, secrets.NewMemory())
+	if err != nil {
+		t.Fatal(err)
+	}
+	return cur
+}
