@@ -83,7 +83,7 @@ func (k *appKeeper) keep(ctx context.Context, a *App, now time.Time) {
 	}
 	for d, on := range needed {
 		r, ok := d.(Resolvable)
-		if !ok || !on || now.Sub(k.tried[d.Name()]) < appRetry || d.read(a, false).unmet() != nil {
+		if !ok || !on || now.Sub(k.tried[d.Name()]) < appRetry || (row{d, false}).unmet(a) != nil {
 			continue
 		}
 		release, _, err := r.Resolve(ctx, a, false, claim{})

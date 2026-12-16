@@ -8,6 +8,7 @@ import (
 	"path/filepath"
 	"slices"
 	"strings"
+	"sync/atomic"
 	"time"
 
 	"github.com/BorysSerbyn/autonomator/core/internal/said"
@@ -277,31 +278,43 @@ func (e ExternalApp) installedWhenNeeded(a *App) bool {
 	return !Apps.Exists(a, e.name) && shippedApp(e.name) != nil
 }
 
+type externalAppObject struct {
+	def   ExternalApp
+	state atomic.Pointer[externalAppState]
+}
+
 type externalAppState struct {
-	name             string
 	unusable, reopen *problem.Problem
 	installedOnNeed  bool
 }
 
-func (e ExternalApp) read(a *App, off bool) state {
-	_, p, _ := e.state(a)
-	return externalAppState{name: e.name, unusable: p, installedOnNeed: !off && e.installedWhenNeeded(a), reopen: a.reopenFailure(e.name)}
+func (e ExternalApp) object() object { return &externalAppObject{def: e} }
+
+func (o *externalAppObject) Name() string             { return o.def.name }
+func (o *externalAppObject) Target() runstatus.Target { return o.def.Target() }
+func (o *externalAppObject) Below() []Node            { return nil }
+func (o *externalAppObject) definition() Dependency   { return o.def }
+
+func (o *externalAppObject) gather(a *App) {
+	_, p, _ := o.def.state(a)
+	o.state.Store(&externalAppState{unusable: p, installedOnNeed: o.def.installedWhenNeeded(a), reopen: a.reopenFailure(o.def.name)})
 }
 
-func (s externalAppState) unmet() *problem.Problem {
-	if s.unusable == nil || s.installedOnNeed {
+func (o *externalAppObject) Problems() []problem.Problem {
+	s := o.state.Load()
+	if s == nil {
 		return nil
 	}
-	out := *s.unusable
-	out.What = said.T("the app "+s.name+" ", s.unusable.What)
-	return &out
-}
-
-func (s externalAppState) problems() []problem.Problem {
-	if s.reopen != nil {
-		return []problem.Problem{*s.reopen}
+	var out []problem.Problem
+	if s.unusable != nil && !s.installedOnNeed {
+		p := *s.unusable
+		p.What, p.Blocks = said.T("the app "+o.def.name+" ", s.unusable.What), true
+		out = append(out, p)
 	}
-	return nil
+	if s.reopen != nil {
+		out = append(out, *s.reopen)
+	}
+	return out
 }
 
 func (e ExternalApp) Resolve(ctx context.Context, a *App, off bool, c claim) (func(), *os.File, error) {

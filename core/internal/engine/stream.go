@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"iter"
 	"os"
+	"sync/atomic"
 	"time"
 
 	"github.com/BorysSerbyn/autonomator/core/internal/said"
@@ -213,16 +214,30 @@ func (a *App) StreamViews(names []string) ([]StreamFacts, error) {
 
 func (a *App) StreamView(name string) StreamFacts { return Stream{name}.View(a) }
 
+type streamObject struct {
+	def   Stream
+	state atomic.Pointer[streamState]
+	edges
+}
+
 type streamState struct {
-	name           string
 	unusable       *problem.Problem
 	paused, onHold bool
 	waitsForApp    string
 	failing        said.Text
 }
 
-func (s Stream) read(a *App, _ bool) state {
-	st := streamState{name: s.name, paused: s.paused(a) != ""}
+func (s Stream) object() object { return &streamObject{def: s} }
+
+func (o *streamObject) Name() string             { return o.def.name }
+func (o *streamObject) Target() runstatus.Target { return o.def.Target() }
+func (o *streamObject) definition() Dependency   { return o.def }
+
+func (o *streamObject) held() bool { s := o.state.Load(); return s != nil && s.paused }
+
+func (o *streamObject) gather(a *App) {
+	s := o.def
+	st := streamState{paused: s.paused(a) != ""}
 	x, p := a.loaded(Streams, s.name)
 	if p == nil {
 		_, p = a.notTrusted(x)
@@ -240,33 +255,32 @@ func (s Stream) read(a *App, _ bool) state {
 	if state := a.StreamStates()[s.name]; state != nil {
 		st.failing = state.Failing()
 	}
-	return st
+	o.state.Store(&st)
 }
 
-func (s streamState) held() bool { return s.paused }
-
-func (s streamState) unmet() *problem.Problem {
+func (o *streamObject) Problems() []problem.Problem {
+	s, name := o.state.Load(), o.def.name
+	if s == nil {
+		return nil
+	}
+	var out []problem.Problem
 	p := s.unusable
 	if p == nil && s.paused {
-		p = &problem.Problem{What: said.T("is paused"), Fix: said.T(said.Cmd("streams", "resume", s.name)), Severity: problem.Error}
+		p = &problem.Problem{What: said.T("is paused"), Fix: said.T(said.Cmd("streams", "resume", name)), Severity: problem.Error}
 	}
 	if p != nil {
-		out := *p
-		out.What = said.T("the stream "+s.name+" ", p.What)
-		return &out
+		blocked := *p
+		blocked.What, blocked.Blocks = said.T("the stream "+name+" ", p.What), true
+		out = append(out, blocked)
 	}
-	return nil
-}
-
-func (s streamState) problems() []problem.Problem {
 	switch {
 	case s.onHold:
 	case s.waitsForApp != "":
-		return []problem.Problem{{What: said.T("the stream " + s.name + " needs " + s.waitsForApp + " running"), Fix: said.T(said.Cmd("apps", "open", s.waitsForApp)), Severity: problem.Error}}
+		out = append(out, problem.Problem{What: said.T("the stream " + name + " needs " + s.waitsForApp + " running"), Fix: said.T(said.Cmd("apps", "open", s.waitsForApp)), Severity: problem.Error})
 	case !s.failing.IsZero():
-		return []problem.Problem{{What: said.T("the stream "+s.name+" is failing: ", s.failing), Severity: problem.Error}}
+		out = append(out, problem.Problem{What: said.T("the stream "+name+" is failing: ", s.failing), Severity: problem.Error})
 	}
-	return nil
+	return out
 }
 
 func (a *App) streamHeld(parsed streams.Stream) string {

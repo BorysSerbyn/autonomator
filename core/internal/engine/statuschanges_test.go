@@ -14,8 +14,10 @@ func TestAStatusChangeIsToldAndLoggedOnce(t *testing.T) {
 	a := testApp(t)
 	look := func(st streamState) (titles, unlogged []string) {
 		t.Helper()
-		cal := &dependencyNode{row: row{Dependency: Stream{"cal"}}, st: st}
-		top := &appNode{alive: true, automations: 2, below: []Node{cal, cal}}
+		cal := &streamObject{def: Stream{"cal"}}
+		cal.state.Store(&st)
+		top := &appNode{below: []Node{cal, cal}}
+		top.state.Store(&coreState{alive: true, automations: 2})
 		if err := a.noteChanges(top, &runstatus.Status{}, time.Now()); err != nil {
 			t.Fatal(err)
 		}
@@ -26,21 +28,21 @@ func TestAStatusChangeIsToldAndLoggedOnce(t *testing.T) {
 		s, _ := readStatuses(a.Layout.Statuses())
 		return titles, s.Unlogged
 	}
-	failing := streamState{name: "cal", failing: said.T("boom")}
+	failing := streamState{failing: said.T("boom")}
 	if titles, lines := look(failing); len(titles) != 0 || len(lines) != 0 {
 		t.Fatalf("the first look told %v and logged %v", titles, lines)
 	}
-	if titles, lines := look(streamState{name: "cal"}); len(titles) != 0 || len(lines) != 1 ||
+	if titles, lines := look(streamState{}); len(titles) != 0 || len(lines) != 1 ||
 		!strings.HasSuffix(lines[0], "status: stream:cal error → ok; cleared: the stream cal is failing: boom") {
 		t.Fatalf("well again, never told: %v, %v", titles, lines)
 	}
 	if titles, lines := look(failing); len(titles) != 1 || titles[0] != "the stream cal is failing: boom" || len(lines) != 2 {
 		t.Fatalf("turning red, used twice: %v, %v", titles, lines)
 	}
-	if titles, lines := look(streamState{name: "cal", paused: true}); len(titles) != 1 || len(lines) != 2 {
+	if titles, lines := look(streamState{paused: true}); len(titles) != 1 || len(lines) != 2 {
 		t.Fatalf("paused, it keeps its status: %v, %v", titles, lines)
 	}
-	if titles, _ := look(streamState{name: "cal"}); len(titles) != 2 || titles[1] != "cal recovered" {
+	if titles, _ := look(streamState{}); len(titles) != 2 || titles[1] != "cal recovered" {
 		t.Fatalf("recovering: %v", titles)
 	}
 	a.logStatusChanges()

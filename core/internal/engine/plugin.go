@@ -3,6 +3,7 @@ package engine
 import (
 	"slices"
 	"strings"
+	"sync/atomic"
 
 	"github.com/BorysSerbyn/autonomator/core/internal/said"
 
@@ -20,24 +21,31 @@ func (p Plugin) Name() string           { return p.name }
 func (Plugin) Target() runstatus.Target { return runstatus.Target{Action: "show-app"} }
 func (p Plugin) Named() said.Text       { return said.T("its plugin " + p.name) }
 
-type pluginState struct {
-	name      string
-	installed bool
+type pluginObject struct {
+	def   Plugin
+	state atomic.Pointer[pluginState]
+	edges
 }
 
-func (p Plugin) read(a *App, _ bool) state {
-	_, ok := a.Plugins.Find(p.name)
-	return pluginState{p.name, ok}
+type pluginState struct{ installed bool }
+
+func (p Plugin) object() object { return &pluginObject{def: p} }
+
+func (o *pluginObject) Name() string             { return o.def.name }
+func (o *pluginObject) Target() runstatus.Target { return o.def.Target() }
+func (o *pluginObject) definition() Dependency   { return o.def }
+
+func (o *pluginObject) gather(a *App) {
+	_, ok := a.Plugins.Find(o.def.name)
+	o.state.Store(&pluginState{ok})
 }
 
-func (s pluginState) unmet() *problem.Problem {
-	if !s.installed {
-		return &problem.Problem{What: said.T("no installed plugin or server provides " + s.name), Severity: problem.Error}
+func (o *pluginObject) Problems() []problem.Problem {
+	if s := o.state.Load(); s != nil && !s.installed {
+		return []problem.Problem{{What: said.T("no installed plugin or server provides " + o.def.name), Severity: problem.Error, Blocks: true}}
 	}
 	return nil
 }
-
-func (pluginState) problems() []problem.Problem { return nil }
 
 func (Plugin) outcome() runstatus.Outcome { return "" }
 func (Plugin) untrusted(*App) said.Text   { return said.Text{} }

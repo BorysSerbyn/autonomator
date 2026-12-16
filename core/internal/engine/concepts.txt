@@ -2,7 +2,7 @@ app: app.go layout.go server.go backend.go usage.go logf.go
 installations: installation.go add.go settingsfile.go
 user files: userfiles.go
 facts: facts.go views.go
-dependencies: dependency.go
+dependencies: dependency.go objects.go
 dependents: dependents.go
 hooks: hook.go hookstore.go runconfig.go trigger.go llm.go program.go readiness.go
 status tree: graph.go status.go statuschanges.go

@@ -18,7 +18,7 @@ func TestAProblemLivesOnTheBrokenThingAndPassesUpThroughWhatIsOn(t *testing.T) {
 	addOnEvents(t, a, "digest", "hook.yaml", recordingHook, "true\n")
 	below := func(of func(top *appNode) Node) []problem.Problem {
 		t.Helper()
-		top, _, err := a.reloaded(t).graph(&runstatus.Facts{}, true, nil, time.Now())
+		top, _, err := a.reloaded(t).judgement(&runstatus.Facts{}, true, nil, time.Now())
 		if err != nil {
 			t.Fatal(err)
 		}

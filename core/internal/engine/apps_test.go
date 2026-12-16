@@ -233,7 +233,7 @@ func TestAShippedAppIsInstalledWhenFirstNeeded(t *testing.T) {
 	product.TemplatesDir = root
 	t.Cleanup(func() { product.TemplatesDir = was })
 	a := testApp(t)
-	if p := (ExternalApp{"imcp"}).read(a, false).unmet(); p != nil {
+	if p := (row{ExternalApp{"imcp"}, false}).unmet(a); p != nil {
 		t.Fatalf("an app its template installs is unmet: %+v", p)
 	}
 	if _, _, err := (ExternalApp{"imcp"}).Resolve(context.Background(), a, false, claim{}); err != nil {

@@ -10,6 +10,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"strings"
+	"sync/atomic"
 	"time"
 
 	"github.com/BorysSerbyn/autonomator/core/internal/said"
@@ -33,23 +34,30 @@ type Permission struct{ id string }
 func (p Permission) Name() string           { return p.id }
 func (Permission) Target() runstatus.Target { return runstatus.Target{Action: "show-setup"} }
 
-type permissionState struct {
-	p       Permission
-	blocked bool
+type permissionObject struct {
+	def   Permission
+	state atomic.Pointer[permissionState]
 }
 
-func (p Permission) read(a *App, _ bool) state {
-	return permissionState{p, a.PermissionState().Of(p.id).Blocks()}
+type permissionState struct{ blocked bool }
+
+func (p Permission) object() object { return &permissionObject{def: p} }
+
+func (o *permissionObject) Name() string             { return o.def.id }
+func (o *permissionObject) Target() runstatus.Target { return o.def.Target() }
+func (o *permissionObject) Below() []Node            { return nil }
+func (o *permissionObject) definition() Dependency   { return o.def }
+
+func (o *permissionObject) gather(a *App) {
+	o.state.Store(&permissionState{a.PermissionState().Of(o.def.id).Blocks()})
 }
 
-func (s permissionState) unmet() *problem.Problem {
-	if !s.blocked {
+func (o *permissionObject) Problems() []problem.Problem {
+	if s := o.state.Load(); s == nil || !s.blocked {
 		return nil
 	}
-	return &problem.Problem{Fix: s.p.fix(), What: said.T("the " + permissions.Label(s.p.id) + " permission isn't allowed for " + product.Name), Severity: problem.Error, Setup: true}
+	return []problem.Problem{{Fix: o.def.fix(), What: said.T("the " + permissions.Label(o.def.id) + " permission isn't allowed for " + product.Name), Severity: problem.Error, Setup: true, Blocks: true}}
 }
-
-func (permissionState) problems() []problem.Problem { return nil }
 
 func (p Permission) fix() said.Text {
 	if where, url := permissionPane(p.id); url == "" {
