@@ -118,6 +118,11 @@ var Registry = []Setting{
 			"what it's about: the run, if it's about one).",
 	},
 	{
+		Key: "mcp.connect", Type: TypeBool, Default: true,
+		Description: "Connect Claude Code or Codex, when it's the backend, to the app's MCP server, so its sessions can " +
+			"use the app: the daemon adds the server to its config when it's missing. Off, its config is left as it is.",
+	},
+	{
 		Key: "apps.keep-open", Type: TypeBool, Default: true,
 		Description: "Keep open the apps that prompts, programs and streams need (iMCP, say): the scheduler runs an app's " +
 			"start script when it isn't running and something that's on needs it. Off, setup says when one isn't " +

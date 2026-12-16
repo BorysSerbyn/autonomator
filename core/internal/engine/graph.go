@@ -31,13 +31,13 @@ type coreState struct {
 	migration        error
 	leftAsIs         []string
 	secrets          []problem.Problem
-	automations      int
 	waiting          []runstatus.Waiting
 	streamsFailing   []said.Text
 }
 
 type backendReading struct {
 	state       llm.State
+	chosen      bool
 	err         error
 	usageWhy    string
 	usageUnread bool
@@ -56,6 +56,9 @@ func (g *graph) app() *appNode {
 func readBackend(_ context.Context, a *App, n Node) error {
 	r := backendReading{}
 	r.state, r.err = a.BackendReady()
+	if r.err == nil {
+		r.chosen, r.err = a.BackendChosen()
+	}
 	why, installed, ok, err := a.planUsageUnread()
 	if ok && !installed {
 		r.usageWhy, r.usageUnread = why, true
@@ -103,6 +106,8 @@ func (n *appNode) Problems() []problem.Problem {
 			fix = said.T(said.Cmd("sign-in", b.state.SignIn))
 		}
 		add(b.state.Status(), fix, problem.Error, true)
+	case !b.chosen:
+		add(said.T("no model backend is chosen yet: prompts run with the default, "+b.state.Name), said.T(said.Cmd("settings", "set", "llm.backend", "<backend>")), problem.Attention, true)
 	}
 	if st.migration != nil {
 		add(said.T("the data folder can't be converted: "+st.migration.Error()), said.T("fix what it says: the next command tries again"), problem.Error, true)
@@ -127,9 +132,6 @@ func (n *appNode) Problems() []problem.Problem {
 			add(said.T("can't "+h.Name+": "+run.Reason), said.Text{}, problem.Attention, false)
 		}
 	}
-	if st.automations == 0 {
-		add(said.T("no "+Hooks.Name()+" are installed yet"), said.T(said.Cmd("templates", "list")), problem.Attention, true)
-	}
 	for _, w := range st.waiting {
 		out = append(out, problem.Problem{What: said.T(w.Title + " waits for me to acknowledge it"), Fix: said.T(said.Cmd("notifications", "ack", w.ID)),
 			Severity: problem.Attention, Opens: runstatus.Target{Action: "show-notifications"}})
@@ -137,9 +139,9 @@ func (n *appNode) Problems() []problem.Problem {
 	return out
 }
 
-func (a *App) coreState(problem said.Text, automations int, waiting []runstatus.Waiting, own []streams.Run) *coreState {
+func (a *App) coreState(problem said.Text, waiting []runstatus.Waiting, own []streams.Run) *coreState {
 	st := &coreState{schedulerProblem: problem, migration: a.MigrationProblem(), leftAsIs: a.Layout.LeftAsIs(),
-		secrets: a.SecretsProblems(), automations: automations, waiting: waiting}
+		secrets: a.SecretsProblems(), waiting: waiting}
 	states := a.StreamStates()
 	for _, r := range own {
 		if s := states[r.Stream.Name]; s != nil && !s.Failing().IsZero() {
@@ -215,7 +217,7 @@ func (a *App) judgement(g *graph, f *runstatus.Facts, waiting []runstatus.Waitin
 	}
 	defer g.forgetUnused()
 	top := g.app()
-	top.state.Store(a.coreState(g.schedulerProblem(), len(all)+len(broken), waiting, top.streams))
+	top.state.Store(a.coreState(g.schedulerProblem(), waiting, top.streams))
 	if len(top.gatherers) == 0 {
 		_ = readBackend(context.Background(), a, top)
 	}
@@ -235,6 +237,7 @@ func (a *App) judgement(g *graph, f *runstatus.Facts, waiting []runstatus.Waitin
 		}
 		entries = append(entries, e)
 	}
+	top.below = append(top.below, g.mcpConnection())
 	for _, name := range g.closedApps() {
 		top.below = append(top.below, g.object(ExternalApp{name}))
 	}

@@ -207,6 +207,12 @@
       "x-type": "percent",
       "x-unit": "%"
     },
+    "mcp.connect": {
+      "default": true,
+      "description": "Connect Claude Code or Codex, when it's the backend, to the app's MCP server, so its sessions can use the app: the daemon adds the server to its config when it's missing. Off, its config is left as it is.",
+      "type": "boolean",
+      "x-type": "bool"
+    },
     "memories.max-chars": {
       "default": 4000,
       "description": "How much each memories file may hold (every automation's, and each automation's own): what a run's prompt gets, kept small. Past it, `memory add` asks to compact first.",
@@ -271,6 +277,7 @@
     "notifications.max-kept",
     "notifications.retention-days",
     "runs.failure-notifications",
+    "mcp.connect",
     "apps.keep-open",
     "remotes.other-apps",
     "update.auto",

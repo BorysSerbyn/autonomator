@@ -36,6 +36,7 @@ func (g *graph) gathering(l Layout, load func() error) *graph {
 		checking("MCP servers", 5*time.Minute, &gatherer{kind: Plugin{}.called(), check: reachPlugin, g: g}),
 		checking("the backend", time.Minute, &gatherer{kind: appKey, check: readBackend, g: g}),
 		checking("plan usage", 5*time.Minute, &gatherer{kind: appKey, check: readUsage, g: g}),
+		checking("the MCP connection", 5*time.Minute, &gatherer{kind: mcpConnectionKey, check: connectMCP, g: g}),
 	}
 	return g
 }

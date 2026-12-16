@@ -4,6 +4,7 @@ user files: userfiles.go
 facts: facts.go views.go
 dependencies: dependency.go objects.go
 gatherers: gatherers.go
+MCP connection: mcpconnection.go
 saved state: statechanges.go savedstate.go
 installations gatherer: installationsgatherer.go
 dependents: dependents.go

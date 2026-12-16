@@ -189,12 +189,6 @@ func setupBackend(cmd *cobra.Command, a *engine.App, p *prompt, self func(...str
 	} else if !b.Problem.IsZero() {
 		fmt.Fprintln(w, "  Still needed: "+views.Say(b.Problem))
 	}
-	if st, ok, err := a.MCPStep(); err != nil {
-		return err
-	} else if ok && !st.Done {
-		fmt.Fprintln(w, "  Connecting "+strings.TrimSuffix(st.Title, " connection")+" to "+product.Command+"'s MCP server:")
-		self("mcp", "connect")
-	}
 	return nil
 }
 

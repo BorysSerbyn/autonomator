@@ -44,11 +44,6 @@ func (*setupAsked) answer(_ context.Context, g *graph) (any, error) {
 	} else if ok {
 		steps = append(steps, st)
 	}
-	if st, ok, err := a.MCPStep(); err != nil {
-		return SetupFacts{}, err
-	} else if ok {
-		steps = append(steps, st)
-	}
 	dependencies, stepped := a.dependencySteps()
 	problems, turnOns, err := a.runnableSteps(stepped)
 	if err != nil {
@@ -116,24 +111,6 @@ func (a *App) usageStep() (SetupStepFacts, bool, error) {
 	}
 	st := SetupStepFacts{Step: StepUsage, Title: "Plan usage", Done: installed, Why: said.T(why)}
 	st.does("install", "usage", "")
-	return st, true, nil
-}
-
-func (a *App) MCPStep() (SetupStepFacts, bool, error) {
-	b, err := a.Backend()
-	if err != nil {
-		return SetupStepFacts{}, false, err
-	}
-	c, ok := b.MCP()
-	if !ok {
-		return SetupStepFacts{}, false, nil
-	}
-	why, err := c.Check(context.Background())
-	if err != nil {
-		return SetupStepFacts{}, false, err
-	}
-	st := SetupStepFacts{Step: StepMCP, Title: c.CLI + " connection", Done: why == "", Auto: true, Why: said.T(why), CLI: c.CLI, Lists: c.Lists}
-	st.does("connect", "mcp", "")
 	return st, true, nil
 }
 

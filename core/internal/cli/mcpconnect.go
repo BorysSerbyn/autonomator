@@ -28,8 +28,8 @@ func newMCPConnectCmd() *cobra.Command {
 		Long: "Runs `claude mcp add --scope user " + product.Command + " -- <" + product.Command + "> mcp serve` when Claude " +
 			"Code is installed, and `codex mcp add " + product.Command + " -- <" + product.Command + "> mcp serve` when Codex " +
 			"is, so their sessions list the app's tools in every folder, by a path that survives updates. Nothing " +
-			"changes where it's registered already; one whose command is gone is replaced. Setup does it on the " +
-			"claude-code and codex backends.",
+			"changes where it's registered already; one whose command is gone is replaced. The daemon does it on the " +
+			"claude-code and codex backends, unless mcp.connect is off.",
 		Annotations: map[string]string{annNotReadOnly: "it changes Claude Code's and Codex's own config"},
 		Args:        cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, _ []string) error {
