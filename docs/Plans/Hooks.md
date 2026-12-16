@@ -75,6 +75,18 @@ A first reading of `trigger.go`; the phase starts by vetting it thoroughly again
 
 What to check: that `standing()` pulls apart cleanly, that `onSchedule` and `onEvents` differ at the core only in their stream, and that nothing the dispatcher needs is hidden in the automation's half.
 
+## Decided after vetting
+
+The 4d agent vetted the split against the code; Borys decided:
+- **`Hook` is a struct:** `Trigger` (a value: what it hears and its parameters), `Action` (`Run(ctx, occ)` and a stop grace; prompt-or-program stays the automation's own), and its last run, swapped whole like other state. Earlier runs live in `history/`. Gaps, catch-up and health resets stay on the automation.
+- **Errors have one source: the run.** A gatherer checks every object, and its run's error names each one that failed ("can't check MCP servers: slack: …"). "Can't check X" is read from the gatherer hook's last run; nothing else records the error.
+- **The daemon is the only runner.** `autono run` asks the daemon, and the run's log streams back over the socket. Every run goes through one dispatcher, which writes it onto its hook; the cross-process locks become memory.
+- **Built-in streams are ordinary streams the app ships**, not a new kind of source. A stream is a process that prints events; a remote's session (`ssh host autono serve`) already is one, and watching the hooks folder becomes a hidden `autono watch <folder>` that prints an event per change. The app installs and trusts them, like built-in templates; the same runner supervises them and the same listeners hear them. There's no source interface. The clock keeps its own path into the dispatcher for now.
+- **Renames:** `engine.Hook` becomes `Automation`, and `hooks.Hook` its definition; the coding standards follow.
+- **`standing()` goes:** the automation decides whether to give its hook to the dispatcher, and its view is built on its own.
+- **No OS offers permission-change events,** so the permissions gatherer stays on the clock. A permission request is a request to the daemon over the socket, which asks the OS, runs the permissions hook a few more times while the prompt may still be answered, and replies with the permission's state.
+- **App locks:** a closed app and a failed reopen are state changes on the app's object, saved like any state.
+
 ## Open
 
-- Whatever the vetting of the trigger's split turns up.
+- How `autono watch` notices changes (fsnotify, a new dependency and a Technical Decision, or polling inside it).
