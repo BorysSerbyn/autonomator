@@ -2397,3 +2397,11 @@ Whether a server answers, the backend's readiness and the plan's usage were read
 - **Over the usage limit as an error**: it's a limit I set, working as meant, so the dot would be red for days of normal use
 - **Connecting a plugin that needs an app**: the gatherer would open my apps every few minutes
 
+## Decision: doctor is the status's problems
+Doctor had its own list (`Finding`, with an area and ten kinds worded at the edge), checked inline what status didn't (servers, the usage limit, each remote's own doctor through a session), and said the same things in other words, so the two could disagree. Now it lists run status's reasons: every problem in the tree once, with its fix, in the words the dot shows. What only doctor checked is the gatherers' now, so while the scheduler runs, doctor shows what it found; a remote's problems are its node's, from its status. Running every gatherer before answering needs the scheduler's socket (phase 4c); until then, doctor without the scheduler is the command's own judgement.
+
+### Rejected
+- **Keeping doctor's shape (`findings` with area and subject)**: the area was a kind field every reader branched on, and the subject what the problem's text already names
+- **Asking each remote for its doctor**: its status already carries its problems, and a second session per remote gave the same facts in other words
+- **A gatherer checking each prompt's model on a local server**: that's a property of one automation's definition against one server, so it stays in `automations check`
+

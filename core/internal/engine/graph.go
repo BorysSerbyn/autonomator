@@ -149,8 +149,9 @@ type remoteNode struct {
 }
 
 type remoteState struct {
-	r  runstatus.Remote
-	at time.Time
+	r     runstatus.Remote
+	agent string
+	at    time.Time
 }
 
 func (n *remoteNode) Name() string { return n.name }
@@ -162,9 +163,19 @@ func (*remoteNode) Below() []Node { return nil }
 func (n *remoteNode) Problems() []problem.Problem {
 	st := n.state.Load()
 	if st.r.Down() {
-		return []problem.Problem{{What: runstatus.RemoteDown(st.r, st.at), Fix: runstatus.RemoteFix(st.r), Severity: problem.Error}}
+		what, fix := runstatus.RemoteDown(st.r, st.at), runstatus.RemoteFix(st.r)
+		if st.r.Problem != "" {
+			what = said.T(what, ": "+st.r.Problem)
+		}
+		if st.agent != "" && st.r.State == runstatus.RemoteUnreachable {
+			fix = said.T(st.agent+"; ", fix)
+		}
+		return []problem.Problem{{What: what, Fix: fix, Severity: problem.Error}}
 	}
 	var out []problem.Problem
+	if st.r.Problem != "" {
+		out = append(out, problem.Problem{What: said.T(n.name + ": " + st.r.Problem), Severity: problem.Attention})
+	}
 	for _, why := range st.r.Reasons {
 		why = runstatus.OnRemote(n.name, why)
 		p := problem.Problem{What: said.T(why.Text), Fix: said.T(why.Detail), Severity: problem.Attention, Setup: why.Setup, Opens: why.Target}
@@ -214,7 +225,8 @@ func (a *App) judgement(g *graph, f *runstatus.Facts, alive bool, waiting []runs
 	}
 	for _, r := range f.Remotes {
 		n := &remoteNode{name: r.Name}
-		n.state.Store(&remoteState{r, now})
+		r.Destination = a.Config.Remotes[r.Name].Destination
+		n.state.Store(&remoteState{r, a.AgentProblem(), now})
 		top.below = append(top.below, n)
 	}
 	return top, entries, nil

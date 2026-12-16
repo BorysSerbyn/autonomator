@@ -1,7 +1,6 @@
 package engine
 
 import (
-	"cmp"
 	"context"
 	"encoding/json"
 	"errors"
@@ -10,9 +9,6 @@ import (
 	"os"
 	"slices"
 	"strings"
-	"time"
-
-	"github.com/BorysSerbyn/autonomator/core/internal/said"
 
 	"github.com/BorysSerbyn/autonomator/core/internal/config"
 	"github.com/BorysSerbyn/autonomator/core/internal/product"
@@ -205,60 +201,4 @@ func (a *App) checkRemote(ctx context.Context, name string, r config.RemoteCore)
 		info.Problem = "its scheduler isn't running"
 	}
 	return checkedRemote{Remote: info, executable: c.Hello.Executable}
-}
-
-func (a *App) remoteFindings(ctx context.Context, remotes []runstatus.Remote) []Finding {
-	var out []Finding
-	for _, r := range remotes {
-		cfg, ok := a.Config.Remotes[r.Name]
-		if !ok {
-			continue
-		}
-		r.Destination = cfg.Destination
-		f := Finding{Area: "remote", Subject: r.Name, Problem: runstatus.Problem{Text: r.Problem}}
-		down := runstatus.RemoteDown(r, time.Now())
-		switch {
-		case !down.IsZero():
-			what, fix := down, runstatus.RemoteFix(r)
-			if r.Problem != "" {
-				what = said.T(down, ": "+r.Problem)
-			}
-			if agent := a.AgentProblem(); agent != "" && r.State == runstatus.RemoteUnreachable {
-				fix = said.T(agent+"; ", fix)
-			}
-			f.Text, f.Fix = what.String(), fix.String()
-			out = append(out, f)
-			continue
-		case r.Problem != "":
-			f.Warning = true
-			out = append(out, f)
-		}
-		out = append(out, remoteDoctor(ctx, r, cfg, a.remoteOtherApps())...)
-	}
-	return out
-}
-
-func remoteDoctor(ctx context.Context, r runstatus.Remote, cfg config.RemoteCore, otherApps bool) []Finding {
-	var theirs DoctorFacts
-	res, err := remote.Once(ctx, RemoteTransport(cfg, false), otherApps, "doctor", nil)
-	if err != nil || json.Unmarshal(res.Output, &theirs) != nil {
-		theirs.Findings = nil
-		for _, why := range r.Reasons {
-			theirs.Findings = append(theirs.Findings, Finding{Area: "remote", Subject: cmp.Or(why.Hook, why.Stream),
-				Problem: runstatus.Problem{Text: why.Text}, Warning: why.Health != runstatus.HealthError})
-		}
-	}
-	out := make([]Finding, 0, len(theirs.Findings))
-	for _, f := range theirs.Findings {
-		subject := r.Name
-		if f.Subject != "" {
-			subject += ":" + serve.Printable(f.Subject)
-		}
-		fix := "on " + r.Name
-		if f.Fix != "" {
-			fix += ": " + serve.Printable(f.Fix)
-		}
-		out = append(out, Finding{Area: serve.Printable(f.Area), Subject: subject, Problem: runstatus.Problem{Text: serve.Printable(f.Text), Fix: fix}, Warning: f.Warning})
-	}
-	return out
 }

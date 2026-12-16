@@ -11,24 +11,27 @@ import (
 	"github.com/spf13/cobra"
 
 	"github.com/BorysSerbyn/autonomator/core/internal/engine"
+	"github.com/BorysSerbyn/autonomator/core/internal/runstatus"
 )
 
 func newDoctorCmd() *cobra.Command {
 	var local bool
 	cmd := &cobra.Command{
 		Use:   "doctor",
-		Short: "Explain a red indicator: check the scheduler, enabled " + edge.Nouns + ", their plugins and last runs",
-		Long: "Checks what can make the status red, without calling the model or any tool: the scheduler is " +
-			"running; each enabled " + edge.Noun + " loads, its settings resolve, its folder exists, it's trusted, its " +
-			"servers connect (signed in) and offer its tools, its model's provider is set up (the local " +
-			"server answers and has the model) or, for a program, its secrets are stored; and its last run didn't fail. " + edge.EventTitles + " that are on " +
-			"too: and their streams are there, trusted and working. Each problem comes " +
-			"with what fixes it. Fails if there are any. Notifications waiting for me to acknowledge them " +
-			"(health attention) are listed as warnings: they don't make it fail.",
+		Short: "Explain a red or yellow indicator: every problem the status has, with what fixes it",
+		Long: "Lists every problem in the status, each once, on the thing that's broken, with what fixes it: the " +
+			"scheduler, the backend, the data folder, sign-ins, permissions, plugins and their servers, streams, apps, " +
+			"each " + edge.Noun + " that's on (its trust, its settings, its last run, gaps) and the remotes. While the " +
+			"scheduler runs, these are what it last found. Fails if any is an error; attention ones (a notification " +
+			"waiting for me to acknowledge it, gaps to catch up) are listed as warnings and don't make it fail.",
 		Annotations: readOnly(),
 		Args:        cobra.NoArgs,
 		RunE: withApp(func(cmd *cobra.Command, a *engine.App, _ []string) error {
-			out := views.Doctor(a.Diagnose(cmd.Context(), time.Now(), local))
+			s, err := a.Diagnose(time.Now(), local)
+			if err != nil {
+				return err
+			}
+			out := views.Doctor(s)
 			if wantsJSON(cmd) {
 				if err := writeJSON(cmd.OutOrStdout(), out); err != nil {
 					return err
@@ -37,18 +40,18 @@ func newDoctorCmd() *cobra.Command {
 				if out.OK {
 					fmt.Fprintln(cmd.OutOrStdout(), "No problems found.")
 				}
-				for _, f := range out.Findings {
+				for _, p := range out.Problems {
 					mark := "✗"
-					if f.Warning {
+					if p.Health != runstatus.HealthError {
 						mark = "!"
 					}
-					fmt.Fprintf(cmd.OutOrStdout(), "%s %s (%s): %s\n", mark, f.Subject, f.Area, f.Text)
-					if f.Fix != "" {
-						fmt.Fprintf(cmd.OutOrStdout(), "    fix: %s\n", f.Fix)
+					fmt.Fprintf(cmd.OutOrStdout(), "%s %s\n", mark, p.Text)
+					if p.Detail != "" {
+						fmt.Fprintf(cmd.OutOrStdout(), "    fix: %s\n", p.Detail)
 					}
 				}
 			}
-			switch n := out.Problems(); n {
+			switch n := out.Errors(); n {
 			case 0:
 			case 1:
 				return reported(errors.New("1 problem"))
