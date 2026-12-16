@@ -24,6 +24,9 @@ type Limiter struct {
 }
 
 func (l *Limiter) Admit(name string, rate int, now time.Time) (adm Admission, n int) {
+	if rate == 0 {
+		return Admit, 0
+	}
 	l.mu.Lock()
 	defer l.mu.Unlock()
 	if l.attempts == nil {

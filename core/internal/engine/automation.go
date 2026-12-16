@@ -192,12 +192,28 @@ func (x *Automation) view(a *App, rd Readiness, facts *runstatus.Facts, now time
 	return v
 }
 
-func (x *Automation) entry(rd Readiness) runstatus.Entry {
-	e := runstatus.Entry{Name: x.Name(), Shown: runstatus.Shown{Section: x.Section()}, Enabled: rd.broken || rd.Config.Enabled}
+func (x *Automation) entry(rd Readiness, now time.Time) runstatus.Entry {
+	c := rd.Config
+	e := runstatus.Entry{Name: x.Name(), Shown: runstatus.Shown{Section: x.Section()}, Enabled: rd.broken || c.Enabled}
 	for _, p := range rd.Problems {
 		e.Problems = append(e.Problems, runstatus.Problem{Text: p.What.String(), Fix: p.Fix.String(), Setup: p.Setup})
 	}
+	if on := x.On(); on != nil {
+		e.Stream = on.Stream
+	}
+	if err := c.Schedule.Check(); c.Schedule != "" && err != nil {
+		e.Problems = append(e.Problems, runstatus.Problem{Text: said.TextOf(err).String()})
+	}
+	if _, given := x.given(rd); given {
+		e.NextRunAt = c.Next(x.Name(), now)
+	}
 	return e
+}
+
+func (x *Automation) given(rd Readiness) (on, ok bool) {
+	c := rd.Config
+	stalled := c.Schedule != "" && c.Enabled && !rd.runs() && !rd.onlyTrust()
+	return c.Enabled && rd.runs(), !rd.broken && !stalled
 }
 
 func (x *Automation) actions(v HookFacts, rd Readiness, turnOn bool) Actions {

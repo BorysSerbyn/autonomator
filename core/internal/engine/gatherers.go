@@ -8,6 +8,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/dispatch"
 	"github.com/BorysSerbyn/autonomator/core/internal/occurrence"
 )
 
@@ -27,7 +28,7 @@ func (g *graph) gathering(load func() (*App, error)) *graph {
 func daemonGatherers(g *graph, load func() (*App, error)) []*Hook {
 	checking := func(what string, every time.Duration, gt *gatherer) *Hook {
 		gt.g, gt.load = g, load
-		return &Hook{Name: "check " + what, Trigger: occurrence.Trigger{Schedule: occurrence.Schedule("@every " + every.String()), Staleness: every, Batch: true}, Action: gt}
+		return &Hook{Name: "check " + what, Trigger: Trigger{Trigger: occurrence.Trigger{Schedule: occurrence.Schedule("@every " + every.String()), Staleness: every, Batch: true}}, Action: gt}
 	}
 	return []*Hook{
 		checking("sign-ins", time.Minute, &gatherer{kind: SignIn{}.called(), check: gathered}),
@@ -40,9 +41,9 @@ func daemonGatherers(g *graph, load func() (*App, error)) []*Hook {
 
 func gathered(ctx context.Context, a *App, n Node) error { return n.(object).gather(ctx, a) }
 
-func (gt *gatherer) StopGrace() time.Duration { return 0 }
+func (gt *gatherer) Missed(dispatch.Due, time.Duration) {}
 
-func (gt *gatherer) Run(ctx context.Context, _ occurrence.Actual) error {
+func (gt *gatherer) Run(ctx context.Context, _ dispatch.Due) error {
 	a, err := gt.load()
 	if err != nil {
 		return err
