@@ -63,7 +63,15 @@ func (s *SignIn) Below() []Node              { return nil }
 - **The dependency graph and the tree are one graph.** `Below` is the dependency edge. Only the app, the remotes and the gatherers aren't dependencies, and the app's `Below` is the automations that are on, the remotes and the gatherers. Everything that follows edges is a walk over this one graph: status, trust (what turning on would also trust), resolving a run (what must be ready first), and dependents (the same edges reversed). A walk's own rules stay in the walk: status stops below an unmet thing and leaves paused automations out, while trust and resolving see the whole graph. What only resolving needs (holding a stream closed while a run goes, trusting, describing itself) stays on `Dependency`; "unmet" goes if it's always just "has an error problem".
 - **A node doesn't say who a problem is on.** The walk sets `On` to the node it asked.
 
-**Gatherers and actions are the only writers of state, and both write only inside the daemon.** A gatherer writes what's found out (a sign-in, a permission, a server). An action writes what happens: a run ends, I trust something, I acknowledge a notification. An action writes straight onto its object's state, and the daemon also saves what must survive a restart (runs, gaps, trust, acknowledgements) to disk, which the installations gatherer loads back on start. Definitions are different: they're what I wrote, so they stay files, and a command that changes one (adding or editing an automation) writes the file and tells the daemon, whose installations gatherer reloads it.
+**Gatherers and state changes are the only writers of state, and both write only inside the daemon.** A gatherer writes what's found out (a sign-in, a permission, a server). A state change writes what happens: a run ends, I trust something, I acknowledge a notification. ("Action" is kept for what a hook does, a prompt or a program.) Every state change implements one interface, and the daemon applies them one at a time:
+
+```go
+type StateChange interface {
+    Apply(g *Graph) error  // writes onto the objects it changes
+}
+```
+
+A state change writes straight onto its objects' state, and the daemon also saves what must survive a restart (runs, gaps, trust, acknowledgements) to disk, which the installations gatherer loads back on start. Definitions are different: they're what I wrote, so they stay files, and a command that changes one (adding or editing an automation) writes the file and tells the daemon, whose installations gatherer reloads it.
 
 | Gatherer | Writes onto | What |
 |---|---|---|
