@@ -324,11 +324,10 @@ type RunStatusProblem struct {
 }
 
 type RunStatusRan struct {
-	LastRun       *RunStatusRun        `json:"lastRun,omitempty"`
-	Gaps          int                  `json:"gaps,omitempty"`
-	OldestGap     *RunStatusGap        `json:"oldestGap,omitempty"`
-	CatchingUp    *RunStatusCatchingUp `json:"catchingUp,omitempty"`
-	HealthResetAt *time.Time           `json:"healthResetAt,omitempty"`
+	LastRun    *RunStatusRun        `json:"lastRun,omitempty"`
+	Gaps       int                  `json:"gaps,omitempty"`
+	OldestGap  *RunStatusGap        `json:"oldestGap,omitempty"`
+	CatchingUp *RunStatusCatchingUp `json:"catchingUp,omitempty"`
 }
 
 type RunStatusReason struct {

@@ -160,7 +160,7 @@ func TestAStreamFollowsItsPermission(t *testing.T) {
 	addOnEvents(t, a, "on-key", "routine.yaml", "executable: ./act\nwrites: false\non: {stream: keys}\n", "true\n")
 	addOnEvents(t, a, "say-hi", "routine.yaml", "executable: ./act\nwrites: false\non: {stream: keys}\n", "true\n")
 	e := newPipeline(context.Background(), a)
-	gatherPermissions(t, a, e)
+	gatherPermissions(t, a)
 	running := func() bool {
 		t.Helper()
 		runs, err := streamRuns(a, daemonPass(t, a).listening)
@@ -183,7 +183,7 @@ func TestAStreamFollowsItsPermission(t *testing.T) {
 	}
 
 	fake.set("input-monitoring", permissions.Granted)
-	gatherPermissions(t, a, e)
+	gatherPermissions(t, a)
 	if !running() {
 		t.Fatal("not started once granted")
 	}
@@ -205,28 +205,25 @@ func TestAStreamFollowsItsPermission(t *testing.T) {
 	}
 
 	fake.set("input-monitoring", permissions.Missing)
-	gatherPermissions(t, a, e)
+	gatherPermissions(t, a)
 	s, reasons = reasonTexts(t, a)
-	if len(reasons) != 1 || reasons[0] != "the Input Monitoring permission isn't allowed for Autonomator" || s.Health != runstatus.HealthError {
+	if !slices.Equal(reasons, []string{"on-key failed", failing, "the Input Monitoring permission isn't allowed for Autonomator"}) || s.Health != runstatus.HealthError {
 		t.Fatalf("taken away: %s %q", s.Health, reasons)
-	}
-	if st, _ := streams.LoadState(a.Layout.StreamState()); st.Streams["keys"].Error != "" {
-		t.Fatalf("the stream's error stayed: %q", st.Streams["keys"].Error)
 	}
 
 	fake.set("input-monitoring", permissions.Granted)
-	gatherPermissions(t, a, e)
-	s, reasons = reasonTexts(t, a)
-	if len(reasons) != 0 {
+	gatherPermissions(t, a)
+	if _, reasons = reasonTexts(t, a); !slices.Equal(reasons, []string{"on-key failed", failing}) {
 		t.Fatalf("given back: %q", reasons)
 	}
-	for _, h := range s.Entries {
-		if h.Health != runstatus.HealthNone || h.Summary != "Permissions changed; waiting for events" {
-			t.Errorf("%s: %s %q, want neutral", h.Name, h.Health, h.Summary)
-		}
+	if err := e.dismissStream("keys"); err != nil {
+		t.Fatal(err)
 	}
-	if last := s.LastRun("on-key"); last == nil || last.Outcome != runstatus.OutcomeFailed || last.Reason != "not allowed to listen" {
-		t.Fatalf("its last run: %+v", last)
+	if _, reasons = reasonTexts(t, a); !slices.Equal(reasons, []string{"on-key failed"}) {
+		t.Fatalf("its error dismissed: %q", reasons)
+	}
+	if err := e.dismissStream("keys"); err == nil {
+		t.Fatal("dismissed nothing without saying so")
 	}
 }
 
@@ -256,9 +253,8 @@ func sayAll(ts []said.Text) []string {
 	return out
 }
 
-func gatherPermissions(t *testing.T, a *App, e *pipeline) {
+func gatherPermissions(t *testing.T, a *App) {
 	t.Helper()
 	a.held().checkPermissions()
 	a.held().fillAgain()
-	recordDependencies(a, e, time.Now())
 }

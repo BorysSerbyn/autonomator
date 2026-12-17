@@ -351,13 +351,12 @@ func TestNothingIsTrustedWithoutATrustRecord(t *testing.T) {
 	}
 }
 
-func TestUpdatingKeepsWhatWasUnmetSoHealthStays(t *testing.T) {
+func TestTheUnmetFileGoes(t *testing.T) {
 	a := testApp(t)
-	trustedProgram(t, a, "sync", "needs: [cal-app]\nholds: [photos]\n", "true\n")
-	writeFile(t, a.Layout.Unmet(), `{"sync":["engine.ExternalApp cal-app off=false","engine.ExternalApp photos off=true"]}`)
-	a = a.asIfEarlier(t)
-	if changed, err := recordUnmet(a); err != nil || len(changed) != 0 {
-		t.Fatalf("health starts afresh for %v (%v)", changed, err)
+	writeFile(t, a.Layout.Unmet(), `{"sync":["engine.ExternalApp cal-app off=false"]}`)
+	a.asIfEarlier(t)
+	if exists(a.Layout.Unmet()) {
+		t.Fatal("unmet.json stayed")
 	}
 }
 

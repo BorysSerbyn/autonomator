@@ -13,7 +13,7 @@ func init() {
 	sendChange = (*App).sendChange
 	sendQuestion = (*App).sendQuestion
 	questions = []question{&notesAsked{}, &followedAsked{}, &trustAsked{}, &runsAsked{}, &hooksAsked{}, &streamsAsked{}, &appsAsked{}, &pluginsAsked{}, &signInsAsked{}, &permissionsAsked{}, &setupAsked{}, &reviewAsked{}, &blockingAsked{}, &catchUpAsked{}, &appOpenAsked{}, &pluginAppsAsked{}}
-	stateChanges = []StateChange{&ranRun{}, &foundGaps{}, &catchingUp{}, &healthReset{}, &trusted{}, &trustForgotten{},
+	stateChanges = []StateChange{&ranRun{}, &foundGaps{}, &catchingUp{}, &trusted{}, &trustForgotten{},
 		&notified{}, &acknowledged{}, &delivered{}, &notificationsPruned{}, &appClosed{}}
 	alwaysHeld = []func(g *graph){func(g *graph) { g.top() }, (*graph).holdPermissions, (*graph).holdRemotes}
 	afterRuns = []afterRun{syncGaps}

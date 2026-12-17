@@ -120,6 +120,7 @@ var streamHelps = map[string]string{
 	"turn-on": "Trust it: turning on a hook that listens to it trusts it too; this trusts it alone",
 	"pause":   "Stop it: the hooks listening hear nothing until it's resumed",
 	"resume":  "Run it again",
+	"dismiss": "Forget its last error: it's shown again only if it fails again",
 }
 
 func streamListeners(names []string) (listText, hooksText string) {

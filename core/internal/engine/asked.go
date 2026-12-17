@@ -95,6 +95,16 @@ type catchUpLoop struct {
 	done   chan struct{}
 }
 
+func (p *pipeline) dismissStream(name string) error {
+	if !p.runner.Dismiss(name) {
+		return errors.New("the stream " + name + " has no error to dismiss")
+	}
+	if p.wake != nil {
+		p.wake()
+	}
+	return nil
+}
+
 func (p *pipeline) catchUp(name string) error {
 	g := p.a.held()
 	if _, err := g.owner(name); err != nil {

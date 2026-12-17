@@ -851,6 +851,14 @@ commands:
         type: bool
         usage: machine-readable output
     jsonOutput: cli/streams-delete.schema.json
+  - command: streams dismiss
+    usage: autono streams dismiss <stream> [flags]
+    summary: 'Forget a stream''s last error: it shows again only if the stream fails again'
+    flags:
+      - name: --json
+        type: bool
+        usage: machine-readable output
+    jsonOutput: cli/streams-dismiss.schema.json
   - command: streams list
     usage: autono streams list [flags]
     summary: 'List streams: their mode, trust, the hooks listening and how they last went'

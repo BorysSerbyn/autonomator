@@ -13,9 +13,10 @@ import (
 )
 
 const (
-	askRun     = "run"
-	askStop    = "stop"
-	askCatchUp = "catch-up"
+	askRun           = "run"
+	askStop          = "stop"
+	askCatchUp       = "catch-up"
+	askDismissStream = "dismiss-stream"
 )
 
 type RunAsked struct {
@@ -87,6 +88,11 @@ func (a *App) Stop(ctx context.Context, name string) (Stopped, error) {
 		err = json.Unmarshal(raw, &out)
 	}
 	return out, err
+}
+
+func (a *App) DismissStreamError(ctx context.Context, name string) error {
+	_, err := a.askFor(ctx, askDismissStream, map[string]any{"name": name})
+	return err
 }
 
 func (a *App) StartCatchUp(ctx context.Context, name string) error {

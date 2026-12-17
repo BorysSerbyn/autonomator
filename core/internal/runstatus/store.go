@@ -5,7 +5,6 @@ import (
 	"encoding/json"
 	"fmt"
 	"slices"
-	"strings"
 	"time"
 
 	"github.com/BorysSerbyn/autonomator/core/internal/product"
@@ -112,9 +111,6 @@ func (r Entry) Calm(now time.Time) (Health, said.Text) {
 	case r.NextRunAt != nil:
 		summary = "Next: " + words.Soon(*r.NextRunAt, now)
 	}
-	if reset(r.Ran) {
-		return HealthNone, said.T("Permissions changed; " + strings.ToLower(summary[:1]) + summary[1:])
-	}
 	return HealthOK, said.T(summary)
 }
 
@@ -135,20 +131,6 @@ func GapsOf(gaps []Gap) (int, *Gap) {
 	}
 	oldest := gaps[0]
 	return len(gaps), &oldest
-}
-
-func reset(r Ran) bool {
-	if r.HealthResetAt == nil {
-		return false
-	}
-	run := r.LastRun
-	if run == nil {
-		return true
-	}
-	if run.Outcome == OutcomeRunning || run.Outcome == OutcomeQueued {
-		return false
-	}
-	return run.StartedAt.Before(*r.HealthResetAt)
 }
 
 func RemoteDown(r Remote, why string, now time.Time) said.Text {
@@ -268,7 +250,7 @@ func (r Entry) RunTrouble(now time.Time) (what said.Text, run string) {
 	}
 	last := r.LastRun
 	switch {
-	case last == nil || reset(r.Ran):
+	case last == nil:
 	case last.Outcome == OutcomeRunning && stuck(*last, now):
 		return said.T(r.Name + " is stuck: its run is still going past its deadline"), ""
 	case last.Outcome != OutcomeRunning && last.Outcome.Health() == HealthError:
