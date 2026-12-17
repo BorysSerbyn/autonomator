@@ -13,6 +13,7 @@ import (
 
 	"github.com/spf13/cobra"
 
+	"github.com/BorysSerbyn/autonomator/core/internal/engine"
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/enginetest"
 	"github.com/BorysSerbyn/autonomator/core/internal/runstatus"
 )
@@ -64,7 +65,7 @@ func TestWatchStatusFollowsTheDaemon(t *testing.T) {
 	r, w := io.Pipe()
 	ctx, cancel := context.WithCancel(context.Background())
 	done := make(chan struct{})
-	go func() { watchStatus(ctx, a, w); _ = w.Close(); close(done) }()
+	go func() { _ = watchStatus(ctx, a, engine.StatusQuery{}, w); _ = w.Close(); close(done) }()
 	lines := bufio.NewScanner(r)
 	next := func() runstatus.Status {
 		t.Helper()

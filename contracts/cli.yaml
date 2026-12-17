@@ -809,9 +809,13 @@ commands:
         usage: machine-readable output
     jsonOutput: cli/start.schema.json
   - command: status
-    usage: autono status [flags]
-    summary: 'Show the app''s status: health, why, and each automation''s last and next run'
+    usage: autono status [<name>] [flags]
+    summary: Show the status of the app, or of one thing in it, and of what's below it
     flags:
+      - name: --detail
+        type: string
+        default: problems
+        usage: 'how much to show: line, problems or all'
       - name: --json
         type: bool
         usage: machine-readable output

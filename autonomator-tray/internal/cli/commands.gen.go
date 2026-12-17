@@ -977,9 +977,19 @@ func (c CLI) Start(routine string, f StartFlags) (contract.StartOutput, error) {
 	return out, c.answer(&out, args, trailing)
 }
 
-func (c CLI) Status() (contract.RunStatus, error) {
+type StatusFlags struct {
+	Detail string
+}
+
+func (c CLI) Status(name string, f StatusFlags) (contract.RunStatus, error) {
 	args := []string{"status"}
+	if f.Detail != "" {
+		args = append(args, "--detail", f.Detail)
+	}
 	var trailing []string
+	if name != "" {
+		trailing = append(trailing, name)
+	}
 	var out contract.RunStatus
 	return out, c.answer(&out, args, trailing)
 }

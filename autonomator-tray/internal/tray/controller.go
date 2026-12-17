@@ -196,7 +196,7 @@ func (t *Tray) quitApp() {
 func (t *Tray) OpenApp() {
 	t.startDaemon()
 	var open contract.RunStatusTarget
-	if s, err := t.cli.Status(); err == nil {
+	if s, err := t.cli.Status("", cli.StatusFlags{}); err == nil {
 		open = s.Open
 	} else {
 		log.Printf("opening the app: the status: %v", err)

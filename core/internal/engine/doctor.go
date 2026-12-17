@@ -7,7 +7,7 @@ import (
 )
 
 func (a *App) Diagnose(ctx context.Context, local bool) (*runstatus.Status, error) {
-	s, err := a.ask(ctx, askDoctor)
+	s, err := a.ask(ctx, askDoctor, nil)
 	if err == nil && local {
 		s = s.Own()
 	}

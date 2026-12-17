@@ -84,7 +84,7 @@ func TestNotificationClickAcknowledges(t *testing.T) {
 	a := enginetest.Fixture(t, map[string]string{"r": "queue"}, nil)
 	cfg := a.Layout.Config()
 	enginetest.Daemon(t, cfg)
-	waiting := func() int { return ok(a.Status(context.Background()))(t).PendingAcknowledgements }
+	waiting := func() int { return ok(a.Status(context.Background(), engine.StatusQuery{}))(t).PendingAcknowledgements }
 	plain := addNotification(t, a, notifications.Notification{Source: notifications.SourceRun, Title: "FYI", Target: runstatus.Target{Hook: "r", URL: "https://example.com/fyi"}}, time.Now())
 	asked := addNotification(t, a, notifications.Notification{Source: notifications.SourceRun, Title: "Ana asked for a review", Body: "b",
 		Acknowledge: true, Target: runstatus.Target{Hook: "r", URL: "https://github.com/o/r/pull/2"}}, time.Now())

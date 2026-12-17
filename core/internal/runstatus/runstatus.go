@@ -91,6 +91,28 @@ type Status struct {
 	Entries                 []Entry    `json:"routines" desc:"Entries are everything that runs, here and on the remotes, in the\norder of what matters most: those running, then those with a problem,\nthen the rest, each this core's own first, then by name. Each has its\nlast run, its health and summary; one that listens to a stream has\nStream."`
 	Reasons                 []Reason   `json:"reasons,omitempty" desc:"Reasons are the problems that make health error or attention, each\nonce however many things it holds up, in words for frontends to show as\nthey are; empty when it's neither."`
 	Remotes                 []Remote   `json:"remotes,omitempty"`
+	Nodes                   []Node     `json:"nodes,omitempty" desc:"Nodes are every node at and below the one asked about, with detail all:\neach with its own verdict, its own problems and what below it stops it."`
+}
+
+type Detail string
+
+const (
+	DetailLine     Detail = "line"
+	DetailProblems Detail = "problems"
+	DetailAll      Detail = "all"
+)
+
+var Details = []Detail{DetailLine, DetailProblems, DetailAll}
+
+type Node struct {
+	Key      string   `json:"key" desc:"Key names it in the tree, unique there: its kind and name\n(\"automation:standup\", \"sign-in:google\"), or core for the app."`
+	Name     string   `json:"name"`
+	Health   Health   `json:"health" jsonschema:"enum=ok,enum=error,enum=attention,enum=none" desc:"Health is its own verdict: the worst of its own problems (and its runs',\nfor an automation), not counting what's below it."`
+	Held     bool     `json:"held,omitempty" desc:"Held is true while its verdict is passing: a run of it is going, or it's\npaused. A change in it then isn't one to tell."`
+	Problems []Reason `json:"problems,omitempty" desc:"Problems are its own, each with its fix."`
+	Unmet    []string `json:"unmet,omitempty" desc:"Unmet are the keys of the nodes below it whose problems stop it."`
+	Below    []string `json:"below,omitempty" desc:"Below are the keys of the nodes directly below it."`
+	Target   Target   `json:"target" desc:"Target is what choosing it shows."`
 }
 
 type RemoteState string

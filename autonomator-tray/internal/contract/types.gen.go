@@ -514,6 +514,7 @@ type RunStatus struct {
 	Entries                 []RunStatusEntry   `json:"routines"`
 	Reasons                 []RunStatusReason  `json:"reasons,omitempty"`
 	Remotes                 []RunStatusRemote  `json:"remotes,omitempty"`
+	Nodes                   []RunStatusNode    `json:"nodes,omitempty"`
 }
 
 type RunStatusCatchingUp struct {
@@ -549,6 +550,17 @@ type RunStatusGap struct {
 	ReasonSays Said      `json:"reasonSays,omitzero"`
 	Run        string    `json:"run,omitempty"`
 	Health     string    `json:"health,omitempty"`
+}
+
+type RunStatusNode struct {
+	Key      string            `json:"key"`
+	Name     string            `json:"name"`
+	Health   string            `json:"health"`
+	Held     bool              `json:"held,omitempty"`
+	Problems []RunStatusReason `json:"problems,omitempty"`
+	Unmet    []string          `json:"unmet,omitempty"`
+	Below    []string          `json:"below,omitempty"`
+	Target   RunStatusTarget   `json:"target"`
 }
 
 type RunStatusProblem struct {

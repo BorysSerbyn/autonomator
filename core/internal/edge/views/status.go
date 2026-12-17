@@ -34,3 +34,11 @@ func Status(s *runstatus.Status) *runstatus.Status {
 	s.Summary = statusSummary(s)
 	return s
 }
+
+func StatusAt(s *runstatus.Status, detail runstatus.Detail) *runstatus.Status {
+	s = Status(s)
+	if s != nil && detail == runstatus.DetailLine {
+		s.Reasons = nil
+	}
+	return s
+}

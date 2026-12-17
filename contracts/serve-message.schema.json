@@ -292,6 +292,13 @@
             "$ref": "#/$defs/RunStatusRemote"
           },
           "type": "array"
+        },
+        "nodes": {
+          "items": {
+            "$ref": "#/$defs/RunStatusNode"
+          },
+          "type": "array",
+          "description": "Nodes are every node at and below the one asked about, with detail all:\neach with its own verdict, its own problems and what below it stops it."
         }
       },
       "additionalProperties": false,
@@ -501,6 +508,64 @@
         "origin"
       ],
       "description": "Gap is an occurrence of an automation whose runs stand alone that no run succeeded at and I didn't dismiss."
+    },
+    "RunStatusNode": {
+      "properties": {
+        "key": {
+          "type": "string",
+          "description": "Key names it in the tree, unique there: its kind and name\n(\"automation:standup\", \"sign-in:google\"), or core for the app."
+        },
+        "name": {
+          "type": "string"
+        },
+        "health": {
+          "type": "string",
+          "enum": [
+            "ok",
+            "error",
+            "attention",
+            "none"
+          ],
+          "description": "Health is its own verdict: the worst of its own problems (and its runs',\nfor an automation), not counting what's below it."
+        },
+        "held": {
+          "type": "boolean",
+          "description": "Held is true while its verdict is passing: a run of it is going, or it's\npaused. A change in it then isn't one to tell."
+        },
+        "problems": {
+          "items": {
+            "$ref": "#/$defs/RunStatusReason"
+          },
+          "type": "array",
+          "description": "Problems are its own, each with its fix."
+        },
+        "unmet": {
+          "items": {
+            "type": "string"
+          },
+          "type": "array",
+          "description": "Unmet are the keys of the nodes below it whose problems stop it."
+        },
+        "below": {
+          "items": {
+            "type": "string"
+          },
+          "type": "array",
+          "description": "Below are the keys of the nodes directly below it."
+        },
+        "target": {
+          "$ref": "#/$defs/RunStatusTarget",
+          "description": "Target is what choosing it shows."
+        }
+      },
+      "additionalProperties": false,
+      "type": "object",
+      "required": [
+        "key",
+        "name",
+        "health",
+        "target"
+      ]
     },
     "RunStatusProblem": {
       "properties": {
