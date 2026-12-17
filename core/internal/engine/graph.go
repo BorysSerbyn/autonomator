@@ -180,7 +180,6 @@ func (a *App) judgement(g *graph, f *runstatus.Facts, waiting []runstatus.Waitin
 	if err != nil {
 		return nil, nil, err
 	}
-	defer g.forgetUnused()
 	top := g.app()
 	top.state.Store(a.coreState(g.daemonProblem(), waiting, g.ownStreams()))
 	if len(top.owned) == 0 {

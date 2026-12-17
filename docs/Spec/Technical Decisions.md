@@ -1549,6 +1549,8 @@ My SSH config (host aliases, `ProxyJump`, keys per host), my agent and my known 
 - **`golang.org/x/crypto/ssh`**: no SSH config, agent forwarding or `ProxyJump` without work of its own, and a second known-hosts file to keep
 
 ## Decision: the desktop's core connects to remotes; frontends never do
+A name's saved state is forgotten only when I delete it (`forgotten`, which drops its object and its entry). A file missing from one listing (an editor saving by rename, a folder moved and back) leaves its object, and its entry in `state.json`, as they were: it's out of the tree while it's gone, and comes back with its trust and runs. An object made later, for a name the daemon didn't hold at start, takes its saved state from the copy read at start. A load forgets only the objects that hold no saved state and that nothing installed reaches (a sign-in or a plugin nothing uses any more); a judgement forgets nothing, so a state change in the middle of one can't drop an object it's reading.
+
 Since "a remote is reached only through its protocol, and nothing of it is kept" and "a remote's session is a stream the app ships, and a plain hook on it writes onto the remote's node", the daemon's sessions are its own streams (`follow <remote>`), and it keeps no copy of a remote's notifications. Frontends still never connect.
 
 The daemon holds the sessions, rolls up health and records remote notifications, and the CLI gives frontends rows with a `remote` field. The macOS app, the tray and the windows app gain sections, not logic.
@@ -2531,6 +2533,7 @@ Since "a reactor never changes anything status shows", the last verdicts are eac
 - **Every node's state on disk, keyed by name, for any process to read while the daemon is down**: every command a judge again, and storage part of every question
 - **Sending a command each node's problems or state, for it to finish the answer**: a judgement in the command. It asks its real question and gets the finished answer
 - **An embedded database** (bbolt, Badger, Pebble): a dependency, and a file I can't read with `cat`, for a few hundred small entries from one writer. `atomicfile`'s write-and-rename is the pattern those libraries package
+- **Forgetting a name's state when a load doesn't list it**: a file that's briefly missing would come back untrusted and with no runs
 
 Since "a remote is reached only through its protocol, and nothing of it is kept" and "a remote's session is a stream the app ships, and a plain hook on it writes onto the remote's node", no copy of a remote's notifications is saved, and a remote's node holds its connection and its latest publication in memory, written by the `reach <remote>` hook; there's no remote keeper. Since "a dependency lost mid-run keeps the failure; nothing starts health afresh", a health reset is no longer a state change.
 

@@ -20,7 +20,24 @@ func (g *graph) load(a *App) *graph {
 	}
 	g.fillAgain()
 	g.install()
+	g.forgetUnreached(g.reached())
 	return g
+}
+
+func (g *graph) reached() map[string]bool {
+	a := g.current()
+	var ds Dependencies
+	for _, s := range stores {
+		all, _, _ := a.installed(s)
+		for _, x := range all {
+			ds = append(ds, x.Dependencies(a)...)
+		}
+	}
+	out := map[string]bool{}
+	for _, n := range ds.walk(a) {
+		out[objectKey(n.Dependency)] = true
+	}
+	return out
 }
 
 func (g *graph) install() {

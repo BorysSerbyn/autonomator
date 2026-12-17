@@ -13,7 +13,7 @@ func init() {
 	sendChange = (*App).sendChange
 	sendQuestion = (*App).sendQuestion
 	questions = []question{&notesAsked{}, &followedAsked{}, &trustAsked{}, &runsAsked{}, &hooksAsked{}, &streamsAsked{}, &appsAsked{}, &pluginsAsked{}, &signInsAsked{}, &permissionsAsked{}, &setupAsked{}, &reviewAsked{}, &blockingAsked{}, &catchUpAsked{}, &appOpenAsked{}, &pluginAppsAsked{}, &updateAsked{}}
-	stateChanges = []StateChange{&ranRun{}, &foundGaps{}, &catchingUp{}, &trusted{}, &trustForgotten{},
+	stateChanges = []StateChange{&ranRun{}, &foundGaps{}, &catchingUp{}, &trusted{}, &forgotten{},
 		&notified{}, &acknowledged{}, &delivered{}, &notificationsPruned{}, &appClosed{}, &releaseRead{}, &wokeUp{}}
 	alwaysHeld = []func(g *graph){func(g *graph) { g.top() }, func(g *graph) { g.mcpConnection() }, (*graph).holdPermissions, (*graph).holdRemotes, (*graph).holdReactors}
 	afterRuns = []afterRun{syncGaps}
