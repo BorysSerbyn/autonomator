@@ -11,6 +11,7 @@ import (
 	"github.com/BorysSerbyn/autonomator/core/internal/config"
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/problem"
 	"github.com/BorysSerbyn/autonomator/core/internal/notifications"
+	"github.com/BorysSerbyn/autonomator/core/internal/remote"
 	"github.com/BorysSerbyn/autonomator/core/internal/runstatus"
 	"github.com/BorysSerbyn/autonomator/core/internal/said"
 	"github.com/BorysSerbyn/autonomator/core/internal/streams"
@@ -22,13 +23,14 @@ type Followed struct {
 	Hello  *serve.Hello               `json:"hello,omitempty"`
 	Status *runstatus.Status          `json:"status,omitempty"`
 	Rows   map[string]json.RawMessage `json:"rows,omitempty"`
+	Agent  string                     `json:"agent,omitempty"`
 }
 
 func (f Followed) ReadOnly() bool { return f.Hello != nil && f.Hello.ReadOnlyKey }
 
 type remoteNode struct {
 	name    string
-	agent   string
+	agent   atomic.Pointer[string]
 	hook    *Hook
 	stream  streams.Run
 	writing sync.Mutex
@@ -40,8 +42,8 @@ type remoteState struct {
 	notes    notifications.File
 }
 
-func newRemoteNode(name string, def config.RemoteCore, agent string) *remoteNode {
-	n := &remoteNode{name: name, agent: agent}
+func newRemoteNode(name string, def config.RemoteCore) *remoteNode {
+	n := &remoteNode{name: name}
 	r := runstatus.Remote{Name: name, Destination: def.Destination, Command: def.Command, State: runstatus.RemoteUnknown}
 	n.state.Store(&remoteState{followed: Followed{Remote: r}})
 	return n
@@ -80,11 +82,28 @@ func (n *remoteNode) change(write func(*remoteState)) {
 
 func (n *remoteNode) followed() Followed {
 	f := n.state.Load().followed
-	f.Remote = runstatus.Normalized(f.Remote)
+	f.Remote, f.Agent = runstatus.Normalized(f.Remote), n.agentProblem()
 	if ps := n.Problems(); len(ps) > 0 {
 		f.Text = append(problem.Errors(ps), ps...)[0].What.String()
 	}
 	return f
+}
+
+func (n *remoteNode) agentProblem() string {
+	if p := n.agent.Load(); p != nil {
+		return *p
+	}
+	return ""
+}
+
+func (g *graph) readSSHAgent() {
+	p := remote.AgentProblem()
+	if p != "" {
+		p = "in the daemon, " + p
+	}
+	for _, n := range g.remoteNodes() {
+		n.agent.Store(&p)
+	}
 }
 
 func (n *remoteNode) notes() *notifications.File {
@@ -101,8 +120,8 @@ func (n *remoteNode) Problems() []problem.Problem {
 	r := n.state.Load().followed.Remote
 	if run := n.hook.LastRun(); run != nil && run.Outcome == runstatus.OutcomeFailed {
 		fix := runstatus.RemoteFix(r)
-		if n.agent != "" && r.State == runstatus.RemoteUnreachable {
-			fix = said.T(n.agent+"; ", fix)
+		if agent := n.agentProblem(); agent != "" && r.State == runstatus.RemoteUnreachable {
+			fix = said.T(agent+"; ", fix)
 		}
 		return []problem.Problem{{What: runstatus.RemoteDown(r, run.Reason, time.Now()), Fix: fix, Severity: problem.Error}}
 	}

@@ -44,8 +44,9 @@ func TestARemoteThatCantBeReachedSaysWhyAndHowToLook(t *testing.T) {
 	}
 	now := time.Now()
 	g := newGraph()
-	g.sshAgent = "no agent"
 	g.load(reloaded(t, a))
+	noAgent := "no agent"
+	g.remoteNode("homelab").agent.Store(&noAgent)
 	heard := func(name string, h remote.Heard) {
 		raw, _ := json.Marshal(h)
 		var data map[string]any

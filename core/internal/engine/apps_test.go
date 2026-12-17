@@ -110,7 +110,7 @@ func TestTheDaemonKeepsAppsOpen(t *testing.T) {
 	set("routines.standup.enabled", "false")
 	k := &appKeeper{}
 	now := time.Now()
-	k.keep(context.Background(), a.reloaded(t), now)
+	_ = k.keep(context.Background(), a.reloaded(t), now)
 	if n := starts(log); n != 0 {
 		t.Fatalf("opened for a routine that's off: %d", n)
 	}
@@ -121,17 +121,17 @@ func TestTheDaemonKeepsAppsOpen(t *testing.T) {
 		t.Fatal(err)
 	}
 	touch(t, broken)
-	k.keep(context.Background(), a, now)
-	k.keep(context.Background(), a, now.Add(time.Minute))
+	_ = k.keep(context.Background(), a, now)
+	_ = k.keep(context.Background(), a, now.Add(time.Minute))
 	if n := starts(log); n != 1 {
 		t.Fatalf("started %d times, or tried again at once", n)
 	}
-	k.keep(context.Background(), a, now.Add(appRetry))
+	_ = k.keep(context.Background(), a, now.Add(appRetry))
 	if n := starts(log); n != 2 {
 		t.Fatalf("didn't try again: %d", n)
 	}
 	set("apps.keep-open", "false")
-	k.keep(context.Background(), a.reloaded(t), now.Add(3*appRetry))
+	_ = k.keep(context.Background(), a.reloaded(t), now.Add(3*appRetry))
 	if n := starts(log); n != 2 {
 		t.Fatalf("opened with apps.keep-open off: %d", n)
 	}

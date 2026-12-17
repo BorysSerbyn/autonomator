@@ -61,7 +61,6 @@ type graph struct {
 	installing map[string]bool
 	grew       atomic.Bool
 	failing    atomic.Pointer[said.Text]
-	sshAgent   string
 	appClaims  sync.Map
 }
 
