@@ -78,16 +78,6 @@ commands:
         - automation
       type: object
     output: cli/automations-fire.schema.json
-  - command: automations list
-    readOnly: true
-    args:
-      additionalProperties: false
-      properties:
-        kind:
-          description: 'only this kind: llm or program (default: both)'
-          type: string
-      type: object
-    output: cli/automations-list.schema.json
   - command: automations logs
     readOnly: false
     args:
@@ -143,34 +133,6 @@ commands:
         - automation
       type: object
     output: cli/automations-show.schema.json
-  - command: automations trust
-    readOnly: false
-    args:
-      additionalProperties: false
-      properties:
-        automation:
-          description: argument <automation>
-          type: string
-        check:
-          description: only show what it can reach and what changed; trust nothing (frontends review with it, then trust with --yes)
-          type: boolean
-        resume:
-          description: also turn it on, if it's off (turns it on in one step)
-          type: boolean
-        "yes":
-          description: don't ask (after reviewing what it can reach)
-          type: boolean
-      required:
-        - automation
-      type: object
-    output: cli/automations-trust.schema.json
-  - command: doctor
-    readOnly: false
-    args:
-      additionalProperties: false
-      properties: {}
-      type: object
-    output: cli/doctor.schema.json
   - command: notifications ack
     readOnly: false
     args:
@@ -184,28 +146,6 @@ commands:
           type: string
       type: object
     output: cli/notifications-ack.schema.json
-  - command: notifications list
-    readOnly: false
-    args:
-      additionalProperties: false
-      properties:
-        acknowledged:
-          description: only those I've acknowledged
-          type: boolean
-        limit:
-          description: 'at most this many, the first in the order listed (0: all) (default 0)'
-          type: integer
-        pending:
-          description: only those not delivered yet, oldest first
-          type: boolean
-        source:
-          description: 'only those of a source: system (the app''s own) or run (what an automation asked for)'
-          type: string
-        waiting:
-          description: only those waiting for me to acknowledge them
-          type: boolean
-      type: object
-    output: cli/notifications-list.schema.json
   - command: notifications open
     readOnly: false
     args:
@@ -279,13 +219,6 @@ commands:
         - routine
       type: object
     output: cli/start.schema.json
-  - command: status
-    readOnly: true
-    args:
-      additionalProperties: false
-      properties: {}
-      type: object
-    output: cli/status.schema.json
   - command: stop
     readOnly: false
     args:
@@ -298,13 +231,6 @@ commands:
         - routine
       type: object
     output: cli/stop.schema.json
-  - command: streams list
-    readOnly: true
-    args:
-      additionalProperties: false
-      properties: {}
-      type: object
-    output: cli/streams-list.schema.json
   - command: streams show
     readOnly: true
     args:

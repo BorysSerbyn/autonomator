@@ -171,8 +171,6 @@ func (s *Server) shown(command string, ran Ran) (json.RawMessage, error) {
 		return nil, errors.New(command + " didn't answer JSON")
 	case ran.ExitCode != 0:
 		return out, nil
-	case command == "status":
-		return reshape(out, func(st *runstatus.Status) any { return s.status(st) })
 	case command == "runs show" && s.ReadOnly:
 		return reshape(out, func(e *history.Entry) any { return e.Public() })
 	}

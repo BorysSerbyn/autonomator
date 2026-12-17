@@ -86,7 +86,7 @@ func newRunnablesListCmd(g group) *cobra.Command {
 	list.Flags().StringVar(&kind, "kind", "", "only this kind: llm or program (default: both)")
 	jsonFlag(list.Flags(), []views.HookView{})
 	scope.flags(list)
-	return served(list, true)
+	return list
 }
 
 func onCell(on *hooks.On) string {

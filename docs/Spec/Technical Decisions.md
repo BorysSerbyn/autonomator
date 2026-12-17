@@ -1544,6 +1544,8 @@ A remote runs its own gatherers, keeps its own state and judges its own tree; th
 - **A copy of each remote kept on disk** (what it was: `remotes/<name>.json` with its status and rows, and its notifications in `state.json` with acknowledgements marked here): two places tracking one thing, revision counters for frontends to reread rows by, and a copy to keep in step; after a restart, a remote that can't be reached is red either way
 - **Rows fetched by the desktop on each status change**: a question pretending to be a publication, asked by every follower (the relay too) instead of said once
 - **A remote's automations only in the lists**: the menu read them apart, on a revision of its own, as a second source beside status
+- **Serving every command a frontend might send** (what it was: `status`, `doctor`, the lists, `notifications list`, `trust`): the protocol offers only what a desktop or the relay sends, and grows when something needs more; what's published is never also asked
+- **A remote's setup counted with mine**: its fixes can only be done on it, so here they're its problems, said as done there, and my setup is only mine
 - **Whether its scheduler runs, apart from its status** (the hello's `schedulerAlive`, a `scheduler` message): a problem like any other, already in the status it publishes
 
 ## Decision: acknowledging is a request to the core that owns the notification

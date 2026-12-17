@@ -16,6 +16,7 @@ import (
 type Serve struct {
 	Hello       serve.Hello
 	Answers     map[string]json.RawMessage
+	Rows        map[string]json.RawMessage
 	Failures    map[string]string
 	Notes       []wire.Notification
 	Unreachable error
@@ -27,18 +28,19 @@ type Serve struct {
 }
 
 func New() *Serve {
-	var hello, status wire.Message
+	var hello, status, rows wire.Message
 	must(json.Unmarshal(Example("hello.message.json"), &hello))
+	must(json.Unmarshal(Example("rows.message.json"), &rows))
 	must(json.Unmarshal(Example("status.message.json"), &status))
 	statusOutput, err := json.Marshal(status.Status)
 	must(err)
 	return &Serve{
 		Hello: *hello.Hello,
+		Rows:  rows.Rows,
 		Answers: map[string]json.RawMessage{
-			"status":           statusOutput,
-			"automations list": Example("automations-list.json"),
-			"runs":             Example("runs.json"),
-			"runs show":        Example("runs-show.json"),
+			"status":    statusOutput,
+			"runs":      Example("runs.json"),
+			"runs show": Example("runs-show.json"),
 		},
 		Failures: map[string]string{},
 	}
@@ -113,7 +115,7 @@ func (s *Serve) greet(conn *serve.Conn, toRelay io.Closer, hello serve.Hello, no
 	var status wire.RunStatus
 	_ = json.Unmarshal(s.Answers["status"], &status)
 	for _, m := range []wire.Message{{Type: "hello", Hello: &hello}, {Type: "replay", Replay: notes},
-		{Type: "rows", Rows: map[string]json.RawMessage{"automations": s.Answers["automations list"]}}, {Type: "status", Status: &status}} {
+		{Type: "rows", Rows: s.Rows}, {Type: "status", Status: &status}} {
 		if conn.Send(m) != nil {
 			return false
 		}

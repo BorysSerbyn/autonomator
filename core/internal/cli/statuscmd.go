@@ -45,7 +45,7 @@ func newStatusCmd() *cobra.Command {
 	cmd.Flags().BoolVar(&watch, "watch", false, "print it again, as one JSON line, each time it changes (until stopped)")
 	hideFromMCP(cmd, "watch")
 	jsonFlag(cmd.Flags(), runstatus.Status{})
-	return served(cmd, true)
+	return cmd
 }
 
 func watchStatus(ctx context.Context, a *engine.App, w io.Writer) {

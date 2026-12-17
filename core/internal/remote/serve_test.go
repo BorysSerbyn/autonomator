@@ -142,25 +142,21 @@ func mustJSON(t *testing.T, v any) string {
 	return string(b)
 }
 
-var served = []string{"status", "automations list", "automations show", "streams show", "run", "automations logs", "runs", "runs show"}
+var served = []string{"automations show", "streams show", "run", "automations logs", "runs", "runs show"}
 
 func TestASession(t *testing.T) {
 	dir := t.TempDir()
 	notes := filepath.Join(dir, "notifications.json")
 	var status atomic.Pointer[runstatus.Status]
 	until := time.Now().Add(300 * time.Millisecond)
-	status.Store(runstatus.Next(nil, &runstatus.Status{}, time.Now(), until))
+	status.Store(runstatus.Next(nil, &runstatus.Status{Remotes: []runstatus.Remote{{Name: "homelab", State: runstatus.RemoteUnreachable}},
+		Entries: []runstatus.Entry{{Name: "homelab:backup", Remote: "homelab"}}}, time.Now(), until))
 	var ran []string
 	var out string
-	st := runstatus.Status{SchemaVersion: runstatus.SchemaVersion, Health: runstatus.HealthError,
-		Remotes: []runstatus.Remote{{Name: "homelab", State: runstatus.RemoteUnreachable}}}
 	c := startSession(t, &Server{Status: status.Load, Notifications: fileNotes(notes), Ping: 50 * time.Millisecond, Commands: served, FileCommands: []string{"automations logs"}, Lists: []string{"automations list"},
 		Run: func(_ context.Context, command string, args map[string]any, extra []string) (Ran, error) {
 			ran = append(ran, command+" "+mustJSON(t, args)+" "+strings.Join(extra, " "))
-			switch command {
-			case "status":
-				return Ran{Stdout: []byte(mustJSON(t, st))}, nil
-			case "automations logs":
+			if command == "automations logs" {
 				out = strings.TrimPrefix(extra[0], "--out=")
 				return Ran{Stdout: []byte(`{"path":"x"}`)}, os.WriteFile(out, []byte("PK zip"), 0o600)
 			}
@@ -173,7 +169,9 @@ func TestASession(t *testing.T) {
 	if rows := c.next(t, "rows").Rows; string(rows["automations"]) != "[]" {
 		t.Fatalf("its rows on connecting: %s", rows)
 	}
-	c.next(t, "status")
+	if own := c.next(t, "status").Status; len(own.Remotes) != 0 || len(own.Entries) != 0 {
+		t.Fatalf("published another core's status: %+v", own)
+	}
 	ran = nil
 	for _, cmd := range []string{"automations create", "update", "automations list --json", ""} {
 		if res := c.ask(t, cmd, nil); res.ExitCode == 0 || !strings.Contains(res.Error, "doesn't run") {
@@ -183,23 +181,16 @@ func TestASession(t *testing.T) {
 	if len(ran) != 0 {
 		t.Fatalf("ran refused commands: %v", ran)
 	}
-	if res := c.ask(t, "automations list", nil); res.ExitCode != 0 || string(res.Output) != "[]" {
-		t.Fatalf("%+v", res)
-	}
 	c.ask(t, "streams show", map[string]any{"stream": "cal"})
 	c.ask(t, "run", map[string]any{"routine": "h"})
-	var got runstatus.Status
-	if err := json.Unmarshal(c.ask(t, "status", nil).Output, &got); err != nil || len(got.Remotes) != 0 || got.Health != runstatus.HealthNone {
-		t.Fatalf("another core's status answered: %+v %v", got, err)
-	}
 	if res := c.ask(t, "automations logs", map[string]any{"routine": "standup"}); res.ExitCode != 0 || string(res.File) != "PK zip" {
 		t.Fatalf("%+v", res)
 	}
 	if _, err := os.Stat(filepath.Dir(out)); !os.IsNotExist(err) {
 		t.Fatalf("the export is still there: %v", err)
 	}
-	if want := `automations list null , streams show {"stream":"cal"} , run {"routine":"h"} , status null `; strings.Join(ran[:4], ", ") != want {
-		t.Fatalf("ran %q", strings.Join(ran[:4], ", "))
+	if want := `streams show {"stream":"cal"} , run {"routine":"h"} `; strings.Join(ran[:2], ", ") != want {
+		t.Fatalf("ran %q", strings.Join(ran[:2], ", "))
 	}
 
 	if _, err := io.WriteString(c.raw, "{not json\n"); err != nil {

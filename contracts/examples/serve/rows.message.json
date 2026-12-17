@@ -1,0 +1,345 @@
+{
+  "type": "rows",
+  "rows": {
+    "automations": [
+      {
+        "name": "timesheet",
+        "called": "prompt",
+        "path": "/home/me/.config/autono/automations/prompts/timesheet.prompt",
+        "tools": [],
+        "enabled": true,
+        "schedule": "0 * * * *",
+        "scheduleText": "Every hour",
+        "staleness": "1h",
+        "timeout": "20m",
+        "eachRun": "stands-alone",
+        "catchUpWindow": "14d",
+        "gaps": 1,
+        "effort": "default",
+        "session": "discard",
+        "builtinTools": [],
+        "trusted": false,
+        "untrusted": "not trusted yet: review what it can reach with `autono routines trust timesheet`",
+        "nextRunAt": "2026-12-08T15:00:00-05:00",
+        "lastRun": {
+          "id": "timesheet/2026-12-08T090000.000000000",
+          "startedAt": "2026-12-08T09:00:00-05:00",
+          "finishedAt": "2026-12-08T09:00:41-05:00",
+          "outcome": "success",
+          "health": "ok"
+        },
+        "health": "attention",
+        "summary": "1 run to catch up, Tue 8 Dec 13:00",
+        "actions": [
+          {
+            "name": "run",
+            "label": "Run Now",
+            "command": [
+              "start",
+              "timesheet"
+            ]
+          },
+          {
+            "name": "dry-run",
+            "label": "Dry Run",
+            "command": [
+              "start",
+              "timesheet",
+              "--dry-run"
+            ]
+          },
+          {
+            "name": "review",
+            "label": "Review",
+            "command": [
+              "automations",
+              "trust",
+              "timesheet",
+              "--check"
+            ]
+          },
+          {
+            "name": "turn-on",
+            "label": "Turn On…",
+            "command": [
+              "automations",
+              "trust",
+              "timesheet",
+              "--yes",
+              "--resume"
+            ],
+            "review": true,
+            "help": "Review what it can reach, then turn it on",
+            "confirm": {
+              "title": "Trust and Turn On",
+              "text": "Trusting it lets it run for real with what's listed above. Dry runs never need it."
+            }
+          },
+          {
+            "name": "pause",
+            "label": "Pause",
+            "command": [
+              "automations",
+              "pause",
+              "timesheet"
+            ],
+            "help": "Stop running it on its schedule"
+          },
+          {
+            "name": "logs",
+            "label": "Logs",
+            "command": [
+              "automations",
+              "logs",
+              "timesheet"
+            ]
+          },
+          {
+            "name": "report",
+            "label": "Report a Problem",
+            "command": [
+              "automations",
+              "report",
+              "timesheet"
+            ]
+          },
+          {
+            "name": "catch-up",
+            "label": "Catch Up",
+            "command": [
+              "automations",
+              "catch-up",
+              "timesheet"
+            ]
+          },
+          {
+            "name": "dismiss",
+            "label": "Dismiss",
+            "command": [
+              "automations",
+              "dismiss",
+              "timesheet"
+            ]
+          },
+          {
+            "name": "edit",
+            "label": "Edit…",
+            "command": [
+              "automations",
+              "update",
+              "timesheet"
+            ]
+          },
+          {
+            "name": "delete",
+            "label": "Delete…",
+            "command": [
+              "automations",
+              "delete",
+              "timesheet"
+            ],
+            "confirm": {
+              "title": "Delete timesheet?",
+              "text": "Its folder, settings, trust, secrets and memories are deleted; its run history and data folder are kept."
+            }
+          }
+        ],
+        "dependencies": [],
+        "when": "Every hour",
+        "section": "routines",
+        "problemsTitle": "Can't schedule",
+        "listText": "Every hour",
+        "about": "Runs: Every hour.",
+        "fileTitle": "Prompt file",
+        "accessTitle": "What it can reach",
+        "nextRunText": "None",
+        "sectionTitle": "Routine",
+        "noun": "routine",
+        "icon": "clock",
+        "target": {
+          "action": "show-run",
+          "routine": "timesheet",
+          "section": "routines",
+          "review": true
+        },
+        "readOnlyNote": "Read-only: the app's copy. Update it from a terminal (`autono automations update timesheet --from <file>`).",
+        "facts": [
+          {
+            "label": "Schedule",
+            "text": "Every hour"
+          },
+          {
+            "label": "Next run",
+            "text": "None"
+          }
+        ]
+      },
+      {
+        "name": "open-meet",
+        "called": "program",
+        "path": "/home/me/.config/autono/automations/programs/open-meet/automation.yaml",
+        "on": {
+          "stream": "cal",
+          "type": "meeting.started"
+        },
+        "enabled": true,
+        "staleness": "10m",
+        "timeout": "20m",
+        "rate": 60,
+        "eachRun": "supersedes-previous",
+        "folder": "/home/me/.config/autono/hook-data/open-meet",
+        "trusted": true,
+        "program": {
+          "executable": "/home/me/.config/autono/automations/programs/open-meet/act",
+          "checksum": "be2bb79ee3ec9a659644c659209f2e068fd069fdb1c1c6c4053f9fe0be48746c",
+          "args": [],
+          "writes": false,
+          "secrets": [],
+          "writesText": "Doesn't write: it runs as it is in a dry run"
+        },
+        "actions": [
+          {
+            "name": "fire",
+            "label": "Fire…",
+            "command": [
+              "automations",
+              "fire",
+              "open-meet"
+            ]
+          },
+          {
+            "name": "fire-dry-run",
+            "label": "Dry Run…",
+            "command": [
+              "automations",
+              "fire",
+              "open-meet",
+              "--dry-run"
+            ]
+          },
+          {
+            "name": "review",
+            "label": "Review",
+            "command": [
+              "automations",
+              "trust",
+              "open-meet",
+              "--check"
+            ]
+          },
+          {
+            "name": "pause",
+            "label": "Pause",
+            "command": [
+              "automations",
+              "pause",
+              "open-meet"
+            ],
+            "help": "Turn it off: it no longer runs on its events"
+          },
+          {
+            "name": "logs",
+            "label": "Logs",
+            "command": [
+              "automations",
+              "logs",
+              "open-meet"
+            ]
+          },
+          {
+            "name": "report",
+            "label": "Report a Problem",
+            "command": [
+              "automations",
+              "report",
+              "open-meet"
+            ]
+          },
+          {
+            "name": "edit",
+            "label": "Edit…",
+            "command": [
+              "automations",
+              "update",
+              "open-meet"
+            ]
+          },
+          {
+            "name": "delete",
+            "label": "Delete…",
+            "command": [
+              "automations",
+              "delete",
+              "open-meet"
+            ],
+            "confirm": {
+              "title": "Delete open-meet?",
+              "text": "Its folder, settings, trust, secrets and memories are deleted; its run history and data folder are kept."
+            }
+          }
+        ],
+        "tools": [],
+        "builtinTools": [],
+        "effort": "",
+        "session": "",
+        "dependencies": [
+          {
+            "name": "cal",
+            "called": "stream",
+            "by": [
+              "its stream cal"
+            ],
+            "stream": {
+              "name": "cal",
+              "mode": "poll",
+              "enabled": true,
+              "trusted": true,
+              "dependents": [
+                {
+                  "name": "open-meet"
+                }
+              ],
+              "fileTitle": "Stream file",
+              "listText": "Heard by open-meet",
+              "hooksTitle": "Hooks listening",
+              "hooksText": "1 hook",
+              "trustNote": "Turning on a hook that listens to it trusts it too; Turn On trusts it alone.",
+              "readOnlyNote": "Read-only: the app's copy. Update it from a terminal (`autono streams update cal --from <folder>/stream.yaml`)."
+            },
+            "title": "Its stream, cal"
+          }
+        ],
+        "when": "When ...",
+        "section": "hooks",
+        "problemsTitle": "Can't run",
+        "listText": "When ...",
+        "about": "It runs when a meeting.started event (from cal).",
+        "fileTitle": "Program file",
+        "fireNote": "A program hook needs trusting even for a dry run.",
+        "accessTitle": "What it runs",
+        "sectionTitle": "Hook",
+        "noun": "hook",
+        "icon": "bolt",
+        "target": {
+          "action": "show-run",
+          "routine": "open-meet",
+          "section": "hooks",
+          "review": true
+        },
+        "readOnlyNote": "Read-only: the app's copy. Update it from a terminal (`autono automations update open-meet --from <file>`).",
+        "facts": [
+          {
+            "label": "Runs",
+            "text": "When ..."
+          },
+          {
+            "label": "Last event",
+            "text": "None"
+          }
+        ],
+        "tag": "Program"
+      }
+    ],
+    "streams": []
+  }
+}

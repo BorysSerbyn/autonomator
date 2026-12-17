@@ -86,7 +86,7 @@ func newNotificationsListCmd() *cobra.Command {
 	cmd.Flags().IntVar(&limit, "limit", 0, "at most this many, the first in the order listed (0: all)")
 	scope.flags(cmd)
 	jsonFlag(cmd.Flags(), []notifications.ListedNotification{})
-	return served(cmd, false)
+	return cmd
 }
 
 func newNotificationsDeliveredCmd() *cobra.Command {

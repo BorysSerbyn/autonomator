@@ -28,9 +28,9 @@ func TestASessionAsksAndHears(t *testing.T) {
 	if c.Hello.App != "Autonomator" || !c.Hello.ReadOnlyKey {
 		t.Fatalf("%+v", c.Hello)
 	}
-	var rows []wire.HookView
-	if err := session.Ask(context.Background(), c, "automations list", nil, &rows); err != nil || rows[0].When != "Every hour" {
-		t.Fatalf("%+v %v", rows, err)
+	var runs wire.RunsPage
+	if err := session.Ask(context.Background(), c, "runs", nil, &runs); err != nil || runs.Runs[0].Outcome != "success" {
+		t.Fatalf("%+v %v", runs, err)
 	}
 	fake.Set(func(s *fakeserve.Serve) { s.Failures["runs"] = "no such routine" })
 	if err := session.Ask(context.Background(), c, "runs", nil, &struct{}{}); err == nil || err.Error() != "no such routine" {

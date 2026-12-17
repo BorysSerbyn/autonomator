@@ -76,7 +76,7 @@ func newStreamsListCmd() *cobra.Command {
 	}
 	jsonFlag(cmd.Flags(), []views.StreamView{})
 	scope.flags(cmd)
-	return served(cmd, true)
+	return cmd
 }
 
 func newStreamsShowCmd() *cobra.Command {
