@@ -188,5 +188,5 @@ Decided before phase 6 started:
 
 - **The standards and the glossary describe the model as a whole.** The architecture boundaries in the `coding-standards` skill and `docs/Glossary.md` are read through against the code and rewritten where the plan changed them (the daemon and its socket, live objects, the judge, state changes, hooks and automations, gatherers, the app's own hidden streams, remotes' three ways in), not patched line by line.
 - **The flaky tests are fixed:** `TestGapsCommands` and `TestTurningRedNotifiesOnce`.
-- **One review of the whole branch**, by my other subscription on the pull request. Its findings are weighed against my recorded decisions before they're fixed: one that would undo or contradict a decision comes to me first.
+- **One review of the whole branch**, the `review` skill run by the main session. Its findings are weighed against my recorded decisions before they're fixed: one that would undo or contradict a decision comes to me first.
 - **Then review and trim passes** for the length of the code, and the merge.
