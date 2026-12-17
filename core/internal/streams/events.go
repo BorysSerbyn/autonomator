@@ -165,22 +165,20 @@ func Poll(ctx context.Context, stream Stream, inv programs.Invocation, cursor st
 	return events, next, nil
 }
 
-func Live(ctx context.Context, stream Stream, inv programs.Invocation, cursor string, event func(occurrence.Observed), setCursor func(string)) error {
+func Live(ctx context.Context, stream Stream, inv programs.Invocation, cursor string, event func(occurrence.Observed), setCursor func(string), skipped func(error)) error {
 	undeclared := undeclared{stream: stream, log: inv.Log}
 	lw := &lineWriter{fn: func(raw []byte) {
 		ev, c, err := ParseLine(raw, time.Now())
 		switch {
 		case err != nil:
-			if inv.Log != nil {
-				fmt.Fprintf(inv.Log, "skipped a line it printed: %v\n", err)
-			}
+			skipped(fmt.Errorf("skipped a line it printed: %w", err))
 		case c != nil:
 			setCursor(*c)
 		case ev != nil && undeclared.keep(*ev):
 			ev.Stream = stream.Name
 			event(*ev)
 		}
-	}, log: inv.Log}
+	}, skipped: skipped}
 	inv.Env = append(inv.Env, CursorEnv+"="+cursor, NameEnv+"="+stream.Name)
 	inv.Stdout = lw
 	_, err := programs.Exec(ctx, inv)
@@ -230,11 +228,11 @@ func (l *limited) Write(p []byte) (int, error) {
 }
 
 type lineWriter struct {
-	mu   sync.Mutex
-	buf  []byte
-	skip bool
-	fn   func([]byte)
-	log  io.Writer
+	mu      sync.Mutex
+	buf     []byte
+	skip    bool
+	fn      func([]byte)
+	skipped func(error)
 }
 
 func (l *lineWriter) Write(p []byte) (int, error) {
@@ -263,9 +261,7 @@ func (l *lineWriter) add(p []byte) {
 	}
 	if len(l.buf)+len(p) > MaxLine {
 		l.skip, l.buf = true, l.buf[:0]
-		if l.log != nil {
-			fmt.Fprintf(l.log, "skipped a line longer than %d KiB\n", MaxLine>>10)
-		}
+		l.skipped(fmt.Errorf("skipped a line longer than %d KiB", MaxLine>>10))
 		return
 	}
 	l.buf = append(l.buf, p...)

@@ -46,7 +46,8 @@ func TestEachChangeInAVerdictIsLoggedOnce(t *testing.T) {
 	out := &heardOutside{}
 	var m Memory
 	core := runstatus.Node{Key: "core", Name: "autonomator", Health: runstatus.HealthOK}
-	for _, heard := range []*runstatus.Status{tree(core), tree(), tree(core, failing(false)), tree(core, failing(false)), tree(core, failing(true))} {
+	fine := runstatus.Node{Key: "automation:backup", Name: "backup", Health: runstatus.HealthOK}
+	for _, heard := range []*runstatus.Status{tree(core), tree(), tree(core, fine, failing(false)), tree(core, fine, failing(false)), tree(core, fine, failing(true))} {
 		m = Logging(m, heard, out)
 	}
 	if want := []string{"status: automation:standup new → error; appeared: standup failed"}; !slices.Equal(out.logged, want) {

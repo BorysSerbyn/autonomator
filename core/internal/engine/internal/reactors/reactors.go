@@ -49,7 +49,7 @@ func Logging(was Memory, heard *runstatus.Status, out Outward) Memory {
 		for _, p := range n.Problems {
 			is.Problems = append(is.Problems, p.Text)
 		}
-		if was != nil && (!known || old.Health != is.Health || !slices.Equal(old.Problems, is.Problems)) {
+		if was != nil && (known && (old.Health != is.Health || !slices.Equal(old.Problems, is.Problems)) || !known && len(is.Problems) > 0) {
 			out.Log(changeLine(n.Key, old, is, known))
 		}
 		return is

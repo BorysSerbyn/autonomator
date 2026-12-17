@@ -106,7 +106,7 @@ echo '{"cursor":"c"}'
 	log.Reset()
 	inv = invocation(t, s)
 	inv.Log = &log
-	_ = streams.Live(context.Background(), s, inv, "", func(e occurrence.Observed) { got = append(got, e.ID) }, func(string) {})
+	_ = streams.Live(context.Background(), s, inv, "", func(e occurrence.Observed) { got = append(got, e.ID) }, func(string) {}, func(error) {})
 	if strings.Join(got, ",") != "2" || !strings.Contains(log.String(), "dropped its key.pgup events") {
 		t.Fatalf("a stream's: %v %q", got, log.String())
 	}
@@ -189,7 +189,7 @@ printf '{"id":"s2","type":"email.received"}'
 		mu.Lock()
 		got = append(got, e.ID+"@"+e.Stream)
 		mu.Unlock()
-	}, func(c string) { cursor = c })
+	}, func(c string) { cursor = c }, func(err error) { log.WriteString(err.Error()) })
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -202,7 +202,7 @@ printf '{"id":"s2","type":"email.received"}'
 	first := make(chan struct{})
 	done := make(chan error, 1)
 	go func() {
-		done <- streams.Live(ctx, long, invocation(t, long), "", func(occurrence.Observed) { close(first) }, func(string) {})
+		done <- streams.Live(ctx, long, invocation(t, long), "", func(occurrence.Observed) { close(first) }, func(string) {}, func(error) {})
 	}()
 	select {
 	case <-first:
