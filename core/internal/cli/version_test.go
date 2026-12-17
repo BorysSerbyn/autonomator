@@ -63,7 +63,8 @@ func TestUpdateStopsWhenReleasesCantBeRead(t *testing.T) {
 	privateReleases(t, releases.URL, "pt/private")
 	t.Setenv("GH_TOKEN", "pt-token")
 
-	cfg := filepath.Join(t.TempDir(), "config.yaml")
+	cfg := enginetest.Fixture(t, nil, nil).Layout.Config()
+	enginetest.Daemon(t, cfg)
 	mustCLI(t, cfg, "settings", "set", "update.source-dir", t.TempDir())
 	out, err := cli(t, cfg, "update", "--check", "--json")
 	if err == nil || !strings.Contains(out, "can't read the releases") || !strings.Contains(out, "404") || strings.Contains(out, "fetch tags") ||
@@ -76,7 +77,7 @@ func TestUpdateStopsWhenReleasesCantBeRead(t *testing.T) {
 	if json.Unmarshal([]byte(out), &p) != nil || p.State != "failed" || !strings.Contains(p.Error, "can't read the releases") {
 		t.Fatalf("update progress: %s", out)
 	}
-	if st := cliJSON[views.UpdateStatus](t, cfg, "update", "status"); st.Progress.State != "failed" || st.Progress.Text != p.Text || st.Badge != "" {
+	if st := cliJSON[views.UpdateStatus](t, cfg, "update", "status"); st.Progress.State != "failed" || st.Progress.Text != p.Text || st.Badge != "" || !strings.Contains(st.CheckError, "can't read the releases") {
 		t.Fatalf("update status doesn't carry the progress: %+v", st)
 	}
 }
@@ -153,11 +154,19 @@ func TestUpdateStatusNotes(t *testing.T) {
 		http.NotFound(w, r)
 	}))
 	defer gh.Close()
-	releasesAt(t, true, "http://127.0.0.1:1", "pt/public")
+	name, err := enginetest.AssetName("2.0.0")
+	if err != nil {
+		t.Skip(err)
+	}
+	publicReleases(t, "v2.0.0", name, nil)
 	product.ReleaseAPI = gh.URL
-	cfg := filepath.Join(t.TempDir(), "config.yaml")
-	must(t, enginetest.RecordCheck(engine.LayoutOf(cfg).UpdateAuto(), "v2.0.0", true, nil, time.Now()))
-	if st := cliJSON[views.UpdateStatus](t, cfg, "update", "status"); st.Latest != "v2.0.0" || !st.Automatic || st.CheckedAt == nil || st.Progress.State == "installing" || st.Note != "v2.0.0 available" || st.Badge != "New" {
+	cfg := enginetest.Fixture(t, nil, nil).Layout.Config()
+	enginetest.Daemon(t, cfg)
+	st := cliJSON[views.UpdateStatus](t, cfg, "update", "status")
+	for deadline := time.Now().Add(10 * time.Second); st.CheckedAt == nil && time.Now().Before(deadline); time.Sleep(20 * time.Millisecond) {
+		st = cliJSON[views.UpdateStatus](t, cfg, "update", "status")
+	}
+	if st.Latest != "v2.0.0" || !st.Automatic || st.CheckError != "" || st.Progress.State == "installing" || st.Note != "v2.0.0 available" || st.Badge != "New" {
 		t.Fatalf("update status: %+v", st)
 	}
 	if n := cliJSON[NotesOutput](t, cfg, "update", "notes", "v2.0.0"); n.Notes != "- new things" {

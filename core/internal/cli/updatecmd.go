@@ -123,7 +123,7 @@ func newUpdateStatusCmd() *cobra.Command {
 		Annotations: readOnly(),
 		Args:        cobra.NoArgs,
 		RunE: withApp(func(cmd *cobra.Command, a *engine.App, _ []string) error {
-			facts, err := a.UpdateStatus(time.Now())
+			facts, err := a.UpdateStatus()
 			if err != nil {
 				return err
 			}

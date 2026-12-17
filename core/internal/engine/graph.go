@@ -7,6 +7,7 @@ import (
 	"time"
 
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/problem"
+	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/update"
 	"github.com/BorysSerbyn/autonomator/core/internal/llm"
 	"github.com/BorysSerbyn/autonomator/core/internal/runstatus"
 	"github.com/BorysSerbyn/autonomator/core/internal/said"
@@ -18,6 +19,7 @@ type appNode struct {
 	state   atomic.Pointer[coreState]
 	backend atomic.Pointer[backendReading]
 	usage   atomic.Pointer[usage.Report]
+	release atomic.Pointer[update.Reading]
 	coreNotes
 	below               []Node
 	paused              []*automation
