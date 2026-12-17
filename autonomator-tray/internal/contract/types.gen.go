@@ -641,7 +641,7 @@ type RunSummary struct {
 }
 
 type RunningOutput struct {
-	Scheduler string `json:"scheduler"`
+	Daemon    string `json:"daemon"`
 	Changed   bool   `json:"changed"`
 	UIStopped bool   `json:"uiStopped,omitempty"`
 }

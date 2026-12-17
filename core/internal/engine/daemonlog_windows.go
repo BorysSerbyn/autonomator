@@ -11,12 +11,12 @@ import (
 	"github.com/BorysSerbyn/autonomator/core/internal/loginitems"
 )
 
-var SchedulerLog = func(time.Time) (string, error) {
+var DaemonLog = func(time.Time) (string, error) {
 	cfg, err := config.DefaultPath()
 	if err != nil {
 		return "", err
 	}
-	b, err := os.ReadFile(loginitems.SchedulerLog(filepath.Dir(cfg)))
+	b, err := os.ReadFile(loginitems.DaemonLog(filepath.Dir(cfg)))
 	if errors.Is(err, fs.ErrNotExist) {
 		return "", nil
 	}

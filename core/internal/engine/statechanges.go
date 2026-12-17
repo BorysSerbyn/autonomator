@@ -67,7 +67,7 @@ func decoded[T any](known []T, args map[string]any, field string) (T, error) {
 		}
 	}
 	var none T
-	return none, fmt.Errorf("the scheduler doesn't know %q", kind)
+	return none, fmt.Errorf("the daemon doesn't know %q", kind)
 }
 
 func changeOf(args map[string]any) (StateChange, error) { return decoded(stateChanges, args, "change") }

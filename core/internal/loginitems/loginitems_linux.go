@@ -15,7 +15,7 @@ import (
 )
 
 func Labels() map[string]string {
-	return map[string]string{"ui": product.Command + "-tray.desktop", "scheduler": product.Command + "-scheduler.service"}
+	return map[string]string{"ui": product.Command + "-tray.desktop", "daemon": product.Command + "-daemon.service"}
 }
 
 func configDir() (string, error) {
@@ -119,11 +119,11 @@ func userSession() bool {
 }
 
 func noUserSession(verb string) error {
-	return fmt.Errorf("no systemd user session here, so the scheduler can't be %s by its unit: run `%s daemon` "+
+	return fmt.Errorf("no systemd user session here, so the daemon can't be %s by its unit: run `%s daemon` "+
 		"yourself (it runs until stopped), or log in to a session that has one", verb, product.Command)
 }
 
-func isSchedulerRunning(label string) (bool, error) {
+func isDaemonRunning(label string) (bool, error) {
 	out, _ := exec.Command("systemctl", "--user", "is-active", label).Output()
 	switch strings.TrimSpace(string(out)) {
 	case "active", "activating", "reloading":
@@ -132,7 +132,7 @@ func isSchedulerRunning(label string) (bool, error) {
 	return false, nil
 }
 
-func startScheduler(label string) error {
+func startDaemon(label string) error {
 	if !userSession() {
 		return noUserSession("started")
 	}
@@ -141,7 +141,7 @@ func startScheduler(label string) error {
 		return err
 	}
 	if _, err := os.Stat(path); err != nil {
-		return fmt.Errorf("the scheduler isn't installed (no %s): install %s first", path, product.Name)
+		return fmt.Errorf("the daemon isn't installed (no %s): install %s first", path, product.Name)
 	}
 	if out, err := exec.Command("systemctl", "--user", "start", label).CombinedOutput(); err != nil {
 		return fmt.Errorf("systemctl --user start %s: %v: %s", label, err, strings.TrimSpace(string(out)))
@@ -149,7 +149,7 @@ func startScheduler(label string) error {
 	return nil
 }
 
-func stopScheduler(label string) error {
+func stopDaemon(label string) error {
 	if !userSession() {
 		return noUserSession("stopped")
 	}

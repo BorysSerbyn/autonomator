@@ -22,7 +22,7 @@ func daemonContext(ctx context.Context, a *App) (_ context.Context, done func())
 		_ = windows.CloseHandle(ev)
 		return ctx, func() {}
 	}
-	pidFile := loginitems.SchedulerPIDFile(a.Layout.Data())
+	pidFile := loginitems.DaemonPIDFile(a.Layout.Data())
 	_ = loginitems.WritePID(pidFile)
 	ctx, stopWatching := onEvent(ctx, ev)
 	return ctx, func() {

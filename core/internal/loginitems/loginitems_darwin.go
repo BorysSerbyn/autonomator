@@ -17,7 +17,7 @@ import (
 )
 
 func Labels() map[string]string {
-	return map[string]string{"ui": product.BundleID() + ".ui", "scheduler": product.BundleID() + ".scheduler"}
+	return map[string]string{"ui": product.BundleID() + ".ui", "daemon": product.BundleID() + ".daemon"}
 }
 
 func launchdDomain() string { return fmt.Sprintf("gui/%d", os.Getuid()) }
@@ -82,7 +82,7 @@ func launchAgent(label string) (loaded bool, pid int) {
 	return true, pid
 }
 
-func isSchedulerRunning(label string) (bool, error) {
+func isDaemonRunning(label string) (bool, error) {
 	loaded, _ := launchAgent(label)
 	return loaded, nil
 }
@@ -103,16 +103,16 @@ func bootout(label string) error {
 	return nil
 }
 
-func stopScheduler(label string) error { return bootout(label) }
+func stopDaemon(label string) error { return bootout(label) }
 
-func startScheduler(label string) error {
+func startDaemon(label string) error {
 	home, err := os.UserHomeDir()
 	if err != nil {
 		return err
 	}
 	plist := filepath.Join(home, "Library", "LaunchAgents", label+".plist")
 	if _, err := os.Stat(plist); err != nil {
-		return fmt.Errorf("the scheduler isn't installed (no %s): install %s first", plist, product.Name)
+		return fmt.Errorf("the daemon isn't installed (no %s): install %s first", plist, product.Name)
 	}
 	job := launchdDomain() + "/" + label
 	if out, err := exec.Command("launchctl", "print-disabled", launchdDomain()).Output(); err == nil {

@@ -124,7 +124,7 @@ var Registry = []Setting{
 	},
 	{
 		Key: "apps.keep-open", Type: TypeBool, Default: true,
-		Description: "Keep open the apps that prompts, programs and streams need (iMCP, say): the scheduler runs an app's " +
+		Description: "Keep open the apps that prompts, programs and streams need (iMCP, say): the daemon runs an app's " +
 			"start script when it isn't running and something that's on needs it. Off, a closed one stays closed until " +
 			"a run opens the apps it needs first.",
 	},
@@ -135,7 +135,7 @@ var Registry = []Setting{
 	},
 	{
 		Key: "update.auto", Type: TypeBool, Default: true,
-		Description: "Install new releases by themselves, as soon as nothing is running (the scheduler checks " +
+		Description: "Install new releases by themselves, as soon as nothing is running (the daemon checks " +
 			"every hour). " +
 			"A notification says when one is installed, or failed.",
 	},

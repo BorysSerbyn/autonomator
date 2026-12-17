@@ -31,7 +31,7 @@ func (a *App) state() *heldState {
 	if st := a.kept(); st != nil {
 		return st
 	}
-	panic("only the scheduler holds the objects: anything else asks it")
+	panic("only the daemon holds the objects: anything else asks it")
 }
 
 func (a *App) loadState() *heldState {

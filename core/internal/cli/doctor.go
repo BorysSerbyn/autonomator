@@ -19,9 +19,9 @@ func newDoctorCmd() *cobra.Command {
 		Use:   "doctor",
 		Short: "Explain a red or yellow indicator: every problem the status has, with what fixes it",
 		Long: "Lists every problem in the status, each once, on the thing that's broken, with what fixes it: the " +
-			"scheduler, the backend, the data folder, sign-ins, permissions, plugins and their servers, streams, apps, " +
-			"each " + edge.Noun + " that's on (its trust, its settings, its last run, gaps) and the remotes, as the scheduler " +
-			"finds them after checking everything again; without the scheduler, only that it isn't running. Fails if any is an error; attention ones (a notification " +
+			"daemon, the backend, the data folder, sign-ins, permissions, plugins and their servers, streams, apps, " +
+			"each " + edge.Noun + " that's on (its trust, its settings, its last run, gaps) and the remotes, as the daemon " +
+			"finds them after checking everything again; without the daemon, only that it isn't running. Fails if any is an error; attention ones (a notification " +
 			"waiting for me to acknowledge it, gaps to catch up) are listed as warnings and don't make it fail.",
 		Annotations: readOnly(),
 		Args:        cobra.NoArgs,

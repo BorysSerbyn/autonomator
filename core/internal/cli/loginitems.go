@@ -19,10 +19,10 @@ const anyUI = "menu bar app or tray"
 func newLoginItemsCmd() *cobra.Command {
 	cmd := &cobra.Command{
 		Use:   "login-items",
-		Short: "Whether the app (its " + anyUI + " and the scheduler) starts at login; starting and stopping it now",
+		Short: "Whether the app (its " + anyUI + " and the daemon) starts at login; starting and stopping it now",
 		Long: "status shows whether it starts at login; enable and disable turn that on or off, and neither starts " +
-			"nor stops what's running now. stop stops the scheduler and the " + anyUI + " now (Quit in its menu " +
-			"runs it); start starts the scheduler now (opening the app runs it). Neither changes starting at login.",
+			"nor stops what's running now. stop stops the daemon and the " + anyUI + " now (Quit in its menu " +
+			"runs it); start starts the daemon now (opening the app runs it). Neither changes starting at login.",
 	}
 	show := func(cmd *cobra.Command) error {
 		items, err := loginitems.List(engine.LoginItemLabels())
@@ -66,31 +66,31 @@ func newLoginItemsCmd() *cobra.Command {
 			Annotations: map[string]string{annNotReadOnly: "starting at login is mine"}}, loginitems.Status{}),
 		withJSON(&cobra.Command{
 			Use:   "start",
-			Short: "Start the scheduler now, if it isn't running (opening the app runs this)",
-			Long: "Idempotent: a scheduler already running is left as it is. It starts the scheduler only: opening " +
+			Short: "Start the daemon now, if it isn't running (opening the app runs this)",
+			Long: "Idempotent: a daemon already running is left as it is. It starts the daemon only: opening " +
 				product.Name + " brings back its " + anyUI + ". Starting at login stays as it is.",
-			Annotations: map[string]string{annNotReadOnly: "it starts the scheduler"},
+			Annotations: map[string]string{annNotReadOnly: "it starts the daemon"},
 			Args:        cobra.NoArgs,
 			RunE: func(cmd *cobra.Command, _ []string) error {
 				out, err := loginitems.Start(engine.LoginItemLabels())
 				if err != nil {
 					return err
 				}
-				text := "The scheduler is running."
+				text := "The daemon is running."
 				if out.Changed {
-					text = "Started the scheduler."
+					text = "Started the daemon."
 				}
 				return emit(cmd, out, text)
 			},
 		}, loginitems.RunningOutput{}),
 		withJSON(&cobra.Command{
 			Use:   "stop",
-			Short: "Stop the scheduler and the " + anyUI + " now; both start again at the next login (Quit runs this)",
-			Long: "Stops the scheduler, so no " + edge.ClockNoun + " runs on its schedule and no " + edge.EventNoun + " on its events until it's started again (`" + product.Command +
+			Short: "Stop the daemon and the " + anyUI + " now; both start again at the next login (Quit runs this)",
+			Long: "Stops the daemon, so no " + edge.ClockNoun + " runs on its schedule and no " + edge.EventNoun + " on its events until it's started again (`" + product.Command +
 				" login-items start`, opening " + product.Name + ", or the next login), then the " + anyUI + " if one is " +
 				"running. The process that ran this is left to exit on its own: Quit in the " + anyUI + "'s menu runs " +
 				"it, then quits.",
-			Annotations: map[string]string{annNotReadOnly: "it stops the scheduler", annNoTool: "quitting the app is mine: Quit in its menu, or a terminal"},
+			Annotations: map[string]string{annNotReadOnly: "it stops the daemon", annNoTool: "quitting the app is mine: Quit in its menu, or a terminal"},
 			Args:        cobra.NoArgs,
 			RunE: func(cmd *cobra.Command, _ []string) error {
 				exe, err := os.Executable()
@@ -104,9 +104,9 @@ func newLoginItemsCmd() *cobra.Command {
 				if err != nil {
 					return err
 				}
-				text := "The scheduler isn't running"
+				text := "The daemon isn't running"
 				if out.Changed {
-					text = "Stopped the scheduler"
+					text = "Stopped the daemon"
 				}
 				if out.UIStopped {
 					text += " and the " + loginitems.UIName

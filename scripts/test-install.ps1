@@ -43,7 +43,7 @@ try {
     $cli = Join-Path $app "bin\$command.exe"
     if (-not (Test-Path -LiteralPath $cli)) { Fail "no CLI at $cli" }
     if ((& $cli settings get llm.backend --json | Out-String) -notmatch '"isDefault":\s*true') { Fail "--yes chose a backend: $($r.out)" }
-    if (-not (Test-Path -LiteralPath (Join-Path $app 'bin\autonomator-start.exe'))) { Fail 'no autonomator-start beside the CLI (it starts the scheduler at login)' }
+    if (-not (Test-Path -LiteralPath (Join-Path $app 'bin\autonomator-start.exe'))) { Fail 'no autonomator-start beside the CLI (it starts the daemon at login)' }
     if (-not (Test-Path -LiteralPath (Join-Path $app 'bin\autonomator-tray.exe'))) { Fail 'no tray beside the CLI' }
     if (-not (Test-Path -LiteralPath (Join-Path $app 'bin\autonomator-windows.exe'))) { Fail 'no windows app beside the CLI' }
     foreach ($icon in 'app.ico', 'app.png', 'status-green-dim.png') {

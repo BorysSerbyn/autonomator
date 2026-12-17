@@ -23,10 +23,11 @@ cask "autonomator" do
                    args: ["login-items"]
   end
 
-  uninstall launchctl: ["__UI_LABEL__", "__SCHED_LABEL__"],
+  uninstall launchctl: ["__UI_LABEL__", "__DAEMON_LABEL__", "__RETIRED_DAEMON_LABEL__"],
             delete:    [
               "~/Library/LaunchAgents/__UI_LABEL__.plist",
-              "~/Library/LaunchAgents/__SCHED_LABEL__.plist",
+              "~/Library/LaunchAgents/__DAEMON_LABEL__.plist",
+              "~/Library/LaunchAgents/__RETIRED_DAEMON_LABEL__.plist",
             ]
 
   zap trash: [

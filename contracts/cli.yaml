@@ -332,7 +332,7 @@ commands:
     jsonOutput: cli/automations-update.schema.json
   - command: daemon
     usage: autono daemon
-    summary: Run routines on their schedules and hooks on streams' events (started at login by the scheduler LaunchAgent)
+    summary: Run routines on their schedules and hooks on streams' events (what starts at login)
   - command: doctor
     usage: autono doctor [flags]
     summary: 'Explain a red or yellow indicator: every problem the status has, with what fixes it'
@@ -374,7 +374,7 @@ commands:
     jsonOutput: cli/login-items-enable.schema.json
   - command: login-items start
     usage: autono login-items start [flags]
-    summary: Start the scheduler now, if it isn't running (opening the app runs this)
+    summary: Start the daemon now, if it isn't running (opening the app runs this)
     flags:
       - name: --json
         type: bool
@@ -390,7 +390,7 @@ commands:
     jsonOutput: cli/login-items-status.schema.json
   - command: login-items stop
     usage: autono login-items stop [flags]
-    summary: Stop the scheduler and the menu bar app or tray now; both start again at the next login (Quit runs this)
+    summary: Stop the daemon and the menu bar app or tray now; both start again at the next login (Quit runs this)
     flags:
       - name: --json
         type: bool
@@ -534,7 +534,7 @@ commands:
     jsonOutput: cli/paths.schema.json
   - command: permissions list
     usage: autono permissions list [flags]
-    summary: List the permissions something needs, what needs each, and what the scheduler last found
+    summary: List the permissions something needs, what needs each, and what the daemon last found
     flags:
       - name: --all
         type: bool
@@ -656,7 +656,7 @@ commands:
     jsonOutput: cli/remotes-check.schema.json
   - command: remotes list
     usage: autono remotes list [flags]
-    summary: List the remotes, each as the scheduler last saw it (unknown until it has)
+    summary: List the remotes, each as the daemon last saw it (unknown until it has)
     flags:
       - name: --json
         type: bool

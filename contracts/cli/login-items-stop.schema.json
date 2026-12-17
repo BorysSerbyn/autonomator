@@ -2,13 +2,13 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "login-items-stop.schema.json",
   "properties": {
-    "scheduler": {
+    "daemon": {
       "type": "string",
       "enum": [
         "running",
         "stopped"
       ],
-      "description": "Scheduler is running or stopped, as the command left it."
+      "description": "Daemon is running or stopped, as the command left it."
     },
     "changed": {
       "type": "boolean",
@@ -22,9 +22,9 @@
   "additionalProperties": false,
   "type": "object",
   "required": [
-    "scheduler",
+    "daemon",
     "changed"
   ],
   "title": "autono login-items stop --json",
-  "description": "RunningOutput is `login-items start --json` and `login-items stop --json`: whether the scheduler runs now, and what the command changed."
+  "description": "RunningOutput is `login-items start --json` and `login-items stop --json`: whether the daemon runs now, and what the command changed."
 }

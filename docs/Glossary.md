@@ -20,6 +20,8 @@ The terms the code and the docs use, each defined as the code has it.
 - **Origin**: how an occurrence came: `event`, `manual`, `catch-up` or `backfill`; a clock event is stored as `schedule`. Programs read it as `PA_TRIGGER`, prompts as `{{trigger}}`. ^origin
 
 ## When it runs
+- **Daemon**: the one long-running process (`autono daemon`), started at login: it runs the [[#^pipeline|pipeline]], the streams, the gatherers and the remotes' sessions, keeps the graph and answers commands over its socket. ^daemon
+- **Scheduler**: the daemon's part that works out what's due, the [[#^clock|clock]] and the [[#^dispatcher|dispatcher]] (its state is `scheduler-state.json`); never the process as a whole. ^scheduler
 - **Pipeline**: the daemon's path from the clock and streams to the dispatcher: it offers each event to the hooks listening, admits it (staleness, rate, loop pause) and records what's missed. ^pipeline
 - **Dispatcher**: the daemon's one run queue: a hook never overlaps itself, waiting occurrences batch or queue (up to 50), and queued runs go one at a time, soonest-stale first. ^dispatcher
 - **Staleness**: how late an occurrence may still run, after its scheduled time or its event's. ^staleness
@@ -32,7 +34,7 @@ The terms the code and the docs use, each defined as the code has it.
 - **Dependency**: a thing that must hold before a run (`engine.Dependency`): an OS **permission**, a **sign-in** (without it a run ends `needs-reauth`), an [[#^external-app|external app]], a stream or a plugin. Whatever depends on things has one list (`engine.Dependencies`), each row a dependency and whether it's needed **off** (only an app can be: it's **held**, quit for the run and reopened after). A stream and a plugin depend on things in turn (`engine.Dependent`), so the lists form a graph, walked once per check; each dependency answers for itself (its problem, its outcome, whether it's untrusted, its row's view), and one that resolves itself (`Resolvable`: an app opened or quit) does so before a run. ^dependency
 - **Dependents**: what depends on a thing, on every thing's view (`dependents`: each `{name, off}`), from one index of every installation's walk. ^dependents
 - **Trust**: my approval of an installation (`trust.Approval`): what it can reach, its program and its trigger. Trusting one also trusts the untrusted streams and apps it depends on; a change makes it untrusted again. One review over any installation (`App.ReviewTrust`). ^trust
-- **Readiness**: the one answer to whether a hook may run (`engine.Readiness`, from `App.Assess`): its settings, its problems (a broken config is its one problem), its own trust kept apart, and whether a problem keeps it from running. Its view's standing, the scheduler's, setup's turn-on step and the keeper's "what's on" all read it. ^readiness
+- **Readiness**: the one answer to whether a hook may run (`engine.Readiness`, from `App.Assess`): its settings, its problems (a broken config is its one problem), its own trust kept apart, and whether a problem keeps it from running. Its view's standing, the daemon's, setup's turn-on step and the keeper's "what's on" all read it. ^readiness
 - **Problem**: one reason something can't run. In the engine a value (`problem.Problem`: what's wrong, its fix, the thing it's about and the path that reached it), phrased only when shown ("its stream keys is paused"); in output one shape (`runstatus.Problem`: `text`, `fix`, `untrusted` for its own trust, `stream` for its stream's), which a doctor finding embeds. ^problem
 
 ## What it shows

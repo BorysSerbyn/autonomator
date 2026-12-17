@@ -142,7 +142,7 @@ func checkInChild() map[string]permissions.Status {
 			}
 		}
 	}
-	logf("permissions: a fresh check failed (%v): checking in the scheduler itself", err)
+	logf("permissions: a fresh check failed (%v): checking in the daemon itself", err)
 	return checkHere()
 }
 

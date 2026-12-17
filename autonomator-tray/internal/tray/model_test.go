@@ -45,8 +45,8 @@ const (
 		`{"action":"show-run","remote":"homelab","routine":"homelab:backup","text":"homelab: backup failed","run":"homelab:r2","failed":true,"health":"error"},` +
 		`{"action":"show-run","remote":"homelab","routine":"homelab:tell","section":"hooks","review":true,"text":"homelab: tell can't run","health":"error"},` +
 		`{"action":"show-remotes","remote":"nas","text":"nas can't be reached (since 2 minutes ago)","health":"error"}],` +
-		`"remotes":[{"name":"homelab","state":"connected","since":"2026-11-17T08:00:00Z","schedulerAlive":true,"health":"error","rowsRevision":3,"notificationsRevision":1},` +
-		`{"name":"nas","state":"unreachable","since":"2026-11-17T08:03:00Z","schedulerAlive":false,"health":"error","rowsRevision":0,"notificationsRevision":0}]}`
+		`"remotes":[{"name":"homelab","state":"connected","since":"2026-11-17T08:00:00Z","health":"error","rowsRevision":3,"notificationsRevision":1},` +
+		`{"name":"nas","state":"unreachable","since":"2026-11-17T08:03:00Z","health":"error","rowsRevision":0,"notificationsRevision":0}]}`
 	lineNoHeartbeat = `{"schemaVersion":4,"updatedAt":"2026-11-17T08:05:00Z","health":"ok","busy":true,"routines":[]}`
 )
 

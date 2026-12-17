@@ -72,7 +72,7 @@ func newRemotesCmd() *cobra.Command {
 	list := &cobra.Command{
 		Use:         "list",
 		Annotations: readOnly(),
-		Short:       "List the remotes, each as the scheduler last saw it (unknown until it has)",
+		Short:       "List the remotes, each as the daemon last saw it (unknown until it has)",
 		Args:        cobra.NoArgs,
 		RunE: withApp(func(cmd *cobra.Command, a *engine.App, _ []string) error {
 			rows := remoteViews(a.Remotes())

@@ -48,7 +48,7 @@
         },
         "staleTitle": {
           "type": "string",
-          "description": "StaleTitle and StaleText say that the scheduler isn't updating its\nstatus, above its list."
+          "description": "StaleTitle and StaleText say that the daemon isn't updating its\nstatus, above its list."
         },
         "staleText": {
           "type": "string"
@@ -129,7 +129,7 @@
     },
     "state": {
       "type": "string",
-      "description": "State is where the scheduler saves what must outlive a restart: runs, trust,\nnotifications."
+      "description": "State is where the daemon saves what must outlive a restart: runs, trust,\nnotifications."
     },
     "mcpChanges": {
       "type": "string",

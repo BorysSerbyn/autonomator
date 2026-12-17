@@ -119,7 +119,7 @@ func TestChangesTakeEffectAtOnce(t *testing.T) {
 	within(t, "the stream stopped", at, func() bool { return syscall.Kill(pid, 0) != nil })
 }
 
-func TestDoctorSeesASignInMadeAfterTheSchedulerStarted(t *testing.T) {
+func TestDoctorSeesASignInMadeAfterTheDaemonStarted(t *testing.T) {
 	a := testApp(t)
 	addOnEvents(t, a, "backup", "program.yaml", "executable: ./act\nwrites: false\nschedule: \"0 2 * * *\"\nsecrets:\n  - name: token\n", "true\n")
 	startDaemon(t, a, "backup")

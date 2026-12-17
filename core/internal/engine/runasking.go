@@ -37,10 +37,10 @@ func (a *App) RunByDaemon(ctx context.Context, q RunAsked, log io.Writer) (*RunR
 		return nil
 	})
 	if err != nil {
-		return nil, errSchedulerDown
+		return nil, errDaemonDown
 	}
 	if err := conn.Send(serve.Request{ID: 1, Command: askRun, Args: map[string]any{"run": q}}); err != nil {
-		return nil, errSchedulerDown
+		return nil, errDaemonDown
 	}
 	for {
 		var m remote.Message

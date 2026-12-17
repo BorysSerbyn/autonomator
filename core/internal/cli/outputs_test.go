@@ -59,7 +59,7 @@ func TestJSONErrors(t *testing.T) {
 	}
 }
 
-func TestWatchStatusFollowsTheScheduler(t *testing.T) {
+func TestWatchStatusFollowsTheDaemon(t *testing.T) {
 	a := enginetest.Fixture(t, nil, nil)
 	r, w := io.Pipe()
 	ctx, cancel := context.WithCancel(context.Background())
@@ -75,12 +75,12 @@ func TestWatchStatusFollowsTheScheduler(t *testing.T) {
 		must(t, json.Unmarshal(lines.Bytes(), &s))
 		return s
 	}
-	if s := next(); s.Health != runstatus.HealthError || len(s.Reasons) != 1 || !strings.HasPrefix(s.Reasons[0].Text, "the scheduler isn't running") {
-		t.Fatalf("no scheduler: %+v", s)
+	if s := next(); s.Health != runstatus.HealthError || len(s.Reasons) != 1 || !strings.HasPrefix(s.Reasons[0].Text, "the daemon isn't running") {
+		t.Fatalf("no daemon: %+v", s)
 	}
 	enginetest.Daemon(t, a.Layout.Config())
-	if s := next(); s.ValidUntil == nil || slices.ContainsFunc(s.Reasons, func(r runstatus.Reason) bool { return strings.HasPrefix(r.Text, "the scheduler isn't running") }) {
-		t.Fatalf("its scheduler's: %+v", s)
+	if s := next(); s.ValidUntil == nil || slices.ContainsFunc(s.Reasons, func(r runstatus.Reason) bool { return strings.HasPrefix(r.Text, "the daemon isn't running") }) {
+		t.Fatalf("its daemon's: %+v", s)
 	}
 	cancel()
 	go func() { _, _ = io.Copy(io.Discard, r) }()

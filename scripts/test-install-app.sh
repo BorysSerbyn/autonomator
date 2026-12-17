@@ -43,17 +43,17 @@ loaded() { [ -f "$tmp/state/$1" ]; }
 run stop_agent dev.test.ui || fail "stop_agent of an agent that isn't loaded failed"
 run stop_agent dev.test.ui || fail "stop_agent failed the second time"
 
-: > "$tmp/state/dev.test.scheduler"
-run stop_agent dev.test.scheduler || fail "stop_agent of a loaded agent failed"
-loaded dev.test.scheduler && fail "stop_agent left the agent loaded"
-run load_agent "$tmp/dev.test.scheduler.plist" dev.test.scheduler || fail "load_agent after a stop failed"
-loaded dev.test.scheduler || fail "load_agent didn't load the agent"
+: > "$tmp/state/dev.test.daemon"
+run stop_agent dev.test.daemon || fail "stop_agent of a loaded agent failed"
+loaded dev.test.daemon && fail "stop_agent left the agent loaded"
+run load_agent "$tmp/dev.test.daemon.plist" dev.test.daemon || fail "load_agent after a stop failed"
+loaded dev.test.daemon || fail "load_agent didn't load the agent"
 
-run load_agent "$tmp/dev.test.scheduler.plist" dev.test.scheduler || fail "load_agent of a loaded agent failed"
-loaded dev.test.scheduler || fail "the reloaded agent isn't loaded"
+run load_agent "$tmp/dev.test.daemon.plist" dev.test.daemon || fail "load_agent of a loaded agent failed"
+loaded dev.test.daemon || fail "the reloaded agent isn't loaded"
 
 run disabled off.agent || fail "disabled missed a disabled agent"
-if run disabled dev.test.scheduler; then fail "disabled reported an enabled agent"; fi
+if run disabled dev.test.daemon; then fail "disabled reported an enabled agent"; fi
 
 cat > "$tmp/bin/security" <<'EOF2'
 #!/usr/bin/env bash
@@ -124,31 +124,36 @@ cat > "$tmp/bin/systemctl" <<'EOF2'
 #!/usr/bin/env bash
 [ "$1" = --user ] && shift
 echo "$*" >> "$FAKE_SYSTEMD/calls"
-case $1 in
-  show-environment) echo "HOME=$HOME" ;;
-  is-enabled) [ "$2" = --quiet ] && shift; [ -f "$FAKE_SYSTEMD/$2.enabled" ] ;;
-  enable) : > "$FAKE_SYSTEMD/$2.enabled" ;;
-  disable) rm -f "$FAKE_SYSTEMD/$2.enabled" ;;
-  start|restart) : > "$FAKE_SYSTEMD/$2.running" ;;
-  stop) rm -f "$FAKE_SYSTEMD/$2.running" ;;
-  daemon-reload) ;;
-  *) exit 0 ;;
-esac
+verb=$1 now=""
+shift
+[ "${1:-}" != --quiet ] || shift
+[ "${1:-}" != --now ] || { now=1; shift; }
+for unit in "$@"; do
+  case $verb in
+    is-enabled) [ -f "$FAKE_SYSTEMD/$unit.enabled" ] || exit 1 ;;
+    enable) : > "$FAKE_SYSTEMD/$unit.enabled" ;;
+    disable) rm -f "$FAKE_SYSTEMD/$unit.enabled"; [ -z "$now" ] || rm -f "$FAKE_SYSTEMD/$unit.running" ;;
+    start|restart) : > "$FAKE_SYSTEMD/$unit.running" ;;
+    stop) rm -f "$FAKE_SYSTEMD/$unit.running" ;;
+  esac
+done
+[ "$verb" != show-environment ] || echo "HOME=$HOME"
 EOF2
 chmod +x "$tmp/bin/systemctl"
 app() {
-  local os=$1 dir=$2 res bin ui sched exes
+  local os=$1 dir=$2 res bin ui daemon retired exes
   if [ "$os" = macos ]; then
-    res="$dir/Contents/Resources" bin="$dir/Contents/MacOS" ui=dev.acme.ui sched=dev.acme.scheduler exes="acme AutonomatorUI"
+    res="$dir/Contents/Resources" bin="$dir/Contents/MacOS" ui=dev.acme.ui daemon=dev.acme.daemon retired=dev.acme.scheduler
+    exes="acme AutonomatorUI"
   else
-    res="$dir/share/acme" bin="$dir/bin" ui=acme-tray.desktop sched=acme-scheduler.service
+    res="$dir/share/acme" bin="$dir/bin" ui=acme-tray.desktop daemon=acme-daemon.service retired=acme-scheduler.service
     exes="acme autonomator-tray autonomator-windows"
   fi
   mkdir -p "$res/tray" "$bin"
   for e in $exes; do printf '#!/bin/sh\n' > "$bin/$e" && chmod +x "$bin/$e"; done
   cp "$repo/scripts/install-app.sh" "$repo/scripts/"*.in "$res/"
-  printf 'OS=%s\nNAME="Acme"\nCOMMAND=acme\nFOLDER=acme\nVERSION=9\nBUNDLE_ID=dev.acme\nUI_LABEL=%s\nSCHED_LABEL=%s\nKEYCHAIN_SERVICE=dev.acme\n' \
-    "$os" "$ui" "$sched" > "$res/install.env"
+  printf 'OS=%s\nNAME="Acme"\nCOMMAND=acme\nFOLDER=acme\nVERSION=9\nBUNDLE_ID=dev.acme\nUI_LABEL=%s\nDAEMON_LABEL=%s\nRETIRED_DAEMON_LABEL=%s\nKEYCHAIN_SERVICE=dev.acme\n' \
+    "$os" "$ui" "$daemon" "$retired" > "$res/install.env"
 }
 h="$tmp/server/home dir"
 rm -rf "$tmp/server" "$tmp/state"
@@ -166,7 +171,7 @@ out=$(inst install --server) || fail "server: installing a server over a desktop
 [ ! -e "$dest/bin/autonomator-tray" ] && [ ! -e "$dest/bin/autonomator-windows" ] || fail "server: the tray or the windows app is installed"
 [ ! -e "$h/.config/autostart/acme-tray.desktop" ] && [ ! -e "$h/.local/share/applications/acme.desktop" ] ||
   fail "server: the tray's autostart or app menu entry is left"
-[ -f "$tmp/state/acme-scheduler.service.running" ] || fail "server: the scheduler isn't running"
+[ -f "$tmp/state/acme-daemon.service.running" ] || fail "server: the daemon isn't running"
 out=$(inst install --to "$dest" --server) || fail "server: the update failed: $out"
 [ "$(kind)" = server ] && [ "$(grep -c '^INSTALL_KIND=' "$dest/share/acme/install.env")" = 1 ] || fail "server: the update didn't keep the kind once"
 out=$(inst install) || fail "server: installing a desktop over a server failed: $out"
@@ -176,8 +181,31 @@ printf '#!/bin/sh\n' | tee "$dest/bin/automator-tray" > "$dest/bin/automator-win
 out=$(inst install) || fail "old names: the update failed: $out"
 [ ! -e "$dest/bin/automator-tray" ] && [ ! -e "$dest/bin/automator-windows" ] || fail "old names: the update left the automator-* binaries"
 grep -qx "Exec=\"$dest/bin/autonomator-tray\"" "$h/.config/autostart/acme-tray.desktop" || fail "old names: the autostart entry doesn't run autonomator-tray"
+units="$h/.config/systemd/user"
+for was in enabled disabled; do
+  rm -f "$tmp/state/acme-daemon.service.enabled" "$units/acme-daemon.service"
+  : > "$units/acme-scheduler.service" && : > "$tmp/state/acme-scheduler.service.running"
+  if [ $was = enabled ]; then : > "$tmp/state/acme-scheduler.service.enabled"; fi
+  out=$(inst install) || fail "old daemon unit ($was): the update failed: $out"
+  [ ! -e "$units/acme-scheduler.service" ] && [ ! -e "$tmp/state/acme-scheduler.service.running" ] &&
+    [ ! -e "$tmp/state/acme-scheduler.service.enabled" ] || fail "old daemon unit ($was): the update left it, which would start a second daemon"
+  [ -f "$tmp/state/acme-daemon.service.running" ] || fail "old daemon unit ($was): the daemon isn't running"
+  case $was in
+    enabled) [ -f "$tmp/state/acme-daemon.service.enabled" ] || fail "old daemon unit: the daemon no longer starts at login" ;;
+    disabled) [ ! -f "$tmp/state/acme-daemon.service.enabled" ] || fail "old daemon unit: a daemon turned off at login was turned on" ;;
+  esac
+done
+agents="$h/Library/LaunchAgents"
+mkdir -p "$agents"
+: > "$agents/dev.acme.scheduler.plist" && : > "$tmp/state/dev.acme.scheduler" && echo dev.acme.scheduler >> "$tmp/state/disabled"
+HOME="$h" OS=macos files_only="" DAEMON_LABEL=dev.acme.daemon RETIRED_DAEMON_LABEL=dev.acme.scheduler FOLDER=acme run retire_daemon ||
+  fail "old LaunchAgent: retire_daemon failed"
+if [ -e "$agents/dev.acme.scheduler.plist" ] || loaded dev.acme.scheduler; then
+  fail "old LaunchAgent: it's left, which would start a second daemon"
+fi
+grep -qx dev.acme.daemon "$tmp/state/disabled" || fail "old LaunchAgent: a daemon turned off at login was turned on"
 for os in macos linux; do
-  out=$(OS=$os files_only='' UI_LABEL=ui SCHED_LABEL=sched bash -c '. "$1"; stop_agent() { :; }; systemctl() { :; }; stop_copies() { echo "$1"; }; stop_tray() { echo "$1"; }; close_windows() { echo "$1"; }; stop_items /app' _ "$repo/scripts/install-app.sh")
+  out=$(OS=$os files_only='' UI_LABEL=ui DAEMON_LABEL=daemon bash -c '. "$1"; stop_agent() { :; }; systemctl() { :; }; stop_copies() { echo "$1"; }; stop_tray() { echo "$1"; }; close_windows() { echo "$1"; }; stop_items /app' _ "$repo/scripts/install-app.sh")
   case $out in *AutomatorUI* | *automator-tray*automator-windows*) ;; *) fail "old names: $os's update doesn't stop them: $out" ;; esac
 done
 app macos "$tmp/server/mac.app"

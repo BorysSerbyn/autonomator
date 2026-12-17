@@ -151,7 +151,7 @@ func trustedTooText(called, name, of string) string {
 
 func Sections() []Section {
 	stale := func(s Section) Section {
-		s.StaleTitle, s.StaleText = "Not responding", "The scheduler isn't updating its status, so what's shown may be out of date."
+		s.StaleTitle, s.StaleText = "Not responding", "The daemon isn't updating its status, so what's shown may be out of date."
 		return s
 	}
 	return []Section{

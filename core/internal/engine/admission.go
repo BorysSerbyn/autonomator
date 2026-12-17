@@ -70,7 +70,7 @@ func (r *automationAction) admit(ctx context.Context, a *App, d dispatch.Due) (o
 		return occ, false
 	}
 	if !untilFullyAwake(ctx, name) {
-		err := errors.New("interrupted before it started (the scheduler stopped while waiting for the computer to wake fully)")
+		err := errors.New("interrupted before it started (the daemon stopped while waiting for the computer to wake fully)")
 		logf("%s: %v", name, err)
 		run := runOutcome(d.Occurrence.At(), time.Now(), nil, err)
 		run.QueuedAt = d.QueuedAt

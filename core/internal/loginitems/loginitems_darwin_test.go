@@ -36,17 +36,17 @@ func writeFile(t *testing.T, path, text string) {
 	}
 }
 
-func TestStartLoadsTheSchedulerOnce(t *testing.T) {
+func TestStartLoadsTheDaemonOnce(t *testing.T) {
 	dir, calls := fakeLaunchctl(t)
 	labels := Labels()
 	home, _ := os.UserHomeDir()
-	plist := filepath.Join(home, "Library", "LaunchAgents", labels["scheduler"]+".plist")
+	plist := filepath.Join(home, "Library", "LaunchAgents", labels["daemon"]+".plist")
 	if _, err := Start(labels); err == nil || !strings.Contains(err.Error(), "install") {
 		t.Fatalf("not installed: %v", err)
 	}
 	writeFile(t, plist, "<plist/>")
 	out, err := Start(labels)
-	if err != nil || !out.Changed || out.Scheduler != "running" {
+	if err != nil || !out.Changed || out.Daemon != "running" {
 		t.Fatal(out, err)
 	}
 	if !hasCall(calls(), "launchctl bootstrap "+launchdDomain()+" "+plist) {
@@ -63,11 +63,11 @@ func TestStartLoadsAnAgentTurnedOffAndRetries(t *testing.T) {
 	dir, calls := fakeLaunchctl(t)
 	labels := Labels()
 	home, _ := os.UserHomeDir()
-	writeFile(t, filepath.Join(home, "Library", "LaunchAgents", labels["scheduler"]+".plist"), "<plist/>")
+	writeFile(t, filepath.Join(home, "Library", "LaunchAgents", labels["daemon"]+".plist"), "<plist/>")
 	writeFile(t, filepath.Join(dir, "disabled"), `disabled services = {
-	"`+labels["scheduler"]+`" => disabled
+	"`+labels["daemon"]+`" => disabled
 }`)
-	writeFile(t, filepath.Join(dir, "fail."+labels["scheduler"]), "2")
+	writeFile(t, filepath.Join(dir, "fail."+labels["daemon"]), "2")
 	if _, err := Start(labels); err != nil {
 		t.Fatal(err)
 	}
@@ -80,23 +80,23 @@ func TestStartLoadsAnAgentTurnedOffAndRetries(t *testing.T) {
 	if strings.Join(verbs, " ") != "enable bootstrap bootstrap bootstrap disable" {
 		t.Fatalf("%q", calls())
 	}
-	_ = os.Remove(filepath.Join(dir, "loaded."+labels["scheduler"]))
-	writeFile(t, filepath.Join(dir, "fail."+labels["scheduler"]), "9")
+	_ = os.Remove(filepath.Join(dir, "loaded."+labels["daemon"]))
+	writeFile(t, filepath.Join(dir, "fail."+labels["daemon"]), "9")
 	if _, err := Start(labels); err == nil || !strings.Contains(err.Error(), "Input/output error") {
 		t.Fatal(err)
 	}
 }
 
-func TestStopBootsOutTheSchedulerAndTheMenuBarApp(t *testing.T) {
+func TestStopBootsOutTheDaemonAndTheMenuBarApp(t *testing.T) {
 	dir, calls := fakeLaunchctl(t)
 	labels := Labels()
-	writeFile(t, filepath.Join(dir, "loaded."+labels["scheduler"]), "")
+	writeFile(t, filepath.Join(dir, "loaded."+labels["daemon"]), "")
 	writeFile(t, filepath.Join(dir, "loaded."+labels["ui"]), "4242")
 	out, err := Stop(labels, t.TempDir(), []int{os.Getpid(), 4242})
-	if err != nil || !out.Changed || out.Scheduler != "stopped" || out.UIStopped {
+	if err != nil || !out.Changed || out.Daemon != "stopped" || out.UIStopped {
 		t.Fatal(out, err)
 	}
-	if !hasCall(calls(), "launchctl bootout "+launchdDomain()+"/"+labels["scheduler"]) ||
+	if !hasCall(calls(), "launchctl bootout "+launchdDomain()+"/"+labels["daemon"]) ||
 		hasCall(calls(), "launchctl bootout "+launchdDomain()+"/"+labels["ui"]) {
 		t.Fatalf("%q", calls())
 	}

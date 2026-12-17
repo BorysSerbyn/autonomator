@@ -23,9 +23,9 @@ import (
 
 func logTime(t time.Time) string { return t.Local().Format("2006-01-02 15:04:05") }
 
-func withSchedulerLog(t *testing.T, text string) {
+func withDaemonLog(t *testing.T, text string) {
 	t.Helper()
-	swap(t, &engine.SchedulerLog, func(time.Time) (string, error) { return text, nil })
+	swap(t, &engine.DaemonLog, func(time.Time) (string, error) { return text, nil })
 }
 
 func readZip(t *testing.T, path string) map[string]string {
@@ -61,7 +61,7 @@ func TestRoutineLogs(t *testing.T) {
 		"slack said invalid_auth for token=xoxb-1234567890-abcdefghij in "+home+"/notes")
 	latest := saveRun(t, a, "standup", now.Add(-time.Hour), runstatus.OutcomeSuccess, "")
 	during := now.Add(-2*time.Hour + 10*time.Second)
-	withSchedulerLog(t, logTime(now.Add(-4*time.Hour))+" standup: before the runs asked for\n"+logTime(during)+" other: running alongside it\n")
+	withDaemonLog(t, logTime(now.Add(-4*time.Hour))+" standup: before the runs asked for\n"+logTime(during)+" other: running alongside it\n")
 
 	res := cliJSON[engine.LogsOutput](t, cfg, "routines", "logs", "standup", "--runs", "2")
 	if !slices.Equal(res.Runs, []string{latest, failed}) {

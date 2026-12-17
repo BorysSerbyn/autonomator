@@ -166,24 +166,24 @@ case $(uname -s) in
     app="$HOME/Applications/$name.app"
     [ -d "$app" ] || fail "no app at $app"
     codesign --verify --deep --strict "$app" || fail "the installed app's signature doesn't verify"
-    ls "$HOME"/Library/LaunchAgents/*."$command".ui.plist "$HOME"/Library/LaunchAgents/*."$command".scheduler.plist >/dev/null ||
+    ls "$HOME"/Library/LaunchAgents/*."$command".ui.plist "$HOME"/Library/LaunchAgents/*."$command".daemon.plist >/dev/null ||
       fail "no LaunchAgents"
-    plist=$(ls "$HOME"/Library/LaunchAgents/*."$command".scheduler.plist)
-    plutil -lint -s "$plist" || fail "the scheduler's LaunchAgent isn't a valid plist"
+    plist=$(ls "$HOME"/Library/LaunchAgents/*."$command".daemon.plist)
+    plutil -lint -s "$plist" || fail "the daemon's LaunchAgent isn't a valid plist"
     [ "$(plutil -extract ProgramArguments.0 raw -o - "$plist")" = "$app/Contents/MacOS/$command" ] ||
-      fail "the scheduler's LaunchAgent doesn't run the installed app"
-    [ "$(plutil -extract StandardOutPath raw -o - "$plist")" = "$HOME/Library/Logs/$folder/scheduler.log" ] ||
-      fail "the scheduler's LaunchAgent doesn't log to the app's log"
+      fail "the daemon's LaunchAgent doesn't run the installed app"
+    [ "$(plutil -extract StandardOutPath raw -o - "$plist")" = "$HOME/Library/Logs/$folder/daemon.log" ] ||
+      fail "the daemon's LaunchAgent doesn't log to the app's log"
     plutil -lint -s "$HOME"/Library/LaunchAgents/*."$command".ui.plist || fail "the UI's LaunchAgent isn't a valid plist"
     ;;
   Linux)
     app="$HOME/.local/lib/$folder"
     [ -x "$app/bin/$command" ] || fail "no app at $app"
-    unit="$XDG_CONFIG_HOME/systemd/user/$command-scheduler.service"
-    grep -qxF "ExecStart=\"$app/bin/$command\" daemon" "$unit" || fail "the scheduler unit doesn't run the installed app"
+    unit="$XDG_CONFIG_HOME/systemd/user/$command-daemon.service"
+    grep -qxF "ExecStart=\"$app/bin/$command\" daemon" "$unit" || fail "the daemon unit doesn't run the installed app"
     grep -qxF "Environment=\"PATH=$HOME/.local/bin:$HOME/.local/bin:/opt/homebrew/bin:/home/linuxbrew/.linuxbrew/bin:/usr/local/bin:/usr/bin:/bin:/usr/sbin:/sbin\"" "$unit" ||
-      fail "the scheduler unit's PATH isn't one quoted assignment"
-    grep -qxF "Description=$name scheduler (runs routines on their schedules)" "$unit" || fail "the scheduler unit doesn't name the app"
+      fail "the daemon unit's PATH isn't one quoted assignment"
+    grep -qxF "Description=$name daemon (runs routines on their schedules and hooks on events)" "$unit" || fail "the daemon unit doesn't name the app"
     [ -x "$app/bin/autonomator-tray" ] || fail "no tray beside the CLI"
     entry="$XDG_CONFIG_HOME/autostart/$command-tray.desktop"
     grep -qx "Exec=\"$app/bin/autonomator-tray\"" "$entry" || fail "the tray's autostart entry doesn't run the installed tray"
@@ -194,6 +194,17 @@ case $(uname -s) in
     grep -qx "Icon=$app/share/$folder/tray/app.png" "$menu" || fail "the app menu entry's icon isn't the app's"
     ;;
 esac
+
+echo "--- the daemon's login item under its old name"
+case $(uname -s) in
+  Darwin) env_file="$app/Contents/Resources/install.env" retired_dir="$HOME/Library/LaunchAgents" retired_ext=.plist ;;
+  *) env_file="$app/share/$folder/install.env" retired_dir="$XDG_CONFIG_HOME/systemd/user" retired_ext="" ;;
+esac
+retired=$(sed -n 's/^RETIRED_DAEMON_LABEL=//p' "$env_file")
+[ -n "$retired" ] || fail "install.env names no retired daemon label"
+: > "$retired_dir/$retired$retired_ext"
+"$installer" --from "$sandbox/$(basename "$artifact")" --yes --files-only >/dev/null
+[ ! -e "$retired_dir/$retired$retired_ext" ] || fail "updating left the daemon's login item under its old name, which would start a second one"
 
 echo "--- the model backend"
 "$cli" settings get llm.backend --json | grep -q '"isDefault": *true' || fail "--yes chose a model backend"

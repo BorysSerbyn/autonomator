@@ -31,9 +31,10 @@ FOLDER    := $(call install_var,FOLDER)
 
 BUNDLE_ID := $(BUNDLE_PREFIX).$(CLI)
 UI_LABEL  := $(BUNDLE_ID).ui
-SCHED_LABEL := $(BUNDLE_ID).scheduler
+DAEMON_LABEL := $(BUNDLE_ID).daemon
+RETIRED_DAEMON_LABEL := $(BUNDLE_ID).scheduler
 LINUX_UI_LABEL := $(CLI)-tray.desktop
-LINUX_SCHED_LABEL := $(CLI)-scheduler.service
+LINUX_DAEMON_LABEL := $(CLI)-daemon.service
 CORE_BIN  := $(BUILD)/$(CLI)
 DIST      := $(BUILD)/dist
 AUTONOMATOR := github.com/BorysSerbyn/autonomator/core/autonomator
@@ -50,7 +51,8 @@ FOLDER=$(FOLDER)
 VERSION=$(VERSION)
 BUNDLE_ID=$(BUNDLE_ID)
 UI_LABEL=$(LINUX_UI_LABEL)
-SCHED_LABEL=$(LINUX_SCHED_LABEL)
+DAEMON_LABEL=$(LINUX_DAEMON_LABEL)
+RETIRED_DAEMON_LABEL=$(CLI)-scheduler.service
 KEYCHAIN_SERVICE=$(BUNDLE_ID)
 endef
 define WINDOWS_INSTALL_ENV
@@ -61,7 +63,8 @@ FOLDER=$(FOLDER)
 VERSION=$(VERSION)
 BUNDLE_ID=$(BUNDLE_ID)
 UI_LABEL=$(CLI)-tray
-SCHED_LABEL=$(CLI)-scheduler
+DAEMON_LABEL=$(CLI)-daemon
+RETIRED_DAEMON_LABEL=$(CLI)-scheduler
 URL_SCHEME=$(CLI)-tray
 KEYCHAIN_SERVICE=$(BUNDLE_ID)
 endef

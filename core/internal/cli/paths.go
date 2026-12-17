@@ -19,7 +19,7 @@ type PathsOutput struct {
 	Automations string          `json:"automations" desc:"Automations and Streams are the folders of the app's copy of what was\nadded: a prompt in its prompts folder, a program in its programs folder."`
 	Streams     string          `json:"streams,omitempty"`
 	History     string          `json:"history"`
-	State       string          `json:"state" desc:"State is where the scheduler saves what must outlive a restart: runs, trust,\nnotifications."`
+	State       string          `json:"state" desc:"State is where the daemon saves what must outlive a restart: runs, trust,\nnotifications."`
 	MCPChanges  string          "json:\"mcpChanges\" desc:\"MCPChanges logs every side-effecting call made through `mcp serve`.\""
 	FrontendLog string          `json:"frontendLog" desc:"FrontendLog is the log a frontend keeps there, if it keeps one: the\nLinux tray writes its own, and its windows', to it."`
 	Templates   string          `json:"templates,omitempty" desc:"Templates is where the app's templates are (empty if unknown)."`

@@ -2,7 +2,7 @@ Back to [[Home]]. See also [[Guides/Routines|Routines]], [[Guides/Writing a hook
 
 The menu bar app (autonomator-ui, macOS) starts at login. On Linux the tray takes its place: see [[#The Linux tray|The Linux tray]]; on Windows too: [[#The tray on Windows|The tray on Windows]]. It's an hourglass in the menu bar with a status dot, and one window for everything else; everything it does is also a `autono` command.
 
-**Quit** stops the app: the menu bar app and the scheduler, so no routine runs until you open it again. Both start again at your next login, as before. **Opening the app** (**Autonomator** in `~/Applications`, Spotlight or Launchpad) starts the scheduler if it isn't running; opening it while it runs opens **Setup** while setup has steps left, else **Settings** (a click on one of its notifications opens only what it's about). In a terminal, `autono login-items stop` and `autono login-items start` do the same.
+**Quit** stops the app: the menu bar app and the daemon, so no routine runs until you open it again. Both start again at your next login, as before. **Opening the app** (**Autonomator** in `~/Applications`, Spotlight or Launchpad) starts the daemon if it isn't running; opening it while it runs opens **Setup** while setup has steps left, else **Settings** (a click on one of its notifications opens only what it's about). In a terminal, `autono login-items stop` and `autono login-items start` do the same.
 
 ## The dot
 | Dot | Means |
@@ -11,7 +11,7 @@ The menu bar app (autonomator-ui, macOS) starts at login. On Linux the tray take
 | Green, pulsing | A routine is running |
 | Yellow | Nothing is wrong, but a notification waits for you to acknowledge it (anything red wins) |
 | Grey | No automations are enabled |
-| Red | Something needs you: a routine failed, was missed or skipped, needs a sign-in or can't be scheduled; setup isn't finished; or the scheduler isn't responding |
+| Red | Something needs you: a routine failed, was missed or skipped, needs a sign-in or can't be scheduled; setup isn't finished; or the daemon isn't responding |
 
 ## The menu
 - The version, then the status: "All good", or **why it's red**, one line per reason. While routines' notifications wait for you to acknowledge them, the first line is "Needs acknowledgement", with a yellow dot: click it for [[#Notifications]]. A run that failed, needs a sign-in, or was skipped or missed has a red dot before it. Hover a reason for the detail; click it to open its routine's (or hook's) screen on the run it's about, or, when nothing ran (it isn't trusted, say), on [[#Turning one on|its review]]. [[Guides/Troubleshooting|Troubleshooting]] lists the reasons and their fixes
@@ -19,7 +19,7 @@ The menu bar app (autonomator-ui, macOS) starts at login. On Linux the tray take
 - **Manage Updates…**, on its own between separators: opens [[#Updates]]. Under it, "v4.0.0 available" when a newer release is out, or "Updating to v4.0.0…" while one installs (the app restarts when it's done)
 - **Automations ›**: **All Automations…**, then each routine and hook with its icon and status ("Next: tomorrow 09:20", "Paused", "Waiting for events", "Running since 09:20", "digest failed"); a running one's dot pulses. Click one to open it, on its review when it needs turning on. It lists at most 10, those running or with a problem first; "And N more…" opens the rest
 - **Notifications**, with how many wait for you to acknowledge ("Notifications (2)"): opens [[#Notifications]]
-- **Settings**, **Quit** (the scheduler stops too)
+- **Settings**, **Quit** (the daemon stops too)
 
 Everything the menu opens shows in [[#The window|the app's window]].
 
@@ -88,7 +88,7 @@ Every notification the app keeps, in one list: the ones waiting for you to ackno
 Each notification also shows on your desktop when it comes, and clicking it there does the same as here. macOS asks once whether the app may show notifications; until you allow it, they wait.
 
 ## The Linux tray
-In a Linux desktop session the tray (autonomator-tray) shows the same icon and dot in the system tray: the dot dims and brightens while a routine runs. Its menu is the menu bar app's, and so are its notifications and what a click on one opens. It starts at login. **Quit** stops it and the scheduler, as on macOS, until you open the app again or log in again. The app is in your desktop's app menu (search for **Autonomator**): opening it starts the scheduler and brings the tray back, or, while the tray runs, opens Setup or Settings as on macOS. The tray's log is `frontend.log` in the data folder (see [[Guides/Troubleshooting#Logs|Logs]]).
+In a Linux desktop session the tray (autonomator-tray) shows the same icon and dot in the system tray: the dot dims and brightens while a routine runs. Its menu is the menu bar app's, and so are its notifications and what a click on one opens. It starts at login. **Quit** stops it and the daemon, as on macOS, until you open the app again or log in again. The app is in your desktop's app menu (search for **Autonomator**): opening it starts the daemon and brings the tray back, or, while the tray runs, opens Setup or Settings as on macOS. The tray's log is `frontend.log` in the data folder (see [[Guides/Troubleshooting#Logs|Logs]]).
 
 Its window is the menu bar app's ([[#The window]]), with the same sections and screens; what the tray opens shows in it, and the window comes to the front. Back and Forward are Alt+Left and Alt+Right; the mouse's back and forward buttons do nothing there. A routine's screen has the same controls and tabs (**Overview**, **Runs**, **Memories**, **Settings**), but no days-and-time picker: its schedule is its `schedule` setting, in cron, under **Settings**. A program's is the menu bar app's too; what **Dry Run** does with it is written under the controls. **Turn On…** opens its review above the tabs, and so does a hook's **Fire…** with its sample event; the permissions rows are the menu bar app's, and on Linux, where most permissions aren't checked, there are usually none, and a reason about a hook with no run opens its screen.
 
@@ -97,4 +97,4 @@ When the window can't open (no display, no OpenGL), the tray says why in an aler
 On GNOME the tray needs the AppIndicator extension (Ubuntu has it on); see [[Guides/Getting started#On Linux|On Linux]].
 
 ## The tray on Windows
-On Windows (experimental) the tray is the Linux one in the notification area, by the clock: the same icon and dot, menu, notifications and window. Windows 11 puts a new icon in the overflow (`^`): drag it onto the taskbar to keep it in sight. Its notifications are Windows' own; one waiting for you has an **Acknowledge** button, and a click opens what it's about (acknowledging it). **Autonomator** in the Start menu opens the app as the Linux app menu's entry does. Where the window can't open (no OpenGL), a screen opens as its command (the table above) in a terminal window. It starts at login, as the scheduler does: Task Manager › Startup apps lists both. Its log is `frontend.log` in the data folder.
+On Windows (experimental) the tray is the Linux one in the notification area, by the clock: the same icon and dot, menu, notifications and window. Windows 11 puts a new icon in the overflow (`^`): drag it onto the taskbar to keep it in sight. Its notifications are Windows' own; one waiting for you has an **Acknowledge** button, and a click opens what it's about (acknowledging it). **Autonomator** in the Start menu opens the app as the Linux app menu's entry does. Where the window can't open (no OpenGL), a screen opens as its command (the table above) in a terminal window. It starts at login, as the daemon does: Task Manager › Startup apps lists both. Its log is `frontend.log` in the data folder.

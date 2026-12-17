@@ -6,7 +6,7 @@
       "properties": {
         "name": {
           "type": "string",
-          "description": "Name is ui (macOS's menu bar app, autonomator-ui; Linux's tray) or scheduler."
+          "description": "Name is ui (macOS's menu bar app, autonomator-ui; Linux's tray) or daemon."
         },
         "label": {
           "type": "string"

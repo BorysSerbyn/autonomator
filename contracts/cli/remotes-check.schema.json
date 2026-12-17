@@ -114,7 +114,7 @@
             "incompatible",
             "unknown"
           ],
-          "description": "State is how its session stands: unknown until the scheduler has tried it."
+          "description": "State is how its session stands: unknown until the daemon has tried it."
         },
         "since": {
           "type": "string",
@@ -175,5 +175,5 @@
     "remotes"
   ],
   "title": "autono remotes check --json",
-  "description": "RemotesCheck is each remote as it answered now, and what keeps the scheduler's ssh from the SSH agent."
+  "description": "RemotesCheck is each remote as it answered now, and what keeps the daemon's ssh from the SSH agent."
 }

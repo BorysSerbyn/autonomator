@@ -134,7 +134,7 @@
   "properties": {
     "apps.keep-open": {
       "default": true,
-      "description": "Keep open the apps that automations and streams need (iMCP, say): the scheduler runs an app's start script when it isn't running and something that's on needs it. Off, a closed one stays closed until a run opens the apps it needs first.",
+      "description": "Keep open the apps that automations and streams need (iMCP, say): the daemon runs an app's start script when it isn't running and something that's on needs it. Off, a closed one stays closed until a run opens the apps it needs first.",
       "type": "boolean",
       "x-type": "bool"
     },
@@ -251,7 +251,7 @@
     },
     "update.auto": {
       "default": true,
-      "description": "Install new releases by themselves, as soon as no automation is running (the scheduler checks every hour). A notification says when one is installed, or failed.",
+      "description": "Install new releases by themselves, as soon as no automation is running (the daemon checks every hour). A notification says when one is installed, or failed.",
       "type": "boolean",
       "x-type": "bool"
     },
