@@ -89,4 +89,3 @@ func (j *judging) now() (*runstatus.Status, <-chan struct{}) {
 	defer j.mu.Unlock()
 	return j.latest, j.changed
 }
-

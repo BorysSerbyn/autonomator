@@ -13,15 +13,22 @@ func (g *graph) choring() *graph {
 	top := g.top()
 	wakes := watchingWakes(g.current().Layout)
 	top.streams = append(top.streams, wakes)
-	top.chores = []*Hook{
+	for _, h := range []*Hook{
 		catchingUpAfterWaking(wakes),
 		every("prune history", time.Hour, task(pruneHistory)),
 		every("keep apps open", choresEvery, task(keepingAppsOpen(&appKeeper{}))),
 		every("reopen held apps", choresEvery, task(recoverHolds)),
 		every("install updates", choresEvery, task(installUpdate)),
+	} {
+		top.owned = append(top.owned, &chore{ownedHook{h}})
 	}
+	top.owned = append(top.owned, g.mcpConnection())
 	return g
 }
+
+type chore struct{ ownedHook }
+
+func (n *chore) key() string { return "chore:" + n.hook.Name }
 
 func keepingAppsOpen(k *appKeeper) func(ctx context.Context, a *App) error {
 	return func(ctx context.Context, a *App) error { return k.keep(ctx, a, time.Now()) }

@@ -2,10 +2,13 @@ package engine
 
 import (
 	"context"
+	"errors"
 	"sync/atomic"
 
+	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/dispatch"
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/problem"
-	"github.com/BorysSerbyn/autonomator/core/internal/runstatus"
+	"github.com/BorysSerbyn/autonomator/core/internal/hooks"
+	"github.com/BorysSerbyn/autonomator/core/internal/occurrence"
 	"github.com/BorysSerbyn/autonomator/core/internal/said"
 )
 
@@ -14,49 +17,70 @@ const mcpConnectionKey = "mcp connection"
 const ConnectMCPSetting = "mcp.connect"
 
 type mcpConnection struct {
-	unconnected atomic.Pointer[said.Text]
+	ownedHook
+	missing atomic.Pointer[string]
 }
 
 func (g *graph) mcpConnection() *mcpConnection {
-	return g.hold(mcpConnectionKey, func() Node { return &mcpConnection{} }).(*mcpConnection)
+	return g.hold(mcpConnectionKey, func() Node { return newMCPConnection() }).(*mcpConnection)
 }
 
-func (*mcpConnection) Name() string             { return mcpConnectionKey }
-func (*mcpConnection) Target() runstatus.Target { return runstatus.Target{Action: "show-app"} }
-func (*mcpConnection) Below() []Node            { return nil }
+const readingMCPConnection = "check the MCP connection"
+
+func newMCPConnection() *mcpConnection {
+	n := &mcpConnection{}
+	n.hook = newHook("connect the MCP server", Trigger{On: &hooks.On{Stream: readingMCPConnection}, Trigger: occurrence.Trigger{Staleness: dispatch.NeverStale, Batch: true}}, task(n.connect), false)
+	return n
+}
+
+func (*mcpConnection) Name() string { return mcpConnectionKey }
+func (*mcpConnection) key() string  { return mcpConnectionKey }
+func (*mcpConnection) unread() bool { return false }
 
 func (n *mcpConnection) Problems() []problem.Problem {
-	if why := n.unconnected.Load(); why != nil && !why.IsZero() {
-		return []problem.Problem{{What: *why, Fix: said.T(said.Cmd("mcp", "connect")), Severity: problem.Attention}}
+	out := n.ownedHook.Problems()
+	for i := range out {
+		out[i].Fix = said.T(said.Cmd("mcp", "connect"))
+	}
+	return out
+}
+
+func (n *mcpConnection) read(ctx context.Context, a *App) error {
+	why, err := a.mcpMissing(ctx)
+	if err == nil {
+		n.missing.Store(&why)
+	}
+	return err
+}
+
+func (n *mcpConnection) connect(ctx context.Context, a *App) error {
+	if why := n.missing.Load(); why == nil || *why == "" {
+		return nil
+	}
+	if _, _, err := a.ConnectMCP(ctx); err != nil {
+		return err
+	}
+	if err := n.read(ctx, a); err != nil {
+		return err
+	}
+	if why := *n.missing.Load(); why != "" {
+		return errors.New(why)
 	}
 	return nil
 }
 
-func connectMCP(ctx context.Context, a *App, n Node) error {
-	why, err := a.mcpUnconnected(ctx)
-	n.(*mcpConnection).unconnected.Store(&why)
-	return err
-}
-
-func (a *App) mcpUnconnected(ctx context.Context) (said.Text, error) {
+func (a *App) mcpMissing(ctx context.Context) (string, error) {
 	vals, err := a.Settings()
 	if err != nil || !vals.Bool(ConnectMCPSetting) {
-		return said.Text{}, err
+		return "", err
 	}
 	b, err := a.Backend()
 	if err != nil {
-		return said.Text{}, err
+		return "", err
 	}
 	c, ok := b.MCP()
 	if !ok {
-		return said.Text{}, nil
+		return "", nil
 	}
-	if why, err := c.Check(ctx); err != nil || why == "" {
-		return said.Text{}, err
-	}
-	if _, _, err := a.ConnectMCP(ctx); err != nil {
-		return said.T("can't connect " + c.CLI + " to " + c.Name + "'s MCP server: " + err.Error()), nil
-	}
-	why, err := c.Problem(ctx)
-	return said.T(why), err
+	return c.Check(ctx)
 }

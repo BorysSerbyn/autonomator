@@ -120,11 +120,7 @@ func streamRuns(a *App, listening map[string][]*automation) ([]streams.Run, erro
 }
 
 func (p *pipeline) heard(ctx context.Context, stream string, evs []occurrence.Observed, now time.Time) {
-	for _, h := range p.a.held().ownHooks() {
-		if on := h.Trigger().On; on != nil && on.Stream == stream {
-			p.disp.Submit(ctx, dispatch.Due{Occurrence: occurrence.Of(h.Name, occurrence.OnEvent, evs...), Staleness: h.Trigger().Staleness, Parallel: !h.Queued(), Batch: true})
-		}
-	}
+	p.ownHeard(ctx, stream, evs)
 	for _, ev := range evs {
 		p.mu.Lock()
 		targets := p.listening[stream]
@@ -133,6 +129,14 @@ func (p *pipeline) heard(ctx context.Context, stream string, evs []occurrence.Ob
 			if due, ok := n.action.Load().offer(p.a.held().current(), ev, now); ok {
 				p.disp.Submit(ctx, due)
 			}
+		}
+	}
+}
+
+func (p *pipeline) ownHeard(ctx context.Context, stream string, evs []occurrence.Observed) {
+	for _, h := range p.a.held().ownHooks() {
+		if on := h.Trigger().On; on != nil && on.Stream == stream {
+			p.disp.Submit(ctx, dispatch.Due{Occurrence: occurrence.Of(h.Name, occurrence.OnEvent, evs...), Staleness: h.Trigger().Staleness, Parallel: !h.Queued(), Batch: true})
 		}
 	}
 }
@@ -151,6 +155,9 @@ func (p *pipeline) run(ctx context.Context, d dispatch.Due) {
 	}
 	a := p.a.held().current()
 	h.run(ctx, a, d, a.hookRan(name, d.Occurrence))
+	if ended := time.Now(); slices.Contains(p.a.held().ownHooks(), h) {
+		p.ownHeard(ctx, name, []occurrence.Observed{{ID: ended.Format(time.RFC3339Nano), Type: "ran", At: ended, Stream: name}})
+	}
 	if p.wake != nil {
 		p.wake()
 	}

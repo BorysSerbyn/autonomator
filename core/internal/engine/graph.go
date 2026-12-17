@@ -27,7 +27,6 @@ type appNode struct {
 	owned               []hookOwner
 	checkingPermissions *Hook
 	readingLoginPath    *Hook
-	chores              []*Hook
 	streams             []streams.Run
 }
 
@@ -145,11 +144,6 @@ func (n *appNode) Problems() []problem.Problem {
 	for _, failing := range st.streamsFailing {
 		add(failing, said.Text{}, problem.Error, false)
 	}
-	for _, h := range n.chores {
-		if run := h.LastRun(); run != nil && run.Outcome == runstatus.OutcomeFailed {
-			add(said.T("can't "+h.Name+": "+run.Reason), said.Text{}, problem.Attention, false)
-		}
-	}
 	for _, w := range st.waiting {
 		out = append(out, problem.Problem{What: said.T(w.Title + " waits for me to acknowledge it"), Fix: said.T(said.Cmd("notifications", "ack", w.ID)),
 			Severity: problem.Attention, Opens: runstatus.Target{Action: "show-notifications"}})
@@ -211,7 +205,6 @@ func (a *App) judgement(g *graph, f *runstatus.Facts, waiting []runstatus.Waitin
 	for _, n := range top.owned {
 		top.below = append(top.below, n)
 	}
-	top.below = append(top.below, g.mcpConnection())
 	for _, name := range g.closedApps() {
 		top.below = append(top.below, g.object(ExternalApp{name}))
 	}
@@ -255,7 +248,7 @@ func (g *graph) ownStreams() []streams.Run {
 }
 
 func (g *graph) ownHooks() []*Hook {
-	out := slices.Clone(g.top().chores)
+	var out []*Hook
 	for _, n := range g.top().owned {
 		out = append(out, n.ownHook())
 	}
