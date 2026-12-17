@@ -183,3 +183,10 @@ Already done by phase 5: the setup screens built on setup problems, and with the
 Questions to settle before phase 6 starts:
 - Item 2 makes `status --watch` carry every remote's automations, so each change on any remote is a new status line on every desktop. Is that acceptable, or should remote automations stay a separate, revision-driven read?
 - Item 6: the relay shares only the wire and `core/serve`'s client with the core (Technical Decisions). Everything above reads fields the core already sends, so that decision holds. Confirm the relay may drop its own words for the scheduler's state.
+
+## Before the final merge
+
+- **The standards and the glossary describe the model as a whole.** The architecture boundaries in the `coding-standards` skill and `docs/Glossary.md` are read through against the code and rewritten where the plan changed them (the daemon and its socket, live objects, the judge, state changes, hooks and automations, gatherers, the app's own hidden streams, remotes' three ways in), not patched line by line.
+- **The flaky tests are fixed:** `TestGapsCommands` and `TestTurningRedNotifiesOnce`.
+- **One review of the whole branch**, by my other subscription on the pull request. Its findings are weighed against my recorded decisions before they're fixed: one that would undo or contradict a decision comes to me first.
+- **Then review and trim passes** for the length of the code, and the merge.
