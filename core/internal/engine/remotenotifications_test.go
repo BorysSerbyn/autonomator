@@ -3,28 +3,15 @@
 package engine
 
 import (
-	"context"
 	"slices"
 	"strings"
 	"testing"
 	"time"
 
-	"github.com/BorysSerbyn/autonomator/core/internal/config"
 	"github.com/BorysSerbyn/autonomator/core/internal/notifications"
 	"github.com/BorysSerbyn/autonomator/core/internal/runstatus"
 	"github.com/BorysSerbyn/autonomator/core/pluginapi"
 )
-
-func keeping(t *testing.T, a *App) (pass func(map[string]config.RemoteCore)) {
-	t.Helper()
-	g := a.held()
-	k := newRemoteKeeper(notificationKeep(a.Layout), "", func(n []*remoteNode) { g.remotes.Store(&n) }, func() {})
-	ctx, cancel := context.WithCancel(context.Background())
-	t.Cleanup(func() { cancel(); k.stop() })
-	pass = func(remotes map[string]config.RemoteCore) { k.sync(ctx, remotes, false) }
-	pass(reloaded(t, a).Config.Remotes)
-	return pass
-}
 
 func snapshot(t *testing.T, a *App) (*notifications.File, bool) {
 	t.Helper()
@@ -93,9 +80,9 @@ func TestRemoteNotificationsDelivered(t *testing.T) {
 	here, other, there := testApp(t), testApp(t), testApp(t)
 	useRemote(t, there)
 	setRemote(t, other, "me@homelab")
-	keeping(t, other)
+	following(t, other)
 	setRemote(t, here, "me@homelab")
-	pass := keeping(t, here)
+	pass := following(t, here)
 	waitUntil(t, "both connected", func() bool {
 		_, a := statusRemote(t, here)
 		_, b := statusRemote(t, other)
@@ -124,15 +111,19 @@ func TestRemoteNotificationsDelivered(t *testing.T) {
 		t.Fatal(err)
 	}
 	setRemote(t, here, "me@homelab")
-	pass(reloaded(t, here).Config.Remotes)
+	pass()
 	if got := listed(t, here, true); got != q(second)+" "+q(third) {
 		t.Fatalf("removed and added again between passes: %s", got)
 	}
-	pass(nil)
+	if err := reloaded(t, here).RemoveRemote("homelab"); err != nil {
+		t.Fatal(err)
+	}
+	pass()
 	if _, ok := snapshot(t, here); ok {
 		t.Fatal("a pass without it kept what it published")
 	}
-	pass(reloaded(t, here).Config.Remotes)
+	setRemote(t, here, "me@homelab")
+	pass()
 	waitUntil(t, "back", mirrors(t, here, there))
 	if got := listed(t, here, true); got != "" {
 		t.Fatalf("added again, what came before popped up: %s", got)
@@ -146,7 +137,7 @@ func TestARemoteIsFollowed(t *testing.T) {
 	old := notify(t, there, "old", false, time.Now().Add(-30*time.Second))
 	setSetup(p)
 	setRemote(t, here, "me@homelab")
-	pass := keeping(t, here)
+	pass := following(t, here)
 
 	waitUntil(t, "what it had, on connecting", mirrors(t, here, there))
 	if got := listed(t, here, false); got != q(before)+" "+q(old) {
@@ -210,7 +201,7 @@ func TestARemoteIsFollowed(t *testing.T) {
 	}
 
 	setRemote(t, here, "me@moved")
-	pass(reloaded(t, here).Config.Remotes)
+	pass()
 	waitUntil(t, "moved, unreachable", func() bool {
 		s, r := statusRemote(t, here)
 		return r != nil && r.State == runstatus.RemoteUnreachable && s.Health == runstatus.HealthError && fromRemote(s)

@@ -29,7 +29,6 @@ type pipeline struct {
 	listening map[string][]*automation
 	given     map[string]bool
 	catchUps  map[string]*catchUpLoop
-	gatherers []*Hook
 }
 
 func newPipeline(ctx context.Context, a *App) *pipeline {
@@ -44,7 +43,7 @@ func newPipeline(ctx context.Context, a *App) *pipeline {
 
 func (p *pipeline) tick(ctx context.Context, ps *pass) error {
 	clocked := slices.Clone(ps.clocked)
-	for _, h := range p.gatherers {
+	for _, h := range p.a.held().ownHooks() {
 		if h.Trigger().On == nil {
 			clocked = append(clocked, clock.Hook{Name: h.Name, Trigger: h.Trigger().Trigger, On: true, Parallel: true})
 		}
@@ -77,7 +76,7 @@ func (p *pipeline) sync(ctx context.Context, a *App, ps *pass) {
 		logf("streams: %v", err)
 		return
 	}
-	p.runner.Sync(ctx, append(want, p.a.held().top().streams...))
+	p.runner.Sync(ctx, append(want, p.a.held().ownStreams()...))
 }
 
 func (p *pipeline) hold(ps *pass) {
@@ -121,7 +120,7 @@ func streamRuns(a *App, listening map[string][]*automation) ([]streams.Run, erro
 }
 
 func (p *pipeline) heard(ctx context.Context, stream string, evs []occurrence.Observed, now time.Time) {
-	for _, h := range p.gatherers {
+	for _, h := range p.a.held().ownHooks() {
 		if on := h.Trigger().On; on != nil && on.Stream == stream {
 			p.disp.Submit(ctx, dispatch.Due{Occurrence: occurrence.Of(h.Name, occurrence.OnEvent, evs...), Staleness: h.Trigger().Staleness, Parallel: !h.Queued(), Batch: true})
 		}
@@ -146,7 +145,7 @@ func (p *pipeline) run(ctx context.Context, d dispatch.Due) {
 		logf("%s: not run %s: it's no longer installed", name, d.Occurrence.ForText())
 		askedBy(d).answer(nil, fmt.Errorf("%s isn't installed", name))
 		return
-	case d.Asked == nil && !p.gives(name) && !slices.Contains(p.gatherers, h):
+	case d.Asked == nil && !p.gives(name) && !slices.Contains(p.a.held().ownHooks(), h):
 		logf("%s: not run %s: it's no longer given to the clock or a stream", name, d.Occurrence.ForText())
 		return
 	}

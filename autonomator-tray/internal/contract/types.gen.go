@@ -582,7 +582,6 @@ type RunStatusRemote struct {
 	Version     string            `json:"version,omitempty"`
 	State       string            `json:"state"`
 	Since       time.Time         `json:"since,omitzero"`
-	LastSeen    *time.Time        `json:"lastSeen,omitempty"`
 	Problem     string            `json:"problem,omitempty"`
 	Health      string            `json:"health,omitempty"`
 	Reasons     []RunStatusReason `json:"reasons,omitempty"`

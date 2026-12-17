@@ -151,30 +151,15 @@ func reset(r Ran) bool {
 	return run.StartedAt.Before(*r.HealthResetAt)
 }
 
-func RemoteDown(r Remote, now time.Time) said.Text {
-	since := words.Soon(r.Since, now)
-	switch {
-	case r.State == RemoteUnreachable:
-		return said.F("%s can't be reached (since %s)", r.Name, since)
-	case r.State == RemoteIncompatible:
-		return said.F("%s runs an incompatible version (since %s)", r.Name, since)
-	case r.State != RemoteConnected:
-		return said.T(r.Name + " isn't connected")
-	}
-	return said.Text{}
+func RemoteDown(r Remote, why string, now time.Time) said.Text {
+	return said.F("can't reach %s (since %s): %s", r.Name, words.Soon(r.Since, now), why)
 }
 
 func RemoteFix(r Remote) said.Text {
-	check := said.T("`", said.Cmd("remotes", "check", r.Name), "`")
-	switch {
-	case r.State == RemoteUnreachable:
-		return said.T("run `ssh "+r.Destination+"` yourself to see why, then ", check)
-	case r.State == RemoteIncompatible:
+	if r.State == RemoteIncompatible {
 		return said.T("update " + product.Name + " here or on " + r.Name + ", so both speak the same protocol")
-	case r.State != RemoteConnected:
-		return check
 	}
-	return said.Text{}
+	return said.T("run `ssh "+r.Destination+"` yourself to see why, then `", said.Cmd("remotes", "check", r.Name), "`")
 }
 
 func capitalized(t said.Text) said.Text {
@@ -227,9 +212,6 @@ func qualified(remote, name string) string {
 }
 
 func Normalized(r Remote) Remote {
-	if r.State == RemoteConnected {
-		r.LastSeen = nil
-	}
 	if r.Down() {
 		r.Health, r.Reasons = HealthError, nil
 	}

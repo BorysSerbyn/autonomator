@@ -25,7 +25,7 @@ apps: apps.go
 setup: setup.go
 templates: templates.go templateupdates.go
 notifications: runnotifications.go keepnotifications.go
-remotes: remotes.go remotesync.go remotenotifications.go qualify.go
+remotes: remotes.go remotesession.go remotenotifications.go qualify.go
 update: update.go autoupdate.go updatedetach_*.go
 review: review.go
 

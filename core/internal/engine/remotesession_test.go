@@ -3,11 +3,13 @@
 package engine
 
 import (
+	"bufio"
 	"bytes"
 	"context"
 	"encoding/json"
 	"errors"
 	"io"
+	"slices"
 	"sync"
 	"sync/atomic"
 	"testing"
@@ -16,6 +18,7 @@ import (
 	"github.com/BorysSerbyn/autonomator/core/internal/config"
 	"github.com/BorysSerbyn/autonomator/core/internal/remote"
 	"github.com/BorysSerbyn/autonomator/core/internal/runstatus"
+	"github.com/BorysSerbyn/autonomator/core/internal/streams"
 	"github.com/BorysSerbyn/autonomator/core/serve"
 )
 
@@ -90,6 +93,46 @@ func useRemote(t *testing.T, there *App) *pipeRemote {
 	}
 	t.Cleanup(func() { RemoteTransport = was })
 	return p
+}
+
+func following(t *testing.T, a *App) (pass func()) {
+	t.Helper()
+	g := a.held()
+	ctx, cancel := context.WithCancel(context.Background())
+	var wg sync.WaitGroup
+	running := map[*remoteNode]context.CancelFunc{}
+	pass = func() {
+		judgedOn(t, reloaded(t, a), g, time.Now())
+		nodes := g.remoteNodes()
+		for n, stop := range running {
+			if !slices.Contains(nodes, n) {
+				stop()
+				delete(running, n)
+			}
+		}
+		for _, n := range nodes {
+			if running[n] != nil {
+				continue
+			}
+			session, stop := context.WithCancel(ctx)
+			running[n] = stop
+			out, in := io.Pipe()
+			r := n.state.Load().followed
+			wg.Go(func() { _ = in.CloseWithError(Follow(session, in, r.Destination, r.Command, false)) })
+			wg.Go(func() {
+				lines := bufio.NewScanner(out)
+				lines.Buffer(nil, streams.MaxLine)
+				for lines.Scan() {
+					if ev, _, err := streams.ParseLine(lines.Bytes(), time.Now()); err == nil && ev != nil {
+						hearOn(n, g.current(), *ev)
+					}
+				}
+			})
+		}
+	}
+	t.Cleanup(func() { cancel(); wg.Wait() })
+	pass()
+	return pass
 }
 
 func statusRemote(t *testing.T, a *App) (*runstatus.Status, *runstatus.Remote) {

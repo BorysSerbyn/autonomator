@@ -174,7 +174,7 @@ func (r *Runner) live(ctx context.Context, run Run) {
 			if err == nil {
 				err = errors.New("it ended")
 			}
-			err = fmt.Errorf("it stopped: %stream", err)
+			err = fmt.Errorf("it stopped: %w", err)
 		}
 		if ctx.Err() != nil {
 			return

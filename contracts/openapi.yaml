@@ -2047,9 +2047,6 @@ components:
             - attention
             - none
           type: string
-        lastSeen:
-          format: date-time
-          type: string
         name:
           type: string
         problem:
@@ -2711,9 +2708,6 @@ components:
             - error
             - attention
             - none
-          type: string
-        lastSeen:
-          format: date-time
           type: string
         name:
           type: string

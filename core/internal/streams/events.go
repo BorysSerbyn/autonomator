@@ -128,7 +128,7 @@ func Poll(ctx context.Context, stream Stream, inv programs.Invocation, cursor st
 	for i, raw := range bytes.Split(out.buf.Bytes(), []byte("\n")) {
 		ev, c, err := ParseLine(raw, now)
 		if err != nil {
-			return nil, cursor, fmt.Errorf("line %d: %stream", i+1, err)
+			return nil, cursor, fmt.Errorf("line %d: %w", i+1, err)
 		}
 		if c != nil {
 			next = *c

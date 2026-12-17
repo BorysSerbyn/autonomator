@@ -19,3 +19,19 @@ func newWatchCmd() *cobra.Command {
 		},
 	}), "the scheduler runs it as a stream of its own")
 }
+
+func newFollowCmd() *cobra.Command {
+	var otherApps bool
+	c := notATool(lasting(&cobra.Command{
+		Use:         engine.FollowCommand + " <destination> <command>",
+		Short:       "Print an event for each thing a remote publishes and each change in its session (the scheduler's own stream)",
+		Hidden:      true,
+		Annotations: readOnly(),
+		Args:        cobra.ExactArgs(2),
+		RunE: func(cmd *cobra.Command, args []string) error {
+			return engine.Follow(cmd.Context(), cmd.OutOrStdout(), args[0], args[1], otherApps)
+		},
+	}), "the scheduler runs it as a stream of its own")
+	c.Flags().BoolVar(&otherApps, "other-apps", false, "Follow it when it runs another app built on the same engine")
+	return c
+}

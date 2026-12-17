@@ -110,7 +110,6 @@ type Remote struct {
 	Version     string      `json:"version,omitempty" desc:"Version is its core's, as it last said."`
 	State       RemoteState `json:"state" jsonschema:"enum=connected,enum=unreachable,enum=incompatible,enum=unknown" desc:"State is how its session stands: unknown until the scheduler has tried it."`
 	Since       time.Time   `json:"since,omitzero" desc:"Since is when it got to State."`
-	LastSeen    *time.Time  `json:"lastSeen,omitempty"`
 	Problem     string      `json:"problem,omitempty" desc:"Problem is what its session last said went wrong, as it said it."`
 	Health      Health      `json:"health,omitempty" jsonschema:"enum=ok,enum=error,enum=attention,enum=none"`
 	Reasons     []Reason    `json:"reasons,omitempty"`
@@ -118,7 +117,7 @@ type Remote struct {
 	StateText   string      `json:"stateText,omitempty" desc:"StateText says State, its version (after App, if any) and since when, in words\n(\"connected · 6.6.0 · since Today at 09:20\")."`
 }
 
-func (r Remote) Down() bool { return r.State != RemoteConnected }
+func (r Remote) Down() bool { return r.State == RemoteUnreachable || r.State == RemoteIncompatible }
 
 type Target struct {
 	Action  string `json:"action" jsonschema:"enum=open-url,enum=show-run,enum=show-stream,enum=show-updates,enum=show-setup,enum=show-notifications,enum=show-remotes,enum=show-app" desc:"Action is what choosing it shows, worked out by the core: open-url\n(open URL with the system's default handler), show-run (Hook's\nwindow, on Run if there's one, on its gaps with Gaps), show-stream\n(Stream's window), show-updates (the app's updates), show-setup\n(setup), show-notifications (the notifications waiting for me to\nacknowledge them), show-remotes (Remote, among the remotes) or show-app\n(the app). Frontends map it one to one."`

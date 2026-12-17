@@ -2,6 +2,7 @@ package engine
 
 import (
 	"context"
+	"slices"
 	"sync/atomic"
 	"time"
 
@@ -182,7 +183,7 @@ func (a *App) judgement(g *graph, f *runstatus.Facts, waiting []runstatus.Waitin
 	}
 	defer g.forgetUnused()
 	top := g.app()
-	top.state.Store(a.coreState(g.schedulerProblem(), waiting, top.streams))
+	top.state.Store(a.coreState(g.schedulerProblem(), waiting, g.ownStreams()))
 	if len(top.gatherers) == 0 {
 		_ = readBackend(context.Background(), a, top)
 	}
@@ -224,7 +225,7 @@ func (g *graph) hookNamed(name string) (*Hook, error) {
 }
 
 func (g *graph) hook(name string) *Hook {
-	for _, h := range g.top().gatherers {
+	for _, h := range g.ownHooks() {
 		if h.Name == name {
 			return h
 		}
@@ -235,4 +236,20 @@ func (g *graph) hook(name string) *Hook {
 		return x.hook
 	}
 	return nil
+}
+
+func (g *graph) ownStreams() []streams.Run {
+	out := slices.Clone(g.top().streams)
+	for _, n := range g.remoteNodes() {
+		out = append(out, n.stream)
+	}
+	return out
+}
+
+func (g *graph) ownHooks() []*Hook {
+	out := slices.Clone(g.top().gatherers)
+	for _, n := range g.remoteNodes() {
+		out = append(out, n.hook)
+	}
+	return out
 }

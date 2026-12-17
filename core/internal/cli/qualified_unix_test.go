@@ -64,6 +64,7 @@ func TestRemoteLists(t *testing.T) {
 	here, there, _ := remoteCore(t)
 	cfg := here.Layout.Config()
 	swap(t, &engine.RemoteTransport, func(config.RemoteCore, bool) serve.Transport { return silentRemote{} })
+	t.Setenv(followEnv, "")
 	enginetest.Daemon(t, cfg)
 	routineName := func(r views.HookView) string { return r.Name }
 	keepRows(t, here, there, runstatus.RemoteUnreachable)
