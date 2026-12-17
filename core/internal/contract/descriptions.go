@@ -63,7 +63,6 @@ var typeDescriptions = map[reflect.Type]string{
 	reflect.TypeFor[views.StreamView]():                 "StreamView is a stream: what it runs, its trust, the " + edge.EventNouns + " listening, and how it last went.",
 	reflect.TypeFor[views.HookView]():                   "HookView is an " + edge.Noun + " (a " + edge.ClockNoun + " or a " + edge.EventNoun + "): its file, what sets it off, its settings, trust, what it depends on, and how it last went; a trust review adds what trusting it approves.",
 	reflect.TypeFor[engine.CompactOutput]():             "CompactOutput is `memory compact --json`.",
-	reflect.TypeFor[views.DoctorOutput]():               "DoctorOutput is `doctor --json`.",
 	reflect.TypeFor[engine.LogFile]():                   "LogFile is one file in a logs zip.",
 	reflect.TypeFor[engine.LogsOutput]():                "LogsOutput is `" + edge.Tree + " logs --json`: the zip of an " + edge.Noun + "'s recent logs, and what's in it, to show before it's shared.",
 	reflect.TypeFor[engine.Overridden]():                "Overridden is one install a template update replaced.",

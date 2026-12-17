@@ -3,6 +3,7 @@ package cli
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"slices"
@@ -18,11 +19,12 @@ import (
 )
 
 func newStatusCmd() *cobra.Command {
-	var watch bool
+	var watch, check bool
 	var detail string
 	cmd := &cobra.Command{
-		Use:   "status [<name>]",
-		Short: "Show the status of the app, or of one thing in it, and of what's below it",
+		Use:     "status [<name>]",
+		Aliases: []string{formerCheck},
+		Short:   "Show the status of the app, or of one thing in it, and of what's below it",
 		Long: "The status the daemon judges, of the app or of the thing named (an " + edge.Noun + ", a remote, a sign-in, a " +
 			"permission, a plugin, a stream: its name, or its kind and name as in nodes, like sign-in:google) and " +
 			"everything below it. Health is error (something's wrong), attention (nothing is, but something waits for me: " +
@@ -30,16 +32,21 @@ func newStatusCmd() *cobra.Command {
 			"the verdict and a line for each " + edge.Noun + " and remote below; problems (the default), also every problem " +
 			"below, each once, with its fix; all, also every node below, each with its own verdict, problems and what below " +
 			"it stops it. Past validUntil the daemon isn't responding; with all there's no validUntil. --watch prints it " +
-			"again, one JSON line each time it changes, until stopped (frontends follow it so).",
+			"again, one JSON line each time it changes, until stopped (frontends follow it so). --check has the daemon check " +
+			"everything again first (every sign-in, permission, server, the backend, …) and fails if any problem is an error; " +
+			"attention ones (a notification waiting, gaps to catch up) don't make it fail. " + formerCheck + " is its former name.",
 		Annotations: readOnly(),
 		Args:        cobra.MaximumNArgs(1),
 		RunE: withApp(func(cmd *cobra.Command, a *engine.App, args []string) error {
-			v := engine.StatusQuery{Detail: runstatus.Detail(detail)}
+			v := engine.StatusQuery{Detail: runstatus.Detail(detail), Check: check || cmd.CalledAs() == formerCheck}
 			if !slices.Contains(runstatus.Details, v.Detail) {
 				return fmt.Errorf("--detail %q: one of line, problems, all", detail)
 			}
 			if len(args) > 0 {
 				v.Head = args[0]
+			}
+			if watch && v.Check {
+				return errors.New("--check and --watch don't go together")
 			}
 			if watch {
 				return watchStatus(cmd.Context(), a, v, cmd.OutOrStdout())
@@ -50,13 +57,18 @@ func newStatusCmd() *cobra.Command {
 			}
 			s = views.StatusAt(s, v.Detail)
 			if wantsJSON(cmd) {
-				return writeJSON(cmd.OutOrStdout(), s)
+				err = writeJSON(cmd.OutOrStdout(), s)
+			} else {
+				printStatus(cmd.OutOrStdout(), s, v.Detail)
 			}
-			printStatus(cmd.OutOrStdout(), s, v.Detail)
-			return nil
+			if err != nil || !v.Check {
+				return err
+			}
+			return failedCheck(s)
 		}),
 	}
 	cmd.Flags().BoolVar(&watch, "watch", false, "print it again, as one JSON line, each time it changes (until stopped)")
+	cmd.Flags().BoolVar(&check, "check", false, "check everything again first, and fail if a problem is an error")
 	cmd.Flags().StringVar(&detail, "detail", string(runstatus.DetailProblems), "how much to show: line, problems or all")
 	hideFromMCP(cmd, "watch")
 	jsonFlag(cmd.Flags(), runstatus.Status{})
@@ -77,6 +89,29 @@ func watchStatus(ctx context.Context, a *engine.App, v engine.StatusQuery, w io.
 	})
 }
 
+func failedCheck(s *runstatus.Status) error {
+	n := 0
+	for _, r := range s.Reasons {
+		if r.Health == runstatus.HealthError {
+			n++
+		}
+	}
+	switch n {
+	case 0:
+		return nil
+	case 1:
+		return reported(errors.New("1 problem"))
+	}
+	return reported(fmt.Errorf("%d problems", n))
+}
+
+func severityMark(h runstatus.Health) string {
+	if h == runstatus.HealthError {
+		return "✗"
+	}
+	return "!"
+}
+
 func printStatus(w io.Writer, s *runstatus.Status, detail runstatus.Detail) {
 	if s.Summary != "" {
 		fmt.Fprintf(w, "%s: %s\n", s.Health, s.Summary)
@@ -89,7 +124,7 @@ func printStatus(w io.Writer, s *runstatus.Status, detail runstatus.Detail) {
 		}
 	}
 	for _, r := range s.Reasons {
-		fmt.Fprintln(w, "-", r.Text)
+		fmt.Fprintln(w, severityMark(r.Health), r.Text)
 		if r.Detail != "" {
 			fmt.Fprintf(w, "    fix: %s\n", r.Detail)
 		}

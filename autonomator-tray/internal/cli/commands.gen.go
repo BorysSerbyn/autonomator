@@ -411,20 +411,6 @@ func (c CLI) Daemon() error {
 	return c.perform(args, trailing)
 }
 
-type DoctorFlags struct {
-	Local bool
-}
-
-func (c CLI) Doctor(f DoctorFlags) (contract.DoctorOutput, error) {
-	args := []string{"doctor"}
-	if f.Local {
-		args = append(args, "--local")
-	}
-	var trailing []string
-	var out contract.DoctorOutput
-	return out, c.answer(&out, args, trailing)
-}
-
 func (c CLI) Events() error {
 	args := []string{"events"}
 	var trailing []string
@@ -978,11 +964,15 @@ func (c CLI) Start(routine string, f StartFlags) (contract.StartOutput, error) {
 }
 
 type StatusFlags struct {
+	Check  bool
 	Detail string
 }
 
 func (c CLI) Status(name string, f StatusFlags) (contract.RunStatus, error) {
 	args := []string{"status"}
+	if f.Check {
+		args = append(args, "--check")
+	}
 	if f.Detail != "" {
 		args = append(args, "--detail", f.Detail)
 	}

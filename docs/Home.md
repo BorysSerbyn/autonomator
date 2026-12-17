@@ -15,7 +15,7 @@ Everything needed to use the app, in reading order:
 - [[Guides/Remotes|Remotes]] (other cores over SSH: adding one, keys, who can use it, their status and notifications)
 - [[Guides/The relay|The relay]] (every core's status on my phone: installing and running it, adding cores, HTTPS, the home-screen app, notifications, updating)
 - [[Guides/Using it from Claude|Using it from Claude]] (the MCP server)
-- [[Guides/Troubleshooting|Troubleshooting]] (a red dot, `doctor`, run history, logs)
+- [[Guides/Troubleshooting|Troubleshooting]] (a red dot, `status --check`, run history, logs)
 - [[Guides/Developing|Developing]] (building, testing, releasing, and building another app on it)
 
 ## Spec

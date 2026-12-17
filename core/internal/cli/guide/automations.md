@@ -30,7 +30,7 @@ autonomator.outcome:
 - The app adds a few lines from it at the end of the instructions, and refuses a report that breaks it (the model can correct it): `nothing_to_do` must name one of the cases, `done` needs each of `writes` to have succeeded (a dry run's intercepted call counts). A write whose last call failed fails the run, whatever the report
 - Don't restate the contract in the prompt: the app adds it. Remove any rule there that contradicts it ("if the thread isn't there, don't post and say why" turns a failure into a success); at most one line on what's a failure for this automation in particular, when it isn't obvious
 - Every call to its tools is kept with the run: arguments, when, and the result (up to %{callCap} KiB a call, %{runCap} KiB a run) or error: `%{command} runs show <id>`. An agent CLI's built-in tools (Read, Bash…) aren't
-- A prompt written before contracts were required still runs, reporting only done or failed; `automations check` and `doctor` warn about it
+- A prompt written before contracts were required still runs, reporting only done or failed; `automations check` and `status` warn about it
 
 ## Keys
 %{table:fields}

@@ -31,7 +31,10 @@ func (g group) all(a *engine.App) ([]*engine.Automation, []engine.Broken, error)
 		slices.DeleteFunc(broken, func(b engine.Broken) bool { return !g.shows(b.Section()) }), err
 }
 
-const formerStreams = "watchers"
+const (
+	formerStreams = "watchers"
+	formerCheck   = "doctor"
+)
 
 var formerTools = map[string][]string{
 	edge.ClockNouns: {"backfill", "backfill_dry_run", "catch_up", "catch_up_dry_run", "check", "create", "delete", "dismiss",
@@ -41,7 +44,10 @@ var formerTools = map[string][]string{
 	formerStreams: {"delete", "list", "pause", "resume", "show"},
 }
 
+var formerCommands = map[string][]string{formerCheck: {"status", "--check"}}
+
 var formerExtra = map[string][]string{
+	formerCheck:                         {"check"},
 	toolName(edge.EventNouns, "list"):   {"kind"},
 	toolName(edge.ClockNouns, "create"): {"from"},
 	toolName(edge.ClockNouns, "update"): {"from"},

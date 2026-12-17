@@ -221,13 +221,6 @@ extension CLI {
         return perform(arguments, trailing: trailing)
     }
 
-    public func doctor(local: Bool = false) -> Result<Components.Schemas.DoctorOutput, Failure> {
-        var arguments: [String] = ["doctor"]
-        if local { arguments.append("--local") }
-        var trailing: [String] = []
-        return call(Components.Schemas.DoctorOutput.self, arguments, trailing: trailing)
-    }
-
     public func events() -> Failure? {
         var arguments: [String] = ["events"]
         var trailing: [String] = []
@@ -557,8 +550,9 @@ extension CLI {
         return call(Components.Schemas.StartOutput.self, arguments, trailing: trailing)
     }
 
-    public func status(_ name: String? = nil, detail: String? = nil) -> Result<Components.Schemas.RunStatus, Failure> {
+    public func status(_ name: String? = nil, check: Bool = false, detail: String? = nil) -> Result<Components.Schemas.RunStatus, Failure> {
         var arguments: [String] = ["status"]
+        if check { arguments.append("--check") }
         if let value = detail { arguments += ["--detail", value] }
         var trailing: [String] = []
         if let value = name { trailing.append(value) }

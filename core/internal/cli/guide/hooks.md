@@ -80,7 +80,7 @@ An LLM hook ends as a routine does (`%{command} guide automations`, How a run en
 - Keep `nothingToDo` to the bare minimum: usually none, at most one. Each is one more way for a failure to pass as a success. An event whose data is missing or makes no sense, or a tool that returns nothing useful, is a failure, not nothing to do
 - The app adds a few lines from it at the end of the instructions and holds the report to it, as for a routine; every call to its tools is kept with the run
 - Don't restate the contract in the prompt: the app adds it. Remove any rule there that contradicts it; at most one line on what's a failure for this hook in particular, when it isn't obvious
-- An LLM hook added before contracts were required still runs, reporting only done or failed; `automations trust`'s review and `doctor` warn about it. A program hook needs none: its exit code says how it went
+- An LLM hook added before contracts were required still runs, reporting only done or failed; `automations trust`'s review and `status` warn about it. A program hook needs none: its exit code says how it went
 
 ## After writing them
 1. `%{command} streams add <name> --from <folder>/stream.yaml`, and `%{command} auth login <name>` for its secrets
