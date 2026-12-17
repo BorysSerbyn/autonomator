@@ -232,6 +232,7 @@ A hook that acts belongs to the node whose state it acts on; where that's unclea
 ## Before the final merge
 
 - **The standards and the glossary describe the model as a whole.** The architecture boundaries in the `coding-standards` skill and `docs/Glossary.md` are read through against the code and rewritten where the plan changed them (the daemon and its socket, live objects, the judge, state changes, hooks and automations, gatherers, the app's own hidden streams, remotes' three ways in), not patched line by line.
+- **Every decision made with me is in the docs.** The decisions settled in conversation while this plan ran are checked one by one against Technical Decisions and the requirements, so none lives only in chat.
 - **The flaky tests are fixed:** `TestGapsCommands` and `TestTurningRedNotifiesOnce`.
 - **One review of the whole branch**, the `review` skill run by the main session. Its findings are weighed against my recorded decisions before they're fixed: one that would undo or contradict a decision comes to me first.
 - **Then review and trim passes** for the length of the code, and the merge.
