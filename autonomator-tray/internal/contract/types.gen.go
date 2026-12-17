@@ -132,11 +132,6 @@ type DismissOutput struct {
 	Gaps      int            `json:"gaps"`
 }
 
-type DoctorOutput struct {
-	OK       bool              `json:"ok"`
-	Problems []RunStatusReason `json:"problems"`
-}
-
 type ErrorOutput struct {
 	Error string `json:"error"`
 }

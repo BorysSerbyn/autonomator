@@ -39,7 +39,7 @@ func (j *judging) judge(note bool) (*runstatus.Status, error) {
 }
 
 func (j *judging) view(v StatusQuery, was *runstatus.Status) (*runstatus.Status, error) {
-	if v.normal() == appQuery {
+	if v.whole() {
 		if was == nil {
 			return j.judge(false)
 		}

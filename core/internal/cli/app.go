@@ -109,6 +109,6 @@ func writeJSON(w io.Writer, v any) error {
 
 func warnLeft(cmd *cobra.Command, a *engine.App) {
 	for _, left := range a.Layout.LeftAsIs() {
-		fmt.Fprintf(cmd.ErrOrStderr(), "warning: %s (`%s doctor` lists it)\n", left, product.Command)
+		fmt.Fprintf(cmd.ErrOrStderr(), "warning: %s (`%s status` lists it)\n", left, product.Command)
 	}
 }

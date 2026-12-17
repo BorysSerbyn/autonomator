@@ -70,7 +70,7 @@ func setupInteractive(cmd *cobra.Command, a *engine.App, backendOnly bool) error
 		return err
 	}
 	if len(ps) == 0 {
-		fmt.Fprintln(w, "\nAll set. `"+product.Command+" "+edge.Tree+" list` shows your "+edge.Tree+"; `"+product.Command+" doctor` explains a red light.")
+		fmt.Fprintln(w, "\nAll set. `"+product.Command+" "+edge.Tree+" list` shows your "+edge.Tree+"; `"+product.Command+" status` explains a red light.")
 		return nil
 	}
 	fmt.Fprintln(w, "\nStill to do (run `"+product.Command+" setup` again any time):")

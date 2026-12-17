@@ -18,7 +18,7 @@ autonomator.outcome:
   writes: [slack_send_message]  # optional: done needs a successful call of it
 ```
 
-Keep `nothingToDo` to the bare minimum, usually none or one: each case is one more way for a failure to pass as a success, and a model writing a routine tends to list too many. A missing thread is a failure, not nothing to do. The app adds a few lines from this to the instructions, refuses a report that cites no declared case or claims done before each write in `writes` succeeded, and fails the run if one gets through. A routine written before this was required still runs, and `automations check` and `doctor` warn about it.
+Keep `nothingToDo` to the bare minimum, usually none or one: each case is one more way for a failure to pass as a success, and a model writing a routine tends to list too many. A missing thread is a failure, not nothing to do. The app adds a few lines from this to the instructions, refuses a report that cites no declared case or claims done before each write in `writes` succeeded, and fails the run if one gets through. A routine written before this was required still runs, and `automations check` and `status --check` warn about it.
 
 ## Writing the prompt
 Write it for an agent working alone. Don't restate the contract (the app adds it), and remove any rule that contradicts it: "if the thread isn't there, don't post and say why" turns a failure into a success. End it with what the final reply should hold (e.g. "the message you posted, or why you didn't"): it's what run history shows. A run fails if the routine reports `failed`, never reports, or a write's last attempt failed (a server refused the post), whatever the model says. Every call to its tools is kept with the run, with what it returned: `autono runs show <id>`.

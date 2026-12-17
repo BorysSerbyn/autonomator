@@ -118,6 +118,12 @@ func formerToolsOf(tools []cliTool) []cliTool {
 			}
 		}
 	}
+	for former, now := range formerCommands {
+		if t, ok := byName[toolName(now[0])]; ok {
+			t.forced = append(slices.Clone(t.forced), now[1:]...)
+			out = append(out, t.formerly(former, [2]string{}))
+		}
+	}
 	return out
 }
 

@@ -130,9 +130,9 @@ func TestDoctorSeesASignInMadeAfterTheDaemonStarted(t *testing.T) {
 	if err := a.Plugins.Secrets.Set(SecretKey(x.secretPrefix(), "backup", "token"), "t"); err != nil {
 		t.Fatal(err)
 	}
-	s, err := a.Diagnose(context.Background(), true)
+	s, err := a.Status(context.Background(), StatusQuery{Check: true})
 	if err != nil || s.Entry("backup").Health == runstatus.HealthError || slices.ContainsFunc(s.Reasons, func(r runstatus.Reason) bool { return strings.Contains(r.Text, "isn't signed in") }) {
-		t.Fatalf("doctor didn't check the sign-in again first: %+v %v", s, err)
+		t.Fatalf("status --check didn't check the sign-in again first: %+v %v", s, err)
 	}
 }
 

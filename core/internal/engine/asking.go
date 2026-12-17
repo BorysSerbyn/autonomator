@@ -22,7 +22,6 @@ import (
 const (
 	askStatus     = "status"
 	askChanged    = "changed"
-	askDoctor     = "doctor"
 	askApply      = "apply"
 	askQuestion   = "question"
 	askPermission = "permission"
@@ -40,7 +39,7 @@ func (a *App) Status(ctx context.Context, v StatusQuery) (*runstatus.Status, err
 }
 
 func (v StatusQuery) args() map[string]any {
-	return map[string]any{"head": v.Head, "detail": string(v.normal().Detail)}
+	return map[string]any{"head": v.Head, "detail": string(v.normal().Detail), "check": v.Check}
 }
 
 func (a *App) Changed() error {

@@ -14,6 +14,7 @@ import (
 type StatusQuery struct {
 	Head   string           `json:"head,omitempty"`
 	Detail runstatus.Detail `json:"detail,omitempty"`
+	Check  bool             `json:"check,omitempty"`
 }
 
 var appQuery = StatusQuery{Detail: runstatus.DetailProblems}
@@ -23,6 +24,10 @@ func (v StatusQuery) normal() StatusQuery {
 		v.Detail = runstatus.DetailProblems
 	}
 	return v
+}
+
+func (v StatusQuery) whole() bool {
+	return v.Head == "" && v.normal().Detail == runstatus.DetailProblems
 }
 
 func (g *graph) judge(was *runstatus.Status, now, validUntil time.Time) (s *runstatus.Status, err error) {
@@ -37,7 +42,7 @@ func (g *graph) status(now time.Time, v StatusQuery) (*runstatus.Status, error) 
 	g.judging.Lock()
 	defer g.judging.Unlock()
 	s, top, entries, err := g.statusOf(now)
-	if err != nil || v.normal() == appQuery {
+	if err != nil || v.whole() {
 		return s, err
 	}
 	head := top.find(v.Head)

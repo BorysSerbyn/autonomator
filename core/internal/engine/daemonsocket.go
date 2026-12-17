@@ -130,7 +130,11 @@ func (d *daemonSocket) answer(ctx context.Context, req serve.Request, log io.Wri
 	switch {
 	case err != nil:
 	case req.Command == askStatus:
-		out, err = d.view(queryOf(req.Args), nil)
+		q := queryOf(req.Args)
+		if q.Check {
+			d.gatherAll(ctx)
+		}
+		out, err = d.view(q, nil)
 	case req.Command == askWatch:
 		v := queryOf(req.Args)
 		_, err = d.view(v, nil)
@@ -139,9 +143,6 @@ func (d *daemonSocket) answer(ctx context.Context, req serve.Request, log io.Wri
 			out, err = d.judge(true)
 		}
 		d.changed()
-	case req.Command == askDoctor:
-		d.gatherAll(ctx)
-		out, err = d.judge(true)
 	case req.Command == askApply:
 		var c StateChange
 		if c, err = changeOf(req.Args); err == nil {

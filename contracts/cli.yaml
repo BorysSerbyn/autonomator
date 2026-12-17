@@ -333,17 +333,6 @@ commands:
   - command: daemon
     usage: autono daemon
     summary: Run routines on their schedules and hooks on streams' events (what starts at login)
-  - command: doctor
-    usage: autono doctor [flags]
-    summary: 'Explain a red or yellow indicator: every problem the status has, with what fixes it'
-    flags:
-      - name: --json
-        type: bool
-        usage: machine-readable output
-      - name: --local
-        type: bool
-        usage: check this core only, not its remotes
-    jsonOutput: cli/doctor.schema.json
   - command: events
     usage: autono events
     summary: Print the app's notifications and health changes as a stream's events, as they come
@@ -812,6 +801,9 @@ commands:
     usage: autono status [<name>] [flags]
     summary: Show the status of the app, or of one thing in it, and of what's below it
     flags:
+      - name: --check
+        type: bool
+        usage: check everything again first, and fail if a problem is an error
       - name: --detail
         type: string
         default: problems
