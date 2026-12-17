@@ -9,6 +9,7 @@ import (
 	"io/fs"
 	"net"
 	"os"
+	"sync"
 	"time"
 
 	"github.com/BorysSerbyn/autonomator/core/internal/product"
@@ -22,7 +23,8 @@ type daemonSocket struct {
 	judge     func(note bool) (*runstatus.Status, error)
 	view      func(q StatusQuery, was *runstatus.Status) (*runstatus.Status, error)
 	latest    func() (*runstatus.Status, <-chan struct{})
-	ready     <-chan struct{}
+	ready     chan struct{}
+	once      sync.Once
 	changed   func()
 	gatherAll func(ctx context.Context)
 	apply     func(c StateChange) error
@@ -60,6 +62,8 @@ func (d *daemonSocket) listen(ctx context.Context, at SocketPath) error {
 	}()
 	return nil
 }
+
+func (d *daemonSocket) started() { d.once.Do(func() { close(d.ready) }) }
 
 func (d *daemonSocket) serve(ctx context.Context, c net.Conn) {
 	ctx, cancel := context.WithCancel(ctx)

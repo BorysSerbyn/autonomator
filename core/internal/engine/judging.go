@@ -12,12 +12,10 @@ type judging struct {
 	live    *graph
 	latest  *runstatus.Status
 	changed chan struct{}
-	ready   chan struct{}
-	once    sync.Once
 }
 
 func newJudging(live *graph) *judging {
-	return &judging{live: live, changed: make(chan struct{}), ready: make(chan struct{})}
+	return &judging{live: live, changed: make(chan struct{})}
 }
 
 func (j *judging) judge(note bool) (*runstatus.Status, error) {
@@ -92,4 +90,3 @@ func (j *judging) now() (*runstatus.Status, <-chan struct{}) {
 	return j.latest, j.changed
 }
 
-func (j *judging) started() { j.once.Do(func() { close(j.ready) }) }

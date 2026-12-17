@@ -93,6 +93,8 @@ func (a *App) ask(ctx context.Context, command string, args map[string]any) (*ru
 
 var errDaemonDown error = &said.Error{Text: said.T("the daemon isn't running, or stopped responding: start it with `", said.Cmd("login-items", "start"), "`")}
 
+var errDaemonBusy error = &said.Error{Text: said.T("the daemon is running but didn't answer in time: it may still be starting, so try again in a moment")}
+
 var startingWait = 10 * time.Second
 
 func (a *App) dial(ctx context.Context) (c *serve.Client[runstatus.Status, notifications.Notification], err error) {
@@ -130,6 +132,9 @@ func (a *App) askFor(ctx context.Context, command string, args map[string]any) (
 	res, err := c.Do(ctx, command, args)
 	if errors.Is(err, serve.ErrUnreachable) {
 		return nil, errDaemonDown
+	}
+	if errors.Is(err, context.DeadlineExceeded) {
+		return nil, errDaemonBusy
 	}
 	if err != nil {
 		return nil, err

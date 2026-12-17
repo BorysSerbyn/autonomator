@@ -36,6 +36,10 @@ func (a *App) Daemon(ctx context.Context) error {
 	}
 	defer unlock()
 	logf("daemon started (config %s)", a.Layout.Config())
+	asked := &daemonSocket{ready: make(chan struct{}), startedAt: time.Now()}
+	if err := asked.listen(ctx, a.Layout.DaemonSocket()); err != nil {
+		return fmt.Errorf("listening for commands: %w", err)
+	}
 	wake, changed := newWaker(), newWaker()
 	var judged *judging
 	defer a.keepState(func(b *App, c StateChange) error { return judged.apply(b, c) })()
@@ -74,16 +78,15 @@ func (a *App) Daemon(ctx context.Context) error {
 	live.checkPermissions()
 	permissionsAsked := newPermissionRequests(ctx, live, func() { pl.runNowAndWait(ctx, live.top().checkingPermissions) })
 	go keepAlive(ctx, judged)
-	asked := &daemonSocket{load: load, judge: judged.judge, view: judged.view, latest: judged.now, ready: judged.ready, changed: changed.poke, gatherAll: func(ctx context.Context) { pl.runNowAndWait(ctx, gatherers...) },
-		apply: a.change, run: pl.runAsked, requestPermission: permissionsAsked.request, stop: pl.stopAsked, catchUp: pl.catchUp, dismissStream: pl.dismissStream,
-		answerOf: func(ctx context.Context, q question) (any, error) { return q.answer(ctx, a.held()) }, startedAt: time.Now()}
-	if err := asked.listen(ctx, a.Layout.DaemonSocket()); err != nil {
-		return fmt.Errorf("listening for commands: %w", err)
-	}
+	asked.load, asked.judge, asked.view, asked.latest, asked.changed = load, judged.judge, judged.view, judged.now, changed.poke
+	asked.gatherAll = func(ctx context.Context) { pl.runNowAndWait(ctx, gatherers...) }
+	asked.apply, asked.run, asked.requestPermission, asked.stop, asked.catchUp, asked.dismissStream = a.change, pl.runAsked, permissionsAsked.request, pl.stopAsked, pl.catchUp, pl.dismissStream
+	asked.answerOf = func(ctx context.Context, q question) (any, error) { return q.answer(ctx, a.held()) }
 	pass := passer(ctx, load, live, pl)
 
 	for {
 		a.tick(ctx, pl, pass, live, judged)
+		asked.started()
 		if live.grew.Swap(false) {
 			pl.runNow(ctx, gatherers...)
 		}
@@ -181,7 +184,6 @@ func (a *App) tick(ctx context.Context, pl *pipeline, plan func() (*pass, error)
 	if _, err := judged.judge(true); err != nil {
 		logf("run status: %v", err)
 	}
-	judged.started()
 }
 
 func shutdown(pl *pipeline) {
