@@ -42,7 +42,7 @@ description: The standards every change to autonomator is held to - simplicity f
 
 **7. The edge is the core's only contact with the outside.** `core/internal/edge/*` holds the words, the files people write and the names things are saved under, everything shown and every command offered, schedules in words, and the startup wiring. The rest of the core is hook-only: it never imports the edge, and knows no routine, file format or wording that depends on the kind.
 
-**8. One thing, one view, no parallel shapes.** A dependency is the thing itself, never a wrapper; a dependent holds one flat list of them, each with `off`. No kind enums or type checks: each thing has one `View` and answers its own questions.
+**8. One thing, one view, no parallel shapes.** A dependency is the thing itself, a node of the graph, never a wrapper around it. A dependent points at the things it needs in one flat list, each marked with whether it needs that thing on or off (`off`: an app held closed while it runs). No kind enums or type checks: each thing has one `View` and answers its own questions.
 
 **9. Migrations convert once and never brick a setup.** Each is its own `migrate*` file, carrying its own knowledge of the old format. It moves, never overwrites; a bad item is left in place and shown as a problem. Steps are never reordered or removed, and only released layouts are migrated from.
 
