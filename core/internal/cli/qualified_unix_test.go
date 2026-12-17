@@ -104,6 +104,7 @@ func TestRemoteLists(t *testing.T) {
 func TestRowActions(t *testing.T) {
 	here, there, _ := remoteCore(t)
 	cfg, thereCfg := here.Layout.Config(), there.Layout.Config()
+	t.Setenv(followEnv, "")
 	enginetest.Daemon(t, cfg)
 	enginetest.AddProgram(t, here, "raw", "executable: ./prog\nwrites: false\nsecrets:\n  - name: raw-token\n", "true\n", false)
 	enginetest.AddProgram(t, there, "raw", "executable: ./prog\nwrites: false\n", "true\n", false)

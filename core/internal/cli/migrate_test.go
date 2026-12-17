@@ -73,7 +73,7 @@ func TestAnInstallFromAnEarlierVersionKeepsWorking(t *testing.T) {
 		}
 	})
 
-	enginetest.Daemon(t, cfg)
+	stopDaemon := enginetest.Daemon(t, cfg)
 	listed := cliJSON[[]views.StreamView](t, cfg, "streams", "list")
 	if len(listed) != 1 || listed[0].Mode != "live" || listed[0].Enabled || !listed[0].Trusted || listed[0].LastEventAt == nil || !listed[0].Program.Secrets[0].Stored {
 		t.Fatalf("the stream from before: %+v", listed)
@@ -126,12 +126,13 @@ func TestAnInstallFromAnEarlierVersionKeepsWorking(t *testing.T) {
 		t.Errorf("run-status.json is still there: %v", err)
 	}
 
+	stopDaemon()
 	files := map[string]string{}
 	for _, path := range []string{run, installs, filepath.Join(data, "state.json"), cfg, filepath.Join(data, "streams", "cal", "stream.yaml")} {
 		files[path] = string(ok(os.ReadFile(path))(t))
 	}
 	must(t, os.Remove(filepath.Join(data, "migrated")))
-	mustCLI(t, cfg, "streams", "list")
+	must(t, engine.Migrate(cfg, enginetest.Secrets))
 	for path, was := range files {
 		if now := string(ok(os.ReadFile(path))(t)); now != was {
 			t.Errorf("migrating again changed %s:\n%s", path, now)
