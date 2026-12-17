@@ -33,7 +33,6 @@ func recordGaps(t *testing.T, a *engine.App, name string) {
 
 func TestGapsCommands(t *testing.T) {
 	cfg := filepath.Join(t.TempDir(), "config.yaml")
-	enginetest.Daemon(t, cfg)
 	a := enginetest.Load(t, cfg)
 	_ = os.MkdirAll(a.Layout.Automations(), 0o700)
 	for name, each := range map[string]string{"timesheet": "stands-alone", "login": "supersedes-previous"} {
@@ -41,8 +40,7 @@ func TestGapsCommands(t *testing.T) {
 		enginetest.WritePrompt(t, a.Layout.Automations(), name, src)
 	}
 	occ := lastHoursGap(t, a, "timesheet")
-	enginetest.Record(t, a, "timesheet", runstatus.Run{StartedAt: time.Now(), Outcome: runstatus.OutcomeSuccess})
-	recordGaps(t, a, "timesheet")
+	enginetest.Daemon(t, cfg)
 
 	cliSays(t, cfg, "  "+occ+"  ", "routines", "show", "timesheet")
 	d := cliJSON[views.HookView](t, cfg, "routines", "show", "timesheet")

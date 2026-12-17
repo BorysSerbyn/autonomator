@@ -94,18 +94,14 @@ func (n *reactor) remembered() reactors.Memory {
 	return nil
 }
 
-func (n *reactor) saved() any {
-	if m := n.remembered(); m != nil {
-		return m
-	}
-	return nil
-}
+func (n *reactor) saved() any { return n.remembered() }
 
 func (n *reactor) restore(s atomicfile.States, key string) error {
-	if _, ok := s[key]; !ok {
-		return nil
+	m := reactors.Memory{}
+	var err error
+	if _, ok := s[key]; ok {
+		m, err = atomicfile.Load[reactors.Memory](s, key)
 	}
-	m, err := atomicfile.Load[reactors.Memory](s, key)
 	n.memory.Store(&m)
 	return err
 }

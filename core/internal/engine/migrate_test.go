@@ -534,3 +534,34 @@ func TestRemotesKeptOnlyWhileFollowed(t *testing.T) {
 		t.Fatalf("cache %v, %+v", exists(cache), f)
 	}
 }
+
+type toldOutside struct{ told []string }
+
+func (o *toldOutside) Notify(n notifications.Notification) bool {
+	o.told = append(o.told, n.Title)
+	return true
+}
+
+func (*toldOutside) Log(string) {}
+
+func TestOnlyAnUpgradeTakesWhatIsRedAtFirstAsTold(t *testing.T) {
+	for upgraded, want := range map[bool]int{false: 1, true: 0} {
+		a := testApp(t)
+		if upgraded {
+			step := slices.IndexFunc(migrations, func(m migration) bool {
+				return reflect.ValueOf(m).Pointer() == reflect.ValueOf(reactorsFromTheirFirstTree).Pointer()
+			})
+			writeFile(t, a.Layout.Migrated(), strconv.Itoa(step))
+			a = a.reloaded(t)
+			restarted(a)
+		}
+		notify := a.held().kept[reactorKey("notify of status changes")].(*reactor)
+		red := runstatus.Node{Key: "automation:r", Name: "r", Health: runstatus.HealthError, Notifies: true,
+			Problems: []runstatus.Reason{{Text: "r failed", Health: runstatus.HealthError}}}
+		out := &toldOutside{}
+		notify.react(notify.remembered(), &runstatus.Status{Nodes: []runstatus.Node{red}}, out)
+		if len(out.told) != want {
+			t.Errorf("upgraded %v: told %q", upgraded, out.told)
+		}
+	}
+}

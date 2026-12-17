@@ -4,6 +4,7 @@ package engine
 
 import (
 	"context"
+	"fmt"
 	"os"
 	"path/filepath"
 	"slices"
@@ -121,7 +122,8 @@ func TestChangesTakeEffectAtOnce(t *testing.T) {
 
 func TestDoctorSeesASignInMadeAfterTheDaemonStarted(t *testing.T) {
 	a := testApp(t)
-	addOnEvents(t, a, "backup", "program.yaml", "executable: ./act\nwrites: false\nschedule: \"0 2 * * *\"\nsecrets:\n  - name: token\n", "true\n")
+	notDue := fmt.Sprintf("0 %d * * *", (time.Now().Hour()+12)%24)
+	addOnEvents(t, a, "backup", "program.yaml", "executable: ./act\nwrites: false\nschedule: \""+notDue+"\"\nsecrets:\n  - name: token\n", "true\n")
 	startDaemon(t, a, "backup")
 	if h := statusHook(a, "backup"); h == nil || h.Health != runstatus.HealthError {
 		t.Fatalf("not red before signing in: %+v", h)

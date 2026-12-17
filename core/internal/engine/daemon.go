@@ -5,6 +5,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"sync"
 	"time"
 
 	"github.com/BorysSerbyn/autonomator/core/internal/said"
@@ -47,7 +48,10 @@ func (a *App) Daemon(ctx context.Context) error {
 	}
 	live := a.held()
 	_ = readBackend(ctx, live.current(), live.top())
+	var loads sync.Mutex
 	load := func() error {
+		loads.Lock()
+		defer loads.Unlock()
 		b, err := reload()
 		if err == nil {
 			_ = readBackend(ctx, b, live.load(b).top())

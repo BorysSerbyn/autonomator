@@ -7,6 +7,7 @@ import (
 	"encoding/json"
 	"os"
 	"os/exec"
+	"sync"
 	"syscall"
 	"testing"
 	"time"
@@ -24,12 +25,16 @@ func startEvents(t *testing.T, cfg, cursor string) (next func() (*occurrence.Obs
 	cmd.Env = append(os.Environ(), cliEnv+"=1", streams.CursorEnv+"="+cursor)
 	stdout := ok(cmd.StdoutPipe())(t)
 	must(t, cmd.Start())
+	var once sync.Once
 	stop = func() {
-		_ = cmd.Process.Signal(syscall.SIGTERM)
-		if err := cmd.Wait(); err != nil {
-			t.Errorf("events didn't end cleanly: %v", err)
-		}
+		once.Do(func() {
+			_ = cmd.Process.Signal(syscall.SIGTERM)
+			if err := cmd.Wait(); err != nil {
+				t.Errorf("events didn't end cleanly: %v", err)
+			}
+		})
 	}
+	t.Cleanup(stop)
 	lines := make(chan []byte)
 	go func() {
 		in := bufio.NewScanner(stdout)

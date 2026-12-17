@@ -65,9 +65,9 @@ func gathered(ctx context.Context, a *App, n Node) error { return n.(object).gat
 
 func (gt *kindCheck) Missed(*App, dispatch.Due, time.Duration) {}
 
-func (gt *kindCheck) Run(ctx context.Context, a *App, _ dispatch.Due, _ func(runstatus.Run)) *runstatus.Run {
+func (gt *kindCheck) Run(ctx context.Context, _ *App, _ dispatch.Due, _ func(runstatus.Run)) *runstatus.Run {
 	started := time.Now()
-	err := gt.gather(ctx, a)
+	err := gt.gather(ctx, gt.g.current())
 	return new(runOutcome(started, time.Now(), nil, err))
 }
 
