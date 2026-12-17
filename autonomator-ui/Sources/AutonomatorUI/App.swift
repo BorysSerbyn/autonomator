@@ -62,10 +62,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     func applicationShouldHandleReopen(_ sender: NSApplication, hasVisibleWindows flag: Bool) -> Bool {
         startScheduler()
         if reopenedByNotificationClick() { return false }
-        switch Lifecycle.reopenWindow(for: status) {
-        case .setup: window?.show(.setup)
-        case .settings: window?.show(.settings)
-        }
+        window?.open(status?.open.opens ?? .show(.automations))
         return false
     }
 

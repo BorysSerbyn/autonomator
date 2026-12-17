@@ -412,6 +412,10 @@
           },
           "type": "array"
         },
+        "text": {
+          "type": "string",
+          "description": "Text heads its section, under its name: its worst problem, or StateText\nwhen it has none."
+        },
         "stateText": {
           "type": "string",
           "description": "StateText says State, its version (after App, if any) and since when, in words\n(\"connected · 6.6.0 · since Today at 09:20\")."
@@ -646,6 +650,10 @@
       "type": "integer",
       "description": "PendingAcknowledgements is how many notifications wait for me to\nacknowledge them; any makes health attention, unless something makes\nit error."
     },
+    "open": {
+      "$ref": "#/$defs/RunStatusTarget",
+      "description": "Open is what opening the app shows: setup while a setup problem is open\n(show-setup), else the app's main window (show-app)."
+    },
     "waiting": {
       "items": {
         "$ref": "#/$defs/RunStatusWaiting"
@@ -666,7 +674,7 @@
         "$ref": "#/$defs/RunStatusEntry"
       },
       "type": "array",
-      "description": "Entries are everything that runs, here and on the remotes, by name:\neach with its last run, its health and summary; one that listens to a\nstream has Stream."
+      "description": "Entries are everything that runs, here and on the remotes, in the\norder of what matters most: those running, then those with a problem,\nthen the rest, each this core's own first, then by name. Each has its\nlast run, its health and summary; one that listens to a stream has\nStream."
     },
     "reasons": {
       "items": {
@@ -688,6 +696,7 @@
     "schemaVersion",
     "updatedAt",
     "health",
+    "open",
     "busy",
     "routines"
   ],

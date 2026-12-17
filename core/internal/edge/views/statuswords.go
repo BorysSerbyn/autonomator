@@ -1,6 +1,7 @@
 package views
 
 import (
+	"cmp"
 	"fmt"
 	"strings"
 	"time"
@@ -51,6 +52,7 @@ func remoteState(r runstatus.Remote, now time.Time) string {
 
 func Remote(r *runstatus.Remote) {
 	r.StateText = remoteState(*r, time.Now())
+	r.Text = cmp.Or(r.Text, r.StateText)
 }
 
 func catchingUp(c *runstatus.CatchingUp) {

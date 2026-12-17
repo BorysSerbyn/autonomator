@@ -144,6 +144,10 @@
       },
       "type": "array"
     },
+    "text": {
+      "type": "string",
+      "description": "Text heads its section, under its name: its worst problem, or StateText\nwhen it has none."
+    },
     "stateText": {
       "type": "string",
       "description": "StateText says State, its version (after App, if any) and since when, in words\n(\"connected · 6.6.0 · since Today at 09:20\")."

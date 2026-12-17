@@ -37,6 +37,7 @@ func newRemoteKeeper(keep notifications.Keep, agent string, nodes func([]*remote
 }
 
 func (k *remoteKeeper) sync(ctx context.Context, remotes map[string]config.RemoteCore, otherApps bool) {
+	changed := false
 	for name, r := range k.kept {
 		if cfg, ok := remotes[name]; ok && cfg == r.cfg && otherApps == r.otherApps {
 			continue
@@ -44,11 +45,16 @@ func (k *remoteKeeper) sync(ctx context.Context, remotes map[string]config.Remot
 		r.cancel()
 		<-r.done
 		delete(k.kept, name)
+		changed = true
 	}
 	for name, cfg := range remotes {
 		if _, ok := k.kept[name]; !ok {
 			k.start(ctx, name, cfg, otherApps)
+			changed = true
 		}
+	}
+	if !changed {
+		return
 	}
 	var nodes []*remoteNode
 	for _, name := range slices.Sorted(maps.Keys(k.kept)) {
@@ -118,9 +124,9 @@ func (k *remoteKeeper) heard(n *remoteNode, m remote.Message) {
 }
 
 func (k *remoteKeeper) update(n *remoteNode, told bool, write func(*remoteState)) {
-	was := n.followed().Remote
+	was := runstatus.Normalized(n.state.Load().followed.Remote)
 	n.change(write)
-	if told || !reflect.DeepEqual(was, n.followed().Remote) {
+	if told || !reflect.DeepEqual(was, runstatus.Normalized(n.state.Load().followed.Remote)) {
 		k.changed()
 	}
 }

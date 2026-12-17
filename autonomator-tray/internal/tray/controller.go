@@ -195,13 +195,13 @@ func (t *Tray) quitApp() {
 
 func (t *Tray) OpenApp() {
 	t.startScheduler()
-	var status *contract.RunStatus
+	var open contract.RunStatusTarget
 	if s, err := t.cli.Status(); err == nil {
-		status = &s
+		open = s.Open
 	} else {
 		log.Printf("opening the app: the status: %v", err)
 	}
-	t.open(ReopenWindow(status))
+	t.Choose(Target(open))
 }
 
 func (t *Tray) open(w Window) {
