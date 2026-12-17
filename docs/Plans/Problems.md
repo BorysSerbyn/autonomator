@@ -235,4 +235,6 @@ A hook that acts belongs to the node whose state it acts on; where that's unclea
 - **Every decision made with me is in the docs.** The decisions settled in conversation while this plan ran are checked one by one against Technical Decisions and the requirements, so none lives only in chat.
 - **The flaky tests are fixed:** `TestGapsCommands` and `TestTurningRedNotifiesOnce`.
 - **One review of the whole branch**, the `review` skill run by the main session. Its findings are weighed against my recorded decisions before they're fixed: one that would undo or contradict a decision comes to me first.
-- **Then review and trim passes** for the length of the code, and the merge.
+- **Then review and trim passes** for the length of the code.
+- **A pressure test of the app in a container**, by an agent of its own, before I test it: the app installed and run as a user would, every command and flow pushed hard (restarts, many automations, failing runs, missing dependencies, upgrades from `main`), to find regressions and bugs. What it finds is fixed on the branch.
+- **Then I test the app, and it merges.**
