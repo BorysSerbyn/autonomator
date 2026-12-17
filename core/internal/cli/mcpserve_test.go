@@ -66,6 +66,9 @@ func TestMain(m *testing.M) {
 		_ = os.WriteFile(filepath.Join(fakeCLIDir, file), []byte(script), 0o700)
 	}
 	_ = os.Setenv("PATH", fakeCLIDir+string(os.PathListSeparator)+os.Getenv("PATH"))
+	loginShell := filepath.Join(fakeCLIDir, "login-shell")
+	_ = os.WriteFile(loginShell, []byte("#!/bin/sh\nexec /bin/sh -c \"$2\"\n"), 0o700)
+	_ = os.Setenv("SHELL", loginShell)
 	llm.SetVersionForTests(func(name string) (string, error) {
 		switch name {
 		case "claude":

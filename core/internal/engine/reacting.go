@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"io"
+	"reflect"
 	"slices"
 	"strings"
 	"sync/atomic"
@@ -114,7 +115,8 @@ type reacting struct{ n *reactor }
 func (r reacting) Run(_ context.Context, a *App, d dispatch.Due, _ func(runstatus.Run)) *runstatus.Run {
 	started := time.Now()
 	var failed []error
-	m := r.n.remembered()
+	was := r.n.remembered()
+	m := was
 	for _, ev := range d.Occurrence.Observed() {
 		var heard runstatus.Status
 		raw, err := json.Marshal(ev.Data)
@@ -127,10 +129,12 @@ func (r reacting) Run(_ context.Context, a *App, d dispatch.Due, _ func(runstatu
 		}
 		m = r.n.react(m, &heard, outward{a})
 	}
-	failed = append(failed, a.own(func(*graph) error {
-		r.n.memory.Store(&m)
-		return nil
-	}))
+	if !reflect.DeepEqual(m, was) {
+		failed = append(failed, a.own(func(*graph) error {
+			r.n.memory.Store(&m)
+			return nil
+		}))
+	}
 	return new(runOutcome(started, time.Now(), nil, errors.Join(failed...)))
 }
 
