@@ -108,7 +108,8 @@ type Node struct {
 	Key      string   `json:"key" desc:"Key names it in the tree, unique there: its kind and name\n(\"automation:standup\", \"sign-in:google\"), or core for the app."`
 	Name     string   `json:"name"`
 	Health   Health   `json:"health" jsonschema:"enum=ok,enum=error,enum=attention,enum=none" desc:"Health is its own verdict: the worst of its own problems (and its runs',\nfor an automation), not counting what's below it."`
-	Held     bool     `json:"held,omitempty" desc:"Held is true while its verdict is passing: a run of it is going, or it's\npaused. A change in it then isn't one to tell."`
+	Held     bool     `json:"held,omitempty" desc:"Held is true while its verdict is passing: a run of it is going, it's\npaused, or the daemon hasn't gathered everything once since it started. A\nchange in it then isn't one to tell."`
+	Notifies bool     `json:"notifies,omitempty" desc:"Notifies is true when its turning red, and its recovering, are told in a\nnotification: a routine, hook or stream, or something one needs."`
 	Problems []Reason `json:"problems,omitempty" desc:"Problems are its own, each with its fix."`
 	Unmet    []string `json:"unmet,omitempty" desc:"Unmet are the keys of the nodes below it whose problems stop it."`
 	Below    []string `json:"below,omitempty" desc:"Below are the keys of the nodes directly below it."`
@@ -199,7 +200,7 @@ type Shown struct {
 
 type Ran struct {
 	LastRun    *Run        `json:"lastRun,omitempty" desc:"LastRun is its latest run."`
-	Gaps       int         `json:"gaps,omitempty" desc:"Gaps is how many gaps it has (each-run stands-alone), and OldestGap\nthe oldest of them. A health reset doesn't clear them."`
+	Gaps       int         `json:"gaps,omitempty" desc:"Gaps is how many gaps it has (each-run stands-alone), and OldestGap\nthe oldest of them."`
 	OldestGap  *Gap        `json:"oldestGap,omitempty"`
 	CatchingUp *CatchingUp "json:\"catchingUp,omitempty\" desc:\"CatchingUp is its catch-up while one runs (`catch-up`); absent\\notherwise.\""
 }
@@ -214,7 +215,7 @@ type Entry struct {
 	Stream    string     `json:"stream,omitempty" desc:"Stream is the stream it listens to (on events)."`
 	NextRunAt *time.Time `json:"nextRunAt,omitempty" desc:"NextRunAt is the next occurrence the daemon will handle (enabled and\nscheduled only). One more than SchedulerGrace in the past means it\ndidn't."`
 	GapsText  string     `json:"gapsText,omitempty" desc:"GapsText says Gaps in words, with the count (\"1000+ runs to catch\nup, the oldest …\")."`
-	Health    Health     `json:"health,omitempty" jsonschema:"enum=ok,enum=error,enum=attention,enum=none" desc:"Health is its own verdict: the worst of its problems, its runs' and\nthose of what it needs; ok while it's enabled and fine; none while it's\npaused or, after a health reset (with no gaps), until it runs again."`
+	Health    Health     `json:"health,omitempty" jsonschema:"enum=ok,enum=error,enum=attention,enum=none" desc:"Health is its own verdict: the worst of its problems, its runs' and\nthose of what it needs; ok while it's enabled and fine; none while it's\npaused."`
 	Summary   string     `json:"summary,omitempty" desc:"Summary is its state in a few words (\"Next: tomorrow 09:20\", \"standup\nfailed\", \"Paused\"), for frontends to show as is."`
 	Target    Target     `json:"target" desc:"Target is what choosing its row shows: its window, on its review."`
 	Running   bool       `json:"running,omitempty" desc:"Running is true while a run of it is going (not stuck): frontends\npulse its dot."`

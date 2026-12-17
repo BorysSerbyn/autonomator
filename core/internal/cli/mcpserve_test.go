@@ -101,7 +101,7 @@ func TestMain(m *testing.M) {
 		serveForeignHello()
 		os.Exit(0)
 	}
-	if os.Getenv(cliEnv) == "1" {
+	if os.Getenv(cliEnv) == "1" || slices.Contains(os.Args, "--"+engine.EventsFlag) {
 		ctx, _ := signal.NotifyContext(context.Background(), syscall.SIGTERM)
 		root := NewRoot(nil)
 		root.SetContext(ctx)

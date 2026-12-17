@@ -369,3 +369,16 @@ func Daemon(t *testing.T, cfg string, plugins ...pluginapi.Plugin) (stop func())
 	t.Fatal("the daemon never answered")
 	return stop
 }
+
+func Notified(t *testing.T, a *engine.App, atLeast int) *notifications.File {
+	t.Helper()
+	for deadline := time.Now().Add(10 * time.Second); ; time.Sleep(20 * time.Millisecond) {
+		f, err := a.Notifications()
+		if err != nil {
+			t.Fatal(err)
+		}
+		if len(f.Notifications) >= atLeast || time.Now().After(deadline) {
+			return f
+		}
+	}
+}

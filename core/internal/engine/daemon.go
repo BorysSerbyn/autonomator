@@ -56,7 +56,7 @@ func (a *App) Daemon(ctx context.Context) error {
 		}
 		return err
 	}
-	live.gathering(a.Layout, load).choring()
+	live.gathering(a.Layout, load).choring().reacting()
 	judged = newJudging(live)
 	a.passNow = wake.poke
 	a.recordInterrupted()

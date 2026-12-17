@@ -31,10 +31,26 @@ type object interface {
 
 type held interface{ held() bool }
 
+type ownedHook struct{ hook *Hook }
+
+func (n ownedHook) Name() string           { return n.hook.Name }
+func (ownedHook) Target() runstatus.Target { return runstatus.Target{Action: "show-app"} }
+func (ownedHook) Below() []Node            { return nil }
+func (n ownedHook) ownHook() *Hook         { return n.hook }
+func (ownedHook) unread() bool             { return false }
+
+func (n ownedHook) Problems() []problem.Problem {
+	if run := n.hook.LastRun(); run != nil && run.Outcome == runstatus.OutcomeFailed {
+		return []problem.Problem{{What: said.T("can't " + n.hook.Name + ": " + run.Reason), Severity: problem.Attention}}
+	}
+	return nil
+}
+
 type hookOwner interface {
 	Node
 	key() string
 	ownHook() *Hook
+	unread() bool
 }
 
 type edges struct{ below atomic.Pointer[[]Node] }

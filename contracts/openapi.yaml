@@ -762,7 +762,7 @@ components:
         gaps:
           description: |-
             Gaps is how many gaps it has (each-run stands-alone), and OldestGap
-            the oldest of them. A health reset doesn't clear them.
+            the oldest of them.
           type: integer
         gapsText:
           description: |-
@@ -773,7 +773,7 @@ components:
           description: |-
             Health is its own verdict: the worst of its problems, its runs' and
             those of what it needs; ok while it's enabled and fine; none while it's
-            paused or, after a health reset (with no gaps), until it runs again.
+            paused.
           enum:
             - ok
             - error
@@ -2420,7 +2420,7 @@ components:
         gaps:
           description: |-
             Gaps is how many gaps it has (each-run stands-alone), and OldestGap
-            the oldest of them. A health reset doesn't clear them.
+            the oldest of them.
           type: integer
         gapsText:
           description: |-
@@ -2431,7 +2431,7 @@ components:
           description: |-
             Health is its own verdict: the worst of its problems, its runs' and
             those of what it needs; ok while it's enabled and fine; none while it's
-            paused or, after a health reset (with no gaps), until it runs again.
+            paused.
           enum:
             - ok
             - error
@@ -2583,8 +2583,9 @@ components:
           type: string
         held:
           description: |-
-            Held is true while its verdict is passing: a run of it is going, or it's
-            paused. A change in it then isn't one to tell.
+            Held is true while its verdict is passing: a run of it is going, it's
+            paused, or the daemon hasn't gathered everything once since it started. A
+            change in it then isn't one to tell.
           type: boolean
         key:
           description: |-
@@ -2593,6 +2594,11 @@ components:
           type: string
         name:
           type: string
+        notifies:
+          description: |-
+            Notifies is true when its turning red, and its recovering, are told in a
+            notification: a routine, hook or stream, or something one needs.
+          type: boolean
         problems:
           description: Problems are its own, each with its fix.
           items:

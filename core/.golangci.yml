@@ -5,7 +5,21 @@ linters:
     - gocritic
     - misspell
     - revive
+    - depguard
   settings:
+    depguard:
+      rules:
+        reactors:
+          files:
+            - "**/internal/engine/internal/reactors/*.go"
+          list-mode: strict
+          allow:
+            - fmt
+            - slices
+            - strings
+            - testing
+            - github.com/BorysSerbyn/autonomator/core/internal/notifications
+            - github.com/BorysSerbyn/autonomator/core/internal/runstatus
     revive:
       enable-default-rules: true
       rules:

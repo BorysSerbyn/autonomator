@@ -2,12 +2,12 @@ package watch
 
 import (
 	"context"
-	"encoding/json"
-	"fmt"
 	"io"
 	"io/fs"
 	"path/filepath"
 	"time"
+
+	"github.com/BorysSerbyn/autonomator/core/internal/streams"
 )
 
 const Every = 2 * time.Second
@@ -29,22 +29,11 @@ type file struct {
 }
 
 func Print(ctx context.Context, w io.Writer, paths []string, every time.Duration) error {
-	enc := json.NewEncoder(w)
-	started, n := time.Now().UnixNano(), 0
-	event := func(kind string, data map[string]string) error {
-		n++
-		return enc.Encode(line{ID: fmt.Sprintf("%d-%d", started, n), Type: kind, Data: data})
-	}
-	if err := event("watching", nil); err != nil {
+	events := streams.NewEmitter(w)
+	if err := events.Emit("watching", nil); err != nil {
 		return err
 	}
-	return Poll(ctx, paths, every, func(c Change) error { return event("file."+c.Kind, map[string]string{"path": c.Path}) })
-}
-
-type line struct {
-	ID   string            `json:"id"`
-	Type string            `json:"type"`
-	Data map[string]string `json:"data,omitempty"`
+	return Poll(ctx, paths, every, func(c Change) error { return events.Emit("file."+c.Kind, map[string]string{"path": c.Path}) })
 }
 
 func Poll(ctx context.Context, paths []string, every time.Duration, changed func(Change) error) error {

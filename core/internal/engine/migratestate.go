@@ -52,16 +52,8 @@ func oneStateFile(a *App, _ secrets.Store) error {
 			o.own().trusted.CompareAndSwap(nil, &r)
 		})
 	})
-	move(a.Layout.Statuses(), func(raw []byte) error {
-		var told statuses
-		if err := json.Unmarshal(raw, &told); err != nil {
-			return err
-		}
-		st.verdicts.told.CompareAndSwap(nil, &told)
-		return nil
-	})
 	copies, _ := filepath.Glob(a.Layout.RemoteNotifications("*"))
-	for _, path := range copies {
+	for _, path := range append(copies, a.Layout.Statuses()) {
 		move(path, func([]byte) error { return nil })
 	}
 	move(a.Layout.Notifications(), func(raw []byte) error {
