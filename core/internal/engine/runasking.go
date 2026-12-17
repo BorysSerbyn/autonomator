@@ -29,7 +29,7 @@ type RunAsked struct {
 func (a *App) RunByDaemon(ctx context.Context, q RunAsked, log io.Writer) (*RunResult, error) {
 	var conn *serve.Conn
 	err := a.whileStarting(ctx, func() error {
-		c, err := socketPath(a.Layout.DaemonSocket()).Dial()
+		c, err := a.Layout.DaemonSocket().Dial()
 		if err != nil {
 			return serve.ErrUnreachable
 		}

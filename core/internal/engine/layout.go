@@ -101,13 +101,14 @@ func (l Layout) TemplateInstalls() string { return l.in("template-installs.json"
 
 func (l Layout) DaemonLock() string { return l.in("daemon.lock") }
 
-func (l Layout) DaemonSocket() string {
+func (l Layout) DaemonSocket() SocketPath {
 	path := l.in("daemon.sock")
 	if len(path) <= socketPathMax {
-		return path
+		return SocketPath{Path: path}
 	}
 	sum := sha256.Sum256([]byte(path))
-	return filepath.Join(os.TempDir(), product.Command+"-"+hex.EncodeToString(sum[:6])+".sock")
+	dir := filepath.Join(os.TempDir(), product.Command+"-"+hex.EncodeToString(sum[:6]))
+	return SocketPath{Path: filepath.Join(dir, "daemon.sock"), private: dir}
 }
 
 const socketPathMax = 100

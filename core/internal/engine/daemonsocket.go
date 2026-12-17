@@ -4,7 +4,9 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"io"
+	"io/fs"
 	"net"
 	"os"
 	"time"
@@ -35,7 +37,11 @@ type daemonSocket struct {
 	requestPermission func(ctx context.Context, name string) (PermissionRequestFacts, error)
 }
 
-func (d *daemonSocket) listen(ctx context.Context, path string) error {
+func (d *daemonSocket) listen(ctx context.Context, at SocketPath) error {
+	if err := at.prepare(); err != nil {
+		return err
+	}
+	path := at.Path
 	_ = os.Remove(path)
 	l, err := net.Listen("unix", path)
 	if err != nil {
@@ -183,4 +189,43 @@ func (d *daemonSocket) answer(ctx context.Context, req serve.Request, log io.Wri
 		res.ExitCode, res.Error = 1, err.Error()
 	}
 	return res
+}
+
+type SocketPath struct {
+	Path    string
+	private string
+}
+
+func (p SocketPath) Dial() (io.ReadWriteCloser, error) {
+	if err := p.ours(); err != nil {
+		return nil, err
+	}
+	return net.Dial("unix", p.Path)
+}
+
+func (p SocketPath) prepare() error {
+	if p.private == "" {
+		return nil
+	}
+	if err := os.Mkdir(p.private, 0o700); err != nil && !errors.Is(err, fs.ErrExist) {
+		return err
+	}
+	return p.ours()
+}
+
+func (p SocketPath) ours() error {
+	if p.private == "" {
+		return nil
+	}
+	info, err := os.Lstat(p.private)
+	if err == nil && !info.IsDir() {
+		err = errors.New("it isn't a folder")
+	}
+	if err == nil {
+		err = os.Chmod(p.private, 0o700)
+	}
+	if err != nil {
+		return fmt.Errorf("the daemon's socket folder %s isn't this user's own: %w", p.private, err)
+	}
+	return nil
 }
