@@ -6,6 +6,7 @@ import (
 	"os"
 	"os/exec"
 	"slices"
+	"sync"
 	"sync/atomic"
 	"time"
 
@@ -34,7 +35,8 @@ type App struct {
 	builtin []pluginapi.Plugin
 	running apps.RunningChecks
 
-	reading   atomic.Pointer[configReading]
+	listings  sync.Map
+	settings  atomic.Pointer[map[string]any]
 	passNow   func()
 	gatherNow func()
 	keeps     bool
@@ -143,8 +145,8 @@ func (a *App) Settings() (settings.Values, error) {
 
 func (a *App) settingsWith(defs []settings.Setting) settings.Store {
 	st := settings.Store{Path: a.Layout.Config(), Extra: defs}
-	if r := a.reading.Load(); r != nil {
-		st.Loaded = r.settings
+	if saved := a.settings.Load(); saved != nil {
+		st.Loaded = *saved
 	}
 	return st
 }

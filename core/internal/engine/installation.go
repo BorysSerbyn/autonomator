@@ -139,34 +139,30 @@ type listing struct {
 	broken []Broken
 }
 
-type configReading struct {
-	stores   map[Store]listing
-	settings map[string]any
-}
-
 func (a *App) read() {
-	r := &configReading{stores: map[Store]listing{}}
 	for _, s := range stores {
 		if all, broken, err := a.loadInstalled(s); err == nil {
-			r.stores[s] = listing{all: all, broken: broken}
+			a.listings.Store(s, listing{all: all, broken: broken})
 		}
 	}
 	if saved, err := (settings.Store{Path: a.Layout.Config()}).Saved(); err == nil {
-		r.settings = saved
+		a.settings.Store(&saved)
 	}
-	a.reading.Store(r)
+}
+
+func (a *App) forgetReading() {
+	a.listings.Clear()
+	a.settings.Store(nil)
 }
 
 func (a *App) Reread() {
-	a.reading.Store(nil)
+	a.forgetReading()
 	secrets.ReadAgain(a.Plugins.Secrets)
 }
 
 func (a *App) installed(s Store) ([]Installation, []Broken, error) {
-	if r := a.reading.Load(); r != nil {
-		if l, ok := r.stores[s]; ok {
-			return slices.Clone(l.all), slices.Clone(l.broken), nil
-		}
+	if l, ok := a.listings.Load(s); ok {
+		return slices.Clone(l.(listing).all), slices.Clone(l.(listing).broken), nil
 	}
 	return a.loadInstalled(s)
 }

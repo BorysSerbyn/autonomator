@@ -69,3 +69,10 @@ func Worst(ps []Problem) *Problem {
 	}
 	return nil
 }
+
+func Health(ps []Problem) runstatus.Health {
+	if p := Worst(ps); p != nil {
+		return runstatus.Health(p.Severity)
+	}
+	return runstatus.HealthOK
+}

@@ -1,17 +1,5 @@
 package engine
 
-import (
-	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/problem"
-	"github.com/BorysSerbyn/autonomator/core/internal/runstatus"
-)
-
-func healthOf(ps []problem.Problem) runstatus.Health {
-	if p := problem.Worst(ps); p != nil {
-		return runstatus.Health(p.Severity)
-	}
-	return runstatus.HealthOK
-}
-
 func keyOf(n Node) (key string, notified bool) {
 	switch n := n.(type) {
 	case *automation, brokenHook:

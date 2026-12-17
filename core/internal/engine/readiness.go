@@ -311,7 +311,7 @@ func judge(e *runstatus.Entry, all []problem.Problem, now time.Time) {
 	if e.Busy() {
 		all = problem.Errors(all)
 	}
-	e.Health, e.Summary = healthOf(all), e.Calm(now).String()
+	e.Health, e.Summary = problem.Health(all), e.Calm(now).String()
 	if p := problem.Worst(all); p != nil {
 		e.Summary = p.What.String()
 	}

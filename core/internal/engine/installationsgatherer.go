@@ -11,11 +11,13 @@ import (
 
 var alwaysHeld, definedOnLoad []func(g *graph)
 
+var alwaysReached []func(a *App) Dependencies
+
 func (g *graph) load(a *App) *graph {
 	g.loading.Lock()
 	defer g.loading.Unlock()
 	if was := g.on.Swap(a); was != nil && was != a {
-		was.reading.Store(nil)
+		was.forgetReading()
 	}
 	g.install()
 	for _, define := range definedOnLoad {
@@ -35,8 +37,8 @@ func (g *graph) reached() map[string]bool {
 			ds = append(ds, x.Dependencies(a)...)
 		}
 	}
-	for _, x := range a.SignIns().List {
-		ds.Add(SignIn{x.Name}, false)
+	for _, more := range alwaysReached {
+		ds = append(ds, more(a)...)
 	}
 	out := map[string]bool{}
 	for _, n := range ds.walk(a) {
@@ -76,7 +78,7 @@ func (g *graph) owner(name string) (owner, error) {
 	s := g.current().storeHaving(name)
 	if s == nil {
 		a := g.current()
-		a.reading.Store(nil)
+		a.forgetReading()
 		g.loading.Lock()
 		g.install()
 		g.loading.Unlock()

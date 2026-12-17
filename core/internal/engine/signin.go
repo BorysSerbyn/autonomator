@@ -111,6 +111,14 @@ func (g *graph) signIn(name string) *signInReading {
 	return o.state.Load()
 }
 
+func everySignIn(a *App) Dependencies {
+	var ds Dependencies
+	for _, x := range a.SignIns().List {
+		ds.Add(SignIn{x.Name}, false)
+	}
+	return ds
+}
+
 func (s SignIn) view(a *App, users dependents) SignInFacts {
 	v := SignInFacts{Name: s.name, SignedIn: true, Fix: SignInFix(s.name), Dependents: users.on(s)}
 	if r := a.held().signIn(s.name); r != nil && r.found {
