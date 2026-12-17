@@ -51,7 +51,7 @@ func (a *App) Daemon(ctx context.Context) error {
 	load := func() error {
 		b, err := reload()
 		if err == nil {
-			live.load(b)
+			_ = readBackend(ctx, b, live.load(b).top())
 		}
 		return err
 	}
