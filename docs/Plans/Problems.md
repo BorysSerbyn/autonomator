@@ -180,9 +180,9 @@ Nothing else is asked, and no copy of the remote's state is kept. Items 2, 7, 8 
 
 Already done by phase 5: the setup screens built on setup problems, and with them the frontends' branching on step kinds and the auto-step bug.
 
-Questions to settle before phase 6 starts:
-- Item 2 makes `status --watch` carry every remote's automations, so each change on any remote is a new status line on every desktop. Is that acceptable, or should remote automations stay a separate, revision-driven read?
-- Item 6: the relay shares only the wire and `core/serve`'s client with the core (Technical Decisions). Everything above reads fields the core already sends, so that decision holds. Confirm the relay may drop its own words for the scheduler's state.
+Decided before phase 6 started:
+- **Item 2: remote automations come through `status --watch`.** A remote is an extension of the local core, as important as what runs here; it's only the remote's job to report its statuses. Each change on a remote is a new status line on every desktop, and that's accepted.
+- **Item 6: the relay drops its own words for the scheduler's state** and shows what the core already sends. Its decision to share only the wire and `core/serve`'s client with the core holds.
 
 ## Before the final merge
 
