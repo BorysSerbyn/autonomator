@@ -20,6 +20,19 @@ func newWatchCmd() *cobra.Command {
 	}), "the daemon runs it as a stream of its own")
 }
 
+func newWakesCmd() *cobra.Command {
+	return notATool(lasting(&cobra.Command{
+		Use:         engine.WakesCommand,
+		Short:       "Print an event each time the computer wakes from sleep (the daemon's own stream)",
+		Hidden:      true,
+		Annotations: readOnly(),
+		Args:        cobra.NoArgs,
+		RunE: func(cmd *cobra.Command, _ []string) error {
+			return engine.PrintWakes(cmd.Context(), cmd.OutOrStdout())
+		},
+	}), "the daemon runs it as a stream of its own")
+}
+
 func newFollowCmd() *cobra.Command {
 	var otherApps bool
 	c := notATool(lasting(&cobra.Command{

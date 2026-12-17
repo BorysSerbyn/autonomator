@@ -20,6 +20,7 @@ type appNode struct {
 	backend atomic.Pointer[backendReading]
 	usage   atomic.Pointer[usage.Report]
 	release atomic.Pointer[update.Reading]
+	woke    atomic.Pointer[time.Time]
 	coreNotes
 	below               []Node
 	paused              []*automation

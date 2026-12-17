@@ -98,6 +98,11 @@ func TestMain(m *testing.M) {
 		_ = watch.Print(context.Background(), os.Stdout, os.Args[2:], 100*time.Millisecond)
 		os.Exit(0)
 	}
+	if len(os.Args) > 1 && os.Args[1] == engine.WakesCommand {
+		ctx, _ := signal.NotifyContext(context.Background(), syscall.SIGTERM)
+		_ = engine.PrintWakes(ctx, os.Stdout)
+		os.Exit(0)
+	}
 	if len(os.Args) > 1 && os.Args[1] == engine.FollowCommand {
 		followForTests()
 	}
