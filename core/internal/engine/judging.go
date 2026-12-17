@@ -18,17 +18,11 @@ func newJudging(live *graph) *judging {
 	return &judging{live: live, changed: make(chan struct{})}
 }
 
-func (j *judging) judge(note bool) (*runstatus.Status, error) {
+func (j *judging) judge() (*runstatus.Status, error) {
 	j.mu.Lock()
 	defer j.mu.Unlock()
 	now := time.Now()
-	var s *runstatus.Status
-	var err error
-	if note {
-		s, err = j.live.judge(j.latest, now, now.Add(HeartbeatTTL))
-	} else if s, err = j.live.status(now, appQuery); err == nil {
-		s = runstatus.Next(j.latest, s, now, now.Add(HeartbeatTTL))
-	}
+	s, err := j.live.judge(j.latest, now, now.Add(HeartbeatTTL))
 	if s != nil {
 		j.latest = s
 		j.announce()
@@ -39,7 +33,7 @@ func (j *judging) judge(note bool) (*runstatus.Status, error) {
 func (j *judging) view(v StatusQuery, was *runstatus.Status) (*runstatus.Status, error) {
 	if v.whole() {
 		if was == nil {
-			return j.judge(false)
+			return j.judge()
 		}
 		s, _ := j.now()
 		return s, nil
@@ -64,7 +58,7 @@ func (j *judging) apply(a *App, c StateChange) error {
 	if err := applyHere(a, c); err != nil {
 		return err
 	}
-	if _, err := j.judge(true); err != nil {
+	if _, err := j.judge(); err != nil {
 		logf("run status: %v", err)
 	}
 	return nil

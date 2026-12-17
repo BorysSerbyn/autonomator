@@ -2,6 +2,8 @@ package engine
 
 import (
 	"context"
+	"crypto/sha256"
+	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -9,6 +11,7 @@ import (
 	"io/fs"
 	"net"
 	"os"
+	"path/filepath"
 	"sync"
 	"time"
 
@@ -20,7 +23,7 @@ import (
 
 type daemonSocket struct {
 	load      func() error
-	judge     func(note bool) (*runstatus.Status, error)
+	judge     func() (*runstatus.Status, error)
 	view      func(q StatusQuery, was *runstatus.Status) (*runstatus.Status, error)
 	latest    func() (*runstatus.Status, <-chan struct{})
 	ready     chan struct{}
@@ -150,7 +153,7 @@ func (d *daemonSocket) answer(ctx context.Context, req serve.Request, log io.Wri
 		_, err = d.view(v, nil)
 	case req.Command == askChanged:
 		if err = d.load(); err == nil {
-			out, err = d.judge(true)
+			out, err = d.judge()
 		}
 		d.changed()
 	case req.Command == askApply:
@@ -194,6 +197,18 @@ func (d *daemonSocket) answer(ctx context.Context, req serve.Request, log io.Wri
 	}
 	return res
 }
+
+func (l Layout) DaemonSocket() SocketPath {
+	path := l.in("daemon.sock")
+	if len(path) <= socketPathMax {
+		return SocketPath{Path: path}
+	}
+	sum := sha256.Sum256([]byte(path))
+	dir := filepath.Join(os.TempDir(), product.Command+"-"+hex.EncodeToString(sum[:6]))
+	return SocketPath{Path: filepath.Join(dir, "daemon.sock"), private: dir}
+}
+
+const socketPathMax = 100
 
 type SocketPath struct {
 	Path    string

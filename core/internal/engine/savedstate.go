@@ -8,11 +8,6 @@ import (
 	"github.com/BorysSerbyn/autonomator/core/internal/trust"
 )
 
-type saver interface {
-	saved() any
-	restore(s atomicfile.States, key string) error
-}
-
 type heldState struct {
 	g    *graph
 	keep func(a *App, c StateChange) error

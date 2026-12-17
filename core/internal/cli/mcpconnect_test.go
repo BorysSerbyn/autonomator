@@ -102,7 +102,9 @@ func TestTheDaemonConnectsClaudeCode(t *testing.T) {
 		return string(b)
 	}
 	config := func(done func(string) bool) string {
-		for deadline := time.Now().Add(10 * time.Second); !done(read()) && time.Now().Before(deadline); time.Sleep(20 * time.Millisecond) {
+		deadline := time.Now().Add(10 * time.Second)
+		for !done(read()) && time.Now().Before(deadline) {
+			time.Sleep(20 * time.Millisecond)
 		}
 		return read()
 	}

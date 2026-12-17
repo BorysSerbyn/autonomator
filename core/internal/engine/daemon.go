@@ -23,7 +23,6 @@ const (
 	TickInterval      = 30 * time.Second
 	HeartbeatInterval = 10 * time.Second
 	HeartbeatTTL      = time.Minute
-	GapsRefresh       = 5 * time.Minute
 )
 
 func (a *App) Daemon(ctx context.Context) error {
@@ -88,8 +87,10 @@ func (a *App) Daemon(ctx context.Context) error {
 	plan := passer(ctx, load, live, pl)
 
 	var planned *pass
-	for replan := true; ; replan = true {
+	replan := true
+	for {
 		planned = a.tick(ctx, pl, plan, planned, replan, live, judged)
+		replan = true
 		asked.started()
 		if live.grew.Swap(false) {
 			pl.runNow(ctx, gatherers...)
@@ -190,7 +191,7 @@ func (a *App) tick(ctx context.Context, pl *pipeline, plan func() (*pass, error)
 		problem = said.TextOf(err)
 	}
 	live.failing.Store(&problem)
-	if _, err := judged.judge(true); err != nil {
+	if _, err := judged.judge(); err != nil {
 		logf("run status: %v", err)
 	}
 	return p

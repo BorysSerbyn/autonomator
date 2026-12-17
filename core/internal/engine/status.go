@@ -17,8 +17,6 @@ type StatusQuery struct {
 	Check  bool             `json:"check,omitempty"`
 }
 
-var appQuery = StatusQuery{Detail: runstatus.DetailProblems}
-
 func (v StatusQuery) normal() StatusQuery {
 	if v.Detail == "" {
 		v.Detail = runstatus.DetailProblems

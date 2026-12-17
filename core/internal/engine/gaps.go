@@ -105,6 +105,8 @@ func errSupersedes(name string) error {
 	return fmt.Errorf("%s has no gaps: each of its runs replaces the last (each-run %s)", name, settings.EachRunSupersedes)
 }
 
+const GapsRefresh = 5 * time.Minute
+
 func findGaps(_ context.Context, a *App) error {
 	all, _, err := a.Runnables()
 	if err != nil {

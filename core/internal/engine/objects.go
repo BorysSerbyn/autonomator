@@ -29,6 +29,11 @@ type object interface {
 	gather(ctx context.Context, a *App) error
 }
 
+type saver interface {
+	saved() any
+	restore(s atomicfile.States, key string) error
+}
+
 type held interface{ held() bool }
 
 type ownedHook struct{ hook *Hook }
