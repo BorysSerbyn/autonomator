@@ -62,6 +62,7 @@ var migrations = []migration{
 	permissionsInMemory,
 	remotesFollowedOnly,
 	noDaemonFiles,
+	reactorsFromTheirFirstTree,
 }
 
 func retired(*App, secrets.Store) error { return nil }

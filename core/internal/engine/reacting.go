@@ -51,9 +51,11 @@ func (g *graph) reacting() *graph {
 	return g
 }
 
+var statusReactors = map[string]reactors.Reactor{"notify of status changes": reactors.Notifying, "log status changes": reactors.Logging}
+
 func (g *graph) holdReactors() {
 	heard := watchingTheStatus(g.current().Layout)
-	for name, react := range map[string]reactors.Reactor{"notify of status changes": reactors.Notifying, "log status changes": reactors.Logging} {
+	for name, react := range statusReactors {
 		g.hold(reactorKey(name), func() Node { return newReactor(name, heard, react) })
 	}
 }
@@ -94,18 +96,14 @@ func (n *reactor) remembered() reactors.Memory {
 	return nil
 }
 
-func (n *reactor) saved() any {
-	if m := n.remembered(); m != nil {
-		return m
-	}
-	return nil
-}
+func (n *reactor) saved() any { return n.remembered() }
 
 func (n *reactor) restore(s atomicfile.States, key string) error {
-	if _, ok := s[key]; !ok {
-		return nil
+	m := reactors.Memory{}
+	var err error
+	if _, ok := s[key]; ok {
+		m, err = atomicfile.Load[reactors.Memory](s, key)
 	}
-	m, err := atomicfile.Load[reactors.Memory](s, key)
 	n.memory.Store(&m)
 	return err
 }
