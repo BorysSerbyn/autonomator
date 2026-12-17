@@ -51,11 +51,9 @@ func (g *graph) reacting() *graph {
 	return g
 }
 
-var statusReactors = map[string]reactors.Reactor{"notify of status changes": reactors.Notifying, "log status changes": reactors.Logging}
-
 func (g *graph) holdReactors() {
 	heard := watchingTheStatus(g.current().Layout)
-	for name, react := range statusReactors {
+	for name, react := range map[string]reactors.Reactor{"notify of status changes": reactors.Notifying, "log status changes": reactors.Logging} {
 		g.hold(reactorKey(name), func() Node { return newReactor(name, heard, react) })
 	}
 }
