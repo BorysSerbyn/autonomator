@@ -41,7 +41,7 @@ func (a *App) Daemon(ctx context.Context) error {
 	reload := func() (*App, error) {
 		b, err := Load(a.Layout.Config(), a.builtin, a.Plugins.Secrets)
 		if b != nil {
-			b.perPass, b.passNow, b.keeps = true, wake.poke, true
+			b.perPass, b.passNow, b.gatherNow, b.keeps = true, wake.poke, changed.poke, true
 		}
 		return b, err
 	}
@@ -77,13 +77,7 @@ func (a *App) Daemon(ctx context.Context) error {
 	}
 	pass := passer(ctx, load, live, pl)
 
-	lastTick := time.Now()
 	for {
-		if slept := sysenv.SleptSince(lastTick); slept >= sysenv.SleepGap {
-			logf("the computer woke up (asleep %s)", slept.Round(time.Minute))
-			sysenv.Wait(ctx, WakeSettle)
-		}
-		lastTick = time.Now()
 		a.tick(ctx, pl, pass, live, judged)
 		if live.grew.Swap(false) {
 			pl.runNow(ctx, gatherers...)

@@ -459,10 +459,13 @@ logind gives sleep inhibitors to sessions; the daemon runs as a systemd user ser
 ## Decision: sleep is detected from the clocks, and only a run that changed nothing is retried
 Go's monotonic clock stops while macOS and Linux sleep; wall-clock time doesn't, so the difference is time asleep, the same on both with no OS calls. A run that failed after sleeping is retried from the start only when it can't do anything twice: no writes through the gateway and no agent CLI built-in tools, whose effects the app can't see. On macOS a maintenance wake runs apps for seconds and sleeps again with the lid closed, so a scheduled run waits for a full wake instead of being cut off.
 
+A wake is an event, not something the daemon's loop looks for: the app's own stream `watch for wakes` prints `woke` as soon as it sees the clocks part, and the app's hook on it writes when the computer woke onto the app's node, then reads everything again and catches up. Every run then waits until 15 seconds after the wake for the network, a scheduled run, a hook's run and one I asked for alike, so a run due while the computer slept doesn't start into a dead network and stay red until its next run. The stream checks every second, so a run the clock starts in the second before it notices goes unheld: rare, and costing at most one failed run, so nothing closes it.
+
 ### Rejected
 - **Resuming the run where it stopped**: the backend's connections and the agent CLI's state don't survive, and tool calls aren't replayable
 - **Retrying any failed run after sleep**: one that already posted would post twice
 - **Waiting for a wake notification (IOKit, logind's `PrepareForSleep`)**: cgo on macOS, a D-Bus subscription on Linux, for what the clocks already tell
+- **The loop checking the clocks before each pass, and waiting 15 seconds**: it held back only the clock's runs, never a hook's or one asked for, and kept the loop doing more than running the clock and the dispatcher
 
 ## Decision: opening something doesn't wait for xdg-open to finish
 Outside GNOME, KDE and Xfce, `xdg-open` runs the browser itself and returns only when it's closed, so a sign-in waiting on it would wait for the browser. A failure (no handler, no display) shows in its first seconds, so it's given 5 and, still running, taken to have opened it.

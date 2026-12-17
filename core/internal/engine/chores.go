@@ -10,7 +10,11 @@ import (
 const choresEvery = 30 * time.Second
 
 func (g *graph) choring() *graph {
-	g.top().chores = []*Hook{
+	top := g.top()
+	wakes := watchingWakes(g.current().Layout)
+	top.streams = append(top.streams, wakes)
+	top.chores = []*Hook{
+		catchingUpAfterWaking(wakes),
 		every("prune history", time.Hour, task(pruneHistory)),
 		every("keep apps open", choresEvery, task(keepingAppsOpen(&appKeeper{}))),
 		every("reopen held apps", choresEvery, task(recoverHolds)),

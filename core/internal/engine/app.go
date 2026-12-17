@@ -46,6 +46,7 @@ type App struct {
 	appStates     sync.Map
 	knownSignIns  *signin.Set
 	passNow       func()
+	gatherNow     func()
 	keeps         bool
 }
 

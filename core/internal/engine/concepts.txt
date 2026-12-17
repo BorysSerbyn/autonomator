@@ -22,6 +22,7 @@ runs: run.go runask.go admission.go turn.go
 gaps: gaps.go catchup.go
 trust: trust.go
 permissions: permissions.go
+wakes: wakes.go
 sign-ins: signin.go
 apps: apps.go
 setup: setup.go

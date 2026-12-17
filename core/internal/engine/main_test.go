@@ -39,6 +39,11 @@ func TestMain(m *testing.M) {
 		_ = watch.Print(context.Background(), os.Stdout, os.Args[2:], 100*time.Millisecond)
 		os.Exit(0)
 	}
+	if len(os.Args) > 1 && os.Args[1] == WakesCommand {
+		ctx, _ := signal.NotifyContext(context.Background(), syscall.SIGTERM, os.Interrupt)
+		_ = PrintWakes(ctx, os.Stdout)
+		os.Exit(0)
+	}
 	if len(os.Args) > 3 && os.Args[3] == "status" && slices.Contains(os.Args, "--"+EventsFlag) {
 		ctx, _ := signal.NotifyContext(context.Background(), syscall.SIGTERM, os.Interrupt)
 		a := &App{Layout: LayoutOf(os.Args[2])}

@@ -69,7 +69,7 @@ func (r *automationAction) admit(ctx context.Context, a *App, d dispatch.Due) (o
 	if !ok {
 		return occ, false
 	}
-	if !untilFullyAwake(ctx, name) {
+	if !untilFullyAwake(ctx, name) || !a.untilSettled(ctx, name) {
 		err := errors.New("interrupted before it started (the daemon stopped while waiting for the computer to wake fully)")
 		logf("%s: %v", name, err)
 		run := runOutcome(d.Occurrence.At(), time.Now(), nil, err)
@@ -186,4 +186,28 @@ func recordMissed(a *App, x *Automation, occ occurrence.Actual, run runstatus.Ru
 
 func dueOf(c RunConfig, occ occurrence.Actual) dispatch.Due {
 	return dispatch.Due{Occurrence: occ, Staleness: c.Staleness, Parallel: !c.Queued, Batch: c.Batch}
+}
+
+type wokeUp struct{ At time.Time }
+
+func (c *wokeUp) Apply(g *graph) error {
+	g.top().woke.Store(&c.At)
+	return nil
+}
+
+func (a *App) untilSettled(ctx context.Context, name string) bool {
+	st := a.kept()
+	if st == nil {
+		return true
+	}
+	woke := st.g.top().woke.Load()
+	if woke == nil {
+		return true
+	}
+	left := time.Until(woke.Add(WakeSettle))
+	if left <= 0 {
+		return true
+	}
+	logf("%s: waiting %s for the network, as the computer just woke", name, left.Round(time.Second))
+	return sysenv.Wait(ctx, left)
 }
