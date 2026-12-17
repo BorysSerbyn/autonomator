@@ -25,7 +25,7 @@ var forgetTrust = forgetter{left: "but not its trust", able: func(a *App) error 
 	return err
 }, forget: func(a *App, d deletion) error {
 	defer a.Reread()
-	return a.change(&trustForgotten{Name: d.name})
+	return a.change(&forgotten{Name: d.name})
 }}
 
 func (a *App) Approval(x Installation) (trust.Approval, error) { return x.approval(a) }
@@ -154,13 +154,9 @@ func (c *trusted) Apply(g *graph) error {
 	return nil
 }
 
-type trustForgotten struct{ Name string }
+type forgotten struct{ Name string }
 
-func (c *trustForgotten) Apply(g *graph) error {
-	for _, o := range g.owners() {
-		if o.Name() == c.Name {
-			o.own().trusted.Store(nil)
-		}
-	}
+func (c *forgotten) Apply(g *graph) error {
+	g.forget(c.Name)
 	return nil
 }

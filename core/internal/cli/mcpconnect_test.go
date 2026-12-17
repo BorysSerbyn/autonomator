@@ -9,6 +9,7 @@ import (
 	"slices"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/enginetest"
 	"github.com/BorysSerbyn/autonomator/core/internal/llm/claudecode"
@@ -96,27 +97,34 @@ func TestTheDaemonConnectsClaudeCode(t *testing.T) {
 	t.Setenv("CODEX_HOME", t.TempDir())
 	a := enginetest.Fixture(t, nil, nil)
 	cfg := a.Layout.Config()
-	config := func() string {
+	read := func() string {
 		b, _ := os.ReadFile(filepath.Join(dir, ".claude.json"))
 		return string(b)
+	}
+	config := func(done func(string) bool) string {
+		deadline := time.Now().Add(10 * time.Second)
+		for !done(read()) && time.Now().Before(deadline) {
+			time.Sleep(20 * time.Millisecond)
+		}
+		return read()
 	}
 	_ = os.WriteFile(filepath.Join(dir, ".claude.json"), []byte(`{"mcpServers":{"other":{"command":"x"}},"theme":"dark"}`), 0o600)
 	enginetest.Set(t, cfg, "mcp.connect", "false")
 	enginetest.Daemon(t, cfg)
 	_, _ = cli(t, cfg, "doctor")
-	if strings.Contains(config(), "autono") {
-		t.Fatalf("connected with mcp.connect off: %s", config())
+	if strings.Contains(read(), "autono") {
+		t.Fatalf("connected with mcp.connect off: %s", read())
 	}
 	enginetest.Set(t, cfg, "mcp.connect", "true")
 	_, _ = cli(t, cfg, "doctor")
-	if b := config(); !strings.Contains(b, `"theme":"dark"`) || !strings.Contains(b, `"other"`) || !strings.Contains(b, `"args":["mcp","serve"]`) {
+	if b := config(func(b string) bool { return strings.Contains(b, "autono") }); !strings.Contains(b, `"theme":"dark"`) || !strings.Contains(b, `"other"`) || !strings.Contains(b, `"args":["mcp","serve"]`) {
 		t.Fatalf("Claude Code's config: %s", b)
 	}
 	gone := filepath.ToSlash(filepath.Join(t.TempDir(), "gone", "autono"))
 	_ = os.WriteFile(filepath.Join(dir, ".claude.json"), []byte(`{"mcpServers":{"autono":{"command":"`+gone+`","args":["mcp","serve"]}}}`), 0o600)
 	_, _ = cli(t, cfg, "doctor")
-	if strings.Contains(config(), gone) {
-		t.Errorf("a server whose command is gone was kept: %s", config())
+	if b := config(func(b string) bool { return !strings.Contains(b, gone) }); strings.Contains(b, gone) {
+		t.Errorf("a server whose command is gone was kept: %s", b)
 	}
 	enginetest.Set(t, cfg, "llm.backend", "codex")
 	if c := cliJSON[MCPConnectOutput](t, cfg, "mcp", "connect"); len(c.Clients) != 2 {

@@ -337,7 +337,7 @@ func TestRecordsFromEarlierVersionsAreCompleted(t *testing.T) {
 func TestNothingIsTrustedWithoutATrustRecord(t *testing.T) {
 	a := testApp(t)
 	x := writePrompt(t, a, "standup", "autonomator.schedule: \"0 9 * * *\"\n")
-	if err := a.change(&trustForgotten{Name: "standup"}); err != nil {
+	if err := a.change(&forgotten{Name: "standup"}); err != nil {
 		t.Fatal(err)
 	}
 	if why, err := a.Untrusted(x); why.IsZero() || err != nil {

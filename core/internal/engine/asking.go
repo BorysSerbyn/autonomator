@@ -5,8 +5,6 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
-	"io"
-	"net"
 	"sync/atomic"
 	"time"
 
@@ -29,10 +27,6 @@ const (
 )
 
 var watchRetry = time.Second
-
-type socketPath string
-
-func (p socketPath) Dial() (io.ReadWriteCloser, error) { return net.Dial("unix", string(p)) }
 
 func (a *App) Status(ctx context.Context, v StatusQuery) (*runstatus.Status, error) {
 	return a.ask(ctx, askStatus, v.args())
@@ -60,7 +54,7 @@ func (a *App) WatchStatus(ctx context.Context, v StatusQuery, each func(*runstat
 		}
 	}
 	var refused atomic.Pointer[error]
-	l := serve.NewLink(socketPath(a.Layout.DaemonSocket()), nil, func(st remote.LinkState) {
+	l := serve.NewLink(a.Layout.DaemonSocket(), nil, func(st remote.LinkState) {
 		if st.State != serve.Connected {
 			show(daemonDown())
 			return
@@ -99,11 +93,13 @@ func (a *App) ask(ctx context.Context, command string, args map[string]any) (*ru
 
 var errDaemonDown error = &said.Error{Text: said.T("the daemon isn't running, or stopped responding: start it with `", said.Cmd("login-items", "start"), "`")}
 
+var errDaemonBusy error = &said.Error{Text: said.T("the daemon is running but didn't answer in time: it may still be starting, so try again in a moment")}
+
 var startingWait = 10 * time.Second
 
 func (a *App) dial(ctx context.Context) (c *serve.Client[runstatus.Status, notifications.Notification], err error) {
 	err = a.whileStarting(ctx, func() error {
-		c, err = serve.Dial[runstatus.Status, notifications.Notification](ctx, socketPath(a.Layout.DaemonSocket()), nil)
+		c, err = serve.Dial[runstatus.Status, notifications.Notification](ctx, a.Layout.DaemonSocket(), nil)
 		return err
 	})
 	return c, err
@@ -136,6 +132,9 @@ func (a *App) askFor(ctx context.Context, command string, args map[string]any) (
 	res, err := c.Do(ctx, command, args)
 	if errors.Is(err, serve.ErrUnreachable) {
 		return nil, errDaemonDown
+	}
+	if errors.Is(err, context.DeadlineExceeded) {
+		return nil, errDaemonBusy
 	}
 	if err != nil {
 		return nil, err

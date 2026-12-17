@@ -170,7 +170,8 @@ func (r *Runner) live(ctx context.Context, run Run) {
 			r.mu.Unlock()
 			err = Live(ctx, stream, inv, r.cursor(stream.Name),
 				func(ev occurrence.Observed) { r.handle(ctx, stream.Name, []occurrence.Observed{ev}, nil, nil) },
-				func(c string) { r.update(stream.Name, func(ws *StreamState) { ws.Cursor = c }) })
+				func(c string) { r.update(stream.Name, func(ws *StreamState) { ws.Cursor = c }) },
+				func(err error) { r.handle(ctx, stream.Name, nil, nil, err) })
 			if err == nil {
 				err = errors.New("it ended")
 			}

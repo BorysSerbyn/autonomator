@@ -29,6 +29,11 @@ type object interface {
 	gather(ctx context.Context, a *App) error
 }
 
+type saver interface {
+	saved() any
+	restore(s atomicfile.States, key string) error
+}
+
 type held interface{ held() bool }
 
 type ownedHook struct{ hook *Hook }
@@ -78,6 +83,7 @@ type graph struct {
 	grew       atomic.Bool
 	failing    atomic.Pointer[said.Text]
 	appClaims  sync.Map
+	saved      atomicfile.States
 }
 
 func newGraph() *graph {
@@ -99,10 +105,35 @@ func (g *graph) daemonProblem() said.Text {
 	return said.Text{}
 }
 
-func (g *graph) forgetUnused() {
+func (g *graph) forgetUnreached(reached map[string]bool) {
 	g.mu.Lock()
 	defer g.mu.Unlock()
-	maps.DeleteFunc(g.kept, func(key string, _ Node) bool { return !g.used[key] && !g.installed[key] })
+	maps.DeleteFunc(g.kept, func(key string, n Node) bool {
+		_, saves := n.(saver)
+		return !saves && !reached[key] && !g.installed[key]
+	})
+}
+
+func (g *graph) forget(name string) {
+	g.mu.Lock()
+	defer g.mu.Unlock()
+	for key, n := range g.kept {
+		if _, ok := n.(owner); ok && n.Name() == name {
+			delete(g.kept, key)
+			delete(g.saved, key)
+		}
+	}
+}
+
+func (g *graph) made(key string, made func() Node) Node {
+	n := made()
+	g.kept[key] = n
+	if sv, ok := n.(saver); ok {
+		if err := sv.restore(g.saved, key); err != nil {
+			logf("state: %s: %v", key, err)
+		}
+	}
+	return n
 }
 
 func (g *graph) keep(key string, made func() Node) (n Node, kept, fresh bool) {
@@ -110,8 +141,7 @@ func (g *graph) keep(key string, made func() Node) (n Node, kept, fresh bool) {
 	defer g.mu.Unlock()
 	n, kept = g.kept[key]
 	if !kept {
-		n = made()
-		g.kept[key] = n
+		n = g.made(key, made)
 	}
 	fresh = !g.used[key]
 	g.used[key] = true
@@ -220,8 +250,7 @@ func (g *graph) hold(key string, made func() Node) Node {
 	defer g.mu.Unlock()
 	n, ok := g.kept[key]
 	if !ok {
-		n = made()
-		g.kept[key] = n
+		n = g.made(key, made)
 	}
 	g.installed[key] = true
 	if g.installing != nil {

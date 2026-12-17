@@ -135,3 +135,25 @@ func TestACommandAskingWhileTheDaemonStartsWaitsForItsAnswer(t *testing.T) {
 		t.Fatalf("asked while the daemon started: %+v", s)
 	}
 }
+
+func TestASocketOutsideTheDataFolderIsInAFolderOnlyIOwn(t *testing.T) {
+	long := LayoutOf(filepath.Join(t.TempDir(), strings.Repeat("d", socketPathMax), "config.yaml"))
+	at := long.DaemonSocket()
+	t.Cleanup(func() { _ = os.RemoveAll(at.private) })
+	if err := os.Symlink(t.TempDir(), at.private); err != nil {
+		t.Fatal(err)
+	}
+	if err := (&daemonSocket{}).listen(t.Context(), at); err == nil {
+		t.Fatal("listened in a folder that's a link to another")
+	}
+	if _, err := at.Dial(); err == nil || !strings.Contains(err.Error(), "isn't this user's own") {
+		t.Fatalf("dialled through a folder that's a link to another: %v", err)
+	}
+	_ = os.Remove(at.private)
+	if err := (&daemonSocket{}).listen(t.Context(), at); err != nil {
+		t.Fatal(err)
+	}
+	if info, err := os.Stat(at.private); err != nil || info.Mode().Perm() != 0o700 {
+		t.Fatalf("its folder: %v %v", info, err)
+	}
+}

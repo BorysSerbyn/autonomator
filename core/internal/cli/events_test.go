@@ -88,7 +88,7 @@ func TestRoutinesOnEvents(t *testing.T) {
 func TestChangesTellTheDaemon(t *testing.T) {
 	a := enginetest.Fixture(t, map[string]string{"standup": "queue"}, nil)
 	cfg := a.Layout.Config()
-	told := listening(t, a.Layout.DaemonSocket())
+	told := listening(t, a.Layout.DaemonSocket().Path)
 	woken := func() bool { return told() > 0 }
 	stream := routineFiles(t, store.StreamFile, "executable: ./watch\nmode: live\n", "watch", "true\n")
 	program := routineFiles(t, "routine.yaml", "executable: ./act\nwrites: false\non: {stream: keys}\n", "act", "true\n")

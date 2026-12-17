@@ -90,7 +90,7 @@ type updateView struct {
 	Auto             bool
 }
 
-var dotLabels = map[string]string{"ok": "OK", "attention": "Needs attention", "error": "Error", "none": "Not running",
+var dotLabels = map[string]string{"ok": "OK", "attention": "Needs attention", "error": "Error", "none": "Idle",
 	"offline": "Offline", "incompatible": "Incompatible", "stale": "Last known"}
 
 func dotLabel(health string) string { return cmp.Or(dotLabels[health], health) }

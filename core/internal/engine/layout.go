@@ -1,12 +1,7 @@
 package engine
 
 import (
-	"crypto/sha256"
-	"encoding/hex"
-	"os"
 	"path/filepath"
-
-	"github.com/BorysSerbyn/autonomator/core/internal/product"
 
 	"github.com/BorysSerbyn/autonomator/core/internal/apps"
 	"github.com/BorysSerbyn/autonomator/core/internal/streams"
@@ -100,17 +95,6 @@ func (l Layout) Unmet() string { return l.in("unmet.json") }
 func (l Layout) TemplateInstalls() string { return l.in("template-installs.json") }
 
 func (l Layout) DaemonLock() string { return l.in("daemon.lock") }
-
-func (l Layout) DaemonSocket() string {
-	path := l.in("daemon.sock")
-	if len(path) <= socketPathMax {
-		return path
-	}
-	sum := sha256.Sum256([]byte(path))
-	return filepath.Join(os.TempDir(), product.Command+"-"+hex.EncodeToString(sum[:6])+".sock")
-}
-
-const socketPathMax = 100
 
 var statusWriter func(a *App) error
 

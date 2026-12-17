@@ -1,6 +1,7 @@
 package engine
 
 import (
+	"context"
 	"errors"
 	"fmt"
 	"os"
@@ -102,6 +103,30 @@ func (a *App) runningFor(name string, t time.Time) bool {
 
 func errSupersedes(name string) error {
 	return fmt.Errorf("%s has no gaps: each of its runs replaces the last (each-run %s)", name, settings.EachRunSupersedes)
+}
+
+const GapsRefresh = 5 * time.Minute
+
+func findGaps(_ context.Context, a *App) error {
+	all, _, err := a.Runnables()
+	if err != nil {
+		return err
+	}
+	var couldnt []error
+	for _, x := range all {
+		c, err := a.RunConfig(x)
+		if err != nil {
+			continue
+		}
+		gaps, err := a.gapsOf(x, c, nil, time.Now())
+		if err == nil {
+			err = a.change(&foundGaps{Name: x.Name(), Gaps: gaps})
+		}
+		if err != nil {
+			couldnt = append(couldnt, fmt.Errorf("%s: %w", x.Name(), err))
+		}
+	}
+	return errors.Join(couldnt...)
 }
 
 func syncGaps(a *App, x *Automation, cfg *RunConfig) {

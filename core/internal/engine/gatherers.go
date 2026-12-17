@@ -33,6 +33,8 @@ func (top *appNode) gatheringHooks() []*Hook {
 	return out
 }
 
+const readingInstallations = "read the installations"
+
 type kindCheck struct {
 	kind  string
 	check func(ctx context.Context, a *App, n Node) error
@@ -47,15 +49,16 @@ func (g *graph) gathering(l Layout, load func() error) *graph {
 	top.readingLoginPath = every("read the login shell's PATH", time.Hour, task(readLoginPath))
 	top.checkingPermissions = checking("permissions", time.Minute, task(func(context.Context, *App) error { g.checkPermissions(); return nil }))
 	top.owned = []hookOwner{
-		newGatherer(newHook("read the installations", Trigger{On: &hooks.On{Stream: watching.Stream.Name}, Trigger: occurrence.Trigger{Staleness: dispatch.NeverStale, Batch: true}}, task(func(context.Context, *App) error { return load() }), false)),
+		newGatherer(newHook(readingInstallations, Trigger{On: &hooks.On{Stream: watching.Stream.Name}, Trigger: occurrence.Trigger{Staleness: dispatch.NeverStale, Batch: true}}, task(func(context.Context, *App) error { return load() }), false)),
 		newGatherer(checking("sign-ins", time.Minute, &kindCheck{kind: SignIn{}.called(), check: gathered, g: g})),
 		newGatherer(top.checkingPermissions),
 		newGatherer(checking("MCP servers", 5*time.Minute, &kindCheck{kind: Plugin{}.called(), check: reachPlugin, g: g})),
 		newGatherer(checking("the backend", time.Minute, &kindCheck{kind: appKey, check: readBackend, g: g})),
 		newGatherer(checking("plan usage", 5*time.Minute, &kindCheck{kind: appKey, check: readUsage, g: g})),
-		newGatherer(checking("the MCP connection", 5*time.Minute, &kindCheck{kind: mcpConnectionKey, check: connectMCP, g: g})),
+		newGatherer(every(readingMCPConnection, 5*time.Minute, task(func(ctx context.Context, a *App) error { return g.mcpConnection().read(ctx, a) }))),
 		newGatherer(checking("the SSH agent", 5*time.Minute, task(func(context.Context, *App) error { g.readSSHAgent(); return nil }))),
 		newGatherer(top.readingLoginPath),
+		newGatherer(newHook("find gaps", Trigger{On: &hooks.On{Stream: readingInstallations}, Trigger: occurrence.Trigger{Schedule: occurrence.Schedule("@every " + GapsRefresh.String()), Staleness: GapsRefresh, Batch: true}}, task(findGaps), false)),
 		newGatherer(every("read the latest release", time.Hour, &kindCheck{kind: appKey, check: readRelease, g: g})),
 	}
 	return g
@@ -89,18 +92,4 @@ func (gt *kindCheck) gather(ctx context.Context, a *App) error {
 		return errors.New(strings.Join(couldnt, "; "))
 	}
 	return nil
-}
-
-type task func(ctx context.Context, a *App) error
-
-func (t task) Run(ctx context.Context, a *App, _ dispatch.Due, _ func(runstatus.Run)) *runstatus.Run {
-	started := time.Now()
-	err := t(ctx, a)
-	return new(runOutcome(started, time.Now(), nil, err))
-}
-
-func (task) Missed(*App, dispatch.Due, time.Duration) {}
-
-func every(name string, d time.Duration, action Runner) *Hook {
-	return newHook(name, Trigger{Trigger: occurrence.Trigger{Schedule: occurrence.Schedule("@every " + d.String()), Staleness: d, Batch: true}}, action, false)
 }

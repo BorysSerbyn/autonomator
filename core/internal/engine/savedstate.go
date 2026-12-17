@@ -2,18 +2,11 @@ package engine
 
 import (
 	"context"
-	"errors"
-	"fmt"
 	"sync"
 
 	"github.com/BorysSerbyn/autonomator/core/internal/atomicfile"
 	"github.com/BorysSerbyn/autonomator/core/internal/trust"
 )
-
-type saver interface {
-	saved() any
-	restore(s atomicfile.States, key string) error
-}
 
 type heldState struct {
 	g    *graph
@@ -30,11 +23,13 @@ func (a *App) state() *heldState {
 }
 
 func (a *App) loadState() *heldState {
-	st := &heldState{g: newGraph().load(a)}
-	if err := st.restore(); err != nil {
+	g := newGraph()
+	s, err := atomicfile.ReadStates(a.Layout.State())
+	if err != nil {
 		logf("state: %v", err)
 	}
-	return st
+	g.saved = s
+	return &heldState{g: g.load(a)}
 }
 
 func (a *App) kept() *heldState {
@@ -64,40 +59,23 @@ func (a *App) keepState(keep func(a *App, c StateChange) error) (undo func()) {
 	}
 }
 
-func (st *heldState) savers() map[string]saver {
-	st.g.mu.Lock()
-	defer st.g.mu.Unlock()
-	out := map[string]saver{}
-	for key, n := range st.g.kept {
-		if sv, ok := n.(saver); ok && st.g.installed[key] {
-			out[key] = sv
-		}
-	}
-	return out
-}
-
-func (st *heldState) restore() error {
-	s, err := atomicfile.ReadStates(st.g.current().Layout.State())
-	if err != nil {
-		return err
-	}
-	var errs []error
-	for key, sv := range st.savers() {
-		if err := sv.restore(s, key); err != nil {
-			errs = append(errs, fmt.Errorf("%s: %w", key, err))
-		}
-	}
-	return errors.Join(errs...)
-}
-
 func (st *heldState) save() error {
+	g := st.g
+	g.mu.Lock()
 	values := map[string]any{}
-	for key, sv := range st.savers() {
-		if v := sv.saved(); v != nil {
-			values[key] = v
+	for key, raw := range g.saved {
+		values[key] = raw
+	}
+	for key, n := range g.kept {
+		if sv, ok := n.(saver); ok {
+			delete(values, key)
+			if v := sv.saved(); v != nil {
+				values[key] = v
+			}
 		}
 	}
-	return atomicfile.Save(st.g.current().Layout.State(), values)
+	g.mu.Unlock()
+	return atomicfile.Save(g.current().Layout.State(), values)
 }
 
 type trustAsked struct{}

@@ -3,6 +3,7 @@ installations: installation.go add.go settingsfile.go
 user files: userfiles.go
 facts: facts.go views.go
 dependencies: dependency.go objects.go remotenode.go
+the app's own hooks: ownhooks.go
 gatherers: gatherers.go
 chores: chores.go
 reactors: reacting.go
@@ -34,7 +35,6 @@ review: review.go
 
 reports: reports.go daemonlog_*.go
 the daemon's socket: daemonsocket.go asking.go runasking.go
-doctor: doctor.go
 memories: memories.go
 words: words.go
 wiring: wiring.go
