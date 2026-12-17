@@ -31,6 +31,12 @@ type object interface {
 
 type held interface{ held() bool }
 
+type hookOwner interface {
+	Node
+	key() string
+	ownHook() *Hook
+}
+
 type edges struct{ below atomic.Pointer[[]Node] }
 
 func (e *edges) Below() []Node {

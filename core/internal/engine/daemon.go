@@ -64,7 +64,7 @@ func (a *App) Daemon(ctx context.Context) error {
 
 	pl := newPipeline(ctx, a)
 	pl.wake = wake.poke
-	gatherers := live.top().gatherers
+	gatherers := live.top().gatheringHooks()
 	live.checkPermissions()
 	permissionsAsked := newPermissionRequests(ctx, live, func() { pl.runNowAndWait(ctx, live.top().checkingPermissions) })
 	go keepAlive(ctx, judged)

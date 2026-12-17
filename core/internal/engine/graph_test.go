@@ -130,7 +130,7 @@ func TestOverTheUsageLimitIsAttentionOnTheApp(t *testing.T) {
 }
 
 func gather(g *graph, what string) {
-	for _, h := range g.top().gatherers {
+	for _, h := range g.top().gatheringHooks() {
 		if h.Name == "check "+what {
 			h.run(context.Background(), g.current(), dispatch.Due{}, func(run runstatus.Run, _ bool) { h.last.Store(&run) })
 		}
