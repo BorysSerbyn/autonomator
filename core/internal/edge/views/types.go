@@ -106,14 +106,14 @@ type AppView struct {
 	Fix           string             `json:"fix,omitempty" desc:"Fix is the command that fixes Problem, when there is one."`
 	Dependents    []DependentRow     `json:"dependents,omitempty" desc:"Dependents are what runs that needs it running, or holds\nit closed (off); it can't be deleted while one does."`
 	HeldBy        []string           `json:"heldBy,omitempty" desc:"HeldBy are the runs holding it closed now, by name: it isn't opened until they're done."`
-	ReopenFailed  string             `json:"reopenFailed,omitempty" desc:"ReopenFailed says it was running before its holds and couldn't be opened again after them, and why; the scheduler tries again every 5 minutes until it runs."`
+	ReopenFailed  string             `json:"reopenFailed,omitempty" desc:"ReopenFailed says it was running before its holds and couldn't be opened again after them, and why; the daemon tries again every 5 minutes until it runs."`
 	ReopenFix     string             `json:"reopenFix,omitempty" desc:"ReopenFix is the command that fixes ReopenFailed."`
 }
 
 type PermissionView struct {
 	Permission  string             `json:"permission"`
 	Label       string             `json:"label" desc:"Label is what the OS calls it (Input Monitoring)."`
-	State       permissions.Status `json:"state" jsonschema:"enum=granted,enum=missing,enum=unknown,enum=unsupported,enum=not-checked" desc:"State is what the scheduler last found: granted, missing, unknown (it\ncan't be checked), unsupported (not on this OS) or not-checked\n(nothing recorded yet). Only missing and not-checked keep it from\nrunning."`
+	State       permissions.Status `json:"state" jsonschema:"enum=granted,enum=missing,enum=unknown,enum=unsupported,enum=not-checked" desc:"State is what the daemon last found: granted, missing, unknown (it\ncan't be checked), unsupported (not on this OS) or not-checked\n(nothing recorded yet). Only missing and not-checked keep it from\nrunning."`
 	Where       string             `json:"where,omitempty" desc:"Where says where it's turned on, following \"turn it on\" (\"in System\nSettings > Privacy & Security > Input Monitoring\"), and SettingsURL is\nthe address that opens it (absent where there's none)."`
 	SettingsURL string             `json:"settingsUrl,omitempty"`
 	Fix         string             `json:"fix,omitempty" desc:"Fix says how to grant it: the command that asks the OS, or where it's\nturned on where it can't be asked for."`
@@ -229,7 +229,7 @@ type Section struct {
 	Footer     string          `json:"footer,omitempty" desc:"Footer is what its list says under it."`
 	TurnOnHelp string          `json:"turnOnHelp,omitempty" desc:"TurnOnHelp and ReviewHelp are its list rows' turn-on tooltips: when\nthere's nothing new to trust, and when there is."`
 	ReviewHelp string          `json:"reviewHelp,omitempty"`
-	StaleTitle string          `json:"staleTitle" desc:"StaleTitle and StaleText say that the scheduler isn't updating its\nstatus, above its list."`
+	StaleTitle string          `json:"staleTitle" desc:"StaleTitle and StaleText say that the daemon isn't updating its\nstatus, above its list."`
 	StaleText  string          `json:"staleText"`
 	Filters    []SectionFilter `json:"filters,omitempty" desc:"Filters are the ways its list can be narrowed, each with its own empty\nwords."`
 }
@@ -245,13 +245,13 @@ type SectionFilter struct {
 
 type PermissionRequest struct {
 	PermissionView
-	Asked        bool   `json:"asked" desc:"Asked is whether the scheduler asked the OS (the first time, macOS\nshows its prompt naming the app; after that only its settings change\nit); Why says why not."`
+	Asked        bool   `json:"asked" desc:"Asked is whether the daemon asked the OS (the first time, macOS\nshows its prompt naming the app; after that only its settings change\nit); Why says why not."`
 	Why          string `json:"why,omitempty"`
 	Instructions string `json:"instructions,omitempty" desc:"Instructions say what I do now, while it isn't granted: answer the\nOS's prompt, or switch it on where it's turned on."`
 }
 
 type PermissionReport struct {
-	CheckedAt   *time.Time       `json:"checkedAt,omitempty" desc:"CheckedAt is when the scheduler last checked (absent: never, so every\nstate is not-checked)."`
+	CheckedAt   *time.Time       `json:"checkedAt,omitempty" desc:"CheckedAt is when the daemon last checked (absent: never, so every\nstate is not-checked)."`
 	Permissions []PermissionView `json:"permissions"`
 }
 

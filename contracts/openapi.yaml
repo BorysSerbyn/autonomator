@@ -202,7 +202,7 @@ components:
           description: 'Problem is what keeps it from being opened: not installed, not loading, not trusted.'
           type: string
         reopenFailed:
-          description: ReopenFailed says it was running before its holds and couldn't be opened again after them, and why; the scheduler tries again every 5 minutes until it runs.
+          description: ReopenFailed says it was running before its holds and couldn't be opened again after them, and why; the daemon tries again every 5 minutes until it runs.
           type: string
         reopenFix:
           description: ReopenFix is the command that fixes ReopenFailed.
@@ -798,7 +798,7 @@ components:
           type: string
         healthResetAt:
           description: |-
-            HealthResetAt is when the scheduler last found that a permission it
+            HealthResetAt is when the daemon last found that a permission it
             needs changed (its state, or which ones it needs): a run that started
             before then no longer counts toward its health, which is none until it
             runs again. Its runs stay in history as they were.
@@ -834,7 +834,7 @@ components:
           type: string
         nextRunAt:
           description: |-
-            NextRunAt is the next occurrence the scheduler will handle (enabled and
+            NextRunAt is the next occurrence the daemon will handle (enabled and
             scheduled only). One more than SchedulerGrace in the past means it
             didn't.
           format: date-time
@@ -1200,7 +1200,7 @@ components:
         label:
           type: string
         name:
-          description: Name is ui (macOS's menu bar app, autonomator-ui; Linux's tray) or scheduler.
+          description: Name is ui (macOS's menu bar app, autonomator-ui; Linux's tray) or daemon.
           type: string
       required:
         - name
@@ -1590,7 +1590,7 @@ components:
           type: array
         state:
           description: |-
-            State is where the scheduler saves what must outlive a restart: runs, trust,
+            State is where the daemon saves what must outlive a restart: runs, trust,
             notifications.
           type: string
         streams:
@@ -1610,11 +1610,11 @@ components:
       type: object
     PermissionReport:
       additionalProperties: false
-      description: PermissionReport is what's needed, by what, and what the scheduler last found (`permissions list`).
+      description: PermissionReport is what's needed, by what, and what the daemon last found (`permissions list`).
       properties:
         checkedAt:
           description: |-
-            CheckedAt is when the scheduler last checked (absent: never, so every
+            CheckedAt is when the daemon last checked (absent: never, so every
             state is not-checked).
           format: date-time
           type: string
@@ -1631,7 +1631,7 @@ components:
       properties:
         asked:
           description: |-
-            Asked is whether the scheduler asked the OS (the first time, macOS
+            Asked is whether the daemon asked the OS (the first time, macOS
             shows its prompt naming the app; after that only its settings change
             it); Why says why not.
           type: boolean
@@ -1667,7 +1667,7 @@ components:
           type: boolean
         state:
           description: |-
-            State is what the scheduler last found: granted, missing, unknown (it
+            State is what the daemon last found: granted, missing, unknown (it
             can't be checked), unsupported (not on this OS) or not-checked
             (nothing recorded yet). Only missing and not-checked keep it from
             running.
@@ -1702,7 +1702,7 @@ components:
       type: object
     PermissionView:
       additionalProperties: false
-      description: 'PermissionView is a permission: what the scheduler last found, how it''s granted, and what needs it.'
+      description: 'PermissionView is a permission: what the daemon last found, how it''s granted, and what needs it.'
       properties:
         blocks:
           description: Blocks is true while its state keeps what needs it from running.
@@ -1731,7 +1731,7 @@ components:
           type: boolean
         state:
           description: |-
-            State is what the scheduler last found: granted, missing, unknown (it
+            State is what the daemon last found: granted, missing, unknown (it
             can't be checked), unsupported (not on this OS) or not-checked
             (nothing recorded yet). Only missing and not-checked keep it from
             running.
@@ -2061,7 +2061,7 @@ components:
           format: date-time
           type: string
         state:
-          description: 'State is how its session stands: unknown until the scheduler has tried it.'
+          description: 'State is how its session stands: unknown until the daemon has tried it.'
           enum:
             - connected
             - unreachable
@@ -2088,7 +2088,7 @@ components:
       type: object
     RemotesCheck:
       additionalProperties: false
-      description: RemotesCheck is each remote as it answered now, and what keeps the scheduler's ssh from the SSH agent.
+      description: RemotesCheck is each remote as it answered now, and what keeps the daemon's ssh from the SSH agent.
       properties:
         agentProblem:
           type: string
@@ -2382,7 +2382,7 @@ components:
           type: string
         validUntil:
           description: |-
-            ValidUntil is the scheduler's heartbeat: the status holds until then.
+            ValidUntil is the daemon's heartbeat: the status holds until then.
             Past it (or absent), the core isn't responding.
           format: date-time
           type: string
@@ -2457,7 +2457,7 @@ components:
           type: string
         healthResetAt:
           description: |-
-            HealthResetAt is when the scheduler last found that a permission it
+            HealthResetAt is when the daemon last found that a permission it
             needs changed (its state, or which ones it needs): a run that started
             before then no longer counts toward its health, which is none until it
             runs again. Its runs stay in history as they were.
@@ -2475,7 +2475,7 @@ components:
           type: string
         nextRunAt:
           description: |-
-            NextRunAt is the next occurrence the scheduler will handle (enabled and
+            NextRunAt is the next occurrence the daemon will handle (enabled and
             scheduled only). One more than SchedulerGrace in the past means it
             didn't.
           format: date-time
@@ -2723,7 +2723,7 @@ components:
           format: date-time
           type: string
         state:
-          description: 'State is how its session stands: unknown until the scheduler has tried it.'
+          description: 'State is how its session stands: unknown until the daemon has tried it.'
           enum:
             - connected
             - unreachable
@@ -3025,15 +3025,15 @@ components:
       type: object
     RunningOutput:
       additionalProperties: false
-      description: 'RunningOutput is `login-items start --json` and `login-items stop --json`: whether the scheduler runs now, and what the command changed.'
+      description: 'RunningOutput is `login-items start --json` and `login-items stop --json`: whether the daemon runs now, and what the command changed.'
       properties:
         changed:
           description: |-
             Changed is whether the command started or stopped it (false: it
             already was).
           type: boolean
-        scheduler:
-          description: Scheduler is running or stopped, as the command left it.
+        daemon:
+          description: Daemon is running or stopped, as the command left it.
           enum:
             - running
             - stopped
@@ -3044,7 +3044,7 @@ components:
             (besides the one that ran it, if one did).
           type: boolean
       required:
-        - scheduler
+        - daemon
         - changed
       type: object
     RunsPage:
@@ -3161,7 +3161,7 @@ components:
           type: string
         staleTitle:
           description: |-
-            StaleTitle and StaleText say that the scheduler isn't updating its
+            StaleTitle and StaleText say that the daemon isn't updating its
             status, above its list.
           type: string
         subtitle:

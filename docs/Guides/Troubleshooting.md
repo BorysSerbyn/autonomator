@@ -5,7 +5,7 @@ Back to [[Home]]. See also [[Guides/The menu bar app|The menu bar app]], [[Guide
 autono doctor
 ```
 
-It lists every problem behind a red or yellow dot, the same ones the menu shows: the scheduler, the backend, sign-ins, permissions, servers that can't be reached, streams, apps, each routine that's on (trust, settings, its last run, gaps) and your remotes. Each comes with its fix, often the command to run.
+It lists every problem behind a red or yellow dot, the same ones the menu shows: the daemon, the backend, sign-ins, permissions, servers that can't be reached, streams, apps, each routine that's on (trust, settings, its last run, gaps) and your remotes. Each comes with its fix, often the command to run.
 
 Narrower checks:
 - `autono automations check [<name>]`: whether a routine would run (file, settings, servers, allowed tools), paused or not
@@ -18,16 +18,16 @@ The menu lists each reason; click one to open the run it's about.
 
 | Reason | What to do |
 |---|---|
-| Not responding | The scheduler isn't running (after **Quit**, until you open the app or log in again). Open the app, or run `autono login-items start`. `autono login-items status` shows whether it starts at login; if it keeps stopping, `autono daemon` in a terminal shows why |
-| The scheduler can't work | The detail says why (on hover, or in `doctor`) |
+| Not responding | The daemon isn't running (after **Quit**, until you open the app or log in again). Open the app, or run `autono login-items start`. `autono login-items status` shows whether it starts at login; if it keeps stopping, `autono daemon` in a terminal shows why |
+| The daemon can't work | The detail says why (on hover, or in `doctor`) |
 | Finish Setup (N to do)… | Click it, or run `autono setup` ([[Guides/Getting started#Set it up\|Set it up]]) |
 | *routine* can't be scheduled | Usually not trusted (after a change to what it can reach), a missing folder, a server that isn't added, or a required parameter without a value. The detail says which; `automations trust <name>` for trust |
 | *routine* needs a sign-in | `autono auth login <server>` |
-| *routine* or *hook* needs a permission | A plugin, program or stream it uses needs something macOS hasn't allowed the app (Input Monitoring, Notifications, …). `autono permissions request <permission>` asks macOS; if it asked before, turn it on at the System Settings address the command prints. `autono permissions list` shows what needs what. "Not checked yet" means the scheduler hasn't run yet |
+| *routine* or *hook* needs a permission | A plugin, program or stream it uses needs something macOS hasn't allowed the app (Input Monitoring, Notifications, …). `autono permissions request <permission>` asks macOS; if it asked before, turn it on at the System Settings address the command prints. `autono permissions list` shows what needs what. "Not checked yet" means the daemon hasn't run yet |
 | *routine* failed | Read the run (`runs show <id>`, or click the reason). Fix it, then run it again |
 | *routine* was skipped | Over the usage limit ([[Guides/Settings#Usage limit\|Usage limit]]) |
 | *routine* missed its run | The computer was asleep or off past the routine's `staleness`, or other runs took too long. Run it by hand if it still matters (`run <name>`); one whose runs stand alone has it as a gap to catch up (`automations catch-up <name>`) |
-| *routine* didn't start at *time* | Its time passed without a run: the scheduler may be stuck. Check the scheduler log |
+| *routine* didn't start at *time* | Its time passed without a run: the daemon may be stuck. Check the daemon log |
 | *routine* is stuck | Its run is going past its timeout. `autono stop <name>` |
 | *hook* can't run | A hook that's on, whose stream is missing, not trusted, failing (its polls fail, or, live, it keeps ending) or can't open an app it needs, or which isn't trusted. `autono automations show <name>` and `autono streams show <stream>` say which; a stream that isn't trusted is trusted with the hook (`autono automations trust <name>`, or **Turn On…** on its screen) ([[Guides/Writing a hook\|Writing a hook]]) |
 | *hook* was skipped | It was paused for running far past its rate: its action may set it off again. Fix that, then `autono automations resume <name>` |
@@ -40,11 +40,11 @@ A routine stays red until its next run goes well (or you pause it).
 ## Logs
 | | |
 |---|---|
-| Scheduler (macOS) | `~/Library/Logs/autonomator/scheduler.log` |
-| Scheduler (Linux) | `journalctl --user -u autono-scheduler` |
-| Scheduler (Windows) | `scheduler.log` in the data folder (`%APPDATA%\autonomator\`) |
-| Tray and its window (Linux, Windows) | `frontend.log` in the data folder (started again past 1 MB; the one before is `frontend.log.old`): why a window didn't open, why the scheduler didn't start |
-| Runs started in the background (`start`, **Run Now** in the menu bar app, a catch-up) | The scheduler's log |
+| Daemon (macOS) | `~/Library/Logs/autonomator/daemon.log` |
+| Daemon (Linux) | `journalctl --user -u autono-daemon` |
+| Daemon (Windows) | `daemon.log` in the data folder (`%APPDATA%\autonomator\`) |
+| Tray and its window (Linux, Windows) | `frontend.log` in the data folder (started again past 1 MB; the one before is `frontend.log.old`): why a window didn't open, why the daemon didn't start |
+| Runs started in the background (`start`, **Run Now** in the menu bar app, a catch-up) | The daemon's log |
 | Updates (installed automatically, or from Updates) | `update.log` in the data folder |
 | Changes made by Claude through the MCP server | `mcp-changes.jsonl` in the data folder |
 
@@ -66,9 +66,9 @@ To send the logs another way, **Export Logs…** (or `autono automations logs <n
 - **"Codex's usage limit is reached"**: the run hit your Codex plan's limit; it says when to try again. The app can't see Codex's usage ahead of time, so scheduled runs still start
 - **A secret "can't be read"** (`auth status` shows a problem, or a backend or routine says so): the Keychain (macOS) or keyring (Linux) holding it is locked. On macOS, unlock the login Keychain in Keychain Access. On Linux it says **"the keyring is locked"**: your secrets are in the Secret Service keyring, which is locked. A desktop session unlocks it when you log in; on a machine without one, unlock it yourself (for GNOME Keyring, `gnome-keyring-daemon --unlock`), then try again. Other `secret-tool` errors (no keyring running) are fixed the same way
 - **Routines' notifications don't pop up** (Linux): the app's frontends show them, so a machine without a desktop session shows none; they're still in `autono notifications list`, and on a remote's desktops ([[Guides/Remotes#Notifications from a remote|Notifications from a remote]])
-- **A remote "can't be reached"**: run `ssh <destination>` yourself: a password prompt, a host key question or a failure there is why (the scheduler's `ssh` can't answer questions). A key with a passphrase needs an SSH agent the scheduler can reach, which `autono remotes check` says when it can't. Then `autono remotes check <name>`. **Incompatible** means the two versions speak different protocols: update both ([[Guides/Remotes|Remotes]])
-- **`doctor` and setup say an earlier version's files couldn't be converted**: after an update, moving what the earlier version left (a folder, a setting, a secret) failed, and the message says which and why (a file it can't write, a locked keyring). Fix that, then run any `autono` command: each one tries once more, and the scheduler on its next start
-- **A local server isn't found by the scheduler**: give its command as an absolute path, or make sure it's on your login shell's `PATH`
+- **A remote "can't be reached"**: run `ssh <destination>` yourself: a password prompt, a host key question or a failure there is why (the daemon's `ssh` can't answer questions). A key with a passphrase needs an SSH agent the daemon can reach, which `autono remotes check` says when it can't. Then `autono remotes check <name>`. **Incompatible** means the two versions speak different protocols: update both ([[Guides/Remotes|Remotes]])
+- **`doctor` and setup say an earlier version's files couldn't be converted**: after an update, moving what the earlier version left (a folder, a setting, a secret) failed, and the message says which and why (a file it can't write, a locked keyring). Fix that, then run any `autono` command: each one tries once more, and the daemon on its next start
+- **A local server isn't found by the daemon**: give its command as an absolute path, or make sure it's on your login shell's `PATH`
 - **Windows: the app won't run, or Windows says it's blocked**: Smart App Control blocks unsigned programs, and the Windows version is unsigned. Turn it off (Windows Security › App & browser control › Smart App Control) to use it. SmartScreen asking ("Windows protected your PC") means the zip came through a browser: install with `install.ps1` instead, which downloads it itself
 - **Windows: no tray icon**: it's in the taskbar's overflow (`^`) until you drag it out (or Settings › Personalization › Taskbar › Other system tray icons). Not running at all: start **Autonomator** from the Start menu, and check Task Manager › Startup apps has it on
 - **Windows: "Couldn't open the window"**: the window couldn't open, usually for want of OpenGL (a graphics driver; on Windows on Arm, the GPU driver's, or Microsoft's OpenCL and OpenGL Compatibility Pack). `frontend.log` says why

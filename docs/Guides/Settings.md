@@ -9,7 +9,7 @@ autono settings set llm.backend claude-code
 autono settings reset llm.backend         # back to the default
 ```
 
-`settings set` checks the value before saving it, and changes apply at once (the scheduler re-reads them). In the menu bar app, **Settings** holds the app-wide ones and each routine's screen its own.
+`settings set` checks the value before saving it, and changes apply at once (the daemon re-reads them). In the menu bar app, **Settings** holds the app-wide ones and each routine's screen its own.
 
 ## App-wide
 | Setting | Default | |
@@ -25,7 +25,7 @@ autono settings reset llm.backend         # back to the default
 | `notifications.retention-days` | `30` | How long the app's notifications are kept; ones waiting for you to acknowledge them are kept until you do |
 | `runs.failure-notifications` | `true` | The app's own notification when a routine, hook, stream or app turns red, and when it recovers |
 | `mcp.connect` | `true` | Connect Claude Code (or Codex), when it's the backend, to the app's MCP server, so its sessions can use the app. Off, its config is left as it is. |
-| `apps.keep-open` | `true` | Keep open the apps that routines, hooks and streams need (iMCP, say): the scheduler runs an app's start script while one that's on needs it and it isn't running. Off, a closed one stays closed until a run opens what it needs first. `plugins.open-apps` was its name |
+| `apps.keep-open` | `true` | Keep open the apps that routines, hooks and streams need (iMCP, say): the daemon runs an app's start script while one that's on needs it and it isn't running. Off, a closed one stays closed until a run opens what it needs first. `plugins.open-apps` was its name |
 | `remotes.other-apps` | `true` | Whether a remote can be another app built on the same engine, when it speaks the same protocol; off, only this app. See [[Guides/Remotes\|Remotes]] |
 | `memories.max-chars` | `4000` | How much each memories file may hold |
 | `update.auto` | `true` | Install new releases by themselves, as soon as no routine or hook is running (also the switch in **Updates**); see [[Guides/Getting started#Update\|Update]] |
@@ -50,4 +50,4 @@ Keeps scheduled runs from using too much, depending on the backend:
 A run that doesn't start is recorded as skipped, with the reason, and the dot turns red. Runs you start by hand still run, with a warning. `autono usage` shows where you stand; so does the **LLM usage** card in the Settings window.
 
 ## Start at login
-The scheduler and the menu bar app (on Linux, the tray, in desktop sessions) start at login. `autono login-items status|enable|disable` (or **Start at login** in Settings) changes that; it doesn't start or stop what's running now.
+The daemon and the menu bar app (on Linux, the tray, in desktop sessions) start at login. `autono login-items status|enable|disable` (or **Start at login** in Settings) changes that; it doesn't start or stop what's running now.

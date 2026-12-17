@@ -18,8 +18,8 @@ foreach ($line in Get-Content -LiteralPath (Join-Path $here 'install.env')) {
     if ($line -match '^([A-Z_]+)=(.*)$') { $cfg[$Matches[1]] = $Matches[2].Trim().Trim('"') }
 }
 $NAME = $cfg.NAME; $COMMAND = $cfg.COMMAND; $FOLDER = $cfg.FOLDER; $VERSION = $cfg.VERSION
-$UI_LABEL = $cfg.UI_LABEL; $SCHED_LABEL = $cfg.SCHED_LABEL; $KEYCHAIN_SERVICE = $cfg.KEYCHAIN_SERVICE; $BUNDLE_ID = $cfg.BUNDLE_ID
-$URL_SCHEME = $cfg.URL_SCHEME
+$UI_LABEL = $cfg.UI_LABEL; $DAEMON_LABEL = $cfg.DAEMON_LABEL; $KEYCHAIN_SERVICE = $cfg.KEYCHAIN_SERVICE; $BUNDLE_ID = $cfg.BUNDLE_ID
+$URL_SCHEME = $cfg.URL_SCHEME; $RETIRED_DAEMON_LABEL = $cfg.RETIRED_DAEMON_LABEL
 $coreRel = "bin\$COMMAND.exe"
 $trayRel = 'bin\autonomator-tray.exe'
 $startRel = 'bin\autonomator-start.exe'
@@ -123,18 +123,34 @@ function Remove-From-Path([string]$bin) {
     if ($kept.Count -ne $parts.Count) { Set-User-Path ($kept -join ';') }
 }
 
+function Retire-Daemon([string]$core) {
+    $old = $RETIRED_DAEMON_LABEL
+    if (-not $old -or -not (Get-ItemProperty -LiteralPath $runKey -Name $old -ErrorAction SilentlyContinue)) { return }
+    $approved = Get-ItemProperty -LiteralPath $approvedKey -Name $old -ErrorAction SilentlyContinue
+    if ($approved) { Set-ItemProperty -LiteralPath $approvedKey -Name $DAEMON_LABEL -Value $approved.$old -Type Binary }
+    Remove-ItemProperty -LiteralPath $runKey -Name $old -ErrorAction SilentlyContinue
+    Remove-ItemProperty -LiteralPath $approvedKey -Name $old -ErrorAction SilentlyContinue
+    $data = (Native { & $core paths --json } | ConvertFrom-Json).data
+    if ($data) {
+        foreach ($f in 'scheduler.log', 'scheduler.pid', 'scheduler-start.lock') {
+            Remove-Item -LiteralPath (Join-Path $data $f) -ErrorAction SilentlyContinue
+        }
+    }
+}
+
 function Login-Items([string]$app) {
     $core = Join-Path $app $coreRel
     if (System) {
+        Retire-Daemon $core
         New-Item -Path $runKey -Force | Out-Null
-        Set-ItemProperty -LiteralPath $runKey -Name $SCHED_LABEL -Value "`"$(Join-Path $app $startRel)`" `"$core`" login-items start"
+        Set-ItemProperty -LiteralPath $runKey -Name $DAEMON_LABEL -Value "`"$(Join-Path $app $startRel)`" `"$core`" login-items start"
         $tray = Join-Path $app $trayRel
         if ($UI_LABEL -and (Test-Path -LiteralPath $tray)) {
             Set-ItemProperty -LiteralPath $runKey -Name $UI_LABEL -Value "`"$tray`""
         }
         Native { & $core login-items start } | Out-Null
         if ($LASTEXITCODE -ne 0) {
-            [Console]::Error.WriteLine("The scheduler didn't start: ``$COMMAND login-items start`` says why.")
+            [Console]::Error.WriteLine("The daemon didn't start: ``$COMMAND login-items start`` says why.")
         }
         if (Test-Path -LiteralPath $tray) {
             Set-Shortcut $app $tray
@@ -142,7 +158,7 @@ function Login-Items([string]$app) {
             Write-Output "Login item: $UI_LABEL (the tray; started)"
         }
     }
-    Write-Output "Login item: $SCHED_LABEL (scheduler log: $COMMAND paths shows the data folder; scheduler.log there)"
+    Write-Output "Login item: $DAEMON_LABEL (daemon log: $COMMAND paths shows the data folder; daemon.log there)"
 }
 
 function Shortcut-Path { Join-Path ([Environment]::GetFolderPath('Programs')) "$NAME.lnk" }
@@ -206,7 +222,7 @@ function Uninstall-App {
     if (-not (Test-Path -LiteralPath $core)) { Die "$root isn't an installed $NAME (no $coreRel): nothing removed" }
     Stop-Items $root
     if (System) {
-        foreach ($label in @($SCHED_LABEL, $UI_LABEL)) {
+        foreach ($label in @($DAEMON_LABEL, $UI_LABEL, $RETIRED_DAEMON_LABEL)) {
             if (-not $label) { continue }
             Remove-ItemProperty -LiteralPath $runKey -Name $label -ErrorAction SilentlyContinue
             Remove-ItemProperty -LiteralPath $approvedKey -Name $label -ErrorAction SilentlyContinue

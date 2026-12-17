@@ -76,8 +76,8 @@ import Testing
     func output(_ stdout: String, _ stderr: String) -> CLI.Output {
         CLI.Output(stdout: Data(stdout.utf8), stderr: stderr, ok: false)
     }
-    let multiline = "ui: launchctl failed\nscheduler: launchctl failed"
-    let json = output(#"{"error":"ui: launchctl failed\nscheduler: launchctl failed"}"#, "Error: ui: …")
+    let multiline = "ui: launchctl failed\ndaemon: launchctl failed"
+    let json = output(#"{"error":"ui: launchctl failed\ndaemon: launchctl failed"}"#, "Error: ui: …")
     #expect(json.failure.message == multiline)
     #expect(output("", "Error: \(multiline)\n").failure.message == multiline)
     #expect(output("", "panic: boom").failure.message == "panic: boom")
@@ -93,7 +93,7 @@ import Testing
                      "text":"home-key is failing: can't listen to the keyboard (home-joke and say-hi listen to it)"},
                     {"action":"show-run","routine":"say-hi","section":"hooks","text":"say-hi failed","run":"say-hi/r1","failed":true,"health":"error"},
                     {"action":"show-run","routine":"timesheet","text":"timesheet: 2 runs to catch up","gaps":true,"health":"attention"},
-                    {"action":"show-app","text":"The scheduler can't work","health":"error"},
+                    {"action":"show-app","text":"The daemon can't work","health":"error"},
                     {"action":"show-setup","text":"Finish Setup (1 to do)…","health":"error"},
                     {"action":"show-notifications","text":"Needs acknowledgement","health":"attention"},
                     {"action":"open-url","url":"https://example.com/r","text":"See it","health":"attention"}]}
@@ -165,7 +165,7 @@ private func fakeCLI(failStop: Bool = false) throws -> (CLI, URL) {
     #!/bin/sh
     echo "$*" >> '\(log.path)'
     \(fail)
-    echo '{"scheduler":"running","changed":true}'
+    echo '{"daemon":"running","changed":true}'
     """.write(to: script, atomically: true, encoding: .utf8)
     try FileManager.default.setAttributes([.posixPermissions: 0o755], ofItemAtPath: script.path)
     return (CLI(executable: script), log)
@@ -175,14 +175,14 @@ private func ran(_ log: URL) -> [String] {
     ((try? String(contentsOf: log, encoding: .utf8)) ?? "").split(separator: "\n").map(String.init)
 }
 
-@Test func openingTheAppStartsTheScheduler() async throws {
+@Test func openingTheAppStartsTheDaemon() async throws {
     let (cli, log) = try fakeCLI()
     #expect(await Lifecycle.opened(cli) == nil)
     #expect(ran(log) == ["login-items start --json"])
 }
 
 @MainActor
-@Test func quitStopsTheSchedulerThenTerminates() async throws {
+@Test func quitStopsTheDaemonThenTerminates() async throws {
     var events: [String] = []
     let (cli, log) = try fakeCLI()
     await Lifecycle.quit(
@@ -504,7 +504,7 @@ private func request(_ permission: String, state: String, asked: Bool, instructi
             "input-monitoring", state: "missing", asked: true, instructions: "Answer the prompt."),
         "permissions request --json -- camera": request("camera", state: "missing", asked: false),
         "permissions request --json -- notifications": request("notifications", state: "granted", asked: true),
-        "permissions request --json -- accessibility": "!the scheduler isn't running",
+        "permissions request --json -- accessibility": "!the daemon isn't running",
     ])
     let granter = PermissionGranter(cli: cli)
     var opened: [URL] = []
@@ -520,7 +520,7 @@ private func request(_ permission: String, state: String, asked: Bool, instructi
     await granter.grant("notifications")
     #expect(opened.count == 1 && granter.notes["notifications"] == nil && granted == ["notifications"])
     await granter.grant("accessibility")
-    #expect(granter.errors["accessibility"] == "the scheduler isn't running" && granter.granting == nil)
+    #expect(granter.errors["accessibility"] == "the daemon isn't running" && granter.granting == nil)
     #expect(asked == 4)
     #expect(ran(log).allSatisfy { $0.hasPrefix("permissions request ") })
 }
@@ -703,11 +703,11 @@ private let notificationWords = """
     let json = """
         {"schemaVersion":4,"updatedAt":"2026-12-05T09:30:00Z","health":"error","busy":false,"open":{"action":"show-app"},"routines":[],
          "reasons":[{"action":"show-run","routine":"standup","text":"standup failed","run":"standup/r1","failed":true,"health":"error"},
-                    {"action":"show-remotes","remote":"homelab","text":"homelab can't be reached (since 2 minutes)","health":"error"},
+                    {"action":"show-remotes","remote":"homelab","text":"can't reach homelab (since 09:28): timed out","health":"error"},
                     {"action":"show-run","remote":"homelab","routine":"homelab:digest","text":"homelab: digest failed","run":"homelab:digest/r2","health":"error"},
                     {"action":"show-run","remote":"nas","routine":"nas:backup","text":"nas: backup can't be scheduled","health":"error"}],
          "remotes":[{"name":"homelab","state":"unreachable","since":"2026-12-05T09:28:00Z",
-                     "health":"error","lastSeen":"2026-12-05T09:28:00Z","text":"homelab can't be reached (since 2 minutes)"},
+                     "health":"error","text":"can't reach homelab (since 09:28): timed out"},
                     {"name":"nas","state":"connected","since":"2026-12-05T08:00:00Z","health":"error"}]}
         """
     let status = try RunStatus.decode(Data(json.utf8))
@@ -719,7 +719,7 @@ private let notificationWords = """
         ])
     #expect(
         RemoteSection<HookView>(remote: "homelab", rows: []).text(status)
-            == "homelab can't be reached (since 2 minutes)")
+            == "can't reach homelab (since 09:28): timed out")
     #expect(RemoteSection<HookView>(remote: "nas", rows: []).text(status) == "")
 }
 

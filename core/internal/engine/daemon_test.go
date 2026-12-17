@@ -15,7 +15,7 @@ import (
 	"github.com/BorysSerbyn/autonomator/core/internal/secrets"
 )
 
-func TestWhatTheSchedulerSees(t *testing.T) {
+func TestWhatTheDaemonSees(t *testing.T) {
 	dir := t.TempDir()
 	cfg, rd := filepath.Join(dir, "config.yaml"), filepath.Join(dir, "routines")
 	_ = os.MkdirAll(rd, 0o700)

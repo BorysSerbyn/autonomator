@@ -55,7 +55,7 @@ func (t *Tray) Desk() *Desk { return t.desk }
 func (t *Tray) Run(ctx context.Context) {
 	var started sync.WaitGroup
 	defer started.Wait()
-	started.Go(t.startScheduler)
+	started.Go(t.startDaemon)
 	started.Go(t.offerTemplateUpdates)
 	t.render()
 	t.updates.Start(ctx.Done())
@@ -167,9 +167,9 @@ func (t *Tray) Choose(a Action) {
 	}
 }
 
-func (t *Tray) startScheduler() {
+func (t *Tray) startDaemon() {
 	if _, err := t.cli.LoginItemsStart(); err != nil {
-		log.Printf("couldn't start the scheduler: %v", err)
+		log.Printf("couldn't start the daemon: %v", err)
 	}
 }
 
@@ -187,14 +187,14 @@ func (t *Tray) offerTemplateUpdates() {
 
 func (t *Tray) quitApp() {
 	if _, err := t.cli.LoginItemsStop(); err != nil {
-		log.Printf("Quit: couldn't stop the scheduler: %v", err)
-		t.Alert("Couldn't stop the scheduler", err.Error())
+		log.Printf("Quit: couldn't stop the daemon: %v", err)
+		t.Alert("Couldn't stop the daemon", err.Error())
 	}
 	t.quit()
 }
 
 func (t *Tray) OpenApp() {
-	t.startScheduler()
+	t.startDaemon()
 	var open contract.RunStatusTarget
 	if s, err := t.cli.Status(); err == nil {
 		open = s.Open

@@ -264,7 +264,7 @@ func Stuck(run Run, now time.Time) bool { return run.Outcome == OutcomeRunning &
 
 func (r Entry) RunTrouble(now time.Time) (what said.Text, run string) {
 	if r.NextRunAt != nil && now.Sub(*r.NextRunAt) > SchedulerGrace {
-		return said.F("%s didn't start at %s: the scheduler may be stuck", r.Name, r.NextRunAt.Local().Format("15:04")), ""
+		return said.F("%s didn't start at %s: the daemon may be stuck", r.Name, r.NextRunAt.Local().Format("15:04")), ""
 	}
 	last := r.LastRun
 	switch {

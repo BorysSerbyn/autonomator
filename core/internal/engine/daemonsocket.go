@@ -141,7 +141,7 @@ func (d *daemonSocket) answer(ctx context.Context, req serve.Request, log io.Wri
 		name, _ := req.Args["name"].(string)
 		out, err = d.requestPermission(ctx, name)
 	default:
-		err = errors.New("the scheduler doesn't answer " + req.Command)
+		err = errors.New("the daemon doesn't answer " + req.Command)
 	}
 	if err == nil {
 		res.Output, err = json.Marshal(out)

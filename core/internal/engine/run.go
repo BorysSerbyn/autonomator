@@ -61,7 +61,7 @@ func (a *App) CheckRun(x *Automation, dryRun bool) error {
 	return said.Errorf("%s isn't trusted to run for real: %s (a dry run needs no trust)", x.Name(), why)
 }
 
-const notStartedReason = "not run: the scheduler stopped, or the run was cancelled, before its turn"
+const notStartedReason = "not run: the daemon stopped, or the run was cancelled, before its turn"
 
 func (a *App) Run(ctx context.Context, x *Automation, o RunOptions) (*RunResult, error) {
 	occ := o.Occurrence
@@ -199,7 +199,7 @@ func (r *runRecord) ended(ctx context.Context, started time.Time, res *RunResult
 		err = ErrStopped
 		run.Outcome, run.Reason = runstatus.OutcomeStopped, said.T("stopped on request (", said.Cmd("stop"), ")").String()
 	case errors.Is(err, context.Canceled), err != nil && ctx.Err() != nil:
-		run.Reason = "interrupted before it finished (the scheduler stopped, or the run was cancelled)"
+		run.Reason = "interrupted before it finished (the daemon stopped, or the run was cancelled)"
 	}
 	return res, r.finish(run, res), err
 }

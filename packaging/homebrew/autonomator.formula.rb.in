@@ -1,6 +1,6 @@
 # Rendered by scripts/homebrew.sh from autonomator's packaging/homebrew for __TAG__; edit it there, not in the tap.
 class Autonomator < Formula
-  desc "Scheduled LLM routines (CLI and scheduler)"
+  desc "Scheduled LLM routines (CLI and daemon)"
   homepage "https://github.com/__REPO__"
   version "__VERSION__"
 
@@ -27,14 +27,14 @@ class Autonomator < Formula
 
   def caveats
     <<~EOS
-      Start the scheduler now and at login (a systemd user unit, __SCHED_LABEL__),
+      Start the daemon now and at login (a systemd user unit, __DAEMON_LABEL__),
       and the tray in desktop sessions (an autostart entry, __UI_LABEL__):
         #{opt_libexec}/share/autonomator/install-app.sh login-items
       Then set it up (templates, the model backend, sign-ins):
         autono setup
       Secrets go to the Secret Service keyring through secret-tool (libsecret-tools).
       Update with `brew upgrade autonomator`. Before `brew uninstall`:
-        systemctl --user disable --now __SCHED_LABEL__
+        systemctl --user disable --now __DAEMON_LABEL__
         rm ~/.config/autostart/__UI_LABEL__   # and Quit the tray
     EOS
   end

@@ -115,5 +115,5 @@ func TestPermissionsInTheCLI(t *testing.T) {
 	}
 	cliFails(t, cfg, "unknown permission", "permissions", "request", "keyboard")
 	stop()
-	cliFails(t, cfg, "scheduler isn't running", "permissions", "request", "input-monitoring")
+	cliFails(t, cfg, "daemon isn't running", "permissions", "request", "input-monitoring")
 }

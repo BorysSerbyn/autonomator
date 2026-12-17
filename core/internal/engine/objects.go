@@ -54,7 +54,7 @@ type graph struct {
 	installed  map[string]bool
 	installing map[string]bool
 	grew       atomic.Bool
-	scheduler  atomic.Pointer[said.Text]
+	failing    atomic.Pointer[said.Text]
 	sshAgent   string
 	appClaims  sync.Map
 }
@@ -71,8 +71,8 @@ func (g *graph) fillAgain() {
 	g.used = map[string]bool{}
 }
 
-func (g *graph) schedulerProblem() said.Text {
-	if p := g.scheduler.Load(); p != nil {
+func (g *graph) daemonProblem() said.Text {
+	if p := g.failing.Load(); p != nil {
 		return *p
 	}
 	return said.Text{}

@@ -210,7 +210,7 @@ func newAppsOpenCmd() *cobra.Command {
 	cmd := &cobra.Command{
 		Use:   "open <app>",
 		Short: "Open an app with its start script, unless it's running, and wait for it",
-		Long: "The scheduler keeps the apps that " + edge.Nouns + " and streams that are on need open (apps.keep-open), and a " +
+		Long: "The daemon keeps the apps that " + edge.Nouns + " and streams that are on need open (apps.keep-open), and a " +
 			"run opens the apps it needs first; this opens one now. Its start script runs only once it's trusted.",
 		Args: cobra.ExactArgs(1),
 		RunE: withApp(func(cmd *cobra.Command, a *engine.App, args []string) error {

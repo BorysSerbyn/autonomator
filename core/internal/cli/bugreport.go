@@ -29,7 +29,7 @@ func newLogsCmd() *cobra.Command {
 		Annotations: readOnly(),
 		Short:       "Export an " + edge.Noun + "'s recent logs as a zip: its runs, its file and the app's log lines about them, with secrets redacted",
 		Long: "Writes a zip of its latest runs (each as `runs show` prints it, and its record), its file, and " +
-			"the scheduler's and frontends' log lines from those runs or naming it. What looks like a token, key or password " +
+			"the daemon's and frontends' log lines from those runs or naming it. What looks like a token, key or password " +
 			"is replaced with [redacted] and the home folder is written ~, but the runs' text and tool results are kept: " +
 			"read it before sharing it.",
 		Example: "  " + product.Command + " " + edge.Tree + " logs standup\n  " + product.Command + " " + edge.Tree + " logs standup --since 2d --out ~/Desktop/standup.zip",

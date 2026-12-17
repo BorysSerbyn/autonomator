@@ -17,7 +17,7 @@
 #                        and the rest of setup are left to `<COMMAND> setup`
 #                        (or `setup --json` for an LLM)
 #   --files-only         only files: no login items started, no keychain (tests)
-#   --server             (Linux) install a server: the CLI and the scheduler,
+#   --server             (Linux) install a server: the CLI and the daemon,
 #                        no tray or window; secrets in a file, sign-ins
 #                        without a browser here
 #   --relay              (Linux) install or update only the relay

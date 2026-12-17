@@ -6,7 +6,7 @@ Autonomator runs **routines**: prompt files that a model (Claude) runs on a sche
 - **Routines** are prompt files (or programs) in a routines folder on your machine; **hooks**, run when something happens, are kept the same way in a hooks folder. You write them ([[Guides/Writing a routine|Writing a routine]]), install them from templates your team shares, or ask Claude to write them
 - **Plugins** are MCP servers that give routines their tools: any server you add ([[Guides/Adding a plugin|Adding a plugin]]), plus `notify` (desktop notifications), which ships with the app ([[Guides/Plugins and sign-ins|Plugins and sign-ins]])
 - **The model backend** runs routines: `claude-code` (Claude Code on your Claude plan), `api` (a model API with your key: Anthropic's, paid per token, or any OpenAI-compatible one, hosted or your own such as Ollama; experimental, untested) or `codex` (OpenAI's Codex CLI on your Codex sign-in; experimental, untested)
-- **The scheduler** starts at login and runs enabled routines on their schedules
+- **The daemon** starts at login and runs enabled routines on their schedules
 - **The `autono` CLI** does everything; every command has `--help`
 - **The menu bar app** (macOS) shows whether all is well and lets you manage routines without a terminal; on Linux and Windows, **the tray** shows the same status, menu and notifications ([[Guides/The menu bar app|The menu bar app]])
 - **The MCP server** gives Claude everything the CLI does ([[Guides/Using it from Claude|Using it from Claude]])
@@ -14,7 +14,7 @@ Autonomator runs **routines**: prompt files that a model (Claude) runs on a sche
 ## Requirements
 - macOS 14 or later on a Mac with Apple silicon (Intel Macs aren't supported), Linux (x86-64 or ARM64), or, experimental, Windows 10 (1809 or later) or 11 (x64; on Windows on Arm it runs emulated)
 - What your model backend needs: once installed, the installer asks which one routines run on (`claude-code`, `api`, `codex`, or `none` for a machine that only runs programs, program hooks and streams), as setup does, and says what it still needs, such as [Claude Code](https://claude.com/claude-code) or the Codex CLI at a version the app works with. With `--yes` or no terminal, or on an update, it asks nothing: setup chooses later
-- Linux only: `secret-tool` (package `libsecret-tools`) to keep sign-ins, and a systemd user session to start the scheduler at login. The tray needs a desktop with a system tray (StatusNotifierItem): on GNOME, the AppIndicator extension, which Ubuntu enables by default
+- Linux only: `secret-tool` (package `libsecret-tools`) to keep sign-ins, and a systemd user session to start the daemon at login. The tray needs a desktop with a system tray (StatusNotifierItem): on GNOME, the AppIndicator extension, which Ubuntu enables by default
 
 ## Install
 From a checkout of the repository:
@@ -31,7 +31,7 @@ curl -fsSL https://github.com/BorysSerbyn/autonomator/releases/latest/download/i
 
 Neither needs a GitHub account or the GitHub CLI. (An app built on Autonomator whose releases are private is different: installing and updating it need a GitHub sign-in that can read them, with `gh auth login` or a token in `GH_TOKEN`.)
 
-It downloads the latest release for your machine, checks its checksum (and on macOS its signature), installs it, links `autono` into `~/.local/bin`, starts the scheduler, and the menu bar app on macOS or the tray in a Linux desktop session, now and at login, then offers to run setup. If `~/.local/bin` isn't on your `PATH`, add it.
+It downloads the latest release for your machine, checks its checksum (and on macOS its signature), installs it, links `autono` into `~/.local/bin`, starts the daemon, and the menu bar app on macOS or the tray in a Linux desktop session, now and at login, then offers to run setup. If `~/.local/bin` isn't on your `PATH`, add it.
 
 | | Where the app goes |
 |---|---|
@@ -50,7 +50,7 @@ irm https://github.com/BorysSerbyn/autonomator/releases/latest/download/install.
 
 With options (`--yes`, `--version`, `--from <zip>`, as `install.sh` takes them): `& ([scriptblock]::Create((irm https://github.com/BorysSerbyn/autonomator/releases/latest/download/install.ps1))) --yes`.
 
-It checks Claude Code, downloads the latest release and checks its checksum, installs it for you alone, adds `autono` to your `PATH` (a new terminal sees it), puts **Autonomator** in the Start menu, starts the scheduler and the tray now and at login, then offers to run setup.
+It checks Claude Code, downloads the latest release and checks its checksum, installs it for you alone, adds `autono` to your `PATH` (a new terminal sees it), puts **Autonomator** in the Start menu, starts the daemon and the tray now and at login, then offers to run setup.
 
 The Windows version is experimental:
 - **Unsigned**: releases are checked by checksum, not signed. Installing with `install.ps1` keeps SmartScreen from asking. **Smart App Control**, where it's on (some new Windows 11 installs: Windows Security › App & browser control), blocks unsigned programs, so the app won't run; turning it off is the way (Windows doesn't let you turn it back on without resetting)
@@ -94,14 +94,14 @@ New releases install by themselves, as soon as no routine or hook is running, an
 `autono uninstall` removes the app, its `autono` link and its login items. Your config, routines, history, logs and secrets stay, unless you add `--purge`.
 
 ## Where things are
-`autono paths` shows where the app keeps its config file, routines and hooks folders, history, saved state (runs, trust, notifications) and templates. The data folder is `~/Library/Application Support/autonomator/` on macOS, `~/.config/autonomator/` on Linux and `%APPDATA%\autonomator\` on Windows; on macOS the scheduler logs to `~/Library/Logs/autonomator/scheduler.log`, on Windows to `scheduler.log` in the data folder.
+`autono paths` shows where the app keeps its config file, routines and hooks folders, history, saved state (runs, trust, notifications) and templates. The data folder is `~/Library/Application Support/autonomator/` on macOS, `~/.config/autonomator/` on Linux and `%APPDATA%\autonomator\` on Windows; on macOS the daemon logs to `~/Library/Logs/autonomator/daemon.log`, on Windows to `daemon.log` in the data folder.
 
 ## On Linux
-The CLI and the scheduler work as on macOS. Only templates that run on Linux are offered. The scheduler is the systemd user unit `autono-scheduler.service` (logs: `journalctl --user -u autono-scheduler`). systemd runs it only while you're logged in: on a server, to run routines when you're not, turn on lingering once (`sudo loginctl enable-linger $USER`; the installer says so when it's off). If you set `XDG_CONFIG_HOME`, set it for systemd's user session too (`~/.config/environment.d/`), or the scheduler reads another config folder than `autono` (the installer notes it).
+The CLI and the daemon work as on macOS. Only templates that run on Linux are offered. The daemon is the systemd user unit `autono-daemon.service` (logs: `journalctl --user -u autono-daemon`). systemd runs it only while you're logged in: on a server, to run routines when you're not, turn on lingering once (`sudo loginctl enable-linger $USER`; the installer says so when it's off). If you set `XDG_CONFIG_HOME`, set it for systemd's user session too (`~/.config/environment.d/`), or the daemon reads another config folder than `autono` (the installer notes it).
 
 In a desktop session the **tray** takes the menu bar app's place: the same icon and status dot, menu and notifications ([[Guides/The menu bar app#The Linux tray|The Linux tray]]). It starts at login from `~/.config/autostart/autono-tray.desktop`, and the installer starts it at once when you install from the desktop. On a machine with no desktop nothing starts it, and the app works the same without it.
 
 On GNOME the tray shows only with the **AppIndicator extension**: Ubuntu enables it by default; elsewhere install "AppIndicator and KStatusNotifierItem Support" (package `gnome-shell-extension-appindicator`) and turn it on. KDE Plasma, Xfce, Cinnamon and most other desktops show it as they are.
 
 ## On Windows
-Experimental (see [[#On Windows (experimental)|installing it]]). The CLI and the scheduler work as on macOS; only templates that run on Windows are offered. The scheduler and the **tray** start at login (Task Manager's Startup apps lists both, and turning one off there is the same as `autono login-items disable`). The tray has the menu bar app's icon, status dot, menu and notifications; a notification waiting for you has an **Acknowledge** button. Programs are `.exe`, `.cmd`, `.bat` or `.ps1` files (Windows has no execute bit). `autono uninstall` removes the app, its Start menu entry, its login items and its `PATH` entry.
+Experimental (see [[#On Windows (experimental)|installing it]]). The CLI and the daemon work as on macOS; only templates that run on Windows are offered. The daemon and the **tray** start at login (Task Manager's Startup apps lists both, and turning one off there is the same as `autono login-items disable`). The tray has the menu bar app's icon, status dot, menu and notifications; a notification waiting for you has an **Acknowledge** button. Programs are `.exe`, `.cmd`, `.bat` or `.ps1` files (Windows has no execute bit). `autono uninstall` removes the app, its Start menu entry, its login items and its `PATH` entry.

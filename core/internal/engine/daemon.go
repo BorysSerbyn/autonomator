@@ -135,9 +135,9 @@ func (a *App) recordInterrupted() {
 		if run == nil || run.Outcome != runstatus.OutcomeRunning && run.Outcome != runstatus.OutcomeQueued {
 			continue
 		}
-		run.Reason, run.ReasonSays = "interrupted: the scheduler stopped during the run", said.Text{}
+		run.Reason, run.ReasonSays = "interrupted: the daemon stopped during the run", said.Text{}
 		if run.Outcome == runstatus.OutcomeQueued {
-			run.Reason = "interrupted: the scheduler stopped while the run waited for its turn"
+			run.Reason = "interrupted: the daemon stopped while the run waited for its turn"
 		}
 		run.FinishedAt, run.Outcome = &now, runstatus.OutcomeFailed
 		logf("%s: %s", name, run.Reason)
@@ -196,10 +196,10 @@ func (a *App) tick(ctx context.Context, pl *pipeline, plan func() (*pass, error)
 		err = pl.tick(ctx, p)
 	}
 	if err != nil && ctx.Err() == nil {
-		logf("scheduler: %v", err)
+		logf("daemon: %v", err)
 		problem = said.TextOf(err)
 	}
-	live.scheduler.Store(&problem)
+	live.failing.Store(&problem)
 	if _, err := judged.judge(true); err != nil {
 		logf("run status: %v", err)
 	}

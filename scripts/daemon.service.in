@@ -1,5 +1,5 @@
 [Unit]
-Description=__NAME__ scheduler (runs routines on their schedules)
+Description=__NAME__ daemon (runs routines on their schedules and hooks on events)
 After=network-online.target
 
 [Service]
@@ -7,7 +7,7 @@ ExecStart=__PROGRAM__ daemon
 Environment=__PATH__
 Restart=always
 RestartSec=30
-# Stopping signals the scheduler alone, which stops its runs (and records
+# Stopping signals the daemon alone, which stops its runs (and records
 # them interrupted); what's left once it has exited is killed.
 KillMode=mixed
 

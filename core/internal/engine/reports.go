@@ -260,13 +260,13 @@ func (c *collected) files(a *App) []namedText {
 		}
 	}
 	since := c.since()
-	sched, err := SchedulerLog(since)
+	daemonLog, err := DaemonLog(since)
 	if err != nil {
-		sched = fmt.Sprintf("(the scheduler's log can't be read: %v)\n", err)
+		daemonLog = fmt.Sprintf("(the daemon's log can't be read: %v)\n", err)
 	} else {
-		sched = c.logLines(sched, since)
+		daemonLog = c.logLines(daemonLog, since)
 	}
-	add("logs/scheduler.log", sched)
+	add("logs/daemon.log", daemonLog)
 	for _, l := range []struct{ name, path string }{
 		{"logs/frontend.log", a.Layout.FrontendLog()},
 	} {

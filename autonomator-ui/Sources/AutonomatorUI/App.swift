@@ -35,7 +35,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         notifier.setUp(cli: cli) { [weak self] click in self?.window?.open(click.target) }
         followStatus()
         updates.start()
-        startScheduler()
+        startDaemon()
         window?.offerTemplateUpdates()
     }
 
@@ -50,17 +50,17 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         }
     }
 
-    private func startScheduler() {
+    private func startDaemon() {
         guard let cli else { return }
         Task {
             if let failure = await Lifecycle.opened(cli) {
-                NSLog("Couldn't start the scheduler: %@", failure.message)
+                NSLog("Couldn't start the daemon: %@", failure.message)
             }
         }
     }
 
     func applicationShouldHandleReopen(_ sender: NSApplication, hasVisibleWindows flag: Bool) -> Bool {
-        startScheduler()
+        startDaemon()
         if reopenedByNotificationClick() { return false }
         window?.open(status?.open.opens ?? .show(.automations))
         return false
@@ -70,7 +70,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         indicator.hide()
         Task {
             await Lifecycle.quit(
-                cli, failed: { showAlert("Couldn't stop the scheduler", $0.message) },
+                cli, failed: { showAlert("Couldn't stop the daemon", $0.message) },
                 terminate: { NSApp.terminate(nil) })
         }
     }

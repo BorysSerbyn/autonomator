@@ -78,7 +78,7 @@ func setupAbout(t *testing.T, a *App, name string) *SetupProblem {
 	return nil
 }
 
-func TestTheSchedulerKeepsAppsOpen(t *testing.T) {
+func TestTheDaemonKeepsAppsOpen(t *testing.T) {
 	bridge := pluginapi.Plugin{Name: "bridge", Dependencies: []pluginapi.Dependency{pluginapi.App("bridge-app")}, InProcess: &pluginapi.InProcess{Serve: serving("bridge")}}
 	calendar := pluginapi.Plugin{Name: "calendar", InProcess: &pluginapi.InProcess{Serve: serving("calendar"),
 		Dependencies: func(pluginapi.Host) []pluginapi.Dependency { return []pluginapi.Dependency{pluginapi.Server("bridge")} }}}

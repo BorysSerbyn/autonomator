@@ -80,7 +80,7 @@ type CatchingUp struct {
 type Status struct {
 	SchemaVersion           int        `json:"schemaVersion"`
 	UpdatedAt               time.Time  `json:"updatedAt"`
-	ValidUntil              *time.Time `json:"validUntil,omitempty" desc:"ValidUntil is the scheduler's heartbeat: the status holds until then.\nPast it (or absent), the core isn't responding."`
+	ValidUntil              *time.Time `json:"validUntil,omitempty" desc:"ValidUntil is the daemon's heartbeat: the status holds until then.\nPast it (or absent), the core isn't responding."`
 	Health                  Health     `json:"health" jsonschema:"enum=ok,enum=error,enum=attention,enum=none" desc:"Health is the app's verdict: the worst of its own problems, the\nautomations that are on and the remotes (error, or attention while\nnothing is wrong but something waits for me: a notification to\nacknowledge, gaps to catch up); ok while what runs is on and fine;\nnone while none is on."`
 	Setup                   int        "json:\"setup,omitempty\" desc:\"Setup is how many of the problems are setup's (`setup`\\nlists them); none when setup is done.\""
 	PendingAcknowledgements int        `json:"pendingAcknowledgements,omitempty" desc:"PendingAcknowledgements is how many notifications wait for me to\nacknowledge them; any makes health attention, unless something makes\nit error."`
@@ -108,7 +108,7 @@ type Remote struct {
 	Command     string      `json:"command,omitempty"`
 	App         string      `json:"app,omitempty" desc:"App is its app's name when it's another app built on the same engine."`
 	Version     string      `json:"version,omitempty" desc:"Version is its core's, as it last said."`
-	State       RemoteState `json:"state" jsonschema:"enum=connected,enum=unreachable,enum=incompatible,enum=unknown" desc:"State is how its session stands: unknown until the scheduler has tried it."`
+	State       RemoteState `json:"state" jsonschema:"enum=connected,enum=unreachable,enum=incompatible,enum=unknown" desc:"State is how its session stands: unknown until the daemon has tried it."`
 	Since       time.Time   `json:"since,omitzero" desc:"Since is when it got to State."`
 	Problem     string      `json:"problem,omitempty" desc:"Problem is what its session last said went wrong, as it said it."`
 	Health      Health      `json:"health,omitempty" jsonschema:"enum=ok,enum=error,enum=attention,enum=none"`
@@ -180,7 +180,7 @@ type Ran struct {
 	Gaps          int         `json:"gaps,omitempty" desc:"Gaps is how many gaps it has (each-run stands-alone), and OldestGap\nthe oldest of them. A health reset doesn't clear them."`
 	OldestGap     *Gap        `json:"oldestGap,omitempty"`
 	CatchingUp    *CatchingUp "json:\"catchingUp,omitempty\" desc:\"CatchingUp is its catch-up while one runs (`catch-up`); absent\\notherwise.\""
-	HealthResetAt *time.Time  `json:"healthResetAt,omitempty" desc:"HealthResetAt is when the scheduler last found that a permission it\nneeds changed (its state, or which ones it needs): a run that started\nbefore then no longer counts toward its health, which is none until it\nruns again. Its runs stay in history as they were."`
+	HealthResetAt *time.Time  `json:"healthResetAt,omitempty" desc:"HealthResetAt is when the daemon last found that a permission it\nneeds changed (its state, or which ones it needs): a run that started\nbefore then no longer counts toward its health, which is none until it\nruns again. Its runs stay in history as they were."`
 }
 
 type Entry struct {
@@ -191,7 +191,7 @@ type Entry struct {
 	Enabled   bool       `json:"enabled"`
 	Problems  []Problem  `json:"problems,omitempty" desc:"Problems are why it can't run, or what would fail when it runs (its\nfile or settings broken, it or what it depends on not trusted, a\nsign-in missing, its stream failing, ...): current state, gone as\nsoon as each is fixed."`
 	Stream    string     `json:"stream,omitempty" desc:"Stream is the stream it listens to (on events)."`
-	NextRunAt *time.Time `json:"nextRunAt,omitempty" desc:"NextRunAt is the next occurrence the scheduler will handle (enabled and\nscheduled only). One more than SchedulerGrace in the past means it\ndidn't."`
+	NextRunAt *time.Time `json:"nextRunAt,omitempty" desc:"NextRunAt is the next occurrence the daemon will handle (enabled and\nscheduled only). One more than SchedulerGrace in the past means it\ndidn't."`
 	GapsText  string     `json:"gapsText,omitempty" desc:"GapsText says Gaps in words, with the count (\"1000+ runs to catch\nup, the oldest …\")."`
 	Health    Health     `json:"health,omitempty" jsonschema:"enum=ok,enum=error,enum=attention,enum=none" desc:"Health is its own verdict: the worst of its problems, its runs' and\nthose of what it needs; ok while it's enabled and fine; none while it's\npaused or, after a health reset (with no gaps), until it runs again."`
 	Summary   string     `json:"summary,omitempty" desc:"Summary is its state in a few words (\"Next: tomorrow 09:20\", \"standup\nfailed\", \"Paused\"), for frontends to show as is."`

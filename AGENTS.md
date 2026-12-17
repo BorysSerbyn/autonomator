@@ -12,7 +12,7 @@ Autonomator runs **routines**: prompt files that a model (Claude, through Claude
 
 **All of it is yours through the app's MCP server**, and it's very powerful: every CLI command is a tool, so through it you can do basically anything the person can, such as writing and testing new routines, adding plugins, reading run history, changing settings and running routines. On the `claude-code` backend, the app connects Claude Code to it by itself; for another MCP client, its stdio command is `autono mcp serve`. How to write a routine and how to add a plugin is in the app: `autono guide automations` and `autono guide plugins` (the `guide` tool over MCP); read them before doing either.
 
-Tools that change things are marked so the client asks first, and sign-ins happen in the person's browser, never through you. A few things stay with the person, by design: trusting a routine to run for real, uninstalling the app, and the scheduler itself.
+Tools that change things are marked so the client asks first, and sign-ins happen in the person's browser, never through you. A few things stay with the person, by design: trusting a routine to run for real, uninstalling the app, and the daemon itself.
 
 ## Installing it
 Your job is to run the commands and to ask the person, never to choose for them. Everything below runs without an interactive terminal: read `--json` output, and pass `--yes` only after they've answered. Ask one question at a time, in plain words, quoting what the app says (each setup problem's `text` and `fix`).
@@ -20,7 +20,7 @@ Your job is to run the commands and to ask the person, never to choose for them.
 ## 1. Check the prerequisites
 - **OS**: macOS 14 or later on Apple silicon (not Intel Macs), Linux (x86-64 or ARM64), or Windows (x86-64, experimental: see below). Nothing else is supported; stop and say so.
 - **curl**: installing downloads the release with it. No GitHub account or GitHub CLI is needed: the releases are public.
-- **Linux only**: `secret-tool` (package `libsecret-tools`) for keeping sign-ins, and a systemd user session for starting the scheduler at login. Install the package only if they agree.
+- **Linux only**: `secret-tool` (package `libsecret-tools`) for keeping sign-ins, and a systemd user session for starting the daemon at login. Install the package only if they agree.
 - **Already installed?** If `autono version --json` works, the app is there: offer `autono update` instead, and go on to step 3.
 
 Don't install the model backend's tools or the apps behind MCP servers (Claude Code, the Codex CLI, local servers) yourself; setup says when one is needed, and you ask.
@@ -40,7 +40,7 @@ On Windows (experimental; tell them it's unsigned, and that Smart App Control, w
 & ([scriptblock]::Create((irm https://github.com/BorysSerbyn/autonomator/releases/latest/download/install.ps1))) --yes
 ```
 
-It downloads the latest release for this machine, checks its checksum (and on macOS its signature), installs it (macOS: `~/Applications/Autonomator.app`; Linux: `~/.local/lib/autonomator`), links `autono` into `~/.local/bin`, and starts the scheduler (and the menu bar app on macOS, or the tray in a Linux desktop session) now and at login. On a Linux machine without a desktop it says the tray starts only in desktop sessions: that's expected, nothing is missing. If a check fails, show them the error; don't work around it.
+It downloads the latest release for this machine, checks its checksum (and on macOS its signature), installs it (macOS: `~/Applications/Autonomator.app`; Linux: `~/.local/lib/autonomator`), links `autono` into `~/.local/bin`, and starts the daemon (and the menu bar app on macOS, or the tray in a Linux desktop session) now and at login. On a Linux machine without a desktop it says the tray starts only in desktop sessions: that's expected, nothing is missing. If a check fails, show them the error; don't work around it.
 
 **No published release for this machine** (install.sh says so): build it from a checkout instead (clone `https://github.com/BorysSerbyn/autonomator` first if there isn't one). On macOS:
 1. Prerequisites, each with their go-ahead: the Xcode command line tools (`xcode-select --install`: *they* confirm the dialog), Homebrew, then `make deps` (Go and the other build tools).

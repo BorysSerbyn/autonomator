@@ -4,4 +4,4 @@ package engine
 
 import "time"
 
-var SchedulerLog = func(time.Time) (string, error) { return "", nil }
+var DaemonLog = func(time.Time) (string, error) { return "", nil }

@@ -234,7 +234,7 @@
         "validUntil": {
           "type": "string",
           "format": "date-time",
-          "description": "ValidUntil is the scheduler's heartbeat: the status holds until then.\nPast it (or absent), the core isn't responding."
+          "description": "ValidUntil is the daemon's heartbeat: the status holds until then.\nPast it (or absent), the core isn't responding."
         },
         "health": {
           "type": "string",
@@ -385,7 +385,7 @@
         "healthResetAt": {
           "type": "string",
           "format": "date-time",
-          "description": "HealthResetAt is when the scheduler last found that a permission it\nneeds changed (its state, or which ones it needs): a run that started\nbefore then no longer counts toward its health, which is none until it\nruns again. Its runs stay in history as they were."
+          "description": "HealthResetAt is when the daemon last found that a permission it\nneeds changed (its state, or which ones it needs): a run that started\nbefore then no longer counts toward its health, which is none until it\nruns again. Its runs stay in history as they were."
         },
         "enabled": {
           "type": "boolean"
@@ -404,7 +404,7 @@
         "nextRunAt": {
           "type": "string",
           "format": "date-time",
-          "description": "NextRunAt is the next occurrence the scheduler will handle (enabled and\nscheduled only). One more than SchedulerGrace in the past means it\ndidn't."
+          "description": "NextRunAt is the next occurrence the daemon will handle (enabled and\nscheduled only). One more than SchedulerGrace in the past means it\ndidn't."
         },
         "gapsText": {
           "type": "string",
@@ -635,7 +635,7 @@
             "incompatible",
             "unknown"
           ],
-          "description": "State is how its session stands: unknown until the scheduler has tried it."
+          "description": "State is how its session stands: unknown until the daemon has tried it."
         },
         "since": {
           "type": "string",

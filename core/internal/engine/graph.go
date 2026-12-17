@@ -29,12 +29,12 @@ type appNode struct {
 func (g *graph) top() *appNode { return g.hold(appKey, func() Node { return &appNode{} }).(*appNode) }
 
 type coreState struct {
-	schedulerProblem said.Text
-	migration        error
-	leftAsIs         []string
-	secrets          []problem.Problem
-	waiting          []runstatus.Waiting
-	streamsFailing   []said.Text
+	daemonProblem  said.Text
+	migration      error
+	leftAsIs       []string
+	secrets        []problem.Problem
+	waiting        []runstatus.Waiting
+	streamsFailing []said.Text
 }
 
 type backendReading struct {
@@ -105,8 +105,8 @@ func (n *appNode) Problems() []problem.Problem {
 		}
 		out = append(out, p)
 	}
-	if !st.schedulerProblem.IsZero() {
-		add(said.T("the scheduler can't work: ", st.schedulerProblem), said.Text{}, problem.Error, false)
+	if !st.daemonProblem.IsZero() {
+		add(said.T("the daemon can't work: ", st.daemonProblem), said.Text{}, problem.Error, false)
 	}
 	b := n.backend.Load()
 	switch {
@@ -153,7 +153,7 @@ func (n *appNode) Problems() []problem.Problem {
 }
 
 func (a *App) coreState(problem said.Text, waiting []runstatus.Waiting, own []streams.Run) *coreState {
-	st := &coreState{schedulerProblem: problem, migration: a.MigrationProblem(), leftAsIs: a.Layout.LeftAsIs(),
+	st := &coreState{daemonProblem: problem, migration: a.MigrationProblem(), leftAsIs: a.Layout.LeftAsIs(),
 		secrets: a.SecretsProblems(), waiting: waiting}
 	states := a.StreamStates()
 	for _, r := range own {
@@ -183,7 +183,7 @@ func (a *App) judgement(g *graph, f *runstatus.Facts, waiting []runstatus.Waitin
 	}
 	defer g.forgetUnused()
 	top := g.app()
-	top.state.Store(a.coreState(g.schedulerProblem(), waiting, g.ownStreams()))
+	top.state.Store(a.coreState(g.daemonProblem(), waiting, g.ownStreams()))
 	if len(top.gatherers) == 0 {
 		_ = readBackend(context.Background(), a, top)
 	}

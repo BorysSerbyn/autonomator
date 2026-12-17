@@ -15,7 +15,7 @@ import (
 func newDaemonCmd() *cobra.Command {
 	return notATool(lasting(&cobra.Command{
 		Use:   "daemon",
-		Short: "Run " + edge.ClockNouns + " on their schedules and " + edge.EventNouns + " on streams' events (started at login by the scheduler LaunchAgent)",
+		Short: "Run " + edge.ClockNouns + " on their schedules and " + edge.EventNouns + " on streams' events (what starts at login)",
 		Long: "Runs in the foreground and checks every 30s for due " + edge.ClockNouns + ". Config, settings and " + edge.Noun + " " +
 			"files are read again within seconds of changing, so changes apply without a restart. Only one daemon runs at a time.",
 		Args: cobra.NoArgs,

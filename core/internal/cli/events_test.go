@@ -85,7 +85,7 @@ func TestRoutinesOnEvents(t *testing.T) {
 	}
 }
 
-func TestChangesTellTheScheduler(t *testing.T) {
+func TestChangesTellTheDaemon(t *testing.T) {
 	a := enginetest.Fixture(t, map[string]string{"standup": "queue"}, nil)
 	cfg := a.Layout.Config()
 	told := listening(t, a.Layout.DaemonSocket())
@@ -99,12 +99,12 @@ func TestChangesTellTheScheduler(t *testing.T) {
 		{"settings", "set", "hooks.on-key.rate", "10"},
 	} {
 		if out, err := cli(t, cfg, args...); err != nil || !woken() {
-			t.Errorf("%v didn't wake the scheduler: %v %s", args, err, out)
+			t.Errorf("%v didn't wake the daemon: %v %s", args, err, out)
 		}
 	}
 	for _, args := range [][]string{{"routines", "list"}, {"setup", "--json"}} {
 		if out, err := cli(t, cfg, args...); err != nil || woken() {
-			t.Errorf("%v woke the scheduler: %v %s", args, err, out)
+			t.Errorf("%v woke the daemon: %v %s", args, err, out)
 		}
 	}
 }

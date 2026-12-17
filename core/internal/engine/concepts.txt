@@ -29,7 +29,7 @@ remotes: remotes.go remotesession.go remotenotifications.go qualify.go
 update: update.go autoupdate.go updatedetach_*.go
 review: review.go
 
-reports: reports.go schedulerlog_*.go
+reports: reports.go daemonlog_*.go
 the daemon's socket: daemonsocket.go asking.go runasking.go
 doctor: doctor.go
 memories: memories.go

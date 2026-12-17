@@ -89,7 +89,7 @@ func TestChoosingMenuItems(t *testing.T) {
 	tr.Choose(Action{Kind: Quit})
 	<-quit
 	if !f.hasRun("login-items stop --json") {
-		t.Fatalf("Quit didn't stop the scheduler: %q", f.ran())
+		t.Fatalf("Quit didn't stop the daemon: %q", f.ran())
 	}
 
 	w.err = errors.New("no window app at /opt/acme/bin/autonomator-windows")
@@ -131,26 +131,26 @@ func TestTheUpdatesItem(t *testing.T) {
 	eventually(t, "available again", func() bool { return reflect.DeepEqual(u.MenuItem(), item("Manage Updates… (v2.2.0 available)")) })
 }
 
-func TestQuitStopsTheSchedulerThenQuits(t *testing.T) {
+func TestQuitStopsTheDaemonThenQuits(t *testing.T) {
 	f := newFakeCLI(t)
 	tr, _, n, _ := newTray(t, f)
 	f.fail("login-items stop --json", "launchctl bootout failed")
 	quit := make(chan struct{})
 	tr.quit = func() {
 		if !f.hasRun("login-items stop --json") {
-			t.Error("quit before stopping the scheduler")
+			t.Error("quit before stopping the daemon")
 		}
 		close(quit)
 	}
 	tr.Choose(Action{Kind: Quit})
 	<-quit
-	id := n.find("Couldn't stop the scheduler")
+	id := n.find("Couldn't stop the daemon")
 	if id == 0 || n.note(id).Body != "launchctl bootout failed" {
 		t.Fatalf("%+v", n.notes)
 	}
 }
 
-func TestRunStartsTheScheduler(t *testing.T) {
+func TestRunStartsTheDaemon(t *testing.T) {
 	f := newFakeCLI(t)
 	tr, _, _, _ := newTray(t, f)
 	running(t, tr)

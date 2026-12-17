@@ -10,28 +10,28 @@ import (
 func newWatchCmd() *cobra.Command {
 	return notATool(lasting(&cobra.Command{
 		Use:         engine.WatchCommand + " <path>...",
-		Short:       "Print an event each time a file under the paths is added, changed or removed (the scheduler's own stream)",
+		Short:       "Print an event each time a file under the paths is added, changed or removed (the daemon's own stream)",
 		Hidden:      true,
 		Annotations: readOnly(),
 		Args:        cobra.MinimumNArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			return watch.Print(cmd.Context(), cmd.OutOrStdout(), args, watch.Every)
 		},
-	}), "the scheduler runs it as a stream of its own")
+	}), "the daemon runs it as a stream of its own")
 }
 
 func newFollowCmd() *cobra.Command {
 	var otherApps bool
 	c := notATool(lasting(&cobra.Command{
 		Use:         engine.FollowCommand + " <destination> <command>",
-		Short:       "Print an event for each thing a remote publishes and each change in its session (the scheduler's own stream)",
+		Short:       "Print an event for each thing a remote publishes and each change in its session (the daemon's own stream)",
 		Hidden:      true,
 		Annotations: readOnly(),
 		Args:        cobra.ExactArgs(2),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			return engine.Follow(cmd.Context(), cmd.OutOrStdout(), args[0], args[1], otherApps)
 		},
-	}), "the scheduler runs it as a stream of its own")
+	}), "the daemon runs it as a stream of its own")
 	c.Flags().BoolVar(&otherApps, "other-apps", false, "Follow it when it runs another app built on the same engine")
 	return c
 }
