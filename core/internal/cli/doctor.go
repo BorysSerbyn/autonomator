@@ -63,5 +63,5 @@ func newDoctorCmd() *cobra.Command {
 	jsonFlag(cmd.Flags(), views.DoctorOutput{})
 	cmd.Flags().BoolVar(&local, "local", false, "check this core only, not its remotes")
 	hideFromMCP(cmd, "local")
-	return served(cmd, false)
+	return cmd
 }

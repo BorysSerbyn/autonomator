@@ -166,7 +166,7 @@ Some routines and hooks redo the same thing each time (signing in, syncing a mir
 - **Same pages, their own section**: in the CLI and the UI, Automations (streams too) list mine first, then a section per remote, under its name. A remote that can't be reached shows its rows as last seen, marked as such, until the daemon restarts. Its automations are in the status, and the menus, with mine
 - **Named with their remote**: `<remote>:<name>` (`homelab:daily-report`) wherever the CLI takes a routine, hook or notification. Lists take `--remote <name>` (only that remote) and `--local` (only mine)
 - **What I can do from here**: see a remote routine or hook, its settings, schedule and status; its runs and their details; run it (or dry-run it), stop it, pause and resume it; fire a hook with a sample event; export its logs. Each goes to the remote, which does it as if I'd typed it there; a run started from here keeps running if my connection drops
-- **What stays on the remote**: adding, trusting, editing and deleting; sign-ins; settings; templates; plugins. The UI shows these as unavailable for a remote row, saying to do it on the remote
+- **What stays on the remote**: adding, trusting, editing and deleting; sign-ins; settings; templates; plugins. The UI shows these as unavailable for a remote row, saying to do it on the remote. A remote's problem shows here with its fix said as done there ("on homelab: `autono auth login gmail`"), and its setup is never mine
 - **Trust is the remote's**: a remote routine that isn't trusted can't be resumed from here. Resuming one that is trusted is only resuming
 - **Runs stay where they ran**: a remote's run history is asked of it when I look, a page at a time, and never copied here
 

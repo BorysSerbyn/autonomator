@@ -53,7 +53,7 @@ func newEventsCmd() *cobra.Command {
 			stop := context.AfterFunc(cmd.Context(), func() { _ = c.Close() })
 			defer stop()
 			defer func() { _ = c.Close() }()
-			err = printEvents(cmd.Context(), cmd.OutOrStdout(), c, os.Getenv(streams.CursorEnv), time.Now())
+			err = printEvents(cmd.OutOrStdout(), c, os.Getenv(streams.CursorEnv), time.Now())
 			if cmd.Context().Err() != nil {
 				return nil
 			}
@@ -65,28 +65,13 @@ func newEventsCmd() *cobra.Command {
 
 const cursorSlack = time.Hour
 
-func printEvents(ctx context.Context, w io.Writer, c *remote.Client, cursor string, now time.Time) error {
+func printEvents(w io.Writer, c *remote.Client, cursor string, now time.Time) error {
 	out := json.NewEncoder(w)
 	var health runstatus.Health
-	res, err := c.Do(ctx, "status", nil)
-	if err == nil {
-		err = res.Err()
-	}
-	var st runstatus.Status
-	if err == nil {
-		err = json.Unmarshal(res.Output, &st)
-	}
-	if err != nil {
-		return err
-	}
-	health = st.Health
 	after, err := time.Parse(time.RFC3339Nano, cursor)
 	first := err != nil
 	if first {
 		after = now
-		if err := out.Encode(map[string]string{"cursor": after.Format(time.RFC3339Nano)}); err != nil {
-			return err
-		}
 	}
 	newest := after
 	printed := map[string]bool{}
@@ -121,8 +106,17 @@ func printEvents(ctx context.Context, w io.Writer, c *remote.Client, cursor stri
 				return err
 			}
 		case m.Type == "status" && m.Status != nil && m.Status.Health != health:
+			known := health != ""
 			health = m.Status.Health
 			at := m.Status.UpdatedAt.Format(time.RFC3339Nano)
+			if !known && first {
+				if err := out.Encode(map[string]string{"cursor": after.Format(time.RFC3339Nano)}); err != nil {
+					return err
+				}
+			}
+			if !known {
+				continue
+			}
 			if err := out.Encode(appEvent{ID: "status:" + at, Type: "status", At: at, Data: healthChange{Health: health, Reasons: m.Status.Reasons}}); err != nil {
 				return err
 			}

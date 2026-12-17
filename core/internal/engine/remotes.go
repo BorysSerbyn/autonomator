@@ -1,12 +1,14 @@
 package engine
 
 import (
+	"cmp"
 	"context"
 	"errors"
 	"fmt"
 	"maps"
 	"slices"
 	"strings"
+	"time"
 
 	"github.com/BorysSerbyn/autonomator/core/internal/config"
 	"github.com/BorysSerbyn/autonomator/core/internal/product"
@@ -170,6 +172,8 @@ func (a *App) CheckRemotes(ctx context.Context, name string) (RemotesCheck, erro
 	return out, nil
 }
 
+const remoteStatusWait = 30 * time.Second
+
 func (a *App) checkRemote(ctx context.Context, name string, r config.RemoteCore) checkedRemote {
 	info := runstatus.Remote{Name: name, Destination: r.Destination, Command: r.Command, State: runstatus.RemoteConnected}
 	c, err := remote.Dial(ctx, RemoteTransport(r, false), a.remoteOtherApps())
@@ -184,12 +188,19 @@ func (a *App) checkRemote(ctx context.Context, name string, r config.RemoteCore)
 	}
 	defer func() { _ = c.Close() }()
 	info.App, info.Version = otherApp(c.Hello), c.Hello.Version
-	res, err := c.Do(ctx, "status", nil)
-	switch {
-	case err != nil:
-		info.State, info.Problem = runstatus.RemoteUnreachable, err.Error()
-	case res.Err() != nil:
-		info.Problem = "its status failed: " + res.Err().Error()
+	wait, cancel := context.WithTimeout(ctx, remoteStatusWait)
+	defer cancel()
+	for heard := true; heard; {
+		var m remote.Message
+		select {
+		case m, heard = <-c.Events():
+		case <-wait.Done():
+			heard = false
+		}
+		if m.Type == "status" {
+			return checkedRemote{Remote: info, executable: c.Hello.Executable}
+		}
 	}
+	info.State, info.Problem = runstatus.RemoteUnreachable, cmp.Or(c.Err(), wait.Err(), errors.New("it closed the session")).Error()
 	return checkedRemote{Remote: info, executable: c.Hello.Executable}
 }

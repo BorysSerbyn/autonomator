@@ -84,7 +84,7 @@ func (n *remoteNode) Problems() []problem.Problem {
 	var out []problem.Problem
 	for _, why := range r.Reasons {
 		why = runstatus.OnRemote(n.name, why)
-		p := problem.Problem{What: said.T(why.Text), Fix: said.T(why.Detail), Severity: problem.Attention, Setup: why.Setup, Opens: why.Target}
+		p := problem.Problem{What: said.T(why.Text), Fix: said.T(why.Detail), Severity: problem.Attention, Opens: why.Target}
 		if why.Health == runstatus.HealthError {
 			p.Severity = problem.Error
 		}

@@ -37,7 +37,7 @@ func (p pipeTo) Dial() (io.ReadWriteCloser, error) {
 
 func TestTheCoreAsksAnotherCore(t *testing.T) {
 	srv := &Server{Commands: served, Run: answering(`["standup"]`)}
-	res, err := Once(context.Background(), pipeTo{t, srv}, false, "automations list", nil)
+	res, err := Once(context.Background(), pipeTo{t, srv}, false, "automations show", nil)
 	if err != nil || string(res.Output) != `["standup"]` {
 		t.Fatalf("%v %+v", err, res)
 	}

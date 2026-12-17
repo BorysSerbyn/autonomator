@@ -95,11 +95,8 @@ func TestRemoteLists(t *testing.T) {
 		}
 	}
 	served := startServe(t, cfg, false)
-	if res := served.ask(t, "automations list", nil); res.ExitCode != 0 || strings.Contains(string(res.Output), "homelab") {
-		t.Fatalf("serve gave its remotes' rows: %+v", res)
-	}
-	if res := served.ask(t, "automations list", map[string]any{"remote": "homelab"}); res.ExitCode == 0 {
-		t.Fatalf("serve listed a remote: %+v", res)
+	if rows := served.rows(t); strings.Contains(string(rows["automations"]), "homelab") {
+		t.Fatalf("serve published its remotes' rows: %s", rows["automations"])
 	}
 }
 
