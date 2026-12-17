@@ -89,8 +89,6 @@ func (l Layout) Backfilled(name string) string {
 	return filepath.Join(l.in("backfilled"), name+".json")
 }
 
-func (l Layout) UpdateAuto() string { return l.in("update-auto.json") }
-
 func (l Layout) ReleaseNotes() string { return l.in("release-notes") }
 
 func (l Layout) UpdateLock() string { return filepath.Join(l.Locks(), "update.lock") }

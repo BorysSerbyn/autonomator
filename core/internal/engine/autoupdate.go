@@ -1,83 +1,93 @@
 package engine
 
 import (
+	"cmp"
 	"context"
-	"sync/atomic"
 	"time"
-
-	"github.com/BorysSerbyn/autonomator/core/internal/words"
 
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/update"
 	"github.com/BorysSerbyn/autonomator/core/internal/product"
 	"github.com/BorysSerbyn/autonomator/core/internal/runstatus"
+	"github.com/BorysSerbyn/autonomator/core/internal/words"
 )
 
-type autoUpdater struct {
-	checking atomic.Bool
+const (
+	releaseReadTimeout = 2 * time.Minute
+	releaseKept        = 10 * time.Minute
+)
+
+type releaseRead struct{ update.Reading }
+
+func (c *releaseRead) Apply(g *graph) error {
+	top := g.top()
+	if was := top.release.Load(); c.Error != "" && was != nil {
+		c.Latest, c.Downloadable = was.Latest, was.Downloadable
+	}
+	top.release.Store(&c.Reading)
+	return nil
 }
 
-var autoUpdates = true
+var readLatestRelease = func(ctx context.Context, a *App) error {
+	_, err := a.planUpdate(ctx)
+	return err
+}
 
-const checkTimeout = 2 * time.Minute
+func readRelease(ctx context.Context, a *App, n Node) error {
+	if r := n.(*appNode).release.Load(); r != nil && time.Since(r.At) < releaseKept {
+		return r.Err()
+	}
+	ctx, cancel := context.WithTimeout(ctx, releaseReadTimeout)
+	defer cancel()
+	return readLatestRelease(ctx, a)
+}
 
-func newAutoUpdater() *autoUpdater { return &autoUpdater{} }
-
-func (u *autoUpdater) pass(ctx context.Context, a *App, now time.Time) {
-	if !autoUpdates {
-		return
-	}
-	path := a.Layout.UpdateAuto()
-	st, err := update.LoadAuto(path)
-	if err != nil {
-		logf("update: %v", err)
-		return
-	}
-	plan := a.decideAuto(st, now)
-	if plan.Check && u.checking.CompareAndSwap(false, true) {
-		go func() {
-			defer u.checking.Store(false)
-			cctx, cancel := context.WithTimeout(ctx, checkTimeout)
-			defer cancel()
-			if p, err := a.PlanUpdate(cctx); err != nil {
-				logf("update: checking for a newer release: %v", err)
-			} else if update.Newer(product.Version, p.Tag) {
-				logf("update: %s is available (this is %s)", p.Tag, product.Version)
-			}
-		}()
-	}
-	if plan.Waiting != st.Waiting {
-		if err := update.RecordWaiting(path, plan.Waiting); err != nil {
-			logf("update: %v", err)
-		}
-	}
+func installUpdate(_ context.Context, a *App) error {
+	_, plan, err := a.held().updates(time.Now())
 	if plan.Install == "" {
-		return
+		return err
 	}
 	logf("update: installing %s automatically (this is %s)", plan.Install, product.Version)
-	if err := update.RecordTry(path, plan.Install, now); err != nil {
-		logf("update: %v", err)
-		return
-	}
-	if err := a.StartDetachedUpdate(true); err != nil {
-		logf("update: couldn't start installing %s: %v", plan.Install, err)
+	if err := a.StartDetachedUpdate(plan.Install, true); err != nil {
 		a.recordUpdate("Couldn't update to "+plan.Install, err.Error()+"\n"+product.Name+" "+product.Version+" keeps working.")
+		return err
 	}
+	return nil
 }
 
-func (a *App) decideAuto(st update.AutoState, now time.Time) update.AutoPlan {
-	f := update.Facts{
-		Now: now, Current: product.Version, Blocked: autoBlocked(),
-		Installing: update.Installing(a.Layout.UpdateLock()), When: words.Soon,
-	}
+type updateAsked struct{}
+
+func (a *App) UpdateStatus() (UpdateFacts, error) { return answered[UpdateFacts](a, &updateAsked{}) }
+
+func (*updateAsked) answer(_ context.Context, g *graph) (any, error) {
+	facts, _, err := g.updates(time.Now())
+	return facts, err
+}
+
+func (g *graph) updates(now time.Time) (UpdateFacts, update.AutoPlan, error) {
+	a := g.current()
+	out := UpdateFacts{Current: product.Version, Development: Development(), Setting: AutoUpdateSetting, AutomaticBlocked: autoBlocked()}
 	if vals, err := a.Settings(); err == nil {
-		f.Enabled = vals.Bool(AutoUpdateSetting)
+		out.Automatic = vals.Bool(AutoUpdateSetting)
 	}
-	if s, err := a.RunFacts(); err == nil {
-		f.Busy = running(s, now)
+	r := g.top().release.Load()
+	if r == nil {
+		r = &update.Reading{}
 	} else {
-		f.Busy = "run status can't be read"
+		out.CheckedAt, out.CheckError, out.Latest = &r.At, r.Error, r.Latest
 	}
-	return update.Decide(st, f)
+	out.UpdateAvailable = update.Newer(product.Version, out.Latest)
+	var err error
+	out.Progress, err = a.UpdateProgress(now)
+	f := update.Facts{
+		Now: now, Enabled: out.Automatic, Current: product.Version, Latest: r.Latest, Downloadable: r.Downloadable, Blocked: out.AutomaticBlocked,
+		Installing: out.Progress.State == update.StateInstalling, Busy: running(g.runs(), now), When: words.Soon,
+	}
+	if p := out.Progress; p.State == update.StateFailed && p.StartedAt != nil {
+		f.Failed, f.FailedAt = p.Tag, *cmp.Or(p.FinishedAt, p.StartedAt)
+	}
+	plan := update.Decide(f)
+	out.Waiting = plan.Waiting
+	return out, plan, err
 }
 
 func running(f *runstatus.Facts, now time.Time) string {

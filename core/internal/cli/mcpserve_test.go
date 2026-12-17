@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"net/http"
+	"net/http/httptest"
 	"net/url"
 	"os"
 	"os/signal"
@@ -114,11 +115,28 @@ func TestMain(m *testing.M) {
 		}
 		os.Exit(0)
 	}
+	releases := httptest.NewServer(aRelease())
+	product.ReleaseWeb = releases.URL
 	code := m.Run()
+	releases.Close()
 	for _, dir := range []string{claudeDir, codexDir, fakeCLIDir} {
 		_ = os.RemoveAll(dir)
 	}
 	os.Exit(code)
+}
+
+func aRelease() http.Handler {
+	asset, _ := enginetest.AssetName("0.0.0")
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		switch {
+		case strings.HasSuffix(r.URL.Path, "/releases/latest"):
+			http.Redirect(w, r, strings.TrimSuffix(r.URL.Path, "latest")+"tag/v0.0.0", http.StatusFound)
+		case strings.HasSuffix(r.URL.Path, "/SHA256SUMS"):
+			_, _ = w.Write([]byte(strings.Repeat("0", 64) + "  " + asset + "\n"))
+		default:
+			http.NotFound(w, r)
+		}
+	})
 }
 
 func testServer(t *testing.T, readOnly bool) *autonomatorServer {

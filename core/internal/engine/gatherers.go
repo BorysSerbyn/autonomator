@@ -56,6 +56,7 @@ func (g *graph) gathering(l Layout, load func() error) *graph {
 		newGatherer(checking("the MCP connection", 5*time.Minute, &kindCheck{kind: mcpConnectionKey, check: connectMCP, g: g})),
 		newGatherer(checking("the SSH agent", 5*time.Minute, task(func(context.Context, *App) error { g.readSSHAgent(); return nil }))),
 		newGatherer(top.readingLoginPath),
+		newGatherer(every("read the latest release", time.Hour, &kindCheck{kind: appKey, check: readRelease, g: g})),
 	}
 	return g
 }

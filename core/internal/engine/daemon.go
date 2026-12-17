@@ -78,7 +78,6 @@ func (a *App) Daemon(ctx context.Context) error {
 	pass := passer(ctx, load, live, pl)
 
 	lastTick := time.Now()
-	updates := newAutoUpdater()
 	for {
 		if slept := sysenv.SleptSince(lastTick); slept >= sysenv.SleepGap {
 			logf("the computer woke up (asleep %s)", slept.Round(time.Minute))
@@ -88,9 +87,6 @@ func (a *App) Daemon(ctx context.Context) error {
 		a.tick(ctx, pl, pass, live, judged)
 		if live.grew.Swap(false) {
 			pl.runNow(ctx, gatherers...)
-		}
-		if ctx.Err() == nil {
-			updates.pass(ctx, a, time.Now())
 		}
 		select {
 		case <-ctx.Done():

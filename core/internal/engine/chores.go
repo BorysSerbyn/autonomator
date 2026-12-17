@@ -14,6 +14,7 @@ func (g *graph) choring() *graph {
 		every("prune history", time.Hour, task(pruneHistory)),
 		every("keep apps open", choresEvery, task(keepingAppsOpen(&appKeeper{}))),
 		every("reopen held apps", choresEvery, task(recoverHolds)),
+		every("install updates", choresEvery, task(installUpdate)),
 	}
 	return g
 }

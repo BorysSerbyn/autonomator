@@ -33,7 +33,7 @@ import (
 
 var Secrets secrets.Store = secrets.NewMemory()
 
-var AssetName, RecordCheck = update.AssetName, update.RecordCheck
+var AssetName = update.AssetName
 
 func init() { wire.Connect() }
 
