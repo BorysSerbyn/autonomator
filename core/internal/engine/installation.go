@@ -142,7 +142,6 @@ type loadedStore struct {
 func (a *App) Reread() {
 	a.savedSettings.Store(nil)
 	a.installs.Clear()
-	a.appStates.Clear()
 	a.passMu.Lock()
 	a.chosen, a.knownSignIns = nil, nil
 	a.signIns.Clear()

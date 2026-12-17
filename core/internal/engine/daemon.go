@@ -75,7 +75,7 @@ func (a *App) Daemon(ctx context.Context) error {
 
 	pl := newPipeline(ctx, a)
 	pl.wake = wake.poke
-	pl.runNowAndWait(ctx, live.top().readingLoginPath)
+	pl.runNowAndWait(ctx, live.top().readingLoginPath, live.top().findingGaps)
 	gatherers := live.top().gatheringHooks()
 	live.checkPermissions()
 	permissionsAsked := newPermissionRequests(ctx, live, func() { pl.runNowAndWait(ctx, live.top().checkingPermissions) })

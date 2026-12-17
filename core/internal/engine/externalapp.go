@@ -184,27 +184,13 @@ func heldText(name string, by []string) string {
 	return name + " held closed by " + strings.Join(by, ", ")
 }
 
-type appState struct {
-	d         apps.ExternalApp
-	p         *problem.Problem
-	untrusted said.Text
-}
-
 func (e ExternalApp) state(a *App) (apps.ExternalApp, *problem.Problem, said.Text) {
-	if v, ok := a.appStates.Load(e.name); ok && a.perPass {
-		s := v.(appState)
-		return s.d, s.p, s.untrusted
-	}
-	var s appState
 	x, p := a.loaded(Apps, e.name)
 	if p != nil {
-		s.p = p
-	} else {
-		s.d = x.(*appInstallation).d
-		s.untrusted, s.p = a.notTrusted(x)
+		return apps.ExternalApp{}, p, said.Text{}
 	}
-	a.appStates.Store(e.name, s)
-	return s.d, s.p, s.untrusted
+	why, p := a.held().externalApp(e.name).trustState()
+	return x.(*appInstallation).d, p, why
 }
 
 func (a *App) ExternalAppRunning(name string) bool {
@@ -242,7 +228,7 @@ func (e ExternalApp) view(a *App, users dependents) AppFacts {
 		}
 		v.Path, v.Description, v.Changes = d.Path, d.Description, rv.Changes
 		v.RunningScript, v.Start, v.Stop = &ScriptFacts{d.Running, sums.Running}, &ScriptFacts{d.Start, sums.Start}, &ScriptFacts{d.Stop, sums.Stop}
-		v.Untrusted, p = rv.state(x, err)
+		v.Untrusted, p = rv.state(TrustCommand(x), err)
 	}
 	v.Trusted = p == nil
 	if p != nil && !e.installedWhenNeeded(a) {
@@ -310,8 +296,8 @@ func (o *externalAppObject) restore(states atomicfile.States, key string) error 
 }
 
 type externalAppState struct {
-	unusable, reopen *problem.Problem
-	installedOnNeed  bool
+	unusable        *problem.Problem
+	installedOnNeed bool
 }
 
 func (e ExternalApp) object() object { return &externalAppObject{def: e} }
@@ -322,9 +308,20 @@ func (o *externalAppObject) Below() []Node            { return nil }
 func (o *externalAppObject) definition() Dependency   { return o.def }
 
 func (o *externalAppObject) gather(_ context.Context, a *App) error {
-	_, p, _ := o.def.state(a)
-	o.state.Store(&externalAppState{unusable: p, installedOnNeed: o.def.installedWhenNeeded(a), reopen: a.reopenFailure(o.def.name)})
+	x, p := a.loaded(Apps, o.def.name)
+	if x != nil {
+		o.approve(a, x)
+	}
+	o.state.Store(&externalAppState{unusable: p, installedOnNeed: o.def.installedWhenNeeded(a)})
 	return nil
+}
+
+func (o *externalAppObject) unusable() *problem.Problem {
+	if s := o.state.Load(); s != nil && s.unusable != nil {
+		return s.unusable
+	}
+	_, p := o.trustState()
+	return p
 }
 
 func (o *externalAppObject) Problems() []problem.Problem {
@@ -333,13 +330,13 @@ func (o *externalAppObject) Problems() []problem.Problem {
 		return nil
 	}
 	var out []problem.Problem
-	if s.unusable != nil && !s.installedOnNeed {
-		p := *s.unusable
-		p.What, p.Blocks = said.T("the app "+o.def.name+" ", s.unusable.What), true
+	if unusable := o.unusable(); unusable != nil && !s.installedOnNeed {
+		p := *unusable
+		p.What, p.Blocks = said.T("the app "+o.def.name+" ", unusable.What), true
 		out = append(out, p)
 	}
-	if s.reopen != nil {
-		out = append(out, *s.reopen)
+	if p := o.reopenFailure(); p != nil {
+		out = append(out, *p)
 	}
 	return out
 }

@@ -27,6 +27,7 @@ type appNode struct {
 	owned               []hookOwner
 	checkingPermissions *Hook
 	readingLoginPath    *Hook
+	findingGaps         *Hook
 	streams             []streams.Run
 }
 
@@ -51,7 +52,7 @@ type backendReading struct {
 }
 
 func (g *graph) app() *appNode {
-	n, kept, _ := g.keep(appKey, func() Node { return &appNode{} })
+	n, kept := g.keep(appKey, func() Node { return &appNode{} })
 	top := n.(*appNode)
 	top.below, top.paused = nil, nil
 	if !kept {
@@ -175,16 +176,13 @@ func (b brokenHook) Problems() []problem.Problem {
 	return []problem.Problem{{What: said.TextOf(b.b.Err), Severity: problem.Error, Fix: said.T("fix the file, or `", said.Cmd(Hooks.Name(), "delete", b.b.Name), "`")}}
 }
 
-func (a *App) judgement(g *graph, f *runstatus.Facts, waiting []runstatus.Waiting, now time.Time) (*appNode, []runstatus.Entry, error) {
+func (a *App) judgement(g *graph, waiting []runstatus.Waiting, now time.Time) (*appNode, []runstatus.Entry, error) {
 	all, broken, err := a.Runnables()
 	if err != nil {
 		return nil, nil, err
 	}
 	top := g.app()
 	top.state.Store(a.coreState(g.daemonProblem(), waiting, g.ownStreams()))
-	if len(top.owned) == 0 {
-		_ = readBackend(context.Background(), a, top)
-	}
 	var entries []runstatus.Entry
 	for _, b := range broken {
 		top.below = append(top.below, brokenHook{b: b})
@@ -193,7 +191,7 @@ func (a *App) judgement(g *graph, f *runstatus.Facts, waiting []runstatus.Waitin
 	}
 	for _, x := range all {
 		rd := g.assess(x)
-		e := a.entryOf(x, rd, f.Ran(x.Name()), now)
+		e := a.entryOf(x, rd, rd.node.runs(), now)
 		if e.Enabled {
 			top.below = append(top.below, rd.node)
 		} else {

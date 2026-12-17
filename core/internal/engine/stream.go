@@ -111,11 +111,7 @@ func (s Stream) Target() runstatus.Target { return runstatus.Target{Stream: s.na
 func (s Stream) Named() said.Text         { return said.T("its stream " + s.name) }
 
 func (s Stream) untrusted(a *App) said.Text {
-	x, p := a.loaded(Streams, s.name)
-	if p != nil {
-		return said.Text{}
-	}
-	why, _ := a.notTrusted(x)
+	why, _ := a.held().object(s).(owner).own().trustState()
 	return why
 }
 
@@ -161,7 +157,7 @@ func (s Stream) view(a *App, users dependents) StreamFacts {
 	v.Enabled, _ = a.Enabled(x)
 	rv, err := a.Review(x)
 	v.Changes = rv.Changes
-	switch why, p := rv.state(x, err); {
+	switch why, p := rv.state(TrustCommand(x), err); {
 	case !why.IsZero():
 		v.Untrusted = why
 	case p != nil:
@@ -255,11 +251,10 @@ func (o *streamObject) held() bool { s := o.state.Load(); return s != nil && s.p
 func (o *streamObject) gather(_ context.Context, a *App) error {
 	s := o.def
 	st := streamState{paused: s.paused(a) != ""}
-	x, p := a.loaded(Streams, s.name)
-	if p == nil {
-		_, p = a.notTrusted(x)
+	x, unusable := a.loaded(Streams, s.name)
+	if st.unusable = unusable; x != nil {
+		o.approve(a, x)
 	}
-	st.unusable = p
 	if found, err := a.FindStream(s.name); err == nil {
 		rows := a.dependencyRows(StreamInstallation(found).Dependencies(a).walk(a))
 		st.onHold = heldIn(rows) != ""
@@ -283,6 +278,9 @@ func (o *streamObject) Problems() []problem.Problem {
 	}
 	var out []problem.Problem
 	p := s.unusable
+	if p == nil {
+		_, p = o.trustState()
+	}
 	if p == nil && s.paused {
 		p = &problem.Problem{What: said.T("is paused"), Fix: said.T(said.Cmd("streams", "resume", name)), Severity: problem.Error}
 	}

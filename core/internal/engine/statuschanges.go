@@ -7,10 +7,6 @@ import (
 
 func healthOf(n Node) runstatus.Health {
 	health := runstatus.HealthOK
-	if a, ok := n.(*automation); ok {
-		s := a.state.Load()
-		health, _ = s.ran.Calm(s.at)
-	}
 	for _, p := range n.Problems() {
 		if p.Severity == problem.Error {
 			return runstatus.HealthError

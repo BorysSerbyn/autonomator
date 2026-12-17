@@ -6,6 +6,7 @@ import (
 	"os"
 	"sync"
 	"testing"
+	"time"
 
 	"github.com/BorysSerbyn/autonomator/core/internal/secrets"
 )
@@ -23,7 +24,7 @@ func (s *countedSecrets) Get(key string) (string, error) {
 	return s.Store.Get(key)
 }
 
-func TestOnePassReadsEachSecretOnce(t *testing.T) {
+func TestJudgingReadsNoSecret(t *testing.T) {
 	a := testApp(t)
 	write660(t, a)
 	if err := os.Remove(a.Layout.Migrated()); err != nil {
@@ -35,8 +36,10 @@ func TestOnePassReadsEachSecretOnce(t *testing.T) {
 		t.Fatal(err)
 	}
 	b.OwnState()
-	b.OnePass()
 	b.held().load(b)
+	if len(store.gets) == 0 {
+		t.Fatal("loading read no secret")
+	}
 	store.gets = map[string]int{}
 	for range 3 {
 		for _, name := range []string{"backup", "open-meet"} {
@@ -49,13 +52,11 @@ func TestOnePassReadsEachSecretOnce(t *testing.T) {
 		if _, err := b.Setup(); err != nil {
 			t.Fatal(err)
 		}
-	}
-	if len(store.gets) == 0 {
-		t.Fatal("no secret was read")
-	}
-	for key, n := range store.gets {
-		if n > 1 {
-			t.Errorf("%s read %d times", key, n)
+		if _, err := b.held().judge(nil, time.Now(), time.Now()); err != nil {
+			t.Fatal(err)
 		}
+	}
+	if len(store.gets) > 0 {
+		t.Fatalf("judging read secrets: %v", store.gets)
 	}
 }

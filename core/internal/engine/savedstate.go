@@ -23,13 +23,21 @@ func (a *App) state() *heldState {
 }
 
 func (a *App) loadState() *heldState {
+	st := a.savedState()
+	st.g.load(a)
+	return st
+}
+
+func (a *App) savedState() *heldState {
 	g := newGraph()
 	s, err := atomicfile.ReadStates(a.Layout.State())
 	if err != nil {
 		logf("state: %v", err)
 	}
 	g.saved = s
-	return &heldState{g: g.load(a)}
+	g.on.Store(a)
+	g.install()
+	return &heldState{g: g}
 }
 
 func (a *App) kept() *heldState {

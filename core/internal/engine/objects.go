@@ -77,7 +77,6 @@ type graph struct {
 	judging    sync.Mutex
 	mu         sync.Mutex
 	kept       map[string]Node
-	used       map[string]bool
 	installed  map[string]bool
 	installing map[string]bool
 	grew       atomic.Bool
@@ -87,16 +86,10 @@ type graph struct {
 }
 
 func newGraph() *graph {
-	return &graph{kept: map[string]Node{}, used: map[string]bool{}, installed: map[string]bool{}}
+	return &graph{kept: map[string]Node{}, installed: map[string]bool{}}
 }
 
 func (g *graph) current() *App { return g.on.Load() }
-
-func (g *graph) fillAgain() {
-	g.mu.Lock()
-	defer g.mu.Unlock()
-	g.used = map[string]bool{}
-}
 
 func (g *graph) daemonProblem() said.Text {
 	if p := g.failing.Load(); p != nil {
@@ -136,25 +129,37 @@ func (g *graph) made(key string, made func() Node) Node {
 	return n
 }
 
-func (g *graph) keep(key string, made func() Node) (n Node, kept, fresh bool) {
+func (g *graph) keep(key string, made func() Node) (n Node, kept bool) {
 	g.mu.Lock()
 	defer g.mu.Unlock()
 	n, kept = g.kept[key]
 	if !kept {
 		n = g.made(key, made)
 	}
-	fresh = !g.used[key]
-	g.used[key] = true
-	return n, kept, fresh
+	return n, kept
 }
 
 func (g *graph) object(d Dependency) object {
-	n, kept, fresh := g.keep(objectKey(d), func() Node { return d.object() })
+	n, kept := g.keep(objectKey(d), func() Node { return d.object() })
 	o := n.(object)
-	if fresh {
-		g.fill(o, kept)
+	if !kept {
+		g.fill(o, false)
 	}
 	return o
+}
+
+func (g *graph) refill() {
+	g.mu.Lock()
+	var all []object
+	for _, n := range g.kept {
+		if o, ok := n.(object); ok {
+			all = append(all, o)
+		}
+	}
+	g.mu.Unlock()
+	for _, o := range all {
+		g.fill(o, true)
+	}
 }
 
 func (g *graph) of(kind string) []Node {
@@ -187,7 +192,7 @@ func (g *graph) nodes(ds Dependencies) []Node {
 	return out
 }
 
-func problemsBelow(top Node) []problem.Problem {
+func problemsBelow(tops ...Node) []problem.Problem {
 	var out []problem.Problem
 	seen := map[Node]bool{}
 	var visit func(n Node)
@@ -212,7 +217,9 @@ func problemsBelow(top Node) []problem.Problem {
 			visit(b)
 		}
 	}
-	visit(top)
+	for _, top := range tops {
+		visit(top)
+	}
 	return out
 }
 
@@ -222,7 +229,14 @@ type owner interface {
 }
 
 type installationState struct {
-	trusted atomic.Pointer[trust.Record]
+	trusted  atomic.Pointer[trust.Record]
+	approved atomic.Pointer[approved]
+}
+
+type approved struct {
+	ap  trust.Approval
+	err error
+	fix said.Text
 }
 
 type savedInstallation struct {

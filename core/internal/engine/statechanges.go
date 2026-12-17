@@ -23,10 +23,12 @@ func (a *App) own(write func(g *graph) error) error {
 	applying.Lock()
 	defer applying.Unlock()
 	st := a.state()
+	st.g.judging.Lock()
+	defer st.g.judging.Unlock()
 	if err := write(st.g); err != nil {
 		return err
 	}
-	st.g.fillAgain()
+	st.g.refill()
 	return st.save()
 }
 
