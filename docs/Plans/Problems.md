@@ -149,6 +149,7 @@ This is a multi-phase plan: too much for one context to hold. It gets its own fe
 | 4d | **A minimal hook** ([[Plans/Hooks|its plan]]). A hook is a trigger, an action and its run history, and never a node; a node can own hooks (an automation has one, the app owns the gatherers); every gatherer is a plain hook. Starts by vetting how the trigger's methods divide, and reports before building on it. | 4c | the stopgaps: installations re-read every pass (a stream watching the hooks folder instead), permissions polled, gatherers recording their own errors (a failed run instead), "a gatherer isn't a hook" in the daemon's wiring and its imitation of the dispatcher |
 | 5 | **Setup from the tree.** Setup lists the setup problems, and the frontends' setup screens are built on them. Decided before it started: installing templates isn't setup (only the installer and the updater offer templates); a backend not chosen yet, or chosen and broken, is a setup problem whose fix in Setup is the chooser, built from the setting rows Settings draws (`none` is a choice, not a problem); the MCP connection is a node under the app, connected by the daemon without asking, with no problem when `mcp.connect` is off; a failed reopen after holds leaves setup and stays in status and doctor. *5a merged:* the backend not chosen yet is an `attention` setup problem, "no automations installed yet" isn't a problem, and the daemon connects the MCP server (a hook of the app's on the clock), so setup has no `mcp` step. *5b merged:* `setup --json` is the setup problems (`text`, `fix`, a target, and the `actions` read from the fix's commands: a button each, a setting's row for `settings set`, the review of what needs it for a trust); both frontends' Setup screens draw only that. A routine never started (paused, never trusted) counts its own setup problems in status and setup; one paused afterwards raises nothing. Templates moved to `templates install` with no template, which the installer runs on a first install. | 2, `frontends-decomplexify` merged | `SetupStepFacts`, its ten step kinds and `State` strings, `setupwords.go`'s switch, the frontends' branching on step kinds |
 | 6 | **Frontends and the relay on the tree** (in detail below): the relay reads a core's top status instead of working out health, plus the rest of the frontends plan's waiting list (the sidebar badge, what opening the app shows, the ranking). *6a–6c merged:* items 1–9. *6d merged:* a remote's session is a stream the app ships (`follow <remote>`, a hidden `autono follow`), and a plain hook its node owns (`reach <remote>`) writes what it hears onto the node; the node comes from the installations, and "can't reach X" from the hook's last run. `remoteKeeper` went. *6e merged:* item 10: the process is the daemon in every word, identifier and name the OS keeps (`<prefix>.autono.daemon`, `autono-daemon.service`, the `autono-daemon` Run value, `daemon.log`); the installer removes the old login item on update and uninstall, keeping whether it starts at login. *Phase 6 done.* | 2–5 | the relay's own health rules, the frontends' remaining copies of them |
+| 7 | **Every hook belongs to a node** (in detail below): gatherers and arborists become nodes that own a hook, like automations; what the daemon's loop still does by hand becomes gatherers, a stream and hooks. | 6 | `autoUpdater`, `appKeeper`, the pass's hand-made calls, `recordAgentProblem`'s and `saveLoginPath`'s files, `unmet.json`, `lastVerdicts` as a separate observer, the app node judging its gatherers' runs |
 
 Phases 3 and 4 can run at the same time. Swift can't be built on Linux, so phases 2, 5 and 6 report their Swift changes as unverified.
 
@@ -183,6 +184,44 @@ Already done by phase 5: the setup screens built on setup problems, and with the
 Decided before phase 6 started:
 - **Item 2: remote automations come through `status --watch`.** A remote is an extension of the local core, as important as what runs here; it's only the remote's job to report its statuses. Each change on a remote is a new status line on every desktop, and that's accepted.
 - **Item 6: the relay drops its own words for the scheduler's state** and shows what the core already sends. Its decision to share only the wire and `core/serve`'s client with the core holds.
+
+## Phase 7 in detail: every hook belongs to a node
+
+Decided with me after phase 6. A hook stays divorced from the node: it's a trigger and an action holding its run record. But every hook belongs to a node, and that node judges its own hook's runs. Three kinds of node own a hook:
+- **An automation** does my work.
+- **A gatherer** reads what's true in the world into the tree.
+- **An arborist** hears the tree's changes and acts on them.
+
+This replaces "gatherers aren't nodes" (in [[Plans/Hooks|the minimal hook]]): a gatherer's failed run is now a problem on the gatherer itself, as a failed run is on an automation, and the app no longer judges its gatherers' runs for them. The app's `Below` holds its own gatherers and arborists beside the automations and remotes. They're still the app's own: never listed as rows and untouchable, while their problems pass up the walk like any other. A remote's node owning `reach <remote>` (6d) already has this shape.
+
+`Arborist` is the fun name, so it gets the codebase's one comment, a plain sentence on its type saying what one is. That's an exception to "no comments in code": record it in the no-comments decision and in the `coding-standards` skill.
+
+**What the daemon's loop still does by hand, and what each becomes** (names as they'll be in the code):
+
+| Becomes | Kind | Replaces |
+|---|---|---|
+| `readUpdate` | gatherer, on the clock | the check half of `autoUpdater`, its timer and in-flight flag |
+| `readSSHAgent` | gatherer, on the clock | `recordAgentProblem` and the `ssh-agent-problem` file |
+| `readLoginPath` | gatherer, on the clock and at start | `saveLoginPath` and its file |
+| `readMCPConnection` | gatherer | the reading half of `connectMCP` |
+| part of `loading` | gatherer ("read the installations") | `RecordMatchedInstalls` at startup |
+| `watchingWakes` | a stream the app ships, heard by the clock's catch-up and the gatherers | `sysenv.SleptSince` and the gap check in the loop |
+| `installingUpdates` | a hook acting on what `readUpdate` found | the install half of `autoUpdater`, `RecordTry`, `RecordWaiting` |
+| `connectingMCP` | a hook acting on what `readMCPConnection` found | the acting half of `connectMCP` |
+| `keepingAppsOpen` | a hook on the clock | `appKeeper` |
+| `reopeningHeldApps` | a hook on the clock | `recoverHolds` called each pass |
+| `pruningHistory` | a hook on the clock | the hourly prune in the loop |
+
+A hook that acts belongs to the node whose state it acts on; where that's unclear, say where it went and why.
+
+**The arborists.** The observers become arborists: hooks on a stream of the tree. The stream is an ordinary one the app ships, running `autono status --watch` (the command the frontends use), not a new kind of stream: no source interface. Each arborist's memory of the tree it last saw is its own node's state, saved like any state, so `lastVerdicts` and `unmet.json` go. The arborists, each triggered by one specific change so none chases its own effects:
+- **notifying:** a node turned red or recovered, so it records the notification;
+- **logging:** a node's verdict changed, so it writes the log line;
+- **resetting health:** an automation's missing dependencies changed, so its health starts afresh (`healthReset`) and the dispatcher forgets its errors.
+
+Pushing to `status --watch` sessions stays the socket's own. If running `status --watch` as the app's stream turns out roundabout in practice, stop and report rather than invent a second kind of stream.
+
+**Done when** the daemon's loop is the clock and the dispatcher: everything else it does is a hook that belongs to a node.
 
 ## Before the final merge
 
