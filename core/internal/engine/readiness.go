@@ -117,7 +117,7 @@ func (g *graph) define(n *automation, x *Automation) *automationDef {
 }
 
 func (g *graph) automation(x *Automation) *automation {
-	n, _ := g.keep(automationKey(x.Name()), func() Node { return newAutomationNode(x.Name()) })
+	n, _ := g.keep(automationKey(x.Name()), func() Node { return newAutomationNode(x.Name(), &g.ticked) })
 	return n.(*automation)
 }
 
@@ -132,6 +132,7 @@ type automation struct {
 	action atomic.Pointer[automationAction]
 	limit  atomic.Pointer[dispatch.Limiter]
 	ran    atomic.Pointer[runstatus.Ran]
+	ticked *atomic.Pointer[time.Time]
 }
 
 type automationDef struct {
@@ -142,8 +143,17 @@ type automationDef struct {
 	all, action []node
 }
 
-func newAutomationNode(name string) *automation {
-	return &automation{name: name, hook: &Hook{Name: name}}
+func newAutomationNode(name string, ticked *atomic.Pointer[time.Time]) *automation {
+	return &automation{name: name, hook: &Hook{Name: name}, ticked: ticked}
+}
+
+func (n *automation) lateStart(now time.Time) (time.Time, bool) {
+	def, ticked := n.def.Load(), n.ticked.Load()
+	if def == nil || ticked == nil || def.broken != nil || def.config.Schedule == "" || n.held() {
+		return time.Time{}, false
+	}
+	next, err := def.config.Schedule.Next(n.name, *ticked)
+	return next.At(), err == nil && now.Sub(next.At()) > runstatus.SchedulerGrace
 }
 
 type automationAction struct {
@@ -244,8 +254,7 @@ func (n *automation) Target() runstatus.Target {
 }
 
 func (n *automation) held() bool {
-	last := n.runs().LastRun
-	return !n.enabled() || last != nil && (last.Outcome == runstatus.OutcomeRunning || last.Outcome == runstatus.OutcomeQueued)
+	return !n.enabled() || n.runs().Busy()
 }
 
 func (n *automation) neverStarted() bool {
@@ -257,6 +266,9 @@ func (n *automation) Problems() []problem.Problem {
 	e := n.entry()
 	if !e.Enabled {
 		return out
+	}
+	if at, late := n.lateStart(time.Now()); late {
+		out = append(out, problem.Problem{What: said.F("%s didn't start at %s: the daemon may be stuck", n.name, at.Local().Format("15:04")), Severity: problem.Error})
 	}
 	if what, run := e.RunTrouble(time.Now()); !what.IsZero() {
 		p := problem.Problem{What: what, Severity: problem.Error}
@@ -296,16 +308,13 @@ func judge(e *runstatus.Entry, all []problem.Problem, now time.Time) {
 		e.Health, e.Summary = runstatus.HealthNone, "Paused"
 		return
 	}
-	health, calm := e.Calm(now)
-	if errs := problem.Errors(all); len(errs) > 0 {
-		e.Health, e.Summary = runstatus.HealthError, errs[0].What.String()
-		return
+	if e.Busy() {
+		all = problem.Errors(all)
 	}
-	if busy := e.LastRun != nil && (e.LastRun.Outcome == runstatus.OutcomeRunning || e.LastRun.Outcome == runstatus.OutcomeQueued); len(all) > 0 && !busy {
-		e.Health, e.Summary = runstatus.HealthAttention, all[0].What.String()
-		return
+	e.Health, e.Summary = healthOf(all), e.Calm(now).String()
+	if p := problem.Worst(all); p != nil {
+		e.Summary = p.What.String()
 	}
-	e.Health, e.Summary = health, calm.String()
 }
 
 type runsAsked struct{}

@@ -134,55 +134,41 @@ func (b Broken) Section() string { return b.stored.Section }
 
 func (b Broken) Error() string { return fmt.Sprintf("%s: %v", b.Path, b.Err) }
 
-type loadedStore struct {
+type listing struct {
 	all    []Installation
 	broken []Broken
 }
 
+type configReading struct {
+	stores   map[Store]listing
+	settings map[string]any
+}
+
+func (a *App) read() {
+	r := &configReading{stores: map[Store]listing{}}
+	for _, s := range stores {
+		if all, broken, err := a.loadInstalled(s); err == nil {
+			r.stores[s] = listing{all: all, broken: broken}
+		}
+	}
+	if saved, err := (settings.Store{Path: a.Layout.Config()}).Saved(); err == nil {
+		r.settings = saved
+	}
+	a.reading.Store(r)
+}
+
 func (a *App) Reread() {
-	a.savedSettings.Store(nil)
-	a.installs.Clear()
-	a.passMu.Lock()
-	a.chosen, a.knownSignIns = nil, nil
-	a.signIns.Clear()
-	a.passMu.Unlock()
-	if a.secretReads != nil {
-		a.secretReads.Forget()
-	}
-}
-
-func (a *App) forgetReadings() {
-	a.passMu.Lock()
-	a.signIns.Clear()
-	if a.knownSignIns != nil {
-		a.knownSignIns.ReadAgain()
-	}
-	a.passMu.Unlock()
-	if a.secretReads != nil {
-		a.secretReads.Forget()
-	}
-}
-
-func (a *App) OnePass() {
-	a.perPass = true
-	if a.secretReads != nil {
-		a.secretReads.Start()
-	}
+	a.reading.Store(nil)
+	secrets.ReadAgain(a.Plugins.Secrets)
 }
 
 func (a *App) installed(s Store) ([]Installation, []Broken, error) {
-	if !a.perPass {
-		return a.loadInstalled(s)
+	if r := a.reading.Load(); r != nil {
+		if l, ok := r.stores[s]; ok {
+			return slices.Clone(l.all), slices.Clone(l.broken), nil
+		}
 	}
-	if v, ok := a.installs.Load(s); ok {
-		l := v.(loadedStore)
-		return slices.Clone(l.all), slices.Clone(l.broken), nil
-	}
-	all, broken, err := a.loadInstalled(s)
-	if err == nil {
-		a.installs.Store(s, loadedStore{all: all, broken: broken})
-	}
-	return slices.Clone(all), slices.Clone(broken), err
+	return a.loadInstalled(s)
 }
 
 func (a *App) loadInstalled(s Store) ([]Installation, []Broken, error) {

@@ -14,9 +14,8 @@ var alwaysHeld, definedOnLoad []func(g *graph)
 func (g *graph) load(a *App) *graph {
 	g.loading.Lock()
 	defer g.loading.Unlock()
-	a.loadSettings()
 	if was := g.on.Swap(a); was != nil && was != a {
-		was.savedSettings.Store(nil)
+		was.reading.Store(nil)
 	}
 	g.install()
 	for _, define := range definedOnLoad {
@@ -35,6 +34,9 @@ func (g *graph) reached() map[string]bool {
 		for _, x := range all {
 			ds = append(ds, x.Dependencies(a)...)
 		}
+	}
+	for _, x := range a.SignIns().List {
+		ds.Add(SignIn{x.Name}, false)
 	}
 	out := map[string]bool{}
 	for _, n := range ds.walk(a) {
@@ -74,7 +76,7 @@ func (g *graph) owner(name string) (owner, error) {
 	s := g.current().storeHaving(name)
 	if s == nil {
 		a := g.current()
-		a.Reread()
+		a.reading.Store(nil)
 		g.loading.Lock()
 		g.install()
 		g.loading.Unlock()

@@ -249,6 +249,7 @@ func TestA660DataFolderMovesIntoTheAutomationsFolderAndKeepsWhatItHad(t *testing
 	if on, _ := a.Enabled(backupX); on {
 		t.Error("the paused program was turned on")
 	}
+	signInsRead(a)
 	for name, x := range map[string]*Automation{"backup": backupX, "open-meet": meetX} {
 		if v := viewOf(t, a, x); v.Program == nil || len(v.Program.Secrets) != 1 || !v.Program.Secrets[0].Stored {
 			t.Errorf("%s lost its secret: %+v", name, v.Program)
@@ -298,6 +299,7 @@ func TestAMigrationThatFailsStopsThereAndARetryCompletesIt(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	signInsRead(b)
 	if v := viewOf(t, b, x); v.Program == nil || !v.Program.Secrets[0].Stored {
 		t.Fatalf("signed out after the retry: %+v", v.Program)
 	}

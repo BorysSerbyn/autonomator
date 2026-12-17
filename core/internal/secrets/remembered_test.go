@@ -8,7 +8,6 @@ import (
 func TestRememberedSeesItsOwnWritesAndOthersAfterForget(t *testing.T) {
 	under := NewMemory()
 	r := Remember(under)
-	r.Start()
 	if _, err := r.Get("token"); !errors.Is(err, ErrNotFound) {
 		t.Fatalf("missing secret: %v", err)
 	}
@@ -20,9 +19,9 @@ func TestRememberedSeesItsOwnWritesAndOthersAfterForget(t *testing.T) {
 	}
 	_ = under.Set("token", "two")
 	if v, _ := r.Get("token"); v != "one" {
-		t.Fatalf("read again within the pass: %q", v)
+		t.Fatalf("read again before forgetting: %q", v)
 	}
-	r.Forget()
+	r.forget()
 	if v, _ := r.Get("token"); v != "two" {
 		t.Fatalf("after forgetting: %q", v)
 	}

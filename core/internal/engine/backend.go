@@ -19,21 +19,7 @@ func (a *App) LLMEnv() llm.Env {
 	}
 }
 
-func (a *App) Backend() (llm.Backend, error) {
-	if !a.perPass {
-		return registry.Select(a.LLMEnv())
-	}
-	a.passMu.Lock()
-	defer a.passMu.Unlock()
-	if a.chosen == nil {
-		b, err := registry.Select(a.LLMEnv())
-		if err != nil {
-			return nil, err
-		}
-		a.chosen = b
-	}
-	return a.chosen, nil
-}
+func (a *App) Backend() (llm.Backend, error) { return registry.Select(a.LLMEnv()) }
 
 func (a *App) BackendReady() (llm.State, error) {
 	b, err := a.Backend()

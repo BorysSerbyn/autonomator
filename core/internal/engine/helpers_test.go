@@ -215,6 +215,13 @@ func reloaded(t *testing.T, a *App) *App {
 	return cur
 }
 
+func signInsRead(a *App) {
+	g := a.held().load(a)
+	for _, n := range g.of(SignIn{}.called()) {
+		_ = readSignIn(context.Background(), a, n)
+	}
+}
+
 func viewOf(t testing.TB, a *App, x *Automation) HookFacts {
 	t.Helper()
 	vs, err := a.HookViews(x.Name())

@@ -5,17 +5,11 @@ import (
 	"github.com/BorysSerbyn/autonomator/core/internal/runstatus"
 )
 
-func healthOf(n Node) runstatus.Health {
-	health := runstatus.HealthOK
-	for _, p := range n.Problems() {
-		if p.Severity == problem.Error {
-			return runstatus.HealthError
-		}
-		if health != runstatus.HealthError {
-			health = runstatus.HealthAttention
-		}
+func healthOf(ps []problem.Problem) runstatus.Health {
+	if p := problem.Worst(ps); p != nil {
+		return runstatus.Health(p.Severity)
 	}
-	return health
+	return runstatus.HealthOK
 }
 
 func keyOf(n Node) (key string, notified bool) {

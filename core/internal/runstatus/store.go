@@ -89,19 +89,23 @@ func (r *Entry) Settle(now time.Time) {
 	r.Target = Target{Hook: r.Name, Section: r.Section}.Aimed("")
 }
 
-func (r Entry) Calm(now time.Time) (Health, said.Text) {
+func (r Ran) Busy() bool {
+	return r.LastRun != nil && (r.LastRun.Outcome == OutcomeRunning || r.LastRun.Outcome == OutcomeQueued)
+}
+
+func (r Entry) Calm(now time.Time) said.Text {
 	if run := r.LastRun; run != nil {
 		switch run.Outcome {
 		case OutcomeRunning:
-			return HealthOK, said.T("Running since " + run.StartedAt.Local().Format("15:04"))
+			return said.T("Running since " + run.StartedAt.Local().Format("15:04"))
 		case OutcomeQueued:
 			if !run.ReasonSays.IsZero() {
-				return HealthOK, capitalized(run.ReasonSays)
+				return capitalized(run.ReasonSays)
 			}
 			if run.Reason != "" {
-				return HealthOK, capitalized(said.T(run.Reason))
+				return capitalized(said.T(run.Reason))
 			}
-			return HealthOK, said.T("Waiting for its turn")
+			return said.T("Waiting for its turn")
 		}
 	}
 	summary := "Runs by hand"
@@ -111,7 +115,7 @@ func (r Entry) Calm(now time.Time) (Health, said.Text) {
 	case r.NextRunAt != nil:
 		summary = "Next: " + words.Soon(*r.NextRunAt, now)
 	}
-	return HealthOK, said.T(summary)
+	return said.T(summary)
 }
 
 type Facts struct {
@@ -245,9 +249,6 @@ func stuck(run Run, now time.Time) bool {
 func Stuck(run Run, now time.Time) bool { return run.Outcome == OutcomeRunning && stuck(run, now) }
 
 func (r Entry) RunTrouble(now time.Time) (what said.Text, run string) {
-	if r.NextRunAt != nil && now.Sub(*r.NextRunAt) > SchedulerGrace {
-		return said.F("%s didn't start at %s: the daemon may be stuck", r.Name, r.NextRunAt.Local().Format("15:04")), ""
-	}
 	last := r.LastRun
 	switch {
 	case last == nil:

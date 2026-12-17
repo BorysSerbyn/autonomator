@@ -131,7 +131,7 @@ func nodesOf(head Node, top *appNode) []runstatus.Node {
 	add := func(n Node) {
 		h, _ := n.(held)
 		key, notifies := keyOf(n)
-		node := runstatus.Node{Key: key, Name: n.Name(), Health: healthOf(n), Held: !settled || h != nil && h.held(), Notifies: notifies,
+		node := runstatus.Node{Key: key, Name: n.Name(), Health: healthOf(n.Problems()), Held: !settled || h != nil && h.held(), Notifies: notifies,
 			Unmet: unmetBelow(n), Target: n.Target()}
 		for _, p := range n.Problems() {
 			p.On = n
