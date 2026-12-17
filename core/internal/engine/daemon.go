@@ -42,7 +42,10 @@ func (a *App) Daemon(ctx context.Context) error {
 	}
 	wake, changed := newWaker(), newWaker()
 	var judged *judging
-	defer a.keepState(func(b *App, c StateChange) error { return judged.apply(b, c) })()
+	defer a.keepState(func(b *App, c StateChange) error {
+		defer wake.poke()
+		return judged.apply(b, c)
+	})()
 	reload := func() (*App, error) {
 		b, err := Load(a.Layout.Config(), a.builtin, a.Plugins.Secrets)
 		if b != nil {
@@ -82,10 +85,11 @@ func (a *App) Daemon(ctx context.Context) error {
 	asked.gatherAll = func(ctx context.Context) { pl.runNowAndWait(ctx, gatherers...) }
 	asked.apply, asked.run, asked.requestPermission, asked.stop, asked.catchUp, asked.dismissStream = a.change, pl.runAsked, permissionsAsked.request, pl.stopAsked, pl.catchUp, pl.dismissStream
 	asked.answerOf = func(ctx context.Context, q question) (any, error) { return q.answer(ctx, a.held()) }
-	pass := passer(ctx, load, live, pl)
+	plan := passer(ctx, load, live, pl)
 
-	for {
-		a.tick(ctx, pl, pass, live, judged)
+	var planned *pass
+	for replan := true; ; replan = true {
+		planned = a.tick(ctx, pl, plan, planned, replan, live, judged)
 		asked.started()
 		if live.grew.Swap(false) {
 			pl.runNow(ctx, gatherers...)
@@ -95,6 +99,7 @@ func (a *App) Daemon(ctx context.Context) error {
 			shutdown(pl)
 			return nil
 		case <-time.After(TickInterval):
+			replan = false
 		case <-wake.c:
 		case <-changed.c:
 			pl.runNow(ctx, gatherers...)
@@ -151,7 +156,6 @@ func (a *App) prepare() {
 }
 
 func passer(ctx context.Context, load func() error, live *graph, pl *pipeline) func() (*pass, error) {
-	checked := gapChecks{}
 	return func() (*pass, error) {
 		if live.current() == nil {
 			if err := load(); err != nil {
@@ -160,7 +164,7 @@ func passer(ctx context.Context, load func() error, live *graph, pl *pipeline) f
 		}
 		cur := live.current()
 		now := time.Now()
-		p, err := live.plan(checked, now)
+		p, err := live.plan(now)
 		if err != nil {
 			return nil, err
 		}
@@ -170,9 +174,14 @@ func passer(ctx context.Context, load func() error, live *graph, pl *pipeline) f
 	}
 }
 
-func (a *App) tick(ctx context.Context, pl *pipeline, plan func() (*pass, error), live *graph, judged *judging) {
+func (a *App) tick(ctx context.Context, pl *pipeline, plan func() (*pass, error), p *pass, replan bool, live *graph, judged *judging) *pass {
 	var problem said.Text
-	p, err := plan()
+	var err error
+	if replan || p == nil {
+		p, err = plan()
+	} else {
+		p.app, p.now = live.current(), time.Now()
+	}
 	if err == nil {
 		err = pl.tick(ctx, p)
 	}
@@ -184,6 +193,7 @@ func (a *App) tick(ctx context.Context, pl *pipeline, plan func() (*pass, error)
 	if _, err := judged.judge(true); err != nil {
 		logf("run status: %v", err)
 	}
+	return p
 }
 
 func shutdown(pl *pipeline) {
@@ -219,7 +229,7 @@ type pass struct {
 	now       time.Time
 }
 
-func (g *graph) plan(checked gapChecks, now time.Time) (*pass, error) {
+func (g *graph) plan(now time.Time) (*pass, error) {
 	a := g.current()
 	p := &pass{given: map[string]bool{}, listening: map[string][]*automation{}, now: now}
 	all, _, err := a.Runnables()
@@ -229,7 +239,6 @@ func (g *graph) plan(checked gapChecks, now time.Time) (*pass, error) {
 	for _, x := range all {
 		rd := g.assess(x)
 		p.add(x, rd)
-		a.checkGaps(x, rd, checked, now)
 	}
 	return p, nil
 }
@@ -244,34 +253,5 @@ func (p *pass) add(x *Automation, rd Readiness) {
 	p.clocked = append(p.clocked, clock.Hook{Name: h.Name, Trigger: h.Trigger().Trigger, On: on, Keep: rd.Config.kept(), Parallel: !h.Queued()})
 	if hears := h.Trigger().On; on && hears != nil {
 		p.listening[hears.Stream] = append(p.listening[hears.Stream], rd.node)
-	}
-}
-
-type gapChecks map[string]gapCheck
-
-type gapCheck struct {
-	c  RunConfig
-	on string
-	at time.Time
-}
-
-func (a *App) checkGaps(x *Automation, rd Readiness, checked gapChecks, now time.Time) {
-	name := x.Name()
-	if rd.broken || checked == nil {
-		return
-	}
-	on, _, _ := clock.Listening(a.Layout.SchedulerState(), name)
-	was, seen := checked[name]
-	c := rd.Config
-	c.LLM = nil
-	cur := gapCheck{c: c, on: fmt.Sprint(on), at: now}
-	if seen && was.c == cur.c && was.on == cur.on && now.Sub(was.at) < GapsRefresh {
-		return
-	}
-	if gaps, err := a.gapsOf(x, rd.Config, nil, now); err == nil {
-		if err := a.change(&foundGaps{Name: name, Gaps: gaps}); err != nil {
-			logf("run status: %v", err)
-		}
-		checked[name] = cur
 	}
 }

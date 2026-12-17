@@ -5,8 +5,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/BorysSerbyn/autonomator/core/internal/runstatus"
 	"github.com/BorysSerbyn/autonomator/core/internal/edge/store"
+	"github.com/BorysSerbyn/autonomator/core/internal/runstatus"
 )
 
 func TestAnAutomationMissingFromOneLoadKeepsItsTrustAndRuns(t *testing.T) {

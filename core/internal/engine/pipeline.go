@@ -44,7 +44,7 @@ func newPipeline(ctx context.Context, a *App) *pipeline {
 func (p *pipeline) tick(ctx context.Context, ps *pass) error {
 	clocked := slices.Clone(ps.clocked)
 	for _, h := range p.a.held().ownHooks() {
-		if h.Trigger().On == nil {
+		if h.Trigger().Schedule != "" {
 			clocked = append(clocked, clock.Hook{Name: h.Name, Trigger: h.Trigger().Trigger, On: true, Parallel: true})
 		}
 	}
