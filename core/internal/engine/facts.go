@@ -13,7 +13,6 @@ import (
 
 type HookFacts struct {
 	runstatus.Entry
-	Remote        string                `json:"remote,omitempty"`
 	RemoteState   runstatus.RemoteState `json:"remoteState,omitempty"`
 	Called        string                `json:"called"`
 	Path          string                `json:"path"`

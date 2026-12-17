@@ -7,7 +7,6 @@ import (
 	"io/fs"
 	"os"
 	"path/filepath"
-	"strings"
 
 	"github.com/BorysSerbyn/autonomator/core/internal/filelock"
 	"github.com/BorysSerbyn/autonomator/core/internal/notifications"
@@ -62,24 +61,19 @@ func oneStateFile(a *App, _ secrets.Store) error {
 		return nil
 	})
 	copies, _ := filepath.Glob(a.Layout.RemoteNotifications("*"))
-	for _, path := range append(copies, a.Layout.Notifications()) {
-		remote := strings.TrimSuffix(filepath.Base(path), ".notifications.json")
-		if path == a.Layout.Notifications() {
-			remote = ""
-		}
-		move(path, func(raw []byte) error {
-			var f notifications.File
-			if err := json.Unmarshal(raw, &f); err != nil {
-				return err
-			}
-			st.g.notes().setNotes(func(m map[string]notifications.File) {
-				if _, ok := m[remote]; !ok {
-					m[remote] = f
-				}
-			})
-			return nil
-		})
+	for _, path := range copies {
+		move(path, func([]byte) error { return nil })
 	}
+	move(a.Layout.Notifications(), func(raw []byte) error {
+		var f notifications.File
+		if err := json.Unmarshal(raw, &f); err != nil {
+			return err
+		}
+		if len(st.g.notes().own().Notifications) == 0 {
+			st.g.notes().notes.Store(&f)
+		}
+		return nil
+	})
 	if len(moved) == 0 {
 		return errors.Join(failed...)
 	}

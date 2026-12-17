@@ -686,21 +686,13 @@ private let notificationWords = """
 }
 
 @Test func theMenuListsMineThenMyRemotesRowsWithTheirRemoteRunningAndProblemsFirstWhenItCantShowAll() throws {
-    let rows = try CoreJSON.decoder().decode(
-        [HookView].self,
-        from: Data(
-            #"""
-            [{"name":"standup","path":"/p","called":"prompt","section":"routines","sectionTitle":"Routine","noun":"routine","icon":"clock","target":{"action":"show-run","routine":"standup","review":true},"listText":"","problemsTitle":"Can't run","about":"","fileTitle":"Prompt file","readOnlyNote":"","accessTitle":"What it can reach","when":"By hand","dependencies":[],"tools":[],"enabled":true,"timeout":"20m","effort":"default","session":"discard","builtinTools":[],"trusted":true},
-             {"name":"homelab:backup","path":"","called":"prompt","section":"routines","sectionTitle":"Routine","noun":"routine","icon":"clock","target":{"action":"show-run","routine":"homelab:backup","review":true},"listText":"","problemsTitle":"Can't run","about":"","fileTitle":"Prompt file","readOnlyNote":"","accessTitle":"What it can reach","when":"By hand","dependencies":[],"tools":[],"enabled":true,"timeout":"20m","effort":"default","session":"discard","builtinTools":[],"trusted":true,
-              "remote":"homelab","remoteState":"connected","health":"ok","summary":"Running since 09:30","running":true},
-             {"name":"nas:sync","path":"","called":"prompt","section":"routines","sectionTitle":"Routine","noun":"routine","icon":"clock","target":{"action":"show-run","routine":"nas:sync","review":true},"listText":"","problemsTitle":"Can't run","about":"","fileTitle":"Prompt file","readOnlyNote":"","accessTitle":"What it can reach","when":"By hand","dependencies":[],"tools":[],"enabled":true,"timeout":"20m","effort":"default","session":"discard","builtinTools":[],"trusted":true,
-              "remote":"nas","remoteState":"unreachable","health":"error"}]
-            """#.utf8))
     let status = try RunStatus.decode(
         Data(
             #"""
             {"schemaVersion":4,"updatedAt":"2026-12-05T09:30:00Z","health":"ok","busy":true,
-             "routines":[{"name":"standup","section":"routines","sectionTitle":"Routine","noun":"routine","icon":"clock","target":{"action":"show-run","routine":"standup","review":true},"enabled":true,"health":"ok","summary":"Next: 09:20"}]}
+             "routines":[{"name":"homelab:backup","remote":"homelab","section":"routines","sectionTitle":"Routine","noun":"routine","icon":"clock","target":{"action":"show-run","routine":"homelab:backup","review":true},"enabled":true,"health":"ok","summary":"Running since 09:30","running":true},
+                         {"name":"standup","section":"routines","sectionTitle":"Routine","noun":"routine","icon":"clock","target":{"action":"show-run","routine":"standup","review":true},"enabled":true,"health":"ok","summary":"Next: 09:20"},
+                         {"name":"nas:sync","remote":"nas","section":"routines","sectionTitle":"Routine","noun":"routine","icon":"clock","target":{"action":"show-run","routine":"nas:sync","review":true},"enabled":true,"health":"error"}]}
             """#.utf8))
     let row = { (name: String, summary: String?, health: String?, running: Bool) in
         MenuRow(
@@ -708,19 +700,19 @@ private let notificationWords = """
             target: .show(.automation(name), review: true))
     }
     #expect(
-        MenuRow.list(mine: status.routines, theirs: rows).rows == [
+        MenuRow.list(status.routines).rows == [
             row("standup", "Next: 09:20", "ok", false), nil,
             row("homelab:backup", "Running since 09:30", "ok", true), row("nas:sync", nil, "error", false),
         ])
-    #expect(MenuRow.list(mine: [], theirs: rows).rows.first == row("homelab:backup", "Running since 09:30", "ok", true))
-    #expect(MenuRow.list(mine: status.routines, theirs: [HookView]()).rows.count == 1)
+    let theirs = status.routines.filter(\.isRemote)
+    #expect(MenuRow.list(theirs).rows.first == row("homelab:backup", "Running since 09:30", "ok", true))
     let many = (1...11).map {
         Components.Schemas.RunStatusEntry(
             enabled: true, health: .ok, icon: .clock, name: "r\($0)", noun: "routine", section: .routines,
             sectionTitle: "Routine",
             target: .init(action: .show_hyphen_run))
     }
-    let bounded = MenuRow.list(mine: many, theirs: rows)
+    let bounded = MenuRow.list(many + theirs)
     #expect(bounded.more == 3)
     let shown: [String] = bounded.rows.compactMap { $0?.name }
     #expect(shown == (1...8).map { "r\($0)" } + ["homelab:backup", "nas:sync"])
@@ -733,10 +725,9 @@ private let notificationWords = """
                     {"action":"show-remotes","remote":"homelab","text":"homelab can't be reached (since 2 minutes)","health":"error"},
                     {"action":"show-run","remote":"homelab","routine":"homelab:digest","text":"homelab: digest failed","run":"homelab:digest/r2","health":"error"},
                     {"action":"show-run","remote":"nas","routine":"nas:backup","text":"nas: backup can't be scheduled","health":"error"}],
-         "remotes":[{"name":"homelab","state":"unreachable","since":"2026-12-05T09:28:00Z","schedulerAlive":false,
-                     "health":"error","rowsRevision":3,"notificationsRevision":1,"lastSeen":"2026-12-05T09:28:00Z"},
-                    {"name":"nas","state":"connected","since":"2026-12-05T08:00:00Z","schedulerAlive":true,
-                     "health":"error","rowsRevision":7,"notificationsRevision":2}]}
+         "remotes":[{"name":"homelab","state":"unreachable","since":"2026-12-05T09:28:00Z",
+                     "health":"error","lastSeen":"2026-12-05T09:28:00Z"},
+                    {"name":"nas","state":"connected","since":"2026-12-05T08:00:00Z","health":"error"}]}
         """
     let status = try RunStatus.decode(Data(json.utf8))
     let reasons = status.reasons ?? []
@@ -745,7 +736,6 @@ private let notificationWords = """
             .show(.automation("standup"), run: "standup/r1"), .show(.settings),
             .show(.automation("homelab:digest"), run: "homelab:digest/r2"), .show(.automation("nas:backup")),
         ])
-    #expect(status.rowsRevisions == ["homelab": 3, "nas": 7])
     #expect(
         RemoteSection<HookView>(remote: "homelab", rows: []).stateText(status)
             == "homelab can't be reached (since 2 minutes)")

@@ -644,7 +644,7 @@ commands:
         usage: machine-readable output
       - name: --replace
         type: bool
-        usage: replace the remote of that name, keeping what was kept of it here
+        usage: replace the remote of that name
     jsonOutput: cli/remotes-add.schema.json
   - command: remotes check
     usage: autono remotes check [<name>] [flags]
@@ -664,7 +664,7 @@ commands:
     jsonOutput: cli/remotes-list.schema.json
   - command: remotes remove
     usage: autono remotes remove <name>
-    summary: Remove a remote, and what was kept of it here
+    summary: Remove a remote
   - command: run
     usage: autono run <routine> [flags]
     summary: Run an automation now (either kind), whatever its schedule and enabled flag

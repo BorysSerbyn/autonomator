@@ -55,7 +55,7 @@ type graph struct {
 	installing map[string]bool
 	grew       atomic.Bool
 	scheduler  atomic.Pointer[said.Text]
-	remotes    func() []runstatus.Remote
+	remotes    atomic.Pointer[[]*remoteNode]
 	appClaims  sync.Map
 }
 
@@ -71,11 +71,20 @@ func (g *graph) fillAgain() {
 	g.used = map[string]bool{}
 }
 
-func (g *graph) remoteStates() []runstatus.Remote {
-	if g.remotes == nil {
-		return nil
+func (g *graph) remoteNodes() []*remoteNode {
+	if n := g.remotes.Load(); n != nil {
+		return *n
 	}
-	return g.remotes()
+	return nil
+}
+
+func (g *graph) remoteNode(name string) *remoteNode {
+	for _, n := range g.remoteNodes() {
+		if n.name == name {
+			return n
+		}
+	}
+	return nil
 }
 
 func (g *graph) schedulerProblem() said.Text {
@@ -219,7 +228,7 @@ func (g *graph) hold(key string, made func() Node) Node {
 const appKey = "core"
 
 type coreNotes struct {
-	notes atomic.Pointer[map[string]notifications.File]
+	notes atomic.Pointer[notifications.File]
 }
 
 func (n *coreNotes) notesOwn() *coreNotes { return n }
@@ -231,15 +240,14 @@ func (g *graph) notes() *coreNotes {
 }
 
 type savedApp struct {
-	Notifications map[string]notifications.File `json:"notifications,omitempty"`
+	Notifications notifications.File `json:"notifications,omitzero"`
 }
 
 func (n *coreNotes) saved() any {
-	notes := n.notes.Load()
-	if notes == nil || len(*notes) == 0 {
-		return nil
+	if f := n.notes.Load(); f != nil && len(f.Notifications) > 0 {
+		return savedApp{Notifications: *f}
 	}
-	return savedApp{Notifications: *notes}
+	return nil
 }
 
 func (n *coreNotes) restore(s atomicfile.States, key string) error {
@@ -248,30 +256,21 @@ func (n *coreNotes) restore(s atomicfile.States, key string) error {
 	return err
 }
 
-func (n *coreNotes) notesOf(remote string) *notifications.File {
+func (n *coreNotes) own() *notifications.File {
 	f := notifications.File{}
 	if notes := n.notes.Load(); notes != nil {
-		f = (*notes)[remote]
+		f = *notes
 	}
 	return &notifications.File{Notifications: slices.Clone(f.Notifications)}
 }
 
-func (n *coreNotes) changeNotes(remote string, change func(f *notifications.File) error) error {
-	f := n.notesOf(remote)
+func (n *coreNotes) change(change func(f *notifications.File) error) error {
+	f := n.own()
 	if err := change(f); err != nil {
 		return err
 	}
-	n.setNotes(func(m map[string]notifications.File) { m[remote] = *f })
+	n.notes.Store(f)
 	return nil
-}
-
-func (n *coreNotes) setNotes(change func(m map[string]notifications.File)) {
-	m := map[string]notifications.File{}
-	if notes := n.notes.Load(); notes != nil {
-		maps.Copy(m, *notes)
-	}
-	change(m)
-	n.notes.Store(&m)
 }
 
 func cloned[T any](v T) T {

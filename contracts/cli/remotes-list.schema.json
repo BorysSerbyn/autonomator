@@ -129,9 +129,6 @@
           "type": "string",
           "description": "Problem is what its session last said went wrong, as it said it."
         },
-        "schedulerAlive": {
-          "type": "boolean"
-        },
         "health": {
           "type": "string",
           "enum": [
@@ -147,23 +144,6 @@
           },
           "type": "array"
         },
-        "rowsRevision": {
-          "type": "integer"
-        },
-        "notificationsRevision": {
-          "type": "integer"
-        },
-        "notifications": {
-          "type": "integer",
-          "description": "Notifications and NotificationsWaiting count all of its notifications, and those waiting, as its last snapshot had them."
-        },
-        "notificationsWaiting": {
-          "type": "integer"
-        },
-        "busy": {
-          "type": "boolean",
-          "description": "Busy is its own status's, while it's connected and its scheduler runs."
-        },
         "stateText": {
           "type": "string",
           "description": "StateText says State, its version (after App, if any) and since when, in words\n(\"connected · 6.6.0 · since Today at 09:20\")."
@@ -173,10 +153,7 @@
       "type": "object",
       "required": [
         "name",
-        "state",
-        "schedulerAlive",
-        "rowsRevision",
-        "notificationsRevision"
+        "state"
       ],
       "description": "Remote is another core: how it's reached, and its state as its session last gave it (one row of `remotes list --json`, and of run status's remotes)."
     }

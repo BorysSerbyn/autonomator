@@ -2,11 +2,8 @@ package tray
 
 import (
 	"context"
-	"fmt"
 	"log"
 	"reflect"
-	"slices"
-	"strings"
 	"sync"
 	"time"
 
@@ -37,8 +34,6 @@ type Tray struct {
 
 	mu        sync.Mutex
 	status    *contract.RunStatus
-	remote    []contract.HookView
-	rows      string
 	pulse     bool
 	pulsing   chan struct{}
 	shownIcon *Frame
@@ -85,44 +80,11 @@ func (t *Tray) Show(s *contract.RunStatus) {
 	t.mu.Lock()
 	changed := !sameStatus(t.status, s)
 	t.status = s
-	rows := remoteRows(s)
-	reread := s != nil && rows != t.rows
-	if reread {
-		t.rows = rows
-	}
 	t.mu.Unlock()
-	if reread {
-		go t.readRemote(rows)
-	}
 	t.render()
 	if changed {
 		t.notifier.Deliver()
 	}
-}
-
-func remoteRows(s *contract.RunStatus) string {
-	if s == nil {
-		return ""
-	}
-	var b strings.Builder
-	for _, r := range s.Remotes {
-		fmt.Fprintf(&b, "%s %s %d\n", r.Name, r.State, r.RowsRevision)
-	}
-	return b.String()
-}
-
-func (t *Tray) readRemote(rows string) {
-	var remote []contract.HookView
-	if rows != "" {
-		all, _ := t.cli.AutomationsList(cli.AutomationsListFlags{})
-		remote = slices.DeleteFunc(all, func(r contract.HookView) bool { return r.Remote == "" })
-	}
-	t.mu.Lock()
-	if t.rows == rows {
-		t.remote = remote
-	}
-	t.mu.Unlock()
-	t.render()
 }
 
 func sameStatus(a, b *contract.RunStatus) bool {
@@ -147,7 +109,7 @@ func (t *Tray) render() {
 		t.view.SetIcon(frame)
 		t.shownIcon = &frame
 	}
-	menu := Menu(t.info.Name, t.info.Version, t.status, now, t.pulse, update, t.remote)
+	menu := Menu(t.info.Name, t.info.Version, t.status, now, t.pulse, update)
 	if !reflect.DeepEqual(menu, t.shownMenu) {
 		t.view.SetMenu(menu)
 		t.shownMenu = menu

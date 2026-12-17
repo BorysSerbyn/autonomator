@@ -118,11 +118,6 @@ func newNotificationsOpenCmd() *cobra.Command {
 			if err != nil {
 				return err
 			}
-			if r, id := remote.Split(args[0]); r != "" && out.Acknowledged {
-				if err := a.AcknowledgedOn(r, []string{id}, time.Now()); err != nil {
-					return err
-				}
-			}
 			text := strings.TrimSpace(out.Action + " " + cmp.Or(out.Run, out.Hook, out.Stream, out.URL))
 			if out.Acknowledged {
 				text += " (acknowledged)"
@@ -232,10 +227,6 @@ func acknowledgeOn(cmd *cobra.Command, a *engine.App, r string, ids []string) ([
 	for i, res := range answers {
 		if why := res.Err(); why != nil {
 			failed = append(failed, failedOn(r, ids[i:i+1], why))
-			continue
-		}
-		if err := a.AcknowledgedOn(r, ids[i:i+1], time.Now()); err != nil {
-			failed = append(failed, err)
 			continue
 		}
 		var out AckOutput

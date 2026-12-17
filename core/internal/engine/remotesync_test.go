@@ -8,7 +8,6 @@ import (
 	"encoding/json"
 	"errors"
 	"io"
-	"os"
 	"sync"
 	"sync/atomic"
 	"testing"
@@ -25,7 +24,6 @@ type pipeRemote struct {
 	status   atomic.Pointer[runstatus.Status]
 	mu       sync.Mutex
 	rows     map[string]string
-	asked    map[string]int
 	sessions []*io.PipeWriter
 }
 
@@ -42,7 +40,7 @@ func (p *pipeRemote) Dial() (io.ReadWriteCloser, error) {
 	p.sessions = append(p.sessions, toClient)
 	commands := []string{"status", "automations list", "streams list", "automations show", "notifications list", "notifications ack", "run", "doctor"}
 	s := &remote.Server{In: fromClient, Out: toClient, Status: p.status.Load, Notifications: p.core.Notifications, Commands: commands,
-		Poll: 20 * time.Millisecond, Ping: 50 * time.Millisecond, Run: p.run}
+		Poll: 20 * time.Millisecond, Ping: 50 * time.Millisecond, Run: p.run, Lists: []string{"automations list", "streams list"}}
 	go func() { _ = toClient.CloseWithError(s.Serve(context.Background())) }()
 	return pipeConn{fromServer, toServer}, nil
 }
@@ -54,7 +52,6 @@ func (p *pipeRemote) run(_ context.Context, command string, _ map[string]any, _ 
 	}
 	p.mu.Lock()
 	defer p.mu.Unlock()
-	p.asked[command]++
 	if p.rows[command] == "!" {
 		return remote.Ran{ExitCode: 1, Stderr: "refused"}, nil
 	}
@@ -64,12 +61,6 @@ func (p *pipeRemote) run(_ context.Context, command string, _ map[string]any, _ 
 type refused struct{}
 
 func (refused) Dial() (io.ReadWriteCloser, error) { return nil, errors.New("no route to host") }
-
-func (p *pipeRemote) ask(command string) int {
-	p.mu.Lock()
-	defer p.mu.Unlock()
-	return p.asked[command]
-}
 
 func (p *pipeRemote) setRows(command, rows string) {
 	p.mu.Lock()
@@ -87,7 +78,7 @@ func (p *pipeRemote) drop() {
 
 func useRemote(t *testing.T, there *App) *pipeRemote {
 	t.Helper()
-	p := &pipeRemote{core: there, asked: map[string]int{},
+	p := &pipeRemote{core: there,
 		rows: map[string]string{"automations list": `[{"name":"nightly"}]`, "streams list": `[]`}}
 	setSetup(p)
 	was := RemoteTransport
@@ -101,15 +92,9 @@ func useRemote(t *testing.T, there *App) *pipeRemote {
 	return p
 }
 
-var keepers sync.Map
-
 func statusRemote(t *testing.T, a *App) (*runstatus.Status, *runstatus.Remote) {
 	t.Helper()
-	g := a.held()
-	if k, ok := keepers.Load(a.Layout.Data()); ok {
-		g.remotes = k.(*remoteKeeper).list
-	}
-	s := judgedOn(t, reloaded(t, a), g, time.Now())
+	s := judgedOn(t, reloaded(t, a), a.held(), time.Now())
 	if len(s.Remotes) == 0 {
 		return s, nil
 	}
@@ -131,13 +116,11 @@ func compact(raw json.RawMessage) string {
 	return b.String()
 }
 
-func readCache(t *testing.T, a *App, name string) RemoteCache {
-	t.Helper()
-	var c RemoteCache
-	if b, err := os.ReadFile(a.Layout.RemoteCache(name)); err == nil {
-		_ = json.Unmarshal(b, &c)
+func followed(a *App) Followed {
+	if n := a.held().remoteNode("homelab"); n != nil {
+		return n.followed()
 	}
-	return c
+	return Followed{}
 }
 
 func setRemote(t *testing.T, a *App, destination string) {
@@ -151,7 +134,7 @@ func setRemote(t *testing.T, a *App, destination string) {
 }
 
 func setSetup(p *pipeRemote, left ...string) {
-	s := &runstatus.Status{Setup: len(left)}
+	s := &runstatus.Status{Setup: len(left), Entries: []runstatus.Entry{{Name: "nightly", Enabled: true}}}
 	for _, step := range left {
 		s.Reasons = append(s.Reasons, runstatus.Reason{Target: runstatus.Target{Action: "show-setup"}, Text: step, Health: runstatus.HealthError, Setup: true})
 	}

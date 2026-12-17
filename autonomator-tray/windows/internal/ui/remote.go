@@ -110,10 +110,6 @@ func toggle(t *turnOn, can func(string) bool, p *pendingAction, paused func(bool
 	return offer(widget.NewButtonWithIcon(p.title("Pause", "pause"), theme.MediaPauseIcon(), func() { paused(true) }), can("pause"))
 }
 
-func rowsChanged(a, b *contract.RunStatus) bool {
-	return !reflect.DeepEqual(cli.RowsRevisions(a), cli.RowsRevisions(b))
-}
-
 func entries(s *contract.RunStatus) []contract.RunStatusEntry {
 	if s == nil {
 		return nil

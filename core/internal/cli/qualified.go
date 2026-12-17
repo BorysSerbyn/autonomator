@@ -99,12 +99,12 @@ func flagWords(f *pflag.Flag) []string {
 }
 
 type origin struct {
-	engine.RemoteCache
+	engine.Followed
 	served []string
 }
 
-func originOf(cmd *cobra.Command, c engine.RemoteCache, readOnly bool) origin {
-	return origin{RemoteCache: c, served: servedKeys(cmd.Root(), readOnly)}
+func originOf(cmd *cobra.Command, f engine.Followed, readOnly bool) origin {
+	return origin{Followed: f, served: servedKeys(cmd.Root(), readOnly)}
 }
 
 func remoteOr[T any](cmd *cobra.Command, a *engine.App, args []string, local func() (T, error)) (T, error) {
@@ -134,10 +134,10 @@ func decodeAnswer(cmd *cobra.Command, a *engine.App, res serve.Response, r strin
 	if err := json.Unmarshal(res.Output, out); err != nil {
 		return fmt.Errorf("%s: %w", r, err)
 	}
-	c := a.RemoteCache(r)
-	readOnly := c.ReadOnly() || c.State == runstatus.RemoteUnknown
-	c.State, c.Status = runstatus.RemoteConnected, nil
-	qualify(originOf(cmd, c, readOnly), out)
+	f := a.FollowedOne(r)
+	readOnly := f.ReadOnly() || f.State == runstatus.RemoteUnknown
+	f.State, f.Status = runstatus.RemoteConnected, nil
+	qualify(originOf(cmd, f, readOnly), out)
 	return nil
 }
 
@@ -283,17 +283,17 @@ func scoped[T any](cmd *cobra.Command, a *engine.App, s listScope, list string, 
 	if s.local {
 		return rows, nil
 	}
-	for _, c := range a.RemoteCaches(list) {
-		if s.remote != "" && c.Name != s.remote {
+	for _, f := range a.Followed() {
+		if s.remote != "" && f.Name != s.remote || f.Rows[list] == nil {
 			continue
 		}
 		var theirs []T
-		if err := json.Unmarshal(c.Rows[list], &theirs); err != nil {
-			fmt.Fprintf(cmd.ErrOrStderr(), "warning: %s's %s: %v\n", c.Name, list, err)
+		if err := json.Unmarshal(f.Rows[list], &theirs); err != nil {
+			fmt.Fprintf(cmd.ErrOrStderr(), "warning: %s's %s: %v\n", f.Name, list, err)
 			continue
 		}
 		for i := range theirs {
-			qualify(originOf(cmd, c, c.ReadOnly()), &theirs[i])
+			qualify(originOf(cmd, f, f.ReadOnly()), &theirs[i])
 		}
 		rows = append(rows, theirs...)
 	}

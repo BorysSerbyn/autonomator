@@ -16,7 +16,6 @@ import (
 	"testing"
 	"time"
 
-	"github.com/BorysSerbyn/autonomator/core/internal/atomicfile"
 	"github.com/BorysSerbyn/autonomator/core/internal/config"
 	"github.com/BorysSerbyn/autonomator/core/internal/edge/store"
 	"github.com/BorysSerbyn/autonomator/core/internal/edge/views"
@@ -47,18 +46,18 @@ func remoteCore(t *testing.T) (here, there *engine.App, slow string) {
 	return here, there, slow
 }
 
-func keepRows(t *testing.T, here, there *engine.App, state runstatus.RemoteState, edit ...func(*engine.RemoteCache)) {
+func keepRows(t *testing.T, here, there *engine.App, state runstatus.RemoteState, edit ...func(*engine.Followed)) {
 	t.Helper()
 	thereCfg := there.Layout.Config()
 	rows := map[string]json.RawMessage{
 		"automations": cliJSON[json.RawMessage](t, thereCfg, "automations", "list"),
 		"streams":     cliJSON[json.RawMessage](t, thereCfg, "streams", "list"),
 	}
-	c := engine.RemoteCache{Remote: runstatus.Remote{Name: "homelab", State: state}, Rows: rows}
+	f := engine.Followed{Remote: runstatus.Remote{Name: "homelab", State: state}, Rows: rows}
 	for _, e := range edit {
-		e(&c)
+		e(&f)
 	}
-	must(t, atomicfile.WriteJSON(here.Layout.RemoteCache("homelab"), c))
+	must(t, here.ChangeFollowed(f))
 }
 
 func TestRemoteLists(t *testing.T) {
@@ -86,7 +85,7 @@ func TestRemoteLists(t *testing.T) {
 	if ws := cliJSON[[]views.StreamView](t, cfg, "streams", "list", "--remote", "homelab"); len(ws) != 1 || len(ws[0].Dependents) != 1 || ws[0].Dependents[0].Name != "homelab:open-meet" {
 		t.Fatalf("%+v", ws)
 	}
-	running := func(c *engine.RemoteCache) {
+	running := func(c *engine.Followed) {
 		c.Status = &runstatus.Status{Entries: []runstatus.Entry{{Name: "backup", Running: true, Shown: runstatus.Shown{Section: "routines"}}}}
 	}
 	for state, want := range map[runstatus.RemoteState]bool{runstatus.RemoteConnected: true, runstatus.RemoteUnreachable: false} {
@@ -140,8 +139,8 @@ func TestRowActions(t *testing.T) {
 			}
 		}
 	}
-	status := func(readOnly bool) func(*engine.RemoteCache) {
-		return func(c *engine.RemoteCache) {
+	status := func(readOnly bool) func(*engine.Followed) {
+		return func(c *engine.Followed) {
 			c.Hello = &serve.Hello{ReadOnlyKey: readOnly}
 			c.Status = &runstatus.Status{Entries: []runstatus.Entry{{Name: "backup", Health: runstatus.HealthError, Summary: "backup failed", Shown: runstatus.Shown{Section: "routines"}}}}
 		}

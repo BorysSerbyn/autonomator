@@ -110,10 +110,15 @@ func (s *Serve) greet(conn *serve.Conn, toRelay io.Closer, hello serve.Hello, no
 		s.conns = map[*serve.Conn]io.Closer{}
 	}
 	s.conns[conn] = toRelay
-	if conn.Send(wire.Message{Type: "hello", Hello: &hello}) != nil {
-		return false
+	var status wire.RunStatus
+	_ = json.Unmarshal(s.Answers["status"], &status)
+	for _, m := range []wire.Message{{Type: "hello", Hello: &hello}, {Type: "replay", Replay: notes},
+		{Type: "rows", Rows: map[string]json.RawMessage{"automations": s.Answers["automations list"]}}, {Type: "status", Status: &status}} {
+		if conn.Send(m) != nil {
+			return false
+		}
 	}
-	return conn.Send(wire.Message{Type: "replay", Replay: notes}) == nil
+	return true
 }
 
 func (s *Serve) Send(m wire.Message) {

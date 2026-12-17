@@ -170,17 +170,10 @@ func Record(t *testing.T, a *engine.App, name string, run runstatus.Run) {
 func Notify(t *testing.T, a *engine.App, n notifications.Notification, at time.Time) notifications.Notification {
 	t.Helper()
 	n = notifications.New(n, at)
-	if err := a.ChangeNotifications("", func(f *notifications.File) error { return f.Add(n, notifications.DefaultKeep, 0) }); err != nil {
+	if err := a.ChangeNotifications(func(f *notifications.File) error { return f.Add(n, notifications.DefaultKeep, 0) }); err != nil {
 		t.Fatal(err)
 	}
 	return n
-}
-
-func Mirror(t *testing.T, a *engine.App, remote string, f *notifications.File) {
-	t.Helper()
-	if err := a.ChangeNotifications(remote, func(mine *notifications.File) error { *mine = *f; return nil }); err != nil {
-		t.Fatal(err)
-	}
 }
 
 func WaitOutcome(t *testing.T, a *engine.App, name string, want runstatus.Outcome) {
@@ -369,7 +362,7 @@ func Daemon(t *testing.T, cfg string, plugins ...pluginapi.Plugin) (stop func())
 	}
 	t.Cleanup(stop)
 	for deadline := time.Now().Add(10 * time.Second); time.Now().Before(deadline); time.Sleep(20 * time.Millisecond) {
-		if s, err := a.Status(ctx); err == nil && s.SchedulerAlive(time.Now()) {
+		if s, err := a.Status(ctx); err == nil && s.ValidUntil != nil {
 			return stop
 		}
 	}

@@ -890,6 +890,10 @@ components:
             update it from a terminal.
           type: string
         remote:
+          description: |-
+            Remote is the remote it runs on, as its status last said; absent for this
+            core's own. Its name, and the names in its target and last run, are then
+            qualified (<remote>:<name>).
           type: string
         remoteState:
           enum:
@@ -2029,9 +2033,6 @@ components:
           type: string
         authorizedKeys:
           type: string
-        busy:
-          description: Busy is its own status's, while it's connected and its scheduler runs.
-          type: boolean
         command:
           type: string
         destination:
@@ -2051,13 +2052,6 @@ components:
           type: string
         name:
           type: string
-        notifications:
-          description: Notifications and NotificationsWaiting count all of its notifications, and those waiting, as its last snapshot had them.
-          type: integer
-        notificationsRevision:
-          type: integer
-        notificationsWaiting:
-          type: integer
         problem:
           description: Problem is what its session last said went wrong, as it said it.
           type: string
@@ -2065,10 +2059,6 @@ components:
           items:
             $ref: '#/components/schemas/RunStatusReason'
           type: array
-        rowsRevision:
-          type: integer
-        schedulerAlive:
-          type: boolean
         since:
           description: Since is when it got to State.
           format: date-time
@@ -2092,9 +2082,6 @@ components:
       required:
         - name
         - state
-        - schedulerAlive
-        - rowsRevision
-        - notificationsRevision
         - authorizedKeys
       type: object
     RemotesCheck:
@@ -2329,9 +2316,8 @@ components:
       properties:
         busy:
           description: |-
-            Busy is true while something is running, here or on a
-            connected remote (not counting runs stuck past MaxRunDuration);
-            frontends show activity from it.
+            Busy is true while one of its entries is running (not counting runs
+            stuck past MaxRunDuration): frontends show activity from it.
           type: boolean
         health:
           description: |-
@@ -2366,8 +2352,9 @@ components:
           type: array
         routines:
           description: |-
-            Entries are everything that runs, by name: each with its last run,
-            its health and summary; one that listens to a stream has Stream.
+            Entries are everything that runs, here and on the remotes, by name:
+            each with its last run, its health and summary; one that listens to a
+            stream has Stream.
           items:
             $ref: '#/components/schemas/RunStatusEntry'
           type: array
@@ -2379,7 +2366,7 @@ components:
             lists them); none when setup is done.
           type: integer
         summary:
-          description: Summary is the state in a few words ("All good"), for frontends to show when there are no reasons.
+          description: 'Summary is the state in a few words: its worst problem, or ("All good") when it has none.'
           type: string
         updatedAt:
           format: date-time
@@ -2497,6 +2484,12 @@ components:
           items:
             $ref: '#/components/schemas/RunStatusProblem'
           type: array
+        remote:
+          description: |-
+            Remote is the remote it runs on, as its status last said; absent for this
+            core's own. Its name, and the names in its target and last run, are then
+            qualified (<remote>:<name>).
+          type: string
         running:
           description: |-
             Running is true while a run of it is going (not stuck): frontends
@@ -2692,9 +2685,6 @@ components:
         app:
           description: App is its app's name when it's another app built on the same engine.
           type: string
-        busy:
-          description: Busy is its own status's, while it's connected and its scheduler runs.
-          type: boolean
         command:
           type: string
         destination:
@@ -2714,13 +2704,6 @@ components:
           type: string
         name:
           type: string
-        notifications:
-          description: Notifications and NotificationsWaiting count all of its notifications, and those waiting, as its last snapshot had them.
-          type: integer
-        notificationsRevision:
-          type: integer
-        notificationsWaiting:
-          type: integer
         problem:
           description: Problem is what its session last said went wrong, as it said it.
           type: string
@@ -2728,10 +2711,6 @@ components:
           items:
             $ref: '#/components/schemas/RunStatusReason'
           type: array
-        rowsRevision:
-          type: integer
-        schedulerAlive:
-          type: boolean
         since:
           description: Since is when it got to State.
           format: date-time
@@ -2755,9 +2734,6 @@ components:
       required:
         - name
         - state
-        - schedulerAlive
-        - rowsRevision
-        - notificationsRevision
       type: object
     RunStatusRun:
       additionalProperties: false

@@ -31,6 +31,6 @@ func Status(s *runstatus.Status) *runstatus.Status {
 	for i := range s.Remotes {
 		Remote(&s.Remotes[i])
 	}
-	s.Summary = statusSummary(s.Health)
+	s.Summary = statusSummary(s)
 	return s
 }

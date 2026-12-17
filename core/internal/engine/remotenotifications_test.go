@@ -9,7 +9,6 @@ import (
 	"testing"
 	"time"
 
-	"github.com/BorysSerbyn/autonomator/core/internal/atomicfile"
 	"github.com/BorysSerbyn/autonomator/core/internal/config"
 	"github.com/BorysSerbyn/autonomator/core/internal/notifications"
 	"github.com/BorysSerbyn/autonomator/core/internal/runstatus"
@@ -18,10 +17,8 @@ import (
 
 func keeping(t *testing.T, a *App) (pass func(map[string]config.RemoteCore)) {
 	t.Helper()
-	k := newRemoteKeeper(a.Layout)
-	k.fetchDelay = 20 * time.Millisecond
-	k.changed, k.change, k.notes = func() {}, a.change, a.notesOf
-	keepers.Store(a.Layout.Data(), k)
+	g := a.held()
+	k := newRemoteKeeper(notificationKeep(a.Layout), "", func(n []*remoteNode) { g.remotes.Store(&n) }, func() {})
 	ctx, cancel := context.WithCancel(context.Background())
 	t.Cleanup(func() { cancel(); k.stop() })
 	pass = func(remotes map[string]config.RemoteCore) { k.sync(ctx, remotes, false) }
@@ -29,18 +26,14 @@ func keeping(t *testing.T, a *App) (pass func(map[string]config.RemoteCore)) {
 	return pass
 }
 
-func copyOf(a *App, remote string) (*notifications.File, bool) {
-	notes := a.held().notes().notes.Load()
-	if notes == nil {
-		return &notifications.File{}, false
-	}
-	f, ok := (*notes)[remote]
-	return &f, ok
-}
-
 func snapshot(t *testing.T, a *App) (*notifications.File, bool) {
 	t.Helper()
-	return copyOf(a, "homelab")
+	n := a.held().remoteNode("homelab")
+	if n == nil {
+		return &notifications.File{}, false
+	}
+	f := n.notes()
+	return f, len(f.Notifications) > 0
 }
 
 func ids(list []notifications.Notification) string {
@@ -99,18 +92,10 @@ func q(n notifications.Notification) string { return "homelab:" + n.ID }
 func TestRemoteNotificationsDelivered(t *testing.T) {
 	here, other, there := testApp(t), testApp(t), testApp(t)
 	useRemote(t, there)
-	gone := here.Layout.RemoteCache("gone")
-	if err := atomicfile.WriteJSON(gone, struct{}{}); err != nil {
-		t.Fatal(err)
-	}
-	here.held().notes().setNotes(func(m map[string]notifications.File) { m["gone"] = notifications.File{} })
 	setRemote(t, other, "me@homelab")
 	keeping(t, other)
 	setRemote(t, here, "me@homelab")
 	pass := keeping(t, here)
-	if _, kept := copyOf(here, "gone"); exists(gone) || kept {
-		t.Fatal("a removed remote's files were kept")
-	}
 	waitUntil(t, "both connected", func() bool {
 		_, a := statusRemote(t, here)
 		_, b := statusRemote(t, other)
@@ -145,7 +130,7 @@ func TestRemoteNotificationsDelivered(t *testing.T) {
 	}
 	pass(nil)
 	if _, ok := snapshot(t, here); ok {
-		t.Fatal("a pass without it kept its copy")
+		t.Fatal("a pass without it kept what it published")
 	}
 	pass(reloaded(t, here).Config.Remotes)
 	waitUntil(t, "back", mirrors(t, here, there))
@@ -154,15 +139,9 @@ func TestRemoteNotificationsDelivered(t *testing.T) {
 	}
 }
 
-func TestARemoteIsMirrored(t *testing.T) {
+func TestARemoteIsFollowed(t *testing.T) {
 	here, there := testApp(t), testApp(t)
 	p := useRemote(t, there)
-	there.passNow = func() {
-		now := time.Now()
-		if s, err := there.held().load(there).judge(p.status.Load(), now, now.Add(time.Hour)); err == nil {
-			p.status.Store(s)
-		}
-	}
 	before := notify(t, there, "before", true, time.Now().Add(-time.Minute))
 	old := notify(t, there, "old", false, time.Now().Add(-30*time.Second))
 	setSetup(p)
@@ -176,40 +155,35 @@ func TestARemoteIsMirrored(t *testing.T) {
 	if got := listed(t, here, true); got != "" {
 		t.Fatalf("made before the session, they don't pop up: %s", got)
 	}
-	waitUntil(t, "the counts and rows", func() bool {
-		_, r := statusRemote(t, here)
-		return r.Notifications == 2 && r.NotificationsWaiting == 1 && r.State == runstatus.RemoteConnected && r.RowsRevision == 1
+	waitUntil(t, "its status and rows", func() bool {
+		s, r := statusRemote(t, here)
+		return r != nil && r.State == runstatus.RemoteConnected && compact(followed(here).Rows["automations"]) == `[{"name":"nightly"}]` &&
+			slices.ContainsFunc(s.Entries, func(e runstatus.Entry) bool { return e.Name == "homelab:nightly" && e.Remote == "homelab" })
 	})
-	if _, r := statusRemote(t, here); !r.SchedulerAlive || r.Health == runstatus.HealthError || r.NotificationsRevision != 1 {
-		t.Fatalf("connected, its replay kept at once: %+v", r)
+	if s, r := statusRemote(t, here); r.Health == runstatus.HealthError || fromRemote(s) {
+		t.Fatalf("connected and well, it's red: %+v", r)
 	}
 
-	rows := p.ask("automations list")
 	setSetup(p, "Sign in")
 	waitUntil(t, "its red", func() bool {
 		s, r := statusRemote(t, here)
-		return r.Health == runstatus.HealthError && s.Health == runstatus.HealthError && fromRemote(s) && p.ask("automations list") > rows
+		return r.Health == runstatus.HealthError && s.Health == runstatus.HealthError && fromRemote(s)
 	})
-	_, r := statusRemote(t, here)
-	if r.RowsRevision != 1 {
-		t.Fatalf("unchanged rows bumped the revision: %+v", r)
-	}
 
 	p.setRows("automations list", `[{"name":"nightly"},{"name":"backup"}]`)
 	p.setRows("streams list", "!")
 	setSetup(p, "again")
-	waitUntil(t, "the new rows, despite a list refused", func() bool {
-		_, r := statusRemote(t, here)
-		return r.RowsRevision == 2 && strings.Contains(r.Problem, "streams list failed: refused")
+	waitUntil(t, "its status, its rows kept while a list is refused", func() bool {
+		s, _ := statusRemote(t, here)
+		return slices.ContainsFunc(s.Reasons, func(r runstatus.Reason) bool { return strings.HasSuffix(r.Text, "again") })
 	})
-	if c := readCache(t, here, "homelab"); compact(c.Rows["streams"]) != `[]` {
-		t.Fatalf("the refused list's last rows were lost: %+v", c.Rows)
+	if got := compact(followed(here).Rows["automations"]); got != `[{"name":"nightly"}]` {
+		t.Fatalf("half the lists were published: %s", got)
 	}
 	p.setRows("streams list", `[]`)
 	setSetup(p)
-	waitUntil(t, "the problem cleared", func() bool {
-		_, r := statusRemote(t, here)
-		return r.Problem == "" && r.RowsRevision == 2
+	waitUntil(t, "the new rows", func() bool {
+		return compact(followed(here).Rows["automations"]) == `[{"name":"nightly"},{"name":"backup"}]`
 	})
 
 	after := notify(t, there, "after", false, time.Now())
@@ -220,10 +194,7 @@ func TestARemoteIsMirrored(t *testing.T) {
 	if _, err := there.Acknowledge([]string{before.ID}, false, time.Now()); err != nil {
 		t.Fatal(err)
 	}
-	waitUntil(t, "acknowledged there", func() bool {
-		_, r := statusRemote(t, here)
-		return mirrors(t, here, there)() && r.NotificationsWaiting == 0
-	})
+	waitUntil(t, "acknowledged there", mirrors(t, here, there))
 	if got := listed(t, here, true); got != q(after) {
 		t.Fatalf("an acknowledgement popped one up again: %s", got)
 	}
@@ -237,10 +208,6 @@ func TestARemoteIsMirrored(t *testing.T) {
 	if got := listed(t, here, true); got != q(after) {
 		t.Fatalf("what came while disconnected popped up: %s", got)
 	}
-	waitUntil(t, "one missed still waits", func() bool {
-		s, _ := statusRemote(t, here)
-		return slices.ContainsFunc(s.Reasons, func(r runstatus.Reason) bool { return r.Remote == "homelab" && r.Action == "show-notifications" })
-	})
 
 	setRemote(t, here, "me@moved")
 	pass(reloaded(t, here).Config.Remotes)
@@ -248,13 +215,6 @@ func TestARemoteIsMirrored(t *testing.T) {
 		s, r := statusRemote(t, here)
 		return r != nil && r.State == runstatus.RemoteUnreachable && s.Health == runstatus.HealthError && fromRemote(s)
 	})
-	_, r = statusRemote(t, here)
-	if c := readCache(t, here, "homelab"); r.LastSeen == nil || r.Problem == "" || c.State != runstatus.RemoteUnreachable || len(c.Rows["automations"]) == 0 {
-		t.Fatalf("the cache lost its last rows: %+v %+v", r, c)
-	}
-	if got := listed(t, here, false); !strings.Contains(got, q(old)) || !strings.Contains(got, q(missed)) {
-		t.Fatalf("unreachable, it lost what it had: %s", got)
-	}
 	if s, _ := statusRemote(t, here); !slices.ContainsFunc(s.Reasons, func(r runstatus.Reason) bool { return r.Remote == "homelab" && strings.Contains(r.Detail, "me@moved") }) {
 		t.Fatalf("%+v", s.Reasons)
 	}

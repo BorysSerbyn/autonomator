@@ -32,7 +32,6 @@ type cores struct {
 
 func newCores(t *testing.T) *cores {
 	fake := fakeserve.New()
-	fake.Hello.SchedulerAlive = true
 	s := &Server{Ping: 20 * time.Millisecond}
 	c := &cores{server: s, fake: fake}
 	old := fakeserve.New()
@@ -47,7 +46,7 @@ func newCores(t *testing.T) *cores {
 		}
 		return &fakeserve.Serve{Unreachable: errors.New("connection refused")}
 	}, s.Changed)
-	s.Cores.FetchDelay, s.Cores.Backoff = time.Millisecond, time.Millisecond
+	s.Cores.Backoff = time.Millisecond
 	c.relay = newRelay(t, s)
 	_, c.cookie = c.signIn("correct horse battery")
 	ctx, cancel := context.WithCancel(context.Background())
@@ -106,7 +105,7 @@ func (c *cores) has(t *testing.T, path string, status int, texts ...string) {
 func TestPages(t *testing.T) {
 	c := newCores(t)
 	c.has(t, "/", 200, "homelab timesheet: 1 run to catch up", "nas Offline can't be reached: connection refused", "old Incompatible it runs Autonomator 6.1.0, on serve protocol 2")
-	c.has(t, "/cores/homelab", 200, "Linux · Autonomator 6.1.0", "Needs attention", "catch up or dismiss from a desktop app",
+	c.has(t, "/cores/homelab", 200, "Linux · Autonomator 6.1.0", "Needs attention", "autono automations catch-up timesheet",
 		"Automations timesheet Routine Prompt · Every hour success", "open-meet Hook Program · When ...")
 	c.has(t, "/cores/homelab/automations/timesheet", 200, "Routine · Prompt on homelab", "Schedule Every hour",
 		"1 run to catch up, Tue 8 Dec 13:00", "success manual", "41 s")
@@ -136,8 +135,10 @@ func TestPages(t *testing.T) {
 	c.fake.Send(wire.Message{Type: "status", Status: &wire.RunStatus{Health: "error", Summary: "standup failed\nand more", Entries: []wire.RunStatusEntry{}}})
 	c.until(t, func(l []Core) bool { return l[0].Health == "error" })
 	c.has(t, "/", 200, "homelab standup failed nas")
-	c.fake.Send(wire.Message{Type: "scheduler", SchedulerAlive: new(false)})
-	c.until(t, func(l []Core) bool { return l[0].Summary == "Its scheduler isn't running" })
+	c.fake.Send(wire.Message{Type: "status", Status: &wire.RunStatus{Health: "error", Summary: "the daemon isn't running", Entries: []wire.RunStatusEntry{},
+		Reasons: []wire.RunStatusReason{{Text: "the daemon isn't running", Detail: "autono login-items start", Health: "error"}}}})
+	c.until(t, func(l []Core) bool { return l[0].Summary == "the daemon isn't running" })
+	c.has(t, "/cores/homelab", 200, "autono login-items start")
 }
 
 func TestChanges(t *testing.T) {

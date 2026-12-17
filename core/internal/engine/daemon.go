@@ -74,10 +74,7 @@ func (a *App) Daemon(ctx context.Context) error {
 	if err := asked.listen(ctx, a.Layout.DaemonSocket()); err != nil {
 		return fmt.Errorf("listening for commands: %w", err)
 	}
-	recordAgentProblem(a.Layout)
-	remotes := newRemoteKeeper(a.Layout)
-	remotes.changed, remotes.change, remotes.notes = wake.poke, a.change, a.notesOf
-	live.remotes = remotes.list
+	remotes := newRemoteKeeper(notificationKeep(a.Layout), recordAgentProblem(a.Layout), func(n []*remoteNode) { live.remotes.Store(&n) }, wake.poke)
 	pass := passer(ctx, load, live, pl, remotes)
 
 	lastPrune, lastTick := time.Time{}, time.Now()

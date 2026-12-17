@@ -14,14 +14,16 @@ import (
 
 func When(t, now time.Time) string { return words.Soon(t, now) }
 
-func statusSummary(h runstatus.Health) string {
-	switch h {
-	case runstatus.HealthOK:
-		return "All good"
-	case runstatus.HealthNone:
-		return "No " + edge.Nouns + " enabled"
+func statusSummary(s *runstatus.Status) string {
+	for _, why := range s.Reasons {
+		if why.Health == s.Health {
+			return why.Text
+		}
 	}
-	return ""
+	if s.Health == runstatus.HealthOK {
+		return "All good"
+	}
+	return "No " + edge.Nouns + " enabled"
 }
 
 func run(r *runstatus.Run) {

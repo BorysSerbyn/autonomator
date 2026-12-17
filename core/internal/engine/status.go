@@ -41,13 +41,23 @@ func (g *graph) statusOf(now time.Time) (*runstatus.Status, *appNode, error) {
 	if err != nil {
 		return nil, nil, err
 	}
-	waiting := waitingIn(g.top().notesOf(""))
+	waiting := waitingIn(g.top().own())
 	top, entries, err := a.judgement(g, facts, waiting, now)
 	if err != nil {
 		return nil, nil, err
 	}
 	s := statusSaying(top.problems())
-	s.Entries, s.Remotes, s.PendingAcknowledgements = entries, g.remoteStates(), len(waiting)
+	s.PendingAcknowledgements = len(waiting)
+	s.Entries = entries
+	for _, n := range g.remoteNodes() {
+		f := n.followed()
+		s.Remotes = append(s.Remotes, f.Remote)
+		if f.Status != nil {
+			for _, e := range f.Status.Entries {
+				s.Entries = append(s.Entries, e.OnRemote(f.Name, f.State == runstatus.RemoteConnected))
+			}
+		}
+	}
 	s.Waiting = waiting[:min(len(waiting), runstatus.WaitingShown)]
 	return s, top, nil
 }

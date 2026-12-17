@@ -132,10 +132,10 @@ func widened(text string) string {
 	return text
 }
 
-func Menu(name, version string, s *contract.RunStatus, now time.Time, pulse bool, update MenuItem, remote []contract.HookView) []MenuItem {
+func Menu(name, version string, s *contract.RunStatus, now time.Time, pulse bool, update MenuItem) []MenuItem {
 	items := []MenuItem{{Text: widened(name + " " + version)}}
 	items = append(items, statusItems(s, now)...)
-	items = append(items, separator(), update, separator(), automationsItem(s, remote, pulse))
+	items = append(items, separator(), update, separator(), automationsItem(s, pulse))
 	notifications := "Notifications"
 	if s != nil && s.PendingAcknowledgements > 0 {
 		notifications += " (" + strconv.Itoa(s.PendingAcknowledgements) + ")"
@@ -162,17 +162,18 @@ func statusItems(s *contract.RunStatus, now time.Time) []MenuItem {
 	return items
 }
 
-func automationsItem(s *contract.RunStatus, remote []contract.HookView, pulse bool) MenuItem {
+func automationsItem(s *contract.RunStatus, pulse bool) MenuItem {
 	all := show(AutomationsWindow)
 	sub := []MenuItem{{Text: "All Automations…", Action: all}, separator()}
 	var mine, theirs []MenuItem
 	if s != nil {
 		for _, r := range s.Entries {
-			mine = append(mine, rowItem(r, pulse))
+			if r.Remote == "" {
+				mine = append(mine, rowItem(r, pulse))
+			} else {
+				theirs = append(theirs, rowItem(r, pulse))
+			}
 		}
-	}
-	for _, r := range remote {
-		theirs = append(theirs, rowItem(r.RunStatusEntry, pulse))
 	}
 	switch {
 	case s == nil:

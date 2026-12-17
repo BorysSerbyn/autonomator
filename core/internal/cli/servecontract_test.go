@@ -102,10 +102,7 @@ func TestServeAnswersMatchContracts(t *testing.T) {
 		var m remote.Message
 		_ = json.Unmarshal(raw, &m)
 		validates(t, message, m.Type+" message", raw)
-		if m.Type == "status" {
-			if !slices.ContainsFunc(m.Status.Reasons, func(r runstatus.Reason) bool { return r.Gaps && r.Health == runstatus.HealthAttention }) {
-				t.Errorf("no gaps to catch up in %s", raw)
-			}
+		if m.Type == "status" && slices.ContainsFunc(m.Status.Reasons, func(r runstatus.Reason) bool { return r.Gaps && r.Health == runstatus.HealthAttention }) {
 			break
 		}
 	}

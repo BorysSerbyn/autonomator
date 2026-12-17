@@ -154,7 +154,7 @@ func TestASession(t *testing.T) {
 	var out string
 	st := runstatus.Status{SchemaVersion: runstatus.SchemaVersion, Health: runstatus.HealthError,
 		Remotes: []runstatus.Remote{{Name: "homelab", State: runstatus.RemoteUnreachable}}}
-	c := startSession(t, &Server{Status: status.Load, Notifications: fileNotes(notes), Ping: 50 * time.Millisecond, Commands: served, FileCommands: []string{"automations logs"},
+	c := startSession(t, &Server{Status: status.Load, Notifications: fileNotes(notes), Ping: 50 * time.Millisecond, Commands: served, FileCommands: []string{"automations logs"}, Lists: []string{"automations list"},
 		Run: func(_ context.Context, command string, args map[string]any, extra []string) (Ran, error) {
 			ran = append(ran, command+" "+mustJSON(t, args)+" "+strings.Join(extra, " "))
 			switch command {
@@ -167,9 +167,14 @@ func TestASession(t *testing.T) {
 			return Ran{Stdout: []byte(`[]`)}, nil
 		}})
 	h := c.next(t, "hello").Hello
-	if h.Protocol != serve.Protocol || !h.SchedulerAlive || h.BundleID == "" || h.StartedAt.IsZero() {
+	if h.Protocol != serve.Protocol || h.BundleID == "" || h.StartedAt.IsZero() {
 		t.Fatalf("%+v", h)
 	}
+	if rows := c.next(t, "rows").Rows; string(rows["automations"]) != "[]" {
+		t.Fatalf("its rows on connecting: %s", rows)
+	}
+	c.next(t, "status")
+	ran = nil
 	for _, cmd := range []string{"automations create", "update", "automations list --json", ""} {
 		if res := c.ask(t, cmd, nil); res.ExitCode == 0 || !strings.Contains(res.Error, "doesn't run") {
 			t.Errorf("ran %q: %+v", cmd, res)
@@ -214,9 +219,6 @@ func TestASession(t *testing.T) {
 	status.Store(runstatus.Next(status.Load(), &runstatus.Status{Setup: 1}, time.Now(), until))
 	if st := c.next(t, "status").Status; st.Setup != 1 {
 		t.Fatalf("%+v", st)
-	}
-	if alive := c.next(t, "scheduler").SchedulerAlive; alive == nil || *alive {
-		t.Fatal("the heartbeat lapsed")
 	}
 	c.next(t, "ping")
 

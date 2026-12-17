@@ -36,8 +36,10 @@ func TestASessionAsksAndHears(t *testing.T) {
 	if err := session.Ask(context.Background(), c, "runs", nil, &struct{}{}); err == nil || err.Error() != "no such routine" {
 		t.Fatalf("failure: %v", err)
 	}
-	if m := <-c.Events(); m.Type != "replay" {
-		t.Fatalf("first: %+v", m)
+	for _, want := range []string{"replay", "rows", "status"} {
+		if m := <-c.Events(); m.Type != want {
+			t.Fatalf("not %s: %+v", want, m)
+		}
 	}
 	fake.Send(wire.Message{Type: "ping"})
 	if m := <-c.Events(); m.Type != "ping" {

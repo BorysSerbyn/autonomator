@@ -53,12 +53,12 @@ func newRemotesCmd() *cobra.Command {
 		}),
 	}
 	add.Flags().StringVar(&command, "command", "", "the app's command on the remote, when it isn't on the PATH an SSH session gets (default "+product.Command+")")
-	add.Flags().BoolVar(&replace, "replace", false, "replace the remote of that name, keeping what was kept of it here")
+	add.Flags().BoolVar(&replace, "replace", false, "replace the remote of that name")
 	jsonFlag(add.Flags(), engine.RemoteAdded{})
 
 	remove := &cobra.Command{
 		Use:   "remove <name>",
-		Short: "Remove a remote, and what was kept of it here",
+		Short: "Remove a remote",
 		Args:  cobra.ExactArgs(1),
 		RunE: withApp(func(cmd *cobra.Command, a *engine.App, args []string) error {
 			if err := a.RemoveRemote(args[0]); err != nil {

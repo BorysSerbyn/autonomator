@@ -73,10 +73,7 @@
       "since": "2026-11-17T07:50:00Z",
       "lastSeen": "2026-11-17T07:49:45Z",
       "problem": "ssh: connect to host homelab port 22: Connection refused",
-      "schedulerAlive": false,
-      "health": "error",
-      "rowsRevision": 3,
-      "notificationsRevision": 1
+      "health": "error"
     }
   ]
 }

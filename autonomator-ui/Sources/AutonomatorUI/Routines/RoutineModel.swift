@@ -87,8 +87,7 @@ final class RoutineModel: ObservableObject {
     }
 
     func update(_ status: RunStatus?) {
-        let changed =
-            status?.routine(name) != self.status?.routine(name) || status?.rowsRevisions != self.status?.rowsRevisions
+        let changed = status?.routine(name) != self.status?.routine(name)
         self.status = status
         if changed {
             loadDetail()

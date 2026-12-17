@@ -27,7 +27,7 @@ func listen(t *testing.T, paths config.Paths, fake *fakeserve.Serve, change func
 	remotes := map[string]config.Remote{"homelab": {Destination: "homelab", Command: "autono"}}
 	l := &listening{pushed: make(chan push.Message, 300)}
 	l.Keeper = keeper.New(paths, remotes, func(config.Remote) serve.Transport { return fake }, nil)
-	l.FetchDelay, l.Backoff = time.Millisecond, time.Millisecond
+	l.Backoff = time.Millisecond
 	l.Notify = func(_ context.Context, m push.Message) bool { l.pushed <- m; return true }
 	if change != nil {
 		change(l.Keeper)

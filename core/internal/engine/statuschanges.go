@@ -101,7 +101,7 @@ func (a *App) noteChanges(top *appNode, s *runstatus.Status, now time.Time) erro
 	return a.own(func(g *graph) error {
 		var errs []error
 		for _, n := range notes {
-			errs = append(errs, g.notes().changeNotes("", func(f *notifications.File) error {
+			errs = append(errs, g.notes().change(func(f *notifications.File) error {
 				return f.Add(notifications.New(n, now), notificationKeep(a.Layout), 0)
 			}))
 		}

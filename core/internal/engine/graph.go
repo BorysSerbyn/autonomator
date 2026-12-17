@@ -175,53 +175,6 @@ func (b brokenHook) Problems() []problem.Problem {
 	return []problem.Problem{{What: said.TextOf(b.b.Err), Severity: problem.Error, Fix: said.T("fix the file, or `", said.Cmd(Hooks.Name(), "delete", b.b.Name), "`")}}
 }
 
-type remoteNode struct {
-	name  string
-	state atomic.Pointer[remoteState]
-}
-
-type remoteState struct {
-	r     runstatus.Remote
-	agent string
-	at    time.Time
-}
-
-func (n *remoteNode) Name() string { return n.name }
-func (n *remoteNode) Target() runstatus.Target {
-	return runstatus.Target{Action: "show-remotes", Remote: n.name}
-}
-func (*remoteNode) Below() []Node { return nil }
-
-func (n *remoteNode) Problems() []problem.Problem {
-	st := n.state.Load()
-	if st.r.Down() {
-		what, fix := runstatus.RemoteDown(st.r, st.at), runstatus.RemoteFix(st.r)
-		if st.r.Problem != "" {
-			what = said.T(what, ": "+st.r.Problem)
-		}
-		if st.agent != "" && st.r.State == runstatus.RemoteUnreachable {
-			fix = said.T(st.agent+"; ", fix)
-		}
-		return []problem.Problem{{What: what, Fix: fix, Severity: problem.Error}}
-	}
-	var out []problem.Problem
-	if st.r.Problem != "" {
-		out = append(out, problem.Problem{What: said.T(n.name + ": " + st.r.Problem), Severity: problem.Attention})
-	}
-	for _, why := range st.r.Reasons {
-		why = runstatus.OnRemote(n.name, why)
-		p := problem.Problem{What: said.T(why.Text), Fix: said.T(why.Detail), Severity: problem.Attention, Setup: why.Setup, Opens: why.Target}
-		if why.Health == runstatus.HealthError {
-			p.Severity = problem.Error
-		}
-		out = append(out, p)
-	}
-	if st.r.Health == runstatus.HealthError && problem.Errors(out) == nil {
-		out = append([]problem.Problem{{What: said.T(n.name + " has a problem"), Severity: problem.Error}}, out...)
-	}
-	return out
-}
-
 func (a *App) judgement(g *graph, f *runstatus.Facts, waiting []runstatus.Waiting, now time.Time) (*appNode, []runstatus.Entry, error) {
 	all, broken, err := a.Runnables()
 	if err != nil {
@@ -253,10 +206,7 @@ func (a *App) judgement(g *graph, f *runstatus.Facts, waiting []runstatus.Waitin
 	for _, name := range g.closedApps() {
 		top.below = append(top.below, g.object(ExternalApp{name}))
 	}
-	for _, r := range g.remoteStates() {
-		n := &remoteNode{name: r.Name}
-		r.Destination = a.Config.Remotes[r.Name].Destination
-		n.state.Store(&remoteState{r, a.AgentProblem(), now})
+	for _, n := range g.remoteNodes() {
 		top.below = append(top.below, n)
 	}
 	return top, entries, nil

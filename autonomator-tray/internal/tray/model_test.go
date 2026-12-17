@@ -137,17 +137,17 @@ func tail(rows ...MenuItem) []MenuItem {
 
 func TestTheMenu(t *testing.T) {
 	version := MenuItem{Text: "Acme Autonomator 2.1.0" + strings.Repeat("\u2007", 12)}
-	theirs := []contract.HookView{
-		{RunStatusEntry: contract.RunStatusEntry{Name: "homelab:backup", Health: "ok", Summary: "Next: 02:00", Target: rowTarget("homelab:backup")}, Remote: "homelab"},
-		{RunStatusEntry: contract.RunStatusEntry{Name: "nas:sync", Health: "none", Target: rowTarget("nas:sync")}, Remote: "nas", RemoteState: "unreachable"},
-		{RunStatusEntry: contract.RunStatusEntry{Name: "homelab:tell", Health: "error", Summary: "tell can't run", Target: rowTarget("homelab:tell")}, Remote: "homelab"},
+	theirs := []contract.RunStatusEntry{
+		{Name: "homelab:backup", Remote: "homelab", Health: "ok", Summary: "Next: 02:00", Target: rowTarget("homelab:backup")},
+		{Name: "nas:sync", Remote: "nas", Health: "none", Target: rowTarget("nas:sync")},
+		{Name: "homelab:tell", Remote: "homelab", Health: "error", Summary: "tell can't run", Target: rowTarget("homelab:tell")},
 	}
 	for _, c := range []struct {
 		name   string
 		line   string
 		now    time.Time
 		want   []MenuItem
-		remote []contract.HookView
+		remote []contract.RunStatusEntry
 	}{
 		{"ok: the summary, and each routine with its health and summary", lineOK, fresh, append([]MenuItem{
 			version, {Text: "All good"},
@@ -202,8 +202,9 @@ func TestTheMenu(t *testing.T) {
 		var s *contract.RunStatus
 		if c.line != "" {
 			s = status(t, c.line)
+			s.Entries = append(s.Entries, c.remote...)
 		}
-		got := Menu("Acme Autonomator", "2.1.0", s, c.now, false, updatesItem, c.remote)
+		got := Menu("Acme Autonomator", "2.1.0", s, c.now, false, updatesItem)
 		if !reflect.DeepEqual(got, c.want) {
 			t.Errorf("%s:\n got %+v\nwant %+v", c.name, got, c.want)
 		}
@@ -218,7 +219,7 @@ func TestTheMenuShowsTenRowsRunningAndProblemsFirstAndTheirCountBeyond(t *testin
 	}
 	s.Entries[10].Health, s.Entries[11].Running = "error", true
 	var got []string
-	for _, it := range Menu("Acme", "1.0", s, fresh, true, updatesItem, nil)[5].Submenu[2:] {
+	for _, it := range Menu("Acme", "1.0", s, fresh, true, updatesItem)[5].Submenu[2:] {
 		got = append(got, fmt.Sprintf("%s %s %v", it.Text, it.Health, it.Dim))
 	}
 	want := []string{}

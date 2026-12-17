@@ -6,9 +6,7 @@ import (
 	"os"
 	"strings"
 	"testing"
-	"time"
 
-	"github.com/BorysSerbyn/autonomator/core/internal/atomicfile"
 	"github.com/BorysSerbyn/autonomator/core/internal/config"
 	"github.com/BorysSerbyn/autonomator/core/internal/engine"
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/enginetest"
@@ -60,18 +58,14 @@ func TestRemotes(t *testing.T) {
 	useTransport(t, []string{cliEnv + "=1"}, "--config", there.Layout.Config(), "serve")
 	added := cliJSON[engine.RemoteAdded](t, cfg, "remotes", "add", "homelab", "me@homelab")
 	want := `restrict,command="` + strings.ReplaceAll(serve.ShellWord(exe)+" serve", `"`, `\"`) + `"`
-	if added.State != "connected" || added.AuthorizedKeys != want || !strings.Contains(added.Problem, "scheduler isn't running") {
+	if added.State != "connected" || added.AuthorizedKeys != want {
 		t.Fatalf("%+v", added)
 	}
-	seen := time.Now().Add(-time.Minute).Truncate(time.Second)
-	cache := engine.RemoteCache{Remote: runstatus.Remote{Name: "homelab", State: runstatus.RemoteUnreachable, Since: seen, Problem: "no word"}}
-	must(t, atomicfile.WriteJSON(here.Layout.RemoteCache("homelab"), cache))
 	cliFails(t, cfg, "already a remote", "remotes", "add", "homelab", "me@elsewhere")
 	cliJSON[engine.RemoteAdded](t, cfg, "remotes", "add", "homelab", "me@elsewhere", "--replace")
-	if r := cliJSON[[]runstatus.Remote](t, cfg, "remotes", "list"); len(r) != 1 || r[0].Destination != "me@elsewhere" || r[0].State != "unreachable" || r[0].Problem != "no word" || !strings.HasPrefix(r[0].StateText, "unreachable · since ") {
-		t.Fatalf("re-added, or its cache: %+v", r)
+	if r := cliJSON[[]runstatus.Remote](t, cfg, "remotes", "list"); len(r) != 1 || r[0].Destination != "me@elsewhere" || r[0].State != "unknown" {
+		t.Fatalf("re-added: %+v", r)
 	}
-	cliFails(t, cfg, "scheduler isn't running", "remotes", "check", "homelab")
 	enginetest.Daemon(t, there.Layout.Config())
 	if check := cliJSON[engine.RemotesCheck](t, cfg, "remotes", "check"); check.Remotes[0].State != "connected" || check.Remotes[0].Problem != "" || !strings.HasPrefix(check.Remotes[0].StateText, "connected · ") {
 		t.Fatalf("%+v", check)
