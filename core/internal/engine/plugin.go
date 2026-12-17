@@ -35,9 +35,20 @@ type pluginObject struct {
 
 type pluginState struct{ installed bool }
 
-type pluginReach struct{ unreachable string }
+type pluginReach struct {
+	unreachable string
+	at          time.Time
+}
 
-const reachTimeout = 30 * time.Second
+const (
+	reachTimeout = 30 * time.Second
+	reachedKept  = 5 * time.Minute
+)
+
+func reachKept(n Node) bool {
+	r := n.(*pluginObject).reach.Load()
+	return r != nil && r.unreachable == "" && time.Since(r.at) < reachedKept
+}
 
 func reachPlugin(ctx context.Context, a *App, n Node) error {
 	o := n.(*pluginObject)
@@ -56,9 +67,9 @@ func reachPlugin(ctx context.Context, a *App, n Node) error {
 	case ctx.Err() != nil:
 		return fmt.Errorf("it didn't answer within %s", reachTimeout)
 	case err == nil || errors.As(err, &reauth):
-		o.reach.Store(&pluginReach{})
+		o.reach.Store(&pluginReach{at: time.Now()})
 	default:
-		o.reach.Store(&pluginReach{err.Error()})
+		o.reach.Store(&pluginReach{unreachable: err.Error(), at: time.Now()})
 	}
 	return nil
 }

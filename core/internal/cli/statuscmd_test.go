@@ -53,6 +53,9 @@ func TestStatusOfOneThingAtEachDetail(t *testing.T) {
 	if line.Health != runstatus.HealthError || line.Reasons != nil || line.Nodes != nil || line.ValidUntil == nil {
 		t.Fatalf("status notes --detail line: %+v", line)
 	}
+	if out := mustCLI(t, cfg, "status", "--detail", "line"); !strings.Contains(out, "\n- notes isn't trusted") {
+		t.Fatalf("status --detail line: %q", out)
+	}
 	if out := mustCLI(t, cfg, "status", "notes"); !strings.Contains(out, "fix: ") {
 		t.Fatalf("status notes: %q", out)
 	}

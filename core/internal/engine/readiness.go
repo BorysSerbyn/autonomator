@@ -199,11 +199,9 @@ func (n *automation) entry() runstatus.Entry {
 func (n *automation) runs() runstatus.Ran {
 	r := runstatus.Ran{}
 	if own := n.ran.Load(); own != nil {
-		r = cloned(*own)
+		r = *own
 	}
-	if last := n.hook.LastRun(); last != nil {
-		r.LastRun = new(cloned(*last))
-	}
+	r.LastRun, r.OldestGap, r.CatchingUp = copied(n.hook.LastRun()), copied(r.OldestGap), copied(r.CatchingUp)
 	return r
 }
 

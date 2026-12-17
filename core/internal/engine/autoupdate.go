@@ -16,6 +16,8 @@ const (
 	releaseKept        = 10 * time.Minute
 )
 
+const readingRelease = "read the latest release"
+
 type releaseRead struct{ update.Reading }
 
 func (c *releaseRead) Apply(g *graph) error {
@@ -24,6 +26,9 @@ func (c *releaseRead) Apply(g *graph) error {
 		c.Latest, c.Downloadable = was.Latest, was.Downloadable
 	}
 	top.release.Store(&c.Reading)
+	if h := g.hook(readingRelease); h != nil {
+		h.last.Store(new(runOutcome(c.At, c.At, nil, c.Err())))
+	}
 	return nil
 }
 

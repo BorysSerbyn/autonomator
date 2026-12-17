@@ -22,7 +22,7 @@ func (j *judging) judge() (*runstatus.Status, error) {
 	j.mu.Lock()
 	defer j.mu.Unlock()
 	now := time.Now()
-	s, err := j.live.judge(j.latest, now, now.Add(HeartbeatTTL))
+	s, err := j.live.judge(j.latest, now, validUntilAfter(j.latest, now))
 	if s != nil {
 		j.latest = s
 		j.announce()
@@ -43,15 +43,19 @@ func (j *judging) view(v StatusQuery, was *runstatus.Status) (*runstatus.Status,
 	if err != nil {
 		return nil, err
 	}
-	validUntil := now.Add(HeartbeatTTL)
-	if latest, _ := j.now(); latest != nil && latest.ValidUntil != nil {
-		validUntil = *latest.ValidUntil
-	}
-	s = runstatus.Next(was, s, now, validUntil)
+	latest, _ := j.now()
+	s = runstatus.Next(was, s, now, validUntilAfter(latest, now))
 	if v.Detail == runstatus.DetailAll {
 		s.ValidUntil = nil
 	}
 	return s, nil
+}
+
+func validUntilAfter(latest *runstatus.Status, now time.Time) time.Time {
+	if latest != nil && latest.ValidUntil != nil {
+		return *latest.ValidUntil
+	}
+	return now.Add(HeartbeatTTL)
 }
 
 func (j *judging) apply(a *App, c StateChange) error {

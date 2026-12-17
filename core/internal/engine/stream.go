@@ -349,6 +349,9 @@ func (a *App) FindStream(name string) (streams.Stream, error) {
 }
 
 func (a *App) StreamStates() map[string]*streams.StreamState {
+	if a.streamStates != nil {
+		return a.streamStates()
+	}
 	st, err := streams.LoadState(a.Layout.StreamState())
 	if err != nil {
 		return nil

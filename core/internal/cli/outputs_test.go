@@ -10,6 +10,7 @@ import (
 	"slices"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/spf13/cobra"
 
@@ -82,6 +83,20 @@ func TestWatchStatusFollowsTheDaemon(t *testing.T) {
 	enginetest.Daemon(t, a.Layout.Config())
 	if s := next(); s.ValidUntil == nil || slices.ContainsFunc(s.Reasons, func(r runstatus.Reason) bool { return strings.HasPrefix(r.Text, "the daemon isn't running") }) {
 		t.Fatalf("its daemon's: %+v", s)
+	}
+	more := make(chan string, 1)
+	go func() {
+		if lines.Scan() {
+			more <- lines.Text()
+		}
+	}()
+	for range 5 {
+		must(t, a.Changed())
+	}
+	select {
+	case line := <-more:
+		t.Fatalf("judging again with nothing changed printed %s", line)
+	case <-time.After(time.Second):
 	}
 	cancel()
 	go func() { _, _ = io.Copy(io.Discard, r) }()
