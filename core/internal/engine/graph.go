@@ -173,7 +173,7 @@ func (b brokenHook) Target() runstatus.Target {
 	return runstatus.Target{Hook: b.b.Name, Section: b.b.stored.Section}.Aimed("")
 }
 func (b brokenHook) Problems() []problem.Problem {
-	return []problem.Problem{{What: said.TextOf(b.b.Err), Severity: problem.Error, Fix: said.T("fix the file, or `", said.Cmd(Hooks.Name(), "delete", b.b.Name), "`")}}
+	return []problem.Problem{{What: said.T(b.b.Name+" doesn't load: ", said.TextOf(b.b.Err)), Severity: problem.Error, Fix: said.T("fix the file, or `", said.Cmd(Hooks.Name(), "delete", b.b.Name), "`")}}
 }
 
 func (a *App) judgement(g *graph, waiting []runstatus.Waiting, now time.Time) (*appNode, []runstatus.Entry, error) {
@@ -185,9 +185,11 @@ func (a *App) judgement(g *graph, waiting []runstatus.Waiting, now time.Time) (*
 	top.state.Store(a.coreState(g.daemonProblem(), waiting, g.ownStreams()))
 	var entries []runstatus.Entry
 	for _, b := range broken {
-		top.below = append(top.below, brokenHook{b: b})
+		n := brokenHook{b: b}
+		p := n.Problems()[0]
+		top.below = append(top.below, n)
 		entries = append(entries, runstatus.Entry{Name: b.Name, Shown: runstatus.Shown{Section: b.stored.Section}, Enabled: true,
-			Problems: []runstatus.Problem{{Text: said.TextOf(b.Err).String()}}})
+			Health: runstatus.HealthError, Summary: p.What.String(), Target: n.Target(), Problems: []runstatus.Problem{{Text: p.What.String(), Fix: p.Fix.String()}}})
 	}
 	for _, x := range all {
 		rd := g.assess(x)

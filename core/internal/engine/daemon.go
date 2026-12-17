@@ -50,7 +50,7 @@ func (a *App) Daemon(ctx context.Context) error {
 		b, err := Load(a.Layout.Config(), a.builtin, a.Plugins.Secrets)
 		if b != nil {
 			b.read()
-			b.passNow, b.gatherNow, b.keeps = wake.poke, changed.poke, true
+			b.passNow, b.gatherNow, b.streamStates, b.keeps = wake.poke, changed.poke, a.streamStates, true
 		}
 		return b, err
 	}
@@ -77,6 +77,7 @@ func (a *App) Daemon(ctx context.Context) error {
 
 	pl := newPipeline(ctx, a)
 	pl.wake = wake.poke
+	a.streamStates = pl.runner.States
 	pl.runNowAndWait(ctx, live.top().readingLoginPath, live.top().findingGaps)
 	gatherers := live.top().gatheringHooks()
 	live.checkPermissions()

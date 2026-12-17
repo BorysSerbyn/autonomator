@@ -207,6 +207,19 @@ func sleepCtx(ctx context.Context, d time.Duration) bool {
 	}
 }
 
+func (r *Runner) States() map[string]*StreamState {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	r.ready()
+	out := make(map[string]*StreamState, len(r.state.Streams))
+	for name, st := range r.state.Streams {
+		c := *st
+		c.Seen = nil
+		out[name] = &c
+	}
+	return out
+}
+
 func (r *Runner) cursor(stream string) string {
 	r.mu.Lock()
 	defer r.mu.Unlock()
