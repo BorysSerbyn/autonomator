@@ -18,6 +18,7 @@ import (
 type daemonSocket struct {
 	load      func() error
 	judge     func(note bool) (*runstatus.Status, error)
+	view      func(q StatusQuery, was *runstatus.Status) (*runstatus.Status, error)
 	latest    func() (*runstatus.Status, <-chan struct{})
 	ready     <-chan struct{}
 	changed   func()
@@ -62,34 +63,57 @@ func (d *daemonSocket) serve(ctx context.Context, c net.Conn) {
 	if conn.Send(remote.Message{Type: "hello", Hello: hello}) != nil {
 		return
 	}
-	go d.follow(ctx, conn)
+	watching := false
 	for {
 		var req serve.Request
 		if err := conn.Receive(&req); err != nil {
 			return
 		}
-		if conn.Send(remote.Message{Type: "response", Response: d.answer(ctx, req, connLog{conn})}) != nil {
+		res := d.answer(ctx, req, connLog{conn})
+		if req.Command == askWatch && res.ExitCode == 0 && !watching {
+			watching = true
+			defer d.follow(ctx, conn, queryOf(req.Args))()
+		}
+		if conn.Send(remote.Message{Type: "response", Response: res}) != nil {
 			return
 		}
 	}
 }
 
-func (d *daemonSocket) follow(ctx context.Context, conn *serve.Conn) {
-	var sent *runstatus.Status
-	for {
-		s, changed := d.latest()
-		if s != nil && s != sent {
-			if conn.Send(remote.Message{Type: "status", Status: s}) != nil {
-				return
+func (d *daemonSocket) follow(ctx context.Context, conn *serve.Conn, v StatusQuery) (stop func()) {
+	ctx, stop = context.WithCancel(ctx)
+	go func() {
+		<-d.ready
+		var sent *runstatus.Status
+		var last []byte
+		for {
+			_, changed := d.latest()
+			s, err := d.view(v, sent)
+			if err == nil && s != nil {
+				msg := remote.Message{Type: "ping"}
+				if b, _ := json.Marshal(s); string(b) != string(last) {
+					msg, sent, last = remote.Message{Type: "status", Status: s}, s, b
+				}
+				if conn.Send(msg) != nil {
+					return
+				}
 			}
-			sent = s
+			select {
+			case <-ctx.Done():
+				return
+			case <-changed:
+			}
 		}
-		select {
-		case <-ctx.Done():
-			return
-		case <-changed:
-		}
+	}()
+	return stop
+}
+
+func queryOf(args map[string]any) StatusQuery {
+	var v StatusQuery
+	if raw, err := json.Marshal(args); err == nil {
+		_ = json.Unmarshal(raw, &v)
 	}
+	return v.normal()
 }
 
 func (d *daemonSocket) answer(ctx context.Context, req serve.Request, log io.Writer) *serve.Response {
@@ -104,7 +128,10 @@ func (d *daemonSocket) answer(ctx context.Context, req serve.Request, log io.Wri
 	switch {
 	case err != nil:
 	case req.Command == askStatus:
-		out, err = d.judge(false)
+		out, err = d.view(queryOf(req.Args), nil)
+	case req.Command == askWatch:
+		v := queryOf(req.Args)
+		_, err = d.view(v, nil)
 	case req.Command == askChanged:
 		if err = d.load(); err == nil {
 			out, err = d.judge(true)

@@ -28,7 +28,7 @@ func (j *judging) judge(note bool) (*runstatus.Status, error) {
 	var err error
 	if note {
 		s, err = j.live.judge(j.latest, now, now.Add(HeartbeatTTL))
-	} else if s, err = j.live.status(now); err == nil {
+	} else if s, err = j.live.status(now, appQuery); err == nil {
 		s = runstatus.Next(j.latest, s, now, now.Add(HeartbeatTTL))
 	}
 	if s != nil {
@@ -36,6 +36,30 @@ func (j *judging) judge(note bool) (*runstatus.Status, error) {
 		j.announce()
 	}
 	return s, err
+}
+
+func (j *judging) view(v StatusQuery, was *runstatus.Status) (*runstatus.Status, error) {
+	if v.normal() == appQuery {
+		if was == nil {
+			return j.judge(false)
+		}
+		s, _ := j.now()
+		return s, nil
+	}
+	now := time.Now()
+	s, err := j.live.status(now, v)
+	if err != nil {
+		return nil, err
+	}
+	validUntil := now.Add(HeartbeatTTL)
+	if latest, _ := j.now(); latest != nil && latest.ValidUntil != nil {
+		validUntil = *latest.ValidUntil
+	}
+	s = runstatus.Next(was, s, now, validUntil)
+	if v.Detail == runstatus.DetailAll {
+		s.ValidUntil = nil
+	}
+	return s, nil
 }
 
 func (j *judging) apply(a *App, c StateChange) error {

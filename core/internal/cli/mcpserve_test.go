@@ -5,7 +5,6 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"maps"
 	"net/http"
 	"net/url"
 	"os"
@@ -208,9 +207,11 @@ func TestMCPServesEvery660ToolWithItsArguments(t *testing.T) {
 				t.Errorf("%s: 6.6.0's %s isn't served", mode, name)
 				continue
 			}
-			got := slices.Sorted(maps.Keys(properties(tool)))
-			if !slices.Equal(got, args) {
-				t.Errorf("%s: %s takes %v, 6.6.0's took %v", mode, name, got, args)
+			got := properties(tool)
+			for _, arg := range args {
+				if _, ok := got[arg]; !ok {
+					t.Errorf("%s: %s no longer takes 6.6.0's %s", mode, name, arg)
+				}
 			}
 		}
 	}

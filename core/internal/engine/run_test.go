@@ -116,7 +116,7 @@ func TestRecoveryIsAGoodRunAfterANotifiedRed(t *testing.T) {
 	if err := a.Changed(); err != nil {
 		t.Fatal(err)
 	}
-	if s, err := a.Status(context.Background()); err != nil || s.Entries[0].Health == runstatus.HealthError {
+	if s, err := a.Status(context.Background(), engine.StatusQuery{}); err != nil || s.Entries[0].Health == runstatus.HealthError {
 		t.Fatalf("still red: %v", err)
 	}
 	redNotifications(t, a, 1)

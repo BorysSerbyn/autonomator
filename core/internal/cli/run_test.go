@@ -42,7 +42,7 @@ func TestSetupIsTheSetupProblems(t *testing.T) {
 	}
 	src := "---\nautonomator.outcome: {done: It did it., nothingToDo: []}\nautonomator.schedule: \"20 9 * * 1-5\"\n---\nGo.\n"
 	mustCLI(t, cfg, "routines", "create", "fresh", "--source", src)
-	status := func() *runstatus.Status { return ok(a.Status(context.Background()))(t) }
+	status := func() *runstatus.Status { return ok(a.Status(context.Background(), engine.StatusQuery{}))(t) }
 	freshSetup := func(r runstatus.Reason) bool { return r.Setup && strings.Contains(r.Text, "fresh") }
 	if p := setupAbout(t, cfg, "fresh"); !hasAction(p, "trust", "automations", "trust", "fresh", "--yes") || !p.Review || p.Hook != "fresh" ||
 		!slices.ContainsFunc(status().Reasons, freshSetup) {

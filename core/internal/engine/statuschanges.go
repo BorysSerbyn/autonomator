@@ -41,7 +41,12 @@ func keyOf(n Node) (key string, notified bool) {
 	case *remoteNode:
 		return "remote:" + n.Name(), false
 	}
-	return "", false
+	return n.Name(), false
+}
+
+func nodeKey(n Node) string {
+	key, _ := keyOf(n)
+	return key
 }
 
 func (a *App) noteChanges(top *appNode, s *runstatus.Status, now time.Time) error {

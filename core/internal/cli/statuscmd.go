@@ -5,6 +5,8 @@ import (
 	"encoding/json"
 	"fmt"
 	"io"
+	"slices"
+	"strings"
 
 	"github.com/BorysSerbyn/autonomator/core/internal/edge"
 	"github.com/BorysSerbyn/autonomator/core/internal/edge/views"
@@ -17,42 +19,55 @@ import (
 
 func newStatusCmd() *cobra.Command {
 	var watch bool
+	var detail string
 	cmd := &cobra.Command{
-		Use:   "status",
-		Short: "Show the app's status: health, why, and each " + edge.Noun + "'s last and next run",
-		Long: "The run status the daemon keeps: health (error: something's wrong; attention: nothing is, but " +
-			"something waits for me to acknowledge it; ok; none: no " + edge.Nouns + " on) with the reasons, whether an " + edge.Noun + " " +
-			"is running, and each " + edge.Noun + "'s last and next run. Past validUntil the daemon isn't responding. " +
-			"--watch prints it again, one JSON line each time it changes, until stopped (frontends follow it so).",
+		Use:   "status [<name>]",
+		Short: "Show the status of the app, or of one thing in it, and of what's below it",
+		Long: "The status the daemon judges, of the app or of the thing named (an " + edge.Noun + ", a remote, a sign-in, a " +
+			"permission, a plugin, a stream: its name, or its kind and name as in nodes, like sign-in:google) and " +
+			"everything below it. Health is error (something's wrong), attention (nothing is, but something waits for me: " +
+			"a notification to acknowledge, gaps to catch up), ok, or none (nothing on). --detail picks how much: line, " +
+			"the verdict and a line for each " + edge.Noun + " and remote below; problems (the default), also every problem " +
+			"below, each once, with its fix; all, also every node below, each with its own verdict, problems and what below " +
+			"it stops it. Past validUntil the daemon isn't responding; with all there's no validUntil. --watch prints it " +
+			"again, one JSON line each time it changes, until stopped (frontends follow it so).",
 		Annotations: readOnly(),
-		Args:        cobra.NoArgs,
-		RunE: withApp(func(cmd *cobra.Command, a *engine.App, _ []string) error {
-			if watch {
-				watchStatus(cmd.Context(), a, cmd.OutOrStdout())
-				return nil
+		Args:        cobra.MaximumNArgs(1),
+		RunE: withApp(func(cmd *cobra.Command, a *engine.App, args []string) error {
+			v := engine.StatusQuery{Detail: runstatus.Detail(detail)}
+			if !slices.Contains(runstatus.Details, v.Detail) {
+				return fmt.Errorf("--detail %q: one of line, problems, all", detail)
 			}
-			s, err := a.Status(cmd.Context())
+			if len(args) > 0 {
+				v.Head = args[0]
+			}
+			if watch {
+				return watchStatus(cmd.Context(), a, v, cmd.OutOrStdout())
+			}
+			s, err := a.Status(cmd.Context(), v)
 			if err != nil {
 				return err
 			}
+			s = views.StatusAt(s, v.Detail)
 			if wantsJSON(cmd) {
-				return writeJSON(cmd.OutOrStdout(), views.Status(s))
+				return writeJSON(cmd.OutOrStdout(), s)
 			}
-			printStatus(cmd.OutOrStdout(), views.Status(s))
+			printStatus(cmd.OutOrStdout(), s, v.Detail)
 			return nil
 		}),
 	}
 	cmd.Flags().BoolVar(&watch, "watch", false, "print it again, as one JSON line, each time it changes (until stopped)")
+	cmd.Flags().StringVar(&detail, "detail", string(runstatus.DetailProblems), "how much to show: line, problems or all")
 	hideFromMCP(cmd, "watch")
 	jsonFlag(cmd.Flags(), runstatus.Status{})
 	return cmd
 }
 
-func watchStatus(ctx context.Context, a *engine.App, w io.Writer) {
+func watchStatus(ctx context.Context, a *engine.App, v engine.StatusQuery, w io.Writer) error {
 	ctx, stop := context.WithCancel(ctx)
 	defer stop()
-	a.WatchStatus(ctx, func(s *runstatus.Status) {
-		b, err := json.Marshal(views.Status(s))
+	return a.WatchStatus(ctx, v, func(s *runstatus.Status) {
+		b, err := json.Marshal(views.StatusAt(s, v.Detail))
 		if err == nil {
 			_, err = w.Write(append(b, '\n'))
 		}
@@ -62,18 +77,39 @@ func watchStatus(ctx context.Context, a *engine.App, w io.Writer) {
 	})
 }
 
-func printStatus(w io.Writer, s *runstatus.Status) {
+func printStatus(w io.Writer, s *runstatus.Status, detail runstatus.Detail) {
 	if s.Summary != "" {
 		fmt.Fprintf(w, "%s: %s\n", s.Health, s.Summary)
 	} else {
 		fmt.Fprintln(w, s.Health)
 	}
+	if detail == runstatus.DetailLine {
+		for _, e := range s.Entries {
+			fmt.Fprintf(w, "- %s: %s\n", e.Name, e.Summary)
+		}
+	}
 	for _, r := range s.Reasons {
 		fmt.Fprintln(w, "-", r.Text)
+		if r.Detail != "" {
+			fmt.Fprintf(w, "    fix: %s\n", r.Detail)
+		}
 	}
 	for _, r := range s.Entries {
 		if c := r.CatchingUp; c != nil {
 			fmt.Fprintf(w, "%s: catching up, %d done, %d failed, %d to go\n", r.Name, c.Done, c.Failed, c.Left)
+		}
+	}
+	for _, n := range s.Nodes {
+		held := ""
+		if n.Held {
+			held = " (held)"
+		}
+		fmt.Fprintf(w, "%s: %s%s\n", n.Key, n.Health, held)
+		for _, p := range n.Problems {
+			fmt.Fprintf(w, "    %s: %s\n", p.Health, p.Text)
+		}
+		if len(n.Unmet) > 0 {
+			fmt.Fprintf(w, "    stopped by: %s\n", strings.Join(n.Unmet, ", "))
 		}
 	}
 }

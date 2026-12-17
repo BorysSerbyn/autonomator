@@ -122,10 +122,12 @@ func followStatus(ctx context.Context, a *engine.App) func() *runstatus.Status {
 	var latest atomic.Pointer[runstatus.Status]
 	first := make(chan struct{})
 	var once sync.Once
-	go a.WatchStatus(ctx, func(s *runstatus.Status) {
-		latest.Store(s)
-		once.Do(func() { close(first) })
-	})
+	go func() {
+		_ = a.WatchStatus(ctx, engine.StatusQuery{}, func(s *runstatus.Status) {
+			latest.Store(s)
+			once.Do(func() { close(first) })
+		})
+	}()
 	select {
 	case <-first:
 	case <-ctx.Done():

@@ -33,7 +33,7 @@ func streamPID(a *App, name string) int {
 }
 
 func statusHook(a *App, hook string) *runstatus.Entry {
-	s, err := a.Status(context.Background())
+	s, err := a.Status(context.Background(), StatusQuery{})
 	if err != nil {
 		return nil
 	}

@@ -2334,6 +2334,13 @@ components:
             - attention
             - none
           type: string
+        nodes:
+          description: |-
+            Nodes are every node at and below the one asked about, with detail all:
+            each with its own verdict, its own problems and what below it stops it.
+          items:
+            $ref: '#/components/schemas/RunStatusNode'
+          type: array
         open:
           $ref: '#/components/schemas/RunStatusTarget'
           description: |-
@@ -2587,6 +2594,55 @@ components:
         - occurrence
         - at
         - origin
+      type: object
+    RunStatusNode:
+      additionalProperties: false
+      properties:
+        below:
+          description: Below are the keys of the nodes directly below it.
+          items:
+            type: string
+          type: array
+        health:
+          description: |-
+            Health is its own verdict: the worst of its own problems (and its runs',
+            for an automation), not counting what's below it.
+          enum:
+            - ok
+            - error
+            - attention
+            - none
+          type: string
+        held:
+          description: |-
+            Held is true while its verdict is passing: a run of it is going, or it's
+            paused. A change in it then isn't one to tell.
+          type: boolean
+        key:
+          description: |-
+            Key names it in the tree, unique there: its kind and name
+            ("automation:standup", "sign-in:google"), or core for the app.
+          type: string
+        name:
+          type: string
+        problems:
+          description: Problems are its own, each with its fix.
+          items:
+            $ref: '#/components/schemas/RunStatusReason'
+          type: array
+        target:
+          $ref: '#/components/schemas/RunStatusTarget'
+          description: Target is what choosing it shows.
+        unmet:
+          description: Unmet are the keys of the nodes below it whose problems stop it.
+          items:
+            type: string
+          type: array
+      required:
+        - key
+        - name
+        - health
+        - target
       type: object
     RunStatusProblem:
       additionalProperties: false

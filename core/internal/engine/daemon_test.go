@@ -122,14 +122,16 @@ func TestACommandAskingWhileTheDaemonStartsWaitsForItsAnswer(t *testing.T) {
 	defer cancel()
 	ready := make(chan struct{})
 	close(ready)
-	answering := &daemonSocket{ready: ready, judge: func(bool) (*runstatus.Status, error) { return &runstatus.Status{Summary: "listening"}, nil },
+	answering := &daemonSocket{ready: ready, view: func(StatusQuery, *runstatus.Status) (*runstatus.Status, error) {
+		return &runstatus.Status{Summary: "listening"}, nil
+	},
 		latest: func() (*runstatus.Status, <-chan struct{}) { return nil, ctx.Done() }}
 	time.AfterFunc(300*time.Millisecond, func() {
 		if err := answering.listen(ctx, a.Layout.DaemonSocket()); err != nil {
 			t.Error(err)
 		}
 	})
-	if s := ok(a.Status(ctx))(t); s.Summary != "listening" {
+	if s := ok(a.Status(ctx, StatusQuery{}))(t); s.Summary != "listening" {
 		t.Fatalf("asked while the daemon started: %+v", s)
 	}
 }

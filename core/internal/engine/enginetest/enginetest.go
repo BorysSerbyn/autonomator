@@ -362,7 +362,7 @@ func Daemon(t *testing.T, cfg string, plugins ...pluginapi.Plugin) (stop func())
 	}
 	t.Cleanup(stop)
 	for deadline := time.Now().Add(10 * time.Second); time.Now().Before(deadline); time.Sleep(20 * time.Millisecond) {
-		if s, err := a.Status(ctx); err == nil && s.ValidUntil != nil {
+		if s, err := a.Status(ctx, engine.StatusQuery{}); err == nil && s.ValidUntil != nil {
 			return stop
 		}
 	}

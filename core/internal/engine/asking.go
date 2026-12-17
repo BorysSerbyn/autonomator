@@ -7,6 +7,7 @@ import (
 	"errors"
 	"io"
 	"net"
+	"sync/atomic"
 	"time"
 
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/problem"
@@ -25,6 +26,7 @@ const (
 	askApply      = "apply"
 	askQuestion   = "question"
 	askPermission = "permission"
+	askWatch      = "watch"
 )
 
 var watchRetry = time.Second
@@ -33,16 +35,24 @@ type socketPath string
 
 func (p socketPath) Dial() (io.ReadWriteCloser, error) { return net.Dial("unix", string(p)) }
 
-func (a *App) Status(ctx context.Context) (*runstatus.Status, error) { return a.ask(ctx, askStatus) }
+func (a *App) Status(ctx context.Context, v StatusQuery) (*runstatus.Status, error) {
+	return a.ask(ctx, askStatus, v.args())
+}
+
+func (v StatusQuery) args() map[string]any {
+	return map[string]any{"head": v.Head, "detail": string(v.normal().Detail)}
+}
 
 func (a *App) Changed() error {
 	ctx, cancel := context.WithTimeout(context.Background(), answerWait)
 	defer cancel()
-	_, err := a.ask(ctx, askChanged)
+	_, err := a.ask(ctx, askChanged, nil)
 	return err
 }
 
-func (a *App) WatchStatus(ctx context.Context, each func(*runstatus.Status)) {
+func (a *App) WatchStatus(ctx context.Context, v StatusQuery, each func(*runstatus.Status)) error {
+	ctx, stop := context.WithCancel(ctx)
+	defer stop()
 	var last []byte
 	show := func(s *runstatus.Status) {
 		if b, err := json.Marshal(s); err == nil && !bytes.Equal(b, last) {
@@ -50,10 +60,19 @@ func (a *App) WatchStatus(ctx context.Context, each func(*runstatus.Status)) {
 			each(s)
 		}
 	}
+	var refused atomic.Pointer[error]
 	l := serve.NewLink(socketPath(a.Layout.DaemonSocket()), nil, func(st remote.LinkState) {
 		if st.State != serve.Connected {
 			show(daemonDown())
+			return
 		}
+		go func() {
+			if res, err := st.Client.Do(ctx, askWatch, v.args()); err == nil && res.Err() != nil {
+				err = res.Err()
+				refused.Store(&err)
+				stop()
+			}
+		}()
 	}, func(m remote.Message) {
 		if m.Type == "status" && m.Status != nil {
 			show(m.Status)
@@ -61,10 +80,14 @@ func (a *App) WatchStatus(ctx context.Context, each func(*runstatus.Status)) {
 	})
 	l.MinBackoff, l.MaxBackoff = watchRetry, watchRetry
 	l.Run(ctx)
+	if err := refused.Load(); err != nil {
+		return *err
+	}
+	return nil
 }
 
-func (a *App) ask(ctx context.Context, command string) (*runstatus.Status, error) {
-	out, err := a.askFor(ctx, command, nil)
+func (a *App) ask(ctx context.Context, command string, args map[string]any) (*runstatus.Status, error) {
+	out, err := a.askFor(ctx, command, args)
 	if errors.Is(err, errDaemonDown) {
 		return daemonDown(), nil
 	}
