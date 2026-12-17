@@ -78,13 +78,13 @@ func (top *appNode) problems() []problem.Problem {
 }
 
 func statusSaying(problems []problem.Problem) *runstatus.Status {
-	s := &runstatus.Status{Reasons: []runstatus.Reason{}}
+	s := &runstatus.Status{Reasons: []runstatus.Reason{}, Open: runstatus.Target{Action: "show-app"}}
 	for _, p := range problems {
 		target := p.Target()
 		s.Reasons = append(s.Reasons, runstatus.Reason{Target: target, Text: p.What.String(), Detail: p.Fix.String(),
 			Health: runstatus.Health(p.Severity), Failed: target.Run != "" && !target.Gaps, Setup: p.Setup})
 		if p.Setup {
-			s.Setup++
+			s.Setup, s.Open.Action = s.Setup+1, "show-setup"
 		}
 	}
 	return s

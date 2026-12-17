@@ -7,6 +7,9 @@
     "health": "attention",
     "summary": "timesheet: 1 run to catch up, Tue 8 Dec 13:00",
     "busy": false,
+    "open": {
+      "action": "show-app"
+    },
     "routines": [
       {
         "name": "timesheet",

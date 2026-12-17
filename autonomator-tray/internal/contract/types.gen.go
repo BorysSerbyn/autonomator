@@ -507,6 +507,7 @@ type RunStatus struct {
 	Health                  string             `json:"health"`
 	Setup                   int                `json:"setup,omitempty"`
 	PendingAcknowledgements int                `json:"pendingAcknowledgements,omitempty"`
+	Open                    RunStatusTarget    `json:"open"`
 	Waiting                 []RunStatusWaiting `json:"waiting,omitempty"`
 	Busy                    bool               `json:"busy"`
 	Summary                 string             `json:"summary,omitempty"`
@@ -585,6 +586,7 @@ type RunStatusRemote struct {
 	Problem     string            `json:"problem,omitempty"`
 	Health      string            `json:"health,omitempty"`
 	Reasons     []RunStatusReason `json:"reasons,omitempty"`
+	Text        string            `json:"text,omitempty"`
 	StateText   string            `json:"stateText,omitempty"`
 }
 

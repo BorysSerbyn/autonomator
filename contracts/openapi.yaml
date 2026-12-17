@@ -2076,6 +2076,11 @@ components:
             StateText says State, its version (after App, if any) and since when, in words
             ("connected · 6.6.0 · since Today at 09:20").
           type: string
+        text:
+          description: |-
+            Text heads its section, under its name: its worst problem, or StateText
+            when it has none.
+          type: string
         version:
           description: Version is its core's, as it last said.
           type: string
@@ -2332,6 +2337,11 @@ components:
             - attention
             - none
           type: string
+        open:
+          $ref: '#/components/schemas/RunStatusTarget'
+          description: |-
+            Open is what opening the app shows: setup while a setup problem is open
+            (show-setup), else the app's main window (show-app).
         pendingAcknowledgements:
           description: |-
             PendingAcknowledgements is how many notifications wait for me to
@@ -2352,9 +2362,11 @@ components:
           type: array
         routines:
           description: |-
-            Entries are everything that runs, here and on the remotes, by name:
-            each with its last run, its health and summary; one that listens to a
-            stream has Stream.
+            Entries are everything that runs, here and on the remotes, in the
+            order of what matters most: those running, then those with a problem,
+            then the rest, each this core's own first, then by name. Each has its
+            last run, its health and summary; one that listens to a stream has
+            Stream.
           items:
             $ref: '#/components/schemas/RunStatusEntry'
           type: array
@@ -2388,6 +2400,7 @@ components:
         - schemaVersion
         - updatedAt
         - health
+        - open
         - busy
         - routines
       type: object
@@ -2727,6 +2740,11 @@ components:
           description: |-
             StateText says State, its version (after App, if any) and since when, in words
             ("connected · 6.6.0 · since Today at 09:20").
+          type: string
+        text:
+          description: |-
+            Text heads its section, under its name: its worst problem, or StateText
+            when it has none.
           type: string
         version:
           description: Version is its core's, as it last said.

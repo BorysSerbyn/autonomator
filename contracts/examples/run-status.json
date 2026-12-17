@@ -4,6 +4,9 @@
   "validUntil": "2026-11-17T08:06:00Z",
   "health": "error",
   "busy": false,
+  "open": {
+    "action": "show-app"
+  },
   "routines": [
     {
       "name": "weekly-report",

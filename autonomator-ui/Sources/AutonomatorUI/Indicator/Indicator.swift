@@ -117,14 +117,10 @@ final class Indicator: NSObject, NSMenuDelegate {
     }
 
     private func addRows(
-        _ rows: (rows: [MenuRow?], more: Int), to menu: NSMenu, action: Selector, all: Selector,
+        _ rows: (rows: [MenuRow], more: Int), to menu: NSMenu, action: Selector, all: Selector,
         open: @escaping (Target) -> Void
     ) {
         for row in rows.rows {
-            guard let row else {
-                menu.addItem(.separator())
-                continue
-            }
             let item = NSMenuItem(title: row.name, action: action, keyEquivalent: "")
             item.target = self
             item.representedObject = row.target

@@ -1252,7 +1252,7 @@ A routine, program or hook that isn't trusted (or whose stream isn't), never or 
 Since replaced, for run status, by "status is the tree's snapshot, written by one function": an untrusted automation that's on is a reason of its own, `error` and `setup`; it notifies nothing, as no setup step does, and `turnOn` left run status. Since "setup is the setup problems", one never started is a reason too, on or off, and one paused afterwards isn't.
 
 ## Decision: a reopen from a notification click is told by its sender
-macOS delivers a click on one of the app's notifications twice: the notification response, then a reopen Apple event sent by `usernoted`, the same event Finder, Spotlight and Launchpad send. autonomator-ui answers a reopen with Setup or Settings, so it reads the reopen's sender (its PID, then its executable) and opens nothing for one from `usernoted`: the click alone decides what opens.
+macOS delivers a click on one of the app's notifications twice: the notification response, then a reopen Apple event sent by `usernoted`, the same event Finder, Spotlight and Launchpad send. autonomator-ui answers a reopen with the window run status's `open` names, so it reads the reopen's sender (its PID, then its executable) and opens nothing for one from `usernoted`: the click alone decides what opens.
 
 ### Rejected
 - **Ignoring a reopen near a click in time**: a guess about timing, which a slow machine or a quick second open breaks
@@ -1487,20 +1487,21 @@ A core's run history can be large (every run, with its tool calls), and it's rar
 - **A cache of remotes' history on the desktop**: storage and syncing for what's read rarely; can come later if paging proves slow
 - **Paging by offset**: a run added between pages shifts every page by one
 
-## Decision: the menu lists remotes' rows in one list, named with their remote
-The menu's Routines › lists mine, then a separator, then every remote's rows together, each as `<remote>:<name>`, with no heading per remote. The menu is for a glance and a click: the prefix says where a row is, as the CLI names it; a remote's state and when it was last seen are the window's, where each remote has its own section.
+## Decision: the menu lists remotes' rows with mine, named with their remote
+The menu's Automations › lists every row, mine and the remotes', in one list, each of a remote's as `<remote>:<name>`, with no heading per remote. The menu is for a glance and a click: the prefix says where a row is, as the CLI names it; a remote's state and when it was last seen are the window's, where each remote has its own section, headed by its worst problem as the core words it.
 
 ### Rejected
 - **A section per remote, under its name**: as the window has them; in a menu it's noise for a fact a click away
+- **Mine, then a separator, then the remotes'**: a remote is an extension of mine, and a running or failing row of a remote matters as much as one of mine
 - **Rows by name alone**: two remotes' rows of the same name couldn't be told apart, nor a remote's from mine
 
-## Decision: the menu shows at most 10 routines or hooks, running and failing ones first
-Routines › shows at most 10 rows, then "And N more…", opening the window's list. A menu of dozens of rows outgrows the screen and stops being a glance. Which 10: those running, then those failing or needing attention, then the rest, each in the order the list has them, and the 10 kept in that order, so rows don't jump about as runs start and end more than they must. What's happening and what's wrong are what I open the menu for; a quiet routine is a click away in the window. Each frontend chooses them from `status --watch`'s rows, as it already lists them: it's how a menu lays rows out, not a rule about routines.
+## Decision: status lists what matters most first, and the menu shows its first 10
+Run status gives its entries in the order of what matters most: those running, then those failing or needing attention, then the rest, each mine before a remote's, then by name. Automations › shows the first 10, then "And N more…", opening the window's list. A menu of dozens of rows outgrows the screen and stops being a glance, and what's happening and what's wrong are what I open the menu for. The order is the core's, so each frontend shows it as is and none ranks rows of its own.
 
 ### Rejected
-- **The first 10 by name**: a running or failing routine past the tenth wouldn't show, and the menu is where I look for those
-- **Running and failing ones moved to the top**: rows would reorder with every run; the dot already says which is which
-- **Remote rows only in the window**: a remote's routine would then be the one thing the menu can't open
+- **Each frontend choosing its 10** (what it was: Swift's `MenuRow.list` and the tray's ranking alike): the same rule twice, outside the core
+- **The first 10 by name**: a running or failing row past the tenth wouldn't show
+- **The 10 kept in the list's order**, so rows don't jump about as runs start and end: the rule took a paragraph to say, and the dot moving with its row is what a glance follows
 
 ## Decision: the Linux tray's menu is widened by padding its version line
 dbusmenu has no width: the desktop (GNOME's AppIndicator extension, KDE) sizes the menu to its widest row, which with short names leaves a narrow menu. The version line, the menu's first row and disabled, is padded with figure spaces to a fixed number of characters (`tray.MenuWidth`), so the menu is about 240 points wide. Figure spaces are neither trimmed nor collapsed by GTK, St or Qt labels. The Windows tray shares the menu, and is widened the same way.

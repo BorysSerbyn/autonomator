@@ -118,9 +118,9 @@ func (k *remoteKeeper) heard(n *remoteNode, m remote.Message) {
 }
 
 func (k *remoteKeeper) update(n *remoteNode, told bool, write func(*remoteState)) {
-	was := n.followed().Remote
+	was := runstatus.Normalized(n.state.Load().followed.Remote)
 	n.change(write)
-	if told || !reflect.DeepEqual(was, n.followed().Remote) {
+	if told || !reflect.DeepEqual(was, runstatus.Normalized(n.state.Load().followed.Remote)) {
 		k.changed()
 	}
 }

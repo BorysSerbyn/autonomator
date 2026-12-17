@@ -1,10 +1,10 @@
 package runstatus
 
 import (
+	"cmp"
 	"encoding/json"
 	"fmt"
 	"slices"
-	"sort"
 	"strings"
 	"time"
 
@@ -39,8 +39,8 @@ func (s *Status) Until(validUntil time.Time) *Status {
 }
 
 func (s *Status) settle(now time.Time) {
-	sort.Slice(s.Entries, func(i, j int) bool {
-		return s.Entries[i].Remote < s.Entries[j].Remote || s.Entries[i].Remote == s.Entries[j].Remote && s.Entries[i].Name < s.Entries[j].Name
+	slices.SortFunc(s.Entries, func(a, b Entry) int {
+		return cmp.Or(cmp.Compare(a.rank(), b.rank()), cmp.Compare(a.Remote, b.Remote), cmp.Compare(a.Name, b.Name))
 	})
 	if s.Entries == nil {
 		s.Entries = []Entry{}
@@ -70,6 +70,16 @@ func (s *Status) Own() *Status {
 	own.Entries = slices.DeleteFunc(slices.Clone(s.Entries), func(e Entry) bool { return e.Remote != "" })
 	own.Health = own.verdict()
 	return &own
+}
+
+func (r Entry) rank() int {
+	switch {
+	case r.Running:
+		return 0
+	case r.Health == HealthError, r.Health == HealthAttention:
+		return 1
+	}
+	return 2
 }
 
 func (r *Entry) Settle(now time.Time) {

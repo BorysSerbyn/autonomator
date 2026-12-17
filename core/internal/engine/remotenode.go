@@ -52,6 +52,9 @@ func (n *remoteNode) change(write func(*remoteState)) {
 func (n *remoteNode) followed() Followed {
 	f := n.state.Load().followed
 	f.Remote = runstatus.Normalized(f.Remote)
+	if ps := n.Problems(); len(ps) > 0 {
+		f.Text = append(problem.Errors(ps), ps...)[0].What.String()
+	}
 	return f
 }
 

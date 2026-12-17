@@ -67,7 +67,7 @@ struct RemoteSectionsView<Row: RemoteRow, RowView: View>: View {
             let section = sections[index]
             VStack(alignment: .leading, spacing: 2) {
                 Text(section.remote ?? "").font(.headline)
-                Text(section.stateText(status)).font(.subheadline).foregroundStyle(.secondary)
+                Text(section.text(status)).font(.subheadline).foregroundStyle(.secondary)
             }
             .padding(.top, 6)
             RowsCard(rows: section.rows, dividerInset: dividerInset, row: row)

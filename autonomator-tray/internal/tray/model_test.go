@@ -181,7 +181,7 @@ func TestTheMenu(t *testing.T) {
 		}, tail(
 			MenuItem{Text: "timesheet — 3 runs to catch up", Health: "attention", Action: row("timesheet")},
 		)...), nil},
-		{"remote rows: after mine, below a separator, named with their remote, opening theirs", lineHooks, fresh, append([]MenuItem{
+		{"remote rows: in the status's order with mine, named with their remote, opening theirs", lineHooks, fresh, append([]MenuItem{
 			version,
 			{Text: "open-meet can't run", Health: "error", Action: review(AutomationWindow, "open-meet")},
 			{Text: "brief failed", Health: "error", Action: onRun(AutomationWindow, "brief", "brief/r1")},
@@ -192,7 +192,6 @@ func TestTheMenu(t *testing.T) {
 			MenuItem{Text: "standup — Next: tomorrow 09:20", Health: "ok", Action: row("standup")},
 			MenuItem{Text: "brief — Paused", Health: "none", Action: row("brief")},
 			MenuItem{Text: "open-meet — open-meet can't run", Health: "error", Action: row("open-meet")},
-			separator(),
 			MenuItem{Text: "homelab:backup — Next: 02:00", Health: "ok", Action: row("homelab:backup")},
 			MenuItem{Text: "nas:sync", Health: "none", Action: row("nas:sync")},
 			MenuItem{Text: "homelab:tell — tell can't run", Health: "error", Action: row("homelab:tell")},
@@ -211,22 +210,21 @@ func TestTheMenu(t *testing.T) {
 	}
 }
 
-func TestTheMenuShowsTenRowsRunningAndProblemsFirstAndTheirCountBeyond(t *testing.T) {
+func TestTheMenuShowsTheFirstTenRowsAndTheCountBeyond(t *testing.T) {
 	s := status(t, lineOK)
 	s.Entries = nil
 	for i := 1; i <= 12; i++ {
 		s.Entries = append(s.Entries, contract.RunStatusEntry{Name: fmt.Sprintf("r%02d", i), Health: "ok"})
 	}
-	s.Entries[10].Health, s.Entries[11].Running = "error", true
 	var got []string
 	for _, it := range Menu("Acme", "1.0", s, fresh, true, updatesItem)[5].Submenu[2:] {
-		got = append(got, fmt.Sprintf("%s %s %v", it.Text, it.Health, it.Dim))
+		got = append(got, it.Text)
 	}
 	want := []string{}
-	for i := 1; i <= 8; i++ {
-		want = append(want, fmt.Sprintf("r%02d ok false", i))
+	for i := 1; i <= 10; i++ {
+		want = append(want, fmt.Sprintf("r%02d", i))
 	}
-	want = append(want, "r11 error false", "r12 ok true", "  false", "And 2 more…  false")
+	want = append(want, "", "And 2 more…")
 	if !reflect.DeepEqual(got, want) {
 		t.Errorf("got %q\nwant %q", got, want)
 	}
@@ -271,18 +269,6 @@ func TestATargetOpensWhatItsActionSays(t *testing.T) {
 		if got := Target(c.target); !reflect.DeepEqual(got, c.want) {
 			t.Errorf("%+v: %+v, want %+v", c.target, got, c.want)
 		}
-	}
-}
-
-func TestReopenWindowFollowsSetupLeft(t *testing.T) {
-	if w := ReopenWindow(&contract.RunStatus{Setup: 1}); w.Kind != SetupWindow {
-		t.Fatal(w)
-	}
-	if w := ReopenWindow(&contract.RunStatus{}); w.Kind != SettingsWindow {
-		t.Fatal(w)
-	}
-	if w := ReopenWindow(nil); w.Kind != SettingsWindow {
-		t.Fatal(w)
 	}
 }
 
