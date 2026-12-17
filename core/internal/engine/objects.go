@@ -55,7 +55,7 @@ type graph struct {
 	installing map[string]bool
 	grew       atomic.Bool
 	scheduler  atomic.Pointer[said.Text]
-	remotes    atomic.Pointer[[]*remoteNode]
+	sshAgent   string
 	appClaims  sync.Map
 }
 
@@ -69,22 +69,6 @@ func (g *graph) fillAgain() {
 	g.mu.Lock()
 	defer g.mu.Unlock()
 	g.used = map[string]bool{}
-}
-
-func (g *graph) remoteNodes() []*remoteNode {
-	if n := g.remotes.Load(); n != nil {
-		return *n
-	}
-	return nil
-}
-
-func (g *graph) remoteNode(name string) *remoteNode {
-	for _, n := range g.remoteNodes() {
-		if n.name == name {
-			return n
-		}
-	}
-	return nil
 }
 
 func (g *graph) schedulerProblem() said.Text {

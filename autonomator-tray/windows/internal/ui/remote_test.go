@@ -14,10 +14,9 @@ const remoteRoutines = `[{"name":"standup","path":"p","servers":[],"tools":[],"e
   "remote":"homelab","remoteState":"unreachable"}]`
 
 func remoteStatus() *contract.RunStatus {
-	seen := time.Date(2026, 11, 21, 11, 0, 0, 0, time.UTC)
 	until := time.Date(2099, 1, 1, 0, 0, 0, 0, time.UTC)
 	return &contract.RunStatus{SchemaVersion: 3, ValidUntil: &until, Health: "error", Entries: []contract.RunStatusEntry{{Name: "homelab:backup", Remote: "homelab"}},
-		Remotes: []contract.RunStatusRemote{{Name: "homelab", State: "unreachable", Health: "error", LastSeen: &seen, Text: "homelab can't be reached"}}}
+		Remotes: []contract.RunStatusRemote{{Name: "homelab", State: "unreachable", Health: "error", Text: "can't reach homelab"}}}
 }
 
 func TestRemoteRoutinesHaveTheirOwnSection(t *testing.T) {
@@ -27,7 +26,7 @@ func TestRemoteRoutinesHaveTheirOwnSection(t *testing.T) {
 	r.now = noon
 	r.Update(remoteStatus())
 	c := r.Content()
-	mustShow(t, c, "standup", "homelab can't be reached", "homelab:backup")
+	mustShow(t, c, "standup", "can't reach homelab", "homelab:backup")
 	if len(buttons(c, "Turn On…")) != 0 {
 		t.Fatal("a remote routine offers Turn On…")
 	}

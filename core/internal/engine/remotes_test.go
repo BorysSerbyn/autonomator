@@ -1,12 +1,17 @@
 package engine
 
 import (
+	"context"
+	"encoding/json"
 	"slices"
 	"strings"
 	"testing"
 	"time"
 
 	"github.com/BorysSerbyn/autonomator/core/internal/config"
+	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/dispatch"
+	"github.com/BorysSerbyn/autonomator/core/internal/occurrence"
+	"github.com/BorysSerbyn/autonomator/core/internal/remote"
 	"github.com/BorysSerbyn/autonomator/core/internal/runstatus"
 )
 
@@ -25,6 +30,11 @@ func TestAuthorizedKeys(t *testing.T) {
 	}
 }
 
+func hearOn(n *remoteNode, a *App, evs ...occurrence.Observed) {
+	d := dispatch.Due{Occurrence: occurrence.Of(n.hook.Name, occurrence.OnEvent, evs...)}
+	n.hook.run(context.Background(), a, d, func(run runstatus.Run, _ bool) { n.hook.last.Store(&run) })
+}
+
 func TestARemoteThatCantBeReachedSaysWhyAndHowToLook(t *testing.T) {
 	a := testApp(t)
 	for _, name := range []string{"homelab", "pi"} {
@@ -34,16 +44,22 @@ func TestARemoteThatCantBeReachedSaysWhyAndHowToLook(t *testing.T) {
 	}
 	now := time.Now()
 	g := newGraph()
-	nodes := []*remoteNode{
-		newRemoteNode(runstatus.Remote{Name: "homelab", Destination: "me@homelab", State: runstatus.RemoteUnreachable, Since: now, Problem: "timed out"}, "no agent"),
-		newRemoteNode(runstatus.Remote{Name: "pi", State: runstatus.RemoteConnected, Since: now, Health: runstatus.HealthOK}, "no agent"),
+	g.sshAgent = "no agent"
+	g.load(reloaded(t, a))
+	heard := func(name string, h remote.Heard) {
+		raw, _ := json.Marshal(h)
+		var data map[string]any
+		_ = json.Unmarshal(raw, &data)
+		hearOn(g.remoteNode(name), g.current(), occurrence.Observed{ID: "1", Type: h.Type, Data: data, At: now})
 	}
-	g.remotes.Store(&nodes)
+	heard("homelab", remote.Heard{Message: remote.Message{Type: "unreachable"}, Problem: "timed out"})
+	heard("pi", remote.Heard{Message: remote.Message{Type: "connected"}})
+	heard("pi", remote.Heard{Message: remote.Message{Type: "status", Status: &runstatus.Status{Health: runstatus.HealthOK}}})
 	reasons := judgedOn(t, reloaded(t, a), g, now).Reasons
 	if !slices.ContainsFunc(reasons, func(r runstatus.Reason) bool {
-		return strings.HasPrefix(r.Text, "homelab can't be reached (since ") && strings.HasSuffix(r.Text, "): timed out") &&
+		return strings.HasPrefix(r.Text, "can't reach homelab (since ") && strings.HasSuffix(r.Text, "): timed out") &&
 			strings.HasPrefix(r.Detail, "no agent; run `ssh me@homelab` yourself")
-	}) || slices.ContainsFunc(reasons, func(r runstatus.Reason) bool { return r.Remote == "pi" || strings.HasPrefix(r.Text, "pi") }) {
+	}) || slices.ContainsFunc(reasons, func(r runstatus.Reason) bool { return r.Remote == "pi" || strings.Contains(r.Text, " pi") }) {
 		t.Fatalf("%+v", reasons)
 	}
 }

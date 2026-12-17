@@ -121,10 +121,6 @@
           "format": "date-time",
           "description": "Since is when it got to State."
         },
-        "lastSeen": {
-          "type": "string",
-          "format": "date-time"
-        },
         "problem": {
           "type": "string",
           "description": "Problem is what its session last said went wrong, as it said it."

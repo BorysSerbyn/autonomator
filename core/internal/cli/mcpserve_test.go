@@ -95,6 +95,9 @@ func TestMain(m *testing.M) {
 		_ = watch.Print(context.Background(), os.Stdout, os.Args[2:], 100*time.Millisecond)
 		os.Exit(0)
 	}
+	if len(os.Args) > 1 && os.Args[1] == engine.FollowCommand {
+		followForTests()
+	}
 	if os.Getenv(foreignEnv) != "" {
 		serveForeignHello()
 		os.Exit(0)

@@ -2,14 +2,18 @@ package engine
 
 import (
 	"encoding/json"
+	"slices"
+	"strings"
 	"sync"
 	"sync/atomic"
 	"time"
 
+	"github.com/BorysSerbyn/autonomator/core/internal/config"
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/problem"
 	"github.com/BorysSerbyn/autonomator/core/internal/notifications"
 	"github.com/BorysSerbyn/autonomator/core/internal/runstatus"
 	"github.com/BorysSerbyn/autonomator/core/internal/said"
+	"github.com/BorysSerbyn/autonomator/core/internal/streams"
 	"github.com/BorysSerbyn/autonomator/core/serve"
 )
 
@@ -24,6 +28,9 @@ func (f Followed) ReadOnly() bool { return f.Hello != nil && f.Hello.ReadOnlyKey
 
 type remoteNode struct {
 	name    string
+	agent   string
+	hook    *Hook
+	stream  streams.Run
 	writing sync.Mutex
 	state   atomic.Pointer[remoteState]
 }
@@ -31,13 +38,35 @@ type remoteNode struct {
 type remoteState struct {
 	followed Followed
 	notes    notifications.File
-	agent    string
 }
 
-func newRemoteNode(r runstatus.Remote, agent string) *remoteNode {
-	n := &remoteNode{name: r.Name}
-	n.state.Store(&remoteState{followed: Followed{Remote: r}, agent: agent})
+func newRemoteNode(name string, def config.RemoteCore, agent string) *remoteNode {
+	n := &remoteNode{name: name, agent: agent}
+	r := runstatus.Remote{Name: name, Destination: def.Destination, Command: def.Command, State: runstatus.RemoteUnknown}
+	n.state.Store(&remoteState{followed: Followed{Remote: r}})
 	return n
+}
+
+func (g *graph) remoteNodes() []*remoteNode {
+	g.mu.Lock()
+	defer g.mu.Unlock()
+	var out []*remoteNode
+	for key, n := range g.kept {
+		if r, ok := n.(*remoteNode); ok && g.installed[key] {
+			out = append(out, r)
+		}
+	}
+	slices.SortFunc(out, func(a, b *remoteNode) int { return strings.Compare(a.name, b.name) })
+	return out
+}
+
+func (g *graph) remoteNode(name string) *remoteNode {
+	for _, n := range g.remoteNodes() {
+		if n.name == name {
+			return n
+		}
+	}
+	return nil
 }
 
 func (n *remoteNode) change(write func(*remoteState)) {
@@ -69,17 +98,13 @@ func (n *remoteNode) Target() runstatus.Target {
 func (*remoteNode) Below() []Node { return nil }
 
 func (n *remoteNode) Problems() []problem.Problem {
-	st := n.state.Load()
-	r := st.followed.Remote
-	if r.Down() {
-		what, fix := runstatus.RemoteDown(r, time.Now()), runstatus.RemoteFix(r)
-		if r.Problem != "" {
-			what = said.T(what, ": "+r.Problem)
+	r := n.state.Load().followed.Remote
+	if run := n.hook.LastRun(); run != nil && run.Outcome == runstatus.OutcomeFailed {
+		fix := runstatus.RemoteFix(r)
+		if n.agent != "" && r.State == runstatus.RemoteUnreachable {
+			fix = said.T(n.agent+"; ", fix)
 		}
-		if st.agent != "" && r.State == runstatus.RemoteUnreachable {
-			fix = said.T(st.agent+"; ", fix)
-		}
-		return []problem.Problem{{What: what, Fix: fix, Severity: problem.Error}}
+		return []problem.Problem{{What: runstatus.RemoteDown(r, run.Reason, time.Now()), Fix: fix, Severity: problem.Error}}
 	}
 	var out []problem.Problem
 	for _, why := range r.Reasons {

@@ -63,7 +63,7 @@
     },
     {
       "action": "show-remotes",
-      "text": "homelab can't be reached (since today 07:50)",
+      "text": "can't reach homelab (since today 07:50): ssh: connect to host homelab port 22: Connection refused",
       "detail": "run `ssh homelab` yourself to see why, then `autono remotes check homelab`",
       "remote": "homelab",
       "health": "error"
@@ -74,7 +74,6 @@
       "name": "homelab",
       "state": "unreachable",
       "since": "2026-11-17T07:50:00Z",
-      "lastSeen": "2026-11-17T07:49:45Z",
       "problem": "ssh: connect to host homelab port 22: Connection refused",
       "health": "error"
     }

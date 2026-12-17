@@ -35,6 +35,9 @@ func TestMain(m *testing.M) {
 		_ = watch.Print(context.Background(), os.Stdout, os.Args[2:], 100*time.Millisecond)
 		os.Exit(0)
 	}
+	if len(os.Args) > 1 && os.Args[1] == FollowCommand {
+		time.Sleep(time.Hour)
+	}
 	checkAll = checkHere
 	undo := fakeCLIsOnPath()
 	codex.CodexLoginStatus = func(context.Context, string, codex.Protocol) (string, error) { return "", nil }

@@ -48,6 +48,7 @@ func (a *App) Daemon(ctx context.Context) error {
 		return b, err
 	}
 	live := a.held()
+	live.sshAgent = recordAgentProblem(a.Layout)
 	load := func() error {
 		b, err := reload()
 		if err == nil {
@@ -64,7 +65,6 @@ func (a *App) Daemon(ctx context.Context) error {
 	pl := newPipeline(ctx, a)
 	pl.wake = wake.poke
 	gatherers := live.top().gatherers
-	pl.gatherers = gatherers
 	live.checkPermissions()
 	permissionsAsked := newPermissionRequests(ctx, live, func() { pl.runNowAndWait(ctx, live.top().checkingPermissions) })
 	go keepAlive(ctx, judged)
@@ -74,8 +74,7 @@ func (a *App) Daemon(ctx context.Context) error {
 	if err := asked.listen(ctx, a.Layout.DaemonSocket()); err != nil {
 		return fmt.Errorf("listening for commands: %w", err)
 	}
-	remotes := newRemoteKeeper(notificationKeep(a.Layout), recordAgentProblem(a.Layout), func(n []*remoteNode) { live.remotes.Store(&n) }, wake.poke)
-	pass := passer(ctx, load, live, pl, remotes)
+	pass := passer(ctx, load, live, pl)
 
 	lastPrune, lastTick := time.Time{}, time.Now()
 	updates := newAutoUpdater()
@@ -100,7 +99,7 @@ func (a *App) Daemon(ctx context.Context) error {
 		}
 		select {
 		case <-ctx.Done():
-			shutdown(pl, remotes)
+			shutdown(pl)
 			return nil
 		case <-time.After(TickInterval):
 		case <-wake.c:
@@ -167,7 +166,7 @@ func (a *App) prepare() {
 	}
 }
 
-func passer(ctx context.Context, load func() error, live *graph, pl *pipeline, remotes *remoteKeeper) func() (*pass, error) {
+func passer(ctx context.Context, load func() error, live *graph, pl *pipeline) func() (*pass, error) {
 	apps, checked := &appKeeper{}, gapChecks{}
 	return func() (*pass, error) {
 		if live.current() == nil {
@@ -185,7 +184,6 @@ func passer(ctx context.Context, load func() error, live *graph, pl *pipeline, r
 		recoverHolds(ctx, cur)
 		apps.keep(ctx, cur, time.Now())
 		pl.sync(ctx, cur, p)
-		remotes.sync(ctx, cur.Config.Remotes, cur.remoteOtherApps())
 		p.app, p.now = cur, time.Now()
 		return p, nil
 	}
@@ -208,9 +206,9 @@ func (a *App) tick(ctx context.Context, pl *pipeline, plan func() (*pass, error)
 	judged.started()
 }
 
-func shutdown(pl *pipeline, remotes *remoteKeeper) {
+func shutdown(pl *pipeline) {
 	done := make(chan struct{})
-	go func() { pl.stop(); remotes.stop(); close(done) }()
+	go func() { pl.stop(); close(done) }()
 	select {
 	case <-done:
 	case <-time.After(30 * time.Second):
