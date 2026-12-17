@@ -137,7 +137,7 @@ func (a *App) reopenFailure(name string) *problem.Problem {
 	return &p
 }
 
-func recoverHolds(ctx context.Context, a *App) {
+func recoverHolds(ctx context.Context, a *App) error {
 	for _, name := range a.held().closedApps() {
 		unguard, ok := a.claimsOn(name).TryGuard()
 		if !ok {
@@ -146,6 +146,7 @@ func recoverHolds(ctx context.Context, a *App) {
 		a.reopenUnheld(ctx, name)
 		unguard()
 	}
+	return nil
 }
 
 func (a *App) quitApp(ctx context.Context, name string) error {

@@ -128,7 +128,7 @@ func TestAHoldKeepsAnAppClosedForItsRun(t *testing.T) {
 	if _, err := (settings.Store{Path: a.Layout.Config(), Extra: backup.Settings()}).Set("routines.backup.enabled", "true"); err != nil {
 		t.Fatal(err)
 	}
-	if (&appKeeper{}).keep(context.Background(), a.reloaded(t), time.Now()); starts(p.stops) != 0 {
+	if _ = (&appKeeper{}).keep(context.Background(), a.reloaded(t), time.Now()); starts(p.stops) != 0 {
 		t.Fatal("the keeper quit an app a routine holds")
 	}
 	held := inBackground(a, backup, false)
@@ -142,7 +142,7 @@ func TestAHoldKeepsAnAppClosedForItsRun(t *testing.T) {
 	if _, err := (settings.Store{Path: a.Layout.Config(), Extra: viewer.Settings()}).Set("routines.viewer.enabled", "true"); err != nil {
 		t.Fatal(err)
 	}
-	(&appKeeper{}).keep(context.Background(), a.reloaded(t), time.Now())
+	_ = (&appKeeper{}).keep(context.Background(), a.reloaded(t), time.Now())
 	if err := a.OpenExternalApp(context.Background(), "photos"); err == nil || !strings.Contains(err.Error(), "held closed by backup") {
 		t.Fatalf("opened while held: %v", err)
 	}
@@ -232,12 +232,12 @@ func TestAClosedAppIsReopenedOnceNoHoldRemains(t *testing.T) {
 		t.Fatal(err)
 	}
 	a.changeClosed("photos", &closedApp{WasRunning: true})
-	recoverHolds(context.Background(), a)
+	_ = recoverHolds(context.Background(), a)
 	if starts(p.starts) != 0 {
 		t.Fatal("reopened while a hold remained")
 	}
 	live()
-	recoverHolds(context.Background(), a)
+	_ = recoverHolds(context.Background(), a)
 	if starts(p.starts) != 1 || len(a.held().closedApps()) != 0 {
 		t.Fatalf("not reopened once the last hold was gone: %d starts", starts(p.starts))
 	}
@@ -324,19 +324,19 @@ func TestAFailedReopenStaysAProblemUntilTheAppRuns(t *testing.T) {
 		t.Fatalf("the failed reopen isn't shown, or told once: %+v, %d notifications", v, told())
 	}
 
-	recoverHolds(context.Background(), a.reloaded(t))
+	_ = recoverHolds(context.Background(), a.reloaded(t))
 	if starts(p.starts) != 1 {
 		t.Fatalf("tried again at once: %d starts", starts(p.starts))
 	}
 	was := reopenRetry
 	reopenRetry = 0
 	t.Cleanup(func() { reopenRetry = was })
-	recoverHolds(context.Background(), a.reloaded(t))
+	_ = recoverHolds(context.Background(), a.reloaded(t))
 	if starts(p.starts) != 2 || told() != 1 {
 		t.Fatalf("a second failure: %d starts, %d notifications", starts(p.starts), told())
 	}
 	_ = os.Remove(p.broken)
-	recoverHolds(context.Background(), a.reloaded(t))
+	_ = recoverHolds(context.Background(), a.reloaded(t))
 	if v := view(); starts(p.starts) != 3 || !v.Running || !v.ReopenFailed.IsZero() {
 		t.Fatalf("not reopened once it could be: %d starts, %+v", starts(p.starts), v)
 	}

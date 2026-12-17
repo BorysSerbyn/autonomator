@@ -82,15 +82,14 @@ type appKeeper struct {
 	tried map[string]time.Time
 }
 
-func (k *appKeeper) keep(ctx context.Context, a *App, now time.Time) {
+func (k *appKeeper) keep(ctx context.Context, a *App, now time.Time) error {
 	vals, err := a.Settings()
 	if err != nil || !vals.Bool("apps.keep-open") {
-		return
+		return err
 	}
 	all, _, err := a.Runnables()
 	if err != nil {
-		logf("apps: %v", err)
-		return
+		return err
 	}
 	k.mu.Lock()
 	defer k.mu.Unlock()
@@ -120,4 +119,5 @@ func (k *appKeeper) keep(ctx context.Context, a *App, now time.Time) {
 			release()
 		}
 	}
+	return nil
 }

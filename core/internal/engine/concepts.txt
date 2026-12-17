@@ -4,6 +4,7 @@ user files: userfiles.go
 facts: facts.go views.go
 dependencies: dependency.go objects.go remotenode.go
 gatherers: gatherers.go
+chores: chores.go
 MCP connection: mcpconnection.go
 saved state: statechanges.go savedstate.go
 installations gatherer: installationsgatherer.go
@@ -35,4 +36,4 @@ doctor: doctor.go
 memories: memories.go
 words: words.go
 wiring: wiring.go
-migrations: migrate.go migrateremotecopies.go migratesetupnotifications.go migratenames.go migratestreams.go migratesettings.go migrateprompts.go migrateprocess.go migrateprocess_*.go migraterunnables.go migratestores.go migraterecords.go migraterunfacts.go migratestatusfile.go migratestate.go migratelocks.go migrateapprecords.go migratepermissions.go migratewrites.go migratenotificationwords.go migratefollowed.go migrateunmet.go
+migrations: migrate.go migrateremotecopies.go migratesetupnotifications.go migratenames.go migratestreams.go migratesettings.go migrateprompts.go migrateprocess.go migrateprocess_*.go migraterunnables.go migratestores.go migraterecords.go migraterunfacts.go migratestatusfile.go migratestate.go migratelocks.go migrateapprecords.go migratepermissions.go migratewrites.go migratenotificationwords.go migratefollowed.go migratedaemonfiles.go

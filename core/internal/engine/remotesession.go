@@ -30,7 +30,7 @@ func (g *graph) holdRemotes() {
 			args = append(args, "--other-apps")
 		}
 		g.hold(strings.Join(append([]string{"remote", name}, args...), "\x00"), func() Node {
-			n := newRemoteNode(name, def, g.sshAgent)
+			n := newRemoteNode(name, def)
 			n.stream = ownStream(a.Layout, "follow "+name, args...)
 			n.hook = newHook("reach "+name, Trigger{On: &hooks.On{Stream: n.stream.Stream.Name}, Trigger: occurrence.Trigger{Staleness: dispatch.NeverStale, Batch: true}}, hearing{n}, false)
 			return n

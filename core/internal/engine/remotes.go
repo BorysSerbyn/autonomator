@@ -6,12 +6,10 @@ import (
 	"errors"
 	"fmt"
 	"maps"
-	"os"
 	"slices"
 	"strings"
 	"time"
 
-	"github.com/BorysSerbyn/autonomator/core/internal/atomicfile"
 	"github.com/BorysSerbyn/autonomator/core/internal/config"
 	"github.com/BorysSerbyn/autonomator/core/internal/notifications"
 	"github.com/BorysSerbyn/autonomator/core/internal/product"
@@ -162,7 +160,10 @@ type checkedRemote struct {
 }
 
 func (a *App) CheckRemotes(ctx context.Context, name string) (RemotesCheck, error) {
-	out := RemotesCheck{Remotes: []runstatus.Remote{}, AgentProblem: a.AgentProblem()}
+	out := RemotesCheck{Remotes: []runstatus.Remote{}}
+	for _, f := range a.Followed() {
+		out.AgentProblem = cmp.Or(out.AgentProblem, f.Agent)
+	}
 	names := []string{name}
 	if name == "" {
 		names = a.RemoteNames()
@@ -206,26 +207,6 @@ func (a *App) checkRemote(ctx context.Context, name string, r config.RemoteCore)
 	}
 	info.State, info.Problem = runstatus.RemoteUnreachable, cmp.Or(c.Err(), wait.Err(), errors.New("it closed the session")).Error()
 	return checkedRemote{Remote: info, executable: c.Hello.Executable}
-}
-
-func recordAgentProblem(l Layout) string {
-	path := l.SSHAgentProblem()
-	if p := remote.AgentProblem(); p != "" {
-		p = "in the daemon, " + p
-		if err := atomicfile.Write(path, []byte(p)); err != nil {
-			logf("ssh agent: %v", err)
-		}
-		return p
-	}
-	if err := os.Remove(path); err != nil && !errors.Is(err, os.ErrNotExist) {
-		logf("ssh agent: %v", err)
-	}
-	return ""
-}
-
-func (a *App) AgentProblem() string {
-	b, _ := os.ReadFile(a.Layout.SSHAgentProblem())
-	return string(b)
 }
 
 func (a *App) ChangeFollowed(f Followed, notes ...notifications.Notification) error {

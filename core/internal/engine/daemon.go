@@ -5,14 +5,12 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"os"
 	"time"
 
 	"github.com/BorysSerbyn/autonomator/core/internal/said"
 
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/clock"
 	"github.com/BorysSerbyn/autonomator/core/internal/filelock"
-	"github.com/BorysSerbyn/autonomator/core/internal/history"
 	"github.com/BorysSerbyn/autonomator/core/internal/occurrence"
 	"github.com/BorysSerbyn/autonomator/core/internal/product"
 	"github.com/BorysSerbyn/autonomator/core/internal/programs"
@@ -48,15 +46,17 @@ func (a *App) Daemon(ctx context.Context) error {
 		return b, err
 	}
 	live := a.held()
-	live.sshAgent = recordAgentProblem(a.Layout)
 	load := func() error {
 		b, err := reload()
 		if err == nil {
 			_ = readBackend(ctx, b, live.load(b).top())
+			if err := b.RecordMatchedInstalls(); err != nil {
+				logf("templates: matching installs to their templates: %v", err)
+			}
 		}
 		return err
 	}
-	live.gathering(a.Layout, load)
+	live.gathering(a.Layout, load).choring()
 	judged = newJudging(live)
 	a.passNow = wake.poke
 	a.recordInterrupted()
@@ -64,6 +64,7 @@ func (a *App) Daemon(ctx context.Context) error {
 
 	pl := newPipeline(ctx, a)
 	pl.wake = wake.poke
+	pl.runNowAndWait(ctx, live.top().readingLoginPath)
 	gatherers := live.top().gatheringHooks()
 	live.checkPermissions()
 	permissionsAsked := newPermissionRequests(ctx, live, func() { pl.runNowAndWait(ctx, live.top().checkingPermissions) })
@@ -76,7 +77,7 @@ func (a *App) Daemon(ctx context.Context) error {
 	}
 	pass := passer(ctx, load, live, pl)
 
-	lastPrune, lastTick := time.Time{}, time.Now()
+	lastTick := time.Now()
 	updates := newAutoUpdater()
 	for {
 		if slept := sysenv.SleptSince(lastTick); slept >= sysenv.SleepGap {
@@ -87,12 +88,6 @@ func (a *App) Daemon(ctx context.Context) error {
 		a.tick(ctx, pl, pass, live, judged)
 		if live.grew.Swap(false) {
 			pl.runNow(ctx, gatherers...)
-		}
-		if time.Since(lastPrune) > time.Hour {
-			if cur, err := reload(); err == nil {
-				pruneHistory(cur)
-			}
-			lastPrune = time.Now()
 		}
 		if ctx.Err() == nil {
 			updates.pass(ctx, a, time.Now())
@@ -155,19 +150,10 @@ func (a *App) prepare() {
 	if err := a.Layout.migrateOnce(a.Plugins.Secrets); err != nil {
 		logf("migrating what an earlier version left: %v", err)
 	}
-	if err := a.RecordMatchedInstalls(); err != nil {
-		logf("templates: matching installs to their templates: %v", err)
-	}
-	pathStart := time.Now()
-	if err := saveLoginPath(a.Layout.LoginPath()); err != nil {
-		logf("login shell PATH: %v (keeping %s)", err, os.Getenv("PATH"))
-	} else {
-		logf("login shell PATH added (%s)", time.Since(pathStart).Round(100*time.Millisecond))
-	}
 }
 
 func passer(ctx context.Context, load func() error, live *graph, pl *pipeline) func() (*pass, error) {
-	apps, checked := &appKeeper{}, gapChecks{}
+	checked := gapChecks{}
 	return func() (*pass, error) {
 		if live.current() == nil {
 			if err := load(); err != nil {
@@ -180,8 +166,6 @@ func passer(ctx context.Context, load func() error, live *graph, pl *pipeline) f
 		if err != nil {
 			return nil, err
 		}
-		recoverHolds(ctx, cur)
-		apps.keep(ctx, cur, time.Now())
 		pl.sync(ctx, cur, p)
 		p.app, p.now = cur, time.Now()
 		return p, nil
@@ -292,20 +276,5 @@ func (a *App) checkGaps(x *Automation, rd Readiness, checked gapChecks, now time
 			logf("run status: %v", err)
 		}
 		checked[name] = cur
-	}
-}
-
-func pruneHistory(a *App) {
-	if err := a.change(&notificationsPruned{At: time.Now()}); err != nil {
-		logf("notifications: %v", err)
-	}
-	vals, err := a.Settings()
-	if err != nil {
-		logf("history: %v", err)
-		return
-	}
-	days := vals.Int("history.retention-days")
-	if err := history.Prune(a.Layout.History(), time.Now().AddDate(0, 0, -days)); err != nil {
-		logf("history: %v", err)
 	}
 }

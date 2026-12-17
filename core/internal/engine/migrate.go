@@ -61,7 +61,7 @@ var migrations = []migration{
 	appRecordsInState,
 	permissionsInMemory,
 	remotesFollowedOnly,
-	noUnmetFile,
+	noDaemonFiles,
 }
 
 func retired(*App, secrets.Store) error { return nil }

@@ -2,6 +2,8 @@ package engine
 
 import (
 	"context"
+	"fmt"
+	"os"
 
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/problem"
 	"github.com/BorysSerbyn/autonomator/core/internal/llm"
@@ -56,6 +58,13 @@ func problemOf(p *llm.Problem) *problem.Problem {
 }
 
 var saveLoginPath = sysenv.SaveLoginShellPath
+
+func readLoginPath(_ context.Context, a *App) error {
+	if err := saveLoginPath(a.Layout.LoginPath()); err != nil {
+		return fmt.Errorf("%w (keeping %s)", err, os.Getenv("PATH"))
+	}
+	return nil
+}
 
 func AdoptLoginPath(configPath string, resolve bool) error {
 	return sysenv.UseSavedLoginShellPath(LayoutOf(configPath).LoginPath(), resolve)

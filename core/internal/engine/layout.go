@@ -103,8 +103,6 @@ func (l Layout) TemplateInstalls() string { return l.in("template-installs.json"
 
 func (l Layout) DaemonLock() string { return l.in("daemon.lock") }
 
-func (l Layout) SSHAgentProblem() string { return l.in("ssh-agent-problem") }
-
 func (l Layout) DaemonSocket() string {
 	path := l.in("daemon.sock")
 	if len(path) <= socketPathMax {
