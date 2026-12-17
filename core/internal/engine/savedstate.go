@@ -1,7 +1,9 @@
 package engine
 
 import (
+	"bytes"
 	"context"
+	"encoding/json"
 	"sync"
 
 	"github.com/BorysSerbyn/autonomator/core/internal/atomicfile"
@@ -9,8 +11,9 @@ import (
 )
 
 type heldState struct {
-	g    *graph
-	keep func(a *App, c StateChange) error
+	g       *graph
+	keep    func(a *App, c StateChange) error
+	written []byte
 }
 
 var helds sync.Map
@@ -83,7 +86,15 @@ func (st *heldState) save() error {
 		}
 	}
 	g.mu.Unlock()
-	return atomicfile.Save(g.current().Layout.State(), values)
+	b, err := json.MarshalIndent(values, "", "  ")
+	if err != nil || bytes.Equal(b, st.written) {
+		return err
+	}
+	if err := atomicfile.Write(g.current().Layout.State(), b); err != nil {
+		return err
+	}
+	st.written = b
+	return nil
 }
 
 type trustAsked struct{}

@@ -117,6 +117,13 @@ func severityMark(h runstatus.Health) string {
 	return "!"
 }
 
+func entryLine(e runstatus.Entry) string {
+	if rest, ok := strings.CutPrefix(e.Summary, strings.TrimPrefix(e.Name, e.Remote+":")); ok && (strings.HasPrefix(rest, " ") || strings.HasPrefix(rest, ": ")) {
+		return e.Name + rest
+	}
+	return e.Name + ": " + e.Summary
+}
+
 func printStatus(w io.Writer, s *runstatus.Status, detail runstatus.Detail) {
 	if s.Summary != "" {
 		fmt.Fprintf(w, "%s: %s\n", s.Health, s.Summary)
@@ -125,7 +132,7 @@ func printStatus(w io.Writer, s *runstatus.Status, detail runstatus.Detail) {
 	}
 	if detail == runstatus.DetailLine {
 		for _, e := range s.Entries {
-			fmt.Fprintf(w, "- %s: %s\n", e.Name, e.Summary)
+			fmt.Fprintln(w, "-", entryLine(e))
 		}
 	}
 	for _, r := range s.Reasons {
