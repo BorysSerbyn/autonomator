@@ -1025,6 +1025,14 @@ func (c CLI) StreamsDelete(stream string) (contract.Change, error) {
 	return out, c.answer(&out, args, trailing)
 }
 
+func (c CLI) StreamsDismiss(stream string) (contract.Change, error) {
+	args := []string{"streams", "dismiss"}
+	var trailing []string
+	trailing = append(trailing, stream)
+	var out contract.Change
+	return out, c.answer(&out, args, trailing)
+}
+
 type StreamsListFlags struct {
 	Local  bool
 	Remote string

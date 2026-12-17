@@ -258,18 +258,15 @@ func (r *Runner) handle(ctx context.Context, stream string, evs []occurrence.Obs
 	}
 }
 
-func (r *Runner) ClearErrors(names []string) {
+func (r *Runner) Dismiss(name string) bool {
 	r.mu.Lock()
 	defer r.mu.Unlock()
 	r.ready()
-	cleared := false
-	for _, name := range names {
-		if ws := r.state.Streams[name]; ws != nil && !ws.Failing().IsZero() {
-			ws.Worked()
-			cleared = true
-		}
+	ws := r.state.Streams[name]
+	if ws == nil || ws.Failing().IsZero() {
+		return false
 	}
-	if cleared {
-		r.save()
-	}
+	ws.Worked()
+	r.save()
+	return true
 }

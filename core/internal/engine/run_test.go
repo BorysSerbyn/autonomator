@@ -112,17 +112,10 @@ func TestRecoveryIsAGoodRunAfterANotifiedRed(t *testing.T) {
 	}
 	run(failingBackend{})
 	redNotifications(t, a, 1)
-	enginetest.Ran(t, a, "r", func(r *runstatus.Ran) { now := time.Now(); r.HealthResetAt = &now })
-	if err := a.Changed(); err != nil {
-		t.Fatal(err)
-	}
-	if s, err := a.Status(context.Background(), engine.StatusQuery{}); err != nil || s.Entries[0].Health == runstatus.HealthError {
-		t.Fatalf("still red: %v", err)
-	}
-	redNotifications(t, a, 1)
 	run(failingBackend{})
+	redNotifications(t, a, 1)
 	run(&enginetest.Backend{})
-	if n := redNotifications(t, a, 3)[2]; n.Title != "r recovered" {
+	if n := redNotifications(t, a, 2)[1]; n.Title != "r recovered" {
 		t.Fatalf("%+v", n)
 	}
 }

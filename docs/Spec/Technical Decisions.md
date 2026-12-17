@@ -1204,7 +1204,7 @@ After I took Input Monitoring away and gave it back, the key stream restarted fi
 - **Resetting everything on any change**: a routine that doesn't need the permission keeps a failure that's still true
 - **Green after a reset**: a success from before the change says no more than a failure does
 
-Since replaced, for the record, by "a dependency is what's depended on; a run meets its dependencies first": what each thing needs is recorded as its unmet dependencies, by name, in `unmet.json`.
+Since replaced, for the record, by "a dependency is what's depended on; a run meets its dependencies first": what each thing needs is recorded as its unmet dependencies, by name, in `unmet.json`. Since replaced altogether by "a dependency lost mid-run keeps the failure; nothing starts health afresh": see the requirement "a dependency lost mid-run keeps the failure".
 
 ## Decision: a stream's problem is one reason, naming the hooks on it
 A stream shared by several hooks put its error in the red dot's reasons once per hook: two hooks on the key stream listed the same "can't listen to the keyboard" twice, which read as two problems, or as the app's own fault. A stream's problem (failing, untrusted, paused, a permission only it needs) is one problem however many hooks share it, so run status keeps it apart on each hook (`streamProblem`, said about the stream) and makes one reason of it, naming the hooks that listen, with the stream's name so choosing it opens the stream's window, where it's fixed. Health is red once for it. Each hook's own `problem`, its window and `automations show` still say it's waiting on its stream and why; the hook's own reason says only what else is wrong with it. A missing stream, or one that doesn't load, stays each hook's: there's no stream window to open.
@@ -2490,8 +2490,31 @@ Since "the installations are read again when a stream of the app's own says thei
 A gatherer was a type of its own beside the automations: the daemon's pipeline knew a gatherer wasn't a hook and ran it apart, and each gatherer recorded the things it couldn't ask about on itself, a node below the app with problems of its own. Now a hook is a name, a trigger, an action and its last run, and a gatherer is one: its action checks every thing of its kind and fails naming each one it couldn't ask about. The dispatcher writes every hook's last run onto it, and the app's node, which owns the gatherers, says "can't check" for each whose last run failed, so the run is the only place the error lives. A new thing reads what it can itself as it's added, and the gatherers all start after the pass that added it, so a gatherer needs no list of what it's due for. Waiting for a gatherer (doctor) is waiting for its next run to end. A gatherer takes the things it covers from the graph in memory and reaches outside only for what it checks: it drops what the app the daemon holds remembers of the outside (sign-ins, secret reads) and reads them again. Reading our own config and installations isn't a gatherer's job: the installations gatherer already holds them.
 
 ### Rejected
-- **A gatherer as a node below the app**: it can't be broken on its own or depended on; what's wrong is that the app can't check something
+- **A gatherer as a node below the app**: it can't be broken on its own or depended on; what's wrong is that the app can't check something (reversed: see "every hook belongs to a node, which judges its runs")
 - **Each gatherer starting only for the kinds it covers**: a list per gatherer of what's new, kept for the rare time something is installed
+
+Since replaced, for who judges a gatherer's runs, by "every hook belongs to a node, which judges its runs".
+
+## Decision: a dependency lost mid-run keeps the failure; nothing starts health afresh
+The daemon kept each installation's unmet dependencies in `unmet.json` and, when they changed, started its health afresh: a run from before no longer counted, and a stream's last error was cleared. It was the one step that, from what it saw in the status, changed the status, so it couldn't be a reactor, and it covered a case that's rare: a run doesn't start while a dependency is missing, so only one going during a run fails because of it. Now nothing starts health afresh. Such a run is a failure like any other, red until the next run or until I dismiss it, and a stream's last error stays until it prints an event or I dismiss it (`streams dismiss`, a request to the daemon, which holds the streams' state). `healthReset`, `HealthResetAt`, `unmet.json` and the streams runner clearing errors went.
+
+### Rejected
+- **Marking a run that failed while a dependency was unmet, and not counting it**: covers only a failure the daemon had noticed in time, and still a rule for a rare case
+- **Each node keeping when it last changed between met and unmet, and a failure older than that not counting**: saved state per node, for a case that a next run or a dismissal settles
+
+## Decision: a gatherer polls only to keep the status current, so one that calls a rate-limited service polls slowly
+A run checks its own dependencies the moment it starts (`Resolve`), so whether a run starts on a missing dependency never depends on how fresh a gatherer's reading is. A gatherer's polling only keeps the status dot current between runs. So a gatherer that calls a service with a rate limit can poll slowly: checking MCP servers, the only one that calls third parties on a timer (a hosted plugin's server), runs every 5 minutes, and checking for updates stays hours apart, since GitHub allows 60 unauthenticated requests an hour. Sign-ins read only local state and never call a service, so a token revoked by its provider shows only when a run fails.
+
+### Rejected
+- **Polling everything every minute, for a fresher dot**: it spends third parties' rate limits on a reading no run waits for
+- **Checking a sign-in against its provider**: a call to a third party per sign-in per poll, to learn what the next run that uses it finds out anyway
+
+## Decision: every hook belongs to a node, which judges its runs
+The app's node judged its gatherers' runs for them ("can't check X" among its own problems), while an automation and a remote judged their own hooks' runs, so there were two rules for one thing, and `status` couldn't be asked about a gatherer. Now every hook belongs to a node, and that node judges its hook's runs: an automation does my work, a gatherer reads what's true in the world into the tree, and a remote's node hears its session. A gatherer is a node below the app (`gatherer:check sign-ins`), whose last run failed is an `attention` problem on it, "can't check X: …", passed up the walk like any other. The app's own nodes are never rows and nothing can pause, delete or edit them; they're in the tree only to be judged.
+
+### Rejected
+- **The app judging its gatherers' runs**: a second rule for "a hook's last run failed", and a gatherer that `status` can't name
+- **A gatherer as an automation the app installs**: it would carry what an installation does (a file, trust, settings, lists) for Go code shipped with the app
 
 ## Decision: the dispatcher runs the hooks the daemon holds
 The dispatcher knew a run only by its routine's name, so each run loaded the whole app from disk again to find the routine and its settings, and a trigger's `standing` told each pass, in one value, the routine's run-status entry, whether the clock kept it and what it heard. Now each pass gives the dispatcher a hook for each routine that has one to give: the routine decides (`given`), and the hook holds the routine, its settings and the app the pass loaded. A due run is run by the hook held under its name when its turn comes, so a pass that changed a routine changes what its waiting runs do; whether it's been paused is read again as it starts, since pausing applies to what's waiting. A rate of 0 means no limit, so a schedule's runs go through the same admission as an event's, and only an occurrence made of events has stale events to split off. The run-status entry is the routine's own.

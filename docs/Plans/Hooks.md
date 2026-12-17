@@ -32,7 +32,7 @@ type Hook struct {
 
 - **A hook is never a node; a node can own hooks.** A node is something in the graph that can be broken and depended on; a hook is how something runs. A node that owns a hook judges its run history as part of its own state:
   - an automation is an installation, which is the node, and it has a hook: its `Problems()` reads the hook's runs (failed, stuck, gaps);
-  - the app node owns the gatherers: its `Problems()` gives "can't check X", `attention`, for each gatherer whose last run failed. Gatherers aren't nodes, and nothing sits under the app for them.
+  - a gatherer's own node, below the app, owns its hook: its `Problems()` gives "can't check X", `attention`, when its last run failed (phase 7 of the problems plan; at first the app's node judged them).
 - **Struct or interface: open.** If the dispatcher writes the run history onto the hook, a struct may be all a hook needs, with the variety in `Trigger` and `Action`. The vetting answers it.
 - **The dispatcher gives every hook the same things:** one clock and one dispatcher, and the run history it writes onto the hook (outcome, error, duration).
 - **`Trigger` is only the when:** a stream and its parameters. A schedule is the clock's stream.

@@ -64,12 +64,12 @@ func (a *App) Daemon(ctx context.Context) error {
 
 	pl := newPipeline(ctx, a)
 	pl.wake = wake.poke
-	gatherers := live.top().gatherers
+	gatherers := live.top().gatheringHooks()
 	live.checkPermissions()
 	permissionsAsked := newPermissionRequests(ctx, live, func() { pl.runNowAndWait(ctx, live.top().checkingPermissions) })
 	go keepAlive(ctx, judged)
 	asked := &daemonSocket{load: load, judge: judged.judge, view: judged.view, latest: judged.now, ready: judged.ready, changed: changed.poke, gatherAll: func(ctx context.Context) { pl.runNowAndWait(ctx, gatherers...) },
-		apply: a.change, run: pl.runAsked, requestPermission: permissionsAsked.request, stop: pl.stopAsked, catchUp: pl.catchUp,
+		apply: a.change, run: pl.runAsked, requestPermission: permissionsAsked.request, stop: pl.stopAsked, catchUp: pl.catchUp, dismissStream: pl.dismissStream,
 		answerOf: func(ctx context.Context, q question) (any, error) { return q.answer(ctx, a.held()) }, startedAt: time.Now()}
 	if err := asked.listen(ctx, a.Layout.DaemonSocket()); err != nil {
 		return fmt.Errorf("listening for commands: %w", err)
@@ -175,7 +175,6 @@ func passer(ctx context.Context, load func() error, live *graph, pl *pipeline) f
 			}
 		}
 		cur := live.current()
-		recordDependencies(cur, pl, time.Now())
 		now := time.Now()
 		p, err := live.plan(checked, now)
 		if err != nil {

@@ -40,6 +40,8 @@ func keyOf(n Node) (key string, notified bool) {
 		return "core", false
 	case *remoteNode:
 		return "remote:" + n.Name(), false
+	case hookOwner:
+		return n.key(), false
 	}
 	return n.Name(), false
 }

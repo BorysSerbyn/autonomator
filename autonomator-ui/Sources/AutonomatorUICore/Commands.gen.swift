@@ -587,6 +587,13 @@ extension CLI {
         return call(Components.Schemas.Change.self, arguments, trailing: trailing)
     }
 
+    public func streamsDismiss(_ stream: String) -> Result<Components.Schemas.Change, Failure> {
+        var arguments: [String] = ["streams", "dismiss"]
+        var trailing: [String] = []
+        trailing.append(stream)
+        return call(Components.Schemas.Change.self, arguments, trailing: trailing)
+    }
+
     public func streamsList(local: Bool = false, remote: String? = nil) -> Result<[Components.Schemas.StreamView], Failure> {
         var arguments: [String] = ["streams", "list"]
         if local { arguments.append("--local") }

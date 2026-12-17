@@ -198,11 +198,10 @@ type Shown struct {
 }
 
 type Ran struct {
-	LastRun       *Run        `json:"lastRun,omitempty" desc:"LastRun is its latest run."`
-	Gaps          int         `json:"gaps,omitempty" desc:"Gaps is how many gaps it has (each-run stands-alone), and OldestGap\nthe oldest of them. A health reset doesn't clear them."`
-	OldestGap     *Gap        `json:"oldestGap,omitempty"`
-	CatchingUp    *CatchingUp "json:\"catchingUp,omitempty\" desc:\"CatchingUp is its catch-up while one runs (`catch-up`); absent\\notherwise.\""
-	HealthResetAt *time.Time  `json:"healthResetAt,omitempty" desc:"HealthResetAt is when the daemon last found that a permission it\nneeds changed (its state, or which ones it needs): a run that started\nbefore then no longer counts toward its health, which is none until it\nruns again. Its runs stay in history as they were."`
+	LastRun    *Run        `json:"lastRun,omitempty" desc:"LastRun is its latest run."`
+	Gaps       int         `json:"gaps,omitempty" desc:"Gaps is how many gaps it has (each-run stands-alone), and OldestGap\nthe oldest of them. A health reset doesn't clear them."`
+	OldestGap  *Gap        `json:"oldestGap,omitempty"`
+	CatchingUp *CatchingUp "json:\"catchingUp,omitempty\" desc:\"CatchingUp is its catch-up while one runs (`catch-up`); absent\\notherwise.\""
 }
 
 type Entry struct {

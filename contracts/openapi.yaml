@@ -796,14 +796,6 @@ components:
             - attention
             - none
           type: string
-        healthResetAt:
-          description: |-
-            HealthResetAt is when the daemon last found that a permission it
-            needs changed (its state, or which ones it needs): a run that started
-            before then no longer counts toward its health, which is none until it
-            runs again. Its runs stay in history as they were.
-          format: date-time
-          type: string
         icon:
           enum:
             - clock
@@ -2461,14 +2453,6 @@ components:
             - error
             - attention
             - none
-          type: string
-        healthResetAt:
-          description: |-
-            HealthResetAt is when the daemon last found that a permission it
-            needs changed (its state, or which ones it needs): a run that started
-            before then no longer counts toward its health, which is none until it
-            runs again. Its runs stay in history as they were.
-          format: date-time
           type: string
         icon:
           enum:

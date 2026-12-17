@@ -185,6 +185,9 @@ func (s Stream) view(a *App, users dependents) StreamFacts {
 	if v.Program != nil && len(v.Program.Secrets) > 0 {
 		v.Actions.add("sign-in", "", s.name)
 	}
+	if !v.Error.IsZero() {
+		v.Actions.add("dismiss", Streams.Name(), s.name)
+	}
 	v.Actions.add("edit", Streams.Name(), s.name)
 	v.Actions.add("delete", Streams.Name(), s.name)
 	return v

@@ -28,7 +28,7 @@ func newStreamsCmd() *cobra.Command {
 			product.Command + " guide " + edge.EventNouns + "`.",
 	}
 	cmd.AddCommand(newStreamsListCmd(), newStreamsShowCmd(), newStreamsAddCmd(false), newStreamsAddCmd(true),
-		newStreamsDeleteCmd(), newStreamsTrustCmd(), newStreamsPauseCmd(false), newStreamsPauseCmd(true))
+		newStreamsDeleteCmd(), newStreamsTrustCmd(), newStreamsPauseCmd(false), newStreamsPauseCmd(true), newStreamsDismissCmd())
 	return cmd
 }
 
@@ -205,6 +205,25 @@ func newStreamsDeleteCmd() *cobra.Command {
 				return err
 			}
 			return emit(cmd, Change{Name: name, Path: d.Path}, views.Say(d.Text))
+		}),
+	}
+	jsonFlag(cmd.Flags(), Change{})
+	return cmd
+}
+
+func newStreamsDismissCmd() *cobra.Command {
+	cmd := &cobra.Command{
+		Use:   "dismiss <stream>",
+		Short: "Forget a stream's last error: it shows again only if the stream fails again",
+		Long: "A stream's last error stays until it prints an event, which a quiet stream may never do once it's working " +
+			"again. Dismissing it forgets the error, and the " + edge.EventNouns + " listening to it stop being held up by it.",
+		Args: cobra.ExactArgs(1),
+		RunE: withApp(func(cmd *cobra.Command, a *engine.App, args []string) error {
+			name := args[0]
+			if err := a.DismissStreamError(cmd.Context(), name); err != nil {
+				return err
+			}
+			return emit(cmd, Change{Name: name}, "Dismissed the stream "+name+"'s last error.")
 		}),
 	}
 	jsonFlag(cmd.Flags(), Change{})
