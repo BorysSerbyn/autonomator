@@ -236,3 +236,24 @@ func TestAnEventDatedAheadDoesntWaitBehindEverything(t *testing.T) {
 		t.Fatalf("ran %v", ran)
 	}
 }
+
+func TestAskingABusyHookTwiceMoreRunsItOnceMore(t *testing.T) {
+	r := newRecorder()
+	ctx := context.Background()
+	asked := func() Due {
+		return Due{Occurrence: occurrence.At("g", occurrence.Manual, time.Now()), Staleness: time.Minute, Parallel: true, Batch: true}
+	}
+	g := r.gate("")
+	r.d.Submit(ctx, asked())
+	waitFor(t, func() bool { r.mu.Lock(); defer r.mu.Unlock(); return len(r.started) == 1 })
+	r.d.Submit(ctx, asked())
+	r.d.Submit(ctx, asked())
+	r.mu.Lock()
+	delete(r.gates, "")
+	r.mu.Unlock()
+	close(g)
+	r.d.Wait()
+	if ran, missed := r.got(); len(ran) != 2 || len(missed) != 0 {
+		t.Fatalf("ran %d times, missed %d", len(ran), len(missed))
+	}
+}

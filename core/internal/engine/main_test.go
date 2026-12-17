@@ -5,8 +5,11 @@ import (
 	"errors"
 	"os"
 	"os/exec"
+	"os/signal"
 	"path/filepath"
 	"runtime"
+	"slices"
+	"syscall"
 	"testing"
 	"time"
 
@@ -15,6 +18,7 @@ import (
 	"github.com/BorysSerbyn/autonomator/core/internal/llm/claudecode"
 	"github.com/BorysSerbyn/autonomator/core/internal/llm/codex"
 	"github.com/BorysSerbyn/autonomator/core/internal/permissions"
+	"github.com/BorysSerbyn/autonomator/core/internal/runstatus"
 	"github.com/BorysSerbyn/autonomator/core/internal/usage"
 	"github.com/BorysSerbyn/autonomator/core/internal/watch"
 )
@@ -33,6 +37,12 @@ func TestMain(m *testing.M) {
 	}
 	if len(os.Args) > 1 && os.Args[1] == WatchCommand {
 		_ = watch.Print(context.Background(), os.Stdout, os.Args[2:], 100*time.Millisecond)
+		os.Exit(0)
+	}
+	if len(os.Args) > 3 && os.Args[3] == "status" && slices.Contains(os.Args, "--"+EventsFlag) {
+		ctx, _ := signal.NotifyContext(context.Background(), syscall.SIGTERM, os.Interrupt)
+		a := &App{Layout: LayoutOf(os.Args[2])}
+		_ = a.PrintStatusEvents(ctx, os.Stdout, StatusQuery{Detail: runstatus.DetailAll})
 		os.Exit(0)
 	}
 	if len(os.Args) > 1 && os.Args[1] == FollowCommand {

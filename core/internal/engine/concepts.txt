@@ -5,6 +5,7 @@ facts: facts.go views.go
 dependencies: dependency.go objects.go remotenode.go
 gatherers: gatherers.go
 chores: chores.go
+reactors: reacting.go
 MCP connection: mcpconnection.go
 saved state: statechanges.go savedstate.go
 installations gatherer: installationsgatherer.go

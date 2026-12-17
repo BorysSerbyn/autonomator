@@ -2,12 +2,10 @@ package remote
 
 import (
 	"context"
-	"encoding/json"
-	"fmt"
 	"io"
 	"slices"
-	"time"
 
+	"github.com/BorysSerbyn/autonomator/core/internal/streams"
 	"github.com/BorysSerbyn/autonomator/core/serve"
 )
 
@@ -21,15 +19,13 @@ var published = []string{"status", "rows", "replay", "notification"}
 func Follow(ctx context.Context, w io.Writer, t serve.Transport, otherApps bool) error {
 	ctx, cancel := context.WithCancel(ctx)
 	defer cancel()
-	enc := json.NewEncoder(w)
-	started, n := time.Now().UnixNano(), 0
+	events := streams.NewEmitter(w)
 	var failed error
 	say := func(h Heard) {
 		if failed != nil {
 			return
 		}
-		n++
-		if failed = enc.Encode(event{ID: fmt.Sprintf("%d-%d", started, n), Type: h.Type, Data: h}); failed != nil {
+		if failed = events.Emit(h.Type, h); failed != nil {
 			cancel()
 		}
 	}
@@ -41,10 +37,4 @@ func Follow(ctx context.Context, w io.Writer, t serve.Transport, otherApps bool)
 			}
 		}).Run(ctx)
 	return failed
-}
-
-type event struct {
-	ID   string `json:"id"`
-	Type string `json:"type"`
-	Data Heard  `json:"data"`
 }

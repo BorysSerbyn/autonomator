@@ -5,10 +5,8 @@ import (
 	"errors"
 	"fmt"
 	"sync"
-	"sync/atomic"
 
 	"github.com/BorysSerbyn/autonomator/core/internal/atomicfile"
-	"github.com/BorysSerbyn/autonomator/core/internal/runstatus"
 	"github.com/BorysSerbyn/autonomator/core/internal/trust"
 )
 
@@ -17,12 +15,9 @@ type saver interface {
 	restore(s atomicfile.States, key string) error
 }
 
-const verdictsKey = "verdicts"
-
 type heldState struct {
-	g        *graph
-	verdicts lastVerdicts
-	keep     func(a *App, c StateChange) error
+	g    *graph
+	keep func(a *App, c StateChange) error
 }
 
 var helds sync.Map
@@ -72,7 +67,7 @@ func (a *App) keepState(keep func(a *App, c StateChange) error) (undo func()) {
 func (st *heldState) savers() map[string]saver {
 	st.g.mu.Lock()
 	defer st.g.mu.Unlock()
-	out := map[string]saver{verdictsKey: &st.verdicts}
+	out := map[string]saver{}
 	for key, n := range st.g.kept {
 		if sv, ok := n.(saver); ok && st.g.installed[key] {
 			out[key] = sv
@@ -105,24 +100,6 @@ func (st *heldState) save() error {
 	return atomicfile.Save(st.g.current().Layout.State(), values)
 }
 
-type lastVerdicts struct{ told atomic.Pointer[statuses] }
-
-func (v *lastVerdicts) saved() any {
-	if s := v.told.Load(); s != nil {
-		return s
-	}
-	return nil
-}
-
-func (v *lastVerdicts) restore(s atomicfile.States, key string) error {
-	if _, ok := s[key]; !ok {
-		return nil
-	}
-	told, err := atomicfile.Load[statuses](s, key)
-	v.told.Store(&told)
-	return err
-}
-
 type trustAsked struct{}
 
 func (*trustAsked) answer(_ context.Context, g *graph) (any, error) {
@@ -137,15 +114,4 @@ func (*trustAsked) answer(_ context.Context, g *graph) (any, error) {
 
 func (a *App) trustRecords() (map[string]trust.Record, error) {
 	return answered[map[string]trust.Record](a, &trustAsked{})
-}
-
-type statuses struct {
-	Nodes map[string]nodeStatus `json:"nodes"`
-}
-
-type nodeStatus struct {
-	Health   runstatus.Health `json:"health"`
-	Problems []string         `json:"problems,omitempty"`
-	Red      bool             `json:"red,omitempty"`
-	Told     bool             `json:"told,omitempty"`
 }

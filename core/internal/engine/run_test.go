@@ -122,7 +122,7 @@ func TestRecoveryIsAGoodRunAfterANotifiedRed(t *testing.T) {
 
 func redNotifications(t *testing.T, a *engine.App, want int) []notifications.Notification {
 	t.Helper()
-	f, _ := a.Notifications()
+	f := enginetest.Notified(t, a, want)
 	if len(f.Notifications) != want {
 		t.Fatalf("%d notifications, want %d: %+v", len(f.Notifications), want, f.Notifications)
 	}

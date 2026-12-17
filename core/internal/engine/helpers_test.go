@@ -1,6 +1,9 @@
 package engine
 
 import (
+	"context"
+	"encoding/json"
+	"fmt"
 	"os"
 	"path/filepath"
 	"strings"
@@ -8,6 +11,7 @@ import (
 	"time"
 
 	"github.com/BorysSerbyn/autonomator/core/internal/edge/store"
+	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/dispatch"
 	"github.com/BorysSerbyn/autonomator/core/internal/hooks"
 	"github.com/BorysSerbyn/autonomator/core/internal/occurrence"
 	"github.com/BorysSerbyn/autonomator/core/internal/runstatus"
@@ -180,8 +184,23 @@ func judgingOnChange(t *testing.T) {
 	was := statusWriter
 	statusWriter = func(a *App) error {
 		now := time.Now()
-		_, err := a.held().load(a).judge(nil, now, now.Add(HeartbeatTTL))
-		return err
+		g := a.held().load(a)
+		if _, err := g.judge(nil, now, now.Add(HeartbeatTTL)); err != nil {
+			return err
+		}
+		s, err := g.status(now, StatusQuery{Detail: runstatus.DetailAll})
+		if err != nil {
+			return err
+		}
+		var data map[string]any
+		if raw, err := json.Marshal(s); err != nil || json.Unmarshal(raw, &data) != nil {
+			return fmt.Errorf("the status isn't an event's data: %v", err)
+		}
+		heard := occurrence.Observed{ID: now.String(), Type: "status", At: now, Data: data}
+		for _, r := range g.reactors() {
+			r.hook.action().Run(context.Background(), a, dispatch.Due{Occurrence: occurrence.Of(r.hook.Name, occurrence.OnEvent, heard)}, nil)
+		}
+		return nil
 	}
 	t.Cleanup(func() { statusWriter = was })
 }

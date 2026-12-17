@@ -120,7 +120,7 @@
         },
         "gaps": {
           "type": "integer",
-          "description": "Gaps is how many gaps it has (each-run stands-alone), and OldestGap\nthe oldest of them. A health reset doesn't clear them."
+          "description": "Gaps is how many gaps it has (each-run stands-alone), and OldestGap\nthe oldest of them."
         },
         "oldestGap": {
           "$ref": "#/$defs/RunStatusGap"
@@ -160,7 +160,7 @@
             "attention",
             "none"
           ],
-          "description": "Health is its own verdict: the worst of its problems, its runs' and\nthose of what it needs; ok while it's enabled and fine; none while it's\npaused or, after a health reset (with no gaps), until it runs again."
+          "description": "Health is its own verdict: the worst of its problems, its runs' and\nthose of what it needs; ok while it's enabled and fine; none while it's\npaused."
         },
         "summary": {
           "type": "string",
@@ -265,7 +265,11 @@
         },
         "held": {
           "type": "boolean",
-          "description": "Held is true while its verdict is passing: a run of it is going, or it's\npaused. A change in it then isn't one to tell."
+          "description": "Held is true while its verdict is passing: a run of it is going, it's\npaused, or the daemon hasn't gathered everything once since it started. A\nchange in it then isn't one to tell."
+        },
+        "notifies": {
+          "type": "boolean",
+          "description": "Notifies is true when its turning red, and its recovering, are told in a\nnotification: a routine, hook or stream, or something one needs."
         },
         "problems": {
           "items": {

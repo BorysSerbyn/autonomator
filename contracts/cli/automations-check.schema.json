@@ -355,7 +355,7 @@
         },
         "gaps": {
           "type": "integer",
-          "description": "Gaps is how many gaps it has (each-run stands-alone), and OldestGap\nthe oldest of them. A health reset doesn't clear them."
+          "description": "Gaps is how many gaps it has (each-run stands-alone), and OldestGap\nthe oldest of them."
         },
         "oldestGap": {
           "$ref": "#/$defs/RunStatusGap"
@@ -395,7 +395,7 @@
             "attention",
             "none"
           ],
-          "description": "Health is its own verdict: the worst of its problems, its runs' and\nthose of what it needs; ok while it's enabled and fine; none while it's\npaused or, after a health reset (with no gaps), until it runs again."
+          "description": "Health is its own verdict: the worst of its problems, its runs' and\nthose of what it needs; ok while it's enabled and fine; none while it's\npaused."
         },
         "summary": {
           "type": "string",

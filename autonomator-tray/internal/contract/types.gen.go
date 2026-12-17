@@ -552,6 +552,7 @@ type RunStatusNode struct {
 	Name     string            `json:"name"`
 	Health   string            `json:"health"`
 	Held     bool              `json:"held,omitempty"`
+	Notifies bool              `json:"notifies,omitempty"`
 	Problems []RunStatusReason `json:"problems,omitempty"`
 	Unmet    []string          `json:"unmet,omitempty"`
 	Below    []string          `json:"below,omitempty"`

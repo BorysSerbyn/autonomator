@@ -9,29 +9,19 @@ import (
 	"time"
 
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/dispatch"
-	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/problem"
 	"github.com/BorysSerbyn/autonomator/core/internal/hooks"
 	"github.com/BorysSerbyn/autonomator/core/internal/occurrence"
 	"github.com/BorysSerbyn/autonomator/core/internal/runstatus"
-	"github.com/BorysSerbyn/autonomator/core/internal/said"
 	"github.com/BorysSerbyn/autonomator/core/internal/streams"
 )
 
-type gatherer struct{ hook *Hook }
+type gatherer struct{ ownedHook }
 
-func (n *gatherer) Name() string           { return n.hook.Name }
-func (*gatherer) Target() runstatus.Target { return runstatus.Target{Action: "show-app"} }
-func (*gatherer) Below() []Node            { return nil }
+func newGatherer(h *Hook) *gatherer { return &gatherer{ownedHook{h}} }
 
-func (n *gatherer) Problems() []problem.Problem {
-	if run := n.hook.LastRun(); run != nil && run.Outcome == runstatus.OutcomeFailed {
-		return []problem.Problem{{What: said.T("can't " + n.hook.Name + ": " + run.Reason), Severity: problem.Attention}}
-	}
-	return nil
-}
+func (n *gatherer) unread() bool { return n.hook.LastRun() == nil }
 
-func (n *gatherer) key() string    { return "gatherer:" + n.hook.Name }
-func (n *gatherer) ownHook() *Hook { return n.hook }
+func (n *gatherer) key() string { return "gatherer:" + n.hook.Name }
 
 func (top *appNode) gatheringHooks() []*Hook {
 	var out []*Hook
@@ -57,17 +47,16 @@ func (g *graph) gathering(l Layout, load func() error) *graph {
 	top.readingLoginPath = every("read the login shell's PATH", time.Hour, task(readLoginPath))
 	top.checkingPermissions = checking("permissions", time.Minute, task(func(context.Context, *App) error { g.checkPermissions(); return nil }))
 	top.owned = []hookOwner{
-		&gatherer{newHook("read the installations", Trigger{On: &hooks.On{Stream: watching.Stream.Name}, Trigger: occurrence.Trigger{Staleness: dispatch.NeverStale, Batch: true}}, task(func(context.Context, *App) error { return load() }), false)},
-		&gatherer{checking("sign-ins", time.Minute, &kindCheck{kind: SignIn{}.called(), check: gathered, g: g})},
-		&gatherer{top.checkingPermissions},
-		&gatherer{checking("MCP servers", 5*time.Minute, &kindCheck{kind: Plugin{}.called(), check: reachPlugin, g: g})},
-		&gatherer{checking("the backend", time.Minute, &kindCheck{kind: appKey, check: readBackend, g: g})},
-		&gatherer{checking("plan usage", 5*time.Minute, &kindCheck{kind: appKey, check: readUsage, g: g})},
-		&gatherer{checking("the MCP connection", 5*time.Minute, &kindCheck{kind: mcpConnectionKey, check: connectMCP, g: g})},
-		&gatherer{checking("the SSH agent", 5*time.Minute, task(func(context.Context, *App) error { g.readSSHAgent(); return nil }))},
-		&gatherer{top.readingLoginPath},
+		newGatherer(newHook("read the installations", Trigger{On: &hooks.On{Stream: watching.Stream.Name}, Trigger: occurrence.Trigger{Staleness: dispatch.NeverStale, Batch: true}}, task(func(context.Context, *App) error { return load() }), false)),
+		newGatherer(checking("sign-ins", time.Minute, &kindCheck{kind: SignIn{}.called(), check: gathered, g: g})),
+		newGatherer(top.checkingPermissions),
+		newGatherer(checking("MCP servers", 5*time.Minute, &kindCheck{kind: Plugin{}.called(), check: reachPlugin, g: g})),
+		newGatherer(checking("the backend", time.Minute, &kindCheck{kind: appKey, check: readBackend, g: g})),
+		newGatherer(checking("plan usage", 5*time.Minute, &kindCheck{kind: appKey, check: readUsage, g: g})),
+		newGatherer(checking("the MCP connection", 5*time.Minute, &kindCheck{kind: mcpConnectionKey, check: connectMCP, g: g})),
+		newGatherer(checking("the SSH agent", 5*time.Minute, task(func(context.Context, *App) error { g.readSSHAgent(); return nil }))),
+		newGatherer(top.readingLoginPath),
 	}
-
 	return g
 }
 

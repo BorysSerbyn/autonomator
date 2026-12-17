@@ -31,9 +31,9 @@ func (v StatusQuery) whole() bool {
 }
 
 func (g *graph) judge(was *runstatus.Status, now, validUntil time.Time) (s *runstatus.Status, err error) {
-	err = g.judged(now, func(judged *runstatus.Status, top *appNode) error {
+	err = g.judged(now, func(judged *runstatus.Status, _ *appNode) error {
 		s = runstatus.Next(was, judged, now, validUntil)
-		return g.current().noteChanges(top, s, now)
+		return nil
 	})
 	return s, err
 }
@@ -133,9 +133,11 @@ func (top *appNode) find(name string) Node {
 
 func nodesOf(head Node, top *appNode) []runstatus.Node {
 	var out []runstatus.Node
+	settled := !slices.ContainsFunc(top.owned, hookOwner.unread)
 	add := func(n Node) {
 		h, _ := n.(held)
-		node := runstatus.Node{Key: nodeKey(n), Name: n.Name(), Health: nodeStatusOf(n).Health, Held: h != nil && h.held(),
+		key, notifies := keyOf(n)
+		node := runstatus.Node{Key: key, Name: n.Name(), Health: healthOf(n), Held: !settled || h != nil && h.held(), Notifies: notifies,
 			Unmet: unmetBelow(n), Target: n.Target()}
 		for _, p := range n.Problems() {
 			p.On = n
