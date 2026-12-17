@@ -7,6 +7,7 @@ import (
 	"slices"
 	"sync"
 	"sync/atomic"
+	"time"
 
 	"github.com/BorysSerbyn/autonomator/core/internal/atomicfile"
 	"github.com/BorysSerbyn/autonomator/core/internal/notifications"
@@ -81,6 +82,7 @@ type graph struct {
 	installing map[string]bool
 	grew       atomic.Bool
 	failing    atomic.Pointer[said.Text]
+	ticked     atomic.Pointer[time.Time]
 	appClaims  sync.Map
 	saved      atomicfile.States
 }

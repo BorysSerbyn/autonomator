@@ -11,6 +11,7 @@ import (
 	"github.com/BorysSerbyn/autonomator/core/internal/config"
 	"github.com/BorysSerbyn/autonomator/core/internal/engine"
 	"github.com/BorysSerbyn/autonomator/core/internal/product"
+	"github.com/BorysSerbyn/autonomator/core/internal/secrets"
 	"github.com/BorysSerbyn/autonomator/core/pluginapi"
 )
 
@@ -40,12 +41,11 @@ func (u *usedApp) take() *engine.App {
 	return a
 }
 
-func onePass(cmd *cobra.Command, a *engine.App) {
+func secretsOf(cmd *cobra.Command, path string) secrets.Store {
 	if cmd.Annotations[annLasting] != "" {
-		return
+		return secretStore(path)
 	}
-	a.OnePass()
-	used(cmd).a = a
+	return secrets.Remember(secretStore(path))
 }
 
 func pluginsFrom(ctx context.Context) []pluginapi.Plugin {
@@ -65,7 +65,7 @@ func loadApp(cmd *cobra.Command) (*engine.App, error) {
 	if err != nil {
 		return nil, err
 	}
-	return engine.Load(path, pluginsFrom(cmd.Context()), secretStore(path))
+	return engine.Load(path, pluginsFrom(cmd.Context()), secretsOf(cmd, path))
 }
 
 func loadAppForEdit(cmd *cobra.Command) (a *engine.App, unlock func(), err error) {
@@ -73,7 +73,7 @@ func loadAppForEdit(cmd *cobra.Command) (a *engine.App, unlock func(), err error
 	if err != nil {
 		return nil, nil, err
 	}
-	return engine.LoadForEdit(path, pluginsFrom(cmd.Context()), secretStore(path))
+	return engine.LoadForEdit(path, pluginsFrom(cmd.Context()), secretsOf(cmd, path))
 }
 
 func withApp(run func(cmd *cobra.Command, a *engine.App, args []string) error) func(*cobra.Command, []string) error {
@@ -82,7 +82,7 @@ func withApp(run func(cmd *cobra.Command, a *engine.App, args []string) error) f
 		if err != nil {
 			return err
 		}
-		onePass(cmd, a)
+		used(cmd).a = a
 		warnLeft(cmd, a)
 		return run(cmd, a, args)
 	}
@@ -95,7 +95,7 @@ func withAppForEdit(run func(cmd *cobra.Command, a *engine.App, args []string) e
 			return err
 		}
 		defer unlock()
-		onePass(cmd, a)
+		used(cmd).a = a
 		warnLeft(cmd, a)
 		return run(cmd, a, args)
 	}

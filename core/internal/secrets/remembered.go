@@ -3,12 +3,10 @@ package secrets
 import (
 	"errors"
 	"sync"
-	"sync/atomic"
 )
 
 type Remembered struct {
 	Store
-	on   atomic.Bool
 	mu   sync.Mutex
 	read map[string]reading
 }
@@ -20,18 +18,19 @@ type reading struct {
 
 func Remember(s Store) *Remembered { return &Remembered{Store: s, read: map[string]reading{}} }
 
-func (r *Remembered) Start() { r.on.Store(true) }
+func ReadAgain(s Store) {
+	if r, ok := s.(*Remembered); ok {
+		r.forget()
+	}
+}
 
-func (r *Remembered) Forget() {
+func (r *Remembered) forget() {
 	r.mu.Lock()
 	clear(r.read)
 	r.mu.Unlock()
 }
 
 func (r *Remembered) Get(key string) (string, error) {
-	if !r.on.Load() {
-		return r.Store.Get(key)
-	}
 	r.mu.Lock()
 	got, ok := r.read[key]
 	r.mu.Unlock()
@@ -48,11 +47,11 @@ func (r *Remembered) Get(key string) (string, error) {
 }
 
 func (r *Remembered) Set(key, value string) error {
-	defer r.Forget()
+	defer r.forget()
 	return r.Store.Set(key, value)
 }
 
 func (r *Remembered) Delete(key string) error {
-	defer r.Forget()
+	defer r.forget()
 	return r.Store.Delete(key)
 }

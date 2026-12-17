@@ -1190,7 +1190,7 @@
     "nextRunAt": {
       "type": "string",
       "format": "date-time",
-      "description": "NextRunAt is the next occurrence the daemon will handle (enabled and\nscheduled only). One more than SchedulerGrace in the past means it\ndidn't."
+      "description": "NextRunAt is the next occurrence the daemon will handle (enabled and\nscheduled only)."
     },
     "gapsText": {
       "type": "string",

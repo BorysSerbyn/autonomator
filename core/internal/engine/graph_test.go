@@ -77,17 +77,22 @@ func TestAGathererThatCouldntAskIsAttentionUntilItCan(t *testing.T) {
 		}
 		return out
 	}
-	couldnt := "attention: can't check sign-ins: backup: a secret can't be read: secrets.json.lock is a directory"
+	couldnt := "backup: a secret can't be read: secrets.json.lock is a directory"
+	toldCouldnt := func(got []string) bool {
+		return slices.ContainsFunc(got, func(r string) bool {
+			return strings.HasPrefix(r, "attention: can't check sign-ins: ") && strings.Contains(r, couldnt)
+		})
+	}
 	reasons(a.reloaded(t))
 	gather(live, "sign-ins")
-	if got := reasons(a.reloaded(t)); !slices.Contains(got, couldnt) || slices.ContainsFunc(got, func(r string) bool { return strings.Contains(r, "isn't signed in") }) {
+	if got := reasons(a.reloaded(t)); !toldCouldnt(got) || slices.ContainsFunc(got, func(r string) bool { return strings.Contains(r, "isn't signed in") }) {
 		t.Fatalf("couldn't ask: %q", got)
 	}
 	store.failing = false
 	b := a.reloaded(t)
 	reasons(b)
 	gather(live, "sign-ins")
-	if got := reasons(b); slices.Contains(got, couldnt) || !slices.Contains(got, "error: backup isn't signed in") {
+	if got := reasons(b); toldCouldnt(got) || !slices.Contains(got, "error: backup isn't signed in") {
 		t.Fatalf("asked again: %q", got)
 	}
 }
@@ -138,3 +143,23 @@ func gather(g *graph, what string) {
 }
 
 func gatheringGraph() *graph { return newGraph().gathering(Layout{}, func() error { return nil }) }
+
+func TestARoutineWhoseTimePassedWithoutTheClockIsRed(t *testing.T) {
+	a := testApp(t)
+	addOnEvents(t, a, "backup", "program.yaml", "executable: ./act\nwrites: false\nschedule: \"0 * * * *\"\n", "true\n")
+	setEnabled(t, a, "backup", true)
+	now := time.Now()
+	didnt := func() bool {
+		return slices.ContainsFunc(judgedStatus(t, a, now).Reasons, func(r runstatus.Reason) bool { return strings.Contains(r.Text, "backup didn't start at") })
+	}
+	ticked := now.Add(-time.Minute)
+	a.held().ticked.Store(&ticked)
+	if didnt() {
+		t.Fatal("red while the clock keeps ticking")
+	}
+	ticked = now.Add(-3 * time.Hour)
+	a.held().ticked.Store(&ticked)
+	if !didnt() {
+		t.Fatal("not red once the clock stopped past its time")
+	}
+}

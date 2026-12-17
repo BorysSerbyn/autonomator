@@ -51,7 +51,7 @@ func (g *graph) gathering(l Layout, load func() error) *graph {
 	top.checkingPermissions = checking("permissions", time.Minute, task(func(context.Context, *App) error { g.checkPermissions(); return nil }))
 	top.owned = []hookOwner{
 		newGatherer(newHook(readingInstallations, Trigger{On: &hooks.On{Stream: watching.Stream.Name}, Trigger: occurrence.Trigger{Staleness: dispatch.NeverStale, Batch: true}}, task(func(context.Context, *App) error { return load() }), false)),
-		newGatherer(checking("sign-ins", time.Minute, &kindCheck{kind: SignIn{}.called(), check: gathered, g: g})),
+		newGatherer(checking("sign-ins", time.Minute, &kindCheck{kind: SignIn{}.called(), check: readSignIn, g: g})),
 		newGatherer(top.checkingPermissions),
 		newGatherer(checking("MCP servers", 5*time.Minute, &kindCheck{kind: Plugin{}.called(), check: reachPlugin, g: g})),
 		newGatherer(checking("the backend", time.Minute, &kindCheck{kind: appKey, check: readBackend, g: g})),
@@ -65,8 +65,6 @@ func (g *graph) gathering(l Layout, load func() error) *graph {
 	return g
 }
 
-func gathered(ctx context.Context, a *App, n Node) error { return n.(object).gather(ctx, a) }
-
 func (gt *kindCheck) Missed(*App, dispatch.Due, time.Duration) {}
 
 func (gt *kindCheck) Run(ctx context.Context, _ *App, _ dispatch.Due, _ func(runstatus.Run)) *runstatus.Run {
@@ -76,7 +74,6 @@ func (gt *kindCheck) Run(ctx context.Context, _ *App, _ dispatch.Due, _ func(run
 }
 
 func (gt *kindCheck) gather(ctx context.Context, a *App) error {
-	a.forgetReadings()
 	nodes := gt.g.of(gt.kind)
 	slices.SortFunc(nodes, func(m, n Node) int { return strings.Compare(m.Name(), n.Name()) })
 	couldnt := make([]string, len(nodes))

@@ -59,3 +59,20 @@ func Errors(ps []Problem) []Problem {
 	}
 	return out
 }
+
+func Worst(ps []Problem) *Problem {
+	if errs := Errors(ps); len(errs) > 0 {
+		return &errs[0]
+	}
+	if len(ps) > 0 {
+		return &ps[0]
+	}
+	return nil
+}
+
+func Health(ps []Problem) runstatus.Health {
+	if p := Worst(ps); p != nil {
+		return runstatus.Health(p.Severity)
+	}
+	return runstatus.HealthOK
+}

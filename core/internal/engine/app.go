@@ -16,7 +16,6 @@ import (
 
 	"github.com/BorysSerbyn/autonomator/core/internal/apps"
 	"github.com/BorysSerbyn/autonomator/core/internal/config"
-	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/signin"
 	"github.com/BorysSerbyn/autonomator/core/internal/llm"
 	"github.com/BorysSerbyn/autonomator/core/internal/mcp"
 	"github.com/BorysSerbyn/autonomator/core/internal/memory"
@@ -36,17 +35,11 @@ type App struct {
 	builtin []pluginapi.Plugin
 	running apps.RunningChecks
 
-	signIns       sync.Map
-	perPass       bool
-	passMu        sync.Mutex
-	chosen        llm.Backend
-	secretReads   *secrets.Remembered
-	installs      sync.Map
-	savedSettings atomic.Pointer[map[string]any]
-	knownSignIns  *signin.Set
-	passNow       func()
-	gatherNow     func()
-	keeps         bool
+	listings  sync.Map
+	settings  atomic.Pointer[map[string]any]
+	passNow   func()
+	gatherNow func()
+	keeps     bool
 }
 
 func Load(path string, list []pluginapi.Plugin, store secrets.Store) (*App, error) {
@@ -55,13 +48,12 @@ func Load(path string, list []pluginapi.Plugin, store secrets.Store) (*App, erro
 	if err != nil {
 		return nil, err
 	}
-	reads := secrets.Remember(store)
-	set, err := plugins.New(cfg, list, reads, path, files.Plugins(), files.Locks())
+	set, err := plugins.New(cfg, list, store, path, files.Plugins(), files.Locks())
 	if err != nil {
 		return nil, err
 	}
 	set.ReadFolder = read.Plugin
-	a := &App{Config: cfg, Layout: files, Plugins: set, builtin: list, secretReads: reads}
+	a := &App{Config: cfg, Layout: files, Plugins: set, builtin: list}
 	for i, p := range set.List {
 		if p.InProcess != nil && p.InProcess.Dependencies != nil {
 			set.List[i].Dependencies = slices.Concat(p.Dependencies, p.InProcess.Dependencies(a.host(p.Plugin, plugins.Run{})))
@@ -153,19 +145,10 @@ func (a *App) Settings() (settings.Values, error) {
 
 func (a *App) settingsWith(defs []settings.Setting) settings.Store {
 	st := settings.Store{Path: a.Layout.Config(), Extra: defs}
-	if saved := a.savedSettings.Load(); saved != nil {
+	if saved := a.settings.Load(); saved != nil {
 		st.Loaded = *saved
 	}
 	return st
-}
-
-func (a *App) loadSettings() {
-	saved, err := settings.Store{Path: a.Layout.Config()}.Saved()
-	if err != nil {
-		a.savedSettings.Store(nil)
-		return
-	}
-	a.savedSettings.Store(&saved)
 }
 
 func (a *App) Memories() memory.Store {

@@ -41,6 +41,7 @@ func (a *App) Daemon(ctx context.Context) error {
 	}
 	wake, changed := newWaker(), newWaker()
 	var judged *judging
+	a.read()
 	defer a.keepState(func(b *App, c StateChange) error {
 		defer wake.poke()
 		return judged.apply(b, c)
@@ -48,7 +49,8 @@ func (a *App) Daemon(ctx context.Context) error {
 	reload := func() (*App, error) {
 		b, err := Load(a.Layout.Config(), a.builtin, a.Plugins.Secrets)
 		if b != nil {
-			b.perPass, b.passNow, b.gatherNow, b.keeps = true, wake.poke, changed.poke, true
+			b.read()
+			b.passNow, b.gatherNow, b.keeps = wake.poke, changed.poke, true
 		}
 		return b, err
 	}

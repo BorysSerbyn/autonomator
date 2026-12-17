@@ -811,8 +811,7 @@ components:
         nextRunAt:
           description: |-
             NextRunAt is the next occurrence the daemon will handle (enabled and
-            scheduled only). One more than SchedulerGrace in the past means it
-            didn't.
+            scheduled only).
           format: date-time
           type: string
         nextRunText:
@@ -2451,8 +2450,7 @@ components:
         nextRunAt:
           description: |-
             NextRunAt is the next occurrence the daemon will handle (enabled and
-            scheduled only). One more than SchedulerGrace in the past means it
-            didn't.
+            scheduled only).
           format: date-time
           type: string
         noun:

@@ -48,7 +48,12 @@ func (p *pipeline) tick(ctx context.Context, ps *pass) error {
 			clocked = append(clocked, clock.Hook{Name: h.Name, Trigger: h.Trigger().Trigger, On: true, Parallel: true})
 		}
 	}
-	return p.clock.Tick(ctx, clocked, ps.now)
+	if err := p.clock.Tick(ctx, clocked, ps.now); err != nil {
+		return err
+	}
+	ticked := ps.now
+	p.a.held().ticked.Store(&ticked)
+	return nil
 }
 
 func (p *pipeline) runNow(ctx context.Context, hooks ...*Hook) {
