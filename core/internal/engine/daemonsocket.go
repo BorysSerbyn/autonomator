@@ -58,7 +58,7 @@ func (d *daemonSocket) serve(ctx context.Context, c net.Conn) {
 	context.AfterFunc(ctx, func() { _ = c.Close() })
 	conn := serve.NewConn(c, c, serve.MaxRequest)
 	hello := &serve.Hello{App: product.Name, BundleID: product.BundleID(), Version: product.Version, Protocol: serve.Protocol,
-		StartedAt: d.startedAt, SchedulerAlive: true}
+		StartedAt: d.startedAt}
 	if conn.Send(remote.Message{Type: "hello", Hello: hello}) != nil {
 		return
 	}

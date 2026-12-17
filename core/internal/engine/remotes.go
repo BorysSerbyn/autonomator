@@ -2,11 +2,9 @@ package engine
 
 import (
 	"context"
-	"encoding/json"
 	"errors"
 	"fmt"
 	"maps"
-	"os"
 	"slices"
 	"strings"
 
@@ -35,13 +33,6 @@ func otherApp(h serve.Hello) string {
 	return h.App
 }
 
-type RemoteCache struct {
-	runstatus.Remote
-	Hello  *serve.Hello               `json:"hello,omitempty"`
-	Status *runstatus.Status          `json:"status,omitempty"`
-	Rows   map[string]json.RawMessage `json:"rows,omitempty"`
-}
-
 type RemoteAdded struct {
 	runstatus.Remote
 	AuthorizedKeys string `json:"authorizedKeys"`
@@ -52,34 +43,36 @@ type RemotesCheck struct {
 	AgentProblem string             `json:"agentProblem,omitempty"`
 }
 
+type followedAsked struct{}
+
+func (*followedAsked) answer(_ context.Context, g *graph) (any, error) {
+	out := []Followed{}
+	for _, n := range g.remoteNodes() {
+		out = append(out, n.followed())
+	}
+	return out, nil
+}
+
+func (a *App) Followed() []Followed {
+	all, _ := answered[[]Followed](a, &followedAsked{})
+	return all
+}
+
+func (a *App) FollowedOne(name string) Followed {
+	for _, f := range a.Followed() {
+		if f.Name == name {
+			return f
+		}
+	}
+	return Followed{Remote: runstatus.Remote{Name: name, State: runstatus.RemoteUnknown}}
+}
+
 func (a *App) Remotes() []runstatus.Remote {
 	out := []runstatus.Remote{}
 	for _, name := range a.RemoteNames() {
-		r := a.RemoteCache(name).Remote
+		r := a.FollowedOne(name).Remote
 		r.Destination, r.Command = a.Config.Remotes[name].Destination, a.Config.Remotes[name].Command
 		out = append(out, r)
-	}
-	return out
-}
-
-func (a *App) RemoteCache(name string) RemoteCache {
-	var c RemoteCache
-	b, err := os.ReadFile(a.Layout.RemoteCache(name))
-	if err != nil || json.Unmarshal(b, &c) != nil || c.State == "" {
-		return RemoteCache{Remote: runstatus.Remote{Name: name, State: runstatus.RemoteUnknown}}
-	}
-	c.Name = name
-	return c
-}
-
-func (c RemoteCache) ReadOnly() bool { return c.Hello != nil && c.Hello.ReadOnlyKey }
-
-func (a *App) RemoteCaches(list string) []RemoteCache {
-	out := []RemoteCache{}
-	for _, name := range a.RemoteNames() {
-		if c := a.RemoteCache(name); c.Rows[list] != nil {
-			out = append(out, c)
-		}
 	}
 	return out
 }
@@ -197,8 +190,6 @@ func (a *App) checkRemote(ctx context.Context, name string, r config.RemoteCore)
 		info.State, info.Problem = runstatus.RemoteUnreachable, err.Error()
 	case res.Err() != nil:
 		info.Problem = "its status failed: " + res.Err().Error()
-	case !c.Hello.SchedulerAlive:
-		info.Problem = "its scheduler isn't running"
 	}
 	return checkedRemote{Remote: info, executable: c.Hello.Executable}
 }

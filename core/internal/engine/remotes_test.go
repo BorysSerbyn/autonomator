@@ -6,7 +6,6 @@ import (
 	"testing"
 	"time"
 
-	"github.com/BorysSerbyn/autonomator/core/internal/atomicfile"
 	"github.com/BorysSerbyn/autonomator/core/internal/config"
 	"github.com/BorysSerbyn/autonomator/core/internal/runstatus"
 )
@@ -33,17 +32,13 @@ func TestARemoteThatCantBeReachedSaysWhyAndHowToLook(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	if err := atomicfile.Write(a.Layout.SSHAgentProblem(), []byte("no agent")); err != nil {
-		t.Fatal(err)
-	}
 	now := time.Now()
 	g := newGraph()
-	g.remotes = func() []runstatus.Remote {
-		return []runstatus.Remote{
-			{Name: "homelab", State: runstatus.RemoteUnreachable, Since: now, Problem: "timed out"},
-			{Name: "pi", State: runstatus.RemoteConnected, Since: now, SchedulerAlive: true, Health: runstatus.HealthOK},
-		}
+	nodes := []*remoteNode{
+		newRemoteNode(runstatus.Remote{Name: "homelab", Destination: "me@homelab", State: runstatus.RemoteUnreachable, Since: now, Problem: "timed out"}, "no agent"),
+		newRemoteNode(runstatus.Remote{Name: "pi", State: runstatus.RemoteConnected, Since: now, Health: runstatus.HealthOK}, "no agent"),
 	}
+	g.remotes.Store(&nodes)
 	reasons := judgedOn(t, reloaded(t, a), g, now).Reasons
 	if !slices.ContainsFunc(reasons, func(r runstatus.Reason) bool {
 		return strings.HasPrefix(r.Text, "homelab can't be reached (since ") && strings.HasSuffix(r.Text, "): timed out") &&

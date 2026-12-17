@@ -73,27 +73,6 @@ func TestBusyPulses(t *testing.T) {
 	})
 }
 
-func TestRemoteRowsAreReadWhenTheyChange(t *testing.T) {
-	f := newFakeCLI(t)
-	f.answer("automations list --json", `[{"name":"mine"},{"name":"homelab:backup","remote":"homelab","health":"ok","target":{"action":"show-run","routine":"homelab:backup","review":true}}]`)
-	tr, v, _, _ := newTray(t, f)
-	tr.now = func() time.Time { return fresh }
-	routines := func() []MenuItem {
-		_, menu, _, _ := v.last()
-		for _, m := range menu {
-			if m.Text == "Automations" {
-				return m.Submenu
-			}
-		}
-		return nil
-	}
-	tr.Show(status(t, lineRemotes))
-	eventually(t, "the remote's routine", func() bool {
-		sub := routines()
-		return len(sub) == 3 && sub[2].Text == "homelab:backup" && sub[2].Action.Window.Name == "homelab:backup"
-	})
-}
-
 func TestChoosingMenuItems(t *testing.T) {
 	f := newFakeCLI(t)
 	tr, _, n, w := newTray(t, f)

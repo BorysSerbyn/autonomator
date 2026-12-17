@@ -30,11 +30,10 @@ func TestCoresAreKept(t *testing.T) {
 	remotes := map[string]config.Remote{"homelab": {Destination: "homelab", Command: "autono"}}
 	changed := make(chan keeper.Core, 100)
 	k := keeper.New(paths, remotes, func(config.Remote) serve.Transport { return fake }, func(c keeper.Core) { changed <- c })
-	k.FetchDelay = time.Millisecond
 	ctx, cancel := context.WithCancel(context.Background())
 	done := make(chan struct{})
 	go func() { k.Run(ctx); close(done) }()
-	eventually(t, "rows fetched", func() bool {
+	eventually(t, "rows published", func() bool {
 		c, _ := k.Core("homelab")
 		return c.State == serve.Connected && len(c.Hooks) == 2 && c.Status != nil
 	})

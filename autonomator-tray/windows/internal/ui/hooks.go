@@ -93,7 +93,7 @@ func (r *Hooks) reload(then func()) {
 }
 
 func (r *Hooks) Update(s *contract.RunStatus) {
-	changed := !reflect.DeepEqual(entries(r.status), entries(s)) || rowsChanged(r.status, s)
+	changed := !reflect.DeepEqual(entries(r.status), entries(s))
 	shown := shownChanged(r.status, s, r.now())
 	r.status = s
 	if shown {

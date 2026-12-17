@@ -5,7 +5,6 @@ import "github.com/BorysSerbyn/autonomator/core/internal/engine"
 func hookView(f engine.HookFacts) HookView {
 	return HookView{
 		Entry:         f.Entry,
-		Remote:        f.Remote,
 		RemoteState:   f.RemoteState,
 		Called:        f.Called,
 		Path:          f.Path,

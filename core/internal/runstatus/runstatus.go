@@ -85,9 +85,9 @@ type Status struct {
 	Setup                   int        "json:\"setup,omitempty\" desc:\"Setup is how many of the problems are setup's (`setup`\\nlists them); none when setup is done.\""
 	PendingAcknowledgements int        `json:"pendingAcknowledgements,omitempty" desc:"PendingAcknowledgements is how many notifications wait for me to\nacknowledge them; any makes health attention, unless something makes\nit error."`
 	Waiting                 []Waiting  "json:\"waiting,omitempty\" desc:\"Waiting are the first WaitingShown of them (`notifications list\\n--waiting` has them all), oldest first.\""
-	Busy                    bool       `json:"busy" desc:"Busy is true while something is running, here or on a\nconnected remote (not counting runs stuck past MaxRunDuration);\nfrontends show activity from it."`
-	Summary                 string     `json:"summary,omitempty" desc:"Summary is the state in a few words (\"All good\"), for frontends to show when there are no reasons."`
-	Entries                 []Entry    `json:"routines" desc:"Entries are everything that runs, by name: each with its last run,\nits health and summary; one that listens to a stream has Stream."`
+	Busy                    bool       `json:"busy" desc:"Busy is true while one of its entries is running (not counting runs\nstuck past MaxRunDuration): frontends show activity from it."`
+	Summary                 string     `json:"summary,omitempty" desc:"Summary is the state in a few words: its worst problem, or (\"All good\") when it has none."`
+	Entries                 []Entry    `json:"routines" desc:"Entries are everything that runs, here and on the remotes, by name:\neach with its last run, its health and summary; one that listens to a\nstream has Stream."`
 	Reasons                 []Reason   `json:"reasons,omitempty" desc:"Reasons are the problems that make health error or attention, each\nonce however many things it holds up, in words for frontends to show as\nthey are; empty when it's neither."`
 	Remotes                 []Remote   `json:"remotes,omitempty"`
 }
@@ -102,27 +102,21 @@ const (
 )
 
 type Remote struct {
-	Name                  string      `json:"name"`
-	Destination           string      `json:"destination,omitempty" desc:"Destination and Command are how it's reached: the ssh destination, and\nits core's command there."`
-	Command               string      `json:"command,omitempty"`
-	App                   string      `json:"app,omitempty" desc:"App is its app's name when it's another app built on the same engine."`
-	Version               string      `json:"version,omitempty" desc:"Version is its core's, as it last said."`
-	State                 RemoteState `json:"state" jsonschema:"enum=connected,enum=unreachable,enum=incompatible,enum=unknown" desc:"State is how its session stands: unknown until the scheduler has tried it."`
-	Since                 time.Time   `json:"since,omitzero" desc:"Since is when it got to State."`
-	LastSeen              *time.Time  `json:"lastSeen,omitempty"`
-	Problem               string      `json:"problem,omitempty" desc:"Problem is what its session last said went wrong, as it said it."`
-	SchedulerAlive        bool        `json:"schedulerAlive"`
-	Health                Health      `json:"health,omitempty" jsonschema:"enum=ok,enum=error,enum=attention,enum=none"`
-	Reasons               []Reason    `json:"reasons,omitempty"`
-	RowsRevision          int         `json:"rowsRevision"`
-	NotificationsRevision int         `json:"notificationsRevision"`
-	Notifications         int         `json:"notifications,omitempty" desc:"Notifications and NotificationsWaiting count all of its notifications, and those waiting, as its last snapshot had them."`
-	NotificationsWaiting  int         `json:"notificationsWaiting,omitempty"`
-	Busy                  bool        `json:"busy,omitempty" desc:"Busy is its own status's, while it's connected and its scheduler runs."`
-	StateText             string      `json:"stateText,omitempty" desc:"StateText says State, its version (after App, if any) and since when, in words\n(\"connected · 6.6.0 · since Today at 09:20\")."`
+	Name        string      `json:"name"`
+	Destination string      `json:"destination,omitempty" desc:"Destination and Command are how it's reached: the ssh destination, and\nits core's command there."`
+	Command     string      `json:"command,omitempty"`
+	App         string      `json:"app,omitempty" desc:"App is its app's name when it's another app built on the same engine."`
+	Version     string      `json:"version,omitempty" desc:"Version is its core's, as it last said."`
+	State       RemoteState `json:"state" jsonschema:"enum=connected,enum=unreachable,enum=incompatible,enum=unknown" desc:"State is how its session stands: unknown until the scheduler has tried it."`
+	Since       time.Time   `json:"since,omitzero" desc:"Since is when it got to State."`
+	LastSeen    *time.Time  `json:"lastSeen,omitempty"`
+	Problem     string      `json:"problem,omitempty" desc:"Problem is what its session last said went wrong, as it said it."`
+	Health      Health      `json:"health,omitempty" jsonschema:"enum=ok,enum=error,enum=attention,enum=none"`
+	Reasons     []Reason    `json:"reasons,omitempty"`
+	StateText   string      `json:"stateText,omitempty" desc:"StateText says State, its version (after App, if any) and since when, in words\n(\"connected · 6.6.0 · since Today at 09:20\")."`
 }
 
-func (r Remote) Down() bool { return r.State != RemoteConnected || !r.SchedulerAlive }
+func (r Remote) Down() bool { return r.State != RemoteConnected }
 
 type Target struct {
 	Action  string `json:"action" jsonschema:"enum=open-url,enum=show-run,enum=show-stream,enum=show-updates,enum=show-setup,enum=show-notifications,enum=show-remotes,enum=show-app" desc:"Action is what choosing it shows, worked out by the core: open-url\n(open URL with the system's default handler), show-run (Hook's\nwindow, on Run if there's one, on its gaps with Gaps), show-stream\n(Stream's window), show-updates (the app's updates), show-setup\n(setup), show-notifications (the notifications waiting for me to\nacknowledge them), show-remotes (Remote, among the remotes) or show-app\n(the app). Frontends map it one to one."`
@@ -189,7 +183,8 @@ type Ran struct {
 }
 
 type Entry struct {
-	Name string `json:"name"`
+	Name   string `json:"name"`
+	Remote string `json:"remote,omitempty" desc:"Remote is the remote it runs on, as its status last said; absent for this\ncore's own. Its name, and the names in its target and last run, are then\nqualified (<remote>:<name>)."`
 	Shown
 	Ran
 	Enabled   bool       `json:"enabled"`

@@ -1471,7 +1471,7 @@ A remote is the `autono` CLI run over `ssh`. The CLI is already the API every fr
 - **A message broker or a hosted service in between**: something else to run and trust, for what one SSH connection does
 
 ## Decision: the daemon's long-lived sessions watch; each action opens a short session of its own
-A long-lived session per remote gives the status, rows and notifications as they change, without polling, and lists read what it keeps, so they cost no SSH. An action (run, stop, acknowledge) is rare and worth a handshake: opening a short `serve` session of its own, with the same client and the same version check, needs no channel between the CLI and the daemon (they share only files today), and works while the scheduler is stopped.
+A long-lived session per remote gives the status, rows and notifications as the remote publishes them, without polling, and lists read what the daemon holds of it, so they cost no SSH. An action (run, stop, acknowledge) is rare and worth a handshake: opening a short `serve` session of its own, with the same client and the same version check, needs no channel between the CLI and the daemon (they share only files today), and works while the scheduler is stopped.
 
 ### Rejected
 - **`ssh host autono … --json` per call, for everything**: a handshake for every list, and polling for status and notifications
@@ -1536,22 +1536,21 @@ A remote I can't reach is something that needs me, whether it's rebooting or dow
 - **A grace period before red**: a down server hidden for that long, and one more setting
 - **Unreachable as yellow, or a colour of its own**: yellow means something to acknowledge, and a fifth colour is one more thing to learn
 
-## Decision: an extremity keeps what came through the stream
-Several desktops can connect to one remote, and acknowledging is about the thing I had to act on, so it's acknowledged once, on the remote, for all of them. The remote's `serve` stream sends each of its notifications whole: all of them on connecting, then each one as it's made or changes. A desktop keeps them in a file of its own per remote, by ID: a new one is added and pruned as mine are, a changed one replaced. That copy is the desktop's, so it says what this desktop has delivered; one replayed on connecting is recorded delivered, so only what happens while connected pops up. It outlives the remote being unreachable (what I was told is still true, and the status says the remote is red), and goes only with the remote. Every notification the copy keeps is one the stream sent, so nothing is paged and nothing is fetched to list them.
+## Decision: a remote is reached only through its protocol, and nothing of it is kept
+A remote runs its own gatherers, keeps its own state and judges its own tree; the desktop reaches it only as a command reaches its own daemon, in three ways. What it publishes, followed through the daemon's session: its status (its verdict, the problems its walk found and its automations), its rows (its `automations list` and `streams list`, sent with the status they go with) and its notifications (all of them on connecting, then each as it's made or changes). Questions, asked when a screen needs them (`runs`, `runs show`, `show`), answered with its own view and not kept. State changes (run, stop, pause, acknowledge), which it applies. The daemon holds the latest publication in memory, on the remote's node, and the desktop's status and lists show it with its own: a remote is an extension of the local core, and reporting its statuses is the remote's job. The desktop keeps only what it alone knows: which of the remote's notifications it has shown as an OS notification (a replayed one counts as shown, so only what happens while connected pops up). Whether a remote's daemon runs is one of its problems, in its status like any other.
 
 ### Rejected
-- **A bounded window fetched again on each change, replaced whole** (what it was): what wasn't in the window was missing (the 51st newest, a waiting one past the oldest 50) and had to be paged from the remote live, a snapshot that failed to refresh was deleted, so an unreachable remote's notifications vanished, and a mark kept apart said what had been shown
-- **Paging older ones from the remote**: a live session per page for what the stream already sent
-- **A numbered event log per remote**: exact, but a log to keep, compact and version
-- **No local state, every list asked live**: a handshake per remote for the Notifications screen, and nothing shown while one is unreachable
-- **Each client keeping acknowledgements**: acknowledging on one desktop would leave the others yellow
-- **Delivery kept on the remote**: the first desktop to show one would mark it delivered, and the others would never show it
+- **A copy of each remote kept on disk** (what it was: `remotes/<name>.json` with its status and rows, and its notifications in `state.json` with acknowledgements marked here): two places tracking one thing, revision counters for frontends to reread rows by, and a copy to keep in step; after a restart, a remote that can't be reached is red either way
+- **Rows fetched by the desktop on each status change**: a question pretending to be a publication, asked by every follower (the relay too) instead of said once
+- **A remote's automations only in the lists**: the menu read them apart, on a revision of its own, as a second source beside status
+- **Whether its scheduler runs, apart from its status** (the hello's `schedulerAlive`, a `scheduler` message): a problem like any other, already in the status it publishes
 
 ## Decision: acknowledging is a request to the core that owns the notification
-Delivery is each follower's (every desktop pops a notification up once, by its own copy); acknowledging is the owner's, since it's about the thing I had to act on and every desktop must agree. So acknowledging one from a remote is `notifications ack` sent to that core, on a session of its own (not the stream's, which may be read-only), and only once the core answers does the desktop record it in its copy; the stream's upsert says the same moments later. `ack --all` acknowledges what `list --waiting` shows, remotes' included, each sent to the core it came from, and **Acknowledge All** is that command: both frontends used to list the waiting ones and acknowledge each, the same rule written twice outside the core.
+Delivery is each follower's (every desktop pops a notification up once, by its own copy); acknowledging is the owner's, since it's about the thing I had to act on and every desktop must agree. So acknowledging one from a remote is `notifications ack` sent to that core, on a session of its own (not the stream's, which may be read-only), and the desktop shows it acknowledged when the stream's upsert says so, moments later. `ack --all` acknowledges what `list --waiting` shows, remotes' included, each sent to the core it came from, and **Acknowledge All** is that command: both frontends used to list the waiting ones and acknowledge each, the same rule written twice outside the core.
 
 ### Rejected
 - **Marking the copy first and telling the remote after**: a desktop would show acknowledged what its core never heard of, and the others would disagree
+- **Marking the desktop's copy once the remote answers** (what it was): a second record of what the remote already publishes
 - **Acknowledging through the stream's session**: it may be read-only, and the stream is for what happened, not requests
 - **`ack --all` staying this core's own, the frontends listing and acknowledging each**: "all" meaning something else in the terminal than on the screen, and the screen's rule copied into each frontend
 

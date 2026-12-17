@@ -80,7 +80,7 @@ func serveSession(ctx context.Context, root *cobra.Command, exe string, in io.Re
 	srv := remote.Server{
 		Executable: invokedAs(os.Args[0], exe), OS: servedOS(), In: in, Out: out, Status: status, Notifications: a.Notifications, ReadOnly: readOnly, ReadOnlyKey: k.keyReadOnly,
 		Commands: commands, FileCommands: files,
-		Poll: time.Second, Ping: 15 * time.Second, Worded: views.Status,
+		Poll: time.Second, Ping: 15 * time.Second, Worded: views.Status, Lists: []string{"automations list", "streams list"},
 		Run: func(ctx context.Context, command string, args map[string]any, extra []string) (remote.Ran, error) {
 			t := tools[command]
 			if err := t.checkArgs(args); err != nil {

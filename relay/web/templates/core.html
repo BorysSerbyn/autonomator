@@ -3,8 +3,8 @@
 <p class="lede">{{if .Core.Away}}{{.Core.Problem}}{{else}}{{.Core.About}}{{end}}</p>
 {{template "lastknown" .Core}}
 {{with .Core.Reasons}}<section class="section"><h2>Needs attention</h2><div class="card">{{range .}}
-{{if .Href}}<a class="row" href="{{.Href}}">{{else}}<div class="row">{{end}}{{template "dot" (dot .Health false)}}<div class="main"><div class="sub ink">{{.Text}}</div></div>{{if .Href}}</a>{{else}}</div>{{end}}{{end}}</div>
-{{with $.Core.Hint}}<p class="foot">{{.}}</p>{{end}}</section>{{end}}
+{{if .Href}}<a class="row" href="{{.Href}}">{{else}}<div class="row">{{end}}{{template "dot" (dot .Health false)}}<div class="main"><div class="sub ink">{{.Text}}</div>{{with .Fix}}<div class="sub">{{.}}</div>{{end}}</div>{{if .Href}}</a>{{else}}</div>{{end}}{{end}}</div>
+</section>{{end}}
 {{range .Sections}}{{if .Rows}}<section class="section"><h2>{{.Title}}</h2><div class="card">{{range .Rows}}
 <a class="row top" href="{{.Href}}">{{template "dot" (dot .Health .Running)}}<div class="main">
 <div class="title"><span>{{.Name}}</span>{{with .Shown}}<span class="tag">{{.}}</span>{{end}}</div><div class="sub">{{.Called}} · {{.When}}</div></div>

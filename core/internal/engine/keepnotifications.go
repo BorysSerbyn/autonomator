@@ -10,7 +10,13 @@ import (
 type notesAsked struct{ Remote string }
 
 func (q *notesAsked) answer(_ context.Context, g *graph) (any, error) {
-	return g.notes().notesOf(q.Remote), nil
+	if q.Remote != "" {
+		if n := g.remoteNode(q.Remote); n != nil {
+			return n.notes(), nil
+		}
+		return &notifications.File{}, nil
+	}
+	return g.notes().own(), nil
 }
 
 func (a *App) notesOf(remote string) (*notifications.File, error) {
@@ -19,8 +25,8 @@ func (a *App) notesOf(remote string) (*notifications.File, error) {
 
 func (a *App) Notifications() (*notifications.File, error) { return a.notesOf("") }
 
-func (a *App) ChangeNotifications(remote string, change func(f *notifications.File) error) error {
-	return a.own(func(g *graph) error { return g.notes().changeNotes(remote, change) })
+func (a *App) ChangeNotifications(change func(f *notifications.File) error) error {
+	return a.own(func(g *graph) error { return g.notes().change(change) })
 }
 
 func (a *App) notify(n notifications.Notification, limit int, now time.Time) (notifications.Notification, error) {
@@ -34,20 +40,19 @@ type notified struct {
 }
 
 func (c *notified) Apply(g *graph) error {
-	return g.notes().changeNotes("", func(f *notifications.File) error {
+	return g.notes().change(func(f *notifications.File) error {
 		return f.Add(c.Notification, notificationKeep(g.current().Layout), c.Limit)
 	})
 }
 
 type acknowledged struct {
-	Remote string
-	IDs    []string
-	All    bool
-	At     time.Time
+	IDs []string
+	All bool
+	At  time.Time
 }
 
 func (c *acknowledged) Apply(g *graph) error {
-	return g.notes().changeNotes(c.Remote, func(f *notifications.File) error {
+	return g.notes().change(func(f *notifications.File) error {
 		_, err := f.Acknowledge(c.IDs, c.All, c.At)
 		return err
 	})
@@ -60,7 +65,13 @@ type delivered struct {
 }
 
 func (c *delivered) Apply(g *graph) error {
-	return g.notes().changeNotes(c.Remote, func(f *notifications.File) error {
+	if c.Remote != "" {
+		if n := g.remoteNode(c.Remote); n != nil {
+			n.change(func(st *remoteState) { st.notes.MarkDelivered(c.IDs, c.At) })
+		}
+		return nil
+	}
+	return g.notes().change(func(f *notifications.File) error {
 		f.MarkDelivered(c.IDs, c.At)
 		return nil
 	})
@@ -69,28 +80,8 @@ func (c *delivered) Apply(g *graph) error {
 type notificationsPruned struct{ At time.Time }
 
 func (c *notificationsPruned) Apply(g *graph) error {
-	return g.notes().changeNotes("", func(f *notifications.File) error {
+	return g.notes().change(func(f *notifications.File) error {
 		f.Prune(notificationKeep(g.current().Layout), c.At)
 		return nil
 	})
-}
-
-type mirrored struct {
-	Remote        string
-	Notifications []notifications.Notification
-	At            time.Time
-}
-
-func (c *mirrored) Apply(g *graph) error {
-	return g.notes().changeNotes(c.Remote, func(f *notifications.File) error {
-		f.Upsert(c.Notifications, notificationKeep(g.current().Layout), c.At)
-		return nil
-	})
-}
-
-type remoteForgotten struct{ Name string }
-
-func (c *remoteForgotten) Apply(g *graph) error {
-	g.notes().setNotes(func(m map[string]notifications.File) { delete(m, c.Name) })
-	return nil
 }

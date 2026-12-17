@@ -22,25 +22,18 @@ public struct MenuRow: Equatable, Sendable {
 
     public static let shown = 10
 
-    public static func list(
-        mine: [Components.Schemas.RunStatusEntry], theirs: [HookView]
-    ) -> (rows: [MenuRow?], more: Int) {
-        let local = mine.map {
+    public static func list(_ entries: [Components.Schemas.RunStatusEntry]) -> (rows: [MenuRow?], more: Int) {
+        let local = entries.filter { !$0.isRemote }.count
+        let rows = (entries.filter { !$0.isRemote } + entries.filter(\.isRemote)).map {
             MenuRow(
                 name: $0.name, summary: $0.summary, health: $0.health?.rawValue, running: $0.running == true,
                 target: $0.target.opens)
         }
-        let remote = theirs.filter(\.isRemote).map {
-            MenuRow(
-                name: $0.name, summary: $0.summary, health: $0.health?.rawValue, running: $0.running == true,
-                target: $0.target.opens)
-        }
-        let all = local + remote
-        let kept = Set(all.indices.sorted { (all[$0].rank, $0) < (all[$1].rank, $1) }.prefix(shown))
-        let localKept = local.indices.filter(kept.contains).map { local[$0] }
-        let remoteKept = remote.indices.filter { kept.contains(local.count + $0) }.map { remote[$0] }
+        let kept = Set(rows.indices.sorted { (rows[$0].rank, $0) < (rows[$1].rank, $1) }.prefix(shown))
+        let localKept = rows.indices.filter { $0 < local && kept.contains($0) }.map { rows[$0] }
+        let remoteKept = rows.indices.filter { $0 >= local && kept.contains($0) }.map { rows[$0] }
         let divider: [MenuRow?] = localKept.isEmpty || remoteKept.isEmpty ? [] : [nil]
-        return (localKept + divider + remoteKept, all.count - kept.count)
+        return (localKept + divider + remoteKept, rows.count - kept.count)
     }
 
     private var rank: Int {
@@ -48,6 +41,8 @@ public struct MenuRow: Equatable, Sendable {
         return ["error", "attention"].contains(health) ? 1 : 2
     }
 }
+
+extension Components.Schemas.RunStatusEntry: RemoteRow {}
 
 extension HookView: Actionable {}
 
@@ -73,12 +68,6 @@ public struct RemoteSection<Row: RemoteRow> {
     public func stateText(_ status: RunStatus?) -> String {
         guard let remote else { return "" }
         return status?.reasons?.first { $0.action == .show_hyphen_remotes && $0.remote == remote }?.text ?? ""
-    }
-}
-
-extension RunStatus {
-    public var rowsRevisions: [String: Int] {
-        Dictionary((remotes ?? []).map { ($0.name, $0.rowsRevision) }, uniquingKeysWith: { $1 })
     }
 }
 

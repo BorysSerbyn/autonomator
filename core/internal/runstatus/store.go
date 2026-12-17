@@ -39,13 +39,14 @@ func (s *Status) Until(validUntil time.Time) *Status {
 }
 
 func (s *Status) settle(now time.Time) {
-	sort.Slice(s.Entries, func(i, j int) bool { return s.Entries[i].Name < s.Entries[j].Name })
+	sort.Slice(s.Entries, func(i, j int) bool {
+		return s.Entries[i].Remote < s.Entries[j].Remote || s.Entries[i].Remote == s.Entries[j].Remote && s.Entries[i].Name < s.Entries[j].Name
+	})
 	if s.Entries == nil {
 		s.Entries = []Entry{}
 	}
 	s.SchemaVersion, s.UpdatedAt, s.Health = SchemaVersion, now, s.verdict()
-	s.Busy = slices.ContainsFunc(s.Entries, func(r Entry) bool { return r.Running }) ||
-		slices.ContainsFunc(s.Remotes, func(r Remote) bool { return r.Busy })
+	s.Busy = slices.ContainsFunc(s.Entries, func(r Entry) bool { return r.Running })
 }
 
 func (s *Status) verdict() Health {
@@ -56,7 +57,7 @@ func (s *Status) verdict() Health {
 		}
 		worst = HealthAttention
 	}
-	if worst == HealthNone && (slices.ContainsFunc(s.Entries, func(e Entry) bool { return e.Enabled }) ||
+	if worst == HealthNone && (slices.ContainsFunc(s.Entries, func(e Entry) bool { return e.Enabled && e.Remote == "" }) ||
 		slices.ContainsFunc(s.Remotes, func(r Remote) bool { return r.Health == HealthOK })) {
 		return HealthOK
 	}
@@ -66,6 +67,7 @@ func (s *Status) verdict() Health {
 func (s *Status) Own() *Status {
 	own := *s
 	own.Remotes, own.Reasons = nil, slices.DeleteFunc(slices.Clone(s.Reasons), func(why Reason) bool { return why.Remote != "" })
+	own.Entries = slices.DeleteFunc(slices.Clone(s.Entries), func(e Entry) bool { return e.Remote != "" })
 	own.Health = own.verdict()
 	return &own
 }
@@ -148,8 +150,6 @@ func RemoteDown(r Remote, now time.Time) said.Text {
 		return said.F("%s runs an incompatible version (since %s)", r.Name, since)
 	case r.State != RemoteConnected:
 		return said.T(r.Name + " isn't connected")
-	case !r.SchedulerAlive:
-		return said.T(r.Name + "'s scheduler isn't running")
 	}
 	return said.Text{}
 }
@@ -163,8 +163,6 @@ func RemoteFix(r Remote) said.Text {
 		return said.T("update " + product.Name + " here or on " + r.Name + ", so both speak the same protocol")
 	case r.State != RemoteConnected:
 		return check
-	case !r.SchedulerAlive:
-		return said.T("`", said.Cmd("login-items", "start"), "` on "+r.Name)
 	}
 	return said.Text{}
 }
@@ -177,16 +175,34 @@ func capitalized(t said.Text) said.Text {
 }
 
 func OnRemote(remote string, why Reason) Reason {
-	why.Remote, why.Text = remote, remote+": "+why.Text
-	if why.Action == "show-setup" {
-		why.Action = "show-remotes"
-	}
-	for _, name := range []*string{&why.Hook, &why.Run, &why.Stream} {
-		if *name != "" {
-			*name = remote + ":" + *name
-		}
-	}
+	why.Text, why.Target = remote+": "+why.Text, why.onRemote(remote)
 	return why
+}
+
+func (r Entry) OnRemote(remote string, connected bool) Entry {
+	r.Remote, r.Name, r.Target, r.Running = remote, remote+":"+r.Name, r.Target.onRemote(remote), r.Running && connected
+	if r.LastRun != nil {
+		run := *r.LastRun
+		run.ID, run.Hook = qualified(remote, run.ID), qualified(remote, run.Hook)
+		r.LastRun = &run
+	}
+	return r
+}
+
+func (t Target) onRemote(remote string) Target {
+	t.Remote = remote
+	if t.Action == "show-setup" {
+		t.Action = "show-remotes"
+	}
+	t.Hook, t.Run, t.Stream = qualified(remote, t.Hook), qualified(remote, t.Run), qualified(remote, t.Stream)
+	return t
+}
+
+func qualified(remote, name string) string {
+	if name == "" {
+		return ""
+	}
+	return remote + ":" + name
 }
 
 func Normalized(r Remote) Remote {
@@ -194,13 +210,9 @@ func Normalized(r Remote) Remote {
 		r.LastSeen = nil
 	}
 	if r.Down() {
-		r.Health, r.Reasons, r.Busy = HealthError, nil, false
+		r.Health, r.Reasons = HealthError, nil
 	}
 	return r
-}
-
-func (s *Status) SchedulerAlive(now time.Time) bool {
-	return s.ValidUntil != nil && !now.After(*s.ValidUntil)
 }
 
 func GapsSaid(gaps int, oldest time.Time) said.Text { return said.T(GapsText(gaps, oldest)) }

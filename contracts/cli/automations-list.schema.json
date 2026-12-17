@@ -323,6 +323,10 @@
         "name": {
           "type": "string"
         },
+        "remote": {
+          "type": "string",
+          "description": "Remote is the remote it runs on, as its status last said; absent for this\ncore's own. Its name, and the names in its target and last run, are then\nqualified (\u003cremote\u003e:\u003cname\u003e)."
+        },
         "section": {
           "type": "string",
           "enum": [
@@ -409,9 +413,6 @@
         "running": {
           "type": "boolean",
           "description": "Running is true while a run of it is going (not stuck): frontends\npulse its dot."
-        },
-        "remote": {
-          "type": "string"
         },
         "remoteState": {
           "type": "string",

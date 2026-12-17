@@ -189,7 +189,6 @@ type GuideTopic struct {
 
 type HookView struct {
 	RunStatusEntry
-	Remote        string          `json:"remote,omitempty"`
 	RemoteState   string          `json:"remoteState,omitempty"`
 	Called        string          `json:"called"`
 	Path          string          `json:"path"`
@@ -525,7 +524,8 @@ type RunStatusCatchingUp struct {
 }
 
 type RunStatusEntry struct {
-	Name string `json:"name"`
+	Name   string `json:"name"`
+	Remote string `json:"remote,omitempty"`
 	RunStatusShown
 	RunStatusRan
 	Enabled   bool               `json:"enabled"`
@@ -574,24 +574,18 @@ type RunStatusReason struct {
 }
 
 type RunStatusRemote struct {
-	Name                  string            `json:"name"`
-	Destination           string            `json:"destination,omitempty"`
-	Command               string            `json:"command,omitempty"`
-	App                   string            `json:"app,omitempty"`
-	Version               string            `json:"version,omitempty"`
-	State                 string            `json:"state"`
-	Since                 time.Time         `json:"since,omitzero"`
-	LastSeen              *time.Time        `json:"lastSeen,omitempty"`
-	Problem               string            `json:"problem,omitempty"`
-	SchedulerAlive        bool              `json:"schedulerAlive"`
-	Health                string            `json:"health,omitempty"`
-	Reasons               []RunStatusReason `json:"reasons,omitempty"`
-	RowsRevision          int               `json:"rowsRevision"`
-	NotificationsRevision int               `json:"notificationsRevision"`
-	Notifications         int               `json:"notifications,omitempty"`
-	NotificationsWaiting  int               `json:"notificationsWaiting,omitempty"`
-	Busy                  bool              `json:"busy,omitempty"`
-	StateText             string            `json:"stateText,omitempty"`
+	Name        string            `json:"name"`
+	Destination string            `json:"destination,omitempty"`
+	Command     string            `json:"command,omitempty"`
+	App         string            `json:"app,omitempty"`
+	Version     string            `json:"version,omitempty"`
+	State       string            `json:"state"`
+	Since       time.Time         `json:"since,omitzero"`
+	LastSeen    *time.Time        `json:"lastSeen,omitempty"`
+	Problem     string            `json:"problem,omitempty"`
+	Health      string            `json:"health,omitempty"`
+	Reasons     []RunStatusReason `json:"reasons,omitempty"`
+	StateText   string            `json:"stateText,omitempty"`
 }
 
 type RunStatusRun struct {

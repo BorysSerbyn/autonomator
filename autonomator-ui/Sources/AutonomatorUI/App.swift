@@ -93,19 +93,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         notifier.deliver()
     }
 
-    private func readRemoteRows() {
-        guard let cli, status?.remotes?.isEmpty == false else {
-            indicator.remote = []
-            return
-        }
-        let revisions = status?.rowsRevisions
-        Task {
-            let rows = await cli.background { (try? $0.automationsList().get()) ?? [] }
-            guard revisions == status?.rowsRevisions else { return }
-            indicator.remote = rows.filter(\.isRemote)
-        }
-    }
-
     private func followStatus() {
         refreshTimer = Timer.scheduledTimer(withTimeInterval: 15, repeats: true) { [weak self] _ in
             MainActor.assumeIsolated {
@@ -124,9 +111,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             DispatchQueue.main.async {
                 MainActor.assumeIsolated {
                     guard let self else { return }
-                    let rowsChanged = status?.rowsRevisions != self.status?.rowsRevisions
                     self.status = status
-                    if rowsChanged { self.readRemoteRows() }
                     self.reload()
                 }
             }

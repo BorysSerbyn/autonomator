@@ -466,8 +466,8 @@ func TestARemotesWindowAndItsShownMarkGoOnce(t *testing.T) {
 	writeFile(t, shown, `{"delivered":{}}`)
 	writeFile(t, kept, `{"schemaVersion":1,"notifications":[{"id":"b","title":"u"}]}`)
 	a.asIfEarlier(t)
-	if f, _ := a.notesOf("nas"); exists(old) || exists(shown) || len(f.Notifications) != 1 {
-		t.Fatalf("window %v, shown %v, a stream's copy %+v", exists(old), exists(shown), f)
+	if exists(old) || exists(shown) || exists(kept) {
+		t.Fatalf("window %v, shown %v, a stream's copy %v", exists(old), exists(shown), exists(kept))
 	}
 }
 
@@ -491,7 +491,7 @@ func TestANotificationsOldWordsBecomeItsTitleAndBody(t *testing.T) {
 	if raw, err := os.ReadFile(a.Layout.State()); err != nil || strings.Contains(string(raw), "says") || exists(remote) {
 		t.Fatalf("%s %v", raw, err)
 	}
-	for _, r := range []string{"", "homelab"} {
+	for _, r := range []string{""} {
 		f, _ := a.notesOf(r)
 		if len(f.Notifications) != 2 {
 			t.Fatalf("%+v", f)
@@ -522,5 +522,16 @@ func TestAnOldRecordsWritesBecomeItsCalls(t *testing.T) {
 	}
 	if b, err := os.ReadFile(both); err != nil || json.Unmarshal(b, &e) != nil || len(e.Result.Calls) != 2 || e.Result.Calls[0].Tool != "slack/read" {
 		t.Fatalf("a record with calls changed: %+v %v", e.Result, err)
+	}
+}
+
+func TestRemotesKeptOnlyWhileFollowed(t *testing.T) {
+	a := testApp(t)
+	cache := filepath.Join(a.Layout.in("remotes"), "homelab.json")
+	writeFile(t, cache, `{"name":"homelab","state":"connected"}`)
+	writeFile(t, a.Layout.State(), `{"core":{"notifications":{"":{"notifications":[{"id":"m","title":"mine"}]},"homelab":{"notifications":[{"id":"t","title":"theirs"}]}}}}`)
+	a.asIfEarlier(t)
+	if f, _ := a.Notifications(); exists(cache) || len(f.Notifications) != 1 || f.Notifications[0].ID != "m" {
+		t.Fatalf("cache %v, %+v", exists(cache), f)
 	}
 }
