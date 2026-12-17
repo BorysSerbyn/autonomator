@@ -53,7 +53,8 @@ func (g *graph) gathering(l Layout, load func() error) *graph {
 		newGatherer(checking("MCP servers", 5*time.Minute, &kindCheck{kind: Plugin{}.called(), check: reachPlugin, g: g})),
 		newGatherer(checking("the backend", time.Minute, &kindCheck{kind: appKey, check: readBackend, g: g})),
 		newGatherer(checking("plan usage", 5*time.Minute, &kindCheck{kind: appKey, check: readUsage, g: g})),
-		newGatherer(checking("the MCP connection", 5*time.Minute, &kindCheck{kind: mcpConnectionKey, check: connectMCP, g: g})),
+		newGatherer(every("read the MCP connection", 5*time.Minute, &kindCheck{kind: mcpConnectionKey, check: readMCPConnection, g: g})),
+		g.mcpConnection(),
 		newGatherer(checking("the SSH agent", 5*time.Minute, task(func(context.Context, *App) error { g.readSSHAgent(); return nil }))),
 		newGatherer(top.readingLoginPath),
 	}

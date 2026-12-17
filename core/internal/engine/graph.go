@@ -208,7 +208,6 @@ func (a *App) judgement(g *graph, f *runstatus.Facts, waiting []runstatus.Waitin
 	for _, n := range top.owned {
 		top.below = append(top.below, n)
 	}
-	top.below = append(top.below, g.mcpConnection())
 	for _, name := range g.closedApps() {
 		top.below = append(top.below, g.object(ExternalApp{name}))
 	}
