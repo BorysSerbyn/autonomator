@@ -46,6 +46,7 @@ func (g *graph) gathering(l Layout, load func() error) *graph {
 	top := g.top()
 	watching := watchingInstallations(l)
 	top.streams = []streams.Run{watching}
+	top.findingGaps = newHook("find gaps", Trigger{On: &hooks.On{Stream: readingInstallations}, Trigger: occurrence.Trigger{Schedule: occurrence.Schedule("@every " + GapsRefresh.String()), Staleness: GapsRefresh, Batch: true}}, task(findGaps), false)
 	top.readingLoginPath = every("read the login shell's PATH", time.Hour, task(readLoginPath))
 	top.checkingPermissions = checking("permissions", time.Minute, task(func(context.Context, *App) error { g.checkPermissions(); return nil }))
 	top.owned = []hookOwner{
@@ -58,7 +59,7 @@ func (g *graph) gathering(l Layout, load func() error) *graph {
 		newGatherer(every(readingMCPConnection, 5*time.Minute, task(func(ctx context.Context, a *App) error { return g.mcpConnection().read(ctx, a) }))),
 		newGatherer(checking("the SSH agent", 5*time.Minute, task(func(context.Context, *App) error { g.readSSHAgent(); return nil }))),
 		newGatherer(top.readingLoginPath),
-		newGatherer(newHook("find gaps", Trigger{On: &hooks.On{Stream: readingInstallations}, Trigger: occurrence.Trigger{Schedule: occurrence.Schedule("@every " + GapsRefresh.String()), Staleness: GapsRefresh, Batch: true}}, task(findGaps), false)),
+		newGatherer(top.findingGaps),
 		newGatherer(every("read the latest release", time.Hour, &kindCheck{kind: appKey, check: readRelease, g: g})),
 	}
 	return g

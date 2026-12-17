@@ -9,7 +9,7 @@ import (
 	"github.com/BorysSerbyn/autonomator/core/internal/streams"
 )
 
-var alwaysHeld []func(g *graph)
+var alwaysHeld, definedOnLoad []func(g *graph)
 
 func (g *graph) load(a *App) *graph {
 	g.loading.Lock()
@@ -18,8 +18,11 @@ func (g *graph) load(a *App) *graph {
 	if was := g.on.Swap(a); was != nil && was != a {
 		was.savedSettings.Store(nil)
 	}
-	g.fillAgain()
 	g.install()
+	for _, define := range definedOnLoad {
+		define(g)
+	}
+	g.refill()
 	g.forgetUnreached(g.reached())
 	return g
 }
@@ -35,6 +38,7 @@ func (g *graph) reached() map[string]bool {
 	}
 	out := map[string]bool{}
 	for _, n := range ds.walk(a) {
+		g.object(n.Dependency)
 		out[objectKey(n.Dependency)] = true
 	}
 	return out
@@ -71,7 +75,10 @@ func (g *graph) owner(name string) (owner, error) {
 	if s == nil {
 		a := g.current()
 		a.Reread()
-		s = g.load(a).current().storeHaving(name)
+		g.loading.Lock()
+		g.install()
+		g.loading.Unlock()
+		s = a.storeHaving(name)
 	}
 	if s == nil {
 		return nil, fmt.Errorf("nothing named %q is installed", name)

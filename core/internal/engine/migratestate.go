@@ -16,7 +16,7 @@ import (
 )
 
 func oneStateFile(a *App, _ secrets.Store) error {
-	st, running := a.loadState(), filelock.Held(a.Layout.DaemonLock())
+	st, running := a.savedState(), filelock.Held(a.Layout.DaemonLock())
 	var moved []string
 	var failed []error
 	move := func(path string, into func(raw []byte) error) {

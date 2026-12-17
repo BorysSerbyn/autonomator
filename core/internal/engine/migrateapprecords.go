@@ -21,7 +21,7 @@ func appRecordsInState(a *App, _ secrets.Store) error {
 	if filelock.Held(a.Layout.DaemonLock()) {
 		return leftAsIs(fmt.Errorf("%s: left for the daemon, which moves it when it next starts", dir))
 	}
-	st := a.loadState()
+	st := a.savedState()
 	for _, e := range held {
 		raw, err := os.ReadFile(filepath.Join(dir, e.Name(), "closed"))
 		if err != nil {

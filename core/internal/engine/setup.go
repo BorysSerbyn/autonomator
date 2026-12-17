@@ -27,7 +27,7 @@ func (*setupAsked) answer(_ context.Context, g *graph) (any, error) {
 		review := func(x *automation) {
 			for _, p := range problemsBelow(x) {
 				if _, seen := opens[p.On]; !seen {
-					opens[p.On] = runstatus.Target{Hook: x.name, Section: x.x.Load().Section()}.Aimed("")
+					opens[p.On] = runstatus.Target{Hook: x.name, Section: x.def.Load().x.Section()}.Aimed("")
 				}
 			}
 		}

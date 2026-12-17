@@ -117,24 +117,24 @@ func (a *App) reopenFailed(name string, why said.Text) {
 	a.changeClosed(name, &closedApp{WasRunning: true, ReopenFailed: &reopenFailure{Why: why, At: time.Now()}})
 }
 
-func (a *App) reopenProblem(name string, why said.Text) problem.Problem {
-	if len(why.Parts) > 0 {
-		why.Parts[0].Text = strings.TrimPrefix(why.Parts[0].Text, "it ")
-	}
-	p := problem.Problem{On: ExternalApp{name}, What: said.T(name+" was running before its holds and couldn't be reopened: ", why), Fix: said.T(said.Cmd("apps", "open", name)), Severity: problem.Error}
-	if _, now, _ := (ExternalApp{name}).state(a); now != nil {
-		p.Fix = now.Fix
-	}
-	return p
-}
-
-func (a *App) reopenFailure(name string) *problem.Problem {
-	closed := a.closedRecord(name)
+func (o *externalAppObject) reopenFailure() *problem.Problem {
+	closed := o.closed.Load()
 	if closed == nil || closed.ReopenFailed == nil {
 		return nil
 	}
-	p := a.reopenProblem(name, closed.ReopenFailed.Why)
+	why, name := closed.ReopenFailed.Why, o.def.name
+	if len(why.Parts) > 0 {
+		why.Parts[0].Text = strings.TrimPrefix(why.Parts[0].Text, "it ")
+	}
+	p := problem.Problem{On: o.def, What: said.T(name+" was running before its holds and couldn't be reopened: ", why), Fix: said.T(said.Cmd("apps", "open", name)), Severity: problem.Error}
+	if now := o.unusable(); now != nil {
+		p.Fix = now.Fix
+	}
 	return &p
+}
+
+func (a *App) reopenFailure(name string) *problem.Problem {
+	return a.held().externalApp(name).reopenFailure()
 }
 
 func recoverHolds(ctx context.Context, a *App) error {

@@ -73,6 +73,36 @@ func (a *App) reviewIn(records map[string]trust.Record, x Installation) (Review,
 	return r, nil
 }
 
+func (s *installationState) approve(a *App, x Installation) {
+	ap, err := x.approval(a)
+	s.approved.Store(&approved{ap: ap, err: err, fix: TrustCommand(x)})
+}
+
+func (s *installationState) review() (Review, error) {
+	r := Review{read: true}
+	ap := s.approved.Load()
+	if ap == nil {
+		return r, nil
+	}
+	r.Approval = ap.ap
+	rec := s.trusted.Load()
+	r.Known = rec != nil
+	if ap.err != nil || rec == nil {
+		return r, ap.err
+	}
+	r.Changes, r.Trusted = ap.ap.Changes(rec.Approval), ap.ap.Equal(rec.Approval)
+	return r, nil
+}
+
+func (s *installationState) trustState() (why said.Text, p *problem.Problem) {
+	ap := s.approved.Load()
+	if ap == nil {
+		return said.Text{}, nil
+	}
+	r, err := s.review()
+	return r.state(ap.fix, err)
+}
+
 func (r Review) why() said.Text {
 	switch {
 	case !r.Known:
@@ -83,7 +113,7 @@ func (r Review) why() said.Text {
 	return said.Text{}
 }
 
-func (r Review) state(x Installation, err error) (why said.Text, p *problem.Problem) {
+func (r Review) state(fix said.Text, err error) (why said.Text, p *problem.Problem) {
 	switch why = r.why(); {
 	case r.read && !r.Known:
 	case err != nil:
@@ -91,12 +121,12 @@ func (r Review) state(x Installation, err error) (why said.Text, p *problem.Prob
 	case why.IsZero():
 		return said.Text{}, nil
 	}
-	return why, &problem.Problem{What: said.T("isn't trusted (", why, ")"), Fix: TrustCommand(x), Severity: problem.Error, Setup: true}
+	return why, &problem.Problem{What: said.T("isn't trusted (", why, ")"), Fix: fix, Severity: problem.Error, Setup: true}
 }
 
 func (a *App) notTrusted(x Installation) (why said.Text, p *problem.Problem) {
 	r, err := a.Review(x)
-	return r.state(x, err)
+	return r.state(TrustCommand(x), err)
 }
 
 func (a *App) Untrusted(x Installation) (said.Text, error) {
@@ -109,7 +139,7 @@ func (a *App) Untrusted(x Installation) (said.Text, error) {
 
 func (a *App) untrustedWith(records map[string]trust.Record, x Installation) (said.Text, error) {
 	r, err := a.reviewIn(records, x)
-	switch why, p := r.state(x, err); {
+	switch why, p := r.state(TrustCommand(x), err); {
 	case !why.IsZero():
 		return said.T(why, ": review it with `", TrustCommand(x), "`"), nil
 	case p != nil:

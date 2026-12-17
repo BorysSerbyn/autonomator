@@ -92,14 +92,7 @@ func (x *Automation) key(field string) string { return settingKey(x.Section(), x
 
 func (x *Automation) problems(a *App, action []node) []problem.Problem {
 	var out []problem.Problem
-	var own []problem.Problem
-	switch why, p := a.notTrusted(x); {
-	case !why.IsZero():
-		out = append(out, problem.Problem{What: said.T(x.Name()+" isn't trusted (", why, ")"), Fix: TrustCommand(x), Severity: problem.Error, Setup: true})
-	case p != nil:
-		out = append(out, problem.Problem{What: said.T(x.Name()+" ", p.What), Severity: problem.Error, Setup: true})
-	}
-	own = append(own, x.action.problems(a)...)
+	own := x.action.problems(a)
 	if p := conflictIn(action); p != nil {
 		own = append(own, *p)
 	}

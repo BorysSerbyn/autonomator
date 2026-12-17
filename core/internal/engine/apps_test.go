@@ -337,6 +337,7 @@ func TestAnUntrustedAppBehindAPausedStreamAsksForTurningOn(t *testing.T) {
 	if err := a.SetEnabled(StreamInstallation(w), false); err != nil {
 		t.Fatal(err)
 	}
+	a.LoadInstallations()
 	hook, err := a.Runnable("brief")
 	if err != nil {
 		t.Fatal(err)

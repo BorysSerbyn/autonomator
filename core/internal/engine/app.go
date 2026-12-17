@@ -43,7 +43,6 @@ type App struct {
 	secretReads   *secrets.Remembered
 	installs      sync.Map
 	savedSettings atomic.Pointer[map[string]any]
-	appStates     sync.Map
 	knownSignIns  *signin.Set
 	passNow       func()
 	gatherNow     func()

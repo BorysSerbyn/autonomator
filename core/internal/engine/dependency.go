@@ -78,7 +78,9 @@ func (ds Dependencies) walk(a *App) []node {
 	return out
 }
 
-func (g *graph) unmet(ds Dependencies) []problem.Problem {
+func (g *graph) unmet(ds Dependencies) []problem.Problem { return unmetIn(g.nodes(ds)) }
+
+func unmetIn(ns []Node) []problem.Problem {
 	var out []problem.Problem
 	seen := map[Node]bool{}
 	var visit func(ns []Node)
@@ -96,7 +98,7 @@ func (g *graph) unmet(ds Dependencies) []problem.Problem {
 			visit(n.Below())
 		}
 	}
-	visit(g.nodes(ds))
+	visit(ns)
 	return out
 }
 

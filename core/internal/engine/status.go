@@ -68,12 +68,8 @@ func (g *graph) judged(now time.Time, use func(*runstatus.Status, *appNode) erro
 
 func (g *graph) statusOf(now time.Time) (*runstatus.Status, *appNode, []runstatus.Entry, error) {
 	a := g.current()
-	facts, err := a.RunFacts()
-	if err != nil {
-		return nil, nil, nil, err
-	}
 	waiting := waitingIn(g.top().own())
-	top, entries, err := a.judgement(g, facts, waiting, now)
+	top, entries, err := a.judgement(g, waiting, now)
 	if err != nil {
 		return nil, nil, nil, err
 	}

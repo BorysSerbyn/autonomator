@@ -25,7 +25,7 @@ func TestAProblemLivesOnTheBrokenThingAndPassesUpThroughWhatIsOn(t *testing.T) {
 	below := func(of func(top *appNode) Node) []problem.Problem {
 		t.Helper()
 		b := a.reloaded(t)
-		top, _, err := b.judgement(b.held(), &runstatus.Facts{}, nil, time.Now())
+		top, _, err := b.judgement(b.held(), nil, time.Now())
 		if err != nil {
 			t.Fatal(err)
 		}
