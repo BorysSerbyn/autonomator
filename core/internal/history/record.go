@@ -4,8 +4,6 @@ import (
 	"encoding/json"
 	"fmt"
 	"io"
-	"maps"
-	"slices"
 	"strings"
 	"time"
 
@@ -62,94 +60,100 @@ func (e *Entry) Public() *Entry {
 }
 
 func (e *Entry) WriteText(w io.Writer) {
-	line := func(format string, a ...any) { fmt.Fprintf(w, format+"\n", a...) }
-	field := func(name, value string) {
-		if value != "" {
-			line("%s: %s", name, value)
+	fmt.Fprintf(w, "%s\n", e.ID)
+	fmt.Fprintf(w, "  trigger   %s\n", e.Origin)
+	if e.For != nil && e.Origin != occurrence.Manual {
+		fmt.Fprintf(w, "  for       %s\n", e.For.Local().Format("Mon Jan 2 15:04"))
+	}
+	fmt.Fprintf(w, "  started   %s\n", e.StartedAt.Local().Format("Mon Jan 2 15:04:05"))
+	if e.FinishedAt != nil {
+		fmt.Fprintf(w, "  finished  %s (%s)\n", e.FinishedAt.Local().Format("15:04:05"), e.FinishedAt.Sub(e.StartedAt).Round(time.Second))
+	}
+	fmt.Fprintf(w, "  outcome   %s\n", e.Outcome)
+	if e.Result != nil && e.Result.Output != nil {
+		if b, err := json.MarshalIndent(e.Result.Output, "            ", "  "); err == nil {
+			fmt.Fprintf(w, "  output    %s\n", b)
 		}
 	}
-	line("%s: %s", e.ID, e.Outcome)
-	field("reason", e.Reason)
-	field("origin", e.Origin)
-	field("for", e.Occurrence)
-	field("started", when(&e.StartedAt))
-	field("finished", when(e.FinishedAt))
-	field("backend", e.Backend)
-	field("session", e.SessionID)
-	field("folder", e.Folder)
-	for _, k := range slices.Sorted(maps.Keys(e.Inputs)) {
-		field("input "+k, compact(e.Inputs[k]))
+	if e.SessionID != "" {
+		fmt.Fprintf(w, "  session   %s\n", e.SessionID)
 	}
-	if len(e.Events) > 0 {
-		line("\nevents (%d):", len(e.Events))
-		if e.EventsNotKept > 0 {
-			line("  (the oldest %d not kept)", e.EventsNotKept)
-		}
-		for _, ev := range e.Events {
-			line("  %s:%s %s at %s %s", ev.Stream, ev.ID, ev.Type, when(&ev.At), compact(ev.Data))
-		}
+	if e.Reason != "" {
+		fmt.Fprintf(w, "  reason    %s\n", e.Reason)
 	}
-	if r := e.Result; r != nil {
-		line("\n%s", r.Summary())
-		field("outcome", strings.TrimSpace(r.Outcome+" "+r.Case))
-		field("evidence", r.Evidence)
-		if r.Output != nil {
-			field("output", compact(r.Output))
+	for _, k := range []string{"today", "since"} {
+		if v, ok := e.Inputs[k]; ok {
+			fmt.Fprintf(w, "  %-9s %v\n", k, v)
 		}
-		line("\ntool calls (%d):", r.CallsNotKept+len(r.Calls))
-		if r.CallsNotKept > 0 {
-			line("  (the first %d not kept)", r.CallsNotKept)
-		}
-		for i, c := range r.Calls {
-			writeCall(w, r.CallsNotKept+i+1, c)
-		}
-		line("\n%s", r.Text)
 	}
 	if p := e.Program; p != nil {
-		line("\nexit code %d", p.ExitCode)
-		field("summary", p.Summary)
-		field("checksum", p.Checksum)
-		field("notified", strings.Join(p.Notified, "; "))
-		field("notify problems", strings.Join(p.NotifyProblems, "; "))
-		field("clipped", p.Clipped)
-		line("\n%s", p.Output)
+		fmt.Fprintf(w, "\n[program · exit %d]\n", p.ExitCode)
+		if p.Summary != "" {
+			fmt.Fprintf(w, "  summary   %s\n", p.Summary)
+		}
+		if out := strings.TrimSpace(p.Output); out != "" {
+			fmt.Fprintf(w, "\n%s\n", out)
+		}
+		if p.OutputTruncated {
+			fmt.Fprintln(w, "[output past this isn't kept]")
+		}
+		for _, n := range p.Notified {
+			fmt.Fprintf(w, "  notified  %s\n", n)
+		}
+		for _, n := range p.NotifyProblems {
+			fmt.Fprintf(w, "  notify    %s\n", n)
+		}
+	}
+	r := e.Result
+	if r == nil {
+		return
+	}
+	fmt.Fprintf(w, "\n[%s]\n", r.Summary())
+	if r.Case != "" {
+		fmt.Fprintf(w, "  case      %s\n", r.Case)
+	}
+	if r.Evidence != "" {
+		fmt.Fprintf(w, "  evidence  %s\n", r.Evidence)
+	}
+	if len(r.Calls) > 0 {
+		writeCalls(w, r.Calls, r.CallsNotKept)
+	}
+	if text := strings.TrimSpace(r.Text); text != "" {
+		fmt.Fprintf(w, "\n%s\n", text)
 	}
 }
 
-func writeCall(w io.Writer, n int, c llm.Call) {
-	marks := ""
-	if c.Write {
-		marks += " [write]"
+func writeCalls(w io.Writer, calls []llm.Call, notKept int) {
+	fmt.Fprintf(w, "\ntool calls (%d):\n", notKept+len(calls))
+	if notKept > 0 {
+		fmt.Fprintf(w, "  [the first %d aren't kept]\n", notKept)
 	}
-	if c.Intercepted {
-		marks += " [intercepted]"
+	for i, c := range calls {
+		at := ""
+		if c.At != nil {
+			at = c.At.Local().Format("15:04:05") + " "
+		}
+		kind := ""
+		switch {
+		case c.Intercepted:
+			kind = " [write, intercepted: dry run]"
+		case c.Write:
+			kind = " [write]"
+		}
+		args, _ := json.Marshal(c.Args)
+		if c.ArgsSize > 0 {
+			args = fmt.Appendf(nil, "[arguments not kept: %d bytes]", c.ArgsSize)
+		}
+		fmt.Fprintf(w, "  %d. %s%s%s %s\n", notKept+i+1, at, c.Tool, kind, args)
+		out, label := c.Result, "→"
+		if c.Error != "" {
+			out, label = c.Error, "✗"
+		}
+		if out != "" {
+			fmt.Fprintf(w, "     %s %s\n", label, strings.ReplaceAll(strings.TrimSpace(out), "\n", "\n       "))
+		}
+		if c.Truncated {
+			fmt.Fprintf(w, "     [clipped: %d of %d bytes kept]\n", len(out), c.ResultSize)
+		}
 	}
-	args := compact(c.Args)
-	if c.ArgsSize > 0 {
-		args = fmt.Sprintf("[%d bytes of arguments not kept]", c.ArgsSize)
-	}
-	fmt.Fprintf(w, "  %d. %s%s %s\n", n, c.Tool, marks, args)
-	result := "→ " + c.Result
-	if c.Error != "" {
-		result = "✗ " + c.Error
-	}
-	if c.Truncated {
-		result += fmt.Sprintf(" [clipped: %d of %d bytes kept]", len(c.Result+c.Error), c.ResultSize)
-	}
-	fmt.Fprintf(w, "     %s\n", result)
-}
-
-func when(t *time.Time) string {
-	if t == nil || t.IsZero() {
-		return ""
-	}
-	return t.Local().Format("Mon 2 Jan 2006 15:04:05")
-}
-
-func compact(v any) string {
-	if s, ok := v.(string); ok {
-		return s
-	}
-	b, _ := json.Marshal(v)
-	return string(b)
 }

@@ -14,6 +14,7 @@ import (
 
 	"github.com/BorysSerbyn/autonomator/core/internal/atomicfile"
 	"github.com/BorysSerbyn/autonomator/core/internal/names"
+	"github.com/BorysSerbyn/autonomator/core/internal/words"
 )
 
 const (
@@ -41,7 +42,7 @@ func named(id string) (file, error) {
 		at, err = time.ParseInLocation(localStamp, name, time.Local)
 	}
 	if err != nil || !names.Valid(hook) {
-		return file{}, fmt.Errorf("no such run: %s", id)
+		return file{}, fmt.Errorf("%w: %s", errNoRun, id)
 	}
 	return file{at, hook, id}, nil
 }
@@ -66,11 +67,11 @@ func index(dir, hook string, from time.Time) ([]file, error) {
 	}
 	var files []file
 	for _, h := range hooks {
-		names, err := readDir(filepath.Join(dir, h))
+		entries, err := readDir(filepath.Join(dir, h))
 		if err != nil {
 			return nil, err
 		}
-		for _, n := range names {
+		for _, n := range entries {
 			name, isJSON := strings.CutSuffix(n.Name(), ext)
 			if f, err := named(h + "/" + name); isJSON && err == nil && !f.at.Before(from.Truncate(time.Second)) {
 				files = append(files, f)
@@ -121,6 +122,8 @@ func Save(dir string, e Entry) error {
 	return atomicfile.WriteJSON(path(dir, e.ID), e)
 }
 
+var errNoRun = errors.New("no such run")
+
 func Get(dir, id string) (*Entry, error) {
 	var e Entry
 	if err := read(dir, id, &e); err != nil {
@@ -136,12 +139,15 @@ func read(dir, id string, v any) error {
 	}
 	b, err := os.ReadFile(path(dir, id))
 	if errors.Is(err, fs.ErrNotExist) || err == nil && len(b) == 0 {
-		return fmt.Errorf("no such run: %s", id)
+		return fmt.Errorf("%w: %s", errNoRun, id)
+	}
+	if err == nil {
+		err = json.Unmarshal(b, v)
 	}
 	if err != nil {
-		return err
+		return fmt.Errorf("run %s can't be read: %w", id, err)
 	}
-	return json.Unmarshal(b, v)
+	return nil
 }
 
 func summary(dir, id string) (Summary, error) {
@@ -159,18 +165,23 @@ func summary(dir, id string) (Summary, error) {
 	if r := s.Result; r != nil {
 		s.ToolCalls, s.CostUSD, s.Backend = r.ToolCalls, r.CostUSD, cmp.Or(r.Backend, s.Backend)
 	}
-	s.Health = s.Outcome.Health()
+	s.Health, s.Reason = s.Outcome.Health(), words.Clip(s.Reason, words.LineCap)
 	return s.Summary, nil
 }
 
 func Scan(dir, hook string, from time.Time, visit func(Summary)) error {
 	files, err := index(dir, hook, from)
+	errs := []error{err}
 	for _, f := range files {
-		if s, err := summary(dir, f.id); err == nil {
+		s, err := summary(dir, f.id)
+		switch {
+		case err == nil:
 			visit(s)
+		case !errors.Is(err, errNoRun):
+			errs = append(errs, err)
 		}
 	}
-	return err
+	return errors.Join(errs...)
 }
 
 func Recorded(dir, hook, occurrence string, from time.Time) (found bool, err error) {
@@ -242,13 +253,9 @@ func Prune(dir string, r Retention) error {
 	}
 	errs := []error{err}
 	for hook, files := range byHook {
-		var window time.Time
-		if r.CatchUpFrom != nil {
-			window = r.CatchUpFrom(hook)
-		}
+		window := r.CatchUpFrom(hook)
 		for i, f := range files {
-			past := f.at.Before(r.Before) || r.Most > 0 && i < len(files)-r.Most
-			if past && (window.IsZero() || f.at.Before(window)) {
+			if (f.at.Before(r.Before) || i < len(files)-r.Most) && (window.IsZero() || f.at.Before(window)) {
 				errs = append(errs, os.Remove(path(dir, f.id)))
 			}
 		}

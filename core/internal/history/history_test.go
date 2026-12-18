@@ -1,7 +1,6 @@
 package history
 
 import (
-	"errors"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -53,12 +52,9 @@ func TestSaveListGet(t *testing.T) {
 	if err != nil || e.Result.Text != "couldn't post" || e.Inputs["today"] != "Thursday 2026-11-19" {
 		t.Fatalf("get: %+v %v", e, err)
 	}
-	if _, err := Get(dir, "standup/2020-01-01T000000"); !errors.Is(err, ErrNotFound) {
-		t.Fatalf("unknown id: %v", err)
-	}
-	for _, bad := range []string{"standup", "../x/y", "standup/../../etc", `a\b/2026-11-19T092022`, "*/2026-11-19T092022"} {
-		if _, err := Get(dir, bad); err == nil || errors.Is(err, ErrNotFound) {
-			t.Errorf("%q should be rejected as a malformed id, got %v", bad, err)
+	for _, bad := range []string{"standup/2020-01-01T000000", "standup", "../x/y", "standup/../../etc", `a\b/2026-11-19T092022`, "*/2026-11-19T092022"} {
+		if _, err := Get(dir, bad); err == nil {
+			t.Errorf("%q was read", bad)
 		}
 	}
 	if _, err := List(dir, Filter{Hook: "*"}); err == nil {
@@ -100,18 +96,18 @@ func TestABatchKeepsItsNewestEvents(t *testing.T) {
 	for i := range 40 {
 		evs = append(evs, occurrence.Observed{ID: fmt.Sprint(i), Stream: "mail", At: t0, Data: map[string]any{"body": strings.Repeat("x", 10<<10)}})
 	}
-	if err := Save(dir, Entry{Run: runstatus.Run{ID: "triage/x", Hook: "triage", StartedAt: t0, Outcome: runstatus.OutcomeSuccess}, Events: evs}); err != nil {
+	if err := Save(dir, Entry{Run: runstatus.Run{Hook: "triage", StartedAt: t0, Outcome: runstatus.OutcomeSuccess}, Events: evs}); err != nil {
 		t.Fatal(err)
 	}
-	e, err := Get(dir, "triage/x")
+	e, err := Get(dir, RunID("triage", t0))
 	if err != nil || len(e.Events)+e.EventsNotKept != 40 || e.EventsNotKept == 0 || e.Events[len(e.Events)-1].ID != "39" {
 		t.Fatalf("%v: kept %d, not kept %d", err, len(e.Events), e.EventsNotKept)
 	}
 	huge := occurrence.Observed{ID: "big", Stream: "mail", At: t0, Data: map[string]any{"body": strings.Repeat("x", EventsCap)}}
-	if err := Save(dir, Entry{Run: runstatus.Run{ID: "triage/y", Hook: "triage", StartedAt: t0, Outcome: runstatus.OutcomeSuccess}, Events: append(evs, huge)}); err != nil {
+	if err := Save(dir, Entry{Run: runstatus.Run{Hook: "triage", StartedAt: t0.Add(time.Second), Outcome: runstatus.OutcomeSuccess}, Events: append(evs, huge)}); err != nil {
 		t.Fatal(err)
 	}
-	if e, err := Get(dir, "triage/y"); err != nil || len(e.Events) != 1 || e.Events[0].ID != "big" || e.EventsNotKept != 40 {
+	if e, err := Get(dir, RunID("triage", t0.Add(time.Second))); err != nil || len(e.Events) != 1 || e.Events[0].ID != "big" || e.EventsNotKept != 40 {
 		t.Fatalf("its newest event, past the cap alone: %v %+v", err, e.EventsNotKept)
 	}
 }
@@ -123,7 +119,8 @@ func TestAPageReadsOnlyItsRuns(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	for _, path := range []string{"standup/" + stamp(t0) + ".json", "standup/" + stamp(t0.Add(29*time.Minute)) + ".json", ".DS_Store", "standup/.DS_Store"} {
+	broken := []string{RunID("standup", t0), RunID("standup", t0.Add(29*time.Minute))}
+	for _, path := range []string{broken[0] + ".json", broken[1] + ".json", ".DS_Store", "standup/.DS_Store"} {
 		if err := os.WriteFile(filepath.Join(dir, path), []byte("not a run"), 0o600); err != nil {
 			t.Fatal(err)
 		}
@@ -131,6 +128,13 @@ func TestAPageReadsOnlyItsRuns(t *testing.T) {
 	p, err := ListPage(dir, Filter{Limit: 20}, "")
 	if err != nil || len(p.Runs) != 20 || !p.More {
 		t.Fatalf("a page read a file outside it: %v %+v", err, p)
+	}
+	if all, err := List(dir, Filter{}); err != nil || len(all) != 48 {
+		t.Fatalf("a broken record failed the list, or was listed: %v %d", err, len(all))
+	}
+	read := 0
+	if err := Scan(dir, "", time.Time{}, func(Summary) { read++ }); read != 48 || err == nil || !strings.Contains(err.Error(), broken[0]) || !strings.Contains(err.Error(), broken[1]) {
+		t.Fatalf("a scan read %d, and said: %v", read, err)
 	}
 }
 
@@ -156,8 +160,11 @@ func TestListPage(t *testing.T) {
 	if err != nil || len(last.Runs) != 1 || last.More || last.Next != "" {
 		t.Fatalf("%v %+v", err, last)
 	}
-	if _, err := ListPage(dir, Filter{Hook: "digest", Limit: 2}, first.Next); err == nil || err.Error() != first.Next+" is a run of standup, not of digest" {
-		t.Fatalf("another routine's run: %v", err)
+	if err := os.Remove(filepath.Join(dir, second.Next+".json")); err != nil {
+		t.Fatal(err)
+	}
+	if again, err := ListPage(dir, Filter{Limit: 2}, second.Next); err != nil || len(again.Runs) != 1 || again.Runs[0].ID != last.Runs[0].ID {
+		t.Fatalf("the page after a run pruned since: %v %+v", err, again)
 	}
 }
 
@@ -177,7 +184,7 @@ func TestRunsStartedTogetherKeepTheirRecords(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		if _, err := Get(dir, id); !errors.Is(err, ErrNotFound) {
+		if _, err := Get(dir, id); err == nil || !strings.Contains(err.Error(), "no such run") {
 			t.Fatalf("a reserved record: %v", err)
 		}
 		if l, _ := List(dir, Filter{}); len(l) != 1+len(ids) {
