@@ -1869,8 +1869,8 @@ components:
           type: string
         needsSignIn:
           description: |-
-            NeedsSignIn means it couldn't be tried further without credentials
-            (`auth login <name>`, then `plugins check <name>`).
+            NeedsSignIn means its server asked for a sign-in, so its tools weren't
+            listed (`auth login <name>`).
           type: boolean
         ok:
           type: boolean

@@ -400,7 +400,7 @@
         },
         "needsSignIn": {
           "type": "boolean",
-          "description": "NeedsSignIn means it couldn't be tried further without credentials\n(`auth login \u003cname\u003e`, then `plugins check \u003cname\u003e`)."
+          "description": "NeedsSignIn means its server asked for a sign-in, so its tools weren't\nlisted (`auth login \u003cname\u003e`)."
         }
       },
       "additionalProperties": false,

@@ -7,7 +7,7 @@ autono plugins list                # every server routines can use
 autono auth status                 # which are signed in
 autono auth login <server>         # sign in
 autono auth logout <server>        # forget its credentials
-autono plugins check [<server>]    # start it and list what routines would get
+autono plugins check [<server>]    # have the daemon list its tools now: what routines would get
 autono mcp tools <server>          # its tools (--json marks the read-only ones)
 autono mcp call <server> <tool> '<json args>'   # call one tool by hand (writes run for real)
 ```

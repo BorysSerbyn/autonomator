@@ -283,15 +283,6 @@ func match(servers []string, offered map[string][]*sdk.Tool, allowed []string) (
 	return byName, nil
 }
 
-func CheckTools(ctx context.Context, connect Connect, servers, allowed []string) ([]mcp.Tool, error) {
-	found, sessions, err := discover(ctx, connect, servers, allowed)
-	closeSessions(sessions)
-	if err != nil {
-		return nil, err
-	}
-	return checked(found), nil
-}
-
 func MatchTools(servers []string, offered map[string][]*sdk.Tool, allowed []string) ([]mcp.Tool, error) {
 	found, err := match(servers, offered, allowed)
 	if err != nil {

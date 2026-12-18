@@ -193,6 +193,13 @@ type PluginView struct {
 	Dependents   []DependentRow     `json:"dependents,omitempty" desc:"Dependents are what runs that depends on it."`
 }
 
+type PluginCheck struct {
+	PluginView
+	OK          bool   `json:"ok"`
+	Problem     string `json:"problem,omitempty" desc:"Problem is why prompts couldn't use it (doesn't start, not signed in, bad tools)."`
+	NeedsSignIn bool   "json:\"needsSignIn,omitempty\" desc:\"NeedsSignIn means its server asked for a sign-in, so its tools weren't\\nlisted (`auth login <name>`).\""
+}
+
 type Action struct {
 	Name    string   `json:"name" jsonschema:"enum=run,enum=dry-run,enum=stop,enum=review,enum=turn-on,enum=pause,enum=resume,enum=logs,enum=report,enum=fire,enum=fire-dry-run,enum=sign-in,enum=catch-up,enum=dismiss,enum=edit,enum=delete,enum=memories,enum=allow,enum=open,enum=trust,enum=install,enum=connect,enum=show,enum=set"`
 	Label   string   `json:"label" desc:"Label is what a button or menu item for it says."`

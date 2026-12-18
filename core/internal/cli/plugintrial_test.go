@@ -79,6 +79,7 @@ func TestPluginPathsStayInside(t *testing.T) {
 func TestRoutineToolsChecked(t *testing.T) {
 	cfg := filepath.Join(t.TempDir(), "config.yaml")
 	mustCLI(t, cfg, "plugins", "add", "fx", "--dir", pluginFolder(t, "good"))
+	enginetest.Daemon(t, cfg)
 	file := filepath.Join(filepath.Dir(cfg), "routines", "r.prompt")
 	src := func(server, tool, writes string) string {
 		return "---\nautonomator.outcome: {done: It did it., nothingToDo: [], writes: [" + writes + "]}\nautonomator.servers: [" + server + "]\ntools: [" + tool + "]\n---\nGo. {{> memories}}\n"
@@ -96,7 +97,6 @@ func TestRoutineToolsChecked(t *testing.T) {
 		t.Fatalf("a real tool: %v\n%s", err, out)
 	}
 	_, _ = cli(t, cfg, "routines", "create", "w", "--source", src("fx", "read_thing", "read_thing"))
-	enginetest.Daemon(t, cfg)
 	cliFails(t, cfg, "read_thing isn't a write tool", "routines", "check", "w")
 	before, _ := os.ReadFile(file)
 	cliFails(t, cfg, "missing_thing", "routines", "update", "r", "--source", src("fx", "read_thing, missing_thing", ""))
@@ -118,14 +118,26 @@ func TestAPluginsToolsAreItsStateAndAnAutomationJudgesItsAllowlistByThem(t *test
 	cliFails(t, cfg, "the plugin fx's tools are broken: it offers no tools", "plugins", "check", "fx")
 	cliFails(t, cfg, "r: prompt lists tools no connected server offers: read_thing", "routines", "check", "r", "--json")
 	must(t, os.WriteFile(cfg, good, 0o600))
+	pluginsCheckSays(t, cfg, "ok    fx (2 tools: 1 read-only, 1 write)")
+	mustCLI(t, cfg, "routines", "check", "r")
+	exe := ok(os.Executable())(t)
+	must(t, os.WriteFile(cfg, []byte(strings.Replace(string(good), exe, exe+"-gone", 1)), 0o600))
+	pluginsCheckSays(t, cfg, "can't be reached")
+	cliFails(t, cfg, "r's tools weren't checked: the tools of fx weren't read", "routines", "check", "r", "--json")
+	must(t, os.WriteFile(cfg, good, 0o600))
+	pluginsCheckSays(t, cfg, "ok    fx")
+	mustCLI(t, cfg, "routines", "check", "r")
+}
+
+func pluginsCheckSays(t *testing.T, cfg, want string) {
+	t.Helper()
 	for deadline := time.Now().Add(10 * time.Second); ; time.Sleep(50 * time.Millisecond) {
-		out, err := cli(t, cfg, "plugins", "check", "fx")
-		if err == nil && strings.Contains(out, "ok    fx (2 tools: 1 read-only, 1 write)") {
-			break
+		out, _ := cli(t, cfg, "plugins", "check", "fx")
+		if strings.Contains(out, want) {
+			return
 		}
 		if time.Now().After(deadline) {
-			t.Fatalf("a restored plugin: %v\n%s", err, out)
+			t.Fatalf("plugins check fx: want %q, got\n%s", want, out)
 		}
 	}
-	mustCLI(t, cfg, "routines", "check", "r")
 }

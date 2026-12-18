@@ -9,6 +9,7 @@ import (
 
 	"github.com/BorysSerbyn/autonomator/core/internal/edge"
 	"github.com/BorysSerbyn/autonomator/core/internal/edge/views"
+	"github.com/BorysSerbyn/autonomator/core/internal/said"
 
 	"github.com/spf13/cobra"
 
@@ -209,13 +210,6 @@ func countSet(cmd *cobra.Command, names ...string) int {
 	return n
 }
 
-type PluginCheck struct {
-	views.PluginView
-	OK          bool   `json:"ok"`
-	Problem     string `json:"problem,omitempty" desc:"Problem is why prompts couldn't use it (doesn't start, not signed in, bad tools)."`
-	NeedsSignIn bool   "json:\"needsSignIn,omitempty\" desc:\"NeedsSignIn means it couldn't be tried further without credentials\\n(`auth login <name>`, then `plugins check <name>`).\""
-}
-
 func newPluginsCheckCmd() *cobra.Command {
 	cmd := &cobra.Command{
 		Use:   "check [<name>]",
@@ -244,18 +238,15 @@ func newPluginsCheckCmd() *cobra.Command {
 			for _, c := range checked {
 				byName[c.Name] = c
 			}
-			var rows []PluginCheck
+			var rows []views.PluginCheck
 			for _, name := range names {
 				c, found := byName[name]
-				c.Name = name
-				row := PluginCheck{PluginView: views.Plugin(c.PluginFacts), NeedsSignIn: c.NeedsSignIn, Problem: views.Say(c.Problem)}
 				if !found {
-					row.Problem = "no such plugin"
+					c.Name, c.Problem = name, said.T("no such plugin")
 				}
-				row.OK = row.Problem == ""
-				rows = append(rows, row)
+				rows = append(rows, views.PluginChecked(c))
 			}
-			return reportChecks(cmd, rows, "plugins", func(r PluginCheck) (bool, string) {
+			return reportChecks(cmd, rows, "plugins", func(r views.PluginCheck) (bool, string) {
 				line := fmt.Sprintf("FAIL  %s: %s", r.Name, r.Problem)
 				if r.OK {
 					line = fmt.Sprintf("ok    %s (%s)", r.Name, toolSummary(r.Tools))
@@ -267,7 +258,7 @@ func newPluginsCheckCmd() *cobra.Command {
 			})
 		}),
 	}
-	jsonFlag(cmd.Flags(), []PluginCheck{})
+	jsonFlag(cmd.Flags(), []views.PluginCheck{})
 	return cmd
 }
 

@@ -5,6 +5,7 @@ import (
 	"context"
 	"errors"
 	"io"
+	"slices"
 	"strings"
 	"time"
 
@@ -217,25 +218,29 @@ func (x *pluginAppsAct) act(ctx context.Context, d *daemon, _ io.Writer) (any, e
 	return nil, d.live.current().openPluginApps(ctx, x.Plugin)
 }
 
+func (d *daemon) readPlugins(ctx context.Context, names []string) (since time.Time, unopened map[string]error) {
+	a, since := d.live.current(), time.Now()
+	unopened = map[string]error{}
+	for _, name := range names {
+		if _, ok := a.Plugins.Find(name); ok {
+			if err := a.openPluginApps(ctx, name); err != nil {
+				unopened[name] = err
+			}
+		}
+	}
+	d.pl.askNowAndWait(ctx, d.live.hook(checkingMCPServers), names)
+	d.pl.runNowAndWait(ctx, d.live.hook(offeringTools))
+	return since, unopened
+}
+
 type pluginsCheckAct struct{ Names []string }
 
 func (x *pluginsCheckAct) act(ctx context.Context, d *daemon, _ io.Writer) (any, error) {
-	a, since := d.live.current(), time.Now()
-	for _, name := range x.Names {
-		if needsApps(a, name) {
-			_ = a.openPluginApps(ctx, name)
-		}
-	}
-	h := d.live.hook(checkingMCPServers)
-	d.pl.runNowAndWait(ctx, h)
-	couldnt := ""
-	if run := h.LastRun(); run != nil && run.Outcome == runstatus.OutcomeFailed {
-		couldnt = run.Reason
-	}
-	out := []PluginChecked{}
+	since, unopened := d.readPlugins(ctx, x.Names)
+	a, out := d.live.current(), []PluginChecked{}
 	for _, name := range x.Names {
 		if p, ok := known(d.live, &Plugin{name: name}); ok {
-			out = append(out, p.checked(a, since, couldnt))
+			out = append(out, p.checked(a, since, unopened[name]))
 		}
 	}
 	return out, nil
@@ -248,10 +253,30 @@ func (a *App) CheckPlugins(ctx context.Context, names ...string) ([]PluginChecke
 type hooksCheckAct struct{ Names []string }
 
 func (x *hooksCheckAct) act(ctx context.Context, d *daemon, _ io.Writer) (any, error) {
-	d.pl.runNowAndWait(ctx, d.live.hook(checkingMCPServers))
+	var servers []string
+	for _, n := range installed[*automation](d.live) {
+		if r := n.promptOf(); r != nil && (len(x.Names) == 0 || slices.Contains(x.Names, n.name)) {
+			servers = append(servers, r.Servers...)
+		}
+	}
+	slices.Sort(servers)
+	if servers = slices.Compact(servers); len(servers) > 0 {
+		d.readPlugins(ctx, servers)
+	}
 	return (&hooksAsked{Names: x.Names, Check: true}).answer(ctx, d.live)
 }
 
 func (a *App) CheckedHookViews(ctx context.Context, names ...string) ([]HookFacts, error) {
 	return requested[[]HookFacts](ctx, a, &hooksCheckAct{Names: names}, io.Discard)
+}
+
+type toolsAct struct{ Servers, Tools []string }
+
+func (x *toolsAct) act(ctx context.Context, d *daemon, _ io.Writer) (any, error) {
+	d.readPlugins(ctx, x.Servers)
+	return matchTools(x.Servers, x.Tools, d.live.offeredBy(x.Servers)), nil
+}
+
+func askTools(ctx context.Context, a *App, servers, tools []string) (ToolsChecked, error) {
+	return requested[ToolsChecked](ctx, a, &toolsAct{servers, tools}, io.Discard)
 }

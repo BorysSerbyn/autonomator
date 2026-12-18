@@ -408,7 +408,7 @@ func (t tokens) Load(server string) (string, bool, error) {
 func (t tokens) Save(server, v string) error { return t.store.Set(key(server), v) }
 func (t tokens) Forget(server string) error  { return t.store.Delete(key(server)) }
 
-const trialTimeout = 90 * time.Second
+const TrialTimeout = 90 * time.Second
 
 type Trial struct {
 	Tools       []mcp.Tool `json:"tools,omitempty"`
@@ -425,7 +425,7 @@ func (s *Set) Try(ctx context.Context, name string, spec *pluginapi.ServerSpec, 
 			Plugin{Plugin: pluginapi.Plugin{Name: name, External: spec}})
 		conn = &c
 	}
-	ctx, cancel := context.WithTimeout(ctx, trialTimeout)
+	ctx, cancel := context.WithTimeout(ctx, TrialTimeout)
 	defer cancel()
 	session, err := conn.Connect(ctx, name)
 	if errors.Is(err, mcp.ErrNeedsReauth) {
