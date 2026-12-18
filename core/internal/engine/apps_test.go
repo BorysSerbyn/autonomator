@@ -158,6 +158,13 @@ func TestTheDaemonKeepsAppsOpen(t *testing.T) {
 	if _, err := a.Delete(store.Writers(), Apps, "bridge-app"); err == nil || !strings.Contains(err.Error(), "needed by backup, standup") {
 		t.Fatalf("deleted an app in use: %v", err)
 	}
+	if err := os.WriteFile(backup.Path(), []byte("needs: [\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	told(t, a)
+	if _, err := a.Delete(store.Writers(), Apps, "bridge-app"); err == nil || !strings.Contains(err.Error(), "needed by standup:") {
+		t.Fatalf("an automation that doesn't load still needs what it needed: %v", err)
+	}
 }
 
 func TestWhatKeepsAnAppFromOpening(t *testing.T) {

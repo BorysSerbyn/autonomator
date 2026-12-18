@@ -35,16 +35,15 @@ func (q *gapsAsked) answer(_ context.Context, g *graph) (any, error) {
 	if len(q.Backfill) == 0 {
 		return n.openGaps(q.Now), nil
 	}
-	a := g.current()
-	x, err := a.Runnable(q.Name)
-	if err != nil {
-		return nil, err
+	def := n.def.Load()
+	switch {
+	case def == nil:
+		return nil, fmt.Errorf("%s isn't loaded yet", q.Name)
+	case def.broken != nil:
+		return nil, def.broken.Err()
 	}
-	c, err := a.RunConfig(x)
-	if err != nil {
-		return nil, err
-	}
-	open, err := a.readGaps(x, c, n.marked(), q.Backfill, q.Now)
+	c := def.config
+	open, err := g.current().readGaps(def.x, c, n.marked(), q.Backfill, q.Now)
 	if open == nil {
 		return nil, err
 	}
@@ -69,7 +68,7 @@ func (a *App) readGaps(x *Automation, c RunConfig, marks gapMarks, backfill []ti
 	r.Since = since
 	r.Backfilled = append(slices.Clone(marks.Backfilled), backfill...)
 	var due []occurrence.Expected
-	if replayed, ok := x.trigger.stream().replay(r, name, now); ok {
+	if replayed, ok := x.trigger.replay(r, name, now); ok {
 		due = slices.Collect(replayed)
 		slices.Reverse(due)
 	}

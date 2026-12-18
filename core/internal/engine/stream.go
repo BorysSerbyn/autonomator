@@ -4,17 +4,14 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"iter"
 	"os"
 	"slices"
 	"sync/atomic"
-	"time"
 
 	"github.com/BorysSerbyn/autonomator/core/internal/said"
 	"github.com/BorysSerbyn/autonomator/core/internal/userfiles"
 
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/problem"
-	"github.com/BorysSerbyn/autonomator/core/internal/occurrence"
 	"github.com/BorysSerbyn/autonomator/core/internal/programs"
 	"github.com/BorysSerbyn/autonomator/core/internal/runstatus"
 	"github.com/BorysSerbyn/autonomator/core/internal/settings"
@@ -89,19 +86,6 @@ func (s *streamStore) Read(t *templates.Template, path, text string) error {
 
 func StreamInstallation(parsed streams.Stream) Installation { return &stream{parsed: parsed} }
 
-type eventStream interface {
-	replay(l occurrence.Listening, hook string, to time.Time) (iter.Seq[occurrence.Expected], bool)
-	paused(a *App) string
-}
-
-type theClock struct{}
-
-func (theClock) replay(l occurrence.Listening, hook string, to time.Time) (iter.Seq[occurrence.Expected], bool) {
-	return l.Replay(hook, to), true
-}
-
-func (theClock) paused(*App) string { return "" }
-
 type Stream struct {
 	name    string
 	defined atomic.Pointer[streamDefinition]
@@ -124,19 +108,6 @@ func (s *Stream) Named() said.Text         { return said.T("its stream " + s.nam
 
 func (*Stream) called() string { return "stream" }
 
-func (*Stream) replay(occurrence.Listening, string, time.Time) (iter.Seq[occurrence.Expected], bool) {
-	return nil, false
-}
-
-func (s *Stream) paused(a *App) string {
-	if found, err := a.FindStream(s.name); err == nil {
-		if on, err := a.Enabled(StreamInstallation(found)); err == nil && !on {
-			return "paused"
-		}
-	}
-	return ""
-}
-
 func (s *Stream) view(a *App, users dependents) StreamFacts {
 	v := StreamFacts{Name: s.name, Dependents: users.on(s)}
 	def := s.defined.Load()
@@ -154,7 +125,7 @@ func (s *Stream) view(a *App, users dependents) StreamFacts {
 	if found.Mode == streams.ModePoll {
 		v.Interval, v.Timeout = settings.DurationText(found.Interval), settings.DurationText(found.Timeout)
 	}
-	v.Enabled, _ = a.Enabled(StreamInstallation(found))
+	v.Enabled = !def.paused
 	rv, _ := s.review()
 	v.Changes = rv.Changes
 	switch why, p := s.trustState(); {
@@ -222,10 +193,12 @@ func (s *Stream) held() bool { d := s.defined.Load(); return d != nil && d.pause
 
 func (s *Stream) define(g *graph) {
 	a := g.current()
-	d := streamDefinition{paused: s.paused(a) != ""}
-	x, unusable := a.loaded(Streams, s.name)
+	var d streamDefinition
+	x, unusable := s.loaded(a, Streams, s.name)
 	var below Dependencies
 	if d.unusable = unusable; x != nil {
+		on, err := a.Enabled(x)
+		d.paused = err == nil && !on
 		parsed := x.(*stream).parsed
 		d.parsed = &parsed
 		s.approve(a, x)

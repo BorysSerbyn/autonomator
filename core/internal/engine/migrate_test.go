@@ -291,6 +291,7 @@ func TestAMigrationThatFailsStopsThereAndARetryCompletesIt(t *testing.T) {
 		t.Fatal(err)
 	}
 	b.OwnState()
+	told(t, b)
 	x, err := b.Runnable("backup")
 	if err != nil {
 		t.Fatal(err)

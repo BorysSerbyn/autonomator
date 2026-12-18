@@ -15,11 +15,7 @@ import (
 const StartShows = 30 * time.Second
 
 func (p *pipeline) runAsked(ctx context.Context, q RunAsked, log io.Writer) (*RunResult, error) {
-	g := p.a.graph
-	if _, err := g.owner(q.Name); err != nil {
-		return nil, err
-	}
-	a := g.current()
+	a := p.a.graph.current()
 	x, err := a.Runnable(q.Name)
 	if err != nil {
 		return nil, err
@@ -96,11 +92,7 @@ type catchUpLoop struct {
 }
 
 func (p *pipeline) catchUp(name string, backfill []time.Time) error {
-	g := p.a.graph
-	if _, err := g.owner(name); err != nil {
-		return err
-	}
-	a := g.current()
+	a := p.a.graph.current()
 	x, err := a.Runnable(name)
 	if err != nil {
 		return err

@@ -45,10 +45,15 @@ func (r *automationAction) paused(a *App, occ occurrence.Actual) string {
 	if occ.Origin() != occurrence.OnEvent {
 		return ""
 	}
-	if on, err := a.Enabled(r.x); err == nil && !on || r.n.pausedPastRate.Load() != nil {
+	if !r.c.Enabled || r.n.pausedPastRate.Load() != nil {
 		return "it's paused"
 	}
-	return r.x.trigger.stream().paused(a)
+	if on := r.x.On(); on != nil {
+		if s, _ := known(a.graph, &Stream{name: on.Stream}); s.held() {
+			return "paused"
+		}
+	}
+	return ""
 }
 
 func (r *automationAction) admit(ctx context.Context, a *App, d dispatch.Due) (occurrence.Actual, bool) {

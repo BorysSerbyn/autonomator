@@ -2,7 +2,6 @@ package engine
 
 import (
 	"context"
-	"errors"
 	"fmt"
 	"slices"
 	"sync/atomic"
@@ -104,25 +103,27 @@ func (n *automation) assess() Readiness {
 
 func (n *automation) define(g *graph) {
 	a := g.current()
-	x, err := a.Runnable(n.name)
-	var broken Broken
+	l := n.listed.Load()
 	switch {
-	case errors.As(err, &broken):
-		n.def.Store(&automationDef{section: broken.Section(), broken: &problem.Problem{
-			What: said.T(broken.Name+" doesn't load: ", said.TextOf(broken.Err)), Severity: problem.Error,
-			Fix: said.T("fix the file, or `", said.Cmd(Hooks.Name(), "delete", broken.Name), "`")}})
+	case l == nil:
 		return
-	case err != nil:
+	case l.broken != nil:
+		n.link(nil)
+		n.def.Store(&automationDef{section: l.broken.Section(), broken: &problem.Problem{
+			What: said.T(l.broken.Name+" doesn't load: ", said.TextOf(l.broken.Err)), Severity: problem.Error,
+			Fix: said.T("fix the file, or `", said.Cmd(Hooks.Name(), "delete", l.broken.Name), "`")}})
 		return
 	}
+	x := l.x.(*Automation)
 	def := &automationDef{x: x, section: x.Section()}
+	var err error
 	def.config, err = a.RunConfig(x)
 	n.approve(a, x)
+	n.link(g.nodes(x.dependencies(a)))
 	if err != nil {
 		def.broken = &problem.Problem{On: x, What: said.TextOf(err), Severity: problem.Error}
 	} else {
 		def.action = g.nodes(x.action.dependencies(a))
-		n.link(g.nodes(x.dependencies(a)))
 		def.checks = x.problems(a, needsOf(def.action), def.config)
 		n.swap(x, def.config)
 	}

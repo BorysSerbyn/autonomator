@@ -26,10 +26,9 @@ func (g *graph) loadAgain() (*App, error) {
 	if err != nil {
 		return nil, err
 	}
-	a.read()
+	a.readSettings()
 	a.graph = g
 	g.on.Store(a)
-	was.forgetReading()
 	err = g.install()
 	g.defineAll()
 	g.forgetUnreached(g.reached())

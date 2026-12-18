@@ -6,7 +6,6 @@ import (
 	"os"
 	"os/exec"
 	"slices"
-	"sync"
 	"sync/atomic"
 	"time"
 
@@ -35,7 +34,6 @@ type App struct {
 	builtin []pluginapi.Plugin
 	running apps.RunningChecks
 
-	listings sync.Map
 	settings atomic.Pointer[map[string]any]
 	graph    *graph
 }

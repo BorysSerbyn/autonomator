@@ -20,7 +20,11 @@ func gapFooting(x *Automation, c RunConfig) string {
 	if !c.StandsAlone {
 		return ""
 	}
-	return fmt.Sprintf("%s %s %v", c.CatchUpWindow, c.Schedule, x.trigger.stream())
+	stream := ""
+	if on := x.On(); on != nil {
+		stream = on.Stream
+	}
+	return fmt.Sprintf("%s %s %s", c.CatchUpWindow, c.Schedule, stream)
 }
 
 type gapMarks struct {

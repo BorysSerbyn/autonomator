@@ -7,7 +7,6 @@ import (
 	"sync/atomic"
 
 	"github.com/BorysSerbyn/autonomator/core/internal/atomicfile"
-	"github.com/BorysSerbyn/autonomator/core/internal/trust"
 
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/problem"
 	"github.com/BorysSerbyn/autonomator/core/internal/runstatus"
@@ -104,16 +103,6 @@ func (g *graph) forgetUnreached(reached map[string]bool) {
 	})
 }
 
-func (g *graph) forget(name string) {
-	g.mu.Lock()
-	defer g.mu.Unlock()
-	for key, n := range g.kept {
-		if _, ok := n.(owner); ok && n.Name() == name {
-			g.drop(key)
-		}
-	}
-}
-
 func (g *graph) drop(key string) {
 	delete(g.kept, key)
 	delete(g.saved, key)
@@ -194,46 +183,6 @@ func (g *graph) nodes(ds Dependencies) []edge {
 		out[i] = edge{keep(g, d.to), d.off}
 	}
 	return out
-}
-
-type owner interface {
-	Node
-	own() *installationState
-}
-
-type installationState struct {
-	trusted  atomic.Pointer[trust.Record]
-	approved atomic.Pointer[approved]
-
-	pausedPastRate atomic.Pointer[said.Text]
-}
-
-type approved struct {
-	ap  trust.Approval
-	err error
-	fix said.Text
-}
-
-type savedInstallation struct {
-	Trust          *trust.Record `json:"trust,omitempty"`
-	PausedPastRate *said.Text    `json:"pausedPastRate,omitempty"`
-}
-
-func (s *installationState) own() *installationState { return s }
-
-func (s *installationState) saved() any {
-	v := savedInstallation{Trust: s.trusted.Load(), PausedPastRate: s.pausedPastRate.Load()}
-	if v.Trust == nil && v.PausedPastRate == nil {
-		return nil
-	}
-	return v
-}
-
-func (s *installationState) restore(states atomicfile.States, key string) error {
-	v, err := atomicfile.Load[savedInstallation](states, key)
-	s.trusted.Store(v.Trust)
-	s.pausedPastRate.Store(v.PausedPastRate)
-	return err
 }
 
 func copied[T any](p *T) *T {

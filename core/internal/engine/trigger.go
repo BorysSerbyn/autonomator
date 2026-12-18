@@ -2,6 +2,7 @@ package engine
 
 import (
 	"fmt"
+	"iter"
 	"strings"
 	"time"
 
@@ -23,7 +24,7 @@ type trigger interface {
 	approval() *trust.Trigger
 	problems(a *App) []problem.Problem
 	dependencies() Dependencies
-	stream() eventStream
+	replay(l occurrence.Listening, hook string, to time.Time) (iter.Seq[occurrence.Expected], bool)
 	events(occ occurrence.Actual) ([]occurrence.Observed, error)
 	recall(a *App, hook string, g runstatus.Gap) (occurrence.Actual, error)
 	turnOn(a *App, x *Automation, rd Readiness) TurnOn
@@ -45,7 +46,10 @@ func (onSchedule) actions(as *Actions, name string, run, dry bool) {
 	}
 }
 
-func (onSchedule) stream() eventStream             { return theClock{} }
+func (onSchedule) replay(l occurrence.Listening, hook string, to time.Time) (iter.Seq[occurrence.Expected], bool) {
+	return l.Replay(hook, to), true
+}
+
 func (onSchedule) approval() *trust.Trigger        { return nil }
 func (onSchedule) problems(*App) []problem.Problem { return nil }
 func (onSchedule) dependencies() Dependencies      { return nil }
@@ -107,7 +111,9 @@ func (t *onEvents) actions(as *Actions, name string, run, dry bool) {
 	}
 }
 
-func (t *onEvents) stream() eventStream { return &Stream{name: t.on.Stream} }
+func (*onEvents) replay(occurrence.Listening, string, time.Time) (iter.Seq[occurrence.Expected], bool) {
+	return nil, false
+}
 
 func (t *onEvents) approval() *trust.Trigger {
 	return &trust.Trigger{Stream: t.on.Stream, Type: t.on.Type, Batch: t.batch}
