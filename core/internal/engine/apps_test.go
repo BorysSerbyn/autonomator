@@ -228,7 +228,7 @@ func TestAShippedAppIsInstalledWhenFirstNeeded(t *testing.T) {
 		t.Fatal(err)
 	}
 	recs, err := a.installStore().Load()
-	if _, p, _ := a.graph.externalApp("imcp").state(a); err != nil || p != nil || recs.Installs["imcp"].Template != "apps/imcp" {
+	if _, p := a.graph.externalApp("imcp").state(); err != nil || p != nil || recs.Installs["imcp"].Template != "apps/imcp" {
 		t.Fatalf("not installed, trusted and recorded: %+v %+v %v", p, recs.Installs, err)
 	}
 }
@@ -352,5 +352,26 @@ func TestAnUntrustedAppBehindAPausedStreamAsksForTurningOn(t *testing.T) {
 	}
 	if ok(a.graph.automationNamed(hook.Name()))(t).isOn() {
 		t.Fatal("the keeper sees it trusted and on")
+	}
+}
+
+func TestAnAppNotLoadedYetIsntTrustedOrAsked(t *testing.T) {
+	a := testApp(t)
+	asked := filepath.Join(t.TempDir(), "asked")
+	appFolder(t, filepath.Join(a.Layout.Apps(), "late-app"), "echo >> '"+asked+"'\n", "true\n")
+	if v := ok(a.AppView("late-app"))(t); v.Trusted || v.Problem.IsZero() || starts(asked) != 0 {
+		t.Fatalf("an app the daemon hasn't loaded is shown as usable, or its running script ran: %+v, %d runs", v, starts(asked))
+	}
+	src := t.TempDir()
+	writeExe(t, src, "watch", "true\n")
+	desc := filepath.Join(src, store.StreamFile)
+	if err := os.WriteFile(desc, []byte("mode: live\nexecutable: ./watch\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := store.StreamsIn(a.Layout.Streams()).Add("late-stream", desc, false); err != nil {
+		t.Fatal(err)
+	}
+	if v := ok(a.StreamView("late-stream"))(t); v.Trusted || v.Problem.IsZero() {
+		t.Fatalf("a stream the daemon hasn't loaded is shown as trusted: %+v", v)
 	}
 }

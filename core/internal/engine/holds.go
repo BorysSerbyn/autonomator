@@ -77,7 +77,7 @@ func (a *App) reopenUnheld(ctx context.Context, name string) []string {
 		forget()
 		return nil
 	}
-	d, p, _ := a.graph.externalApp(name).state(a)
+	d, p := a.graph.externalApp(name).state()
 	if p == nil {
 		if running, err := a.running.Check(ctx, d); err == nil && running {
 			forget()

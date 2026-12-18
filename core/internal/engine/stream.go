@@ -112,6 +112,7 @@ type Stream struct {
 }
 
 type streamDefinition struct {
+	parsed   *streams.Stream
 	unusable *problem.Problem
 	paused   bool
 }
@@ -138,13 +139,13 @@ func (s *Stream) paused(a *App) string {
 
 func (s *Stream) view(a *App, users dependents) StreamFacts {
 	v := StreamFacts{Name: s.name, Dependents: users.on(s)}
-	x, p := a.loaded(Streams, s.name)
-	if p != nil {
+	def := s.defined.Load()
+	if p := s.unloaded(def); p != nil {
 		v.Problem, v.Fix = said.T("it ", p.What), p.Fix
 		v.stand(s)
 		return v
 	}
-	found := x.(*stream).parsed
+	found := *def.parsed
 	v.Path, v.Description, v.Mode, v.Program = found.Path, found.Description, found.Mode, programView(a, Streams.Noun(), found.Program)
 	nodes := needsBelow(s)
 	untrusted := untrustedIn(nodes)
@@ -153,7 +154,7 @@ func (s *Stream) view(a *App, users dependents) StreamFacts {
 	if found.Mode == streams.ModePoll {
 		v.Interval, v.Timeout = settings.DurationText(found.Interval), settings.DurationText(found.Timeout)
 	}
-	v.Enabled, _ = a.Enabled(x)
+	v.Enabled, _ = a.Enabled(StreamInstallation(found))
 	rv, _ := s.review()
 	v.Changes = rv.Changes
 	switch why, p := s.trustState(); {
@@ -225,11 +226,20 @@ func (s *Stream) define(g *graph) {
 	x, unusable := a.loaded(Streams, s.name)
 	var below Dependencies
 	if d.unusable = unusable; x != nil {
+		parsed := x.(*stream).parsed
+		d.parsed = &parsed
 		s.approve(a, x)
-		below = programDependencies(x.(*stream).parsed.Program)
+		below = programDependencies(parsed.Program)
 	}
 	s.link(g.nodes(below))
 	s.defined.Store(&d)
+}
+
+func (s *Stream) unloaded(d *streamDefinition) *problem.Problem {
+	if d == nil {
+		return notLoaded()
+	}
+	return d.unusable
 }
 
 func (s *Stream) Problems() []problem.Problem {
