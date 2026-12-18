@@ -126,6 +126,7 @@ func failStream(t *testing.T, p *pipeline, a *App, name string, err error) {
 		t.Fatal(err)
 	}
 	p.runner.Load()
+	a.graph.readStreams(p.runner.States())
 }
 
 func TestRateLimitAndLoopPause(t *testing.T) {

@@ -170,6 +170,9 @@ func TestWhatKeepsAnAppFromOpening(t *testing.T) {
 	}
 	about := func() problem.Problem {
 		t.Helper()
+		if err := readAppRunning(context.Background(), a, a.graph.externalApp("cal-app")); err != nil {
+			t.Fatal(err)
+		}
 		ps := a.Assess(hook).Problems
 		if len(ps) != 1 {
 			return problem.Problem{What: said.T("none")}
@@ -185,7 +188,7 @@ func TestWhatKeepsAnAppFromOpening(t *testing.T) {
 			func() { addApp(t, a, "cal-app", "[ -e '"+marker+"' ]\n", "true\n", false) }},
 		{"untrusted, opened by hand", "the app cal-app isn't trusted (not trusted yet)", "autono apps trust cal-app",
 			func() { touch(t, marker) }},
-		{"trusted, not running", "the stream cal needs cal-app running", "autono apps open cal-app", func() {
+		{"trusted, not running", "the app cal-app isn't running", "autono apps open cal-app", func() {
 			_ = os.Remove(marker)
 			d, _ := a.FindExternalApp("cal-app")
 			if err := a.Trust(ExternalAppInstallation(d)); err != nil {
@@ -201,7 +204,7 @@ func TestWhatKeepsAnAppFromOpening(t *testing.T) {
 			t.Errorf("%s: %+v", c.name, p)
 		}
 	}
-	if ps := a.graph.unmet(Dependencies{{ExternalApp{"nowhere"}, false}}); len(ps) != 1 || ps[0].What.String() != "the app nowhere isn't installed" {
+	if ps := unmetIn([]Node{a.graph.object(ExternalApp{"nowhere"})}); len(ps) != 1 || ps[0].What.String() != "the app nowhere isn't installed" {
 		t.Errorf("a program's missing app: %+v", ps)
 	}
 }
@@ -217,7 +220,7 @@ func TestAShippedAppIsInstalledWhenFirstNeeded(t *testing.T) {
 	product.TemplatesDir = root
 	t.Cleanup(func() { product.TemplatesDir = was })
 	a := testApp(t)
-	if p := a.graph.blocking(ExternalApp{"imcp"}); p != nil {
+	if p := blocking(a.graph.object(ExternalApp{"imcp"})); p != nil {
 		t.Fatalf("an app its template installs is unmet: %+v", p)
 	}
 	if _, err := (ExternalApp{"imcp"}).Resolve(context.Background(), a, false, claim{}); err != nil {
@@ -311,8 +314,9 @@ func TestAProblemIsSaidOnceWhateverPathsLeadToIt(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
+		a.LoadInstallations()
 		var out []string
-		for _, p := range a.graph.unmet(hook.Dependencies(a)) {
+		for _, p := range unmetIn(a.graph.automation(hook).Below()) {
 			out = append(out, p.What.String())
 		}
 		return out

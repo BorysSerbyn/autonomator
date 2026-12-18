@@ -115,10 +115,6 @@ func (x *Automation) Dependencies(a *App) Dependencies {
 	return append(x.action.dependencies(a), x.trigger.dependencies()...)
 }
 
-func (x *Automation) needs(a *App) (all, action []need) {
-	return x.Dependencies(a).needs(a), x.action.dependencies(a).needs(a)
-}
-
 func (x *Automation) approval(a *App) (trust.Approval, error) {
 	ap, err := x.action.approval(a)
 	ap.Trigger = x.trigger.approval()
@@ -172,7 +168,7 @@ func (x *Automation) view(a *App, rd Readiness, now time.Time) HookFacts {
 	v := HookFacts{Entry: a.entryOf(x, rd, now), Called: x.action.called(), Path: x.Path(),
 		Description: x.Description(), Tools: []string{}, BuiltinTools: []string{}}
 	untrusted := rd.untrusted()
-	v.Dependencies = a.dependencyRows(rd.all, untrusted...)
+	v.Dependencies = a.dependencyRows(needsBelow(rd.node), untrusted...)
 	if v.Trusted = len(untrusted) == 0; !v.Trusted {
 		v.Untrusted = untrusted[0].What
 	}

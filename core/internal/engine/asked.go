@@ -221,7 +221,7 @@ func (x *appOpenAct) act(ctx context.Context, d *daemon) (any, error) {
 }
 
 func (a *App) openAppsOf(ctx context.Context, plugin string) error {
-	if len(appsNeededBy(a, plugin)) == 0 {
+	if !needsApps(a, plugin) {
 		return nil
 	}
 	if a.graph != nil {

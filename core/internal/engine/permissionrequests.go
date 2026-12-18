@@ -45,13 +45,13 @@ func (r *permissionRequests) request(ctx context.Context, name string) (Permissi
 		return PermissionRequestFacts{}, ctx.Err()
 	}
 	a := r.g.current()
-	users := a.dependents()
+	users := r.g.dependents()
 	out := PermissionRequestFacts{PermissionFacts: Permission{name}.view(a, users), Asked: ok}
 	if !ok {
 		out.Why = said.T(why)
 	}
 	out.instruct()
-	return out, users.err
+	return out, nil
 }
 
 func (r *permissionRequests) ask(name string, ok bool) <-chan struct{} {

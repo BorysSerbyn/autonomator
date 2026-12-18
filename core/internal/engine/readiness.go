@@ -22,11 +22,10 @@ type Readiness struct {
 	Tools    []mcp.Tool
 	Warnings []string
 
-	broken      bool
-	stopping    []problem.Problem
-	distrusted  []problem.Problem
-	node        *automation
-	all, action []need
+	broken     bool
+	stopping   []problem.Problem
+	distrusted []problem.Problem
+	node       *automation
 }
 
 func (rd Readiness) runs() bool { return !rd.broken && len(rd.stopping) == 0 }
@@ -65,7 +64,7 @@ func (g *graph) assess(x *Automation) Readiness {
 	if def == nil {
 		def = g.define(n, x)
 	}
-	rd := Readiness{node: n, Config: def.config, all: def.all, action: def.action}
+	rd := Readiness{node: n, Config: def.config}
 	rd.Config.Enabled = n.enabled()
 	if def.broken != nil {
 		rd.broken = true
@@ -84,8 +83,7 @@ func (g *graph) assess(x *Automation) Readiness {
 			rd.Warnings = append(rd.Warnings, p.What.String())
 		}
 	}
-	a := g.current()
-	rd.distrusted = g.untrustedIn(a, rd.all)
+	rd.distrusted = untrustedIn(needsBelow(n))
 	rd.stopping = append(problem.Errors(n.ownProblems()), rd.distrusted...)
 	for _, p := range unmetIn(n.Below()) {
 		if p.On.(Dependency).outcome() == "" && !slices.ContainsFunc(rd.stopping, func(s problem.Problem) bool { return s.On == p.On }) {
@@ -105,13 +103,13 @@ func (g *graph) defineAll() {
 func (g *graph) define(n *automation, x *Automation) *automationDef {
 	a := g.current()
 	def := &automationDef{x: x}
-	def.all, def.action = x.needs(a)
 	def.config, def.broken = a.RunConfig(x)
 	n.approve(a, x)
 	if def.broken == nil {
-		def.checks = x.problems(a, def.action)
-		n.define(x, def.config)
+		def.action = g.nodes(x.action.dependencies(a))
 		n.link(g.nodes(x.Dependencies(a)))
+		def.checks = x.problems(a, needsOf(def.action))
+		n.define(x, def.config)
 	}
 	n.def.Store(def)
 	return def
@@ -127,7 +125,7 @@ func automationKey(name string) string { return "automation:" + name }
 type automation struct {
 	name string
 	def  atomic.Pointer[automationDef]
-	edges
+	links
 	installationState
 	hook       *Hook
 	action     atomic.Pointer[automationAction]
@@ -140,11 +138,11 @@ type automation struct {
 }
 
 type automationDef struct {
-	x           *Automation
-	config      RunConfig
-	broken      error
-	checks      []problem.Problem
-	all, action []need
+	x      *Automation
+	config RunConfig
+	broken error
+	checks []problem.Problem
+	action []edge
 }
 
 func (g *graph) newAutomation(name string) func() Node {

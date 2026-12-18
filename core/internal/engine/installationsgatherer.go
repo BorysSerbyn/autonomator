@@ -30,25 +30,22 @@ func (g *graph) reload(next func() (*App, error)) error {
 	}
 	g.install()
 	g.defineAll()
-	g.refill()
+	g.defineObjects()
 	g.forgetUnreached(g.reached())
 	return nil
 }
 
 func (g *graph) reached() map[string]bool {
-	a := g.current()
-	var ds Dependencies
-	for _, s := range stores {
-		all, _, _ := a.installed(s)
-		for _, x := range all {
-			ds = append(ds, x.Dependencies(a)...)
-		}
-	}
-	ds = append(ds, everySignIn(a)...)
 	out := map[string]bool{}
-	for _, n := range ds.needs(a) {
-		g.object(n.Dependency)
-		out[objectKey(n.Dependency)] = true
+	for _, d := range everySignIn(g.current()) {
+		out[g.object(d.Dependency).Key()] = true
+	}
+	var heads []edge
+	for _, n := range installed[linked](g) {
+		heads = append(heads, n.edges()...)
+	}
+	for _, n := range needsOf(heads) {
+		out[n.to.Key()] = true
 	}
 	return out
 }

@@ -1,7 +1,6 @@
 package engine
 
 import (
-	"context"
 	"encoding/json"
 	"maps"
 	"slices"
@@ -19,7 +18,7 @@ import (
 type object interface {
 	Node
 	definition() Dependency
-	gather(ctx context.Context, a *App) error
+	define(a *App)
 }
 
 type saver interface {
@@ -29,13 +28,23 @@ type saver interface {
 
 type held interface{ held() bool }
 
-type ownedHook struct{ hook *Hook }
+type ownedHook struct {
+	hook    *Hook
+	gathers bool
+}
 
 func (n ownedHook) Name() string           { return n.hook.Name }
 func (ownedHook) Target() runstatus.Target { return runstatus.Target{Action: "show-app"} }
 func (ownedHook) Below() []Node            { return nil }
 func (n ownedHook) ownHook() *Hook         { return n.hook }
-func (ownedHook) unread() bool             { return false }
+func (n ownedHook) unread() bool           { return n.gathers && n.hook.LastRun() == nil }
+
+func (n ownedHook) Key() string {
+	if n.gathers {
+		return "gatherer:" + n.hook.Name
+	}
+	return "chore:" + n.hook.Name
+}
 
 func (n ownedHook) Problems() []problem.Problem {
 	if run := n.hook.LastRun(); run != nil && run.Outcome == runstatus.OutcomeFailed {
@@ -54,18 +63,35 @@ type hookOwner interface {
 	unread() bool
 }
 
-type edges struct{ below atomic.Pointer[[]Node] }
+type edge struct {
+	to  Node
+	off bool
+}
 
-func (e *edges) Below() []Node {
+type links struct{ below atomic.Pointer[[]edge] }
+
+func (e *links) Below() []Node {
+	var out []Node
+	for _, b := range e.edges() {
+		out = append(out, b.to)
+	}
+	return out
+}
+
+func (e *links) edges() []edge {
 	if b := e.below.Load(); b != nil {
 		return *b
 	}
 	return nil
 }
 
-type linked interface{ link(below []Node) }
+type linked interface {
+	Node
+	link(below []edge)
+	edges() []edge
+}
 
-func (e *edges) link(below []Node) { e.below.Store(&below) }
+func (e *links) link(below []edge) { e.below.Store(&below) }
 
 func (g *graph) forgetUnreached(reached map[string]bool) {
 	g.mu.Lock()
@@ -112,12 +138,20 @@ func (g *graph) object(d Dependency) object {
 	n, kept := g.keep(objectKey(d), func() Node { return d.object() })
 	o := n.(object)
 	if !kept {
-		g.fill(o, false)
+		g.defineObject(o)
+		g.regather.Store(true)
 	}
 	return o
 }
 
-func (g *graph) refill() {
+func (g *graph) defineObject(o object) {
+	o.define(g.current())
+	if sub, ok := o.definition().(Dependent); ok {
+		o.(linked).link(g.nodes(sub.Dependencies(g.current())))
+	}
+}
+
+func (g *graph) defineObjects() {
 	g.mu.Lock()
 	var all []object
 	for _, n := range g.kept {
@@ -127,7 +161,7 @@ func (g *graph) refill() {
 	}
 	g.mu.Unlock()
 	for _, o := range all {
-		g.fill(o, true)
+		g.defineObject(o)
 	}
 }
 
@@ -148,28 +182,18 @@ func (g *graph) of(kind string) []Node {
 	g.mu.Lock()
 	defer g.mu.Unlock()
 	var out []Node
-	for key, n := range g.kept {
-		if o, ok := n.(object); ok && o.definition().called() == kind || !ok && key == kind {
+	for _, n := range g.kept {
+		if o, ok := n.(object); ok && o.definition().called() == kind {
 			out = append(out, n)
 		}
 	}
 	return out
 }
 
-func (g *graph) fill(o object, kept bool) {
-	_ = o.gather(context.Background(), g.current())
-	if !kept {
-		g.regather.Store(true)
-	}
-	if sub, ok := o.definition().(Dependent); ok {
-		o.(linked).link(g.nodes(sub.Dependencies(g.current())))
-	}
-}
-
-func (g *graph) nodes(ds Dependencies) []Node {
-	out := make([]Node, len(ds))
+func (g *graph) nodes(ds Dependencies) []edge {
+	out := make([]edge, len(ds))
 	for i, d := range ds {
-		out[i] = g.object(d.Dependency)
+		out[i] = edge{g.object(d.Dependency), d.Off}
 	}
 	return out
 }

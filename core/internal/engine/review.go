@@ -47,23 +47,24 @@ func (q *reviewAsked) answer(_ context.Context, g *graph) (any, error) {
 	if !rv.Trusted {
 		r.Approvals[x.Name()] = rv.Approval
 	}
-	for _, p := range g.unmet(x.Dependencies(a)) {
+	o, err := g.owner(q.Name)
+	if err != nil {
+		return nil, err
+	}
+	for _, p := range unmetIn(o.Below()) {
 		if p.Fix.IsZero() {
 			r.Unmet = append(r.Unmet, p.What)
 		} else {
 			r.Unmet = append(r.Unmet, said.T(p.What, " (fix: ", p.Fix, ")"))
 		}
 	}
-	for _, n := range x.Dependencies(a).needs(a) {
-		if _, seen := r.Approvals[n.Name()]; seen || n.untrusted(a).IsZero() {
-			continue
-		}
-		y, err := a.findInstallation(n.Name())
-		if err != nil {
+	for _, p := range untrustedIn(needsBelow(o)) {
+		y, err := a.findInstallation(p.On.Name())
+		if _, seen := r.Approvals[p.On.Name()]; seen || err != nil {
 			continue
 		}
 		if rv, err := a.reviewIn(records, y); err == nil {
-			r.Approvals[y.Name()], r.Also = rv.Approval, append(r.Also, n.called()+" "+n.Name())
+			r.Approvals[y.Name()], r.Also = rv.Approval, append(r.Also, p.On.(Dependency).called()+" "+y.Name())
 		}
 	}
 	r.Trusted = r.Trusted && len(r.Also) == 0

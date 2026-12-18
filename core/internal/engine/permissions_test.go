@@ -256,5 +256,4 @@ func sayAll(ts []said.Text) []string {
 func gatherPermissions(t *testing.T, a *App) {
 	t.Helper()
 	a.graph.checkPermissions()
-	a.graph.refill()
 }
