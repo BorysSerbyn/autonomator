@@ -45,14 +45,15 @@ func (c *notified) Apply(g *graph) error {
 }
 
 type acknowledged struct {
-	IDs []string
-	All bool
-	At  time.Time
+	IDs  []string
+	All  bool
+	At   time.Time
+	Done []notifications.Notification
 }
 
 func (c *acknowledged) Apply(g *graph) error {
-	return g.changeNotes(func(f *notifications.File) error {
-		_, err := f.Acknowledge(c.IDs, c.All, c.At)
+	return g.changeNotes(func(f *notifications.File) (err error) {
+		c.Done, err = f.Acknowledge(c.IDs, c.All, c.At)
 		return err
 	})
 }

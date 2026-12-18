@@ -31,15 +31,11 @@ func (a *App) Acknowledge(ids []string, all bool, now time.Time) ([]notification
 	if len(ids) == 0 && !all {
 		return nil, errors.New("name the notifications to acknowledge, or all of them")
 	}
-	f, err := a.Notifications()
+	c, err := answered[*acknowledged](a, &acknowledged{IDs: ids, All: all, At: now})
 	if err != nil {
 		return nil, err
 	}
-	done, err := f.Acknowledge(ids, all, now)
-	if err != nil || len(done) == 0 {
-		return done, err
-	}
-	return done, a.change(&acknowledged{IDs: ids, All: all, At: now})
+	return c.Done, nil
 }
 
 type ClickOutput struct {

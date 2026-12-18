@@ -103,7 +103,7 @@ func requested[T any](ctx context.Context, a *App, x any, log io.Writer) (T, err
 func (g *graph) answer(ctx context.Context, x any, log io.Writer) (any, error) {
 	switch x := x.(type) {
 	case StateChange:
-		return nil, g.apply(x)
+		return x, g.apply(x)
 	case question:
 		return x.answer(ctx, g)
 	}

@@ -72,7 +72,7 @@ func (f *File) Full(hook string) error {
 }
 
 func (f *File) Waiting() []Notification {
-	return slices.DeleteFunc(slices.Clone(f.Notifications), func(n Notification) bool { return !n.Waiting() })
+	return slices.DeleteFunc(append([]Notification{}, f.Notifications...), func(n Notification) bool { return !n.Waiting() })
 }
 
 func (f *File) Acknowledge(ids []string, all bool, now time.Time) ([]Notification, error) {
@@ -85,7 +85,7 @@ func (f *File) Acknowledge(ids []string, all bool, now time.Time) ([]Notificatio
 	if len(unknown) > 0 {
 		return nil, errors.Join(unknown...)
 	}
-	var done []Notification
+	done := []Notification{}
 	for i, n := range f.Notifications {
 		if n.Waiting() && (all || slices.Contains(ids, n.ID)) {
 			f.Notifications[i].AcknowledgedAt = &now

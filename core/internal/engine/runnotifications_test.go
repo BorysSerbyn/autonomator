@@ -5,6 +5,8 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -86,5 +88,25 @@ func TestAnAutomationAsksOnlySoManyWaitingNotifications(t *testing.T) {
 	}
 	if e := entryOf(t, a, "scout"); strings.Contains(e.Summary, "can't ask for more") {
 		t.Fatalf("still: %+v", e)
+	}
+}
+func TestANotificationIsAcknowledgedByOneClickOnly(t *testing.T) {
+	a := testApp(t)
+	n, err := a.Notify(notifications.Notification{Source: notifications.SourceRun, Title: "Ana asked", Body: "in #team", Acknowledge: true}, time.Now())
+	if err != nil {
+		t.Fatal(err)
+	}
+	var acknowledged atomic.Int32
+	var clicks sync.WaitGroup
+	for range 8 {
+		clicks.Go(func() {
+			if c, err := a.Click(n.ID, time.Now()); err == nil && c.Acknowledged {
+				acknowledged.Add(1)
+			}
+		})
+	}
+	clicks.Wait()
+	if got := acknowledged.Load(); got != 1 {
+		t.Fatalf("%d clicks (the notification and its row, or two desktops) each said they acknowledged it", got)
 	}
 }

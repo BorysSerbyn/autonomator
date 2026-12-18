@@ -107,6 +107,9 @@ func TestAcknowledge(t *testing.T) {
 	if done, err := f.Acknowledge(nil, true, t0.Add(time.Hour)); err != nil || len(done) != 1 || done[0].ID != ben.ID {
 		t.Fatalf("all: %+v %v", done, err)
 	}
+	if done, err := f.Acknowledge(nil, true, t0); err != nil || done == nil {
+		t.Fatalf("nothing waiting is an empty list, never null: %v %v", done, err)
+	}
 	if n, _ := f.Get(ana.ID); !n.AcknowledgedAt.Equal(t0) {
 		t.Fatalf("acknowledged again: %v", n.AcknowledgedAt)
 	}
