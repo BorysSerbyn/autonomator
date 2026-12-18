@@ -23,6 +23,8 @@ type graph struct {
 	appClaims   sync.Map
 	saved       atomicfile.States
 	written     []byte
+	refused     error
+	unreadable  []string
 	afterChange func()
 	told        func(ctx context.Context) error
 	acting      func(ctx context.Context, x any, log io.Writer) (any, error)

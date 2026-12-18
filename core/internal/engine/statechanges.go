@@ -19,7 +19,7 @@ func (c changing) Apply(g *graph) error { return c(g) }
 
 func (g *graph) apply(c StateChange) error {
 	after, err := g.applied(c)
-	if err == nil && after != nil {
+	if after != nil {
 		after()
 	}
 	return err
@@ -31,7 +31,13 @@ func (g *graph) applied(c StateChange) (after func(), err error) {
 	if err := c.Apply(g); err != nil {
 		return nil, err
 	}
-	return g.afterChange, g.save()
+	err = g.save()
+	var unsaved string
+	if err != nil {
+		unsaved = err.Error()
+	}
+	g.top().saving(savingState, unsaved)
+	return g.afterChange, err
 }
 
 func (g *graph) onEachChange(after func(), told func(ctx context.Context) error, acting func(ctx context.Context, x any, log io.Writer) (any, error)) {

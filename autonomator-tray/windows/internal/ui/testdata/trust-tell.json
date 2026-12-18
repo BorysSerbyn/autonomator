@@ -109,7 +109,7 @@
       }
     }
   ],
-  "wontRun": "It won't run until Input Monitoring and Notifications are allowed.",
+  "wontRun": "It won't run: the Input Monitoring permission isn't allowed for Autonomator; the Notifications permission isn't allowed for Autonomator.",
   "section": "hooks",
   "listText": "When a key.pressed event (from home-key)",
   "batchText": "One run per event.",

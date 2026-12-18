@@ -315,13 +315,13 @@ func TestAFailedReopenStaysAProblemUntilTheAppRuns(t *testing.T) {
 		}
 		n := 0
 		for _, x := range f.Notifications {
-			if strings.HasPrefix(x.Title, "photos was running before its holds and couldn't be reopened") && strings.Contains(x.Title, "no disk") {
+			if strings.HasPrefix(x.Title, "the app photos couldn't be opened") && strings.Contains(x.Title, "no disk") {
 				n++
 			}
 		}
 		return n
 	}
-	if p := problemSaying(view().Problems, "was running before its holds"); p == nil || p.Fix != "autono apps open photos" || told() != 1 {
+	if p := problemSaying(view().Problems, "couldn't be opened"); p == nil || p.Fix != "autono apps open photos" || told() != 1 {
 		t.Fatalf("the failed reopen isn't shown, or told once: %+v, %d notifications", view(), told())
 	}
 
@@ -363,8 +363,8 @@ func TestAClosedRecordFromBeforeIsKept(t *testing.T) {
 		t.Fatal(err)
 	}
 	restarted(a)
-	if c := a.closedRecord("photos"); c == nil || !c.WasRunning || c.ReopenFailed == nil || c.ReopenFailed.Why.String() != "its start script failed" {
-		t.Fatalf("the record: %+v", c)
+	if c, failed := a.closedRecord("photos"), a.graph.externalApp("photos").openFailed.Load(); c == nil || !c.WasRunning || failed == nil || failed.Why.String() != "its start script failed" {
+		t.Fatalf("the record: %+v, %+v", c, failed)
 	}
 	if _, err := os.Stat(dir); !errors.Is(err, fs.ErrNotExist) {
 		t.Fatalf("the files stayed: %v", err)

@@ -124,14 +124,20 @@ func (a *App) openApp(ctx context.Context, name string) error {
 	if err := a.appScriptsTrusted(d); err != nil {
 		return err
 	}
+	err = a.startApp(ctx, d)
+	a.appOpened(name, err)
+	return err
+}
+
+func (a *App) startApp(ctx context.Context, d apps.ExternalApp) error {
 	if running, err := a.running.Check(ctx, d); err != nil || running {
-		return wrapApp(name, err)
+		return wrapApp(d.Name, err)
 	}
 	if err := d.RunScript(ctx, d.Start, scriptTimeout); err != nil {
-		return fmt.Errorf("%s's start script failed: %w", name, err)
+		return fmt.Errorf("%s's start script failed: %w", d.Name, err)
 	}
 	if !a.awaitApp(ctx, d, true) {
-		return fmt.Errorf("%s isn't running: its running script didn't say so within %s of its start script", name, appWait)
+		return fmt.Errorf("%s isn't running: its running script didn't say so within %s of its start script", d.Name, appWait)
 	}
 	return nil
 }
@@ -234,10 +240,11 @@ func (e *ExternalApp) view(a *App, users dependents) AppFacts {
 }
 
 type ExternalApp struct {
-	name    string
-	defined atomic.Pointer[externalAppDefinition]
-	closed  atomic.Pointer[closedApp]
-	stopped atomic.Pointer[bool]
+	name       string
+	defined    atomic.Pointer[externalAppDefinition]
+	closed     atomic.Pointer[closedApp]
+	stopped    atomic.Pointer[bool]
+	openFailed atomic.Pointer[openFailure]
 	installationState
 }
 
@@ -259,13 +266,14 @@ func (e *ExternalApp) installedWhenNeeded(a *App) bool {
 }
 
 type savedExternalApp struct {
-	Trust  *trust.Record `json:"trust,omitempty"`
-	Closed *closedApp    `json:"closed,omitempty"`
+	Trust      *trust.Record `json:"trust,omitempty"`
+	Closed     *closedApp    `json:"closed,omitempty"`
+	OpenFailed *openFailure  `json:"openFailed,omitempty"`
 }
 
 func (e *ExternalApp) saved() any {
-	v := savedExternalApp{Trust: e.trusted.Load(), Closed: e.closed.Load()}
-	if v.Trust == nil && v.Closed == nil {
+	v := savedExternalApp{Trust: e.trusted.Load(), Closed: e.closed.Load(), OpenFailed: e.openFailed.Load()}
+	if v == (savedExternalApp{}) {
 		return nil
 	}
 	return v
@@ -275,6 +283,7 @@ func (e *ExternalApp) restore(states atomicfile.States, key string) error {
 	v, err := atomicfile.Load[savedExternalApp](states, key)
 	e.trusted.Store(v.Trust)
 	e.closed.Store(v.Closed)
+	e.openFailed.Store(v.OpenFailed)
 	return err
 }
 
@@ -321,8 +330,8 @@ func (e *ExternalApp) Problems() []problem.Problem {
 	if stopped := e.stopped.Load(); stopped != nil && *stopped {
 		out = append(out, problem.Problem{What: said.T("the app " + e.name + " isn't running"), Fix: said.T(said.Cmd("apps", "open", e.name)), Severity: problem.Error})
 	}
-	if p := e.reopenFailure(); p != nil {
-		out = append(out, *p)
+	if failed := e.openFailed.Load(); failed != nil {
+		out = append(out, problem.Problem{What: said.T("the app "+e.name+" couldn't be opened: ", failed.Why), Fix: said.T(said.Cmd("apps", "open", e.name)), Severity: problem.Error})
 	}
 	return out
 }
@@ -368,4 +377,32 @@ func (a *App) installShipped(ctx context.Context, name string) error {
 	}
 	logf("apps: installed %s from %s", name, t.ID)
 	return nil
+}
+
+type openFailure struct {
+	Why said.Text `json:"why"`
+	At  time.Time `json:"at"`
+}
+
+type appOpenFailed struct {
+	Name   string
+	Failed *openFailure
+}
+
+func (c *appOpenFailed) Apply(g *graph) error {
+	keep(g, &ExternalApp{name: c.Name}).openFailed.Store(c.Failed)
+	return nil
+}
+
+func (a *App) appOpened(name string, err error) {
+	var failed *openFailure
+	if err != nil {
+		logf("apps: %s couldn't be opened: %v", name, err)
+		failed = &openFailure{Why: openWhy(name, err), At: time.Now()}
+	} else if a.graph.externalApp(name).openFailed.Load() == nil {
+		return
+	}
+	if err := a.change(&appOpenFailed{Name: name, Failed: failed}); err != nil {
+		logf("apps: %s: %v", name, err)
+	}
 }

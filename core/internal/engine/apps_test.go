@@ -132,10 +132,16 @@ func TestTheDaemonKeepsAppsOpen(t *testing.T) {
 	if n := starts(log); n != 2 {
 		t.Fatalf("didn't try again: %d", n)
 	}
+	if problemSaying(judgedStatus(t, a, time.Now()).Reasons, "the app bridge-app couldn't be opened") == nil {
+		t.Fatal("an app that couldn't be kept open isn't a problem")
+	}
 	set("apps.keep-open", "false")
 	_ = k.keep(context.Background(), a.reloaded(t), now.Add(3*appRetry))
 	if n := starts(log); n != 2 {
 		t.Fatalf("opened with apps.keep-open off: %d", n)
+	}
+	if problemSaying(judgedStatus(t, a, time.Now()).Reasons, "couldn't be opened") != nil {
+		t.Fatal("still a problem once nothing tries again")
 	}
 
 	_ = os.Remove(broken)

@@ -11,6 +11,8 @@ import (
 	"github.com/BorysSerbyn/autonomator/core/internal/streams"
 )
 
+const choresEvery = 30 * time.Second
+
 type task func(ctx context.Context, a *App) error
 
 func (t task) Run(ctx context.Context, a *App, _ dispatch.Due, note func(runstatus.Run)) {

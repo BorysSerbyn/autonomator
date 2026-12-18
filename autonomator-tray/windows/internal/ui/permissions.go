@@ -142,17 +142,11 @@ func (g *granter) rows(rows []contract.DependencyRow) []fyne.CanvasObject {
 	return out
 }
 
-func (g *granter) banner(name, wontRun string, rows []contract.DependencyRow) fyne.CanvasObject {
-	blocking := permissions(rows, blocks)
-	if len(blocking) == 0 {
+func (g *granter) banner(wontRun string, rows []contract.DependencyRow) fyne.CanvasObject {
+	if wontRun == "" {
 		return nil
 	}
-	title := name + " needs a permission"
-	if len(blocking) > 1 {
-		title = name + " needs permissions"
-	}
-	objects := []fyne.CanvasObject{cardTitle(title), padded(0, 0, rowInset-8, rowInset-8, secondary(wontRun))}
-	return card(false, append(objects, g.rows(blocking)...)...)
+	return card(false, append([]fyne.CanvasObject{cardTitle(wontRun)}, g.rows(permissions(rows, blocks))...)...)
 }
 
 func (g *granter) card(rows []contract.DependencyRow) fyne.CanvasObject {

@@ -108,7 +108,7 @@ func (d *daemon) changed(ctx context.Context) (*runstatus.Status, error) {
 
 func (d *daemon) readLocally(ctx context.Context, also ...string) {
 	var hooks []*Hook
-	for _, name := range append([]string{readingRuns, checkingSignIns, checkingBackend, checkingDataFolder}, also...) {
+	for _, name := range append([]string{readingRuns, checkingSignIns, checkingBackend, checkingDataFolder, readingUpdate}, also...) {
 		hooks = append(hooks, d.live.hook(name))
 	}
 	d.pl.runNowAndWait(ctx, hooks...)

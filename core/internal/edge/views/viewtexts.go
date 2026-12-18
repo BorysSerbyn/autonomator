@@ -2,13 +2,14 @@ package views
 
 import (
 	"fmt"
+	"strings"
 
 	"github.com/BorysSerbyn/autonomator/core/internal/edge/schedule"
 	"github.com/BorysSerbyn/autonomator/core/internal/engine"
 	"github.com/BorysSerbyn/autonomator/core/internal/permissions"
+	"github.com/BorysSerbyn/autonomator/core/internal/said"
 	"github.com/BorysSerbyn/autonomator/core/internal/settings"
 	"github.com/BorysSerbyn/autonomator/core/internal/streams"
-	"github.com/BorysSerbyn/autonomator/core/internal/words"
 )
 
 func scheduleText(expr string) string {
@@ -52,20 +53,15 @@ func stalenessText(staleness string) string {
 	return "Runs up to " + staleness + " late"
 }
 
-func wontRun(rows []engine.DependencyFacts) string {
-	var labels []string
-	for _, r := range rows {
-		if r.Permission != nil && r.Permission.Blocks {
-			labels = append(labels, r.Permission.Label)
-		}
-	}
-	switch len(labels) {
-	case 0:
+func wontRun(unmet []said.Text) string {
+	if len(unmet) == 0 {
 		return ""
-	case 1:
-		return "It won't run until " + labels[0] + " is allowed."
 	}
-	return "It won't run until " + words.And(labels) + " are allowed."
+	whats := make([]string, len(unmet))
+	for i, what := range unmet {
+		whats[i] = what.String()
+	}
+	return "It won't run: " + strings.Join(whats, "; ") + "."
 }
 
 func runningText(f engine.AppFacts) string {

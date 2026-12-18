@@ -1,6 +1,7 @@
 package streams
 
 import (
+	"cmp"
 	"context"
 	"errors"
 	"fmt"
@@ -25,10 +26,12 @@ type Runner struct {
 	Settle, AwakePoll, MinBackoff time.Duration
 	Log                           func(format string, args ...any)
 	Heard                         func(ctx context.Context, stream string, evs []occurrence.Observed, now time.Time)
-	FailingChanged                func()
+	FailuresChanged               func()
 
 	mu      sync.Mutex
 	state   *State
+	refused error
+	unsaved string
 	running map[string]*running
 	runs    sync.WaitGroup
 }
@@ -44,15 +47,22 @@ type running struct {
 	key    string
 }
 
-func (r *Runner) Load() {
+func (r *Runner) Load(setAside func(why error) error) {
 	st, err := LoadState(r.StatePath)
+	var refused error
 	if err != nil {
-		r.Log("stream state: %v (starting afresh: events may be acted on again)", err)
+		refused = setAside(err)
 		st, _ = LoadState("")
 	}
 	r.mu.Lock()
 	defer r.mu.Unlock()
-	r.state = st
+	r.state, r.refused = st, refused
+}
+
+func (r *Runner) Unsaved() string {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	return r.unsaved
 }
 
 func (r *Runner) ready() {
@@ -242,14 +252,26 @@ func (r *Runner) update(stream string, change func(*StreamState)) {
 }
 
 func (r *Runner) failingChanged(was, now string) {
-	if was != now && r.FailingChanged != nil {
-		r.FailingChanged()
+	if was != now && r.FailuresChanged != nil {
+		r.FailuresChanged()
 	}
 }
 
 func (r *Runner) save() {
-	if err := r.state.Save(r.StatePath); err != nil {
-		r.Log("stream state: %v", err)
+	err := r.refused
+	if err == nil {
+		err = r.state.Save(r.StatePath)
+	}
+	was := r.unsaved
+	r.unsaved = ""
+	if err != nil {
+		r.unsaved = err.Error()
+	}
+	if r.unsaved != was {
+		r.Log("stream state: %s", cmp.Or(r.unsaved, "saved again"))
+		if r.FailuresChanged != nil {
+			go r.FailuresChanged()
+		}
 	}
 }
 

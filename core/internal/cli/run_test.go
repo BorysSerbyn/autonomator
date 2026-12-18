@@ -77,6 +77,7 @@ func TestUsageLimitPlan(t *testing.T) {
 	r, _ := a.Runnable("r")
 	scheduled := engine.RunOptions{Occurrence: occurrence.At("r", occurrence.OnEvent, time.Now())}
 	enginetest.UsePlanUsage(usage.Limit{Kind: "session", Percent: 95, ResetsAt: time.Now().Add(time.Hour)})
+	enginetest.Daemon(t, cfg)
 	if out, _ := cli(t, cfg, "usage"); !strings.Contains(out, "95%") || !strings.Contains(out, "Scheduled runs don't start") {
 		t.Fatalf("usage:\n%s", out)
 	}
@@ -137,10 +138,10 @@ func TestPlanUsageFallback(t *testing.T) {
 	connectClaude(t)
 	a := enginetest.Fixture(t, nil, nil)
 	cfg := a.Layout.Config()
-	if _, err := a.Usage(context.Background(), time.Now()); err != nil {
+	enginetest.Daemon(t, cfg)
+	if _, err := a.Usage(context.Background()); err != nil {
 		t.Fatal(err)
 	}
-	enginetest.Daemon(t, cfg)
 	step := func() *views.SetupProblem { return setupAbout(t, cfg, "the plan's usage can't be read") }
 	if p := step(); !hasAction(p, "install", "usage", "statusline", "install") {
 		t.Fatalf("no plan usage problem: %+v", p)
@@ -159,7 +160,7 @@ func TestPlanUsageFallback(t *testing.T) {
 	if err := root.Execute(); err != nil || out.String() != "mine" {
 		t.Errorf("status line printed %q (%v)", out.String(), err)
 	}
-	if rep, _ := a.Usage(context.Background(), time.Now()); rep.Windows[0].UsedPercent == nil || *rep.Windows[0].UsedPercent != 33 {
+	if rep, _ := a.Usage(context.Background()); rep.Windows[0].UsedPercent == nil || *rep.Windows[0].UsedPercent != 33 {
 		t.Errorf("not recorded: %+v", rep)
 	}
 	mustCLI(t, cfg, "usage", "statusline", "uninstall")
@@ -277,7 +278,8 @@ func TestPlanLimitHit(t *testing.T) {
 	if _, err := a.Run(context.Background(), r, engine.RunOptions{}); err == nil {
 		t.Fatal("the run hit the limit, yet succeeded")
 	}
-	rep, err := a.Usage(context.Background(), time.Now())
+	enginetest.Daemon(t, a.Layout.Config())
+	rep, err := a.Usage(context.Background())
 	if err != nil || !rep.Over || !strings.Contains(rep.Reason, "weekly limit is reached") {
 		t.Errorf("after a limit hit: %+v %v", rep, err)
 	}
