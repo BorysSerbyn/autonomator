@@ -359,10 +359,7 @@ func TestMissedScheduledRunRecordedOnce(t *testing.T) {
 	p := newPipeline(context.Background(), a)
 	tick := func(now time.Time) {
 		t.Helper()
-		ps, err := a.graph.load(a).plan(now)
-		if err != nil {
-			t.Fatal(err)
-		}
+		ps := a.graph.load(a).plan(now)
 		p.hold(ps)
 		if err := p.tick(context.Background(), ps); err != nil {
 			t.Fatal(err)

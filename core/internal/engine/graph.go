@@ -4,24 +4,9 @@ import (
 	"slices"
 	"time"
 
-	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/problem"
 	"github.com/BorysSerbyn/autonomator/core/internal/runstatus"
-	"github.com/BorysSerbyn/autonomator/core/internal/said"
 	"github.com/BorysSerbyn/autonomator/core/internal/streams"
 )
-
-type brokenHook struct{ b Broken }
-
-func (brokenHook) Below() []Node { return nil }
-func (b brokenHook) Key() string { return automationKey(b.b.Name) }
-
-func (b brokenHook) Name() string { return b.b.Name }
-func (b brokenHook) Target() runstatus.Target {
-	return runstatus.Target{Hook: b.b.Name, Section: b.b.stored.Section}.Aimed("")
-}
-func (b brokenHook) Problems() []problem.Problem {
-	return []problem.Problem{{What: said.T(b.b.Name+" doesn't load: ", said.TextOf(b.b.Err)), Severity: problem.Error, Fix: said.T("fix the file, or `", said.Cmd(Hooks.Name(), "delete", b.b.Name), "`")}}
-}
 
 type judgement struct {
 	top     *appNode
@@ -29,24 +14,12 @@ type judgement struct {
 	remotes map[Node]runstatus.Remote
 }
 
-func (a *App) judgement(g *graph, now time.Time) (judgement, error) {
-	all, broken, err := a.Runnables()
-	if err != nil {
-		return judgement{}, err
-	}
+func (g *graph) judgement(now time.Time) judgement {
 	j := judgement{top: g.top(), entries: map[Node][]runstatus.Entry{}, remotes: map[Node]runstatus.Remote{}}
 	var below []Node
-	for _, b := range broken {
-		n := brokenHook{b: b}
-		p := n.Problems()[0]
-		below = append(below, n)
-		j.entries[n] = []runstatus.Entry{{Name: b.Name, Shown: runstatus.Shown{Section: b.stored.Section}, Enabled: true,
-			Health: runstatus.HealthError, Summary: p.What.String(), Target: n.Target(), Problems: []runstatus.Problem{{Text: p.What.String(), Fix: p.Fix.String()}}}}
-	}
-	for _, x := range all {
-		rd := g.assess(x)
+	for _, rd := range g.assessed() {
 		below = append(below, rd.node)
-		j.entries[rd.node] = []runstatus.Entry{a.entryOf(x, rd, now)}
+		j.entries[rd.node] = []runstatus.Entry{rd.entry(now)}
 	}
 	for _, n := range j.top.owned {
 		below = append(below, n)
@@ -65,7 +38,7 @@ func (a *App) judgement(g *graph, now time.Time) (judgement, error) {
 		}
 	}
 	j.top.below = below
-	return j, nil
+	return j
 }
 
 func (g *graph) hookNamed(name string) (*Hook, error) {

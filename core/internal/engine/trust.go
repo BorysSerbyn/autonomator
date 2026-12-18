@@ -114,6 +114,11 @@ func (s *installationState) trustState() (why said.Text, p *problem.Problem) {
 	return r.state(ap.fix, err)
 }
 
+func (s *installationState) trustedItself() bool {
+	why, p := s.trustState()
+	return why.IsZero() && p == nil
+}
+
 func (r Review) why() said.Text {
 	switch {
 	case !r.Known:

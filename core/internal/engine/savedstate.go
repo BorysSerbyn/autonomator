@@ -20,7 +20,7 @@ func (g *graph) readSaved(a *App) *graph {
 	g.kept, g.installed, g.saved, g.written = map[string]Node{}, map[string]bool{}, s, nil
 	g.mu.Unlock()
 	g.on.Store(a)
-	g.install()
+	_ = g.install()
 	return g
 }
 
@@ -81,7 +81,7 @@ func (*trustAsked) answer(_ context.Context, g *graph) (any, error) {
 	out := map[string]trust.Record{}
 	for _, o := range installed[owner](g) {
 		if r := o.own().trusted.Load(); r != nil {
-			out[o.Name()] = cloned(*r)
+			out[o.Name()] = *r
 		}
 	}
 	return out, nil

@@ -26,7 +26,7 @@ func (*setupAsked) answer(_ context.Context, g *graph) (any, error) {
 		opens := map[problem.Thing]runstatus.Target{}
 		for _, n := range j.top.Below() {
 			if x, ok := n.(*automation); ok {
-				at := runstatus.Target{Hook: x.name, Section: x.def.Load().x.Section()}.Aimed("")
+				at := runstatus.Target{Hook: x.name, Section: x.def.Load().section}.Aimed("")
 				walk([]Node{x}, func(b Node) bool {
 					if _, seen := opens[thingOf(b)]; !seen {
 						opens[thingOf(b)] = at

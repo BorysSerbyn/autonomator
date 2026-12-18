@@ -428,7 +428,7 @@ func (a *App) storeHaving(name string) Store {
 
 var alwaysHeld []func(g *graph)
 
-func (g *graph) install() {
+func (g *graph) install() error {
 	g.mu.Lock()
 	g.installing = map[string]bool{}
 	g.mu.Unlock()
@@ -440,10 +440,11 @@ func (g *graph) install() {
 	for _, held := range alwaysHeld {
 		held(g)
 	}
+	var unread []error
 	for _, s := range stores {
 		all, broken, err := g.current().installed(s)
 		if err != nil {
-			logf("%s: %v", s.Name(), err)
+			unread = append(unread, fmt.Errorf("%s: %w", s.Name(), err))
 		}
 		for _, x := range all {
 			s.holder(g, x.Name())
@@ -452,6 +453,7 @@ func (g *graph) install() {
 			s.holder(g, b.Name)
 		}
 	}
+	return errors.Join(unread...)
 }
 
 func (g *graph) owner(name string) (owner, error) {
@@ -460,7 +462,7 @@ func (g *graph) owner(name string) (owner, error) {
 		a := g.current()
 		a.read()
 		g.loading.Lock()
-		g.install()
+		_ = g.install()
 		g.loading.Unlock()
 		s = a.storeHaving(name)
 	}

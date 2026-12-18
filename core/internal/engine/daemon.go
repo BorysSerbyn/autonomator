@@ -51,10 +51,10 @@ func (a *App) Daemon(ctx context.Context) error {
 			}
 			return b, err
 		})
-		if err != nil {
+		b, top := live.current(), live.top()
+		if b == nil {
 			return err
 		}
-		b, top := live.current(), live.top()
 		_ = readBackend(ctx, b, top)
 		_ = readDataFolder(ctx, b, top)
 		if err := live.apply(changing(func(g *graph) error { return b.Layout.migrateOnce(b.Plugins.Secrets, g) })); err != nil {
@@ -63,9 +63,9 @@ func (a *App) Daemon(ctx context.Context) error {
 		if err := b.RecordMatchedInstalls(); err != nil {
 			logf("templates: matching installs to their templates: %v", err)
 		}
-		return nil
+		return err
 	}
-	if err := d.load(); err != nil {
+	if err := d.load(); live.current() == nil {
 		return err
 	}
 	live.gathering(a.Layout, d.load).choring().reacting()
@@ -164,17 +164,12 @@ func (a *App) recordInterrupted() {
 
 func (d *daemon) tick(ctx context.Context, p *pass, replan bool) *pass {
 	var problem said.Text
-	var err error
 	if replan || p == nil {
-		p, err = d.live.plan(time.Now())
-		if err == nil {
-			d.pl.sync(ctx, p.app, p)
-		}
+		p = d.live.plan(time.Now())
+		d.pl.sync(ctx, p.app, p)
 	}
-	if err == nil {
-		p.app, p.now = d.live.current(), time.Now()
-		err = d.pl.tick(ctx, p)
-	}
+	p.app, p.now = d.live.current(), time.Now()
+	err := d.pl.tick(ctx, p)
 	if err != nil && ctx.Err() == nil {
 		logf("daemon: %v", err)
 		problem = said.TextOf(err)
@@ -227,22 +222,16 @@ type pass struct {
 	now       time.Time
 }
 
-func (g *graph) plan(now time.Time) (*pass, error) {
-	a := g.current()
-	p := &pass{app: a, given: map[string]bool{}, listening: map[string][]*automation{}, now: now}
-	all, _, err := a.Runnables()
-	if err != nil {
-		return nil, err
+func (g *graph) plan(now time.Time) *pass {
+	p := &pass{app: g.current(), given: map[string]bool{}, listening: map[string][]*automation{}, now: now}
+	for _, rd := range g.assessed() {
+		p.add(rd)
 	}
-	for _, x := range all {
-		rd := g.assess(x)
-		p.add(x, rd)
-	}
-	return p, nil
+	return p
 }
 
-func (p *pass) add(x *Automation, rd Readiness) {
-	on, ok := x.given(rd)
+func (p *pass) add(rd Readiness) {
+	on, ok := rd.given()
 	if !ok {
 		return
 	}
