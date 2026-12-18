@@ -68,18 +68,20 @@ func (n *remoteNode) change(write func(*remoteState)) {
 	n.state.Store(&st)
 }
 
-func (n *remoteNode) followed() Followed {
+func (n *remoteNode) followed() Followed { return n.followedWith(n.Problems()) }
+
+func (n *remoteNode) followedWith(ps []problem.Problem) Followed {
 	f := n.state.Load().followed
 	f.Agent = n.agentProblem()
-	if ps := n.Problems(); len(ps) > 0 {
+	if len(ps) > 0 {
 		f.Text = append(problem.Errors(ps), ps...)[0].What.String()
 	}
 	return f
 }
 
-func (n *remoteNode) Shows(time.Time) runstatus.Status {
-	f := n.followed()
-	s := runstatus.Status{Remotes: []runstatus.Remote{f.Remote}}
+func (n *remoteNode) Shows(t *statustree.Tree) runstatus.Status {
+	f := n.followedWith(t.ProblemsBelow(n))
+	s := runstatus.Status{Remotes: []runstatus.Remote{f.Remote}, PendingAcknowledgements: len(n.state.Load().notes.Waiting())}
 	if f.Status != nil {
 		for _, e := range f.Status.Entries {
 			s.Entries = append(s.Entries, e.OnRemote(f.Name, f.State == runstatus.RemoteConnected))

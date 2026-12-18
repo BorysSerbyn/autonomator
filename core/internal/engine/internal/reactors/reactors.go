@@ -27,11 +27,15 @@ type Reactor func(was Memory, heard *runstatus.Status, out Outward) Memory
 
 func Notifying(was Memory, heard *runstatus.Status, out Outward) Memory {
 	return remembering(was, heard, func(n runstatus.Node, old Verdict, _ bool) Verdict {
-		is := Verdict{Red: red(n) != nil}
+		why, unseen := red(n, heard)
+		if why == nil && unseen {
+			return old
+		}
+		is := Verdict{Red: why != nil}
 		switch {
 		case was == nil || !n.Notifies:
 		case is.Red && !old.Red:
-			is.Told = out.Notify(turnedRed(n, heard))
+			is.Told = out.Notify(turnedRed(n, why, heard))
 		case is.Red:
 			is.Told = old.Told
 		case old.Told && n.Health == runstatus.HealthOK:
@@ -75,17 +79,20 @@ func remembering(was Memory, heard *runstatus.Status, judge func(n runstatus.Nod
 	return is
 }
 
-func red(n runstatus.Node) *runstatus.Reason {
+func red(n runstatus.Node, heard *runstatus.Status) (why *runstatus.Reason, unseen bool) {
 	for _, p := range n.Problems {
-		if p.Health == runstatus.HealthError && !p.Setup {
-			return &p
+		switch {
+		case p.Health != runstatus.HealthError || p.Setup:
+		case slices.Contains(heard.Reasons, p):
+			return &p, false
+		default:
+			unseen = true
 		}
 	}
-	return nil
+	return nil, unseen
 }
 
-func turnedRed(n runstatus.Node, heard *runstatus.Status) notifications.Notification {
-	why := red(n)
+func turnedRed(n runstatus.Node, why *runstatus.Reason, heard *runstatus.Status) notifications.Notification {
 	body := why.Fix
 	if e := heard.Entry(n.Name); n.Target.Run != "" && !n.Target.Gaps && e.LastRun != nil && e.LastRun.Reason != "" {
 		body = e.LastRun.Reason

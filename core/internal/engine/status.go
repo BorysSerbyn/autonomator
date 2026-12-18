@@ -35,6 +35,10 @@ type topNode struct {
 
 func (n *topNode) Below() []statustree.Node { return n.below }
 
+func (n *topNode) Shows(*statustree.Tree) runstatus.Status {
+	return runstatus.Status{PendingAcknowledgements: n.waiting}
+}
+
 func (g *graph) judged(use func(whole, own *topNode) error) error {
 	g.judging.Lock()
 	defer g.judging.Unlock()
@@ -58,7 +62,6 @@ func (g *graph) tops() (whole, own *topNode) {
 	whole = &topNode{appNode: app, below: slices.Clone(own.below), waiting: own.waiting}
 	for _, n := range installed[*remoteNode](g) {
 		whole.below = append(whole.below, n)
-		whole.waiting += len(n.state.Load().notes.Waiting())
 	}
 	return whole, own
 }
@@ -85,9 +88,6 @@ func (g *graph) statuses(now time.Time, qs ...StatusQuery) (out []*runstatus.Sta
 				return fmt.Errorf("nothing called %s is in the status", q.Head)
 			}
 			s := t.Status(head, q.Detail)
-			if top, ok := head.(*topNode); ok {
-				s.PendingAcknowledgements = top.waiting
-			}
 			for i := range s.Nodes {
 				s.Nodes[i].Held = s.Nodes[i].Held || gathering
 			}

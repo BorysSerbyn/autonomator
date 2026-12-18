@@ -24,6 +24,7 @@ type readiness struct {
 	Tools  []mcp.Tool
 
 	node      *automation
+	tree      *statustree.Tree
 	found     []problem.Problem
 	untrusted []problem.Problem
 	blocked   []problem.Problem
@@ -66,12 +67,14 @@ func (g *graph) assessed() []readiness {
 	return out
 }
 
-func (n *automation) assess() readiness {
+func (n *automation) assess() readiness { return n.assessIn(statustree.NewTree(time.Now())) }
+
+func (n *automation) assessIn(t *statustree.Tree) readiness {
 	def := n.def.Load()
-	rd := readiness{node: n, Config: def.config}
+	rd := readiness{node: n, tree: t, Config: def.config}
 	rd.Config.Enabled = n.enabled()
 	own := n.ownProblems()
-	rd.found = append(slices.Clone(own), statustree.ProblemsBelow(n.Below()...)...)
+	rd.found = append(slices.Clone(own), t.ProblemsBelow(n.Below()...)...)
 	var on problem.Thing = n
 	if x := def.x(); x != nil {
 		on = x
@@ -89,7 +92,7 @@ func (n *automation) assess() readiness {
 		}
 	}
 	rd.untrusted = append(rd.untrusted, untrustedIn(needsBelow(n))...)
-	for _, p := range statustree.Unmet(n.Below()) {
+	for _, p := range t.Unmet(n.Below()) {
 		named := func(s problem.Problem) bool { return s.On == p.On }
 		if p.On.(Dependency).outcome() == "" && !slices.ContainsFunc(rd.untrusted, named) && !slices.ContainsFunc(rd.blocked, named) {
 			rd.blocked = append(rd.blocked, p)
@@ -211,7 +214,7 @@ func (n *automation) ownProblems() []problem.Problem {
 	}
 	var out []problem.Problem
 	if p := n.review().Problem; p != nil {
-		p.On, p.What, p.Setup = def.x(), said.T(n.name+" ", p.What), true
+		p.On, p.What, p.Setup, p.Opens = def.x(), said.T(n.name+" ", p.What), true, runstatus.Target{Hook: n.name, Section: def.section}.Aimed("")
 		out = append(out, *p)
 	}
 	return append(out, def.checks...)
@@ -287,17 +290,11 @@ func (n *automation) Held() bool {
 	return n.pausedByMe() || busy(n.runs())
 }
 
-func (n *automation) Passing(own []problem.Problem) ([]problem.Problem, bool) {
-	switch {
-	case n.enabled():
-		return own, true
-	case !n.pausedByMe():
-		return own, false
-	case n.trusted.Load() == nil:
-		return slices.DeleteFunc(own, func(p problem.Problem) bool { return !p.Setup }), false
-	}
-	return nil, false
+func (n *automation) Passes(own problem.Problem) bool {
+	return n.enabled() || !n.pausedByMe() || own.Setup && n.trusted.Load() == nil
 }
+
+func (n *automation) PassesBelow() bool { return n.enabled() }
 
 func (n *automation) Problems() []problem.Problem {
 	out := n.ownProblems()
@@ -372,10 +369,7 @@ func (rd readiness) entry(now time.Time) runstatus.Entry {
 		e.GapsText = gapsText(e.Gaps, e.OldestGap.At)
 	}
 	e.Running, e.Target = runningNow(e.LastRun, now), runstatus.Target{Hook: e.Name, Section: e.Section}.Aimed("")
-	var reasons []runstatus.Reason
-	if !n.pausedByMe() {
-		reasons = problem.Reasons(slices.DeleteFunc(statustree.PassedUp(n), func(p problem.Problem) bool { return busy(e.Ran) && p.Severity != problem.Error }))
-	}
+	reasons := problem.Reasons(slices.DeleteFunc(rd.tree.PassedUp(n), func(p problem.Problem) bool { return busy(e.Ran) && p.Severity != problem.Error }))
 	e.Health, e.Summary = statustree.Health(reasons, e.Enabled), "Paused"
 	if why := statustree.Worst(reasons); why != nil {
 		e.Summary = why.Text
@@ -385,8 +379,8 @@ func (rd readiness) entry(now time.Time) runstatus.Entry {
 	return e
 }
 
-func (n *automation) Shows(now time.Time) runstatus.Status {
-	return runstatus.Status{Entries: []runstatus.Entry{n.assess().entry(now)}}
+func (n *automation) Shows(t *statustree.Tree) runstatus.Status {
+	return runstatus.Status{Entries: []runstatus.Entry{n.assessIn(t).entry(t.Now())}}
 }
 
 type runsAsked struct{}
