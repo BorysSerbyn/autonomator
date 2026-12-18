@@ -10,6 +10,7 @@ import (
 	"github.com/BorysSerbyn/autonomator/core/internal/atomicfile"
 	"github.com/BorysSerbyn/autonomator/core/internal/said"
 
+	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/clock"
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/dispatch"
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/problem"
 	"github.com/BorysSerbyn/autonomator/core/internal/mcp"
@@ -169,10 +170,15 @@ func (g *graph) newAutomation(name string) *automation {
 	return &automation{name: name, hook: &Hook{Name: name}, notes: &g.top().coreNotes}
 }
 
-func (g *graph) ticked(at time.Time) {
-	for _, n := range installed[*automation](g) {
-		n.ticked.Store(&at)
+func readClock(_ context.Context, a *App) error {
+	ticked, err := clock.Ticked(a.Layout.SchedulerState())
+	if err != nil || ticked == nil {
+		return err
 	}
+	for _, n := range installed[*automation](a.graph) {
+		n.ticked.Store(ticked)
+	}
+	return nil
 }
 
 func (n *automation) ownHook() *Hook { return n.hook }

@@ -163,26 +163,21 @@ func (a *App) recordInterrupted() {
 }
 
 func (d *daemon) tick(ctx context.Context, p *pass, replan bool) *pass {
-	var problem said.Text
 	if replan || p == nil {
 		p = d.live.plan(time.Now())
 		d.pl.sync(ctx, p.app, p)
 	}
 	p.app, p.now = d.live.current(), time.Now()
-	err := d.pl.tick(ctx, p)
-	if err != nil && ctx.Err() == nil {
-		logf("daemon: %v", err)
-		problem = said.TextOf(err)
+	var stopped said.Text
+	if err := d.pl.tick(ctx, p); err != nil && ctx.Err() == nil {
+		stopped = said.TextOf(err)
 	}
-	read := daemonReading{problem: problem}
-	states := d.pl.runner.States()
-	for _, r := range d.live.ownStreams() {
-		if s := states[r.Stream.Name]; s != nil && !s.Failing().IsZero() {
-			read.streamsFailing = append(read.streamsFailing, said.T("can't "+r.Stream.Name+": ", s.Failing()))
+	if top := d.live.top(); top.clockStopped().String() != stopped.String() {
+		logf("daemon: the clock: %s", cmp.Or(stopped.String(), "ticking again"))
+		if err := d.live.apply(changing(func(g *graph) error { g.top().stopped.Store(&stopped); return nil })); err != nil {
+			logf("daemon: %v", err)
 		}
 	}
-	d.live.top().daemon.Store(&read)
-	d.live.readStreams(states)
 	if _, err := d.judged.judge(); err != nil {
 		logf("run status: %v", err)
 	}
