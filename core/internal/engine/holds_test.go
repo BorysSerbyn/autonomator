@@ -144,7 +144,7 @@ func TestAHoldKeepsAnAppClosedForItsRun(t *testing.T) {
 		t.Fatal(err)
 	}
 	_ = (&appKeeper{}).keep(context.Background(), a.reloaded(t), time.Now())
-	if err := a.OpenExternalApp(context.Background(), "photos"); err == nil || !strings.Contains(err.Error(), "held closed by backup") {
+	if err := a.openUnheld(context.Background(), "photos"); err == nil || !strings.Contains(err.Error(), "held closed by backup") {
 		t.Fatalf("opened while held: %v", err)
 	}
 	if starts(p.starts) != 0 {

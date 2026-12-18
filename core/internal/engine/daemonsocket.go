@@ -133,7 +133,7 @@ func (s *daemonSocket) answer(ctx context.Context, req serve.Request, log io.Wri
 	case req.Command == askDaemon:
 		var x any
 		if x, err = requestOf(req.Args); err == nil {
-			out, err = d.answer(ctx, x, log)
+			out, err = d.live.answer(ctx, x, log)
 		}
 	default:
 		err = errors.New("the daemon doesn't answer " + req.Command)
@@ -147,14 +147,9 @@ func (s *daemonSocket) answer(ctx context.Context, req serve.Request, log io.Wri
 	return res
 }
 
-func (d *daemon) answer(ctx context.Context, x any, log io.Writer) (any, error) {
-	switch x := x.(type) {
-	case StateChange:
-		return nil, d.live.apply(x)
-	case question:
-		return x.answer(ctx, d.live)
-	case act:
+func (d *daemon) act(ctx context.Context, x any, log io.Writer) (any, error) {
+	if x, ok := x.(act); ok {
 		return x.act(ctx, d, log)
 	}
-	return nil, fmt.Errorf("the daemon doesn't answer %T", x)
+	return nil, fmt.Errorf("the daemon doesn't answer %s", kindOf(x))
 }

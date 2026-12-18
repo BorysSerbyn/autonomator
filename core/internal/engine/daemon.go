@@ -59,7 +59,7 @@ func (a *App) Daemon(ctx context.Context) error {
 	}, func(ctx context.Context) error {
 		_, err := d.changed(ctx)
 		return err
-	})
+	}, d.act)
 	d.pl.runNowAndWait(ctx, live.hook(readingLoginPath), live.hook(readingRuns))
 	live.checkPermissions()
 	go keepAlive(ctx, d.judged)
