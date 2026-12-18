@@ -187,6 +187,8 @@ type PluginView struct {
 	Description  string             `json:"description,omitempty"`
 	AccountOf    string             `json:"accountOf,omitempty" desc:"AccountOf is, for an account (a second sign-in of a plugin under a\nname of its own), the plugin it's an account of."`
 	Problems     []runstatus.Reason `json:"problems,omitempty" desc:"Problems are what's wrong with it and with what it needs, as status\nlists them for it, each with its fix."`
+	Tools        []mcp.Tool         `json:"tools,omitempty" desc:"Tools are those it offered when the daemon last listed them (every few\nminutes, while it's reachable and the apps it needs are running),\neach marked read-only or not."`
+	Warnings     []string           `json:"warnings,omitempty" desc:"Warnings are what's odd about its tools without breaking them, as tools\nwith no annotations, which are treated as writes."`
 	Dependencies []DependencyRow    `json:"dependencies,omitempty" desc:"Dependencies are what it depends on whatever tools a prompt uses: the\npermissions the OS must allow it, the apps it needs running or held\nclosed, its sign-in and the plugins it uses. An app or permission only\nsome of its tools need is the prompt's own, listed by a prompt allowed\none of them."`
 	Dependents   []DependentRow     `json:"dependents,omitempty" desc:"Dependents are what runs that depends on it."`
 }

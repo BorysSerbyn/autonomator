@@ -445,9 +445,18 @@ func (s *Set) Try(ctx context.Context, name string, spec *pluginapi.ServerSpec, 
 	if err != nil {
 		return t, fmt.Errorf("can't list its tools: %w", err)
 	}
-	var problems, unannotated []string
+	var problems []string
+	t.Tools, problems, t.Warnings = Judge(list.Tools, strict)
+	if len(problems) > 0 {
+		return t, errors.New(strings.Join(problems, "; "))
+	}
+	return t, nil
+}
+
+func Judge(list []*sdk.Tool, strict bool) (tools []mcp.Tool, problems, warnings []string) {
+	var unannotated []string
 	seen := map[string]bool{}
-	for _, tool := range list.Tools {
+	for _, tool := range list {
 		if seen[tool.Name] {
 			problems = append(problems, fmt.Sprintf("tool %q is listed twice", tool.Name))
 		}
@@ -459,10 +468,10 @@ func (s *Set) Try(ctx context.Context, name string, spec *pluginapi.ServerSpec, 
 		if pt.ReadOnly == nil {
 			unannotated = append(unannotated, tool.Name)
 		}
-		t.Tools = append(t.Tools, pt)
+		tools = append(tools, pt)
 	}
-	sort.Slice(t.Tools, func(i, j int) bool { return t.Tools[i].Name < t.Tools[j].Name })
-	if len(list.Tools) == 0 {
+	sort.Slice(tools, func(i, j int) bool { return tools[i].Name < tools[j].Name })
+	if len(list) == 0 {
 		problems = append(problems, "it offers no tools")
 	}
 	if len(unannotated) > 0 {
@@ -470,13 +479,10 @@ func (s *Set) Try(ctx context.Context, name string, spec *pluginapi.ServerSpec, 
 		if strict {
 			problems = append(problems, msg+" (declare readOnlyHint on every tool: true for reads, false for writes; dry runs depend on it)")
 		} else {
-			t.Warnings = append(t.Warnings, msg+" (treated as writes: dry runs intercept them)")
+			warnings = append(warnings, msg+" (treated as writes: dry runs intercept them)")
 		}
 	}
-	if len(problems) > 0 {
-		return t, errors.New(strings.Join(problems, "; "))
-	}
-	return t, nil
+	return tools, problems, warnings
 }
 
 func probeURL(ctx context.Context, url string) error {

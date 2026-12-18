@@ -216,3 +216,42 @@ type pluginAppsAct struct{ Plugin string }
 func (x *pluginAppsAct) act(ctx context.Context, d *daemon, _ io.Writer) (any, error) {
 	return nil, d.live.current().openPluginApps(ctx, x.Plugin)
 }
+
+type pluginsCheckAct struct{ Names []string }
+
+func (x *pluginsCheckAct) act(ctx context.Context, d *daemon, _ io.Writer) (any, error) {
+	a, since := d.live.current(), time.Now()
+	for _, name := range x.Names {
+		if needsApps(a, name) {
+			_ = a.openPluginApps(ctx, name)
+		}
+	}
+	h := d.live.hook(checkingMCPServers)
+	d.pl.runNowAndWait(ctx, h)
+	couldnt := ""
+	if run := h.LastRun(); run != nil && run.Outcome == runstatus.OutcomeFailed {
+		couldnt = run.Reason
+	}
+	out := []PluginChecked{}
+	for _, name := range x.Names {
+		if p, ok := known(d.live, &Plugin{name: name}); ok {
+			out = append(out, p.checked(a, since, couldnt))
+		}
+	}
+	return out, nil
+}
+
+func (a *App) CheckPlugins(ctx context.Context, names ...string) ([]PluginChecked, error) {
+	return requested[[]PluginChecked](ctx, a, &pluginsCheckAct{names}, io.Discard)
+}
+
+type hooksCheckAct struct{ Names []string }
+
+func (x *hooksCheckAct) act(ctx context.Context, d *daemon, _ io.Writer) (any, error) {
+	d.pl.runNowAndWait(ctx, d.live.hook(checkingMCPServers))
+	return (&hooksAsked{Names: x.Names, Check: true}).answer(ctx, d.live)
+}
+
+func (a *App) CheckedHookViews(ctx context.Context, names ...string) ([]HookFacts, error) {
+	return requested[[]HookFacts](ctx, a, &hooksCheckAct{Names: names}, io.Discard)
+}

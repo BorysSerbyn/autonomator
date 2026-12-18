@@ -7,6 +7,7 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 
 	sdk "github.com/modelcontextprotocol/go-sdk/mcp"
 
@@ -105,4 +106,26 @@ func TestRoutineToolsChecked(t *testing.T) {
 	other := filepath.Join(t.TempDir(), "config.yaml")
 	withNotesServer(t, other)
 	cliSays(t, other, "warning: n's tools weren't checked", "routines", "create", "n", "--source", src("notes", "list_notes", ""))
+}
+
+func TestAPluginsToolsAreItsStateAndAnAutomationJudgesItsAllowlistByThem(t *testing.T) {
+	cfg := filepath.Join(t.TempDir(), "config.yaml")
+	mustCLI(t, cfg, "plugins", "add", "fx", "--dir", pluginFolder(t, "good"))
+	mustCLI(t, cfg, "routines", "create", "r", "--source", "---\nautonomator.outcome: {done: It did it., nothingToDo: []}\nautonomator.servers: [fx]\ntools: [read_thing]\n---\nGo. {{> memories}}\n")
+	good := ok(os.ReadFile(cfg))(t)
+	must(t, os.WriteFile(cfg, []byte(strings.Replace(string(good), pluginEnv+": good", pluginEnv+": empty", 1)), 0o600))
+	enginetest.Daemon(t, cfg)
+	cliFails(t, cfg, "the plugin fx's tools are broken: it offers no tools", "plugins", "check", "fx")
+	cliFails(t, cfg, "r: prompt lists tools no connected server offers: read_thing", "routines", "check", "r", "--json")
+	must(t, os.WriteFile(cfg, good, 0o600))
+	for deadline := time.Now().Add(10 * time.Second); ; time.Sleep(50 * time.Millisecond) {
+		out, err := cli(t, cfg, "plugins", "check", "fx")
+		if err == nil && strings.Contains(out, "ok    fx (2 tools: 1 read-only, 1 write)") {
+			break
+		}
+		if time.Now().After(deadline) {
+			t.Fatalf("a restored plugin: %v\n%s", err, out)
+		}
+	}
+	mustCLI(t, cfg, "routines", "check", "r")
 }

@@ -473,6 +473,20 @@
           "type": "array",
           "description": "Problems are what's wrong with it and with what it needs, as status\nlists them for it, each with its fix."
         },
+        "tools": {
+          "items": {
+            "$ref": "#/$defs/Tool"
+          },
+          "type": "array",
+          "description": "Tools are those it offered when the daemon last listed them (every few\nminutes, while it's reachable and the apps it needs are running),\neach marked read-only or not."
+        },
+        "warnings": {
+          "items": {
+            "type": "string"
+          },
+          "type": "array",
+          "description": "Warnings are what's odd about its tools without breaking them, as tools\nwith no annotations, which are treated as writes."
+        },
         "dependencies": {
           "items": {
             "$ref": "#/$defs/DependencyRow"

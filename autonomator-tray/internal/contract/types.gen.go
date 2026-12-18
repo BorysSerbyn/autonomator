@@ -415,9 +415,9 @@ type PluginChange struct {
 
 type PluginCheck struct {
 	PluginView
-	OK      bool   `json:"ok"`
-	Problem string `json:"problem,omitempty"`
-	PluginTrial
+	OK          bool   `json:"ok"`
+	Problem     string `json:"problem,omitempty"`
+	NeedsSignIn bool   `json:"needsSignIn,omitempty"`
 }
 
 type PluginTrial struct {
@@ -433,6 +433,8 @@ type PluginView struct {
 	Description  string            `json:"description,omitempty"`
 	AccountOf    string            `json:"accountOf,omitempty"`
 	Problems     []RunStatusReason `json:"problems,omitempty"`
+	Tools        []Tool            `json:"tools,omitempty"`
+	Warnings     []string          `json:"warnings,omitempty"`
 	Dependencies []DependencyRow   `json:"dependencies,omitempty"`
 	Dependents   []DependentRow    `json:"dependents,omitempty"`
 }

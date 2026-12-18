@@ -26,6 +26,7 @@ import (
 	"github.com/BorysSerbyn/autonomator/core/internal/settings"
 	"github.com/BorysSerbyn/autonomator/core/internal/trust"
 	"github.com/BorysSerbyn/autonomator/core/internal/usage"
+	sdk "github.com/modelcontextprotocol/go-sdk/mcp"
 )
 
 type promptAction struct {
@@ -237,7 +238,7 @@ func (l *promptAction) check(ctx context.Context, a *App, rd *readiness) {
 	if a.NoModel() != nil {
 		return
 	}
-	rd.CheckTools(ctx, a, l.p)
+	rd.Tools, _ = rd.node.allowlist()
 	rd.CheckModel(ctx, a, l.p)
 }
 
@@ -251,25 +252,42 @@ func (l *promptAction) approval(a *App) (trust.Approval, error) {
 	return trust.Approval{Surface: &trust.Surface{Servers: l.p.Servers, Tools: l.p.Tools, BuiltinTools: c.BuiltinTools, Folder: c.Folder, Plugins: l.p.Plugins}}, nil
 }
 
-func (rd *readiness) CheckTools(ctx context.Context, a *App, r prompts.Prompt) {
-	if rd.broken() || slices.ContainsFunc(r.Servers, func(s string) bool { _, ok := a.Plugins.Find(s); return !ok }) {
-		return
+type offeredTools = map[string][]*sdk.Tool
+
+func (g *graph) offerTools() {
+	for _, n := range installed[*automation](g) {
+		offered := offeredTools{}
+		for _, e := range n.edges() {
+			if p, ok := e.to.(*Plugin); ok {
+				if r := p.reach.Load(); r != nil && r.listed {
+					offered[p.name] = r.offered
+				}
+			}
+		}
+		n.offered.Store(&offered)
 	}
-	tools, err := llm.CheckTools(ctx, a.Connect(r, rd.Config.WorkFolder, ""), r.Servers, r.Tools)
-	rd.Tools = tools
+}
+
+func (n *automation) allowlist() ([]mcp.Tool, []problem.Problem) {
+	def, offered := n.def.Load(), n.offered.Load()
+	if def == nil || def.x() == nil || offered == nil {
+		return nil, nil
+	}
+	r, _ := def.x().action.prompt()
+	if r == nil || len(r.Tools) == 0 || slices.ContainsFunc(r.Servers, func(s string) bool { _, ok := (*offered)[s]; return !ok }) {
+		return nil, nil
+	}
+	tools, err := llm.MatchTools(r.Servers, *offered, r.Tools)
+	if err != nil {
+		return nil, []problem.Problem{{What: said.T(n.name+": ", said.TextOf(err)), Severity: problem.Error}}
+	}
+	var out []problem.Problem
 	for _, t := range tools {
 		if t.Reads() && slices.Contains(r.Outcome.Writes, t.Name) {
-			rd.found = append(rd.found, problem.Problem{What: said.T(prompts.Namespace + ".outcome.writes: " + t.Name + " isn't a write tool (" + t.Server + " marks it read-only)")})
+			out = append(out, problem.Problem{What: said.T(n.name + ": " + prompts.Namespace + ".outcome.writes: " + t.Name + " isn't a write tool (" + t.Server + " marks it read-only)"), Severity: problem.Error})
 		}
 	}
-	var nr *mcp.NeedsReauthError
-	switch {
-	case err == nil:
-	case !errors.As(err, &nr):
-		rd.found = append(rd.found, problem.Problem{What: said.T(err.Error())})
-	case blocking(a.graph.signIn(nr.Server)) == nil:
-		rd.found = append(rd.found, problem.Problem{What: said.T(err.Error()), Fix: said.T(said.Cmd("auth", "login", nr.Server))})
-	}
+	return tools, out
 }
 
 func (rd *readiness) CheckModel(ctx context.Context, a *App, r prompts.Prompt) {

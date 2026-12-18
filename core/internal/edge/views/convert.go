@@ -159,6 +159,8 @@ func pluginView(f engine.PluginFacts) PluginView {
 		Description:  f.Description,
 		AccountOf:    f.AccountOf,
 		Problems:     f.Problems,
+		Tools:        f.Tools,
+		Warnings:     f.Warnings,
 		Dependencies: dependencyRows(f.Dependencies),
 		Dependents:   dependents(f.Dependents),
 	}

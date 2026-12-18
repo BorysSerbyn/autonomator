@@ -38,6 +38,7 @@ const (
 	readingLoginPath     = "read the login shell's PATH"
 	checkingPermissions  = "check permissions"
 	checkingSignIns      = "check sign-ins"
+	checkingMCPServers   = "check MCP servers"
 	checkingBackend      = "check the backend"
 	checkingDataFolder   = "check the data folder"
 )
@@ -46,6 +47,7 @@ type kindCheck[T statustree.Node] struct {
 	nodes func() []T
 	check func(ctx context.Context, a *App, n T) error
 	kept  func(n T) bool
+	then  func()
 }
 
 func (g *graph) gathering(l Layout, load func() error) *graph {
@@ -58,7 +60,7 @@ func (g *graph) gathering(l Layout, load func() error) *graph {
 		newGatherer(every(checkingSignIns, time.Minute, &kindCheck[*SignIn]{nodes: func() []*SignIn { return allKept[*SignIn](g) }, check: readSignIn})),
 		newGatherer(every(checkingPermissions, time.Minute, task(func(context.Context, *App) error { g.checkPermissions(); return nil }))),
 		newGatherer(checking("the apps streams need", time.Minute, &kindCheck[*ExternalApp]{nodes: func() []*ExternalApp { return allKept[*ExternalApp](g) }, check: readAppRunning})),
-		newGatherer(checking("MCP servers", time.Minute, &kindCheck[*Plugin]{nodes: func() []*Plugin { return allKept[*Plugin](g) }, check: reachPlugin, kept: reachKept})),
+		newGatherer(every(checkingMCPServers, time.Minute, &kindCheck[*Plugin]{nodes: func() []*Plugin { return allKept[*Plugin](g) }, check: reachPlugin, kept: reachKept, then: g.offerTools})),
 		newGatherer(every(readingStreams, clock.TickInterval, task(readStreams))),
 		newGatherer(every(readingClock, clock.TickInterval, task(readClock))),
 		newGatherer(every(checkingBackend, time.Minute, task(readBackend))),
@@ -114,6 +116,9 @@ func (gt *kindCheck[T]) gather(ctx context.Context, a *App, scheduled bool) erro
 		})
 	}
 	wg.Wait()
+	if gt.then != nil {
+		gt.then()
+	}
 	if couldnt = slices.DeleteFunc(couldnt, func(s string) bool { return s == "" }); len(couldnt) > 0 {
 		return errors.New(strings.Join(couldnt, "; "))
 	}

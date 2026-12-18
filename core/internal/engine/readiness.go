@@ -152,6 +152,7 @@ type automation struct {
 	marks      atomic.Pointer[gapMarks]
 	reading    []*gapsReading
 	ticked     atomic.Pointer[time.Time]
+	offered    atomic.Pointer[offeredTools]
 	notes      *coreNotes
 }
 
@@ -303,6 +304,11 @@ func (n *automation) Problems() []problem.Problem {
 }
 
 func (n *automation) standing() []problem.Problem {
+	_, tools := n.allowlist()
+	return append(n.held(), tools...)
+}
+
+func (n *automation) held() []problem.Problem {
 	if why := n.pausedPastRate.Load(); why != nil {
 		return []problem.Problem{{What: said.T(n.name+" was paused: ", *why), Fix: said.T(said.Cmd(Hooks.Name(), "resume", n.name)), Severity: problem.Error}}
 	}

@@ -211,16 +211,17 @@ func countSet(cmd *cobra.Command, names ...string) int {
 
 type PluginCheck struct {
 	views.PluginView
-	OK      bool   `json:"ok"`
-	Problem string `json:"problem,omitempty" desc:"Problem is why prompts couldn't use it (doesn't start, not signed in, bad tools)."`
-	plugins.Trial
+	OK          bool   `json:"ok"`
+	Problem     string `json:"problem,omitempty" desc:"Problem is why prompts couldn't use it (doesn't start, not signed in, bad tools)."`
+	NeedsSignIn bool   "json:\"needsSignIn,omitempty\" desc:\"NeedsSignIn means it couldn't be tried further without credentials\\n(`auth login <name>`, then `plugins check <name>`).\""
 }
 
 func newPluginsCheckCmd() *cobra.Command {
 	cmd := &cobra.Command{
 		Use:   "check [<name>]",
-		Short: "Try plugins: start each server, check its tools, report what " + edge.Nouns + " would get",
-		Long: "Connects to each plugin (or one) the way an " + edge.Noun + " would, lists its tools and checks them. " +
+		Short: "Try plugins: the daemon reads each one's tools now and checks them, reporting what " + edge.Nouns + " would get",
+		Long: "Asks the daemon to read each plugin's (or one's) tools now, the way it does every few minutes, " +
+			"opening the apps a plugin needs, and reports them with what's wrong with them. " +
 			"Plugins installed from a folder must declare annotations on every tool. Fails if any plugin " +
 			"doesn't start, isn't signed in, or has broken tools.",
 		Annotations: readOnly(),
@@ -235,31 +236,21 @@ func newPluginsCheckCmd() *cobra.Command {
 				}
 				sort.Strings(names)
 			}
-			facts, err := a.PluginViews(names...)
+			checked, err := a.CheckPlugins(cmd.Context(), names...)
 			if err != nil {
 				return err
 			}
-			byName := map[string]engine.PluginFacts{}
-			for _, f := range facts {
-				byName[f.Name] = f
+			byName := map[string]engine.PluginChecked{}
+			for _, c := range checked {
+				byName[c.Name] = c
 			}
 			var rows []PluginCheck
 			for _, name := range names {
-				p, found := a.Plugins.Find(name)
-				v := byName[name]
-				v.Name = name
-				row := PluginCheck{PluginView: views.Plugin(v)}
-				switch {
-				case !found:
+				c, found := byName[name]
+				c.Name = name
+				row := PluginCheck{PluginView: views.Plugin(c.PluginFacts), NeedsSignIn: c.NeedsSignIn, Problem: views.Say(c.Problem)}
+				if !found {
 					row.Problem = "no such plugin"
-				default:
-					row.Trial, err = a.Plugins.Try(cmd.Context(), name, nil, p.External != nil && a.Plugins.Managed(*p.External))
-					switch {
-					case err != nil:
-						row.Problem = err.Error()
-					case row.NeedsSignIn:
-						row.Problem = "not signed in: " + views.Say(engine.SignInFix(name))
-					}
 				}
 				row.OK = row.Problem == ""
 				rows = append(rows, row)

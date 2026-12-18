@@ -209,6 +209,30 @@ func discover(ctx context.Context, connect Connect, servers, allowed []string) (
 	if err := CheckToolNames(servers, allowed); err != nil {
 		return nil, nil, &ToolsError{err.Error()}
 	}
+	offered := map[string][]*sdk.Tool{}
+	sessionOf := map[string]*sdk.ClientSession{}
+	var sessions []*sdk.ClientSession
+	for _, name := range servers {
+		s, err := connect(ctx, name)
+		if err != nil {
+			return nil, sessions, err
+		}
+		sessions = append(sessions, s)
+		list, err := s.ListTools(ctx, nil)
+		if err != nil {
+			return nil, sessions, fmt.Errorf("%s: list tools: %w", name, err)
+		}
+		offered[name], sessionOf[name] = list.Tools, s
+	}
+	byName, err := match(servers, offered, allowed)
+	for name, d := range byName {
+		d.session = sessionOf[d.server]
+		byName[name] = d
+	}
+	return byName, sessions, err
+}
+
+func match(servers []string, offered map[string][]*sdk.Tool, allowed []string) (map[string]discovered, error) {
 	bare := map[string]bool{}
 	qualified := map[string]map[string]bool{}
 	for _, e := range allowed {
@@ -224,25 +248,15 @@ func discover(ctx context.Context, connect Connect, servers, allowed []string) (
 	}
 	byName := map[string]discovered{}
 	offeredBy := map[string][]string{}
-	var sessions []*sdk.ClientSession
 	for _, name := range servers {
-		s, err := connect(ctx, name)
-		if err != nil {
-			return nil, sessions, err
-		}
-		sessions = append(sessions, s)
-		list, err := s.ListTools(ctx, nil)
-		if err != nil {
-			return nil, sessions, fmt.Errorf("%s: list tools: %w", name, err)
-		}
-		for _, t := range list.Tools {
+		for _, t := range offered[name] {
 			if bare[t.Name] {
 				offeredBy[t.Name] = append(offeredBy[t.Name], name)
-				byName[t.Name] = discovered{name, s, t, t.Name}
+				byName[t.Name] = discovered{server: name, tool: t, entry: t.Name}
 			}
 			if qualified[name][t.Name] {
 				e := name + "/" + t.Name
-				byName[ModelName(e)] = discovered{name, s, t, e}
+				byName[ModelName(e)] = discovered{server: name, tool: t, entry: e}
 			}
 		}
 	}
@@ -252,7 +266,7 @@ func discover(ctx context.Context, connect Connect, servers, allowed []string) (
 			for _, s := range by {
 				q = append(q, s+"/"+tool)
 			}
-			return nil, sessions, &ToolsError{fmt.Sprintf("tool %q is offered by more than one server (%s): name it with its server: %s",
+			return nil, &ToolsError{fmt.Sprintf("tool %q is offered by more than one server (%s): name it with its server: %s",
 				tool, strings.Join(by, " and "), strings.Join(q, " or "))}
 		}
 	}
@@ -264,9 +278,9 @@ func discover(ctx context.Context, connect Connect, servers, allowed []string) (
 	}
 	if len(missing) > 0 {
 		sort.Strings(missing)
-		return nil, sessions, &ToolsError{fmt.Sprintf("prompt lists tools no connected server offers: %s (missing sign-in or scopes? see `"+product.Command+" mcp tools <server>`)", strings.Join(missing, ", "))}
+		return nil, &ToolsError{fmt.Sprintf("prompt lists tools no connected server offers: %s (missing sign-in or scopes? see `"+product.Command+" mcp tools <server>`)", strings.Join(missing, ", "))}
 	}
-	return byName, sessions, nil
+	return byName, nil
 }
 
 func CheckTools(ctx context.Context, connect Connect, servers, allowed []string) ([]mcp.Tool, error) {
@@ -275,6 +289,18 @@ func CheckTools(ctx context.Context, connect Connect, servers, allowed []string)
 	if err != nil {
 		return nil, err
 	}
+	return checked(found), nil
+}
+
+func MatchTools(servers []string, offered map[string][]*sdk.Tool, allowed []string) ([]mcp.Tool, error) {
+	found, err := match(servers, offered, allowed)
+	if err != nil {
+		return nil, err
+	}
+	return checked(found), nil
+}
+
+func checked(found map[string]discovered) []mcp.Tool {
 	out := make([]mcp.Tool, 0, len(found))
 	for name, f := range found {
 		c := mcp.Tool{Name: f.entry, Server: f.server, ReadOnly: mcp.ToolOf(f.tool).ReadOnly}
@@ -284,7 +310,7 @@ func CheckTools(ctx context.Context, connect Connect, servers, allowed []string)
 		out = append(out, c)
 	}
 	sort.Slice(out, func(i, j int) bool { return out[i].Name < out[j].Name })
-	return out, nil
+	return out
 }
 
 func (a *Agent) gateway(ctx context.Context, servers, allowed []string, res *Result) ([]Tool, []*sdk.ClientSession, error) {
