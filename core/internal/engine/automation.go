@@ -190,8 +190,7 @@ func (x *Automation) view(a *App, rd readiness, now time.Time) HookFacts {
 func (x *Automation) actions(v HookFacts, rd readiness, turnOn bool) Actions {
 	name, tree := v.Name, Hooks.Name()
 	var as Actions
-	_, untrusted := rd.node.trustState()
-	selfTrusted := !rd.broken() && untrusted == nil
+	selfTrusted := !rd.broken() && rd.node.review().Trusted
 	x.trigger.actions(&as, name, selfTrusted, selfTrusted || !rd.broken() && !rd.Config.DryRunsNeedTrust)
 	if v.Running || v.CatchingUp != nil || v.LastRun != nil && v.LastRun.Outcome == runstatus.OutcomeQueued {
 		as.add("stop", "", name)

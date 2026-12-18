@@ -244,11 +244,15 @@ func newStreamsTrustCmd() *cobra.Command {
 			if err != nil {
 				return err
 			}
+			r, err := a.ReviewTrust(x)
+			if err != nil {
+				return err
+			}
 			view := func() (any, error) {
 				v, err := a.StreamView(x.Name())
 				return views.Stream(v), err
 			}
-			return trustFlow(cmd, a, x, trusting{yes: yes, check: check, what: " to run", view: view, describe: func() error {
+			return trustFlow(cmd, a, x, r, trusting{yes: yes, check: check, what: " to run", view: view, describe: func() error {
 				v, err := a.StreamView(x.Name())
 				if err != nil || wantsJSON(cmd) {
 					return err

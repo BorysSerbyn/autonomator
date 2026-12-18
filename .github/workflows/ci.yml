@@ -11,10 +11,10 @@ concurrency:
 
 # Kept short, and on what matters: macOS and Linux. The core's
 # tests run once, on Linux (make ci runs them on my Mac, its darwin files'
-# tests included); macOS gets what only it has (autonomator-ui, the app's
-# package and install test), Linux its package and install test. Windows
-# (experimental) only cross-compiles here; the release workflow tests its
-# install before publishing.
+# tests included), and so do the tray's and the windows app's; macOS gets what
+# only it has (autonomator-ui, the app's package and install test), Linux its
+# package and install test. Windows (experimental) only cross-compiles here; the
+# release workflow tests its install before publishing.
 # Every job restores what main's latest run of it compiled; the tests still all
 # run (-count=1: none is taken from Go's test cache).
 env:
@@ -46,6 +46,12 @@ jobs:
       - name: Test the tray
         working-directory: autonomator-tray
         run: go test -race -count=1 ./...
+      - name: Test the windows app
+        working-directory: autonomator-tray/windows
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq --no-install-recommends libgl-dev libx11-dev libxcursor-dev libxrandr-dev libxinerama-dev libxi-dev libxxf86vm-dev libxkbcommon-dev
+          go test -race -count=1 ./...
       - name: Test the relay
         working-directory: relay
         run: go test -race -count=1 ./...

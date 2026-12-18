@@ -96,7 +96,7 @@ type Stream struct {
 }
 
 type streamDefinition struct {
-	parsed   *streams.Stream
+	listed   *listing
 	unusable *problem.Problem
 	paused   bool
 }
@@ -116,7 +116,7 @@ func (s *Stream) view(a *App, users dependents) StreamFacts {
 		v.stand(s)
 		return v
 	}
-	found := *def.parsed
+	found := def.listed.x.(*stream).parsed
 	v.Path, v.Description, v.Mode, v.Program = found.Path, found.Description, found.Mode, programView(a, Streams.Noun(), found.Program)
 	nodes := needsBelow(s)
 	untrusted := untrustedIn(nodes)
@@ -126,13 +126,13 @@ func (s *Stream) view(a *App, users dependents) StreamFacts {
 		v.Interval, v.Timeout = settings.DurationText(found.Interval), settings.DurationText(found.Timeout)
 	}
 	v.Enabled = !def.paused
-	rv, _ := s.review()
+	rv := s.review()
 	v.Changes = rv.Changes
-	switch why, p := s.trustState(); {
-	case !why.IsZero():
-		v.Untrusted = why
-	case p != nil:
-		v.Problem, v.Fix = said.T("it ", p.What), p.Fix
+	switch {
+	case !rv.Why.IsZero():
+		v.Untrusted = rv.Why
+	case rv.Problem != nil:
+		v.Problem, v.Fix = said.T("it ", rv.Problem.What), rv.Problem.Fix
 	case len(untrusted) > 0:
 		v.Untrusted = untrusted[0].What
 	default:
@@ -194,16 +194,15 @@ func (s *Stream) held() bool { d := s.defined.Load(); return d != nil && d.pause
 func (s *Stream) define(g *graph) {
 	a := g.current()
 	var d streamDefinition
-	x, unusable := s.loaded(a, Streams, s.name)
+	var x Installation
 	var below Dependencies
-	if d.unusable = unusable; x != nil {
+	if d.listed, d.unusable = g.loaded(s, Streams); d.unusable == nil {
+		x = d.listed.x
 		on, err := a.Enabled(x)
 		d.paused = err == nil && !on
-		parsed := x.(*stream).parsed
-		d.parsed = &parsed
-		s.approve(a, x)
-		below = programDependencies(parsed.Program)
+		below = programDependencies(x.(*stream).parsed.Program)
 	}
+	s.approve(a, x)
 	s.link(g.nodes(below))
 	s.defined.Store(&d)
 }
@@ -223,7 +222,7 @@ func (s *Stream) Problems() []problem.Problem {
 	var out []problem.Problem
 	p := d.unusable
 	if p == nil {
-		_, p = s.trustState()
+		p = s.review().Problem
 	}
 	if p == nil && d.paused {
 		p = &problem.Problem{What: said.T("is paused"), Fix: said.T(said.Cmd("streams", "resume", name)), Severity: problem.Error}

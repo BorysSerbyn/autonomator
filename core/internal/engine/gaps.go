@@ -43,7 +43,7 @@ func (q *gapsAsked) answer(_ context.Context, g *graph) (any, error) {
 		return nil, def.broken.Err()
 	}
 	c := def.config
-	open, err := g.current().readGaps(def.x, c, n.marked(), q.Backfill, q.Now)
+	open, err := g.current().readGaps(def.x(), c, n.marked(), q.Backfill, q.Now)
 	if open == nil {
 		return nil, err
 	}
@@ -121,12 +121,12 @@ func (a *App) findGaps(x *Automation, again bool, now time.Time) error {
 	if held := n.gaps.Load(); !again && held != nil && held.footing == footing {
 		return nil
 	}
-	open, read := a.readGaps(x, c, n.marked(), nil, now)
-	if open == nil {
-		return read
-	}
-	n.holdGaps(&openGaps{footing: footing, open: open})
-	return read
+	r, marks := a.graph.readingGaps(n)
+	open, read := a.readGaps(x, c, marks, nil, now)
+	return errors.Join(read, a.graph.apply(changing(func(*graph) error {
+		n.gapsRead(r, openGaps{footing: footing, open: open})
+		return nil
+	})))
 }
 
 func (a *App) Dismiss(x *Automation, key string, all bool, now time.Time) ([]runstatus.Gap, error) {
