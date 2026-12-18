@@ -84,17 +84,9 @@ func (a *App) Daemon(ctx context.Context) error {
 	pl.runNowAndWait(ctx, live.top().readingLoginPath, live.top().readingRuns)
 	gatherers := live.top().gatheringHooks()
 	live.checkPermissions()
-	permissionsAsked := newPermissionRequests(ctx, live, func() { pl.runNowAndWait(ctx, live.top().checkingPermissions) })
 	go keepAlive(ctx, judged)
-	asked.load, asked.judge, asked.view, asked.latest, asked.changed = load, judged.judge, judged.view, judged.now, func(ctx context.Context) {
-		live.readSignIns(ctx)
-		pl.runNowAndWait(ctx, live.top().readingRuns)
-		live.regather.Store(true)
-		pl.wake.poke()
-	}
-	asked.gatherAll = func(ctx context.Context) { pl.runNowAndWait(ctx, gatherers...) }
-	asked.apply, asked.run, asked.requestPermission, asked.stop, asked.catchUp, asked.dismissStream = a.change, pl.runAsked, permissionsAsked.request, pl.stopAsked, pl.catchUp, pl.dismissStream
-	asked.answerOf = func(ctx context.Context, q question) (any, error) { return q.answer(ctx, live) }
+	asked.daemon = &daemon{live: live, judged: judged, pl: pl, load: load, gatherers: gatherers,
+		permissions: newPermissionRequests(ctx, live, func() { pl.runNowAndWait(ctx, live.top().checkingPermissions) })}
 	plan := passer(ctx, load, live, pl)
 
 	var planned *pass
@@ -115,6 +107,27 @@ func (a *App) Daemon(ctx context.Context) error {
 		case <-pl.wake.c:
 		}
 	}
+}
+
+type daemon struct {
+	live        *graph
+	judged      *judging
+	pl          *pipeline
+	permissions *permissionRequests
+	load        func() error
+	gatherers   []*Hook
+}
+
+func (d *daemon) changed(ctx context.Context) (*runstatus.Status, error) {
+	err := d.load()
+	d.live.readSignIns(ctx)
+	d.pl.runNowAndWait(ctx, d.live.top().readingRuns)
+	d.live.regather.Store(true)
+	d.pl.wake.poke()
+	if err != nil {
+		return nil, err
+	}
+	return d.judged.judge()
 }
 
 func lockAlone(ctx context.Context, path string) (func(), error) {

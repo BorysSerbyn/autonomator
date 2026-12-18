@@ -3,6 +3,7 @@ package engine
 import (
 	"cmp"
 	"context"
+	"encoding/json"
 	"errors"
 	"io"
 	"time"
@@ -95,14 +96,6 @@ type catchUpLoop struct {
 	done   chan struct{}
 }
 
-func (p *pipeline) dismissStream(name string) error {
-	if !p.runner.Dismiss(name) {
-		return errors.New("the stream " + name + " has no error to dismiss")
-	}
-	p.wake.poke()
-	return nil
-}
-
 func (p *pipeline) catchUp(name string, backfill []time.Time) error {
 	g := p.a.graph
 	if _, err := g.owner(name); err != nil {
@@ -156,4 +149,59 @@ func (p *pipeline) endCatchUp(name string) *catchUpLoop {
 		loop.cancel(ErrStopped)
 	}
 	return loop
+}
+
+type act interface {
+	act(ctx context.Context, d *daemon) (any, error)
+}
+
+var acts []act
+
+func actOf(args map[string]any) (act, error) { return decoded(acts, args, "act") }
+
+func acted[T any](ctx context.Context, a *App, x act) (T, error) {
+	var v T
+	raw, err := json.Marshal(x)
+	if err != nil {
+		return v, err
+	}
+	out, err := a.askFor(ctx, askAct, map[string]any{"kind": kindOf(x), "act": json.RawMessage(raw)})
+	if err != nil {
+		return v, err
+	}
+	return v, json.Unmarshal(out, &v)
+}
+
+type stopAct struct{ Name string }
+
+func (x *stopAct) act(ctx context.Context, d *daemon) (any, error) {
+	return d.pl.stopAsked(ctx, x.Name)
+}
+
+func (a *App) Stop(ctx context.Context, name string) (Stopped, error) {
+	return acted[Stopped](ctx, a, &stopAct{name})
+}
+
+type catchUpAct struct {
+	Name     string
+	Backfill []time.Time
+}
+
+func (x *catchUpAct) act(_ context.Context, d *daemon) (any, error) {
+	return nil, d.pl.catchUp(x.Name, x.Backfill)
+}
+
+func (a *App) StartCatchUp(ctx context.Context, name string, backfill []time.Time) error {
+	_, err := acted[any](ctx, a, &catchUpAct{name, backfill})
+	return err
+}
+
+type permissionAct struct{ Name string }
+
+func (x *permissionAct) act(ctx context.Context, d *daemon) (any, error) {
+	return d.permissions.request(ctx, x.Name)
+}
+
+func (a *App) RequestPermission(ctx context.Context, name string) (PermissionRequestFacts, error) {
+	return acted[PermissionRequestFacts](ctx, a, &permissionAct{name})
 }

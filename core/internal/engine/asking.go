@@ -84,12 +84,3 @@ func daemonDown() *runstatus.Status {
 	return runstatus.Settled(statusSaying([]problem.Problem{{What: said.T("the daemon isn't running, or stopped responding"),
 		Fix: said.T(said.Cmd("login-items", "start")), Severity: problem.Error, Opens: runstatus.Target{Action: "show-app"}}}))
 }
-
-func (a *App) RequestPermission(ctx context.Context, name string) (PermissionRequestFacts, error) {
-	raw, err := a.askFor(ctx, askPermission, map[string]any{"name": name})
-	if err != nil {
-		return PermissionRequestFacts{}, err
-	}
-	var out PermissionRequestFacts
-	return out, json.Unmarshal(raw, &out)
-}

@@ -216,13 +216,13 @@ func TestAStreamFollowsItsPermission(t *testing.T) {
 	if _, reasons = reasonTexts(t, a); !slices.Equal(reasons, []string{"on-key failed", failing}) {
 		t.Fatalf("given back: %q", reasons)
 	}
-	if err := e.dismissStream("keys"); err != nil {
+	if err := a.DismissStreamError("keys"); err != nil {
 		t.Fatal(err)
 	}
 	if _, reasons = reasonTexts(t, a); !slices.Equal(reasons, []string{"on-key failed"}) {
 		t.Fatalf("its error dismissed: %q", reasons)
 	}
-	if err := e.dismissStream("keys"); err == nil {
+	if err := a.DismissStreamError("keys"); err == nil {
 		t.Fatal("dismissed nothing without saying so")
 	}
 }

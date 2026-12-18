@@ -2,6 +2,7 @@ package engine
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"iter"
 	"os"
@@ -404,3 +405,14 @@ func (v *StreamFacts) stand() {
 		v.State, v.Health = "ok", runstatus.HealthOK
 	}
 }
+
+type dismissedStreamError struct{ Name string }
+
+func (c *dismissedStreamError) Apply(g *graph) error {
+	if r := g.streams.Load(); r == nil || !r.Dismiss(c.Name) {
+		return errors.New("the stream " + c.Name + " has no error to dismiss")
+	}
+	return nil
+}
+
+func (a *App) DismissStreamError(name string) error { return a.change(&dismissedStreamError{name}) }

@@ -5,19 +5,11 @@ import (
 	"encoding/json"
 	"errors"
 	"io"
-	"time"
 
 	"github.com/BorysSerbyn/autonomator/core/internal/occurrence"
 	"github.com/BorysSerbyn/autonomator/core/internal/remote"
 	"github.com/BorysSerbyn/autonomator/core/internal/runstatus"
 	"github.com/BorysSerbyn/autonomator/core/serve"
-)
-
-const (
-	askRun           = "run"
-	askStop          = "stop"
-	askCatchUp       = "catch-up"
-	askDismissStream = "dismiss-stream"
 )
 
 type RunAsked struct {
@@ -80,23 +72,4 @@ func (l connLog) Write(p []byte) (int, error) {
 type Stopped struct {
 	Outcome runstatus.Outcome `json:"outcome"`
 	Reason  string            `json:"reason,omitempty"`
-}
-
-func (a *App) Stop(ctx context.Context, name string) (Stopped, error) {
-	var out Stopped
-	raw, err := a.askFor(ctx, askStop, map[string]any{"name": name})
-	if err == nil {
-		err = json.Unmarshal(raw, &out)
-	}
-	return out, err
-}
-
-func (a *App) DismissStreamError(ctx context.Context, name string) error {
-	_, err := a.askFor(ctx, askDismissStream, map[string]any{"name": name})
-	return err
-}
-
-func (a *App) StartCatchUp(ctx context.Context, name string, backfill []time.Time) error {
-	_, err := a.askFor(ctx, askCatchUp, map[string]any{"name": name, "backfill": backfill})
-	return err
 }

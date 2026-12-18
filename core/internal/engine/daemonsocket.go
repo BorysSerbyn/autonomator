@@ -17,27 +17,13 @@ import (
 )
 
 type daemonSocket struct {
-	load      func() error
-	judge     func() (*runstatus.Status, error)
-	view      func(q StatusQuery, was *runstatus.Status) (*runstatus.Status, error)
-	latest    func() (*runstatus.Status, <-chan struct{})
+	daemon    *daemon
 	ready     chan struct{}
 	once      sync.Once
-	changed   func(ctx context.Context)
-	gatherAll func(ctx context.Context)
-	apply     func(c StateChange) error
-	answerOf  func(ctx context.Context, q question) (any, error)
-	run       func(ctx context.Context, q RunAsked, log io.Writer) (*RunResult, error)
-	stop      func(ctx context.Context, name string) (Stopped, error)
-	catchUp   func(name string, backfill []time.Time) error
-
-	dismissStream func(name string) error
-	startedAt     time.Time
-
-	requestPermission func(ctx context.Context, name string) (PermissionRequestFacts, error)
+	startedAt time.Time
 }
 
-func (d *daemonSocket) listen(ctx context.Context, at SocketPath) error {
+func (s *daemonSocket) listen(ctx context.Context, at SocketPath) error {
 	if err := at.prepare(); err != nil {
 		return err
 	}
@@ -55,21 +41,21 @@ func (d *daemonSocket) listen(ctx context.Context, at SocketPath) error {
 			if err != nil {
 				return
 			}
-			go d.serve(ctx, c)
+			go s.serve(ctx, c)
 		}
 	}()
 	return nil
 }
 
-func (d *daemonSocket) started() { d.once.Do(func() { close(d.ready) }) }
+func (s *daemonSocket) started() { s.once.Do(func() { close(s.ready) }) }
 
-func (d *daemonSocket) serve(ctx context.Context, c net.Conn) {
+func (s *daemonSocket) serve(ctx context.Context, c net.Conn) {
 	ctx, cancel := context.WithCancel(ctx)
 	defer cancel()
 	context.AfterFunc(ctx, func() { _ = c.Close() })
 	conn := serve.NewConn(c, c, serve.MaxRequest)
 	hello := &serve.Hello{App: product.Name, BundleID: product.BundleID(), Version: product.Version, Protocol: serve.Protocol,
-		StartedAt: d.startedAt}
+		StartedAt: s.startedAt}
 	if conn.Send(remote.Message{Type: "hello", Hello: hello}) != nil {
 		return
 	}
@@ -79,10 +65,10 @@ func (d *daemonSocket) serve(ctx context.Context, c net.Conn) {
 		if err := conn.Receive(&req); err != nil {
 			return
 		}
-		res := d.answer(ctx, req, connLog{conn})
+		res := s.answer(ctx, req, connLog{conn})
 		if req.Command == askWatch && res.ExitCode == 0 && !watching {
 			watching = true
-			defer d.follow(ctx, conn, queryOf(req.Args))()
+			defer s.follow(ctx, conn, queryOf(req.Args))()
 		}
 		if conn.Send(remote.Message{Type: "response", Response: res}) != nil {
 			return
@@ -90,15 +76,15 @@ func (d *daemonSocket) serve(ctx context.Context, c net.Conn) {
 	}
 }
 
-func (d *daemonSocket) follow(ctx context.Context, conn *serve.Conn, v StatusQuery) (stop func()) {
+func (s *daemonSocket) follow(ctx context.Context, conn *serve.Conn, v StatusQuery) (stop func()) {
 	ctx, stop = context.WithCancel(ctx)
 	go func() {
-		<-d.ready
+		<-s.ready
 		var sent *runstatus.Status
 		var last []byte
 		for {
-			_, changed := d.latest()
-			s, err := d.view(v, sent)
+			_, changed := s.daemon.judged.now()
+			s, err := s.daemon.judged.view(v, sent)
 			if err == nil && s != nil {
 				msg := remote.Message{Type: "ping"}
 				if b, _ := json.Marshal(s); string(b) != string(last) {
@@ -126,66 +112,51 @@ func queryOf(args map[string]any) StatusQuery {
 	return v.normal()
 }
 
-func (d *daemonSocket) answer(ctx context.Context, req serve.Request, log io.Writer) *serve.Response {
+func (s *daemonSocket) answer(ctx context.Context, req serve.Request, log io.Writer) *serve.Response {
 	res := &serve.Response{ID: req.ID}
 	var out any
 	var err error
 	select {
 	case <-ctx.Done():
 		err = ctx.Err()
-	case <-d.ready:
+	case <-s.ready:
 	}
+	d := s.daemon
 	switch {
 	case err != nil:
 	case req.Command == askStatus:
 		q := queryOf(req.Args)
 		if q.Check {
-			d.gatherAll(ctx)
+			d.pl.runNowAndWait(ctx, d.gatherers...)
 		}
-		out, err = d.view(q, nil)
+		out, err = d.judged.view(q, nil)
 	case req.Command == askWatch:
-		v := queryOf(req.Args)
-		_, err = d.view(v, nil)
+		_, err = d.judged.view(queryOf(req.Args), nil)
 	case req.Command == askChanged:
-		err = d.load()
-		d.changed(ctx)
-		if err == nil {
-			out, err = d.judge()
-		}
+		out, err = d.changed(ctx)
 	case req.Command == askApply:
 		var c StateChange
 		if c, err = changeOf(req.Args); err == nil {
-			err = d.apply(c)
+			err = d.live.apply(c)
 		}
 	case req.Command == askQuestion:
 		var q question
 		if q, err = questionOf(req.Args); err == nil {
-			out, err = d.answerOf(ctx, q)
+			out, err = q.answer(ctx, d.live)
+		}
+	case req.Command == askAct:
+		var x act
+		if x, err = actOf(req.Args); err == nil {
+			out, err = x.act(ctx, d)
 		}
 	case req.Command == askRun:
 		var q RunAsked
 		var raw []byte
 		if raw, err = json.Marshal(req.Args["run"]); err == nil {
 			if err = json.Unmarshal(raw, &q); err == nil {
-				out, err = d.run(ctx, q, log)
+				out, err = d.pl.runAsked(ctx, q, log)
 			}
 		}
-	case req.Command == askStop:
-		name, _ := req.Args["name"].(string)
-		out, err = d.stop(ctx, name)
-	case req.Command == askDismissStream:
-		name, _ := req.Args["name"].(string)
-		err = d.dismissStream(name)
-	case req.Command == askCatchUp:
-		name, _ := req.Args["name"].(string)
-		var backfill []time.Time
-		if raw, err2 := json.Marshal(req.Args["backfill"]); err2 == nil {
-			_ = json.Unmarshal(raw, &backfill)
-		}
-		err = d.catchUp(name, backfill)
-	case req.Command == askPermission:
-		name, _ := req.Args["name"].(string)
-		out, err = d.requestPermission(ctx, name)
 	default:
 		err = errors.New("the daemon doesn't answer " + req.Command)
 	}

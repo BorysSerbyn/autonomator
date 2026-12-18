@@ -220,7 +220,7 @@ func newStreamsDismissCmd() *cobra.Command {
 		Args: cobra.ExactArgs(1),
 		RunE: withApp(func(cmd *cobra.Command, a *engine.App, args []string) error {
 			name := args[0]
-			if err := a.DismissStreamError(cmd.Context(), name); err != nil {
+			if err := a.DismissStreamError(name); err != nil {
 				return err
 			}
 			return emit(cmd, Change{Name: name}, "Dismissed the stream "+name+"'s last error.")
