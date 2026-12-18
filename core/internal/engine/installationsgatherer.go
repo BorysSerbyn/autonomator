@@ -1,6 +1,7 @@
 package engine
 
 import (
+	"context"
 	"os"
 	"strings"
 	"sync"
@@ -73,4 +74,9 @@ func (a *App) OwnState() {
 	a.graph = graphFrom(a)
 	a.graph.load(a)
 	owned.Store(a.Layout.Data(), a.graph)
+}
+
+func readDataFolder(_ context.Context, a *App, n Node) error {
+	n.(*appNode).folder.Store(&folderReading{migration: a.MigrationProblem(), leftAsIs: a.Layout.LeftAsIs(), secrets: a.SecretsProblems()})
+	return nil
 }

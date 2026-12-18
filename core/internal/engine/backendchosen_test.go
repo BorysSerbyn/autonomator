@@ -12,7 +12,6 @@ func TestABackendNotChosenIsSetupButNoneIsAChoice(t *testing.T) {
 	setup := func() []string {
 		t.Helper()
 		top := &appNode{}
-		top.state.Store(&coreState{})
 		if err := readBackend(context.Background(), a, top); err != nil {
 			t.Fatal(err)
 		}

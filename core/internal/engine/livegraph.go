@@ -7,7 +7,6 @@ import (
 
 	"github.com/BorysSerbyn/autonomator/core/internal/atomicfile"
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/problem"
-	"github.com/BorysSerbyn/autonomator/core/internal/said"
 	"github.com/BorysSerbyn/autonomator/core/internal/streams"
 )
 
@@ -27,7 +26,6 @@ type graph struct {
 	installed   map[string]bool
 	installing  map[string]bool
 	regather    atomic.Bool
-	failing     atomic.Pointer[said.Text]
 	ticked      atomic.Pointer[time.Time]
 	appClaims   sync.Map
 	saved       atomicfile.States

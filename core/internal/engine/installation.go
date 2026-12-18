@@ -471,7 +471,7 @@ func (g *graph) owner(name string) (owner, error) {
 	s := g.current().storeHaving(name)
 	if s == nil {
 		a := g.current()
-		a.forgetReading()
+		a.read()
 		g.loading.Lock()
 		g.install()
 		g.loading.Unlock()

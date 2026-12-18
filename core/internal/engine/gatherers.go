@@ -56,6 +56,7 @@ func (g *graph) gathering(l Layout, load func() error) *graph {
 		newGatherer(top.checkingPermissions),
 		newGatherer(checking("MCP servers", time.Minute, &kindCheck{kind: Plugin{}.called(), check: reachPlugin, kept: reachKept, g: g})),
 		newGatherer(checking("the backend", time.Minute, &kindCheck{kind: appKey, check: readBackend, g: g})),
+		newGatherer(checking("the data folder", 5*time.Minute, &kindCheck{kind: appKey, check: readDataFolder, g: g})),
 		newGatherer(checking("plan usage", 5*time.Minute, &kindCheck{kind: appKey, check: readUsage, g: g})),
 		newGatherer(every(readingMCPConnection, 5*time.Minute, task(func(ctx context.Context, a *App) error { return g.mcpConnection().read(ctx, a) }))),
 		newGatherer(checking("the SSH agent", 5*time.Minute, task(func(context.Context, *App) error { g.readSSHAgent(); return nil }))),

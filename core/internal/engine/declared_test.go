@@ -53,6 +53,7 @@ func TestARoutinePicksFromItsStreamsEvents(t *testing.T) {
 	if _, err := store.StreamsIn(a.Layout.Streams()).Add("nav-keys", desc, true); err != nil {
 		t.Fatal(err)
 	}
+	a.LoadInstallations()
 	rd := a.Assess(x)
 	if !slices.ContainsFunc(rd.Problems, func(p problem.Problem) bool {
 		return strings.Contains(p.What.String(), "it listens for key.end, which its stream nav-keys")

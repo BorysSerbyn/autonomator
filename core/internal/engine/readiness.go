@@ -62,7 +62,7 @@ func (rd Readiness) Err() error {
 func (g *graph) assess(x *Automation) Readiness {
 	n := g.automation(x)
 	def := n.def.Load()
-	if def == nil || def.x != x {
+	if def == nil {
 		def = g.define(n, x)
 	}
 	rd := Readiness{node: n, Config: def.config, all: def.all, action: def.action}
