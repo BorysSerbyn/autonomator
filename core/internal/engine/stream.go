@@ -359,10 +359,7 @@ func (c *dismissedStreamError) Apply(g *graph) error {
 	if r == nil || !r.Dismiss(c.Name) {
 		return errors.New("the stream " + c.Name + " has no error to dismiss")
 	}
-	if s, ok := known(g, &Stream{name: c.Name}); ok {
-		s.failing.Store(nil)
-	}
-	return nil
+	return readStreams(context.Background(), g.current())
 }
 
 func (a *App) DismissStreamError(name string) error { return a.change(&dismissedStreamError{name}) }
