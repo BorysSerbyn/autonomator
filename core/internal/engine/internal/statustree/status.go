@@ -10,7 +10,7 @@ import (
 )
 
 type Shower interface {
-	Shows(now time.Time) runstatus.Status
+	Shows(t *Tree) runstatus.Status
 }
 
 type Tree struct {
@@ -35,28 +35,54 @@ func (t *Tree) problems(n Node) []problem.Problem {
 func (t *Tree) shows(n Node) runstatus.Status {
 	s, ok := t.shown[n]
 	if sh, shows := n.(Shower); !ok && shows {
-		s = sh.Shows(t.now)
+		s = sh.Shows(t)
 		t.shown[n] = s
 	}
 	return s
 }
 
+func (t *Tree) Now() time.Time { return t.now }
+
+func (t *Tree) ProblemsBelow(heads ...Node) []problem.Problem {
+	return reading(t.problems).from(heads, true)
+}
+
+func (t *Tree) PassedUp(n Node) []problem.Problem { return reading(t.problems).from([]Node{n}, false) }
+
+func (t *Tree) Unmet(ns []Node) []problem.Problem { return reading(t.problems).unmet(ns) }
+
 func Find(top Node, name string) Node {
 	if name == "" {
 		return top
 	}
-	var found Node
+	var called []Node
 	walk([]Node{top}, func(n Node) bool {
-		if found == nil && (n.Name() == name || n.Key() == name) {
-			found = n
+		if n.Key() == name || n.Name() == name {
+			called = append(called, n)
 		}
-		return found == nil
+		return true
 	})
-	return found
+	if len(called) == 0 {
+		return nil
+	}
+	return slices.MinFunc(called, func(a, b Node) int {
+		return cmp.Or(preference(a, name)-preference(b, name), cmp.Compare(a.Key(), b.Key()))
+	})
+}
+
+func preference(n Node, name string) int {
+	_, shows := n.(Shower)
+	switch {
+	case n.Key() == name:
+		return 0
+	case shows:
+		return 1
+	}
+	return 2
 }
 
 func (t *Tree) Status(head Node, detail runstatus.Detail) *runstatus.Status {
-	s := &runstatus.Status{Reasons: problem.Reasons(reading(t.problems).below(head)), Open: runstatus.Target{Action: "show-app"}}
+	s := &runstatus.Status{Reasons: problem.Reasons(reading(t.problems).from([]Node{head}, true)), Open: runstatus.Target{Action: "show-app"}}
 	for _, why := range s.Reasons {
 		if why.Setup {
 			s.Setup, s.Open.Action = s.Setup+1, "show-setup"
@@ -65,13 +91,26 @@ func (t *Tree) Status(head Node, detail runstatus.Detail) *runstatus.Status {
 	walk([]Node{head}, func(n Node) bool {
 		shown := t.shows(n)
 		s.Entries, s.Remotes = append(s.Entries, shown.Entries...), append(s.Remotes, shown.Remotes...)
+		s.PendingAcknowledgements += shown.PendingAcknowledgements
 		return true
 	})
 	if detail == runstatus.DetailAll {
 		s.Nodes = t.nodes(head)
 	}
 	settle(s)
+	s.Health = Health(s.Reasons, t.on(head))
 	return s
+}
+
+func (t *Tree) on(n Node) bool {
+	shows, enabled := false, false
+	walk([]Node{n}, func(below Node) bool {
+		if _, ok := below.(Shower); ok {
+			shows, enabled = true, enabled || slices.ContainsFunc(t.shows(below).Entries, func(e runstatus.Entry) bool { return e.Enabled })
+		}
+		return true
+	})
+	return enabled || !shows
 }
 
 func (t *Tree) nodes(head Node) []runstatus.Node {
@@ -82,7 +121,7 @@ func (t *Tree) nodes(head Node) []runstatus.Node {
 			p.On = n
 			node.Problems = append(node.Problems, p.Reason())
 		}
-		node.Health = Health(node.Problems, true)
+		node.Health = Health(node.Problems, t.on(n))
 		for _, p := range reading(t.problems).unmet(n.Below()) {
 			node.Unmet = append(node.Unmet, p.On.(Node).Key())
 		}
@@ -113,7 +152,6 @@ func settle(s *runstatus.Status) {
 		s.Entries = []runstatus.Entry{}
 	}
 	s.SchemaVersion = runstatus.SchemaVersion
-	s.Health = Health(s.Reasons, slices.ContainsFunc(s.Entries, func(e runstatus.Entry) bool { return e.Enabled }))
 	s.Busy = slices.ContainsFunc(s.Entries, func(e runstatus.Entry) bool { return e.Running })
 }
 

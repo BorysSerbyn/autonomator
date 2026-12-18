@@ -160,7 +160,7 @@
             "attention",
             "none"
           ],
-          "description": "Health is its own verdict: the worst of its problems, its runs' and\nthose of what it needs; ok while it's enabled and fine; none while I\npaused it (error while the app has, past its rate)."
+          "description": "Health is its own verdict: the worst of its problems, its runs' and\nthose of what it needs; ok while it's enabled and fine; none while I\npaused it, its setup problems' while it's never been started (error while\nthe app has paused it, past its rate)."
         },
         "summary": {
           "type": "string",

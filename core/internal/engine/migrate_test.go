@@ -560,7 +560,7 @@ func TestOnlyAnUpgradeTakesWhatIsRedAtFirstAsTold(t *testing.T) {
 		red := runstatus.Node{Key: "automation:r", Name: "r", Health: runstatus.HealthError, Notifies: true,
 			Problems: []runstatus.Reason{{Text: "r failed", Health: runstatus.HealthError}}}
 		out := &toldOutside{}
-		notify.react(notify.remembered(), &runstatus.Status{Nodes: []runstatus.Node{red}}, out)
+		notify.react(notify.remembered(), &runstatus.Status{Nodes: []runstatus.Node{red}, Reasons: red.Problems}, out)
 		if len(out.told) != want {
 			t.Errorf("upgraded %v: told %q", upgraded, out.told)
 		}
