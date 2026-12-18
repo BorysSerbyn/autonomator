@@ -105,7 +105,7 @@ func (p *pipeline) dismissStream(name string) error {
 	return nil
 }
 
-func (p *pipeline) catchUp(name string) error {
+func (p *pipeline) catchUp(name string, backfill []time.Time) error {
 	g := p.a.held()
 	if _, err := g.owner(name); err != nil {
 		return err
@@ -126,6 +126,13 @@ func (p *pipeline) catchUp(name string) error {
 	if busy {
 		cancel(nil)
 		return errCatchingUp(name)
+	}
+	if err := a.addBackfilled(x, backfill); err != nil {
+		p.mu.Lock()
+		delete(p.catchUps, name)
+		p.mu.Unlock()
+		cancel(nil)
+		return err
 	}
 	go func() {
 		defer close(loop.done)

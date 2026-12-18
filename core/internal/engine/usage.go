@@ -2,6 +2,7 @@ package engine
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"slices"
 	"time"
@@ -75,16 +76,22 @@ func (a *App) SetStatusLine(command string) (StatusLineOutput, error) {
 	return out, nil
 }
 
-func (n *appNode) spend(s spend) {
-	if had := n.spent.Load(); had != nil {
-		n.keepSpent(append(slices.Clone(*had), s))
+func (n *appNode) spending() spent {
+	if held := n.spent.Load(); held != nil {
+		return *held
 	}
+	return spent{}
 }
 
-func (n *appNode) keepSpent(all []spend) {
-	from := time.Now().Add(-usage.Week)
-	all = slices.DeleteFunc(all, func(s spend) bool { return s.StartedAt.Before(from) })
-	n.spent.Store(&all)
+func (n *appNode) spend(s spend) {
+	held := n.spending()
+	n.setSpent(held.window, append(slices.Clone(held.runs), s))
+}
+
+func (n *appNode) setSpent(window time.Duration, runs []spend) {
+	from := time.Now().Add(-max(window, usage.Week))
+	runs = slices.DeleteFunc(runs, func(s spend) bool { return s.StartedAt.Before(from) })
+	n.spent.Store(&spent{window: window, runs: runs})
 }
 
 type spendAsked struct {
@@ -93,16 +100,8 @@ type spendAsked struct {
 }
 
 func (q *spendAsked) answer(_ context.Context, g *graph) (any, error) {
-	all := g.top().spent.Load()
-	if all == nil {
-		read, err := g.current().spentSince(q.Since)
-		if err != nil {
-			return nil, err
-		}
-		all = &read
-	}
 	runs := []usage.Run{}
-	for _, s := range *all {
+	for _, s := range g.top().spending().runs {
 		if s.Backend == q.Backend && !s.StartedAt.Before(q.Since) {
 			runs = append(runs, s.Run)
 		}
@@ -110,22 +109,28 @@ func (q *spendAsked) answer(_ context.Context, g *graph) (any, error) {
 	return runs, nil
 }
 
-type spendRead struct{ Spent []spend }
+type spendRead struct {
+	Window time.Duration
+	Spent  []spend
+}
 
 func (c *spendRead) Apply(g *graph) error {
-	g.top().keepSpent(c.Spent)
+	g.top().setSpent(c.Window, c.Spent)
 	return nil
 }
 
 func (a *App) readSpend() error {
-	if a.held().top().spent.Load() != nil {
-		return nil
-	}
-	read, err := a.spentSince(time.Now().Add(-usage.Week))
+	vals, err := a.Settings()
 	if err != nil {
 		return err
 	}
-	return a.change(&spendRead{Spent: read})
+	window, err := vals.Duration("llm.budget.window")
+	window = max(window, usage.Week)
+	if held := a.held().top().spent.Load(); err != nil || held != nil && held.window >= window {
+		return err
+	}
+	read, err := a.spentSince(time.Now().Add(-window))
+	return errors.Join(err, a.change(&spendRead{Window: window, Spent: read}))
 }
 
 func (a *App) spentSince(since time.Time) ([]spend, error) {

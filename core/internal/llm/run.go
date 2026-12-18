@@ -79,10 +79,12 @@ type Result struct {
 	Case         string  `json:"case,omitempty" desc:"Case is the nothing-to-do case a nothing_to_do report cited (one of\nthe prompt's autonomator.outcome.nothingToDo); Evidence is what the\nreport gave as showing its outcome."`
 	Evidence     string  `json:"evidence,omitempty"`
 
-	reported *reported
-	reauth   error
-	writeOf  []int
-	kept     int
+	reported    *reported
+	reauth      error
+	writeOf     []int
+	lastWrites  []lastWrite
+	succeeded   []string
+	resultBytes int
 
 	mu sync.Mutex
 }

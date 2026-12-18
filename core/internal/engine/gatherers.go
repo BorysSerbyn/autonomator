@@ -68,15 +68,13 @@ func (g *graph) gathering(l Layout, load func() error) *graph {
 
 func (gt *kindCheck) Missed(*App, dispatch.Due, time.Duration) {}
 
-func (gt *kindCheck) Run(ctx context.Context, _ *App, d dispatch.Due, _ func(runstatus.Run)) *runstatus.Run {
-	started := time.Now()
-	for {
-		a := gt.g.current()
-		err := gt.gather(ctx, a, d.Occurrence.Origin() != occurrence.Manual)
-		if gt.g.current() == a || ctx.Err() != nil {
-			return new(runOutcome(started, time.Now(), nil, err))
-		}
+func (gt *kindCheck) Run(ctx context.Context, _ *App, d dispatch.Due, note func(runstatus.Run)) {
+	started, a := time.Now(), gt.g.current()
+	err := gt.gather(ctx, a, d.Occurrence.Origin() != occurrence.Manual)
+	if now := gt.g.current(); now != a && ctx.Err() == nil {
+		err = gt.gather(ctx, now, d.Occurrence.Origin() != occurrence.Manual)
 	}
+	note(runOutcome(started, time.Now(), nil, err))
 }
 
 func (gt *kindCheck) gather(ctx context.Context, a *App, scheduled bool) error {

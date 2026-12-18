@@ -33,7 +33,7 @@ func catchingUpAfterWaking(wakes streams.Run) *Hook {
 
 type wakeHeard struct{}
 
-func (wakeHeard) Run(_ context.Context, a *App, d dispatch.Due, _ func(runstatus.Run)) *runstatus.Run {
+func (wakeHeard) Run(_ context.Context, a *App, d dispatch.Due, note func(runstatus.Run)) {
 	started := time.Now()
 	var err error
 	for _, ev := range d.Occurrence.Observed() {
@@ -43,7 +43,7 @@ func (wakeHeard) Run(_ context.Context, a *App, d dispatch.Due, _ func(runstatus
 	if a.gatherNow != nil {
 		a.gatherNow()
 	}
-	return new(runOutcome(started, time.Now(), nil, err))
+	note(runOutcome(started, time.Now(), nil, err))
 }
 
 func (wakeHeard) Missed(*App, dispatch.Due, time.Duration) {}

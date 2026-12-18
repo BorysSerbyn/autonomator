@@ -28,12 +28,11 @@ type Due struct {
 
 func (d Due) Hook() string { return d.Occurrence.Hook() }
 
-func (d *Due) batch(next *Due) {
+func (d *Due) hold(occ occurrence.Actual) {
 	if d.Newest {
-		d.Occurrence = next.Occurrence
-		return
+		occ = occ.Newest()
 	}
-	d.Occurrence = d.Occurrence.With(next.Occurrence)
+	d.Occurrence = occ
 }
 
 func (d Due) staleAt() time.Time {
@@ -100,6 +99,7 @@ func (d *Dispatcher) SubmitAll(ctx context.Context, dues []Due) {
 	order := make([]*Due, len(dues))
 	now := d.now()
 	for i := range dues {
+		dues[i].hold(dues[i].Occurrence)
 		dues[i].submitted = now
 		order[i] = &dues[i]
 	}
@@ -109,9 +109,10 @@ func (d *Dispatcher) SubmitAll(ctx context.Context, dues []Due) {
 		t := d.target(due.Hook())
 		switch {
 		case due.Batch && t.queued != nil:
-			t.queued.batch(due)
+			t.queued.hold(t.queued.Occurrence.With(due.Occurrence))
 		case due.Batch && len(t.pending) > 0:
-			t.pending[len(t.pending)-1].batch(due)
+			last := t.pending[len(t.pending)-1]
+			last.hold(last.Occurrence.With(due.Occurrence))
 		case t.busy && len(t.pending) >= MaxPending:
 			missed = append(missed, due)
 		case t.busy:

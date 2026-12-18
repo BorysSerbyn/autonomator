@@ -41,6 +41,7 @@ func planFixture(t *testing.T) (a *App, now time.Time) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	readGapsAt(t, a, now)
 	if _, err := a.Dismiss(sheet, occurrence.Key(at(17, 21)), false, now); err != nil {
 		t.Fatal(err)
 	}
@@ -56,6 +57,7 @@ func planFixture(t *testing.T) (a *App, now time.Time) {
 		ev := occurrence.Observed{ID: fmt.Sprintf("e%d", i), Type: "meeting", Stream: "cal", At: at(17, 10+i)}
 		record(occurrence.Of("on-cal", occurrence.OnEvent, ev), o)
 	}
+	readGapsAt(t, a, now)
 	return a, now
 }
 
@@ -121,6 +123,7 @@ func TestRecordsFromBeforeOriginsStillMatch(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
+	readGapsAt(t, a, at(13).Add(30*time.Minute))
 	for _, h := range []int{10, 12} {
 		recordMissed(a, occurrence.At("sheet", occurrence.OnEvent, at(h)), droppedRun("not run"))
 	}
@@ -134,7 +137,7 @@ func TestRecordsFromBeforeOriginsStillMatch(t *testing.T) {
 	}
 	started := at(13).Add(time.Minute)
 	record(a, occurrence.At("sheet", occurrence.OnEvent, at(13)), runstatus.Run{StartedAt: started, FinishedAt: &started, Outcome: runstatus.OutcomeSuccess})
-	if b, err := os.ReadFile(filepath.Join(dir, "2026-11-17T130100.json")); err != nil || string(b) != written(13, runstatus.OutcomeSuccess) {
+	if b, err := os.ReadFile(filepath.Join(dir, "2026-11-17T130100Z.json")); err != nil || string(b) != strings.Replace(written(13, runstatus.OutcomeSuccess), "T130100", "T130100Z", 1) {
 		t.Fatalf("written:\n%s %v", b, err)
 	}
 	if run := entryOf(t, a, "sheet").LastRun; run == nil || run.Origin != occurrence.StoredClock {

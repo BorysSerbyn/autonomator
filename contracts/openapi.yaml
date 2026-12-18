@@ -2229,7 +2229,7 @@ components:
         id:
           description: |-
             ID is the run's history ID, "<name>/<started>" (as `runs show` takes it),
-            e.g. "standup/2026-11-19T092022".
+            e.g. "standup/2026-11-19T172022Z" (its start in UTC).
           type: string
         inputs:
           description: 'Inputs it ran with (e.g. today, since): what the run covered.'
@@ -2830,7 +2830,7 @@ components:
         id:
           description: |-
             ID is the run's history ID, "<name>/<started>" (as `runs show` takes it),
-            e.g. "standup/2026-11-19T092022".
+            e.g. "standup/2026-11-19T172022Z" (its start in UTC).
           type: string
         occurrence:
           description: |-
@@ -3004,7 +3004,7 @@ components:
         id:
           description: |-
             ID is the run's history ID, "<name>/<started>" (as `runs show` takes it),
-            e.g. "standup/2026-11-19T092022".
+            e.g. "standup/2026-11-19T172022Z" (its start in UTC).
           type: string
         occurrence:
           description: |-

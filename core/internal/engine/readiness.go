@@ -130,13 +130,13 @@ type automation struct {
 	def  atomic.Pointer[automationDef]
 	edges
 	installationState
-	hook    *Hook
-	action  atomic.Pointer[automationAction]
-	limit   atomic.Pointer[dispatch.Limiter]
-	ran     atomic.Pointer[runstatus.Ran]
-	gaps    atomic.Pointer[gapsKept]
-	waiting atomic.Int32
-	ticked  *atomic.Pointer[time.Time]
+	hook       *Hook
+	action     atomic.Pointer[automationAction]
+	limit      atomic.Pointer[dispatch.Limiter]
+	catchingUp atomic.Pointer[runstatus.CatchingUp]
+	gaps       atomic.Pointer[openGaps]
+	waiting    atomic.Int32
+	ticked     *atomic.Pointer[time.Time]
 }
 
 type automationDef struct {
@@ -201,40 +201,22 @@ func (n *automation) entry() runstatus.Entry {
 }
 
 func (n *automation) runs() runstatus.Ran {
-	r := n.kept()
-	gaps, _ := n.openGaps(time.Now())
-	r.Gaps, r.OldestGap = runstatus.GapsOf(gaps)
-	return r
-}
-
-func (n *automation) kept() runstatus.Ran {
-	r := runstatus.Ran{}
-	if own := n.ran.Load(); own != nil {
-		r = *own
-	}
-	r.LastRun, r.CatchingUp = copied(n.hook.LastRun()), copied(r.CatchingUp)
+	r := runstatus.Ran{LastRun: copied(n.hook.LastRun()), CatchingUp: copied(n.catchingUp.Load())}
+	r.Gaps, r.OldestGap = runstatus.GapsOf(n.openGaps(time.Now()))
 	return r
 }
 
 func (n *automation) changeRuns(change func(*runstatus.Ran)) {
-	r := n.kept()
+	r := n.runs()
 	change(&r)
 	n.hook.last.Store(r.LastRun)
-	n.ran.Store(&runstatus.Ran{CatchingUp: r.CatchingUp})
-}
-
-func (n *automation) recorded(occurrence string) bool {
-	if last := n.hook.LastRun(); last != nil && last.Occurrence == occurrence && last.Outcome != runstatus.OutcomeRunning && last.Outcome != runstatus.OutcomeQueued {
-		return true
-	}
-	kept := n.gaps.Load()
-	return kept != nil && slices.ContainsFunc(kept.gaps, func(g runstatus.Gap) bool { return g.Occurrence == occurrence && g.Run != "" })
+	n.catchingUp.Store(r.CatchingUp)
 }
 
 func (n *automation) saved() any {
 	v := savedInstallation{Trust: n.trusted.Load(), PausedPastRate: n.pausedPastRate.Load()}
-	if r := n.kept(); r != (runstatus.Ran{}) {
-		v.Runs = &r
+	if last := n.hook.LastRun(); last != nil {
+		v.Runs = &runstatus.Ran{LastRun: last}
 	}
 	if v.Trust == nil && v.Runs == nil && v.PausedPastRate == nil {
 		return nil
@@ -246,12 +228,11 @@ func (n *automation) restore(states atomicfile.States, key string) error {
 	v, err := atomicfile.Load[savedInstallation](states, key)
 	n.trusted.Store(v.Trust)
 	n.pausedPastRate.Store(v.PausedPastRate)
-	n.changeRuns(func(r *runstatus.Ran) {
-		*r = runstatus.Ran{}
-		if v.Runs != nil {
-			*r = *v.Runs
-		}
-	})
+	var last *runstatus.Run
+	if v.Runs != nil {
+		last = v.Runs.LastRun
+	}
+	n.hook.last.Store(last)
 	return err
 }
 

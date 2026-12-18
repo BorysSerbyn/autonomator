@@ -61,12 +61,12 @@ func (q *runAsk) wait(ctx context.Context) (*RunResult, error) {
 	}
 }
 
-func (r *automationAction) Run(ctx context.Context, a *App, d dispatch.Due, note func(runstatus.Run)) *runstatus.Run {
+func (r *automationAction) Run(ctx context.Context, a *App, d dispatch.Due, note func(runstatus.Run)) {
 	ask, name := askedBy(d), r.x.Name()
 	if ask == nil {
 		occ, ok := r.admit(ctx, a, d)
 		if !ok {
-			return nil
+			return
 		}
 		d.Occurrence = occ
 	}
@@ -90,5 +90,4 @@ func (r *automationAction) Run(ctx context.Context, a *App, d dispatch.Due, note
 		logf("%s: done [%s]", name, res.Line)
 	}
 	ask.answer(res, err)
-	return nil
 }

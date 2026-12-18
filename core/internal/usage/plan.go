@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"github.com/BorysSerbyn/autonomator/core/internal/atomicfile"
+	"github.com/BorysSerbyn/autonomator/core/internal/words"
 )
 
 type Plan struct {
@@ -79,7 +80,7 @@ func Refresh(path string, maxAge time.Duration, now time.Time, fetch func() ([]L
 		limits, err := fetch()
 		if err != nil {
 			var unreadable Unreadable
-			p.TryError, p.TryFailures, p.Unreadable = err.Error(), p.TryFailures+1, errors.As(err, &unreadable)
+			p.TryError, p.TryFailures, p.Unreadable = words.Clip(err.Error(), words.LineCap), p.TryFailures+1, errors.As(err, &unreadable)
 			return nil
 		}
 		p.FetchedAt, p.TryError, p.TryFailures, p.Unreadable = &now, "", 0, false

@@ -29,7 +29,7 @@ func TestTheDaemonsLogKeepsOnePreviousFile(t *testing.T) {
 	if string(now) != "three\nfour\n" || string(before) != "one\ntwo\n" {
 		t.Fatalf("now %q, before %q", now, before)
 	}
-	if tail, err := tailOf(path+".1", 3); err != nil || tail != "wo\n" {
+	if tail, err := tailOf(15, path+".1", path); err != nil || tail != "two\nthree\nfour\n" {
 		t.Fatalf("tail %q %v", tail, err)
 	}
 }

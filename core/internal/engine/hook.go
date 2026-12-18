@@ -46,26 +46,25 @@ func (h *Hook) action() Runner { return h.parts.Load().action }
 func (h *Hook) defined() bool { return h.parts.Load() != nil }
 
 type Trigger struct {
-	On *hooks.On
+	On     *hooks.On
+	Newest bool
 	occurrence.Trigger
 }
 
 type Runner interface {
-	Run(ctx context.Context, a *App, d dispatch.Due, note func(runstatus.Run)) *runstatus.Run
+	Run(ctx context.Context, a *App, d dispatch.Due, note func(runstatus.Run))
 	Missed(a *App, d dispatch.Due, late time.Duration)
 }
 
 func (h *Hook) LastRun() *runstatus.Run { return h.last.Load() }
 
-func (h *Hook) run(ctx context.Context, a *App, d dispatch.Due, record func(run runstatus.Run, ended bool)) {
+func (h *Hook) run(ctx context.Context, a *App, d dispatch.Due, record func(run runstatus.Run)) {
 	ctx, halt := context.WithCancelCause(ctx)
 	defer halt(nil)
 	h.mu.Lock()
 	h.halt = halt
 	h.mu.Unlock()
-	if run := h.action().Run(ctx, a, d, func(run runstatus.Run) { record(run, false) }); run != nil {
-		record(*run, true)
-	}
+	h.action().Run(ctx, a, d, record)
 	h.mu.Lock()
 	defer h.mu.Unlock()
 	h.halt = nil

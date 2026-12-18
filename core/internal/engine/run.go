@@ -14,6 +14,7 @@ import (
 	"github.com/BorysSerbyn/autonomator/core/internal/said"
 
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/dispatch"
+	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/gaps"
 	"github.com/BorysSerbyn/autonomator/core/internal/history"
 	"github.com/BorysSerbyn/autonomator/core/internal/mcp"
 	"github.com/BorysSerbyn/autonomator/core/internal/occurrence"
@@ -80,8 +81,8 @@ func (a *App) Run(ctx context.Context, x *Automation, o RunOptions) (*RunResult,
 	return ask.wait(context.Background())
 }
 
-func (a *App) hookRan(name string, occ occurrence.Actual) func(runstatus.Run, bool) {
-	return func(run runstatus.Run, _ bool) { writeStatus(a, name, forOccurrence(run, occ)) }
+func (a *App) hookRan(name string, occ occurrence.Actual) func(runstatus.Run) {
+	return func(run runstatus.Run) { writeStatus(a, name, forOccurrence(run, occ)) }
 }
 
 func (a *App) run(ctx context.Context, x *Automation, o RunOptions, note func(runstatus.Run)) (*RunResult, error) {
@@ -295,7 +296,7 @@ func (c *ranEnded) Apply(g *graph) error {
 	if !occurrence.CatchesUp(c.Run.Origin) {
 		n.hook.last.Store(&c.Run)
 	}
-	n.ended(c.Run)
+	n.changeGaps(func(open *gaps.Open) { open.Ran(c.Run) })
 	return nil
 }
 

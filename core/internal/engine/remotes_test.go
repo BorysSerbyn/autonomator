@@ -32,7 +32,7 @@ func TestAuthorizedKeys(t *testing.T) {
 
 func hearOn(n *remoteNode, a *App, evs ...occurrence.Observed) {
 	d := dispatch.Due{Occurrence: occurrence.Of(n.hook.Name, occurrence.OnEvent, evs...)}
-	n.hook.run(context.Background(), a, d, func(run runstatus.Run, _ bool) { n.hook.last.Store(&run) })
+	n.hook.run(context.Background(), a, d, func(run runstatus.Run) { n.hook.last.Store(&run) })
 }
 
 func TestARemoteThatCantBeReachedSaysWhyAndHowToLook(t *testing.T) {

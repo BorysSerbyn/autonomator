@@ -24,11 +24,23 @@ import (
 	"github.com/BorysSerbyn/autonomator/core/internal/runstatus"
 )
 
+const stampLayout = "2006-01-02T150405"
+
 func stamp(started time.Time) string {
+	started = started.UTC()
 	if started.Nanosecond() == 0 {
-		return started.Format("2006-01-02T150405")
+		return started.Format(stampLayout) + "Z"
 	}
-	return started.Format("2006-01-02T150405.000000000")
+	return started.Format(stampLayout+".000000000") + "Z"
+}
+
+func startOf(name string) (time.Time, bool) {
+	in := time.Local
+	if utc, ok := strings.CutSuffix(name, "Z"); ok {
+		name, in = utc, time.UTC
+	}
+	t, err := time.ParseInLocation(stampLayout, name, in)
+	return t, err == nil
 }
 
 func RunID(hook string, started time.Time) string {
@@ -50,7 +62,7 @@ func (e *Entry) capEvents() {
 	size := 0
 	for i := len(e.Events) - 1; i >= 0; i-- {
 		b, _ := json.Marshal(e.Events[i])
-		if size += len(b); size > EventsCap {
+		if size += len(b); size > EventsCap && i < len(e.Events)-1 {
 			e.EventsNotKept += i + 1
 			e.Events = e.Events[i+1:]
 			return
@@ -104,9 +116,6 @@ func Save(dir string, e Entry) error {
 		return fmt.Errorf("run id %q isn't a run of %s", e.ID, e.Hook)
 	}
 	e.capEvents()
-	if e.Result != nil {
-		e.Result.CapCalls()
-	}
 	return atomicfile.WriteJSON(filepath.Join(dir, hook, started+".json"), e)
 }
 
@@ -144,7 +153,11 @@ func ListPage(dir string, f Filter, before string) (RunsPage, error) {
 	}
 	p := RunsPage{Runs: []Summary{}}
 	for _, r := range files {
-		if !f.Since.IsZero() && r.startedBefore(f.Since.Add(-Day)) {
+		if r.started.Before(f.Since) {
+			break
+		}
+		if f.Limit > 0 && len(p.Runs) == f.Limit {
+			p.More, p.Next = true, p.Runs[len(p.Runs)-1].ID
 			break
 		}
 		e, err := read(r.path(dir))
@@ -154,25 +167,19 @@ func ListPage(dir string, f Filter, before string) (RunsPage, error) {
 		if err != nil {
 			return RunsPage{}, err
 		}
-		if !f.Since.IsZero() && e.StartedAt.Before(f.Since) {
-			continue
-		}
-		if f.Limit > 0 && len(p.Runs) == f.Limit {
-			p.More, p.Next = true, p.Runs[len(p.Runs)-1].ID
-			break
-		}
 		p.Runs = append(p.Runs, e.Summary())
 	}
 	return p, nil
 }
 
-type runFile struct{ hook, started string }
+type runFile struct {
+	hook, name string
+	started    time.Time
+}
 
-func (r runFile) id() string { return r.hook + "/" + r.started }
+func (r runFile) id() string { return r.hook + "/" + r.name }
 
-func (r runFile) path(dir string) string { return filepath.Join(dir, r.hook, r.started+".json") }
-
-func (r runFile) startedBefore(t time.Time) bool { return startedBefore(r.started, t) }
+func (r runFile) path(dir string) string { return filepath.Join(dir, r.hook, r.name+".json") }
 
 func runFiles(dir, hook string) ([]runFile, error) {
 	hooks := []string{hook}
@@ -186,32 +193,35 @@ func runFiles(dir, hook string) ([]runFile, error) {
 	}
 	var out []runFile
 	for _, h := range hooks {
-		files, err := names(filepath.Join(dir, h))
-		if err != nil {
+		files, err := os.ReadDir(filepath.Join(dir, h))
+		if err != nil && !errors.Is(err, fs.ErrNotExist) {
 			return nil, err
 		}
-		for _, name := range files {
-			if started, ok := strings.CutSuffix(name, ".json"); ok {
-				out = append(out, runFile{hook: h, started: started})
+		for _, f := range files {
+			name, ok := strings.CutSuffix(f.Name(), ".json")
+			if started, valid := startOf(name); ok && valid && f.Type().IsRegular() {
+				out = append(out, runFile{hook: h, name: name, started: started})
 			}
 		}
 	}
 	slices.SortFunc(out, func(a, b runFile) int {
-		return cmp.Or(strings.Compare(b.started, a.started), strings.Compare(b.hook, a.hook))
+		return cmp.Or(b.started.Compare(a.started), strings.Compare(b.name, a.name), strings.Compare(b.hook, a.hook))
 	})
 	return out, nil
 }
 
 func names(dir string) ([]string, error) {
-	f, err := os.Open(dir)
+	entries, err := os.ReadDir(dir)
 	if errors.Is(err, fs.ErrNotExist) {
 		return nil, nil
 	}
-	if err != nil {
-		return nil, err
+	var hooks []string
+	for _, e := range entries {
+		if e.IsDir() {
+			hooks = append(hooks, e.Name())
+		}
 	}
-	defer func() { _ = f.Close() }()
-	return f.Readdirnames(-1)
+	return hooks, err
 }
 
 var ErrNotFound = errors.New("no such run")
@@ -219,7 +229,7 @@ var ErrNotFound = errors.New("no such run")
 func Get(dir, id string) (*Entry, error) {
 	hook, started, ok := strings.Cut(id, "/")
 	if !ok || !plainName(hook) || !plainName(started) {
-		return nil, said.Errorf("run id %q: want <%s>/<started>, e.g. standup/2026-11-19T092022", id, said.NounOf(""))
+		return nil, said.Errorf("run id %q: want <%s>/<started>, e.g. standup/2026-11-19T172022Z", id, said.NounOf(""))
 	}
 	e, err := read(filepath.Join(dir, hook, started+".json"))
 	if errors.Is(err, fs.ErrNotExist) || errors.Is(err, errReserved) {
@@ -245,9 +255,9 @@ func (e *Entry) Public() *Entry {
 }
 
 type Retention struct {
-	Before time.Time
-	Most   int
-	Keeps  func(hook string) time.Time
+	Before      time.Time
+	Most        int
+	CatchUpFrom func(hook string) time.Time
 }
 
 func Prune(dir string, r Retention) error {
@@ -260,9 +270,9 @@ func Prune(dir string, r Retention) error {
 		if err != nil {
 			return err
 		}
-		keeps := r.Keeps(hook)
+		from := r.CatchUpFrom(hook)
 		for i, f := range files {
-			if !keeps.IsZero() && !f.startedBefore(keeps) || i < r.Most && !f.startedBefore(r.Before) {
+			if !from.IsZero() && !f.started.Before(from) || i < r.Most && !f.started.Before(r.Before) {
 				continue
 			}
 			if err := os.Remove(f.path(dir)); err != nil && !errors.Is(err, fs.ErrNotExist) {
@@ -271,17 +281,6 @@ func Prune(dir string, r Retention) error {
 		}
 	}
 	return nil
-}
-
-const Day = 24 * time.Hour
-
-func startedBefore(path string, t time.Time) bool {
-	base := filepath.Base(path)
-	if len(base) < len("2006-01-02T150405") {
-		return false
-	}
-	started, err := time.ParseInLocation("2006-01-02T150405", base[:len("2006-01-02T150405")], time.Local)
-	return err == nil && started.Before(t)
 }
 
 var errReserved = errors.New("reserved for a run not recorded yet")
@@ -308,15 +307,8 @@ func read(path string) (*Entry, error) {
 }
 
 type Brief struct {
-	ID         string
-	At         time.Time
-	StartedAt  time.Time
-	Occurrence string
-	Outcome    runstatus.Outcome
-	Reason     string
-	ReasonSays said.Text
-	Backend    string
-	CostUSD    float64
+	runstatus.Run
+	CostUSD float64
 }
 
 func readBrief(path string, b []byte) (Brief, error) {
@@ -324,13 +316,8 @@ func readBrief(path string, b []byte) (Brief, error) {
 		return Brief{}, errReserved
 	}
 	var e struct {
-		ID, Occurrence, Reason string
-		ReasonSays             said.Text
-		For                    *time.Time
-		StartedAt              time.Time
-		Outcome                runstatus.Outcome
-		Backend                string
-		Result                 *struct {
+		runstatus.Run
+		Result *struct {
 			CostUSD float64
 			Backend string
 		}
@@ -338,12 +325,10 @@ func readBrief(path string, b []byte) (Brief, error) {
 	if err := json.Unmarshal(b, &e); err != nil {
 		return Brief{}, fmt.Errorf("%s: %w", path, err)
 	}
-	r := Brief{ID: e.ID, At: e.StartedAt, StartedAt: e.StartedAt, Occurrence: e.Occurrence, Outcome: e.Outcome, Reason: words.Clip(e.Reason, words.LineCap), ReasonSays: e.ReasonSays, Backend: e.Backend}
+	r := Brief{Run: e.Run}
+	r.Reason = words.Clip(r.Reason, words.LineCap)
 	if e.Result != nil {
 		r.CostUSD, r.Backend = e.Result.CostUSD, cmp.Or(e.Result.Backend, e.Backend)
-	}
-	if e.For != nil {
-		r.At = *e.For
 	}
 	return r, nil
 }
@@ -353,85 +338,28 @@ func Scan(dir, hook string, since time.Time, visit func(Brief)) error {
 	if err != nil {
 		return err
 	}
-	for _, f := range files {
-		if f.startedBefore(since.Add(-Day)) {
-			break
+	var first error
+	for _, f := range slices.Backward(files) {
+		if f.started.Before(since) {
+			continue
 		}
 		b, err := os.ReadFile(f.path(dir))
 		if errors.Is(err, fs.ErrNotExist) {
 			continue
 		}
-		if err != nil {
-			return err
+		var r Brief
+		if err == nil {
+			r, err = readBrief(f.path(dir), b)
 		}
-		r, err := readBrief(f.path(dir), b)
-		if errors.Is(err, errReserved) {
-			continue
-		}
-		if err != nil {
-			return err
-		}
-		if !r.StartedAt.Before(since) {
+		switch {
+		case errors.Is(err, errReserved):
+		case err != nil:
+			first = cmp.Or(first, err)
+		case !r.StartedAt.Before(since):
 			visit(r)
 		}
 	}
-	return nil
-}
-
-type Outcomes struct {
-	Closed map[string]bool
-	Latest map[string]Brief
-}
-
-func ReadOutcomes(dir, hook string, since time.Time, dismissed map[string]time.Time) (Outcomes, error) {
-	o := Outcomes{Closed: map[string]bool{}, Latest: map[string]Brief{}}
-	for occ := range dismissed {
-		o.Closed[occ] = true
-	}
-	err := Scan(dir, hook, since, func(r Brief) {
-		switch l, seen := o.Latest[r.Occurrence]; {
-		case r.Outcome == runstatus.OutcomeSuccess:
-			o.Closed[r.Occurrence] = true
-		case !seen || r.StartedAt.After(l.StartedAt):
-			o.Latest[r.Occurrence] = r
-		}
-	})
-	maps.DeleteFunc(o.Latest, func(occ string, _ Brief) bool { return o.Closed[occ] })
-	return o, err
-}
-
-func (o Outcomes) Gap(occ occurrence.Expected) (runstatus.Gap, bool) {
-	key := occ.Key()
-	if o.Closed[key] {
-		return runstatus.Gap{}, false
-	}
-	g := runstatus.Gap{Occurrence: key, At: occ.At(), Origin: occ.Stored()}
-	if r, ok := o.Latest[key]; ok {
-		g.Outcome, g.Reason, g.ReasonSays, g.Run = r.Outcome, r.Reason, r.ReasonSays, r.ID
-	} else if occ.Origin() == occurrence.OnEvent {
-		g.Outcome, g.Reason = runstatus.OutcomeMissed, "not run"
-	} else {
-		g.Reason = "not run yet"
-	}
-	g.Health = g.Outcome.Health()
-	return g, true
-}
-
-func Gaps(dir, hook string, since time.Time, dismissed map[string]time.Time) ([]runstatus.Gap, error) {
-	o, err := ReadOutcomes(dir, hook, since, dismissed)
-	if err != nil {
-		return nil, err
-	}
-	gaps := []runstatus.Gap{}
-	for occ, r := range o.Latest {
-		if !r.At.Before(since) {
-			gaps = append(gaps, runstatus.Gap{Occurrence: occ, At: r.At, Origin: occurrence.OnEvent, Outcome: r.Outcome, Reason: r.Reason, ReasonSays: r.ReasonSays, Run: r.ID, Health: r.Outcome.Health()})
-		}
-	}
-	slices.SortFunc(gaps, func(x, y runstatus.Gap) int {
-		return cmp.Or(x.At.Compare(y.At), strings.Compare(x.Occurrence, y.Occurrence))
-	})
-	return gaps[max(0, len(gaps)-runstatus.MaxGaps):], nil
+	return first
 }
 
 func Dismissed(path string) (map[string]time.Time, error) {

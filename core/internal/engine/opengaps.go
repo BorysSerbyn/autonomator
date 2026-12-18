@@ -1,90 +1,57 @@
 package engine
 
 import (
-	"cmp"
 	"fmt"
-	"slices"
-	"strings"
 	"time"
 
+	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/gaps"
 	"github.com/BorysSerbyn/autonomator/core/internal/occurrence"
 	"github.com/BorysSerbyn/autonomator/core/internal/runstatus"
 )
 
-type gapsKept struct {
-	basis string
-	gaps  []runstatus.Gap
+type openGaps struct {
+	footing string
+	open    *gaps.Open
 }
 
-func gapBasis(x *Automation, c RunConfig) string {
+func gapFooting(x *Automation, c RunConfig) string {
 	if !c.StandsAlone {
 		return ""
 	}
 	return fmt.Sprintf("%s %s %v", c.CatchUpWindow, c.Schedule, x.trigger.stream())
 }
 
-func (n *automation) ended(run runstatus.Run) {
-	key := run.Occurrence
-	if key == "" {
+func (n *automation) changeGaps(change func(open *gaps.Open)) {
+	held := n.gaps.Load()
+	if held == nil || held.footing == "" {
 		return
 	}
-	n.changeGaps(func(gaps []runstatus.Gap) []runstatus.Gap {
-		if run.Outcome == runstatus.OutcomeSuccess {
-			return slices.DeleteFunc(gaps, func(g runstatus.Gap) bool { return g.Occurrence == key })
-		}
-		if run.Origin == occurrence.Manual {
-			return gaps
-		}
-		at := run.StartedAt
-		if run.For != nil {
-			at = *run.For
-		}
-		return opened(gaps, runstatus.Gap{Occurrence: key, At: at, Origin: run.Origin, Outcome: run.Outcome, Reason: run.Reason, ReasonSays: run.ReasonSays, Run: run.ID},
-			occurrence.CatchesUp(run.Origin))
-	})
+	open := held.open.Clone()
+	change(open)
+	n.gaps.Store(&openGaps{footing: held.footing, open: open})
 }
 
-func opened(gaps []runstatus.Gap, gap runstatus.Gap, onlyKnown bool) []runstatus.Gap {
-	gap.Health = gap.Outcome.Health()
-	if i := slices.IndexFunc(gaps, func(g runstatus.Gap) bool { return g.Occurrence == gap.Occurrence }); i >= 0 {
-		if gap.Outcome == runstatus.OutcomeMissed && gap.Run == "" {
-			return gaps
-		}
-		gap.At, gap.Origin = gaps[i].At, gaps[i].Origin
-		gaps[i] = gap
-		return gaps
-	}
-	if onlyKnown {
-		return gaps
-	}
-	i, _ := slices.BinarySearchFunc(gaps, gap, func(x, y runstatus.Gap) int {
-		return cmp.Or(x.At.Compare(y.At), strings.Compare(x.Occurrence, y.Occurrence))
-	})
-	gaps = slices.Insert(gaps, i, gap)
-	return gaps[max(0, len(gaps)-runstatus.MaxGaps):]
+func shownGaps(open *gaps.Open, c RunConfig, last *runstatus.Run, now time.Time) []runstatus.Gap {
+	return open.Shown(now, c.CatchUpWindow, c.Staleness, last)
 }
 
-func (n *automation) changeGaps(change func(gaps []runstatus.Gap) []runstatus.Gap) {
-	kept, def := n.gaps.Load(), n.def.Load()
-	if kept == nil || kept.basis == "" || def == nil {
-		return
+func (n *automation) openGaps(now time.Time) []runstatus.Gap {
+	held, def := n.gaps.Load(), n.def.Load()
+	if held == nil || def == nil || def.broken != nil {
+		return []runstatus.Gap{}
 	}
-	from := time.Now().Add(-def.config.CatchUpWindow)
-	gaps := slices.DeleteFunc(slices.Clone(kept.gaps), func(g runstatus.Gap) bool { return g.At.Before(from) })
-	n.gaps.Store(&gapsKept{basis: kept.basis, gaps: change(gaps)})
+	return shownGaps(held.open, def.config, n.hook.LastRun(), now)
 }
 
-func (n *automation) openGaps(now time.Time) ([]runstatus.Gap, bool) {
-	kept, def := n.gaps.Load(), n.def.Load()
-	if kept == nil || def == nil || def.broken != nil || kept.basis != gapBasis(def.x, def.config) {
-		return nil, false
+func (n *automation) recorded(occurrence string) bool {
+	if last := n.hook.LastRun(); last != nil && last.Occurrence == occurrence && last.Outcome != runstatus.OutcomeRunning && last.Outcome != runstatus.OutcomeQueued {
+		return true
 	}
-	from := now.Add(-def.config.CatchUpWindow)
-	gaps := []runstatus.Gap{}
-	for _, g := range kept.gaps {
-		if !g.At.Before(from) {
-			gaps = append(gaps, g)
-		}
-	}
-	return gaps, true
+	held := n.gaps.Load()
+	return held != nil && held.open.Recorded(occurrence)
+}
+
+func (n *automation) gapClosed(at time.Time) bool {
+	held := n.gaps.Load()
+	return held != nil && held.open.Closed(occurrence.Key(at), at)
 }

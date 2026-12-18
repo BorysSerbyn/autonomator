@@ -52,9 +52,22 @@ func recordRan(t testing.TB, a *App, name string, run runstatus.Run) {
 
 func readRunsNow(t testing.TB, a *App) {
 	t.Helper()
-	a.held().load(a)
-	if err := readRuns(context.Background(), a); err != nil {
+	if err := a.ReadRuns(); err != nil {
 		t.Fatal(err)
+	}
+}
+
+func readGapsAt(t testing.TB, a *App, now time.Time) {
+	t.Helper()
+	a.held().load(a)
+	all, _, err := a.Runnables()
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, x := range all {
+		if err := a.findGaps(x, true, now); err != nil {
+			t.Fatal(err)
+		}
 	}
 }
 
@@ -206,7 +219,7 @@ func judgingOnChange(t *testing.T) {
 		}
 		heard := occurrence.Observed{ID: now.String(), Type: "status", At: now, Data: data}
 		for _, r := range g.reactors() {
-			r.hook.action().Run(context.Background(), a, dispatch.Due{Occurrence: occurrence.Of(r.hook.Name, occurrence.OnEvent, heard)}, nil)
+			r.hook.action().Run(context.Background(), a, dispatch.Due{Occurrence: occurrence.Of(r.hook.Name, occurrence.OnEvent, heard)}, func(runstatus.Run) {})
 		}
 		return nil
 	}

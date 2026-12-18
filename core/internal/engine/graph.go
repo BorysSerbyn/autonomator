@@ -21,7 +21,7 @@ type appNode struct {
 	usage   atomic.Pointer[usage.Report]
 	release atomic.Pointer[update.Reading]
 	woke    atomic.Pointer[time.Time]
-	spent   atomic.Pointer[[]spend]
+	spent   atomic.Pointer[spent]
 	coreNotes
 	below               []Node
 	paused              []*automation
@@ -89,6 +89,11 @@ func (b *backendReading) choose() said.Text {
 type spend struct {
 	usage.Run
 	Backend string
+}
+
+type spent struct {
+	window time.Duration
+	runs   []spend
 }
 
 func (*appNode) Name() string             { return "" }

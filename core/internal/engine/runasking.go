@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"io"
+	"time"
 
 	"github.com/BorysSerbyn/autonomator/core/internal/occurrence"
 	"github.com/BorysSerbyn/autonomator/core/internal/remote"
@@ -95,7 +96,7 @@ func (a *App) DismissStreamError(ctx context.Context, name string) error {
 	return err
 }
 
-func (a *App) StartCatchUp(ctx context.Context, name string) error {
-	_, err := a.askFor(ctx, askCatchUp, map[string]any{"name": name})
+func (a *App) StartCatchUp(ctx context.Context, name string, backfill []time.Time) error {
+	_, err := a.askFor(ctx, askCatchUp, map[string]any{"name": name, "backfill": backfill})
 	return err
 }

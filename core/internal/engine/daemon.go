@@ -85,6 +85,7 @@ func (a *App) Daemon(ctx context.Context) error {
 	go keepAlive(ctx, judged)
 	asked.load, asked.judge, asked.view, asked.latest, asked.changed = load, judged.judge, judged.view, judged.now, func(ctx context.Context) {
 		live.readSignIns(ctx)
+		pl.runNowAndWait(ctx, live.top().readingRuns)
 		changed.poke()
 	}
 	asked.gatherAll = func(ctx context.Context) { pl.runNowAndWait(ctx, gatherers...) }
@@ -131,11 +132,6 @@ func (a *App) recordInterrupted() {
 		return
 	}
 	for name, r := range f.Hooks {
-		if r.CatchingUp != nil {
-			if err := a.change(&catchingUp{Name: name}); err != nil {
-				logf("%s: %v", name, err)
-			}
-		}
 		run, now := r.LastRun, time.Now()
 		if run == nil || run.Outcome != runstatus.OutcomeRunning && run.Outcome != runstatus.OutcomeQueued {
 			continue
@@ -256,7 +252,7 @@ func (p *pass) add(x *Automation, rd Readiness) {
 	}
 	h := rd.node.hook
 	p.given[h.Name] = true
-	p.clocked = append(p.clocked, clock.Hook{Name: h.Name, Trigger: h.Trigger().Trigger, On: on, Keep: rd.Config.kept(), Parallel: !h.Queued()})
+	p.clocked = append(p.clocked, clock.Hook{Name: h.Name, Trigger: h.Trigger().Trigger, On: on, Keep: rd.Config.gapWindow(), Parallel: !h.Queued()})
 	if hears := h.Trigger().On; on && hears != nil {
 		p.listening[hears.Stream] = append(p.listening[hears.Stream], rd.node)
 	}

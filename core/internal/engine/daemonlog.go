@@ -6,6 +6,7 @@ import (
 	"io"
 	"io/fs"
 	"os"
+	"slices"
 	"time"
 )
 
@@ -19,27 +20,38 @@ var DaemonLog = func(since time.Time) (string, error) {
 	if err != nil || path == "" {
 		return systemLog(since)
 	}
-	return tailOf(path, DaemonLogTail)
+	return tailOf(DaemonLogTail, path+".1", path)
 }
 
-func tailOf(path string, most int64) (string, error) {
+func tailOf(most int64, paths ...string) (string, error) {
+	var out []byte
+	for _, path := range slices.Backward(paths) {
+		b, err := tail(path, most-int64(len(out)))
+		if err != nil {
+			return string(out), err
+		}
+		out = append(b, out...)
+	}
+	return string(out), nil
+}
+
+func tail(path string, most int64) ([]byte, error) {
 	f, err := os.Open(path)
-	if errors.Is(err, fs.ErrNotExist) {
-		return "", nil
+	if errors.Is(err, fs.ErrNotExist) || most <= 0 {
+		return nil, nil
 	}
 	if err != nil {
-		return "", err
+		return nil, err
 	}
 	defer func() { _ = f.Close() }()
 	info, err := f.Stat()
 	if err != nil {
-		return "", err
+		return nil, err
 	}
 	if _, err := f.Seek(max(0, info.Size()-most), io.SeekStart); err != nil {
-		return "", err
+		return nil, err
 	}
-	b, err := io.ReadAll(f)
-	return string(b), err
+	return io.ReadAll(f)
 }
 
 func capDaemonLog(context.Context, *App) error {
@@ -47,6 +59,8 @@ func capDaemonLog(context.Context, *App) error {
 	if err != nil || path == "" {
 		return err
 	}
+	logging.Lock()
+	defer logging.Unlock()
 	return capLog(path, DaemonLogCap)
 }
 

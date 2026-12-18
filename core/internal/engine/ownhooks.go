@@ -11,10 +11,10 @@ import (
 
 type task func(ctx context.Context, a *App) error
 
-func (t task) Run(ctx context.Context, a *App, _ dispatch.Due, _ func(runstatus.Run)) *runstatus.Run {
+func (t task) Run(ctx context.Context, a *App, _ dispatch.Due, note func(runstatus.Run)) {
 	started := time.Now()
 	err := t(ctx, a)
-	return new(runOutcome(started, time.Now(), nil, err))
+	note(runOutcome(started, time.Now(), nil, err))
 }
 
 func (task) Missed(*App, dispatch.Due, time.Duration) {}

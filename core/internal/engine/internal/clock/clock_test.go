@@ -154,19 +154,19 @@ func TestFirstStartAndLongOutage(t *testing.T) {
 	}
 }
 
-func TestTheOccurrencesASleepSkipsAreTold(t *testing.T) {
+func TestEveryOccurrenceItPassesIsTold(t *testing.T) {
 	h := newHarness(t, "2026-11-18 08:00")
 	alone := standup
 	alone.StandsAlone, alone.Window = true, 14*24*time.Hour
 	h.jobs = []job{alone, digest}
 	var told []string
-	h.c.Skipped = func(hook string, at []time.Time) {
+	h.c.CameDue = func(hook string, at []time.Time) {
 		for _, t := range at {
 			told = append(told, hook+" "+t.Format("Mon 15:04"))
 		}
 	}
 	h.tick(t, "2026-11-18 08:00")
-	if got := h.tick(t, "2026-11-20 09:21"); got != "run standup Fri 09:20; run digest Fri 09:20" || strings.Join(told, ", ") != "standup Thu 09:20, standup Wed 09:20" {
+	if got := h.tick(t, "2026-11-20 09:21"); got != "run standup Fri 09:20; run digest Fri 09:20" || strings.Join(told, ", ") != "standup Fri 09:20, standup Thu 09:20, standup Wed 09:20" {
 		t.Fatalf("got %q, told %v", got, told)
 	}
 }

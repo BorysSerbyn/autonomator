@@ -34,7 +34,7 @@ type daemonSocket struct {
 	answerOf  func(ctx context.Context, q question) (any, error)
 	run       func(ctx context.Context, q RunAsked, log io.Writer) (*RunResult, error)
 	stop      func(ctx context.Context, name string) (Stopped, error)
-	catchUp   func(name string) error
+	catchUp   func(name string, backfill []time.Time) error
 
 	dismissStream func(name string) error
 	startedAt     time.Time
@@ -183,7 +183,11 @@ func (d *daemonSocket) answer(ctx context.Context, req serve.Request, log io.Wri
 		err = d.dismissStream(name)
 	case req.Command == askCatchUp:
 		name, _ := req.Args["name"].(string)
-		err = d.catchUp(name)
+		var backfill []time.Time
+		if raw, err2 := json.Marshal(req.Args["backfill"]); err2 == nil {
+			_ = json.Unmarshal(raw, &backfill)
+		}
+		err = d.catchUp(name, backfill)
 	case req.Command == askPermission:
 		name, _ := req.Args["name"].(string)
 		out, err = d.requestPermission(ctx, name)
