@@ -321,6 +321,9 @@ func (v *StreamFacts) stand() {
 	v.Health = runstatus.HealthNone
 	if v.Enabled && v.Held == "" {
 		v.Health = statustree.Health(v.Problems, true)
+		if why := statustree.Worst(v.Problems); why != nil {
+			v.Worst = why.Text
+		}
 	}
 }
 

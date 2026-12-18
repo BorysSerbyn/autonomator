@@ -95,10 +95,24 @@ func TestRemoteLists(t *testing.T) {
 			t.Errorf("%s: running %v", state, r[0].Running)
 		}
 	}
+	keepRows(t, here, there, runstatus.RemoteConnected, running, func(c *engine.Followed) {
+		c.Status.Reasons = []runstatus.Reason{{Text: "backup failed", Health: runstatus.HealthError}}
+	})
+	if s := cliJSON[runstatus.Status](t, cfg, "status"); len(s.Remotes) != 1 || !fromRemotes(s) {
+		t.Fatalf("its remote isn't in its status: %+v", s)
+	}
 	served := startServe(t, cfg, false)
 	if rows := served.rows(t); strings.Contains(string(rows["automations"]), "homelab") {
 		t.Fatalf("serve published its remotes' rows: %s", rows["automations"])
 	}
+	if s := served.status(t); len(s.Remotes) != 0 || fromRemotes(*s) || s.Busy {
+		t.Fatalf("serve published its remotes' status: %+v", s)
+	}
+}
+
+func fromRemotes(s runstatus.Status) bool {
+	return slices.ContainsFunc(s.Entries, func(e runstatus.Entry) bool { return e.Remote != "" }) ||
+		slices.ContainsFunc(s.Reasons, func(why runstatus.Reason) bool { return why.Remote != "" })
 }
 
 func TestRowActions(t *testing.T) {

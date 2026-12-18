@@ -3,7 +3,6 @@ package engine
 import (
 	"context"
 	"fmt"
-	"time"
 
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/problem"
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/statustree"
@@ -23,9 +22,9 @@ func (a *App) Setup() ([]SetupProblem, error) { return answered[[]SetupProblem](
 
 func (*setupAsked) answer(_ context.Context, g *graph) (any, error) {
 	out := []SetupProblem{}
-	err := g.judged(time.Now(), false, func(t statustree.Tree) error {
+	err := g.judged(func(top, _ *topNode) error {
 		opens := map[problem.Thing]runstatus.Target{}
-		for _, n := range t.Top.Below() {
+		for _, n := range top.Below() {
 			if x, ok := n.(*automation); ok {
 				at := runstatus.Target{Hook: x.name, Section: x.def.Load().section}.Aimed("")
 				for _, p := range statustree.PassedUp(x) {
@@ -35,7 +34,7 @@ func (*setupAsked) answer(_ context.Context, g *graph) (any, error) {
 				}
 			}
 		}
-		for _, p := range statustree.ProblemsBelow(t.Top) {
+		for _, p := range statustree.ProblemsBelow(top) {
 			if !p.Setup {
 				continue
 			}

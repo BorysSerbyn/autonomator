@@ -24,7 +24,6 @@ func TestRemoteNotifications(t *testing.T) {
 	ask := addNotification(t, there, notifications.Notification{Source: notifications.SourceRun, Title: "ask", Body: "now", Acknowledge: true}, now.Add(-4*time.Minute))
 	mine := addNotification(t, here, notifications.Notification{Source: notifications.SourceSystem, Title: "mine"}, now.Add(-90*time.Second))
 	f, _ := there.Notifications()
-	f.Notifications = append(f.Notifications, notifications.Notification{ID: "gone", At: now.Add(-5 * time.Minute), Source: notifications.SourceRun, Title: "gone", Body: "b", Acknowledge: true})
 	enginetest.Daemon(t, cfg)
 	follow(t, here, f)
 	ids := func(args ...string) string {
@@ -35,18 +34,18 @@ func TestRemoteNotifications(t *testing.T) {
 	q := func(id string) string { return "homelab:" + id }
 
 	list := cliJSON[[]notifications.ListedNotification](t, cfg, "notifications", "list")
-	if got := strings.Join(names(list, func(n notifications.ListedNotification) string { return n.ID }), " "); got != q(look)+" "+q(ask)+" "+q("gone")+" "+q(app)+" "+mine {
+	if got := strings.Join(names(list, func(n notifications.ListedNotification) string { return n.ID }), " "); got != q(look)+" "+q(ask)+" "+q(app)+" "+mine {
 		t.Fatalf("one order across all: %s", got)
 	}
 	if l := list[0]; l.Remote != "homelab" || l.Hook != "homelab:backup" || l.Run != "homelab:r1" || !l.Waiting {
 		t.Fatalf("%+v", l)
 	}
-	mustCLI(t, cfg, "notifications", "delivered", q(look), q("pruned"), mine, q("gone"), q(ask))
+	mustCLI(t, cfg, "notifications", "delivered", q(look), q("pruned"), mine, q(ask))
 	if got := ids("--pending"); got != q(app) {
 		t.Fatalf("delivered here, one no longer kept among them: %s", got)
 	}
-	cliFails(t, cfg, "gone", "notifications", "ack", q("gone"), q(ask))
-	if got := waitFor(t, func() string { return ids("--waiting") }, q(look)+" "+q("gone")); got != q(look)+" "+q("gone") {
+	cliFails(t, cfg, "pruned", "notifications", "ack", q("pruned"), q(ask))
+	if got := waitFor(t, func() string { return ids("--waiting") }, q(look)); got != q(look) {
 		t.Fatalf("acknowledged here once the remote said so: %s", got)
 	}
 	if c := cliJSON[engine.ClickOutput](t, cfg, "notifications", "open", q(look)); c.Action != "show-run" || c.Run != "homelab:r1" || !c.Acknowledged {
@@ -55,7 +54,7 @@ func TestRemoteNotifications(t *testing.T) {
 	if theirs, _ := there.Notifications(); len(theirs.Waiting()) != 0 {
 		t.Fatalf("not acknowledged on the remote: %+v", theirs.Waiting())
 	}
-	if got := waitFor(t, func() string { return ids("--waiting") }, q("gone")); got != q("gone") {
+	if got := waitFor(t, func() string { return ids("--waiting") }, ""); got != "" {
 		t.Fatalf("opened there, still waiting here: %s", got)
 	}
 	waits := addNotification(t, here, notifications.Notification{Source: notifications.SourceRun, Title: "waits", Body: "here", Acknowledge: true}, now)
@@ -77,6 +76,9 @@ func TestAcknowledgingAllCoversWhatListWaitingShows(t *testing.T) {
 	f, _ := there.Notifications()
 	enginetest.Daemon(t, cfg)
 	follow(t, here, f)
+	if s := cliJSON[runstatus.Status](t, cfg, "status"); s.PendingAcknowledgements != 2 {
+		t.Fatalf("mine and theirs wait, as list --waiting shows them: status says %d", s.PendingAcknowledgements)
+	}
 	acked := cliJSON[AckOutput](t, cfg, "notifications", "ack", "--all")
 	if got := names(acked.Acknowledged, func(n notifications.Notification) string { return n.Title }); strings.Join(got, " ") != "mine theirs" {
 		t.Fatalf("acknowledged %v", got)

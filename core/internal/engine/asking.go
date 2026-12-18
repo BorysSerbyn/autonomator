@@ -85,17 +85,8 @@ func (a *App) ask(ctx context.Context, command string, args map[string]any) (*ru
 	return &s, json.Unmarshal(out, &s)
 }
 
-type unreachedDaemon struct{}
-
-func (unreachedDaemon) Name() string             { return "" }
-func (unreachedDaemon) Key() string              { return appKey }
-func (unreachedDaemon) Target() runstatus.Target { return runstatus.Target{Action: "show-app"} }
-func (unreachedDaemon) Below() []statustree.Node { return nil }
-
-func (unreachedDaemon) Problems() []problem.Problem {
-	return []problem.Problem{{What: said.T("the daemon isn't running, or stopped responding"), Fix: said.T(said.Cmd("login-items", "start")), Severity: problem.Error}}
-}
-
 func daemonDown() *runstatus.Status {
-	return statustree.Tree{Top: unreachedDaemon{}}.Status("", runstatus.DetailProblems)
+	why := []runstatus.Reason{problem.Problem{What: said.T("the daemon isn't running, or stopped responding"), Fix: said.T(said.Cmd("login-items", "start")),
+		Severity: problem.Error, Opens: runstatus.Target{Action: "show-app"}}.Reason()}
+	return &runstatus.Status{SchemaVersion: runstatus.SchemaVersion, Health: statustree.Health(why, false), Reasons: why, Entries: []runstatus.Entry{}, Open: runstatus.Target{Action: "show-app"}}
 }

@@ -23,55 +23,77 @@ func (v StatusQuery) normal() StatusQuery {
 	return v
 }
 
-func (v StatusQuery) whole() bool {
-	return v.Head == "" && v.normal().Detail == runstatus.DetailProblems && !v.Own
+func (v StatusQuery) kept() bool {
+	return v.Head == "" && v.normal().Detail == runstatus.DetailProblems
 }
 
-func (g *graph) status(now time.Time, v StatusQuery) (s *runstatus.Status, err error) {
-	err = g.judged(now, v.Own, func(t statustree.Tree) error {
-		if s = t.Status(v.Head, v.Detail); s == nil {
-			return fmt.Errorf("nothing called %s is in the status", v.Head)
+type topNode struct {
+	*appNode
+	below   []statustree.Node
+	waiting int
+}
+
+func (n *topNode) Below() []statustree.Node { return n.below }
+
+func (g *graph) judged(use func(whole, own *topNode) error) error {
+	g.judging.Lock()
+	defer g.judging.Unlock()
+	return use(g.tops())
+}
+
+func (g *graph) tops() (whole, own *topNode) {
+	app := g.top()
+	own = &topNode{appNode: app, waiting: len(app.read().Waiting())}
+	for _, n := range installed[*automation](g) {
+		if n.def.Load() != nil {
+			own.below = append(own.below, n)
+		}
+	}
+	for _, n := range app.owned {
+		own.below = append(own.below, n)
+	}
+	for _, e := range g.closedApps() {
+		own.below = append(own.below, e)
+	}
+	whole = &topNode{appNode: app, below: slices.Clone(own.below), waiting: own.waiting}
+	for _, n := range installed[*remoteNode](g) {
+		whole.below = append(whole.below, n)
+		whole.waiting += len(n.state.Load().notes.Waiting())
+	}
+	return whole, own
+}
+
+func (g *graph) status(now time.Time, v StatusQuery) (*runstatus.Status, error) {
+	ss, err := g.statuses(now, v)
+	if err != nil {
+		return nil, err
+	}
+	return ss[0], nil
+}
+
+func (g *graph) statuses(now time.Time, qs ...StatusQuery) (out []*runstatus.Status, err error) {
+	err = g.judged(func(whole, own *topNode) error {
+		t := statustree.NewTree(now)
+		gathering := slices.ContainsFunc(whole.owned, hookOwner.unread)
+		for _, q := range qs {
+			top := whole
+			if q.Own {
+				top = own
+			}
+			head := statustree.Find(top, q.Head)
+			if head == nil {
+				return fmt.Errorf("nothing called %s is in the status", q.Head)
+			}
+			s := t.Status(head, q.Detail)
+			if top, ok := head.(*topNode); ok {
+				s.PendingAcknowledgements = top.waiting
+			}
+			for i := range s.Nodes {
+				s.Nodes[i].Held = s.Nodes[i].Held || gathering
+			}
+			out = append(out, s)
 		}
 		return nil
 	})
-	return s, err
-}
-
-func (g *graph) judged(now time.Time, own bool, use func(statustree.Tree) error) error {
-	g.judging.Lock()
-	defer g.judging.Unlock()
-	return use(g.tree(now, own))
-}
-
-func (g *graph) tree(now time.Time, own bool) statustree.Tree {
-	top := g.top()
-	t := statustree.Tree{Top: top, Entries: map[statustree.Node][]runstatus.Entry{}, Remotes: map[statustree.Node]runstatus.Remote{},
-		Waiting: len(top.read().Waiting()), Gathering: slices.ContainsFunc(top.owned, hookOwner.unread)}
-	var below []statustree.Node
-	for _, rd := range g.assessed() {
-		below = append(below, rd.node)
-		t.Entries[rd.node] = []runstatus.Entry{rd.entry(now)}
-	}
-	for _, n := range top.owned {
-		below = append(below, n)
-	}
-	for _, e := range g.closedApps() {
-		below = append(below, e)
-	}
-	remotes := installed[*remoteNode](g)
-	if own {
-		remotes = nil
-	}
-	for _, n := range remotes {
-		below = append(below, n)
-		f := n.followed()
-		t.Remotes[n] = f.Remote
-		if f.Status != nil {
-			for _, e := range f.Status.Entries {
-				t.Entries[n] = append(t.Entries[n], e.OnRemote(f.Name, f.State == runstatus.RemoteConnected))
-			}
-		}
-	}
-	top.below = below
-	return t
+	return out, err
 }

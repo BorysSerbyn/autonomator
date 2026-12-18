@@ -12,7 +12,6 @@ import (
 
 	"github.com/BorysSerbyn/autonomator/core/internal/edge/store"
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/dispatch"
-	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/statustree"
 	"github.com/BorysSerbyn/autonomator/core/internal/hooks"
 	"github.com/BorysSerbyn/autonomator/core/internal/occurrence"
 	"github.com/BorysSerbyn/autonomator/core/internal/runstatus"
@@ -25,14 +24,19 @@ func testApp(t testing.TB) *App {
 	if err != nil {
 		t.Fatal(err)
 	}
-	a.OwnState()
+	ownState(a)
 	return a
+}
+
+func ownState(a *App) {
+	a.OwnState()
+	a.graph.onEachChange(nil, nil, (&daemon{live: a.graph}).act)
 }
 
 func restarted(a *App) {
 	owned.Delete(a.Layout.Data())
 	a.graph = nil
-	a.OwnState()
+	ownState(a)
 }
 
 func ok[T any](v T, err error) func(testing.TB) T {
@@ -127,7 +131,7 @@ func judgedOn(t testing.TB, a *App, g *graph, now time.Time) *runstatus.Status {
 	if err != nil {
 		t.Fatal(err)
 	}
-	return statustree.Next(nil, s, now, now.Add(HeartbeatTTL))
+	return next(nil, s, now, now.Add(HeartbeatTTL))
 }
 
 func statusOf(t testing.TB, a *App, now time.Time) map[string]runstatus.Entry {

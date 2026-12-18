@@ -28,15 +28,14 @@ func TestAProblemLivesOnTheBrokenThingAndPassesUpThroughWhatIsOn(t *testing.T) {
 	below := func(of func(top statustree.Node) statustree.Node) []problem.Problem {
 		t.Helper()
 		b := a.reloaded(t)
-		tree := b.graph.tree(time.Now(), false)
-		return slices.DeleteFunc(statustree.ProblemsBelow(of(tree.Top)), func(p problem.Problem) bool { return p.On.(statustree.Node).Key() != "app:cal-app" })
+		whole, _ := b.graph.tops()
+		return slices.DeleteFunc(statustree.ProblemsBelow(of(whole)), func(p problem.Problem) bool { return p.On.(statustree.Node).Key() != "app:cal-app" })
 	}
 	top := func(n statustree.Node) statustree.Node { return n }
 	hook := func(name string) func(statustree.Node) statustree.Node {
-		return func(statustree.Node) statustree.Node {
-			b := a.reloaded(t)
-			x, _ := b.Runnable(name)
-			return b.Assess(x).node
+		return func(top statustree.Node) statustree.Node {
+			below := top.Below()
+			return below[slices.IndexFunc(below, func(n statustree.Node) bool { return n.Name() == name })]
 		}
 	}
 

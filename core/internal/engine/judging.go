@@ -1,10 +1,10 @@
 package engine
 
 import (
+	"encoding/json"
 	"sync"
 	"time"
 
-	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/statustree"
 	"github.com/BorysSerbyn/autonomator/core/internal/runstatus"
 )
 
@@ -12,6 +12,7 @@ type judging struct {
 	mu      sync.Mutex
 	live    *graph
 	latest  *runstatus.Status
+	own     *runstatus.Status
 	changed chan struct{}
 }
 
@@ -23,34 +24,57 @@ func (j *judging) judge() (*runstatus.Status, error) {
 	j.mu.Lock()
 	defer j.mu.Unlock()
 	now := time.Now()
-	s, err := j.live.status(now, StatusQuery{})
+	ss, err := j.live.statuses(now, StatusQuery{}, StatusQuery{Own: true})
 	if err != nil {
 		return nil, err
 	}
-	j.latest = statustree.Next(j.latest, s, now, validUntilAfter(j.latest, now))
+	until := validUntilAfter(j.latest, now)
+	j.latest, j.own = next(j.latest, ss[0], now, until), next(j.own, ss[1], now, until)
 	j.announce()
 	return j.latest, nil
 }
 
 func (j *judging) view(v StatusQuery, was *runstatus.Status) (*runstatus.Status, error) {
-	if v.whole() {
+	if v.kept() {
 		if was == nil {
-			return j.judge()
+			if _, err := j.judge(); err != nil {
+				return nil, err
+			}
 		}
-		s, _ := j.now()
-		return s, nil
+		return j.kept(v.Own), nil
 	}
 	now := time.Now()
 	s, err := j.live.status(now, v)
 	if err != nil {
 		return nil, err
 	}
-	latest, _ := j.now()
-	s = statustree.Next(was, s, now, validUntilAfter(latest, now))
+	s = next(was, s, now, validUntilAfter(j.kept(false), now))
 	if v.Detail == runstatus.DetailAll {
 		s.ValidUntil = nil
 	}
 	return s, nil
+}
+
+func (j *judging) kept(own bool) *runstatus.Status {
+	j.mu.Lock()
+	defer j.mu.Unlock()
+	if own {
+		return j.own
+	}
+	return j.latest
+}
+
+func next(was, s *runstatus.Status, now, validUntil time.Time) *runstatus.Status {
+	if was == nil {
+		was = &runstatus.Status{}
+	}
+	s.UpdatedAt, s.ValidUntil = was.UpdatedAt, was.ValidUntil
+	before, _ := json.Marshal(was)
+	if after, _ := json.Marshal(s); string(before) != string(after) {
+		s.UpdatedAt = now
+	}
+	s.ValidUntil = &validUntil
+	return s
 }
 
 func validUntilAfter(latest *runstatus.Status, now time.Time) time.Time {
@@ -64,11 +88,15 @@ func (j *judging) heartbeat(validUntil time.Time) {
 	j.mu.Lock()
 	defer j.mu.Unlock()
 	if j.latest != nil {
-		renewed := *j.latest
-		renewed.ValidUntil = &validUntil
-		j.latest = &renewed
+		j.latest, j.own = renewed(j.latest, validUntil), renewed(j.own, validUntil)
 		j.announce()
 	}
+}
+
+func renewed(s *runstatus.Status, validUntil time.Time) *runstatus.Status {
+	c := *s
+	c.ValidUntil = &validUntil
+	return &c
 }
 
 func (j *judging) announce() {

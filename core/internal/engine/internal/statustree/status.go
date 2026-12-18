@@ -2,7 +2,6 @@ package statustree
 
 import (
 	"cmp"
-	"encoding/json"
 	"slices"
 	"time"
 
@@ -10,48 +9,44 @@ import (
 	"github.com/BorysSerbyn/autonomator/core/internal/runstatus"
 )
 
-type Tree struct {
-	Top       Node
-	Entries   map[Node][]runstatus.Entry
-	Remotes   map[Node]runstatus.Remote
-	Waiting   int
-	Gathering bool
+type Shower interface {
+	Shows(now time.Time) runstatus.Status
 }
 
-func (t Tree) Status(head string, detail runstatus.Detail) *runstatus.Status {
-	at := t.find(head)
-	if at == nil {
-		return nil
+type Tree struct {
+	now   time.Time
+	asked map[Node][]problem.Problem
+	shown map[Node]runstatus.Status
+}
+
+func NewTree(now time.Time) *Tree {
+	return &Tree{now: now, asked: map[Node][]problem.Problem{}, shown: map[Node]runstatus.Status{}}
+}
+
+func (t *Tree) problems(n Node) []problem.Problem {
+	ps, ok := t.asked[n]
+	if !ok {
+		ps = n.Problems()
+		t.asked[n] = ps
 	}
-	s := &runstatus.Status{Reasons: problem.Reasons(ProblemsBelow(at)), Open: runstatus.Target{Action: "show-app"}}
-	for _, why := range s.Reasons {
-		if why.Setup {
-			s.Setup, s.Open.Action = s.Setup+1, "show-setup"
-		}
+	return ps
+}
+
+func (t *Tree) shows(n Node) runstatus.Status {
+	s, ok := t.shown[n]
+	if sh, shows := n.(Shower); !ok && shows {
+		s = sh.Shows(t.now)
+		t.shown[n] = s
 	}
-	walk([]Node{at}, func(n Node) bool {
-		s.Entries = append(s.Entries, t.Entries[n]...)
-		if r, ok := t.Remotes[n]; ok {
-			s.Remotes = append(s.Remotes, r)
-		}
-		return true
-	})
-	if at == t.Top {
-		s.PendingAcknowledgements = t.Waiting
-	}
-	if detail == runstatus.DetailAll {
-		s.Nodes = t.nodes(at)
-	}
-	settle(s, time.Time{})
 	return s
 }
 
-func (t Tree) find(name string) Node {
+func Find(top Node, name string) Node {
 	if name == "" {
-		return t.Top
+		return top
 	}
 	var found Node
-	walk([]Node{t.Top}, func(n Node) bool {
+	walk([]Node{top}, func(n Node) bool {
 		if found == nil && (n.Name() == name || n.Key() == name) {
 			found = n
 		}
@@ -60,16 +55,35 @@ func (t Tree) find(name string) Node {
 	return found
 }
 
-func (t Tree) nodes(head Node) []runstatus.Node {
+func (t *Tree) Status(head Node, detail runstatus.Detail) *runstatus.Status {
+	s := &runstatus.Status{Reasons: problem.Reasons(reading(t.problems).below(head)), Open: runstatus.Target{Action: "show-app"}}
+	for _, why := range s.Reasons {
+		if why.Setup {
+			s.Setup, s.Open.Action = s.Setup+1, "show-setup"
+		}
+	}
+	walk([]Node{head}, func(n Node) bool {
+		shown := t.shows(n)
+		s.Entries, s.Remotes = append(s.Entries, shown.Entries...), append(s.Remotes, shown.Remotes...)
+		return true
+	})
+	if detail == runstatus.DetailAll {
+		s.Nodes = t.nodes(head)
+	}
+	settle(s)
+	return s
+}
+
+func (t *Tree) nodes(head Node) []runstatus.Node {
 	var out []runstatus.Node
 	walk([]Node{head}, func(n Node) bool {
-		node := runstatus.Node{Key: n.Key(), Name: n.Name(), Held: t.Gathering || held(n), Notifies: notifies(n), Target: n.Target()}
-		for _, p := range n.Problems() {
+		node := runstatus.Node{Key: n.Key(), Name: n.Name(), Held: held(n), Notifies: notifies(n), Target: n.Target()}
+		for _, p := range t.problems(n) {
 			p.On = n
 			node.Problems = append(node.Problems, p.Reason())
 		}
 		node.Health = Health(node.Problems, true)
-		for _, p := range Unmet(n.Below()) {
+		for _, p := range reading(t.problems).unmet(n.Below()) {
 			node.Unmet = append(node.Unmet, p.On.(Node).Key())
 		}
 		for _, b := range n.Below() {
@@ -91,28 +105,14 @@ func notifies(n Node) bool {
 	return !ok || t.Notifies()
 }
 
-func Next(was, s *runstatus.Status, now, validUntil time.Time) *runstatus.Status {
-	if was == nil {
-		was = &runstatus.Status{}
-	}
-	s.ValidUntil = was.ValidUntil
-	settle(s, was.UpdatedAt)
-	before, _ := json.Marshal(was)
-	if after, _ := json.Marshal(s); string(before) != string(after) {
-		s.UpdatedAt = now
-	}
-	s.ValidUntil = &validUntil
-	return s
-}
-
-func settle(s *runstatus.Status, updated time.Time) {
+func settle(s *runstatus.Status) {
 	slices.SortFunc(s.Entries, func(a, b runstatus.Entry) int {
 		return cmp.Or(cmp.Compare(rank(a), rank(b)), cmp.Compare(a.Remote, b.Remote), cmp.Compare(a.Name, b.Name))
 	})
 	if s.Entries == nil {
 		s.Entries = []runstatus.Entry{}
 	}
-	s.SchemaVersion, s.UpdatedAt = runstatus.SchemaVersion, updated
+	s.SchemaVersion = runstatus.SchemaVersion
 	s.Health = Health(s.Reasons, slices.ContainsFunc(s.Entries, func(e runstatus.Entry) bool { return e.Enabled }))
 	s.Busy = slices.ContainsFunc(s.Entries, func(e runstatus.Entry) bool { return e.Running })
 }

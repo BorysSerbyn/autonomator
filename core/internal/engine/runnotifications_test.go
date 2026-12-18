@@ -5,6 +5,8 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -34,7 +36,7 @@ func TestRunNotification(t *testing.T) {
 	if s.PendingAcknowledgements != 1 || len(s.Reasons) != 1 || s.Reasons[0].Text != "1 notification waits for me to acknowledge it" {
 		t.Fatalf("status: %+v", s)
 	}
-	for range NotifyLimit - 1 {
+	for range notifications.MaxPerRun - 1 {
 		if _, err := h.Notify(pluginapi.Notice{Title: "more"}); err != nil {
 			t.Fatal(err)
 		}
@@ -86,5 +88,27 @@ func TestAnAutomationAsksOnlySoManyWaitingNotifications(t *testing.T) {
 	}
 	if e := entryOf(t, a, "scout"); strings.Contains(e.Summary, "can't ask for more") {
 		t.Fatalf("still: %+v", e)
+	}
+}
+func TestANotificationIsAcknowledgedByOneClickOnly(t *testing.T) {
+	a := testApp(t)
+	for range 20 {
+		n, err := a.Notify(notifications.Notification{Source: notifications.SourceRun, Title: "Ana asked", Body: "in #team", Acknowledge: true}, time.Now())
+		if err != nil {
+			t.Fatal(err)
+		}
+		var acknowledged atomic.Int32
+		var clicks sync.WaitGroup
+		for range 8 {
+			clicks.Go(func() {
+				if c, err := a.Click(n.ID, time.Now()); err == nil && c.Acknowledged {
+					acknowledged.Add(1)
+				}
+			})
+		}
+		clicks.Wait()
+		if got := acknowledged.Load(); got != 1 {
+			t.Fatalf("%d clicks at once (a notification and its row, two desktops) each said they acknowledged it", got)
+		}
 	}
 }

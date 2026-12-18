@@ -30,7 +30,6 @@ type appNode struct {
 	woke    atomic.Pointer[time.Time]
 	spent   atomic.Pointer[[]spend]
 	coreNotes
-	below   []statustree.Node
 	owned   []hookOwner
 	streams []streams.Run
 }
@@ -92,11 +91,11 @@ type spend struct {
 	Backend string
 }
 
-func (*appNode) Name() string               { return "" }
-func (*appNode) Target() runstatus.Target   { return runstatus.Target{Action: "show-app"} }
-func (n *appNode) Below() []statustree.Node { return n.below }
-func (*appNode) Key() string                { return appKey }
-func (*appNode) Notifies() bool             { return false }
+func (*appNode) Name() string             { return "" }
+func (*appNode) Target() runstatus.Target { return runstatus.Target{Action: "show-app"} }
+func (*appNode) Below() []statustree.Node { return nil }
+func (*appNode) Key() string              { return appKey }
+func (*appNode) Notifies() bool           { return false }
 
 func (n *appNode) Problems() []problem.Problem {
 	var out []problem.Problem

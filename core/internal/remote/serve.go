@@ -61,9 +61,6 @@ func (s *Server) Serve(ctx context.Context) error {
 	if err != nil {
 		return err
 	}
-	if err := s.conn.Send(Message{Type: "replay", Replay: s.changedNotes(w)}); err != nil {
-		return err
-	}
 	for _, m := range s.changes(ctx, w) {
 		if err := s.conn.Send(m); err != nil {
 			return err
@@ -216,8 +213,8 @@ func (s *Server) watch(ctx context.Context, w *watched) error {
 
 func (s *Server) changes(ctx context.Context, w *watched) []Message {
 	var msgs []Message
-	for _, n := range s.changedNotes(w) {
-		msgs = append(msgs, Message{Type: "notification", Notification: &n})
+	if f, err := s.Notifications(); err == nil {
+		msgs = w.noteMessages(f)
 	}
 	st := s.Status()
 	if st == nil {
@@ -251,11 +248,23 @@ func (s *Server) rows(ctx context.Context) map[string]json.RawMessage {
 	return rows
 }
 
-func (s *Server) changedNotes(w *watched) (changed []notifications.Notification) {
-	f, err := s.Notifications()
-	if err != nil {
-		return nil
+func (w *watched) noteMessages(f *notifications.File) []Message {
+	if w.sent == nil {
+		w.sent = sentOf(f)
+		return []Message{{Type: "replay", Replay: f.Notifications}}
 	}
+	var msgs []Message
+	sent := sentOf(f)
+	for _, n := range f.Notifications {
+		if !bytes.Equal(w.sent[n.ID], sent[n.ID]) {
+			msgs = append(msgs, Message{Type: "notification", Notification: &n})
+		}
+	}
+	w.sent = sent
+	return msgs
+}
+
+func sentOf(f *notifications.File) map[string][]byte {
 	sent := map[string][]byte{}
 	for _, n := range f.Notifications {
 		b, err := json.Marshal(n)
@@ -263,10 +272,6 @@ func (s *Server) changedNotes(w *watched) (changed []notifications.Notification)
 			continue
 		}
 		sent[n.ID] = b
-		if !bytes.Equal(w.sent[n.ID], b) {
-			changed = append(changed, n)
-		}
 	}
-	w.sent = sent
-	return changed
+	return sent
 }

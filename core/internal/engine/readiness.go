@@ -379,6 +379,10 @@ func (rd readiness) entry(now time.Time) runstatus.Entry {
 	return e
 }
 
+func (n *automation) Shows(now time.Time) runstatus.Status {
+	return runstatus.Status{Entries: []runstatus.Entry{n.assess().entry(now)}}
+}
+
 type runsAsked struct{}
 
 func (*runsAsked) answer(_ context.Context, g *graph) (any, error) { return g.runs(), nil }

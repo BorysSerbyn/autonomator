@@ -68,11 +68,8 @@ func streamSummary(f engine.StreamFacts) string {
 		return "Paused"
 	case f.Held != "":
 		return "Stopped: " + f.Held
-	}
-	for _, why := range f.Problems {
-		if why.Health == f.Health {
-			return words.Capitalize(why.Text)
-		}
+	case f.Worst != "":
+		return words.Capitalize(f.Worst)
 	}
 	return modeText(f)
 }

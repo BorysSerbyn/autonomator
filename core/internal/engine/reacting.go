@@ -124,7 +124,7 @@ func (o outward) Notify(n notifications.Notification) bool {
 	if vals, err := o.a.Settings(); err == nil && !vals.Bool("runs.failure-notifications") {
 		return false
 	}
-	if _, err := o.a.notify(n, 0, time.Now()); err != nil {
+	if _, err := o.a.notify(n, time.Now()); err != nil {
 		logf("notify %s: %v", n.Title, err)
 		return false
 	}

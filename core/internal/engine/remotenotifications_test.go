@@ -194,6 +194,16 @@ func TestARemoteIsFollowed(t *testing.T) {
 		t.Fatalf("an acknowledgement popped one up again: %s", got)
 	}
 
+	reset := notify(t, there, "reset", true, time.Now())
+	waitUntil(t, "one to lose", mirrors(t, here, there))
+	if err := there.graph.apply(changing(func(g *graph) error {
+		return g.changeNotes(func(f *notifications.File) error {
+			f.Notifications = slices.DeleteFunc(f.Notifications, func(n notifications.Notification) bool { return n.ID == reset.ID })
+			return nil
+		})
+	})); err != nil {
+		t.Fatal(err)
+	}
 	p.drop()
 	missed := notify(t, there, "missed", true, time.Now())
 	waitUntil(t, "back on reconnecting", func() bool {
@@ -202,6 +212,12 @@ func TestARemoteIsFollowed(t *testing.T) {
 	})
 	if got := listed(t, here, true); got != q(after) {
 		t.Fatalf("what came while disconnected popped up: %s", got)
+	}
+	if f, _ := snapshot(t, here); strings.Contains(ids(f.Notifications), reset.ID) || judgedStatus(t, here, time.Now()).PendingAcknowledgements != 1 {
+		t.Fatalf("one the remote no longer keeps still waits here: %s", ids(f.Notifications))
+	}
+	if own, err := here.graph.status(time.Now(), StatusQuery{Own: true}); err != nil || own.PendingAcknowledgements != 0 {
+		t.Fatalf("what it serves counts its remote's waiting notifications: %+v, %v", own, err)
 	}
 
 	setRemote(t, here, "me@moved")

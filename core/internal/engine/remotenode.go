@@ -77,6 +77,17 @@ func (n *remoteNode) followed() Followed {
 	return f
 }
 
+func (n *remoteNode) Shows(time.Time) runstatus.Status {
+	f := n.followed()
+	s := runstatus.Status{Remotes: []runstatus.Remote{f.Remote}}
+	if f.Status != nil {
+		for _, e := range f.Status.Entries {
+			s.Entries = append(s.Entries, e.OnRemote(f.Name, f.State == runstatus.RemoteConnected))
+		}
+	}
+	return s
+}
+
 func (n *remoteNode) agentProblem() string {
 	if p := n.agent.Load(); p != nil {
 		return *p

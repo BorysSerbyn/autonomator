@@ -18,6 +18,7 @@ import (
 	"github.com/BorysSerbyn/autonomator/core/internal/engine"
 	"github.com/BorysSerbyn/autonomator/core/internal/llm"
 	"github.com/BorysSerbyn/autonomator/core/internal/llm/registry"
+	"github.com/BorysSerbyn/autonomator/core/internal/notifications"
 	"github.com/BorysSerbyn/autonomator/core/internal/occurrence"
 	"github.com/BorysSerbyn/autonomator/core/internal/permissions"
 	"github.com/BorysSerbyn/autonomator/core/internal/product"
@@ -225,7 +226,7 @@ func guideValues() map[string]string {
 		"forEnv":         programs.ForEnv,
 		"runIDEnv":       programs.RunIDEnv,
 		"notifyEnv":      programs.NotifyEnv,
-		"notifyLimit":    fmt.Sprint(engine.NotifyLimit),
+		"notifyLimit":    fmt.Sprint(notifications.MaxPerRun),
 		"dryRunFlag":     programs.DryRunFlag,
 		"programPath":    programs.DefaultPath,
 		"outputHalf":     fmt.Sprint(programs.OutputCap / 2 >> 10),
