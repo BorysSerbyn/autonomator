@@ -78,16 +78,15 @@ func (a Attempt) At(now time.Time) (state string, p Progress) {
 		return StateInstalling, p
 	case !a.Recorded:
 		return StateNone, p
-	case a.Held || (p.FinishedAt == nil && now.Sub(p.UpdatedAt) < startGrace):
-		p.FinishedAt, p.Error = nil, ""
+	case p.FinishedAt != nil && p.Error != "":
+		return StateFailed, p
+	case p.FinishedAt != nil:
+		return StateDone, p
+	case a.Held || now.Sub(p.UpdatedAt) < startGrace:
 		return StateInstalling, p
-	case p.FinishedAt == nil:
-		p.Error = "it stopped before it finished (log: " + a.Log + ")"
-		return StateFailed, p
-	case p.Error != "":
-		return StateFailed, p
 	}
-	return StateDone, p
+	p.Error = "it stopped before it finished (log: " + a.Log + ")"
+	return StateFailed, p
 }
 
 func (a Attempt) Failed(now time.Time) (tag, why string, at time.Time) {
