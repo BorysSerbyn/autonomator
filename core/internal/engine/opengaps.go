@@ -2,6 +2,7 @@ package engine
 
 import (
 	"fmt"
+	"slices"
 	"time"
 
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/gaps"
@@ -21,6 +22,18 @@ func gapFooting(x *Automation, c RunConfig) string {
 	return fmt.Sprintf("%s %s %v", c.CatchUpWindow, c.Schedule, x.trigger.stream())
 }
 
+type gapMarks struct {
+	Dismissed  map[string]time.Time `json:"dismissed,omitempty"`
+	Backfilled []time.Time          `json:"backfilled,omitempty"`
+}
+
+func (n *automation) marked() gapMarks {
+	if m := n.marks.Load(); m != nil {
+		return *m
+	}
+	return gapMarks{}
+}
+
 func (n *automation) changeGaps(change func(open *gaps.Open)) {
 	held := n.gaps.Load()
 	if held == nil || held.footing == "" {
@@ -28,11 +41,14 @@ func (n *automation) changeGaps(change func(open *gaps.Open)) {
 	}
 	open := held.open.Clone()
 	change(open)
-	n.gaps.Store(&openGaps{footing: held.footing, open: open})
+	n.holdGaps(&openGaps{footing: held.footing, open: open})
 }
 
-func shownGaps(open *gaps.Open, c RunConfig, last *runstatus.Run, now time.Time) []runstatus.Gap {
-	return open.Shown(now, c.CatchUpWindow, c.Staleness, last)
+func (n *automation) holdGaps(held *openGaps) {
+	n.gaps.Store(held)
+	m := n.marked()
+	m.Backfilled = slices.DeleteFunc(slices.Clone(m.Backfilled), func(at time.Time) bool { return held.open.Closed(occurrence.Key(at), at) })
+	n.marks.Store(&m)
 }
 
 func (n *automation) openGaps(now time.Time) []runstatus.Gap {
@@ -40,18 +56,5 @@ func (n *automation) openGaps(now time.Time) []runstatus.Gap {
 	if held == nil || def == nil || def.broken != nil {
 		return []runstatus.Gap{}
 	}
-	return shownGaps(held.open, def.config, n.hook.LastRun(), now)
-}
-
-func (n *automation) recorded(occurrence string) bool {
-	if last := n.hook.LastRun(); last != nil && last.Occurrence == occurrence && last.Outcome != runstatus.OutcomeRunning && last.Outcome != runstatus.OutcomeQueued {
-		return true
-	}
-	held := n.gaps.Load()
-	return held != nil && held.open.Recorded(occurrence)
-}
-
-func (n *automation) gapClosed(at time.Time) bool {
-	held := n.gaps.Load()
-	return held != nil && held.open.Closed(occurrence.Key(at), at)
+	return held.open.Shown(now, def.config.CatchUpWindow, def.config.Staleness, n.hook.LastRun())
 }

@@ -13,8 +13,6 @@ import (
 	"github.com/BorysSerbyn/autonomator/core/internal/words"
 )
 
-func When(t, now time.Time) string { return words.Soon(t, now) }
-
 func statusSummary(s *runstatus.Status) string {
 	for _, why := range s.Reasons {
 		if why.Health == s.Health {

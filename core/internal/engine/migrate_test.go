@@ -567,3 +567,23 @@ func TestOnlyAnUpgradeTakesWhatIsRedAtFirstAsTold(t *testing.T) {
 		}
 	}
 }
+
+func TestDismissedAndBackfilledTimesMoveIntoTheirAutomationsState(t *testing.T) {
+	a := testApp(t)
+	writePrompt(t, a, "sheet", "autonomator.schedule: \"0 9 * * *\"\nautonomator.each-run: stands-alone\n")
+	dismissed, backfilled := filepath.Join(a.Layout.in("dismissed"), "sheet.json"), filepath.Join(a.Layout.in("backfilled"), "sheet.json")
+	writeFile(t, dismissed, `{"2026-11-19T09:00:00Z":"2026-11-20T10:00:00Z"}`)
+	writeFile(t, backfilled, `["2026-11-18T09:00:00Z"]`)
+	writeFile(t, filepath.Join(a.Layout.in("backfilled"), "broken.json"), `{`)
+	a = a.asIfEarlier(t)
+	n, err := a.held().automationNamed("sheet")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if m := n.marked(); exists(dismissed) || exists(backfilled) || len(m.Dismissed) != 1 || len(m.Backfilled) != 1 {
+		t.Fatalf("files left %v %v, held %+v", exists(dismissed), exists(backfilled), m)
+	}
+	if left := a.Layout.LeftAsIs(); len(left) != 1 || !strings.Contains(left[0], "broken.json") {
+		t.Fatalf("left %q", left)
+	}
+}

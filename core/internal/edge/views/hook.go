@@ -55,14 +55,6 @@ func Hook(f engine.HookFacts, now time.Time) HookView {
 	return v
 }
 
-func Hooks(fs []engine.HookFacts, now time.Time) []HookView {
-	out := make([]HookView, len(fs))
-	for i, f := range fs {
-		out[i] = Hook(f, now)
-	}
-	return out
-}
-
 func lastEvent(rows []DependencyRow, now time.Time) string {
 	for _, r := range rows {
 		if r.Stream != nil && r.Stream.LastEventAt != nil {

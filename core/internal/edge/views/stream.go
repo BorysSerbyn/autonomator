@@ -32,22 +32,15 @@ func Stream(f engine.StreamFacts) StreamView {
 
 func Streams(fs []engine.StreamFacts) []StreamView { return each(fs, Stream) }
 
-func App(f engine.AppFacts) AppView                      { return appView(f) }
-func Apps(fs []engine.AppFacts) []AppView                { return each(fs, appView) }
-func Permission(f engine.PermissionFacts) PermissionView { return permissionView(f) }
-func SignIn(f engine.SignInFacts) SignInView             { return signInView(f) }
-func SignIns(fs []engine.SignInFacts) []SignInView       { return each(fs, signInView) }
+func App(f engine.AppFacts) AppView                { return appView(f) }
+func Apps(fs []engine.AppFacts) []AppView          { return each(fs, appView) }
+func SignIns(fs []engine.SignInFacts) []SignInView { return each(fs, signInView) }
 func Plugin(f engine.PluginFacts) PluginView {
 	v := pluginView(f)
 	wordRows(v.Dependencies, v.Name)
 	return v
 }
 func Plugins(fs []engine.PluginFacts) []PluginView { return each(fs, Plugin) }
-func Rows(fs []engine.DependencyFacts, of string) []DependencyRow {
-	rows := dependencyRows(fs)
-	wordRows(rows, of)
-	return rows
-}
 
 func Permissions(f engine.PermissionReportFacts) PermissionReport {
 	return PermissionReport{CheckedAt: f.CheckedAt, Permissions: each(f.Permissions, permissionView)}

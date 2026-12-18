@@ -194,7 +194,7 @@
     },
     "llm.budget.window": {
       "default": "5h",
-      "description": "Length of the rolling short budget window (runs on Anthropic's API).",
+      "description": "Length of the rolling short budget window (runs on Anthropic's API), at most 7 days.",
       "type": "string",
       "x-type": "duration"
     },

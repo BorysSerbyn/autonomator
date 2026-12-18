@@ -27,7 +27,7 @@ func (o *Open) Clone() *Open {
 
 func (o *Open) Due(at time.Time, origin string) {
 	if origin == occurrence.StoredClock {
-		o.latest = later(o.latest, at)
+		o.latest = occurrence.Later(o.latest, at)
 	}
 	key := occurrence.Key(at)
 	if o.index(key) >= 0 {
@@ -71,13 +71,8 @@ func (o *Open) Closed(occurrence string, at time.Time) bool {
 	return o.index(occurrence) < 0 && at.After(o.dropped)
 }
 
-func (o *Open) Recorded(occurrence string) bool {
-	i := o.index(occurrence)
-	return i >= 0 && o.gaps[i].Run != ""
-}
-
 func (o *Open) Shown(now time.Time, window, staleness time.Duration, last *runstatus.Run) []runstatus.Gap {
-	from := later(o.since, now.Add(-window))
+	from := occurrence.Later(o.since, now.Add(-window))
 	pending := now.Sub(o.latest) <= staleness || last != nil && last.For != nil && last.For.Equal(o.latest) &&
 		(last.Outcome == runstatus.OutcomeRunning || last.Outcome == runstatus.OutcomeQueued)
 	shown := []runstatus.Gap{}
@@ -101,14 +96,7 @@ func (o *Open) insert(g runstatus.Gap) {
 	})
 	o.gaps = slices.Insert(o.gaps, i, g)
 	if over := len(o.gaps) - runstatus.MaxGaps; over > 0 {
-		o.dropped = later(o.dropped, o.gaps[over-1].At)
+		o.dropped = occurrence.Later(o.dropped, o.gaps[over-1].At)
 		o.gaps = slices.Delete(o.gaps, 0, over)
 	}
-}
-
-func later(a, b time.Time) time.Time {
-	if a.After(b) {
-		return a
-	}
-	return b
 }

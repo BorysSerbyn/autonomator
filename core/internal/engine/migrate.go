@@ -63,6 +63,7 @@ var migrations = []migration{
 	remotesFollowedOnly,
 	noDaemonFiles,
 	reactorsFromTheirFirstTree,
+	gapMarksInState,
 }
 
 func retired(*App, secrets.Store) error { return nil }

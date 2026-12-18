@@ -188,16 +188,6 @@ const (
 	LocalKey         = "local-api-key"
 )
 
-func SetupHints(command, runs, now string) (ask string, commands []string, keyNote string) {
-	ask = fmt.Sprintf("\nOn api: is the model API %s%s, or which (another URL speaks the OpenAI-compatible protocol: "+
-		"OpenAI's, or a server such as Ollama)? And on a server other than Anthropic's, which model should "+runs+" run on?", now, Note(now))
-	return ask, []string{
-		fmt.Sprintf("%s settings set %s <url>   # api only: when the model API isn't %s%s; any other URL speaks the OpenAI-compatible protocol",
-			command, URLSetting, now, Note(now)),
-		fmt.Sprintf("%s settings set %s <model>   # api only: the model %s run on, its name there (e.g. qwen3:8b)", command, ModelSetting, runs),
-	}, "   # api only: its key (Anthropic's and hosted APIs need one; Ollama doesn't)"
-}
-
 func KeyOf(protocol string) llm.Key {
 	if protocol == AnthropicProtocol {
 		return llm.Key{Name: APIBackend, Kind: "api-key", Key: AnthropicKey, Label: "your Anthropic API key"}
