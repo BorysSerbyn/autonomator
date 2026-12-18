@@ -15,28 +15,27 @@ import (
 	"github.com/BorysSerbyn/autonomator/core/internal/streams"
 )
 
-type gatherer struct{ ownedHook }
-
-func newGatherer(h *Hook) *gatherer { return &gatherer{ownedHook{h}} }
-
-func (n *gatherer) unread() bool { return n.hook.LastRun() == nil }
-
-func (n *gatherer) Key() string { return "gatherer:" + n.hook.Name }
+func newGatherer(h *Hook) *ownedHook { return &ownedHook{hook: h, gathers: true} }
 
 func (top *appNode) gatheringHooks() []*Hook {
 	var out []*Hook
 	for _, n := range top.owned {
-		if g, ok := n.(*gatherer); ok {
+		if g, ok := n.(*ownedHook); ok && g.gathers {
 			out = append(out, g.hook)
 		}
 	}
 	return out
 }
 
-const readingInstallations = "read the installations"
+const (
+	readingInstallations = "read the installations"
+	readingRuns          = "read the runs"
+	readingLoginPath     = "read the login shell's PATH"
+	checkingPermissions  = "check permissions"
+)
 
 type kindCheck struct {
-	kind  string
+	nodes func() []Node
 	check func(ctx context.Context, a *App, n Node) error
 	kept  func(n Node) bool
 	g     *graph
@@ -47,22 +46,22 @@ func (g *graph) gathering(l Layout, load func() error) *graph {
 	top := g.top()
 	watching := watchingInstallations(l)
 	top.streams = []streams.Run{watching}
-	top.readingRuns = newHook("read the runs", Trigger{On: &hooks.On{Stream: readingInstallations}, Trigger: occurrence.Trigger{Staleness: dispatch.NeverStale, Batch: true}}, task(readRuns), false)
-	top.readingLoginPath = every("read the login shell's PATH", time.Hour, task(readLoginPath))
-	top.checkingPermissions = checking("permissions", time.Minute, task(func(context.Context, *App) error { g.checkPermissions(); return nil }))
+	kind := func(k string) func() []Node { return func() []Node { return g.of(k) } }
+	app := func() []Node { return []Node{g.top()} }
 	top.owned = []hookOwner{
 		newGatherer(newHook(readingInstallations, Trigger{On: &hooks.On{Stream: watching.Stream.Name}, Trigger: occurrence.Trigger{Staleness: dispatch.NeverStale, Batch: true}}, task(func(context.Context, *App) error { return load() }), false)),
-		newGatherer(checking("sign-ins", time.Minute, &kindCheck{kind: SignIn{}.called(), check: readSignIn, g: g})),
-		newGatherer(top.checkingPermissions),
-		newGatherer(checking("MCP servers", time.Minute, &kindCheck{kind: Plugin{}.called(), check: reachPlugin, kept: reachKept, g: g})),
-		newGatherer(checking("the backend", time.Minute, &kindCheck{kind: appKey, check: readBackend, g: g})),
-		newGatherer(checking("the data folder", 5*time.Minute, &kindCheck{kind: appKey, check: readDataFolder, g: g})),
-		newGatherer(checking("plan usage", 5*time.Minute, &kindCheck{kind: appKey, check: readUsage, g: g})),
+		newGatherer(checking("sign-ins", time.Minute, &kindCheck{nodes: kind(SignIn{}.called()), check: readSignIn, g: g})),
+		newGatherer(every(checkingPermissions, time.Minute, task(func(context.Context, *App) error { g.checkPermissions(); return nil }))),
+		newGatherer(checking("the apps streams need", time.Minute, &kindCheck{nodes: kind(ExternalApp{}.called()), check: readAppRunning, g: g})),
+		newGatherer(checking("MCP servers", time.Minute, &kindCheck{nodes: kind(Plugin{}.called()), check: reachPlugin, kept: reachKept, g: g})),
+		newGatherer(checking("the backend", time.Minute, &kindCheck{nodes: app, check: readBackend, g: g})),
+		newGatherer(checking("the data folder", 5*time.Minute, &kindCheck{nodes: app, check: readDataFolder, g: g})),
+		newGatherer(checking("plan usage", 5*time.Minute, &kindCheck{nodes: app, check: readUsage, g: g})),
 		newGatherer(every(readingMCPConnection, 5*time.Minute, task(func(ctx context.Context, a *App) error { return g.mcpConnection().read(ctx, a) }))),
 		newGatherer(checking("the SSH agent", 5*time.Minute, task(func(context.Context, *App) error { g.readSSHAgent(); return nil }))),
-		newGatherer(top.readingLoginPath),
-		newGatherer(top.readingRuns),
-		newGatherer(every(readingRelease, time.Hour, &kindCheck{kind: appKey, check: readRelease, g: g})),
+		newGatherer(every(readingLoginPath, time.Hour, task(readLoginPath))),
+		newGatherer(newHook(readingRuns, Trigger{On: &hooks.On{Stream: readingInstallations}, Trigger: occurrence.Trigger{Staleness: dispatch.NeverStale, Batch: true}}, task(readRuns), false)),
+		newGatherer(every(readingRelease, time.Hour, &kindCheck{nodes: app, check: readRelease, g: g})),
 	}
 	return g
 }
@@ -79,7 +78,7 @@ func (gt *kindCheck) Run(ctx context.Context, _ *App, d dispatch.Due, note func(
 }
 
 func (gt *kindCheck) gather(ctx context.Context, a *App, scheduled bool) error {
-	nodes := slices.DeleteFunc(gt.g.of(gt.kind), func(n Node) bool { return scheduled && gt.kept != nil && gt.kept(n) })
+	nodes := slices.DeleteFunc(gt.nodes(), func(n Node) bool { return scheduled && gt.kept != nil && gt.kept(n) })
 	slices.SortFunc(nodes, func(m, n Node) int { return strings.Compare(m.Name(), n.Name()) })
 	couldnt := make([]string, len(nodes))
 	var wg sync.WaitGroup

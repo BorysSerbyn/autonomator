@@ -2,6 +2,7 @@ package engine
 
 import (
 	"os"
+	"slices"
 	"strings"
 	"time"
 
@@ -199,4 +200,21 @@ type forgotten struct{ Name string }
 func (c *forgotten) Apply(g *graph) error {
 	g.forget(c.Name)
 	return nil
+}
+
+func untrustedIn(ns []need) []problem.Problem {
+	var out []problem.Problem
+	for _, n := range ns {
+		o, ok := n.to.(owner)
+		if !ok || slices.ContainsFunc(out, func(p problem.Problem) bool { return p.On == n.Dependency() }) {
+			continue
+		}
+		if why, _ := o.own().trustState(); why.IsZero() {
+			continue
+		}
+		if p := blocking(n.to); p != nil {
+			out = append(out, *p)
+		}
+	}
+	return out
 }

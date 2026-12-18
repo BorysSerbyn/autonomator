@@ -78,11 +78,11 @@ func (a *App) Daemon(ctx context.Context) error {
 		}
 		d.pl.wake.poke()
 	})
-	d.pl.runNowAndWait(ctx, live.top().readingLoginPath, live.top().readingRuns)
+	d.pl.runNowAndWait(ctx, live.hook(readingLoginPath), live.hook(readingRuns))
 	d.gatherers = live.top().gatheringHooks()
 	live.checkPermissions()
 	go keepAlive(ctx, d.judged)
-	d.permissions = newPermissionRequests(ctx, live, func() { d.pl.runNowAndWait(ctx, live.top().checkingPermissions) })
+	d.permissions = newPermissionRequests(ctx, live, func() { d.pl.runNowAndWait(ctx, live.hook(checkingPermissions)) })
 	asked.daemon = d
 
 	var planned *pass
@@ -117,7 +117,7 @@ type daemon struct {
 func (d *daemon) changed(ctx context.Context) (*runstatus.Status, error) {
 	err := d.load()
 	d.live.readSignIns(ctx)
-	d.pl.runNowAndWait(ctx, d.live.top().readingRuns)
+	d.pl.runNowAndWait(ctx, d.live.hook(readingRuns))
 	d.live.regather.Store(true)
 	d.pl.wake.poke()
 	if err != nil {
@@ -187,6 +187,7 @@ func (d *daemon) tick(ctx context.Context, p *pass, replan bool) *pass {
 		}
 	}
 	d.live.top().daemon.Store(&read)
+	d.live.readStreams(states)
 	if _, err := d.judged.judge(); err != nil {
 		logf("run status: %v", err)
 	}

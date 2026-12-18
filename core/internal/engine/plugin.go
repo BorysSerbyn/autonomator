@@ -31,7 +31,7 @@ type pluginObject struct {
 	def   Plugin
 	state atomic.Pointer[pluginState]
 	reach atomic.Pointer[pluginReach]
-	edges
+	links
 }
 
 type pluginState struct{ installed bool }
@@ -53,7 +53,7 @@ func reachKept(n Node) bool {
 
 func reachPlugin(ctx context.Context, a *App, n Node) error {
 	o := n.(*pluginObject)
-	if s := o.state.Load(); s == nil || !s.installed || slices.ContainsFunc(o.def.Dependencies(a), func(r row) bool { _, app := r.Dependency.(ExternalApp); return app }) {
+	if s := o.state.Load(); s == nil || !s.installed || slices.ContainsFunc(o.edges(), func(e edge) bool { _, app := e.to.(*externalAppObject); return app }) {
 		return nil
 	}
 	ctx, cancel := context.WithTimeout(ctx, reachTimeout)
@@ -82,10 +82,9 @@ func (o *pluginObject) Target() runstatus.Target { return o.def.Target() }
 func (o *pluginObject) Key() string              { return objectKey(o.def) }
 func (o *pluginObject) definition() Dependency   { return o.def }
 
-func (o *pluginObject) gather(_ context.Context, a *App) error {
+func (o *pluginObject) define(a *App) {
 	_, ok := a.Plugins.Find(o.def.name)
 	o.state.Store(&pluginState{ok})
-	return nil
 }
 
 func (o *pluginObject) Problems() []problem.Problem {
@@ -99,7 +98,6 @@ func (o *pluginObject) Problems() []problem.Problem {
 }
 
 func (Plugin) outcome() runstatus.Outcome { return "" }
-func (Plugin) untrusted(*App) said.Text   { return said.Text{} }
 func (Plugin) called() string             { return "plugin" }
 func (p Plugin) describe(a *App, r *DependencyFacts) {
 	v := p.view(a, dependents{})
@@ -161,7 +159,7 @@ func (p Plugin) view(a *App, users dependents) PluginFacts {
 	found, _ := a.Plugins.Find(p.name)
 	v := PluginViewOf(found.Plugin)
 	v.Name, v.AccountOf, v.Dependents = p.name, found.AccountOf, users.on(p)
-	v.Dependencies = a.dependencyRows(p.Dependencies(a).needs(a))
+	v.Dependencies = a.dependencyRows(needsBelow(a.graph.object(p)))
 	return v
 }
 
@@ -174,12 +172,12 @@ func (a *App) PluginViews(names ...string) ([]PluginFacts, error) {
 func (q *pluginsAsked) answer(_ context.Context, g *graph) (any, error) {
 	a := g.current()
 	list := slices.SortedFunc(slices.Values(a.Plugins.List), func(x, y plugins.Plugin) int { return strings.Compare(x.Name, y.Name) })
-	users := a.dependents()
+	users := g.dependents()
 	out := []PluginFacts{}
 	for _, p := range list {
 		if len(q.Names) == 0 || slices.Contains(q.Names, p.Name) {
 			out = append(out, Plugin{p.Name}.view(a, users))
 		}
 	}
-	return out, users.err
+	return out, nil
 }

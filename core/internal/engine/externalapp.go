@@ -259,19 +259,15 @@ func (e ExternalApp) describe(a *App, r *DependencyFacts) {
 	r.App = &v
 }
 
-func (e ExternalApp) untrusted(a *App) said.Text {
-	_, _, why := e.state(a)
-	return why
-}
-
 func (e ExternalApp) installedWhenNeeded(a *App) bool {
 	return !Apps.Exists(a, e.name) && shippedApp(e.name) != nil
 }
 
 type externalAppObject struct {
-	def    ExternalApp
-	state  atomic.Pointer[externalAppState]
-	closed atomic.Pointer[closedApp]
+	def     ExternalApp
+	defined atomic.Pointer[externalAppDefinition]
+	closed  atomic.Pointer[closedApp]
+	stopped atomic.Pointer[bool]
 	installationState
 }
 
@@ -295,7 +291,7 @@ func (o *externalAppObject) restore(states atomicfile.States, key string) error 
 	return err
 }
 
-type externalAppState struct {
+type externalAppDefinition struct {
 	unusable        *problem.Problem
 	installedOnNeed bool
 }
@@ -308,33 +304,35 @@ func (o *externalAppObject) Key() string              { return objectKey(o.def) 
 func (o *externalAppObject) Below() []Node            { return nil }
 func (o *externalAppObject) definition() Dependency   { return o.def }
 
-func (o *externalAppObject) gather(_ context.Context, a *App) error {
+func (o *externalAppObject) define(a *App) {
 	x, p := a.loaded(Apps, o.def.name)
 	if x != nil {
 		o.approve(a, x)
 	}
-	o.state.Store(&externalAppState{unusable: p, installedOnNeed: o.def.installedWhenNeeded(a)})
-	return nil
+	o.defined.Store(&externalAppDefinition{unusable: p, installedOnNeed: o.def.installedWhenNeeded(a)})
 }
 
 func (o *externalAppObject) unusable() *problem.Problem {
-	if s := o.state.Load(); s != nil && s.unusable != nil {
-		return s.unusable
+	if d := o.defined.Load(); d != nil && d.unusable != nil {
+		return d.unusable
 	}
 	_, p := o.trustState()
 	return p
 }
 
 func (o *externalAppObject) Problems() []problem.Problem {
-	s := o.state.Load()
-	if s == nil {
+	d := o.defined.Load()
+	if d == nil {
 		return nil
 	}
 	var out []problem.Problem
-	if unusable := o.unusable(); unusable != nil && !s.installedOnNeed {
+	if unusable := o.unusable(); unusable != nil && !d.installedOnNeed {
 		p := *unusable
 		p.What, p.Blocks = said.T("the app "+o.def.name+" ", unusable.What), true
 		out = append(out, p)
+	}
+	if stopped := o.stopped.Load(); stopped != nil && *stopped {
+		out = append(out, problem.Problem{What: said.T("the app " + o.def.name + " isn't running"), Fix: said.T(said.Cmd("apps", "open", o.def.name)), Severity: problem.Error})
 	}
 	if p := o.reopenFailure(); p != nil {
 		out = append(out, *p)

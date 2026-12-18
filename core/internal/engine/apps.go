@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"slices"
 	"strings"
 	"sync"
 	"time"
@@ -21,12 +22,12 @@ func (a *App) AppView(name string) (AppFacts, error) { return first(a.AppViews([
 
 func (q *appsAsked) answer(_ context.Context, g *graph) (any, error) {
 	a := g.current()
-	users := a.dependents()
+	users := g.dependents()
 	out := make([]AppFacts, len(q.Names))
 	for i, name := range q.Names {
 		out[i] = ExternalApp{name}.view(a, users)
 	}
-	return out, users.err
+	return out, nil
 }
 
 func (a *App) isOn(x *Automation) bool {
@@ -35,28 +36,35 @@ func (a *App) isOn(x *Automation) bool {
 }
 
 func (s *appStore) inUse(a *App, name string) error {
-	users := a.dependents()
-	if by := namesOf(users.on(ExternalApp{name}), false); len(by) > 0 {
+	v, err := a.AppView(name)
+	if err != nil {
+		return err
+	}
+	if by := namesOf(v.Dependents, false); len(by) > 0 {
 		return fmt.Errorf("%s is needed by %s: change them first", name, strings.Join(by, ", "))
 	}
-	if by := namesOf(users.on(ExternalApp{name}), true); len(by) > 0 {
+	if by := namesOf(v.Dependents, true); len(by) > 0 {
 		return fmt.Errorf("%s is held closed by %s: change them first", name, strings.Join(by, ", "))
 	}
-	return users.err
+	return nil
 }
 
-func appsNeededBy(a *App, plugin string) []Resolvable {
-	var out []Resolvable
-	for _, n := range (Plugin{plugin}).Dependencies(a).needs(a) {
-		if r, ok := n.Dependency.(Resolvable); ok && !n.Off {
-			out = append(out, r)
+func needsApps(a *App, plugin string) bool {
+	return slices.ContainsFunc((Plugin{plugin}).Dependencies(a), func(r row) bool {
+		switch r.Dependency.(type) {
+		case ExternalApp, Plugin:
+			return !r.Off
 		}
-	}
-	return out
+		return false
+	})
 }
 
 func (a *App) openPluginApps(ctx context.Context, plugin string) error {
-	for _, r := range appsNeededBy(a, plugin) {
+	for _, n := range needsBelow(a.graph.object(Plugin{plugin})) {
+		r, ok := n.Dependency().(Resolvable)
+		if !ok || n.off {
+			continue
+		}
 		release, err := r.Resolve(ctx, a, false, claim{})
 		if err != nil {
 			return err
@@ -88,14 +96,14 @@ func (k *appKeeper) keep(ctx context.Context, a *App, now time.Time) error {
 	needed := map[Dependency]bool{}
 	for _, x := range all {
 		if a.isOn(x) {
-			for _, n := range x.Dependencies(a).needs(a) {
-				needed[n.Dependency] = needed[n.Dependency] || !n.Off
+			for _, n := range needsBelow(a.graph.automation(x)) {
+				needed[n.Dependency()] = needed[n.Dependency()] || !n.off
 			}
 		}
 	}
 	for d, on := range needed {
 		r, ok := d.(Resolvable)
-		if !ok || !on || now.Sub(k.tried[d.Name()]) < appRetry || a.graph.blocking(d) != nil {
+		if !ok || !on || now.Sub(k.tried[d.Name()]) < appRetry || blocking(a.graph.object(d)) != nil {
 			continue
 		}
 		release, err := r.Resolve(ctx, a, false, claim{})

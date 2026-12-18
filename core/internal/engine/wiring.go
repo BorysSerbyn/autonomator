@@ -8,7 +8,7 @@ func init() {
 	stores = []Store{Hooks, Streams, Apps}
 	installedStores = []Store{Hooks, Streams}
 	promptStore = Hooks
-	questions = []question{&notesAsked{}, &followedAsked{}, &trustAsked{}, &runsAsked{}, &hooksAsked{}, &streamsAsked{}, &appsAsked{}, &pluginsAsked{}, &signInsAsked{}, &permissionsAsked{}, &setupAsked{}, &reviewAsked{}, &blockingAsked{}, &dismissedAsked{}, &catchUpAsked{}, &gapsAsked{}, &spendAsked{}, &updateAsked{}}
+	questions = []question{&notesAsked{}, &followedAsked{}, &trustAsked{}, &runsAsked{}, &hooksAsked{}, &streamsAsked{}, &appsAsked{}, &pluginsAsked{}, &signInsAsked{}, &permissionsAsked{}, &setupAsked{}, &reviewAsked{}, &dismissedAsked{}, &catchUpAsked{}, &gapsAsked{}, &spendAsked{}, &updateAsked{}}
 	stateChanges = []StateChange{&ranRun{}, &ranEnded{}, &foundGaps{}, &dismissedGaps{}, &backfilled{}, &cameDue{}, &spendRead{}, &catchingUp{}, &trusted{}, &forgotten{},
 		&notified{}, &acknowledged{}, &delivered{}, &notificationsPruned{}, &appClosed{}, &releaseRead{}, &wokeUp{}, &pausedPastRate{}, &remembered{}, &dismissedStreamError{}}
 	acts = []act{&stopAct{}, &catchUpAct{}, &permissionAct{}, &appOpenAct{}, &pluginAppsAct{}}

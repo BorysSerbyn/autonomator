@@ -16,35 +16,32 @@ func (a *App) dependencyRows(ns []need, untrusted ...problem.Problem) []Dependen
 		for j, d := range n.users {
 			by[j] = who(d)
 		}
-		out[i] = DependencyFacts{Name: n.Name(), Called: n.called(), Off: n.Off, By: by,
-			TrustedToo: slices.ContainsFunc(untrusted, func(p problem.Problem) bool { return p.On == n.Dependency })}
-		n.describe(a, &out[i])
+		d := n.Dependency()
+		out[i] = DependencyFacts{Name: d.Name(), Called: d.called(), Off: n.off, By: by,
+			TrustedToo: slices.ContainsFunc(untrusted, func(p problem.Problem) bool { return p.On == d })}
+		d.describe(a, &out[i])
 	}
 	return out
 }
 
-type dependents struct {
-	of  map[Dependency][]DependentFacts
-	err error
-}
+type dependents map[Dependency][]DependentFacts
 
-func (a *App) dependents() dependents {
-	installations, err := a.installations()
-	out := dependents{of: map[Dependency][]DependentFacts{}, err: err}
-	for _, x := range installations {
-		for _, n := range x.Dependencies(a).needs(a) {
-			if row := (DependentFacts{x.Name(), n.Off}); !slices.Contains(out.of[n.Dependency], row) {
-				out.of[n.Dependency] = append(out.of[n.Dependency], row)
+func (g *graph) dependents() dependents {
+	out := dependents{}
+	for _, x := range installed[owner](g) {
+		for _, n := range needsBelow(x) {
+			if row := (DependentFacts{x.Name(), n.off}); !slices.Contains(out[n.Dependency()], row) {
+				out[n.Dependency()] = append(out[n.Dependency()], row)
 			}
 		}
 	}
-	for _, rows := range out.of {
+	for _, rows := range out {
 		slices.SortStableFunc(rows, func(x, y DependentFacts) int { return strings.Compare(x.Name, y.Name) })
 	}
 	return out
 }
 
-func (d dependents) on(thing Dependency) []DependentFacts { return d.of[thing] }
+func (d dependents) on(thing Dependency) []DependentFacts { return d[thing] }
 
 func namesOf(rows []DependentFacts, off bool) []string {
 	var out []string

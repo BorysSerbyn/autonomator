@@ -32,7 +32,6 @@ func (g *graph) applied(c StateChange) (after func(), err error) {
 	if err := c.Apply(g); err != nil {
 		return nil, err
 	}
-	g.refill()
 	return g.afterChange, g.save()
 }
 

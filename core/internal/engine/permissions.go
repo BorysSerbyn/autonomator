@@ -50,7 +50,7 @@ func (o *permissionObject) Key() string              { return objectKey(o.def) }
 func (o *permissionObject) Below() []Node            { return nil }
 func (o *permissionObject) definition() Dependency   { return o.def }
 
-func (o *permissionObject) gather(context.Context, *App) error { return nil }
+func (o *permissionObject) define(*App) {}
 
 func (o *permissionObject) status() permissions.Status {
 	if s := o.state.Load(); s != nil {
@@ -74,7 +74,6 @@ func (p Permission) fix() said.Text {
 }
 
 func (Permission) outcome() runstatus.Outcome { return "" }
-func (Permission) untrusted(*App) said.Text   { return said.Text{} }
 func (Permission) called() string             { return "permission" }
 func (p Permission) describe(a *App, r *DependencyFacts) {
 	v := p.view(a, dependents{})
@@ -187,11 +186,11 @@ func (q *permissionsAsked) answer(_ context.Context, g *graph) (any, error) {
 	if s := g.permission(permissions.All[0].Name).state.Load(); s != nil {
 		out.CheckedAt = &s.checkedAt
 	}
-	users := a.dependents()
+	users := g.dependents()
 	for _, info := range permissions.All {
 		if v := (Permission{info.Name}).view(a, users); all || len(v.Dependents) > 0 {
 			out.Permissions = append(out.Permissions, v)
 		}
 	}
-	return out, users.err
+	return out, nil
 }

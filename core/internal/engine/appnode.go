@@ -27,12 +27,9 @@ type appNode struct {
 	woke    atomic.Pointer[time.Time]
 	spent   atomic.Pointer[[]spend]
 	coreNotes
-	below               []Node
-	owned               []hookOwner
-	checkingPermissions *Hook
-	readingLoginPath    *Hook
-	readingRuns         *Hook
-	streams             []streams.Run
+	below   []Node
+	owned   []hookOwner
+	streams []streams.Run
 }
 
 func (g *graph) top() *appNode { return g.hold(appKey, func() Node { return &appNode{} }).(*appNode) }

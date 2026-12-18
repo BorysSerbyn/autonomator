@@ -46,7 +46,6 @@ func (s SignIn) Name() string           { return s.name }
 func (SignIn) Target() runstatus.Target { return runstatus.Target{Action: "show-setup"} }
 
 func (SignIn) outcome() runstatus.Outcome { return runstatus.OutcomeNeedsReauth }
-func (SignIn) untrusted(*App) said.Text   { return said.Text{} }
 func (SignIn) called() string             { return "sign-in" }
 func (s SignIn) describe(a *App, r *DependencyFacts) {
 	v := s.view(a, dependents{})
@@ -72,12 +71,7 @@ func (o *signInObject) Key() string              { return objectKey(o.def) }
 func (o *signInObject) Below() []Node            { return nil }
 func (o *signInObject) definition() Dependency   { return o.def }
 
-func (o *signInObject) gather(ctx context.Context, a *App) error {
-	if o.state.Load() != nil {
-		return nil
-	}
-	return readSignIn(ctx, a, o)
-}
+func (o *signInObject) define(*App) {}
 
 func readSignIn(_ context.Context, a *App, n Node) error {
 	o := n.(*signInObject)
@@ -153,14 +147,14 @@ func (a *App) SignInViews() ([]SignInFacts, error) {
 
 func (*signInsAsked) answer(_ context.Context, g *graph) (any, error) {
 	a := g.current()
-	set, users := a.SignIns(), a.dependents()
+	set, users := a.SignIns(), g.dependents()
 	out := []SignInFacts{}
 	for _, x := range set.List {
 		if r := g.signIn(x.Name); r != nil && x.Listed(r.state) {
 			out = append(out, SignIn{x.Name}.view(a, users))
 		}
 	}
-	return out, users.err
+	return out, nil
 }
 
 func (a *App) SignIns() *signin.Set {

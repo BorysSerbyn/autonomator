@@ -17,7 +17,6 @@ type Dependency interface {
 	problem.Thing
 	object() object
 	outcome() runstatus.Outcome
-	untrusted(a *App) said.Text
 	called() string
 	describe(a *App, r *DependencyFacts)
 }
@@ -51,70 +50,62 @@ type Dependencies []row
 func (ds *Dependencies) Add(d Dependency, off bool) { *ds = append(*ds, row{d, off}) }
 
 type need struct {
-	row
+	edge
 	users []Named
 }
 
-func (ds Dependencies) needs(a *App) []need {
+func (n need) Dependency() Dependency { return n.to.(object).definition() }
+
+func needsOf(heads []edge) []need {
 	var out []need
-	at := map[row]int{}
-	var visit func(ds Dependencies, by Named)
-	visit = func(ds Dependencies, by Named) {
-		for _, d := range ds {
-			i, seen := at[d]
+	at := map[edge]int{}
+	var visit func(es []edge, by Named)
+	visit = func(es []edge, by Named) {
+		for _, e := range es {
+			i, seen := at[e]
 			if !seen {
-				i, at[d] = len(out), len(out)
-				out = append(out, need{row: d})
+				i, at[e] = len(out), len(out)
+				out = append(out, need{edge: e})
 			}
 			if !slices.Contains(out[i].users, by) {
 				out[i].users = append(out[i].users, by)
 			}
-			if sub, ok := d.Dependency.(Dependent); ok && !seen {
-				visit(sub.Dependencies(a), sub)
+			if l, ok := e.to.(linked); ok && !seen {
+				visit(l.edges(), e.to.(object).definition().(Named))
 			}
 		}
 	}
-	visit(ds, nil)
+	visit(heads, nil)
 	return out
 }
 
-func (g *graph) unmet(ds Dependencies) []problem.Problem { return unmetIn(g.nodes(ds)) }
+func needsBelow(n Node) []need {
+	if l, ok := n.(linked); ok {
+		return needsOf(l.edges())
+	}
+	return nil
+}
 
 func unmetIn(ns []Node) []problem.Problem {
 	var out []problem.Problem
 	for _, n := range blockedBelow(ns) {
-		p := problem.Blocking(n.Problems())
-		p.On = n.(object).definition()
-		out = append(out, *p)
+		out = append(out, *blocking(n))
 	}
 	return out
 }
 
-func (g *graph) blocking(d Dependency) *problem.Problem {
-	p := problem.Blocking(g.object(d).Problems())
+func blocking(n Node) *problem.Problem {
+	p := problem.Blocking(n.Problems())
 	if p != nil {
-		p.On = d
+		p.On = n.(object).definition()
 	}
 	return p
 }
 
-func (g *graph) untrustedIn(a *App, ns []need) []problem.Problem {
-	var out []problem.Problem
-	for _, n := range ns {
-		if n.untrusted(a).IsZero() || slices.ContainsFunc(out, func(o problem.Problem) bool { return o.On == n.Dependency }) {
-			continue
-		}
-		if p := g.blocking(n.Dependency); p != nil {
-			out = append(out, *p)
-		}
-	}
-	return out
-}
-
 func conflictIn(ns []need) *problem.Problem {
 	for _, n := range ns {
-		if !n.Off && slices.ContainsFunc(ns, func(o need) bool { return o.row == row{n.Dependency, true} }) {
-			return &problem.Problem{What: said.T("needs the app " + n.Name() + " running and holds it closed: an app can't be both for one run"), Severity: problem.Error}
+		if !n.off && slices.ContainsFunc(ns, func(o need) bool { return o.edge == edge{n.to, true} }) {
+			return &problem.Problem{What: said.T("needs the app " + n.to.Name() + " running and holds it closed: an app can't be both for one run"), Severity: problem.Error}
 		}
 	}
 	return nil
@@ -142,25 +133,20 @@ func (e waitError) Error() string { return e.reason }
 
 func objectKey(d Dependency) string { return d.called() + ":" + d.Name() }
 
-func (ds Dependencies) meet(ctx context.Context, a *App, c claim, blocking func() (map[string]problem.Problem, error)) ([]turnStep, error) {
-	ns := ds.needs(a)
+func meet(ctx context.Context, a *App, ns []need, c claim) ([]turnStep, error) {
 	if p := conflictIn(ns); p != nil {
 		return nil, p.Err()
 	}
-	slices.SortStableFunc(ns, func(x, y need) int { return strings.Compare(x.Name(), y.Name()) })
+	slices.SortStableFunc(ns, func(x, y need) int { return strings.Compare(x.to.Name(), y.to.Name()) })
 	steps := make([]turnStep, len(ns))
 	for i, n := range ns {
 		steps[i] = func() (func(), error) {
-			unmet, err := blocking()
-			if err != nil {
-				return nil, err
+			d := n.Dependency()
+			if p := blocking(n.to); p != nil {
+				return nil, unmetError{*p, cmp.Or(d.outcome(), runstatus.OutcomeFailed)}
 			}
-			if p, ok := unmet[objectKey(n.Dependency)]; ok {
-				p.On = n.Dependency
-				return nil, unmetError{p, cmp.Or(n.outcome(), runstatus.OutcomeFailed)}
-			}
-			if r, ok := n.Dependency.(Resolvable); ok {
-				return r.Resolve(ctx, a, n.Off, c)
+			if r, ok := d.(Resolvable); ok {
+				return r.Resolve(ctx, a, n.off, c)
 			}
 			return func() {}, nil
 		}

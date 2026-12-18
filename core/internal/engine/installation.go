@@ -205,19 +205,6 @@ func (a *App) find(s Store, name string) (Installation, error) {
 	return nil, s.missing(a, name, have)
 }
 
-func (a *App) installations() ([]Installation, error) {
-	var out []Installation
-	var first error
-	for _, s := range installedStores {
-		installations, _, err := a.installed(s)
-		if first == nil {
-			first = err
-		}
-		out = append(out, installations...)
-	}
-	return out, first
-}
-
 func (a *App) loaded(s Store, name string) (Installation, *problem.Problem) {
 	x, err := a.find(s, name)
 	var broken Broken
