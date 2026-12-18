@@ -211,7 +211,7 @@ func untrustedIn(ns []need) []problem.Problem {
 	var out []problem.Problem
 	for _, n := range ns {
 		o, ok := n.to.(owner)
-		if !ok || slices.ContainsFunc(out, func(p problem.Problem) bool { return p.On == n.Dependency() }) {
+		if !ok || slices.ContainsFunc(out, func(p problem.Problem) bool { return p.On == n.to }) {
 			continue
 		}
 		if why, _ := o.own().trustState(); why.IsZero() {

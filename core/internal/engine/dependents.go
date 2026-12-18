@@ -16,7 +16,7 @@ func (a *App) dependencyRows(ns []need, untrusted ...problem.Problem) []Dependen
 		for j, d := range n.users {
 			by[j] = who(d)
 		}
-		d := n.Dependency()
+		d := n.to
 		out[i] = DependencyFacts{Name: d.Name(), Called: d.called(), Off: n.off, By: by,
 			TrustedToo: slices.ContainsFunc(untrusted, func(p problem.Problem) bool { return p.On == d })}
 		d.describe(a, &out[i])
@@ -30,8 +30,8 @@ func (g *graph) dependents() dependents {
 	out := dependents{}
 	for _, x := range installed[owner](g) {
 		for _, n := range needsBelow(x) {
-			if row := (DependentFacts{x.Name(), n.off}); !slices.Contains(out[n.Dependency()], row) {
-				out[n.Dependency()] = append(out[n.Dependency()], row)
+			if row := (DependentFacts{x.Name(), n.off}); !slices.Contains(out[n.to], row) {
+				out[n.to] = append(out[n.to], row)
 			}
 		}
 	}

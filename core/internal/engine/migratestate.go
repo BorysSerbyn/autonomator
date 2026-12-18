@@ -86,7 +86,7 @@ func intoOwners[T any](raw []byte, field string, g *graph, put func(o owner, v T
 		}
 	}
 	for name, v := range old {
-		if o, err := g.owner(name); err == nil {
+		if o := g.installedOwner(name); o != nil {
 			put(o, v)
 		}
 	}

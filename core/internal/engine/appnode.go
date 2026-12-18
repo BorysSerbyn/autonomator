@@ -32,7 +32,10 @@ type appNode struct {
 	streams []streams.Run
 }
 
-func (g *graph) top() *appNode { return g.hold(appKey, func() Node { return &appNode{} }).(*appNode) }
+func (g *graph) top() *appNode {
+	n, _ := known(g, &appNode{})
+	return n
+}
 
 type daemonReading struct {
 	problem        said.Text
@@ -54,7 +57,7 @@ type backendReading struct {
 	usageUnread bool
 }
 
-func readBackend(_ context.Context, a *App, n Node) error {
+func readBackend(_ context.Context, a *App, n *appNode) error {
 	r := backendReading{}
 	b, err := a.Backend()
 	if err == nil {
@@ -66,7 +69,7 @@ func readBackend(_ context.Context, a *App, n Node) error {
 	if ok && !installed {
 		r.usageWhy, r.usageUnread = why, true
 	}
-	n.(*appNode).backend.Store(&r)
+	n.backend.Store(&r)
 	return err
 }
 

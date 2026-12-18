@@ -1,10 +1,9 @@
 package engine
 
 import (
-	"context"
+	"fmt"
 	"os"
 	"strings"
-	"sync"
 
 	"github.com/BorysSerbyn/autonomator/core/serve"
 
@@ -30,16 +29,23 @@ func (g *graph) reload(next func() (*App, error)) error {
 	}
 	err = g.install()
 	g.defineAll()
-	g.defineObjects()
 	g.forgetUnreached(g.reached())
 	return err
 }
 
+func (g *graph) loadAgain() error {
+	return g.reload(func() (*App, error) {
+		a := g.current()
+		b, err := Load(a.Layout.Config(), a.builtin, a.Plugins.Secrets)
+		if err == nil {
+			b.read()
+		}
+		return b, err
+	})
+}
+
 func (g *graph) reached() map[string]bool {
 	out := map[string]bool{}
-	for _, d := range everySignIn(g.current()) {
-		out[g.object(d.Dependency).Key()] = true
-	}
 	var heads []edge
 	for _, n := range installed[linked](g) {
 		heads = append(heads, n.edges()...)
@@ -68,22 +74,22 @@ func ownStream(l Layout, name string, args ...string) streams.Run {
 	}}
 }
 
-var owned sync.Map
-
-func (a *App) OwnState() {
-	if a.graph != nil {
-		return
+func (g *graph) owner(name string) (owner, error) {
+	if o := g.installedOwner(name); o != nil {
+		return o, nil
 	}
-	if g, ok := owned.Load(a.Layout.Data()); ok {
-		a.graph = g.(*graph)
-		return
+	_ = g.loadAgain()
+	if o := g.installedOwner(name); o != nil {
+		return o, nil
 	}
-	a.graph = graphFrom(a)
-	a.graph.load(a)
-	owned.Store(a.Layout.Data(), a.graph)
+	return nil, fmt.Errorf("nothing named %q is installed", name)
 }
 
-func readDataFolder(_ context.Context, a *App, n Node) error {
-	n.(*appNode).folder.Store(&folderReading{migration: a.MigrationProblem(), leftAsIs: a.Layout.LeftAsIs(), secrets: a.SecretsProblems()})
+func (g *graph) installedOwner(name string) owner {
+	for _, o := range installed[owner](g) {
+		if o.Name() == name {
+			return o
+		}
+	}
 	return nil
 }

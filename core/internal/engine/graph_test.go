@@ -28,7 +28,7 @@ func TestAProblemLivesOnTheBrokenThingAndPassesUpThroughWhatIsOn(t *testing.T) {
 		t.Helper()
 		b := a.reloaded(t)
 		j := b.graph.judgement(time.Now())
-		return slices.DeleteFunc(problemsBelow(of(j.top)), func(p problem.Problem) bool { return p.On != ExternalApp{"cal-app"} })
+		return slices.DeleteFunc(problemsBelow(of(j.top)), func(p problem.Problem) bool { return p.On.(Node).Key() != "app:cal-app" })
 	}
 	top := func(n *appNode) Node { return n }
 	hook := func(name string) func(*appNode) Node {
@@ -141,7 +141,11 @@ func gather(g *graph, what string) {
 	}
 }
 
-func gatheringGraph() *graph { return newGraph().gathering(Layout{}, func() error { return nil }) }
+func gatheringGraph() *graph {
+	g := newGraph()
+	g.hold(&appNode{})
+	return g.gathering(Layout{}, func() error { return nil })
+}
 
 func TestOnlyTheHeartbeatMovesValidUntil(t *testing.T) {
 	a := testApp(t)

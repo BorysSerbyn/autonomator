@@ -123,9 +123,14 @@ func (q *catchUpAsked) answer(_ context.Context, g *graph) (any, error) {
 	}
 	var stream []problem.Problem
 	if on := x.On(); on != nil {
-		stream = problemsBelow(g.object(Stream{on.Stream}))
+		s, _ := known(g, &Stream{name: on.Stream})
+		stream = problemsBelow(s)
 	}
-	for _, p := range g.assess(x).Problems() {
+	rd, err := g.assess(x.Name())
+	if err != nil {
+		return nil, err
+	}
+	for _, p := range rd.Problems() {
 		if !slices.ContainsFunc(stream, func(s problem.Problem) bool { return s.On == p.On }) {
 			return nil, fmt.Errorf("%s can't run: %w", x.Name(), p.Err())
 		}

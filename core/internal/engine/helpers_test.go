@@ -240,7 +240,7 @@ func reloaded(t *testing.T, a *App) *App {
 
 func signInsRead(a *App) {
 	g := a.graph.load(a)
-	for _, n := range g.of(SignIn{}.called()) {
+	for _, n := range allKept[*SignIn](g) {
 		_ = readSignIn(context.Background(), a, n)
 	}
 }

@@ -2,6 +2,7 @@ package engine
 
 import (
 	"bytes"
+	"context"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -184,13 +185,10 @@ func joined(err error) []error {
 var errLeftForDaemon = errors.New("left for the daemon, which moves it as it next loads what's installed")
 
 func (a *App) state() (*graph, error) {
-	switch {
-	case a.graph != nil:
-		return a.graph, nil
-	case filelock.Held(a.Layout.DaemonLock()):
+	if a.graph == nil {
 		return nil, errLeftForDaemon
 	}
-	return graphFrom(a), nil
+	return a.graph, nil
 }
 
 func (l Layout) MigrationLeft() string { return l.in("migration-left.json") }
@@ -420,4 +418,9 @@ func editKey(text, key string, edit func(value string) string) string {
 		return strings.Join(lines[:i], "") + key + ":" + edit(value) + strings.Join(lines[j:], "")
 	}
 	return text
+}
+
+func readDataFolder(_ context.Context, a *App, n *appNode) error {
+	n.folder.Store(&folderReading{migration: a.MigrationProblem(), leftAsIs: a.Layout.LeftAsIs(), secrets: a.SecretsProblems()})
+	return nil
 }

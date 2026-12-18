@@ -32,12 +32,11 @@ func (x *stream) Source() string      { return x.parsed.Source }
 func (x *stream) Settings() []settings.Setting {
 	return settings.StreamSettings(settingKey(Streams.Name(), x.parsed.Name, ""))
 }
-func (x *stream) Store() Store                   { return Streams }
-func (x *stream) Section() string                { return Streams.Name() }
-func (x *stream) secretPrefix() string           { return Streams.Noun() }
-func (x *stream) secrets() []programs.Secret     { return x.parsed.Program.Secrets }
-func (x *stream) Dependencies(*App) Dependencies { return programDependencies(x.parsed.Program) }
-func (x *stream) turnOn(*App) (TurnOn, error)    { return TurnOn{}, nil }
+func (x *stream) Store() Store                { return Streams }
+func (x *stream) Section() string             { return Streams.Name() }
+func (x *stream) secretPrefix() string        { return Streams.Noun() }
+func (x *stream) secrets() []programs.Secret  { return x.parsed.Program.Secrets }
+func (x *stream) turnOn(*App) (TurnOn, error) { return TurnOn{}, nil }
 
 func (x *stream) approval(*App) (trust.Approval, error) {
 	sum, err := programs.Checksum(x.parsed.Program.Executable)
@@ -59,10 +58,7 @@ func (x *stream) approval(*App) (trust.Approval, error) {
 
 type streamStore struct{ place }
 
-func (s *streamStore) holder(g *graph, name string) owner {
-	d := Stream{name}
-	return g.hold(d.called()+":"+name, func() Node { return d.object() }).(owner)
-}
+func (s *streamStore) node(_ *graph, name string) owner { return &Stream{name: name} }
 
 func (s *streamStore) load(l Layout) ([]Installation, []Broken, error) {
 	set, err := read.Streams(l.Streams())
@@ -106,19 +102,32 @@ func (theClock) replay(l occurrence.Listening, hook string, to time.Time) (iter.
 
 func (theClock) paused(*App) string { return "" }
 
-type Stream struct{ name string }
+type Stream struct {
+	name    string
+	defined atomic.Pointer[streamDefinition]
+	failing atomic.Pointer[said.Text]
+	links
+	installationState
+	met
+}
 
-func (s Stream) Name() string             { return s.name }
-func (s Stream) Target() runstatus.Target { return runstatus.Target{Stream: s.name}.Aimed("") }
-func (s Stream) Named() said.Text         { return said.T("its stream " + s.name) }
+type streamDefinition struct {
+	unusable *problem.Problem
+	paused   bool
+}
 
-func (Stream) called() string { return "stream" }
+func (s *Stream) Name() string             { return s.name }
+func (s *Stream) Key() string              { return dependencyKey(s) }
+func (s *Stream) Target() runstatus.Target { return runstatus.Target{Stream: s.name}.Aimed("") }
+func (s *Stream) Named() said.Text         { return said.T("its stream " + s.name) }
 
-func (Stream) replay(occurrence.Listening, string, time.Time) (iter.Seq[occurrence.Expected], bool) {
+func (*Stream) called() string { return "stream" }
+
+func (*Stream) replay(occurrence.Listening, string, time.Time) (iter.Seq[occurrence.Expected], bool) {
 	return nil, false
 }
 
-func (s Stream) paused(a *App) string {
+func (s *Stream) paused(a *App) string {
 	if found, err := a.FindStream(s.name); err == nil {
 		if on, err := a.Enabled(StreamInstallation(found)); err == nil && !on {
 			return "paused"
@@ -127,14 +136,7 @@ func (s Stream) paused(a *App) string {
 	return ""
 }
 
-func (s Stream) Dependencies(a *App) Dependencies {
-	if found, err := a.FindStream(s.name); err == nil {
-		return programDependencies(found.Program)
-	}
-	return nil
-}
-
-func (s Stream) view(a *App, users dependents) StreamFacts {
+func (s *Stream) view(a *App, users dependents) StreamFacts {
 	v := StreamFacts{Name: s.name, Dependents: users.on(s)}
 	x, p := a.loaded(Streams, s.name)
 	if p != nil {
@@ -144,16 +146,15 @@ func (s Stream) view(a *App, users dependents) StreamFacts {
 	}
 	found := x.(*stream).parsed
 	v.Path, v.Description, v.Mode, v.Program = found.Path, found.Description, found.Mode, programView(a, Streams.Noun(), found.Program)
-	o := a.graph.object(s).(*streamObject)
-	nodes := needsBelow(o)
+	nodes := needsBelow(s)
 	untrusted := untrustedIn(nodes)
 	v.Dependencies, v.Undeclared = a.dependencyRows(nodes, untrusted...), StreamUndeclared(found)
-	v.Held = a.streamHeld(o)
+	v.Held = a.streamHeld(s)
 	if found.Mode == streams.ModePoll {
 		v.Interval, v.Timeout = settings.DurationText(found.Interval), settings.DurationText(found.Timeout)
 	}
 	v.Enabled, _ = a.Enabled(x)
-	rv, err := o.review()
+	rv, err := s.review()
 	v.Changes = rv.Changes
 	switch why, p := rv.state(TrustCommand(x), err); {
 	case !why.IsZero():
@@ -187,13 +188,13 @@ func (s Stream) view(a *App, users dependents) StreamFacts {
 	return v
 }
 
-func (s Stream) describe(a *App, r *DependencyFacts) {
+func (s *Stream) describe(a *App, r *DependencyFacts) {
 	v := s.view(a, dependents{})
 	v.Dependencies = nil
 	r.Stream = &v
 }
 
-func (Stream) outcome() runstatus.Outcome { return "" }
+func (*Stream) outcome() runstatus.Outcome { return "" }
 
 type streamsAsked struct{ Names []string }
 
@@ -210,51 +211,36 @@ func (q *streamsAsked) answer(_ context.Context, g *graph) (any, error) {
 	users := g.dependents()
 	out := make([]StreamFacts, len(q.Names))
 	for i, name := range q.Names {
-		out[i] = Stream{name}.view(a, users)
+		s, _ := known(g, &Stream{name: name})
+		out[i] = s.view(a, users)
 	}
 	return out, nil
 }
 
-type streamObject struct {
-	def     Stream
-	defined atomic.Pointer[streamDefinition]
-	failing atomic.Pointer[said.Text]
-	links
-	installationState
-}
+func (s *Stream) held() bool { d := s.defined.Load(); return d != nil && d.paused }
 
-type streamDefinition struct {
-	unusable *problem.Problem
-	paused   bool
-}
-
-func (s Stream) object() object { return &streamObject{def: s} }
-
-func (o *streamObject) Name() string             { return o.def.name }
-func (o *streamObject) Target() runstatus.Target { return o.def.Target() }
-func (o *streamObject) Key() string              { return objectKey(o.def) }
-func (o *streamObject) definition() Dependency   { return o.def }
-
-func (o *streamObject) held() bool { d := o.defined.Load(); return d != nil && d.paused }
-
-func (o *streamObject) define(a *App) {
-	d := streamDefinition{paused: o.def.paused(a) != ""}
-	x, unusable := a.loaded(Streams, o.def.name)
+func (s *Stream) define(g *graph) {
+	a := g.current()
+	d := streamDefinition{paused: s.paused(a) != ""}
+	x, unusable := a.loaded(Streams, s.name)
+	var below Dependencies
 	if d.unusable = unusable; x != nil {
-		o.approve(a, x)
+		s.approve(a, x)
+		below = programDependencies(x.(*stream).parsed.Program)
 	}
-	o.defined.Store(&d)
+	s.link(g.nodes(below))
+	s.defined.Store(&d)
 }
 
-func (o *streamObject) Problems() []problem.Problem {
-	d, name := o.defined.Load(), o.def.name
+func (s *Stream) Problems() []problem.Problem {
+	d, name := s.defined.Load(), s.name
 	if d == nil {
 		return nil
 	}
 	var out []problem.Problem
 	p := d.unusable
 	if p == nil {
-		_, p = o.trustState()
+		_, p = s.trustState()
 	}
 	if p == nil && d.paused {
 		p = &problem.Problem{What: said.T("is paused"), Fix: said.T(said.Cmd("streams", "resume", name)), Severity: problem.Error}
@@ -264,16 +250,18 @@ func (o *streamObject) Problems() []problem.Problem {
 		blocked.What, blocked.Blocks = said.T("the stream "+name+" ", p.What), true
 		out = append(out, blocked)
 	}
-	if failing := o.failing.Load(); failing != nil && !failing.IsZero() {
+	if failing := s.failing.Load(); failing != nil && !failing.IsZero() {
 		out = append(out, problem.Problem{What: said.T("the stream "+name+" is failing: ", *failing), Severity: problem.Error})
 	}
 	return out
 }
 
-func (a *App) streamHeld(o *streamObject) string {
-	for _, n := range needsBelow(o) {
-		if by := a.heldBy(n.to.Name()); n.Dependency() == (ExternalApp{n.to.Name()}) && !n.off && len(by) > 0 {
-			return heldText(n.to.Name(), by)
+func (a *App) streamHeld(s *Stream) string {
+	for _, n := range needsBelow(s) {
+		if _, app := n.to.(*ExternalApp); app && !n.off {
+			if by := a.heldBy(n.to.Name()); len(by) > 0 {
+				return heldText(n.to.Name(), by)
+			}
 		}
 	}
 	return ""
@@ -386,28 +374,29 @@ func (c *dismissedStreamError) Apply(g *graph) error {
 	if r := g.streams.Load(); r == nil || !r.Dismiss(c.Name) {
 		return errors.New("the stream " + c.Name + " has no error to dismiss")
 	}
-	g.object(Stream{c.Name}).(*streamObject).failing.Store(nil)
+	if s, ok := known(g, &Stream{name: c.Name}); ok {
+		s.failing.Store(nil)
+	}
 	return nil
 }
 
 func (g *graph) readStreams(states map[string]*streams.StreamState) {
 	a := g.current()
-	for _, o := range installed[*streamObject](g) {
+	for _, s := range installed[*Stream](g) {
 		var failing *said.Text
-		if st := states[o.def.name]; st != nil && a.streamHeld(o) == "" {
+		if st := states[s.name]; st != nil && a.streamHeld(s) == "" {
 			f := st.Failing()
 			failing = &f
 		}
-		o.failing.Store(failing)
+		s.failing.Store(failing)
 	}
 }
 
 func (a *App) DismissStreamError(name string) error { return a.change(&dismissedStreamError{name}) }
 
-func readAppRunning(ctx context.Context, a *App, n Node) error {
-	o := n.(*externalAppObject)
-	d, err := a.FindExternalApp(o.def.name)
-	if err != nil || !a.graph.neededRunning(o) || len(a.heldBy(o.def.name)) > 0 || a.appScriptsTrusted(d) != nil {
+func readAppRunning(ctx context.Context, a *App, o *ExternalApp) error {
+	d, err := a.FindExternalApp(o.name)
+	if err != nil || !a.graph.neededRunning(o) || len(a.heldBy(o.name)) > 0 || a.appScriptsTrusted(d) != nil {
 		o.stopped.Store(nil)
 		return nil
 	}
@@ -420,8 +409,8 @@ func readAppRunning(ctx context.Context, a *App, n Node) error {
 	return nil
 }
 
-func (g *graph) neededRunning(o *externalAppObject) bool {
-	return slices.ContainsFunc(installed[*streamObject](g), func(s *streamObject) bool {
+func (g *graph) neededRunning(o *ExternalApp) bool {
+	return slices.ContainsFunc(installed[*Stream](g), func(s *Stream) bool {
 		return slices.ContainsFunc(needsBelow(s), func(n need) bool { return n.edge == edge{o, false} })
 	})
 }

@@ -128,11 +128,11 @@ func (a *App) readSpend() error {
 
 var measureUsage = func(ctx context.Context, a *App) (usage.Report, error) { return a.Usage(ctx, time.Now()) }
 
-func readUsage(ctx context.Context, a *App, n Node) error {
+func readUsage(ctx context.Context, a *App, n *appNode) error {
 	r, err := measureUsage(ctx, a)
 	if err != nil {
 		return err
 	}
-	n.(*appNode).usage.Store(&r)
+	n.usage.Store(&r)
 	return nil
 }

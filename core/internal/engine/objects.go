@@ -16,8 +16,7 @@ import (
 
 type object interface {
 	Node
-	definition() Dependency
-	define(a *App)
+	define(g *graph)
 }
 
 type saver interface {
@@ -63,7 +62,7 @@ type hookOwner interface {
 }
 
 type edge struct {
-	to  Node
+	to  Dependency
 	off bool
 }
 
@@ -106,70 +105,78 @@ func (g *graph) forget(name string) {
 	defer g.mu.Unlock()
 	for key, n := range g.kept {
 		if _, ok := n.(owner); ok && n.Name() == name {
-			delete(g.kept, key)
-			delete(g.saved, key)
+			g.drop(key)
 		}
 	}
 }
 
-func (g *graph) made(key string, made func() Node) Node {
-	n := made()
-	g.kept[key] = n
-	if sv, ok := n.(saver); ok {
-		if err := sv.restore(g.saved, key); err != nil {
-			logf("state: %s: %v", key, err)
+func (g *graph) drop(key string) {
+	delete(g.kept, key)
+	delete(g.saved, key)
+}
+
+func keep[T Node](g *graph, n T) T {
+	g.mu.Lock()
+	kept, ok := g.kept[n.Key()].(T)
+	if !ok {
+		kept = n
+		g.kept[n.Key()] = n
+		if sv, saves := Node(n).(saver); saves {
+			if err := sv.restore(g.saved, n.Key()); err != nil {
+				logf("state: %s: %v", n.Key(), err)
+			}
 		}
+	}
+	g.mu.Unlock()
+	if !ok {
+		if o, defines := Node(n).(object); defines {
+			o.define(g)
+		}
+		g.regather.Store(true)
+	}
+	return kept
+}
+
+func known[T Node](g *graph, n T) (T, bool) {
+	g.mu.Lock()
+	defer g.mu.Unlock()
+	if kept, ok := g.kept[n.Key()].(T); ok {
+		return kept, true
+	}
+	return n, false
+}
+
+func (g *graph) hold(n Node) Node {
+	n = keep(g, n)
+	g.mu.Lock()
+	defer g.mu.Unlock()
+	g.installed[n.Key()] = true
+	if g.installing != nil {
+		g.installing[n.Key()] = true
 	}
 	return n
 }
 
-func (g *graph) keep(key string, made func() Node) (n Node, kept bool) {
-	g.mu.Lock()
-	defer g.mu.Unlock()
-	n, kept = g.kept[key]
-	if !kept {
-		n = g.made(key, made)
-	}
-	return n, kept
-}
-
-func (g *graph) object(d Dependency) object {
-	n, kept := g.keep(objectKey(d), func() Node { return d.object() })
-	o := n.(object)
-	if !kept {
-		g.defineObject(o)
-		g.regather.Store(true)
-	}
-	return o
-}
-
-func (g *graph) defineObject(o object) {
-	o.define(g.current())
-	if sub, ok := o.definition().(Dependent); ok {
-		o.(linked).link(g.nodes(sub.Dependencies(g.current())))
+func (g *graph) defineAll() {
+	for _, o := range allKept[object](g) {
+		o.define(g)
 	}
 }
 
-func (g *graph) defineObjects() {
-	g.mu.Lock()
-	var all []object
-	for _, n := range g.kept {
-		if o, ok := n.(object); ok {
-			all = append(all, o)
-		}
-	}
-	g.mu.Unlock()
-	for _, o := range all {
-		g.defineObject(o)
-	}
+func allKept[T Node](g *graph) []T {
+	return nodesWhere[T](g, func(string) bool { return true })
 }
 
 func installed[T Node](g *graph) []T {
+	return nodesWhere[T](g, func(key string) bool { return g.installed[key] })
+}
+
+func nodesWhere[T Node](g *graph, with func(key string) bool) []T {
 	g.mu.Lock()
 	defer g.mu.Unlock()
 	var out []T
 	for key, n := range g.kept {
-		if t, ok := n.(T); ok && g.installed[key] {
+		if t, ok := n.(T); ok && with(key) {
 			out = append(out, t)
 		}
 	}
@@ -177,22 +184,10 @@ func installed[T Node](g *graph) []T {
 	return out
 }
 
-func (g *graph) of(kind string) []Node {
-	g.mu.Lock()
-	defer g.mu.Unlock()
-	var out []Node
-	for _, n := range g.kept {
-		if o, ok := n.(object); ok && o.definition().called() == kind {
-			out = append(out, n)
-		}
-	}
-	return out
-}
-
 func (g *graph) nodes(ds Dependencies) []edge {
 	out := make([]edge, len(ds))
 	for i, d := range ds {
-		out[i] = edge{g.object(d.Dependency), d.Off}
+		out[i] = edge{keep(g, d.to), d.off}
 	}
 	return out
 }
@@ -243,20 +238,6 @@ func (s *installationState) restore(states atomicfile.States, key string) error 
 	s.trusted.Store(v.Trust)
 	s.pausedPastRate.Store(v.PausedPastRate)
 	return err
-}
-
-func (g *graph) hold(key string, made func() Node) Node {
-	g.mu.Lock()
-	defer g.mu.Unlock()
-	n, ok := g.kept[key]
-	if !ok {
-		n = g.made(key, made)
-	}
-	g.installed[key] = true
-	if g.installing != nil {
-		g.installing[key] = true
-	}
-	return n
 }
 
 func copied[T any](p *T) *T {

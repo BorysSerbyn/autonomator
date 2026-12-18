@@ -5,6 +5,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"sync"
 	"time"
 
 	"github.com/BorysSerbyn/autonomator/core/internal/said"
@@ -241,4 +242,20 @@ func (p *pass) add(rd Readiness) {
 	if hears := h.Trigger().On; on && hears != nil {
 		p.listening[hears.Stream] = append(p.listening[hears.Stream], rd.node)
 	}
+}
+
+var owned sync.Map
+
+func (a *App) OwnState() {
+	if a.graph != nil {
+		return
+	}
+	if g, ok := owned.Load(a.Layout.Data()); ok {
+		a.graph = g.(*graph)
+		return
+	}
+	a.graph = graphFrom(a)
+	a.graph.load(a)
+	_ = a.graph.apply(changing(func(g *graph) error { return a.Layout.migrateOnce(a.Plugins.Secrets, g) }))
+	owned.Store(a.Layout.Data(), a.graph)
 }

@@ -36,7 +36,7 @@ func appRecordsInState(a *App, _ secrets.Store) error {
 			}
 			closed.ReopenFailed = &reopenFailure{Why: why, At: info.ModTime()}
 		}
-		g.externalApp(e.Name()).closed.CompareAndSwap(nil, closed)
+		keep(g, &ExternalApp{name: e.Name()}).closed.CompareAndSwap(nil, closed)
 	}
 	if err := g.save(); err != nil {
 		return err

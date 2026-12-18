@@ -27,66 +27,58 @@ var (
 	permissionPane       = sysenv.PermissionPane
 )
 
-type Permission struct{ id string }
-
-func (p Permission) Name() string           { return p.id }
-func (Permission) Target() runstatus.Target { return runstatus.Target{Action: "show-setup"} }
-
-type permissionObject struct {
-	def   Permission
+type Permission struct {
+	id    string
 	state atomic.Pointer[permissionState]
+	met
 }
+
+func (p *Permission) Name() string           { return p.id }
+func (p *Permission) Key() string            { return dependencyKey(p) }
+func (*Permission) Target() runstatus.Target { return runstatus.Target{Action: "show-setup"} }
+func (*Permission) Below() []Node            { return nil }
 
 type permissionState struct {
 	status    permissions.Status
 	checkedAt time.Time
 }
 
-func (p Permission) object() object { return &permissionObject{def: p} }
-
-func (o *permissionObject) Name() string             { return o.def.id }
-func (o *permissionObject) Target() runstatus.Target { return o.def.Target() }
-func (o *permissionObject) Key() string              { return objectKey(o.def) }
-func (o *permissionObject) Below() []Node            { return nil }
-func (o *permissionObject) definition() Dependency   { return o.def }
-
-func (o *permissionObject) define(*App) {}
-
-func (o *permissionObject) status() permissions.Status {
-	if s := o.state.Load(); s != nil {
+func (p *Permission) status() permissions.Status {
+	if s := p.state.Load(); s != nil {
 		return s.status
 	}
 	return permissions.NotChecked
 }
 
-func (o *permissionObject) Problems() []problem.Problem {
-	if !o.status().Blocks() {
+func (p *Permission) Problems() []problem.Problem {
+	if !p.status().Blocks() {
 		return nil
 	}
-	return []problem.Problem{{Fix: o.def.fix(), What: said.T("the " + permissions.Label(o.def.id) + " permission isn't allowed for " + product.Name), Severity: problem.Error, Setup: true, Blocks: true}}
+	return []problem.Problem{{Fix: p.fix(), What: said.T("the " + permissions.Label(p.id) + " permission isn't allowed for " + product.Name), Severity: problem.Error, Setup: true, Blocks: true}}
 }
 
-func (p Permission) fix() said.Text {
+func (p *Permission) fix() said.Text {
 	if where, url := permissionPane(p.id); url == "" {
 		return said.T(strings.TrimRight("turn it on for "+product.Name+" "+where, " "))
 	}
 	return said.T(said.Cmd("permissions", "request", p.id))
 }
 
-func (Permission) outcome() runstatus.Outcome { return "" }
-func (Permission) called() string             { return "permission" }
-func (p Permission) describe(a *App, r *DependencyFacts) {
-	v := p.view(a, dependents{})
+func (*Permission) outcome() runstatus.Outcome { return "" }
+func (*Permission) called() string             { return "permission" }
+func (p *Permission) describe(_ *App, r *DependencyFacts) {
+	v := p.view(dependents{})
 	r.Permission = &v
 }
 
-func (g *graph) permission(name string) *permissionObject {
-	return g.hold(objectKey(Permission{name}), func() Node { return Permission{name}.object() }).(*permissionObject)
+func (g *graph) permission(name string) *Permission {
+	p, _ := known(g, &Permission{id: name})
+	return p
 }
 
 func (g *graph) holdPermissions() {
 	for _, name := range permissions.Names() {
-		g.permission(name)
+		g.hold(&Permission{id: name})
 	}
 }
 
@@ -97,10 +89,10 @@ func (g *graph) checkPermissions() {
 	}
 }
 
-func (p Permission) view(a *App, users dependents) PermissionFacts {
+func (p *Permission) view(users dependents) PermissionFacts {
 	where, url := permissionPane(p.id)
 	v := PermissionFacts{Permission: p.id, Label: permissions.Label(p.id), Where: where, SettingsURL: url, Fix: p.fix(), Dependents: users.on(p)}
-	v.stated(a.graph.permission(p.id).status())
+	v.stated(p.status())
 	return v
 }
 
@@ -181,14 +173,14 @@ func (a *App) PermissionReport(all bool) (PermissionReportFacts, error) {
 }
 
 func (q *permissionsAsked) answer(_ context.Context, g *graph) (any, error) {
-	a, all := g.current(), q.All
+	all := q.All
 	out := PermissionReportFacts{Permissions: []PermissionFacts{}}
 	if s := g.permission(permissions.All[0].Name).state.Load(); s != nil {
 		out.CheckedAt = &s.checkedAt
 	}
 	users := g.dependents()
 	for _, info := range permissions.All {
-		if v := (Permission{info.Name}).view(a, users); all || len(v.Dependents) > 0 {
+		if v := g.permission(info.Name).view(users); all || len(v.Dependents) > 0 {
 			out.Permissions = append(out.Permissions, v)
 		}
 	}
