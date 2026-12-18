@@ -28,7 +28,7 @@ type daemonSocket struct {
 	latest    func() (*runstatus.Status, <-chan struct{})
 	ready     chan struct{}
 	once      sync.Once
-	changed   func()
+	changed   func(ctx context.Context)
 	gatherAll func(ctx context.Context)
 	apply     func(c StateChange) error
 	answerOf  func(ctx context.Context, q question) (any, error)
@@ -152,10 +152,11 @@ func (d *daemonSocket) answer(ctx context.Context, req serve.Request, log io.Wri
 		v := queryOf(req.Args)
 		_, err = d.view(v, nil)
 	case req.Command == askChanged:
-		if err = d.load(); err == nil {
+		err = d.load()
+		d.changed(ctx)
+		if err == nil {
 			out, err = d.judge()
 		}
-		d.changed()
 	case req.Command == askApply:
 		var c StateChange
 		if c, err = changeOf(req.Args); err == nil {

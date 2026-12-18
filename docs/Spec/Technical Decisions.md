@@ -2790,3 +2790,10 @@ The budget meter read every run of the week from history before each model run a
 ### Rejected
 - **On each automation**: deleting one would forget its spend, so the budget could be dodged
 - **Hourly sums instead of runs**: a fixed size, but the window's edge would be an hour off
+
+## Decision: a command's change is answered once the sign-ins are read again
+A command that changes something tells the daemon (`changed`), so that what it asks next reflects it. The installations are loaded then, but sign-ins were left to their gatherer, started after the answer, and a secret is what `auth login` and the like change: a run asked for right after could still see it signed out (`TestProgramCommands` failed in CI so, 3 runs in 30 under the race detector). So `changed` reads the sign-ins, waiting for their gatherer, before it judges and answers. A reload from a file event still leaves them to the gatherer: nothing it reads changes a secret.
+
+### Rejected
+- **Waiting for every gatherer**: an MCP server's check can take 30 seconds, for changes that touch none of them
+- **Reading the sign-ins in every load**: a file event would read every secret for nothing

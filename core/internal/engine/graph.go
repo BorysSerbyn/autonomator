@@ -27,6 +27,7 @@ type appNode struct {
 	paused              []*automation
 	owned               []hookOwner
 	checkingPermissions *Hook
+	checkingSignIns     *Hook
 	readingLoginPath    *Hook
 	readingRuns         *Hook
 	streams             []streams.Run
