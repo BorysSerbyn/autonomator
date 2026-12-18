@@ -31,7 +31,7 @@ type action interface {
 	secrets() []programs.Secret
 	config(a *App, vals settings.Values, data string, c *RunConfig) error
 	problems(a *App) []problem.Problem
-	check(ctx context.Context, a *App, rd *Readiness)
+	check(ctx context.Context, a *App, rd *readiness)
 	run(ctx context.Context, a *App, rc runContext) (*RunResult, error)
 	prompt() (*prompts.Prompt, *prompts.Set)
 	program() *programs.Program
@@ -167,7 +167,7 @@ func (q *hooksAsked) answer(ctx context.Context, g *graph) (any, error) {
 	return out, nil
 }
 
-func (x *Automation) view(a *App, rd Readiness, now time.Time) HookFacts {
+func (x *Automation) view(a *App, rd readiness, now time.Time) HookFacts {
 	v := HookFacts{Entry: rd.entry(now), Called: x.action.called(), Path: x.Path(),
 		Description: x.Description(), Tools: []string{}, BuiltinTools: []string{}}
 	untrusted := rd.untrusted
@@ -187,10 +187,11 @@ func (x *Automation) view(a *App, rd Readiness, now time.Time) HookFacts {
 	return v
 }
 
-func (x *Automation) actions(v HookFacts, rd Readiness, turnOn bool) Actions {
+func (x *Automation) actions(v HookFacts, rd readiness, turnOn bool) Actions {
 	name, tree := v.Name, Hooks.Name()
 	var as Actions
-	selfTrusted := !rd.broken() && rd.node.trustedItself()
+	_, untrusted := rd.node.trustState()
+	selfTrusted := !rd.broken() && untrusted == nil
 	x.trigger.actions(&as, name, selfTrusted, selfTrusted || !rd.broken() && !rd.Config.DryRunsNeedTrust)
 	if v.Running || v.CatchingUp != nil || v.LastRun != nil && v.LastRun.Outcome == runstatus.OutcomeQueued {
 		as.add("stop", "", name)
@@ -226,7 +227,7 @@ func (x *Automation) turnOn(a *App) (TurnOn, error) {
 	return x.trigger.turnOn(a, x, rd), nil
 }
 
-func (a *App) needsTurnOn(x *Automation, rd Readiness) bool {
+func (a *App) needsTurnOn(x *Automation, rd readiness) bool {
 	return !rd.broken() && (len(rd.untrusted) > 0 || x.trigger.turnOn(a, x, rd).Resumes)
 }
 

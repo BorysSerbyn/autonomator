@@ -26,16 +26,11 @@ func (a *App) ReviewTrust(x Installation) (*TrustReview, error) {
 }
 
 func (q *reviewAsked) answer(_ context.Context, g *graph) (any, error) {
-	a := g.current()
-	x, err := a.findInstallation(q.Name)
+	o, x, err := g.installation(q.Name)
 	if err != nil {
 		return nil, err
 	}
-	t, err := x.turnOn(a)
-	if err != nil {
-		return nil, err
-	}
-	o, err := g.owner(q.Name)
+	t, err := x.turnOn(g.current())
 	if err != nil {
 		return nil, err
 	}

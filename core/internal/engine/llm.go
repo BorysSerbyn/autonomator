@@ -233,7 +233,7 @@ func (l *promptAction) problems(a *App) []problem.Problem {
 	return out
 }
 
-func (l *promptAction) check(ctx context.Context, a *App, rd *Readiness) {
+func (l *promptAction) check(ctx context.Context, a *App, rd *readiness) {
 	if a.NoModel() != nil {
 		return
 	}
@@ -251,7 +251,7 @@ func (l *promptAction) approval(a *App) (trust.Approval, error) {
 	return trust.Approval{Surface: &trust.Surface{Servers: l.p.Servers, Tools: l.p.Tools, BuiltinTools: c.BuiltinTools, Folder: c.Folder, Plugins: l.p.Plugins}}, nil
 }
 
-func (rd *Readiness) CheckTools(ctx context.Context, a *App, r prompts.Prompt) {
+func (rd *readiness) CheckTools(ctx context.Context, a *App, r prompts.Prompt) {
 	if rd.broken() || slices.ContainsFunc(r.Servers, func(s string) bool { _, ok := a.Plugins.Find(s); return !ok }) {
 		return
 	}
@@ -272,7 +272,7 @@ func (rd *Readiness) CheckTools(ctx context.Context, a *App, r prompts.Prompt) {
 	}
 }
 
-func (rd *Readiness) CheckModel(ctx context.Context, a *App, r prompts.Prompt) {
+func (rd *readiness) CheckModel(ctx context.Context, a *App, r prompts.Prompt) {
 	b, err := a.Backend()
 	if rd.broken() || err != nil || b.ModelProblem(r.Model) != nil {
 		return

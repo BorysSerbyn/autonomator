@@ -60,7 +60,7 @@ func (a *App) Daemon(ctx context.Context) error {
 		_, err := d.changed(ctx)
 		return err
 	}, d.act)
-	d.pl.runNowAndWait(ctx, live.hook(readingLoginPath), live.hook(readingRuns))
+	d.readLocally(ctx, readingLoginPath)
 	live.checkPermissions()
 	go keepAlive(ctx, d.judged)
 	d.permissions = newPermissionRequests(ctx, live, func() { d.pl.runNowAndWait(ctx, live.hook(checkingPermissions)) })
@@ -97,13 +97,21 @@ func (d *daemon) changed(ctx context.Context) (*runstatus.Status, error) {
 	g := d.live
 	installations := g.hook(readingInstallations)
 	d.pl.runNowAndWait(ctx, installations)
-	d.pl.runNowAndWait(ctx, g.hook(readingRuns), g.hook(checkingSignIns), g.hook(checkingBackend), g.hook(checkingDataFolder))
+	d.readLocally(ctx)
 	g.regather.Store(true)
 	d.pl.wake.poke()
 	if run := installations.LastRun(); run != nil && run.Outcome == runstatus.OutcomeFailed {
 		return nil, errors.New(run.Reason)
 	}
 	return d.judged.judge()
+}
+
+func (d *daemon) readLocally(ctx context.Context, also ...string) {
+	var hooks []*Hook
+	for _, name := range append([]string{readingRuns, checkingSignIns, checkingBackend, checkingDataFolder}, also...) {
+		hooks = append(hooks, d.live.hook(name))
+	}
+	d.pl.runNowAndWait(ctx, hooks...)
 }
 
 func load(g *graph) error {
@@ -222,7 +230,7 @@ func (g *graph) plan(now time.Time) *pass {
 	return p
 }
 
-func (p *pass) add(rd Readiness) {
+func (p *pass) add(rd readiness) {
 	on, ok := rd.given()
 	if !ok {
 		return

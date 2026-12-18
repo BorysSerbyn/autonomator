@@ -16,7 +16,7 @@ import (
 	"github.com/BorysSerbyn/autonomator/core/internal/runstatus"
 )
 
-type Readiness struct {
+type readiness struct {
 	Config RunConfig
 	Tools  []mcp.Tool
 
@@ -26,9 +26,9 @@ type Readiness struct {
 	blocked   []problem.Problem
 }
 
-func (rd Readiness) Problems() []problem.Problem { return problem.Errors(rd.found) }
+func (rd readiness) Problems() []problem.Problem { return problem.Errors(rd.found) }
 
-func (rd Readiness) warnings() []string {
+func (rd readiness) warnings() []string {
 	var out []string
 	for _, p := range rd.found {
 		if p.Severity == problem.Attention {
@@ -38,33 +38,33 @@ func (rd Readiness) warnings() []string {
 	return out
 }
 
-func (rd Readiness) Err() error {
+func (rd readiness) Err() error {
 	if ps := rd.Problems(); len(ps) > 0 {
 		return ps[0].Err()
 	}
 	return nil
 }
 
-func (rd Readiness) broken() bool { return rd.node.def.Load().broken != nil }
+func (rd readiness) broken() bool { return rd.node.def.Load().broken != nil }
 
-func (rd Readiness) runs() bool { return len(rd.untrusted) == 0 && len(rd.blocked) == 0 }
+func (rd readiness) runs() bool { return len(rd.untrusted) == 0 && len(rd.blocked) == 0 }
 
-func (rd Readiness) given() (on, ok bool) {
+func (rd readiness) given() (on, ok bool) {
 	c := rd.Config
 	stalled := c.Schedule != "" && c.Enabled && len(rd.blocked) > 0
 	return c.Enabled && rd.runs(), !rd.broken() && !stalled
 }
 
-func (g *graph) assess(name string) (Readiness, error) {
+func (g *graph) assess(name string) (readiness, error) {
 	n, err := g.automationNamed(name)
 	if err != nil {
-		return Readiness{}, err
+		return readiness{}, err
 	}
 	return n.assess(), nil
 }
 
-func (g *graph) assessed() []Readiness {
-	var out []Readiness
+func (g *graph) assessed() []readiness {
+	var out []readiness
 	for _, n := range installed[*automation](g) {
 		if n.def.Load() != nil {
 			out = append(out, n.assess())
@@ -73,9 +73,9 @@ func (g *graph) assessed() []Readiness {
 	return out
 }
 
-func (n *automation) assess() Readiness {
+func (n *automation) assess() readiness {
 	def := n.def.Load()
-	rd := Readiness{node: n, Config: def.config}
+	rd := readiness{node: n, Config: def.config}
 	rd.Config.Enabled = n.enabled()
 	own := n.ownProblems()
 	rd.found = append(slices.Clone(own), problemsBelow(n.Below()...)...)
@@ -197,13 +197,10 @@ func (n *automation) ownProblems() []problem.Problem {
 	if def.broken != nil {
 		return []problem.Problem{*def.broken}
 	}
-	x := def.x
 	var out []problem.Problem
-	switch why, p := n.trustState(); {
-	case !why.IsZero():
-		out = append(out, problem.Problem{On: x, What: said.T(x.Name()+" isn't trusted (", why, ")"), Fix: TrustCommand(x), Severity: problem.Error, Setup: true})
-	case p != nil:
-		out = append(out, problem.Problem{On: x, What: said.T(x.Name()+" ", p.What), Severity: problem.Error, Setup: true})
+	if _, p := n.trustState(); p != nil {
+		p.On, p.What, p.Setup = def.x, said.T(n.name+" ", p.What), true
+		out = append(out, *p)
 	}
 	return append(out, def.checks...)
 }
@@ -316,7 +313,7 @@ func (n *automation) Problems() []problem.Problem {
 	return out
 }
 
-func (rd *Readiness) Check(ctx context.Context, a *App, x *Automation) {
+func (rd *readiness) Check(ctx context.Context, a *App, x *Automation) {
 	if rd.broken() {
 		return
 	}
@@ -327,7 +324,7 @@ func (rd *Readiness) Check(ctx context.Context, a *App, x *Automation) {
 	}
 }
 
-func (rd Readiness) entry(now time.Time) runstatus.Entry {
+func (rd readiness) entry(now time.Time) runstatus.Entry {
 	n, def := rd.node, rd.node.def.Load()
 	e := runstatus.Entry{Name: n.name, Shown: runstatus.Shown{Section: def.section}, Enabled: n.enabled(), Ran: n.runs()}
 	for _, p := range rd.Problems() {

@@ -269,8 +269,7 @@ func (c *backfilled) Apply(g *graph) error {
 	if err != nil {
 		return err
 	}
-	m := n.marked()
-	m.Backfilled = slices.CompactFunc(slices.SortedFunc(slices.Values(append(slices.Clone(m.Backfilled), c.At...)), time.Time.Compare), time.Time.Equal)
+	m := n.marked().with(gapMarks{Backfilled: c.At})
 	n.marks.Store(&m)
 	n.changeGaps(func(open *gaps.Open) {
 		for _, at := range c.At {
