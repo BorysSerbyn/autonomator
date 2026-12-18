@@ -122,9 +122,6 @@ func (r *automationAction) pause(a *App, occ occurrence.Actual, n int, loop bool
 	if err := a.change(&pausedPastRate{Name: name, Why: why}); err != nil {
 		logf("%s: couldn't keep why it was paused: %v", name, err)
 	}
-	if a.passNow != nil {
-		a.passNow()
-	}
 	now := time.Now()
 	recordRun(a, occ, runstatus.Run{StartedAt: now, FinishedAt: &now, Outcome: runstatus.OutcomeSkipped, Reason: reason.String()})
 }
@@ -220,15 +217,15 @@ type wokeUp struct{ At time.Time }
 
 func (c *wokeUp) Apply(g *graph) error {
 	g.top().woke.Store(&c.At)
+	g.regather.Store(true)
 	return nil
 }
 
 func (a *App) untilSettled(ctx context.Context, name string) bool {
-	st := a.kept()
-	if st == nil {
+	if a.graph == nil {
 		return true
 	}
-	woke := st.g.top().woke.Load()
+	woke := a.graph.top().woke.Load()
 	if woke == nil {
 		return true
 	}

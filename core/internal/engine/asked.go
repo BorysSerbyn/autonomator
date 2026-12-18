@@ -15,7 +15,7 @@ import (
 const StartShows = 30 * time.Second
 
 func (p *pipeline) runAsked(ctx context.Context, q RunAsked, log io.Writer) (*RunResult, error) {
-	g := p.a.held()
+	g := p.a.graph
 	if _, err := g.owner(q.Name); err != nil {
 		return nil, err
 	}
@@ -49,7 +49,7 @@ func (p *pipeline) runAsked(ctx context.Context, q RunAsked, log io.Writer) (*Ru
 const stopWait = time.Minute
 
 func (p *pipeline) stopAsked(ctx context.Context, name string) (Stopped, error) {
-	x, err := p.a.held().automationNamed(name)
+	x, err := p.a.graph.automationNamed(name)
 	if err != nil {
 		return Stopped{}, err
 	}
@@ -82,7 +82,7 @@ func (p *pipeline) stopAsked(ctx context.Context, name string) (Stopped, error) 
 }
 
 func (p *pipeline) stopGrace(name string) time.Duration {
-	if x, err := p.a.held().current().Runnable(name); err == nil {
+	if x, err := p.a.graph.current().Runnable(name); err == nil {
 		return x.action.stopGrace()
 	}
 	return 0
@@ -99,14 +99,12 @@ func (p *pipeline) dismissStream(name string) error {
 	if !p.runner.Dismiss(name) {
 		return errors.New("the stream " + name + " has no error to dismiss")
 	}
-	if p.wake != nil {
-		p.wake()
-	}
+	p.wake.poke()
 	return nil
 }
 
 func (p *pipeline) catchUp(name string, backfill []time.Time) error {
-	g := p.a.held()
+	g := p.a.graph
 	if _, err := g.owner(name); err != nil {
 		return err
 	}

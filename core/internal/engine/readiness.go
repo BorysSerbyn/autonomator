@@ -148,9 +148,11 @@ type automationDef struct {
 }
 
 func (g *graph) newAutomation(name string) func() Node {
-	notes := g.notes()
+	notes := &g.top().coreNotes
 	return func() Node { return &automation{name: name, hook: &Hook{Name: name}, ticked: &g.ticked, notes: notes} }
 }
+
+func (n *automation) ownHook() *Hook { return n.hook }
 
 func (n *automation) lateStart(now time.Time) (time.Time, bool) {
 	def, ticked := n.def.Load(), n.ticked.Load()

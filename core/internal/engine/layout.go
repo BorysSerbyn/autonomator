@@ -89,13 +89,3 @@ func (l Layout) Unmet() string { return l.in("unmet.json") }
 func (l Layout) TemplateInstalls() string { return l.in("template-installs.json") }
 
 func (l Layout) DaemonLock() string { return l.in("daemon.lock") }
-
-var statusWriter func(a *App) error
-
-func (a *App) statusChanged() error {
-	if a.passNow != nil {
-		a.passNow()
-		return nil
-	}
-	return statusWriter(a)
-}

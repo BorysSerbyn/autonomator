@@ -6,25 +6,15 @@ import (
 	"maps"
 	"slices"
 	"strings"
-	"sync"
 	"sync/atomic"
-	"time"
 
 	"github.com/BorysSerbyn/autonomator/core/internal/atomicfile"
-	"github.com/BorysSerbyn/autonomator/core/internal/notifications"
 	"github.com/BorysSerbyn/autonomator/core/internal/trust"
 
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/problem"
 	"github.com/BorysSerbyn/autonomator/core/internal/runstatus"
 	"github.com/BorysSerbyn/autonomator/core/internal/said"
 )
-
-type Node interface {
-	problem.Thing
-	Key() string
-	Problems() []problem.Problem
-	Below() []Node
-}
 
 type object interface {
 	Node
@@ -54,9 +44,13 @@ func (n ownedHook) Problems() []problem.Problem {
 	return nil
 }
 
-type hookOwner interface {
+type hooked interface {
 	Node
 	ownHook() *Hook
+}
+
+type hookOwner interface {
+	hooked
 	unread() bool
 }
 
@@ -72,27 +66,6 @@ func (e *edges) Below() []Node {
 type linked interface{ link(below []Node) }
 
 func (e *edges) link(below []Node) { e.below.Store(&below) }
-
-type graph struct {
-	on         atomic.Pointer[App]
-	loading    sync.Mutex
-	judging    sync.Mutex
-	mu         sync.Mutex
-	kept       map[string]Node
-	installed  map[string]bool
-	installing map[string]bool
-	grew       atomic.Bool
-	failing    atomic.Pointer[said.Text]
-	ticked     atomic.Pointer[time.Time]
-	appClaims  sync.Map
-	saved      atomicfile.States
-}
-
-func newGraph() *graph {
-	return &graph{kept: map[string]Node{}, installed: map[string]bool{}}
-}
-
-func (g *graph) current() *App { return g.on.Load() }
 
 func (g *graph) daemonProblem() said.Text {
 	if p := g.failing.Load(); p != nil {
@@ -193,7 +166,7 @@ func (g *graph) of(kind string) []Node {
 func (g *graph) fill(o object, kept bool) {
 	_ = o.gather(context.Background(), g.current())
 	if !kept {
-		g.grew.Store(true)
+		g.regather.Store(true)
 	}
 	if sub, ok := o.definition().(Dependent); ok {
 		o.(linked).link(g.nodes(sub.Dependencies(g.current())))
@@ -268,57 +241,6 @@ func (g *graph) hold(key string, made func() Node) Node {
 		g.installing[key] = true
 	}
 	return n
-}
-
-const appKey = "core"
-
-type coreNotes struct {
-	notes atomic.Pointer[notifications.File]
-}
-
-func (n *coreNotes) notesOwn() *coreNotes { return n }
-
-func (g *graph) notes() *coreNotes {
-	g.mu.Lock()
-	defer g.mu.Unlock()
-	return g.kept[appKey].(interface{ notesOwn() *coreNotes }).notesOwn()
-}
-
-type savedApp struct {
-	Notifications notifications.File `json:"notifications,omitzero"`
-}
-
-func (n *coreNotes) saved() any {
-	if f := n.notes.Load(); f != nil && len(f.Notifications) > 0 {
-		return savedApp{Notifications: *f}
-	}
-	return nil
-}
-
-func (n *coreNotes) restore(s atomicfile.States, key string) error {
-	v, err := atomicfile.Load[savedApp](s, key)
-	n.notes.Store(&v.Notifications)
-	return err
-}
-
-func (n *coreNotes) read() *notifications.File {
-	if notes := n.notes.Load(); notes != nil {
-		return notes
-	}
-	return &notifications.File{}
-}
-
-func (n *coreNotes) own() *notifications.File {
-	return &notifications.File{Notifications: slices.Clone(n.read().Notifications)}
-}
-
-func (n *coreNotes) change(change func(f *notifications.File) error) error {
-	f := n.own()
-	if err := change(f); err != nil {
-		return err
-	}
-	n.notes.Store(f)
-	return nil
 }
 
 func copied[T any](p *T) *T {

@@ -45,6 +45,14 @@ func (h *Hook) action() Runner { return h.parts.Load().action }
 
 func (h *Hook) defined() bool { return h.parts.Load() != nil }
 
+func (h *Hook) hears(stream, eventType string) bool {
+	if !h.defined() {
+		return false
+	}
+	on := h.Trigger().On
+	return on != nil && on.Stream == stream && on.Matches(eventType)
+}
+
 type Trigger struct {
 	On     *hooks.On
 	Newest bool

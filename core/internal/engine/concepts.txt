@@ -1,4 +1,4 @@
-app: app.go layout.go server.go backend.go logf.go
+app: app.go livegraph.go layout.go server.go backend.go logf.go
 usage: usage.go
 installations: installation.go add.go settingsfile.go
 user files: userfiles.go
@@ -14,6 +14,7 @@ installations gatherer: installationsgatherer.go
 dependents: dependents.go
 hooks: hook.go
 automations: automation.go hookstore.go runconfig.go trigger.go llm.go program.go readiness.go opengaps.go
+the app's node: appnode.go
 status tree: graph.go status.go
 streams: stream.go
 plugins: plugin.go

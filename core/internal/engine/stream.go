@@ -111,7 +111,7 @@ func (s Stream) Target() runstatus.Target { return runstatus.Target{Stream: s.na
 func (s Stream) Named() said.Text         { return said.T("its stream " + s.name) }
 
 func (s Stream) untrusted(a *App) said.Text {
-	why, _ := a.held().object(s).(owner).own().trustState()
+	why, _ := a.graph.object(s).(owner).own().trustState()
 	return why
 }
 
@@ -148,7 +148,7 @@ func (s Stream) view(a *App, users dependents) StreamFacts {
 	found := x.(*stream).parsed
 	v.Path, v.Description, v.Mode, v.Program = found.Path, found.Description, found.Mode, programView(a, Streams.Noun(), found.Program)
 	nodes := x.Dependencies(a).needs(a)
-	untrusted := a.held().untrustedIn(a, nodes)
+	untrusted := a.graph.untrustedIn(a, nodes)
 	v.Dependencies, v.Undeclared = a.dependencyRows(nodes, untrusted...), StreamUndeclared(found)
 	v.Held = heldIn(v.Dependencies)
 	if found.Mode == streams.ModePoll {
@@ -320,12 +320,16 @@ func (a *App) AddStream(w userfiles.Writers, name, from string, replace bool) (s
 	return parsed, err
 }
 
-var listenersOf func(a *App, stream, eventType string) []string
-
 func (a *App) streamEvents(parsed streams.Stream) []StreamEventFacts {
 	out := make([]StreamEventFacts, 0, len(parsed.Events))
 	for _, e := range parsed.Events {
-		out = append(out, StreamEventFacts{Type: e.Type, Label: e.Label, Hooks: append([]string{}, listenersOf(a, parsed.Name, e.Type)...)})
+		hooks := []string{}
+		for _, n := range installed[hooked](a.graph) {
+			if n.ownHook().hears(parsed.Name, e.Type) {
+				hooks = append(hooks, n.Name())
+			}
+		}
+		out = append(out, StreamEventFacts{Type: e.Type, Label: e.Label, Hooks: hooks})
 	}
 	return out
 }
@@ -350,14 +354,10 @@ func (a *App) FindStream(name string) (streams.Stream, error) {
 }
 
 func (a *App) StreamStates() map[string]*streams.StreamState {
-	if a.streamStates != nil {
-		return a.streamStates()
+	if r := a.graph.streams.Load(); r != nil {
+		return r.States()
 	}
-	st, err := streams.LoadState(a.Layout.StreamState())
-	if err != nil {
-		return nil
-	}
-	return st.Streams
+	return nil
 }
 
 func (a *App) streamInvocation(parsed streams.Stream) (programs.Invocation, error) {

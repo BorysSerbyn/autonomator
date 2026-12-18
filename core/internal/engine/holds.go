@@ -15,7 +15,7 @@ import (
 )
 
 func (a *App) claimsOn(name string) *apps.Claims {
-	c, _ := a.held().appClaims.LoadOrStore(name, apps.NewClaims())
+	c, _ := a.graph.appClaims.LoadOrStore(name, apps.NewClaims())
 	return c.(*apps.Claims)
 }
 
@@ -134,11 +134,11 @@ func (o *externalAppObject) reopenFailure() *problem.Problem {
 }
 
 func (a *App) reopenFailure(name string) *problem.Problem {
-	return a.held().externalApp(name).reopenFailure()
+	return a.graph.externalApp(name).reopenFailure()
 }
 
 func recoverHolds(ctx context.Context, a *App) error {
-	for _, name := range a.held().closedApps() {
+	for _, name := range a.graph.closedApps() {
 		unguard, ok := a.claimsOn(name).TryGuard()
 		if !ok {
 			continue
@@ -230,7 +230,7 @@ func (a *App) changeClosed(name string, closed *closedApp) {
 	}
 }
 
-func (a *App) closedRecord(name string) *closedApp { return a.held().externalApp(name).closed.Load() }
+func (a *App) closedRecord(name string) *closedApp { return a.graph.externalApp(name).closed.Load() }
 
 func (g *graph) externalApp(name string) *externalAppObject {
 	return g.object(ExternalApp{name}).(*externalAppObject)

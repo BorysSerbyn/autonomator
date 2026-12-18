@@ -201,7 +201,7 @@ func TestWhatKeepsAnAppFromOpening(t *testing.T) {
 			t.Errorf("%s: %+v", c.name, p)
 		}
 	}
-	if ps := a.held().unmet(Dependencies{{ExternalApp{"nowhere"}, false}}); len(ps) != 1 || ps[0].What.String() != "the app nowhere isn't installed" {
+	if ps := a.graph.unmet(Dependencies{{ExternalApp{"nowhere"}, false}}); len(ps) != 1 || ps[0].What.String() != "the app nowhere isn't installed" {
 		t.Errorf("a program's missing app: %+v", ps)
 	}
 }
@@ -217,7 +217,7 @@ func TestAShippedAppIsInstalledWhenFirstNeeded(t *testing.T) {
 	product.TemplatesDir = root
 	t.Cleanup(func() { product.TemplatesDir = was })
 	a := testApp(t)
-	if p := a.held().blocking(ExternalApp{"imcp"}); p != nil {
+	if p := a.graph.blocking(ExternalApp{"imcp"}); p != nil {
 		t.Fatalf("an app its template installs is unmet: %+v", p)
 	}
 	if _, err := (ExternalApp{"imcp"}).Resolve(context.Background(), a, false, claim{}); err != nil {
@@ -312,7 +312,7 @@ func TestAProblemIsSaidOnceWhateverPathsLeadToIt(t *testing.T) {
 			t.Fatal(err)
 		}
 		var out []string
-		for _, p := range a.held().unmet(hook.Dependencies(a)) {
+		for _, p := range a.graph.unmet(hook.Dependencies(a)) {
 			out = append(out, p.What.String())
 		}
 		return out

@@ -21,7 +21,7 @@ func appRecordsInState(a *App, _ secrets.Store) error {
 	if filelock.Held(a.Layout.DaemonLock()) {
 		return leftAsIs(fmt.Errorf("%s: left for the daemon, which moves it when it next starts", dir))
 	}
-	st := a.savedState()
+	g := graphFrom(a)
 	for _, e := range held {
 		raw, err := os.ReadFile(filepath.Join(dir, e.Name(), "closed"))
 		if err != nil {
@@ -37,9 +37,9 @@ func appRecordsInState(a *App, _ secrets.Store) error {
 			}
 			closed.ReopenFailed = &reopenFailure{Why: why, At: info.ModTime()}
 		}
-		st.g.externalApp(e.Name()).closed.CompareAndSwap(nil, closed)
+		g.externalApp(e.Name()).closed.CompareAndSwap(nil, closed)
 	}
-	if err := st.save(); err != nil {
+	if err := g.save(); err != nil {
 		return err
 	}
 	var errs []error

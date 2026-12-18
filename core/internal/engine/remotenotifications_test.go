@@ -15,7 +15,7 @@ import (
 
 func snapshot(t *testing.T, a *App) (*notifications.File, bool) {
 	t.Helper()
-	n := a.held().remoteNode("homelab")
+	n := a.graph.remoteNode("homelab")
 	if n == nil {
 		return &notifications.File{}, false
 	}

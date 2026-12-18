@@ -134,7 +134,7 @@ func everySignIn(a *App) Dependencies {
 
 func (s SignIn) view(a *App, users dependents) SignInFacts {
 	v := SignInFacts{Name: s.name, SignedIn: true, Fix: SignInFix(s.name), Dependents: users.on(s)}
-	if r := a.held().signIn(s.name); r != nil && r.found {
+	if r := a.graph.signIn(s.name); r != nil && r.found {
 		v.SignedIn, v.Problem, v.AccountOf, v.Kind = r.state.SignedIn && r.state.Problem == "", r.state.Problem, r.signIn.AccountOf, r.signIn.Kind
 	}
 	if !v.SignedIn {
