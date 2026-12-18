@@ -20,7 +20,13 @@ func (o *heardOutside) Notify(n notifications.Notification) bool {
 
 func (o *heardOutside) Log(line string) { o.logged = append(o.logged, line) }
 
-func tree(nodes ...runstatus.Node) *runstatus.Status { return &runstatus.Status{Nodes: nodes} }
+func tree(nodes ...runstatus.Node) *runstatus.Status {
+	s := &runstatus.Status{Nodes: nodes}
+	for _, n := range nodes {
+		s.Reasons = append(s.Reasons, n.Problems...)
+	}
+	return s
+}
 
 func failing(held bool) runstatus.Node {
 	return runstatus.Node{Key: "automation:standup", Name: "standup", Health: runstatus.HealthError, Held: held, Notifies: true,
@@ -39,6 +45,20 @@ func TestATurnToRedIsToldOnceAndItsRecoveryOnce(t *testing.T) {
 	}
 	if want := []string{"standup failed", "standup recovered"}; !slices.Equal(out.told, want) {
 		t.Fatalf("told %q, want %q", out.told, want)
+	}
+}
+
+func TestARedTheStatusDoesntShowIsNeitherToldNorForgotten(t *testing.T) {
+	plugin := runstatus.Node{Key: "plugin:cal", Name: "cal", Health: runstatus.HealthError, Notifies: true,
+		Problems: []runstatus.Reason{{Text: "the plugin cal can't be reached", Health: runstatus.HealthError}}}
+	onlyPausedNeedIt := &runstatus.Status{Nodes: []runstatus.Node{plugin}}
+	out := &heardOutside{}
+	m := Memory{}
+	for _, heard := range []*runstatus.Status{onlyPausedNeedIt, tree(plugin), onlyPausedNeedIt, tree(plugin)} {
+		m = Notifying(m, heard, out)
+	}
+	if !slices.Equal(out.told, []string{"the plugin cal can't be reached"}) {
+		t.Fatalf("told %q", out.told)
 	}
 }
 

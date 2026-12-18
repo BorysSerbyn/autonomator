@@ -14,7 +14,9 @@ import (
 
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/dispatch"
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/problem"
+	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/reactors"
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/statustree"
+	"github.com/BorysSerbyn/autonomator/core/internal/occurrence"
 	"github.com/BorysSerbyn/autonomator/core/internal/runstatus"
 	"github.com/BorysSerbyn/autonomator/core/internal/secrets"
 	"github.com/BorysSerbyn/autonomator/core/internal/usage"
@@ -134,6 +136,50 @@ func TestOverTheUsageLimitIsAttentionOnTheApp(t *testing.T) {
 		return r.Health == runstatus.HealthAttention && r.Text == "scheduled runs don't start: the plan's 5-hour usage is at 95%"
 	}) {
 		t.Fatalf("%+v", s.Reasons)
+	}
+}
+
+func TestWhatOnlyAPausedAutomationNeedsIsntToldAsRed(t *testing.T) {
+	a := permApp(t, "mcpServers:\n  cal:\n    command: /bin/false\n")
+	writePrompt(t, a, "agenda", "autonomator.servers: [cal]\nschedule: \"0 9 * * *\"\n")
+	setEnabled(t, a, "agenda", false)
+	live := gatheringGraph()
+	b := a.reloaded(t)
+	now := time.Now()
+	judgedOn(t, b, live, now)
+	gather(live, "MCP servers")
+	judgedOn(t, b, live, now)
+	s, err := live.status(now, StatusQuery{Detail: runstatus.DetailAll})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if slices.ContainsFunc(s.Reasons, func(r runstatus.Reason) bool { return strings.Contains(r.Text, "cal can't be reached") }) {
+		t.Fatalf("a paused automation passed its plugin's problem up: %+v", s.Reasons)
+	}
+	out := &toldOutside{}
+	reactors.Notifying(reactors.Memory{}, s, out)
+	if len(out.told) > 0 {
+		t.Fatalf("told %q, which the status doesn't show", out.told)
+	}
+}
+
+func TestANeverStartedAutomationsRowAndTrustAreItsSetup(t *testing.T) {
+	a := testApp(t)
+	writeUntrusted(t, a, "notes", "autonomator.outcome: {done: Done, nothingToDo: []}\n")
+	now := time.Now()
+	record(a, occurrence.At("notes", occurrence.Manual, now), runstatus.Run{StartedAt: now, Outcome: runstatus.OutcomeFailed, Reason: "fell over"})
+	s := judgedStatus(t, a, now)
+	e := s.Entry("notes")
+	if e.Health != runstatus.HealthError || !strings.HasPrefix(e.Summary, "notes isn't trusted") {
+		t.Fatalf("its row: %s, %q", e.Health, e.Summary)
+	}
+	review := runstatus.Target{Action: "show-run", Hook: "notes", Section: e.Section, Review: true}
+	trusting := func(rs []runstatus.Reason) bool {
+		return slices.ContainsFunc(rs, func(r runstatus.Reason) bool { return r.Setup && r.Target == review })
+	}
+	setup := ok(a.Setup())(t)
+	if !trusting(s.Reasons) || !trusting(e.Problems) || !slices.ContainsFunc(setup, func(p SetupProblem) bool { return p.Target == review }) {
+		t.Fatalf("its trust doesn't open its review: %+v, %+v, %+v", s.Reasons, e.Problems, setup)
 	}
 }
 

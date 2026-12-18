@@ -10,7 +10,7 @@ import (
 )
 
 type Shower interface {
-	Shows(now time.Time) runstatus.Status
+	Shows(t *Tree) runstatus.Status
 }
 
 type Tree struct {
@@ -35,24 +35,43 @@ func (t *Tree) problems(n Node) []problem.Problem {
 func (t *Tree) shows(n Node) runstatus.Status {
 	s, ok := t.shown[n]
 	if sh, shows := n.(Shower); !ok && shows {
-		s = sh.Shows(t.now)
+		s = sh.Shows(t)
 		t.shown[n] = s
 	}
 	return s
 }
 
+func (t *Tree) Now() time.Time { return t.now }
+
+func (t *Tree) ProblemsBelow(heads ...Node) []problem.Problem {
+	return reading(t.problems).below(heads...)
+}
+
+func (t *Tree) PassedUp(n Node) []problem.Problem { return reading(t.problems).passedUp(n) }
+
+func (t *Tree) Unmet(ns []Node) []problem.Problem { return reading(t.problems).unmet(ns) }
+
 func Find(top Node, name string) Node {
 	if name == "" {
 		return top
 	}
-	var found Node
-	walk([]Node{top}, func(n Node) bool {
-		if found == nil && (n.Name() == name || n.Key() == name) {
-			found = n
+	var near []Node
+	seen := map[Node]bool{top: true}
+	for queue := []Node{top}; len(queue) > 0; queue = queue[1:] {
+		near = append(near, queue[0])
+		for _, b := range queue[0].Below() {
+			if !seen[b] {
+				seen[b] = true
+				queue = append(queue, b)
+			}
 		}
-		return found == nil
-	})
-	return found
+	}
+	for _, called := range []func(Node) string{Node.Key, Node.Name} {
+		if i := slices.IndexFunc(near, func(n Node) bool { return called(n) == name }); i >= 0 {
+			return near[i]
+		}
+	}
+	return nil
 }
 
 func (t *Tree) Status(head Node, detail runstatus.Detail) *runstatus.Status {
@@ -65,13 +84,26 @@ func (t *Tree) Status(head Node, detail runstatus.Detail) *runstatus.Status {
 	walk([]Node{head}, func(n Node) bool {
 		shown := t.shows(n)
 		s.Entries, s.Remotes = append(s.Entries, shown.Entries...), append(s.Remotes, shown.Remotes...)
+		s.PendingAcknowledgements += shown.PendingAcknowledgements
 		return true
 	})
 	if detail == runstatus.DetailAll {
 		s.Nodes = t.nodes(head)
 	}
 	settle(s)
+	s.Health = Health(s.Reasons, t.on(head))
 	return s
+}
+
+func (t *Tree) on(n Node) bool {
+	shows, enabled := false, false
+	walk([]Node{n}, func(below Node) bool {
+		if _, ok := below.(Shower); ok {
+			shows, enabled = true, enabled || slices.ContainsFunc(t.shows(below).Entries, func(e runstatus.Entry) bool { return e.Enabled })
+		}
+		return true
+	})
+	return enabled || !shows
 }
 
 func (t *Tree) nodes(head Node) []runstatus.Node {
@@ -82,7 +114,7 @@ func (t *Tree) nodes(head Node) []runstatus.Node {
 			p.On = n
 			node.Problems = append(node.Problems, p.Reason())
 		}
-		node.Health = Health(node.Problems, true)
+		node.Health = Health(node.Problems, t.on(n))
 		for _, p := range reading(t.problems).unmet(n.Below()) {
 			node.Unmet = append(node.Unmet, p.On.(Node).Key())
 		}
@@ -113,7 +145,6 @@ func settle(s *runstatus.Status) {
 		s.Entries = []runstatus.Entry{}
 	}
 	s.SchemaVersion = runstatus.SchemaVersion
-	s.Health = Health(s.Reasons, slices.ContainsFunc(s.Entries, func(e runstatus.Entry) bool { return e.Enabled }))
 	s.Busy = slices.ContainsFunc(s.Entries, func(e runstatus.Entry) bool { return e.Running })
 }
 

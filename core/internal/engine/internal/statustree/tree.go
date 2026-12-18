@@ -2,6 +2,7 @@ package statustree
 
 import (
 	"slices"
+	"time"
 
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/problem"
 )
@@ -39,8 +40,6 @@ func walk(heads []Node, visit func(n Node) (below bool)) {
 
 type reading func(n Node) []problem.Problem
 
-func asking(n Node) []problem.Problem { return n.Problems() }
-
 func (read reading) passed(n Node) ([]problem.Problem, bool) {
 	own := read(n)
 	if p, ok := n.(Passer); ok {
@@ -65,6 +64,17 @@ func (read reading) below(heads ...Node) []problem.Problem {
 	return out
 }
 
+func (read reading) passedUp(n Node) []problem.Problem {
+	ps, below := read.passed(n)
+	if below {
+		return read.below(n)
+	}
+	for i := range ps {
+		ps[i].On = n
+	}
+	return ps
+}
+
 func (read reading) unmet(ns []Node) []problem.Problem {
 	var out []problem.Problem
 	walk(ns, func(n Node) bool {
@@ -78,17 +88,10 @@ func (read reading) unmet(ns []Node) []problem.Problem {
 	return out
 }
 
-func ProblemsBelow(heads ...Node) []problem.Problem { return reading(asking).below(heads...) }
-
-func PassedUp(n Node) []problem.Problem {
-	ps, below := reading(asking).passed(n)
-	if below {
-		return ProblemsBelow(n)
-	}
-	for i := range ps {
-		ps[i].On = n
-	}
-	return ps
+func ProblemsBelow(heads ...Node) []problem.Problem {
+	return NewTree(time.Time{}).ProblemsBelow(heads...)
 }
 
-func Unmet(ns []Node) []problem.Problem { return reading(asking).unmet(ns) }
+func PassedUp(n Node) []problem.Problem { return NewTree(time.Time{}).PassedUp(n) }
+
+func Unmet(ns []Node) []problem.Problem { return NewTree(time.Time{}).Unmet(ns) }
