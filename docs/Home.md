@@ -32,4 +32,4 @@ What the app is, and why it's built the way it is:
 
 ## Working notes
 - Complexity analysis: [[Complexity analysis/De-complexify|De-complexify]] (the concepts in the app, their rough sizes, and where complexity could be cut) · [[Complexity analysis/Frontends|Frontends]]
-- Plans: [[Plans/Problems|Problems, and a tree of statuses]] (setup, doctor, status and health on one concept) · [[Plans/Frontends|Frontends]] (sharing logic between the frontends) · [[Plans/Hooks|A minimal hook]] (a gatherer is a hook; an automation is a hook and more)
+- Plans: [[Plans/Problems|Problems, and a tree of statuses]] (setup, doctor, status and health on one concept) · [[Plans/Frontends|Frontends]] (sharing logic between the frontends) · [[Plans/Hooks|A minimal hook]] (a gatherer is a hook; an automation is a hook and more) · [[Plans/Future|Future plans]] (work left for later)
