@@ -396,6 +396,10 @@
     "eventsNotKept": {
       "type": "integer",
       "description": "EventsNotKept is how many of a batch's oldest events weren't kept, past EventsCap."
+    },
+    "extra": {
+      "type": "string",
+      "description": "Extra is what it was run by hand with, for that run alone: a prompt's\nextra instructions, or a program's extra arguments."
     }
   },
   "additionalProperties": false,

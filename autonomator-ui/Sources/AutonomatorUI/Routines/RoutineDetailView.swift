@@ -6,6 +6,7 @@ struct RoutineDetailView: View {
     let openStream: (String) -> Void
     @State private var confirmingDelete = false
     @State private var firing = false
+    @State private var runningWithExtra = false
 
     var body: some View {
         ScrollViewReader { scroller in
@@ -75,6 +76,9 @@ struct RoutineDetailView: View {
             Text(model.deleteConfirm?.text ?? "")
         }
         .sheet(isPresented: $firing) { FireSheet(model: model) }
+        .sheet(isPresented: $runningWithExtra) {
+            if let extra = model.detail?.extra { RunWithExtraSheet(model: model, extra: extra) }
+        }
     }
 
     private var header: some View {
@@ -106,6 +110,10 @@ struct RoutineDetailView: View {
                         model.can("dry-run"), on: model.detail,
                         help: model.detail?.program?.writesText
                             ?? "Run it with every write intercepted: nothing is posted or changed")
+                if let extra = model.detail?.extra {
+                    Button(extra.label) { runningWithExtra = true }
+                        .offered(model.can("run") || model.can("dry-run"), on: model.detail, help: extra.note)
+                }
                 if let program = model.detail?.program {
                     Divider()
                     Text(program.writesText)
@@ -154,7 +162,10 @@ struct RoutineDetailView: View {
     }
 
     private var runHelp: String {
-        ["Run it now, in the background. The arrow offers a dry run.", model.detail?.program?.writesText]
+        [
+            "Run it now, in the background. The arrow offers a dry run, and a run with something extra.",
+            model.detail?.program?.writesText,
+        ]
             .compactMap { $0 }.joined(separator: " ")
     }
 }

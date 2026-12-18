@@ -32,6 +32,7 @@ type HookView struct {
 	SampleEvent   string                `json:"sampleEvent,omitempty" desc:"SampleEvent is the event JSON to fill in, on events, to fire it with\nby hand."`
 	ReadOnlyNote  string                `json:"readOnlyNote" desc:"ReadOnlyNote says, under its file, that it's the app's copy and how to\nupdate it from a terminal."`
 	FireNote      string                `json:"fireNote,omitempty" desc:"FireNote says, on events, what a dry run with a sample event needs."`
+	Extra         *ExtraView            `json:"extra,omitempty" desc:"Extra says, in words, what a run by hand can be given for that run\nalone (start's, run's and fire's --extra): a prompt's extra\ninstructions, a program's extra arguments. Absent from an older core."`
 	When          string                `json:"when" desc:"When says what sets it off, in words: its schedule (\"At 09:20, Monday\nthrough Friday\"), \"By hand\", or its events (\"When End key pressed (from\nkeys)\")."`
 	EachRunText   string                `json:"eachRunText,omitempty" desc:"EachRunText says EachRun in words."`
 	RateText      string                `json:"rateText,omitempty" desc:"RateText says Rate in words."`
@@ -64,6 +65,12 @@ type HookView struct {
 	ToolsError    string                `json:"toolsError,omitempty" desc:"ToolsError says why its tools couldn't be checked (e.g. a server needs\na sign-in)."`
 	Dependencies  []DependencyRow       `json:"dependencies" desc:"Dependencies are everything it depends on, its own and those of what it\ndepends on (its plugins, its stream), each once, as its graph is walked:\nthe stream it listens to, its plugins, apps, permissions and sign-ins."`
 	Warnings      []string              `json:"warnings,omitempty" desc:"Warnings are what to weigh before trusting it (a prompt on events\nwith write tools acts on outside event data), and what couldn't be worked out."`
+}
+
+type ExtraView struct {
+	Label string `json:"label" desc:"Label is the menu item that opens the box to run it with them (\"Run with\nInstructions…\")."`
+	Title string `json:"title" desc:"Title heads the box they're written in (\"Extra instructions\")."`
+	Note  string `json:"note" desc:"Note says what's done with them."`
 }
 
 type Fact struct {

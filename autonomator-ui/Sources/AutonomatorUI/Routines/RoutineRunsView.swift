@@ -102,6 +102,13 @@ struct RunDetail: View {
                 if let events = entry.events, !events.isEmpty {
                     EventsView(events: events)
                 }
+                if let extra = entry.extra, !extra.isEmpty {
+                    VStack(alignment: .leading, spacing: 4) {
+                        Text("Run by hand with").font(.subheadline.weight(.semibold)).foregroundStyle(.secondary)
+                        Text(verbatim: extra).font(.callout).textSelection(.enabled)
+                            .fixedSize(horizontal: false, vertical: true)
+                    }
+                }
                 if let result = entry.result {
                     resultView(result)
                 } else if let text = entry.reason {

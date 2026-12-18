@@ -537,6 +537,25 @@ components:
       required:
         - path
       type: object
+    ExtraView:
+      additionalProperties: false
+      properties:
+        label:
+          description: |-
+            Label is the menu item that opens the box to run it with them ("Run with
+            Instructions…").
+          type: string
+        note:
+          description: Note says what's done with them.
+          type: string
+        title:
+          description: Title heads the box they're written in ("Extra instructions").
+          type: string
+      required:
+        - label
+        - title
+        - note
+      type: object
     Fact:
       additionalProperties: false
       properties:
@@ -721,6 +740,12 @@ components:
           type: string
         enabled:
           type: boolean
+        extra:
+          $ref: '#/components/schemas/ExtraView'
+          description: |-
+            Extra says, in words, what a run by hand can be given for that run
+            alone (start's, run's and fire's --extra): a prompt's extra
+            instructions, a program's extra arguments. Absent from an older core.
         facts:
           description: |-
             Facts are what its list row and its window say about when it runs, in
@@ -2199,6 +2224,11 @@ components:
         eventsNotKept:
           description: EventsNotKept is how many of a batch's oldest events weren't kept, past EventsCap.
           type: integer
+        extra:
+          description: |-
+            Extra is what it was run by hand with, for that run alone: a prompt's
+            extra instructions, or a program's extra arguments.
+          type: string
         finishedAt:
           format: date-time
           type: string

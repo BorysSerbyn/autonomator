@@ -74,6 +74,9 @@ commands:
         event_json:
           description: the sample event itself, as JSON
           type: string
+        extra:
+          description: 'for this run alone: a prompt gets it as extra instructions after its prompt, which win where they conflict with it; a program, as extra arguments after its own (split at spaces; quotes keep spaces in one)'
+          type: string
       required:
         - automation
       type: object
@@ -166,6 +169,9 @@ commands:
         dry_run:
           description: intercept every side-effecting tool call (nothing is posted or written); a program that writes gets --dry-run
           type: boolean
+        extra:
+          description: 'for this run alone: a prompt gets it as extra instructions after its prompt, which win where they conflict with it; a program, as extra arguments after its own (split at spaces; quotes keep spaces in one)'
+          type: string
         routine:
           description: argument <routine>
           type: string
@@ -212,6 +218,9 @@ commands:
         dry_run:
           description: intercept every side-effecting tool call (nothing is posted or written); a program that writes gets --dry-run
           type: boolean
+        extra:
+          description: 'for this run alone: a prompt gets it as extra instructions after its prompt, which win where they conflict with it; a program, as extra arguments after its own (split at spaces; quotes keep spaces in one)'
+          type: string
         routine:
           description: argument <routine>
           type: string

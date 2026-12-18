@@ -230,6 +230,7 @@ type runContext struct {
 	occ          occurrence.Actual
 	started      time.Time
 	dryRun       bool
+	extra        string
 	log          io.Writer
 	cfg          RunConfig
 	events       []occurrence.Observed

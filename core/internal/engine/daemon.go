@@ -12,6 +12,7 @@ import (
 
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/clock"
 	"github.com/BorysSerbyn/autonomator/core/internal/filelock"
+	"github.com/BorysSerbyn/autonomator/core/internal/history"
 	"github.com/BorysSerbyn/autonomator/core/internal/occurrence"
 	"github.com/BorysSerbyn/autonomator/core/internal/product"
 	"github.com/BorysSerbyn/autonomator/core/internal/programs"
@@ -157,7 +158,7 @@ func (a *App) recordInterrupted() {
 		if run.For != nil {
 			run.Occurrence = occurrence.Key(*run.For)
 		}
-		archive(a, *run, nil, nil)
+		archive(a, history.Entry{Run: *run}, nil)
 	}
 }
 

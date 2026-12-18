@@ -84,7 +84,7 @@ func NewHook(c cli.CLI, win fyne.Window, async Async, name string, deleted func(
 	r.bugs = newBugReporter(c, win, async, name, r.noun, r.actions, r.refresh, func(msg string) { r.actionError = msg; r.refresh() })
 	r.confirm = confirmDialog(win)
 	r.resolve = newResolve(c, win, async, name, r.actions, r.Load)
-	r.fire = newFire(c, win, async, name, r.actions, func() string { return r.fireNote() }, func() time.Time { return r.now() }, func() { r.history.load() })
+	r.fire = newFire(c, win, async, name, r.actions, func() string { return r.fireNote() }, r.extra, func() time.Time { return r.now() }, func() { r.history.load() })
 	r.scroll = container.NewVScroll(container.NewVBox())
 	r.refresh()
 	return r
@@ -127,8 +127,8 @@ func (r *Hook) label(action string) string {
 	return a.Label
 }
 
-func (r *Hook) act(action string) func() error {
-	return func() error { return r.cli.Act(nil, r.actions(), action) }
+func (r *Hook) act(action string, extra ...string) func() error {
+	return func() error { return r.cli.Act(nil, r.actions(), action, extra...) }
 }
 
 func (r *Hook) Load() {
@@ -221,8 +221,8 @@ func (r *Hook) showRun(id string) {
 	r.refresh()
 }
 
-func (r *Hook) control(action string, label string, reload func(func()), then func()) {
-	r.pending.run(action, label, r.act(action), reload, func(err error) {
+func (r *Hook) control(action string, label string, reload func(func()), then func(), extra ...string) {
+	r.pending.run(action, label, r.act(action, extra...), reload, func(err error) {
 		if err != nil {
 			r.actionError = err.Error()
 			return
@@ -235,6 +235,17 @@ func (r *Hook) control(action string, label string, reload func(func()), then fu
 }
 
 func (r *Hook) runNow(action string) { r.control(action, "Starting…", r.reload, nil) }
+
+func (r *Hook) runWithExtra(action, text string) {
+	r.control(action, "Starting…", r.reload, nil, "--extra", text)
+}
+
+func (r *Hook) extra() *contract.ExtraView {
+	if r.detail == nil {
+		return nil
+	}
+	return r.detail.Extra
+}
 
 func (r *Hook) stop() { r.control("stop", "Stopping…", r.reload, nil) }
 
@@ -423,6 +434,10 @@ func (r *Hook) controls() fyne.CanvasObject {
 			buttons = append(buttons, widget.NewButtonWithIcon(r.pending.title(r.label(action), action), theme.MediaPlayIcon(),
 				func() { r.runNow(action) }))
 		}
+	}
+	if extra := r.extra(); extra != nil && (r.can("run") || r.can("dry-run")) {
+		buttons = append(buttons, widget.NewButtonWithIcon(extra.Label, theme.MediaPlayIcon(),
+			func() { openRunWithExtra(r.win, *extra, r.can, r.label("dry-run"), r.runWithExtra) }))
 	}
 	if r.can("fire") || r.can("fire-dry-run") {
 		buttons = append(buttons, widget.NewButtonWithIcon(r.label("fire"), theme.MediaPlayIcon(), r.fire.open))

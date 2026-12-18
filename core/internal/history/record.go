@@ -22,6 +22,7 @@ type Entry struct {
 	Program       *programs.Execution   `json:"program,omitempty" desc:"Program is how a program's run went, for runs that got as far as\nstarting it."`
 	Events        []occurrence.Observed `json:"events,omitempty" desc:"Events are what a run on events was for: the event (a batch: the\nevents) its stream printed, or the sample it was run with; a batch's\nnewest, up to EventsCap of them."`
 	EventsNotKept int                   `json:"eventsNotKept,omitempty" desc:"EventsNotKept is how many of a batch's oldest events weren't kept, past EventsCap."`
+	Extra         string                `json:"extra,omitempty" desc:"Extra is what it was run by hand with, for that run alone: a prompt's\nextra instructions, or a program's extra arguments."`
 }
 
 type Summary struct {
@@ -80,6 +81,9 @@ func (e *Entry) WriteText(w io.Writer) {
 	}
 	if e.Reason != "" {
 		fmt.Fprintf(w, "  reason    %s\n", e.Reason)
+	}
+	if e.Extra != "" {
+		fmt.Fprintf(w, "  extra     %s\n", e.Extra)
 	}
 	for _, k := range []string{"today", "since"} {
 		if v, ok := e.Inputs[k]; ok {

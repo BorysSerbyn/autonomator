@@ -18,10 +18,14 @@ const (
 
 func hookSays(h hookWording) hookSaid {
 	out := hookSaid{accessTitle: "What it can reach", fileTitle: "Prompt file",
-		turnOnNote: "Trusting it lets it run for real with what's listed above. Dry runs never need it."}
+		turnOnNote: "Trusting it lets it run for real with what's listed above. Dry runs never need it.",
+		extra: ExtraView{Label: "Run with Instructions…", Title: "Extra instructions",
+			Note: "Added after its prompt, for this run alone. Where they conflict with it, they win."}}
 	if h.program {
 		out.accessTitle, out.fileTitle = "What it runs", "Program file"
 		out.turnOnNote = "Trusting it lets this executable run, dry runs included."
+		out.extra = ExtraView{Label: "Run with Arguments…", Title: "Extra arguments",
+			Note: "Added after its own arguments, for this run alone. They're split at spaces; quotes keep spaces in one."}
 	}
 	if !h.onEvents {
 		out.about = h.description
@@ -187,4 +191,5 @@ type hookWording struct {
 
 type hookSaid struct {
 	accessTitle, fileTitle, turnOnNote, about, fireNote, batchText string
+	extra                                                          ExtraView
 }

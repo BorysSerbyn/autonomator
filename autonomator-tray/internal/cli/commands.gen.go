@@ -237,6 +237,7 @@ type AutomationsFireFlags struct {
 	DryRun    bool
 	Event     string
 	EventJson string
+	Extra     string
 }
 
 func (c CLI) AutomationsFire(automation string, f AutomationsFireFlags) (contract.RunOutput, error) {
@@ -252,6 +253,9 @@ func (c CLI) AutomationsFire(automation string, f AutomationsFireFlags) (contrac
 	}
 	if f.EventJson != "" {
 		args = append(args, "--event-json", f.EventJson)
+	}
+	if f.Extra != "" {
+		args = append(args, "--extra", f.Extra)
 	}
 	var trailing []string
 	trailing = append(trailing, automation)
@@ -795,12 +799,16 @@ func (c CLI) RemotesRemove(name string) error {
 
 type RunFlags struct {
 	DryRun bool
+	Extra  string
 }
 
 func (c CLI) Run(routine string, f RunFlags) (contract.RunOutput, error) {
 	args := []string{"run"}
 	if f.DryRun {
 		args = append(args, "--dry-run")
+	}
+	if f.Extra != "" {
+		args = append(args, "--extra", f.Extra)
 	}
 	var trailing []string
 	trailing = append(trailing, routine)
@@ -950,12 +958,16 @@ func (c CLI) Setup(f SetupFlags) (contract.SetupOutput, error) {
 
 type StartFlags struct {
 	DryRun bool
+	Extra  string
 }
 
 func (c CLI) Start(routine string, f StartFlags) (contract.StartOutput, error) {
 	args := []string{"start"}
 	if f.DryRun {
 		args = append(args, "--dry-run")
+	}
+	if f.Extra != "" {
+		args = append(args, "--extra", f.Extra)
 	}
 	var trailing []string
 	trailing = append(trailing, routine)

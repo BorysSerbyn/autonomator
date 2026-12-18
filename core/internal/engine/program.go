@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"os"
+	"slices"
 	"strings"
 	"time"
 
@@ -89,10 +90,11 @@ func (p *program) run(ctx context.Context, a *App, rc runContext) (*RunResult, e
 	if err := os.MkdirAll(rc.cfg.WorkFolder, 0o700); err != nil {
 		return res, err
 	}
-	args := p.p.Args
+	args := slices.Clone(p.p.Args)
 	if rc.dryRun && p.p.Writes {
-		args = append(append([]string{}, args...), programs.DryRunFlag)
+		args = append(args, programs.DryRunFlag)
 	}
+	args = append(args, programs.SplitArgs(rc.extra)...)
 	inv := programs.Invocation{
 		Executable: p.p.Executable, Args: args, Dir: rc.cfg.WorkFolder,
 		Env: programs.Environment(home, a.Layout.Config(), vars), Log: rc.log, StopGrace: p.p.StopGrace,

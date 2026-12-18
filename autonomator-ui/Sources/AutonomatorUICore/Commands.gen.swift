@@ -132,12 +132,13 @@ extension CLI {
         return call(Components.Schemas.DismissOutput.self, arguments, trailing: trailing)
     }
 
-    public func automationsFire(_ automation: String, detach: Bool = false, dryRun: Bool = false, event: String? = nil, eventJson: String? = nil) -> Result<Components.Schemas.RunOutput, Failure> {
+    public func automationsFire(_ automation: String, detach: Bool = false, dryRun: Bool = false, event: String? = nil, eventJson: String? = nil, extra: String? = nil) -> Result<Components.Schemas.RunOutput, Failure> {
         var arguments: [String] = ["automations", "fire"]
         if detach { arguments.append("--detach") }
         if dryRun { arguments.append("--dry-run") }
         if let value = event { arguments += ["--event", value] }
         if let value = eventJson { arguments += ["--event-json", value] }
+        if let value = extra { arguments += ["--extra", value] }
         var trailing: [String] = []
         trailing.append(automation)
         return call(Components.Schemas.RunOutput.self, arguments, trailing: trailing)
@@ -456,9 +457,10 @@ extension CLI {
         return perform(arguments, trailing: trailing)
     }
 
-    public func run(_ routine: String, dryRun: Bool = false) -> Result<Components.Schemas.RunOutput, Failure> {
+    public func run(_ routine: String, dryRun: Bool = false, extra: String? = nil) -> Result<Components.Schemas.RunOutput, Failure> {
         var arguments: [String] = ["run"]
         if dryRun { arguments.append("--dry-run") }
+        if let value = extra { arguments += ["--extra", value] }
         var trailing: [String] = []
         trailing.append(routine)
         return call(Components.Schemas.RunOutput.self, arguments, trailing: trailing)
@@ -542,9 +544,10 @@ extension CLI {
         return call(Components.Schemas.SetupOutput.self, arguments, trailing: trailing)
     }
 
-    public func start(_ routine: String, dryRun: Bool = false) -> Result<Components.Schemas.StartOutput, Failure> {
+    public func start(_ routine: String, dryRun: Bool = false, extra: String? = nil) -> Result<Components.Schemas.StartOutput, Failure> {
         var arguments: [String] = ["start"]
         if dryRun { arguments.append("--dry-run") }
+        if let value = extra { arguments += ["--extra", value] }
         var trailing: [String] = []
         trailing.append(routine)
         return call(Components.Schemas.StartOutput.self, arguments, trailing: trailing)

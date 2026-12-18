@@ -37,6 +37,12 @@ autono run digest --dry-run      # a real run, except that nothing is posted or 
 
 A prompt's dry run calls the model and every read-only tool for real, and intercepts every tool that writes: it prints what each write would have sent, then the routine's final reply; it needs no trust. A program's dry run passes it `--dry-run` when it writes, and needs trusting first: until then neither a run nor a dry run is offered. Dry runs leave no run history. From the menu bar app, **Run Now** › **Dry Run** runs it in the background; its output goes to the daemon's log.
 
+A run by hand can be given something for that run alone with `--extra`, a dry run's too. A prompt gets it as extra instructions after its prompt, which win where they conflict with it; a program gets it as extra arguments after its own, split at spaces (quotes keep spaces in one). The run's record (`autono runs show`) keeps it.
+```sh
+autono run digest --extra 'Only the #eng channel today'
+autono run backup --extra '--only "My Photos"'
+```
+
 ## Trust it
 A routine runs for real only once you've trusted it with what it can reach: for a prompt, its servers, the tools it may call (split into writes and reads), the agent CLI's built-in tools it may use, its plugin sections and its folder; for a program, its executable and file. Trusting it trusts the apps it needs while they aren't trusted, in the same review, which shows their scripts and checksums.
 
