@@ -14,6 +14,8 @@ import (
 
 	"github.com/BorysSerbyn/autonomator/core/internal/atomicfile"
 	"github.com/BorysSerbyn/autonomator/core/internal/names"
+	"github.com/BorysSerbyn/autonomator/core/internal/runstatus"
+	"github.com/BorysSerbyn/autonomator/core/internal/said"
 	"github.com/BorysSerbyn/autonomator/core/internal/words"
 )
 
@@ -42,7 +44,7 @@ func named(id string) (file, error) {
 		at, err = time.ParseInLocation(localStamp, name, time.Local)
 	}
 	if err != nil || !names.Valid(hook) {
-		return file{}, fmt.Errorf("%w: %s", errNoRun, id)
+		return file{}, said.Errorf("run id %q: want <%s>/<started>, e.g. standup/2026-11-19T172022Z", id, said.NounOf(""))
 	}
 	return file{at, hook, id}, nil
 }
@@ -63,7 +65,7 @@ func index(dir, hook string, from time.Time) ([]file, error) {
 			}
 		}
 	} else if !names.Valid(hook) {
-		return nil, fmt.Errorf("no such automation: %s", hook)
+		return nil, noneNamed(hook)
 	}
 	var files []file
 	for _, h := range hooks {
@@ -82,6 +84,8 @@ func index(dir, hook string, from time.Time) ([]file, error) {
 	return files, nil
 }
 
+func noneNamed(hook string) error { return said.Errorf("no %s is named %q", said.NounOf(""), hook) }
+
 func readDir(dir string) ([]fs.DirEntry, error) {
 	entries, err := os.ReadDir(dir)
 	if errors.Is(err, fs.ErrNotExist) {
@@ -92,7 +96,7 @@ func readDir(dir string) ([]fs.DirEntry, error) {
 
 func Reserve(dir, hook string, started time.Time) (string, error) {
 	if !names.Valid(hook) {
-		return "", fmt.Errorf("no such automation: %s", hook)
+		return "", noneNamed(hook)
 	}
 	if err := os.MkdirAll(filepath.Join(dir, hook), 0o700); err != nil {
 		return "", err
@@ -126,14 +130,13 @@ var errNoRun = errors.New("no such run")
 
 func Get(dir, id string) (*Entry, error) {
 	var e Entry
-	if err := read(dir, id, &e); err != nil {
+	if err := read(dir, id, &e, &e.Run); err != nil {
 		return nil, err
 	}
-	e.Health = e.Outcome.Health()
 	return &e, nil
 }
 
-func read(dir, id string, v any) error {
+func read(dir, id string, v any, run *runstatus.Run) error {
 	if _, err := named(id); err != nil {
 		return err
 	}
@@ -147,6 +150,7 @@ func read(dir, id string, v any) error {
 	if err != nil {
 		return fmt.Errorf("run %s can't be read: %w", id, err)
 	}
+	run.ID, run.Health, run.Reason = id, run.Outcome.Health(), words.Clip(run.Reason, words.LineCap)
 	return nil
 }
 
@@ -159,34 +163,28 @@ func summary(dir, id string) (Summary, error) {
 			Backend   string  `json:"backend"`
 		} `json:"result"`
 	}
-	if err := read(dir, id, &s); err != nil {
+	if err := read(dir, id, &s, &s.Run); err != nil {
 		return Summary{}, err
 	}
 	if r := s.Result; r != nil {
 		s.ToolCalls, s.CostUSD, s.Backend = r.ToolCalls, r.CostUSD, cmp.Or(r.Backend, s.Backend)
 	}
-	s.Health, s.Reason = s.Outcome.Health(), words.Clip(s.Reason, words.LineCap)
 	return s.Summary, nil
 }
 
 func Scan(dir, hook string, from time.Time, visit func(Summary)) error {
-	files, err := index(dir, hook, from)
-	errs := []error{err}
+	files, listed := index(dir, hook, from)
+	errs := []error{listed}
 	for _, f := range files {
 		s, err := summary(dir, f.id)
 		switch {
-		case err == nil:
+		case err == nil && !s.StartedAt.Before(from):
 			visit(s)
-		case !errors.Is(err, errNoRun):
+		case err != nil && !errors.Is(err, errNoRun):
 			errs = append(errs, err)
 		}
 	}
 	return errors.Join(errs...)
-}
-
-func Recorded(dir, hook, occurrence string, from time.Time) (found bool, err error) {
-	err = Scan(dir, hook, from, func(s Summary) { found = found || s.Occurrence == occurrence })
-	return found, err
 }
 
 type Filter struct {
@@ -220,23 +218,29 @@ func List(dir string, f Filter) ([]Summary, error) {
 func ListPage(dir string, f Filter, before string) (RunsPage, error) {
 	page := RunsPage{Runs: []Summary{}}
 	files, err := index(dir, f.Hook, f.Since)
-	if err == nil && before != "" {
-		var after file
-		if after, err = named(before); err == nil {
-			cut, _ := slices.BinarySearchFunc(files, after, order)
-			files = files[:cut]
-		}
+	if err != nil {
+		return page, err
 	}
-	for i := len(files) - 1; i >= 0 && err == nil; i-- {
-		if f.Limit > 0 && len(page.Runs) == f.Limit {
-			page.More, page.Next = true, page.Runs[f.Limit-1].ID
-			break
+	if before != "" {
+		var at file
+		if at, err = named(before); err != nil {
+			return page, err
 		}
-		if s, err := summary(dir, files[i].id); err == nil {
+		cut, _ := slices.BinarySearchFunc(files, at, order)
+		files = files[:cut]
+	}
+	for _, file := range slices.Backward(files) {
+		s, unread := summary(dir, file.id)
+		switch {
+		case unread != nil || s.StartedAt.Before(f.Since):
+		case f.Limit > 0 && len(page.Runs) == f.Limit:
+			page.More, page.Next = true, page.Runs[f.Limit-1].ID
+			return page, nil
+		default:
 			page.Runs = append(page.Runs, s)
 		}
 	}
-	return page, err
+	return page, nil
 }
 
 type Retention struct {
@@ -256,7 +260,9 @@ func Prune(dir string, r Retention) error {
 		window := r.CatchUpFrom(hook)
 		for i, f := range files {
 			if (f.at.Before(r.Before) || i < len(files)-r.Most) && (window.IsZero() || f.at.Before(window)) {
-				errs = append(errs, os.Remove(path(dir, f.id)))
+				if err := os.Remove(path(dir, f.id)); !errors.Is(err, fs.ErrNotExist) {
+					errs = append(errs, err)
+				}
 			}
 		}
 	}

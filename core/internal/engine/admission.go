@@ -208,7 +208,9 @@ func stoppedWaiting(queuedAt *time.Time, reason string) runstatus.Run {
 }
 
 func recordMissed(a *App, occ occurrence.Actual, run runstatus.Run) {
-	if done, err := history.Recorded(a.Layout.History(), occ.Hook(), occ.Key(), occ.At()); err != nil || done {
+	done := false
+	err := history.Scan(a.Layout.History(), occ.Hook(), occ.At(), func(s history.Summary) { done = done || s.Occurrence == occ.Key() })
+	if err != nil || done {
 		return
 	}
 	recordRun(a, occ, run)

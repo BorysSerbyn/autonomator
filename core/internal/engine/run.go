@@ -113,7 +113,7 @@ func (a *App) run(ctx context.Context, x *Automation, o RunOptions, note func(ru
 	}
 	defer release()
 	started := time.Now()
-	id := history.RunID(x.Name(), started)
+	id := history.RunID(x.Name(), started) + "-dry-run"
 	if !o.DryRun {
 		if id, err = history.Reserve(a.Layout.History(), x.Name(), started); err != nil {
 			return r.ended(ctx, started, nil, err)

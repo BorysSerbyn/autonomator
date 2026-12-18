@@ -129,6 +129,9 @@ func TestAPageReadsOnlyItsRuns(t *testing.T) {
 	if err != nil || len(p.Runs) != 20 || !p.More {
 		t.Fatalf("a page read a file outside it: %v %+v", err, p)
 	}
+	if p, err := ListPage(dir, Filter{Limit: 48}, ""); err != nil || len(p.Runs) != 48 || p.More {
+		t.Fatalf("a page with only broken records past it: %v %d %v", err, len(p.Runs), p.More)
+	}
 	if all, err := List(dir, Filter{}); err != nil || len(all) != 48 {
 		t.Fatalf("a broken record failed the list, or was listed: %v %d", err, len(all))
 	}
@@ -215,17 +218,16 @@ func TestRunsStartedTogetherKeepTheirRecords(t *testing.T) {
 	}
 }
 
-func TestRecorded(t *testing.T) {
+func TestAScanStartsAtItsTime(t *testing.T) {
 	dir := t.TempDir()
-	at := t0.Add(-time.Hour)
-	ev := []occurrence.Observed{{ID: "42", Stream: "mail", At: at}}
-	if err := Save(dir, Entry{Run: runstatus.Run{Hook: "triage", Origin: "event", For: &at, Occurrence: "mail:42", StartedAt: t0, Outcome: runstatus.OutcomeMissed}, Events: ev}); err != nil {
+	at := t0.Add(200 * time.Millisecond)
+	if err := Save(dir, Entry{Run: runstatus.Run{Hook: "triage", Occurrence: "mail:42", StartedAt: at, Outcome: runstatus.OutcomeMissed}}); err != nil {
 		t.Fatal(err)
 	}
-	if ok, err := Recorded(dir, "triage", "mail:42", at); err != nil || !ok {
-		t.Fatalf("recorded: %v %v", ok, err)
-	}
-	if ok, err := Recorded(dir, "triage", "mail:43", at); err != nil || ok {
-		t.Fatalf("another occurrence: %v %v", ok, err)
+	for from, want := range map[time.Time]int{at: 1, at.Add(500 * time.Millisecond): 0} {
+		read := 0
+		if err := Scan(dir, "triage", from, func(Summary) { read++ }); err != nil || read != want {
+			t.Errorf("from %s: read %d, %v", from.Format(time.StampMilli), read, err)
+		}
 	}
 }

@@ -49,9 +49,9 @@ func (e *Entry) Qualify(of func(*string)) {
 
 func (e *Entry) Public() *Entry {
 	public := &Entry{Run: e.Run}
-	public.SessionID, public.Folder = "", ""
-	if e.Result != nil {
-		public.Result = &llm.Result{Text: e.Result.Text}
+	public.SessionID, public.Folder, public.Backend = "", "", ""
+	if r := e.Result; r != nil {
+		public.Result = &llm.Result{Text: r.Text, Outcome: r.Outcome, Reason: r.Reason}
 	}
 	if p := e.Program; p != nil {
 		public.Program = &programs.Execution{ExitCode: p.ExitCode, Summary: p.Summary}
