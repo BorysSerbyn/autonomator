@@ -65,9 +65,9 @@ func askFirst(cmd *cobra.Command, a *engine.App) (install bool, err error) {
 func newUpdateCmd() *cobra.Command {
 	var check, background, ask bool
 	cmd := &cobra.Command{
-		Use: "update",
+		Use:         "update",
 		Annotations: map[string]string{annReadOnlyWith: "check"},
-		Short: "Install the latest release; --check only reports",
+		Short:       "Install the latest release; --check only reports",
 		Long: "Asks GitHub for the latest release, and if it's newer than this build, downloads its artifact " +
 			"for this platform, verifies it (its checksum; on macOS its notarized Developer ID signature) and " +
 			"installs it in place of this app, restarting what's running. When the releases can be read but none " +

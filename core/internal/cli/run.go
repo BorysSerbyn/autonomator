@@ -28,9 +28,9 @@ func newRunCmd() *cobra.Command {
 	var dryRun bool
 	var extra string
 	cmd := &cobra.Command{
-		Use: "run <" + edge.ClockNoun + ">",
+		Use:         "run <" + edge.ClockNoun + ">",
 		Annotations: map[string]string{annReadOnlyWith: "dry-run"},
-		Short: "Run an " + edge.Noun + " now (either kind), whatever its schedule and enabled flag",
+		Short:       "Run an " + edge.Noun + " now (either kind), whatever its schedule and enabled flag",
 		Long: "Runs an " + edge.Noun + " now; `" + edge.Tree + " backfill` runs one as of past days. A program runs its executable; on a dry " +
 			"run, one that writes is passed --dry-run and one that doesn't runs as it is. It's told what the run is for in " +
 			"$PA_TRIGGER and $PA_FOR, and runs only while trusted, dry runs included. An LLM " + edge.Noun + "'s dry run intercepts " +
@@ -106,9 +106,9 @@ func newFireCmd() *cobra.Command {
 	var event, eventJSON, extra string
 	var dryRun, detach bool
 	cmd := &cobra.Command{
-		Use: "fire <" + edge.Noun + ">",
+		Use:         "fire <" + edge.Noun + ">",
 		Annotations: map[string]string{annReadOnlyWith: "dry-run"},
-		Short: "Run an " + edge.Noun + " on a stream's events now, for a sample event as its stream would print it: the way to try one",
+		Short:       "Run an " + edge.Noun + " on a stream's events now, for a sample event as its stream would print it: the way to try one",
 		Long: "One on a stream's events has no run now: it runs for an event. fire gives it one, as a line its stream would print (id, type, " +
 			"and optionally at and data), whatever its staleness and rate, and runs it as `run` runs one on a schedule: --dry-run " +
 			"intercepts an LLM " + edge.Noun + "'s writes, and passes --dry-run to a program that writes. A real run needs trust; a " +

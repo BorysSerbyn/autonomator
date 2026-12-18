@@ -29,7 +29,7 @@ The running script exits 0 when it's running and 1 when it isn't, as `pgrep` doe
 %{table:appFields}
 
 ## After writing it
-1. `%{command} apps add <name> --from <folder>/app.yaml`: copies it and its three scripts into the app; it starts untrusted. Only the person adds an app, never Claude
+1. `%{command} apps add <name> --from <folder>/app.yaml`: copies it and its three scripts into the app; it starts untrusted. An agent adds or trusts one only when the person asks
 2. `%{command} apps trust <name>`: the person reviews its scripts' checksums, and trusts it
 3. After changing it: `%{command} apps update <name> --from <folder>/app.yaml`, then trust it again. Another script or a changed `app.yaml` takes the trust away
 

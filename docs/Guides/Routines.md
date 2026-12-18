@@ -50,7 +50,7 @@ A routine runs for real only once you've trusted it with what it can reach: for 
 autono automations trust digest     # shows what it can reach and what changed, then asks
 ```
 
-In the menu bar app: **Turn On…** (on the routine's screen, beside it in Routines, or from the menu), then **Trust and Turn On**, which also resumes it; Setup's Trust and Turn On does the same. Only you can trust a routine: Claude can't, through the MCP server.
+In the menu bar app: **Turn On…** (on the routine's screen, beside it in Routines, or from the menu), then **Trust and Turn On**, which also resumes it; Setup's Trust and Turn On does the same. Claude trusts a routine only when you ask it to.
 
 **Trust is taken away** when any of what it can reach changes (a new server, tool, built-in tool, plugin section or folder; a program's executable or file). Its prompt, schedule, model and other settings don't affect it. An untrusted routine isn't scheduled (the dot turns red: "can't be scheduled"), and running it for real is refused, until you trust it again.
 

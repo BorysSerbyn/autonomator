@@ -29,12 +29,12 @@ func ranReadOnly(c *cobra.Command) bool {
 }
 
 const (
-	annNotForMCP    = "autono/not-for-mcp"
+	annNotForMCP   = "autono/not-for-mcp"
 	annNotForTools = "autono/not-for-tools"
-	annLasting      = "autono/lasting"
-	annServed       = "autono/served"
-	annServedRO     = "autono/served-read-only"
-	annFileOut      = "autono/file-out"
+	annLasting     = "autono/lasting"
+	annServed      = "autono/served"
+	annServedRO    = "autono/served-read-only"
+	annFileOut     = "autono/file-out"
 )
 
 func annotate(c *cobra.Command, key, value string) *cobra.Command {
