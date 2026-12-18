@@ -2,6 +2,7 @@ package watch
 
 import (
 	"context"
+	"fmt"
 	"os"
 	"path/filepath"
 	"slices"
@@ -28,24 +29,38 @@ func TestPoll(t *testing.T) {
 			return nil
 		})
 	}()
-	time.Sleep(50 * time.Millisecond)
-	added := filepath.Join(dir, "b", "new.yaml")
-	write(t, added, "new")
-	write(t, kept, "two, longer")
-	if err := os.Remove(gone); err != nil {
-		t.Fatal(err)
-	}
-	want := []Change{{kept, Changed}, {added, Added}, {gone, Removed}}
-	for deadline := time.Now().Add(2 * time.Second); time.Now().Before(deadline); time.Sleep(10 * time.Millisecond) {
+	saw := func() []Change {
 		mu.Lock()
-		got := slices.Clone(seen)
-		mu.Unlock()
+		defer mu.Unlock()
+		got := slices.DeleteFunc(slices.Clone(seen), isSentinel)
 		slices.SortFunc(got, func(a, b Change) int { return strings.Compare(a.Path, b.Path) })
-		if slices.Equal(got, want) {
+		return got
+	}
+	for i := 0; ; i++ {
+		if i == 500 {
+			t.Fatal("no poll was seen")
+		}
+		write(t, filepath.Join(dir, fmt.Sprintf("sentinel-%d", i)), "")
+		time.Sleep(10 * time.Millisecond)
+		mu.Lock()
+		polled := slices.ContainsFunc(seen, func(c Change) bool { return c.Kind == Added && isSentinel(c) })
+		mu.Unlock()
+		if polled {
+			break
+		}
+	}
+	added := filepath.Join(dir, "b", "new.yaml")
+	must(t, os.MkdirAll(filepath.Dir(added), 0o700))
+	moveIn(t, added, "new")
+	moveIn(t, kept, "two, longer")
+	must(t, os.Remove(gone))
+	want := []Change{{kept, Changed}, {added, Added}, {gone, Removed}}
+	for deadline := time.Now().Add(5 * time.Second); time.Now().Before(deadline); time.Sleep(10 * time.Millisecond) {
+		if slices.Equal(saw(), want) {
 			return
 		}
 	}
-	t.Fatalf("saw %+v, want %+v", seen, want)
+	t.Fatalf("saw %+v, want %+v", saw(), want)
 }
 
 func write(t *testing.T, path, text string) {
@@ -57,3 +72,19 @@ func write(t *testing.T, path, text string) {
 		t.Fatal(err)
 	}
 }
+
+func moveIn(t *testing.T, path, text string) {
+	t.Helper()
+	staged := filepath.Join(t.TempDir(), "staged")
+	must(t, os.WriteFile(staged, []byte(text), 0o600))
+	must(t, os.Rename(staged, path))
+}
+
+func must(t *testing.T, err error) {
+	t.Helper()
+	if err != nil {
+		t.Fatal(err)
+	}
+}
+
+func isSentinel(c Change) bool { return strings.HasPrefix(filepath.Base(c.Path), "sentinel-") }

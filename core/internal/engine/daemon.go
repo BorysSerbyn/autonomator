@@ -84,7 +84,7 @@ func (a *App) Daemon(ctx context.Context) error {
 	permissionsAsked := newPermissionRequests(ctx, live, func() { pl.runNowAndWait(ctx, live.top().checkingPermissions) })
 	go keepAlive(ctx, judged)
 	asked.load, asked.judge, asked.view, asked.latest, asked.changed = load, judged.judge, judged.view, judged.now, func(ctx context.Context) {
-		pl.runNowAndWait(ctx, live.top().checkingSignIns)
+		live.readSignIns(ctx)
 		changed.poke()
 	}
 	asked.gatherAll = func(ctx context.Context) { pl.runNowAndWait(ctx, gatherers...) }

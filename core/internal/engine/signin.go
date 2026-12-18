@@ -100,6 +100,12 @@ func readSignIn(_ context.Context, a *App, n Node) error {
 	return nil
 }
 
+func (g *graph) readSignIns(ctx context.Context) {
+	for _, n := range g.of(SignIn{}.called()) {
+		_ = readSignIn(ctx, g.current(), n)
+	}
+}
+
 func (o *signInObject) Problems() []problem.Problem {
 	if r := o.state.Load(); r != nil && r.found && !r.state.SignedIn {
 		return []problem.Problem{{What: said.T(o.def.name + " isn't signed in"), Fix: SignInFix(o.def.name), Severity: problem.Error, Setup: true, Blocks: true}}

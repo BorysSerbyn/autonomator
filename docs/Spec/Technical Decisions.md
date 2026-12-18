@@ -2808,8 +2808,16 @@ The budget meter read every run of the week from history before each model run a
 - **Hourly sums instead of runs**: a fixed size, but the window's edge would be an hour off
 
 ## Decision: a command's change is answered once the sign-ins are read again
-A command that changes something tells the daemon (`changed`), so that what it asks next reflects it. The installations are loaded then, but sign-ins were left to their gatherer, started after the answer, and a secret is what `auth login` and the like change: a run asked for right after could still see it signed out (`TestProgramCommands` failed in CI so, 3 runs in 30 under the race detector). So `changed` reads the sign-ins, waiting for their gatherer, before it judges and answers. A reload from a file event still leaves them to the gatherer: nothing it reads changes a secret.
+A command that changes something tells the daemon (`changed`), so that what it asks next reflects it. The installations are loaded then, but sign-ins were left to their gatherer, started after the answer, and a secret is what `auth login` and the like change: a run asked for right after could still see it signed out (`TestProgramCommands` failed in CI so, 3 runs in 30 under the race detector). So `changed` reads the sign-ins itself (they're local: the keychain and the token files) before it judges and answers, as a sign-in reads itself when it joins the graph. A reload from a file event still leaves them to the gatherer: nothing it reads changes a secret.
 
 ### Rejected
 - **Waiting for every gatherer**: an MCP server's check can take 30 seconds, for changes that touch none of them
+- **Running the sign-ins gatherer and waiting for its run**: the dispatcher may drop a run (one waiting past its staleness is missed), and the command would wait for a run that never comes
 - **Reading the sign-ins in every load**: a file event would read every secret for nothing
+
+## Decision: a gatherer's reading is through the app the daemon holds when it finishes
+A gatherer that checks a kind of thing (the backend, plan usage, sign-ins, plugins, the latest release) reads through the app the daemon holds as it starts. A load that finished meanwhile wrote fresher readings, which the slower run then overwrote with ones from the settings before (`TestAPISetupJSON` saw the backend as it was before `settings set`). So a run whose app was replaced while it checked checks again, through the app held now, before it ends.
+
+### Rejected
+- **Dropping a stale run's readings**: a thing the load didn't read again (an existing sign-in) would keep the older reading until the next run
+- **Holding loads off while a gatherer checks**: a plugin's check can take 30 seconds, and the settings a command wrote would wait for it

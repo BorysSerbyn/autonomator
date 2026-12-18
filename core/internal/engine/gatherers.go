@@ -50,10 +50,9 @@ func (g *graph) gathering(l Layout, load func() error) *graph {
 	top.readingRuns = newHook("read the runs", Trigger{On: &hooks.On{Stream: readingInstallations}, Trigger: occurrence.Trigger{Staleness: dispatch.NeverStale, Batch: true}}, task(readRuns), false)
 	top.readingLoginPath = every("read the login shell's PATH", time.Hour, task(readLoginPath))
 	top.checkingPermissions = checking("permissions", time.Minute, task(func(context.Context, *App) error { g.checkPermissions(); return nil }))
-	top.checkingSignIns = checking("sign-ins", time.Minute, &kindCheck{kind: SignIn{}.called(), check: readSignIn, g: g})
 	top.owned = []hookOwner{
 		newGatherer(newHook(readingInstallations, Trigger{On: &hooks.On{Stream: watching.Stream.Name}, Trigger: occurrence.Trigger{Staleness: dispatch.NeverStale, Batch: true}}, task(func(context.Context, *App) error { return load() }), false)),
-		newGatherer(top.checkingSignIns),
+		newGatherer(checking("sign-ins", time.Minute, &kindCheck{kind: SignIn{}.called(), check: readSignIn, g: g})),
 		newGatherer(top.checkingPermissions),
 		newGatherer(checking("MCP servers", time.Minute, &kindCheck{kind: Plugin{}.called(), check: reachPlugin, kept: reachKept, g: g})),
 		newGatherer(checking("the backend", time.Minute, &kindCheck{kind: appKey, check: readBackend, g: g})),
@@ -71,8 +70,13 @@ func (gt *kindCheck) Missed(*App, dispatch.Due, time.Duration) {}
 
 func (gt *kindCheck) Run(ctx context.Context, _ *App, d dispatch.Due, _ func(runstatus.Run)) *runstatus.Run {
 	started := time.Now()
-	err := gt.gather(ctx, gt.g.current(), d.Occurrence.Origin() != occurrence.Manual)
-	return new(runOutcome(started, time.Now(), nil, err))
+	for {
+		a := gt.g.current()
+		err := gt.gather(ctx, a, d.Occurrence.Origin() != occurrence.Manual)
+		if gt.g.current() == a || ctx.Err() != nil {
+			return new(runOutcome(started, time.Now(), nil, err))
+		}
+	}
 }
 
 func (gt *kindCheck) gather(ctx context.Context, a *App, scheduled bool) error {
