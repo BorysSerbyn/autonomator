@@ -214,11 +214,11 @@ func (n *automation) changeRuns(change func(*runstatus.Ran)) {
 }
 
 func (n *automation) saved() any {
-	v := savedInstallation{Trust: n.trusted.Load()}
+	v := savedInstallation{Trust: n.trusted.Load(), PausedPastRate: n.pausedPastRate.Load()}
 	if r := n.runs(); r != (runstatus.Ran{}) {
 		v.Runs = &r
 	}
-	if v.Trust == nil && v.Runs == nil {
+	if v.Trust == nil && v.Runs == nil && v.PausedPastRate == nil {
 		return nil
 	}
 	return v
@@ -227,6 +227,7 @@ func (n *automation) saved() any {
 func (n *automation) restore(states atomicfile.States, key string) error {
 	v, err := atomicfile.Load[savedInstallation](states, key)
 	n.trusted.Store(v.Trust)
+	n.pausedPastRate.Store(v.PausedPastRate)
 	n.changeRuns(func(r *runstatus.Ran) {
 		*r = runstatus.Ran{}
 		if v.Runs != nil {
@@ -252,7 +253,18 @@ func (n *automation) Target() runstatus.Target {
 }
 
 func (n *automation) held() bool {
-	return !n.enabled() || n.runs().Busy()
+	return n.pausedByMe() || n.runs().Busy()
+}
+
+func (n *automation) pausedByMe() bool {
+	return !n.enabled() && n.pausedPastRate.Load() == nil
+}
+
+func (n *automation) pausedProblems() []problem.Problem {
+	if n.pausedByMe() {
+		return nil
+	}
+	return n.Problems()
 }
 
 func (n *automation) neverStarted() bool {
@@ -263,6 +275,9 @@ func (n *automation) Problems() []problem.Problem {
 	out := n.ownProblems()
 	e := n.entry()
 	if !e.Enabled {
+		if why := n.pausedPastRate.Load(); why != nil {
+			out = append(out, problem.Problem{What: said.T(n.name+" was paused: ", *why), Fix: said.T(said.Cmd(Hooks.Name(), "resume", n.name)), Severity: problem.Error})
+		}
 		return out
 	}
 	if at, late := n.lateStart(time.Now()); late {
@@ -297,12 +312,16 @@ func (a *App) entryOf(x *Automation, rd Readiness, ran runstatus.Ran, now time.T
 	e := x.entry(rd, now)
 	e.Ran = ran
 	e.Settle(now)
-	judge(&e, problemsBelow(rd.node), now)
+	all := problemsBelow(rd.node)
+	if !e.Enabled {
+		all = rd.node.pausedProblems()
+	}
+	judge(&e, all, now)
 	return e
 }
 
 func judge(e *runstatus.Entry, all []problem.Problem, now time.Time) {
-	if !e.Enabled {
+	if !e.Enabled && len(all) == 0 {
 		e.Health, e.Summary = runstatus.HealthNone, "Paused"
 		return
 	}

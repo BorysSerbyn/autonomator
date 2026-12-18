@@ -772,8 +772,8 @@ components:
         health:
           description: |-
             Health is its own verdict: the worst of its problems, its runs' and
-            those of what it needs; ok while it's enabled and fine; none while it's
-            paused.
+            those of what it needs; ok while it's enabled and fine; none while I
+            paused it (error while the app has, past its rate).
           enum:
             - ok
             - error
@@ -2299,7 +2299,7 @@ components:
         health:
           description: |-
             Health is the app's verdict: the worst of its own problems, the
-            automations that are on and the remotes (error, or attention while
+            automations that are on (or the app paused past their rate) and the remotes (error, or attention while
             nothing is wrong but something waits for me: a notification to
             acknowledge, gaps to catch up); ok while what runs is on and fine;
             none while none is on.
@@ -2429,8 +2429,8 @@ components:
         health:
           description: |-
             Health is its own verdict: the worst of its problems, its runs' and
-            those of what it needs; ok while it's enabled and fine; none while it's
-            paused.
+            those of what it needs; ok while it's enabled and fine; none while I
+            paused it (error while the app has, past its rate).
           enum:
             - ok
             - error
@@ -2581,8 +2581,8 @@ components:
           type: string
         held:
           description: |-
-            Held is true while its verdict is passing: a run of it is going, it's
-            paused, or the daemon hasn't gathered everything once since it started. A
+            Held is true while its verdict is passing: a run of it is going, I
+            paused it, or the daemon hasn't gathered everything once since it started. A
             change in it then isn't one to tell.
           type: boolean
         key:

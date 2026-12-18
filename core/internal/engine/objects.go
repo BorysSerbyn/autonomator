@@ -233,6 +233,9 @@ type owner interface {
 type installationState struct {
 	trusted  atomic.Pointer[trust.Record]
 	approved atomic.Pointer[approved]
+	compared atomic.Pointer[comparison]
+
+	pausedPastRate atomic.Pointer[said.Text]
 }
 
 type approved struct {
@@ -241,23 +244,33 @@ type approved struct {
 	fix said.Text
 }
 
+type comparison struct {
+	ap      *approved
+	rec     *trust.Record
+	changes []string
+	trusted bool
+}
+
 type savedInstallation struct {
-	Trust *trust.Record  `json:"trust,omitempty"`
-	Runs  *runstatus.Ran `json:"runs,omitempty"`
+	Trust          *trust.Record  `json:"trust,omitempty"`
+	Runs           *runstatus.Ran `json:"runs,omitempty"`
+	PausedPastRate *said.Text     `json:"pausedPastRate,omitempty"`
 }
 
 func (s *installationState) own() *installationState { return s }
 
 func (s *installationState) saved() any {
-	if t := s.trusted.Load(); t != nil {
-		return savedInstallation{Trust: t}
+	v := savedInstallation{Trust: s.trusted.Load(), PausedPastRate: s.pausedPastRate.Load()}
+	if v.Trust == nil && v.PausedPastRate == nil {
+		return nil
 	}
-	return nil
+	return v
 }
 
 func (s *installationState) restore(states atomicfile.States, key string) error {
 	v, err := atomicfile.Load[savedInstallation](states, key)
 	s.trusted.Store(v.Trust)
+	s.pausedPastRate.Store(v.PausedPastRate)
 	return err
 }
 

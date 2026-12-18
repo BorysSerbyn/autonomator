@@ -90,8 +90,18 @@ func (s *installationState) review() (Review, error) {
 	if ap.err != nil || rec == nil {
 		return r, ap.err
 	}
-	r.Changes, r.Trusted = ap.ap.Changes(rec.Approval), ap.ap.Equal(rec.Approval)
+	c := s.compare(ap, rec)
+	r.Changes, r.Trusted = c.changes, c.trusted
 	return r, nil
+}
+
+func (s *installationState) compare(ap *approved, rec *trust.Record) *comparison {
+	if c := s.compared.Load(); c != nil && c.ap == ap && c.rec == rec {
+		return c
+	}
+	c := &comparison{ap: ap, rec: rec, changes: ap.ap.Changes(rec.Approval), trusted: ap.ap.Equal(rec.Approval)}
+	s.compared.Store(c)
+	return c
 }
 
 func (s *installationState) trustState() (why said.Text, p *problem.Problem) {

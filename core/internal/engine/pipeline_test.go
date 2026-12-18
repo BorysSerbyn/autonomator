@@ -161,6 +161,20 @@ func TestRateLimitAndLoopPause(t *testing.T) {
 	if err != nil || len(f.Notifications) != 1 || f.Notifications[0].Hook != "open-meet" {
 		t.Fatalf("notifications %+v %v", f, err)
 	}
+	s, reasons := reasonTexts(t, a)
+	if e := s.Entry("open-meet"); e.Health != runstatus.HealthError || !slices.ContainsFunc(reasons, func(r string) bool { return strings.HasPrefix(r, "open-meet was paused: ") }) {
+		t.Fatalf("paused past its rate, it isn't red: %+v %v", e, reasons)
+	}
+	if err := a.SetEnabled(x, true); err != nil {
+		t.Fatal(err)
+	}
+	x, _ = a.Runnable("open-meet")
+	if err := a.SetEnabled(x, false); err != nil {
+		t.Fatal(err)
+	}
+	if s, reasons := reasonTexts(t, a); s.Entry("open-meet").Health != runstatus.HealthNone || slices.ContainsFunc(reasons, func(r string) bool { return strings.Contains(r, "paused") }) {
+		t.Fatalf("paused by me, it isn't calm: %+v %v", s.Entry("open-meet"), reasons)
+	}
 }
 
 func TestABurstPausesItOnce(t *testing.T) {

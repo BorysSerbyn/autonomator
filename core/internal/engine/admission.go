@@ -116,17 +116,48 @@ func (r *automationAction) pause(a *App, occ occurrence.Actual, n int, loop bool
 	if loop {
 		cause = "; its action may be setting it off again (a loop)"
 	}
-	why := said.F("paused: it was due to run %d times in the last hour, more than %d times its rate (%d an hour)%s. Resume it with `%s`",
-		n, LoopFactor, rate, cause, said.Cmd(Hooks.Name(), "resume", name))
-	logf("%s: %s", name, why)
-	if err := a.SetEnabled(x, false); err != nil {
+	why := said.F("it was due to run %d times in the last hour, more than %d times its rate (%d an hour)%s", n, LoopFactor, rate, cause)
+	reason := said.T("paused: ", why, ". Resume it with `", said.Cmd(Hooks.Name(), "resume", name), "`")
+	logf("%s: %s", name, reason)
+	if err := a.setEnabled(x.Section(), name, x.Settings(), false); err != nil {
 		logf("%s: couldn't pause it: %v", name, err)
+	}
+	if err := a.change(&pausedPastRate{Name: name, Why: why}); err != nil {
+		logf("%s: couldn't keep why it was paused: %v", name, err)
 	}
 	if a.passNow != nil {
 		a.passNow()
 	}
 	now := time.Now()
-	recordRun(a, x, occ, runstatus.Run{StartedAt: now, FinishedAt: &now, Outcome: runstatus.OutcomeSkipped, Reason: why.String()}, nil)
+	recordRun(a, x, occ, runstatus.Run{StartedAt: now, FinishedAt: &now, Outcome: runstatus.OutcomeSkipped, Reason: reason.String()}, nil)
+}
+
+func (a *App) SetEnabled(x Installation, on bool) error {
+	if err := a.setEnabled(x.Section(), x.Name(), x.Settings(), on); err != nil {
+		return err
+	}
+	if err := a.change(&pausedPastRate{Name: x.Name()}); !errors.Is(err, errDaemonDown) {
+		return err
+	}
+	return nil
+}
+
+type pausedPastRate struct {
+	Name string
+	Why  said.Text
+}
+
+func (c *pausedPastRate) Apply(g *graph) error {
+	o, err := g.owner(c.Name)
+	if err != nil {
+		return err
+	}
+	var why *said.Text
+	if !c.Why.IsZero() {
+		why = &c.Why
+	}
+	o.own().pausedPastRate.Store(why)
+	return nil
 }
 
 func (r *automationAction) Missed(a *App, d dispatch.Due, late time.Duration) {

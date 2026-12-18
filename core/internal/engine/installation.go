@@ -340,10 +340,6 @@ func (a *App) Enabled(x Installation) (bool, error) {
 	return vals.Bool(settingKey(x.Section(), x.Name(), "enabled")), nil
 }
 
-func (a *App) SetEnabled(x Installation, on bool) error {
-	return a.setEnabled(x.Section(), x.Name(), x.Settings(), on)
-}
-
 func (a *App) setEnabled(section, name string, defs []settings.Setting, on bool) error {
 	_, err := (settings.Store{Path: a.Layout.Config(), Extra: defs}).Set(settingKey(section, name, "enabled"), fmt.Sprint(on))
 	a.Reread()

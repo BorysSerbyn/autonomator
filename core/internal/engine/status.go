@@ -174,12 +174,10 @@ func unmetBelow(n Node) []string {
 func (top *appNode) problems() []problem.Problem {
 	out := problemsBelow(top)
 	for _, n := range top.paused {
-		if n.neverStarted() {
-			for _, p := range n.Problems() {
-				if p.Setup {
-					p.On = n
-					out = append(out, p)
-				}
+		for _, p := range n.Problems() {
+			if p.Setup && n.neverStarted() || !n.pausedByMe() {
+				p.On = n
+				out = append(out, p)
 			}
 		}
 	}
