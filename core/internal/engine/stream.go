@@ -359,20 +359,7 @@ func (c *dismissedStreamError) Apply(g *graph) error {
 	if r == nil || !r.Dismiss(c.Name) {
 		return errors.New("the stream " + c.Name + " has no error to dismiss")
 	}
-	g.readStreams(r.States())
-	return nil
-}
-
-func (g *graph) readStreams(states map[string]*streams.StreamState) {
-	a := g.current()
-	for _, s := range installed[*Stream](g) {
-		var failing *said.Text
-		if st := states[s.name]; st != nil && a.streamHeld(s) == "" {
-			f := st.Failing()
-			failing = &f
-		}
-		s.failing.Store(failing)
-	}
+	return readStreams(context.Background(), g.current())
 }
 
 func (a *App) DismissStreamError(name string) error { return a.change(&dismissedStreamError{name}) }

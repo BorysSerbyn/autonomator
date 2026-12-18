@@ -25,6 +25,7 @@ type Runner struct {
 	Settle, AwakePoll, MinBackoff time.Duration
 	Log                           func(format string, args ...any)
 	Heard                         func(ctx context.Context, stream string, evs []occurrence.Observed, now time.Time)
+	FailingChanged                func()
 
 	mu      sync.Mutex
 	state   *State
@@ -231,9 +232,19 @@ func (r *Runner) cursor(stream string) string {
 
 func (r *Runner) update(stream string, change func(*StreamState)) {
 	r.mu.Lock()
-	defer r.mu.Unlock()
-	change(r.state.Of(stream))
+	ws := r.state.Of(stream)
+	was := ws.Failing().String()
+	change(ws)
 	r.save()
+	failing := ws.Failing().String()
+	r.mu.Unlock()
+	r.failingChanged(was, failing)
+}
+
+func (r *Runner) failingChanged(was, now string) {
+	if was != now && r.FailingChanged != nil {
+		r.FailingChanged()
+	}
 }
 
 func (r *Runner) save() {
@@ -247,13 +258,16 @@ func (r *Runner) handle(ctx context.Context, stream string, evs []occurrence.Obs
 	r.mu.Lock()
 	r.ready()
 	ws := r.state.Of(stream)
+	was := ws.Failing().String()
 	if err != nil {
-		if ws.Failing().String() != said.TextOf(err).String() {
+		if was != said.TextOf(err).String() {
 			r.Log("stream %s: %v", stream, err)
 		}
 		ws.Failed(err, now)
 		r.save()
+		failing := ws.Failing().String()
 		r.mu.Unlock()
+		r.failingChanged(was, failing)
 		return
 	}
 	if cursor != nil {
@@ -266,7 +280,9 @@ func (r *Runner) handle(ctx context.Context, stream string, evs []occurrence.Obs
 		ws.Worked()
 	}
 	r.save()
+	failing := ws.Failing().String()
 	r.mu.Unlock()
+	r.failingChanged(was, failing)
 	if len(fresh) > 0 {
 		r.Heard(ctx, stream, fresh, now)
 	}

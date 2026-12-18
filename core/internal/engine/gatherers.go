@@ -12,6 +12,7 @@ import (
 	"github.com/BorysSerbyn/autonomator/core/internal/hooks"
 	"github.com/BorysSerbyn/autonomator/core/internal/occurrence"
 	"github.com/BorysSerbyn/autonomator/core/internal/runstatus"
+	"github.com/BorysSerbyn/autonomator/core/internal/said"
 	"github.com/BorysSerbyn/autonomator/core/internal/streams"
 )
 
@@ -30,6 +31,8 @@ func (top *appNode) gatheringHooks() []*Hook {
 const (
 	readingInstallations = "read the installations"
 	readingRuns          = "read the runs"
+	readingStreams       = "read the streams"
+	readingClock         = "read the clock"
 	readingLoginPath     = "read the login shell's PATH"
 	checkingPermissions  = "check permissions"
 	checkingSignIns      = "check sign-ins"
@@ -54,6 +57,8 @@ func (g *graph) gathering(l Layout, load func() error) *graph {
 		newGatherer(every(checkingPermissions, time.Minute, task(func(context.Context, *App) error { g.checkPermissions(); return nil }))),
 		newGatherer(checking("the apps streams need", time.Minute, &kindCheck[*ExternalApp]{nodes: func() []*ExternalApp { return allKept[*ExternalApp](g) }, check: readAppRunning})),
 		newGatherer(checking("MCP servers", time.Minute, &kindCheck[*Plugin]{nodes: func() []*Plugin { return allKept[*Plugin](g) }, check: reachPlugin, kept: reachKept})),
+		newGatherer(everyPass(readingStreams, task(readStreams))),
+		newGatherer(everyPass(readingClock, task(readClock))),
 		newGatherer(every(checkingBackend, time.Minute, task(readBackend))),
 		newGatherer(every(checkingDataFolder, 5*time.Minute, task(readDataFolder))),
 		newGatherer(checking("plan usage", 5*time.Minute, task(readUsage))),
@@ -64,6 +69,30 @@ func (g *graph) gathering(l Layout, load func() error) *graph {
 		newGatherer(every(readingRelease, time.Hour, task(readRelease))),
 	}
 	return g
+}
+
+func everyPass(name string, action Runner) *Hook {
+	return newHook(name, Trigger{Trigger: occurrence.Trigger{Schedule: "@every 30s", Staleness: dispatch.NeverStale, Batch: true}}, action, false)
+}
+
+func readStreams(_ context.Context, a *App) error {
+	g, states := a.graph, a.StreamStates()
+	for _, s := range installed[*Stream](g) {
+		var failing *said.Text
+		if st := states[s.name]; st != nil && a.streamHeld(s) == "" {
+			f := st.Failing()
+			failing = &f
+		}
+		s.failing.Store(failing)
+	}
+	var own []said.Text
+	for _, r := range g.ownStreams() {
+		if st := states[r.Stream.Name]; st != nil && !st.Failing().IsZero() {
+			own = append(own, said.T("can't "+r.Stream.Name+": ", st.Failing()))
+		}
+	}
+	g.top().failing.Store(&own)
+	return nil
 }
 
 func (gt *kindCheck[T]) Missed(*App, dispatch.Due, time.Duration) {}

@@ -169,13 +169,17 @@ func TestARoutineWhoseTimePassedWithoutTheClockIsRed(t *testing.T) {
 	didnt := func() bool {
 		return slices.ContainsFunc(judgedStatus(t, a, now).Reasons, func(r runstatus.Reason) bool { return strings.Contains(r.Text, "backup didn't start at") })
 	}
-	ticked := now.Add(-time.Minute)
-	a.graph.ticked(ticked)
+	ticked := func(at time.Time) {
+		tick(t, a, job{Name: "backup", Schedule: "0 * * * *", Enabled: true}, at)
+		if err := readClock(context.Background(), a); err != nil {
+			t.Fatal(err)
+		}
+	}
+	ticked(now.Add(-time.Minute))
 	if didnt() {
 		t.Fatal("red while the clock keeps ticking")
 	}
-	ticked = now.Add(-3 * time.Hour)
-	a.graph.ticked(ticked)
+	ticked(now.Add(-3 * time.Hour))
 	if !didnt() {
 		t.Fatal("not red once the clock stopped past its time")
 	}

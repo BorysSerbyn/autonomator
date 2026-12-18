@@ -19,7 +19,8 @@ import (
 )
 
 type appNode struct {
-	daemon  atomic.Pointer[daemonReading]
+	stopped atomic.Pointer[said.Text]
+	failing atomic.Pointer[[]said.Text]
 	folder  atomic.Pointer[folderReading]
 	backend atomic.Pointer[backendReading]
 	usage   atomic.Pointer[usage.Report]
@@ -37,9 +38,11 @@ func (g *graph) top() *appNode {
 	return n
 }
 
-type daemonReading struct {
-	problem        said.Text
-	streamsFailing []said.Text
+func (n *appNode) clockStopped() said.Text {
+	if why := n.stopped.Load(); why != nil {
+		return *why
+	}
+	return said.Text{}
 }
 
 type folderReading struct {
@@ -101,9 +104,8 @@ func (n *appNode) Problems() []problem.Problem {
 		}
 		out = append(out, p)
 	}
-	d := n.daemon.Load()
-	if d != nil && !d.problem.IsZero() {
-		add(said.T("the daemon can't work: ", d.problem), said.Text{}, problem.Error, false)
+	if why := n.clockStopped(); !why.IsZero() {
+		add(said.T("the daemon can't work: ", why), said.Text{}, problem.Error, false)
 	}
 	b := n.backend.Load()
 	switch {
@@ -136,9 +138,9 @@ func (n *appNode) Problems() []problem.Problem {
 	if u := n.usage.Load(); u != nil && u.Over {
 		add(said.T("scheduled runs don't start: "+u.Reason), said.T(u.Fix), problem.Attention, false)
 	}
-	if d != nil {
-		for _, failing := range d.streamsFailing {
-			add(failing, said.Text{}, problem.Error, false)
+	if failing := n.failing.Load(); failing != nil {
+		for _, f := range *failing {
+			add(f, said.Text{}, problem.Error, false)
 		}
 	}
 	if waiting := len(n.read().Waiting()); waiting > 0 {
