@@ -34,10 +34,10 @@ const (
 	checkingPermissions  = "check permissions"
 )
 
-type kindCheck struct {
-	nodes func() []Node
-	check func(ctx context.Context, a *App, n Node) error
-	kept  func(n Node) bool
+type kindCheck[T Node] struct {
+	nodes func() []T
+	check func(ctx context.Context, a *App, n T) error
+	kept  func(n T) bool
 	g     *graph
 }
 
@@ -46,29 +46,28 @@ func (g *graph) gathering(l Layout, load func() error) *graph {
 	top := g.top()
 	watching := watchingInstallations(l)
 	top.streams = []streams.Run{watching}
-	kind := func(k string) func() []Node { return func() []Node { return g.of(k) } }
-	app := func() []Node { return []Node{g.top()} }
+	app := func() []*appNode { return []*appNode{g.top()} }
 	top.owned = []hookOwner{
 		newGatherer(newHook(readingInstallations, Trigger{On: &hooks.On{Stream: watching.Stream.Name}, Trigger: occurrence.Trigger{Staleness: dispatch.NeverStale, Batch: true}}, task(func(context.Context, *App) error { return load() }), false)),
-		newGatherer(checking("sign-ins", time.Minute, &kindCheck{nodes: kind(SignIn{}.called()), check: readSignIn, g: g})),
+		newGatherer(checking("sign-ins", time.Minute, &kindCheck[*SignIn]{nodes: func() []*SignIn { return allKept[*SignIn](g) }, check: readSignIn, g: g})),
 		newGatherer(every(checkingPermissions, time.Minute, task(func(context.Context, *App) error { g.checkPermissions(); return nil }))),
-		newGatherer(checking("the apps streams need", time.Minute, &kindCheck{nodes: kind(ExternalApp{}.called()), check: readAppRunning, g: g})),
-		newGatherer(checking("MCP servers", time.Minute, &kindCheck{nodes: kind(Plugin{}.called()), check: reachPlugin, kept: reachKept, g: g})),
-		newGatherer(checking("the backend", time.Minute, &kindCheck{nodes: app, check: readBackend, g: g})),
-		newGatherer(checking("the data folder", 5*time.Minute, &kindCheck{nodes: app, check: readDataFolder, g: g})),
-		newGatherer(checking("plan usage", 5*time.Minute, &kindCheck{nodes: app, check: readUsage, g: g})),
+		newGatherer(checking("the apps streams need", time.Minute, &kindCheck[*ExternalApp]{nodes: func() []*ExternalApp { return allKept[*ExternalApp](g) }, check: readAppRunning, g: g})),
+		newGatherer(checking("MCP servers", time.Minute, &kindCheck[*Plugin]{nodes: func() []*Plugin { return allKept[*Plugin](g) }, check: reachPlugin, kept: reachKept, g: g})),
+		newGatherer(checking("the backend", time.Minute, &kindCheck[*appNode]{nodes: app, check: readBackend, g: g})),
+		newGatherer(checking("the data folder", 5*time.Minute, &kindCheck[*appNode]{nodes: app, check: readDataFolder, g: g})),
+		newGatherer(checking("plan usage", 5*time.Minute, &kindCheck[*appNode]{nodes: app, check: readUsage, g: g})),
 		newGatherer(every(readingMCPConnection, 5*time.Minute, task(func(ctx context.Context, a *App) error { return g.mcpConnection().read(ctx, a) }))),
 		newGatherer(checking("the SSH agent", 5*time.Minute, task(func(context.Context, *App) error { g.readSSHAgent(); return nil }))),
 		newGatherer(every(readingLoginPath, time.Hour, task(readLoginPath))),
 		newGatherer(newHook(readingRuns, Trigger{On: &hooks.On{Stream: readingInstallations}, Trigger: occurrence.Trigger{Staleness: dispatch.NeverStale, Batch: true}}, task(readRuns), false)),
-		newGatherer(every(readingRelease, time.Hour, &kindCheck{nodes: app, check: readRelease, g: g})),
+		newGatherer(every(readingRelease, time.Hour, &kindCheck[*appNode]{nodes: app, check: readRelease, g: g})),
 	}
 	return g
 }
 
-func (gt *kindCheck) Missed(*App, dispatch.Due, time.Duration) {}
+func (gt *kindCheck[T]) Missed(*App, dispatch.Due, time.Duration) {}
 
-func (gt *kindCheck) Run(ctx context.Context, _ *App, d dispatch.Due, note func(runstatus.Run)) {
+func (gt *kindCheck[T]) Run(ctx context.Context, _ *App, d dispatch.Due, note func(runstatus.Run)) {
 	started, a := time.Now(), gt.g.current()
 	err := gt.gather(ctx, a, d.Occurrence.Origin() != occurrence.Manual)
 	if now := gt.g.current(); now != a && ctx.Err() == nil {
@@ -77,9 +76,9 @@ func (gt *kindCheck) Run(ctx context.Context, _ *App, d dispatch.Due, note func(
 	note(runOutcome(started, time.Now(), nil, err))
 }
 
-func (gt *kindCheck) gather(ctx context.Context, a *App, scheduled bool) error {
-	nodes := slices.DeleteFunc(gt.nodes(), func(n Node) bool { return scheduled && gt.kept != nil && gt.kept(n) })
-	slices.SortFunc(nodes, func(m, n Node) int { return strings.Compare(m.Name(), n.Name()) })
+func (gt *kindCheck[T]) gather(ctx context.Context, a *App, scheduled bool) error {
+	nodes := slices.DeleteFunc(gt.nodes(), func(n T) bool { return scheduled && gt.kept != nil && gt.kept(n) })
+	slices.SortFunc(nodes, func(m, n T) int { return strings.Compare(m.Name(), n.Name()) })
 	couldnt := make([]string, len(nodes))
 	var wg sync.WaitGroup
 	for i, n := range nodes {

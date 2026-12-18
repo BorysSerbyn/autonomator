@@ -205,7 +205,7 @@ func TestWhatKeepsAnAppFromOpening(t *testing.T) {
 			t.Errorf("%s: %+v", c.name, p)
 		}
 	}
-	if ps := unmetIn([]Node{a.graph.object(ExternalApp{"nowhere"})}); len(ps) != 1 || ps[0].What.String() != "the app nowhere isn't installed" {
+	if ps := unmetIn([]Node{keep(a.graph, &ExternalApp{name: "nowhere"})}); len(ps) != 1 || ps[0].What.String() != "the app nowhere isn't installed" {
 		t.Errorf("a program's missing app: %+v", ps)
 	}
 }
@@ -221,14 +221,14 @@ func TestAShippedAppIsInstalledWhenFirstNeeded(t *testing.T) {
 	product.TemplatesDir = root
 	t.Cleanup(func() { product.TemplatesDir = was })
 	a := testApp(t)
-	if p := blocking(a.graph.object(ExternalApp{"imcp"})); p != nil {
+	if p := blocking(keep(a.graph, &ExternalApp{name: "imcp"})); p != nil {
 		t.Fatalf("an app its template installs is unmet: %+v", p)
 	}
-	if _, err := (ExternalApp{"imcp"}).Resolve(context.Background(), a, false, claim{}); err != nil {
+	if _, err := a.graph.externalApp("imcp").resolve(context.Background(), a, false, claim{}); err != nil {
 		t.Fatal(err)
 	}
 	recs, err := a.installStore().Load()
-	if _, p, _ := (ExternalApp{"imcp"}).state(a); err != nil || p != nil || recs.Installs["imcp"].Template != "apps/imcp" {
+	if _, p, _ := a.graph.externalApp("imcp").state(a); err != nil || p != nil || recs.Installs["imcp"].Template != "apps/imcp" {
 		t.Fatalf("not installed, trusted and recorded: %+v %+v %v", p, recs.Installs, err)
 	}
 }
@@ -317,7 +317,7 @@ func TestAProblemIsSaidOnceWhateverPathsLeadToIt(t *testing.T) {
 		}
 		a.LoadInstallations()
 		var out []string
-		for _, p := range unmetIn(a.graph.automation(hook.Name()).Below()) {
+		for _, p := range unmetIn(ok(a.graph.automationNamed(hook.Name()))(t).Below()) {
 			out = append(out, p.What.String())
 		}
 		return out
@@ -350,7 +350,7 @@ func TestAnUntrustedAppBehindAPausedStreamAsksForTurningOn(t *testing.T) {
 	if v := viewOf(t, a, hook); v.Trusted || !v.Actions.Has("turn-on") || !strings.Contains(v.Untrusted.String(), "cal-app") {
 		t.Fatalf("a plain Turn On would trust the app behind its paused stream unseen: %+v", v)
 	}
-	if a.isOn(hook) {
+	if ok(a.graph.automationNamed(hook.Name()))(t).isOn() {
 		t.Fatal("the keeper sees it trusted and on")
 	}
 }

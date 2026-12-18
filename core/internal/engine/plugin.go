@@ -21,18 +21,18 @@ import (
 	"github.com/BorysSerbyn/autonomator/core/pluginapi"
 )
 
-type Plugin struct{ name string }
-
-func (p Plugin) Name() string           { return p.name }
-func (Plugin) Target() runstatus.Target { return runstatus.Target{Action: "show-app"} }
-func (p Plugin) Named() said.Text       { return said.T("its plugin " + p.name) }
-
-type pluginObject struct {
-	def   Plugin
+type Plugin struct {
+	name  string
 	state atomic.Pointer[pluginState]
 	reach atomic.Pointer[pluginReach]
 	links
+	met
 }
+
+func (p *Plugin) Name() string           { return p.name }
+func (p *Plugin) Key() string            { return dependencyKey(p) }
+func (*Plugin) Target() runstatus.Target { return runstatus.Target{Action: "show-app"} }
+func (p *Plugin) Named() said.Text       { return said.T("its plugin " + p.name) }
 
 type pluginState struct{ installed bool }
 
@@ -46,19 +46,18 @@ const (
 	reachedKept  = 5 * time.Minute
 )
 
-func reachKept(n Node) bool {
-	r := n.(*pluginObject).reach.Load()
+func reachKept(o *Plugin) bool {
+	r := o.reach.Load()
 	return r != nil && r.unreachable == "" && time.Since(r.at) < reachedKept
 }
 
-func reachPlugin(ctx context.Context, a *App, n Node) error {
-	o := n.(*pluginObject)
-	if s := o.state.Load(); s == nil || !s.installed || slices.ContainsFunc(o.edges(), func(e edge) bool { _, app := e.to.(*externalAppObject); return app }) {
+func reachPlugin(ctx context.Context, a *App, o *Plugin) error {
+	if s := o.state.Load(); s == nil || !s.installed || slices.ContainsFunc(o.edges(), func(e edge) bool { _, app := e.to.(*ExternalApp); return app }) {
 		return nil
 	}
 	ctx, cancel := context.WithTimeout(ctx, reachTimeout)
 	defer cancel()
-	session, err := a.Plugins.Connect(ctx, o.def.name)
+	session, err := a.Plugins.Connect(ctx, o.name)
 	if err == nil {
 		_, err = session.ListTools(ctx, nil)
 		_ = session.Close()
@@ -75,41 +74,31 @@ func reachPlugin(ctx context.Context, a *App, n Node) error {
 	return nil
 }
 
-func (p Plugin) object() object { return &pluginObject{def: p} }
-
-func (o *pluginObject) Name() string             { return o.def.name }
-func (o *pluginObject) Target() runstatus.Target { return o.def.Target() }
-func (o *pluginObject) Key() string              { return objectKey(o.def) }
-func (o *pluginObject) definition() Dependency   { return o.def }
-
-func (o *pluginObject) define(a *App) {
-	_, ok := a.Plugins.Find(o.def.name)
-	o.state.Store(&pluginState{ok})
+func (p *Plugin) define(g *graph) {
+	a := g.current()
+	found, ok := a.Plugins.Find(p.name)
+	ds := declared(found.Dependencies, func(tools []string) bool { return len(tools) == 0 })
+	ds.Add(&SignIn{name: p.name}, false)
+	p.link(g.nodes(ds))
+	p.state.Store(&pluginState{ok})
 }
 
-func (o *pluginObject) Problems() []problem.Problem {
-	if s := o.state.Load(); s != nil && !s.installed {
-		return []problem.Problem{{What: said.T("no installed plugin or server provides " + o.def.name), Severity: problem.Error, Blocks: true}}
+func (p *Plugin) Problems() []problem.Problem {
+	if s := p.state.Load(); s != nil && !s.installed {
+		return []problem.Problem{{What: said.T("no installed plugin or server provides " + p.name), Severity: problem.Error, Blocks: true}}
 	}
-	if r := o.reach.Load(); r != nil && r.unreachable != "" {
-		return []problem.Problem{{What: said.T("the plugin " + o.def.name + " can't be reached: " + r.unreachable), Severity: problem.Error}}
+	if r := p.reach.Load(); r != nil && r.unreachable != "" {
+		return []problem.Problem{{What: said.T("the plugin " + p.name + " can't be reached: " + r.unreachable), Severity: problem.Error}}
 	}
 	return nil
 }
 
-func (Plugin) outcome() runstatus.Outcome { return "" }
-func (Plugin) called() string             { return "plugin" }
-func (p Plugin) describe(a *App, r *DependencyFacts) {
+func (*Plugin) outcome() runstatus.Outcome { return "" }
+func (*Plugin) called() string             { return "plugin" }
+func (p *Plugin) describe(a *App, r *DependencyFacts) {
 	v := p.view(a, dependents{})
 	v.Dependencies = nil
 	r.Plugin = &v
-}
-
-func (p Plugin) Dependencies(a *App) Dependencies {
-	found, _ := a.Plugins.Find(p.name)
-	ds := declared(found.Dependencies, func(tools []string) bool { return len(tools) == 0 })
-	ds.Add(SignIn(p), false)
-	return ds
 }
 
 func declared(list []pluginapi.Dependency, needed func(tools []string) bool) Dependencies {
@@ -120,11 +109,11 @@ func declared(list []pluginapi.Dependency, needed func(tools []string) bool) Dep
 		}
 		switch {
 		case d.Permission != "":
-			ds.Add(Permission{d.Permission}, false)
+			ds.Add(&Permission{id: d.Permission}, false)
 		case d.Server != "":
-			ds.Add(Plugin{d.Server}, false)
+			ds.Add(&Plugin{name: d.Server}, false)
 		default:
-			ds.Add(ExternalApp{d.App}, d.TurnedOff)
+			ds.Add(&ExternalApp{name: d.App}, d.TurnedOff)
 		}
 	}
 	return ds
@@ -133,7 +122,7 @@ func declared(list []pluginapi.Dependency, needed func(tools []string) bool) Dep
 func pluginDependencies(a *App, r prompts.Prompt) Dependencies {
 	var ds Dependencies
 	for _, s := range r.Servers {
-		ds.Add(Plugin{s}, false)
+		ds.Add(&Plugin{name: s}, false)
 		found, _ := a.Plugins.Find(s)
 		ds = append(ds, declared(found.Dependencies, func(tools []string) bool {
 			return slices.ContainsFunc(tools, func(t string) bool { return slices.Contains(r.Tools, t) })
@@ -155,12 +144,18 @@ func PluginViewOf(p pluginapi.Plugin) PluginFacts {
 	return v
 }
 
-func (p Plugin) view(a *App, users dependents) PluginFacts {
+func (p *Plugin) view(a *App, users dependents) PluginFacts {
 	found, _ := a.Plugins.Find(p.name)
 	v := PluginViewOf(found.Plugin)
 	v.Name, v.AccountOf, v.Dependents = p.name, found.AccountOf, users.on(p)
-	v.Dependencies = a.dependencyRows(needsBelow(a.graph.object(p)))
+	v.Dependencies = a.dependencyRows(needsBelow(p))
 	return v
+}
+
+func (g *graph) holdPlugins() {
+	for _, p := range g.current().Plugins.List {
+		g.hold(&Plugin{name: p.Name})
+	}
 }
 
 type pluginsAsked struct{ Names []string }
@@ -176,7 +171,8 @@ func (q *pluginsAsked) answer(_ context.Context, g *graph) (any, error) {
 	out := []PluginFacts{}
 	for _, p := range list {
 		if len(q.Names) == 0 || slices.Contains(q.Names, p.Name) {
-			out = append(out, Plugin{p.Name}.view(a, users))
+			n, _ := known(g, &Plugin{name: p.Name})
+			out = append(out, n.view(a, users))
 		}
 	}
 	return out, nil

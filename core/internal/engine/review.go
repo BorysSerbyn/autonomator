@@ -60,7 +60,7 @@ func (q *reviewAsked) answer(_ context.Context, g *graph) (any, error) {
 			continue
 		}
 		if rv, err := y.own().review(); err == nil && !rv.Trusted {
-			r.Approvals[n.to.Name()], r.Also = rv.Approval, append(r.Also, n.Dependency().called()+" "+n.to.Name())
+			r.Approvals[n.to.Name()], r.Also = rv.Approval, append(r.Also, n.to.called()+" "+n.to.Name())
 		}
 	}
 	r.Trusted = r.Trusted && len(r.Also) == 0

@@ -37,8 +37,8 @@ var readLatestRelease = func(ctx context.Context, a *App) error {
 	return err
 }
 
-func readRelease(ctx context.Context, a *App, n Node) error {
-	if r := n.(*appNode).release.Load(); r != nil && time.Since(r.At) < releaseKept {
+func readRelease(ctx context.Context, a *App, n *appNode) error {
+	if r := n.release.Load(); r != nil && time.Since(r.At) < releaseKept {
 		return r.Err()
 	}
 	ctx, cancel := context.WithTimeout(ctx, releaseReadTimeout)

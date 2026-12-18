@@ -28,8 +28,8 @@ func (*setupAsked) answer(_ context.Context, g *graph) (any, error) {
 			if x, ok := n.(*automation); ok {
 				at := runstatus.Target{Hook: x.name, Section: x.def.Load().section}.Aimed("")
 				walk([]Node{x}, func(b Node) bool {
-					if _, seen := opens[thingOf(b)]; !seen {
-						opens[thingOf(b)] = at
+					if _, seen := opens[b]; !seen {
+						opens[b] = at
 					}
 					ps, below := passed(b)
 					return below && problem.Blocking(ps) == nil

@@ -24,8 +24,8 @@ func (g *graph) judgement(now time.Time) judgement {
 	for _, n := range j.top.owned {
 		below = append(below, n)
 	}
-	for _, name := range g.closedApps() {
-		below = append(below, g.object(ExternalApp{name}))
+	for _, e := range g.closedApps() {
+		below = append(below, e)
 	}
 	for _, n := range installed[*remoteNode](g) {
 		below = append(below, n)
@@ -58,9 +58,7 @@ func (g *graph) hook(name string) *Hook {
 			return h
 		}
 	}
-	g.mu.Lock()
-	defer g.mu.Unlock()
-	if x, ok := g.kept[automationKey(name)].(*automation); ok && x.hook.defined() {
+	if x, ok := known(g, &automation{name: name}); ok && x.hook.defined() {
 		return x.hook
 	}
 	return nil

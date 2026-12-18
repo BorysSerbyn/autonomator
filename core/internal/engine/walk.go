@@ -42,9 +42,8 @@ func problemsBelow(heads ...Node) []problem.Problem {
 		if slices.Contains(heads, n) {
 			ps, below = n.Problems(), true
 		}
-		on := thingOf(n)
 		for _, p := range ps {
-			p.On = on
+			p.On = n
 			out = append(out, p)
 		}
 		return below && problem.Blocking(ps) == nil
@@ -55,19 +54,12 @@ func problemsBelow(heads ...Node) []problem.Problem {
 func passedUp(n Node) []problem.Problem {
 	ps, below := passed(n)
 	for i := range ps {
-		ps[i].On = thingOf(n)
+		ps[i].On = n
 	}
 	if below {
 		ps = append(ps, problemsBelow(n.Below()...)...)
 	}
 	return ps
-}
-
-func thingOf(n Node) problem.Thing {
-	if o, ok := n.(object); ok {
-		return o.definition()
-	}
-	return n
 }
 
 func blockedBelow(ns []Node) []Node {

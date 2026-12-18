@@ -12,7 +12,7 @@ func init() {
 	stateChanges = []StateChange{&ranRun{}, &ranEnded{}, &foundGaps{}, &dismissedGaps{}, &backfilled{}, &cameDue{}, &spendRead{}, &catchingUp{}, &trusted{}, &forgotten{},
 		&notified{}, &acknowledged{}, &delivered{}, &notificationsPruned{}, &appClosed{}, &releaseRead{}, &wokeUp{}, &pausedPastRate{}, &remembered{}, &dismissedStreamError{}}
 	acts = []act{&stopAct{}, &catchUpAct{}, &permissionAct{}, &appOpenAct{}, &pluginAppsAct{}}
-	alwaysHeld = []func(g *graph){func(g *graph) { g.top() }, func(g *graph) { g.mcpConnection() }, (*graph).holdPermissions, (*graph).holdRemotes, (*graph).holdReactors}
+	alwaysHeld = []func(g *graph){func(g *graph) { g.hold(&appNode{}) }, func(g *graph) { g.hold(newMCPConnection()) }, (*graph).holdPermissions, (*graph).holdSignIns, (*graph).holdPlugins, (*graph).holdRemotes, (*graph).holdReactors}
 	onLoad = []func(a *App){func(a *App) { _ = a.Layout.migrateOnce(a.Plugins.Secrets, nil) }, func(a *App) { a.Plugins.OpenApps = a.openAppsOf }}
 	forgetters = []forgetter{forgetInstall, forgetSettings, forgetTrust, forgetSecrets, forgetOwn}
 }

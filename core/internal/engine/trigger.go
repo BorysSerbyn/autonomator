@@ -107,7 +107,7 @@ func (t *onEvents) actions(as *Actions, name string, run, dry bool) {
 	}
 }
 
-func (t *onEvents) stream() eventStream { return Stream{t.on.Stream} }
+func (t *onEvents) stream() eventStream { return &Stream{name: t.on.Stream} }
 
 func (t *onEvents) approval() *trust.Trigger {
 	return &trust.Trigger{Stream: t.on.Stream, Type: t.on.Type, Batch: t.batch}
@@ -156,7 +156,9 @@ func (t *onEvents) problems(a *App) []problem.Problem {
 	return nil
 }
 
-func (t *onEvents) dependencies() Dependencies { return Dependencies{{Stream{t.on.Stream}, false}} }
+func (t *onEvents) dependencies() Dependencies {
+	return Dependencies{{&Stream{name: t.on.Stream}, false}}
+}
 
 func (t *onEvents) sample(a *App, name string, ev occurrence.Observed) (occurrence.Actual, error) {
 	if ev.Stream == "" {

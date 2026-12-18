@@ -37,7 +37,6 @@ type file interface {
 type Installation interface {
 	file
 	approval(a *App) (trust.Approval, error)
-	Dependencies(a *App) Dependencies
 	secrets() []programs.Secret
 	secretPrefix() string
 	turnOn(a *App) (TurnOn, error)
@@ -59,7 +58,7 @@ type Store interface {
 	forget(a *App, name string) error
 	section(a *App, name string) string
 	folder(l Layout) string
-	holder(g *graph, name string) owner
+	node(g *graph, name string) owner
 }
 
 type place struct {
@@ -447,27 +446,11 @@ func (g *graph) install() error {
 			unread = append(unread, fmt.Errorf("%s: %w", s.Name(), err))
 		}
 		for _, x := range all {
-			s.holder(g, x.Name())
+			g.hold(s.node(g, x.Name()))
 		}
 		for _, b := range broken {
-			s.holder(g, b.Name)
+			g.hold(s.node(g, b.Name))
 		}
 	}
 	return errors.Join(unread...)
-}
-
-func (g *graph) owner(name string) (owner, error) {
-	s := g.current().storeHaving(name)
-	if s == nil {
-		a := g.current()
-		a.read()
-		g.loading.Lock()
-		_ = g.install()
-		g.loading.Unlock()
-		s = a.storeHaving(name)
-	}
-	if s == nil {
-		return nil, fmt.Errorf("nothing named %q is installed", name)
-	}
-	return s.holder(g, name), nil
 }

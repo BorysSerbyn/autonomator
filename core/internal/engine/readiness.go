@@ -2,6 +2,7 @@ package engine
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"slices"
 	"sync/atomic"
@@ -55,12 +56,12 @@ func (rd Readiness) given() (on, ok bool) {
 	return c.Enabled && rd.runs(), !rd.broken() && !stalled
 }
 
-func (g *graph) assess(x *Automation) Readiness {
-	n := g.automation(x.Name())
-	if n.def.Load() == nil {
-		g.define(n, x)
+func (g *graph) assess(name string) (Readiness, error) {
+	n, err := g.automationNamed(name)
+	if err != nil {
+		return Readiness{}, err
 	}
-	return n.assess()
+	return n.assess(), nil
 }
 
 func (g *graph) assessed() []Readiness {
@@ -68,8 +69,6 @@ func (g *graph) assessed() []Readiness {
 	for _, n := range installed[*automation](g) {
 		if n.def.Load() != nil {
 			out = append(out, n.assess())
-		} else if x, err := g.current().Runnable(n.name); err == nil {
-			out = append(out, g.assess(x))
 		}
 	}
 	return out
@@ -103,38 +102,31 @@ func (n *automation) assess() Readiness {
 	return rd
 }
 
-func (g *graph) defineAll() {
-	all, broken, _ := g.current().Runnables()
-	for _, x := range all {
-		g.define(g.automation(x.Name()), x)
-	}
-	for _, b := range broken {
-		g.automation(b.Name).def.Store(&automationDef{section: b.Section(), broken: &problem.Problem{
-			What: said.T(b.Name+" doesn't load: ", said.TextOf(b.Err)), Severity: problem.Error,
-			Fix: said.T("fix the file, or `", said.Cmd(Hooks.Name(), "delete", b.Name), "`")}})
-	}
-}
-
-func (g *graph) define(n *automation, x *Automation) {
+func (n *automation) define(g *graph) {
 	a := g.current()
+	x, err := a.Runnable(n.name)
+	var broken Broken
+	switch {
+	case errors.As(err, &broken):
+		n.def.Store(&automationDef{section: broken.Section(), broken: &problem.Problem{
+			What: said.T(broken.Name+" doesn't load: ", said.TextOf(broken.Err)), Severity: problem.Error,
+			Fix: said.T("fix the file, or `", said.Cmd(Hooks.Name(), "delete", broken.Name), "`")}})
+		return
+	case err != nil:
+		return
+	}
 	def := &automationDef{x: x, section: x.Section()}
-	var err error
 	def.config, err = a.RunConfig(x)
 	n.approve(a, x)
 	if err != nil {
 		def.broken = &problem.Problem{On: x, What: said.TextOf(err), Severity: problem.Error}
 	} else {
 		def.action = g.nodes(x.action.dependencies(a))
-		n.link(g.nodes(x.Dependencies(a)))
+		n.link(g.nodes(x.dependencies(a)))
 		def.checks = x.problems(a, needsOf(def.action), def.config)
-		n.define(x, def.config)
+		n.swap(x, def.config)
 	}
 	n.def.Store(def)
-}
-
-func (g *graph) automation(name string) *automation {
-	n, _ := g.keep(automationKey(name), g.newAutomation(name))
-	return n.(*automation)
 }
 
 func automationKey(name string) string { return "automation:" + name }
@@ -163,9 +155,8 @@ type automationDef struct {
 	action  []edge
 }
 
-func (g *graph) newAutomation(name string) func() Node {
-	notes := &g.top().coreNotes
-	return func() Node { return &automation{name: name, hook: &Hook{Name: name}, ticked: &g.ticked, notes: notes} }
+func (g *graph) newAutomation(name string) *automation {
+	return &automation{name: name, hook: &Hook{Name: name}, ticked: &g.ticked, notes: &g.top().coreNotes}
 }
 
 func (n *automation) ownHook() *Hook { return n.hook }
@@ -185,7 +176,7 @@ type automationAction struct {
 	c RunConfig
 }
 
-func (n *automation) define(x *Automation, c RunConfig) {
+func (n *automation) swap(x *Automation, c RunConfig) {
 	act := &automationAction{n: n, x: x, c: c}
 	n.action.Store(act)
 	n.hook.swap(Trigger{On: x.On(), Trigger: c.Trigger}, act, c.Queued)

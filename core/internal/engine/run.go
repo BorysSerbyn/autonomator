@@ -76,8 +76,12 @@ func (a *App) Run(ctx context.Context, x *Automation, o RunOptions) (*RunResult,
 	if !o.StaleAfter.IsZero() {
 		staleness = o.StaleAfter.Sub(occ.At())
 	}
+	n, err := a.graph.automationNamed(x.Name())
+	if err != nil {
+		return nil, err
+	}
 	ask := newRunAsk(ctx, o.DryRun, o.Log)
-	a.graph.assess(x).node.hook.run(ctx, a, dispatch.Due{Occurrence: occ, Staleness: staleness, QueuedAt: o.QueuedAt, Asked: ask}, a.hookRan(x.Name(), occ))
+	n.hook.run(ctx, a, dispatch.Due{Occurrence: occ, Staleness: staleness, QueuedAt: o.QueuedAt, Asked: ask}, a.hookRan(x.Name(), occ))
 	return ask.wait(context.Background())
 }
 

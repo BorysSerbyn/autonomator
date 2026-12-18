@@ -133,7 +133,7 @@ func TestRunStatusFactsMoveOutAndTheFileGoes(t *testing.T) {
 	}
 }
 
-func TestARunningDaemonKeepsTheOldStateFilesForItsNextStart(t *testing.T) {
+func TestACommandLeavesTheOldStateFilesForTheDaemon(t *testing.T) {
 	a := testApp(t)
 	writeUntrusted(t, a, "open-meet", "")
 	facts := `{"hooks": {"open-meet": {"lastRun": {"id": "r1", "startedAt": "2026-12-01T09:00:00Z", "outcome": "failed"}}}}`
@@ -143,23 +143,18 @@ func TestARunningDaemonKeepsTheOldStateFilesForItsNextStart(t *testing.T) {
 	if err := os.WriteFile(a.Layout.Migrated(), []byte(strconv.Itoa(slices.IndexFunc(migrations, func(m migration) bool { return reflect.ValueOf(m).Pointer() == reflect.ValueOf(oneStateFile).Pointer() }))), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	unlock, err := filelock.Lock(a.Layout.DaemonLock(), false)
-	if err != nil {
+	if _, err := Load(a.Layout.Config(), nil, secrets.NewMemory()); err != nil {
 		t.Fatal(err)
 	}
-	b := a.reloaded(t)
-	if _, err := os.Stat(a.Layout.State()); !errors.Is(err, fs.ErrNotExist) {
-		t.Fatalf("state.json was written while a daemon ran: %v", err)
-	}
 	if !exists(a.Layout.RunFacts()) {
-		t.Fatal("run-facts.json went while a daemon ran")
+		t.Fatal("a command moved run-facts.json")
 	}
-	unlock()
-	attempted.Delete(a.Layout.Data())
-	b = b.reloaded(t)
-	restarted(b)
-	if ran := ok(b.RunFacts())(t).Ran("open-meet"); ran.LastRun == nil || ran.LastRun.ID != "r1" {
-		t.Errorf("not moved once the daemon stopped: %+v", ran)
+	if ran := ok(a.RunFacts())(t).Ran("open-meet"); ran.LastRun != nil {
+		t.Fatalf("a command wrote the daemon's state: %+v", ran)
+	}
+	restarted(a)
+	if ran := ok(a.RunFacts())(t).Ran("open-meet"); ran.LastRun == nil || ran.LastRun.ID != "r1" {
+		t.Errorf("not moved as the daemon loaded: %+v", ran)
 	}
 	if exists(a.Layout.RunFacts()) {
 		t.Error("run-facts.json is still there")

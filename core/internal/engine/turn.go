@@ -8,8 +8,8 @@ import (
 
 func takeTurn(ctx context.Context, a *App, x *Automation, dryRun bool, waiting func(reason string)) (release func(), err error) {
 	var action []edge
-	if def := a.graph.automation(x.Name()).def.Load(); def != nil {
-		action = def.action
+	if n, err := a.graph.automationNamed(x.Name()); err == nil && n.def.Load() != nil {
+		action = n.def.Load().action
 	}
 	steps, err := meet(ctx, a, needsOf(action), claim{by: x.Name(), holds: !dryRun})
 	if err != nil {

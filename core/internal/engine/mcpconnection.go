@@ -22,7 +22,8 @@ type mcpConnection struct {
 }
 
 func (g *graph) mcpConnection() *mcpConnection {
-	return g.hold(mcpConnectionKey, func() Node { return newMCPConnection() }).(*mcpConnection)
+	n, _ := known(g, &mcpConnection{})
+	return n
 }
 
 const readingMCPConnection = "check the MCP connection"

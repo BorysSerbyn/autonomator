@@ -114,7 +114,7 @@ func (x *Automation) problems(a *App, action []need, c RunConfig) []problem.Prob
 	return out
 }
 
-func (x *Automation) Dependencies(a *App) Dependencies {
+func (x *Automation) dependencies(a *App) Dependencies {
 	return append(x.action.dependencies(a), x.trigger.dependencies()...)
 }
 
@@ -154,7 +154,10 @@ func (q *hooksAsked) answer(ctx context.Context, g *graph) (any, error) {
 		if len(q.Names) > 0 && !slices.Contains(q.Names, x.Name()) {
 			continue
 		}
-		rd := g.assess(x)
+		rd, err := g.assess(x.Name())
+		if err != nil {
+			return nil, err
+		}
 		if q.Check {
 			rd.Check(ctx, a, x)
 		}
@@ -216,7 +219,10 @@ func (x *Automation) actions(v HookFacts, rd Readiness, turnOn bool) Actions {
 }
 
 func (x *Automation) turnOn(a *App) (TurnOn, error) {
-	rd := a.graph.assess(x)
+	rd, err := a.graph.assess(x.Name())
+	if err != nil {
+		return TurnOn{}, err
+	}
 	if rd.broken() {
 		return TurnOn{}, rd.Err()
 	}

@@ -14,24 +14,20 @@ import (
 )
 
 type Dependency interface {
-	problem.Thing
-	object() object
+	Node
 	outcome() runstatus.Outcome
 	called() string
 	describe(a *App, r *DependencyFacts)
+	resolve(ctx context.Context, a *App, off bool, c claim) (release func(), err error)
 }
 
-type Resolvable interface {
-	Dependency
-	Resolve(ctx context.Context, a *App, off bool, c claim) (release func(), err error)
-}
+func dependencyKey(d Dependency) string { return d.called() + ":" + d.Name() }
+
+type met struct{}
+
+func (met) resolve(context.Context, *App, bool, claim) (func(), error) { return func() {}, nil }
 
 type Named interface{ Named() said.Text }
-
-type Dependent interface {
-	Named
-	Dependencies(a *App) Dependencies
-}
 
 func who(d Named) said.Text {
 	if d == nil {
@@ -40,21 +36,14 @@ func who(d Named) said.Text {
 	return d.Named()
 }
 
-type row struct {
-	Dependency
-	Off bool
-}
+type Dependencies []edge
 
-type Dependencies []row
-
-func (ds *Dependencies) Add(d Dependency, off bool) { *ds = append(*ds, row{d, off}) }
+func (ds *Dependencies) Add(d Dependency, off bool) { *ds = append(*ds, edge{d, off}) }
 
 type need struct {
 	edge
 	users []Named
 }
-
-func (n need) Dependency() Dependency { return n.to.(object).definition() }
 
 func needsOf(heads []edge) []need {
 	var out []need
@@ -71,7 +60,8 @@ func needsOf(heads []edge) []need {
 				out[i].users = append(out[i].users, by)
 			}
 			if l, ok := e.to.(linked); ok && !seen {
-				visit(l.edges(), e.to.(object).definition().(Named))
+				by, _ := e.to.(Named)
+				visit(l.edges(), by)
 			}
 		}
 	}
@@ -97,7 +87,7 @@ func unmetIn(ns []Node) []problem.Problem {
 func blocking(n Node) *problem.Problem {
 	p := problem.Blocking(n.Problems())
 	if p != nil {
-		p.On = n.(object).definition()
+		p.On = n
 	}
 	return p
 }
@@ -131,8 +121,6 @@ type waitError struct{ reason string }
 
 func (e waitError) Error() string { return e.reason }
 
-func objectKey(d Dependency) string { return d.called() + ":" + d.Name() }
-
 func meet(ctx context.Context, a *App, ns []need, c claim) ([]turnStep, error) {
 	if p := conflictIn(ns); p != nil {
 		return nil, p.Err()
@@ -141,14 +129,10 @@ func meet(ctx context.Context, a *App, ns []need, c claim) ([]turnStep, error) {
 	steps := make([]turnStep, len(ns))
 	for i, n := range ns {
 		steps[i] = func() (func(), error) {
-			d := n.Dependency()
 			if p := blocking(n.to); p != nil {
-				return nil, unmetError{*p, cmp.Or(d.outcome(), runstatus.OutcomeFailed)}
+				return nil, unmetError{*p, cmp.Or(n.to.outcome(), runstatus.OutcomeFailed)}
 			}
-			if r, ok := d.(Resolvable); ok {
-				return r.Resolve(ctx, a, n.off, c)
-			}
-			return func() {}, nil
+			return n.to.resolve(ctx, a, n.off, c)
 		}
 	}
 	return steps, nil
