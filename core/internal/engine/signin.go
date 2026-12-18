@@ -66,11 +66,17 @@ type signInReading struct {
 
 func (s SignIn) object() object { return &signInObject{def: s} }
 
-func (o *signInObject) Name() string                       { return o.def.name }
-func (o *signInObject) Target() runstatus.Target           { return o.def.Target() }
-func (o *signInObject) Below() []Node                      { return nil }
-func (o *signInObject) definition() Dependency             { return o.def }
-func (o *signInObject) gather(context.Context, *App) error { return nil }
+func (o *signInObject) Name() string             { return o.def.name }
+func (o *signInObject) Target() runstatus.Target { return o.def.Target() }
+func (o *signInObject) Below() []Node            { return nil }
+func (o *signInObject) definition() Dependency   { return o.def }
+
+func (o *signInObject) gather(ctx context.Context, a *App) error {
+	if o.state.Load() != nil {
+		return nil
+	}
+	return readSignIn(ctx, a, o)
+}
 
 func readSignIn(_ context.Context, a *App, n Node) error {
 	o := n.(*signInObject)
