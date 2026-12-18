@@ -126,7 +126,8 @@ func (a *App) findGaps(x *Automation, again bool, now time.Time) error {
 	if open == nil {
 		return read
 	}
-	return errors.Join(read, a.change(&foundGaps{Name: x.Name(), Footing: footing, Open: open}))
+	n.holdGaps(&openGaps{footing: footing, open: open})
+	return read
 }
 
 func (a *App) Dismiss(x *Automation, key string, all bool, now time.Time) ([]runstatus.Gap, error) {
@@ -232,20 +233,6 @@ func (q *dismissedAsked) answer(_ context.Context, g *graph) (any, error) {
 func (a *App) dismissed(names []string) map[string]map[string]time.Time {
 	out, _ := answered[map[string]map[string]time.Time](a, &dismissedAsked{Names: slices.Compact(slices.Sorted(slices.Values(names)))})
 	return out
-}
-
-type foundGaps struct {
-	Name    string
-	Footing string
-	Open    *gaps.Open
-}
-
-func (c *foundGaps) Apply(g *graph) error {
-	n, err := g.automationNamed(c.Name)
-	if err == nil {
-		n.holdGaps(&openGaps{footing: c.Footing, open: c.Open})
-	}
-	return err
 }
 
 type dismissedGaps struct {

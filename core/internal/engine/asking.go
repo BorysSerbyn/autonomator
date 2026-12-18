@@ -5,6 +5,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"io"
 	"sync/atomic"
 	"time"
 
@@ -28,6 +29,9 @@ func (v StatusQuery) args() map[string]any {
 func (a *App) Changed() error {
 	ctx, cancel := context.WithTimeout(context.Background(), answerWait)
 	defer cancel()
+	if a.graph != nil {
+		return a.graph.changed(ctx)
+	}
 	_, err := a.ask(ctx, askChanged, nil)
 	return err
 }
@@ -69,7 +73,7 @@ func (a *App) WatchStatus(ctx context.Context, v StatusQuery, each func(*runstat
 }
 
 func (a *App) ask(ctx context.Context, command string, args map[string]any) (*runstatus.Status, error) {
-	out, err := a.askFor(ctx, command, args)
+	out, err := a.askFor(ctx, command, args, io.Discard)
 	if errors.Is(err, errDaemonDown) {
 		return daemonDown(), nil
 	}

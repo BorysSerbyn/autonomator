@@ -36,7 +36,7 @@ func TestJudgingReadsNoSecret(t *testing.T) {
 		t.Fatal(err)
 	}
 	b.OwnState()
-	b.graph.load(b)
+	loaded(b)
 	if len(store.gets) == 0 {
 		t.Fatal("loading read no secret")
 	}

@@ -32,13 +32,15 @@ const (
 	readingRuns          = "read the runs"
 	readingLoginPath     = "read the login shell's PATH"
 	checkingPermissions  = "check permissions"
+	checkingSignIns      = "check sign-ins"
+	checkingBackend      = "check the backend"
+	checkingDataFolder   = "check the data folder"
 )
 
 type kindCheck[T Node] struct {
 	nodes func() []T
 	check func(ctx context.Context, a *App, n T) error
 	kept  func(n T) bool
-	g     *graph
 }
 
 func (g *graph) gathering(l Layout, load func() error) *graph {
@@ -46,33 +48,29 @@ func (g *graph) gathering(l Layout, load func() error) *graph {
 	top := g.top()
 	watching := watchingInstallations(l)
 	top.streams = []streams.Run{watching}
-	app := func() []*appNode { return []*appNode{g.top()} }
 	top.owned = []hookOwner{
 		newGatherer(newHook(readingInstallations, Trigger{On: &hooks.On{Stream: watching.Stream.Name}, Trigger: occurrence.Trigger{Staleness: dispatch.NeverStale, Batch: true}}, task(func(context.Context, *App) error { return load() }), false)),
-		newGatherer(checking("sign-ins", time.Minute, &kindCheck[*SignIn]{nodes: func() []*SignIn { return allKept[*SignIn](g) }, check: readSignIn, g: g})),
+		newGatherer(every(checkingSignIns, time.Minute, &kindCheck[*SignIn]{nodes: func() []*SignIn { return allKept[*SignIn](g) }, check: readSignIn})),
 		newGatherer(every(checkingPermissions, time.Minute, task(func(context.Context, *App) error { g.checkPermissions(); return nil }))),
-		newGatherer(checking("the apps streams need", time.Minute, &kindCheck[*ExternalApp]{nodes: func() []*ExternalApp { return allKept[*ExternalApp](g) }, check: readAppRunning, g: g})),
-		newGatherer(checking("MCP servers", time.Minute, &kindCheck[*Plugin]{nodes: func() []*Plugin { return allKept[*Plugin](g) }, check: reachPlugin, kept: reachKept, g: g})),
-		newGatherer(checking("the backend", time.Minute, &kindCheck[*appNode]{nodes: app, check: readBackend, g: g})),
-		newGatherer(checking("the data folder", 5*time.Minute, &kindCheck[*appNode]{nodes: app, check: readDataFolder, g: g})),
-		newGatherer(checking("plan usage", 5*time.Minute, &kindCheck[*appNode]{nodes: app, check: readUsage, g: g})),
+		newGatherer(checking("the apps streams need", time.Minute, &kindCheck[*ExternalApp]{nodes: func() []*ExternalApp { return allKept[*ExternalApp](g) }, check: readAppRunning})),
+		newGatherer(checking("MCP servers", time.Minute, &kindCheck[*Plugin]{nodes: func() []*Plugin { return allKept[*Plugin](g) }, check: reachPlugin, kept: reachKept})),
+		newGatherer(every(checkingBackend, time.Minute, task(readBackend))),
+		newGatherer(every(checkingDataFolder, 5*time.Minute, task(readDataFolder))),
+		newGatherer(checking("plan usage", 5*time.Minute, task(readUsage))),
 		newGatherer(every(readingMCPConnection, 5*time.Minute, task(func(ctx context.Context, a *App) error { return g.mcpConnection().read(ctx, a) }))),
 		newGatherer(checking("the SSH agent", 5*time.Minute, task(func(context.Context, *App) error { g.readSSHAgent(); return nil }))),
 		newGatherer(every(readingLoginPath, time.Hour, task(readLoginPath))),
 		newGatherer(newHook(readingRuns, Trigger{On: &hooks.On{Stream: readingInstallations}, Trigger: occurrence.Trigger{Staleness: dispatch.NeverStale, Batch: true}}, task(readRuns), false)),
-		newGatherer(every(readingRelease, time.Hour, &kindCheck[*appNode]{nodes: app, check: readRelease, g: g})),
+		newGatherer(every(readingRelease, time.Hour, task(readRelease))),
 	}
 	return g
 }
 
 func (gt *kindCheck[T]) Missed(*App, dispatch.Due, time.Duration) {}
 
-func (gt *kindCheck[T]) Run(ctx context.Context, _ *App, d dispatch.Due, note func(runstatus.Run)) {
-	started, a := time.Now(), gt.g.current()
+func (gt *kindCheck[T]) Run(ctx context.Context, a *App, d dispatch.Due, note func(runstatus.Run)) {
+	started := time.Now()
 	err := gt.gather(ctx, a, d.Occurrence.Origin() != occurrence.Manual)
-	if now := gt.g.current(); now != a && ctx.Err() == nil {
-		err = gt.gather(ctx, now, d.Occurrence.Origin() != occurrence.Manual)
-	}
 	note(runOutcome(started, time.Now(), nil, err))
 }
 

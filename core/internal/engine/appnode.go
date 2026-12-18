@@ -57,7 +57,8 @@ type backendReading struct {
 	usageUnread bool
 }
 
-func readBackend(_ context.Context, a *App, n *appNode) error {
+func readBackend(_ context.Context, a *App) error {
+	n := a.graph.top()
 	r := backendReading{}
 	b, err := a.Backend()
 	if err == nil {

@@ -17,7 +17,6 @@ import (
 )
 
 var forgetTrust = forgetter{left: "but not its trust", forget: func(a *App, d deletion) error {
-	defer a.Reread()
 	return a.change(&forgotten{Name: d.name})
 }}
 
@@ -35,7 +34,6 @@ func (a *App) TrustWith(approvals map[string]trust.Approval) error {
 	if len(approvals) == 0 {
 		return nil
 	}
-	defer a.Reread()
 	return a.change(&trusted{Approvals: approvals, At: time.Now()})
 }
 

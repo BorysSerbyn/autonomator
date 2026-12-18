@@ -140,9 +140,6 @@ func (a *App) CheckedHookViews(ctx context.Context, names ...string) ([]HookFact
 }
 
 func (q *hooksAsked) answer(ctx context.Context, g *graph) (any, error) {
-	for _, name := range q.Names {
-		_, _ = g.owner(name)
-	}
 	a := g.current()
 	all, _, err := a.Runnables()
 	if err != nil {

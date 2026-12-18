@@ -371,6 +371,9 @@ func (a *App) installShipped(ctx context.Context, name string) error {
 	if _, _, err := a.InstallTemplate(ctx, shippedWrites, TemplatePlan{Name: name, Template: *t}, nil, io.Discard); err != nil {
 		return err
 	}
+	if err := a.graph.reload(); err != nil {
+		return err
+	}
 	if err := a.trustNow(name); err != nil {
 		return err
 	}

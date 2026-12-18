@@ -1,6 +1,7 @@
 package engine
 
 import (
+	"cmp"
 	"context"
 	"crypto/sha256"
 	"encoding/hex"
@@ -15,20 +16,17 @@ import (
 	"time"
 
 	"github.com/BorysSerbyn/autonomator/core/internal/filelock"
-	"github.com/BorysSerbyn/autonomator/core/internal/notifications"
 	"github.com/BorysSerbyn/autonomator/core/internal/product"
-	"github.com/BorysSerbyn/autonomator/core/internal/runstatus"
+	"github.com/BorysSerbyn/autonomator/core/internal/remote"
 	"github.com/BorysSerbyn/autonomator/core/internal/said"
 	"github.com/BorysSerbyn/autonomator/core/serve"
 )
 
 const (
-	askStatus   = "status"
-	askChanged  = "changed"
-	askApply    = "apply"
-	askQuestion = "question"
-	askAct      = "act"
-	askWatch    = "watch"
+	askStatus  = "status"
+	askChanged = "changed"
+	askDaemon  = "ask"
+	askWatch   = "watch"
 )
 
 var errDaemonDown error = &said.Error{Text: said.T("the daemon isn't running, or stopped responding: start it with `", said.Cmd("login-items", "start"), "`")}
@@ -36,14 +34,6 @@ var errDaemonDown error = &said.Error{Text: said.T("the daemon isn't running, or
 var errDaemonBusy error = &said.Error{Text: said.T("the daemon is running but didn't answer in time: it may still be starting, so try again in a moment")}
 
 var startingWait = 10 * time.Second
-
-func (a *App) dial(ctx context.Context) (c *serve.Client[runstatus.Status, notifications.Notification], err error) {
-	err = a.whileStarting(ctx, func() error {
-		c, err = serve.Dial[runstatus.Status, notifications.Notification](ctx, a.Layout.DaemonSocket(), nil)
-		return err
-	})
-	return c, err
-}
 
 func (a *App) whileStarting(ctx context.Context, dial func() error) error {
 	until := time.Now().Add(startingWait)
@@ -60,26 +50,38 @@ func (a *App) whileStarting(ctx context.Context, dial func() error) error {
 	}
 }
 
-func (a *App) askFor(ctx context.Context, command string, args map[string]any) (json.RawMessage, error) {
-	c, err := a.dial(ctx)
-	if errors.Is(err, serve.ErrUnreachable) {
+func (a *App) askFor(ctx context.Context, command string, args map[string]any, log io.Writer) (json.RawMessage, error) {
+	var c io.ReadWriteCloser
+	err := a.whileStarting(ctx, func() (err error) {
+		if c, err = a.Layout.DaemonSocket().Dial(); err != nil {
+			return serve.ErrUnreachable
+		}
+		return nil
+	})
+	if err != nil {
 		return nil, errDaemonDown
 	}
-	if err != nil {
-		return nil, err
-	}
+	defer context.AfterFunc(ctx, func() { _ = c.Close() })()
 	defer func() { _ = c.Close() }()
-	res, err := c.Do(ctx, command, args)
-	if errors.Is(err, serve.ErrUnreachable) {
+	conn := serve.NewConn(c, c, serve.MaxMessage)
+	if err := conn.Send(serve.Request{ID: 1, Command: command, Args: args}); err != nil {
 		return nil, errDaemonDown
 	}
-	if errors.Is(err, context.DeadlineExceeded) {
-		return nil, errDaemonBusy
+	for {
+		var m remote.Message
+		if err := conn.Receive(&m); err != nil {
+			if errors.Is(ctx.Err(), context.DeadlineExceeded) {
+				return nil, errDaemonBusy
+			}
+			return nil, cmp.Or(ctx.Err(), errDaemonDown)
+		}
+		switch {
+		case m.Type == "log":
+			_, _ = io.WriteString(log, m.Log)
+		case m.Type == "response" && m.Response != nil:
+			return m.Response.Output, m.Response.Err()
+		}
 	}
-	if err != nil {
-		return nil, err
-	}
-	return res.Output, res.Err()
 }
 
 func (l Layout) DaemonSocket() SocketPath {

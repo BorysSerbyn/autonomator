@@ -2,7 +2,6 @@ package engine
 
 import (
 	"context"
-	"errors"
 	"fmt"
 	"slices"
 	"time"
@@ -106,13 +105,6 @@ func (q *spendAsked) answer(_ context.Context, g *graph) (any, error) {
 	return runs, nil
 }
 
-type spendRead struct{ Spent []spend }
-
-func (c *spendRead) Apply(g *graph) error {
-	g.top().setSpent(c.Spent)
-	return nil
-}
-
 func (a *App) readSpend() error {
 	if a.graph.top().spent.Load() != nil {
 		return nil
@@ -123,12 +115,14 @@ func (a *App) readSpend() error {
 			read = append(read, spend{Run: usage.Run{StartedAt: b.StartedAt, CostUSD: b.CostUSD}, Backend: b.Backend})
 		}
 	})
-	return errors.Join(err, a.change(&spendRead{Spent: read}))
+	a.graph.top().setSpent(read)
+	return err
 }
 
 var measureUsage = func(ctx context.Context, a *App) (usage.Report, error) { return a.Usage(ctx, time.Now()) }
 
-func readUsage(ctx context.Context, a *App, n *appNode) error {
+func readUsage(ctx context.Context, a *App) error {
+	n := a.graph.top()
 	r, err := measureUsage(ctx, a)
 	if err != nil {
 		return err

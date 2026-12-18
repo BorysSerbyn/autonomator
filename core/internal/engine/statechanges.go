@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"io"
 	"reflect"
 	"time"
 )
@@ -11,8 +12,6 @@ import (
 type StateChange interface {
 	Apply(g *graph) error
 }
-
-var stateChanges []StateChange
 
 type changing func(g *graph) error
 
@@ -35,44 +34,52 @@ func (g *graph) applied(c StateChange) (after func(), err error) {
 	return g.afterChange, g.save()
 }
 
-func (g *graph) onEachChange(after func()) {
+func (g *graph) onEachChange(after func(), told func(ctx context.Context) error) {
 	g.judging.Lock()
 	defer g.judging.Unlock()
-	g.afterChange = after
+	g.afterChange, g.told = after, told
 }
 
 func (a *App) change(c StateChange) error {
 	if a.graph != nil {
 		return a.graph.apply(c)
 	}
-	return a.sendChange(c)
+	ctx, cancel := context.WithTimeout(context.Background(), answerWait)
+	defer cancel()
+	_, err := a.request(ctx, c, io.Discard)
+	return err
 }
 
 func kindOf(v any) string { return reflect.TypeOf(v).Elem().Name() }
 
-func decoded[T any](known []T, args map[string]any, field string) (T, error) {
+var requests []any
+
+func requestOf(args map[string]any) (any, error) {
 	kind, _ := args["kind"].(string)
-	for _, k := range known {
+	for _, k := range requests {
 		if kindOf(k) == kind {
-			made := reflect.New(reflect.TypeOf(k).Elem()).Interface().(T)
-			raw, err := json.Marshal(args[field])
+			made := reflect.New(reflect.TypeOf(k).Elem()).Interface()
+			raw, err := json.Marshal(args["fields"])
 			if err != nil {
 				return made, err
 			}
 			return made, json.Unmarshal(raw, made)
 		}
 	}
-	var none T
-	return none, fmt.Errorf("the daemon doesn't know %q", kind)
+	return nil, fmt.Errorf("the daemon doesn't know %q", kind)
 }
 
-func changeOf(args map[string]any) (StateChange, error) { return decoded(stateChanges, args, "change") }
+func (a *App) request(ctx context.Context, x any, log io.Writer) (json.RawMessage, error) {
+	fields, err := json.Marshal(x)
+	if err != nil {
+		return nil, err
+	}
+	return a.askFor(ctx, askDaemon, map[string]any{"kind": kindOf(x), "fields": json.RawMessage(fields)}, log)
+}
 
 type question interface {
 	answer(ctx context.Context, g *graph) (any, error)
 }
-
-var questions []question
 
 var answerWait = 10 * time.Second
 
@@ -86,12 +93,12 @@ func answeredBy[T any](ctx context.Context, a *App, q question) (T, error) {
 	var v T
 	if a.graph != nil {
 		out, err := q.answer(ctx, a.graph)
-		if err != nil {
-			return v, err
+		if out != nil {
+			v = out.(T)
 		}
-		return out.(T), nil
+		return v, err
 	}
-	raw, err := a.sendQuestion(ctx, kindOf(q), q)
+	raw, err := a.request(ctx, q, io.Discard)
 	if err != nil {
 		return v, err
 	}
@@ -104,25 +111,4 @@ func first[T any](vs []T, err error) (T, error) {
 		return none, err
 	}
 	return vs[0], nil
-}
-
-func questionOf(args map[string]any) (question, error) { return decoded(questions, args, "question") }
-
-func (a *App) sendChange(c StateChange) error {
-	raw, err := json.Marshal(c)
-	if err != nil {
-		return err
-	}
-	ctx, cancel := context.WithTimeout(context.Background(), answerWait)
-	defer cancel()
-	_, err = a.askFor(ctx, askApply, map[string]any{"kind": kindOf(c), "change": json.RawMessage(raw)})
-	return err
-}
-
-func (a *App) sendQuestion(ctx context.Context, kind string, q question) (json.RawMessage, error) {
-	raw, err := json.Marshal(q)
-	if err != nil {
-		return nil, err
-	}
-	return a.askFor(ctx, askQuestion, map[string]any{"kind": kind, "question": json.RawMessage(raw)})
 }

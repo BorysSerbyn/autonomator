@@ -1,6 +1,7 @@
 package engine
 
 import (
+	"context"
 	"sync"
 	"sync/atomic"
 
@@ -29,6 +30,7 @@ type graph struct {
 	saved       atomicfile.States
 	written     []byte
 	afterChange func()
+	told        func(ctx context.Context) error
 	streams     atomic.Pointer[streams.Runner]
 }
 

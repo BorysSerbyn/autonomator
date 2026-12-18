@@ -85,12 +85,6 @@ func readSignIn(_ context.Context, a *App, o *SignIn) error {
 	return nil
 }
 
-func (g *graph) readSignIns(ctx context.Context) {
-	for _, o := range allKept[*SignIn](g) {
-		_ = readSignIn(ctx, g.current(), o)
-	}
-}
-
 func (s *SignIn) Problems() []problem.Problem {
 	if r := s.state.Load(); r != nil && r.found && !r.state.SignedIn {
 		return []problem.Problem{{What: said.T(s.name + " isn't signed in"), Fix: SignInFix(s.name), Severity: problem.Error, Setup: true, Blocks: true}}
