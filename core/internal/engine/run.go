@@ -241,7 +241,7 @@ func archive(a *App, e history.Entry, res *RunResult) {
 	if r := e.Result; r != nil && r.CostUSD > 0 {
 		ended.Spend = &spend{Run: usage.Run{StartedAt: run.StartedAt, CostUSD: r.CostUSD}, Backend: cmp.Or(r.Backend, run.Backend)}
 	}
-	if r := e.Result; r != nil && r.Unpriced() != "" && a.budgeted() {
+	if r := e.Result; r != nil {
 		ended.Unpriced = r.Unpriced()
 	}
 	if err := a.change(ended); err != nil {
@@ -276,7 +276,7 @@ func writeStatus(a *App, name string, run runstatus.Run) {
 }
 
 func overBudget(ctx context.Context, a *App, occ occurrence.Actual, log io.Writer, now time.Time) (string, error) {
-	r, err := a.Usage(ctx, now)
+	r, err := a.measuredUsage(ctx, now)
 	if err != nil || !r.Over {
 		return "", err
 	}
@@ -305,7 +305,9 @@ func (c *ranEnded) Apply(g *graph) error {
 	if err != nil {
 		return err
 	}
-	n.unpriced.Store(&c.Unpriced)
+	if c.Unpriced != "" || c.Spend != nil {
+		n.unpriced.Store(&c.Unpriced)
+	}
 	if !occurrence.CatchesUp(c.Run.Origin) {
 		n.hook.last.Store(&c.Run)
 	}

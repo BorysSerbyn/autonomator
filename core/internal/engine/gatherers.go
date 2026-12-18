@@ -10,6 +10,7 @@ import (
 
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/clock"
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/dispatch"
+	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/problem"
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/statustree"
 	"github.com/BorysSerbyn/autonomator/core/internal/hooks"
 	"github.com/BorysSerbyn/autonomator/core/internal/occurrence"
@@ -23,8 +24,8 @@ func newGatherer(h *Hook) *ownedHook { return &ownedHook{hook: h, gathers: true}
 func (top *appNode) gatheringHooks() []*Hook {
 	var out []*Hook
 	for _, n := range top.owned {
-		if n.gatherer() {
-			out = append(out, n.ownHook())
+		if g, ok := n.(*ownedHook); ok && g.gathers {
+			out = append(out, g.hook)
 		}
 	}
 	return out
@@ -55,10 +56,10 @@ const askedCheck = "check.asked"
 func (g *graph) gathering(l Layout, load func() error) *graph {
 	checking := func(what string, d time.Duration, action Runner) *Hook { return every("check "+what, d, action) }
 	top := g.top()
-	watching, update := watchingInstallations(l), watchingUpdate(l)
-	top.streams = []streams.Run{watching, update}
+	watching, updateWatch := watchingInstallations(l), watchingUpdate(l)
+	top.streams = []streams.Run{watching, updateWatch}
 	top.owned = []hookOwner{
-		&installationsReader{*newGatherer(newHook(readingInstallations, Trigger{On: &hooks.On{Stream: watching.Stream.Name}, Trigger: occurrence.Trigger{Staleness: dispatch.NeverStale, Batch: true}}, task(func(context.Context, *App) error { return load() }), false))},
+		&ownedHook{hook: newHook(readingInstallations, Trigger{On: &hooks.On{Stream: watching.Stream.Name}, Trigger: occurrence.Trigger{Staleness: dispatch.NeverStale, Batch: true}}, task(func(context.Context, *App) error { return load() }), false), gathers: true, severity: problem.Error},
 		newGatherer(every(checkingSignIns, time.Minute, &kindCheck[*SignIn]{nodes: func() []*SignIn { return allKept[*SignIn](g) }, check: readSignIn})),
 		newGatherer(every(checkingPermissions, time.Minute, task(func(context.Context, *App) error { g.checkPermissions(); return nil }))),
 		newGatherer(checking("the apps streams need", time.Minute, &kindCheck[*ExternalApp]{nodes: func() []*ExternalApp { return allKept[*ExternalApp](g) }, check: readAppRunning})),
@@ -74,7 +75,7 @@ func (g *graph) gathering(l Layout, load func() error) *graph {
 		newGatherer(every(readingLoginPath, time.Hour, task(readLoginPath))),
 		newGatherer(newHook(readingRuns, Trigger{On: &hooks.On{Stream: readingInstallations}, Trigger: occurrence.Trigger{Staleness: dispatch.NeverStale, Batch: true}}, task(readRuns), false)),
 		newGatherer(every(readingRelease, time.Hour, task(readRelease))),
-		newGatherer(newHook(readingUpdate, Trigger{On: &hooks.On{Stream: update.Stream.Name}, Trigger: occurrence.Trigger{Staleness: dispatch.NeverStale, Batch: true}}, task(readUpdate), false)),
+		newGatherer(newHook(readingUpdate, Trigger{On: &hooks.On{Stream: updateWatch.Stream.Name}, Trigger: occurrence.Trigger{Schedule: occurrence.Schedule("@every " + choresEvery.String()), Staleness: dispatch.NeverStale, Batch: true}}, task(readUpdate), false)),
 	}
 	return g
 }
@@ -96,11 +97,9 @@ func readStreams(_ context.Context, a *App) error {
 		}
 	}
 	g.top().failing.Store(&own)
-	var unsaved string
 	if r := g.streams.Load(); r != nil {
-		unsaved = r.Unsaved()
+		g.top().saving(savingStreams, r.Unsaved())
 	}
-	g.top().streamsUnsaved.Store(&unsaved)
 	return nil
 }
 

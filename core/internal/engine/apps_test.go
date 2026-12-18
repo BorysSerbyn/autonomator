@@ -140,6 +140,9 @@ func TestTheDaemonKeepsAppsOpen(t *testing.T) {
 	if n := starts(log); n != 2 {
 		t.Fatalf("opened with apps.keep-open off: %d", n)
 	}
+	if problemSaying(judgedStatus(t, a, time.Now()).Reasons, "couldn't be opened") != nil {
+		t.Fatal("still a problem once nothing tries again")
+	}
 
 	_ = os.Remove(broken)
 	_ = os.Remove(log)

@@ -26,7 +26,8 @@ func appRecordsInState(a *App, _ secrets.Store) error {
 		if err != nil {
 			continue
 		}
-		closed := &closedApp{WasRunning: string(raw) == "was running"}
+		n := keep(g, &ExternalApp{name: e.Name()})
+		n.closed.CompareAndSwap(nil, &closedApp{WasRunning: string(raw) == "was running"})
 		failed := filepath.Join(dir, e.Name(), "reopen-failed")
 		if info, err := os.Stat(failed); err == nil {
 			text, _ := os.ReadFile(failed)
@@ -34,9 +35,8 @@ func appRecordsInState(a *App, _ secrets.Store) error {
 			if json.Unmarshal(text, &why) != nil || why.IsZero() {
 				why = said.T(string(text))
 			}
-			closed.ReopenFailed = &reopenFailure{Why: why, At: info.ModTime()}
+			n.openFailed.CompareAndSwap(nil, &openFailure{Why: why, At: info.ModTime()})
 		}
-		keep(g, &ExternalApp{name: e.Name()}).closed.CompareAndSwap(nil, closed)
 	}
 	if err := g.save(); err != nil {
 		return err

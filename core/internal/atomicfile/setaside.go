@@ -2,18 +2,29 @@ package atomicfile
 
 import (
 	"os"
+	"path/filepath"
 	"strings"
 	"time"
 )
 
 func SetAside(path string, copied bool) (string, error) {
-	kept := strings.TrimSuffix(path, ".json") + ".unreadable-" + time.Now().Format("20060102-150405") + ".json"
-	if !copied {
-		return kept, os.Rename(path, kept)
-	}
-	b, err := os.ReadFile(path)
+	f, err := os.CreateTemp(filepath.Dir(path), strings.TrimSuffix(filepath.Base(path), ".json")+".unreadable-"+time.Now().Format("20060102-150405")+"-*.json")
 	if err != nil {
-		return kept, err
+		return "", err
 	}
-	return kept, Write(kept, b)
+	kept := f.Name()
+	switch err = f.Close(); {
+	case err != nil:
+	case copied:
+		var b []byte
+		if b, err = os.ReadFile(path); err == nil {
+			err = Write(kept, b)
+		}
+	default:
+		err = os.Rename(path, kept)
+	}
+	if err != nil {
+		_ = os.Remove(kept)
+	}
+	return kept, err
 }

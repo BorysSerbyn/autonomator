@@ -389,7 +389,7 @@ func (r *Hook) render() fyne.CanvasObject {
 		box.Add(banner("Couldn't read "+r.name, r.loadError))
 	}
 	if d := r.detail; d != nil {
-		if b := r.granter.banner(r.name, d.WontRun, d.Dependencies); b != nil {
+		if b := r.granter.banner(d.WontRun, d.Dependencies); b != nil {
 			box.Add(b)
 		}
 	}

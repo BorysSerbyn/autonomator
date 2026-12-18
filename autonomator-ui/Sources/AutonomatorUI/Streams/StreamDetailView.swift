@@ -114,9 +114,7 @@ struct StreamDetailView: View {
                         tint: .red)
                 }
                 if let detail = model.detail {
-                    PermissionsBanner(
-                        name: model.name, permissions: detail.rows.permissions, wontRun: detail.wontRun,
-                        granter: model.granter)
+                    WontRunBanner(wontRun: detail.wontRun, permissions: detail.rows.permissions, granter: model.granter)
                     SettingsCard { state(detail) }
                     DependenciesCard(
                         rows: detail.rows, granter: model.granter, signIns: model.turnOn.signIns, openStream: { _ in })

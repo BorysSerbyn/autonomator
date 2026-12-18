@@ -5,6 +5,7 @@ import (
 	"maps"
 	"slices"
 	"strconv"
+	"sync"
 	"sync/atomic"
 	"time"
 
@@ -21,16 +22,15 @@ import (
 )
 
 type appNode struct {
-	stopped        atomic.Pointer[said.Text]
-	failing        atomic.Pointer[map[string]said.Text]
-	unsaved        atomic.Pointer[map[string]string]
-	streamsUnsaved atomic.Pointer[string]
-	folder         atomic.Pointer[folderReading]
-	backend        atomic.Pointer[backendReading]
-	usage          atomic.Pointer[usage.Report]
-	release        atomic.Pointer[update.Reading]
-	woke           atomic.Pointer[time.Time]
-	spent          atomic.Pointer[[]spend]
+	stopped atomic.Pointer[said.Text]
+	failing atomic.Pointer[map[string]said.Text]
+	unsaved sync.Map
+	folder  atomic.Pointer[folderReading]
+	backend atomic.Pointer[backendReading]
+	usage   atomic.Pointer[usage.Report]
+	release atomic.Pointer[update.Reading]
+	woke    atomic.Pointer[time.Time]
+	spent   atomic.Pointer[[]spend]
 	coreNotes
 	owned   []hookOwner
 	streams []streams.Run
@@ -58,19 +58,15 @@ type folderReading struct {
 const (
 	savingState   = "what the daemon keeps can't be saved to state.json, so it's lost when the daemon stops: "
 	savingHistory = "a run's history can't be saved: "
+	savingStreams = "what the streams have read can't be saved, so events may be acted on again after a restart: "
 )
 
-func (n *appNode) saving(what, err string) {
-	unsaved := map[string]string{}
-	if was := n.unsaved.Load(); was != nil {
-		unsaved = maps.Clone(*was)
-	}
-	if err == "" {
-		delete(unsaved, what)
+func (n *appNode) saving(what, why string) {
+	if why == "" {
+		n.unsaved.Delete(what)
 	} else {
-		unsaved[what] = err
+		n.unsaved.Store(what, why)
 	}
-	n.unsaved.Store(&unsaved)
 }
 
 type backendReading struct {
@@ -158,13 +154,14 @@ func (n *appNode) Problems() []problem.Problem {
 			add(said.T(kept), said.T("repair it and put it back while the daemon is stopped, or delete it"), problem.Error, false)
 		}
 	}
-	if why := n.streamsUnsaved.Load(); why != nil && *why != "" {
-		add(said.T("what the streams have read can't be saved, so events may be acted on again after a restart: "+*why), said.Text{}, problem.Error, false)
-	}
-	if unsaved := n.unsaved.Load(); unsaved != nil {
-		for _, what := range slices.Sorted(maps.Keys(*unsaved)) {
-			add(said.T(what+(*unsaved)[what]), said.Text{}, problem.Error, false)
-		}
+	var unsaved []string
+	n.unsaved.Range(func(what, why any) bool {
+		unsaved = append(unsaved, what.(string)+why.(string))
+		return true
+	})
+	slices.Sort(unsaved)
+	for _, what := range unsaved {
+		add(said.T(what), said.Text{}, problem.Error, false)
 	}
 	if b != nil && b.usageUnread {
 		add(said.T("the plan's usage can't be read: "+b.usageWhy), said.T("read it from the Claude Code status line instead: `", said.Cmd("usage", "statusline", "install"), "`"), problem.Error, true)

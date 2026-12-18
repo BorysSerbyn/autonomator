@@ -138,7 +138,7 @@
       }
     }
   ],
-  "wontRun": "It won't run while the Input Monitoring permission isn't allowed for Autonomator.",
+  "wontRun": "It won't run: the Input Monitoring permission isn't allowed for Autonomator.",
   "modeText": "Runs live",
   "health": "none",
   "summary": "Paused",

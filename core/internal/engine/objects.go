@@ -1,6 +1,7 @@
 package engine
 
 import (
+	"cmp"
 	"maps"
 	"slices"
 	"strings"
@@ -29,8 +30,9 @@ type saver interface {
 }
 
 type ownedHook struct {
-	hook    *Hook
-	gathers bool
+	hook     *Hook
+	gathers  bool
+	severity problem.Severity
 }
 
 func (n ownedHook) Name() string           { return n.hook.Name }
@@ -38,7 +40,6 @@ func (ownedHook) Target() runstatus.Target { return runstatus.Target{Action: "sh
 func (ownedHook) Below() []statustree.Node { return nil }
 func (n ownedHook) ownHook() *Hook         { return n.hook }
 func (n ownedHook) unread() bool           { return n.gathers && n.hook.LastRun() == nil }
-func (n ownedHook) gatherer() bool         { return n.gathers }
 func (ownedHook) Notifies() bool           { return false }
 
 func (n ownedHook) Key() string {
@@ -50,7 +51,7 @@ func (n ownedHook) Key() string {
 
 func (n ownedHook) Problems() []problem.Problem {
 	if run := n.hook.LastRun(); run != nil && run.Outcome == runstatus.OutcomeFailed {
-		return []problem.Problem{{What: said.T("can't " + n.hook.Name + ": " + run.Reason), Severity: problem.Attention}}
+		return []problem.Problem{{What: said.T("can't " + n.hook.Name + ": " + run.Reason), Severity: cmp.Or(n.severity, problem.Attention)}}
 	}
 	return nil
 }
@@ -63,7 +64,6 @@ type hooked interface {
 type hookOwner interface {
 	hooked
 	unread() bool
-	gatherer() bool
 }
 
 type edge struct {

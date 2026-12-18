@@ -2,6 +2,7 @@ package views
 
 import (
 	"fmt"
+	"strings"
 
 	"github.com/BorysSerbyn/autonomator/core/internal/edge/schedule"
 	"github.com/BorysSerbyn/autonomator/core/internal/engine"
@@ -9,7 +10,6 @@ import (
 	"github.com/BorysSerbyn/autonomator/core/internal/said"
 	"github.com/BorysSerbyn/autonomator/core/internal/settings"
 	"github.com/BorysSerbyn/autonomator/core/internal/streams"
-	"github.com/BorysSerbyn/autonomator/core/internal/words"
 )
 
 func scheduleText(expr string) string {
@@ -61,7 +61,7 @@ func wontRun(unmet []said.Text) string {
 	for i, what := range unmet {
 		whats[i] = what.String()
 	}
-	return "It won't run while " + words.And(whats) + "."
+	return "It won't run: " + strings.Join(whats, "; ") + "."
 }
 
 func runningText(f engine.AppFacts) string {

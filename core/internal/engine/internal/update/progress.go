@@ -56,8 +56,6 @@ func Installing(lockPath string) bool {
 	return false
 }
 
-const StuckAfter = 15 * time.Minute
-
 type Attempt struct {
 	Progress Progress
 	Recorded bool
@@ -80,9 +78,6 @@ func (a Attempt) At(now time.Time) (state string, p Progress) {
 		return StateInstalling, p
 	case !a.Recorded:
 		return StateNone, p
-	case p.FinishedAt == nil && now.Sub(p.UpdatedAt) >= StuckAfter:
-		p.Error = "it has written no progress for " + StuckAfter.String() + " (log: " + a.Log + ")"
-		return StateFailed, p
 	case a.Held || (p.FinishedAt == nil && now.Sub(p.UpdatedAt) < startGrace):
 		p.FinishedAt, p.Error = nil, ""
 		return StateInstalling, p

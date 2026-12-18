@@ -15,7 +15,7 @@ import (
 
 const PlanUsageMaxAge = 10 * time.Minute
 
-func (a *App) Usage(ctx context.Context, now time.Time) (usage.Report, error) {
+func (a *App) measuredUsage(ctx context.Context, now time.Time) (usage.Report, error) {
 	vals, err := a.Settings()
 	if err != nil {
 		return usage.Report{}, err
@@ -34,11 +34,6 @@ func (a *App) Usage(ctx context.Context, now time.Time) (usage.Report, error) {
 		return usage.Report{}, err
 	}
 	return b.Usage().Measure(ctx, in)
-}
-
-func (a *App) budgeted() bool {
-	vals, err := a.Settings()
-	return err == nil && (vals.Float("llm.budget.window-usd") > 0 || vals.Float("llm.budget.weekly-usd") > 0)
 }
 
 func (a *App) RecordStatusLine(in []byte, now time.Time) (mine string) {
@@ -126,7 +121,7 @@ func (a *App) readSpend() error {
 
 const checkingUsage = "check plan usage"
 
-var measureUsage = func(ctx context.Context, a *App) (usage.Report, error) { return a.Usage(ctx, time.Now()) }
+var measureUsage = func(ctx context.Context, a *App) (usage.Report, error) { return a.measuredUsage(ctx, time.Now()) }
 
 func readUsage(ctx context.Context, a *App) error {
 	n := a.graph.top()

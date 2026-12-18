@@ -2,14 +2,13 @@ package engine
 
 import (
 	"bytes"
+	"cmp"
 	"encoding/json"
 	"errors"
 	"fmt"
 	"io/fs"
-	"maps"
 	"os"
 	"path/filepath"
-	"slices"
 	"strings"
 
 	"github.com/BorysSerbyn/autonomator/core/internal/atomicfile"
@@ -89,16 +88,7 @@ func (g *graph) edit(key string, change func(saved json.RawMessage) (json.RawMes
 	return nil
 }
 
-func fileThere(path string) bool {
-	_, err := os.Stat(path)
-	return err == nil
-}
-
-type setAside struct {
-	What string `json:"what"`
-}
-
-func (l Layout) SetAside() string { return l.in("set-aside.json") }
+func (l Layout) setAsideWhys() string { return l.in("set-aside.json") }
 
 func (l Layout) setAside(path string, copied bool, what string) error {
 	kept, err := atomicfile.SetAside(path, copied)
@@ -106,18 +96,18 @@ func (l Layout) setAside(path string, copied bool, what string) error {
 		return fmt.Errorf("%s; and it couldn't be set aside, so it isn't written over: %w", what, err)
 	}
 	logf("%s; it's kept as %s", what, kept)
-	err = atomicfile.UpdateJSON(l.SetAside(), readSetAside, func(m map[string]setAside) error {
-		m[filepath.Base(kept)] = setAside{What: what}
+	err = atomicfile.UpdateJSON(l.setAsideWhys(), readSetAside, func(whys map[string]string) error {
+		whys[filepath.Base(kept)] = what
 		return nil
 	})
 	if err != nil {
-		logf("%s: %v", l.SetAside(), err)
+		logf("%s: %v", l.setAsideWhys(), err)
 	}
 	return nil
 }
 
-func readSetAside(path string) (map[string]setAside, error) {
-	m := map[string]setAside{}
+func readSetAside(path string) (map[string]string, error) {
+	m := map[string]string{}
 	b, err := os.ReadFile(path)
 	if errors.Is(err, fs.ErrNotExist) {
 		return m, nil
@@ -129,15 +119,12 @@ func readSetAside(path string) (map[string]setAside, error) {
 }
 
 func (l Layout) setAsideKept() []string {
-	m, err := readSetAside(l.SetAside())
-	if err != nil {
-		return []string{"what was set aside can't be listed: " + err.Error()}
-	}
-	var out []string
-	for _, kept := range slices.Sorted(maps.Keys(m)) {
-		if path := l.in(kept); fileThere(path) {
-			out = append(out, m[kept].What+"; it's kept as "+path)
-		}
+	whys, _ := readSetAside(l.setAsideWhys())
+	kept, _ := filepath.Glob(l.in("*.unreadable-*.json"))
+	out := make([]string, len(kept))
+	for i, path := range kept {
+		file, _, _ := strings.Cut(filepath.Base(path), ".unreadable-")
+		out[i] = cmp.Or(whys[filepath.Base(path)], file+".json couldn't be read") + "; it's kept as " + path
 	}
 	return out
 }

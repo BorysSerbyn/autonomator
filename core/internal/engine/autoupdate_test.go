@@ -11,6 +11,7 @@ import (
 
 	"github.com/BorysSerbyn/autonomator/core/internal/atomicfile"
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/update"
+	"github.com/BorysSerbyn/autonomator/core/internal/filelock"
 	"github.com/BorysSerbyn/autonomator/core/internal/product"
 	"github.com/BorysSerbyn/autonomator/core/internal/runstatus"
 )
@@ -87,7 +88,7 @@ func TestUpdatesInstallThemselves(t *testing.T) {
 	}
 }
 
-func TestAnUpdateThatFailedOrIsStuckNeedsAttention(t *testing.T) {
+func TestAnUpdateThatFailedOrDiedNeedsAttention(t *testing.T) {
 	a := testApp(t)
 	a.graph.choring()
 	origVersion := product.Version
@@ -113,9 +114,17 @@ func TestAnUpdateThatFailedOrIsStuckNeedsAttention(t *testing.T) {
 	if r := tried(update.Progress{Tag: "v2.0.0", StartedAt: now, UpdatedAt: now}); r != nil {
 		t.Fatalf("an update installing: %+v", r)
 	}
-	quiet := now.Add(-update.StuckAfter)
-	if r := tried(update.Progress{Tag: "v2.0.0", StartedAt: quiet, UpdatedAt: quiet}); r == nil || !strings.Contains(r.Text, "no progress") {
-		t.Fatalf("a stuck update: %+v", r)
+	quiet := now.Add(-time.Hour)
+	unlock, err := filelock.Lock(a.Layout.UpdateLock(), true)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if r := tried(update.Progress{Tag: "v2.0.0", StartedAt: quiet, UpdatedAt: quiet}); r != nil {
+		t.Fatalf("a quiet update still installing: %+v", r)
+	}
+	unlock()
+	if r := tried(update.Progress{Tag: "v2.0.0", StartedAt: quiet, UpdatedAt: quiet}); r == nil || !strings.Contains(r.Text, "stopped before it finished") {
+		t.Fatalf("an update that died: %+v", r)
 	}
 	if r := tried(update.Progress{Tag: "v2.0.0", StartedAt: now, UpdatedAt: now, FinishedAt: &now, Step: "Updated"}); r != nil {
 		t.Fatalf("an update that worked: %+v", r)

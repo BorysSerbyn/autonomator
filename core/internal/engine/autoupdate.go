@@ -80,18 +80,13 @@ type updating struct {
 }
 
 func newUpdating() *updating {
-	return &updating{ownedHook: ownedHook{hook: every(installingUpdates, choresEvery, task(installUpdate))}}
+	return &updating{ownedHook: ownedHook{hook: every("install updates", choresEvery, task(installUpdate))}}
 }
-
-const installingUpdates = "install updates"
 
 func (g *graph) updating() *updating {
-	n, _ := known(g, &updating{})
+	n, _ := known(g, newUpdating())
 	return n
 }
-
-func (*updating) Name() string { return installingUpdates }
-func (*updating) Key() string  { return "chore:" + installingUpdates }
 
 func (n *updating) Problems() []problem.Problem {
 	if a := n.attempt.Load(); a != nil {

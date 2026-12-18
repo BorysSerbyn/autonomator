@@ -50,14 +50,14 @@ func (g *graph) reacting() *graph {
 	return g
 }
 
-const FailureNotificationsSetting = "runs.failure-notifications"
+const failureNotificationsSetting = "runs.failure-notifications"
 
 func (g *graph) holdReactors() {
 	heard := watchingTheStatus(g.current().Layout)
 	g.hold(newReactor("log status changes", heard, reactors.Logging))
 	notifying := g.hold(newReactor("notify of status changes", heard, reactors.Notifying)).(*reactor)
 	var shown []edge
-	if vals, err := g.current().Settings(); err == nil && vals.Bool(FailureNotificationsSetting) {
+	if vals, err := g.current().Settings(); err == nil && vals.Bool(failureNotificationsSetting) {
 		shown = append(shown, edge{to: g.permission("notifications")})
 	}
 	notifying.link(shown)
@@ -131,7 +131,7 @@ func (reacting) Missed(*App, dispatch.Due, time.Duration) {}
 type outward struct{ a *App }
 
 func (o outward) Notify(n notifications.Notification) bool {
-	if vals, err := o.a.Settings(); err == nil && !vals.Bool(FailureNotificationsSetting) {
+	if vals, err := o.a.Settings(); err == nil && !vals.Bool(failureNotificationsSetting) {
 		return false
 	}
 	if _, err := o.a.notify(n, time.Now()); err != nil {

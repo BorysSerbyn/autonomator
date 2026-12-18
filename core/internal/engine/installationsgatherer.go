@@ -8,21 +8,10 @@ import (
 
 	"github.com/BorysSerbyn/autonomator/core/serve"
 
-	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/problem"
 	"github.com/BorysSerbyn/autonomator/core/internal/programs"
 	"github.com/BorysSerbyn/autonomator/core/internal/streams"
 	"github.com/BorysSerbyn/autonomator/core/internal/trust"
 )
-
-type installationsReader struct{ ownedHook }
-
-func (n *installationsReader) Problems() []problem.Problem {
-	out := n.ownedHook.Problems()
-	for i := range out {
-		out[i].Severity = problem.Error
-	}
-	return out
-}
 
 func (g *graph) reload() error {
 	_, err := g.loadAgain()

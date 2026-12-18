@@ -11,7 +11,6 @@ import (
 	"github.com/BorysSerbyn/autonomator/core/internal/said"
 
 	"github.com/BorysSerbyn/autonomator/core/internal/apps"
-	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/problem"
 )
 
 func (a *App) claimsOn(name string) *apps.Claims {
@@ -77,28 +76,25 @@ func (a *App) reopenUnheld(ctx context.Context, name string) []string {
 		forget()
 		return nil
 	}
-	d, p := a.graph.externalApp(name).state()
-	if p == nil {
-		if running, err := a.running.Check(ctx, d); err == nil && running {
-			forget()
-			return nil
-		}
+	e := a.graph.externalApp(name)
+	d, p := e.state()
+	if p != nil {
+		return nil
 	}
-	switch failed := closed.ReopenFailed; {
-	case failed != nil && time.Since(failed.At) < reopenRetry:
-	case p != nil:
-		a.reopenFailed(name, said.T("it ", p.What))
-	default:
-		if err := a.openApp(ctx, name); err != nil {
-			a.reopenFailed(name, reopenWhy(name, err))
-		} else {
-			forget()
-		}
+	if running, err := a.running.Check(ctx, d); err == nil && running {
+		forget()
+		return nil
+	}
+	if failed := e.openFailed.Load(); failed != nil && time.Since(failed.At) < reopenRetry {
+		return nil
+	}
+	if a.openApp(ctx, name) == nil {
+		forget()
 	}
 	return nil
 }
 
-func reopenWhy(name string, err error) said.Text {
+func openWhy(name string, err error) said.Text {
 	text, worded := said.FromErr(err)
 	if !worded.IsZero() {
 		return worded
@@ -110,27 +106,6 @@ func reopenWhy(name string, err error) said.Text {
 		text = "it " + rest
 	}
 	return said.T(text)
-}
-
-func (a *App) reopenFailed(name string, why said.Text) {
-	logf("apps: %s was running before its holds, and isn't reopened: %s", name, why)
-	a.changeClosed(name, &closedApp{WasRunning: true, ReopenFailed: &reopenFailure{Why: why, At: time.Now()}})
-}
-
-func (e *ExternalApp) reopenFailure() *problem.Problem {
-	closed := e.closed.Load()
-	if closed == nil || closed.ReopenFailed == nil {
-		return nil
-	}
-	why, name := closed.ReopenFailed.Why, e.name
-	if len(why.Parts) > 0 {
-		why.Parts[0].Text = strings.TrimPrefix(why.Parts[0].Text, "it ")
-	}
-	p := problem.Problem{On: e, What: said.T(name+" was running before its holds and couldn't be reopened: ", why), Fix: said.T(said.Cmd("apps", "open", name)), Severity: problem.Error}
-	if now := e.unusable(); now != nil {
-		p.Fix = now.Fix
-	}
-	return &p
 }
 
 func recoverHolds(ctx context.Context, a *App) error {
@@ -193,13 +168,7 @@ func (a *App) forgetHolds(name string) error {
 }
 
 type closedApp struct {
-	WasRunning   bool           `json:"wasRunning"`
-	ReopenFailed *reopenFailure `json:"reopenFailed,omitempty"`
-}
-
-type reopenFailure struct {
-	Why said.Text `json:"why"`
-	At  time.Time `json:"at"`
+	WasRunning bool `json:"wasRunning"`
 }
 
 type appClosed struct {

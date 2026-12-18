@@ -26,7 +26,7 @@ type Runner struct {
 	Settle, AwakePoll, MinBackoff time.Duration
 	Log                           func(format string, args ...any)
 	Heard                         func(ctx context.Context, stream string, evs []occurrence.Observed, now time.Time)
-	FailingChanged                func()
+	FailuresChanged               func()
 
 	mu      sync.Mutex
 	state   *State
@@ -252,8 +252,8 @@ func (r *Runner) update(stream string, change func(*StreamState)) {
 }
 
 func (r *Runner) failingChanged(was, now string) {
-	if was != now && r.FailingChanged != nil {
-		r.FailingChanged()
+	if was != now && r.FailuresChanged != nil {
+		r.FailuresChanged()
 	}
 }
 
@@ -269,8 +269,8 @@ func (r *Runner) save() {
 	}
 	if r.unsaved != was {
 		r.Log("stream state: %s", cmp.Or(r.unsaved, "saved again"))
-		if r.FailingChanged != nil {
-			go r.FailingChanged()
+		if r.FailuresChanged != nil {
+			go r.FailuresChanged()
 		}
 	}
 }

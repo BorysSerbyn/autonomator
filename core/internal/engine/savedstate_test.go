@@ -4,7 +4,6 @@ import (
 	"context"
 	"os"
 	"path/filepath"
-	"runtime"
 	"strings"
 	"testing"
 	"time"
@@ -84,24 +83,31 @@ func TestAStateFileThatCantBeReadIsSetAsideNotWrittenOver(t *testing.T) {
 }
 
 func TestStateThatCantBeSavedIsAProblemOnTheApp(t *testing.T) {
-	if runtime.GOOS == "windows" || os.Geteuid() == 0 {
-		t.Skip("needs a folder this user can't write to")
-	}
 	a := testApp(t)
-	if err := os.Chmod(a.Layout.Data(), 0o500); err != nil {
+	if err := os.RemoveAll(a.Layout.State()); err != nil {
 		t.Fatal(err)
 	}
-	t.Cleanup(func() { _ = os.Chmod(a.Layout.Data(), 0o700) })
-	if _, err := a.addRunNotification("nightly", "routines", "r-1", pluginapi.Notice{Title: "unsaved"}, time.Now); err == nil {
-		t.Fatal("a change that couldn't be saved said nothing")
-	}
-	if problemSaying(judgedStatus(t, a, time.Now()).Reasons, "can't be saved to state.json") == nil {
-		t.Fatal("a failing save isn't a problem")
-	}
-	if err := os.Chmod(a.Layout.Data(), 0o700); err != nil {
+	if err := os.Mkdir(a.Layout.State(), 0o700); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := a.addRunNotification("nightly", "routines", "r-2", pluginapi.Notice{Title: "saved"}, time.Now); err != nil {
+	var said []string
+	for _, id := range []string{"r-1", "r-2"} {
+		if _, err := a.addRunNotification("nightly", "routines", id, pluginapi.Notice{Title: id}, time.Now); err == nil {
+			t.Fatal("a change that couldn't be saved said nothing")
+		}
+		r := problemSaying(judgedStatus(t, a, time.Now()).Reasons, "can't be saved to state.json")
+		if r == nil {
+			t.Fatal("a failing save isn't a problem")
+		}
+		said = append(said, r.Text)
+	}
+	if said[0] != said[1] {
+		t.Fatalf("each failing save says something new, so the status changes with every save: %q", said)
+	}
+	if err := os.Remove(a.Layout.State()); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := a.addRunNotification("nightly", "routines", "r-3", pluginapi.Notice{Title: "saved"}, time.Now); err != nil {
 		t.Fatal(err)
 	}
 	if problemSaying(judgedStatus(t, a, time.Now()).Reasons, "can't be saved") != nil {

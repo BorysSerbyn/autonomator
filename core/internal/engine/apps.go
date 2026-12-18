@@ -7,8 +7,6 @@ import (
 	"strings"
 	"sync"
 	"time"
-
-	"github.com/BorysSerbyn/autonomator/core/internal/said"
 )
 
 const appRetry = 5 * time.Minute
@@ -71,7 +69,7 @@ type appKeeper struct {
 
 func (k *appKeeper) keep(ctx context.Context, a *App, now time.Time) error {
 	vals, err := a.Settings()
-	if err != nil || !vals.Bool("apps.keep-open") {
+	if err != nil {
 		return err
 	}
 	k.mu.Lock()
@@ -79,17 +77,17 @@ func (k *appKeeper) keep(ctx context.Context, a *App, now time.Time) error {
 	if k.tried == nil {
 		k.tried = map[string]time.Time{}
 	}
-	needed := map[Dependency]bool{}
+	needed, keepOpen := map[Dependency]bool{}, vals.Bool("apps.keep-open")
 	for _, n := range installed[*automation](a.graph) {
-		if n.isOn() {
+		if keepOpen && n.isOn() {
 			for _, e := range needsBelow(n) {
 				needed[e.to] = needed[e.to] || !e.off
 			}
 		}
 	}
 	for _, e := range allKept[*ExternalApp](a.graph) {
-		if !needed[e] && e.openFailed.Load() != nil {
-			a.openFailed(e.name, nil)
+		if !needed[e] && e.closed.Load() == nil {
+			a.appOpened(e.name, nil)
 		}
 	}
 	for d, on := range needed {
@@ -101,32 +99,9 @@ func (k *appKeeper) keep(ctx context.Context, a *App, now time.Time) error {
 		case errors.As(err, new(waitError)):
 		case err != nil:
 			k.tried[d.Key()] = now
-			logf("apps: %v", err)
-			why := reopenWhy(d.Name(), err)
-			a.openFailed(d.Name(), &why)
 		default:
 			release()
-			a.openFailed(d.Name(), nil)
 		}
 	}
 	return nil
-}
-
-type appOpenFailed struct {
-	Name string
-	Why  *said.Text
-}
-
-func (c *appOpenFailed) Apply(g *graph) error {
-	keep(g, &ExternalApp{name: c.Name}).openFailed.Store(c.Why)
-	return nil
-}
-
-func (a *App) openFailed(name string, why *said.Text) {
-	if was := a.graph.externalApp(name).openFailed.Load(); was == nil && why == nil {
-		return
-	}
-	if err := a.change(&appOpenFailed{Name: name, Why: why}); err != nil {
-		logf("apps: %s: %v", name, err)
-	}
 }

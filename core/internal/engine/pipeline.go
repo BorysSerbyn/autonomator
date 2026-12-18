@@ -37,7 +37,7 @@ func newPipeline(ctx context.Context, a *App) *pipeline {
 	p := &pipeline{a: a, ctx: ctx, wake: newWaker(), listening: map[string][]*automation{}, given: map[string]bool{}, catchUps: map[string]*catchUpLoop{}}
 	p.runner = &streams.Runner{StatePath: a.Layout.StreamState(), Awake: sysenv.FullyAwake, Slept: sysenv.Slept,
 		Settle: WakeSettle, AwakePoll: awakePoll, MinBackoff: time.Second, Log: logf, Heard: p.heard,
-		FailingChanged: func() { p.runNow(ctx, p.hook(readingStreams)) }}
+		FailuresChanged: func() { p.runNow(ctx, p.hook(readingStreams)) }}
 	p.runner.Load(func(why error) error {
 		return a.Layout.setAside(a.Layout.StreamState(), false, "stream-state.json couldn't be read, so the streams started afresh and events may be acted on again: "+why.Error())
 	})

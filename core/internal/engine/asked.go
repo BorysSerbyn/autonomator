@@ -233,7 +233,7 @@ func (*usageAct) act(ctx context.Context, d *daemon, _ io.Writer) (any, error) {
 	return nil, errors.New("the usage isn't read yet")
 }
 
-func (a *App) UsageReading(ctx context.Context) (usage.Report, error) {
+func (a *App) Usage(ctx context.Context) (usage.Report, error) {
 	return requested[usage.Report](ctx, a, &usageAct{}, io.Discard)
 }
 

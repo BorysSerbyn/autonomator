@@ -243,16 +243,20 @@ func (n *automation) runs() runstatus.Ran {
 
 type savedAutomation struct {
 	savedInstallation
-	Runs *runstatus.Ran `json:"runs,omitempty"`
+	Runs     *runstatus.Ran `json:"runs,omitempty"`
+	Unpriced string         `json:"unpriced,omitempty"`
 	gapMarks
 }
 
 func (n *automation) saved() any {
-	v := savedAutomation{savedInstallation{Trust: n.trusted.Load(), PausedPastRate: n.pausedPastRate.Load()}, nil, n.marked()}
+	v := savedAutomation{savedInstallation{Trust: n.trusted.Load(), PausedPastRate: n.pausedPastRate.Load()}, nil, "", n.marked()}
 	if last := n.hook.LastRun(); last != nil {
 		v.Runs = &runstatus.Ran{LastRun: last}
 	}
-	if v.Trust == nil && v.Runs == nil && v.PausedPastRate == nil && len(v.Dismissed) == 0 && len(v.Backfilled) == 0 {
+	if model := n.unpriced.Load(); model != nil {
+		v.Unpriced = *model
+	}
+	if v.Trust == nil && v.Runs == nil && v.Unpriced == "" && v.PausedPastRate == nil && len(v.Dismissed) == 0 && len(v.Backfilled) == 0 {
 		return nil
 	}
 	return v
@@ -263,6 +267,7 @@ func (n *automation) restore(states atomicfile.States, key string) error {
 	n.trusted.Store(v.Trust)
 	n.pausedPastRate.Store(v.PausedPastRate)
 	n.marks.Store(&v.gapMarks)
+	n.unpriced.Store(&v.Unpriced)
 	var last *runstatus.Run
 	if v.Runs != nil {
 		last = v.Runs.LastRun

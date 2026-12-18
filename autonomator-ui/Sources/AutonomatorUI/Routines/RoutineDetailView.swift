@@ -40,9 +40,7 @@ struct RoutineDetailView: View {
                         tint: .red)
                 }
                 if let detail = model.detail {
-                    PermissionsBanner(
-                        name: model.name, permissions: detail.dependencies.permissions, wontRun: detail.wontRun,
-                        granter: model.granter)
+                    WontRunBanner(wontRun: detail.wontRun, permissions: detail.dependencies.permissions, granter: model.granter)
                 }
                 Picker("Show", selection: $model.tab) {
                     ForEach(model.tabs) { tab in

@@ -177,7 +177,7 @@ func (w *Stream) render() fyne.CanvasObject {
 		}
 		return box
 	}
-	if b := w.granter.banner(w.name, d.WontRun, d.Dependencies); b != nil {
+	if b := w.granter.banner(d.WontRun, d.Dependencies); b != nil {
 		box.Add(b)
 	}
 	objects := []fyne.CanvasObject{card(false, w.state()...)}
