@@ -21,7 +21,7 @@ struct FireSheet: View {
                 .padding(4)
                 .overlay(RoundedRectangle(cornerRadius: 6).strokeBorder(Color.primary.opacity(0.15)))
             if let extra = model.detail?.extra {
-                ExtraField(extra: extra, text: $model.extraText, optional: true)
+                ExtraField(extra: extra, text: $model.extraText)
             }
             if let note = model.detail?.fireNote {
                 Text(note).font(.subheadline).foregroundStyle(.secondary)

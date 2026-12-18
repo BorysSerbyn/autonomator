@@ -4,11 +4,10 @@ import SwiftUI
 struct ExtraField: View {
     let extra: Components.Schemas.ExtraView
     @Binding var text: String
-    var optional = false
 
     var body: some View {
         VStack(alignment: .leading, spacing: 6) {
-            Text(optional ? "\(extra.title) (optional)" : extra.title).font(.subheadline.weight(.semibold))
+            Text(extra.title).font(.subheadline.weight(.semibold))
             TextEditor(text: $text)
                 .font(.callout)
                 .autocorrectionDisabled()

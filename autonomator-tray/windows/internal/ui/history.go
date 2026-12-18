@@ -164,6 +164,12 @@ func (h *runHistory) detail(id string) fyne.CanvasObject {
 	if len(e.Events) > 0 {
 		box.Add(events(e.Events, h.now()))
 	}
+	if e.Extra != "" {
+		extra := quiet(e.Extra)
+		extra.Wrapping = fyne.TextWrapWord
+		extra.Selectable = true
+		box.Add(container.NewVBox(heading("Run by hand with", false), extra))
+	}
 	report := widget.NewButton("Open Report", func() { h.openReport(id) })
 	if res := e.Result; res != nil {
 		tags := container.NewHBox()

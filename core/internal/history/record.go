@@ -22,7 +22,6 @@ type Entry struct {
 	Program       *programs.Execution   `json:"program,omitempty" desc:"Program is how a program's run went, for runs that got as far as\nstarting it."`
 	Events        []occurrence.Observed `json:"events,omitempty" desc:"Events are what a run on events was for: the event (a batch: the\nevents) its stream printed, or the sample it was run with; a batch's\nnewest, up to EventsCap of them."`
 	EventsNotKept int                   `json:"eventsNotKept,omitempty" desc:"EventsNotKept is how many of a batch's oldest events weren't kept, past EventsCap."`
-	Extra         string                `json:"extra,omitempty" desc:"Extra is what it was run by hand with, for that run alone: a prompt's\nextra instructions, or a program's extra arguments."`
 }
 
 type Summary struct {
@@ -50,7 +49,7 @@ func (e *Entry) Qualify(of func(*string)) {
 
 func (e *Entry) Public() *Entry {
 	public := &Entry{Run: e.Run}
-	public.SessionID, public.Folder, public.Backend = "", "", ""
+	public.SessionID, public.Folder, public.Backend, public.Extra = "", "", "", ""
 	if r := e.Result; r != nil {
 		public.Result = &llm.Result{Text: r.Text, Outcome: r.Outcome, Reason: r.Reason}
 	}

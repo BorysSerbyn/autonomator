@@ -549,7 +549,9 @@ components:
           description: Note says what's done with them.
           type: string
         title:
-          description: Title heads the box they're written in ("Extra instructions").
+          description: |-
+            Title heads the box they're written in ("Extra instructions"; on
+            events, where Fire offers it beside the sample, "(optional)" too).
           type: string
       required:
         - label
@@ -2790,6 +2792,11 @@ components:
             Dismissed is true, when it's shown, for a run whose occurrence I
             dismissed; never kept.
           type: boolean
+        extra:
+          description: |-
+            Extra is what it was run by hand with, for that run alone: a prompt's
+            extra instructions, or a program's extra arguments.
+          type: string
         finishedAt:
           format: date-time
           type: string
@@ -2951,6 +2958,11 @@ components:
             Dismissed is true, when it's shown, for a run whose occurrence I
             dismissed; never kept.
           type: boolean
+        extra:
+          description: |-
+            Extra is what it was run by hand with, for that run alone: a prompt's
+            extra instructions, or a program's extra arguments.
+          type: string
         finishedAt:
           format: date-time
           type: string

@@ -69,7 +69,7 @@ type HookView struct {
 
 type ExtraView struct {
 	Label string `json:"label" desc:"Label is the menu item that opens the box to run it with them (\"Run with\nInstructions…\")."`
-	Title string `json:"title" desc:"Title heads the box they're written in (\"Extra instructions\")."`
+	Title string `json:"title" desc:"Title heads the box they're written in (\"Extra instructions\"; on\nevents, where Fire offers it beside the sample, \"(optional)\" too)."`
 	Note  string `json:"note" desc:"Note says what's done with them."`
 }
 

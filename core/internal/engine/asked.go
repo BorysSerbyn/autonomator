@@ -5,6 +5,7 @@ import (
 	"context"
 	"errors"
 	"io"
+	"strings"
 	"time"
 
 	"github.com/BorysSerbyn/autonomator/core/internal/occurrence"
@@ -16,6 +17,7 @@ const StartShows = 30 * time.Second
 
 func (p *pipeline) runAsked(ctx context.Context, q RunAsked, log io.Writer) (*RunResult, error) {
 	a := p.a.graph.current()
+	q.Extra = strings.TrimSpace(q.Extra)
 	x, err := a.Runnable(q.Name)
 	if err != nil {
 		return nil, err

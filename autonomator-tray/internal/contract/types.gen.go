@@ -496,7 +496,6 @@ type RunRecord struct {
 	Program       *ProgramExecution `json:"program,omitempty"`
 	Events        []Event           `json:"events,omitempty"`
 	EventsNotKept int               `json:"eventsNotKept,omitempty"`
-	Extra         string            `json:"extra,omitempty"`
 }
 
 type RunStatus struct {
@@ -597,6 +596,7 @@ type RunStatusRun struct {
 	OccurrenceID string     `json:"occurrenceId,omitempty"`
 	For          *time.Time `json:"for,omitempty"`
 	Occurrence   string     `json:"occurrence,omitempty"`
+	Extra        string     `json:"extra,omitempty"`
 	Dismissed    bool       `json:"dismissed,omitempty"`
 	SessionID    string     `json:"sessionId,omitempty"`
 	Backend      string     `json:"backend,omitempty"`

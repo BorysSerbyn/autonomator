@@ -118,7 +118,8 @@ func newFireCmd() *cobra.Command {
 		Long: "One on a stream's events has no run now: it runs for an event. fire gives it one, as a line its stream would print (id, type, " +
 			"and optionally at and data), whatever its staleness and rate, and runs it as `run` runs one on a schedule: --dry-run " +
 			"intercepts an LLM " + edge.Noun + "'s writes, and passes --dry-run to a program that writes. A real run needs trust; a " +
-			"program needs it for a dry run too. Its run is recorded with origin manual and the event.",
+			"program needs it for a dry run too. Its run is recorded with origin manual and the event. " +
+			"--extra gives this run alone something more, as `run`'s does.",
 		Example: "  " + product.Command + " " + edge.Tree + " fire open-meet --event sample.json --dry-run\n" +
 			"  echo '{\"id\":\"1\",\"type\":\"meeting.started\",\"data\":{\"link\":\"https://meet.google.com/abc\"}}' | " +
 			product.Command + " " + edge.Tree + " fire open-meet --event -",

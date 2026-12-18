@@ -35,6 +35,7 @@ func hookSays(h hookWording) hookSaid {
 		return out
 	}
 	out.about = strings.TrimSpace(h.description + " It runs when " + h.on + ".")
+	out.extra.Title += " (optional)"
 	out.fireNote = "A dry run intercepts its writes, and needs no trust."
 	if h.program {
 		out.fireNote = "A program hook needs trusting even for a dry run."

@@ -25,14 +25,14 @@ type fire struct {
 	now     func() time.Time
 	fired   func()
 
-	dialog *modal
-	fireB  *widget.Button
-	dryB   *widget.Button
-	sample string
-	given  string
-	firing string
-	result *contract.RunOutput
-	err    string
+	dialog    *modal
+	fireB     *widget.Button
+	dryB      *widget.Button
+	sample    string
+	extraText string
+	firing    string
+	result    *contract.RunOutput
+	err       string
 }
 
 func newFire(c cli.CLI, win fyne.Window, async Async, name string, actions func() []contract.Action, note func() string,
@@ -67,8 +67,8 @@ func (f *fire) draw() {
 func (f *fire) run(action string) {
 	f.firing, f.result, f.err = action, nil, ""
 	args := []string{"--event-json", f.sample}
-	if strings.TrimSpace(f.given) != "" {
-		args = append(args, "--extra", f.given)
+	if strings.TrimSpace(f.extraText) != "" {
+		args = append(args, "--extra", f.extraText)
 	}
 	f.draw()
 	f.async(func() func() {
@@ -99,7 +99,7 @@ func (f *fire) view() fyne.CanvasObject {
 		secondary("One event as its stream would print it: an id, a type, and optionally at and data. It runs whatever its staleness and rate."),
 		editor}
 	if extra := f.extra(); extra != nil {
-		objects = append(objects, extraEditor(*extra, true, f.given, func(s string) { f.given = s })...)
+		objects = append(objects, extraEditor(*extra, &f.extraText, nil)...)
 	}
 	if note := f.note(); note != "" {
 		objects = append(objects, secondary(note))

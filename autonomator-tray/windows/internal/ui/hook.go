@@ -67,7 +67,8 @@ type Hook struct {
 
 	bugs *bugReporter
 
-	fire *fire
+	fire      *fire
+	extraText string
 
 	scroll *container.Scroll
 }
@@ -127,8 +128,8 @@ func (r *Hook) label(action string) string {
 	return a.Label
 }
 
-func (r *Hook) act(action string, extra ...string) func() error {
-	return func() error { return r.cli.Act(nil, r.actions(), action, extra...) }
+func (r *Hook) act(action string, args ...string) func() error {
+	return func() error { return r.cli.Act(nil, r.actions(), action, args...) }
 }
 
 func (r *Hook) Load() {
@@ -221,8 +222,8 @@ func (r *Hook) showRun(id string) {
 	r.refresh()
 }
 
-func (r *Hook) control(action string, label string, reload func(func()), then func(), extra ...string) {
-	r.pending.run(action, label, r.act(action, extra...), reload, func(err error) {
+func (r *Hook) control(action string, label string, reload func(func()), then func(), args ...string) {
+	r.pending.run(action, label, r.act(action, args...), reload, func(err error) {
 		if err != nil {
 			r.actionError = err.Error()
 			return
@@ -236,8 +237,8 @@ func (r *Hook) control(action string, label string, reload func(func()), then fu
 
 func (r *Hook) runNow(action string) { r.control(action, "Starting…", r.reload, nil) }
 
-func (r *Hook) runWithExtra(action, text string) {
-	r.control(action, "Starting…", r.reload, nil, "--extra", text)
+func (r *Hook) runWithExtra(action string) {
+	r.control(action, "Starting…", r.reload, nil, "--extra", r.extraText)
 }
 
 func (r *Hook) extra() *contract.ExtraView {
@@ -437,7 +438,7 @@ func (r *Hook) controls() fyne.CanvasObject {
 	}
 	if extra := r.extra(); extra != nil && (r.can("run") || r.can("dry-run")) {
 		buttons = append(buttons, widget.NewButtonWithIcon(extra.Label, theme.MediaPlayIcon(),
-			func() { openRunWithExtra(r.win, *extra, r.can, r.label("dry-run"), r.runWithExtra) }))
+			func() { openRunWithExtra(r.win, *extra, r.can, r.label("dry-run"), &r.extraText, r.runWithExtra) }))
 	}
 	if r.can("fire") || r.can("fire-dry-run") {
 		buttons = append(buttons, widget.NewButtonWithIcon(r.label("fire"), theme.MediaPlayIcon(), r.fire.open))

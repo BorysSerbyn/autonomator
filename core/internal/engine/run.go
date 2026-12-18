@@ -97,7 +97,7 @@ func (a *App) run(ctx context.Context, x *Automation, o RunOptions, note func(ru
 	if err := a.CheckRun(x, o.DryRun); err != nil {
 		return nil, err
 	}
-	r := &runRecord{a: a, x: x, occ: occ, dryRun: o.DryRun, extra: o.Extra, queuedAt: o.QueuedAt, live: runstatus.Run{Folder: cfg.WorkFolder}, note: note}
+	r := &runRecord{a: a, x: x, occ: occ, dryRun: o.DryRun, queuedAt: o.QueuedAt, live: runstatus.Run{Folder: cfg.WorkFolder, Extra: o.Extra}, note: note}
 	release, err := takeTurn(ctx, a, x, o.DryRun, func(reason string) {
 		if r.queuedAt == nil {
 			r.queuedAt = &called
@@ -171,14 +171,13 @@ type runRecord struct {
 	x        *Automation
 	occ      occurrence.Actual
 	dryRun   bool
-	extra    string
 	queuedAt *time.Time
 	live     runstatus.Run
 	note     func(runstatus.Run)
 }
 
 func (r *runRecord) withLive(run runstatus.Run) runstatus.Run {
-	run.SessionID, run.Folder, run.QueuedAt, run.Backend = r.live.SessionID, r.live.Folder, r.queuedAt, r.live.Backend
+	run.SessionID, run.Folder, run.QueuedAt, run.Backend, run.Extra = r.live.SessionID, r.live.Folder, r.queuedAt, r.live.Backend, r.live.Extra
 	run.ID = cmp.Or(run.ID, r.live.ID)
 	return run
 }
@@ -191,7 +190,7 @@ func (r *runRecord) record(run runstatus.Run) {
 
 func (r *runRecord) finish(run runstatus.Run, res *RunResult) {
 	if !r.dryRun {
-		archive(r.a, history.Entry{Run: forOccurrence(r.withLive(run), r.occ), Events: r.occ.Observed(), Extra: r.extra}, res)
+		archive(r.a, history.Entry{Run: forOccurrence(r.withLive(run), r.occ), Events: r.occ.Observed()}, res)
 	}
 }
 
