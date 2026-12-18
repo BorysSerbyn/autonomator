@@ -42,10 +42,6 @@ func (a *App) RunNow(x *Automation, ev *occurrence.Observed, now time.Time) (occ
 }
 
 func (a *App) CheckRun(x *Automation, dryRun bool) error {
-	records, err := a.trustRecords()
-	if err != nil {
-		return err
-	}
 	if p := x.action.unusable(a); p != nil {
 		return p.Err()
 	}
@@ -53,7 +49,11 @@ func (a *App) CheckRun(x *Automation, dryRun bool) error {
 	if err != nil || (dryRun && !cfg.DryRunsNeedTrust) {
 		return nil
 	}
-	why, err := a.untrustedWith(records, x)
+	n, err := a.graph.automationNamed(x.Name())
+	if err != nil {
+		return err
+	}
+	why, err := n.untrusted(approvalOf(a, x))
 	switch {
 	case err != nil:
 		return err

@@ -200,7 +200,6 @@ type owner interface {
 type installationState struct {
 	trusted  atomic.Pointer[trust.Record]
 	approved atomic.Pointer[approved]
-	compared atomic.Pointer[comparison]
 
 	pausedPastRate atomic.Pointer[said.Text]
 }
@@ -209,13 +208,6 @@ type approved struct {
 	ap  trust.Approval
 	err error
 	fix said.Text
-}
-
-type comparison struct {
-	ap      *approved
-	rec     *trust.Record
-	changes []string
-	trusted bool
 }
 
 type savedInstallation struct {

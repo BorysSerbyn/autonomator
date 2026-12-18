@@ -45,31 +45,9 @@ func loadTest(cfg string, plugins []pluginapi.Plugin) (*engine.App, error) {
 func TestMain(m *testing.M) {
 	secretStore = func(string) secrets.Store { return testSecrets }
 	useLoginPath = false
-	tmp := func(prefix string) string {
-		dir, err := os.MkdirTemp("", prefix)
-		if err != nil {
-			panic(err)
-		}
-		return dir
-	}
-	claudeDir := tmp("pt-claude-")
-	_ = os.Setenv("CLAUDE_CONFIG_DIR", claudeDir)
 	claudecode.Run = fakeClaude
-	codexDir := tmp("pt-codex-")
-	_ = os.Setenv("CODEX_HOME", codexDir)
 	codex.RunCodex = fakeCodex
-	fakeCLIDir := tmp("fake-clis-")
-	for _, name := range []string{"claude", "codex", "ssh"} {
-		file, script := name, "#!/bin/sh\necho 'tests never run "+name+"' >&2\nexit 1\n"
-		if runtime.GOOS == "windows" {
-			file, script = name+".cmd", "@echo tests never run "+name+" 1>&2\r\n@exit /b 1\r\n"
-		}
-		_ = os.WriteFile(filepath.Join(fakeCLIDir, file), []byte(script), 0o700)
-	}
-	_ = os.Setenv("PATH", fakeCLIDir+string(os.PathListSeparator)+os.Getenv("PATH"))
-	loginShell := filepath.Join(fakeCLIDir, "login-shell")
-	_ = os.WriteFile(loginShell, []byte("#!/bin/sh\nexec /bin/sh -c \"$2\"\n"), 0o700)
-	_ = os.Setenv("SHELL", loginShell)
+	made := testDirs()
 	llm.SetVersionForTests(func(name string) (string, error) {
 		switch name {
 		case "claude":
@@ -124,10 +102,38 @@ func TestMain(m *testing.M) {
 	product.ReleaseWeb = releases.URL
 	code := m.Run()
 	releases.Close()
-	for _, dir := range []string{claudeDir, codexDir, fakeCLIDir} {
+	for _, dir := range made {
 		_ = os.RemoveAll(dir)
 	}
 	os.Exit(code)
+}
+
+func testDirs() []string {
+	if strings.HasPrefix(filepath.Base(os.Getenv("CLAUDE_CONFIG_DIR")), "pt-claude-") {
+		return nil
+	}
+	tmp := func(prefix string) string {
+		dir, err := os.MkdirTemp("", prefix)
+		if err != nil {
+			panic(err)
+		}
+		return dir
+	}
+	claudeDir, codexDir, fakeCLIDir := tmp("pt-claude-"), tmp("pt-codex-"), tmp("fake-clis-")
+	_ = os.Setenv("CLAUDE_CONFIG_DIR", claudeDir)
+	_ = os.Setenv("CODEX_HOME", codexDir)
+	for _, name := range []string{"claude", "codex", "ssh"} {
+		file, script := name, "#!/bin/sh\necho 'tests never run "+name+"' >&2\nexit 1\n"
+		if runtime.GOOS == "windows" {
+			file, script = name+".cmd", "@echo tests never run "+name+" 1>&2\r\n@exit /b 1\r\n"
+		}
+		_ = os.WriteFile(filepath.Join(fakeCLIDir, file), []byte(script), 0o700)
+	}
+	_ = os.Setenv("PATH", fakeCLIDir+string(os.PathListSeparator)+os.Getenv("PATH"))
+	loginShell := filepath.Join(fakeCLIDir, "login-shell")
+	_ = os.WriteFile(loginShell, []byte("#!/bin/sh\nexec /bin/sh -c \"$2\"\n"), 0o700)
+	_ = os.Setenv("SHELL", loginShell)
+	return []string{claudeDir, codexDir, fakeCLIDir}
 }
 
 func aRelease() http.Handler {

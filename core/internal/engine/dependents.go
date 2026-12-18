@@ -1,6 +1,7 @@
 package engine
 
 import (
+	"context"
 	"slices"
 	"strings"
 
@@ -42,6 +43,23 @@ func (g *graph) dependents() dependents {
 }
 
 func (d dependents) on(thing Dependency) []DependentFacts { return d[thing] }
+
+var forgetDependents = forgetter{able: func(a *App, d deletion) error {
+	by, err := answered[[]DependentFacts](a, &dependentsAsked{d.name})
+	if err != nil {
+		return err
+	}
+	return d.store.inUse(d.name, by)
+}, forget: func(*App, deletion) error { return nil }}
+
+type dependentsAsked struct{ Name string }
+
+func (q *dependentsAsked) answer(_ context.Context, g *graph) (any, error) {
+	if d, ok := g.installedOwner(q.Name).(Dependency); ok {
+		return g.dependents().on(d), nil
+	}
+	return []DependentFacts{}, nil
+}
 
 func namesOf(rows []DependentFacts, off bool) []string {
 	var out []string

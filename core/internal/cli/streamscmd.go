@@ -170,7 +170,7 @@ func newStreamsAddCmd(update bool) *cobra.Command {
 					name, w.Path, product.Command, product.Command, name, hint))
 			}
 			text := fmt.Sprintf("Updated the stream %s (%s).", name, w.Path)
-			if why, err := a.Untrusted(engine.StreamInstallation(w)); err == nil && !why.IsZero() {
+			if why, err := untrustedNow(a, engine.StreamInstallation(w)); err == nil && !why.IsZero() {
 				text += " It isn't trusted: " + views.Say(why)
 			}
 			v, err := a.StreamView(name)

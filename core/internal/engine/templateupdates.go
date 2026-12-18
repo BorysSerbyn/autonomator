@@ -11,7 +11,6 @@ import (
 	"strings"
 	"sync"
 
-	"github.com/BorysSerbyn/autonomator/core/internal/said"
 	"github.com/BorysSerbyn/autonomator/core/internal/userfiles"
 
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/installs"
@@ -485,11 +484,8 @@ func (a *App) trustedNow(name string) (bool, error) {
 	if err != nil {
 		return false, err
 	}
-	why, p := a.notTrusted(x)
-	if why.IsZero() && p != nil {
-		return false, &said.Error{Text: p.What}
-	}
-	return why.IsZero(), nil
+	why, err := a.Untrusted(x)
+	return why.IsZero(), err
 }
 
 func (a *App) trustNow(name string) error {

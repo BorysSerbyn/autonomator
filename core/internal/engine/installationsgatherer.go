@@ -9,6 +9,7 @@ import (
 
 	"github.com/BorysSerbyn/autonomator/core/internal/programs"
 	"github.com/BorysSerbyn/autonomator/core/internal/streams"
+	"github.com/BorysSerbyn/autonomator/core/internal/trust"
 )
 
 func (g *graph) load(a *App) *graph {
@@ -83,6 +84,13 @@ func (g *graph) owner(name string) (owner, error) {
 		return o, nil
 	}
 	return nil, fmt.Errorf("nothing named %q is installed", name)
+}
+
+func (g *graph) trustRecord(name string) *trust.Record {
+	if o := g.installedOwner(name); o != nil {
+		return o.own().trusted.Load()
+	}
+	return nil
 }
 
 func (g *graph) installedOwner(name string) owner {
