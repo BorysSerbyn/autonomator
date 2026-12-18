@@ -92,21 +92,23 @@ func TestAnAutomationAsksOnlySoManyWaitingNotifications(t *testing.T) {
 }
 func TestANotificationIsAcknowledgedByOneClickOnly(t *testing.T) {
 	a := testApp(t)
-	n, err := a.Notify(notifications.Notification{Source: notifications.SourceRun, Title: "Ana asked", Body: "in #team", Acknowledge: true}, time.Now())
-	if err != nil {
-		t.Fatal(err)
-	}
-	var acknowledged atomic.Int32
-	var clicks sync.WaitGroup
-	for range 8 {
-		clicks.Go(func() {
-			if c, err := a.Click(n.ID, time.Now()); err == nil && c.Acknowledged {
-				acknowledged.Add(1)
-			}
-		})
-	}
-	clicks.Wait()
-	if got := acknowledged.Load(); got != 1 {
-		t.Fatalf("%d clicks (the notification and its row, or two desktops) each said they acknowledged it", got)
+	for range 20 {
+		n, err := a.Notify(notifications.Notification{Source: notifications.SourceRun, Title: "Ana asked", Body: "in #team", Acknowledge: true}, time.Now())
+		if err != nil {
+			t.Fatal(err)
+		}
+		var acknowledged atomic.Int32
+		var clicks sync.WaitGroup
+		for range 8 {
+			clicks.Go(func() {
+				if c, err := a.Click(n.ID, time.Now()); err == nil && c.Acknowledged {
+					acknowledged.Add(1)
+				}
+			})
+		}
+		clicks.Wait()
+		if got := acknowledged.Load(); got != 1 {
+			t.Fatalf("%d clicks at once (a notification and its row, two desktops) each said they acknowledged it", got)
+		}
 	}
 }

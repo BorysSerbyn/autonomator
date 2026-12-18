@@ -107,3 +107,19 @@ func waitFor(t *testing.T, got func() string, want string) string {
 		time.Sleep(50 * time.Millisecond)
 	}
 }
+func TestARemotesWaitingNotificationsCountAmongThoseWaiting(t *testing.T) {
+	here, there, _ := remoteCore(t)
+	cfg := here.Layout.Config()
+	for _, title := range []string{"Ana asked", "Ben asked"} {
+		addNotification(t, there, notifications.Notification{Source: notifications.SourceRun, Title: title, Body: "b", Acknowledge: true}, time.Now())
+	}
+	f, _ := there.Notifications()
+	enginetest.Daemon(t, cfg)
+	follow(t, here, f)
+	if listed := cliJSON[[]notifications.ListedNotification](t, cfg, "notifications", "list", "--waiting"); len(listed) != 2 {
+		t.Fatalf("listed waiting: %+v", listed)
+	}
+	if s := cliJSON[runstatus.Status](t, cfg, "status"); s.PendingAcknowledgements != 2 {
+		t.Fatalf("2 wait in Notifications (and Acknowledge All acknowledges them), but the menu, the sidebar and Acknowledge All are told %d wait", s.PendingAcknowledgements)
+	}
+}
