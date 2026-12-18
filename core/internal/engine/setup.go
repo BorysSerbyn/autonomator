@@ -12,8 +12,8 @@ import (
 )
 
 type SetupProblem struct {
-	What, Fix said.Text
-	Target    runstatus.Target
+	runstatus.Reason
+	FixSaid said.Text `json:"fixSaid"`
 }
 
 type setupAsked struct{}
@@ -40,11 +40,11 @@ func (*setupAsked) answer(_ context.Context, g *graph) (any, error) {
 			if !p.Setup {
 				continue
 			}
-			target, ok := opens[p.On]
-			if !ok {
-				target = p.Target()
+			why := reasonOf(p)
+			if target, ok := opens[p.On]; ok {
+				why.Target = target
 			}
-			out = append(out, SetupProblem{What: p.What, Fix: p.Fix, Target: target})
+			out = append(out, SetupProblem{Reason: why, FixSaid: p.Fix})
 		}
 		return nil
 	})

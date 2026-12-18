@@ -91,7 +91,7 @@ func (g *graph) checkPermissions() {
 
 func (p *Permission) view(users dependents) PermissionFacts {
 	where, url := permissionPane(p.id)
-	v := PermissionFacts{Permission: p.id, Label: permissions.Label(p.id), Where: where, SettingsURL: url, Fix: p.fix(), Dependents: users.on(p)}
+	v := PermissionFacts{Permission: p.id, Label: permissions.Label(p.id), Where: where, SettingsURL: url, Fix: p.fix(), Problems: reasonsBelow(p), Dependents: users.on(p)}
 	v.stated(p.status())
 	return v
 }

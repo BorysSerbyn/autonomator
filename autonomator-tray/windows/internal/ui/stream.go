@@ -177,9 +177,6 @@ func (w *Stream) render() fyne.CanvasObject {
 		}
 		return box
 	}
-	if d.Problem != "" {
-		box.Add(banner(d.Problem, d.Fix))
-	}
 	if b := w.granter.banner(w.name, d.WontRun, d.Dependencies); b != nil {
 		box.Add(b)
 	}
@@ -219,24 +216,18 @@ func (w *Stream) header() fyne.CanvasObject {
 
 func (w *Stream) state() []fyne.CanvasObject {
 	d := w.detail
-	rows := []fyne.CanvasObject{cardTitle("How it runs"), divider(), infoRow("Mode", text(d.ModeText))}
+	rows := append([]fyne.CanvasObject{cardTitle("How it runs"), divider()}, problemsRow(d.Problems)...)
+	rows = append(rows, infoRow("Mode", text(d.ModeText)))
 	if d.Timeout != "" {
 		rows = append(rows, infoRow("Timeout", text(d.Timeout)))
 	}
 	for _, at := range []struct {
 		label string
 		at    *time.Time
-	}{{"Started", d.StartedAt}, {"Last poll", d.LastPollAt}, {"Last event", d.LastEventAt}} {
+	}{{"Started", d.StartedAt}, {"Last poll", d.LastPollAt}, {"Last event", d.LastEventAt}, {"Last failed", d.FailedAt}} {
 		if at.at != nil {
 			rows = append(rows, infoRow(at.label, widget.NewLabel(when(*at.at, w.now()))))
 		}
-	}
-	if d.Error != "" {
-		failing := []fyne.CanvasObject{errorRow(d.Error)}
-		if d.ErrorAt != nil {
-			failing = append(failing, secondary("Since "+when(*d.ErrorAt, w.now())))
-		}
-		rows = append(rows, infoRow("Failing", failing...))
 	}
 	return append(rows, padded(0, 6, 0, 0, container.NewHBox()))
 }

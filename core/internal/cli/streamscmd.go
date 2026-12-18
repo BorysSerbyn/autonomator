@@ -121,9 +121,7 @@ func newStreamsShowCmd() *cobra.Command {
 			if d.Held != "" {
 				fmt.Fprintf(out, "  held      %s\n", d.Held)
 			}
-			if d.Error != "" {
-				fmt.Fprintf(out, "  error     %s\n", d.Error)
-			}
+			fmt.Fprint(out, problemLines(d.Problems))
 			if d.Hint != "" {
 				fmt.Fprintf(out, "  hint      %s\n", d.Hint)
 			}

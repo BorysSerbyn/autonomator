@@ -155,8 +155,8 @@ func newAuthStatusCmd() *cobra.Command {
 			for _, r := range rows {
 				state := "signed in"
 				switch {
-				case r.Problem != "":
-					state = r.Problem
+				case r.Unreadable != "":
+					state = r.Unreadable
 				case !r.SignedIn:
 					state = "NOT signed in (" + r.Fix + ")"
 				}

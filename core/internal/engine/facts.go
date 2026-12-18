@@ -37,7 +37,6 @@ type HookFacts struct {
 	AgentModel    string                `json:"agentModel,omitempty"`
 	AgentEffort   string                `json:"agentEffort,omitempty"`
 	Trusted       bool                  `json:"trusted"`
-	Untrusted     said.Text             `json:"untrusted,omitempty"`
 	Changes       []string              `json:"changes,omitempty"`
 	Resumed       bool                  `json:"resumed,omitempty"`
 	Actions       Actions               `json:"actions,omitempty"`
@@ -62,24 +61,20 @@ type DependencyFacts struct {
 }
 
 type AppFacts struct {
-	Name          string           `json:"name"`
-	Path          string           `json:"path,omitempty"`
-	Description   string           `json:"description,omitempty"`
-	Source        string           `json:"source,omitempty"`
-	RunningScript *ScriptFacts     `json:"runningScript,omitempty"`
-	Start         *ScriptFacts     `json:"start,omitempty"`
-	Stop          *ScriptFacts     `json:"stop,omitempty"`
-	Running       bool             `json:"running"`
-	RunningError  string           `json:"runningError,omitempty"`
-	Trusted       bool             `json:"trusted"`
-	Untrusted     said.Text        `json:"untrusted,omitempty"`
-	Changes       []string         `json:"changes,omitempty"`
-	Problem       said.Text        `json:"problem,omitempty"`
-	Fix           said.Text        `json:"fix,omitempty"`
-	Dependents    []DependentFacts `json:"dependents,omitempty"`
-	HeldBy        []string         `json:"heldBy,omitempty"`
-	ReopenFailed  said.Text        `json:"reopenFailed,omitempty"`
-	ReopenFix     said.Text        `json:"reopenFix,omitempty"`
+	Name          string             `json:"name"`
+	Path          string             `json:"path,omitempty"`
+	Description   string             `json:"description,omitempty"`
+	Source        string             `json:"source,omitempty"`
+	RunningScript *ScriptFacts       `json:"runningScript,omitempty"`
+	Start         *ScriptFacts       `json:"start,omitempty"`
+	Stop          *ScriptFacts       `json:"stop,omitempty"`
+	Running       bool               `json:"running"`
+	RunningError  string             `json:"runningError,omitempty"`
+	Trusted       bool               `json:"trusted"`
+	Changes       []string           `json:"changes,omitempty"`
+	Problems      []runstatus.Reason `json:"problems,omitempty"`
+	Dependents    []DependentFacts   `json:"dependents,omitempty"`
+	HeldBy        []string           `json:"heldBy,omitempty"`
 }
 
 type PermissionFacts struct {
@@ -91,18 +86,20 @@ type PermissionFacts struct {
 	Fix         said.Text          `json:"fix,omitempty"`
 	Blocks      bool               `json:"blocks"`
 	Shown       bool               `json:"shown"`
+	Problems    []runstatus.Reason `json:"problems,omitempty"`
 	Dependents  []DependentFacts   `json:"dependents,omitempty"`
 }
 
 type SignInFacts struct {
-	Name       string           `json:"name"`
-	Kind       string           `json:"kind,omitempty"`
-	SignedIn   bool             `json:"signedIn"`
-	Problem    string           `json:"problem,omitempty"`
-	AccountOf  string           `json:"accountOf,omitempty"`
-	Fix        said.Text        `json:"fix"`
-	Actions    Actions          `json:"actions,omitempty"`
-	Dependents []DependentFacts `json:"dependents,omitempty"`
+	Name       string             `json:"name"`
+	Kind       string             `json:"kind,omitempty"`
+	SignedIn   bool               `json:"signedIn"`
+	Unreadable string             `json:"unreadable,omitempty"`
+	AccountOf  string             `json:"accountOf,omitempty"`
+	Fix        said.Text          `json:"fix"`
+	Problems   []runstatus.Reason `json:"problems,omitempty"`
+	Actions    Actions            `json:"actions,omitempty"`
+	Dependents []DependentFacts   `json:"dependents,omitempty"`
 }
 
 type StreamFacts struct {
@@ -118,22 +115,18 @@ type StreamFacts struct {
 	Program      *ProgramFacts         `json:"program,omitempty"`
 	Enabled      bool                  `json:"enabled"`
 	Trusted      bool                  `json:"trusted"`
-	Untrusted    said.Text             `json:"untrusted,omitempty"`
-	Problem      said.Text             `json:"problem,omitempty"`
-	Fix          said.Text             `json:"fix,omitempty"`
 	Changes      []string              `json:"changes,omitempty"`
+	Problems     []runstatus.Reason    `json:"problems,omitempty"`
 	Dependents   []DependentFacts      `json:"dependents,omitempty"`
 	LastPollAt   *time.Time            `json:"lastPollAt,omitempty"`
 	StartedAt    *time.Time            `json:"startedAt,omitempty"`
 	LastEventAt  *time.Time            `json:"lastEventAt,omitempty"`
-	Error        said.Text             `json:"error,omitzero"`
-	ErrorAt      *time.Time            `json:"errorAt,omitempty"`
+	FailedAt     *time.Time            `json:"failedAt,omitempty"`
 	Dependencies []DependencyFacts     `json:"dependencies,omitempty"`
 	Held         string                `json:"held,omitempty"`
 	Actions      Actions               `json:"actions,omitempty"`
 	Events       []StreamEventFacts    `json:"events,omitempty"`
 	Undeclared   bool                  `json:"undeclared,omitempty"`
-	State        string                `json:"state,omitempty"`
 	Health       runstatus.Health      `json:"health,omitempty"`
 }
 
@@ -144,13 +137,14 @@ type StreamEventFacts struct {
 }
 
 type PluginFacts struct {
-	Name         string            `json:"name"`
-	Kind         string            `json:"kind,omitempty"`
-	Endpoint     string            `json:"endpoint,omitempty"`
-	Description  string            `json:"description,omitempty"`
-	AccountOf    string            `json:"accountOf,omitempty"`
-	Dependencies []DependencyFacts `json:"dependencies,omitempty"`
-	Dependents   []DependentFacts  `json:"dependents,omitempty"`
+	Name         string             `json:"name"`
+	Kind         string             `json:"kind,omitempty"`
+	Endpoint     string             `json:"endpoint,omitempty"`
+	Description  string             `json:"description,omitempty"`
+	AccountOf    string             `json:"accountOf,omitempty"`
+	Problems     []runstatus.Reason `json:"problems,omitempty"`
+	Dependencies []DependencyFacts  `json:"dependencies,omitempty"`
+	Dependents   []DependentFacts   `json:"dependents,omitempty"`
 }
 
 type Action struct {

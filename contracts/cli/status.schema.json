@@ -134,10 +134,10 @@
         },
         "problems": {
           "items": {
-            "$ref": "#/$defs/RunStatusProblem"
+            "$ref": "#/$defs/RunStatusReason"
           },
           "type": "array",
-          "description": "Problems are why it can't run, or what would fail when it runs (its\nfile or settings broken, it or what it depends on not trusted, a\nsign-in missing, its stream failing, ...): current state, gone as\nsoon as each is fixed."
+          "description": "Problems are what's wrong with it and with what it needs (its file or\nsettings broken, it or what it depends on not trusted, a sign-in\nmissing, its stream failing, ...), as a check finds them too: current\nstate, gone as soon as each is fixed. Its runs are LastRun and Gaps."
         },
         "stream": {
           "type": "string",
@@ -306,27 +306,6 @@
         "target"
       ]
     },
-    "RunStatusProblem": {
-      "properties": {
-        "text": {
-          "type": "string",
-          "description": "Text says what's wrong, as a sentence would; Fix the command or step\nthat fixes it, when there is one."
-        },
-        "fix": {
-          "type": "string"
-        },
-        "setup": {
-          "type": "boolean",
-          "description": "Setup is true for a one-time step only I can take (trust it, sign in,\nallow a permission), which setup lists."
-        }
-      },
-      "additionalProperties": false,
-      "type": "object",
-      "required": [
-        "text"
-      ],
-      "description": "Problem is one thing wrong, as a value: what, its fix, and whether it's its own trust or its stream's."
-    },
     "RunStatusReason": {
       "properties": {
         "action": {
@@ -380,9 +359,9 @@
         },
         "text": {
           "type": "string",
-          "description": "Text says what's wrong (\"standup failed\", \"the app mail isn't installed\");\nDetail how to fix it, when there's a fix, for frontends to show on demand."
+          "description": "Text says what's wrong (\"standup failed\", \"the app mail isn't installed\");\nFix how to fix it, when there's a fix, for frontends to show on demand."
         },
-        "detail": {
+        "fix": {
           "type": "string"
         },
         "health": {
@@ -393,13 +372,9 @@
           ],
           "description": "Health is its severity: error, or attention (gaps to catch up,\nnotifications to acknowledge)."
         },
-        "failed": {
-          "type": "boolean",
-          "description": "Failed is true when it's about a run that didn't succeed: frontends\nmark it as a failed run."
-        },
         "setup": {
           "type": "boolean",
-          "description": "Setup is true for a problem only I can set up (setup lists it)."
+          "description": "Setup is true for a one-time step only I can take (trust it, sign in,\nallow a permission), which setup lists."
         }
       },
       "additionalProperties": false,
@@ -409,7 +384,7 @@
         "text",
         "health"
       ],
-      "description": "Reason is one thing making health error, or (Acknowledge) attention."
+      "description": "Reason is one problem, the one shape every problem has: what's wrong, its fix, its severity and where choosing it leads."
     },
     "RunStatusRemote": {
       "properties": {

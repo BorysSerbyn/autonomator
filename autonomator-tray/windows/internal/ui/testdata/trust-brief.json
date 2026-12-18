@@ -83,7 +83,16 @@
         "name": "cal",
         "enabled": false,
         "trusted": false,
-        "untrusted": "not trusted yet",
+        "problems": [
+          {
+            "action": "show-stream",
+            "stream": "cal",
+            "text": "the stream cal isn't trusted (not trusted yet)",
+            "fix": "autono streams trust cal",
+            "health": "error",
+            "setup": true
+          }
+        ],
         "mode": "poll",
         "description": "My calendar",
         "program": {
@@ -101,9 +110,8 @@
           "writesText": "Doesn't write: it runs as it is in a dry run"
         },
         "modeText": "Polls",
-        "state": "untrusted",
-        "health": "attention",
-        "summary": "Not trusted (not trusted yet)"
+        "health": "none",
+        "summary": "Paused"
       },
       "trustedToo": true,
       "trustedTooText": "Its stream, cal, is trusted with it."
@@ -111,7 +119,6 @@
   ],
   "section": "hooks",
   "listText": "When a meeting.started event (from cal)",
-  "problemsTitle": "Can't run",
   "batchText": "One run gets every event that waited for it.",
   "about": "When a meeting.started event (from cal)",
   "fileTitle": "Prompt file",

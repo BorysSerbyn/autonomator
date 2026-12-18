@@ -104,7 +104,6 @@
         "trusted": true,
         "enabled": false,
         "modeText": "Runs live",
-        "state": "paused",
         "health": "none",
         "summary": "Paused"
       }
@@ -113,7 +112,6 @@
   "wontRun": "It won't run until Input Monitoring and Notifications are allowed.",
   "section": "hooks",
   "listText": "When a key.pressed event (from home-key)",
-  "problemsTitle": "Can't run",
   "batchText": "One run per event.",
   "about": "When a key.pressed event (from home-key)",
   "fileTitle": "Prompt file",

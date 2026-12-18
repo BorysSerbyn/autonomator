@@ -41,7 +41,7 @@ func TestTrust(t *testing.T) {
 	if err := run("fresh", false); err == nil || !strings.Contains(err.Error(), "adds tool notify_me") {
 		t.Fatalf("a new tool kept the trust: %v", err)
 	}
-	if out, _ := cli(t, cfg, "routines", "list", "--json"); !strings.Contains(out, `"untrusted": "fresh isn't trusted (changed since you trusted it (adds tool notify_me))`) {
+	if out, _ := cli(t, cfg, "routines", "list", "--json"); !strings.Contains(out, `"text": "fresh isn't trusted (changed since you trusted it (adds tool notify_me))`) {
 		t.Fatalf("automations list: %s", out)
 	}
 	_, _ = cli(t, cfg, "routines", "trust", "fresh", "--yes")
@@ -64,7 +64,7 @@ func TestDoctor(t *testing.T) {
 	if err == nil {
 		t.Fatal("doctor passed with problems")
 	}
-	for _, want := range []string{`"detail": "autono automations trust new"`, `"routine": "old"`, `"health": "attention"`} {
+	for _, want := range []string{`"fix": "autono automations trust new"`, `"routine": "old"`, `"health": "attention"`} {
 		if !strings.Contains(out, want) {
 			t.Errorf("doctor lacks %s:\n%s", want, out)
 		}

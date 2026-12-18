@@ -59,7 +59,7 @@ func TestARemoteThatCantBeReachedSaysWhyAndHowToLook(t *testing.T) {
 	reasons := judgedOn(t, reloaded(t, a), g, now).Reasons
 	if !slices.ContainsFunc(reasons, func(r runstatus.Reason) bool {
 		return strings.HasPrefix(r.Text, "can't reach homelab (since ") && strings.HasSuffix(r.Text, "): timed out") &&
-			strings.HasPrefix(r.Detail, "no agent; run `ssh me@homelab` yourself")
+			strings.HasPrefix(r.Fix, "no agent; run `ssh me@homelab` yourself")
 	}) || slices.ContainsFunc(reasons, func(r runstatus.Reason) bool { return r.Remote == "pi" || strings.Contains(r.Text, " pi") }) {
 		t.Fatalf("%+v", reasons)
 	}

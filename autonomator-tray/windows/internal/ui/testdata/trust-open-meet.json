@@ -42,7 +42,6 @@
         "trusted": true,
         "enabled": false,
         "modeText": "Runs live",
-        "state": "paused",
         "health": "none",
         "summary": "Paused"
       }
@@ -50,7 +49,6 @@
   ],
   "section": "hooks",
   "listText": "When a meeting.started event (from cal)",
-  "problemsTitle": "Can't run",
   "about": "When a meeting.started event (from cal)",
   "fileTitle": "Program file",
   "fireNote": "A program hook needs trusting even for a dry run.",

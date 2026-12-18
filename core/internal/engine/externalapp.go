@@ -211,10 +211,9 @@ func shippedApp(name string) *templates.Template {
 }
 
 func (e *ExternalApp) view(a *App, users dependents) AppFacts {
-	v := AppFacts{Name: e.name, HeldBy: a.heldBy(e.name), Dependents: users.on(e)}
-	def := e.defined.Load()
-	if def != nil && def.app() != nil {
-		d := *def.app()
+	v := AppFacts{Name: e.name, HeldBy: a.heldBy(e.name), Dependents: users.on(e), Problems: reasonsBelow(e)}
+	if def := e.defined.Load(); def != nil && def.app() != nil {
+		d := def.app()
 		rv := e.review()
 		sums := rv.Approval.ExternalApp
 		if sums == nil {
@@ -222,17 +221,9 @@ func (e *ExternalApp) view(a *App, users dependents) AppFacts {
 		}
 		v.Path, v.Description, v.Changes = d.Path, d.Description, rv.Changes
 		v.RunningScript, v.Start, v.Stop = &ScriptFacts{d.Running, sums.Running}, &ScriptFacts{d.Start, sums.Start}, &ScriptFacts{d.Stop, sums.Stop}
-		v.Untrusted = rv.Why
 	}
 	d, p := e.state()
-	v.Trusted = p == nil
-	if p != nil && (def == nil || !def.installedOnNeed) {
-		v.Problem, v.Fix = said.T("it ", p.What), p.Fix
-	}
-	if p := e.reopenFailure(); p != nil {
-		v.ReopenFailed, v.ReopenFix = p.What, p.Fix
-	}
-	if v.Trusted {
+	if v.Trusted = p == nil; v.Trusted {
 		var err error
 		if v.Running, err = a.running.Recent(d); err != nil {
 			v.RunningError = err.Error()
@@ -321,15 +312,10 @@ func (e *ExternalApp) unusable() *problem.Problem {
 }
 
 func (e *ExternalApp) Problems() []problem.Problem {
-	d := e.defined.Load()
-	if d == nil {
-		return nil
-	}
 	var out []problem.Problem
-	if unusable := e.unusable(); unusable != nil && !d.installedOnNeed {
-		p := *unusable
-		p.What, p.Blocks = said.T("the app "+e.name+" ", unusable.What), true
-		out = append(out, p)
+	d, unusable := e.defined.Load(), e.unusable()
+	if unusable != nil && (d == nil || !d.installedOnNeed) {
+		out = append(out, blocks(e, *unusable))
 	}
 	if stopped := e.stopped.Load(); stopped != nil && *stopped {
 		out = append(out, problem.Problem{What: said.T("the app " + e.name + " isn't running"), Fix: said.T(said.Cmd("apps", "open", e.name)), Severity: problem.Error})

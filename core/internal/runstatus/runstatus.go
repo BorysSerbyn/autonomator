@@ -170,17 +170,10 @@ func (t Target) Aimed(otherwise string) Target {
 
 type Reason struct {
 	Target
-	Text   string `json:"text" desc:"Text says what's wrong (\"standup failed\", \"the app mail isn't installed\");\nDetail how to fix it, when there's a fix, for frontends to show on demand."`
-	Detail string `json:"detail,omitempty"`
+	Text   string `json:"text" desc:"Text says what's wrong (\"standup failed\", \"the app mail isn't installed\");\nFix how to fix it, when there's a fix, for frontends to show on demand."`
+	Fix    string `json:"fix,omitempty"`
 	Health Health `json:"health" jsonschema:"enum=error,enum=attention" desc:"Health is its severity: error, or attention (gaps to catch up,\nnotifications to acknowledge)."`
-	Failed bool   `json:"failed,omitempty" desc:"Failed is true when it's about a run that didn't succeed: frontends\nmark it as a failed run."`
-	Setup  bool   `json:"setup,omitempty" desc:"Setup is true for a problem only I can set up (setup lists it)."`
-}
-
-type Problem struct {
-	Text  string `json:"text" desc:"Text says what's wrong, as a sentence would; Fix the command or step\nthat fixes it, when there is one."`
-	Fix   string `json:"fix,omitempty"`
-	Setup bool   `json:"setup,omitempty" desc:"Setup is true for a one-time step only I can take (trust it, sign in,\nallow a permission), which setup lists."`
+	Setup  bool   `json:"setup,omitempty" desc:"Setup is true for a one-time step only I can take (trust it, sign in,\nallow a permission), which setup lists."`
 }
 
 type Shown struct {
@@ -203,7 +196,7 @@ type Entry struct {
 	Shown
 	Ran
 	Enabled   bool       `json:"enabled"`
-	Problems  []Problem  `json:"problems,omitempty" desc:"Problems are why it can't run, or what would fail when it runs (its\nfile or settings broken, it or what it depends on not trusted, a\nsign-in missing, its stream failing, ...): current state, gone as\nsoon as each is fixed."`
+	Problems  []Reason   `json:"problems,omitempty" desc:"Problems are what's wrong with it and with what it needs (its file or\nsettings broken, it or what it depends on not trusted, a sign-in\nmissing, its stream failing, ...), as a check finds them too: current\nstate, gone as soon as each is fixed. Its runs are LastRun and Gaps."`
 	Stream    string     `json:"stream,omitempty" desc:"Stream is the stream it listens to (on events)."`
 	NextRunAt *time.Time `json:"nextRunAt,omitempty" desc:"NextRunAt is the next occurrence the daemon will handle (enabled and\nscheduled only)."`
 	GapsText  string     `json:"gapsText,omitempty" desc:"GapsText says Gaps in words, with the count (\"1000+ runs to catch\nup, the oldest …\")."`

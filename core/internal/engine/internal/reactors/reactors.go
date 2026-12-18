@@ -86,7 +86,7 @@ func red(n runstatus.Node) *runstatus.Reason {
 
 func turnedRed(n runstatus.Node, heard *runstatus.Status) notifications.Notification {
 	why := red(n)
-	body := why.Detail
+	body := why.Fix
 	if e := heard.Entry(n.Name); n.Target.Run != "" && !n.Target.Gaps && e.LastRun != nil && e.LastRun.Reason != "" {
 		body = e.LastRun.Reason
 	}

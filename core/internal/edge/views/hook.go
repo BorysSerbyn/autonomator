@@ -4,6 +4,7 @@ import (
 	"cmp"
 	"time"
 
+	"github.com/BorysSerbyn/autonomator/core/internal/edge"
 	"github.com/BorysSerbyn/autonomator/core/internal/engine"
 	"github.com/BorysSerbyn/autonomator/core/internal/words"
 )
@@ -11,20 +12,20 @@ import (
 func Hook(f engine.HookFacts, now time.Time) HookView {
 	v := hookView(f)
 	Entry(&v.Entry)
-	w := wordingOf(v.Section)
+	onEvents := v.Section == edge.EventNouns
 	on := ""
 	if v.On != nil {
 		on = v.On.String()
 	}
-	said := w.said(hookWording{program: v.Program != nil, description: v.Description, schedule: v.ScheduleText, on: on, batch: v.Batch})
-	v.ProblemsTitle, v.AccessTitle, v.FileTitle = w.problemsTitle, said.accessTitle, said.fileTitle
+	said := hookSays(hookWording{onEvents: onEvents, program: v.Program != nil, description: v.Description, schedule: v.ScheduleText, on: on, batch: v.Batch})
+	v.AccessTitle, v.FileTitle = said.accessTitle, said.fileTitle
 	v.About, v.FireNote, v.BatchText = said.about, said.fireNote, said.batchText
-	v.ListText = w.listText(v.ScheduleText, v.When)
+	v.ListText = listText(onEvents, v.ScheduleText, v.When)
 	v.ReadOnlyNote = readOnlyNote(v.Name)
 	if v.Actions.Has("memories") {
 		v.MemoriesText = memoriesText(v.Name)
 	}
-	if w.onEvents {
+	if onEvents {
 		v.TriggerTitle = triggerTitle
 		v.Tag = words.Capitalize(v.Called)
 		v.SampleEvent = sampleEvent(v.On)
@@ -44,7 +45,7 @@ func Hook(f engine.HookFacts, now time.Time) HookView {
 	}
 	wordRows(v.Dependencies, v.Name)
 	for i, ac := range v.Actions {
-		v.Actions[i].Help = w.help(ac.Name, v.Trusted)
+		v.Actions[i].Help = actionHelp(onEvents, ac.Name, v.Trusted)
 		switch {
 		case ac.Name == "turn-on" && ac.Review:
 			v.Actions[i].Confirm = &Confirm{Title: trustAndTurnOn, Text: said.turnOnNote}

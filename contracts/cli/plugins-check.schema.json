@@ -104,21 +104,14 @@
         },
         "running": {
           "type": "boolean",
-          "description": "Running is what its running script says; false while it isn't trusted, as its scripts run only once it is, and while RunningError says it gave no answer."
+          "description": "Running is what its running script says; false while it isn't trusted, as its scripts run only once it is, and while it gives no answer (it doesn't finish in time, can't start, or exits with neither 0 nor 1)."
         },
         "runningText": {
           "type": "string",
           "description": "RunningText says whether it's running, in words (\"Running\", \"Not running\",\n\"Unknown until trusted\", \"Unknown: \u003cwhy\u003e\")."
         },
-        "runningError": {
-          "type": "string",
-          "description": "RunningError is why its running script gave no answer: it didn't finish in time, couldn't start, or exited with neither 0 (running) nor 1 (not running)."
-        },
         "trusted": {
           "type": "boolean"
-        },
-        "untrusted": {
-          "type": "string"
         },
         "changes": {
           "items": {
@@ -127,13 +120,12 @@
           "type": "array",
           "description": "Changes since it was last trusted."
         },
-        "problem": {
-          "type": "string",
-          "description": "Problem is what keeps it from being opened: not installed, not loading, not trusted."
-        },
-        "fix": {
-          "type": "string",
-          "description": "Fix is the command that fixes Problem, when there is one."
+        "problems": {
+          "items": {
+            "$ref": "#/$defs/RunStatusReason"
+          },
+          "type": "array",
+          "description": "Problems are what's wrong with it and with what it needs, as status\nlists them for it, each with its fix."
         },
         "dependents": {
           "items": {
@@ -148,14 +140,6 @@
           },
           "type": "array",
           "description": "HeldBy are the runs holding it closed now, by name: it isn't opened until they're done."
-        },
-        "reopenFailed": {
-          "type": "string",
-          "description": "ReopenFailed says it was running before its holds and couldn't be opened again after them, and why; the daemon tries again every 5 minutes until it runs."
-        },
-        "reopenFix": {
-          "type": "string",
-          "description": "ReopenFix is the command that fixes ReopenFailed."
         }
       },
       "additionalProperties": false,
@@ -321,6 +305,13 @@
           "type": "string",
           "description": "StateText is its state in words (\"Allowed\", \"Not allowed\", \"Not\nchecked yet\", \"Can't be checked\", \"Not on this computer\")."
         },
+        "problems": {
+          "items": {
+            "$ref": "#/$defs/RunStatusReason"
+          },
+          "type": "array",
+          "description": "Problems are what's wrong with it and with what it needs, as status\nlists them for it, each with its fix."
+        },
         "dependents": {
           "items": {
             "$ref": "#/$defs/DependentRow"
@@ -364,6 +355,13 @@
         "accountOf": {
           "type": "string",
           "description": "AccountOf is, for an account (a second sign-in of a plugin under a\nname of its own), the plugin it's an account of."
+        },
+        "problems": {
+          "items": {
+            "$ref": "#/$defs/RunStatusReason"
+          },
+          "type": "array",
+          "description": "Problems are what's wrong with it and with what it needs, as status\nlists them for it, each with its fix."
         },
         "dependencies": {
           "items": {
@@ -434,6 +432,13 @@
         "accountOf": {
           "type": "string",
           "description": "AccountOf is, for an account (a second sign-in of a plugin under a\nname of its own), the plugin it's an account of."
+        },
+        "problems": {
+          "items": {
+            "$ref": "#/$defs/RunStatusReason"
+          },
+          "type": "array",
+          "description": "Problems are what's wrong with it and with what it needs, as status\nlists them for it, each with its fix."
         },
         "dependencies": {
           "items": {
@@ -520,6 +525,86 @@
       ],
       "description": "ProgramView is a program: the copy of its executable the app runs, and what its description file declares."
     },
+    "RunStatusReason": {
+      "properties": {
+        "action": {
+          "type": "string",
+          "enum": [
+            "open-url",
+            "show-run",
+            "show-stream",
+            "show-updates",
+            "show-setup",
+            "show-notifications",
+            "show-remotes",
+            "show-app"
+          ],
+          "description": "Action is what choosing it shows, worked out by the core: open-url\n(open URL with the system's default handler), show-run (Hook's\nwindow, on Run if there's one, on its gaps with Gaps), show-stream\n(Stream's window), show-updates (the app's updates), show-setup\n(setup), show-notifications (the notifications waiting for me to\nacknowledge them), show-remotes (Remote, among the remotes) or show-app\n(the app). Frontends map it one to one."
+        },
+        "url": {
+          "type": "string",
+          "description": "URL, for open-url: an http or https link."
+        },
+        "routine": {
+          "type": "string",
+          "description": "Hook and Run (a history ID, as `runs show` takes it) are what it's about."
+        },
+        "section": {
+          "type": "string",
+          "enum": [
+            "routines",
+            "hooks"
+          ],
+          "description": "Section is the section Hook is shown in."
+        },
+        "run": {
+          "type": "string"
+        },
+        "gaps": {
+          "type": "boolean",
+          "description": "Gaps is true, with show-run, when it's about its gaps: show its window\non them."
+        },
+        "stream": {
+          "type": "string",
+          "description": "Stream is the stream it's about."
+        },
+        "remote": {
+          "type": "string",
+          "description": "Remote is the remote it's about, or the one it comes from."
+        },
+        "review": {
+          "type": "boolean",
+          "description": "Review is true, with show-run, when it's about neither a run nor gaps:\nshow its window on its review."
+        },
+        "text": {
+          "type": "string",
+          "description": "Text says what's wrong (\"standup failed\", \"the app mail isn't installed\");\nFix how to fix it, when there's a fix, for frontends to show on demand."
+        },
+        "fix": {
+          "type": "string"
+        },
+        "health": {
+          "type": "string",
+          "enum": [
+            "error",
+            "attention"
+          ],
+          "description": "Health is its severity: error, or attention (gaps to catch up,\nnotifications to acknowledge)."
+        },
+        "setup": {
+          "type": "boolean",
+          "description": "Setup is true for a one-time step only I can take (trust it, sign in,\nallow a permission), which setup lists."
+        }
+      },
+      "additionalProperties": false,
+      "type": "object",
+      "required": [
+        "action",
+        "text",
+        "health"
+      ],
+      "description": "Reason is one problem, the one shape every problem has: what's wrong, its fix, its severity and where choosing it leads."
+    },
     "SignInView": {
       "properties": {
         "name": {
@@ -543,9 +628,9 @@
           "type": "boolean",
           "description": "SignedIn is false while it still needs signing in."
         },
-        "problem": {
+        "unreadable": {
           "type": "string",
-          "description": "Problem says why it can't be told: a secret that can't be read (a\nlocked Keychain or keyring), which isn't the same as not signed in."
+          "description": "Unreadable says why whether it's signed in can't be told: a secret that\ncan't be read (a locked Keychain or keyring), which isn't the same as\nnot signed in."
         },
         "accountOf": {
           "type": "string",
@@ -554,6 +639,13 @@
         "fix": {
           "type": "string",
           "description": "Fix is the command that signs in."
+        },
+        "problems": {
+          "items": {
+            "$ref": "#/$defs/RunStatusReason"
+          },
+          "type": "array",
+          "description": "Problems are what's wrong with it and with what it needs, as status\nlists them for it, each with its fix."
         },
         "actions": {
           "$ref": "#/$defs/Actions",
@@ -663,23 +755,19 @@
         "trusted": {
           "type": "boolean"
         },
-        "untrusted": {
-          "type": "string",
-          "description": "Untrusted says why it isn't trusted (not trusted yet, changed)."
-        },
-        "problem": {
-          "type": "string",
-          "description": "Problem is what keeps it from running at all: not installed, not loading,\nits trust not readable; Fix the command that fixes it, when there is one."
-        },
-        "fix": {
-          "type": "string"
-        },
         "changes": {
           "items": {
             "type": "string"
           },
           "type": "array",
           "description": "Changes since it was last trusted."
+        },
+        "problems": {
+          "items": {
+            "$ref": "#/$defs/RunStatusReason"
+          },
+          "type": "array",
+          "description": "Problems are what's wrong with it and with what it needs, as status\nlists them for it, each with its fix."
         },
         "dependents": {
           "items": {
@@ -691,7 +779,7 @@
         "lastPollAt": {
           "type": "string",
           "format": "date-time",
-          "description": "LastPollAt is when a poll last worked; StartedAt when a live stream\nlast started; LastEventAt when it last printed a new event."
+          "description": "LastPollAt is when a poll last worked; StartedAt when a live stream\nlast started; LastEventAt when it last printed a new event; FailedAt,\nwhile its failing is one of its problems, when its last poll failed or\na live stream last ended early."
         },
         "startedAt": {
           "type": "string",
@@ -701,11 +789,7 @@
           "type": "string",
           "format": "date-time"
         },
-        "error": {
-          "type": "string",
-          "description": "Error is why its last poll failed or a live stream last ended early\n(cleared once it works again, or a permission it needs changes), and\nErrorAt when."
-        },
-        "errorAt": {
+        "failedAt": {
           "type": "string",
           "format": "date-time"
         },
@@ -718,7 +802,7 @@
         },
         "held": {
           "type": "string",
-          "description": "Held says an app it needs is held closed, and by what: it's stopped\nuntil they're done, and that isn't an error (Error is absent meanwhile)."
+          "description": "Held says an app it needs is held closed, and by what: it's stopped\nuntil they're done, and that isn't an error (its failing isn't a problem\nmeanwhile)."
         },
         "actions": {
           "$ref": "#/$defs/Actions",
@@ -758,20 +842,9 @@
           "type": "string",
           "description": "ModeText says how it runs, in words (\"Polls every 5m\", \"Runs live\")."
         },
-        "state": {
-          "type": "string",
-          "enum": [
-            "ok",
-            "paused",
-            "untrusted",
-            "held",
-            "failing",
-            "broken"
-          ],
-          "description": "State is where it stands: ok, paused, untrusted, held (an app it\nneeds is held closed), failing (its last poll or run failed) or broken\n(not installed, doesn't load); Summary says it in words and Health\nis its verdict (error, attention, none or ok)."
-        },
         "summary": {
-          "type": "string"
+          "type": "string",
+          "description": "Summary is where it stands in a few words (\"Paused\", \"Stopped: …\"\nwhile an app it needs is held closed, its worst problem, or ModeText),\nand Health its verdict: the worst of its problems, none while it's\npaused or stopped."
         },
         "health": {
           "type": "string",

@@ -10,37 +10,20 @@ import (
 	"github.com/BorysSerbyn/autonomator/core/internal/product"
 )
 
-type wording struct {
-	onEvents      bool
-	problemsTitle string
-}
-
-var (
-	clockWording = wording{problemsTitle: "Can't schedule"}
-	eventWording = wording{onEvents: true, problemsTitle: "Can't run"}
-)
-
-func wordingOf(section string) wording {
-	if section == edge.EventNouns {
-		return eventWording
-	}
-	return clockWording
-}
-
 const (
 	streamFileTitle  = "Stream file"
 	streamHooksTitle = "Hooks listening"
 	streamTrustNote  = "Turning on a hook that listens to it trusts it too; Turn On trusts it alone."
 )
 
-func (w wording) said(h hookWording) hookSaid {
+func hookSays(h hookWording) hookSaid {
 	out := hookSaid{accessTitle: "What it can reach", fileTitle: "Prompt file",
 		turnOnNote: "Trusting it lets it run for real with what's listed above. Dry runs never need it."}
 	if h.program {
 		out.accessTitle, out.fileTitle = "What it runs", "Program file"
 		out.turnOnNote = "Trusting it lets this executable run, dry runs included."
 	}
-	if !w.onEvents {
+	if !h.onEvents {
 		out.about = h.description
 		if h.schedule != "" {
 			out.about = strings.TrimSpace(out.about + " Runs: " + h.schedule + ".")
@@ -60,8 +43,8 @@ func (w wording) said(h hookWording) hookSaid {
 	return out
 }
 
-func (w wording) listText(schedule, when string) string {
-	if w.onEvents {
+func listText(onEvents bool, schedule, when string) string {
+	if onEvents {
 		return when
 	}
 	if schedule == "" {
@@ -94,21 +77,21 @@ func sampleEvent(on *hooks.On) string {
 
 const trustAndTurnOn = "Trust and Turn On"
 
-func (w wording) help(action string, trusted bool) string {
+func actionHelp(onEvents bool, action string, trusted bool) string {
 	switch {
-	case action == "turn-on" && w.onEvents && trusted:
+	case action == "turn-on" && onEvents && trusted:
 		return "Turn it on again: it runs on its events"
-	case action == "turn-on" && w.onEvents:
+	case action == "turn-on" && onEvents:
 		return "Review what it does and what tells it, then turn it on"
 	case action == "turn-on" && trusted:
 		return "Run it on its schedule again"
 	case action == "turn-on":
 		return "Review what it can reach, then turn it on"
-	case action == "pause" && w.onEvents:
+	case action == "pause" && onEvents:
 		return "Turn it off: it no longer runs on its events"
 	case action == "pause":
 		return "Stop running it on its schedule"
-	case action == "resume" && w.onEvents:
+	case action == "resume" && onEvents:
 		return "Turn it on again: it runs on its events"
 	case action == "resume":
 		return "Run it on its schedule again"
@@ -194,6 +177,7 @@ func deleteText(program bool) string {
 const streamDeleteText = "Its copy, settings, trust, secrets and state are deleted. The " + edge.EventNouns + " listening to it stay, and hear nothing."
 
 type hookWording struct {
+	onEvents    bool
 	program     bool
 	description string
 	schedule    string

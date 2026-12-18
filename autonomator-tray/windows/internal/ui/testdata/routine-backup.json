@@ -104,7 +104,18 @@
  "builtinTools": [],
  "folder": "/home/me/.config/acme/program-data/backup",
  "trusted": false,
- "untrusted": "not trusted yet: review what it can reach with `acme routines trust backup`",
+ "problems": [
+  {
+   "action": "show-run",
+   "routine": "backup",
+   "section": "routines",
+   "review": true,
+   "text": "backup isn't trusted (not trusted yet)",
+   "fix": "autono automations trust backup",
+   "health": "error",
+   "setup": true
+  }
+ ],
  "program": {
   "executable": "/home/me/.config/acme/routines/backup/backup",
   "checksum": "9f86d081884c7d65",
@@ -127,7 +138,6 @@
  "dependencies": [],
  "section": "routines",
  "listText": "No schedule",
- "problemsTitle": "Can't schedule",
  "about": "Backs up my notes. By hand",
  "fileTitle": "Program file",
  "accessTitle": "What it runs",

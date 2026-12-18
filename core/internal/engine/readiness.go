@@ -29,16 +29,6 @@ type readiness struct {
 
 func (rd readiness) Problems() []problem.Problem { return problem.Errors(rd.found) }
 
-func (rd readiness) warnings() []string {
-	var out []string
-	for _, p := range rd.found {
-		if p.Severity == problem.Attention {
-			out = append(out, p.What.String())
-		}
-	}
-	return out
-}
-
 func (rd readiness) Err() error {
 	if ps := rd.Problems(); len(ps) > 0 {
 		return ps[0].Err()
@@ -80,9 +70,13 @@ func (n *automation) assess() readiness {
 	rd.Config.Enabled = n.enabled()
 	own := n.ownProblems()
 	rd.found = append(slices.Clone(own), problemsBelow(n.Below()...)...)
+	var on problem.Thing = n
+	if x := def.x(); x != nil {
+		on = x
+	}
 	for i := range rd.found {
-		if rd.found[i].On == nil && def.x() != nil {
-			rd.found[i].On = def.x()
+		if rd.found[i].On == nil {
+			rd.found[i].On = on
 		}
 	}
 	for _, p := range problem.Errors(own) {
@@ -301,13 +295,24 @@ func (n *automation) passing(own []problem.Problem) ([]problem.Problem, bool) {
 
 func (n *automation) Problems() []problem.Problem {
 	out := n.ownProblems()
-	e := n.entry()
-	if !e.Enabled {
-		if why := n.pausedPastRate.Load(); why != nil {
-			out = append(out, problem.Problem{What: said.T(n.name+" was paused: ", *why), Fix: said.T(said.Cmd(Hooks.Name(), "resume", n.name)), Severity: problem.Error})
-		}
-		return out
+	if e := n.entry(); e.Enabled {
+		out = append(out, n.runProblems(e)...)
 	}
+	return append(out, n.standing()...)
+}
+
+func (n *automation) standing() []problem.Problem {
+	if why := n.pausedPastRate.Load(); why != nil {
+		return []problem.Problem{{What: said.T(n.name+" was paused: ", *why), Fix: said.T(said.Cmd(Hooks.Name(), "resume", n.name)), Severity: problem.Error}}
+	}
+	if err := n.notes.read().Full(n.name); err != nil && n.enabled() {
+		return []problem.Problem{{What: said.TextOf(err), Fix: said.T(said.Cmd("notifications", "list", "--waiting")), Severity: problem.Error}}
+	}
+	return nil
+}
+
+func (n *automation) runProblems(e runstatus.Entry) []problem.Problem {
+	var out []problem.Problem
 	if at, late := n.lateStart(time.Now()); late {
 		out = append(out, problem.Problem{What: said.F("%s didn't start at %s: the daemon may be stuck", n.name, at.Local().Format("15:04")), Severity: problem.Error})
 	}
@@ -321,9 +326,6 @@ func (n *automation) Problems() []problem.Problem {
 	if e.Gaps > 0 && e.OldestGap != nil {
 		out = append(out, problem.Problem{What: said.T(e.Name+": ", runstatus.GapsSaid(e.Gaps, e.OldestGap.At)), Severity: problem.Attention,
 			Fix: said.T(said.Cmd(Hooks.Name(), "catch-up", e.Name))})
-	}
-	if err := n.notes.read().Full(n.name); err != nil {
-		out = append(out, problem.Problem{What: said.TextOf(err), Fix: said.T(said.Cmd("notifications", "list", "--waiting")), Severity: problem.Error})
 	}
 	return out
 }
@@ -342,9 +344,11 @@ func (rd *readiness) Check(ctx context.Context, a *App, x *Automation) {
 func (rd readiness) entry(now time.Time) runstatus.Entry {
 	n, def := rd.node, rd.node.def.Load()
 	e := runstatus.Entry{Name: n.name, Shown: runstatus.Shown{Section: def.section}, Enabled: n.enabled(), Ran: n.runs()}
-	for _, p := range rd.Problems() {
-		e.Problems = append(e.Problems, runstatus.Problem{Text: p.What.String(), Fix: p.Fix.String(), Setup: p.Setup})
+	standing := n.standing()
+	for i := range standing {
+		standing[i].On = n
 	}
+	e.Problems = reasonsWithUntrusted(append(slices.Clone(rd.found), standing...), rd.untrusted)
 	if x := def.x(); x != nil && x.On() != nil {
 		e.Stream = x.On().Stream
 	}
@@ -354,11 +358,7 @@ func (rd readiness) entry(now time.Time) runstatus.Entry {
 	e.Settle(now)
 	var reasons []runstatus.Reason
 	if !n.pausedByMe() {
-		for _, p := range passedUp(n) {
-			if !e.Busy() || p.Severity == problem.Error {
-				reasons = append(reasons, reasonOf(p))
-			}
-		}
+		reasons = reasonsOf(slices.DeleteFunc(passedUp(n), func(p problem.Problem) bool { return e.Busy() && p.Severity != problem.Error }))
 	}
 	e.Health, e.Summary = runstatus.HealthOf(reasons, e.Enabled), "Paused"
 	if why := runstatus.Worst(reasons); why != nil {

@@ -35,6 +35,86 @@
         "path"
       ],
       "description": "ExternalAppScript is an app's start or stop script, by its checksum."
+    },
+    "RunStatusReason": {
+      "properties": {
+        "action": {
+          "type": "string",
+          "enum": [
+            "open-url",
+            "show-run",
+            "show-stream",
+            "show-updates",
+            "show-setup",
+            "show-notifications",
+            "show-remotes",
+            "show-app"
+          ],
+          "description": "Action is what choosing it shows, worked out by the core: open-url\n(open URL with the system's default handler), show-run (Hook's\nwindow, on Run if there's one, on its gaps with Gaps), show-stream\n(Stream's window), show-updates (the app's updates), show-setup\n(setup), show-notifications (the notifications waiting for me to\nacknowledge them), show-remotes (Remote, among the remotes) or show-app\n(the app). Frontends map it one to one."
+        },
+        "url": {
+          "type": "string",
+          "description": "URL, for open-url: an http or https link."
+        },
+        "routine": {
+          "type": "string",
+          "description": "Hook and Run (a history ID, as `runs show` takes it) are what it's about."
+        },
+        "section": {
+          "type": "string",
+          "enum": [
+            "routines",
+            "hooks"
+          ],
+          "description": "Section is the section Hook is shown in."
+        },
+        "run": {
+          "type": "string"
+        },
+        "gaps": {
+          "type": "boolean",
+          "description": "Gaps is true, with show-run, when it's about its gaps: show its window\non them."
+        },
+        "stream": {
+          "type": "string",
+          "description": "Stream is the stream it's about."
+        },
+        "remote": {
+          "type": "string",
+          "description": "Remote is the remote it's about, or the one it comes from."
+        },
+        "review": {
+          "type": "boolean",
+          "description": "Review is true, with show-run, when it's about neither a run nor gaps:\nshow its window on its review."
+        },
+        "text": {
+          "type": "string",
+          "description": "Text says what's wrong (\"standup failed\", \"the app mail isn't installed\");\nFix how to fix it, when there's a fix, for frontends to show on demand."
+        },
+        "fix": {
+          "type": "string"
+        },
+        "health": {
+          "type": "string",
+          "enum": [
+            "error",
+            "attention"
+          ],
+          "description": "Health is its severity: error, or attention (gaps to catch up,\nnotifications to acknowledge)."
+        },
+        "setup": {
+          "type": "boolean",
+          "description": "Setup is true for a one-time step only I can take (trust it, sign in,\nallow a permission), which setup lists."
+        }
+      },
+      "additionalProperties": false,
+      "type": "object",
+      "required": [
+        "action",
+        "text",
+        "health"
+      ],
+      "description": "Reason is one problem, the one shape every problem has: what's wrong, its fix, its severity and where choosing it leads."
     }
   },
   "properties": {
@@ -64,21 +144,14 @@
     },
     "running": {
       "type": "boolean",
-      "description": "Running is what its running script says; false while it isn't trusted, as its scripts run only once it is, and while RunningError says it gave no answer."
+      "description": "Running is what its running script says; false while it isn't trusted, as its scripts run only once it is, and while it gives no answer (it doesn't finish in time, can't start, or exits with neither 0 nor 1)."
     },
     "runningText": {
       "type": "string",
       "description": "RunningText says whether it's running, in words (\"Running\", \"Not running\",\n\"Unknown until trusted\", \"Unknown: \u003cwhy\u003e\")."
     },
-    "runningError": {
-      "type": "string",
-      "description": "RunningError is why its running script gave no answer: it didn't finish in time, couldn't start, or exited with neither 0 (running) nor 1 (not running)."
-    },
     "trusted": {
       "type": "boolean"
-    },
-    "untrusted": {
-      "type": "string"
     },
     "changes": {
       "items": {
@@ -87,13 +160,12 @@
       "type": "array",
       "description": "Changes since it was last trusted."
     },
-    "problem": {
-      "type": "string",
-      "description": "Problem is what keeps it from being opened: not installed, not loading, not trusted."
-    },
-    "fix": {
-      "type": "string",
-      "description": "Fix is the command that fixes Problem, when there is one."
+    "problems": {
+      "items": {
+        "$ref": "#/$defs/RunStatusReason"
+      },
+      "type": "array",
+      "description": "Problems are what's wrong with it and with what it needs, as status\nlists them for it, each with its fix."
     },
     "dependents": {
       "items": {
@@ -108,14 +180,6 @@
       },
       "type": "array",
       "description": "HeldBy are the runs holding it closed now, by name: it isn't opened until they're done."
-    },
-    "reopenFailed": {
-      "type": "string",
-      "description": "ReopenFailed says it was running before its holds and couldn't be opened again after them, and why; the daemon tries again every 5 minutes until it runs."
-    },
-    "reopenFix": {
-      "type": "string",
-      "description": "ReopenFix is the command that fixes ReopenFailed."
     }
   },
   "additionalProperties": false,

@@ -20,7 +20,7 @@ const (
 		`"summary":"Running standup","routines":[]}`
 	lineError = `{"schemaVersion":4,"updatedAt":"2026-11-17T08:05:00Z","validUntil":"2026-11-17T08:06:00Z","health":"error","busy":true,` +
 		`"setup":1,"routines":[{"name":"standup","enabled":true,"health":"error","summary":"standup failed"}],` +
-		`"reasons":[{"action":"show-run","routine":"standup","text":"standup needs a sign-in","detail":"tracker: token expired","run":"r-42","failed":true,"health":"error"},` +
+		`"reasons":[{"action":"show-run","routine":"standup","text":"standup needs a sign-in","fix":"tracker: token expired","run":"r-42","health":"error"},` +
 		`{"action":"show-setup","text":"Finish Setup (1 to do)…","health":"error"}]}`
 	lineNone = `{"schemaVersion":4,"updatedAt":"2026-11-17T08:05:00Z","validUntil":"2026-11-17T08:06:00Z","health":"none","busy":false,` +
 		`"summary":"No automations enabled","routines":[]}`
@@ -28,21 +28,21 @@ const (
 		`"routines":[{"name":"standup","enabled":true,"health":"ok","summary":"Next: tomorrow 09:20"},` +
 		`{"name":"brief","section":"hooks","stream":"cal","enabled":false,"health":"none","summary":"Paused"},` +
 		`{"name":"open-meet","section":"hooks","stream":"cal","enabled":true,"health":"error","summary":"open-meet can't run"}],` +
-		`"reasons":[{"action":"show-run","routine":"open-meet","section":"hooks","review":true,"text":"open-meet can't run","detail":"it isn't trusted","health":"error"},` +
-		`{"action":"show-run","routine":"brief","section":"hooks","text":"brief failed","run":"brief/r1","failed":true,"health":"error"},` +
+		`"reasons":[{"action":"show-run","routine":"open-meet","section":"hooks","review":true,"text":"open-meet can't run","fix":"it isn't trusted","health":"error"},` +
+		`{"action":"show-run","routine":"brief","section":"hooks","text":"brief failed","run":"brief/r1","health":"error"},` +
 		`{"action":"show-stream","stream":"cal","text":"cal is failing: no network (open-meet and brief listen to it)","health":"error"},` +
 		`{"action":"show-setup","text":"Turn on standup…","health":"attention"},` +
-		`{"action":"show-notifications","text":"Needs acknowledgement","detail":"a\nb","health":"attention"}],` +
+		`{"action":"show-notifications","text":"Needs acknowledgement","fix":"a\nb","health":"attention"}],` +
 		`"pendingAcknowledgements":73}`
 	lineAttention = `{"schemaVersion":4,"updatedAt":"2026-11-17T08:05:00Z","validUntil":"2026-11-17T08:06:00Z","health":"attention","busy":false,` +
-		`"routines":[],"reasons":[{"action":"show-notifications","text":"Needs acknowledgement","detail":"a","health":"attention"}],"pendingAcknowledgements":1}`
+		`"routines":[],"reasons":[{"action":"show-notifications","text":"Needs acknowledgement","fix":"a","health":"attention"}],"pendingAcknowledgements":1}`
 	lineGaps = `{"schemaVersion":4,"updatedAt":"2026-11-17T08:05:00Z","validUntil":"2026-11-17T08:06:00Z","health":"attention","busy":false,` +
 		`"routines":[{"name":"timesheet","enabled":true,"health":"attention","summary":"3 runs to catch up","gaps":3}],` +
 		`"reasons":[{"action":"show-run","routine":"timesheet","text":"timesheet: 3 runs to catch up, the oldest Mon 1 Dec 09:00","gaps":true,"health":"attention"},` +
 		`{"action":"show-run","routine":"homelab:tell","remote":"homelab","text":"homelab: tell: 1 run to catch up","gaps":true,"health":"attention"}]}`
 	lineRemotes = `{"schemaVersion":4,"updatedAt":"2026-11-17T08:05:00Z","validUntil":"2026-11-17T08:06:00Z","health":"error","busy":false,` +
-		`"routines":[],"reasons":[{"action":"show-run","routine":"standup","text":"standup failed","run":"r1","failed":true,"health":"error"},` +
-		`{"action":"show-run","remote":"homelab","routine":"homelab:backup","text":"homelab: backup failed","run":"homelab:r2","failed":true,"health":"error"},` +
+		`"routines":[],"reasons":[{"action":"show-run","routine":"standup","text":"standup failed","run":"r1","health":"error"},` +
+		`{"action":"show-run","remote":"homelab","routine":"homelab:backup","text":"homelab: backup failed","run":"homelab:r2","health":"error"},` +
 		`{"action":"show-run","remote":"homelab","routine":"homelab:tell","section":"hooks","review":true,"text":"homelab: tell can't run","health":"error"},` +
 		`{"action":"show-remotes","remote":"nas","text":"nas can't be reached (since 2 minutes ago)","health":"error"}],` +
 		`"remotes":[{"name":"homelab","state":"connected","since":"2026-11-17T08:00:00Z","health":"error","rowsRevision":3,"notificationsRevision":1},` +

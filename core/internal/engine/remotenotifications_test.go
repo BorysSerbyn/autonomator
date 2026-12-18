@@ -206,7 +206,7 @@ func TestARemoteIsFollowed(t *testing.T) {
 		s, r := statusRemote(t, here)
 		return r != nil && r.State == runstatus.RemoteUnreachable && s.Health == runstatus.HealthError && fromRemote(s)
 	})
-	if s, _ := statusRemote(t, here); !slices.ContainsFunc(s.Reasons, func(r runstatus.Reason) bool { return r.Remote == "homelab" && strings.Contains(r.Detail, "me@moved") }) {
+	if s, _ := statusRemote(t, here); !slices.ContainsFunc(s.Reasons, func(r runstatus.Reason) bool { return r.Remote == "homelab" && strings.Contains(r.Fix, "me@moved") }) {
 		t.Fatalf("%+v", s.Reasons)
 	}
 }

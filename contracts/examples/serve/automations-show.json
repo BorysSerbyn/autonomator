@@ -15,7 +15,18 @@
   "session": "discard",
   "builtinTools": [],
   "trusted": false,
-  "untrusted": "not trusted yet: review what it can reach with `autono routines trust timesheet`",
+  "problems": [
+    {
+      "action": "show-run",
+      "routine": "timesheet",
+      "section": "routines",
+      "review": true,
+      "text": "timesheet isn't trusted (not trusted yet)",
+      "fix": "autono automations trust timesheet",
+      "health": "error",
+      "setup": true
+    }
+  ],
   "nextRunAt": "2026-12-08T15:00:00-05:00",
   "lastRun": {
     "id": "timesheet/2026-12-08T090000.000000000",
@@ -153,7 +164,6 @@
   "dependencies": [],
   "when": "Every hour",
   "section": "routines",
-  "problemsTitle": "Can't schedule",
   "listText": "Every hour",
   "about": "Runs: Every hour.",
   "fileTitle": "Prompt file",

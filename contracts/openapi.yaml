@@ -183,9 +183,6 @@ components:
           type: array
         description:
           type: string
-        fix:
-          description: Fix is the command that fixes Problem, when there is one.
-          type: string
         heldBy:
           description: 'HeldBy are the runs holding it closed now, by name: it isn''t opened until they''re done.'
           items:
@@ -196,21 +193,16 @@ components:
         path:
           description: Path is its app.yaml in the app's folders (absent while it isn't installed).
           type: string
-        problem:
-          description: 'Problem is what keeps it from being opened: not installed, not loading, not trusted.'
-          type: string
-        reopenFailed:
-          description: ReopenFailed says it was running before its holds and couldn't be opened again after them, and why; the daemon tries again every 5 minutes until it runs.
-          type: string
-        reopenFix:
-          description: ReopenFix is the command that fixes ReopenFailed.
-          type: string
+        problems:
+          description: |-
+            Problems are what's wrong with it and with what it needs, as status
+            lists them for it, each with its fix.
+          items:
+            $ref: '#/components/schemas/RunStatusReason'
+          type: array
         running:
-          description: Running is what its running script says; false while it isn't trusted, as its scripts run only once it is, and while RunningError says it gave no answer.
+          description: Running is what its running script says; false while it isn't trusted, as its scripts run only once it is, and while it gives no answer (it doesn't finish in time, can't start, or exits with neither 0 nor 1).
           type: boolean
-        runningError:
-          description: 'RunningError is why its running script gave no answer: it didn''t finish in time, couldn''t start, or exited with neither 0 (running) nor 1 (not running).'
-          type: string
         runningScript:
           $ref: '#/components/schemas/ExternalAppScript'
           description: RunningScript, Start and Stop are the app's copies of the scripts that say whether it's running, open it and quit it; they run only once it's trusted.
@@ -228,8 +220,6 @@ components:
           $ref: '#/components/schemas/ExternalAppScript'
         trusted:
           type: boolean
-        untrusted:
-          type: string
       required:
         - name
         - running
@@ -836,18 +826,13 @@ components:
           type: object
         problems:
           description: |-
-            Problems are why it can't run, or what would fail when it runs (its
-            file or settings broken, it or what it depends on not trusted, a
-            sign-in missing, its stream failing, ...): current state, gone as
-            soon as each is fixed.
+            Problems are what's wrong with it and with what it needs (its file or
+            settings broken, it or what it depends on not trusted, a sign-in
+            missing, its stream failing, ...), as a check finds them too: current
+            state, gone as soon as each is fixed. Its runs are LastRun and Gaps.
           items:
-            $ref: '#/components/schemas/RunStatusProblem'
+            $ref: '#/components/schemas/RunStatusReason'
           type: array
-        problemsTitle:
-          description: |-
-            ProblemsTitle heads its problems ("Can't schedule" on a schedule,
-            "Can't run" on events).
-          type: string
         program:
           $ref: '#/components/schemas/ProgramView'
           description: 'Program is a program''s own: what runs and with what (by checksum).'
@@ -953,11 +938,9 @@ components:
         trusted:
           description: |-
             Trusted is whether it may run for real: what it can reach is what I
-            trusted, and so is each app or stream it depends on; Untrusted says
+            trusted, and so is each app or stream it depends on; its problems say
             why not.
           type: boolean
-        untrusted:
-          type: string
         warnings:
           description: |-
             Warnings are what to weigh before trusting it (a prompt on events
@@ -986,7 +969,6 @@ components:
         - target
         - called
         - path
-        - problemsTitle
         - listText
         - about
         - accessTitle
@@ -1631,6 +1613,13 @@ components:
           type: string
         permission:
           type: string
+        problems:
+          description: |-
+            Problems are what's wrong with it and with what it needs, as status
+            lists them for it, each with its fix.
+          items:
+            $ref: '#/components/schemas/RunStatusReason'
+          type: array
         settingsUrl:
           type: string
         shown:
@@ -1695,6 +1684,13 @@ components:
           type: string
         permission:
           type: string
+        problems:
+          description: |-
+            Problems are what's wrong with it and with what it needs, as status
+            lists them for it, each with its fix.
+          items:
+            $ref: '#/components/schemas/RunStatusReason'
+          type: array
         settingsUrl:
           type: string
         shown:
@@ -1773,6 +1769,13 @@ components:
           type: string
         name:
           type: string
+        problems:
+          description: |-
+            Problems are what's wrong with it and with what it needs, as status
+            lists them for it, each with its fix.
+          items:
+            $ref: '#/components/schemas/RunStatusReason'
+          type: array
         signIn:
           description: SignIn is the command that signs in to it, when it needs credentials.
           type: string
@@ -1831,6 +1834,13 @@ components:
         problem:
           description: Problem is why prompts couldn't use it (doesn't start, not signed in, bad tools).
           type: string
+        problems:
+          description: |-
+            Problems are what's wrong with it and with what it needs, as status
+            lists them for it, each with its fix.
+          items:
+            $ref: '#/components/schemas/RunStatusReason'
+          type: array
         tools:
           items:
             $ref: '#/components/schemas/Tool'
@@ -1900,6 +1910,13 @@ components:
           type: string
         name:
           type: string
+        problems:
+          description: |-
+            Problems are what's wrong with it and with what it needs, as status
+            lists them for it, each with its fix.
+          items:
+            $ref: '#/components/schemas/RunStatusReason'
+          type: array
       required:
         - name
       type: object
@@ -2443,12 +2460,12 @@ components:
           $ref: '#/components/schemas/RunStatusGap'
         problems:
           description: |-
-            Problems are why it can't run, or what would fail when it runs (its
-            file or settings broken, it or what it depends on not trusted, a
-            sign-in missing, its stream failing, ...): current state, gone as
-            soon as each is fixed.
+            Problems are what's wrong with it and with what it needs (its file or
+            settings broken, it or what it depends on not trusted, a sign-in
+            missing, its stream failing, ...), as a check finds them too: current
+            state, gone as soon as each is fixed. Its runs are LastRun and Gaps.
           items:
-            $ref: '#/components/schemas/RunStatusProblem'
+            $ref: '#/components/schemas/RunStatusReason'
           type: array
         remote:
           description: |-
@@ -2599,28 +2616,9 @@ components:
         - health
         - target
       type: object
-    RunStatusProblem:
-      additionalProperties: false
-      description: 'Problem is one thing wrong, as a value: what, its fix, and whether it''s its own trust or its stream''s.'
-      properties:
-        fix:
-          type: string
-        setup:
-          description: |-
-            Setup is true for a one-time step only I can take (trust it, sign in,
-            allow a permission), which setup lists.
-          type: boolean
-        text:
-          description: |-
-            Text says what's wrong, as a sentence would; Fix the command or step
-            that fixes it, when there is one.
-          type: string
-      required:
-        - text
-      type: object
     RunStatusReason:
       additionalProperties: false
-      description: Reason is one thing making health error, or (Acknowledge) attention.
+      description: 'Reason is one problem, the one shape every problem has: what''s wrong, its fix, its severity and where choosing it leads.'
       properties:
         action:
           description: |-
@@ -2641,13 +2639,8 @@ components:
             - show-remotes
             - show-app
           type: string
-        detail:
+        fix:
           type: string
-        failed:
-          description: |-
-            Failed is true when it's about a run that didn't succeed: frontends
-            mark it as a failed run.
-          type: boolean
         gaps:
           description: |-
             Gaps is true, with show-run, when it's about its gaps: show its window
@@ -2681,7 +2674,9 @@ components:
             - hooks
           type: string
         setup:
-          description: Setup is true for a problem only I can set up (setup lists it).
+          description: |-
+            Setup is true for a one-time step only I can take (trust it, sign in,
+            allow a permission), which setup lists.
           type: boolean
         stream:
           description: Stream is the stream it's about.
@@ -2689,7 +2684,7 @@ components:
         text:
           description: |-
             Text says what's wrong ("standup failed", "the app mail isn't installed");
-            Detail how to fix it, when there's a fix, for frontends to show on demand.
+            Fix how to fix it, when there's a fix, for frontends to show on demand.
           type: string
         url:
           description: 'URL, for open-url: an http or https link.'
@@ -3321,6 +3316,14 @@ components:
             Gaps is true, with show-run, when it's about its gaps: show its window
             on them.
           type: boolean
+        health:
+          description: |-
+            Health is its severity: error, or attention (gaps to catch up,
+            notifications to acknowledge).
+          enum:
+            - error
+            - attention
+          type: string
         remote:
           description: Remote is the remote it's about, or the one it comes from.
           type: string
@@ -3340,13 +3343,18 @@ components:
             - routines
             - hooks
           type: string
+        setup:
+          description: |-
+            Setup is true for a one-time step only I can take (trust it, sign in,
+            allow a permission), which setup lists.
+          type: boolean
         stream:
           description: Stream is the stream it's about.
           type: string
         text:
           description: |-
-            Text says what only I can set up, as a status reason says it; Fix how,
-            when there's a way.
+            Text says what's wrong ("standup failed", "the app mail isn't installed");
+            Fix how to fix it, when there's a fix, for frontends to show on demand.
           type: string
         url:
           description: 'URL, for open-url: an http or https link.'
@@ -3354,6 +3362,7 @@ components:
       required:
         - action
         - text
+        - health
         - actions
       type: object
     SignInView:
@@ -3390,14 +3399,22 @@ components:
           type: string
         name:
           type: string
-        problem:
+        problems:
           description: |-
-            Problem says why it can't be told: a secret that can't be read (a
-            locked Keychain or keyring), which isn't the same as not signed in.
-          type: string
+            Problems are what's wrong with it and with what it needs, as status
+            lists them for it, each with its fix.
+          items:
+            $ref: '#/components/schemas/RunStatusReason'
+          type: array
         signedIn:
           description: SignedIn is false while it still needs signing in.
           type: boolean
+        unreadable:
+          description: |-
+            Unreadable says why whether it's signed in can't be told: a secret that
+            can't be read (a locked Keychain or keyring), which isn't the same as
+            not signed in.
+          type: string
       required:
         - name
         - signedIn
@@ -3511,15 +3528,6 @@ components:
         enabled:
           description: Enabled is false while it's paused.
           type: boolean
-        error:
-          description: |-
-            Error is why its last poll failed or a live stream last ended early
-            (cleared once it works again, or a permission it needs changes), and
-            ErrorAt when.
-          type: string
-        errorAt:
-          format: date-time
-          type: string
         events:
           description: |-
             Events are the events it declares it prints, in its file's order,
@@ -3528,10 +3536,11 @@ components:
           items:
             $ref: '#/components/schemas/StreamEvent'
           type: array
+        failedAt:
+          format: date-time
+          type: string
         fileTitle:
           description: FileTitle heads its file's card ("Stream file").
-          type: string
-        fix:
           type: string
         health:
           enum:
@@ -3543,7 +3552,8 @@ components:
         held:
           description: |-
             Held says an app it needs is held closed, and by what: it's stopped
-            until they're done, and that isn't an error (Error is absent meanwhile).
+            until they're done, and that isn't an error (its failing isn't a problem
+            meanwhile).
           type: string
         hint:
           description: |-
@@ -3568,7 +3578,9 @@ components:
         lastPollAt:
           description: |-
             LastPollAt is when a poll last worked; StartedAt when a live stream
-            last started; LastEventAt when it last printed a new event.
+            last started; LastEventAt when it last printed a new event; FailedAt,
+            while its failing is one of its problems, when its last poll failed or
+            a live stream last ended early.
           format: date-time
           type: string
         listText:
@@ -3591,11 +3603,13 @@ components:
           type: string
         path:
           type: string
-        problem:
+        problems:
           description: |-
-            Problem is what keeps it from running at all: not installed, not loading,
-            its trust not readable; Fix the command that fixes it, when there is one.
-          type: string
+            Problems are what's wrong with it and with what it needs, as status
+            lists them for it, each with its fix.
+          items:
+            $ref: '#/components/schemas/RunStatusReason'
+          type: array
         program:
           $ref: '#/components/schemas/ProgramView'
           description: Program is what runs and with what, which trusting it approves.
@@ -3618,21 +3632,12 @@ components:
         startedAt:
           format: date-time
           type: string
-        state:
-          description: |-
-            State is where it stands: ok, paused, untrusted, held (an app it
-            needs is held closed), failing (its last poll or run failed) or broken
-            (not installed, doesn't load); Summary says it in words and Health
-            is its verdict (error, attention, none or ok).
-          enum:
-            - ok
-            - paused
-            - untrusted
-            - held
-            - failing
-            - broken
-          type: string
         summary:
+          description: |-
+            Summary is where it stands in a few words ("Paused", "Stopped: …"
+            while an app it needs is held closed, its worst problem, or ModeText),
+            and Health its verdict: the worst of its problems, none while it's
+            paused or stopped.
           type: string
         timeout:
           type: string
@@ -3641,9 +3646,6 @@ components:
           type: string
         trusted:
           type: boolean
-        untrusted:
-          description: Untrusted says why it isn't trusted (not trusted yet, changed).
-          type: string
         wontRun:
           description: |-
             WontRun says, while a permission it needs isn't allowed, that it won't

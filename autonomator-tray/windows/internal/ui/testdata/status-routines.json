@@ -28,7 +28,13 @@
       "summary": "digest can't be scheduled",
       "problems": [
         {
-          "text": "it isn't trusted: it's never been trusted"
+          "action": "show-run",
+          "routine": "digest",
+          "review": true,
+          "text": "digest isn't trusted (not trusted yet)",
+          "fix": "autono automations trust digest",
+          "health": "error",
+          "setup": true
         }
       ],
       "section": "routines"
