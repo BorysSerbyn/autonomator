@@ -44,11 +44,7 @@ func (g *graph) status(now time.Time, v StatusQuery) (s *runstatus.Status, err e
 func (g *graph) judged(now time.Time, use func(judgement) error) error {
 	g.judging.Lock()
 	defer g.judging.Unlock()
-	j, err := g.current().judgement(g, now)
-	if err != nil {
-		return err
-	}
-	return use(j)
+	return use(g.judgement(now))
 }
 
 func (j judgement) status(head Node) *runstatus.Status {

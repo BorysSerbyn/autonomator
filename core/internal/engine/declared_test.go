@@ -55,10 +55,10 @@ func TestARoutinePicksFromItsStreamsEvents(t *testing.T) {
 	}
 	a.LoadInstallations()
 	rd := a.Assess(x)
-	if !slices.ContainsFunc(rd.Problems, func(p problem.Problem) bool {
+	if !slices.ContainsFunc(rd.Problems(), func(p problem.Problem) bool {
 		return strings.Contains(p.What.String(), "it listens for key.end, which its stream nav-keys")
 	}) {
-		t.Fatalf("problems %+v", rd.Problems)
+		t.Fatalf("problems %+v", rd.Problems())
 	}
 	review := ok(a.StreamView("nav-keys"))(t)
 	if review.Trusted || !slices.Contains(review.Changes, "no longer declares key.end events (End key pressed)") ||

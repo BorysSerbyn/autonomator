@@ -32,7 +32,7 @@ func (q *appsAsked) answer(_ context.Context, g *graph) (any, error) {
 
 func (a *App) isOn(x *Automation) bool {
 	rd := a.graph.assess(x)
-	return !rd.broken && rd.Config.Enabled && len(rd.untrusted()) == 0
+	return !rd.broken() && rd.Config.Enabled && len(rd.untrusted) == 0
 }
 
 func (s *appStore) inUse(a *App, name string) error {
@@ -96,7 +96,7 @@ func (k *appKeeper) keep(ctx context.Context, a *App, now time.Time) error {
 	needed := map[Dependency]bool{}
 	for _, x := range all {
 		if a.isOn(x) {
-			for _, n := range needsBelow(a.graph.automation(x)) {
+			for _, n := range needsBelow(a.graph.automation(x.Name())) {
 				needed[n.Dependency()] = needed[n.Dependency()] || !n.off
 			}
 		}

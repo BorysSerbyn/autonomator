@@ -115,7 +115,7 @@ func (t *onEvents) approval() *trust.Trigger {
 
 func (t *onEvents) describe(a *App, v *HookFacts, rd Readiness, _ time.Time) {
 	v.On, v.Batch = a.labeledOn(t.approval()), t.batch
-	if rd.broken {
+	if rd.broken() {
 		return
 	}
 	v.Rate, v.Staleness = rd.Config.Rate, settings.DurationText(rd.Config.Staleness)

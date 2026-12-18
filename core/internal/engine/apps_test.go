@@ -42,6 +42,7 @@ func addApp(t *testing.T, a *App, name, running, start string, trusted bool) {
 	if _, err := a.AddExternalApp(store.Writers(), name, appFolder(t, t.TempDir(), running, start), false); err != nil {
 		t.Fatal(err)
 	}
+	a.LoadInstallations()
 	if trusted {
 		x, err := a.Installation(Apps, name)
 		if err != nil {
@@ -173,7 +174,7 @@ func TestWhatKeepsAnAppFromOpening(t *testing.T) {
 		if err := readAppRunning(context.Background(), a, a.graph.externalApp("cal-app")); err != nil {
 			t.Fatal(err)
 		}
-		ps := a.Assess(hook).Problems
+		ps := a.Assess(hook).Problems()
 		if len(ps) != 1 {
 			return problem.Problem{What: said.T("none")}
 		}
@@ -316,7 +317,7 @@ func TestAProblemIsSaidOnceWhateverPathsLeadToIt(t *testing.T) {
 		}
 		a.LoadInstallations()
 		var out []string
-		for _, p := range unmetIn(a.graph.automation(hook).Below()) {
+		for _, p := range unmetIn(a.graph.automation(hook.Name()).Below()) {
 			out = append(out, p.What.String())
 		}
 		return out

@@ -95,7 +95,7 @@ func (a *App) reloaded(t *testing.T) *App {
 
 func problemsAbout(rd Readiness) map[string]problem.Problem {
 	out := map[string]problem.Problem{}
-	for _, p := range rd.Problems {
+	for _, p := range rd.Problems() {
 		if permission, ok := p.On.(Permission); ok {
 			out[permission.id] = p
 		}
@@ -200,7 +200,7 @@ func TestAStreamFollowsItsPermission(t *testing.T) {
 	if !slices.Equal(reasons, []string{"on-key failed", failing}) || !slices.ContainsFunc(s.Reasons, func(r runstatus.Reason) bool { return r.Text == failing && r.Stream == "keys" && r.Hook == "" }) {
 		t.Fatalf("failing: %q", reasons)
 	}
-	if probs := a.Assess(x).Problems; len(probs) != 1 || probs[0].What.String() != failing {
+	if probs := a.Assess(x).Problems(); len(probs) != 1 || probs[0].What.String() != failing {
 		t.Fatalf("the hook's problems: %+v", probs)
 	}
 

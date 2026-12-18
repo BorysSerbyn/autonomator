@@ -95,11 +95,7 @@ func record(a *App, occ occurrence.Actual, run runstatus.Run) {
 
 func daemonPass(t testing.TB, a *App) *pass {
 	t.Helper()
-	p, err := a.graph.load(a).plan(time.Now())
-	if err != nil {
-		t.Fatal(err)
-	}
-	return p
+	return a.graph.load(a).plan(time.Now())
 }
 
 type job struct {

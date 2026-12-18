@@ -28,11 +28,11 @@ func (g *graph) reload(next func() (*App, error)) error {
 	if was := g.on.Swap(a); was != nil && was != a {
 		was.forgetReading()
 	}
-	g.install()
+	err = g.install()
 	g.defineAll()
 	g.defineObjects()
 	g.forgetUnreached(g.reached())
-	return nil
+	return err
 }
 
 func (g *graph) reached() map[string]bool {

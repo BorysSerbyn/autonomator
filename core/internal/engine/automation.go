@@ -90,9 +90,12 @@ func (x *Automation) Program() *programs.Program { return x.action.program() }
 
 func (x *Automation) key(field string) string { return settingKey(x.Section(), x.Name(), field) }
 
-func (x *Automation) problems(a *App, action []need) []problem.Problem {
+func (x *Automation) problems(a *App, action []need, c RunConfig) []problem.Problem {
 	var out []problem.Problem
 	own := x.action.problems(a)
+	if err := c.Schedule.Check(); c.Schedule != "" && err != nil {
+		own = append(own, problem.Problem{What: said.TextOf(err), Severity: problem.Error})
+	}
 	if p := conflictIn(action); p != nil {
 		own = append(own, *p)
 	}
@@ -157,7 +160,7 @@ func (q *hooksAsked) answer(ctx context.Context, g *graph) (any, error) {
 		}
 		v := x.view(a, rd, now)
 		if q.Check {
-			v.CheckedTools, v.Warnings = rd.Tools, rd.Warnings
+			v.CheckedTools, v.Warnings = rd.Tools, rd.warnings()
 		}
 		out = append(out, v)
 	}
@@ -165,9 +168,9 @@ func (q *hooksAsked) answer(ctx context.Context, g *graph) (any, error) {
 }
 
 func (x *Automation) view(a *App, rd Readiness, now time.Time) HookFacts {
-	v := HookFacts{Entry: a.entryOf(x, rd, now), Called: x.action.called(), Path: x.Path(),
+	v := HookFacts{Entry: rd.entry(now), Called: x.action.called(), Path: x.Path(),
 		Description: x.Description(), Tools: []string{}, BuiltinTools: []string{}}
-	untrusted := rd.untrusted()
+	untrusted := rd.untrusted
 	v.Dependencies = a.dependencyRows(needsBelow(rd.node), untrusted...)
 	if v.Trusted = len(untrusted) == 0; !v.Trusted {
 		v.Untrusted = untrusted[0].What
@@ -184,35 +187,11 @@ func (x *Automation) view(a *App, rd Readiness, now time.Time) HookFacts {
 	return v
 }
 
-func (x *Automation) entry(rd Readiness, now time.Time) runstatus.Entry {
-	c := rd.Config
-	e := runstatus.Entry{Name: x.Name(), Shown: runstatus.Shown{Section: x.Section()}, Enabled: rd.broken || c.Enabled}
-	for _, p := range rd.Problems {
-		e.Problems = append(e.Problems, runstatus.Problem{Text: p.What.String(), Fix: p.Fix.String(), Setup: p.Setup})
-	}
-	if on := x.On(); on != nil {
-		e.Stream = on.Stream
-	}
-	if err := c.Schedule.Check(); c.Schedule != "" && err != nil {
-		e.Problems = append(e.Problems, runstatus.Problem{Text: said.TextOf(err).String()})
-	}
-	if _, given := x.given(rd); given {
-		e.NextRunAt = c.Next(x.Name(), now)
-	}
-	return e
-}
-
-func (x *Automation) given(rd Readiness) (on, ok bool) {
-	c := rd.Config
-	stalled := c.Schedule != "" && c.Enabled && !rd.runs() && !rd.onlyTrust()
-	return c.Enabled && rd.runs(), !rd.broken && !stalled
-}
-
 func (x *Automation) actions(v HookFacts, rd Readiness, turnOn bool) Actions {
 	name, tree := v.Name, Hooks.Name()
 	var as Actions
-	selfTrusted := !rd.broken && len(rd.self()) == 0
-	x.trigger.actions(&as, name, selfTrusted, selfTrusted || !rd.broken && !rd.Config.DryRunsNeedTrust)
+	selfTrusted := !rd.broken() && rd.node.trustedItself()
+	x.trigger.actions(&as, name, selfTrusted, selfTrusted || !rd.broken() && !rd.Config.DryRunsNeedTrust)
 	if v.Running || v.CatchingUp != nil || v.LastRun != nil && v.LastRun.Outcome == runstatus.OutcomeQueued {
 		as.add("stop", "", name)
 	}
@@ -238,14 +217,14 @@ func (x *Automation) actions(v HookFacts, rd Readiness, turnOn bool) Actions {
 
 func (x *Automation) turnOn(a *App) (TurnOn, error) {
 	rd := a.graph.assess(x)
-	if rd.broken {
+	if rd.broken() {
 		return TurnOn{}, rd.Err()
 	}
 	return x.trigger.turnOn(a, x, rd), nil
 }
 
 func (a *App) needsTurnOn(x *Automation, rd Readiness) bool {
-	return !rd.broken && (len(rd.untrusted()) > 0 || x.trigger.turnOn(a, x, rd).Resumes)
+	return !rd.broken() && (len(rd.untrusted) > 0 || x.trigger.turnOn(a, x, rd).Resumes)
 }
 
 type runContext struct {

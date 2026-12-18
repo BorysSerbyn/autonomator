@@ -153,7 +153,7 @@ func (s Stream) view(a *App, users dependents) StreamFacts {
 		v.Interval, v.Timeout = settings.DurationText(found.Interval), settings.DurationText(found.Timeout)
 	}
 	v.Enabled, _ = a.Enabled(x)
-	rv, err := a.Review(x)
+	rv, err := o.review()
 	v.Changes = rv.Changes
 	switch why, p := rv.state(TrustCommand(x), err); {
 	case !why.IsZero():

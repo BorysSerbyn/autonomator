@@ -1,7 +1,6 @@
 package engine
 
 import (
-	"encoding/json"
 	"maps"
 	"slices"
 	"strings"
@@ -266,12 +265,4 @@ func copied[T any](p *T) *T {
 	}
 	c := *p
 	return &c
-}
-
-func cloned[T any](v T) T {
-	var out T
-	if raw, err := json.Marshal(v); err != nil || json.Unmarshal(raw, &out) != nil {
-		return v
-	}
-	return out
 }

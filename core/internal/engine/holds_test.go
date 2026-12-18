@@ -41,6 +41,7 @@ func photosApp(t *testing.T, a *App) photos {
 	if _, err := a.AddExternalApp(store.Writers(), "photos", desc, false); err != nil {
 		t.Fatal(err)
 	}
+	a.LoadInstallations()
 	x, err := a.Installation(Apps, "photos")
 	if err != nil {
 		t.Fatal(err)
@@ -264,10 +265,10 @@ func TestWhatAHoldIsTrustedWith(t *testing.T) {
 	shutter := pluginapi.Plugin{Name: "shutter", Dependencies: []pluginapi.Dependency{pluginapi.App("photos").Off()}, InProcess: &pluginapi.InProcess{Serve: serving("shutter")}}
 	b := permApp(t, "", lens, shutter)
 	both := writePrompt(t, b, "both", "autonomator.servers: [lens, shutter]\n")
-	if !slices.ContainsFunc(b.Assess(both).Problems, func(p problem.Problem) bool {
+	if !slices.ContainsFunc(b.Assess(both).Problems(), func(p problem.Problem) bool {
 		return strings.HasPrefix(p.What.String(), "both: needs the app photos running and holds it closed")
 	}) {
-		t.Fatalf("a routine whose plugins need and hold one app: %+v", b.Assess(both).Problems)
+		t.Fatalf("a routine whose plugins need and hold one app: %+v", b.Assess(both).Problems())
 	}
 	if err := add("holds: [photos, albums]\n"); err != nil {
 		t.Fatal(err)

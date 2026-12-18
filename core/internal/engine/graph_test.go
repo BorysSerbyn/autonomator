@@ -27,10 +27,7 @@ func TestAProblemLivesOnTheBrokenThingAndPassesUpThroughWhatIsOn(t *testing.T) {
 	below := func(of func(top *appNode) Node) []problem.Problem {
 		t.Helper()
 		b := a.reloaded(t)
-		j, err := b.judgement(b.graph, time.Now())
-		if err != nil {
-			t.Fatal(err)
-		}
+		j := b.graph.judgement(time.Now())
 		return slices.DeleteFunc(problemsBelow(of(j.top)), func(p problem.Problem) bool { return p.On != ExternalApp{"cal-app"} })
 	}
 	top := func(n *appNode) Node { return n }

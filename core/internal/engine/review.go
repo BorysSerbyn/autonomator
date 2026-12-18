@@ -35,21 +35,17 @@ func (q *reviewAsked) answer(_ context.Context, g *graph) (any, error) {
 	if err != nil {
 		return nil, err
 	}
-	records, err := a.trustRecords()
+	o, err := g.owner(q.Name)
 	if err != nil {
 		return nil, err
 	}
-	rv, err := a.reviewIn(records, x)
+	rv, err := o.own().review()
 	if err != nil {
 		return nil, err
 	}
 	r := TrustReview{Trusted: rv.Trusted, Changes: rv.Changes, TurnOn: t, Approval: rv.Approval, Approvals: map[string]trust.Approval{}}
 	if !rv.Trusted {
 		r.Approvals[x.Name()] = rv.Approval
-	}
-	o, err := g.owner(q.Name)
-	if err != nil {
-		return nil, err
 	}
 	for _, p := range unmetIn(o.Below()) {
 		if p.Fix.IsZero() {
@@ -58,13 +54,13 @@ func (q *reviewAsked) answer(_ context.Context, g *graph) (any, error) {
 			r.Unmet = append(r.Unmet, said.T(p.What, " (fix: ", p.Fix, ")"))
 		}
 	}
-	for _, p := range untrustedIn(needsBelow(o)) {
-		y, err := a.findInstallation(p.On.Name())
-		if _, seen := r.Approvals[p.On.Name()]; seen || err != nil {
+	for _, n := range needsBelow(o) {
+		y, ok := n.to.(owner)
+		if _, seen := r.Approvals[n.to.Name()]; seen || !ok {
 			continue
 		}
-		if rv, err := a.reviewIn(records, y); err == nil {
-			r.Approvals[y.Name()], r.Also = rv.Approval, append(r.Also, p.On.(Dependency).called()+" "+y.Name())
+		if rv, err := y.own().review(); err == nil && !rv.Trusted {
+			r.Approvals[n.to.Name()], r.Also = rv.Approval, append(r.Also, n.Dependency().called()+" "+n.to.Name())
 		}
 	}
 	r.Trusted = r.Trusted && len(r.Also) == 0

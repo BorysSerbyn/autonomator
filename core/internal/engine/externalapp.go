@@ -221,7 +221,7 @@ func (e ExternalApp) view(a *App, users dependents) AppFacts {
 	x, p := a.loaded(Apps, e.name)
 	if x != nil {
 		d := x.(*appInstallation).d
-		rv, err := a.Review(x)
+		rv, err := a.graph.externalApp(e.name).review()
 		sums := rv.Approval.ExternalApp
 		if sums == nil {
 			sums = &trust.ExternalApp{}
