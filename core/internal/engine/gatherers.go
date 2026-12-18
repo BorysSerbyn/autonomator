@@ -8,6 +8,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/clock"
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/dispatch"
 	"github.com/BorysSerbyn/autonomator/core/internal/hooks"
 	"github.com/BorysSerbyn/autonomator/core/internal/occurrence"
@@ -57,8 +58,8 @@ func (g *graph) gathering(l Layout, load func() error) *graph {
 		newGatherer(every(checkingPermissions, time.Minute, task(func(context.Context, *App) error { g.checkPermissions(); return nil }))),
 		newGatherer(checking("the apps streams need", time.Minute, &kindCheck[*ExternalApp]{nodes: func() []*ExternalApp { return allKept[*ExternalApp](g) }, check: readAppRunning})),
 		newGatherer(checking("MCP servers", time.Minute, &kindCheck[*Plugin]{nodes: func() []*Plugin { return allKept[*Plugin](g) }, check: reachPlugin, kept: reachKept})),
-		newGatherer(everyPass(readingStreams, task(readStreams))),
-		newGatherer(everyPass(readingClock, task(readClock))),
+		newGatherer(every(readingStreams, clock.TickInterval, task(readStreams))),
+		newGatherer(every(readingClock, clock.TickInterval, task(readClock))),
 		newGatherer(every(checkingBackend, time.Minute, task(readBackend))),
 		newGatherer(every(checkingDataFolder, 5*time.Minute, task(readDataFolder))),
 		newGatherer(checking("plan usage", 5*time.Minute, task(readUsage))),
@@ -71,10 +72,6 @@ func (g *graph) gathering(l Layout, load func() error) *graph {
 	return g
 }
 
-func everyPass(name string, action Runner) *Hook {
-	return newHook(name, Trigger{Trigger: occurrence.Trigger{Schedule: "@every 30s", Staleness: dispatch.NeverStale, Batch: true}}, action, false)
-}
-
 func readStreams(_ context.Context, a *App) error {
 	g, states := a.graph, a.StreamStates()
 	for _, s := range installed[*Stream](g) {
@@ -85,10 +82,10 @@ func readStreams(_ context.Context, a *App) error {
 		}
 		s.failing.Store(failing)
 	}
-	var own []said.Text
+	own := map[string]said.Text{}
 	for _, r := range g.ownStreams() {
 		if st := states[r.Stream.Name]; st != nil && !st.Failing().IsZero() {
-			own = append(own, said.T("can't "+r.Stream.Name+": ", st.Failing()))
+			own[r.Stream.Name] = st.Failing()
 		}
 	}
 	g.top().failing.Store(&own)

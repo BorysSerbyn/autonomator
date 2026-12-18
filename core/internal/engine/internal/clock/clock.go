@@ -15,6 +15,8 @@ import (
 	"github.com/BorysSerbyn/autonomator/core/internal/runstatus"
 )
 
+const TickInterval = 30 * time.Second
+
 type Hook struct {
 	Name     string
 	Trigger  occurrence.Trigger

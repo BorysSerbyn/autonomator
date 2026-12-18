@@ -14,6 +14,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/clock"
 	"github.com/BorysSerbyn/autonomator/core/internal/permissions"
 	"github.com/BorysSerbyn/autonomator/core/internal/runstatus"
 	"github.com/BorysSerbyn/autonomator/core/internal/settings"
@@ -87,7 +88,7 @@ func within(t *testing.T, what string, since time.Time, cond func() bool) {
 		}
 		time.Sleep(20 * time.Millisecond)
 	}
-	t.Fatalf("%s: not within 1.5s of the change (the next pass is %s away)", what, TickInterval)
+	t.Fatalf("%s: not within 1.5s of the change (the next pass is %s away)", what, clock.TickInterval)
 }
 
 func TestChangesTakeEffectAtOnce(t *testing.T) {
@@ -170,7 +171,7 @@ func TestAStreamThatFailsIsRedBeforeTheNextPass(t *testing.T) {
 	}
 	failed := time.Now()
 	waitUntil(t, "the stream's failure", failing)
-	if took := time.Since(failed); took > TickInterval/3 {
+	if took := time.Since(failed); took > clock.TickInterval/3 {
 		t.Fatalf("shown %s after it failed, as late as a pass", took)
 	}
 }

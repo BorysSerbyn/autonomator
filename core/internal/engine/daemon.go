@@ -20,7 +20,6 @@ import (
 )
 
 const (
-	TickInterval      = 30 * time.Second
 	HeartbeatInterval = 10 * time.Second
 	HeartbeatTTL      = time.Minute
 )
@@ -79,7 +78,7 @@ func (a *App) Daemon(ctx context.Context) error {
 		case <-ctx.Done():
 			shutdown(d.pl)
 			return nil
-		case <-time.After(TickInterval):
+		case <-time.After(clock.TickInterval):
 			replan = false
 		case <-d.pl.wake.c:
 		}
