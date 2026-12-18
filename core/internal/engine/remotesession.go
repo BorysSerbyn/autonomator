@@ -9,6 +9,8 @@ import (
 	"strings"
 	"time"
 
+	"github.com/BorysSerbyn/autonomator/core/internal/words"
+
 	"github.com/BorysSerbyn/autonomator/core/internal/config"
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/dispatch"
 	"github.com/BorysSerbyn/autonomator/core/internal/hooks"
@@ -86,7 +88,7 @@ func (h hearing) hear(heard remote.Heard, keep notifications.Keep, at time.Time)
 				f.Since = at
 				logf("remote %s: %s %s", f.Name, state, heard.Problem)
 			}
-			f.State, f.Problem = state, heard.Problem
+			f.State, f.Problem = state, words.Clip(heard.Problem, words.LineCap)
 			if heard.Hello != nil {
 				f.Hello, f.App, f.Version = heard.Hello, otherApp(*heard.Hello), heard.Hello.Version
 			}

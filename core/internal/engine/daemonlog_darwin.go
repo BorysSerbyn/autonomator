@@ -1,8 +1,6 @@
 package engine
 
 import (
-	"errors"
-	"io/fs"
 	"os"
 	"path/filepath"
 	"time"
@@ -10,14 +8,12 @@ import (
 	"github.com/BorysSerbyn/autonomator/core/internal/product"
 )
 
-var DaemonLog = func(time.Time) (string, error) {
+func daemonLogFile() (string, error) {
 	home, err := os.UserHomeDir()
 	if err != nil {
 		return "", err
 	}
-	b, err := os.ReadFile(filepath.Join(home, "Library", "Logs", product.Folder, "daemon.log"))
-	if errors.Is(err, fs.ErrNotExist) {
-		return "", nil
-	}
-	return string(b), err
+	return filepath.Join(home, "Library", "Logs", product.Folder, "daemon.log"), nil
 }
+
+func systemLog(time.Time) (string, error) { return "", nil }

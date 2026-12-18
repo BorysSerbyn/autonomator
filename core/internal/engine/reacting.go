@@ -81,7 +81,7 @@ type reactor struct {
 
 func newReactor(name string, heard streams.Run, react reactors.Reactor) *reactor {
 	n := &reactor{react: react}
-	n.hook = newHook(name, Trigger{On: &hooks.On{Stream: heard.Stream.Name}, Trigger: occurrence.Trigger{Staleness: dispatch.NeverStale, Batch: true}}, reacting{n}, false)
+	n.hook = newHook(name, Trigger{On: &hooks.On{Stream: heard.Stream.Name}, Trigger: occurrence.Trigger{Staleness: dispatch.NeverStale, Batch: true, Newest: true}}, reacting{n}, false)
 	return n
 }
 
@@ -143,7 +143,7 @@ func (o outward) Notify(n notifications.Notification) bool {
 		return false
 	}
 	err := o.a.own(func(g *graph) error {
-		return g.notes().change(func(f *notifications.File) error {
+		return g.changeNotes(func(f *notifications.File) error {
 			return f.Add(notifications.New(n, time.Now()), notificationKeep(o.a.Layout), 0)
 		})
 	})

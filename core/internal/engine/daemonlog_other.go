@@ -4,4 +4,6 @@ package engine
 
 import "time"
 
-var DaemonLog = func(time.Time) (string, error) { return "", nil }
+func daemonLogFile() (string, error) { return "", nil }
+
+func systemLog(time.Time) (string, error) { return "", nil }

@@ -76,7 +76,7 @@ func waitOutcome(t *testing.T, a *App, name string, want runstatus.Outcome) {
 }
 
 func record(a *App, occ occurrence.Actual, run runstatus.Run) {
-	recordRun(a, nil, occ, run, nil)
+	recordRun(a, occ, run)
 }
 
 func daemonPass(t testing.TB, a *App) *pass {

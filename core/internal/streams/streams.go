@@ -27,6 +27,14 @@ type Stream struct {
 	Program           programs.Program
 	Events            []EventType
 	Source            string
+	LineCap           int
+}
+
+func (s Stream) lineCap() int {
+	if s.LineCap > 0 {
+		return s.LineCap
+	}
+	return MaxLine
 }
 
 type EventType struct {

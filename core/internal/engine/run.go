@@ -9,6 +9,8 @@ import (
 	"os"
 	"time"
 
+	"github.com/BorysSerbyn/autonomator/core/internal/words"
+
 	"github.com/BorysSerbyn/autonomator/core/internal/said"
 
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/dispatch"
@@ -207,14 +209,10 @@ func forOccurrence(run runstatus.Run, o occurrence.Actual) runstatus.Run {
 	return run
 }
 
-func recordRun(a *App, x *Automation, occ occurrence.Actual, run runstatus.Run, res *RunResult) {
-	if x == nil {
-		var err error
-		if x, err = a.Runnable(occ.Hook()); err != nil {
-			return
-		}
+func recordRun(a *App, occ occurrence.Actual, run runstatus.Run) {
+	if _, err := a.Runnable(occ.Hook()); err == nil {
+		archive(a, forOccurrence(run, occ), occ.Observed(), nil)
 	}
-	archive(a, forOccurrence(run, occ), occ.Observed(), res)
 }
 
 func archive(a *App, run runstatus.Run, events []occurrence.Observed, res *RunResult) {
@@ -257,6 +255,7 @@ func runOutcome(started, finished time.Time, res *RunResult, runErr error) runst
 	case res != nil:
 		run.Reason = res.Note
 	}
+	run.Reason = words.Clip(run.Reason, words.LineCap)
 	return run
 }
 

@@ -178,7 +178,7 @@ func Live(ctx context.Context, stream Stream, inv programs.Invocation, cursor st
 			ev.Stream = stream.Name
 			event(*ev)
 		}
-	}, skipped: skipped}
+	}, skipped: skipped, max: stream.lineCap()}
 	inv.Env = append(inv.Env, CursorEnv+"="+cursor, NameEnv+"="+stream.Name)
 	inv.Stdout = lw
 	_, err := programs.Exec(ctx, inv)
@@ -229,6 +229,7 @@ func (l *limited) Write(p []byte) (int, error) {
 
 type lineWriter struct {
 	mu      sync.Mutex
+	max     int
 	buf     []byte
 	skip    bool
 	fn      func([]byte)
@@ -259,9 +260,9 @@ func (l *lineWriter) add(p []byte) {
 	if l.skip {
 		return
 	}
-	if len(l.buf)+len(p) > MaxLine {
+	if len(l.buf)+len(p) > l.max {
 		l.skip, l.buf = true, l.buf[:0]
-		l.skipped(fmt.Errorf("skipped a line longer than %d KiB", MaxLine>>10))
+		l.skipped(fmt.Errorf("skipped a line longer than %d KiB", l.max>>10))
 		return
 	}
 	l.buf = append(l.buf, p...)

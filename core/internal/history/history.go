@@ -13,6 +13,8 @@ import (
 	"strings"
 	"time"
 
+	"github.com/BorysSerbyn/autonomator/core/internal/words"
+
 	"github.com/BorysSerbyn/autonomator/core/internal/said"
 
 	"github.com/BorysSerbyn/autonomator/core/internal/atomicfile"
@@ -336,7 +338,7 @@ func readBrief(path string, b []byte) (Brief, error) {
 	if err := json.Unmarshal(b, &e); err != nil {
 		return Brief{}, fmt.Errorf("%s: %w", path, err)
 	}
-	r := Brief{ID: e.ID, At: e.StartedAt, StartedAt: e.StartedAt, Occurrence: e.Occurrence, Outcome: e.Outcome, Reason: e.Reason, ReasonSays: e.ReasonSays, Backend: e.Backend}
+	r := Brief{ID: e.ID, At: e.StartedAt, StartedAt: e.StartedAt, Occurrence: e.Occurrence, Outcome: e.Outcome, Reason: words.Clip(e.Reason, words.LineCap), ReasonSays: e.ReasonSays, Backend: e.Backend}
 	if e.Result != nil {
 		r.CostUSD, r.Backend = e.Result.CostUSD, cmp.Or(e.Result.Backend, e.Backend)
 	}

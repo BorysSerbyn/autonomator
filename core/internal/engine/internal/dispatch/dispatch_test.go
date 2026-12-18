@@ -257,3 +257,24 @@ func TestAskingABusyHookTwiceMoreRunsItOnceMore(t *testing.T) {
 		t.Fatalf("ran %d times, missed %d", len(ran), len(missed))
 	}
 }
+
+func TestABatchOfTheNewestKeepsOnlyIt(t *testing.T) {
+	r := newRecorder()
+	ctx := context.Background()
+	tree := func(id string) Due {
+		d := due("reactor", id, true)
+		d.Batch, d.Newest = true, true
+		return d
+	}
+	g := r.gate("t1")
+	r.d.Submit(ctx, tree("t1"))
+	waitFor(t, func() bool { r.mu.Lock(); defer r.mu.Unlock(); return len(r.started) == 1 })
+	for _, id := range []string{"t2", "t3", "t4"} {
+		r.d.Submit(ctx, tree(id))
+	}
+	close(g)
+	r.d.Wait()
+	if ran, _ := r.got(); !slices.Equal(ran, []string{"t1", "t4"}) {
+		t.Fatalf("ran %v", ran)
+	}
+}

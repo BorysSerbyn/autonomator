@@ -25,7 +25,10 @@ type notified struct {
 	Unreachable bool           `json:"unreachable,omitempty"`
 }
 
-const missedPushed = 10
+const (
+	missedPushed = 10
+	maxSeen      = 5000
+)
 
 type listener struct {
 	path     string
@@ -68,6 +71,7 @@ func (k *Keeper) heardNotification(kc *kept, n wire.Notification) {
 		return
 	}
 	kc.notified.Seen = append(kc.notified.Seen, n.ID)
+	kc.notified.Seen = kc.notified.Seen[max(0, len(kc.notified.Seen)-maxSeen):]
 	if n.Source == "system" {
 		k.enqueue(kc, message(kc.core.Name, n))
 	}

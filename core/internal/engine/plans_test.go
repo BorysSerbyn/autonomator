@@ -121,12 +121,8 @@ func TestRecordsFromBeforeOriginsStillMatch(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	x, err := a.Runnable("sheet")
-	if err != nil {
-		t.Fatal(err)
-	}
 	for _, h := range []int{10, 12} {
-		recordMissed(a, x, occurrence.At("sheet", occurrence.OnEvent, at(h)), droppedRun("not run"))
+		recordMissed(a, occurrence.At("sheet", occurrence.OnEvent, at(h)), droppedRun("not run"))
 	}
 	if runs, err := history.List(a.Layout.History(), history.Filter{Hook: "sheet"}); err != nil || len(runs) != 3 {
 		t.Fatalf("recorded again: %+v %v", runs, err)

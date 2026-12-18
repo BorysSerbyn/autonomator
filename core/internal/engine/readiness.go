@@ -7,6 +7,8 @@ import (
 	"sync/atomic"
 	"time"
 
+	"github.com/BorysSerbyn/autonomator/core/internal/notifications"
+
 	"github.com/BorysSerbyn/autonomator/core/internal/atomicfile"
 	"github.com/BorysSerbyn/autonomator/core/internal/said"
 
@@ -128,12 +130,13 @@ type automation struct {
 	def  atomic.Pointer[automationDef]
 	edges
 	installationState
-	hook   *Hook
-	action atomic.Pointer[automationAction]
-	limit  atomic.Pointer[dispatch.Limiter]
-	ran    atomic.Pointer[runstatus.Ran]
-	gaps   atomic.Pointer[gapsKept]
-	ticked *atomic.Pointer[time.Time]
+	hook    *Hook
+	action  atomic.Pointer[automationAction]
+	limit   atomic.Pointer[dispatch.Limiter]
+	ran     atomic.Pointer[runstatus.Ran]
+	gaps    atomic.Pointer[gapsKept]
+	waiting atomic.Int32
+	ticked  *atomic.Pointer[time.Time]
 }
 
 type automationDef struct {
@@ -308,6 +311,10 @@ func (n *automation) Problems() []problem.Problem {
 	if e.Gaps > 0 && e.OldestGap != nil {
 		out = append(out, problem.Problem{What: said.T(e.Name+": ", runstatus.GapsSaid(e.Gaps, e.OldestGap.At)), Severity: problem.Attention,
 			Fix: said.T(said.Cmd(Hooks.Name(), "catch-up", e.Name))})
+	}
+	if n.waiting.Load() >= notifications.MaxWaiting {
+		out = append(out, problem.Problem{What: said.F("%d notifications of %s are waiting to be acknowledged: it can't ask for more until some are", notifications.MaxWaiting, n.name),
+			Fix: said.T(said.Cmd("notifications", "list", "--waiting")), Severity: problem.Error})
 	}
 	return out
 }

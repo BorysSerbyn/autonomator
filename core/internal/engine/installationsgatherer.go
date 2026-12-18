@@ -5,6 +5,8 @@ import (
 	"os"
 	"strings"
 
+	"github.com/BorysSerbyn/autonomator/core/serve"
+
 	"github.com/BorysSerbyn/autonomator/core/internal/programs"
 	"github.com/BorysSerbyn/autonomator/core/internal/streams"
 )
@@ -114,7 +116,7 @@ func watchingInstallations(l Layout) streams.Run {
 
 func ownStream(l Layout, name string, args ...string) streams.Run {
 	exe, err := os.Executable()
-	s := streams.Stream{Name: name, Mode: streams.ModeLive, Program: programs.Program{Executable: exe, Args: args}}
+	s := streams.Stream{Name: name, Mode: streams.ModeLive, Program: programs.Program{Executable: exe, Args: args}, LineCap: serve.MaxMessage}
 	return streams.Run{Stream: s, Key: strings.Join(args, "\x00"), Invoke: func() (programs.Invocation, error) {
 		return programs.Invocation{Executable: exe, Args: args, Dir: l.Data(), Env: os.Environ(), Log: logWriter{"stream " + name}}, err
 	}}

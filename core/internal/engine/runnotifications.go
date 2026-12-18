@@ -4,6 +4,8 @@ import (
 	"errors"
 	"time"
 
+	"github.com/BorysSerbyn/autonomator/core/internal/words"
+
 	"github.com/BorysSerbyn/autonomator/core/internal/notifications"
 	"github.com/BorysSerbyn/autonomator/core/internal/runstatus"
 	"github.com/BorysSerbyn/autonomator/core/pluginapi"
@@ -22,7 +24,7 @@ func (a *App) addRunNotification(name, section, runID string, n pluginapi.Notice
 		return notifications.Notification{}, err
 	}
 	return a.notify(notifications.Notification{
-		Source: notifications.SourceRun, Title: n.Title, Body: n.Body, Urgent: n.Urgent, Acknowledge: n.Acknowledge,
+		Source: notifications.SourceRun, Title: words.Clip(n.Title, words.LineCap), Body: words.Clip(n.Body, words.BodyCap), Urgent: n.Urgent, Acknowledge: n.Acknowledge,
 		Target: runstatus.Target{URL: n.URL, Hook: name, Section: section, Run: runID},
 	}, NotifyLimit, clock())
 }

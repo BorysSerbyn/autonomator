@@ -33,7 +33,8 @@ remotes: remotes.go remotesession.go remotenotifications.go qualify.go
 update: update.go autoupdate.go updatedetach_*.go
 review: review.go
 
-reports: reports.go daemonlog_*.go
+reports: reports.go
+the daemon's log: daemonlog.go daemonlog_*.go
 the daemon's socket: daemonsocket.go asking.go runasking.go
 memories: memories.go
 words: words.go

@@ -144,8 +144,12 @@ func (p *pipeline) heard(ctx context.Context, stream string, evs []occurrence.Ob
 
 func (p *pipeline) ownHeard(ctx context.Context, stream string, evs []occurrence.Observed) {
 	for _, h := range p.a.held().ownHooks() {
-		if on := h.Trigger().On; on != nil && on.Stream == stream {
-			p.disp.Submit(ctx, dispatch.Due{Occurrence: occurrence.Of(h.Name, occurrence.OnEvent, evs...), Staleness: h.Trigger().Staleness, Parallel: !h.Queued(), Batch: true})
+		if t := h.Trigger(); t.On != nil && t.On.Stream == stream {
+			heard := evs
+			if t.Newest && len(evs) > 0 {
+				heard = evs[len(evs)-1:]
+			}
+			p.disp.Submit(ctx, dispatch.Due{Occurrence: occurrence.Of(h.Name, occurrence.OnEvent, heard...), Staleness: t.Staleness, Parallel: !h.Queued(), Batch: true, Newest: t.Newest})
 		}
 	}
 }
@@ -200,7 +204,7 @@ func (p *pipeline) drop(name, why string) int {
 		ask := askedBy(d)
 		ask.answer(nil, errors.New(why))
 		if d.QueuedAt != nil && ask.shows(d.Occurrence) {
-			recordRun(p.a.held().current(), nil, d.Occurrence, stoppedWaiting(d.QueuedAt, why), nil)
+			recordRun(p.a.held().current(), d.Occurrence, stoppedWaiting(d.QueuedAt, why))
 		}
 	}
 	return len(dropped)

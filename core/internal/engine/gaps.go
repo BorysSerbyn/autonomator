@@ -297,7 +297,7 @@ type dismissedGaps struct {
 }
 
 func (c *dismissedGaps) Apply(g *graph) error {
-	return g.changeGaps(c.Name, func(gaps []runstatus.Gap, _ RunConfig) []runstatus.Gap {
+	return g.changeGaps(c.Name, func(gaps []runstatus.Gap) []runstatus.Gap {
 		return slices.DeleteFunc(gaps, func(gap runstatus.Gap) bool { return slices.Contains(c.Occurrences, gap.Occurrence) })
 	})
 }
@@ -308,7 +308,7 @@ type cameDue struct {
 }
 
 func (c *cameDue) Apply(g *graph) error {
-	return g.changeGaps(c.Name, func(gaps []runstatus.Gap, cfg RunConfig) []runstatus.Gap {
+	return g.changeGaps(c.Name, func(gaps []runstatus.Gap) []runstatus.Gap {
 		for _, at := range c.At {
 			gaps = opened(gaps, runstatus.Gap{Occurrence: occurrence.Key(at), At: at, Origin: occurrence.StoredClock, Outcome: runstatus.OutcomeMissed, Reason: "not run"}, false)
 		}
@@ -321,7 +321,7 @@ func (n *automation) ended(run runstatus.Run) {
 	if key == "" {
 		return
 	}
-	n.changeGaps(func(gaps []runstatus.Gap, c RunConfig) []runstatus.Gap {
+	n.changeGaps(func(gaps []runstatus.Gap) []runstatus.Gap {
 		if run.Outcome == runstatus.OutcomeSuccess {
 			return slices.DeleteFunc(gaps, func(g runstatus.Gap) bool { return g.Occurrence == key })
 		}
@@ -371,7 +371,7 @@ func (g *graph) gapsBuiltOn(name, basis string) bool {
 	return kept != nil && kept.basis == basis
 }
 
-func (g *graph) changeGaps(name string, change func(gaps []runstatus.Gap, c RunConfig) []runstatus.Gap) error {
+func (g *graph) changeGaps(name string, change func(gaps []runstatus.Gap) []runstatus.Gap) error {
 	n, err := g.automationNamed(name)
 	if err == nil {
 		n.changeGaps(change)
@@ -379,14 +379,14 @@ func (g *graph) changeGaps(name string, change func(gaps []runstatus.Gap, c RunC
 	return err
 }
 
-func (n *automation) changeGaps(change func(gaps []runstatus.Gap, c RunConfig) []runstatus.Gap) {
+func (n *automation) changeGaps(change func(gaps []runstatus.Gap) []runstatus.Gap) {
 	kept, def := n.gaps.Load(), n.def.Load()
 	if kept == nil || kept.basis == "" || def == nil {
 		return
 	}
 	from := time.Now().Add(-def.config.CatchUpWindow)
 	gaps := slices.DeleteFunc(slices.Clone(kept.gaps), func(g runstatus.Gap) bool { return g.At.Before(from) })
-	n.gaps.Store(&gapsKept{basis: kept.basis, gaps: change(gaps, def.config)})
+	n.gaps.Store(&gapsKept{basis: kept.basis, gaps: change(gaps)})
 }
 
 func (n *automation) openGaps(now time.Time) ([]runstatus.Gap, bool) {
