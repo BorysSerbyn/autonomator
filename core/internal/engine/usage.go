@@ -3,6 +3,7 @@ package engine
 import (
 	"context"
 	"fmt"
+	"slices"
 	"time"
 
 	"github.com/BorysSerbyn/autonomator/core/internal/history"
@@ -27,14 +28,7 @@ func (a *App) Usage(ctx context.Context, now time.Time) (usage.Report, error) {
 		Budgets: usage.Budgets{WindowUSD: vals.Float("llm.budget.window-usd"), WeeklyUSD: vals.Float("llm.budget.weekly-usd")},
 		Fetch:   b.PlanUsage,
 		Runs: func(since time.Time) ([]usage.Run, error) {
-			list, err := history.List(a.Layout.History(), history.Filter{Since: since})
-			var runs []usage.Run
-			for _, s := range list {
-				if s.Backend == b.Name() {
-					runs = append(runs, usage.Run{StartedAt: s.StartedAt, CostUSD: s.CostUSD})
-				}
-			}
-			return runs, err
+			return answered[[]usage.Run](a, &spendAsked{Backend: b.Name(), Since: since})
 		}}
 	if in.Budgets.Window, err = vals.Duration("llm.budget.window"); err != nil {
 		return usage.Report{}, err
@@ -96,4 +90,72 @@ func (a *App) planUsageUnread() (why string, installed, ok bool, err error) {
 	}
 	installed, err = statusline.Installed(format)
 	return plan.TryError, installed, err == nil, err
+}
+
+type spend struct {
+	usage.Run
+	Backend string
+}
+
+func (n *appNode) spend(s spend) {
+	if had := n.spent.Load(); had != nil {
+		n.keepSpent(append(slices.Clone(*had), s))
+	}
+}
+
+func (n *appNode) keepSpent(all []spend) {
+	from := time.Now().Add(-usage.Week)
+	all = slices.DeleteFunc(all, func(s spend) bool { return s.StartedAt.Before(from) })
+	n.spent.Store(&all)
+}
+
+type spendAsked struct {
+	Backend string
+	Since   time.Time
+}
+
+func (q *spendAsked) answer(_ context.Context, g *graph) (any, error) {
+	all := g.top().spent.Load()
+	if all == nil {
+		read, err := g.current().spentSince(q.Since)
+		if err != nil {
+			return nil, err
+		}
+		all = &read
+	}
+	runs := []usage.Run{}
+	for _, s := range *all {
+		if s.Backend == q.Backend && !s.StartedAt.Before(q.Since) {
+			runs = append(runs, s.Run)
+		}
+	}
+	return runs, nil
+}
+
+type spendRead struct{ Spent []spend }
+
+func (c *spendRead) Apply(g *graph) error {
+	g.top().keepSpent(c.Spent)
+	return nil
+}
+
+func (a *App) readSpend() error {
+	if a.held().top().spent.Load() != nil {
+		return nil
+	}
+	read, err := a.spentSince(time.Now().Add(-usage.Week))
+	if err != nil {
+		return err
+	}
+	return a.change(&spendRead{Spent: read})
+}
+
+func (a *App) spentSince(since time.Time) ([]spend, error) {
+	var read []spend
+	err := history.Scan(a.Layout.History(), "", since, func(b history.Brief) {
+		if b.CostUSD > 0 {
+			read = append(read, spend{Run: usage.Run{StartedAt: b.StartedAt, CostUSD: b.CostUSD}, Backend: b.Backend})
+		}
+	})
+	return read, err
 }

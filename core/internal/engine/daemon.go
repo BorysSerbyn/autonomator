@@ -78,7 +78,7 @@ func (a *App) Daemon(ctx context.Context) error {
 	pl := newPipeline(ctx, a)
 	pl.wake = wake.poke
 	a.streamStates = pl.runner.States
-	pl.runNowAndWait(ctx, live.top().readingLoginPath, live.top().findingGaps)
+	pl.runNowAndWait(ctx, live.top().readingLoginPath, live.top().readingRuns)
 	gatherers := live.top().gatheringHooks()
 	live.checkPermissions()
 	permissionsAsked := newPermissionRequests(ctx, live, func() { pl.runNowAndWait(ctx, live.top().checkingPermissions) })
@@ -148,8 +148,7 @@ func (a *App) recordInterrupted() {
 		if run.For != nil {
 			run.Occurrence = occurrence.Key(*run.For)
 		}
-		writeStatus(a, name, archive(a, *run, nil, nil))
-		afterRecord(a, name, nil, nil)
+		archive(a, *run, nil, nil)
 	}
 }
 

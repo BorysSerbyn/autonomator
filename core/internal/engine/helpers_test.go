@@ -50,6 +50,14 @@ func recordRan(t testing.TB, a *App, name string, run runstatus.Run) {
 	}
 }
 
+func readRunsNow(t testing.TB, a *App) {
+	t.Helper()
+	a.held().load(a)
+	if err := readRuns(context.Background(), a); err != nil {
+		t.Fatal(err)
+	}
+}
+
 func lastRunOf(a *App, name string) *runstatus.Run {
 	f, _ := a.RunFacts()
 	return f.Ran(name).LastRun

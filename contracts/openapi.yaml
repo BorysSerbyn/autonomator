@@ -111,10 +111,13 @@ components:
         cachedTokens:
           type: integer
         calls:
-          description: Calls are every tool call, in order.
+          description: 'Calls are its tool calls, in order: the newest MaxCalls of them.'
           items:
             $ref: '#/components/schemas/ToolCall'
           type: array
+        callsNotKept:
+          description: CallsNotKept is how many of its first calls weren't kept, past MaxCalls.
+          type: integer
         case:
           description: |-
             Case is the nothing-to-do case a nothing_to_do report cited (one of
@@ -2116,10 +2119,13 @@ components:
         cachedTokens:
           type: integer
         calls:
-          description: Calls are every tool call, in order.
+          description: 'Calls are its tool calls, in order: the newest MaxCalls of them.'
           items:
             $ref: '#/components/schemas/ToolCall'
           type: array
+        callsNotKept:
+          description: CallsNotKept is how many of its first calls weren't kept, past MaxCalls.
+          type: integer
         case:
           description: |-
             Case is the nothing-to-do case a nothing_to_do report cited (one of
@@ -2188,10 +2194,14 @@ components:
         events:
           description: |-
             Events are what a run on events was for: the event (a batch: the
-            events) its stream printed, or the sample it was run with.
+            events) its stream printed, or the sample it was run with; a batch's
+            newest, up to EventsCap of them.
           items:
             $ref: '#/components/schemas/Event'
           type: array
+        eventsNotKept:
+          description: EventsNotKept is how many of a batch's oldest events weren't kept, past EventsCap.
+          type: integer
         finishedAt:
           format: date-time
           type: string
@@ -3912,7 +3922,12 @@ components:
       description: Call is one tool call a run made.
       properties:
         args:
+          description: |-
+            Args are its arguments; absent past CallArgsCap, when ArgsSize is their
+            size in bytes.
           type: object
+        argsSize:
+          type: integer
         at:
           description: At is when it was made.
           format: date-time

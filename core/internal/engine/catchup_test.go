@@ -61,6 +61,7 @@ func TestCatchUpOnEventsReplaysAndStaysGreen(t *testing.T) {
 		}
 		record(a, occurrence.Of("notes", occurrence.OnEvent, ev), runstatus.Run{StartedAt: time.Now(), Outcome: outcome})
 	}
+	readRunsNow(t, a)
 	if e := entryOf(t, a, "notes"); e.Gaps != 2 || e.Health != runstatus.HealthError || e.Summary != "the stream cal isn't installed" {
 		t.Fatalf("before: %+v", e)
 	}
@@ -125,7 +126,7 @@ func TestBackfill(t *testing.T) {
 	if gaps, _ := a.Gaps(x, now); len(gaps) != 4 {
 		t.Fatalf("backfilled: %+v", gaps)
 	}
-	if err := a.settleBackfilled("sheet"); err != nil {
+	if err := a.settleBackfilled(x, now); err != nil {
 		t.Fatal(err)
 	}
 	if kept, _ := history.Backfilled(a.Layout.Backfilled("sheet")); len(kept) != 4 {

@@ -62,7 +62,8 @@ type Write struct {
 type Result struct {
 	Text         string  `json:"text"`
 	Writes       []Write `json:"writes"`
-	Calls        []Call  `json:"calls,omitempty" desc:"Calls are every tool call, in order."`
+	Calls        []Call  `json:"calls,omitempty" desc:"Calls are its tool calls, in order: the newest MaxCalls of them."`
+	CallsNotKept int     `json:"callsNotKept,omitempty" desc:"CallsNotKept is how many of its first calls weren't kept, past MaxCalls."`
 	DryRun       bool    `json:"dryRun"`
 	Backend      string  `json:"backend"`
 	SessionID    string  `json:"-"`

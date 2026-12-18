@@ -122,7 +122,7 @@ func TestRunStatusFactsMoveOutAndTheFileGoes(t *testing.T) {
 	writeUntrusted(t, a, "open-meet", "")
 	a = a.asIfEarlier(t)
 	f, _ := a.RunFacts()
-	if ran := f.Ran("open-meet"); ran.LastRun == nil || ran.LastRun.ID != "r1" || ran.Gaps != 2 {
+	if ran := f.Ran("open-meet"); ran.LastRun == nil || ran.LastRun.ID != "r1" {
 		t.Errorf("run facts: %+v", f)
 	}
 	for _, gone := range []string{"red.json", "run-status.json", "run-facts.json"} {

@@ -138,9 +138,17 @@
       "type": "boolean",
       "x-type": "bool"
     },
+    "history.max-runs": {
+      "default": 10000,
+      "description": "How many runs of each automation history keeps, the newest (one whose runs stand alone keeps those in its catch-up-window besides).",
+      "minimum": 100,
+      "type": "integer",
+      "x-type": "int",
+      "x-unit": "runs"
+    },
     "history.retention-days": {
       "default": 90,
-      "description": "How long run history and logs are kept.",
+      "description": "How long run history and logs are kept (an automation whose runs stand alone keeps those in its catch-up-window besides).",
       "minimum": 1,
       "type": "integer",
       "x-type": "int",
@@ -274,6 +282,7 @@
     "llm.budget.window-usd",
     "llm.budget.weekly-usd",
     "history.retention-days",
+    "history.max-runs",
     "notifications.max-kept",
     "notifications.retention-days",
     "runs.failure-notifications",

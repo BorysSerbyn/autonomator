@@ -37,7 +37,11 @@ func newPipeline(ctx context.Context, a *App) *pipeline {
 		Settle: WakeSettle, AwakePoll: awakePoll, MinBackoff: time.Second, Log: logf, Heard: p.heard}
 	p.runner.Load()
 	p.disp = &dispatch.Dispatcher{Ctx: ctx, Run: p.run, Missed: p.missed, Queued: p.queued}
-	p.clock = &clock.Clock{StatePath: a.Layout.SchedulerState(), Disp: p.disp}
+	p.clock = &clock.Clock{StatePath: a.Layout.SchedulerState(), Disp: p.disp, Skipped: func(hook string, at []time.Time) {
+		if err := a.change(&cameDue{Name: hook, At: at}); err != nil {
+			logf("%s: could not keep the times it was due and didn't run: %v", hook, err)
+		}
+	}}
 	return p
 }
 

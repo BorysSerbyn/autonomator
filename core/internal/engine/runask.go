@@ -80,7 +80,7 @@ func (r *automationAction) Run(ctx context.Context, a *App, d dispatch.Due, note
 		ask.begin()
 	}
 	logf("%s: running %s", name, d.Occurrence.ForText())
-	res, run, err := a.run(ctx, r.x, o, note)
+	res, err := a.run(ctx, r.x, o, note)
 	switch {
 	case errors.Is(err, ErrStopped):
 		logf("%s: stopped", name)
@@ -90,5 +90,5 @@ func (r *automationAction) Run(ctx context.Context, a *App, d dispatch.Due, note
 		logf("%s: done [%s]", name, res.Line)
 	}
 	ask.answer(res, err)
-	return run
+	return nil
 }

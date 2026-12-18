@@ -21,13 +21,14 @@ type appNode struct {
 	usage   atomic.Pointer[usage.Report]
 	release atomic.Pointer[update.Reading]
 	woke    atomic.Pointer[time.Time]
+	spent   atomic.Pointer[[]spend]
 	coreNotes
 	below               []Node
 	paused              []*automation
 	owned               []hookOwner
 	checkingPermissions *Hook
 	readingLoginPath    *Hook
-	findingGaps         *Hook
+	readingRuns         *Hook
 	streams             []streams.Run
 }
 

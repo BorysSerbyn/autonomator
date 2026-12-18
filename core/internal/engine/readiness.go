@@ -132,6 +132,7 @@ type automation struct {
 	action atomic.Pointer[automationAction]
 	limit  atomic.Pointer[dispatch.Limiter]
 	ran    atomic.Pointer[runstatus.Ran]
+	gaps   atomic.Pointer[gapsKept]
 	ticked *atomic.Pointer[time.Time]
 }
 
@@ -197,25 +198,39 @@ func (n *automation) entry() runstatus.Entry {
 }
 
 func (n *automation) runs() runstatus.Ran {
+	r := n.kept()
+	gaps, _ := n.openGaps(time.Now())
+	r.Gaps, r.OldestGap = runstatus.GapsOf(gaps)
+	return r
+}
+
+func (n *automation) kept() runstatus.Ran {
 	r := runstatus.Ran{}
 	if own := n.ran.Load(); own != nil {
 		r = *own
 	}
-	r.LastRun, r.OldestGap, r.CatchingUp = copied(n.hook.LastRun()), copied(r.OldestGap), copied(r.CatchingUp)
+	r.LastRun, r.CatchingUp = copied(n.hook.LastRun()), copied(r.CatchingUp)
 	return r
 }
 
 func (n *automation) changeRuns(change func(*runstatus.Ran)) {
-	r := n.runs()
+	r := n.kept()
 	change(&r)
 	n.hook.last.Store(r.LastRun)
-	r.LastRun = nil
-	n.ran.Store(&r)
+	n.ran.Store(&runstatus.Ran{CatchingUp: r.CatchingUp})
+}
+
+func (n *automation) recorded(occurrence string) bool {
+	if last := n.hook.LastRun(); last != nil && last.Occurrence == occurrence && last.Outcome != runstatus.OutcomeRunning && last.Outcome != runstatus.OutcomeQueued {
+		return true
+	}
+	kept := n.gaps.Load()
+	return kept != nil && slices.ContainsFunc(kept.gaps, func(g runstatus.Gap) bool { return g.Occurrence == occurrence && g.Run != "" })
 }
 
 func (n *automation) saved() any {
 	v := savedInstallation{Trust: n.trusted.Load(), PausedPastRate: n.pausedPastRate.Load()}
-	if r := n.runs(); r != (runstatus.Ran{}) {
+	if r := n.kept(); r != (runstatus.Ran{}) {
 		v.Runs = &r
 	}
 	if v.Trust == nil && v.Runs == nil && v.PausedPastRate == nil {

@@ -2,6 +2,7 @@ package engine
 
 import (
 	"context"
+	"os"
 	"testing"
 	"time"
 
@@ -49,6 +50,7 @@ func TestGapsByEachRun(t *testing.T) {
 		record(a, occurrence.At(name, occurrence.OnEvent, due(-2)), runstatus.Run{StartedAt: due(-2), Outcome: runstatus.OutcomeStopped})
 		record(a, occurrence.At(name, occurrence.OnEvent, due(-1)), runstatus.Run{StartedAt: due(-1), Outcome: runstatus.OutcomeSuccess})
 	}
+	readRunsNow(t, a)
 	if e := entryOf(t, a, "timesheet"); e.Gaps != 3 || !e.OldestGap.At.Equal(due(-4)) || e.OldestGap.Outcome != runstatus.OutcomeMissed ||
 		e.OldestGap.Run != "" || e.Health != runstatus.HealthAttention {
 		t.Fatalf("stands alone: %+v %+v", e, e.OldestGap)
@@ -92,6 +94,7 @@ func TestGapsByEachRun(t *testing.T) {
 		t.Fatal(err)
 	}
 	a.Reread()
+	readRunsNow(t, a)
 	if gaps, _ := a.Gaps(login, time.Now()); len(gaps) != 3 {
 		t.Fatalf("overridden: %+v", gaps)
 	}
@@ -103,5 +106,28 @@ func TestGapsByEachRun(t *testing.T) {
 	}
 	if runs, _ := history.List(a.Layout.History(), history.Filter{Hook: "login"}); len(runs) != 4 {
 		t.Fatalf("dismissing wrote runs: %+v", runs)
+	}
+}
+
+func TestGapsOnceReadFollowWhatHappensWithoutTheDisk(t *testing.T) {
+	a := testApp(t)
+	sheet := writePrompt(t, a, "timesheet", "autonomator.schedule: \"0 * * * *\"\nautonomator.each-run: stands-alone\n")
+	hour := time.Now().Truncate(time.Hour)
+	turnOn(t, a, "timesheet", "0 * * * *", hour.Add(-3*time.Hour-time.Minute))
+	record(a, occurrence.At("timesheet", occurrence.OnEvent, hour.Add(-3*time.Hour)), runstatus.Run{StartedAt: hour.Add(-3 * time.Hour), Outcome: runstatus.OutcomeFailed})
+	readRunsNow(t, a)
+	if err := os.RemoveAll(a.Layout.History()); err != nil {
+		t.Fatal(err)
+	}
+	if err := a.change(&cameDue{Name: "timesheet", At: []time.Time{hour.Add(-2 * time.Hour), hour.Add(-time.Hour)}}); err != nil {
+		t.Fatal(err)
+	}
+	record(a, occurrence.At("timesheet", occurrence.OnEvent, hour.Add(-2*time.Hour)), runstatus.Run{StartedAt: hour.Add(-2 * time.Hour), Outcome: runstatus.OutcomeSuccess})
+	gaps, err := a.Gaps(sheet, time.Now())
+	if err != nil || len(gaps) != 2 || gaps[0].Outcome != runstatus.OutcomeFailed || !gaps[1].At.Equal(hour.Add(-time.Hour)) || gaps[1].Outcome != runstatus.OutcomeMissed {
+		t.Fatalf("%+v %v", gaps, err)
+	}
+	if e := entryOf(t, a, "timesheet"); e.Gaps != 2 {
+		t.Fatalf("status: %+v", e)
 	}
 }

@@ -155,21 +155,16 @@ type collected struct {
 
 func (a *App) collect(name string, o LogOptions, now time.Time) (*collected, error) {
 	c := &collected{name: name, noun: o.Noun, now: now}
-	f := history.Filter{Hook: name}
+	f := history.Filter{Hook: name, Limit: max(o.Runs, 0)}
 	if o.Since != "" {
 		var err error
 		if f.Since, err = ParseSince(o.Since, now); err != nil {
 			return nil, err
 		}
 	}
-	all, err := history.List(a.Layout.History(), f)
-	if err != nil {
+	var err error
+	if c.runs, err = history.List(a.Layout.History(), f); err != nil {
 		return nil, err
-	}
-	for _, r := range all {
-		if o.Runs <= 0 || len(c.runs) < o.Runs {
-			c.runs = append(c.runs, r)
-		}
 	}
 	x, findErr := a.Runnable(name)
 	if findErr != nil && len(c.runs) == 0 {

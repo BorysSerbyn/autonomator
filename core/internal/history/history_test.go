@@ -2,8 +2,10 @@ package history
 
 import (
 	"errors"
+	"fmt"
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 	"time"
 
@@ -70,17 +72,58 @@ func TestMissingHistory(t *testing.T) {
 	}
 }
 
-func TestPrune(t *testing.T) {
+func TestPruneKeepsByAgeAndCountButNeverInsideTheCatchUpWindow(t *testing.T) {
 	dir := t.TempDir()
-	_ = Save(dir, Entry{Run: runstatus.Run{Hook: "standup", StartedAt: t0, Outcome: runstatus.OutcomeSuccess}})
-	_ = Save(dir, Entry{Run: runstatus.Run{Hook: "standup", StartedAt: t0.Add(time.Hour), Outcome: runstatus.OutcomeSuccess}})
-	old := filepath.Join(dir, "standup", stamp(t0)+".json")
-	_ = os.Chtimes(old, t0, t0)
-	if err := Prune(dir, t0.Add(time.Minute)); err != nil {
+	local := t0.Local()
+	for i := range 6 {
+		for _, hook := range []string{"standup", "digest"} {
+			if err := Save(dir, Entry{Run: runstatus.Run{Hook: hook, StartedAt: local.Add(time.Duration(i) * time.Hour), Outcome: runstatus.OutcomeSuccess}}); err != nil {
+				t.Fatal(err)
+			}
+		}
+	}
+	window := map[string]time.Time{"standup": local.Add(90 * time.Minute)}
+	if err := Prune(dir, Retention{Before: local.Add(30 * time.Minute), Most: 2, Keeps: func(hook string) time.Time { return window[hook] }}); err != nil {
 		t.Fatal(err)
 	}
-	if got, _ := List(dir, Filter{}); len(got) != 1 {
-		t.Fatalf("after prune: %+v", got)
+	if got, _ := List(dir, Filter{Hook: "standup"}); len(got) != 4 || !got[3].StartedAt.Equal(local.Add(2*time.Hour)) {
+		t.Fatalf("its catch-up window kept: %+v", got)
+	}
+	if got, _ := List(dir, Filter{Hook: "digest"}); len(got) != 2 || !got[1].StartedAt.Equal(local.Add(4*time.Hour)) {
+		t.Fatalf("the newest 2 kept: %+v", got)
+	}
+}
+
+func TestABatchKeepsItsNewestEvents(t *testing.T) {
+	dir := t.TempDir()
+	var evs []occurrence.Observed
+	for i := range 40 {
+		evs = append(evs, occurrence.Observed{ID: fmt.Sprint(i), Stream: "mail", At: t0, Data: map[string]any{"body": strings.Repeat("x", 10<<10)}})
+	}
+	if err := Save(dir, Entry{Run: runstatus.Run{ID: "triage/x", Hook: "triage", StartedAt: t0, Outcome: runstatus.OutcomeSuccess}, Events: evs}); err != nil {
+		t.Fatal(err)
+	}
+	e, err := Get(dir, "triage/x")
+	if err != nil || len(e.Events)+e.EventsNotKept != 40 || e.EventsNotKept == 0 || e.Events[len(e.Events)-1].ID != "39" {
+		t.Fatalf("%v: kept %d, not kept %d", err, len(e.Events), e.EventsNotKept)
+	}
+}
+
+func TestAPageReadsOnlyItsRuns(t *testing.T) {
+	dir := t.TempDir()
+	for i := range 50 {
+		if err := Save(dir, Entry{Run: runstatus.Run{Hook: "standup", StartedAt: t0.Add(time.Duration(i) * time.Minute), Outcome: runstatus.OutcomeSuccess}}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	for _, name := range []string{stamp(t0), stamp(t0.Add(10 * time.Minute))} {
+		if err := os.WriteFile(filepath.Join(dir, "standup", name+".json"), []byte("not a run"), 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	p, err := ListPage(dir, Filter{Hook: "standup", Limit: 20}, "")
+	if err != nil || len(p.Runs) != 20 || !p.More {
+		t.Fatalf("a page read an unreadable run outside it: %v %+v", err, p)
 	}
 }
 

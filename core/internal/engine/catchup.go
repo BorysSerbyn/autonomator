@@ -103,8 +103,7 @@ func (a *App) AddBackfilled(x *Automation, at []time.Time) error {
 	if err := history.SetBackfilled(path, append(had, at...)); err != nil {
 		return err
 	}
-	syncGaps(a, x, nil)
-	return nil
+	return a.findGaps(x, true)
 }
 
 func (a *App) CheckCatchUp(x *Automation) error {
@@ -199,11 +198,10 @@ func (a *App) CatchUp(ctx context.Context, x *Automation, run func(ctx context.C
 			logf("%s: %s failed: %v", name, g.Occurrence, err)
 		}
 		res.Left--
-		syncGaps(a, x, nil)
 		progress()
 	}
 	res.Stopped = ctx.Err() != nil
-	if err := a.settleBackfilled(name); err != nil {
+	if err := a.settleBackfilled(x, time.Now()); err != nil {
 		logf("%s: could not settle backfilled occurrences: %v", name, err)
 	}
 	a.notifyCaughtUp(x, res, time.Now())

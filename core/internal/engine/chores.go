@@ -42,5 +42,17 @@ func pruneHistory(_ context.Context, a *App) error {
 	if err != nil {
 		return err
 	}
-	return history.Prune(a.Layout.History(), time.Now().AddDate(0, 0, -vals.Int("history.retention-days")))
+	now := time.Now()
+	return history.Prune(a.Layout.History(), history.Retention{Before: now.AddDate(0, 0, -vals.Int("history.retention-days")), Most: vals.Int("history.max-runs"),
+		Keeps: func(hook string) time.Time {
+			x, err := a.Runnable(hook)
+			if err != nil {
+				return time.Time{}
+			}
+			c, err := a.RunConfig(x)
+			if err != nil || c.kept() == 0 {
+				return time.Time{}
+			}
+			return now.Add(-c.kept())
+		}})
 }

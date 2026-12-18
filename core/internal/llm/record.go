@@ -14,12 +14,15 @@ import (
 const (
 	CallResultCap = 4 << 10
 	RunResultCap  = 64 << 10
+	CallArgsCap   = 16 << 10
+	MaxCalls      = 200
 )
 
 type Call struct {
 	Tool        string         `json:"tool" desc:"Tool is the prompt's name for it (server/tool when it names the\nserver); report_outcome for the prompt's report."`
 	Server      string         `json:"server,omitempty" desc:"Server is the server offering it (absent for report_outcome)."`
-	Args        map[string]any `json:"args"`
+	Args        map[string]any `json:"args" desc:"Args are its arguments; absent past CallArgsCap, when ArgsSize is their\nsize in bytes."`
+	ArgsSize    int            `json:"argsSize,omitempty"`
 	Write       bool           `json:"write" desc:"Write is whether the tool can change things (not read-only): such\ncalls are intercepted in dry runs, and are also listed in Writes."`
 	At          *time.Time     `json:"at,omitempty" desc:"At is when it was made."`
 	Result      string         `json:"result,omitempty" desc:"Result is what the tool returned (its text; other content as a\nplaceholder), clipped (Truncated) past CallResultCap, or past what's\nleft of RunResultCap; absent when it failed or returned nothing."`
@@ -42,9 +45,9 @@ func (r *Result) startCall(tool, server string, args map[string]any, isWrite boo
 	r.mu.Lock()
 	defer r.mu.Unlock()
 	now := time.Now()
-	kept := redactArgs(args)
+	kept, size := cappedArgs(redactArgs(args))
 	r.ToolCalls++
-	r.Calls = append(r.Calls, Call{Tool: tool, Server: server, Args: kept, Write: isWrite, At: &now})
+	r.Calls = append(r.Calls, Call{Tool: tool, Server: server, Args: kept, ArgsSize: size, Write: isWrite, At: &now})
 	call := len(r.Calls) - 1
 	if isWrite {
 		r.Writes = append(r.Writes, Write{Tool: tool, Server: server, Args: kept})
@@ -56,6 +59,9 @@ func (r *Result) startCall(tool, server string, args map[string]any, isWrite boo
 func (r *Result) endCall(call int, e callEnd) {
 	r.mu.Lock()
 	defer r.mu.Unlock()
+	if e.reauth != nil && r.reauth == nil {
+		r.reauth = e.reauth
+	}
 	c := &r.Calls[call]
 	c.ended, c.Intercepted = true, e.intercepted
 	if e.err != "" {
@@ -80,9 +86,20 @@ func (r *Result) endCall(call int, e callEnd) {
 			r.Writes[i].Error = c.Error
 		}
 	}
-	if e.reauth != nil && r.reauth == nil {
-		r.reauth = e.reauth
+}
+
+func (r *Result) CapCalls() {
+	if over := len(r.Calls) - MaxCalls; over > 0 {
+		r.CallsNotKept += over
+		r.Calls = r.Calls[over:]
 	}
+}
+
+func cappedArgs(args map[string]any) (map[string]any, int) {
+	if b, err := json.Marshal(args); err == nil && len(b) > CallArgsCap {
+		return nil, len(b)
+	}
+	return args, 0
 }
 
 func clip(s string, n int) string {

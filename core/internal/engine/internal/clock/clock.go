@@ -12,6 +12,7 @@ import (
 	"github.com/BorysSerbyn/autonomator/core/internal/atomicfile"
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/dispatch"
 	"github.com/BorysSerbyn/autonomator/core/internal/occurrence"
+	"github.com/BorysSerbyn/autonomator/core/internal/runstatus"
 )
 
 type Hook struct {
@@ -29,6 +30,7 @@ func (h Hook) due(occ occurrence.Actual) dispatch.Due {
 type Clock struct {
 	StatePath string
 	Disp      *dispatch.Dispatcher
+	Skipped   func(hook string, at []time.Time)
 }
 
 func (c *Clock) Tick(ctx context.Context, hooks []Hook, now time.Time) error {
@@ -59,6 +61,7 @@ func (c *Clock) Tick(ctx context.Context, hooks []Hook, now time.Time) error {
 			continue
 		}
 		st.handled(h.Name, exp.At())
+		c.skipped(h, last, exp.At())
 		occ := exp.Act(occurrence.OnEvent)
 		if late, stale := occ.Stale(now, h.Trigger.Staleness); stale {
 			c.Disp.Missed(h.due(occ), late)
@@ -71,6 +74,21 @@ func (c *Clock) Tick(ctx context.Context, hooks []Hook, now time.Time) error {
 	}
 	c.Disp.SubmitAll(ctx, due)
 	return nil
+}
+
+func (c *Clock) skipped(h Hook, since, latest time.Time) {
+	if c.Skipped == nil || h.Keep == 0 {
+		return
+	}
+	var at []time.Time
+	for e := range (occurrence.Listening{Schedule: h.Trigger.Schedule, Since: since}).Replay(h.Name, latest.Add(-time.Nanosecond)) {
+		if at = append(at, e.At()); len(at) == runstatus.MaxGaps {
+			break
+		}
+	}
+	if len(at) > 0 {
+		c.Skipped(h.Name, at)
+	}
 }
 
 func Listening(statePath, hook string) (occurrence.Listening, bool, error) {
