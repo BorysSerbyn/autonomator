@@ -2,6 +2,7 @@ package ui
 
 import (
 	"cmp"
+	"strings"
 	"time"
 
 	"fyne.io/fyne/v2"
@@ -20,21 +21,23 @@ type fire struct {
 	name    string
 	actions func() []contract.Action
 	note    func() string
+	extra   func() *contract.ExtraView
 	now     func() time.Time
 	fired   func()
 
-	dialog *modal
-	fireB  *widget.Button
-	dryB   *widget.Button
-	sample string
-	firing string
-	result *contract.RunOutput
-	err    string
+	dialog    *modal
+	fireB     *widget.Button
+	dryB      *widget.Button
+	sample    string
+	extraText string
+	firing    string
+	result    *contract.RunOutput
+	err       string
 }
 
 func newFire(c cli.CLI, win fyne.Window, async Async, name string, actions func() []contract.Action, note func() string,
-	now func() time.Time, fired func()) *fire {
-	return &fire{cli: c, win: win, async: async, name: name, actions: actions, note: note, now: now, fired: fired}
+	extra func() *contract.ExtraView, now func() time.Time, fired func()) *fire {
+	return &fire{cli: c, win: win, async: async, name: name, actions: actions, note: note, extra: extra, now: now, fired: fired}
 }
 
 func (f *fire) open() {
@@ -63,11 +66,14 @@ func (f *fire) draw() {
 
 func (f *fire) run(action string) {
 	f.firing, f.result, f.err = action, nil, ""
-	event := f.sample
+	args := []string{"--event-json", f.sample}
+	if strings.TrimSpace(f.extraText) != "" {
+		args = append(args, "--extra", f.extraText)
+	}
 	f.draw()
 	f.async(func() func() {
 		var out contract.RunOutput
-		err := f.cli.Await(&out, f.actions(), action, "--event-json", event)
+		err := f.cli.Await(&out, f.actions(), action, args...)
 		return func() {
 			f.firing = ""
 			if err != nil {
@@ -92,6 +98,9 @@ func (f *fire) view() fyne.CanvasObject {
 	objects := []fyne.CanvasObject{
 		secondary("One event as its stream would print it: an id, a type, and optionally at and data. It runs whatever its staleness and rate."),
 		editor}
+	if extra := f.extra(); extra != nil {
+		objects = append(objects, extraEditor(*extra, &f.extraText, nil)...)
+	}
 	if note := f.note(); note != "" {
 		objects = append(objects, secondary(note))
 	}

@@ -21,8 +21,12 @@ import (
 	"github.com/BorysSerbyn/autonomator/core/internal/streams"
 )
 
+const extraUsage = "for this run alone: a prompt gets it as extra instructions after its prompt, which win where they conflict with it; " +
+	"a program, as extra arguments after its own (split at spaces; quotes keep spaces in one)"
+
 func newRunCmd() *cobra.Command {
 	var dryRun bool
+	var extra string
 	cmd := &cobra.Command{
 		Use: "run <" + edge.ClockNoun + ">",
 		Annotations: map[string]string{
@@ -34,9 +38,12 @@ func newRunCmd() *cobra.Command {
 			"run, one that writes is passed --dry-run and one that doesn't runs as it is. It's told what the run is for in " +
 			"$PA_TRIGGER and $PA_FOR, and runs only while trusted, dry runs included. An LLM " + edge.Noun + "'s dry run intercepts " +
 			"its writes and needs no trust. One on a stream's events runs for an event: `" + edge.Tree + " fire` gives it one. The " +
-			"daemon runs it, and its output comes back here as it goes; with the daemon stopped, nothing runs.",
-		Example: "  " + product.Command + " run standup --dry-run   # everything except posting",
-		Args:    cobra.ExactArgs(1),
+			"daemon runs it, and its output comes back here as it goes; with the daemon stopped, nothing runs. --extra gives this " +
+			"run alone something more: a prompt's instructions, or a program's arguments.",
+		Example: "  " + product.Command + " run standup --dry-run   # everything except posting\n" +
+			"  " + product.Command + " run standup --extra 'Only the #eng channel today'\n" +
+			"  " + product.Command + " run backup --extra '--verbose --only photos'",
+		Args: cobra.ExactArgs(1),
 		RunE: withApp(func(cmd *cobra.Command, a *engine.App, args []string) error {
 			var out RunOutput
 			if _, ok, err := remoteAnswer(cmd, a, args, commandKey(cmd), nil, &out); ok {
@@ -49,7 +56,7 @@ func newRunCmd() *cobra.Command {
 			if err != nil {
 				return err
 			}
-			res, err := a.RunByDaemon(cmd.Context(), engine.RunAsked{Name: x.Name(), DryRun: dryRun}, cmd.ErrOrStderr())
+			res, err := a.RunByDaemon(cmd.Context(), engine.RunAsked{Name: x.Name(), DryRun: dryRun, Extra: extra}, cmd.ErrOrStderr())
 			if err != nil {
 				return err
 			}
@@ -57,12 +64,15 @@ func newRunCmd() *cobra.Command {
 		}),
 	}
 	cmd.Flags().BoolVar(&dryRun, "dry-run", false, "intercept every side-effecting tool call (nothing is posted or written); a program that writes gets --dry-run")
+	cmd.Flags().StringVar(&extra, "extra", "", extraUsage)
+	keepFromAgents(cmd, "extra")
 	jsonFlag(cmd.Flags(), RunOutput{})
 	return served(forwarded(lasting(cmd)), false)
 }
 
 func newStartCmd() *cobra.Command {
 	var dryRun bool
+	var extra string
 	cmd := &cobra.Command{
 		Use:   "start <" + edge.ClockNoun + ">",
 		Short: "Start an " + edge.Noun + "'s run (either kind) in the background, returning once run status shows it (frontends: run now)",
@@ -77,7 +87,7 @@ func newStartCmd() *cobra.Command {
 				if err != nil {
 					return StartOutput{}, err
 				}
-				_, err = a.RunByDaemon(cmd.Context(), engine.RunAsked{Name: x.Name(), DryRun: dryRun, Detach: true}, io.Discard)
+				_, err = a.RunByDaemon(cmd.Context(), engine.RunAsked{Name: x.Name(), DryRun: dryRun, Extra: extra, Detach: true}, io.Discard)
 				return StartOutput{Hook: x.Name(), DryRun: dryRun}, err
 			})
 			if err != nil {
@@ -91,12 +101,14 @@ func newStartCmd() *cobra.Command {
 		}),
 	}
 	cmd.Flags().BoolVar(&dryRun, "dry-run", false, "intercept every side-effecting tool call (nothing is posted or written); a program that writes gets --dry-run")
+	cmd.Flags().StringVar(&extra, "extra", "", extraUsage)
+	keepFromAgents(cmd, "extra")
 	jsonFlag(cmd.Flags(), StartOutput{})
 	return served(forwarded(lasting(cmd)), false)
 }
 
 func newFireCmd() *cobra.Command {
-	var event, eventJSON string
+	var event, eventJSON, extra string
 	var dryRun, detach bool
 	cmd := &cobra.Command{
 		Use: "fire <" + edge.Noun + ">",
@@ -108,7 +120,8 @@ func newFireCmd() *cobra.Command {
 		Long: "One on a stream's events has no run now: it runs for an event. fire gives it one, as a line its stream would print (id, type, " +
 			"and optionally at and data), whatever its staleness and rate, and runs it as `run` runs one on a schedule: --dry-run " +
 			"intercepts an LLM " + edge.Noun + "'s writes, and passes --dry-run to a program that writes. A real run needs trust; a " +
-			"program needs it for a dry run too. Its run is recorded with origin manual and the event.",
+			"program needs it for a dry run too. Its run is recorded with origin manual and the event. " +
+			"--extra gives this run alone something more, as `run`'s does.",
 		Example: "  " + product.Command + " " + edge.Tree + " fire open-meet --event sample.json --dry-run\n" +
 			"  echo '{\"id\":\"1\",\"type\":\"meeting.started\",\"data\":{\"link\":\"https://meet.google.com/abc\"}}' | " +
 			product.Command + " " + edge.Tree + " fire open-meet --event -",
@@ -136,7 +149,7 @@ func newFireCmd() *cobra.Command {
 			if err != nil {
 				return err
 			}
-			res, err := a.RunByDaemon(cmd.Context(), engine.RunAsked{Name: x.Name(), DryRun: dryRun, Event: &ev, Detach: detach}, cmd.ErrOrStderr())
+			res, err := a.RunByDaemon(cmd.Context(), engine.RunAsked{Name: x.Name(), DryRun: dryRun, Event: &ev, Extra: extra, Detach: detach}, cmd.ErrOrStderr())
 			if err != nil {
 				return err
 			}
@@ -150,6 +163,8 @@ func newFireCmd() *cobra.Command {
 	cmd.Flags().StringVar(&event, "event", "", "the sample event's file: a JSON object as its stream prints it (- for stdin)")
 	cmd.Flags().StringVar(&eventJSON, "event-json", "", "the sample event itself, as JSON")
 	cmd.Flags().BoolVar(&dryRun, "dry-run", false, "intercept an LLM "+edge.Noun+"'s side-effecting tool calls; a program that writes gets --dry-run")
+	cmd.Flags().StringVar(&extra, "extra", "", extraUsage)
+	keepFromAgents(cmd, "extra")
 	cmd.Flags().BoolVar(&detach, "detach", false, "run it in the background and return once it has started")
 	hideFromMCP(cmd, "event")
 	hideFromMCP(cmd, "detach")

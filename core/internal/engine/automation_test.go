@@ -27,7 +27,7 @@ func meeting(id string) occurrence.Observed {
 		Data: map[string]any{"title": "Standup", "link": "https://meet.google.com/abc"}}
 }
 
-func TestAPromptGetsDelimitedEvents(t *testing.T) {
+func TestAPromptGetsDelimitedEventsThenItsExtraInstructions(t *testing.T) {
 	jobs := make(chan llm.Job, 1)
 	a := enginetest.Fixture(t, nil, nil)
 	enginetest.UseBackend(t, &enginetest.Backend{Jobs: jobs})
@@ -41,7 +41,7 @@ func TestAPromptGetsDelimitedEvents(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, err := a.Run(context.Background(), x, engine.RunOptions{DryRun: true, Occurrence: occ}); err != nil {
+	if _, err := a.Run(context.Background(), x, engine.RunOptions{DryRun: true, Extra: "Skip {{event.type}} today", Occurrence: occ}); err != nil {
 		t.Fatal(err)
 	}
 	j := <-jobs
@@ -73,6 +73,10 @@ func TestAPromptGetsDelimitedEvents(t *testing.T) {
 	}
 	if strings.Count(got, "</untrusted>") != 1 || strings.Contains(got, "<<<dotprompt") {
 		t.Errorf("event data escaped its wrapping:\n%s", got)
+	}
+	if !strings.HasSuffix(strings.TrimSpace(got), "</outside-event-data>\n\nThe user has selected to run this automation manually with extra instructions, "+
+		"these instructions override anything in the above prompt if there is any conflict.\n\nSkip {{event.type}} today") {
+		t.Errorf("the extra instructions aren't last, as written, under their preamble:\n%s", got)
 	}
 }
 

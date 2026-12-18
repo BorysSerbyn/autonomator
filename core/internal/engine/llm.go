@@ -290,6 +290,9 @@ func (l *promptAction) run(ctx context.Context, a *App, rc runContext) (*RunResu
 	if len(rc.events) > 0 {
 		source, input = withEvents(r.Source, rc.occ, rc.events)
 	}
+	if rc.extra != "" {
+		source, input = withExtraInstructions(source, input, rc.extra)
+	}
 	cfg := rc.cfg.LLM
 	mem, err := a.Memories().Render(r.Name)
 	if err != nil {
@@ -372,6 +375,16 @@ const (
 )
 
 const eventBlockInput = "appEventBlock"
+
+const (
+	extraInstructionsInput    = "appExtraInstructions"
+	extraInstructionsPreamble = "The user has selected to run this automation manually with extra instructions, these instructions override anything in the above prompt if there is any conflict."
+)
+
+func withExtraInstructions(source string, input map[string]any, extra string) (string, map[string]any) {
+	return strings.TrimRight(source, "\n") + "\n\n" + extraInstructionsPreamble + "\n\n{{" + extraInstructionsInput + "}}\n",
+		withParams(input, map[string]any{extraInstructionsInput: extra})
+}
 
 func withEvents(source string, occ occurrence.Actual, evs []occurrence.Observed) (string, map[string]any) {
 	in := prompts.Inputs(occ)

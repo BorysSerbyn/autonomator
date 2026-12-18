@@ -5,6 +5,7 @@ import (
 	"context"
 	"errors"
 	"io"
+	"strings"
 	"time"
 
 	"github.com/BorysSerbyn/autonomator/core/internal/occurrence"
@@ -16,6 +17,7 @@ const StartShows = 30 * time.Second
 
 func (p *pipeline) runAsked(ctx context.Context, q RunAsked, log io.Writer) (*RunResult, error) {
 	a := p.a.graph.current()
+	q.Extra = strings.TrimSpace(q.Extra)
 	x, err := a.Runnable(q.Name)
 	if err != nil {
 		return nil, err
@@ -28,11 +30,11 @@ func (p *pipeline) runAsked(ctx context.Context, q RunAsked, log io.Writer) (*Ru
 		return nil, err
 	}
 	if !q.Detach {
-		ask := newRunAsk(ctx, q.DryRun, log)
+		ask := newRunAsk(ctx, q.DryRun, q.Extra, log)
 		p.ask(x, occ, ask)
 		return ask.wait(ctx)
 	}
-	ask := newRunAsk(p.ctx, q.DryRun, logWriter{x.Name()})
+	ask := newRunAsk(p.ctx, q.DryRun, q.Extra, logWriter{x.Name()})
 	p.ask(x, occ, ask)
 	select {
 	case <-ask.begun:
@@ -120,7 +122,7 @@ func (p *pipeline) catchUp(name string, backfill []time.Time) error {
 		defer close(loop.done)
 		defer cancel(nil)
 		_, _ = a.CatchUp(ctx, x, func(ctx context.Context, occ occurrence.Actual) error {
-			ask := newRunAsk(ctx, false, logWriter{name})
+			ask := newRunAsk(ctx, false, "", logWriter{name})
 			p.ask(x, occ, ask)
 			_, err := ask.wait(ctx)
 			return err

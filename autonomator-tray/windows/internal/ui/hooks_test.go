@@ -164,9 +164,13 @@ func TestARoutinesOverviewAndControls(t *testing.T) {
 	mustNotShow(t, c, "When it runs")
 	test.Tap(button(t, c, "Run Now"))
 	test.Tap(button(t, r.Content(), "Dry Run"))
+	test.Tap(button(t, r.Content(), "Run with Instructions…"))
+	all[*widget.Entry](shownDialog(r.win))[0].SetText("Only #eng today")
+	test.Tap(button(t, shownDialog(r.win), "Run"))
 	test.Tap(button(t, r.Content(), "Pause"))
 	test.Tap(button(t, r.Content(), "Delete…"))
-	f.mustHaveRun(t, "start standup --json", "start standup --dry-run --json", "routines pause standup --json",
+	f.mustHaveRun(t, "start standup --json", "start standup --dry-run --json", "start standup --extra Only #eng today --json",
+		"routines pause standup --json",
 		"routines delete standup --json")
 	if !*deleted {
 		t.Error("the window didn't close once deleted")

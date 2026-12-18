@@ -25,15 +25,16 @@ func ranReadOnly(c *cobra.Command) bool {
 }
 
 const (
-	annNotForMCP = "autono/not-for-mcp"
-	annNoTool    = "autono/no-tool"
-	annLasting   = "autono/lasting"
-	annSignsIn   = "autono/signs-in"
-	annPlainText = "autono/plain-text"
-	annAfterTool = "autono/after-tool"
-	annServed    = "autono/served"
-	annServedRO  = "autono/served-read-only"
-	annFileOut   = "autono/file-out"
+	annNotForMCP    = "autono/not-for-mcp"
+	annNotForAgents = "autono/not-for-agents"
+	annNoTool       = "autono/no-tool"
+	annLasting      = "autono/lasting"
+	annSignsIn      = "autono/signs-in"
+	annPlainText    = "autono/plain-text"
+	annAfterTool    = "autono/after-tool"
+	annServed       = "autono/served"
+	annServedRO     = "autono/served-read-only"
+	annFileOut      = "autono/file-out"
 )
 
 func annotate(c *cobra.Command, key, value string) *cobra.Command {
@@ -51,6 +52,12 @@ func hideFromMCP(c *cobra.Command, flag string) {
 }
 
 func hiddenFromMCP(f *pflag.Flag) bool { return len(f.Annotations[annNotForMCP]) > 0 }
+
+func keepFromAgents(c *cobra.Command, flag string) {
+	_ = c.Flags().SetAnnotation(flag, annNotForAgents, []string{"true"})
+}
+
+func keptFromAgents(f *pflag.Flag) bool { return len(f.Annotations[annNotForAgents]) > 0 }
 
 const (
 	annViaStdin = "autono/via-stdin"

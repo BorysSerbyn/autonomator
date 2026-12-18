@@ -721,6 +721,10 @@
           "type": "string",
           "description": "Occurrence is the one time it was due that the run is about: its\nFor (occurrence.Key) on a schedule, or its event (\u003cstream\u003e:\u003cevent ID\u003e,\nits batch's latest) on events."
         },
+        "extra": {
+          "type": "string",
+          "description": "Extra is what it was run by hand with, for that run alone: a prompt's\nextra instructions, or a program's extra arguments."
+        },
         "dismissed": {
           "type": "boolean",
           "description": "Dismissed is true, when it's shown, for a run whose occurrence I\ndismissed; never kept."

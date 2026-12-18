@@ -148,6 +148,12 @@ type ExternalAppScript struct {
 	Checksum string `json:"checksum,omitempty"`
 }
 
+type ExtraView struct {
+	Label string `json:"label"`
+	Title string `json:"title"`
+	Note  string `json:"note"`
+}
+
 type Fact struct {
 	Label string `json:"label"`
 	Text  string `json:"text"`
@@ -200,6 +206,7 @@ type HookView struct {
 	SampleEvent   string          `json:"sampleEvent,omitempty"`
 	ReadOnlyNote  string          `json:"readOnlyNote"`
 	FireNote      string          `json:"fireNote,omitempty"`
+	Extra         *ExtraView      `json:"extra,omitempty"`
 	When          string          `json:"when"`
 	EachRunText   string          `json:"eachRunText,omitempty"`
 	RateText      string          `json:"rateText,omitempty"`
@@ -589,6 +596,7 @@ type RunStatusRun struct {
 	OccurrenceID string     `json:"occurrenceId,omitempty"`
 	For          *time.Time `json:"for,omitempty"`
 	Occurrence   string     `json:"occurrence,omitempty"`
+	Extra        string     `json:"extra,omitempty"`
 	Dismissed    bool       `json:"dismissed,omitempty"`
 	SessionID    string     `json:"sessionId,omitempty"`
 	Backend      string     `json:"backend,omitempty"`

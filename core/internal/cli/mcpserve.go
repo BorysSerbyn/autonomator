@@ -21,6 +21,7 @@ import (
 	"github.com/BorysSerbyn/autonomator/core/pluginapi"
 	sdk "github.com/modelcontextprotocol/go-sdk/mcp"
 	"github.com/spf13/cobra"
+	"github.com/spf13/pflag"
 )
 
 func newMCPServeCmd() *cobra.Command {
@@ -170,13 +171,14 @@ func (s *autonomatorServer) toolsFor(c *cobra.Command, key string) []cliTool {
 		return nil
 	}
 	roFlag := c.Annotations[annReadOnlyWith]
-	noFlags := c.Annotations[annSignsIn] != ""
+	signsIn := c.Annotations[annSignsIn] != ""
+	leftOut := func(f *pflag.Flag) bool { return signsIn || keptFromAgents(f) }
 	var out []cliTool
-	if base := newTool(c, key, toolName(strings.Fields(key)...), isReadOnly(c), roFlag, "", noFlags); !s.readOnly || base.ro {
+	if base := newTool(c, key, toolName(strings.Fields(key)...), isReadOnly(c), roFlag, "", leftOut); !s.readOnly || base.ro {
 		out = append(out, base)
 	}
 	if roFlag != "" && c.Flags().Lookup(roFlag) != nil {
-		out = append(out, newTool(c, key, toolName(append(strings.Fields(key), roFlag)...), true, roFlag, roFlag, noFlags))
+		out = append(out, newTool(c, key, toolName(append(strings.Fields(key), roFlag)...), true, roFlag, roFlag, leftOut))
 	}
 	for i := range out {
 		out[i].jsonOut = out[i].jsonOut && c.Annotations[annPlainText] == ""

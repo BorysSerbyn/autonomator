@@ -20,6 +20,7 @@ func Hook(f engine.HookFacts, now time.Time) HookView {
 	said := hookSays(hookWording{onEvents: onEvents, program: v.Program != nil, description: v.Description, schedule: v.ScheduleText, on: on, batch: v.Batch})
 	v.AccessTitle, v.FileTitle = said.accessTitle, said.fileTitle
 	v.About, v.FireNote, v.BatchText = said.about, said.fireNote, said.batchText
+	v.Extra = &said.extra
 	v.ListText = listText(onEvents, v.ScheduleText, v.When)
 	v.ReadOnlyNote = readOnlyNote(v.Name)
 	if v.Actions.Has("memories") {

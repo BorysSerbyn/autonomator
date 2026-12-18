@@ -49,7 +49,7 @@ func (e *Entry) Qualify(of func(*string)) {
 
 func (e *Entry) Public() *Entry {
 	public := &Entry{Run: e.Run}
-	public.SessionID, public.Folder, public.Backend = "", "", ""
+	public.SessionID, public.Folder, public.Backend, public.Extra = "", "", "", ""
 	if r := e.Result; r != nil {
 		public.Result = &llm.Result{Text: r.Text, Outcome: r.Outcome, Reason: r.Reason}
 	}
@@ -80,6 +80,9 @@ func (e *Entry) WriteText(w io.Writer) {
 	}
 	if e.Reason != "" {
 		fmt.Fprintf(w, "  reason    %s\n", e.Reason)
+	}
+	if e.Extra != "" {
+		fmt.Fprintf(w, "  extra     %s\n", e.Extra)
 	}
 	for _, k := range []string{"today", "since"} {
 		if v, ok := e.Inputs[k]; ok {

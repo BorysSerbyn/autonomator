@@ -14,6 +14,7 @@ import (
 type runAsk struct {
 	ctx                  context.Context
 	dryRun               bool
+	extra                string
 	log                  io.Writer
 	begun                chan struct{}
 	done                 chan struct{}
@@ -22,8 +23,8 @@ type runAsk struct {
 	err                  error
 }
 
-func newRunAsk(ctx context.Context, dryRun bool, log io.Writer) *runAsk {
-	return &runAsk{ctx: ctx, dryRun: dryRun, log: log, begun: make(chan struct{}), done: make(chan struct{})}
+func newRunAsk(ctx context.Context, dryRun bool, extra string, log io.Writer) *runAsk {
+	return &runAsk{ctx: ctx, dryRun: dryRun, extra: extra, log: log, begun: make(chan struct{}), done: make(chan struct{})}
 }
 
 func askedBy(d dispatch.Due) *runAsk {
@@ -76,7 +77,7 @@ func (r *automationAction) Run(ctx context.Context, a *App, d dispatch.Due, note
 		ctx, cancel = context.WithCancelCause(ctx)
 		defer cancel(nil)
 		defer context.AfterFunc(ask.ctx, func() { cancel(context.Cause(ask.ctx)) })()
-		o.DryRun, o.Log = ask.dryRun, ask.log
+		o.DryRun, o.Extra, o.Log = ask.dryRun, ask.extra, ask.log
 		ask.begin()
 	}
 	logf("%s: running %s", name, d.Occurrence.ForText())

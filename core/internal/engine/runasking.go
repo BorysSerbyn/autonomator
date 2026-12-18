@@ -12,6 +12,7 @@ type RunAsked struct {
 	DryRun bool                 `json:"dryRun,omitempty"`
 	Event  *occurrence.Observed `json:"event,omitempty"`
 	Detach bool                 `json:"detach,omitempty"`
+	Extra  string               `json:"extra,omitempty"`
 }
 
 type connLog struct{ conn *serve.Conn }

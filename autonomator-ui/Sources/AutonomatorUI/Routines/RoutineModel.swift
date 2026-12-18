@@ -41,6 +41,7 @@ final class RoutineModel: ObservableObject {
     private var pendingChanges: AnyCancellable?
     var working: Bool { pending.busy }
     @Published var sampleEvent = ""
+    @Published var extraText = ""
     @Published var firing: Bool?
     @Published var fireResult: FireOutput?
     @Published var fireError: String?
@@ -209,6 +210,12 @@ final class RoutineModel: ObservableObject {
         control("dry-run", "Starting dry run…")
     }
 
+    func runWithExtra(dryRun: Bool) {
+        control(
+            dryRun ? "dry-run" : "run", dryRun ? "Starting dry run…" : "Starting…",
+            arguments: ["--extra", extraText])
+    }
+
     func stop() {
         control("stop", "Stopping…")
     }
@@ -222,12 +229,13 @@ final class RoutineModel: ObservableObject {
     }
 
     private func control(
-        _ action: String, _ label: String, reads: Bool = true, then: @escaping () -> Void = {}
+        _ action: String, _ label: String, arguments: [String] = [], reads: Bool = true,
+        then: @escaping () -> Void = {}
     ) {
         let (cli, taken) = (cli, detail?.action(action))
         Task {
             let failure = await pending.run(action, label: label, then: { if reads { await readDetail(withSettings: true) } }) {
-                await cli.background { $0.take(taken) }?.message
+                await cli.background { $0.take(taken, arguments) }?.message
             }
             actionError = failure
             if failure == nil { then() }
@@ -239,10 +247,10 @@ final class RoutineModel: ObservableObject {
         fireResult = nil
         fireError = nil
         let fire = detail?.action(dryRun ? "fire-dry-run" : "fire")
-        let event = sampleEvent
+        let arguments = ["--event-json", sampleEvent] + (extraGiven ? ["--extra", extraText] : [])
         Task {
             let result = await cli.background {
-                $0.take(FireOutput.self, fire, ["--event-json", event], timeout: .infinity)
+                $0.take(FireOutput.self, fire, arguments, timeout: .infinity)
             }
             firing = nil
             switch result {
@@ -252,6 +260,8 @@ final class RoutineModel: ObservableObject {
             if !dryRun { loadRuns() }
         }
     }
+
+    var extraGiven: Bool { !extraText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty }
 
     func set(_ key: String, _ text: String) {
         apply(key) { $0.settingsSet(key, value: text) }

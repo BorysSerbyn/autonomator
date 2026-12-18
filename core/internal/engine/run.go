@@ -26,6 +26,7 @@ import (
 
 type RunOptions struct {
 	DryRun     bool
+	Extra      string
 	Occurrence occurrence.Actual
 	QueuedAt   *time.Time
 	StaleAfter time.Time
@@ -80,7 +81,7 @@ func (a *App) Run(ctx context.Context, x *Automation, o RunOptions) (*RunResult,
 	if err != nil {
 		return nil, err
 	}
-	ask := newRunAsk(ctx, o.DryRun, o.Log)
+	ask := newRunAsk(ctx, o.DryRun, o.Extra, o.Log)
 	n.hook.run(ctx, a, dispatch.Due{Occurrence: occ, Staleness: staleness, QueuedAt: o.QueuedAt, Asked: ask}, a.hookRan(x.Name(), occ))
 	return ask.wait(context.Background())
 }
@@ -96,7 +97,7 @@ func (a *App) run(ctx context.Context, x *Automation, o RunOptions, note func(ru
 	if err := a.CheckRun(x, o.DryRun); err != nil {
 		return nil, err
 	}
-	r := &runRecord{a: a, x: x, occ: occ, dryRun: o.DryRun, queuedAt: o.QueuedAt, live: runstatus.Run{Folder: cfg.WorkFolder}, note: note}
+	r := &runRecord{a: a, x: x, occ: occ, dryRun: o.DryRun, queuedAt: o.QueuedAt, live: runstatus.Run{Folder: cfg.WorkFolder, Extra: o.Extra}, note: note}
 	release, err := takeTurn(ctx, a, x, o.DryRun, func(reason string) {
 		if r.queuedAt == nil {
 			r.queuedAt = &called
@@ -144,7 +145,7 @@ func (a *App) run(ctx context.Context, x *Automation, o RunOptions, note func(ru
 	runCtx, cancel := context.WithDeadline(ctx, deadline)
 	defer cancel()
 	res, err := carryOut(runCtx, a, x, runContext{
-		occ: occ, started: started, dryRun: o.DryRun, log: o.Log, cfg: cfg, id: id,
+		occ: occ, started: started, dryRun: o.DryRun, extra: o.Extra, log: o.Log, cfg: cfg, id: id,
 		note: func(change func(*runstatus.Run)) {
 			change(&r.live)
 			r.record(running)
@@ -176,7 +177,7 @@ type runRecord struct {
 }
 
 func (r *runRecord) withLive(run runstatus.Run) runstatus.Run {
-	run.SessionID, run.Folder, run.QueuedAt, run.Backend = r.live.SessionID, r.live.Folder, r.queuedAt, r.live.Backend
+	run.SessionID, run.Folder, run.QueuedAt, run.Backend, run.Extra = r.live.SessionID, r.live.Folder, r.queuedAt, r.live.Backend, r.live.Extra
 	run.ID = cmp.Or(run.ID, r.live.ID)
 	return run
 }
@@ -189,7 +190,7 @@ func (r *runRecord) record(run runstatus.Run) {
 
 func (r *runRecord) finish(run runstatus.Run, res *RunResult) {
 	if !r.dryRun {
-		archive(r.a, forOccurrence(r.withLive(run), r.occ), r.occ.Observed(), res)
+		archive(r.a, history.Entry{Run: forOccurrence(r.withLive(run), r.occ), Events: r.occ.Observed()}, res)
 	}
 }
 
@@ -216,16 +217,16 @@ func forOccurrence(run runstatus.Run, o occurrence.Actual) runstatus.Run {
 
 func recordRun(a *App, occ occurrence.Actual, run runstatus.Run) {
 	if _, err := a.Runnable(occ.Hook()); err == nil {
-		archive(a, forOccurrence(run, occ), occ.Observed(), nil)
+		archive(a, history.Entry{Run: forOccurrence(run, occ), Events: occ.Observed()}, nil)
 	}
 }
 
-func archive(a *App, run runstatus.Run, events []occurrence.Observed, res *RunResult) {
+func archive(a *App, e history.Entry, res *RunResult) {
 	var err error
-	if run.ID == "" {
-		run.ID, err = history.Reserve(a.Layout.History(), run.Hook, run.StartedAt)
+	if e.ID == "" {
+		e.ID, err = history.Reserve(a.Layout.History(), e.Hook, e.StartedAt)
 	}
-	e := history.Entry{Run: run, Events: events}
+	run := e.Run
 	if res != nil {
 		e.Inputs, e.Result, e.Program = res.Inputs, res.Agent, res.Program
 	}

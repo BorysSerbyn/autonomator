@@ -47,7 +47,7 @@ func toolName(parts ...string) string {
 	return strings.ReplaceAll(strings.Join(parts, "_"), "-", "_")
 }
 
-func newTool(c *cobra.Command, key, name string, ro bool, roFlag, forced string, noFlags bool) cliTool {
+func newTool(c *cobra.Command, key, name string, ro bool, roFlag, forced string, leftOut func(*pflag.Flag) bool) cliTool {
 	t := cliTool{cmd: c, key: key, flags: map[string]*pflag.Flag{}, ro: ro, jsonOut: c.Flag("json") != nil}
 	props := map[string]any{}
 	var required []string
@@ -67,7 +67,7 @@ func newTool(c *cobra.Command, key, name string, ro bool, roFlag, forced string,
 	}
 	c.LocalFlags().VisitAll(func(f *pflag.Flag) {
 		switch {
-		case noFlags, f.Hidden, f.Name == "help", f.Name == "json", hiddenFromMCP(f):
+		case leftOut(f), f.Hidden, f.Name == "help", f.Name == "json", hiddenFromMCP(f):
 			return
 		case f.Name == roFlag:
 			return
@@ -216,7 +216,7 @@ func (t cliTool) argv(configPath string, args map[string]any, extra ...string) (
 
 func servedTool(c *cobra.Command) cliTool {
 	key := commandKey(c)
-	return newTool(c, key, key, isReadOnly(c), "", "", false)
+	return newTool(c, key, key, isReadOnly(c), "", "", func(*pflag.Flag) bool { return false })
 }
 
 func (t cliTool) command(ctx context.Context, exe string, env []string, configPath string, args map[string]any, extra ...string) (*exec.Cmd, error) {

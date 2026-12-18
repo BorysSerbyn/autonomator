@@ -41,7 +41,7 @@ A routine, a program or a hook that's off or not trusted has **Turn On…**: on 
 A routine's, a program's, a hook's or a stream's screen shows what it needs too: a banner while a permission isn't allowed (it won't run until it is), with **Grant…**, and every permission's state under **Permissions** in its Overview. A red-dot reason about a missing permission opens that screen.
 
 ## A routine's screen
-- **Controls**: each says what it's doing once clicked ("Starting…", "Stopping…") until it shows, and the others wait meanwhile. **Run Now** (its arrow offers **Dry Run**), **Stop** while it runs or waits its turn, **Turn On…** while it's off or not trusted (see [[#Turning one on]]), else **Pause**, and **Delete…** under the `…` menu (its file, settings, trust and memories go; its run history stays)
+- **Controls**: each says what it's doing once clicked ("Starting…", "Stopping…") until it shows, and the others wait meanwhile. **Run Now** (its arrow offers **Dry Run**, and **Run with Instructions…**: a box for extra instructions, for this run alone, with **Dry Run** and **Run**; a program's is **Run with Arguments…**), **Stop** while it runs or waits its turn, **Turn On…** while it's off or not trusted (see [[#Turning one on]]), else **Pause**, and **Delete…** under the `…` menu (its file, settings, trust and memories go; its run history stays)
 - **Overview**: last and next run, why it can't be scheduled, its schedule with a days-and-time picker or custom cron (applied on **Save**), and what it can reach (tinted tools write)
 - **Runs**: each run with its outcome, final text, writes and every tool call with what it returned (folded until opened); **Open Report** opens a readable report
 - **Memories**: what this routine is told to remember; add and remove them
@@ -61,7 +61,7 @@ Every routine and hook in one list, prompts and programs together, each with its
 
 ## A hook's screen
 A routine's screen (or a program's, for a program hook), but:
-- **Fire…** in place of Run Now: one event as JSON, as its stream would print it (it starts with the type the hook acts on), with **Dry Run** and **Fire**, then how the run went. A program hook needs trusting even for a dry run; an LLM hook's dry run doesn't. A real fire shows in **Runs**
+- **Fire…** in place of Run Now: one event as JSON, as its stream would print it (it starts with the type the hook acts on), and optionally extra instructions (a program hook's: arguments), with **Dry Run** and **Fire**, then how the run went. A program hook needs trusting even for a dry run; an LLM hook's dry run doesn't. A real fire shows in **Runs**
 - **Turn On…** while it's off, or it or its stream isn't trusted: its review covers its stream, and its confirm trusts both and turns it on ([[#Turning one on]]); else **Pause**. No schedule and no next run
 - **When it runs**: "When A meeting starts (from calendar)", with its stream's state when it's paused or failing; open it for its stream (click to open it), the event type, batches, staleness and rate
 - **Runs**: each run's origin (`event`, `catch-up` when caught up, or `manual` when fired) and the events it ran for: type, time, stream and data, shown as plain text

@@ -12,6 +12,7 @@ Back to [[Home]]. See also [[Spec/Requirements/Functional/Agentic Functional Req
 - **Schedule per routine**: a cron schedule in local time, changeable without editing the file; a routine without one runs only by hand
 - **Pause and resume**: any routine can be stopped from running on its schedule and started again without removing it
 - **Run now**: any routine can be run on demand, in the terminal or in the background, as a dry run or for real
+- **Something extra, for one run**: a run by hand (run now, or firing a hook) can be given something for that run alone (`--extra`): a prompt gets it as extra instructions after its prompt, under a line saying I ran it by hand with them and that they override the prompt where the two conflict; a program gets it as extra arguments after its own (and after `--dry-run`), split at spaces, with quotes keeping spaces in one. The run's record keeps it
 - **Backfill**: any routine can be run as of past days or times ([[#Backfill]])
 - **Stop**: a run in progress or waiting its turn can be stopped; it's recorded as stopped, not failed
 - **Missed runs**: if the computer is asleep or off at a scheduled time, the routine runs when the computer is next fully awake (not in a Mac's maintenance wake, which sleeps again within seconds), unless that's later than the routine's staleness window; then it's recorded as missed
@@ -234,7 +235,7 @@ Managing the app is possible entirely from macOS's menu bar app (autonomator-ui)
   - its schedule in plain words (e.g. "At 09:20, Monday through Friday"), edited with a days-and-time picker or a custom cron
   - what it can reach (trusting it is turning it on, above)
   - its runs: what each did, its tool calls and writes, and its output; every block of a run's text (its reply or reason, a tool's arguments and result, a program's output, an event's data) can be selected, and has a copy button
-  - controls: run now or dry run, stop, pause/resume, delete
+  - controls: run now or dry run, stop, pause/resume, delete; run now's menu also runs it with extra instructions (a program: arguments), written in a box, as a dry run or for real
   - **Export Logs…** (the zip, shown in the file manager) and **Report a Bug…**: a title, what happened, and **Attach logs** (off until I tick it, saying the logs hold the runs' text and tool results); it opens the issue in my browser, saying it's filed from my GitHub account and public on a public repository, and after it, which file to drag onto the issue
   - its memories (see, add, remove) and its own settings
   - for a program, the same screen with only these differences:
@@ -246,7 +247,7 @@ Managing the app is possible entirely from macOS's menu bar app (autonomator-ui)
     - no memories or model
 - **Automations**: one list, routines and hooks together, each with its icon (a clock or a bolt), its health, what sets it off in words (a routine's schedule and next run, a hook's events and its stream's last event, as the core says them), whether it's on, and its last run; and every stream: how it runs, whether it's trusted or paused, the hooks listening, and why it's failing; how to add one
 - **A hook's screen**: a routine's (a program's, for a program hook), with only these differences:
-  - fire with a sample event (written as JSON), as a dry run or for real, in place of run now; pause and resume turn it off and on; no schedule or next run
+  - fire with a sample event (written as JSON), and optionally extra instructions (a program: arguments), as a dry run or for real, in place of run now; pause and resume turn it off and on; no schedule or next run
   - what it acts on: its stream (its state, opening its screen), the event type, batches, staleness and rate
   - its review covers its stream; when it runs is a line (its stream, the event type), with the rest folded
   - each run's events (type, time, data), shown as plain text

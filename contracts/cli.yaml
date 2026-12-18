@@ -202,6 +202,9 @@ commands:
       - name: --event-json
         type: string
         usage: the sample event itself, as JSON
+      - name: --extra
+        type: string
+        usage: 'for this run alone: a prompt gets it as extra instructions after its prompt, which win where they conflict with it; a program, as extra arguments after its own (split at spaces; quotes keep spaces in one)'
       - name: --json
         type: bool
         usage: machine-readable output
@@ -657,11 +660,17 @@ commands:
   - command: run
     usage: autono run <routine> [flags]
     summary: Run an automation now (either kind), whatever its schedule and enabled flag
-    example: 'autono run standup --dry-run   # everything except posting'
+    example: |-
+      autono run standup --dry-run   # everything except posting
+      autono run standup --extra 'Only the #eng channel today'
+      autono run backup --extra '--verbose --only photos'
     flags:
       - name: --dry-run
         type: bool
         usage: intercept every side-effecting tool call (nothing is posted or written); a program that writes gets --dry-run
+      - name: --extra
+        type: string
+        usage: 'for this run alone: a prompt gets it as extra instructions after its prompt, which win where they conflict with it; a program, as extra arguments after its own (split at spaces; quotes keep spaces in one)'
       - name: --json
         type: bool
         usage: machine-readable output
@@ -793,6 +802,9 @@ commands:
       - name: --dry-run
         type: bool
         usage: intercept every side-effecting tool call (nothing is posted or written); a program that writes gets --dry-run
+      - name: --extra
+        type: string
+        usage: 'for this run alone: a prompt gets it as extra instructions after its prompt, which win where they conflict with it; a program, as extra arguments after its own (split at spaces; quotes keep spaces in one)'
       - name: --json
         type: bool
         usage: machine-readable output

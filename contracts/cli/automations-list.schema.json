@@ -286,6 +286,29 @@
       ],
       "description": "ExternalAppScript is an app's start or stop script, by its checksum."
     },
+    "ExtraView": {
+      "properties": {
+        "label": {
+          "type": "string",
+          "description": "Label is the menu item that opens the box to run it with them (\"Run with\nInstructions…\")."
+        },
+        "title": {
+          "type": "string",
+          "description": "Title heads the box they're written in (\"Extra instructions\"; on\nevents, where Fire offers it beside the sample, \"(optional)\" too)."
+        },
+        "note": {
+          "type": "string",
+          "description": "Note says what's done with them."
+        }
+      },
+      "additionalProperties": false,
+      "type": "object",
+      "required": [
+        "label",
+        "title",
+        "note"
+      ]
+    },
     "Fact": {
       "properties": {
         "label": {
@@ -482,6 +505,10 @@
         "fireNote": {
           "type": "string",
           "description": "FireNote says, on events, what a dry run with a sample event needs."
+        },
+        "extra": {
+          "$ref": "#/$defs/ExtraView",
+          "description": "Extra says, in words, what a run by hand can be given for that run\nalone (start's, run's and fire's --extra): a prompt's extra\ninstructions, a program's extra arguments. Absent from an older core."
         },
         "when": {
           "type": "string",
@@ -1085,6 +1112,10 @@
         "occurrence": {
           "type": "string",
           "description": "Occurrence is the one time it was due that the run is about: its\nFor (occurrence.Key) on a schedule, or its event (\u003cstream\u003e:\u003cevent ID\u003e,\nits batch's latest) on events."
+        },
+        "extra": {
+          "type": "string",
+          "description": "Extra is what it was run by hand with, for that run alone: a prompt's\nextra instructions, or a program's extra arguments."
         },
         "dismissed": {
           "type": "boolean",
