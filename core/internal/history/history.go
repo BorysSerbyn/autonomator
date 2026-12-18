@@ -12,110 +12,179 @@ import (
 	"strings"
 	"time"
 
-	"github.com/BorysSerbyn/autonomator/core/internal/words"
-
-	"github.com/BorysSerbyn/autonomator/core/internal/said"
-
 	"github.com/BorysSerbyn/autonomator/core/internal/atomicfile"
-	"github.com/BorysSerbyn/autonomator/core/internal/llm"
-	"github.com/BorysSerbyn/autonomator/core/internal/occurrence"
-	"github.com/BorysSerbyn/autonomator/core/internal/programs"
+	"github.com/BorysSerbyn/autonomator/core/internal/names"
 	"github.com/BorysSerbyn/autonomator/core/internal/runstatus"
+	"github.com/BorysSerbyn/autonomator/core/internal/said"
+	"github.com/BorysSerbyn/autonomator/core/internal/words"
 )
 
-const stampLayout = "2006-01-02T150405"
+const (
+	utcStamp   = "2006-01-02T150405.999999999Z"
+	localStamp = "2006-01-02T150405"
+	ext        = ".json"
+)
 
-func stamp(started time.Time) string {
-	started = started.UTC()
-	if started.Nanosecond() == 0 {
-		return started.Format(stampLayout) + "Z"
+type file struct {
+	at   time.Time
+	hook string
+	id   string
+}
+
+func order(a, b file) int { return cmp.Or(a.at.Compare(b.at), strings.Compare(a.id, b.id)) }
+
+func RunID(hook string, started time.Time) string { return idAt(hook, started.Truncate(time.Second)) }
+
+func idAt(hook string, at time.Time) string { return hook + "/" + at.UTC().Format(utcStamp) }
+
+func named(id string) (file, error) {
+	hook, name, _ := strings.Cut(id, "/")
+	at, err := time.Parse(utcStamp, name)
+	if err != nil {
+		at, err = time.ParseInLocation(localStamp, name, time.Local)
 	}
-	return started.Format(stampLayout+".000000000") + "Z"
-}
-
-func startOf(name string) (time.Time, bool) {
-	in := time.Local
-	if utc, ok := strings.CutSuffix(name, "Z"); ok {
-		name, in = utc, time.UTC
+	if err != nil || !names.Valid(hook) {
+		return file{}, said.Errorf("run id %q: want <%s>/<started>, e.g. standup/2026-11-19T172022Z", id, said.NounOf(""))
 	}
-	t, err := time.ParseInLocation(stampLayout, name, in)
-	return t, err == nil
+	return file{at, hook, id}, nil
 }
 
-func RunID(hook string, started time.Time) string {
-	return hook + "/" + stamp(started)
-}
+func path(dir, id string) string { return filepath.Join(dir, filepath.FromSlash(id)+ext) }
 
-type Entry struct {
-	runstatus.Run
-	Inputs        map[string]any        `json:"inputs,omitempty" desc:"Inputs it ran with (e.g. today, since): what the run covered."`
-	Result        *llm.Result           `json:"result,omitempty" desc:"Result is the agent's result, for a prompt's runs that got as far as\nthe model."`
-	Program       *programs.Execution   `json:"program,omitempty" desc:"Program is how a program's run went, for runs that got as far as\nstarting it."`
-	Events        []occurrence.Observed `json:"events,omitempty" desc:"Events are what a run on events was for: the event (a batch: the\nevents) its stream printed, or the sample it was run with; a batch's\nnewest, up to EventsCap of them."`
-	EventsNotKept int                   `json:"eventsNotKept,omitempty" desc:"EventsNotKept is how many of a batch's oldest events weren't kept, past EventsCap."`
-}
-
-const EventsCap = 256 << 10
-
-func (e *Entry) capEvents() {
-	size := 0
-	for i := len(e.Events) - 1; i >= 0; i-- {
-		b, _ := json.Marshal(e.Events[i])
-		if size += len(b); size > EventsCap && i < len(e.Events)-1 {
-			e.EventsNotKept += i + 1
-			e.Events = e.Events[i+1:]
-			return
+func index(dir, hook string, from time.Time) ([]file, error) {
+	hooks := []string{hook}
+	if hook == "" {
+		hooks = nil
+		dirs, err := readDir(dir)
+		if err != nil {
+			return nil, err
+		}
+		for _, d := range dirs {
+			if d.IsDir() {
+				hooks = append(hooks, d.Name())
+			}
+		}
+	} else if !names.Valid(hook) {
+		return nil, noneNamed(hook)
+	}
+	var files []file
+	for _, h := range hooks {
+		entries, err := readDir(filepath.Join(dir, h))
+		if err != nil {
+			return nil, err
+		}
+		for _, n := range entries {
+			name, isJSON := strings.CutSuffix(n.Name(), ext)
+			if f, err := named(h + "/" + name); isJSON && err == nil && !f.at.Before(from.Truncate(time.Second)) {
+				files = append(files, f)
+			}
 		}
 	}
+	slices.SortFunc(files, order)
+	return files, nil
 }
 
-type Summary struct {
-	runstatus.Run
-	ToolCalls int     `json:"toolCalls,omitempty"`
-	CostUSD   float64 `json:"costUsd,omitempty" desc:"CostUSD is the run's cost at API list prices: runs on Anthropic's API only (a Claude\nplan's runs have no cost)."`
-}
+func noneNamed(hook string) error { return said.Errorf("no %s is named %q", said.NounOf(""), hook) }
 
-func (e *Entry) Summary() Summary {
-	s := Summary{Run: e.Run}
-	if r := e.Result; r != nil {
-		s.ToolCalls, s.CostUSD, s.Backend = r.ToolCalls, r.CostUSD, r.Backend
+func readDir(dir string) ([]fs.DirEntry, error) {
+	entries, err := os.ReadDir(dir)
+	if errors.Is(err, fs.ErrNotExist) {
+		return nil, nil
 	}
-	return s
+	return entries, err
 }
 
 func Reserve(dir, hook string, started time.Time) (string, error) {
-	if !plainName(hook) {
-		return "", said.Errorf("no %s is named %q", said.NounOf(""), hook)
+	if !names.Valid(hook) {
+		return "", noneNamed(hook)
 	}
 	if err := os.MkdirAll(filepath.Join(dir, hook), 0o700); err != nil {
 		return "", err
 	}
-	for t := started; ; t = t.Add(time.Nanosecond) {
-		f, err := os.OpenFile(filepath.Join(dir, hook, stamp(t)+".json"), os.O_CREATE|os.O_EXCL|os.O_WRONLY, 0o600)
-		if errors.Is(err, fs.ErrExist) {
-			continue
+	for at := started.Truncate(time.Second); ; at = at.Add(1) {
+		f, err := os.OpenFile(path(dir, idAt(hook, at)), os.O_CREATE|os.O_EXCL|os.O_WRONLY, 0o600)
+		if err == nil {
+			return idAt(hook, at), f.Close()
 		}
-		if err != nil {
+		if !errors.Is(err, fs.ErrExist) {
 			return "", err
 		}
-		return RunID(hook, t), f.Close()
 	}
 }
 
 func Save(dir string, e Entry) error {
+	var err error
 	if e.ID == "" {
-		id, err := Reserve(dir, e.Hook, e.StartedAt)
-		if err != nil {
-			return err
+		e.ID, err = Reserve(dir, e.Hook, e.StartedAt)
+	} else if f, bad := named(e.ID); bad != nil || f.hook != e.Hook {
+		err = fmt.Errorf("%s isn't a run of %s", e.ID, e.Hook)
+	}
+	if err != nil {
+		return err
+	}
+	e.Events, e.EventsNotKept = newest(e.Events)
+	return atomicfile.WriteJSON(path(dir, e.ID), e)
+}
+
+var errNoRun = errors.New("no such run")
+
+func Get(dir, id string) (*Entry, error) {
+	var e Entry
+	if err := read(dir, id, &e, &e.Run); err != nil {
+		return nil, err
+	}
+	return &e, nil
+}
+
+func read(dir, id string, v any, run *runstatus.Run) error {
+	if _, err := named(id); err != nil {
+		return err
+	}
+	b, err := os.ReadFile(path(dir, id))
+	if errors.Is(err, fs.ErrNotExist) || err == nil && len(b) == 0 {
+		return fmt.Errorf("%w: %s", errNoRun, id)
+	}
+	if err == nil {
+		err = json.Unmarshal(b, v)
+	}
+	if err != nil {
+		return fmt.Errorf("run %s can't be read: %w", id, err)
+	}
+	run.ID, run.Health, run.Reason = id, run.Outcome.Health(), words.Clip(run.Reason, words.LineCap)
+	return nil
+}
+
+func summary(dir, id string) (Summary, error) {
+	var s struct {
+		Summary
+		Result *struct {
+			ToolCalls int     `json:"toolCalls"`
+			CostUSD   float64 `json:"costUsd"`
+			Backend   string  `json:"backend"`
+		} `json:"result"`
+	}
+	if err := read(dir, id, &s, &s.Run); err != nil {
+		return Summary{}, err
+	}
+	if r := s.Result; r != nil {
+		s.ToolCalls, s.CostUSD, s.Backend = r.ToolCalls, r.CostUSD, cmp.Or(r.Backend, s.Backend)
+	}
+	return s.Summary, nil
+}
+
+func Scan(dir, hook string, from time.Time, visit func(Summary)) error {
+	files, listed := index(dir, hook, from)
+	errs := []error{listed}
+	for _, f := range files {
+		s, err := summary(dir, f.id)
+		switch {
+		case err == nil && !s.StartedAt.Before(from):
+			visit(s)
+		case err != nil && !errors.Is(err, errNoRun):
+			errs = append(errs, err)
 		}
-		e.ID = id
 	}
-	hook, started, ok := strings.Cut(e.ID, "/")
-	if !ok || hook != e.Hook || !plainName(started) {
-		return fmt.Errorf("run id %q isn't a run of %s", e.ID, e.Hook)
-	}
-	e.capEvents()
-	return atomicfile.WriteJSON(filepath.Join(dir, hook, started+".json"), e)
+	return errors.Join(errs...)
 }
 
 type Filter struct {
@@ -124,133 +193,54 @@ type Filter struct {
 	Limit int
 }
 
-func List(dir string, f Filter) ([]Summary, error) {
-	p, err := ListPage(dir, f, "")
-	return p.Runs, err
-}
-
 type RunsPage struct {
 	Runs []Summary `json:"runs"`
 	More bool      `json:"more"`
 	Next string    `json:"next,omitempty"`
 }
 
+func (p *RunsPage) Qualify(of func(*string)) {
+	for i := range p.Runs {
+		of(&p.Runs[i].ID)
+		of(&p.Runs[i].Hook)
+		p.Runs[i].Folder = ""
+	}
+	if p.Next != "" {
+		of(&p.Next)
+	}
+}
+
+func List(dir string, f Filter) ([]Summary, error) {
+	p, err := ListPage(dir, f, "")
+	return p.Runs, err
+}
+
 func ListPage(dir string, f Filter, before string) (RunsPage, error) {
-	files, err := runFiles(dir, f.Hook)
+	page := RunsPage{Runs: []Summary{}}
+	files, err := index(dir, f.Hook, f.Since)
 	if err != nil {
-		return RunsPage{}, err
+		return page, err
 	}
 	if before != "" {
-		i := slices.IndexFunc(files, func(r runFile) bool { return r.id() == before })
-		if i < 0 {
-			if hook, _, _ := strings.Cut(before, "/"); f.Hook != "" && hook != f.Hook {
-				return RunsPage{}, fmt.Errorf("%s is a run of %s, not of %s", before, hook, f.Hook)
-			}
-			return RunsPage{}, fmt.Errorf("%w: %s", ErrNotFound, before)
+		var at file
+		if at, err = named(before); err != nil {
+			return page, err
 		}
-		files = files[i+1:]
+		cut, _ := slices.BinarySearchFunc(files, at, order)
+		files = files[:cut]
 	}
-	p := RunsPage{Runs: []Summary{}}
-	for _, r := range files {
-		if r.started.Before(f.Since) {
-			break
-		}
-		if f.Limit > 0 && len(p.Runs) == f.Limit {
-			p.More, p.Next = true, p.Runs[len(p.Runs)-1].ID
-			break
-		}
-		e, err := read(r.path(dir))
-		if errors.Is(err, errReserved) {
-			continue
-		}
-		if err != nil {
-			return RunsPage{}, err
-		}
-		p.Runs = append(p.Runs, e.Summary())
-	}
-	return p, nil
-}
-
-type runFile struct {
-	hook, name string
-	started    time.Time
-}
-
-func (r runFile) id() string { return r.hook + "/" + r.name }
-
-func (r runFile) path(dir string) string { return filepath.Join(dir, r.hook, r.name+".json") }
-
-func runFiles(dir, hook string) ([]runFile, error) {
-	hooks := []string{hook}
-	if hook == "" {
-		var err error
-		if hooks, err = names(dir); err != nil {
-			return nil, err
-		}
-	} else if !plainName(hook) {
-		return nil, said.Errorf("no %s is named %q", said.NounOf(""), hook)
-	}
-	var out []runFile
-	for _, h := range hooks {
-		files, err := os.ReadDir(filepath.Join(dir, h))
-		if err != nil && !errors.Is(err, fs.ErrNotExist) {
-			return nil, err
-		}
-		for _, f := range files {
-			name, ok := strings.CutSuffix(f.Name(), ".json")
-			if started, valid := startOf(name); ok && valid && f.Type().IsRegular() {
-				out = append(out, runFile{hook: h, name: name, started: started})
-			}
+	for _, file := range slices.Backward(files) {
+		s, unread := summary(dir, file.id)
+		switch {
+		case unread != nil || s.StartedAt.Before(f.Since):
+		case f.Limit > 0 && len(page.Runs) == f.Limit:
+			page.More, page.Next = true, page.Runs[f.Limit-1].ID
+			return page, nil
+		default:
+			page.Runs = append(page.Runs, s)
 		}
 	}
-	slices.SortFunc(out, func(a, b runFile) int {
-		return cmp.Or(b.started.Compare(a.started), strings.Compare(b.name, a.name), strings.Compare(b.hook, a.hook))
-	})
-	return out, nil
-}
-
-func names(dir string) ([]string, error) {
-	entries, err := os.ReadDir(dir)
-	if errors.Is(err, fs.ErrNotExist) {
-		return nil, nil
-	}
-	var hooks []string
-	for _, e := range entries {
-		if e.IsDir() {
-			hooks = append(hooks, e.Name())
-		}
-	}
-	return hooks, err
-}
-
-var ErrNotFound = errors.New("no such run")
-
-func Get(dir, id string) (*Entry, error) {
-	hook, started, ok := strings.Cut(id, "/")
-	if !ok || !plainName(hook) || !plainName(started) {
-		return nil, said.Errorf("run id %q: want <%s>/<started>, e.g. standup/2026-11-19T172022Z", id, said.NounOf(""))
-	}
-	e, err := read(filepath.Join(dir, hook, started+".json"))
-	if errors.Is(err, fs.ErrNotExist) || errors.Is(err, errReserved) {
-		return nil, fmt.Errorf("%w: %s", ErrNotFound, id)
-	}
-	return e, err
-}
-
-func plainName(s string) bool {
-	return s != "" && !strings.ContainsAny(s, `/\*?[]`) && !strings.Contains(s, "..")
-}
-
-func (e *Entry) Public() *Entry {
-	p := &Entry{Run: e.Run}
-	p.SessionID, p.Folder, p.Backend, p.Deadline, p.QueuedAt, p.Dismissed = "", "", "", nil, nil, false
-	if r := e.Result; r != nil {
-		p.Result = &llm.Result{Text: r.Text, Outcome: r.Outcome, Reason: r.Reason, DryRun: r.DryRun}
-	}
-	if x := e.Program; x != nil {
-		p.Program = &programs.Execution{ExitCode: x.ExitCode, Summary: x.Summary, DryRun: x.DryRun}
-	}
-	return p
+	return page, nil
 }
 
 type Retention struct {
@@ -260,121 +250,21 @@ type Retention struct {
 }
 
 func Prune(dir string, r Retention) error {
-	hooks, err := names(dir)
-	if err != nil {
-		return err
+	files, err := index(dir, "", time.Time{})
+	byHook := map[string][]file{}
+	for _, f := range files {
+		byHook[f.hook] = append(byHook[f.hook], f)
 	}
-	for _, hook := range hooks {
-		files, err := runFiles(dir, hook)
-		if err != nil {
-			return err
-		}
-		from := r.CatchUpFrom(hook)
+	errs := []error{err}
+	for hook, files := range byHook {
+		window := r.CatchUpFrom(hook)
 		for i, f := range files {
-			if !from.IsZero() && !f.started.Before(from) || i < r.Most && !f.started.Before(r.Before) {
-				continue
+			if (f.at.Before(r.Before) || i < len(files)-r.Most) && (window.IsZero() || f.at.Before(window)) {
+				if err := os.Remove(path(dir, f.id)); !errors.Is(err, fs.ErrNotExist) {
+					errs = append(errs, err)
+				}
 			}
-			if err := os.Remove(f.path(dir)); err != nil && !errors.Is(err, fs.ErrNotExist) {
-				return err
-			}
 		}
 	}
-	return nil
-}
-
-var errReserved = errors.New("reserved for a run not recorded yet")
-
-func read(path string) (*Entry, error) {
-	b, err := os.ReadFile(path)
-	if err != nil {
-		return nil, err
-	}
-	r, err := readBrief(path, b)
-	if err != nil {
-		return nil, err
-	}
-	var e Entry
-	if err := json.Unmarshal(b, &e); err != nil {
-		return nil, fmt.Errorf("%s: %w", path, err)
-	}
-	e.ID, e.Occurrence, e.Outcome, e.Reason, e.ReasonSays = r.ID, r.Occurrence, r.Outcome, r.Reason, r.ReasonSays
-	e.Health = e.Outcome.Health()
-	return &e, nil
-}
-
-type Brief struct {
-	runstatus.Run
-	CostUSD float64
-}
-
-func readBrief(path string, b []byte) (Brief, error) {
-	if len(b) == 0 {
-		return Brief{}, errReserved
-	}
-	var e struct {
-		runstatus.Run
-		Result *struct {
-			CostUSD float64
-			Backend string
-		}
-	}
-	if err := json.Unmarshal(b, &e); err != nil {
-		return Brief{}, fmt.Errorf("%s: %w", path, err)
-	}
-	r := Brief{Run: e.Run}
-	r.Reason = words.Clip(r.Reason, words.LineCap)
-	if e.Result != nil {
-		r.CostUSD, r.Backend = e.Result.CostUSD, cmp.Or(e.Result.Backend, e.Backend)
-	}
-	return r, nil
-}
-
-func Scan(dir, hook string, since time.Time, visit func(Brief)) error {
-	files, err := runFiles(dir, hook)
-	if err != nil {
-		return err
-	}
-	var first error
-	for _, f := range slices.Backward(files) {
-		if f.started.Before(since) {
-			continue
-		}
-		b, err := os.ReadFile(f.path(dir))
-		if errors.Is(err, fs.ErrNotExist) {
-			continue
-		}
-		var r Brief
-		if err == nil {
-			r, err = readBrief(f.path(dir), b)
-		}
-		switch {
-		case errors.Is(err, errReserved):
-		case err != nil:
-			first = cmp.Or(first, err)
-		case !r.StartedAt.Before(since):
-			visit(r)
-		}
-	}
-	return first
-}
-
-func Recorded(dir, name, occurrence string, since time.Time) (bool, error) {
-	found := false
-	err := Scan(dir, name, since, func(r Brief) { found = found || r.Occurrence == occurrence })
-	return found, err
-}
-
-func (e *Entry) Qualify(of func(*string)) {
-	of(&e.ID)
-	of(&e.Hook)
-	e.Folder = ""
-}
-
-func (p *RunsPage) Qualify(of func(*string)) {
-	for i := range p.Runs {
-		of(&p.Runs[i].ID)
-		of(&p.Runs[i].Hook)
-		p.Runs[i].Folder = ""
-	}
-	of(&p.Next)
+	return errors.Join(errs...)
 }

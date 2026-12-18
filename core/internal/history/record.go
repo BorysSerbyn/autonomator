@@ -9,7 +9,55 @@ import (
 
 	"github.com/BorysSerbyn/autonomator/core/internal/llm"
 	"github.com/BorysSerbyn/autonomator/core/internal/occurrence"
+	"github.com/BorysSerbyn/autonomator/core/internal/programs"
+	"github.com/BorysSerbyn/autonomator/core/internal/runstatus"
 )
+
+const EventsCap = 256 << 10
+
+type Entry struct {
+	runstatus.Run
+	Inputs        map[string]any        `json:"inputs,omitempty" desc:"Inputs it ran with (e.g. today, since): what the run covered."`
+	Result        *llm.Result           `json:"result,omitempty" desc:"Result is the agent's result, for a prompt's runs that got as far as\nthe model."`
+	Program       *programs.Execution   `json:"program,omitempty" desc:"Program is how a program's run went, for runs that got as far as\nstarting it."`
+	Events        []occurrence.Observed `json:"events,omitempty" desc:"Events are what a run on events was for: the event (a batch: the\nevents) its stream printed, or the sample it was run with; a batch's\nnewest, up to EventsCap of them."`
+	EventsNotKept int                   `json:"eventsNotKept,omitempty" desc:"EventsNotKept is how many of a batch's oldest events weren't kept, past EventsCap."`
+}
+
+type Summary struct {
+	runstatus.Run
+	ToolCalls int     `json:"toolCalls,omitempty"`
+	CostUSD   float64 `json:"costUsd,omitempty" desc:"CostUSD is the run's cost at API list prices: runs on Anthropic's API only (a Claude\nplan's runs have no cost)."`
+}
+
+func newest(events []occurrence.Observed) ([]occurrence.Observed, int) {
+	size := 0
+	for i := len(events) - 1; i >= 0; i-- {
+		b, _ := json.Marshal(events[i])
+		if size += len(b); size > EventsCap && i < len(events)-1 {
+			return events[i+1:], i + 1
+		}
+	}
+	return events, 0
+}
+
+func (e *Entry) Qualify(of func(*string)) {
+	of(&e.ID)
+	of(&e.Hook)
+	e.Folder = ""
+}
+
+func (e *Entry) Public() *Entry {
+	public := &Entry{Run: e.Run}
+	public.SessionID, public.Folder, public.Backend = "", "", ""
+	if r := e.Result; r != nil {
+		public.Result = &llm.Result{Text: r.Text, Outcome: r.Outcome, Reason: r.Reason}
+	}
+	if p := e.Program; p != nil {
+		public.Program = &programs.Execution{ExitCode: p.ExitCode, Summary: p.Summary}
+	}
+	return public
+}
 
 func (e *Entry) WriteText(w io.Writer) {
 	fmt.Fprintf(w, "%s\n", e.ID)

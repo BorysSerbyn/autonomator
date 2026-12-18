@@ -77,7 +77,7 @@ func (a *App) readGaps(x *Automation, c RunConfig, marks gapMarks, backfill []ti
 		from = occurrence.Earlier(from, t)
 	}
 	open := gaps.Since(since)
-	read := history.Scan(a.Layout.History(), name, from, func(b history.Brief) {
+	read := history.Scan(a.Layout.History(), name, from, func(b history.Summary) {
 		for ; len(due) > 0 && !due[0].At().After(b.StartedAt); due = due[1:] {
 			open.Due(due[0].At(), due[0].Stored())
 		}

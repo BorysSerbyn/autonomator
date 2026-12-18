@@ -110,7 +110,7 @@ func (a *App) readSpend() error {
 		return nil
 	}
 	var read []spend
-	err := history.Scan(a.Layout.History(), "", time.Now().Add(-usage.Week), func(b history.Brief) {
+	err := history.Scan(a.Layout.History(), "", time.Now().Add(-usage.Week), func(b history.Summary) {
 		if b.CostUSD > 0 {
 			read = append(read, spend{Run: usage.Run{StartedAt: b.StartedAt, CostUSD: b.CostUSD}, Backend: b.Backend})
 		}

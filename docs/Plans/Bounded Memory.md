@@ -12,7 +12,7 @@ Everything kept is one of three things, each bounded its own way:
 
 ## Runs (decided)
 - **In memory, per automation:** its current runs (running and queued), its last finished run, its open occurrences (the times it was due and didn't succeed: its gaps, at most 1,000), and the time and cost of its runs of the past week, for the budget meter. The clock adds an occurrence when it comes due; a success, a catch-up or a dismiss closes it. The 14-day cache of every ended run (`history.ended`) goes.
-- **Read from disk at known moments:** once when the daemon starts, a scan of the catch-up window reading only a run's small fields, to build the above; after that, a run that ends updates it as a state change. `runs`, `runs show`, logs and the relay's page read one page at a time: a run file's name is its start time, so the folder listing is the index, and only the runs on the page are decoded.
+- **Read from disk at known moments:** once when the daemon starts, a scan of the catch-up window reading only a run's small fields, to build the above; after that, a run that ends updates it as a state change. `runs`, `runs show`, logs and the relay's page read one page at a time: a run file's name is its start time, so the folder listing is the index, a page continues from a place in its order, and only the runs on the page are decoded.
 - **Kept by age and by count per automation,** never inside its catch-up window.
 - **One run record** caps its stored events, its tool calls and their arguments, marked clipped as tool results already are.
 
