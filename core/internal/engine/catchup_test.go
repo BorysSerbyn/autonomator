@@ -132,10 +132,7 @@ func TestBackfill(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err := a.settleBackfilled(x, n.gapClosed); err != nil {
-		t.Fatal(err)
-	}
-	if kept, _ := history.Backfilled(a.Layout.Backfilled("sheet")); len(kept) != 4 {
+	if kept := n.marked().Backfilled; len(kept) != 4 {
 		t.Fatalf("kept %v", kept)
 	}
 	if err := a.CheckCatchUp(x); err != nil {

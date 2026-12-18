@@ -88,7 +88,7 @@ var Registry = []Setting{
 	},
 	{
 		Key: "llm.budget.window", Type: TypeDuration, Default: "5h", Backend: "api",
-		Description: "Length of the rolling short budget window (runs on Anthropic's API).",
+		Description: "Length of the rolling short budget window (runs on Anthropic's API), at most 7 days.",
 	},
 	{
 		Key: "llm.budget.window-usd", Type: TypeNumber, Default: 2.0, Min: ptr(0), Unit: "USD", Backend: "api",

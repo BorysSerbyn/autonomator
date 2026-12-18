@@ -7,8 +7,6 @@ import (
 	"sync/atomic"
 	"time"
 
-	"github.com/BorysSerbyn/autonomator/core/internal/notifications"
-
 	"github.com/BorysSerbyn/autonomator/core/internal/atomicfile"
 	"github.com/BorysSerbyn/autonomator/core/internal/said"
 
@@ -119,7 +117,7 @@ func (g *graph) define(n *automation, x *Automation) *automationDef {
 }
 
 func (g *graph) automation(x *Automation) *automation {
-	n, _ := g.keep(automationKey(x.Name()), func() Node { return newAutomationNode(x.Name(), &g.ticked) })
+	n, _ := g.keep(automationKey(x.Name()), g.newAutomation(x.Name()))
 	return n.(*automation)
 }
 
@@ -135,8 +133,9 @@ type automation struct {
 	limit      atomic.Pointer[dispatch.Limiter]
 	catchingUp atomic.Pointer[runstatus.CatchingUp]
 	gaps       atomic.Pointer[openGaps]
-	waiting    atomic.Int32
+	marks      atomic.Pointer[gapMarks]
 	ticked     *atomic.Pointer[time.Time]
+	notes      *coreNotes
 }
 
 type automationDef struct {
@@ -147,8 +146,9 @@ type automationDef struct {
 	all, action []node
 }
 
-func newAutomationNode(name string, ticked *atomic.Pointer[time.Time]) *automation {
-	return &automation{name: name, hook: &Hook{Name: name}, ticked: ticked}
+func (g *graph) newAutomation(name string) func() Node {
+	notes := g.notes()
+	return func() Node { return &automation{name: name, hook: &Hook{Name: name}, ticked: &g.ticked, notes: notes} }
 }
 
 func (n *automation) lateStart(now time.Time) (time.Time, bool) {
@@ -213,21 +213,28 @@ func (n *automation) changeRuns(change func(*runstatus.Ran)) {
 	n.catchingUp.Store(r.CatchingUp)
 }
 
+type savedAutomation struct {
+	savedInstallation
+	Runs *runstatus.Ran `json:"runs,omitempty"`
+	gapMarks
+}
+
 func (n *automation) saved() any {
-	v := savedInstallation{Trust: n.trusted.Load(), PausedPastRate: n.pausedPastRate.Load()}
+	v := savedAutomation{savedInstallation{Trust: n.trusted.Load(), PausedPastRate: n.pausedPastRate.Load()}, nil, n.marked()}
 	if last := n.hook.LastRun(); last != nil {
 		v.Runs = &runstatus.Ran{LastRun: last}
 	}
-	if v.Trust == nil && v.Runs == nil && v.PausedPastRate == nil {
+	if v.Trust == nil && v.Runs == nil && v.PausedPastRate == nil && len(v.Dismissed) == 0 && len(v.Backfilled) == 0 {
 		return nil
 	}
 	return v
 }
 
 func (n *automation) restore(states atomicfile.States, key string) error {
-	v, err := atomicfile.Load[savedInstallation](states, key)
+	v, err := atomicfile.Load[savedAutomation](states, key)
 	n.trusted.Store(v.Trust)
 	n.pausedPastRate.Store(v.PausedPastRate)
+	n.marks.Store(&v.gapMarks)
 	var last *runstatus.Run
 	if v.Runs != nil {
 		last = v.Runs.LastRun
@@ -293,9 +300,8 @@ func (n *automation) Problems() []problem.Problem {
 		out = append(out, problem.Problem{What: said.T(e.Name+": ", runstatus.GapsSaid(e.Gaps, e.OldestGap.At)), Severity: problem.Attention,
 			Fix: said.T(said.Cmd(Hooks.Name(), "catch-up", e.Name))})
 	}
-	if n.waiting.Load() >= notifications.MaxWaiting {
-		out = append(out, problem.Problem{What: said.F("%d notifications of %s are waiting to be acknowledged: it can't ask for more until some are", notifications.MaxWaiting, n.name),
-			Fix: said.T(said.Cmd("notifications", "list", "--waiting")), Severity: problem.Error})
+	if err := n.notes.read().Full(n.name); err != nil {
+		out = append(out, problem.Problem{What: said.TextOf(err), Fix: said.T(said.Cmd("notifications", "list", "--waiting")), Severity: problem.Error})
 	}
 	return out
 }
@@ -365,13 +371,4 @@ func (g *graph) automationNamed(name string) (*automation, error) {
 		return nil, fmt.Errorf("%s doesn't run", name)
 	}
 	return x, nil
-}
-
-func (g *graph) countWaiting() {
-	f := g.notes().own()
-	for _, o := range g.owners() {
-		if x, ok := o.(*automation); ok {
-			x.waiting.Store(int32(f.WaitingFor(x.name)))
-		}
-	}
 }

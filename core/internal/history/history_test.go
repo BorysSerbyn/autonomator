@@ -222,19 +222,3 @@ func TestRecorded(t *testing.T) {
 		t.Fatalf("another occurrence: %v %v", ok, err)
 	}
 }
-
-func TestDismiss(t *testing.T) {
-	path := filepath.Join(t.TempDir(), "sheet.json")
-	if r, err := Dismissed(path); err != nil || len(r) != 0 {
-		t.Fatalf("%v %v", r, err)
-	}
-	if err := Dismiss(path, []string{"a"}, t0.Add(-48*time.Hour), time.Time{}); err != nil {
-		t.Fatal(err)
-	}
-	if err := Dismiss(path, []string{"b"}, t0, t0.Add(-time.Hour)); err != nil {
-		t.Fatal(err)
-	}
-	if r, err := Dismissed(path); err != nil || len(r) != 1 || !r["b"].Equal(t0) {
-		t.Fatalf("%v %v", r, err)
-	}
-}

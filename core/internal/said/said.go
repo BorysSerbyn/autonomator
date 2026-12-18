@@ -178,10 +178,3 @@ func FromErr(err error) (string, Text) {
 	}
 	return TextOf(err).String(), Text{}
 }
-
-func Settle(text *string, t *Text) {
-	if !t.IsZero() {
-		*text = t.String()
-	}
-	*t = Text{}
-}

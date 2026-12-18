@@ -252,9 +252,8 @@ type comparison struct {
 }
 
 type savedInstallation struct {
-	Trust          *trust.Record  `json:"trust,omitempty"`
-	Runs           *runstatus.Ran `json:"runs,omitempty"`
-	PausedPastRate *said.Text     `json:"pausedPastRate,omitempty"`
+	Trust          *trust.Record `json:"trust,omitempty"`
+	PausedPastRate *said.Text    `json:"pausedPastRate,omitempty"`
 }
 
 func (s *installationState) own() *installationState { return s }
@@ -319,12 +318,15 @@ func (n *coreNotes) restore(s atomicfile.States, key string) error {
 	return err
 }
 
-func (n *coreNotes) own() *notifications.File {
-	f := notifications.File{}
+func (n *coreNotes) read() *notifications.File {
 	if notes := n.notes.Load(); notes != nil {
-		f = *notes
+		return notes
 	}
-	return &notifications.File{Notifications: slices.Clone(f.Notifications)}
+	return &notifications.File{}
+}
+
+func (n *coreNotes) own() *notifications.File {
+	return &notifications.File{Notifications: slices.Clone(n.read().Notifications)}
 }
 
 func (n *coreNotes) change(change func(f *notifications.File) error) error {

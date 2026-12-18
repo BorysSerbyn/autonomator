@@ -78,12 +78,6 @@ func (l Layout) UpdateProgress() string { return l.in("update-progress.json") }
 
 func (l Layout) Locks() string { return l.in("locks") }
 
-func (l Layout) Dismissed(name string) string { return filepath.Join(l.in("dismissed"), name+".json") }
-
-func (l Layout) Backfilled(name string) string {
-	return filepath.Join(l.in("backfilled"), name+".json")
-}
-
 func (l Layout) ReleaseNotes() string { return l.in("release-notes") }
 
 func (l Layout) UpdateLock() string { return filepath.Join(l.Locks(), "update.lock") }

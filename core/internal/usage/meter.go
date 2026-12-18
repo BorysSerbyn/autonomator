@@ -37,10 +37,11 @@ type BudgetMeter struct{}
 func (BudgetMeter) Kind() string { return KindBudget }
 
 func (BudgetMeter) Measure(_ context.Context, in Inputs) (Report, error) {
-	runs, err := in.Runs(in.Now.Add(-max(Week, in.Budgets.Window)))
+	runs, err := in.Runs(in.Now.Add(-Week))
 	if err != nil {
 		return Report{}, err
 	}
+	in.Budgets.Window = min(in.Budgets.Window, Week)
 	return AssessBudget(runs, in.Budgets, in.Now), nil
 }
 

@@ -86,14 +86,6 @@ func (c *notificationsPruned) Apply(g *graph) error {
 	})
 }
 
-var notesChanged []func(g *graph)
-
 func (g *graph) changeNotes(change func(f *notifications.File) error) error {
-	if err := g.notes().change(change); err != nil {
-		return err
-	}
-	for _, changed := range notesChanged {
-		changed(g)
-	}
-	return nil
+	return g.notes().change(change)
 }

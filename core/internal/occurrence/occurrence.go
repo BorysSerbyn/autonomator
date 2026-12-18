@@ -139,3 +139,17 @@ func (e Expected) Act(origin string) Actual {
 	o.origin = origin
 	return Actual{o}
 }
+
+func Later(a, b time.Time) time.Time {
+	if a.After(b) {
+		return a
+	}
+	return b
+}
+
+func Earlier(a, b time.Time) time.Time {
+	if a.Before(b) {
+		return a
+	}
+	return b
+}

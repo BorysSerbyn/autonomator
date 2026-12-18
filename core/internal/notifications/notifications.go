@@ -122,14 +122,17 @@ var ErrRunLimit = errors.New("too many notifications for one run")
 
 const MaxWaiting = 20
 
-func (f *File) WaitingFor(hook string) int {
+func (f *File) Full(hook string) error {
 	n := 0
 	for _, x := range f.Notifications {
 		if x.Waiting() && x.Hook == hook {
 			n++
 		}
 	}
-	return n
+	if n < MaxWaiting {
+		return nil
+	}
+	return fmt.Errorf("%d notifications of %s are waiting to be acknowledged: it can't ask for more until some are", MaxWaiting, hook)
 }
 
 func New(n Notification, now time.Time) Notification {
@@ -154,8 +157,10 @@ func (f *File) Add(n Notification, keep Keep, limit int) error {
 			return fmt.Errorf("%w: a run may ask for %d", ErrRunLimit, limit)
 		}
 	}
-	if n.Waiting() && f.WaitingFor(n.Hook) >= MaxWaiting {
-		return fmt.Errorf("%d notifications of %s are waiting to be acknowledged: it can't ask for more until some are", MaxWaiting, n.Hook)
+	if n.Waiting() {
+		if err := f.Full(n.Hook); err != nil {
+			return err
+		}
 	}
 	i := len(f.Notifications)
 	for i > 0 && f.Notifications[i-1].At.After(n.At) {
