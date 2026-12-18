@@ -241,10 +241,8 @@ func (s *Stream) Problems() []problem.Problem {
 
 func (a *App) streamHeld(s *Stream) string {
 	for _, n := range needsBelow(s) {
-		if _, app := n.to.(*ExternalApp); app && !n.off {
-			if by := a.heldBy(n.to.Name()); len(by) > 0 {
-				return heldText(n.to.Name(), by)
-			}
+		if by := a.heldBy(n.to.Name()); len(by) > 0 && !n.off {
+			return heldText(n.to.Name(), by)
 		}
 	}
 	return ""

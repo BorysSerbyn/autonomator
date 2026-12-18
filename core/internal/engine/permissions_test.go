@@ -93,7 +93,7 @@ func (a *App) reloaded(t *testing.T) *App {
 	return b
 }
 
-func problemsAbout(rd Readiness) map[string]problem.Problem {
+func problemsAbout(rd readiness) map[string]problem.Problem {
 	out := map[string]problem.Problem{}
 	for _, p := range rd.Problems() {
 		if permission, ok := p.On.(*Permission); ok {

@@ -2358,7 +2358,7 @@ A step that can't convert one item (an app whose running script's name is taken,
 
 
 ## Decision: an app load reads each store once
-An `App` the daemon loads reads each store and the settings once, as it's loaded, and keeps them for its lifetime (until the installations are read again), forgetting them whenever it adds, deletes, trusts or replaces something; any other `App` reads them when asked. Readiness asked for the same app's state from every dependent, and each ask parsed every `app.yaml` and checked every name against the other stores. The two kinds of automation share one folder, so a name can't clash between them and isn't checked.
+An `App` the daemon loads reads the settings once, as it's loaded, and finds what's installed on the objects its load handed each store's reading to; any other `App` reads them when asked. Readiness asked for the same app's state from every dependent, and each ask parsed every `app.yaml` and checked every name against the other stores. The two kinds of automation share one folder, so a name can't clash between them and isn't checked.
 
 ### Rejected
 - **A cache keyed by file times**: a second notion of freshness for what one pass reads anyway
@@ -2852,7 +2852,7 @@ The budget meter read every run of the week from history before each model run a
 - **Hourly sums instead of runs**: a fixed size, but the window's edge would be an hour off
 
 ## Decision: a command's change is answered once the gatherers it can change have run
-A command that changes something tells the daemon (`changed`), so that what it asks next reflects it. `changed` runs the installations gatherer and waits for it; then runs `read the runs` (so the gaps of a routine whose footing the command changed are read), the sign-ins' gatherer (a secret is what `auth login` and the like change: a run asked for right after could still see it signed out, as `TestProgramCommands` did in CI), the backend's and the data folder's, and waits for them; then judges and answers. The rest (servers, plan usage, permissions, apps running, the release) run after it, as after any load. A run asked for now never goes stale in the dispatcher's queue, so nobody waits for a run it dropped.
+A command that changes something tells the daemon (`changed`), so that what it asks next reflects it. `changed` runs the installations gatherer and waits for it; then runs `read the runs` (so the gaps of a routine whose footing the command changed are read), the sign-ins' gatherer (a secret is what `auth login` and the like change: a run asked for right after could still see it signed out, as `TestProgramCommands` did in CI), the backend's and the data folder's, and waits for them; then judges and answers. The rest (servers, plan usage, permissions, apps running, the release) run after it, as after any load. The daemon waits for the same gatherers as it starts, before it answers anything, so what a command asks first (`setup --json` right after the install) isn't judged before they've read. A run asked for now never goes stale in the dispatcher's queue, so nobody waits for a run it dropped.
 
 ### Rejected
 - **Waiting for every gatherer**: an MCP server's check can take 30 seconds, for changes that touch none of them

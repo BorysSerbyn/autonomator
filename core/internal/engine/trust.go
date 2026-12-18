@@ -20,8 +20,6 @@ var forgetTrust = forgetter{left: "but not its trust", forget: func(a *App, d de
 	return a.change(&forgotten{Name: d.name})
 }}
 
-func (a *App) Approval(x Installation) (trust.Approval, error) { return x.approval(a) }
-
 func (a *App) Trust(x Installation) error {
 	ap, err := x.approval(a)
 	if err != nil {
@@ -86,9 +84,18 @@ func (s *installationState) trustOf(ap *approved) (why said.Text, p *problem.Pro
 	return why, &problem.Problem{What: said.T("isn't trusted (", why, ")"), Fix: ap.fix, Severity: problem.Error, Setup: true}
 }
 
-func (s *installationState) trustedItself() bool {
-	why, p := s.trustState()
-	return why.IsZero() && p == nil
+type untrustedAsked struct{ Name string }
+
+func (a *App) Untrusted(x Installation) (said.Text, error) {
+	return answered[said.Text](a, &untrustedAsked{x.Name()})
+}
+
+func (q *untrustedAsked) answer(_ context.Context, g *graph) (any, error) {
+	o, x, err := g.installation(q.Name)
+	if err != nil {
+		return nil, err
+	}
+	return o.own().untrusted(approvalOf(g.current(), x))
 }
 
 func (s *installationState) untrusted(ap *approved) (said.Text, error) {
@@ -99,25 +106,6 @@ func (s *installationState) untrusted(ap *approved) (said.Text, error) {
 		return said.Text{}, &said.Error{Text: p.What}
 	}
 	return said.Text{}, nil
-}
-
-type untrustedAsked struct{ Name string }
-
-func (a *App) Untrusted(x Installation) (said.Text, error) {
-	return answered[said.Text](a, &untrustedAsked{x.Name()})
-}
-
-func (q *untrustedAsked) answer(_ context.Context, g *graph) (any, error) {
-	a := g.current()
-	x, err := a.findInstallation(q.Name)
-	if err != nil {
-		return nil, err
-	}
-	o, err := g.owner(q.Name)
-	if err != nil {
-		return nil, err
-	}
-	return o.own().untrusted(approvalOf(a, x))
 }
 
 func (r Review) why() said.Text {

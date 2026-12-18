@@ -52,7 +52,7 @@ func reachKept(o *Plugin) bool {
 }
 
 func reachPlugin(ctx context.Context, a *App, o *Plugin) error {
-	if s := o.state.Load(); s == nil || !s.installed || slices.ContainsFunc(o.edges(), func(e edge) bool { _, app := e.to.(*ExternalApp); return app }) {
+	if s := o.state.Load(); s == nil || !s.installed || needsApps(a, o.name) {
 		return nil
 	}
 	ctx, cancel := context.WithTimeout(ctx, reachTimeout)
@@ -176,4 +176,11 @@ func (q *pluginsAsked) answer(_ context.Context, g *graph) (any, error) {
 		}
 	}
 	return out, nil
+}
+
+func needsApps(a *App, plugin string) bool {
+	found, _ := a.Plugins.Find(plugin)
+	return slices.ContainsFunc(found.Dependencies, func(d pluginapi.Dependency) bool {
+		return d.Permission == "" && len(d.Tools) == 0 && !d.TurnedOff
+	})
 }

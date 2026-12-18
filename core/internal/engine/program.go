@@ -48,7 +48,7 @@ func (p *program) config(_ *App, _ settings.Values, data string, c *RunConfig) e
 
 func (p *program) problems(*App) []problem.Problem { return nil }
 
-func (p *program) check(context.Context, *App, *Readiness) {}
+func (p *program) check(context.Context, *App, *readiness) {}
 
 func (p *program) dependencies(*App) Dependencies { return programDependencies(p.p) }
 

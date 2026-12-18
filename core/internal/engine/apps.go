@@ -4,12 +4,9 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"slices"
 	"strings"
 	"sync"
 	"time"
-
-	"github.com/BorysSerbyn/autonomator/core/pluginapi"
 )
 
 const appRetry = 5 * time.Minute
@@ -48,13 +45,6 @@ func (s *appStore) inUse(name string, users []DependentFacts) error {
 		return fmt.Errorf("%s is held closed by %s: change them first", name, strings.Join(by, ", "))
 	}
 	return nil
-}
-
-func needsApps(a *App, plugin string) bool {
-	found, _ := a.Plugins.Find(plugin)
-	return slices.ContainsFunc(found.Dependencies, func(d pluginapi.Dependency) bool {
-		return d.Permission == "" && len(d.Tools) == 0 && !d.TurnedOff
-	})
 }
 
 func (a *App) openPluginApps(ctx context.Context, plugin string) error {

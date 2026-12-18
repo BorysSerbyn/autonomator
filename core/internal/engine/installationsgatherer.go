@@ -72,6 +72,20 @@ func (g *graph) owner(name string) (owner, error) {
 	return nil, fmt.Errorf("nothing named %q is installed", name)
 }
 
+func (g *graph) installation(name string) (owner, Installation, error) {
+	o, err := g.owner(name)
+	if err != nil {
+		return nil, nil, err
+	}
+	switch l := o.own().listed.Load(); {
+	case l == nil:
+		return nil, nil, fmt.Errorf("%s isn't loaded yet", name)
+	case l.broken != nil:
+		return nil, nil, *l.broken
+	}
+	return o, o.own().listed.Load().x, nil
+}
+
 func (g *graph) trustRecord(name string) *trust.Record {
 	if o := g.installedOwner(name); o != nil {
 		return o.own().trusted.Load()
