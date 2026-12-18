@@ -144,6 +144,7 @@ type automation struct {
 	catchingUp atomic.Pointer[runstatus.CatchingUp]
 	gaps       atomic.Pointer[openGaps]
 	marks      atomic.Pointer[gapMarks]
+	reading    []*gapsReading
 	ticked     atomic.Pointer[time.Time]
 	notes      *coreNotes
 }

@@ -48,7 +48,33 @@ func (n *automation) marked() gapMarks {
 	return gapMarks{}
 }
 
+type gapsReading struct{ meanwhile []func(open *gaps.Open) }
+
+func (g *graph) readingGaps(n *automation) (*gapsReading, gapMarks) {
+	g.judging.Lock()
+	defer g.judging.Unlock()
+	r := &gapsReading{}
+	n.reading = append(n.reading, r)
+	return r, n.marked()
+}
+
+func (n *automation) gapsRead(r *gapsReading, held openGaps) {
+	n.reading = slices.DeleteFunc(n.reading, func(o *gapsReading) bool { return o == r })
+	if held.open == nil {
+		return
+	}
+	if held.footing != "" {
+		for _, change := range r.meanwhile {
+			change(held.open)
+		}
+	}
+	n.holdGaps(&held)
+}
+
 func (n *automation) changeGaps(change func(open *gaps.Open)) {
+	for _, r := range n.reading {
+		r.meanwhile = append(r.meanwhile, change)
+	}
 	held := n.gaps.Load()
 	if held == nil || held.footing == "" {
 		return
