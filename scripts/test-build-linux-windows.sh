@@ -54,4 +54,6 @@ build
 [[ $(runs) == 3 ]] || fail "changed sources weren't built"
 "$repo/scripts/build-linux-windows.sh" "$tmp/tray" arm64 "$tmp/out/autonomator-windows" >/dev/null
 [[ $(runs) == 4 ]] || fail "another architecture reused amd64's"
+LINUX_WINDOWS_GO_CACHE="$tmp/go" NO_BUILD_CACHE=1 build
+grep -q -- "-v $tmp/go/build:/root/.cache/go-build" "$tmp/docker.log" || fail "LINUX_WINDOWS_GO_CACHE's folder isn't Go's build cache"
 echo "test-build-linux-windows: ok"
