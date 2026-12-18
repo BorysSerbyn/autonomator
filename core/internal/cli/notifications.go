@@ -79,7 +79,7 @@ func newNotificationsListCmd() *cobra.Command {
 			return tw.Flush()
 		}),
 	}
-	cmd.Flags().BoolVar(&filter.Pending, "pending", false, "only those not delivered yet, oldest first")
+	cmd.Flags().BoolVar(&filter.Pending, "pending", false, "only those not delivered yet and not acknowledged, oldest first")
 	cmd.Flags().BoolVar(&filter.Waiting, "waiting", false, "only those waiting for me to acknowledge them")
 	cmd.Flags().BoolVar(&filter.Acknowledged, "acknowledged", false, "only those I've acknowledged")
 	cmd.Flags().StringVar(&filter.Source, "source", "", "only those of a source: system (the app's own) or run (what an "+edge.Noun+" asked for)")

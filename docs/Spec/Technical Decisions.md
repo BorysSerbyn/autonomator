@@ -2826,13 +2826,26 @@ A run's record already clipped tool results (4 KiB a call, 64 KiB a run). Its ca
 - **Keeping the first calls**: the reason a run failed is at its end
 
 ## Decision: a routine can have only so many notifications waiting
-A notification to acknowledge waits however old it is, so a routine that asks in a loop would grow the waiting list forever, and with it every status. So a routine can have at most 20 waiting; asking for one more is refused (the plugin's call, or the `$PA_NOTIFY` line, fails saying so), and the routine shows an `error` until I acknowledge some. None waiting is ever dropped: each is something I must act on. The routine's node counts its waiting ones in the notifications the app holds, which it points to, so the refusal and the problem are one rule (`notifications.File.Full`) and nothing derived from the notifications is kept beside them.
+A notification to acknowledge waits however old it is, so a routine that asks in a loop would grow the waiting list forever, and with it every status. So a routine can have at most 20 waiting; once 20 wait, the routine shows an `error` until I acknowledge some, and asking for one more is refused (the plugin's call, or the `$PA_NOTIFY` line, fails saying so). The problem shows at the cap, not only after a refusal: that needs no record that one was refused. None waiting is ever dropped: each is something I must act on. The routine's node counts its waiting ones in the notifications the app holds, which it points to, so the refusal and the problem are one rule (`notifications.File.Full`) and nothing derived from the notifications is kept beside them.
 
 ### Rejected
 - **Dropping the oldest waiting**: losing what I must act on, silently
 - **The problem on the app, which holds the notifications**: it's the routine that can't ask, and its row should say so
 - **A count kept on the routine's node**, written whenever the notifications change: a value derived from them, kept as state and in step by hand
 - **A cap for all routines together**: one routine in a loop would silence the others
+
+## Decision: a notification is never older than the newest one kept
+Lists, pruning and `autono events`' cursor go by a notification's time, so one written after another must never be older: a clock that steps back (set right after running ahead) would otherwise put a new notification behind the 200 kept, pruned as it's added, before any frontend showed it. So recording one takes the newest kept one's time when its own is earlier; equal times are in the order recorded, the later the newer, so the list and delivery agree. Its ID keeps the time it was made: it's only a name.
+
+### Rejected
+- **Taking the time as the daemon applies the change** (what the spec said: under the file's lock): it orders writers, but a clock stepping back still makes the next one older
+- **Ordering by when it was recorded instead of its time**: what's shown, pruned and followed would go by an order nothing else in a notification says
+
+## Decision: what's acknowledged is never delivered
+A notification acknowledged before a frontend showed it (with `notifications ack`, or on the remote it came from before this desktop's turn) is seen already: popping it up would ask me about something I've dealt with. So `list --pending` leaves out what's acknowledged; it's still listed, and nothing is marked.
+
+### Rejected
+- **Marking it delivered as it's acknowledged**: a second write for what the filter already says, and a remote's copy would need it as well
 
 ## Decision: the app's own streams take a protocol message a line
 A stream's line was at most 1 MiB, meant for other people's streams. The app's own streams carry protocol-sized things: `watch the status` a whole status tree, `follow <remote>` a remote's publications, which a protocol message allows up to 64 MiB. So the app's own take that limit, and mine keep 1 MiB. A line past its limit is never skipped silently: it's the stream's error, logged.

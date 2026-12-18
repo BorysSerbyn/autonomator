@@ -117,23 +117,29 @@ func TestAcknowledge(t *testing.T) {
 
 func TestListedInOneOrder(t *testing.T) {
 	f := &File{}
-	added(t, f, says("old"), t0.Add(-time.Hour))
-	added(t, f, asks("asked", "r"), t0.Add(-2*time.Hour))
+	asked := added(t, f, asks("asked", "r"), t0.Add(-2*time.Hour))
+	old := added(t, f, says("old"), t0.Add(-time.Hour))
 	added(t, f, says("first"), t0)
 	added(t, f, says("second"), t0)
-	added(t, f, Notification{Source: SourceRun, Title: "said", Target: runstatus.Target{Hook: "r"}}, t0.Add(-time.Minute))
-	if got := ids(f.List(Filter{}, 0)); got != "asked second first said old" {
+	added(t, f, Notification{Source: SourceRun, Title: "stepped", Target: runstatus.Target{Hook: "r"}}, t0.Add(-time.Minute))
+	if n, _ := f.Get(f.Notifications[4].ID); !n.At.Equal(t0) {
+		t.Fatalf("written after the clock stepped back, it's older: %v", n.At)
+	}
+	if got := ids(f.List(Filter{}, 0)); got != "asked stepped second first old" {
 		t.Fatalf("listed: %s", got)
 	}
 	if got := ids(f.List(Filter{Source: SourceRun}, 1)); got != "asked" {
 		t.Fatalf("run, one: %s", got)
 	}
-	f.MarkDelivered([]string{f.Notifications[0].ID, "gone"}, t0)
-	if got := ids(f.List(Filter{Pending: true}, 0)); got != "asked said first second" {
+	f.MarkDelivered([]string{old.ID, "gone"}, t0)
+	if got := ids(f.List(Filter{Pending: true}, 0)); got != "asked first second stepped" {
 		t.Fatalf("pending: %s", got)
 	}
-	if got := ids(f.List(Filter{Waiting: true}, 0)) + "|" + ids(f.List(Filter{Acknowledged: true}, 0)); got != "asked|" {
-		t.Fatalf("waiting|acknowledged: %s", got)
+	if _, err := f.Acknowledge([]string{asked.ID}, false, t0); err != nil {
+		t.Fatal(err)
+	}
+	if got := ids(f.List(Filter{Pending: true}, 0)) + "|" + ids(f.List(Filter{Waiting: true}, 0)) + "|" + ids(f.List(Filter{Acknowledged: true}, 0)); got != "first second stepped||asked" {
+		t.Fatalf("pending|waiting|acknowledged: %s", got)
 	}
 }
 

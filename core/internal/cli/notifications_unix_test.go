@@ -19,9 +19,9 @@ func TestRemoteNotifications(t *testing.T) {
 	here, there, _ := remoteCore(t)
 	cfg := here.Layout.Config()
 	now := time.Now()
+	ask := addNotification(t, there, notifications.Notification{Source: notifications.SourceRun, Title: "ask", Body: "now", Acknowledge: true}, now.Add(-4*time.Minute))
 	look := addNotification(t, there, notifications.Notification{Source: notifications.SourceRun, Title: "look", Body: "now", Acknowledge: true, Hook: "backup", Run: "r1"}, now.Add(-3*time.Minute))
 	app := addNotification(t, there, notifications.Notification{Source: notifications.SourceSystem, Title: "updated"}, now.Add(-time.Minute))
-	ask := addNotification(t, there, notifications.Notification{Source: notifications.SourceRun, Title: "ask", Body: "now", Acknowledge: true}, now.Add(-4*time.Minute))
 	mine := addNotification(t, here, notifications.Notification{Source: notifications.SourceSystem, Title: "mine"}, now.Add(-90*time.Second))
 	f, _ := there.Notifications()
 	f.Notifications = append(f.Notifications, notifications.Notification{ID: "gone", At: now.Add(-5 * time.Minute), Source: notifications.SourceRun, Title: "gone", Body: "b", Acknowledge: true})
@@ -77,6 +77,9 @@ func TestAcknowledgingAllCoversWhatListWaitingShows(t *testing.T) {
 	f, _ := there.Notifications()
 	enginetest.Daemon(t, cfg)
 	follow(t, here, f)
+	if s := cliJSON[runstatus.Status](t, cfg, "status"); s.PendingAcknowledgements != 2 {
+		t.Fatalf("mine and theirs wait, as list --waiting shows them: status says %d", s.PendingAcknowledgements)
+	}
 	acked := cliJSON[AckOutput](t, cfg, "notifications", "ack", "--all")
 	if got := names(acked.Acknowledged, func(n notifications.Notification) string { return n.Title }); strings.Join(got, " ") != "mine theirs" {
 		t.Fatalf("acknowledged %v", got)
@@ -105,21 +108,5 @@ func waitFor(t *testing.T, got func() string, want string) string {
 			return g
 		}
 		time.Sleep(50 * time.Millisecond)
-	}
-}
-func TestARemotesWaitingNotificationsCountAmongThoseWaiting(t *testing.T) {
-	here, there, _ := remoteCore(t)
-	cfg := here.Layout.Config()
-	for _, title := range []string{"Ana asked", "Ben asked"} {
-		addNotification(t, there, notifications.Notification{Source: notifications.SourceRun, Title: title, Body: "b", Acknowledge: true}, time.Now())
-	}
-	f, _ := there.Notifications()
-	enginetest.Daemon(t, cfg)
-	follow(t, here, f)
-	if listed := cliJSON[[]notifications.ListedNotification](t, cfg, "notifications", "list", "--waiting"); len(listed) != 2 {
-		t.Fatalf("listed waiting: %+v", listed)
-	}
-	if s := cliJSON[runstatus.Status](t, cfg, "status"); s.PendingAcknowledgements != 2 {
-		t.Fatalf("2 wait in Notifications (and Acknowledge All acknowledges them), but the menu, the sidebar and Acknowledge All are told %d wait", s.PendingAcknowledgements)
 	}
 }

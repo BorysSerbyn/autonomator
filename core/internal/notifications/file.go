@@ -49,6 +49,11 @@ func (f *File) Add(n Notification, keep Keep) error {
 			return err
 		}
 	}
+	for _, kept := range f.Notifications {
+		if kept.At.After(n.At) {
+			n.At = kept.At
+		}
+	}
 	f.Notifications = append(f.Notifications, n)
 	f.Prune(keep, n.At)
 	return nil
@@ -155,7 +160,7 @@ type Filter struct {
 
 func (filter Filter) passes(n Notification) bool {
 	return (!filter.Waiting || n.Waiting()) && (!filter.Acknowledged || n.AcknowledgedAt != nil) &&
-		(filter.Source == "" || n.Source == filter.Source) && (!filter.Pending || n.DeliveredAt == nil)
+		(filter.Source == "" || n.Source == filter.Source) && (!filter.Pending || n.DeliveredAt == nil && n.AcknowledgedAt == nil)
 }
 
 type ListedNotification struct {
