@@ -12,6 +12,7 @@ import (
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/clock"
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/dispatch"
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/problem"
+	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/statustree"
 	"github.com/BorysSerbyn/autonomator/core/internal/occurrence"
 	"github.com/BorysSerbyn/autonomator/core/internal/programs"
 	"github.com/BorysSerbyn/autonomator/core/internal/runstatus"
@@ -108,7 +109,7 @@ func streamRuns(a *App, listening map[string][]*automation) ([]streams.Run, erro
 	var want []streams.Run
 	for _, found := range all {
 		o, _ := known(a.graph, &Stream{name: found.Name})
-		if len(listening[found.Name]) == 0 || a.streamHeld(o) != "" || problem.Blocking(o.Problems()) != nil || len(unmetIn(o.Below())) > 0 {
+		if len(listening[found.Name]) == 0 || a.streamHeld(o) != "" || problem.Blocking(o.Problems()) != nil || len(statustree.Unmet(o.Below())) > 0 {
 			continue
 		}
 		if r := o.review(); r.Trusted {

@@ -186,11 +186,10 @@ func reshape[T any](raw []byte, f func(*T) any) (json.RawMessage, error) {
 }
 
 func (s *Server) status(st *runstatus.Status) *runstatus.Status {
-	own := st.Own()
 	if s.Worded != nil {
-		own = s.Worded(own)
+		return s.Worded(st)
 	}
-	return own
+	return st
 }
 
 func (s *Server) watch(ctx context.Context, w *watched) error {

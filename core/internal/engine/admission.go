@@ -49,7 +49,7 @@ func (r *automationAction) paused(a *App, occ occurrence.Actual) string {
 		return "it's paused"
 	}
 	if on := r.x.On(); on != nil {
-		if s, _ := known(a.graph, &Stream{name: on.Stream}); s.held() {
+		if s, _ := known(a.graph, &Stream{name: on.Stream}); s.Held() {
 			return "paused"
 		}
 	}

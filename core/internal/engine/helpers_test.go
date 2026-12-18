@@ -12,6 +12,7 @@ import (
 
 	"github.com/BorysSerbyn/autonomator/core/internal/edge/store"
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/dispatch"
+	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/statustree"
 	"github.com/BorysSerbyn/autonomator/core/internal/hooks"
 	"github.com/BorysSerbyn/autonomator/core/internal/occurrence"
 	"github.com/BorysSerbyn/autonomator/core/internal/runstatus"
@@ -126,7 +127,7 @@ func judgedOn(t testing.TB, a *App, g *graph, now time.Time) *runstatus.Status {
 	if err != nil {
 		t.Fatal(err)
 	}
-	return runstatus.Next(nil, s, now, now.Add(HeartbeatTTL))
+	return statustree.Next(nil, s, now, now.Add(HeartbeatTTL))
 }
 
 func statusOf(t testing.TB, a *App, now time.Time) map[string]runstatus.Entry {

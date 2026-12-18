@@ -16,6 +16,7 @@ import (
 	"time"
 
 	"github.com/BorysSerbyn/autonomator/core/internal/config"
+	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/statustree"
 	"github.com/BorysSerbyn/autonomator/core/internal/remote"
 	"github.com/BorysSerbyn/autonomator/core/internal/runstatus"
 	"github.com/BorysSerbyn/autonomator/core/internal/streams"
@@ -182,5 +183,5 @@ func setSetup(p *pipeRemote, left ...string) {
 		s.Reasons = append(s.Reasons, runstatus.Reason{Target: runstatus.Target{Action: "show-setup"}, Text: step, Health: runstatus.HealthError, Setup: true})
 	}
 	now := time.Now()
-	p.status.Store(runstatus.Next(p.status.Load(), s, now, now.Add(time.Hour)))
+	p.status.Store(statustree.Next(p.status.Load(), s, now, now.Add(time.Hour)))
 }

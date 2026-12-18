@@ -160,6 +160,10 @@ func TestARemoteIsFollowed(t *testing.T) {
 		s, _ := statusRemote(t, here)
 		return s.Health == runstatus.HealthError && fromRemote(s)
 	})
+	if own, err := here.graph.status(time.Now(), StatusQuery{Own: true}); err != nil || own.Health == runstatus.HealthError || fromRemote(own) || own.Remotes != nil ||
+		slices.ContainsFunc(own.Entries, func(e runstatus.Entry) bool { return e.Remote != "" }) {
+		t.Fatalf("its own status, which it serves, has its remote's: %+v, %v", own, err)
+	}
 
 	p.setRows("automations list", `[{"name":"nightly"},{"name":"backup"}]`)
 	p.setRows("streams list", "!")

@@ -3,6 +3,7 @@ package engine
 import (
 	"context"
 
+	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/statustree"
 	"github.com/BorysSerbyn/autonomator/core/internal/said"
 
 	"github.com/BorysSerbyn/autonomator/core/internal/trust"
@@ -45,7 +46,7 @@ func (q *reviewAsked) answer(_ context.Context, g *graph) (any, error) {
 	if !rv.Trusted {
 		r.Approvals[x.Name()] = rv.Approval
 	}
-	for _, p := range unmetIn(o.Below()) {
+	for _, p := range statustree.Unmet(o.Below()) {
 		if p.Fix.IsZero() {
 			r.Unmet = append(r.Unmet, p.What)
 		} else {

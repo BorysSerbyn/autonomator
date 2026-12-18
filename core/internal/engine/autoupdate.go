@@ -7,7 +7,6 @@ import (
 
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/update"
 	"github.com/BorysSerbyn/autonomator/core/internal/product"
-	"github.com/BorysSerbyn/autonomator/core/internal/runstatus"
 	"github.com/BorysSerbyn/autonomator/core/internal/words"
 )
 
@@ -96,9 +95,9 @@ func (g *graph) updates(now time.Time) (UpdateFacts, update.AutoPlan, error) {
 	return out, plan, err
 }
 
-func running(f *runstatus.Facts, now time.Time) string {
+func running(f *RunFacts, now time.Time) string {
 	for name, r := range f.Hooks {
-		if run := r.LastRun; run != nil && run.Outcome == runstatus.OutcomeRunning && !runstatus.Stuck(*run, now) {
+		if runningNow(r.LastRun, now) {
 			return name + " is running"
 		}
 	}

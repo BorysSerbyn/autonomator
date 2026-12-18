@@ -13,6 +13,7 @@ import (
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/clock"
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/dispatch"
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/problem"
+	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/statustree"
 	"github.com/BorysSerbyn/autonomator/core/internal/mcp"
 	"github.com/BorysSerbyn/autonomator/core/internal/runstatus"
 )
@@ -69,7 +70,7 @@ func (n *automation) assess() readiness {
 	rd := readiness{node: n, Config: def.config}
 	rd.Config.Enabled = n.enabled()
 	own := n.ownProblems()
-	rd.found = append(slices.Clone(own), problemsBelow(n.Below()...)...)
+	rd.found = append(slices.Clone(own), statustree.ProblemsBelow(n.Below()...)...)
 	var on problem.Thing = n
 	if x := def.x(); x != nil {
 		on = x
@@ -87,7 +88,7 @@ func (n *automation) assess() readiness {
 		}
 	}
 	rd.untrusted = append(rd.untrusted, untrustedIn(needsBelow(n))...)
-	for _, p := range unmetIn(n.Below()) {
+	for _, p := range statustree.Unmet(n.Below()) {
 		named := func(s problem.Problem) bool { return s.On == p.On }
 		if p.On.(Dependency).outcome() == "" && !slices.ContainsFunc(rd.untrusted, named) && !slices.ContainsFunc(rd.blocked, named) {
 			rd.blocked = append(rd.blocked, p)
@@ -179,11 +180,11 @@ func (n *automation) ownHook() *Hook { return n.hook }
 
 func (n *automation) lateStart(now time.Time) (time.Time, bool) {
 	def, ticked := n.def.Load(), n.ticked.Load()
-	if def == nil || ticked == nil || def.broken != nil || def.config.Schedule == "" || n.held() {
+	if def == nil || ticked == nil || def.broken != nil || def.config.Schedule == "" || n.Held() {
 		return time.Time{}, false
 	}
 	next, err := def.config.Schedule.Next(n.name, *ticked)
-	return next.At(), err == nil && now.Sub(next.At()) > runstatus.SchedulerGrace
+	return next.At(), err == nil && now.Sub(next.At()) > schedulerGrace
 }
 
 type automationAction struct {
@@ -227,7 +228,10 @@ func (n *automation) entry() runstatus.Entry {
 
 func (n *automation) runs() runstatus.Ran {
 	r := runstatus.Ran{LastRun: copied(n.hook.LastRun()), CatchingUp: copied(n.catchingUp.Load())}
-	r.Gaps, r.OldestGap = runstatus.GapsOf(n.openGaps(time.Now()))
+	if open := n.openGaps(time.Now()); len(open) > 0 {
+		oldest := open[0]
+		r.Gaps, r.OldestGap = len(open), &oldest
+	}
 	return r
 }
 
@@ -269,7 +273,7 @@ func (n *automation) Target() runstatus.Target {
 	if def := n.def.Load(); def != nil {
 		t.Section = def.section
 	}
-	if _, run := e.RunTrouble(time.Now()); run != "" {
+	if _, run := runTrouble(n.name, e.LastRun, time.Now()); run != "" {
 		t.Run = run
 	} else if e.Gaps > 0 && e.OldestGap != nil {
 		t.Run, t.Gaps = e.OldestGap.Run, true
@@ -277,11 +281,11 @@ func (n *automation) Target() runstatus.Target {
 	return t.Aimed("")
 }
 
-func (n *automation) held() bool {
-	return n.pausedByMe() || n.runs().Busy()
+func (n *automation) Held() bool {
+	return n.pausedByMe() || busy(n.runs())
 }
 
-func (n *automation) passing(own []problem.Problem) ([]problem.Problem, bool) {
+func (n *automation) Passing(own []problem.Problem) ([]problem.Problem, bool) {
 	switch {
 	case n.enabled():
 		return own, true
@@ -316,7 +320,7 @@ func (n *automation) runProblems(e runstatus.Entry) []problem.Problem {
 	if at, late := n.lateStart(time.Now()); late {
 		out = append(out, problem.Problem{What: said.F("%s didn't start at %s: the daemon may be stuck", n.name, at.Local().Format("15:04")), Severity: problem.Error})
 	}
-	if what, run := e.RunTrouble(time.Now()); !what.IsZero() {
+	if what, run := runTrouble(e.Name, e.LastRun, time.Now()); !what.IsZero() {
 		p := problem.Problem{What: what, Severity: problem.Error}
 		if run != "" {
 			p.Fix = said.T(said.Cmd("runs", "show", run))
@@ -324,7 +328,7 @@ func (n *automation) runProblems(e runstatus.Entry) []problem.Problem {
 		out = append(out, p)
 	}
 	if e.Gaps > 0 && e.OldestGap != nil {
-		out = append(out, problem.Problem{What: said.T(e.Name+": ", runstatus.GapsSaid(e.Gaps, e.OldestGap.At)), Severity: problem.Attention,
+		out = append(out, problem.Problem{What: said.T(e.Name + ": " + gapsText(e.Gaps, e.OldestGap.At)), Severity: problem.Attention,
 			Fix: said.T(said.Cmd(Hooks.Name(), "catch-up", e.Name))})
 	}
 	return out
@@ -355,16 +359,22 @@ func (rd readiness) entry(now time.Time) runstatus.Entry {
 	if _, given := rd.given(); given {
 		e.NextRunAt = rd.Config.Next(n.name, now)
 	}
-	e.Settle(now)
+	if e.LastRun != nil {
+		e.LastRun.Health = e.LastRun.Outcome.Health()
+	}
+	if e.OldestGap != nil {
+		e.GapsText = gapsText(e.Gaps, e.OldestGap.At)
+	}
+	e.Running, e.Target = runningNow(e.LastRun, now), runstatus.Target{Hook: e.Name, Section: e.Section}.Aimed("")
 	var reasons []runstatus.Reason
 	if !n.pausedByMe() {
-		reasons = reasonsOf(slices.DeleteFunc(passedUp(n), func(p problem.Problem) bool { return e.Busy() && p.Severity != problem.Error }))
+		reasons = problem.Reasons(slices.DeleteFunc(statustree.PassedUp(n), func(p problem.Problem) bool { return busy(e.Ran) && p.Severity != problem.Error }))
 	}
-	e.Health, e.Summary = runstatus.HealthOf(reasons, e.Enabled), "Paused"
-	if why := runstatus.Worst(reasons); why != nil {
+	e.Health, e.Summary = statustree.Health(reasons, e.Enabled), "Paused"
+	if why := statustree.Worst(reasons); why != nil {
 		e.Summary = why.Text
 	} else if e.Enabled {
-		e.Summary = e.Calm(now).String()
+		e.Summary = calm(e, now).String()
 	}
 	return e
 }
@@ -373,16 +383,27 @@ type runsAsked struct{}
 
 func (*runsAsked) answer(_ context.Context, g *graph) (any, error) { return g.runs(), nil }
 
-func (g *graph) runs() *runstatus.Facts {
-	f := &runstatus.Facts{Hooks: map[string]runstatus.Ran{}}
+type RunFacts struct {
+	Hooks map[string]runstatus.Ran
+}
+
+func (f *RunFacts) Ran(name string) runstatus.Ran {
+	if f == nil {
+		return runstatus.Ran{}
+	}
+	return f.Hooks[name]
+}
+
+func (g *graph) runs() *RunFacts {
+	f := &RunFacts{Hooks: map[string]runstatus.Ran{}}
 	for _, x := range installed[*automation](g) {
 		f.Hooks[x.name] = x.runs()
 	}
 	return f
 }
 
-func (a *App) RunFacts() (*runstatus.Facts, error) {
-	return answered[*runstatus.Facts](a, &runsAsked{})
+func (a *App) RunFacts() (*RunFacts, error) {
+	return answered[*RunFacts](a, &runsAsked{})
 }
 
 func (g *graph) automationNamed(name string) (*automation, error) {

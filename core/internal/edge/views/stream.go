@@ -5,7 +5,6 @@ import (
 	"github.com/BorysSerbyn/autonomator/core/internal/edge/store"
 	"github.com/BorysSerbyn/autonomator/core/internal/engine"
 	"github.com/BorysSerbyn/autonomator/core/internal/product"
-	"github.com/BorysSerbyn/autonomator/core/internal/runstatus"
 	"github.com/BorysSerbyn/autonomator/core/internal/words"
 )
 
@@ -64,13 +63,16 @@ func StreamHint() string {
 }
 
 func streamSummary(f engine.StreamFacts) string {
-	switch worst := runstatus.Worst(f.Problems); {
+	switch {
 	case !f.Enabled:
 		return "Paused"
 	case f.Held != "":
 		return "Stopped: " + f.Held
-	case worst != nil:
-		return words.Capitalize(worst.Text)
+	}
+	for _, why := range f.Problems {
+		if why.Health == f.Health {
+			return words.Capitalize(why.Text)
+		}
 	}
 	return modeText(f)
 }

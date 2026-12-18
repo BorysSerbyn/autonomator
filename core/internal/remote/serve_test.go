@@ -29,7 +29,7 @@ type client struct {
 	ended    chan error
 }
 
-func noStatus() *runstatus.Status { return runstatus.Settled(&runstatus.Status{}) }
+func noStatus() *runstatus.Status { return &runstatus.Status{SchemaVersion: runstatus.SchemaVersion} }
 
 func fileNotes(path string) func() (*notifications.File, error) {
 	return func() (*notifications.File, error) {
@@ -148,9 +148,7 @@ func TestASession(t *testing.T) {
 	dir := t.TempDir()
 	notes := filepath.Join(dir, "notifications.json")
 	var status atomic.Pointer[runstatus.Status]
-	until := time.Now().Add(300 * time.Millisecond)
-	status.Store(runstatus.Next(nil, &runstatus.Status{Remotes: []runstatus.Remote{{Name: "homelab", State: runstatus.RemoteUnreachable}},
-		Entries: []runstatus.Entry{{Name: "homelab:backup", Remote: "homelab"}}}, time.Now(), until))
+	status.Store(&runstatus.Status{Entries: []runstatus.Entry{{Name: "backup"}}})
 	var ran []string
 	var out string
 	c := startSession(t, &Server{Status: status.Load, Notifications: fileNotes(notes), Ping: 50 * time.Millisecond, Commands: served, FileCommands: []string{"automations logs"}, Lists: []string{"automations list"},
@@ -169,8 +167,8 @@ func TestASession(t *testing.T) {
 	if rows := c.next(t, "rows").Rows; string(rows["automations"]) != "[]" {
 		t.Fatalf("its rows on connecting: %s", rows)
 	}
-	if own := c.next(t, "status").Status; len(own.Remotes) != 0 || len(own.Entries) != 0 {
-		t.Fatalf("published another core's status: %+v", own)
+	if st := c.next(t, "status").Status; len(st.Entries) != 1 {
+		t.Fatalf("its status on connecting: %+v", st)
 	}
 	ran = nil
 	for _, cmd := range []string{"automations create", "update", "automations list --json", ""} {
@@ -207,7 +205,7 @@ func TestASession(t *testing.T) {
 		t.Fatal(err)
 	}
 	c.next(t, "notification")
-	status.Store(runstatus.Next(status.Load(), &runstatus.Status{Setup: 1}, time.Now(), until))
+	status.Store(&runstatus.Status{Setup: 1})
 	if st := c.next(t, "status").Status; st.Setup != 1 {
 		t.Fatalf("%+v", st)
 	}

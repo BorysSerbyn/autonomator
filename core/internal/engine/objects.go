@@ -9,12 +9,13 @@ import (
 	"github.com/BorysSerbyn/autonomator/core/internal/atomicfile"
 
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/problem"
+	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/statustree"
 	"github.com/BorysSerbyn/autonomator/core/internal/runstatus"
 	"github.com/BorysSerbyn/autonomator/core/internal/said"
 )
 
 type object interface {
-	Node
+	statustree.Node
 	define(g *graph)
 }
 
@@ -27,8 +28,6 @@ type saver interface {
 	restore(s atomicfile.States, key string) error
 }
 
-type held interface{ held() bool }
-
 type ownedHook struct {
 	hook    *Hook
 	gathers bool
@@ -36,9 +35,10 @@ type ownedHook struct {
 
 func (n ownedHook) Name() string           { return n.hook.Name }
 func (ownedHook) Target() runstatus.Target { return runstatus.Target{Action: "show-app"} }
-func (ownedHook) Below() []Node            { return nil }
+func (ownedHook) Below() []statustree.Node { return nil }
 func (n ownedHook) ownHook() *Hook         { return n.hook }
 func (n ownedHook) unread() bool           { return n.gathers && n.hook.LastRun() == nil }
+func (ownedHook) Notifies() bool           { return false }
 
 func (n ownedHook) Key() string {
 	if n.gathers {
@@ -55,7 +55,7 @@ func (n ownedHook) Problems() []problem.Problem {
 }
 
 type hooked interface {
-	Node
+	statustree.Node
 	ownHook() *Hook
 }
 
@@ -71,8 +71,8 @@ type edge struct {
 
 type links struct{ below atomic.Pointer[[]edge] }
 
-func (e *links) Below() []Node {
-	var out []Node
+func (e *links) Below() []statustree.Node {
+	var out []statustree.Node
 	for _, b := range e.edges() {
 		out = append(out, b.to)
 	}
@@ -87,7 +87,7 @@ func (e *links) edges() []edge {
 }
 
 type linked interface {
-	Node
+	statustree.Node
 	link(below []edge)
 	edges() []edge
 }
@@ -97,7 +97,7 @@ func (e *links) link(below []edge) { e.below.Store(&below) }
 func (g *graph) forgetUnreached(reached map[string]bool) {
 	g.mu.Lock()
 	defer g.mu.Unlock()
-	maps.DeleteFunc(g.kept, func(key string, n Node) bool {
+	maps.DeleteFunc(g.kept, func(key string, n statustree.Node) bool {
 		_, saves := n.(saver)
 		return !saves && !reached[key] && !g.installed[key]
 	})
@@ -108,13 +108,13 @@ func (g *graph) drop(key string) {
 	delete(g.saved, key)
 }
 
-func keep[T Node](g *graph, n T) T {
+func keep[T statustree.Node](g *graph, n T) T {
 	g.mu.Lock()
 	kept, ok := g.kept[n.Key()].(T)
 	if !ok {
 		kept = n
 		g.kept[n.Key()] = n
-		if sv, saves := Node(n).(saver); saves {
+		if sv, saves := statustree.Node(n).(saver); saves {
 			if err := sv.restore(g.saved, n.Key()); err != nil {
 				logf("state: %s: %v", n.Key(), err)
 			}
@@ -122,7 +122,7 @@ func keep[T Node](g *graph, n T) T {
 	}
 	g.mu.Unlock()
 	if !ok {
-		if o, defines := Node(n).(object); defines {
+		if o, defines := statustree.Node(n).(object); defines {
 			o.define(g)
 		}
 		g.regather.Store(true)
@@ -130,7 +130,7 @@ func keep[T Node](g *graph, n T) T {
 	return kept
 }
 
-func known[T Node](g *graph, n T) (T, bool) {
+func known[T statustree.Node](g *graph, n T) (T, bool) {
 	g.mu.Lock()
 	defer g.mu.Unlock()
 	if kept, ok := g.kept[n.Key()].(T); ok {
@@ -139,7 +139,7 @@ func known[T Node](g *graph, n T) (T, bool) {
 	return n, false
 }
 
-func (g *graph) hold(n Node) Node {
+func (g *graph) hold(n statustree.Node) statustree.Node {
 	n = keep(g, n)
 	g.mu.Lock()
 	defer g.mu.Unlock()
@@ -156,15 +156,15 @@ func (g *graph) defineAll() {
 	}
 }
 
-func allKept[T Node](g *graph) []T {
+func allKept[T statustree.Node](g *graph) []T {
 	return nodesWhere[T](g, func(string) bool { return true })
 }
 
-func installed[T Node](g *graph) []T {
+func installed[T statustree.Node](g *graph) []T {
 	return nodesWhere[T](g, func(key string) bool { return g.installed[key] })
 }
 
-func nodesWhere[T Node](g *graph, with func(key string) bool) []T {
+func nodesWhere[T statustree.Node](g *graph, with func(key string) bool) []T {
 	g.mu.Lock()
 	defer g.mu.Unlock()
 	var out []T

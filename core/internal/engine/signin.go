@@ -12,6 +12,7 @@ import (
 
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/problem"
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/signin"
+	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/statustree"
 	"github.com/BorysSerbyn/autonomator/core/internal/llm/registry"
 	"github.com/BorysSerbyn/autonomator/core/internal/mcp"
 	"github.com/BorysSerbyn/autonomator/core/internal/programs"
@@ -49,7 +50,7 @@ type SignIn struct {
 func (s *SignIn) Name() string           { return s.name }
 func (s *SignIn) Key() string            { return dependencyKey(s) }
 func (*SignIn) Target() runstatus.Target { return runstatus.Target{Action: "show-setup"} }
-func (*SignIn) Below() []Node            { return nil }
+func (*SignIn) Below() []statustree.Node { return nil }
 
 func (*SignIn) outcome() runstatus.Outcome { return runstatus.OutcomeNeedsReauth }
 func (*SignIn) called() string             { return "sign-in" }
@@ -104,7 +105,7 @@ func (g *graph) signIn(name string) *SignIn {
 }
 
 func (s *SignIn) view(users dependents) SignInFacts {
-	v := SignInFacts{Name: s.name, SignedIn: true, Fix: SignInFix(s.name), Problems: reasonsBelow(s), Dependents: users.on(s)}
+	v := SignInFacts{Name: s.name, SignedIn: true, Fix: SignInFix(s.name), Problems: problem.Reasons(statustree.ProblemsBelow(s)), Dependents: users.on(s)}
 	if r := s.state.Load(); r != nil && r.found {
 		v.SignedIn, v.Unreadable, v.AccountOf, v.Kind = r.state.SignedIn && r.state.Problem == "", r.state.Problem, r.signIn.AccountOf, r.signIn.Kind
 	}

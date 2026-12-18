@@ -11,6 +11,7 @@ import (
 
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/problem"
 	"github.com/BorysSerbyn/autonomator/core/internal/filelock"
+	"github.com/BorysSerbyn/autonomator/core/internal/runstatus"
 	"github.com/BorysSerbyn/autonomator/core/internal/secrets"
 	"github.com/BorysSerbyn/autonomator/core/internal/trust"
 	"github.com/BorysSerbyn/autonomator/core/pluginapi"
@@ -167,4 +168,13 @@ func untrustedIn(ns []need) []problem.Problem {
 		}
 	}
 	return out
+}
+
+func reasonsWithUntrusted(found, untrusted []problem.Problem) []runstatus.Reason {
+	for _, u := range untrusted {
+		if !slices.ContainsFunc(found, func(p problem.Problem) bool { return p.On == u.On }) {
+			found = append(found, u)
+		}
+	}
+	return problem.Reasons(found)
 }

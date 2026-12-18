@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/problem"
+	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/statustree"
 	"github.com/BorysSerbyn/autonomator/core/internal/remote"
 	"github.com/BorysSerbyn/autonomator/core/internal/runstatus"
 	"github.com/BorysSerbyn/autonomator/core/internal/said"
@@ -23,7 +24,7 @@ func (a *App) Status(ctx context.Context, v StatusQuery) (*runstatus.Status, err
 }
 
 func (v StatusQuery) args() map[string]any {
-	return map[string]any{"head": v.Head, "detail": string(v.normal().Detail), "check": v.Check}
+	return map[string]any{"head": v.Head, "detail": string(v.normal().Detail), "check": v.Check, "own": v.Own}
 }
 
 func (a *App) Changed() error {
@@ -84,7 +85,17 @@ func (a *App) ask(ctx context.Context, command string, args map[string]any) (*ru
 	return &s, json.Unmarshal(out, &s)
 }
 
+type unreachedDaemon struct{}
+
+func (unreachedDaemon) Name() string             { return "" }
+func (unreachedDaemon) Key() string              { return appKey }
+func (unreachedDaemon) Target() runstatus.Target { return runstatus.Target{Action: "show-app"} }
+func (unreachedDaemon) Below() []statustree.Node { return nil }
+
+func (unreachedDaemon) Problems() []problem.Problem {
+	return []problem.Problem{{What: said.T("the daemon isn't running, or stopped responding"), Fix: said.T(said.Cmd("login-items", "start")), Severity: problem.Error}}
+}
+
 func daemonDown() *runstatus.Status {
-	return runstatus.Settled(statusSaying([]problem.Problem{{What: said.T("the daemon isn't running, or stopped responding"),
-		Fix: said.T(said.Cmd("login-items", "start")), Severity: problem.Error, Opens: runstatus.Target{Action: "show-app"}}}))
+	return statustree.Tree{Top: unreachedDaemon{}}.Status("", runstatus.DetailProblems)
 }

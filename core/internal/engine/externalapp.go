@@ -20,6 +20,7 @@ import (
 
 	"github.com/BorysSerbyn/autonomator/core/internal/apps"
 	"github.com/BorysSerbyn/autonomator/core/internal/atomicfile"
+	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/statustree"
 	"github.com/BorysSerbyn/autonomator/core/internal/programs"
 	"github.com/BorysSerbyn/autonomator/core/internal/settings"
 	"github.com/BorysSerbyn/autonomator/core/internal/trust"
@@ -211,7 +212,7 @@ func shippedApp(name string) *templates.Template {
 }
 
 func (e *ExternalApp) view(a *App, users dependents) AppFacts {
-	v := AppFacts{Name: e.name, HeldBy: a.heldBy(e.name), Dependents: users.on(e), Problems: reasonsBelow(e)}
+	v := AppFacts{Name: e.name, HeldBy: a.heldBy(e.name), Dependents: users.on(e), Problems: problem.Reasons(statustree.ProblemsBelow(e))}
 	if def := e.defined.Load(); def != nil && def.app() != nil {
 		d := def.app()
 		rv := e.review()
@@ -243,7 +244,7 @@ type ExternalApp struct {
 func (e *ExternalApp) Name() string           { return e.name }
 func (e *ExternalApp) Key() string            { return dependencyKey(e) }
 func (*ExternalApp) Target() runstatus.Target { return runstatus.Target{Action: "show-app"} }
-func (*ExternalApp) Below() []Node            { return nil }
+func (*ExternalApp) Below() []statustree.Node { return nil }
 
 func (*ExternalApp) outcome() runstatus.Outcome { return runstatus.OutcomeFailed }
 func (*ExternalApp) called() string             { return "app" }

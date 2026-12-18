@@ -13,6 +13,7 @@ import (
 	"github.com/BorysSerbyn/autonomator/core/internal/userfiles"
 
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/problem"
+	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/statustree"
 	"github.com/BorysSerbyn/autonomator/core/internal/programs"
 	"github.com/BorysSerbyn/autonomator/core/internal/runstatus"
 	"github.com/BorysSerbyn/autonomator/core/internal/settings"
@@ -113,7 +114,7 @@ func (s *Stream) view(a *App, users dependents) StreamFacts {
 	v := StreamFacts{Name: s.name, Dependents: users.on(s), Enabled: true}
 	def := s.defined.Load()
 	if def == nil || def.unusable != nil {
-		v.Problems = reasonsBelow(s)
+		v.Problems = problem.Reasons(statustree.ProblemsBelow(s))
 		v.stand()
 		return v
 	}
@@ -129,7 +130,7 @@ func (s *Stream) view(a *App, users dependents) StreamFacts {
 	v.Enabled = !def.paused
 	rv := s.review()
 	v.Changes, v.Trusted = rv.Changes, rv.Problem == nil && len(untrusted) == 0
-	v.Problems = reasonsWithUntrusted(problemsBelow(s), untrusted)
+	v.Problems = reasonsWithUntrusted(statustree.ProblemsBelow(s), untrusted)
 	failing := s.failing.Load()
 	if st := a.StreamStates()[s.name]; st != nil {
 		v.LastPollAt, v.StartedAt, v.LastEventAt = st.LastPollAt, st.StartedAt, st.LastEventAt
@@ -182,7 +183,7 @@ func (q *streamsAsked) answer(_ context.Context, g *graph) (any, error) {
 	return out, nil
 }
 
-func (s *Stream) held() bool { d := s.defined.Load(); return d != nil && d.paused }
+func (s *Stream) Held() bool { d := s.defined.Load(); return d != nil && d.paused }
 
 func (s *Stream) define(g *graph) {
 	a := g.current()
@@ -214,7 +215,7 @@ func (s *Stream) Problems() []problem.Problem {
 	name := s.name
 	var out []problem.Problem
 	p := s.unusable()
-	if p == nil && s.held() {
+	if p == nil && s.Held() {
 		p = &problem.Problem{What: said.T("is paused"), Fix: said.T(said.Cmd("streams", "resume", name)), Severity: problem.Error}
 	}
 	if p != nil {
@@ -319,7 +320,7 @@ func (a *App) streamInvocation(parsed streams.Stream) (programs.Invocation, erro
 func (v *StreamFacts) stand() {
 	v.Health = runstatus.HealthNone
 	if v.Enabled && v.Held == "" {
-		v.Health = runstatus.HealthOf(v.Problems, true)
+		v.Health = statustree.Health(v.Problems, true)
 	}
 }
 
