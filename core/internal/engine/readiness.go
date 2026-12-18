@@ -288,17 +288,11 @@ func (n *automation) Held() bool {
 	return n.pausedByMe() || busy(n.runs())
 }
 
-func (n *automation) Passing(own []problem.Problem) ([]problem.Problem, bool) {
-	switch {
-	case n.enabled():
-		return own, true
-	case !n.pausedByMe():
-		return own, false
-	case n.trusted.Load() == nil:
-		return slices.DeleteFunc(own, func(p problem.Problem) bool { return !p.Setup }), false
-	}
-	return nil, false
+func (n *automation) Passes(own problem.Problem) bool {
+	return n.enabled() || !n.pausedByMe() || own.Setup && n.trusted.Load() == nil
 }
+
+func (n *automation) PassesBelow() bool { return n.enabled() }
 
 func (n *automation) Problems() []problem.Problem {
 	out := n.ownProblems()

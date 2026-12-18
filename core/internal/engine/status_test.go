@@ -166,6 +166,7 @@ func TestWhatOnlyAPausedAutomationNeedsIsntToldAsRed(t *testing.T) {
 func TestANeverStartedAutomationsRowAndTrustAreItsSetup(t *testing.T) {
 	a := testApp(t)
 	writeUntrusted(t, a, "notes", "autonomator.outcome: {done: Done, nothingToDo: []}\n")
+	setEnabled(t, a, "notes", false)
 	now := time.Now()
 	record(a, occurrence.At("notes", occurrence.Manual, now), runstatus.Run{StartedAt: now, Outcome: runstatus.OutcomeFailed, Reason: "fell over"})
 	s := judgedStatus(t, a, now)

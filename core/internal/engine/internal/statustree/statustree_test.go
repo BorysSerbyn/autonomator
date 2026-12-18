@@ -27,8 +27,9 @@ func (n *node) Shows(*statustree.Tree) runstatus.Status { return n.shows }
 
 type paused struct{ node }
 
-func (*paused) Passing([]problem.Problem) ([]problem.Problem, bool) { return nil, false }
-func (*paused) Held() bool                                          { return true }
+func (*paused) Passes(problem.Problem) bool { return false }
+func (*paused) PassesBelow() bool           { return false }
+func (*paused) Held() bool                  { return true }
 
 type quiet struct{ node }
 
@@ -160,19 +161,6 @@ func TestEverythingTakenFromATreeSaysWhatItReadOnce(t *testing.T) {
 	}
 }
 
-func TestANameIsTheNearestThingSoCalled(t *testing.T) {
-	plugin, automation := &node{key: "cal"}, &node{key: "cal"}
-	brief := &node{key: "brief", below: []statustree.Node{plugin}}
-	plugin.below = []statustree.Node{brief}
-	top := &node{key: "", below: []statustree.Node{brief, automation}}
-	if statustree.Find(top, "cal") != automation {
-		t.Fatal("found what an earlier node needs before the thing so called")
-	}
-	if statustree.Find(top, "thing:brief") != brief {
-		t.Fatal("not found by its key")
-	}
-}
-
 type leaf struct {
 	key   string
 	below []statustree.Node
@@ -195,5 +183,30 @@ func TestOnlyWhatShowsRowsIsGreyWhileNoneIsOn(t *testing.T) {
 	}
 	if s := tree.Status(plugin, runstatus.DetailLine); s.Health != runstatus.HealthOK {
 		t.Fatalf("a plugin with nothing wrong: %+v", s)
+	}
+}
+
+func TestANameIsWhatShowsRowsBeforeWhatItNeeds(t *testing.T) {
+	plugin, automation := &leaf{key: "cal"}, &node{key: "cal"}
+	brief := &node{key: "brief", below: []statustree.Node{automation}}
+	for _, below := range [][]statustree.Node{{plugin, brief}, {brief, plugin}} {
+		top := &node{key: "", below: below}
+		if statustree.Find(top, "cal") != automation || statustree.Find(top, "leaf:cal") != plugin {
+			t.Fatalf("found by how it's reached: %+v", below)
+		}
+	}
+}
+
+type untrusted struct{ node }
+
+func (*untrusted) Passes(own problem.Problem) bool { return own.Setup }
+func (*untrusted) PassesBelow() bool               { return false }
+
+func TestEveryReasonIsOneOfItsNodesOwnProblems(t *testing.T) {
+	trust := problem.Problem{What: said.T("notes isn't trusted"), Severity: problem.Error, Setup: true, Opens: runstatus.Target{Hook: "notes", Review: true}}
+	notes := &untrusted{node{key: "notes", problems: []problem.Problem{wrong("notes failed", problem.Error), trust}}}
+	s := statustree.NewTree(time.Now()).Status(&node{key: "", below: []statustree.Node{notes}}, runstatus.DetailAll)
+	if len(s.Reasons) != 1 || !slices.Contains(s.Nodes[1].Problems, s.Reasons[0]) {
+		t.Fatalf("reasons %+v drifted from %+v", s.Reasons, s.Nodes[1].Problems)
 	}
 }

@@ -44,10 +44,10 @@ func (t *Tree) shows(n Node) runstatus.Status {
 func (t *Tree) Now() time.Time { return t.now }
 
 func (t *Tree) ProblemsBelow(heads ...Node) []problem.Problem {
-	return reading(t.problems).below(heads...)
+	return reading(t.problems).from(heads, true)
 }
 
-func (t *Tree) PassedUp(n Node) []problem.Problem { return reading(t.problems).passedUp(n) }
+func (t *Tree) PassedUp(n Node) []problem.Problem { return reading(t.problems).from([]Node{n}, false) }
 
 func (t *Tree) Unmet(ns []Node) []problem.Problem { return reading(t.problems).unmet(ns) }
 
@@ -55,27 +55,34 @@ func Find(top Node, name string) Node {
 	if name == "" {
 		return top
 	}
-	var near []Node
-	seen := map[Node]bool{top: true}
-	for queue := []Node{top}; len(queue) > 0; queue = queue[1:] {
-		near = append(near, queue[0])
-		for _, b := range queue[0].Below() {
-			if !seen[b] {
-				seen[b] = true
-				queue = append(queue, b)
-			}
+	var called []Node
+	walk([]Node{top}, func(n Node) bool {
+		if n.Key() == name || n.Name() == name {
+			called = append(called, n)
 		}
+		return true
+	})
+	if len(called) == 0 {
+		return nil
 	}
-	for _, called := range []func(Node) string{Node.Key, Node.Name} {
-		if i := slices.IndexFunc(near, func(n Node) bool { return called(n) == name }); i >= 0 {
-			return near[i]
-		}
+	return slices.MinFunc(called, func(a, b Node) int {
+		return cmp.Or(preference(a, name)-preference(b, name), cmp.Compare(a.Key(), b.Key()))
+	})
+}
+
+func preference(n Node, name string) int {
+	_, shows := n.(Shower)
+	switch {
+	case n.Key() == name:
+		return 0
+	case shows:
+		return 1
 	}
-	return nil
+	return 2
 }
 
 func (t *Tree) Status(head Node, detail runstatus.Detail) *runstatus.Status {
-	s := &runstatus.Status{Reasons: problem.Reasons(reading(t.problems).below(head)), Open: runstatus.Target{Action: "show-app"}}
+	s := &runstatus.Status{Reasons: problem.Reasons(reading(t.problems).from([]Node{head}, true)), Open: runstatus.Target{Action: "show-app"}}
 	for _, why := range s.Reasons {
 		if why.Setup {
 			s.Setup, s.Open.Action = s.Setup+1, "show-setup"
