@@ -82,23 +82,11 @@ func (g *graph) unmet(ds Dependencies) []problem.Problem { return unmetIn(g.node
 
 func unmetIn(ns []Node) []problem.Problem {
 	var out []problem.Problem
-	seen := map[Node]bool{}
-	var visit func(ns []Node)
-	visit = func(ns []Node) {
-		for _, n := range ns {
-			if seen[n] {
-				continue
-			}
-			seen[n] = true
-			if p := problem.Blocking(n.Problems()); p != nil {
-				p.On = n.(object).definition()
-				out = append(out, *p)
-				continue
-			}
-			visit(n.Below())
-		}
+	for _, n := range blockedBelow(ns) {
+		p := problem.Blocking(n.Problems())
+		p.On = n.(object).definition()
+		out = append(out, *p)
 	}
-	visit(ns)
 	return out
 }
 

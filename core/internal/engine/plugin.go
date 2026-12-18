@@ -79,6 +79,7 @@ func (p Plugin) object() object { return &pluginObject{def: p} }
 
 func (o *pluginObject) Name() string             { return o.def.name }
 func (o *pluginObject) Target() runstatus.Target { return o.def.Target() }
+func (o *pluginObject) Key() string              { return objectKey(o.def) }
 func (o *pluginObject) definition() Dependency   { return o.def }
 
 func (o *pluginObject) gather(_ context.Context, a *App) error {

@@ -2018,22 +2018,11 @@ components:
             Destination and Command are how it's reached: the ssh destination, and
             its core's command there.
           type: string
-        health:
-          enum:
-            - ok
-            - error
-            - attention
-            - none
-          type: string
         name:
           type: string
         problem:
           description: Problem is what its session last said went wrong, as it said it.
           type: string
-        reasons:
-          items:
-            $ref: '#/components/schemas/RunStatusReason'
-          type: array
         since:
           description: Since is when it got to State.
           format: date-time
@@ -2740,22 +2729,11 @@ components:
             Destination and Command are how it's reached: the ssh destination, and
             its core's command there.
           type: string
-        health:
-          enum:
-            - ok
-            - error
-            - attention
-            - none
-          type: string
         name:
           type: string
         problem:
           description: Problem is what its session last said went wrong, as it said it.
           type: string
-        reasons:
-          items:
-            $ref: '#/components/schemas/RunStatusReason'
-          type: array
         since:
           description: Since is when it got to State.
           format: date-time

@@ -218,7 +218,7 @@ func judgingOnChange(t *testing.T) {
 			return fmt.Errorf("the status isn't an event's data: %v", err)
 		}
 		heard := occurrence.Observed{ID: now.String(), Type: "status", At: now, Data: data}
-		for _, r := range g.reactors() {
+		for _, r := range installed[*reactor](g) {
 			r.hook.action().Run(context.Background(), a, dispatch.Due{Occurrence: occurrence.Of(r.hook.Name, occurrence.OnEvent, heard)}, func(runstatus.Run) {})
 		}
 		return nil

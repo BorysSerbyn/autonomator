@@ -68,6 +68,7 @@ func (s SignIn) object() object { return &signInObject{def: s} }
 
 func (o *signInObject) Name() string             { return o.def.name }
 func (o *signInObject) Target() runstatus.Target { return o.def.Target() }
+func (o *signInObject) Key() string              { return objectKey(o.def) }
 func (o *signInObject) Below() []Node            { return nil }
 func (o *signInObject) definition() Dependency   { return o.def }
 

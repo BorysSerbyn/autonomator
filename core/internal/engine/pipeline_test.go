@@ -146,9 +146,8 @@ func TestRateLimitAndLoopPause(t *testing.T) {
 	}
 	fire("4")
 	x, _ := a.Runnable("open-meet")
-	c, _ := a.RunConfig(x)
-	if c.Enabled {
-		t.Fatal("not paused")
+	if on, _ := a.Enabled(x); !on {
+		t.Fatal("the app's pause turned it off in my config")
 	}
 	runs, _ := history.List(a.Layout.History(), history.Filter{Hook: "open-meet"})
 	if len(runs) != 4 || runs[1].Outcome != runstatus.OutcomeMissed || !strings.Contains(runs[1].Reason, "its rate") || runs[0].Outcome != runstatus.OutcomeSkipped || !strings.Contains(runs[0].Reason, "autono automations resume open-meet") {
@@ -162,7 +161,7 @@ func TestRateLimitAndLoopPause(t *testing.T) {
 		t.Fatalf("notifications %+v %v", f, err)
 	}
 	s, reasons := reasonTexts(t, a)
-	if e := s.Entry("open-meet"); e.Health != runstatus.HealthError || !slices.ContainsFunc(reasons, func(r string) bool { return strings.HasPrefix(r, "open-meet was paused: ") }) {
+	if e := s.Entry("open-meet"); e.Enabled || e.Health != runstatus.HealthError || !slices.ContainsFunc(reasons, func(r string) bool { return strings.HasPrefix(r, "open-meet was paused: ") }) {
 		t.Fatalf("paused past its rate, it isn't red: %+v %v", e, reasons)
 	}
 	if err := a.SetEnabled(x, true); err != nil {

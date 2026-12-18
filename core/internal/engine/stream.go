@@ -244,6 +244,7 @@ func (s Stream) object() object { return &streamObject{def: s} }
 
 func (o *streamObject) Name() string             { return o.def.name }
 func (o *streamObject) Target() runstatus.Target { return o.def.Target() }
+func (o *streamObject) Key() string              { return objectKey(o.def) }
 func (o *streamObject) definition() Dependency   { return o.def }
 
 func (o *streamObject) held() bool { s := o.state.Load(); return s != nil && s.paused }

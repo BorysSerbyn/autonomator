@@ -92,18 +92,6 @@ func (g *graph) owner(name string) (owner, error) {
 	return s.holder(g, name), nil
 }
 
-func (g *graph) owners() []owner {
-	g.mu.Lock()
-	defer g.mu.Unlock()
-	var out []owner
-	for key, n := range g.kept {
-		if o, ok := n.(owner); ok && g.installed[key] {
-			out = append(out, o)
-		}
-	}
-	return out
-}
-
 const WatchCommand = "watch"
 
 func watchingInstallations(l Layout) streams.Run {

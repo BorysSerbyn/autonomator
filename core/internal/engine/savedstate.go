@@ -101,7 +101,7 @@ type trustAsked struct{}
 
 func (*trustAsked) answer(_ context.Context, g *graph) (any, error) {
 	out := map[string]trust.Record{}
-	for _, o := range g.owners() {
+	for _, o := range installed[owner](g) {
 		if r := o.own().trusted.Load(); r != nil {
 			out[o.Name()] = cloned(*r)
 		}

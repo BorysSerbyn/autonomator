@@ -46,6 +46,7 @@ func (p Permission) object() object { return &permissionObject{def: p} }
 
 func (o *permissionObject) Name() string             { return o.def.id }
 func (o *permissionObject) Target() runstatus.Target { return o.def.Target() }
+func (o *permissionObject) Key() string              { return objectKey(o.def) }
 func (o *permissionObject) Below() []Node            { return nil }
 func (o *permissionObject) definition() Dependency   { return o.def }
 

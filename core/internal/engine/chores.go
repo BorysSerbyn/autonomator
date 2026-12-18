@@ -29,7 +29,7 @@ func (g *graph) choring() *graph {
 
 type chore struct{ ownedHook }
 
-func (n *chore) key() string { return "chore:" + n.hook.Name }
+func (n *chore) Key() string { return "chore:" + n.hook.Name }
 
 func keepingAppsOpen(k *appKeeper) func(ctx context.Context, a *App) error {
 	return func(ctx context.Context, a *App) error { return k.keep(ctx, a, time.Now()) }

@@ -45,7 +45,7 @@ func (r *automationAction) paused(a *App, occ occurrence.Actual) string {
 	if occ.Origin() != occurrence.OnEvent {
 		return ""
 	}
-	if on, err := a.Enabled(r.x); err == nil && !on {
+	if on, err := a.Enabled(r.x); err == nil && !on || r.n.pausedPastRate.Load() != nil {
 		return "it's paused"
 	}
 	return r.x.trigger.stream().paused(a)
@@ -111,7 +111,7 @@ func (r *automationAction) rated(a *App, occ occurrence.Actual) (occurrence.Actu
 }
 
 func (r *automationAction) pause(a *App, occ occurrence.Actual, n int, loop bool) {
-	x, rate, name := r.x, r.c.Rate, r.x.Name()
+	rate, name := r.c.Rate, r.x.Name()
 	cause := ""
 	if loop {
 		cause = "; its action may be setting it off again (a loop)"
@@ -119,9 +119,6 @@ func (r *automationAction) pause(a *App, occ occurrence.Actual, n int, loop bool
 	why := said.F("it was due to run %d times in the last hour, more than %d times its rate (%d an hour)%s", n, LoopFactor, rate, cause)
 	reason := said.T("paused: ", why, ". Resume it with `", said.Cmd(Hooks.Name(), "resume", name), "`")
 	logf("%s: %s", name, reason)
-	if err := a.setEnabled(x.Section(), name, x.Settings(), false); err != nil {
-		logf("%s: couldn't pause it: %v", name, err)
-	}
 	if err := a.change(&pausedPastRate{Name: name, Why: why}); err != nil {
 		logf("%s: couldn't keep why it was paused: %v", name, err)
 	}

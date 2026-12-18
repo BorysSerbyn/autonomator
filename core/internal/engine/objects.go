@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"maps"
 	"slices"
+	"strings"
 	"sync"
 	"sync/atomic"
 	"time"
@@ -20,6 +21,7 @@ import (
 
 type Node interface {
 	problem.Thing
+	Key() string
 	Problems() []problem.Problem
 	Below() []Node
 }
@@ -54,7 +56,6 @@ func (n ownedHook) Problems() []problem.Problem {
 
 type hookOwner interface {
 	Node
-	key() string
 	ownHook() *Hook
 	unread() bool
 }
@@ -164,6 +165,19 @@ func (g *graph) refill() {
 	}
 }
 
+func installed[T Node](g *graph) []T {
+	g.mu.Lock()
+	defer g.mu.Unlock()
+	var out []T
+	for key, n := range g.kept {
+		if t, ok := n.(T); ok && g.installed[key] {
+			out = append(out, t)
+		}
+	}
+	slices.SortFunc(out, func(a, b T) int { return strings.Compare(a.Key(), b.Key()) })
+	return out
+}
+
 func (g *graph) of(kind string) []Node {
 	g.mu.Lock()
 	defer g.mu.Unlock()
@@ -190,37 +204,6 @@ func (g *graph) nodes(ds Dependencies) []Node {
 	out := make([]Node, len(ds))
 	for i, d := range ds {
 		out[i] = g.object(d.Dependency)
-	}
-	return out
-}
-
-func problemsBelow(tops ...Node) []problem.Problem {
-	var out []problem.Problem
-	seen := map[Node]bool{}
-	var visit func(n Node)
-	visit = func(n Node) {
-		if seen[n] {
-			return
-		}
-		seen[n] = true
-		on := problem.Thing(n)
-		if o, ok := n.(object); ok {
-			on = o.definition()
-		}
-		ps := n.Problems()
-		for _, p := range ps {
-			p.On = on
-			out = append(out, p)
-		}
-		if problem.Blocking(ps) != nil {
-			return
-		}
-		for _, b := range n.Below() {
-			visit(b)
-		}
-	}
-	for _, top := range tops {
-		visit(top)
 	}
 	return out
 }

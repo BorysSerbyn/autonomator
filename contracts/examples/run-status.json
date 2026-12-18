@@ -74,8 +74,7 @@
       "name": "homelab",
       "state": "unreachable",
       "since": "2026-11-17T07:50:00Z",
-      "problem": "ssh: connect to host homelab port 22: Connection refused",
-      "health": "error"
+      "problem": "ssh: connect to host homelab port 22: Connection refused"
     }
   ]
 }
