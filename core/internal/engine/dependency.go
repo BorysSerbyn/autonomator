@@ -135,3 +135,11 @@ func meet(ctx context.Context, a *App, ns []need, c claim) ([]turnStep, error) {
 	}
 	return steps, nil
 }
+
+func unmetWhats(unmet []problem.Problem) []said.Text {
+	var out []said.Text
+	for _, p := range unmet {
+		out = append(out, p.What)
+	}
+	return out
+}

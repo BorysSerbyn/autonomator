@@ -11,6 +11,7 @@ import (
 
 	"github.com/BorysSerbyn/autonomator/core/internal/atomicfile"
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/update"
+	"github.com/BorysSerbyn/autonomator/core/internal/filelock"
 	"github.com/BorysSerbyn/autonomator/core/internal/product"
 	"github.com/BorysSerbyn/autonomator/core/internal/runstatus"
 )
@@ -38,6 +39,7 @@ func TestUpdatesInstallThemselves(t *testing.T) {
 	}
 	install := func() {
 		t.Helper()
+		readUpdateNow(t, a)
 		_ = installUpdate(context.Background(), a)
 	}
 	waiting := func() string {
@@ -83,6 +85,60 @@ func TestUpdatesInstallThemselves(t *testing.T) {
 	install()
 	if len(started) != 2 || !strings.Contains(waiting(), "didn't finish") {
 		t.Fatalf("after it couldn't start: started %v, waiting %q", started, waiting())
+	}
+}
+
+func TestAnUpdateThatFailedOrDiedNeedsAttention(t *testing.T) {
+	a := testApp(t)
+	a.graph.choring()
+	origVersion := product.Version
+	t.Cleanup(func() { product.Version = origVersion })
+	product.Version = "1.0.0"
+	tried := func(p update.Progress) *runstatus.Reason {
+		t.Helper()
+		if err := atomicfile.WriteJSON(a.Layout.UpdateProgress(), p); err != nil {
+			t.Fatal(err)
+		}
+		readUpdateNow(t, a)
+		for _, r := range judgedStatus(t, a, time.Now()).Reasons {
+			if r.Health == runstatus.HealthAttention && r.Action == "show-updates" {
+				return &r
+			}
+		}
+		return nil
+	}
+	now := time.Now()
+	if r := tried(update.Progress{Tag: "v2.0.0", StartedAt: now, UpdatedAt: now, FinishedAt: &now, Error: "the signature doesn't match"}); r == nil || !strings.Contains(r.Text, "the signature doesn't match") {
+		t.Fatalf("a failed update: %+v", r)
+	}
+	if r := tried(update.Progress{Tag: "v2.0.0", StartedAt: now, UpdatedAt: now}); r != nil {
+		t.Fatalf("an update installing: %+v", r)
+	}
+	quiet := now.Add(-time.Hour)
+	unlock, err := filelock.Lock(a.Layout.UpdateLock(), true)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if r := tried(update.Progress{Tag: "v2.0.0", StartedAt: quiet, UpdatedAt: quiet}); r != nil {
+		t.Fatalf("a quiet update still installing: %+v", r)
+	}
+	unlock()
+	if r := tried(update.Progress{Tag: "v2.0.0", StartedAt: quiet, UpdatedAt: quiet}); r == nil || !strings.Contains(r.Text, "stopped before it finished") {
+		t.Fatalf("an update that died: %+v", r)
+	}
+	if r := tried(update.Progress{Tag: "v2.0.0", StartedAt: now, UpdatedAt: now, FinishedAt: &now, Step: "Updated"}); r != nil {
+		t.Fatalf("an update that worked: %+v", r)
+	}
+	product.Version = "2.0.0"
+	if r := tried(update.Progress{Tag: "v2.0.0", StartedAt: now, UpdatedAt: now, FinishedAt: &now, Error: "it failed"}); r != nil {
+		t.Fatalf("a failed update to what's installed since: %+v", r)
+	}
+}
+
+func readUpdateNow(t *testing.T, a *App) {
+	t.Helper()
+	if err := readUpdate(context.Background(), a); err != nil {
+		t.Fatal(err)
 	}
 }
 

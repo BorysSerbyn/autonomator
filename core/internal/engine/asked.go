@@ -12,6 +12,7 @@ import (
 	"github.com/BorysSerbyn/autonomator/core/internal/occurrence"
 	"github.com/BorysSerbyn/autonomator/core/internal/runstatus"
 	"github.com/BorysSerbyn/autonomator/core/internal/said"
+	"github.com/BorysSerbyn/autonomator/core/internal/usage"
 )
 
 const StartShows = 30 * time.Second
@@ -216,6 +217,24 @@ type pluginAppsAct struct{ Plugin string }
 
 func (x *pluginAppsAct) act(ctx context.Context, d *daemon, _ io.Writer) (any, error) {
 	return nil, d.live.current().openPluginApps(ctx, x.Plugin)
+}
+
+type usageAct struct{}
+
+func (*usageAct) act(ctx context.Context, d *daemon, _ io.Writer) (any, error) {
+	h := d.live.hook(checkingUsage)
+	d.pl.runNowAndWait(ctx, h)
+	if run := h.LastRun(); run != nil && run.Outcome == runstatus.OutcomeFailed {
+		return nil, errors.New(run.Reason)
+	}
+	if r := d.live.top().usage.Load(); r != nil {
+		return *r, nil
+	}
+	return nil, errors.New("the usage isn't read yet")
+}
+
+func (a *App) Usage(ctx context.Context) (usage.Report, error) {
+	return requested[usage.Report](ctx, a, &usageAct{}, io.Discard)
 }
 
 func (d *daemon) readPlugins(ctx context.Context, names []string) (since time.Time, unopened map[string]error) {

@@ -1,6 +1,7 @@
 package engine
 
 import (
+	"cmp"
 	"maps"
 	"slices"
 	"strings"
@@ -29,8 +30,9 @@ type saver interface {
 }
 
 type ownedHook struct {
-	hook    *Hook
-	gathers bool
+	hook     *Hook
+	gathers  bool
+	severity problem.Severity
 }
 
 func (n ownedHook) Name() string           { return n.hook.Name }
@@ -49,7 +51,7 @@ func (n ownedHook) Key() string {
 
 func (n ownedHook) Problems() []problem.Problem {
 	if run := n.hook.LastRun(); run != nil && run.Outcome == runstatus.OutcomeFailed {
-		return []problem.Problem{{What: said.T("can't " + n.hook.Name + ": " + run.Reason), Severity: problem.Attention}}
+		return []problem.Problem{{What: said.T("can't " + n.hook.Name + ": " + run.Reason), Severity: cmp.Or(n.severity, problem.Attention)}}
 	}
 	return nil
 }
@@ -116,7 +118,7 @@ func keep[T statustree.Node](g *graph, n T) T {
 		g.kept[n.Key()] = n
 		if sv, saves := statustree.Node(n).(saver); saves {
 			if err := sv.restore(g.saved, n.Key()); err != nil {
-				logf("state: %s: %v", n.Key(), err)
+				g.unreadable = append(g.unreadable, "entry for "+n.Key()+" couldn't be read: "+err.Error())
 			}
 		}
 	}

@@ -7,8 +7,6 @@ import (
 	"github.com/BorysSerbyn/autonomator/core/internal/history"
 )
 
-const choresEvery = 30 * time.Second
-
 func (g *graph) choring() *graph {
 	top := g.top()
 	wakes := watchingWakes(g.current().Layout)
@@ -19,11 +17,10 @@ func (g *graph) choring() *graph {
 		every("cap the daemon's log", 5*time.Minute, task(capDaemonLog)),
 		every("keep apps open", choresEvery, task(keepingAppsOpen(&appKeeper{}))),
 		every("reopen held apps", choresEvery, task(recoverHolds)),
-		every("install updates", choresEvery, task(installUpdate)),
 	} {
 		top.owned = append(top.owned, &ownedHook{hook: h})
 	}
-	top.owned = append(top.owned, g.mcpConnection())
+	top.owned = append(top.owned, g.updating(), g.mcpConnection())
 	return g
 }
 

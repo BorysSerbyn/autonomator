@@ -1,8 +1,10 @@
 package atomicfile
 
 import (
+	"cmp"
 	"encoding/json"
 	"errors"
+	"io/fs"
 	"os"
 	"path/filepath"
 
@@ -10,6 +12,13 @@ import (
 )
 
 func Write(path string, data []byte) error {
+	if err := write(path, data); err != nil {
+		return &fs.PathError{Op: "write", Path: path, Err: cause(err)}
+	}
+	return nil
+}
+
+func write(path string, data []byte) error {
 	dir := filepath.Dir(path)
 	if err := os.MkdirAll(dir, 0o700); err != nil {
 		return err
@@ -20,15 +29,26 @@ func Write(path string, data []byte) error {
 	}
 	tmp := f.Name()
 	_, werr := f.Write(data)
-	if err := errors.Join(werr, f.Close(), os.Chmod(tmp, 0o600)); err != nil {
-		_ = os.Remove(tmp)
-		return err
+	err = cmp.Or(werr, f.Close(), os.Chmod(tmp, 0o600))
+	if err == nil {
+		err = replace(tmp, path)
 	}
-	if err := replace(tmp, path); err != nil {
+	if err != nil {
 		_ = os.Remove(tmp)
-		return err
 	}
-	return nil
+	return err
+}
+
+func cause(err error) error {
+	var pe *fs.PathError
+	if errors.As(err, &pe) {
+		return pe.Err
+	}
+	var le *os.LinkError
+	if errors.As(err, &le) {
+		return le.Err
+	}
+	return err
 }
 
 func WriteJSON(path string, v any) error {

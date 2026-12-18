@@ -240,25 +240,18 @@ struct PermissionRow: View {
     }
 }
 
-struct PermissionsBanner: View {
-    let name: String
-    let permissions: [PermissionView]
+struct WontRunBanner: View {
     let wontRun: String?
+    let permissions: [PermissionView]
     let granter: PermissionGranter
 
     var body: some View {
-        let blocking = permissions.filter(\.blocks)
-        if !blocking.isEmpty {
+        if let wontRun, !wontRun.isEmpty {
             VStack(alignment: .leading, spacing: 10) {
-                Label(
-                    blocking.count == 1 ? "\(name) needs a permission" : "\(name) needs permissions",
-                    systemImage: "hand.raised.fill"
-                )
-                .font(.headline)
-                if let wontRun, !wontRun.isEmpty {
-                    Text(wontRun).font(.subheadline).foregroundStyle(.secondary)
-                }
-                PermissionRows(permissions: blocking, granter: granter)
+                Label(wontRun, systemImage: "hand.raised.fill")
+                    .font(.headline)
+                    .fixedSize(horizontal: false, vertical: true)
+                PermissionRows(permissions: permissions.filter(\.blocks), granter: granter)
             }
             .padding(12)
             .frame(maxWidth: .infinity, alignment: .leading)
@@ -352,7 +345,7 @@ struct DependencyRowView: View {
 
     private var state: String? {
         row.app?.runningText ?? row.stream?.summary ?? row.signIn.map {
-            $0.signedIn ? "Signed in" : $0.unreadable ?? "Not signed in"
+            $0.unreadable ?? ($0.signedIn ? "Signed in" : "Not signed in")
         }
             ?? row.plugin?.description
     }

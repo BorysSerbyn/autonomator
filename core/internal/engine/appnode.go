@@ -5,6 +5,7 @@ import (
 	"maps"
 	"slices"
 	"strconv"
+	"sync"
 	"sync/atomic"
 	"time"
 
@@ -23,6 +24,7 @@ import (
 type appNode struct {
 	stopped atomic.Pointer[said.Text]
 	failing atomic.Pointer[map[string]said.Text]
+	unsaved sync.Map
 	folder  atomic.Pointer[folderReading]
 	backend atomic.Pointer[backendReading]
 	usage   atomic.Pointer[usage.Report]
@@ -49,7 +51,22 @@ func (n *appNode) clockStopped() said.Text {
 type folderReading struct {
 	migration error
 	leftAsIs  []string
+	setAside  []string
 	secrets   []problem.Problem
+}
+
+const (
+	savingState   = "what the daemon keeps can't be saved to state.json, so it's lost when the daemon stops: "
+	savingHistory = "a run's history can't be saved: "
+	savingStreams = "what the streams have read can't be saved, so events may be acted on again after a restart: "
+)
+
+func (n *appNode) saving(what, why string) {
+	if why == "" {
+		n.unsaved.Delete(what)
+	} else {
+		n.unsaved.Store(what, why)
+	}
 }
 
 type backendReading struct {
@@ -133,6 +150,18 @@ func (n *appNode) Problems() []problem.Problem {
 		for _, p := range f.secrets {
 			add(p.What, p.Fix, problem.Error, false)
 		}
+		for _, kept := range f.setAside {
+			add(said.T(kept), said.T("repair it and put it back while the daemon is stopped, or delete it"), problem.Error, false)
+		}
+	}
+	var unsaved []string
+	n.unsaved.Range(func(what, why any) bool {
+		unsaved = append(unsaved, what.(string)+why.(string))
+		return true
+	})
+	slices.Sort(unsaved)
+	for _, what := range unsaved {
+		add(said.T(what), said.Text{}, problem.Error, false)
 	}
 	if b != nil && b.usageUnread {
 		add(said.T("the plan's usage can't be read: "+b.usageWhy), said.T("read it from the Claude Code status line instead: `", said.Cmd("usage", "statusline", "install"), "`"), problem.Error, true)

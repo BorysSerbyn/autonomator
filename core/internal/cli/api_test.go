@@ -116,7 +116,7 @@ func TestAuthStatusUnreadable(t *testing.T) {
 		got[r.Name] = r
 	}
 	for _, name := range []string{"api", "claude-code"} {
-		if r, ok := got[name]; !ok || r.SignedIn || !strings.Contains(r.Unreadable, "can't be read: the keychain is locked") {
+		if r, ok := got[name]; !ok || !r.SignedIn || r.Actions.Has("sign-in") || !strings.Contains(r.Unreadable, "can't be read: the keychain is locked") {
 			t.Errorf("%s: %+v (listed %v)", name, r, ok)
 		}
 	}

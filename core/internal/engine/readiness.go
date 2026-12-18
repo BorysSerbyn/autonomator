@@ -15,6 +15,7 @@ import (
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/problem"
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/statustree"
 	"github.com/BorysSerbyn/autonomator/core/internal/mcp"
+	"github.com/BorysSerbyn/autonomator/core/internal/product"
 	"github.com/BorysSerbyn/autonomator/core/internal/runstatus"
 )
 
@@ -152,6 +153,7 @@ type automation struct {
 	marks      atomic.Pointer[gapMarks]
 	reading    []*gapsReading
 	ticked     atomic.Pointer[time.Time]
+	unpriced   atomic.Pointer[string]
 	offered    atomic.Pointer[offeredTools]
 	notes      *coreNotes
 }
@@ -241,16 +243,20 @@ func (n *automation) runs() runstatus.Ran {
 
 type savedAutomation struct {
 	savedInstallation
-	Runs *runstatus.Ran `json:"runs,omitempty"`
+	Runs     *runstatus.Ran `json:"runs,omitempty"`
+	Unpriced string         `json:"unpriced,omitempty"`
 	gapMarks
 }
 
 func (n *automation) saved() any {
-	v := savedAutomation{savedInstallation{Trust: n.trusted.Load(), PausedPastRate: n.pausedPastRate.Load()}, nil, n.marked()}
+	v := savedAutomation{savedInstallation{Trust: n.trusted.Load(), PausedPastRate: n.pausedPastRate.Load()}, nil, "", n.marked()}
 	if last := n.hook.LastRun(); last != nil {
 		v.Runs = &runstatus.Ran{LastRun: last}
 	}
-	if v.Trust == nil && v.Runs == nil && v.PausedPastRate == nil && len(v.Dismissed) == 0 && len(v.Backfilled) == 0 {
+	if model := n.unpriced.Load(); model != nil {
+		v.Unpriced = *model
+	}
+	if v.Trust == nil && v.Runs == nil && v.Unpriced == "" && v.PausedPastRate == nil && len(v.Dismissed) == 0 && len(v.Backfilled) == 0 {
 		return nil
 	}
 	return v
@@ -261,6 +267,7 @@ func (n *automation) restore(states atomicfile.States, key string) error {
 	n.trusted.Store(v.Trust)
 	n.pausedPastRate.Store(v.PausedPastRate)
 	n.marks.Store(&v.gapMarks)
+	n.unpriced.Store(&v.Unpriced)
 	var last *runstatus.Run
 	if v.Runs != nil {
 		last = v.Runs.LastRun
@@ -329,6 +336,10 @@ func (n *automation) runProblems(e runstatus.Entry) []problem.Problem {
 	if e.Gaps > 0 && e.OldestGap != nil {
 		out = append(out, problem.Problem{What: said.T(e.Name + ": " + gapsText(e.Gaps, e.OldestGap.At)), Severity: problem.Attention,
 			Fix: said.T(said.Cmd(Hooks.Name(), "catch-up", e.Name))})
+	}
+	if model := n.unpriced.Load(); model != nil && *model != "" {
+		out = append(out, problem.Problem{What: said.T(e.Name + "'s runs aren't counted toward the LLM budget: no price is known for " + *model), Severity: problem.Attention,
+			Fix: said.T("run it on a model with a known price, or update "+product.Name+": `", said.Cmd("update"), "`")})
 	}
 	return out
 }

@@ -1,6 +1,7 @@
 package update
 
 import (
+	"cmp"
 	"encoding/json"
 	"errors"
 	"io/fs"
@@ -55,27 +56,45 @@ func Installing(lockPath string) bool {
 	return false
 }
 
-func Latest(progressPath, lockPath, logPath string, now time.Time) (state string, p Progress, err error) {
+type Attempt struct {
+	Progress Progress
+	Recorded bool
+	Held     bool
+	Log      string
+}
+
+func ReadAttempt(progressPath, lockPath, logPath string) (Attempt, error) {
 	p, ok, err := ReadProgress(progressPath)
 	if err != nil {
-		return StateNone, Progress{}, err
+		return Attempt{}, err
 	}
-	held := Installing(lockPath)
+	return Attempt{Progress: p, Recorded: ok, Held: Installing(lockPath), Log: logPath}, nil
+}
+
+func (a Attempt) At(now time.Time) (state string, p Progress) {
+	p = a.Progress
 	switch {
-	case !ok && held:
-		return StateInstalling, p, nil
-	case !ok:
-		return StateNone, p, nil
-	case held || (p.FinishedAt == nil && now.Sub(p.UpdatedAt) < startGrace):
-		p.FinishedAt, p.Error = nil, ""
-		return StateInstalling, p, nil
-	case p.FinishedAt == nil:
-		p.Error = "it stopped before it finished (log: " + logPath + ")"
-		return StateFailed, p, nil
-	case p.Error != "":
-		return StateFailed, p, nil
+	case !a.Recorded && a.Held:
+		return StateInstalling, p
+	case !a.Recorded:
+		return StateNone, p
+	case p.FinishedAt != nil && p.Error != "":
+		return StateFailed, p
+	case p.FinishedAt != nil:
+		return StateDone, p
+	case a.Held || now.Sub(p.UpdatedAt) < startGrace:
+		return StateInstalling, p
 	}
-	return StateDone, p, nil
+	p.Error = "it stopped before it finished (log: " + a.Log + ")"
+	return StateFailed, p
+}
+
+func (a Attempt) Failed(now time.Time) (tag, why string, at time.Time) {
+	state, p := a.At(now)
+	if state != StateFailed {
+		return "", "", time.Time{}
+	}
+	return p.Tag, p.Error, *cmp.Or(p.FinishedAt, &p.UpdatedAt)
 }
 
 const detailEvery = time.Second

@@ -10,6 +10,7 @@ import (
 
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/clock"
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/dispatch"
+	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/problem"
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/statustree"
 	"github.com/BorysSerbyn/autonomator/core/internal/hooks"
 	"github.com/BorysSerbyn/autonomator/core/internal/occurrence"
@@ -55,10 +56,10 @@ const askedCheck = "check.asked"
 func (g *graph) gathering(l Layout, load func() error) *graph {
 	checking := func(what string, d time.Duration, action Runner) *Hook { return every("check "+what, d, action) }
 	top := g.top()
-	watching := watchingInstallations(l)
-	top.streams = []streams.Run{watching}
+	watching, updateWatch := watchingInstallations(l), watchingUpdate(l)
+	top.streams = []streams.Run{watching, updateWatch}
 	top.owned = []hookOwner{
-		newGatherer(newHook(readingInstallations, Trigger{On: &hooks.On{Stream: watching.Stream.Name}, Trigger: occurrence.Trigger{Staleness: dispatch.NeverStale, Batch: true}}, task(func(context.Context, *App) error { return load() }), false)),
+		&ownedHook{hook: newHook(readingInstallations, Trigger{On: &hooks.On{Stream: watching.Stream.Name}, Trigger: occurrence.Trigger{Staleness: dispatch.NeverStale, Batch: true}}, task(func(context.Context, *App) error { return load() }), false), gathers: true, severity: problem.Error},
 		newGatherer(every(checkingSignIns, time.Minute, &kindCheck[*SignIn]{nodes: func() []*SignIn { return allKept[*SignIn](g) }, check: readSignIn})),
 		newGatherer(every(checkingPermissions, time.Minute, task(func(context.Context, *App) error { g.checkPermissions(); return nil }))),
 		newGatherer(checking("the apps streams need", time.Minute, &kindCheck[*ExternalApp]{nodes: func() []*ExternalApp { return allKept[*ExternalApp](g) }, check: readAppRunning})),
@@ -68,12 +69,13 @@ func (g *graph) gathering(l Layout, load func() error) *graph {
 		newGatherer(every(readingClock, clock.TickInterval, task(readClock))),
 		newGatherer(every(checkingBackend, time.Minute, task(readBackend))),
 		newGatherer(every(checkingDataFolder, 5*time.Minute, task(readDataFolder))),
-		newGatherer(checking("plan usage", 5*time.Minute, task(readUsage))),
+		newGatherer(every(checkingUsage, 5*time.Minute, task(readUsage))),
 		newGatherer(every(readingMCPConnection, 5*time.Minute, task(func(ctx context.Context, a *App) error { return g.mcpConnection().read(ctx, a) }))),
 		newGatherer(checking("the SSH agent", 5*time.Minute, task(func(context.Context, *App) error { g.readSSHAgent(); return nil }))),
 		newGatherer(every(readingLoginPath, time.Hour, task(readLoginPath))),
 		newGatherer(newHook(readingRuns, Trigger{On: &hooks.On{Stream: readingInstallations}, Trigger: occurrence.Trigger{Staleness: dispatch.NeverStale, Batch: true}}, task(readRuns), false)),
 		newGatherer(every(readingRelease, time.Hour, task(readRelease))),
+		newGatherer(newHook(readingUpdate, Trigger{On: &hooks.On{Stream: updateWatch.Stream.Name}, Trigger: occurrence.Trigger{Schedule: occurrence.Schedule("@every " + choresEvery.String()), Staleness: dispatch.NeverStale, Batch: true}}, task(readUpdate), false)),
 	}
 	return g
 }
@@ -95,6 +97,9 @@ func readStreams(_ context.Context, a *App) error {
 		}
 	}
 	g.top().failing.Store(&own)
+	if r := g.streams.Load(); r != nil {
+		g.top().saving(savingStreams, r.Unsaved())
+	}
 	return nil
 }
 

@@ -69,7 +69,7 @@ type appKeeper struct {
 
 func (k *appKeeper) keep(ctx context.Context, a *App, now time.Time) error {
 	vals, err := a.Settings()
-	if err != nil || !vals.Bool("apps.keep-open") {
+	if err != nil {
 		return err
 	}
 	k.mu.Lock()
@@ -77,12 +77,17 @@ func (k *appKeeper) keep(ctx context.Context, a *App, now time.Time) error {
 	if k.tried == nil {
 		k.tried = map[string]time.Time{}
 	}
-	needed := map[Dependency]bool{}
+	needed, keepOpen := map[Dependency]bool{}, vals.Bool("apps.keep-open")
 	for _, n := range installed[*automation](a.graph) {
-		if n.isOn() {
+		if keepOpen && n.isOn() {
 			for _, e := range needsBelow(n) {
 				needed[e.to] = needed[e.to] || !e.off
 			}
+		}
+	}
+	for _, e := range allKept[*ExternalApp](a.graph) {
+		if !needed[e] && e.closed.Load() == nil {
+			a.appOpened(e.name, nil)
 		}
 	}
 	for d, on := range needed {
@@ -94,7 +99,6 @@ func (k *appKeeper) keep(ctx context.Context, a *App, now time.Time) error {
 		case errors.As(err, new(waitError)):
 		case err != nil:
 			k.tried[d.Key()] = now
-			logf("apps: %v", err)
 		default:
 			release()
 		}

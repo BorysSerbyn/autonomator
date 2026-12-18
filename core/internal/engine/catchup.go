@@ -148,7 +148,7 @@ func (a *App) UsageWarning(ctx context.Context, x *Automation, now time.Time) st
 	if c, err := a.RunConfig(x); err != nil || !c.UsesModel {
 		return ""
 	}
-	if r, err := a.Usage(ctx, now); err == nil && r.Over {
+	if r, err := a.measuredUsage(ctx, now); err == nil && r.Over {
 		return r.Reason
 	}
 	return ""

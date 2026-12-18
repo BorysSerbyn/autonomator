@@ -37,7 +37,7 @@ type HookView struct {
 	EachRunText   string                `json:"eachRunText,omitempty" desc:"EachRunText says EachRun in words."`
 	RateText      string                `json:"rateText,omitempty" desc:"RateText says Rate in words."`
 	StalenessText string                `json:"stalenessText,omitempty" desc:"StalenessText says Staleness in words."`
-	WontRun       string                `json:"wontRun,omitempty" desc:"WontRun says, while a permission it needs isn't allowed, that it won't\nrun until it is."`
+	WontRun       string                `json:"wontRun,omitempty" desc:"WontRun says, while something it needs keeps it from running (a\npermission, a sign-in, an app, a stream), that it won't run, and why."`
 	Batch         bool                  `json:"batch,omitempty" desc:"Batch (a prompt's on events) gives one run every event that waited for it."`
 	Tools         []string              `json:"tools"`
 	BuiltinTools  []string              `json:"builtinTools" desc:"BuiltinTools are the agent CLI built-in tools its runs may use."`
@@ -128,7 +128,7 @@ type SignInView struct {
 	Name       string             `json:"name"`
 	Kind       string             `json:"kind,omitempty" jsonschema:"enum=remote,enum=local,enum=in-process,enum=api-key,enum=token,enum=program,enum=hook,enum=stream" desc:"Kind is what it signs in: a remote or local server, an in-process plugin, a\nmodel API's key or a token, or a program's, hook's or stream's own secrets."`
 	SignedIn   bool               `json:"signedIn" desc:"SignedIn is false while it still needs signing in."`
-	Unreadable string             `json:"unreadable,omitempty" desc:"Unreadable says why whether it's signed in can't be told: a secret that\ncan't be read (a locked Keychain or keyring), which isn't the same as\nnot signed in."`
+	Unreadable string             `json:"unreadable,omitempty" desc:"Unreadable says why whether it's signed in can't be told: a secret that\ncan't be read (a locked Keychain or keyring), which isn't the same as\nnot signed in, so SignedIn keeps what was last read."`
 	AccountOf  string             `json:"accountOf,omitempty" desc:"AccountOf is, for an account, the plugin it's an account of."`
 	Fix        string             `json:"fix" desc:"Fix is the command that signs in."`
 	Problems   []runstatus.Reason `json:"problems,omitempty" desc:"Problems are what's wrong with it and with what it needs, as status\nlists them for it, each with its fix."`
@@ -170,7 +170,7 @@ type StreamView struct {
 	ModeText     string                `json:"modeText,omitempty" desc:"ModeText says how it runs, in words (\"Polls every 5m\", \"Runs live\")."`
 	Summary      string                `json:"summary,omitempty" desc:"Summary is where it stands in a few words (\"Paused\", \"Stopped: …\"\nwhile an app it needs is held closed, its worst problem, or ModeText),\nand Health its verdict: the worst of its problems, none while it's\npaused or stopped."`
 	Health       runstatus.Health      `json:"health,omitempty" jsonschema:"enum=ok,enum=error,enum=attention,enum=none"`
-	WontRun      string                `json:"wontRun,omitempty" desc:"WontRun says, while a permission it needs isn't allowed, that it won't\nrun until it is."`
+	WontRun      string                `json:"wontRun,omitempty" desc:"WontRun says, while something it needs keeps it from running (a\npermission, a sign-in, an app, a stream), that it won't run, and why."`
 }
 
 type StreamEvent struct {

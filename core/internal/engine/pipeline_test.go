@@ -127,7 +127,7 @@ func failStream(t *testing.T, p *pipeline, a *App, name string, err error) {
 	if err := st.Save(a.Layout.StreamState()); err != nil {
 		t.Fatal(err)
 	}
-	p.runner.Load()
+	p.runner.Load(func(err error) error { return err })
 	if err := readStreams(context.Background(), a); err != nil {
 		t.Fatal(err)
 	}
