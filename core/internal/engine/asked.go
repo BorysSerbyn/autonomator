@@ -8,7 +8,10 @@ import (
 	"io"
 	"time"
 
+	"github.com/BorysSerbyn/autonomator/core/serve"
+
 	"github.com/BorysSerbyn/autonomator/core/internal/occurrence"
+	"github.com/BorysSerbyn/autonomator/core/internal/remote"
 	"github.com/BorysSerbyn/autonomator/core/internal/runstatus"
 	"github.com/BorysSerbyn/autonomator/core/internal/said"
 )
@@ -152,34 +155,77 @@ func (p *pipeline) endCatchUp(name string) *catchUpLoop {
 }
 
 type act interface {
-	act(ctx context.Context, d *daemon) (any, error)
+	act(ctx context.Context, d *daemon, log io.Writer) (any, error)
 }
 
 var acts []act
 
 func actOf(args map[string]any) (act, error) { return decoded(acts, args, "act") }
 
-func acted[T any](ctx context.Context, a *App, x act) (T, error) {
+func acted[T any](ctx context.Context, a *App, x act, log io.Writer) (T, error) {
 	var v T
 	raw, err := json.Marshal(x)
 	if err != nil {
 		return v, err
 	}
-	out, err := a.askFor(ctx, askAct, map[string]any{"kind": kindOf(x), "act": json.RawMessage(raw)})
+	var conn *serve.Conn
+	err = a.whileStarting(ctx, func() error {
+		c, err := a.Layout.DaemonSocket().Dial()
+		if err != nil {
+			return serve.ErrUnreachable
+		}
+		context.AfterFunc(ctx, func() { _ = c.Close() })
+		conn = serve.NewConn(c, c, serve.MaxMessage)
+		return nil
+	})
 	if err != nil {
-		return v, err
+		return v, errDaemonDown
 	}
-	return v, json.Unmarshal(out, &v)
+	if err := conn.Send(serve.Request{ID: 1, Command: askAct, Args: map[string]any{"kind": kindOf(x), "act": json.RawMessage(raw)}}); err != nil {
+		return v, errDaemonDown
+	}
+	for {
+		var m remote.Message
+		if err := conn.Receive(&m); err != nil {
+			if errors.Is(ctx.Err(), context.DeadlineExceeded) {
+				return v, errDaemonBusy
+			}
+			return v, cmp.Or(ctx.Err(), errors.New("the daemon stopped before it answered"))
+		}
+		switch {
+		case m.Type == "log":
+			_, _ = io.WriteString(log, m.Log)
+		case m.Type == "response" && m.Response != nil:
+			if err := m.Response.Err(); err != nil {
+				return v, err
+			}
+			return v, json.Unmarshal(m.Response.Output, &v)
+		}
+	}
+}
+
+type runAct RunAsked
+
+func (x *runAct) act(ctx context.Context, d *daemon, log io.Writer) (any, error) {
+	return d.pl.runAsked(ctx, RunAsked(*x), log)
+}
+
+func (a *App) RunByDaemon(ctx context.Context, q RunAsked, log io.Writer) (*RunResult, error) {
+	res, err := acted[RunResult](ctx, a, (*runAct)(&q), log)
+	if err != nil {
+		return nil, err
+	}
+	return &res, nil
 }
 
 type stopAct struct{ Name string }
 
-func (x *stopAct) act(ctx context.Context, d *daemon) (any, error) {
+func (x *stopAct) act(ctx context.Context, d *daemon, _ io.Writer) (any, error) {
 	return d.pl.stopAsked(ctx, x.Name)
 }
 
 func (a *App) Stop(ctx context.Context, name string) (Stopped, error) {
-	return acted[Stopped](ctx, a, &stopAct{name})
+	return acted[Stopped](ctx, a, &stopAct{name}, io.Discard)
 }
 
 type catchUpAct struct {
@@ -187,36 +233,36 @@ type catchUpAct struct {
 	Backfill []time.Time
 }
 
-func (x *catchUpAct) act(_ context.Context, d *daemon) (any, error) {
+func (x *catchUpAct) act(_ context.Context, d *daemon, _ io.Writer) (any, error) {
 	return nil, d.pl.catchUp(x.Name, x.Backfill)
 }
 
 func (a *App) StartCatchUp(ctx context.Context, name string, backfill []time.Time) error {
-	_, err := acted[any](ctx, a, &catchUpAct{name, backfill})
+	_, err := acted[any](ctx, a, &catchUpAct{name, backfill}, io.Discard)
 	return err
 }
 
 type permissionAct struct{ Name string }
 
-func (x *permissionAct) act(ctx context.Context, d *daemon) (any, error) {
+func (x *permissionAct) act(ctx context.Context, d *daemon, _ io.Writer) (any, error) {
 	return d.permissions.request(ctx, x.Name)
 }
 
 func (a *App) RequestPermission(ctx context.Context, name string) (PermissionRequestFacts, error) {
-	return acted[PermissionRequestFacts](ctx, a, &permissionAct{name})
+	return acted[PermissionRequestFacts](ctx, a, &permissionAct{name}, io.Discard)
 }
 
 func (a *App) OpenExternalApp(ctx context.Context, name string) error {
 	if a.graph != nil {
 		return a.openUnheld(ctx, name)
 	}
-	_, err := acted[bool](ctx, a, &appOpenAct{Name: name})
+	_, err := acted[bool](ctx, a, &appOpenAct{Name: name}, io.Discard)
 	return err
 }
 
 type appOpenAct struct{ Name string }
 
-func (x *appOpenAct) act(ctx context.Context, d *daemon) (any, error) {
+func (x *appOpenAct) act(ctx context.Context, d *daemon, _ io.Writer) (any, error) {
 	return true, d.live.current().openUnheld(ctx, x.Name)
 }
 
@@ -227,12 +273,12 @@ func (a *App) openAppsOf(ctx context.Context, plugin string) error {
 	if a.graph != nil {
 		return a.openPluginApps(ctx, plugin)
 	}
-	_, err := acted[bool](ctx, a, &pluginAppsAct{Plugin: plugin})
+	_, err := acted[bool](ctx, a, &pluginAppsAct{Plugin: plugin}, io.Discard)
 	return err
 }
 
 type pluginAppsAct struct{ Plugin string }
 
-func (x *pluginAppsAct) act(ctx context.Context, d *daemon) (any, error) {
+func (x *pluginAppsAct) act(ctx context.Context, d *daemon, _ io.Writer) (any, error) {
 	return true, d.live.current().openPluginApps(ctx, x.Plugin)
 }

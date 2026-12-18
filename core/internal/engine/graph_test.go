@@ -170,12 +170,12 @@ func TestARoutineWhoseTimePassedWithoutTheClockIsRed(t *testing.T) {
 		return slices.ContainsFunc(judgedStatus(t, a, now).Reasons, func(r runstatus.Reason) bool { return strings.Contains(r.Text, "backup didn't start at") })
 	}
 	ticked := now.Add(-time.Minute)
-	a.graph.ticked.Store(&ticked)
+	a.graph.ticked(ticked)
 	if didnt() {
 		t.Fatal("red while the clock keeps ticking")
 	}
 	ticked = now.Add(-3 * time.Hour)
-	a.graph.ticked.Store(&ticked)
+	a.graph.ticked(ticked)
 	if !didnt() {
 		t.Fatal("not red once the clock stopped past its time")
 	}

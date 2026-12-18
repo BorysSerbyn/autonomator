@@ -142,15 +142,7 @@ func (s *daemonSocket) answer(ctx context.Context, req serve.Request, log io.Wri
 	case req.Command == askAct:
 		var x act
 		if x, err = actOf(req.Args); err == nil {
-			out, err = x.act(ctx, d)
-		}
-	case req.Command == askRun:
-		var q RunAsked
-		var raw []byte
-		if raw, err = json.Marshal(req.Args["run"]); err == nil {
-			if err = json.Unmarshal(raw, &q); err == nil {
-				out, err = d.pl.runAsked(ctx, q, log)
-			}
+			out, err = x.act(ctx, d, log)
 		}
 	default:
 		err = errors.New("the daemon doesn't answer " + req.Command)

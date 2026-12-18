@@ -28,7 +28,6 @@ const (
 	askApply    = "apply"
 	askQuestion = "question"
 	askAct      = "act"
-	askRun      = "run"
 	askWatch    = "watch"
 )
 

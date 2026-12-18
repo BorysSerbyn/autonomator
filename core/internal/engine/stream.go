@@ -375,12 +375,11 @@ func (v *StreamFacts) stand(s *Stream) {
 type dismissedStreamError struct{ Name string }
 
 func (c *dismissedStreamError) Apply(g *graph) error {
-	if r := g.streams.Load(); r == nil || !r.Dismiss(c.Name) {
+	r := g.streams.Load()
+	if r == nil || !r.Dismiss(c.Name) {
 		return errors.New("the stream " + c.Name + " has no error to dismiss")
 	}
-	if s, ok := known(g, &Stream{name: c.Name}); ok {
-		s.failing.Store(nil)
-	}
+	g.readStreams(r.States())
 	return nil
 }
 

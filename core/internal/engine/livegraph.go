@@ -3,7 +3,6 @@ package engine
 import (
 	"sync"
 	"sync/atomic"
-	"time"
 
 	"github.com/BorysSerbyn/autonomator/core/internal/atomicfile"
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/problem"
@@ -26,7 +25,6 @@ type graph struct {
 	installed   map[string]bool
 	installing  map[string]bool
 	regather    atomic.Bool
-	ticked      atomic.Pointer[time.Time]
 	appClaims   sync.Map
 	saved       atomicfile.States
 	written     []byte
