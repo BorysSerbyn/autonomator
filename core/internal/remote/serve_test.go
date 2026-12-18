@@ -150,7 +150,7 @@ func TestASession(t *testing.T) {
 	notes := filepath.Join(dir, "notifications.json")
 	var status atomic.Pointer[runstatus.Status]
 	until := time.Now().Add(300 * time.Millisecond)
-	status.Store(runstatus.Next(nil, &runstatus.Status{Remotes: []runstatus.Remote{{Name: "homelab", State: runstatus.RemoteUnreachable}},
+	status.Store(runstatus.Next(nil, &runstatus.Status{PendingAcknowledgements: 2, Remotes: []runstatus.Remote{{Name: "homelab", State: runstatus.RemoteUnreachable}},
 		Entries: []runstatus.Entry{{Name: "homelab:backup", Remote: "homelab"}}}, time.Now(), until))
 	var ran []string
 	var out string
@@ -170,7 +170,7 @@ func TestASession(t *testing.T) {
 	if rows := c.next(t, "rows").Rows; string(rows["automations"]) != "[]" {
 		t.Fatalf("its rows on connecting: %s", rows)
 	}
-	if own := c.next(t, "status").Status; len(own.Remotes) != 0 || len(own.Entries) != 0 {
+	if own := c.next(t, "status").Status; len(own.Remotes) != 0 || len(own.Entries) != 0 || own.PendingAcknowledgements != 0 {
 		t.Fatalf("published another core's status: %+v", own)
 	}
 	ran = nil
@@ -208,6 +208,9 @@ func TestASession(t *testing.T) {
 		t.Fatal(err)
 	}
 	c.next(t, "notification")
+	if st := c.next(t, "status").Status; st.PendingAcknowledgements != 1 {
+		t.Fatalf("its own waiting: %+v", st)
+	}
 	status.Store(runstatus.Next(status.Load(), &runstatus.Status{Setup: 1}, time.Now(), until))
 	if st := c.next(t, "status").Status; st.Setup != 1 {
 		t.Fatalf("%+v", st)

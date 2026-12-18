@@ -2834,12 +2834,13 @@ A notification to acknowledge waits however old it is, so a routine that asks in
 - **A count kept on the routine's node**, written whenever the notifications change: a value derived from them, kept as state and in step by hand
 - **A cap for all routines together**: one routine in a loop would silence the others
 
-## Decision: a notification is never older than the newest one kept
-Lists, pruning and `autono events`' cursor go by a notification's time, so one written after another must never be older: a clock that steps back (set right after running ahead) would otherwise put a new notification behind the 200 kept, pruned as it's added, before any frontend showed it. So recording one takes the newest kept one's time when its own is earlier; equal times are in the order recorded, the later the newer, so the list and delivery agree. Its ID keeps the time it was made: it's only a name.
+## Decision: a notification keeps the time it was made, and the last recorded are kept
+A notification's time is when it was made, never altered. What's kept goes by the order recorded: the last `notifications.max-kept`, those within `notifications.retention-days`. So one written after the clock stepped back (set right after running ahead) isn't pruned as it's added, behind the 200 kept, before any frontend showed it. Lists go by time, equal times in the order recorded, the later the newer, so the list and delivery agree; one stamped earlier but written later lists where its time puts it, and `--pending` holds it until it's delivered.
 
 ### Rejected
-- **Taking the time as the daemon applies the change** (what the spec said: under the file's lock): it orders writers, but a clock stepping back still makes the next one older
-- **Ordering by when it was recorded instead of its time**: what's shown, pruned and followed would go by an order nothing else in a notification says
+- **Stamping one no earlier than the newest one kept** (what this did first): a clock that once ran a year ahead pins every later notification to that time, so none ages out and only the count drops them
+- **Taking the time as the daemon applies the change** (under the file's lock): it orders writers, but a clock stepping back still makes the next one older
+- **Listing by the order recorded**: a remote's notifications are listed with mine by time, and one list can't follow two orders
 
 ## Decision: what's acknowledged is never delivered
 A notification acknowledged before a frontend showed it (with `notifications ack`, or on the remote it came from before this desktop's turn) is seen already: popping it up would ask me about something I've dealt with. So `list --pending` leaves out what's acknowledged; it's still listed, and nothing is marked.

@@ -68,8 +68,8 @@ func TestEventsPrintWhatComesAsAStreamsEvents(t *testing.T) {
 	cfg := a.Layout.Config()
 	enginetest.UsePlanUsage()
 	enginetest.Daemon(t, cfg)
-	ancient := addNotification(t, a, notifications.Notification{Source: notifications.SourceSystem, Title: "ancient"}, time.Now().Add(-3*time.Hour))
 	before := addNotification(t, a, notifications.Notification{Source: notifications.SourceSystem, Title: "before"}, time.Now().Add(-time.Minute))
+	ancient := addNotification(t, a, notifications.Notification{Source: notifications.SourceSystem, Title: "ancient"}, time.Now().Add(-3*time.Hour))
 	next, stop := startEvents(t, cfg, "")
 	if _, cursor := next(); cursor == nil {
 		t.Fatal("no cursor first")
@@ -102,7 +102,7 @@ func TestEventsPrintWhatComesAsAStreamsEvents(t *testing.T) {
 	if err != nil {
 		t.Fatalf("cursor %q", cursor)
 	}
-	late := addNotification(t, a, notifications.Notification{Source: notifications.SourceSystem, Title: "written late, asked to be stamped earlier"}, at.Add(-time.Minute))
+	late := addNotification(t, a, notifications.Notification{Source: notifications.SourceSystem, Title: "written late, stamped earlier"}, at.Add(-time.Minute))
 	next, stop = startEvents(t, cfg, cursor)
 	defer stop()
 	later := addNotification(t, a, notifications.Notification{Source: notifications.SourceSystem, Title: "later"}, time.Now())

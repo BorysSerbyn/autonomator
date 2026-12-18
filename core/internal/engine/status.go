@@ -57,12 +57,7 @@ func (j judgement) status(head Node) *runstatus.Status {
 		return true
 	})
 	if head == Node(j.top) {
-		s.PendingAcknowledgements = len(j.top.read().Waiting())
-		for n := range j.remotes {
-			if r, ok := n.(*remoteNode); ok {
-				s.PendingAcknowledgements += len(r.notes().Waiting())
-			}
-		}
+		s.PendingAcknowledgements = j.waiting
 	}
 	return s
 }

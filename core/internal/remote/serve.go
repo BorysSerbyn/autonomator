@@ -182,8 +182,8 @@ func reshape[T any](raw []byte, f func(*T) any) (json.RawMessage, error) {
 	return json.Marshal(f(&v))
 }
 
-func (s *Server) status(st *runstatus.Status) *runstatus.Status {
-	own := st.Own()
+func (s *Server) status(st *runstatus.Status, waiting int) *runstatus.Status {
+	own := st.Own(waiting)
 	if s.Worded != nil {
 		own = s.Worded(own)
 	}
@@ -213,12 +213,16 @@ func (s *Server) watch(ctx context.Context, w *watched) error {
 }
 
 func (s *Server) changes(ctx context.Context, w *watched) []Message {
-	msgs := s.noteMessages(w)
+	var msgs []Message
+	waiting := 0
+	if f, err := s.Notifications(); err == nil {
+		msgs, waiting = w.noteMessages(f), len(f.Waiting())
+	}
 	st := s.Status()
 	if st == nil {
 		return msgs
 	}
-	own := s.status(st)
+	own := s.status(st, waiting)
 	quiet := *own
 	quiet.UpdatedAt, quiet.ValidUntil = time.Time{}, nil
 	was := w.status
@@ -246,11 +250,7 @@ func (s *Server) rows(ctx context.Context) map[string]json.RawMessage {
 	return rows
 }
 
-func (s *Server) noteMessages(w *watched) []Message {
-	f, err := s.Notifications()
-	if err != nil {
-		return nil
-	}
+func (w *watched) noteMessages(f *notifications.File) []Message {
 	if w.sent == nil {
 		w.sent = sentOf(f)
 		return []Message{{Type: "replay", Replay: f.Notifications}}

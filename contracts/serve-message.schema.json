@@ -895,7 +895,7 @@
         "$ref": "#/$defs/Notification"
       },
       "type": "array",
-      "description": "Replay is every notification the core keeps (type replay), sent once on\nconnecting, right after hello."
+      "description": "Replay is every notification the core keeps (type replay), sent once:\nright after hello, or, while its daemon isn't answering, as soon as it\ndoes, before any notification."
     },
     "notification": {
       "$ref": "#/$defs/Notification",

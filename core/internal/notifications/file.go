@@ -1,7 +1,6 @@
 package notifications
 
 import (
-	"cmp"
 	"errors"
 	"fmt"
 	"slices"
@@ -38,20 +37,12 @@ func (f *File) index(id string) int {
 }
 
 func (f *File) Add(n Notification, keep Keep) error {
-	if f.index(n.ID) >= 0 {
-		return fmt.Errorf("a notification %q is recorded already", n.ID)
-	}
 	if n.Source == SourceRun && n.Run != "" && f.count(func(m Notification) bool { return m.Source == SourceRun && m.Run == n.Run }) >= MaxPerRun {
 		return ErrRunLimit
 	}
 	if n.Waiting() {
 		if err := f.Full(n.Hook); err != nil {
 			return err
-		}
-	}
-	for _, kept := range f.Notifications {
-		if kept.At.After(n.At) {
-			n.At = kept.At
 		}
 	}
 	f.Notifications = append(f.Notifications, n)
@@ -108,48 +99,45 @@ func (f *File) MarkDelivered(ids []string, now time.Time) {
 	}
 }
 
-func (f *File) Heard(list []Notification, replayed bool, keep Keep, now time.Time) {
-	for _, n := range list {
-		n.DeliveredAt = nil
-		if replayed {
-			n.DeliveredAt = &now
+func (f *File) Replayed(all []Notification, keep Keep, now time.Time) {
+	copied := make([]Notification, len(all))
+	for i, n := range all {
+		n.DeliveredAt = &now
+		if was, err := f.Get(n.ID); err == nil {
+			n.DeliveredAt = was.DeliveredAt
 		}
-		if i := f.index(n.ID); i >= 0 {
-			n.DeliveredAt = f.Notifications[i].DeliveredAt
-			f.Notifications[i] = n
-			continue
-		}
-		f.Notifications = append(f.Notifications, n)
+		copied[i] = n
 	}
+	f.Notifications = copied
+	f.Prune(keep, now)
+}
+
+func (f *File) Heard(n Notification, keep Keep, now time.Time) {
+	n.DeliveredAt = nil
+	if i := f.index(n.ID); i >= 0 {
+		n.DeliveredAt = f.Notifications[i].DeliveredAt
+		f.Notifications[i] = n
+		return
+	}
+	f.Notifications = append(f.Notifications, n)
 	f.Prune(keep, now)
 }
 
 func (f *File) Prune(keep Keep, now time.Time) {
-	var recent []int
-	for i, n := range f.Notifications {
-		if !n.Waiting() && (keep.For <= 0 || !n.At.Before(now.Add(-keep.For))) {
-			recent = append(recent, i)
+	recent, oldest := 0, now.Add(-keep.For)
+	kept := make([]Notification, 0, len(f.Notifications))
+	for _, n := range slices.Backward(f.Notifications) {
+		switch {
+		case n.Waiting():
+		case recent < keep.Count && !n.At.Before(oldest):
+			recent++
+		default:
+			continue
 		}
+		kept = append(kept, n)
 	}
-	slices.SortFunc(recent, f.newestFirst)
-	if keep.Count > 0 && len(recent) > keep.Count {
-		recent = recent[:keep.Count]
-	}
-	keepAt := make([]bool, len(f.Notifications))
-	for _, i := range recent {
-		keepAt[i] = true
-	}
-	kept := f.Notifications[:0:0]
-	for i, n := range f.Notifications {
-		if n.Waiting() || keepAt[i] {
-			kept = append(kept, n)
-		}
-	}
+	slices.Reverse(kept)
 	f.Notifications = kept
-}
-
-func (f *File) newestFirst(a, b int) int {
-	return cmp.Or(f.Notifications[b].At.Compare(f.Notifications[a].At), b-a)
 }
 
 type Filter struct {
@@ -171,27 +159,25 @@ type ListedNotification struct {
 }
 
 func (f *File) List(filter Filter, limit int) []ListedNotification {
-	var order []int
-	for i, n := range f.Notifications {
-		if filter.passes(n.Readable()) {
-			order = append(order, i)
+	var list []Notification
+	for _, n := range f.Notifications {
+		if n = n.Readable(); filter.passes(n) {
+			list = append(list, n)
 		}
 	}
-	slices.SortFunc(order, func(a, b int) int {
-		if filter.Pending {
-			return f.newestFirst(b, a)
-		}
-		return cmp.Or(compareBool(f.Notifications[b].Waiting(), f.Notifications[a].Waiting()), f.newestFirst(a, b))
-	})
-	if limit > 0 && len(order) > limit {
-		order = order[:limit]
+	slices.SortStableFunc(list, func(a, b Notification) int { return a.At.Compare(b.At) })
+	if !filter.Pending {
+		slices.Reverse(list)
+		slices.SortStableFunc(list, func(a, b Notification) int { return compareBool(b.Waiting(), a.Waiting()) })
 	}
-	list := make([]ListedNotification, len(order))
-	for i, at := range order {
-		n := f.Notifications[at].Readable()
-		list[i] = ListedNotification{Notification: n, Waiting: n.Waiting()}
+	if limit > 0 && len(list) > limit {
+		list = list[:limit]
 	}
-	return list
+	listed := make([]ListedNotification, len(list))
+	for i, n := range list {
+		listed[i] = ListedNotification{Notification: n, Waiting: n.Waiting()}
+	}
+	return listed
 }
 
 func compareBool(a, b bool) int {

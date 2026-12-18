@@ -79,24 +79,10 @@ func (n Notification) Readable() Notification {
 	if n.Hook == "" {
 		n.Run, n.Gaps, n.Review = "", false, false
 	}
-	if !n.aimedWell() {
+	if !n.Complete() {
 		n.Target = n.Aimed("show-app")
 	}
 	return n
-}
-
-func (n Notification) aimedWell() bool {
-	switch n.Action {
-	case "open-url":
-		return n.URL != ""
-	case "show-run":
-		return n.Hook != ""
-	case "show-stream":
-		return n.Stream != ""
-	case "show-updates", "show-setup", "show-notifications", "show-remotes", "show-app":
-		return true
-	}
-	return false
 }
 
 func (n *Notification) Qualify(of func(*string)) {

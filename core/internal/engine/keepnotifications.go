@@ -2,6 +2,7 @@ package engine
 
 import (
 	"context"
+	"io"
 	"time"
 
 	"github.com/BorysSerbyn/autonomator/core/internal/notifications"
@@ -44,18 +45,24 @@ func (c *notified) Apply(g *graph) error {
 	})
 }
 
-type acknowledged struct {
-	IDs  []string
-	All  bool
-	At   time.Time
-	Done []notifications.Notification
+type acknowledgeAct struct {
+	IDs []string
+	All bool
+	At  time.Time
 }
 
-func (c *acknowledged) Apply(g *graph) error {
-	return g.changeNotes(func(f *notifications.File) (err error) {
-		c.Done, err = f.Acknowledge(c.IDs, c.All, c.At)
-		return err
-	})
+func (x *acknowledgeAct) act(_ context.Context, d *daemon, _ io.Writer) (any, error) {
+	done, err := d.live.top().own().Acknowledge(x.IDs, x.All, x.At)
+	if err != nil || len(done) == 0 {
+		return done, err
+	}
+	err = d.live.apply(changing(func(g *graph) error {
+		return g.changeNotes(func(f *notifications.File) (err error) {
+			done, err = f.Acknowledge(x.IDs, x.All, x.At)
+			return err
+		})
+	}))
+	return done, err
 }
 
 type delivered struct {

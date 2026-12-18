@@ -121,66 +121,66 @@ func TestListedInOneOrder(t *testing.T) {
 	old := added(t, f, says("old"), t0.Add(-time.Hour))
 	added(t, f, says("first"), t0)
 	added(t, f, says("second"), t0)
-	added(t, f, Notification{Source: SourceRun, Title: "stepped", Target: runstatus.Target{Hook: "r"}}, t0.Add(-time.Minute))
-	if n, _ := f.Get(f.Notifications[4].ID); !n.At.Equal(t0) {
-		t.Fatalf("written after the clock stepped back, it's older: %v", n.At)
-	}
-	if got := ids(f.List(Filter{}, 0)); got != "asked stepped second first old" {
+	if got := ids(f.List(Filter{}, 0)); got != "asked second first old" {
 		t.Fatalf("listed: %s", got)
 	}
 	if got := ids(f.List(Filter{Source: SourceRun}, 1)); got != "asked" {
 		t.Fatalf("run, one: %s", got)
 	}
 	f.MarkDelivered([]string{old.ID, "gone"}, t0)
-	if got := ids(f.List(Filter{Pending: true}, 0)); got != "asked first second stepped" {
+	if got := ids(f.List(Filter{Pending: true}, 0)); got != "asked first second" {
 		t.Fatalf("pending: %s", got)
 	}
 	if _, err := f.Acknowledge([]string{asked.ID}, false, t0); err != nil {
 		t.Fatal(err)
 	}
-	if got := ids(f.List(Filter{Pending: true}, 0)) + "|" + ids(f.List(Filter{Waiting: true}, 0)) + "|" + ids(f.List(Filter{Acknowledged: true}, 0)); got != "first second stepped||asked" {
+	if got := ids(f.List(Filter{Pending: true}, 0)) + "|" + ids(f.List(Filter{Waiting: true}, 0)) + "|" + ids(f.List(Filter{Acknowledged: true}, 0)); got != "first second||asked" {
 		t.Fatalf("pending|waiting|acknowledged: %s", got)
 	}
 }
 
-func TestKept(t *testing.T) {
+func TestKeptAreTheLastRecorded(t *testing.T) {
 	f := &File{}
+	keep := Keep{Count: 2, For: 30 * 24 * time.Hour}
 	waits := added(t, f, asks("waits", "r"), t0.Add(-60*24*time.Hour))
-	added(t, f, says("too old"), t0.Add(-31*24*time.Hour))
+	added(t, f, says("old"), t0.Add(-31*24*time.Hour))
+	added(t, f, says("ahead"), t0.Add(365*24*time.Hour))
 	for i := range 3 {
 		added(t, f, says(fmt.Sprint(i)), t0)
 	}
-	f.Prune(Keep{Count: 2, For: 30 * 24 * time.Hour}, t0)
+	f.Prune(keep, t0)
 	if got := ids(f.List(Filter{}, 0)); got != "waits 2 1" {
-		t.Fatalf("kept: %s", got)
+		t.Fatalf("kept, a clock that ran ahead pinning nothing: %s", got)
+	}
+	if n := f.Notifications[2]; !n.At.Equal(t0) {
+		t.Fatalf("its time changed: %v", n.At)
 	}
 	if _, err := f.Acknowledge([]string{waits.ID}, false, t0); err != nil {
 		t.Fatal(err)
 	}
-	f.Prune(Keep{Count: 2, For: 30 * 24 * time.Hour}, t0)
+	f.Prune(keep, t0)
 	if got := ids(f.List(Filter{}, 0)); got != "2 1" {
 		t.Fatalf("acknowledged, it ages out: %s", got)
 	}
 }
 
-func TestHeardFromARemote(t *testing.T) {
+func TestARemotesCopy(t *testing.T) {
 	f := &File{}
 	old, live := New(asks("old", "r"), t0), New(says("live"), t0)
-	f.Heard([]Notification{old}, true, DefaultKeep, t0)
-	f.Heard([]Notification{live}, false, DefaultKeep, t0)
+	f.Replayed([]Notification{old}, DefaultKeep, t0)
+	f.Heard(live, DefaultKeep, t0)
 	if got := ids(f.List(Filter{Pending: true}, 0)); got != "live" {
-		t.Fatalf("pending: %s", got)
+		t.Fatalf("replayed delivered, heard pending: %s", got)
 	}
 	f.MarkDelivered([]string{live.ID}, t0)
 	acked := old
 	acked.AcknowledgedAt = &t0
 	theirs := t0.Add(time.Minute)
 	live.DeliveredAt = &theirs
-	f.Heard([]Notification{acked, live}, true, DefaultKeep, t0.Add(time.Hour))
-	o, _ := f.Get(old.ID)
-	l, _ := f.Get(live.ID)
-	if len(f.Notifications) != 2 || o.Waiting() || !l.DeliveredAt.Equal(t0) {
-		t.Fatalf("replaced: %+v", f.Notifications)
+	f.Heard(acked, DefaultKeep, t0)
+	f.Replayed([]Notification{live}, DefaultKeep, t0.Add(time.Hour))
+	if l, _ := f.Get(live.ID); len(f.Notifications) != 1 || !l.DeliveredAt.Equal(t0) {
+		t.Fatalf("the replay is the remote's whole set, delivered as it was here: %+v", f.Notifications)
 	}
 }
 

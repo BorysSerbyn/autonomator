@@ -12,10 +12,12 @@ type judgement struct {
 	top     *appNode
 	entries map[Node][]runstatus.Entry
 	remotes map[Node]runstatus.Remote
+	waiting int
 }
 
 func (g *graph) judgement(now time.Time) judgement {
 	j := judgement{top: g.top(), entries: map[Node][]runstatus.Entry{}, remotes: map[Node]runstatus.Remote{}}
+	j.waiting = len(j.top.read().Waiting())
 	var below []Node
 	for _, rd := range g.assessed() {
 		below = append(below, rd.node)
@@ -31,6 +33,7 @@ func (g *graph) judgement(now time.Time) judgement {
 		below = append(below, n)
 		f := n.followed()
 		j.remotes[n] = f.Remote
+		j.waiting += len(n.state.Load().notes.Waiting())
 		if f.Status != nil {
 			for _, e := range f.Status.Entries {
 				j.entries[n] = append(j.entries[n], e.OnRemote(f.Name, f.State == runstatus.RemoteConnected))

@@ -67,10 +67,10 @@ func (h hearing) hear(heard remote.Heard, keep notifications.Keep, at time.Time)
 		f := &st.followed
 		switch heard.Type {
 		case "replay":
-			st.notes.Heard(heard.Replay, true, keep, at)
+			st.notes.Replayed(heard.Replay, keep, at)
 		case "notification":
 			if heard.Notification != nil {
-				st.notes.Heard([]notifications.Notification{*heard.Notification}, false, keep, at)
+				st.notes.Heard(*heard.Notification, keep, at)
 			}
 		case "rows":
 			if heard.Rows != nil {
