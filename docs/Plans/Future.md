@@ -13,7 +13,7 @@ A container pressure test of the problems plan, with 200 automations, measured t
 Worth doing once hundreds of automations are a real case.
 
 ## Refactoring the MCP server
-I have plans for the MCP server beyond it being a node in the tree (`mcp.connect` to opt out, `connect the MCP server` as its hook). They're to be written.
+Planned in [[Plans/MCP Server|The MCP server]]: one process for every session, and fewer tools and tokens.
 
 ## Profiling and oddities to look at
 Found by the pressure test; each behaves the same as before the problems plan:
