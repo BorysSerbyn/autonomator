@@ -47,6 +47,7 @@ func addStream(t *testing.T, a *App, name, desc, body string) streams.Stream {
 	if err != nil {
 		t.Fatal(err)
 	}
+	told(t, a)
 	if err := a.Trust(StreamInstallation(w)); err != nil {
 		t.Fatal(err)
 	}
@@ -66,6 +67,7 @@ func addOnEvents(t *testing.T, a *App, name, file, source, body string) {
 	if _, err := storeAdd(a, name, path, false); err != nil {
 		t.Fatal(err)
 	}
+	told(t, a)
 	x, err := a.Runnable(name)
 	if err != nil {
 		t.Fatal(err)
@@ -359,7 +361,7 @@ func TestMissedScheduledRunRecordedOnce(t *testing.T) {
 	p := newPipeline(context.Background(), a)
 	tick := func(now time.Time) {
 		t.Helper()
-		ps := a.graph.load(a).plan(now)
+		ps := loaded(a).plan(now)
 		p.hold(ps)
 		if err := p.tick(context.Background(), ps); err != nil {
 			t.Fatal(err)

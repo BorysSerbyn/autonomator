@@ -37,7 +37,8 @@ var readLatestRelease = func(ctx context.Context, a *App) error {
 	return err
 }
 
-func readRelease(ctx context.Context, a *App, n *appNode) error {
+func readRelease(ctx context.Context, a *App) error {
+	n := a.graph.top()
 	if r := n.release.Load(); r != nil && time.Since(r.At) < releaseKept {
 		return r.Err()
 	}

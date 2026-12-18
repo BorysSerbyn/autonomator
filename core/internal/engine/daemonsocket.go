@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"io"
 	"net"
 	"os"
@@ -122,27 +123,17 @@ func (s *daemonSocket) answer(ctx context.Context, req serve.Request, log io.Wri
 	case req.Command == askStatus:
 		q := queryOf(req.Args)
 		if q.Check {
-			d.pl.runNowAndWait(ctx, d.gatherers...)
+			d.pl.runNowAndWait(ctx, d.live.top().gatheringHooks()...)
 		}
 		out, err = d.judged.view(q, nil)
 	case req.Command == askWatch:
 		_, err = d.judged.view(queryOf(req.Args), nil)
 	case req.Command == askChanged:
 		out, err = d.changed(ctx)
-	case req.Command == askApply:
-		var c StateChange
-		if c, err = changeOf(req.Args); err == nil {
-			err = d.live.apply(c)
-		}
-	case req.Command == askQuestion:
-		var q question
-		if q, err = questionOf(req.Args); err == nil {
-			out, err = q.answer(ctx, d.live)
-		}
-	case req.Command == askAct:
-		var x act
-		if x, err = actOf(req.Args); err == nil {
-			out, err = x.act(ctx, d, log)
+	case req.Command == askDaemon:
+		var x any
+		if x, err = requestOf(req.Args); err == nil {
+			out, err = d.answer(ctx, x, log)
 		}
 	default:
 		err = errors.New("the daemon doesn't answer " + req.Command)
@@ -154,4 +145,16 @@ func (s *daemonSocket) answer(ctx context.Context, req serve.Request, log io.Wri
 		res.ExitCode, res.Error = 1, err.Error()
 	}
 	return res
+}
+
+func (d *daemon) answer(ctx context.Context, x any, log io.Writer) (any, error) {
+	switch x := x.(type) {
+	case StateChange:
+		return nil, d.live.apply(x)
+	case question:
+		return x.answer(ctx, d.live)
+	case act:
+		return x.act(ctx, d, log)
+	}
+	return nil, fmt.Errorf("the daemon doesn't answer %T", x)
 }

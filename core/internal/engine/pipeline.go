@@ -64,7 +64,7 @@ func (p *pipeline) tick(ctx context.Context, ps *pass) error {
 func (p *pipeline) runNow(ctx context.Context, hooks ...*Hook) {
 	dues := make([]dispatch.Due, len(hooks))
 	for i, h := range hooks {
-		dues[i] = dispatch.Due{Occurrence: occurrence.At(h.Name, occurrence.Manual, time.Now()), Staleness: h.Trigger().Staleness, Parallel: !h.Queued(), Batch: true}
+		dues[i] = dispatch.Due{Occurrence: occurrence.At(h.Name, occurrence.Manual, time.Now()), Staleness: dispatch.NeverStale, Parallel: !h.Queued(), Batch: true}
 	}
 	p.disp.SubmitAll(ctx, dues)
 }

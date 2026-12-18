@@ -8,10 +8,7 @@ import (
 	"io"
 	"time"
 
-	"github.com/BorysSerbyn/autonomator/core/serve"
-
 	"github.com/BorysSerbyn/autonomator/core/internal/occurrence"
-	"github.com/BorysSerbyn/autonomator/core/internal/remote"
 	"github.com/BorysSerbyn/autonomator/core/internal/runstatus"
 	"github.com/BorysSerbyn/autonomator/core/internal/said"
 )
@@ -158,50 +155,13 @@ type act interface {
 	act(ctx context.Context, d *daemon, log io.Writer) (any, error)
 }
 
-var acts []act
-
-func actOf(args map[string]any) (act, error) { return decoded(acts, args, "act") }
-
 func acted[T any](ctx context.Context, a *App, x act, log io.Writer) (T, error) {
 	var v T
-	raw, err := json.Marshal(x)
+	raw, err := a.request(ctx, x, log)
 	if err != nil {
 		return v, err
 	}
-	var conn *serve.Conn
-	err = a.whileStarting(ctx, func() error {
-		c, err := a.Layout.DaemonSocket().Dial()
-		if err != nil {
-			return serve.ErrUnreachable
-		}
-		context.AfterFunc(ctx, func() { _ = c.Close() })
-		conn = serve.NewConn(c, c, serve.MaxMessage)
-		return nil
-	})
-	if err != nil {
-		return v, errDaemonDown
-	}
-	if err := conn.Send(serve.Request{ID: 1, Command: askAct, Args: map[string]any{"kind": kindOf(x), "act": json.RawMessage(raw)}}); err != nil {
-		return v, errDaemonDown
-	}
-	for {
-		var m remote.Message
-		if err := conn.Receive(&m); err != nil {
-			if errors.Is(ctx.Err(), context.DeadlineExceeded) {
-				return v, errDaemonBusy
-			}
-			return v, cmp.Or(ctx.Err(), errors.New("the daemon stopped before it answered"))
-		}
-		switch {
-		case m.Type == "log":
-			_, _ = io.WriteString(log, m.Log)
-		case m.Type == "response" && m.Response != nil:
-			if err := m.Response.Err(); err != nil {
-				return v, err
-			}
-			return v, json.Unmarshal(m.Response.Output, &v)
-		}
-	}
+	return v, json.Unmarshal(raw, &v)
 }
 
 type runAct RunAsked
@@ -253,32 +213,26 @@ func (a *App) RequestPermission(ctx context.Context, name string) (PermissionReq
 }
 
 func (a *App) OpenExternalApp(ctx context.Context, name string) error {
-	if a.graph != nil {
-		return a.openUnheld(ctx, name)
-	}
-	_, err := acted[bool](ctx, a, &appOpenAct{Name: name}, io.Discard)
+	_, err := answeredBy[bool](ctx, a, &appOpenAsked{Name: name})
 	return err
 }
 
-type appOpenAct struct{ Name string }
+type appOpenAsked struct{ Name string }
 
-func (x *appOpenAct) act(ctx context.Context, d *daemon, _ io.Writer) (any, error) {
-	return true, d.live.current().openUnheld(ctx, x.Name)
+func (q *appOpenAsked) answer(ctx context.Context, g *graph) (any, error) {
+	return true, g.current().openUnheld(ctx, q.Name)
 }
 
 func (a *App) openAppsOf(ctx context.Context, plugin string) error {
 	if !needsApps(a, plugin) {
 		return nil
 	}
-	if a.graph != nil {
-		return a.openPluginApps(ctx, plugin)
-	}
-	_, err := acted[bool](ctx, a, &pluginAppsAct{Plugin: plugin}, io.Discard)
+	_, err := answeredBy[bool](ctx, a, &pluginAppsAsked{Plugin: plugin})
 	return err
 }
 
-type pluginAppsAct struct{ Plugin string }
+type pluginAppsAsked struct{ Plugin string }
 
-func (x *pluginAppsAct) act(ctx context.Context, d *daemon, _ io.Writer) (any, error) {
-	return true, d.live.current().openPluginApps(ctx, x.Plugin)
+func (q *pluginAppsAsked) answer(ctx context.Context, g *graph) (any, error) {
+	return true, g.current().openPluginApps(ctx, q.Plugin)
 }

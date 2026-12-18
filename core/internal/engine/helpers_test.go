@@ -53,14 +53,14 @@ func recordRan(t testing.TB, a *App, name string, run runstatus.Run) {
 
 func readRunsNow(t testing.TB, a *App) {
 	t.Helper()
-	if err := readRuns(context.Background(), a.graph.load(a).current()); err != nil {
+	if err := readRuns(context.Background(), loaded(a).current()); err != nil {
 		t.Fatal(err)
 	}
 }
 
 func readGapsAt(t testing.TB, a *App, now time.Time) {
 	t.Helper()
-	a.graph.load(a)
+	loaded(a)
 	all, _, err := a.Runnables()
 	if err != nil {
 		t.Fatal(err)
@@ -95,7 +95,7 @@ func record(a *App, occ occurrence.Actual, run runstatus.Run) {
 
 func daemonPass(t testing.TB, a *App) *pass {
 	t.Helper()
-	return a.graph.load(a).plan(time.Now())
+	return loaded(a).plan(time.Now())
 }
 
 type job struct {
@@ -120,7 +120,9 @@ func judgedStatus(t testing.TB, a *App, now time.Time) *runstatus.Status {
 
 func judgedOn(t testing.TB, a *App, g *graph, now time.Time) *runstatus.Status {
 	t.Helper()
-	s, err := g.load(a).status(now, StatusQuery{})
+	g.on.Store(a)
+	_ = g.reload()
+	s, err := g.status(now, StatusQuery{})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -168,6 +170,7 @@ func writeUntrusted(t testing.TB, a *App, name, front string) *Automation {
 		src = "Go.\n"
 	}
 	writeFile(t, promptPath(a.Layout, name, src), src)
+	told(t, a)
 	x, err := a.Runnable(name)
 	if err != nil {
 		t.Fatal(err)
@@ -190,6 +193,7 @@ func storeAdd(a *App, name, path string, replace bool) (hooks.Definition, error)
 	if err != nil {
 		return hooks.Definition{}, err
 	}
+	defer a.Reread()
 	return store.Automations{Dir: a.Layout.Automations()}.Write(name, path, raw, replace)
 }
 
@@ -206,7 +210,7 @@ func judgingOnChange(t *testing.T, a *App) {
 		}
 		defer reacting.Store(false)
 		now := time.Now()
-		g := a.graph.load(a)
+		g := a.graph
 		if _, err := g.status(now, StatusQuery{}); err != nil {
 			t.Error(err)
 			return
@@ -225,7 +229,7 @@ func judgingOnChange(t *testing.T, a *App) {
 		for _, r := range installed[*reactor](g) {
 			r.hook.action().Run(context.Background(), a, dispatch.Due{Occurrence: occurrence.Of(r.hook.Name, occurrence.OnEvent, heard)}, func(runstatus.Run) {})
 		}
-	})
+	}, nil)
 }
 
 func reloaded(t *testing.T, a *App) *App {
@@ -239,7 +243,7 @@ func reloaded(t *testing.T, a *App) *App {
 }
 
 func signInsRead(a *App) {
-	g := a.graph.load(a)
+	g := loaded(a)
 	for _, n := range allKept[*SignIn](g) {
 		_ = readSignIn(context.Background(), a, n)
 	}
@@ -257,4 +261,16 @@ func viewOf(t testing.TB, a *App, x *Automation) HookFacts {
 func reviewOf(t testing.TB, a *App, x *Automation, r *TrustReview) HookFacts {
 	t.Helper()
 	return ok(x.ReviewView(a, r))(t)
+}
+
+func loaded(a *App) *graph {
+	_ = a.graph.reload()
+	return a.graph
+}
+
+func told(t testing.TB, a *App) {
+	t.Helper()
+	if err := a.Changed(); err != nil {
+		t.Fatal(err)
+	}
 }

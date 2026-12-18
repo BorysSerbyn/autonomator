@@ -157,6 +157,9 @@ func (a *App) forgetReading() {
 func (a *App) Reread() {
 	a.forgetReading()
 	secrets.ReadAgain(a.Plugins.Secrets)
+	if a.graph != nil {
+		_ = a.graph.reload()
+	}
 }
 
 func (a *App) installed(s Store) ([]Installation, []Broken, error) {
@@ -439,6 +442,7 @@ func (g *graph) install() error {
 		all, broken, err := g.current().installed(s)
 		if err != nil {
 			unread = append(unread, fmt.Errorf("%s: %w", s.Name(), err))
+			g.stillInstalled(s.node(g, "").Key())
 		}
 		for _, x := range all {
 			g.hold(s.node(g, x.Name()))
@@ -448,4 +452,14 @@ func (g *graph) install() error {
 		}
 	}
 	return errors.Join(unread...)
+}
+
+func (g *graph) stillInstalled(kind string) {
+	g.mu.Lock()
+	defer g.mu.Unlock()
+	for key := range g.installed {
+		if strings.HasPrefix(key, kind) {
+			g.installing[key] = true
+		}
+	}
 }

@@ -43,8 +43,8 @@ func TestARemoteThatCantBeReachedSaysWhyAndHowToLook(t *testing.T) {
 		}
 	}
 	now := time.Now()
-	g := newGraph()
-	g.load(reloaded(t, a))
+	g := newGraph().readSaved(reloaded(t, a))
+	_ = g.reload()
 	noAgent := "no agent"
 	g.remoteNode("homelab").agent.Store(&noAgent)
 	heard := func(name string, h remote.Heard) {

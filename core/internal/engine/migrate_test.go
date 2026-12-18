@@ -338,6 +338,7 @@ func TestNothingIsTrustedWithoutATrustRecord(t *testing.T) {
 	if err := a.change(&forgotten{Name: "standup"}); err != nil {
 		t.Fatal(err)
 	}
+	told(t, a)
 	if why, err := a.Untrusted(x); why.IsZero() || err != nil {
 		t.Fatalf("trusted without a record: %v", err)
 	}
@@ -418,7 +419,7 @@ func TestAnAutomationWhoseNewPlaceIsTakenStaysWhereItWasAndTheRestMove(t *testin
 
 func hasFinding(t *testing.T, a *App, text string) bool {
 	t.Helper()
-	_ = readDataFolder(context.Background(), a, a.graph.top())
+	_ = readDataFolder(context.Background(), a)
 	return slices.ContainsFunc(judgedStatus(t, a, time.Now()).Reasons, func(r runstatus.Reason) bool { return strings.Contains(r.Text, text) })
 }
 

@@ -1,6 +1,7 @@
 package engine
 
 import (
+	"context"
 	"fmt"
 	"os"
 	"strings"
@@ -12,37 +13,27 @@ import (
 	"github.com/BorysSerbyn/autonomator/core/internal/trust"
 )
 
-func (g *graph) load(a *App) *graph {
-	_ = g.reload(func() (*App, error) { return a, nil })
-	return g
-}
-
-func (g *graph) reload(next func() (*App, error)) error {
-	g.loading.Lock()
-	defer g.loading.Unlock()
-	a, err := next()
-	if err != nil {
-		return err
-	}
-	a.graph = g
-	if was := g.on.Swap(a); was != nil && was != a {
-		was.forgetReading()
-	}
-	err = g.install()
-	g.defineAll()
-	g.forgetUnreached(g.reached())
+func (g *graph) reload() error {
+	_, err := g.loadAgain()
 	return err
 }
 
-func (g *graph) loadAgain() error {
-	return g.reload(func() (*App, error) {
-		a := g.current()
-		b, err := Load(a.Layout.Config(), a.builtin, a.Plugins.Secrets)
-		if err == nil {
-			b.read()
-		}
-		return b, err
-	})
+func (g *graph) loadAgain() (*App, error) {
+	g.loading.Lock()
+	defer g.loading.Unlock()
+	was := g.current()
+	a, err := Load(was.Layout.Config(), was.builtin, was.Plugins.Secrets)
+	if err != nil {
+		return nil, err
+	}
+	a.read()
+	a.graph = g
+	g.on.Store(a)
+	was.forgetReading()
+	err = g.install()
+	g.defineAll()
+	g.forgetUnreached(g.reached())
+	return a, err
 }
 
 func (g *graph) reached() map[string]bool {
@@ -79,10 +70,6 @@ func (g *graph) owner(name string) (owner, error) {
 	if o := g.installedOwner(name); o != nil {
 		return o, nil
 	}
-	_ = g.loadAgain()
-	if o := g.installedOwner(name); o != nil {
-		return o, nil
-	}
 	return nil, fmt.Errorf("nothing named %q is installed", name)
 }
 
@@ -100,4 +87,14 @@ func (g *graph) installedOwner(name string) owner {
 		}
 	}
 	return nil
+}
+
+func (g *graph) changed(ctx context.Context) error {
+	g.judging.Lock()
+	told := g.told
+	g.judging.Unlock()
+	if told == nil {
+		return g.reload()
+	}
+	return told(ctx)
 }

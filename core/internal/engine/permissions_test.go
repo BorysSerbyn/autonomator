@@ -89,7 +89,7 @@ func (a *App) reloaded(t *testing.T) *App {
 		t.Fatal(err)
 	}
 	b.OwnState()
-	b.graph.load(b)
+	loaded(b)
 	return b
 }
 

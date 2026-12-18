@@ -14,7 +14,7 @@ func FastPolls(t interface{ Cleanup(func()) }) {
 	t.Cleanup(func() { turnPoll = was })
 }
 
-func (a *App) LoadInstallations() { a.graph.load(a) }
+func (a *App) LoadInstallations() { loaded(a) }
 
 func (a *App) Assess(x *Automation) Readiness {
 	rd, _ := a.graph.assess(x.Name())

@@ -7,8 +7,6 @@ import (
 	"github.com/BorysSerbyn/autonomator/core/internal/atomicfile"
 )
 
-func graphFrom(a *App) *graph { return newGraph().readSaved(a) }
-
 func (g *graph) readSaved(a *App) *graph {
 	s, err := atomicfile.ReadStates(a.Layout.State())
 	if err != nil {

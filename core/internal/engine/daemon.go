@@ -43,33 +43,11 @@ func (a *App) Daemon(ctx context.Context) error {
 		a.graph = newGraph()
 	}
 	live := a.graph.readSaved(a)
+	if err := load(live); err != nil {
+		logf("loading what's installed: %v", err)
+	}
 	d := &daemon{live: live, judged: newJudging(live)}
-	d.load = func() error {
-		err := live.reload(func() (*App, error) {
-			b, err := Load(a.Layout.Config(), a.builtin, a.Plugins.Secrets)
-			if err == nil {
-				b.read()
-			}
-			return b, err
-		})
-		b, top := live.current(), live.top()
-		if b == nil {
-			return err
-		}
-		_ = readBackend(ctx, b, top)
-		_ = readDataFolder(ctx, b, top)
-		if err := live.apply(changing(func(g *graph) error { return b.Layout.migrateOnce(b.Plugins.Secrets, g) })); err != nil {
-			logf("migrating what an earlier version left: %v", err)
-		}
-		if err := b.RecordMatchedInstalls(); err != nil {
-			logf("templates: matching installs to their templates: %v", err)
-		}
-		return err
-	}
-	if err := d.load(); live.current() == nil {
-		return err
-	}
-	live.gathering(a.Layout, d.load).choring().reacting()
+	live.gathering(a.Layout, func() error { return load(live) }).choring().reacting()
 	a.recordInterrupted()
 
 	d.pl = newPipeline(ctx, a)
@@ -78,9 +56,11 @@ func (a *App) Daemon(ctx context.Context) error {
 			logf("run status: %v", err)
 		}
 		d.pl.wake.poke()
+	}, func(ctx context.Context) error {
+		_, err := d.changed(ctx)
+		return err
 	})
 	d.pl.runNowAndWait(ctx, live.hook(readingLoginPath), live.hook(readingRuns))
-	d.gatherers = live.top().gatheringHooks()
 	live.checkPermissions()
 	go keepAlive(ctx, d.judged)
 	d.permissions = newPermissionRequests(ctx, live, func() { d.pl.runNowAndWait(ctx, live.hook(checkingPermissions)) })
@@ -93,7 +73,7 @@ func (a *App) Daemon(ctx context.Context) error {
 		replan = true
 		asked.started()
 		if live.regather.Swap(false) {
-			d.pl.runNow(ctx, d.gatherers...)
+			d.pl.runNow(ctx, live.top().gatheringHooks()...)
 		}
 		select {
 		case <-ctx.Done():
@@ -111,20 +91,31 @@ type daemon struct {
 	judged      *judging
 	pl          *pipeline
 	permissions *permissionRequests
-	load        func() error
-	gatherers   []*Hook
 }
 
 func (d *daemon) changed(ctx context.Context) (*runstatus.Status, error) {
-	err := d.load()
-	d.live.readSignIns(ctx)
-	d.pl.runNowAndWait(ctx, d.live.hook(readingRuns))
-	d.live.regather.Store(true)
+	g := d.live
+	installations := g.hook(readingInstallations)
+	d.pl.runNowAndWait(ctx, installations)
+	d.pl.runNowAndWait(ctx, g.hook(readingRuns), g.hook(checkingSignIns), g.hook(checkingBackend), g.hook(checkingDataFolder))
+	g.regather.Store(true)
 	d.pl.wake.poke()
-	if err != nil {
-		return nil, err
+	if run := installations.LastRun(); run != nil && run.Outcome == runstatus.OutcomeFailed {
+		return nil, errors.New(run.Reason)
 	}
 	return d.judged.judge()
+}
+
+func load(g *graph) error {
+	err := g.reload()
+	a := g.current()
+	if err := g.apply(changing(func(g *graph) error { return a.Layout.migrateOnce(a.Plugins.Secrets, g) })); err != nil {
+		logf("migrating what an earlier version left: %v", err)
+	}
+	if err := a.RecordMatchedInstalls(); err != nil {
+		logf("templates: matching installs to their templates: %v", err)
+	}
+	return err
 }
 
 func lockAlone(ctx context.Context, path string) (func(), error) {
@@ -254,8 +245,7 @@ func (a *App) OwnState() {
 		a.graph = g.(*graph)
 		return
 	}
-	a.graph = graphFrom(a)
-	a.graph.load(a)
-	_ = a.graph.apply(changing(func(g *graph) error { return a.Layout.migrateOnce(a.Plugins.Secrets, g) }))
+	a.graph = newGraph().readSaved(a)
+	_ = load(a.graph)
 	owned.Store(a.Layout.Data(), a.graph)
 }
