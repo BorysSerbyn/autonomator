@@ -3,6 +3,7 @@ package engine
 import (
 	"context"
 	"slices"
+	"strconv"
 	"sync/atomic"
 	"time"
 
@@ -139,8 +140,12 @@ func (n *appNode) Problems() []problem.Problem {
 			add(failing, said.Text{}, problem.Error, false)
 		}
 	}
-	for _, w := range waitingIn(n.read()) {
-		out = append(out, problem.Problem{What: said.T(w.Title + " waits for me to acknowledge it"), Fix: said.T(said.Cmd("notifications", "ack", w.ID)),
+	if waiting := len(n.read().Waiting()); waiting > 0 {
+		what := "1 notification waits for me to acknowledge it"
+		if waiting > 1 {
+			what = strconv.Itoa(waiting) + " notifications wait for me to acknowledge them"
+		}
+		out = append(out, problem.Problem{What: said.T(what), Fix: said.T(said.Cmd("notifications", "list", "--waiting")),
 			Severity: problem.Attention, Opens: runstatus.Target{Action: "show-notifications"}})
 	}
 	return out
@@ -187,12 +192,4 @@ func (n *coreNotes) change(change func(f *notifications.File) error) error {
 	}
 	n.notes.Store(f)
 	return nil
-}
-
-func waitingIn(f *notifications.File) []runstatus.Waiting {
-	out := []runstatus.Waiting{}
-	for _, n := range f.Waiting() {
-		out = append(out, runstatus.Waiting{ID: n.ID, Title: n.Title})
-	}
-	return out
 }

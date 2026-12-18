@@ -119,7 +119,6 @@ var typeDescriptions = map[reflect.Type]string{
 	reflect.TypeFor[runstatus.Entry]():                  "Entry is one " + edge.Noun + "'s entry.",
 	reflect.TypeFor[runstatus.Run]():                    "Run is one run as its record has it: the head that history's records and listings, and run status's last run, share.",
 	reflect.TypeFor[runstatus.Status]():                 "Status is the whole record.",
-	reflect.TypeFor[runstatus.Waiting]():                "Waiting is a notification waiting for me to acknowledge it.",
 	reflect.TypeFor[schedule.Info]():                    "Info is a schedule as frontends show it.",
 	reflect.TypeFor[schedule.Picker]():                  "Picker is a schedule as days of the week and a time of day.",
 	reflect.TypeFor[settings.State]():                   "State is a setting with its effective value.",

@@ -263,5 +263,3 @@ func (r Entry) RunTrouble(now time.Time) (what said.Text, run string) {
 	}
 	return said.Text{}, ""
 }
-
-const WaitingShown = 50

@@ -8,11 +8,11 @@ func init() {
 	stores = []Store{Hooks, Streams, Apps}
 	installedStores = []Store{Hooks, Streams}
 	promptStore = Hooks
-	questions = []question{&notesAsked{}, &followedAsked{}, &trustAsked{}, &runsAsked{}, &hooksAsked{}, &streamsAsked{}, &appsAsked{}, &pluginsAsked{}, &signInsAsked{}, &permissionsAsked{}, &setupAsked{}, &reviewAsked{}, &blockingAsked{}, &dismissedAsked{}, &catchUpAsked{}, &gapsAsked{}, &spendAsked{}, &appOpenAsked{}, &pluginAppsAsked{}, &updateAsked{}}
+	questions = []question{&notesAsked{}, &followedAsked{}, &trustAsked{}, &runsAsked{}, &hooksAsked{}, &streamsAsked{}, &appsAsked{}, &pluginsAsked{}, &signInsAsked{}, &permissionsAsked{}, &setupAsked{}, &reviewAsked{}, &blockingAsked{}, &dismissedAsked{}, &catchUpAsked{}, &gapsAsked{}, &spendAsked{}, &updateAsked{}}
 	stateChanges = []StateChange{&ranRun{}, &ranEnded{}, &foundGaps{}, &dismissedGaps{}, &backfilled{}, &cameDue{}, &spendRead{}, &catchingUp{}, &trusted{}, &forgotten{},
 		&notified{}, &acknowledged{}, &delivered{}, &notificationsPruned{}, &appClosed{}, &releaseRead{}, &wokeUp{}, &pausedPastRate{}, &remembered{}, &dismissedStreamError{}}
-	acts = []act{&stopAct{}, &catchUpAct{}, &permissionAct{}}
+	acts = []act{&stopAct{}, &catchUpAct{}, &permissionAct{}, &appOpenAct{}, &pluginAppsAct{}}
 	alwaysHeld = []func(g *graph){func(g *graph) { g.top() }, func(g *graph) { g.mcpConnection() }, (*graph).holdPermissions, (*graph).holdRemotes, (*graph).holdReactors}
-	onLoad = []func(a *App){func(a *App) { _ = a.Layout.migrateOnce(a.Plugins.Secrets) }, func(a *App) { a.Plugins.OpenApps = a.openAppsOf }}
+	onLoad = []func(a *App){func(a *App) { _ = a.Layout.migrateOnce(a.Plugins.Secrets, nil) }, func(a *App) { a.Plugins.OpenApps = a.openAppsOf }}
 	forgetters = []forgetter{forgetInstall, forgetSettings, forgetTrust, forgetSecrets, forgetOwn}
 }

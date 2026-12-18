@@ -31,7 +31,7 @@ func TestRunNotification(t *testing.T) {
 		t.Fatalf("%+v %v", n, err)
 	}
 	s := judgedStatus(t, a, time.Now())
-	if s.PendingAcknowledgements != 1 || len(s.Waiting) != 1 || s.Waiting[0].ID != id {
+	if s.PendingAcknowledgements != 1 || len(s.Reasons) != 1 || s.Reasons[0].Text != "1 notification waits for me to acknowledge it" {
 		t.Fatalf("status: %+v", s)
 	}
 	for range NotifyLimit - 1 {

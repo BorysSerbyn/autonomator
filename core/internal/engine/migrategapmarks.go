@@ -7,60 +7,54 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
-	"time"
 
-	"github.com/BorysSerbyn/autonomator/core/internal/atomicfile"
-	"github.com/BorysSerbyn/autonomator/core/internal/filelock"
 	"github.com/BorysSerbyn/autonomator/core/internal/secrets"
 )
 
 func gapMarksInState(a *App, _ secrets.Store) error {
-	valid := map[string]func(raw []byte) error{
-		"dismissed":  func(raw []byte) error { return json.Unmarshal(raw, new(map[string]time.Time)) },
-		"backfilled": func(raw []byte) error { return json.Unmarshal(raw, new([]time.Time)) },
+	read := map[string]func(raw []byte) (gapMarks, error){
+		"dismissed":  func(raw []byte) (m gapMarks, err error) { return m, json.Unmarshal(raw, &m.Dismissed) },
+		"backfilled": func(raw []byte) (m gapMarks, err error) { return m, json.Unmarshal(raw, &m.Backfilled) },
 	}
 	var files []string
-	for folder := range valid {
+	for folder := range read {
 		found, _ := filepath.Glob(filepath.Join(a.Layout.in(folder), "*.json"))
 		files = append(files, found...)
 	}
 	if len(files) == 0 {
 		return nil
 	}
-	if filelock.Held(a.Layout.DaemonLock()) {
-		return leftAsIs(errors.New("the gaps' dismissed and backfilled times: left for the daemon to hold once it next starts"))
-	}
-	states, err := atomicfile.ReadStates(a.Layout.State())
+	g, err := a.state()
 	if err != nil {
-		return err
+		return leftAsIs(fmt.Errorf("the gaps' dismissed and backfilled times: %w", err))
 	}
 	var moved []string
 	var left []error
 	for _, path := range files {
-		field := filepath.Base(filepath.Dir(path))
+		var marks gapMarks
 		raw, err := os.ReadFile(path)
 		if err == nil {
-			err = valid[field](raw)
+			marks, err = read[filepath.Base(filepath.Dir(path))](raw)
+		}
+		if err == nil {
+			err = g.edit(automationKey(strings.TrimSuffix(filepath.Base(path), ".json")), func(raw json.RawMessage) (json.RawMessage, error) {
+				var saved savedAutomation
+				if len(raw) > 0 {
+					if err := json.Unmarshal(raw, &saved); err != nil {
+						return nil, err
+					}
+				}
+				saved.gapMarks = saved.with(marks)
+				return json.Marshal(saved)
+			})
 		}
 		if err != nil {
 			left = append(left, leftAsIs(fmt.Errorf("%s: %w", path, err)))
 			continue
 		}
-		key := automationKey(strings.TrimSuffix(filepath.Base(path), ".json"))
-		saved := map[string]json.RawMessage{}
-		_ = json.Unmarshal(states[key], &saved)
-		if saved == nil {
-			saved = map[string]json.RawMessage{}
-		}
-		if saved[field] == nil {
-			saved[field] = raw
-		}
-		if states[key], err = json.Marshal(saved); err != nil {
-			return err
-		}
 		moved = append(moved, path)
 	}
-	if err := atomicfile.Save(a.Layout.State(), states); err != nil {
+	if err := g.save(); err != nil {
 		return err
 	}
 	for _, path := range moved {
@@ -68,7 +62,7 @@ func gapMarksInState(a *App, _ secrets.Store) error {
 			left = append(left, err)
 		}
 	}
-	for folder := range valid {
+	for folder := range read {
 		_ = os.Remove(a.Layout.in(folder))
 	}
 	return errors.Join(left...)

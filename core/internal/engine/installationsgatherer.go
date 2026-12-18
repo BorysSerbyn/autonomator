@@ -13,8 +13,18 @@ import (
 )
 
 func (g *graph) load(a *App) *graph {
+	_ = g.reload(func() (*App, error) { return a, nil })
+	return g
+}
+
+func (g *graph) reload(next func() (*App, error)) error {
 	g.loading.Lock()
 	defer g.loading.Unlock()
+	a, err := next()
+	if err != nil {
+		return err
+	}
+	a.graph = g
 	if was := g.on.Swap(a); was != nil && was != a {
 		was.forgetReading()
 	}
@@ -22,7 +32,7 @@ func (g *graph) load(a *App) *graph {
 	g.defineAll()
 	g.refill()
 	g.forgetUnreached(g.reached())
-	return g
+	return nil
 }
 
 func (g *graph) reached() map[string]bool {

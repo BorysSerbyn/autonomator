@@ -26,20 +26,8 @@ func (v StatusQuery) whole() bool {
 	return v.Head == "" && v.normal().Detail == runstatus.DetailProblems
 }
 
-func (g *graph) judge(was *runstatus.Status, now, validUntil time.Time) (s *runstatus.Status, err error) {
-	err = g.judged(now, func(j judgement) error {
-		s = runstatus.Next(was, j.status(j.top), now, validUntil)
-		return nil
-	})
-	return s, err
-}
-
 func (g *graph) status(now time.Time, v StatusQuery) (s *runstatus.Status, err error) {
 	err = g.judged(now, func(j judgement) error {
-		if v.whole() {
-			s = j.status(j.top)
-			return nil
-		}
 		head := j.find(v.Head)
 		if head == nil {
 			return fmt.Errorf("nothing called %s is in the status", v.Head)
@@ -48,7 +36,6 @@ func (g *graph) status(now time.Time, v StatusQuery) (s *runstatus.Status, err e
 		if v.Detail == runstatus.DetailAll {
 			s.Nodes = j.nodes(head)
 		}
-		s = runstatus.Settled(s)
 		return nil
 	})
 	return s, err
@@ -74,8 +61,7 @@ func (j judgement) status(head Node) *runstatus.Status {
 		return true
 	})
 	if head == Node(j.top) {
-		waiting := waitingIn(j.top.read())
-		s.PendingAcknowledgements, s.Waiting = len(waiting), waiting[:min(len(waiting), runstatus.WaitingShown)]
+		s.PendingAcknowledgements = len(j.top.read().Waiting())
 	}
 	return s
 }

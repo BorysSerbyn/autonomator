@@ -2,6 +2,7 @@ package engine
 
 import (
 	"fmt"
+	"maps"
 	"slices"
 	"time"
 
@@ -25,6 +26,15 @@ func gapFooting(x *Automation, c RunConfig) string {
 type gapMarks struct {
 	Dismissed  map[string]time.Time `json:"dismissed,omitempty"`
 	Backfilled []time.Time          `json:"backfilled,omitempty"`
+}
+
+func (m gapMarks) with(o gapMarks) gapMarks {
+	out := gapMarks{Dismissed: maps.Clone(o.Dismissed), Backfilled: slices.CompactFunc(slices.SortedFunc(slices.Values(slices.Concat(m.Backfilled, o.Backfilled)), time.Time.Compare), time.Time.Equal)}
+	if out.Dismissed == nil && len(m.Dismissed) > 0 {
+		out.Dismissed = map[string]time.Time{}
+	}
+	maps.Copy(out.Dismissed, m.Dismissed)
+	return out
 }
 
 func (n *automation) marked() gapMarks {

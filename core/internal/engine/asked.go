@@ -205,3 +205,34 @@ func (x *permissionAct) act(ctx context.Context, d *daemon) (any, error) {
 func (a *App) RequestPermission(ctx context.Context, name string) (PermissionRequestFacts, error) {
 	return acted[PermissionRequestFacts](ctx, a, &permissionAct{name})
 }
+
+func (a *App) OpenExternalApp(ctx context.Context, name string) error {
+	if a.graph != nil {
+		return a.openUnheld(ctx, name)
+	}
+	_, err := acted[bool](ctx, a, &appOpenAct{Name: name})
+	return err
+}
+
+type appOpenAct struct{ Name string }
+
+func (x *appOpenAct) act(ctx context.Context, d *daemon) (any, error) {
+	return true, d.live.current().openUnheld(ctx, x.Name)
+}
+
+func (a *App) openAppsOf(ctx context.Context, plugin string) error {
+	if len(appsNeededBy(a, plugin)) == 0 {
+		return nil
+	}
+	if a.graph != nil {
+		return a.openPluginApps(ctx, plugin)
+	}
+	_, err := acted[bool](ctx, a, &pluginAppsAct{Plugin: plugin})
+	return err
+}
+
+type pluginAppsAct struct{ Plugin string }
+
+func (x *pluginAppsAct) act(ctx context.Context, d *daemon) (any, error) {
+	return true, d.live.current().openPluginApps(ctx, x.Plugin)
+}

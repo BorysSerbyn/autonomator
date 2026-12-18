@@ -281,14 +281,14 @@ func TestAMigrationThatFailsStopsThereAndARetryCompletesIt(t *testing.T) {
 		t.Fatal(err)
 	}
 	store := &failingSecrets{Store: a.Plugins.Secrets, failing: true}
-	if err := a.Layout.migrate(store); err == nil {
+	if err := a.Layout.migrate(store, nil); err == nil {
 		t.Fatal("a migration whose secrets can't be read succeeded")
 	}
 	if !exists(filepath.Join(a.Layout.Data(), "programs", "backup")) || migratedUpTo(a.Layout) >= len(migrations) {
 		t.Fatal("the steps after the failed one ran")
 	}
 	store.failing = false
-	if err := a.Layout.migrate(store); err != nil {
+	if err := a.Layout.migrate(store, nil); err != nil {
 		t.Fatal(err)
 	}
 	b, err := Load(a.Layout.Config(), nil, store)
@@ -587,5 +587,38 @@ func TestDismissedAndBackfilledTimesMoveIntoTheirAutomationsState(t *testing.T) 
 	}
 	if left := a.Layout.LeftAsIs(); len(left) != 1 || !strings.Contains(left[0], "broken.json") {
 		t.Fatalf("left %q", left)
+	}
+}
+
+func TestTheDaemonMovesGapMarksLeftForItIntoWhatItHolds(t *testing.T) {
+	a := testApp(t)
+	writePrompt(t, a, "sheet", "autonomator.schedule: \"0 9 * * *\"\nautonomator.each-run: stands-alone\n")
+	unlock, err := filelock.Lock(a.Layout.DaemonLock(), false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer unlock()
+	held := time.Date(2026, 11, 19, 9, 0, 0, 0, time.UTC)
+	if err := a.change(&dismissedGaps{Name: "sheet", Occurrences: []string{occurrence.Key(held)}, At: held}); err != nil {
+		t.Fatal(err)
+	}
+	dismissed := filepath.Join(a.Layout.in("dismissed"), "sheet.json")
+	writeFile(t, dismissed, `{"2026-11-18T09:00:00Z":"2026-11-20T10:00:00Z"}`)
+	step := slices.IndexFunc(migrations, func(m migration) bool {
+		return reflect.ValueOf(m).Pointer() == reflect.ValueOf(gapMarksInState).Pointer()
+	})
+	writeFile(t, a.Layout.Migrated(), strconv.Itoa(step))
+	if err := a.Layout.migrate(nil, nil); err != nil || !exists(dismissed) {
+		t.Fatalf("a command moved what the daemon holds: %v", err)
+	}
+	if err := a.Layout.migrate(nil, a.graph); err != nil {
+		t.Fatal(err)
+	}
+	n, err := a.graph.automationNamed("sheet")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if m := n.marked(); exists(dismissed) || len(m.Dismissed) != 2 || len(a.Layout.LeftAsIs()) != 0 {
+		t.Fatalf("file left %v, held %+v, left %q", exists(dismissed), m, a.Layout.LeftAsIs())
 	}
 }

@@ -176,28 +176,20 @@ func (a *App) quitApp(ctx context.Context, name string) error {
 	return nil
 }
 
-func (a *App) OpenExternalApp(ctx context.Context, name string) error {
-	_, err := answeredBy[bool](ctx, a, &appOpenAsked{Name: name})
-	return err
-}
-
-type appOpenAsked struct{ Name string }
-
-func (q *appOpenAsked) answer(ctx context.Context, g *graph) (any, error) {
-	a := g.current()
-	claims := a.claimsOn(q.Name)
+func (a *App) openUnheld(ctx context.Context, name string) error {
+	claims := a.claimsOn(name)
 	unguard, err := claims.Guard(ctx)
 	if err != nil {
-		return nil, err
+		return err
 	}
 	if by := claims.Holders(); len(by) > 0 {
 		unguard()
-		return nil, fmt.Errorf("%s is held closed by %s: it opens again when they're done", q.Name, strings.Join(by, ", "))
+		return fmt.Errorf("%s is held closed by %s: it opens again when they're done", name, strings.Join(by, ", "))
 	}
 	release := claims.Use()
 	unguard()
 	defer release()
-	return true, a.openApp(ctx, q.Name)
+	return a.openApp(ctx, name)
 }
 
 func (a *App) forgetHolds(name string) error {
