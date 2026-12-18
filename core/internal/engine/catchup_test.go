@@ -128,7 +128,7 @@ func TestBackfill(t *testing.T) {
 	if gaps, _ := a.Gaps(x, now); len(gaps) != 4 {
 		t.Fatalf("backfilled: %+v", gaps)
 	}
-	n, err := a.held().automationNamed("sheet")
+	n, err := a.graph.automationNamed("sheet")
 	if err != nil {
 		t.Fatal(err)
 	}

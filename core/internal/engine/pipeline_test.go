@@ -129,8 +129,8 @@ func failStream(t *testing.T, p *pipeline, a *App, name string, err error) {
 }
 
 func TestRateLimitAndLoopPause(t *testing.T) {
-	judgingOnChange(t)
 	a := testApp(t)
+	judgingOnChange(t, a)
 	addStream(t, a, "cal", "executable: ./watch\nmode: live\n", "true\n")
 	addOnEvents(t, a, "open-meet", "routine.yaml", recordingHook+"rate: 1\n", "cat >> got.jsonl\n")
 	e := listen(t, a)
@@ -358,7 +358,7 @@ func TestMissedScheduledRunRecordedOnce(t *testing.T) {
 	p := newPipeline(context.Background(), a)
 	tick := func(now time.Time) {
 		t.Helper()
-		ps, err := a.held().load(a).plan(now)
+		ps, err := a.graph.load(a).plan(now)
 		if err != nil {
 			t.Fatal(err)
 		}

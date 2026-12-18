@@ -438,3 +438,47 @@ func (a *App) storeHaving(name string) Store {
 	}
 	return nil
 }
+
+var alwaysHeld []func(g *graph)
+
+func (g *graph) install() {
+	g.mu.Lock()
+	g.installing = map[string]bool{}
+	g.mu.Unlock()
+	defer func() {
+		g.mu.Lock()
+		g.installed, g.installing = g.installing, nil
+		g.mu.Unlock()
+	}()
+	for _, held := range alwaysHeld {
+		held(g)
+	}
+	for _, s := range stores {
+		all, broken, err := g.current().installed(s)
+		if err != nil {
+			logf("%s: %v", s.Name(), err)
+		}
+		for _, x := range all {
+			s.holder(g, x.Name())
+		}
+		for _, b := range broken {
+			s.holder(g, b.Name)
+		}
+	}
+}
+
+func (g *graph) owner(name string) (owner, error) {
+	s := g.current().storeHaving(name)
+	if s == nil {
+		a := g.current()
+		a.forgetReading()
+		g.loading.Lock()
+		g.install()
+		g.loading.Unlock()
+		s = a.storeHaving(name)
+	}
+	if s == nil {
+		return nil, fmt.Errorf("nothing named %q is installed", name)
+	}
+	return s.holder(g, name), nil
+}

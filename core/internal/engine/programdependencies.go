@@ -18,7 +18,7 @@ func programView(a *App, secretPrefix string, p programs.Program) *ProgramFacts 
 		info.Args = []string{}
 	}
 	info.Checksum, _ = programs.Checksum(p.Executable)
-	read := a.held().signIn(p.Name)
+	read := a.graph.signIn(p.Name)
 	for _, s := range p.Secrets {
 		stored := read != nil && read.state.Stored[secretOf(secretPrefix, p.Name, s).Key]
 		info.Secrets = append(info.Secrets, ProgramSecretFacts{Name: s.Name, Env: s.Env, Stored: stored})

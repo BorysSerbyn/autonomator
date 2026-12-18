@@ -1,141 +1,14 @@
 package engine
 
 import (
-	"context"
 	"slices"
-	"sync/atomic"
 	"time"
 
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/problem"
-	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/update"
-	"github.com/BorysSerbyn/autonomator/core/internal/llm"
 	"github.com/BorysSerbyn/autonomator/core/internal/runstatus"
 	"github.com/BorysSerbyn/autonomator/core/internal/said"
 	"github.com/BorysSerbyn/autonomator/core/internal/streams"
-	"github.com/BorysSerbyn/autonomator/core/internal/usage"
 )
-
-type appNode struct {
-	state   atomic.Pointer[coreState]
-	backend atomic.Pointer[backendReading]
-	usage   atomic.Pointer[usage.Report]
-	release atomic.Pointer[update.Reading]
-	woke    atomic.Pointer[time.Time]
-	spent   atomic.Pointer[[]spend]
-	coreNotes
-	below               []Node
-	owned               []hookOwner
-	checkingPermissions *Hook
-	readingLoginPath    *Hook
-	readingRuns         *Hook
-	streams             []streams.Run
-}
-
-func (g *graph) top() *appNode { return g.hold(appKey, func() Node { return &appNode{} }).(*appNode) }
-
-type coreState struct {
-	daemonProblem  said.Text
-	migration      error
-	leftAsIs       []string
-	secrets        []problem.Problem
-	waiting        []runstatus.Waiting
-	streamsFailing []said.Text
-}
-
-type backendReading struct {
-	state       llm.State
-	settings    []string
-	chosen      bool
-	err         error
-	usageWhy    string
-	usageUnread bool
-}
-
-func readBackend(_ context.Context, a *App, n Node) error {
-	r := backendReading{}
-	b, err := a.Backend()
-	if err == nil {
-		r.state, r.settings = llm.StateOf(b), b.Info().Settings
-		r.chosen, err = a.BackendChosen()
-	}
-	r.err = err
-	why, installed, ok, err := a.planUsageUnread()
-	if ok && !installed {
-		r.usageWhy, r.usageUnread = why, true
-	}
-	n.(*appNode).backend.Store(&r)
-	return err
-}
-
-func (b *backendReading) choose() said.Text {
-	t := said.T("choose the backend: `", said.Cmd("settings", "set", "llm.backend", "<backend>"), "`")
-	for _, key := range b.settings {
-		t = said.T(t, ", `", said.Cmd("settings", "set", key, "<value>"), "`")
-	}
-	return t
-}
-
-type spend struct {
-	usage.Run
-	Backend string
-}
-
-func (*appNode) Name() string             { return "" }
-func (*appNode) Target() runstatus.Target { return runstatus.Target{Action: "show-app"} }
-func (n *appNode) Below() []Node          { return n.below }
-func (*appNode) Key() string              { return appKey }
-
-func (n *appNode) Problems() []problem.Problem {
-	var out []problem.Problem
-	st := n.state.Load()
-	add := func(what, fix said.Text, severity problem.Severity, setup bool) {
-		p := problem.Problem{What: what, Fix: fix, Severity: severity, Setup: setup}
-		if setup {
-			p.Opens = runstatus.Target{Action: "show-setup"}
-		}
-		out = append(out, p)
-	}
-	if !st.daemonProblem.IsZero() {
-		add(said.T("the daemon can't work: ", st.daemonProblem), said.Text{}, problem.Error, false)
-	}
-	b := n.backend.Load()
-	switch {
-	case b == nil:
-	case b.err != nil:
-		add(said.TextOf(b.err), said.Text{}, problem.Error, true)
-	case !b.state.Problem.IsZero():
-		fix := b.choose()
-		if b.state.SignIn != "" {
-			fix = said.T("sign in: `", said.Cmd("auth", "login", b.state.SignIn), "`; or ", fix)
-		}
-		add(b.state.Status(), fix, problem.Error, true)
-	case !b.chosen:
-		add(said.T("no model backend is chosen yet: prompts run with the default, "+b.state.Name), b.choose(), problem.Attention, true)
-	}
-	if st.migration != nil {
-		add(said.T("the data folder can't be converted: "+st.migration.Error()), said.T("fix what it says: the next command tries again"), problem.Error, true)
-	}
-	for _, left := range st.leftAsIs {
-		add(said.T("left as it was when converting what an earlier version left: "+left), said.T("fix what it says: the next command tries again"), problem.Error, true)
-	}
-	for _, p := range st.secrets {
-		add(p.What, p.Fix, problem.Error, false)
-	}
-	if b != nil && b.usageUnread {
-		add(said.T("the plan's usage can't be read: "+b.usageWhy), said.T("read it from the Claude Code status line instead: `", said.Cmd("usage", "statusline", "install"), "`"), problem.Error, true)
-	}
-	if u := n.usage.Load(); u != nil && u.Over {
-		add(said.T("scheduled runs don't start: "+u.Reason), said.T(u.Fix), problem.Attention, false)
-	}
-	for _, failing := range st.streamsFailing {
-		add(failing, said.Text{}, problem.Error, false)
-	}
-	for _, w := range st.waiting {
-		out = append(out, problem.Problem{What: said.T(w.Title + " waits for me to acknowledge it"), Fix: said.T(said.Cmd("notifications", "ack", w.ID)),
-			Severity: problem.Attention, Opens: runstatus.Target{Action: "show-notifications"}})
-	}
-	return out
-}
 
 func (a *App) coreState(problem said.Text, waiting []runstatus.Waiting, own []streams.Run) *coreState {
 	st := &coreState{daemonProblem: problem, migration: a.MigrationProblem(), leftAsIs: a.Layout.LeftAsIs(),

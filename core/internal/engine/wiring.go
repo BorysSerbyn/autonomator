@@ -8,14 +8,10 @@ func init() {
 	stores = []Store{Hooks, Streams, Apps}
 	installedStores = []Store{Hooks, Streams}
 	promptStore = Hooks
-	listenersOf = (*App).listeners
-	statusWriter = (*App).Changed
 	questions = []question{&notesAsked{}, &followedAsked{}, &trustAsked{}, &runsAsked{}, &hooksAsked{}, &streamsAsked{}, &appsAsked{}, &pluginsAsked{}, &signInsAsked{}, &permissionsAsked{}, &setupAsked{}, &reviewAsked{}, &blockingAsked{}, &dismissedAsked{}, &catchUpAsked{}, &gapsAsked{}, &spendAsked{}, &appOpenAsked{}, &pluginAppsAsked{}, &updateAsked{}}
 	stateChanges = []StateChange{&ranRun{}, &ranEnded{}, &foundGaps{}, &dismissedGaps{}, &backfilled{}, &cameDue{}, &spendRead{}, &catchingUp{}, &trusted{}, &forgotten{},
 		&notified{}, &acknowledged{}, &delivered{}, &notificationsPruned{}, &appClosed{}, &releaseRead{}, &wokeUp{}, &pausedPastRate{}, &remembered{}}
 	alwaysHeld = []func(g *graph){func(g *graph) { g.top() }, func(g *graph) { g.mcpConnection() }, (*graph).holdPermissions, (*graph).holdRemotes, (*graph).holdReactors}
-	alwaysReached = []func(a *App) Dependencies{everySignIn}
-	definedOnLoad = []func(g *graph){(*graph).defineAll}
 	onLoad = []func(a *App){func(a *App) { _ = a.Layout.migrateOnce(a.Plugins.Secrets) }, func(a *App) { a.Plugins.OpenApps = a.openAppsOf }}
 	forgetters = []forgetter{forgetInstall, forgetSettings, forgetTrust, forgetSecrets, forgetOwn}
 }

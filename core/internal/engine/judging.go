@@ -58,16 +58,6 @@ func validUntilAfter(latest *runstatus.Status, now time.Time) time.Time {
 	return now.Add(HeartbeatTTL)
 }
 
-func (j *judging) apply(a *App, c StateChange) error {
-	if err := applyHere(a, c); err != nil {
-		return err
-	}
-	if _, err := j.judge(); err != nil {
-		logf("run status: %v", err)
-	}
-	return nil
-}
-
 func (j *judging) heartbeat(validUntil time.Time) {
 	j.mu.Lock()
 	defer j.mu.Unlock()

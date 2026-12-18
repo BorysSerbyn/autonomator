@@ -3,7 +3,6 @@ package engine
 import (
 	"context"
 	"encoding/json"
-	"fmt"
 	"os"
 	"path/filepath"
 	"strings"
@@ -30,7 +29,8 @@ func testApp(t testing.TB) *App {
 }
 
 func restarted(a *App) {
-	helds.Delete(a.Layout.Data())
+	owned.Delete(a.Layout.Data())
+	a.graph = nil
 	a.OwnState()
 }
 
@@ -60,7 +60,7 @@ func readRunsNow(t testing.TB, a *App) {
 
 func readGapsAt(t testing.TB, a *App, now time.Time) {
 	t.Helper()
-	a.held().load(a)
+	a.graph.load(a)
 	all, _, err := a.Runnables()
 	if err != nil {
 		t.Fatal(err)
@@ -95,7 +95,7 @@ func record(a *App, occ occurrence.Actual, run runstatus.Run) {
 
 func daemonPass(t testing.TB, a *App) *pass {
 	t.Helper()
-	p, err := a.held().load(a).plan(time.Now())
+	p, err := a.graph.load(a).plan(time.Now())
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -119,7 +119,7 @@ func jobsOf(t testing.TB, a *App) []job {
 
 func judgedStatus(t testing.TB, a *App, now time.Time) *runstatus.Status {
 	t.Helper()
-	return judgedOn(t, a, a.held(), now)
+	return judgedOn(t, a, a.graph, now)
 }
 
 func judgedOn(t testing.TB, a *App, g *graph, now time.Time) *runstatus.Status {
@@ -201,35 +201,35 @@ func promptPath(l Layout, name, _ string) string {
 	return filepath.Join(store.Automations{Dir: l.Automations()}.Prompts(), name+".prompt")
 }
 
-func judgingOnChange(t *testing.T) {
+func judgingOnChange(t *testing.T, a *App) {
 	t.Helper()
-	was := statusWriter
 	var reacting atomic.Bool
-	statusWriter = func(a *App) error {
+	a.graph.onEachChange(func() {
 		if !reacting.CompareAndSwap(false, true) {
-			return nil
+			return
 		}
 		defer reacting.Store(false)
 		now := time.Now()
-		g := a.held().load(a)
+		g := a.graph.load(a)
 		if _, err := g.judge(nil, now, now.Add(HeartbeatTTL)); err != nil {
-			return err
+			t.Error(err)
+			return
 		}
 		s, err := g.status(now, StatusQuery{Detail: runstatus.DetailAll})
 		if err != nil {
-			return err
+			t.Error(err)
+			return
 		}
 		var data map[string]any
 		if raw, err := json.Marshal(s); err != nil || json.Unmarshal(raw, &data) != nil {
-			return fmt.Errorf("the status isn't an event's data: %v", err)
+			t.Errorf("the status isn't an event's data: %v", err)
+			return
 		}
 		heard := occurrence.Observed{ID: now.String(), Type: "status", At: now, Data: data}
 		for _, r := range installed[*reactor](g) {
 			r.hook.action().Run(context.Background(), a, dispatch.Due{Occurrence: occurrence.Of(r.hook.Name, occurrence.OnEvent, heard)}, func(runstatus.Run) {})
 		}
-		return nil
-	}
-	t.Cleanup(func() { statusWriter = was })
+	})
 }
 
 func reloaded(t *testing.T, a *App) *App {
@@ -243,7 +243,7 @@ func reloaded(t *testing.T, a *App) *App {
 }
 
 func signInsRead(a *App) {
-	g := a.held().load(a)
+	g := a.graph.load(a)
 	for _, n := range g.of(SignIn{}.called()) {
 		_ = readSignIn(context.Background(), a, n)
 	}

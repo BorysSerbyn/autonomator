@@ -39,22 +39,19 @@ func (a *App) Daemon(ctx context.Context) error {
 	if err := asked.listen(ctx, a.Layout.DaemonSocket()); err != nil {
 		return fmt.Errorf("listening for commands: %w", err)
 	}
-	wake, changed := newWaker(), newWaker()
-	var judged *judging
 	a.read()
-	defer a.keepState(func(b *App, c StateChange) error {
-		defer wake.poke()
-		return judged.apply(b, c)
-	})()
+	if a.graph == nil {
+		a.graph = newGraph()
+	}
+	live := a.graph.readSaved(a).load(a)
 	reload := func() (*App, error) {
 		b, err := Load(a.Layout.Config(), a.builtin, a.Plugins.Secrets)
 		if b != nil {
 			b.read()
-			b.passNow, b.gatherNow, b.streamStates, b.keeps = wake.poke, changed.poke, a.streamStates, true
+			b.graph = live
 		}
 		return b, err
 	}
-	live := a.held()
 	_ = readBackend(ctx, live.current(), live.top())
 	var loads sync.Mutex
 	load := func() error {
@@ -70,14 +67,17 @@ func (a *App) Daemon(ctx context.Context) error {
 		return err
 	}
 	live.gathering(a.Layout, load).choring().reacting()
-	judged = newJudging(live)
-	a.passNow = wake.poke
+	judged := newJudging(live)
 	a.recordInterrupted()
 	a.prepare()
 
 	pl := newPipeline(ctx, a)
-	pl.wake = wake.poke
-	a.streamStates = pl.runner.States
+	live.onEachChange(func() {
+		if _, err := judged.judge(); err != nil {
+			logf("run status: %v", err)
+		}
+		pl.wake.poke()
+	})
 	pl.runNowAndWait(ctx, live.top().readingLoginPath, live.top().readingRuns)
 	gatherers := live.top().gatheringHooks()
 	live.checkPermissions()
@@ -86,11 +86,12 @@ func (a *App) Daemon(ctx context.Context) error {
 	asked.load, asked.judge, asked.view, asked.latest, asked.changed = load, judged.judge, judged.view, judged.now, func(ctx context.Context) {
 		live.readSignIns(ctx)
 		pl.runNowAndWait(ctx, live.top().readingRuns)
-		changed.poke()
+		live.regather.Store(true)
+		pl.wake.poke()
 	}
 	asked.gatherAll = func(ctx context.Context) { pl.runNowAndWait(ctx, gatherers...) }
 	asked.apply, asked.run, asked.requestPermission, asked.stop, asked.catchUp, asked.dismissStream = a.change, pl.runAsked, permissionsAsked.request, pl.stopAsked, pl.catchUp, pl.dismissStream
-	asked.answerOf = func(ctx context.Context, q question) (any, error) { return q.answer(ctx, a.held()) }
+	asked.answerOf = func(ctx context.Context, q question) (any, error) { return q.answer(ctx, live) }
 	plan := passer(ctx, load, live, pl)
 
 	var planned *pass
@@ -99,7 +100,7 @@ func (a *App) Daemon(ctx context.Context) error {
 		planned = a.tick(ctx, pl, plan, planned, replan, live, judged)
 		replan = true
 		asked.started()
-		if live.grew.Swap(false) {
+		if live.regather.Swap(false) {
 			pl.runNow(ctx, gatherers...)
 		}
 		select {
@@ -108,9 +109,7 @@ func (a *App) Daemon(ctx context.Context) error {
 			return nil
 		case <-time.After(TickInterval):
 			replan = false
-		case <-wake.c:
-		case <-changed.c:
-			pl.runNow(ctx, gatherers...)
+		case <-pl.wake.c:
 		}
 	}
 }

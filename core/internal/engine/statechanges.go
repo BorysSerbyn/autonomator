@@ -5,7 +5,6 @@ import (
 	"encoding/json"
 	"fmt"
 	"reflect"
-	"sync"
 	"time"
 )
 
@@ -15,39 +14,33 @@ type StateChange interface {
 
 var stateChanges []StateChange
 
-var applying sync.Mutex
-
-func applyHere(a *App, c StateChange) error { return a.own(c.Apply) }
-
-func (a *App) own(write func(g *graph) error) error {
-	applying.Lock()
-	defer applying.Unlock()
-	st := a.state()
-	st.g.judging.Lock()
-	defer st.g.judging.Unlock()
-	if err := write(st.g); err != nil {
-		return err
+func (g *graph) apply(c StateChange) error {
+	after, err := g.write(c.Apply)
+	if err == nil && after != nil {
+		after()
 	}
-	st.g.refill()
-	return st.save()
+	return err
 }
 
-func (a *App) OwnState() {
-	a.keeps = true
-	if a.kept() != nil {
-		return
+func (g *graph) write(change func(g *graph) error) (after func(), err error) {
+	g.judging.Lock()
+	defer g.judging.Unlock()
+	if err := change(g); err != nil {
+		return nil, err
 	}
-	a.keepState(func(a *App, c StateChange) error {
-		if err := applyHere(a, c); err != nil {
-			return err
-		}
-		return a.statusChanged()
-	})
+	g.refill()
+	return g.afterChange, g.save()
+}
+
+func (g *graph) onEachChange(after func()) {
+	g.judging.Lock()
+	defer g.judging.Unlock()
+	g.afterChange = after
 }
 
 func (a *App) change(c StateChange) error {
-	if st := a.kept(); st != nil {
-		return st.keep(a, c)
+	if a.graph != nil {
+		return a.graph.apply(c)
 	}
 	return a.sendChange(c)
 }
@@ -88,8 +81,8 @@ func answered[T any](a *App, q question) (T, error) {
 
 func answeredBy[T any](ctx context.Context, a *App, q question) (T, error) {
 	var v T
-	if st := a.kept(); st != nil {
-		out, err := q.answer(ctx, st.g)
+	if a.graph != nil {
+		out, err := q.answer(ctx, a.graph)
 		if err != nil {
 			return v, err
 		}

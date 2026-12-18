@@ -241,7 +241,7 @@ func (x *Automation) actions(v HookFacts, rd Readiness, turnOn bool) Actions {
 }
 
 func (x *Automation) turnOn(a *App) (TurnOn, error) {
-	rd := a.held().assess(x)
+	rd := a.graph.assess(x)
 	if rd.broken {
 		return TurnOn{}, rd.Err()
 	}
@@ -283,17 +283,6 @@ func (a *App) Runnables() ([]*Automation, []Broken, error) {
 		out[i] = x.(*Automation)
 	}
 	return out, broken, nil
-}
-
-func (a *App) listeners(stream, eventType string) []string {
-	all, _, _ := a.Runnables()
-	var out []string
-	for _, x := range all {
-		if on := x.r.On; on != nil && on.Stream == stream && on.Matches(eventType) {
-			out = append(out, x.Name())
-		}
-	}
-	return out
 }
 
 func (a *App) Runnable(name string) (*Automation, error) {

@@ -16,7 +16,7 @@ func (q *notesAsked) answer(_ context.Context, g *graph) (any, error) {
 		}
 		return &notifications.File{}, nil
 	}
-	return g.notes().own(), nil
+	return g.top().own(), nil
 }
 
 func (a *App) notesOf(remote string) (*notifications.File, error) {
@@ -87,5 +87,5 @@ func (c *notificationsPruned) Apply(g *graph) error {
 }
 
 func (g *graph) changeNotes(change func(f *notifications.File) error) error {
-	return g.notes().change(change)
+	return g.top().change(change)
 }

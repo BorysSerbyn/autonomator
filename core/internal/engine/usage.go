@@ -114,7 +114,7 @@ func (c *spendRead) Apply(g *graph) error {
 }
 
 func (a *App) readSpend() error {
-	if a.held().top().spent.Load() != nil {
+	if a.graph.top().spent.Load() != nil {
 		return nil
 	}
 	var read []spend

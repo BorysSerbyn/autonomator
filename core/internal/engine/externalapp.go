@@ -189,7 +189,7 @@ func (e ExternalApp) state(a *App) (apps.ExternalApp, *problem.Problem, said.Tex
 	if p != nil {
 		return apps.ExternalApp{}, p, said.Text{}
 	}
-	why, p := a.held().externalApp(e.name).trustState()
+	why, p := a.graph.externalApp(e.name).trustState()
 	return x.(*appInstallation).d, p, why
 }
 

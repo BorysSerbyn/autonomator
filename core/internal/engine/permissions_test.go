@@ -89,7 +89,7 @@ func (a *App) reloaded(t *testing.T) *App {
 		t.Fatal(err)
 	}
 	b.OwnState()
-	b.held().load(b)
+	b.graph.load(b)
 	return b
 }
 
@@ -255,6 +255,6 @@ func sayAll(ts []said.Text) []string {
 
 func gatherPermissions(t *testing.T, a *App) {
 	t.Helper()
-	a.held().checkPermissions()
-	a.held().refill()
+	a.graph.checkPermissions()
+	a.graph.refill()
 }

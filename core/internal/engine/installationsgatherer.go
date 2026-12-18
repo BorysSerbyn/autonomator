@@ -1,19 +1,15 @@
 package engine
 
 import (
-	"fmt"
 	"os"
 	"strings"
+	"sync"
 
 	"github.com/BorysSerbyn/autonomator/core/serve"
 
 	"github.com/BorysSerbyn/autonomator/core/internal/programs"
 	"github.com/BorysSerbyn/autonomator/core/internal/streams"
 )
-
-var alwaysHeld, definedOnLoad []func(g *graph)
-
-var alwaysReached []func(a *App) Dependencies
 
 func (g *graph) load(a *App) *graph {
 	g.loading.Lock()
@@ -22,9 +18,7 @@ func (g *graph) load(a *App) *graph {
 		was.forgetReading()
 	}
 	g.install()
-	for _, define := range definedOnLoad {
-		define(g)
-	}
+	g.defineAll()
 	g.refill()
 	g.forgetUnreached(g.reached())
 	return g
@@ -39,57 +33,13 @@ func (g *graph) reached() map[string]bool {
 			ds = append(ds, x.Dependencies(a)...)
 		}
 	}
-	for _, more := range alwaysReached {
-		ds = append(ds, more(a)...)
-	}
+	ds = append(ds, everySignIn(a)...)
 	out := map[string]bool{}
 	for _, n := range ds.needs(a) {
 		g.object(n.Dependency)
 		out[objectKey(n.Dependency)] = true
 	}
 	return out
-}
-
-func (g *graph) install() {
-	g.mu.Lock()
-	g.installing = map[string]bool{}
-	g.mu.Unlock()
-	defer func() {
-		g.mu.Lock()
-		g.installed, g.installing = g.installing, nil
-		g.mu.Unlock()
-	}()
-	for _, held := range alwaysHeld {
-		held(g)
-	}
-	for _, s := range stores {
-		all, broken, err := g.current().installed(s)
-		if err != nil {
-			logf("%s: %v", s.Name(), err)
-		}
-		for _, x := range all {
-			s.holder(g, x.Name())
-		}
-		for _, b := range broken {
-			s.holder(g, b.Name)
-		}
-	}
-}
-
-func (g *graph) owner(name string) (owner, error) {
-	s := g.current().storeHaving(name)
-	if s == nil {
-		a := g.current()
-		a.forgetReading()
-		g.loading.Lock()
-		g.install()
-		g.loading.Unlock()
-		s = a.storeHaving(name)
-	}
-	if s == nil {
-		return nil, fmt.Errorf("nothing named %q is installed", name)
-	}
-	return s.holder(g, name), nil
 }
 
 const WatchCommand = "watch"
@@ -108,4 +58,19 @@ func ownStream(l Layout, name string, args ...string) streams.Run {
 	return streams.Run{Stream: s, Key: strings.Join(args, "\x00"), Invoke: func() (programs.Invocation, error) {
 		return programs.Invocation{Executable: exe, Args: args, Dir: l.Data(), Env: os.Environ(), Log: logWriter{"stream " + name}}, err
 	}}
+}
+
+var owned sync.Map
+
+func (a *App) OwnState() {
+	if a.graph != nil {
+		return
+	}
+	if g, ok := owned.Load(a.Layout.Data()); ok {
+		a.graph = g.(*graph)
+		return
+	}
+	a.graph = graphFrom(a)
+	a.graph.load(a)
+	owned.Store(a.Layout.Data(), a.graph)
 }

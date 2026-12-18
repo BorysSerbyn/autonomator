@@ -356,7 +356,7 @@ func TestNothingIsTrustedWithoutATrustRecord(t *testing.T) {
 func TestTheUnmetFileGoes(t *testing.T) {
 	a := testApp(t)
 	writeFile(t, a.Layout.Unmet(), `{"sync":["engine.ExternalApp cal-app off=false"]}`)
-	a.asIfEarlier(t)
+	a = a.asIfEarlier(t)
 	if exists(a.Layout.Unmet()) {
 		t.Fatal("unmet.json stayed")
 	}
@@ -475,7 +475,7 @@ func TestARemotesWindowAndItsShownMarkGoOnce(t *testing.T) {
 func TestAnOldFinishSetupNotificationGoes(t *testing.T) {
 	a := testApp(t)
 	writeFile(t, a.Layout.Notifications(), `{"schemaVersion":1,"notifications":[{"id":"s","title":"Finish setting up","action":"show-setup"},{"id":"k","title":"kept","action":"show-app"}]}`)
-	a.asIfEarlier(t)
+	a = a.asIfEarlier(t)
 	f, err := a.Notifications()
 	if err != nil || len(f.Notifications) != 1 || f.Notifications[0].ID != "k" {
 		t.Fatalf("%+v %v", f, err)
@@ -488,7 +488,7 @@ func TestANotificationsOldWordsBecomeItsTitleAndBody(t *testing.T) {
 	remote := a.Layout.RemoteNotifications("homelab")
 	writeFile(t, a.Layout.Notifications(), old)
 	writeFile(t, remote, old)
-	a.asIfEarlier(t)
+	a = a.asIfEarlier(t)
 	if raw, err := os.ReadFile(a.Layout.State()); err != nil || strings.Contains(string(raw), "says") || exists(remote) {
 		t.Fatalf("%s %v", raw, err)
 	}
@@ -531,7 +531,7 @@ func TestRemotesKeptOnlyWhileFollowed(t *testing.T) {
 	cache := filepath.Join(a.Layout.in("remotes"), "homelab.json")
 	writeFile(t, cache, `{"name":"homelab","state":"connected"}`)
 	writeFile(t, a.Layout.State(), `{"core":{"notifications":{"":{"notifications":[{"id":"m","title":"mine"}]},"homelab":{"notifications":[{"id":"t","title":"theirs"}]}}}}`)
-	a.asIfEarlier(t)
+	a = a.asIfEarlier(t)
 	if f, _ := a.Notifications(); exists(cache) || len(f.Notifications) != 1 || f.Notifications[0].ID != "m" {
 		t.Fatalf("cache %v, %+v", exists(cache), f)
 	}
@@ -557,7 +557,7 @@ func TestOnlyAnUpgradeTakesWhatIsRedAtFirstAsTold(t *testing.T) {
 			a = a.reloaded(t)
 			restarted(a)
 		}
-		notify := a.held().kept[reactorKey("notify of status changes")].(*reactor)
+		notify := a.graph.kept[reactorKey("notify of status changes")].(*reactor)
 		red := runstatus.Node{Key: "automation:r", Name: "r", Health: runstatus.HealthError, Notifies: true,
 			Problems: []runstatus.Reason{{Text: "r failed", Health: runstatus.HealthError}}}
 		out := &toldOutside{}
@@ -576,7 +576,7 @@ func TestDismissedAndBackfilledTimesMoveIntoTheirAutomationsState(t *testing.T) 
 	writeFile(t, backfilled, `["2026-11-18T09:00:00Z"]`)
 	writeFile(t, filepath.Join(a.Layout.in("backfilled"), "broken.json"), `{`)
 	a = a.asIfEarlier(t)
-	n, err := a.held().automationNamed("sheet")
+	n, err := a.graph.automationNamed("sheet")
 	if err != nil {
 		t.Fatal(err)
 	}

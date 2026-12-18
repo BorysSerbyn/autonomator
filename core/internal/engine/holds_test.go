@@ -238,7 +238,7 @@ func TestAClosedAppIsReopenedOnceNoHoldRemains(t *testing.T) {
 	}
 	live()
 	_ = recoverHolds(context.Background(), a)
-	if starts(p.starts) != 1 || len(a.held().closedApps()) != 0 {
+	if starts(p.starts) != 1 || len(a.graph.closedApps()) != 0 {
 		t.Fatalf("not reopened once the last hold was gone: %d starts", starts(p.starts))
 	}
 }
@@ -293,8 +293,8 @@ func TestWhatAHoldIsTrustedWith(t *testing.T) {
 
 func TestAFailedReopenStaysAProblemUntilTheAppRuns(t *testing.T) {
 	FastPolls(t)
-	judgingOnChange(t)
 	a := testApp(t)
+	judgingOnChange(t, a)
 	p := photosApp(t, a)
 	touch(t, p.broken)
 	finished(t, inBackground(a, trustedProgram(t, a, "backup", "holds: [photos]\n", "true\n"), false))

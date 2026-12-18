@@ -27,7 +27,7 @@ func TestAProblemLivesOnTheBrokenThingAndPassesUpThroughWhatIsOn(t *testing.T) {
 	below := func(of func(top *appNode) Node) []problem.Problem {
 		t.Helper()
 		b := a.reloaded(t)
-		j, err := b.judgement(b.held(), time.Now())
+		j, err := b.judgement(b.graph, time.Now())
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -148,7 +148,7 @@ func gatheringGraph() *graph { return newGraph().gathering(Layout{}, func() erro
 
 func TestOnlyTheHeartbeatMovesValidUntil(t *testing.T) {
 	a := testApp(t)
-	j := newJudging(a.held().load(a))
+	j := newJudging(a.graph.load(a))
 	first := ok(j.judge())(t)
 	if was, again := ok(json.Marshal(first))(t), ok(json.Marshal(ok(j.judge())(t)))(t); !bytes.Equal(again, was) {
 		t.Fatalf("judging again with nothing changed: %s, was %s", again, was)
@@ -169,12 +169,12 @@ func TestARoutineWhoseTimePassedWithoutTheClockIsRed(t *testing.T) {
 		return slices.ContainsFunc(judgedStatus(t, a, now).Reasons, func(r runstatus.Reason) bool { return strings.Contains(r.Text, "backup didn't start at") })
 	}
 	ticked := now.Add(-time.Minute)
-	a.held().ticked.Store(&ticked)
+	a.graph.ticked.Store(&ticked)
 	if didnt() {
 		t.Fatal("red while the clock keeps ticking")
 	}
 	ticked = now.Add(-3 * time.Hour)
-	a.held().ticked.Store(&ticked)
+	a.graph.ticked.Store(&ticked)
 	if !didnt() {
 		t.Fatal("not red once the clock stopped past its time")
 	}

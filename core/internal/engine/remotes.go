@@ -210,7 +210,7 @@ func (a *App) checkRemote(ctx context.Context, name string, r config.RemoteCore)
 }
 
 func (a *App) ChangeFollowed(f Followed, notes ...notifications.Notification) error {
-	return a.own(func(g *graph) error {
+	_, err := a.graph.write(func(g *graph) error {
 		n := g.remoteNode(f.Name)
 		if n == nil {
 			return errors.New("no remote " + f.Name)
@@ -218,4 +218,5 @@ func (a *App) ChangeFollowed(f Followed, notes ...notifications.Notification) er
 		n.change(func(st *remoteState) { st.followed, st.notes = f, notifications.File{Notifications: notes} })
 		return nil
 	})
+	return err
 }
