@@ -1,16 +1,24 @@
-name: Set up Go, with its caches
+name: Set up Go, and say what to cache
 description: >
-  Go from the given go.mod, with its module and build caches restored. The
-  setup-go action's own cache looks for a go.sum at the root, where there's
-  none, so it's off; here each job keeps its caches under a key of its own
-  (its OS and job, and the modules), so jobs building different things don't
-  overwrite each other's. A key is saved once per set of modules: the
-  dependencies (cgo's included: Fyne, GLFW) come from it, and the
-  repository's own packages compile.
+  Go from the given go.mod, and where its module and build caches (and
+  golangci-lint's, where the job lints) are, for the job's build-cache step
+  (.github/actions/build-cache), which keeps them under the key's prefix and
+  the commit: an action used from here would lose its inputs by the time it
+  saves. The setup-go action's own cache looks for a go.sum at the root, where
+  there's none, so it's off; each job keeps its caches under a key of its own
+  (its OS, its job and Go's version), so jobs building different things don't
+  overwrite each other's.
 inputs:
   go-version-file:
     description: The go.mod whose Go version to set up
     required: true
+outputs:
+  cache-paths:
+    description: Go's and golangci-lint's cache folders, one per line
+    value: ${{ steps.go.outputs.paths }}
+  cache-key:
+    description: The prefix of this job's cache entries
+    value: go-${{ runner.os }}-${{ github.job }}-${{ steps.go.outputs.version }}
 runs:
   using: composite
   steps:
@@ -18,17 +26,14 @@ runs:
       with:
         go-version-file: ${{ inputs.go-version-file }}
         cache: false
-    - id: dirs
+    - id: go
       shell: bash
       run: |
+        echo "version=$(go env GOVERSION)" >> "$GITHUB_OUTPUT"
         {
           echo 'paths<<EOF'
           go env GOCACHE
           go env GOMODCACHE
+          echo ~/.cache/golangci-lint
           echo EOF
         } >> "$GITHUB_OUTPUT"
-    - uses: actions/cache@v4
-      with:
-        path: ${{ steps.dirs.outputs.paths }}
-        key: go-${{ runner.os }}-${{ github.job }}-${{ hashFiles('**/go.sum') }}
-        restore-keys: go-${{ runner.os }}-${{ github.job }}-

@@ -15,9 +15,9 @@ concurrency:
 # package and install test), Linux its package and install test. Windows
 # (experimental) only cross-compiles here; the release workflow tests its
 # install before publishing.
-# Every job restores what it compiled before (Go's caches: the setup-go action
-# here, .github/actions/setup-go), so a run compiles what changed; the tests
-# still all run (-count=1: none is taken from Go's test cache).
+# Every job restores what main's latest run compiled (.github/actions/build-cache),
+# so a run compiles what changed since; the tests still all run (-count=1: none
+# is taken from Go's test cache).
 env:
   # No 1 s pause as each race-instrumented program exits (as in the Makefile):
   # the tests start their own binary as the CLI many times
@@ -31,8 +31,14 @@ jobs:
         with:
           fetch-depth: 0
       - uses: ./.github/actions/setup-go
+        id: go
         with:
           go-version-file: core/go.mod
+      - uses: ./.github/actions/build-cache
+        with:
+          path: ${{ steps.go.outputs.cache-paths }}
+          key: ${{ steps.go.outputs.cache-key }}-${{ github.sha }}
+          restore-keys: ${{ steps.go.outputs.cache-key }}-
       - name: Test the core
         working-directory: core
         run: go test -race -count=1 ./...
@@ -44,23 +50,28 @@ jobs:
         run: go test -race -count=1 ./...
       # Shared code stays OS-neutral (internal/osboundary) and per-OS files
       # must exist for each OS: the core for macOS and Windows, the tray (CGO-free)
-      # for Windows.
+      # for Windows. At the runner's architecture, as make ci and the coupling
+      # report build them, so the three share what they compile.
       - name: Cross-compile (macOS, Windows)
         run: |
-          (cd core && CGO_ENABLED=0 GOOS=darwin GOARCH=arm64 go build ./... && GOOS=windows go vet ./...)
+          (cd core && CGO_ENABLED=0 GOOS=darwin go build ./... && GOOS=windows go vet ./...)
           (cd autonomator-tray && CGO_ENABLED=0 GOOS=windows go build ./...)
+      # Its cache is kept with Go's.
       - uses: golangci/golangci-lint-action@v8
         with:
           working-directory: core
+          skip-cache: true
       - uses: golangci/golangci-lint-action@v8
         with:
           working-directory: relay
+          skip-cache: true
       - name: Coupling between the engine's concepts (reports, never fails)
         run: make coupling || true
 
   # swift test builds every target (the app's too) before testing. SwiftPM's
-  # build folder is kept by Package.resolved: the dependencies
-  # (swift-openapi-generator and its own) come from it.
+  # build folder is kept by the compiler's version and Package.resolved: the
+  # dependencies (swift-openapi-generator and its own) come from it, and the
+  # app's own targets compile again anyway (a checkout's files are all newer).
   autonomator-ui:
     runs-on: macos-latest
     defaults:
@@ -68,11 +79,13 @@ jobs:
         working-directory: autonomator-ui
     steps:
       - uses: actions/checkout@v4
-      - uses: actions/cache@v4
+      - id: swift
+        run: echo "version=$(swift --version 2>&1 | shasum | cut -c1-16)" >> "$GITHUB_OUTPUT"
+      - uses: ./.github/actions/build-cache
         with:
           path: autonomator-ui/.build
-          key: swift-debug-${{ runner.os }}-${{ hashFiles('autonomator-ui/Package.resolved') }}
-          restore-keys: swift-debug-${{ runner.os }}-
+          key: swift-debug-${{ steps.swift.outputs.version }}-${{ hashFiles('autonomator-ui/Package.resolved') }}
+          restore-keys: swift-debug-${{ steps.swift.outputs.version }}-
       - run: swift test
 
   # Each platform's release artifact, installed with install.sh into a throwaway
@@ -92,24 +105,55 @@ jobs:
         with:
           fetch-depth: 0
       - uses: ./.github/actions/setup-go
+        id: go
         with:
           go-version-file: core/go.mod
-      # autonomator-ui's release build folder (macOS), by Package.resolved
-      - uses: actions/cache@v4
+      - uses: ./.github/actions/build-cache
+        with:
+          path: ${{ steps.go.outputs.cache-paths }}
+          key: ${{ steps.go.outputs.cache-key }}-${{ github.sha }}
+          restore-keys: ${{ steps.go.outputs.cache-key }}-
+      # autonomator-ui's release build folder (macOS), as autonomator-ui's job
+      # keeps its debug one
+      - id: swift
+        if: runner.os == 'macOS'
+        run: echo "version=$(swift --version 2>&1 | shasum | cut -c1-16)" >> "$GITHUB_OUTPUT"
+      - uses: ./.github/actions/build-cache
         if: runner.os == 'macOS'
         with:
           path: autonomator-ui/.build-release
-          key: swift-release-${{ runner.os }}-${{ hashFiles('autonomator-ui/Package.resolved') }}
-          restore-keys: swift-release-${{ runner.os }}-
+          key: swift-release-${{ steps.swift.outputs.version }}-${{ hashFiles('autonomator-ui/Package.resolved') }}
+          restore-keys: swift-release-${{ steps.swift.outputs.version }}-
       # The Linux windows app, as build-linux-windows.sh keeps it on my Mac
       # (by the tray's files, the architecture, Go's version and the build
       # image): sources built before are copied, not built again in Docker.
+      # Only the exact sources' binary is of use, so nothing else is restored,
+      # and a pull request's run saves it too: its next push finds it.
       - uses: actions/cache@v4
+        id: windows-app
         if: runner.os == 'Linux'
         with:
           path: ~/.cache/autonomator-build
           key: linux-windows-${{ hashFiles('autonomator-tray/**', 'scripts/linux-windows.Dockerfile') }}
-          restore-keys: linux-windows-
+      # When it's built, the container's Go caches (the Docker volumes
+      # build-linux-windows.sh names) are folders kept as main's, by the windows
+      # app's dependencies: Fyne's cgo comes from them.
+      - id: windows-go
+        if: runner.os == 'Linux' && steps.windows-app.outputs.cache-hit != 'true'
+        run: echo "version=$(sed -n 's/^go //p' autonomator-tray/windows/go.mod)" >> "$GITHUB_OUTPUT"
+      - uses: ./.github/actions/build-cache
+        if: steps.windows-go.outcome == 'success'
+        with:
+          path: ~/.cache/autonomator-windows-go
+          key: linux-windows-go-${{ steps.windows-go.outputs.version }}-${{ hashFiles('autonomator-tray/windows/go.sum', 'scripts/linux-windows.Dockerfile') }}
+          restore-keys: linux-windows-go-${{ steps.windows-go.outputs.version }}-
+      - if: steps.windows-go.outcome == 'success'
+        run: |
+          for c in gomod gocache; do
+            mkdir -p ~/.cache/autonomator-windows-go/$c
+            docker volume create --opt type=none --opt o=bind --opt device="$HOME/.cache/autonomator-windows-go/$c" \
+              "autonomator-windows-$c-go${{ steps.windows-go.outputs.version }}"
+          done
       - run: shellcheck install.sh scripts/*.sh scripts/host/*.sh
         if: runner.os == 'Linux'
       - run: make package SIGN_IDENTITY=- BUNDLE_PREFIX=ci.test

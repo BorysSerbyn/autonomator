@@ -1,0 +1,36 @@
+name: A build cache, saved by main
+description: >
+  Restores what an earlier build left (the newest entry under the key or, failing
+  that, the restore keys), and saves it again at the end of the job only on a
+  push to main. A pull request's run starts from main's latest and saves
+  nothing, so main's entry stays the one every run builds on, and the cache
+  holds one live entry per job. The key names what the entry is valid for
+  (an OS, a job, a compiler's version) and, for an entry that grows with the
+  code, the commit, so each main push saves a fresh one; GitHub evicts the
+  superseded ones first, as the least recently used.
+inputs:
+  path:
+    description: The folders to keep, one per line
+    required: true
+  key:
+    description: The entry to save, and the first to look for
+    required: true
+  restore-keys:
+    description: Prefixes to fall back on, one per line, newest entry first
+    required: false
+    default: ""
+runs:
+  using: composite
+  steps:
+    - if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+      uses: actions/cache@v4
+      with:
+        path: ${{ inputs.path }}
+        key: ${{ inputs.key }}
+        restore-keys: ${{ inputs.restore-keys }}
+    - if: ${{ !(github.event_name == 'push' && github.ref == 'refs/heads/main') }}
+      uses: actions/cache/restore@v4
+      with:
+        path: ${{ inputs.path }}
+        key: ${{ inputs.key }}
+        restore-keys: ${{ inputs.restore-keys }}
