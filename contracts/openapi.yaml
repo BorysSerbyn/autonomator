@@ -1807,9 +1807,24 @@ components:
         signIn:
           description: SignIn is the command that signs in to it, when it needs credentials.
           type: string
+        tools:
+          description: |-
+            Tools are those it offered when the daemon last listed them (every few
+            minutes, while it's reachable and the apps it needs are running),
+            each marked read-only or not.
+          items:
+            $ref: '#/components/schemas/Tool'
+          type: array
         trial:
           $ref: '#/components/schemas/PluginTrial'
           description: Trial is what trying it found (adds only).
+        warnings:
+          description: |-
+            Warnings are what's odd about its tools without breaking them, as tools
+            with no annotations, which are treated as writes.
+          items:
+            type: string
+          type: array
       required:
         - name
       type: object
@@ -1854,8 +1869,8 @@ components:
           type: string
         needsSignIn:
           description: |-
-            NeedsSignIn means it couldn't be tried further without credentials
-            (`auth login <name>`, then `plugins check <name>`).
+            NeedsSignIn means its server asked for a sign-in, so its tools weren't
+            listed (`auth login <name>`).
           type: boolean
         ok:
           type: boolean
@@ -1870,10 +1885,17 @@ components:
             $ref: '#/components/schemas/RunStatusReason'
           type: array
         tools:
+          description: |-
+            Tools are those it offered when the daemon last listed them (every few
+            minutes, while it's reachable and the apps it needs are running),
+            each marked read-only or not.
           items:
             $ref: '#/components/schemas/Tool'
           type: array
         warnings:
+          description: |-
+            Warnings are what's odd about its tools without breaking them, as tools
+            with no annotations, which are treated as writes.
           items:
             type: string
           type: array
@@ -1944,6 +1966,21 @@ components:
             lists them for it, each with its fix.
           items:
             $ref: '#/components/schemas/RunStatusReason'
+          type: array
+        tools:
+          description: |-
+            Tools are those it offered when the daemon last listed them (every few
+            minutes, while it's reachable and the apps it needs are running),
+            each marked read-only or not.
+          items:
+            $ref: '#/components/schemas/Tool'
+          type: array
+        warnings:
+          description: |-
+            Warnings are what's odd about its tools without breaking them, as tools
+            with no annotations, which are treated as writes.
+          items:
+            type: string
           type: array
       required:
         - name

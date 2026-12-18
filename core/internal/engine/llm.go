@@ -26,6 +26,7 @@ import (
 	"github.com/BorysSerbyn/autonomator/core/internal/settings"
 	"github.com/BorysSerbyn/autonomator/core/internal/trust"
 	"github.com/BorysSerbyn/autonomator/core/internal/usage"
+	sdk "github.com/modelcontextprotocol/go-sdk/mcp"
 )
 
 type promptAction struct {
@@ -34,7 +35,13 @@ type promptAction struct {
 	stored hooks.Stored
 }
 
-const toolsCheckTimeout = 30 * time.Second
+type ToolsChecked struct {
+	Tools  []mcp.Tool `json:"tools,omitempty"`
+	Wrong  string     `json:"wrong,omitempty"`
+	Unread []string   `json:"unread,omitempty"`
+}
+
+var toolsByDaemon func(ctx context.Context, a *App, servers, tools []string) (ToolsChecked, error)
 
 func (a *App) checkTools(ctx context.Context, l *promptAction) (warning said.Text, err error) {
 	r := l.p
@@ -46,21 +53,20 @@ func (a *App) checkTools(ctx context.Context, l *promptAction) (warning said.Tex
 	if len(r.Tools) == 0 {
 		return warning, nil
 	}
-	folder := ""
-	if c, err := l.llmConfig(a); err == nil {
-		folder = c.WorkFolder
-	}
-	ctx, cancel := context.WithTimeout(ctx, toolsCheckTimeout)
-	defer cancel()
-	_, err = llm.CheckTools(ctx, a.Connect(r, folder, ""), r.Servers, r.Tools)
-	var wrong *llm.ToolsError
+	c, err := toolsByDaemon(ctx, a, r.Servers, r.Tools)
 	switch {
-	case errors.As(err, &wrong):
-		return warning, fmt.Errorf("%s: %w", r.Name, err)
 	case err != nil:
 		return said.F("%s's tools weren't checked (%s); `%s` checks them once that's fixed", r.Name, err, said.Cmd(Hooks.Name(), "check", r.Name)), nil
+	case c.Wrong != "":
+		return warning, fmt.Errorf("%s: %s", r.Name, c.Wrong)
+	case len(c.Unread) > 0:
+		return said.F("%s's tools weren't checked: %s", r.Name, unreadText(c.Unread)), nil
 	}
 	return warning, nil
+}
+
+func unreadText(servers []string) said.Text {
+	return said.F("the tools of %s weren't read (`%s` says why)", strings.Join(servers, ", "), said.Cmd("plugins", "check", servers[0]))
 }
 
 func (l *promptAction) secrets() []programs.Secret       { return nil }
@@ -188,7 +194,16 @@ func (l *promptAction) describe(a *App, v *HookFacts) {
 func (l *promptAction) inspect(ctx context.Context, a *App, x *Automation, v *HookFacts) {
 	rc, _ := l.llmConfig(a)
 	var toolsErr error
-	v.CheckedTools, toolsErr = llm.CheckTools(ctx, a.Connect(l.p, rc.WorkFolder, ""), l.p.Servers, l.p.Tools)
+	c, err := toolsByDaemon(ctx, a, l.p.Servers, l.p.Tools)
+	switch {
+	case err != nil:
+		toolsErr = err
+	case c.Wrong != "":
+		toolsErr = errors.New(c.Wrong)
+	case len(c.Unread) > 0:
+		toolsErr = errors.New(unreadText(c.Unread).String())
+	}
+	v.CheckedTools = c.Tools
 	if toolsErr != nil {
 		v.ToolsError = toolsErr.Error()
 	}
@@ -237,7 +252,11 @@ func (l *promptAction) check(ctx context.Context, a *App, rd *readiness) {
 	if a.NoModel() != nil {
 		return
 	}
-	rd.CheckTools(ctx, a, l.p)
+	c, _ := rd.node.allowlist()
+	rd.Tools = c.Tools
+	if len(c.Unread) > 0 {
+		rd.found = append(rd.found, problem.Problem{What: said.T(l.p.Name+"'s tools weren't checked: ", unreadText(c.Unread))})
+	}
 	rd.CheckModel(ctx, a, l.p)
 }
 
@@ -251,25 +270,77 @@ func (l *promptAction) approval(a *App) (trust.Approval, error) {
 	return trust.Approval{Surface: &trust.Surface{Servers: l.p.Servers, Tools: l.p.Tools, BuiltinTools: c.BuiltinTools, Folder: c.Folder, Plugins: l.p.Plugins}}, nil
 }
 
-func (rd *readiness) CheckTools(ctx context.Context, a *App, r prompts.Prompt) {
-	if rd.broken() || slices.ContainsFunc(r.Servers, func(s string) bool { _, ok := a.Plugins.Find(s); return !ok }) {
-		return
+type offeredTools = map[string][]*sdk.Tool
+
+func readOfferedTools(_ context.Context, a *App) error {
+	g := a.graph
+	for _, n := range installed[*automation](g) {
+		var offered offeredTools
+		if r := n.promptOf(); r != nil {
+			offered = g.offeredBy(r.Servers)
+		}
+		n.offered.Store(&offered)
 	}
-	tools, err := llm.CheckTools(ctx, a.Connect(r, rd.Config.WorkFolder, ""), r.Servers, r.Tools)
-	rd.Tools = tools
-	for _, t := range tools {
-		if t.Reads() && slices.Contains(r.Outcome.Writes, t.Name) {
-			rd.found = append(rd.found, problem.Problem{What: said.T(prompts.Namespace + ".outcome.writes: " + t.Name + " isn't a write tool (" + t.Server + " marks it read-only)")})
+	return nil
+}
+
+func (g *graph) offeredBy(servers []string) offeredTools {
+	offered := offeredTools{}
+	for _, s := range servers {
+		if p, ok := known(g, &Plugin{name: s}); ok {
+			if r := p.reading(); r != nil && r.listed {
+				offered[s] = r.offered
+			}
 		}
 	}
-	var nr *mcp.NeedsReauthError
-	switch {
-	case err == nil:
-	case !errors.As(err, &nr):
-		rd.found = append(rd.found, problem.Problem{What: said.T(err.Error())})
-	case blocking(a.graph.signIn(nr.Server)) == nil:
-		rd.found = append(rd.found, problem.Problem{What: said.T(err.Error()), Fix: said.T(said.Cmd("auth", "login", nr.Server))})
+	return offered
+}
+
+func (n *automation) promptOf() *prompts.Prompt {
+	def := n.def.Load()
+	if def == nil || def.x() == nil {
+		return nil
 	}
+	r, _ := def.x().action.prompt()
+	return r
+}
+
+func (n *automation) allowlist() (ToolsChecked, []problem.Problem) {
+	r, offered := n.promptOf(), n.offered.Load()
+	if r == nil || len(r.Tools) == 0 {
+		return ToolsChecked{}, nil
+	}
+	if offered == nil {
+		return ToolsChecked{Unread: r.Servers}, nil
+	}
+	c := matchTools(r.Servers, r.Tools, *offered)
+	if c.Wrong != "" {
+		return c, []problem.Problem{{What: said.T(n.name + ": " + c.Wrong), Severity: problem.Error}}
+	}
+	var out []problem.Problem
+	for _, t := range c.Tools {
+		if t.Reads() && slices.Contains(r.Outcome.Writes, t.Name) {
+			out = append(out, problem.Problem{What: said.T(n.name + ": " + prompts.Namespace + ".outcome.writes: " + t.Name + " isn't a write tool (" + t.Server + " marks it read-only)"), Severity: problem.Error})
+		}
+	}
+	return c, out
+}
+
+func matchTools(servers, tools []string, offered offeredTools) ToolsChecked {
+	var c ToolsChecked
+	for _, s := range servers {
+		if _, ok := offered[s]; !ok {
+			c.Unread = append(c.Unread, s)
+		}
+	}
+	if len(c.Unread) > 0 {
+		return c
+	}
+	var err error
+	if c.Tools, err = llm.MatchTools(servers, offered, tools); err != nil {
+		c.Wrong = err.Error()
+	}
+	return c
 }
 
 func (rd *readiness) CheckModel(ctx context.Context, a *App, r prompts.Prompt) {

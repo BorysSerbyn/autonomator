@@ -48,7 +48,7 @@ var typeDescriptions = map[reflect.Type]string{
 	reflect.TypeFor[cli.OverrideOutput]():               "OverrideOutput is `templates override --json`.",
 	reflect.TypeFor[cli.PathsOutput]():                  "PathsOutput is `paths --json`: where the app keeps its files.",
 	reflect.TypeFor[cli.PluginChange]():                 "PluginChange is the output of `plugins add/remove --json`.",
-	reflect.TypeFor[cli.PluginCheck]():                  "PluginCheck is one row of `plugins check --json`.",
+	reflect.TypeFor[views.PluginCheck]():                "PluginCheck is one row of `plugins check --json`.",
 	reflect.TypeFor[cli.Change]():                       "Change is the output of what adds, changes or deletes an " + edge.Noun + ", stream or app (`" + edge.Tree + " create/update/delete/pause/resume`, `streams add/update/delete/pause/resume`, `apps add/update/delete`, with --json).",
 	reflect.TypeFor[views.Action]():                     "Action is something that can be done to an " + edge.Noun + " or stream now, with the command that does it.",
 	reflect.TypeFor[cli.RunOutput]():                    "RunOutput is `run --json` or `" + edge.Tree + " fire --json`: how the run went.",

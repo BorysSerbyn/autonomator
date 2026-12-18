@@ -135,10 +135,6 @@ func (a *App) HookViews(names ...string) ([]HookFacts, error) {
 	return answered[[]HookFacts](a, &hooksAsked{Names: names})
 }
 
-func (a *App) CheckedHookViews(ctx context.Context, names ...string) ([]HookFacts, error) {
-	return requested[[]HookFacts](ctx, a, &hooksAsked{Names: names, Check: true}, io.Discard)
-}
-
 func (q *hooksAsked) answer(ctx context.Context, g *graph) (any, error) {
 	a := g.current()
 	all, _, err := a.Runnables()

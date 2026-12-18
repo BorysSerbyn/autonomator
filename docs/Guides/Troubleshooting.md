@@ -9,7 +9,7 @@ It lists every problem behind a red or yellow dot, the same ones the menu shows:
 
 Narrower checks:
 - `autono automations check [<name>]`: whether a routine would run (file, settings, servers, allowed tools), paused or not
-- `autono plugins check [<name>]`: whether servers start and what tools they offer
+- `autono plugins check [<name>]`: whether servers start and what tools they offer, as the daemon reads them now
 - `autono auth status`: every sign-in (servers, the model API, routines', hooks' and streams' secrets), whether it's signed in, and its fix
 - `autono usage`: where you stand against the usage limit
 

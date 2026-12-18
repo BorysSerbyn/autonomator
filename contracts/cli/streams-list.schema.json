@@ -363,6 +363,20 @@
           "type": "array",
           "description": "Problems are what's wrong with it and with what it needs, as status\nlists them for it, each with its fix."
         },
+        "tools": {
+          "items": {
+            "$ref": "#/$defs/Tool"
+          },
+          "type": "array",
+          "description": "Tools are those it offered when the daemon last listed them (every few\nminutes, while it's reachable and the apps it needs are running),\neach marked read-only or not."
+        },
+        "warnings": {
+          "items": {
+            "type": "string"
+          },
+          "type": "array",
+          "description": "Warnings are what's odd about its tools without breaking them, as tools\nwith no annotations, which are treated as writes."
+        },
         "dependencies": {
           "items": {
             "$ref": "#/$defs/DependencyRow"
@@ -797,6 +811,36 @@
         "trustNote"
       ],
       "description": "StreamView is a stream: what it runs, its trust, the hooks listening, and how it last went."
+    },
+    "Tool": {
+      "properties": {
+        "name": {
+          "type": "string",
+          "description": "Name is the tool's; in a prompt's allowlist, the allowlist's (the tool's, or server/tool)."
+        },
+        "server": {
+          "type": "string",
+          "description": "Server is the plugin offering it, where more than one could."
+        },
+        "modelName": {
+          "type": "string",
+          "description": "ModelName is the name the model calls it by, when it isn't Name\n(server__tool for server/tool)."
+        },
+        "description": {
+          "type": "string"
+        },
+        "inputSchema": true,
+        "readOnly": {
+          "type": "boolean",
+          "description": "ReadOnly is its readOnlyHint annotation, absent when it declares none:\nonly a read-only tool runs in a dry run; the others are writes\n(intercepted)."
+        }
+      },
+      "additionalProperties": false,
+      "type": "object",
+      "required": [
+        "name"
+      ],
+      "description": "Tool is an MCP server's tool: one row of `mcp tools --json`, of a plugin's trial, and of an automation's checked allowlist."
     }
   },
   "items": {

@@ -69,6 +69,18 @@ func (p *pipeline) runNow(ctx context.Context, hooks ...*Hook) {
 	p.disp.SubmitAll(ctx, dues)
 }
 
+func (p *pipeline) askNowAndWait(ctx context.Context, h *Hook, names []string) {
+	asked := time.Now()
+	evs := make([]occurrence.Observed, len(names))
+	for i, name := range names {
+		evs[i] = occurrence.Observed{ID: name, Type: askedCheck, At: asked}
+	}
+	var wg sync.WaitGroup
+	wg.Go(func() { h.ranSince(ctx, asked) })
+	p.disp.SubmitAll(ctx, []dispatch.Due{{Occurrence: occurrence.Of(h.Name, occurrence.Manual, evs...), Staleness: dispatch.NeverStale, Parallel: !h.Queued(), Batch: true}})
+	wg.Wait()
+}
+
 func (p *pipeline) runNowAndWait(ctx context.Context, hooks ...*Hook) {
 	asked := time.Now()
 	var wg sync.WaitGroup

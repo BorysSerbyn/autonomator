@@ -599,7 +599,7 @@ commands:
     jsonOutput: cli/plugins-add.schema.json
   - command: plugins check
     usage: autono plugins check [<name>] [flags]
-    summary: 'Try plugins: start each server, check its tools, report what automations would get'
+    summary: 'Try plugins: the daemon reads each one''s tools now and checks them, reporting what automations would get'
     flags:
       - name: --json
         type: bool
