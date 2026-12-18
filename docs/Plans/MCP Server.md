@@ -12,72 +12,111 @@ Back to [[Home]]. See also: [[Plans/Future|Future plans]] · [[Spec/Technical De
   - Results add more: `status` and the lists answer with their full JSON.
 
 ## Decided
-- **One process:** the daemon serves MCP over loopback HTTP with a token. Claude Code and Codex connect by URL, and other stdio clients connect through `mcp serve`, which becomes a thin relay to the daemon. Read-only becomes a property of the session (`Host.ConnectApp`, `--read-only`). Sign-in across calls and draining calls in progress move into the daemon, keyed by the MCP session.
-- **Fewer tokens.** The target is about 40 tools and under 5k tokens for the list, kept there by a test with a budget.
-  - **One tree:** only `automations_*` is served. The CLI keeps its `routines` and `hooks` trees for me.
-  - **Dry run is an argument** of the tool that has it.
-  - **What Claude has no use for in a chat isn't a tool:** login items, update internals, `paths`, `version` and `watchers`. Each still runs from the CLI.
-  - **One-line descriptions,** with the detail in the `guide` tool. Schemas leave out flags that don't apply to a tool.
-  - **Read-only and changing tools stay separate,** because the client's approval of each call depends on it.
-  - **Answers are compact by default,** with the full JSON on request.
-- **The MCP server follows the CLI.** A new command, flag or help text reaches the tools without editing the server. What makes a command a tool, or leaves it out, is said on the command itself, never in a list kept apart from it.
-- **Order:** slimming first, as one change, then the one-process work, in phases on a feature branch. Each gets its one review.
+- **One process:** the daemon serves MCP over loopback HTTP with a token.
+  - Claude Code and Codex connect by URL. Other stdio clients connect through `mcp serve`, which becomes a thin relay to the daemon.
+  - Read-only becomes a property of the session (`Host.ConnectApp`, `--read-only`).
+  - Draining calls in progress moves into the daemon, by MCP session.
+  - Signing in isn't a tool: Claude runs `autono auth login`, which opens my browser. So nothing signs in across calls.
+- **Few tools: at most about 20, only what I use most.**
+  - The set is the basic reads (status, list, show, runs) plus adding, running and deleting, and what those flows need. It's chosen below.
+  - Everything else, Claude runs through the `autono` CLI in its shell. The instructions say so, and how to find a command: `autono help`, `autono <command> --help`, `guide`.
+  - The list is kept under about 2.5k tokens by a test with a budget.
+- **A command is a tool only when it says so on itself** (`mcpTool()`, beside `readOnly()`). There's still no list kept apart from the commands.
+  - A new command reaches Claude through the CLI with no edit anywhere.
+  - For a marked command, the tool follows the command: its description is the command's short help, its schema is the command's flags (minus those marked as not applying), dry run is one of its arguments, and its answer is compact.
+- **Only `automations_*`.** The CLI keeps its `routines` and `hooks` trees for me.
+- **Dry run is an argument, and running works out of the box.** Claude dry-runs first by default, and runs straight away when I ask it to. The instructions say so. The approval each dry run then takes, as a call to a changing tool, is accepted.
+- **One-line descriptions,** with the detail in `guide` and the CLI's help.
+- **Read-only and changing tools stay separate,** because the client's approval of each call depends on it.
+- **Answers are compact by default,** with the full JSON on request.
+- **Order:** the slimming first, as one change, then the one-process work, in phases on a feature branch. Each gets its one review. If a client doesn't reconnect after a restart, its fallback is decided after phase 3.
 - **Decisions this replaces:**
-  - "Claude manages routines through the core's own MCP server": every command was a tool by default, with one override table.
+  - "Claude manages routines through the core's own MCP server": every command was a tool by default, with one override table. Its rejected "Claude uses the CLI through a shell" is now chosen for everything but the core set.
   - The 6.6.0 promise of both trees' MCP tools, in "the edge layer".
+  - "MCP sign-in runs across calls".
 
 ## Implementation
 
 ### Measured
 `tools/list` from `main`'s binary, against an empty config:
 - **Now:** 119 tools, 98.7 KB: descriptions 48.6 KB, input schemas 30.2 KB, annotations 9.9 KB. The instructions add 1.5 KB.
-- **The decided cuts alone** (one tree, dry runs as arguments, login items, update internals, `paths`, `version`, `watchers`, the former `doctor`) leave 69 tools. With the slimming below that's 23.3 KB, about 6k tokens: not enough.
-- **With the commands proposed below also left out:** 51 tools, 17.6 KB, plus 1.5 KB of instructions and about 1.3 KB for the `json` argument. That's about 5k tokens at 4 bytes a token. The exact ratio is measured once (below).
+- **The set below,** slimmed as described: 14 tools, 5.4 KB, with `dry_run` and `json`. With instructions of about 2 KB, that's about 7.5 KB, under 2k tokens at 4 bytes a token. The exact ratio is measured once (below).
 - **Memory:** `mcp serve` is 30 MB resident, but only about 8 MB of it is its own: the rest is the binary's code, shared between processes. Package initialisation allocates 2.3 MB. So one process saves about 8 MB a session, and a relay costs a few MB.
 
-### Part 1: fewer tokens, following the CLI
-The server keeps deriving tools from the cobra tree at startup (`tools()` in `cli/mcpserve.go`, `newTool` in `cli/tools.go`). Every rule below is either a general rule over the tree, or an annotation on the command or flag it's about, in the file that defines it. The server holds no list of commands.
+### Part 1: few tools, following the CLI
 
-| Rule | How it's said | A new command gets it |
+**The set.** Fourteen tools, for the flows I use: write an automation, try it, see how it's doing, and fix or delete it.
+
+| Tool | Read-only | Why it's in |
 |---|---|---|
-| Which commands are tools | Every runnable, visible command. A command is left out with `notATool(cmd, why)` on itself (exists) | Automatically, as a tool |
-| One tree | The `routines` and `hooks` trees are hidden, so the walk already skips them. `formerTools`, `formerCommands`, `formerExtra`, `formerArgs` and `formerTree` (`cli/group.go`) and `formerly` go | Nothing to do |
-| Read-only | `readOnly()` on the command (exists). Unmarked means changing, so a command that forgets it asks for approval: forgetting fails safe. It can't be derived, since what a command changes is in its `RunE` | Asks for approval until marked |
-| Dry run as an argument | No more variants. Every flag is already an argument, as `serve` does with `dry_run` (`servedTool`). `annReadOnlyWith` stops making tools; `ranReadOnly` keeps using it. In a read-only session, the command's read-only flag is forced and left out of its schema, so the read-only server still serves `automations_catch_up` as its dry run, under the same name | Automatically |
-| One-line descriptions | The description is `cmd.Short`, nothing else. A test holds every tool command's `Short` to one line of at most 120 characters; about eight need rewriting, `auth login`'s (345) first. `Long` and `Example` are reached through `guide`, which also takes a tool's name and prints that command's full help | The test fails until its `Short` is short |
-| Flags that don't apply | As now: hidden flags, `help`, and the `annNotForMCP` and `annNotForAgents` flag annotations. Shared flags are annotated once, in the helper that adds them (`--local` in `qualified.go`'s list scope). Others where they're defined (`update --ask`, `--detach`; `notifications list --pending`) | Automatically, as an argument |
-| Compact answers | Text by default (below); `json: true` adds `--json`. Every command whose output is a contract already has both (`emit`) | Automatically |
-| A slim schema | For every tool: no description on a positional argument (`argument <automation>` says nothing its name doesn't); no `additionalProperties` (`checkArgs` still refuses unknown arguments); annotations only `readOnlyHint: true`, since the spec's defaults already make a tool destructive and open-world. This happens in the MCP layer, so `serve.yaml` doesn't change | Automatically |
-| Instructions | `mcpInstructions`, rewritten for the new names. A test checks that every tool name it mentions exists, and that it's under 4,096 characters, where Claude Code cuts it | The test fails if a tool it names goes |
+| `status` | yes | Why something is red: the first question |
+| `automations_list` | yes | What's there |
+| `automations_show` | yes | One automation, with its problems |
+| `runs` | yes | How runs went |
+| `runs_show` | yes | One run in full: its tool calls and final text |
+| `guide` | yes | Read before writing one. It's also the help for clients without a shell |
+| `plugins_list` | yes | Which servers an automation can name |
+| `mcp_tools` | yes | Which tools a server offers, for an automation's allowlist |
+| `automations_create` | no | Adding |
+| `automations_update` | no | Fixing |
+| `automations_delete` | no | Deleting |
+| `run` | no | Running, with `dry_run` |
+| `automations_fire` | no | Running a hook with a sample event, with `dry_run`: a hook can't be tried any other way |
+| `stop` | no | Stopping a run Claude started that's going wrong, without waiting for its timeout |
+
+Left out and run through the CLI instead, among them:
+- **`auth login`:** sign-ins are mine, in my browser, and `autono auth login` opens it from a shell. Leaving it out removes the sign-in across calls (`cli/mcplogin.go`, `annSignsIn`, the login registry and its tests), which part 2 would otherwise have to move into the daemon.
+- **Also left out:**
+  - `automations check`, since a dry run checks more;
+  - `automations logs`, which writes a zip;
+  - pausing and resuming;
+  - settings, plugins, templates, permissions, memories, notifications and remotes;
+  - `update`. Without it, part 2 needs no detached update for the daemon's own children.
+
+**What follows the CLI.**
+
+| Rule | How it's said | A new command or flag gets it |
+|---|---|---|
+| Which commands are tools | `mcpTool()` on the command, in `cli/annotations.go` beside `readOnly()`. `tools()` keeps only those. `notATool`, `annNoTool` and the former-name tables in `cli/group.go` (`formerTools`, `formerCommands`, `formerExtra`, `formerArgs`, `formerTree`, `formerly`) go | A new command isn't a tool. Claude reaches it through the CLI, whose help lists it |
+| Read-only | `readOnly()` on the command, as now. A marked command without it is changing, so forgetting it asks for approval: it fails safe. It can't be derived, since what a command changes is in its `RunE` | Nothing to do |
+| Dry run as an argument | No more variants. Every flag is already an argument, as `serve` does with `dry_run` (`servedTool`). `annReadOnlyWith` stops making tools; `ranReadOnly` keeps using it | Automatically |
+| One-line descriptions | The description is `cmd.Short`. A test holds every marked command's `Short` to one line of at most 120 characters. `guide` also takes a tool's name and prints the command's full help, for clients without a shell | The test fails until it's short |
+| Flags that don't apply | As now: hidden flags, `help`, and the `annNotForMCP` and `annNotForAgents` flag annotations. Shared ones are said once, in the helper that adds them (`--local` and `--remote` in `qualified.go`'s list scope) | Automatically, as an argument |
+| Compact answers | Text by default; `json: true` adds `--json` (below) | Automatically |
+| A slim schema | No description on a positional argument; no `additionalProperties` (`checkArgs` still refuses unknown arguments); annotations only `readOnlyHint: true`, since the spec's defaults make a tool destructive and open-world. This is done in the MCP layer, so `serve.yaml` doesn't change | Automatically |
+| Instructions | `mcpInstructions`, rewritten. A test checks that every tool name it mentions exists, and that it's under 4,096 characters, where Claude Code cuts it | The test fails if a tool it names goes |
 | The budget | A test lists the tools over an in-memory session and holds `tools/list` plus the instructions to a byte budget | The test fails when the list outgrows it |
 
-**The manual surface left** is three annotations, each next to what it describes: `notATool` on a command that isn't a tool, `readOnly()` on a command that changes nothing, and `hideFromMCP` on a flag that doesn't apply. `annSignsIn` stays for `auth login`'s sign-in across calls. `annPlainText` goes, since text is the default. `annAfterTool` goes with the update refusal in part 2.
+**The manual surface** is `mcpTool()` on the fourteen commands, `readOnly()` as today, and a flag annotation where a flag doesn't apply. Each sits next to what it describes. `annPlainText` goes, since text is the default; `annAfterTool` goes with the update refusal in part 2.
 
-**Commands left out.** Decided: `login-items *`, `update progress|status|notes`, `paths`, `version`, and the former trees. To reach the target I'd also leave out these, each with its reason on the command:
-- **The frontends' own:** `notifications delivered|open`, `schedule build|describe`, `start`, `apps open`, `templates outdated|skip`, `streams dismiss` and `usage`. A run, a list or `status` already covers each for Claude.
-- **Mine:**
-  - `setup`: it needs a terminal, and its problems are in `status`.
-  - `remotes add|remove|check`: SSH keys and forced commands.
-  - `memory compact`: I review its result.
-  - `automations report`: it files an issue in my name.
-- **Covered by another:** `settings get` (`settings list`).
+**The instructions** keep what the app is and what's mine (trusting, adding streams and apps, `--extra`, granting permissions, sign-ins). They add:
+- **Dry runs:** dry-run first by default (`run` or `automations_fire` with `dry_run`), and run straight away when I ask for a real run.
+- **The CLI:** anything else is the `autono` CLI, run in a shell. `autono help` and `autono <command> --help` list commands and flags, `guide` explains how to write things, and `--json` gives the machine-readable form.
+- **A client without a shell** says which command to run and asks me to run it.
 
-**The budget test.** The budget is in bytes, since a test can't tokenise. Phase 1 measures the ratio once: Anthropic's token counting on the finished list, given as tool definitions. The budget is then 5k tokens at that ratio. The test names the largest tools when it fails, so the fix is a shorter `Short`, a hidden flag or a left-out command; raising the budget is a visible line in a diff.
+**The budget test.** The budget is in bytes, since a test can't tokenise. Phase 1 measures the ratio once: Anthropic's token counting on the finished list, given as tool definitions. The budget is then 2.5k tokens at that ratio, which leaves room for a few more tools. The test names the largest tools when it fails, so the fix is a shorter `Short`, a hidden flag or one tool fewer; raising the budget is a visible line in a diff.
 
-**Compact answers.** A call runs its command without `--json`, and gets what the CLI prints in a terminal (`emit`'s text). A tool takes `json: true` (one property, no description; the instructions say what it does) to add `--json`. `setup`, whose `--json` is its read-only switch, is left out. The log still streams as progress, but it's appended to the result only when the call fails; a call that succeeds keeps only its `warning:` lines. Phase 1 checks each tool's text, so that every value a later call takes (a run's, a notification's or an occurrence's ID, a qualified `<remote>/<name>`) is in it.
+**Compact answers.** A call runs its command without `--json`, and gets what the CLI prints in a terminal (`emit`'s text). A tool takes `json: true` (one property, no description; the instructions say what it does) to add `--json`. The log still streams as progress, but it's appended to the result only when the call fails; a call that succeeds keeps only its `warning:` lines. Phase 1 checks each tool's text, so that every value a later call takes (a run's ID, a qualified `<remote>/<name>`) is in it.
+
+**The shell, now chosen.** What this means:
+- **Clients with a shell** (Claude Code, Codex) reach every command, as they always could. Each `autono` call is one Bash approval in Claude Code. Commands kept from Claude only by not being tools (`automations trust`, `streams add`, `--extra`) are guarded by that approval and by the instructions, as they already were for a client with a shell (Questions).
+- **Clients without a shell** (Claude Desktop, other chat apps) get the fourteen tools. For the rest, Claude names the command for me to run, which is how adding a stream or trusting already works.
+- **`Host.ConnectApp`'s read-only plugins** get the eight read-only tools. The decision's example (telling a routine's saved sessions from mine) needs `runs` and `runs_show`, which are there, so no plugin needs a tool the set lacks. No plugin in the core uses it today.
 
 **What breaks for existing users:**
-- Calls to the old names fail with "unknown tool". That covers `routines_*`, `hooks_*`, `watchers_*`, `doctor`, the `_dry_run` and `_check` tools, `setup_json` and the commands left out. Claude Code's permission rules naming them stop matching, so it asks again.
+- Calls to the 105 tools that go fail with "unknown tool". Claude Code's permission rules naming them stop matching.
 - 6.6.0's promise of both trees' tools ends (`TestMCPServesEvery660ToolWithItsArguments` and `testdata/mcp-tools-6.6.0.json` go), and the release notes say so.
 - Anything that parsed a tool's JSON gets text unless it passes `json: true`: a plugin through `Host.ConnectApp` in an app built on the core, or `TestPluginConnectsToTheApp`.
+- A chat client without a shell can no longer sign in, change settings, add a plugin, or pause or resume from the chat.
 - `mcp-changes.jsonl` records the new names.
 - A session started before the update keeps its old list until it reconnects, as the update note already says.
 
-**Files:** `cli/mcpserve.go`, `cli/tools.go`, `cli/group.go`, `cli/annotations.go`, `cli/guide.go`, the commands' own files for their annotations and `Short`s, and `cli/mcpserve_test.go`. Docs:
+**Files:** `cli/mcpserve.go`, `cli/mcplogin.go` (it goes), `cli/tools.go`, `cli/group.go`, `cli/annotations.go`, `cli/guide.go`, the fourteen commands' files, and `cli/mcpserve_test.go`. Docs:
 - Technical Requirements' "The app's MCP server".
-- Agentic Functional Requirements' "Parity with the CLI" and "I stay in control".
+- Agentic Functional Requirements: "Parity with the CLI" becomes the core set plus the CLI, and "secrets and sign-ins happen in my browser" now runs through the CLI.
 - In Technical Decisions:
-  - "Claude manages routines through the core's own MCP server" is replaced by a decision on how the server follows the CLI.
+  - "Claude manages routines through the core's own MCP server" is replaced by a decision on the marked set and the shell.
+  - "MCP sign-in runs across calls" goes.
   - "the edge layer" loses the 6.6.0 promise.
 
 ### Part 2: one process
@@ -108,19 +147,14 @@ So the server is on loopback TCP, and the token reaches each client through a he
 - `App.Daemon` takes a function to run beside it. Once the daemon holds its lock and listens on its socket, it calls the function's listen step (which binds the port and writes `mcp.json`), then serves it until the daemon stops, and returns only once it has finished. The engine knows nothing of MCP.
 - The CLI's `daemon` command passes the MCP server, built as now from `cmd.Root()`: two `*sdk.Server`s, the full one and the read-only one, behind one `sdk.NewStreamableHTTPHandler`. Its `getServer` picks by path, `/mcp` or `/mcp/read-only`, when a session starts, so read-only is the session's for its lifetime.
 - The SDK's DNS-rebinding check stays on. `SessionTimeout` is 24 hours, so sessions a client abandoned are bounded.
-- A call still runs `autono <command>` as the daemon's child, which asks the daemon over its socket like any command. The tools match the commands because both are the daemon's binary.
+- A call still runs `autono <command>` as the daemon's child, which asks the daemon over its socket like any command.
 
 **Sessions.**
 - **Read-only:** the path above. `mcp serve --read-only` and `Host.ConnectApp` take `/mcp/read-only`. A client that has the token can choose either path, as it can choose `--read-only` today.
-- **Sign-in across calls:** the login registry (`cli/mcplogin.go`) moves as it is, keyed by the call's request state. Each pending sign-in keeps its session: a continuation from another session is refused, and the session ending (`ServerSession.Wait`) cancels it. A sign-in pending when the daemon restarts is gone, and `auth_login` says to call it again, as it does for one that timed out.
 - **Calls in flight:** one wait group, as now. A session that closes cancels its own calls. When the daemon stops, it closes the listener, cancels every call, waits up to 20 seconds for their commands to answer, then closes the sessions.
 - **Idle calls:** the entries registered below set a one-hour timeout (`llm.ToolCallTimeout`, the same as a routine's), so a quiet LLM dry run outlives Claude Code's 5-minute idle limit and Codex's 60-second one.
 - **The change log** is appended by the daemon instead of each server. It's a log, not state.
-
-**What a call runs in.** A call's command now runs in the daemon's environment, not the client's:
-- **A relative path,** such as `from: automation.yaml`, would resolve against the daemon's folder. When the client offers MCP roots, the session's first root (`ListRoots`) becomes the command's folder. Without one, it runs in the filesystem's root, so a relative path fails rather than finding the wrong file. The instructions say paths are absolute.
-- **`auth login`'s fallback** opens a browser from the daemon when the client can't show a URL. On Linux under systemd, that needs the session's display in the daemon's environment; phase 1 checks it.
-- **`update` through the daemon** would end with it: systemd kills the unit's cgroup, and on macOS the command loses its stdout. So an update asked by the daemon's own child runs detached, as the automatic one does, with its result as a notification. The engine tells by an environment variable the daemon sets on what it starts, so the MCP side forces no flag.
+- **A relative path,** such as `automations_create`'s `from: automation.yaml`, would resolve against the daemon's folder. When the client offers MCP roots, the session's first root (`ListRoots`) becomes the command's folder. Without one, it runs in the filesystem's root, so a relative path fails rather than finding the wrong file. The instructions say paths are absolute.
 
 **`mcp serve`, a relay.**
 - For stdio clients (Claude Desktop, anything configured by hand). It reads `mcp.json` and pipes JSON-RPC messages between `sdk.StdioTransport` and `sdk.StreamableClientTransport` at the `Connection` level.
@@ -133,8 +167,8 @@ So the server is on loopback TCP, and the token reaches each client through a he
 **After an update** (replacing "an MCP server started before an update refuses its tools"): the update restarts the daemon, so every session ends, and reconnecting is what gives a client the new tools.
 - **URL clients:** their next request gets a 404 for the session, or a refused connection during the gap. They start a new session, which lists the new tools.
 - **The relay:** does the same for its client.
-- **What goes:** `replaced()`, `binaryOf`, `continuesLogin`'s exemption, `annAfterTool`, and their tests. A restart that ends a call in flight answers it with an error.
-- **To check:** phase 3 checks that Claude Code and Codex really start a new session after a 404 (Questions).
+- **What goes:** `replaced()`, `binaryOf`, `annAfterTool`, and their tests. A restart that ends a call in flight answers it with an error.
+- **To check:** phase 3 checks that Claude Code and Codex really start a new session after a 404. If one doesn't, its fallback is decided then: either the SDK's stateless mode (no sessions to lose; with no sign-in over MCP it loses only roots), or registering that client with the relay.
 
 **Registering: `mcp connect` and the connect hook.**
 - `llm.MCPServeCommand` becomes the wanted registration: the URL from `mcp.json`, and the helper, `'<link>' --config '<config>' mcp token`. The link is `~/.local/bin` as now, so updates don't break it, and `--config` is there because Codex clears `XDG_CONFIG_HOME`. It's quoted for each OS's shell, in a per-OS file.
@@ -150,9 +184,9 @@ So the server is on loopback TCP, and the token reaches each client through a he
    - `internal/mcp`'s endpoint and loopback listener exist, with `serveTools` on it.
    - `App.Daemon` takes a function to run beside it, and the daemon serves `/mcp` and `/mcp/read-only` with the token.
    - `mcp token` exists.
-   - The login registry, the drain and the change log are in the daemon. So are the roots or the root folder as a call's folder, and the detached update for the daemon's children.
+   - The drain, the change log, and roots or the filesystem's root as a call's folder are in the daemon.
    - Tests against an in-process daemon (`enginetest.Daemon`, plus the CLI's MCP function) show: tools listed and a call run over HTTP; a 401 without the token; read-only by path; a call in flight answered when the daemon stops.
-   - Docs: Technical Requirements' "The app's MCP server" and "MCP sign-in runs across calls".
+   - Docs: Technical Requirements' "The app's MCP server".
 2. **`mcp serve` relays, and `Host.ConnectApp` connects by URL.** Done when:
    - Over stdio pipes to a test daemon: tools are listed; after a restart the client gets `list_changed` and calls work; with the daemon down, `initialize` says why, the list is empty and a call says why.
    - The update refusal is gone, and a new decision replaces "an MCP server started before an update refuses its tools".
@@ -163,7 +197,6 @@ So the server is on loopback TCP, and the token reaches each client through a he
    - The decision "the daemon connects Claude Code to the app's MCP server, without asking" is amended.
    - Checked by hand with the real Claude Code and Codex:
      - connect, list and call;
-     - sign in;
      - a silent call of six minutes;
      - restarting the daemon mid-session;
      - an update with a session open.
@@ -171,10 +204,6 @@ So the server is on loopback TCP, and the token reaches each client through a he
 `concepts.txt` gets the new files, and `make coupling` shows no new cycle. The branch merges into `main` after its one review.
 
 ## Questions
-- **Dry run as an argument contradicts read-only and changing tools staying separate.** Every `_dry_run` tool and `update_check` is a read-only variant of a changing tool. Merged, a dry run carries the changing tool's annotations, so Claude Code asks before each one, and always allowing `run` would allow real runs too. Part 1 follows the decision as written. Keeping the variants would cost about 500 tokens (5 tools). Which do you want?
-- **Which commands to leave out.** Your list reaches 69 tools, about 6k tokens. Mine above reaches 51, about 5k. About 40 would also need some of these: `auth logout`, `memory edit`, `plugins check`, `apps delete`, `mcp call`, `automations dismiss`, `automations backfill`, `settings reset` and `remotes list`. Which do you want?
-- **If a client doesn't start a new session after a 404,** a daemon restart leaves it failed until `/mcp`. There are two fallbacks:
-  - The SDK's stateless mode: no sessions to lose. But then there's no server-to-client elicitation for clients older than protocol 2026-07-28, no roots, and no per-session capabilities.
-  - Registering that client with the relay instead of the URL.
-  
-  I'd decide once phase 3 has checked the clients.
+- **What's mine, with a shell.** Not being a tool is no longer a guardrail. Claude Code can run anything kept from the tools, such as `autono automations trust <name> --resume --yes`, `streams add` or `run --extra`, and only its Bash approval and the instructions stand in the way. That was already true for a client with a shell. Now it's the path the instructions point Claude down.
+  - Is the approval enough?
+  - Or should those few commands refuse when an agent runs them? Claude Code sets `CLAUDECODE=1` in its shell; what Codex sets would need checking.
