@@ -57,8 +57,7 @@ func (p *pipeline) tick(ctx context.Context, ps *pass) error {
 	if err := p.clock.Tick(ctx, clocked, ps.now); err != nil {
 		return err
 	}
-	ticked := ps.now
-	p.a.graph.ticked.Store(&ticked)
+	p.a.graph.ticked(ps.now)
 	return nil
 }
 

@@ -142,7 +142,7 @@ type automation struct {
 	catchingUp atomic.Pointer[runstatus.CatchingUp]
 	gaps       atomic.Pointer[openGaps]
 	marks      atomic.Pointer[gapMarks]
-	ticked     *atomic.Pointer[time.Time]
+	ticked     atomic.Pointer[time.Time]
 	notes      *coreNotes
 }
 
@@ -156,7 +156,13 @@ type automationDef struct {
 }
 
 func (g *graph) newAutomation(name string) *automation {
-	return &automation{name: name, hook: &Hook{Name: name}, ticked: &g.ticked, notes: &g.top().coreNotes}
+	return &automation{name: name, hook: &Hook{Name: name}, notes: &g.top().coreNotes}
+}
+
+func (g *graph) ticked(at time.Time) {
+	for _, n := range installed[*automation](g) {
+		n.ticked.Store(&at)
+	}
 }
 
 func (n *automation) ownHook() *Hook { return n.hook }

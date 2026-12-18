@@ -1,11 +1,6 @@
 package engine
 
 import (
-	"context"
-	"encoding/json"
-	"errors"
-	"io"
-
 	"github.com/BorysSerbyn/autonomator/core/internal/occurrence"
 	"github.com/BorysSerbyn/autonomator/core/internal/remote"
 	"github.com/BorysSerbyn/autonomator/core/internal/runstatus"
@@ -17,47 +12,6 @@ type RunAsked struct {
 	DryRun bool                 `json:"dryRun,omitempty"`
 	Event  *occurrence.Observed `json:"event,omitempty"`
 	Detach bool                 `json:"detach,omitempty"`
-}
-
-func (a *App) RunByDaemon(ctx context.Context, q RunAsked, log io.Writer) (*RunResult, error) {
-	var conn *serve.Conn
-	err := a.whileStarting(ctx, func() error {
-		c, err := a.Layout.DaemonSocket().Dial()
-		if err != nil {
-			return serve.ErrUnreachable
-		}
-		context.AfterFunc(ctx, func() { _ = c.Close() })
-		conn = serve.NewConn(c, c, serve.MaxMessage)
-		return nil
-	})
-	if err != nil {
-		return nil, errDaemonDown
-	}
-	if err := conn.Send(serve.Request{ID: 1, Command: askRun, Args: map[string]any{"run": q}}); err != nil {
-		return nil, errDaemonDown
-	}
-	for {
-		var m remote.Message
-		if err := conn.Receive(&m); err != nil {
-			if ctx.Err() != nil {
-				return nil, ctx.Err()
-			}
-			return nil, errors.New("the daemon stopped during the run")
-		}
-		switch {
-		case m.Type == "log":
-			_, _ = io.WriteString(log, m.Log)
-		case m.Type == "response" && m.Response != nil:
-			if err := m.Response.Err(); err != nil {
-				return nil, err
-			}
-			res := &RunResult{}
-			if len(m.Response.Output) > 0 {
-				err = json.Unmarshal(m.Response.Output, res)
-			}
-			return res, err
-		}
-	}
 }
 
 type connLog struct{ conn *serve.Conn }
