@@ -184,11 +184,15 @@ func newAppsTrustCmd() *cobra.Command {
 			if err != nil {
 				return err
 			}
+			r, err := a.ReviewTrust(x)
+			if err != nil {
+				return err
+			}
 			view := func() (any, error) {
 				v, err := a.AppView(x.Name())
 				return views.App(v), err
 			}
-			return trustFlow(cmd, a, x, trusting{yes: yes, check: check, what: "'s scripts to run", view: view,
+			return trustFlow(cmd, a, x, r, trusting{yes: yes, check: check, what: "'s scripts to run", view: view,
 				describe: func() error {
 					v, err := a.AppView(x.Name())
 					if err == nil && !wantsJSON(cmd) {

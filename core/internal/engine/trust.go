@@ -35,10 +35,12 @@ func (a *App) TrustWith(approvals map[string]trust.Approval) error {
 	return a.change(&trusted{Approvals: approvals, At: time.Now()})
 }
 
-type Review struct {
-	Known, Trusted bool
-	Changes        []string
-	Approval       trust.Approval
+type review struct {
+	Approval trust.Approval
+	Trusted  bool
+	Changes  []string
+	Why      said.Text
+	Problem  *problem.Problem
 }
 
 func approvalOf(a *App, x Installation) *approved {
@@ -46,42 +48,47 @@ func approvalOf(a *App, x Installation) *approved {
 	return &approved{ap: ap, err: err, fix: TrustCommand(x)}
 }
 
-func (s *installationState) approve(a *App, x Installation) { s.approved.Store(approvalOf(a, x)) }
-
-func (s *installationState) review() (Review, error) { return s.reviewOf(s.approved.Load()) }
-
-func (s *installationState) reviewOf(ap *approved) (Review, error) {
-	var r Review
-	if ap == nil {
-		return r, nil
+func (s *installationState) approve(a *App, x Installation) {
+	if x == nil {
+		s.approved.Store(nil)
+		return
 	}
-	r.Approval = ap.ap
-	rec := s.trusted.Load()
-	r.Known = rec != nil
-	if ap.err != nil || rec == nil {
-		return r, ap.err
-	}
-	r.Changes, r.Trusted = ap.ap.Changes(rec.Approval), ap.ap.Equal(rec.Approval)
-	return r, nil
+	s.approved.Store(approvalOf(a, x))
 }
 
-func (s *installationState) trustState() (why said.Text, p *problem.Problem) {
-	return s.trustOf(s.approved.Load())
+func (s *installationState) review() review { return s.reviewOf(s.approved.Load()) }
+
+func (s *installationState) reviewOf(ap *approved) review {
+	if ap == nil {
+		return review{Problem: notLoaded()}
+	}
+	r := review{Approval: ap.ap}
+	switch rec := s.trusted.Load(); {
+	case ap.err != nil:
+		r.Problem = &problem.Problem{What: said.T("can't be checked: " + ap.err.Error()), Severity: problem.Error}
+		return r
+	case rec == nil:
+		r.Why = said.T("not trusted yet")
+	default:
+		r.Changes, r.Trusted = ap.ap.Changes(rec.Approval), ap.ap.Equal(rec.Approval)
+		if !r.Trusted {
+			r.Why = said.T("changed since you trusted it (" + strings.Join(r.Changes, "; ") + ")")
+		}
+	}
+	if !r.Trusted {
+		r.Problem = &problem.Problem{What: said.T("isn't trusted (", r.Why, ")"), Fix: ap.fix, Severity: problem.Error, Setup: true}
+	}
+	return r
 }
 
-func (s *installationState) trustOf(ap *approved) (why said.Text, p *problem.Problem) {
-	if ap == nil {
-		return said.Text{}, nil
+func (r review) untrusted() (said.Text, error) {
+	switch {
+	case !r.Why.IsZero():
+		return said.T(r.Why, ": review it with `", r.Problem.Fix, "`"), nil
+	case r.Problem != nil:
+		return said.Text{}, &said.Error{Text: r.Problem.What}
 	}
-	r, err := s.reviewOf(ap)
-	switch why = r.why(); {
-	case !r.Known:
-	case err != nil:
-		return said.Text{}, &problem.Problem{What: said.T("can't be checked: " + err.Error()), Severity: problem.Error}
-	case why.IsZero():
-		return said.Text{}, nil
-	}
-	return why, &problem.Problem{What: said.T("isn't trusted (", why, ")"), Fix: ap.fix, Severity: problem.Error, Setup: true}
+	return said.Text{}, nil
 }
 
 type untrustedAsked struct{ Name string }
@@ -95,27 +102,7 @@ func (q *untrustedAsked) answer(_ context.Context, g *graph) (any, error) {
 	if err != nil {
 		return nil, err
 	}
-	return o.own().untrusted(approvalOf(g.current(), x))
-}
-
-func (s *installationState) untrusted(ap *approved) (said.Text, error) {
-	switch why, p := s.trustOf(ap); {
-	case !why.IsZero():
-		return said.T(why, ": review it with `", ap.fix, "`"), nil
-	case p != nil:
-		return said.Text{}, &said.Error{Text: p.What}
-	}
-	return said.Text{}, nil
-}
-
-func (r Review) why() said.Text {
-	switch {
-	case !r.Known:
-		return said.T("not trusted yet")
-	case !r.Trusted:
-		return said.T("changed since you trusted it (" + strings.Join(r.Changes, "; ") + ")")
-	}
-	return said.Text{}
+	return o.own().reviewOf(approvalOf(g.current(), x)).untrusted()
 }
 
 func TrustCommand(x Installation) said.Text {
@@ -144,12 +131,16 @@ type trusted struct {
 }
 
 func (c *trusted) Apply(g *graph) error {
-	for name, ap := range c.Approvals {
+	owners := map[string]owner{}
+	for name := range c.Approvals {
 		o, err := g.owner(name)
 		if err != nil {
 			return err
 		}
-		o.own().trusted.Store(&trust.Record{Approval: ap.Normalized(), TrustedAt: c.At})
+		owners[name] = o
+	}
+	for name, ap := range c.Approvals {
+		owners[name].own().trusted.Store(&trust.Record{Approval: ap.Normalized(), TrustedAt: c.At})
 	}
 	return nil
 }
@@ -168,7 +159,7 @@ func untrustedIn(ns []need) []problem.Problem {
 		if !ok || slices.ContainsFunc(out, func(p problem.Problem) bool { return p.On == n.to }) {
 			continue
 		}
-		if why, _ := o.own().trustState(); why.IsZero() {
+		if o.own().review().Why.IsZero() {
 			continue
 		}
 		if p := blocking(n.to); p != nil {

@@ -149,7 +149,7 @@ func (a *App) readSettings() {
 func (a *App) Reread() {
 	secrets.ReadAgain(a.Plugins.Secrets)
 	if a.graph != nil {
-		_ = a.graph.reload()
+		_ = a.Changed()
 	}
 }
 

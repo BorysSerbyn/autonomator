@@ -31,7 +31,7 @@ func TestTheNotificationsScreen(t *testing.T) {
 	f := newFakeCLI(t, map[string]string{"paths --json": "@paths.json", list: "@notifications.json", "notifications ack --all --json": "!the notifications file is locked"})
 	n := NewNotifications(f.CLI, now, nil)
 	n.now = noon
-	n.Update(&contract.RunStatus{PendingAcknowledgements: 73, Waiting: []contract.RunStatusWaiting{{ID: "n8"}, {ID: "n7"}}})
+	n.Update(&contract.RunStatus{PendingAcknowledgements: 73})
 	c := n.Content()
 	mustShow(t, c, "Notifications", "73 need acknowledgement. The dot stays yellow until you acknowledge them.",
 		"Needs acknowledgement", "System", "Automations",
@@ -53,7 +53,7 @@ func TestTheNotificationsScreen(t *testing.T) {
 	f.mustHaveRun(t, "notifications ack --json -- n8", "notifications ack --all --json")
 	mustShow(t, n.Content(), "Couldn't acknowledge", "the notifications file is locked")
 
-	n.Update(&contract.RunStatus{PendingAcknowledgements: 1, Waiting: []contract.RunStatusWaiting{{ID: "n8"}}})
+	n.Update(&contract.RunStatus{PendingAcknowledgements: 1})
 	mustShow(t, n.Content(), "1 needs acknowledgement. The dot stays yellow until you acknowledge it.")
 	if len(buttons(n.Content(), "Acknowledge All")) != 0 {
 		t.Error("Acknowledge All for one")

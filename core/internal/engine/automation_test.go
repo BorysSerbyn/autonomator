@@ -17,6 +17,7 @@ import (
 	"github.com/BorysSerbyn/autonomator/core/internal/llm"
 	"github.com/BorysSerbyn/autonomator/core/internal/occurrence"
 	"github.com/BorysSerbyn/autonomator/core/internal/settings"
+	"github.com/BorysSerbyn/autonomator/core/internal/trust"
 )
 
 const calStream = "executable: ./watch\nmode: poll\n"
@@ -129,6 +130,35 @@ func TestTrustCoversTheTriggerAndStream(t *testing.T) {
 	w, _ = a.FindStream("cal")
 	if why, _ := a.Untrusted(engine.StreamInstallation(w)); !strings.Contains(why.String(), "has another executable") {
 		t.Fatalf("a changed stream: %q", why)
+	}
+}
+
+func TestTrustingAHookWhoseStreamIsntInstalledTrustsTheHookAlone(t *testing.T) {
+	a := enginetest.Fixture(t, nil, nil)
+	enginetest.AddHook(t, a, "open-meet", "routine.yaml",
+		"executable: ./act\nwrites: false\non: {stream: cal, type: meeting.started}\n", "true\n", false)
+	x, _ := a.Runnable("open-meet")
+	r, err := a.ReviewTrust(x)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(r.Also) != 0 || len(r.Approvals) != 1 {
+		t.Fatalf("the review trusts a stream that isn't there: %v %v", r.Also, r.Approvals)
+	}
+	if err := a.TrustWith(map[string]trust.Approval{"open-meet": r.Approvals["open-meet"], "cal": {}}); err == nil {
+		t.Fatal("trusted a stream that isn't installed")
+	}
+	if why, _ := a.Untrusted(x); why.IsZero() {
+		t.Fatal("a trust that failed trusted the hook anyway")
+	}
+	if _, err := a.ApplyTrust(x, r, false); err != nil {
+		t.Fatal(err)
+	}
+	if why, err := a.Untrusted(x); err != nil || !why.IsZero() {
+		t.Fatalf("not trusted: %q %v", why, err)
+	}
+	if all := a.Assess(x).Problems(); len(all) != 1 || !strings.Contains(all[0].What.String(), "the stream cal isn't installed") {
+		t.Fatalf("its problems: %+v", all)
 	}
 }
 

@@ -126,13 +126,13 @@ func (s *Stream) view(a *App, users dependents) StreamFacts {
 		v.Interval, v.Timeout = settings.DurationText(found.Interval), settings.DurationText(found.Timeout)
 	}
 	v.Enabled = !def.paused
-	rv, _ := s.review()
+	rv := s.review()
 	v.Changes = rv.Changes
-	switch why, p := s.trustState(); {
-	case !why.IsZero():
-		v.Untrusted = why
-	case p != nil:
-		v.Problem, v.Fix = said.T("it ", p.What), p.Fix
+	switch {
+	case !rv.Why.IsZero():
+		v.Untrusted = rv.Why
+	case rv.Problem != nil:
+		v.Problem, v.Fix = said.T("it ", rv.Problem.What), rv.Problem.Fix
 	case len(untrusted) > 0:
 		v.Untrusted = untrusted[0].What
 	default:
@@ -201,9 +201,9 @@ func (s *Stream) define(g *graph) {
 		d.paused = err == nil && !on
 		parsed := x.(*stream).parsed
 		d.parsed = &parsed
-		s.approve(a, x)
 		below = programDependencies(parsed.Program)
 	}
+	s.approve(a, x)
 	s.link(g.nodes(below))
 	s.defined.Store(&d)
 }
@@ -223,7 +223,7 @@ func (s *Stream) Problems() []problem.Problem {
 	var out []problem.Problem
 	p := d.unusable
 	if p == nil {
-		_, p = s.trustState()
+		p = s.review().Problem
 	}
 	if p == nil && d.paused {
 		p = &problem.Problem{What: said.T("is paused"), Fix: said.T(said.Cmd("streams", "resume", name)), Severity: problem.Error}

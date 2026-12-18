@@ -53,7 +53,7 @@ func (a *App) CheckRun(x *Automation, dryRun bool) error {
 	if err != nil {
 		return err
 	}
-	why, err := n.untrusted(approvalOf(a, x))
+	why, err := n.reviewOf(approvalOf(a, x)).untrusted()
 	switch {
 	case err != nil:
 		return err

@@ -21,6 +21,9 @@ type TrustReview struct {
 type reviewAsked struct{ Name string }
 
 func (a *App) ReviewTrust(x Installation) (*TrustReview, error) {
+	if err := a.Changed(); err != nil {
+		return nil, err
+	}
 	r, err := answered[TrustReview](a, &reviewAsked{x.Name()})
 	return &r, err
 }
@@ -34,9 +37,9 @@ func (q *reviewAsked) answer(_ context.Context, g *graph) (any, error) {
 	if err != nil {
 		return nil, err
 	}
-	rv, err := o.own().review()
-	if err != nil {
-		return nil, err
+	rv := o.own().review()
+	if rv.Problem != nil && rv.Why.IsZero() {
+		return nil, &said.Error{Text: rv.Problem.What}
 	}
 	r := TrustReview{Trusted: rv.Trusted, Changes: rv.Changes, TurnOn: t, Approval: rv.Approval, Approvals: map[string]trust.Approval{}}
 	if !rv.Trusted {
@@ -54,7 +57,7 @@ func (q *reviewAsked) answer(_ context.Context, g *graph) (any, error) {
 		if _, seen := r.Approvals[n.to.Name()]; seen || !ok {
 			continue
 		}
-		if rv, err := y.own().review(); err == nil && !rv.Trusted {
+		if rv := y.own().review(); !rv.Why.IsZero() {
 			r.Approvals[n.to.Name()], r.Also = rv.Approval, append(r.Also, n.to.called()+" "+n.to.Name())
 		}
 	}
@@ -100,7 +103,7 @@ func (a *App) ApplyTrust(x Installation, r *TrustReview, resume bool) (said.Text
 		}
 		done = append(done, r.TurnOn.Resumed)
 	}
-	after, err := a.ReviewTrust(x)
+	after, err := answered[TrustReview](a, &reviewAsked{name})
 	if err != nil {
 		return said.Text{}, err
 	}

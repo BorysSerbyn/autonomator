@@ -108,6 +108,7 @@ func (n *automation) define(g *graph) {
 	case l == nil:
 		return
 	case l.broken != nil:
+		n.approve(a, nil)
 		n.link(nil)
 		n.def.Store(&automationDef{section: l.broken.Section(), broken: &problem.Problem{
 			What: said.T(l.broken.Name+" doesn't load: ", said.TextOf(l.broken.Err)), Severity: problem.Error,
@@ -198,7 +199,7 @@ func (n *automation) ownProblems() []problem.Problem {
 		return []problem.Problem{*def.broken}
 	}
 	var out []problem.Problem
-	if _, p := n.trustState(); p != nil {
+	if p := n.review().Problem; p != nil {
 		p.On, p.What, p.Setup = def.x, said.T(n.name+" ", p.What), true
 		out = append(out, *p)
 	}

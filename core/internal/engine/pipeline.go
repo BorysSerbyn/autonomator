@@ -114,7 +114,7 @@ func streamRuns(a *App, listening map[string][]*automation) ([]streams.Run, erro
 		if len(listening[found.Name]) == 0 || a.streamHeld(o) != "" || problem.Blocking(o.Problems()) != nil || len(unmetIn(o.Below())) > 0 {
 			continue
 		}
-		if r, err := o.review(); err == nil && r.Trusted {
+		if r := o.review(); r.Trusted {
 			b, _ := json.Marshal(r.Approval)
 			want = append(want, streams.Run{Stream: found, Key: string(b) + found.Mode, Invoke: func() (programs.Invocation, error) {
 				inv, err := a.streamInvocation(found)
