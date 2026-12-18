@@ -1,0 +1,24 @@
+name: Restore a build cache
+description: Restores the job's newest entry under the prefix, for build-cache/save to save again under this commit.
+inputs:
+  path:
+    description: The folders to keep, one per line
+    required: true
+  prefix:
+    description: What the entries are valid for, such as a compiler's version; the runner's OS, the job and the commit are added
+    required: true
+outputs:
+  path:
+    description: The folders, for build-cache/save
+    value: ${{ inputs.path }}
+  key:
+    description: This commit's entry, for build-cache/save
+    value: ${{ inputs.prefix }}-${{ runner.os }}-${{ github.job }}-${{ github.sha }}
+runs:
+  using: composite
+  steps:
+    - uses: actions/cache/restore@v4
+      with:
+        path: ${{ inputs.path }}
+        key: ${{ inputs.prefix }}-${{ runner.os }}-${{ github.job }}-${{ github.sha }}
+        restore-keys: ${{ inputs.prefix }}-${{ runner.os }}-${{ github.job }}-

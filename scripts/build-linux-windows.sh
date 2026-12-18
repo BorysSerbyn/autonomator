@@ -40,10 +40,15 @@ docker info >/dev/null 2>&1 ||
   die "Docker isn't running: start it (OrbStack, Docker Desktop, Colima), or, on Linux, build it here: LINUX_WINDOWS=native"
 
 image="autonomator-windows-build:go$go_version"
-gomod="autonomator-windows-gomod-go$go_version" gocache="autonomator-windows-gocache-go$go_version"
-for v in $(docker volume ls -q --filter name=autonomator-windows-go); do
-  [[ $v == "$gomod" || $v == "$gocache" ]] || docker volume rm "$v" >/dev/null 2>&1 || true
-done
+if [[ -n ${LINUX_WINDOWS_GO_CACHE:-} ]]; then
+  mkdir -p "$LINUX_WINDOWS_GO_CACHE/mod" "$LINUX_WINDOWS_GO_CACHE/build"
+  gomod=$(cd "$LINUX_WINDOWS_GO_CACHE/mod" && pwd) gocache=$(cd "$LINUX_WINDOWS_GO_CACHE/build" && pwd)
+else
+  gomod="autonomator-windows-gomod-go$go_version" gocache="autonomator-windows-gocache-go$go_version"
+  for v in $(docker volume ls -q --filter name=autonomator-windows-go); do
+    [[ $v == "$gomod" || $v == "$gocache" ]] || docker volume rm "$v" >/dev/null 2>&1 || true
+  done
+fi
 for i in $(docker image ls --format '{{.Repository}}:{{.Tag}}' autonomator-windows-build); do
   [[ $i == "$image" ]] || docker image rm "$i" >/dev/null 2>&1 || true
 done

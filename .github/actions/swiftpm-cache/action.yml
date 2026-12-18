@@ -1,0 +1,17 @@
+name: Cache autonomator-ui's build folder
+description: Restores and saves the given SwiftPM build folder of autonomator-ui, by the compiler's version and Package.resolved.
+inputs:
+  scratch-path:
+    description: The build folder, inside autonomator-ui
+    required: true
+runs:
+  using: composite
+  steps:
+    - id: swift
+      shell: bash
+      run: echo "version=$(swift --version 2>&1 | shasum | cut -c1-16)" >> "$GITHUB_OUTPUT"
+    - uses: actions/cache@v4
+      with:
+        path: autonomator-ui/${{ inputs.scratch-path }}
+        key: swiftpm${{ inputs.scratch-path }}-${{ steps.swift.outputs.version }}-${{ hashFiles('autonomator-ui/Package.resolved') }}
+        restore-keys: swiftpm${{ inputs.scratch-path }}-${{ steps.swift.outputs.version }}-
