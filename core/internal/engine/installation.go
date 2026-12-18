@@ -2,6 +2,7 @@ package engine
 
 import (
 	"cmp"
+	"context"
 	"errors"
 	"fmt"
 	"io/fs"
@@ -149,7 +150,7 @@ func (a *App) readSettings() {
 func (a *App) Reread() {
 	secrets.ReadAgain(a.Plugins.Secrets)
 	if a.graph != nil {
-		_ = a.Changed()
+		_ = a.graph.changed(context.Background())
 	}
 }
 
@@ -216,14 +217,14 @@ func (a *App) find(s Store, name string) (Installation, error) {
 	return nil, s.missing(a, name, have)
 }
 
-func (s *installationState) loaded(a *App, st Store, name string) (Installation, *problem.Problem) {
-	switch l := s.listed.Load(); {
+func (g *graph) loaded(o owner, st Store) (*listing, *problem.Problem) {
+	switch l := o.own().listed.Load(); {
 	case l != nil && l.broken != nil:
-		return nil, &problem.Problem{What: said.T("doesn't load: ", said.TextOf(l.broken.Err)), Severity: problem.Error}
+		return l, &problem.Problem{What: said.T("doesn't load: ", said.TextOf(l.broken.Err)), Severity: problem.Error}
 	case l != nil:
-		return l.x, nil
-	case !st.Exists(a, name):
-		return nil, &problem.Problem{What: said.T("isn't installed"), Fix: st.installFix(name), Severity: problem.Error}
+		return l, nil
+	case !st.Exists(g.current(), o.Name()):
+		return nil, &problem.Problem{What: said.T("isn't installed"), Fix: st.installFix(o.Name()), Severity: problem.Error}
 	}
 	return nil, notLoaded()
 }
@@ -432,11 +433,31 @@ func (a *App) storeHaving(name string) Store {
 
 var alwaysHeld []func(g *graph)
 
-func (g *graph) list(o owner, l *listing) {
-	g.hold(o).(owner).own().listed.Store(l)
-}
-
 func (g *graph) install() error {
+	var listed []owner
+	var unread []error
+	list := func(o owner, l *listing) {
+		o, _ = known(g, o)
+		o.own().listed.Store(l)
+		listed = append(listed, o)
+	}
+	for _, s := range stores {
+		all, broken, err := g.current().loadInstalled(s)
+		if err != nil {
+			unread = append(unread, fmt.Errorf("%s: %w", s.Name(), err))
+			for _, o := range installed[owner](g) {
+				if l := o.own().listed.Load(); l != nil && l.store == s {
+					listed = append(listed, o)
+				}
+			}
+		}
+		for _, x := range all {
+			list(s.node(g, x.Name()), &listing{store: s, x: x})
+		}
+		for _, b := range broken {
+			list(s.node(g, b.Name), &listing{store: s, broken: &b})
+		}
+	}
 	g.mu.Lock()
 	g.installing = map[string]bool{}
 	g.mu.Unlock()
@@ -448,19 +469,8 @@ func (g *graph) install() error {
 	for _, held := range alwaysHeld {
 		held(g)
 	}
-	var unread []error
-	for _, s := range stores {
-		all, broken, err := g.current().loadInstalled(s)
-		if err != nil {
-			unread = append(unread, fmt.Errorf("%s: %w", s.Name(), err))
-			g.stillInstalled(s.node(g, "").Key())
-		}
-		for _, x := range all {
-			g.list(s.node(g, x.Name()), &listing{store: s, x: x})
-		}
-		for _, b := range broken {
-			g.list(s.node(g, b.Name), &listing{store: s, broken: &b})
-		}
+	for _, o := range listed {
+		g.hold(o)
 	}
 	for _, o := range allKept[owner](g) {
 		if !g.installing[o.Key()] {
@@ -468,16 +478,6 @@ func (g *graph) install() error {
 		}
 	}
 	return errors.Join(unread...)
-}
-
-func (g *graph) stillInstalled(kind string) {
-	g.mu.Lock()
-	defer g.mu.Unlock()
-	for key := range g.installed {
-		if strings.HasPrefix(key, kind) {
-			g.installing[key] = true
-		}
-	}
 }
 
 func (g *graph) forget(name string) {

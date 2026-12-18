@@ -43,7 +43,7 @@ func (q *gapsAsked) answer(_ context.Context, g *graph) (any, error) {
 		return nil, def.broken.Err()
 	}
 	c := def.config
-	open, err := g.current().readGaps(def.x, c, n.marked(), q.Backfill, q.Now)
+	open, err := g.current().readGaps(def.x(), c, n.marked(), q.Backfill, q.Now)
 	if open == nil {
 		return nil, err
 	}

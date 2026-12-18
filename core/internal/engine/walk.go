@@ -53,11 +53,11 @@ func problemsBelow(heads ...Node) []problem.Problem {
 
 func passedUp(n Node) []problem.Problem {
 	ps, below := passed(n)
+	if below {
+		return problemsBelow(n)
+	}
 	for i := range ps {
 		ps[i].On = n
-	}
-	if below {
-		ps = append(ps, problemsBelow(n.Below()...)...)
 	}
 	return ps
 }

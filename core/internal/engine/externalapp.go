@@ -184,7 +184,7 @@ func (e *ExternalApp) state() (apps.ExternalApp, *problem.Problem) {
 	if p := e.unusable(); p != nil {
 		return apps.ExternalApp{}, p
 	}
-	return *e.defined.Load().app, nil
+	return *e.defined.Load().app(), nil
 }
 
 func (a *App) ExternalAppRunning(name string) bool {
@@ -213,8 +213,8 @@ func shippedApp(name string) *templates.Template {
 func (e *ExternalApp) view(a *App, users dependents) AppFacts {
 	v := AppFacts{Name: e.name, HeldBy: a.heldBy(e.name), Dependents: users.on(e)}
 	def := e.defined.Load()
-	if def != nil && def.app != nil {
-		d := *def.app
+	if def != nil && def.app() != nil {
+		d := *def.app()
 		rv := e.review()
 		sums := rv.Approval.ExternalApp
 		if sums == nil {
@@ -287,18 +287,24 @@ func (e *ExternalApp) restore(states atomicfile.States, key string) error {
 }
 
 type externalAppDefinition struct {
-	app             *apps.ExternalApp
+	listed          *listing
 	unusable        *problem.Problem
 	installedOnNeed bool
+}
+
+func (d *externalAppDefinition) app() *apps.ExternalApp {
+	if d.unusable != nil || d.listed == nil {
+		return nil
+	}
+	return &d.listed.x.(*appInstallation).d
 }
 
 func (e *ExternalApp) define(g *graph) {
 	a := g.current()
 	def := &externalAppDefinition{installedOnNeed: e.installedWhenNeeded(a)}
-	x, p := e.loaded(a, Apps, e.name)
-	if def.unusable = p; x != nil {
-		d := x.(*appInstallation).d
-		def.app = &d
+	var x Installation
+	if def.listed, def.unusable = g.loaded(e, Apps); def.unusable == nil {
+		x = def.listed.x
 	}
 	e.approve(a, x)
 	e.defined.Store(def)

@@ -80,8 +80,8 @@ func (n *automation) assess() readiness {
 	own := n.ownProblems()
 	rd.found = append(slices.Clone(own), problemsBelow(n.Below()...)...)
 	for i := range rd.found {
-		if rd.found[i].On == nil && def.x != nil {
-			rd.found[i].On = def.x
+		if rd.found[i].On == nil && def.x() != nil {
+			rd.found[i].On = def.x()
 		}
 	}
 	for _, p := range problem.Errors(own) {
@@ -101,6 +101,13 @@ func (n *automation) assess() readiness {
 	return rd
 }
 
+func (d *automationDef) x() *Automation {
+	if d.listed.x == nil {
+		return nil
+	}
+	return d.listed.x.(*Automation)
+}
+
 func (n *automation) define(g *graph) {
 	a := g.current()
 	l := n.listed.Load()
@@ -110,13 +117,13 @@ func (n *automation) define(g *graph) {
 	case l.broken != nil:
 		n.approve(a, nil)
 		n.link(nil)
-		n.def.Store(&automationDef{section: l.broken.Section(), broken: &problem.Problem{
+		n.def.Store(&automationDef{listed: l, section: l.broken.Section(), broken: &problem.Problem{
 			What: said.T(l.broken.Name+" doesn't load: ", said.TextOf(l.broken.Err)), Severity: problem.Error,
 			Fix: said.T("fix the file, or `", said.Cmd(Hooks.Name(), "delete", l.broken.Name), "`")}})
 		return
 	}
 	x := l.x.(*Automation)
-	def := &automationDef{x: x, section: x.Section()}
+	def := &automationDef{listed: l, section: x.Section()}
 	var err error
 	def.config, err = a.RunConfig(x)
 	n.approve(a, x)
@@ -150,7 +157,7 @@ type automation struct {
 }
 
 type automationDef struct {
-	x       *Automation
+	listed  *listing
 	section string
 	config  RunConfig
 	broken  *problem.Problem
@@ -201,7 +208,7 @@ func (n *automation) ownProblems() []problem.Problem {
 	}
 	var out []problem.Problem
 	if p := n.review().Problem; p != nil {
-		p.On, p.What, p.Setup = def.x, said.T(n.name+" ", p.What), true
+		p.On, p.What, p.Setup = def.x(), said.T(n.name+" ", p.What), true
 		out = append(out, *p)
 	}
 	return append(out, def.checks...)
@@ -332,8 +339,8 @@ func (rd readiness) entry(now time.Time) runstatus.Entry {
 	for _, p := range rd.Problems() {
 		e.Problems = append(e.Problems, runstatus.Problem{Text: p.What.String(), Fix: p.Fix.String(), Setup: p.Setup})
 	}
-	if def.x != nil && def.x.On() != nil {
-		e.Stream = def.x.On().Stream
+	if x := def.x(); x != nil && x.On() != nil {
+		e.Stream = x.On().Stream
 	}
 	if _, given := rd.given(); given {
 		e.NextRunAt = rd.Config.Next(n.name, now)

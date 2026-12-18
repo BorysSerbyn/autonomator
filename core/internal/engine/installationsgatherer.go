@@ -82,8 +82,9 @@ func (g *graph) installation(name string) (owner, Installation, error) {
 		return nil, nil, fmt.Errorf("%s isn't loaded yet", name)
 	case l.broken != nil:
 		return nil, nil, *l.broken
+	default:
+		return o, l.x, nil
 	}
-	return o, o.own().listed.Load().x, nil
 }
 
 func (g *graph) trustRecord(name string) *trust.Record {
