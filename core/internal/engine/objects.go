@@ -19,6 +19,10 @@ type object interface {
 	define(g *graph)
 }
 
+func notLoaded() *problem.Problem {
+	return &problem.Problem{What: said.T("isn't loaded yet"), Severity: problem.Error}
+}
+
 type saver interface {
 	saved() any
 	restore(s atomicfile.States, key string) error
