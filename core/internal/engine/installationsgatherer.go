@@ -1,6 +1,7 @@
 package engine
 
 import (
+	"context"
 	"fmt"
 	"os"
 	"strings"
@@ -9,97 +10,39 @@ import (
 
 	"github.com/BorysSerbyn/autonomator/core/internal/programs"
 	"github.com/BorysSerbyn/autonomator/core/internal/streams"
+	"github.com/BorysSerbyn/autonomator/core/internal/trust"
 )
 
-var alwaysHeld, definedOnLoad []func(g *graph)
+func (g *graph) reload() error {
+	_, err := g.loadAgain()
+	return err
+}
 
-var alwaysReached []func(a *App) Dependencies
-
-func (g *graph) load(a *App) *graph {
+func (g *graph) loadAgain() (*App, error) {
 	g.loading.Lock()
 	defer g.loading.Unlock()
-	if was := g.on.Swap(a); was != nil && was != a {
-		was.forgetReading()
+	was := g.current()
+	a, err := Load(was.Layout.Config(), was.builtin, was.Plugins.Secrets)
+	if err != nil {
+		return nil, err
 	}
-	g.install()
-	for _, define := range definedOnLoad {
-		define(g)
-	}
-	g.refill()
+	a.readSettings()
+	a.graph = g
+	g.on.Store(a)
+	err = g.install()
+	g.defineAll()
 	g.forgetUnreached(g.reached())
-	return g
+	return a, err
 }
 
 func (g *graph) reached() map[string]bool {
-	a := g.current()
-	var ds Dependencies
-	for _, s := range stores {
-		all, _, _ := a.installed(s)
-		for _, x := range all {
-			ds = append(ds, x.Dependencies(a)...)
-		}
-	}
-	for _, more := range alwaysReached {
-		ds = append(ds, more(a)...)
-	}
 	out := map[string]bool{}
-	for _, n := range ds.walk(a) {
-		g.object(n.Dependency)
-		out[objectKey(n.Dependency)] = true
+	var heads []edge
+	for _, n := range installed[linked](g) {
+		heads = append(heads, n.edges()...)
 	}
-	return out
-}
-
-func (g *graph) install() {
-	g.mu.Lock()
-	g.installing = map[string]bool{}
-	g.mu.Unlock()
-	defer func() {
-		g.mu.Lock()
-		g.installed, g.installing = g.installing, nil
-		g.mu.Unlock()
-	}()
-	for _, held := range alwaysHeld {
-		held(g)
-	}
-	for _, s := range stores {
-		all, broken, err := g.current().installed(s)
-		if err != nil {
-			logf("%s: %v", s.Name(), err)
-		}
-		for _, x := range all {
-			s.holder(g, x.Name())
-		}
-		for _, b := range broken {
-			s.holder(g, b.Name)
-		}
-	}
-}
-
-func (g *graph) owner(name string) (owner, error) {
-	s := g.current().storeHaving(name)
-	if s == nil {
-		a := g.current()
-		a.forgetReading()
-		g.loading.Lock()
-		g.install()
-		g.loading.Unlock()
-		s = a.storeHaving(name)
-	}
-	if s == nil {
-		return nil, fmt.Errorf("nothing named %q is installed", name)
-	}
-	return s.holder(g, name), nil
-}
-
-func (g *graph) owners() []owner {
-	g.mu.Lock()
-	defer g.mu.Unlock()
-	var out []owner
-	for key, n := range g.kept {
-		if o, ok := n.(owner); ok && g.installed[key] {
-			out = append(out, o)
-		}
+	for _, n := range needsOf(heads) {
+		out[n.to.Key()] = true
 	}
 	return out
 }
@@ -120,4 +63,52 @@ func ownStream(l Layout, name string, args ...string) streams.Run {
 	return streams.Run{Stream: s, Key: strings.Join(args, "\x00"), Invoke: func() (programs.Invocation, error) {
 		return programs.Invocation{Executable: exe, Args: args, Dir: l.Data(), Env: os.Environ(), Log: logWriter{"stream " + name}}, err
 	}}
+}
+
+func (g *graph) owner(name string) (owner, error) {
+	if o := g.installedOwner(name); o != nil {
+		return o, nil
+	}
+	return nil, fmt.Errorf("nothing named %q is installed", name)
+}
+
+func (g *graph) installation(name string) (owner, Installation, error) {
+	o, err := g.owner(name)
+	if err != nil {
+		return nil, nil, err
+	}
+	switch l := o.own().listed.Load(); {
+	case l == nil:
+		return nil, nil, fmt.Errorf("%s isn't loaded yet", name)
+	case l.broken != nil:
+		return nil, nil, *l.broken
+	default:
+		return o, l.x, nil
+	}
+}
+
+func (g *graph) trustRecord(name string) *trust.Record {
+	if o := g.installedOwner(name); o != nil {
+		return o.own().trusted.Load()
+	}
+	return nil
+}
+
+func (g *graph) installedOwner(name string) owner {
+	for _, o := range installed[owner](g) {
+		if o.Name() == name {
+			return o
+		}
+	}
+	return nil
+}
+
+func (g *graph) changed(ctx context.Context) error {
+	g.judging.Lock()
+	told := g.told
+	g.judging.Unlock()
+	if told == nil {
+		return g.reload()
+	}
+	return told(ctx)
 }

@@ -8,7 +8,6 @@ import (
 	"os"
 	"path/filepath"
 
-	"github.com/BorysSerbyn/autonomator/core/internal/filelock"
 	"github.com/BorysSerbyn/autonomator/core/internal/notifications"
 	"github.com/BorysSerbyn/autonomator/core/internal/runstatus"
 	"github.com/BorysSerbyn/autonomator/core/internal/secrets"
@@ -16,7 +15,7 @@ import (
 )
 
 func oneStateFile(a *App, _ secrets.Store) error {
-	st, running := a.savedState(), filelock.Held(a.Layout.DaemonLock())
+	g, held := a.state()
 	var moved []string
 	var failed []error
 	move := func(path string, into func(raw []byte) error) {
@@ -24,8 +23,8 @@ func oneStateFile(a *App, _ secrets.Store) error {
 		if errors.Is(err, fs.ErrNotExist) {
 			return
 		}
-		if err == nil && running {
-			err = errors.New("left for the daemon, which moves it when it next starts")
+		if err == nil {
+			err = held
 		}
 		if err == nil {
 			err = into(raw)
@@ -37,18 +36,15 @@ func oneStateFile(a *App, _ secrets.Store) error {
 		moved = append(moved, path, path+".lock")
 	}
 	move(a.Layout.RunFacts(), func(raw []byte) error {
-		return intoOwners(raw, "hooks", st.g, func(o owner, r runstatus.Ran) {
-			if x, ok := o.(*automation); ok {
-				x.changeRuns(func(had *runstatus.Ran) {
-					if *had == (runstatus.Ran{}) {
-						*had = r
-					}
-				})
+		return intoOwners(raw, "hooks", g, func(o owner, r runstatus.Ran) {
+			if x, ok := o.(*automation); ok && x.hook.LastRun() == nil && x.catchingUp.Load() == nil {
+				x.hook.last.Store(r.LastRun)
+				x.catchingUp.Store(r.CatchingUp)
 			}
 		})
 	})
 	move(a.Layout.Trust(), func(raw []byte) error {
-		return intoOwners(raw, "routines", st.g, func(o owner, r trust.Record) {
+		return intoOwners(raw, "routines", g, func(o owner, r trust.Record) {
 			o.own().trusted.CompareAndSwap(nil, &r)
 		})
 	})
@@ -61,15 +57,15 @@ func oneStateFile(a *App, _ secrets.Store) error {
 		if err := json.Unmarshal(raw, &f); err != nil {
 			return err
 		}
-		if len(st.g.notes().own().Notifications) == 0 {
-			st.g.notes().notes.Store(&f)
+		if len(g.top().own().Notifications) == 0 {
+			g.top().notes.Store(&f)
 		}
 		return nil
 	})
 	if len(moved) == 0 {
 		return errors.Join(failed...)
 	}
-	if err := st.save(); err != nil {
+	if err := g.save(); err != nil {
 		return err
 	}
 	for _, path := range moved {
@@ -90,7 +86,7 @@ func intoOwners[T any](raw []byte, field string, g *graph, put func(o owner, v T
 		}
 	}
 	for name, v := range old {
-		if o, err := g.owner(name); err == nil {
+		if o := g.installedOwner(name); o != nil {
 			put(o, v)
 		}
 	}

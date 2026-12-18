@@ -6,7 +6,6 @@ import (
 	"errors"
 	"fmt"
 	"io/fs"
-	"maps"
 	"os"
 	"path/filepath"
 	"slices"
@@ -246,7 +245,7 @@ func (e *Entry) Public() *Entry {
 	p := &Entry{Run: e.Run}
 	p.SessionID, p.Folder, p.Backend, p.Deadline, p.QueuedAt, p.Dismissed = "", "", "", nil, nil, false
 	if r := e.Result; r != nil {
-		p.Result = &llm.Result{Text: r.Text, Outcome: r.Outcome, Reason: r.Reason, DryRun: r.DryRun, Writes: []llm.Write{}}
+		p.Result = &llm.Result{Text: r.Text, Outcome: r.Outcome, Reason: r.Reason, DryRun: r.DryRun}
 	}
 	if x := e.Program; x != nil {
 		p.Program = &programs.Execution{ExitCode: x.ExitCode, Summary: x.Summary, DryRun: x.DryRun}
@@ -300,9 +299,6 @@ func read(path string) (*Entry, error) {
 	}
 	e.ID, e.Occurrence, e.Outcome, e.Reason, e.ReasonSays = r.ID, r.Occurrence, r.Outcome, r.Reason, r.ReasonSays
 	e.Health = e.Outcome.Health()
-	if e.Result != nil && e.Result.Writes == nil {
-		e.Result.Writes = []llm.Write{}
-	}
 	return &e, nil
 }
 
@@ -362,58 +358,10 @@ func Scan(dir, hook string, since time.Time, visit func(Brief)) error {
 	return first
 }
 
-func Dismissed(path string) (map[string]time.Time, error) {
-	dismissed := map[string]time.Time{}
-	b, err := os.ReadFile(path)
-	if errors.Is(err, fs.ErrNotExist) {
-		return dismissed, nil
-	}
-	if err != nil {
-		return nil, err
-	}
-	return dismissed, json.Unmarshal(b, &dismissed)
-}
-
-func Dismiss(path string, occurrences []string, now, keep time.Time) error {
-	dismissed, err := Dismissed(path)
-	if err != nil {
-		return err
-	}
-	maps.DeleteFunc(dismissed, func(_ string, at time.Time) bool { return at.Before(keep) })
-	for _, occ := range occurrences {
-		dismissed[occ] = now
-	}
-	return atomicfile.WriteJSON(path, dismissed)
-}
-
 func Recorded(dir, name, occurrence string, since time.Time) (bool, error) {
 	found := false
 	err := Scan(dir, name, since, func(r Brief) { found = found || r.Occurrence == occurrence })
 	return found, err
-}
-
-func Backfilled(path string) ([]time.Time, error) {
-	var at []time.Time
-	b, err := os.ReadFile(path)
-	if errors.Is(err, fs.ErrNotExist) {
-		return nil, nil
-	}
-	if err != nil {
-		return nil, err
-	}
-	return at, json.Unmarshal(b, &at)
-}
-
-func SetBackfilled(path string, at []time.Time) error {
-	slices.SortFunc(at, time.Time.Compare)
-	at = slices.CompactFunc(at, time.Time.Equal)
-	if len(at) == 0 {
-		if err := os.Remove(path); err != nil && !errors.Is(err, fs.ErrNotExist) {
-			return err
-		}
-		return nil
-	}
-	return atomicfile.WriteJSON(path, at)
 }
 
 func (e *Entry) Qualify(of func(*string)) {

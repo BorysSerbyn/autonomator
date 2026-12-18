@@ -21,49 +21,44 @@ type TrustReview struct {
 type reviewAsked struct{ Name string }
 
 func (a *App) ReviewTrust(x Installation) (*TrustReview, error) {
+	if err := a.Changed(); err != nil {
+		return nil, err
+	}
 	r, err := answered[TrustReview](a, &reviewAsked{x.Name()})
 	return &r, err
 }
 
 func (q *reviewAsked) answer(_ context.Context, g *graph) (any, error) {
-	a := g.current()
-	x, err := a.findInstallation(q.Name)
+	o, x, err := g.installation(q.Name)
 	if err != nil {
 		return nil, err
 	}
-	t, err := x.turnOn(a)
+	t, err := x.turnOn(g.current())
 	if err != nil {
 		return nil, err
 	}
-	records, err := a.trustRecords()
-	if err != nil {
-		return nil, err
-	}
-	rv, err := a.reviewIn(records, x)
-	if err != nil {
-		return nil, err
+	rv := o.own().review()
+	if rv.Problem != nil && rv.Why.IsZero() {
+		return nil, &said.Error{Text: rv.Problem.What}
 	}
 	r := TrustReview{Trusted: rv.Trusted, Changes: rv.Changes, TurnOn: t, Approval: rv.Approval, Approvals: map[string]trust.Approval{}}
 	if !rv.Trusted {
 		r.Approvals[x.Name()] = rv.Approval
 	}
-	for _, p := range g.unmet(x.Dependencies(a)) {
+	for _, p := range unmetIn(o.Below()) {
 		if p.Fix.IsZero() {
 			r.Unmet = append(r.Unmet, p.What)
 		} else {
 			r.Unmet = append(r.Unmet, said.T(p.What, " (fix: ", p.Fix, ")"))
 		}
 	}
-	for _, n := range x.Dependencies(a).walk(a) {
-		if _, seen := r.Approvals[n.Name()]; seen || n.untrusted(a).IsZero() {
+	for _, n := range needsBelow(o) {
+		y, ok := n.to.(owner)
+		if _, seen := r.Approvals[n.to.Name()]; seen || !ok {
 			continue
 		}
-		y, err := a.findInstallation(n.Name())
-		if err != nil {
-			continue
-		}
-		if rv, err := a.reviewIn(records, y); err == nil {
-			r.Approvals[y.Name()], r.Also = rv.Approval, append(r.Also, n.called()+" "+n.Name())
+		if rv := y.own().review(); !rv.Why.IsZero() {
+			r.Approvals[n.to.Name()], r.Also = rv.Approval, append(r.Also, n.to.called()+" "+n.to.Name())
 		}
 	}
 	r.Trusted = r.Trusted && len(r.Also) == 0
@@ -108,7 +103,7 @@ func (a *App) ApplyTrust(x Installation, r *TrustReview, resume bool) (said.Text
 		}
 		done = append(done, r.TurnOn.Resumed)
 	}
-	after, err := a.ReviewTrust(x)
+	after, err := answered[TrustReview](a, &reviewAsked{name})
 	if err != nil {
 		return said.Text{}, err
 	}

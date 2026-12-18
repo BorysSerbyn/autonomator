@@ -3,6 +3,7 @@ package llm
 import (
 	"context"
 	"errors"
+	"slices"
 	"strings"
 	"testing"
 
@@ -117,13 +118,8 @@ func TestEachAccountsToolReachesItsServer(t *testing.T) {
 		if !dryRun && (got["chat-work__post"] != "chat-work" || got["chat__post"] != "chat") {
 			t.Fatalf("writes went to %v", got)
 		}
-		if len(res.Writes) != 2 {
-			t.Fatalf("writes: %+v", res.Writes)
-		}
-		for _, w := range res.Writes {
-			if w.Tool != w.Server+"/post" {
-				t.Errorf("write recorded as %s on %s", w.Tool, w.Server)
-			}
+		if writes := slices.DeleteFunc(slices.Clone(res.Calls), func(c Call) bool { return !c.Write }); len(writes) != 2 {
+			t.Fatalf("writes: %+v", writes)
 		}
 		for _, c := range res.Calls {
 			if !strings.HasPrefix(c.Tool, c.Server+"/") {

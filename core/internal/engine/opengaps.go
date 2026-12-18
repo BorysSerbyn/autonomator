@@ -2,6 +2,8 @@ package engine
 
 import (
 	"fmt"
+	"maps"
+	"slices"
 	"time"
 
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/gaps"
@@ -18,21 +20,75 @@ func gapFooting(x *Automation, c RunConfig) string {
 	if !c.StandsAlone {
 		return ""
 	}
-	return fmt.Sprintf("%s %s %v", c.CatchUpWindow, c.Schedule, x.trigger.stream())
+	stream := ""
+	if on := x.On(); on != nil {
+		stream = on.Stream
+	}
+	return fmt.Sprintf("%s %s %s", c.CatchUpWindow, c.Schedule, stream)
+}
+
+type gapMarks struct {
+	Dismissed  map[string]time.Time `json:"dismissed,omitempty"`
+	Backfilled []time.Time          `json:"backfilled,omitempty"`
+}
+
+func (m gapMarks) with(o gapMarks) gapMarks {
+	out := gapMarks{Dismissed: maps.Clone(o.Dismissed), Backfilled: slices.CompactFunc(slices.SortedFunc(slices.Values(slices.Concat(m.Backfilled, o.Backfilled)), time.Time.Compare), time.Time.Equal)}
+	if out.Dismissed == nil && len(m.Dismissed) > 0 {
+		out.Dismissed = map[string]time.Time{}
+	}
+	maps.Copy(out.Dismissed, m.Dismissed)
+	return out
+}
+
+func (n *automation) marked() gapMarks {
+	if m := n.marks.Load(); m != nil {
+		return *m
+	}
+	return gapMarks{}
+}
+
+type gapsReading struct{ meanwhile []func(open *gaps.Open) }
+
+func (g *graph) readingGaps(n *automation) (*gapsReading, gapMarks) {
+	g.judging.Lock()
+	defer g.judging.Unlock()
+	r := &gapsReading{}
+	n.reading = append(n.reading, r)
+	return r, n.marked()
+}
+
+func (n *automation) gapsRead(r *gapsReading, held openGaps) {
+	n.reading = slices.DeleteFunc(n.reading, func(o *gapsReading) bool { return o == r })
+	if held.open == nil {
+		return
+	}
+	if held.footing != "" {
+		for _, change := range r.meanwhile {
+			change(held.open)
+		}
+	}
+	n.holdGaps(&held)
 }
 
 func (n *automation) changeGaps(change func(open *gaps.Open)) {
+	for _, r := range n.reading {
+		r.meanwhile = append(r.meanwhile, change)
+	}
 	held := n.gaps.Load()
 	if held == nil || held.footing == "" {
 		return
 	}
 	open := held.open.Clone()
 	change(open)
-	n.gaps.Store(&openGaps{footing: held.footing, open: open})
+	n.holdGaps(&openGaps{footing: held.footing, open: open})
 }
 
-func shownGaps(open *gaps.Open, c RunConfig, last *runstatus.Run, now time.Time) []runstatus.Gap {
-	return open.Shown(now, c.CatchUpWindow, c.Staleness, last)
+func (n *automation) holdGaps(held *openGaps) {
+	n.gaps.Store(held)
+	m := n.marked()
+	m.Backfilled = slices.DeleteFunc(slices.Clone(m.Backfilled), func(at time.Time) bool { return held.open.Closed(occurrence.Key(at), at) })
+	n.marks.Store(&m)
 }
 
 func (n *automation) openGaps(now time.Time) []runstatus.Gap {
@@ -40,18 +96,5 @@ func (n *automation) openGaps(now time.Time) []runstatus.Gap {
 	if held == nil || def == nil || def.broken != nil {
 		return []runstatus.Gap{}
 	}
-	return shownGaps(held.open, def.config, n.hook.LastRun(), now)
-}
-
-func (n *automation) recorded(occurrence string) bool {
-	if last := n.hook.LastRun(); last != nil && last.Occurrence == occurrence && last.Outcome != runstatus.OutcomeRunning && last.Outcome != runstatus.OutcomeQueued {
-		return true
-	}
-	held := n.gaps.Load()
-	return held != nil && held.open.Recorded(occurrence)
-}
-
-func (n *automation) gapClosed(at time.Time) bool {
-	held := n.gaps.Load()
-	return held != nil && held.open.Closed(occurrence.Key(at), at)
+	return held.open.Shown(now, def.config.CatchUpWindow, def.config.Staleness, n.hook.LastRun())
 }

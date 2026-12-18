@@ -42,6 +42,7 @@ func addApp(t *testing.T, a *App, name, running, start string, trusted bool) {
 	if _, err := a.AddExternalApp(store.Writers(), name, appFolder(t, t.TempDir(), running, start), false); err != nil {
 		t.Fatal(err)
 	}
+	a.LoadInstallations()
 	if trusted {
 		x, err := a.Installation(Apps, name)
 		if err != nil {
@@ -157,6 +158,13 @@ func TestTheDaemonKeepsAppsOpen(t *testing.T) {
 	if _, err := a.Delete(store.Writers(), Apps, "bridge-app"); err == nil || !strings.Contains(err.Error(), "needed by backup, standup") {
 		t.Fatalf("deleted an app in use: %v", err)
 	}
+	if err := os.WriteFile(backup.Path(), []byte("needs: [\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	told(t, a)
+	if _, err := a.Delete(store.Writers(), Apps, "bridge-app"); err == nil || !strings.Contains(err.Error(), "needed by standup:") {
+		t.Fatalf("an automation that doesn't load still needs what it needed: %v", err)
+	}
 }
 
 func TestWhatKeepsAnAppFromOpening(t *testing.T) {
@@ -170,7 +178,10 @@ func TestWhatKeepsAnAppFromOpening(t *testing.T) {
 	}
 	about := func() problem.Problem {
 		t.Helper()
-		ps := a.Assess(hook).Problems
+		if err := readAppRunning(context.Background(), a, a.graph.externalApp("cal-app")); err != nil {
+			t.Fatal(err)
+		}
+		ps := a.Assess(hook).Problems()
 		if len(ps) != 1 {
 			return problem.Problem{What: said.T("none")}
 		}
@@ -185,7 +196,7 @@ func TestWhatKeepsAnAppFromOpening(t *testing.T) {
 			func() { addApp(t, a, "cal-app", "[ -e '"+marker+"' ]\n", "true\n", false) }},
 		{"untrusted, opened by hand", "the app cal-app isn't trusted (not trusted yet)", "autono apps trust cal-app",
 			func() { touch(t, marker) }},
-		{"trusted, not running", "the stream cal needs cal-app running", "autono apps open cal-app", func() {
+		{"trusted, not running", "the app cal-app isn't running", "autono apps open cal-app", func() {
 			_ = os.Remove(marker)
 			d, _ := a.FindExternalApp("cal-app")
 			if err := a.Trust(ExternalAppInstallation(d)); err != nil {
@@ -201,7 +212,7 @@ func TestWhatKeepsAnAppFromOpening(t *testing.T) {
 			t.Errorf("%s: %+v", c.name, p)
 		}
 	}
-	if ps := a.held().unmet(Dependencies{{ExternalApp{"nowhere"}, false}}); len(ps) != 1 || ps[0].What.String() != "the app nowhere isn't installed" {
+	if ps := unmetIn([]Node{keep(a.graph, &ExternalApp{name: "nowhere"})}); len(ps) != 1 || ps[0].What.String() != "the app nowhere isn't installed" {
 		t.Errorf("a program's missing app: %+v", ps)
 	}
 }
@@ -217,14 +228,14 @@ func TestAShippedAppIsInstalledWhenFirstNeeded(t *testing.T) {
 	product.TemplatesDir = root
 	t.Cleanup(func() { product.TemplatesDir = was })
 	a := testApp(t)
-	if p := a.held().blocking(ExternalApp{"imcp"}); p != nil {
+	if p := blocking(keep(a.graph, &ExternalApp{name: "imcp"})); p != nil {
 		t.Fatalf("an app its template installs is unmet: %+v", p)
 	}
-	if _, err := (ExternalApp{"imcp"}).Resolve(context.Background(), a, false, claim{}); err != nil {
+	if _, err := a.graph.externalApp("imcp").resolve(context.Background(), a, false, claim{}); err != nil {
 		t.Fatal(err)
 	}
 	recs, err := a.installStore().Load()
-	if _, p, _ := (ExternalApp{"imcp"}).state(a); err != nil || p != nil || recs.Installs["imcp"].Template != "apps/imcp" {
+	if _, p := a.graph.externalApp("imcp").state(); err != nil || p != nil || recs.Installs["imcp"].Template != "apps/imcp" {
 		t.Fatalf("not installed, trusted and recorded: %+v %+v %v", p, recs.Installs, err)
 	}
 }
@@ -291,7 +302,7 @@ func TestARunningScriptThatAnswersNeitherYesNorNoIsAnError(t *testing.T) {
 	a := testApp(t)
 	log := filepath.Join(t.TempDir(), "started")
 	addApp(t, a, "cal-app", "exit 3\n", "echo >> '"+log+"'\n", true)
-	if err := a.OpenExternalApp(context.Background(), "cal-app"); err == nil || !strings.Contains(err.Error(), "neither 0 (running) nor 1") || starts(log) != 0 {
+	if err := a.openUnheld(context.Background(), "cal-app"); err == nil || !strings.Contains(err.Error(), "neither 0 (running) nor 1") || starts(log) != 0 {
 		t.Fatalf("opened on a broken answer: %v, %d starts", err, starts(log))
 	}
 	d, _ := a.FindExternalApp("cal-app")
@@ -311,8 +322,9 @@ func TestAProblemIsSaidOnceWhateverPathsLeadToIt(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
+		a.LoadInstallations()
 		var out []string
-		for _, p := range a.held().unmet(hook.Dependencies(a)) {
+		for _, p := range unmetIn(ok(a.graph.automationNamed(hook.Name()))(t).Below()) {
 			out = append(out, p.What.String())
 		}
 		return out
@@ -345,7 +357,28 @@ func TestAnUntrustedAppBehindAPausedStreamAsksForTurningOn(t *testing.T) {
 	if v := viewOf(t, a, hook); v.Trusted || !v.Actions.Has("turn-on") || !strings.Contains(v.Untrusted.String(), "cal-app") {
 		t.Fatalf("a plain Turn On would trust the app behind its paused stream unseen: %+v", v)
 	}
-	if a.isOn(hook) {
+	if ok(a.graph.automationNamed(hook.Name()))(t).isOn() {
 		t.Fatal("the keeper sees it trusted and on")
+	}
+}
+
+func TestAnAppNotLoadedYetIsntTrustedOrAsked(t *testing.T) {
+	a := testApp(t)
+	asked := filepath.Join(t.TempDir(), "asked")
+	appFolder(t, filepath.Join(a.Layout.Apps(), "late-app"), "echo >> '"+asked+"'\n", "true\n")
+	if v := ok(a.AppView("late-app"))(t); v.Trusted || v.Problem.IsZero() || starts(asked) != 0 {
+		t.Fatalf("an app the daemon hasn't loaded is shown as usable, or its running script ran: %+v, %d runs", v, starts(asked))
+	}
+	src := t.TempDir()
+	writeExe(t, src, "watch", "true\n")
+	desc := filepath.Join(src, store.StreamFile)
+	if err := os.WriteFile(desc, []byte("mode: live\nexecutable: ./watch\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := store.StreamsIn(a.Layout.Streams()).Add("late-stream", desc, false); err != nil {
+		t.Fatal(err)
+	}
+	if v := ok(a.StreamView("late-stream"))(t); v.Trusted || v.Problem.IsZero() {
+		t.Fatalf("a stream the daemon hasn't loaded is shown as trusted: %+v", v)
 	}
 }

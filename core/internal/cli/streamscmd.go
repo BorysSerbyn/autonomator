@@ -170,7 +170,7 @@ func newStreamsAddCmd(update bool) *cobra.Command {
 					name, w.Path, product.Command, product.Command, name, hint))
 			}
 			text := fmt.Sprintf("Updated the stream %s (%s).", name, w.Path)
-			if why, err := a.Untrusted(engine.StreamInstallation(w)); err == nil && !why.IsZero() {
+			if why, err := untrustedNow(a, engine.StreamInstallation(w)); err == nil && !why.IsZero() {
 				text += " It isn't trusted: " + views.Say(why)
 			}
 			v, err := a.StreamView(name)
@@ -220,7 +220,7 @@ func newStreamsDismissCmd() *cobra.Command {
 		Args: cobra.ExactArgs(1),
 		RunE: withApp(func(cmd *cobra.Command, a *engine.App, args []string) error {
 			name := args[0]
-			if err := a.DismissStreamError(cmd.Context(), name); err != nil {
+			if err := a.DismissStreamError(name); err != nil {
 				return err
 			}
 			return emit(cmd, Change{Name: name}, "Dismissed the stream "+name+"'s last error.")
@@ -244,11 +244,15 @@ func newStreamsTrustCmd() *cobra.Command {
 			if err != nil {
 				return err
 			}
+			r, err := a.ReviewTrust(x)
+			if err != nil {
+				return err
+			}
 			view := func() (any, error) {
 				v, err := a.StreamView(x.Name())
 				return views.Stream(v), err
 			}
-			return trustFlow(cmd, a, x, trusting{yes: yes, check: check, what: " to run", view: view, describe: func() error {
+			return trustFlow(cmd, a, x, r, trusting{yes: yes, check: check, what: " to run", view: view, describe: func() error {
 				v, err := a.StreamView(x.Name())
 				if err != nil || wantsJSON(cmd) {
 					return err

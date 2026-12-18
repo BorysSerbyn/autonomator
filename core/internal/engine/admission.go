@@ -45,10 +45,15 @@ func (r *automationAction) paused(a *App, occ occurrence.Actual) string {
 	if occ.Origin() != occurrence.OnEvent {
 		return ""
 	}
-	if on, err := a.Enabled(r.x); err == nil && !on {
+	if !r.c.Enabled || r.n.pausedPastRate.Load() != nil {
 		return "it's paused"
 	}
-	return r.x.trigger.stream().paused(a)
+	if on := r.x.On(); on != nil {
+		if s, _ := known(a.graph, &Stream{name: on.Stream}); s.held() {
+			return "paused"
+		}
+	}
+	return ""
 }
 
 func (r *automationAction) admit(ctx context.Context, a *App, d dispatch.Due) (occurrence.Actual, bool) {
@@ -111,7 +116,7 @@ func (r *automationAction) rated(a *App, occ occurrence.Actual) (occurrence.Actu
 }
 
 func (r *automationAction) pause(a *App, occ occurrence.Actual, n int, loop bool) {
-	x, rate, name := r.x, r.c.Rate, r.x.Name()
+	rate, name := r.c.Rate, r.x.Name()
 	cause := ""
 	if loop {
 		cause = "; its action may be setting it off again (a loop)"
@@ -119,14 +124,8 @@ func (r *automationAction) pause(a *App, occ occurrence.Actual, n int, loop bool
 	why := said.F("it was due to run %d times in the last hour, more than %d times its rate (%d an hour)%s", n, LoopFactor, rate, cause)
 	reason := said.T("paused: ", why, ". Resume it with `", said.Cmd(Hooks.Name(), "resume", name), "`")
 	logf("%s: %s", name, reason)
-	if err := a.setEnabled(x.Section(), name, x.Settings(), false); err != nil {
-		logf("%s: couldn't pause it: %v", name, err)
-	}
 	if err := a.change(&pausedPastRate{Name: name, Why: why}); err != nil {
 		logf("%s: couldn't keep why it was paused: %v", name, err)
-	}
-	if a.passNow != nil {
-		a.passNow()
 	}
 	now := time.Now()
 	recordRun(a, occ, runstatus.Run{StartedAt: now, FinishedAt: &now, Outcome: runstatus.OutcomeSkipped, Reason: reason.String()})
@@ -209,9 +208,6 @@ func stoppedWaiting(queuedAt *time.Time, reason string) runstatus.Run {
 }
 
 func recordMissed(a *App, occ occurrence.Actual, run runstatus.Run) {
-	if n, err := a.held().automationNamed(occ.Hook()); err != nil || n.recorded(occ.Key()) {
-		return
-	}
 	if done, err := history.Recorded(a.Layout.History(), occ.Hook(), occ.Key(), occ.At()); err != nil || done {
 		return
 	}
@@ -226,15 +222,15 @@ type wokeUp struct{ At time.Time }
 
 func (c *wokeUp) Apply(g *graph) error {
 	g.top().woke.Store(&c.At)
+	g.regather.Store(true)
 	return nil
 }
 
 func (a *App) untilSettled(ctx context.Context, name string) bool {
-	st := a.kept()
-	if st == nil {
+	if a.graph == nil {
 		return true
 	}
-	woke := st.g.top().woke.Load()
+	woke := a.graph.top().woke.Load()
 	if woke == nil {
 		return true
 	}

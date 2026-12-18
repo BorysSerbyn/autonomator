@@ -256,7 +256,7 @@ func newClockUpdateCmd(g group) *cobra.Command {
 					out.Enabled = &c.Enabled
 					text = fmt.Sprintf("Updated %s (%s); enabled: %v.", name, path, c.Enabled)
 				}
-				if why, err := a.Untrusted(x); err == nil && !why.IsZero() {
+				if why, err := untrustedNow(a, x); err == nil && !why.IsZero() {
 					text += " It isn't trusted: " + views.Say(why)
 				}
 			}
@@ -402,3 +402,10 @@ func fileExists(path string) bool {
 }
 
 func ownTrust(v views.HookView, p runstatus.Problem) bool { return p.Setup && p.Text == v.Untrusted }
+
+func untrustedNow(a *engine.App, x engine.Installation) (said.Text, error) {
+	if err := a.Changed(); err != nil {
+		return said.Text{}, err
+	}
+	return a.Untrusted(x)
+}

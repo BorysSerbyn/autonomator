@@ -40,22 +40,22 @@ func (a *App) secretEnv(secretPrefix, name string, secrets []programs.Secret, va
 	return nil
 }
 
-type SignIn struct{ name string }
-
-func (s SignIn) Name() string           { return s.name }
-func (SignIn) Target() runstatus.Target { return runstatus.Target{Action: "show-setup"} }
-
-func (SignIn) outcome() runstatus.Outcome { return runstatus.OutcomeNeedsReauth }
-func (SignIn) untrusted(*App) said.Text   { return said.Text{} }
-func (SignIn) called() string             { return "sign-in" }
-func (s SignIn) describe(a *App, r *DependencyFacts) {
-	v := s.view(a, dependents{})
-	r.SignIn = &v
+type SignIn struct {
+	name  string
+	state atomic.Pointer[signInReading]
+	met
 }
 
-type signInObject struct {
-	def   SignIn
-	state atomic.Pointer[signInReading]
+func (s *SignIn) Name() string           { return s.name }
+func (s *SignIn) Key() string            { return dependencyKey(s) }
+func (*SignIn) Target() runstatus.Target { return runstatus.Target{Action: "show-setup"} }
+func (*SignIn) Below() []Node            { return nil }
+
+func (*SignIn) outcome() runstatus.Outcome { return runstatus.OutcomeNeedsReauth }
+func (*SignIn) called() string             { return "sign-in" }
+func (s *SignIn) describe(_ *App, r *DependencyFacts) {
+	v := s.view(dependents{})
+	r.SignIn = &v
 }
 
 type signInReading struct {
@@ -64,24 +64,9 @@ type signInReading struct {
 	state  signin.State
 }
 
-func (s SignIn) object() object { return &signInObject{def: s} }
-
-func (o *signInObject) Name() string             { return o.def.name }
-func (o *signInObject) Target() runstatus.Target { return o.def.Target() }
-func (o *signInObject) Below() []Node            { return nil }
-func (o *signInObject) definition() Dependency   { return o.def }
-
-func (o *signInObject) gather(ctx context.Context, a *App) error {
-	if o.state.Load() != nil {
-		return nil
-	}
-	return readSignIn(ctx, a, o)
-}
-
-func readSignIn(_ context.Context, a *App, n Node) error {
-	o := n.(*signInObject)
+func readSignIn(_ context.Context, a *App, o *SignIn) error {
 	set := a.SignIns()
-	x, found := set.Find(o.def.name)
+	x, found := set.Find(o.name)
 	st := signin.State{SignedIn: true}
 	if found {
 		st = set.State(x)
@@ -100,40 +85,27 @@ func readSignIn(_ context.Context, a *App, n Node) error {
 	return nil
 }
 
-func (g *graph) readSignIns(ctx context.Context) {
-	for _, n := range g.of(SignIn{}.called()) {
-		_ = readSignIn(ctx, g.current(), n)
-	}
-}
-
-func (o *signInObject) Problems() []problem.Problem {
-	if r := o.state.Load(); r != nil && r.found && !r.state.SignedIn {
-		return []problem.Problem{{What: said.T(o.def.name + " isn't signed in"), Fix: SignInFix(o.def.name), Severity: problem.Error, Setup: true, Blocks: true}}
+func (s *SignIn) Problems() []problem.Problem {
+	if r := s.state.Load(); r != nil && r.found && !r.state.SignedIn {
+		return []problem.Problem{{What: said.T(s.name + " isn't signed in"), Fix: SignInFix(s.name), Severity: problem.Error, Setup: true, Blocks: true}}
 	}
 	return nil
 }
 
-func (g *graph) signIn(name string) *signInReading {
-	g.mu.Lock()
-	o, _ := g.kept[objectKey(SignIn{name})].(*signInObject)
-	g.mu.Unlock()
-	if o == nil {
-		return nil
+func (g *graph) holdSignIns() {
+	for _, x := range g.current().SignIns().List {
+		g.hold(&SignIn{name: x.Name})
 	}
-	return o.state.Load()
 }
 
-func everySignIn(a *App) Dependencies {
-	var ds Dependencies
-	for _, x := range a.SignIns().List {
-		ds.Add(SignIn{x.Name}, false)
-	}
-	return ds
+func (g *graph) signIn(name string) *SignIn {
+	s, _ := known(g, &SignIn{name: name})
+	return s
 }
 
-func (s SignIn) view(a *App, users dependents) SignInFacts {
+func (s *SignIn) view(users dependents) SignInFacts {
 	v := SignInFacts{Name: s.name, SignedIn: true, Fix: SignInFix(s.name), Dependents: users.on(s)}
-	if r := a.held().signIn(s.name); r != nil && r.found {
+	if r := s.state.Load(); r != nil && r.found {
 		v.SignedIn, v.Problem, v.AccountOf, v.Kind = r.state.SignedIn && r.state.Problem == "", r.state.Problem, r.signIn.AccountOf, r.signIn.Kind
 	}
 	if !v.SignedIn {
@@ -151,15 +123,15 @@ func (a *App) SignInViews() ([]SignInFacts, error) {
 }
 
 func (*signInsAsked) answer(_ context.Context, g *graph) (any, error) {
-	a := g.current()
-	set, users := a.SignIns(), a.dependents()
+	set, users := g.current().SignIns(), g.dependents()
 	out := []SignInFacts{}
 	for _, x := range set.List {
-		if r := g.signIn(x.Name); r != nil && x.Listed(r.state) {
-			out = append(out, SignIn{x.Name}.view(a, users))
+		s := g.signIn(x.Name)
+		if r := s.state.Load(); r != nil && x.Listed(r.state) {
+			out = append(out, s.view(users))
 		}
 	}
-	return out, users.err
+	return out, nil
 }
 
 func (a *App) SignIns() *signin.Set {

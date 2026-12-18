@@ -6,8 +6,6 @@ import (
 	"errors"
 	"io"
 	"reflect"
-	"slices"
-	"strings"
 	"sync/atomic"
 	"time"
 
@@ -45,7 +43,7 @@ func (a *App) PrintStatusEvents(ctx context.Context, w io.Writer, q StatusQuery)
 func (g *graph) reacting() *graph {
 	top := g.top()
 	top.streams = append(top.streams, watchingTheStatus(g.current().Layout))
-	for _, r := range g.reactors() {
+	for _, r := range installed[*reactor](g) {
 		top.owned = append(top.owned, r)
 	}
 	return g
@@ -54,21 +52,8 @@ func (g *graph) reacting() *graph {
 func (g *graph) holdReactors() {
 	heard := watchingTheStatus(g.current().Layout)
 	for name, react := range map[string]reactors.Reactor{"notify of status changes": reactors.Notifying, "log status changes": reactors.Logging} {
-		g.hold(reactorKey(name), func() Node { return newReactor(name, heard, react) })
+		g.hold(newReactor(name, heard, react))
 	}
-}
-
-func (g *graph) reactors() []*reactor {
-	g.mu.Lock()
-	defer g.mu.Unlock()
-	var out []*reactor
-	for key, n := range g.kept {
-		if r, ok := n.(*reactor); ok && g.installed[key] {
-			out = append(out, r)
-		}
-	}
-	slices.SortFunc(out, func(a, b *reactor) int { return strings.Compare(a.key(), b.key()) })
-	return out
 }
 
 func reactorKey(name string) string { return "reactor:" + name }
@@ -85,7 +70,7 @@ func newReactor(name string, heard streams.Run, react reactors.Reactor) *reactor
 	return n
 }
 
-func (n *reactor) key() string { return reactorKey(n.hook.Name) }
+func (n *reactor) Key() string { return reactorKey(n.hook.Name) }
 
 func (n *reactor) remembered() reactors.Memory {
 	if m := n.memory.Load(); m != nil {
@@ -126,10 +111,7 @@ func (r reacting) Run(_ context.Context, a *App, d dispatch.Due, note func(runst
 		m = r.n.react(m, &heard, outward{a})
 	}
 	if !reflect.DeepEqual(m, was) {
-		failed = append(failed, a.own(func(*graph) error {
-			r.n.memory.Store(&m)
-			return nil
-		}))
+		failed = append(failed, a.change(&remembered{Name: r.n.hook.Name, Memory: m}))
 	}
 	note(runOutcome(started, time.Now(), nil, errors.Join(failed...)))
 }
@@ -142,15 +124,26 @@ func (o outward) Notify(n notifications.Notification) bool {
 	if vals, err := o.a.Settings(); err == nil && !vals.Bool("runs.failure-notifications") {
 		return false
 	}
-	err := o.a.own(func(g *graph) error {
-		return g.changeNotes(func(f *notifications.File) error {
-			return f.Add(notifications.New(n, time.Now()), notificationKeep(o.a.Layout), 0)
-		})
-	})
-	if err != nil {
+	if _, err := o.a.notify(n, 0, time.Now()); err != nil {
 		logf("notify %s: %v", n.Title, err)
+		return false
 	}
-	return err == nil
+	return true
 }
 
 func (outward) Log(line string) { logf("%s", line) }
+
+type remembered struct {
+	Name   string
+	Memory reactors.Memory
+}
+
+func (c *remembered) Apply(g *graph) error {
+	for _, r := range installed[*reactor](g) {
+		if r.hook.Name == c.Name {
+			r.memory.Store(&c.Memory)
+			return nil
+		}
+	}
+	return errors.New("no reactor " + c.Name)
+}

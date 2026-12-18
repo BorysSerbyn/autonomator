@@ -41,6 +41,7 @@ func photosApp(t *testing.T, a *App) photos {
 	if _, err := a.AddExternalApp(store.Writers(), "photos", desc, false); err != nil {
 		t.Fatal(err)
 	}
+	a.LoadInstallations()
 	x, err := a.Installation(Apps, "photos")
 	if err != nil {
 		t.Fatal(err)
@@ -143,7 +144,7 @@ func TestAHoldKeepsAnAppClosedForItsRun(t *testing.T) {
 		t.Fatal(err)
 	}
 	_ = (&appKeeper{}).keep(context.Background(), a.reloaded(t), time.Now())
-	if err := a.OpenExternalApp(context.Background(), "photos"); err == nil || !strings.Contains(err.Error(), "held closed by backup") {
+	if err := a.openUnheld(context.Background(), "photos"); err == nil || !strings.Contains(err.Error(), "held closed by backup") {
 		t.Fatalf("opened while held: %v", err)
 	}
 	if starts(p.starts) != 0 {
@@ -238,7 +239,7 @@ func TestAClosedAppIsReopenedOnceNoHoldRemains(t *testing.T) {
 	}
 	live()
 	_ = recoverHolds(context.Background(), a)
-	if starts(p.starts) != 1 || len(a.held().closedApps()) != 0 {
+	if starts(p.starts) != 1 || len(a.graph.closedApps()) != 0 {
 		t.Fatalf("not reopened once the last hold was gone: %d starts", starts(p.starts))
 	}
 }
@@ -264,10 +265,10 @@ func TestWhatAHoldIsTrustedWith(t *testing.T) {
 	shutter := pluginapi.Plugin{Name: "shutter", Dependencies: []pluginapi.Dependency{pluginapi.App("photos").Off()}, InProcess: &pluginapi.InProcess{Serve: serving("shutter")}}
 	b := permApp(t, "", lens, shutter)
 	both := writePrompt(t, b, "both", "autonomator.servers: [lens, shutter]\n")
-	if !slices.ContainsFunc(b.Assess(both).Problems, func(p problem.Problem) bool {
+	if !slices.ContainsFunc(b.Assess(both).Problems(), func(p problem.Problem) bool {
 		return strings.HasPrefix(p.What.String(), "both: needs the app photos running and holds it closed")
 	}) {
-		t.Fatalf("a routine whose plugins need and hold one app: %+v", b.Assess(both).Problems)
+		t.Fatalf("a routine whose plugins need and hold one app: %+v", b.Assess(both).Problems())
 	}
 	if err := add("holds: [photos, albums]\n"); err != nil {
 		t.Fatal(err)
@@ -293,8 +294,8 @@ func TestWhatAHoldIsTrustedWith(t *testing.T) {
 
 func TestAFailedReopenStaysAProblemUntilTheAppRuns(t *testing.T) {
 	FastPolls(t)
-	judgingOnChange(t)
 	a := testApp(t)
+	judgingOnChange(t, a)
 	p := photosApp(t, a)
 	touch(t, p.broken)
 	finished(t, inBackground(a, trustedProgram(t, a, "backup", "holds: [photos]\n", "true\n"), false))

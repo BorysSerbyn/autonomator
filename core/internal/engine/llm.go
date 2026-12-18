@@ -233,7 +233,7 @@ func (l *promptAction) problems(a *App) []problem.Problem {
 	return out
 }
 
-func (l *promptAction) check(ctx context.Context, a *App, rd *Readiness) {
+func (l *promptAction) check(ctx context.Context, a *App, rd *readiness) {
 	if a.NoModel() != nil {
 		return
 	}
@@ -251,34 +251,34 @@ func (l *promptAction) approval(a *App) (trust.Approval, error) {
 	return trust.Approval{Surface: &trust.Surface{Servers: l.p.Servers, Tools: l.p.Tools, BuiltinTools: c.BuiltinTools, Folder: c.Folder, Plugins: l.p.Plugins}}, nil
 }
 
-func (rd *Readiness) CheckTools(ctx context.Context, a *App, r prompts.Prompt) {
-	if rd.broken || slices.ContainsFunc(r.Servers, func(s string) bool { _, ok := a.Plugins.Find(s); return !ok }) {
+func (rd *readiness) CheckTools(ctx context.Context, a *App, r prompts.Prompt) {
+	if rd.broken() || slices.ContainsFunc(r.Servers, func(s string) bool { _, ok := a.Plugins.Find(s); return !ok }) {
 		return
 	}
 	tools, err := llm.CheckTools(ctx, a.Connect(r, rd.Config.WorkFolder, ""), r.Servers, r.Tools)
 	rd.Tools = tools
 	for _, t := range tools {
 		if t.Reads() && slices.Contains(r.Outcome.Writes, t.Name) {
-			rd.Problems = append(rd.Problems, problem.Problem{What: said.T(prompts.Namespace + ".outcome.writes: " + t.Name + " isn't a write tool (" + t.Server + " marks it read-only)")})
+			rd.found = append(rd.found, problem.Problem{What: said.T(prompts.Namespace + ".outcome.writes: " + t.Name + " isn't a write tool (" + t.Server + " marks it read-only)")})
 		}
 	}
 	var nr *mcp.NeedsReauthError
 	switch {
 	case err == nil:
 	case !errors.As(err, &nr):
-		rd.Problems = append(rd.Problems, problem.Problem{What: said.T(err.Error())})
-	case a.held().blocking(SignIn{nr.Server}) == nil:
-		rd.Problems = append(rd.Problems, problem.Problem{What: said.T(err.Error()), Fix: said.T(said.Cmd("auth", "login", nr.Server))})
+		rd.found = append(rd.found, problem.Problem{What: said.T(err.Error())})
+	case blocking(a.graph.signIn(nr.Server)) == nil:
+		rd.found = append(rd.found, problem.Problem{What: said.T(err.Error()), Fix: said.T(said.Cmd("auth", "login", nr.Server))})
 	}
 }
 
-func (rd *Readiness) CheckModel(ctx context.Context, a *App, r prompts.Prompt) {
+func (rd *readiness) CheckModel(ctx context.Context, a *App, r prompts.Prompt) {
 	b, err := a.Backend()
-	if rd.broken || err != nil || b.ModelProblem(r.Model) != nil {
+	if rd.broken() || err != nil || b.ModelProblem(r.Model) != nil {
 		return
 	}
 	if p := problemOf(b.ReachModel(ctx, r.Model)); p != nil {
-		rd.Problems = append(rd.Problems, *p)
+		rd.found = append(rd.found, *p)
 	}
 }
 
@@ -361,7 +361,7 @@ func safeToRetry(res *llm.Result, builtinTools []string, err error) bool {
 	case res == nil:
 		return true
 	default:
-		return len(res.Writes) == 0
+		return !slices.ContainsFunc(res.Calls, func(c llm.Call) bool { return c.Write })
 	}
 }
 

@@ -40,9 +40,6 @@ func (wakeHeard) Run(_ context.Context, a *App, d dispatch.Due, note func(runsta
 		logf("the computer woke up (asleep %v)", ev.Data["asleep"])
 		err = a.change(&wokeUp{At: ev.At})
 	}
-	if a.gatherNow != nil {
-		a.gatherNow()
-	}
 	note(runOutcome(started, time.Now(), nil, err))
 }
 

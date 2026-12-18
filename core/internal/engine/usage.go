@@ -2,7 +2,6 @@ package engine
 
 import (
 	"context"
-	"errors"
 	"fmt"
 	"slices"
 	"time"
@@ -76,22 +75,19 @@ func (a *App) SetStatusLine(command string) (StatusLineOutput, error) {
 	return out, nil
 }
 
-func (n *appNode) spending() spent {
+func (n *appNode) spending() []spend {
 	if held := n.spent.Load(); held != nil {
 		return *held
 	}
-	return spent{}
+	return nil
 }
 
-func (n *appNode) spend(s spend) {
-	held := n.spending()
-	n.setSpent(held.window, append(slices.Clone(held.runs), s))
-}
+func (n *appNode) spend(s spend) { n.setSpent(append(slices.Clone(n.spending()), s)) }
 
-func (n *appNode) setSpent(window time.Duration, runs []spend) {
-	from := time.Now().Add(-max(window, usage.Week))
+func (n *appNode) setSpent(runs []spend) {
+	from := time.Now().Add(-usage.Week)
 	runs = slices.DeleteFunc(runs, func(s spend) bool { return s.StartedAt.Before(from) })
-	n.spent.Store(&spent{window: window, runs: runs})
+	n.spent.Store(&runs)
 }
 
 type spendAsked struct {
@@ -101,7 +97,7 @@ type spendAsked struct {
 
 func (q *spendAsked) answer(_ context.Context, g *graph) (any, error) {
 	runs := []usage.Run{}
-	for _, s := range g.top().spending().runs {
+	for _, s := range g.top().spending() {
 		if s.Backend == q.Backend && !s.StartedAt.Before(q.Since) {
 			runs = append(runs, s.Run)
 		}
@@ -109,47 +105,28 @@ func (q *spendAsked) answer(_ context.Context, g *graph) (any, error) {
 	return runs, nil
 }
 
-type spendRead struct {
-	Window time.Duration
-	Spent  []spend
-}
-
-func (c *spendRead) Apply(g *graph) error {
-	g.top().setSpent(c.Window, c.Spent)
-	return nil
-}
-
 func (a *App) readSpend() error {
-	vals, err := a.Settings()
-	if err != nil {
-		return err
+	if a.graph.top().spent.Load() != nil {
+		return nil
 	}
-	window, err := vals.Duration("llm.budget.window")
-	window = max(window, usage.Week)
-	if held := a.held().top().spent.Load(); err != nil || held != nil && held.window >= window {
-		return err
-	}
-	read, err := a.spentSince(time.Now().Add(-window))
-	return errors.Join(err, a.change(&spendRead{Window: window, Spent: read}))
-}
-
-func (a *App) spentSince(since time.Time) ([]spend, error) {
 	var read []spend
-	err := history.Scan(a.Layout.History(), "", since, func(b history.Brief) {
+	err := history.Scan(a.Layout.History(), "", time.Now().Add(-usage.Week), func(b history.Brief) {
 		if b.CostUSD > 0 {
 			read = append(read, spend{Run: usage.Run{StartedAt: b.StartedAt, CostUSD: b.CostUSD}, Backend: b.Backend})
 		}
 	})
-	return read, err
+	a.graph.top().setSpent(read)
+	return err
 }
 
 var measureUsage = func(ctx context.Context, a *App) (usage.Report, error) { return a.Usage(ctx, time.Now()) }
 
-func readUsage(ctx context.Context, a *App, n Node) error {
+func readUsage(ctx context.Context, a *App) error {
+	n := a.graph.top()
 	r, err := measureUsage(ctx, a)
 	if err != nil {
 		return err
 	}
-	n.(*appNode).usage.Store(&r)
+	n.usage.Store(&r)
 	return nil
 }

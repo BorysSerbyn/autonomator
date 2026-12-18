@@ -3,10 +3,10 @@ package engine
 import (
 	"context"
 	"encoding/json"
-	"fmt"
 	"os"
 	"path/filepath"
 	"strings"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -29,7 +29,8 @@ func testApp(t testing.TB) *App {
 }
 
 func restarted(a *App) {
-	helds.Delete(a.Layout.Data())
+	owned.Delete(a.Layout.Data())
+	a.graph = nil
 	a.OwnState()
 }
 
@@ -52,14 +53,14 @@ func recordRan(t testing.TB, a *App, name string, run runstatus.Run) {
 
 func readRunsNow(t testing.TB, a *App) {
 	t.Helper()
-	if err := a.ReadRuns(); err != nil {
+	if err := readRuns(context.Background(), loaded(a).current()); err != nil {
 		t.Fatal(err)
 	}
 }
 
 func readGapsAt(t testing.TB, a *App, now time.Time) {
 	t.Helper()
-	a.held().load(a)
+	loaded(a)
 	all, _, err := a.Runnables()
 	if err != nil {
 		t.Fatal(err)
@@ -94,11 +95,7 @@ func record(a *App, occ occurrence.Actual, run runstatus.Run) {
 
 func daemonPass(t testing.TB, a *App) *pass {
 	t.Helper()
-	p, err := a.held().load(a).plan(time.Now())
-	if err != nil {
-		t.Fatal(err)
-	}
-	return p
+	return loaded(a).plan(time.Now())
 }
 
 type job struct {
@@ -118,16 +115,18 @@ func jobsOf(t testing.TB, a *App) []job {
 
 func judgedStatus(t testing.TB, a *App, now time.Time) *runstatus.Status {
 	t.Helper()
-	return judgedOn(t, a, a.held(), now)
+	return judgedOn(t, a, a.graph, now)
 }
 
 func judgedOn(t testing.TB, a *App, g *graph, now time.Time) *runstatus.Status {
 	t.Helper()
-	s, err := g.load(a).judge(nil, now, now.Add(HeartbeatTTL))
+	g.on.Store(a)
+	_ = g.reload()
+	s, err := g.status(now, StatusQuery{})
 	if err != nil {
 		t.Fatal(err)
 	}
-	return s
+	return runstatus.Next(nil, s, now, now.Add(HeartbeatTTL))
 }
 
 func statusOf(t testing.TB, a *App, now time.Time) map[string]runstatus.Entry {
@@ -171,6 +170,7 @@ func writeUntrusted(t testing.TB, a *App, name, front string) *Automation {
 		src = "Go.\n"
 	}
 	writeFile(t, promptPath(a.Layout, name, src), src)
+	told(t, a)
 	x, err := a.Runnable(name)
 	if err != nil {
 		t.Fatal(err)
@@ -193,6 +193,7 @@ func storeAdd(a *App, name, path string, replace bool) (hooks.Definition, error)
 	if err != nil {
 		return hooks.Definition{}, err
 	}
+	defer a.Reread()
 	return store.Automations{Dir: a.Layout.Automations()}.Write(name, path, raw, replace)
 }
 
@@ -200,30 +201,35 @@ func promptPath(l Layout, name, _ string) string {
 	return filepath.Join(store.Automations{Dir: l.Automations()}.Prompts(), name+".prompt")
 }
 
-func judgingOnChange(t *testing.T) {
+func judgingOnChange(t *testing.T, a *App) {
 	t.Helper()
-	was := statusWriter
-	statusWriter = func(a *App) error {
+	var reacting atomic.Bool
+	a.graph.onEachChange(func() {
+		if !reacting.CompareAndSwap(false, true) {
+			return
+		}
+		defer reacting.Store(false)
 		now := time.Now()
-		g := a.held().load(a)
-		if _, err := g.judge(nil, now, now.Add(HeartbeatTTL)); err != nil {
-			return err
+		g := a.graph
+		if _, err := g.status(now, StatusQuery{}); err != nil {
+			t.Error(err)
+			return
 		}
 		s, err := g.status(now, StatusQuery{Detail: runstatus.DetailAll})
 		if err != nil {
-			return err
+			t.Error(err)
+			return
 		}
 		var data map[string]any
 		if raw, err := json.Marshal(s); err != nil || json.Unmarshal(raw, &data) != nil {
-			return fmt.Errorf("the status isn't an event's data: %v", err)
+			t.Errorf("the status isn't an event's data: %v", err)
+			return
 		}
 		heard := occurrence.Observed{ID: now.String(), Type: "status", At: now, Data: data}
-		for _, r := range g.reactors() {
+		for _, r := range installed[*reactor](g) {
 			r.hook.action().Run(context.Background(), a, dispatch.Due{Occurrence: occurrence.Of(r.hook.Name, occurrence.OnEvent, heard)}, func(runstatus.Run) {})
 		}
-		return nil
-	}
-	t.Cleanup(func() { statusWriter = was })
+	}, nil, nil)
 }
 
 func reloaded(t *testing.T, a *App) *App {
@@ -237,8 +243,8 @@ func reloaded(t *testing.T, a *App) *App {
 }
 
 func signInsRead(a *App) {
-	g := a.held().load(a)
-	for _, n := range g.of(SignIn{}.called()) {
+	g := loaded(a)
+	for _, n := range allKept[*SignIn](g) {
 		_ = readSignIn(context.Background(), a, n)
 	}
 }
@@ -255,4 +261,16 @@ func viewOf(t testing.TB, a *App, x *Automation) HookFacts {
 func reviewOf(t testing.TB, a *App, x *Automation, r *TrustReview) HookFacts {
 	t.Helper()
 	return ok(x.ReviewView(a, r))(t)
+}
+
+func loaded(a *App) *graph {
+	_ = a.graph.reload()
+	return a.graph
+}
+
+func told(t testing.TB, a *App) {
+	t.Helper()
+	if err := a.Changed(); err != nil {
+		t.Fatal(err)
+	}
 }

@@ -57,7 +57,7 @@ func newTrustCmd(g group) *cobra.Command {
 				v.Resumed = resume && r.TurnOn.Resumes && v.Enabled
 				return views.Hook(v, time.Now()), err
 			}
-			return trustFlow(cmd, a, x, trusting{yes: yes, check: check, resume: resume, what: " to run for real with this", view: view,
+			return trustFlow(cmd, a, x, r, trusting{yes: yes, check: check, resume: resume, what: " to run for real with this", view: view,
 				describe: func() error {
 					a.InspectTrust(cmd.Context(), x, &reviewed)
 					if !wantsJSON(cmd) {
@@ -84,11 +84,7 @@ type trusting struct {
 	describe           func() error
 }
 
-func trustFlow(cmd *cobra.Command, a *engine.App, x engine.Installation, t trusting) error {
-	r, err := a.ReviewTrust(x)
-	if err != nil {
-		return err
-	}
+func trustFlow(cmd *cobra.Command, a *engine.App, x engine.Installation, r *engine.TrustReview, t trusting) error {
 	name := x.Name()
 	resuming := t.resume && r.TurnOn.Resumes
 	question := "Trust " + name + t.what

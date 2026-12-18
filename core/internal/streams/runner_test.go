@@ -70,6 +70,8 @@ func TestRunnerWaitsUntilFullyAwake(t *testing.T) {
 func TestRunnerHearsALiveStreamAndRecordsItsEnd(t *testing.T) {
 	r, heard := testRunner(t)
 	w := script(t, "executable: ./watch\nmode: live\n", "echo '{\"id\":\"s1\",\"type\":\"meeting.started\"}'\nexit 1\n")
+	var told atomic.Int32
+	r.FailingChanged = func() { told.Add(1) }
 	invoked := make(chan struct{}, 2)
 	r.Sync(context.Background(), []streams.Run{{Stream: w, Key: "1", Invoke: func() (programs.Invocation, error) {
 		select {
@@ -87,5 +89,8 @@ func TestRunnerHearsALiveStreamAndRecordsItsEnd(t *testing.T) {
 	}
 	if got := heard(); !slices.Equal(got, []string{"cal/s1"}) {
 		t.Fatalf("heard %v", got)
+	}
+	if told.Load() != 1 {
+		t.Fatalf("told %d times that it started failing, for one failure", told.Load())
 	}
 }

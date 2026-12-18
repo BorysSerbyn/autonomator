@@ -97,13 +97,13 @@ func useRemote(t *testing.T, there *App) *pipeRemote {
 
 func following(t *testing.T, a *App) (pass func()) {
 	t.Helper()
-	g := a.held()
+	g := a.graph
 	ctx, cancel := context.WithCancel(context.Background())
 	var wg sync.WaitGroup
 	running := map[*remoteNode]context.CancelFunc{}
 	pass = func() {
 		judgedOn(t, reloaded(t, a), g, time.Now())
-		nodes := g.remoteNodes()
+		nodes := installed[*remoteNode](g)
 		for n, stop := range running {
 			if !slices.Contains(nodes, n) {
 				stop()
@@ -137,7 +137,7 @@ func following(t *testing.T, a *App) (pass func()) {
 
 func statusRemote(t *testing.T, a *App) (*runstatus.Status, *runstatus.Remote) {
 	t.Helper()
-	s := judgedOn(t, reloaded(t, a), a.held(), time.Now())
+	s := judgedOn(t, reloaded(t, a), a.graph, time.Now())
 	if len(s.Remotes) == 0 {
 		return s, nil
 	}
@@ -160,7 +160,7 @@ func compact(raw json.RawMessage) string {
 }
 
 func followed(a *App) Followed {
-	if n := a.held().remoteNode("homelab"); n != nil {
+	if n := a.graph.remoteNode("homelab"); n != nil {
 		return n.followed()
 	}
 	return Followed{}

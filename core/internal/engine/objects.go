@@ -1,33 +1,25 @@
 package engine
 
 import (
-	"context"
-	"encoding/json"
 	"maps"
 	"slices"
-	"sync"
+	"strings"
 	"sync/atomic"
-	"time"
 
 	"github.com/BorysSerbyn/autonomator/core/internal/atomicfile"
-	"github.com/BorysSerbyn/autonomator/core/internal/notifications"
-	"github.com/BorysSerbyn/autonomator/core/internal/trust"
 
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/problem"
 	"github.com/BorysSerbyn/autonomator/core/internal/runstatus"
 	"github.com/BorysSerbyn/autonomator/core/internal/said"
 )
 
-type Node interface {
-	problem.Thing
-	Problems() []problem.Problem
-	Below() []Node
-}
-
 type object interface {
 	Node
-	definition() Dependency
-	gather(ctx context.Context, a *App) error
+	define(g *graph)
+}
+
+func notLoaded() *problem.Problem {
+	return &problem.Problem{What: said.T("isn't loaded yet"), Severity: problem.Error}
 }
 
 type saver interface {
@@ -37,13 +29,23 @@ type saver interface {
 
 type held interface{ held() bool }
 
-type ownedHook struct{ hook *Hook }
+type ownedHook struct {
+	hook    *Hook
+	gathers bool
+}
 
 func (n ownedHook) Name() string           { return n.hook.Name }
 func (ownedHook) Target() runstatus.Target { return runstatus.Target{Action: "show-app"} }
 func (ownedHook) Below() []Node            { return nil }
 func (n ownedHook) ownHook() *Hook         { return n.hook }
-func (ownedHook) unread() bool             { return false }
+func (n ownedHook) unread() bool           { return n.gathers && n.hook.LastRun() == nil }
+
+func (n ownedHook) Key() string {
+	if n.gathers {
+		return "gatherer:" + n.hook.Name
+	}
+	return "chore:" + n.hook.Name
+}
 
 func (n ownedHook) Problems() []problem.Problem {
 	if run := n.hook.LastRun(); run != nil && run.Outcome == runstatus.OutcomeFailed {
@@ -52,53 +54,45 @@ func (n ownedHook) Problems() []problem.Problem {
 	return nil
 }
 
-type hookOwner interface {
+type hooked interface {
 	Node
-	key() string
 	ownHook() *Hook
+}
+
+type hookOwner interface {
+	hooked
 	unread() bool
 }
 
-type edges struct{ below atomic.Pointer[[]Node] }
+type edge struct {
+	to  Dependency
+	off bool
+}
 
-func (e *edges) Below() []Node {
+type links struct{ below atomic.Pointer[[]edge] }
+
+func (e *links) Below() []Node {
+	var out []Node
+	for _, b := range e.edges() {
+		out = append(out, b.to)
+	}
+	return out
+}
+
+func (e *links) edges() []edge {
 	if b := e.below.Load(); b != nil {
 		return *b
 	}
 	return nil
 }
 
-type linked interface{ link(below []Node) }
-
-func (e *edges) link(below []Node) { e.below.Store(&below) }
-
-type graph struct {
-	on         atomic.Pointer[App]
-	loading    sync.Mutex
-	judging    sync.Mutex
-	mu         sync.Mutex
-	kept       map[string]Node
-	installed  map[string]bool
-	installing map[string]bool
-	grew       atomic.Bool
-	failing    atomic.Pointer[said.Text]
-	ticked     atomic.Pointer[time.Time]
-	appClaims  sync.Map
-	saved      atomicfile.States
+type linked interface {
+	Node
+	link(below []edge)
+	edges() []edge
 }
 
-func newGraph() *graph {
-	return &graph{kept: map[string]Node{}, installed: map[string]bool{}}
-}
-
-func (g *graph) current() *App { return g.on.Load() }
-
-func (g *graph) daemonProblem() said.Text {
-	if p := g.failing.Load(); p != nil {
-		return *p
-	}
-	return said.Text{}
-}
+func (e *links) link(below []edge) { e.below.Store(&below) }
 
 func (g *graph) forgetUnreached(reached map[string]bool) {
 	g.mu.Lock()
@@ -109,231 +103,86 @@ func (g *graph) forgetUnreached(reached map[string]bool) {
 	})
 }
 
-func (g *graph) forget(name string) {
+func (g *graph) drop(key string) {
+	delete(g.kept, key)
+	delete(g.saved, key)
+}
+
+func keep[T Node](g *graph, n T) T {
 	g.mu.Lock()
-	defer g.mu.Unlock()
-	for key, n := range g.kept {
-		if _, ok := n.(owner); ok && n.Name() == name {
-			delete(g.kept, key)
-			delete(g.saved, key)
-		}
-	}
-}
-
-func (g *graph) made(key string, made func() Node) Node {
-	n := made()
-	g.kept[key] = n
-	if sv, ok := n.(saver); ok {
-		if err := sv.restore(g.saved, key); err != nil {
-			logf("state: %s: %v", key, err)
-		}
-	}
-	return n
-}
-
-func (g *graph) keep(key string, made func() Node) (n Node, kept bool) {
-	g.mu.Lock()
-	defer g.mu.Unlock()
-	n, kept = g.kept[key]
-	if !kept {
-		n = g.made(key, made)
-	}
-	return n, kept
-}
-
-func (g *graph) object(d Dependency) object {
-	n, kept := g.keep(objectKey(d), func() Node { return d.object() })
-	o := n.(object)
-	if !kept {
-		g.fill(o, false)
-	}
-	return o
-}
-
-func (g *graph) refill() {
-	g.mu.Lock()
-	var all []object
-	for _, n := range g.kept {
-		if o, ok := n.(object); ok {
-			all = append(all, o)
+	kept, ok := g.kept[n.Key()].(T)
+	if !ok {
+		kept = n
+		g.kept[n.Key()] = n
+		if sv, saves := Node(n).(saver); saves {
+			if err := sv.restore(g.saved, n.Key()); err != nil {
+				logf("state: %s: %v", n.Key(), err)
+			}
 		}
 	}
 	g.mu.Unlock()
-	for _, o := range all {
-		g.fill(o, true)
-	}
-}
-
-func (g *graph) of(kind string) []Node {
-	g.mu.Lock()
-	defer g.mu.Unlock()
-	var out []Node
-	for key, n := range g.kept {
-		if o, ok := n.(object); ok && o.definition().called() == kind || !ok && key == kind {
-			out = append(out, n)
-		}
-	}
-	return out
-}
-
-func (g *graph) fill(o object, kept bool) {
-	_ = o.gather(context.Background(), g.current())
-	if !kept {
-		g.grew.Store(true)
-	}
-	if sub, ok := o.definition().(Dependent); ok {
-		o.(linked).link(g.nodes(sub.Dependencies(g.current())))
-	}
-}
-
-func (g *graph) nodes(ds Dependencies) []Node {
-	out := make([]Node, len(ds))
-	for i, d := range ds {
-		out[i] = g.object(d.Dependency)
-	}
-	return out
-}
-
-func problemsBelow(tops ...Node) []problem.Problem {
-	var out []problem.Problem
-	seen := map[Node]bool{}
-	var visit func(n Node)
-	visit = func(n Node) {
-		if seen[n] {
-			return
-		}
-		seen[n] = true
-		on := problem.Thing(n)
-		if o, ok := n.(object); ok {
-			on = o.definition()
-		}
-		ps := n.Problems()
-		for _, p := range ps {
-			p.On = on
-			out = append(out, p)
-		}
-		if problem.Blocking(ps) != nil {
-			return
-		}
-		for _, b := range n.Below() {
-			visit(b)
-		}
-	}
-	for _, top := range tops {
-		visit(top)
-	}
-	return out
-}
-
-type owner interface {
-	Node
-	own() *installationState
-}
-
-type installationState struct {
-	trusted  atomic.Pointer[trust.Record]
-	approved atomic.Pointer[approved]
-	compared atomic.Pointer[comparison]
-
-	pausedPastRate atomic.Pointer[said.Text]
-}
-
-type approved struct {
-	ap  trust.Approval
-	err error
-	fix said.Text
-}
-
-type comparison struct {
-	ap      *approved
-	rec     *trust.Record
-	changes []string
-	trusted bool
-}
-
-type savedInstallation struct {
-	Trust          *trust.Record  `json:"trust,omitempty"`
-	Runs           *runstatus.Ran `json:"runs,omitempty"`
-	PausedPastRate *said.Text     `json:"pausedPastRate,omitempty"`
-}
-
-func (s *installationState) own() *installationState { return s }
-
-func (s *installationState) saved() any {
-	v := savedInstallation{Trust: s.trusted.Load(), PausedPastRate: s.pausedPastRate.Load()}
-	if v.Trust == nil && v.PausedPastRate == nil {
-		return nil
-	}
-	return v
-}
-
-func (s *installationState) restore(states atomicfile.States, key string) error {
-	v, err := atomicfile.Load[savedInstallation](states, key)
-	s.trusted.Store(v.Trust)
-	s.pausedPastRate.Store(v.PausedPastRate)
-	return err
-}
-
-func (g *graph) hold(key string, made func() Node) Node {
-	g.mu.Lock()
-	defer g.mu.Unlock()
-	n, ok := g.kept[key]
 	if !ok {
-		n = g.made(key, made)
+		if o, defines := Node(n).(object); defines {
+			o.define(g)
+		}
+		g.regather.Store(true)
 	}
-	g.installed[key] = true
+	return kept
+}
+
+func known[T Node](g *graph, n T) (T, bool) {
+	g.mu.Lock()
+	defer g.mu.Unlock()
+	if kept, ok := g.kept[n.Key()].(T); ok {
+		return kept, true
+	}
+	return n, false
+}
+
+func (g *graph) hold(n Node) Node {
+	n = keep(g, n)
+	g.mu.Lock()
+	defer g.mu.Unlock()
+	g.installed[n.Key()] = true
 	if g.installing != nil {
-		g.installing[key] = true
+		g.installing[n.Key()] = true
 	}
 	return n
 }
 
-const appKey = "core"
-
-type coreNotes struct {
-	notes atomic.Pointer[notifications.File]
+func (g *graph) defineAll() {
+	for _, o := range allKept[object](g) {
+		o.define(g)
+	}
 }
 
-func (n *coreNotes) notesOwn() *coreNotes { return n }
+func allKept[T Node](g *graph) []T {
+	return nodesWhere[T](g, func(string) bool { return true })
+}
 
-func (g *graph) notes() *coreNotes {
+func installed[T Node](g *graph) []T {
+	return nodesWhere[T](g, func(key string) bool { return g.installed[key] })
+}
+
+func nodesWhere[T Node](g *graph, with func(key string) bool) []T {
 	g.mu.Lock()
 	defer g.mu.Unlock()
-	return g.kept[appKey].(interface{ notesOwn() *coreNotes }).notesOwn()
-}
-
-type savedApp struct {
-	Notifications notifications.File `json:"notifications,omitzero"`
-}
-
-func (n *coreNotes) saved() any {
-	if f := n.notes.Load(); f != nil && len(f.Notifications) > 0 {
-		return savedApp{Notifications: *f}
+	var out []T
+	for key, n := range g.kept {
+		if t, ok := n.(T); ok && with(key) {
+			out = append(out, t)
+		}
 	}
-	return nil
+	slices.SortFunc(out, func(a, b T) int { return strings.Compare(a.Key(), b.Key()) })
+	return out
 }
 
-func (n *coreNotes) restore(s atomicfile.States, key string) error {
-	v, err := atomicfile.Load[savedApp](s, key)
-	n.notes.Store(&v.Notifications)
-	return err
-}
-
-func (n *coreNotes) own() *notifications.File {
-	f := notifications.File{}
-	if notes := n.notes.Load(); notes != nil {
-		f = *notes
+func (g *graph) nodes(ds Dependencies) []edge {
+	out := make([]edge, len(ds))
+	for i, d := range ds {
+		out[i] = edge{keep(g, d.to), d.off}
 	}
-	return &notifications.File{Notifications: slices.Clone(f.Notifications)}
-}
-
-func (n *coreNotes) change(change func(f *notifications.File) error) error {
-	f := n.own()
-	if err := change(f); err != nil {
-		return err
-	}
-	n.notes.Store(f)
-	return nil
+	return out
 }
 
 func copied[T any](p *T) *T {
@@ -342,12 +191,4 @@ func copied[T any](p *T) *T {
 	}
 	c := *p
 	return &c
-}
-
-func cloned[T any](v T) T {
-	var out T
-	if raw, err := json.Marshal(v); err != nil || json.Unmarshal(raw, &out) != nil {
-		return v
-	}
-	return out
 }

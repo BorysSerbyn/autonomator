@@ -3,6 +3,7 @@
 package engine
 
 import (
+	"context"
 	"encoding/json"
 	"errors"
 	"io/fs"
@@ -132,7 +133,7 @@ func TestRunStatusFactsMoveOutAndTheFileGoes(t *testing.T) {
 	}
 }
 
-func TestARunningDaemonKeepsTheOldStateFilesForItsNextStart(t *testing.T) {
+func TestACommandLeavesTheOldStateFilesForTheDaemon(t *testing.T) {
 	a := testApp(t)
 	writeUntrusted(t, a, "open-meet", "")
 	facts := `{"hooks": {"open-meet": {"lastRun": {"id": "r1", "startedAt": "2026-12-01T09:00:00Z", "outcome": "failed"}}}}`
@@ -142,23 +143,18 @@ func TestARunningDaemonKeepsTheOldStateFilesForItsNextStart(t *testing.T) {
 	if err := os.WriteFile(a.Layout.Migrated(), []byte(strconv.Itoa(slices.IndexFunc(migrations, func(m migration) bool { return reflect.ValueOf(m).Pointer() == reflect.ValueOf(oneStateFile).Pointer() }))), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	unlock, err := filelock.Lock(a.Layout.DaemonLock(), false)
-	if err != nil {
+	if _, err := Load(a.Layout.Config(), nil, secrets.NewMemory()); err != nil {
 		t.Fatal(err)
 	}
-	b := a.reloaded(t)
-	if _, err := os.Stat(a.Layout.State()); !errors.Is(err, fs.ErrNotExist) {
-		t.Fatalf("state.json was written while a daemon ran: %v", err)
-	}
 	if !exists(a.Layout.RunFacts()) {
-		t.Fatal("run-facts.json went while a daemon ran")
+		t.Fatal("a command moved run-facts.json")
 	}
-	unlock()
-	attempted.Delete(a.Layout.Data())
-	b = b.reloaded(t)
-	restarted(b)
-	if ran := ok(b.RunFacts())(t).Ran("open-meet"); ran.LastRun == nil || ran.LastRun.ID != "r1" {
-		t.Errorf("not moved once the daemon stopped: %+v", ran)
+	if ran := ok(a.RunFacts())(t).Ran("open-meet"); ran.LastRun != nil {
+		t.Fatalf("a command wrote the daemon's state: %+v", ran)
+	}
+	restarted(a)
+	if ran := ok(a.RunFacts())(t).Ran("open-meet"); ran.LastRun == nil || ran.LastRun.ID != "r1" {
+		t.Errorf("not moved as the daemon loaded: %+v", ran)
 	}
 	if exists(a.Layout.RunFacts()) {
 		t.Error("run-facts.json is still there")
@@ -280,14 +276,14 @@ func TestAMigrationThatFailsStopsThereAndARetryCompletesIt(t *testing.T) {
 		t.Fatal(err)
 	}
 	store := &failingSecrets{Store: a.Plugins.Secrets, failing: true}
-	if err := a.Layout.migrate(store); err == nil {
+	if err := a.Layout.migrate(store, nil); err == nil {
 		t.Fatal("a migration whose secrets can't be read succeeded")
 	}
 	if !exists(filepath.Join(a.Layout.Data(), "programs", "backup")) || migratedUpTo(a.Layout) >= len(migrations) {
 		t.Fatal("the steps after the failed one ran")
 	}
 	store.failing = false
-	if err := a.Layout.migrate(store); err != nil {
+	if err := a.Layout.migrate(store, nil); err != nil {
 		t.Fatal(err)
 	}
 	b, err := Load(a.Layout.Config(), nil, store)
@@ -295,6 +291,7 @@ func TestAMigrationThatFailsStopsThereAndARetryCompletesIt(t *testing.T) {
 		t.Fatal(err)
 	}
 	b.OwnState()
+	told(t, b)
 	x, err := b.Runnable("backup")
 	if err != nil {
 		t.Fatal(err)
@@ -342,6 +339,7 @@ func TestNothingIsTrustedWithoutATrustRecord(t *testing.T) {
 	if err := a.change(&forgotten{Name: "standup"}); err != nil {
 		t.Fatal(err)
 	}
+	told(t, a)
 	if why, err := a.Untrusted(x); why.IsZero() || err != nil {
 		t.Fatalf("trusted without a record: %v", err)
 	}
@@ -356,7 +354,7 @@ func TestNothingIsTrustedWithoutATrustRecord(t *testing.T) {
 func TestTheUnmetFileGoes(t *testing.T) {
 	a := testApp(t)
 	writeFile(t, a.Layout.Unmet(), `{"sync":["engine.ExternalApp cal-app off=false"]}`)
-	a.asIfEarlier(t)
+	a = a.asIfEarlier(t)
 	if exists(a.Layout.Unmet()) {
 		t.Fatal("unmet.json stayed")
 	}
@@ -422,6 +420,7 @@ func TestAnAutomationWhoseNewPlaceIsTakenStaysWhereItWasAndTheRestMove(t *testin
 
 func hasFinding(t *testing.T, a *App, text string) bool {
 	t.Helper()
+	_ = readDataFolder(context.Background(), a)
 	return slices.ContainsFunc(judgedStatus(t, a, time.Now()).Reasons, func(r runstatus.Reason) bool { return strings.Contains(r.Text, text) })
 }
 
@@ -475,7 +474,7 @@ func TestARemotesWindowAndItsShownMarkGoOnce(t *testing.T) {
 func TestAnOldFinishSetupNotificationGoes(t *testing.T) {
 	a := testApp(t)
 	writeFile(t, a.Layout.Notifications(), `{"schemaVersion":1,"notifications":[{"id":"s","title":"Finish setting up","action":"show-setup"},{"id":"k","title":"kept","action":"show-app"}]}`)
-	a.asIfEarlier(t)
+	a = a.asIfEarlier(t)
 	f, err := a.Notifications()
 	if err != nil || len(f.Notifications) != 1 || f.Notifications[0].ID != "k" {
 		t.Fatalf("%+v %v", f, err)
@@ -488,7 +487,7 @@ func TestANotificationsOldWordsBecomeItsTitleAndBody(t *testing.T) {
 	remote := a.Layout.RemoteNotifications("homelab")
 	writeFile(t, a.Layout.Notifications(), old)
 	writeFile(t, remote, old)
-	a.asIfEarlier(t)
+	a = a.asIfEarlier(t)
 	if raw, err := os.ReadFile(a.Layout.State()); err != nil || strings.Contains(string(raw), "says") || exists(remote) {
 		t.Fatalf("%s %v", raw, err)
 	}
@@ -518,7 +517,7 @@ func TestAnOldRecordsWritesBecomeItsCalls(t *testing.T) {
 		t.Fatal(err)
 	}
 	want := []llm.Call{{Tool: "slack/send", Server: "slack", Args: map[string]any{"text": "hi"}, Write: true}, {Tool: "jira/create", Args: map[string]any{}, Write: true, Error: "denied"}}
-	if !reflect.DeepEqual(e.Result.Calls, want) || len(e.Result.Writes) != 2 {
+	if !reflect.DeepEqual(e.Result.Calls, want) {
 		t.Fatalf("%+v", e.Result)
 	}
 	if b, err := os.ReadFile(both); err != nil || json.Unmarshal(b, &e) != nil || len(e.Result.Calls) != 2 || e.Result.Calls[0].Tool != "slack/read" {
@@ -531,7 +530,7 @@ func TestRemotesKeptOnlyWhileFollowed(t *testing.T) {
 	cache := filepath.Join(a.Layout.in("remotes"), "homelab.json")
 	writeFile(t, cache, `{"name":"homelab","state":"connected"}`)
 	writeFile(t, a.Layout.State(), `{"core":{"notifications":{"":{"notifications":[{"id":"m","title":"mine"}]},"homelab":{"notifications":[{"id":"t","title":"theirs"}]}}}}`)
-	a.asIfEarlier(t)
+	a = a.asIfEarlier(t)
 	if f, _ := a.Notifications(); exists(cache) || len(f.Notifications) != 1 || f.Notifications[0].ID != "m" {
 		t.Fatalf("cache %v, %+v", exists(cache), f)
 	}
@@ -557,7 +556,7 @@ func TestOnlyAnUpgradeTakesWhatIsRedAtFirstAsTold(t *testing.T) {
 			a = a.reloaded(t)
 			restarted(a)
 		}
-		notify := a.held().kept[reactorKey("notify of status changes")].(*reactor)
+		notify := a.graph.kept[reactorKey("notify of status changes")].(*reactor)
 		red := runstatus.Node{Key: "automation:r", Name: "r", Health: runstatus.HealthError, Notifies: true,
 			Problems: []runstatus.Reason{{Text: "r failed", Health: runstatus.HealthError}}}
 		out := &toldOutside{}
@@ -565,5 +564,58 @@ func TestOnlyAnUpgradeTakesWhatIsRedAtFirstAsTold(t *testing.T) {
 		if len(out.told) != want {
 			t.Errorf("upgraded %v: told %q", upgraded, out.told)
 		}
+	}
+}
+
+func TestDismissedAndBackfilledTimesMoveIntoTheirAutomationsState(t *testing.T) {
+	a := testApp(t)
+	writePrompt(t, a, "sheet", "autonomator.schedule: \"0 9 * * *\"\nautonomator.each-run: stands-alone\n")
+	dismissed, backfilled := filepath.Join(a.Layout.in("dismissed"), "sheet.json"), filepath.Join(a.Layout.in("backfilled"), "sheet.json")
+	writeFile(t, dismissed, `{"2026-11-19T09:00:00Z":"2026-11-20T10:00:00Z"}`)
+	writeFile(t, backfilled, `["2026-11-18T09:00:00Z"]`)
+	writeFile(t, filepath.Join(a.Layout.in("backfilled"), "broken.json"), `{`)
+	a = a.asIfEarlier(t)
+	n, err := a.graph.automationNamed("sheet")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if m := n.marked(); exists(dismissed) || exists(backfilled) || len(m.Dismissed) != 1 || len(m.Backfilled) != 1 {
+		t.Fatalf("files left %v %v, held %+v", exists(dismissed), exists(backfilled), m)
+	}
+	if left := a.Layout.LeftAsIs(); len(left) != 1 || !strings.Contains(left[0], "broken.json") {
+		t.Fatalf("left %q", left)
+	}
+}
+
+func TestTheDaemonMovesGapMarksLeftForItIntoWhatItHolds(t *testing.T) {
+	a := testApp(t)
+	writePrompt(t, a, "sheet", "autonomator.schedule: \"0 9 * * *\"\nautonomator.each-run: stands-alone\n")
+	unlock, err := filelock.Lock(a.Layout.DaemonLock(), false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer unlock()
+	held := time.Date(2026, 11, 19, 9, 0, 0, 0, time.UTC)
+	if err := a.change(&dismissedGaps{Name: "sheet", Occurrences: []string{occurrence.Key(held)}, At: held}); err != nil {
+		t.Fatal(err)
+	}
+	dismissed := filepath.Join(a.Layout.in("dismissed"), "sheet.json")
+	writeFile(t, dismissed, `{"2026-11-18T09:00:00Z":"2026-11-20T10:00:00Z"}`)
+	step := slices.IndexFunc(migrations, func(m migration) bool {
+		return reflect.ValueOf(m).Pointer() == reflect.ValueOf(gapMarksInState).Pointer()
+	})
+	writeFile(t, a.Layout.Migrated(), strconv.Itoa(step))
+	if err := a.Layout.migrate(nil, nil); err != nil || !exists(dismissed) {
+		t.Fatalf("a command moved what the daemon holds: %v", err)
+	}
+	if err := a.Layout.migrate(nil, a.graph); err != nil {
+		t.Fatal(err)
+	}
+	n, err := a.graph.automationNamed("sheet")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if m := n.marked(); exists(dismissed) || len(m.Dismissed) != 2 || len(a.Layout.LeftAsIs()) != 0 {
+		t.Fatalf("file left %v, held %+v, left %q", exists(dismissed), m, a.Layout.LeftAsIs())
 	}
 }

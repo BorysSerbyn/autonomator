@@ -20,7 +20,6 @@ import (
 )
 
 const (
-	TickInterval      = 30 * time.Second
 	HeartbeatInterval = 10 * time.Second
 	HeartbeatTTL      = time.Minute
 )
@@ -39,80 +38,91 @@ func (a *App) Daemon(ctx context.Context) error {
 	if err := asked.listen(ctx, a.Layout.DaemonSocket()); err != nil {
 		return fmt.Errorf("listening for commands: %w", err)
 	}
-	wake, changed := newWaker(), newWaker()
-	var judged *judging
-	a.read()
-	defer a.keepState(func(b *App, c StateChange) error {
-		defer wake.poke()
-		return judged.apply(b, c)
-	})()
-	reload := func() (*App, error) {
-		b, err := Load(a.Layout.Config(), a.builtin, a.Plugins.Secrets)
-		if b != nil {
-			b.read()
-			b.passNow, b.gatherNow, b.streamStates, b.keeps = wake.poke, changed.poke, a.streamStates, true
-		}
-		return b, err
+	if a.graph == nil {
+		a.graph = newGraph()
 	}
-	live := a.held()
-	_ = readBackend(ctx, live.current(), live.top())
-	var loads sync.Mutex
-	load := func() error {
-		loads.Lock()
-		defer loads.Unlock()
-		b, err := reload()
-		if err == nil {
-			_ = readBackend(ctx, b, live.load(b).top())
-			if err := b.RecordMatchedInstalls(); err != nil {
-				logf("templates: matching installs to their templates: %v", err)
-			}
-		}
-		return err
+	live := a.graph.readSaved(a)
+	if err := load(live); err != nil {
+		logf("loading what's installed: %v", err)
 	}
-	live.gathering(a.Layout, load).choring().reacting()
-	judged = newJudging(live)
-	a.passNow = wake.poke
+	d := &daemon{live: live, judged: newJudging(live)}
+	live.gathering(a.Layout, func() error { return load(live) }).choring().reacting()
 	a.recordInterrupted()
-	a.prepare()
 
-	pl := newPipeline(ctx, a)
-	pl.wake = wake.poke
-	a.streamStates = pl.runner.States
-	pl.runNowAndWait(ctx, live.top().readingLoginPath, live.top().readingRuns)
-	gatherers := live.top().gatheringHooks()
+	d.pl = newPipeline(ctx, a)
+	live.onEachChange(func() {
+		if _, err := d.judged.judge(); err != nil {
+			logf("run status: %v", err)
+		}
+		d.pl.wake.poke()
+	}, func(ctx context.Context) error {
+		_, err := d.changed(ctx)
+		return err
+	}, d.act)
+	d.readLocally(ctx, readingLoginPath)
 	live.checkPermissions()
-	permissionsAsked := newPermissionRequests(ctx, live, func() { pl.runNowAndWait(ctx, live.top().checkingPermissions) })
-	go keepAlive(ctx, judged)
-	asked.load, asked.judge, asked.view, asked.latest, asked.changed = load, judged.judge, judged.view, judged.now, func(ctx context.Context) {
-		live.readSignIns(ctx)
-		pl.runNowAndWait(ctx, live.top().readingRuns)
-		changed.poke()
-	}
-	asked.gatherAll = func(ctx context.Context) { pl.runNowAndWait(ctx, gatherers...) }
-	asked.apply, asked.run, asked.requestPermission, asked.stop, asked.catchUp, asked.dismissStream = a.change, pl.runAsked, permissionsAsked.request, pl.stopAsked, pl.catchUp, pl.dismissStream
-	asked.answerOf = func(ctx context.Context, q question) (any, error) { return q.answer(ctx, a.held()) }
-	plan := passer(ctx, load, live, pl)
+	go keepAlive(ctx, d.judged)
+	d.permissions = newPermissionRequests(ctx, live, func() { d.pl.runNowAndWait(ctx, live.hook(checkingPermissions)) })
+	asked.daemon = d
 
 	var planned *pass
 	replan := true
 	for {
-		planned = a.tick(ctx, pl, plan, planned, replan, live, judged)
+		planned = d.tick(ctx, planned, replan)
 		replan = true
 		asked.started()
-		if live.grew.Swap(false) {
-			pl.runNow(ctx, gatherers...)
+		if live.regather.Swap(false) {
+			d.pl.runNow(ctx, live.top().gatheringHooks()...)
 		}
 		select {
 		case <-ctx.Done():
-			shutdown(pl)
+			shutdown(d.pl)
 			return nil
-		case <-time.After(TickInterval):
+		case <-time.After(clock.TickInterval):
 			replan = false
-		case <-wake.c:
-		case <-changed.c:
-			pl.runNow(ctx, gatherers...)
+		case <-d.pl.wake.c:
 		}
 	}
+}
+
+type daemon struct {
+	live        *graph
+	judged      *judging
+	pl          *pipeline
+	permissions *permissionRequests
+}
+
+func (d *daemon) changed(ctx context.Context) (*runstatus.Status, error) {
+	g := d.live
+	installations := g.hook(readingInstallations)
+	d.pl.runNowAndWait(ctx, installations)
+	d.readLocally(ctx)
+	g.regather.Store(true)
+	d.pl.wake.poke()
+	if run := installations.LastRun(); run != nil && run.Outcome == runstatus.OutcomeFailed {
+		return nil, errors.New(run.Reason)
+	}
+	return d.judged.judge()
+}
+
+func (d *daemon) readLocally(ctx context.Context, also ...string) {
+	var hooks []*Hook
+	for _, name := range append([]string{readingRuns, checkingSignIns, checkingBackend, checkingDataFolder}, also...) {
+		hooks = append(hooks, d.live.hook(name))
+	}
+	d.pl.runNowAndWait(ctx, hooks...)
+}
+
+func load(g *graph) error {
+	err := g.reload()
+	a := g.current()
+	if err := g.apply(changing(func(g *graph) error { return a.Layout.migrateOnce(a.Plugins.Secrets, g) })); err != nil {
+		logf("migrating what an earlier version left: %v", err)
+	}
+	if err := a.RecordMatchedInstalls(); err != nil {
+		logf("templates: matching installs to their templates: %v", err)
+	}
+	return err
 }
 
 func lockAlone(ctx context.Context, path string) (func(), error) {
@@ -151,48 +161,23 @@ func (a *App) recordInterrupted() {
 	}
 }
 
-func (a *App) prepare() {
-	if err := a.Layout.migrateOnce(a.Plugins.Secrets); err != nil {
-		logf("migrating what an earlier version left: %v", err)
-	}
-}
-
-func passer(ctx context.Context, load func() error, live *graph, pl *pipeline) func() (*pass, error) {
-	return func() (*pass, error) {
-		if live.current() == nil {
-			if err := load(); err != nil {
-				return nil, err
-			}
-		}
-		cur := live.current()
-		now := time.Now()
-		p, err := live.plan(now)
-		if err != nil {
-			return nil, err
-		}
-		pl.sync(ctx, cur, p)
-		p.app, p.now = cur, time.Now()
-		return p, nil
-	}
-}
-
-func (a *App) tick(ctx context.Context, pl *pipeline, plan func() (*pass, error), p *pass, replan bool, live *graph, judged *judging) *pass {
-	var problem said.Text
-	var err error
+func (d *daemon) tick(ctx context.Context, p *pass, replan bool) *pass {
 	if replan || p == nil {
-		p, err = plan()
-	} else {
-		p.app, p.now = live.current(), time.Now()
+		p = d.live.plan(time.Now())
+		d.pl.sync(ctx, p.app, p)
 	}
-	if err == nil {
-		err = pl.tick(ctx, p)
+	p.app, p.now = d.live.current(), time.Now()
+	var stopped said.Text
+	if err := d.pl.tick(ctx, p); err != nil && ctx.Err() == nil {
+		stopped = said.TextOf(err)
 	}
-	if err != nil && ctx.Err() == nil {
-		logf("daemon: %v", err)
-		problem = said.TextOf(err)
+	if top := d.live.top(); top.clockStopped().String() != stopped.String() {
+		logf("daemon: the clock: %s", cmp.Or(stopped.String(), "ticking again"))
+		if err := d.live.apply(changing(func(g *graph) error { g.top().stopped.Store(&stopped); return nil })); err != nil {
+			logf("daemon: %v", err)
+		}
 	}
-	live.failing.Store(&problem)
-	if _, err := judged.judge(); err != nil {
+	if _, err := d.judged.judge(); err != nil {
 		logf("run status: %v", err)
 	}
 	return p
@@ -231,22 +216,16 @@ type pass struct {
 	now       time.Time
 }
 
-func (g *graph) plan(now time.Time) (*pass, error) {
-	a := g.current()
-	p := &pass{given: map[string]bool{}, listening: map[string][]*automation{}, now: now}
-	all, _, err := a.Runnables()
-	if err != nil {
-		return nil, err
+func (g *graph) plan(now time.Time) *pass {
+	p := &pass{app: g.current(), given: map[string]bool{}, listening: map[string][]*automation{}, now: now}
+	for _, rd := range g.assessed() {
+		p.add(rd)
 	}
-	for _, x := range all {
-		rd := g.assess(x)
-		p.add(x, rd)
-	}
-	return p, nil
+	return p
 }
 
-func (p *pass) add(x *Automation, rd Readiness) {
-	on, ok := x.given(rd)
+func (p *pass) add(rd readiness) {
+	on, ok := rd.given()
 	if !ok {
 		return
 	}
@@ -256,4 +235,19 @@ func (p *pass) add(x *Automation, rd Readiness) {
 	if hears := h.Trigger().On; on && hears != nil {
 		p.listening[hears.Stream] = append(p.listening[hears.Stream], rd.node)
 	}
+}
+
+var owned sync.Map
+
+func (a *App) OwnState() {
+	if a.graph != nil {
+		return
+	}
+	if g, ok := owned.Load(a.Layout.Data()); ok {
+		a.graph = g.(*graph)
+		return
+	}
+	a.graph = newGraph().readSaved(a)
+	_ = load(a.graph)
+	owned.Store(a.Layout.Data(), a.graph)
 }

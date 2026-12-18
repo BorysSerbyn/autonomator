@@ -2,6 +2,7 @@ package engine
 
 import (
 	"bytes"
+	"context"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -63,11 +64,12 @@ var migrations = []migration{
 	remotesFollowedOnly,
 	noDaemonFiles,
 	reactorsFromTheirFirstTree,
+	gapMarksInState,
 }
 
 func retired(*App, secrets.Store) error { return nil }
 
-func Migrate(configPath string, s secrets.Store) error { return LayoutOf(configPath).migrate(s) }
+func Migrate(configPath string, s secrets.Store) error { return LayoutOf(configPath).migrate(s, nil) }
 
 var attempted sync.Map
 
@@ -78,11 +80,11 @@ type attempt struct {
 
 const migrationRetry = 5 * time.Minute
 
-func (l Layout) migrateOnce(s secrets.Store) error {
+func (l Layout) migrateOnce(s secrets.Store, state *graph) error {
 	if was, done := attempted.Load(l.Data()); done && time.Since(was.(attempt).at) < migrationRetry {
 		return was.(attempt).err
 	}
-	err := l.migrate(s)
+	err := l.migrate(s, state)
 	if err != nil {
 		attempted.Store(l.Data(), attempt{err: err, at: time.Now()})
 	} else {
@@ -100,7 +102,7 @@ func (a *App) MigrationProblem() error {
 
 func (l Layout) Migrated() string { return l.in("migrated") }
 
-func (l Layout) migrate(s secrets.Store) error {
+func (l Layout) migrate(s secrets.Store, state *graph) error {
 	if _, err := os.Stat(l.Data()); err != nil || migratedUpTo(l) >= len(migrations) && !exists(l.MigrationLeft()) {
 		return nil
 	}
@@ -109,7 +111,7 @@ func (l Layout) migrate(s secrets.Store) error {
 		return err
 	}
 	defer unlock()
-	a := &App{Layout: l}
+	a := &App{Layout: l, graph: state}
 	left := map[int][]string{}
 	run := func(i int) error {
 		err := migrations[i](a, s)
@@ -178,6 +180,15 @@ func joined(err error) []error {
 		return nil
 	}
 	return []error{err}
+}
+
+var errLeftForDaemon = errors.New("left for the daemon, which moves it as it next loads what's installed")
+
+func (a *App) state() (*graph, error) {
+	if a.graph == nil {
+		return nil, errLeftForDaemon
+	}
+	return a.graph, nil
 }
 
 func (l Layout) MigrationLeft() string { return l.in("migration-left.json") }
@@ -407,4 +418,10 @@ func editKey(text, key string, edit func(value string) string) string {
 		return strings.Join(lines[:i], "") + key + ":" + edit(value) + strings.Join(lines[j:], "")
 	}
 	return text
+}
+
+func readDataFolder(_ context.Context, a *App) error {
+	n := a.graph.top()
+	n.folder.Store(&folderReading{migration: a.MigrationProblem(), leftAsIs: a.Layout.LeftAsIs(), secrets: a.SecretsProblems()})
+	return nil
 }

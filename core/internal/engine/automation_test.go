@@ -17,6 +17,7 @@ import (
 	"github.com/BorysSerbyn/autonomator/core/internal/llm"
 	"github.com/BorysSerbyn/autonomator/core/internal/occurrence"
 	"github.com/BorysSerbyn/autonomator/core/internal/settings"
+	"github.com/BorysSerbyn/autonomator/core/internal/trust"
 )
 
 const calStream = "executable: ./watch\nmode: poll\n"
@@ -88,23 +89,23 @@ func TestTrustCoversTheTriggerAndStream(t *testing.T) {
 		t.Fatal(err)
 	}
 	rd := a.Assess(x)
-	if len(rd.Problems) != 1 || !strings.Contains(rd.Problems[0].What.String(), "the stream cal isn't trusted (not trusted yet)") ||
-		!strings.HasSuffix(rd.Problems[0].Fix.String(), "streams trust cal") {
+	if len(rd.Problems()) != 1 || !strings.Contains(rd.Problems()[0].What.String(), "the stream cal isn't trusted (not trusted yet)") ||
+		!strings.HasSuffix(rd.Problems()[0].Fix.String(), "streams trust cal") {
 		t.Fatalf("readiness %+v", rd)
 	}
 	if err := a.Trust(engine.StreamInstallation(w)); err != nil {
 		t.Fatal(err)
 	}
 	a.LoadInstallations()
-	if rd := a.Assess(x); len(rd.Problems) != 0 {
-		t.Fatalf("still a problem: %+v", rd.Problems)
+	if rd := a.Assess(x); len(rd.Problems()) != 0 {
+		t.Fatalf("still a problem: %+v", rd.Problems())
 	}
 	st := settings.Store{Path: a.Layout.Config(), Extra: settings.StreamSettings("streams.cal.")}
 	if _, err := st.Set("streams.cal.enabled", "false"); err != nil {
 		t.Fatal(err)
 	}
 	a.LoadInstallations()
-	if all := a.Assess(x).Problems; len(all) != 1 || all[0].What.String() != "the stream cal is paused" ||
+	if all := a.Assess(x).Problems(); len(all) != 1 || all[0].What.String() != "the stream cal is paused" ||
 		all[0].Fix.String() != "autono streams resume cal" {
 		t.Fatalf("a paused stream: %+v", all)
 	}
@@ -129,6 +130,35 @@ func TestTrustCoversTheTriggerAndStream(t *testing.T) {
 	w, _ = a.FindStream("cal")
 	if why, _ := a.Untrusted(engine.StreamInstallation(w)); !strings.Contains(why.String(), "has another executable") {
 		t.Fatalf("a changed stream: %q", why)
+	}
+}
+
+func TestTrustingAHookWhoseStreamIsntInstalledTrustsTheHookAlone(t *testing.T) {
+	a := enginetest.Fixture(t, nil, nil)
+	enginetest.AddHook(t, a, "open-meet", "routine.yaml",
+		"executable: ./act\nwrites: false\non: {stream: cal, type: meeting.started}\n", "true\n", false)
+	x, _ := a.Runnable("open-meet")
+	r, err := a.ReviewTrust(x)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(r.Also) != 0 || len(r.Approvals) != 1 {
+		t.Fatalf("the review trusts a stream that isn't there: %v %v", r.Also, r.Approvals)
+	}
+	if err := a.TrustWith(map[string]trust.Approval{"open-meet": r.Approvals["open-meet"], "cal": {}}); err == nil {
+		t.Fatal("trusted a stream that isn't installed")
+	}
+	if why, _ := a.Untrusted(x); why.IsZero() {
+		t.Fatal("a trust that failed trusted the hook anyway")
+	}
+	if _, err := a.ApplyTrust(x, r, false); err != nil {
+		t.Fatal(err)
+	}
+	if why, err := a.Untrusted(x); err != nil || !why.IsZero() {
+		t.Fatalf("not trusted: %q %v", why, err)
+	}
+	if all := a.Assess(x).Problems(); len(all) != 1 || !strings.Contains(all[0].What.String(), "the stream cal isn't installed") {
+		t.Fatalf("its problems: %+v", all)
 	}
 }
 
@@ -169,6 +199,7 @@ func TestABrokenSettingOffersNoTurnOnAndSaysWhy(t *testing.T) {
 	a := enginetest.Fixture(t, map[string]string{"r": "queue"}, nil)
 	x, _ := a.Runnable("r")
 	enginetest.Set(t, a.Layout.Config(), "routines.r.folder", "relative/path", x.Settings()...)
+	a.LoadInstallations()
 	vs, err := a.HookViews(x.Name())
 	if err != nil || len(vs) != 1 {
 		t.Fatal(vs, err)

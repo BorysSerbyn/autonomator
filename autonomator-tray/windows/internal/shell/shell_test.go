@@ -167,7 +167,7 @@ func TestTheSidebarChoosesASection(t *testing.T) {
 func TestTheSidebarSaysWhatWaits(t *testing.T) {
 	s, _, _ := newShell(t)
 	s.Show(tray.Window{Kind: tray.SettingsWindow})
-	s.Update(&contract.RunStatus{Setup: 1, PendingAcknowledgements: 73, Waiting: []contract.RunStatusWaiting{{ID: "a"}, {ID: "b"}}})
+	s.Update(&contract.RunStatus{Setup: 1, PendingAcknowledgements: 73})
 	s.UpdateStatus(&contract.UpdateStatus{UpdateAvailable: true, Badge: "New"})
 	got := texts(s.sidebar)
 	for _, want := range []string{"73", "1 to do", "New"} {

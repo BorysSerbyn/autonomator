@@ -542,7 +542,7 @@ private func waitingStatus(_ ids: [String]) throws -> RunStatus {
         Data(
             """
             {"schemaVersion":4,"updatedAt":"2026-11-23T09:00:00Z","health":"error","busy":false,"open":{"action":"show-app"},"routines":[],
-             "pendingAcknowledgements":\(ids.count),"waiting":[\(ids.map { #"{"id":"\#($0)","title":"t"}"# }.joined(separator: ","))]}
+             "pendingAcknowledgements":\(ids.count)}
             """.utf8))
 }
 
@@ -551,7 +551,7 @@ private func waitingStatus(_ ids: [String]) throws -> RunStatus {
         Data(
             """
             {"schemaVersion":4,"updatedAt":"2026-11-23T09:00:00Z","validUntil":"2026-11-23T09:01:00Z",
-             "health":"attention","busy":false,"open":{"action":"show-app"},"routines":[],"waiting":[{"id":"n7","title":"a"}],
+             "health":"attention","busy":false,"open":{"action":"show-app"},"routines":[],
              "reasons":[{"action":"show-notifications","text":"Needs acknowledgement","detail":"a","health":"attention"},
                         {"action":"show-run","routine":"standup","text":"standup failed","run":"standup/r1","failed":true,"health":"error"}]}
             """.utf8))
@@ -707,8 +707,8 @@ private let notificationWords = """
                     {"action":"show-run","remote":"homelab","routine":"homelab:digest","text":"homelab: digest failed","run":"homelab:digest/r2","health":"error"},
                     {"action":"show-run","remote":"nas","routine":"nas:backup","text":"nas: backup can't be scheduled","health":"error"}],
          "remotes":[{"name":"homelab","state":"unreachable","since":"2026-12-05T09:28:00Z",
-                     "health":"error","text":"can't reach homelab (since 09:28): timed out"},
-                    {"name":"nas","state":"connected","since":"2026-12-05T08:00:00Z","health":"error"}]}
+                     "text":"can't reach homelab (since 09:28): timed out"},
+                    {"name":"nas","state":"connected","since":"2026-12-05T08:00:00Z"}]}
         """
     let status = try RunStatus.decode(Data(json.utf8))
     let reasons = status.reasons ?? []

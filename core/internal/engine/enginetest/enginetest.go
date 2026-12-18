@@ -47,13 +47,6 @@ func Load(t *testing.T, cfg string, plugins ...pluginapi.Plugin) *engine.App {
 	return a
 }
 
-func ReadRuns(t *testing.T, a *engine.App) {
-	t.Helper()
-	if err := a.ReadRuns(); err != nil {
-		t.Fatal(err)
-	}
-}
-
 func Set(t *testing.T, cfg, key, value string, extra ...settings.Setting) {
 	t.Helper()
 	if _, err := (settings.Store{Path: cfg, Extra: extra}).Set(key, value); err != nil {
@@ -162,22 +155,24 @@ func LastRun(a *engine.App, name string) *runstatus.Run {
 	return f.Ran(name).LastRun
 }
 
-func Ran(t *testing.T, a *engine.App, name string, change func(*runstatus.Ran)) {
+func Record(t *testing.T, a *engine.App, name string, run runstatus.Run) {
 	t.Helper()
-	if err := a.ChangeRuns(name, change); err != nil {
+	if err := a.Ran(name, run); err != nil {
 		t.Fatal(err)
 	}
 }
 
-func Record(t *testing.T, a *engine.App, name string, run runstatus.Run) {
+func CatchingUp(t *testing.T, a *engine.App, name string, c *runstatus.CatchingUp) {
 	t.Helper()
-	Ran(t, a, name, func(r *runstatus.Ran) { r.LastRun = &run })
+	if err := a.CatchingUp(name, c); err != nil {
+		t.Fatal(err)
+	}
 }
 
 func Notify(t *testing.T, a *engine.App, n notifications.Notification, at time.Time) notifications.Notification {
 	t.Helper()
-	n = notifications.New(n, at)
-	if err := a.ChangeNotifications(func(f *notifications.File) error { return f.Add(n, notifications.DefaultKeep, 0) }); err != nil {
+	n, err := a.Notify(n, at)
+	if err != nil {
 		t.Fatal(err)
 	}
 	return n

@@ -21,60 +21,45 @@ func (a *App) AppView(name string) (AppFacts, error) { return first(a.AppViews([
 
 func (q *appsAsked) answer(_ context.Context, g *graph) (any, error) {
 	a := g.current()
-	users := a.dependents()
+	users := g.dependents()
 	out := make([]AppFacts, len(q.Names))
 	for i, name := range q.Names {
-		out[i] = ExternalApp{name}.view(a, users)
+		out[i] = g.externalApp(name).view(a, users)
 	}
-	return out, users.err
+	return out, nil
 }
 
-func (a *App) isOn(x *Automation) bool {
-	rd := a.held().assess(x)
-	return !rd.broken && rd.Config.Enabled && len(rd.untrusted()) == 0
+func (n *automation) isOn() bool {
+	if n.def.Load() == nil {
+		return false
+	}
+	rd := n.assess()
+	return !rd.broken() && rd.Config.Enabled && len(rd.untrusted) == 0
 }
 
-func (s *appStore) inUse(a *App, name string) error {
-	users := a.dependents()
-	if by := namesOf(users.on(ExternalApp{name}), false); len(by) > 0 {
+func (s *appStore) inUse(name string, users []DependentFacts) error {
+	if by := namesOf(users, false); len(by) > 0 {
 		return fmt.Errorf("%s is needed by %s: change them first", name, strings.Join(by, ", "))
 	}
-	if by := namesOf(users.on(ExternalApp{name}), true); len(by) > 0 {
+	if by := namesOf(users, true); len(by) > 0 {
 		return fmt.Errorf("%s is held closed by %s: change them first", name, strings.Join(by, ", "))
 	}
-	return users.err
+	return nil
 }
 
-func (a *App) openAppsOf(ctx context.Context, plugin string) error {
-	if len(appsNeededBy(a, plugin)) == 0 {
-		return nil
-	}
-	_, err := answeredBy[bool](ctx, a, &pluginAppsAsked{Plugin: plugin})
-	return err
-}
-
-func appsNeededBy(a *App, plugin string) []Resolvable {
-	var out []Resolvable
-	for _, n := range (Plugin{plugin}).Dependencies(a).walk(a) {
-		if r, ok := n.Dependency.(Resolvable); ok && !n.Off {
-			out = append(out, r)
+func (a *App) openPluginApps(ctx context.Context, plugin string) error {
+	p, _ := known(a.graph, &Plugin{name: plugin})
+	for _, n := range needsBelow(p) {
+		if n.off {
+			continue
 		}
-	}
-	return out
-}
-
-type pluginAppsAsked struct{ Plugin string }
-
-func (q *pluginAppsAsked) answer(ctx context.Context, g *graph) (any, error) {
-	a := g.current()
-	for _, r := range appsNeededBy(a, q.Plugin) {
-		release, err := r.Resolve(ctx, a, false, claim{})
+		release, err := n.to.resolve(ctx, a, false, claim{})
 		if err != nil {
-			return nil, err
+			return err
 		}
 		release()
 	}
-	return true, nil
+	return nil
 }
 
 type appKeeper struct {
@@ -87,33 +72,28 @@ func (k *appKeeper) keep(ctx context.Context, a *App, now time.Time) error {
 	if err != nil || !vals.Bool("apps.keep-open") {
 		return err
 	}
-	all, _, err := a.Runnables()
-	if err != nil {
-		return err
-	}
 	k.mu.Lock()
 	defer k.mu.Unlock()
 	if k.tried == nil {
 		k.tried = map[string]time.Time{}
 	}
 	needed := map[Dependency]bool{}
-	for _, x := range all {
-		if a.isOn(x) {
-			for _, n := range x.Dependencies(a).walk(a) {
-				needed[n.Dependency] = needed[n.Dependency] || !n.Off
+	for _, n := range installed[*automation](a.graph) {
+		if n.isOn() {
+			for _, e := range needsBelow(n) {
+				needed[e.to] = needed[e.to] || !e.off
 			}
 		}
 	}
 	for d, on := range needed {
-		r, ok := d.(Resolvable)
-		if !ok || !on || now.Sub(k.tried[d.Name()]) < appRetry || a.held().blocking(d) != nil {
+		if !on || now.Sub(k.tried[d.Key()]) < appRetry || blocking(d) != nil {
 			continue
 		}
-		release, err := r.Resolve(ctx, a, false, claim{})
+		release, err := d.resolve(ctx, a, false, claim{})
 		switch {
 		case errors.As(err, new(waitError)):
 		case err != nil:
-			k.tried[d.Name()] = now
+			k.tried[d.Key()] = now
 			logf("apps: %v", err)
 		default:
 			release()

@@ -27,17 +27,16 @@ import (
 
 type appInstallation struct{ d apps.ExternalApp }
 
-func (x *appInstallation) Name() string                   { return x.d.Name }
-func (x *appInstallation) Path() string                   { return x.d.Path }
-func (x *appInstallation) Description() string            { return x.d.Description }
-func (x *appInstallation) Source() string                 { return x.d.Source }
-func (x *appInstallation) Settings() []settings.Setting   { return nil }
-func (x *appInstallation) Store() Store                   { return Apps }
-func (x *appInstallation) Section() string                { return Apps.Name() }
-func (x *appInstallation) secretPrefix() string           { return Apps.Noun() }
-func (x *appInstallation) secrets() []programs.Secret     { return nil }
-func (x *appInstallation) Dependencies(*App) Dependencies { return nil }
-func (x *appInstallation) turnOn(*App) (TurnOn, error)    { return TurnOn{}, nil }
+func (x *appInstallation) Name() string                 { return x.d.Name }
+func (x *appInstallation) Path() string                 { return x.d.Path }
+func (x *appInstallation) Description() string          { return x.d.Description }
+func (x *appInstallation) Source() string               { return x.d.Source }
+func (x *appInstallation) Settings() []settings.Setting { return nil }
+func (x *appInstallation) Store() Store                 { return Apps }
+func (x *appInstallation) Section() string              { return Apps.Name() }
+func (x *appInstallation) secretPrefix() string         { return Apps.Noun() }
+func (x *appInstallation) secrets() []programs.Secret   { return nil }
+func (x *appInstallation) turnOn(*App) (TurnOn, error)  { return TurnOn{}, nil }
 
 func (x *appInstallation) approval(*App) (trust.Approval, error) {
 	sums := map[string]string{}
@@ -75,10 +74,7 @@ func (s *appStore) Read(t *templates.Template, path, text string) error {
 	return nil
 }
 
-func (s *appStore) holder(g *graph, name string) owner {
-	d := ExternalApp{name}
-	return g.hold(d.called()+":"+name, func() Node { return d.object() }).(owner)
-}
+func (s *appStore) node(_ *graph, name string) owner { return &ExternalApp{name: name} }
 
 func (s *appStore) forget(a *App, name string) error { return a.forgetHolds(name) }
 
@@ -140,7 +136,7 @@ func (a *App) openApp(ctx context.Context, name string) error {
 }
 
 func (a *App) appScriptsTrusted(d apps.ExternalApp) error {
-	if _, p := a.notTrusted(ExternalAppInstallation(d)); p != nil {
+	if p := a.graph.externalApp(d.Name).reviewOf(approvalOf(a, ExternalAppInstallation(d))).Problem; p != nil {
 		return (&problem.Problem{What: said.T(d.Name+" ", p.What), Fix: p.Fix}).Err()
 	}
 	return nil
@@ -184,13 +180,11 @@ func heldText(name string, by []string) string {
 	return name + " held closed by " + strings.Join(by, ", ")
 }
 
-func (e ExternalApp) state(a *App) (apps.ExternalApp, *problem.Problem, said.Text) {
-	x, p := a.loaded(Apps, e.name)
-	if p != nil {
-		return apps.ExternalApp{}, p, said.Text{}
+func (e *ExternalApp) state() (apps.ExternalApp, *problem.Problem) {
+	if p := e.unusable(); p != nil {
+		return apps.ExternalApp{}, p
 	}
-	why, p := a.held().externalApp(e.name).trustState()
-	return x.(*appInstallation).d, p, why
+	return *e.defined.Load().app(), nil
 }
 
 func (a *App) ExternalAppRunning(name string) bool {
@@ -216,63 +210,60 @@ func shippedApp(name string) *templates.Template {
 	return nil
 }
 
-func (e ExternalApp) view(a *App, users dependents) AppFacts {
+func (e *ExternalApp) view(a *App, users dependents) AppFacts {
 	v := AppFacts{Name: e.name, HeldBy: a.heldBy(e.name), Dependents: users.on(e)}
-	x, p := a.loaded(Apps, e.name)
-	if x != nil {
-		d := x.(*appInstallation).d
-		rv, err := a.Review(x)
+	def := e.defined.Load()
+	if def != nil && def.app() != nil {
+		d := *def.app()
+		rv := e.review()
 		sums := rv.Approval.ExternalApp
 		if sums == nil {
 			sums = &trust.ExternalApp{}
 		}
 		v.Path, v.Description, v.Changes = d.Path, d.Description, rv.Changes
 		v.RunningScript, v.Start, v.Stop = &ScriptFacts{d.Running, sums.Running}, &ScriptFacts{d.Start, sums.Start}, &ScriptFacts{d.Stop, sums.Stop}
-		v.Untrusted, p = rv.state(TrustCommand(x), err)
+		v.Untrusted = rv.Why
 	}
+	d, p := e.state()
 	v.Trusted = p == nil
-	if p != nil && !e.installedWhenNeeded(a) {
+	if p != nil && (def == nil || !def.installedOnNeed) {
 		v.Problem, v.Fix = said.T("it ", p.What), p.Fix
 	}
-	if p := a.reopenFailure(e.name); p != nil {
+	if p := e.reopenFailure(); p != nil {
 		v.ReopenFailed, v.ReopenFix = p.What, p.Fix
 	}
 	if v.Trusted {
 		var err error
-		if v.Running, err = a.running.Recent(x.(*appInstallation).d); err != nil {
+		if v.Running, err = a.running.Recent(d); err != nil {
 			v.RunningError = err.Error()
 		}
 	}
 	return v
 }
 
-type ExternalApp struct{ name string }
+type ExternalApp struct {
+	name    string
+	defined atomic.Pointer[externalAppDefinition]
+	closed  atomic.Pointer[closedApp]
+	stopped atomic.Pointer[bool]
+	installationState
+}
 
-func (e ExternalApp) Name() string           { return e.name }
-func (ExternalApp) Target() runstatus.Target { return runstatus.Target{Action: "show-app"} }
+func (e *ExternalApp) Name() string           { return e.name }
+func (e *ExternalApp) Key() string            { return dependencyKey(e) }
+func (*ExternalApp) Target() runstatus.Target { return runstatus.Target{Action: "show-app"} }
+func (*ExternalApp) Below() []Node            { return nil }
 
-func (ExternalApp) outcome() runstatus.Outcome { return runstatus.OutcomeFailed }
-func (ExternalApp) called() string             { return "app" }
+func (*ExternalApp) outcome() runstatus.Outcome { return runstatus.OutcomeFailed }
+func (*ExternalApp) called() string             { return "app" }
 
-func (e ExternalApp) describe(a *App, r *DependencyFacts) {
+func (e *ExternalApp) describe(a *App, r *DependencyFacts) {
 	v := e.view(a, dependents{})
 	r.App = &v
 }
 
-func (e ExternalApp) untrusted(a *App) said.Text {
-	_, _, why := e.state(a)
-	return why
-}
-
-func (e ExternalApp) installedWhenNeeded(a *App) bool {
+func (e *ExternalApp) installedWhenNeeded(a *App) bool {
 	return !Apps.Exists(a, e.name) && shippedApp(e.name) != nil
-}
-
-type externalAppObject struct {
-	def    ExternalApp
-	state  atomic.Pointer[externalAppState]
-	closed atomic.Pointer[closedApp]
-	installationState
 }
 
 type savedExternalApp struct {
@@ -280,68 +271,76 @@ type savedExternalApp struct {
 	Closed *closedApp    `json:"closed,omitempty"`
 }
 
-func (o *externalAppObject) saved() any {
-	v := savedExternalApp{Trust: o.trusted.Load(), Closed: o.closed.Load()}
+func (e *ExternalApp) saved() any {
+	v := savedExternalApp{Trust: e.trusted.Load(), Closed: e.closed.Load()}
 	if v.Trust == nil && v.Closed == nil {
 		return nil
 	}
 	return v
 }
 
-func (o *externalAppObject) restore(states atomicfile.States, key string) error {
+func (e *ExternalApp) restore(states atomicfile.States, key string) error {
 	v, err := atomicfile.Load[savedExternalApp](states, key)
-	o.trusted.Store(v.Trust)
-	o.closed.Store(v.Closed)
+	e.trusted.Store(v.Trust)
+	e.closed.Store(v.Closed)
 	return err
 }
 
-type externalAppState struct {
+type externalAppDefinition struct {
+	listed          *listing
 	unusable        *problem.Problem
 	installedOnNeed bool
 }
 
-func (e ExternalApp) object() object { return &externalAppObject{def: e} }
-
-func (o *externalAppObject) Name() string             { return o.def.name }
-func (o *externalAppObject) Target() runstatus.Target { return o.def.Target() }
-func (o *externalAppObject) Below() []Node            { return nil }
-func (o *externalAppObject) definition() Dependency   { return o.def }
-
-func (o *externalAppObject) gather(_ context.Context, a *App) error {
-	x, p := a.loaded(Apps, o.def.name)
-	if x != nil {
-		o.approve(a, x)
+func (d *externalAppDefinition) app() *apps.ExternalApp {
+	if d.unusable != nil || d.listed == nil {
+		return nil
 	}
-	o.state.Store(&externalAppState{unusable: p, installedOnNeed: o.def.installedWhenNeeded(a)})
-	return nil
+	return &d.listed.x.(*appInstallation).d
 }
 
-func (o *externalAppObject) unusable() *problem.Problem {
-	if s := o.state.Load(); s != nil && s.unusable != nil {
-		return s.unusable
+func (e *ExternalApp) define(g *graph) {
+	a := g.current()
+	def := &externalAppDefinition{installedOnNeed: e.installedWhenNeeded(a)}
+	var x Installation
+	if def.listed, def.unusable = g.loaded(e, Apps); def.unusable == nil {
+		x = def.listed.x
 	}
-	_, p := o.trustState()
-	return p
+	e.approve(a, x)
+	e.defined.Store(def)
 }
 
-func (o *externalAppObject) Problems() []problem.Problem {
-	s := o.state.Load()
-	if s == nil {
+func (e *ExternalApp) unusable() *problem.Problem {
+	switch d := e.defined.Load(); {
+	case d == nil:
+		return notLoaded()
+	case d.unusable != nil:
+		return d.unusable
+	}
+	return e.review().Problem
+}
+
+func (e *ExternalApp) Problems() []problem.Problem {
+	d := e.defined.Load()
+	if d == nil {
 		return nil
 	}
 	var out []problem.Problem
-	if unusable := o.unusable(); unusable != nil && !s.installedOnNeed {
+	if unusable := e.unusable(); unusable != nil && !d.installedOnNeed {
 		p := *unusable
-		p.What, p.Blocks = said.T("the app "+o.def.name+" ", unusable.What), true
+		p.What, p.Blocks = said.T("the app "+e.name+" ", unusable.What), true
 		out = append(out, p)
 	}
-	if p := o.reopenFailure(); p != nil {
+	if stopped := e.stopped.Load(); stopped != nil && *stopped {
+		out = append(out, problem.Problem{What: said.T("the app " + e.name + " isn't running"), Fix: said.T(said.Cmd("apps", "open", e.name)), Severity: problem.Error})
+	}
+	if p := e.reopenFailure(); p != nil {
 		out = append(out, *p)
 	}
 	return out
 }
 
-func (e ExternalApp) Resolve(ctx context.Context, a *App, off bool, c claim) (func(), error) {
+func (e *ExternalApp) resolve(ctx context.Context, a *App, off bool, c claim) (func(), error) {
 	if off {
 		return a.hold(ctx, e.name, c)
 	}

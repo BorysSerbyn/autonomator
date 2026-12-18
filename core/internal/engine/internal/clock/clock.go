@@ -15,6 +15,8 @@ import (
 	"github.com/BorysSerbyn/autonomator/core/internal/runstatus"
 )
 
+const TickInterval = 30 * time.Second
+
 type Hook struct {
 	Name     string
 	Trigger  occurrence.Trigger
@@ -69,6 +71,7 @@ func (c *Clock) Tick(ctx context.Context, hooks []Hook, now time.Time) error {
 			due = append(due, h.due(occ))
 		}
 	}
+	st.Ticked = &now
 	if err := atomicfile.WriteJSON(c.StatePath, st); err != nil {
 		return err
 	}
@@ -91,6 +94,14 @@ func (c *Clock) cameDue(h Hook, since, latest time.Time) {
 	}
 }
 
+func Ticked(statePath string) (*time.Time, error) {
+	st, err := load(statePath)
+	if err != nil {
+		return nil, err
+	}
+	return st.Ticked, nil
+}
+
 func Listening(statePath, hook string) (occurrence.Listening, bool, error) {
 	st, err := load(statePath)
 	if err != nil || st.On[hook] == nil {
@@ -103,6 +114,7 @@ const stateVersion = 2
 
 type state struct {
 	Version int                              `json:"version"`
+	Ticked  *time.Time                       `json:"ticked,omitempty"`
 	Hooks   map[string]map[string]string     `json:"routines"`
 	On      map[string]*occurrence.Listening `json:"on,omitempty"`
 }

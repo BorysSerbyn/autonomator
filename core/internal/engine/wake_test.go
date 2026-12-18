@@ -14,6 +14,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/clock"
 	"github.com/BorysSerbyn/autonomator/core/internal/permissions"
 	"github.com/BorysSerbyn/autonomator/core/internal/runstatus"
 	"github.com/BorysSerbyn/autonomator/core/internal/settings"
@@ -87,7 +88,7 @@ func within(t *testing.T, what string, since time.Time, cond func() bool) {
 		}
 		time.Sleep(20 * time.Millisecond)
 	}
-	t.Fatalf("%s: not within 1.5s of the change (the next pass is %s away)", what, TickInterval)
+	t.Fatalf("%s: not within 1.5s of the change (the next pass is %s away)", what, clock.TickInterval)
 }
 
 func TestChangesTakeEffectAtOnce(t *testing.T) {
@@ -150,4 +151,48 @@ func TestAnAutomationDeletedByHandLeavesTheDaemon(t *testing.T) {
 		t.Fatal(err)
 	}
 	within(t, "it left run status", time.Now(), func() bool { return statusHook(a, "backup") == nil })
+}
+
+func TestAStreamThatFailsIsRedBeforeTheNextPass(t *testing.T) {
+	a := testApp(t)
+	addStream(t, a, "cal", "executable: ./watch\nmode: live\n", untilExists("fail")+"exit 1\n")
+	addOnEvents(t, a, "open-meet", "routine.yaml", recordingHook, "true\n")
+	setEnabled(t, a, "open-meet", true)
+	startDaemon(t, a, "open-meet")
+	failing := func() bool {
+		s, err := a.Status(context.Background(), StatusQuery{})
+		return err == nil && slices.ContainsFunc(s.Reasons, func(r runstatus.Reason) bool { return strings.HasPrefix(r.Text, "the stream cal is failing") })
+	}
+	if failing() {
+		t.Fatal("failing before it failed")
+	}
+	if err := os.WriteFile(filepath.Join(a.Layout.StreamData("cal"), "fail"), nil, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	failed := time.Now()
+	waitUntil(t, "the stream's failure", failing)
+	if took := time.Since(failed); took > clock.TickInterval/3 {
+		t.Fatalf("shown %s after it failed, as late as a pass", took)
+	}
+}
+
+func TestAClockThatCantTickIsTheDaemonsError(t *testing.T) {
+	a := testApp(t)
+	writePrompt(t, a, "backup", "autonomator.schedule: \"0 * * * *\"\n")
+	if err := os.WriteFile(a.Layout.SchedulerState(), []byte("{"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	startDaemon(t, a, "backup")
+	cant := func() bool {
+		s, err := a.Status(context.Background(), StatusQuery{})
+		return err == nil && slices.ContainsFunc(s.Reasons, func(r runstatus.Reason) bool { return strings.HasPrefix(r.Text, "the daemon can't work: ") })
+	}
+	if !cant() {
+		t.Fatal("not red while the clock can't tick")
+	}
+	if err := os.Remove(a.Layout.SchedulerState()); err != nil {
+		t.Fatal(err)
+	}
+	told(t, a)
+	waitUntil(t, "the clock ticking again", func() bool { return !cant() })
 }

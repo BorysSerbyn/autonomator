@@ -20,7 +20,7 @@ func TestSafeToRetryOnlyWhenNothingWasChanged(t *testing.T) {
 	}{
 		{"failed before any call", nil, nil, dropped, true},
 		{"only reads", &llm.Result{Calls: []llm.Call{{Tool: "list"}}}, nil, dropped, true},
-		{"wrote something", &llm.Result{Writes: []llm.Write{{Tool: "post"}}}, nil, dropped, false},
+		{"wrote something", &llm.Result{Calls: []llm.Call{{Tool: "post", Write: true}}}, nil, dropped, false},
 		{"agent CLI tools", nil, []string{"Bash"}, dropped, false},
 		{"needs a sign-in", nil, nil, fmt.Errorf("chrono: %w", mcp.ErrNeedsReauth), false},
 		{"plan limit", nil, nil, &llm.PlanLimitError{}, false},

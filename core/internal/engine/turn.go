@@ -4,12 +4,14 @@ import (
 	"context"
 	"errors"
 	"time"
-
-	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/problem"
 )
 
 func takeTurn(ctx context.Context, a *App, x *Automation, dryRun bool, waiting func(reason string)) (release func(), err error) {
-	steps, err := x.action.dependencies(a).meet(ctx, a, claim{by: x.Name(), holds: !dryRun}, func() (map[string]problem.Problem, error) { return a.blockingFor(x) })
+	var action []edge
+	if n, err := a.graph.automationNamed(x.Name()); err == nil && n.def.Load() != nil {
+		action = n.def.Load().action
+	}
+	steps, err := meet(ctx, a, needsOf(action), claim{by: x.Name(), holds: !dryRun})
 	if err != nil {
 		return nil, err
 	}
@@ -48,24 +50,3 @@ func takeTurn(ctx context.Context, a *App, x *Automation, dryRun bool, waiting f
 }
 
 var ErrStopped = errors.New("stopped on request")
-
-type blockingAsked struct{ Name string }
-
-func (a *App) blockingFor(x *Automation) (map[string]problem.Problem, error) {
-	return answered[map[string]problem.Problem](a, &blockingAsked{x.Name()})
-}
-
-func (q *blockingAsked) answer(_ context.Context, g *graph) (any, error) {
-	a := g.current()
-	x, err := a.Runnable(q.Name)
-	if err != nil {
-		return nil, err
-	}
-	out := map[string]problem.Problem{}
-	for _, n := range x.action.dependencies(a).walk(a) {
-		if p := g.blocking(n.Dependency); p != nil {
-			out[objectKey(n.Dependency)] = *p
-		}
-	}
-	return out, nil
-}

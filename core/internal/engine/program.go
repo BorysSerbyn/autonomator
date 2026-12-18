@@ -48,7 +48,7 @@ func (p *program) config(_ *App, _ settings.Values, data string, c *RunConfig) e
 
 func (p *program) problems(*App) []problem.Problem { return nil }
 
-func (p *program) check(context.Context, *App, *Readiness) {}
+func (p *program) check(context.Context, *App, *readiness) {}
 
 func (p *program) dependencies(*App) Dependencies { return programDependencies(p.p) }
 
@@ -66,15 +66,12 @@ func (p *program) approval(*App) (trust.Approval, error) {
 
 func (p *program) run(ctx context.Context, a *App, rc runContext) (*RunResult, error) {
 	res := &RunResult{}
-	rec, ok, err := a.trustedRecord(p.p.Name)
-	if err != nil {
-		return res, err
-	}
+	rec := a.graph.trustRecord(p.p.Name)
 	sum, err := programs.Checksum(p.p.Executable)
 	if err != nil {
 		return res, fmt.Errorf("its executable can't be read: %w", err)
 	}
-	if !ok || rec.Program == nil || rec.Program.Executable != sum {
+	if rec == nil || rec.Program == nil || rec.Program.Executable != sum {
 		return res, said.Errorf("its executable isn't the one you trusted: review it with `%s`", rc.trustCommand)
 	}
 	vars := map[string]string{

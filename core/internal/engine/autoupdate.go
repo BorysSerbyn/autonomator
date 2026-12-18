@@ -37,8 +37,9 @@ var readLatestRelease = func(ctx context.Context, a *App) error {
 	return err
 }
 
-func readRelease(ctx context.Context, a *App, n Node) error {
-	if r := n.(*appNode).release.Load(); r != nil && time.Since(r.At) < releaseKept {
+func readRelease(ctx context.Context, a *App) error {
+	n := a.graph.top()
+	if r := n.release.Load(); r != nil && time.Since(r.At) < releaseKept {
 		return r.Err()
 	}
 	ctx, cancel := context.WithTimeout(ctx, releaseReadTimeout)
@@ -47,7 +48,7 @@ func readRelease(ctx context.Context, a *App, n Node) error {
 }
 
 func installUpdate(_ context.Context, a *App) error {
-	_, plan, err := a.held().updates(time.Now())
+	_, plan, err := a.graph.updates(time.Now())
 	if plan.Install == "" {
 		return err
 	}

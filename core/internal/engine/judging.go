@@ -22,12 +22,13 @@ func (j *judging) judge() (*runstatus.Status, error) {
 	j.mu.Lock()
 	defer j.mu.Unlock()
 	now := time.Now()
-	s, err := j.live.judge(j.latest, now, validUntilAfter(j.latest, now))
-	if s != nil {
-		j.latest = s
-		j.announce()
+	s, err := j.live.status(now, StatusQuery{})
+	if err != nil {
+		return nil, err
 	}
-	return s, err
+	j.latest = runstatus.Next(j.latest, s, now, validUntilAfter(j.latest, now))
+	j.announce()
+	return j.latest, nil
 }
 
 func (j *judging) view(v StatusQuery, was *runstatus.Status) (*runstatus.Status, error) {
@@ -56,16 +57,6 @@ func validUntilAfter(latest *runstatus.Status, now time.Time) time.Time {
 		return *latest.ValidUntil
 	}
 	return now.Add(HeartbeatTTL)
-}
-
-func (j *judging) apply(a *App, c StateChange) error {
-	if err := applyHere(a, c); err != nil {
-		return err
-	}
-	if _, err := j.judge(); err != nil {
-		logf("run status: %v", err)
-	}
-	return nil
 }
 
 func (j *judging) heartbeat(validUntil time.Time) {

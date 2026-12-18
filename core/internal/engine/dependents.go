@@ -1,6 +1,7 @@
 package engine
 
 import (
+	"context"
 	"slices"
 	"strings"
 
@@ -9,42 +10,56 @@ import (
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/problem"
 )
 
-func (a *App) dependencyRows(ns []node, untrusted ...problem.Problem) []DependencyFacts {
+func (a *App) dependencyRows(ns []need, untrusted ...problem.Problem) []DependencyFacts {
 	out := make([]DependencyFacts, len(ns))
 	for i, n := range ns {
 		by := make([]said.Text, len(n.users))
 		for j, d := range n.users {
 			by[j] = who(d)
 		}
-		out[i] = DependencyFacts{Name: n.Name(), Called: n.called(), Off: n.Off, By: by,
-			TrustedToo: slices.ContainsFunc(untrusted, func(p problem.Problem) bool { return p.On == n.Dependency })}
-		n.describe(a, &out[i])
+		d := n.to
+		out[i] = DependencyFacts{Name: d.Name(), Called: d.called(), Off: n.off, By: by,
+			TrustedToo: slices.ContainsFunc(untrusted, func(p problem.Problem) bool { return p.On == d })}
+		d.describe(a, &out[i])
 	}
 	return out
 }
 
-type dependents struct {
-	of  map[Dependency][]DependentFacts
-	err error
-}
+type dependents map[Dependency][]DependentFacts
 
-func (a *App) dependents() dependents {
-	installations, err := a.installations()
-	out := dependents{of: map[Dependency][]DependentFacts{}, err: err}
-	for _, x := range installations {
-		for _, n := range x.Dependencies(a).walk(a) {
-			if row := (DependentFacts{x.Name(), n.Off}); !slices.Contains(out.of[n.Dependency], row) {
-				out.of[n.Dependency] = append(out.of[n.Dependency], row)
+func (g *graph) dependents() dependents {
+	out := dependents{}
+	for _, x := range installed[owner](g) {
+		for _, n := range needsBelow(x) {
+			if row := (DependentFacts{x.Name(), n.off}); !slices.Contains(out[n.to], row) {
+				out[n.to] = append(out[n.to], row)
 			}
 		}
 	}
-	for _, rows := range out.of {
+	for _, rows := range out {
 		slices.SortStableFunc(rows, func(x, y DependentFacts) int { return strings.Compare(x.Name, y.Name) })
 	}
 	return out
 }
 
-func (d dependents) on(thing Dependency) []DependentFacts { return d.of[thing] }
+func (d dependents) on(thing Dependency) []DependentFacts { return d[thing] }
+
+var forgetDependents = forgetter{able: func(a *App, d deletion) error {
+	by, err := answered[[]DependentFacts](a, &dependentsAsked{d.name})
+	if err != nil {
+		return err
+	}
+	return d.store.inUse(d.name, by)
+}, forget: func(*App, deletion) error { return nil }}
+
+type dependentsAsked struct{ Name string }
+
+func (q *dependentsAsked) answer(_ context.Context, g *graph) (any, error) {
+	if d, ok := g.installedOwner(q.Name).(Dependency); ok {
+		return g.dependents().on(d), nil
+	}
+	return []DependentFacts{}, nil
+}
 
 func namesOf(rows []DependentFacts, off bool) []string {
 	var out []string

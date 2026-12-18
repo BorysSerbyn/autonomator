@@ -15,7 +15,7 @@ import (
 )
 
 func (a *App) claimsOn(name string) *apps.Claims {
-	c, _ := a.held().appClaims.LoadOrStore(name, apps.NewClaims())
+	c, _ := a.graph.appClaims.LoadOrStore(name, apps.NewClaims())
 	return c.(*apps.Claims)
 }
 
@@ -77,7 +77,7 @@ func (a *App) reopenUnheld(ctx context.Context, name string) []string {
 		forget()
 		return nil
 	}
-	d, p, _ := ExternalApp{name}.state(a)
+	d, p := a.graph.externalApp(name).state()
 	if p == nil {
 		if running, err := a.running.Check(ctx, d); err == nil && running {
 			forget()
@@ -117,33 +117,29 @@ func (a *App) reopenFailed(name string, why said.Text) {
 	a.changeClosed(name, &closedApp{WasRunning: true, ReopenFailed: &reopenFailure{Why: why, At: time.Now()}})
 }
 
-func (o *externalAppObject) reopenFailure() *problem.Problem {
-	closed := o.closed.Load()
+func (e *ExternalApp) reopenFailure() *problem.Problem {
+	closed := e.closed.Load()
 	if closed == nil || closed.ReopenFailed == nil {
 		return nil
 	}
-	why, name := closed.ReopenFailed.Why, o.def.name
+	why, name := closed.ReopenFailed.Why, e.name
 	if len(why.Parts) > 0 {
 		why.Parts[0].Text = strings.TrimPrefix(why.Parts[0].Text, "it ")
 	}
-	p := problem.Problem{On: o.def, What: said.T(name+" was running before its holds and couldn't be reopened: ", why), Fix: said.T(said.Cmd("apps", "open", name)), Severity: problem.Error}
-	if now := o.unusable(); now != nil {
+	p := problem.Problem{On: e, What: said.T(name+" was running before its holds and couldn't be reopened: ", why), Fix: said.T(said.Cmd("apps", "open", name)), Severity: problem.Error}
+	if now := e.unusable(); now != nil {
 		p.Fix = now.Fix
 	}
 	return &p
 }
 
-func (a *App) reopenFailure(name string) *problem.Problem {
-	return a.held().externalApp(name).reopenFailure()
-}
-
 func recoverHolds(ctx context.Context, a *App) error {
-	for _, name := range a.held().closedApps() {
-		unguard, ok := a.claimsOn(name).TryGuard()
+	for _, e := range a.graph.closedApps() {
+		unguard, ok := a.claimsOn(e.name).TryGuard()
 		if !ok {
 			continue
 		}
-		a.reopenUnheld(ctx, name)
+		a.reopenUnheld(ctx, e.name)
 		unguard()
 	}
 	return nil
@@ -176,28 +172,20 @@ func (a *App) quitApp(ctx context.Context, name string) error {
 	return nil
 }
 
-func (a *App) OpenExternalApp(ctx context.Context, name string) error {
-	_, err := answeredBy[bool](ctx, a, &appOpenAsked{Name: name})
-	return err
-}
-
-type appOpenAsked struct{ Name string }
-
-func (q *appOpenAsked) answer(ctx context.Context, g *graph) (any, error) {
-	a := g.current()
-	claims := a.claimsOn(q.Name)
+func (a *App) openUnheld(ctx context.Context, name string) error {
+	claims := a.claimsOn(name)
 	unguard, err := claims.Guard(ctx)
 	if err != nil {
-		return nil, err
+		return err
 	}
 	if by := claims.Holders(); len(by) > 0 {
 		unguard()
-		return nil, fmt.Errorf("%s is held closed by %s: it opens again when they're done", q.Name, strings.Join(by, ", "))
+		return fmt.Errorf("%s is held closed by %s: it opens again when they're done", name, strings.Join(by, ", "))
 	}
 	release := claims.Use()
 	unguard()
 	defer release()
-	return true, a.openApp(ctx, q.Name)
+	return a.openApp(ctx, name)
 }
 
 func (a *App) forgetHolds(name string) error {
@@ -220,7 +208,7 @@ type appClosed struct {
 }
 
 func (c *appClosed) Apply(g *graph) error {
-	g.externalApp(c.Name).closed.Store(c.Closed)
+	keep(g, &ExternalApp{name: c.Name}).closed.Store(c.Closed)
 	return nil
 }
 
@@ -230,19 +218,13 @@ func (a *App) changeClosed(name string, closed *closedApp) {
 	}
 }
 
-func (a *App) closedRecord(name string) *closedApp { return a.held().externalApp(name).closed.Load() }
+func (a *App) closedRecord(name string) *closedApp { return a.graph.externalApp(name).closed.Load() }
 
-func (g *graph) externalApp(name string) *externalAppObject {
-	return g.object(ExternalApp{name}).(*externalAppObject)
+func (g *graph) externalApp(name string) *ExternalApp {
+	e, _ := known(g, &ExternalApp{name: name})
+	return e
 }
 
-func (g *graph) closedApps() []string {
-	var out []string
-	for _, n := range g.of(ExternalApp{}.called()) {
-		if o := n.(*externalAppObject); o.closed.Load() != nil {
-			out = append(out, o.def.name)
-		}
-	}
-	slices.Sort(out)
-	return out
+func (g *graph) closedApps() []*ExternalApp {
+	return slices.DeleteFunc(allKept[*ExternalApp](g), func(e *ExternalApp) bool { return e.closed.Load() == nil })
 }

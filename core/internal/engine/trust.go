@@ -1,7 +1,9 @@
 package engine
 
 import (
+	"context"
 	"os"
+	"slices"
 	"strings"
 	"time"
 
@@ -14,21 +16,9 @@ import (
 	"github.com/BorysSerbyn/autonomator/core/pluginapi"
 )
 
-func (a *App) trustedRecord(name string) (trust.Record, bool, error) {
-	records, err := a.trustRecords()
-	rec, ok := records[name]
-	return rec, ok, err
-}
-
-var forgetTrust = forgetter{left: "but not its trust", able: func(a *App) error {
-	_, err := a.trustRecords()
-	return err
-}, forget: func(a *App, d deletion) error {
-	defer a.Reread()
+var forgetTrust = forgetter{left: "but not its trust", forget: func(a *App, d deletion) error {
 	return a.change(&forgotten{Name: d.name})
 }}
-
-func (a *App) Approval(x Installation) (trust.Approval, error) { return x.approval(a) }
 
 func (a *App) Trust(x Installation) error {
 	ap, err := x.approval(a)
@@ -42,120 +32,77 @@ func (a *App) TrustWith(approvals map[string]trust.Approval) error {
 	if len(approvals) == 0 {
 		return nil
 	}
-	defer a.Reread()
 	return a.change(&trusted{Approvals: approvals, At: time.Now()})
 }
 
-type Review struct {
-	Known, Trusted bool
-	Changes        []string
-	Approval       trust.Approval
-	read           bool
+type review struct {
+	Approval trust.Approval
+	Trusted  bool
+	Changes  []string
+	Why      said.Text
+	Problem  *problem.Problem
 }
 
-func (a *App) Review(x Installation) (Review, error) {
-	records, err := a.trustRecords()
-	if err != nil {
-		return Review{}, err
-	}
-	return a.reviewIn(records, x)
-}
-
-func (a *App) reviewIn(records map[string]trust.Record, x Installation) (Review, error) {
-	rec, ok := records[x.Name()]
-	r := Review{Known: ok, read: true}
-	var err error
-	r.Approval, err = x.approval(a)
-	if err != nil || !ok {
-		return r, err
-	}
-	r.Changes, r.Trusted = r.Approval.Changes(rec.Approval), r.Approval.Equal(rec.Approval)
-	return r, nil
+func approvalOf(a *App, x Installation) *approved {
+	ap, err := x.approval(a)
+	return &approved{ap: ap, err: err, fix: TrustCommand(x)}
 }
 
 func (s *installationState) approve(a *App, x Installation) {
-	ap, err := x.approval(a)
-	s.approved.Store(&approved{ap: ap, err: err, fix: TrustCommand(x)})
+	if x == nil {
+		s.approved.Store(nil)
+		return
+	}
+	s.approved.Store(approvalOf(a, x))
 }
 
-func (s *installationState) review() (Review, error) {
-	r := Review{read: true}
-	ap := s.approved.Load()
+func (s *installationState) review() review { return s.reviewOf(s.approved.Load()) }
+
+func (s *installationState) reviewOf(ap *approved) review {
 	if ap == nil {
-		return r, nil
+		return review{Problem: notLoaded()}
 	}
-	r.Approval = ap.ap
-	rec := s.trusted.Load()
-	r.Known = rec != nil
-	if ap.err != nil || rec == nil {
-		return r, ap.err
+	r := review{Approval: ap.ap}
+	switch rec := s.trusted.Load(); {
+	case ap.err != nil:
+		r.Problem = &problem.Problem{What: said.T("can't be checked: " + ap.err.Error()), Severity: problem.Error}
+		return r
+	case rec == nil:
+		r.Why = said.T("not trusted yet")
+	default:
+		r.Changes, r.Trusted = ap.ap.Changes(rec.Approval), ap.ap.Equal(rec.Approval)
+		if !r.Trusted {
+			r.Why = said.T("changed since you trusted it (" + strings.Join(r.Changes, "; ") + ")")
+		}
 	}
-	c := s.compare(ap, rec)
-	r.Changes, r.Trusted = c.changes, c.trusted
-	return r, nil
+	if !r.Trusted {
+		r.Problem = &problem.Problem{What: said.T("isn't trusted (", r.Why, ")"), Fix: ap.fix, Severity: problem.Error, Setup: true}
+	}
+	return r
 }
 
-func (s *installationState) compare(ap *approved, rec *trust.Record) *comparison {
-	if c := s.compared.Load(); c != nil && c.ap == ap && c.rec == rec {
-		return c
-	}
-	c := &comparison{ap: ap, rec: rec, changes: ap.ap.Changes(rec.Approval), trusted: ap.ap.Equal(rec.Approval)}
-	s.compared.Store(c)
-	return c
-}
-
-func (s *installationState) trustState() (why said.Text, p *problem.Problem) {
-	ap := s.approved.Load()
-	if ap == nil {
-		return said.Text{}, nil
-	}
-	r, err := s.review()
-	return r.state(ap.fix, err)
-}
-
-func (r Review) why() said.Text {
+func (r review) untrusted() (said.Text, error) {
 	switch {
-	case !r.Known:
-		return said.T("not trusted yet")
-	case !r.Trusted:
-		return said.T("changed since you trusted it (" + strings.Join(r.Changes, "; ") + ")")
-	}
-	return said.Text{}
-}
-
-func (r Review) state(fix said.Text, err error) (why said.Text, p *problem.Problem) {
-	switch why = r.why(); {
-	case r.read && !r.Known:
-	case err != nil:
-		return said.Text{}, &problem.Problem{What: said.T("can't be checked: " + err.Error()), Severity: problem.Error}
-	case why.IsZero():
-		return said.Text{}, nil
-	}
-	return why, &problem.Problem{What: said.T("isn't trusted (", why, ")"), Fix: fix, Severity: problem.Error, Setup: true}
-}
-
-func (a *App) notTrusted(x Installation) (why said.Text, p *problem.Problem) {
-	r, err := a.Review(x)
-	return r.state(TrustCommand(x), err)
-}
-
-func (a *App) Untrusted(x Installation) (said.Text, error) {
-	records, err := a.trustRecords()
-	if err != nil {
-		return said.Text{}, err
-	}
-	return a.untrustedWith(records, x)
-}
-
-func (a *App) untrustedWith(records map[string]trust.Record, x Installation) (said.Text, error) {
-	r, err := a.reviewIn(records, x)
-	switch why, p := r.state(TrustCommand(x), err); {
-	case !why.IsZero():
-		return said.T(why, ": review it with `", TrustCommand(x), "`"), nil
-	case p != nil:
-		return said.Text{}, &said.Error{Text: p.What}
+	case !r.Why.IsZero():
+		return said.T(r.Why, ": review it with `", r.Problem.Fix, "`"), nil
+	case r.Problem != nil:
+		return said.Text{}, &said.Error{Text: r.Problem.What}
 	}
 	return said.Text{}, nil
+}
+
+type untrustedAsked struct{ Name string }
+
+func (a *App) Untrusted(x Installation) (said.Text, error) {
+	return answered[said.Text](a, &untrustedAsked{x.Name()})
+}
+
+func (q *untrustedAsked) answer(_ context.Context, g *graph) (any, error) {
+	o, x, err := g.installation(q.Name)
+	if err != nil {
+		return nil, err
+	}
+	return o.own().reviewOf(approvalOf(g.current(), x)).untrusted()
 }
 
 func TrustCommand(x Installation) said.Text {
@@ -184,12 +131,16 @@ type trusted struct {
 }
 
 func (c *trusted) Apply(g *graph) error {
-	for name, ap := range c.Approvals {
+	owners := map[string]owner{}
+	for name := range c.Approvals {
 		o, err := g.owner(name)
 		if err != nil {
 			return err
 		}
-		o.own().trusted.Store(&trust.Record{Approval: ap.Normalized(), TrustedAt: c.At})
+		owners[name] = o
+	}
+	for name, ap := range c.Approvals {
+		owners[name].own().trusted.Store(&trust.Record{Approval: ap.Normalized(), TrustedAt: c.At})
 	}
 	return nil
 }
@@ -199,4 +150,21 @@ type forgotten struct{ Name string }
 func (c *forgotten) Apply(g *graph) error {
 	g.forget(c.Name)
 	return nil
+}
+
+func untrustedIn(ns []need) []problem.Problem {
+	var out []problem.Problem
+	for _, n := range ns {
+		o, ok := n.to.(owner)
+		if !ok || slices.ContainsFunc(out, func(p problem.Problem) bool { return p.On == n.to }) {
+			continue
+		}
+		if o.own().review().Why.IsZero() {
+			continue
+		}
+		if p := blocking(n.to); p != nil {
+			out = append(out, *p)
+		}
+	}
+	return out
 }

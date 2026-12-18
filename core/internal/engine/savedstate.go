@@ -2,76 +2,25 @@ package engine
 
 import (
 	"bytes"
-	"context"
 	"encoding/json"
-	"sync"
 
 	"github.com/BorysSerbyn/autonomator/core/internal/atomicfile"
-	"github.com/BorysSerbyn/autonomator/core/internal/trust"
 )
 
-type heldState struct {
-	g       *graph
-	keep    func(a *App, c StateChange) error
-	written []byte
-}
-
-var helds sync.Map
-
-func (a *App) state() *heldState {
-	if st := a.kept(); st != nil {
-		return st
-	}
-	panic("only the daemon holds the objects: anything else asks it")
-}
-
-func (a *App) loadState() *heldState {
-	st := a.savedState()
-	st.g.load(a)
-	return st
-}
-
-func (a *App) savedState() *heldState {
-	g := newGraph()
+func (g *graph) readSaved(a *App) *graph {
 	s, err := atomicfile.ReadStates(a.Layout.State())
 	if err != nil {
 		logf("state: %v", err)
 	}
-	g.saved = s
+	g.mu.Lock()
+	g.kept, g.installed, g.saved, g.written = map[string]Node{}, map[string]bool{}, s, nil
+	g.mu.Unlock()
 	g.on.Store(a)
-	g.install()
-	return &heldState{g: g}
+	_ = g.install()
+	return g
 }
 
-func (a *App) kept() *heldState {
-	if !a.keeps {
-		return nil
-	}
-	if st, ok := helds.Load(a.Layout.Data()); ok && st.(*heldState).keep != nil {
-		return st.(*heldState)
-	}
-	return nil
-}
-
-func (a *App) held() *graph { return a.state().g }
-
-func (a *App) keepState(keep func(a *App, c StateChange) error) (undo func()) {
-	was, had := helds.Load(a.Layout.Data())
-	st := a.loadState()
-	st.keep = keep
-	a.keeps = true
-	helds.Store(a.Layout.Data(), st)
-	return func() {
-		if had {
-			helds.Store(a.Layout.Data(), was)
-		} else {
-			helds.Delete(a.Layout.Data())
-		}
-	}
-}
-
-func (st *heldState) save() error {
-	g := st.g
+func (g *graph) save() error {
 	g.mu.Lock()
 	values := map[string]any{}
 	for key, raw := range g.saved {
@@ -87,28 +36,37 @@ func (st *heldState) save() error {
 	}
 	g.mu.Unlock()
 	b, err := json.MarshalIndent(values, "", "  ")
-	if err != nil || bytes.Equal(b, st.written) {
+	if err != nil || bytes.Equal(b, g.written) {
 		return err
 	}
 	if err := atomicfile.Write(g.current().Layout.State(), b); err != nil {
 		return err
 	}
-	st.written = b
+	g.written = b
 	return nil
 }
 
-type trustAsked struct{}
-
-func (*trustAsked) answer(_ context.Context, g *graph) (any, error) {
-	out := map[string]trust.Record{}
-	for _, o := range g.owners() {
-		if r := o.own().trusted.Load(); r != nil {
-			out[o.Name()] = cloned(*r)
+func (g *graph) edit(key string, change func(saved json.RawMessage) (json.RawMessage, error)) error {
+	g.mu.Lock()
+	defer g.mu.Unlock()
+	raw := g.saved[key]
+	sv, kept := g.kept[key].(saver)
+	if kept {
+		var err error
+		if raw, err = json.Marshal(sv.saved()); err != nil {
+			return err
 		}
 	}
-	return out, nil
-}
-
-func (a *App) trustRecords() (map[string]trust.Record, error) {
-	return answered[map[string]trust.Record](a, &trustAsked{})
+	raw, err := change(raw)
+	if err != nil {
+		return err
+	}
+	if g.saved == nil {
+		g.saved = atomicfile.States{}
+	}
+	g.saved[key] = raw
+	if kept {
+		return sv.restore(g.saved, key)
+	}
+	return nil
 }

@@ -4,8 +4,8 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"io"
 	"reflect"
-	"sync"
 	"time"
 )
 
@@ -13,97 +13,107 @@ type StateChange interface {
 	Apply(g *graph) error
 }
 
-var stateChanges []StateChange
+type changing func(g *graph) error
 
-var applying sync.Mutex
+func (c changing) Apply(g *graph) error { return c(g) }
 
-func applyHere(a *App, c StateChange) error { return a.own(c.Apply) }
-
-func (a *App) own(write func(g *graph) error) error {
-	applying.Lock()
-	defer applying.Unlock()
-	st := a.state()
-	st.g.judging.Lock()
-	defer st.g.judging.Unlock()
-	if err := write(st.g); err != nil {
-		return err
+func (g *graph) apply(c StateChange) error {
+	after, err := g.applied(c)
+	if err == nil && after != nil {
+		after()
 	}
-	st.g.refill()
-	return st.save()
+	return err
 }
 
-func (a *App) OwnState() {
-	a.keeps = true
-	if a.kept() != nil {
-		return
+func (g *graph) applied(c StateChange) (after func(), err error) {
+	g.judging.Lock()
+	defer g.judging.Unlock()
+	if err := c.Apply(g); err != nil {
+		return nil, err
 	}
-	a.keepState(func(a *App, c StateChange) error {
-		if err := applyHere(a, c); err != nil {
-			return err
-		}
-		return a.statusChanged()
-	})
+	return g.afterChange, g.save()
 }
 
-var sendChange func(a *App, c StateChange) error
+func (g *graph) onEachChange(after func(), told func(ctx context.Context) error, acting func(ctx context.Context, x any, log io.Writer) (any, error)) {
+	g.judging.Lock()
+	defer g.judging.Unlock()
+	g.afterChange, g.told, g.acting = after, told, acting
+}
 
 func (a *App) change(c StateChange) error {
-	if st := a.kept(); st != nil {
-		return st.keep(a, c)
-	}
-	return sendChange(a, c)
+	_, err := answered[any](a, c)
+	return err
 }
 
 func kindOf(v any) string { return reflect.TypeOf(v).Elem().Name() }
 
-func decoded[T any](known []T, args map[string]any, field string) (T, error) {
+var requests []any
+
+func requestOf(args map[string]any) (any, error) {
 	kind, _ := args["kind"].(string)
-	for _, k := range known {
+	for _, k := range requests {
 		if kindOf(k) == kind {
-			made := reflect.New(reflect.TypeOf(k).Elem()).Interface().(T)
-			raw, err := json.Marshal(args[field])
+			made := reflect.New(reflect.TypeOf(k).Elem()).Interface()
+			raw, err := json.Marshal(args["fields"])
 			if err != nil {
 				return made, err
 			}
 			return made, json.Unmarshal(raw, made)
 		}
 	}
-	var none T
-	return none, fmt.Errorf("the daemon doesn't know %q", kind)
+	return nil, fmt.Errorf("the daemon doesn't know %q", kind)
 }
 
-func changeOf(args map[string]any) (StateChange, error) { return decoded(stateChanges, args, "change") }
+func (a *App) request(ctx context.Context, x any, log io.Writer) (json.RawMessage, error) {
+	fields, err := json.Marshal(x)
+	if err != nil {
+		return nil, err
+	}
+	return a.askFor(ctx, askDaemon, map[string]any{"kind": kindOf(x), "fields": json.RawMessage(fields)}, log)
+}
 
 type question interface {
 	answer(ctx context.Context, g *graph) (any, error)
 }
 
-var questions []question
-
 var answerWait = 10 * time.Second
 
-var sendQuestion func(a *App, ctx context.Context, kind string, q question) (json.RawMessage, error)
-
-func answered[T any](a *App, q question) (T, error) {
+func answered[T any](a *App, x any) (T, error) {
 	ctx, cancel := context.WithTimeout(context.Background(), answerWait)
 	defer cancel()
-	return answeredBy[T](ctx, a, q)
+	return requested[T](ctx, a, x, io.Discard)
 }
 
-func answeredBy[T any](ctx context.Context, a *App, q question) (T, error) {
+func requested[T any](ctx context.Context, a *App, x any, log io.Writer) (T, error) {
 	var v T
-	if st := a.kept(); st != nil {
-		out, err := q.answer(ctx, st.g)
-		if err != nil {
-			return v, err
+	if a.graph != nil {
+		out, err := a.graph.answer(ctx, x, log)
+		if out != nil {
+			v = out.(T)
 		}
-		return out.(T), nil
+		return v, err
 	}
-	raw, err := sendQuestion(a, ctx, kindOf(q), q)
+	raw, err := a.request(ctx, x, log)
 	if err != nil {
 		return v, err
 	}
 	return v, json.Unmarshal(raw, &v)
+}
+
+func (g *graph) answer(ctx context.Context, x any, log io.Writer) (any, error) {
+	switch x := x.(type) {
+	case StateChange:
+		return nil, g.apply(x)
+	case question:
+		return x.answer(ctx, g)
+	}
+	g.judging.Lock()
+	acting := g.acting
+	g.judging.Unlock()
+	if acting == nil {
+		return nil, fmt.Errorf("only the daemon does %s", kindOf(x))
+	}
+	return acting(ctx, x, log)
 }
 
 func first[T any](vs []T, err error) (T, error) {
@@ -113,5 +123,3 @@ func first[T any](vs []T, err error) (T, error) {
 	}
 	return vs[0], nil
 }
-
-func questionOf(args map[string]any) (question, error) { return decoded(questions, args, "question") }

@@ -89,14 +89,14 @@ func (a *App) reloaded(t *testing.T) *App {
 		t.Fatal(err)
 	}
 	b.OwnState()
-	b.held().load(b)
+	loaded(b)
 	return b
 }
 
-func problemsAbout(rd Readiness) map[string]problem.Problem {
+func problemsAbout(rd readiness) map[string]problem.Problem {
 	out := map[string]problem.Problem{}
-	for _, p := range rd.Problems {
-		if permission, ok := p.On.(Permission); ok {
+	for _, p := range rd.Problems() {
+		if permission, ok := p.On.(*Permission); ok {
 			out[permission.id] = p
 		}
 	}
@@ -200,7 +200,7 @@ func TestAStreamFollowsItsPermission(t *testing.T) {
 	if !slices.Equal(reasons, []string{"on-key failed", failing}) || !slices.ContainsFunc(s.Reasons, func(r runstatus.Reason) bool { return r.Text == failing && r.Stream == "keys" && r.Hook == "" }) {
 		t.Fatalf("failing: %q", reasons)
 	}
-	if probs := a.Assess(x).Problems; len(probs) != 1 || probs[0].What.String() != failing {
+	if probs := a.Assess(x).Problems(); len(probs) != 1 || probs[0].What.String() != failing {
 		t.Fatalf("the hook's problems: %+v", probs)
 	}
 
@@ -216,13 +216,13 @@ func TestAStreamFollowsItsPermission(t *testing.T) {
 	if _, reasons = reasonTexts(t, a); !slices.Equal(reasons, []string{"on-key failed", failing}) {
 		t.Fatalf("given back: %q", reasons)
 	}
-	if err := e.dismissStream("keys"); err != nil {
+	if err := a.DismissStreamError("keys"); err != nil {
 		t.Fatal(err)
 	}
 	if _, reasons = reasonTexts(t, a); !slices.Equal(reasons, []string{"on-key failed"}) {
 		t.Fatalf("its error dismissed: %q", reasons)
 	}
-	if err := e.dismissStream("keys"); err == nil {
+	if err := a.DismissStreamError("keys"); err == nil {
 		t.Fatal("dismissed nothing without saying so")
 	}
 }
@@ -255,6 +255,5 @@ func sayAll(ts []said.Text) []string {
 
 func gatherPermissions(t *testing.T, a *App) {
 	t.Helper()
-	a.held().checkPermissions()
-	a.held().refill()
+	a.graph.checkPermissions()
 }

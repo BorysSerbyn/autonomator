@@ -21,15 +21,11 @@ func (g *graph) choring() *graph {
 		every("reopen held apps", choresEvery, task(recoverHolds)),
 		every("install updates", choresEvery, task(installUpdate)),
 	} {
-		top.owned = append(top.owned, &chore{ownedHook{h}})
+		top.owned = append(top.owned, &ownedHook{hook: h})
 	}
 	top.owned = append(top.owned, g.mcpConnection())
 	return g
 }
-
-type chore struct{ ownedHook }
-
-func (n *chore) key() string { return "chore:" + n.hook.Name }
 
 func keepingAppsOpen(k *appKeeper) func(ctx context.Context, a *App) error {
 	return func(ctx context.Context, a *App) error { return k.keep(ctx, a, time.Now()) }

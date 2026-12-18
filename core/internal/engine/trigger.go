@@ -2,6 +2,7 @@ package engine
 
 import (
 	"fmt"
+	"iter"
 	"strings"
 	"time"
 
@@ -23,13 +24,13 @@ type trigger interface {
 	approval() *trust.Trigger
 	problems(a *App) []problem.Problem
 	dependencies() Dependencies
-	stream() eventStream
+	replay(l occurrence.Listening, hook string, to time.Time) (iter.Seq[occurrence.Expected], bool)
 	events(occ occurrence.Actual) ([]occurrence.Observed, error)
 	recall(a *App, hook string, g runstatus.Gap) (occurrence.Actual, error)
-	turnOn(a *App, x *Automation, rd Readiness) TurnOn
+	turnOn(a *App, x *Automation, rd readiness) TurnOn
 	sample(a *App, name string, ev occurrence.Observed) (occurrence.Actual, error)
 	writeWarning(writes []string) string
-	describe(a *App, v *HookFacts, rd Readiness, now time.Time)
+	describe(a *App, v *HookFacts, rd readiness, now time.Time)
 }
 
 type onSchedule struct{}
@@ -45,13 +46,16 @@ func (onSchedule) actions(as *Actions, name string, run, dry bool) {
 	}
 }
 
-func (onSchedule) stream() eventStream             { return theClock{} }
+func (onSchedule) replay(l occurrence.Listening, hook string, to time.Time) (iter.Seq[occurrence.Expected], bool) {
+	return l.Replay(hook, to), true
+}
+
 func (onSchedule) approval() *trust.Trigger        { return nil }
 func (onSchedule) problems(*App) []problem.Problem { return nil }
 func (onSchedule) dependencies() Dependencies      { return nil }
 func (onSchedule) writeWarning([]string) string    { return "" }
 
-func (onSchedule) describe(_ *App, v *HookFacts, rd Readiness, _ time.Time) {
+func (onSchedule) describe(_ *App, v *HookFacts, rd readiness, _ time.Time) {
 	c := rd.Config
 	v.Schedule = string(c.Schedule)
 	if c.Schedule != "" {
@@ -83,7 +87,7 @@ func (onSchedule) sample(_ *App, name string, _ occurrence.Observed) (occurrence
 	return occurrence.Actual{}, said.Errorf("%s doesn't run on events: run it without one (`%s`)", name, said.Cmd("run", name))
 }
 
-func (onSchedule) turnOn(_ *App, x *Automation, rd Readiness) TurnOn {
+func (onSchedule) turnOn(_ *App, x *Automation, rd readiness) TurnOn {
 	c := rd.Config
 	name := x.Name()
 	return TurnOn{Resumes: c.Schedule != "" && !c.Enabled, Resume: said.T("run it on its schedule (", said.ScheduleOf(string(c.Schedule)), ")"),
@@ -107,15 +111,17 @@ func (t *onEvents) actions(as *Actions, name string, run, dry bool) {
 	}
 }
 
-func (t *onEvents) stream() eventStream { return Stream{t.on.Stream} }
+func (*onEvents) replay(occurrence.Listening, string, time.Time) (iter.Seq[occurrence.Expected], bool) {
+	return nil, false
+}
 
 func (t *onEvents) approval() *trust.Trigger {
 	return &trust.Trigger{Stream: t.on.Stream, Type: t.on.Type, Batch: t.batch}
 }
 
-func (t *onEvents) describe(a *App, v *HookFacts, rd Readiness, _ time.Time) {
+func (t *onEvents) describe(a *App, v *HookFacts, rd readiness, _ time.Time) {
 	v.On, v.Batch = a.labeledOn(t.approval()), t.batch
-	if rd.broken {
+	if rd.broken() {
 		return
 	}
 	v.Rate, v.Staleness = rd.Config.Rate, settings.DurationText(rd.Config.Staleness)
@@ -156,7 +162,9 @@ func (t *onEvents) problems(a *App) []problem.Problem {
 	return nil
 }
 
-func (t *onEvents) dependencies() Dependencies { return Dependencies{{Stream{t.on.Stream}, false}} }
+func (t *onEvents) dependencies() Dependencies {
+	return Dependencies{{&Stream{name: t.on.Stream}, false}}
+}
 
 func (t *onEvents) sample(a *App, name string, ev occurrence.Observed) (occurrence.Actual, error) {
 	if ev.Stream == "" {
@@ -168,7 +176,7 @@ func (t *onEvents) sample(a *App, name string, ev occurrence.Observed) (occurren
 	return occurrence.Of(name, occurrence.Manual, ev), nil
 }
 
-func (t *onEvents) turnOn(a *App, x *Automation, rd Readiness) TurnOn {
+func (t *onEvents) turnOn(a *App, x *Automation, rd readiness) TurnOn {
 	name, when := x.Name(), a.LabeledOn(t.on).String()
 	return TurnOn{Resumes: !rd.Config.Enabled, Resume: said.T("turn it on (it runs when " + when + ")"), Resumed: said.T("Turned " + name + " on: it runs when " + when)}
 }

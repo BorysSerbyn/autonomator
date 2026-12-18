@@ -31,12 +31,15 @@ func (g *graph) holdRemotes() {
 		if otherApps {
 			args = append(args, "--other-apps")
 		}
-		g.hold(strings.Join(append([]string{"remote", name}, args...), "\x00"), func() Node {
-			n := newRemoteNode(name, def)
-			n.stream = ownStream(a.Layout, "follow "+name, args...)
-			n.hook = newHook("reach "+name, Trigger{On: &hooks.On{Stream: n.stream.Stream.Name}, Trigger: occurrence.Trigger{Staleness: dispatch.NeverStale, Batch: true}}, hearing{n}, false)
-			return n
-		})
+		n := newRemoteNode(name, def)
+		n.stream = ownStream(a.Layout, "follow "+name, args...)
+		n.hook = newHook("reach "+name, Trigger{On: &hooks.On{Stream: n.stream.Stream.Name}, Trigger: occurrence.Trigger{Staleness: dispatch.NeverStale, Batch: true}}, hearing{n}, false)
+		if kept, ok := known(g, n); ok && kept.stream.Key != n.stream.Key {
+			g.mu.Lock()
+			g.drop(n.Key())
+			g.mu.Unlock()
+		}
+		g.hold(n)
 	}
 }
 
@@ -80,7 +83,7 @@ func (h hearing) hear(heard remote.Heard, keep notifications.Keep, at time.Time)
 			}
 		case "status":
 			if heard.Status != nil {
-				f.Status, f.Health, f.Reasons = heard.Status, heard.Status.Health, heard.Status.Reasons
+				f.Status = heard.Status
 			}
 		default:
 			state := runstatus.RemoteState(heard.Type)

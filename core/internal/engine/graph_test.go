@@ -27,11 +27,8 @@ func TestAProblemLivesOnTheBrokenThingAndPassesUpThroughWhatIsOn(t *testing.T) {
 	below := func(of func(top *appNode) Node) []problem.Problem {
 		t.Helper()
 		b := a.reloaded(t)
-		top, _, err := b.judgement(b.held(), nil, time.Now())
-		if err != nil {
-			t.Fatal(err)
-		}
-		return slices.DeleteFunc(problemsBelow(of(top)), func(p problem.Problem) bool { return p.On != ExternalApp{"cal-app"} })
+		j := b.graph.judgement(time.Now())
+		return slices.DeleteFunc(problemsBelow(of(j.top)), func(p problem.Problem) bool { return p.On.(Node).Key() != "app:cal-app" })
 	}
 	top := func(n *appNode) Node { return n }
 	hook := func(name string) func(*appNode) Node {
@@ -144,11 +141,15 @@ func gather(g *graph, what string) {
 	}
 }
 
-func gatheringGraph() *graph { return newGraph().gathering(Layout{}, func() error { return nil }) }
+func gatheringGraph() *graph {
+	g := newGraph()
+	g.hold(&appNode{})
+	return g.gathering(Layout{}, func() error { return nil })
+}
 
 func TestOnlyTheHeartbeatMovesValidUntil(t *testing.T) {
 	a := testApp(t)
-	j := newJudging(a.held().load(a))
+	j := newJudging(loaded(a))
 	first := ok(j.judge())(t)
 	if was, again := ok(json.Marshal(first))(t), ok(json.Marshal(ok(j.judge())(t)))(t); !bytes.Equal(again, was) {
 		t.Fatalf("judging again with nothing changed: %s, was %s", again, was)
@@ -168,13 +169,17 @@ func TestARoutineWhoseTimePassedWithoutTheClockIsRed(t *testing.T) {
 	didnt := func() bool {
 		return slices.ContainsFunc(judgedStatus(t, a, now).Reasons, func(r runstatus.Reason) bool { return strings.Contains(r.Text, "backup didn't start at") })
 	}
-	ticked := now.Add(-time.Minute)
-	a.held().ticked.Store(&ticked)
+	ticked := func(at time.Time) {
+		tick(t, a, job{Name: "backup", Schedule: "0 * * * *", Enabled: true}, at)
+		if err := readClock(context.Background(), a); err != nil {
+			t.Fatal(err)
+		}
+	}
+	ticked(now.Add(-time.Minute))
 	if didnt() {
 		t.Fatal("red while the clock keeps ticking")
 	}
-	ticked = now.Add(-3 * time.Hour)
-	a.held().ticked.Store(&ticked)
+	ticked(now.Add(-3 * time.Hour))
 	if !didnt() {
 		t.Fatal("not red once the clock stopped past its time")
 	}

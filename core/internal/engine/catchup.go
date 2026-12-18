@@ -12,7 +12,6 @@ import (
 	"github.com/BorysSerbyn/autonomator/core/internal/said"
 
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/problem"
-	"github.com/BorysSerbyn/autonomator/core/internal/history"
 	"github.com/BorysSerbyn/autonomator/core/internal/notifications"
 	"github.com/BorysSerbyn/autonomator/core/internal/occurrence"
 	"github.com/BorysSerbyn/autonomator/core/internal/runstatus"
@@ -77,7 +76,7 @@ func (a *App) BackfillOccurrences(x *Automation, b Backfill, now time.Time) ([]t
 			return nil, fmt.Errorf("%s has no schedule to take days of: give times with --at", x.Name())
 		}
 		days := occurrence.Listening{Schedule: c.Schedule, Since: b.From.Add(-time.Nanosecond)}
-		for o := range days.Replay(x.Name(), minTime(b.To.AddDate(0, 0, 1).Add(-time.Nanosecond), now)) {
+		for o := range days.Replay(x.Name(), occurrence.Earlier(b.To.AddDate(0, 0, 1).Add(-time.Nanosecond), now)) {
 			at = append(at, o.At())
 		}
 	}
@@ -91,12 +90,7 @@ func (a *App) addBackfilled(x *Automation, at []time.Time) error {
 	if len(at) == 0 {
 		return nil
 	}
-	path := a.Layout.Backfilled(x.Name())
-	had, err := history.Backfilled(path)
-	if err != nil {
-		return err
-	}
-	if err := history.SetBackfilled(path, append(had, at...)); err != nil {
+	if err := a.change(&backfilled{Name: x.Name(), At: at}); err != nil {
 		return err
 	}
 	return a.findGaps(x, true, time.Now())
@@ -113,9 +107,6 @@ func (a *App) CheckCatchUp(x *Automation) error {
 	if f, err := a.RunFacts(); err != nil || f.Ran(x.Name()).CatchingUp != nil {
 		return cmp.Or(err, errCatchingUp(x.Name()))
 	}
-	if err := a.CheckRun(x, false); err != nil {
-		return err
-	}
 	_, err = answered[bool](a, &catchUpAsked{x.Name()})
 	return err
 }
@@ -123,15 +114,24 @@ func (a *App) CheckCatchUp(x *Automation) error {
 type catchUpAsked struct{ Name string }
 
 func (q *catchUpAsked) answer(_ context.Context, g *graph) (any, error) {
-	x, err := g.current().Runnable(q.Name)
+	a := g.current()
+	x, err := a.Runnable(q.Name)
 	if err != nil {
+		return nil, err
+	}
+	if err := a.CheckRun(x, false); err != nil {
 		return nil, err
 	}
 	var stream []problem.Problem
 	if on := x.On(); on != nil {
-		stream = problemsBelow(g.object(Stream{on.Stream}))
+		s, _ := known(g, &Stream{name: on.Stream})
+		stream = problemsBelow(s)
 	}
-	for _, p := range g.assess(x).Problems {
+	rd, err := g.assess(x.Name())
+	if err != nil {
+		return nil, err
+	}
+	for _, p := range rd.Problems() {
 		if !slices.ContainsFunc(stream, func(s problem.Problem) bool { return s.On == p.On }) {
 			return nil, fmt.Errorf("%s can't run: %w", x.Name(), p.Err())
 		}
@@ -197,13 +197,6 @@ func (a *App) CatchUp(ctx context.Context, x *Automation, run func(ctx context.C
 		progress()
 	}
 	res.Stopped = ctx.Err() != nil
-	n, err := a.held().automationNamed(name)
-	if err == nil {
-		err = a.settleBackfilled(x, n.gapClosed)
-	}
-	if err != nil {
-		logf("%s: could not settle backfilled occurrences: %v", name, err)
-	}
 	a.notifyCaughtUp(x, res, time.Now())
 	return res, nil
 }

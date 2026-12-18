@@ -16,7 +16,7 @@ func (q *notesAsked) answer(_ context.Context, g *graph) (any, error) {
 		}
 		return &notifications.File{}, nil
 	}
-	return g.notes().own(), nil
+	return g.top().own(), nil
 }
 
 func (a *App) notesOf(remote string) (*notifications.File, error) {
@@ -25,8 +25,8 @@ func (a *App) notesOf(remote string) (*notifications.File, error) {
 
 func (a *App) Notifications() (*notifications.File, error) { return a.notesOf("") }
 
-func (a *App) ChangeNotifications(change func(f *notifications.File) error) error {
-	return a.own(func(g *graph) error { return g.changeNotes(change) })
+func (a *App) Notify(n notifications.Notification, at time.Time) (notifications.Notification, error) {
+	return a.notify(n, 0, at)
 }
 
 func (a *App) notify(n notifications.Notification, limit int, now time.Time) (notifications.Notification, error) {
@@ -86,14 +86,6 @@ func (c *notificationsPruned) Apply(g *graph) error {
 	})
 }
 
-var notesChanged []func(g *graph)
-
 func (g *graph) changeNotes(change func(f *notifications.File) error) error {
-	if err := g.notes().change(change); err != nil {
-		return err
-	}
-	for _, changed := range notesChanged {
-		changed(g)
-	}
-	return nil
+	return g.top().change(change)
 }

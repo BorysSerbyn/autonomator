@@ -31,6 +31,7 @@ func TestARoutinePicksFromItsStreamsEvents(t *testing.T) {
 	if a.CheckOn(hooks.On{Stream: "nav-keys", Type: "key.end"}) != nil || a.CheckOn(hooks.On{Stream: "nowhere", Type: "x"}) != nil {
 		t.Fatal("a declared type, or a missing stream, refused")
 	}
+	a.LoadInstallations()
 	evs := ok(a.StreamView(w.Name))(t).Events
 	if len(evs) != 2 || evs[0].Type != "key.home" || !slices.Equal(evs[0].Hooks, []string{"on-any"}) ||
 		evs[1].Label != "End key pressed" || !slices.Equal(evs[1].Hooks, []string{"on-any", "on-end"}) {
@@ -52,11 +53,12 @@ func TestARoutinePicksFromItsStreamsEvents(t *testing.T) {
 	if _, err := store.StreamsIn(a.Layout.Streams()).Add("nav-keys", desc, true); err != nil {
 		t.Fatal(err)
 	}
+	a.LoadInstallations()
 	rd := a.Assess(x)
-	if !slices.ContainsFunc(rd.Problems, func(p problem.Problem) bool {
+	if !slices.ContainsFunc(rd.Problems(), func(p problem.Problem) bool {
 		return strings.Contains(p.What.String(), "it listens for key.end, which its stream nav-keys")
 	}) {
-		t.Fatalf("problems %+v", rd.Problems)
+		t.Fatalf("problems %+v", rd.Problems())
 	}
 	review := ok(a.StreamView("nav-keys"))(t)
 	if review.Trusted || !slices.Contains(review.Changes, "no longer declares key.end events (End key pressed)") ||

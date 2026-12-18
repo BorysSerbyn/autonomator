@@ -258,13 +258,6 @@
           "$ref": "#/$defs/RunStatusTarget",
           "description": "Open is what opening the app shows: setup while a setup problem is open\n(show-setup), else the app's main window (show-app)."
         },
-        "waiting": {
-          "items": {
-            "$ref": "#/$defs/RunStatusWaiting"
-          },
-          "type": "array",
-          "description": "Waiting are the first WaitingShown of them (`notifications list\n--waiting` has them all), oldest first."
-        },
         "busy": {
           "type": "boolean",
           "description": "Busy is true while one of its entries is running (not counting runs\nstuck past MaxRunDuration): frontends show activity from it."
@@ -710,21 +703,6 @@
           "type": "string",
           "description": "Problem is what its session last said went wrong, as it said it."
         },
-        "health": {
-          "type": "string",
-          "enum": [
-            "ok",
-            "error",
-            "attention",
-            "none"
-          ]
-        },
-        "reasons": {
-          "items": {
-            "$ref": "#/$defs/RunStatusReason"
-          },
-          "type": "array"
-        },
         "text": {
           "type": "string",
           "description": "Text heads its section, under its name: its worst problem, or StateText\nwhen it has none."
@@ -899,24 +877,6 @@
         "action"
       ],
       "description": "Target is where choosing something leads (a reason, a notification): its action, worked out by the core, and what it's about."
-    },
-    "RunStatusWaiting": {
-      "properties": {
-        "id": {
-          "type": "string",
-          "description": "ID is the notification's (`notifications ack \u003cid\u003e`)."
-        },
-        "title": {
-          "type": "string"
-        }
-      },
-      "additionalProperties": false,
-      "type": "object",
-      "required": [
-        "id",
-        "title"
-      ],
-      "description": "Waiting is a notification waiting for me to acknowledge it."
     },
     "Said": {
       "properties": {

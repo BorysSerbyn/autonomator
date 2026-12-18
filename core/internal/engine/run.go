@@ -42,10 +42,6 @@ func (a *App) RunNow(x *Automation, ev *occurrence.Observed, now time.Time) (occ
 }
 
 func (a *App) CheckRun(x *Automation, dryRun bool) error {
-	records, err := a.trustRecords()
-	if err != nil {
-		return err
-	}
 	if p := x.action.unusable(a); p != nil {
 		return p.Err()
 	}
@@ -53,7 +49,11 @@ func (a *App) CheckRun(x *Automation, dryRun bool) error {
 	if err != nil || (dryRun && !cfg.DryRunsNeedTrust) {
 		return nil
 	}
-	why, err := a.untrustedWith(records, x)
+	n, err := a.graph.automationNamed(x.Name())
+	if err != nil {
+		return err
+	}
+	why, err := n.reviewOf(approvalOf(a, x)).untrusted()
 	switch {
 	case err != nil:
 		return err
@@ -76,8 +76,12 @@ func (a *App) Run(ctx context.Context, x *Automation, o RunOptions) (*RunResult,
 	if !o.StaleAfter.IsZero() {
 		staleness = o.StaleAfter.Sub(occ.At())
 	}
+	n, err := a.graph.automationNamed(x.Name())
+	if err != nil {
+		return nil, err
+	}
 	ask := newRunAsk(ctx, o.DryRun, o.Log)
-	a.held().assess(x).node.hook.run(ctx, a, dispatch.Due{Occurrence: occ, Staleness: staleness, QueuedAt: o.QueuedAt, Asked: ask}, a.hookRan(x.Name(), occ))
+	n.hook.run(ctx, a, dispatch.Due{Occurrence: occ, Staleness: staleness, QueuedAt: o.QueuedAt, Asked: ask}, a.hookRan(x.Name(), occ))
 	return ask.wait(context.Background())
 }
 
@@ -313,14 +317,6 @@ func (c *ranRun) Apply(g *graph) error {
 	return err
 }
 
-func (a *App) ChangeRuns(name string, change func(*runstatus.Ran)) error {
-	return a.own(func(g *graph) error { return g.ran(name, change) })
-}
-
-func (g *graph) ran(name string, change func(*runstatus.Ran)) error {
-	x, err := g.automationNamed(name)
-	if err == nil {
-		x.changeRuns(change)
-	}
-	return err
+func (a *App) Ran(name string, run runstatus.Run) error {
+	return a.change(&ranRun{Name: name, Run: run})
 }

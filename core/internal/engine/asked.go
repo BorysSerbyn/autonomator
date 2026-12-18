@@ -15,11 +15,7 @@ import (
 const StartShows = 30 * time.Second
 
 func (p *pipeline) runAsked(ctx context.Context, q RunAsked, log io.Writer) (*RunResult, error) {
-	g := p.a.held()
-	if _, err := g.owner(q.Name); err != nil {
-		return nil, err
-	}
-	a := g.current()
+	a := p.a.graph.current()
 	x, err := a.Runnable(q.Name)
 	if err != nil {
 		return nil, err
@@ -49,7 +45,7 @@ func (p *pipeline) runAsked(ctx context.Context, q RunAsked, log io.Writer) (*Ru
 const stopWait = time.Minute
 
 func (p *pipeline) stopAsked(ctx context.Context, name string) (Stopped, error) {
-	x, err := p.a.held().automationNamed(name)
+	x, err := p.a.graph.automationNamed(name)
 	if err != nil {
 		return Stopped{}, err
 	}
@@ -82,7 +78,7 @@ func (p *pipeline) stopAsked(ctx context.Context, name string) (Stopped, error) 
 }
 
 func (p *pipeline) stopGrace(name string) time.Duration {
-	if x, err := p.a.held().current().Runnable(name); err == nil {
+	if x, err := p.a.graph.current().Runnable(name); err == nil {
 		return x.action.stopGrace()
 	}
 	return 0
@@ -95,22 +91,8 @@ type catchUpLoop struct {
 	done   chan struct{}
 }
 
-func (p *pipeline) dismissStream(name string) error {
-	if !p.runner.Dismiss(name) {
-		return errors.New("the stream " + name + " has no error to dismiss")
-	}
-	if p.wake != nil {
-		p.wake()
-	}
-	return nil
-}
-
 func (p *pipeline) catchUp(name string, backfill []time.Time) error {
-	g := p.a.held()
-	if _, err := g.owner(name); err != nil {
-		return err
-	}
-	a := g.current()
+	a := p.a.graph.current()
 	x, err := a.Runnable(name)
 	if err != nil {
 		return err
@@ -158,4 +140,77 @@ func (p *pipeline) endCatchUp(name string) *catchUpLoop {
 		loop.cancel(ErrStopped)
 	}
 	return loop
+}
+
+type act interface {
+	act(ctx context.Context, d *daemon, log io.Writer) (any, error)
+}
+
+type runAct RunAsked
+
+func (x *runAct) act(ctx context.Context, d *daemon, log io.Writer) (any, error) {
+	return d.pl.runAsked(ctx, RunAsked(*x), log)
+}
+
+func (a *App) RunByDaemon(ctx context.Context, q RunAsked, log io.Writer) (*RunResult, error) {
+	return requested[*RunResult](ctx, a, (*runAct)(&q), log)
+}
+
+type stopAct struct{ Name string }
+
+func (x *stopAct) act(ctx context.Context, d *daemon, _ io.Writer) (any, error) {
+	return d.pl.stopAsked(ctx, x.Name)
+}
+
+func (a *App) Stop(ctx context.Context, name string) (Stopped, error) {
+	return requested[Stopped](ctx, a, &stopAct{name}, io.Discard)
+}
+
+type catchUpAct struct {
+	Name     string
+	Backfill []time.Time
+}
+
+func (x *catchUpAct) act(_ context.Context, d *daemon, _ io.Writer) (any, error) {
+	return nil, d.pl.catchUp(x.Name, x.Backfill)
+}
+
+func (a *App) StartCatchUp(ctx context.Context, name string, backfill []time.Time) error {
+	_, err := requested[any](ctx, a, &catchUpAct{name, backfill}, io.Discard)
+	return err
+}
+
+type permissionAct struct{ Name string }
+
+func (x *permissionAct) act(ctx context.Context, d *daemon, _ io.Writer) (any, error) {
+	return d.permissions.request(ctx, x.Name)
+}
+
+func (a *App) RequestPermission(ctx context.Context, name string) (PermissionRequestFacts, error) {
+	return requested[PermissionRequestFacts](ctx, a, &permissionAct{name}, io.Discard)
+}
+
+func (a *App) OpenExternalApp(ctx context.Context, name string) error {
+	_, err := requested[any](ctx, a, &appOpenAct{Name: name}, io.Discard)
+	return err
+}
+
+type appOpenAct struct{ Name string }
+
+func (x *appOpenAct) act(ctx context.Context, d *daemon, _ io.Writer) (any, error) {
+	return nil, d.live.current().openUnheld(ctx, x.Name)
+}
+
+func (a *App) openAppsOf(ctx context.Context, plugin string) error {
+	if !needsApps(a, plugin) {
+		return nil
+	}
+	_, err := requested[any](ctx, a, &pluginAppsAct{Plugin: plugin}, io.Discard)
+	return err
+}
+
+type pluginAppsAct struct{ Plugin string }
+
+func (x *pluginAppsAct) act(ctx context.Context, d *daemon, _ io.Writer) (any, error) {
+	return nil, d.live.current().openPluginApps(ctx, x.Plugin)
 }

@@ -87,8 +87,7 @@ import Testing
         Data(
             """
             {"schemaVersion":4,"updatedAt":"2026-11-18T09:30:00Z","health":"error","busy":false,"open":{"action":"show-app"},"routines":[],
-             "setup":2,"pendingAcknowledgements":60,
-             "waiting":[{"id":"a","title":"Hi"}]}
+             "setup":2,"pendingAcknowledgements":60}
             """.utf8))
     #expect(SidebarSection.notifications.badge(for: status) == "60")
     #expect(SidebarSection.notifications.menuTitle(for: status) == "Notifications (60)")

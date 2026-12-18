@@ -7,7 +7,6 @@ import (
 	"os"
 	"path/filepath"
 
-	"github.com/BorysSerbyn/autonomator/core/internal/filelock"
 	"github.com/BorysSerbyn/autonomator/core/internal/said"
 	"github.com/BorysSerbyn/autonomator/core/internal/secrets"
 )
@@ -18,10 +17,10 @@ func appRecordsInState(a *App, _ secrets.Store) error {
 	if len(held) == 0 {
 		return nil
 	}
-	if filelock.Held(a.Layout.DaemonLock()) {
-		return leftAsIs(fmt.Errorf("%s: left for the daemon, which moves it when it next starts", dir))
+	g, err := a.state()
+	if err != nil {
+		return leftAsIs(fmt.Errorf("%s: %w", dir, err))
 	}
-	st := a.savedState()
 	for _, e := range held {
 		raw, err := os.ReadFile(filepath.Join(dir, e.Name(), "closed"))
 		if err != nil {
@@ -37,9 +36,9 @@ func appRecordsInState(a *App, _ secrets.Store) error {
 			}
 			closed.ReopenFailed = &reopenFailure{Why: why, At: info.ModTime()}
 		}
-		st.g.externalApp(e.Name()).closed.CompareAndSwap(nil, closed)
+		keep(g, &ExternalApp{name: e.Name()}).closed.CompareAndSwap(nil, closed)
 	}
-	if err := st.save(); err != nil {
+	if err := g.save(); err != nil {
 		return err
 	}
 	var errs []error

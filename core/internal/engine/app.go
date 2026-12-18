@@ -6,7 +6,6 @@ import (
 	"os"
 	"os/exec"
 	"slices"
-	"sync"
 	"sync/atomic"
 	"time"
 
@@ -24,7 +23,6 @@ import (
 	"github.com/BorysSerbyn/autonomator/core/internal/prompts"
 	"github.com/BorysSerbyn/autonomator/core/internal/secrets"
 	"github.com/BorysSerbyn/autonomator/core/internal/settings"
-	"github.com/BorysSerbyn/autonomator/core/internal/streams"
 	"github.com/BorysSerbyn/autonomator/core/internal/yamlfile"
 	"github.com/BorysSerbyn/autonomator/core/pluginapi"
 )
@@ -36,12 +34,8 @@ type App struct {
 	builtin []pluginapi.Plugin
 	running apps.RunningChecks
 
-	listings     sync.Map
-	settings     atomic.Pointer[map[string]any]
-	passNow      func()
-	gatherNow    func()
-	streamStates func() map[string]*streams.StreamState
-	keeps        bool
+	settings atomic.Pointer[map[string]any]
+	graph    *graph
 }
 
 func Load(path string, list []pluginapi.Plugin, store secrets.Store) (*App, error) {

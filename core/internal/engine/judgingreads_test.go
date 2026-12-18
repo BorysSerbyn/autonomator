@@ -36,7 +36,7 @@ func TestJudgingReadsNoSecret(t *testing.T) {
 		t.Fatal(err)
 	}
 	b.OwnState()
-	b.held().load(b)
+	loaded(b)
 	if len(store.gets) == 0 {
 		t.Fatal("loading read no secret")
 	}
@@ -52,7 +52,7 @@ func TestJudgingReadsNoSecret(t *testing.T) {
 		if _, err := b.Setup(); err != nil {
 			t.Fatal(err)
 		}
-		if _, err := b.held().judge(nil, time.Now(), time.Now()); err != nil {
+		if _, err := b.graph.status(time.Now(), StatusQuery{}); err != nil {
 			t.Fatal(err)
 		}
 	}

@@ -1,92 +1,6 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "remotes-add.schema.json",
-  "$defs": {
-    "RunStatusReason": {
-      "properties": {
-        "action": {
-          "type": "string",
-          "enum": [
-            "open-url",
-            "show-run",
-            "show-stream",
-            "show-updates",
-            "show-setup",
-            "show-notifications",
-            "show-remotes",
-            "show-app"
-          ],
-          "description": "Action is what choosing it shows, worked out by the core: open-url\n(open URL with the system's default handler), show-run (Hook's\nwindow, on Run if there's one, on its gaps with Gaps), show-stream\n(Stream's window), show-updates (the app's updates), show-setup\n(setup), show-notifications (the notifications waiting for me to\nacknowledge them), show-remotes (Remote, among the remotes) or show-app\n(the app). Frontends map it one to one."
-        },
-        "url": {
-          "type": "string",
-          "description": "URL, for open-url: an http or https link."
-        },
-        "routine": {
-          "type": "string",
-          "description": "Hook and Run (a history ID, as `runs show` takes it) are what it's about."
-        },
-        "section": {
-          "type": "string",
-          "enum": [
-            "routines",
-            "hooks"
-          ],
-          "description": "Section is the section Hook is shown in."
-        },
-        "run": {
-          "type": "string"
-        },
-        "gaps": {
-          "type": "boolean",
-          "description": "Gaps is true, with show-run, when it's about its gaps: show its window\non them."
-        },
-        "stream": {
-          "type": "string",
-          "description": "Stream is the stream it's about."
-        },
-        "remote": {
-          "type": "string",
-          "description": "Remote is the remote it's about, or the one it comes from."
-        },
-        "review": {
-          "type": "boolean",
-          "description": "Review is true, with show-run, when it's about neither a run nor gaps:\nshow its window on its review."
-        },
-        "text": {
-          "type": "string",
-          "description": "Text says what's wrong (\"standup failed\", \"the app mail isn't installed\");\nDetail how to fix it, when there's a fix, for frontends to show on demand."
-        },
-        "detail": {
-          "type": "string"
-        },
-        "health": {
-          "type": "string",
-          "enum": [
-            "error",
-            "attention"
-          ],
-          "description": "Health is its severity: error, or attention (gaps to catch up,\nnotifications to acknowledge)."
-        },
-        "failed": {
-          "type": "boolean",
-          "description": "Failed is true when it's about a run that didn't succeed: frontends\nmark it as a failed run."
-        },
-        "setup": {
-          "type": "boolean",
-          "description": "Setup is true for a problem only I can set up (setup lists it)."
-        }
-      },
-      "additionalProperties": false,
-      "type": "object",
-      "required": [
-        "action",
-        "text",
-        "health"
-      ],
-      "description": "Reason is one thing making health error, or (Acknowledge) attention."
-    }
-  },
   "properties": {
     "name": {
       "type": "string"
@@ -124,21 +38,6 @@
     "problem": {
       "type": "string",
       "description": "Problem is what its session last said went wrong, as it said it."
-    },
-    "health": {
-      "type": "string",
-      "enum": [
-        "ok",
-        "error",
-        "attention",
-        "none"
-      ]
-    },
-    "reasons": {
-      "items": {
-        "$ref": "#/$defs/RunStatusReason"
-      },
-      "type": "array"
     },
     "text": {
       "type": "string",

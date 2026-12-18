@@ -27,23 +27,22 @@ type AddedWithTemplate struct {
 }
 
 type AgentResult struct {
-	Text         string      `json:"text"`
-	Writes       []ToolWrite `json:"writes"`
-	Calls        []ToolCall  `json:"calls,omitempty"`
-	CallsNotKept int         `json:"callsNotKept,omitempty"`
-	DryRun       bool        `json:"dryRun"`
-	Backend      string      `json:"backend"`
-	ToolCalls    int         `json:"toolCalls"`
-	InputTokens  int         `json:"inputTokens"`
-	OutputTokens int         `json:"outputTokens"`
-	CachedTokens int         `json:"cachedTokens"`
-	CostUSD      float64     `json:"costUsd,omitempty"`
-	PromptSource string      `json:"promptSource"`
-	Output       any         `json:"output,omitempty"`
-	Outcome      string      `json:"outcome,omitempty"`
-	Reason       string      `json:"reason,omitempty"`
-	Case         string      `json:"case,omitempty"`
-	Evidence     string      `json:"evidence,omitempty"`
+	Text         string     `json:"text"`
+	Calls        []ToolCall `json:"calls,omitempty"`
+	CallsNotKept int        `json:"callsNotKept,omitempty"`
+	DryRun       bool       `json:"dryRun"`
+	Backend      string     `json:"backend"`
+	ToolCalls    int        `json:"toolCalls"`
+	InputTokens  int        `json:"inputTokens"`
+	OutputTokens int        `json:"outputTokens"`
+	CachedTokens int        `json:"cachedTokens"`
+	CostUSD      float64    `json:"costUsd,omitempty"`
+	PromptSource string     `json:"promptSource"`
+	Output       any        `json:"output,omitempty"`
+	Outcome      string     `json:"outcome,omitempty"`
+	Reason       string     `json:"reason,omitempty"`
+	Case         string     `json:"case,omitempty"`
+	Evidence     string     `json:"evidence,omitempty"`
 }
 
 type AppView struct {
@@ -498,20 +497,19 @@ type RunRecord struct {
 }
 
 type RunStatus struct {
-	SchemaVersion           int                `json:"schemaVersion"`
-	UpdatedAt               time.Time          `json:"updatedAt"`
-	ValidUntil              *time.Time         `json:"validUntil,omitempty"`
-	Health                  string             `json:"health"`
-	Setup                   int                `json:"setup,omitempty"`
-	PendingAcknowledgements int                `json:"pendingAcknowledgements,omitempty"`
-	Open                    RunStatusTarget    `json:"open"`
-	Waiting                 []RunStatusWaiting `json:"waiting,omitempty"`
-	Busy                    bool               `json:"busy"`
-	Summary                 string             `json:"summary,omitempty"`
-	Entries                 []RunStatusEntry   `json:"routines"`
-	Reasons                 []RunStatusReason  `json:"reasons,omitempty"`
-	Remotes                 []RunStatusRemote  `json:"remotes,omitempty"`
-	Nodes                   []RunStatusNode    `json:"nodes,omitempty"`
+	SchemaVersion           int               `json:"schemaVersion"`
+	UpdatedAt               time.Time         `json:"updatedAt"`
+	ValidUntil              *time.Time        `json:"validUntil,omitempty"`
+	Health                  string            `json:"health"`
+	Setup                   int               `json:"setup,omitempty"`
+	PendingAcknowledgements int               `json:"pendingAcknowledgements,omitempty"`
+	Open                    RunStatusTarget   `json:"open"`
+	Busy                    bool              `json:"busy"`
+	Summary                 string            `json:"summary,omitempty"`
+	Entries                 []RunStatusEntry  `json:"routines"`
+	Reasons                 []RunStatusReason `json:"reasons,omitempty"`
+	Remotes                 []RunStatusRemote `json:"remotes,omitempty"`
+	Nodes                   []RunStatusNode   `json:"nodes,omitempty"`
 }
 
 type RunStatusCatchingUp struct {
@@ -584,18 +582,16 @@ type RunStatusReason struct {
 }
 
 type RunStatusRemote struct {
-	Name        string            `json:"name"`
-	Destination string            `json:"destination,omitempty"`
-	Command     string            `json:"command,omitempty"`
-	App         string            `json:"app,omitempty"`
-	Version     string            `json:"version,omitempty"`
-	State       string            `json:"state"`
-	Since       time.Time         `json:"since,omitzero"`
-	Problem     string            `json:"problem,omitempty"`
-	Health      string            `json:"health,omitempty"`
-	Reasons     []RunStatusReason `json:"reasons,omitempty"`
-	Text        string            `json:"text,omitempty"`
-	StateText   string            `json:"stateText,omitempty"`
+	Name        string    `json:"name"`
+	Destination string    `json:"destination,omitempty"`
+	Command     string    `json:"command,omitempty"`
+	App         string    `json:"app,omitempty"`
+	Version     string    `json:"version,omitempty"`
+	State       string    `json:"state"`
+	Since       time.Time `json:"since,omitzero"`
+	Problem     string    `json:"problem,omitempty"`
+	Text        string    `json:"text,omitempty"`
+	StateText   string    `json:"stateText,omitempty"`
 }
 
 type RunStatusRun struct {
@@ -636,11 +632,6 @@ type RunStatusTarget struct {
 	Stream  string `json:"stream,omitempty"`
 	Remote  string `json:"remote,omitempty"`
 	Review  bool   `json:"review,omitempty"`
-}
-
-type RunStatusWaiting struct {
-	ID    string `json:"id"`
-	Title string `json:"title"`
 }
 
 type RunSummary struct {
@@ -882,13 +873,6 @@ type ToolCall struct {
 	ResultSize  int            `json:"resultSize,omitempty"`
 	Intercepted bool           `json:"intercepted,omitempty"`
 	Clipped     string         `json:"clipped,omitempty"`
-}
-
-type ToolWrite struct {
-	Tool   string         `json:"tool"`
-	Server string         `json:"server,omitempty"`
-	Args   map[string]any `json:"args"`
-	Error  string         `json:"error,omitempty"`
 }
 
 type UpdateOutput struct {
