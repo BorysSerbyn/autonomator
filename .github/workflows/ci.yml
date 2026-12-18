@@ -50,7 +50,7 @@ jobs:
         working-directory: autonomator-tray/windows
         run: |
           sudo apt-get update -qq
-          sudo apt-get install -y -qq --no-install-recommends libgl-dev libx11-dev libxcursor-dev libxrandr-dev libxinerama-dev libxi-dev libxxf86vm-dev libxkbcommon-dev
+          sudo apt-get install -y -qq --no-install-recommends libgl-dev libx11-dev libxcursor-dev libxrandr-dev libxinerama-dev libxi-dev libxxf86vm-dev libxkbcommon-dev libwayland-dev
           go test -race -count=1 ./...
       - name: Test the relay
         working-directory: relay
