@@ -118,6 +118,8 @@ func TestProgramTrust(t *testing.T) {
 	if _, err := (store.Automations{Dir: a.Layout.Automations()}).Add("other", src, true); err != nil {
 		t.Fatal(err)
 	}
+	a.Reread()
+	a.LoadInstallations()
 	y, _ := a.Runnable("other")
 	if why, _ := a.Untrusted(y); !strings.Contains(why.String(), "now writes") || strings.Contains(why.String(), "description file") {
 		t.Fatalf("%q", why)

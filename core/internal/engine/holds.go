@@ -133,10 +133,6 @@ func (e *ExternalApp) reopenFailure() *problem.Problem {
 	return &p
 }
 
-func (a *App) reopenFailure(name string) *problem.Problem {
-	return a.graph.externalApp(name).reopenFailure()
-}
-
 func recoverHolds(ctx context.Context, a *App) error {
 	for _, e := range a.graph.closedApps() {
 		unguard, ok := a.claimsOn(e.name).TryGuard()

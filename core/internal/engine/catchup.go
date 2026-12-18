@@ -107,9 +107,6 @@ func (a *App) CheckCatchUp(x *Automation) error {
 	if f, err := a.RunFacts(); err != nil || f.Ran(x.Name()).CatchingUp != nil {
 		return cmp.Or(err, errCatchingUp(x.Name()))
 	}
-	if err := a.CheckRun(x, false); err != nil {
-		return err
-	}
 	_, err = answered[bool](a, &catchUpAsked{x.Name()})
 	return err
 }
@@ -117,8 +114,12 @@ func (a *App) CheckCatchUp(x *Automation) error {
 type catchUpAsked struct{ Name string }
 
 func (q *catchUpAsked) answer(_ context.Context, g *graph) (any, error) {
-	x, err := g.current().Runnable(q.Name)
+	a := g.current()
+	x, err := a.Runnable(q.Name)
 	if err != nil {
+		return nil, err
+	}
+	if err := a.CheckRun(x, false); err != nil {
 		return nil, err
 	}
 	var stream []problem.Problem

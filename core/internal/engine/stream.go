@@ -141,7 +141,7 @@ func (s *Stream) view(a *App, users dependents) StreamFacts {
 	x, p := a.loaded(Streams, s.name)
 	if p != nil {
 		v.Problem, v.Fix = said.T("it ", p.What), p.Fix
-		v.stand()
+		v.stand(s)
 		return v
 	}
 	found := x.(*stream).parsed
@@ -154,9 +154,9 @@ func (s *Stream) view(a *App, users dependents) StreamFacts {
 		v.Interval, v.Timeout = settings.DurationText(found.Interval), settings.DurationText(found.Timeout)
 	}
 	v.Enabled, _ = a.Enabled(x)
-	rv, err := s.review()
+	rv, _ := s.review()
 	v.Changes = rv.Changes
-	switch why, p := rv.state(TrustCommand(x), err); {
+	switch why, p := s.trustState(); {
 	case !why.IsZero():
 		v.Untrusted = why
 	case p != nil:
@@ -175,7 +175,7 @@ func (s *Stream) view(a *App, users dependents) StreamFacts {
 	if found.Declared() {
 		v.Events = a.streamEvents(found)
 	}
-	v.stand()
+	v.stand(s)
 	v.Actions.toggle(Streams.Name(), s.name, !v.Trusted, v.Enabled, v.Trusted)
 	if v.Program != nil && len(v.Program.Secrets) > 0 {
 		v.Actions.add("sign-in", "", s.name)
@@ -324,15 +324,12 @@ func (a *App) StreamStates() map[string]*streams.StreamState {
 }
 
 func (a *App) streamInvocation(parsed streams.Stream) (programs.Invocation, error) {
-	rec, ok, err := a.trustedRecord(parsed.Name)
-	if err != nil {
-		return programs.Invocation{}, err
-	}
+	rec := a.graph.trustRecord(parsed.Name)
 	sum, err := programs.Checksum(parsed.Program.Executable)
 	if err != nil {
 		return programs.Invocation{}, fmt.Errorf("its executable can't be read: %w", err)
 	}
-	if !ok || rec.Stream == nil || rec.Stream.Executable != sum {
+	if rec == nil || rec.Stream == nil || rec.Stream.Executable != sum {
 		return programs.Invocation{}, said.Errorf("its executable isn't the one you trusted: review it with `%s`", said.Cmd("streams", "trust", parsed.Name))
 	}
 	vars := map[string]string{}
@@ -351,20 +348,27 @@ func (a *App) streamInvocation(parsed streams.Stream) (programs.Invocation, erro
 		StopGrace: parsed.Program.StopGrace}, nil
 }
 
-func (v *StreamFacts) stand() {
+func (v *StreamFacts) stand(s *Stream) {
 	switch {
 	case !v.Problem.IsZero():
-		v.State, v.Health = "broken", runstatus.HealthError
+		v.State = "broken"
 	case !v.Trusted:
-		v.State, v.Health = "untrusted", runstatus.HealthAttention
+		v.State = "untrusted"
 	case !v.Enabled:
-		v.State, v.Health = "paused", runstatus.HealthNone
+		v.State = "paused"
 	case v.Held != "":
-		v.State, v.Health = "held", runstatus.HealthNone
+		v.State = "held"
 	case !v.Error.IsZero():
-		v.State, v.Health = "failing", runstatus.HealthError
+		v.State = "failing"
 	default:
-		v.State, v.Health = "ok", runstatus.HealthOK
+		v.State = "ok"
+	}
+	if v.Health = runstatus.HealthNone; v.State != "paused" && v.State != "held" {
+		var reasons []runstatus.Reason
+		for _, p := range problemsBelow(s) {
+			reasons = append(reasons, reasonOf(p))
+		}
+		v.Health = runstatus.HealthOf(reasons, true)
 	}
 }
 

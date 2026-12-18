@@ -136,7 +136,7 @@ func (a *App) openApp(ctx context.Context, name string) error {
 }
 
 func (a *App) appScriptsTrusted(d apps.ExternalApp) error {
-	if _, p := a.notTrusted(ExternalAppInstallation(d)); p != nil {
+	if _, p := a.graph.externalApp(d.Name).trustOf(approvalOf(a, ExternalAppInstallation(d))); p != nil {
 		return (&problem.Problem{What: said.T(d.Name+" ", p.What), Fix: p.Fix}).Err()
 	}
 	return nil
@@ -214,23 +214,24 @@ func shippedApp(name string) *templates.Template {
 
 func (e *ExternalApp) view(a *App, users dependents) AppFacts {
 	v := AppFacts{Name: e.name, HeldBy: a.heldBy(e.name), Dependents: users.on(e)}
-	x, p := a.loaded(Apps, e.name)
+	x, _ := a.loaded(Apps, e.name)
 	if x != nil {
 		d := x.(*appInstallation).d
-		rv, err := e.review()
+		rv, _ := e.review()
 		sums := rv.Approval.ExternalApp
 		if sums == nil {
 			sums = &trust.ExternalApp{}
 		}
 		v.Path, v.Description, v.Changes = d.Path, d.Description, rv.Changes
 		v.RunningScript, v.Start, v.Stop = &ScriptFacts{d.Running, sums.Running}, &ScriptFacts{d.Start, sums.Start}, &ScriptFacts{d.Stop, sums.Stop}
-		v.Untrusted, p = rv.state(TrustCommand(x), err)
+		v.Untrusted, _ = e.trustState()
 	}
+	p := e.unusable()
 	v.Trusted = p == nil
-	if p != nil && !e.installedWhenNeeded(a) {
+	if d := e.defined.Load(); p != nil && !d.installedOnNeed {
 		v.Problem, v.Fix = said.T("it ", p.What), p.Fix
 	}
-	if p := a.reopenFailure(e.name); p != nil {
+	if p := e.reopenFailure(); p != nil {
 		v.ReopenFailed, v.ReopenFix = p.What, p.Fix
 	}
 	if v.Trusted {

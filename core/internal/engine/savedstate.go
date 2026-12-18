@@ -2,11 +2,9 @@ package engine
 
 import (
 	"bytes"
-	"context"
 	"encoding/json"
 
 	"github.com/BorysSerbyn/autonomator/core/internal/atomicfile"
-	"github.com/BorysSerbyn/autonomator/core/internal/trust"
 )
 
 func graphFrom(a *App) *graph { return newGraph().readSaved(a) }
@@ -73,20 +71,4 @@ func (g *graph) edit(key string, change func(saved json.RawMessage) (json.RawMes
 		return sv.restore(g.saved, key)
 	}
 	return nil
-}
-
-type trustAsked struct{}
-
-func (*trustAsked) answer(_ context.Context, g *graph) (any, error) {
-	out := map[string]trust.Record{}
-	for _, o := range installed[owner](g) {
-		if r := o.own().trusted.Load(); r != nil {
-			out[o.Name()] = *r
-		}
-	}
-	return out, nil
-}
-
-func (a *App) trustRecords() (map[string]trust.Record, error) {
-	return answered[map[string]trust.Record](a, &trustAsked{})
 }

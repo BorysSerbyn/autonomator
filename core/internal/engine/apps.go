@@ -40,15 +40,11 @@ func (n *automation) isOn() bool {
 	return !rd.broken() && rd.Config.Enabled && len(rd.untrusted) == 0
 }
 
-func (s *appStore) inUse(a *App, name string) error {
-	v, err := a.AppView(name)
-	if err != nil {
-		return err
-	}
-	if by := namesOf(v.Dependents, false); len(by) > 0 {
+func (s *appStore) inUse(name string, users []DependentFacts) error {
+	if by := namesOf(users, false); len(by) > 0 {
 		return fmt.Errorf("%s is needed by %s: change them first", name, strings.Join(by, ", "))
 	}
-	if by := namesOf(v.Dependents, true); len(by) > 0 {
+	if by := namesOf(users, true); len(by) > 0 {
 		return fmt.Errorf("%s is held closed by %s: change them first", name, strings.Join(by, ", "))
 	}
 	return nil

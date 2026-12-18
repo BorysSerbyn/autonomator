@@ -54,7 +54,7 @@ type Store interface {
 	installed(a *App, id, name, path string) said.Text
 	missing(a *App, name string, have []string) error
 	installFix(name string) said.Text
-	inUse(a *App, name string) error
+	inUse(name string, by []DependentFacts) error
 	forget(a *App, name string) error
 	section(a *App, name string) string
 	folder(l Layout) string
@@ -81,8 +81,8 @@ func (p place) Exists(a *App, name string) bool {
 	info, err := os.Stat(filepath.Join(p.dir(a.Layout), name))
 	return err == nil && info.IsDir()
 }
-func (place) inUse(*App, string) error  { return nil }
-func (place) forget(*App, string) error { return nil }
+func (place) inUse(string, []DependentFacts) error { return nil }
+func (place) forget(*App, string) error            { return nil }
 func (p place) missing(_ *App, name string, _ []string) error {
 	return said.Errorf("no %s %q", said.NounOf(p.name), name)
 }
@@ -263,20 +263,15 @@ type Deleted struct {
 }
 
 func (a *App) Delete(w userfiles.Writers, s Store, name string) (Deleted, error) {
+	gone := deletion{store: s, name: name, section: s.section(a, name), installations: named(a.Layout, s, name)}
 	for _, f := range forgetters {
 		if f.able == nil {
 			continue
 		}
-		if err := f.able(a); err != nil {
+		if err := f.able(a, gone); err != nil {
 			return Deleted{}, err
 		}
 	}
-	if s.Exists(a, name) {
-		if err := s.inUse(a, name); err != nil {
-			return Deleted{}, err
-		}
-	}
-	gone := deletion{store: s, name: name, section: s.section(a, name), installations: named(a.Layout, s, name)}
 	text := s.deleted(a, name)
 	defer a.Reread()
 	path, err := s.writer(w).Delete(s.folder(a.Layout), name)
@@ -300,7 +295,7 @@ type deletion struct {
 
 type forgetter struct {
 	left   string
-	able   func(a *App) error
+	able   func(a *App, d deletion) error
 	forget func(a *App, d deletion) error
 }
 
