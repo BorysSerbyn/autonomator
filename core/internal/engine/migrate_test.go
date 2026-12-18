@@ -497,7 +497,7 @@ func TestANotificationsOldWordsBecomeItsTitleAndBody(t *testing.T) {
 			t.Fatalf("%+v", f)
 		}
 		w, k := f.Notifications[0], f.Notifications[1]
-		if w.Title != "standup failed" || w.Body != strings.Repeat("x", 240)+"…" || k.Title != "kept" {
+		if w.Title != "standup failed" || w.Body != strings.Repeat("x", 239)+"…" || k.Title != "kept" {
 			t.Errorf("%q: %+v %+v", r, w, k)
 		}
 	}

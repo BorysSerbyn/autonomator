@@ -34,7 +34,7 @@ func TestRunNotification(t *testing.T) {
 	if s.PendingAcknowledgements != 1 || len(s.Reasons) != 1 || s.Reasons[0].Text != "1 notification waits for me to acknowledge it" {
 		t.Fatalf("status: %+v", s)
 	}
-	for range NotifyLimit - 1 {
+	for range notifications.MaxPerRun - 1 {
 		if _, err := h.Notify(pluginapi.Notice{Title: "more"}); err != nil {
 			t.Fatal(err)
 		}

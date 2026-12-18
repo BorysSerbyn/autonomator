@@ -1,98 +1,202 @@
 package notifications
 
 import (
-	"slices"
+	"errors"
+	"fmt"
+	"strings"
 	"testing"
 	"time"
 
 	"github.com/BorysSerbyn/autonomator/core/internal/runstatus"
 )
 
-func add(t *testing.T, f *File, n Notification, at time.Time, keep Keep) Notification {
+var t0 = time.Date(2026, 12, 18, 9, 0, 0, 0, time.UTC)
+
+func ids(list []ListedNotification) string {
+	out := make([]string, len(list))
+	for i, n := range list {
+		out[i] = n.Title
+	}
+	return strings.Join(out, " ")
+}
+
+func added(t *testing.T, f *File, n Notification, at time.Time) Notification {
 	t.Helper()
 	n = New(n, at)
-	if err := f.Add(n, keep, 0); err != nil {
+	if err := f.Add(n, DefaultKeep); err != nil {
 		t.Fatal(err)
 	}
 	return n
 }
 
-func TestAddDeliverPrune(t *testing.T) {
-	f := &File{}
-	now := time.Date(2026, 11, 19, 9, 0, 0, 0, time.UTC)
-	old := add(t, f, Notification{Source: SourceSystem, Title: "old"}, now.Add(-40*24*time.Hour), DefaultKeep)
-	a := add(t, f, Notification{Source: SourceSystem, Title: "a"}, now, DefaultKeep)
-	if len(f.Notifications) != 1 || f.Notifications[0].ID != a.ID {
-		t.Fatalf("old ones pruned past 30 days: %+v", f.Notifications)
+func asks(title, hook string) Notification {
+	return Notification{Source: SourceRun, Title: title, Body: "b", Acknowledge: true, Target: runstatus.Target{Hook: hook}}
+}
+
+func says(title string) Notification { return Notification{Source: SourceSystem, Title: title} }
+
+func TestNewStampsAndAims(t *testing.T) {
+	a, b := New(says("a"), t0), New(says("b"), t0)
+	if a.ID == b.ID || strings.Contains(a.ID, ":") || len(a.ID) > 32 || !a.At.Equal(t0) {
+		t.Fatalf("%q %q", a.ID, b.ID)
 	}
-	if _, err := f.Get(old.ID); err == nil {
-		t.Fatal("pruned notification still found")
+	system := New(Notification{Source: SourceSystem, Title: "x", Acknowledge: true, Target: runstatus.Target{URL: "https://example.com", Hook: "r"}}, t0)
+	if system.Waiting() || system.URL != "" || system.Action != "show-run" || !system.Review {
+		t.Fatalf("a system one: %+v", system)
 	}
-	f.MarkDelivered([]string{a.ID}, now)
-	if n, _ := f.Get(a.ID); n.DeliveredAt == nil {
-		t.Fatal("not marked delivered")
+	if n := New(Notification{Source: SourceSystem, Title: "x", Target: runstatus.Target{Action: "show-updates"}}, t0); n.Action != "show-updates" {
+		t.Fatalf("its own action: %+v", n)
 	}
 }
 
-func TestList(t *testing.T) {
-	f := &File{}
-	now := time.Date(2026, 11, 19, 9, 0, 0, 0, time.UTC)
-	at := func(m int) time.Time { return now.Add(time.Duration(m) * time.Minute) }
-	failed := add(t, f, Notification{Source: SourceSystem, Title: "r failed"}, at(0), DefaultKeep)
-	oldWait := add(t, f, Notification{Source: SourceRun, Title: "old ask", Body: "b", Acknowledge: true}, at(1), DefaultKeep)
-	update := add(t, f, Notification{Source: SourceSystem, Title: "Updated"}, at(2), DefaultKeep)
-	acked := add(t, f, Notification{Source: SourceRun, Title: "acked", Body: "b", Acknowledge: true}, at(3), DefaultKeep)
-	newWait := add(t, f, Notification{Source: SourceRun, Title: "new ask", Body: "b", Acknowledge: true}, at(4), DefaultKeep)
-	link := add(t, f, Notification{Source: SourceRun, Title: "PR", Target: runstatus.Target{URL: "https://x.test/1"}}, at(5), DefaultKeep)
-	if _, err := f.Acknowledge([]string{acked.ID}, false, at(6)); err != nil {
+func TestValid(t *testing.T) {
+	for _, bad := range []Notification{{Title: " "}, {Title: "x", Acknowledge: true, Body: " "}, {Title: "x", Target: runstatus.Target{URL: "file:///etc/passwd"}},
+		{Title: "x", Target: runstatus.Target{URL: "https://"}}, {Title: "x", Target: runstatus.Target{URL: "https:example.com"}}} {
+		if Valid(bad.Title, bad.Body, bad.URL, bad.Acknowledge) == nil {
+			t.Errorf("valid: %+v", bad)
+		}
+	}
+	if err := Valid("x", "y", "https://github.com/o/r/pull/1", true); err != nil {
 		t.Fatal(err)
 	}
-	f.MarkDelivered([]string{failed.ID, link.ID}, at(6))
-	ids := func(list []ListedNotification) []string {
-		out := []string{}
-		for _, n := range list {
-			out = append(out, n.ID)
-		}
-		return out
-	}
-	check := func(name string, got []ListedNotification, want ...Notification) {
-		t.Helper()
-		w := []string{}
-		for _, n := range want {
-			w = append(w, n.ID)
-		}
-		if !slices.Equal(ids(got), w) {
-			t.Errorf("%s: %v, want %v", name, ids(got), w)
-		}
-	}
-	all := f.List(Filter{}, 0)
-	check("all", all, newWait, oldWait, link, acked, update, failed)
-	if !all[0].Waiting || all[2].Waiting || all[3].Waiting || all[0].Source != SourceRun || all[5].Source != SourceSystem {
-		t.Errorf("fields: %+v", all)
-	}
-	check("waiting", f.List(Filter{Waiting: true}, 0), newWait, oldWait)
-	check("system", f.List(Filter{Source: SourceSystem}, 0), update, failed)
-	check("pending", f.List(Filter{Pending: true}, 0), oldWait, update, acked, newWait)
-	check("limit", f.List(Filter{}, 3), newWait, oldWait, link)
 }
 
-func TestKeep(t *testing.T) {
+func TestARunAsksForSoMany(t *testing.T) {
 	f := &File{}
-	now := time.Date(2026, 11, 19, 9, 0, 0, 0, time.UTC)
-	keep := Keep{Count: 3, For: 2 * 24 * time.Hour}
-	wait := add(t, f, Notification{Source: SourceRun, Title: "ask", Body: "b", Acknowledge: true}, now.Add(-10*24*time.Hour), keep)
-	for i := 4; i >= 0; i-- {
-		add(t, f, Notification{Source: SourceSystem, Title: "n"}, now.Add(time.Duration(i)*time.Minute), keep)
+	for i := range MaxPerRun {
+		added(t, f, Notification{Source: SourceRun, Title: fmt.Sprint(i), Target: runstatus.Target{Hook: "r", Run: "r/1"}}, t0)
 	}
-	if len(f.Notifications) != 4 || f.Notifications[0].ID != wait.ID || f.Notifications[1].At != now.Add(2*time.Minute) {
-		t.Fatalf("kept, in time order: %+v", f.Notifications)
+	if err := f.Add(New(Notification{Source: SourceRun, Title: "more", Target: runstatus.Target{Hook: "r", Run: "r/1"}}, t0), DefaultKeep); !errors.Is(err, ErrRunLimit) {
+		t.Fatalf("past the run's limit: %v", err)
 	}
-	f.Prune(Keep{Count: 1, For: keep.For}, now.Add(time.Hour))
-	if len(f.Notifications) != 2 || f.Notifications[1].At != now.Add(4*time.Minute) {
-		t.Fatalf("pruned to 1: %+v", f.Notifications)
+	added(t, f, Notification{Source: SourceRun, Title: "next run", Target: runstatus.Target{Hook: "r", Run: "r/2"}}, t0)
+	added(t, f, Notification{Source: SourceSystem, Title: "r failed", Target: runstatus.Target{Hook: "r", Run: "r/1"}}, t0)
+}
+
+func TestARoutineHasSoManyWaiting(t *testing.T) {
+	f := &File{}
+	var first Notification
+	for i := range MaxWaiting {
+		n := added(t, f, asks(fmt.Sprint(i), "scout"), t0)
+		if i == 0 {
+			first = n
+		}
 	}
-	f.Prune(keep, now.Add(3*24*time.Hour))
-	if len(f.Notifications) != 1 || f.Notifications[0].ID != wait.ID {
-		t.Fatalf("pruned past For: %+v", f.Notifications)
+	if err := f.Full("scout"); err == nil || !strings.Contains(err.Error(), "can't ask for more") {
+		t.Fatalf("full: %v", err)
+	}
+	if err := f.Add(New(asks("one more", "scout"), t0), DefaultKeep); err == nil {
+		t.Fatal("past the cap")
+	}
+	added(t, f, Notification{Source: SourceRun, Title: "plain", Target: runstatus.Target{Hook: "scout"}}, t0)
+	added(t, f, asks("another routine's", "standup"), t0)
+	if _, err := f.Acknowledge([]string{first.ID}, false, t0); err != nil || f.Full("scout") != nil {
+		t.Fatalf("acknowledged one: %v %v", err, f.Full("scout"))
+	}
+}
+
+func TestAcknowledge(t *testing.T) {
+	f := &File{}
+	ana, ben, plain := added(t, f, asks("ana", "r"), t0), added(t, f, asks("ben", "r"), t0), added(t, f, says("plain"), t0)
+	if done, err := f.Acknowledge([]string{ana.ID, "nope"}, false, t0); err == nil || len(done) != 0 || len(f.Waiting()) != 2 {
+		t.Fatalf("an unknown one: %v %v", done, err)
+	}
+	if done, err := f.Acknowledge([]string{ana.ID, ana.ID, plain.ID}, false, t0); err != nil || len(done) != 1 || done[0].ID != ana.ID {
+		t.Fatalf("%+v %v", done, err)
+	}
+	if done, err := f.Acknowledge(nil, true, t0.Add(time.Hour)); err != nil || len(done) != 1 || done[0].ID != ben.ID {
+		t.Fatalf("all: %+v %v", done, err)
+	}
+	if n, _ := f.Get(ana.ID); !n.AcknowledgedAt.Equal(t0) {
+		t.Fatalf("acknowledged again: %v", n.AcknowledgedAt)
+	}
+}
+
+func TestListedInOneOrder(t *testing.T) {
+	f := &File{}
+	added(t, f, says("old"), t0.Add(-time.Hour))
+	added(t, f, asks("asked", "r"), t0.Add(-2*time.Hour))
+	added(t, f, says("first"), t0)
+	added(t, f, says("second"), t0)
+	added(t, f, Notification{Source: SourceRun, Title: "said", Target: runstatus.Target{Hook: "r"}}, t0.Add(-time.Minute))
+	if got := ids(f.List(Filter{}, 0)); got != "asked second first said old" {
+		t.Fatalf("listed: %s", got)
+	}
+	if got := ids(f.List(Filter{Source: SourceRun}, 1)); got != "asked" {
+		t.Fatalf("run, one: %s", got)
+	}
+	f.MarkDelivered([]string{f.Notifications[0].ID, "gone"}, t0)
+	if got := ids(f.List(Filter{Pending: true}, 0)); got != "asked said first second" {
+		t.Fatalf("pending: %s", got)
+	}
+	if got := ids(f.List(Filter{Waiting: true}, 0)) + "|" + ids(f.List(Filter{Acknowledged: true}, 0)); got != "asked|" {
+		t.Fatalf("waiting|acknowledged: %s", got)
+	}
+}
+
+func TestKept(t *testing.T) {
+	f := &File{}
+	waits := added(t, f, asks("waits", "r"), t0.Add(-60*24*time.Hour))
+	added(t, f, says("too old"), t0.Add(-31*24*time.Hour))
+	for i := range 3 {
+		added(t, f, says(fmt.Sprint(i)), t0)
+	}
+	f.Prune(Keep{Count: 2, For: 30 * 24 * time.Hour}, t0)
+	if got := ids(f.List(Filter{}, 0)); got != "waits 2 1" {
+		t.Fatalf("kept: %s", got)
+	}
+	if _, err := f.Acknowledge([]string{waits.ID}, false, t0); err != nil {
+		t.Fatal(err)
+	}
+	f.Prune(Keep{Count: 2, For: 30 * 24 * time.Hour}, t0)
+	if got := ids(f.List(Filter{}, 0)); got != "2 1" {
+		t.Fatalf("acknowledged, it ages out: %s", got)
+	}
+}
+
+func TestHeardFromARemote(t *testing.T) {
+	f := &File{}
+	old, live := New(asks("old", "r"), t0), New(says("live"), t0)
+	f.Heard([]Notification{old}, true, DefaultKeep, t0)
+	f.Heard([]Notification{live}, false, DefaultKeep, t0)
+	if got := ids(f.List(Filter{Pending: true}, 0)); got != "live" {
+		t.Fatalf("pending: %s", got)
+	}
+	f.MarkDelivered([]string{live.ID}, t0)
+	acked := old
+	acked.AcknowledgedAt = &t0
+	theirs := t0.Add(time.Minute)
+	live.DeliveredAt = &theirs
+	f.Heard([]Notification{acked, live}, true, DefaultKeep, t0.Add(time.Hour))
+	o, _ := f.Get(old.ID)
+	l, _ := f.Get(live.ID)
+	if len(f.Notifications) != 2 || o.Waiting() || !l.DeliveredAt.Equal(t0) {
+		t.Fatalf("replaced: %+v", f.Notifications)
+	}
+}
+
+func TestReadable(t *testing.T) {
+	for _, c := range []struct {
+		n    Notification
+		want runstatus.Target
+	}{
+		{Notification{Source: "kind"}, runstatus.Target{Action: "show-app"}},
+		{Notification{Source: SourceRun, Target: runstatus.Target{Action: "new", URL: "https://example.com"}}, runstatus.Target{Action: "open-url", URL: "https://example.com"}},
+		{Notification{Source: SourceRun, Target: runstatus.Target{Action: "open-url", URL: "file:///etc/passwd", Hook: "r"}}, runstatus.Target{Action: "show-run", Hook: "r", Review: true}},
+		{Notification{Source: SourceRun, Target: runstatus.Target{Action: "show-run", Run: "r1"}}, runstatus.Target{Action: "show-app"}},
+		{Notification{Source: SourceRun, Target: runstatus.Target{Action: "show-stream"}}, runstatus.Target{Action: "show-app"}},
+		{Notification{Source: SourceRun, Target: runstatus.Target{Action: "show-updates"}}, runstatus.Target{Action: "show-updates"}},
+	} {
+		got := c.n.Readable()
+		if got.Target != c.want || (got.Source != SourceRun && got.Source != SourceSystem) {
+			t.Errorf("%+v: %+v", c.n, got)
+		}
+	}
+}
+
+func TestSystemBody(t *testing.T) {
+	long := strings.Repeat("é", 300)
+	if got := SystemBody(long); len([]rune(got)) != 240 || !strings.HasSuffix(got, "…") || SystemBody("short") != "short" {
+		t.Fatalf("%q", got)
 	}
 }

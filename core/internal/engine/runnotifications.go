@@ -11,8 +11,6 @@ import (
 	"github.com/BorysSerbyn/autonomator/core/pluginapi"
 )
 
-const NotifyLimit = 20
-
 func (h *host) Notify(n pluginapi.Notice) (string, error) {
 	run := h.run.Run
 	note, err := h.a.addRunNotification(run.Hook, h.a.SectionOf(run.Hook), run.ID, n, time.Now)
@@ -26,7 +24,7 @@ func (a *App) addRunNotification(name, section, runID string, n pluginapi.Notice
 	return a.notify(notifications.Notification{
 		Source: notifications.SourceRun, Title: words.Clip(n.Title, words.LineCap), Body: words.Clip(n.Body, words.BodyCap), Urgent: n.Urgent, Acknowledge: n.Acknowledge,
 		Target: runstatus.Target{URL: n.URL, Hook: name, Section: section, Run: runID},
-	}, NotifyLimit, clock())
+	}, clock())
 }
 
 func (a *App) Acknowledge(ids []string, all bool, now time.Time) ([]notifications.Notification, error) {
