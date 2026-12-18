@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"maps"
 	"os"
 	"slices"
 	"sync/atomic"
@@ -359,7 +360,15 @@ func (c *dismissedStreamError) Apply(g *graph) error {
 	if r == nil || !r.Dismiss(c.Name) {
 		return errors.New("the stream " + c.Name + " has no error to dismiss")
 	}
-	return readStreams(context.Background(), g.current())
+	if s, ok := known(g, &Stream{name: c.Name}); ok {
+		s.failing.Store(nil)
+	}
+	if own := g.top().failing.Load(); own != nil {
+		rest := maps.Clone(*own)
+		delete(rest, c.Name)
+		g.top().failing.Store(&rest)
+	}
+	return nil
 }
 
 func (a *App) DismissStreamError(name string) error { return a.change(&dismissedStreamError{name}) }

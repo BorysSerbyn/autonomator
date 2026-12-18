@@ -2,6 +2,7 @@ package engine
 
 import (
 	"context"
+	"maps"
 	"slices"
 	"strconv"
 	"sync/atomic"
@@ -20,7 +21,7 @@ import (
 
 type appNode struct {
 	stopped atomic.Pointer[said.Text]
-	failing atomic.Pointer[[]said.Text]
+	failing atomic.Pointer[map[string]said.Text]
 	folder  atomic.Pointer[folderReading]
 	backend atomic.Pointer[backendReading]
 	usage   atomic.Pointer[usage.Report]
@@ -139,8 +140,8 @@ func (n *appNode) Problems() []problem.Problem {
 		add(said.T("scheduled runs don't start: "+u.Reason), said.T(u.Fix), problem.Attention, false)
 	}
 	if failing := n.failing.Load(); failing != nil {
-		for _, f := range *failing {
-			add(f, said.Text{}, problem.Error, false)
+		for _, name := range slices.Sorted(maps.Keys(*failing)) {
+			add(said.T("can't "+name+": ", (*failing)[name]), said.Text{}, problem.Error, false)
 		}
 	}
 	if waiting := len(n.read().Waiting()); waiting > 0 {
