@@ -2531,6 +2531,8 @@ Whether a server answers, the backend's readiness and the plan's usage were read
 - **Over the usage limit as an error**: it's a limit I set, working as meant, so the dot would be red for days of normal use
 - **Connecting a plugin that needs an app**: the gatherer would open my apps every few minutes
 
+Since "a plugin's tools are its state", the gatherer also keeps each plugin's tools, and connects a plugin that needs an app while its apps are running, which opens none.
+
 ## Decision: doctor is the status's problems
 Doctor had its own list (`Finding`, with an area and ten kinds worded at the edge), checked inline what status didn't (servers, the usage limit, each remote's own doctor through a session), and said the same things in other words, so the two could disagree. Now it lists run status's reasons: every problem in the tree once, with its fix, in the words the dot shows. What only doctor checked is the gatherers' now, so while the daemon runs, doctor shows what it found; a remote's problems are its node's, from its status. Doctor asks the daemon to run every gatherer before it answers (see "commands ask the daemon over a local socket").
 
@@ -2973,3 +2975,14 @@ One rule for a row: its health and summary are what it passes up. A routine neve
 
 ### Rejected
 - **Grey "Paused" for every routine that isn't on**: the row said nothing was wrong while the status counted its setup problems
+
+## Decision: a plugin's tools are its state, and an automation judges its allowlist by them
+What a plugin offers was found out only by commands, each connecting in its own process: `plugins check` ran `plugins add`'s trial again, and `automations check` connected every server a prompt uses to match its allowlist. Neither was in the status, so a server whose update dropped a tool, or one whose tools broke, stayed green until a run failed. Now `check MCP servers` keeps the tools each plugin listed on its node, and the plugin judges them as the trial does (one listed twice, a bad input schema, none at all, a plugin folder's tool without annotations): an `error` on it. After each check, a gatherer of its own, `read the tools servers offer`, gives every prompt what its servers offered (its own part of each automation, as each gatherer writes only its own), and the prompt judges its own allowlist against it once every server's tools are read: a tool none offers or two offer, or one in `outcome.writes` that's read-only, is an `error` on it that doesn't stop it running, since the run itself is what fails, and a server may offer the tool again by then. `plugins check`, `automations check`, `automations create|update` and `trust --check` ask the daemon to read the servers they name now, opening their apps first as connecting always did, and match against what it read: one judge of a server's tools. A plugin that needs an app is read only while its apps are running, as last read, so the gatherer never opens them.
+
+### Rejected
+- **The automation reading its plugins' tools when judged**: a node judges only its own state
+- **`check MCP servers` writing onto the automations after its check**: a gatherer writes only its own part of things of its own kind
+- **An allowlist that doesn't match blocking the automation**: what a server offers can change back on its own, and a routine that skips its runs would leave gaps to catch up for a server's passing change
+- **`plugins check` connecting in its own process, as before**: a second judge of the same plugin, which could say ok while the status said red
+- **Every gatherer run connecting a plugin that needs an app**: it would open my apps every minute
+- **The model check moving to the gatherer too**: still one automation's definition against one server (see "doctor is the status's problems"), so it stays in `automations check`

@@ -42,6 +42,10 @@ func Plugin(f engine.PluginFacts) PluginView {
 }
 func Plugins(fs []engine.PluginFacts) []PluginView { return each(fs, Plugin) }
 
+func PluginChecked(f engine.PluginChecked) PluginCheck {
+	return PluginCheck{PluginView: Plugin(f.PluginFacts), OK: f.Problem.IsZero(), Problem: Say(f.Problem), NeedsSignIn: f.NeedsSignIn}
+}
+
 func Permissions(f engine.PermissionReportFacts) PermissionReport {
 	return PermissionReport{CheckedAt: f.CheckedAt, Permissions: each(f.Permissions, permissionView)}
 }

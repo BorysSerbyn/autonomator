@@ -363,6 +363,20 @@
           "type": "array",
           "description": "Problems are what's wrong with it and with what it needs, as status\nlists them for it, each with its fix."
         },
+        "tools": {
+          "items": {
+            "$ref": "#/$defs/Tool"
+          },
+          "type": "array",
+          "description": "Tools are those it offered when the daemon last listed them (every few\nminutes, while it's reachable and the apps it needs are running),\neach marked read-only or not."
+        },
+        "warnings": {
+          "items": {
+            "type": "string"
+          },
+          "type": "array",
+          "description": "Warnings are what's odd about its tools without breaking them, as tools\nwith no annotations, which are treated as writes."
+        },
         "dependencies": {
           "items": {
             "$ref": "#/$defs/DependencyRow"
@@ -384,21 +398,9 @@
           "type": "string",
           "description": "Problem is why prompts couldn't use it (doesn't start, not signed in, bad tools)."
         },
-        "tools": {
-          "items": {
-            "$ref": "#/$defs/Tool"
-          },
-          "type": "array"
-        },
         "needsSignIn": {
           "type": "boolean",
-          "description": "NeedsSignIn means it couldn't be tried further without credentials\n(`auth login \u003cname\u003e`, then `plugins check \u003cname\u003e`)."
-        },
-        "warnings": {
-          "items": {
-            "type": "string"
-          },
-          "type": "array"
+          "description": "NeedsSignIn means its server asked for a sign-in, so its tools weren't\nlisted (`auth login \u003cname\u003e`)."
         }
       },
       "additionalProperties": false,
@@ -439,6 +441,20 @@
           },
           "type": "array",
           "description": "Problems are what's wrong with it and with what it needs, as status\nlists them for it, each with its fix."
+        },
+        "tools": {
+          "items": {
+            "$ref": "#/$defs/Tool"
+          },
+          "type": "array",
+          "description": "Tools are those it offered when the daemon last listed them (every few\nminutes, while it's reachable and the apps it needs are running),\neach marked read-only or not."
+        },
+        "warnings": {
+          "items": {
+            "type": "string"
+          },
+          "type": "array",
+          "description": "Warnings are what's odd about its tools without breaking them, as tools\nwith no annotations, which are treated as writes."
         },
         "dependencies": {
           "items": {

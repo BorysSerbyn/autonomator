@@ -217,6 +217,8 @@ type PluginView struct {
 	Description  string            `json:"description,omitempty"`
 	AccountOf    string            `json:"accountOf,omitempty"`
 	Problems     []RunStatusReason `json:"problems,omitempty"`
+	Tools        []Tool            `json:"tools,omitempty"`
+	Warnings     []string          `json:"warnings,omitempty"`
 	Dependencies []DependencyRow   `json:"dependencies,omitempty"`
 	Dependents   []DependentRow    `json:"dependents,omitempty"`
 }

@@ -9,6 +9,7 @@ import (
 
 	"github.com/BorysSerbyn/autonomator/core/internal/edge"
 	"github.com/BorysSerbyn/autonomator/core/internal/edge/views"
+	"github.com/BorysSerbyn/autonomator/core/internal/said"
 
 	"github.com/spf13/cobra"
 
@@ -209,18 +210,12 @@ func countSet(cmd *cobra.Command, names ...string) int {
 	return n
 }
 
-type PluginCheck struct {
-	views.PluginView
-	OK      bool   `json:"ok"`
-	Problem string `json:"problem,omitempty" desc:"Problem is why prompts couldn't use it (doesn't start, not signed in, bad tools)."`
-	plugins.Trial
-}
-
 func newPluginsCheckCmd() *cobra.Command {
 	cmd := &cobra.Command{
 		Use:   "check [<name>]",
-		Short: "Try plugins: start each server, check its tools, report what " + edge.Nouns + " would get",
-		Long: "Connects to each plugin (or one) the way an " + edge.Noun + " would, lists its tools and checks them. " +
+		Short: "Try plugins: the daemon reads each one's tools now and checks them, reporting what " + edge.Nouns + " would get",
+		Long: "Asks the daemon to read each plugin's (or one's) tools now, the way it does every few minutes, " +
+			"opening the apps a plugin needs, and reports them with what's wrong with them. " +
 			"Plugins installed from a folder must declare annotations on every tool. Fails if any plugin " +
 			"doesn't start, isn't signed in, or has broken tools.",
 		Annotations: readOnly(),
@@ -235,36 +230,23 @@ func newPluginsCheckCmd() *cobra.Command {
 				}
 				sort.Strings(names)
 			}
-			facts, err := a.PluginViews(names...)
+			checked, err := a.CheckPlugins(cmd.Context(), names...)
 			if err != nil {
 				return err
 			}
-			byName := map[string]engine.PluginFacts{}
-			for _, f := range facts {
-				byName[f.Name] = f
+			byName := map[string]engine.PluginChecked{}
+			for _, c := range checked {
+				byName[c.Name] = c
 			}
-			var rows []PluginCheck
+			var rows []views.PluginCheck
 			for _, name := range names {
-				p, found := a.Plugins.Find(name)
-				v := byName[name]
-				v.Name = name
-				row := PluginCheck{PluginView: views.Plugin(v)}
-				switch {
-				case !found:
-					row.Problem = "no such plugin"
-				default:
-					row.Trial, err = a.Plugins.Try(cmd.Context(), name, nil, p.External != nil && a.Plugins.Managed(*p.External))
-					switch {
-					case err != nil:
-						row.Problem = err.Error()
-					case row.NeedsSignIn:
-						row.Problem = "not signed in: " + views.Say(engine.SignInFix(name))
-					}
+				c, found := byName[name]
+				if !found {
+					c.Name, c.Problem = name, said.T("no such plugin")
 				}
-				row.OK = row.Problem == ""
-				rows = append(rows, row)
+				rows = append(rows, views.PluginChecked(c))
 			}
-			return reportChecks(cmd, rows, "plugins", func(r PluginCheck) (bool, string) {
+			return reportChecks(cmd, rows, "plugins", func(r views.PluginCheck) (bool, string) {
 				line := fmt.Sprintf("FAIL  %s: %s", r.Name, r.Problem)
 				if r.OK {
 					line = fmt.Sprintf("ok    %s (%s)", r.Name, toolSummary(r.Tools))
@@ -276,7 +258,7 @@ func newPluginsCheckCmd() *cobra.Command {
 			})
 		}),
 	}
-	jsonFlag(cmd.Flags(), []PluginCheck{})
+	jsonFlag(cmd.Flags(), []views.PluginCheck{})
 	return cmd
 }
 

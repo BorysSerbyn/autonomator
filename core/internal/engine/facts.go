@@ -144,8 +144,16 @@ type PluginFacts struct {
 	Description  string             `json:"description,omitempty"`
 	AccountOf    string             `json:"accountOf,omitempty"`
 	Problems     []runstatus.Reason `json:"problems,omitempty"`
+	Tools        []mcp.Tool         `json:"tools,omitempty"`
+	Warnings     []string           `json:"warnings,omitempty"`
 	Dependencies []DependencyFacts  `json:"dependencies,omitempty"`
 	Dependents   []DependentFacts   `json:"dependents,omitempty"`
+}
+
+type PluginChecked struct {
+	PluginFacts
+	NeedsSignIn bool      `json:"needsSignIn,omitempty"`
+	Problem     said.Text `json:"problem,omitempty"`
 }
 
 type Action struct {
