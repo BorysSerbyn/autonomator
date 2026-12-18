@@ -553,7 +553,7 @@
         },
         "unreadable": {
           "type": "string",
-          "description": "Unreadable says why whether it's signed in can't be told: a secret that\ncan't be read (a locked Keychain or keyring), which isn't the same as\nnot signed in."
+          "description": "Unreadable says why whether it's signed in can't be told: a secret that\ncan't be read (a locked Keychain or keyring), which isn't the same as\nnot signed in, so SignedIn keeps what was last read."
         },
         "accountOf": {
           "type": "string",
@@ -780,7 +780,7 @@
         },
         "wontRun": {
           "type": "string",
-          "description": "WontRun says, while a permission it needs isn't allowed, that it won't\nrun until it is."
+          "description": "WontRun says, while something it needs keeps it from running (a\npermission, a sign-in, an app, a stream), that it won't run, and why."
         }
       },
       "additionalProperties": false,

@@ -983,8 +983,8 @@ components:
           type: string
         wontRun:
           description: |-
-            WontRun says, while a permission it needs isn't allowed, that it won't
-            run until it is.
+            WontRun says, while something it needs keeps it from running (a
+            permission, a sign-in, an app, a stream), that it won't run, and why.
           type: string
       required:
         - name
@@ -3455,7 +3455,7 @@ components:
           description: |-
             Unreadable says why whether it's signed in can't be told: a secret that
             can't be read (a locked Keychain or keyring), which isn't the same as
-            not signed in.
+            not signed in, so SignedIn keeps what was last read.
           type: string
       required:
         - name
@@ -3690,8 +3690,8 @@ components:
           type: boolean
         wontRun:
           description: |-
-            WontRun says, while a permission it needs isn't allowed, that it won't
-            run until it is.
+            WontRun says, while something it needs keeps it from running (a
+            permission, a sign-in, an app, a stream), that it won't run, and why.
           type: string
       required:
         - name

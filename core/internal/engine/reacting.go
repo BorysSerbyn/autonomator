@@ -12,6 +12,7 @@ import (
 	"github.com/BorysSerbyn/autonomator/core/internal/atomicfile"
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/dispatch"
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/reactors"
+	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/statustree"
 	"github.com/BorysSerbyn/autonomator/core/internal/hooks"
 	"github.com/BorysSerbyn/autonomator/core/internal/notifications"
 	"github.com/BorysSerbyn/autonomator/core/internal/occurrence"
@@ -49,20 +50,29 @@ func (g *graph) reacting() *graph {
 	return g
 }
 
+const FailureNotificationsSetting = "runs.failure-notifications"
+
 func (g *graph) holdReactors() {
 	heard := watchingTheStatus(g.current().Layout)
-	for name, react := range map[string]reactors.Reactor{"notify of status changes": reactors.Notifying, "log status changes": reactors.Logging} {
-		g.hold(newReactor(name, heard, react))
+	g.hold(newReactor("log status changes", heard, reactors.Logging))
+	notifying := g.hold(newReactor("notify of status changes", heard, reactors.Notifying)).(*reactor)
+	var shown []edge
+	if vals, err := g.current().Settings(); err == nil && vals.Bool(FailureNotificationsSetting) {
+		shown = append(shown, edge{to: g.permission("notifications")})
 	}
+	notifying.link(shown)
 }
 
 func reactorKey(name string) string { return "reactor:" + name }
 
 type reactor struct {
 	ownedHook
+	links
 	react  reactors.Reactor
 	memory atomic.Pointer[reactors.Memory]
 }
+
+func (n *reactor) Below() []statustree.Node { return n.links.Below() }
 
 func newReactor(name string, heard streams.Run, react reactors.Reactor) *reactor {
 	n := &reactor{react: react}
@@ -121,7 +131,7 @@ func (reacting) Missed(*App, dispatch.Due, time.Duration) {}
 type outward struct{ a *App }
 
 func (o outward) Notify(n notifications.Notification) bool {
-	if vals, err := o.a.Settings(); err == nil && !vals.Bool("runs.failure-notifications") {
+	if vals, err := o.a.Settings(); err == nil && !vals.Bool(FailureNotificationsSetting) {
 		return false
 	}
 	if _, err := o.a.notify(n, time.Now()); err != nil {

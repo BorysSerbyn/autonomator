@@ -36,6 +36,11 @@ func (a *App) Usage(ctx context.Context, now time.Time) (usage.Report, error) {
 	return b.Usage().Measure(ctx, in)
 }
 
+func (a *App) budgeted() bool {
+	vals, err := a.Settings()
+	return err == nil && (vals.Float("llm.budget.window-usd") > 0 || vals.Float("llm.budget.weekly-usd") > 0)
+}
+
 func (a *App) RecordStatusLine(in []byte, now time.Time) (mine string) {
 	protocol, err := claudecode.ForStatusLine(in)
 	if err != nil {
@@ -118,6 +123,8 @@ func (a *App) readSpend() error {
 	a.graph.top().setSpent(read)
 	return err
 }
+
+const checkingUsage = "check plan usage"
 
 var measureUsage = func(ctx context.Context, a *App) (usage.Report, error) { return a.Usage(ctx, time.Now()) }
 

@@ -233,12 +233,16 @@ func archive(a *App, e history.Entry, res *RunResult) {
 	if err == nil {
 		err = history.Save(a.Layout.History(), e)
 	}
+	ended := &ranEnded{Run: run}
 	if err != nil {
 		logf("%s: could not save run history: %v", run.Hook, err)
+		ended.HistoryUnsaved = err.Error()
 	}
-	ended := &ranEnded{Run: run}
 	if r := e.Result; r != nil && r.CostUSD > 0 {
 		ended.Spend = &spend{Run: usage.Run{StartedAt: run.StartedAt, CostUSD: r.CostUSD}, Backend: cmp.Or(r.Backend, run.Backend)}
+	}
+	if r := e.Result; r != nil && r.Unpriced() != "" && a.budgeted() {
+		ended.Unpriced = r.Unpriced()
 	}
 	if err := a.change(ended); err != nil {
 		fmt.Fprintln(os.Stderr, "warning: could not record run status:", err)
@@ -286,11 +290,14 @@ func overBudget(ctx context.Context, a *App, occ occurrence.Actual, log io.Write
 }
 
 type ranEnded struct {
-	Run   runstatus.Run
-	Spend *spend
+	Run            runstatus.Run
+	Spend          *spend
+	Unpriced       string
+	HistoryUnsaved string
 }
 
 func (c *ranEnded) Apply(g *graph) error {
+	g.top().saving(savingHistory, c.HistoryUnsaved)
 	if c.Spend != nil {
 		g.top().spend(*c.Spend)
 	}
@@ -298,6 +305,7 @@ func (c *ranEnded) Apply(g *graph) error {
 	if err != nil {
 		return err
 	}
+	n.unpriced.Store(&c.Unpriced)
 	if !occurrence.CatchesUp(c.Run.Origin) {
 		n.hook.last.Store(&c.Run)
 	}

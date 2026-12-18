@@ -1,12 +1,16 @@
 package engine
 
 import (
-	"cmp"
 	"context"
+	"sync/atomic"
 	"time"
 
+	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/problem"
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/update"
 	"github.com/BorysSerbyn/autonomator/core/internal/product"
+	"github.com/BorysSerbyn/autonomator/core/internal/runstatus"
+	"github.com/BorysSerbyn/autonomator/core/internal/said"
+	"github.com/BorysSerbyn/autonomator/core/internal/streams"
 	"github.com/BorysSerbyn/autonomator/core/internal/words"
 )
 
@@ -68,6 +72,49 @@ func (*updateAsked) answer(_ context.Context, g *graph) (any, error) {
 	return facts, err
 }
 
+const readingUpdate = "read the update"
+
+type updating struct {
+	ownedHook
+	attempt atomic.Pointer[update.Attempt]
+}
+
+func newUpdating() *updating {
+	return &updating{ownedHook: ownedHook{hook: every(installingUpdates, choresEvery, task(installUpdate))}}
+}
+
+const installingUpdates = "install updates"
+
+func (g *graph) updating() *updating {
+	n, _ := known(g, &updating{})
+	return n
+}
+
+func (*updating) Name() string { return installingUpdates }
+func (*updating) Key() string  { return "chore:" + installingUpdates }
+
+func (n *updating) Problems() []problem.Problem {
+	if a := n.attempt.Load(); a != nil {
+		if tag, why, _ := a.Failed(time.Now()); tag != "" && update.Newer(product.Version, tag) {
+			return []problem.Problem{{What: said.T("the update to " + tag + " failed: " + why), Fix: said.T("try it again: `", said.Cmd("update"), "`"),
+				Severity: problem.Attention, Opens: runstatus.Target{Action: "show-updates"}}}
+		}
+	}
+	return n.ownedHook.Problems()
+}
+
+func readUpdate(_ context.Context, a *App) error {
+	attempt, err := a.readAttempt()
+	if err == nil {
+		a.graph.updating().attempt.Store(&attempt)
+	}
+	return err
+}
+
+func watchingUpdate(l Layout) streams.Run {
+	return ownStream(l, "watch the update", WatchCommand, l.UpdateProgress())
+}
+
 func (g *graph) updates(now time.Time) (UpdateFacts, update.AutoPlan, error) {
 	a := g.current()
 	out := UpdateFacts{Current: product.Version, Development: Development(), Setting: AutoUpdateSetting, AutomaticBlocked: autoBlocked()}
@@ -81,18 +128,19 @@ func (g *graph) updates(now time.Time) (UpdateFacts, update.AutoPlan, error) {
 		out.CheckedAt, out.CheckError, out.Latest = &r.At, r.Error, r.Latest
 	}
 	out.UpdateAvailable = update.Newer(product.Version, out.Latest)
-	var err error
-	out.Progress, err = a.UpdateProgress(now)
+	attempt := g.updating().attempt.Load()
+	if attempt == nil {
+		attempt = &update.Attempt{Log: a.Layout.UpdateLog()}
+	}
+	out.Progress = progressOf(*attempt, now)
 	f := update.Facts{
 		Now: now, Enabled: out.Automatic, Current: product.Version, Latest: r.Latest, Downloadable: r.Downloadable, Blocked: out.AutomaticBlocked,
 		Installing: out.Progress.State == update.StateInstalling, Busy: running(g.runs(), now), When: words.Soon,
 	}
-	if p := out.Progress; p.State == update.StateFailed && p.StartedAt != nil {
-		f.Failed, f.FailedAt = p.Tag, *cmp.Or(p.FinishedAt, p.StartedAt)
-	}
+	f.Failed, _, f.FailedAt = attempt.Failed(now)
 	plan := update.Decide(f)
 	out.Waiting = plan.Waiting
-	return out, plan, err
+	return out, plan, nil
 }
 
 func running(f *RunFacts, now time.Time) string {

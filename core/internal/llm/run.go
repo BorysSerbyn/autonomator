@@ -71,6 +71,7 @@ type Result struct {
 	Case         string  `json:"case,omitempty" desc:"Case is the nothing-to-do case a nothing_to_do report cited (one of\nthe prompt's autonomator.outcome.nothingToDo); Evidence is what the\nreport gave as showing its outcome."`
 	Evidence     string  `json:"evidence,omitempty"`
 
+	unpriced    string
 	reported    *reported
 	reauth      error
 	lastWrites  []lastWrite
@@ -148,6 +149,7 @@ func (a *Agent) Run(ctx context.Context, req Request) (*Result, error) {
 		res.InputTokens, res.OutputTokens, res.CachedTokens = out.InputTokens, out.OutputTokens, out.CachedTokens
 		res.CostUSD = out.CostUSD
 		if out.Model != "" && !out.Priced {
+			res.unpriced = out.Model
 			a.logf("warning: no price known for %s: this run's cost isn't counted toward the LLM budgets", out.Model)
 		}
 	}
@@ -162,6 +164,8 @@ func (a *Agent) Run(ctx context.Context, req Request) (*Result, error) {
 	}
 	return res, verdict(res, req.Contract, req.Section)
 }
+
+func (r *Result) Unpriced() string { return r.unpriced }
 
 type discovered struct {
 	server  string

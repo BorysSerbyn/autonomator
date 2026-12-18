@@ -264,14 +264,22 @@ func (p *UpdateProgress) said() {
 }
 
 func (a *App) UpdateProgress(now time.Time) (UpdateProgress, error) {
-	state, p, err := update.Latest(a.Layout.UpdateProgress(), a.Layout.UpdateLock(), a.Layout.UpdateLog(), now)
-	out := UpdateProgress{State: state, Tag: p.Tag, Step: p.Step, Detail: p.Detail, FinishedAt: p.FinishedAt, Error: p.Error,
-		Log: a.Layout.UpdateLog()}
+	attempt, err := a.readAttempt()
+	return progressOf(attempt, now), err
+}
+
+func (a *App) readAttempt() (update.Attempt, error) {
+	return update.ReadAttempt(a.Layout.UpdateProgress(), a.Layout.UpdateLock(), a.Layout.UpdateLog())
+}
+
+func progressOf(attempt update.Attempt, now time.Time) UpdateProgress {
+	state, p := attempt.At(now)
+	out := UpdateProgress{State: state, Tag: p.Tag, Step: p.Step, Detail: p.Detail, FinishedAt: p.FinishedAt, Error: p.Error, Log: attempt.Log}
 	if !p.StartedAt.IsZero() {
 		out.StartedAt = &p.StartedAt
 	}
 	out.said()
-	return out, err
+	return out
 }
 
 func DescribeUpdate(r UpdateOutput) string {

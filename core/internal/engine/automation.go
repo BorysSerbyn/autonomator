@@ -170,7 +170,7 @@ func (q *hooksAsked) answer(ctx context.Context, g *graph) (any, error) {
 func (x *Automation) view(a *App, rd readiness, now time.Time) HookFacts {
 	v := HookFacts{Entry: rd.entry(now), Called: x.action.called(), Path: x.Path(),
 		Description: x.Description(), Tools: []string{}, BuiltinTools: []string{}}
-	v.Dependencies, v.Trusted = a.dependencyRows(needsBelow(rd.node), rd.untrusted...), len(rd.untrusted) == 0
+	v.Dependencies, v.Trusted, v.Unmet = a.dependencyRows(needsBelow(rd.node), rd.untrusted...), len(rd.untrusted) == 0, unmetBelow(rd.node)
 	c := rd.Config
 	v.Timeout, v.Folder = settings.DurationText(c.Timeout), c.WorkFolder
 	v.EachRun = settings.EachRunSupersedes

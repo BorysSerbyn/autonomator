@@ -135,3 +135,11 @@ func meet(ctx context.Context, a *App, ns []need, c claim) ([]turnStep, error) {
 	}
 	return steps, nil
 }
+
+func unmetBelow(n statustree.Node) []said.Text {
+	var out []said.Text
+	for _, p := range statustree.Unmet(n.Below()) {
+		out = append(out, p.What)
+	}
+	return out
+}

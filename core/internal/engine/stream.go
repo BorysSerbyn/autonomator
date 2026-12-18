@@ -122,7 +122,7 @@ func (s *Stream) view(a *App, users dependents) StreamFacts {
 	v.Path, v.Description, v.Mode, v.Program = found.Path, found.Description, found.Mode, programView(a, Streams.Noun(), found.Program)
 	nodes := needsBelow(s)
 	untrusted := untrustedIn(nodes)
-	v.Dependencies, v.Undeclared = a.dependencyRows(nodes, untrusted...), StreamUndeclared(found)
+	v.Dependencies, v.Undeclared, v.Unmet = a.dependencyRows(nodes, untrusted...), StreamUndeclared(found), unmetBelow(s)
 	v.Held = a.streamHeld(s)
 	if found.Mode == streams.ModePoll {
 		v.Interval, v.Timeout = settings.DurationText(found.Interval), settings.DurationText(found.Timeout)

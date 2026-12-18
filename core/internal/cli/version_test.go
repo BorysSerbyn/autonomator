@@ -77,7 +77,11 @@ func TestUpdateStopsWhenReleasesCantBeRead(t *testing.T) {
 	if json.Unmarshal([]byte(out), &p) != nil || p.State != "failed" || !strings.Contains(p.Error, "can't read the releases") {
 		t.Fatalf("update progress: %s", out)
 	}
-	if st := cliJSON[views.UpdateStatus](t, cfg, "update", "status"); st.Progress.State != "failed" || st.Progress.Text != p.Text || st.Badge != "" || !strings.Contains(st.CheckError, "can't read the releases") {
+	st := cliJSON[views.UpdateStatus](t, cfg, "update", "status")
+	for deadline := time.Now().Add(10 * time.Second); st.Progress.State != "failed" && time.Now().Before(deadline); time.Sleep(50 * time.Millisecond) {
+		st = cliJSON[views.UpdateStatus](t, cfg, "update", "status")
+	}
+	if st.Progress.State != "failed" || st.Progress.Text != p.Text || st.Badge != "" || !strings.Contains(st.CheckError, "can't read the releases") {
 		t.Fatalf("update status doesn't carry the progress: %+v", st)
 	}
 }

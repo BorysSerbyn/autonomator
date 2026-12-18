@@ -38,6 +38,7 @@ func (ownedHook) Target() runstatus.Target { return runstatus.Target{Action: "sh
 func (ownedHook) Below() []statustree.Node { return nil }
 func (n ownedHook) ownHook() *Hook         { return n.hook }
 func (n ownedHook) unread() bool           { return n.gathers && n.hook.LastRun() == nil }
+func (n ownedHook) gatherer() bool         { return n.gathers }
 func (ownedHook) Notifies() bool           { return false }
 
 func (n ownedHook) Key() string {
@@ -62,6 +63,7 @@ type hooked interface {
 type hookOwner interface {
 	hooked
 	unread() bool
+	gatherer() bool
 }
 
 type edge struct {
@@ -116,7 +118,7 @@ func keep[T statustree.Node](g *graph, n T) T {
 		g.kept[n.Key()] = n
 		if sv, saves := statustree.Node(n).(saver); saves {
 			if err := sv.restore(g.saved, n.Key()); err != nil {
-				logf("state: %s: %v", n.Key(), err)
+				g.unreadable = append(g.unreadable, "entry for "+n.Key()+" couldn't be read: "+err.Error())
 			}
 		}
 	}

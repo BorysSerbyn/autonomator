@@ -28,7 +28,7 @@ func newUsageCmd() *cobra.Command {
 		Annotations: readOnly(),
 		Args:        cobra.NoArgs,
 		RunE: withApp(func(cmd *cobra.Command, a *engine.App, _ []string) error {
-			r, err := a.Usage(cmd.Context(), time.Now())
+			r, err := a.UsageReading(cmd.Context())
 			if err != nil {
 				return err
 			}

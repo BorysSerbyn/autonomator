@@ -215,7 +215,7 @@
         },
         "unreadable": {
           "type": "string",
-          "description": "Unreadable says why whether it's signed in can't be told: a secret that\ncan't be read (a locked Keychain or keyring), which isn't the same as\nnot signed in."
+          "description": "Unreadable says why whether it's signed in can't be told: a secret that\ncan't be read (a locked Keychain or keyring), which isn't the same as\nnot signed in, so SignedIn keeps what was last read."
         },
         "accountOf": {
           "type": "string",

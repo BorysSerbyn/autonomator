@@ -44,6 +44,7 @@ type HookFacts struct {
 	CheckedTools  []mcp.Tool            `json:"checkedTools,omitempty"`
 	ToolsError    string                `json:"toolsError,omitempty"`
 	Dependencies  []DependencyFacts     `json:"dependencies"`
+	Unmet         []said.Text           `json:"unmet,omitempty"`
 	Warnings      []string              `json:"warnings,omitempty"`
 }
 
@@ -104,6 +105,7 @@ type SignInFacts struct {
 
 type StreamFacts struct {
 	Name         string                `json:"name"`
+	Unmet        []said.Text           `json:"unmet,omitempty"`
 	Remote       string                `json:"remote,omitempty"`
 	RemoteState  runstatus.RemoteState `json:"remoteState,omitempty"`
 	Path         string                `json:"path,omitempty"`

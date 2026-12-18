@@ -825,7 +825,9 @@ An update runs detached from whoever started it (autonomator-ui restarts during 
 - **Reading `update.log`**: frontends read no file of the core's, and a log says what was printed, not what step it's at
 - **`update progress --watch`, a stream like `status --watch`**: a second long-lived process for something that lasts minutes, a few times a year
 - **Frontends asking `update status` and `update progress` and merging them**: three shapes (status, progress, a check's answer) merged by each frontend, with its own words for the menu and the badge
-- **Progress in run status**: the daemon writes run status; an update isn't a run, and runs without the daemon
+- **The daemon keeping the progress itself**: the update runs without the daemon, and replaces it partway
+
+Since "a failed or stuck update is a problem on the chore that installs updates", the daemon reads the file through a gatherer, and `update status` answers from that reading; `update progress` still reads the file, so it answers while the daemon restarts.
 
 ## Decision: the daemon installs updates by itself, as soon as nothing is running
 Releases come out several times a day, and nobody clicks Update that often, so updates install themselves unless I turn them off (`update.auto`, on by default, existing installs included). The daemon does it: it's always running, headless Linux included, and it knows what's running. Every hour it reads the latest release (cheap: two requests for a public app), and installs as soon as no routine's or hook's run is in progress, which is the one thing an update must never cut off. Nothing else holds it back: every other hold (an hour after a release, a run due within minutes, the app's window in use, the computer just woken) kept updates from installing for days, the window rule above all, since a window is often left open. An occurrence due while it restarts runs once it's back, and the window or menu restarting under me costs a few seconds. A failed install is tried again a day later, and says so each time; the release it failed for doesn't stop a newer one. Only published downloads install by themselves: a build from the checkout takes minutes and a toolchain, a development build is work in progress I move forward with `make install`, and brew owns a formula install. Why it waits is the core's (`update status`'s `waiting`), worked out when asked; frontends show the answer.
@@ -1199,6 +1201,8 @@ A key-press hook looked healthy until it fired: then its stream failed for lack 
 - **Discovering them at the first run**: the failure that started this; health stays green until something fails, on a hook maybe days later, and the failure names a tool, not the permission
 - **Routines declaring their own**: a routine doesn't know what its plugins do with the OS, every routine using a plugin would repeat the plugin's list, and one forgetting it would look healthy; the plugin's author knows
 - **An open list of names**: a misspelled permission would be silently never checked
+
+Since "the app's own notifications need the notifications permission, and the notify plugin's don't", the notify plugin declares none.
 
 ## Decision: the daemon checks permissions and records them; everything else reads the record
 macOS answers a permission check for the process responsible for the one checking: a command typed in a terminal gets the terminal's answer (on this Mac, `IOHIDCheckAccess` and `AXIsProcessTrusted` from Ghostty's shell say granted, with TCC's log naming `com.mitchellh.ghostty` as responsible), while the same binary launched by launchd gets its own (not granted, TCC naming the binary itself), and a child it starts is attributed to it. The daemon is launched by launchd from the app's bundle and signed as the app, and it starts the streams and the plugins' servers, so its answer is the one that matters. It checks every permission on each pass, not only those something declares now, so a review of something just added already has an answer, and writes them to `permissions.json`; the CLI, readiness, run status and the MCP server read it. With nothing recorded the state is "not checked", shown but never a problem: the daemon checks at the start of every pass, before it schedules anything or starts a stream, so it never acts on one unchecked, and a CLI refreshing run status before that first check (right after an install) would otherwise turn health red for nothing. A permission that can't be checked is "unknown" and never a problem: a guess would be a false red. Each pass checks in a fresh child process of the daemon: macOS caches its answers in a process that keeps running, so the daemon asking itself kept saying granted after I took Input Monitoring away, while the stream it started was refused; a child is attributed to the app exactly as a stream or a plugin's server is, and starts with nothing cached.
@@ -2092,6 +2096,8 @@ The last hold's release cleared the app's "was running" record before its start 
 - **Making it a problem of what held the app**: the hold is over, its run succeeded, and the app is what's down; the holder may not even run again
 - **Clearing the failure when `apps open` succeeds**: clearing outside the guard could race a new hold writing the record; the next pass clears it within 30 seconds
 
+The other path an app is opened by the daemon, `keep apps open`, follows the same rule: an open that fails is the app's state, an `error` on it ("couldn't be opened: …", fixed with `apps open`), until an open succeeds or nothing that's on needs it; it's held in memory, as the keeper tries again within 5 minutes of a start.
+
 ## Decision: what an earlier version left is migrated once, in one place
 Someone may update from any earlier version, so an update never breaks what it finds: former folders, file names, keys in files and records, settings, enum values and secrets' names. Each such change is a migration (`engine/migrate*.go`) that converts what it finds to the current shape once, when the app or its settings load, and the rest of the code knows only current names and shapes. `<data>/migrated` counts the migrations done, so a load where all have run costs one read; each is idempotent, and the count is written only once every pending one worked, so a failure (an app whose running script's name is taken) is tried again on the next load and logged by the daemon at its start, while commands stay quiet. A file a migration rewrites keeps the trust and template install record it had: what was trusted (its record approving the former file) is trusted again as it is now, and an install that matched its template still does. A stream's secrets move to their current keys in the keychain, so nobody signs in again.
 
@@ -2889,6 +2895,8 @@ The budget meter read every run of the week from history before each model run a
 - **On each automation**: deleting one would forget its spend, so the budget could be dodged
 - **Hourly sums instead of runs**: a fixed size, but the window's edge would be an hour off
 
+A run whose model has no known price adds nothing to the spend, so while a budget is set, that's an `attention` problem on its automation ("its runs aren't counted toward the LLM budget"), written as its run ends, until a run of it is counted: it's about how that automation runs, which only its own runs say, and a prompt can name its own model. Before, only the run's log said so, and the budget never stopped what it didn't count.
+
 ## Decision: a command's change is answered once the gatherers it can change have run
 A command that changes something tells the daemon (`changed`), so that what it asks next reflects it. `changed` runs the installations gatherer and waits for it; then runs `read the runs` (so the gaps of a routine whose footing the command changed are read), the sign-ins' gatherer (a secret is what `auth login` and the like change: a run asked for right after could still see it signed out, as `TestProgramCommands` did in CI), the backend's and the data folder's, and waits for them; then judges and answers. The rest (servers, plan usage, permissions, apps running, the release) run after it, as after any load. The daemon waits for the same gatherers as it starts, before it answers anything, so what a command asks first (`setup --json` right after the install) isn't judged before they've read. A run asked for now never goes stale in the dispatcher's queue, so nobody waits for a run it dropped.
 
@@ -2916,6 +2924,8 @@ What isn't a problem stays a field: whether it's trusted and what changed since 
 - **Its runs among a routine's problems**: its last run and gaps already say them, with a row and a resolve of their own
 - **A stream's `state` kept beside its problems**: a kind of problem by another name, read by nothing but its summary
 
+A view says nothing its node doesn't: a sign-in whose secrets can't be read keeps `signedIn` as last read, with `unreadable` beside it, as its node does, so it offers no sign-in its node doesn't ask for; and a view's `wontRun` comes from what blocks its walk (`statustree.Unmet`), whatever kind of thing that is, not from its permission rows.
+
 ## Decision: the status is worked out in a package of its own
 What turns the tree into the status (the walk, what each node passes up, the health rule and the snapshot `watch` sends) was spread over the engine (`walk.go`, `graph.go`, `status.go`) and `runstatus/store.go`, which stored nothing: beside the contract's types it held the health rule, the snapshot's order and times, what a core serves its peers (`Status.Own`), and the words for a remote that can't be reached, a run that failed or is stuck, gaps and an automation's calm line. Now one package, `engine/internal/statustree`, turns a tree of nodes that each judge only themselves into the status the `watch` streams send. Its surface is `Node` (`Name`, `Key`, `Target`, `Problems`, `Below`); what a node may also say about itself (`Passer`, what it passes up; `Holder`, whether its verdict is held; `Notifier`, whether a change in it is told, which a node is unless it says not; `Shower`, the rows and remotes it shows); the walk's answers (`ProblemsBelow`, `PassedUp`, `Unmet`, `Find`); the health rule (`Health`, `Worst`); and `Tree`, one moment's judgement, whose `Status` is the snapshot of any node at a detail. A `Tree` asks each node for its problems and rows once, however many statuses are taken from it, so the daemon takes the whole status and what `serve` sends from one walk. The package knows no kind of node: it has no field for remotes, notifications or gathering. It imports only `problem` and `runstatus`, which a `depguard` rule keeps, so it's tested alone with nodes of its own. A problem says itself as a reason (`problem.Problem.Reason`).
 
@@ -2931,3 +2941,42 @@ The words that moved stay in the core, as "the edge layer" leaves to it what rea
 - **The calm line worded at the edge**: an entry's summary would have two writers, the core for a problem and the edge for the rest
 - **The engine handing the package what only the app knows (`Tree.Remotes`, `Waiting`, `Gathering`)**: the package would know kinds; the engine sets them on the status, and a remote shows its rows as an automation does
 - **`serve` judging its own status, or counting its notifications itself**: each `serve` process would walk the tree again on every change and heartbeat, and its count could differ from the one its replay holds
+
+## Decision: a saved file that can't be read is set aside, and a failing save is a problem on the app
+A `state.json` that couldn't be parsed was logged, the daemon started with nothing in it, and the first change saved over it: every trust record went without a word, and the copy that could have been repaired by hand with it. A save that failed (a full disk, a folder I can't write to) was told only to whoever applied the change, which mostly logged it, so the dot stayed green while nothing was kept. Now a saved file the daemon can't read as it starts, `state.json` or `stream-state.json` (or one of `state.json`'s entries, as its node is made), is set aside beside it, moved or, for an entry, copied, with why in `set-aside.json`, and the daemon goes on without what it couldn't read; if it can't be set aside, the file isn't saved over at all. Each copy is an `error` on the app while it's there, read by `check the data folder`, so it outlives the restart that follows an update; I repair it and put it back while the daemon is stopped, or delete it. Saving is state too, written by whoever saves: each state change records on the app whether `state.json` could be saved, a run's end whether its history could, and the stream runner whether its state could, read in by `read the streams`; each is an `error` on the app until a save succeeds. A failed save still answers the change with its error, since a deletion stops where its trust can't be forgotten, but what was applied stays applied and the daemon judges it. Like the clock's failure, it's recorded only as part of something that happens, so a failing save can't wake the daemon again and again.
+
+### Rejected
+- **Starting afresh and logging it** (what it did): what it held is lost on the first save, and nothing says why everything asks to be trusted again
+- **Refusing to start**: one damaged entry would stop every routine, and only the log would say why
+- **A record of the failures in `state.json` itself**: the file that can't be saved, or wasn't read
+- **The reason worked out again from the copy**: a damaged entry's error is its type's, which only its node knows; a copy whose why is lost would still be shown, as "couldn't be read"
+- **An attention problem**: what changes isn't kept, and a restart loses it; that's the app not working
+
+## Decision: the app's own notifications need the notifications permission, and the notify plugin's don't
+On macOS everything the app tells me is posted by autonomator-ui as the app, so with its notifications permission off nothing pops up, while the status said nothing about it: no node below the app reached the permission. The notify plugin declared it, so a routine using `notify_me` was blocked, though what it sends lands in the app's list either way. Now the reactor `notify of status changes`, where telling happens, depends on the permission while `runs.failure-notifications` is on, so a denied permission is its setup problem, as any permission is for what needs it; and the notify plugin declares none. A permission judges itself, so its problem has the shape it has everywhere (`error`, setup); turning failure notifications off is how I say I don't want them, and takes the dependency away.
+
+### Rejected
+- **An `attention` problem for this one dependent**: a node's problem can't change with who reaches it, and a permission saying two things at once is two shapes of one problem
+- **The app's node depending on it**: always, so denying notifications I don't want would be a setup step for ever, with no switch to say so
+- **The notify plugin keeping its declaration**: it blocks the one thing that still works, a routine's notification reaching the list
+
+## Decision: `usage` is the daemon's reading, taken when asked
+`usage` measured in the command's own process, reading the settings and the plan's usage itself, beside the `check plan usage` gatherer that writes the same report onto the app, so the Settings card and the dot were two judges of "are scheduled runs held back", minutes apart. Now `usage` asks the daemon, which runs that gatherer, waits for it and answers with its reading: one rule, and a card as fresh as before. A run still measures as it starts, which is a run checking its own dependencies.
+
+### Rejected
+- **The reading as it is, up to 5 minutes old**: a run's spend wouldn't show on the card until the next reading
+
+## Decision: a `config.yaml` that won't parse is red
+A `config.yaml` I broke keeps the daemon on the last one it read, and `read the installations` fails saying why. That was `attention`, as every gatherer's failed run is, but my edit isn't in effect, and the daemon can't start again with it: the next restart, an automatic update's included, stops everything. So that gatherer's failure is an `error`, and the dot turns red before the restart does it.
+
+### Rejected
+- **Every gatherer's failure an `error`**: most only can't check something for a while, as when the computer is offline
+
+## Decision: a failed or stuck update is a problem on the chore that installs updates
+An automatic update that failed said so in a notification, which I may never see, while the dot stayed green, and one that hung or died said nothing at all. Now `read the update` reads `update-progress.json` onto the `install updates` chore, heard from a stream of the app's own that watches the file, so the reading follows each write within 2 seconds; and the chore judges it: an update that failed, or has written no progress for 15 minutes, to a release newer than this version is an `attention` problem on it, in place of its own failed run, until one succeeds or this version catches up. Being stuck is judged from the reading and the time, so a reading taken while the installer was alive still goes stale when it dies. `update status` answers from the same reading, so what it says and what the chore judges never differ. The notification on failure stays: it's what happened, and this is what stands.
+
+### Rejected
+- **Reading the file every 30 seconds on the clock**: progress shown every few seconds while one installs would lag
+- **A problem only for automatic updates**: what failed, by hand or by itself, is the same release not installed, and the chore tries it again either way
+- **No download for this computer as a problem**: a fact about the release, not something wrong here; `waiting` says it
+

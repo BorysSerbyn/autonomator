@@ -352,7 +352,7 @@ struct DependencyRowView: View {
 
     private var state: String? {
         row.app?.runningText ?? row.stream?.summary ?? row.signIn.map {
-            $0.signedIn ? "Signed in" : $0.unreadable ?? "Not signed in"
+            $0.unreadable ?? ($0.signedIn ? "Signed in" : "Not signed in")
         }
             ?? row.plugin?.description
     }

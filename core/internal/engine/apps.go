@@ -7,6 +7,8 @@ import (
 	"strings"
 	"sync"
 	"time"
+
+	"github.com/BorysSerbyn/autonomator/core/internal/said"
 )
 
 const appRetry = 5 * time.Minute
@@ -85,6 +87,11 @@ func (k *appKeeper) keep(ctx context.Context, a *App, now time.Time) error {
 			}
 		}
 	}
+	for _, e := range allKept[*ExternalApp](a.graph) {
+		if !needed[e] && e.openFailed.Load() != nil {
+			a.openFailed(e.name, nil)
+		}
+	}
 	for d, on := range needed {
 		if !on || now.Sub(k.tried[d.Key()]) < appRetry || blocking(d) != nil {
 			continue
@@ -95,9 +102,31 @@ func (k *appKeeper) keep(ctx context.Context, a *App, now time.Time) error {
 		case err != nil:
 			k.tried[d.Key()] = now
 			logf("apps: %v", err)
+			why := reopenWhy(d.Name(), err)
+			a.openFailed(d.Name(), &why)
 		default:
 			release()
+			a.openFailed(d.Name(), nil)
 		}
 	}
 	return nil
+}
+
+type appOpenFailed struct {
+	Name string
+	Why  *said.Text
+}
+
+func (c *appOpenFailed) Apply(g *graph) error {
+	keep(g, &ExternalApp{name: c.Name}).openFailed.Store(c.Why)
+	return nil
+}
+
+func (a *App) openFailed(name string, why *said.Text) {
+	if was := a.graph.externalApp(name).openFailed.Load(); was == nil && why == nil {
+		return
+	}
+	if err := a.change(&appOpenFailed{Name: name, Why: why}); err != nil {
+		logf("apps: %s: %v", name, err)
+	}
 }

@@ -422,6 +422,6 @@ func editKey(text, key string, edit func(value string) string) string {
 
 func readDataFolder(_ context.Context, a *App) error {
 	n := a.graph.top()
-	n.folder.Store(&folderReading{migration: a.MigrationProblem(), leftAsIs: a.Layout.LeftAsIs(), secrets: a.SecretsProblems()})
+	n.folder.Store(&folderReading{migration: a.MigrationProblem(), leftAsIs: a.Layout.LeftAsIs(), setAside: a.Layout.setAsideKept(), secrets: a.SecretsProblems()})
 	return nil
 }

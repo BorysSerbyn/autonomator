@@ -29,7 +29,7 @@ func TestTheReviewAsksForPermissions(t *testing.T) {
 	test.Tap(button(t, h.Content(), "Turn On…"))
 	c := review(t, h.turnOn)
 	mustShow(t, c, "Input Monitoring", "for its stream home-key · Not allowed", "Notifications", "for its plugin notify · Not checked yet",
-		"It won't run until Input Monitoring and Notifications are allowed.")
+		"It won't run while the Input Monitoring permission isn't allowed for Autonomator and the Notifications permission isn't allowed for Autonomator.")
 	mustNotShow(t, c, "Full Disk Access")
 	mustNotShow(t, c, "Camera")
 	if b := button(t, c, "Trust and Turn On"); b.Disabled() {

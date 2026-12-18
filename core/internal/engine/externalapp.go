@@ -234,10 +234,11 @@ func (e *ExternalApp) view(a *App, users dependents) AppFacts {
 }
 
 type ExternalApp struct {
-	name    string
-	defined atomic.Pointer[externalAppDefinition]
-	closed  atomic.Pointer[closedApp]
-	stopped atomic.Pointer[bool]
+	name       string
+	defined    atomic.Pointer[externalAppDefinition]
+	closed     atomic.Pointer[closedApp]
+	stopped    atomic.Pointer[bool]
+	openFailed atomic.Pointer[said.Text]
 	installationState
 }
 
@@ -324,6 +325,9 @@ func (e *ExternalApp) Problems() []problem.Problem {
 	if p := e.reopenFailure(); p != nil {
 		out = append(out, *p)
 	}
+	if p := e.openFailure(); p != nil {
+		out = append(out, *p)
+	}
 	return out
 }
 
@@ -368,4 +372,12 @@ func (a *App) installShipped(ctx context.Context, name string) error {
 	}
 	logf("apps: installed %s from %s", name, t.ID)
 	return nil
+}
+
+func (e *ExternalApp) openFailure() *problem.Problem {
+	why := e.openFailed.Load()
+	if why == nil {
+		return nil
+	}
+	return &problem.Problem{What: said.T("the app "+e.name+" couldn't be opened: ", *why), Fix: said.T(said.Cmd("apps", "open", e.name)), Severity: problem.Error}
 }
