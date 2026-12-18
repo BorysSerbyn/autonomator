@@ -6,15 +6,6 @@
  "outcome": "success",
  "result": {
   "text": "Posted the standup to #team.",
-  "writes": [
-   {
-    "tool": "post_message",
-    "args": {
-     "channel": "#team",
-     "text": "Yesterday: …"
-    }
-   }
-  ],
   "calls": [
    {
     "tool": "list_messages",

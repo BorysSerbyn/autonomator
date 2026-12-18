@@ -94,7 +94,6 @@ var typeDescriptions = map[reflect.Type]string{
 	reflect.TypeFor[llm.Call]():                         "Call is one tool call a run made.",
 	reflect.TypeFor[mcp.Tool]():                         "Tool is an MCP server's tool: one row of `mcp tools --json`, of a plugin's trial, and of an " + edge.Noun + "'s checked allowlist.",
 	reflect.TypeFor[llm.Result]():                       "Result of a run.",
-	reflect.TypeFor[llm.Write]():                        "Write is a side-effecting tool call (intercepted in dry-run).",
 	reflect.TypeFor[loginitems.LoginItem]():             "LoginItem is one thing that starts at login.",
 	reflect.TypeFor[loginitems.RunningOutput]():         "RunningOutput is `login-items start --json` and `login-items stop --json`: whether the daemon runs now, and what the command changed.",
 	reflect.TypeFor[loginitems.Status]():                "Status is `login-items --json`: whether the app starts at login.",

@@ -317,6 +317,10 @@ func (g *graph) changeGaps(name string, change func(open *gaps.Open)) error {
 	return err
 }
 
+func (a *App) CatchingUp(name string, c *runstatus.CatchingUp) error {
+	return a.change(&catchingUp{Name: name, CatchingUp: c})
+}
+
 type catchingUp struct {
 	Name       string
 	CatchingUp *runstatus.CatchingUp

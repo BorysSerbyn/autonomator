@@ -8,7 +8,6 @@
   "outcome": "success",
   "result": {
     "text": "Filed.",
-    "writes": [],
     "dryRun": false,
     "backend": "",
     "toolCalls": 0,

@@ -90,7 +90,7 @@ func (x *Automation) Program() *programs.Program { return x.action.program() }
 
 func (x *Automation) key(field string) string { return settingKey(x.Section(), x.Name(), field) }
 
-func (x *Automation) problems(a *App, action []node) []problem.Problem {
+func (x *Automation) problems(a *App, action []need) []problem.Problem {
 	var out []problem.Problem
 	own := x.action.problems(a)
 	if p := conflictIn(action); p != nil {
@@ -115,8 +115,8 @@ func (x *Automation) Dependencies(a *App) Dependencies {
 	return append(x.action.dependencies(a), x.trigger.dependencies()...)
 }
 
-func (x *Automation) walk(a *App) (all, action []node) {
-	return x.Dependencies(a).walk(a), x.action.dependencies(a).walk(a)
+func (x *Automation) needs(a *App) (all, action []need) {
+	return x.Dependencies(a).needs(a), x.action.dependencies(a).needs(a)
 }
 
 func (x *Automation) approval(a *App) (trust.Approval, error) {

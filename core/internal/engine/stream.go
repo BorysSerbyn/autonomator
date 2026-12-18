@@ -147,7 +147,7 @@ func (s Stream) view(a *App, users dependents) StreamFacts {
 	}
 	found := x.(*stream).parsed
 	v.Path, v.Description, v.Mode, v.Program = found.Path, found.Description, found.Mode, programView(a, Streams.Noun(), found.Program)
-	nodes := x.Dependencies(a).walk(a)
+	nodes := x.Dependencies(a).needs(a)
 	untrusted := a.held().untrustedIn(a, nodes)
 	v.Dependencies, v.Undeclared = a.dependencyRows(nodes, untrusted...), StreamUndeclared(found)
 	v.Held = heldIn(v.Dependencies)
@@ -257,7 +257,7 @@ func (o *streamObject) gather(_ context.Context, a *App) error {
 		o.approve(a, x)
 	}
 	if found, err := a.FindStream(s.name); err == nil {
-		rows := a.dependencyRows(StreamInstallation(found).Dependencies(a).walk(a))
+		rows := a.dependencyRows(StreamInstallation(found).Dependencies(a).needs(a))
 		st.onHold = heldIn(rows) != ""
 		for _, r := range rows {
 			if r.App != nil && !r.Off && !r.App.Running && r.App.Problem.IsZero() && st.waitsForApp == "" {
@@ -301,7 +301,7 @@ func (o *streamObject) Problems() []problem.Problem {
 }
 
 func (a *App) streamHeld(parsed streams.Stream) string {
-	return heldIn(a.dependencyRows(StreamInstallation(parsed).Dependencies(a).walk(a)))
+	return heldIn(a.dependencyRows(StreamInstallation(parsed).Dependencies(a).needs(a)))
 }
 
 func (a *App) AddStream(w userfiles.Writers, name, from string, replace bool) (streams.Stream, error) {

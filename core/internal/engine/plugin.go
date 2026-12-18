@@ -161,7 +161,7 @@ func (p Plugin) view(a *App, users dependents) PluginFacts {
 	found, _ := a.Plugins.Find(p.name)
 	v := PluginViewOf(found.Plugin)
 	v.Name, v.AccountOf, v.Dependents = p.name, found.AccountOf, users.on(p)
-	v.Dependencies = a.dependencyRows(p.Dependencies(a).walk(a))
+	v.Dependencies = a.dependencyRows(p.Dependencies(a).needs(a))
 	return v
 }
 

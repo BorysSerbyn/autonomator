@@ -313,14 +313,6 @@ func (c *ranRun) Apply(g *graph) error {
 	return err
 }
 
-func (a *App) ChangeRuns(name string, change func(*runstatus.Ran)) error {
-	return a.own(func(g *graph) error { return g.ran(name, change) })
-}
-
-func (g *graph) ran(name string, change func(*runstatus.Ran)) error {
-	x, err := g.automationNamed(name)
-	if err == nil {
-		x.changeRuns(change)
-	}
-	return err
+func (a *App) Ran(name string, run runstatus.Run) error {
+	return a.change(&ranRun{Name: name, Run: run})
 }

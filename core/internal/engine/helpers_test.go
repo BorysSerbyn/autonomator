@@ -7,6 +7,7 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -203,7 +204,12 @@ func promptPath(l Layout, name, _ string) string {
 func judgingOnChange(t *testing.T) {
 	t.Helper()
 	was := statusWriter
+	var reacting atomic.Bool
 	statusWriter = func(a *App) error {
+		if !reacting.CompareAndSwap(false, true) {
+			return nil
+		}
+		defer reacting.Store(false)
 		now := time.Now()
 		g := a.held().load(a)
 		if _, err := g.judge(nil, now, now.Add(HeartbeatTTL)); err != nil {

@@ -50,13 +50,13 @@ type Dependencies []row
 
 func (ds *Dependencies) Add(d Dependency, off bool) { *ds = append(*ds, row{d, off}) }
 
-type node struct {
+type need struct {
 	row
 	users []Named
 }
 
-func (ds Dependencies) walk(a *App) []node {
-	var out []node
+func (ds Dependencies) needs(a *App) []need {
+	var out []need
 	at := map[row]int{}
 	var visit func(ds Dependencies, by Named)
 	visit = func(ds Dependencies, by Named) {
@@ -64,7 +64,7 @@ func (ds Dependencies) walk(a *App) []node {
 			i, seen := at[d]
 			if !seen {
 				i, at[d] = len(out), len(out)
-				out = append(out, node{row: d})
+				out = append(out, need{row: d})
 			}
 			if !slices.Contains(out[i].users, by) {
 				out[i].users = append(out[i].users, by)
@@ -98,7 +98,7 @@ func (g *graph) blocking(d Dependency) *problem.Problem {
 	return p
 }
 
-func (g *graph) untrustedIn(a *App, ns []node) []problem.Problem {
+func (g *graph) untrustedIn(a *App, ns []need) []problem.Problem {
 	var out []problem.Problem
 	for _, n := range ns {
 		if n.untrusted(a).IsZero() || slices.ContainsFunc(out, func(o problem.Problem) bool { return o.On == n.Dependency }) {
@@ -111,9 +111,9 @@ func (g *graph) untrustedIn(a *App, ns []node) []problem.Problem {
 	return out
 }
 
-func conflictIn(ns []node) *problem.Problem {
+func conflictIn(ns []need) *problem.Problem {
 	for _, n := range ns {
-		if !n.Off && slices.ContainsFunc(ns, func(o node) bool { return o.row == row{n.Dependency, true} }) {
+		if !n.Off && slices.ContainsFunc(ns, func(o need) bool { return o.row == row{n.Dependency, true} }) {
 			return &problem.Problem{What: said.T("needs the app " + n.Name() + " running and holds it closed: an app can't be both for one run"), Severity: problem.Error}
 		}
 	}
@@ -143,11 +143,11 @@ func (e waitError) Error() string { return e.reason }
 func objectKey(d Dependency) string { return d.called() + ":" + d.Name() }
 
 func (ds Dependencies) meet(ctx context.Context, a *App, c claim, blocking func() (map[string]problem.Problem, error)) ([]turnStep, error) {
-	ns := ds.walk(a)
+	ns := ds.needs(a)
 	if p := conflictIn(ns); p != nil {
 		return nil, p.Err()
 	}
-	slices.SortStableFunc(ns, func(x, y node) int { return strings.Compare(x.Name(), y.Name()) })
+	slices.SortStableFunc(ns, func(x, y need) int { return strings.Compare(x.Name(), y.Name()) })
 	steps := make([]turnStep, len(ns))
 	for i, n := range ns {
 		steps[i] = func() (func(), error) {

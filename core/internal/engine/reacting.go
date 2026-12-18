@@ -111,10 +111,7 @@ func (r reacting) Run(_ context.Context, a *App, d dispatch.Due, note func(runst
 		m = r.n.react(m, &heard, outward{a})
 	}
 	if !reflect.DeepEqual(m, was) {
-		failed = append(failed, a.own(func(*graph) error {
-			r.n.memory.Store(&m)
-			return nil
-		}))
+		failed = append(failed, a.change(&remembered{Name: r.n.hook.Name, Memory: m}))
 	}
 	note(runOutcome(started, time.Now(), nil, errors.Join(failed...)))
 }
@@ -127,15 +124,26 @@ func (o outward) Notify(n notifications.Notification) bool {
 	if vals, err := o.a.Settings(); err == nil && !vals.Bool("runs.failure-notifications") {
 		return false
 	}
-	err := o.a.own(func(g *graph) error {
-		return g.changeNotes(func(f *notifications.File) error {
-			return f.Add(notifications.New(n, time.Now()), notificationKeep(o.a.Layout), 0)
-		})
-	})
-	if err != nil {
+	if _, err := o.a.notify(n, 0, time.Now()); err != nil {
 		logf("notify %s: %v", n.Title, err)
+		return false
 	}
-	return err == nil
+	return true
 }
 
 func (outward) Log(line string) { logf("%s", line) }
+
+type remembered struct {
+	Name   string
+	Memory reactors.Memory
+}
+
+func (c *remembered) Apply(g *graph) error {
+	for _, r := range installed[*reactor](g) {
+		if r.hook.Name == c.Name {
+			r.memory.Store(&c.Memory)
+			return nil
+		}
+	}
+	return errors.New("no reactor " + c.Name)
+}

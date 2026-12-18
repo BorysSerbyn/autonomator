@@ -25,8 +25,8 @@ func (a *App) notesOf(remote string) (*notifications.File, error) {
 
 func (a *App) Notifications() (*notifications.File, error) { return a.notesOf("") }
 
-func (a *App) ChangeNotifications(change func(f *notifications.File) error) error {
-	return a.own(func(g *graph) error { return g.changeNotes(change) })
+func (a *App) Notify(n notifications.Notification, at time.Time) (notifications.Notification, error) {
+	return a.notify(n, 0, at)
 }
 
 func (a *App) notify(n notifications.Notification, limit int, now time.Time) (notifications.Notification, error) {

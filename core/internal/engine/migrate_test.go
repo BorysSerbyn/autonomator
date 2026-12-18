@@ -518,7 +518,7 @@ func TestAnOldRecordsWritesBecomeItsCalls(t *testing.T) {
 		t.Fatal(err)
 	}
 	want := []llm.Call{{Tool: "slack/send", Server: "slack", Args: map[string]any{"text": "hi"}, Write: true}, {Tool: "jira/create", Args: map[string]any{}, Write: true, Error: "denied"}}
-	if !reflect.DeepEqual(e.Result.Calls, want) || len(e.Result.Writes) != 2 {
+	if !reflect.DeepEqual(e.Result.Calls, want) {
 		t.Fatalf("%+v", e.Result)
 	}
 	if b, err := os.ReadFile(both); err != nil || json.Unmarshal(b, &e) != nil || len(e.Result.Calls) != 2 || e.Result.Calls[0].Tool != "slack/read" {

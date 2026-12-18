@@ -54,7 +54,7 @@ func (q *reviewAsked) answer(_ context.Context, g *graph) (any, error) {
 			r.Unmet = append(r.Unmet, said.T(p.What, " (fix: ", p.Fix, ")"))
 		}
 	}
-	for _, n := range x.Dependencies(a).walk(a) {
+	for _, n := range x.Dependencies(a).needs(a) {
 		if _, seen := r.Approvals[n.Name()]; seen || n.untrusted(a).IsZero() {
 			continue
 		}

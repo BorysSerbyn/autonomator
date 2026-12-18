@@ -37,6 +37,7 @@ review: review.go
 reports: reports.go
 the daemon's log: daemonlog.go daemonlog_*.go
 the daemon's socket: daemonsocket.go asking.go runasking.go
+dialling the daemon: dialing.go
 memories: memories.go
 words: words.go
 wiring: wiring.go

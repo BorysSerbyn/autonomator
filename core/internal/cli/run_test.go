@@ -251,7 +251,7 @@ func TestSetupInteractiveAPI(t *testing.T) {
 func TestRunsShowToolCalls(t *testing.T) {
 	a := enginetest.Fixture(t, nil, nil)
 	started := time.Now().Add(-time.Minute)
-	res := &llm.Result{Backend: "claude-code", Outcome: llm.OutcomeNothingToDo, Case: "My report is already in today's thread", Writes: []llm.Write{},
+	res := &llm.Result{Backend: "claude-code", Outcome: llm.OutcomeNothingToDo, Case: "My report is already in today's thread",
 		Calls: []llm.Call{
 			{Tool: "slack_read_channel", Server: "slack", Args: map[string]any{"channel": "C1"}, Result: "latest: April 2", Truncated: true, ResultSize: 9000},
 			{Tool: "slack_send_message", Server: "slack", Args: map[string]any{"text": "hi"}, Write: true, Error: "not_in_channel"},
