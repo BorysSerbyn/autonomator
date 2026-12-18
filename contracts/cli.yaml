@@ -494,7 +494,7 @@ commands:
         usage: only this core's rows, not its remotes'
       - name: --pending
         type: bool
-        usage: only those not delivered yet, oldest first
+        usage: only those not delivered yet and not acknowledged, oldest first
       - name: --remote
         type: string
         usage: only this remote's rows (as it last gave them)

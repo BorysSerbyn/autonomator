@@ -24,14 +24,19 @@ func testApp(t testing.TB) *App {
 	if err != nil {
 		t.Fatal(err)
 	}
-	a.OwnState()
+	ownState(a)
 	return a
+}
+
+func ownState(a *App) {
+	a.OwnState()
+	a.graph.onEachChange(nil, nil, (&daemon{live: a.graph}).act)
 }
 
 func restarted(a *App) {
 	owned.Delete(a.Layout.Data())
 	a.graph = nil
-	a.OwnState()
+	ownState(a)
 }
 
 func ok[T any](v T, err error) func(testing.TB) T {

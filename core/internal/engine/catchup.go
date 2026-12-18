@@ -216,7 +216,7 @@ func (a *App) notifyCaughtUp(x *Automation, res CaughtUp, now time.Time) {
 	_, err := a.notify(notifications.Notification{
 		Source: notifications.SourceSystem, Title: x.Name() + ": " + title, Body: body,
 		Target: runstatus.Target{Hook: x.Name(), Section: x.Section(), Gaps: true},
-	}, 0, time.Now())
+	}, time.Now())
 	if err != nil {
 		fmt.Fprintln(os.Stderr, "warning: could not record a notification:", err)
 	}

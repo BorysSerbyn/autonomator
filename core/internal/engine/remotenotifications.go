@@ -38,9 +38,8 @@ func (a *App) notificationsOf(r string) ([]notifications.Notification, error) {
 	if err != nil {
 		return nil, err
 	}
-	for i := range f.Notifications {
-		f.Notifications[i] = f.Notifications[i].Readable()
-		if r != "" {
+	if r != "" {
+		for i := range f.Notifications {
 			f.Notifications[i] = Qualified(r, f.Notifications[i])
 		}
 	}

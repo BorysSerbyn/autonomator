@@ -143,7 +143,7 @@ func (p *program) notify(a *App, rc runContext, lines []string) (notified, probl
 		switch {
 		case err != nil:
 			problems = append(problems, fmt.Sprintf("$%s line %d: %v", programs.NotifyEnv, i+1, err))
-		case rc.dryRun && len(notified) >= NotifyLimit:
+		case rc.dryRun && len(notified) >= notifications.MaxPerRun:
 			dropped++
 		case rc.dryRun:
 			notified = append(notified, "would notify: "+n.Title)
@@ -162,7 +162,7 @@ func (p *program) notify(a *App, rc runContext, lines []string) (notified, probl
 		}
 	}
 	if dropped > 0 {
-		problems = append(problems, fmt.Sprintf("%d more notifications dropped: a run may ask for %d", dropped, NotifyLimit))
+		problems = append(problems, fmt.Sprintf("%d more notifications dropped: a run may ask for %d", dropped, notifications.MaxPerRun))
 	}
 	for _, line := range problems {
 		logTo(rc.log, "%s", line)

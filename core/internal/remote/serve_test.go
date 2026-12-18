@@ -8,6 +8,7 @@ import (
 	"io/fs"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"sync/atomic"
 	"testing"
@@ -149,7 +150,7 @@ func TestASession(t *testing.T) {
 	notes := filepath.Join(dir, "notifications.json")
 	var status atomic.Pointer[runstatus.Status]
 	until := time.Now().Add(300 * time.Millisecond)
-	status.Store(runstatus.Next(nil, &runstatus.Status{Remotes: []runstatus.Remote{{Name: "homelab", State: runstatus.RemoteUnreachable}},
+	status.Store(runstatus.Next(nil, &runstatus.Status{PendingAcknowledgements: 2, Remotes: []runstatus.Remote{{Name: "homelab", State: runstatus.RemoteUnreachable}},
 		Entries: []runstatus.Entry{{Name: "homelab:backup", Remote: "homelab"}}}, time.Now(), until))
 	var ran []string
 	var out string
@@ -169,7 +170,7 @@ func TestASession(t *testing.T) {
 	if rows := c.next(t, "rows").Rows; string(rows["automations"]) != "[]" {
 		t.Fatalf("its rows on connecting: %s", rows)
 	}
-	if own := c.next(t, "status").Status; len(own.Remotes) != 0 || len(own.Entries) != 0 {
+	if own := c.next(t, "status").Status; len(own.Remotes) != 0 || len(own.Entries) != 0 || own.PendingAcknowledgements != 0 {
 		t.Fatalf("published another core's status: %+v", own)
 	}
 	ran = nil
@@ -207,6 +208,9 @@ func TestASession(t *testing.T) {
 		t.Fatal(err)
 	}
 	c.next(t, "notification")
+	if st := c.next(t, "status").Status; st.PendingAcknowledgements != 1 {
+		t.Fatalf("its own waiting: %+v", st)
+	}
 	status.Store(runstatus.Next(status.Load(), &runstatus.Status{Setup: 1}, time.Now(), until))
 	if st := c.next(t, "status").Status; st.Setup != 1 {
 		t.Fatalf("%+v", st)
@@ -268,7 +272,7 @@ func TestEveryNotificationStreams(t *testing.T) {
 			t.Fatalf("read-only %v, the replay: %+v", readOnly, m)
 		}
 		added := notifications.New(notifications.Notification{Source: notifications.SourceRun, Title: "PR reviewed"}, time.Now())
-		changeNotes(t, notes, func(f *notifications.File) error { return f.Add(added, notifications.DefaultKeep, 0) })
+		changeNotes(t, notes, func(f *notifications.File) error { return f.Add(added, notifications.DefaultKeep) })
 		if m := c.next(t, "notification"); m.Notification.ID != added.ID || m.Notification.Title != "PR reviewed" {
 			t.Fatalf("read-only %v, a new one: %+v", readOnly, m)
 		}
@@ -298,5 +302,31 @@ func TestDisconnectStopsTheCommand(t *testing.T) {
 	case <-stopped:
 	case <-time.After(5 * time.Second):
 		t.Fatal("the command went on after the session ended")
+	}
+}
+func TestWhatWasKeptBeforeTheDaemonAnsweredIsReplayedNotSentAsNew(t *testing.T) {
+	var answering atomic.Bool
+	kept := notifications.Notification{ID: "old", At: time.Now().Add(-time.Hour), Source: notifications.SourceSystem, Title: "standup failed"}
+	c := startSession(t, &Server{Notifications: func() (*notifications.File, error) {
+		if !answering.Load() {
+			return nil, errors.New("the daemon isn't running")
+		}
+		return &notifications.File{Notifications: []notifications.Notification{kept}}, nil
+	}})
+	c.next(t, "hello")
+	time.Sleep(50 * time.Millisecond)
+	answering.Store(true)
+	for deadline := time.After(5 * time.Second); ; {
+		select {
+		case m := <-c.messages:
+			switch {
+			case m.Type == "notification" && m.Notification.ID == kept.ID:
+				t.Fatal("one the core kept before the session started came as new: every follower pops it up, pushes it or prints it")
+			case m.Type == "replay" && slices.ContainsFunc(m.Replay, func(n notifications.Notification) bool { return n.ID == kept.ID }):
+				return
+			}
+		case <-deadline:
+			t.Fatal("never replayed")
+		}
 	}
 }

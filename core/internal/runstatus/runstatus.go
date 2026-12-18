@@ -1,6 +1,7 @@
 package runstatus
 
 import (
+	"slices"
 	"strconv"
 	"time"
 
@@ -152,6 +153,18 @@ type Target struct {
 }
 
 var Actions = []string{"open-url", "show-run", "show-stream", "show-updates", "show-setup", "show-notifications", "show-remotes", "show-app"}
+
+func (t Target) Complete() bool {
+	switch t.Action {
+	case "open-url":
+		return t.URL != ""
+	case "show-run":
+		return t.Hook != ""
+	case "show-stream":
+		return t.Stream != ""
+	}
+	return slices.Contains(Actions, t.Action)
+}
 
 func (t Target) Aimed(otherwise string) Target {
 	switch {

@@ -28,9 +28,9 @@ func TestALongRunIsStuckOnlyPastItsOwnDeadline(t *testing.T) {
 }
 
 func TestOwnStatusLeavesTheRemotesOut(t *testing.T) {
-	s := &Status{Entries: []Entry{{Name: "standup", Enabled: true}}, Remotes: []Remote{{Name: "homelab"}},
+	s := &Status{Entries: []Entry{{Name: "standup", Enabled: true}}, Remotes: []Remote{{Name: "homelab"}}, PendingAcknowledgements: 3,
 		Reasons: []Reason{{Target: Target{Action: "show-remotes", Remote: "homelab"}, Text: "homelab can't be reached", Health: HealthError}}}
-	if own := s.Own(); own.Health != HealthOK || len(own.Reasons) != 0 || own.Remotes != nil || s.verdict() != HealthError {
+	if own := s.Own(1); own.Health != HealthOK || len(own.Reasons) != 0 || own.Remotes != nil || own.PendingAcknowledgements != 1 || s.verdict() != HealthError {
 		t.Fatalf("own status: %+v", own)
 	}
 }

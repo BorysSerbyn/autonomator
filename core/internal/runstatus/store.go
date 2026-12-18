@@ -74,8 +74,9 @@ func (s *Status) verdict() Health {
 	return HealthOf(s.Reasons, slices.ContainsFunc(s.Entries, func(e Entry) bool { return e.Enabled }))
 }
 
-func (s *Status) Own() *Status {
+func (s *Status) Own(waiting int) *Status {
 	own := *s
+	own.PendingAcknowledgements = waiting
 	own.Remotes, own.Reasons = nil, slices.DeleteFunc(slices.Clone(s.Reasons), func(why Reason) bool { return why.Remote != "" })
 	own.Entries = slices.DeleteFunc(slices.Clone(s.Entries), func(e Entry) bool { return e.Remote != "" })
 	own.Health = own.verdict()
