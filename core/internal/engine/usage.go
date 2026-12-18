@@ -75,28 +75,6 @@ func (a *App) SetStatusLine(command string) (StatusLineOutput, error) {
 	return out, nil
 }
 
-func (a *App) planUsageUnread() (why string, installed, ok bool, err error) {
-	b, err := a.Backend()
-	if err != nil || b.Usage().Kind() != usage.KindPlan {
-		return "", false, false, err
-	}
-	plan, err := usage.LoadPlan(a.Layout.PlanUsage())
-	if err != nil || !plan.CantRead() {
-		return "", false, false, err
-	}
-	format, err := claudecode.StatusLine(a.LLMEnv())
-	if err != nil {
-		return "", false, false, nil
-	}
-	installed, err = statusline.Installed(format)
-	return plan.TryError, installed, err == nil, err
-}
-
-type spend struct {
-	usage.Run
-	Backend string
-}
-
 func (n *appNode) spend(s spend) {
 	if had := n.spent.Load(); had != nil {
 		n.keepSpent(append(slices.Clone(*had), s))
@@ -158,4 +136,15 @@ func (a *App) spentSince(since time.Time) ([]spend, error) {
 		}
 	})
 	return read, err
+}
+
+var measureUsage = func(ctx context.Context, a *App) (usage.Report, error) { return a.Usage(ctx, time.Now()) }
+
+func readUsage(ctx context.Context, a *App, n Node) error {
+	r, err := measureUsage(ctx, a)
+	if err != nil {
+		return err
+	}
+	n.(*appNode).usage.Store(&r)
+	return nil
 }

@@ -86,15 +86,9 @@ func (b *backendReading) choose() said.Text {
 	return t
 }
 
-var measureUsage = func(ctx context.Context, a *App) (usage.Report, error) { return a.Usage(ctx, time.Now()) }
-
-func readUsage(ctx context.Context, a *App, n Node) error {
-	r, err := measureUsage(ctx, a)
-	if err != nil {
-		return err
-	}
-	n.(*appNode).usage.Store(&r)
-	return nil
+type spend struct {
+	usage.Run
+	Backend string
 }
 
 func (*appNode) Name() string             { return "" }

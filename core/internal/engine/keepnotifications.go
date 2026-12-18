@@ -86,19 +86,14 @@ func (c *notificationsPruned) Apply(g *graph) error {
 	})
 }
 
+var notesChanged []func(g *graph)
+
 func (g *graph) changeNotes(change func(f *notifications.File) error) error {
 	if err := g.notes().change(change); err != nil {
 		return err
 	}
-	g.countWaiting()
-	return nil
-}
-
-func (g *graph) countWaiting() {
-	f := g.notes().own()
-	for _, o := range g.owners() {
-		if x, ok := o.(*automation); ok {
-			x.waiting.Store(int32(f.WaitingFor(x.name)))
-		}
+	for _, changed := range notesChanged {
+		changed(g)
 	}
+	return nil
 }

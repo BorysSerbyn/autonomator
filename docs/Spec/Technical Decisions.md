@@ -234,12 +234,14 @@ An occurrence is when something is due, past or future, so when something happen
 - **A cap in the package**: a limit that suits gaps would cut the scheduler's or a backfill's walk short
 - **Occurrences listed ahead** (a stored row per due time): a store to keep in step with every schedule change, for what the schedule already says
 
-## Decision: gaps are worked out when something changes them
-Working out an every-minute routine's gaps means going through some 20,000 runs over 14 days. What's recorded of a routine works out its gaps at once: a run ending, a dropped event, a dismissal, a backfill. The daemon's gatherer `find gaps` works them out again after each load of the installations (a routine's config, its schedule or its time on, pausing and resuming among them, can only change with one) and every 5 minutes, for occurrences that passed without a run. A run's record isn't written again once it has ended, so a process reads each one once and keeps what a gap needs of it, and gaps are worked out one routine at a time, keeping only occurrence keys. Measured on such a routine: the first read in a process takes 1.1–1.4 s, each time after about 40 ms, and the daemon keeps about 8 MB for it.
+## Decision: a routine's open occurrences are state, read from its runs once
+Working out an every-minute routine's gaps means going through some 20,000 runs over 14 days. A gatherer worked them out again after each load of the installations and every 5 minutes, from a cache of every ended run in the window that each process kept (about 17 MB for 50,000 runs); now the daemon reads them once, as it starts, and keeps only the result: each routine's open occurrences (at most 1000, within its window) on its node, as state, changed by what happens. A run that ends closes its occurrence on a success, and otherwise opens it or updates its outcome; the clock opens, as missed, the occurrences it passes without running them (the computer asleep), which no run's record would ever name; a dismissal closes; a backfill reads them again. A change in what they're worked out from (its runs coming to stand alone, its window, its schedule, its stream) reads them again too, since the occurrences before were another footing's. Status, `gaps`, `catch-up` and `dismiss` all read the daemon's, never history. Reading at the start costs what the first read did (about a second for 50,000 runs); after that it costs nothing.
 
 ### Rejected
-- **Working them all out on every pass**: over a second of reading for each every-minute routine, every 30 seconds
-- **A cache file of outcomes**: a second record of the runs to keep in step with them; reading each once per process is enough
+- **Working them out again on every pass, or every 5 minutes**: over a second of reading for each every-minute routine, again and again, for what the runs ending already say
+- **A cache of the window's ended runs**: memory that grows with how often a routine runs, not with what's installed, to answer a question whose answer is far smaller
+- **A cache file of outcomes**: a second record of the runs to keep in step with them
+- **Saving them in `state.json`**: a thousand gaps per routine written after every change, for what the runs on disk say anyway
 
 ## Decision: a catch-up's end opens its gaps through show-run
 Its notification is about a routine or a hook, like a failure's, so a click answers `show-run` for it, with `gaps` true saying to open its screen on its gaps. A frontend that doesn't know `gaps` still opens the right screen.
@@ -1751,7 +1753,7 @@ The pages are rendered on the relay, which can't know the browser's zone without
 - **A time zone setting in `relay.yaml`**: a second way to say what `TZ` says
 
 ## Decision: the relay pushes system notifications, filtered in its own code, missed ones counted by IDs
-Every core streams all its notifications; what reaches my phone is the relay's choice, made in its own code: `system` ones only, so it never sends what a routine wrote, and later per subscriber if it needs to. It goes by membership, not by order: a core can write a notification stamped earlier than one it already wrote (a clock step, a remote's notification), and that one must still go out. What it has seen is the IDs the core replayed on the last connection plus each heard since, so the list stays the size of the core's own. On the very first connection to a core, and on the first after the relay was upgraded from its window-following state (a `count` in its file, a one-time conversion of the relay's own state), it takes what was replayed as seen and pushes nothing, so adding a core (or a relay's first start) doesn't flood my phone with its history. After an outage the replay holds everything the core kept, so what was missed is known exactly: the newest 10 are pushed, and one summary gives the exact count of the rest.
+Every core streams all its notifications; what reaches my phone is the relay's choice, made in its own code: `system` ones only, so it never sends what a routine wrote, and later per subscriber if it needs to. It goes by membership, not by order: a core can write a notification stamped earlier than one it already wrote (a clock step, a remote's notification), and that one must still go out. What it has seen is the IDs the core replayed on the last connection plus each heard since, the newest 5000, as a stream keeps its seen IDs, so a relay that stays connected for months doesn't grow it. On the very first connection to a core, and on the first after the relay was upgraded from its window-following state (a `count` in its file, a one-time conversion of the relay's own state), it takes what was replayed as seen and pushes nothing, so adding a core (or a relay's first start) doesn't flood my phone with its history. After an outage the replay holds everything the core kept, so what was missed is known exactly: the newest 10 are pushed, and one summary gives the exact count of the rest.
 
 What's to push goes into an outbox kept on disk with the seen IDs, and leaves it only once it was sent to every target, so a relay stopped mid-send sends it again rather than never: a repeat is better than a lost alert. A send a target refuses isn't retried: the core still shows it.
 
@@ -2722,3 +2724,69 @@ Having no automations isn't something wrong: nothing is broken, the app is only 
 ### Rejected
 - **"No automations yet" as an `attention` problem on the app** (what it was, from phase 2a): yellow for an empty app, which needs nothing from me
 - **A setup problem leading to the templates**: installing templates isn't setup (see "setup is the setup problems")
+
+## Decision: what's kept is state, history or text from outside, each bounded its own way
+Nothing the app keeps may grow without a bound. A study found what did: one page of 20 runs out of 50,000 read them all (1.3 s, 943 MB allocated), the budget meter read every run of the week in full, a model's long reason was in every status line, waiting notifications and the relay's seen IDs grew for as long as they were asked for, and the daemon's log on macOS and Windows forever. Each came from mixing three kinds of thing, so each is now bounded as its kind is. **State**, what's true now, is in memory, a fixed size per installed thing, so it grows only with what's installed, and status is judged from it without touching the disk: an automation's last run, its open occurrences (at most 1000), its waiting notifications (at most 20), the week's spend. **History**, what happened, is on disk, kept by age and by count and read a page at a time. **Text from outside** (a run's reason, whether a model's, a program's or an error's; a stream's error; a remote's message; a notification's title and body) is cut where it enters: about a line (500 bytes) for anything status shows, 4 KiB for a notification's body. With every text capped, a status is what's installed times a constant, and so is its problems list, which needs no limit of its own.
+
+### Rejected
+- **Raising the limits that were hit** (the 1 MiB stream line, the reactors' input): it only moves the cliff
+- **Capping status's rows**: the frontends show every installed thing
+- **Status that sends only what changed**: the best in theory, but a new concept for the reactors and the remote protocol, worth it only at thousands of installs; it can be added on top later
+- **Cutting text where it's shown**: every view, the relay and the reactors would each need the same rule, and the state would still hold it whole
+
+## Decision: a page of runs reads only its runs, the folder listing as the index
+A run's file is named by its start, so the names of an automation's folder, sorted, are its runs in order: a page lists the names, finds where `--before` left off, and reads only the runs it shows. At 50,000 runs a page takes 16 ms, the listing itself, instead of 1.3 s. What needs a whole window reads only a run's small fields, once: the gaps and the week's spend as the daemon starts, and whether an occurrence has a record already when one is recorded as missed (the runs from the occurrence's time on, since its records can only be later, with a day's slack for a changed time zone).
+
+### Rejected
+- **An index file of runs**: a second record of the runs to keep in step with them
+- **Paging by offset**: a run added between pages shifts every page by one (see "run history stays on the core that ran it, and comes a page at a time")
+
+## Decision: history is kept by count as well as by age, but never inside a catch-up window
+By age alone, an every-minute routine keeps some 130,000 runs (about 860 MB) over the default 90 days. So each automation keeps at most its newest `history.max-runs` (10,000) as well. Neither rule removes a run within the catch-up window of an automation whose runs stand alone: its gaps are worked out from those runs when the daemon starts, and a gap whose record was pruned would come back as "not run".
+
+### Rejected
+- **By count alone**: a routine I rarely run would keep runs from years ago
+- **One count for all of history**: a busy routine would push a quiet one's runs out
+
+## Decision: a run record keeps so much of what it did
+A run's record already clipped tool results (4 KiB a call, 64 KiB a run). Its calls, their arguments and the events of a batch weren't: an agent that loops makes thousands of calls, and a batch of a thousand large events was kept whole. Now a record keeps the newest 200 calls (the end of a run, where it failed or reported, matters most; `callsNotKept` counts the rest), a call's arguments only up to 16 KiB as JSON (`argsSize` says how big they were), and a batch's newest events up to 256 KiB (`eventsNotKept`), the newest because the batch's occurrence is its newest event, and a catch-up runs what was kept. Each is marked as a clipped result is, so `runs show` says what's missing.
+
+### Rejected
+- **Clipping each argument's strings**: an argument's shape (an array of thousands of short items) can be as large as its text, and a partial argument reads as if it were whole
+- **Keeping the first calls**: the reason a run failed is at its end
+
+## Decision: a routine can have only so many notifications waiting
+A notification to acknowledge waits however old it is, so a routine that asks in a loop would grow the waiting list forever, and with it every status. So a routine can have at most 20 waiting; asking for one more is refused (the plugin's call, or the `$PA_NOTIFY` line, fails saying so), and the routine shows an `error` until I acknowledge some. None waiting is ever dropped: each is something I must act on. The routine's node holds how many of its notifications wait, written whenever the notifications change, so it judges that from its own state.
+
+### Rejected
+- **Dropping the oldest waiting**: losing what I must act on, silently
+- **The problem on the app, which holds the notifications**: it's the routine that can't ask, and its row should say so
+- **A cap for all routines together**: one routine in a loop would silence the others
+
+## Decision: the app's own streams take a protocol message a line
+A stream's line was at most 1 MiB, meant for other people's streams. The app's own streams carry protocol-sized things: `watch the status` a whole status tree, `follow <remote>` a remote's publications, which a protocol message allows up to 64 MiB. So the app's own take that limit, and mine keep 1 MiB. A line past its limit is never skipped silently: it's the stream's error, logged.
+
+### Rejected
+- **One limit for all streams, raised**: a stream of mine printing a runaway line would hold 64 MiB
+- **Skipping a long line quietly**: a status that never arrives looks like a daemon that's down
+
+## Decision: a status reactor acts on the newest tree only
+Each tree the status stream prints replaces the ones before it, so trees heard while a reactor is busy are replaced by the next as they wait (`Newest` on its trigger), rather than batched: what waits is one tree, however long the reactor takes. The cost: a red that turns green again between two of its runs isn't told.
+
+### Rejected
+- **Batching every tree**: a slow reactor holds every tree printed meanwhile
+- **Reacting to each tree in turn**: it falls further behind the longer it's slow, telling of states long gone
+
+## Decision: the daemon's log on macOS and Windows is capped by copying it aside and emptying it
+On Linux the journal bounds the daemon's log; on macOS (launchd's `StandardOutPath`) and Windows (the file the daemon's launcher opens) it grew forever. The daemon can't reopen a file another process opened as its output, so a chore checks it every 5 minutes: past 10 MiB it's copied to `daemon.log.1` (the one previous file kept) and emptied in place. Both writers append, so the next line lands at the start. A bug report reads the log's last 1 MiB.
+
+### Rejected
+- **Renaming it and starting a new one**: the daemon's output would still go to the renamed file, which Windows doesn't allow renaming while open anyway
+- **The daemon writing its own log file**: what it starts writes to its output too, and launchd and the Windows launcher already own that
+
+## Decision: the week's spend is held on the app, not on each automation
+The budget meter read every run of the week from history before each model run and every 5 minutes. Now the daemon holds the week's runs that cost something (when, how much, on which backend), read from history once as it starts and added to as each run ends, and the meter asks for them. They're held on the app rather than on each automation: the budget is the app's, and deleting an automation mustn't forget what it spent.
+
+### Rejected
+- **On each automation**: deleting one would forget its spend, so the budget could be dodged
+- **Hourly sums instead of runs**: a fixed size, but the window's edge would be an hour off

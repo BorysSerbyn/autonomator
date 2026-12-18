@@ -18,6 +18,7 @@ func init() {
 	alwaysHeld = []func(g *graph){func(g *graph) { g.top() }, func(g *graph) { g.mcpConnection() }, (*graph).holdPermissions, (*graph).holdRemotes, (*graph).holdReactors}
 	alwaysReached = []func(a *App) Dependencies{everySignIn}
 	definedOnLoad = []func(g *graph){(*graph).defineAll, (*graph).countWaiting}
+	notesChanged = []func(g *graph){(*graph).countWaiting}
 	onLoad = []func(a *App){func(a *App) { _ = a.Layout.migrateOnce(a.Plugins.Secrets) }, func(a *App) { a.Plugins.OpenApps = a.openAppsOf }}
 	forgetters = []forgetter{forgetInstall, forgetSettings, forgetTrust, forgetSecrets, forgetOwn}
 }

@@ -7,8 +7,11 @@ import (
 
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/problem"
 	"github.com/BorysSerbyn/autonomator/core/internal/llm"
+	"github.com/BorysSerbyn/autonomator/core/internal/llm/claudecode"
 	"github.com/BorysSerbyn/autonomator/core/internal/llm/registry"
+	"github.com/BorysSerbyn/autonomator/core/internal/statusline"
 	"github.com/BorysSerbyn/autonomator/core/internal/sysenv"
+	"github.com/BorysSerbyn/autonomator/core/internal/usage"
 )
 
 func (a *App) LLMEnv() llm.Env {
@@ -62,4 +65,21 @@ func (a *App) ConnectMCP(ctx context.Context) (command []string, connected []reg
 	}
 	connected, err = registry.ConnectMCP(ctx, a.LLMEnv(), command)
 	return command, connected, err
+}
+
+func (a *App) planUsageUnread() (why string, installed, ok bool, err error) {
+	b, err := a.Backend()
+	if err != nil || b.Usage().Kind() != usage.KindPlan {
+		return "", false, false, err
+	}
+	plan, err := usage.LoadPlan(a.Layout.PlanUsage())
+	if err != nil || !plan.CantRead() {
+		return "", false, false, err
+	}
+	format, err := claudecode.StatusLine(a.LLMEnv())
+	if err != nil {
+		return "", false, false, nil
+	}
+	installed, err = statusline.Installed(format)
+	return plan.TryError, installed, err == nil, err
 }

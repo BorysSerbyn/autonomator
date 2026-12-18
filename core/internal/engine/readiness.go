@@ -385,3 +385,12 @@ func (g *graph) automationNamed(name string) (*automation, error) {
 	}
 	return x, nil
 }
+
+func (g *graph) countWaiting() {
+	f := g.notes().own()
+	for _, o := range g.owners() {
+		if x, ok := o.(*automation); ok {
+			x.waiting.Store(int32(f.WaitingFor(x.name)))
+		}
+	}
+}
