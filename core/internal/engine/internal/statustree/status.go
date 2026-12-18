@@ -69,8 +69,8 @@ func (t Tree) nodes(head Node) []runstatus.Node {
 			node.Problems = append(node.Problems, p.Reason())
 		}
 		node.Health = Health(node.Problems, true)
-		for _, b := range blocked(n.Below()) {
-			node.Unmet = append(node.Unmet, b.Key())
+		for _, p := range Unmet(n.Below()) {
+			node.Unmet = append(node.Unmet, p.On.(Node).Key())
 		}
 		for _, b := range n.Below() {
 			node.Below = append(node.Below, b.Key())

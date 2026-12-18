@@ -151,3 +151,23 @@ func TestAStatusIsUpdatedOnlyWhenItChanges(t *testing.T) {
 		t.Fatalf("changed: updated %v", changed.UpdatedAt)
 	}
 }
+
+type flipping struct {
+	node
+	asked int
+}
+
+func (n *flipping) Problems() []problem.Problem {
+	n.asked++
+	if n.asked%2 == 1 {
+		return []problem.Problem{{What: said.T("it's closed"), Severity: problem.Error, Blocks: true}}
+	}
+	return nil
+}
+
+func TestAStateChangeMidWalkSaysWhatItRead(t *testing.T) {
+	app := &flipping{node: node{key: "app"}}
+	if got := statustree.Unmet([]statustree.Node{app}); len(got) != 1 || got[0].On != app {
+		t.Fatalf("unmet: %+v", got)
+	}
+}

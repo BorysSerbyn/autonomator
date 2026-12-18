@@ -48,9 +48,9 @@ func passed(n Node) ([]problem.Problem, bool) {
 func ProblemsBelow(heads ...Node) []problem.Problem {
 	var out []problem.Problem
 	walk(heads, func(n Node) bool {
-		ps, below := passed(n)
-		if slices.Contains(heads, n) {
-			ps, below = n.Problems(), true
+		ps, below := n.Problems(), true
+		if !slices.Contains(heads, n) {
+			ps, below = passed(n)
 		}
 		for _, p := range ps {
 			p.On = n
@@ -74,22 +74,13 @@ func PassedUp(n Node) []problem.Problem {
 
 func Unmet(ns []Node) []problem.Problem {
 	var out []problem.Problem
-	for _, n := range blocked(ns) {
-		p := problem.Blocking(n.Problems())
-		p.On = n
-		out = append(out, *p)
-	}
-	return out
-}
-
-func blocked(ns []Node) []Node {
-	var out []Node
 	walk(ns, func(n Node) bool {
-		if problem.Blocking(n.Problems()) != nil {
-			out = append(out, n)
-			return false
+		p := problem.Blocking(n.Problems())
+		if p != nil {
+			p.On = n
+			out = append(out, *p)
 		}
-		return true
+		return p == nil
 	})
 	return out
 }
