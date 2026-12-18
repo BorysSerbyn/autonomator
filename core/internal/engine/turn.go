@@ -62,7 +62,7 @@ func (q *blockingAsked) answer(_ context.Context, g *graph) (any, error) {
 		return nil, err
 	}
 	out := map[string]problem.Problem{}
-	for _, n := range x.action.dependencies(a).walk(a) {
+	for _, n := range x.action.dependencies(a).needs(a) {
 		if p := g.blocking(n.Dependency); p != nil {
 			out[objectKey(n.Dependency)] = *p
 		}

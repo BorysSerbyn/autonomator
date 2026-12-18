@@ -52,16 +52,8 @@ type Request struct {
 	Contract     Contract
 }
 
-type Write struct {
-	Tool   string         `json:"tool" desc:"Tool is the prompt's name for it (server/tool when it names the server)."`
-	Server string         `json:"server,omitempty" desc:"Server is the server offering it."`
-	Args   map[string]any `json:"args"`
-	Error  string         `json:"error,omitempty" desc:"Error is the tool's error, when the call failed."`
-}
-
 type Result struct {
 	Text         string  `json:"text"`
-	Writes       []Write `json:"writes"`
 	Calls        []Call  `json:"calls,omitempty" desc:"Calls are its tool calls, in order: the newest MaxCalls of them."`
 	CallsNotKept int     `json:"callsNotKept,omitempty" desc:"CallsNotKept is how many of its first calls weren't kept, past MaxCalls."`
 	DryRun       bool    `json:"dryRun"`
@@ -81,7 +73,6 @@ type Result struct {
 
 	reported    *reported
 	reauth      error
-	writeOf     []int
 	lastWrites  []lastWrite
 	succeeded   []string
 	resultBytes int
@@ -140,7 +131,7 @@ func (a *Agent) Run(ctx context.Context, req Request) (*Result, error) {
 	if a.Backend == nil {
 		return nil, errors.New("no model backend configured")
 	}
-	res := &Result{DryRun: a.DryRun, PromptSource: req.Origin, Backend: a.Backend.Name(), Writes: []Write{}, Calls: []Call{}}
+	res := &Result{DryRun: a.DryRun, PromptSource: req.Origin, Backend: a.Backend.Name(), Calls: []Call{}}
 	tools, sessions, err := a.gateway(ctx, req.Servers, req.Tools, res)
 	defer closeSessions(sessions)
 	if err != nil {

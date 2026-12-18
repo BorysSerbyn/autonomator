@@ -55,7 +55,7 @@ func (a *App) openAppsOf(ctx context.Context, plugin string) error {
 
 func appsNeededBy(a *App, plugin string) []Resolvable {
 	var out []Resolvable
-	for _, n := range (Plugin{plugin}).Dependencies(a).walk(a) {
+	for _, n := range (Plugin{plugin}).Dependencies(a).needs(a) {
 		if r, ok := n.Dependency.(Resolvable); ok && !n.Off {
 			out = append(out, r)
 		}
@@ -99,7 +99,7 @@ func (k *appKeeper) keep(ctx context.Context, a *App, now time.Time) error {
 	needed := map[Dependency]bool{}
 	for _, x := range all {
 		if a.isOn(x) {
-			for _, n := range x.Dependencies(a).walk(a) {
+			for _, n := range x.Dependencies(a).needs(a) {
 				needed[n.Dependency] = needed[n.Dependency] || !n.Off
 			}
 		}

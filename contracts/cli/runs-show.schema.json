@@ -7,12 +7,6 @@
         "text": {
           "type": "string"
         },
-        "writes": {
-          "items": {
-            "$ref": "#/$defs/ToolWrite"
-          },
-          "type": "array"
-        },
         "calls": {
           "items": {
             "$ref": "#/$defs/ToolCall"
@@ -72,7 +66,6 @@
       "type": "object",
       "required": [
         "text",
-        "writes",
         "dryRun",
         "backend",
         "toolCalls",
@@ -251,7 +244,7 @@
         },
         "write": {
           "type": "boolean",
-          "description": "Write is whether the tool can change things (not read-only): such\ncalls are intercepted in dry runs, and are also listed in Writes."
+          "description": "Write is whether the tool can change things (not read-only): such\ncalls are intercepted in dry runs."
         },
         "at": {
           "type": "string",
@@ -290,32 +283,6 @@
         "write"
       ],
       "description": "Call is one tool call a run made."
-    },
-    "ToolWrite": {
-      "properties": {
-        "tool": {
-          "type": "string",
-          "description": "Tool is the prompt's name for it (server/tool when it names the server)."
-        },
-        "server": {
-          "type": "string",
-          "description": "Server is the server offering it."
-        },
-        "args": {
-          "type": "object"
-        },
-        "error": {
-          "type": "string",
-          "description": "Error is the tool's error, when the call failed."
-        }
-      },
-      "additionalProperties": false,
-      "type": "object",
-      "required": [
-        "tool",
-        "args"
-      ],
-      "description": "Write is a side-effecting tool call (intercepted in dry-run)."
     }
   },
   "properties": {

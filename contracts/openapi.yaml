@@ -155,13 +155,8 @@ components:
           type: string
         toolCalls:
           type: integer
-        writes:
-          items:
-            $ref: '#/components/schemas/ToolWrite'
-          type: array
       required:
         - text
-        - writes
         - dryRun
         - backend
         - toolCalls
@@ -2157,10 +2152,6 @@ components:
           type: string
         toolCalls:
           type: integer
-        writes:
-          items:
-            $ref: '#/components/schemas/ToolWrite'
-          type: array
       type: object
     RunRecord:
       additionalProperties: false
@@ -3945,31 +3936,12 @@ components:
         write:
           description: |-
             Write is whether the tool can change things (not read-only): such
-            calls are intercepted in dry runs, and are also listed in Writes.
+            calls are intercepted in dry runs.
           type: boolean
       required:
         - tool
         - args
         - write
-      type: object
-    ToolWrite:
-      additionalProperties: false
-      description: Write is a side-effecting tool call (intercepted in dry-run).
-      properties:
-        args:
-          type: object
-        error:
-          description: Error is the tool's error, when the call failed.
-          type: string
-        server:
-          description: Server is the server offering it.
-          type: string
-        tool:
-          description: Tool is the prompt's name for it (server/tool when it names the server).
-          type: string
-      required:
-        - tool
-        - args
       type: object
     UpdateOutput:
       additionalProperties: false

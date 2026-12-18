@@ -50,8 +50,8 @@ func TestRecordKeepsTheNewestCalls(t *testing.T) {
 		read := res.startCall("read", "", nil, false)
 		res.endCall(read, callEnd{result: "page"})
 	}
-	if len(res.Calls) != MaxCalls || res.CallsNotKept != 1 || len(res.Writes) != 0 || res.ToolCalls != MaxCalls+1 {
-		t.Fatalf("kept %d calls (%d not), %d writes", len(res.Calls), res.CallsNotKept, len(res.Writes))
+	if len(res.Calls) != MaxCalls || res.CallsNotKept != 1 || res.Calls[0].Write || res.ToolCalls != MaxCalls+1 {
+		t.Fatalf("kept %d calls (%d not)", len(res.Calls), res.CallsNotKept)
 	}
 	if missing := res.missingWrites([]string{"post"}); len(missing) != 0 {
 		t.Fatalf("a write no longer kept counts as never made: %v", missing)

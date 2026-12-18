@@ -707,8 +707,8 @@ private let notificationWords = """
                     {"action":"show-run","remote":"homelab","routine":"homelab:digest","text":"homelab: digest failed","run":"homelab:digest/r2","health":"error"},
                     {"action":"show-run","remote":"nas","routine":"nas:backup","text":"nas: backup can't be scheduled","health":"error"}],
          "remotes":[{"name":"homelab","state":"unreachable","since":"2026-12-05T09:28:00Z",
-                     "health":"error","text":"can't reach homelab (since 09:28): timed out"},
-                    {"name":"nas","state":"connected","since":"2026-12-05T08:00:00Z","health":"error"}]}
+                     "text":"can't reach homelab (since 09:28): timed out"},
+                    {"name":"nas","state":"connected","since":"2026-12-05T08:00:00Z"}]}
         """
     let status = try RunStatus.decode(Data(json.utf8))
     let reasons = status.reasons ?? []

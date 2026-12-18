@@ -26,7 +26,7 @@ type Readiness struct {
 	stopping    []problem.Problem
 	distrusted  []problem.Problem
 	node        *automation
-	all, action []node
+	all, action []need
 }
 
 func (rd Readiness) runs() bool { return !rd.broken && len(rd.stopping) == 0 }
@@ -105,7 +105,7 @@ func (g *graph) defineAll() {
 func (g *graph) define(n *automation, x *Automation) *automationDef {
 	a := g.current()
 	def := &automationDef{x: x}
-	def.all, def.action = x.walk(a)
+	def.all, def.action = x.needs(a)
 	def.config, def.broken = a.RunConfig(x)
 	n.approve(a, x)
 	if def.broken == nil {
@@ -144,7 +144,7 @@ type automationDef struct {
 	config      RunConfig
 	broken      error
 	checks      []problem.Problem
-	all, action []node
+	all, action []need
 }
 
 func (g *graph) newAutomation(name string) func() Node {
@@ -207,13 +207,6 @@ func (n *automation) runs() runstatus.Ran {
 	r := runstatus.Ran{LastRun: copied(n.hook.LastRun()), CatchingUp: copied(n.catchingUp.Load())}
 	r.Gaps, r.OldestGap = runstatus.GapsOf(n.openGaps(time.Now()))
 	return r
-}
-
-func (n *automation) changeRuns(change func(*runstatus.Ran)) {
-	r := n.runs()
-	change(&r)
-	n.hook.last.Store(r.LastRun)
-	n.catchingUp.Store(r.CatchingUp)
 }
 
 type savedAutomation struct {

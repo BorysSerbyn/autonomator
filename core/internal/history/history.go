@@ -245,7 +245,7 @@ func (e *Entry) Public() *Entry {
 	p := &Entry{Run: e.Run}
 	p.SessionID, p.Folder, p.Backend, p.Deadline, p.QueuedAt, p.Dismissed = "", "", "", nil, nil, false
 	if r := e.Result; r != nil {
-		p.Result = &llm.Result{Text: r.Text, Outcome: r.Outcome, Reason: r.Reason, DryRun: r.DryRun, Writes: []llm.Write{}}
+		p.Result = &llm.Result{Text: r.Text, Outcome: r.Outcome, Reason: r.Reason, DryRun: r.DryRun}
 	}
 	if x := e.Program; x != nil {
 		p.Program = &programs.Execution{ExitCode: x.ExitCode, Summary: x.Summary, DryRun: x.DryRun}
@@ -299,9 +299,6 @@ func read(path string) (*Entry, error) {
 	}
 	e.ID, e.Occurrence, e.Outcome, e.Reason, e.ReasonSays = r.ID, r.Occurrence, r.Outcome, r.Reason, r.ReasonSays
 	e.Health = e.Outcome.Health()
-	if e.Result != nil && e.Result.Writes == nil {
-		e.Result.Writes = []llm.Write{}
-	}
 	return &e, nil
 }
 

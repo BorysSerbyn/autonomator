@@ -361,7 +361,7 @@ func safeToRetry(res *llm.Result, builtinTools []string, err error) bool {
 	case res == nil:
 		return true
 	default:
-		return len(res.Writes) == 0
+		return !slices.ContainsFunc(res.Calls, func(c llm.Call) bool { return c.Write })
 	}
 }
 

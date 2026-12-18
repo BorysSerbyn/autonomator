@@ -24,7 +24,7 @@ type Call struct {
 	Server      string         `json:"server,omitempty" desc:"Server is the server offering it (absent for report_outcome)."`
 	Args        map[string]any `json:"args" desc:"Args are its arguments; absent past CallArgsCap, when ArgsSize is their\nsize in bytes."`
 	ArgsSize    int            `json:"argsSize,omitempty"`
-	Write       bool           `json:"write" desc:"Write is whether the tool can change things (not read-only): such\ncalls are intercepted in dry runs, and are also listed in Writes."`
+	Write       bool           `json:"write" desc:"Write is whether the tool can change things (not read-only): such\ncalls are intercepted in dry runs."`
 	At          *time.Time     `json:"at,omitempty" desc:"At is when it was made."`
 	Result      string         `json:"result,omitempty" desc:"Result is what the tool returned (its text; other content as a\nplaceholder), clipped (Truncated) past CallResultCap, or past what's\nleft of RunResultCap; absent when it failed or returned nothing."`
 	Error       string         `json:"error,omitempty" desc:"Error is the tool's error, when the call failed."`
@@ -61,8 +61,6 @@ func (r *Result) startCall(tool, server string, args map[string]any, isWrite boo
 	r.ToolCalls++
 	r.Calls = append(r.Calls, Call{Tool: tool, Server: server, Args: kept, ArgsSize: size, Write: isWrite, At: &now})
 	if isWrite {
-		r.Writes = append(r.Writes, Write{Tool: tool, Server: server, Args: kept})
-		r.writeOf = append(r.writeOf, ref.n)
 		if i := r.lastWriteOf(tool); i >= 0 {
 			r.lastWrites[i] = lastWrite{tool: tool, call: ref.n}
 		} else {
@@ -70,9 +68,6 @@ func (r *Result) startCall(tool, server string, args map[string]any, isWrite boo
 		}
 	}
 	if len(r.Calls) > MaxCalls {
-		if r.Calls[0].Write {
-			r.Writes, r.writeOf = r.Writes[1:], r.writeOf[1:]
-		}
 		r.Calls = r.Calls[1:]
 		r.CallsNotKept++
 	}
@@ -104,11 +99,6 @@ func (r *Result) endCall(ref callRef, e callEnd) {
 		text, size := clipped(Redact(e.result), min(CallResultCap, max(RunResultCap-r.resultBytes, 0)))
 		r.resultBytes += len(text)
 		c.Result, c.Truncated, c.ResultSize = text, size > 0, size
-	}
-	for j, at := range r.writeOf {
-		if at == ref.n {
-			r.Writes[j].Error = c.Error
-		}
 	}
 }
 

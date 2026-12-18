@@ -27,23 +27,22 @@ type AddedWithTemplate struct {
 }
 
 type AgentResult struct {
-	Text         string      `json:"text"`
-	Writes       []ToolWrite `json:"writes"`
-	Calls        []ToolCall  `json:"calls,omitempty"`
-	CallsNotKept int         `json:"callsNotKept,omitempty"`
-	DryRun       bool        `json:"dryRun"`
-	Backend      string      `json:"backend"`
-	ToolCalls    int         `json:"toolCalls"`
-	InputTokens  int         `json:"inputTokens"`
-	OutputTokens int         `json:"outputTokens"`
-	CachedTokens int         `json:"cachedTokens"`
-	CostUSD      float64     `json:"costUsd,omitempty"`
-	PromptSource string      `json:"promptSource"`
-	Output       any         `json:"output,omitempty"`
-	Outcome      string      `json:"outcome,omitempty"`
-	Reason       string      `json:"reason,omitempty"`
-	Case         string      `json:"case,omitempty"`
-	Evidence     string      `json:"evidence,omitempty"`
+	Text         string     `json:"text"`
+	Calls        []ToolCall `json:"calls,omitempty"`
+	CallsNotKept int        `json:"callsNotKept,omitempty"`
+	DryRun       bool       `json:"dryRun"`
+	Backend      string     `json:"backend"`
+	ToolCalls    int        `json:"toolCalls"`
+	InputTokens  int        `json:"inputTokens"`
+	OutputTokens int        `json:"outputTokens"`
+	CachedTokens int        `json:"cachedTokens"`
+	CostUSD      float64    `json:"costUsd,omitempty"`
+	PromptSource string     `json:"promptSource"`
+	Output       any        `json:"output,omitempty"`
+	Outcome      string     `json:"outcome,omitempty"`
+	Reason       string     `json:"reason,omitempty"`
+	Case         string     `json:"case,omitempty"`
+	Evidence     string     `json:"evidence,omitempty"`
 }
 
 type AppView struct {
@@ -880,13 +879,6 @@ type ToolCall struct {
 	ResultSize  int            `json:"resultSize,omitempty"`
 	Intercepted bool           `json:"intercepted,omitempty"`
 	Clipped     string         `json:"clipped,omitempty"`
-}
-
-type ToolWrite struct {
-	Tool   string         `json:"tool"`
-	Server string         `json:"server,omitempty"`
-	Args   map[string]any `json:"args"`
-	Error  string         `json:"error,omitempty"`
 }
 
 type UpdateOutput struct {

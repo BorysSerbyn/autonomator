@@ -210,7 +210,10 @@ func printResult(cmd *cobra.Command, o RunOutput) {
 		return
 	}
 	if res.DryRun {
-		for _, w := range res.Writes {
+		for _, w := range res.Calls {
+			if !w.Write {
+				continue
+			}
 			fmt.Fprintf(out, "\n--- DRY RUN: would call %s ---\n", w.Tool)
 			for k, v := range w.Args {
 				if s, ok := v.(string); ok && strings.Contains(s, "\n") {

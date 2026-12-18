@@ -45,13 +45,11 @@ func (a *App) OwnState() {
 	})
 }
 
-var sendChange func(a *App, c StateChange) error
-
 func (a *App) change(c StateChange) error {
 	if st := a.kept(); st != nil {
 		return st.keep(a, c)
 	}
-	return sendChange(a, c)
+	return a.sendChange(c)
 }
 
 func kindOf(v any) string { return reflect.TypeOf(v).Elem().Name() }
@@ -82,8 +80,6 @@ var questions []question
 
 var answerWait = 10 * time.Second
 
-var sendQuestion func(a *App, ctx context.Context, kind string, q question) (json.RawMessage, error)
-
 func answered[T any](a *App, q question) (T, error) {
 	ctx, cancel := context.WithTimeout(context.Background(), answerWait)
 	defer cancel()
@@ -99,7 +95,7 @@ func answeredBy[T any](ctx context.Context, a *App, q question) (T, error) {
 		}
 		return out.(T), nil
 	}
-	raw, err := sendQuestion(a, ctx, kindOf(q), q)
+	raw, err := a.sendQuestion(ctx, kindOf(q), q)
 	if err != nil {
 		return v, err
 	}
@@ -115,3 +111,22 @@ func first[T any](vs []T, err error) (T, error) {
 }
 
 func questionOf(args map[string]any) (question, error) { return decoded(questions, args, "question") }
+
+func (a *App) sendChange(c StateChange) error {
+	raw, err := json.Marshal(c)
+	if err != nil {
+		return err
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), answerWait)
+	defer cancel()
+	_, err = a.askFor(ctx, askApply, map[string]any{"kind": kindOf(c), "change": json.RawMessage(raw)})
+	return err
+}
+
+func (a *App) sendQuestion(ctx context.Context, kind string, q question) (json.RawMessage, error) {
+	raw, err := json.Marshal(q)
+	if err != nil {
+		return nil, err
+	}
+	return a.askFor(ctx, askQuestion, map[string]any{"kind": kind, "question": json.RawMessage(raw)})
+}

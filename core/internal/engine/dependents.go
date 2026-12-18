@@ -9,7 +9,7 @@ import (
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/problem"
 )
 
-func (a *App) dependencyRows(ns []node, untrusted ...problem.Problem) []DependencyFacts {
+func (a *App) dependencyRows(ns []need, untrusted ...problem.Problem) []DependencyFacts {
 	out := make([]DependencyFacts, len(ns))
 	for i, n := range ns {
 		by := make([]said.Text, len(n.users))
@@ -32,7 +32,7 @@ func (a *App) dependents() dependents {
 	installations, err := a.installations()
 	out := dependents{of: map[Dependency][]DependentFacts{}, err: err}
 	for _, x := range installations {
-		for _, n := range x.Dependencies(a).walk(a) {
+		for _, n := range x.Dependencies(a).needs(a) {
 			if row := (DependentFacts{x.Name(), n.Off}); !slices.Contains(out.of[n.Dependency], row) {
 				out.of[n.Dependency] = append(out.of[n.Dependency], row)
 			}

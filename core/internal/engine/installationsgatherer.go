@@ -43,7 +43,7 @@ func (g *graph) reached() map[string]bool {
 		ds = append(ds, more(a)...)
 	}
 	out := map[string]bool{}
-	for _, n := range ds.walk(a) {
+	for _, n := range ds.needs(a) {
 		g.object(n.Dependency)
 		out[objectKey(n.Dependency)] = true
 	}

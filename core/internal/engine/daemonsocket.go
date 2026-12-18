@@ -2,16 +2,11 @@ package engine
 
 import (
 	"context"
-	"crypto/sha256"
-	"encoding/hex"
 	"encoding/json"
 	"errors"
-	"fmt"
 	"io"
-	"io/fs"
 	"net"
 	"os"
-	"path/filepath"
 	"sync"
 	"time"
 
@@ -201,55 +196,4 @@ func (d *daemonSocket) answer(ctx context.Context, req serve.Request, log io.Wri
 		res.ExitCode, res.Error = 1, err.Error()
 	}
 	return res
-}
-
-func (l Layout) DaemonSocket() SocketPath {
-	path := l.in("daemon.sock")
-	if len(path) <= socketPathMax {
-		return SocketPath{Path: path}
-	}
-	sum := sha256.Sum256([]byte(path))
-	dir := filepath.Join(os.TempDir(), product.Command+"-"+hex.EncodeToString(sum[:6]))
-	return SocketPath{Path: filepath.Join(dir, "daemon.sock"), private: dir}
-}
-
-const socketPathMax = 100
-
-type SocketPath struct {
-	Path    string
-	private string
-}
-
-func (p SocketPath) Dial() (io.ReadWriteCloser, error) {
-	if err := p.ours(); err != nil {
-		return nil, err
-	}
-	return net.Dial("unix", p.Path)
-}
-
-func (p SocketPath) prepare() error {
-	if p.private == "" {
-		return nil
-	}
-	if err := os.Mkdir(p.private, 0o700); err != nil && !errors.Is(err, fs.ErrExist) {
-		return err
-	}
-	return p.ours()
-}
-
-func (p SocketPath) ours() error {
-	if p.private == "" {
-		return nil
-	}
-	info, err := os.Lstat(p.private)
-	if err == nil && !info.IsDir() {
-		err = errors.New("it isn't a folder")
-	}
-	if err == nil {
-		err = os.Chmod(p.private, 0o700)
-	}
-	if err != nil {
-		return fmt.Errorf("the daemon's socket folder %s isn't this user's own: %w", p.private, err)
-	}
-	return nil
 }
