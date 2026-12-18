@@ -542,7 +542,7 @@ private func waitingStatus(_ ids: [String]) throws -> RunStatus {
         Data(
             """
             {"schemaVersion":4,"updatedAt":"2026-11-23T09:00:00Z","health":"error","busy":false,"open":{"action":"show-app"},"routines":[],
-             "pendingAcknowledgements":\(ids.count),"waiting":[\(ids.map { #"{"id":"\#($0)","title":"t"}"# }.joined(separator: ","))]}
+             "pendingAcknowledgements":\(ids.count)}
             """.utf8))
 }
 
@@ -551,7 +551,7 @@ private func waitingStatus(_ ids: [String]) throws -> RunStatus {
         Data(
             """
             {"schemaVersion":4,"updatedAt":"2026-11-23T09:00:00Z","validUntil":"2026-11-23T09:01:00Z",
-             "health":"attention","busy":false,"open":{"action":"show-app"},"routines":[],"waiting":[{"id":"n7","title":"a"}],
+             "health":"attention","busy":false,"open":{"action":"show-app"},"routines":[],
              "reasons":[{"action":"show-notifications","text":"Needs acknowledgement","detail":"a","health":"attention"},
                         {"action":"show-run","routine":"standup","text":"standup failed","run":"standup/r1","failed":true,"health":"error"}]}
             """.utf8))

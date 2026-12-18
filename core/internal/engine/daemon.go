@@ -5,7 +5,6 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"sync"
 	"time"
 
 	"github.com/BorysSerbyn/autonomator/core/internal/said"
@@ -39,72 +38,69 @@ func (a *App) Daemon(ctx context.Context) error {
 	if err := asked.listen(ctx, a.Layout.DaemonSocket()); err != nil {
 		return fmt.Errorf("listening for commands: %w", err)
 	}
-	a.read()
 	if a.graph == nil {
 		a.graph = newGraph()
 	}
-	live := a.graph.readSaved(a).load(a)
-	_ = readBackend(ctx, a, live.top())
-	_ = readDataFolder(ctx, a, live.top())
-	reload := func() (*App, error) {
-		b, err := Load(a.Layout.Config(), a.builtin, a.Plugins.Secrets)
-		if b != nil {
-			b.read()
-			b.graph = live
-		}
-		return b, err
-	}
-	var loads sync.Mutex
-	load := func() error {
-		loads.Lock()
-		defer loads.Unlock()
-		b, err := reload()
-		if err == nil {
-			top := live.load(b).top()
-			_ = readBackend(ctx, b, top)
-			_ = readDataFolder(ctx, b, top)
-			if err := b.RecordMatchedInstalls(); err != nil {
-				logf("templates: matching installs to their templates: %v", err)
+	live := a.graph.readSaved(a)
+	d := &daemon{live: live, judged: newJudging(live)}
+	d.load = func() error {
+		err := live.reload(func() (*App, error) {
+			b, err := Load(a.Layout.Config(), a.builtin, a.Plugins.Secrets)
+			if err == nil {
+				b.read()
 			}
+			return b, err
+		})
+		if err != nil {
+			return err
 		}
+		b, top := live.current(), live.top()
+		_ = readBackend(ctx, b, top)
+		_ = readDataFolder(ctx, b, top)
+		if err := live.apply(changing(func(g *graph) error { return b.Layout.migrateOnce(b.Plugins.Secrets, g) })); err != nil {
+			logf("migrating what an earlier version left: %v", err)
+		}
+		if err := b.RecordMatchedInstalls(); err != nil {
+			logf("templates: matching installs to their templates: %v", err)
+		}
+		return nil
+	}
+	if err := d.load(); err != nil {
 		return err
 	}
-	live.gathering(a.Layout, load).choring().reacting()
-	judged := newJudging(live)
+	live.gathering(a.Layout, d.load).choring().reacting()
 	a.recordInterrupted()
-	a.prepare()
 
-	pl := newPipeline(ctx, a)
+	d.pl = newPipeline(ctx, a)
 	live.onEachChange(func() {
-		if _, err := judged.judge(); err != nil {
+		if _, err := d.judged.judge(); err != nil {
 			logf("run status: %v", err)
 		}
-		pl.wake.poke()
+		d.pl.wake.poke()
 	})
-	pl.runNowAndWait(ctx, live.top().readingLoginPath, live.top().readingRuns)
-	gatherers := live.top().gatheringHooks()
+	d.pl.runNowAndWait(ctx, live.top().readingLoginPath, live.top().readingRuns)
+	d.gatherers = live.top().gatheringHooks()
 	live.checkPermissions()
-	go keepAlive(ctx, judged)
-	asked.daemon = &daemon{live: live, judged: judged, pl: pl, load: load, gatherers: gatherers,
-		permissions: newPermissionRequests(ctx, live, func() { pl.runNowAndWait(ctx, live.top().checkingPermissions) })}
-	plan := passer(ctx, load, live, pl)
+	go keepAlive(ctx, d.judged)
+	d.permissions = newPermissionRequests(ctx, live, func() { d.pl.runNowAndWait(ctx, live.top().checkingPermissions) })
+	asked.daemon = d
 
 	var planned *pass
 	replan := true
 	for {
-		planned = a.tick(ctx, pl, plan, planned, replan, live, judged)
+		planned = d.tick(ctx, planned, replan)
 		replan = true
 		asked.started()
 		if live.regather.Swap(false) {
-			pl.runNow(ctx, gatherers...)
+			d.pl.runNow(ctx, d.gatherers...)
 		}
 		select {
 		case <-ctx.Done():
-			shutdown(pl)
+			shutdown(d.pl)
 			return nil
 		case <-time.After(TickInterval):
 			replan = false
-		case <-pl.wake.c:
+		case <-d.pl.wake.c:
 		}
 	}
 }
@@ -166,55 +162,32 @@ func (a *App) recordInterrupted() {
 	}
 }
 
-func (a *App) prepare() {
-	if err := a.Layout.migrateOnce(a.Plugins.Secrets); err != nil {
-		logf("migrating what an earlier version left: %v", err)
-	}
-}
-
-func passer(ctx context.Context, load func() error, live *graph, pl *pipeline) func() (*pass, error) {
-	return func() (*pass, error) {
-		if live.current() == nil {
-			if err := load(); err != nil {
-				return nil, err
-			}
-		}
-		cur := live.current()
-		now := time.Now()
-		p, err := live.plan(now)
-		if err != nil {
-			return nil, err
-		}
-		pl.sync(ctx, cur, p)
-		p.app, p.now = cur, time.Now()
-		return p, nil
-	}
-}
-
-func (a *App) tick(ctx context.Context, pl *pipeline, plan func() (*pass, error), p *pass, replan bool, live *graph, judged *judging) *pass {
+func (d *daemon) tick(ctx context.Context, p *pass, replan bool) *pass {
 	var problem said.Text
 	var err error
 	if replan || p == nil {
-		p, err = plan()
-	} else {
-		p.app, p.now = live.current(), time.Now()
+		p, err = d.live.plan(time.Now())
+		if err == nil {
+			d.pl.sync(ctx, p.app, p)
+		}
 	}
 	if err == nil {
-		err = pl.tick(ctx, p)
+		p.app, p.now = d.live.current(), time.Now()
+		err = d.pl.tick(ctx, p)
 	}
 	if err != nil && ctx.Err() == nil {
 		logf("daemon: %v", err)
 		problem = said.TextOf(err)
 	}
 	read := daemonReading{problem: problem}
-	states := pl.runner.States()
-	for _, r := range live.ownStreams() {
+	states := d.pl.runner.States()
+	for _, r := range d.live.ownStreams() {
 		if s := states[r.Stream.Name]; s != nil && !s.Failing().IsZero() {
 			read.streamsFailing = append(read.streamsFailing, said.T("can't "+r.Stream.Name+": ", s.Failing()))
 		}
 	}
-	live.top().daemon.Store(&read)
-	if _, err := judged.judge(); err != nil {
+	d.live.top().daemon.Store(&read)
+	if _, err := d.judged.judge(); err != nil {
 		logf("run status: %v", err)
 	}
 	return p
@@ -255,7 +228,7 @@ type pass struct {
 
 func (g *graph) plan(now time.Time) (*pass, error) {
 	a := g.current()
-	p := &pass{given: map[string]bool{}, listening: map[string][]*automation{}, now: now}
+	p := &pass{app: a, given: map[string]bool{}, listening: map[string][]*automation{}, now: now}
 	all, _, err := a.Runnables()
 	if err != nil {
 		return nil, err

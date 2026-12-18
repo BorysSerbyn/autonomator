@@ -119,15 +119,12 @@ func TestUsageLimitBudget(t *testing.T) {
 		started := at.Add(time.Duration(i) * time.Minute)
 		_ = history.Save(a.Layout.History(), history.Entry{Run: runstatus.Run{ID: history.RunID("r", started), Hook: "r", Origin: occurrence.Manual, StartedAt: started, Outcome: runstatus.OutcomeSuccess}, Result: &llm.Result{Backend: run.backend, CostUSD: run.cost}})
 	}
-	stop := enginetest.Daemon(t, cfg)
+	enginetest.Daemon(t, cfg)
 	if out, _ := cli(t, cfg, "usage"); !strings.Contains(out, "$1.50") || !strings.Contains(out, "past its $1.00 budget") {
 		t.Fatalf("usage:\n%s", out)
 	}
-	stop()
 	r, _ := a.Runnable("r")
-	loaded := enginetest.Load(t, cfg)
-	enginetest.ReadRuns(t, loaded)
-	_, err := loaded.Run(context.Background(), r, engine.RunOptions{Occurrence: occurrence.At("r", occurrence.OnEvent, time.Now())})
+	_, err := a.Run(context.Background(), r, engine.RunOptions{Occurrence: occurrence.At("r", occurrence.OnEvent, time.Now())})
 	if err == nil || !strings.Contains(err.Error(), "skipped: LLM spend in the last 5h is $1.50") {
 		t.Fatalf("scheduled run over the budget: %v", err)
 	}

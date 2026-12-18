@@ -497,20 +497,19 @@ type RunRecord struct {
 }
 
 type RunStatus struct {
-	SchemaVersion           int                `json:"schemaVersion"`
-	UpdatedAt               time.Time          `json:"updatedAt"`
-	ValidUntil              *time.Time         `json:"validUntil,omitempty"`
-	Health                  string             `json:"health"`
-	Setup                   int                `json:"setup,omitempty"`
-	PendingAcknowledgements int                `json:"pendingAcknowledgements,omitempty"`
-	Open                    RunStatusTarget    `json:"open"`
-	Waiting                 []RunStatusWaiting `json:"waiting,omitempty"`
-	Busy                    bool               `json:"busy"`
-	Summary                 string             `json:"summary,omitempty"`
-	Entries                 []RunStatusEntry   `json:"routines"`
-	Reasons                 []RunStatusReason  `json:"reasons,omitempty"`
-	Remotes                 []RunStatusRemote  `json:"remotes,omitempty"`
-	Nodes                   []RunStatusNode    `json:"nodes,omitempty"`
+	SchemaVersion           int               `json:"schemaVersion"`
+	UpdatedAt               time.Time         `json:"updatedAt"`
+	ValidUntil              *time.Time        `json:"validUntil,omitempty"`
+	Health                  string            `json:"health"`
+	Setup                   int               `json:"setup,omitempty"`
+	PendingAcknowledgements int               `json:"pendingAcknowledgements,omitempty"`
+	Open                    RunStatusTarget   `json:"open"`
+	Busy                    bool              `json:"busy"`
+	Summary                 string            `json:"summary,omitempty"`
+	Entries                 []RunStatusEntry  `json:"routines"`
+	Reasons                 []RunStatusReason `json:"reasons,omitempty"`
+	Remotes                 []RunStatusRemote `json:"remotes,omitempty"`
+	Nodes                   []RunStatusNode   `json:"nodes,omitempty"`
 }
 
 type RunStatusCatchingUp struct {
@@ -633,11 +632,6 @@ type RunStatusTarget struct {
 	Stream  string `json:"stream,omitempty"`
 	Remote  string `json:"remote,omitempty"`
 	Review  bool   `json:"review,omitempty"`
-}
-
-type RunStatusWaiting struct {
-	ID    string `json:"id"`
-	Title string `json:"title"`
 }
 
 type RunSummary struct {

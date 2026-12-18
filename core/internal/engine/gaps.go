@@ -95,8 +95,6 @@ func errSupersedes(name string) error {
 	return fmt.Errorf("%s has no gaps: each of its runs replaces the last (each-run %s)", name, settings.EachRunSupersedes)
 }
 
-func (a *App) ReadRuns() error { return readRuns(context.Background(), a.graph.load(a).current()) }
-
 func readRuns(_ context.Context, a *App) error {
 	all, _, err := a.Runnables()
 	if err != nil {

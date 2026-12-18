@@ -50,6 +50,31 @@ func (g *graph) save() error {
 	return nil
 }
 
+func (g *graph) edit(key string, change func(saved json.RawMessage) (json.RawMessage, error)) error {
+	g.mu.Lock()
+	defer g.mu.Unlock()
+	raw := g.saved[key]
+	sv, kept := g.kept[key].(saver)
+	if kept {
+		var err error
+		if raw, err = json.Marshal(sv.saved()); err != nil {
+			return err
+		}
+	}
+	raw, err := change(raw)
+	if err != nil {
+		return err
+	}
+	if g.saved == nil {
+		g.saved = atomicfile.States{}
+	}
+	g.saved[key] = raw
+	if kept {
+		return sv.restore(g.saved, key)
+	}
+	return nil
+}
+
 type trustAsked struct{}
 
 func (*trustAsked) answer(_ context.Context, g *graph) (any, error) {

@@ -45,14 +45,6 @@ func (s *appStore) inUse(a *App, name string) error {
 	return users.err
 }
 
-func (a *App) openAppsOf(ctx context.Context, plugin string) error {
-	if len(appsNeededBy(a, plugin)) == 0 {
-		return nil
-	}
-	_, err := answeredBy[bool](ctx, a, &pluginAppsAsked{Plugin: plugin})
-	return err
-}
-
 func appsNeededBy(a *App, plugin string) []Resolvable {
 	var out []Resolvable
 	for _, n := range (Plugin{plugin}).Dependencies(a).needs(a) {
@@ -63,18 +55,15 @@ func appsNeededBy(a *App, plugin string) []Resolvable {
 	return out
 }
 
-type pluginAppsAsked struct{ Plugin string }
-
-func (q *pluginAppsAsked) answer(ctx context.Context, g *graph) (any, error) {
-	a := g.current()
-	for _, r := range appsNeededBy(a, q.Plugin) {
+func (a *App) openPluginApps(ctx context.Context, plugin string) error {
+	for _, r := range appsNeededBy(a, plugin) {
 		release, err := r.Resolve(ctx, a, false, claim{})
 		if err != nil {
-			return nil, err
+			return err
 		}
 		release()
 	}
-	return true, nil
+	return nil
 }
 
 type appKeeper struct {

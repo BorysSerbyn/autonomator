@@ -2358,13 +2358,6 @@ components:
             Past it (or absent), the core isn't responding.
           format: date-time
           type: string
-        waiting:
-          description: |-
-            Waiting are the first WaitingShown of them (`notifications list
-            --waiting` has them all), oldest first.
-          items:
-            $ref: '#/components/schemas/RunStatusWaiting'
-          type: array
       required:
         - schemaVersion
         - updatedAt
@@ -2909,19 +2902,6 @@ components:
           type: string
       required:
         - action
-      type: object
-    RunStatusWaiting:
-      additionalProperties: false
-      description: Waiting is a notification waiting for me to acknowledge it.
-      properties:
-        id:
-          description: ID is the notification's (`notifications ack <id>`).
-          type: string
-        title:
-          type: string
-      required:
-        - id
-        - title
       type: object
     RunSummary:
       additionalProperties: false

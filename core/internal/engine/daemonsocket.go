@@ -81,18 +81,13 @@ func (s *daemonSocket) follow(ctx context.Context, conn *serve.Conn, v StatusQue
 	go func() {
 		<-s.ready
 		var sent *runstatus.Status
-		var last []byte
 		for {
 			_, changed := s.daemon.judged.now()
-			s, err := s.daemon.judged.view(v, sent)
-			if err == nil && s != nil {
-				msg := remote.Message{Type: "ping"}
-				if b, _ := json.Marshal(s); string(b) != string(last) {
-					msg, sent, last = remote.Message{Type: "status", Status: s}, s, b
-				}
-				if conn.Send(msg) != nil {
+			if s, err := s.daemon.judged.view(v, sent); err == nil && s != nil {
+				if conn.Send(remote.Message{Type: "status", Status: s}) != nil {
 					return
 				}
+				sent = s
 			}
 			select {
 			case <-ctx.Done():

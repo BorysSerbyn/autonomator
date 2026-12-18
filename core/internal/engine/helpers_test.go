@@ -53,7 +53,7 @@ func recordRan(t testing.TB, a *App, name string, run runstatus.Run) {
 
 func readRunsNow(t testing.TB, a *App) {
 	t.Helper()
-	if err := a.ReadRuns(); err != nil {
+	if err := readRuns(context.Background(), a.graph.load(a).current()); err != nil {
 		t.Fatal(err)
 	}
 }
@@ -124,11 +124,11 @@ func judgedStatus(t testing.TB, a *App, now time.Time) *runstatus.Status {
 
 func judgedOn(t testing.TB, a *App, g *graph, now time.Time) *runstatus.Status {
 	t.Helper()
-	s, err := g.load(a).judge(nil, now, now.Add(HeartbeatTTL))
+	s, err := g.load(a).status(now, StatusQuery{})
 	if err != nil {
 		t.Fatal(err)
 	}
-	return s
+	return runstatus.Next(nil, s, now, now.Add(HeartbeatTTL))
 }
 
 func statusOf(t testing.TB, a *App, now time.Time) map[string]runstatus.Entry {
@@ -211,7 +211,7 @@ func judgingOnChange(t *testing.T, a *App) {
 		defer reacting.Store(false)
 		now := time.Now()
 		g := a.graph.load(a)
-		if _, err := g.judge(nil, now, now.Add(HeartbeatTTL)); err != nil {
+		if _, err := g.status(now, StatusQuery{}); err != nil {
 			t.Error(err)
 			return
 		}

@@ -68,7 +68,7 @@ var migrations = []migration{
 
 func retired(*App, secrets.Store) error { return nil }
 
-func Migrate(configPath string, s secrets.Store) error { return LayoutOf(configPath).migrate(s) }
+func Migrate(configPath string, s secrets.Store) error { return LayoutOf(configPath).migrate(s, nil) }
 
 var attempted sync.Map
 
@@ -79,11 +79,11 @@ type attempt struct {
 
 const migrationRetry = 5 * time.Minute
 
-func (l Layout) migrateOnce(s secrets.Store) error {
+func (l Layout) migrateOnce(s secrets.Store, state *graph) error {
 	if was, done := attempted.Load(l.Data()); done && time.Since(was.(attempt).at) < migrationRetry {
 		return was.(attempt).err
 	}
-	err := l.migrate(s)
+	err := l.migrate(s, state)
 	if err != nil {
 		attempted.Store(l.Data(), attempt{err: err, at: time.Now()})
 	} else {
@@ -101,7 +101,7 @@ func (a *App) MigrationProblem() error {
 
 func (l Layout) Migrated() string { return l.in("migrated") }
 
-func (l Layout) migrate(s secrets.Store) error {
+func (l Layout) migrate(s secrets.Store, state *graph) error {
 	if _, err := os.Stat(l.Data()); err != nil || migratedUpTo(l) >= len(migrations) && !exists(l.MigrationLeft()) {
 		return nil
 	}
@@ -110,7 +110,7 @@ func (l Layout) migrate(s secrets.Store) error {
 		return err
 	}
 	defer unlock()
-	a := &App{Layout: l}
+	a := &App{Layout: l, graph: state}
 	left := map[int][]string{}
 	run := func(i int) error {
 		err := migrations[i](a, s)
@@ -179,6 +179,18 @@ func joined(err error) []error {
 		return nil
 	}
 	return []error{err}
+}
+
+var errLeftForDaemon = errors.New("left for the daemon, which moves it as it next loads what's installed")
+
+func (a *App) state() (*graph, error) {
+	switch {
+	case a.graph != nil:
+		return a.graph, nil
+	case filelock.Held(a.Layout.DaemonLock()):
+		return nil, errLeftForDaemon
+	}
+	return graphFrom(a), nil
 }
 
 func (l Layout) MigrationLeft() string { return l.in("migration-left.json") }

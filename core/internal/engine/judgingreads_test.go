@@ -52,7 +52,7 @@ func TestJudgingReadsNoSecret(t *testing.T) {
 		if _, err := b.Setup(); err != nil {
 			t.Fatal(err)
 		}
-		if _, err := b.graph.judge(nil, time.Now(), time.Now()); err != nil {
+		if _, err := b.graph.status(time.Now(), StatusQuery{}); err != nil {
 			t.Fatal(err)
 		}
 	}

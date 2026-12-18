@@ -14,18 +14,22 @@ type StateChange interface {
 
 var stateChanges []StateChange
 
+type changing func(g *graph) error
+
+func (c changing) Apply(g *graph) error { return c(g) }
+
 func (g *graph) apply(c StateChange) error {
-	after, err := g.write(c.Apply)
+	after, err := g.applied(c)
 	if err == nil && after != nil {
 		after()
 	}
 	return err
 }
 
-func (g *graph) write(change func(g *graph) error) (after func(), err error) {
+func (g *graph) applied(c StateChange) (after func(), err error) {
 	g.judging.Lock()
 	defer g.judging.Unlock()
-	if err := change(g); err != nil {
+	if err := c.Apply(g); err != nil {
 		return nil, err
 	}
 	g.refill()
