@@ -1,6 +1,7 @@
 package engine
 
 import (
+	"context"
 	"errors"
 	"fmt"
 	"os"
@@ -15,7 +16,7 @@ import (
 	"github.com/BorysSerbyn/autonomator/core/internal/settings"
 )
 
-func (a *App) Gaps(x *Hook, now time.Time) ([]runstatus.Gap, error) {
+func (a *App) Gaps(x *Automation, now time.Time) ([]runstatus.Gap, error) {
 	c, err := a.RunConfig(x)
 	if err != nil {
 		return nil, err
@@ -23,7 +24,7 @@ func (a *App) Gaps(x *Hook, now time.Time) ([]runstatus.Gap, error) {
 	return a.gapsOf(x, c, nil, now)
 }
 
-func (a *App) gapsOf(x *Hook, c RunConfig, backfill []time.Time, now time.Time) ([]runstatus.Gap, error) {
+func (a *App) gapsOf(x *Automation, c RunConfig, backfill []time.Time, now time.Time) ([]runstatus.Gap, error) {
 	name := x.Name()
 	if !c.StandsAlone {
 		return nil, nil
@@ -92,11 +93,11 @@ func minTime(a, b time.Time) time.Time {
 }
 
 func (a *App) runningFor(name string, t time.Time) bool {
-	st, err := runstatus.Load(a.Layout.RunStatus())
+	f, err := a.RunFacts()
 	if err != nil {
 		return false
 	}
-	r := st.Entry(name).LastRun
+	r := f.Ran(name).LastRun
 	return r != nil && r.For != nil && r.For.Equal(t) && (r.Outcome == runstatus.OutcomeRunning || r.Outcome == runstatus.OutcomeQueued)
 }
 
@@ -104,7 +105,31 @@ func errSupersedes(name string) error {
 	return fmt.Errorf("%s has no gaps: each of its runs replaces the last (each-run %s)", name, settings.EachRunSupersedes)
 }
 
-func syncGaps(a *App, x *Hook, cfg *RunConfig) {
+const GapsRefresh = 5 * time.Minute
+
+func findGaps(_ context.Context, a *App) error {
+	all, _, err := a.Runnables()
+	if err != nil {
+		return err
+	}
+	var couldnt []error
+	for _, x := range all {
+		c, err := a.RunConfig(x)
+		if err != nil {
+			continue
+		}
+		gaps, err := a.gapsOf(x, c, nil, time.Now())
+		if err == nil {
+			err = a.change(&foundGaps{Name: x.Name(), Gaps: gaps})
+		}
+		if err != nil {
+			couldnt = append(couldnt, fmt.Errorf("%s: %w", x.Name(), err))
+		}
+	}
+	return errors.Join(couldnt...)
+}
+
+func syncGaps(a *App, x *Automation, cfg *RunConfig) {
 	if x == nil {
 		return
 	}
@@ -119,14 +144,14 @@ func syncGaps(a *App, x *Hook, cfg *RunConfig) {
 	now := time.Now()
 	gaps, err := a.gapsOf(x, *cfg, nil, now)
 	if err == nil {
-		err = runstatus.SetGaps(a.Layout.RunStatus(), name, gaps, now)
+		err = a.change(&foundGaps{Name: name, Gaps: gaps})
 	}
 	if err != nil {
 		fmt.Fprintln(os.Stderr, "warning: could not record gaps:", err)
 	}
 }
 
-func (a *App) Dismiss(x *Hook, occurrence string, all bool, now time.Time) ([]runstatus.Gap, error) {
+func (a *App) Dismiss(x *Automation, occurrence string, all bool, now time.Time) ([]runstatus.Gap, error) {
 	c, err := a.RunConfig(x)
 	if err != nil {
 		return nil, err
@@ -233,4 +258,22 @@ func (a *App) RunEntry(id string) (*history.Entry, error) {
 	dismissed, _ := history.Dismissed(a.Layout.Dismissed(e.Hook))
 	_, e.Dismissed = dismissed[e.Occurrence]
 	return e, nil
+}
+
+type foundGaps struct {
+	Name string
+	Gaps []runstatus.Gap
+}
+
+func (c *foundGaps) Apply(g *graph) error {
+	return g.ran(c.Name, func(r *runstatus.Ran) { r.Gaps, r.OldestGap = runstatus.GapsOf(c.Gaps) })
+}
+
+type catchingUp struct {
+	Name       string
+	CatchingUp *runstatus.CatchingUp
+}
+
+func (c *catchingUp) Apply(g *graph) error {
+	return g.ran(c.Name, func(r *runstatus.Ran) { r.CatchingUp = c.CatchingUp })
 }

@@ -7,6 +7,7 @@ import (
 	"encoding/json"
 	"os"
 	"os/exec"
+	"sync"
 	"syscall"
 	"testing"
 	"time"
@@ -24,12 +25,16 @@ func startEvents(t *testing.T, cfg, cursor string) (next func() (*occurrence.Obs
 	cmd.Env = append(os.Environ(), cliEnv+"=1", streams.CursorEnv+"="+cursor)
 	stdout := ok(cmd.StdoutPipe())(t)
 	must(t, cmd.Start())
+	var once sync.Once
 	stop = func() {
-		_ = cmd.Process.Signal(syscall.SIGTERM)
-		if err := cmd.Wait(); err != nil {
-			t.Errorf("events didn't end cleanly: %v", err)
-		}
+		once.Do(func() {
+			_ = cmd.Process.Signal(syscall.SIGTERM)
+			if err := cmd.Wait(); err != nil {
+				t.Errorf("events didn't end cleanly: %v", err)
+			}
+		})
 	}
+	t.Cleanup(stop)
 	lines := make(chan []byte)
 	go func() {
 		in := bufio.NewScanner(stdout)
@@ -59,16 +64,18 @@ func startEvents(t *testing.T, cfg, cursor string) (next func() (*occurrence.Obs
 }
 
 func TestEventsPrintWhatComesAsAStreamsEvents(t *testing.T) {
-	a := enginetest.Fixture(t, nil, nil)
+	a := enginetest.Fixture(t, map[string]string{"r": "queue"}, nil)
 	cfg := a.Layout.Config()
+	enginetest.UsePlanUsage()
+	enginetest.Daemon(t, cfg)
 	before := addNotification(t, a, notifications.Notification{Source: notifications.SourceSystem, Title: "before"}, time.Now().Add(-time.Minute))
 	ancient := addNotification(t, a, notifications.Notification{Source: notifications.SourceSystem, Title: "ancient"}, time.Now().Add(-3*time.Hour))
 	next, stop := startEvents(t, cfg, "")
 	if _, cursor := next(); cursor == nil {
 		t.Fatal("no cursor first")
 	}
-	after := addNotification(t, a, notifications.Notification{Source: notifications.SourceRun, Title: "after"}, time.Now())
-	must(t, runstatus.SetSetup(a.Layout.RunStatus(), []string{"Sign in to Slack"}, time.Now()))
+	after := addNotification(t, a, notifications.Notification{Source: notifications.SourceRun, Title: "after", Acknowledge: true}, time.Now())
+	must(t, a.Changed())
 	got := map[string]occurrence.Observed{}
 	var cursor string
 	for len(got) < 2 || cursor == "" {
@@ -86,7 +93,7 @@ func TestEventsPrintWhatComesAsAStreamsEvents(t *testing.T) {
 	if n := got["notification"]; n.Data["title"] != "after" {
 		t.Fatalf("%+v", n)
 	}
-	if s := got["status"]; s.Data["health"] != string(runstatus.HealthError) || len(s.Data["reasons"].([]any)) == 0 {
+	if s := got["status"]; s.Data["health"] != string(runstatus.HealthAttention) || len(s.Data["reasons"].([]any)) == 0 {
 		b, _ := json.Marshal(s)
 		t.Fatalf("%s", b)
 	}

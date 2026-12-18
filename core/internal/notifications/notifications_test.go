@@ -1,58 +1,53 @@
 package notifications
 
 import (
-	"os"
-	"path/filepath"
 	"slices"
-	"strings"
-	"sync"
-	"sync/atomic"
 	"testing"
 	"time"
 
 	"github.com/BorysSerbyn/autonomator/core/internal/runstatus"
 )
 
-func TestAddDeliverPrune(t *testing.T) {
-	path := filepath.Join(t.TempDir(), "notifications.json")
-	now := time.Date(2026, 11, 19, 9, 0, 0, 0, time.UTC)
-	old, _ := Add(path, Notification{Source: SourceSystem, Title: "old"}, clock(now.Add(-40*24*time.Hour)), DefaultKeep)
-	a, err := Add(path, Notification{Source: SourceSystem, Title: "a"}, clock(now), DefaultKeep)
-	if err != nil || a.ID == "" {
-		t.Fatal(a, err)
+func add(t *testing.T, f *File, n Notification, at time.Time, keep Keep) Notification {
+	t.Helper()
+	n = New(n, at)
+	if err := f.Add(n, keep, 0); err != nil {
+		t.Fatal(err)
 	}
-	f, _ := Load(path)
+	return n
+}
+
+func TestAddDeliverPrune(t *testing.T) {
+	f := &File{}
+	now := time.Date(2026, 11, 19, 9, 0, 0, 0, time.UTC)
+	old := add(t, f, Notification{Source: SourceSystem, Title: "old"}, now.Add(-40*24*time.Hour), DefaultKeep)
+	a := add(t, f, Notification{Source: SourceSystem, Title: "a"}, now, DefaultKeep)
 	if len(f.Notifications) != 1 || f.Notifications[0].ID != a.ID {
 		t.Fatalf("old ones pruned past 30 days: %+v", f.Notifications)
 	}
-	if _, err := Get(path, old.ID); err == nil {
+	if _, err := f.Get(old.ID); err == nil {
 		t.Fatal("pruned notification still found")
 	}
-	if err := MarkDelivered(path, []string{a.ID}, now); err != nil {
-		t.Fatal(err)
-	}
-	if n, _ := Get(path, a.ID); n.DeliveredAt == nil {
+	f.MarkDelivered([]string{a.ID}, now)
+	if n, _ := f.Get(a.ID); n.DeliveredAt == nil {
 		t.Fatal("not marked delivered")
 	}
 }
 
 func TestList(t *testing.T) {
-	path := filepath.Join(t.TempDir(), "notifications.json")
+	f := &File{}
 	now := time.Date(2026, 11, 19, 9, 0, 0, 0, time.UTC)
 	at := func(m int) time.Time { return now.Add(time.Duration(m) * time.Minute) }
-	failed, _ := Add(path, Notification{Source: SourceSystem, Title: "r failed"}, clock(at(0)), DefaultKeep)
-	oldWait, _ := Add(path, Notification{Source: SourceRun, Title: "old ask", Body: "b", Acknowledge: true}, clock(at(1)), DefaultKeep)
-	update, _ := Add(path, Notification{Source: SourceSystem, Title: "Updated"}, clock(at(2)), DefaultKeep)
-	acked, _ := Add(path, Notification{Source: SourceRun, Title: "acked", Body: "b", Acknowledge: true}, clock(at(3)), DefaultKeep)
-	newWait, _ := Add(path, Notification{Source: SourceRun, Title: "new ask", Body: "b", Acknowledge: true}, clock(at(4)), DefaultKeep)
-	link, _ := Add(path, Notification{Source: SourceRun, Title: "PR", Target: runstatus.Target{URL: "https://x.test/1"}}, clock(at(5)), DefaultKeep)
-	if _, err := Acknowledge(path, []string{acked.ID}, false, at(6)); err != nil {
+	failed := add(t, f, Notification{Source: SourceSystem, Title: "r failed"}, at(0), DefaultKeep)
+	oldWait := add(t, f, Notification{Source: SourceRun, Title: "old ask", Body: "b", Acknowledge: true}, at(1), DefaultKeep)
+	update := add(t, f, Notification{Source: SourceSystem, Title: "Updated"}, at(2), DefaultKeep)
+	acked := add(t, f, Notification{Source: SourceRun, Title: "acked", Body: "b", Acknowledge: true}, at(3), DefaultKeep)
+	newWait := add(t, f, Notification{Source: SourceRun, Title: "new ask", Body: "b", Acknowledge: true}, at(4), DefaultKeep)
+	link := add(t, f, Notification{Source: SourceRun, Title: "PR", Target: runstatus.Target{URL: "https://x.test/1"}}, at(5), DefaultKeep)
+	if _, err := f.Acknowledge([]string{acked.ID}, false, at(6)); err != nil {
 		t.Fatal(err)
 	}
-	if err := MarkDelivered(path, []string{failed.ID, link.ID}, at(6)); err != nil {
-		t.Fatal(err)
-	}
-	f, _ := Load(path)
+	f.MarkDelivered([]string{failed.ID, link.ID}, at(6))
 	ids := func(list []ListedNotification) []string {
 		out := []string{}
 		for _, n := range list {
@@ -82,59 +77,22 @@ func TestList(t *testing.T) {
 }
 
 func TestKeep(t *testing.T) {
-	path := filepath.Join(t.TempDir(), "notifications.json")
+	f := &File{}
 	now := time.Date(2026, 11, 19, 9, 0, 0, 0, time.UTC)
 	keep := Keep{Count: 3, For: 2 * 24 * time.Hour}
-	wait, _ := Add(path, Notification{Source: SourceRun, Title: "ask", Body: "b", Acknowledge: true}, clock(now.Add(-10*24*time.Hour)), keep)
-	for i := range 5 {
-		_, _ = Add(path, Notification{Source: SourceSystem, Title: "n"}, clock(now.Add(time.Duration(i)*time.Minute)), keep)
+	wait := add(t, f, Notification{Source: SourceRun, Title: "ask", Body: "b", Acknowledge: true}, now.Add(-10*24*time.Hour), keep)
+	for i := 4; i >= 0; i-- {
+		add(t, f, Notification{Source: SourceSystem, Title: "n"}, now.Add(time.Duration(i)*time.Minute), keep)
 	}
-	f, _ := Load(path)
 	if len(f.Notifications) != 4 || f.Notifications[0].ID != wait.ID || f.Notifications[1].At != now.Add(2*time.Minute) {
-		t.Fatalf("kept %+v", f.Notifications)
+		t.Fatalf("kept, in time order: %+v", f.Notifications)
 	}
-	st, _ := os.Stat(path)
-	if err := Prune(path, keep, now.Add(time.Hour)); err != nil {
-		t.Fatal(err)
-	}
-	if st2, _ := os.Stat(path); !st2.ModTime().Equal(st.ModTime()) {
-		t.Error("Prune wrote with nothing to drop")
-	}
-	if err := Prune(path, Keep{Count: 1, For: keep.For}, now.Add(time.Hour)); err != nil {
-		t.Fatal(err)
-	}
-	if f, _ := Load(path); len(f.Notifications) != 2 || f.Notifications[1].At != now.Add(4*time.Minute) {
+	f.Prune(Keep{Count: 1, For: keep.For}, now.Add(time.Hour))
+	if len(f.Notifications) != 2 || f.Notifications[1].At != now.Add(4*time.Minute) {
 		t.Fatalf("pruned to 1: %+v", f.Notifications)
 	}
-	if err := Prune(path, keep, now.Add(3*24*time.Hour)); err != nil {
-		t.Fatal(err)
-	}
-	if f, _ := Load(path); len(f.Notifications) != 1 || f.Notifications[0].ID != wait.ID {
+	f.Prune(keep, now.Add(3*24*time.Hour))
+	if len(f.Notifications) != 1 || f.Notifications[0].ID != wait.ID {
 		t.Fatalf("pruned past For: %+v", f.Notifications)
 	}
 }
-
-func TestAddedInTimeOrder(t *testing.T) {
-	path := filepath.Join(t.TempDir(), "notifications.json")
-	base := time.Date(2026, 11, 19, 9, 0, 0, 0, time.UTC)
-	var ticks atomic.Int64
-	tick := func() time.Time { return base.Add(time.Duration(ticks.Add(1)) * time.Second) }
-	var wg sync.WaitGroup
-	for range 8 {
-		wg.Go(func() {
-			for range 4 {
-				if _, err := Add(path, Notification{Source: SourceSystem, Title: "n"}, tick, DefaultKeep); err != nil {
-					t.Error(err)
-				}
-			}
-		})
-	}
-	wg.Wait()
-	f, _ := Load(path)
-	if len(f.Notifications) != 32 || !slices.IsSortedFunc(f.Notifications, func(a, b Notification) int { return a.At.Compare(b.At) }) ||
-		!slices.IsSortedFunc(f.Notifications, func(a, b Notification) int { return strings.Compare(a.ID, b.ID) }) {
-		t.Fatalf("not in the order written: %+v", f.Notifications)
-	}
-}
-
-func clock(at time.Time) func() time.Time { return func() time.Time { return at } }

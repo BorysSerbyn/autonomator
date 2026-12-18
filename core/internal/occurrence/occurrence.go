@@ -113,7 +113,11 @@ func (o facts) Input() map[string]any {
 }
 
 func (a Actual) With(next Actual) Actual {
-	return Of(a.hook, a.origin, append(a.Observed(), next.Observed()...)...)
+	events := append(a.Observed(), next.Observed()...)
+	if len(events) == 0 {
+		return next
+	}
+	return Of(a.hook, a.origin, events...)
 }
 
 func (a Actual) Split(now time.Time, staleness time.Duration) (fresh, stale Actual) {

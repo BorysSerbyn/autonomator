@@ -17,7 +17,7 @@ func (group) name() string { return edge.Tree }
 
 func (g group) shows(section string) bool { return g.section == "" || section == g.section }
 
-func (g group) find(a *engine.App, name string) (*engine.Hook, error) {
+func (g group) find(a *engine.App, name string) (*engine.Automation, error) {
 	x, err := a.Runnable(name)
 	if err == nil && !g.shows(x.Section()) {
 		return nil, fmt.Errorf("%s isn't in %s: it's in %s (`%s %s …`)", name, g.section, x.Section(), product.Command, edge.Tree)
@@ -25,13 +25,16 @@ func (g group) find(a *engine.App, name string) (*engine.Hook, error) {
 	return x, err
 }
 
-func (g group) all(a *engine.App) ([]*engine.Hook, []engine.Broken, error) {
+func (g group) all(a *engine.App) ([]*engine.Automation, []engine.Broken, error) {
 	all, broken, err := a.Runnables()
-	return slices.DeleteFunc(all, func(x *engine.Hook) bool { return !g.shows(x.Section()) }),
+	return slices.DeleteFunc(all, func(x *engine.Automation) bool { return !g.shows(x.Section()) }),
 		slices.DeleteFunc(broken, func(b engine.Broken) bool { return !g.shows(b.Section()) }), err
 }
 
-const formerStreams = "watchers"
+const (
+	formerStreams = "watchers"
+	formerCheck   = "doctor"
+)
 
 var formerTools = map[string][]string{
 	edge.ClockNouns: {"backfill", "backfill_dry_run", "catch_up", "catch_up_dry_run", "check", "create", "delete", "dismiss",
@@ -41,7 +44,10 @@ var formerTools = map[string][]string{
 	formerStreams: {"delete", "list", "pause", "resume", "show"},
 }
 
+var formerCommands = map[string][]string{formerCheck: {"status", "--check"}}
+
 var formerExtra = map[string][]string{
+	formerCheck:                         {"check"},
 	toolName(edge.EventNouns, "list"):   {"kind"},
 	toolName(edge.ClockNouns, "create"): {"from"},
 	toolName(edge.ClockNouns, "update"): {"from"},

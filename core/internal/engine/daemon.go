@@ -5,16 +5,13 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"os"
+	"sync"
 	"time"
 
 	"github.com/BorysSerbyn/autonomator/core/internal/said"
 
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/clock"
-	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/dispatch"
 	"github.com/BorysSerbyn/autonomator/core/internal/filelock"
-	"github.com/BorysSerbyn/autonomator/core/internal/history"
-	"github.com/BorysSerbyn/autonomator/core/internal/notifications"
 	"github.com/BorysSerbyn/autonomator/core/internal/occurrence"
 	"github.com/BorysSerbyn/autonomator/core/internal/product"
 	"github.com/BorysSerbyn/autonomator/core/internal/programs"
@@ -26,163 +23,186 @@ const (
 	TickInterval      = 30 * time.Second
 	HeartbeatInterval = 10 * time.Second
 	HeartbeatTTL      = time.Minute
-	GapsRefresh       = 5 * time.Minute
-	WakeSettle        = 15 * time.Second
-	awakePoll         = 15 * time.Second
 )
 
-var refreshUsage = func(ctx context.Context, a *App) error { _, err := a.Usage(ctx, time.Now()); return err }
-
 func (a *App) Daemon(ctx context.Context) error {
-	keepShipped()
+	defer keepShipped()()
 	ctx, done := daemonContext(ctx, a)
 	defer done()
-	unlock, err := filelock.Lock(a.Layout.DaemonLock(), false)
+	unlock, err := lockAlone(ctx, a.Layout.DaemonLock())
 	if err != nil {
 		return errors.New("another " + product.Command + " daemon is already running")
 	}
 	defer unlock()
 	logf("daemon started (config %s)", a.Layout.Config())
-	a.recordInterrupted(true)
-	go heartbeat(ctx, a.Layout.RunStatus())
-	a.prepare(ctx)
-
+	asked := &daemonSocket{ready: make(chan struct{}), startedAt: time.Now()}
+	if err := asked.listen(ctx, a.Layout.DaemonSocket()); err != nil {
+		return fmt.Errorf("listening for commands: %w", err)
+	}
+	wake, changed := newWaker(), newWaker()
+	var judged *judging
+	a.read()
+	defer a.keepState(func(b *App, c StateChange) error {
+		defer wake.poke()
+		return judged.apply(b, c)
+	})()
 	reload := func() (*App, error) {
 		b, err := Load(a.Layout.Config(), a.builtin, a.Plugins.Secrets)
 		if b != nil {
-			b.perPass = true
+			b.read()
+			b.passNow, b.gatherNow, b.streamStates, b.keeps = wake.poke, changed.poke, a.streamStates, true
 		}
 		return b, err
 	}
-	pl := newPipeline(ctx, a, reload)
-	wake := newWaker()
-	pl.wake = wake.poke
-	_ = os.Remove(a.Layout.WakeRequest())
-	go watchWake(ctx, a.Layout.WakeRequest(), wake)
-	recordAgentProblem(a.Layout)
-	remotes := newRemoteKeeper(a.Layout)
-	pass := passer(ctx, reload, pl, remotes)
-	go stopWaiting(ctx, a, pl.disp)
-	go servePermissionRequests(ctx, a, pl, reload, newFollower(wake))
-
-	lastPrune, lastTick := time.Time{}, time.Now()
-	updates := newAutoUpdater()
-	for {
-		if slept := sysenv.SleptSince(lastTick); slept >= sysenv.SleepGap {
-			logf("the computer woke up (asleep %s)", slept.Round(time.Minute))
-			sysenv.Wait(ctx, WakeSettle)
-		}
-		lastTick = time.Now()
-		a.tick(ctx, pl, pass)
-		if time.Since(lastPrune) > time.Hour {
-			if cur, err := reload(); err == nil {
-				pruneHistory(cur)
+	live := a.held()
+	_ = readBackend(ctx, live.current(), live.top())
+	var loads sync.Mutex
+	load := func() error {
+		loads.Lock()
+		defer loads.Unlock()
+		b, err := reload()
+		if err == nil {
+			_ = readBackend(ctx, b, live.load(b).top())
+			if err := b.RecordMatchedInstalls(); err != nil {
+				logf("templates: matching installs to their templates: %v", err)
 			}
-			lastPrune = time.Now()
 		}
-		if ctx.Err() == nil {
-			updates.pass(ctx, a, time.Now())
+		return err
+	}
+	live.gathering(a.Layout, load).choring().reacting()
+	judged = newJudging(live)
+	a.passNow = wake.poke
+	a.recordInterrupted()
+	a.prepare()
+
+	pl := newPipeline(ctx, a)
+	pl.wake = wake.poke
+	a.streamStates = pl.runner.States
+	pl.runNowAndWait(ctx, live.top().readingLoginPath, live.top().findingGaps)
+	gatherers := live.top().gatheringHooks()
+	live.checkPermissions()
+	permissionsAsked := newPermissionRequests(ctx, live, func() { pl.runNowAndWait(ctx, live.top().checkingPermissions) })
+	go keepAlive(ctx, judged)
+	asked.load, asked.judge, asked.view, asked.latest, asked.changed = load, judged.judge, judged.view, judged.now, changed.poke
+	asked.gatherAll = func(ctx context.Context) { pl.runNowAndWait(ctx, gatherers...) }
+	asked.apply, asked.run, asked.requestPermission, asked.stop, asked.catchUp, asked.dismissStream = a.change, pl.runAsked, permissionsAsked.request, pl.stopAsked, pl.catchUp, pl.dismissStream
+	asked.answerOf = func(ctx context.Context, q question) (any, error) { return q.answer(ctx, a.held()) }
+	plan := passer(ctx, load, live, pl)
+
+	var planned *pass
+	replan := true
+	for {
+		planned = a.tick(ctx, pl, plan, planned, replan, live, judged)
+		replan = true
+		asked.started()
+		if live.grew.Swap(false) {
+			pl.runNow(ctx, gatherers...)
 		}
 		select {
 		case <-ctx.Done():
-			shutdown(pl, remotes)
+			shutdown(pl)
 			return nil
 		case <-time.After(TickInterval):
+			replan = false
 		case <-wake.c:
+		case <-changed.c:
+			pl.runNow(ctx, gatherers...)
 		}
 	}
 }
 
-func (a *App) recordInterrupted(starting bool) {
-	marked, err := runstatus.MarkInterrupted(a.Layout.RunStatus(), time.Now(), func(name string, run runstatus.Run) bool {
-		return (starting || run.Outcome == runstatus.OutcomeRunning) && !filelock.Held(a.Layout.HookLock(name))
-	})
+func lockAlone(ctx context.Context, path string) (func(), error) {
+	deadline := time.Now().Add(time.Second)
+	for {
+		unlock, err := filelock.Lock(path, false)
+		if err == nil || time.Now().After(deadline) || !sysenv.Wait(ctx, 50*time.Millisecond) {
+			return unlock, err
+		}
+	}
+}
+
+func (a *App) recordInterrupted() {
+	f, err := a.RunFacts()
 	if err != nil {
 		logf("run status: %v", err)
+		return
 	}
-	for name, run := range marked {
+	for name, r := range f.Hooks {
+		if r.CatchingUp != nil {
+			if err := a.change(&catchingUp{Name: name}); err != nil {
+				logf("%s: %v", name, err)
+			}
+		}
+		run, now := r.LastRun, time.Now()
+		if run == nil || run.Outcome != runstatus.OutcomeRunning && run.Outcome != runstatus.OutcomeQueued {
+			continue
+		}
+		run.Reason, run.ReasonSays = "interrupted: the daemon stopped during the run", said.Text{}
+		if run.Outcome == runstatus.OutcomeQueued {
+			run.Reason = "interrupted: the daemon stopped while the run waited for its turn"
+		}
+		run.FinishedAt, run.Outcome = &now, runstatus.OutcomeFailed
 		logf("%s: %s", name, run.Reason)
 		run.Origin = cmp.Or(run.Origin, occurrence.StoredClock)
 		run.Hook, run.Occurrence = name, occurrence.Key(time.Time{})
 		if run.For != nil {
 			run.Occurrence = occurrence.Key(*run.For)
 		}
-		writeRun(a, run, nil, nil, true)
+		writeStatus(a, name, archive(a, *run, nil, nil))
 		afterRecord(a, name, nil, nil)
 	}
 }
 
-func (a *App) prepare(ctx context.Context) {
+func (a *App) prepare() {
 	if err := a.Layout.migrateOnce(a.Plugins.Secrets); err != nil {
 		logf("migrating what an earlier version left: %v", err)
 	}
-	if err := a.RecordMatchedInstalls(); err != nil {
-		logf("templates: matching installs to their templates: %v", err)
-	}
-	pathStart := time.Now()
-	if err := saveLoginPath(a.Layout.LoginPath()); err != nil {
-		logf("login shell PATH: %v (keeping %s)", err, os.Getenv("PATH"))
-	} else {
-		logf("login shell PATH added (%s)", time.Since(pathStart).Round(100*time.Millisecond))
-	}
-	go func() {
-		if err := refreshUsage(ctx, a); err != nil {
-			logf("usage: %v", err)
-		}
-	}()
 }
 
-func passer(ctx context.Context, reload func() (*App, error), pl *pipeline, remotes *remoteKeeper) func() (*pass, error) {
-	apps, checked := &appKeeper{}, gapChecks{}
+func passer(ctx context.Context, load func() error, live *graph, pl *pipeline) func() (*pass, error) {
 	return func() (*pass, error) {
-		cur, err := reload()
-		if err != nil {
-			return nil, err
+		if live.current() == nil {
+			if err := load(); err != nil {
+				return nil, err
+			}
 		}
-		recordDependencies(cur, pl, time.Now())
+		cur := live.current()
 		now := time.Now()
-		p, err := cur.plan(checked, now)
+		p, err := live.plan(now)
 		if err != nil {
 			return nil, err
 		}
-		if err := runstatus.Sync(cur.Layout.RunStatus(), p.setups, now); err != nil {
-			logf("run status: %v", err)
-		}
-		recoverHolds(ctx, cur)
-		apps.keep(ctx, cur, time.Now())
-		if err := cur.RecordSetup(time.Now()); err != nil {
-			logf("%v", err)
-		}
-		pl.sync(ctx, cur, p.listening)
-		remotes.sync(ctx, cur.Config.Remotes, cur.remoteOtherApps())
-		p.now = time.Now()
+		pl.sync(ctx, cur, p)
+		p.app, p.now = cur, time.Now()
 		return p, nil
 	}
 }
 
-func (a *App) tick(ctx context.Context, pl *pipeline, plan func() (*pass, error)) {
+func (a *App) tick(ctx context.Context, pl *pipeline, plan func() (*pass, error), p *pass, replan bool, live *graph, judged *judging) *pass {
 	var problem said.Text
-	p, err := plan()
+	var err error
+	if replan || p == nil {
+		p, err = plan()
+	} else {
+		p.app, p.now = live.current(), time.Now()
+	}
 	if err == nil {
 		err = pl.tick(ctx, p)
 	}
 	if err != nil && ctx.Err() == nil {
-		logf("scheduler: %v", err)
+		logf("daemon: %v", err)
 		problem = said.TextOf(err)
 	}
-	a.recordInterrupted(false)
-	if err := runstatus.SetProblem(a.Layout.RunStatus(), problem, time.Now()); err != nil {
+	live.failing.Store(&problem)
+	if _, err := judged.judge(); err != nil {
 		logf("run status: %v", err)
 	}
-	if err := syncWaiting(a.Layout, time.Now()); err != nil {
-		logf("run status: notifications waiting: %v", err)
-	}
-	notifyTurnedRed(a, time.Now())
+	return p
 }
 
-func shutdown(pl *pipeline, remotes *remoteKeeper) {
+func shutdown(pl *pipeline) {
 	done := make(chan struct{})
-	go func() { pl.stop(); remotes.stop(); close(done) }()
+	go func() { pl.stop(); close(done) }()
 	select {
 	case <-done:
 	case <-time.After(30 * time.Second):
@@ -192,152 +212,50 @@ func shutdown(pl *pipeline, remotes *remoteKeeper) {
 	logf("daemon stopped")
 }
 
-func untilFullyAwake(ctx context.Context, name string) bool {
-	if sysenv.FullyAwake() {
-		return true
-	}
-	logf("%s: waiting for the computer to wake fully (it's in a maintenance wake)", name)
-	for !sysenv.FullyAwake() {
-		if !sysenv.Wait(ctx, awakePoll) {
-			return false
-		}
-	}
-	return sysenv.Wait(ctx, WakeSettle)
-}
-
-func heartbeat(ctx context.Context, path string) {
+func keepAlive(ctx context.Context, j *judging) {
 	t := time.NewTicker(HeartbeatInterval)
 	defer t.Stop()
 	for {
-		if err := runstatus.Heartbeat(path, time.Now(), HeartbeatTTL); err != nil {
-			logf("heartbeat: %v", err)
-		}
 		select {
 		case <-ctx.Done():
 			return
-		case <-t.C:
+		case now := <-t.C:
+			j.heartbeat(now.Add(HeartbeatTTL))
 		}
 	}
 }
 
-func (a *App) SyncStatus(now time.Time) error {
-	waitErr := syncWaiting(a.Layout, now)
-	p, err := a.plan(nil, now)
-	if err != nil {
-		return err
-	}
-	return errors.Join(waitErr, runstatus.Sync(a.Layout.RunStatus(), p.setups, now))
-}
-
 type pass struct {
+	app       *App
+	given     map[string]bool
 	clocked   []clock.Hook
-	listening map[string][]listener
-	setups    map[string]runstatus.Setup
+	listening map[string][]*automation
 	now       time.Time
 }
 
-func (a *App) plan(checked gapChecks, now time.Time) (*pass, error) {
-	p := &pass{listening: map[string][]listener{}, setups: map[string]runstatus.Setup{}, now: now}
-	all, broken, err := a.Runnables()
+func (g *graph) plan(now time.Time) (*pass, error) {
+	a := g.current()
+	p := &pass{given: map[string]bool{}, listening: map[string][]*automation{}, now: now}
+	all, _, err := a.Runnables()
 	if err != nil {
 		return nil, err
 	}
-	for _, b := range broken {
-		p.setups[b.Name] = runstatus.Setup{Entry: runstatus.Entry{Name: b.Name, Shown: runstatus.Shown{Section: b.stored.Section}, Enabled: true, Problems: []runstatus.Problem{{Says: said.TextOf(b.Err)}}}}
-	}
 	for _, x := range all {
-		rd := a.Assess(x)
-		p.add(a, x, rd)
-		p.setups[x.Name()] = a.withGaps(x, rd, p.setups[x.Name()], checked, now)
+		rd := g.assess(x)
+		p.add(x, rd)
 	}
 	return p, nil
 }
 
-func (p *pass) add(a *App, x *Hook, rd Readiness) {
-	st := x.trigger.standing(a, x, rd, p.now)
-	name, c := x.Name(), rd.Config
-	p.setups[name] = runstatus.Setup{Entry: st.entry}
-	if !st.dispatched {
+func (p *pass) add(x *Automation, rd Readiness) {
+	on, ok := x.given(rd)
+	if !ok {
 		return
 	}
-	p.clocked = append(p.clocked, clock.Hook{Name: name, Trigger: c.Trigger, On: st.on, Keep: c.kept(), Parallel: !c.Queued})
-	if st.hears != nil {
-		p.listening[st.hears.Stream] = append(p.listening[st.hears.Stream], listener{x: x, on: *st.hears, c: c})
-	}
-}
-
-type gapChecks map[string]gapCheck
-
-type gapCheck struct {
-	c  RunConfig
-	on string
-	at time.Time
-}
-
-func (a *App) withGaps(x *Hook, rd Readiness, s runstatus.Setup, checked gapChecks, now time.Time) runstatus.Setup {
-	name := x.Name()
-	s.KeepGaps, s.CatchingUp = true, a.CatchingUp(name)
-	if rd.broken || checked == nil {
-		return s
-	}
-	on, _, _ := clock.Listening(a.Layout.SchedulerState(), name)
-	was, seen := checked[name]
-	c := rd.Config
-	c.LLM = nil
-	cur := gapCheck{c: c, on: fmt.Sprint(on), at: now}
-	if seen && was.c == cur.c && was.on == cur.on && now.Sub(was.at) < GapsRefresh {
-		return s
-	}
-	if gaps, err := a.gapsOf(x, rd.Config, nil, now); err == nil {
-		s.Gaps, s.OldestGap = runstatus.GapsOf(gaps)
-		s.KeepGaps = false
-		checked[name] = cur
-	}
-	return s
-}
-
-func pruneHistory(a *App) {
-	if err := notifications.Prune(a.Layout.Notifications(), notificationKeep(a.Layout), time.Now()); err != nil {
-		logf("notifications: %v", err)
-	}
-	vals, err := a.Settings()
-	if err != nil {
-		logf("history: %v", err)
-		return
-	}
-	days := vals.Int("history.retention-days")
-	if err := history.Prune(a.Layout.History(), time.Now().AddDate(0, 0, -days)); err != nil {
-		logf("history: %v", err)
-	}
-}
-
-func stopWaiting(ctx context.Context, a *App, d *dispatch.Dispatcher) {
-	t := time.NewTicker(stopPoll)
-	defer t.Stop()
-	dir := a.Layout.StopRequests()
-	for {
-		select {
-		case <-ctx.Done():
-			return
-		case <-t.C:
-		}
-		entries, err := os.ReadDir(dir)
-		if err != nil {
-			continue
-		}
-		for _, e := range entries {
-			asked, err := e.Info()
-			if err != nil {
-				continue
-			}
-			due, ok := d.Drop(e.Name(), asked.ModTime())
-			if !ok {
-				continue
-			}
-			logf("%s: stopped while waiting for its turn", e.Name())
-			stopped := stoppedWaiting(due.QueuedAt, "")
-			stopped.Reason = said.T("stopped on request (", said.Cmd("stop"), ") while waiting for its turn").String()
-			recordRun(a, nil, due.Occurrence, stopped, nil)
-		}
+	h := rd.node.hook
+	p.given[h.Name] = true
+	p.clocked = append(p.clocked, clock.Hook{Name: h.Name, Trigger: h.Trigger().Trigger, On: on, Keep: rd.Config.kept(), Parallel: !h.Queued()})
+	if hears := h.Trigger().On; on && hears != nil {
+		p.listening[hears.Stream] = append(p.listening[hears.Stream], rd.node)
 	}
 }

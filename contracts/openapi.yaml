@@ -59,12 +59,18 @@ components:
             - install
             - connect
             - show
+            - set
           type: string
         review:
           description: |-
             Review is true when taking it trusts something not yet reviewed: show
             its review (the review action's output) first, and take it from there.
           type: boolean
+        setting:
+          description: |-
+            Setting, for set, is the setting it sets: show that setting's row, which
+            sets it with `settings set`, rather than a button.
+          type: string
       required:
         - name
         - label
@@ -196,7 +202,7 @@ components:
           description: 'Problem is what keeps it from being opened: not installed, not loading, not trusted.'
           type: string
         reopenFailed:
-          description: ReopenFailed says it was running before its holds and couldn't be opened again after them, and why; the scheduler tries again every 5 minutes until it runs.
+          description: ReopenFailed says it was running before its holds and couldn't be opened again after them, and why; the daemon tries again every 5 minutes until it runs.
           type: string
         reopenFix:
           description: ReopenFix is the command that fixes ReopenFailed.
@@ -249,11 +255,6 @@ components:
         left:
           description: Left is how many are left beyond them, for another catch-up.
           type: integer
-        log:
-          description: |-
-            Log is where its runs' output goes; how it went is in run status
-            (catchingUp while it runs), the run history and its notification.
-          type: string
         routine:
           type: string
         warning:
@@ -484,21 +485,6 @@ components:
         - dismissed
         - gaps
       type: object
-    DoctorOutput:
-      additionalProperties: false
-      description: DoctorOutput is `doctor --json`.
-      properties:
-        findings:
-          items:
-            $ref: '#/components/schemas/Finding'
-          type: array
-        ok:
-          description: OK is that there are no findings but warnings.
-          type: boolean
-      required:
-        - ok
-        - findings
-      type: object
     ErrorOutput:
       additionalProperties: false
       description: ErrorOutput is what a command given --json prints on stdout when it fails (the error line still goes to stderr, for people).
@@ -572,63 +558,6 @@ components:
           type: string
       required:
         - label
-        - text
-      type: object
-    Finding:
-      additionalProperties: false
-      description: 'Finding is one problem doctor found, with what fixes it: the problem, and what it''s about.'
-      properties:
-        area:
-          description: 'Area is what it''s about, one of its values: app is an external app, data the data folder.'
-          enum:
-            - scheduler
-            - remote
-            - secrets
-            - usage
-            - notifications
-            - routine
-            - hook
-            - app
-            - run
-            - data
-          type: string
-        fix:
-          type: string
-        fixSays:
-          $ref: '#/components/schemas/Said'
-        says:
-          $ref: '#/components/schemas/Said'
-          description: |-
-            Says and FixSays are Text and Fix as values (their kind and what they're
-            about), as the core gives them; frontends read Text and Fix.
-        stream:
-          description: |-
-            Stream is the stream it's about, when it's the stream it listens to that
-            has it (Text then says it of the stream): everything on that stream
-            has it, so run status gives it one reason, about the
-            stream.
-          type: string
-        subject:
-          type: string
-        text:
-          description: |-
-            Text says what's wrong, as a sentence would; Fix the command or step
-            that fixes it, when there is one.
-          type: string
-        untrusted:
-          description: |-
-            Untrusted is true for its own trust: it isn't trusted (yet, or since it
-            changed), which turning it on fixes.
-          type: boolean
-        warning:
-          description: |-
-            Warning is a finding that doesn't make the status red, nor doctor
-            fail, but wants doing: a prompt without an outcome contract, or
-            a notification waiting for me to acknowledge it (health attention).
-          type: boolean
-      required:
-        - area
-        - subject
         - text
       type: object
     GuideOutput:
@@ -833,30 +762,23 @@ components:
         gaps:
           description: |-
             Gaps is how many gaps it has (each-run stands-alone), and OldestGap
-            the oldest of them. A health reset doesn't clear them. GapsText says
-            them in words, with the count ("1000+ runs to catch up, the oldest …").
+            the oldest of them.
           type: integer
         gapsText:
+          description: |-
+            GapsText says Gaps in words, with the count ("1000+ runs to catch
+            up, the oldest …").
           type: string
         health:
           description: |-
-            Health is its own verdict: error when it makes the app's
-            health error; attention when nothing is wrong but it has gaps; ok
-            while it's enabled and fine; none while it's paused or, after a
-            health reset (with no gaps), until it runs again.
+            Health is its own verdict: the worst of its problems, its runs' and
+            those of what it needs; ok while it's enabled and fine; none while I
+            paused it (error while the app has, past its rate).
           enum:
             - ok
             - error
             - attention
             - none
-          type: string
-        healthResetAt:
-          description: |-
-            HealthResetAt is when the scheduler last found that a permission it
-            needs changed (its state, or which ones it needs): a run that started
-            before then no longer counts toward its health, which is none until it
-            runs again. Its runs stay in history as they were.
-          format: date-time
           type: string
         icon:
           enum:
@@ -888,9 +810,8 @@ components:
           type: string
         nextRunAt:
           description: |-
-            NextRunAt is the next occurrence the scheduler will handle (enabled and
-            scheduled only). The scheduler moves it forward as soon as it picks an occurrence
-            up, so one more than SchedulerGrace in the past means it didn't.
+            NextRunAt is the next occurrence the daemon will handle (enabled and
+            scheduled only).
           format: date-time
           type: string
         nextRunText:
@@ -944,6 +865,10 @@ components:
             update it from a terminal.
           type: string
         remote:
+          description: |-
+            Remote is the remote it runs on, as its status last said; absent for this
+            core's own. Its name, and the names in its target and last run, are then
+            qualified (<remote>:<name>).
           type: string
         remoteState:
           enum:
@@ -1003,9 +928,6 @@ components:
             Summary is its state in a few words ("Next: tomorrow 09:20", "standup
             failed", "Paused"), for frontends to show as is.
           type: string
-        summarySays:
-          $ref: '#/components/schemas/Said'
-          description: SummarySays is Summary as a value, as the core gives it.
         tag:
           description: |-
             Tag is the word shown beside its name in a list, when one is ("Prompt",
@@ -1035,12 +957,6 @@ components:
             Trusted is whether it may run for real: what it can reach is what I
             trusted, and so is each app or stream it depends on; Untrusted says
             why not.
-          type: boolean
-        turnOn:
-          description: |-
-            TurnOn is true when all that keeps it from running is that it, or what
-            it depends on, isn't trusted: turning it on fixes it, setup lists it,
-            and it's no reason of its own (setup's reason covers it).
           type: boolean
         untrusted:
           type: string
@@ -1259,7 +1175,7 @@ components:
         label:
           type: string
         name:
-          description: Name is ui (macOS's menu bar app, autonomator-ui; Linux's tray) or scheduler.
+          description: Name is ui (macOS's menu bar app, autonomator-ui; Linux's tray) or daemon.
           type: string
       required:
         - name
@@ -1514,10 +1430,7 @@ components:
           items:
             $ref: '#/components/schemas/Notification'
           type: array
-        schemaVersion:
-          type: integer
       required:
-        - schemaVersion
         - notifications
       type: object
     Noun:
@@ -1645,16 +1558,16 @@ components:
         mcpChanges:
           description: MCPChanges logs every side-effecting call made through `mcp serve`.
           type: string
-        notifications:
-          description: Notifications is the app's own notifications file.
-          type: string
-        runStatus:
-          type: string
         sections:
           description: Sections are the app's lists' fixed words, one per section.
           items:
             $ref: '#/components/schemas/Section'
           type: array
+        state:
+          description: |-
+            State is where the daemon saves what must outlive a restart: runs, trust,
+            notifications.
+          type: string
         streams:
           type: string
         templates:
@@ -1664,20 +1577,19 @@ components:
         - config
         - data
         - automations
-        - runStatus
         - history
-        - notifications
+        - state
         - mcpChanges
         - frontendLog
         - sections
       type: object
     PermissionReport:
       additionalProperties: false
-      description: PermissionReport is what's needed, by what, and what the scheduler last found (`permissions list`).
+      description: PermissionReport is what's needed, by what, and what the daemon last found (`permissions list`).
       properties:
         checkedAt:
           description: |-
-            CheckedAt is when the scheduler last checked (absent: never, so every
+            CheckedAt is when the daemon last checked (absent: never, so every
             state is not-checked).
           format: date-time
           type: string
@@ -1694,7 +1606,7 @@ components:
       properties:
         asked:
           description: |-
-            Asked is whether the scheduler asked the OS (the first time, macOS
+            Asked is whether the daemon asked the OS (the first time, macOS
             shows its prompt naming the app; after that only its settings change
             it); Why says why not.
           type: boolean
@@ -1730,7 +1642,7 @@ components:
           type: boolean
         state:
           description: |-
-            State is what the scheduler last found: granted, missing, unknown (it
+            State is what the daemon last found: granted, missing, unknown (it
             can't be checked), unsupported (not on this OS) or not-checked
             (nothing recorded yet). Only missing and not-checked keep it from
             running.
@@ -1765,7 +1677,7 @@ components:
       type: object
     PermissionView:
       additionalProperties: false
-      description: 'PermissionView is a permission: what the scheduler last found, how it''s granted, and what needs it.'
+      description: 'PermissionView is a permission: what the daemon last found, how it''s granted, and what needs it.'
       properties:
         blocks:
           description: Blocks is true while its state keeps what needs it from running.
@@ -1794,7 +1706,7 @@ components:
           type: boolean
         state:
           description: |-
-            State is what the scheduler last found: granted, missing, unknown (it
+            State is what the daemon last found: granted, missing, unknown (it
             can't be checked), unsupported (not on this OS) or not-checked
             (nothing recorded yet). Only missing and not-checked keep it from
             running.
@@ -2096,9 +2008,6 @@ components:
           type: string
         authorizedKeys:
           type: string
-        busy:
-          description: Busy is its own status's, while it's connected and its scheduler runs.
-          type: boolean
         command:
           type: string
         destination:
@@ -2113,18 +2022,8 @@ components:
             - attention
             - none
           type: string
-        lastSeen:
-          format: date-time
-          type: string
         name:
           type: string
-        notifications:
-          description: Notifications and NotificationsWaiting count all of its notifications, and those waiting, as its last snapshot had them.
-          type: integer
-        notificationsRevision:
-          type: integer
-        notificationsWaiting:
-          type: integer
         problem:
           description: Problem is what its session last said went wrong, as it said it.
           type: string
@@ -2132,16 +2031,12 @@ components:
           items:
             $ref: '#/components/schemas/RunStatusReason'
           type: array
-        rowsRevision:
-          type: integer
-        schedulerAlive:
-          type: boolean
         since:
           description: Since is when it got to State.
           format: date-time
           type: string
         state:
-          description: 'State is how its session stands: unknown until the scheduler has tried it.'
+          description: 'State is how its session stands: unknown until the daemon has tried it.'
           enum:
             - connected
             - unreachable
@@ -2153,20 +2048,22 @@ components:
             StateText says State, its version (after App, if any) and since when, in words
             ("connected · 6.6.0 · since Today at 09:20").
           type: string
+        text:
+          description: |-
+            Text heads its section, under its name: its worst problem, or StateText
+            when it has none.
+          type: string
         version:
           description: Version is its core's, as it last said.
           type: string
       required:
         - name
         - state
-        - schedulerAlive
-        - rowsRevision
-        - notificationsRevision
         - authorizedKeys
       type: object
     RemotesCheck:
       additionalProperties: false
-      description: RemotesCheck is each remote as it answered now, and what keeps the scheduler's ssh from the SSH agent.
+      description: RemotesCheck is each remote as it answered now, and what keeps the daemon's ssh from the SSH agent.
       properties:
         agentProblem:
           type: string
@@ -2396,43 +2293,45 @@ components:
       properties:
         busy:
           description: |-
-            Busy is true while something is running, here or on a
-            connected remote (not counting runs stuck past MaxRunDuration);
-            frontends show activity from it.
+            Busy is true while one of its entries is running (not counting runs
+            stuck past MaxRunDuration): frontends show activity from it.
           type: boolean
         health:
           description: |-
-            Health is the app's verdict, from all that's true now: error while
-            anything is wrong (whatever else is true); attention while nothing
-            is, but something waits for me to see to it (a notification to
-            acknowledge, gaps to catch up); ok while what runs is on and fine; none while none is on.
+            Health is the app's verdict: the worst of its own problems, the
+            automations that are on (or the app paused past their rate) and the remotes (error, or attention while
+            nothing is wrong but something waits for me: a notification to
+            acknowledge, gaps to catch up); ok while what runs is on and fine;
+            none while none is on.
           enum:
             - ok
             - error
             - attention
             - none
           type: string
+        nodes:
+          description: |-
+            Nodes are every node at and below the one asked about, with detail all:
+            each with its own verdict, its own problems and what below it stops it.
+          items:
+            $ref: '#/components/schemas/RunStatusNode'
+          type: array
+        open:
+          $ref: '#/components/schemas/RunStatusTarget'
+          description: |-
+            Open is what opening the app shows: setup while a setup problem is open
+            (show-setup), else the app's main window (show-app).
         pendingAcknowledgements:
           description: |-
             PendingAcknowledgements is how many notifications wait for me to
             acknowledge them; any makes health attention, unless something makes
             it error.
           type: integer
-        problem:
-          description: |-
-            Problem says why the scheduler can't work right now (e.g. the config
-            file doesn't load); set and cleared by the scheduler on every check.
-          type: string
-        problemSays:
-          $ref: '#/components/schemas/Said'
-          description: |-
-            ProblemSays is Problem as a value, as the core gives it; frontends read
-            Problem.
         reasons:
           description: |-
-            Reasons say why health is error or attention, in words, for frontends
-            to show as they are; empty when it's neither. They come from the same
-            rules as health: with error, those needing attention are among them.
+            Reasons are the problems that make health error or attention, each
+            once however many things it holds up, in words for frontends to show as
+            they are; empty when it's neither.
           items:
             $ref: '#/components/schemas/RunStatusReason'
           type: array
@@ -2442,29 +2341,30 @@ components:
           type: array
         routines:
           description: |-
-            Entries are everything that runs, by name: each with its last run,
-            its health and summary; one that listens to a stream has Stream.
+            Entries are everything that runs, here and on the remotes, in the
+            order of what matters most: those running, then those with a problem,
+            then the rest, each this core's own first, then by name. Each has its
+            last run, its health and summary; one that listens to a stream has
+            Stream.
           items:
             $ref: '#/components/schemas/RunStatusEntry'
           type: array
         schemaVersion:
           type: integer
-        setupLeft:
+        setup:
           description: |-
-            SetupLeft names the setup steps still to do (`setup --json`'s titles;
-            empty when setup is done). Unfinished setup makes health error.
-          items:
-            type: string
-          type: array
+            Setup is how many of the problems are setup's (`setup`
+            lists them); none when setup is done.
+          type: integer
         summary:
-          description: Summary is the state in a few words ("All good"), for frontends to show when there are no reasons.
+          description: 'Summary is the state in a few words: its worst problem, or ("All good") when it has none.'
           type: string
         updatedAt:
           format: date-time
           type: string
         validUntil:
           description: |-
-            ValidUntil is the scheduler's heartbeat: the status holds until then.
+            ValidUntil is the daemon's heartbeat: the status holds until then.
             Past it (or absent), the core isn't responding.
           format: date-time
           type: string
@@ -2479,6 +2379,7 @@ components:
         - schemaVersion
         - updatedAt
         - health
+        - open
         - busy
         - routines
       type: object
@@ -2518,30 +2419,23 @@ components:
         gaps:
           description: |-
             Gaps is how many gaps it has (each-run stands-alone), and OldestGap
-            the oldest of them. A health reset doesn't clear them. GapsText says
-            them in words, with the count ("1000+ runs to catch up, the oldest …").
+            the oldest of them.
           type: integer
         gapsText:
+          description: |-
+            GapsText says Gaps in words, with the count ("1000+ runs to catch
+            up, the oldest …").
           type: string
         health:
           description: |-
-            Health is its own verdict: error when it makes the app's
-            health error; attention when nothing is wrong but it has gaps; ok
-            while it's enabled and fine; none while it's paused or, after a
-            health reset (with no gaps), until it runs again.
+            Health is its own verdict: the worst of its problems, its runs' and
+            those of what it needs; ok while it's enabled and fine; none while I
+            paused it (error while the app has, past its rate).
           enum:
             - ok
             - error
             - attention
             - none
-          type: string
-        healthResetAt:
-          description: |-
-            HealthResetAt is when the scheduler last found that a permission it
-            needs changed (its state, or which ones it needs): a run that started
-            before then no longer counts toward its health, which is none until it
-            runs again. Its runs stay in history as they were.
-          format: date-time
           type: string
         icon:
           enum:
@@ -2555,9 +2449,8 @@ components:
           type: string
         nextRunAt:
           description: |-
-            NextRunAt is the next occurrence the scheduler will handle (enabled and
-            scheduled only). The scheduler moves it forward as soon as it picks an occurrence
-            up, so one more than SchedulerGrace in the past means it didn't.
+            NextRunAt is the next occurrence the daemon will handle (enabled and
+            scheduled only).
           format: date-time
           type: string
         noun:
@@ -2574,6 +2467,12 @@ components:
           items:
             $ref: '#/components/schemas/RunStatusProblem'
           type: array
+        remote:
+          description: |-
+            Remote is the remote it runs on, as its status last said; absent for this
+            core's own. Its name, and the names in its target and last run, are then
+            qualified (<remote>:<name>).
+          type: string
         running:
           description: |-
             Running is true while a run of it is going (not stuck): frontends
@@ -2599,18 +2498,9 @@ components:
             Summary is its state in a few words ("Next: tomorrow 09:20", "standup
             failed", "Paused"), for frontends to show as is.
           type: string
-        summarySays:
-          $ref: '#/components/schemas/Said'
-          description: SummarySays is Summary as a value, as the core gives it.
         target:
           $ref: '#/components/schemas/RunStatusTarget'
           description: 'Target is what choosing its row shows: its window, on its review.'
-        turnOn:
-          description: |-
-            TurnOn is true when all that keeps it from running is that it, or what
-            it depends on, isn't trusted: turning it on fixes it, setup lists it,
-            and it's no reason of its own (setup's reason covers it).
-          type: boolean
       required:
         - name
         - section
@@ -2671,36 +2561,77 @@ components:
         - at
         - origin
       type: object
+    RunStatusNode:
+      additionalProperties: false
+      properties:
+        below:
+          description: Below are the keys of the nodes directly below it.
+          items:
+            type: string
+          type: array
+        health:
+          description: |-
+            Health is its own verdict: the worst of its own problems (and its runs',
+            for an automation), not counting what's below it.
+          enum:
+            - ok
+            - error
+            - attention
+            - none
+          type: string
+        held:
+          description: |-
+            Held is true while its verdict is passing: a run of it is going, I
+            paused it, or the daemon hasn't gathered everything once since it started. A
+            change in it then isn't one to tell.
+          type: boolean
+        key:
+          description: |-
+            Key names it in the tree, unique there: its kind and name
+            ("automation:standup", "sign-in:google"), or core for the app.
+          type: string
+        name:
+          type: string
+        notifies:
+          description: |-
+            Notifies is true when its turning red, and its recovering, are told in a
+            notification: a routine, hook or stream, or something one needs.
+          type: boolean
+        problems:
+          description: Problems are its own, each with its fix.
+          items:
+            $ref: '#/components/schemas/RunStatusReason'
+          type: array
+        target:
+          $ref: '#/components/schemas/RunStatusTarget'
+          description: Target is what choosing it shows.
+        unmet:
+          description: Unmet are the keys of the nodes below it whose problems stop it.
+          items:
+            type: string
+          type: array
+      required:
+        - key
+        - name
+        - health
+        - target
+      type: object
     RunStatusProblem:
       additionalProperties: false
       description: 'Problem is one thing wrong, as a value: what, its fix, and whether it''s its own trust or its stream''s.'
       properties:
         fix:
           type: string
-        fixSays:
-          $ref: '#/components/schemas/Said'
-        says:
-          $ref: '#/components/schemas/Said'
+        setup:
           description: |-
-            Says and FixSays are Text and Fix as values (their kind and what they're
-            about), as the core gives them; frontends read Text and Fix.
-        stream:
-          description: |-
-            Stream is the stream it's about, when it's the stream it listens to that
-            has it (Text then says it of the stream): everything on that stream
-            has it, so run status gives it one reason, about the
-            stream.
-          type: string
+            Setup is true for a one-time step only I can take (trust it, sign in,
+            allow a permission), which setup lists.
+          type: boolean
         text:
           description: |-
             Text says what's wrong, as a sentence would; Fix the command or step
             that fixes it, when there is one.
           type: string
-        untrusted:
-          description: |-
-            Untrusted is true for its own trust: it isn't trusted (yet, or since it
-            changed), which turning it on fixes.
-          type: boolean
       required:
         - text
       type: object
@@ -2729,12 +2660,10 @@ components:
           type: string
         detail:
           type: string
-        detailSays:
-          $ref: '#/components/schemas/Said'
         failed:
           description: |-
-            Failed is true when it's about a run that didn't succeed (its outcome's
-            health is error): frontends mark it as a failed run.
+            Failed is true when it's about a run that didn't succeed: frontends
+            mark it as a failed run.
           type: boolean
         gaps:
           description: |-
@@ -2743,8 +2672,8 @@ components:
           type: boolean
         health:
           description: |-
-            Health is what it makes the app's health: error, or attention (gaps
-            to catch up, notifications to acknowledge).
+            Health is its severity: error, or attention (gaps to catch up,
+            notifications to acknowledge).
           enum:
             - error
             - attention
@@ -2762,24 +2691,22 @@ components:
           type: string
         run:
           type: string
-        says:
-          $ref: '#/components/schemas/Said'
-          description: |-
-            Says and DetailSays are Text and Detail as values (their kind and what
-            they're about), as the core gives them; frontends read Text and Detail.
         section:
           description: Section is the section Hook is shown in.
           enum:
             - routines
             - hooks
           type: string
+        setup:
+          description: Setup is true for a problem only I can set up (setup lists it).
+          type: boolean
         stream:
           description: Stream is the stream it's about.
           type: string
         text:
           description: |-
-            Text is a short headline ("standup failed"); Detail the full story (the
-            run's reason), for frontends to show on demand.
+            Text says what's wrong ("standup failed", "the app mail isn't installed");
+            Detail how to fix it, when there's a fix, for frontends to show on demand.
           type: string
         url:
           description: 'URL, for open-url: an http or https link.'
@@ -2796,9 +2723,6 @@ components:
         app:
           description: App is its app's name when it's another app built on the same engine.
           type: string
-        busy:
-          description: Busy is its own status's, while it's connected and its scheduler runs.
-          type: boolean
         command:
           type: string
         destination:
@@ -2813,18 +2737,8 @@ components:
             - attention
             - none
           type: string
-        lastSeen:
-          format: date-time
-          type: string
         name:
           type: string
-        notifications:
-          description: Notifications and NotificationsWaiting count all of its notifications, and those waiting, as its last snapshot had them.
-          type: integer
-        notificationsRevision:
-          type: integer
-        notificationsWaiting:
-          type: integer
         problem:
           description: Problem is what its session last said went wrong, as it said it.
           type: string
@@ -2832,16 +2746,12 @@ components:
           items:
             $ref: '#/components/schemas/RunStatusReason'
           type: array
-        rowsRevision:
-          type: integer
-        schedulerAlive:
-          type: boolean
         since:
           description: Since is when it got to State.
           format: date-time
           type: string
         state:
-          description: 'State is how its session stands: unknown until the scheduler has tried it.'
+          description: 'State is how its session stands: unknown until the daemon has tried it.'
           enum:
             - connected
             - unreachable
@@ -2853,15 +2763,17 @@ components:
             StateText says State, its version (after App, if any) and since when, in words
             ("connected · 6.6.0 · since Today at 09:20").
           type: string
+        text:
+          description: |-
+            Text heads its section, under its name: its worst problem, or StateText
+            when it has none.
+          type: string
         version:
           description: Version is its core's, as it last said.
           type: string
       required:
         - name
         - state
-        - schedulerAlive
-        - rowsRevision
-        - notificationsRevision
       type: object
     RunStatusRun:
       additionalProperties: false
@@ -3141,15 +3053,15 @@ components:
       type: object
     RunningOutput:
       additionalProperties: false
-      description: 'RunningOutput is `login-items start --json` and `login-items stop --json`: whether the scheduler runs now, and what the command changed.'
+      description: 'RunningOutput is `login-items start --json` and `login-items stop --json`: whether the daemon runs now, and what the command changed.'
       properties:
         changed:
           description: |-
             Changed is whether the command started or stopped it (false: it
             already was).
           type: boolean
-        scheduler:
-          description: Scheduler is running or stopped, as the command left it.
+        daemon:
+          description: Daemon is running or stopped, as the command left it.
           enum:
             - running
             - stopped
@@ -3160,7 +3072,7 @@ components:
             (besides the one that ran it, if one did).
           type: boolean
       required:
-        - scheduler
+        - daemon
         - changed
       type: object
     RunsPage:
@@ -3277,7 +3189,7 @@ components:
           type: string
         staleTitle:
           description: |-
-            StaleTitle and StaleText say that the scheduler isn't updating its
+            StaleTitle and StaleText say that the daemon isn't updating its
             status, above its list.
           type: string
         subtitle:
@@ -3398,159 +3310,92 @@ components:
         - valueText
         - defaultText
       type: object
-    SetupGroup:
-      additionalProperties: false
-      description: SetupGroup is a group setup's steps are shown in, with its progress.
-      properties:
-        progress:
-          description: Progress says how many of its steps are done ("2 of 3 done").
-          type: string
-        single:
-          description: |-
-            Single is true for a group shown as one prominent step (templates, the
-            model backend, plan usage, Claude Code).
-          type: boolean
-        title:
-          type: string
-      required:
-        - title
-        - progress
-      type: object
     SetupOutput:
       additionalProperties: false
-      description: 'SetupOutput is `setup --json`: every step, in order of kind (templates, backend, plan usage, Claude Code''s MCP connection, automations to fix, what they depend on (apps, permissions, sign-ins), automations to turn on).'
+      description: 'SetupOutput is `setup --json`: the setup problems, what only I can set up (the model backend, sign-ins, permissions, trusting automations and apps).'
       properties:
-        done:
+        problems:
           description: |-
-            Done is true when every step that isn't optional is; Remaining counts
-            those that aren't.
-          type: boolean
-        groups:
-          description: |-
-            Groups are the groups steps are shown in, in order, each with its
-            progress in words; a step names its group.
+            Problems are the setup problems still open, in the status's order;
+            setup is done when there are none.
           items:
-            $ref: '#/components/schemas/SetupGroup'
-          type: array
-        remaining:
-          type: integer
-        steps:
-          items:
-            $ref: '#/components/schemas/SetupStep'
+            $ref: '#/components/schemas/SetupProblem'
           type: array
       required:
-        - steps
-        - groups
-        - done
-        - remaining
+        - problems
       type: object
-    SetupStep:
+    SetupProblem:
       additionalProperties: false
-      description: SetupStep is one thing first-run setup covers.
+      description: 'SetupProblem is one setup problem: a status reason marked setup, with the actions its fix offers.'
       properties:
+        action:
+          description: |-
+            Action is what choosing it shows, worked out by the core: open-url
+            (open URL with the system's default handler), show-run (Hook's
+            window, on Run if there's one, on its gaps with Gaps), show-stream
+            (Stream's window), show-updates (the app's updates), show-setup
+            (setup), show-notifications (the notifications waiting for me to
+            acknowledge them), show-remotes (Remote, among the remotes) or show-app
+            (the app). Frontends map it one to one.
+          enum:
+            - open-url
+            - show-run
+            - show-stream
+            - show-updates
+            - show-setup
+            - show-notifications
+            - show-remotes
+            - show-app
+          type: string
         actions:
-          $ref: '#/components/schemas/Actions'
           description: |-
-            Actions are the step's commands that need no answer of mine, as argv
-            (each with its label): what a frontend or the interactive setup runs,
-            in order, once I've said yes to Ask.
-        ask:
-          type: string
-        auto:
-          description: |-
-            Auto steps are done without asking: the interactive setup and
-            frontends run its commands as soon as they come to it (connecting
-            Claude Code to the app's MCP server). Ask is empty.
-          type: boolean
-        commands:
-          description: |-
-            Commands do the step once I've answered, as shell lines for an agent:
-            placeholders in <angle brackets> are my answers, and a trailing #
-            comment says when a command applies or what to do with its output.
+            Actions are the commands in Fix that a frontend can take: a button
+            each, but one with Setting, which is that setting's row. One with
+            Review trusts something: show its review first, on its Target.
           items:
-            type: string
+            $ref: '#/components/schemas/Action'
           type: array
-        done:
-          type: boolean
-        group:
-          description: |-
-            Group is the title of the group it's shown in ("Templates", "Model
-            backend", "What they need", "Turn on"): SetupOutput.groups
-            lists them in order, with their progress.
+        fix:
           type: string
-        optional:
+        gaps:
           description: |-
-            Optional steps don't keep setup from being done: installing templates,
-            and resuming a trusted prompt or program once another already runs on
-            its schedule (a paused one may be paused on purpose).
+            Gaps is true, with show-run, when it's about its gaps: show its window
+            on them.
           type: boolean
-        prepare:
+        remote:
+          description: Remote is the remote it's about, or the one it comes from.
+          type: string
+        review:
           description: |-
-            Prepare is what to do outside the app before signing in (a sign-in
-            step whose plugin needs it, e.g. creating a Slack app): numbered steps
-            to show, and have done, first. `auth login` shows them too.
+            Review is true, with show-run, when it's about neither a run nor gaps:
+            show its window on its review.
+          type: boolean
+        routine:
+          description: Hook and Run (a history ID, as `runs show` takes it) are what it's about.
+          type: string
+        run:
           type: string
         section:
-          description: |-
-            Section is the section Subject is shown in, when it's something that
-            runs.
+          description: Section is the section Hook is shown in.
           enum:
             - routines
             - hooks
           type: string
-        setting:
-          description: |-
-            Setting is the setting the step chooses, for frontends to show and set
-            (backend: llm.backend).
+        stream:
+          description: Stream is the stream it's about.
           type: string
-        settings:
+        text:
           description: |-
-            Settings are further settings the step needs set, for frontends to show
-            and set with each setting's own control (backend: the api backend's
-            URL and model).
-          items:
-            type: string
-          type: array
-        signIn:
-          description: |-
-            SignIn is what the step still needs signed in (`auth login <signIn>`,
-            with --browser on a desktop): a server, or the api backend's key.
+            Text says what only I can set up, as a status reason says it; Fix how,
+            when there's a way.
           type: string
-        status:
-          description: |-
-            Status says where it stands, and Ask what to ask me before doing it, in
-            words for me.
-          type: string
-        step:
-          description: |-
-            Step is what it sets up (data: the data folder couldn't be
-            converted from an earlier version).
-          enum:
-            - templates
-            - backend
-            - routine
-            - sign-in
-            - turn-on
-            - usage
-            - mcp
-            - app
-            - permission
-            - data
-          type: string
-        subject:
-          description: |-
-            Subject is the server or what runs that it's about (when it's about
-            one).
-          type: string
-        title:
-          description: Title names the step ("Model backend", "Sign in to tracker").
+        url:
+          description: 'URL, for open-url: an http or https link.'
           type: string
       required:
-        - step
-        - title
-        - done
-        - status
-        - group
+        - action
+        - text
+        - actions
       type: object
     SignInView:
       additionalProperties: false
@@ -3616,17 +3461,11 @@ components:
       properties:
         dryRun:
           type: boolean
-        log:
-          description: |-
-            Log is where the run's output goes; its outcome is in run status and
-            the run history, as for any run.
-          type: string
         routine:
           type: string
       required:
         - routine
         - dryRun
-        - log
       type: object
     StatusLineOutput:
       additionalProperties: false

@@ -10,7 +10,7 @@ import (
 
 type Readers struct {
 	Hooks   func(dir string) (hooks.Folder, error)
-	Hook    func(name, path, text string) (hooks.Hook, error)
+	Hook    func(name, path, text string) (hooks.Definition, error)
 	Streams func(dir string) (*programs.Set[streams.Stream], error)
 	Stream  func(name, text string) (streams.Stream, error)
 	Apps    func(dir string) (*programs.Set[apps.ExternalApp], error)

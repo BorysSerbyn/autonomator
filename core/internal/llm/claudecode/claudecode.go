@@ -319,15 +319,12 @@ func (b *ClaudeCode) PlanUsage(ctx context.Context) ([]usage.Limit, error) {
 	cmd.Dir, cmd.Env = dir, b.env()
 	var stderr bytes.Buffer
 	cmd.Stderr = &stderr
-	var out []byte
-	err = llm.RunInGroup(cmd, func() (err error) {
-		out, err = cmd.Output()
-		return err
-	})
-	if err != nil {
+	var out bytes.Buffer
+	cmd.Stdout = &out
+	if err := llm.RunInGroup(cmd); err != nil {
 		return nil, fmt.Errorf("claude /usage: %w: %s", err, strings.TrimSpace(stderr.String()))
 	}
-	return b.protocol().UsageReport(out)
+	return b.protocol().UsageReport(out.Bytes())
 }
 
 func parseUsageReport(stream []byte) ([]usage.Limit, error) {

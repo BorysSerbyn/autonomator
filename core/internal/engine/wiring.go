@@ -1,10 +1,6 @@
 package engine
 
-import (
-	"time"
-
-	"github.com/BorysSerbyn/autonomator/core/internal/userfiles"
-)
+import "github.com/BorysSerbyn/autonomator/core/internal/userfiles"
 
 func init() {
 	Streams = &streamStore{place{name: "streams", noun: "stream", descFiles: func(r userfiles.Readers) []string { return r.StreamFiles }, dir: Layout.Streams, required: true}}
@@ -13,10 +9,16 @@ func init() {
 	installedStores = []Store{Hooks, Streams}
 	promptStore = Hooks
 	listenersOf = (*App).listeners
-	afterRuns = []afterRun{
-		syncGaps,
-		func(a *App, _ *Hook, _ *RunConfig) { notifyTurnedRed(a, time.Now()) },
-	}
+	statusWriter = (*App).Changed
+	sendChange = (*App).sendChange
+	sendQuestion = (*App).sendQuestion
+	questions = []question{&notesAsked{}, &followedAsked{}, &trustAsked{}, &runsAsked{}, &hooksAsked{}, &streamsAsked{}, &appsAsked{}, &pluginsAsked{}, &signInsAsked{}, &permissionsAsked{}, &setupAsked{}, &reviewAsked{}, &blockingAsked{}, &catchUpAsked{}, &appOpenAsked{}, &pluginAppsAsked{}, &updateAsked{}}
+	stateChanges = []StateChange{&ranRun{}, &foundGaps{}, &catchingUp{}, &trusted{}, &forgotten{},
+		&notified{}, &acknowledged{}, &delivered{}, &notificationsPruned{}, &appClosed{}, &releaseRead{}, &wokeUp{}, &pausedPastRate{}}
+	alwaysHeld = []func(g *graph){func(g *graph) { g.top() }, func(g *graph) { g.mcpConnection() }, (*graph).holdPermissions, (*graph).holdRemotes, (*graph).holdReactors}
+	alwaysReached = []func(a *App) Dependencies{everySignIn}
+	definedOnLoad = []func(g *graph){(*graph).defineAll}
+	afterRuns = []afterRun{syncGaps}
 	onLoad = []func(a *App){func(a *App) { _ = a.Layout.migrateOnce(a.Plugins.Secrets) }, func(a *App) { a.Plugins.OpenApps = a.openAppsOf }}
 	forgetters = []forgetter{forgetInstall, forgetSettings, forgetTrust, forgetSecrets, forgetOwn}
 }

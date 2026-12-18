@@ -29,7 +29,8 @@
             "trust",
             "install",
             "connect",
-            "show"
+            "show",
+            "set"
           ]
         },
         "label": {
@@ -54,6 +55,10 @@
         "help": {
           "type": "string",
           "description": "Help is its button's tooltip, when it has one."
+        },
+        "setting": {
+          "type": "string",
+          "description": "Setting, for set, is the setting it sets: show that setting's row, which\nsets it with `settings set`, rather than a button."
         }
       },
       "additionalProperties": false,
@@ -146,7 +151,7 @@
         },
         "reopenFailed": {
           "type": "string",
-          "description": "ReopenFailed says it was running before its holds and couldn't be opened again after them, and why; the scheduler tries again every 5 minutes until it runs."
+          "description": "ReopenFailed says it was running before its holds and couldn't be opened again after them, and why; the daemon tries again every 5 minutes until it runs."
         },
         "reopenFix": {
           "type": "string",
@@ -291,7 +296,7 @@
             "unsupported",
             "not-checked"
           ],
-          "description": "State is what the scheduler last found: granted, missing, unknown (it\ncan't be checked), unsupported (not on this OS) or not-checked\n(nothing recorded yet). Only missing and not-checked keep it from\nrunning."
+          "description": "State is what the daemon last found: granted, missing, unknown (it\ncan't be checked), unsupported (not on this OS) or not-checked\n(nothing recorded yet). Only missing and not-checked keep it from\nrunning."
         },
         "where": {
           "type": "string",
@@ -334,7 +339,7 @@
         "shown",
         "stateText"
       ],
-      "description": "PermissionView is a permission: what the scheduler last found, how it's granted, and what needs it."
+      "description": "PermissionView is a permission: what the daemon last found, how it's granted, and what needs it."
     },
     "PluginCheck": {
       "properties": {

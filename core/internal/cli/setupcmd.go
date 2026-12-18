@@ -8,7 +8,6 @@ import (
 	"os"
 	"os/exec"
 	"slices"
-	"strconv"
 	"strings"
 
 	"github.com/BorysSerbyn/autonomator/core/internal/edge"
@@ -20,7 +19,6 @@ import (
 	"github.com/BorysSerbyn/autonomator/core/internal/llm/api"
 	"github.com/BorysSerbyn/autonomator/core/internal/product"
 	"github.com/BorysSerbyn/autonomator/core/internal/settings"
-	"github.com/BorysSerbyn/autonomator/core/internal/templates"
 	"github.com/BorysSerbyn/autonomator/core/internal/words"
 )
 
@@ -28,28 +26,28 @@ func newSetupCmd() *cobra.Command {
 	var backendOnly bool
 	cmd := &cobra.Command{
 		Use:   "setup",
-		Short: "Guided first run: templates, the model backend, sign-ins, and turning " + edge.Nouns + " on",
-		Long: "In a terminal, walks through each step and asks before doing anything. With --json it changes " +
-			"nothing: it lists the steps, what's done, what to ask, and the commands that do each one, for an LLM " +
-			"or a frontend guiding me. Run it again any time; done steps are skipped.",
+		Short: "Guided setup: what only I can set up, such as the model backend, sign-ins, permissions and trusting " + edge.Nouns,
+		Long: "In a terminal, asks for the model backend, then goes through each setup problem and asks before fixing " +
+			"it. With --json it changes nothing: it lists the setup problems, each with its fix and the commands that " +
+			"take it, for an LLM or a frontend guiding me. Run it again any time.",
 		Annotations: map[string]string{annReadOnlyWith: "json", annNotReadOnly: "setting up the app is mine"},
 		Args:        cobra.NoArgs,
 		RunE: withApp(func(cmd *cobra.Command, a *engine.App, _ []string) error {
 			if wantsJSON(cmd) {
-				out, err := a.Setup()
+				ps, err := a.Setup()
 				if err != nil {
 					return err
 				}
-				return writeJSON(cmd.OutOrStdout(), views.Setup(out))
+				return writeJSON(cmd.OutOrStdout(), views.Setup(ps))
 			}
 			if !isTerminal(os.Stdin) {
-				return errors.New("setup asks questions: run it in a terminal, or see the steps with --json")
+				return errors.New("setup asks questions: run it in a terminal, or see what's left with --json")
 			}
 			return setupInteractive(cmd, a, backendOnly)
 		}),
 	}
-	jsonFlag(cmd.Flags(), views.SetupOutput{}).Usage = "list the steps and the commands for each, changing nothing"
-	cmd.Flags().BoolVar(&backendOnly, "backend", false, "only the model backend step (the installer runs it)")
+	jsonFlag(cmd.Flags(), views.SetupOutput{}).Usage = "list the setup problems and the commands that fix each, changing nothing"
+	cmd.Flags().BoolVar(&backendOnly, "backend", false, "only choose the model backend (the installer runs it)")
 	return cmd
 }
 
@@ -57,83 +55,49 @@ func setupInteractive(cmd *cobra.Command, a *engine.App, backendOnly bool) error
 	w := cmd.OutOrStdout()
 	p := newPrompt(cmd)
 	self := func(args ...string) { runSelf(a, cmd.InOrStdin(), w, cmd.ErrOrStderr(), args...) }
-	if backendOnly {
-		fmt.Fprintln(w, "Model backend")
-		return setupBackend(cmd, a, p, self)
-	}
-
-	fmt.Fprintln(w, "Setting up "+product.Name+". Nothing changes without your yes.")
-
-	fmt.Fprintln(w, "\n1. Templates")
-	if err := setupTemplates(a, p, self); err != nil {
-		fmt.Fprintln(w, "  Skipped:", err)
-	}
-
-	fmt.Fprintln(w, "\n2. Model backend")
-	if err := setupBackend(cmd, a, p, self); err != nil {
+	fmt.Fprintln(w, "Model backend")
+	if err := setupBackend(cmd, a, p, self); err != nil || backendOnly {
 		return err
 	}
-
-	fmt.Fprintln(w, "\n3. "+edge.Titles+" and sign-ins")
-	steps, err := a.Setup()
+	ps, err := a.Setup()
 	if err != nil {
 		return err
 	}
-	ran := map[string]bool{}
-	for _, s := range steps.Steps {
-		if !s.Done {
-			doStep(cmd, p, self, views.Step(s), ran)
-		}
+	for _, sp := range views.Setup(ps).Problems {
+		fixProblem(cmd, p, self, sp)
 	}
-
-	final, err := a.Setup()
-	if err != nil {
+	if ps, err = a.Setup(); err != nil {
 		return err
 	}
-	if final.Done {
-		fmt.Fprintln(w, "\nAll set. `"+product.Command+" "+edge.Tree+" list` shows your "+edge.Tree+"; `"+product.Command+" doctor` explains a red light.")
+	if len(ps) == 0 {
+		fmt.Fprintln(w, "\nAll set. `"+product.Command+" "+edge.Tree+" list` shows your "+edge.Tree+"; `"+product.Command+" status` explains a red light.")
 		return nil
 	}
 	fmt.Fprintln(w, "\nStill to do (run `"+product.Command+" setup` again any time):")
-	for _, s := range views.Setup(final).Steps {
-		if !s.Done && !s.Optional {
-			fmt.Fprintf(w, "  - %s: %s\n", s.Title, s.Status)
-		}
+	for _, sp := range views.Setup(ps).Problems {
+		fmt.Fprintln(w, "  - "+words.Capitalize(sp.Text))
 	}
 	return nil
 }
 
-func doStep(cmd *cobra.Command, p *prompt, self func(...string), s views.SetupStep, ran map[string]bool) {
-	fmt.Fprintf(cmd.OutOrStdout(), "  %s: %s\n", s.Title, s.Status)
-	asked := s.Auto || s.Ask == ""
-	for _, a := range s.Actions {
-		if key := strings.Join(a.Command, " "); !ran[key] {
-			ran[key] = true
-			if a.Name == "review" {
-				continue
-			}
-			if a.Review {
-				self(slices.DeleteFunc(slices.Clone(a.Command), func(arg string) bool { return arg == "--yes" })...)
-				continue
-			}
-			if !asked && !readOnlyCommand(cmd.Root(), a.Command) {
-				if !p.Confirm("  "+s.Ask, true) {
-					return
-				}
-				asked = true
-			}
+func fixProblem(cmd *cobra.Command, p *prompt, self func(...string), sp views.SetupProblem) {
+	fmt.Fprintln(cmd.OutOrStdout(), "\n"+words.Capitalize(sp.Text))
+	for _, a := range sp.Actions {
+		switch {
+		case a.Setting != "":
+		case a.Review:
+			self(slices.DeleteFunc(slices.Clone(a.Command), func(arg string) bool { return arg == "--yes" })...)
+			return
+		case p.Confirm("  "+words.Capitalize(sp.Fix)+". Now?", true):
 			self(a.Command...)
+			return
+		default:
+			return
 		}
 	}
-}
-
-func readOnlyCommand(root *cobra.Command, args []string) bool {
-	c, rest, err := root.Find(args)
-	if err != nil {
-		return false
+	if sp.Fix != "" && len(sp.Actions) == 0 {
+		fmt.Fprintln(cmd.OutOrStdout(), "  "+words.Capitalize(sp.Fix))
 	}
-	flag := c.Annotations[annReadOnlyWith]
-	return isReadOnly(c) || flag != "" && slices.Contains(rest, "--"+flag)
 }
 
 func setupBackend(cmd *cobra.Command, a *engine.App, p *prompt, self func(...string)) error {
@@ -188,12 +152,6 @@ func setupBackend(cmd *cobra.Command, a *engine.App, p *prompt, self func(...str
 		self("auth", "login", b.SignIn)
 	} else if !b.Problem.IsZero() {
 		fmt.Fprintln(w, "  Still needed: "+views.Say(b.Problem))
-	}
-	if st, ok, err := a.MCPStep(); err != nil {
-		return err
-	} else if ok && !st.Done {
-		fmt.Fprintln(w, "  Connecting "+strings.TrimSuffix(st.Title, " connection")+" to "+product.Command+"'s MCP server:")
-		self("mcp", "connect")
 	}
 	return nil
 }
@@ -268,64 +226,6 @@ func setupAPI(ctx context.Context, a *engine.App, p *prompt, self func(...string
 		}
 	}
 	return nil
-}
-
-func setupTemplates(a *engine.App, p *prompt, self func(...string)) error {
-	w := p.out
-	facts, err := a.Templates(false)
-	if err != nil {
-		return err
-	}
-	rows := views.Templates(facts)
-	list := make([]templates.Template, 0, len(rows))
-	for _, t := range rows {
-		list = append(list, t.Template)
-	}
-	mine := map[string]bool{}
-	if projects := templates.Projects(list); len(projects) > 0 {
-		fmt.Fprintln(w, "  Projects with their own templates:")
-		for i, p := range projects {
-			fmt.Fprintf(w, "  %d. %s\n", i+1, p)
-		}
-		for _, n := range pickNumbers(w, p.Ask("  Which do you work on? Numbers, comma-separated (Enter for none):"), len(projects)) {
-			mine[projects[n]] = true
-		}
-	}
-	var offer []views.TemplateInfo
-	for _, t := range rows {
-		if t.Installable() && (t.Project == "" || mine[t.Project]) {
-			offer = append(offer, t)
-		}
-	}
-	if len(rows) == 0 {
-		fmt.Fprintln(w, "  No templates to offer. Write an "+edge.Noun+" of your own with `"+product.Command+" "+edge.Tree+" create`.")
-		return nil
-	}
-	if len(offer) == 0 {
-		fmt.Fprintln(w, "  No templates to offer: those for your projects are installed.")
-		return nil
-	}
-	fmt.Fprintln(w, "  Templates for your projects, and for any project:")
-	for i, t := range offer {
-		fmt.Fprintf(w, "  %d. %s: %s\n", i+1, t.ID, oneLine(t.Description, 80))
-	}
-	for _, n := range pickNumbers(w, p.Ask("  Install which? Numbers, comma-separated (Enter for none):"), len(offer)) {
-		self("templates", "install", offer[n].ID)
-	}
-	return nil
-}
-
-func pickNumbers(w io.Writer, answer string, n int) []int {
-	var out []int
-	for _, f := range strings.FieldsFunc(answer, func(r rune) bool { return r == ',' || r == ' ' }) {
-		i, err := strconv.Atoi(f)
-		if err != nil || i < 1 || i > n {
-			fmt.Fprintf(w, "  %q isn't one of the numbers; skipped\n", f)
-			continue
-		}
-		out = append(out, i-1)
-	}
-	return out
 }
 
 func runSelf(a *engine.App, in io.Reader, out, errOut io.Writer, args ...string) {

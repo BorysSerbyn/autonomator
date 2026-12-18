@@ -98,7 +98,7 @@ func (l *promptAction) llmConfig(a *App) (LLMConfig, error) {
 	for _, p := range l.p.Params {
 		defs = append(defs, p.Setting(l.key("")))
 	}
-	vals, err := (settings.Store{Path: a.Layout.Config(), Extra: defs}).Values()
+	vals, err := a.settingsWith(defs).Values()
 	if err != nil {
 		return LLMConfig{}, err
 	}
@@ -185,7 +185,7 @@ func (l *promptAction) describe(a *App, v *HookFacts) {
 	}
 }
 
-func (l *promptAction) inspect(ctx context.Context, a *App, x *Hook, v *HookFacts) {
+func (l *promptAction) inspect(ctx context.Context, a *App, x *Automation, v *HookFacts) {
 	rc, _ := l.llmConfig(a)
 	var toolsErr error
 	v.CheckedTools, toolsErr = llm.CheckTools(ctx, a.Connect(l.p, rc.WorkFolder, ""), l.p.Servers, l.p.Tools)
@@ -210,8 +210,9 @@ func (l *promptAction) problems(a *App) []problem.Problem {
 	if folder := c.Folder; folder != "" {
 		if info, err := os.Stat(folder); err != nil || !info.IsDir() {
 			out = append(out, problem.Problem{
-				What: said.T("its folder " + folder + " doesn't exist"),
-				Fix:  said.T("create it, or `", said.Cmd("settings", "set", l.key("folder"), "<folder>"), "`"),
+				Severity: problem.Error,
+				What:     said.T("its folder " + folder + " doesn't exist"),
+				Fix:      said.T("create it, or `", said.Cmd("settings", "set", l.key("folder"), "<folder>"), "`"),
 			})
 		}
 	}
@@ -219,8 +220,9 @@ func (l *promptAction) problems(a *App) []problem.Problem {
 		if len(c.BuiltinTools) > 0 {
 			if err := b.CheckBuiltins(c.BuiltinTools); err != nil {
 				out = append(out, problem.Problem{
-					What: said.T("on the " + b.Name() + " backend, " + err.Error()),
-					Fix:  said.T("`", said.Cmd("settings", "set", l.key("builtinTools"), "<tools>"), "`, or another llm.backend"),
+					Severity: problem.Error,
+					What:     said.T("on the " + b.Name() + " backend, " + err.Error()),
+					Fix:      said.T("`", said.Cmd("settings", "set", l.key("builtinTools"), "<tools>"), "`, or another llm.backend"),
 				})
 			}
 		}
@@ -265,7 +267,7 @@ func (rd *Readiness) CheckTools(ctx context.Context, a *App, r prompts.Prompt) {
 	case err == nil:
 	case !errors.As(err, &nr):
 		rd.Problems = append(rd.Problems, problem.Problem{What: said.T(err.Error())})
-	case SignIn{nr.Server}.Unmet(a, false) == nil:
+	case a.held().blocking(SignIn{nr.Server}) == nil:
 		rd.Problems = append(rd.Problems, problem.Problem{What: said.T(err.Error()), Fix: said.T(said.Cmd("auth", "login", nr.Server))})
 	}
 }

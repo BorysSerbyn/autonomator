@@ -1,6 +1,7 @@
 package cli
 
 import (
+	"context"
 	"reflect"
 	"strings"
 	"testing"
@@ -15,7 +16,7 @@ import (
 
 func addNotification(t *testing.T, a *engine.App, n notifications.Notification, at time.Time) string {
 	t.Helper()
-	return ok(notifications.Add(a.Layout.Notifications(), n, func() time.Time { return at }, notifications.DefaultKeep))(t).ID
+	return enginetest.Notify(t, a, n, at).ID
 }
 
 func TestNotificationClick(t *testing.T) {
@@ -23,6 +24,7 @@ func TestNotificationClick(t *testing.T) {
 	swap(t, &browser.Open, func(target string) error { opened = append(opened, target); return nil })
 	a := enginetest.Fixture(t, map[string]string{"r": "queue"}, nil)
 	cfg := a.Layout.Config()
+	enginetest.Daemon(t, cfg)
 	now := time.Now()
 	for _, c := range []struct {
 		n    notifications.Notification
@@ -51,13 +53,15 @@ func TestNotificationClick(t *testing.T) {
 func TestNotificationsAck(t *testing.T) {
 	a := enginetest.Fixture(t, map[string]string{"r": "queue"}, nil)
 	cfg := a.Layout.Config()
+	enginetest.UsePlanUsage()
+	enginetest.Daemon(t, cfg)
 	now := time.Now()
 	var ids []string
 	for _, title := range []string{"Ana asked for the report", "Ben asked for a review"} {
 		ids = append(ids, addNotification(t, a, notifications.Notification{Source: notifications.SourceRun, Title: title, Body: "b", Acknowledge: true, Target: runstatus.Target{Hook: "r"}}, now))
 	}
 	addNotification(t, a, notifications.Notification{Source: notifications.SourceSystem, Title: "r failed", Target: runstatus.Target{Hook: "r"}}, now.Add(-time.Hour))
-	must(t, a.SyncStatus(now))
+	must(t, a.Changed())
 	if waiting := cliJSON[[]notifications.Notification](t, cfg, "notifications", "list", "--waiting"); len(waiting) != 2 {
 		t.Fatalf("waiting: %+v", waiting)
 	}
@@ -79,22 +83,23 @@ func TestNotificationsAck(t *testing.T) {
 func TestNotificationClickAcknowledges(t *testing.T) {
 	a := enginetest.Fixture(t, map[string]string{"r": "queue"}, nil)
 	cfg := a.Layout.Config()
-	waiting := func() int { return ok(runstatus.Load(a.Layout.RunStatus()))(t).PendingAcknowledgements }
+	enginetest.Daemon(t, cfg)
+	waiting := func() int { return ok(a.Status(context.Background(), engine.StatusQuery{}))(t).PendingAcknowledgements }
 	plain := addNotification(t, a, notifications.Notification{Source: notifications.SourceRun, Title: "FYI", Target: runstatus.Target{Hook: "r", URL: "https://example.com/fyi"}}, time.Now())
 	asked := addNotification(t, a, notifications.Notification{Source: notifications.SourceRun, Title: "Ana asked for a review", Body: "b",
 		Acknowledge: true, Target: runstatus.Target{Hook: "r", URL: "https://github.com/o/r/pull/2"}}, time.Now())
-	must(t, a.SyncStatus(time.Now()))
+	must(t, a.Changed())
 	if got := cliJSON[engine.ClickOutput](t, cfg, "notifications", "open", plain); got.Acknowledged || waiting() != 1 {
 		t.Fatalf("a plain click: %+v, %d waiting", got, waiting())
 	}
 	if got := cliJSON[engine.ClickOutput](t, cfg, "notifications", "open", asked); !got.Acknowledged || waiting() != 0 {
 		t.Fatalf("a waiting click: %+v, %d waiting", got, waiting())
 	}
-	n := ok(notifications.Get(a.Layout.Notifications(), asked))(t)
+	n := ok(ok(a.Notifications())(t).Get(asked))(t)
 	if out := mustCLI(t, cfg, "notifications", "open", asked); strings.Contains(out, "acknowledged") || n.AcknowledgedAt == nil {
 		t.Fatalf("clicked again: %s", out)
 	}
-	if again := ok(notifications.Get(a.Layout.Notifications(), asked))(t); !again.AcknowledgedAt.Equal(*n.AcknowledgedAt) {
+	if again := ok(ok(a.Notifications())(t).Get(asked))(t); !again.AcknowledgedAt.Equal(*n.AcknowledgedAt) {
 		t.Fatalf("time moved: %v, was %v", again.AcknowledgedAt, n.AcknowledgedAt)
 	}
 }
@@ -102,6 +107,7 @@ func TestNotificationClickAcknowledges(t *testing.T) {
 func TestEachNotificationFilterListsWithItsFlags(t *testing.T) {
 	a := enginetest.Fixture(t, nil, nil)
 	cfg := a.Layout.Config()
+	enginetest.Daemon(t, cfg)
 	now := time.Now()
 	addNotification(t, a, notifications.Notification{Source: notifications.SourceRun, Title: "asks", Body: "b", Acknowledge: true}, now)
 	addNotification(t, a, notifications.Notification{Source: notifications.SourceRun, Title: "says", Body: "b"}, now)

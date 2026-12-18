@@ -98,7 +98,7 @@ swap_in() {
   return 1
 }
 
-sched_path() {
+daemon_path() {
   echo "$BIN_DIR:$HOME/.local/bin:/opt/homebrew/bin:/home/linuxbrew/.linuxbrew/bin:/usr/local/bin:/usr/bin:/bin:/usr/sbin:/sbin"
 }
 
@@ -110,16 +110,18 @@ login_items() {
     sed -e "s|__LABEL__|$(plist_value "$UI_LABEL")|" \
       -e "s|__PROGRAM__|$(plist_value "$app/Contents/MacOS/AutonomatorUI")|" \
       "$here/launchagent.plist.in" > "$agents/$UI_LABEL.plist"
-    sed -e "s|__LABEL__|$(plist_value "$SCHED_LABEL")|" -e "s|__PROGRAM__|$(plist_value "$app/$core_rel")|" \
-      -e "s|__PATH__|$(plist_value "$(sched_path)")|" -e "s|__LOG__|$(plist_value "$logs/scheduler.log")|" \
-      "$here/scheduler.plist.in" > "$agents/$SCHED_LABEL.plist"
+    sed -e "s|__LABEL__|$(plist_value "$DAEMON_LABEL")|" -e "s|__PROGRAM__|$(plist_value "$app/$core_rel")|" \
+      -e "s|__PATH__|$(plist_value "$(daemon_path)")|" -e "s|__LOG__|$(plist_value "$logs/daemon.log")|" \
+      "$here/daemon.plist.in" > "$agents/$DAEMON_LABEL.plist"
+    retire_daemon
     if system; then
-      load_agent "$agents/$SCHED_LABEL.plist" "$SCHED_LABEL"
+      load_agent "$agents/$DAEMON_LABEL.plist" "$DAEMON_LABEL"
       load_agent "$agents/$UI_LABEL.plist" "$UI_LABEL"
     fi
-    echo "Login items: $UI_LABEL, $SCHED_LABEL (scheduler log: $logs/scheduler.log)"
+    echo "Login items: $UI_LABEL, $DAEMON_LABEL (daemon log: $logs/daemon.log)"
   else
-    install_scheduler "$app"
+    retire_daemon
+    install_daemon "$app"
     if [ "$INSTALL_KIND" = server ]; then
       [ -z "$UI_LABEL" ] || rm -f "$(autostart_entry)"
       remove_menu_entry
@@ -160,39 +162,62 @@ units_dir() {
   echo "${conf:-$HOME/.config}/systemd/user"
 }
 
-install_scheduler() {
-  local app=$1 units existed=""
+install_daemon() {
+  local app=$1 units settled=""
   units=$(units_dir)
   mkdir -p "$units"
-  [ -f "$units/$SCHED_LABEL" ] && existed=1
+  [ -f "$units/$DAEMON_LABEL" ] || [ -n "$retired_disabled" ] && settled=1
   sed -e "s|__NAME__|$(sed_value "${NAME//%/%%}")|" \
     -e "s|__PROGRAM__|$(sed_value "$(unit_quoted "$app/$core_rel" exec)")|" \
-    -e "s|__PATH__|$(sed_value "$(unit_quoted "PATH=$(sched_path)")")|" \
-    "$here/scheduler.service.in" > "$units/$SCHED_LABEL"
+    -e "s|__PATH__|$(sed_value "$(unit_quoted "PATH=$(daemon_path)")")|" \
+    "$here/daemon.service.in" > "$units/$DAEMON_LABEL"
   if system; then
     if ! user_session; then
-      echo "No systemd user session here: start the scheduler yourself with \`$COMMAND daemon\`." >&2
+      echo "No systemd user session here: start the daemon yourself with \`$COMMAND daemon\`." >&2
       return 0
     fi
     systemctl --user daemon-reload
-    [ -z "$existed" ] && systemctl --user enable "$SCHED_LABEL"
-    systemctl --user restart "$SCHED_LABEL"
-    scheduler_notes
+    [ -z "$settled" ] && systemctl --user enable "$DAEMON_LABEL"
+    systemctl --user restart "$DAEMON_LABEL"
+    daemon_notes
   fi
-  echo "Login item: $SCHED_LABEL (log: journalctl --user -u $SCHED_LABEL)"
+  echo "Login item: $DAEMON_LABEL (log: journalctl --user -u $DAEMON_LABEL)"
 }
 
-scheduler_notes() {
+retired_disabled=""
+retire_daemon() {
+  local old=${RETIRED_DAEMON_LABEL:-} item
+  [ -n "$old" ] || return 0
+  if [ "$OS" = macos ]; then
+    item="$HOME/Library/LaunchAgents/$old.plist"
+    [ -f "$item" ] || return 0
+    if system; then
+      stop_agent "$old"
+      if disabled "$old"; then launchctl disable "$(launchd_domain)/$DAEMON_LABEL"; fi
+    fi
+    rm -f "$item" "$HOME/Library/Logs/$FOLDER/scheduler.log"
+  else
+    item="$(units_dir)/$old"
+    [ -f "$item" ] || return 0
+    if system && user_session; then
+      systemctl --user is-enabled --quiet "$old" 2>/dev/null || retired_disabled=1
+      systemctl --user disable --now "$old" 2>/dev/null || true
+    fi
+    rm -f "$item"
+  fi
+}
+
+daemon_notes() {
   local conf
   conf=$(manager_config)
   if [ "${XDG_CONFIG_HOME:-$HOME/.config}" != "${conf:-$HOME/.config}" ]; then
     echo "Note: XDG_CONFIG_HOME is ${XDG_CONFIG_HOME:-unset} here but ${conf:-unset} for systemd's user session," \
-      "so the scheduler would read another config folder than \`$COMMAND\` here. Set it the same for both" \
+      "so the daemon would read another config folder than \`$COMMAND\` here. Set it the same for both" \
       "(e.g. in ~/.config/environment.d/), log in again, and reinstall." >&2
   fi
   if { [ "$INSTALL_KIND" = server ] || ! graphical_session; } &&
     [ "$(loginctl show-user "$(id -un)" -p Linger --value 2>/dev/null)" = no ]; then
-    echo "Note: the scheduler runs only while you're logged in. To run routines when you're not," \
+    echo "Note: the daemon runs only while you're logged in. To run routines when you're not," \
       "keep your user session running: \`sudo loginctl enable-linger $(id -un)\`." >&2
   fi
 }
@@ -395,14 +420,15 @@ stop_items() {
     stop_agent "$UI_LABEL"
     stop_copies "$1/Contents/MacOS/AutonomatorUI"
     stop_copies "$1/Contents/MacOS/AutomatorUI"
-    stop_agent "$SCHED_LABEL"
+    stop_agent "$DAEMON_LABEL"
+    [ -z "${RETIRED_DAEMON_LABEL:-}" ] || stop_agent "$RETIRED_DAEMON_LABEL"
   else
     local n
     for n in autonomator automator; do
       stop_tray "$1/bin/$n-tray"
       close_windows "$1/bin/$n-windows"
     done
-    systemctl --user stop "$SCHED_LABEL" 2>/dev/null || true
+    systemctl --user stop "$DAEMON_LABEL" ${RETIRED_DAEMON_LABEL:+"$RETIRED_DAEMON_LABEL"} 2>/dev/null || true
   fi
 }
 
@@ -410,11 +436,12 @@ uninstall_app() {
   local core="$root/$core_rel"
   [ -x "$core" ] || die "$root isn't an installed $NAME (no $core_rel): nothing removed"
   stop_items "$root"
+  retire_daemon
   if [ "$OS" = macos ]; then
-    rm -f "$HOME/Library/LaunchAgents/$UI_LABEL.plist" "$HOME/Library/LaunchAgents/$SCHED_LABEL.plist"
+    rm -f "$HOME/Library/LaunchAgents/$UI_LABEL.plist" "$HOME/Library/LaunchAgents/$DAEMON_LABEL.plist"
   else
-    if system; then systemctl --user disable "$SCHED_LABEL" 2>/dev/null || true; fi
-    rm -f "$(units_dir)/$SCHED_LABEL"
+    if system; then systemctl --user disable "$DAEMON_LABEL" 2>/dev/null || true; fi
+    rm -f "$(units_dir)/$DAEMON_LABEL"
     [ -z "$UI_LABEL" ] || rm -f "$(autostart_entry)"
     remove_menu_entry
     if system; then systemctl --user daemon-reload 2>/dev/null || true; fi

@@ -17,10 +17,10 @@ After `autono update`, reconnect the server so the client sees new or changed to
 ## What Claude can do
 - Write a routine from your description (it reads `autono guide automations` first): pick its servers and tools, set its schedule and parameters, create it, check it and dry-run it to show you what it would do
 - Install templates, add plugins and try them, change settings
-- Read your routines, plugins and their tools, run history and outcomes, and explain why something failed (`doctor`)
+- Read your routines, plugins and their tools, run history and outcomes, and explain why something failed (`status --check`)
 - Run, start, stop, pause and resume routines, programs too; add and remove memories
 - Show hooks and streams, fire a hook with a sample event (a dry run first), pause and stop them
-- Show which permissions things need and what the scheduler found (`permissions list`), and have macOS ask you for one (`permissions request`): the prompt is yours to answer
+- Show which permissions things need and what the daemon found (`permissions list`), and have macOS ask you for one (`permissions request`): the prompt is yours to answer
 
 ## What stays with you
 - **Approval**: tools that change something are marked so the client asks you before calling them
@@ -28,7 +28,7 @@ After `autono update`, reconnect the server so the client sees new or changed to
 - **Programs**: Claude can't add one ([[Guides/Writing a program|Writing a program]])
 - **Hooks and streams**: Claude can't add, change or trust one ([[Guides/Writing a hook|Writing a hook]])
 - **Secrets**: a sign-in asked for by Claude opens in your browser (an OAuth page, or a local page where you type a key). Keys and tokens never pass through the chat
-- **Uninstalling** and the scheduler itself are terminal-only
+- **Uninstalling** and the daemon itself are terminal-only
 
 Everything Claude changes through the server is logged in `mcp-changes.jsonl` in the data folder (`autono paths` shows where).
 

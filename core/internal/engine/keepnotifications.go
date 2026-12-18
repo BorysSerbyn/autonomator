@@ -1,23 +1,87 @@
 package engine
 
 import (
+	"context"
 	"time"
 
 	"github.com/BorysSerbyn/autonomator/core/internal/notifications"
-	"github.com/BorysSerbyn/autonomator/core/internal/settings"
 )
 
-func notificationKeep(files Layout) notifications.Keep {
-	vals, err := (settings.Store{Path: files.Config()}).Values()
-	if err != nil {
-		return notifications.DefaultKeep
+type notesAsked struct{ Remote string }
+
+func (q *notesAsked) answer(_ context.Context, g *graph) (any, error) {
+	if q.Remote != "" {
+		if n := g.remoteNode(q.Remote); n != nil {
+			return n.notes(), nil
+		}
+		return &notifications.File{}, nil
 	}
-	return notifications.Keep{
-		Count: vals.Int("notifications.max-kept"),
-		For:   time.Duration(vals.Int("notifications.retention-days")) * 24 * time.Hour,
-	}
+	return g.notes().own(), nil
 }
 
-func addNotification(files Layout, n notifications.Notification, clock func() time.Time) (notifications.Notification, error) {
-	return notifications.Add(files.Notifications(), n, clock, notificationKeep(files))
+func (a *App) notesOf(remote string) (*notifications.File, error) {
+	return answered[*notifications.File](a, &notesAsked{Remote: remote})
+}
+
+func (a *App) Notifications() (*notifications.File, error) { return a.notesOf("") }
+
+func (a *App) ChangeNotifications(change func(f *notifications.File) error) error {
+	return a.own(func(g *graph) error { return g.notes().change(change) })
+}
+
+func (a *App) notify(n notifications.Notification, limit int, now time.Time) (notifications.Notification, error) {
+	n = notifications.New(n, now)
+	return n, a.change(&notified{Notification: n, Limit: limit})
+}
+
+type notified struct {
+	Notification notifications.Notification
+	Limit        int
+}
+
+func (c *notified) Apply(g *graph) error {
+	return g.notes().change(func(f *notifications.File) error {
+		return f.Add(c.Notification, notificationKeep(g.current().Layout), c.Limit)
+	})
+}
+
+type acknowledged struct {
+	IDs []string
+	All bool
+	At  time.Time
+}
+
+func (c *acknowledged) Apply(g *graph) error {
+	return g.notes().change(func(f *notifications.File) error {
+		_, err := f.Acknowledge(c.IDs, c.All, c.At)
+		return err
+	})
+}
+
+type delivered struct {
+	Remote string
+	IDs    []string
+	At     time.Time
+}
+
+func (c *delivered) Apply(g *graph) error {
+	if c.Remote != "" {
+		if n := g.remoteNode(c.Remote); n != nil {
+			n.change(func(st *remoteState) { st.notes.MarkDelivered(c.IDs, c.At) })
+		}
+		return nil
+	}
+	return g.notes().change(func(f *notifications.File) error {
+		f.MarkDelivered(c.IDs, c.At)
+		return nil
+	})
+}
+
+type notificationsPruned struct{ At time.Time }
+
+func (c *notificationsPruned) Apply(g *graph) error {
+	return g.notes().change(func(f *notifications.File) error {
+		f.Prune(notificationKeep(g.current().Layout), c.At)
+		return nil
+	})
 }

@@ -7,11 +7,12 @@ import (
 	"testing"
 	"time"
 
-	"github.com/BorysSerbyn/autonomator/core/internal/atomicfile"
 	"github.com/BorysSerbyn/autonomator/core/internal/config"
 	"github.com/BorysSerbyn/autonomator/core/internal/engine"
+	"github.com/BorysSerbyn/autonomator/core/internal/engine/enginetest"
 	"github.com/BorysSerbyn/autonomator/core/internal/notifications"
 	"github.com/BorysSerbyn/autonomator/core/internal/product"
+	"github.com/BorysSerbyn/autonomator/core/internal/runstatus"
 )
 
 func TestRemoteNotifications(t *testing.T) {
@@ -22,9 +23,10 @@ func TestRemoteNotifications(t *testing.T) {
 	app := addNotification(t, there, notifications.Notification{Source: notifications.SourceSystem, Title: "updated"}, now.Add(-time.Minute))
 	ask := addNotification(t, there, notifications.Notification{Source: notifications.SourceRun, Title: "ask", Body: "now", Acknowledge: true}, now.Add(-4*time.Minute))
 	mine := addNotification(t, here, notifications.Notification{Source: notifications.SourceSystem, Title: "mine"}, now.Add(-90*time.Second))
-	f, _ := notifications.Load(there.Layout.Notifications())
+	f, _ := there.Notifications()
 	f.Notifications = append(f.Notifications, notifications.Notification{ID: "gone", At: now.Add(-5 * time.Minute), Source: notifications.SourceRun, Title: "gone", Body: "b", Acknowledge: true})
-	must(t, atomicfile.WriteJSON(here.Layout.RemoteNotifications("homelab"), f))
+	enginetest.Daemon(t, cfg)
+	follow(t, here, f)
 	ids := func(args ...string) string {
 		t.Helper()
 		list := cliJSON[[]notifications.ListedNotification](t, cfg, append([]string{"notifications", "list"}, args...)...)
@@ -44,16 +46,16 @@ func TestRemoteNotifications(t *testing.T) {
 		t.Fatalf("delivered here, one no longer kept among them: %s", got)
 	}
 	cliFails(t, cfg, "gone", "notifications", "ack", q("gone"), q(ask))
-	if got := ids("--waiting"); got != q(look)+" "+q("gone") {
-		t.Fatalf("acknowledged here only once the remote did: %s", got)
+	if got := waitFor(t, func() string { return ids("--waiting") }, q(look)+" "+q("gone")); got != q(look)+" "+q("gone") {
+		t.Fatalf("acknowledged here once the remote said so: %s", got)
 	}
 	if c := cliJSON[engine.ClickOutput](t, cfg, "notifications", "open", q(look)); c.Action != "show-run" || c.Run != "homelab:r1" || !c.Acknowledged {
 		t.Fatalf("%+v", c)
 	}
-	if theirs, _ := notifications.Load(there.Layout.Notifications()); len(theirs.Waiting()) != 0 {
+	if theirs, _ := there.Notifications(); len(theirs.Waiting()) != 0 {
 		t.Fatalf("not acknowledged on the remote: %+v", theirs.Waiting())
 	}
-	if got := ids("--waiting"); got != q("gone") {
+	if got := waitFor(t, func() string { return ids("--waiting") }, q("gone")); got != q("gone") {
 		t.Fatalf("opened there, still waiting here: %s", got)
 	}
 	waits := addNotification(t, here, notifications.Notification{Source: notifications.SourceRun, Title: "waits", Body: "here", Acknowledge: true}, now)
@@ -72,16 +74,36 @@ func TestAcknowledgingAllCoversWhatListWaitingShows(t *testing.T) {
 	now := time.Now()
 	theirs := addNotification(t, there, notifications.Notification{Source: notifications.SourceRun, Title: "theirs", Body: "b", Acknowledge: true}, now.Add(-time.Minute))
 	addNotification(t, here, notifications.Notification{Source: notifications.SourceRun, Title: "mine", Body: "b", Acknowledge: true}, now)
-	f, _ := notifications.Load(there.Layout.Notifications())
-	must(t, atomicfile.WriteJSON(here.Layout.RemoteNotifications("homelab"), f))
+	f, _ := there.Notifications()
+	enginetest.Daemon(t, cfg)
+	follow(t, here, f)
 	acked := cliJSON[AckOutput](t, cfg, "notifications", "ack", "--all")
 	if got := names(acked.Acknowledged, func(n notifications.Notification) string { return n.Title }); strings.Join(got, " ") != "mine theirs" {
 		t.Fatalf("acknowledged %v", got)
 	}
-	if waiting := cliJSON[[]notifications.ListedNotification](t, cfg, "notifications", "list", "--waiting"); len(waiting) != 0 {
-		t.Fatalf("still waiting: %+v", waiting)
+	waiting := func() string {
+		return strings.Join(names(cliJSON[[]notifications.ListedNotification](t, cfg, "notifications", "list", "--waiting"), func(n notifications.ListedNotification) string { return n.ID }), " ")
 	}
-	if f, _ := notifications.Load(there.Layout.Notifications()); len(f.Waiting()) != 0 || theirs == "" {
+	if got := waitFor(t, waiting, ""); got != "" {
+		t.Fatalf("still waiting: %s", got)
+	}
+	if f, _ := there.Notifications(); len(f.Waiting()) != 0 || theirs == "" {
 		t.Fatalf("not acknowledged on the remote: %+v", f.Waiting())
+	}
+}
+
+func follow(t *testing.T, here *engine.App, f *notifications.File) {
+	t.Helper()
+	must(t, here.ChangeFollowed(engine.Followed{Remote: runstatus.Remote{Name: "homelab", State: runstatus.RemoteConnected}}, f.Notifications...))
+}
+
+func waitFor(t *testing.T, got func() string, want string) string {
+	t.Helper()
+	deadline := time.Now().Add(10 * time.Second)
+	for {
+		if g := got(); g == want || time.Now().After(deadline) {
+			return g
+		}
+		time.Sleep(50 * time.Millisecond)
 	}
 }

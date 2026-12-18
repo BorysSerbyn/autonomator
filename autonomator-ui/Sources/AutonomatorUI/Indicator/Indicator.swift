@@ -24,7 +24,6 @@ final class Indicator: NSObject, NSMenuDelegate {
     private let openNotifications: () -> Void
     private let open: (Target) -> Void
     private var status: RunStatus?
-    var remote: [HookView] = []
 
     private static let iconSize = NSSize(width: 18, height: 18)
     private static let pulseKey = "pulse"
@@ -89,7 +88,7 @@ final class Indicator: NSObject, NSMenuDelegate {
 
     private func automationsItem() -> NSMenuItem {
         let submenu = rowsMenu(SidebarSection.automations.title, all: #selector(automationsChosen))
-        let rows = MenuRow.list(mine: status?.routines ?? [], theirs: remote)
+        let rows = MenuRow.list(status?.routines ?? [])
         if rows.rows.isEmpty {
             let none = status == nil ? "Not responding" : "No automations"
             submenu.addItem(textItem(MenuTextView(text: none, lines: 1, dimmed: true)))
@@ -118,14 +117,10 @@ final class Indicator: NSObject, NSMenuDelegate {
     }
 
     private func addRows(
-        _ rows: (rows: [MenuRow?], more: Int), to menu: NSMenu, action: Selector, all: Selector,
+        _ rows: (rows: [MenuRow], more: Int), to menu: NSMenu, action: Selector, all: Selector,
         open: @escaping (Target) -> Void
     ) {
         for row in rows.rows {
-            guard let row else {
-                menu.addItem(.separator())
-                continue
-            }
             let item = NSMenuItem(title: row.name, action: action, keyEquivalent: "")
             item.target = self
             item.representedObject = row.target

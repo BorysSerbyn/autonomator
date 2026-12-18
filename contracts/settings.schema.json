@@ -134,7 +134,7 @@
   "properties": {
     "apps.keep-open": {
       "default": true,
-      "description": "Keep open the apps that automations and streams need (iMCP, say): the scheduler runs an app's start script when it isn't running and something that's on needs it. Off, setup says when one isn't running; a run still opens the apps it needs first.",
+      "description": "Keep open the apps that automations and streams need (iMCP, say): the daemon runs an app's start script when it isn't running and something that's on needs it. Off, a closed one stays closed until a run opens the apps it needs first.",
       "type": "boolean",
       "x-type": "bool"
     },
@@ -207,6 +207,12 @@
       "x-type": "percent",
       "x-unit": "%"
     },
+    "mcp.connect": {
+      "default": true,
+      "description": "Connect Claude Code or Codex, when it's the backend, to the app's MCP server, so its sessions can use the app: the daemon adds the server to its config when it's missing. Off, its config is left as it is.",
+      "type": "boolean",
+      "x-type": "bool"
+    },
     "memories.max-chars": {
       "default": 4000,
       "description": "How much each memories file may hold (every automation's, and each automation's own): what a run's prompt gets, kept small. Past it, `memory add` asks to compact first.",
@@ -245,7 +251,7 @@
     },
     "update.auto": {
       "default": true,
-      "description": "Install new releases by themselves, as soon as no automation is running (the scheduler checks every hour). A notification says when one is installed, or failed.",
+      "description": "Install new releases by themselves, as soon as no automation is running (the daemon checks every hour). A notification says when one is installed, or failed.",
       "type": "boolean",
       "x-type": "bool"
     },
@@ -271,6 +277,7 @@
     "notifications.max-kept",
     "notifications.retention-days",
     "runs.failure-notifications",
+    "mcp.connect",
     "apps.keep-open",
     "remotes.other-apps",
     "update.auto",

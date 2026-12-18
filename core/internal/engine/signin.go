@@ -1,10 +1,12 @@
 package engine
 
 import (
+	"context"
+	"errors"
 	"fmt"
 	"slices"
 	"strings"
-	"sync"
+	"sync/atomic"
 
 	"github.com/BorysSerbyn/autonomator/core/internal/said"
 
@@ -40,7 +42,8 @@ func (a *App) secretEnv(secretPrefix, name string, secrets []programs.Secret, va
 
 type SignIn struct{ name string }
 
-func (s SignIn) Name() string { return s.name }
+func (s SignIn) Name() string           { return s.name }
+func (SignIn) Target() runstatus.Target { return runstatus.Target{Action: "show-setup"} }
 
 func (SignIn) outcome() runstatus.Outcome { return runstatus.OutcomeNeedsReauth }
 func (SignIn) untrusted(*App) said.Text   { return said.Text{} }
@@ -50,39 +53,82 @@ func (s SignIn) describe(a *App, r *DependencyFacts) {
 	r.SignIn = &v
 }
 
-func (s SignIn) Unmet(a *App, _ bool) *problem.Problem {
-	if v := s.view(a, dependents{}); !v.SignedIn && v.Problem == "" {
-		return &problem.Problem{What: said.T("needs the " + s.name + " sign-in"), Fix: v.Fix}
+type signInObject struct {
+	def   SignIn
+	state atomic.Pointer[signInReading]
+}
+
+type signInReading struct {
+	signIn signin.SignIn
+	found  bool
+	state  signin.State
+}
+
+func (s SignIn) object() object { return &signInObject{def: s} }
+
+func (o *signInObject) Name() string             { return o.def.name }
+func (o *signInObject) Target() runstatus.Target { return o.def.Target() }
+func (o *signInObject) Below() []Node            { return nil }
+func (o *signInObject) definition() Dependency   { return o.def }
+
+func (o *signInObject) gather(ctx context.Context, a *App) error {
+	if o.state.Load() != nil {
+		return nil
+	}
+	return readSignIn(ctx, a, o)
+}
+
+func readSignIn(_ context.Context, a *App, n Node) error {
+	o := n.(*signInObject)
+	set := a.SignIns()
+	x, found := set.Find(o.def.name)
+	st := signin.State{SignedIn: true}
+	if found {
+		st = set.State(x)
+	}
+	if st.Problem != "" {
+		if was := o.state.Load(); was != nil {
+			st.SignedIn, st.Stored = was.state.SignedIn, was.state.Stored
+		} else {
+			st.SignedIn = true
+		}
+	}
+	o.state.Store(&signInReading{signIn: x, found: found, state: st})
+	if st.Problem != "" {
+		return errors.New(st.Problem)
 	}
 	return nil
 }
 
-func (a *App) signInSet() *signin.Set {
-	a.passMu.Lock()
-	defer a.passMu.Unlock()
-	if a.knownSignIns == nil {
-		set := a.SignIns()
-		var wg sync.WaitGroup
-		for _, x := range set.List {
-			wg.Go(func() { a.signIns.LoadOrStore(x.Name, set.State(x)) })
-		}
-		wg.Wait()
-		a.knownSignIns = set
+func (o *signInObject) Problems() []problem.Problem {
+	if r := o.state.Load(); r != nil && r.found && !r.state.SignedIn {
+		return []problem.Problem{{What: said.T(o.def.name + " isn't signed in"), Fix: SignInFix(o.def.name), Severity: problem.Error, Setup: true, Blocks: true}}
 	}
-	return a.knownSignIns
+	return nil
 }
 
-func (s SignIn) View(a *App) SignInFacts { return s.view(a, a.dependents()) }
+func (g *graph) signIn(name string) *signInReading {
+	g.mu.Lock()
+	o, _ := g.kept[objectKey(SignIn{name})].(*signInObject)
+	g.mu.Unlock()
+	if o == nil {
+		return nil
+	}
+	return o.state.Load()
+}
+
+func everySignIn(a *App) Dependencies {
+	var ds Dependencies
+	for _, x := range a.SignIns().List {
+		ds.Add(SignIn{x.Name}, false)
+	}
+	return ds
+}
 
 func (s SignIn) view(a *App, users dependents) SignInFacts {
 	v := SignInFacts{Name: s.name, SignedIn: true, Fix: SignInFix(s.name), Dependents: users.on(s)}
-	set := a.signInSet()
-	if x, ok := set.Find(s.name); ok {
-		st, ok := a.signIns.Load(s.name)
-		if !ok {
-			st, _ = a.signIns.LoadOrStore(s.name, set.State(x))
-		}
-		v.SignedIn, v.Problem, v.AccountOf, v.Kind = st.(signin.State).SignedIn, st.(signin.State).Problem, x.AccountOf, x.Kind
+	if r := a.held().signIn(s.name); r != nil && r.found {
+		v.SignedIn, v.Problem, v.AccountOf, v.Kind = r.state.SignedIn && r.state.Problem == "", r.state.Problem, r.signIn.AccountOf, r.signIn.Kind
 	}
 	if !v.SignedIn {
 		v.Actions.add("sign-in", "", s.name)
@@ -92,21 +138,28 @@ func (s SignIn) view(a *App, users dependents) SignInFacts {
 
 func SignInFix(name string) said.Text { return said.T(said.Cmd("auth", "login", name)) }
 
-func (a *App) SignInViews() []SignInFacts {
+type signInsAsked struct{}
+
+func (a *App) SignInViews() ([]SignInFacts, error) {
+	return answered[[]SignInFacts](a, &signInsAsked{})
+}
+
+func (*signInsAsked) answer(_ context.Context, g *graph) (any, error) {
+	a := g.current()
 	set, users := a.SignIns(), a.dependents()
-	var out []SignInFacts
+	out := []SignInFacts{}
 	for _, x := range set.List {
-		if set.Listed(x) {
+		if r := g.signIn(x.Name); r != nil && x.Listed(r.state) {
 			out = append(out, SignIn{x.Name}.view(a, users))
 		}
 	}
-	return out
+	return out, users.err
 }
 
 func (a *App) SignIns() *signin.Set {
 	set := a.signInsBeside()
 	for _, st := range stores {
-		installations, _, _ := st.load(a.Layout)
+		installations, _, _ := a.installed(st)
 		for _, x := range installations {
 			if secs := x.secrets(); len(secs) > 0 {
 				s := signin.SignIn{Name: x.Name(), Kind: x.secretPrefix()}

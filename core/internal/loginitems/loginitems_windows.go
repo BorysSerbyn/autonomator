@@ -23,7 +23,7 @@ import (
 )
 
 func Labels() map[string]string {
-	return map[string]string{"ui": product.Command + "-tray", "scheduler": product.Command + "-scheduler"}
+	return map[string]string{"ui": product.Command + "-tray", "daemon": product.Command + "-daemon"}
 }
 
 const (
@@ -111,7 +111,7 @@ const UIName = "tray app"
 
 var frontendExecutables = []string{"autonomator-tray.exe", "autonomator-windows.exe"}
 
-func schedulerData() (string, error) {
+func daemonData() (string, error) {
 	cfg, err := config.DefaultPath()
 	if err != nil {
 		return "", err
@@ -119,18 +119,18 @@ func schedulerData() (string, error) {
 	return filepath.Dir(cfg), nil
 }
 
-func SchedulerLog(dataDir string) string { return filepath.Join(dataDir, "scheduler.log") }
+func DaemonLog(dataDir string) string { return filepath.Join(dataDir, "daemon.log") }
 
-func SchedulerPIDFile(dataDir string) string { return filepath.Join(dataDir, "scheduler.pid") }
+func DaemonPIDFile(dataDir string) string { return filepath.Join(dataDir, "daemon.pid") }
 
 func StopEventName(lockPath string) string {
 	sum := sha256.Sum256([]byte(strings.ToLower(filepath.Clean(lockPath))))
-	return `Local\` + product.BundleID() + ".Scheduler.Stop." + hex.EncodeToString(sum[:8])
+	return `Local\` + product.BundleID() + ".Daemon.Stop." + hex.EncodeToString(sum[:8])
 }
 
 func daemonLock(dataDir string) string { return filepath.Join(dataDir, "daemon.lock") }
 
-func startLock(dataDir string) string { return filepath.Join(dataDir, "scheduler-start.lock") }
+func startLock(dataDir string) string { return filepath.Join(dataDir, "daemon-start.lock") }
 
 func WritePID(path string) error { return os.WriteFile(path, []byte(strconv.Itoa(os.Getpid())), 0o600) }
 
@@ -149,28 +149,28 @@ func readPID(path string) (uint32, error) {
 	return uint32(pid), err
 }
 
-var scheduler schedulerOS = winScheduler{}
+var daemon daemonOS = winDaemon{}
 
-type schedulerOS interface {
+type daemonOS interface {
 	up(lock string) bool
 	spawn(dataDir string) error
 	ask(lock string) bool
 	end(pid uint32) error
 }
 
-func isSchedulerRunning(string) (bool, error) {
-	data, err := schedulerData()
+func isDaemonRunning(string) (bool, error) {
+	data, err := daemonData()
 	if err != nil {
 		return false, err
 	}
-	return scheduler.up(daemonLock(data)), nil
+	return daemon.up(daemonLock(data)), nil
 }
 
-var schedulerWait = 15 * time.Second
+var daemonWait = 15 * time.Second
 
 func waitUp(lock string, up bool) bool {
-	for deadline := time.Now().Add(schedulerWait); ; {
-		if scheduler.up(lock) == up {
+	for deadline := time.Now().Add(daemonWait); ; {
+		if daemon.up(lock) == up {
 			return true
 		}
 		if time.Now().After(deadline) {
@@ -180,8 +180,8 @@ func waitUp(lock string, up bool) bool {
 	}
 }
 
-func startScheduler(string) error {
-	data, err := schedulerData()
+func startDaemon(string) error {
+	data, err := daemonData()
 	if err != nil {
 		return err
 	}
@@ -194,47 +194,47 @@ func startScheduler(string) error {
 	}
 	defer unlock()
 	lock := daemonLock(data)
-	if scheduler.up(lock) {
+	if daemon.up(lock) {
 		return nil
 	}
-	if err := scheduler.spawn(data); err != nil {
-		return fmt.Errorf("starting the scheduler: %w", err)
+	if err := daemon.spawn(data); err != nil {
+		return fmt.Errorf("starting the daemon: %w", err)
 	}
 	if !waitUp(lock, true) {
-		return fmt.Errorf("the scheduler didn't start: see %s", SchedulerLog(data))
+		return fmt.Errorf("the daemon didn't start: see %s", DaemonLog(data))
 	}
 	return nil
 }
 
-func stopScheduler(string) error {
-	data, err := schedulerData()
+func stopDaemon(string) error {
+	data, err := daemonData()
 	if err != nil {
 		return err
 	}
 	lock := daemonLock(data)
-	if scheduler.ask(lock) && waitUp(lock, false) || !scheduler.up(lock) {
+	if daemon.ask(lock) && waitUp(lock, false) || !daemon.up(lock) {
 		return nil
 	}
-	pid, err := readPID(SchedulerPIDFile(data))
+	pid, err := readPID(DaemonPIDFile(data))
 	if err != nil {
-		return fmt.Errorf("the scheduler didn't stop, and its PID can't be read: %w", err)
+		return fmt.Errorf("the daemon didn't stop, and its PID can't be read: %w", err)
 	}
-	if err := scheduler.end(pid); err != nil {
-		return fmt.Errorf("ending the scheduler (PID %d): %w", pid, err)
+	if err := daemon.end(pid); err != nil {
+		return fmt.Errorf("ending the daemon (PID %d): %w", pid, err)
 	}
 	return nil
 }
 
-type winScheduler struct{}
+type winDaemon struct{}
 
-func (winScheduler) up(lock string) bool { return winproc.EventExists(StopEventName(lock)) }
+func (winDaemon) up(lock string) bool { return winproc.EventExists(StopEventName(lock)) }
 
-func (winScheduler) spawn(data string) error {
+func (winDaemon) spawn(data string) error {
 	exe, err := os.Executable()
 	if err != nil {
 		return err
 	}
-	log, err := os.OpenFile(SchedulerLog(data), os.O_APPEND|os.O_CREATE|os.O_WRONLY, 0o600)
+	log, err := os.OpenFile(DaemonLog(data), os.O_APPEND|os.O_CREATE|os.O_WRONLY, 0o600)
 	if err != nil {
 		return err
 	}
@@ -244,7 +244,7 @@ func (winScheduler) spawn(data string) error {
 	return winproc.StartDetached(cmd)
 }
 
-func (winScheduler) ask(lock string) bool {
+func (winDaemon) ask(lock string) bool {
 	name, err := windows.UTF16PtrFromString(StopEventName(lock))
 	if err != nil {
 		return false
@@ -257,14 +257,14 @@ func (winScheduler) ask(lock string) bool {
 	return windows.SetEvent(ev) == nil
 }
 
-func (winScheduler) end(pid uint32) error {
+func (winDaemon) end(pid uint32) error {
 	exe, err := os.Executable()
 	if err != nil {
 		return err
 	}
 	image := winproc.ImagePath(pid)
 	if !strings.HasPrefix(strings.ToLower(filepath.Base(image)), strings.ToLower(filepath.Base(exe))) {
-		return fmt.Errorf("process %d isn't the scheduler (%s)", pid, image)
+		return fmt.Errorf("process %d isn't the daemon (%s)", pid, image)
 	}
 	since, _ := winproc.Created(pid)
 	if err := winproc.Terminate(pid); err != nil {

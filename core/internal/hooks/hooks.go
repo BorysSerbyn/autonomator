@@ -26,7 +26,7 @@ func (o On) String() string {
 
 func (o On) When() string { return "When " + o.String() }
 
-type Hook struct {
+type Definition struct {
 	Name        string
 	Dir, Path   string
 	Description string
@@ -50,12 +50,12 @@ type Broken struct {
 }
 
 type Folder struct {
-	Hooks    []Hook
+	Hooks    []Definition
 	Broken   []Broken
 	Partials *prompts.Set
 }
 
-func (r Hook) Settings(prefix string) []settings.Setting {
+func (r Definition) Settings(prefix string) []settings.Setting {
 	enabled := settings.ScheduleEnabled
 	if r.On != nil {
 		enabled = settings.EventEnabled
@@ -70,14 +70,14 @@ func (r Hook) Settings(prefix string) []settings.Setting {
 	return out
 }
 
-func (r Hook) triggerFields() []settings.Field {
+func (r Definition) triggerFields() []settings.Field {
 	if r.On != nil {
 		return settings.EventFields
 	}
 	return settings.ScheduleFields
 }
 
-func RequireOutcome(r Hook) error {
+func RequireOutcome(r Definition) error {
 	if r.Prompt == nil {
 		return nil
 	}

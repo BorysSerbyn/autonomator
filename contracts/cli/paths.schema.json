@@ -48,7 +48,7 @@
         },
         "staleTitle": {
           "type": "string",
-          "description": "StaleTitle and StaleText say that the scheduler isn't updating its\nstatus, above its list."
+          "description": "StaleTitle and StaleText say that the daemon isn't updating its\nstatus, above its list."
         },
         "staleText": {
           "type": "string"
@@ -124,15 +124,12 @@
     "streams": {
       "type": "string"
     },
-    "runStatus": {
-      "type": "string"
-    },
     "history": {
       "type": "string"
     },
-    "notifications": {
+    "state": {
       "type": "string",
-      "description": "Notifications is the app's own notifications file."
+      "description": "State is where the daemon saves what must outlive a restart: runs, trust,\nnotifications."
     },
     "mcpChanges": {
       "type": "string",
@@ -160,9 +157,8 @@
     "config",
     "data",
     "automations",
-    "runStatus",
     "history",
-    "notifications",
+    "state",
     "mcpChanges",
     "frontendLog",
     "sections"

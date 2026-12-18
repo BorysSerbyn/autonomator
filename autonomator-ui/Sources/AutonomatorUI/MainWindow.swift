@@ -129,7 +129,7 @@ final class MainWindow: NSObject, NSWindowDelegate, ObservableObject {
         case .setup:
             guard setupModel == nil else { return false }
             let model = SetupViewModel(
-                cli: cli, openRoutine: { [weak self] in self?.push($0) }, changed: changed)
+                cli: cli, open: { [weak self] in self?.open($0, pushing: true) }, changed: changed)
             model.granted = { [weak self] in bringToFront(self?.window) }
             setupModel = model
         case .settings:

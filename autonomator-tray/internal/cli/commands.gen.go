@@ -411,20 +411,6 @@ func (c CLI) Daemon() error {
 	return c.perform(args, trailing)
 }
 
-type DoctorFlags struct {
-	Local bool
-}
-
-func (c CLI) Doctor(f DoctorFlags) (contract.DoctorOutput, error) {
-	args := []string{"doctor"}
-	if f.Local {
-		args = append(args, "--local")
-	}
-	var trailing []string
-	var out contract.DoctorOutput
-	return out, c.answer(&out, args, trailing)
-}
-
 func (c CLI) Events() error {
 	args := []string{"events"}
 	var trailing []string
@@ -977,9 +963,23 @@ func (c CLI) Start(routine string, f StartFlags) (contract.StartOutput, error) {
 	return out, c.answer(&out, args, trailing)
 }
 
-func (c CLI) Status() (contract.RunStatus, error) {
+type StatusFlags struct {
+	Check  bool
+	Detail string
+}
+
+func (c CLI) Status(name string, f StatusFlags) (contract.RunStatus, error) {
 	args := []string{"status"}
+	if f.Check {
+		args = append(args, "--check")
+	}
+	if f.Detail != "" {
+		args = append(args, "--detail", f.Detail)
+	}
 	var trailing []string
+	if name != "" {
+		trailing = append(trailing, name)
+	}
 	var out contract.RunStatus
 	return out, c.answer(&out, args, trailing)
 }
@@ -1009,6 +1009,14 @@ func (c CLI) StreamsAdd(stream string, f StreamsAddFlags) (contract.Change, erro
 
 func (c CLI) StreamsDelete(stream string) (contract.Change, error) {
 	args := []string{"streams", "delete"}
+	var trailing []string
+	trailing = append(trailing, stream)
+	var out contract.Change
+	return out, c.answer(&out, args, trailing)
+}
+
+func (c CLI) StreamsDismiss(stream string) (contract.Change, error) {
+	args := []string{"streams", "dismiss"}
 	var trailing []string
 	trailing = append(trailing, stream)
 	var out contract.Change
@@ -1105,7 +1113,9 @@ func (c CLI) TemplatesInstall(template string, f TemplatesInstallFlags) (contrac
 		args = append(args, "--set", v)
 	}
 	var trailing []string
-	trailing = append(trailing, template)
+	if template != "" {
+		trailing = append(trailing, template)
+	}
 	var out contract.InstallOutput
 	return out, c.answer(&out, args, trailing)
 }

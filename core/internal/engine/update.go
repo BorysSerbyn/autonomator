@@ -53,15 +53,17 @@ func (p UpdatePlan) Note() string {
 	return BuildNote
 }
 
-func (a *App) PlanUpdate(ctx context.Context) (UpdatePlan, error) {
-	plan, err := a.planUpdate(ctx)
-	if rerr := update.RecordCheck(a.Layout.UpdateAuto(), plan.Tag, plan.Downloads(), err, time.Now()); rerr != nil {
-		logf("update: %v", rerr)
+func (a *App) planUpdate(ctx context.Context) (UpdatePlan, error) {
+	plan, err := a.findUpdate(ctx)
+	read := &releaseRead{update.Reading{At: time.Now(), Latest: plan.Tag, Downloadable: plan.Downloads()}}
+	if err != nil {
+		read.Error = err.Error()
 	}
+	_ = a.change(read)
 	return plan, err
 }
 
-func (a *App) planUpdate(ctx context.Context) (UpdatePlan, error) {
+func (a *App) findUpdate(ctx context.Context) (UpdatePlan, error) {
 	src := ReleaseSource(ctx)
 	rel, err := src.Latest(ctx)
 	if err != nil {
@@ -155,29 +157,6 @@ type UpdateFacts struct {
 	Progress         UpdateProgress
 }
 
-func (a *App) UpdateStatus(now time.Time) (UpdateFacts, error) {
-	st, err := update.LoadAuto(a.Layout.UpdateAuto())
-	if err != nil {
-		return UpdateFacts{}, err
-	}
-	out := UpdateFacts{
-		Current: product.Version, Development: Development(), Setting: AutoUpdateSetting,
-		AutomaticBlocked: autoBlocked(),
-		CheckedAt:        st.CheckedAt, CheckError: st.CheckError,
-		Latest: st.Latest, UpdateAvailable: update.Newer(product.Version, st.Latest),
-	}
-	if vals, err := a.Settings(); err == nil {
-		out.Automatic = vals.Bool(AutoUpdateSetting)
-	}
-	if out.Progress, err = a.UpdateProgress(now); err != nil {
-		return out, err
-	}
-	if out.Automatic && out.AutomaticBlocked == "" && out.UpdateAvailable && out.Progress.State != update.StateInstalling {
-		out.Waiting = st.Waiting
-	}
-	return out, nil
-}
-
 func (a *App) ReleaseNotes(ctx context.Context, tag string) (update.Notes, error) {
 	if tag == "" {
 		if Development() {
@@ -206,7 +185,17 @@ var updateCommand = func(a *App, env []string) (*exec.Cmd, error) {
 	return cmd, nil
 }
 
-func (a *App) StartDetachedUpdate(automatic bool) error {
+func (a *App) StartDetachedUpdate(tag string, automatic bool) error {
+	started := update.NewReporter(a.Layout.UpdateProgress(), "Starting the update")
+	started.Tag(tag)
+	err := a.startDetachedUpdate(automatic)
+	if err != nil {
+		started.Finish("", err)
+	}
+	return err
+}
+
+func (a *App) startDetachedUpdate(automatic bool) error {
 	env := []string{DetachedUpdateEnv + "=1"}
 	if automatic {
 		env = append(env, AutoUpdateEnv+"=1")
@@ -215,18 +204,18 @@ func (a *App) StartDetachedUpdate(automatic bool) error {
 	if err != nil {
 		return err
 	}
-	logf, err := os.OpenFile(a.Layout.UpdateLog(), os.O_APPEND|os.O_CREATE|os.O_WRONLY, 0o600)
+	log, err := os.OpenFile(a.Layout.UpdateLog(), os.O_APPEND|os.O_CREATE|os.O_WRONLY, 0o600)
 	if err != nil {
 		return err
 	}
-	defer func() { _ = logf.Close() }()
-	cmd.Stdout, cmd.Stderr = logf, logf
+	defer func() { _ = log.Close() }()
+	cmd.Stdout, cmd.Stderr = log, log
 	return startDetached(cmd, a.Layout.UpdateLog())
 }
 
 func (a *App) recordUpdate(title, body string) {
 	n := notifications.Notification{Source: notifications.SourceSystem, Target: runstatus.Target{Action: "show-updates"}, Title: title, Body: body}
-	if _, err := addNotification(a.Layout, n, time.Now); err != nil {
+	if _, err := a.notify(n, 0, time.Now()); err != nil {
 		fmt.Fprintln(os.Stderr, "warning: could not record a notification:", err)
 	}
 }
@@ -338,7 +327,7 @@ func (a *App) Update(ctx context.Context, r UpdateRequest) (UpdateOutput, error)
 		}
 		return UpdateOutput{}, err
 	}
-	plan, err := a.PlanUpdate(ctx)
+	plan, err := a.planUpdate(ctx)
 	if err != nil {
 		return failed(err)
 	}
@@ -362,10 +351,7 @@ func (a *App) Update(ctx context.Context, r UpdateRequest) (UpdateOutput, error)
 		}
 	}
 	if res.UpdateAvailable && !r.Check && r.Detach {
-		started := update.NewReporter(a.Layout.UpdateProgress(), "Starting the update")
-		started.Tag(latest)
-		if err := a.StartDetachedUpdate(false); err != nil {
-			started.Finish("", err)
+		if err := a.StartDetachedUpdate(latest, false); err != nil {
 			return UpdateOutput{}, err
 		}
 		res.Started, res.InProgress = true, true

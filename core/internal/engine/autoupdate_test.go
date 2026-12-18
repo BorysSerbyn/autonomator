@@ -9,20 +9,18 @@ import (
 	"testing"
 	"time"
 
+	"github.com/BorysSerbyn/autonomator/core/internal/atomicfile"
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/update"
-	"github.com/BorysSerbyn/autonomator/core/internal/notifications"
 	"github.com/BorysSerbyn/autonomator/core/internal/product"
 	"github.com/BorysSerbyn/autonomator/core/internal/runstatus"
 )
 
-func TestAutoUpdatePass(t *testing.T) {
+func TestUpdatesInstallThemselves(t *testing.T) {
 	a := testApp(t)
 	t.Setenv("INVOCATION_ID", "")
-	origAuto, origBlocked, origCmd, origVersion := autoUpdates, autoBlocked, updateCommand, product.Version
-	t.Cleanup(func() {
-		autoUpdates, autoBlocked, updateCommand, product.Version = origAuto, origBlocked, origCmd, origVersion
-	})
-	autoUpdates, product.Version = true, "1.0.0"
+	origBlocked, origCmd, origVersion := autoBlocked, updateCommand, product.Version
+	t.Cleanup(func() { autoBlocked, updateCommand, product.Version = origBlocked, origCmd, origVersion })
+	product.Version = "1.0.0"
 	blocked := ""
 	autoBlocked = func() string { return blocked }
 	var started [][]string
@@ -35,75 +33,70 @@ func TestAutoUpdatePass(t *testing.T) {
 		return exec.Command(os.Args[0], "-test.run=^$"), nil
 	}
 	now := time.Now()
-	if err := update.RecordCheck(a.Layout.UpdateAuto(), "v2.0.0", true, nil, now.Add(-time.Minute)); err != nil {
+	if err := a.change(&releaseRead{update.Reading{At: now, Latest: "v2.0.0", Downloadable: true}}); err != nil {
 		t.Fatal(err)
 	}
-	u := newAutoUpdater()
-	state := func() update.AutoState {
+	install := func() {
 		t.Helper()
-		st, err := update.LoadAuto(a.Layout.UpdateAuto())
-		if err != nil {
-			t.Fatal(err)
-		}
-		return st
+		_ = installUpdate(context.Background(), a)
+	}
+	waiting := func() string {
+		t.Helper()
+		return ok(a.UpdateStatus())(t).Waiting
 	}
 
 	running := runstatus.Run{StartedAt: now, Outcome: runstatus.OutcomeRunning}
-	if err := runstatus.Record(a.Layout.RunStatus(), "standup", runstatus.Shown{Section: "routines", SectionTitle: "Routine", Noun: "routine", Icon: "clock"}, running, now); err != nil {
-		t.Fatal(err)
-	}
-	u.pass(context.Background(), a, now)
-	if len(started) != 0 || !strings.Contains(state().Waiting, "standup is running") {
-		t.Fatalf("while running: started %v, %+v", started, state())
+	writeUntrusted(t, a, "standup", "")
+	recordRan(t, a, "standup", running)
+	install()
+	if len(started) != 0 || !strings.Contains(waiting(), "standup is running") {
+		t.Fatalf("while running: started %v, waiting %q", started, waiting())
 	}
 	finished := now
 	running.Outcome, running.FinishedAt = runstatus.OutcomeSuccess, &finished
-	if err := runstatus.Record(a.Layout.RunStatus(), "standup", runstatus.Shown{Section: "routines", SectionTitle: "Routine", Noun: "routine", Icon: "clock"}, running, now); err != nil {
-		t.Fatal(err)
-	}
+	recordRan(t, a, "standup", running)
 
 	blocked = "a development build"
-	u.pass(context.Background(), a, now)
+	install()
 	if len(started) != 0 {
 		t.Fatalf("blocked: started %v", started)
 	}
 	blocked = ""
 
-	u.pass(context.Background(), a, now)
-	u.pass(context.Background(), a, now.Add(time.Minute))
-	if len(started) != 1 || !strings.Contains(strings.Join(started[0], " "), AutoUpdateEnv+"=1") || state().Tried != "v2.0.0" {
-		t.Fatalf("quiet: started %v, %+v", started, state())
-	}
-	if st := state(); !strings.Contains(st.Waiting, "didn't finish") {
-		t.Fatalf("after a try: %+v", st)
+	install()
+	install()
+	if len(started) != 1 || !strings.Contains(strings.Join(started[0], " "), AutoUpdateEnv+"=1") {
+		t.Fatalf("quiet: started %v", started)
 	}
 
 	startErr = errors.New("no executable")
-	u.pass(context.Background(), a, now.Add(25*time.Hour))
-	f, err := notifications.Load(a.Layout.Notifications())
-	if err != nil {
+	long := now.Add(-25 * time.Hour)
+	if err := atomicfile.WriteJSON(a.Layout.UpdateProgress(), update.Progress{Tag: "v2.0.0", StartedAt: long, UpdatedAt: long, FinishedAt: &long, Error: "it failed"}); err != nil {
 		t.Fatal(err)
 	}
-	list := f.Notifications
+	install()
+	list := ok(a.Notifications())(t).Notifications
 	if len(started) != 2 || len(list) != 1 || list[0].Action != "show-updates" || !strings.Contains(list[0].Title, "v2.0.0") ||
 		!strings.Contains(list[0].Body, "keeps working") {
 		t.Fatalf("couldn't start: started %v, %+v", started, list)
+	}
+	install()
+	if len(started) != 2 || !strings.Contains(waiting(), "didn't finish") {
+		t.Fatalf("after it couldn't start: started %v, waiting %q", started, waiting())
 	}
 }
 
 func TestRunning(t *testing.T) {
 	now := time.Now()
 	old := now.Add(-time.Hour)
-	s := &runstatus.Status{
-		Entries: []runstatus.Entry{
-			{Name: "a", LastRun: &runstatus.Run{StartedAt: old, Deadline: &old, Outcome: runstatus.OutcomeRunning}},
-			{Name: "b", LastRun: &runstatus.Run{StartedAt: now, Outcome: runstatus.OutcomeQueued}},
-		},
-	}
+	s := &runstatus.Facts{Hooks: map[string]runstatus.Ran{
+		"a": {LastRun: &runstatus.Run{StartedAt: old, Deadline: &old, Outcome: runstatus.OutcomeRunning}},
+		"b": {LastRun: &runstatus.Run{StartedAt: now, Outcome: runstatus.OutcomeQueued}},
+	}}
 	if busy := running(s, now); busy != "" {
 		t.Fatalf("stuck or queued: %q", busy)
 	}
-	s.Entries = []runstatus.Entry{{Name: "h", LastRun: &runstatus.Run{StartedAt: now, Outcome: runstatus.OutcomeRunning}}}
+	s.Hooks = map[string]runstatus.Ran{"h": {LastRun: &runstatus.Run{StartedAt: now, Outcome: runstatus.OutcomeRunning}}}
 	if busy := running(s, now); busy != "h is running" {
 		t.Fatalf("a hook running: %q", busy)
 	}

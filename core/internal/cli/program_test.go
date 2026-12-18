@@ -26,8 +26,9 @@ func programSource(t *testing.T, desc, body string) string {
 func TestProgramCommands(t *testing.T) {
 	a := enginetest.Fixture(t, map[string]string{"standup": "queue"}, nil)
 	cfg := a.Layout.Config()
+	enginetest.Daemon(t, cfg)
 	desc := programSource(t, "description: Backs up my notes\nexecutable: ./prog\nwrites: true\nschedule: \"0 9 * * *\"\n"+
-		"secrets:\n  - name: api-token\n", "echo \"args: $*\"\necho 'Copied 3 files' > \"$PA_RESULT\"\n")
+		"secrets:\n  - name: api-token\n", "echo \"args: $*\"\necho 'copying' >&2\necho 'Copied 3 files' > \"$PA_RESULT\"\n")
 	for want, args := range map[string][]string{
 		"already exists": {"automations", "create", "standup", "--from", desc},
 		"--kind llm":     {"automations", "create", "backup", "--kind", "llm", "--from", desc},
@@ -51,11 +52,15 @@ func TestProgramCommands(t *testing.T) {
 	cliSays(t, cfg, "Resumed backup", "routines", "trust", "backup", "--yes", "--resume")
 	cliFails(t, cfg, "", "run", "backup")
 	must(t, enginetest.Secrets.Set(engine.SecretKey("program", "backup", "api-token"), "tok"))
+	must(t, a.Changed())
 	if ran := cliJSON[RunOutput](t, cfg, "run", "backup", "--dry-run"); ran.Program == nil || !strings.Contains(ran.Program.Output, "args: --dry-run") {
 		t.Fatalf("%+v", ran)
 	}
 	if ran := cliJSON[RunOutput](t, cfg, "run", "backup"); ran.Program.Summary != "Copied 3 files" {
 		t.Fatalf("%+v", ran.Program)
+	}
+	if out, err := cli(t, cfg, "run", "backup"); err != nil || !strings.Contains(out, "copying") {
+		t.Fatalf("its output didn't come back as it ran: %v\n%s", err, out)
 	}
 	cliFails(t, cfg, "--since", "runs", "backup", "--since", "soon")
 	if runs := cliJSON[history.RunsPage](t, cfg, "runs", "backup", "--since", "1h").Runs; len(runs) == 0 || runs[0].Reason != "Copied 3 files" {

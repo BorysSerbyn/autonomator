@@ -4,7 +4,7 @@ A **remote** is Autonomator on another machine (a server, or another macOS or Li
 
 ## Before you add one
 - **Versions that speak the same protocol** on both: a remote on another shows as incompatible until the older one updates (each install updates itself; `autono update` does it now). The remote can be another app built on the same engine (its name shows with its version), unless `remotes.other-apps` is off
-- **SSH from your machine to the remote with a key**, with no password or prompt: the scheduler runs `ssh` as you, with your SSH config (`~/.ssh/config`), keys and agent, and can't answer questions. A key with a passphrase works only through an SSH agent the scheduler can reach
+- **SSH from your machine to the remote with a key**, with no password or prompt: the daemon runs `ssh` as you, with your SSH config (`~/.ssh/config`), keys and agent, and can't answer questions. A key with a passphrase works only through an SSH agent the daemon can reach
 - **The remote's host key known**: the app never accepts a new or changed one for you. Connect once yourself and check it:
 
 ```sh
@@ -32,7 +32,7 @@ autono remotes check [homelab]      # connect now and say how it answered
 autono remotes remove homelab       # forget it (nothing changes on the remote)
 ```
 
-`remotes check` also says when the scheduler can't reach your SSH agent.
+`remotes check` also says when the daemon can't reach your SSH agent.
 
 ## Limit what the key can do
 Anyone who can SSH in as the user the remote is installed under can use it: there are no accounts of the app's own. To keep the key your desktop uses from doing anything else on the remote, `remotes add` prints the options that limit it, such as:
@@ -83,7 +83,7 @@ Each is done by the remote, as if you'd typed it there; a run you start keeps go
 ## Its status
 A remote's problems are yours: one that's red makes your dot red, and one waiting for an acknowledgement makes it yellow. Its reasons are listed under its name, each opening what it's about.
 
-**Unreachable is red**: a remote you can't reach (rebooting or down), one on an incompatible version, or one whose scheduler isn't running is red within a minute, with a reason saying which and why. `autono doctor` checks each remote, with its own problems (`--local` leaves them out); for one that can't be reached, try `ssh` to it yourself, then `autono remotes check <name>`.
+**Unreachable is red**: a remote you can't reach (rebooting or down), one on an incompatible version, or one whose daemon isn't running is red within a minute, with a reason saying which and why. `autono doctor` lists each remote's problems with yours (`--local` leaves them out); for one that can't be reached, try `ssh` to it yourself, then `autono remotes check <name>`.
 
 **Windows can't be a remote yet**: a Windows machine is refused as incompatible. A Windows desktop can add remotes.
 

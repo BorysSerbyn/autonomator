@@ -29,7 +29,8 @@
             "trust",
             "install",
             "connect",
-            "show"
+            "show",
+            "set"
           ]
         },
         "label": {
@@ -54,6 +55,10 @@
         "help": {
           "type": "string",
           "description": "Help is its button's tooltip, when it has one."
+        },
+        "setting": {
+          "type": "string",
+          "description": "Setting, for set, is the setting it sets: show that setting's row, which\nsets it with `settings set`, rather than a button."
         }
       },
       "additionalProperties": false,
@@ -64,12 +69,6 @@
         "command"
       ],
       "description": "Action is something that can be done to an automation or stream now, with the command that does it."
-    },
-    "Actions": {
-      "items": {
-        "$ref": "#/$defs/Action"
-      },
-      "type": "array"
     },
     "Confirm": {
       "properties": {
@@ -88,49 +87,29 @@
       ],
       "description": "Confirm is what to ask before taking an action."
     },
-    "SetupGroup": {
+    "SetupProblem": {
       "properties": {
-        "title": {
-          "type": "string"
-        },
-        "single": {
-          "type": "boolean",
-          "description": "Single is true for a group shown as one prominent step (templates, the\nmodel backend, plan usage, Claude Code)."
-        },
-        "progress": {
-          "type": "string",
-          "description": "Progress says how many of its steps are done (\"2 of 3 done\")."
-        }
-      },
-      "additionalProperties": false,
-      "type": "object",
-      "required": [
-        "title",
-        "progress"
-      ],
-      "description": "SetupGroup is a group setup's steps are shown in, with its progress."
-    },
-    "SetupStep": {
-      "properties": {
-        "step": {
+        "action": {
           "type": "string",
           "enum": [
-            "templates",
-            "backend",
-            "routine",
-            "sign-in",
-            "turn-on",
-            "usage",
-            "mcp",
-            "app",
-            "permission",
-            "data"
+            "open-url",
+            "show-run",
+            "show-stream",
+            "show-updates",
+            "show-setup",
+            "show-notifications",
+            "show-remotes",
+            "show-app"
           ],
-          "description": "Step is what it sets up (data: the data folder couldn't be\nconverted from an earlier version)."
+          "description": "Action is what choosing it shows, worked out by the core: open-url\n(open URL with the system's default handler), show-run (Hook's\nwindow, on Run if there's one, on its gaps with Gaps), show-stream\n(Stream's window), show-updates (the app's updates), show-setup\n(setup), show-notifications (the notifications waiting for me to\nacknowledge them), show-remotes (Remote, among the remotes) or show-app\n(the app). Frontends map it one to one."
         },
-        "subject": {
+        "url": {
           "type": "string",
-          "description": "Subject is the server or what runs that it's about (when it's about\none)."
+          "description": "URL, for open-url: an http or https link."
+        },
+        "routine": {
+          "type": "string",
+          "description": "Hook and Run (a history ID, as `runs show` takes it) are what it's about."
         },
         "section": {
           "type": "string",
@@ -138,107 +117,66 @@
             "routines",
             "hooks"
           ],
-          "description": "Section is the section Subject is shown in, when it's something that\nruns."
+          "description": "Section is the section Hook is shown in."
         },
-        "title": {
-          "type": "string",
-          "description": "Title names the step (\"Model backend\", \"Sign in to tracker\")."
-        },
-        "done": {
-          "type": "boolean"
-        },
-        "optional": {
-          "type": "boolean",
-          "description": "Optional steps don't keep setup from being done: installing templates,\nand resuming a trusted prompt or program once another already runs on\nits schedule (a paused one may be paused on purpose)."
-        },
-        "auto": {
-          "type": "boolean",
-          "description": "Auto steps are done without asking: the interactive setup and\nfrontends run its commands as soon as they come to it (connecting\nClaude Code to the app's MCP server). Ask is empty."
-        },
-        "status": {
-          "type": "string",
-          "description": "Status says where it stands, and Ask what to ask me before doing it, in\nwords for me."
-        },
-        "ask": {
+        "run": {
           "type": "string"
         },
-        "prepare": {
+        "gaps": {
+          "type": "boolean",
+          "description": "Gaps is true, with show-run, when it's about its gaps: show its window\non them."
+        },
+        "stream": {
           "type": "string",
-          "description": "Prepare is what to do outside the app before signing in (a sign-in\nstep whose plugin needs it, e.g. creating a Slack app): numbered steps\nto show, and have done, first. `auth login` shows them too."
+          "description": "Stream is the stream it's about."
         },
-        "signIn": {
+        "remote": {
           "type": "string",
-          "description": "SignIn is what the step still needs signed in (`auth login \u003csignIn\u003e`,\nwith --browser on a desktop): a server, or the api backend's key."
+          "description": "Remote is the remote it's about, or the one it comes from."
         },
-        "setting": {
+        "review": {
+          "type": "boolean",
+          "description": "Review is true, with show-run, when it's about neither a run nor gaps:\nshow its window on its review."
+        },
+        "text": {
           "type": "string",
-          "description": "Setting is the setting the step chooses, for frontends to show and set\n(backend: llm.backend)."
+          "description": "Text says what only I can set up, as a status reason says it; Fix how,\nwhen there's a way."
         },
-        "settings": {
-          "items": {
-            "type": "string"
-          },
-          "type": "array",
-          "description": "Settings are further settings the step needs set, for frontends to show\nand set with each setting's own control (backend: the api backend's\nURL and model)."
-        },
-        "commands": {
-          "items": {
-            "type": "string"
-          },
-          "type": "array",
-          "description": "Commands do the step once I've answered, as shell lines for an agent:\nplaceholders in \u003cangle brackets\u003e are my answers, and a trailing #\ncomment says when a command applies or what to do with its output."
+        "fix": {
+          "type": "string"
         },
         "actions": {
-          "$ref": "#/$defs/Actions",
-          "description": "Actions are the step's commands that need no answer of mine, as argv\n(each with its label): what a frontend or the interactive setup runs,\nin order, once I've said yes to Ask."
-        },
-        "group": {
-          "type": "string",
-          "description": "Group is the title of the group it's shown in (\"Templates\", \"Model\nbackend\", \"What they need\", \"Turn on\"): SetupOutput.groups\nlists them in order, with their progress."
+          "items": {
+            "$ref": "#/$defs/Action"
+          },
+          "type": "array",
+          "description": "Actions are the commands in Fix that a frontend can take: a button\neach, but one with Setting, which is that setting's row. One with\nReview trusts something: show its review first, on its Target."
         }
       },
       "additionalProperties": false,
       "type": "object",
       "required": [
-        "step",
-        "title",
-        "done",
-        "status",
-        "group"
+        "action",
+        "text",
+        "actions"
       ],
-      "description": "SetupStep is one thing first-run setup covers."
+      "description": "SetupProblem is one setup problem: a status reason marked setup, with the actions its fix offers."
     }
   },
   "properties": {
-    "steps": {
+    "problems": {
       "items": {
-        "$ref": "#/$defs/SetupStep"
-      },
-      "type": "array"
-    },
-    "groups": {
-      "items": {
-        "$ref": "#/$defs/SetupGroup"
+        "$ref": "#/$defs/SetupProblem"
       },
       "type": "array",
-      "description": "Groups are the groups steps are shown in, in order, each with its\nprogress in words; a step names its group."
-    },
-    "done": {
-      "type": "boolean",
-      "description": "Done is true when every step that isn't optional is; Remaining counts\nthose that aren't."
-    },
-    "remaining": {
-      "type": "integer"
+      "description": "Problems are the setup problems still open, in the status's order;\nsetup is done when there are none."
     }
   },
   "additionalProperties": false,
   "type": "object",
   "required": [
-    "steps",
-    "groups",
-    "done",
-    "remaining"
+    "problems"
   ],
   "title": "autono setup --json",
-  "description": "SetupOutput is `setup --json`: every step, in order of kind (templates, backend, plan usage, Claude Code's MCP connection, automations to fix, what they depend on (apps, permissions, sign-ins), automations to turn on)."
+  "description": "SetupOutput is `setup --json`: the setup problems, what only I can set up (the model backend, sign-ins, permissions, trusting automations and apps)."
 }

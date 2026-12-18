@@ -29,14 +29,13 @@ type Core struct {
 	LastSeen *time.Time
 	About    string
 	Reasons  []Reason
-	Hint     string
 	Running  bool
 }
 
 func (c Core) Away() bool { return c.State != serve.Connected }
 
 type Reason struct {
-	Text, Health, Href string
+	Text, Fix, Health, Href string
 }
 
 type Row struct {
@@ -91,9 +90,7 @@ type updateView struct {
 	Auto             bool
 }
 
-var healthWords = map[string]string{"ok": "OK", "attention": "Attention", "error": "Error", "none": "Not running"}
-
-var dotLabels = map[string]string{"ok": "OK", "attention": "Needs attention", "error": "Error", "none": "Not running",
+var dotLabels = map[string]string{"ok": "OK", "attention": "Needs attention", "error": "Error", "none": "Idle",
 	"offline": "Offline", "incompatible": "Incompatible", "stale": "Last known"}
 
 func dotLabel(health string) string { return cmp.Or(dotLabels[health], health) }
@@ -109,35 +106,25 @@ func rowHref(core, name string) string {
 
 func view(c keeper.Core) Core {
 	v := Core{Name: c.Name, State: c.State, Problem: session.Brief(oneLine(c.Problem)), LastSeen: c.LastSeen}
-	alive := false
 	if h := c.Hello; h != nil {
 		os := cmp.Or(map[string]string{"linux": "Linux", "darwin": "macOS"}[h.OS], h.OS)
-		v.About, alive = os+" · "+h.App+" "+h.Version, h.SchedulerAlive
+		v.About = os + " · " + h.App + " " + h.Version
 	}
 	if st := c.Status; st != nil {
 		v.Health, v.Summary, v.Running = st.Health, oneLine(st.Summary), st.Busy
 		for _, r := range st.Reasons {
 			v.Reasons = append(v.Reasons, reason(c.Name, r))
-			if r.Action == "show-notifications" || r.Gaps {
-				v.Hint = "Acknowledge, catch up or dismiss from a desktop app: the relay only shows."
-			}
 		}
 	}
-	if v.Summary == "" && len(v.Reasons) > 0 {
-		v.Summary = v.Reasons[0].Text
-	}
-	v.Summary = cmp.Or(v.Summary, healthWords[v.Health])
 	switch {
 	case c.State == serve.Unreachable:
 		v.Health, v.Summary = "offline", "Offline"
 	case c.State == serve.Incompatible:
 		v.Health, v.Summary = "incompatible", "Incompatible"
-	case !alive:
-		v.Health, v.Summary = "error", "Its scheduler isn't running"
 	case c.Status == nil:
 		v.Health, v.Summary = "none", "Connecting"
 	}
-	v.Running = v.Running && !v.Away() && alive
+	v.Running = v.Running && !v.Away()
 	if v.Away() {
 		for i := range v.Reasons {
 			v.Reasons[i].Health = "stale"
@@ -147,7 +134,7 @@ func view(c keeper.Core) Core {
 }
 
 func reason(core string, r wire.RunStatusReason) Reason {
-	v := Reason{Text: oneLine(r.Text), Health: cmp.Or(r.Health, "none")}
+	v := Reason{Text: oneLine(r.Text), Fix: oneLine(r.Detail), Health: cmp.Or(r.Health, "none")}
 	switch {
 	case r.Action == "show-run" && r.Run != "":
 		v.Href = "/cores/" + core + "/runs/" + r.Run
@@ -161,7 +148,7 @@ func rows(c keeper.Core) []Row {
 	var list []Row
 	for _, r := range c.Hooks {
 		row := Row{Name: r.Name, Href: rowHref(c.Name, r.Name), Shown: r.SectionTitle, Called: capitalized(r.Called), When: r.When,
-			Health: cmp.Or(r.Health, "none"), Summary: cmp.Or(oneLine(r.Summary), healthWords[r.Health]), NextRunAt: r.NextRunAt,
+			Health: cmp.Or(r.Health, "none"), Summary: oneLine(r.Summary), NextRunAt: r.NextRunAt,
 			LastRun: r.LastRun, Running: r.Running}
 		if len(r.Facts) > 0 {
 			row.Label = r.Facts[0].Label

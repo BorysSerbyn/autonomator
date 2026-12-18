@@ -1,55 +1,78 @@
 package problem
 
 import (
-	"strings"
-
 	"github.com/BorysSerbyn/autonomator/core/internal/runstatus"
 	"github.com/BorysSerbyn/autonomator/core/internal/said"
 )
 
-type Named interface{ Named() said.Text }
+type Thing interface {
+	Name() string
+	Target() runstatus.Target
+}
 
-type Thing interface{ Name() string }
+type Severity string
+
+const (
+	Error     Severity = "error"
+	Attention Severity = "attention"
+)
 
 type Problem struct {
-	What, Fix said.Text
-	About     Thing
-	By        []Named
-	Outcome   runstatus.Outcome
+	On       Thing `json:"-"`
+	What     said.Text
+	Fix      said.Text
+	Severity Severity
+	Setup    bool
+	Blocks   bool
+	Opens    runstatus.Target
 }
 
-func (p Problem) Text() said.Text {
-	if len(p.By) == 0 {
-		return p.What
+func (p Problem) Target() runstatus.Target {
+	if p.Opens != (runstatus.Target{}) {
+		return p.Opens
 	}
-	return Spoken(p.By, p.What)
+	return p.On.Target()
 }
 
-func Who(d Named) said.Text {
-	if d == nil {
-		return said.T("it")
-	}
-	return d.Named()
-}
-
-func Spoken(by []Named, predicate said.Text) said.Text {
-	who := make([]said.Text, 0, len(by))
-	for _, d := range by {
-		if d == nil {
-			who = []said.Text{Who(nil)}
-			break
+func Blocking(ps []Problem) *Problem {
+	for _, p := range ps {
+		if p.Blocks {
+			return &p
 		}
-		who = append(who, Who(d))
 	}
-	if len(who) > 1 && len(predicate.Parts) > 0 && strings.HasPrefix(predicate.Parts[0].Text, "needs ") {
-		predicate.Parts = append([]said.Part{{Text: "need " + strings.TrimPrefix(predicate.Parts[0].Text, "needs ")}}, predicate.Parts[1:]...)
-	}
-	return said.T(said.Join(" and ", who...), " ", predicate)
+	return nil
 }
 
 func (p Problem) Err() error {
 	if p.Fix.IsZero() {
-		return &said.Error{Text: p.Text()}
+		return &said.Error{Text: p.What}
 	}
-	return said.Errorf("%s: `%s`", p.Text(), p.Fix)
+	return said.Errorf("%s: `%s`", p.What, p.Fix)
+}
+
+func Errors(ps []Problem) []Problem {
+	var out []Problem
+	for _, p := range ps {
+		if p.Severity == Error {
+			out = append(out, p)
+		}
+	}
+	return out
+}
+
+func Worst(ps []Problem) *Problem {
+	if errs := Errors(ps); len(errs) > 0 {
+		return &errs[0]
+	}
+	if len(ps) > 0 {
+		return &ps[0]
+	}
+	return nil
+}
+
+func Health(ps []Problem) runstatus.Health {
+	if p := Worst(ps); p != nil {
+		return runstatus.Health(p.Severity)
+	}
+	return runstatus.HealthOK
 }

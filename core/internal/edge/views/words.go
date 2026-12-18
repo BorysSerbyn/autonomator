@@ -5,7 +5,6 @@ import (
 	"strings"
 
 	"github.com/BorysSerbyn/autonomator/core/internal/edge"
-	"github.com/BorysSerbyn/autonomator/core/internal/engine"
 	"github.com/BorysSerbyn/autonomator/core/internal/hooks"
 	"github.com/BorysSerbyn/autonomator/core/internal/notifications"
 	"github.com/BorysSerbyn/autonomator/core/internal/product"
@@ -121,6 +120,7 @@ var streamHelps = map[string]string{
 	"turn-on": "Trust it: turning on a hook that listens to it trusts it too; this trusts it alone",
 	"pause":   "Stop it: the hooks listening hear nothing until it's resumed",
 	"resume":  "Run it again",
+	"dismiss": "Forget its last error: it's shown again only if it fails again",
 }
 
 func streamListeners(names []string) (listText, hooksText string) {
@@ -152,7 +152,7 @@ func trustedTooText(called, name, of string) string {
 
 func Sections() []Section {
 	stale := func(s Section) Section {
-		s.StaleTitle, s.StaleText = "Not responding", "The scheduler isn't updating its status, so what's shown may be out of date."
+		s.StaleTitle, s.StaleText = "Not responding", "The daemon isn't updating its status, so what's shown may be out of date."
 		return s
 	}
 	return []Section{
@@ -192,39 +192,6 @@ func deleteText(program bool) string {
 }
 
 const streamDeleteText = "Its copy, settings, trust, secrets and state are deleted. The " + edge.EventNouns + " listening to it stay, and hear nothing."
-
-const openHelp = "Open the app in the background"
-
-var setupGroups = map[string]string{
-	engine.StepTemplates: "Templates", engine.StepBackend: "Model backend", engine.StepUsage: "Plan usage", engine.StepMCP: "Claude Code",
-	engine.StepFix: edge.Titles + " to fix", engine.StepSignIn: "Sign-ins", engine.StepTurnOn: "Turn on " + edge.Nouns, engine.StepApp: "Apps to keep running",
-	engine.StepPermission: "Permissions", engine.StepData: "Data",
-}
-
-var singleSetupGroups = map[string]bool{engine.StepTemplates: true, engine.StepBackend: true, engine.StepUsage: true, engine.StepMCP: true}
-
-func setupProgress(step string, done, of int) string {
-	switch step {
-	case engine.StepFix:
-		switch left := of - done; left {
-		case 0:
-			return "All fixed"
-		case 1:
-			return "1 to fix"
-		default:
-			return fmt.Sprintf("%d to fix", left)
-		}
-	case engine.StepSignIn:
-		return fmt.Sprintf("%d of %d signed in", done, of)
-	case engine.StepTurnOn:
-		return fmt.Sprintf("%d of %d on", done, of)
-	case engine.StepApp:
-		return fmt.Sprintf("%d of %d ready", done, of)
-	case engine.StepPermission:
-		return fmt.Sprintf("%d of %d allowed", done, of)
-	}
-	return fmt.Sprintf("%d of %d done", done, of)
-}
 
 type hookWording struct {
 	program     bool

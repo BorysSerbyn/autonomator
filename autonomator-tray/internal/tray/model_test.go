@@ -13,18 +13,18 @@ import (
 )
 
 const (
-	lineOK = `{"schemaVersion":3,"updatedAt":"2026-11-17T08:05:00Z","validUntil":"2026-11-17T08:06:00Z","health":"ok","busy":false,` +
+	lineOK = `{"schemaVersion":4,"updatedAt":"2026-11-17T08:05:00Z","validUntil":"2026-11-17T08:06:00Z","health":"ok","busy":false,` +
 		`"summary":"All good","routines":[{"name":"weekly_report","enabled":true,"health":"ok","summary":"Next: tomorrow 09:20"},` +
 		`{"name":"standup","enabled":false,"health":"none","summary":"Paused"}]}`
-	lineBusy = `{"schemaVersion":3,"updatedAt":"2026-11-17T08:05:00Z","validUntil":"2026-11-17T08:06:00Z","health":"ok","busy":true,` +
+	lineBusy = `{"schemaVersion":4,"updatedAt":"2026-11-17T08:05:00Z","validUntil":"2026-11-17T08:06:00Z","health":"ok","busy":true,` +
 		`"summary":"Running standup","routines":[]}`
-	lineError = `{"schemaVersion":3,"updatedAt":"2026-11-17T08:05:00Z","validUntil":"2026-11-17T08:06:00Z","health":"error","busy":true,` +
-		`"setupLeft":["Choose the model backend"],"routines":[{"name":"standup","enabled":true,"health":"error","summary":"standup failed"}],` +
+	lineError = `{"schemaVersion":4,"updatedAt":"2026-11-17T08:05:00Z","validUntil":"2026-11-17T08:06:00Z","health":"error","busy":true,` +
+		`"setup":1,"routines":[{"name":"standup","enabled":true,"health":"error","summary":"standup failed"}],` +
 		`"reasons":[{"action":"show-run","routine":"standup","text":"standup needs a sign-in","detail":"tracker: token expired","run":"r-42","failed":true,"health":"error"},` +
 		`{"action":"show-setup","text":"Finish Setup (1 to do)…","health":"error"}]}`
-	lineNone = `{"schemaVersion":3,"updatedAt":"2026-11-17T08:05:00Z","validUntil":"2026-11-17T08:06:00Z","health":"none","busy":false,` +
+	lineNone = `{"schemaVersion":4,"updatedAt":"2026-11-17T08:05:00Z","validUntil":"2026-11-17T08:06:00Z","health":"none","busy":false,` +
 		`"summary":"No automations enabled","routines":[]}`
-	lineHooks = `{"schemaVersion":3,"updatedAt":"2026-11-17T08:05:00Z","validUntil":"2026-11-17T08:06:00Z","health":"error","busy":false,` +
+	lineHooks = `{"schemaVersion":4,"updatedAt":"2026-11-17T08:05:00Z","validUntil":"2026-11-17T08:06:00Z","health":"error","busy":false,` +
 		`"routines":[{"name":"standup","enabled":true,"health":"ok","summary":"Next: tomorrow 09:20"},` +
 		`{"name":"brief","section":"hooks","stream":"cal","enabled":false,"health":"none","summary":"Paused"},` +
 		`{"name":"open-meet","section":"hooks","stream":"cal","enabled":true,"health":"error","summary":"open-meet can't run"}],` +
@@ -34,20 +34,20 @@ const (
 		`{"action":"show-setup","text":"Turn on standup…","health":"attention"},` +
 		`{"action":"show-notifications","text":"Needs acknowledgement","detail":"a\nb","health":"attention"}],` +
 		`"pendingAcknowledgements":73,"waiting":[{"id":"n1","title":"a"},{"id":"n2","title":"b"}]}`
-	lineAttention = `{"schemaVersion":3,"updatedAt":"2026-11-17T08:05:00Z","validUntil":"2026-11-17T08:06:00Z","health":"attention","busy":false,` +
+	lineAttention = `{"schemaVersion":4,"updatedAt":"2026-11-17T08:05:00Z","validUntil":"2026-11-17T08:06:00Z","health":"attention","busy":false,` +
 		`"routines":[],"reasons":[{"action":"show-notifications","text":"Needs acknowledgement","detail":"a","health":"attention"}],"pendingAcknowledgements":1,"waiting":[{"id":"n1","title":"a"}]}`
-	lineGaps = `{"schemaVersion":3,"updatedAt":"2026-11-17T08:05:00Z","validUntil":"2026-11-17T08:06:00Z","health":"attention","busy":false,` +
+	lineGaps = `{"schemaVersion":4,"updatedAt":"2026-11-17T08:05:00Z","validUntil":"2026-11-17T08:06:00Z","health":"attention","busy":false,` +
 		`"routines":[{"name":"timesheet","enabled":true,"health":"attention","summary":"3 runs to catch up","gaps":3}],` +
 		`"reasons":[{"action":"show-run","routine":"timesheet","text":"timesheet: 3 runs to catch up, the oldest Mon 1 Dec 09:00","gaps":true,"health":"attention"},` +
 		`{"action":"show-run","routine":"homelab:tell","remote":"homelab","text":"homelab: tell: 1 run to catch up","gaps":true,"health":"attention"}]}`
-	lineRemotes = `{"schemaVersion":3,"updatedAt":"2026-11-17T08:05:00Z","validUntil":"2026-11-17T08:06:00Z","health":"error","busy":false,` +
+	lineRemotes = `{"schemaVersion":4,"updatedAt":"2026-11-17T08:05:00Z","validUntil":"2026-11-17T08:06:00Z","health":"error","busy":false,` +
 		`"routines":[],"reasons":[{"action":"show-run","routine":"standup","text":"standup failed","run":"r1","failed":true,"health":"error"},` +
 		`{"action":"show-run","remote":"homelab","routine":"homelab:backup","text":"homelab: backup failed","run":"homelab:r2","failed":true,"health":"error"},` +
 		`{"action":"show-run","remote":"homelab","routine":"homelab:tell","section":"hooks","review":true,"text":"homelab: tell can't run","health":"error"},` +
 		`{"action":"show-remotes","remote":"nas","text":"nas can't be reached (since 2 minutes ago)","health":"error"}],` +
-		`"remotes":[{"name":"homelab","state":"connected","since":"2026-11-17T08:00:00Z","schedulerAlive":true,"health":"error","rowsRevision":3,"notificationsRevision":1},` +
-		`{"name":"nas","state":"unreachable","since":"2026-11-17T08:03:00Z","schedulerAlive":false,"health":"error","rowsRevision":0,"notificationsRevision":0}]}`
-	lineNoHeartbeat = `{"schemaVersion":3,"updatedAt":"2026-11-17T08:05:00Z","health":"ok","busy":true,"routines":[]}`
+		`"remotes":[{"name":"homelab","state":"connected","since":"2026-11-17T08:00:00Z","health":"error","rowsRevision":3,"notificationsRevision":1},` +
+		`{"name":"nas","state":"unreachable","since":"2026-11-17T08:03:00Z","health":"error","rowsRevision":0,"notificationsRevision":0}]}`
+	lineNoHeartbeat = `{"schemaVersion":4,"updatedAt":"2026-11-17T08:05:00Z","health":"ok","busy":true,"routines":[]}`
 )
 
 var (
@@ -137,17 +137,17 @@ func tail(rows ...MenuItem) []MenuItem {
 
 func TestTheMenu(t *testing.T) {
 	version := MenuItem{Text: "Acme Autonomator 2.1.0" + strings.Repeat("\u2007", 12)}
-	theirs := []contract.HookView{
-		{RunStatusEntry: contract.RunStatusEntry{Name: "homelab:backup", Health: "ok", Summary: "Next: 02:00", Target: rowTarget("homelab:backup")}, Remote: "homelab"},
-		{RunStatusEntry: contract.RunStatusEntry{Name: "nas:sync", Health: "none", Target: rowTarget("nas:sync")}, Remote: "nas", RemoteState: "unreachable"},
-		{RunStatusEntry: contract.RunStatusEntry{Name: "homelab:tell", Health: "error", Summary: "tell can't run", Target: rowTarget("homelab:tell")}, Remote: "homelab"},
+	theirs := []contract.RunStatusEntry{
+		{Name: "homelab:backup", Remote: "homelab", Health: "ok", Summary: "Next: 02:00", Target: rowTarget("homelab:backup")},
+		{Name: "nas:sync", Remote: "nas", Health: "none", Target: rowTarget("nas:sync")},
+		{Name: "homelab:tell", Remote: "homelab", Health: "error", Summary: "tell can't run", Target: rowTarget("homelab:tell")},
 	}
 	for _, c := range []struct {
 		name   string
 		line   string
 		now    time.Time
 		want   []MenuItem
-		remote []contract.HookView
+		remote []contract.RunStatusEntry
 	}{
 		{"ok: the summary, and each routine with its health and summary", lineOK, fresh, append([]MenuItem{
 			version, {Text: "All good"},
@@ -181,7 +181,7 @@ func TestTheMenu(t *testing.T) {
 		}, tail(
 			MenuItem{Text: "timesheet — 3 runs to catch up", Health: "attention", Action: row("timesheet")},
 		)...), nil},
-		{"remote rows: after mine, below a separator, named with their remote, opening theirs", lineHooks, fresh, append([]MenuItem{
+		{"remote rows: in the status's order with mine, named with their remote, opening theirs", lineHooks, fresh, append([]MenuItem{
 			version,
 			{Text: "open-meet can't run", Health: "error", Action: review(AutomationWindow, "open-meet")},
 			{Text: "brief failed", Health: "error", Action: onRun(AutomationWindow, "brief", "brief/r1")},
@@ -192,7 +192,6 @@ func TestTheMenu(t *testing.T) {
 			MenuItem{Text: "standup — Next: tomorrow 09:20", Health: "ok", Action: row("standup")},
 			MenuItem{Text: "brief — Paused", Health: "none", Action: row("brief")},
 			MenuItem{Text: "open-meet — open-meet can't run", Health: "error", Action: row("open-meet")},
-			separator(),
 			MenuItem{Text: "homelab:backup — Next: 02:00", Health: "ok", Action: row("homelab:backup")},
 			MenuItem{Text: "nas:sync", Health: "none", Action: row("nas:sync")},
 			MenuItem{Text: "homelab:tell — tell can't run", Health: "error", Action: row("homelab:tell")},
@@ -202,30 +201,30 @@ func TestTheMenu(t *testing.T) {
 		var s *contract.RunStatus
 		if c.line != "" {
 			s = status(t, c.line)
+			s.Entries = append(s.Entries, c.remote...)
 		}
-		got := Menu("Acme Autonomator", "2.1.0", s, c.now, false, updatesItem, c.remote)
+		got := Menu("Acme Autonomator", "2.1.0", s, c.now, false, updatesItem)
 		if !reflect.DeepEqual(got, c.want) {
 			t.Errorf("%s:\n got %+v\nwant %+v", c.name, got, c.want)
 		}
 	}
 }
 
-func TestTheMenuShowsTenRowsRunningAndProblemsFirstAndTheirCountBeyond(t *testing.T) {
+func TestTheMenuShowsTheFirstTenRowsAndTheCountBeyond(t *testing.T) {
 	s := status(t, lineOK)
 	s.Entries = nil
 	for i := 1; i <= 12; i++ {
 		s.Entries = append(s.Entries, contract.RunStatusEntry{Name: fmt.Sprintf("r%02d", i), Health: "ok"})
 	}
-	s.Entries[10].Health, s.Entries[11].Running = "error", true
 	var got []string
-	for _, it := range Menu("Acme", "1.0", s, fresh, true, updatesItem, nil)[5].Submenu[2:] {
-		got = append(got, fmt.Sprintf("%s %s %v", it.Text, it.Health, it.Dim))
+	for _, it := range Menu("Acme", "1.0", s, fresh, true, updatesItem)[5].Submenu[2:] {
+		got = append(got, it.Text)
 	}
 	want := []string{}
-	for i := 1; i <= 8; i++ {
-		want = append(want, fmt.Sprintf("r%02d ok false", i))
+	for i := 1; i <= 10; i++ {
+		want = append(want, fmt.Sprintf("r%02d", i))
 	}
-	want = append(want, "r11 error false", "r12 ok true", "  false", "And 2 more…  false")
+	want = append(want, "", "And 2 more…")
 	if !reflect.DeepEqual(got, want) {
 		t.Errorf("got %q\nwant %q", got, want)
 	}
@@ -270,18 +269,6 @@ func TestATargetOpensWhatItsActionSays(t *testing.T) {
 		if got := Target(c.target); !reflect.DeepEqual(got, c.want) {
 			t.Errorf("%+v: %+v, want %+v", c.target, got, c.want)
 		}
-	}
-}
-
-func TestReopenWindowFollowsSetupLeft(t *testing.T) {
-	if w := ReopenWindow(&contract.RunStatus{SetupLeft: []string{"sign-in"}}); w.Kind != SetupWindow {
-		t.Fatal(w)
-	}
-	if w := ReopenWindow(&contract.RunStatus{}); w.Kind != SettingsWindow {
-		t.Fatal(w)
-	}
-	if w := ReopenWindow(nil); w.Kind != SettingsWindow {
-		t.Fatal(w)
 	}
 }
 

@@ -47,6 +47,7 @@ func latest(t *testing.T, a *engine.App, name string) *history.Entry {
 func TestProgramStopKillsTheGroup(t *testing.T) {
 	engine.FastPolls(t)
 	a := enginetest.Fixture(t, nil, nil)
+	enginetest.Daemon(t, a.Layout.Config())
 	pidFile := filepath.Join(t.TempDir(), "child.pid")
 	enginetest.AddProgram(t, a, "loop", "executable: ./prog\nwrites: false\n",
 		"sh -c 'trap \"\" TERM; while :; do sleep 1; done' &\necho $! > "+pidFile+"\nwait\n", true)
@@ -60,7 +61,7 @@ func TestProgramStopKillsTheGroup(t *testing.T) {
 			t.Fatal("it never started its child")
 		}
 	}
-	if err := a.RequestStop("loop", false); err != nil {
+	if _, err := a.Stop(context.Background(), "loop"); err != nil {
 		t.Fatal(err)
 	}
 	select {
@@ -149,7 +150,7 @@ func TestAProgramsRun(t *testing.T) {
 	if err != nil || len(res.Program.Notified) != 20 || res.Program.Notified[0] != "would notify: Review requested" {
 		t.Fatalf("dry run: %+v %v", res, err)
 	}
-	if f, _ := notifications.Load(a.Layout.Notifications()); len(f.Notifications) != 0 {
+	if f, _ := a.Notifications(); len(f.Notifications) != 0 {
 		t.Fatal("a dry run notified")
 	}
 	if res, err = run(t, a, "backup", engine.RunOptions{}); err != nil {
@@ -171,7 +172,7 @@ func TestAProgramsRun(t *testing.T) {
 		!strings.Contains(p.NotifyProblems[0], "line 3") || !strings.Contains(p.NotifyProblems[2], "body is required") {
 		t.Fatalf("notified %v, problems %v", p.Notified, p.NotifyProblems)
 	}
-	f, _ := notifications.Load(a.Layout.Notifications())
+	f, _ := a.Notifications()
 	if first := f.Notifications[0]; len(f.Notifications) != 20 || first.Source != notifications.SourceRun || first.URL != "https://github.com/acme/app/pull/7" ||
 		first.Hook != "backup" || first.Run == "" || !f.Notifications[1].Waiting() {
 		t.Fatalf("%+v", f.Notifications[:2])
@@ -179,8 +180,8 @@ func TestAProgramsRun(t *testing.T) {
 	if e := latest(t, a, "backup"); e.Program == nil || e.Program.Summary != "Copied 3 files" || e.Program.Checksum == "" || len(e.Program.NotifyProblems) != 4 {
 		t.Fatalf("history: %+v", e.Program)
 	}
-	if s, _ := runstatus.Load(a.Layout.RunStatus()); s.PendingAcknowledgements != 1 {
-		t.Fatalf("waiting: %+v", s.Waiting)
+	if f, _ := a.Notifications(); len(f.Waiting()) != 1 {
+		t.Fatalf("waiting: %+v", f.Waiting())
 	}
 
 	if _, err := run(t, a, "fails", engine.RunOptions{}); err == nil {

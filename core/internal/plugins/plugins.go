@@ -207,7 +207,7 @@ func (s *Set) Add(ctx context.Context, name string, spec pluginapi.ServerSpec, p
 		return server, trial, fmt.Errorf("%q already exists; use --replace to replace it", name)
 	}
 	if c := spec.Command; c != "" && strings.ContainsAny(c, PathSeparators) && !filepath.IsAbs(c) {
-		return server, trial, fmt.Errorf("--command %q: use an absolute path (it runs from the scheduler, not from here)", c)
+		return server, trial, fmt.Errorf("--command %q: use an absolute path (it runs from the daemon, not from here)", c)
 	}
 	trying()
 	if server.Permissions, err = permissions.Check("--permission", perms); err != nil {

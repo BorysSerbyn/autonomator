@@ -10,34 +10,50 @@ import (
 	"testing"
 
 	"github.com/BorysSerbyn/autonomator/core/internal/edge/views"
-	"github.com/BorysSerbyn/autonomator/core/internal/engine"
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/enginetest"
 	"github.com/BorysSerbyn/autonomator/core/internal/llm/api"
 	"github.com/BorysSerbyn/autonomator/core/internal/secrets"
 	"github.com/BorysSerbyn/autonomator/core/internal/settings"
 )
 
-func setupStep(t *testing.T, cfg, step, subject string) views.SetupStep {
+func setupAbout(t *testing.T, cfg, text string) *views.SetupProblem {
 	t.Helper()
-	for _, s := range cliJSON[views.SetupOutput](t, cfg, "setup").Steps {
-		if s.Step == step && s.Subject == subject {
-			return s
+	for _, p := range cliJSON[views.SetupOutput](t, cfg, "setup").Problems {
+		if strings.Contains(p.Text, text) {
+			return &p
 		}
 	}
-	return views.SetupStep{}
+	return nil
+}
+
+func backendSetup(t *testing.T, cfg string) *views.SetupProblem {
+	t.Helper()
+	for _, p := range cliJSON[views.SetupOutput](t, cfg, "setup").Problems {
+		if slices.ContainsFunc(p.Actions, func(a views.Action) bool { return a.Setting == "llm.backend" }) {
+			return &p
+		}
+	}
+	return nil
+}
+
+func hasAction(p *views.SetupProblem, name string, command ...string) bool {
+	return p != nil && slices.ContainsFunc(p.Actions, func(a views.Action) bool {
+		return a.Name == name && (len(command) == 0 || slices.Equal(a.Command, command))
+	})
 }
 
 func TestAPISetupJSON(t *testing.T) {
 	cfg := filepath.Join(t.TempDir(), "config.yaml")
+	enginetest.Daemon(t, cfg)
 	enginetest.Set(t, cfg, "llm.backend", "api")
 	enginetest.Set(t, cfg, api.URLSetting, "localhost:11434")
-	if s := setupStep(t, cfg, engine.StepBackend, ""); s.Done || !strings.Contains(s.Status, "its URL \"localhost:11434\" isn't an http(s) URL") ||
-		!slices.ContainsFunc(s.Commands, func(c string) bool { return strings.HasPrefix(c, "autono settings set llm.api.model <model>") }) {
-		t.Errorf("not a URL: %+v", s)
+	if p := backendSetup(t, cfg); p == nil || !strings.Contains(p.Text, "its URL \"localhost:11434\" isn't an http(s) URL") ||
+		!slices.ContainsFunc(p.Actions, func(a views.Action) bool { return a.Setting == api.ModelSetting }) {
+		t.Errorf("not a URL: %+v", p)
 	}
 	enginetest.Set(t, cfg, api.URLSetting, settings.OllamaURL)
-	if s := setupStep(t, cfg, engine.StepBackend, ""); !s.Done || s.Status != "Runs with api, ready" {
-		t.Errorf("ready: %+v", s)
+	if p := backendSetup(t, cfg); p != nil {
+		t.Errorf("ready: %+v", p)
 	}
 }
 
@@ -52,8 +68,9 @@ func TestAPISignIn(t *testing.T) {
 	}
 	forget()
 	t.Cleanup(forget)
-	if s := setupStep(t, cfg, engine.StepBackend, ""); s.Done || s.SignIn != "api" {
-		t.Errorf("no key: %+v", s)
+	enginetest.Daemon(t, cfg)
+	if p := backendSetup(t, cfg); !hasAction(p, "sign-in", "auth", "login", "api") {
+		t.Errorf("no key: %+v", p)
 	}
 	for _, on := range []struct{ url, key string }{{api.AnthropicURL, api.AnthropicKey}, {settings.OllamaURL, api.LocalKey}} {
 		url, key := on.url, on.key
@@ -65,8 +82,8 @@ func TestAPISignIn(t *testing.T) {
 			t.Errorf("auth login api on %q stored %q under %s", url, got, key)
 		}
 	}
-	if s := setupStep(t, cfg, engine.StepBackend, ""); !s.Done {
-		t.Errorf("signed in: %+v", s)
+	if p := backendSetup(t, cfg); p != nil {
+		t.Errorf("signed in: %+v", p)
 	}
 	if out, _ := cli(t, cfg, "auth", "status"); !strings.Contains(out, "api") || strings.Contains(out, "sk-") {
 		t.Errorf("auth status:\n%s", out)
@@ -83,13 +100,17 @@ func TestAPISignIn(t *testing.T) {
 	_ = l.Close()
 	enginetest.Set(t, cfg, api.URLSetting, down)
 	enginetest.WritePrompt(t, enginetest.Load(t, cfg).Layout.Automations(), "local", "---\nmodel: openai/qwen3:8b\n---\nGo. {{> memories}}\n")
-	cliFails(t, cfg, "it runs on qwen3:8b, but nothing answers at "+down, "doctor")
+	cliFails(t, cfg, "it runs on qwen3:8b, but nothing answers at "+down, "automations", "check", "local")
 }
 
 func TestAuthStatusUnreadable(t *testing.T) {
-	swap(t, &secretStore, func(string) secrets.Store { return lockedSecrets{secrets.NewMemory()} })
+	locked := lockedSecrets{secrets.NewMemory()}
+	swap(t, &secretStore, func(string) secrets.Store { return locked })
+	swap(t, &enginetest.Secrets, secrets.Store(locked))
+	cfg := filepath.Join(t.TempDir(), "config.yaml")
+	enginetest.Daemon(t, cfg)
 	got := map[string]views.SignInView{}
-	for _, r := range cliJSON[[]views.SignInView](t, filepath.Join(t.TempDir(), "config.yaml"), "auth", "status") {
+	for _, r := range cliJSON[[]views.SignInView](t, cfg, "auth", "status") {
 		got[r.Name] = r
 	}
 	for _, name := range []string{"api", "claude-code"} {
@@ -109,10 +130,9 @@ func TestCodexBackend(t *testing.T) {
 	a := enginetest.Load(t, cfg)
 	t.Setenv("PATH", t.TempDir())
 	_ = os.WriteFile(a.Layout.LoginPath(), []byte(t.TempDir()), 0o600)
-	for _, s := range cliJSON[views.SetupOutput](t, cfg, "setup").Steps {
-		if s.Step == engine.StepBackend && (s.Done || !strings.Contains(s.Status, "Codex isn't installed")) || s.Step == engine.StepUsage {
-			t.Errorf("setup on codex: %+v", s)
-		}
+	enginetest.Daemon(t, cfg)
+	if p := backendSetup(t, cfg); p == nil || !strings.Contains(p.Text, "Codex isn't installed") || setupAbout(t, cfg, "usage") != nil {
+		t.Errorf("setup on codex: %+v", cliJSON[views.SetupOutput](t, cfg, "setup"))
 	}
 	if out, _ := cli(t, cfg, "usage"); !strings.Contains(out, "No usage limit") {
 		t.Errorf("usage: %s", out)

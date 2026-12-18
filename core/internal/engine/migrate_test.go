@@ -3,18 +3,22 @@
 package engine
 
 import (
-	"context"
 	"encoding/json"
 	"errors"
+	"io/fs"
 	"os"
 	"path/filepath"
 	"reflect"
+	"slices"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
 
+	"github.com/BorysSerbyn/autonomator/core/internal/atomicfile"
 	"github.com/BorysSerbyn/autonomator/core/internal/edge/store"
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/installs"
+	"github.com/BorysSerbyn/autonomator/core/internal/filelock"
 	"github.com/BorysSerbyn/autonomator/core/internal/history"
 	"github.com/BorysSerbyn/autonomator/core/internal/llm"
 	"github.com/BorysSerbyn/autonomator/core/internal/notifications"
@@ -32,7 +36,9 @@ func (a *App) asIfEarlier(t *testing.T) *App {
 	if err := os.Remove(a.Layout.Migrated()); err != nil {
 		t.Fatal(err)
 	}
-	return a.reloaded(t)
+	b := a.reloaded(t)
+	restarted(b)
+	return b
 }
 
 func TestPromptsFromEarlierVersionsSpeakTheCurrentKeys(t *testing.T) {
@@ -83,9 +89,7 @@ func TestAnAppNamingItsProcessGetsARunningScriptAndStaysTrusted(t *testing.T) {
 	start, _ := programs.Checksum(filepath.Join(dir, "start"))
 	stop, _ := programs.Checksum(filepath.Join(dir, "stop"))
 	was := trust.Approval{ExternalApp: &trust.ExternalApp{Start: start, Stop: stop, Description: programs.ChecksumText(former)}}
-	if err := a.trustStore().Trust(map[string]trust.Approval{"photos": was}, time.Now()); err != nil {
-		t.Fatal(err)
-	}
+	trustFormerly(t, a, map[string]trust.Approval{"photos": was})
 
 	a = a.asIfEarlier(t)
 	d, err := a.FindExternalApp("photos")
@@ -96,7 +100,7 @@ func TestAnAppNamingItsProcessGetsARunningScriptAndStaysTrusted(t *testing.T) {
 	if d.Source != "description: Photos\nrunning: ./running\nstart: ./start\nstop: ./stop\n" || !strings.Contains(string(script), "pgrep -x 'Photos'") {
 		t.Fatalf("not turned into a running script: %q, %q", d.Source, script)
 	}
-	if v := a.AppView("photos"); !v.Trusted {
+	if v := ok(a.AppView("photos"))(t); !v.Trusted {
 		t.Fatalf("no longer trusted: %+v", v)
 	}
 	if raw, _ := os.ReadFile(filepath.Join(a.Layout.Apps(), "albums", store.AppFile)); string(raw) != former {
@@ -104,26 +108,74 @@ func TestAnAppNamingItsProcessGetsARunningScriptAndStaysTrusted(t *testing.T) {
 	}
 }
 
-func TestHooksJoinTheRoutinesInRunStatus(t *testing.T) {
+func TestRunStatusFactsMoveOutAndTheFileGoes(t *testing.T) {
 	a := testApp(t)
 	status := `{"schemaVersion": 2, "routines": [{"name": "standup", "enabled": true}],
-		"hooks": [{"name": "open-meet", "enabled": true, "stream": "cal", "lastRun": {"id": "r1", "startedAt": "2026-12-01T09:00:00Z", "outcome": "failed"}}]}`
+		"hooks": [{"name": "open-meet", "enabled": true, "stream": "cal", "gaps": 2, "lastRun": {"id": "r1", "startedAt": "2026-12-01T09:00:00Z", "outcome": "failed"}}],
+		"remotes": [{"name": "homelab", "state": "connected", "since": "2026-12-01T09:00:00Z"}]}`
 	if err := os.WriteFile(a.Layout.RunStatus(), []byte(status), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	if err := os.WriteFile(a.Layout.Red(), []byte(`["hook:open-meet", "routine:standup", "stream:cal"]`), 0o600); err != nil {
+	if err := os.WriteFile(a.Layout.in("red.json"), []byte(`["hook:open-meet", "routine:standup", "stream:cal"]`), 0o600); err != nil {
 		t.Fatal(err)
 	}
+	writeUntrusted(t, a, "open-meet", "")
 	a = a.asIfEarlier(t)
-	s, err := runstatus.Load(a.Layout.RunStatus())
+	f, _ := a.RunFacts()
+	if ran := f.Ran("open-meet"); ran.LastRun == nil || ran.LastRun.ID != "r1" || ran.Gaps != 2 {
+		t.Errorf("run facts: %+v", f)
+	}
+	for _, gone := range []string{"red.json", "run-status.json", "run-facts.json"} {
+		if _, err := os.Stat(a.Layout.in(gone)); !errors.Is(err, fs.ErrNotExist) {
+			t.Errorf("%s is still there: %v", gone, err)
+		}
+	}
+}
+
+func TestARunningDaemonKeepsTheOldStateFilesForItsNextStart(t *testing.T) {
+	a := testApp(t)
+	writeUntrusted(t, a, "open-meet", "")
+	facts := `{"hooks": {"open-meet": {"lastRun": {"id": "r1", "startedAt": "2026-12-01T09:00:00Z", "outcome": "failed"}}}}`
+	if err := os.WriteFile(a.Layout.RunFacts(), []byte(facts), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(a.Layout.Migrated(), []byte(strconv.Itoa(slices.IndexFunc(migrations, func(m migration) bool { return reflect.ValueOf(m).Pointer() == reflect.ValueOf(oneStateFile).Pointer() }))), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	unlock, err := filelock.Lock(a.Layout.DaemonLock(), false)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if e := s.Entry("open-meet"); e.Stream != "cal" || e.LastRun == nil || e.LastRun.ID != "r1" || s.Entry("standup").Name == "" {
-		t.Errorf("run status: %+v", s.Entries)
+	b := a.reloaded(t)
+	if _, err := os.Stat(a.Layout.State()); !errors.Is(err, fs.ErrNotExist) {
+		t.Fatalf("state.json was written while a daemon ran: %v", err)
 	}
-	if b, _ := os.ReadFile(a.Layout.Red()); !strings.Contains(string(b), `"routine:open-meet"`) || strings.Contains(string(b), "hook:") {
-		t.Errorf("red: %s", b)
+	if !exists(a.Layout.RunFacts()) {
+		t.Fatal("run-facts.json went while a daemon ran")
+	}
+	unlock()
+	attempted.Delete(a.Layout.Data())
+	b = b.reloaded(t)
+	restarted(b)
+	if ran := ok(b.RunFacts())(t).Ran("open-meet"); ran.LastRun == nil || ran.LastRun.ID != "r1" {
+		t.Errorf("not moved once the daemon stopped: %+v", ran)
+	}
+	if exists(a.Layout.RunFacts()) {
+		t.Error("run-facts.json is still there")
+	}
+}
+
+func trustFormerly(t *testing.T, a *App, approvals map[string]trust.Approval) {
+	t.Helper()
+	f, err := formerTrust(a.Layout)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for name, ap := range approvals {
+		f.Routines[name] = trust.Record{Approval: ap.Normalized(), TrustedAt: time.Now()}
+	}
+	if err := atomicfile.WriteJSON(a.Layout.Trust(), f); err != nil {
+		t.Fatal(err)
 	}
 }
 
@@ -155,9 +207,7 @@ func write660(t *testing.T, a *App) {
 		"open-meet": {Program: &trust.Program{Executable: sum(filepath.Join(meet, "act")), Secrets: []string{"key"},
 			Description: programs.ChecksumText("executable: ./act\nwrites: false\non: {stream: cal}\nsecrets:\n  - name: key\n")}, Trigger: &trust.Trigger{Stream: "cal"}},
 	}
-	if err := a.trustStore().Trust(approvals, time.Now()); err != nil {
-		t.Fatal(err)
-	}
+	trustFormerly(t, a, approvals)
 	h, _ := dirHash(backup)
 	if err := a.installStore().Set("backup", installs.Record{Template: "t", Installed: h}); err != nil {
 		t.Fatal(err)
@@ -199,9 +249,9 @@ func TestA660DataFolderMovesIntoTheAutomationsFolderAndKeepsWhatItHad(t *testing
 	if on, _ := a.Enabled(backupX); on {
 		t.Error("the paused program was turned on")
 	}
-	status, _ := a.RunStatus()
-	for name, x := range map[string]*Hook{"backup": backupX, "open-meet": meetX} {
-		if v := x.View(a, status, time.Now()); v.Program == nil || len(v.Program.Secrets) != 1 || !v.Program.Secrets[0].Stored {
+	signInsRead(a)
+	for name, x := range map[string]*Automation{"backup": backupX, "open-meet": meetX} {
+		if v := viewOf(t, a, x); v.Program == nil || len(v.Program.Secrets) != 1 || !v.Program.Secrets[0].Stored {
 			t.Errorf("%s lost its secret: %+v", name, v.Program)
 		}
 	}
@@ -244,12 +294,13 @@ func TestAMigrationThatFailsStopsThereAndARetryCompletesIt(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	b.OwnState()
 	x, err := b.Runnable("backup")
 	if err != nil {
 		t.Fatal(err)
 	}
-	status, _ := b.RunStatus()
-	if v := x.View(b, status, time.Now()); v.Program == nil || !v.Program.Secrets[0].Stored {
+	signInsRead(b)
+	if v := viewOf(t, b, x); v.Program == nil || !v.Program.Secrets[0].Stored {
 		t.Fatalf("signed out after the retry: %+v", v.Program)
 	}
 }
@@ -278,17 +329,17 @@ func TestRecordsFromEarlierVersionsAreCompleted(t *testing.T) {
 	if b, _ := os.ReadFile(filepath.Join(a.Layout.History(), "standup", "2026-11-17T092000.json")); strings.Contains(string(b), `"error"`) {
 		t.Errorf("the former error stayed: %s", b)
 	}
-	f, err := notifications.Load(a.Layout.Notifications())
+	f, err := a.Notifications()
 	if err != nil || len(f.Notifications) != 2 || f.Notifications[0].Source != notifications.SourceRun || f.Notifications[1].Source != notifications.SourceSystem ||
 		f.Notifications[0].Action != "show-app" || f.Notifications[1].Action != "show-updates" {
 		t.Fatalf("notifications: %+v %v", f, err)
 	}
 }
 
-func TestNothingIsTrustedWithoutATrustFile(t *testing.T) {
+func TestNothingIsTrustedWithoutATrustRecord(t *testing.T) {
 	a := testApp(t)
 	x := writePrompt(t, a, "standup", "autonomator.schedule: \"0 9 * * *\"\n")
-	if err := os.Remove(a.Layout.Trust()); err != nil {
+	if err := a.change(&forgotten{Name: "standup"}); err != nil {
 		t.Fatal(err)
 	}
 	if why, err := a.Untrusted(x); why.IsZero() || err != nil {
@@ -302,13 +353,12 @@ func TestNothingIsTrustedWithoutATrustFile(t *testing.T) {
 	}
 }
 
-func TestUpdatingKeepsWhatWasUnmetSoHealthStays(t *testing.T) {
+func TestTheUnmetFileGoes(t *testing.T) {
 	a := testApp(t)
-	trustedProgram(t, a, "sync", "needs: [cal-app]\nholds: [photos]\n", "true\n")
-	writeFile(t, a.Layout.Unmet(), `{"sync":["engine.ExternalApp cal-app off=false","engine.ExternalApp photos off=true"]}`)
-	a = a.asIfEarlier(t)
-	if changed, err := recordUnmet(a); err != nil || len(changed) != 0 {
-		t.Fatalf("health starts afresh for %v (%v)", changed, err)
+	writeFile(t, a.Layout.Unmet(), `{"sync":["engine.ExternalApp cal-app off=false"]}`)
+	a.asIfEarlier(t)
+	if exists(a.Layout.Unmet()) {
+		t.Fatal("unmet.json stayed")
 	}
 }
 
@@ -335,7 +385,7 @@ func TestAnAppWhoseRunningScriptIsTakenStaysAsItWasAndTheRestMoves(t *testing.T)
 	if left := a.Layout.LeftAsIs(); len(left) != 1 || !strings.Contains(left[0], "albums") {
 		t.Fatalf("left as it was: %q", left)
 	}
-	if !hasFinding(a, "albums") {
+	if !hasFinding(t, a, "albums") {
 		t.Fatal("doctor doesn't say the app was left as it was")
 	}
 }
@@ -370,13 +420,9 @@ func TestAnAutomationWhoseNewPlaceIsTakenStaysWhereItWasAndTheRestMove(t *testin
 	}
 }
 
-func hasFinding(a *App, text string) bool {
-	for _, f := range a.Diagnose(context.Background(), time.Now(), true).Findings {
-		if strings.Contains(f.Text+f.Why, text) {
-			return true
-		}
-	}
-	return false
+func hasFinding(t *testing.T, a *App, text string) bool {
+	t.Helper()
+	return slices.ContainsFunc(judgedStatus(t, a, time.Now()).Reasons, func(r runstatus.Reason) bool { return strings.Contains(r.Text, text) })
 }
 
 func TestA660HookNamedPromptsKeepsItsNameWhenItMovesOnARetry(t *testing.T) {
@@ -387,7 +433,7 @@ func TestA660HookNamedPromptsKeepsItsNameWhenItMovesOnARetry(t *testing.T) {
 	writeFile(t, taken, "---\nautonomator.outcome: {done: Done., nothingToDo: []}\n---\nMine.\n")
 
 	a = a.asIfEarlier(t)
-	if len(a.Layout.LeftAsIs()) == 0 || !exists(filepath.Join(data, "hooks", "prompts", "hook.prompt")) || !hasFinding(a, filepath.Join("hooks", "prompts")) {
+	if len(a.Layout.LeftAsIs()) == 0 || !exists(filepath.Join(data, "hooks", "prompts", "hook.prompt")) || !hasFinding(t, a, filepath.Join("hooks", "prompts")) {
 		t.Fatalf("the conflicting hook moved, or isn't reported: %q", a.Layout.LeftAsIs())
 	}
 	if err := os.Remove(taken); err != nil {
@@ -421,7 +467,7 @@ func TestARemotesWindowAndItsShownMarkGoOnce(t *testing.T) {
 	writeFile(t, shown, `{"delivered":{}}`)
 	writeFile(t, kept, `{"schemaVersion":1,"notifications":[{"id":"b","title":"u"}]}`)
 	a.asIfEarlier(t)
-	if exists(old) || exists(shown) || !exists(kept) {
+	if exists(old) || exists(shown) || exists(kept) {
 		t.Fatalf("window %v, shown %v, a stream's copy %v", exists(old), exists(shown), exists(kept))
 	}
 }
@@ -430,7 +476,7 @@ func TestAnOldFinishSetupNotificationGoes(t *testing.T) {
 	a := testApp(t)
 	writeFile(t, a.Layout.Notifications(), `{"schemaVersion":1,"notifications":[{"id":"s","title":"Finish setting up","action":"show-setup"},{"id":"k","title":"kept","action":"show-app"}]}`)
 	a.asIfEarlier(t)
-	f, err := notifications.Load(a.Layout.Notifications())
+	f, err := a.Notifications()
 	if err != nil || len(f.Notifications) != 1 || f.Notifications[0].ID != "k" {
 		t.Fatalf("%+v %v", f, err)
 	}
@@ -443,18 +489,17 @@ func TestANotificationsOldWordsBecomeItsTitleAndBody(t *testing.T) {
 	writeFile(t, a.Layout.Notifications(), old)
 	writeFile(t, remote, old)
 	a.asIfEarlier(t)
-	for _, path := range []string{a.Layout.Notifications(), remote} {
-		raw, err := os.ReadFile(path)
-		if err != nil || strings.Contains(string(raw), "says") || strings.Contains(string(raw), "bodySays") {
-			t.Fatalf("%s: %s %v", path, raw, err)
-		}
-		f, err := notifications.Load(path)
-		if err != nil || len(f.Notifications) != 2 {
-			t.Fatalf("%+v %v", f, err)
+	if raw, err := os.ReadFile(a.Layout.State()); err != nil || strings.Contains(string(raw), "says") || exists(remote) {
+		t.Fatalf("%s %v", raw, err)
+	}
+	for _, r := range []string{""} {
+		f, _ := a.notesOf(r)
+		if len(f.Notifications) != 2 {
+			t.Fatalf("%+v", f)
 		}
 		w, k := f.Notifications[0], f.Notifications[1]
 		if w.Title != "standup failed" || w.Body != strings.Repeat("x", 240)+"…" || k.Title != "kept" {
-			t.Errorf("%s: %+v %+v", path, w, k)
+			t.Errorf("%q: %+v %+v", r, w, k)
 		}
 	}
 }
@@ -478,5 +523,47 @@ func TestAnOldRecordsWritesBecomeItsCalls(t *testing.T) {
 	}
 	if b, err := os.ReadFile(both); err != nil || json.Unmarshal(b, &e) != nil || len(e.Result.Calls) != 2 || e.Result.Calls[0].Tool != "slack/read" {
 		t.Fatalf("a record with calls changed: %+v %v", e.Result, err)
+	}
+}
+
+func TestRemotesKeptOnlyWhileFollowed(t *testing.T) {
+	a := testApp(t)
+	cache := filepath.Join(a.Layout.in("remotes"), "homelab.json")
+	writeFile(t, cache, `{"name":"homelab","state":"connected"}`)
+	writeFile(t, a.Layout.State(), `{"core":{"notifications":{"":{"notifications":[{"id":"m","title":"mine"}]},"homelab":{"notifications":[{"id":"t","title":"theirs"}]}}}}`)
+	a.asIfEarlier(t)
+	if f, _ := a.Notifications(); exists(cache) || len(f.Notifications) != 1 || f.Notifications[0].ID != "m" {
+		t.Fatalf("cache %v, %+v", exists(cache), f)
+	}
+}
+
+type toldOutside struct{ told []string }
+
+func (o *toldOutside) Notify(n notifications.Notification) bool {
+	o.told = append(o.told, n.Title)
+	return true
+}
+
+func (*toldOutside) Log(string) {}
+
+func TestOnlyAnUpgradeTakesWhatIsRedAtFirstAsTold(t *testing.T) {
+	for upgraded, want := range map[bool]int{false: 1, true: 0} {
+		a := testApp(t)
+		if upgraded {
+			step := slices.IndexFunc(migrations, func(m migration) bool {
+				return reflect.ValueOf(m).Pointer() == reflect.ValueOf(reactorsFromTheirFirstTree).Pointer()
+			})
+			writeFile(t, a.Layout.Migrated(), strconv.Itoa(step))
+			a = a.reloaded(t)
+			restarted(a)
+		}
+		notify := a.held().kept[reactorKey("notify of status changes")].(*reactor)
+		red := runstatus.Node{Key: "automation:r", Name: "r", Health: runstatus.HealthError, Notifies: true,
+			Problems: []runstatus.Reason{{Text: "r failed", Health: runstatus.HealthError}}}
+		out := &toldOutside{}
+		notify.react(notify.remembered(), &runstatus.Status{Nodes: []runstatus.Node{red}}, out)
+		if len(out.told) != want {
+			t.Errorf("upgraded %v: told %q", upgraded, out.told)
+		}
 	}
 }

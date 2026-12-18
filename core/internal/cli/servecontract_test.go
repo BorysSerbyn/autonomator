@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -86,24 +87,35 @@ func TestServeAnswersMatchContracts(t *testing.T) {
 		t.Fatal(err)
 	}
 	id := history.RunID("timesheet", started)
-	must(t, runstatus.Record(a.Layout.RunStatus(), "timesheet", runstatus.Shown{Section: "routines", SectionTitle: "Routine", Noun: "routine", Icon: "clock"}, runstatus.Run{ID: id, StartedAt: started, FinishedAt: &finished, Outcome: runstatus.OutcomeSuccess}, time.Now()))
+	enginetest.Record(t, a, "timesheet", runstatus.Run{ID: id, StartedAt: started, FinishedAt: &finished, Outcome: runstatus.OutcomeSuccess})
 
 	message := contractSchema(t, contractFile(t, "serve-message.schema.json"))
 	request := contractSchema(t, contractFile(t, "serve-request.schema.json"))
 	args, outputs := serveContract(t)
+	lists := map[string]*jsonschema.Resolved{}
+	for _, list := range publishedLists {
+		lists[strings.Fields(list)[0]] = contractSchema(t, contractFile(t, filepath.Join("cli", strings.ReplaceAll(list, " ", "-")+".schema.json")))
+	}
+	rows := func(what string, v any) {
+		var m remote.Message
+		raw, _ := json.Marshal(v)
+		_ = json.Unmarshal(raw, &m)
+		for name, list := range m.Rows {
+			validates(t, lists[name], what+": "+name, list)
+		}
+	}
 	c := startServe(t, a.Layout.Config(), true)
 	validates(t, message, "hello", remote.Message{Type: "hello", Hello: c.hello})
 	recordGaps(t, a, "timesheet")
+	enginetest.Daemon(t, a.Layout.Config())
 	for {
 		var raw json.RawMessage
 		must(t, c.conn.Receive(&raw))
 		var m remote.Message
 		_ = json.Unmarshal(raw, &m)
 		validates(t, message, m.Type+" message", raw)
-		if m.Type == "status" {
-			if m.Status.Health != runstatus.HealthAttention {
-				t.Errorf("no gaps to catch up in %s", raw)
-			}
+		rows(m.Type+" message", raw)
+		if m.Type == "status" && slices.ContainsFunc(m.Status.Reasons, func(r runstatus.Reason) bool { return r.Gaps && r.Health == runstatus.HealthAttention }) {
 			break
 		}
 	}
@@ -111,9 +123,9 @@ func TestServeAnswersMatchContracts(t *testing.T) {
 		command string
 		args    map[string]any
 	}{
-		{"status", nil}, {"automations list", nil}, {"automations show", map[string]any{"automation": "timesheet"}},
+		{"automations show", map[string]any{"automation": "timesheet"}},
 		{"automations show", map[string]any{"automation": "open-meet"}},
-		{"streams list", nil}, {"streams show", map[string]any{"stream": "cal"}},
+		{"streams show", map[string]any{"stream": "cal"}},
 		{"runs", map[string]any{"routine": "timesheet"}}, {"runs show", map[string]any{"id": id}},
 	} {
 		validates(t, request, q.command+" request", serve.Request{ID: 1, Command: q.command, Args: q.args})
@@ -143,5 +155,6 @@ func TestServeAnswersMatchContracts(t *testing.T) {
 			}
 		}
 		validates(t, s, "examples/serve/"+name, contractFile(t, filepath.Join("examples", "serve", name)))
+		rows("examples/serve/"+name, contractFile(t, filepath.Join("examples", "serve", name)))
 	}
 }

@@ -1,6 +1,7 @@
 package views
 
 import (
+	"cmp"
 	"fmt"
 	"strings"
 	"time"
@@ -14,32 +15,16 @@ import (
 
 func When(t, now time.Time) string { return words.Soon(t, now) }
 
-func statusSummary(h runstatus.Health) string {
-	switch h {
-	case runstatus.HealthOK:
+func statusSummary(s *runstatus.Status) string {
+	for _, why := range s.Reasons {
+		if why.Health == s.Health {
+			return why.Text
+		}
+	}
+	if s.Health == runstatus.HealthOK {
 		return "All good"
-	case runstatus.HealthNone:
-		return "No " + edge.Nouns + " enabled"
 	}
-	return ""
-}
-
-func problem(p *runstatus.Problem) {
-	if !p.Says.IsZero() {
-		p.Text, p.Says = Say(p.Says), said.Text{}
-	}
-	if !p.FixSays.IsZero() {
-		p.Fix, p.FixSays = Say(p.FixSays), said.Text{}
-	}
-}
-
-func reason(r *runstatus.Reason) {
-	if !r.Says.IsZero() {
-		r.Text, r.Says = Say(r.Says), said.Text{}
-	}
-	if !r.DetailSays.IsZero() {
-		r.Detail, r.DetailSays = Say(r.DetailSays), said.Text{}
-	}
+	return "No " + edge.Nouns + " enabled"
 }
 
 func run(r *runstatus.Run) {
@@ -67,9 +52,7 @@ func remoteState(r runstatus.Remote, now time.Time) string {
 
 func Remote(r *runstatus.Remote) {
 	r.StateText = remoteState(*r, time.Now())
-	for i := range r.Reasons {
-		reason(&r.Reasons[i])
-	}
+	r.Text = cmp.Or(r.Text, r.StateText)
 }
 
 func catchingUp(c *runstatus.CatchingUp) {
@@ -83,18 +66,12 @@ func catchingUp(c *runstatus.CatchingUp) {
 }
 
 func entryWords(e *runstatus.Entry) {
-	for i := range e.Problems {
-		problem(&e.Problems[i])
-	}
 	run(e.LastRun)
 	if e.OldestGap != nil {
 		Gap(e.OldestGap)
 		e.GapsText = runstatus.GapsText(e.Gaps, e.OldestGap.At)
 	}
 	catchingUp(e.CatchingUp)
-	if !e.SummarySays.IsZero() {
-		e.Summary, e.SummarySays = Say(e.SummarySays), said.Text{}
-	}
 }
 
 func Listed(n *notifications.ListedNotification) {

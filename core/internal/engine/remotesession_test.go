@@ -1,0 +1,186 @@
+//go:build unix
+
+package engine
+
+import (
+	"bufio"
+	"bytes"
+	"context"
+	"encoding/json"
+	"errors"
+	"io"
+	"slices"
+	"sync"
+	"sync/atomic"
+	"testing"
+	"time"
+
+	"github.com/BorysSerbyn/autonomator/core/internal/config"
+	"github.com/BorysSerbyn/autonomator/core/internal/remote"
+	"github.com/BorysSerbyn/autonomator/core/internal/runstatus"
+	"github.com/BorysSerbyn/autonomator/core/internal/streams"
+	"github.com/BorysSerbyn/autonomator/core/serve"
+)
+
+type pipeRemote struct {
+	core     *App
+	status   atomic.Pointer[runstatus.Status]
+	mu       sync.Mutex
+	rows     map[string]string
+	sessions []*io.PipeWriter
+}
+
+type pipeConn struct {
+	io.Reader
+	io.WriteCloser
+}
+
+func (p *pipeRemote) Dial() (io.ReadWriteCloser, error) {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	fromServer, toClient := io.Pipe()
+	fromClient, toServer := io.Pipe()
+	p.sessions = append(p.sessions, toClient)
+	commands := []string{"automations show", "notifications ack", "run"}
+	s := &remote.Server{In: fromClient, Out: toClient, Status: p.status.Load, Notifications: p.core.Notifications, Commands: commands,
+		Poll: 20 * time.Millisecond, Ping: 50 * time.Millisecond, Run: p.run, Lists: []string{"automations list", "streams list"}}
+	go func() { _ = toClient.CloseWithError(s.Serve(context.Background())) }()
+	return pipeConn{fromServer, toServer}, nil
+}
+
+func (p *pipeRemote) run(_ context.Context, command string, _ map[string]any, _ []string) (remote.Ran, error) {
+	if command == "status" {
+		b, err := json.Marshal(p.status.Load())
+		return remote.Ran{Stdout: b}, err
+	}
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	if p.rows[command] == "!" {
+		return remote.Ran{ExitCode: 1, Stderr: "refused"}, nil
+	}
+	return remote.Ran{Stdout: []byte(p.rows[command])}, nil
+}
+
+type refused struct{}
+
+func (refused) Dial() (io.ReadWriteCloser, error) { return nil, errors.New("no route to host") }
+
+func (p *pipeRemote) setRows(command, rows string) {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	p.rows[command] = rows
+}
+
+func (p *pipeRemote) drop() {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	for _, w := range p.sessions {
+		_ = w.CloseWithError(errors.New("killed"))
+	}
+}
+
+func useRemote(t *testing.T, there *App) *pipeRemote {
+	t.Helper()
+	p := &pipeRemote{core: there,
+		rows: map[string]string{"automations list": `[{"name":"nightly"}]`, "streams list": `[]`}}
+	setSetup(p)
+	was := RemoteTransport
+	RemoteTransport = func(r config.RemoteCore, _ bool) serve.Transport {
+		if r.Destination != "me@homelab" {
+			return refused{}
+		}
+		return p
+	}
+	t.Cleanup(func() { RemoteTransport = was })
+	return p
+}
+
+func following(t *testing.T, a *App) (pass func()) {
+	t.Helper()
+	g := a.held()
+	ctx, cancel := context.WithCancel(context.Background())
+	var wg sync.WaitGroup
+	running := map[*remoteNode]context.CancelFunc{}
+	pass = func() {
+		judgedOn(t, reloaded(t, a), g, time.Now())
+		nodes := g.remoteNodes()
+		for n, stop := range running {
+			if !slices.Contains(nodes, n) {
+				stop()
+				delete(running, n)
+			}
+		}
+		for _, n := range nodes {
+			if running[n] != nil {
+				continue
+			}
+			session, stop := context.WithCancel(ctx)
+			running[n] = stop
+			out, in := io.Pipe()
+			r := n.state.Load().followed
+			wg.Go(func() { _ = in.CloseWithError(Follow(session, in, r.Destination, r.Command, false)) })
+			wg.Go(func() {
+				lines := bufio.NewScanner(out)
+				lines.Buffer(nil, streams.MaxLine)
+				for lines.Scan() {
+					if ev, _, err := streams.ParseLine(lines.Bytes(), time.Now()); err == nil && ev != nil {
+						hearOn(n, g.current(), *ev)
+					}
+				}
+			})
+		}
+	}
+	t.Cleanup(func() { cancel(); wg.Wait() })
+	pass()
+	return pass
+}
+
+func statusRemote(t *testing.T, a *App) (*runstatus.Status, *runstatus.Remote) {
+	t.Helper()
+	s := judgedOn(t, reloaded(t, a), a.held(), time.Now())
+	if len(s.Remotes) == 0 {
+		return s, nil
+	}
+	return s, &s.Remotes[0]
+}
+
+func fromRemote(s *runstatus.Status) bool {
+	for _, why := range s.Reasons {
+		if why.Remote != "" {
+			return true
+		}
+	}
+	return false
+}
+
+func compact(raw json.RawMessage) string {
+	var b bytes.Buffer
+	_ = json.Compact(&b, raw)
+	return b.String()
+}
+
+func followed(a *App) Followed {
+	if n := a.held().remoteNode("homelab"); n != nil {
+		return n.followed()
+	}
+	return Followed{}
+}
+
+func setRemote(t *testing.T, a *App, destination string) {
+	t.Helper()
+	if err := config.SetRemote(a.Layout.Config(), "homelab", config.RemoteCore{Destination: destination, Command: "autono"}); err != nil {
+		t.Fatal(err)
+	}
+	if err := a.Changed(); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func setSetup(p *pipeRemote, left ...string) {
+	s := &runstatus.Status{Setup: len(left), Entries: []runstatus.Entry{{Name: "nightly", Enabled: true}}}
+	for _, step := range left {
+		s.Reasons = append(s.Reasons, runstatus.Reason{Target: runstatus.Target{Action: "show-setup"}, Text: step, Health: runstatus.HealthError, Setup: true})
+	}
+	now := time.Now()
+	p.status.Store(runstatus.Next(p.status.Load(), s, now, now.Add(time.Hour)))
+}

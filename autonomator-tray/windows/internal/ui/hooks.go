@@ -93,7 +93,7 @@ func (r *Hooks) reload(then func()) {
 }
 
 func (r *Hooks) Update(s *contract.RunStatus) {
-	changed := !reflect.DeepEqual(entries(r.status), entries(s)) || rowsChanged(r.status, s)
+	changed := !reflect.DeepEqual(entries(r.status), entries(s))
 	shown := shownChanged(r.status, s, r.now())
 	r.status = s
 	if shown {
@@ -120,8 +120,7 @@ func (r *Hooks) render() fyne.CanvasObject {
 	case !r.loaded:
 		box.Add(spinner())
 	default:
-		origin := func(rt contract.HookView) (string, string) { return rt.Remote, rt.RemoteState }
-		for _, o := range grouped(r.hooks, origin, r.status, r.now(), words.Empty, r.row, listDivider) {
+		for _, o := range grouped(r.hooks, func(rt contract.HookView) string { return rt.Remote }, r.status, words.Empty, r.row, listDivider) {
 			box.Add(o)
 		}
 	}
@@ -131,8 +130,7 @@ func (r *Hooks) render() fyne.CanvasObject {
 	case r.streamsError != "":
 		box.Add(banner(streams.ErrorTitle, r.streamsError))
 	case r.loaded:
-		origin := func(w contract.StreamView) (string, string) { return w.Remote, w.RemoteState }
-		for _, o := range grouped(r.streams, origin, r.status, r.now(), streams.Empty, r.streamRow, divider) {
+		for _, o := range grouped(r.streams, func(w contract.StreamView) string { return w.Remote }, r.status, streams.Empty, r.streamRow, divider) {
 			box.Add(o)
 		}
 	}

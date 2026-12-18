@@ -77,13 +77,11 @@ type CatchUpOutput struct {
 	Gaps    []runstatus.Gap `json:"gaps" desc:"Gaps are the gaps it takes (would take), oldest first: at most 20. A\nbackfill's occurrence that never ran is one with no run."`
 	Left    int             `json:"left" desc:"Left is how many are left beyond them, for another catch-up."`
 	Warning string          `json:"warning,omitempty" desc:"Warning is why it may be held back but isn't: usage over the limit."`
-	Log     string          `json:"log,omitempty" desc:"Log is where its runs' output goes; how it went is in run status\n(catchingUp while it runs), the run history and its notification."`
 }
 
 func (v *CatchUpOutput) qualify(o origin) {
 	o.of(&v.Hook)
 	o.gaps(v.Gaps)
-	v.Log = ""
 }
 
 func newCatchUpCmd(g group) *cobra.Command {
@@ -91,7 +89,7 @@ func newCatchUpCmd(g group) *cobra.Command {
 		Use:   "catch-up <" + edge.Noun + ">",
 		Short: "Run the oldest 20 gaps of an " + edge.Noun + " whose runs stand alone, in the background, one at a time",
 		Long: "Runs each gap as it would have run at its occurrence (as of its time, or with the event it " +
-			"missed, as it was), oldest first, one after another, detached " +
+			"missed, as it was), oldest first, one after another, in the daemon " +
 			"so it keeps going whatever started it. Every gap taken is tried: one that fails stays a gap. " +
 			"Its runs never count as its last run, so a failed one doesn't turn it red. Run status shows it " +
 			"(catchingUp), `stop` ends it (the gaps not yet run stay gaps), and one notification says how it went. " +
@@ -116,24 +114,12 @@ func newBackfillCmd() *cobra.Command {
 
 func catchUpCmd(g group, backfill bool, cmd *cobra.Command) *cobra.Command {
 	verb := strings.Fields(cmd.Use)[0]
-	var dryRun, here bool
+	var dryRun bool
 	var from, to string
 	var at []string
 	cmd.Annotations = map[string]string{annReadOnlyWith: "dry-run", annLasting: "true"}
 	cmd.Args = cobra.ExactArgs(1)
 	cmd.RunE = withApp(func(cmd *cobra.Command, a *engine.App, args []string) error {
-		if here {
-			x, err := g.find(a, args[0])
-			if err != nil {
-				return err
-			}
-			res, err := a.CatchUp(cmd.Context(), x, cmd.ErrOrStderr())
-			if err != nil {
-				return err
-			}
-			fmt.Fprintf(cmd.OutOrStdout(), "%s: caught up %d of %d; %d failed; %d not run\n", x.Name(), res.Done, res.Taken, res.Failed, res.Left)
-			return nil
-		}
 		out, err := remoteOr(cmd, a, args, func() (CatchUpOutput, error) {
 			x, err := g.find(a, args[0])
 			if err != nil {
@@ -166,9 +152,8 @@ func catchUpCmd(g group, backfill bool, cmd *cobra.Command) *cobra.Command {
 			if err := a.AddBackfilled(x, made); err != nil {
 				return out, err
 			}
-			out.Warning, out.Log = a.UsageWarning(cmd.Context(), x, now), a.Layout.StartLog()
-			_, err = startDetached(a, []string{g.name(), "catch-up", x.Name(), "--here"})
-			return out, err
+			out.Warning = a.UsageWarning(cmd.Context(), x, now)
+			return out, a.StartCatchUp(cmd.Context(), x.Name())
 		})
 		if err != nil {
 			return err
@@ -184,10 +169,6 @@ func catchUpCmd(g group, backfill bool, cmd *cobra.Command) *cobra.Command {
 		cmd.Flags().StringVar(&to, "to", "", "the last day, YYYY-MM-DD (default: --from)")
 		cmd.Flags().StringSliceVar(&at, "at", nil, "a time to run as of, YYYY-MM-DDTHH:MM, on its schedule or not (repeatable)")
 	}
-	if !backfill {
-		cmd.Flags().BoolVar(&here, "here", false, "run it in this process (what the background process runs)")
-		_ = cmd.Flags().MarkHidden("here")
-	}
 	jsonFlag(cmd.Flags(), CatchUpOutput{})
 	return forwarded(cmd)
 }
@@ -197,11 +178,7 @@ func catchUpText(out CatchUpOutput) string {
 	if out.DryRun {
 		fmt.Fprintf(&b, "Would catch up %d of %s, oldest first:\n", len(out.Gaps), out.Hook)
 	} else {
-		fmt.Fprintf(&b, "Catching up %d of %s in the background", len(out.Gaps), out.Hook)
-		if out.Log != "" {
-			fmt.Fprintf(&b, " (log: %s)", out.Log)
-		}
-		b.WriteString(":\n")
+		fmt.Fprintf(&b, "Catching up %d of %s in the background (its output goes to the daemon's log):\n", len(out.Gaps), out.Hook)
 	}
 	for _, g := range out.Gaps {
 		fmt.Fprintln(&b, "  "+gapLine(g))
@@ -212,7 +189,7 @@ func catchUpText(out CatchUpOutput) string {
 	return strings.TrimSuffix(b.String(), "\n")
 }
 
-func gapList(cmd *cobra.Command, a *engine.App, x *engine.Hook) []runstatus.Gap {
+func gapList(cmd *cobra.Command, a *engine.App, x *engine.Automation) []runstatus.Gap {
 	gaps, err := a.Gaps(x, time.Now())
 	if err != nil {
 		fmt.Fprintf(cmd.ErrOrStderr(), "warning: %s: gaps: %v\n", x.Name(), err)

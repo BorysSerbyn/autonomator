@@ -3,10 +3,11 @@ package cli
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
-	"os"
-	"time"
+	"slices"
+	"strings"
 
 	"github.com/BorysSerbyn/autonomator/core/internal/edge"
 	"github.com/BorysSerbyn/autonomator/core/internal/edge/views"
@@ -14,96 +15,148 @@ import (
 	"github.com/spf13/cobra"
 
 	"github.com/BorysSerbyn/autonomator/core/internal/engine"
-	"github.com/BorysSerbyn/autonomator/core/internal/product"
 	"github.com/BorysSerbyn/autonomator/core/internal/runstatus"
 )
 
-var watchPoll = 250 * time.Millisecond
-
 func newStatusCmd() *cobra.Command {
-	var watch bool
+	var watch, check, events bool
+	var detail string
 	cmd := &cobra.Command{
-		Use:   "status",
-		Short: "Show the app's status: health, why, and each " + edge.Noun + "'s last and next run",
-		Long: "The run status the scheduler keeps: health (error: something's wrong; attention: nothing is, but " +
-			"something waits for me to acknowledge it; ok; none: no " + edge.Nouns + " on) with the reasons, whether an " + edge.Noun + " " +
-			"is running, and each " + edge.Noun + "'s last and next run. Past validUntil the scheduler isn't responding. " +
-			"--watch prints it again, one JSON line each time it changes, until stopped (frontends follow it so).",
+		Use:     "status [<name>]",
+		Aliases: []string{formerCheck},
+		Short:   "Show the status of the app, or of one thing in it, and of what's below it",
+		Long: "The status the daemon judges, of the app or of the thing named (an " + edge.Noun + ", a remote, a sign-in, a " +
+			"permission, a plugin, a stream: its name, or its kind and name as in nodes, like sign-in:google) and " +
+			"everything below it. Health is error (something's wrong), attention (nothing is, but something waits for me: " +
+			"a notification to acknowledge, gaps to catch up), ok, or none (nothing on). --detail picks how much: line, " +
+			"the verdict and a line for each " + edge.Noun + " and remote below; problems (the default), also every problem " +
+			"below, each once, with its fix; all, also every node below, each with its own verdict, problems and what below " +
+			"it stops it. Past validUntil the daemon isn't responding; with all there's no validUntil. --watch prints it " +
+			"again, one JSON line each time it changes, until stopped (frontends follow it so). --check has the daemon check " +
+			"everything again first (every sign-in, permission, server, the backend, …) and fails if any problem is an error; " +
+			"attention ones (a notification waiting, gaps to catch up) don't make it fail. " + formerCheck + " is its former name.",
 		Annotations: readOnly(),
-		Args:        cobra.NoArgs,
-		RunE: withApp(func(cmd *cobra.Command, a *engine.App, _ []string) error {
-			if watch {
-				return watchStatus(cmd.Context(), a.Layout.RunStatus(), cmd.OutOrStdout())
+		Args:        cobra.MaximumNArgs(1),
+		RunE: withApp(func(cmd *cobra.Command, a *engine.App, args []string) error {
+			v := engine.StatusQuery{Detail: runstatus.Detail(detail), Check: check || cmd.CalledAs() == formerCheck}
+			if !slices.Contains(runstatus.Details, v.Detail) {
+				return fmt.Errorf("--detail %q: one of line, problems, all", detail)
 			}
-			s, err := a.RunStatus()
+			if len(args) > 0 {
+				v.Head = args[0]
+			}
+			if watch && v.Check {
+				return errors.New("--check and --watch don't go together")
+			}
+			if watch && events {
+				return a.PrintStatusEvents(cmd.Context(), cmd.OutOrStdout(), v)
+			}
+			if watch {
+				return watchStatus(cmd.Context(), a, v, cmd.OutOrStdout())
+			}
+			s, err := a.Status(cmd.Context(), v)
 			if err != nil {
 				return err
 			}
+			s = views.StatusAt(s, v.Detail)
 			if wantsJSON(cmd) {
-				return writeJSON(cmd.OutOrStdout(), views.Status(s))
+				err = writeJSON(cmd.OutOrStdout(), s)
+			} else {
+				printStatus(cmd.OutOrStdout(), s, v.Detail)
 			}
-			printStatus(cmd.OutOrStdout(), views.Status(s))
-			return nil
+			if err != nil || !v.Check {
+				return err
+			}
+			return failedCheck(s)
 		}),
 	}
 	cmd.Flags().BoolVar(&watch, "watch", false, "print it again, as one JSON line, each time it changes (until stopped)")
+	cmd.Flags().BoolVar(&check, "check", false, "check everything again first, and fail if a problem is an error")
+	cmd.Flags().StringVar(&detail, "detail", string(runstatus.DetailProblems), "how much to show: line, problems or all")
+	cmd.Flags().BoolVar(&events, engine.EventsFlag, false, "with --watch, print each as a stream's event (the daemon's own stream)")
+	_ = cmd.Flags().MarkHidden(engine.EventsFlag)
 	hideFromMCP(cmd, "watch")
 	jsonFlag(cmd.Flags(), runstatus.Status{})
-	return served(cmd, true)
+	return cmd
 }
 
-func watchStatus(ctx context.Context, path string, w io.Writer) error {
-	var last os.FileInfo
-	first := true
-	t := time.NewTicker(watchPoll)
-	defer t.Stop()
-	for {
-		info, err := os.Stat(path)
+func watchStatus(ctx context.Context, a *engine.App, v engine.StatusQuery, w io.Writer) error {
+	ctx, stop := context.WithCancel(ctx)
+	defer stop()
+	return a.WatchStatus(ctx, v, func(s *runstatus.Status) {
+		b, err := json.Marshal(views.StatusAt(s, v.Detail))
+		if err == nil {
+			_, err = w.Write(append(b, '\n'))
+		}
 		if err != nil {
-			info = nil
+			stop()
 		}
-		changed := first || (info == nil) != (last == nil) ||
-			info != nil && (!info.ModTime().Equal(last.ModTime()) || info.Size() != last.Size())
-		if changed {
-			s, err := runstatus.Load(path)
-			if err == nil {
-				b, err := json.Marshal(views.Status(s))
-				if err != nil {
-					return err
-				}
-				if _, err := w.Write(append(b, '\n')); err != nil {
-					return nil
-				}
-				first, last = false, info
-			}
-		}
-		select {
-		case <-ctx.Done():
-			return nil
-		case <-t.C:
+	})
+}
+
+func failedCheck(s *runstatus.Status) error {
+	n := 0
+	for _, r := range s.Reasons {
+		if r.Health == runstatus.HealthError {
+			n++
 		}
 	}
+	switch n {
+	case 0:
+		return nil
+	case 1:
+		return reported(errors.New("1 problem"))
+	}
+	return reported(fmt.Errorf("%d problems", n))
 }
 
-func printStatus(w io.Writer, s *runstatus.Status) {
+func severityMark(h runstatus.Health) string {
+	if h == runstatus.HealthError {
+		return "✗"
+	}
+	return "!"
+}
+
+func entryLine(e runstatus.Entry) string {
+	if rest, ok := strings.CutPrefix(e.Summary, strings.TrimPrefix(e.Name, e.Remote+":")); ok && (strings.HasPrefix(rest, " ") || strings.HasPrefix(rest, ": ")) {
+		return e.Name + rest
+	}
+	return e.Name + ": " + e.Summary
+}
+
+func printStatus(w io.Writer, s *runstatus.Status, detail runstatus.Detail) {
 	if s.Summary != "" {
 		fmt.Fprintf(w, "%s: %s\n", s.Health, s.Summary)
 	} else {
 		fmt.Fprintln(w, s.Health)
 	}
-	if !s.SchedulerAlive(time.Now()) {
-		fmt.Fprintf(w, "The scheduler isn't responding (no recent heartbeat): `%s login-items start` starts it, `%s doctor` says more.\n",
-			product.Command, product.Command)
-	}
-	if s.Problem != "" {
-		fmt.Fprintln(w, "Problem:", s.Problem)
+	if detail == runstatus.DetailLine {
+		for _, e := range s.Entries {
+			fmt.Fprintln(w, "-", entryLine(e))
+		}
 	}
 	for _, r := range s.Reasons {
-		fmt.Fprintln(w, "-", r.Text)
+		fmt.Fprintln(w, severityMark(r.Health), r.Text)
+		if r.Detail != "" {
+			fmt.Fprintf(w, "    fix: %s\n", r.Detail)
+		}
 	}
 	for _, r := range s.Entries {
 		if c := r.CatchingUp; c != nil {
 			fmt.Fprintf(w, "%s: catching up, %d done, %d failed, %d to go\n", r.Name, c.Done, c.Failed, c.Left)
+		}
+	}
+	for _, n := range s.Nodes {
+		held := ""
+		if n.Held {
+			held = " (held)"
+		}
+		fmt.Fprintf(w, "%s: %s%s\n", n.Key, n.Health, held)
+		for _, p := range n.Problems {
+			fmt.Fprintf(w, "    %s: %s\n", p.Health, p.Text)
+		}
+		if len(n.Unmet) > 0 {
+			fmt.Fprintf(w, "    stopped by: %s\n", strings.Join(n.Unmet, ", "))
 		}
 	}
 }

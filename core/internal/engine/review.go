@@ -2,7 +2,6 @@ package engine
 
 import (
 	"context"
-	"time"
 
 	"github.com/BorysSerbyn/autonomator/core/internal/said"
 
@@ -14,64 +13,87 @@ type TrustReview struct {
 	Changes   []string
 	Also      []string
 	TurnOn    TurnOn
-	approval  trust.Approval
-	approvals map[string]trust.Approval
+	Unmet     []said.Text
+	Approval  trust.Approval
+	Approvals map[string]trust.Approval
 }
 
+type reviewAsked struct{ Name string }
+
 func (a *App) ReviewTrust(x Installation) (*TrustReview, error) {
+	r, err := answered[TrustReview](a, &reviewAsked{x.Name()})
+	return &r, err
+}
+
+func (q *reviewAsked) answer(_ context.Context, g *graph) (any, error) {
+	a := g.current()
+	x, err := a.findInstallation(q.Name)
+	if err != nil {
+		return nil, err
+	}
 	t, err := x.turnOn(a)
 	if err != nil {
 		return nil, err
 	}
-	f, err := a.trustStore().Load()
+	records, err := a.trustRecords()
 	if err != nil {
 		return nil, err
 	}
-	rv, err := a.reviewIn(f, x)
+	rv, err := a.reviewIn(records, x)
 	if err != nil {
 		return nil, err
 	}
-	r := &TrustReview{Trusted: rv.Trusted, Changes: rv.Changes, TurnOn: t, approval: rv.Approval, approvals: map[string]trust.Approval{}}
+	r := TrustReview{Trusted: rv.Trusted, Changes: rv.Changes, TurnOn: t, Approval: rv.Approval, Approvals: map[string]trust.Approval{}}
 	if !rv.Trusted {
-		r.approvals[x.Name()] = rv.Approval
+		r.Approvals[x.Name()] = rv.Approval
+	}
+	for _, p := range g.unmet(x.Dependencies(a)) {
+		if p.Fix.IsZero() {
+			r.Unmet = append(r.Unmet, p.What)
+		} else {
+			r.Unmet = append(r.Unmet, said.T(p.What, " (fix: ", p.Fix, ")"))
+		}
 	}
 	for _, n := range x.Dependencies(a).walk(a) {
-		if _, seen := r.approvals[n.Name()]; seen || n.untrusted(a).IsZero() {
+		if _, seen := r.Approvals[n.Name()]; seen || n.untrusted(a).IsZero() {
 			continue
 		}
 		y, err := a.findInstallation(n.Name())
 		if err != nil {
 			continue
 		}
-		if rv, err := a.reviewIn(f, y); err == nil {
-			r.approvals[y.Name()], r.Also = rv.Approval, append(r.Also, n.called()+" "+n.Name())
+		if rv, err := a.reviewIn(records, y); err == nil {
+			r.Approvals[y.Name()], r.Also = rv.Approval, append(r.Also, n.called()+" "+n.Name())
 		}
 	}
 	r.Trusted = r.Trusted && len(r.Also) == 0
 	return r, nil
 }
 
-func (x *Hook) ReviewView(a *App, r *TrustReview) HookFacts {
-	status, _ := a.RunStatus()
-	v := x.View(a, status, time.Now())
-	if r.approval.Surface != nil {
-		v.Plugins = r.approval.Surface.Plugins
+func (x *Automation) ReviewView(a *App, r *TrustReview) (HookFacts, error) {
+	vs, err := a.HookViews(x.Name())
+	if err != nil || len(vs) == 0 {
+		return HookFacts{}, err
+	}
+	v := vs[0]
+	if r.Approval.Surface != nil {
+		v.Plugins = r.Approval.Surface.Plugins
 	}
 	v.Changes = r.Changes
-	return v
+	return v, nil
 }
 
-func (a *App) InspectTrust(ctx context.Context, x *Hook, v *HookFacts) {
+func (a *App) InspectTrust(ctx context.Context, x *Automation, v *HookFacts) {
 	x.action.inspect(ctx, a, x, v)
 }
 
 func (a *App) ApplyTrust(x Installation, r *TrustReview, resume bool) (said.Text, error) {
 	name := x.Name()
-	if err := a.TrustWith(r.approvals); err != nil {
+	if err := a.TrustWith(r.Approvals); err != nil {
 		return said.Text{}, err
 	}
 	var done []said.Text
-	if _, self := r.approvals[name]; self {
+	if _, self := r.Approvals[name]; self {
 		done = append(done, said.T("Trusted "+name))
 	}
 	for _, also := range r.Also {
@@ -81,14 +103,17 @@ func (a *App) ApplyTrust(x Installation, r *TrustReview, resume bool) (said.Text
 		if err := a.SetEnabled(x, true); err != nil {
 			return said.Text{}, err
 		}
+		if err := a.Changed(); err != nil {
+			return said.Text{}, err
+		}
 		done = append(done, r.TurnOn.Resumed)
 	}
-	for _, p := range x.Dependencies(a).Unmet(a) {
-		if p.Fix.IsZero() {
-			done = append(done, said.T("Before it runs, ", p.Text()))
-		} else {
-			done = append(done, said.T("Before it runs, ", p.Text(), " (fix: ", p.Fix, ")"))
-		}
+	after, err := a.ReviewTrust(x)
+	if err != nil {
+		return said.Text{}, err
+	}
+	for _, unmet := range after.Unmet {
+		done = append(done, said.T("Before it runs, ", unmet))
 	}
 	return said.T(said.Join(". ", done...), "."), nil
 }

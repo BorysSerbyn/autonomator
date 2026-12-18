@@ -5,9 +5,11 @@ import (
 	"encoding/json"
 	"errors"
 	"io"
+	"io/fs"
 	"os"
 	"path/filepath"
 	"strings"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -27,14 +29,44 @@ type client struct {
 	ended    chan error
 }
 
+func noStatus() *runstatus.Status { return runstatus.Settled(&runstatus.Status{}) }
+
+func fileNotes(path string) func() (*notifications.File, error) {
+	return func() (*notifications.File, error) {
+		f := &notifications.File{}
+		raw, err := os.ReadFile(path)
+		if errors.Is(err, fs.ErrNotExist) {
+			return f, nil
+		}
+		if err == nil {
+			err = json.Unmarshal(raw, f)
+		}
+		return f, err
+	}
+}
+
+func changeNotes(t *testing.T, path string, change func(f *notifications.File) error) {
+	t.Helper()
+	f, err := fileNotes(path)()
+	if err == nil {
+		err = change(f)
+	}
+	if err == nil {
+		err = atomicfile.WriteJSON(path, f)
+	}
+	if err != nil {
+		t.Fatal(err)
+	}
+}
+
 func startSession(t *testing.T, srv *Server) *client {
 	t.Helper()
 	dir := t.TempDir()
-	if srv.RunStatus == "" {
-		srv.RunStatus = filepath.Join(dir, "run-status.json")
+	if srv.Status == nil {
+		srv.Status = noStatus
 	}
-	if srv.Notifications == "" {
-		srv.Notifications = filepath.Join(dir, "notifications.json")
+	if srv.Notifications == nil {
+		srv.Notifications = fileNotes(filepath.Join(dir, "notifications.json"))
 	}
 	if srv.Poll == 0 {
 		srv.Poll = 10 * time.Millisecond
@@ -110,34 +142,37 @@ func mustJSON(t *testing.T, v any) string {
 	return string(b)
 }
 
-var served = []string{"status", "automations list", "automations show", "streams show", "run", "automations logs", "runs", "runs show"}
+var served = []string{"automations show", "streams show", "run", "automations logs", "runs", "runs show"}
 
 func TestASession(t *testing.T) {
 	dir := t.TempDir()
-	status, notes := filepath.Join(dir, "run-status.json"), filepath.Join(dir, "notifications.json")
-	if err := runstatus.Heartbeat(status, time.Now(), 300*time.Millisecond); err != nil {
-		t.Fatal(err)
-	}
+	notes := filepath.Join(dir, "notifications.json")
+	var status atomic.Pointer[runstatus.Status]
+	until := time.Now().Add(300 * time.Millisecond)
+	status.Store(runstatus.Next(nil, &runstatus.Status{Remotes: []runstatus.Remote{{Name: "homelab", State: runstatus.RemoteUnreachable}},
+		Entries: []runstatus.Entry{{Name: "homelab:backup", Remote: "homelab"}}}, time.Now(), until))
 	var ran []string
 	var out string
-	st := runstatus.Status{SchemaVersion: runstatus.SchemaVersion, Health: runstatus.HealthError,
-		Remotes: []runstatus.Remote{{Name: "homelab", State: runstatus.RemoteUnreachable}}}
-	c := startSession(t, &Server{RunStatus: status, Notifications: notes, Ping: 50 * time.Millisecond, Commands: served, FileCommands: []string{"automations logs"},
+	c := startSession(t, &Server{Status: status.Load, Notifications: fileNotes(notes), Ping: 50 * time.Millisecond, Commands: served, FileCommands: []string{"automations logs"}, Lists: []string{"automations list"},
 		Run: func(_ context.Context, command string, args map[string]any, extra []string) (Ran, error) {
 			ran = append(ran, command+" "+mustJSON(t, args)+" "+strings.Join(extra, " "))
-			switch command {
-			case "status":
-				return Ran{Stdout: []byte(mustJSON(t, st))}, nil
-			case "automations logs":
+			if command == "automations logs" {
 				out = strings.TrimPrefix(extra[0], "--out=")
 				return Ran{Stdout: []byte(`{"path":"x"}`)}, os.WriteFile(out, []byte("PK zip"), 0o600)
 			}
 			return Ran{Stdout: []byte(`[]`)}, nil
 		}})
 	h := c.next(t, "hello").Hello
-	if h.Protocol != serve.Protocol || !h.SchedulerAlive || h.BundleID == "" || h.StartedAt.IsZero() {
+	if h.Protocol != serve.Protocol || h.BundleID == "" || h.StartedAt.IsZero() {
 		t.Fatalf("%+v", h)
 	}
+	if rows := c.next(t, "rows").Rows; string(rows["automations"]) != "[]" {
+		t.Fatalf("its rows on connecting: %s", rows)
+	}
+	if own := c.next(t, "status").Status; len(own.Remotes) != 0 || len(own.Entries) != 0 {
+		t.Fatalf("published another core's status: %+v", own)
+	}
+	ran = nil
 	for _, cmd := range []string{"automations create", "update", "automations list --json", ""} {
 		if res := c.ask(t, cmd, nil); res.ExitCode == 0 || !strings.Contains(res.Error, "doesn't run") {
 			t.Errorf("ran %q: %+v", cmd, res)
@@ -146,23 +181,16 @@ func TestASession(t *testing.T) {
 	if len(ran) != 0 {
 		t.Fatalf("ran refused commands: %v", ran)
 	}
-	if res := c.ask(t, "automations list", nil); res.ExitCode != 0 || string(res.Output) != "[]" {
-		t.Fatalf("%+v", res)
-	}
 	c.ask(t, "streams show", map[string]any{"stream": "cal"})
 	c.ask(t, "run", map[string]any{"routine": "h"})
-	var got runstatus.Status
-	if err := json.Unmarshal(c.ask(t, "status", nil).Output, &got); err != nil || len(got.Remotes) != 0 || got.Health != runstatus.HealthNone {
-		t.Fatalf("another core's status answered: %+v %v", got, err)
-	}
 	if res := c.ask(t, "automations logs", map[string]any{"routine": "standup"}); res.ExitCode != 0 || string(res.File) != "PK zip" {
 		t.Fatalf("%+v", res)
 	}
 	if _, err := os.Stat(filepath.Dir(out)); !os.IsNotExist(err) {
 		t.Fatalf("the export is still there: %v", err)
 	}
-	if want := `automations list null , streams show {"stream":"cal"} , run {"routine":"h"} , status null `; strings.Join(ran[:4], ", ") != want {
-		t.Fatalf("ran %q", strings.Join(ran[:4], ", "))
+	if want := `streams show {"stream":"cal"} , run {"routine":"h"} `; strings.Join(ran[:2], ", ") != want {
+		t.Fatalf("ran %q", strings.Join(ran[:2], ", "))
 	}
 
 	if _, err := io.WriteString(c.raw, "{not json\n"); err != nil {
@@ -172,21 +200,16 @@ func TestASession(t *testing.T) {
 		t.Fatalf("%+v", res)
 	}
 
-	if err := atomicfile.WriteJSON(notes, notifications.File{SchemaVersion: notifications.SchemaVersion, Notifications: []notifications.Notification{
+	if err := atomicfile.WriteJSON(notes, notifications.File{Notifications: []notifications.Notification{
 		{ID: "a", At: time.Now(), Source: notifications.SourceRun, Title: "t", Body: "b", Acknowledge: true},
 		{ID: "b", At: time.Now(), Source: notifications.SourceSystem, Title: "u"},
 	}}); err != nil {
 		t.Fatal(err)
 	}
 	c.next(t, "notification")
-	if err := runstatus.SetSetup(status, []string{"Sign in to Slack"}, time.Now()); err != nil {
-		t.Fatal(err)
-	}
-	if st := c.next(t, "status").Status; len(st.SetupLeft) != 1 {
+	status.Store(runstatus.Next(status.Load(), &runstatus.Status{Setup: 1}, time.Now(), until))
+	if st := c.next(t, "status").Status; st.Setup != 1 {
 		t.Fatalf("%+v", st)
-	}
-	if alive := c.next(t, "scheduler").SchedulerAlive; alive == nil || *alive {
-		t.Fatal("the heartbeat lapsed")
 	}
 	c.next(t, "ping")
 
@@ -201,7 +224,8 @@ func TestASession(t *testing.T) {
 
 func TestAReadOnlySessionShowsNoSecrets(t *testing.T) {
 	e := history.Entry{Run: runstatus.Run{ID: "r/1", Hook: "r", Outcome: runstatus.OutcomeSuccess}, Inputs: map[string]any{"since": "secret input"}, Result: &llm.Result{Text: "Posted the report", Evidence: "secret evidence", Calls: []llm.Call{{Tool: "secret_call"}}}}
-	st := runstatus.Status{SchemaVersion: runstatus.SchemaVersion, PendingAcknowledgements: 1, Waiting: []runstatus.Waiting{{ID: "n1", Title: "Fix the build"}}}
+	st := runstatus.Status{SchemaVersion: runstatus.SchemaVersion, PendingAcknowledgements: 1, Waiting: []runstatus.Waiting{{ID: "n1", Title: "Fix the build"}},
+		Reasons: []runstatus.Reason{{Target: runstatus.Target{Action: "show-notifications"}, Text: "Fix the build waits for me to acknowledge it", Health: runstatus.HealthAttention}}}
 	answers := map[string]Ran{
 		"runs show": {Stdout: []byte(mustJSON(t, e))},
 		"status":    {Stdout: []byte(mustJSON(t, st))},
@@ -221,7 +245,7 @@ func TestAReadOnlySessionShowsNoSecrets(t *testing.T) {
 	run := string(c.ask(t, "runs show", map[string]any{"id": "r/1"}).Output)
 	status := string(c.ask(t, "status", nil).Output)
 	failed := c.ask(t, "runs", map[string]any{"routine": "x"})
-	if !strings.Contains(run, "Posted the report") || !strings.Contains(status, "Needs acknowledgement") || failed.ExitCode != 1 || failed.Error == "" {
+	if !strings.Contains(run, "Posted the report") || !strings.Contains(status, "waits for me to acknowledge it") || failed.ExitCode != 1 || failed.Error == "" {
 		t.Fatalf("%s\n%s\n%+v", run, status, failed)
 	}
 	if strings.Contains(run+status+string(failed.Output), "secret") {
@@ -232,27 +256,26 @@ func TestAReadOnlySessionShowsNoSecrets(t *testing.T) {
 func TestEveryNotificationStreams(t *testing.T) {
 	for _, readOnly := range []bool{false, true} {
 		notes := filepath.Join(t.TempDir(), "notifications.json")
-		if err := atomicfile.WriteJSON(notes, notifications.File{SchemaVersion: notifications.SchemaVersion, Notifications: []notifications.Notification{
+		if err := atomicfile.WriteJSON(notes, notifications.File{Notifications: []notifications.Notification{
 			{ID: "a", At: time.Now(), Source: notifications.SourceRun, Title: "Ana asked", Body: "in #team", Acknowledge: true},
 			{ID: "b", At: time.Now(), Source: notifications.SourceSystem, Title: "standup failed"},
 		}}); err != nil {
 			t.Fatal(err)
 		}
-		c := startSession(t, &Server{ReadOnly: readOnly, Notifications: notes})
+		c := startSession(t, &Server{ReadOnly: readOnly, Notifications: fileNotes(notes)})
 		c.next(t, "hello")
 		if m := <-c.messages; m.Type != "replay" || len(m.Replay) != 2 || m.Replay[0].ID != "a" || m.Replay[1].ID != "b" || m.Replay[0].Title == "" {
 			t.Fatalf("read-only %v, the replay: %+v", readOnly, m)
 		}
-		added, err := notifications.Add(notes, notifications.Notification{Source: notifications.SourceRun, Title: "PR reviewed"}, time.Now, notifications.DefaultKeep)
-		if err != nil {
-			t.Fatal(err)
-		}
+		added := notifications.New(notifications.Notification{Source: notifications.SourceRun, Title: "PR reviewed"}, time.Now())
+		changeNotes(t, notes, func(f *notifications.File) error { return f.Add(added, notifications.DefaultKeep, 0) })
 		if m := c.next(t, "notification"); m.Notification.ID != added.ID || m.Notification.Title != "PR reviewed" {
 			t.Fatalf("read-only %v, a new one: %+v", readOnly, m)
 		}
-		if _, err := notifications.Acknowledge(notes, []string{"a"}, false, time.Now()); err != nil {
-			t.Fatal(err)
-		}
+		changeNotes(t, notes, func(f *notifications.File) error {
+			_, err := f.Acknowledge([]string{"a"}, false, time.Now())
+			return err
+		})
 		if m := c.next(t, "notification"); m.Notification.ID != "a" || m.Notification.AcknowledgedAt == nil || m.Notification.Body != "in #team" {
 			t.Fatalf("read-only %v, acknowledged: %+v", readOnly, m)
 		}

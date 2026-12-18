@@ -4,16 +4,16 @@ import (
 	"os"
 	"path/filepath"
 	"testing"
+	"time"
 
 	"github.com/BorysSerbyn/autonomator/core/internal/notifications"
 	"github.com/BorysSerbyn/autonomator/core/internal/plugins"
-	"github.com/BorysSerbyn/autonomator/core/internal/runstatus"
 	"github.com/BorysSerbyn/autonomator/core/pluginapi"
 )
 
 func TestRunNotification(t *testing.T) {
-	files := LayoutOf(filepath.Join(t.TempDir(), "config.yaml"))
-	h := &host{a: &App{Layout: files}, run: plugins.Run{Run: pluginapi.Run{Hook: "scout", ID: "scout/2026-11-23T090000"}}}
+	a := testApp(t)
+	h := &host{a: a, run: plugins.Run{Run: pluginapi.Run{Hook: "scout", ID: "scout/2026-11-23T090000"}}}
 	for _, bad := range []pluginapi.Notice{{Title: " "}, {Title: "x", Acknowledge: true}, {Title: "x", URL: "file:///etc/passwd"}, {Title: "x", URL: "https://"}} {
 		if _, err := h.Notify(bad); err == nil {
 			t.Fatalf("accepted %+v", bad)
@@ -23,13 +23,13 @@ func TestRunNotification(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	n, err := notifications.Get(files.Notifications(), id)
+	n, err := ok(a.notesOf(""))(t).Get(id)
 	if err != nil || n.Source != notifications.SourceRun || !n.Waiting() || !n.Urgent ||
 		n.Hook != "scout" || n.Run != "scout/2026-11-23T090000" || n.Body != "in #team" {
 		t.Fatalf("%+v %v", n, err)
 	}
-	s, _ := runstatus.Load(files.RunStatus())
-	if s.Health != runstatus.HealthAttention || len(s.Waiting) != 1 || s.Waiting[0].ID != id {
+	s := judgedStatus(t, a, time.Now())
+	if s.PendingAcknowledgements != 1 || len(s.Waiting) != 1 || s.Waiting[0].ID != id {
 		t.Fatalf("status: %+v", s)
 	}
 	for range NotifyLimit - 1 {
@@ -56,7 +56,7 @@ func TestANotificationOfARunOnEventsSaysItsRoutine(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if n, err := notifications.Get(a.Layout.Notifications(), id); err != nil || n.Hook != "scout" {
+	if n, err := ok(a.Notifications())(t).Get(id); err != nil || n.Hook != "scout" {
 		t.Fatalf("%+v %v", n, err)
 	}
 }

@@ -12,6 +12,8 @@ import (
 	"path/filepath"
 	"slices"
 	"strings"
+	"sync"
+	"sync/atomic"
 	"time"
 
 	"github.com/BorysSerbyn/autonomator/core/internal/edge/views"
@@ -22,9 +24,12 @@ import (
 	"github.com/BorysSerbyn/autonomator/core/internal/product"
 	"github.com/BorysSerbyn/autonomator/core/internal/prompts"
 	"github.com/BorysSerbyn/autonomator/core/internal/remote"
+	"github.com/BorysSerbyn/autonomator/core/internal/runstatus"
 )
 
 var servedOS = prompts.Platform
+
+var publishedLists = []string{"automations list", "streams list"}
 
 func newServeCmd() *cobra.Command {
 	var readOnly bool
@@ -42,7 +47,7 @@ func newServeCmd() *cobra.Command {
 			}
 			ignoreBrokenPipes()
 			k := keyOf(readOnly, os.Getenv("SSH_ORIGINAL_COMMAND"))
-			return serveSession(cmd.Context(), cmd.Root(), exe, cmd.InOrStdin(), cmd.OutOrStdout(), a.Layout, k)
+			return serveSession(cmd.Context(), cmd.Root(), exe, cmd.InOrStdin(), cmd.OutOrStdout(), a, k)
 		}),
 	}
 	cmd.Flags().BoolVar(&readOnly, "read-only", false, "run only status and the list and show commands")
@@ -59,10 +64,11 @@ func keyOf(readOnly bool, asked string) sessionKey {
 	}
 }
 
-func serveSession(ctx context.Context, root *cobra.Command, exe string, in io.Reader, out io.Writer, l engine.Layout, k sessionKey) error {
+func serveSession(ctx context.Context, root *cobra.Command, exe string, in io.Reader, out io.Writer, a *engine.App, k sessionKey) error {
+	l := a.Layout
 	readOnly := k.readOnly
 	commands := servedKeys(root, readOnly)
-	tools, err := serveTools(root, commands)
+	tools, err := serveTools(root, append(slices.Clone(commands), publishedLists...))
 	if err != nil {
 		return err
 	}
@@ -72,10 +78,11 @@ func serveSession(ctx context.Context, root *cobra.Command, exe string, in io.Re
 			files = append(files, c.Key)
 		}
 	}
+	status := followStatus(ctx, a)
 	srv := remote.Server{
-		Executable: invokedAs(os.Args[0], exe), OS: servedOS(), In: in, Out: out, RunStatus: l.RunStatus(), Notifications: l.Notifications(), ReadOnly: readOnly, ReadOnlyKey: k.keyReadOnly,
+		Executable: invokedAs(os.Args[0], exe), OS: servedOS(), In: in, Out: out, Status: status, Notifications: a.Notifications, ReadOnly: readOnly, ReadOnlyKey: k.keyReadOnly,
 		Commands: commands, FileCommands: files,
-		Poll: time.Second, Ping: 15 * time.Second, Worded: views.Status,
+		Poll: time.Second, Ping: 15 * time.Second, Worded: views.Status, Lists: publishedLists,
 		Run: func(ctx context.Context, command string, args map[string]any, extra []string) (remote.Ran, error) {
 			t := tools[command]
 			if err := t.checkArgs(args); err != nil {
@@ -109,6 +116,23 @@ func serveSession(ctx context.Context, root *cobra.Command, exe string, in io.Re
 		},
 	}
 	return srv.Serve(ctx)
+}
+
+func followStatus(ctx context.Context, a *engine.App) func() *runstatus.Status {
+	var latest atomic.Pointer[runstatus.Status]
+	first := make(chan struct{})
+	var once sync.Once
+	go func() {
+		_ = a.WatchStatus(ctx, engine.StatusQuery{}, func(s *runstatus.Status) {
+			latest.Store(s)
+			once.Do(func() { close(first) })
+		})
+	}()
+	select {
+	case <-first:
+	case <-ctx.Done():
+	}
+	return latest.Load
 }
 
 func serveTools(root *cobra.Command, commands []string) (map[string]cliTool, error) {

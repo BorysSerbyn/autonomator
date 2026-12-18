@@ -10,7 +10,6 @@ import (
 
 	"github.com/BorysSerbyn/autonomator/core/internal/edge/store"
 	"github.com/BorysSerbyn/autonomator/core/internal/edge/views"
-	"github.com/BorysSerbyn/autonomator/core/internal/engine"
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/enginetest"
 	"github.com/BorysSerbyn/autonomator/core/internal/permissions"
 )
@@ -18,6 +17,7 @@ import (
 func TestTurningARoutineOnEventsOnTrustsItsStream(t *testing.T) {
 	a := enginetest.Fixture(t, nil, nil)
 	cfg := a.Layout.Config()
+	enginetest.Daemon(t, cfg)
 	stream := routineFiles(t, store.StreamFile, "executable: ./watch\nmode: poll\ninterval: 30s\nsecrets:\n  - name: turnon-cal-token\n", "watch", "true\n")
 	program := routineFiles(t, "routine.yaml", "executable: ./act\nwrites: false\non: {stream: turnon-cal}\n", "act", "cat\n")
 	cliJSON[Change](t, cfg, "streams", "add", "turnon-cal", "--from", stream)
@@ -25,9 +25,9 @@ func TestTurningARoutineOnEventsOnTrustsItsStream(t *testing.T) {
 	turnOn := func() bool {
 		return cliJSON[[]views.HookView](t, cfg, "hooks", "list")[0].Actions.Has("turn-on")
 	}
-	step := func() views.SetupStep { return setupStep(t, cfg, engine.StepTurnOn, "turnon-meet") }
-	if !turnOn() || step().Step == "" {
-		t.Fatal("an off, untrusted hook doesn't need turning on")
+	step := func() *views.SetupProblem { return setupAbout(t, cfg, "turnon-meet") }
+	if !turnOn() || !hasAction(step(), "trust") {
+		t.Fatalf("an off, untrusted hook doesn't need turning on: %+v", step())
 	}
 	review := cliJSON[views.HookView](t, cfg, "hooks", "trust", "turnon-meet", "--check")
 	streamRows, signIns := rowsCalled(review.Dependencies, "stream"), rowsCalled(review.Dependencies, "sign-in")
@@ -45,19 +45,24 @@ func TestTurningARoutineOnEventsOnTrustsItsStream(t *testing.T) {
 		t.Fatal("its stream wasn't trusted with it")
 	}
 	cliJSON[Change](t, cfg, "hooks", "pause", "turnon-meet")
-	if st := step(); st.Step != "" {
-		t.Fatalf("a trusted, paused hook is a setup step: %+v", st)
+	if p := step(); p != nil {
+		t.Fatalf("a trusted, paused hook is a setup problem: %+v", p)
 	}
 	changed := routineFiles(t, store.StreamFile, "executable: ./watch\nmode: poll\n", "watch", "echo changed\n")
 	mustCLI(t, cfg, "streams", "update", "turnon-cal", "--from", changed)
-	if st := step(); !turnOn() || st.Step == "" || st.Done || !strings.Contains(strings.Join(st.Commands, "\n"), "automations trust turnon-meet --yes --resume") {
-		t.Fatalf("a hook whose stream changed: %+v", st)
+	if p := step(); !turnOn() || p != nil {
+		t.Fatalf("a paused hook whose stream changed: %+v", p)
+	}
+	mustCLI(t, cfg, "hooks", "resume", "turnon-meet")
+	if p := setupAbout(t, cfg, "turnon-cal"); !hasAction(p, "trust", "streams", "trust", "turnon-cal", "--yes") || p.Hook != "turnon-meet" || !p.Review {
+		t.Fatalf("a hook on whose stream changed: %+v", p)
 	}
 }
 
 func TestTurningRoutinesOn(t *testing.T) {
 	a := enginetest.Fixture(t, nil, nil)
 	cfg := a.Layout.Config()
+	enginetest.Daemon(t, cfg)
 	desc := programSource(t, "executable: ./prog\nwrites: false\nschedule: \"0 9 * * *\"\n", "true\n")
 	cliJSON[Change](t, cfg, "routines", "add", "turnon-backup", "--from", desc)
 	turnOn := func() bool {
@@ -78,40 +83,37 @@ func TestTurningRoutinesOn(t *testing.T) {
 func TestPermissionsInTheCLI(t *testing.T) {
 	a := enginetest.Fixture(t, nil, nil)
 	cfg := a.Layout.Config()
+	osAnswers(t, map[string]permissions.Status{"input-monitoring": permissions.Missing, "accessibility": permissions.Granted})
+	stop := enginetest.Daemon(t, cfg)
 	stream := routineFiles(t, store.StreamFile, "executable: ./watch\nmode: live\npermissions: [input-monitoring]\n", "watch", "sleep 60\n")
 	program := routineFiles(t, "routine.yaml", "executable: ./act\nwrites: false\non: {stream: perm-keys}\npermissions: [accessibility]\n", "act", "cat\n")
 	cliJSON[Change](t, cfg, "streams", "add", "perm-keys", "--from", stream)
 	cliJSON[Change](t, cfg, "hooks", "add", "perm-click", "--from", program)
-	cliSays(t, cfg, "Not checked yet", "hooks", "trust", "perm-click", "--check")
-	review := cliJSON[views.HookView](t, cfg, "hooks", "trust", "perm-click", "--check")
-	asked := rowsCalled(review.Dependencies, "permission")
+	var asked []views.DependencyRow
+	for deadline := time.Now().Add(10 * time.Second); time.Now().Before(deadline); time.Sleep(50 * time.Millisecond) {
+		asked = rowsCalled(cliJSON[views.HookView](t, cfg, "hooks", "trust", "perm-click", "--check").Dependencies, "permission")
+		if len(asked) == 2 && asked[0].Permission.State != permissions.NotChecked {
+			break
+		}
+	}
 	if len(asked) != 2 || asked[1].Name != "input-monitoring" || asked[1].By[0] != "its stream perm-keys" ||
-		asked[0].Permission.State != permissions.NotChecked {
+		asked[0].Permission.State != permissions.Granted || asked[1].Permission.State != permissions.Missing {
 		t.Fatalf("the review's permissions: %+v", asked)
 	}
-	if err := permissions.Update(a.Layout.Permissions(), func(s *permissions.State) {
-		s.CheckedAt = time.Now()
-		s.Permissions = map[string]permissions.Status{"input-monitoring": permissions.Missing, "accessibility": permissions.Granted}
-	}); err != nil {
-		t.Fatal(err)
-	}
 	cliJSON[views.HookView](t, cfg, "hooks", "trust", "perm-click", "--yes", "--resume")
-	cliFails(t, cfg, "its stream perm-keys needs the Input Monitoring permission", "doctor", "--json")
 	list := cliJSON[views.PermissionReport](t, cfg, "permissions", "list")
 	im := list.Permissions[0]
 	if len(list.Permissions) != 2 || im.Permission != "input-monitoring" || len(im.Dependents) != 2 {
 		t.Fatalf("the list: %+v", list)
 	}
 	asks := strings.Contains(im.Fix, "permissions request")
-	if st := setupStep(t, cfg, engine.StepPermission, "input-monitoring"); st.Done || !strings.Contains(st.Status, "perm-click") ||
-		slices.Contains(st.Commands, "autono permissions request input-monitoring") != asks {
-		t.Fatalf("a missing permission isn't a setup step that grants it where the OS asks (%v): %+v", asks, st)
+	if p := setupAbout(t, cfg, "permission isn't allowed"); p == nil || hasAction(p, "allow", "permissions", "request", "input-monitoring") != asks {
+		t.Fatalf("a missing permission isn't a setup problem that grants it where the OS asks (%v): %+v", asks, p)
 	}
-	if st := setupStep(t, cfg, engine.StepFix, "perm-click"); st.Step != "" {
-		t.Fatalf("the routine needing it is a setup step of its own too: %+v", st)
-	}
-	if req := cliJSON[views.PermissionRequest](t, cfg, "permissions", "request", "input-monitoring"); req.Asked || !strings.Contains(req.Why, "scheduler isn't running") {
-		t.Fatalf("a request without the scheduler: %+v", req)
+	if p := setupAbout(t, cfg, "perm-click"); p != nil {
+		t.Fatalf("the routine needing it is a setup problem of its own too: %+v", p)
 	}
 	cliFails(t, cfg, "unknown permission", "permissions", "request", "keyboard")
+	stop()
+	cliFails(t, cfg, "daemon isn't running", "permissions", "request", "input-monitoring")
 }

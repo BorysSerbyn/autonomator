@@ -77,7 +77,7 @@
         },
         "reopenFailed": {
           "type": "string",
-          "description": "ReopenFailed says it was running before its holds and couldn't be opened again after them, and why; the scheduler tries again every 5 minutes until it runs."
+          "description": "ReopenFailed says it was running before its holds and couldn't be opened again after them, and why; the daemon tries again every 5 minutes until it runs."
         },
         "reopenFix": {
           "type": "string",

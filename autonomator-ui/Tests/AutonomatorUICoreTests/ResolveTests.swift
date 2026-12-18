@@ -47,7 +47,7 @@ private let timesheet = """
     let status = try RunStatus.decode(
         Data(
             """
-            {"schemaVersion":3,"updatedAt":"2026-11-23T09:00:00Z","health":"attention","busy":false,"routines":[],
+            {"schemaVersion":4,"updatedAt":"2026-11-23T09:00:00Z","health":"attention","busy":false,"open":{"action":"show-app"},"routines":[],
              "reasons":[{"action":"show-run","routine":"timesheet","text":"timesheet: 2 runs to catch up","gaps":true,"health":"attention"},
                         {"action":"show-run","routine":"tell","text":"tell: 1 run to catch up","gaps":true,"health":"attention"}]}
             """.utf8))

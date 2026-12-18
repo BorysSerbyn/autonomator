@@ -8,6 +8,7 @@ import (
 	"path/filepath"
 	"slices"
 	"strings"
+	"sync/atomic"
 	"time"
 
 	"github.com/BorysSerbyn/autonomator/core/internal/said"
@@ -18,6 +19,7 @@ import (
 	"github.com/BorysSerbyn/autonomator/core/internal/templates"
 
 	"github.com/BorysSerbyn/autonomator/core/internal/apps"
+	"github.com/BorysSerbyn/autonomator/core/internal/atomicfile"
 	"github.com/BorysSerbyn/autonomator/core/internal/programs"
 	"github.com/BorysSerbyn/autonomator/core/internal/settings"
 	"github.com/BorysSerbyn/autonomator/core/internal/trust"
@@ -71,6 +73,11 @@ func (s *appStore) Read(t *templates.Template, path, text string) error {
 	t.Describe(d.Description)
 	t.Executables = []string{programs.Beside(path, d.Running), programs.Beside(path, d.Start), programs.Beside(path, d.Stop)}
 	return nil
+}
+
+func (s *appStore) holder(g *graph, name string) owner {
+	d := ExternalApp{name}
+	return g.hold(d.called()+":"+name, func() Node { return d.object() }).(owner)
 }
 
 func (s *appStore) forget(a *App, name string) error { return a.forgetHolds(name) }
@@ -171,33 +178,19 @@ func wrapApp(name string, err error) error {
 	return fmt.Errorf("%s: %w", name, err)
 }
 
-func (a *App) heldBy(name string) []string { return apps.HoldsOf(a.Layout.Locks(), name).Holders() }
+func (a *App) heldBy(name string) []string { return a.claimsOn(name).Holders() }
 
 func heldText(name string, by []string) string {
 	return name + " held closed by " + strings.Join(by, ", ")
 }
 
-type appState struct {
-	d         apps.ExternalApp
-	p         *problem.Problem
-	untrusted said.Text
-}
-
 func (e ExternalApp) state(a *App) (apps.ExternalApp, *problem.Problem, said.Text) {
-	if v, ok := a.appStates.Load(e.name); ok && a.perPass {
-		s := v.(appState)
-		return s.d, s.p, s.untrusted
-	}
-	var s appState
 	x, p := a.loaded(Apps, e.name)
 	if p != nil {
-		s.p = p
-	} else {
-		s.d = x.(*appInstallation).d
-		s.untrusted, s.p = a.notTrusted(x)
+		return apps.ExternalApp{}, p, said.Text{}
 	}
-	a.appStates.Store(e.name, s)
-	return s.d, s.p, s.untrusted
+	why, p := a.held().externalApp(e.name).trustState()
+	return x.(*appInstallation).d, p, why
 }
 
 func (a *App) ExternalAppRunning(name string) bool {
@@ -223,8 +216,6 @@ func shippedApp(name string) *templates.Template {
 	return nil
 }
 
-func (e ExternalApp) View(a *App) AppFacts { return e.view(a, a.dependents()) }
-
 func (e ExternalApp) view(a *App, users dependents) AppFacts {
 	v := AppFacts{Name: e.name, HeldBy: a.heldBy(e.name), Dependents: users.on(e)}
 	x, p := a.loaded(Apps, e.name)
@@ -237,14 +228,14 @@ func (e ExternalApp) view(a *App, users dependents) AppFacts {
 		}
 		v.Path, v.Description, v.Changes = d.Path, d.Description, rv.Changes
 		v.RunningScript, v.Start, v.Stop = &ScriptFacts{d.Running, sums.Running}, &ScriptFacts{d.Start, sums.Start}, &ScriptFacts{d.Stop, sums.Stop}
-		v.Untrusted, p = rv.state(x, err)
+		v.Untrusted, p = rv.state(TrustCommand(x), err)
 	}
 	v.Trusted = p == nil
 	if p != nil && !e.installedWhenNeeded(a) {
 		v.Problem, v.Fix = said.T("it ", p.What), p.Fix
 	}
 	if p := a.reopenFailure(e.name); p != nil {
-		v.ReopenFailed, v.ReopenFix = p.Text(), p.Fix
+		v.ReopenFailed, v.ReopenFix = p.What, p.Fix
 	}
 	if v.Trusted {
 		var err error
@@ -257,7 +248,8 @@ func (e ExternalApp) view(a *App, users dependents) AppFacts {
 
 type ExternalApp struct{ name string }
 
-func (e ExternalApp) Name() string { return e.name }
+func (e ExternalApp) Name() string           { return e.name }
+func (ExternalApp) Target() runstatus.Target { return runstatus.Target{Action: "show-app"} }
 
 func (ExternalApp) outcome() runstatus.Outcome { return runstatus.OutcomeFailed }
 func (ExternalApp) called() string             { return "app" }
@@ -276,35 +268,95 @@ func (e ExternalApp) installedWhenNeeded(a *App) bool {
 	return !Apps.Exists(a, e.name) && shippedApp(e.name) != nil
 }
 
-func (e ExternalApp) Unmet(a *App, off bool) *problem.Problem {
-	_, p, _ := e.state(a)
-	switch {
-	case p == nil:
-		return nil
-	case off:
-		return &problem.Problem{What: said.T("holds the app "+e.name+" closed, which ", p.What), Fix: p.Fix}
-	case e.installedWhenNeeded(a):
-		return nil
-	}
-	return &problem.Problem{What: said.T("needs the app "+e.name+", which ", p.What), Fix: p.Fix}
+type externalAppObject struct {
+	def    ExternalApp
+	state  atomic.Pointer[externalAppState]
+	closed atomic.Pointer[closedApp]
+	installationState
 }
 
-func (e ExternalApp) Resolve(ctx context.Context, a *App, off bool, c claim) (func(), *os.File, error) {
+type savedExternalApp struct {
+	Trust  *trust.Record `json:"trust,omitempty"`
+	Closed *closedApp    `json:"closed,omitempty"`
+}
+
+func (o *externalAppObject) saved() any {
+	v := savedExternalApp{Trust: o.trusted.Load(), Closed: o.closed.Load()}
+	if v.Trust == nil && v.Closed == nil {
+		return nil
+	}
+	return v
+}
+
+func (o *externalAppObject) restore(states atomicfile.States, key string) error {
+	v, err := atomicfile.Load[savedExternalApp](states, key)
+	o.trusted.Store(v.Trust)
+	o.closed.Store(v.Closed)
+	return err
+}
+
+type externalAppState struct {
+	unusable        *problem.Problem
+	installedOnNeed bool
+}
+
+func (e ExternalApp) object() object { return &externalAppObject{def: e} }
+
+func (o *externalAppObject) Name() string             { return o.def.name }
+func (o *externalAppObject) Target() runstatus.Target { return o.def.Target() }
+func (o *externalAppObject) Below() []Node            { return nil }
+func (o *externalAppObject) definition() Dependency   { return o.def }
+
+func (o *externalAppObject) gather(_ context.Context, a *App) error {
+	x, p := a.loaded(Apps, o.def.name)
+	if x != nil {
+		o.approve(a, x)
+	}
+	o.state.Store(&externalAppState{unusable: p, installedOnNeed: o.def.installedWhenNeeded(a)})
+	return nil
+}
+
+func (o *externalAppObject) unusable() *problem.Problem {
+	if s := o.state.Load(); s != nil && s.unusable != nil {
+		return s.unusable
+	}
+	_, p := o.trustState()
+	return p
+}
+
+func (o *externalAppObject) Problems() []problem.Problem {
+	s := o.state.Load()
+	if s == nil {
+		return nil
+	}
+	var out []problem.Problem
+	if unusable := o.unusable(); unusable != nil && !s.installedOnNeed {
+		p := *unusable
+		p.What, p.Blocks = said.T("the app "+o.def.name+" ", unusable.What), true
+		out = append(out, p)
+	}
+	if p := o.reopenFailure(); p != nil {
+		out = append(out, *p)
+	}
+	return out
+}
+
+func (e ExternalApp) Resolve(ctx context.Context, a *App, off bool, c claim) (func(), error) {
 	if off {
 		return a.hold(ctx, e.name, c)
 	}
 	if err := a.installShipped(ctx, e.name); err != nil {
-		return nil, nil, err
+		return nil, err
 	}
-	release, f, err := use(ctx, a, e.name)
+	release, err := use(ctx, a, e.name)
 	if err != nil {
-		return nil, nil, err
+		return nil, err
 	}
 	if err := a.openApp(ctx, e.name); err != nil {
 		release()
-		return nil, nil, err
+		return nil, err
 	}
-	return release, f, nil
+	return release, nil
 }
 
 var shippedWrites = userfiles.Writers{Apps: userfiles.Writer{Write: func(dir, name, from string, _ []byte, _ bool) (string, error) {

@@ -332,18 +332,7 @@ commands:
     jsonOutput: cli/automations-update.schema.json
   - command: daemon
     usage: autono daemon
-    summary: Run routines on their schedules and hooks on streams' events (started at login by the scheduler LaunchAgent)
-  - command: doctor
-    usage: autono doctor [flags]
-    summary: 'Explain a red indicator: check the scheduler, enabled automations, their plugins and last runs'
-    flags:
-      - name: --json
-        type: bool
-        usage: machine-readable output
-      - name: --local
-        type: bool
-        usage: check this core only, not its remotes
-    jsonOutput: cli/doctor.schema.json
+    summary: Run routines on their schedules and hooks on streams' events (what starts at login)
   - command: events
     usage: autono events
     summary: Print the app's notifications and health changes as a stream's events, as they come
@@ -374,7 +363,7 @@ commands:
     jsonOutput: cli/login-items-enable.schema.json
   - command: login-items start
     usage: autono login-items start [flags]
-    summary: Start the scheduler now, if it isn't running (opening the app runs this)
+    summary: Start the daemon now, if it isn't running (opening the app runs this)
     flags:
       - name: --json
         type: bool
@@ -390,7 +379,7 @@ commands:
     jsonOutput: cli/login-items-status.schema.json
   - command: login-items stop
     usage: autono login-items stop [flags]
-    summary: Stop the scheduler and the menu bar app or tray now; both start again at the next login (Quit runs this)
+    summary: Stop the daemon and the menu bar app or tray now; both start again at the next login (Quit runs this)
     flags:
       - name: --json
         type: bool
@@ -526,7 +515,7 @@ commands:
     jsonOutput: cli/notifications-open.schema.json
   - command: paths
     usage: autono paths [flags]
-    summary: Show where the app keeps its config, automations, streams, run status and history
+    summary: Show where the app keeps its config, automations, streams and history
     flags:
       - name: --json
         type: bool
@@ -534,7 +523,7 @@ commands:
     jsonOutput: cli/paths.schema.json
   - command: permissions list
     usage: autono permissions list [flags]
-    summary: List the permissions something needs, what needs each, and what the scheduler last found
+    summary: List the permissions something needs, what needs each, and what the daemon last found
     flags:
       - name: --all
         type: bool
@@ -644,7 +633,7 @@ commands:
         usage: machine-readable output
       - name: --replace
         type: bool
-        usage: replace the remote of that name, keeping what was kept of it here
+        usage: replace the remote of that name
     jsonOutput: cli/remotes-add.schema.json
   - command: remotes check
     usage: autono remotes check [<name>] [flags]
@@ -656,7 +645,7 @@ commands:
     jsonOutput: cli/remotes-check.schema.json
   - command: remotes list
     usage: autono remotes list [flags]
-    summary: List the remotes, each as the scheduler last saw it (unknown until it has)
+    summary: List the remotes, each as the daemon last saw it (unknown until it has)
     flags:
       - name: --json
         type: bool
@@ -664,7 +653,7 @@ commands:
     jsonOutput: cli/remotes-list.schema.json
   - command: remotes remove
     usage: autono remotes remove <name>
-    summary: Remove a remote, and what was kept of it here
+    summary: Remove a remote
   - command: run
     usage: autono run <routine> [flags]
     summary: Run an automation now (either kind), whatever its schedule and enabled flag
@@ -788,14 +777,14 @@ commands:
     jsonOutput: cli/settings-set.schema.json
   - command: setup
     usage: autono setup [flags]
-    summary: 'Guided first run: templates, the model backend, sign-ins, and turning automations on'
+    summary: 'Guided setup: what only I can set up, such as the model backend, sign-ins, permissions and trusting automations'
     flags:
       - name: --backend
         type: bool
-        usage: only the model backend step (the installer runs it)
+        usage: only choose the model backend (the installer runs it)
       - name: --json
         type: bool
-        usage: list the steps and the commands for each, changing nothing
+        usage: list the setup problems and the commands that fix each, changing nothing
     jsonOutput: cli/setup.schema.json
   - command: start
     usage: autono start <routine> [flags]
@@ -809,9 +798,16 @@ commands:
         usage: machine-readable output
     jsonOutput: cli/start.schema.json
   - command: status
-    usage: autono status [flags]
-    summary: 'Show the app''s status: health, why, and each automation''s last and next run'
+    usage: autono status [<name>] [flags]
+    summary: Show the status of the app, or of one thing in it, and of what's below it
     flags:
+      - name: --check
+        type: bool
+        usage: check everything again first, and fail if a problem is an error
+      - name: --detail
+        type: string
+        default: problems
+        usage: 'how much to show: line, problems or all'
       - name: --json
         type: bool
         usage: machine-readable output
@@ -847,6 +843,14 @@ commands:
         type: bool
         usage: machine-readable output
     jsonOutput: cli/streams-delete.schema.json
+  - command: streams dismiss
+    usage: autono streams dismiss <stream> [flags]
+    summary: 'Forget a stream''s last error: it shows again only if the stream fails again'
+    flags:
+      - name: --json
+        type: bool
+        usage: machine-readable output
+    jsonOutput: cli/streams-dismiss.schema.json
   - command: streams list
     usage: autono streams list [flags]
     summary: 'List streams: their mode, trust, the hooks listening and how they last went'
@@ -912,7 +916,7 @@ commands:
         usage: machine-readable output
     jsonOutput: cli/streams-update.schema.json
   - command: templates install
-    usage: autono templates install <template> [flags]
+    usage: autono templates install [<template>] [flags]
     summary: 'Install a template: an automation, a stream or an app; it starts off and untrusted'
     example: |-
       autono templates install projects/acme/standup

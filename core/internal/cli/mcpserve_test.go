@@ -5,8 +5,8 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"maps"
 	"net/http"
+	"net/http/httptest"
 	"net/url"
 	"os"
 	"os/signal"
@@ -26,8 +26,10 @@ import (
 	"github.com/BorysSerbyn/autonomator/core/internal/llm/api"
 	"github.com/BorysSerbyn/autonomator/core/internal/llm/claudecode"
 	"github.com/BorysSerbyn/autonomator/core/internal/llm/codex"
+	"github.com/BorysSerbyn/autonomator/core/internal/permissions"
 	"github.com/BorysSerbyn/autonomator/core/internal/product"
 	"github.com/BorysSerbyn/autonomator/core/internal/secrets"
+	"github.com/BorysSerbyn/autonomator/core/internal/watch"
 	"github.com/BorysSerbyn/autonomator/core/pluginapi"
 	sdk "github.com/modelcontextprotocol/go-sdk/mcp"
 )
@@ -65,6 +67,9 @@ func TestMain(m *testing.M) {
 		_ = os.WriteFile(filepath.Join(fakeCLIDir, file), []byte(script), 0o700)
 	}
 	_ = os.Setenv("PATH", fakeCLIDir+string(os.PathListSeparator)+os.Getenv("PATH"))
+	loginShell := filepath.Join(fakeCLIDir, "login-shell")
+	_ = os.WriteFile(loginShell, []byte("#!/bin/sh\nexec /bin/sh -c \"$2\"\n"), 0o700)
+	_ = os.Setenv("SHELL", loginShell)
 	llm.SetVersionForTests(func(name string) (string, error) {
 		switch name {
 		case "claude":
@@ -77,7 +82,7 @@ func TestMain(m *testing.M) {
 	codex.CodexLoginStatus = func(context.Context, string, codex.Protocol) (string, error) { return "", nil }
 	browser.Open = func(string) error { return errors.New("tests don't open things") }
 	browser.Reveal = func(string) error { return errors.New("tests don't open things") }
-	engine.SchedulerLog = func(time.Time) (string, error) { return "", nil }
+	engine.DaemonLog = func(time.Time) (string, error) { return "", nil }
 	engine.FindReleaseToken = func(context.Context, string, string) (string, []string) { return os.Getenv("GH_TOKEN"), nil }
 	servedOS = func() string { return "linux" }
 	product.ReleaseWeb, product.ReleaseAPI = "http://127.0.0.1:1", "http://127.0.0.1:1"
@@ -85,11 +90,27 @@ func TestMain(m *testing.M) {
 		servePluginFixture(mode)
 		os.Exit(0)
 	}
+	if os.Getenv(engine.PermissionsProbeEnv) != "" {
+		printPermissionsProbe()
+		os.Exit(0)
+	}
+	if len(os.Args) > 1 && os.Args[1] == engine.WatchCommand {
+		_ = watch.Print(context.Background(), os.Stdout, os.Args[2:], 100*time.Millisecond)
+		os.Exit(0)
+	}
+	if len(os.Args) > 1 && os.Args[1] == engine.WakesCommand {
+		ctx, _ := signal.NotifyContext(context.Background(), syscall.SIGTERM)
+		_ = engine.PrintWakes(ctx, os.Stdout)
+		os.Exit(0)
+	}
+	if len(os.Args) > 1 && os.Args[1] == engine.FollowCommand {
+		followForTests()
+	}
 	if os.Getenv(foreignEnv) != "" {
 		serveForeignHello()
 		os.Exit(0)
 	}
-	if os.Getenv(cliEnv) == "1" {
+	if os.Getenv(cliEnv) == "1" || slices.Contains(os.Args, "--"+engine.EventsFlag) {
 		ctx, _ := signal.NotifyContext(context.Background(), syscall.SIGTERM)
 		root := NewRoot(nil)
 		root.SetContext(ctx)
@@ -99,11 +120,28 @@ func TestMain(m *testing.M) {
 		}
 		os.Exit(0)
 	}
+	releases := httptest.NewServer(aRelease())
+	product.ReleaseWeb = releases.URL
 	code := m.Run()
+	releases.Close()
 	for _, dir := range []string{claudeDir, codexDir, fakeCLIDir} {
 		_ = os.RemoveAll(dir)
 	}
 	os.Exit(code)
+}
+
+func aRelease() http.Handler {
+	asset, _ := enginetest.AssetName("0.0.0")
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		switch {
+		case strings.HasSuffix(r.URL.Path, "/releases/latest"):
+			http.Redirect(w, r, strings.TrimSuffix(r.URL.Path, "latest")+"tag/v0.0.0", http.StatusFound)
+		case strings.HasSuffix(r.URL.Path, "/SHA256SUMS"):
+			_, _ = w.Write([]byte(strings.Repeat("0", 64) + "  " + asset + "\n"))
+		default:
+			http.NotFound(w, r)
+		}
+	})
 }
 
 func testServer(t *testing.T, readOnly bool) *autonomatorServer {
@@ -195,9 +233,11 @@ func TestMCPServesEvery660ToolWithItsArguments(t *testing.T) {
 				t.Errorf("%s: 6.6.0's %s isn't served", mode, name)
 				continue
 			}
-			got := slices.Sorted(maps.Keys(properties(tool)))
-			if !slices.Equal(got, args) {
-				t.Errorf("%s: %s takes %v, 6.6.0's took %v", mode, name, got, args)
+			got := properties(tool)
+			for _, arg := range args {
+				if _, ok := got[arg]; !ok {
+					t.Errorf("%s: %s no longer takes 6.6.0's %s", mode, name, arg)
+				}
 			}
 		}
 	}
@@ -206,6 +246,7 @@ func TestMCPServesEvery660ToolWithItsArguments(t *testing.T) {
 func TestServeEndToEnd(t *testing.T) {
 	s := testServer(t, false)
 	withNotesServer(t, s.configPath)
+	enginetest.Daemon(t, s.configPath)
 	cs := mcpSession(t, s, nil, "")
 	call := func(name string, args map[string]any) *sdk.CallToolResult {
 		t.Helper()
@@ -410,4 +451,26 @@ func TestPluginConnectsToTheApp(t *testing.T) {
 	if r.err != nil || !slices.Contains(r.tools, "routines_list") || slices.Contains(r.tools, "run") || !strings.Contains(r.runs, `"runs": []`) {
 		t.Fatalf("the app's read-only server: %+v", r)
 	}
+}
+
+const osAnswersEnv = "PA_TEST_PERMISSIONS"
+
+func osAnswers(t *testing.T, found map[string]permissions.Status) {
+	raw, err := json.Marshal(found)
+	must(t, err)
+	t.Setenv(osAnswersEnv, string(raw))
+}
+
+func printPermissionsProbe() {
+	var found map[string]permissions.Status
+	if json.Unmarshal([]byte(os.Getenv(osAnswersEnv)), &found) != nil {
+		_ = engine.PrintPermissionsProbe(os.Stdout)
+		return
+	}
+	for _, name := range permissions.Names() {
+		if _, ok := found[name]; !ok {
+			found[name] = permissions.Unsupported
+		}
+	}
+	_ = json.NewEncoder(os.Stdout).Encode(found)
 }

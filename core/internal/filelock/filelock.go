@@ -26,22 +26,10 @@ func Lock(path string, wait bool) (func(), error) {
 	}, nil
 }
 
-func Take(path string, shared bool) (*os.File, error) {
-	if err := os.MkdirAll(filepath.Dir(path), 0o700); err != nil {
-		return nil, err
-	}
-	return openLocked(path, shared)
-}
-
 func Held(path string) bool {
-	f, err := Take(path, false)
+	unlock, err := Lock(path, false)
 	if err == nil {
-		Drop(f)
+		unlock()
 	}
 	return errors.Is(err, ErrHeld)
-}
-
-func Drop(f *os.File) {
-	_ = dropLock(f)
-	_ = f.Close()
 }

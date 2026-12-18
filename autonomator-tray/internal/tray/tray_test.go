@@ -73,27 +73,6 @@ func TestBusyPulses(t *testing.T) {
 	})
 }
 
-func TestRemoteRowsAreReadWhenTheyChange(t *testing.T) {
-	f := newFakeCLI(t)
-	f.answer("automations list --json", `[{"name":"mine"},{"name":"homelab:backup","remote":"homelab","health":"ok","target":{"action":"show-run","routine":"homelab:backup","review":true}}]`)
-	tr, v, _, _ := newTray(t, f)
-	tr.now = func() time.Time { return fresh }
-	routines := func() []MenuItem {
-		_, menu, _, _ := v.last()
-		for _, m := range menu {
-			if m.Text == "Automations" {
-				return m.Submenu
-			}
-		}
-		return nil
-	}
-	tr.Show(status(t, lineRemotes))
-	eventually(t, "the remote's routine", func() bool {
-		sub := routines()
-		return len(sub) == 3 && sub[2].Text == "homelab:backup" && sub[2].Action.Window.Name == "homelab:backup"
-	})
-}
-
 func TestChoosingMenuItems(t *testing.T) {
 	f := newFakeCLI(t)
 	tr, _, n, w := newTray(t, f)
@@ -110,7 +89,7 @@ func TestChoosingMenuItems(t *testing.T) {
 	tr.Choose(Action{Kind: Quit})
 	<-quit
 	if !f.hasRun("login-items stop --json") {
-		t.Fatalf("Quit didn't stop the scheduler: %q", f.ran())
+		t.Fatalf("Quit didn't stop the daemon: %q", f.ran())
 	}
 
 	w.err = errors.New("no window app at /opt/acme/bin/autonomator-windows")
@@ -152,26 +131,26 @@ func TestTheUpdatesItem(t *testing.T) {
 	eventually(t, "available again", func() bool { return reflect.DeepEqual(u.MenuItem(), item("Manage Updates… (v2.2.0 available)")) })
 }
 
-func TestQuitStopsTheSchedulerThenQuits(t *testing.T) {
+func TestQuitStopsTheDaemonThenQuits(t *testing.T) {
 	f := newFakeCLI(t)
 	tr, _, n, _ := newTray(t, f)
 	f.fail("login-items stop --json", "launchctl bootout failed")
 	quit := make(chan struct{})
 	tr.quit = func() {
 		if !f.hasRun("login-items stop --json") {
-			t.Error("quit before stopping the scheduler")
+			t.Error("quit before stopping the daemon")
 		}
 		close(quit)
 	}
 	tr.Choose(Action{Kind: Quit})
 	<-quit
-	id := n.find("Couldn't stop the scheduler")
+	id := n.find("Couldn't stop the daemon")
 	if id == 0 || n.note(id).Body != "launchctl bootout failed" {
 		t.Fatalf("%+v", n.notes)
 	}
 }
 
-func TestRunStartsTheScheduler(t *testing.T) {
+func TestRunStartsTheDaemon(t *testing.T) {
 	f := newFakeCLI(t)
 	tr, _, _, _ := newTray(t, f)
 	running(t, tr)
@@ -193,24 +172,24 @@ func TestRunOffersTemplateUpdates(t *testing.T) {
 	}
 }
 
-func TestOpeningTheAppOpensSetupOrSettings(t *testing.T) {
+func TestOpeningTheAppOpensWhatItsStatusSays(t *testing.T) {
 	f := newFakeCLI(t)
 	tr, _, _, w := newTray(t, f)
-	f.answer("status --json", `{"schemaVersion":3,"health":"error","busy":false,"setupLeft":["backend"],"routines":[]}`)
+	f.answer("status --json", `{"schemaVersion":4,"health":"error","busy":false,"setup":1,"open":{"action":"show-setup"},"routines":[]}`)
 	tr.OpenApp()
 	if !f.hasRun("login-items start --json") || !w.has(Window{Kind: SetupWindow}) {
 		t.Fatalf("%q %+v", f.ran(), w.opened)
 	}
-	f.answer("status --json", `{"schemaVersion":3,"health":"ok","busy":false,"routines":[]}`)
+	f.answer("status --json", `{"schemaVersion":4,"health":"ok","busy":false,"open":{"action":"show-app"},"routines":[]}`)
 	tr.OpenApp()
-	if !w.has(Window{Kind: SettingsWindow}) {
+	if !w.has(Window{Kind: AutomationsWindow}) {
 		t.Fatalf("%+v", w.opened)
 	}
 	w.opened = nil
 	f.fail("status --json", "no status")
 	f.fail("login-items start --json", "no systemd user session")
 	tr.OpenApp()
-	if !w.has(Window{Kind: SettingsWindow}) {
+	if !w.has(Window{Kind: AutomationsWindow}) {
 		t.Fatalf("%+v", w.opened)
 	}
 }

@@ -31,7 +31,7 @@ var migrations = []migration{
 	renameStreamFiles,
 	renameStreamTrust,
 	renameStreamState,
-	renameRedStreams,
+	retired,
 	renameNotificationStreams,
 	renameHistory,
 	migrateSettings,
@@ -53,6 +53,16 @@ var migrations = []migration{
 	setupNotifications,
 	notificationWords,
 	writesAsCalls,
+	runFactsApart,
+	noRedFile,
+	noStatusFile,
+	oneStateFile,
+	locksInMemory,
+	appRecordsInState,
+	permissionsInMemory,
+	remotesFollowedOnly,
+	noDaemonFiles,
+	reactorsFromTheirFirstTree,
 }
 
 func retired(*App, secrets.Store) error { return nil }
@@ -236,7 +246,8 @@ func (a *App) rewrite(name, path string, raw, to []byte, edit func(*trust.Approv
 		if err := atomicfile.Write(path, to); err != nil {
 			return err
 		}
-		rec, ok, err := a.trustedRecord(name)
+		f, err := formerTrust(a.Layout)
+		rec, ok := f.Routines[name]
 		if err != nil || !ok {
 			return err
 		}
@@ -249,8 +260,29 @@ func (a *App) rewrite(name, path string, raw, to []byte, edit func(*trust.Approv
 		if edit != nil {
 			edit(&ap)
 		}
-		return a.trustStore().Trust(map[string]trust.Approval{name: ap}, time.Now())
+		f.Routines[name] = trust.Record{Approval: ap.Normalized(), TrustedAt: time.Now()}
+		return atomicfile.WriteJSON(a.Layout.Trust(), f)
 	})
+}
+
+type formerTrustFile struct {
+	SchemaVersion int                     `json:"schemaVersion"`
+	Routines      map[string]trust.Record `json:"routines"`
+}
+
+func formerTrust(l Layout) (formerTrustFile, error) {
+	f := formerTrustFile{SchemaVersion: 1, Routines: map[string]trust.Record{}}
+	raw, err := os.ReadFile(l.Trust())
+	if errors.Is(err, fs.ErrNotExist) {
+		return f, nil
+	}
+	if err == nil {
+		err = json.Unmarshal(raw, &f)
+	}
+	if f.Routines == nil {
+		f.Routines = map[string]trust.Record{}
+	}
+	return f, err
 }
 
 func description(ap trust.Approval) *string {

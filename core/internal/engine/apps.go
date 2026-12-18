@@ -11,20 +11,27 @@ import (
 
 const appRetry = 5 * time.Minute
 
+type appsAsked struct{ Names []string }
+
 func (a *App) AppViews(names []string) ([]AppFacts, error) {
+	return answered[[]AppFacts](a, &appsAsked{names})
+}
+
+func (a *App) AppView(name string) (AppFacts, error) { return first(a.AppViews([]string{name})) }
+
+func (q *appsAsked) answer(_ context.Context, g *graph) (any, error) {
+	a := g.current()
 	users := a.dependents()
-	out := make([]AppFacts, len(names))
-	for i, name := range names {
+	out := make([]AppFacts, len(q.Names))
+	for i, name := range q.Names {
 		out[i] = ExternalApp{name}.view(a, users)
 	}
 	return out, users.err
 }
 
-func (a *App) AppView(name string) AppFacts { return ExternalApp{name}.View(a) }
-
-func (a *App) isOn(x *Hook) bool {
-	rd := a.Assess(x)
-	return !rd.broken && rd.Config.Enabled && rd.trusted()
+func (a *App) isOn(x *Automation) bool {
+	rd := a.held().assess(x)
+	return !rd.broken && rd.Config.Enabled && len(rd.untrusted()) == 0
 }
 
 func (s *appStore) inUse(a *App, name string) error {
@@ -39,18 +46,35 @@ func (s *appStore) inUse(a *App, name string) error {
 }
 
 func (a *App) openAppsOf(ctx context.Context, plugin string) error {
+	if len(appsNeededBy(a, plugin)) == 0 {
+		return nil
+	}
+	_, err := answeredBy[bool](ctx, a, &pluginAppsAsked{Plugin: plugin})
+	return err
+}
+
+func appsNeededBy(a *App, plugin string) []Resolvable {
+	var out []Resolvable
 	for _, n := range (Plugin{plugin}).Dependencies(a).walk(a) {
-		r, ok := n.Dependency.(Resolvable)
-		if !ok || n.Off {
-			continue
+		if r, ok := n.Dependency.(Resolvable); ok && !n.Off {
+			out = append(out, r)
 		}
-		release, _, err := r.Resolve(ctx, a, false, claim{})
+	}
+	return out
+}
+
+type pluginAppsAsked struct{ Plugin string }
+
+func (q *pluginAppsAsked) answer(ctx context.Context, g *graph) (any, error) {
+	a := g.current()
+	for _, r := range appsNeededBy(a, q.Plugin) {
+		release, err := r.Resolve(ctx, a, false, claim{})
 		if err != nil {
-			return err
+			return nil, err
 		}
 		release()
 	}
-	return nil
+	return true, nil
 }
 
 type appKeeper struct {
@@ -58,15 +82,14 @@ type appKeeper struct {
 	tried map[string]time.Time
 }
 
-func (k *appKeeper) keep(ctx context.Context, a *App, now time.Time) {
+func (k *appKeeper) keep(ctx context.Context, a *App, now time.Time) error {
 	vals, err := a.Settings()
 	if err != nil || !vals.Bool("apps.keep-open") {
-		return
+		return err
 	}
 	all, _, err := a.Runnables()
 	if err != nil {
-		logf("apps: %v", err)
-		return
+		return err
 	}
 	k.mu.Lock()
 	defer k.mu.Unlock()
@@ -83,10 +106,10 @@ func (k *appKeeper) keep(ctx context.Context, a *App, now time.Time) {
 	}
 	for d, on := range needed {
 		r, ok := d.(Resolvable)
-		if !ok || !on || now.Sub(k.tried[d.Name()]) < appRetry || d.Unmet(a, false) != nil {
+		if !ok || !on || now.Sub(k.tried[d.Name()]) < appRetry || a.held().blocking(d) != nil {
 			continue
 		}
-		release, _, err := r.Resolve(ctx, a, false, claim{})
+		release, err := r.Resolve(ctx, a, false, claim{})
 		switch {
 		case errors.As(err, new(waitError)):
 		case err != nil:
@@ -96,4 +119,5 @@ func (k *appKeeper) keep(ctx context.Context, a *App, now time.Time) {
 			release()
 		}
 	}
+	return nil
 }

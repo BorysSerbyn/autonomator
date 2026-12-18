@@ -1,6 +1,7 @@
 package ui
 
 import (
+	"slices"
 	"strings"
 
 	"fyne.io/fyne/v2"
@@ -22,7 +23,8 @@ type reviewed struct {
 }
 
 func hookReviewed(v contract.HookView) reviewed {
-	return reviewed{about: v.About, warnings: v.Warnings, problems: v.Problems, dependencies: v.Dependencies,
+	problems := slices.DeleteFunc(slices.Clone(v.Problems), func(p contract.RunStatusProblem) bool { return p.Text == v.Untrusted })
+	return reviewed{about: v.About, warnings: v.Warnings, problems: problems, dependencies: v.Dependencies,
 		wontRun: v.WontRun, details: reach(v, nil)}
 }
 
@@ -34,18 +36,6 @@ func streamReviewed(v contract.StreamView) reviewed {
 	if v.Program != nil {
 		r.details = executableRows(*v.Program, nil, false)
 	}
-	r.details = append(r.details, changedRows(v.Changes)...)
-	return r
-}
-
-func appReviewed(v contract.AppView) reviewed {
-	r := reviewed{about: v.Description}
-	if v.Problem != "" {
-		r.problems = []contract.RunStatusProblem{{Text: v.Problem, Fix: v.Fix}}
-	}
-	r.details = append(r.details, scriptRow("Running", v.RunningScript)...)
-	r.details = append(r.details, scriptRow("Start", v.Start)...)
-	r.details = append(r.details, scriptRow("Stop", v.Stop)...)
 	r.details = append(r.details, changedRows(v.Changes)...)
 	return r
 }
@@ -315,9 +305,7 @@ func (t *turnOn) view() fyne.CanvasObject {
 			objects = append(objects, inset(errorRow(t.signInError)))
 		}
 		for _, p := range r.problems {
-			if !p.Untrusted {
-				objects = append(objects, inset(errorRow(p.Text)))
-			}
+			objects = append(objects, inset(errorRow(p.Text)))
 		}
 		objects = append(objects, newDisclosure(t.detailsOpen, false, func() {
 			t.detailsOpen = !t.detailsOpen

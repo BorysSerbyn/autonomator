@@ -11,7 +11,7 @@ import (
 	"time"
 )
 
-const Protocol = 5
+const Protocol = 6
 
 const (
 	MaxMessage = 64 << 20
@@ -23,15 +23,14 @@ var ErrTooBig = errors.New("a message is over the size limit")
 var ErrMalformed = errors.New("not a message")
 
 type Hello struct {
-	App            string    `json:"app"`
-	BundleID       string    `json:"bundleId"`
-	Version        string    `json:"version"`
-	Executable     string    `json:"executable"`
-	OS             string    `json:"os"`
-	Protocol       int       `json:"protocol"`
-	ReadOnlyKey    bool      `json:"readOnlyKey,omitempty" desc:"ReadOnlyKey is true when the key the session came in with is forced to\nserve --read-only: whatever a session asks for, nothing on this core may\nbe acted on with it."`
-	StartedAt      time.Time `json:"startedAt"`
-	SchedulerAlive bool      `json:"schedulerAlive"`
+	App         string    `json:"app"`
+	BundleID    string    `json:"bundleId"`
+	Version     string    `json:"version"`
+	Executable  string    `json:"executable"`
+	OS          string    `json:"os"`
+	Protocol    int       `json:"protocol"`
+	ReadOnlyKey bool      `json:"readOnlyKey,omitempty" desc:"ReadOnlyKey is true when the key the session came in with is forced to\nserve --read-only: whatever a session asks for, nothing on this core may\nbe acted on with it."`
+	StartedAt   time.Time `json:"startedAt"`
 }
 
 type Request struct {
@@ -59,13 +58,14 @@ func (r Response) Err() error {
 }
 
 type Message[S, N any] struct {
-	Type           string    `json:"type" jsonschema:"enum=hello,enum=response,enum=status,enum=replay,enum=notification,enum=scheduler,enum=ping"`
-	Hello          *Hello    `json:"hello,omitempty"`
-	Response       *Response `json:"response,omitempty"`
-	Status         *S        `json:"status,omitempty"`
-	Replay         []N       `json:"replay,omitempty" desc:"Replay is every notification the core keeps (type replay), sent once on\nconnecting, right after hello."`
-	Notification   *N        `json:"notification,omitempty" desc:"Notification is one notification, whole (type notification), new or\nchanged since the replay: an upsert by its ID."`
-	SchedulerAlive *bool     `json:"schedulerAlive,omitempty"`
+	Type         string                     `json:"type" jsonschema:"enum=hello,enum=response,enum=status,enum=rows,enum=replay,enum=notification,enum=ping,enum=log"`
+	Hello        *Hello                     `json:"hello,omitempty"`
+	Response     *Response                  `json:"response,omitempty"`
+	Status       *S                         `json:"status,omitempty"`
+	Replay       []N                        `json:"replay,omitempty" desc:"Replay is every notification the core keeps (type replay), sent once on\nconnecting, right after hello."`
+	Notification *N                         `json:"notification,omitempty" desc:"Notification is one notification, whole (type notification), new or\nchanged since the replay: an upsert by its ID."`
+	Rows         map[string]json.RawMessage `json:"rows,omitempty" desc:"Rows are the core's lists (type rows), each as its command prints it with\n--json, by list: automations, streams. Sent on connecting and whenever one\nchanges, before the status that goes with it."`
+	Log          string                     `json:"log,omitempty" desc:"Log is output of the run a request started (type log), sent before its\nresponse on the connection that asked."`
 }
 
 type Conn struct {

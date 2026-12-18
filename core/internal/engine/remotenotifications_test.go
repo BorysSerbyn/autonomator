@@ -3,41 +3,24 @@
 package engine
 
 import (
-	"context"
-	"os"
 	"slices"
 	"strings"
 	"testing"
 	"time"
 
-	"github.com/BorysSerbyn/autonomator/core/internal/atomicfile"
-	"github.com/BorysSerbyn/autonomator/core/internal/config"
 	"github.com/BorysSerbyn/autonomator/core/internal/notifications"
 	"github.com/BorysSerbyn/autonomator/core/internal/runstatus"
 	"github.com/BorysSerbyn/autonomator/core/pluginapi"
 )
 
-func keeping(t *testing.T, a *App) (pass func(map[string]config.RemoteCore)) {
-	t.Helper()
-	k := newRemoteKeeper(a.Layout)
-	k.fetchDelay = 20 * time.Millisecond
-	ctx, cancel := context.WithCancel(context.Background())
-	t.Cleanup(func() { cancel(); k.stop() })
-	pass = func(remotes map[string]config.RemoteCore) { k.sync(ctx, remotes, false) }
-	pass(reloaded(t, a).Config.Remotes)
-	return pass
-}
-
 func snapshot(t *testing.T, a *App) (*notifications.File, bool) {
 	t.Helper()
-	if _, err := os.Stat(a.Layout.RemoteNotifications("homelab")); os.IsNotExist(err) {
+	n := a.held().remoteNode("homelab")
+	if n == nil {
 		return &notifications.File{}, false
 	}
-	f, err := notifications.Load(a.Layout.RemoteNotifications("homelab"))
-	if err != nil {
-		t.Fatal(err)
-	}
-	return f, true
+	f := n.notes()
+	return f, len(f.Notifications) > 0
 }
 
 func ids(list []notifications.Notification) string {
@@ -64,7 +47,7 @@ func listed(t *testing.T, a *App, pending bool) string {
 func mirrors(t *testing.T, here, there *App) func() bool {
 	return func() bool {
 		copied, ok := snapshot(t, here)
-		theirs, err := notifications.Load(there.Layout.Notifications())
+		theirs, err := there.Notifications()
 		if !ok || err != nil || len(copied.Notifications) != len(theirs.Notifications) {
 			return false
 		}
@@ -84,7 +67,7 @@ func notify(t *testing.T, there *App, title string, waits bool, at time.Time) no
 	if waits {
 		body = "look"
 	}
-	n, err := addRunNotification(there.Layout, "nightly", "routines", "r-"+title, pluginapi.Notice{Title: title, Body: body, Acknowledge: waits}, func() time.Time { return at })
+	n, err := there.addRunNotification("nightly", "routines", "r-"+title, pluginapi.Notice{Title: title, Body: body, Acknowledge: waits}, func() time.Time { return at })
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -96,19 +79,10 @@ func q(n notifications.Notification) string { return "homelab:" + n.ID }
 func TestRemoteNotificationsDelivered(t *testing.T) {
 	here, other, there := testApp(t), testApp(t), testApp(t)
 	useRemote(t, there)
-	gone := []string{here.Layout.RemoteCache("gone"), here.Layout.RemoteNotifications("gone") + ".lock"}
-	for _, f := range gone {
-		if err := atomicfile.WriteJSON(f, struct{}{}); err != nil {
-			t.Fatal(err)
-		}
-	}
 	setRemote(t, other, "me@homelab")
-	keeping(t, other)
+	following(t, other)
 	setRemote(t, here, "me@homelab")
-	pass := keeping(t, here)
-	if slices.ContainsFunc(gone, func(f string) bool { _, err := os.Stat(f); return err == nil }) {
-		t.Fatal("a removed remote's files were kept")
-	}
+	pass := following(t, here)
 	waitUntil(t, "both connected", func() bool {
 		_, a := statusRemote(t, here)
 		_, b := statusRemote(t, other)
@@ -130,38 +104,40 @@ func TestRemoteNotificationsDelivered(t *testing.T) {
 	if got := listed(t, other, true); got != all {
 		t.Fatalf("the other client's changed: %s", got)
 	}
-	if n, _ := notifications.Get(there.Layout.Notifications(), second.ID); n.DeliveredAt != nil {
+	if n, _ := ok(there.Notifications())(t).Get(second.ID); n.DeliveredAt != nil {
 		t.Fatal("delivered on the remote")
 	}
 	if err := reloaded(t, here).RemoveRemote("homelab"); err != nil {
 		t.Fatal(err)
 	}
 	setRemote(t, here, "me@homelab")
-	pass(reloaded(t, here).Config.Remotes)
+	pass()
 	if got := listed(t, here, true); got != q(second)+" "+q(third) {
 		t.Fatalf("removed and added again between passes: %s", got)
 	}
-	pass(nil)
-	if _, ok := snapshot(t, here); ok {
-		t.Fatal("a pass without it kept its copy")
+	if err := reloaded(t, here).RemoveRemote("homelab"); err != nil {
+		t.Fatal(err)
 	}
-	pass(reloaded(t, here).Config.Remotes)
+	pass()
+	if _, ok := snapshot(t, here); ok {
+		t.Fatal("a pass without it kept what it published")
+	}
+	setRemote(t, here, "me@homelab")
+	pass()
 	waitUntil(t, "back", mirrors(t, here, there))
 	if got := listed(t, here, true); got != "" {
 		t.Fatalf("added again, what came before popped up: %s", got)
 	}
 }
 
-func TestARemoteIsMirrored(t *testing.T) {
+func TestARemoteIsFollowed(t *testing.T) {
 	here, there := testApp(t), testApp(t)
 	p := useRemote(t, there)
-	if err := runstatus.Heartbeat(there.Layout.RunStatus(), time.Now(), time.Hour); err != nil {
-		t.Fatal(err)
-	}
 	before := notify(t, there, "before", true, time.Now().Add(-time.Minute))
 	old := notify(t, there, "old", false, time.Now().Add(-30*time.Second))
+	setSetup(p)
 	setRemote(t, here, "me@homelab")
-	pass := keeping(t, here)
+	pass := following(t, here)
 
 	waitUntil(t, "what it had, on connecting", mirrors(t, here, there))
 	if got := listed(t, here, false); got != q(before)+" "+q(old) {
@@ -170,44 +146,35 @@ func TestARemoteIsMirrored(t *testing.T) {
 	if got := listed(t, here, true); got != "" {
 		t.Fatalf("made before the session, they don't pop up: %s", got)
 	}
-	waitUntil(t, "the counts and rows", func() bool {
-		_, r := statusRemote(t, here)
-		return r.Notifications == 2 && r.NotificationsWaiting == 1 && r.State == runstatus.RemoteConnected && r.RowsRevision == 1
+	waitUntil(t, "its status and rows", func() bool {
+		s, r := statusRemote(t, here)
+		return r != nil && r.State == runstatus.RemoteConnected && compact(followed(here).Rows["automations"]) == `[{"name":"nightly"}]` &&
+			slices.ContainsFunc(s.Entries, func(e runstatus.Entry) bool { return e.Name == "homelab:nightly" && e.Remote == "homelab" })
 	})
-	if _, r := statusRemote(t, here); !r.SchedulerAlive || r.Health == runstatus.HealthError || r.NotificationsRevision != 1 {
-		t.Fatalf("connected, its replay kept at once: %+v", r)
+	if s, r := statusRemote(t, here); r.Health == runstatus.HealthError || fromRemote(s) {
+		t.Fatalf("connected and well, it's red: %+v", r)
 	}
 
-	rows := p.ask("automations list")
-	p.setRows("doctor", `{"ok":false,"findings":[{"area":"scheduler","subject":"setup","problem":"Sign in","fix":"autono setup"}]}`)
-	setSetup(t, there, "Sign in")
+	setSetup(p, "Sign in")
 	waitUntil(t, "its red", func() bool {
 		s, r := statusRemote(t, here)
-		return r.Health == runstatus.HealthError && s.Health == runstatus.HealthError && fromRemote(s) && p.ask("automations list") > rows
+		return r.Health == runstatus.HealthError && s.Health == runstatus.HealthError && fromRemote(s)
 	})
-	s, r := statusRemote(t, here)
-	if r.RowsRevision != 1 {
-		t.Fatalf("unchanged rows bumped the revision: %+v", r)
-	}
-	if found := reloaded(t, here).remoteFindings(context.Background(), s.Remotes); len(found) != 1 || found[0].Subject != "homelab:setup" || found[0].FixSays.String() != "on homelab: autono setup" {
-		t.Fatalf("its doctor: %+v", found)
-	}
 
 	p.setRows("automations list", `[{"name":"nightly"},{"name":"backup"}]`)
 	p.setRows("streams list", "!")
-	setSetup(t, there, "again")
-	waitUntil(t, "the new rows, despite a list refused", func() bool {
-		_, r := statusRemote(t, here)
-		return r.RowsRevision == 2 && strings.Contains(r.Problem, "streams list failed: refused")
+	setSetup(p, "again")
+	waitUntil(t, "its status, its rows kept while a list is refused", func() bool {
+		s, _ := statusRemote(t, here)
+		return slices.ContainsFunc(s.Reasons, func(r runstatus.Reason) bool { return strings.HasSuffix(r.Text, "again") })
 	})
-	if c := readCache(t, here, "homelab"); compact(c.Rows["streams"]) != `[]` {
-		t.Fatalf("the refused list's last rows were lost: %+v", c.Rows)
+	if got := compact(followed(here).Rows["automations"]); got != `[{"name":"nightly"}]` {
+		t.Fatalf("half the lists were published: %s", got)
 	}
 	p.setRows("streams list", `[]`)
-	setSetup(t, there)
-	waitUntil(t, "the problem cleared", func() bool {
-		_, r := statusRemote(t, here)
-		return r.Problem == "" && r.RowsRevision == 2
+	setSetup(p)
+	waitUntil(t, "the new rows", func() bool {
+		return compact(followed(here).Rows["automations"]) == `[{"name":"nightly"},{"name":"backup"}]`
 	})
 
 	after := notify(t, there, "after", false, time.Now())
@@ -218,10 +185,7 @@ func TestARemoteIsMirrored(t *testing.T) {
 	if _, err := there.Acknowledge([]string{before.ID}, false, time.Now()); err != nil {
 		t.Fatal(err)
 	}
-	waitUntil(t, "acknowledged there", func() bool {
-		_, r := statusRemote(t, here)
-		return mirrors(t, here, there)() && r.NotificationsWaiting == 0
-	})
+	waitUntil(t, "acknowledged there", mirrors(t, here, there))
 	if got := listed(t, here, true); got != q(after) {
 		t.Fatalf("an acknowledgement popped one up again: %s", got)
 	}
@@ -235,25 +199,14 @@ func TestARemoteIsMirrored(t *testing.T) {
 	if got := listed(t, here, true); got != q(after) {
 		t.Fatalf("what came while disconnected popped up: %s", got)
 	}
-	waitUntil(t, "one missed still waits", func() bool {
-		s, _ := statusRemote(t, here)
-		return slices.ContainsFunc(s.Reasons, func(r runstatus.Reason) bool { return r.Remote == "homelab" && r.Action == "show-notifications" })
-	})
 
 	setRemote(t, here, "me@moved")
-	pass(reloaded(t, here).Config.Remotes)
+	pass()
 	waitUntil(t, "moved, unreachable", func() bool {
 		s, r := statusRemote(t, here)
 		return r != nil && r.State == runstatus.RemoteUnreachable && s.Health == runstatus.HealthError && fromRemote(s)
 	})
-	s, r = statusRemote(t, here)
-	if c := readCache(t, here, "homelab"); r.LastSeen == nil || r.Problem == "" || c.State != runstatus.RemoteUnreachable || len(c.Rows["automations"]) == 0 {
-		t.Fatalf("the cache lost its last rows: %+v %+v", r, c)
-	}
-	if got := listed(t, here, false); !strings.Contains(got, q(old)) || !strings.Contains(got, q(missed)) {
-		t.Fatalf("unreachable, it lost what it had: %s", got)
-	}
-	if found := reloaded(t, here).remoteFindings(context.Background(), s.Remotes); len(found) != 1 || found[0].Subject != "homelab" || !strings.Contains(found[0].FixSays.String(), "me@moved") {
-		t.Fatalf("%+v", found)
+	if s, _ := statusRemote(t, here); !slices.ContainsFunc(s.Reasons, func(r runstatus.Reason) bool { return r.Remote == "homelab" && strings.Contains(r.Detail, "me@moved") }) {
+		t.Fatalf("%+v", s.Reasons)
 	}
 }

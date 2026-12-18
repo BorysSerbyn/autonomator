@@ -1,0 +1,181 @@
+//go:build unix
+
+package engine
+
+import (
+	"bytes"
+	"context"
+	"encoding/json"
+	"path/filepath"
+	"slices"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/dispatch"
+	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/problem"
+	"github.com/BorysSerbyn/autonomator/core/internal/runstatus"
+	"github.com/BorysSerbyn/autonomator/core/internal/secrets"
+	"github.com/BorysSerbyn/autonomator/core/internal/usage"
+)
+
+func TestAProblemLivesOnTheBrokenThingAndPassesUpThroughWhatIsOn(t *testing.T) {
+	a := testApp(t)
+	addStream(t, a, "cal", "executable: ./watch\nmode: live\nneeds: [cal-app]\n", "true\n")
+	addOnEvents(t, a, "brief", "hook.yaml", recordingHook, "true\n")
+	addOnEvents(t, a, "digest", "hook.yaml", recordingHook, "true\n")
+	below := func(of func(top *appNode) Node) []problem.Problem {
+		t.Helper()
+		b := a.reloaded(t)
+		top, _, err := b.judgement(b.held(), nil, time.Now())
+		if err != nil {
+			t.Fatal(err)
+		}
+		return slices.DeleteFunc(problemsBelow(of(top)), func(p problem.Problem) bool { return p.On != ExternalApp{"cal-app"} })
+	}
+	top := func(n *appNode) Node { return n }
+	hook := func(name string) func(*appNode) Node {
+		return func(*appNode) Node { b := a.reloaded(t); x, _ := b.Runnable(name); return b.Assess(x).node }
+	}
+
+	if ps := below(top); len(ps) != 1 || ps[0].What.String() != "the app cal-app isn't installed" || ps[0].Severity != problem.Error {
+		t.Fatalf("two automations on one missing app: %+v", ps)
+	}
+	if len(below(hook("brief"))) != 1 || len(below(hook("digest"))) != 1 {
+		t.Fatal("an automation doesn't see that what it needs is broken")
+	}
+
+	for _, name := range []string{"brief", "digest"} {
+		x, _ := a.Runnable(name)
+		if err := a.SetEnabled(x, false); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if ps := below(top); len(ps) != 0 {
+		t.Fatalf("paused automations passed their app's problem up: %+v", ps)
+	}
+	if len(below(hook("brief"))) != 1 {
+		t.Fatal("a paused automation lost sight of its own branch")
+	}
+}
+
+func TestAGathererThatCouldntAskIsAttentionUntilItCan(t *testing.T) {
+	store := &failingSecrets{Store: secrets.NewMemory()}
+	a, err := Load(filepath.Join(t.TempDir(), "config.yaml"), nil, store)
+	if err != nil {
+		t.Fatal(err)
+	}
+	a.OwnState()
+	addOnEvents(t, a, "backup", "program.yaml", "executable: ./act\nwrites: false\nschedule: \"0 2 * * *\"\nsecrets:\n  - name: token\n", "true\n")
+	setEnabled(t, a, "backup", true)
+	store.failing = true
+	live := gatheringGraph()
+	reasons := func(b *App) []string {
+		t.Helper()
+		s := judgedOn(t, b, live, time.Now())
+		var out []string
+		for _, r := range s.Reasons {
+			out = append(out, string(r.Health)+": "+r.Text)
+		}
+		return out
+	}
+	couldnt := "backup: a secret can't be read: secrets.json.lock is a directory"
+	toldCouldnt := func(got []string) bool {
+		return slices.ContainsFunc(got, func(r string) bool {
+			return strings.HasPrefix(r, "attention: can't check sign-ins: ") && strings.Contains(r, couldnt)
+		})
+	}
+	reasons(a.reloaded(t))
+	gather(live, "sign-ins")
+	if got := reasons(a.reloaded(t)); !toldCouldnt(got) || slices.ContainsFunc(got, func(r string) bool { return strings.Contains(r, "isn't signed in") }) {
+		t.Fatalf("couldn't ask: %q", got)
+	}
+	store.failing = false
+	b := a.reloaded(t)
+	reasons(b)
+	gather(live, "sign-ins")
+	if got := reasons(b); toldCouldnt(got) || !slices.Contains(got, "error: backup isn't signed in") {
+		t.Fatalf("asked again: %q", got)
+	}
+}
+
+func TestAServerThatCantBeReachedIsRedOnItsPlugin(t *testing.T) {
+	a := permApp(t, "mcpServers:\n  cal:\n    command: /bin/false\n")
+	writePrompt(t, a, "agenda", "autonomator.servers: [cal]\nschedule: \"0 9 * * *\"\n")
+	setEnabled(t, a, "agenda", true)
+	live := gatheringGraph()
+	b := a.reloaded(t)
+	judgedOn(t, b, live, time.Now())
+	gather(live, "MCP servers")
+	s := judgedOn(t, b, live, time.Now())
+	if !slices.ContainsFunc(s.Reasons, func(r runstatus.Reason) bool {
+		return r.Health == runstatus.HealthError && strings.HasPrefix(r.Text, "the plugin cal can't be reached: ")
+	}) {
+		t.Fatalf("%+v", s.Reasons)
+	}
+	if e := s.Entry("agenda"); e.Health != runstatus.HealthError {
+		t.Fatalf("the automation that needs it: %+v", e)
+	}
+}
+
+func TestOverTheUsageLimitIsAttentionOnTheApp(t *testing.T) {
+	was := measureUsage
+	measureUsage = func(context.Context, *App) (usage.Report, error) {
+		return usage.Report{Over: true, Reason: "the plan's 5-hour usage is at 95%"}, nil
+	}
+	t.Cleanup(func() { measureUsage = was })
+	a := testApp(t)
+	live := gatheringGraph()
+	judgedOn(t, a, live, time.Now())
+	gather(live, "plan usage")
+	s := judgedOn(t, a, live, time.Now())
+	if !slices.ContainsFunc(s.Reasons, func(r runstatus.Reason) bool {
+		return r.Health == runstatus.HealthAttention && r.Text == "scheduled runs don't start: the plan's 5-hour usage is at 95%"
+	}) {
+		t.Fatalf("%+v", s.Reasons)
+	}
+}
+
+func gather(g *graph, what string) {
+	for _, h := range g.top().gatheringHooks() {
+		if h.Name == "check "+what {
+			h.run(context.Background(), g.current(), dispatch.Due{}, func(run runstatus.Run, _ bool) { h.last.Store(&run) })
+		}
+	}
+}
+
+func gatheringGraph() *graph { return newGraph().gathering(Layout{}, func() error { return nil }) }
+
+func TestOnlyTheHeartbeatMovesValidUntil(t *testing.T) {
+	a := testApp(t)
+	j := newJudging(a.held().load(a))
+	first := ok(j.judge())(t)
+	if was, again := ok(json.Marshal(first))(t), ok(json.Marshal(ok(j.judge())(t)))(t); !bytes.Equal(again, was) {
+		t.Fatalf("judging again with nothing changed: %s, was %s", again, was)
+	}
+	beat := first.ValidUntil.Add(HeartbeatInterval)
+	j.heartbeat(beat)
+	if s := ok(j.judge())(t); !s.ValidUntil.Equal(beat) || !s.UpdatedAt.Equal(first.UpdatedAt) {
+		t.Fatalf("after a heartbeat: %+v", s)
+	}
+}
+
+func TestARoutineWhoseTimePassedWithoutTheClockIsRed(t *testing.T) {
+	a := testApp(t)
+	addOnEvents(t, a, "backup", "program.yaml", "executable: ./act\nwrites: false\nschedule: \"0 * * * *\"\n", "true\n")
+	setEnabled(t, a, "backup", true)
+	now := time.Now()
+	didnt := func() bool {
+		return slices.ContainsFunc(judgedStatus(t, a, now).Reasons, func(r runstatus.Reason) bool { return strings.Contains(r.Text, "backup didn't start at") })
+	}
+	ticked := now.Add(-time.Minute)
+	a.held().ticked.Store(&ticked)
+	if didnt() {
+		t.Fatal("red while the clock keeps ticking")
+	}
+	ticked = now.Add(-3 * time.Hour)
+	a.held().ticked.Store(&ticked)
+	if !didnt() {
+		t.Fatal("not red once the clock stopped past its time")
+	}
+}

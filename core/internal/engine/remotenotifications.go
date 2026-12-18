@@ -2,7 +2,6 @@ package engine
 
 import (
 	"fmt"
-	"slices"
 	"time"
 
 	"github.com/BorysSerbyn/autonomator/core/internal/notifications"
@@ -32,14 +31,10 @@ func (a *App) ListNotifications(sources []string, filter notifications.Filter, l
 }
 
 func (a *App) notificationsOf(r string) ([]notifications.Notification, error) {
-	path := a.Layout.Notifications()
-	if r != "" {
-		if _, ok := a.Config.Remotes[r]; !ok {
-			return nil, fmt.Errorf("no remote %q", r)
-		}
-		path = a.Layout.RemoteNotifications(r)
+	if _, ok := a.Config.Remotes[r]; !ok && r != "" {
+		return nil, fmt.Errorf("no remote %q", r)
 	}
-	f, err := notifications.Load(path)
+	f, err := a.notesOf(r)
 	if err != nil {
 		return nil, err
 	}
@@ -64,33 +59,12 @@ func (a *App) MarkDelivered(ids []string, now time.Time) error {
 		byRemote[r] = append(byRemote[r], n)
 	}
 	for r, ids := range byRemote {
-		path := a.Layout.Notifications()
-		if r != "" {
-			if _, ok := a.Config.Remotes[r]; !ok {
-				continue
-			}
-			path = a.Layout.RemoteNotifications(r)
+		if _, ok := a.Config.Remotes[r]; !ok && r != "" {
+			continue
 		}
-		if err := notifications.MarkDelivered(path, ids, now); err != nil {
+		if err := a.change(&delivered{Remote: r, IDs: ids, At: now}); err != nil {
 			return err
 		}
 	}
 	return nil
-}
-
-func (a *App) AcknowledgedOn(r string, ids []string, at time.Time) error {
-	if _, ok := a.Config.Remotes[r]; !ok {
-		return fmt.Errorf("no remote %q", r)
-	}
-	path := a.Layout.RemoteNotifications(r)
-	f, err := notifications.Load(path)
-	if err != nil {
-		return err
-	}
-	kept := slices.DeleteFunc(slices.Clone(ids), func(id string) bool { return !f.Has(id) })
-	if len(kept) == 0 {
-		return nil
-	}
-	_, err = notifications.Acknowledge(path, kept, false, at)
-	return err
 }

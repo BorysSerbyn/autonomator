@@ -28,8 +28,11 @@ func (l Layout) Apps() string { return apps.Dir(l.Data()) }
 func (l Layout) StreamState() string { return l.in("stream-state.json") }
 
 func (l Layout) RunStatus() string { return l.in("run-status.json") }
+func (l Layout) RunFacts() string  { return l.in("run-facts.json") }
 
-func (l Layout) Red() string { return l.in("red.json") }
+func (l Layout) Statuses() string { return l.in("statuses.json") }
+
+func (l Layout) State() string { return l.in("state.json") }
 
 func (l Layout) Notifications() string { return l.in("notifications.json") }
 
@@ -67,17 +70,11 @@ func (l Layout) RemoteNotifications(name string) string {
 	return l.in("remotes", name+".notifications.json")
 }
 
-func (l Layout) StartLog() string { return l.in("start.log") }
-
 func (l Layout) FrontendLog() string { return l.in("frontend.log") }
 
 func (l Layout) UpdateLog() string { return l.in("update.log") }
 
 func (l Layout) UpdateProgress() string { return l.in("update-progress.json") }
-
-func (l Layout) StopRequests() string { return l.in("stop") }
-
-func (l Layout) StopRequest(hook string) string { return filepath.Join(l.StopRequests(), hook) }
 
 func (l Layout) Locks() string { return l.in("locks") }
 
@@ -87,34 +84,24 @@ func (l Layout) Backfilled(name string) string {
 	return filepath.Join(l.in("backfilled"), name+".json")
 }
 
-func (l Layout) CatchUpStop(name string) string {
-	return filepath.Join(l.Locks(), "catch-up-"+name+".stop")
-}
-
-func (l Layout) CatchUpLock(name string) string {
-	return filepath.Join(l.Locks(), "catch-up-"+name+".lock")
-}
-
-func (l Layout) UpdateAuto() string { return l.in("update-auto.json") }
-
 func (l Layout) ReleaseNotes() string { return l.in("release-notes") }
 
 func (l Layout) UpdateLock() string { return filepath.Join(l.Locks(), "update.lock") }
 
-func (l Layout) RunQueueLock() string { return l.in("run.lock") }
-
 func (l Layout) EditLock() string { return l.in("edit.lock") }
-
-func (l Layout) Permissions() string { return l.in("permissions.json") }
 
 func (l Layout) Unmet() string { return l.in("unmet.json") }
 
 func (l Layout) TemplateInstalls() string { return l.in("template-installs.json") }
 
-func (l Layout) PermissionRequests() string { return l.in("permission-requests") }
-
 func (l Layout) DaemonLock() string { return l.in("daemon.lock") }
 
-func (l Layout) SSHAgentProblem() string { return l.in("ssh-agent-problem") }
+var statusWriter func(a *App) error
 
-func (l Layout) WakeRequest() string { return l.in("wake") }
+func (a *App) statusChanged() error {
+	if a.passNow != nil {
+		a.passNow()
+		return nil
+	}
+	return statusWriter(a)
+}

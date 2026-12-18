@@ -32,16 +32,12 @@ func tick(t testing.TB, a *App, j job, now time.Time) {
 
 func entryOf(t *testing.T, a *App, name string) runstatus.Entry {
 	t.Helper()
-	s, err := runstatus.Load(a.Layout.RunStatus())
-	if err != nil {
-		t.Fatal(err)
-	}
-	return s.Entry(name)
+	return judgedStatus(t, a, time.Now()).Entry(name)
 }
 
 func TestGapsByEachRun(t *testing.T) {
 	a := testApp(t)
-	const sched = "autonomator.schedule: \"0 * * * *\"\nautonomator.staleness: 2h\n"
+	const sched = "autonomator.schedule: \"0 * * * *\"\nautonomator.staleness: 2h\nautonomator.outcome: {done: It went., nothingToDo: []}\n"
 	sheet := writePrompt(t, a, "timesheet", sched+"autonomator.each-run: stands-alone\n")
 	login := writePrompt(t, a, "login", sched)
 	hour := time.Now().Truncate(time.Hour)
@@ -95,6 +91,7 @@ func TestGapsByEachRun(t *testing.T) {
 	if _, err := (settings.Store{Path: a.Layout.Config(), Extra: login.Settings()}).Set("routines.login.each-run", "stands-alone"); err != nil {
 		t.Fatal(err)
 	}
+	a.Reread()
 	if gaps, _ := a.Gaps(login, time.Now()); len(gaps) != 3 {
 		t.Fatalf("overridden: %+v", gaps)
 	}

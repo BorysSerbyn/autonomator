@@ -5,7 +5,6 @@ import "github.com/BorysSerbyn/autonomator/core/internal/engine"
 func hookView(f engine.HookFacts) HookView {
 	return HookView{
 		Entry:         f.Entry,
-		Remote:        f.Remote,
 		RemoteState:   f.RemoteState,
 		Called:        f.Called,
 		Path:          f.Path,
@@ -182,22 +181,5 @@ func action(f engine.Action) Action {
 		Label:   label,
 		Command: Command(f),
 		Review:  f.Review,
-	}
-}
-
-func setupStep(f engine.SetupStepFacts) SetupStep {
-	return SetupStep{
-		Step:     f.Step,
-		Subject:  f.Subject,
-		Section:  f.Section,
-		Title:    f.Title,
-		Done:     f.Done,
-		Optional: f.Optional,
-		Auto:     f.Auto,
-		Prepare:  f.Prepare,
-		SignIn:   f.SignIn,
-		Setting:  f.Setting,
-		Settings: f.Settings,
-		Actions:  actions(f.Actions),
 	}
 }

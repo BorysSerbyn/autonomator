@@ -7,12 +7,15 @@ import (
 	"os/exec"
 	"slices"
 	"sync"
+	"sync/atomic"
+	"time"
+
+	"github.com/BorysSerbyn/autonomator/core/internal/notifications"
 
 	sdk "github.com/modelcontextprotocol/go-sdk/mcp"
 
 	"github.com/BorysSerbyn/autonomator/core/internal/apps"
 	"github.com/BorysSerbyn/autonomator/core/internal/config"
-	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/signin"
 	"github.com/BorysSerbyn/autonomator/core/internal/llm"
 	"github.com/BorysSerbyn/autonomator/core/internal/mcp"
 	"github.com/BorysSerbyn/autonomator/core/internal/memory"
@@ -21,6 +24,7 @@ import (
 	"github.com/BorysSerbyn/autonomator/core/internal/prompts"
 	"github.com/BorysSerbyn/autonomator/core/internal/secrets"
 	"github.com/BorysSerbyn/autonomator/core/internal/settings"
+	"github.com/BorysSerbyn/autonomator/core/internal/streams"
 	"github.com/BorysSerbyn/autonomator/core/internal/yamlfile"
 	"github.com/BorysSerbyn/autonomator/core/pluginapi"
 )
@@ -32,14 +36,12 @@ type App struct {
 	builtin []pluginapi.Plugin
 	running apps.RunningChecks
 
-	signIns      sync.Map
-	perPass      bool
-	passMu       sync.Mutex
-	chosen       llm.Backend
-	secretReads  *secrets.Remembered
-	installs     sync.Map
-	appStates    sync.Map
-	knownSignIns *signin.Set
+	listings     sync.Map
+	settings     atomic.Pointer[map[string]any]
+	passNow      func()
+	gatherNow    func()
+	streamStates func() map[string]*streams.StreamState
+	keeps        bool
 }
 
 func Load(path string, list []pluginapi.Plugin, store secrets.Store) (*App, error) {
@@ -48,13 +50,12 @@ func Load(path string, list []pluginapi.Plugin, store secrets.Store) (*App, erro
 	if err != nil {
 		return nil, err
 	}
-	reads := secrets.Remember(store)
-	set, err := plugins.New(cfg, list, reads, path, files.Plugins(), files.Locks())
+	set, err := plugins.New(cfg, list, store, path, files.Plugins(), files.Locks())
 	if err != nil {
 		return nil, err
 	}
 	set.ReadFolder = read.Plugin
-	a := &App{Config: cfg, Layout: files, Plugins: set, builtin: list, secretReads: reads}
+	a := &App{Config: cfg, Layout: files, Plugins: set, builtin: list}
 	for i, p := range set.List {
 		if p.InProcess != nil && p.InProcess.Dependencies != nil {
 			set.List[i].Dependencies = slices.Concat(p.Dependencies, p.InProcess.Dependencies(a.host(p.Plugin, plugins.Run{})))
@@ -141,9 +142,28 @@ func (h *host) AppName() string { return product.Name }
 func (h *host) Secret(name string) (string, error) { return h.a.Plugins.Secret(h.plugin, name) }
 
 func (a *App) Settings() (settings.Values, error) {
-	return (settings.Store{Path: a.Layout.Config()}).Values()
+	return a.settingsWith(nil).Values()
+}
+
+func (a *App) settingsWith(defs []settings.Setting) settings.Store {
+	st := settings.Store{Path: a.Layout.Config(), Extra: defs}
+	if saved := a.settings.Load(); saved != nil {
+		st.Loaded = *saved
+	}
+	return st
 }
 
 func (a *App) Memories() memory.Store {
 	return memory.Store{Dir: a.Layout.Memories()}
+}
+
+func notificationKeep(files Layout) notifications.Keep {
+	vals, err := (settings.Store{Path: files.Config()}).Values()
+	if err != nil {
+		return notifications.DefaultKeep
+	}
+	return notifications.Keep{
+		Count: vals.Int("notifications.max-kept"),
+		For:   time.Duration(vals.Int("notifications.retention-days")) * 24 * time.Hour,
+	}
 }

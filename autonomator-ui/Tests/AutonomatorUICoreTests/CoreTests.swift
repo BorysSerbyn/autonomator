@@ -15,8 +15,8 @@ import Testing
 
 @Test func decodesWhatTheCoreWrites() throws {
     let json = """
-        {"schemaVersion":3,"updatedAt":"2026-11-18T11:28:03.713458-05:00",
-         "validUntil":"2026-11-18T11:29:03.713458-05:00","health":"ok","busy":false,
+        {"schemaVersion":4,"updatedAt":"2026-11-18T11:28:03.713458-05:00",
+         "validUntil":"2026-11-18T11:29:03.713458-05:00","health":"ok","busy":false,"open":{"action":"show-app"},
          "routines":[{"name":"standup","section":"routines","sectionTitle":"Routine","noun":"routine","icon":"clock","target":{"action":"show-run"},"enabled":true,"nextRunAt":"2026-11-19T09:20:00-05:00",
            "lastRun":{"startedAt":"2026-11-18T09:20:01.5Z","outcome":"success"}}]}
         """
@@ -32,7 +32,7 @@ import Testing
         return try RunStatus.decode(
             Data(
                 """
-                {"schemaVersion":3,"updatedAt":"2026-11-18T09:30:00Z",\(valid)"health":"\(health)","busy":false,"routines":[]}
+                {"schemaVersion":4,"updatedAt":"2026-11-18T09:30:00Z",\(valid)"health":"\(health)","busy":false,"open":{"action":"show-app"},"routines":[]}
                 """.utf8))
     }
     let now = try #require(CoreJSON.parseDate("2026-11-18T09:30:30Z"))
@@ -76,8 +76,8 @@ import Testing
     func output(_ stdout: String, _ stderr: String) -> CLI.Output {
         CLI.Output(stdout: Data(stdout.utf8), stderr: stderr, ok: false)
     }
-    let multiline = "ui: launchctl failed\nscheduler: launchctl failed"
-    let json = output(#"{"error":"ui: launchctl failed\nscheduler: launchctl failed"}"#, "Error: ui: …")
+    let multiline = "ui: launchctl failed\ndaemon: launchctl failed"
+    let json = output(#"{"error":"ui: launchctl failed\ndaemon: launchctl failed"}"#, "Error: ui: …")
     #expect(json.failure.message == multiline)
     #expect(output("", "Error: \(multiline)\n").failure.message == multiline)
     #expect(output("", "panic: boom").failure.message == "panic: boom")
@@ -86,14 +86,14 @@ import Testing
 
 @Test func eachReasonOpensWhatItsAbout() throws {
     let json = """
-        {"schemaVersion":3,"updatedAt":"2026-11-22T14:55:10Z","health":"error","busy":false,
+        {"schemaVersion":4,"updatedAt":"2026-11-22T14:55:10Z","health":"error","busy":false,"open":{"action":"show-app"},
          "routines":[{"name":"home-joke","section":"hooks","sectionTitle":"Hook","noun":"hook","icon":"bolt","target":{"action":"show-run"},"enabled":true,"stream":"home-key","health":"error",
-                      "problems":[{"text":"home-key is failing: can't listen to the keyboard","stream":"home-key"}]}],
+                      "problems":[{"text":"the stream home-key is failing: can't listen to the keyboard"}]}],
          "reasons":[{"action":"show-stream","stream":"home-key","health":"error",
                      "text":"home-key is failing: can't listen to the keyboard (home-joke and say-hi listen to it)"},
                     {"action":"show-run","routine":"say-hi","section":"hooks","text":"say-hi failed","run":"say-hi/r1","failed":true,"health":"error"},
                     {"action":"show-run","routine":"timesheet","text":"timesheet: 2 runs to catch up","gaps":true,"health":"attention"},
-                    {"action":"show-app","text":"The scheduler can't work","health":"error"},
+                    {"action":"show-app","text":"The daemon can't work","health":"error"},
                     {"action":"show-setup","text":"Finish Setup (1 to do)…","health":"error"},
                     {"action":"show-notifications","text":"Needs acknowledgement","health":"attention"},
                     {"action":"open-url","url":"https://example.com/r","text":"See it","health":"attention"}]}
@@ -131,8 +131,8 @@ import Testing
         try RunStatus.decode(
             Data(
                 """
-                {"schemaVersion":3,"updatedAt":"2026-11-18T09:30:00Z","validUntil":"\(validUntil)",
-                 "health":"ok","busy":\(busy),"routines":[]}
+                {"schemaVersion":4,"updatedAt":"2026-11-18T09:30:00Z","validUntil":"\(validUntil)",
+                 "health":"ok","busy":\(busy),"open":{"action":"show-app"},"routines":[]}
                 """.utf8))
     }
     let now = try #require(CoreJSON.parseDate("2026-11-18T09:30:30Z"))
@@ -143,7 +143,7 @@ import Testing
 }
 
 @Test func statusStreamSplitsLines() {
-    let one = #"{"schemaVersion":3,"updatedAt":"2026-11-18T09:30:00Z","health":"ok","busy":false,"routines":[]}"#
+    let one = #"{"schemaVersion":4,"updatedAt":"2026-11-18T09:30:00Z","health":"ok","busy":false,"open":{"action":"show-app"},"routines":[]}"#
     var buffer = Data((one + "\n" + one.prefix(20)).utf8)
     let lines = StatusStream.lines(from: &buffer)
     #expect(lines.count == 1)
@@ -165,7 +165,7 @@ private func fakeCLI(failStop: Bool = false) throws -> (CLI, URL) {
     #!/bin/sh
     echo "$*" >> '\(log.path)'
     \(fail)
-    echo '{"scheduler":"running","changed":true}'
+    echo '{"daemon":"running","changed":true}'
     """.write(to: script, atomically: true, encoding: .utf8)
     try FileManager.default.setAttributes([.posixPermissions: 0o755], ofItemAtPath: script.path)
     return (CLI(executable: script), log)
@@ -175,28 +175,14 @@ private func ran(_ log: URL) -> [String] {
     ((try? String(contentsOf: log, encoding: .utf8)) ?? "").split(separator: "\n").map(String.init)
 }
 
-@Test func reopeningShowsSetupWhileSetupIsLeftElseSettings() throws {
-    func status(_ setupLeft: String) throws -> RunStatus {
-        try RunStatus.decode(
-            Data(
-                """
-                {"schemaVersion":3,"updatedAt":"2026-11-18T09:30:00Z","health":"ok","busy":false,"routines":[]\(setupLeft)}
-                """.utf8))
-    }
-    #expect(Lifecycle.reopenWindow(for: try status(#","setupLeft":["backend"]"#)) == .setup)
-    #expect(Lifecycle.reopenWindow(for: try status(#","setupLeft":[]"#)) == .settings)
-    #expect(Lifecycle.reopenWindow(for: try status("")) == .settings)
-    #expect(Lifecycle.reopenWindow(for: nil) == .settings)
-}
-
-@Test func openingTheAppStartsTheScheduler() async throws {
+@Test func openingTheAppStartsTheDaemon() async throws {
     let (cli, log) = try fakeCLI()
     #expect(await Lifecycle.opened(cli) == nil)
     #expect(ran(log) == ["login-items start --json"])
 }
 
 @MainActor
-@Test func quitStopsTheSchedulerThenTerminates() async throws {
+@Test func quitStopsTheDaemonThenTerminates() async throws {
     var events: [String] = []
     let (cli, log) = try fakeCLI()
     await Lifecycle.quit(
@@ -518,7 +504,7 @@ private func request(_ permission: String, state: String, asked: Bool, instructi
             "input-monitoring", state: "missing", asked: true, instructions: "Answer the prompt."),
         "permissions request --json -- camera": request("camera", state: "missing", asked: false),
         "permissions request --json -- notifications": request("notifications", state: "granted", asked: true),
-        "permissions request --json -- accessibility": "!the scheduler isn't running",
+        "permissions request --json -- accessibility": "!the daemon isn't running",
     ])
     let granter = PermissionGranter(cli: cli)
     var opened: [URL] = []
@@ -534,7 +520,7 @@ private func request(_ permission: String, state: String, asked: Bool, instructi
     await granter.grant("notifications")
     #expect(opened.count == 1 && granter.notes["notifications"] == nil && granted == ["notifications"])
     await granter.grant("accessibility")
-    #expect(granter.errors["accessibility"] == "the scheduler isn't running" && granter.granting == nil)
+    #expect(granter.errors["accessibility"] == "the daemon isn't running" && granter.granting == nil)
     #expect(asked == 4)
     #expect(ran(log).allSatisfy { $0.hasPrefix("permissions request ") })
 }
@@ -555,7 +541,7 @@ private func waitingStatus(_ ids: [String]) throws -> RunStatus {
     try RunStatus.decode(
         Data(
             """
-            {"schemaVersion":3,"updatedAt":"2026-11-23T09:00:00Z","health":"error","busy":false,"routines":[],
+            {"schemaVersion":4,"updatedAt":"2026-11-23T09:00:00Z","health":"error","busy":false,"open":{"action":"show-app"},"routines":[],
              "pendingAcknowledgements":\(ids.count),"waiting":[\(ids.map { #"{"id":"\#($0)","title":"t"}"# }.joined(separator: ","))]}
             """.utf8))
 }
@@ -564,8 +550,8 @@ private func waitingStatus(_ ids: [String]) throws -> RunStatus {
     let status = try RunStatus.decode(
         Data(
             """
-            {"schemaVersion":3,"updatedAt":"2026-11-23T09:00:00Z","validUntil":"2026-11-23T09:01:00Z",
-             "health":"attention","busy":false,"routines":[],"waiting":[{"id":"n7","title":"a"}],
+            {"schemaVersion":4,"updatedAt":"2026-11-23T09:00:00Z","validUntil":"2026-11-23T09:01:00Z",
+             "health":"attention","busy":false,"open":{"action":"show-app"},"routines":[],"waiting":[{"id":"n7","title":"a"}],
              "reasons":[{"action":"show-notifications","text":"Needs acknowledgement","detail":"a","health":"attention"},
                         {"action":"show-run","routine":"standup","text":"standup failed","run":"standup/r1","failed":true,"health":"error"}]}
             """.utf8))
@@ -577,7 +563,7 @@ private func waitingStatus(_ ids: [String]) throws -> RunStatus {
 }
 
 private let notificationWords = """
-    {"config":"","data":"","automations":"","runStatus":"","history":"","notifications":"","mcpChanges":"","frontendLog":"",
+    {"config":"","data":"","automations":"","history":"","state":"","mcpChanges":"","frontendLog":"",
      "sections":[{"name":"notifications","noun":"notification","title":"Notifications","empty":"Nothing yet.","emptyTitle":"No notifications",
                   "errorTitle":"Couldn't read the notifications","staleTitle":"","staleText":"",
                   "filters":[{"filter":"waiting","waiting":true,"title":"Needs acknowledgement","emptyTitle":"All caught up","empty":"Nothing waits."},
@@ -685,22 +671,13 @@ private let notificationWords = """
     #expect(refused == "standup isn't running" && !read && !pending.busy)
 }
 
-@Test func theMenuListsMineThenMyRemotesRowsWithTheirRemoteRunningAndProblemsFirstWhenItCantShowAll() throws {
-    let rows = try CoreJSON.decoder().decode(
-        [HookView].self,
-        from: Data(
-            #"""
-            [{"name":"standup","path":"/p","called":"prompt","section":"routines","sectionTitle":"Routine","noun":"routine","icon":"clock","target":{"action":"show-run","routine":"standup","review":true},"listText":"","problemsTitle":"Can't run","about":"","fileTitle":"Prompt file","readOnlyNote":"","accessTitle":"What it can reach","when":"By hand","dependencies":[],"tools":[],"enabled":true,"timeout":"20m","effort":"default","session":"discard","builtinTools":[],"trusted":true},
-             {"name":"homelab:backup","path":"","called":"prompt","section":"routines","sectionTitle":"Routine","noun":"routine","icon":"clock","target":{"action":"show-run","routine":"homelab:backup","review":true},"listText":"","problemsTitle":"Can't run","about":"","fileTitle":"Prompt file","readOnlyNote":"","accessTitle":"What it can reach","when":"By hand","dependencies":[],"tools":[],"enabled":true,"timeout":"20m","effort":"default","session":"discard","builtinTools":[],"trusted":true,
-              "remote":"homelab","remoteState":"connected","health":"ok","summary":"Running since 09:30","running":true},
-             {"name":"nas:sync","path":"","called":"prompt","section":"routines","sectionTitle":"Routine","noun":"routine","icon":"clock","target":{"action":"show-run","routine":"nas:sync","review":true},"listText":"","problemsTitle":"Can't run","about":"","fileTitle":"Prompt file","readOnlyNote":"","accessTitle":"What it can reach","when":"By hand","dependencies":[],"tools":[],"enabled":true,"timeout":"20m","effort":"default","session":"discard","builtinTools":[],"trusted":true,
-              "remote":"nas","remoteState":"unreachable","health":"error"}]
-            """#.utf8))
+@Test func theMenuListsTheFirstTenRowsInTheStatussOrderAndCountsTheRest() throws {
     let status = try RunStatus.decode(
         Data(
             #"""
-            {"schemaVersion":3,"updatedAt":"2026-12-05T09:30:00Z","health":"ok","busy":true,
-             "routines":[{"name":"standup","section":"routines","sectionTitle":"Routine","noun":"routine","icon":"clock","target":{"action":"show-run","routine":"standup","review":true},"enabled":true,"health":"ok","summary":"Next: 09:20"}]}
+            {"schemaVersion":4,"updatedAt":"2026-12-05T09:30:00Z","health":"ok","busy":true,"open":{"action":"show-app"},
+             "routines":[{"name":"homelab:backup","remote":"homelab","section":"routines","sectionTitle":"Routine","noun":"routine","icon":"clock","target":{"action":"show-run","routine":"homelab:backup","review":true},"enabled":true,"health":"ok","summary":"Running since 09:30","running":true},
+                         {"name":"standup","section":"routines","sectionTitle":"Routine","noun":"routine","icon":"clock","target":{"action":"show-run","routine":"standup","review":true},"enabled":true,"health":"ok","summary":"Next: 09:20"}]}
             """#.utf8))
     let row = { (name: String, summary: String?, health: String?, running: Bool) in
         MenuRow(
@@ -708,35 +685,30 @@ private let notificationWords = """
             target: .show(.automation(name), review: true))
     }
     #expect(
-        MenuRow.list(mine: status.routines, theirs: rows).rows == [
-            row("standup", "Next: 09:20", "ok", false), nil,
-            row("homelab:backup", "Running since 09:30", "ok", true), row("nas:sync", nil, "error", false),
+        MenuRow.list(status.routines).rows == [
+            row("homelab:backup", "Running since 09:30", "ok", true), row("standup", "Next: 09:20", "ok", false),
         ])
-    #expect(MenuRow.list(mine: [], theirs: rows).rows.first == row("homelab:backup", "Running since 09:30", "ok", true))
-    #expect(MenuRow.list(mine: status.routines, theirs: [HookView]()).rows.count == 1)
     let many = (1...11).map {
         Components.Schemas.RunStatusEntry(
             enabled: true, health: .ok, icon: .clock, name: "r\($0)", noun: "routine", section: .routines,
             sectionTitle: "Routine",
             target: .init(action: .show_hyphen_run))
     }
-    let bounded = MenuRow.list(mine: many, theirs: rows)
+    let bounded = MenuRow.list(many + status.routines)
     #expect(bounded.more == 3)
-    let shown: [String] = bounded.rows.compactMap { $0?.name }
-    #expect(shown == (1...8).map { "r\($0)" } + ["homelab:backup", "nas:sync"])
+    #expect(bounded.rows.map(\.name) == (1...10).map { "r\($0)" })
 }
 
 @Test func remoteReasonsOpenWhatTheyreAboutThere() throws {
     let json = """
-        {"schemaVersion":3,"updatedAt":"2026-12-05T09:30:00Z","health":"error","busy":false,"routines":[],
+        {"schemaVersion":4,"updatedAt":"2026-12-05T09:30:00Z","health":"error","busy":false,"open":{"action":"show-app"},"routines":[],
          "reasons":[{"action":"show-run","routine":"standup","text":"standup failed","run":"standup/r1","failed":true,"health":"error"},
-                    {"action":"show-remotes","remote":"homelab","text":"homelab can't be reached (since 2 minutes)","health":"error"},
+                    {"action":"show-remotes","remote":"homelab","text":"can't reach homelab (since 09:28): timed out","health":"error"},
                     {"action":"show-run","remote":"homelab","routine":"homelab:digest","text":"homelab: digest failed","run":"homelab:digest/r2","health":"error"},
                     {"action":"show-run","remote":"nas","routine":"nas:backup","text":"nas: backup can't be scheduled","health":"error"}],
-         "remotes":[{"name":"homelab","state":"unreachable","since":"2026-12-05T09:28:00Z","schedulerAlive":false,
-                     "health":"error","rowsRevision":3,"notificationsRevision":1,"lastSeen":"2026-12-05T09:28:00Z"},
-                    {"name":"nas","state":"connected","since":"2026-12-05T08:00:00Z","schedulerAlive":true,
-                     "health":"error","rowsRevision":7,"notificationsRevision":2}]}
+         "remotes":[{"name":"homelab","state":"unreachable","since":"2026-12-05T09:28:00Z",
+                     "health":"error","text":"can't reach homelab (since 09:28): timed out"},
+                    {"name":"nas","state":"connected","since":"2026-12-05T08:00:00Z","health":"error"}]}
         """
     let status = try RunStatus.decode(Data(json.utf8))
     let reasons = status.reasons ?? []
@@ -745,11 +717,10 @@ private let notificationWords = """
             .show(.automation("standup"), run: "standup/r1"), .show(.settings),
             .show(.automation("homelab:digest"), run: "homelab:digest/r2"), .show(.automation("nas:backup")),
         ])
-    #expect(status.rowsRevisions == ["homelab": 3, "nas": 7])
     #expect(
-        RemoteSection<HookView>(remote: "homelab", rows: []).stateText(status)
-            == "homelab can't be reached (since 2 minutes)")
-    #expect(RemoteSection<HookView>(remote: "nas", rows: []).stateText(status) == "")
+        RemoteSection<HookView>(remote: "homelab", rows: []).text(status)
+            == "can't reach homelab (since 09:28): timed out")
+    #expect(RemoteSection<HookView>(remote: "nas", rows: []).text(status) == "")
 }
 
 @Test func aRowOffersExactlyItsActions() throws {

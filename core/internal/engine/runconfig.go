@@ -20,15 +20,15 @@ type RunConfig struct {
 	LLM              *LLMConfig
 }
 
-func (a *App) RunConfig(x *Hook) (RunConfig, error) {
-	vals, err := (settings.Store{Path: a.Layout.Config(), Extra: x.Settings()}).Values()
+func (a *App) RunConfig(x *Automation) (RunConfig, error) {
+	vals, err := a.settingsWith(x.Settings()).Values()
 	if err != nil {
 		return RunConfig{}, err
 	}
 	return x.config(a, vals)
 }
 
-func (h *Hook) config(a *App, vals settings.Values) (RunConfig, error) {
+func (h *Automation) config(a *App, vals settings.Values) (RunConfig, error) {
 	c := RunConfig{Enabled: vals.Bool(h.key("enabled")), StandsAlone: vals.String(h.key("each-run")) == settings.EachRunStandsAlone}
 	var err error
 	if c.Timeout, err = vals.Duration(h.key("timeout")); err != nil {

@@ -2,17 +2,12 @@ package trust
 
 import (
 	"encoding/json"
-	"errors"
 	"fmt"
-	"io/fs"
 	"maps"
-	"os"
 	"reflect"
 	"slices"
 	"sort"
 	"time"
-
-	"github.com/BorysSerbyn/autonomator/core/internal/atomicfile"
 )
 
 type Surface struct {
@@ -320,57 +315,4 @@ func eventChanges(now, was map[string]string) []string {
 type Record struct {
 	Approval
 	TrustedAt time.Time `json:"trustedAt"`
-}
-
-type File struct {
-	SchemaVersion int               `json:"schemaVersion"`
-	Installations map[string]Record `json:"routines"`
-}
-
-type Store struct{ Path string }
-
-func (st Store) Load() (*File, error) {
-	b, err := os.ReadFile(st.Path)
-	if errors.Is(err, fs.ErrNotExist) {
-		return &File{SchemaVersion: 1, Installations: map[string]Record{}}, nil
-	}
-	if err != nil {
-		return nil, err
-	}
-	f := &File{}
-	if err := json.Unmarshal(b, f); err != nil {
-		return nil, fmt.Errorf("%s: %w", st.Path, err)
-	}
-	if f.Installations == nil {
-		f.Installations = map[string]Record{}
-	}
-	return f, nil
-}
-
-func (st Store) Trust(approvals map[string]Approval, now time.Time) error {
-	return st.update(func(f *File) {
-		for name, a := range approvals {
-			f.Installations[name] = Record{Approval: a.Normalized(), TrustedAt: now}
-		}
-	})
-}
-
-func (st Store) Forget(name string) error {
-	return st.update(func(f *File) { delete(f.Installations, name) })
-}
-
-func (st Store) update(fn func(*File)) error {
-	return atomicfile.Locked(st.Path, func() error {
-		f, err := st.Load()
-		if err != nil {
-			return err
-		}
-		fn(f)
-		return st.write(f)
-	})
-}
-
-func (st Store) write(f *File) error {
-	f.SchemaVersion = 1
-	return atomicfile.WriteJSON(st.Path, f)
 }

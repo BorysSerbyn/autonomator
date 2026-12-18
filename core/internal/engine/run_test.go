@@ -3,8 +3,10 @@ package engine_test
 import (
 	"context"
 	"errors"
+	"io"
 	"os"
 	"strings"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -25,12 +27,30 @@ func (failingBackend) Run(context.Context, llm.Job) (*llm.Output, error) {
 	return nil, errors.New("the model fell over")
 }
 
+type switched struct{ cur atomic.Pointer[llm.Runner] }
+
+func (*switched) Name() string { return "fake" }
+
+func (s *switched) Run(ctx context.Context, j llm.Job) (*llm.Output, error) {
+	return (*s.cur.Load()).Run(ctx, j)
+}
+
+func switching(t *testing.T) func(llm.Runner) {
+	s := &switched{}
+	s.use(&enginetest.Backend{})
+	enginetest.UseBackend(t, s)
+	return s.use
+}
+
+func (s *switched) use(r llm.Runner) { s.cur.Store(&r) }
+
 func TestTurningRedNotifiesOnce(t *testing.T) {
 	a := enginetest.Fixture(t, map[string]string{"r": "queue"}, nil)
+	use := switching(t)
+	enginetest.Daemon(t, a.Layout.Config())
 	r, _ := a.Runnable("r")
-	a.NotifyTurnedRed(time.Now())
 	run := func(b llm.Runner, opts engine.RunOptions) {
-		enginetest.UseBackend(t, b)
+		use(b)
 		_, _ = a.Run(context.Background(), r, opts)
 	}
 	run(failingBackend{}, engine.RunOptions{})
@@ -39,18 +59,18 @@ func TestTurningRedNotifiesOnce(t *testing.T) {
 		!strings.Contains(n.Body, "fell over") || n.Hook != "r" || last == nil || n.Run != last.ID {
 		t.Fatalf("notification: %+v", n)
 	}
-	_ = runstatus.Record(a.Layout.RunStatus(), "r", runstatus.Shown{Section: "routines", SectionTitle: "Routine", Noun: "routine", Icon: "clock"}, runstatus.Run{StartedAt: time.Now(), Outcome: runstatus.OutcomeRunning}, time.Now())
-	a.NotifyTurnedRed(time.Now())
+	enginetest.Record(t, a, "r", runstatus.Run{StartedAt: time.Now(), Outcome: runstatus.OutcomeRunning})
+	_ = a.Changed()
 	run(failingBackend{}, engine.RunOptions{})
 	redNotifications(t, a, 1)
-	enginetest.Load(t, a.Layout.Config()).NotifyTurnedRed(time.Now())
+	_ = enginetest.Load(t, a.Layout.Config()).Changed()
 	redNotifications(t, a, 1)
 	run(&enginetest.Backend{}, engine.RunOptions{})
 	n = redNotifications(t, a, 2)[1]
 	if last := enginetest.LastRun(a, "r"); n.Source != notifications.SourceSystem || n.Title != "r recovered" || n.Hook != "r" || n.Run != last.ID || n.Action != "show-run" {
 		t.Fatalf("recovery: %+v", n)
 	}
-	a.NotifyTurnedRed(time.Now())
+	_ = a.Changed()
 	redNotifications(t, a, 2)
 	run(failingBackend{}, engine.RunOptions{})
 	redNotifications(t, a, 3)
@@ -65,18 +85,17 @@ func TestTurningRedNotifiesOnce(t *testing.T) {
 
 func TestPausingARedRoutineIsNoRecovery(t *testing.T) {
 	a := enginetest.Fixture(t, map[string]string{"r": "queue"}, nil)
+	switching(t)(failingBackend{})
+	enginetest.Daemon(t, a.Layout.Config())
 	r, _ := a.Runnable("r")
-	a.NotifyTurnedRed(time.Now())
-	enginetest.UseBackend(t, failingBackend{})
 	_, _ = a.Run(context.Background(), r, engine.RunOptions{})
 	redNotifications(t, a, 1)
 	if err := a.SetEnabled(r, false); err != nil {
 		t.Fatal(err)
 	}
-	if err := a.SyncStatus(time.Now()); err != nil {
+	if err := a.Changed(); err != nil {
 		t.Fatal(err)
 	}
-	a.NotifyTurnedRed(time.Now())
 	if n := redNotifications(t, a, 1)[0]; n.Title != "r failed" {
 		t.Fatalf("%+v", n)
 	}
@@ -84,34 +103,26 @@ func TestPausingARedRoutineIsNoRecovery(t *testing.T) {
 
 func TestRecoveryIsAGoodRunAfterANotifiedRed(t *testing.T) {
 	a := enginetest.Fixture(t, map[string]string{"r": "queue"}, nil)
+	use := switching(t)
+	enginetest.Daemon(t, a.Layout.Config())
 	r, _ := a.Runnable("r")
 	run := func(b llm.Runner) {
-		enginetest.UseBackend(t, b)
+		use(b)
 		_, _ = a.Run(context.Background(), r, engine.RunOptions{})
 	}
 	run(failingBackend{})
-	run(&enginetest.Backend{})
-	redNotifications(t, a, 0)
-	run(failingBackend{})
-	redNotifications(t, a, 1)
-	if err := runstatus.ResetHealth(a.Layout.RunStatus(), []string{"r"}, time.Now()); err != nil {
-		t.Fatal(err)
-	}
-	a.NotifyTurnedRed(time.Now())
-	if s, err := runstatus.Load(a.Layout.RunStatus()); err != nil || len(s.Red(time.Now())) != 0 {
-		t.Fatalf("still red: %v", err)
-	}
 	redNotifications(t, a, 1)
 	run(failingBackend{})
+	redNotifications(t, a, 1)
 	run(&enginetest.Backend{})
-	if n := redNotifications(t, a, 3)[2]; n.Title != "r recovered" {
+	if n := redNotifications(t, a, 2)[1]; n.Title != "r recovered" {
 		t.Fatalf("%+v", n)
 	}
 }
 
 func redNotifications(t *testing.T, a *engine.App, want int) []notifications.Notification {
 	t.Helper()
-	f, _ := notifications.Load(a.Layout.Notifications())
+	f := enginetest.Notified(t, a, want)
 	if len(f.Notifications) != want {
 		t.Fatalf("%d notifications, want %d: %+v", len(f.Notifications), want, f.Notifications)
 	}
@@ -195,50 +206,15 @@ func TestCatchingUpWarnsPastTheUsageLimit(t *testing.T) {
 	}
 }
 
-func TestWhatWaitedBehindAnInterruptedRun(t *testing.T) {
-	engine.FastPolls(t)
+func TestStopEndsEveryRunThatBeganBeforeIt(t *testing.T) {
 	gate := make(chan struct{})
 	defer close(gate)
-	a := enginetest.Fixture(t, map[string]string{"manual": "queue", "sched": "queue"}, map[string]chan struct{}{"manual": gate})
-	execute := func(ctx context.Context, name string, o engine.RunOptions) chan error {
-		r, _ := a.Runnable(name)
-		done := make(chan error, 1)
-		go func() {
-			_, err := a.Run(ctx, r, o)
-			done <- err
-		}()
-		return done
-	}
-	ctx, cancel := context.WithCancel(context.Background())
-	manual := execute(ctx, "manual", engine.RunOptions{})
-	enginetest.WaitOutcome(t, a, "manual", runstatus.OutcomeRunning)
-	sched := execute(context.Background(), "sched", engine.RunOptions{StaleAfter: time.Now().Add(30 * time.Millisecond)})
-	enginetest.WaitOutcome(t, a, "sched", runstatus.OutcomeQueued)
-	time.Sleep(40 * time.Millisecond)
-	cancel()
-	if err := <-manual; !errors.Is(err, context.Canceled) {
-		t.Fatalf("cancelled run returned %v", err)
-	}
-	if run := enginetest.LastRun(a, "manual"); run.Outcome != runstatus.OutcomeFailed || !strings.Contains(run.Reason, "interrupted") {
-		t.Fatalf("recorded %+v", run)
-	}
-	if err := <-sched; err == nil || !strings.Contains(err.Error(), "missed") {
-		t.Fatalf("stale run: %v", err)
-	}
-	if run := enginetest.LastRun(a, "sched"); run.Outcome != runstatus.OutcomeMissed {
-		t.Fatalf("recorded %+v", run)
-	}
-}
-
-func TestStopEndsEveryRunThatBeganBeforeIt(t *testing.T) {
-	engine.StopPolls(t, 200*time.Millisecond)
-	gate := make(chan struct{})
 	a := enginetest.Fixture(t, map[string]string{"manual": "queue"}, map[string]chan struct{}{"manual": gate})
-	r, _ := a.Runnable("manual")
+	enginetest.Daemon(t, a.Layout.Config())
 	ended := make(chan error, 2)
 	start := func() {
 		go func() {
-			_, err := a.Run(context.Background(), r, engine.RunOptions{})
+			_, err := a.RunByDaemon(context.Background(), engine.RunAsked{Name: "manual"}, io.Discard)
 			ended <- err
 		}()
 	}
@@ -246,44 +222,35 @@ func TestStopEndsEveryRunThatBeganBeforeIt(t *testing.T) {
 	enginetest.WaitRun(t, a, "manual", "running at its backend", func(run runstatus.Run) bool {
 		return run.Outcome == runstatus.OutcomeRunning && run.Backend != ""
 	})
-	engine.FastPolls(t)
 	start()
-	enginetest.WaitOutcome(t, a, "manual", runstatus.OutcomeQueued)
+	time.Sleep(100 * time.Millisecond)
 	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 	defer cancel()
-	if outcome, _, err := a.Stop(ctx, "manual"); err != nil || outcome != runstatus.OutcomeStopped {
-		t.Fatalf("stop: %s %v", outcome, err)
+	if out, err := a.Stop(ctx, "manual"); err != nil || out.Outcome != runstatus.OutcomeStopped {
+		t.Fatalf("stop: %+v %v", out, err)
 	}
-	defer close(gate)
 	for range 2 {
 		select {
 		case err := <-ended:
-			if !errors.Is(err, engine.ErrStopped) {
+			if err == nil || !strings.Contains(err.Error(), "stopped on request") {
 				t.Fatalf("a run ended with %v", err)
 			}
 		case <-ctx.Done():
-			t.Fatal("the run whose watch polls last ran on")
+			t.Fatal("a run that began before the stop ran on")
 		}
+	}
+	if run := enginetest.LastRun(a, "manual"); run.Outcome != runstatus.OutcomeStopped {
+		t.Fatalf("recorded %+v", run)
 	}
 }
 
-func TestStartingAnswersOnceRunStatusShowsTheRun(t *testing.T) {
-	a := enginetest.Fixture(t, map[string]string{"r": "queue"}, nil)
-	shown := runstatus.Shown{Section: "routines", SectionTitle: "Routine", Noun: "routine", Icon: "clock"}
-	_ = runstatus.Record(a.Layout.RunStatus(), "r", shown, runstatus.Run{StartedAt: time.Now().Add(-time.Hour), Outcome: runstatus.OutcomeSuccess}, time.Now())
-	err := a.Started("r", func() (<-chan struct{}, error) {
-		go func() {
-			time.Sleep(200 * time.Millisecond)
-			_ = runstatus.Record(a.Layout.RunStatus(), "r", shown, runstatus.Run{StartedAt: time.Now(), Outcome: runstatus.OutcomeRunning}, time.Now())
-		}()
-		return make(chan struct{}), nil
-	})
-	if last := enginetest.LastRun(a, "r"); err != nil || last == nil || last.Outcome != runstatus.OutcomeRunning {
-		t.Fatalf("it answered before the run showed: %+v %v", last, err)
-	}
-	ended := make(chan struct{})
-	close(ended)
-	if err := a.Started("r", func() (<-chan struct{}, error) { return ended, nil }); err != nil {
+func TestStartingAnswersOnceTheRunBegins(t *testing.T) {
+	gate := make(chan struct{})
+	defer close(gate)
+	a := enginetest.Fixture(t, map[string]string{"r": "queue"}, map[string]chan struct{}{"r": gate})
+	enginetest.Daemon(t, a.Layout.Config())
+	if _, err := a.RunByDaemon(context.Background(), engine.RunAsked{Name: "r", Detach: true}, io.Discard); err != nil {
 		t.Fatal(err)
 	}
+	enginetest.WaitOutcome(t, a, "r", runstatus.OutcomeRunning)
 }

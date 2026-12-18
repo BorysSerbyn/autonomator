@@ -18,13 +18,13 @@ func installedAs(t *testing.T, server bool) {
 	t.Cleanup(func() { product.Server = old })
 }
 
-func TestAServerKeepsSecretsInItsFileAndLoginItemsAreTheScheduler(t *testing.T) {
+func TestAServerKeepsSecretsInItsFileAndLoginItemsAreTheDaemon(t *testing.T) {
 	installedAs(t, true)
 	config := filepath.Join(t.TempDir(), "config.yaml")
 	if got := SecretStore(config); got != secrets.InFile(filepath.Join(filepath.Dir(config), "secrets.json")) {
 		t.Fatalf("a server's store is %#v", got)
 	}
-	if labels := LoginItemLabels(); labels["ui"] != "" || labels["scheduler"] == "" {
+	if labels := LoginItemLabels(); labels["ui"] != "" || labels["daemon"] == "" {
 		t.Errorf("a server's login items: %v", labels)
 	}
 	if got := installerArgs(); !slices.Equal(got, []string{"--server"}) {

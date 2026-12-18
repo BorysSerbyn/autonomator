@@ -221,13 +221,6 @@ extension CLI {
         return perform(arguments, trailing: trailing)
     }
 
-    public func doctor(local: Bool = false) -> Result<Components.Schemas.DoctorOutput, Failure> {
-        var arguments: [String] = ["doctor"]
-        if local { arguments.append("--local") }
-        var trailing: [String] = []
-        return call(Components.Schemas.DoctorOutput.self, arguments, trailing: trailing)
-    }
-
     public func events() -> Failure? {
         var arguments: [String] = ["events"]
         var trailing: [String] = []
@@ -557,9 +550,12 @@ extension CLI {
         return call(Components.Schemas.StartOutput.self, arguments, trailing: trailing)
     }
 
-    public func status() -> Result<Components.Schemas.RunStatus, Failure> {
+    public func status(_ name: String? = nil, check: Bool = false, detail: String? = nil) -> Result<Components.Schemas.RunStatus, Failure> {
         var arguments: [String] = ["status"]
+        if check { arguments.append("--check") }
+        if let value = detail { arguments += ["--detail", value] }
         var trailing: [String] = []
+        if let value = name { trailing.append(value) }
         return call(Components.Schemas.RunStatus.self, arguments, trailing: trailing)
     }
 
@@ -580,6 +576,13 @@ extension CLI {
 
     public func streamsDelete(_ stream: String) -> Result<Components.Schemas.Change, Failure> {
         var arguments: [String] = ["streams", "delete"]
+        var trailing: [String] = []
+        trailing.append(stream)
+        return call(Components.Schemas.Change.self, arguments, trailing: trailing)
+    }
+
+    public func streamsDismiss(_ stream: String) -> Result<Components.Schemas.Change, Failure> {
+        var arguments: [String] = ["streams", "dismiss"]
         var trailing: [String] = []
         trailing.append(stream)
         return call(Components.Schemas.Change.self, arguments, trailing: trailing)
@@ -631,12 +634,12 @@ extension CLI {
         return call(Components.Schemas.Change.self, arguments, trailing: trailing)
     }
 
-    public func templatesInstall(_ template: String, `as`: String? = nil, set: [String] = []) -> Result<Components.Schemas.InstallOutput, Failure> {
+    public func templatesInstall(_ template: String? = nil, `as`: String? = nil, set: [String] = []) -> Result<Components.Schemas.InstallOutput, Failure> {
         var arguments: [String] = ["templates", "install"]
         if let value = `as` { arguments += ["--as", value] }
         for value in set { arguments += ["--set", value] }
         var trailing: [String] = []
-        trailing.append(template)
+        if let value = template { trailing.append(value) }
         return call(Components.Schemas.InstallOutput.self, arguments, trailing: trailing)
     }
 

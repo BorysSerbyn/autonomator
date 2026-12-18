@@ -1,8 +1,6 @@
 package tray
 
 import (
-	"cmp"
-	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -132,10 +130,10 @@ func widened(text string) string {
 	return text
 }
 
-func Menu(name, version string, s *contract.RunStatus, now time.Time, pulse bool, update MenuItem, remote []contract.HookView) []MenuItem {
+func Menu(name, version string, s *contract.RunStatus, now time.Time, pulse bool, update MenuItem) []MenuItem {
 	items := []MenuItem{{Text: widened(name + " " + version)}}
 	items = append(items, statusItems(s, now)...)
-	items = append(items, separator(), update, separator(), automationsItem(s, remote, pulse))
+	items = append(items, separator(), update, separator(), automationsItem(s, pulse))
 	notifications := "Notifications"
 	if s != nil && s.PendingAcknowledgements > 0 {
 		notifications += " (" + strconv.Itoa(s.PendingAcknowledgements) + ")"
@@ -162,25 +160,22 @@ func statusItems(s *contract.RunStatus, now time.Time) []MenuItem {
 	return items
 }
 
-func automationsItem(s *contract.RunStatus, remote []contract.HookView, pulse bool) MenuItem {
+func automationsItem(s *contract.RunStatus, pulse bool) MenuItem {
 	all := show(AutomationsWindow)
 	sub := []MenuItem{{Text: "All Automations…", Action: all}, separator()}
-	var mine, theirs []MenuItem
-	if s != nil {
-		for _, r := range s.Entries {
-			mine = append(mine, rowItem(r, pulse))
-		}
-	}
-	for _, r := range remote {
-		theirs = append(theirs, rowItem(r.RunStatusEntry, pulse))
-	}
 	switch {
 	case s == nil:
-		sub = append(sub, MenuItem{Text: "Not responding"})
-	case len(mine)+len(theirs) == 0:
-		sub = append(sub, MenuItem{Text: "No automations"})
+		return MenuItem{Text: "Automations", Submenu: append(sub, MenuItem{Text: "Not responding"})}
+	case len(s.Entries) == 0:
+		return MenuItem{Text: "Automations", Submenu: append(sub, MenuItem{Text: "No automations"})}
 	}
-	return MenuItem{Text: "Automations", Submenu: append(sub, bounded(mine, theirs, all)...)}
+	for _, r := range s.Entries[:min(len(s.Entries), MenuRows)] {
+		sub = append(sub, rowItem(r, pulse))
+	}
+	if more := len(s.Entries) - MenuRows; more > 0 {
+		sub = append(sub, separator(), MenuItem{Text: "And " + strconv.Itoa(more) + " more…", Action: all})
+	}
+	return MenuItem{Text: "Automations", Submenu: sub}
 }
 
 func rowItem(r contract.RunStatusEntry, pulse bool) MenuItem {
@@ -193,51 +188,6 @@ func rowItem(r contract.RunStatusEntry, pulse bool) MenuItem {
 }
 
 const MenuRows = 10
-
-func bounded(mine, theirs []MenuItem, all Action) []MenuItem {
-	rows := append(slices.Clip(mine), theirs...)
-	order := make([]int, len(rows))
-	for i := range order {
-		order[i] = i
-	}
-	slices.SortStableFunc(order, func(a, b int) int { return cmp.Compare(rank(rows[a]), rank(rows[b])) })
-	kept := make([]bool, len(rows))
-	for _, i := range order[:min(len(order), MenuRows)] {
-		kept[i] = true
-	}
-	var mineKept, theirsKept []MenuItem
-	for i, r := range rows {
-		switch {
-		case !kept[i]:
-		case i < len(mine):
-			mineKept = append(mineKept, r)
-		default:
-			theirsKept = append(theirsKept, r)
-		}
-	}
-	out := divided(mineKept, theirsKept)
-	if more := len(rows) - MenuRows; more > 0 {
-		out = append(out, separator(), MenuItem{Text: "And " + strconv.Itoa(more) + " more…", Action: all})
-	}
-	return out
-}
-
-func rank(row MenuItem) int {
-	switch {
-	case row.Running:
-		return 0
-	case row.Health == "error" || row.Health == "attention":
-		return 1
-	}
-	return 2
-}
-
-func divided(mine, theirs []MenuItem) []MenuItem {
-	if len(mine) > 0 && len(theirs) > 0 {
-		mine = append(mine, separator())
-	}
-	return append(mine, theirs...)
-}
 
 func healthOrNone(h string) string {
 	if h == "ok" || h == "error" || h == "attention" {
@@ -252,13 +202,6 @@ func shorten(s string) string {
 		return s
 	}
 	return string(r[:MenuText-1]) + "…"
-}
-
-func ReopenWindow(s *contract.RunStatus) Window {
-	if s != nil && len(s.SetupLeft) > 0 {
-		return Window{Kind: SetupWindow}
-	}
-	return Window{Kind: SettingsWindow}
 }
 
 func SameShape(a, b []MenuItem) bool {

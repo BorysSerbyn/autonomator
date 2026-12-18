@@ -1,52 +1,57 @@
 package views
 
 import (
-	"github.com/BorysSerbyn/autonomator/core/internal/edge"
+	"strings"
+
 	"github.com/BorysSerbyn/autonomator/core/internal/engine"
+	"github.com/BorysSerbyn/autonomator/core/internal/said"
 )
 
-func Setup(f engine.SetupFacts) SetupOutput {
-	out := SetupOutput{Steps: make([]SetupStep, len(f.Steps)), Groups: []SetupGroup{}, Done: f.Done, Remaining: f.Remaining}
-	for i, sf := range f.Steps {
-		st := Step(sf)
-		g := setupGroups[sf.Step]
-		st.Group = g
-		out.Steps[i] = st
-		if len(out.Groups) == 0 || out.Groups[len(out.Groups)-1].Title != g {
-			out.Groups = append(out.Groups, SetupGroup{Title: g, Single: singleSetupGroups[sf.Step]})
-		}
-		group := &out.Groups[len(out.Groups)-1]
-		group.steps++
-		if st.Done {
-			group.done++
-		}
-		group.Progress = setupProgress(sf.Step, group.done, group.steps)
+func Setup(ps []engine.SetupProblem) SetupOutput {
+	out := SetupOutput{Problems: make([]SetupProblem, len(ps))}
+	for i, p := range ps {
+		out.Problems[i] = SetupProblem{Target: p.Target, Text: Say(p.What), Fix: Fix(p.Fix), Actions: fixActions(p.Fix)}
 	}
 	return out
 }
 
-func Step(f engine.SetupStepFacts) SetupStep {
-	st := setupStep(f)
-	wordStep(&st, f)
-	for i, a := range st.Actions {
-		ac := &st.Actions[i]
-		switch {
-		case st.Step == engine.StepBackend && a.Name == "sign-in":
-			ac.Label = "Enter API Key…"
-		case st.Step == engine.StepUsage && a.Name == "install":
-			ac.Label = "Set Up"
-		case st.Step == engine.StepFix && a.Name == "show":
-			ac.Label = "Open " + st.Subject + "…"
-		case st.Step == engine.StepSignIn && a.Name == "sign-in":
-			ac.Label = "Sign In…"
-		case st.Step == engine.StepApp && a.Name == "trust" && a.Review:
-			ac.Confirm = &Confirm{Title: "Trust"}
-		case st.Step == engine.StepApp && a.Name == "open":
-			ac.Help = openHelp
+var fixVerbs = map[string]string{
+	"auth login": "sign-in", "permissions request": "allow", "settings set": "set", "mcp connect": "connect",
+	"usage statusline": "install", "templates install": "install", "apps open": "open",
+}
+
+func fixActions(fix said.Text) []Action {
+	out := []Action{}
+	for _, p := range fix.Parts {
+		if p.Command == nil || len(p.Command.Args) == 0 {
+			continue
+		}
+		args := append([]string{Tree(p.Command.Of)}, p.Command.Args...)
+		name := fixVerbs[args[0]+" "+args[1]]
+		if args[1] == "trust" {
+			name = "trust"
+		}
+		if name == "" {
+			continue
+		}
+		a := Action{Name: name, Label: actionLabels[name], Command: placed(args)}
+		switch name {
+		case "trust":
+			a.Review, a.Command = true, append(a.Command, "--yes")
+		case "set":
+			a.Setting, a.Label = args[2], ""
+		}
+		out = append(out, a)
+	}
+	return out
+}
+
+func placed(args []string) []string {
+	out := []string{}
+	for _, a := range args {
+		if !strings.HasPrefix(a, "<") {
+			out = append(out, a)
 		}
 	}
-	if st.Step == engine.StepFix {
-		st.Step = edge.ClockNoun
-	}
-	return st
+	return out
 }

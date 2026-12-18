@@ -41,6 +41,30 @@ type line struct {
 	Cursor *string        `json:"cursor"`
 }
 
+type Emitter struct {
+	mu      sync.Mutex
+	enc     *json.Encoder
+	started int64
+	n       int
+}
+
+func NewEmitter(w io.Writer) *Emitter {
+	return &Emitter{enc: json.NewEncoder(w), started: time.Now().UnixNano()}
+}
+
+func (e *Emitter) Emit(typ string, data any) error {
+	e.mu.Lock()
+	defer e.mu.Unlock()
+	e.n++
+	return e.enc.Encode(emitted{ID: fmt.Sprintf("%d-%d", e.started, e.n), Type: typ, Data: data})
+}
+
+type emitted struct {
+	ID   string `json:"id"`
+	Type string `json:"type"`
+	Data any    `json:"data,omitempty"`
+}
+
 func ParseLine(raw []byte, now time.Time) (ev *occurrence.Observed, cursor *string, err error) {
 	raw = bytes.TrimSpace(raw)
 	if len(raw) == 0 {
@@ -128,7 +152,7 @@ func Poll(ctx context.Context, stream Stream, inv programs.Invocation, cursor st
 	for i, raw := range bytes.Split(out.buf.Bytes(), []byte("\n")) {
 		ev, c, err := ParseLine(raw, now)
 		if err != nil {
-			return nil, cursor, fmt.Errorf("line %d: %stream", i+1, err)
+			return nil, cursor, fmt.Errorf("line %d: %w", i+1, err)
 		}
 		if c != nil {
 			next = *c
@@ -141,22 +165,20 @@ func Poll(ctx context.Context, stream Stream, inv programs.Invocation, cursor st
 	return events, next, nil
 }
 
-func Live(ctx context.Context, stream Stream, inv programs.Invocation, cursor string, event func(occurrence.Observed), setCursor func(string)) error {
+func Live(ctx context.Context, stream Stream, inv programs.Invocation, cursor string, event func(occurrence.Observed), setCursor func(string), skipped func(error)) error {
 	undeclared := undeclared{stream: stream, log: inv.Log}
 	lw := &lineWriter{fn: func(raw []byte) {
 		ev, c, err := ParseLine(raw, time.Now())
 		switch {
 		case err != nil:
-			if inv.Log != nil {
-				fmt.Fprintf(inv.Log, "skipped a line it printed: %v\n", err)
-			}
+			skipped(fmt.Errorf("skipped a line it printed: %w", err))
 		case c != nil:
 			setCursor(*c)
 		case ev != nil && undeclared.keep(*ev):
 			ev.Stream = stream.Name
 			event(*ev)
 		}
-	}, log: inv.Log}
+	}, skipped: skipped}
 	inv.Env = append(inv.Env, CursorEnv+"="+cursor, NameEnv+"="+stream.Name)
 	inv.Stdout = lw
 	_, err := programs.Exec(ctx, inv)
@@ -206,11 +228,11 @@ func (l *limited) Write(p []byte) (int, error) {
 }
 
 type lineWriter struct {
-	mu   sync.Mutex
-	buf  []byte
-	skip bool
-	fn   func([]byte)
-	log  io.Writer
+	mu      sync.Mutex
+	buf     []byte
+	skip    bool
+	fn      func([]byte)
+	skipped func(error)
 }
 
 func (l *lineWriter) Write(p []byte) (int, error) {
@@ -239,9 +261,7 @@ func (l *lineWriter) add(p []byte) {
 	}
 	if len(l.buf)+len(p) > MaxLine {
 		l.skip, l.buf = true, l.buf[:0]
-		if l.log != nil {
-			fmt.Fprintf(l.log, "skipped a line longer than %d KiB\n", MaxLine>>10)
-		}
+		l.skipped(fmt.Errorf("skipped a line longer than %d KiB", MaxLine>>10))
 		return
 	}
 	l.buf = append(l.buf, p...)

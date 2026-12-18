@@ -1,16 +1,9 @@
 package permissions
 
 import (
-	"encoding/json"
-	"errors"
 	"fmt"
-	"io/fs"
-	"os"
 	"slices"
 	"strings"
-	"time"
-
-	"github.com/BorysSerbyn/autonomator/core/internal/atomicfile"
 )
 
 type Info struct {
@@ -111,54 +104,4 @@ func (s Status) Text() string {
 		return "Not on this computer"
 	}
 	return "Not checked yet"
-}
-
-type State struct {
-	CheckedAt   time.Time          `json:"checkedAt"`
-	Permissions map[string]Status  `json:"permissions"`
-	Requests    map[string]Request `json:"requests,omitempty"`
-}
-
-type Request struct {
-	At    time.Time `json:"at"`
-	Asked bool      `json:"asked"`
-	Why   string    `json:"why,omitempty"`
-}
-
-func (s *State) Of(name string) Status {
-	if s == nil {
-		return NotChecked
-	}
-	if st, ok := s.Permissions[name]; ok && st != "" {
-		return st
-	}
-	return NotChecked
-}
-
-func Load(path string) (*State, error) {
-	b, err := os.ReadFile(path)
-	if errors.Is(err, fs.ErrNotExist) {
-		return nil, nil
-	}
-	if err != nil {
-		return nil, err
-	}
-	var s State
-	if err := json.Unmarshal(b, &s); err != nil {
-		return nil, fmt.Errorf("%s: %w", path, err)
-	}
-	return &s, nil
-}
-
-func Update(path string, change func(*State)) error {
-	return atomicfile.UpdateJSON(path, func(path string) (*State, error) {
-		s, _ := Load(path)
-		if s == nil {
-			s = &State{}
-		}
-		return s, nil
-	}, func(s *State) error {
-		change(s)
-		return nil
-	})
 }

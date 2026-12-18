@@ -26,7 +26,7 @@ func TestLoginItemsFindTheUnitWhereSystemdReadsIt(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	write(filepath.Join(manager, "systemd", "user", labels["scheduler"]))
+	write(filepath.Join(manager, "systemd", "user", labels["daemon"]))
 	write(filepath.Join(session, "autostart", labels["ui"]))
 	items, err := List(labels)
 	if err != nil {
@@ -57,7 +57,7 @@ func TestStartStartsTheUnitOnce(t *testing.T) {
 	if _, err := Start(labels); err == nil || !strings.Contains(err.Error(), "install") {
 		t.Fatalf("not installed: %v", err)
 	}
-	unit := filepath.Join(os.Getenv("XDG_CONFIG_HOME"), "systemd", "user", labels["scheduler"])
+	unit := filepath.Join(os.Getenv("XDG_CONFIG_HOME"), "systemd", "user", labels["daemon"])
 	if err := os.MkdirAll(filepath.Dir(unit), 0o755); err != nil {
 		t.Fatal(err)
 	}
@@ -65,7 +65,7 @@ func TestStartStartsTheUnitOnce(t *testing.T) {
 		t.Fatal(err)
 	}
 	out, err := Start(labels)
-	if err != nil || !out.Changed || out.Scheduler != "running" || !hasCall(calls(), "systemctl --user start "+labels["scheduler"]) {
+	if err != nil || !out.Changed || out.Daemon != "running" || !hasCall(calls(), "systemctl --user start "+labels["daemon"]) {
 		t.Fatal(out, err, calls())
 	}
 	_ = os.Remove(filepath.Join(dir, "log"))
@@ -92,7 +92,7 @@ func TestStopStopsTheUnitAndTheTray(t *testing.T) {
 	frontendExecutables = []string{filepath.Base(tray.Path), "autonomator-windows"}
 	t.Cleanup(func() { frontendExecutables = []string{"autonomator-tray", "autonomator-windows"} })
 	out, err := Stop(labels, filepath.Dir(tray.Path), []int{os.Getpid(), tray.Process.Pid})
-	if err != nil || !out.Changed || out.Scheduler != "stopped" || out.UIStopped || !hasCall(calls(), "systemctl --user stop "+labels["scheduler"]) {
+	if err != nil || !out.Changed || out.Daemon != "stopped" || out.UIStopped || !hasCall(calls(), "systemctl --user stop "+labels["daemon"]) {
 		t.Fatal(out, err, calls())
 	}
 	out, err = Stop(labels, filepath.Dir(tray.Path), []int{os.Getpid()})

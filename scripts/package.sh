@@ -32,7 +32,7 @@ case $kind in
     chmod 755 "$tree/bin/$command" "$tree/bin/autonomator-tray" "$tree/bin/autonomator-windows"
     cp -R "$icons" "$tree/share/$folder/tray"
     if [ -d "$templates" ]; then cp -R "$templates" "$tree/share/$folder/templates"; else mkdir "$tree/share/$folder/templates"; fi
-    cp "$scripts/install-app.sh" "$scripts/scheduler.service.in" "$scripts/tray.desktop.in" "$scripts/app.desktop.in" "$scripts/windows.desktop.in" "$tree/share/$folder/"
+    cp "$scripts/install-app.sh" "$scripts/daemon.service.in" "$scripts/tray.desktop.in" "$scripts/app.desktop.in" "$scripts/windows.desktop.in" "$tree/share/$folder/"
     cp "$env" "$tree/share/$folder/install.env"
     cp "$scripts/../LICENSE.md" "$tree/share/$folder/LICENSE.md"
     mkdir -p "$out"

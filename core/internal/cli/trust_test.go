@@ -12,6 +12,7 @@ import (
 func TestTrust(t *testing.T) {
 	a := enginetest.Fixture(t, map[string]string{"old": "queue"}, nil)
 	cfg := a.Layout.Config()
+	enginetest.Daemon(t, cfg)
 	withNotesServer(t, cfg)
 	src := func(tools string) string {
 		return "---\nautonomator.outcome: {done: It did it., nothingToDo: []}\nautonomator.servers: [notes]\nautonomator.schedule: \"0 9 * * *\"\ntools: [" + tools + "]\n---\nGo. {{> memories}}\n"
@@ -40,7 +41,7 @@ func TestTrust(t *testing.T) {
 	if err := run("fresh", false); err == nil || !strings.Contains(err.Error(), "adds tool notify_me") {
 		t.Fatalf("a new tool kept the trust: %v", err)
 	}
-	if out, _ := cli(t, cfg, "routines", "list", "--json"); !strings.Contains(out, `"untrusted": "changed since you trusted it (adds tool notify_me)`) {
+	if out, _ := cli(t, cfg, "routines", "list", "--json"); !strings.Contains(out, `"untrusted": "fresh isn't trusted (changed since you trusted it (adds tool notify_me))`) {
 		t.Fatalf("automations list: %s", out)
 	}
 	_, _ = cli(t, cfg, "routines", "trust", "fresh", "--yes")
@@ -55,6 +56,7 @@ func TestDoctor(t *testing.T) {
 	a := enginetest.Fixture(t, map[string]string{"ok": "queue"}, nil)
 	cfg := a.Layout.Config()
 	withNotesServer(t, cfg)
+	enginetest.Daemon(t, cfg)
 	_, _ = cli(t, cfg, "routines", "create", "new", "--source", "---\nautonomator.outcome: {done: It did it., nothingToDo: []}\nautonomator.servers: [notes]\ntools: [list_notes]\n---\nGo.")
 	_, _ = cli(t, cfg, "routines", "resume", "new")
 	enginetest.WritePrompt(t, a.Layout.Automations(), "old", "---\nautonomator.schedule: \"0 9 * * *\"\n---\nGo. {{> memories}}\n")
@@ -62,11 +64,11 @@ func TestDoctor(t *testing.T) {
 	if err == nil {
 		t.Fatal("doctor passed with problems")
 	}
-	for _, want := range []string{`"area": "scheduler"`, `"fix": "autono automations trust new"`, `"subject": "old"`, `"warning": true`} {
+	for _, want := range []string{`"detail": "autono automations trust new"`, `"routine": "old"`, `"health": "attention"`} {
 		if !strings.Contains(out, want) {
 			t.Errorf("doctor lacks %s:\n%s", want, out)
 		}
 	}
-	cliSays(t, cfg, "warning: it declares no autonomator.outcome", "routines", "check", "old")
+	cliSays(t, cfg, "warning: old: it declares no autonomator.outcome", "routines", "check", "old")
 	cliFails(t, cfg, "", "routines", "pause", "nope")
 }

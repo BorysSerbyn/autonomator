@@ -73,6 +73,7 @@ func TestAnInstallFromAnEarlierVersionKeepsWorking(t *testing.T) {
 		}
 	})
 
+	stopDaemon := enginetest.Daemon(t, cfg)
 	listed := cliJSON[[]views.StreamView](t, cfg, "streams", "list")
 	if len(listed) != 1 || listed[0].Mode != "live" || listed[0].Enabled || !listed[0].Trusted || listed[0].LastEventAt == nil || !listed[0].Program.Secrets[0].Stored {
 		t.Fatalf("the stream from before: %+v", listed)
@@ -121,16 +122,17 @@ func TestAnInstallFromAnEarlierVersionKeepsWorking(t *testing.T) {
 			t.Errorf("%s still has %s:\n%s", path, former, b)
 		}
 	}
-	if b, _ := os.ReadFile(status); !strings.Contains(string(b), `"origin": "event"`) && !strings.Contains(string(b), `"origin":"event"`) {
-		t.Errorf("run status lost the origin of a run from before:\n%s", b)
+	if _, err := os.Stat(status); !os.IsNotExist(err) {
+		t.Errorf("run-status.json is still there: %v", err)
 	}
 
+	stopDaemon()
 	files := map[string]string{}
-	for _, path := range []string{run, installs, filepath.Join(data, "trust.json"), cfg, filepath.Join(data, "streams", "cal", "stream.yaml")} {
+	for _, path := range []string{run, installs, filepath.Join(data, "state.json"), cfg, filepath.Join(data, "streams", "cal", "stream.yaml")} {
 		files[path] = string(ok(os.ReadFile(path))(t))
 	}
 	must(t, os.Remove(filepath.Join(data, "migrated")))
-	mustCLI(t, cfg, "streams", "list")
+	must(t, engine.Migrate(cfg, enginetest.Secrets))
 	for path, was := range files {
 		if now := string(ok(os.ReadFile(path))(t)); now != was {
 			t.Errorf("migrating again changed %s:\n%s", path, now)
@@ -154,7 +156,7 @@ func TestEarlierAndCurrentCopiesBothThere(t *testing.T) {
 	at("watcher-data/mail/seen", "former", now)
 	at("stream-state.json", `{"version": 1, "streams": {"cal": {"cursor": "c-1"}}}`, now.Add(-time.Hour))
 	at("watcher-state.json", `{"version": 1, "watchers": {"cal": {"cursor": "c-2"}}}`, now)
-	mustCLI(t, cfg, "streams", "list")
+	enginetest.Daemon(t, cfg)
 	for path, want := range map[string]string{"stream-data/cal/seen": "new", "stream-data/mail/seen": "former", "watcher-data/cal/seen": "former"} {
 		if b, _ := os.ReadFile(filepath.Join(data, path)); string(b) != want {
 			t.Errorf("%s: %q, want %q", path, b, want)

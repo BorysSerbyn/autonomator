@@ -4,9 +4,11 @@ import (
 	"context"
 	"os"
 	"path/filepath"
+	"sync"
 	"testing"
 	"time"
 
+	"github.com/BorysSerbyn/autonomator/core/internal/notifications"
 	"github.com/BorysSerbyn/autonomator/core/internal/said"
 
 	"github.com/BorysSerbyn/autonomator/core/internal/edge/store"
@@ -29,9 +31,9 @@ import (
 	"github.com/BorysSerbyn/autonomator/core/pluginapi"
 )
 
-var Secrets = secrets.NewMemory()
+var Secrets secrets.Store = secrets.NewMemory()
 
-var AssetName, RecordCheck = update.AssetName, update.RecordCheck
+var AssetName = update.AssetName
 
 func init() { wire.Connect() }
 
@@ -41,6 +43,7 @@ func Load(t *testing.T, cfg string, plugins ...pluginapi.Plugin) *engine.App {
 	if err != nil {
 		t.Fatal(err)
 	}
+	a.OwnState()
 	return a
 }
 
@@ -48,6 +51,9 @@ func Set(t *testing.T, cfg, key, value string, extra ...settings.Setting) {
 	t.Helper()
 	if _, err := (settings.Store{Path: cfg, Extra: extra}).Set(key, value); err != nil {
 		t.Fatal(err)
+	}
+	if a, err := engine.Load(cfg, nil, Secrets); err == nil {
+		told(t, a)
 	}
 }
 
@@ -142,16 +148,32 @@ func Fixture(t *testing.T, hooksByConcurrency map[string]string, gates map[strin
 }
 
 func LastRun(a *engine.App, name string) *runstatus.Run {
-	s, err := runstatus.Load(a.Layout.RunStatus())
+	f, err := a.RunFacts()
 	if err != nil {
 		return nil
 	}
-	for _, r := range s.Entries {
-		if r.Name == name {
-			return r.LastRun
-		}
+	return f.Ran(name).LastRun
+}
+
+func Ran(t *testing.T, a *engine.App, name string, change func(*runstatus.Ran)) {
+	t.Helper()
+	if err := a.ChangeRuns(name, change); err != nil {
+		t.Fatal(err)
 	}
-	return nil
+}
+
+func Record(t *testing.T, a *engine.App, name string, run runstatus.Run) {
+	t.Helper()
+	Ran(t, a, name, func(r *runstatus.Ran) { r.LastRun = &run })
+}
+
+func Notify(t *testing.T, a *engine.App, n notifications.Notification, at time.Time) notifications.Notification {
+	t.Helper()
+	n = notifications.New(n, at)
+	if err := a.ChangeNotifications(func(f *notifications.File) error { return f.Add(n, notifications.DefaultKeep, 0) }); err != nil {
+		t.Fatal(err)
+	}
+	return n
 }
 
 func WaitOutcome(t *testing.T, a *engine.App, name string, want runstatus.Outcome) {
@@ -230,6 +252,7 @@ func AddStream(t *testing.T, a *engine.App, name, desc, body string, trusted boo
 	if err != nil {
 		t.Fatal(err)
 	}
+	told(t, a)
 	if trusted {
 		if err := a.Trust(engine.StreamInstallation(w)); err != nil {
 			t.Fatal(err)
@@ -238,7 +261,7 @@ func AddStream(t *testing.T, a *engine.App, name, desc, body string, trusted boo
 	return w
 }
 
-func AddHook(t *testing.T, a *engine.App, name, file, source, body string, trusted bool) hooks.Hook {
+func AddHook(t *testing.T, a *engine.App, name, file, source, body string, trusted bool) hooks.Definition {
 	t.Helper()
 	src := t.TempDir()
 	if body != "" {
@@ -253,12 +276,13 @@ func AddHook(t *testing.T, a *engine.App, name, file, source, body string, trust
 	return addFrom(t, a, name, path, trusted)
 }
 
-func addFrom(t *testing.T, a *engine.App, name, path string, trusted bool) hooks.Hook {
+func addFrom(t *testing.T, a *engine.App, name, path string, trusted bool) hooks.Definition {
 	t.Helper()
 	h, err := store.Automations{Dir: a.Layout.Automations()}.Add(name, path, false)
 	if err != nil {
 		t.Fatal(err)
 	}
+	told(t, a)
 	if trusted {
 		x, err := a.Runnable(name)
 		if err != nil {
@@ -286,6 +310,7 @@ func UpdateHook(t *testing.T, a *engine.App, name, file, source, body string) {
 	if _, err := (store.Automations{Dir: a.Layout.Automations()}).Add(name, path, true); err != nil {
 		t.Fatal(err)
 	}
+	told(t, a)
 }
 
 func UpdateStream(t *testing.T, a *engine.App, name, desc, body string) {
@@ -301,6 +326,14 @@ func UpdateStream(t *testing.T, a *engine.App, name, desc, body string) {
 	if _, err := store.StreamsIn(a.Layout.Streams()).Add(name, path, true); err != nil {
 		t.Fatal(err)
 	}
+	told(t, a)
+}
+
+func told(t *testing.T, a *engine.App) {
+	t.Helper()
+	if err := a.Changed(); err != nil {
+		t.Fatal(err)
+	}
 }
 
 func TurnOn(t *testing.T, a *engine.App, name, schedule string, since time.Time) {
@@ -309,5 +342,43 @@ func TurnOn(t *testing.T, a *engine.App, name, schedule string, since time.Time)
 	h := clock.Hook{Name: name, Trigger: occurrence.Trigger{Schedule: occurrence.Schedule(schedule)}, On: true, Keep: 14 * 24 * time.Hour}
 	if err := c.Tick(context.Background(), []clock.Hook{h}, since); err != nil {
 		t.Fatal(err)
+	}
+}
+
+func Daemon(t *testing.T, cfg string, plugins ...pluginapi.Plugin) (stop func()) {
+	t.Helper()
+	a := Load(t, cfg, plugins...)
+	ctx, cancel := context.WithCancel(context.Background())
+	done := make(chan error, 1)
+	go func() { done <- a.Daemon(ctx) }()
+	var once sync.Once
+	stop = func() {
+		once.Do(func() {
+			cancel()
+			if err := <-done; err != nil {
+				t.Error(err)
+			}
+		})
+	}
+	t.Cleanup(stop)
+	for deadline := time.Now().Add(10 * time.Second); time.Now().Before(deadline); time.Sleep(20 * time.Millisecond) {
+		if s, err := a.Status(ctx, engine.StatusQuery{}); err == nil && s.ValidUntil != nil {
+			return stop
+		}
+	}
+	t.Fatal("the daemon never answered")
+	return stop
+}
+
+func Notified(t *testing.T, a *engine.App, atLeast int) *notifications.File {
+	t.Helper()
+	for deadline := time.Now().Add(10 * time.Second); ; time.Sleep(20 * time.Millisecond) {
+		f, err := a.Notifications()
+		if err != nil {
+			t.Fatal(err)
+		}
+		if len(f.Notifications) >= atLeast || time.Now().After(deadline) {
+			return f
+		}
 	}
 }

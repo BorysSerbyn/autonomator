@@ -3,6 +3,7 @@ package cli
 import (
 	"bytes"
 	"context"
+	"encoding/json"
 	"os"
 	"os/exec"
 	"strings"
@@ -78,16 +79,31 @@ func (c *serveClient) ask(t *testing.T, command string, args map[string]any) ser
 	}
 }
 
+func (c *serveClient) rows(t *testing.T) map[string]json.RawMessage {
+	t.Helper()
+	for {
+		var m remote.Message
+		must(t, c.conn.Receive(&m))
+		if m.Type == "rows" {
+			return m.Rows
+		}
+	}
+}
+
 func TestServe(t *testing.T) {
 	a := enginetest.Fixture(t, map[string]string{"standup": "queue"}, nil)
 	cfg := a.Layout.Config()
 	enginetest.WritePrompt(t, a.Layout.Automations(), "fresh", "---\nautonomator.outcome: {done: It went., nothingToDo: []}\n---\nGo.\n")
+	enginetest.Daemon(t, cfg)
 	c := startServe(t, cfg, false)
 	if h := c.hello; h.App != product.Name || h.Protocol != serve.Protocol {
 		t.Fatalf("%+v", h)
 	}
-	if res := c.ask(t, "automations list", nil); res.ExitCode != 0 || !strings.Contains(string(res.Output), `"standup"`) {
-		t.Fatalf("%+v", res)
+	if rows := c.rows(t); !strings.Contains(string(rows["automations"]), `"standup"`) {
+		t.Fatalf("%s", rows["automations"])
+	}
+	if res := c.ask(t, "automations list", nil); res.ExitCode == 0 {
+		t.Fatalf("asked what it publishes: %+v", res)
 	}
 	if res := c.ask(t, "automations pause", map[string]any{"automation": "standup"}); res.ExitCode != 0 {
 		t.Fatalf("%+v", res)
@@ -143,9 +159,10 @@ func TestServe(t *testing.T) {
 func TestClientOverServe(t *testing.T) {
 	a := enginetest.Fixture(t, map[string]string{"standup": "queue"}, nil)
 	exe := ok(os.Executable())(t)
+	enginetest.Daemon(t, a.Layout.Config())
 	serve := serve.Command{Path: exe, Args: []string{"--config", a.Layout.Config(), "serve"}, Env: []string{cliEnv + "=1"}}
 	ctx := context.Background()
-	if res, err := remote.Once(ctx, serve, false, "automations list", nil); err != nil || res.ExitCode != 0 || !strings.Contains(string(res.Output), `"standup"`) {
+	if res, err := remote.Once(ctx, serve, false, "automations show", map[string]any{"automation": "standup"}); err != nil || res.ExitCode != 0 || !strings.Contains(string(res.Output), `"standup"`) {
 		t.Fatalf("%v %+v", err, res)
 	}
 	c := ok(remote.Dial(ctx, serve, false))(t)

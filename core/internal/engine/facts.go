@@ -13,7 +13,6 @@ import (
 
 type HookFacts struct {
 	runstatus.Entry
-	Remote        string                `json:"remote,omitempty"`
 	RemoteState   runstatus.RemoteState `json:"remoteState,omitempty"`
 	Called        string                `json:"called"`
 	Path          string                `json:"path"`
@@ -155,49 +154,12 @@ type PluginFacts struct {
 }
 
 type Action struct {
-	Line    bool     `json:"-"`
+	Line    bool     `json:"line,omitempty"`
 	Name    string   `json:"name"`
 	Of      string   `json:"of,omitempty"`
 	Subject string   `json:"subject,omitempty"`
 	Flags   []string `json:"flags,omitempty"`
 	Review  bool     `json:"review,omitempty"`
-}
-
-type SetupStepFacts struct {
-	Step     string    `json:"step"`
-	Subject  string    `json:"subject,omitempty"`
-	Section  string    `json:"section,omitempty"`
-	Title    string    `json:"title"`
-	Done     bool      `json:"done"`
-	Optional bool      `json:"optional,omitempty"`
-	Auto     bool      `json:"auto,omitempty"`
-	Prepare  string    `json:"prepare,omitempty"`
-	SignIn   string    `json:"signIn,omitempty"`
-	Setting  string    `json:"setting,omitempty"`
-	Settings []string  `json:"settings,omitempty"`
-	Actions  Actions   `json:"actions,omitempty"`
-	State    string    `json:"-"`
-	Why      said.Text `json:"-"`
-	Who      []string  `json:"-"`
-	Names    []string  `json:"-"`
-	Offered  int       `json:"-"`
-	Label    string    `json:"-"`
-	Fix      said.Text `json:"-"`
-	When     string    `json:"-"`
-	Trusted  bool      `json:"-"`
-	Paused   bool      `json:"-"`
-	Blocks   bool      `json:"-"`
-	Openable bool      `json:"-"`
-	Backend  string    `json:"-"`
-	APIURL   string    `json:"-"`
-	CLI      string    `json:"-"`
-	Lists    string    `json:"-"`
-}
-
-type SetupFacts struct {
-	Steps     []SetupStepFacts `json:"steps"`
-	Done      bool             `json:"done"`
-	Remaining int              `json:"remaining"`
 }
 
 type ProgramFacts struct {

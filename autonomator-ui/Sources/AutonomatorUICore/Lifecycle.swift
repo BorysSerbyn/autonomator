@@ -1,12 +1,6 @@
 import Foundation
 
 public enum Lifecycle {
-    public enum Window: Equatable, Sendable { case setup, settings }
-
-    public static func reopenWindow(for status: RunStatus?) -> Window {
-        status?.setupLeft?.isEmpty == false ? .setup : .settings
-    }
-
     public static func opened(_ cli: CLI) async -> CLI.Failure? {
         if case .failure(let failure) = await cli.background({ $0.loginItemsStart() }) { return failure }
         return nil

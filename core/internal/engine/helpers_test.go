@@ -1,6 +1,9 @@
 package engine
 
 import (
+	"context"
+	"encoding/json"
+	"fmt"
 	"os"
 	"path/filepath"
 	"strings"
@@ -8,6 +11,7 @@ import (
 	"time"
 
 	"github.com/BorysSerbyn/autonomator/core/internal/edge/store"
+	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/dispatch"
 	"github.com/BorysSerbyn/autonomator/core/internal/hooks"
 	"github.com/BorysSerbyn/autonomator/core/internal/occurrence"
 	"github.com/BorysSerbyn/autonomator/core/internal/runstatus"
@@ -20,14 +24,41 @@ func testApp(t testing.TB) *App {
 	if err != nil {
 		t.Fatal(err)
 	}
+	a.OwnState()
 	return a
+}
+
+func restarted(a *App) {
+	helds.Delete(a.Layout.Data())
+	a.OwnState()
+}
+
+func ok[T any](v T, err error) func(testing.TB) T {
+	return func(t testing.TB) T {
+		t.Helper()
+		if err != nil {
+			t.Fatal(err)
+		}
+		return v
+	}
+}
+
+func recordRan(t testing.TB, a *App, name string, run runstatus.Run) {
+	t.Helper()
+	if err := a.change(&ranRun{Name: name, Run: run}); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func lastRunOf(a *App, name string) *runstatus.Run {
+	f, _ := a.RunFacts()
+	return f.Ran(name).LastRun
 }
 
 func waitOutcome(t *testing.T, a *App, name string, want runstatus.Outcome) {
 	t.Helper()
 	for deadline := time.Now().Add(5 * time.Second); time.Now().Before(deadline); time.Sleep(20 * time.Millisecond) {
-		s, _ := runstatus.Load(a.Layout.RunStatus())
-		for _, r := range s.Entries {
+		for _, r := range judgedStatus(t, a, time.Now()).Entries {
 			if r.Name == name && r.LastRun != nil && r.LastRun.Outcome == want {
 				return
 			}
@@ -42,7 +73,7 @@ func record(a *App, occ occurrence.Actual, run runstatus.Run) {
 
 func daemonPass(t testing.TB, a *App) *pass {
 	t.Helper()
-	p, err := a.plan(nil, time.Now())
+	p, err := a.held().load(a).plan(time.Now())
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -64,12 +95,14 @@ func jobsOf(t testing.TB, a *App) []job {
 	return out
 }
 
-func statusFile(t testing.TB, a *App, now time.Time) *runstatus.Status {
+func judgedStatus(t testing.TB, a *App, now time.Time) *runstatus.Status {
 	t.Helper()
-	if err := a.SyncStatus(now); err != nil {
-		t.Fatal(err)
-	}
-	s, err := runstatus.Load(a.Layout.RunStatus())
+	return judgedOn(t, a, a.held(), now)
+}
+
+func judgedOn(t testing.TB, a *App, g *graph, now time.Time) *runstatus.Status {
+	t.Helper()
+	s, err := g.load(a).judge(nil, now, now.Add(HeartbeatTTL))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -78,7 +111,7 @@ func statusFile(t testing.TB, a *App, now time.Time) *runstatus.Status {
 
 func statusOf(t testing.TB, a *App, now time.Time) map[string]runstatus.Entry {
 	t.Helper()
-	s := statusFile(t, a, now)
+	s := judgedStatus(t, a, now)
 	out := map[string]runstatus.Entry{}
 	for _, r := range s.Entries {
 		out[r.Name] = r
@@ -89,12 +122,10 @@ func statusOf(t testing.TB, a *App, now time.Time) map[string]runstatus.Entry {
 func statusProblems(t testing.TB, a *App) map[string]string {
 	t.Helper()
 	out := map[string]string{}
-	for _, r := range statusFile(t, a, time.Now()).Entries {
+	for _, r := range judgedStatus(t, a, time.Now()).Entries {
 		var own []string
 		for _, p := range r.Problems {
-			if p.Stream == "" {
-				own = append(own, p.Text+p.Says.String()+" "+p.FixSays.String())
-			}
+			own = append(own, p.Text+" "+p.Fix)
 		}
 		if len(own) > 0 {
 			out[r.Name] = strings.Join(own, "; ")
@@ -103,7 +134,7 @@ func statusProblems(t testing.TB, a *App) map[string]string {
 	return out
 }
 
-func writePrompt(t testing.TB, a *App, name, front string) *Hook {
+func writePrompt(t testing.TB, a *App, name, front string) *Automation {
 	t.Helper()
 	x := writeUntrusted(t, a, name, front)
 	if err := a.Trust(x); err != nil {
@@ -112,7 +143,7 @@ func writePrompt(t testing.TB, a *App, name, front string) *Hook {
 	return x
 }
 
-func writeUntrusted(t testing.TB, a *App, name, front string) *Hook {
+func writeUntrusted(t testing.TB, a *App, name, front string) *Automation {
 	t.Helper()
 	src := "---\n" + front + "---\nGo."
 	if front == "" {
@@ -136,14 +167,71 @@ func writeFile(t testing.TB, path, src string) {
 	}
 }
 
-func storeAdd(a *App, name, path string, replace bool) (hooks.Hook, error) {
+func storeAdd(a *App, name, path string, replace bool) (hooks.Definition, error) {
 	raw, err := os.ReadFile(path)
 	if err != nil {
-		return hooks.Hook{}, err
+		return hooks.Definition{}, err
 	}
 	return store.Automations{Dir: a.Layout.Automations()}.Write(name, path, raw, replace)
 }
 
 func promptPath(l Layout, name, _ string) string {
 	return filepath.Join(store.Automations{Dir: l.Automations()}.Prompts(), name+".prompt")
+}
+
+func judgingOnChange(t *testing.T) {
+	t.Helper()
+	was := statusWriter
+	statusWriter = func(a *App) error {
+		now := time.Now()
+		g := a.held().load(a)
+		if _, err := g.judge(nil, now, now.Add(HeartbeatTTL)); err != nil {
+			return err
+		}
+		s, err := g.status(now, StatusQuery{Detail: runstatus.DetailAll})
+		if err != nil {
+			return err
+		}
+		var data map[string]any
+		if raw, err := json.Marshal(s); err != nil || json.Unmarshal(raw, &data) != nil {
+			return fmt.Errorf("the status isn't an event's data: %v", err)
+		}
+		heard := occurrence.Observed{ID: now.String(), Type: "status", At: now, Data: data}
+		for _, r := range g.reactors() {
+			r.hook.action().Run(context.Background(), a, dispatch.Due{Occurrence: occurrence.Of(r.hook.Name, occurrence.OnEvent, heard)}, nil)
+		}
+		return nil
+	}
+	t.Cleanup(func() { statusWriter = was })
+}
+
+func reloaded(t *testing.T, a *App) *App {
+	t.Helper()
+	cur, err := Load(a.Layout.Config(), nil, secrets.NewMemory())
+	if err != nil {
+		t.Fatal(err)
+	}
+	cur.OwnState()
+	return cur
+}
+
+func signInsRead(a *App) {
+	g := a.held().load(a)
+	for _, n := range g.of(SignIn{}.called()) {
+		_ = readSignIn(context.Background(), a, n)
+	}
+}
+
+func viewOf(t testing.TB, a *App, x *Automation) HookFacts {
+	t.Helper()
+	vs, err := a.HookViews(x.Name())
+	if err != nil || len(vs) != 1 {
+		t.Fatalf("%s's view: %v, %+v", x.Name(), err, vs)
+	}
+	return vs[0]
+}
+
+func reviewOf(t testing.TB, a *App, x *Automation, r *TrustReview) HookFacts {
+	t.Helper()
+	return ok(x.ReviewView(a, r))(t)
 }

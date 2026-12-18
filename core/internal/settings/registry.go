@@ -118,10 +118,15 @@ var Registry = []Setting{
 			"what it's about: the run, if it's about one).",
 	},
 	{
+		Key: "mcp.connect", Type: TypeBool, Default: true,
+		Description: "Connect Claude Code or Codex, when it's the backend, to the app's MCP server, so its sessions can " +
+			"use the app: the daemon adds the server to its config when it's missing. Off, its config is left as it is.",
+	},
+	{
 		Key: "apps.keep-open", Type: TypeBool, Default: true,
-		Description: "Keep open the apps that prompts, programs and streams need (iMCP, say): the scheduler runs an app's " +
-			"start script when it isn't running and something that's on needs it. Off, setup says when one isn't " +
-			"running; a run still opens the apps it needs first.",
+		Description: "Keep open the apps that prompts, programs and streams need (iMCP, say): the daemon runs an app's " +
+			"start script when it isn't running and something that's on needs it. Off, a closed one stays closed until " +
+			"a run opens the apps it needs first.",
 	},
 	{
 		Key: "remotes.other-apps", Type: TypeBool, Default: true,
@@ -130,7 +135,7 @@ var Registry = []Setting{
 	},
 	{
 		Key: "update.auto", Type: TypeBool, Default: true,
-		Description: "Install new releases by themselves, as soon as nothing is running (the scheduler checks " +
+		Description: "Install new releases by themselves, as soon as nothing is running (the daemon checks " +
 			"every hour). " +
 			"A notification says when one is installed, or failed.",
 	},

@@ -2,30 +2,40 @@ app: app.go layout.go server.go backend.go usage.go logf.go
 installations: installation.go add.go settingsfile.go
 user files: userfiles.go
 facts: facts.go views.go
-dependencies: dependency.go
+dependencies: dependency.go objects.go remotenode.go
+the app's own hooks: ownhooks.go
+gatherers: gatherers.go
+chores: chores.go
+reactors: reacting.go
+MCP connection: mcpconnection.go
+saved state: statechanges.go savedstate.go
+installations gatherer: installationsgatherer.go
 dependents: dependents.go
-hooks: hook.go hookstore.go runconfig.go trigger.go llm.go program.go readiness.go
+hooks: hook.go
+automations: automation.go hookstore.go runconfig.go trigger.go llm.go program.go readiness.go
+status tree: graph.go status.go statuschanges.go
 streams: stream.go
 plugins: plugin.go
 external apps: externalapp.go holds.go
 program dependencies: programdependencies.go
-daemon: daemon.go wake.go pipeline.go daemondependencies.go daemonstop_*.go
-runs: run.go turn.go
+daemon: daemon.go judging.go wake.go pipeline.go asked.go permissionrequests.go daemonstop_*.go
+runs: run.go runask.go admission.go turn.go
 gaps: gaps.go catchup.go
 trust: trust.go
 permissions: permissions.go
+wakes: wakes.go
 sign-ins: signin.go
 apps: apps.go
 setup: setup.go
 templates: templates.go templateupdates.go
-notifications: rednotifications.go runnotifications.go keepnotifications.go
-remotes: remotes.go remotesync.go remotenotifications.go qualify.go
+notifications: runnotifications.go keepnotifications.go
+remotes: remotes.go remotesession.go remotenotifications.go qualify.go
 update: update.go autoupdate.go updatedetach_*.go
 review: review.go
 
-reports: reports.go schedulerlog_*.go
-doctor: doctor.go
+reports: reports.go daemonlog_*.go
+the daemon's socket: daemonsocket.go asking.go runasking.go
 memories: memories.go
 words: words.go
 wiring: wiring.go
-migrations: migrate.go migrateremotecopies.go migratesetupnotifications.go migratenames.go migratestreams.go migratesettings.go migrateprompts.go migrateprocess.go migrateprocess_*.go migraterunnables.go migratestores.go migraterecords.go
+migrations: migrate.go migrateremotecopies.go migratesetupnotifications.go migratenames.go migratestreams.go migratesettings.go migrateprompts.go migrateprocess.go migrateprocess_*.go migraterunnables.go migratestores.go migraterecords.go migraterunfacts.go migratestatusfile.go migratestate.go migratelocks.go migrateapprecords.go migratepermissions.go migratewrites.go migratenotificationwords.go migratefollowed.go migratedaemonfiles.go migratereactors.go

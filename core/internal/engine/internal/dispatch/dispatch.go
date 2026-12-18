@@ -2,6 +2,8 @@ package dispatch
 
 import (
 	"context"
+	"math"
+	"slices"
 	"sort"
 	"sync"
 	"time"
@@ -11,12 +13,15 @@ import (
 
 const MaxPending = 50
 
+const NeverStale time.Duration = math.MaxInt64
+
 type Due struct {
 	Occurrence occurrence.Actual
 	Staleness  time.Duration
 	Parallel   bool
 	Batch      bool
 	QueuedAt   *time.Time
+	Asked      any
 	submitted  time.Time
 }
 
@@ -200,26 +205,25 @@ func (d *Dispatcher) Busy(name string) bool {
 	return t != nil && t.busy
 }
 
-func (d *Dispatcher) Drop(name string, before time.Time) (Due, bool) {
+func (d *Dispatcher) Drop(name string) []Due {
 	d.mu.Lock()
 	defer d.mu.Unlock()
 	t := d.targets[name]
 	if t == nil {
-		return Due{}, false
+		return nil
+	}
+	var dropped []Due
+	for _, p := range t.pending {
+		dropped = append(dropped, *p)
 	}
 	t.pending = nil
-	if t.queued == nil || !t.queued.submitted.Before(before) {
-		return Due{}, false
+	if t.queued == nil {
+		return dropped
 	}
-	due := *t.queued
-	for i, q := range d.queue {
-		if q == t.queued {
-			d.queue = append(d.queue[:i], d.queue[i+1:]...)
-			break
-		}
-	}
+	d.queue = slices.DeleteFunc(d.queue, func(q *Due) bool { return q == t.queued })
+	dropped = append([]Due{*t.queued}, dropped...)
 	t.queued, t.busy = nil, false
-	return due, true
+	return dropped
 }
 
 func (d *Dispatcher) Wait() { d.runs.Wait() }

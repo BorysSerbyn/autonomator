@@ -33,7 +33,7 @@ func Badge(section tray.WindowKind, s *contract.RunStatus) string {
 			return strconv.Itoa(n)
 		}
 	case tray.SetupWindow:
-		if n := len(s.SetupLeft); n > 0 {
+		if n := s.Setup; n > 0 {
 			return strconv.Itoa(n) + " to do"
 		}
 	}

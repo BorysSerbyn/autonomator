@@ -3,13 +3,13 @@ package cli
 import (
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 	"time"
 
 	"github.com/BorysSerbyn/autonomator/core/internal/edge/views"
 	"github.com/BorysSerbyn/autonomator/core/internal/engine"
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/enginetest"
-	"github.com/BorysSerbyn/autonomator/core/internal/filelock"
 	"github.com/BorysSerbyn/autonomator/core/internal/occurrence"
 	"github.com/BorysSerbyn/autonomator/core/internal/runstatus"
 )
@@ -25,12 +25,10 @@ func recordGaps(t *testing.T, a *engine.App, name string) {
 	t.Helper()
 	x := ok(a.Runnable(name))(t)
 	gaps, err := a.Gaps(x, time.Now())
-	if err == nil {
-		err = runstatus.SetGaps(a.Layout.RunStatus(), name, gaps, time.Now())
-	}
 	if err != nil {
 		t.Fatal(err)
 	}
+	enginetest.Ran(t, a, name, func(r *runstatus.Ran) { r.Gaps, r.OldestGap = runstatus.GapsOf(gaps) })
 }
 
 func TestGapsCommands(t *testing.T) {
@@ -42,23 +40,21 @@ func TestGapsCommands(t *testing.T) {
 		enginetest.WritePrompt(t, a.Layout.Automations(), name, src)
 	}
 	occ := lastHoursGap(t, a, "timesheet")
-	path := a.Layout.RunStatus()
-	_ = runstatus.Record(path, "timesheet", runstatus.Shown{Section: "routines", SectionTitle: "Routine", Noun: "routine", Icon: "clock"}, runstatus.Run{StartedAt: time.Now(), Outcome: runstatus.OutcomeSuccess}, time.Now())
-	recordGaps(t, a, "timesheet")
+	enginetest.Daemon(t, cfg)
 
 	cliSays(t, cfg, "  "+occ+"  ", "routines", "show", "timesheet")
 	d := cliJSON[views.HookView](t, cfg, "routines", "show", "timesheet")
-	if d.Gaps != 1 || d.GapList[0].Occurrence != occ || !d.Actions.Has("dismiss") || !d.Actions.Has("catch-up") || d.Summary != "Needs turning on" {
+	if d.Gaps != 1 || d.GapList[0].Occurrence != occ || !d.Actions.Has("dismiss") || !d.Actions.Has("catch-up") || !strings.Contains(d.Summary, "isn't trusted") {
 		t.Fatalf("show: %+v", d)
 	}
 	if dry := cliJSON[CatchUpOutput](t, cfg, "routines", "catch-up", "timesheet", "--dry-run"); !dry.DryRun || len(dry.Gaps) != 1 || dry.Gaps[0].Occurrence != occ {
 		t.Fatalf("dry run: %+v", dry)
 	}
-	unlock := ok(filelock.Lock(a.Layout.CatchUpLock("timesheet"), false))(t)
+	enginetest.Ran(t, a, "timesheet", func(r *runstatus.Ran) { r.CatchingUp = &runstatus.CatchingUp{StartedAt: time.Now()} })
 	for want, args := range map[string][]string{"catching up already": {"catch-up", "timesheet"}, "replaces the last": {"catch-up", "login"}, "": {"dismiss", "timesheet"}} {
 		cliFails(t, cfg, want, append([]string{"routines"}, args...)...)
 	}
-	unlock()
+	enginetest.Ran(t, a, "timesheet", func(r *runstatus.Ran) { r.CatchingUp = nil })
 	cliFails(t, cfg, "trusted", "routines", "catch-up", "timesheet")
 	if got := cliJSON[Dismissed](t, cfg, "routines", "dismiss", "timesheet", occ); len(got.Dismissed) != 1 || got.Gaps != 0 {
 		t.Fatalf("dismiss: %+v", got)

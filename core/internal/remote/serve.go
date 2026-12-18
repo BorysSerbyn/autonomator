@@ -9,6 +9,7 @@ import (
 	"os"
 	"path/filepath"
 	"slices"
+	"strings"
 	"time"
 
 	"github.com/BorysSerbyn/autonomator/core/internal/history"
@@ -27,8 +28,8 @@ type Ran struct {
 type Server struct {
 	In            io.Reader
 	Out           io.Writer
-	RunStatus     string
-	Notifications string
+	Status        func() *runstatus.Status
+	Notifications func() (*notifications.File, error)
 	ReadOnly      bool
 	ReadOnlyKey   bool
 	Commands      []string
@@ -38,12 +39,13 @@ type Server struct {
 	Poll, Ping    time.Duration
 	Run           func(ctx context.Context, command string, args map[string]any, extra []string) (Ran, error)
 	Worded        func(*runstatus.Status) *runstatus.Status
+	Lists         []string
 	conn          *serve.Conn
 }
 
 type watched struct {
 	status []byte
-	alive  bool
+	rows   []byte
 	sent   map[string][]byte
 }
 
@@ -51,17 +53,21 @@ func (s *Server) Serve(ctx context.Context) error {
 	ctx, cancel := context.WithCancel(ctx)
 	defer cancel()
 	s.conn = serve.NewConn(s.In, s.Out, serve.MaxRequest)
-	now := time.Now()
-	w := s.start(now)
+	w := &watched{}
 	err := s.conn.Send(Message{Type: "hello", Hello: &serve.Hello{
 		App: product.Name, BundleID: product.BundleID(), Version: product.Version, Executable: s.Executable, OS: s.OS, Protocol: serve.Protocol,
-		ReadOnlyKey: s.ReadOnlyKey, StartedAt: now, SchedulerAlive: w.alive,
+		ReadOnlyKey: s.ReadOnlyKey, StartedAt: time.Now(),
 	}})
 	if err != nil {
 		return err
 	}
 	if err := s.conn.Send(Message{Type: "replay", Replay: s.changedNotes(w)}); err != nil {
 		return err
+	}
+	for _, m := range s.changes(ctx, w) {
+		if err := s.conn.Send(m); err != nil {
+			return err
+		}
 	}
 	requests := make(chan serve.Request)
 	ended := make(chan error, 3)
@@ -165,8 +171,6 @@ func (s *Server) shown(command string, ran Ran) (json.RawMessage, error) {
 		return nil, errors.New(command + " didn't answer JSON")
 	case ran.ExitCode != 0:
 		return out, nil
-	case command == "status":
-		return reshape(out, func(st *runstatus.Status) any { return s.status(st, time.Now()) })
 	case command == "runs show" && s.ReadOnly:
 		return reshape(out, func(e *history.Entry) any { return e.Public() })
 	}
@@ -181,8 +185,8 @@ func reshape[T any](raw []byte, f func(*T) any) (json.RawMessage, error) {
 	return json.Marshal(f(&v))
 }
 
-func (s *Server) status(st *runstatus.Status, now time.Time) *runstatus.Status {
-	own := st.Own(now)
+func (s *Server) status(st *runstatus.Status) *runstatus.Status {
+	own := st.Own()
 	if s.Worded != nil {
 		own = s.Worded(own)
 	}
@@ -200,8 +204,8 @@ func (s *Server) watch(ctx context.Context, w *watched) error {
 			return nil
 		case <-ping.C:
 			msgs = []Message{{Type: "ping"}}
-		case now := <-poll.C:
-			msgs = s.changes(w, now)
+		case <-poll.C:
+			msgs = s.changes(ctx, w)
 		}
 		for _, m := range msgs {
 			if err := s.conn.Send(m); err != nil {
@@ -211,30 +215,45 @@ func (s *Server) watch(ctx context.Context, w *watched) error {
 	}
 }
 
-func (s *Server) start(now time.Time) *watched {
-	w := &watched{}
-	s.lookStatus(w, now)
-	return w
-}
-
-func (s *Server) changes(w *watched, now time.Time) []Message {
-	wasAlive, wasStatus := w.alive, w.status
-	own := s.lookStatus(w, now)
+func (s *Server) changes(ctx context.Context, w *watched) []Message {
 	var msgs []Message
-	if w.alive != wasAlive {
-		msgs = append(msgs, Message{Type: "scheduler", SchedulerAlive: &w.alive})
-	}
-	if own != nil && !bytes.Equal(w.status, wasStatus) {
-		msgs = append(msgs, Message{Type: "status", Status: own})
-	}
 	for _, n := range s.changedNotes(w) {
 		msgs = append(msgs, Message{Type: "notification", Notification: &n})
 	}
-	return msgs
+	st := s.Status()
+	if st == nil {
+		return msgs
+	}
+	own := s.status(st)
+	quiet := *own
+	quiet.UpdatedAt, quiet.ValidUntil = time.Time{}, nil
+	was := w.status
+	if w.status, _ = json.Marshal(quiet); bytes.Equal(w.status, was) {
+		return msgs
+	}
+	if rows := s.rows(ctx); rows != nil {
+		if b, _ := json.Marshal(rows); !bytes.Equal(b, w.rows) {
+			w.rows = b
+			msgs = append(msgs, Message{Type: "rows", Rows: rows})
+		}
+	}
+	return append(msgs, Message{Type: "status", Status: own})
+}
+
+func (s *Server) rows(ctx context.Context) map[string]json.RawMessage {
+	rows := map[string]json.RawMessage{}
+	for _, command := range s.Lists {
+		ran, err := s.Run(ctx, command, nil, nil)
+		if err != nil || ran.ExitCode != 0 || !json.Valid(ran.Stdout) {
+			return nil
+		}
+		rows[strings.Fields(command)[0]] = bytes.TrimSpace(ran.Stdout)
+	}
+	return rows
 }
 
 func (s *Server) changedNotes(w *watched) (changed []notifications.Notification) {
-	f, err := notifications.Load(s.Notifications)
+	f, err := s.Notifications()
 	if err != nil {
 		return nil
 	}
@@ -251,17 +270,4 @@ func (s *Server) changedNotes(w *watched) (changed []notifications.Notification)
 	}
 	w.sent = sent
 	return changed
-}
-
-func (s *Server) lookStatus(w *watched, now time.Time) *runstatus.Status {
-	st, err := runstatus.Load(s.RunStatus)
-	if err != nil {
-		return nil
-	}
-	w.alive = st.SchedulerAlive(now)
-	own := s.status(st, now)
-	quiet := *own
-	quiet.UpdatedAt, quiet.ValidUntil = time.Time{}, nil
-	w.status, _ = json.Marshal(quiet)
-	return own
 }

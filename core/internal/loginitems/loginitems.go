@@ -5,7 +5,7 @@ import (
 )
 
 type LoginItem struct {
-	Name      string `json:"name" desc:"Name is ui (macOS's menu bar app, autonomator-ui; Linux's tray) or scheduler."`
+	Name      string `json:"name" desc:"Name is ui (macOS's menu bar app, autonomator-ui; Linux's tray) or daemon."`
 	Label     string `json:"label"`
 	Installed bool   `json:"installed" desc:"Installed is whether it's set up to start at login at all (the\ninstall puts it there)."`
 	Enabled   bool   `json:"enabled" desc:"Enabled is whether it starts at login."`
@@ -18,42 +18,42 @@ type Status struct {
 }
 
 type RunningOutput struct {
-	Scheduler string `json:"scheduler" jsonschema:"enum=running,enum=stopped" desc:"Scheduler is running or stopped, as the command left it."`
+	Daemon    string `json:"daemon" jsonschema:"enum=running,enum=stopped" desc:"Daemon is running or stopped, as the command left it."`
 	Changed   bool   `json:"changed" desc:"Changed is whether the command started or stopped it (false: it\nalready was)."`
 	UIStopped bool   `json:"uiStopped,omitempty" desc:"UIStopped is whether stop stopped a running menu bar app or tray\n(besides the one that ran it, if one did)."`
 }
 
 const (
-	schedulerRunning = "running"
-	schedulerStopped = "stopped"
+	daemonRunning = "running"
+	daemonStopped = "stopped"
 )
 
 func Start(labels map[string]string) (RunningOutput, error) {
-	label := labels["scheduler"]
-	running, err := isSchedulerRunning(label)
+	label := labels["daemon"]
+	running, err := isDaemonRunning(label)
 	if err != nil {
 		return RunningOutput{}, err
 	}
 	if running {
-		return RunningOutput{Scheduler: schedulerRunning}, nil
+		return RunningOutput{Daemon: daemonRunning}, nil
 	}
-	if err := startScheduler(label); err != nil {
+	if err := startDaemon(label); err != nil {
 		return RunningOutput{}, err
 	}
-	return RunningOutput{Scheduler: schedulerRunning, Changed: true}, nil
+	return RunningOutput{Daemon: daemonRunning, Changed: true}, nil
 }
 
 func Stop(labels map[string]string, dir string, spare []int) (RunningOutput, error) {
-	out := RunningOutput{Scheduler: schedulerStopped}
+	out := RunningOutput{Daemon: daemonStopped}
 	var errs []error
-	label := labels["scheduler"]
-	running, err := isSchedulerRunning(label)
+	label := labels["daemon"]
+	running, err := isDaemonRunning(label)
 	switch {
 	case err != nil:
 		errs = append(errs, err)
 	case running:
-		if err := stopScheduler(label); err != nil {
-			out.Scheduler = schedulerRunning
+		if err := stopDaemon(label); err != nil {
+			out.Daemon = daemonRunning
 			errs = append(errs, err)
 		} else {
 			out.Changed = true

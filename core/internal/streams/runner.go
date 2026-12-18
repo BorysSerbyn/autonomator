@@ -170,11 +170,12 @@ func (r *Runner) live(ctx context.Context, run Run) {
 			r.mu.Unlock()
 			err = Live(ctx, stream, inv, r.cursor(stream.Name),
 				func(ev occurrence.Observed) { r.handle(ctx, stream.Name, []occurrence.Observed{ev}, nil, nil) },
-				func(c string) { r.update(stream.Name, func(ws *StreamState) { ws.Cursor = c }) })
+				func(c string) { r.update(stream.Name, func(ws *StreamState) { ws.Cursor = c }) },
+				func(err error) { r.handle(ctx, stream.Name, nil, nil, err) })
 			if err == nil {
 				err = errors.New("it ended")
 			}
-			err = fmt.Errorf("it stopped: %stream", err)
+			err = fmt.Errorf("it stopped: %w", err)
 		}
 		if ctx.Err() != nil {
 			return
@@ -204,6 +205,19 @@ func sleepCtx(ctx context.Context, d time.Duration) bool {
 	case <-t.C:
 		return true
 	}
+}
+
+func (r *Runner) States() map[string]*StreamState {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	r.ready()
+	out := make(map[string]*StreamState, len(r.state.Streams))
+	for name, st := range r.state.Streams {
+		c := *st
+		c.Seen = nil
+		out[name] = &c
+	}
+	return out
 }
 
 func (r *Runner) cursor(stream string) string {
@@ -258,18 +272,15 @@ func (r *Runner) handle(ctx context.Context, stream string, evs []occurrence.Obs
 	}
 }
 
-func (r *Runner) ClearErrors(names []string) {
+func (r *Runner) Dismiss(name string) bool {
 	r.mu.Lock()
 	defer r.mu.Unlock()
 	r.ready()
-	cleared := false
-	for _, name := range names {
-		if ws := r.state.Streams[name]; ws != nil && !ws.Failing().IsZero() {
-			ws.Worked()
-			cleared = true
-		}
+	ws := r.state.Streams[name]
+	if ws == nil || ws.Failing().IsZero() {
+		return false
 	}
-	if cleared {
-		r.save()
-	}
+	ws.Worked()
+	r.save()
+	return true
 }

@@ -11,8 +11,8 @@ install_var() { sed -n "s/^$1=//p" "$installer" | tr -d '"'; }
 name=$(install_var NAME) command=$(install_var COMMAND) folder=$(install_var FOLDER)
 [ -n "$name" ] && [ -n "$command" ] && [ -n "$folder" ] || { echo "test-install: $installer doesn't name the app" >&2; exit 1; }
 sandbox=$(cd "$(mktemp -d "${TMPDIR:-/tmp}/$command-install-test.XXXXXX")" && pwd -P)
-server=""
-trap '[ -z "$server" ] || kill "$server" 2>/dev/null; rm -rf "$sandbox"' EXIT
+server="" daemon=""
+trap '[ -z "$server" ] || kill "$server" 2>/dev/null; [ -z "$daemon" ] || kill "$daemon" 2>/dev/null; rm -rf "$sandbox"' EXIT
 export HOME="$sandbox/home & dir" XDG_CONFIG_HOME="$sandbox/home & dir/.config" AUTONO_INSTALL_FILES_ONLY=1
 export AUTONO_INSTALL_UNSIGNED=${AUTONO_INSTALL_UNSIGNED-1}
 unset INSTALL_DIR BIN_DIR
@@ -166,24 +166,24 @@ case $(uname -s) in
     app="$HOME/Applications/$name.app"
     [ -d "$app" ] || fail "no app at $app"
     codesign --verify --deep --strict "$app" || fail "the installed app's signature doesn't verify"
-    ls "$HOME"/Library/LaunchAgents/*."$command".ui.plist "$HOME"/Library/LaunchAgents/*."$command".scheduler.plist >/dev/null ||
+    ls "$HOME"/Library/LaunchAgents/*."$command".ui.plist "$HOME"/Library/LaunchAgents/*."$command".daemon.plist >/dev/null ||
       fail "no LaunchAgents"
-    plist=$(ls "$HOME"/Library/LaunchAgents/*."$command".scheduler.plist)
-    plutil -lint -s "$plist" || fail "the scheduler's LaunchAgent isn't a valid plist"
+    plist=$(ls "$HOME"/Library/LaunchAgents/*."$command".daemon.plist)
+    plutil -lint -s "$plist" || fail "the daemon's LaunchAgent isn't a valid plist"
     [ "$(plutil -extract ProgramArguments.0 raw -o - "$plist")" = "$app/Contents/MacOS/$command" ] ||
-      fail "the scheduler's LaunchAgent doesn't run the installed app"
-    [ "$(plutil -extract StandardOutPath raw -o - "$plist")" = "$HOME/Library/Logs/$folder/scheduler.log" ] ||
-      fail "the scheduler's LaunchAgent doesn't log to the app's log"
+      fail "the daemon's LaunchAgent doesn't run the installed app"
+    [ "$(plutil -extract StandardOutPath raw -o - "$plist")" = "$HOME/Library/Logs/$folder/daemon.log" ] ||
+      fail "the daemon's LaunchAgent doesn't log to the app's log"
     plutil -lint -s "$HOME"/Library/LaunchAgents/*."$command".ui.plist || fail "the UI's LaunchAgent isn't a valid plist"
     ;;
   Linux)
     app="$HOME/.local/lib/$folder"
     [ -x "$app/bin/$command" ] || fail "no app at $app"
-    unit="$XDG_CONFIG_HOME/systemd/user/$command-scheduler.service"
-    grep -qxF "ExecStart=\"$app/bin/$command\" daemon" "$unit" || fail "the scheduler unit doesn't run the installed app"
+    unit="$XDG_CONFIG_HOME/systemd/user/$command-daemon.service"
+    grep -qxF "ExecStart=\"$app/bin/$command\" daemon" "$unit" || fail "the daemon unit doesn't run the installed app"
     grep -qxF "Environment=\"PATH=$HOME/.local/bin:$HOME/.local/bin:/opt/homebrew/bin:/home/linuxbrew/.linuxbrew/bin:/usr/local/bin:/usr/bin:/bin:/usr/sbin:/sbin\"" "$unit" ||
-      fail "the scheduler unit's PATH isn't one quoted assignment"
-    grep -qxF "Description=$name scheduler (runs routines on their schedules)" "$unit" || fail "the scheduler unit doesn't name the app"
+      fail "the daemon unit's PATH isn't one quoted assignment"
+    grep -qxF "Description=$name daemon (runs routines on their schedules and hooks on events)" "$unit" || fail "the daemon unit doesn't name the app"
     [ -x "$app/bin/autonomator-tray" ] || fail "no tray beside the CLI"
     entry="$XDG_CONFIG_HOME/autostart/$command-tray.desktop"
     grep -qx "Exec=\"$app/bin/autonomator-tray\"" "$entry" || fail "the tray's autostart entry doesn't run the installed tray"
@@ -194,6 +194,17 @@ case $(uname -s) in
     grep -qx "Icon=$app/share/$folder/tray/app.png" "$menu" || fail "the app menu entry's icon isn't the app's"
     ;;
 esac
+
+echo "--- the daemon's login item under its old name"
+case $(uname -s) in
+  Darwin) env_file="$app/Contents/Resources/install.env" retired_dir="$HOME/Library/LaunchAgents" retired_ext=.plist ;;
+  *) env_file="$app/share/$folder/install.env" retired_dir="$XDG_CONFIG_HOME/systemd/user" retired_ext="" ;;
+esac
+retired=$(sed -n 's/^RETIRED_DAEMON_LABEL=//p' "$env_file")
+[ -n "$retired" ] || fail "install.env names no retired daemon label"
+: > "$retired_dir/$retired$retired_ext"
+"$installer" --from "$sandbox/$(basename "$artifact")" --yes --files-only >/dev/null
+[ ! -e "$retired_dir/$retired$retired_ext" ] || fail "updating left the daemon's login item under its old name, which would start a second one"
 
 echo "--- the model backend"
 "$cli" settings get llm.backend --json | grep -q '"isDefault": *true' || fail "--yes chose a model backend"
@@ -207,18 +218,19 @@ else
     HOME="$home" XDG_CONFIG_HOME="$home/.config" with_tty "$answers" "$installer" --from "$sandbox/$(basename "$artifact")" --files-only "$@" 2>&1
   }
   backend_in() { HOME="$sandbox/fresh-$1" XDG_CONFIG_HOME="$sandbox/fresh-$1/.config" "$sandbox/fresh-$1/.local/bin/$command" settings get llm.backend --json; }
-  out=$(PATH=$system fresh none '9\nnone\nn\n') || fail "choosing none failed: $out"
+  out=$(PATH=$system fresh none '9\nnone\n\nn\n') || fail "choosing none failed: $out"
   grep -q "Which backend should run your automations" <<<"$out" || fail "a new install with a terminal didn't ask for the backend: $out"
   grep -q "9 isn't one of them" <<<"$out" || fail "a wrong answer wasn't asked again: $out"
-  grep -q "Set it up now (templates, sign-ins)" <<<"$out" || fail "setup offered the backend again: $out"
+  grep -q "Install which?" <<<"$out" || fail "a new install with a terminal didn't offer the templates: $out"
+  grep -q "Set it up now (sign-ins, trusting what's installed)" <<<"$out" || fail "setup offered the backend again: $out"
   backend_in none | grep -q '"value": *"none"' || fail "choosing none didn't set it: $(backend_in none)"
   out=$(PATH=$system fresh none 'n\n') || fail "reinstalling on none failed: $out"
   ! grep -q "Which backend" <<<"$out" || fail "a reinstall asked for the backend again: $out"
-  out=$(PATH=$system fresh later '\nn\n') || fail "choosing later failed: $out"
+  out=$(PATH=$system fresh later '\n\nn\n') || fail "choosing later failed: $out"
   backend_in later | grep -q '"isDefault": *true' || fail "Enter chose a backend: $(backend_in later)"
   mkdir -p "$sandbox/claude-old"
   printf '#!/bin/sh\necho "0.9.0 (Claude Code)"\n' > "$sandbox/claude-old/claude" && chmod +x "$sandbox/claude-old/claude"
-  out=$(PATH="$sandbox/claude-old:$system" fresh claude '1\nn\n') || fail "choosing claude-code failed: $out"
+  out=$(PATH="$sandbox/claude-old:$system" fresh claude '1\n\nn\n') || fail "choosing claude-code failed: $out"
   grep -q "Claude Code 0.9.0 is too old" <<<"$out" || fail "choosing claude-code didn't check Claude Code: $out"
 fi
 
@@ -246,7 +258,12 @@ else
   listed=$("$cli" templates list --all --json | grep -o '"id": *"[^"]*"' | sort -u | wc -l | tr -d ' ')
   [ "$listed" -eq "$shipped" ] || fail "templates list lists $listed of the $shipped templates shipped"
 fi
-expect "setup --json lists no backend step" '"step": "backend"' "$cli" setup --json
+"$cli" daemon >/dev/null 2>&1 </dev/null &
+daemon=$!
+for _ in $(seq 50); do "$cli" setup --json >/dev/null 2>&1 && break; sleep 0.2; done
+expect "setup --json doesn't offer to choose the backend" '"setting": "llm.backend"' "$cli" setup --json
+kill "$daemon" && wait "$daemon" 2>/dev/null || true
+daemon=""
 expect "login-items doesn't see the installed login items" '"installed": true' "$cli" login-items status --json
 if [ "$(uname -s)" = Linux ]; then
   "$cli" login-items status | grep -q "^ui .* starts at login" || fail "login-items doesn't see the tray start at login"

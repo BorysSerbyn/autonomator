@@ -35,7 +35,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         notifier.setUp(cli: cli) { [weak self] click in self?.window?.open(click.target) }
         followStatus()
         updates.start()
-        startScheduler()
+        startDaemon()
         window?.offerTemplateUpdates()
     }
 
@@ -50,22 +50,19 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         }
     }
 
-    private func startScheduler() {
+    private func startDaemon() {
         guard let cli else { return }
         Task {
             if let failure = await Lifecycle.opened(cli) {
-                NSLog("Couldn't start the scheduler: %@", failure.message)
+                NSLog("Couldn't start the daemon: %@", failure.message)
             }
         }
     }
 
     func applicationShouldHandleReopen(_ sender: NSApplication, hasVisibleWindows flag: Bool) -> Bool {
-        startScheduler()
+        startDaemon()
         if reopenedByNotificationClick() { return false }
-        switch Lifecycle.reopenWindow(for: status) {
-        case .setup: window?.show(.setup)
-        case .settings: window?.show(.settings)
-        }
+        window?.open(status?.open.opens ?? .show(.automations))
         return false
     }
 
@@ -73,7 +70,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         indicator.hide()
         Task {
             await Lifecycle.quit(
-                cli, failed: { showAlert("Couldn't stop the scheduler", $0.message) },
+                cli, failed: { showAlert("Couldn't stop the daemon", $0.message) },
                 terminate: { NSApp.terminate(nil) })
         }
     }
@@ -91,19 +88,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         indicator.show(status)
         window?.update(status)
         notifier.deliver()
-    }
-
-    private func readRemoteRows() {
-        guard let cli, status?.remotes?.isEmpty == false else {
-            indicator.remote = []
-            return
-        }
-        let revisions = status?.rowsRevisions
-        Task {
-            let rows = await cli.background { (try? $0.automationsList().get()) ?? [] }
-            guard revisions == status?.rowsRevisions else { return }
-            indicator.remote = rows.filter(\.isRemote)
-        }
     }
 
     private func followStatus() {
@@ -124,9 +108,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             DispatchQueue.main.async {
                 MainActor.assumeIsolated {
                     guard let self else { return }
-                    let rowsChanged = status?.rowsRevisions != self.status?.rowsRevisions
                     self.status = status
-                    if rowsChanged { self.readRemoteRows() }
                     self.reload()
                 }
             }

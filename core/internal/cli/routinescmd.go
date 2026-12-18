@@ -56,15 +56,7 @@ func newRunnablesListCmd(g group) *cobra.Command {
 					return nil, err
 				}
 				warnBroken(cmd, broken)
-				status, err := a.RunStatus()
-				if err != nil {
-					fmt.Fprintf(cmd.ErrOrStderr(), "warning: can't read run status: %v\n", err)
-				}
-				rows := make([]views.HookView, 0, len(all))
-				for _, x := range all {
-					rows = append(rows, hookView(cmd, a, status, x))
-				}
-				return rows, nil
+				return hookViews(cmd, a, all...)
 			})
 			if err != nil {
 				return err
@@ -94,7 +86,7 @@ func newRunnablesListCmd(g group) *cobra.Command {
 	list.Flags().StringVar(&kind, "kind", "", "only this kind: llm or program (default: both)")
 	jsonFlag(list.Flags(), []views.HookView{})
 	scope.flags(list)
-	return served(list, true)
+	return list
 }
 
 func onCell(on *hooks.On) string {

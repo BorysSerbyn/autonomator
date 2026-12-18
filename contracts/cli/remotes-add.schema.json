@@ -2,57 +2,6 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "remotes-add.schema.json",
   "$defs": {
-    "Command": {
-      "properties": {
-        "of": {
-          "type": "string"
-        },
-        "args": {
-          "items": {
-            "type": "string"
-          },
-          "type": "array"
-        },
-        "from": {
-          "type": "string"
-        },
-        "for": {
-          "type": "string"
-        }
-      },
-      "additionalProperties": false,
-      "type": "object",
-      "required": [
-        "of"
-      ]
-    },
-    "Noun": {
-      "properties": {
-        "section": {
-          "type": "string"
-        }
-      },
-      "additionalProperties": false,
-      "type": "object"
-    },
-    "Part": {
-      "properties": {
-        "text": {
-          "type": "string"
-        },
-        "noun": {
-          "$ref": "#/$defs/Noun"
-        },
-        "command": {
-          "$ref": "#/$defs/Command"
-        },
-        "schedule": {
-          "type": "string"
-        }
-      },
-      "additionalProperties": false,
-      "type": "object"
-    },
     "RunStatusReason": {
       "properties": {
         "action": {
@@ -106,17 +55,10 @@
         },
         "text": {
           "type": "string",
-          "description": "Text is a short headline (\"standup failed\"); Detail the full story (the\nrun's reason), for frontends to show on demand."
+          "description": "Text says what's wrong (\"standup failed\", \"the app mail isn't installed\");\nDetail how to fix it, when there's a fix, for frontends to show on demand."
         },
         "detail": {
           "type": "string"
-        },
-        "says": {
-          "$ref": "#/$defs/Said",
-          "description": "Says and DetailSays are Text and Detail as values (their kind and what\nthey're about), as the core gives them; frontends read Text and Detail."
-        },
-        "detailSays": {
-          "$ref": "#/$defs/Said"
         },
         "health": {
           "type": "string",
@@ -124,11 +66,15 @@
             "error",
             "attention"
           ],
-          "description": "Health is what it makes the app's health: error, or attention (gaps\nto catch up, notifications to acknowledge)."
+          "description": "Health is its severity: error, or attention (gaps to catch up,\nnotifications to acknowledge)."
         },
         "failed": {
           "type": "boolean",
-          "description": "Failed is true when it's about a run that didn't succeed (its outcome's\nhealth is error): frontends mark it as a failed run."
+          "description": "Failed is true when it's about a run that didn't succeed: frontends\nmark it as a failed run."
+        },
+        "setup": {
+          "type": "boolean",
+          "description": "Setup is true for a problem only I can set up (setup lists it)."
         }
       },
       "additionalProperties": false,
@@ -139,19 +85,6 @@
         "health"
       ],
       "description": "Reason is one thing making health error, or (Acknowledge) attention."
-    },
-    "Said": {
-      "properties": {
-        "parts": {
-          "items": {
-            "$ref": "#/$defs/Part"
-          },
-          "type": "array"
-        }
-      },
-      "additionalProperties": false,
-      "type": "object",
-      "description": "Said is a sentence as a value: its kind, what it's about (Args) and the sentences it holds (Of); the edge words it."
     }
   },
   "properties": {
@@ -181,23 +114,16 @@
         "incompatible",
         "unknown"
       ],
-      "description": "State is how its session stands: unknown until the scheduler has tried it."
+      "description": "State is how its session stands: unknown until the daemon has tried it."
     },
     "since": {
       "type": "string",
       "format": "date-time",
       "description": "Since is when it got to State."
     },
-    "lastSeen": {
-      "type": "string",
-      "format": "date-time"
-    },
     "problem": {
       "type": "string",
       "description": "Problem is what its session last said went wrong, as it said it."
-    },
-    "schedulerAlive": {
-      "type": "boolean"
     },
     "health": {
       "type": "string",
@@ -214,22 +140,9 @@
       },
       "type": "array"
     },
-    "rowsRevision": {
-      "type": "integer"
-    },
-    "notificationsRevision": {
-      "type": "integer"
-    },
-    "notifications": {
-      "type": "integer",
-      "description": "Notifications and NotificationsWaiting count all of its notifications, and those waiting, as its last snapshot had them."
-    },
-    "notificationsWaiting": {
-      "type": "integer"
-    },
-    "busy": {
-      "type": "boolean",
-      "description": "Busy is its own status's, while it's connected and its scheduler runs."
+    "text": {
+      "type": "string",
+      "description": "Text heads its section, under its name: its worst problem, or StateText\nwhen it has none."
     },
     "stateText": {
       "type": "string",
@@ -244,9 +157,6 @@
   "required": [
     "name",
     "state",
-    "schedulerAlive",
-    "rowsRevision",
-    "notificationsRevision",
     "authorizedKeys"
   ],
   "title": "autono remotes add --json",

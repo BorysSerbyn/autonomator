@@ -21,7 +21,7 @@ autono templates install projects/acme/standup --set channel=C0123456789
 ```
 
 - `--set <param>=<value>` gives a parameter its value (repeatable); a required one you leave out is asked for. `--as <name>` names the routine differently, e.g. to install one template twice with different parameters
-- Templates under `projects/<project>/` are for that project's members; setup asks which projects you work on before offering them
+- Templates under `projects/<project>/` are for that project's members; the installer asks which projects you work on before offering them
 - The template is copied into your routines folder, where it's yours to edit. Parameter values become settings (`routines.<name>.params.<param>`), so you can change them later (see [[Guides/Settings|Settings]])
 - `templates list` shows only the ones for your OS; `--all` shows every one
 - Programs, hooks and streams can be templates too: `templates list` shows each one's kind. Installing one adds it off and untrusted, as adding it from its files would; one that ships as source is built first, so its toolchain (e.g. `go`, or Xcode's `swiftc`) must be installed. Installing a hook installs the stream it listens to with it when you don't have it. Turn them on with `automations trust <name> --resume` or `automations trust <name> --resume`. A template that can't be read is skipped with a warning saying why, and the others are listed and install as usual
@@ -35,7 +35,7 @@ autono automations check digest     # without calling the model: file, settings,
 autono run digest --dry-run      # a real run, except that nothing is posted or written
 ```
 
-A prompt's dry run calls the model and every read-only tool for real, and intercepts every tool that writes: it prints what each write would have sent, then the routine's final reply; it needs no trust. A program's dry run passes it `--dry-run` when it writes, and needs trusting first: until then neither a run nor a dry run is offered. Dry runs leave no run history. From the menu bar app, **Run Now** › **Dry Run** runs it in the background; its output goes to `start.log` in the data folder.
+A prompt's dry run calls the model and every read-only tool for real, and intercepts every tool that writes: it prints what each write would have sent, then the routine's final reply; it needs no trust. A program's dry run passes it `--dry-run` when it writes, and needs trusting first: until then neither a run nor a dry run is offered. Dry runs leave no run history. From the menu bar app, **Run Now** › **Dry Run** runs it in the background; its output goes to the daemon's log.
 
 ## Trust it
 A routine runs for real only once you've trusted it with what it can reach: for a prompt, its servers, the tools it may call (split into writes and reads), the agent CLI's built-in tools it may use, its plugin sections and its folder; for a program, its executable and file. Trusting it trusts the apps it needs while they aren't trusted, in the same review, which shows their scripts and checksums.
@@ -44,7 +44,7 @@ A routine runs for real only once you've trusted it with what it can reach: for 
 autono automations trust digest     # shows what it can reach and what changed, then asks
 ```
 
-In the menu bar app: **Turn On…** (on the routine's screen, beside it in Routines, or from the menu), then **Trust and Turn On**, which also resumes it; Setup's turn-on steps do the same. Only you can trust a routine: Claude can't, through the MCP server.
+In the menu bar app: **Turn On…** (on the routine's screen, beside it in Routines, or from the menu), then **Trust and Turn On**, which also resumes it; Setup's Trust and Turn On does the same. Only you can trust a routine: Claude can't, through the MCP server.
 
 **Trust is taken away** when any of what it can reach changes (a new server, tool, built-in tool, plugin section or folder; a program's executable or file). Its prompt, schedule, model and other settings don't affect it. An untrusted routine isn't scheduled (the dot turns red: "can't be scheduled"), and running it for real is refused, until you trust it again.
 
@@ -67,7 +67,7 @@ autono schedule build --days mon,wed,fri --at 08:30           # the cron for tho
 autono settings set routines.digest.schedule '0 17 * * 5'
 ```
 
-If your computer was asleep or off at a scheduled time, the run starts when the scheduler is back, as long as it's no later than the routine's `staleness`; later than that it's recorded as missed. A Mac waking briefly in the night for maintenance doesn't start runs; they wait until it's properly awake. A run cut off by the computer going to sleep runs again once it's awake, as long as it hadn't changed anything yet.
+If your computer was asleep or off at a scheduled time, the run starts when the daemon is back, as long as it's no later than the routine's `staleness`; later than that it's recorded as missed. A Mac waking briefly in the night for maintenance doesn't start runs; they wait until it's properly awake. A run cut off by the computer going to sleep runs again once it's awake, as long as it hadn't changed anything yet.
 
 Most routines redo the same thing each time, so the latest run that works makes earlier failures irrelevant (`each-run: supersedes-previous`, the default). One whose runs each produce something of their own, a day's timesheet say, is `each-run: stands-alone`: every occurrence within its `catch-up-window` (14 days) without a successful run is a gap, whatever kept it from running or working (only time while it's paused, off or not yet turned on has none, and changing its schedule starts afresh), and once its last run works it shows yellow with how many there are. `automations show <name>` lists them, and `automations dismiss <name> <occurrence>` (or `--all`, back to green) counts them as done without running, as a success would. `automations catch-up <name>` runs the 20 oldest in the background, each as of its time, one at a time, oldest first, until all are tried, and one notification says how many were caught up and how many failed (those stay gaps; a failed catch-up doesn't turn it red); `--dry-run` lists the ones it would take, `stop <name>` ends it, and catching up again takes the next 20. Hooks have the same with `automations catch-up`, each gap run again with the event it missed.
 

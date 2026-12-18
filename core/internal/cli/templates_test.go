@@ -104,10 +104,13 @@ func TestTemplatesInstallFolders(t *testing.T) {
 	if got.Kind != "hook" || len(got.Also) != 1 || got.Also[0].Name != "gh-reviews" {
 		t.Fatalf("%+v", got)
 	}
+	stop := enginetest.Daemon(t, cfg)
 	if h := cliJSON[views.HookView](t, cfg, "hooks", "show", "pr-review-requested"); h.Enabled || h.Trusted {
 		t.Fatalf("hook on or trusted: %+v", h)
 	}
+	stop()
 	putTemplates(t, dir, map[string]string{"github/src/gh.sh": "#!/bin/sh\necho v2\n"})
+	enginetest.Daemon(t, cfg)
 	if ups := outdated(t, cfg); len(ups["pr-review-requested"].With) != 1 || ups["gh-reviews"].Kind != "stream" {
 		t.Fatalf("offered: %+v", ups)
 	}
@@ -142,7 +145,8 @@ func TestTemplateUpdates(t *testing.T) {
 	if ups := outdated(t, cfg, "--all"); len(ups) != 0 {
 		t.Fatalf("just installed, or the template's content but its version line, offered: %+v", ups)
 	}
-	mustCLI(t, cfg, "routines", "trust", "digest", "--yes")
+	owner := enginetest.Load(t, cfg)
+	must(t, owner.Trust(ok(owner.Runnable("digest"))(t)))
 	putTemplates(t, dir, map[string]string{"personal/digest.prompt": digest("2.0", "Post now"), "projects/acme/standup.prompt": "---\nautonomator.version: \"1.0\"\n" + strings.Replace(plain[4:], "Stand.", "Stand up.", 1)})
 	ups := outdated(t, cfg)
 	if u := ups["digest"]; u.Edited != engine.EditedNo || u.InstalledVersion != "1.0" || u.Version != "2.0" || u.Changes != "Now 2.0" {
@@ -151,9 +155,11 @@ func TestTemplateUpdates(t *testing.T) {
 	if u := ups["standup"]; u.Template != "projects/acme/standup" || u.Edited != engine.EditedNo {
 		t.Fatalf("matched: %+v", u)
 	}
+	stop := enginetest.Daemon(t, cfg)
 	if out := ok(cli(t, cfg, "templates", "override", "digest", "--skip-rest"))(t); !strings.Contains(out, "still trusted") || !strings.Contains(out, "Left as they are: standup.") {
 		t.Fatalf("override --skip-rest: %s", out)
 	}
+	stop()
 	if ups := outdated(t, cfg, "--all"); !ups["standup"].Skipped {
 		t.Fatalf("the rest wasn't left as it is: %+v", ups)
 	}
@@ -184,6 +190,7 @@ func TestNoModelBackendCommands(t *testing.T) {
 	})
 	a := enginetest.Fixture(t, map[string]string{"standup": "queue"}, nil)
 	cfg := a.Layout.Config()
+	enginetest.Daemon(t, cfg)
 	mustCLI(t, cfg, "settings", "set", "llm.backend", "none")
 	const why = "no model backend (llm.backend is none)"
 	prompt := routineFiles(t, "brief.prompt", "---\nautonomator.on: {stream: cal, type: meeting.started}\nautonomator.outcome: {done: Briefed, nothingToDo: []}\n---\nBrief me.\n", "", "")
@@ -201,8 +208,8 @@ func TestNoModelBackendCommands(t *testing.T) {
 	if out, _ := cli(t, cfg, "doctor"); strings.Contains(out, "sign in") || strings.Contains(out, "API key") {
 		t.Errorf("doctor asks for a backend: %s", out)
 	}
-	if st := setupStep(t, cfg, engine.StepBackend, ""); !st.Done {
-		t.Errorf("setup asks for a backend: %+v", st)
+	if p := backendSetup(t, cfg); p != nil {
+		t.Errorf("setup asks for a backend: %+v", p)
 	}
 	if rows := cliJSON[[]views.TemplateInfo](t, cfg, "templates", "list"); len(rows) != 1 || rows[0].ID != "personal/cleaner" {
 		t.Fatalf("templates list: %+v", rows)

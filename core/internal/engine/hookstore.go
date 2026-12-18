@@ -26,7 +26,7 @@ func (s *hookStore) load(l Layout) ([]Installation, []Broken, error) {
 	}
 	var out []Installation
 	for _, h := range f.Hooks {
-		out = append(out, hookOf(h, f.Partials))
+		out = append(out, automationOf(h, f.Partials))
 	}
 	var broken []Broken
 	for _, b := range f.Broken {
@@ -39,7 +39,7 @@ func (a *App) stored(name string) (hooks.Stored, string, bool) {
 	all, broken, _ := a.installed(Hooks)
 	for _, x := range all {
 		if x.Name() == name {
-			return x.(*Hook).r.Stored, x.Path(), true
+			return x.(*Automation).r.Stored, x.Path(), true
 		}
 	}
 	for _, b := range broken {
@@ -75,6 +75,10 @@ func (s *hookStore) add(a *App, w userfiles.Writers, name, from string, replace 
 	return path, err
 }
 
+func (s *hookStore) holder(g *graph, name string) owner {
+	return g.hold(automationKey(name), func() Node { return newAutomationNode(name, &g.ticked) }).(owner)
+}
+
 func (s *hookStore) forget(a *App, name string) error { return a.Memories().Forget(name) }
 
 func (s *hookStore) deleted(a *App, name string) said.Text {
@@ -97,7 +101,7 @@ func (s *hookStore) installFix(name string) said.Text {
 	return said.T(said.CmdFrom(Hooks.Name(), "program", "create", name))
 }
 
-func (a *App) AddedText(x *Hook, path string) said.Text {
+func (a *App) AddedText(x *Automation, path string) said.Text {
 	name := x.Name()
 	turnOn := said.Cmd(Hooks.Name(), "trust", name, "--resume")
 	switch {

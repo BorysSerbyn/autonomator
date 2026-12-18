@@ -2,7 +2,6 @@ package ui
 
 import (
 	"reflect"
-	"strings"
 	"time"
 
 	"fyne.io/fyne/v2"
@@ -16,32 +15,32 @@ import (
 )
 
 type section[T any] struct {
-	remote, state string
-	rows          []T
+	remote string
+	rows   []T
 }
 
-func sections[T any](rows []T, origin func(T) (remote, state string)) []section[T] {
+func sections[T any](rows []T, remoteOf func(T) string) []section[T] {
 	out := []section[T]{{}}
 	index := map[string]int{"": 0}
 	for _, row := range rows {
-		remote, state := origin(row)
+		remote := remoteOf(row)
 		i, ok := index[remote]
 		if !ok {
 			i = len(out)
 			index[remote] = i
-			out = append(out, section[T]{remote: remote, state: state})
+			out = append(out, section[T]{remote: remote})
 		}
 		out[i].rows = append(out[i].rows, row)
 	}
 	return out
 }
 
-func grouped[T any](rows []T, origin func(T) (string, string), s *contract.RunStatus, now time.Time, empty string,
+func grouped[T any](rows []T, remoteOf func(T) string, s *contract.RunStatus, empty string,
 	row func(T) fyne.CanvasObject, gap func() fyne.CanvasObject) []fyne.CanvasObject {
-	all := sections(rows, origin)
+	all := sections(rows, remoteOf)
 	out := []fyne.CanvasObject{rowsCard(all[0].rows, empty, row, gap)}
 	for _, sec := range all[1:] {
-		out = append(out, remoteHeader(s, sec.remote, sec.state, now), rowsCard(sec.rows, "", row, gap))
+		out = append(out, remoteHeader(s, sec.remote), rowsCard(sec.rows, "", row, gap))
 	}
 	return out
 }
@@ -60,15 +59,12 @@ func rowsCard[T any](rows []T, empty string, row func(T) fyne.CanvasObject, gap 
 	return card(false, objects...)
 }
 
-func remoteHeader(s *contract.RunStatus, remote, state string, now time.Time) fyne.CanvasObject {
-	words := []string{remote}
-	if state != "" {
-		words = append(words, state)
+func remoteHeader(s *contract.RunStatus, remote string) fyne.CanvasObject {
+	header := container.NewVBox(heading(remote, false))
+	if r := cli.RemoteEntry(s, remote); r != nil && r.Text != "" {
+		header.Add(quiet(r.Text))
 	}
-	if r := cli.RemoteEntry(s, remote); r != nil && r.LastSeen != nil {
-		words = append(words, "last seen "+when(*r.LastSeen, now))
-	}
-	return padded(8, 0, 0, 0, heading(strings.Join(words, " · "), false))
+	return padded(8, 0, 0, 0, header)
 }
 
 func remoteNote(remote string) fyne.CanvasObject {
@@ -108,10 +104,6 @@ func toggle(t *turnOn, can func(string) bool, p *pendingAction, paused func(bool
 		return widget.NewButtonWithIcon(p.title("Resume", "resume"), theme.MediaPlayIcon(), func() { paused(false) })
 	}
 	return offer(widget.NewButtonWithIcon(p.title("Pause", "pause"), theme.MediaPauseIcon(), func() { paused(true) }), can("pause"))
-}
-
-func rowsChanged(a, b *contract.RunStatus) bool {
-	return !reflect.DeepEqual(cli.RowsRevisions(a), cli.RowsRevisions(b))
 }
 
 func entries(s *contract.RunStatus) []contract.RunStatusEntry {

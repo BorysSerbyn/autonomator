@@ -59,6 +59,7 @@ type Store interface {
 	forget(a *App, name string) error
 	section(a *App, name string) string
 	folder(l Layout) string
+	holder(g *graph, name string) owner
 }
 
 type place struct {
@@ -133,43 +134,37 @@ func (b Broken) Section() string { return b.stored.Section }
 
 func (b Broken) Error() string { return fmt.Sprintf("%s: %v", b.Path, b.Err) }
 
-type loadedStore struct {
+type listing struct {
 	all    []Installation
 	broken []Broken
 }
 
-func (a *App) Reread() {
-	a.installs.Clear()
-	a.appStates.Clear()
-	a.passMu.Lock()
-	a.chosen, a.knownSignIns = nil, nil
-	a.signIns.Clear()
-	a.passMu.Unlock()
-	if a.secretReads != nil {
-		a.secretReads.Forget()
+func (a *App) read() {
+	for _, s := range stores {
+		if all, broken, err := a.loadInstalled(s); err == nil {
+			a.listings.Store(s, listing{all: all, broken: broken})
+		}
+	}
+	if saved, err := (settings.Store{Path: a.Layout.Config()}).Saved(); err == nil {
+		a.settings.Store(&saved)
 	}
 }
 
-func (a *App) OnePass() {
-	a.perPass = true
-	if a.secretReads != nil {
-		a.secretReads.Start()
-	}
+func (a *App) forgetReading() {
+	a.listings.Clear()
+	a.settings.Store(nil)
+}
+
+func (a *App) Reread() {
+	a.forgetReading()
+	secrets.ReadAgain(a.Plugins.Secrets)
 }
 
 func (a *App) installed(s Store) ([]Installation, []Broken, error) {
-	if !a.perPass {
-		return a.loadInstalled(s)
+	if l, ok := a.listings.Load(s); ok {
+		return slices.Clone(l.(listing).all), slices.Clone(l.(listing).broken), nil
 	}
-	if v, ok := a.installs.Load(s); ok {
-		l := v.(loadedStore)
-		return slices.Clone(l.all), slices.Clone(l.broken), nil
-	}
-	all, broken, err := a.loadInstalled(s)
-	if err == nil {
-		a.installs.Store(s, loadedStore{all: all, broken: broken})
-	}
-	return slices.Clone(all), slices.Clone(broken), err
+	return a.loadInstalled(s)
 }
 
 func (a *App) loadInstalled(s Store) ([]Installation, []Broken, error) {
@@ -230,11 +225,11 @@ func (a *App) loaded(s Store, name string) (Installation, *problem.Problem) {
 	case err == nil:
 		return x, nil
 	case !s.Exists(a, name):
-		return nil, &problem.Problem{What: said.T("isn't installed"), Fix: s.installFix(name)}
+		return nil, &problem.Problem{What: said.T("isn't installed"), Fix: s.installFix(name), Severity: problem.Error}
 	case errors.As(err, &broken):
-		return nil, &problem.Problem{What: said.T("doesn't load: ", said.TextOf(broken.Err))}
+		return nil, &problem.Problem{What: said.T("doesn't load: ", said.TextOf(broken.Err)), Severity: problem.Error}
 	}
-	return nil, &problem.Problem{What: said.T("doesn't load: ", said.TextOf(err))}
+	return nil, &problem.Problem{What: said.T("doesn't load: ", said.TextOf(err)), Severity: problem.Error}
 }
 
 func (a *App) Installation(s Store, name string) (Installation, error) { return a.find(s, name) }
@@ -282,6 +277,14 @@ type Deleted struct {
 }
 
 func (a *App) Delete(w userfiles.Writers, s Store, name string) (Deleted, error) {
+	for _, f := range forgetters {
+		if f.able == nil {
+			continue
+		}
+		if err := f.able(a); err != nil {
+			return Deleted{}, err
+		}
+	}
 	if s.Exists(a, name) {
 		if err := s.inUse(a, name); err != nil {
 			return Deleted{}, err
@@ -311,6 +314,7 @@ type deletion struct {
 
 type forgetter struct {
 	left   string
+	able   func(a *App) error
 	forget func(a *App, d deletion) error
 }
 
@@ -329,19 +333,16 @@ var (
 )
 
 func (a *App) Enabled(x Installation) (bool, error) {
-	vals, err := (settings.Store{Path: a.Layout.Config(), Extra: x.Settings()}).Values()
+	vals, err := a.settingsWith(x.Settings()).Values()
 	if err != nil {
 		return false, err
 	}
 	return vals.Bool(settingKey(x.Section(), x.Name(), "enabled")), nil
 }
 
-func (a *App) SetEnabled(x Installation, on bool) error {
-	return a.setEnabled(x.Section(), x.Name(), x.Settings(), on)
-}
-
 func (a *App) setEnabled(section, name string, defs []settings.Setting, on bool) error {
 	_, err := (settings.Store{Path: a.Layout.Config(), Extra: defs}).Set(settingKey(section, name, "enabled"), fmt.Sprint(on))
+	a.Reread()
 	return err
 }
 
@@ -427,4 +428,13 @@ func dirHash(dir string) (string, error) {
 	}
 	sort.Strings(lines)
 	return templates.TextHash(strings.Join(lines, "\n")), nil
+}
+
+func (a *App) storeHaving(name string) Store {
+	for _, s := range stores {
+		if s.Exists(a, name) {
+			return s
+		}
+	}
+	return nil
 }

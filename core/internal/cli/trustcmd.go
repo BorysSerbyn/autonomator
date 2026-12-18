@@ -47,19 +47,23 @@ func newTrustCmd(g group) *cobra.Command {
 			if err != nil {
 				return err
 			}
-			reviewed := x.ReviewView(a, r)
-			view := func() any {
-				v := x.ReviewView(a, r)
+			reviewed, err := x.ReviewView(a, r)
+			if err != nil {
+				return err
+			}
+			view := func() (any, error) {
+				v, err := x.ReviewView(a, r)
 				v.CheckedTools, v.ToolsError, v.Warnings = reviewed.CheckedTools, reviewed.ToolsError, reviewed.Warnings
 				v.Resumed = resume && r.TurnOn.Resumes && v.Enabled
-				return views.Hook(v, time.Now())
+				return views.Hook(v, time.Now()), err
 			}
 			return trustFlow(cmd, a, x, trusting{yes: yes, check: check, resume: resume, what: " to run for real with this", view: view,
-				describe: func() {
+				describe: func() error {
 					a.InspectTrust(cmd.Context(), x, &reviewed)
 					if !wantsJSON(cmd) {
 						showTrust(cmd, views.Hook(reviewed, time.Now()))
 					}
+					return nil
 				}})
 		}),
 	})
@@ -70,14 +74,14 @@ func newTrustCmd(g group) *cobra.Command {
 	cmd.MarkFlagsMutuallyExclusive("check", "resume")
 	cmd.Annotations = map[string]string{annReadOnlyWith: "check"}
 	jsonFlag(cmd.Flags(), views.HookView{})
-	return served(notATool(cmd, "trusting an "+edge.Noun+" is my decision, after reviewing what it can reach"), false)
+	return notATool(cmd, "trusting an "+edge.Noun+" is my decision, after reviewing what it can reach")
 }
 
 type trusting struct {
 	yes, check, resume bool
 	what               string
-	view               func() any
-	describe           func()
+	view               func() (any, error)
+	describe           func() error
 }
 
 func trustFlow(cmd *cobra.Command, a *engine.App, x engine.Installation, t trusting) error {
@@ -95,22 +99,31 @@ func trustFlow(cmd *cobra.Command, a *engine.App, x engine.Installation, t trust
 		question += ", and " + views.Say(r.TurnOn.Resume)
 	}
 	already := name + " is already trusted as it is now."
+	emitView := func(text string) error {
+		v, err := t.view()
+		if err != nil {
+			return err
+		}
+		return emit(cmd, v, text)
+	}
 	switch {
 	case r.Trusted && !t.check && !resuming:
-		return emit(cmd, t.view(), already)
+		return emitView(already)
 	case r.Trusted && !t.check:
 		if !wantsJSON(cmd) {
 			fmt.Fprintln(cmd.OutOrStdout(), already)
 		}
 		question = strings.Replace(words.Capitalize(views.Say(r.TurnOn.Resume)), " it ", " "+name+" ", 1)
 	default:
-		t.describe()
+		if err := t.describe(); err != nil {
+			return err
+		}
 		if t.check {
 			note := "\nNothing trusted (--check only reviews)."
 			if r.Trusted {
 				note = "\nIt's trusted as it is now."
 			}
-			return emit(cmd, t.view(), note)
+			return emitView(note)
 		}
 		question = "\n" + question
 	}
@@ -121,7 +134,7 @@ func trustFlow(cmd *cobra.Command, a *engine.App, x engine.Installation, t trust
 	if err != nil {
 		return err
 	}
-	return emit(cmd, t.view(), views.Say(done))
+	return emitView(views.Say(done))
 }
 
 func confirmTrust(cmd *cobra.Command, yes bool, question string) error {

@@ -4,6 +4,8 @@ package engine
 
 import (
 	"context"
+	"errors"
+	"io/fs"
 	"os"
 	"path/filepath"
 	"slices"
@@ -12,10 +14,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/BorysSerbyn/autonomator/core/internal/apps"
 	"github.com/BorysSerbyn/autonomator/core/internal/edge/store"
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/problem"
-	"github.com/BorysSerbyn/autonomator/core/internal/notifications"
 	"github.com/BorysSerbyn/autonomator/core/internal/runstatus"
 	"github.com/BorysSerbyn/autonomator/core/internal/settings"
 	"github.com/BorysSerbyn/autonomator/core/pluginapi"
@@ -57,7 +57,7 @@ func (p photos) open(t *testing.T) {
 	touch(t, p.marker)
 }
 
-func trustedProgram(t *testing.T, a *App, name, desc, body string) *Hook {
+func trustedProgram(t *testing.T, a *App, name, desc, body string) *Automation {
 	t.Helper()
 	src := t.TempDir()
 	writeExe(t, src, "prog", body)
@@ -78,7 +78,7 @@ func trustedProgram(t *testing.T, a *App, name, desc, body string) *Hook {
 	return x
 }
 
-func holder(t *testing.T, a *App, name string) (x *Hook, release func()) {
+func holder(t *testing.T, a *App, name string) (x *Automation, release func()) {
 	t.Helper()
 	gate := filepath.Join(t.TempDir(), "go")
 	x = trustedProgram(t, a, name, "holds: [photos]\n", untilExists(gate))
@@ -89,7 +89,7 @@ func holder(t *testing.T, a *App, name string) (x *Hook, release func()) {
 	}
 }
 
-func inBackground(a *App, x *Hook, dryRun bool) chan error {
+func inBackground(a *App, x *Automation, dryRun bool) chan error {
 	done := make(chan error, 1)
 	go func() {
 		_, err := a.Run(context.Background(), x, RunOptions{DryRun: dryRun})
@@ -128,7 +128,7 @@ func TestAHoldKeepsAnAppClosedForItsRun(t *testing.T) {
 	if _, err := (settings.Store{Path: a.Layout.Config(), Extra: backup.Settings()}).Set("routines.backup.enabled", "true"); err != nil {
 		t.Fatal(err)
 	}
-	if (&appKeeper{}).keep(context.Background(), a.reloaded(t), time.Now()); starts(p.stops) != 0 {
+	if _ = (&appKeeper{}).keep(context.Background(), a.reloaded(t), time.Now()); starts(p.stops) != 0 {
 		t.Fatal("the keeper quit an app a routine holds")
 	}
 	held := inBackground(a, backup, false)
@@ -136,13 +136,13 @@ func TestAHoldKeepsAnAppClosedForItsRun(t *testing.T) {
 
 	needing := inBackground(a, viewer, false)
 	eventually(t, "viewer isn't waiting for photos", func() bool {
-		r := a.lastRun("viewer")
+		r := lastRunOf(a, "viewer")
 		return r != nil && r.Outcome == runstatus.OutcomeQueued && r.Reason == "waiting for photos: backup holds it closed"
 	})
 	if _, err := (settings.Store{Path: a.Layout.Config(), Extra: viewer.Settings()}).Set("routines.viewer.enabled", "true"); err != nil {
 		t.Fatal(err)
 	}
-	(&appKeeper{}).keep(context.Background(), a.reloaded(t), time.Now())
+	_ = (&appKeeper{}).keep(context.Background(), a.reloaded(t), time.Now())
 	if err := a.OpenExternalApp(context.Background(), "photos"); err == nil || !strings.Contains(err.Error(), "held closed by backup") {
 		t.Fatalf("opened while held: %v", err)
 	}
@@ -179,10 +179,10 @@ func TestAHoldWaitsForRunsThatNeedTheApp(t *testing.T) {
 	backup, release := holder(t, a, "backup")
 	release()
 	needing := inBackground(a, viewer, false)
-	eventually(t, "viewer never started", func() bool { r := a.lastRun("viewer"); return r != nil && r.Outcome == runstatus.OutcomeRunning })
+	eventually(t, "viewer never started", func() bool { r := lastRunOf(a, "viewer"); return r != nil && r.Outcome == runstatus.OutcomeRunning })
 	holding := inBackground(a, backup, false)
 	eventually(t, "backup isn't waiting for viewer", func() bool {
-		r := a.lastRun("backup")
+		r := lastRunOf(a, "backup")
 		return r != nil && r.Outcome == runstatus.OutcomeQueued && r.Reason == "waiting for photos: a run that needs it running is using it"
 	})
 	if starts(p.stops) != 0 {
@@ -221,42 +221,25 @@ func TestOverlappingHoldsReopenOnceTheLastIsDone(t *testing.T) {
 	}
 }
 
-func TestADeadHoldersAppIsReopenedOnceNoHolderLives(t *testing.T) {
+func TestAClosedAppIsReopenedOnceNoHoldRemains(t *testing.T) {
 	a := testApp(t)
 	p := photosApp(t, a)
 	if err := os.Remove(p.marker); err != nil {
 		t.Fatal(err)
 	}
-	h := apps.HoldsOf(a.Layout.Locks(), "photos")
-	unguard, err := h.Guard(true)
+	live, err := a.claimsOn("photos").Hold("live")
 	if err != nil {
 		t.Fatal(err)
 	}
-	_, dead, err := h.Hold("crashed")
-	if err != nil {
-		t.Fatal(err)
-	}
-	_, live, err := h.Hold("live")
-	if err != nil {
-		t.Fatal(err)
-	}
-	if err := h.WriteRecord(true); err != nil {
-		t.Fatal(err)
-	}
-	unguard()
-	dead()
-	if err := os.WriteFile(filepath.Join(a.Layout.Locks(), "apps", "photos", "holders", "crashed.lock"), nil, 0o600); err != nil {
-		t.Fatal(err)
-	}
-
-	recoverHolds(context.Background(), a)
+	a.changeClosed("photos", &closedApp{WasRunning: true})
+	_ = recoverHolds(context.Background(), a)
 	if starts(p.starts) != 0 {
-		t.Fatal("reopened while a live holder remained")
+		t.Fatal("reopened while a hold remained")
 	}
 	live()
-	recoverHolds(context.Background(), a)
-	if starts(p.starts) != 1 || len(apps.ClosedApps(a.Layout.Locks())) != 0 {
-		t.Fatalf("not reopened once the last holder was gone: %d starts", starts(p.starts))
+	_ = recoverHolds(context.Background(), a)
+	if starts(p.starts) != 1 || len(a.held().closedApps()) != 0 {
+		t.Fatalf("not reopened once the last hold was gone: %d starts", starts(p.starts))
 	}
 }
 
@@ -282,7 +265,7 @@ func TestWhatAHoldIsTrustedWith(t *testing.T) {
 	b := permApp(t, "", lens, shutter)
 	both := writePrompt(t, b, "both", "autonomator.servers: [lens, shutter]\n")
 	if !slices.ContainsFunc(b.Assess(both).Problems, func(p problem.Problem) bool {
-		return strings.HasPrefix(p.Text().String(), "its plugin lens needs photos and its plugin shutter holds it closed: an app can't be both running and closed")
+		return strings.HasPrefix(p.What.String(), "both: needs the app photos running and holds it closed")
 	}) {
 		t.Fatalf("a routine whose plugins need and hold one app: %+v", b.Assess(both).Problems)
 	}
@@ -298,7 +281,7 @@ func TestWhatAHoldIsTrustedWith(t *testing.T) {
 		t.Fatal(err)
 	}
 	var h []AppFacts
-	for _, row := range x.ReviewView(a, r).Dependencies {
+	for _, row := range reviewOf(t, a, x, r).Dependencies {
 		if row.Off {
 			h = append(h, *row.App)
 		}
@@ -310,6 +293,7 @@ func TestWhatAHoldIsTrustedWith(t *testing.T) {
 
 func TestAFailedReopenStaysAProblemUntilTheAppRuns(t *testing.T) {
 	FastPolls(t)
+	judgingOnChange(t)
 	a := testApp(t)
 	p := photosApp(t, a)
 	touch(t, p.broken)
@@ -321,16 +305,16 @@ func TestAFailedReopenStaysAProblemUntilTheAppRuns(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		return ExternalApp{d.Name}.View(b)
+		return ok(b.AppView(d.Name))(t)
 	}
 	told := func() int {
-		f, err := notifications.Load(a.Layout.Notifications())
+		f, err := a.Notifications()
 		if err != nil {
 			t.Fatal(err)
 		}
 		n := 0
 		for _, x := range f.Notifications {
-			if x.Title == "photos couldn't be reopened" && strings.Contains(x.Body, "no disk") {
+			if strings.HasPrefix(x.Title, "photos was running before its holds and couldn't be reopened") && strings.Contains(x.Title, "no disk") {
 				n++
 			}
 		}
@@ -340,19 +324,19 @@ func TestAFailedReopenStaysAProblemUntilTheAppRuns(t *testing.T) {
 		t.Fatalf("the failed reopen isn't shown, or told once: %+v, %d notifications", v, told())
 	}
 
-	recoverHolds(context.Background(), a.reloaded(t))
+	_ = recoverHolds(context.Background(), a.reloaded(t))
 	if starts(p.starts) != 1 {
 		t.Fatalf("tried again at once: %d starts", starts(p.starts))
 	}
 	was := reopenRetry
 	reopenRetry = 0
 	t.Cleanup(func() { reopenRetry = was })
-	recoverHolds(context.Background(), a.reloaded(t))
+	_ = recoverHolds(context.Background(), a.reloaded(t))
 	if starts(p.starts) != 2 || told() != 1 {
 		t.Fatalf("a second failure: %d starts, %d notifications", starts(p.starts), told())
 	}
 	_ = os.Remove(p.broken)
-	recoverHolds(context.Background(), a.reloaded(t))
+	_ = recoverHolds(context.Background(), a.reloaded(t))
 	if v := view(); starts(p.starts) != 3 || !v.Running || !v.ReopenFailed.IsZero() {
 		t.Fatalf("not reopened once it could be: %d starts, %+v", starts(p.starts), v)
 	}
@@ -360,4 +344,28 @@ func TestAFailedReopenStaysAProblemUntilTheAppRuns(t *testing.T) {
 
 func untilExists(gate string) string {
 	return "while [ ! -e '" + gate + "' ] && kill -0 " + strconv.Itoa(os.Getpid()) + " 2>/dev/null; do sleep 0.01; done\n"
+}
+
+func TestAClosedRecordFromBeforeIsKept(t *testing.T) {
+	a := testApp(t)
+	photosApp(t, a)
+	dir := filepath.Join(a.Layout.Locks(), "apps", "photos")
+	if err := os.MkdirAll(filepath.Join(dir, "holders"), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	for name, text := range map[string]string{"closed": "was running", "reopen-failed": "its start script failed", "guard.lock": ""} {
+		if err := os.WriteFile(filepath.Join(dir, name), []byte(text), 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := errors.Join(locksInMemory(a, nil), appRecordsInState(a, nil)); err != nil {
+		t.Fatal(err)
+	}
+	restarted(a)
+	if c := a.closedRecord("photos"); c == nil || !c.WasRunning || c.ReopenFailed == nil || c.ReopenFailed.Why.String() != "its start script failed" {
+		t.Fatalf("the record: %+v", c)
+	}
+	if _, err := os.Stat(dir); !errors.Is(err, fs.ErrNotExist) {
+		t.Fatalf("the files stayed: %v", err)
+	}
 }

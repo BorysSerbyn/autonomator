@@ -4,6 +4,8 @@ package cli
 
 import (
 	"encoding/json"
+	"io"
+	"net"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -14,7 +16,6 @@ import (
 	"testing"
 	"time"
 
-	"github.com/BorysSerbyn/autonomator/core/internal/atomicfile"
 	"github.com/BorysSerbyn/autonomator/core/internal/config"
 	"github.com/BorysSerbyn/autonomator/core/internal/edge/store"
 	"github.com/BorysSerbyn/autonomator/core/internal/edge/views"
@@ -34,6 +35,7 @@ func remoteCore(t *testing.T) (here, there *engine.App, slow string) {
 	enginetest.AddProgram(t, there, "backup", "executable: ./prog\nwrites: false\n", "while [ -f '"+slow+"' ] && kill -0 "+strconv.Itoa(os.Getpid())+" 2>/dev/null; do sleep 0.1; done\necho 'Copied' > \"$PA_RESULT\"\n", true)
 	enginetest.AddProgram(t, here, "mine", "executable: ./prog\nwrites: false\n", "true\n", true)
 	thereCfg := there.Layout.Config()
+	enginetest.Daemon(t, thereCfg)
 	stream := routineFiles(t, store.StreamFile, "description: My calendar\nexecutable: ./watch\nmode: poll\ninterval: 30s\n", "watch", "true\n")
 	program := routineFiles(t, "routine.yaml", "description: Opens Meet\nexecutable: ./act\nwrites: true\non: {stream: cal, type: meeting.started}\n", "act", "true\n")
 	for _, args := range [][]string{{"streams", "add", "cal", "--from", stream}, {"hooks", "add", "open-meet", "--from", program}} {
@@ -44,23 +46,26 @@ func remoteCore(t *testing.T) (here, there *engine.App, slow string) {
 	return here, there, slow
 }
 
-func keepRows(t *testing.T, here, there *engine.App, state runstatus.RemoteState, edit ...func(*engine.RemoteCache)) {
+func keepRows(t *testing.T, here, there *engine.App, state runstatus.RemoteState, edit ...func(*engine.Followed)) {
 	t.Helper()
 	thereCfg := there.Layout.Config()
 	rows := map[string]json.RawMessage{
 		"automations": cliJSON[json.RawMessage](t, thereCfg, "automations", "list"),
 		"streams":     cliJSON[json.RawMessage](t, thereCfg, "streams", "list"),
 	}
-	c := engine.RemoteCache{Remote: runstatus.Remote{Name: "homelab", State: state}, Rows: rows}
+	f := engine.Followed{Remote: runstatus.Remote{Name: "homelab", State: state}, Rows: rows}
 	for _, e := range edit {
-		e(&c)
+		e(&f)
 	}
-	must(t, atomicfile.WriteJSON(here.Layout.RemoteCache("homelab"), c))
+	must(t, here.ChangeFollowed(f))
 }
 
 func TestRemoteLists(t *testing.T) {
 	here, there, _ := remoteCore(t)
 	cfg := here.Layout.Config()
+	swap(t, &engine.RemoteTransport, func(config.RemoteCore, bool) serve.Transport { return silentRemote{} })
+	t.Setenv(followEnv, "")
+	enginetest.Daemon(t, cfg)
 	routineName := func(r views.HookView) string { return r.Name }
 	keepRows(t, here, there, runstatus.RemoteUnreachable)
 	all := cliJSON[[]views.HookView](t, cfg, "automations", "list")
@@ -81,7 +86,7 @@ func TestRemoteLists(t *testing.T) {
 	if ws := cliJSON[[]views.StreamView](t, cfg, "streams", "list", "--remote", "homelab"); len(ws) != 1 || len(ws[0].Dependents) != 1 || ws[0].Dependents[0].Name != "homelab:open-meet" {
 		t.Fatalf("%+v", ws)
 	}
-	running := func(c *engine.RemoteCache) {
+	running := func(c *engine.Followed) {
 		c.Status = &runstatus.Status{Entries: []runstatus.Entry{{Name: "backup", Running: true, Shown: runstatus.Shown{Section: "routines"}}}}
 	}
 	for state, want := range map[runstatus.RemoteState]bool{runstatus.RemoteConnected: true, runstatus.RemoteUnreachable: false} {
@@ -91,17 +96,16 @@ func TestRemoteLists(t *testing.T) {
 		}
 	}
 	served := startServe(t, cfg, false)
-	if res := served.ask(t, "automations list", nil); res.ExitCode != 0 || strings.Contains(string(res.Output), "homelab") {
-		t.Fatalf("serve gave its remotes' rows: %+v", res)
-	}
-	if res := served.ask(t, "automations list", map[string]any{"remote": "homelab"}); res.ExitCode == 0 {
-		t.Fatalf("serve listed a remote: %+v", res)
+	if rows := served.rows(t); strings.Contains(string(rows["automations"]), "homelab") {
+		t.Fatalf("serve published its remotes' rows: %s", rows["automations"])
 	}
 }
 
 func TestRowActions(t *testing.T) {
 	here, there, _ := remoteCore(t)
 	cfg, thereCfg := here.Layout.Config(), there.Layout.Config()
+	t.Setenv(followEnv, "")
+	enginetest.Daemon(t, cfg)
 	enginetest.AddProgram(t, here, "raw", "executable: ./prog\nwrites: false\nsecrets:\n  - name: raw-token\n", "true\n", false)
 	enginetest.AddProgram(t, there, "raw", "executable: ./prog\nwrites: false\n", "true\n", false)
 	stream := routineFiles(t, store.StreamFile, "executable: ./watch\nmode: poll\ninterval: 30s\n", "watch", "true\n")
@@ -134,8 +138,8 @@ func TestRowActions(t *testing.T) {
 			}
 		}
 	}
-	status := func(readOnly bool) func(*engine.RemoteCache) {
-		return func(c *engine.RemoteCache) {
+	status := func(readOnly bool) func(*engine.Followed) {
+		return func(c *engine.Followed) {
 			c.Hello = &serve.Hello{ReadOnlyKey: readOnly}
 			c.Status = &runstatus.Status{Entries: []runstatus.Entry{{Name: "backup", Health: runstatus.HealthError, Summary: "backup failed", Shown: runstatus.Shown{Section: "routines"}}}}
 		}
@@ -199,9 +203,10 @@ func TestRemoteActions(t *testing.T) {
 
 func TestServedRunOutlivesItsSession(t *testing.T) {
 	a := enginetest.Fixture(t, nil, nil)
+	enginetest.Daemon(t, a.Layout.Config())
 	pidFile := filepath.Join(t.TempDir(), "run.pid")
 	enginetest.AddProgram(t, a, "backup", "executable: ./prog\nwrites: false\n",
-		"echo $PPID > '"+pidFile+"'\nsleep 0.5\necho 'Copied' > \"$PA_RESULT\"\n", true)
+		"echo $$ > '"+pidFile+"'\nsleep 0.5\necho 'Copied' > \"$PA_RESULT\"\n", true)
 	enginetest.AddProgram(t, a, "untrusted", "executable: ./prog\nwrites: false\n", "true\n", false)
 	c := startServe(t, a.Layout.Config(), false, func(cmd *exec.Cmd) { cmd.SysProcAttr = &syscall.SysProcAttr{Setpgid: true} })
 	if res := c.ask(t, "start", map[string]any{"routine": "untrusted"}); res.ExitCode == 0 || !strings.Contains(res.Error, "isn't trusted") {
@@ -219,4 +224,11 @@ func TestServedRunOutlivesItsSession(t *testing.T) {
 			t.Fatal("the run didn't end")
 		}
 	}
+}
+
+type silentRemote struct{}
+
+func (silentRemote) Dial() (io.ReadWriteCloser, error) {
+	here, _ := net.Pipe()
+	return here, nil
 }

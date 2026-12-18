@@ -3,23 +3,16 @@ package notifications
 import (
 	"crypto/rand"
 	"encoding/hex"
-	"encoding/json"
 	"errors"
 	"fmt"
-	"io/fs"
 	"net/url"
-	"os"
 	"reflect"
 	"slices"
 	"strings"
 	"time"
 
 	"github.com/BorysSerbyn/autonomator/core/internal/runstatus"
-
-	"github.com/BorysSerbyn/autonomator/core/internal/atomicfile"
 )
-
-const SchemaVersion = 1
 
 const (
 	SourceSystem = "system"
@@ -34,7 +27,6 @@ type Keep struct {
 var DefaultKeep = Keep{Count: 200, For: 30 * 24 * time.Hour}
 
 type File struct {
-	SchemaVersion int            `json:"schemaVersion"`
 	Notifications []Notification `json:"notifications"`
 }
 
@@ -128,65 +120,53 @@ func Sorted(list []Notification) []Notification {
 
 var ErrRunLimit = errors.New("too many notifications for one run")
 
-func Add(path string, n Notification, clock func() time.Time, keep Keep) (Notification, error) {
-	return AddRun(path, n, clock, keep, 0)
-}
-
-func AddRun(path string, n Notification, clock func() time.Time, keep Keep, limit int) (Notification, error) {
+func New(n Notification, now time.Time) Notification {
 	if n.Action == "" {
 		n.Target = n.Aimed("show-app")
 	}
 	b := make([]byte, 8)
 	_, _ = rand.Read(b)
-	n.AcknowledgedAt = nil
-	err := atomicfile.UpdateJSON(path, Load, func(f *File) error {
-		if limit > 0 && n.Run != "" {
-			count := 0
-			for _, x := range f.Notifications {
-				if x.Source == SourceRun && x.Run == n.Run {
-					count++
-				}
-			}
-			if count >= limit {
-				return fmt.Errorf("%w: a run may ask for %d", ErrRunLimit, limit)
-			}
-		}
-		now := clock()
-		n.ID, n.At = now.UTC().Format("20060102T150405")+"-"+hex.EncodeToString(b), now
-		f.Notifications = prune(append(f.Notifications, n), keep, now)
-		f.SchemaVersion = SchemaVersion
-		return nil
-	})
-	return n, err
+	n.ID, n.At, n.AcknowledgedAt = now.UTC().Format("20060102T150405")+"-"+hex.EncodeToString(b), now, nil
+	return n
 }
 
-var errUnchanged = errors.New("unchanged")
-
-func Upsert(path string, list []Notification, keep Keep, now time.Time) (changed bool, err error) {
-	err = atomicfile.UpdateJSON(path, Load, func(f *File) error {
-		for _, n := range list {
-			i := slices.IndexFunc(f.Notifications, func(x Notification) bool { return x.ID == n.ID })
-			switch {
-			case i < 0:
-				f.Notifications = append(f.Notifications, n)
-			case reflect.DeepEqual(withDelivery(n, f.Notifications[i].DeliveredAt), f.Notifications[i]):
-				continue
-			default:
-				f.Notifications[i] = withDelivery(n, f.Notifications[i].DeliveredAt)
+func (f *File) Add(n Notification, keep Keep, limit int) error {
+	if limit > 0 && n.Run != "" {
+		count := 0
+		for _, x := range f.Notifications {
+			if x.Source == SourceRun && x.Run == n.Run {
+				count++
 			}
-			changed = true
 		}
-		if !changed {
-			return errUnchanged
+		if count >= limit {
+			return fmt.Errorf("%w: a run may ask for %d", ErrRunLimit, limit)
 		}
-		f.Notifications = prune(f.Notifications, keep, now)
-		f.SchemaVersion = SchemaVersion
-		return nil
-	})
-	if errors.Is(err, errUnchanged) {
-		return false, nil
 	}
-	return err == nil, err
+	i := len(f.Notifications)
+	for i > 0 && f.Notifications[i-1].At.After(n.At) {
+		i--
+	}
+	f.Notifications = prune(slices.Insert(f.Notifications, i, n), keep, n.At)
+	return nil
+}
+
+func (f *File) Upsert(list []Notification, keep Keep, now time.Time) (changed bool) {
+	for _, n := range list {
+		i := slices.IndexFunc(f.Notifications, func(x Notification) bool { return x.ID == n.ID })
+		switch {
+		case i < 0:
+			f.Notifications = append(f.Notifications, n)
+		case reflect.DeepEqual(withDelivery(n, f.Notifications[i].DeliveredAt), f.Notifications[i]):
+			continue
+		default:
+			f.Notifications[i] = withDelivery(n, f.Notifications[i].DeliveredAt)
+		}
+		changed = true
+	}
+	if changed {
+		f.Notifications = prune(f.Notifications, keep, now)
+	}
+	return changed
 }
 
 func withDelivery(n Notification, at *time.Time) Notification {
@@ -194,12 +174,8 @@ func withDelivery(n Notification, at *time.Time) Notification {
 	return n
 }
 
-func Prune(path string, keep Keep, now time.Time) error {
-	f, err := Load(path)
-	if err != nil || len(prune(slices.Clone(f.Notifications), keep, now)) == len(f.Notifications) {
-		return err
-	}
-	return update(path, func(f *File) { f.Notifications = prune(f.Notifications, keep, now) })
+func (f *File) Prune(keep Keep, now time.Time) {
+	f.Notifications = prune(f.Notifications, keep, now)
 }
 
 func Valid(title, body, link string, acknowledge bool) error {
@@ -256,77 +232,38 @@ func (f *File) Waiting() []Notification {
 	return out
 }
 
-func Acknowledge(path string, ids []string, all bool, now time.Time) ([]Notification, error) {
+func (f *File) Acknowledge(ids []string, all bool, now time.Time) ([]Notification, error) {
 	done := []Notification{}
-	err := atomicfile.UpdateJSON(path, Load, func(f *File) error {
-		want := map[string]bool{}
-		for _, id := range ids {
-			want[id] = true
-		}
-		for i := range f.Notifications {
-			n := &f.Notifications[i]
-			if !want[n.ID] && !all {
-				continue
-			}
-			delete(want, n.ID)
-			if n.Waiting() {
-				t := now
-				n.AcknowledgedAt = &t
-				done = append(done, *n)
-			}
-		}
-		for _, id := range ids {
-			if want[id] {
-				return fmt.Errorf("no notification %q", id)
-			}
-		}
-		f.SchemaVersion = SchemaVersion
-		return nil
-	})
-	if err != nil {
-		return nil, err
-	}
-	return done, nil
-}
-
-func MarkDelivered(path string, ids []string, now time.Time) error {
 	want := map[string]bool{}
 	for _, id := range ids {
 		want[id] = true
 	}
-	return update(path, func(f *File) {
-		for i := range f.Notifications {
-			if want[f.Notifications[i].ID] && f.Notifications[i].DeliveredAt == nil {
-				t := now
-				f.Notifications[i].DeliveredAt = &t
-			}
+	for _, id := range ids {
+		if !f.Has(id) {
+			return nil, fmt.Errorf("no notification %q", id)
 		}
-	})
+	}
+	for i := range f.Notifications {
+		n := &f.Notifications[i]
+		if (want[n.ID] || all) && n.Waiting() {
+			t := now
+			n.AcknowledgedAt = &t
+			done = append(done, *n)
+		}
+	}
+	return done, nil
 }
 
-func Load(path string) (*File, error) {
-	b, err := os.ReadFile(path)
-	if errors.Is(err, fs.ErrNotExist) {
-		return &File{SchemaVersion: SchemaVersion, Notifications: []Notification{}}, nil
+func (f *File) MarkDelivered(ids []string, now time.Time) {
+	for i := range f.Notifications {
+		if slices.Contains(ids, f.Notifications[i].ID) && f.Notifications[i].DeliveredAt == nil {
+			t := now
+			f.Notifications[i].DeliveredAt = &t
+		}
 	}
-	if err != nil {
-		return nil, err
-	}
-	var f File
-	if err := json.Unmarshal(b, &f); err != nil {
-		return nil, fmt.Errorf("%s: %w", path, err)
-	}
-	if f.Notifications == nil {
-		f.Notifications = []Notification{}
-	}
-	return &f, nil
 }
 
-func Get(path, id string) (Notification, error) {
-	f, err := Load(path)
-	if err != nil {
-		return Notification{}, err
-	}
+func (f *File) Get(id string) (Notification, error) {
 	for _, n := range f.Notifications {
 		if n.ID == id {
 			return n, nil
@@ -335,16 +272,15 @@ func Get(path, id string) (Notification, error) {
 	return Notification{}, fmt.Errorf("no notification %q", id)
 }
 
-func update(path string, fn func(*File)) error {
-	return atomicfile.UpdateJSON(path, Load, func(f *File) error {
-		fn(f)
-		f.SchemaVersion = SchemaVersion
-		return nil
-	})
-}
-
 func (n *Notification) Qualify(of func(*string)) {
 	for _, s := range []*string{&n.ID, &n.Hook, &n.Run, &n.Stream} {
 		of(s)
 	}
+}
+
+func SystemBody(s string) string {
+	if r := []rune(s); len(r) > 240 {
+		return string(r[:240]) + "…"
+	}
+	return s
 }

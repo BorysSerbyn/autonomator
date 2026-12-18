@@ -3,7 +3,6 @@ package engine
 import (
 	"cmp"
 	"context"
-	"os"
 	"slices"
 	"strings"
 	"time"
@@ -15,26 +14,34 @@ import (
 )
 
 type Dependency interface {
-	Name() string
-	Unmet(a *App, off bool) *problem.Problem
+	problem.Thing
+	object() object
 	outcome() runstatus.Outcome
 	untrusted(a *App) said.Text
 	called() string
 	describe(a *App, r *DependencyFacts)
-	setupStep(a *App, users []DependentFacts) (SetupStepFacts, bool)
 }
 
 type Resolvable interface {
 	Dependency
-	Resolve(ctx context.Context, a *App, off bool, c claim) (release func(), keep *os.File, err error)
+	Resolve(ctx context.Context, a *App, off bool, c claim) (release func(), err error)
 }
 
+type Named interface{ Named() said.Text }
+
 type Dependent interface {
-	problem.Named
+	Named
 	Dependencies(a *App) Dependencies
 }
 
-type row = struct {
+func who(d Named) said.Text {
+	if d == nil {
+		return said.T("it")
+	}
+	return d.Named()
+}
+
+type row struct {
 	Dependency
 	Off bool
 }
@@ -45,81 +52,72 @@ func (ds *Dependencies) Add(d Dependency, off bool) { *ds = append(*ds, row{d, o
 
 type node struct {
 	row
-	by, open, users []problem.Named
+	users []Named
 }
 
 func (ds Dependencies) walk(a *App) []node {
 	var out []node
 	at := map[row]int{}
-	var visit func(ds Dependencies, by problem.Named, behind bool)
-	visit = func(ds Dependencies, by problem.Named, behind bool) {
+	var visit func(ds Dependencies, by Named)
+	visit = func(ds Dependencies, by Named) {
 		for _, d := range ds {
 			i, seen := at[d]
 			if !seen {
 				i, at[d] = len(out), len(out)
 				out = append(out, node{row: d})
 			}
-			sub, isDependent := d.Dependency.(Dependent)
-			who := by
-			if isDependent {
-				who = sub
-			}
-			if !slices.Contains(out[i].by, who) {
-				out[i].by = append(out[i].by, who)
-			}
 			if !slices.Contains(out[i].users, by) {
 				out[i].users = append(out[i].users, by)
 			}
-			opened := !behind && len(out[i].open) == 0
-			if !behind && !slices.Contains(out[i].open, who) {
-				out[i].open = append(out[i].open, who)
-			}
-			if isDependent && (!seen || opened) {
-				visit(sub.Dependencies(a), sub, behind || d.Unmet(a, d.Off) != nil)
+			if sub, ok := d.Dependency.(Dependent); ok && !seen {
+				visit(sub.Dependencies(a), sub)
 			}
 		}
 	}
-	visit(ds, nil, false)
+	visit(ds, nil)
 	return out
 }
 
-func (ds Dependencies) Unmet(a *App) []problem.Problem { return unmetIn(a, ds.walk(a)) }
+func (g *graph) unmet(ds Dependencies) []problem.Problem { return unmetIn(g.nodes(ds)) }
 
-func blocking(p problem.Problem) bool { return p.Outcome == "" }
-
-func outcomeOf(p problem.Problem) runstatus.Outcome {
-	return cmp.Or(p.Outcome, runstatus.OutcomeFailed)
+func unmetIn(ns []Node) []problem.Problem {
+	var out []problem.Problem
+	seen := map[Node]bool{}
+	var visit func(ns []Node)
+	visit = func(ns []Node) {
+		for _, n := range ns {
+			if seen[n] {
+				continue
+			}
+			seen[n] = true
+			if p := problem.Blocking(n.Problems()); p != nil {
+				p.On = n.(object).definition()
+				out = append(out, *p)
+				continue
+			}
+			visit(n.Below())
+		}
+	}
+	visit(ns)
+	return out
 }
 
-func (n node) unmet(a *App, by []problem.Named) *problem.Problem {
-	p := n.Unmet(a, n.Off)
-	if p == nil {
-		return nil
+func (g *graph) blocking(d Dependency) *problem.Problem {
+	p := problem.Blocking(g.object(d).Problems())
+	if p != nil {
+		p.On = d
 	}
-	p.About, p.By, p.Outcome = n.Dependency, by, n.outcome()
 	return p
 }
 
-func unmetIn(a *App, ns []node) []problem.Problem {
+func (g *graph) untrustedIn(a *App, ns []node) []problem.Problem {
 	var out []problem.Problem
 	for _, n := range ns {
-		if p := n.unmet(a, n.open); p != nil && len(n.open) > 0 {
-			out = append(out, *p)
-		}
-	}
-	return out
-}
-
-func untrustedIn(a *App, ns []node) []problem.Problem {
-	var out []problem.Problem
-	for _, n := range ns {
-		if slices.ContainsFunc(out, func(o problem.Problem) bool { return o.About == n.Dependency }) {
+		if n.untrusted(a).IsZero() || slices.ContainsFunc(out, func(o problem.Problem) bool { return o.On == n.Dependency }) {
 			continue
 		}
-		if !n.untrusted(a).IsZero() {
-			if p := n.unmet(a, n.by); p != nil {
-				out = append(out, *p)
-			}
+		if p := g.blocking(n.Dependency); p != nil {
+			out = append(out, *p)
 		}
 	}
 	return out
@@ -127,15 +125,17 @@ func untrustedIn(a *App, ns []node) []problem.Problem {
 
 func conflictIn(ns []node) *problem.Problem {
 	for _, n := range ns {
-		i := slices.IndexFunc(ns, func(o node) bool { return o.row == row{n.Dependency, true} })
-		if !n.Off && i >= 0 {
-			return &problem.Problem{What: said.F("%s and %s: an app can't be both running and closed for one run", problem.Spoken(n.by, said.T("needs "+n.Name())), problem.Spoken(ns[i].by, said.T("holds it closed")))}
+		if !n.Off && slices.ContainsFunc(ns, func(o node) bool { return o.row == row{n.Dependency, true} }) {
+			return &problem.Problem{What: said.T("needs the app " + n.Name() + " running and holds it closed: an app can't be both for one run"), Severity: problem.Error}
 		}
 	}
 	return nil
 }
 
-type unmetError struct{ problem.Problem }
+type unmetError struct {
+	problem.Problem
+	outcome runstatus.Outcome
+}
 
 func (e unmetError) Error() string { return e.Err().Error() }
 
@@ -146,13 +146,15 @@ type claim struct {
 
 var turnPoll = 500 * time.Millisecond
 
-type turnStep func() (release func(), inherit *os.File, err error)
+type turnStep func() (release func(), err error)
 
 type waitError struct{ reason string }
 
 func (e waitError) Error() string { return e.reason }
 
-func (ds Dependencies) meet(ctx context.Context, a *App, c claim) ([]turnStep, error) {
+func objectKey(d Dependency) string { return d.called() + ":" + d.Name() }
+
+func (ds Dependencies) meet(ctx context.Context, a *App, c claim, blocking func() (map[string]problem.Problem, error)) ([]turnStep, error) {
 	ns := ds.walk(a)
 	if p := conflictIn(ns); p != nil {
 		return nil, p.Err()
@@ -160,14 +162,19 @@ func (ds Dependencies) meet(ctx context.Context, a *App, c claim) ([]turnStep, e
 	slices.SortStableFunc(ns, func(x, y node) int { return strings.Compare(x.Name(), y.Name()) })
 	steps := make([]turnStep, len(ns))
 	for i, n := range ns {
-		steps[i] = func() (func(), *os.File, error) {
-			if p := n.unmet(a, n.by); p != nil {
-				return nil, nil, unmetError{*p}
+		steps[i] = func() (func(), error) {
+			unmet, err := blocking()
+			if err != nil {
+				return nil, err
+			}
+			if p, ok := unmet[objectKey(n.Dependency)]; ok {
+				p.On = n.Dependency
+				return nil, unmetError{p, cmp.Or(n.outcome(), runstatus.OutcomeFailed)}
 			}
 			if r, ok := n.Dependency.(Resolvable); ok {
 				return r.Resolve(ctx, a, n.Off, c)
 			}
-			return func() {}, nil, nil
+			return func() {}, nil
 		}
 	}
 	return steps, nil

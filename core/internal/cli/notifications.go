@@ -86,7 +86,7 @@ func newNotificationsListCmd() *cobra.Command {
 	cmd.Flags().IntVar(&limit, "limit", 0, "at most this many, the first in the order listed (0: all)")
 	scope.flags(cmd)
 	jsonFlag(cmd.Flags(), []notifications.ListedNotification{})
-	return served(cmd, false)
+	return cmd
 }
 
 func newNotificationsDeliveredCmd() *cobra.Command {
@@ -117,11 +117,6 @@ func newNotificationsOpenCmd() *cobra.Command {
 			out, err := remoteOr(cmd, a, args, func() (engine.ClickOutput, error) { return a.Click(args[0], time.Now()) })
 			if err != nil {
 				return err
-			}
-			if r, id := remote.Split(args[0]); r != "" && out.Acknowledged {
-				if err := a.AcknowledgedOn(r, []string{id}, time.Now()); err != nil {
-					return err
-				}
 			}
 			text := strings.TrimSpace(out.Action + " " + cmp.Or(out.Run, out.Hook, out.Stream, out.URL))
 			if out.Acknowledged {
@@ -232,10 +227,6 @@ func acknowledgeOn(cmd *cobra.Command, a *engine.App, r string, ids []string) ([
 	for i, res := range answers {
 		if why := res.Err(); why != nil {
 			failed = append(failed, failedOn(r, ids[i:i+1], why))
-			continue
-		}
-		if err := a.AcknowledgedOn(r, ids[i:i+1], time.Now()); err != nil {
-			failed = append(failed, err)
 			continue
 		}
 		var out AckOutput

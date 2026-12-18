@@ -7,9 +7,7 @@ import (
 	"os"
 	"os/signal"
 	"path/filepath"
-	"strings"
 	"syscall"
-	"time"
 
 	"github.com/BorysSerbyn/autonomator/core/internal/edge/views"
 
@@ -34,7 +32,7 @@ func NewRoot(plugins []pluginapi.Plugin) *cobra.Command {
 	root.PersistentPreRun = func(cmd *cobra.Command, _ []string) { adoptLoginPath(cmd) }
 	root.PersistentPostRun = func(cmd *cobra.Command, _ []string) { refreshStatus(cmd) }
 	root.AddCommand(newAutomationsCmds()...)
-	root.AddCommand(newVersionCmd(), newAuthCmd(), newSettingsCmd(), newMCPCmd(), newRunCmd(), newDaemonCmd(), newPathsCmd(), newUpdateCmd(), newRunsCmd(), newTemplatesCmd(), newPluginsCmd(), newStartCmd(), newStopCmd(), newScheduleCmd(), newUsageCmd(), newSetupCmd(), newNotificationsCmd(), newStatusCmd(), newServeCmd(), newEventsCmd(), newRemotesCmd(), newDoctorCmd(), newMemoryCmd(), newLoginItemsCmd(), newUninstallCmd(), newGuideCmd(), newStreamsCmd(), newAppsCmd(), newPermissionsCmd())
+	root.AddCommand(newVersionCmd(), newAuthCmd(), newSettingsCmd(), newMCPCmd(), newRunCmd(), newDaemonCmd(), newPathsCmd(), newUpdateCmd(), newRunsCmd(), newTemplatesCmd(), newPluginsCmd(), newStartCmd(), newStopCmd(), newScheduleCmd(), newUsageCmd(), newSetupCmd(), newNotificationsCmd(), newStatusCmd(), newServeCmd(), newEventsCmd(), newRemotesCmd(), newMemoryCmd(), newLoginItemsCmd(), newUninstallCmd(), newGuideCmd(), newStreamsCmd(), newAppsCmd(), newPermissionsCmd(), newWatchCmd(), newWakesCmd(), newFollowCmd())
 	root.InitDefaultHelpCmd()
 	root.InitDefaultCompletionCmd()
 	for name, why := range map[string]string{"help": "tool descriptions carry the help", "completion": "shell completion scripts"} {
@@ -112,11 +110,7 @@ func adoptLoginPath(cmd *cobra.Command) {
 }
 
 func refreshStatus(cmd *cobra.Command) {
-	path := strings.TrimPrefix(cmd.CommandPath(), cmd.Root().Name()+" ")
-	if isReadOnly(cmd) && path != "usage" {
-		return
-	}
-	if path == "usage statusline" {
+	if ranReadOnly(cmd) || commandKey(cmd) == "usage statusline" {
 		return
 	}
 	cfg, err := configPath(cmd)
@@ -127,15 +121,10 @@ func refreshStatus(cmd *cobra.Command) {
 		return
 	}
 	a := used(cmd).take()
-	if a == nil || !ranReadOnly(cmd) {
-		var err error
+	if a == nil {
 		if a, err = loadApp(cmd); err != nil {
 			return
 		}
-		a.OnePass()
 	}
-	if !ranReadOnly(cmd) {
-		_ = a.Changed(time.Now())
-	}
-	_ = a.RecordSetup(time.Now())
+	_ = a.Changed()
 }

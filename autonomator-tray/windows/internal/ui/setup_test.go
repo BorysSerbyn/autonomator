@@ -6,222 +6,59 @@ import (
 
 	"fyne.io/fyne/v2/test"
 	"fyne.io/fyne/v2/widget"
+
+	"github.com/BorysSerbyn/autonomator/autonomator-tray/internal/contract"
 )
 
-func newSetupFor(t *testing.T, replies map[string]string) (*Setup, *fakeCLI, *[]string) {
+func newSetupFor(t *testing.T, replies map[string]string) (*Setup, *fakeCLI, *[]contract.RunStatusTarget) {
 	t.Helper()
 	f := newFakeCLI(t, replies)
-	var opened []string
-	s := NewSetup(f.CLI, window(t), now, func(r string) { opened = append(opened, r) })
+	var opened []contract.RunStatusTarget
+	s := NewSetup(f.CLI, window(t), now, func(t contract.RunStatusTarget) { opened = append(opened, t) })
 	s.Load()
 	return s, f, &opened
 }
 
-func TestSetupStepsRenderFromSetupJSON(t *testing.T) {
-	s, f, _ := newSetupFor(t, map[string]string{
-		"setup --json":                     "@setup-claude-code.json",
-		"settings list --scope app --json": "@settings.json",
-	})
-	c := s.Content()
-	mustShow(t, c, "Setup", "4 steps to go.",
-		"Templates", "Automations installed: digest, standup",
-		"Model backend", "0 of 2 done", "Runs with claude-code, but Claude Code isn't installed",
-		"Claude Code connection",
-		"Turn on", "Turn on digest", "Turn on standup")
-	mustNotShow(t, c, "First, on its own: which of the templates' projects")
-	if n := len(buttons(c, "Turn On…")); n != 2 {
-		t.Errorf("%d Turn On buttons", n)
-	}
-	if !slices.Contains(texts(c), "Done") {
-		t.Error("no Done tag")
-	}
-	radios := all[*widget.RadioGroup](c)
-	if len(radios) != 1 || radios[0].Selected != "api" ||
-		!slices.Equal(radios[0].Options, []string{"claude-code", "api", "codex"}) {
-		t.Fatalf("backend picker: %d %q %q", len(radios), radios[0].Selected, radios[0].Options)
-	}
-	f.mustHaveRun(t, "mcp connect --json")
-	test.Tap(button(t, c, "Check Again"))
-	if n := f.count("mcp connect --json"); n != 1 {
-		t.Errorf("mcp connect ran %d times", n)
-	}
-	if n := f.count("setup --json"); n < 3 {
-		t.Errorf("setup read %d times", n)
-	}
-	test.Tap(button(t, s.Content(), "Connect"))
-	if n := f.count("mcp connect --json"); n != 2 {
-		t.Errorf("Connect: mcp connect ran %d times", n)
-	}
-}
+const setupProblems = `{"problems":[
+ {"action":"show-setup","text":"Runs with api, but no API key is stored for Anthropic's API",
+  "fix":"sign in: autono auth login api; or choose the backend: autono settings set llm.backend <backend>, autono settings set llm.api.url <value>",
+  "actions":[{"name":"sign-in","label":"Sign In","command":["auth","login","api"]},
+   {"name":"set","label":"","command":["settings","set","llm.backend"],"setting":"llm.backend"},
+   {"name":"set","label":"","command":["settings","set","llm.api.url"],"setting":"llm.api.url"}]},
+ {"action":"show-run","routine":"standup","section":"routines","review":true,"text":"standup isn't trusted (not trusted yet)",
+  "fix":"autono automations trust standup",
+  "actions":[{"name":"trust","label":"Review and Trust…","command":["automations","trust","standup","--yes"],"review":true}]},
+ {"action":"show-run","routine":"standup","section":"routines","review":true,"text":"the plan's usage can't be read: no plan",
+  "fix":"read it from the Claude Code status line instead: autono usage statusline install",
+  "actions":[{"name":"install","label":"Install","command":["usage","statusline","install"]}]}]}`
 
-func TestBackendPickerAndItsSettings(t *testing.T) {
-	s, f, _ := newSetupFor(t, map[string]string{
-		"setup --json":                     "@setup-first.json",
-		"settings list --scope app --json": "@settings.json",
-		"templates list --json":            "@templates.json",
-	})
-	c := s.Content()
-	mustShow(t, c, "Runs with api, but llm.api.url can't be used", "llm.api.url", "llm.api.model")
-	radio := all[*widget.RadioGroup](c)[0]
-	if radio.Selected != "api" {
-		t.Fatalf("selected %q", radio.Selected)
-	}
-	radio.SetSelected("claude-code")
-	f.mustHaveRun(t, "settings set --json -- llm.backend claude-code")
-
-	var model *commitEntry
-	for _, e := range all[*commitEntry](s.Content()) {
-		if e.Text == "qwen3:8b" {
-			model = e
-		}
-	}
-	if model == nil {
-		t.Fatal("no field for llm.api.model")
-	}
-	model.SetText("llama3.3")
-	model.OnSubmitted(model.Text)
-	f.mustHaveRun(t, "settings set --json -- llm.api.model llama3.3")
-	test.Tap(buttons(s.Content(), "Reset")[len(buttons(s.Content(), "Reset"))-1])
-	f.mustHaveRun(t, "settings reset --json -- llm.api.model")
-}
-
-func TestTemplatePicker(t *testing.T) {
-	s, f, _ := newSetupFor(t, map[string]string{
-		"setup --json":                     "@setup-first.json",
-		"settings list --scope app --json": "@settings.json",
-		"templates list --json":            "@templates.json",
-	})
-	mustNotShow(t, s.Content(), "Templates for any project are below")
-	test.Tap(rowOf(t, s.Content(), "No automations installed yet"))
-	f.mustHaveRun(t, "templates list --json")
-	c := s.Content()
-	mustShow(t, c, "Templates for any project are below", "standup", "Sends me a short standup note")
-	mustNotShow(t, c, "Tells me what changed in the acme project")
-	if !button(t, c, "Install Selected").Disabled() {
-		t.Error("Install Selected is on with nothing chosen")
-	}
-	if len(buttons(c, "acme")) != 1 || len(buttons(c, "zeta")) != 1 {
-		t.Fatal("no project chips")
-	}
-	test.Tap(button(t, c, "acme"))
-	mustShow(t, s.Content(), "Tells me what changed in the acme project", "Showing templates for any project and for the projects picked.")
-	mustNotShow(t, s.Content(), "Reminds me on Fridays")
-
-	for _, check := range all[*widget.Check](s.Content()) {
-		if check.Text == "" {
-			test.Tap(check)
-		}
-	}
-	mustShow(t, s.Content(), "team", "The team the note is for", "tone")
-	for _, e := range all[*widget.Entry](s.Content()) {
-		if e.PlaceHolder == "Required" {
-			test.Type(e, "core")
-		}
-	}
-	var tone *widget.Select
-	for _, sel := range all[*widget.Select](s.Content()) {
-		if sel.Selected == "Default (brief)" {
-			tone = sel
-		}
-	}
-	if tone == nil {
-		t.Fatal("no picker for tone, with its default")
-	}
-	tone.SetSelected("detailed")
-	test.Tap(button(t, s.Content(), "Install Selected"))
-	f.mustHaveRun(t, "templates install --json -- projects/acme/digest",
-		"templates install --set team=core --set tone=detailed --json -- standup")
-}
-
-func TestSignInsAndRoutinesToFix(t *testing.T) {
+func TestSetupShowsTheSetupProblemsAndTakesTheirFixes(t *testing.T) {
 	s, f, opened := newSetupFor(t, map[string]string{
-		"setup --json":                     "@setup-signin.json",
+		"setup --json":                     setupProblems,
 		"settings list --scope app --json": "@settings.json",
+		"usage statusline install --json":  "!Claude Code's settings can't be read",
 	})
 	c := s.Content()
-	mustShow(t, c, "What they need", "1 of 3 done", "Fix broken",
-		"First, set up chat", "chat needs an app of your own first.", "Open https://chat.example.com/apps and create an app.", "1.", "3.")
-	var link bool
-	for _, r := range all[*widget.RichText](c) {
-		for _, seg := range r.Segments {
-			if h, ok := seg.(*widget.HyperlinkSegment); ok && h.URL.String() == "https://chat.example.com/apps" {
-				link = true
-			}
-		}
-	}
-	if !link {
-		t.Error("the web address isn't a link")
-	}
-	signIns := buttons(c, "Sign In")
-	if len(signIns) != 3 || signIns[1].Disabled() || !signIns[2].Disabled() {
-		t.Fatalf("Sign In buttons: %d", len(signIns))
-	}
-	test.Tap(signIns[1])
-	f.mustHaveRun(t, "auth login tracker --browser")
-	var done *widget.Check
-	for _, check := range all[*widget.Check](s.Content()) {
-		if check.Text == "I've done this" {
-			done = check
-		}
-	}
-	test.Tap(done)
-	test.Tap(buttons(s.Content(), "Sign In")[2])
-	f.mustHaveRun(t, "auth login chat --browser")
-
-	test.Tap(buttons(s.Content(), "Sign In")[0])
+	mustShow(t, c, "Setup", "3 things to set up.", "Runs with api, but no API key is stored for Anthropic's API",
+		"standup isn't trusted (not trusted yet)", "llm.backend", "llm.api.url")
+	test.Tap(button(t, c, "Sign In"))
 	f.mustHaveRun(t, "auth login api --browser")
-	test.Tap(button(t, s.Content(), "Open broken…"))
-	if !slices.Equal(*opened, []string{"broken"}) {
-		t.Errorf("opened %v", *opened)
+	all[*widget.Select](s.Content())[0].SetSelected("codex")
+	f.mustHaveRun(t, "settings set --json -- llm.backend codex")
+	test.Tap(button(t, s.Content(), "Review and Trust…"))
+	if f.count("automations trust standup --yes --json") != 0 || len(*opened) != 1 || (*opened)[0].Hook != "standup" || !(*opened)[0].Review {
+		t.Fatalf("trusting didn't open its review: %+v", *opened)
 	}
+	test.Tap(button(t, s.Content(), "Install"))
+	mustShow(t, s.Content(), "Claude Code's settings can't be read")
 }
 
-func TestErrorsInTheCoresWords(t *testing.T) {
-	s, _, _ := newSetupFor(t, map[string]string{
-		"setup --json":                                 "@setup-claude-code.json",
-		"automations show --json -- standup":           `{"name":"standup","actions":[{"name":"review","label":"Review","command":["routines","trust","standup","--check"]}]}`,
-		"routines trust standup --check --json":        "@trust.json",
-		"routines trust standup --yes --resume --json": "!standup can't be trusted: notify doesn't answer",
-		"mcp connect --json":                           "!Claude Code isn't installed",
-	})
-	mustShow(t, s.Content(), "Claude Code isn't installed")
-	test.Tap(buttons(s.Content(), "Turn On…")[1])
-	to := s.turnOns["turn-on:standup"]
-	mustShow(t, review(t, to), "Turn on standup")
-	test.Tap(button(t, review(t, to), "Trust and Turn On"))
-	mustShow(t, review(t, to), "standup can't be trusted: notify doesn't answer")
-
+func TestSetupDoneAndUnreadable(t *testing.T) {
+	done, f, _ := newSetupFor(t, map[string]string{"setup --json": `{"problems":[]}`})
+	mustShow(t, done.Content(), "Everything is set up.")
+	if slices.Contains(f.ran(), "settings list --scope app --json") {
+		t.Error("settings read with nothing to set")
+	}
 	broken, _, _ := newSetupFor(t, map[string]string{"setup --json": "!config.yaml: line 3: not a setting"})
 	mustShow(t, broken.Content(), "Couldn't read setup", "config.yaml: line 3: not a setting")
-}
-
-const appStep = `{"steps":[{"step":"app","subject":"zoom","title":"Keep zoom running","done":false,"status":"Not trusted; used by brief",
- "group":"Apps to keep running","actions":[
-  {"name":"review","label":"Review","command":["apps","trust","zoom","--check"]},
-  {"name":"trust","label":"Review and Trust…","command":["apps","trust","zoom","--yes"],"review":true,
-   "confirm":{"title":"Trust","text":""}}]}],
- "groups":[{"title":"Apps to keep running","progress":"0 of 1 ready"}],"done":false,"remaining":1}`
-
-func TestSetupTrustsAnAppOnlyAfterItsReview(t *testing.T) {
-	s, f, _ := newSetupFor(t, map[string]string{
-		"setup --json": appStep,
-		"apps trust zoom --check --json": `{"name":"zoom","description":"Video calls","running":false,"runningText":"Not running","trusted":false,
-		 "start":{"path":"/home/me/.config/acme/apps/zoom/start","checksum":"5d41402abc4b2a76"},"changes":["its start script changed"]}`,
-		"apps trust zoom --yes --json": "{}",
-	})
-	c := s.Content()
-	mustShow(t, c, "Keep zoom running")
-	if len(buttons(c, "Review")) != 0 {
-		t.Fatal("the review action shows as a button of its own")
-	}
-	test.Tap(button(t, c, "Review and Trust…"))
-	if f.count("apps trust zoom --yes --json") != 0 {
-		t.Fatal("it trusted the app without showing its review")
-	}
-	to := s.turnOns["trust:app:zoom"]
-	mustShow(t, review(t, to), "Review and Trust zoom", "Video calls")
-	test.Tap(rowOf(t, review(t, to), "Details"))
-	mustShow(t, review(t, to), "/home/me/.config/acme/apps/zoom/start", "its start script changed")
-	test.Tap(button(t, review(t, to), "Trust"))
-	f.mustHaveRun(t, "apps trust zoom --check --json", "apps trust zoom --yes --json")
 }

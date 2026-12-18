@@ -117,13 +117,13 @@ func newUpdateStatusCmd() *cobra.Command {
 		Use:   "status",
 		Short: "Show where updates stand: this version, the latest release, and automatic updates",
 		Long: "This version, whether automatic updates are on (the " + engine.AutoUpdateSetting + " setting) and apply " +
-			"to this install, when the scheduler last checked for a newer release and what it found, why that release " +
+			"to this install, when the daemon last checked for a newer release and what it found, why that release " +
 			"isn't installing by itself yet, and whether an update is installing. It asks GitHub nothing: `update " +
-			"--check` does, and the scheduler does every hour.",
+			"--check` does, and the daemon does every hour.",
 		Annotations: readOnly(),
 		Args:        cobra.NoArgs,
 		RunE: withApp(func(cmd *cobra.Command, a *engine.App, _ []string) error {
-			facts, err := a.UpdateStatus(time.Now())
+			facts, err := a.UpdateStatus()
 			if err != nil {
 				return err
 			}

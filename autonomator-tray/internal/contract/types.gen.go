@@ -17,6 +17,7 @@ type Action struct {
 	Confirm *Confirm `json:"confirm,omitempty"`
 	Review  bool     `json:"review,omitempty"`
 	Help    string   `json:"help,omitempty"`
+	Setting string   `json:"setting,omitempty"`
 }
 
 type AddedWithTemplate struct {
@@ -72,7 +73,6 @@ type CatchUpOutput struct {
 	Gaps    []RunStatusGap `json:"gaps"`
 	Left    int            `json:"left"`
 	Warning string         `json:"warning,omitempty"`
-	Log     string         `json:"log,omitempty"`
 }
 
 type Change struct {
@@ -132,11 +132,6 @@ type DismissOutput struct {
 	Gaps      int            `json:"gaps"`
 }
 
-type DoctorOutput struct {
-	OK       bool      `json:"ok"`
-	Findings []Finding `json:"findings"`
-}
-
 type ErrorOutput struct {
 	Error string `json:"error"`
 }
@@ -161,13 +156,6 @@ type ExternalAppScript struct {
 type Fact struct {
 	Label string `json:"label"`
 	Text  string `json:"text"`
-}
-
-type Finding struct {
-	Area    string `json:"area"`
-	Subject string `json:"subject"`
-	RunStatusProblem
-	Warning bool `json:"warning,omitempty"`
 }
 
 type GuideOutput struct {
@@ -196,7 +184,6 @@ type GuideTopic struct {
 
 type HookView struct {
 	RunStatusEntry
-	Remote        string          `json:"remote,omitempty"`
 	RemoteState   string          `json:"remoteState,omitempty"`
 	Called        string          `json:"called"`
 	Path          string          `json:"path"`
@@ -339,7 +326,6 @@ type Notification struct {
 }
 
 type NotificationsFile struct {
-	SchemaVersion int            `json:"schemaVersion"`
 	Notifications []Notification `json:"notifications"`
 }
 
@@ -383,17 +369,16 @@ type Part struct {
 }
 
 type PathsOutput struct {
-	Config        string    `json:"config"`
-	Data          string    `json:"data"`
-	Automations   string    `json:"automations"`
-	Streams       string    `json:"streams,omitempty"`
-	RunStatus     string    `json:"runStatus"`
-	History       string    `json:"history"`
-	Notifications string    `json:"notifications"`
-	MCPChanges    string    `json:"mcpChanges"`
-	FrontendLog   string    `json:"frontendLog"`
-	Templates     string    `json:"templates,omitempty"`
-	Sections      []Section `json:"sections"`
+	Config      string    `json:"config"`
+	Data        string    `json:"data"`
+	Automations string    `json:"automations"`
+	Streams     string    `json:"streams,omitempty"`
+	History     string    `json:"history"`
+	State       string    `json:"state"`
+	MCPChanges  string    `json:"mcpChanges"`
+	FrontendLog string    `json:"frontendLog"`
+	Templates   string    `json:"templates,omitempty"`
+	Sections    []Section `json:"sections"`
 }
 
 type PermissionReport struct {
@@ -515,16 +500,16 @@ type RunStatus struct {
 	UpdatedAt               time.Time          `json:"updatedAt"`
 	ValidUntil              *time.Time         `json:"validUntil,omitempty"`
 	Health                  string             `json:"health"`
-	SetupLeft               []string           `json:"setupLeft,omitempty"`
+	Setup                   int                `json:"setup,omitempty"`
 	PendingAcknowledgements int                `json:"pendingAcknowledgements,omitempty"`
+	Open                    RunStatusTarget    `json:"open"`
 	Waiting                 []RunStatusWaiting `json:"waiting,omitempty"`
 	Busy                    bool               `json:"busy"`
 	Summary                 string             `json:"summary,omitempty"`
-	Problem                 string             `json:"problem,omitempty"`
-	ProblemSays             Said               `json:"problemSays,omitzero"`
 	Entries                 []RunStatusEntry   `json:"routines"`
 	Reasons                 []RunStatusReason  `json:"reasons,omitempty"`
 	Remotes                 []RunStatusRemote  `json:"remotes,omitempty"`
+	Nodes                   []RunStatusNode    `json:"nodes,omitempty"`
 }
 
 type RunStatusCatchingUp struct {
@@ -536,24 +521,19 @@ type RunStatusCatchingUp struct {
 }
 
 type RunStatusEntry struct {
-	Name string `json:"name"`
+	Name   string `json:"name"`
+	Remote string `json:"remote,omitempty"`
 	RunStatusShown
-	Enabled       bool                 `json:"enabled"`
-	Problems      []RunStatusProblem   `json:"problems,omitempty"`
-	Stream        string               `json:"stream,omitempty"`
-	TurnOn        bool                 `json:"turnOn,omitempty"`
-	HealthResetAt *time.Time           `json:"healthResetAt,omitempty"`
-	NextRunAt     *time.Time           `json:"nextRunAt,omitempty"`
-	LastRun       *RunStatusRun        `json:"lastRun,omitempty"`
-	Gaps          int                  `json:"gaps,omitempty"`
-	GapsText      string               `json:"gapsText,omitempty"`
-	OldestGap     *RunStatusGap        `json:"oldestGap,omitempty"`
-	CatchingUp    *RunStatusCatchingUp `json:"catchingUp,omitempty"`
-	Health        string               `json:"health,omitempty"`
-	Summary       string               `json:"summary,omitempty"`
-	SummarySays   Said                 `json:"summarySays,omitzero"`
-	Target        RunStatusTarget      `json:"target"`
-	Running       bool                 `json:"running,omitempty"`
+	RunStatusRan
+	Enabled   bool               `json:"enabled"`
+	Problems  []RunStatusProblem `json:"problems,omitempty"`
+	Stream    string             `json:"stream,omitempty"`
+	NextRunAt *time.Time         `json:"nextRunAt,omitempty"`
+	GapsText  string             `json:"gapsText,omitempty"`
+	Health    string             `json:"health,omitempty"`
+	Summary   string             `json:"summary,omitempty"`
+	Target    RunStatusTarget    `json:"target"`
+	Running   bool               `json:"running,omitempty"`
 }
 
 type RunStatusGap struct {
@@ -567,44 +547,53 @@ type RunStatusGap struct {
 	Health     string    `json:"health,omitempty"`
 }
 
+type RunStatusNode struct {
+	Key      string            `json:"key"`
+	Name     string            `json:"name"`
+	Health   string            `json:"health"`
+	Held     bool              `json:"held,omitempty"`
+	Notifies bool              `json:"notifies,omitempty"`
+	Problems []RunStatusReason `json:"problems,omitempty"`
+	Unmet    []string          `json:"unmet,omitempty"`
+	Below    []string          `json:"below,omitempty"`
+	Target   RunStatusTarget   `json:"target"`
+}
+
 type RunStatusProblem struct {
-	Text      string `json:"text"`
-	Fix       string `json:"fix,omitempty"`
-	Says      Said   `json:"says,omitzero"`
-	FixSays   Said   `json:"fixSays,omitzero"`
-	Untrusted bool   `json:"untrusted,omitempty"`
-	Stream    string `json:"stream,omitempty"`
+	Text  string `json:"text"`
+	Fix   string `json:"fix,omitempty"`
+	Setup bool   `json:"setup,omitempty"`
+}
+
+type RunStatusRan struct {
+	LastRun    *RunStatusRun        `json:"lastRun,omitempty"`
+	Gaps       int                  `json:"gaps,omitempty"`
+	OldestGap  *RunStatusGap        `json:"oldestGap,omitempty"`
+	CatchingUp *RunStatusCatchingUp `json:"catchingUp,omitempty"`
 }
 
 type RunStatusReason struct {
 	RunStatusTarget
-	Text       string `json:"text"`
-	Detail     string `json:"detail,omitempty"`
-	Says       Said   `json:"says,omitzero"`
-	DetailSays Said   `json:"detailSays,omitzero"`
-	Health     string `json:"health"`
-	Failed     bool   `json:"failed,omitempty"`
+	Text   string `json:"text"`
+	Detail string `json:"detail,omitempty"`
+	Health string `json:"health"`
+	Failed bool   `json:"failed,omitempty"`
+	Setup  bool   `json:"setup,omitempty"`
 }
 
 type RunStatusRemote struct {
-	Name                  string            `json:"name"`
-	Destination           string            `json:"destination,omitempty"`
-	Command               string            `json:"command,omitempty"`
-	App                   string            `json:"app,omitempty"`
-	Version               string            `json:"version,omitempty"`
-	State                 string            `json:"state"`
-	Since                 time.Time         `json:"since,omitzero"`
-	LastSeen              *time.Time        `json:"lastSeen,omitempty"`
-	Problem               string            `json:"problem,omitempty"`
-	SchedulerAlive        bool              `json:"schedulerAlive"`
-	Health                string            `json:"health,omitempty"`
-	Reasons               []RunStatusReason `json:"reasons,omitempty"`
-	RowsRevision          int               `json:"rowsRevision"`
-	NotificationsRevision int               `json:"notificationsRevision"`
-	Notifications         int               `json:"notifications,omitempty"`
-	NotificationsWaiting  int               `json:"notificationsWaiting,omitempty"`
-	Busy                  bool              `json:"busy,omitempty"`
-	StateText             string            `json:"stateText,omitempty"`
+	Name        string            `json:"name"`
+	Destination string            `json:"destination,omitempty"`
+	Command     string            `json:"command,omitempty"`
+	App         string            `json:"app,omitempty"`
+	Version     string            `json:"version,omitempty"`
+	State       string            `json:"state"`
+	Since       time.Time         `json:"since,omitzero"`
+	Problem     string            `json:"problem,omitempty"`
+	Health      string            `json:"health,omitempty"`
+	Reasons     []RunStatusReason `json:"reasons,omitempty"`
+	Text        string            `json:"text,omitempty"`
+	StateText   string            `json:"stateText,omitempty"`
 }
 
 type RunStatusRun struct {
@@ -659,7 +648,7 @@ type RunSummary struct {
 }
 
 type RunningOutput struct {
-	Scheduler string `json:"scheduler"`
+	Daemon    string `json:"daemon"`
 	Changed   bool   `json:"changed"`
 	UIStopped bool   `json:"uiStopped,omitempty"`
 }
@@ -734,36 +723,15 @@ type SettingState struct {
 	Inactive    string `json:"inactive,omitempty"`
 }
 
-type SetupGroup struct {
-	Title    string `json:"title"`
-	Single   bool   `json:"single,omitempty"`
-	Progress string `json:"progress"`
-}
-
 type SetupOutput struct {
-	Steps     []SetupStep  `json:"steps"`
-	Groups    []SetupGroup `json:"groups"`
-	Done      bool         `json:"done"`
-	Remaining int          `json:"remaining"`
+	Problems []SetupProblem `json:"problems"`
 }
 
-type SetupStep struct {
-	Step     string   `json:"step"`
-	Subject  string   `json:"subject,omitempty"`
-	Section  string   `json:"section,omitempty"`
-	Title    string   `json:"title"`
-	Done     bool     `json:"done"`
-	Optional bool     `json:"optional,omitempty"`
-	Auto     bool     `json:"auto,omitempty"`
-	Status   string   `json:"status"`
-	Ask      string   `json:"ask,omitempty"`
-	Prepare  string   `json:"prepare,omitempty"`
-	SignIn   string   `json:"signIn,omitempty"`
-	Setting  string   `json:"setting,omitempty"`
-	Settings []string `json:"settings,omitempty"`
-	Commands []string `json:"commands,omitempty"`
-	Actions  []Action `json:"actions,omitempty"`
-	Group    string   `json:"group"`
+type SetupProblem struct {
+	RunStatusTarget
+	Text    string   `json:"text"`
+	Fix     string   `json:"fix,omitempty"`
+	Actions []Action `json:"actions"`
 }
 
 type ShippedTemplate struct {
@@ -801,7 +769,6 @@ type SkipOutput struct {
 type StartOutput struct {
 	Hook   string `json:"routine"`
 	DryRun bool   `json:"dryRun"`
-	Log    string `json:"log"`
 }
 
 type StatusLineOutput struct {

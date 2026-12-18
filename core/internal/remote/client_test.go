@@ -26,7 +26,7 @@ func (p pipeTo) Dial() (io.ReadWriteCloser, error) {
 	fromClient, toServer := io.Pipe()
 	dir := p.t.TempDir()
 	srv := *p.srv
-	srv.In, srv.Out, srv.RunStatus, srv.Notifications = fromClient, toClient, filepath.Join(dir, "s.json"), filepath.Join(dir, "n.json")
+	srv.In, srv.Out, srv.Status, srv.Notifications = fromClient, toClient, noStatus, fileNotes(filepath.Join(dir, "n.json"))
 	srv.Poll, srv.Ping = time.Hour, time.Hour
 	go func() {
 		_ = srv.Serve(context.Background())
@@ -37,7 +37,7 @@ func (p pipeTo) Dial() (io.ReadWriteCloser, error) {
 
 func TestTheCoreAsksAnotherCore(t *testing.T) {
 	srv := &Server{Commands: served, Run: answering(`["standup"]`)}
-	res, err := Once(context.Background(), pipeTo{t, srv}, false, "automations list", nil)
+	res, err := Once(context.Background(), pipeTo{t, srv}, false, "automations show", nil)
 	if err != nil || string(res.Output) != `["standup"]` {
 		t.Fatalf("%v %+v", err, res)
 	}

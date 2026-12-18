@@ -144,7 +144,11 @@ func newAuthStatusCmd() *cobra.Command {
 		Annotations: readOnly(),
 		Short:       "Show which servers have credentials stored",
 		RunE: withApp(func(cmd *cobra.Command, a *engine.App, _ []string) error {
-			rows := views.SignIns(a.SignInViews())
+			facts, err := a.SignInViews()
+			if err != nil {
+				return err
+			}
+			rows := views.SignIns(facts)
 			if wantsJSON(cmd) {
 				return writeJSON(cmd.OutOrStdout(), rows)
 			}

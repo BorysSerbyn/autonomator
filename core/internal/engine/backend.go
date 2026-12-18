@@ -2,6 +2,8 @@ package engine
 
 import (
 	"context"
+	"fmt"
+	"os"
 
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/problem"
 	"github.com/BorysSerbyn/autonomator/core/internal/llm"
@@ -17,21 +19,7 @@ func (a *App) LLMEnv() llm.Env {
 	}
 }
 
-func (a *App) Backend() (llm.Backend, error) {
-	if !a.perPass {
-		return registry.Select(a.LLMEnv())
-	}
-	a.passMu.Lock()
-	defer a.passMu.Unlock()
-	if a.chosen == nil {
-		b, err := registry.Select(a.LLMEnv())
-		if err != nil {
-			return nil, err
-		}
-		a.chosen = b
-	}
-	return a.chosen, nil
-}
+func (a *App) Backend() (llm.Backend, error) { return registry.Select(a.LLMEnv()) }
 
 func (a *App) BackendReady() (llm.State, error) {
 	b, err := a.Backend()
@@ -52,10 +40,17 @@ func problemOf(p *llm.Problem) *problem.Problem {
 	if p == nil {
 		return nil
 	}
-	return &problem.Problem{What: p.Text, Fix: p.Fix}
+	return &problem.Problem{What: p.Text, Fix: p.Fix, Severity: problem.Error}
 }
 
 var saveLoginPath = sysenv.SaveLoginShellPath
+
+func readLoginPath(_ context.Context, a *App) error {
+	if err := saveLoginPath(a.Layout.LoginPath()); err != nil {
+		return fmt.Errorf("%w (keeping %s)", err, os.Getenv("PATH"))
+	}
+	return nil
+}
 
 func AdoptLoginPath(configPath string, resolve bool) error {
 	return sysenv.UseSavedLoginShellPath(LayoutOf(configPath).LoginPath(), resolve)

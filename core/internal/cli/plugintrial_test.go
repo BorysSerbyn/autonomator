@@ -11,6 +11,7 @@ import (
 	sdk "github.com/modelcontextprotocol/go-sdk/mcp"
 
 	"github.com/BorysSerbyn/autonomator/core/internal/edge/store"
+	"github.com/BorysSerbyn/autonomator/core/internal/engine/enginetest"
 )
 
 const pluginEnv = "AUTONO_TEST_AS_PLUGIN"
@@ -53,6 +54,7 @@ func TestPluginFolderTrial(t *testing.T) {
 	}
 	cliSays(t, cfg, "1 read-only, 1 write", "plugins", "add", "fx", "--dir", pluginFolder(t, "good"))
 	cliFails(t, cfg, "", "plugins", "add", "fx", "--replace", "--dir", pluginFolder(t, "empty"))
+	enginetest.Daemon(t, cfg)
 	cliSays(t, cfg, "ok    fx", "plugins", "check", "fx")
 	exe, _ := os.Executable()
 	cliSays(t, cfg, "warning: tools without annotations: write_thing", "plugins", "add", "ext", "--command", exe, "--env", pluginEnv+"=unannotated")
@@ -93,6 +95,7 @@ func TestRoutineToolsChecked(t *testing.T) {
 		t.Fatalf("a real tool: %v\n%s", err, out)
 	}
 	_, _ = cli(t, cfg, "routines", "create", "w", "--source", src("fx", "read_thing", "read_thing"))
+	enginetest.Daemon(t, cfg)
 	cliFails(t, cfg, "read_thing isn't a write tool", "routines", "check", "w")
 	before, _ := os.ReadFile(file)
 	cliFails(t, cfg, "missing_thing", "routines", "update", "r", "--source", src("fx", "read_thing, missing_thing", ""))

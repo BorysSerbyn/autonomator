@@ -144,7 +144,7 @@ func (r *Hook) tabs() []string {
 }
 
 func (r *Hook) Update(s *contract.RunStatus) {
-	changed := entryChanged(r.status, s, r.name) || rowsChanged(r.status, s)
+	changed := entryChanged(r.status, s, r.name)
 	shown := shownChanged(r.status, s, r.now())
 	r.status = s
 	if shown {
@@ -461,7 +461,7 @@ func (r *Hook) statusRows() []fyne.CanvasObject {
 		return append(rows, padded(0, 6, 0, 0, container.NewHBox()))
 	}
 	for _, p := range d.Problems {
-		if !p.Untrusted {
+		if p.Text != d.Untrusted {
 			rows = append(rows, infoRow(d.ProblemsTitle, errorRow(p.Text)))
 		}
 	}

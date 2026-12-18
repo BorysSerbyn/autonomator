@@ -1,6 +1,7 @@
 package engine_test
 
 import (
+	"errors"
 	"os"
 	"strings"
 	"testing"
@@ -22,7 +23,7 @@ func TestDeleteStopsWhereItsTrustCantBeForgotten(t *testing.T) {
 	if err := a.SetEnabled(x, false); err != nil {
 		t.Fatal(err)
 	}
-	if err := os.WriteFile(a.Layout.Trust(), []byte("not json"), 0o600); err != nil {
+	if err := errors.Join(os.Remove(a.Layout.State()), os.Mkdir(a.Layout.State(), 0o700)); err != nil {
 		t.Fatal(err)
 	}
 	d, err := a.Delete(store.Writers(), engine.Hooks, "standup")

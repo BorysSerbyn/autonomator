@@ -29,7 +29,8 @@
             "trust",
             "install",
             "connect",
-            "show"
+            "show",
+            "set"
           ]
         },
         "label": {
@@ -54,6 +55,10 @@
         "help": {
           "type": "string",
           "description": "Help is its button's tooltip, when it has one."
+        },
+        "setting": {
+          "type": "string",
+          "description": "Setting, for set, is the setting it sets: show that setting's row, which\nsets it with `settings set`, rather than a button."
         }
       },
       "additionalProperties": false,
@@ -146,7 +151,7 @@
         },
         "reopenFailed": {
           "type": "string",
-          "description": "ReopenFailed says it was running before its holds and couldn't be opened again after them, and why; the scheduler tries again every 5 minutes until it runs."
+          "description": "ReopenFailed says it was running before its holds and couldn't be opened again after them, and why; the daemon tries again every 5 minutes until it runs."
         },
         "reopenFix": {
           "type": "string",
@@ -318,6 +323,10 @@
         "name": {
           "type": "string"
         },
+        "remote": {
+          "type": "string",
+          "description": "Remote is the remote it runs on, as its status last said; absent for this\ncore's own. Its name, and the names in its target and last run, are then\nqualified (\u003cremote\u003e:\u003cname\u003e)."
+        },
         "section": {
           "type": "string",
           "enum": [
@@ -340,6 +349,21 @@
             "bolt"
           ]
         },
+        "lastRun": {
+          "$ref": "#/$defs/RunStatusRun",
+          "description": "LastRun is its latest run."
+        },
+        "gaps": {
+          "type": "integer",
+          "description": "Gaps is how many gaps it has (each-run stands-alone), and OldestGap\nthe oldest of them."
+        },
+        "oldestGap": {
+          "$ref": "#/$defs/RunStatusGap"
+        },
+        "catchingUp": {
+          "$ref": "#/$defs/RunStatusCatchingUp",
+          "description": "CatchingUp is its catch-up while one runs (`catch-up`); absent\notherwise."
+        },
         "enabled": {
           "type": "boolean"
         },
@@ -354,37 +378,14 @@
           "type": "string",
           "description": "Stream is the stream it listens to (on events)."
         },
-        "turnOn": {
-          "type": "boolean",
-          "description": "TurnOn is true when all that keeps it from running is that it, or what\nit depends on, isn't trusted: turning it on fixes it, setup lists it,\nand it's no reason of its own (setup's reason covers it)."
-        },
-        "healthResetAt": {
-          "type": "string",
-          "format": "date-time",
-          "description": "HealthResetAt is when the scheduler last found that a permission it\nneeds changed (its state, or which ones it needs): a run that started\nbefore then no longer counts toward its health, which is none until it\nruns again. Its runs stay in history as they were."
-        },
         "nextRunAt": {
           "type": "string",
           "format": "date-time",
-          "description": "NextRunAt is the next occurrence the scheduler will handle (enabled and\nscheduled only). The scheduler moves it forward as soon as it picks an occurrence\nup, so one more than SchedulerGrace in the past means it didn't."
-        },
-        "lastRun": {
-          "$ref": "#/$defs/RunStatusRun",
-          "description": "LastRun is its latest run."
-        },
-        "gaps": {
-          "type": "integer",
-          "description": "Gaps is how many gaps it has (each-run stands-alone), and OldestGap\nthe oldest of them. A health reset doesn't clear them. GapsText says\nthem in words, with the count (\"1000+ runs to catch up, the oldest …\")."
+          "description": "NextRunAt is the next occurrence the daemon will handle (enabled and\nscheduled only)."
         },
         "gapsText": {
-          "type": "string"
-        },
-        "oldestGap": {
-          "$ref": "#/$defs/RunStatusGap"
-        },
-        "catchingUp": {
-          "$ref": "#/$defs/RunStatusCatchingUp",
-          "description": "CatchingUp is its catch-up while one runs (`catch-up`); absent\notherwise."
+          "type": "string",
+          "description": "GapsText says Gaps in words, with the count (\"1000+ runs to catch\nup, the oldest …\")."
         },
         "health": {
           "type": "string",
@@ -394,15 +395,11 @@
             "attention",
             "none"
           ],
-          "description": "Health is its own verdict: error when it makes the app's\nhealth error; attention when nothing is wrong but it has gaps; ok\nwhile it's enabled and fine; none while it's paused or, after a\nhealth reset (with no gaps), until it runs again."
+          "description": "Health is its own verdict: the worst of its problems, its runs' and\nthose of what it needs; ok while it's enabled and fine; none while I\npaused it (error while the app has, past its rate)."
         },
         "summary": {
           "type": "string",
           "description": "Summary is its state in a few words (\"Next: tomorrow 09:20\", \"standup\nfailed\", \"Paused\"), for frontends to show as is."
-        },
-        "summarySays": {
-          "$ref": "#/$defs/Said",
-          "description": "SummarySays is Summary as a value, as the core gives it."
         },
         "target": {
           "$ref": "#/$defs/RunStatusTarget",
@@ -411,9 +408,6 @@
         "running": {
           "type": "boolean",
           "description": "Running is true while a run of it is going (not stuck): frontends\npulse its dot."
-        },
-        "remote": {
-          "type": "string"
         },
         "remoteState": {
           "type": "string",
@@ -756,7 +750,7 @@
             "unsupported",
             "not-checked"
           ],
-          "description": "State is what the scheduler last found: granted, missing, unknown (it\ncan't be checked), unsupported (not on this OS) or not-checked\n(nothing recorded yet). Only missing and not-checked keep it from\nrunning."
+          "description": "State is what the daemon last found: granted, missing, unknown (it\ncan't be checked), unsupported (not on this OS) or not-checked\n(nothing recorded yet). Only missing and not-checked keep it from\nrunning."
         },
         "where": {
           "type": "string",
@@ -799,7 +793,7 @@
         "shown",
         "stateText"
       ],
-      "description": "PermissionView is a permission: what the scheduler last found, how it's granted, and what needs it."
+      "description": "PermissionView is a permission: what the daemon last found, how it's granted, and what needs it."
     },
     "PluginView": {
       "properties": {
@@ -1005,20 +999,9 @@
         "fix": {
           "type": "string"
         },
-        "says": {
-          "$ref": "#/$defs/Said",
-          "description": "Says and FixSays are Text and Fix as values (their kind and what they're\nabout), as the core gives them; frontends read Text and Fix."
-        },
-        "fixSays": {
-          "$ref": "#/$defs/Said"
-        },
-        "untrusted": {
+        "setup": {
           "type": "boolean",
-          "description": "Untrusted is true for its own trust: it isn't trusted (yet, or since it\nchanged), which turning it on fixes."
-        },
-        "stream": {
-          "type": "string",
-          "description": "Stream is the stream it's about, when it's the stream it listens to that\nhas it (Text then says it of the stream): everything on that stream\nhas it, so run status gives it one reason, about the\nstream."
+          "description": "Setup is true for a one-time step only I can take (trust it, sign in,\nallow a permission), which setup lists."
         }
       },
       "additionalProperties": false,

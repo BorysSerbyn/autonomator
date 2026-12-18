@@ -57,7 +57,11 @@ func loadWith(t *testing.T, yaml string, plugins ...pluginapi.Plugin) (*App, err
 	if err := os.WriteFile(path, []byte(yaml), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	return Load(path, plugins, secrets.NewMemory())
+	a, err := Load(path, plugins, secrets.NewMemory())
+	if a != nil {
+		a.OwnState()
+	}
+	return a, err
 }
 
 func TestConfigCannotShadowInProcessPlugin(t *testing.T) {
@@ -94,6 +98,7 @@ func TestRunReach(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	a.OwnState()
 	ctx := context.Background()
 	cs, err := a.Connect(prompts.Prompt{Name: "r"}, "/the/folder", "")(ctx, "outer")
 	if err != nil {

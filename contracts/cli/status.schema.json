@@ -88,6 +88,10 @@
         "name": {
           "type": "string"
         },
+        "remote": {
+          "type": "string",
+          "description": "Remote is the remote it runs on, as its status last said; absent for this\ncore's own. Its name, and the names in its target and last run, are then\nqualified (\u003cremote\u003e:\u003cname\u003e)."
+        },
         "section": {
           "type": "string",
           "enum": [
@@ -110,6 +114,21 @@
             "bolt"
           ]
         },
+        "lastRun": {
+          "$ref": "#/$defs/RunStatusRun",
+          "description": "LastRun is its latest run."
+        },
+        "gaps": {
+          "type": "integer",
+          "description": "Gaps is how many gaps it has (each-run stands-alone), and OldestGap\nthe oldest of them."
+        },
+        "oldestGap": {
+          "$ref": "#/$defs/RunStatusGap"
+        },
+        "catchingUp": {
+          "$ref": "#/$defs/RunStatusCatchingUp",
+          "description": "CatchingUp is its catch-up while one runs (`catch-up`); absent\notherwise."
+        },
         "enabled": {
           "type": "boolean"
         },
@@ -124,37 +143,14 @@
           "type": "string",
           "description": "Stream is the stream it listens to (on events)."
         },
-        "turnOn": {
-          "type": "boolean",
-          "description": "TurnOn is true when all that keeps it from running is that it, or what\nit depends on, isn't trusted: turning it on fixes it, setup lists it,\nand it's no reason of its own (setup's reason covers it)."
-        },
-        "healthResetAt": {
-          "type": "string",
-          "format": "date-time",
-          "description": "HealthResetAt is when the scheduler last found that a permission it\nneeds changed (its state, or which ones it needs): a run that started\nbefore then no longer counts toward its health, which is none until it\nruns again. Its runs stay in history as they were."
-        },
         "nextRunAt": {
           "type": "string",
           "format": "date-time",
-          "description": "NextRunAt is the next occurrence the scheduler will handle (enabled and\nscheduled only). The scheduler moves it forward as soon as it picks an occurrence\nup, so one more than SchedulerGrace in the past means it didn't."
-        },
-        "lastRun": {
-          "$ref": "#/$defs/RunStatusRun",
-          "description": "LastRun is its latest run."
-        },
-        "gaps": {
-          "type": "integer",
-          "description": "Gaps is how many gaps it has (each-run stands-alone), and OldestGap\nthe oldest of them. A health reset doesn't clear them. GapsText says\nthem in words, with the count (\"1000+ runs to catch up, the oldest …\")."
+          "description": "NextRunAt is the next occurrence the daemon will handle (enabled and\nscheduled only)."
         },
         "gapsText": {
-          "type": "string"
-        },
-        "oldestGap": {
-          "$ref": "#/$defs/RunStatusGap"
-        },
-        "catchingUp": {
-          "$ref": "#/$defs/RunStatusCatchingUp",
-          "description": "CatchingUp is its catch-up while one runs (`catch-up`); absent\notherwise."
+          "type": "string",
+          "description": "GapsText says Gaps in words, with the count (\"1000+ runs to catch\nup, the oldest …\")."
         },
         "health": {
           "type": "string",
@@ -164,15 +160,11 @@
             "attention",
             "none"
           ],
-          "description": "Health is its own verdict: error when it makes the app's\nhealth error; attention when nothing is wrong but it has gaps; ok\nwhile it's enabled and fine; none while it's paused or, after a\nhealth reset (with no gaps), until it runs again."
+          "description": "Health is its own verdict: the worst of its problems, its runs' and\nthose of what it needs; ok while it's enabled and fine; none while I\npaused it (error while the app has, past its rate)."
         },
         "summary": {
           "type": "string",
           "description": "Summary is its state in a few words (\"Next: tomorrow 09:20\", \"standup\nfailed\", \"Paused\"), for frontends to show as is."
-        },
-        "summarySays": {
-          "$ref": "#/$defs/Said",
-          "description": "SummarySays is Summary as a value, as the core gives it."
         },
         "target": {
           "$ref": "#/$defs/RunStatusTarget",
@@ -252,6 +244,68 @@
       ],
       "description": "Gap is an occurrence of an automation whose runs stand alone that no run succeeded at and I didn't dismiss."
     },
+    "RunStatusNode": {
+      "properties": {
+        "key": {
+          "type": "string",
+          "description": "Key names it in the tree, unique there: its kind and name\n(\"automation:standup\", \"sign-in:google\"), or core for the app."
+        },
+        "name": {
+          "type": "string"
+        },
+        "health": {
+          "type": "string",
+          "enum": [
+            "ok",
+            "error",
+            "attention",
+            "none"
+          ],
+          "description": "Health is its own verdict: the worst of its own problems (and its runs',\nfor an automation), not counting what's below it."
+        },
+        "held": {
+          "type": "boolean",
+          "description": "Held is true while its verdict is passing: a run of it is going, I\npaused it, or the daemon hasn't gathered everything once since it started. A\nchange in it then isn't one to tell."
+        },
+        "notifies": {
+          "type": "boolean",
+          "description": "Notifies is true when its turning red, and its recovering, are told in a\nnotification: a routine, hook or stream, or something one needs."
+        },
+        "problems": {
+          "items": {
+            "$ref": "#/$defs/RunStatusReason"
+          },
+          "type": "array",
+          "description": "Problems are its own, each with its fix."
+        },
+        "unmet": {
+          "items": {
+            "type": "string"
+          },
+          "type": "array",
+          "description": "Unmet are the keys of the nodes below it whose problems stop it."
+        },
+        "below": {
+          "items": {
+            "type": "string"
+          },
+          "type": "array",
+          "description": "Below are the keys of the nodes directly below it."
+        },
+        "target": {
+          "$ref": "#/$defs/RunStatusTarget",
+          "description": "Target is what choosing it shows."
+        }
+      },
+      "additionalProperties": false,
+      "type": "object",
+      "required": [
+        "key",
+        "name",
+        "health",
+        "target"
+      ]
+    },
     "RunStatusProblem": {
       "properties": {
         "text": {
@@ -261,20 +315,9 @@
         "fix": {
           "type": "string"
         },
-        "says": {
-          "$ref": "#/$defs/Said",
-          "description": "Says and FixSays are Text and Fix as values (their kind and what they're\nabout), as the core gives them; frontends read Text and Fix."
-        },
-        "fixSays": {
-          "$ref": "#/$defs/Said"
-        },
-        "untrusted": {
+        "setup": {
           "type": "boolean",
-          "description": "Untrusted is true for its own trust: it isn't trusted (yet, or since it\nchanged), which turning it on fixes."
-        },
-        "stream": {
-          "type": "string",
-          "description": "Stream is the stream it's about, when it's the stream it listens to that\nhas it (Text then says it of the stream): everything on that stream\nhas it, so run status gives it one reason, about the\nstream."
+          "description": "Setup is true for a one-time step only I can take (trust it, sign in,\nallow a permission), which setup lists."
         }
       },
       "additionalProperties": false,
@@ -337,17 +380,10 @@
         },
         "text": {
           "type": "string",
-          "description": "Text is a short headline (\"standup failed\"); Detail the full story (the\nrun's reason), for frontends to show on demand."
+          "description": "Text says what's wrong (\"standup failed\", \"the app mail isn't installed\");\nDetail how to fix it, when there's a fix, for frontends to show on demand."
         },
         "detail": {
           "type": "string"
-        },
-        "says": {
-          "$ref": "#/$defs/Said",
-          "description": "Says and DetailSays are Text and Detail as values (their kind and what\nthey're about), as the core gives them; frontends read Text and Detail."
-        },
-        "detailSays": {
-          "$ref": "#/$defs/Said"
         },
         "health": {
           "type": "string",
@@ -355,11 +391,15 @@
             "error",
             "attention"
           ],
-          "description": "Health is what it makes the app's health: error, or attention (gaps\nto catch up, notifications to acknowledge)."
+          "description": "Health is its severity: error, or attention (gaps to catch up,\nnotifications to acknowledge)."
         },
         "failed": {
           "type": "boolean",
-          "description": "Failed is true when it's about a run that didn't succeed (its outcome's\nhealth is error): frontends mark it as a failed run."
+          "description": "Failed is true when it's about a run that didn't succeed: frontends\nmark it as a failed run."
+        },
+        "setup": {
+          "type": "boolean",
+          "description": "Setup is true for a problem only I can set up (setup lists it)."
         }
       },
       "additionalProperties": false,
@@ -399,23 +439,16 @@
             "incompatible",
             "unknown"
           ],
-          "description": "State is how its session stands: unknown until the scheduler has tried it."
+          "description": "State is how its session stands: unknown until the daemon has tried it."
         },
         "since": {
           "type": "string",
           "format": "date-time",
           "description": "Since is when it got to State."
         },
-        "lastSeen": {
-          "type": "string",
-          "format": "date-time"
-        },
         "problem": {
           "type": "string",
           "description": "Problem is what its session last said went wrong, as it said it."
-        },
-        "schedulerAlive": {
-          "type": "boolean"
         },
         "health": {
           "type": "string",
@@ -432,22 +465,9 @@
           },
           "type": "array"
         },
-        "rowsRevision": {
-          "type": "integer"
-        },
-        "notificationsRevision": {
-          "type": "integer"
-        },
-        "notifications": {
-          "type": "integer",
-          "description": "Notifications and NotificationsWaiting count all of its notifications, and those waiting, as its last snapshot had them."
-        },
-        "notificationsWaiting": {
-          "type": "integer"
-        },
-        "busy": {
-          "type": "boolean",
-          "description": "Busy is its own status's, while it's connected and its scheduler runs."
+        "text": {
+          "type": "string",
+          "description": "Text heads its section, under its name: its worst problem, or StateText\nwhen it has none."
         },
         "stateText": {
           "type": "string",
@@ -458,10 +478,7 @@
       "type": "object",
       "required": [
         "name",
-        "state",
-        "schedulerAlive",
-        "rowsRevision",
-        "notificationsRevision"
+        "state"
       ],
       "description": "Remote is another core: how it's reached, and its state as its session last gave it (one row of `remotes list --json`, and of run status's remotes)."
     },
@@ -666,7 +683,7 @@
     "validUntil": {
       "type": "string",
       "format": "date-time",
-      "description": "ValidUntil is the scheduler's heartbeat: the status holds until then.\nPast it (or absent), the core isn't responding."
+      "description": "ValidUntil is the daemon's heartbeat: the status holds until then.\nPast it (or absent), the core isn't responding."
     },
     "health": {
       "type": "string",
@@ -676,18 +693,19 @@
         "attention",
         "none"
       ],
-      "description": "Health is the app's verdict, from all that's true now: error while\nanything is wrong (whatever else is true); attention while nothing\nis, but something waits for me to see to it (a notification to\nacknowledge, gaps to catch up); ok while what runs is on and fine; none while none is on."
+      "description": "Health is the app's verdict: the worst of its own problems, the\nautomations that are on (or the app paused past their rate) and the remotes (error, or attention while\nnothing is wrong but something waits for me: a notification to\nacknowledge, gaps to catch up); ok while what runs is on and fine;\nnone while none is on."
     },
-    "setupLeft": {
-      "items": {
-        "type": "string"
-      },
-      "type": "array",
-      "description": "SetupLeft names the setup steps still to do (`setup --json`'s titles;\nempty when setup is done). Unfinished setup makes health error."
+    "setup": {
+      "type": "integer",
+      "description": "Setup is how many of the problems are setup's (`setup`\nlists them); none when setup is done."
     },
     "pendingAcknowledgements": {
       "type": "integer",
       "description": "PendingAcknowledgements is how many notifications wait for me to\nacknowledge them; any makes health attention, unless something makes\nit error."
+    },
+    "open": {
+      "$ref": "#/$defs/RunStatusTarget",
+      "description": "Open is what opening the app shows: setup while a setup problem is open\n(show-setup), else the app's main window (show-app)."
     },
     "waiting": {
       "items": {
@@ -698,39 +716,38 @@
     },
     "busy": {
       "type": "boolean",
-      "description": "Busy is true while something is running, here or on a\nconnected remote (not counting runs stuck past MaxRunDuration);\nfrontends show activity from it."
+      "description": "Busy is true while one of its entries is running (not counting runs\nstuck past MaxRunDuration): frontends show activity from it."
     },
     "summary": {
       "type": "string",
-      "description": "Summary is the state in a few words (\"All good\"), for frontends to show when there are no reasons."
-    },
-    "problem": {
-      "type": "string",
-      "description": "Problem says why the scheduler can't work right now (e.g. the config\nfile doesn't load); set and cleared by the scheduler on every check."
-    },
-    "problemSays": {
-      "$ref": "#/$defs/Said",
-      "description": "ProblemSays is Problem as a value, as the core gives it; frontends read\nProblem."
+      "description": "Summary is the state in a few words: its worst problem, or (\"All good\") when it has none."
     },
     "routines": {
       "items": {
         "$ref": "#/$defs/RunStatusEntry"
       },
       "type": "array",
-      "description": "Entries are everything that runs, by name: each with its last run,\nits health and summary; one that listens to a stream has Stream."
+      "description": "Entries are everything that runs, here and on the remotes, in the\norder of what matters most: those running, then those with a problem,\nthen the rest, each this core's own first, then by name. Each has its\nlast run, its health and summary; one that listens to a stream has\nStream."
     },
     "reasons": {
       "items": {
         "$ref": "#/$defs/RunStatusReason"
       },
       "type": "array",
-      "description": "Reasons say why health is error or attention, in words, for frontends\nto show as they are; empty when it's neither. They come from the same\nrules as health: with error, those needing attention are among them."
+      "description": "Reasons are the problems that make health error or attention, each\nonce however many things it holds up, in words for frontends to show as\nthey are; empty when it's neither."
     },
     "remotes": {
       "items": {
         "$ref": "#/$defs/RunStatusRemote"
       },
       "type": "array"
+    },
+    "nodes": {
+      "items": {
+        "$ref": "#/$defs/RunStatusNode"
+      },
+      "type": "array",
+      "description": "Nodes are every node at and below the one asked about, with detail all:\neach with its own verdict, its own problems and what below it stops it."
     }
   },
   "additionalProperties": false,
@@ -739,6 +756,7 @@
     "schemaVersion",
     "updatedAt",
     "health",
+    "open",
     "busy",
     "routines"
   ],

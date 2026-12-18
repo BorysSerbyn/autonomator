@@ -18,7 +18,6 @@ import (
 
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/problem"
 	"github.com/BorysSerbyn/autonomator/core/internal/product"
-	"github.com/BorysSerbyn/autonomator/core/internal/runstatus"
 	"github.com/BorysSerbyn/autonomator/core/internal/settings"
 	"github.com/BorysSerbyn/autonomator/core/pluginapi"
 )
@@ -65,56 +64,41 @@ func serving(name string) func(pluginapi.Host) (*sdk.Server, error) {
 	}
 }
 
-func appStep(t *testing.T, a *App) *SetupStepFacts {
+func setupAbout(t *testing.T, a *App, name string) *SetupProblem {
 	t.Helper()
-	out, err := a.Setup()
+	ps, err := a.Setup()
 	if err != nil {
 		t.Fatal(err)
 	}
-	for _, st := range out.Steps {
-		if st.Step == StepApp {
-			return &st
+	for _, p := range ps {
+		if strings.Contains(p.What.String(), name) {
+			return &p
 		}
 	}
 	return nil
 }
 
-func TestTheSchedulerKeepsAppsOpen(t *testing.T) {
+func TestTheDaemonKeepsAppsOpen(t *testing.T) {
 	bridge := pluginapi.Plugin{Name: "bridge", Dependencies: []pluginapi.Dependency{pluginapi.App("bridge-app")}, InProcess: &pluginapi.InProcess{Serve: serving("bridge")}}
 	calendar := pluginapi.Plugin{Name: "calendar", InProcess: &pluginapi.InProcess{Serve: serving("calendar"),
 		Dependencies: func(pluginapi.Host) []pluginapi.Dependency { return []pluginapi.Dependency{pluginapi.Server("bridge")} }}}
 	a := permApp(t, "", bridge, calendar)
 	log, broken := filepath.Join(t.TempDir(), "started"), filepath.Join(t.TempDir(), "broken")
 	shortAppWait(t)
-	step := func(state, command string) {
-		t.Helper()
-		st := appStep(t, a)
-		if st == nil {
-			t.Fatal("no app step")
-		}
-		commands := []string{st.Fix.String()}
-		for _, ac := range st.Actions {
-			commands = append(commands, strings.Join(append([]string{ac.Name, ac.Of, ac.Subject}, ac.Flags...), " "))
-		}
-		if st.Title != "Keep bridge-app running" || st.Subject != "bridge-app" || st.State != state ||
-			!slices.Equal(st.Who, []string{"standup"}) || command != "" && !strings.Contains(strings.Join(commands, "\n"), command) {
-			t.Fatalf("setup: %+v", st)
-		}
-	}
-	if st := appStep(t, a); st != nil {
-		t.Fatalf("a step with nothing using it: %+v", st)
+	if p := setupAbout(t, a, "bridge-app"); p != nil {
+		t.Fatalf("a setup problem with nothing using it: %+v", p)
 	}
 	x := writePrompt(t, a, "standup", "autonomator.servers: [calendar]\n")
-	step("missing", "autono apps add bridge-app")
 	addApp(t, a, "bridge-app", "[ -e '"+log+"' ] && [ ! -e '"+broken+"' ]\n", "echo >> '"+log+"'\n", false)
-	step("untrusted", "review apps bridge-app")
+	if p := setupAbout(t, a, "bridge-app"); p == nil || !strings.Contains(p.Fix.String(), "apps trust bridge-app") || p.Target.Hook != "standup" || !p.Target.Review {
+		t.Fatalf("an untrusted app isn't setup, opening the review of what needs it: %+v", p)
+	}
 	d, _ := a.FindExternalApp("bridge-app")
 	if err := a.Trust(ExternalAppInstallation(d)); err != nil {
 		t.Fatal(err)
 	}
-	step("closed", "open apps bridge-app")
-	if st := appStep(t, a); !st.Done {
-		t.Fatalf("a closed app holds up setup, though a run opens it: %+v", st)
+	if p := setupAbout(t, a, "bridge-app"); p != nil {
+		t.Fatalf("a closed app holds up setup, though a run opens it: %+v", p)
 	}
 
 	set := func(key, value string) {
@@ -126,7 +110,7 @@ func TestTheSchedulerKeepsAppsOpen(t *testing.T) {
 	set("routines.standup.enabled", "false")
 	k := &appKeeper{}
 	now := time.Now()
-	k.keep(context.Background(), a.reloaded(t), now)
+	_ = k.keep(context.Background(), a.reloaded(t), now)
 	if n := starts(log); n != 0 {
 		t.Fatalf("opened for a routine that's off: %d", n)
 	}
@@ -137,17 +121,17 @@ func TestTheSchedulerKeepsAppsOpen(t *testing.T) {
 		t.Fatal(err)
 	}
 	touch(t, broken)
-	k.keep(context.Background(), a, now)
-	k.keep(context.Background(), a, now.Add(time.Minute))
+	_ = k.keep(context.Background(), a, now)
+	_ = k.keep(context.Background(), a, now.Add(time.Minute))
 	if n := starts(log); n != 1 {
 		t.Fatalf("started %d times, or tried again at once", n)
 	}
-	k.keep(context.Background(), a, now.Add(appRetry))
+	_ = k.keep(context.Background(), a, now.Add(appRetry))
 	if n := starts(log); n != 2 {
 		t.Fatalf("didn't try again: %d", n)
 	}
 	set("apps.keep-open", "false")
-	k.keep(context.Background(), a.reloaded(t), now.Add(3*appRetry))
+	_ = k.keep(context.Background(), a.reloaded(t), now.Add(3*appRetry))
 	if n := starts(log); n != 2 {
 		t.Fatalf("opened with apps.keep-open off: %d", n)
 	}
@@ -196,12 +180,12 @@ func TestWhatKeepsAnAppFromOpening(t *testing.T) {
 		name, text, fix string
 		change          func()
 	}{
-		{"missing", "its stream cal needs the app cal-app, which isn't installed", "autono apps add cal-app --from <folder>/app.yaml", func() {}},
-		{"untrusted", "its stream cal needs the app cal-app, which isn't trusted (not trusted yet)", "autono automations trust brief (it trusts cal-app too)",
+		{"missing", "the app cal-app isn't installed", "autono apps add cal-app --from <folder>/app.yaml", func() {}},
+		{"untrusted", "the app cal-app isn't trusted (not trusted yet)", "autono apps trust cal-app",
 			func() { addApp(t, a, "cal-app", "[ -e '"+marker+"' ]\n", "true\n", false) }},
-		{"untrusted, opened by hand", "its stream cal needs the app cal-app, which isn't trusted (not trusted yet)", "autono automations trust brief (it trusts cal-app too)",
+		{"untrusted, opened by hand", "the app cal-app isn't trusted (not trusted yet)", "autono apps trust cal-app",
 			func() { touch(t, marker) }},
-		{"trusted, not running", "its stream cal needs cal-app running", "autono apps open cal-app", func() {
+		{"trusted, not running", "the stream cal needs cal-app running", "autono apps open cal-app", func() {
 			_ = os.Remove(marker)
 			d, _ := a.FindExternalApp("cal-app")
 			if err := a.Trust(ExternalAppInstallation(d)); err != nil {
@@ -213,11 +197,11 @@ func TestWhatKeepsAnAppFromOpening(t *testing.T) {
 		c.change()
 		a = a.reloaded(t)
 		p := about()
-		if p.Text().String() != c.text || !strings.HasSuffix(p.Fix.String(), c.fix) || c.fix != "" && hook.problemOf(p).Stream == "" {
+		if p.What.String() != c.text || !strings.HasSuffix(p.Fix.String(), c.fix) {
 			t.Errorf("%s: %+v", c.name, p)
 		}
 	}
-	if ps := (Dependencies{{ExternalApp{"nowhere"}, false}}).Unmet(a); len(ps) != 1 || ps[0].Text().String() != "it needs the app nowhere, which isn't installed" {
+	if ps := a.held().unmet(Dependencies{{ExternalApp{"nowhere"}, false}}); len(ps) != 1 || ps[0].What.String() != "the app nowhere isn't installed" {
 		t.Errorf("a program's missing app: %+v", ps)
 	}
 }
@@ -233,10 +217,10 @@ func TestAShippedAppIsInstalledWhenFirstNeeded(t *testing.T) {
 	product.TemplatesDir = root
 	t.Cleanup(func() { product.TemplatesDir = was })
 	a := testApp(t)
-	if p := (ExternalApp{"imcp"}).Unmet(a, false); p != nil {
+	if p := a.held().blocking(ExternalApp{"imcp"}); p != nil {
 		t.Fatalf("an app its template installs is unmet: %+v", p)
 	}
-	if _, _, err := (ExternalApp{"imcp"}).Resolve(context.Background(), a, false, claim{}); err != nil {
+	if _, err := (ExternalApp{"imcp"}).Resolve(context.Background(), a, false, claim{}); err != nil {
 		t.Fatal(err)
 	}
 	recs, err := a.installStore().Load()
@@ -259,14 +243,14 @@ func TestTrustingAProgramTrustsTheAppItNeeds(t *testing.T) {
 	}
 	x, _ := a.Runnable("sync")
 	r, err := a.ReviewTrust(x)
-	v := x.ReviewView(a, r)
+	v := reviewOf(t, a, x, r)
 	if err != nil || !slices.Equal(r.Also, []string{"app cal-app"}) || len(v.Dependencies) != 1 || !v.Dependencies[0].TrustedToo || v.Dependencies[0].App.Start.Checksum == "" {
 		t.Fatalf("%v %+v", err, r)
 	}
 	if _, err := a.ApplyTrust(x, r, false); err != nil {
 		t.Fatal(err)
 	}
-	if why := a.AppView("cal-app").Untrusted; !why.IsZero() {
+	if why := ok(a.AppView("cal-app"))(t).Untrusted; !why.IsZero() {
 		t.Fatalf("the app it needs isn't trusted: %s", why)
 	}
 }
@@ -275,17 +259,17 @@ func TestAnUntrustedAppItNeedsAsksForAReview(t *testing.T) {
 	a := testApp(t)
 	addApp(t, a, "cal-app", "exit 1\n", "true\n", false)
 	x := trustedProgram(t, a, "sync", "needs: [cal-app]\n", "true\n")
-	if v := x.View(a, &runstatus.Status{}, time.Now()); v.Trusted || !v.Actions.Has("turn-on") || !strings.Contains(v.Untrusted.String(), "cal-app") {
+	if v := viewOf(t, a, x); v.Trusted || !v.Actions.Has("turn-on") || !strings.Contains(v.Untrusted.String(), "cal-app") {
 		t.Fatalf("a plain Turn On would trust cal-app unseen: %+v", v)
 	}
-	if r, err := a.ReviewTrust(x); err != nil || r.Trusted || len(x.ReviewView(a, r).Dependencies) != 1 || !x.ReviewView(a, r).Dependencies[0].TrustedToo {
+	if r, err := a.ReviewTrust(x); err != nil || r.Trusted || len(reviewOf(t, a, x, r).Dependencies) != 1 || !reviewOf(t, a, x, r).Dependencies[0].TrustedToo {
 		t.Fatalf("its review says it may run for real: %v %+v", err, r)
 	}
 	d, _ := a.FindExternalApp("cal-app")
 	if err := a.Trust(ExternalAppInstallation(d)); err != nil {
 		t.Fatal(err)
 	}
-	if v := x.View(a, &runstatus.Status{}, time.Now()); !v.Trusted || v.Actions.Has("turn-on") {
+	if v := viewOf(t, a, x); !v.Trusted || v.Actions.Has("turn-on") {
 		t.Fatalf("still asks for a review: %+v", v)
 	}
 }
@@ -311,22 +295,12 @@ func TestARunningScriptThatAnswersNeitherYesNorNoIsAnError(t *testing.T) {
 		t.Fatalf("opened on a broken answer: %v, %d starts", err, starts(log))
 	}
 	d, _ := a.FindExternalApp("cal-app")
-	if v := (ExternalApp{d.Name}).View(a); v.Running || v.RunningError == "" {
+	if v := ok(a.AppView(d.Name))(t); v.Running || v.RunningError == "" {
 		t.Fatalf("reported as an answer: %+v", v)
 	}
 }
 
-func TestAnAppWhoseRunningScriptDoesntAnswerIsLeftInSetup(t *testing.T) {
-	bridge := pluginapi.Plugin{Name: "bridge", Dependencies: []pluginapi.Dependency{pluginapi.App("bridge-app")}, InProcess: &pluginapi.InProcess{Serve: serving("bridge")}}
-	a := permApp(t, "", bridge)
-	writePrompt(t, a, "standup", "autonomator.servers: [bridge]\n")
-	addApp(t, a, "bridge-app", "exit 3\n", "true\n", true)
-	if st := appStep(t, a); st == nil || st.Done || st.State != "broken" || !strings.Contains(st.Why.String(), "neither 0 (running) nor 1") {
-		t.Fatalf("an app no one can tell is running counted as ready: %+v", st)
-	}
-}
-
-func TestAProblemIsSpokenFromItsPaths(t *testing.T) {
+func TestAProblemIsSaidOnceWhateverPathsLeadToIt(t *testing.T) {
 	imcp := pluginapi.Plugin{Name: "imcp", Dependencies: []pluginapi.Dependency{pluginapi.App("mail")}, InProcess: &pluginapi.InProcess{Serve: serving("imcp")}}
 	a := permApp(t, "", imcp)
 	w := addStream(t, a, "mail-watch", "executable: ./watch\nmode: live\nneeds: [mail]\n", "true\n")
@@ -338,18 +312,19 @@ func TestAProblemIsSpokenFromItsPaths(t *testing.T) {
 			t.Fatal(err)
 		}
 		var out []string
-		for _, p := range hook.Dependencies(a).Unmet(a) {
-			out = append(out, p.Text().String())
+		for _, p := range a.held().unmet(hook.Dependencies(a)) {
+			out = append(out, p.What.String())
 		}
 		return out
 	}
-	if got := said(); !slices.Equal(got, []string{"its plugin imcp and its stream mail-watch need the app mail, which isn't installed"}) {
+	if got := said(); !slices.Equal(got, []string{"the app mail isn't installed"}) {
 		t.Fatalf("one app on two paths: %q", got)
 	}
 	if err := a.SetEnabled(StreamInstallation(w), false); err != nil {
 		t.Fatal(err)
 	}
-	if got := said(); !slices.Equal(got, []string{"its plugin imcp needs the app mail, which isn't installed", "its stream mail-watch is paused"}) {
+	a.LoadInstallations()
+	if got := said(); !slices.Equal(got, []string{"the app mail isn't installed", "the stream mail-watch is paused"}) {
 		t.Fatalf("a paused stream's own list: %q", got)
 	}
 }
@@ -362,15 +337,15 @@ func TestAnUntrustedAppBehindAPausedStreamAsksForTurningOn(t *testing.T) {
 	if err := a.SetEnabled(StreamInstallation(w), false); err != nil {
 		t.Fatal(err)
 	}
+	a.LoadInstallations()
 	hook, err := a.Runnable("brief")
 	if err != nil {
 		t.Fatal(err)
 	}
-	if v := hook.View(a, &runstatus.Status{}, time.Now()); v.Trusted || !v.Actions.Has("turn-on") || !strings.Contains(v.Untrusted.String(), "cal-app") {
+	if v := viewOf(t, a, hook); v.Trusted || !v.Actions.Has("turn-on") || !strings.Contains(v.Untrusted.String(), "cal-app") {
 		t.Fatalf("a plain Turn On would trust the app behind its paused stream unseen: %+v", v)
 	}
-	_, steps, err := a.runnableSteps(nil)
-	if err != nil || len(steps) != 1 || !strings.Contains(steps[0].Why.String(), "cal-app") || a.isOn(hook) {
-		t.Fatalf("setup and the keeper see it trusted and on: %+v %v", steps, err)
+	if a.isOn(hook) {
+		t.Fatal("the keeper sees it trusted and on")
 	}
 }

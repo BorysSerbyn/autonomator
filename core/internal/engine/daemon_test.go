@@ -8,7 +8,6 @@ import (
 	"testing"
 	"time"
 
-	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/clock"
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/dispatch"
 	"github.com/BorysSerbyn/autonomator/core/internal/filelock"
 	"github.com/BorysSerbyn/autonomator/core/internal/occurrence"
@@ -16,7 +15,7 @@ import (
 	"github.com/BorysSerbyn/autonomator/core/internal/secrets"
 )
 
-func TestWhatTheSchedulerSees(t *testing.T) {
+func TestWhatTheDaemonSees(t *testing.T) {
 	dir := t.TempDir()
 	cfg, rd := filepath.Join(dir, "config.yaml"), filepath.Join(dir, "routines")
 	_ = os.MkdirAll(rd, 0o700)
@@ -34,6 +33,7 @@ func TestWhatTheSchedulerSees(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	a.OwnState()
 	all, _, _ := a.Runnables()
 	for _, x := range all {
 		_ = a.Trust(x)
@@ -54,8 +54,8 @@ func TestWhatTheSchedulerSees(t *testing.T) {
 	if s := setups["manual"]; !s.Enabled || s.NextRunAt != nil {
 		t.Errorf("manual-only routines have no next run: %+v", s)
 	}
-	if !setups["fresh"].TurnOn || setups["nofolder"].TurnOn || setups["typo"].TurnOn {
-		t.Fatalf("turn on: %+v", setups)
+	if s := setups["fresh"]; s.Health != runstatus.HealthError || len(s.Problems) != 1 || !s.Problems[0].Setup {
+		t.Fatalf("an untrusted routine that's on is a setup problem: %+v", s)
 	}
 	config := func(name string) (RunConfig, LLMConfig) {
 		t.Helper()
@@ -74,58 +74,86 @@ func TestWhatTheSchedulerSees(t *testing.T) {
 	}
 }
 
-func TestStopWaitingInDaemonQueue(t *testing.T) {
-	StopPolls(t, time.Millisecond)
+func TestStoppingARunWaitingForItsTurn(t *testing.T) {
 	a := testApp(t)
 	writePrompt(t, a, "first", "")
 	writePrompt(t, a, "second", "")
 	release := make(chan struct{})
 	defer close(release)
-	hook := func(name string, staleness time.Duration) clock.Hook {
-		return clock.Hook{Name: name, Trigger: occurrence.Trigger{Schedule: "20 9 * * *", Staleness: staleness}, On: true}
+	p := newPipeline(context.Background(), a)
+	p.disp.Run = func(context.Context, dispatch.Due) { <-release }
+	for _, name := range []string{"first", "second"} {
+		p.disp.Submit(context.Background(), dispatch.Due{Occurrence: occurrence.At(name, occurrence.Manual, time.Now()), Staleness: dispatch.NeverStale})
 	}
-	hooks := []clock.Hook{hook("first", time.Minute), hook("second", time.Hour)}
-	now := time.Date(2026, 11, 18, 8, 0, 0, 0, time.Local)
-	d := &dispatch.Dispatcher{Run: func(context.Context, dispatch.Due) { <-release }, Missed: func(dispatch.Due, time.Duration) {},
-		Now: func() time.Time { return now }}
-	c := &clock.Clock{StatePath: filepath.Join(t.TempDir(), "state.json"), Disp: d}
-	ctx, cancel := context.WithCancel(context.Background())
-	defer cancel()
-	tick := func() {
-		if err := c.Tick(ctx, hooks, now); err != nil {
-			t.Fatal(err)
-		}
+	waitOutcome(t, a, "second", runstatus.OutcomeQueued)
+	if out, err := p.stopAsked(context.Background(), "second"); err != nil || out.Outcome != runstatus.OutcomeStopped || !strings.Contains(out.Reason, "while waiting for its turn") {
+		t.Fatalf("stopped: %+v %v", out, err)
 	}
-	tick()
-	now = now.Add(80 * time.Minute)
-	tick()
-	done := make(chan struct{})
-	go func() { stopWaiting(ctx, a, d); close(done) }()
-	defer func() { cancel(); <-done }()
-	_ = a.RequestStop("second", false)
-	waitOutcome(t, a, "second", runstatus.OutcomeStopped)
-	if _, ok := d.Drop("second", time.Now()); ok {
+	if d := p.disp.Drop("second"); len(d) != 0 {
 		t.Fatal("still queued after being stopped")
+	}
+	if _, err := p.stopAsked(context.Background(), "second"); err == nil {
+		t.Fatal("stopped what isn't running")
 	}
 }
 
-func TestARunHoldingItsLockIsntInterrupted(t *testing.T) {
+func TestADaemonStartingEndsTheRunsItFindsGoing(t *testing.T) {
 	a := testApp(t)
 	writePrompt(t, a, "backup", "")
-	if err := runstatus.Record(a.Layout.RunStatus(), "backup", runstatus.Shown{Section: "routines", SectionTitle: "Routine", Noun: "routine", Icon: "clock"}, runstatus.Run{StartedAt: time.Now(), Outcome: runstatus.OutcomeRunning}, time.Now()); err != nil {
-		t.Fatal(err)
+	writePrompt(t, a, "sync", "")
+	recordRan(t, a, "backup", runstatus.Run{StartedAt: time.Now(), Outcome: runstatus.OutcomeRunning})
+	recordRan(t, a, "sync", runstatus.Run{StartedAt: time.Now(), Outcome: runstatus.OutcomeQueued})
+	a.recordInterrupted()
+	for name, why := range map[string]string{"backup": "during the run", "sync": "while the run waited for its turn"} {
+		if run := lastRunOf(a, name); run.Outcome != runstatus.OutcomeFailed || !strings.HasSuffix(run.Reason, why) {
+			t.Fatalf("%s: %+v", name, run)
+		}
 	}
-	lock, err := filelock.Take(a.Layout.HookLock("backup"), false)
+}
+
+func TestACommandAskingWhileTheDaemonStartsWaitsForItsAnswer(t *testing.T) {
+	a := testApp(t)
+	unlock, err := filelock.Lock(a.Layout.DaemonLock(), false)
 	if err != nil {
 		t.Fatal(err)
 	}
-	a.recordInterrupted(true)
-	if run := a.lastRun("backup"); run.Outcome != runstatus.OutcomeRunning {
-		t.Fatalf("a run still holding its lock was marked: %+v", run)
+	defer unlock()
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	ready := make(chan struct{})
+	close(ready)
+	answering := &daemonSocket{ready: ready, view: func(StatusQuery, *runstatus.Status) (*runstatus.Status, error) {
+		return &runstatus.Status{Summary: "listening"}, nil
+	},
+		latest: func() (*runstatus.Status, <-chan struct{}) { return nil, ctx.Done() }}
+	time.AfterFunc(300*time.Millisecond, func() {
+		if err := answering.listen(ctx, a.Layout.DaemonSocket()); err != nil {
+			t.Error(err)
+		}
+	})
+	if s := ok(a.Status(ctx, StatusQuery{}))(t); s.Summary != "listening" {
+		t.Fatalf("asked while the daemon started: %+v", s)
 	}
-	filelock.Drop(lock)
-	a.recordInterrupted(false)
-	if run := a.lastRun("backup"); run.Outcome != runstatus.OutcomeFailed || !strings.HasPrefix(run.Reason, "interrupted") {
-		t.Fatalf("a run whose lock was let go: %+v", run)
+}
+
+func TestASocketOutsideTheDataFolderIsInAFolderOnlyIOwn(t *testing.T) {
+	long := LayoutOf(filepath.Join(t.TempDir(), strings.Repeat("d", socketPathMax), "config.yaml"))
+	at := long.DaemonSocket()
+	t.Cleanup(func() { _ = os.RemoveAll(at.private) })
+	if err := os.Symlink(t.TempDir(), at.private); err != nil {
+		t.Fatal(err)
+	}
+	if err := (&daemonSocket{}).listen(t.Context(), at); err == nil {
+		t.Fatal("listened in a folder that's a link to another")
+	}
+	if _, err := at.Dial(); err == nil || !strings.Contains(err.Error(), "isn't this user's own") {
+		t.Fatalf("dialled through a folder that's a link to another: %v", err)
+	}
+	_ = os.Remove(at.private)
+	if err := (&daemonSocket{}).listen(t.Context(), at); err != nil {
+		t.Fatal(err)
+	}
+	if info, err := os.Stat(at.private); err != nil || info.Mode().Perm() != 0o700 {
+		t.Fatalf("its folder: %v %v", info, err)
 	}
 }

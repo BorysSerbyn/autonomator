@@ -27,12 +27,12 @@ type program struct {
 	stored hooks.Stored
 }
 
-func (p *program) memories() bool                                           { return false }
-func (p *program) called() string                                           { return "program" }
-func (p *program) stopGrace() time.Duration                                 { return p.p.StopGrace }
-func (p *program) unusable(*App) *problem.Problem                           { return nil }
-func (p *program) describe(a *App, v *HookFacts)                            { v.Program = programView(a, p.stored.Secret, p.p) }
-func (p *program) inspect(_ context.Context, a *App, _ *Hook, v *HookFacts) { p.describe(a, v) }
+func (p *program) memories() bool                                         { return false }
+func (p *program) called() string                                         { return "program" }
+func (p *program) stopGrace() time.Duration                               { return p.p.StopGrace }
+func (p *program) unusable(*App) *problem.Problem                         { return nil }
+func (p *program) describe(a *App, v *HookFacts)                          { v.Program = programView(a, p.stored.Secret, p.p) }
+func (p *program) inspect(context.Context, *App, *Automation, *HookFacts) {}
 
 func (p *program) secrets() []programs.Secret { return p.p.Secrets }
 
@@ -98,7 +98,7 @@ func (p *program) run(ctx context.Context, a *App, rc runContext) (*RunResult, e
 	}
 	inv := programs.Invocation{
 		Executable: p.p.Executable, Args: args, Dir: rc.cfg.WorkFolder,
-		Env: programs.Environment(home, a.Layout.Config(), vars), Log: rc.log, Inherit: rc.inherit, StopGrace: p.p.StopGrace,
+		Env: programs.Environment(home, a.Layout.Config(), vars), Log: rc.log, StopGrace: p.p.StopGrace,
 	}
 	if len(rc.events) > 0 {
 		f, err := eventFile(rc.events[len(rc.events)-1])
@@ -151,7 +151,7 @@ func (p *program) notify(a *App, rc runContext, lines []string) (notified, probl
 		case rc.dryRun:
 			notified = append(notified, "would notify: "+n.Title)
 		default:
-			_, err := addRunNotification(a.Layout, rc.x.Name(), rc.x.Section(), rc.id,
+			_, err := a.addRunNotification(rc.x.Name(), rc.x.Section(), rc.id,
 				pluginapi.Notice{Title: n.Title, Body: n.Body, URL: n.URL, Urgent: n.Urgent, Acknowledge: n.Acknowledge}, time.Now)
 			if errors.Is(err, notifications.ErrRunLimit) {
 				dropped++

@@ -3,18 +3,15 @@ package engine
 import (
 	"cmp"
 	"context"
-	"encoding/json"
 	"errors"
 	"fmt"
 	"maps"
-	"os"
 	"slices"
 	"strings"
 	"time"
 
-	"github.com/BorysSerbyn/autonomator/core/internal/said"
-
 	"github.com/BorysSerbyn/autonomator/core/internal/config"
+	"github.com/BorysSerbyn/autonomator/core/internal/notifications"
 	"github.com/BorysSerbyn/autonomator/core/internal/product"
 	"github.com/BorysSerbyn/autonomator/core/internal/remote"
 	"github.com/BorysSerbyn/autonomator/core/internal/runstatus"
@@ -39,13 +36,6 @@ func otherApp(h serve.Hello) string {
 	return h.App
 }
 
-type RemoteCache struct {
-	runstatus.Remote
-	Hello  *serve.Hello               `json:"hello,omitempty"`
-	Status *runstatus.Status          `json:"status,omitempty"`
-	Rows   map[string]json.RawMessage `json:"rows,omitempty"`
-}
-
 type RemoteAdded struct {
 	runstatus.Remote
 	AuthorizedKeys string `json:"authorizedKeys"`
@@ -56,34 +46,36 @@ type RemotesCheck struct {
 	AgentProblem string             `json:"agentProblem,omitempty"`
 }
 
+type followedAsked struct{}
+
+func (*followedAsked) answer(_ context.Context, g *graph) (any, error) {
+	out := []Followed{}
+	for _, n := range g.remoteNodes() {
+		out = append(out, n.followed())
+	}
+	return out, nil
+}
+
+func (a *App) Followed() []Followed {
+	all, _ := answered[[]Followed](a, &followedAsked{})
+	return all
+}
+
+func (a *App) FollowedOne(name string) Followed {
+	for _, f := range a.Followed() {
+		if f.Name == name {
+			return f
+		}
+	}
+	return Followed{Remote: runstatus.Remote{Name: name, State: runstatus.RemoteUnknown}}
+}
+
 func (a *App) Remotes() []runstatus.Remote {
 	out := []runstatus.Remote{}
 	for _, name := range a.RemoteNames() {
-		r := a.RemoteCache(name).Remote
+		r := a.FollowedOne(name).Remote
 		r.Destination, r.Command = a.Config.Remotes[name].Destination, a.Config.Remotes[name].Command
 		out = append(out, r)
-	}
-	return out
-}
-
-func (a *App) RemoteCache(name string) RemoteCache {
-	var c RemoteCache
-	b, err := os.ReadFile(a.Layout.RemoteCache(name))
-	if err != nil || json.Unmarshal(b, &c) != nil || c.State == "" {
-		return RemoteCache{Remote: runstatus.Remote{Name: name, State: runstatus.RemoteUnknown}}
-	}
-	c.Name = name
-	return c
-}
-
-func (c RemoteCache) ReadOnly() bool { return c.Hello != nil && c.Hello.ReadOnlyKey }
-
-func (a *App) RemoteCaches(list string) []RemoteCache {
-	out := []RemoteCache{}
-	for _, name := range a.RemoteNames() {
-		if c := a.RemoteCache(name); c.Rows[list] != nil {
-			out = append(out, c)
-		}
 	}
 	return out
 }
@@ -168,7 +160,10 @@ type checkedRemote struct {
 }
 
 func (a *App) CheckRemotes(ctx context.Context, name string) (RemotesCheck, error) {
-	out := RemotesCheck{Remotes: []runstatus.Remote{}, AgentProblem: a.AgentProblem()}
+	out := RemotesCheck{Remotes: []runstatus.Remote{}}
+	for _, f := range a.Followed() {
+		out.AgentProblem = cmp.Or(out.AgentProblem, f.Agent)
+	}
 	names := []string{name}
 	if name == "" {
 		names = a.RemoteNames()
@@ -180,6 +175,8 @@ func (a *App) CheckRemotes(ctx context.Context, name string) (RemotesCheck, erro
 	}
 	return out, nil
 }
+
+const remoteStatusWait = 30 * time.Second
 
 func (a *App) checkRemote(ctx context.Context, name string, r config.RemoteCore) checkedRemote {
 	info := runstatus.Remote{Name: name, Destination: r.Destination, Command: r.Command, State: runstatus.RemoteConnected}
@@ -195,69 +192,30 @@ func (a *App) checkRemote(ctx context.Context, name string, r config.RemoteCore)
 	}
 	defer func() { _ = c.Close() }()
 	info.App, info.Version = otherApp(c.Hello), c.Hello.Version
-	res, err := c.Do(ctx, "status", nil)
-	switch {
-	case err != nil:
-		info.State, info.Problem = runstatus.RemoteUnreachable, err.Error()
-	case res.Err() != nil:
-		info.Problem = "its status failed: " + res.Err().Error()
-	case !c.Hello.SchedulerAlive:
-		info.Problem = "its scheduler isn't running"
+	wait, cancel := context.WithTimeout(ctx, remoteStatusWait)
+	defer cancel()
+	for heard := true; heard; {
+		var m remote.Message
+		select {
+		case m, heard = <-c.Events():
+		case <-wait.Done():
+			heard = false
+		}
+		if m.Type == "status" {
+			return checkedRemote{Remote: info, executable: c.Hello.Executable}
+		}
 	}
+	info.State, info.Problem = runstatus.RemoteUnreachable, cmp.Or(c.Err(), wait.Err(), errors.New("it closed the session")).Error()
 	return checkedRemote{Remote: info, executable: c.Hello.Executable}
 }
 
-func (a *App) remoteFindings(ctx context.Context, remotes []runstatus.Remote) []Finding {
-	var out []Finding
-	for _, r := range remotes {
-		cfg, ok := a.Config.Remotes[r.Name]
-		if !ok {
-			continue
+func (a *App) ChangeFollowed(f Followed, notes ...notifications.Notification) error {
+	return a.own(func(g *graph) error {
+		n := g.remoteNode(f.Name)
+		if n == nil {
+			return errors.New("no remote " + f.Name)
 		}
-		r.Destination = cfg.Destination
-		f := Finding{Area: "remote", Subject: r.Name, Problem: runstatus.Problem{Text: r.Problem}}
-		down := runstatus.RemoteDown(r, time.Now())
-		switch {
-		case !down.IsZero():
-			f.Text, f.Says, f.FixSays = "", down, runstatus.RemoteFix(r)
-			if r.Problem != "" {
-				f.Says = said.T(down, ": "+r.Problem)
-			}
-			if agent := a.AgentProblem(); agent != "" && r.State == runstatus.RemoteUnreachable {
-				f.FixSays = said.T(agent+"; ", f.FixSays)
-			}
-			out = append(out, f)
-			continue
-		case r.Problem != "":
-			f.Warning = true
-			out = append(out, f)
-		}
-		out = append(out, remoteDoctor(ctx, r, cfg, a.remoteOtherApps())...)
-	}
-	return out
-}
-
-func remoteDoctor(ctx context.Context, r runstatus.Remote, cfg config.RemoteCore, otherApps bool) []Finding {
-	var theirs DoctorFacts
-	res, err := remote.Once(ctx, RemoteTransport(cfg, false), otherApps, "doctor", nil)
-	if err != nil || json.Unmarshal(res.Output, &theirs) != nil {
-		theirs.Findings = nil
-		for _, why := range r.Reasons {
-			theirs.Findings = append(theirs.Findings, Finding{Area: "remote", Subject: cmp.Or(why.Hook, why.Stream),
-				Problem: runstatus.Problem{Text: why.Text, Says: why.Says}, Warning: why.Health != runstatus.HealthError})
-		}
-	}
-	out := make([]Finding, 0, len(theirs.Findings))
-	for _, f := range theirs.Findings {
-		subject := r.Name
-		if f.Subject != "" {
-			subject += ":" + serve.Printable(f.Subject)
-		}
-		fix := said.T("on " + r.Name)
-		if f.Fix != "" {
-			fix = said.T("on " + r.Name + ": " + serve.Printable(f.Fix))
-		}
-		out = append(out, Finding{Area: serve.Printable(f.Area), Subject: subject, Problem: runstatus.Problem{Text: serve.Printable(f.Text), FixSays: fix}, Warning: f.Warning})
-	}
-	return out
+		n.change(func(st *remoteState) { st.followed, st.notes = f, notifications.File{Notifications: notes} })
+		return nil
+	})
 }

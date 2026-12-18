@@ -142,7 +142,7 @@ func newAppsAddCmd(update bool) *cobra.Command {
 					name, path, product.Command, name))
 			}
 			text := fmt.Sprintf("Updated the app %s (%s).", name, path)
-			if v := a.AppView(name); !v.Untrusted.IsZero() {
+			if v, err := a.AppView(name); err == nil && !v.Untrusted.IsZero() {
 				text += " It isn't trusted: " + views.Say(v.Untrusted)
 			}
 			return emit(cmd, out, text)
@@ -184,12 +184,17 @@ func newAppsTrustCmd() *cobra.Command {
 			if err != nil {
 				return err
 			}
-			view := func() any { return views.App(a.AppView(x.Name())) }
+			view := func() (any, error) {
+				v, err := a.AppView(x.Name())
+				return views.App(v), err
+			}
 			return trustFlow(cmd, a, x, trusting{yes: yes, check: check, what: "'s scripts to run", view: view,
-				describe: func() {
-					if !wantsJSON(cmd) {
-						describeExternalApp(cmd, views.App(a.AppView(x.Name())))
+				describe: func() error {
+					v, err := a.AppView(x.Name())
+					if err == nil && !wantsJSON(cmd) {
+						describeExternalApp(cmd, views.App(v))
 					}
+					return err
 				}})
 		}),
 	}
@@ -205,7 +210,7 @@ func newAppsOpenCmd() *cobra.Command {
 	cmd := &cobra.Command{
 		Use:   "open <app>",
 		Short: "Open an app with its start script, unless it's running, and wait for it",
-		Long: "The scheduler keeps the apps that " + edge.Nouns + " and streams that are on need open (apps.keep-open), and a " +
+		Long: "The daemon keeps the apps that " + edge.Nouns + " and streams that are on need open (apps.keep-open), and a " +
 			"run opens the apps it needs first; this opens one now. Its start script runs only once it's trusted.",
 		Args: cobra.ExactArgs(1),
 		RunE: withApp(func(cmd *cobra.Command, a *engine.App, args []string) error {

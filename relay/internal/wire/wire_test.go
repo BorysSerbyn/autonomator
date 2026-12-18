@@ -38,13 +38,16 @@ func example(t *testing.T, name string, v any) {
 }
 
 func TestTheExamplesRead(t *testing.T) {
-	var hello, status Message
+	var hello, status, rows Message
 	var list []HookView
 	var runs RunsPage
 	var run RunRecord
 	example(t, "hello.message.json", &hello)
 	example(t, "status.message.json", &status)
-	example(t, "automations-list.json", &list)
+	example(t, "rows.message.json", &rows)
+	if err := json.Unmarshal(rows.Rows["automations"], &list); err != nil {
+		t.Fatal(err)
+	}
 	example(t, "runs.json", &runs)
 	example(t, "runs-show.json", &run)
 	if hello.Hello == nil || !hello.Hello.ReadOnlyKey || hello.Hello.Protocol != serve.Protocol || status.Status == nil ||

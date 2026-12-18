@@ -75,15 +75,6 @@ var forgetInstall = forgetter{forget: func(a *App, d deletion) error {
 	return nil
 }}
 
-func (a *App) storeHaving(name string) Store {
-	for _, s := range stores {
-		if s.Exists(a, name) {
-			return s
-		}
-	}
-	return nil
-}
-
 func (a *App) installedHash(name string) (string, error) {
 	s := a.storeHaving(name)
 	if s == nil {
@@ -98,10 +89,15 @@ var shippedOnce = struct {
 	by   map[string][]templates.Template
 }{by: map[string][]templates.Template{}}
 
-func keepShipped() {
+func keepShipped() (forget func()) {
 	shippedOnce.Lock()
 	defer shippedOnce.Unlock()
 	shippedOnce.keep = true
+	return func() {
+		shippedOnce.Lock()
+		defer shippedOnce.Unlock()
+		shippedOnce.keep, shippedOnce.by = false, map[string][]templates.Template{}
+	}
 }
 
 func shipped() ([]templates.Template, error) {

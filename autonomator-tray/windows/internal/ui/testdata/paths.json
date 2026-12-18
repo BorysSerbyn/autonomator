@@ -2,9 +2,8 @@
   "config": "/home/me/.config/acme",
   "data": "/home/me/.local/share/acme",
   "automations": "/home/me/.config/acme/automations",
-  "runStatus": "",
   "history": "",
-  "notifications": "",
+  "state": "",
   "mcpChanges": "",
   "frontendLog": "",
   "sections": [
@@ -19,7 +18,7 @@
       "reviewHelp": "Review it, then turn it on",
       "noun": "automation",
       "staleTitle": "Not responding",
-      "staleText": "The scheduler isn't updating its status, so what's shown may be out of date."
+      "staleText": "The daemon isn't updating its status, so what's shown may be out of date."
     },
     {
       "name": "streams",
@@ -28,7 +27,7 @@
       "errorTitle": "Couldn't read the streams",
       "noun": "stream",
       "staleTitle": "Not responding",
-      "staleText": "The scheduler isn't updating its status, so what's shown may be out of date."
+      "staleText": "The daemon isn't updating its status, so what's shown may be out of date."
     },
     {
       "name": "notifications",
@@ -39,7 +38,7 @@
       "empty": "What the app and your automations tell you shows here.",
       "errorTitle": "Couldn't read notifications",
       "staleTitle": "Not responding",
-      "staleText": "The scheduler isn't updating its status, so what's shown may be out of date.",
+      "staleText": "The daemon isn't updating its status, so what's shown may be out of date.",
       "filters": [
         {
           "filter": "waiting",

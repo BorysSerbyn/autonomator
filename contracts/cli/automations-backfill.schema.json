@@ -145,10 +145,6 @@
     "warning": {
       "type": "string",
       "description": "Warning is why it may be held back but isn't: usage over the limit."
-    },
-    "log": {
-      "type": "string",
-      "description": "Log is where its runs' output goes; how it went is in run status\n(catchingUp while it runs), the run history and its notification."
     }
   },
   "additionalProperties": false,

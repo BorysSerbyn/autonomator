@@ -23,10 +23,10 @@ func notHere() error {
 	return errors.New("starting and stopping the app isn't implemented on " + runtime.GOOS + " yet")
 }
 
-func isSchedulerRunning(string) (bool, error) { return false, notHere() }
+func isDaemonRunning(string) (bool, error) { return false, notHere() }
 
-func startScheduler(string) error { return notHere() }
+func startDaemon(string) error { return notHere() }
 
-func stopScheduler(string) error { return notHere() }
+func stopDaemon(string) error { return notHere() }
 
 func stopFrontends(string, string, []int) (bool, error) { return false, nil }

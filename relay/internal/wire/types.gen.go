@@ -13,6 +13,7 @@ type Action struct {
 	Confirm *Confirm `json:"confirm,omitempty"`
 	Review  bool     `json:"review,omitempty"`
 	Help    string   `json:"help,omitempty"`
+	Setting string   `json:"setting,omitempty"`
 }
 
 type AgentResult struct {
@@ -108,7 +109,6 @@ type Fact struct {
 
 type HookView struct {
 	RunStatusEntry
-	Remote        string          `json:"remote,omitempty"`
 	RemoteState   string          `json:"remoteState,omitempty"`
 	Called        string          `json:"called"`
 	Path          string          `json:"path"`
@@ -259,16 +259,16 @@ type RunStatus struct {
 	UpdatedAt               time.Time          `json:"updatedAt"`
 	ValidUntil              *time.Time         `json:"validUntil,omitempty"`
 	Health                  string             `json:"health"`
-	SetupLeft               []string           `json:"setupLeft,omitempty"`
+	Setup                   int                `json:"setup,omitempty"`
 	PendingAcknowledgements int                `json:"pendingAcknowledgements,omitempty"`
+	Open                    RunStatusTarget    `json:"open"`
 	Waiting                 []RunStatusWaiting `json:"waiting,omitempty"`
 	Busy                    bool               `json:"busy"`
 	Summary                 string             `json:"summary,omitempty"`
-	Problem                 string             `json:"problem,omitempty"`
-	ProblemSays             Said               `json:"problemSays,omitzero"`
 	Entries                 []RunStatusEntry   `json:"routines"`
 	Reasons                 []RunStatusReason  `json:"reasons,omitempty"`
 	Remotes                 []RunStatusRemote  `json:"remotes,omitempty"`
+	Nodes                   []RunStatusNode    `json:"nodes,omitempty"`
 }
 
 type RunStatusCatchingUp struct {
@@ -280,24 +280,19 @@ type RunStatusCatchingUp struct {
 }
 
 type RunStatusEntry struct {
-	Name string `json:"name"`
+	Name   string `json:"name"`
+	Remote string `json:"remote,omitempty"`
 	RunStatusShown
-	Enabled       bool                 `json:"enabled"`
-	Problems      []RunStatusProblem   `json:"problems,omitempty"`
-	Stream        string               `json:"stream,omitempty"`
-	TurnOn        bool                 `json:"turnOn,omitempty"`
-	HealthResetAt *time.Time           `json:"healthResetAt,omitempty"`
-	NextRunAt     *time.Time           `json:"nextRunAt,omitempty"`
-	LastRun       *RunStatusRun        `json:"lastRun,omitempty"`
-	Gaps          int                  `json:"gaps,omitempty"`
-	GapsText      string               `json:"gapsText,omitempty"`
-	OldestGap     *RunStatusGap        `json:"oldestGap,omitempty"`
-	CatchingUp    *RunStatusCatchingUp `json:"catchingUp,omitempty"`
-	Health        string               `json:"health,omitempty"`
-	Summary       string               `json:"summary,omitempty"`
-	SummarySays   Said                 `json:"summarySays,omitzero"`
-	Target        RunStatusTarget      `json:"target"`
-	Running       bool                 `json:"running,omitempty"`
+	RunStatusRan
+	Enabled   bool               `json:"enabled"`
+	Problems  []RunStatusProblem `json:"problems,omitempty"`
+	Stream    string             `json:"stream,omitempty"`
+	NextRunAt *time.Time         `json:"nextRunAt,omitempty"`
+	GapsText  string             `json:"gapsText,omitempty"`
+	Health    string             `json:"health,omitempty"`
+	Summary   string             `json:"summary,omitempty"`
+	Target    RunStatusTarget    `json:"target"`
+	Running   bool               `json:"running,omitempty"`
 }
 
 type RunStatusGap struct {
@@ -311,44 +306,53 @@ type RunStatusGap struct {
 	Health     string    `json:"health,omitempty"`
 }
 
+type RunStatusNode struct {
+	Key      string            `json:"key"`
+	Name     string            `json:"name"`
+	Health   string            `json:"health"`
+	Held     bool              `json:"held,omitempty"`
+	Notifies bool              `json:"notifies,omitempty"`
+	Problems []RunStatusReason `json:"problems,omitempty"`
+	Unmet    []string          `json:"unmet,omitempty"`
+	Below    []string          `json:"below,omitempty"`
+	Target   RunStatusTarget   `json:"target"`
+}
+
 type RunStatusProblem struct {
-	Text      string `json:"text"`
-	Fix       string `json:"fix,omitempty"`
-	Says      Said   `json:"says,omitzero"`
-	FixSays   Said   `json:"fixSays,omitzero"`
-	Untrusted bool   `json:"untrusted,omitempty"`
-	Stream    string `json:"stream,omitempty"`
+	Text  string `json:"text"`
+	Fix   string `json:"fix,omitempty"`
+	Setup bool   `json:"setup,omitempty"`
+}
+
+type RunStatusRan struct {
+	LastRun    *RunStatusRun        `json:"lastRun,omitempty"`
+	Gaps       int                  `json:"gaps,omitempty"`
+	OldestGap  *RunStatusGap        `json:"oldestGap,omitempty"`
+	CatchingUp *RunStatusCatchingUp `json:"catchingUp,omitempty"`
 }
 
 type RunStatusReason struct {
 	RunStatusTarget
-	Text       string `json:"text"`
-	Detail     string `json:"detail,omitempty"`
-	Says       Said   `json:"says,omitzero"`
-	DetailSays Said   `json:"detailSays,omitzero"`
-	Health     string `json:"health"`
-	Failed     bool   `json:"failed,omitempty"`
+	Text   string `json:"text"`
+	Detail string `json:"detail,omitempty"`
+	Health string `json:"health"`
+	Failed bool   `json:"failed,omitempty"`
+	Setup  bool   `json:"setup,omitempty"`
 }
 
 type RunStatusRemote struct {
-	Name                  string            `json:"name"`
-	Destination           string            `json:"destination,omitempty"`
-	Command               string            `json:"command,omitempty"`
-	App                   string            `json:"app,omitempty"`
-	Version               string            `json:"version,omitempty"`
-	State                 string            `json:"state"`
-	Since                 time.Time         `json:"since,omitzero"`
-	LastSeen              *time.Time        `json:"lastSeen,omitempty"`
-	Problem               string            `json:"problem,omitempty"`
-	SchedulerAlive        bool              `json:"schedulerAlive"`
-	Health                string            `json:"health,omitempty"`
-	Reasons               []RunStatusReason `json:"reasons,omitempty"`
-	RowsRevision          int               `json:"rowsRevision"`
-	NotificationsRevision int               `json:"notificationsRevision"`
-	Notifications         int               `json:"notifications,omitempty"`
-	NotificationsWaiting  int               `json:"notificationsWaiting,omitempty"`
-	Busy                  bool              `json:"busy,omitempty"`
-	StateText             string            `json:"stateText,omitempty"`
+	Name        string            `json:"name"`
+	Destination string            `json:"destination,omitempty"`
+	Command     string            `json:"command,omitempty"`
+	App         string            `json:"app,omitempty"`
+	Version     string            `json:"version,omitempty"`
+	State       string            `json:"state"`
+	Since       time.Time         `json:"since,omitzero"`
+	Problem     string            `json:"problem,omitempty"`
+	Health      string            `json:"health,omitempty"`
+	Reasons     []RunStatusReason `json:"reasons,omitempty"`
+	Text        string            `json:"text,omitempty"`
+	StateText   string            `json:"stateText,omitempty"`
 }
 
 type RunStatusRun struct {

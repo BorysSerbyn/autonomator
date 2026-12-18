@@ -7,7 +7,7 @@ public typealias ClickOutput = Components.Schemas.ClickOutput
 extension RunStatus {
     public func routine(_ name: String) -> Components.Schemas.RunStatusEntry? { routines.first { $0.name == name } }
 
-    public static let supportedSchemaVersion = 3
+    public static let supportedSchemaVersion = 4
 
     public static func decode(_ data: Data) throws -> RunStatus {
         try CoreJSON.decoder().decode(RunStatus.self, from: data)

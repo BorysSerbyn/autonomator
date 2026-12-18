@@ -51,7 +51,6 @@ type Invocation struct {
 	Log        io.Writer
 	Stdin      string
 	Stdout     io.Writer
-	Inherit    []*os.File
 	StopGrace  time.Duration
 }
 
@@ -140,14 +139,7 @@ func Exec(ctx context.Context, inv Invocation) (*Execution, error) {
 		defer func() { _ = in.Close() }()
 		cmd.Stdin = in
 	}
-	procgroup.New(cmd)
-	if err := inherit(cmd, inv.Inherit); err != nil {
-		_ = r.Close()
-		_ = w.Close()
-		<-copied
-		return nil, err
-	}
-	startErr := cmd.Start()
+	startErr := procgroup.Start(cmd)
 	_ = w.Close()
 	if outW != nil {
 		_ = outW.Close()

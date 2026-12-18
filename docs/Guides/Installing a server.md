@@ -1,6 +1,6 @@
 Back to [[Home]]. See also [[Guides/Getting started|Getting started]], [[Guides/Remotes|Remotes]].
 
-A **server** is Autonomator with no menu bar app, tray or window: the CLI and the scheduler, on a Linux machine that's always on (a home server, a VPS). Its routines and hooks run whether or not anyone is logged in, and you see them from your desktop by adding the server as a remote ([[Guides/Remotes|Remotes]]).
+A **server** is Autonomator with no menu bar app, tray or window: the CLI and the daemon, on a Linux machine that's always on (a home server, a VPS). Its routines and hooks run whether or not anyone is logged in, and you see them from your desktop by adding the server as a remote ([[Guides/Remotes|Remotes]]).
 
 ## Requirements
 - Linux, x86-64 or ARM64, with a systemd user session (servers are Linux only)
@@ -13,18 +13,18 @@ In an SSH session with a terminal (`ssh -t`, so the installer can ask you things
 curl -fsSL https://github.com/BorysSerbyn/autonomator/releases/latest/download/install.sh | bash -s -- --server
 ```
 
-From a checkout, `./install.sh --server`. It installs the CLI and the scheduler (the systemd user unit `autono-scheduler.service`), with no tray and no app menu entry, asks which model backend routines run on, then offers to run setup. Without a terminal it asks nothing: run `autono setup` afterwards.
+From a checkout, `./install.sh --server`. It installs the CLI and the daemon (the systemd user unit `autono-daemon.service`), with no tray and no app menu entry, asks which model backend routines run on, then offers to run setup. Without a terminal it asks nothing: run `autono setup` afterwards.
 
 Updates keep it a server (automatic ones too). Running `install.sh` without `--server` turns it into a desktop, and `--server` over a desktop removes the tray.
 
 ## Keep it running
-A systemd user session ends when you log out, and the scheduler with it. To keep it running, and started when the machine boots, turn on lingering once (the installer says so while it's off):
+A systemd user session ends when you log out, and the daemon with it. To keep it running, and started when the machine boots, turn on lingering once (the installer says so while it's off):
 
 ```sh
 sudo loginctl enable-linger $USER
 ```
 
-`autono status` says whether the scheduler is running; its log is in the journal (`journalctl --user -u autono-scheduler`).
+`autono status` says whether the daemon is running; its log is in the journal (`journalctl --user -u autono-daemon`).
 
 ## Set it up
 `autono setup` runs in the terminal, as on a desktop ([[Guides/Getting started#Set it up|Set it up]]). Everything else is done in the server's own terminal, over SSH, with the same commands: adding routines and plugins, trusting and turning them on, settings. Your desktop can see, run, stop, pause and resume them, but not add or trust them.
