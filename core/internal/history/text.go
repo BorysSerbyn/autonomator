@@ -68,15 +68,18 @@ func (e *Entry) WriteText(w io.Writer) {
 		fmt.Fprintf(w, "  evidence  %s\n", r.Evidence)
 	}
 	if len(r.Calls) > 0 {
-		writeCalls(w, r.Calls)
+		writeCalls(w, r.Calls, r.CallsNotKept)
 	}
 	if text := strings.TrimSpace(r.Text); text != "" {
 		fmt.Fprintf(w, "\n%s\n", text)
 	}
 }
 
-func writeCalls(w io.Writer, calls []llm.Call) {
-	fmt.Fprintf(w, "\ntool calls (%d):\n", len(calls))
+func writeCalls(w io.Writer, calls []llm.Call, notKept int) {
+	fmt.Fprintf(w, "\ntool calls (%d):\n", notKept+len(calls))
+	if notKept > 0 {
+		fmt.Fprintf(w, "  [the first %d aren't kept]\n", notKept)
+	}
 	for i, c := range calls {
 		at := ""
 		if c.At != nil {
@@ -90,7 +93,10 @@ func writeCalls(w io.Writer, calls []llm.Call) {
 			kind = " [write]"
 		}
 		args, _ := json.Marshal(c.Args)
-		fmt.Fprintf(w, "  %d. %s%s%s %s\n", i+1, at, c.Tool, kind, args)
+		if c.ArgsSize > 0 {
+			args = fmt.Appendf(nil, "[arguments not kept: %d bytes]", c.ArgsSize)
+		}
+		fmt.Fprintf(w, "  %d. %s%s%s %s\n", notKept+i+1, at, c.Tool, kind, args)
 		out, label := c.Result, "→"
 		if c.Error != "" {
 			out, label = c.Error, "✗"

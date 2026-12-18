@@ -21,13 +21,14 @@ type appNode struct {
 	usage   atomic.Pointer[usage.Report]
 	release atomic.Pointer[update.Reading]
 	woke    atomic.Pointer[time.Time]
+	spent   atomic.Pointer[spent]
 	coreNotes
 	below               []Node
 	paused              []*automation
 	owned               []hookOwner
 	checkingPermissions *Hook
 	readingLoginPath    *Hook
-	findingGaps         *Hook
+	readingRuns         *Hook
 	streams             []streams.Run
 }
 
@@ -85,15 +86,14 @@ func (b *backendReading) choose() said.Text {
 	return t
 }
 
-var measureUsage = func(ctx context.Context, a *App) (usage.Report, error) { return a.Usage(ctx, time.Now()) }
+type spend struct {
+	usage.Run
+	Backend string
+}
 
-func readUsage(ctx context.Context, a *App, n Node) error {
-	r, err := measureUsage(ctx, a)
-	if err != nil {
-		return err
-	}
-	n.(*appNode).usage.Store(&r)
-	return nil
+type spent struct {
+	window time.Duration
+	runs   []spend
 }
 
 func (*appNode) Name() string             { return "" }

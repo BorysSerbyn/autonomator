@@ -222,7 +222,7 @@ type Entry struct {
 }
 
 type Run struct {
-	ID           string     "json:\"id,omitempty\" desc:\"ID is the run's history ID, \\\"<name>/<started>\\\" (as `runs show` takes it),\\ne.g. \\\"standup/2026-11-19T092022\\\".\""
+	ID           string     "json:\"id,omitempty\" desc:\"ID is the run's history ID, \\\"<name>/<started>\\\" (as `runs show` takes it),\\ne.g. \\\"standup/2026-11-19T172022Z\\\" (its start in UTC).\""
 	Hook         string     `json:"routine,omitempty"`
 	Origin       string     `json:"origin,omitempty" desc:"Origin is what started the run: \"schedule\", \"manual\", \"backfill\" (a\ncatch-up of one on a schedule, as of its occurrence's time) or\n\"event\" (one on events)."`
 	OccurrenceID string     `json:"occurrenceId,omitempty" desc:"OccurrenceID identifies the occurrence, e.g. \"schedule:2026-11-19T09:20:00\"."`

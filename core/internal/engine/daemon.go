@@ -78,12 +78,16 @@ func (a *App) Daemon(ctx context.Context) error {
 	pl := newPipeline(ctx, a)
 	pl.wake = wake.poke
 	a.streamStates = pl.runner.States
-	pl.runNowAndWait(ctx, live.top().readingLoginPath, live.top().findingGaps)
+	pl.runNowAndWait(ctx, live.top().readingLoginPath, live.top().readingRuns)
 	gatherers := live.top().gatheringHooks()
 	live.checkPermissions()
 	permissionsAsked := newPermissionRequests(ctx, live, func() { pl.runNowAndWait(ctx, live.top().checkingPermissions) })
 	go keepAlive(ctx, judged)
-	asked.load, asked.judge, asked.view, asked.latest, asked.changed = load, judged.judge, judged.view, judged.now, changed.poke
+	asked.load, asked.judge, asked.view, asked.latest, asked.changed = load, judged.judge, judged.view, judged.now, func(ctx context.Context) {
+		live.readSignIns(ctx)
+		pl.runNowAndWait(ctx, live.top().readingRuns)
+		changed.poke()
+	}
 	asked.gatherAll = func(ctx context.Context) { pl.runNowAndWait(ctx, gatherers...) }
 	asked.apply, asked.run, asked.requestPermission, asked.stop, asked.catchUp, asked.dismissStream = a.change, pl.runAsked, permissionsAsked.request, pl.stopAsked, pl.catchUp, pl.dismissStream
 	asked.answerOf = func(ctx context.Context, q question) (any, error) { return q.answer(ctx, a.held()) }
@@ -128,11 +132,6 @@ func (a *App) recordInterrupted() {
 		return
 	}
 	for name, r := range f.Hooks {
-		if r.CatchingUp != nil {
-			if err := a.change(&catchingUp{Name: name}); err != nil {
-				logf("%s: %v", name, err)
-			}
-		}
 		run, now := r.LastRun, time.Now()
 		if run == nil || run.Outcome != runstatus.OutcomeRunning && run.Outcome != runstatus.OutcomeQueued {
 			continue
@@ -148,8 +147,7 @@ func (a *App) recordInterrupted() {
 		if run.For != nil {
 			run.Occurrence = occurrence.Key(*run.For)
 		}
-		writeStatus(a, name, archive(a, *run, nil, nil))
-		afterRecord(a, name, nil, nil)
+		archive(a, *run, nil, nil)
 	}
 }
 
@@ -254,7 +252,7 @@ func (p *pass) add(x *Automation, rd Readiness) {
 	}
 	h := rd.node.hook
 	p.given[h.Name] = true
-	p.clocked = append(p.clocked, clock.Hook{Name: h.Name, Trigger: h.Trigger().Trigger, On: on, Keep: rd.Config.kept(), Parallel: !h.Queued()})
+	p.clocked = append(p.clocked, clock.Hook{Name: h.Name, Trigger: h.Trigger().Trigger, On: on, Keep: rd.Config.gapWindow(), Parallel: !h.Queued()})
 	if hears := h.Trigger().On; on && hears != nil {
 		p.listening[hears.Stream] = append(p.listening[hears.Stream], rd.node)
 	}

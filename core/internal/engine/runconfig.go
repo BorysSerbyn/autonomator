@@ -56,7 +56,7 @@ func (c RunConfig) Next(hook string, now time.Time) *time.Time {
 	return &at
 }
 
-func (c RunConfig) kept() time.Duration {
+func (c RunConfig) gapWindow() time.Duration {
 	if !c.StandsAlone {
 		return 0
 	}

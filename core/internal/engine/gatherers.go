@@ -47,7 +47,7 @@ func (g *graph) gathering(l Layout, load func() error) *graph {
 	top := g.top()
 	watching := watchingInstallations(l)
 	top.streams = []streams.Run{watching}
-	top.findingGaps = newHook("find gaps", Trigger{On: &hooks.On{Stream: readingInstallations}, Trigger: occurrence.Trigger{Schedule: occurrence.Schedule("@every " + GapsRefresh.String()), Staleness: GapsRefresh, Batch: true}}, task(findGaps), false)
+	top.readingRuns = newHook("read the runs", Trigger{On: &hooks.On{Stream: readingInstallations}, Trigger: occurrence.Trigger{Staleness: dispatch.NeverStale, Batch: true}}, task(readRuns), false)
 	top.readingLoginPath = every("read the login shell's PATH", time.Hour, task(readLoginPath))
 	top.checkingPermissions = checking("permissions", time.Minute, task(func(context.Context, *App) error { g.checkPermissions(); return nil }))
 	top.owned = []hookOwner{
@@ -60,7 +60,7 @@ func (g *graph) gathering(l Layout, load func() error) *graph {
 		newGatherer(every(readingMCPConnection, 5*time.Minute, task(func(ctx context.Context, a *App) error { return g.mcpConnection().read(ctx, a) }))),
 		newGatherer(checking("the SSH agent", 5*time.Minute, task(func(context.Context, *App) error { g.readSSHAgent(); return nil }))),
 		newGatherer(top.readingLoginPath),
-		newGatherer(top.findingGaps),
+		newGatherer(top.readingRuns),
 		newGatherer(every(readingRelease, time.Hour, &kindCheck{kind: appKey, check: readRelease, g: g})),
 	}
 	return g
@@ -68,10 +68,13 @@ func (g *graph) gathering(l Layout, load func() error) *graph {
 
 func (gt *kindCheck) Missed(*App, dispatch.Due, time.Duration) {}
 
-func (gt *kindCheck) Run(ctx context.Context, _ *App, d dispatch.Due, _ func(runstatus.Run)) *runstatus.Run {
-	started := time.Now()
-	err := gt.gather(ctx, gt.g.current(), d.Occurrence.Origin() != occurrence.Manual)
-	return new(runOutcome(started, time.Now(), nil, err))
+func (gt *kindCheck) Run(ctx context.Context, _ *App, d dispatch.Due, note func(runstatus.Run)) {
+	started, a := time.Now(), gt.g.current()
+	err := gt.gather(ctx, a, d.Occurrence.Origin() != occurrence.Manual)
+	if now := gt.g.current(); now != a && ctx.Err() == nil {
+		err = gt.gather(ctx, now, d.Occurrence.Origin() != occurrence.Manual)
+	}
+	note(runOutcome(started, time.Now(), nil, err))
 }
 
 func (gt *kindCheck) gather(ctx context.Context, a *App, scheduled bool) error {

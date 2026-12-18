@@ -4,10 +4,15 @@ import (
 	"fmt"
 	"io"
 	"os"
+	"sync"
 	"time"
 )
 
+var logging sync.Mutex
+
 func logf(format string, args ...any) {
+	logging.Lock()
+	defer logging.Unlock()
 	fmt.Fprintf(os.Stderr, "%s %s\n", time.Now().Format("2006-01-02 15:04:05"), fmt.Sprintf(format, args...))
 }
 

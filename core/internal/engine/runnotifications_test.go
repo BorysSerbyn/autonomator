@@ -1,8 +1,10 @@
 package engine
 
 import (
+	"fmt"
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 	"time"
 
@@ -58,5 +60,31 @@ func TestANotificationOfARunOnEventsSaysItsRoutine(t *testing.T) {
 	}
 	if n, err := ok(a.Notifications())(t).Get(id); err != nil || n.Hook != "scout" {
 		t.Fatalf("%+v %v", n, err)
+	}
+}
+
+func TestAnAutomationAsksOnlySoManyWaitingNotifications(t *testing.T) {
+	a := testApp(t)
+	x := writePrompt(t, a, "scout", "autonomator.schedule: \"0 9 * * *\"\n")
+	if err := a.SetEnabled(x, true); err != nil {
+		t.Fatal(err)
+	}
+	var ids []string
+	for i := range notifications.MaxWaiting + 1 {
+		h := &host{a: a, run: plugins.Run{Run: pluginapi.Run{Hook: "scout", ID: fmt.Sprintf("scout/2026-11-23T09000%d", i)}}}
+		id, err := h.Notify(pluginapi.Notice{Title: "Reply to Ana", Body: "in #team", Acknowledge: true})
+		if (err != nil) != (i == notifications.MaxWaiting) {
+			t.Fatalf("ask %d: %v", i, err)
+		}
+		ids = append(ids, id)
+	}
+	if e := entryOf(t, a, "scout"); !strings.Contains(e.Summary, "can't ask for more") {
+		t.Fatalf("no problem: %+v", e)
+	}
+	if _, err := a.Acknowledge(ids[:1], false, time.Now()); err != nil {
+		t.Fatal(err)
+	}
+	if e := entryOf(t, a, "scout"); strings.Contains(e.Summary, "can't ask for more") {
+		t.Fatalf("still: %+v", e)
 	}
 }

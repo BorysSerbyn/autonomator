@@ -86,8 +86,8 @@ In the menu bar app: **Run Now** and **Stop**. Running by hand ignores the sched
 ```sh
 autono runs                                    # recent runs: when, origin, outcome, why
 autono runs digest --since 7d
-autono runs show digest/2026-11-19T092022        # one run: inputs, tool calls, writes, tokens, final text
-autono runs show digest/2026-11-19T092022 --open # as a readable report
+autono runs show digest/2026-11-19T172022Z       # one run: inputs, tool calls, writes, tokens, final text
+autono runs show digest/2026-11-19T172022Z --open # as a readable report
 ```
 
 In the menu bar app: the routine's **Runs** tab. Outcomes are `success`, `failed`, `needs-reauth`, `missed`, `skipped` (over the usage limit) and `stopped`. History is kept for `history.retention-days` (90 by default).

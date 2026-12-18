@@ -100,7 +100,11 @@ var Registry = []Setting{
 	},
 	{
 		Key: "history.retention-days", Type: TypeInt, Default: 90, Min: ptr(1), Unit: "days",
-		Description: "How long run history and logs are kept.",
+		Description: "How long run history and logs are kept (an automation whose runs stand alone keeps those in its catch-up-window besides).",
+	},
+	{
+		Key: "history.max-runs", Type: TypeInt, Default: 10000, Min: ptr(100), Unit: "runs",
+		Description: "How many runs of each automation history keeps, the newest (one whose runs stand alone keeps those in its catch-up-window besides).",
 	},
 	{
 		Key: "notifications.max-kept", Type: TypeInt, Default: 200, Min: ptr(50), Unit: "notifications",

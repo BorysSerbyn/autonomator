@@ -28,7 +28,7 @@ func newRunsCmd() *cobra.Command {
 		Annotations: readOnly(),
 		Short:       "List past runs (which ran, how they ended and why), newest first",
 		Example: "  " + product.Command + " runs\n  " + product.Command + " runs standup --since 7d\n" +
-			"  " + product.Command + " runs show standup/2026-11-19T092022",
+			"  " + product.Command + " runs show standup/2026-11-19T172022Z",
 		Args: cobra.MaximumNArgs(1),
 		RunE: withApp(func(cmd *cobra.Command, a *engine.App, args []string) error {
 			page, err := listRuns(cmd, a, args, remoteName, func(f history.Filter) (history.RunsPage, error) {

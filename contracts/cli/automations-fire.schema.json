@@ -82,7 +82,11 @@
           "description": "Server is the server offering it (absent for report_outcome)."
         },
         "args": {
-          "type": "object"
+          "type": "object",
+          "description": "Args are its arguments; absent past CallArgsCap, when ArgsSize is their\nsize in bytes."
+        },
+        "argsSize": {
+          "type": "integer"
         },
         "write": {
           "type": "boolean",
@@ -168,7 +172,11 @@
         "$ref": "#/$defs/ToolCall"
       },
       "type": "array",
-      "description": "Calls are every tool call, in order."
+      "description": "Calls are its tool calls, in order: the newest MaxCalls of them."
+    },
+    "callsNotKept": {
+      "type": "integer",
+      "description": "CallsNotKept is how many of its first calls weren't kept, past MaxCalls."
     },
     "dryRun": {
       "type": "boolean"

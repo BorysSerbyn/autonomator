@@ -18,7 +18,11 @@
             "$ref": "#/$defs/ToolCall"
           },
           "type": "array",
-          "description": "Calls are every tool call, in order."
+          "description": "Calls are its tool calls, in order: the newest MaxCalls of them."
+        },
+        "callsNotKept": {
+          "type": "integer",
+          "description": "CallsNotKept is how many of its first calls weren't kept, past MaxCalls."
         },
         "dryRun": {
           "type": "boolean"
@@ -239,7 +243,11 @@
           "description": "Server is the server offering it (absent for report_outcome)."
         },
         "args": {
-          "type": "object"
+          "type": "object",
+          "description": "Args are its arguments; absent past CallArgsCap, when ArgsSize is their\nsize in bytes."
+        },
+        "argsSize": {
+          "type": "integer"
         },
         "write": {
           "type": "boolean",
@@ -313,7 +321,7 @@
   "properties": {
     "id": {
       "type": "string",
-      "description": "ID is the run's history ID, \"\u003cname\u003e/\u003cstarted\u003e\" (as `runs show` takes it),\ne.g. \"standup/2026-11-19T092022\"."
+      "description": "ID is the run's history ID, \"\u003cname\u003e/\u003cstarted\u003e\" (as `runs show` takes it),\ne.g. \"standup/2026-11-19T172022Z\" (its start in UTC)."
     },
     "routine": {
       "type": "string"
@@ -416,7 +424,11 @@
         "$ref": "#/$defs/Event"
       },
       "type": "array",
-      "description": "Events are what a run on events was for: the event (a batch: the\nevents) its stream printed, or the sample it was run with."
+      "description": "Events are what a run on events was for: the event (a batch: the\nevents) its stream printed, or the sample it was run with; a batch's\nnewest, up to EventsCap of them."
+    },
+    "eventsNotKept": {
+      "type": "integer",
+      "description": "EventsNotKept is how many of a batch's oldest events weren't kept, past EventsCap."
     }
   },
   "additionalProperties": false,

@@ -120,6 +120,18 @@ func Sorted(list []Notification) []Notification {
 
 var ErrRunLimit = errors.New("too many notifications for one run")
 
+const MaxWaiting = 20
+
+func (f *File) WaitingFor(hook string) int {
+	n := 0
+	for _, x := range f.Notifications {
+		if x.Waiting() && x.Hook == hook {
+			n++
+		}
+	}
+	return n
+}
+
 func New(n Notification, now time.Time) Notification {
 	if n.Action == "" {
 		n.Target = n.Aimed("show-app")
@@ -141,6 +153,9 @@ func (f *File) Add(n Notification, keep Keep, limit int) error {
 		if count >= limit {
 			return fmt.Errorf("%w: a run may ask for %d", ErrRunLimit, limit)
 		}
+	}
+	if n.Waiting() && f.WaitingFor(n.Hook) >= MaxWaiting {
+		return fmt.Errorf("%d notifications of %s are waiting to be acknowledged: it can't ask for more until some are", MaxWaiting, n.Hook)
 	}
 	i := len(f.Notifications)
 	for i > 0 && f.Notifications[i-1].At.After(n.At) {

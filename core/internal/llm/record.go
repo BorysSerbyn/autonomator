@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"regexp"
+	"slices"
 	"strings"
 	"time"
 	"unicode/utf8"
@@ -14,12 +15,15 @@ import (
 const (
 	CallResultCap = 4 << 10
 	RunResultCap  = 64 << 10
+	CallArgsCap   = 16 << 10
+	MaxCalls      = 200
 )
 
 type Call struct {
 	Tool        string         `json:"tool" desc:"Tool is the prompt's name for it (server/tool when it names the\nserver); report_outcome for the prompt's report."`
 	Server      string         `json:"server,omitempty" desc:"Server is the server offering it (absent for report_outcome)."`
-	Args        map[string]any `json:"args"`
+	Args        map[string]any `json:"args" desc:"Args are its arguments; absent past CallArgsCap, when ArgsSize is their\nsize in bytes."`
+	ArgsSize    int            `json:"argsSize,omitempty"`
 	Write       bool           `json:"write" desc:"Write is whether the tool can change things (not read-only): such\ncalls are intercepted in dry runs, and are also listed in Writes."`
 	At          *time.Time     `json:"at,omitempty" desc:"At is when it was made."`
 	Result      string         `json:"result,omitempty" desc:"Result is what the tool returned (its text; other content as a\nplaceholder), clipped (Truncated) past CallResultCap, or past what's\nleft of RunResultCap; absent when it failed or returned nothing."`
@@ -28,8 +32,12 @@ type Call struct {
 	ResultSize  int            `json:"resultSize,omitempty"`
 	Intercepted bool           `json:"intercepted,omitempty" desc:"Intercepted is a write a dry run didn't make (it counts as done)."`
 	Clipped     string         `json:"clipped,omitempty" desc:"Clipped says, in words, how much of a clipped Result (or Error) was\nkept; set where a record is shown, never kept in it."`
+}
 
-	ended bool
+type callRef struct {
+	n     int
+	tool  string
+	write bool
 }
 
 type callEnd struct {
@@ -38,51 +46,88 @@ type callEnd struct {
 	reauth      error
 }
 
-func (r *Result) startCall(tool, server string, args map[string]any, isWrite bool) int {
+type lastWrite struct {
+	tool string
+	call int
+	err  string
+}
+
+func (r *Result) startCall(tool, server string, args map[string]any, isWrite bool) callRef {
 	r.mu.Lock()
 	defer r.mu.Unlock()
 	now := time.Now()
-	kept := redactArgs(args)
+	kept, size := cappedArgs(redactArgs(args))
+	ref := callRef{n: r.ToolCalls, tool: tool, write: isWrite}
 	r.ToolCalls++
-	r.Calls = append(r.Calls, Call{Tool: tool, Server: server, Args: kept, Write: isWrite, At: &now})
-	call := len(r.Calls) - 1
+	r.Calls = append(r.Calls, Call{Tool: tool, Server: server, Args: kept, ArgsSize: size, Write: isWrite, At: &now})
 	if isWrite {
 		r.Writes = append(r.Writes, Write{Tool: tool, Server: server, Args: kept})
-		r.writeOf = append(r.writeOf, call)
+		r.writeOf = append(r.writeOf, ref.n)
+		if i := r.lastWriteOf(tool); i >= 0 {
+			r.lastWrites[i] = lastWrite{tool: tool, call: ref.n}
+		} else {
+			r.lastWrites = append(r.lastWrites, lastWrite{tool: tool, call: ref.n})
+		}
 	}
-	return call
+	if len(r.Calls) > MaxCalls {
+		if r.Calls[0].Write {
+			r.Writes, r.writeOf = r.Writes[1:], r.writeOf[1:]
+		}
+		r.Calls = r.Calls[1:]
+		r.CallsNotKept++
+	}
+	return ref
 }
 
-func (r *Result) endCall(call int, e callEnd) {
+func (r *Result) endCall(ref callRef, e callEnd) {
 	r.mu.Lock()
 	defer r.mu.Unlock()
-	c := &r.Calls[call]
-	c.ended, c.Intercepted = true, e.intercepted
-	if e.err != "" {
-		text := Redact(e.err)
-		if len(text) > CallResultCap {
-			c.Truncated, c.ResultSize = true, len(text)
-			text = clip(text, CallResultCap)
-		}
-		c.Error = text
-	} else if e.result != "" {
-		text := Redact(e.result)
-		limit := min(CallResultCap, max(RunResultCap-r.kept, 0))
-		if len(text) > limit {
-			c.Truncated, c.ResultSize = true, len(text)
-			text = clip(text, limit)
-		}
-		r.kept += len(text)
-		c.Result = text
-	}
-	for i, at := range r.writeOf {
-		if at == call {
-			r.Writes[i].Error = c.Error
-		}
-	}
 	if e.reauth != nil && r.reauth == nil {
 		r.reauth = e.reauth
 	}
+	errText, errSize := clipped(Redact(e.err), CallResultCap)
+	if i := r.lastWriteOf(ref.tool); ref.write && i >= 0 && r.lastWrites[i].call == ref.n {
+		r.lastWrites[i].err = errText
+	}
+	if errText == "" && !slices.Contains(r.succeeded, ref.tool) {
+		r.succeeded = append(r.succeeded, ref.tool)
+	}
+	i := ref.n - r.CallsNotKept
+	if i < 0 {
+		return
+	}
+	c := &r.Calls[i]
+	c.Intercepted = e.intercepted
+	if errText != "" {
+		c.Error, c.Truncated, c.ResultSize = errText, errSize > 0, errSize
+	} else if e.result != "" {
+		text, size := clipped(Redact(e.result), min(CallResultCap, max(RunResultCap-r.resultBytes, 0)))
+		r.resultBytes += len(text)
+		c.Result, c.Truncated, c.ResultSize = text, size > 0, size
+	}
+	for j, at := range r.writeOf {
+		if at == ref.n {
+			r.Writes[j].Error = c.Error
+		}
+	}
+}
+
+func (r *Result) lastWriteOf(tool string) int {
+	return slices.IndexFunc(r.lastWrites, func(w lastWrite) bool { return w.tool == tool })
+}
+
+func clipped(text string, limit int) (string, int) {
+	if len(text) <= limit {
+		return text, 0
+	}
+	return clip(text, limit), len(text)
+}
+
+func cappedArgs(args map[string]any) (map[string]any, int) {
+	if b, err := json.Marshal(args); err == nil && len(b) > CallArgsCap {
+		return nil, len(b)
+	}
+	return args, 0
 }
 
 func clip(s string, n int) string {

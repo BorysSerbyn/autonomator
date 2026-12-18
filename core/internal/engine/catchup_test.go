@@ -20,6 +20,7 @@ func hourlyGaps(t *testing.T, a *App, name string, n int) []string {
 	hour := time.Now().Truncate(time.Hour)
 	on := occurrence.Listening{Schedule: "0 * * * *", Since: hour.Add(-time.Duration(n)*time.Hour - time.Minute)}
 	turnOn(t, a, name, string(on.Schedule), on.Since)
+	readGapsAt(t, a, time.Now())
 	var occ []string
 	for o := range on.Replay("x", hour.Add(-time.Nanosecond)) {
 		occ = append(occ, o.Key())
@@ -61,6 +62,7 @@ func TestCatchUpOnEventsReplaysAndStaysGreen(t *testing.T) {
 		}
 		record(a, occurrence.Of("notes", occurrence.OnEvent, ev), runstatus.Run{StartedAt: time.Now(), Outcome: outcome})
 	}
+	readRunsNow(t, a)
 	if e := entryOf(t, a, "notes"); e.Gaps != 2 || e.Health != runstatus.HealthError || e.Summary != "the stream cal isn't installed" {
 		t.Fatalf("before: %+v", e)
 	}
@@ -99,6 +101,7 @@ func TestBackfill(t *testing.T) {
 	x := writePrompt(t, a, "sheet", "autonomator.schedule: \"0 9,17 * * *\"\nautonomator.each-run: stands-alone\n")
 	now := time.Now()
 	turnOn(t, a, "sheet", "0 9,17 * * *", now)
+	readGapsAt(t, a, now)
 	d := now.AddDate(0, 0, -3)
 	day := time.Date(d.Year(), d.Month(), d.Day(), 0, 0, 0, 0, time.Local)
 	days, err := ParseBackfill(day.Format("2006-01-02"), day.AddDate(0, 0, 1).Format("2006-01-02"), []string{day.Add(-3 * time.Hour).Format("2006-01-02T15:04")}, now)
@@ -119,13 +122,17 @@ func TestBackfill(t *testing.T) {
 	if gaps, _ := a.Gaps(x, now); len(gaps) != 0 {
 		t.Fatalf("a dry run made them: %+v", gaps)
 	}
-	if err := a.AddBackfilled(x, made); err != nil {
+	if err := a.addBackfilled(x, made); err != nil {
 		t.Fatal(err)
 	}
 	if gaps, _ := a.Gaps(x, now); len(gaps) != 4 {
 		t.Fatalf("backfilled: %+v", gaps)
 	}
-	if err := a.settleBackfilled("sheet"); err != nil {
+	n, err := a.held().automationNamed("sheet")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := a.settleBackfilled(x, n.gapClosed); err != nil {
 		t.Fatal(err)
 	}
 	if kept, _ := history.Backfilled(a.Layout.Backfilled("sheet")); len(kept) != 4 {

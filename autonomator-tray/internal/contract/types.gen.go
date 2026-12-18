@@ -30,6 +30,7 @@ type AgentResult struct {
 	Text         string      `json:"text"`
 	Writes       []ToolWrite `json:"writes"`
 	Calls        []ToolCall  `json:"calls,omitempty"`
+	CallsNotKept int         `json:"callsNotKept,omitempty"`
 	DryRun       bool        `json:"dryRun"`
 	Backend      string      `json:"backend"`
 	ToolCalls    int         `json:"toolCalls"`
@@ -489,10 +490,11 @@ type RunOutput struct {
 
 type RunRecord struct {
 	RunStatusRun
-	Inputs  map[string]any    `json:"inputs,omitempty"`
-	Result  *AgentResult      `json:"result,omitempty"`
-	Program *ProgramExecution `json:"program,omitempty"`
-	Events  []Event           `json:"events,omitempty"`
+	Inputs        map[string]any    `json:"inputs,omitempty"`
+	Result        *AgentResult      `json:"result,omitempty"`
+	Program       *ProgramExecution `json:"program,omitempty"`
+	Events        []Event           `json:"events,omitempty"`
+	EventsNotKept int               `json:"eventsNotKept,omitempty"`
 }
 
 type RunStatus struct {
@@ -871,6 +873,7 @@ type ToolCall struct {
 	Tool        string         `json:"tool"`
 	Server      string         `json:"server,omitempty"`
 	Args        map[string]any `json:"args"`
+	ArgsSize    int            `json:"argsSize,omitempty"`
 	Write       bool           `json:"write"`
 	At          *time.Time     `json:"at,omitempty"`
 	Result      string         `json:"result,omitempty"`

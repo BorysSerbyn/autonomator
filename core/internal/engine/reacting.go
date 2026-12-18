@@ -81,7 +81,7 @@ type reactor struct {
 
 func newReactor(name string, heard streams.Run, react reactors.Reactor) *reactor {
 	n := &reactor{react: react}
-	n.hook = newHook(name, Trigger{On: &hooks.On{Stream: heard.Stream.Name}, Trigger: occurrence.Trigger{Staleness: dispatch.NeverStale, Batch: true}}, reacting{n}, false)
+	n.hook = newHook(name, Trigger{On: &hooks.On{Stream: heard.Stream.Name}, Newest: true, Trigger: occurrence.Trigger{Staleness: dispatch.NeverStale, Batch: true}}, reacting{n}, false)
 	return n
 }
 
@@ -108,7 +108,7 @@ func (n *reactor) restore(s atomicfile.States, key string) error {
 
 type reacting struct{ n *reactor }
 
-func (r reacting) Run(_ context.Context, a *App, d dispatch.Due, _ func(runstatus.Run)) *runstatus.Run {
+func (r reacting) Run(_ context.Context, a *App, d dispatch.Due, note func(runstatus.Run)) {
 	started := time.Now()
 	var failed []error
 	was := r.n.remembered()
@@ -131,7 +131,7 @@ func (r reacting) Run(_ context.Context, a *App, d dispatch.Due, _ func(runstatu
 			return nil
 		}))
 	}
-	return new(runOutcome(started, time.Now(), nil, errors.Join(failed...)))
+	note(runOutcome(started, time.Now(), nil, errors.Join(failed...)))
 }
 
 func (reacting) Missed(*App, dispatch.Due, time.Duration) {}
@@ -143,7 +143,7 @@ func (o outward) Notify(n notifications.Notification) bool {
 		return false
 	}
 	err := o.a.own(func(g *graph) error {
-		return g.notes().change(func(f *notifications.File) error {
+		return g.changeNotes(func(f *notifications.File) error {
 			return f.Add(notifications.New(n, time.Now()), notificationKeep(o.a.Layout), 0)
 		})
 	})

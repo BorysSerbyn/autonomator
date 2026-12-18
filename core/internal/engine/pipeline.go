@@ -37,7 +37,11 @@ func newPipeline(ctx context.Context, a *App) *pipeline {
 		Settle: WakeSettle, AwakePoll: awakePoll, MinBackoff: time.Second, Log: logf, Heard: p.heard}
 	p.runner.Load()
 	p.disp = &dispatch.Dispatcher{Ctx: ctx, Run: p.run, Missed: p.missed, Queued: p.queued}
-	p.clock = &clock.Clock{StatePath: a.Layout.SchedulerState(), Disp: p.disp}
+	p.clock = &clock.Clock{StatePath: a.Layout.SchedulerState(), Disp: p.disp, CameDue: func(hook string, at []time.Time) {
+		if err := a.change(&cameDue{Name: hook, At: at}); err != nil {
+			logf("%s: could not open the times it came due: %v", hook, err)
+		}
+	}}
 	return p
 }
 
@@ -140,8 +144,8 @@ func (p *pipeline) heard(ctx context.Context, stream string, evs []occurrence.Ob
 
 func (p *pipeline) ownHeard(ctx context.Context, stream string, evs []occurrence.Observed) {
 	for _, h := range p.a.held().ownHooks() {
-		if on := h.Trigger().On; on != nil && on.Stream == stream {
-			p.disp.Submit(ctx, dispatch.Due{Occurrence: occurrence.Of(h.Name, occurrence.OnEvent, evs...), Staleness: h.Trigger().Staleness, Parallel: !h.Queued(), Batch: true})
+		if t := h.Trigger(); t.On != nil && t.On.Stream == stream {
+			p.disp.Submit(ctx, dispatch.Due{Occurrence: occurrence.Of(h.Name, occurrence.OnEvent, evs...), Staleness: t.Staleness, Parallel: !h.Queued(), Batch: true, Newest: t.Newest})
 		}
 	}
 }
@@ -196,7 +200,7 @@ func (p *pipeline) drop(name, why string) int {
 		ask := askedBy(d)
 		ask.answer(nil, errors.New(why))
 		if d.QueuedAt != nil && ask.shows(d.Occurrence) {
-			recordRun(p.a.held().current(), nil, d.Occurrence, stoppedWaiting(d.QueuedAt, why), nil)
+			recordRun(p.a.held().current(), d.Occurrence, stoppedWaiting(d.QueuedAt, why))
 		}
 	}
 	return len(dropped)

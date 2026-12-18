@@ -139,17 +139,9 @@ func verdict(res *Result, c Contract, section string) error {
 	if res.reauth != nil {
 		return res.reauth
 	}
-	last := map[string]Write{}
-	var order []string
-	for _, w := range res.Writes {
-		if _, seen := last[w.Tool]; !seen {
-			order = append(order, w.Tool)
-		}
-		last[w.Tool] = w
-	}
-	for _, tool := range order {
-		if w := last[tool]; w.Error != "" {
-			return &RunFailedError{Reason: fmt.Sprintf("%s failed: %s", tool, w.Error)}
+	for _, w := range res.lastWrites {
+		if w.err != "" {
+			return &RunFailedError{Reason: fmt.Sprintf("%s failed: %s", w.tool, w.err)}
 		}
 	}
 	r := res.reported
@@ -180,7 +172,7 @@ func (r *Result) missingWrites(writes []string) []string {
 	defer r.mu.Unlock()
 	var missing []string
 	for _, w := range writes {
-		if !slices.ContainsFunc(r.Calls, func(c Call) bool { return c.Tool == w && c.ended && c.Error == "" }) {
+		if !slices.Contains(r.succeeded, w) {
 			missing = append(missing, w)
 		}
 	}

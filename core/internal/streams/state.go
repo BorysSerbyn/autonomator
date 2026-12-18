@@ -9,6 +9,8 @@ import (
 	"sort"
 	"time"
 
+	"github.com/BorysSerbyn/autonomator/core/internal/words"
+
 	"github.com/BorysSerbyn/autonomator/core/internal/atomicfile"
 	"github.com/BorysSerbyn/autonomator/core/internal/occurrence"
 	"github.com/BorysSerbyn/autonomator/core/internal/said"
@@ -107,7 +109,7 @@ func (s *StreamState) New(events []occurrence.Observed, now time.Time) []occurre
 
 func (s *StreamState) Failed(err error, now time.Time) {
 	at := now
-	s.Error, s.ErrorSays, s.ErrorAt = said.TextOf(err).String(), said.Text{}, &at
+	s.Error, s.ErrorSays, s.ErrorAt = words.Clip(said.TextOf(err).String(), words.LineCap), said.Text{}, &at
 }
 
 func (s *StreamState) Worked() { s.Error, s.ErrorSays, s.ErrorAt = "", said.Text{}, nil }

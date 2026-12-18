@@ -26,7 +26,7 @@ func (a *App) notesOf(remote string) (*notifications.File, error) {
 func (a *App) Notifications() (*notifications.File, error) { return a.notesOf("") }
 
 func (a *App) ChangeNotifications(change func(f *notifications.File) error) error {
-	return a.own(func(g *graph) error { return g.notes().change(change) })
+	return a.own(func(g *graph) error { return g.changeNotes(change) })
 }
 
 func (a *App) notify(n notifications.Notification, limit int, now time.Time) (notifications.Notification, error) {
@@ -40,7 +40,7 @@ type notified struct {
 }
 
 func (c *notified) Apply(g *graph) error {
-	return g.notes().change(func(f *notifications.File) error {
+	return g.changeNotes(func(f *notifications.File) error {
 		return f.Add(c.Notification, notificationKeep(g.current().Layout), c.Limit)
 	})
 }
@@ -52,7 +52,7 @@ type acknowledged struct {
 }
 
 func (c *acknowledged) Apply(g *graph) error {
-	return g.notes().change(func(f *notifications.File) error {
+	return g.changeNotes(func(f *notifications.File) error {
 		_, err := f.Acknowledge(c.IDs, c.All, c.At)
 		return err
 	})
@@ -71,7 +71,7 @@ func (c *delivered) Apply(g *graph) error {
 		}
 		return nil
 	}
-	return g.notes().change(func(f *notifications.File) error {
+	return g.changeNotes(func(f *notifications.File) error {
 		f.MarkDelivered(c.IDs, c.At)
 		return nil
 	})
@@ -80,8 +80,20 @@ func (c *delivered) Apply(g *graph) error {
 type notificationsPruned struct{ At time.Time }
 
 func (c *notificationsPruned) Apply(g *graph) error {
-	return g.notes().change(func(f *notifications.File) error {
+	return g.changeNotes(func(f *notifications.File) error {
 		f.Prune(notificationKeep(g.current().Layout), c.At)
 		return nil
 	})
+}
+
+var notesChanged []func(g *graph)
+
+func (g *graph) changeNotes(change func(f *notifications.File) error) error {
+	if err := g.notes().change(change); err != nil {
+		return err
+	}
+	for _, changed := range notesChanged {
+		changed(g)
+	}
+	return nil
 }

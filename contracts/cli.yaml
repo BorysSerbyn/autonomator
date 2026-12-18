@@ -672,7 +672,7 @@ commands:
     example: |-
       autono runs
       autono runs standup --since 7d
-      autono runs show standup/2026-11-19T092022
+      autono runs show standup/2026-11-19T172022Z
     flags:
       - name: --before
         type: string

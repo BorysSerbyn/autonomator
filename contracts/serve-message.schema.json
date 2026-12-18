@@ -746,7 +746,7 @@
       "properties": {
         "id": {
           "type": "string",
-          "description": "ID is the run's history ID, \"\u003cname\u003e/\u003cstarted\u003e\" (as `runs show` takes it),\ne.g. \"standup/2026-11-19T092022\"."
+          "description": "ID is the run's history ID, \"\u003cname\u003e/\u003cstarted\u003e\" (as `runs show` takes it),\ne.g. \"standup/2026-11-19T172022Z\" (its start in UTC)."
         },
         "routine": {
           "type": "string"

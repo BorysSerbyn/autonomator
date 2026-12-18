@@ -505,6 +505,7 @@ func TestStaleEventIsAGapOnce(t *testing.T) {
 		t.Fatal(err)
 	}
 	turnOn(t, a, "notes", "", now.Add(-48*time.Hour))
+	readGapsAt(t, a, now)
 	old := occurrence.Observed{ID: "m0", Type: "meeting.started", Stream: "cal", At: now.Add(-30 * time.Hour)}
 	record(a, occurrence.Of("notes", occurrence.OnEvent, old), runstatus.Run{StartedAt: old.At, Outcome: runstatus.OutcomeSuccess})
 	hear(listen(t, a), "cal", event("m1", "meeting.started", now.Add(-time.Hour)), old)
@@ -537,6 +538,7 @@ func TestGapsOnEventsFromWhenItStandsAlone(t *testing.T) {
 	failed("m1", now.Add(-3*time.Hour))
 	turnOn(t, a, "notes", "", now.Add(-2*time.Hour))
 	failed("m2", now.Add(-time.Hour))
+	readGapsAt(t, a, now)
 	if gaps, err := a.Gaps(x, now); err != nil || len(gaps) != 1 || gaps[0].Occurrence != "cal:m2" {
 		t.Fatalf("gaps: %+v %v", gaps, err)
 	}
@@ -548,4 +550,50 @@ func dataOf(a *App, name string) string {
 		panic(err)
 	}
 	return x.dataDir(a.Layout)
+}
+
+func TestGapsFollowedLiveAreTheGapsReadAgain(t *testing.T) {
+	a := testApp(t)
+	at := func(h int) time.Time { return time.Date(2026, 11, 18, h, 0, 0, 0, time.Local) }
+	sheet := writePrompt(t, a, "sheet", "autonomator.schedule: \"0 * * * *\"\nautonomator.staleness: 10m\nautonomator.each-run: stands-alone\n")
+	addStream(t, a, "cal", "executable: ./watch\nmode: poll\ninterval: 5m\n", "true\n")
+	addOnEvents(t, a, "notes", "routine.yaml", "executable: ./act\nwrites: false\non: {stream: cal}\neach-run: stands-alone\n", "true\n")
+	notes, err := a.Runnable("notes")
+	if err != nil {
+		t.Fatal(err)
+	}
+	turnOn(t, a, "sheet", "0 * * * *", at(9).Add(-time.Minute))
+	turnOn(t, a, "notes", "", at(9).Add(-time.Minute))
+	readGapsAt(t, a, at(9).Add(-time.Minute))
+
+	if err := a.change(&cameDue{Name: "sheet", At: []time.Time{at(9), at(10), at(11), at(12)}}); err != nil {
+		t.Fatal(err)
+	}
+	record(a, occurrence.At("sheet", occurrence.OnEvent, at(10)), runstatus.Run{StartedAt: at(10).Add(time.Minute), Outcome: runstatus.OutcomeFailed})
+	for id, origin := range map[string]string{"m1": occurrence.Manual, "m2": occurrence.OnEvent} {
+		ev := occurrence.Observed{ID: id, Type: "meeting", Stream: "cal", At: at(10)}
+		record(a, occurrence.Of("notes", origin, ev), runstatus.Run{StartedAt: at(10).Add(time.Minute), Outcome: runstatus.OutcomeFailed})
+	}
+	now := at(12).Add(30 * time.Minute)
+	gapsNow := func() string {
+		var out []string
+		for _, x := range []*Automation{sheet, notes} {
+			gaps, err := a.Gaps(x, now)
+			if err != nil {
+				t.Fatal(err)
+			}
+			for _, g := range gaps {
+				out = append(out, g.Occurrence+"/"+string(g.Outcome))
+			}
+		}
+		return strings.Join(out, " ")
+	}
+	live := gapsNow()
+	if want := occurrence.Key(at(9)) + "/missed " + occurrence.Key(at(10)) + "/failed " + occurrence.Key(at(11)) + "/missed " + occurrence.Key(at(12)) + "/missed cal:m2/failed"; live != want {
+		t.Fatalf("live: %s\nwant: %s", live, want)
+	}
+	readGapsAt(t, a, now)
+	if read := gapsNow(); read != live {
+		t.Fatalf("read again: %s\nlive: %s", read, live)
+	}
 }

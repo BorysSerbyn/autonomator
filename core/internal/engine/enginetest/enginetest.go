@@ -47,6 +47,13 @@ func Load(t *testing.T, cfg string, plugins ...pluginapi.Plugin) *engine.App {
 	return a
 }
 
+func ReadRuns(t *testing.T, a *engine.App) {
+	t.Helper()
+	if err := a.ReadRuns(); err != nil {
+		t.Fatal(err)
+	}
+}
+
 func Set(t *testing.T, cfg, key, value string, extra ...settings.Setting) {
 	t.Helper()
 	if _, err := (settings.Store{Path: cfg, Extra: extra}).Set(key, value); err != nil {

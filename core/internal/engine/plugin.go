@@ -17,6 +17,7 @@ import (
 	"github.com/BorysSerbyn/autonomator/core/internal/plugins"
 	"github.com/BorysSerbyn/autonomator/core/internal/prompts"
 	"github.com/BorysSerbyn/autonomator/core/internal/runstatus"
+	"github.com/BorysSerbyn/autonomator/core/internal/words"
 	"github.com/BorysSerbyn/autonomator/core/pluginapi"
 )
 
@@ -69,7 +70,7 @@ func reachPlugin(ctx context.Context, a *App, n Node) error {
 	case err == nil || errors.As(err, &reauth):
 		o.reach.Store(&pluginReach{at: time.Now()})
 	default:
-		o.reach.Store(&pluginReach{unreachable: err.Error(), at: time.Now()})
+		o.reach.Store(&pluginReach{unreachable: words.Clip(err.Error(), words.LineCap), at: time.Now()})
 	}
 	return nil
 }

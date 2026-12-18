@@ -1,9 +1,6 @@
 package engine
 
 import (
-	"errors"
-	"io/fs"
-	"os"
 	"path/filepath"
 	"time"
 
@@ -11,14 +8,12 @@ import (
 	"github.com/BorysSerbyn/autonomator/core/internal/loginitems"
 )
 
-var DaemonLog = func(time.Time) (string, error) {
+func daemonLogFile() (string, error) {
 	cfg, err := config.DefaultPath()
 	if err != nil {
 		return "", err
 	}
-	b, err := os.ReadFile(loginitems.DaemonLog(filepath.Dir(cfg)))
-	if errors.Is(err, fs.ErrNotExist) {
-		return "", nil
-	}
-	return string(b), err
+	return loginitems.DaemonLog(filepath.Dir(cfg)), nil
 }
+
+func systemLog(time.Time) (string, error) { return "", nil }

@@ -120,6 +120,8 @@ func (a Actual) With(next Actual) Actual {
 	return Of(a.hook, a.origin, events...)
 }
 
+func (a Actual) Newest() Actual { return Actual{a.holding(a.events[max(0, len(a.events)-1):])} }
+
 func (a Actual) Split(now time.Time, staleness time.Duration) (fresh, stale Actual) {
 	fresh, stale = Actual{a.holding(nil)}, Actual{a.holding(nil)}
 	for _, e := range a.events {

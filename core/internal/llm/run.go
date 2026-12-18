@@ -62,7 +62,8 @@ type Write struct {
 type Result struct {
 	Text         string  `json:"text"`
 	Writes       []Write `json:"writes"`
-	Calls        []Call  `json:"calls,omitempty" desc:"Calls are every tool call, in order."`
+	Calls        []Call  `json:"calls,omitempty" desc:"Calls are its tool calls, in order: the newest MaxCalls of them."`
+	CallsNotKept int     `json:"callsNotKept,omitempty" desc:"CallsNotKept is how many of its first calls weren't kept, past MaxCalls."`
 	DryRun       bool    `json:"dryRun"`
 	Backend      string  `json:"backend"`
 	SessionID    string  `json:"-"`
@@ -78,10 +79,12 @@ type Result struct {
 	Case         string  `json:"case,omitempty" desc:"Case is the nothing-to-do case a nothing_to_do report cited (one of\nthe prompt's autonomator.outcome.nothingToDo); Evidence is what the\nreport gave as showing its outcome."`
 	Evidence     string  `json:"evidence,omitempty"`
 
-	reported *reported
-	reauth   error
-	writeOf  []int
-	kept     int
+	reported    *reported
+	reauth      error
+	writeOf     []int
+	lastWrites  []lastWrite
+	succeeded   []string
+	resultBytes int
 
 	mu sync.Mutex
 }

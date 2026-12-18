@@ -20,12 +20,20 @@ type Due struct {
 	Staleness  time.Duration
 	Parallel   bool
 	Batch      bool
+	Newest     bool
 	QueuedAt   *time.Time
 	Asked      any
 	submitted  time.Time
 }
 
 func (d Due) Hook() string { return d.Occurrence.Hook() }
+
+func (d *Due) hold(occ occurrence.Actual) {
+	if d.Newest {
+		occ = occ.Newest()
+	}
+	d.Occurrence = occ
+}
 
 func (d Due) staleAt() time.Time {
 	at := d.Occurrence.Earliest()
@@ -91,6 +99,7 @@ func (d *Dispatcher) SubmitAll(ctx context.Context, dues []Due) {
 	order := make([]*Due, len(dues))
 	now := d.now()
 	for i := range dues {
+		dues[i].hold(dues[i].Occurrence)
 		dues[i].submitted = now
 		order[i] = &dues[i]
 	}
@@ -100,10 +109,10 @@ func (d *Dispatcher) SubmitAll(ctx context.Context, dues []Due) {
 		t := d.target(due.Hook())
 		switch {
 		case due.Batch && t.queued != nil:
-			t.queued.Occurrence = t.queued.Occurrence.With(due.Occurrence)
+			t.queued.hold(t.queued.Occurrence.With(due.Occurrence))
 		case due.Batch && len(t.pending) > 0:
 			last := t.pending[len(t.pending)-1]
-			last.Occurrence = last.Occurrence.With(due.Occurrence)
+			last.hold(last.Occurrence.With(due.Occurrence))
 		case t.busy && len(t.pending) >= MaxPending:
 			missed = append(missed, due)
 		case t.busy:

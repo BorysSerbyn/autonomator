@@ -28,13 +28,13 @@ type daemonSocket struct {
 	latest    func() (*runstatus.Status, <-chan struct{})
 	ready     chan struct{}
 	once      sync.Once
-	changed   func()
+	changed   func(ctx context.Context)
 	gatherAll func(ctx context.Context)
 	apply     func(c StateChange) error
 	answerOf  func(ctx context.Context, q question) (any, error)
 	run       func(ctx context.Context, q RunAsked, log io.Writer) (*RunResult, error)
 	stop      func(ctx context.Context, name string) (Stopped, error)
-	catchUp   func(name string) error
+	catchUp   func(name string, backfill []time.Time) error
 
 	dismissStream func(name string) error
 	startedAt     time.Time
@@ -152,10 +152,11 @@ func (d *daemonSocket) answer(ctx context.Context, req serve.Request, log io.Wri
 		v := queryOf(req.Args)
 		_, err = d.view(v, nil)
 	case req.Command == askChanged:
-		if err = d.load(); err == nil {
+		err = d.load()
+		d.changed(ctx)
+		if err == nil {
 			out, err = d.judge()
 		}
-		d.changed()
 	case req.Command == askApply:
 		var c StateChange
 		if c, err = changeOf(req.Args); err == nil {
@@ -182,7 +183,11 @@ func (d *daemonSocket) answer(ctx context.Context, req serve.Request, log io.Wri
 		err = d.dismissStream(name)
 	case req.Command == askCatchUp:
 		name, _ := req.Args["name"].(string)
-		err = d.catchUp(name)
+		var backfill []time.Time
+		if raw, err2 := json.Marshal(req.Args["backfill"]); err2 == nil {
+			_ = json.Unmarshal(raw, &backfill)
+		}
+		err = d.catchUp(name, backfill)
 	case req.Command == askPermission:
 		name, _ := req.Args["name"].(string)
 		out, err = d.requestPermission(ctx, name)

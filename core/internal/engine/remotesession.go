@@ -9,6 +9,8 @@ import (
 	"strings"
 	"time"
 
+	"github.com/BorysSerbyn/autonomator/core/internal/words"
+
 	"github.com/BorysSerbyn/autonomator/core/internal/config"
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/dispatch"
 	"github.com/BorysSerbyn/autonomator/core/internal/hooks"
@@ -44,7 +46,7 @@ func Follow(ctx context.Context, w io.Writer, destination, command string, other
 
 type hearing struct{ n *remoteNode }
 
-func (h hearing) Run(_ context.Context, a *App, d dispatch.Due, _ func(runstatus.Run)) *runstatus.Run {
+func (h hearing) Run(_ context.Context, a *App, d dispatch.Due, note func(runstatus.Run)) {
 	started, keep := time.Now(), notificationKeep(a.Layout)
 	for _, ev := range d.Occurrence.Observed() {
 		var heard remote.Heard
@@ -52,7 +54,7 @@ func (h hearing) Run(_ context.Context, a *App, d dispatch.Due, _ func(runstatus
 			h.hear(heard, keep, ev.At)
 		}
 	}
-	return new(runOutcome(started, time.Now(), nil, h.unreachable()))
+	note(runOutcome(started, time.Now(), nil, h.unreachable()))
 }
 
 func (hearing) Missed(*App, dispatch.Due, time.Duration) {}
@@ -86,7 +88,7 @@ func (h hearing) hear(heard remote.Heard, keep notifications.Keep, at time.Time)
 				f.Since = at
 				logf("remote %s: %s %s", f.Name, state, heard.Problem)
 			}
-			f.State, f.Problem = state, heard.Problem
+			f.State, f.Problem = state, words.Clip(heard.Problem, words.LineCap)
 			if heard.Hello != nil {
 				f.Hello, f.App, f.Version = heard.Hello, otherApp(*heard.Hello), heard.Hello.Version
 			}

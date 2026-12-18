@@ -2,7 +2,9 @@ package engine
 
 import (
 	"context"
+	"errors"
 	"fmt"
+	"slices"
 	"time"
 
 	"github.com/BorysSerbyn/autonomator/core/internal/history"
@@ -27,14 +29,7 @@ func (a *App) Usage(ctx context.Context, now time.Time) (usage.Report, error) {
 		Budgets: usage.Budgets{WindowUSD: vals.Float("llm.budget.window-usd"), WeeklyUSD: vals.Float("llm.budget.weekly-usd")},
 		Fetch:   b.PlanUsage,
 		Runs: func(since time.Time) ([]usage.Run, error) {
-			list, err := history.List(a.Layout.History(), history.Filter{Since: since})
-			var runs []usage.Run
-			for _, s := range list {
-				if s.Backend == b.Name() {
-					runs = append(runs, usage.Run{StartedAt: s.StartedAt, CostUSD: s.CostUSD})
-				}
-			}
-			return runs, err
+			return answered[[]usage.Run](a, &spendAsked{Backend: b.Name(), Since: since})
 		}}
 	if in.Budgets.Window, err = vals.Duration("llm.budget.window"); err != nil {
 		return usage.Report{}, err
@@ -81,19 +76,80 @@ func (a *App) SetStatusLine(command string) (StatusLineOutput, error) {
 	return out, nil
 }
 
-func (a *App) planUsageUnread() (why string, installed, ok bool, err error) {
-	b, err := a.Backend()
-	if err != nil || b.Usage().Kind() != usage.KindPlan {
-		return "", false, false, err
+func (n *appNode) spending() spent {
+	if held := n.spent.Load(); held != nil {
+		return *held
 	}
-	plan, err := usage.LoadPlan(a.Layout.PlanUsage())
-	if err != nil || !plan.CantRead() {
-		return "", false, false, err
+	return spent{}
+}
+
+func (n *appNode) spend(s spend) {
+	held := n.spending()
+	n.setSpent(held.window, append(slices.Clone(held.runs), s))
+}
+
+func (n *appNode) setSpent(window time.Duration, runs []spend) {
+	from := time.Now().Add(-max(window, usage.Week))
+	runs = slices.DeleteFunc(runs, func(s spend) bool { return s.StartedAt.Before(from) })
+	n.spent.Store(&spent{window: window, runs: runs})
+}
+
+type spendAsked struct {
+	Backend string
+	Since   time.Time
+}
+
+func (q *spendAsked) answer(_ context.Context, g *graph) (any, error) {
+	runs := []usage.Run{}
+	for _, s := range g.top().spending().runs {
+		if s.Backend == q.Backend && !s.StartedAt.Before(q.Since) {
+			runs = append(runs, s.Run)
+		}
 	}
-	format, err := claudecode.StatusLine(a.LLMEnv())
+	return runs, nil
+}
+
+type spendRead struct {
+	Window time.Duration
+	Spent  []spend
+}
+
+func (c *spendRead) Apply(g *graph) error {
+	g.top().setSpent(c.Window, c.Spent)
+	return nil
+}
+
+func (a *App) readSpend() error {
+	vals, err := a.Settings()
 	if err != nil {
-		return "", false, false, nil
+		return err
 	}
-	installed, err = statusline.Installed(format)
-	return plan.TryError, installed, err == nil, err
+	window, err := vals.Duration("llm.budget.window")
+	window = max(window, usage.Week)
+	if held := a.held().top().spent.Load(); err != nil || held != nil && held.window >= window {
+		return err
+	}
+	read, err := a.spentSince(time.Now().Add(-window))
+	return errors.Join(err, a.change(&spendRead{Window: window, Spent: read}))
+}
+
+func (a *App) spentSince(since time.Time) ([]spend, error) {
+	var read []spend
+	err := history.Scan(a.Layout.History(), "", since, func(b history.Brief) {
+		if b.CostUSD > 0 {
+			read = append(read, spend{Run: usage.Run{StartedAt: b.StartedAt, CostUSD: b.CostUSD}, Backend: b.Backend})
+		}
+	})
+	return read, err
+}
+
+var measureUsage = func(ctx context.Context, a *App) (usage.Report, error) { return a.Usage(ctx, time.Now()) }
+
+func readUsage(ctx context.Context, a *App, n Node) error {
+	r, err := measureUsage(ctx, a)
+	if err != nil {
+		return err
+	}
+	n.(*appNode).usage.Store(&r)
+	return nil
 }

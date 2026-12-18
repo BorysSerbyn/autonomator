@@ -149,11 +149,8 @@ func catchUpCmd(g group, backfill bool, cmd *cobra.Command) *cobra.Command {
 			if len(gaps) == 0 {
 				return out, fmt.Errorf("%s has nothing to %s", x.Name(), strings.ReplaceAll(verb, "-", " "))
 			}
-			if err := a.AddBackfilled(x, made); err != nil {
-				return out, err
-			}
 			out.Warning = a.UsageWarning(cmd.Context(), x, now)
-			return out, a.StartCatchUp(cmd.Context(), x.Name())
+			return out, a.StartCatchUp(cmd.Context(), x.Name(), made)
 		})
 		if err != nil {
 			return err

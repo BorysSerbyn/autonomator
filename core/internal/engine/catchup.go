@@ -59,15 +59,11 @@ func ParseBackfill(from, to string, at []string, now time.Time) (Backfill, error
 }
 
 func (a *App) CatchUpPlan(x *Automation, backfill []time.Time, now time.Time) (take []runstatus.Gap, left int, err error) {
-	c, err := a.RunConfig(x)
-	if err != nil {
-		return nil, 0, err
+	listed, err := answered[[]runstatus.Gap](a, &gapsAsked{Name: x.Name(), Now: now, Backfill: backfill})
+	if err != nil || len(listed) <= CatchUpMax {
+		return listed, 0, err
 	}
-	gaps, err := a.gapsOf(x, c, backfill, now)
-	if err != nil || len(gaps) <= CatchUpMax {
-		return gaps, 0, err
-	}
-	return gaps[:CatchUpMax], len(gaps) - CatchUpMax, nil
+	return listed[:CatchUpMax], len(listed) - CatchUpMax, nil
 }
 
 func (a *App) BackfillOccurrences(x *Automation, b Backfill, now time.Time) ([]time.Time, error) {
@@ -91,7 +87,7 @@ func (a *App) BackfillOccurrences(x *Automation, b Backfill, now time.Time) ([]t
 	return at, nil
 }
 
-func (a *App) AddBackfilled(x *Automation, at []time.Time) error {
+func (a *App) addBackfilled(x *Automation, at []time.Time) error {
 	if len(at) == 0 {
 		return nil
 	}
@@ -103,8 +99,7 @@ func (a *App) AddBackfilled(x *Automation, at []time.Time) error {
 	if err := history.SetBackfilled(path, append(had, at...)); err != nil {
 		return err
 	}
-	syncGaps(a, x, nil)
-	return nil
+	return a.findGaps(x, true, time.Now())
 }
 
 func (a *App) CheckCatchUp(x *Automation) error {
@@ -199,11 +194,14 @@ func (a *App) CatchUp(ctx context.Context, x *Automation, run func(ctx context.C
 			logf("%s: %s failed: %v", name, g.Occurrence, err)
 		}
 		res.Left--
-		syncGaps(a, x, nil)
 		progress()
 	}
 	res.Stopped = ctx.Err() != nil
-	if err := a.settleBackfilled(name); err != nil {
+	n, err := a.held().automationNamed(name)
+	if err == nil {
+		err = a.settleBackfilled(x, n.gapClosed)
+	}
+	if err != nil {
 		logf("%s: could not settle backfilled occurrences: %v", name, err)
 	}
 	a.notifyCaughtUp(x, res, time.Now())
