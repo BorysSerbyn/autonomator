@@ -176,7 +176,7 @@ func (r *automationAction) Missed(a *App, d dispatch.Due, late time.Duration) {
 
 func (a *App) startedSince(name string, since time.Time) []time.Time {
 	var at []time.Time
-	_ = history.Scan(a.Layout.History(), name, since, func(b history.Brief) {
+	_ = history.Scan(a.Layout.History(), name, since, func(b history.Summary) {
 		if b.Outcome.Started() {
 			at = append(at, b.StartedAt)
 		}
