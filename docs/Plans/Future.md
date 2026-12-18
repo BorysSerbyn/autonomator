@@ -12,6 +12,9 @@ A container pressure test of the problems plan, with 200 automations, measured t
 
 Worth doing once hundreds of automations are a real case.
 
+## One shape for a problem
+A problem still has three shapes: `problem.Problem`, the `runstatus.Reason` it becomes in status, and `runstatus.Problem`, a cut-down copy in an entry's problems. Views keep per-problem fields of their own (`StreamFacts`' problem, fix, untrusted, error and derived state; `AppFacts`' problem, fix and reopen failure). Each view would carry its node's problems as `Reason`s, and `runstatus.Problem` would go. It changes the contract the Swift app and the tray read, so it's a change of its own, checked in the app on macOS.
+
 ## Refactoring the MCP server
 I have plans for the MCP server beyond it being a node in the tree (`mcp.connect` to opt out, `connect the MCP server` as its hook). They're to be written.
 
