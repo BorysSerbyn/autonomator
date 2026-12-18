@@ -46,10 +46,12 @@ func newest(events []occurrence.Observed) ([]occurrence.Observed, int) {
 func (e *Entry) Qualify(of func(*string)) {
 	of(&e.ID)
 	of(&e.Hook)
+	e.Folder = ""
 }
 
 func (e *Entry) Public() *Entry {
 	public := &Entry{Run: e.Run}
+	public.SessionID, public.Folder = "", ""
 	if e.Result != nil {
 		public.Result = &llm.Result{Text: e.Result.Text}
 	}

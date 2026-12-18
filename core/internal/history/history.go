@@ -157,7 +157,7 @@ func summary(dir, id string) (Summary, error) {
 		return Summary{}, err
 	}
 	if r := s.Result; r != nil {
-		s.ToolCalls, s.CostUSD, s.Backend = r.ToolCalls, r.CostUSD, cmp.Or(s.Backend, r.Backend)
+		s.ToolCalls, s.CostUSD, s.Backend = r.ToolCalls, r.CostUSD, cmp.Or(r.Backend, s.Backend)
 	}
 	s.Health = s.Outcome.Health()
 	return s.Summary, nil
@@ -194,6 +194,7 @@ func (p *RunsPage) Qualify(of func(*string)) {
 	for i := range p.Runs {
 		of(&p.Runs[i].ID)
 		of(&p.Runs[i].Hook)
+		p.Runs[i].Folder = ""
 	}
 	if p.Next != "" {
 		of(&p.Next)
