@@ -5,12 +5,13 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"maps"
 	"net/http"
 	"net/http/httptest"
-	"net/url"
 	"os"
 	"os/signal"
 	"path/filepath"
+	"regexp"
 	"runtime"
 	"slices"
 	"strings"
@@ -23,7 +24,6 @@ import (
 	"github.com/BorysSerbyn/autonomator/core/internal/engine"
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/enginetest"
 	"github.com/BorysSerbyn/autonomator/core/internal/llm"
-	"github.com/BorysSerbyn/autonomator/core/internal/llm/api"
 	"github.com/BorysSerbyn/autonomator/core/internal/llm/claudecode"
 	"github.com/BorysSerbyn/autonomator/core/internal/llm/codex"
 	"github.com/BorysSerbyn/autonomator/core/internal/permissions"
@@ -159,15 +159,14 @@ func testServer(t *testing.T, readOnly bool) *autonomatorServer {
 	}
 }
 
-func mcpSession(t *testing.T, s *autonomatorServer, opts *sdk.ClientOptions, version string) *sdk.ClientSession {
+func mcpSession(t *testing.T, s *autonomatorServer) *sdk.ClientSession {
 	t.Helper()
-	srv := ok(s.build())(t)
 	ctx := context.Background()
 	ct, st := sdk.NewInMemoryTransports()
-	if _, err := srv.Connect(ctx, st, nil); err != nil {
+	if _, err := s.build().Connect(ctx, st, nil); err != nil {
 		t.Fatal(err)
 	}
-	cs := ok(sdk.NewClient(&sdk.Implementation{Name: "test"}, opts).Connect(ctx, ct, &sdk.ClientSessionOptions{ProtocolVersion: version}))(t)
+	cs := ok(sdk.NewClient(&sdk.Implementation{Name: "test"}, nil).Connect(ctx, ct, nil))(t)
 	t.Cleanup(func() { _ = cs.Close() })
 	return cs
 }
@@ -189,64 +188,65 @@ func properties(tool *sdk.Tool) map[string]any {
 }
 
 func TestMCPTools(t *testing.T) {
-	tools := listTools(t, mcpSession(t, testServer(t, false), nil, ""))
-	for _, name := range []string{"automations_list", "automations_create", "automations_fire", "automations_check", "settings_set", "auth_login",
-		"update_check", "mcp_call", "guide", "streams_list"} {
-		if tools[name] == nil {
-			t.Errorf("missing tool %s", name)
+	tools := listTools(t, mcpSession(t, testServer(t, false)))
+	readOnly := []string{"automations_list", "automations_show", "guide", "mcp_tools", "plugins_list", "runs", "runs_show", "status"}
+	changing := []string{"automations_create", "automations_delete", "automations_fire", "automations_update", "run", "stop"}
+	if got, want := slices.Sorted(maps.Keys(tools)), slices.Sorted(slices.Values(slices.Concat(readOnly, changing))); !slices.Equal(got, want) {
+		t.Errorf("tools:\n got %v\nwant %v", got, want)
+	}
+	for _, name := range readOnly {
+		if a := tools[name].Annotations; a == nil || !a.ReadOnlyHint {
+			t.Errorf("%s isn't read-only: %+v", name, a)
 		}
 	}
-	for _, name := range []string{"daemon", "mcp_serve", "help", "completion", "streams_add", "streams_trust", "automations_trust",
-		"routines_trust", "hooks_add", "hooks_create", "hooks_trust", "watchers_add"} {
-		if tools[name] != nil {
-			t.Errorf("%s is served over MCP", name)
+	for _, name := range changing {
+		if tools[name].Annotations != nil {
+			t.Errorf("%s says more than the defaults (destructive, open-world): %+v", name, tools[name].Annotations)
 		}
 	}
-	for name, ro := range map[string]bool{"automations_list": true, "routines_list": true, "run_dry_run": true, "run": false, "automations_delete": false} {
-		if a := tools[name].Annotations; a.ReadOnlyHint != ro || (!ro && (a.DestructiveHint == nil || !*a.DestructiveHint)) {
-			t.Errorf("%s: %+v", name, a)
+	for _, arg := range [][2]string{{"run", "dry_run"}, {"automations_fire", "dry_run"}, {"automations_fire", "event_json"}, {"automations_create", "from"}, {"status", "json"}} {
+		if _, ok := properties(tools[arg[0]])[arg[1]]; !ok {
+			t.Errorf("%s doesn't take %s", arg[0], arg[1])
 		}
 	}
-	for _, hidden := range [][2]string{{"routines_create", "from"}, {"routines_update", "from"}, {"automations_create", "kind"}, {"automations_fire", "event"}, {"status", "watch"}, {"run_dry_run", "dry_run"},
-		{"run", "extra"}, {"run_dry_run", "extra"}, {"start", "extra"}, {"automations_fire_dry_run", "extra"}} {
-		if _, ok := properties(tools[hidden[0]])[hidden[1]]; ok {
-			t.Errorf("%s takes %s over MCP", hidden[0], hidden[1])
+	for _, arg := range [][2]string{{"run", "extra"}, {"automations_fire", "extra"}, {"automations_fire", "event"}, {"automations_fire", "detach"},
+		{"automations_create", "kind"}, {"status", "watch"}, {"automations_list", "local"}, {"automations_list", "remote"}} {
+		if _, ok := properties(tools[arg[0]])[arg[1]]; ok {
+			t.Errorf("%s takes %s", arg[0], arg[1])
 		}
 	}
-	for _, tool := range []string{"automations_create", "automations_update"} {
-		if _, ok := properties(tools[tool])["from"]; !ok {
-			t.Errorf("%s doesn't take from over MCP", tool)
+	for name, tool := range tools {
+		if strings.Contains(tool.Description, "\n") || len(tool.Description) > 120 {
+			t.Errorf("%s: its description is longer than a line of 120 characters: %q", name, tool.Description)
 		}
 	}
-	for name, tool := range listTools(t, mcpSession(t, testServer(t, true), nil, "")) {
-		if !tool.Annotations.ReadOnlyHint || name == "run_dry_run" {
-			t.Errorf("the read-only server serves %s", name)
+	if got := slices.Sorted(maps.Keys(listTools(t, mcpSession(t, testServer(t, true))))); !slices.Equal(got, readOnly) {
+		t.Errorf("the read-only server serves %v", got)
+	}
+	for _, name := range regexp.MustCompile(`\b[a-z]+_[a-z_]+\b`).FindAllString(mcpInstructions, -1) {
+		if _, isArg := properties(tools["run"])[name]; tools[name] == nil && !isArg {
+			t.Errorf("the instructions name %s, which isn't a tool", name)
 		}
+	}
+	if len(mcpInstructions) > 4096 {
+		t.Errorf("the instructions are %d characters, past the 4,096 Claude Code keeps", len(mcpInstructions))
 	}
 }
 
-func TestMCPServesEvery660ToolWithItsArguments(t *testing.T) {
-	var was map[string]map[string][]string
-	if err := json.Unmarshal(ok(os.ReadFile(filepath.Join("testdata", "mcp-tools-6.6.0.json")))(t), &was); err != nil {
-		t.Fatal(err)
+func TestMCPToolsFitTheirBudget(t *testing.T) {
+	const budget = 8750
+	cs := mcpSession(t, testServer(t, false))
+	size := len(cs.InitializeResult().Instructions)
+	var sizes []string
+	for _, tool := range listTools(t, cs) {
+		b := ok(json.Marshal(tool))(t)
+		size += len(b)
+		sizes = append(sizes, fmt.Sprintf("%6d %s", len(b), tool.Name))
 	}
-	retired := map[string][]string{"notifications_list": {"before"}}
-	for mode, readOnly := range map[string]bool{"normal": false, "readonly": true} {
-		tools := listTools(t, mcpSession(t, testServer(t, readOnly), nil, ""))
-		for name, args := range was[mode] {
-			args = slices.DeleteFunc(slices.Clone(args), func(a string) bool { return slices.Contains(retired[name], a) })
-			tool := tools[name]
-			if tool == nil {
-				t.Errorf("%s: 6.6.0's %s isn't served", mode, name)
-				continue
-			}
-			got := properties(tool)
-			for _, arg := range args {
-				if _, ok := got[arg]; !ok {
-					t.Errorf("%s: %s no longer takes 6.6.0's %s", mode, name, arg)
-				}
-			}
-		}
+	if size > budget {
+		slices.Sort(sizes)
+		slices.Reverse(sizes)
+		t.Errorf("the tool list and instructions are %d bytes, over the budget of %d; the largest:\n%s", size, budget, strings.Join(sizes[:5], "\n"))
 	}
 }
 
@@ -254,22 +254,17 @@ func TestServeEndToEnd(t *testing.T) {
 	s := testServer(t, false)
 	withNotesServer(t, s.configPath)
 	enginetest.Daemon(t, s.configPath)
-	cs := mcpSession(t, s, nil, "")
+	cs := mcpSession(t, s)
 	call := func(name string, args map[string]any) *sdk.CallToolResult {
 		t.Helper()
-		res := ok(cs.CallTool(context.Background(), &sdk.CallToolParams{Name: name, Arguments: args}))(t)
-		return res
+		return ok(cs.CallTool(context.Background(), &sdk.CallToolParams{Name: name, Arguments: args}))(t)
 	}
 	src := "---\nautonomator.outcome: {done: It did it., nothingToDo: []}\nautonomator.servers: [notes]\nautonomator.schedule: \"0 9 * * 1-5\"\n---\nSay hi. {{> memories}}\n"
-	if res := call("routines_create", map[string]any{"routine": "hello", "source": src}); res.IsError {
+	if res := call("automations_create", map[string]any{"automation": "hello", "source": src}); res.IsError {
 		t.Fatalf("create: %s", resultText(res))
 	}
-	if res := call("routines_create", map[string]any{"routine": "x", "from": "/etc/hosts"}); !res.IsError {
+	if res := call("automations_create", map[string]any{"automation": "x", "kind": "llm"}); !res.IsError {
 		t.Fatal("an unknown argument was taken")
-	}
-	var rows []views.HookView
-	if err := json.Unmarshal([]byte(call("routines_list", nil).Content[0].(*sdk.TextContent).Text), &rows); err != nil || len(rows) != 1 || rows[0].Name != "hello" || rows[0].Enabled {
-		t.Fatalf("created routine should be listed, disabled: %+v %v", rows, err)
 	}
 	onEvents := "---\nautonomator.outcome: {done: It did it., nothingToDo: []}\nautonomator.servers: [notes]\non: {stream: inbox}\n---\nSay hi.\n"
 	if res := call("automations_create", map[string]any{"automation": "greet", "source": onEvents}); res.IsError {
@@ -285,18 +280,27 @@ func TestServeEndToEnd(t *testing.T) {
 	if res := call("automations_create", map[string]any{"automation": "tidy", "from": filepath.Join(dir, "automation.yaml")}); res.IsError {
 		t.Fatalf("a program from its path: %s", resultText(res))
 	}
-	if err := json.Unmarshal([]byte(call("automations_list", nil).Content[0].(*sdk.TextContent).Text), &rows); err != nil || len(rows) != 3 {
-		t.Fatalf("three added: %+v %v", rows, err)
+	if text := resultText(call("automations_list", nil)); !strings.Contains(text, "NAME") || !strings.Contains(text, "tidy") {
+		t.Fatalf("a list answers as a terminal shows it: %s", text)
+	}
+	var rows []views.HookView
+	if err := json.Unmarshal([]byte(resultText(call("automations_list", map[string]any{"json": true}))), &rows); err != nil || len(rows) != 3 {
+		t.Fatalf("three added, with json: %+v %v", rows, err)
 	}
 	for _, r := range rows {
 		if r.Enabled || r.Trusted {
 			t.Errorf("%s was added on or trusted: %+v", r.Name, r)
 		}
 	}
-	call("plugins_add", map[string]any{"name": "acme", "url": "http://127.0.0.1:1/mcp", "auth": "headers", "header": []any{"Authorization=Bearer sk-hidden"}})
+	if res := call("run", map[string]any{"routine": "tidy", "dry_run": true}); !res.IsError || !strings.Contains(resultText(res), "trust") {
+		t.Errorf("an untrusted program's dry run fails, saying why: %s", resultText(res))
+	}
+	if res := call("automations_delete", map[string]any{"automation": "greet"}); res.IsError {
+		t.Fatalf("delete: %s", resultText(res))
+	}
 	log, err := os.ReadFile(engine.LayoutOf(s.configPath).MCPChanges())
-	if err != nil || strings.Count(string(log), "\n") != 4 || !strings.Contains(string(log), `"tool":"routines_create"`) || !strings.Contains(string(log), `"tool":"automations_create"`) || strings.Contains(string(log), "sk-hidden") {
-		t.Fatalf("change log (three creates and a plugin, its header redacted, no reads): %s %v", log, err)
+	if err != nil || strings.Count(string(log), "\n") != 5 || !strings.Contains(string(log), `"tool":"automations_delete"`) || !strings.Contains(string(log), `"ok":false`) {
+		t.Fatalf("change log (three creates, a refused dry run and a delete; no reads): %s %v", log, err)
 	}
 }
 
@@ -307,10 +311,10 @@ func TestAServerWhoseBinaryWasReplacedAsksToBeReconnected(t *testing.T) {
 		t.Fatal(err)
 	}
 	s.exe, s.binary = link, binaryOf(link)
-	cs := mcpSession(t, s, nil, "")
+	cs := mcpSession(t, s)
 	call := func() *sdk.CallToolResult {
 		t.Helper()
-		return ok(cs.CallTool(context.Background(), &sdk.CallToolParams{Name: "version"}))(t)
+		return ok(cs.CallTool(context.Background(), &sdk.CallToolParams{Name: "guide"}))(t)
 	}
 	if res := call(); res.IsError {
 		t.Fatalf("before an update: %s", resultText(res))
@@ -340,89 +344,6 @@ func resultText(res *sdk.CallToolResult) string {
 	return b.String()
 }
 
-func TestMCPLogin(t *testing.T) {
-	for _, version := range []string{"", "2025-11-25"} {
-		for _, decline := range []bool{false, true} {
-			name := fmt.Sprintf("protocol %q decline %v", version, decline)
-			_ = testSecrets.Delete(api.AnthropicKey)
-			shown := 0
-			cs := mcpSession(t, testServer(t, false), &sdk.ClientOptions{
-				Capabilities: &sdk.ClientCapabilities{Elicitation: &sdk.ElicitationCapabilities{URL: &sdk.URLElicitationCapabilities{}}},
-				ElicitationHandler: func(_ context.Context, req *sdk.ElicitRequest) (*sdk.ElicitResult, error) {
-					shown++
-					if decline {
-						return &sdk.ElicitResult{Action: "decline"}, nil
-					}
-					go func() { _, _ = http.PostForm(req.Params.URL, url.Values{"value": {"sk-test"}}) }()
-					return &sdk.ElicitResult{Action: "accept"}, nil
-				},
-			}, version)
-			res, err := cs.CallTool(context.Background(), &sdk.CallToolParams{Name: "auth_login", Arguments: map[string]any{"server": "api"}})
-			if err != nil {
-				t.Fatalf("%s: %v", name, err)
-			}
-			got, _ := testSecrets.Get(api.AnthropicKey)
-			switch {
-			case shown != 1:
-				t.Errorf("%s: page shown %d times", name, shown)
-			case decline && (!res.IsError || got != ""):
-				t.Errorf("%s: declining should fail and store nothing: %s", name, resultText(res))
-			case !decline && (res.IsError || got != "sk-test"):
-				t.Errorf("%s: key not stored (%q): %s", name, got, resultText(res))
-			case strings.Contains(resultText(res), "sk-test"):
-				t.Errorf("%s: the secret reached the result", name)
-			}
-		}
-	}
-	swap(t, &product.Server, func() bool { return true })
-	cs := mcpSession(t, testServer(t, false), &sdk.ClientOptions{
-		Capabilities: &sdk.ClientCapabilities{Elicitation: &sdk.ElicitationCapabilities{URL: &sdk.URLElicitationCapabilities{}}},
-		ElicitationHandler: func(context.Context, *sdk.ElicitRequest) (*sdk.ElicitResult, error) {
-			t.Error("a server showed a sign-in page")
-			return &sdk.ElicitResult{Action: "decline"}, nil
-		},
-	}, "")
-	res, err := cs.CallTool(context.Background(), &sdk.CallToolParams{Name: "auth_login", Arguments: map[string]any{"server": "api"}})
-	if err != nil || !res.IsError || !strings.Contains(resultText(res), "auth login api` in the server's terminal") {
-		t.Errorf("auth_login on a server: %v %s", err, resultText(res))
-	}
-}
-
-func TestASignInStartedBeforeAnUpdateFinishes(t *testing.T) {
-	_ = testSecrets.Delete(api.AnthropicKey)
-	s := testServer(t, false)
-	link := filepath.Join(t.TempDir(), "cli")
-	if err := os.Symlink(s.exe, link); err != nil {
-		t.Fatal(err)
-	}
-	s.exe, s.binary = link, binaryOf(link)
-	other := filepath.Join(t.TempDir(), "updated")
-	if err := os.WriteFile(other, []byte("#!/bin/sh\n"), 0o755); err != nil {
-		t.Fatal(err)
-	}
-	cs := mcpSession(t, s, &sdk.ClientOptions{
-		Capabilities: &sdk.ClientCapabilities{Elicitation: &sdk.ElicitationCapabilities{URL: &sdk.URLElicitationCapabilities{}}},
-		ElicitationHandler: func(_ context.Context, req *sdk.ElicitRequest) (*sdk.ElicitResult, error) {
-			if err := os.Remove(link); err != nil {
-				return nil, err
-			}
-			if err := os.Symlink(other, link); err != nil {
-				return nil, err
-			}
-			go func() { _, _ = http.PostForm(req.Params.URL, url.Values{"value": {"sk-test"}}) }()
-			return &sdk.ElicitResult{Action: "accept"}, nil
-		},
-	}, "")
-	res, err := cs.CallTool(context.Background(), &sdk.CallToolParams{Name: "auth_login", Arguments: map[string]any{"server": "api"}})
-	if got, _ := testSecrets.Get(api.AnthropicKey); err != nil || res.IsError || got != "sk-test" {
-		t.Fatalf("the sign-in was cut off by the update (%q): %v %s", got, err, resultText(res))
-	}
-	res, err = cs.CallTool(context.Background(), &sdk.CallToolParams{Name: "version"})
-	if err != nil || !res.IsError || !strings.Contains(resultText(res), "reconnect") {
-		t.Fatalf("a new call after the update was served: %v %s", err, resultText(res))
-	}
-}
-
 func TestPluginConnectsToTheApp(t *testing.T) {
 	t.Setenv(cliEnv, "1")
 	type seen struct {
@@ -445,7 +366,7 @@ func TestPluginConnectsToTheApp(t *testing.T) {
 				s.tools = append(s.tools, tool.Name)
 			}
 		}
-		res, err := app.CallTool(ctx, &sdk.CallToolParams{Name: "runs", Arguments: map[string]any{"limit": 0}})
+		res, err := app.CallTool(ctx, &sdk.CallToolParams{Name: "runs", Arguments: map[string]any{"limit": 0, "json": true}})
 		if err == nil {
 			s.runs = pluginapi.ResultText(res)
 		}
@@ -455,7 +376,7 @@ func TestPluginConnectsToTheApp(t *testing.T) {
 	s := ok(a.Plugins.Connect(context.Background(), "probe"))(t)
 	_ = s.Close()
 	r := <-got
-	if r.err != nil || !slices.Contains(r.tools, "routines_list") || slices.Contains(r.tools, "run") || !strings.Contains(r.runs, `"runs": []`) {
+	if r.err != nil || !slices.Contains(r.tools, "runs_show") || slices.Contains(r.tools, "run") || !strings.Contains(r.runs, `"runs": []`) {
 		t.Fatalf("the app's read-only server: %+v", r)
 	}
 }

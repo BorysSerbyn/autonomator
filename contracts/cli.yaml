@@ -166,7 +166,7 @@ commands:
     jsonOutput: cli/automations-create.schema.json
   - command: automations delete
     usage: autono automations delete <automation> [flags]
-    summary: 'Delete an automation: its file, settings, trust, secrets and memories (its run history, and a program''s data folder, are kept)'
+    summary: 'Delete an automation: its file, settings, trust, secrets and memories'
     flags:
       - name: --json
         type: bool
@@ -185,7 +185,7 @@ commands:
     jsonOutput: cli/automations-dismiss.schema.json
   - command: automations fire
     usage: autono automations fire <automation> [flags]
-    summary: 'Run an automation on a stream''s events now for a sample event (a file or stdin), as its stream would: the way to try one out'
+    summary: 'Run an automation on a stream''s events now, for a sample event as its stream would print it: the way to try one'
     example: |-
       autono automations fire open-meet --event sample.json --dry-run
       echo '{"id":"1","type":"meeting.started","data":{"link":"https://meet.google.com/abc"}}' | autono automations fire open-meet --event -
@@ -211,7 +211,7 @@ commands:
     jsonOutput: cli/automations-fire.schema.json
   - command: automations list
     usage: autono automations list [flags]
-    summary: 'List automations with what sets each off, its enabled state and last run (--kind llm or program: only that kind)'
+    summary: List automations with what sets each off, its enabled state and last run
     flags:
       - name: --json
         type: bool
@@ -341,7 +341,7 @@ commands:
     summary: Print the app's notifications and health changes as a stream's events, as they come
   - command: guide
     usage: autono guide [<topic>] [flags]
-    summary: How to write an automation and how to add a plugin, for people and agents
+    summary: How to write an automation or add a plugin, by topic; a tool's name as the topic gives its full help
     example: autono guide automations
     flags:
       - name: --json
@@ -402,7 +402,7 @@ commands:
     jsonOutput: cli/mcp-connect.schema.json
   - command: mcp serve
     usage: autono mcp serve [flags]
-    summary: Serve the CLI as MCP tools over stdio, for Claude and other MCP clients
+    summary: Serve the commands used most as MCP tools over stdio, for Claude and other MCP clients
     example: claude mcp add autono -- autono mcp serve
     flags:
       - name: --read-only
@@ -702,7 +702,7 @@ commands:
     jsonOutput: cli/runs.schema.json
   - command: runs show
     usage: autono runs show <id> [flags]
-    summary: 'Show one run in full: what it covered, how it ended, its tool calls and writes, and its final text (a program''s: its exit code, summary and output)'
+    summary: 'Show one run in full: what it covered, how it ended, its tool calls and writes, and its final text'
     flags:
       - name: --json
         type: bool

@@ -12,7 +12,6 @@ import (
 
 	"github.com/BorysSerbyn/autonomator/core/internal/edge"
 
-	sdk "github.com/modelcontextprotocol/go-sdk/mcp"
 	"github.com/spf13/cobra"
 	"github.com/spf13/pflag"
 
@@ -20,19 +19,15 @@ import (
 )
 
 type cliTool struct {
-	tool    *sdk.Tool
-	cmd     *cobra.Command
-	key     string
-	forced  []string
-	args    []cliArg
-	flags   map[string]*pflag.Flag
-	jsonOut bool
-	ro      bool
+	cmd   *cobra.Command
+	key   string
+	args  []cliArg
+	flags map[string]*pflag.Flag
 }
 
 type cliArg struct {
-	prop     string
-	required bool
+	prop, use string
+	required  bool
 }
 
 func commandKey(c *cobra.Command) string {
@@ -47,61 +42,42 @@ func toolName(parts ...string) string {
 	return strings.ReplaceAll(strings.Join(parts, "_"), "-", "_")
 }
 
-func newTool(c *cobra.Command, key, name string, ro bool, roFlag, forced string, leftOut func(*pflag.Flag) bool) cliTool {
-	t := cliTool{cmd: c, key: key, flags: map[string]*pflag.Flag{}, ro: ro, jsonOut: c.Flag("json") != nil}
-	props := map[string]any{}
-	var required []string
-	for _, tok := range strings.Fields(c.Use)[1:] {
-		optional := strings.HasPrefix(tok, "[")
-		raw := strings.Trim(tok, "[]<>.")
-		prop := toolName(strings.Split(raw, "|")[0])
-		schema := map[string]any{"type": "string", "description": "argument " + tok}
-		if len(t.args) == 0 && len(c.ValidArgs) > 0 {
-			schema["enum"] = c.ValidArgs
-		}
-		props[prop] = schema
-		t.args = append(t.args, cliArg{prop: prop, required: !optional})
-		if !optional {
-			required = append(required, prop)
-		}
+func newTool(c *cobra.Command, leftOut func(*pflag.Flag) bool) cliTool {
+	t := cliTool{cmd: c, key: commandKey(c), flags: map[string]*pflag.Flag{}}
+	for _, use := range strings.Fields(c.Use)[1:] {
+		raw := strings.Trim(use, "[]<>.")
+		t.args = append(t.args, cliArg{prop: toolName(strings.Split(raw, "|")[0]), use: use, required: !strings.HasPrefix(use, "[")})
 	}
 	c.LocalFlags().VisitAll(func(f *pflag.Flag) {
-		switch {
-		case leftOut(f), f.Hidden, f.Name == "help", f.Name == "json", hiddenFromMCP(f):
-			return
-		case f.Name == roFlag:
-			return
+		if !leftOut(f) && !f.Hidden && f.Name != "help" && !hiddenFromMCP(f) {
+			t.flags[toolName(f.Name)] = f
 		}
-		prop := toolName(f.Name)
-		t.flags[prop] = f
-		props[prop] = flagSchema(f)
 	})
-	if forced != "" {
-		t.forced = []string{"--" + forced}
-	}
-	desc := c.Short
-	if c.Long != "" {
-		desc += "\n\n" + c.Long
-	}
-	if forced != "" {
-		desc = fmt.Sprintf("`%s --%s` (read-only). %s", key, forced, desc)
-	}
-	if c.Example != "" {
-		desc += "\n\nCLI examples:\n" + c.Example
-	}
-	schema := map[string]any{"type": "object", "properties": props, "additionalProperties": false}
-	if len(required) > 0 {
-		schema["required"] = required
-	}
-	ann := &sdk.ToolAnnotations{ReadOnlyHint: ro, OpenWorldHint: ptr(true)}
-	if !ro {
-		ann.DestructiveHint = ptr(true)
-	}
-	t.tool = &sdk.Tool{Name: name, Description: desc, InputSchema: schema, Annotations: ann}
 	return t
 }
 
-func ptr[T any](v T) *T { return &v }
+func (t cliTool) name() string { return commandToolName(t.cmd) }
+
+func commandToolName(c *cobra.Command) string { return toolName(strings.Fields(commandKey(c))...) }
+
+func (t cliTool) schema() map[string]any {
+	props := map[string]any{}
+	var required []string
+	for _, a := range t.args {
+		props[a.prop] = map[string]any{"type": "string"}
+		if a.required {
+			required = append(required, a.prop)
+		}
+	}
+	for prop, f := range t.flags {
+		props[prop] = flagSchema(f)
+	}
+	schema := map[string]any{"type": "object", "properties": props}
+	if len(required) > 0 {
+		schema["required"] = required
+	}
+	return schema
+}
 
 func flagSchema(f *pflag.Flag) map[string]any {
 	m := map[string]any{"description": f.Usage}
@@ -167,10 +143,6 @@ func (t cliTool) checkArgs(args map[string]any) error {
 
 func (t cliTool) argv(configPath string, args map[string]any, extra ...string) (argv []string, stdin string, err error) {
 	out := append([]string{"--config", configPath}, strings.Fields(t.key)...)
-	out = append(out, t.forced...)
-	if t.jsonOut {
-		out = append(out, "--json")
-	}
 	props := make([]string, 0, len(t.flags))
 	for p := range t.flags {
 		props = append(props, p)
@@ -215,8 +187,7 @@ func (t cliTool) argv(configPath string, args map[string]any, extra ...string) (
 }
 
 func servedTool(c *cobra.Command) cliTool {
-	key := commandKey(c)
-	return newTool(c, key, key, isReadOnly(c), "", "", func(*pflag.Flag) bool { return false })
+	return newTool(c, func(f *pflag.Flag) bool { return f.Name == "json" })
 }
 
 func (t cliTool) command(ctx context.Context, exe string, env []string, configPath string, args map[string]any, extra ...string) (*exec.Cmd, error) {
@@ -233,5 +204,3 @@ func (t cliTool) command(ctx context.Context, exe string, env []string, configPa
 	cmd.WaitDelay = 15 * time.Second
 	return cmd, nil
 }
-
-var formerTrees = []string{edge.ClockNouns, edge.EventNouns}

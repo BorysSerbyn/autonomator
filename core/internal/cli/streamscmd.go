@@ -186,9 +186,8 @@ func newStreamsAddCmd(update bool) *cobra.Command {
 		}),
 	}
 	cmd.Flags().StringVar(&from, "from", "", "the stream's description file, with its executable beside it")
-	hideFromMCP(cmd, "from")
 	jsonFlag(cmd.Flags(), Change{})
-	return notATool(cmd, "adding or changing a stream is mine: it runs code, added from its file's path in a terminal")
+	return cmd
 }
 
 func newStreamsDeleteCmd() *cobra.Command {
@@ -272,7 +271,7 @@ func newStreamsTrustCmd() *cobra.Command {
 	cmd.MarkFlagsMutuallyExclusive("check", "yes")
 	cmd.Annotations = map[string]string{annReadOnlyWith: "check"}
 	jsonFlag(cmd.Flags(), views.StreamView{})
-	return notATool(cmd, "trusting a stream is my decision, after reviewing what it runs")
+	return cmd
 }
 
 func describeStream(cmd *cobra.Command, out views.StreamView) {

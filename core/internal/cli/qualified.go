@@ -184,7 +184,7 @@ func requestArgs(cmd *cobra.Command, r, command string, args []string) (map[stri
 	visitSet(cmd, func(f *pflag.Flag) {
 		prop := toolName(f.Name)
 		switch {
-		case slices.Contains(localFlags, f.Name), hiddenFromMCP(f), slices.Contains(t.forced, "--"+f.Name):
+		case slices.Contains(localFlags, f.Name), hiddenFromMCP(f):
 		case t.flags[prop] == nil:
 			refused = fmt.Errorf("--%s doesn't go to a remote's %s", f.Name, command)
 		case f.Name == "before":
@@ -257,6 +257,8 @@ func (s *listScope) flags(cmd *cobra.Command) {
 	cmd.Flags().StringVar(&s.remote, "remote", "", "only this remote's rows (as it last gave them)")
 	cmd.Flags().BoolVar(&s.local, "local", false, "only this core's rows, not its remotes'")
 	cmd.MarkFlagsMutuallyExclusive("remote", "local")
+	keepFromTools(cmd, "remote")
+	keepFromTools(cmd, "local")
 }
 
 func (s listScope) sources(a *engine.App) []string {

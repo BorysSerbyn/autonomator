@@ -127,8 +127,7 @@ func newMemoryCompactCmd() *cobra.Command {
 		Short: "Merge duplicate and outdated memories, after showing you the result",
 		Long: "Asks the model (llm.backend) to merge duplicates and drop memories later ones replaced, without " +
 			"adding anything, shows what would change, and asks before saving (--yes without a terminal).",
-		Annotations: map[string]string{annNotReadOnly: "memories are mine"},
-		Args:        cobra.NoArgs,
+		Args: cobra.NoArgs,
 		RunE: withApp(func(cmd *cobra.Command, a *engine.App, _ []string) error {
 			out, err := a.CompactMemories(cmd.Context(), hook)
 			if err != nil {

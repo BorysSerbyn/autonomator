@@ -80,10 +80,9 @@ func newPermissionsRequestCmd() *cobra.Command {
 			"names the app (asked from a terminal, it would name the terminal). macOS asks only once; after that, and for a " +
 			"permission an app can't ask for (full-disk-access, automation), it's turned on in System Settings: the output says " +
 			"where, with the address that opens it. Waits briefly for the answer, then prints what the daemon records.",
-		Example:     "  " + product.Command + " permissions request input-monitoring",
-		Annotations: map[string]string{annNotReadOnly: "it makes the OS ask me for a permission"},
-		Args:        cobra.ExactArgs(1),
-		ValidArgs:   permissions.Names(),
+		Example:   "  " + product.Command + " permissions request input-monitoring",
+		Args:      cobra.ExactArgs(1),
+		ValidArgs: permissions.Names(),
 		RunE: withApp(func(cmd *cobra.Command, a *engine.App, args []string) error {
 			facts, err := a.RequestPermission(cmd.Context(), args[0])
 			if err != nil {

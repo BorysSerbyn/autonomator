@@ -79,19 +79,20 @@ func newGuideCmd() *cobra.Command {
 	valid := slices.Concat(names, slices.Sorted(maps.Keys(formerTopics)))
 	cmd := &cobra.Command{
 		Use:   "guide [<topic>]",
-		Short: "How to write an " + edge.Noun + " and how to add a plugin, for people and agents",
+		Short: "How to write an " + edge.Noun + " or add a plugin, by topic; a tool's name as the topic gives its full help",
 		Long: "Without a topic, lists the topics; with one, prints it. Read `guide " + edge.Tree + "` before writing an " +
 			edge.Noun + ", `guide plugins` before adding an MCP server, `guide programs` before writing a program, `guide apps` before adding an app and `guide " + edge.EventNouns + "` " +
-			"before writing a stream or an " + edge.Noun + " on its events. Topics:" + list.String(),
+			"before writing a stream or an " + edge.Noun + " on its events. A command's MCP tool name (" + edge.Tree + "_create) prints " +
+			"that command's help, for clients without a shell. Topics:" + list.String(),
 		Example:     "  " + product.Command + " guide " + edge.Tree,
 		Annotations: readOnly(),
 		ValidArgs:   valid,
-		Args: func(_ *cobra.Command, args []string) error {
+		Args: func(cmd *cobra.Command, args []string) error {
 			if len(args) > 1 {
 				return fmt.Errorf("give one topic: %s", strings.Join(names, ", "))
 			}
-			if len(args) == 1 && !slices.Contains(valid, args[0]) {
-				return fmt.Errorf("no topic %q (topics: %s)", args[0], strings.Join(names, ", "))
+			if len(args) == 1 && !slices.Contains(valid, args[0]) && toolCommand(cmd.Root(), args[0]) == nil {
+				return fmt.Errorf("no topic or tool %q (topics: %s)", args[0], strings.Join(names, ", "))
 			}
 			return nil
 		},
@@ -103,6 +104,10 @@ func newGuideCmd() *cobra.Command {
 				}
 				return emit(cmd, out, "Topics ("+product.Command+" guide <topic>):"+list.String())
 			}
+			if c := toolCommand(cmd.Root(), args[0]); c != nil {
+				help := cmp.Or(c.Long, c.Short) + "\n\n" + c.UsageString()
+				return emit(cmd, GuideOutput{Topic: args[0], Title: c.Short, Sections: []GuideSection{{Title: c.CommandPath(), Text: help}}}, help)
+			}
 			i := slices.Index(names, cmp.Or(formerTopics[args[0]], args[0]))
 			out, err := renderGuide(guideTopics[i], guideSources{plugins: pluginsFrom(cmd.Context())})
 			if err != nil {
@@ -112,7 +117,22 @@ func newGuideCmd() *cobra.Command {
 		},
 	}
 	jsonFlag(cmd.Flags(), GuideOutput{})
-	return annotate(cmd, annPlainText, "true")
+	return mcpTool(cmd)
+}
+
+func toolCommand(root *cobra.Command, name string) *cobra.Command {
+	for _, c := range root.Commands() {
+		if c.Hidden {
+			continue
+		}
+		if c.Runnable() && commandToolName(c) == name {
+			return c
+		}
+		if found := toolCommand(c, name); found != nil {
+			return found
+		}
+	}
+	return nil
 }
 
 type guideSources struct {

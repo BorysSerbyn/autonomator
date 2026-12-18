@@ -21,6 +21,9 @@ func TestGuide(t *testing.T) {
 		t.Errorf("topics:\n%s", out)
 	}
 	cliFails(t, cfg, "", "guide", "nope")
+	if out := mustCLI(t, cfg, "guide", "automations_create"); !strings.Contains(out, "--from") || !strings.Contains(out, "starts paused and untrusted") {
+		t.Errorf("a tool's help:\n%s", out)
+	}
 	documented := map[string][]string{}
 	for _, f := range prompts.Fields {
 		documented["routines"] = append(documented["routines"], "`autonomator."+f.Name)

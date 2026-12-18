@@ -8,10 +8,14 @@ import (
 const (
 	annReadOnly     = "autono/read-only"
 	annReadOnlyWith = "autono/read-only-with"
-	annNotReadOnly  = "autono/not-read-only"
+	annTool         = "autono/mcp-tool"
 )
 
 func readOnly() map[string]string { return map[string]string{annReadOnly: "true"} }
+
+func mcpTool(c *cobra.Command) *cobra.Command { return annotate(c, annTool, "true") }
+
+func isTool(c *cobra.Command) bool { return c.Annotations[annTool] != "" }
 
 func isReadOnly(c *cobra.Command) bool { return c.Annotations[annReadOnly] == "true" }
 
@@ -25,16 +29,12 @@ func ranReadOnly(c *cobra.Command) bool {
 }
 
 const (
-	annNotForMCP    = "autono/not-for-mcp"
-	annNotForAgents = "autono/not-for-agents"
-	annNoTool       = "autono/no-tool"
-	annLasting      = "autono/lasting"
-	annSignsIn      = "autono/signs-in"
-	annPlainText    = "autono/plain-text"
-	annAfterTool    = "autono/after-tool"
-	annServed       = "autono/served"
-	annServedRO     = "autono/served-read-only"
-	annFileOut      = "autono/file-out"
+	annNotForMCP   = "autono/not-for-mcp"
+	annNotForTools = "autono/not-for-tools"
+	annLasting     = "autono/lasting"
+	annServed      = "autono/served"
+	annServedRO    = "autono/served-read-only"
+	annFileOut     = "autono/file-out"
 )
 
 func annotate(c *cobra.Command, key, value string) *cobra.Command {
@@ -45,19 +45,17 @@ func annotate(c *cobra.Command, key, value string) *cobra.Command {
 	return c
 }
 
-func notATool(c *cobra.Command, why string) *cobra.Command { return annotate(c, annNoTool, why) }
-
 func hideFromMCP(c *cobra.Command, flag string) {
 	_ = c.Flags().SetAnnotation(flag, annNotForMCP, []string{"true"})
 }
 
 func hiddenFromMCP(f *pflag.Flag) bool { return len(f.Annotations[annNotForMCP]) > 0 }
 
-func keepFromAgents(c *cobra.Command, flag string) {
-	_ = c.Flags().SetAnnotation(flag, annNotForAgents, []string{"true"})
+func keepFromTools(c *cobra.Command, flag string) {
+	_ = c.Flags().SetAnnotation(flag, annNotForTools, []string{"true"})
 }
 
-func keptFromAgents(f *pflag.Flag) bool { return len(f.Annotations[annNotForAgents]) > 0 }
+func keptFromTools(f *pflag.Flag) bool { return len(f.Annotations[annNotForTools]) > 0 }
 
 const (
 	annViaStdin = "autono/via-stdin"
@@ -71,10 +69,4 @@ func served(c *cobra.Command, readOnlyToo bool) *cobra.Command {
 	return annotate(c, annServed, "true")
 }
 
-func lasting(c *cobra.Command) *cobra.Command {
-	if c.Annotations == nil {
-		c.Annotations = map[string]string{}
-	}
-	c.Annotations[annLasting] = "true"
-	return c
-}
+func lasting(c *cobra.Command) *cobra.Command { return annotate(c, annLasting, "true") }

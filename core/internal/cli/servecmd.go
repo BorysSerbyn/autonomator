@@ -6,7 +6,6 @@ import (
 	"errors"
 	"fmt"
 	"io"
-	"maps"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -51,7 +50,7 @@ func newServeCmd() *cobra.Command {
 		}),
 	}
 	cmd.Flags().BoolVar(&readOnly, "read-only", false, "run only status and the list and show commands")
-	return notATool(lasting(cmd), "another core's session, over SSH")
+	return lasting(cmd)
 }
 
 type sessionKey struct{ readOnly, keyReadOnly bool }
@@ -96,7 +95,7 @@ func serveSession(ctx context.Context, root *cobra.Command, exe string, in io.Re
 			if _, ok := args["remote"]; ok {
 				return remote.Ran{}, errors.New("serve acts on this core only, never on its remotes")
 			}
-			for _, f := range []string{"local", ifTrustedName} {
+			for _, f := range []string{"json", "local", ifTrustedName} {
 				if t.cmd.Flags().Lookup(f) != nil {
 					extra = append(extra, "--"+f)
 				}
@@ -154,12 +153,15 @@ func ServedArgs(root *cobra.Command) (map[string]any, error) {
 	}
 	out := map[string]any{}
 	for key, t := range tools {
-		schema := maps.Clone(t.tool.InputSchema.(map[string]any))
-		props := maps.Clone(schema["properties"].(map[string]any))
+		schema := t.schema()
+		props := schema["properties"].(map[string]any)
 		for _, f := range []string{"remote", "local", ifTrustedName} {
 			delete(props, toolName(f))
 		}
-		schema["properties"] = props
+		for _, a := range t.args {
+			props[a.prop] = map[string]any{"type": "string", "description": "argument " + a.use}
+		}
+		schema["additionalProperties"] = false
 		out[key] = schema
 	}
 	return out, nil
