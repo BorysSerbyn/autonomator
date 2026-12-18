@@ -354,8 +354,11 @@ func TestAnUntrustedAppBehindAPausedStreamAsksForTurningOn(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if v := viewOf(t, a, hook); v.Trusted || !v.Actions.Has("turn-on") || !slices.ContainsFunc(v.Dependencies, func(d DependencyFacts) bool { return d.Name == "cal-app" && d.TrustedToo }) {
+	if v := viewOf(t, a, hook); v.Trusted || !v.Actions.Has("turn-on") || problemSaying(v.Problems, "the app cal-app isn't trusted") == nil {
 		t.Fatalf("a plain Turn On would trust the app behind its paused stream unseen: %+v", v)
+	}
+	if v := ok(a.StreamView("cal"))(t); v.Trusted || problemSaying(v.Problems, "the app cal-app isn't trusted") == nil {
+		t.Fatalf("the paused stream doesn't say what isn't trusted behind it: %+v", v.Problems)
 	}
 	if ok(a.graph.automationNamed(hook.Name()))(t).isOn() {
 		t.Fatal("the keeper sees it trusted and on")

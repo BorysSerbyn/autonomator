@@ -84,6 +84,11 @@ func unmetIn(ns []Node) []problem.Problem {
 	return out
 }
 
+func blocks(d Dependency, p problem.Problem) problem.Problem {
+	p.On, p.What, p.Blocks = d, said.T("the "+d.called()+" "+d.Name()+" ", p.What), true
+	return p
+}
+
 func blocking(n Node) *problem.Problem {
 	p := problem.Blocking(n.Problems())
 	if p != nil {

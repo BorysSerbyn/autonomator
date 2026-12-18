@@ -87,3 +87,12 @@ func reasonsOf(ps []problem.Problem) []runstatus.Reason {
 }
 
 func reasonsBelow(n Node) []runstatus.Reason { return reasonsOf(problemsBelow(n)) }
+
+func reasonsWithUntrusted(found, untrusted []problem.Problem) []runstatus.Reason {
+	for _, u := range untrusted {
+		if !slices.ContainsFunc(found, func(p problem.Problem) bool { return p.On == u.On }) {
+			found = append(found, u)
+		}
+	}
+	return reasonsOf(found)
+}

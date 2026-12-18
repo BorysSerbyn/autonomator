@@ -15,18 +15,19 @@ import (
 type reviewed struct {
 	about        string
 	warnings     []string
+	problems     []contract.RunStatusReason
 	dependencies []contract.DependencyRow
 	wontRun      string
 	details      []fyne.CanvasObject
 }
 
 func hookReviewed(v contract.HookView) reviewed {
-	return reviewed{about: v.About, warnings: v.Warnings, dependencies: v.Dependencies,
+	return reviewed{about: v.About, warnings: v.Warnings, problems: v.Problems, dependencies: v.Dependencies,
 		wontRun: v.WontRun, details: reach(v, nil)}
 }
 
 func streamReviewed(v contract.StreamView) reviewed {
-	r := reviewed{about: v.Description, dependencies: v.Dependencies, wontRun: v.WontRun}
+	r := reviewed{about: v.Description, problems: v.Problems, dependencies: v.Dependencies, wontRun: v.WontRun}
 	if v.Program != nil {
 		r.details = executableRows(*v.Program, nil, false)
 	}
@@ -298,6 +299,7 @@ func (t *turnOn) view() fyne.CanvasObject {
 		if t.signInError != "" {
 			objects = append(objects, inset(errorRow(t.signInError)))
 		}
+		objects = append(objects, problemsRow(r.problems)...)
 		objects = append(objects, newDisclosure(t.detailsOpen, false, func() {
 			t.detailsOpen = !t.detailsOpen
 			t.update()

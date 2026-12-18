@@ -13,7 +13,7 @@ import (
 
 type SetupProblem struct {
 	runstatus.Reason
-	Steps said.Text `json:"steps"`
+	FixSaid said.Text `json:"fixSaid"`
 }
 
 type setupAsked struct{}
@@ -44,7 +44,7 @@ func (*setupAsked) answer(_ context.Context, g *graph) (any, error) {
 			if target, ok := opens[p.On]; ok {
 				why.Target = target
 			}
-			out = append(out, SetupProblem{Reason: why, Steps: p.Fix})
+			out = append(out, SetupProblem{Reason: why, FixSaid: p.Fix})
 		}
 		return nil
 	})

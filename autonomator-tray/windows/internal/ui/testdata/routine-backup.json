@@ -110,12 +110,6 @@
    "routine": "backup",
    "section": "routines",
    "review": true,
-   "command": [
-    "automations",
-    "trust",
-    "backup",
-    "--resume"
-   ],
    "text": "backup isn't trusted (not trusted yet)",
    "fix": "autono automations trust backup",
    "health": "error",

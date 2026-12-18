@@ -26,9 +26,7 @@ func (v *HookView) Qualify(o Origin) {
 	v.Remote, v.RemoteState = o.From()
 	v.Actions = o.Actions(local, v.Actions)
 	for i := range v.Dependencies {
-		if s := v.Dependencies[i].Stream; s != nil {
-			s.Qualify(o)
-		}
+		v.Dependencies[i].Qualify(o)
 	}
 }
 
@@ -45,6 +43,29 @@ func (v *StreamView) Qualify(o Origin) {
 		}
 	}
 	v.Remote, v.RemoteState = o.From()
-	v.Problems = runstatus.OnRemoteAll(v.Remote, v.Problems)
+	qualifyProblems(o, &v.Problems)
 	v.Actions = o.Actions(local, v.Actions)
+	for i := range v.Dependencies {
+		v.Dependencies[i].Qualify(o)
+	}
+}
+
+func (r *DependencyRow) Qualify(o Origin) {
+	switch {
+	case r.Stream != nil:
+		r.Stream.Qualify(o)
+	case r.App != nil:
+		qualifyProblems(o, &r.App.Problems)
+	case r.Permission != nil:
+		qualifyProblems(o, &r.Permission.Problems)
+	case r.SignIn != nil:
+		qualifyProblems(o, &r.SignIn.Problems)
+	case r.Plugin != nil:
+		qualifyProblems(o, &r.Plugin.Problems)
+	}
+}
+
+func qualifyProblems(o Origin, ps *[]runstatus.Reason) {
+	remote, _ := o.From()
+	*ps = runstatus.OnRemoteAll(remote, *ps)
 }

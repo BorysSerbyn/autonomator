@@ -135,8 +135,10 @@ func newAppsAddCmd(update bool) *cobra.Command {
 					name, path, product.Command, name))
 			}
 			text := fmt.Sprintf("Updated the app %s (%s).", name, path)
-			if v, err := a.AppView(name); err == nil && !v.Trusted && len(v.Problems) > 0 {
-				text += " " + words.Capitalize(v.Problems[0].Text) + "."
+			if v, err := a.AppView(name); err == nil {
+				for _, p := range v.Problems {
+					text += " " + words.Capitalize(p.Text) + "."
+				}
 			}
 			return emit(cmd, out, text)
 		}),

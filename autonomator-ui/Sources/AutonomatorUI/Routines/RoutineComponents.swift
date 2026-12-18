@@ -73,6 +73,21 @@ extension CardTitle where Accessory == EmptyView {
     }
 }
 
+struct ProblemLine: View {
+    let problem: RunStatusReason
+
+    var body: some View {
+        HStack(alignment: .firstTextBaseline, spacing: 6) {
+            HealthDot(health: problem.health.rawValue, size: 8)
+            Text(problem.text).textSelection(.enabled).fixedSize(horizontal: false, vertical: true)
+        }
+        if let fix = problem.fix, !fix.isEmpty {
+            Text(fix).font(.subheadline).foregroundStyle(.secondary).textSelection(.enabled)
+                .fixedSize(horizontal: false, vertical: true)
+        }
+    }
+}
+
 struct ProblemsRow: View {
     let problems: [RunStatusReason]
 
@@ -80,15 +95,8 @@ struct ProblemsRow: View {
         if !problems.isEmpty {
             InfoRow(label: "Problems") {
                 ForEach(problems, id: \.text) { problem in
-                    HStack(alignment: .firstTextBaseline, spacing: 6) {
-                        HealthDot(health: problem.health.rawValue, size: 8)
-                        Text(problem.text).textSelection(.enabled).fixedSize(horizontal: false, vertical: true)
-                    }
-                    .withCopyButton(problem.text)
-                    if let fix = problem.fix, !fix.isEmpty {
-                        Text(fix).font(.subheadline).foregroundStyle(.secondary).textSelection(.enabled)
-                            .fixedSize(horizontal: false, vertical: true)
-                    }
+                    VStack(alignment: .leading, spacing: 2) { ProblemLine(problem: problem) }
+                        .withCopyButton(problem.text)
                 }
             }
         }

@@ -54,7 +54,7 @@ func TestWhatTheDaemonSees(t *testing.T) {
 	if s := setups["manual"]; !s.Enabled || s.NextRunAt != nil {
 		t.Errorf("manual-only routines have no next run: %+v", s)
 	}
-	if s := setups["fresh"]; s.Health != runstatus.HealthError || len(s.Problems) == 0 || !s.Problems[0].Setup {
+	if s := setups["fresh"]; s.Health != runstatus.HealthError || len(s.Problems) != 2 || !s.Problems[0].Setup || s.Problems[1].Health != runstatus.HealthAttention {
 		t.Fatalf("an untrusted routine that's on is a setup problem: %+v", s)
 	}
 	config := func(name string) (RunConfig, LLMConfig) {

@@ -152,6 +152,13 @@
      {
       "action": "show-stream",
       "stream": "cal",
+      "text": "the stream cal is paused",
+      "fix": "autono streams resume cal",
+      "health": "error"
+     },
+     {
+      "action": "show-stream",
+      "stream": "cal",
       "text": "the stream cal is failing: exit 1: calendar unreachable",
       "health": "error"
      }

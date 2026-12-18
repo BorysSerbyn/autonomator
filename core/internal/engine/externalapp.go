@@ -212,10 +212,8 @@ func shippedApp(name string) *templates.Template {
 
 func (e *ExternalApp) view(a *App, users dependents) AppFacts {
 	v := AppFacts{Name: e.name, HeldBy: a.heldBy(e.name), Dependents: users.on(e), Problems: reasonsBelow(e)}
-	def := e.defined.Load()
-	if def == nil {
-		v.Problems = reasonsOf([]problem.Problem{e.blocking(*notLoaded())})
-	} else if d := def.app(); d != nil {
+	if def := e.defined.Load(); def != nil && def.app() != nil {
+		d := def.app()
 		rv := e.review()
 		sums := rv.Approval.ExternalApp
 		if sums == nil {
@@ -313,19 +311,11 @@ func (e *ExternalApp) unusable() *problem.Problem {
 	return e.review().Problem
 }
 
-func (e *ExternalApp) blocking(p problem.Problem) problem.Problem {
-	p.On, p.What, p.Blocks = e, said.T("the app "+e.name+" ", p.What), true
-	return p
-}
-
 func (e *ExternalApp) Problems() []problem.Problem {
-	d := e.defined.Load()
-	if d == nil {
-		return nil
-	}
 	var out []problem.Problem
-	if unusable := e.unusable(); unusable != nil && !d.installedOnNeed {
-		out = append(out, e.blocking(*unusable))
+	d, unusable := e.defined.Load(), e.unusable()
+	if unusable != nil && (d == nil || !d.installedOnNeed) {
+		out = append(out, blocks(e, *unusable))
 	}
 	if stopped := e.stopped.Load(); stopped != nil && *stopped {
 		out = append(out, problem.Problem{What: said.T("the app " + e.name + " isn't running"), Fix: said.T(said.Cmd("apps", "open", e.name)), Severity: problem.Error})

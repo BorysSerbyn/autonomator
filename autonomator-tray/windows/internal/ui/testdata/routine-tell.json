@@ -116,12 +116,6 @@
    "routine": "tell",
    "section": "hooks",
    "review": true,
-   "command": [
-    "automations",
-    "trust",
-    "tell",
-    "--resume"
-   ],
    "text": "its stream home-key needs the Input Monitoring permission",
    "health": "error"
   }

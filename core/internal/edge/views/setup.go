@@ -10,7 +10,7 @@ import (
 func Setup(ps []engine.SetupProblem) SetupOutput {
 	out := SetupOutput{Problems: make([]SetupProblem, len(ps))}
 	for i, p := range ps {
-		out.Problems[i] = SetupProblem{Reason: p.Reason, Actions: fixActions(p.Steps)}
+		out.Problems[i] = SetupProblem{Reason: p.Reason, Actions: fixActions(p.FixSaid)}
 	}
 	return out
 }

@@ -110,12 +110,10 @@ func (s *Stream) Named() said.Text         { return said.T("its stream " + s.nam
 func (*Stream) called() string { return "stream" }
 
 func (s *Stream) view(a *App, users dependents) StreamFacts {
-	v := StreamFacts{Name: s.name, Dependents: users.on(s), Problems: reasonsBelow(s), Enabled: true}
+	v := StreamFacts{Name: s.name, Dependents: users.on(s), Enabled: true}
 	def := s.defined.Load()
-	if def == nil {
-		v.Problems = reasonsOf([]problem.Problem{s.blocking(*notLoaded())})
-	}
 	if def == nil || def.unusable != nil {
+		v.Problems = reasonsBelow(s)
 		v.stand()
 		return v
 	}
@@ -131,10 +129,11 @@ func (s *Stream) view(a *App, users dependents) StreamFacts {
 	v.Enabled = !def.paused
 	rv := s.review()
 	v.Changes, v.Trusted = rv.Changes, rv.Problem == nil && len(untrusted) == 0
-	failing := false
+	v.Problems = reasonsWithUntrusted(problemsBelow(s), untrusted)
+	failing := s.failing.Load()
 	if st := a.StreamStates()[s.name]; st != nil {
 		v.LastPollAt, v.StartedAt, v.LastEventAt = st.LastPollAt, st.StartedAt, st.LastEventAt
-		if failing = v.Held == "" && !st.Failing().IsZero(); failing {
+		if failing != nil && !failing.IsZero() {
 			v.FailedAt = st.ErrorAt
 		}
 	}
@@ -146,7 +145,7 @@ func (s *Stream) view(a *App, users dependents) StreamFacts {
 	if v.Program != nil && len(v.Program.Secrets) > 0 {
 		v.Actions.add("sign-in", "", s.name)
 	}
-	if failing {
+	if v.FailedAt != nil {
 		v.Actions.add("dismiss", Streams.Name(), s.name)
 	}
 	v.Actions.add("edit", Streams.Name(), s.name)
@@ -201,26 +200,25 @@ func (s *Stream) define(g *graph) {
 	s.defined.Store(&d)
 }
 
-func (s *Stream) blocking(p problem.Problem) problem.Problem {
-	p.On, p.What, p.Blocks = s, said.T("the stream "+s.name+" ", p.What), true
-	return p
+func (s *Stream) unusable() *problem.Problem {
+	switch d := s.defined.Load(); {
+	case d == nil:
+		return notLoaded()
+	case d.unusable != nil:
+		return d.unusable
+	}
+	return s.review().Problem
 }
 
 func (s *Stream) Problems() []problem.Problem {
-	d, name := s.defined.Load(), s.name
-	if d == nil {
-		return nil
-	}
+	name := s.name
 	var out []problem.Problem
-	p := d.unusable
-	if p == nil {
-		p = s.review().Problem
-	}
-	if p == nil && d.paused {
+	p := s.unusable()
+	if p == nil && s.held() {
 		p = &problem.Problem{What: said.T("is paused"), Fix: said.T(said.Cmd("streams", "resume", name)), Severity: problem.Error}
 	}
 	if p != nil {
-		out = append(out, s.blocking(*p))
+		out = append(out, blocks(s, *p))
 	}
 	if failing := s.failing.Load(); failing != nil && !failing.IsZero() {
 		out = append(out, problem.Problem{What: said.T("the stream "+name+" is failing: ", *failing), Severity: problem.Error})

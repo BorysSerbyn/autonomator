@@ -350,8 +350,15 @@ struct StreamListRow: View {
                 Text(stream.listText)
                     .font(.subheadline)
                     .foregroundStyle(.secondary)
+                ForEach(problems, id: \.text) { ProblemLine(problem: $0) }
+                    .font(.subheadline)
             }
             .frame(maxWidth: .infinity, alignment: .leading)
         }
+        .copyMenu(CopyItem(title: "Copy Problems", text: problems.map(\.text).joined(separator: "\n")))
+    }
+
+    private var problems: [RunStatusReason] {
+        [nil, "none"].contains(stream.health?.rawValue) ? [] : stream.problems ?? []
     }
 }

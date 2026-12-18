@@ -176,15 +176,13 @@ func describeHolds(w io.Writer, held []views.DependencyRow) {
 	for _, row := range held {
 		d := row.App
 		state := "not running"
-		switch {
-		case len(d.Problems) > 0 && d.Problems[0].Fix != "":
-			state = d.Problems[0].Text + "; fix: " + d.Problems[0].Fix
-		case len(d.Problems) > 0:
-			state = d.Problems[0].Text
-		case d.Running:
+		if d.Running {
 			state = "running now: it's quit when this runs"
 		}
 		fmt.Fprintf(tw, "  %s\t%s\n", d.Name, state)
+		for _, p := range d.Problems {
+			fmt.Fprintf(tw, "  \t%s\n", problemSaid(p))
+		}
 	}
 	_ = tw.Flush()
 }
@@ -309,9 +307,9 @@ func describeEvents(w io.Writer, out views.HookView) {
 		case wt.Trusted:
 			fmt.Fprintf(w, "Its stream %s is trusted.\n", wt.Name)
 		case !row.TrustedToo || wt.Program == nil:
-			fmt.Fprintf(w, "Its stream %s can't be trusted: %s.\n", wt.Name, wt.Problems[0].Text)
+			fmt.Fprintf(w, "Its stream %s can't be trusted: %s.\n", wt.Name, problemsSaid(wt.Problems))
 		default:
-			fmt.Fprintf(w, "%s; trusting the "+edge.EventNoun+" trusts it too. It runs:\n", words.Capitalize(wt.Problems[0].Text))
+			fmt.Fprintf(w, "Its stream %s isn't trusted: %s; trusting the "+edge.EventNoun+" trusts it too. It runs:\n", wt.Name, problemsSaid(wt.Problems))
 			describeRuns(w, wt.Program, false, wt.Events, wt.Changes)
 		}
 	}

@@ -166,7 +166,7 @@ func TestRateLimitAndLoopPause(t *testing.T) {
 		t.Fatalf("notifications %+v %v", f, err)
 	}
 	s, reasons := reasonTexts(t, a)
-	if e := s.Entry("open-meet"); e.Enabled || e.Health != runstatus.HealthError || !slices.ContainsFunc(reasons, func(r string) bool { return strings.HasPrefix(r, "open-meet was paused: ") }) {
+	if e := s.Entry("open-meet"); e.Enabled || e.Health != runstatus.HealthError || !slices.ContainsFunc(reasons, func(r string) bool { return strings.HasPrefix(r, "open-meet was paused: ") }) || problemSaying(e.Problems, "open-meet was paused: ") == nil {
 		t.Fatalf("paused past its rate, it isn't red: %+v %v", e, reasons)
 	}
 	if err := a.SetEnabled(x, true); err != nil {

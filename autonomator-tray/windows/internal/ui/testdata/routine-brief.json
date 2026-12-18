@@ -117,12 +117,6 @@
    "routine": "brief",
    "section": "hooks",
    "review": true,
-   "command": [
-    "automations",
-    "trust",
-    "brief",
-    "--resume"
-   ],
    "text": "brief isn't trusted (not trusted yet)",
    "fix": "autono automations trust brief",
    "health": "error",

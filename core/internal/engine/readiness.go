@@ -295,13 +295,24 @@ func (n *automation) passing(own []problem.Problem) ([]problem.Problem, bool) {
 
 func (n *automation) Problems() []problem.Problem {
 	out := n.ownProblems()
-	e := n.entry()
-	if !e.Enabled {
-		if why := n.pausedPastRate.Load(); why != nil {
-			out = append(out, problem.Problem{What: said.T(n.name+" was paused: ", *why), Fix: said.T(said.Cmd(Hooks.Name(), "resume", n.name)), Severity: problem.Error})
-		}
-		return out
+	if e := n.entry(); e.Enabled {
+		out = append(out, n.runProblems(e)...)
 	}
+	return append(out, n.standing()...)
+}
+
+func (n *automation) standing() []problem.Problem {
+	if why := n.pausedPastRate.Load(); why != nil {
+		return []problem.Problem{{What: said.T(n.name+" was paused: ", *why), Fix: said.T(said.Cmd(Hooks.Name(), "resume", n.name)), Severity: problem.Error}}
+	}
+	if err := n.notes.read().Full(n.name); err != nil && n.enabled() {
+		return []problem.Problem{{What: said.TextOf(err), Fix: said.T(said.Cmd("notifications", "list", "--waiting")), Severity: problem.Error}}
+	}
+	return nil
+}
+
+func (n *automation) runProblems(e runstatus.Entry) []problem.Problem {
+	var out []problem.Problem
 	if at, late := n.lateStart(time.Now()); late {
 		out = append(out, problem.Problem{What: said.F("%s didn't start at %s: the daemon may be stuck", n.name, at.Local().Format("15:04")), Severity: problem.Error})
 	}
@@ -315,9 +326,6 @@ func (n *automation) Problems() []problem.Problem {
 	if e.Gaps > 0 && e.OldestGap != nil {
 		out = append(out, problem.Problem{What: said.T(e.Name+": ", runstatus.GapsSaid(e.Gaps, e.OldestGap.At)), Severity: problem.Attention,
 			Fix: said.T(said.Cmd(Hooks.Name(), "catch-up", e.Name))})
-	}
-	if err := n.notes.read().Full(n.name); err != nil {
-		out = append(out, problem.Problem{What: said.TextOf(err), Fix: said.T(said.Cmd("notifications", "list", "--waiting")), Severity: problem.Error})
 	}
 	return out
 }
@@ -335,7 +343,12 @@ func (rd *readiness) Check(ctx context.Context, a *App, x *Automation) {
 
 func (rd readiness) entry(now time.Time) runstatus.Entry {
 	n, def := rd.node, rd.node.def.Load()
-	e := runstatus.Entry{Name: n.name, Shown: runstatus.Shown{Section: def.section}, Enabled: n.enabled(), Ran: n.runs(), Problems: reasonsOf(rd.found)}
+	e := runstatus.Entry{Name: n.name, Shown: runstatus.Shown{Section: def.section}, Enabled: n.enabled(), Ran: n.runs()}
+	standing := n.standing()
+	for i := range standing {
+		standing[i].On = n
+	}
+	e.Problems = reasonsWithUntrusted(append(slices.Clone(rd.found), standing...), rd.untrusted)
 	if x := def.x(); x != nil && x.On() != nil {
 		e.Stream = x.On().Stream
 	}

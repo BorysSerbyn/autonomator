@@ -289,30 +289,10 @@
     "routine": "digest",
     "section": "routines",
     "review": true,
-    "command": [
-     "automations",
-     "trust",
-     "digest",
-     "--resume"
-    ],
-    "text": "digest isn't trusted (it's never been trusted)",
+    "text": "digest isn't trusted (not trusted yet)",
     "fix": "autono automations trust digest",
     "health": "error",
     "setup": true
-   },
-   {
-    "action": "show-run",
-    "routine": "digest",
-    "section": "routines",
-    "review": true,
-    "command": [
-     "automations",
-     "trust",
-     "digest",
-     "--resume"
-    ],
-    "text": "it isn't trusted: it's never been trusted",
-    "health": "error"
    }
   ],
   "section": "routines",
@@ -458,12 +438,6 @@
     "routine": "brief",
     "section": "hooks",
     "review": true,
-    "command": [
-     "automations",
-     "trust",
-     "brief",
-     "--resume"
-    ],
     "text": "brief isn't trusted (not trusted yet)",
     "fix": "autono automations trust brief",
     "health": "error",
