@@ -3,7 +3,9 @@
 package engine
 
 import (
+	"bytes"
 	"context"
+	"encoding/json"
 	"path/filepath"
 	"slices"
 	"strings"
@@ -143,6 +145,20 @@ func gather(g *graph, what string) {
 }
 
 func gatheringGraph() *graph { return newGraph().gathering(Layout{}, func() error { return nil }) }
+
+func TestOnlyTheHeartbeatMovesValidUntil(t *testing.T) {
+	a := testApp(t)
+	j := newJudging(a.held().load(a))
+	first := ok(j.judge())(t)
+	if was, again := ok(json.Marshal(first))(t), ok(json.Marshal(ok(j.judge())(t)))(t); !bytes.Equal(again, was) {
+		t.Fatalf("judging again with nothing changed: %s, was %s", again, was)
+	}
+	beat := first.ValidUntil.Add(HeartbeatInterval)
+	j.heartbeat(beat)
+	if s := ok(j.judge())(t); !s.ValidUntil.Equal(beat) || !s.UpdatedAt.Equal(first.UpdatedAt) {
+		t.Fatalf("after a heartbeat: %+v", s)
+	}
+}
 
 func TestARoutineWhoseTimePassedWithoutTheClockIsRed(t *testing.T) {
 	a := testApp(t)
