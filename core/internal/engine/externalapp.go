@@ -295,7 +295,7 @@ type externalAppDefinition struct {
 func (e *ExternalApp) define(g *graph) {
 	a := g.current()
 	def := &externalAppDefinition{installedOnNeed: e.installedWhenNeeded(a)}
-	x, p := a.loaded(Apps, e.name)
+	x, p := e.loaded(a, Apps, e.name)
 	if def.unusable = p; x != nil {
 		d := x.(*appInstallation).d
 		def.app = &d
