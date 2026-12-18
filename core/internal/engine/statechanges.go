@@ -34,19 +34,14 @@ func (g *graph) applied(c StateChange) (after func(), err error) {
 	return g.afterChange, g.save()
 }
 
-func (g *graph) onEachChange(after func(), told func(ctx context.Context) error) {
+func (g *graph) onEachChange(after func(), told func(ctx context.Context) error, acting func(ctx context.Context, x any, log io.Writer) (any, error)) {
 	g.judging.Lock()
 	defer g.judging.Unlock()
-	g.afterChange, g.told = after, told
+	g.afterChange, g.told, g.acting = after, told, acting
 }
 
 func (a *App) change(c StateChange) error {
-	if a.graph != nil {
-		return a.graph.apply(c)
-	}
-	ctx, cancel := context.WithTimeout(context.Background(), answerWait)
-	defer cancel()
-	_, err := a.request(ctx, c, io.Discard)
+	_, err := answered[any](a, c)
 	return err
 }
 
@@ -83,26 +78,42 @@ type question interface {
 
 var answerWait = 10 * time.Second
 
-func answered[T any](a *App, q question) (T, error) {
+func answered[T any](a *App, x any) (T, error) {
 	ctx, cancel := context.WithTimeout(context.Background(), answerWait)
 	defer cancel()
-	return answeredBy[T](ctx, a, q)
+	return requested[T](ctx, a, x, io.Discard)
 }
 
-func answeredBy[T any](ctx context.Context, a *App, q question) (T, error) {
+func requested[T any](ctx context.Context, a *App, x any, log io.Writer) (T, error) {
 	var v T
 	if a.graph != nil {
-		out, err := q.answer(ctx, a.graph)
+		out, err := a.graph.answer(ctx, x, log)
 		if out != nil {
 			v = out.(T)
 		}
 		return v, err
 	}
-	raw, err := a.request(ctx, q, io.Discard)
+	raw, err := a.request(ctx, x, log)
 	if err != nil {
 		return v, err
 	}
 	return v, json.Unmarshal(raw, &v)
+}
+
+func (g *graph) answer(ctx context.Context, x any, log io.Writer) (any, error) {
+	switch x := x.(type) {
+	case StateChange:
+		return nil, g.apply(x)
+	case question:
+		return x.answer(ctx, g)
+	}
+	g.judging.Lock()
+	acting := g.acting
+	g.judging.Unlock()
+	if acting == nil {
+		return nil, fmt.Errorf("only the daemon does %s", kindOf(x))
+	}
+	return acting(ctx, x, log)
 }
 
 func first[T any](vs []T, err error) (T, error) {

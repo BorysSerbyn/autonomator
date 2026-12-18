@@ -3,7 +3,6 @@ package engine
 import (
 	"cmp"
 	"context"
-	"encoding/json"
 	"errors"
 	"io"
 	"time"
@@ -155,15 +154,6 @@ type act interface {
 	act(ctx context.Context, d *daemon, log io.Writer) (any, error)
 }
 
-func acted[T any](ctx context.Context, a *App, x act, log io.Writer) (T, error) {
-	var v T
-	raw, err := a.request(ctx, x, log)
-	if err != nil {
-		return v, err
-	}
-	return v, json.Unmarshal(raw, &v)
-}
-
 type runAct RunAsked
 
 func (x *runAct) act(ctx context.Context, d *daemon, log io.Writer) (any, error) {
@@ -171,11 +161,7 @@ func (x *runAct) act(ctx context.Context, d *daemon, log io.Writer) (any, error)
 }
 
 func (a *App) RunByDaemon(ctx context.Context, q RunAsked, log io.Writer) (*RunResult, error) {
-	res, err := acted[RunResult](ctx, a, (*runAct)(&q), log)
-	if err != nil {
-		return nil, err
-	}
-	return &res, nil
+	return requested[*RunResult](ctx, a, (*runAct)(&q), log)
 }
 
 type stopAct struct{ Name string }
@@ -185,7 +171,7 @@ func (x *stopAct) act(ctx context.Context, d *daemon, _ io.Writer) (any, error) 
 }
 
 func (a *App) Stop(ctx context.Context, name string) (Stopped, error) {
-	return acted[Stopped](ctx, a, &stopAct{name}, io.Discard)
+	return requested[Stopped](ctx, a, &stopAct{name}, io.Discard)
 }
 
 type catchUpAct struct {
@@ -198,7 +184,7 @@ func (x *catchUpAct) act(_ context.Context, d *daemon, _ io.Writer) (any, error)
 }
 
 func (a *App) StartCatchUp(ctx context.Context, name string, backfill []time.Time) error {
-	_, err := acted[any](ctx, a, &catchUpAct{name, backfill}, io.Discard)
+	_, err := requested[any](ctx, a, &catchUpAct{name, backfill}, io.Discard)
 	return err
 }
 
@@ -209,30 +195,30 @@ func (x *permissionAct) act(ctx context.Context, d *daemon, _ io.Writer) (any, e
 }
 
 func (a *App) RequestPermission(ctx context.Context, name string) (PermissionRequestFacts, error) {
-	return acted[PermissionRequestFacts](ctx, a, &permissionAct{name}, io.Discard)
+	return requested[PermissionRequestFacts](ctx, a, &permissionAct{name}, io.Discard)
 }
 
 func (a *App) OpenExternalApp(ctx context.Context, name string) error {
-	_, err := answeredBy[bool](ctx, a, &appOpenAsked{Name: name})
+	_, err := requested[any](ctx, a, &appOpenAct{Name: name}, io.Discard)
 	return err
 }
 
-type appOpenAsked struct{ Name string }
+type appOpenAct struct{ Name string }
 
-func (q *appOpenAsked) answer(ctx context.Context, g *graph) (any, error) {
-	return true, g.current().openUnheld(ctx, q.Name)
+func (x *appOpenAct) act(ctx context.Context, d *daemon, _ io.Writer) (any, error) {
+	return nil, d.live.current().openUnheld(ctx, x.Name)
 }
 
 func (a *App) openAppsOf(ctx context.Context, plugin string) error {
 	if !needsApps(a, plugin) {
 		return nil
 	}
-	_, err := answeredBy[bool](ctx, a, &pluginAppsAsked{Plugin: plugin})
+	_, err := requested[any](ctx, a, &pluginAppsAct{Plugin: plugin}, io.Discard)
 	return err
 }
 
-type pluginAppsAsked struct{ Plugin string }
+type pluginAppsAct struct{ Plugin string }
 
-func (q *pluginAppsAsked) answer(ctx context.Context, g *graph) (any, error) {
-	return true, g.current().openPluginApps(ctx, q.Plugin)
+func (x *pluginAppsAct) act(ctx context.Context, d *daemon, _ io.Writer) (any, error) {
+	return nil, d.live.current().openPluginApps(ctx, x.Plugin)
 }

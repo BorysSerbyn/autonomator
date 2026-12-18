@@ -229,7 +229,7 @@ func judgingOnChange(t *testing.T, a *App) {
 		for _, r := range installed[*reactor](g) {
 			r.hook.action().Run(context.Background(), a, dispatch.Due{Occurrence: occurrence.Of(r.hook.Name, occurrence.OnEvent, heard)}, func(runstatus.Run) {})
 		}
-	}, nil)
+	}, nil, nil)
 }
 
 func reloaded(t *testing.T, a *App) *App {
