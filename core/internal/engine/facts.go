@@ -128,6 +128,7 @@ type StreamFacts struct {
 	Events       []StreamEventFacts    `json:"events,omitempty"`
 	Undeclared   bool                  `json:"undeclared,omitempty"`
 	Health       runstatus.Health      `json:"health,omitempty"`
+	Worst        string                `json:"worst,omitempty"`
 }
 
 type StreamEventFacts struct {

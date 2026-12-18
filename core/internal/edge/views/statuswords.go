@@ -67,7 +67,6 @@ func entryWords(e *runstatus.Entry) {
 	run(e.LastRun)
 	if e.OldestGap != nil {
 		Gap(e.OldestGap)
-		e.GapsText = runstatus.GapsText(e.Gaps, e.OldestGap.At)
 	}
 	catchingUp(e.CatchingUp)
 }

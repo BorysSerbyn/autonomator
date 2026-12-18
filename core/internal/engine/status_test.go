@@ -14,6 +14,7 @@ import (
 
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/dispatch"
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/problem"
+	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/statustree"
 	"github.com/BorysSerbyn/autonomator/core/internal/runstatus"
 	"github.com/BorysSerbyn/autonomator/core/internal/secrets"
 	"github.com/BorysSerbyn/autonomator/core/internal/usage"
@@ -24,15 +25,18 @@ func TestAProblemLivesOnTheBrokenThingAndPassesUpThroughWhatIsOn(t *testing.T) {
 	addStream(t, a, "cal", "executable: ./watch\nmode: live\nneeds: [cal-app]\n", "true\n")
 	addOnEvents(t, a, "brief", "hook.yaml", recordingHook, "true\n")
 	addOnEvents(t, a, "digest", "hook.yaml", recordingHook, "true\n")
-	below := func(of func(top *appNode) Node) []problem.Problem {
+	below := func(of func(top statustree.Node) statustree.Node) []problem.Problem {
 		t.Helper()
 		b := a.reloaded(t)
-		j := b.graph.judgement(time.Now())
-		return slices.DeleteFunc(problemsBelow(of(j.top)), func(p problem.Problem) bool { return p.On.(Node).Key() != "app:cal-app" })
+		whole, _ := b.graph.tops()
+		return slices.DeleteFunc(statustree.ProblemsBelow(of(whole)), func(p problem.Problem) bool { return p.On.(statustree.Node).Key() != "app:cal-app" })
 	}
-	top := func(n *appNode) Node { return n }
-	hook := func(name string) func(*appNode) Node {
-		return func(*appNode) Node { b := a.reloaded(t); x, _ := b.Runnable(name); return b.Assess(x).node }
+	top := func(n statustree.Node) statustree.Node { return n }
+	hook := func(name string) func(statustree.Node) statustree.Node {
+		return func(top statustree.Node) statustree.Node {
+			below := top.Below()
+			return below[slices.IndexFunc(below, func(n statustree.Node) bool { return n.Name() == name })]
+		}
 	}
 
 	if ps := below(top); len(ps) != 1 || ps[0].What.String() != "the app cal-app isn't installed" || ps[0].Severity != problem.Error {

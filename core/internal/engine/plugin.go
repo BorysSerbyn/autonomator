@@ -13,6 +13,7 @@ import (
 
 	"github.com/BorysSerbyn/autonomator/core/internal/config"
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/problem"
+	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/statustree"
 	"github.com/BorysSerbyn/autonomator/core/internal/mcp"
 	"github.com/BorysSerbyn/autonomator/core/internal/plugins"
 	"github.com/BorysSerbyn/autonomator/core/internal/prompts"
@@ -147,7 +148,7 @@ func PluginViewOf(p pluginapi.Plugin) PluginFacts {
 func (p *Plugin) view(a *App, users dependents) PluginFacts {
 	found, _ := a.Plugins.Find(p.name)
 	v := PluginViewOf(found.Plugin)
-	v.Name, v.AccountOf, v.Dependents, v.Problems = p.name, found.AccountOf, users.on(p), reasonsBelow(p)
+	v.Name, v.AccountOf, v.Dependents, v.Problems = p.name, found.AccountOf, users.on(p), problem.Reasons(statustree.ProblemsBelow(p))
 	v.Dependencies = a.dependencyRows(needsBelow(p))
 	return v
 }

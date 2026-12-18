@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 
 	"github.com/BorysSerbyn/autonomator/core/internal/atomicfile"
+	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/statustree"
 )
 
 func (g *graph) readSaved(a *App) *graph {
@@ -13,7 +14,7 @@ func (g *graph) readSaved(a *App) *graph {
 		logf("state: %v", err)
 	}
 	g.mu.Lock()
-	g.kept, g.installed, g.saved, g.written = map[string]Node{}, map[string]bool{}, s, nil
+	g.kept, g.installed, g.saved, g.written = map[string]statustree.Node{}, map[string]bool{}, s, nil
 	g.mu.Unlock()
 	g.on.Store(a)
 	_ = g.install()

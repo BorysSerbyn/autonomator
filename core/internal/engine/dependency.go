@@ -10,11 +10,12 @@ import (
 	"github.com/BorysSerbyn/autonomator/core/internal/said"
 
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/problem"
+	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/statustree"
 	"github.com/BorysSerbyn/autonomator/core/internal/runstatus"
 )
 
 type Dependency interface {
-	Node
+	statustree.Node
 	outcome() runstatus.Outcome
 	called() string
 	describe(a *App, r *DependencyFacts)
@@ -69,19 +70,11 @@ func needsOf(heads []edge) []need {
 	return out
 }
 
-func needsBelow(n Node) []need {
+func needsBelow(n statustree.Node) []need {
 	if l, ok := n.(linked); ok {
 		return needsOf(l.edges())
 	}
 	return nil
-}
-
-func unmetIn(ns []Node) []problem.Problem {
-	var out []problem.Problem
-	for _, n := range blockedBelow(ns) {
-		out = append(out, *blocking(n))
-	}
-	return out
 }
 
 func blocks(d Dependency, p problem.Problem) problem.Problem {
@@ -89,7 +82,7 @@ func blocks(d Dependency, p problem.Problem) problem.Problem {
 	return p
 }
 
-func blocking(n Node) *problem.Problem {
+func blocking(n statustree.Node) *problem.Problem {
 	p := problem.Blocking(n.Problems())
 	if p != nil {
 		p.On = n

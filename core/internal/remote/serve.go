@@ -182,12 +182,11 @@ func reshape[T any](raw []byte, f func(*T) any) (json.RawMessage, error) {
 	return json.Marshal(f(&v))
 }
 
-func (s *Server) status(st *runstatus.Status, waiting int) *runstatus.Status {
-	own := st.Own(waiting)
+func (s *Server) status(st *runstatus.Status) *runstatus.Status {
 	if s.Worded != nil {
-		own = s.Worded(own)
+		return s.Worded(st)
 	}
-	return own
+	return st
 }
 
 func (s *Server) watch(ctx context.Context, w *watched) error {
@@ -214,15 +213,14 @@ func (s *Server) watch(ctx context.Context, w *watched) error {
 
 func (s *Server) changes(ctx context.Context, w *watched) []Message {
 	var msgs []Message
-	waiting := 0
 	if f, err := s.Notifications(); err == nil {
-		msgs, waiting = w.noteMessages(f), len(f.Waiting())
+		msgs = w.noteMessages(f)
 	}
 	st := s.Status()
 	if st == nil {
 		return msgs
 	}
-	own := s.status(st, waiting)
+	own := s.status(st)
 	quiet := *own
 	quiet.UpdatedAt, quiet.ValidUntil = time.Time{}, nil
 	was := w.status

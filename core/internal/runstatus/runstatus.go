@@ -19,12 +19,6 @@ const (
 	HealthNone      Health = "none"
 )
 
-const SchedulerGrace = 2 * time.Minute
-
-const StuckGrace = 5 * time.Minute
-
-const MaxRunDuration = 25 * time.Minute
-
 type Outcome string
 
 const (

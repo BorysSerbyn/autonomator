@@ -123,7 +123,7 @@ func followStatus(ctx context.Context, a *engine.App) func() *runstatus.Status {
 	first := make(chan struct{})
 	var once sync.Once
 	go func() {
-		_ = a.WatchStatus(ctx, engine.StatusQuery{}, func(s *runstatus.Status) {
+		_ = a.WatchStatus(ctx, engine.StatusQuery{Own: true}, func(s *runstatus.Status) {
 			latest.Store(s)
 			once.Do(func() { close(first) })
 		})

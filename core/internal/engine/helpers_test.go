@@ -131,7 +131,7 @@ func judgedOn(t testing.TB, a *App, g *graph, now time.Time) *runstatus.Status {
 	if err != nil {
 		t.Fatal(err)
 	}
-	return runstatus.Next(nil, s, now, now.Add(HeartbeatTTL))
+	return next(nil, s, now, now.Add(HeartbeatTTL))
 }
 
 func statusOf(t testing.TB, a *App, now time.Time) map[string]runstatus.Entry {

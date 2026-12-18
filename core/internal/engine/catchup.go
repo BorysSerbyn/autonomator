@@ -12,6 +12,7 @@ import (
 	"github.com/BorysSerbyn/autonomator/core/internal/said"
 
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/problem"
+	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/statustree"
 	"github.com/BorysSerbyn/autonomator/core/internal/notifications"
 	"github.com/BorysSerbyn/autonomator/core/internal/occurrence"
 	"github.com/BorysSerbyn/autonomator/core/internal/runstatus"
@@ -125,7 +126,7 @@ func (q *catchUpAsked) answer(_ context.Context, g *graph) (any, error) {
 	var stream []problem.Problem
 	if on := x.On(); on != nil {
 		s, _ := known(g, &Stream{name: on.Stream})
-		stream = problemsBelow(s)
+		stream = statustree.ProblemsBelow(s)
 	}
 	rd, err := g.assess(x.Name())
 	if err != nil {

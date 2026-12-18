@@ -10,6 +10,7 @@ import (
 
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/clock"
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/dispatch"
+	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/statustree"
 	"github.com/BorysSerbyn/autonomator/core/internal/hooks"
 	"github.com/BorysSerbyn/autonomator/core/internal/occurrence"
 	"github.com/BorysSerbyn/autonomator/core/internal/runstatus"
@@ -41,7 +42,7 @@ const (
 	checkingDataFolder   = "check the data folder"
 )
 
-type kindCheck[T Node] struct {
+type kindCheck[T statustree.Node] struct {
 	nodes func() []T
 	check func(ctx context.Context, a *App, n T) error
 	kept  func(n T) bool

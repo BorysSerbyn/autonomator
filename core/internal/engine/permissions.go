@@ -14,6 +14,7 @@ import (
 	"github.com/BorysSerbyn/autonomator/core/internal/said"
 
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/problem"
+	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/statustree"
 	"github.com/BorysSerbyn/autonomator/core/internal/permissions"
 	"github.com/BorysSerbyn/autonomator/core/internal/product"
 	"github.com/BorysSerbyn/autonomator/core/internal/runstatus"
@@ -36,7 +37,7 @@ type Permission struct {
 func (p *Permission) Name() string           { return p.id }
 func (p *Permission) Key() string            { return dependencyKey(p) }
 func (*Permission) Target() runstatus.Target { return runstatus.Target{Action: "show-setup"} }
-func (*Permission) Below() []Node            { return nil }
+func (*Permission) Below() []statustree.Node { return nil }
 
 type permissionState struct {
 	status    permissions.Status
@@ -91,7 +92,7 @@ func (g *graph) checkPermissions() {
 
 func (p *Permission) view(users dependents) PermissionFacts {
 	where, url := permissionPane(p.id)
-	v := PermissionFacts{Permission: p.id, Label: permissions.Label(p.id), Where: where, SettingsURL: url, Fix: p.fix(), Problems: reasonsBelow(p), Dependents: users.on(p)}
+	v := PermissionFacts{Permission: p.id, Label: permissions.Label(p.id), Where: where, SettingsURL: url, Fix: p.fix(), Problems: problem.Reasons(statustree.ProblemsBelow(p)), Dependents: users.on(p)}
 	v.stated(p.status())
 	return v
 }

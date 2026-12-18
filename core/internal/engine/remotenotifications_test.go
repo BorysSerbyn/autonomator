@@ -160,6 +160,10 @@ func TestARemoteIsFollowed(t *testing.T) {
 		s, _ := statusRemote(t, here)
 		return s.Health == runstatus.HealthError && fromRemote(s)
 	})
+	if own, err := here.graph.status(time.Now(), StatusQuery{Own: true}); err != nil || own.Health == runstatus.HealthError || fromRemote(own) || own.Remotes != nil ||
+		slices.ContainsFunc(own.Entries, func(e runstatus.Entry) bool { return e.Remote != "" }) {
+		t.Fatalf("its own status, which it serves, has its remote's: %+v, %v", own, err)
+	}
 
 	p.setRows("automations list", `[{"name":"nightly"},{"name":"backup"}]`)
 	p.setRows("streams list", "!")
@@ -211,6 +215,9 @@ func TestARemoteIsFollowed(t *testing.T) {
 	}
 	if f, _ := snapshot(t, here); strings.Contains(ids(f.Notifications), reset.ID) || judgedStatus(t, here, time.Now()).PendingAcknowledgements != 1 {
 		t.Fatalf("one the remote no longer keeps still waits here: %s", ids(f.Notifications))
+	}
+	if own, err := here.graph.status(time.Now(), StatusQuery{Own: true}); err != nil || own.PendingAcknowledgements != 0 {
+		t.Fatalf("what it serves counts its remote's waiting notifications: %+v, %v", own, err)
 	}
 
 	setRemote(t, here, "me@moved")

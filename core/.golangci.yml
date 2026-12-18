@@ -20,6 +20,16 @@ linters:
             - testing
             - github.com/BorysSerbyn/autonomator/core/internal/notifications
             - github.com/BorysSerbyn/autonomator/core/internal/runstatus
+        statustree:
+          files:
+            - "**/internal/engine/internal/statustree/*.go"
+          list-mode: strict
+          allow:
+            - $gostd
+            - github.com/BorysSerbyn/autonomator/core/internal/engine/internal/problem
+            - github.com/BorysSerbyn/autonomator/core/internal/engine/internal/statustree
+            - github.com/BorysSerbyn/autonomator/core/internal/runstatus
+            - github.com/BorysSerbyn/autonomator/core/internal/said
     revive:
       enable-default-rules: true
       rules:

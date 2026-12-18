@@ -8,11 +8,14 @@ import (
 
 	"github.com/BorysSerbyn/autonomator/core/internal/config"
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/problem"
+	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/statustree"
 	"github.com/BorysSerbyn/autonomator/core/internal/notifications"
+	"github.com/BorysSerbyn/autonomator/core/internal/product"
 	"github.com/BorysSerbyn/autonomator/core/internal/remote"
 	"github.com/BorysSerbyn/autonomator/core/internal/runstatus"
 	"github.com/BorysSerbyn/autonomator/core/internal/said"
 	"github.com/BorysSerbyn/autonomator/core/internal/streams"
+	"github.com/BorysSerbyn/autonomator/core/internal/words"
 	"github.com/BorysSerbyn/autonomator/core/serve"
 )
 
@@ -74,6 +77,17 @@ func (n *remoteNode) followed() Followed {
 	return f
 }
 
+func (n *remoteNode) Shows(time.Time) runstatus.Status {
+	f := n.followed()
+	s := runstatus.Status{Remotes: []runstatus.Remote{f.Remote}}
+	if f.Status != nil {
+		for _, e := range f.Status.Entries {
+			s.Entries = append(s.Entries, e.OnRemote(f.Name, f.State == runstatus.RemoteConnected))
+		}
+	}
+	return s
+}
+
 func (n *remoteNode) agentProblem() string {
 	if p := n.agent.Load(); p != nil {
 		return *p
@@ -99,18 +113,19 @@ func (n *remoteNode) Name() string { return n.name }
 func (n *remoteNode) Target() runstatus.Target {
 	return runstatus.Target{Action: "show-remotes", Remote: n.name}
 }
-func (*remoteNode) Below() []Node { return nil }
-func (n *remoteNode) Key() string { return "remote:" + n.name }
+func (*remoteNode) Below() []statustree.Node { return nil }
+func (n *remoteNode) Key() string            { return "remote:" + n.name }
+func (*remoteNode) Notifies() bool           { return false }
 
 func (n *remoteNode) Problems() []problem.Problem {
 	f := n.state.Load().followed
 	r := f.Remote
 	if run := n.hook.LastRun(); run != nil && run.Outcome == runstatus.OutcomeFailed {
-		fix := runstatus.RemoteFix(r)
+		fix := remoteFix(r)
 		if agent := n.agentProblem(); agent != "" && r.State == runstatus.RemoteUnreachable {
 			fix = said.T(agent+"; ", fix)
 		}
-		return []problem.Problem{{What: runstatus.RemoteDown(r, run.Reason, time.Now()), Fix: fix, Severity: problem.Error}}
+		return []problem.Problem{{What: remoteDown(r, run.Reason, time.Now()), Fix: fix, Severity: problem.Error}}
 	}
 	if f.Status == nil {
 		return nil
@@ -128,4 +143,15 @@ func (n *remoteNode) Problems() []problem.Problem {
 		out = append([]problem.Problem{{What: said.T(n.name + " has a problem"), Severity: problem.Error}}, out...)
 	}
 	return out
+}
+
+func remoteDown(r runstatus.Remote, why string, now time.Time) said.Text {
+	return said.F("can't reach %s (since %s): %s", r.Name, words.Soon(r.Since, now), why)
+}
+
+func remoteFix(r runstatus.Remote) said.Text {
+	if r.State == runstatus.RemoteIncompatible {
+		return said.T("update " + product.Name + " here or on " + r.Name + ", so both speak the same protocol")
+	}
+	return said.T("run `ssh "+r.Destination+"` yourself to see why, then `", said.Cmd("remotes", "check", r.Name), "`")
 }

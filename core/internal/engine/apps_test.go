@@ -17,6 +17,7 @@ import (
 	sdk "github.com/modelcontextprotocol/go-sdk/mcp"
 
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/problem"
+	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/statustree"
 	"github.com/BorysSerbyn/autonomator/core/internal/product"
 	"github.com/BorysSerbyn/autonomator/core/internal/settings"
 	"github.com/BorysSerbyn/autonomator/core/pluginapi"
@@ -212,7 +213,7 @@ func TestWhatKeepsAnAppFromOpening(t *testing.T) {
 			t.Errorf("%s: %+v", c.name, p)
 		}
 	}
-	if ps := unmetIn([]Node{keep(a.graph, &ExternalApp{name: "nowhere"})}); len(ps) != 1 || ps[0].What.String() != "the app nowhere isn't installed" {
+	if ps := statustree.Unmet([]statustree.Node{keep(a.graph, &ExternalApp{name: "nowhere"})}); len(ps) != 1 || ps[0].What.String() != "the app nowhere isn't installed" {
 		t.Errorf("a program's missing app: %+v", ps)
 	}
 }
@@ -324,7 +325,7 @@ func TestAProblemIsSaidOnceWhateverPathsLeadToIt(t *testing.T) {
 		}
 		a.LoadInstallations()
 		var out []string
-		for _, p := range unmetIn(ok(a.graph.automationNamed(hook.Name()))(t).Below()) {
+		for _, p := range statustree.Unmet(ok(a.graph.automationNamed(hook.Name()))(t).Below()) {
 			out = append(out, p.What.String())
 		}
 		return out

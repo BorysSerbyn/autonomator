@@ -34,6 +34,18 @@ func (p Problem) Target() runstatus.Target {
 	return p.On.Target()
 }
 
+func (p Problem) Reason() runstatus.Reason {
+	return runstatus.Reason{Target: p.Target(), Text: p.What.String(), Fix: p.Fix.String(), Health: runstatus.Health(p.Severity), Setup: p.Setup}
+}
+
+func Reasons(ps []Problem) []runstatus.Reason {
+	out := []runstatus.Reason{}
+	for _, p := range ps {
+		out = append(out, p.Reason())
+	}
+	return out
+}
+
 func Blocking(ps []Problem) *Problem {
 	for _, p := range ps {
 		if p.Blocks {

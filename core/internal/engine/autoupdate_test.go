@@ -89,7 +89,7 @@ func TestUpdatesInstallThemselves(t *testing.T) {
 func TestRunning(t *testing.T) {
 	now := time.Now()
 	old := now.Add(-time.Hour)
-	s := &runstatus.Facts{Hooks: map[string]runstatus.Ran{
+	s := &RunFacts{Hooks: map[string]runstatus.Ran{
 		"a": {LastRun: &runstatus.Run{StartedAt: old, Deadline: &old, Outcome: runstatus.OutcomeRunning}},
 		"b": {LastRun: &runstatus.Run{StartedAt: now, Outcome: runstatus.OutcomeQueued}},
 	}}
