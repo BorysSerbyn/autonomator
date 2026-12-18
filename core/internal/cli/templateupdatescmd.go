@@ -188,7 +188,7 @@ func newTemplatesOverrideCmd() *cobra.Command {
 	cmd.Flags().BoolVar(&all, "all", false, "override every one offered")
 	cmd.Flags().BoolVar(&skipRest, "skip-rest", false, "leave every other one offered as it is (as `templates skip`)")
 	jsonFlag(cmd.Flags(), OverrideOutput{})
-	return notATool(cmd, "overriding replaces my "+edge.Nouns+"' and streams' files (and code) and keeps their trust: it's mine, in the app's window or a terminal")
+	return cmd
 }
 
 func newTemplatesSkipCmd() *cobra.Command {

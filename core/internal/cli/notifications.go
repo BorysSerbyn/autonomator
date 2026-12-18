@@ -91,10 +91,9 @@ func newNotificationsListCmd() *cobra.Command {
 
 func newNotificationsDeliveredCmd() *cobra.Command {
 	return &cobra.Command{
-		Use:         "delivered <id>...",
-		Short:       "Mark notifications delivered (frontends call this after showing them)",
-		Annotations: map[string]string{annNotReadOnly: "only frontends deliver notifications"},
-		Args:        cobra.MinimumNArgs(1),
+		Use:   "delivered <id>...",
+		Short: "Mark notifications delivered (frontends call this after showing them)",
+		Args:  cobra.MinimumNArgs(1),
 		RunE: withApp(func(_ *cobra.Command, a *engine.App, args []string) error {
 			return a.MarkDelivered(args, time.Now())
 		}),

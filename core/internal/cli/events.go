@@ -60,7 +60,7 @@ func newEventsCmd() *cobra.Command {
 			return err
 		}),
 	}
-	return notATool(lasting(cmd), "a stream's events, for as long as it runs")
+	return lasting(cmd)
 }
 
 const cursorSlack = time.Hour

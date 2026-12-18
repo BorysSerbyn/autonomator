@@ -144,9 +144,8 @@ func newAppsAddCmd(update bool) *cobra.Command {
 		}),
 	}
 	cmd.Flags().StringVar(&from, "from", "", "the app's description file, with its scripts beside it")
-	hideFromMCP(cmd, "from")
 	jsonFlag(cmd.Flags(), Change{})
-	return notATool(cmd, "adding or changing an app is mine: its scripts run code, added from its file's path in a terminal")
+	return cmd
 }
 
 func newAppsDeleteCmd() *cobra.Command {
@@ -202,7 +201,7 @@ func newAppsTrustCmd() *cobra.Command {
 	cmd.MarkFlagsMutuallyExclusive("check", "yes")
 	cmd.Annotations = map[string]string{annReadOnlyWith: "check"}
 	jsonFlag(cmd.Flags(), views.AppView{})
-	return notATool(cmd, "trusting an app is my decision, after reviewing the scripts it runs")
+	return cmd
 }
 
 func newAppsOpenCmd() *cobra.Command {

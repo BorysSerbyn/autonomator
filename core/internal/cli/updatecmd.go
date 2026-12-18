@@ -66,10 +66,7 @@ func newUpdateCmd() *cobra.Command {
 	var check, background, ask bool
 	cmd := &cobra.Command{
 		Use: "update",
-		Annotations: map[string]string{
-			annReadOnlyWith: "check",
-			annNotReadOnly:  "checking for updates runs git and reaches the network",
-		},
+		Annotations: map[string]string{annReadOnlyWith: "check"},
 		Short: "Install the latest release; --check only reports",
 		Long: "Asks GitHub for the latest release, and if it's newer than this build, downloads its artifact " +
 			"for this platform, verifies it (its checksum; on macOS its notarized Developer ID signature) and " +
@@ -101,7 +98,7 @@ func newUpdateCmd() *cobra.Command {
 	cmd.Flags().BoolVar(&ask, "ask", false, "say what's available and ask in the terminal before installing it (frontends that can't ask themselves)")
 	jsonFlag(cmd.Flags(), engine.UpdateOutput{})
 	cmd.AddCommand(newUpdateProgressCmd(), newUpdateStatusCmd(), newUpdateNotesCmd())
-	return annotate(cmd, annAfterTool, "Later calls run the new version, but this server's tool list is from before the update: reconnect the "+product.Command+" MCP server to pick up new or changed tools.")
+	return cmd
 }
 
 func releasesHelp() string {

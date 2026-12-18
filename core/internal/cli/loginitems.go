@@ -60,17 +60,14 @@ func newLoginItemsCmd() *cobra.Command {
 	cmd.AddCommand(
 		withJSON(&cobra.Command{Use: "status", Short: "Show whether the app starts at login", Annotations: readOnly(), Args: cobra.NoArgs,
 			RunE: func(cmd *cobra.Command, _ []string) error { return show(cmd) }}, loginitems.Status{}),
-		withJSON(&cobra.Command{Use: "enable", Short: "Start the app at login", Args: cobra.NoArgs, RunE: set(true),
-			Annotations: map[string]string{annNotReadOnly: "starting at login is mine"}}, loginitems.Status{}),
-		withJSON(&cobra.Command{Use: "disable", Short: "Don't start the app at login (what's running keeps running)", Args: cobra.NoArgs, RunE: set(false),
-			Annotations: map[string]string{annNotReadOnly: "starting at login is mine"}}, loginitems.Status{}),
+		withJSON(&cobra.Command{Use: "enable", Short: "Start the app at login", Args: cobra.NoArgs, RunE: set(true)}, loginitems.Status{}),
+		withJSON(&cobra.Command{Use: "disable", Short: "Don't start the app at login (what's running keeps running)", Args: cobra.NoArgs, RunE: set(false)}, loginitems.Status{}),
 		withJSON(&cobra.Command{
 			Use:   "start",
 			Short: "Start the daemon now, if it isn't running (opening the app runs this)",
 			Long: "Idempotent: a daemon already running is left as it is. It starts the daemon only: opening " +
 				product.Name + " brings back its " + anyUI + ". Starting at login stays as it is.",
-			Annotations: map[string]string{annNotReadOnly: "it starts the daemon"},
-			Args:        cobra.NoArgs,
+			Args: cobra.NoArgs,
 			RunE: func(cmd *cobra.Command, _ []string) error {
 				out, err := loginitems.Start(engine.LoginItemLabels())
 				if err != nil {
@@ -90,8 +87,7 @@ func newLoginItemsCmd() *cobra.Command {
 				" login-items start`, opening " + product.Name + ", or the next login), then the " + anyUI + " if one is " +
 				"running. The process that ran this is left to exit on its own: Quit in the " + anyUI + "'s menu runs " +
 				"it, then quits.",
-			Annotations: map[string]string{annNotReadOnly: "it stops the daemon", annNoTool: "quitting the app is mine: Quit in its menu, or a terminal"},
-			Args:        cobra.NoArgs,
+			Args: cobra.NoArgs,
 			RunE: func(cmd *cobra.Command, _ []string) error {
 				exe, err := os.Executable()
 				if err == nil {

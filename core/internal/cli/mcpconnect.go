@@ -30,8 +30,7 @@ func newMCPConnectCmd() *cobra.Command {
 			"is, so their sessions list the app's tools in every folder, by a path that survives updates. Nothing " +
 			"changes where it's registered already; one whose command is gone is replaced. The daemon does it on the " +
 			"claude-code and codex backends, unless mcp.connect is off.",
-		Annotations: map[string]string{annNotReadOnly: "it changes Claude Code's and Codex's own config"},
-		Args:        cobra.NoArgs,
+		Args: cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, _ []string) error {
 			app, err := loadApp(cmd)
 			if err != nil {
@@ -52,7 +51,7 @@ func newMCPConnectCmd() *cobra.Command {
 		},
 	}
 	jsonFlag(cmd.Flags(), MCPConnectOutput{})
-	return notATool(cmd, "connecting Claude Code to this server is setup's; a client calling it is connected already")
+	return cmd
 }
 
 func connectedText(c registry.Connected, command []string) string {

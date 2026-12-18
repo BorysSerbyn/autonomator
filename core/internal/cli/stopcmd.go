@@ -28,8 +28,7 @@ func newStopCmd() *cobra.Command {
 		Long: "Asks the daemon, which runs every run, to stop it: its run going ends, what waits for its turn is dropped, " +
 			"and it waits for the run to end. A stopped run is recorded as stopped, not as a failure. A catch-up (`catch-up`) is stopped as a " +
 			"whole: its run ends, and the gaps it didn't run stay gaps.",
-		Annotations: map[string]string{annNotReadOnly: "it stops runs"},
-		Args:        cobra.ExactArgs(1),
+		Args: cobra.ExactArgs(1),
 		RunE: withApp(func(cmd *cobra.Command, a *engine.App, args []string) error {
 			out, err := remoteOr(cmd, a, args, func() (StopOutput, error) { return stop(cmd, a, args[0]) })
 			if err != nil {
@@ -39,7 +38,7 @@ func newStopCmd() *cobra.Command {
 		}),
 	}
 	jsonFlag(cmd.Flags(), StopOutput{})
-	return served(forwarded(cmd), false)
+	return mcpTool(served(forwarded(cmd), false))
 }
 
 func stop(cmd *cobra.Command, a *engine.App, name string) (StopOutput, error) {

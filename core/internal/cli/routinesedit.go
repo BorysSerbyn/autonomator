@@ -56,7 +56,7 @@ func newClockShowCmd(g group) *cobra.Command {
 		}),
 	})
 	jsonFlag(cmd.Flags(), views.HookView{})
-	return served(forwarded(cmd), true)
+	return mcpTool(served(forwarded(cmd), true))
 }
 
 func printHook(out io.Writer, d views.HookView) {
@@ -171,7 +171,7 @@ func newClockCreateCmd(g group) *cobra.Command {
 	cmd.Flags().StringVar(&kind, "kind", "", "llm or program: checked against the file's (needed only for a file that's neither a .prompt nor a .yaml)")
 	hideFromMCP(cmd, "kind")
 	jsonFlag(cmd.Flags(), Change{})
-	return cmd
+	return mcpTool(cmd)
 }
 
 func isProgram(src sourceFlags, kind string) (bool, error) {
@@ -258,13 +258,14 @@ func newClockUpdateCmd(g group) *cobra.Command {
 	}
 	src.add(cmd)
 	jsonFlag(cmd.Flags(), Change{})
-	return cmd
+	return mcpTool(cmd)
 }
 
 func newClockDeleteCmd(g group) *cobra.Command {
 	cmd := &cobra.Command{
 		Use:   "delete <" + edge.Noun + ">",
-		Short: "Delete an " + edge.Noun + ": its file, settings, trust, secrets and memories (its run history, and a program's data folder, are kept)",
+		Short: "Delete an " + edge.Noun + ": its file, settings, trust, secrets and memories",
+		Long:  "Deletes an " + edge.Noun + ": its file, settings, trust, secrets and memories. Its run history, and a program's data folder, are kept.",
 		Args:  cobra.ExactArgs(1),
 		RunE: withAppForEdit(func(cmd *cobra.Command, a *engine.App, args []string) error {
 			x, err := g.find(a, args[0])
@@ -279,7 +280,7 @@ func newClockDeleteCmd(g group) *cobra.Command {
 		}),
 	}
 	jsonFlag(cmd.Flags(), Change{})
-	return cmd
+	return mcpTool(cmd)
 }
 
 func newClockCheckCmd() *cobra.Command {

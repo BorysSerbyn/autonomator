@@ -78,7 +78,7 @@ func newRunsCmd() *cobra.Command {
 	cmd.Flags().StringVar(&before, "before", "", "the page after this run (a run ID, as next gives it)")
 	cmd.Flags().StringVar(&remoteName, "remote", "", "this remote's runs, asked of it now")
 	cmd.AddCommand(newRunsShowCmd())
-	return served(forwarded(cmd), true)
+	return mcpTool(served(forwarded(cmd), true))
 }
 
 func listRuns(cmd *cobra.Command, a *engine.App, args []string, remoteName string, local func(history.Filter) (history.RunsPage, error)) (history.RunsPage, error) {
@@ -106,7 +106,8 @@ func newRunsShowCmd() *cobra.Command {
 	cmd := &cobra.Command{
 		Use:         "show <id>",
 		Annotations: readOnly(),
-		Short:       "Show one run in full: what it covered, how it ended, its tool calls and writes, and its final text (a program's: its exit code, summary and output)",
+		Short:       "Show one run in full: what it covered, how it ended, its tool calls and writes, and its final text",
+		Long:        "Shows one run in full: what it covered, how it ended and why, its tool calls and writes, and its final text; a program's run, its exit code, summary and output.",
 		Args:        cobra.ExactArgs(1),
 		RunE: withApp(func(cmd *cobra.Command, a *engine.App, args []string) error {
 			found, err := remoteOr(cmd, a, args, func() (history.Entry, error) {
@@ -144,5 +145,5 @@ func newRunsShowCmd() *cobra.Command {
 	jsonFlag(cmd.Flags(), history.Entry{})
 	cmd.Flags().BoolVar(&open, "open", false, "open a readable report of the run in the default app (frontends showing a run)")
 	hideFromMCP(cmd, "open")
-	return served(forwarded(cmd), true)
+	return mcpTool(served(forwarded(cmd), true))
 }

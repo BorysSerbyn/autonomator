@@ -30,10 +30,12 @@ Back to [[Home]]. See also: [[Plans/Future|Future plans]] · [[Spec/Technical De
 - **Read-only and changing tools stay separate,** because the client's approval of each call depends on it.
 - **Answers are compact by default,** with the full JSON on request.
 - **Order:** the slimming first, as one change, then the one-process work, in phases on a feature branch. Each gets its one review. If a client doesn't reconnect after a restart, its fallback is decided after phase 3.
+- **What Claude does only when I ask, with no guard.** With a shell, Claude can run anything that isn't a tool: trusting (`automations trust <name> --resume --yes`), adding a stream or an app, `run --extra`. Nothing refuses when an agent runs one. If I want Claude to trust an automation for me, it may: the instructions tell it to do these only when I ask. "Trust stays in my terminal" is no longer a rule.
 - **Decisions this replaces:**
   - "Claude manages routines through the core's own MCP server": every command was a tool by default, with one override table. Its rejected "Claude uses the CLI through a shell" is now chosen for everything but the core set.
   - The 6.6.0 promise of both trees' MCP tools, in "the edge layer".
   - "MCP sign-in runs across calls".
+  - Trusting as mine alone, in "Claude can run programs, but not add or trust one", "Claude can fire hooks, but not add or trust a hook or a stream" and "Claude adds any automation; only I trust"; and `--extra` as never an agent's, in "one `--extra` for a run by hand". Claude does them when I ask.
 
 ## Implementation
 
@@ -77,29 +79,29 @@ Left out and run through the CLI instead, among them:
 
 | Rule | How it's said | A new command or flag gets it |
 |---|---|---|
-| Which commands are tools | `mcpTool()` on the command, in `cli/annotations.go` beside `readOnly()`. `tools()` keeps only those. `notATool`, `annNoTool` and the former-name tables in `cli/group.go` (`formerTools`, `formerCommands`, `formerExtra`, `formerArgs`, `formerTree`, `formerly`) go | A new command isn't a tool. Claude reaches it through the CLI, whose help lists it |
+| Which commands are tools | `mcpTool()` on the command, in `cli/annotations.go` beside `readOnly()`. `tools()` keeps only those. `notATool`, `annNoTool`, `annNotReadOnly` and the former-name tables in `cli/group.go` (`formerTools`, `formerCommands`, `formerExtra`, `formerArgs`, `formerTree`, `formerly`) go | A new command isn't a tool. Claude reaches it through the CLI, whose help lists it |
 | Read-only | `readOnly()` on the command, as now. A marked command without it is changing, so forgetting it asks for approval: it fails safe. It can't be derived, since what a command changes is in its `RunE` | Nothing to do |
 | Dry run as an argument | No more variants. Every flag is already an argument, as `serve` does with `dry_run` (`servedTool`). `annReadOnlyWith` stops making tools; `ranReadOnly` keeps using it | Automatically |
 | One-line descriptions | The description is `cmd.Short`. A test holds every marked command's `Short` to one line of at most 120 characters. `guide` also takes a tool's name and prints the command's full help, for clients without a shell | The test fails until it's short |
-| Flags that don't apply | As now: hidden flags, `help`, and the `annNotForMCP` and `annNotForAgents` flag annotations. Shared ones are said once, in the helper that adds them (`--local` and `--remote` in `qualified.go`'s list scope) | Automatically, as an argument |
-| Compact answers | Text by default; `json: true` adds `--json` (below) | Automatically |
-| A slim schema | No description on a positional argument; no `additionalProperties` (`checkArgs` still refuses unknown arguments); annotations only `readOnlyHint: true`, since the spec's defaults make a tool destructive and open-world. This is done in the MCP layer, so `serve.yaml` doesn't change | Automatically |
+| Flags that don't apply | As now: hidden flags, `help`, and the `annNotForMCP` and `annNotForTools` (formerly `annNotForAgents`) flag annotations. Shared ones are said once, in the helper that adds them (`--local` and `--remote` in `qualified.go`'s list scope) | Automatically, as an argument |
+| Compact answers | Text by default; `json` is the command's own flag, an argument like the others (below) | Automatically |
+| A slim schema | No description or `enum` on a positional argument; no `additionalProperties` (`checkArgs` still refuses unknown arguments); annotations only `readOnlyHint: true`, since the spec's defaults make a tool destructive and open-world. This is done in the MCP layer, so `serve.yaml` doesn't change | Automatically |
 | Instructions | `mcpInstructions`, rewritten. A test checks that every tool name it mentions exists, and that it's under 4,096 characters, where Claude Code cuts it | The test fails if a tool it names goes |
 | The budget | A test lists the tools over an in-memory session and holds `tools/list` plus the instructions to a byte budget | The test fails when the list outgrows it |
 
-**The manual surface** is `mcpTool()` on the fourteen commands, `readOnly()` as today, and a flag annotation where a flag doesn't apply. Each sits next to what it describes. `annPlainText` goes, since text is the default; `annAfterTool` goes with the update refusal in part 2.
+**The manual surface** is `mcpTool()` on the fourteen commands, `readOnly()` as today, and a flag annotation where a flag doesn't apply. Each sits next to what it describes. `annPlainText` goes, since text is the default, and so does `annAfterTool`, since `update` isn't a tool.
 
-**The instructions** keep what the app is and what's mine (trusting, adding streams and apps, `--extra`, granting permissions, sign-ins). They add:
+**The instructions** keep what the app is, what Claude does only when I ask (trusting, adding streams and apps, `--extra`), and what's mine (granting permissions, sign-ins). They add:
 - **Dry runs:** dry-run first by default (`run` or `automations_fire` with `dry_run`), and run straight away when I ask for a real run.
 - **The CLI:** anything else is the `autono` CLI, run in a shell. `autono help` and `autono <command> --help` list commands and flags, `guide` explains how to write things, and `--json` gives the machine-readable form.
 - **A client without a shell** says which command to run and asks me to run it.
 
 **The budget test.** The budget is in bytes, since a test can't tokenise. Phase 1 measures the ratio once: Anthropic's token counting on the finished list, given as tool definitions. The budget is then 2.5k tokens at that ratio, which leaves room for a few more tools. The test names the largest tools when it fails, so the fix is a shorter `Short`, a hidden flag or one tool fewer; raising the budget is a visible line in a diff.
 
-**Compact answers.** A call runs its command without `--json`, and gets what the CLI prints in a terminal (`emit`'s text). A tool takes `json: true` (one property, no description; the instructions say what it does) to add `--json`. The log still streams as progress, but it's appended to the result only when the call fails; a call that succeeds keeps only its `warning:` lines. Phase 1 checks each tool's text, so that every value a later call takes (a run's ID, a qualified `<remote>/<name>`) is in it.
+**Compact answers.** A call runs its command without `--json`, and gets what the CLI prints in a terminal (`emit`'s text). A tool takes `json: true` to add `--json`: it's the command's own `--json` flag, so it carries the flag's usage like any other argument. The log still streams as progress, but it's appended to the result only when the call fails; a call that succeeds keeps only its `warning:` lines. Phase 1 checks each tool's text, so that every value a later call takes (a run's ID, a qualified `<remote>/<name>`) is in it.
 
 **The shell, now chosen.** What this means:
-- **Clients with a shell** (Claude Code, Codex) reach every command, as they always could. Each `autono` call is one Bash approval in Claude Code. Commands kept from Claude only by not being tools (`automations trust`, `streams add`, `--extra`) are guarded by that approval and by the instructions, as they already were for a client with a shell (Questions).
+- **Clients with a shell** (Claude Code, Codex) reach every command, as they always could. Each `autono` call is one Bash approval in Claude Code. Commands that aren't tools (`automations trust`, `streams add`, `--extra`) are guarded by that approval and by the instructions, which say to run them only when I ask. Nothing refuses them (Decided).
 - **Clients without a shell** (Claude Desktop, other chat apps) get the fourteen tools. For the rest, Claude names the command for me to run, which is how adding a stream or trusting already works.
 - **`Host.ConnectApp`'s read-only plugins** get the eight read-only tools. The decision's example (telling a routine's saved sessions from mine) needs `runs` and `runs_show`, which are there, so no plugin needs a tool the set lacks. No plugin in the core uses it today.
 
@@ -203,7 +205,3 @@ So the server is on loopback TCP, and the token reaches each client through a he
 
 `concepts.txt` gets the new files, and `make coupling` shows no new cycle. The branch merges into `main` after its one review.
 
-## Questions
-- **What's mine, with a shell.** Not being a tool is no longer a guardrail. Claude Code can run anything kept from the tools, such as `autono automations trust <name> --resume --yes`, `streams add` or `run --extra`, and only its Bash approval and the instructions stand in the way. That was already true for a client with a shell. Now it's the path the instructions point Claude down.
-  - Is the approval enough?
-  - Or should those few commands refuse when an agent runs them? Claude Code sets `CLAUDECODE=1` in its shell; what Codex sets would need checking.
