@@ -81,7 +81,7 @@ type Status struct {
 	SchemaVersion           int        `json:"schemaVersion"`
 	UpdatedAt               time.Time  `json:"updatedAt"`
 	ValidUntil              *time.Time `json:"validUntil,omitempty" desc:"ValidUntil is the daemon's heartbeat: the status holds until then.\nPast it (or absent), the core isn't responding."`
-	Health                  Health     `json:"health" jsonschema:"enum=ok,enum=error,enum=attention,enum=none" desc:"Health is the app's verdict: the worst of its own problems, the\nautomations that are on and the remotes (error, or attention while\nnothing is wrong but something waits for me: a notification to\nacknowledge, gaps to catch up); ok while what runs is on and fine;\nnone while none is on."`
+	Health                  Health     `json:"health" jsonschema:"enum=ok,enum=error,enum=attention,enum=none" desc:"Health is the app's verdict: the worst of its own problems, the\nautomations that are on (or the app paused past their rate) and the remotes (error, or attention while\nnothing is wrong but something waits for me: a notification to\nacknowledge, gaps to catch up); ok while what runs is on and fine;\nnone while none is on."`
 	Setup                   int        "json:\"setup,omitempty\" desc:\"Setup is how many of the problems are setup's (`setup`\\nlists them); none when setup is done.\""
 	PendingAcknowledgements int        `json:"pendingAcknowledgements,omitempty" desc:"PendingAcknowledgements is how many notifications wait for me to\nacknowledge them; any makes health attention, unless something makes\nit error."`
 	Open                    Target     `json:"open" desc:"Open is what opening the app shows: setup while a setup problem is open\n(show-setup), else the app's main window (show-app)."`
@@ -108,7 +108,7 @@ type Node struct {
 	Key      string   `json:"key" desc:"Key names it in the tree, unique there: its kind and name\n(\"automation:standup\", \"sign-in:google\"), or core for the app."`
 	Name     string   `json:"name"`
 	Health   Health   `json:"health" jsonschema:"enum=ok,enum=error,enum=attention,enum=none" desc:"Health is its own verdict: the worst of its own problems (and its runs',\nfor an automation), not counting what's below it."`
-	Held     bool     `json:"held,omitempty" desc:"Held is true while its verdict is passing: a run of it is going, it's\npaused, or the daemon hasn't gathered everything once since it started. A\nchange in it then isn't one to tell."`
+	Held     bool     `json:"held,omitempty" desc:"Held is true while its verdict is passing: a run of it is going, I\npaused it, or the daemon hasn't gathered everything once since it started. A\nchange in it then isn't one to tell."`
 	Notifies bool     `json:"notifies,omitempty" desc:"Notifies is true when its turning red, and its recovering, are told in a\nnotification: a routine, hook or stream, or something one needs."`
 	Problems []Reason `json:"problems,omitempty" desc:"Problems are its own, each with its fix."`
 	Unmet    []string `json:"unmet,omitempty" desc:"Unmet are the keys of the nodes below it whose problems stop it."`
@@ -215,7 +215,7 @@ type Entry struct {
 	Stream    string     `json:"stream,omitempty" desc:"Stream is the stream it listens to (on events)."`
 	NextRunAt *time.Time `json:"nextRunAt,omitempty" desc:"NextRunAt is the next occurrence the daemon will handle (enabled and\nscheduled only)."`
 	GapsText  string     `json:"gapsText,omitempty" desc:"GapsText says Gaps in words, with the count (\"1000+ runs to catch\nup, the oldest …\")."`
-	Health    Health     `json:"health,omitempty" jsonschema:"enum=ok,enum=error,enum=attention,enum=none" desc:"Health is its own verdict: the worst of its problems, its runs' and\nthose of what it needs; ok while it's enabled and fine; none while it's\npaused."`
+	Health    Health     `json:"health,omitempty" jsonschema:"enum=ok,enum=error,enum=attention,enum=none" desc:"Health is its own verdict: the worst of its problems, its runs' and\nthose of what it needs; ok while it's enabled and fine; none while I\npaused it (error while the app has, past its rate)."`
 	Summary   string     `json:"summary,omitempty" desc:"Summary is its state in a few words (\"Next: tomorrow 09:20\", \"standup\nfailed\", \"Paused\"), for frontends to show as is."`
 	Target    Target     `json:"target" desc:"Target is what choosing its row shows: its window, on its review."`
 	Running   bool       `json:"running,omitempty" desc:"Running is true while a run of it is going (not stuck): frontends\npulse its dot."`

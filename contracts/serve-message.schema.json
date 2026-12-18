@@ -244,7 +244,7 @@
             "attention",
             "none"
           ],
-          "description": "Health is the app's verdict: the worst of its own problems, the\nautomations that are on and the remotes (error, or attention while\nnothing is wrong but something waits for me: a notification to\nacknowledge, gaps to catch up); ok while what runs is on and fine;\nnone while none is on."
+          "description": "Health is the app's verdict: the worst of its own problems, the\nautomations that are on (or the app paused past their rate) and the remotes (error, or attention while\nnothing is wrong but something waits for me: a notification to\nacknowledge, gaps to catch up); ok while what runs is on and fine;\nnone while none is on."
         },
         "setup": {
           "type": "integer",
@@ -420,7 +420,7 @@
             "attention",
             "none"
           ],
-          "description": "Health is its own verdict: the worst of its problems, its runs' and\nthose of what it needs; ok while it's enabled and fine; none while it's\npaused."
+          "description": "Health is its own verdict: the worst of its problems, its runs' and\nthose of what it needs; ok while it's enabled and fine; none while I\npaused it (error while the app has, past its rate)."
         },
         "summary": {
           "type": "string",
@@ -525,7 +525,7 @@
         },
         "held": {
           "type": "boolean",
-          "description": "Held is true while its verdict is passing: a run of it is going, it's\npaused, or the daemon hasn't gathered everything once since it started. A\nchange in it then isn't one to tell."
+          "description": "Held is true while its verdict is passing: a run of it is going, I\npaused it, or the daemon hasn't gathered everything once since it started. A\nchange in it then isn't one to tell."
         },
         "notifies": {
           "type": "boolean",

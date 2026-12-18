@@ -14,7 +14,7 @@ func init() {
 	sendQuestion = (*App).sendQuestion
 	questions = []question{&notesAsked{}, &followedAsked{}, &trustAsked{}, &runsAsked{}, &hooksAsked{}, &streamsAsked{}, &appsAsked{}, &pluginsAsked{}, &signInsAsked{}, &permissionsAsked{}, &setupAsked{}, &reviewAsked{}, &blockingAsked{}, &catchUpAsked{}, &appOpenAsked{}, &pluginAppsAsked{}, &updateAsked{}}
 	stateChanges = []StateChange{&ranRun{}, &foundGaps{}, &catchingUp{}, &trusted{}, &forgotten{},
-		&notified{}, &acknowledged{}, &delivered{}, &notificationsPruned{}, &appClosed{}, &releaseRead{}, &wokeUp{}}
+		&notified{}, &acknowledged{}, &delivered{}, &notificationsPruned{}, &appClosed{}, &releaseRead{}, &wokeUp{}, &pausedPastRate{}}
 	alwaysHeld = []func(g *graph){func(g *graph) { g.top() }, func(g *graph) { g.mcpConnection() }, (*graph).holdPermissions, (*graph).holdRemotes, (*graph).holdReactors}
 	alwaysReached = []func(a *App) Dependencies{everySignIn}
 	definedOnLoad = []func(g *graph){(*graph).defineAll}

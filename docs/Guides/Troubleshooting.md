@@ -30,7 +30,7 @@ The menu lists each reason; click one to open the run it's about.
 | *routine* didn't start at *time* | Its time passed without a run: the daemon may be stuck. Check the daemon log |
 | *routine* is stuck | Its run is going past its timeout. `autono stop <name>` |
 | *hook* can't run | A hook that's on, whose stream is missing, not trusted, failing (its polls fail, or, live, it keeps ending) or can't open an app it needs, or which isn't trusted. `autono automations show <name>` and `autono streams show <stream>` say which; a stream that isn't trusted is trusted with the hook (`autono automations trust <name>`, or **Turn On…** on its screen) ([[Guides/Writing a hook\|Writing a hook]]) |
-| *hook* was skipped | It was paused for running far past its rate: its action may set it off again. Fix that, then `autono automations resume <name>` |
+| *hook* was paused: it was due to run … | It ran far past its rate: its action may set it off again. Fix that, then `autono automations resume <name>` (it says *was skipped* until its next run); `autono automations pause <name>` keeps it off and calm |
 
 A routine stays red until its next run goes well (or you pause it).
 
