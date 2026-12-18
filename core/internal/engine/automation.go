@@ -160,7 +160,7 @@ func (q *hooksAsked) answer(ctx context.Context, g *graph) (any, error) {
 		}
 		v := x.view(a, rd, now)
 		if q.Check {
-			v.CheckedTools, v.Warnings = rd.Tools, rd.warnings()
+			v.CheckedTools = rd.Tools
 		}
 		out = append(out, v)
 	}
@@ -170,11 +170,7 @@ func (q *hooksAsked) answer(ctx context.Context, g *graph) (any, error) {
 func (x *Automation) view(a *App, rd readiness, now time.Time) HookFacts {
 	v := HookFacts{Entry: rd.entry(now), Called: x.action.called(), Path: x.Path(),
 		Description: x.Description(), Tools: []string{}, BuiltinTools: []string{}}
-	untrusted := rd.untrusted
-	v.Dependencies = a.dependencyRows(needsBelow(rd.node), untrusted...)
-	if v.Trusted = len(untrusted) == 0; !v.Trusted {
-		v.Untrusted = untrusted[0].What
-	}
+	v.Dependencies, v.Trusted = a.dependencyRows(needsBelow(rd.node), rd.untrusted...), len(rd.untrusted) == 0
 	c := rd.Config
 	v.Timeout, v.Folder = settings.DurationText(c.Timeout), c.WorkFolder
 	v.EachRun = settings.EachRunSupersedes

@@ -460,11 +460,7 @@ func (r *Hook) statusRows() []fyne.CanvasObject {
 	if d == nil {
 		return append(rows, padded(0, 6, 0, 0, container.NewHBox()))
 	}
-	for _, p := range d.Problems {
-		if p.Text != d.Untrusted {
-			rows = append(rows, infoRow(d.ProblemsTitle, errorRow(p.Text)))
-		}
-	}
+	rows = append(rows, problemsRow(d.Problems)...)
 	if last := d.LastRun; last == nil {
 		rows = append(rows, infoRow("Last run", quiet("Never")))
 	} else {

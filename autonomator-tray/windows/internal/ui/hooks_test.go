@@ -51,7 +51,7 @@ func TestTheListShowsEachAutomationAndStream(t *testing.T) {
 		"brief", "Prompt", "When A meeting starts (from cal)", "Paused",
 		"open-meet", "Program", "When any event (from cal)", "Waiting for events",
 		"Streams", "cal", "Polls every 30s", "Heard by brief, open-meet",
-		"inbox", "Runs live", "Not trusted (not trusted yet)", "No hook listens", "acme-auto guide automations")
+		"inbox", "Runs live", "Paused", "No hook listens", "acme-auto guide automations")
 	mustNotShow(t, c, "Not responding")
 	if len(all[*widget.Icon](c)) < 4 {
 		t.Error("the rows don't show their icons")
@@ -177,10 +177,9 @@ func TestARoutinesOverviewAndControls(t *testing.T) {
 
 func TestAProblemShowsUnderTheCoresHeadline(t *testing.T) {
 	v := viewIn(t, "routine-standup.json")
-	v.Problems = []contract.RunStatusProblem{{Text: "its schedule doesn't parse"}}
-	v.ProblemsTitle = "Can't schedule"
+	v.Problems = []contract.RunStatusReason{{Text: "its schedule doesn't parse", Health: "error"}}
 	r, _, _ := newRoutineFor(t, "standup", with(standupReplies, map[string]string{"automations show --json -- standup": marshalled(t, v)}))
-	mustShow(t, r.Content(), "Can't schedule", "its schedule doesn't parse")
+	mustShow(t, r.Content(), "Problems", "its schedule doesn't parse")
 }
 
 func pausedStandup(t *testing.T) string {

@@ -110,11 +110,13 @@ func (s *Stream) Named() said.Text         { return said.T("its stream " + s.nam
 func (*Stream) called() string { return "stream" }
 
 func (s *Stream) view(a *App, users dependents) StreamFacts {
-	v := StreamFacts{Name: s.name, Dependents: users.on(s)}
+	v := StreamFacts{Name: s.name, Dependents: users.on(s), Problems: reasonsBelow(s), Enabled: true}
 	def := s.defined.Load()
-	if p := s.unloaded(def); p != nil {
-		v.Problem, v.Fix = said.T("it ", p.What), p.Fix
-		v.stand(s)
+	if def == nil {
+		v.Problems = reasonsOf([]problem.Problem{s.blocking(*notLoaded())})
+	}
+	if def == nil || def.unusable != nil {
+		v.stand()
 		return v
 	}
 	found := def.listed.x.(*stream).parsed
@@ -128,32 +130,23 @@ func (s *Stream) view(a *App, users dependents) StreamFacts {
 	}
 	v.Enabled = !def.paused
 	rv := s.review()
-	v.Changes = rv.Changes
-	switch {
-	case !rv.Why.IsZero():
-		v.Untrusted = rv.Why
-	case rv.Problem != nil:
-		v.Problem, v.Fix = said.T("it ", rv.Problem.What), rv.Problem.Fix
-	case len(untrusted) > 0:
-		v.Untrusted = untrusted[0].What
-	default:
-		v.Trusted = true
-	}
+	v.Changes, v.Trusted = rv.Changes, rv.Problem == nil && len(untrusted) == 0
+	failing := false
 	if st := a.StreamStates()[s.name]; st != nil {
 		v.LastPollAt, v.StartedAt, v.LastEventAt = st.LastPollAt, st.StartedAt, st.LastEventAt
-		if v.Held == "" {
-			v.Error, v.ErrorAt = st.Failing(), st.ErrorAt
+		if failing = v.Held == "" && !st.Failing().IsZero(); failing {
+			v.FailedAt = st.ErrorAt
 		}
 	}
 	if found.Declared() {
 		v.Events = a.streamEvents(found)
 	}
-	v.stand(s)
+	v.stand()
 	v.Actions.toggle(Streams.Name(), s.name, !v.Trusted, v.Enabled, v.Trusted)
 	if v.Program != nil && len(v.Program.Secrets) > 0 {
 		v.Actions.add("sign-in", "", s.name)
 	}
-	if !v.Error.IsZero() {
+	if failing {
 		v.Actions.add("dismiss", Streams.Name(), s.name)
 	}
 	v.Actions.add("edit", Streams.Name(), s.name)
@@ -208,11 +201,9 @@ func (s *Stream) define(g *graph) {
 	s.defined.Store(&d)
 }
 
-func (s *Stream) unloaded(d *streamDefinition) *problem.Problem {
-	if d == nil {
-		return notLoaded()
-	}
-	return d.unusable
+func (s *Stream) blocking(p problem.Problem) problem.Problem {
+	p.On, p.What, p.Blocks = s, said.T("the stream "+s.name+" ", p.What), true
+	return p
 }
 
 func (s *Stream) Problems() []problem.Problem {
@@ -229,9 +220,7 @@ func (s *Stream) Problems() []problem.Problem {
 		p = &problem.Problem{What: said.T("is paused"), Fix: said.T(said.Cmd("streams", "resume", name)), Severity: problem.Error}
 	}
 	if p != nil {
-		blocked := *p
-		blocked.What, blocked.Blocks = said.T("the stream "+name+" ", p.What), true
-		out = append(out, blocked)
+		out = append(out, s.blocking(*p))
 	}
 	if failing := s.failing.Load(); failing != nil && !failing.IsZero() {
 		out = append(out, problem.Problem{What: said.T("the stream "+name+" is failing: ", *failing), Severity: problem.Error})
@@ -329,27 +318,10 @@ func (a *App) streamInvocation(parsed streams.Stream) (programs.Invocation, erro
 		StopGrace: parsed.Program.StopGrace}, nil
 }
 
-func (v *StreamFacts) stand(s *Stream) {
-	switch {
-	case !v.Problem.IsZero():
-		v.State = "broken"
-	case !v.Trusted:
-		v.State = "untrusted"
-	case !v.Enabled:
-		v.State = "paused"
-	case v.Held != "":
-		v.State = "held"
-	case !v.Error.IsZero():
-		v.State = "failing"
-	default:
-		v.State = "ok"
-	}
-	if v.Health = runstatus.HealthNone; v.State != "paused" && v.State != "held" {
-		var reasons []runstatus.Reason
-		for _, p := range problemsBelow(s) {
-			reasons = append(reasons, reasonOf(p))
-		}
-		v.Health = runstatus.HealthOf(reasons, true)
+func (v *StreamFacts) stand() {
+	v.Health = runstatus.HealthNone
+	if v.Enabled && v.Held == "" {
+		v.Health = runstatus.HealthOf(v.Problems, true)
 	}
 }
 

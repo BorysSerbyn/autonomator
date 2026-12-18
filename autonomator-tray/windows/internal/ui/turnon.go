@@ -1,7 +1,6 @@
 package ui
 
 import (
-	"slices"
 	"strings"
 
 	"fyne.io/fyne/v2"
@@ -16,23 +15,18 @@ import (
 type reviewed struct {
 	about        string
 	warnings     []string
-	problems     []contract.RunStatusProblem
 	dependencies []contract.DependencyRow
 	wontRun      string
 	details      []fyne.CanvasObject
 }
 
 func hookReviewed(v contract.HookView) reviewed {
-	problems := slices.DeleteFunc(slices.Clone(v.Problems), func(p contract.RunStatusProblem) bool { return p.Text == v.Untrusted })
-	return reviewed{about: v.About, warnings: v.Warnings, problems: problems, dependencies: v.Dependencies,
+	return reviewed{about: v.About, warnings: v.Warnings, dependencies: v.Dependencies,
 		wontRun: v.WontRun, details: reach(v, nil)}
 }
 
 func streamReviewed(v contract.StreamView) reviewed {
 	r := reviewed{about: v.Description, dependencies: v.Dependencies, wontRun: v.WontRun}
-	if v.Problem != "" {
-		r.problems = []contract.RunStatusProblem{{Text: v.Problem, Fix: v.Fix}}
-	}
 	if v.Program != nil {
 		r.details = executableRows(*v.Program, nil, false)
 	}
@@ -303,9 +297,6 @@ func (t *turnOn) view() fyne.CanvasObject {
 		}
 		if t.signInError != "" {
 			objects = append(objects, inset(errorRow(t.signInError)))
-		}
-		for _, p := range r.problems {
-			objects = append(objects, inset(errorRow(p.Text)))
 		}
 		objects = append(objects, newDisclosure(t.detailsOpen, false, func() {
 			t.detailsOpen = !t.detailsOpen

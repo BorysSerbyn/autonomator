@@ -167,16 +167,21 @@ func capitalized(t said.Text) said.Text {
 }
 
 func OnRemote(remote string, why Reason) Reason {
-	why.Text, why.Detail, why.Setup, why.Target = remote+": "+why.Text, doneOn(remote, why.Detail), false, why.onRemote(remote)
+	why.Text, why.Fix, why.Setup, why.Target = remote+": "+why.Text, doneOn(remote, why.Fix), false, why.onRemote(remote)
 	return why
+}
+
+func OnRemoteAll(remote string, whys []Reason) []Reason {
+	out := make([]Reason, len(whys))
+	for i, why := range whys {
+		out[i] = OnRemote(remote, why)
+	}
+	return out
 }
 
 func (r Entry) OnRemote(remote string, connected bool) Entry {
 	r.Remote, r.Name, r.Target, r.Running = remote, remote+":"+r.Name, r.Target.onRemote(remote), r.Running && connected
-	r.Problems = slices.Clone(r.Problems)
-	for i, p := range r.Problems {
-		r.Problems[i].Fix, r.Problems[i].Setup = doneOn(remote, p.Fix), false
-	}
+	r.Problems = OnRemoteAll(remote, r.Problems)
 	if r.LastRun != nil {
 		run := *r.LastRun
 		run.ID, run.Hook = qualified(remote, run.ID), qualified(remote, run.Hook)

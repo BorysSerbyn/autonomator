@@ -136,7 +136,7 @@ func TestPages(t *testing.T) {
 	c.until(t, func(l []Core) bool { return l[0].Health == "error" })
 	c.has(t, "/", 200, "homelab standup failed nas")
 	c.fake.Send(wire.Message{Type: "status", Status: &wire.RunStatus{Health: "error", Summary: "the daemon isn't running", Entries: []wire.RunStatusEntry{},
-		Reasons: []wire.RunStatusReason{{Text: "the daemon isn't running", Detail: "autono login-items start", Health: "error"}}}})
+		Reasons: []wire.RunStatusReason{{Text: "the daemon isn't running", Fix: "autono login-items start", Health: "error"}}}})
 	c.until(t, func(l []Core) bool { return l[0].Summary == "the daemon isn't running" })
 	c.has(t, "/cores/homelab", 200, "autono login-items start")
 }

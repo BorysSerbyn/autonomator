@@ -23,7 +23,6 @@
  "trusted": false,
  "enabled": false,
  "modeText": "Runs live",
- "state": "untrusted",
- "health": "attention",
- "summary": "Not trusted (not trusted yet)"
+ "health": "none",
+ "summary": "Paused"
 }

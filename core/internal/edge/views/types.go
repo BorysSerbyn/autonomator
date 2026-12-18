@@ -17,7 +17,6 @@ type HookView struct {
 	Description   string                `json:"description,omitempty" desc:"Description is what its file says it does."`
 	Source        string                `json:"source,omitempty" desc:"Source is its file as written (show)."`
 	On            *hooks.On             `json:"on,omitempty" desc:"On is what it acts on when it runs on events: a stream's events, of one\ntype (or every type), with the type's label as its stream declares it.\nAbsent for one on a schedule (or by hand)."`
-	ProblemsTitle string                `json:"problemsTitle" desc:"ProblemsTitle heads its problems (\"Can't schedule\" on a schedule,\n\"Can't run\" on events)."`
 	ListText      string                `json:"listText" desc:"ListText is what its row in a list says under its name: its schedule\n(\"No schedule\" without one), or its events."`
 	BatchText     string                `json:"batchText,omitempty" desc:"BatchText says, for a prompt on events, how its runs take events (\"One\nrun per event.\")."`
 	About         string                `json:"about" desc:"About says, in its turn-on review, what it is and when it runs (\"Posts\nmy standup. Runs: At 09:20, Monday through Friday.\")."`
@@ -56,8 +55,7 @@ type HookView struct {
 	Session       string                `json:"session" desc:"Session is \"save\" when runs keep their agent CLI session, else\n\"discard\"; empty for a program."`
 	AgentModel    string                `json:"agentModel,omitempty" desc:"AgentModel and AgentEffort are the model and effort as the configured\nbackend's agent CLI takes them (claude --model/--effort; codex --model and\nmodel_reasoning_effort), worked out by the core so frontends never\ntranslate; empty means the CLI's default."`
 	AgentEffort   string                `json:"agentEffort,omitempty"`
-	Trusted       bool                  `json:"trusted" desc:"Trusted is whether it may run for real: what it can reach is what I\ntrusted, and so is each app or stream it depends on; Untrusted says\nwhy not."`
-	Untrusted     string                `json:"untrusted,omitempty"`
+	Trusted       bool                  `json:"trusted" desc:"Trusted is whether it may run for real: what it can reach is what I\ntrusted, and so is each app or stream it depends on; its problems say\nwhy not."`
 	Changes       []string              `json:"changes,omitempty" desc:"Changes since it was last trusted, in a trust review."`
 	Resumed       bool                  `json:"resumed,omitempty" desc:"Resumed is true when trusting with --resume turned it on."`
 	Actions       Actions               "json:\"actions,omitempty\" desc:\"Actions are what can be done to it now, each with its command: turn-on\\nwhile turning it on has something to do (it, or what it depends on,\\nisn't trusted, or it's off: paused with a schedule), its\\nreview first; pause or resume; run and dry-run (`run --detach`) on a\\nschedule, fire and fire-dry-run (`run`, given --event-json) on events;\\nsign-in for a program's secrets;\\ncatch-up and dismiss for gaps. A remote's are those its core takes\\nfrom here.\""
@@ -96,18 +94,13 @@ type AppView struct {
 	RunningScript *ExternalAppScript `json:"runningScript,omitempty" desc:"RunningScript, Start and Stop are the app's copies of the scripts that say whether it's running, open it and quit it; they run only once it's trusted."`
 	Start         *ExternalAppScript `json:"start,omitempty"`
 	Stop          *ExternalAppScript `json:"stop,omitempty"`
-	Running       bool               `json:"running" desc:"Running is what its running script says; false while it isn't trusted, as its scripts run only once it is, and while RunningError says it gave no answer."`
+	Running       bool               `json:"running" desc:"Running is what its running script says; false while it isn't trusted, as its scripts run only once it is, and while it gives no answer (it doesn't finish in time, can't start, or exits with neither 0 nor 1)."`
 	RunningText   string             `json:"runningText" desc:"RunningText says whether it's running, in words (\"Running\", \"Not running\",\n\"Unknown until trusted\", \"Unknown: <why>\")."`
-	RunningError  string             `json:"runningError,omitempty" desc:"RunningError is why its running script gave no answer: it didn't finish in time, couldn't start, or exited with neither 0 (running) nor 1 (not running)."`
 	Trusted       bool               `json:"trusted"`
-	Untrusted     string             `json:"untrusted,omitempty"`
 	Changes       []string           `json:"changes,omitempty" desc:"Changes since it was last trusted."`
-	Problem       string             `json:"problem,omitempty" desc:"Problem is what keeps it from being opened: not installed, not loading, not trusted."`
-	Fix           string             `json:"fix,omitempty" desc:"Fix is the command that fixes Problem, when there is one."`
+	Problems      []runstatus.Reason `json:"problems,omitempty" desc:"Problems are what's wrong with it and with what it needs, as status\nlists them for it, each with its fix."`
 	Dependents    []DependentRow     `json:"dependents,omitempty" desc:"Dependents are what runs that needs it running, or holds\nit closed (off); it can't be deleted while one does."`
 	HeldBy        []string           `json:"heldBy,omitempty" desc:"HeldBy are the runs holding it closed now, by name: it isn't opened until they're done."`
-	ReopenFailed  string             `json:"reopenFailed,omitempty" desc:"ReopenFailed says it was running before its holds and couldn't be opened again after them, and why; the daemon tries again every 5 minutes until it runs."`
-	ReopenFix     string             `json:"reopenFix,omitempty" desc:"ReopenFix is the command that fixes ReopenFailed."`
 }
 
 type PermissionView struct {
@@ -120,18 +113,20 @@ type PermissionView struct {
 	Blocks      bool               `json:"blocks" desc:"Blocks is true while its state keeps what needs it from running."`
 	Shown       bool               `json:"shown" desc:"Shown is false where there's nothing to show about it (it can't be\nchecked, or isn't on this OS): frontends leave it out."`
 	StateText   string             `json:"stateText" desc:"StateText is its state in words (\"Allowed\", \"Not allowed\", \"Not\nchecked yet\", \"Can't be checked\", \"Not on this computer\")."`
+	Problems    []runstatus.Reason `json:"problems,omitempty" desc:"Problems are what's wrong with it and with what it needs, as status\nlists them for it, each with its fix."`
 	Dependents  []DependentRow     `json:"dependents,omitempty" desc:"Dependents are what runs that needs it."`
 }
 
 type SignInView struct {
-	Name       string         `json:"name"`
-	Kind       string         `json:"kind,omitempty" jsonschema:"enum=remote,enum=local,enum=in-process,enum=api-key,enum=token,enum=program,enum=hook,enum=stream" desc:"Kind is what it signs in: a remote or local server, an in-process plugin, a\nmodel API's key or a token, or a program's, hook's or stream's own secrets."`
-	SignedIn   bool           `json:"signedIn" desc:"SignedIn is false while it still needs signing in."`
-	Problem    string         `json:"problem,omitempty" desc:"Problem says why it can't be told: a secret that can't be read (a\nlocked Keychain or keyring), which isn't the same as not signed in."`
-	AccountOf  string         `json:"accountOf,omitempty" desc:"AccountOf is, for an account, the plugin it's an account of."`
-	Fix        string         `json:"fix" desc:"Fix is the command that signs in."`
-	Actions    Actions        `json:"actions,omitempty" desc:"Actions has sign-in while it still needs signing in."`
-	Dependents []DependentRow `json:"dependents,omitempty" desc:"Dependents are what runs that needs it."`
+	Name       string             `json:"name"`
+	Kind       string             `json:"kind,omitempty" jsonschema:"enum=remote,enum=local,enum=in-process,enum=api-key,enum=token,enum=program,enum=hook,enum=stream" desc:"Kind is what it signs in: a remote or local server, an in-process plugin, a\nmodel API's key or a token, or a program's, hook's or stream's own secrets."`
+	SignedIn   bool               `json:"signedIn" desc:"SignedIn is false while it still needs signing in."`
+	Unreadable string             `json:"unreadable,omitempty" desc:"Unreadable says why whether it's signed in can't be told: a secret that\ncan't be read (a locked Keychain or keyring), which isn't the same as\nnot signed in."`
+	AccountOf  string             `json:"accountOf,omitempty" desc:"AccountOf is, for an account, the plugin it's an account of."`
+	Fix        string             `json:"fix" desc:"Fix is the command that signs in."`
+	Problems   []runstatus.Reason `json:"problems,omitempty" desc:"Problems are what's wrong with it and with what it needs, as status\nlists them for it, each with its fix."`
+	Actions    Actions            `json:"actions,omitempty" desc:"Actions has sign-in while it still needs signing in."`
+	Dependents []DependentRow     `json:"dependents,omitempty" desc:"Dependents are what runs that needs it."`
 }
 
 type StreamView struct {
@@ -148,18 +143,15 @@ type StreamView struct {
 	Program      *ProgramView          `json:"program,omitempty" desc:"Program is what runs and with what, which trusting it approves."`
 	Enabled      bool                  `json:"enabled" desc:"Enabled is false while it's paused."`
 	Trusted      bool                  `json:"trusted"`
-	Untrusted    string                `json:"untrusted,omitempty" desc:"Untrusted says why it isn't trusted (not trusted yet, changed)."`
-	Problem      string                `json:"problem,omitempty" desc:"Problem is what keeps it from running at all: not installed, not loading,\nits trust not readable; Fix the command that fixes it, when there is one."`
-	Fix          string                `json:"fix,omitempty"`
 	Changes      []string              `json:"changes,omitempty" desc:"Changes since it was last trusted."`
+	Problems     []runstatus.Reason    `json:"problems,omitempty" desc:"Problems are what's wrong with it and with what it needs, as status\nlists them for it, each with its fix."`
 	Dependents   []DependentRow        `json:"dependents,omitempty" desc:"Dependents are what listens to it; it runs while one of\nthem is on (and it's trusted and not paused)."`
-	LastPollAt   *time.Time            `json:"lastPollAt,omitempty" desc:"LastPollAt is when a poll last worked; StartedAt when a live stream\nlast started; LastEventAt when it last printed a new event."`
+	LastPollAt   *time.Time            `json:"lastPollAt,omitempty" desc:"LastPollAt is when a poll last worked; StartedAt when a live stream\nlast started; LastEventAt when it last printed a new event; FailedAt,\nwhile its failing is one of its problems, when its last poll failed or\na live stream last ended early."`
 	StartedAt    *time.Time            `json:"startedAt,omitempty"`
 	LastEventAt  *time.Time            `json:"lastEventAt,omitempty"`
-	Error        string                `json:"error,omitempty" desc:"Error is why its last poll failed or a live stream last ended early\n(cleared once it works again, or a permission it needs changes), and\nErrorAt when."`
-	ErrorAt      *time.Time            `json:"errorAt,omitempty"`
+	FailedAt     *time.Time            `json:"failedAt,omitempty"`
 	Dependencies []DependencyRow       `json:"dependencies,omitempty" desc:"Dependencies are what it depends on: the permissions the OS must allow\nit, the apps it needs running, and its sign-in."`
-	Held         string                `json:"held,omitempty" desc:"Held says an app it needs is held closed, and by what: it's stopped\nuntil they're done, and that isn't an error (Error is absent meanwhile)."`
+	Held         string                `json:"held,omitempty" desc:"Held says an app it needs is held closed, and by what: it's stopped\nuntil they're done, and that isn't an error (its failing isn't a problem\nmeanwhile)."`
 	Actions      Actions               `json:"actions,omitempty" desc:"Actions are what can be done to it now, each with its command (review,\nturn-on while it isn't trusted, pause or resume, sign-in, delete)."`
 	Events       []StreamEvent         `json:"events,omitempty" desc:"Events are the events it declares it prints, in its file's order,\neach with its label and what acts on it. Absent when it\ndeclares none: it may print any type (Hint says so)."`
 	ListText     string                `json:"listText" desc:"ListText is what its row in a list says under its name (\"Heard by\nopen-meet\", or that nothing listens)."`
@@ -169,8 +161,7 @@ type StreamView struct {
 	TrustNote    string                `json:"trustNote" desc:"TrustNote says what trusting it trusts, beside turning on what listens."`
 	Hint         string                `json:"hint,omitempty" desc:"Hint is a nudge about how it's written that doesn't keep it from\nrunning (it doesn't declare its events), as a sentence: never a problem."`
 	ModeText     string                `json:"modeText,omitempty" desc:"ModeText says how it runs, in words (\"Polls every 5m\", \"Runs live\")."`
-	State        string                `json:"state,omitempty" jsonschema:"enum=ok,enum=paused,enum=untrusted,enum=held,enum=failing,enum=broken" desc:"State is where it stands: ok, paused, untrusted, held (an app it\nneeds is held closed), failing (its last poll or run failed) or broken\n(not installed, doesn't load); Summary says it in words and Health\nis its verdict (error, attention, none or ok)."`
-	Summary      string                `json:"summary,omitempty"`
+	Summary      string                `json:"summary,omitempty" desc:"Summary is where it stands in a few words (\"Paused\", \"Stopped: …\"\nwhile an app it needs is held closed, its worst problem, or ModeText),\nand Health its verdict: the worst of its problems, none while it's\npaused or stopped."`
 	Health       runstatus.Health      `json:"health,omitempty" jsonschema:"enum=ok,enum=error,enum=attention,enum=none"`
 	WontRun      string                `json:"wontRun,omitempty" desc:"WontRun says, while a permission it needs isn't allowed, that it won't\nrun until it is."`
 }
@@ -183,13 +174,14 @@ type StreamEvent struct {
 }
 
 type PluginView struct {
-	Name         string          `json:"name"`
-	Kind         string          `json:"kind,omitempty" jsonschema:"enum=in-process,enum=remote,enum=local" desc:"Kind and Endpoint are where it runs: in the app (in-process), at a URL\n(remote), or as a command (local); absent while no plugin has its name."`
-	Endpoint     string          `json:"endpoint,omitempty"`
-	Description  string          `json:"description,omitempty"`
-	AccountOf    string          `json:"accountOf,omitempty" desc:"AccountOf is, for an account (a second sign-in of a plugin under a\nname of its own), the plugin it's an account of."`
-	Dependencies []DependencyRow `json:"dependencies,omitempty" desc:"Dependencies are what it depends on whatever tools a prompt uses: the\npermissions the OS must allow it, the apps it needs running or held\nclosed, its sign-in and the plugins it uses. An app or permission only\nsome of its tools need is the prompt's own, listed by a prompt allowed\none of them."`
-	Dependents   []DependentRow  `json:"dependents,omitempty" desc:"Dependents are what runs that depends on it."`
+	Name         string             `json:"name"`
+	Kind         string             `json:"kind,omitempty" jsonschema:"enum=in-process,enum=remote,enum=local" desc:"Kind and Endpoint are where it runs: in the app (in-process), at a URL\n(remote), or as a command (local); absent while no plugin has its name."`
+	Endpoint     string             `json:"endpoint,omitempty"`
+	Description  string             `json:"description,omitempty"`
+	AccountOf    string             `json:"accountOf,omitempty" desc:"AccountOf is, for an account (a second sign-in of a plugin under a\nname of its own), the plugin it's an account of."`
+	Problems     []runstatus.Reason `json:"problems,omitempty" desc:"Problems are what's wrong with it and with what it needs, as status\nlists them for it, each with its fix."`
+	Dependencies []DependencyRow    `json:"dependencies,omitempty" desc:"Dependencies are what it depends on whatever tools a prompt uses: the\npermissions the OS must allow it, the apps it needs running or held\nclosed, its sign-in and the plugins it uses. An app or permission only\nsome of its tools need is the prompt's own, listed by a prompt allowed\none of them."`
+	Dependents   []DependentRow     `json:"dependents,omitempty" desc:"Dependents are what runs that depends on it."`
 }
 
 type Action struct {
@@ -208,9 +200,7 @@ type Confirm struct {
 }
 
 type SetupProblem struct {
-	runstatus.Target
-	Text    string   `json:"text" desc:"Text says what only I can set up, as a status reason says it; Fix how,\nwhen there's a way."`
-	Fix     string   `json:"fix,omitempty"`
+	runstatus.Reason
 	Actions []Action `json:"actions" desc:"Actions are the commands in Fix that a frontend can take: a button\neach, but one with Setting, which is that setting's row. One with\nReview trusts something: show its review first, on its Target."`
 }
 

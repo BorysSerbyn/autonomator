@@ -10,14 +10,11 @@ import (
 	"github.com/BorysSerbyn/autonomator/core/internal/product"
 )
 
-type wording struct {
-	onEvents      bool
-	problemsTitle string
-}
+type wording struct{ onEvents bool }
 
 var (
-	clockWording = wording{problemsTitle: "Can't schedule"}
-	eventWording = wording{onEvents: true, problemsTitle: "Can't run"}
+	clockWording = wording{}
+	eventWording = wording{onEvents: true}
 )
 
 func wordingOf(section string) wording {

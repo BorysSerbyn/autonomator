@@ -145,7 +145,9 @@ func statusProblems(t testing.TB, a *App) map[string]string {
 	for _, r := range judgedStatus(t, a, time.Now()).Entries {
 		var own []string
 		for _, p := range r.Problems {
-			own = append(own, p.Text+" "+p.Fix)
+			if p.Health == runstatus.HealthError {
+				own = append(own, p.Text+" "+p.Fix)
+			}
 		}
 		if len(own) > 0 {
 			out[r.Name] = strings.Join(own, "; ")
@@ -273,4 +275,13 @@ func told(t testing.TB, a *App) {
 	if err := a.Changed(); err != nil {
 		t.Fatal(err)
 	}
+}
+
+func problemSaying(ps []runstatus.Reason, text string) *runstatus.Reason {
+	for i := range ps {
+		if strings.Contains(ps[i].Text, text) {
+			return &ps[i]
+		}
+	}
+	return nil
 }

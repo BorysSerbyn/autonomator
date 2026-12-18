@@ -138,7 +138,6 @@
   "summary": "Next: Monday 09:20",
   "section": "routines",
   "listText": "At 09:20, Monday through Friday",
-  "problemsTitle": "Can't schedule",
   "about": "At 09:20, Monday through Friday",
   "fileTitle": "Prompt file",
   "accessTitle": "What it can reach",
@@ -268,7 +267,6 @@
   "session": "none",
   "builtinTools": [],
   "trusted": false,
-  "untrusted": "it's never been trusted",
   "called": "prompt",
   "when": "By hand",
   "dependencies": [
@@ -287,12 +285,38 @@
   "summary": "digest can't be scheduled",
   "problems": [
    {
-    "text": "it isn't trusted: it's never been trusted"
+    "action": "show-run",
+    "routine": "digest",
+    "section": "routines",
+    "review": true,
+    "command": [
+     "automations",
+     "trust",
+     "digest",
+     "--resume"
+    ],
+    "text": "digest isn't trusted (it's never been trusted)",
+    "fix": "autono automations trust digest",
+    "health": "error",
+    "setup": true
+   },
+   {
+    "action": "show-run",
+    "routine": "digest",
+    "section": "routines",
+    "review": true,
+    "command": [
+     "automations",
+     "trust",
+     "digest",
+     "--resume"
+    ],
+    "text": "it isn't trusted: it's never been trusted",
+    "health": "error"
    }
   ],
   "section": "routines",
   "listText": "No schedule",
-  "problemsTitle": "Can't schedule",
   "about": "By hand",
   "fileTitle": "Prompt file",
   "accessTitle": "What it can reach",
@@ -428,7 +452,24 @@
   "timeout": "20m",
   "rate": 60,
   "trusted": false,
-  "untrusted": "not trusted yet",
+  "problems": [
+   {
+    "action": "show-run",
+    "routine": "brief",
+    "section": "hooks",
+    "review": true,
+    "command": [
+     "automations",
+     "trust",
+     "brief",
+     "--resume"
+    ],
+    "text": "brief isn't trusted (not trusted yet)",
+    "fix": "autono automations trust brief",
+    "health": "error",
+    "setup": true
+   }
+  ],
   "builtinTools": [
    "Bash"
   ],
@@ -444,7 +485,6 @@
   "stream": "cal",
   "section": "hooks",
   "listText": "When A meeting starts (from cal)",
-  "problemsTitle": "Can't run",
   "batchText": "One run gets every event that waited for it.",
   "about": "Briefs me. When A meeting starts (from cal)",
   "fileTitle": "Prompt file",
@@ -600,7 +640,6 @@
   "stream": "cal",
   "section": "hooks",
   "listText": "When any event (from cal)",
-  "problemsTitle": "Can't run",
   "about": "Opens Meet. When any event (from cal)",
   "fileTitle": "Program file",
   "fireNote": "A program hook needs trusting even for a dry run.",

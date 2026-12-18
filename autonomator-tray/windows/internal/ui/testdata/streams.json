@@ -26,7 +26,6 @@
       }
     ],
     "modeText": "Polls every 30s",
-    "state": "ok",
     "health": "ok",
     "summary": "Polls every 30s",
     "fileTitle": "Stream file",
@@ -57,13 +56,26 @@
     },
     "enabled": false,
     "trusted": false,
-    "untrusted": "not trusted yet",
-    "error": "exit 1: no token",
-    "errorAt": "2026-11-21T08:00:00Z",
+    "problems": [
+      {
+        "action": "show-stream",
+        "stream": "inbox",
+        "text": "the stream inbox isn't trusted (not trusted yet)",
+        "fix": "autono streams trust inbox",
+        "health": "error",
+        "setup": true
+      },
+      {
+        "action": "show-stream",
+        "stream": "inbox",
+        "text": "the stream inbox is failing: exit 1: no token",
+        "health": "error"
+      }
+    ],
+    "failedAt": "2026-11-21T08:00:00Z",
     "modeText": "Runs live",
-    "state": "untrusted",
-    "health": "attention",
-    "summary": "Not trusted (not trusted yet)",
+    "health": "none",
+    "summary": "Paused",
     "fileTitle": "Stream file",
     "listText": "No hook listens",
     "hooksTitle": "Hooks listening",

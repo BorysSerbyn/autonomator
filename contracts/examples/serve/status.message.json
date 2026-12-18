@@ -48,7 +48,7 @@
         "action": "show-run",
         "routine": "timesheet",
         "text": "timesheet: 1 run to catch up, Tue 8 Dec 13:00",
-        "detail": "`autono automations catch-up timesheet`, or dismiss them: `autono automations dismiss timesheet`",
+        "fix": "`autono automations catch-up timesheet`, or dismiss them: `autono automations dismiss timesheet`",
         "gaps": true,
         "health": "attention"
       }

@@ -104,9 +104,9 @@ func (g *graph) signIn(name string) *SignIn {
 }
 
 func (s *SignIn) view(users dependents) SignInFacts {
-	v := SignInFacts{Name: s.name, SignedIn: true, Fix: SignInFix(s.name), Dependents: users.on(s)}
+	v := SignInFacts{Name: s.name, SignedIn: true, Fix: SignInFix(s.name), Problems: reasonsBelow(s), Dependents: users.on(s)}
 	if r := s.state.Load(); r != nil && r.found {
-		v.SignedIn, v.Problem, v.AccountOf, v.Kind = r.state.SignedIn && r.state.Problem == "", r.state.Problem, r.signIn.AccountOf, r.signIn.Kind
+		v.SignedIn, v.Unreadable, v.AccountOf, v.Kind = r.state.SignedIn && r.state.Problem == "", r.state.Problem, r.signIn.AccountOf, r.signIn.Kind
 	}
 	if !v.SignedIn {
 		v.Actions.add("sign-in", "", s.name)

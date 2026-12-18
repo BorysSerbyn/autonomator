@@ -14,6 +14,8 @@ import (
 	"fyne.io/fyne/v2/layout"
 	"fyne.io/fyne/v2/theme"
 	"fyne.io/fyne/v2/widget"
+
+	"github.com/BorysSerbyn/autonomator/autonomator-tray/internal/contract"
 )
 
 const rowInset = 14
@@ -201,6 +203,20 @@ func errorRow(message string) fyne.CanvasObject {
 	l.Importance = widget.DangerImportance
 	icon := widget.NewIcon(theme.NewErrorThemedResource(theme.ErrorIcon()))
 	return withCopy(container.NewBorder(nil, nil, leadingIcon(icon), nil, l), message)
+}
+
+func problemsRow(ps []contract.RunStatusReason) []fyne.CanvasObject {
+	if len(ps) == 0 {
+		return nil
+	}
+	var shown []fyne.CanvasObject
+	for _, p := range ps {
+		shown = append(shown, withCopy(container.NewBorder(nil, nil, healthDot(p.Health, false, 8), nil, selectable(p.Text)), p.Text))
+		if p.Fix != "" {
+			shown = append(shown, secondary(p.Fix))
+		}
+	}
+	return []fyne.CanvasObject{infoRow("Problems", shown...)}
 }
 
 func banner(title, message string) fyne.CanvasObject {

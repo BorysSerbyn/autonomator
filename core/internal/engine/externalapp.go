@@ -211,10 +211,11 @@ func shippedApp(name string) *templates.Template {
 }
 
 func (e *ExternalApp) view(a *App, users dependents) AppFacts {
-	v := AppFacts{Name: e.name, HeldBy: a.heldBy(e.name), Dependents: users.on(e)}
+	v := AppFacts{Name: e.name, HeldBy: a.heldBy(e.name), Dependents: users.on(e), Problems: reasonsBelow(e)}
 	def := e.defined.Load()
-	if def != nil && def.app() != nil {
-		d := *def.app()
+	if def == nil {
+		v.Problems = reasonsOf([]problem.Problem{e.blocking(*notLoaded())})
+	} else if d := def.app(); d != nil {
 		rv := e.review()
 		sums := rv.Approval.ExternalApp
 		if sums == nil {
@@ -222,17 +223,9 @@ func (e *ExternalApp) view(a *App, users dependents) AppFacts {
 		}
 		v.Path, v.Description, v.Changes = d.Path, d.Description, rv.Changes
 		v.RunningScript, v.Start, v.Stop = &ScriptFacts{d.Running, sums.Running}, &ScriptFacts{d.Start, sums.Start}, &ScriptFacts{d.Stop, sums.Stop}
-		v.Untrusted = rv.Why
 	}
 	d, p := e.state()
-	v.Trusted = p == nil
-	if p != nil && (def == nil || !def.installedOnNeed) {
-		v.Problem, v.Fix = said.T("it ", p.What), p.Fix
-	}
-	if p := e.reopenFailure(); p != nil {
-		v.ReopenFailed, v.ReopenFix = p.What, p.Fix
-	}
-	if v.Trusted {
+	if v.Trusted = p == nil; v.Trusted {
 		var err error
 		if v.Running, err = a.running.Recent(d); err != nil {
 			v.RunningError = err.Error()
@@ -320,6 +313,11 @@ func (e *ExternalApp) unusable() *problem.Problem {
 	return e.review().Problem
 }
 
+func (e *ExternalApp) blocking(p problem.Problem) problem.Problem {
+	p.On, p.What, p.Blocks = e, said.T("the app "+e.name+" ", p.What), true
+	return p
+}
+
 func (e *ExternalApp) Problems() []problem.Problem {
 	d := e.defined.Load()
 	if d == nil {
@@ -327,9 +325,7 @@ func (e *ExternalApp) Problems() []problem.Problem {
 	}
 	var out []problem.Problem
 	if unusable := e.unusable(); unusable != nil && !d.installedOnNeed {
-		p := *unusable
-		p.What, p.Blocks = said.T("the app "+e.name+" ", unusable.What), true
-		out = append(out, p)
+		out = append(out, e.blocking(*unusable))
 	}
 	if stopped := e.stopped.Load(); stopped != nil && *stopped {
 		out = append(out, problem.Problem{What: said.T("the app " + e.name + " isn't running"), Fix: said.T(said.Cmd("apps", "open", e.name)), Severity: problem.Error})

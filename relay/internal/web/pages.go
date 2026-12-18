@@ -134,7 +134,7 @@ func view(c keeper.Core) Core {
 }
 
 func reason(core string, r wire.RunStatusReason) Reason {
-	v := Reason{Text: oneLine(r.Text), Fix: oneLine(r.Detail), Health: cmp.Or(r.Health, "none")}
+	v := Reason{Text: oneLine(r.Text), Fix: oneLine(r.Fix), Health: cmp.Or(r.Health, "none")}
 	switch {
 	case r.Action == "show-run" && r.Run != "":
 		v.Href = "/cores/" + core + "/runs/" + r.Run

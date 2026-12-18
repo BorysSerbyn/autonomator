@@ -75,7 +75,15 @@ func blockedBelow(ns []Node) []Node {
 }
 
 func reasonOf(p problem.Problem) runstatus.Reason {
-	target := p.Target()
-	return runstatus.Reason{Target: target, Text: p.What.String(), Detail: p.Fix.String(),
-		Health: runstatus.Health(p.Severity), Failed: target.Run != "" && !target.Gaps, Setup: p.Setup}
+	return runstatus.Reason{Target: p.Target(), Text: p.What.String(), Fix: p.Fix.String(), Health: runstatus.Health(p.Severity), Setup: p.Setup}
 }
+
+func reasonsOf(ps []problem.Problem) []runstatus.Reason {
+	out := []runstatus.Reason{}
+	for _, p := range ps {
+		out = append(out, reasonOf(p))
+	}
+	return out
+}
+
+func reasonsBelow(n Node) []runstatus.Reason { return reasonsOf(problemsBelow(n)) }

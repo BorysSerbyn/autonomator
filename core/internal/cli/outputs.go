@@ -6,6 +6,7 @@ import (
 	"strconv"
 	"strings"
 
+	"github.com/BorysSerbyn/autonomator/core/internal/runstatus"
 	"github.com/spf13/cobra"
 	"github.com/spf13/pflag"
 	"golang.org/x/term"
@@ -111,6 +112,17 @@ func oneLine(s string, width int) string {
 		return string([]rune(s)[:width-1]) + "…"
 	}
 	return s
+}
+
+func problemLines(ps []runstatus.Reason) string {
+	var b strings.Builder
+	for _, p := range ps {
+		fmt.Fprintf(&b, "  problem   %s\n", p.Text)
+		if p.Fix != "" {
+			fmt.Fprintf(&b, "  fix       %s\n", p.Fix)
+		}
+	}
+	return b.String()
 }
 
 func shQuote(s string) string { return "'" + strings.ReplaceAll(s, "'", `'\''`) + "'" }

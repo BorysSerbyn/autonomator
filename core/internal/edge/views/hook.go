@@ -17,7 +17,7 @@ func Hook(f engine.HookFacts, now time.Time) HookView {
 		on = v.On.String()
 	}
 	said := w.said(hookWording{program: v.Program != nil, description: v.Description, schedule: v.ScheduleText, on: on, batch: v.Batch})
-	v.ProblemsTitle, v.AccessTitle, v.FileTitle = w.problemsTitle, said.accessTitle, said.fileTitle
+	v.AccessTitle, v.FileTitle = said.accessTitle, said.fileTitle
 	v.About, v.FireNote, v.BatchText = said.about, said.fireNote, said.batchText
 	v.ListText = w.listText(v.ScheduleText, v.When)
 	v.ReadOnlyNote = readOnlyNote(v.Name)

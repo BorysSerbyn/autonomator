@@ -65,9 +65,6 @@ func printHook(out io.Writer, d views.HookView) {
 		fmt.Fprintf(out, "  runs      %s\n", d.When)
 	}
 	fmt.Fprintf(out, "  enabled   %v\n  trusted   %v\n", d.Enabled, d.Trusted)
-	if d.Untrusted != "" {
-		fmt.Fprintf(out, "            %s\n", d.Untrusted)
-	}
 	switch {
 	case d.Schedule != "":
 		fmt.Fprintf(out, "  schedule  %s (staleness %s)\n", d.Schedule, d.Staleness)
@@ -85,11 +82,7 @@ func printHook(out io.Writer, d views.HookView) {
 	if p := d.Program; p != nil {
 		fmt.Fprintf(out, "  program   %s (writes: %v)\n", p.Executable, p.Writes)
 	}
-	for _, p := range d.Problems {
-		if !ownTrust(d, p) {
-			fmt.Fprintf(out, "  problem   %s\n", p.Text)
-		}
-	}
+	fmt.Fprint(out, problemLines(d.Problems))
 	if l := d.LastRun; l != nil {
 		fmt.Fprintf(out, "  last run  %s\n", lastRunCell(l))
 	}
@@ -305,7 +298,7 @@ func newClockCheckCmd() *cobra.Command {
 		RunE: withApp(func(cmd *cobra.Command, a *engine.App, args []string) error {
 			var rows []views.HookView
 			broken := func(name, why string) {
-				rows = append(rows, views.HookView{Entry: runstatus.Entry{Name: name, Problems: []runstatus.Problem{{Text: why}}}})
+				rows = append(rows, views.HookView{Entry: runstatus.Entry{Name: name, Problems: []runstatus.Reason{{Text: why, Health: runstatus.HealthError}}}})
 			}
 			var all []*engine.Automation
 			if len(args) == 1 {
@@ -339,7 +332,12 @@ func newClockCheckCmd() *cobra.Command {
 				for _, w := range r.Warnings {
 					warn += "\n      warning: " + w
 				}
-				i := slices.IndexFunc(r.Problems, func(p runstatus.Problem) bool { return !ownTrust(r, p) })
+				for _, p := range r.Problems {
+					if p.Health != runstatus.HealthError {
+						warn += "\n      warning: " + p.Text
+					}
+				}
+				i := slices.IndexFunc(r.Problems, func(p runstatus.Reason) bool { return p.Health == runstatus.HealthError && !ownTrust(r, p) })
 				switch {
 				case i < 0 && r.Program != nil:
 					return true, fmt.Sprintf("ok    %s (program)%s", r.Name, warn)
@@ -401,7 +399,7 @@ func fileExists(path string) bool {
 	return err == nil
 }
 
-func ownTrust(v views.HookView, p runstatus.Problem) bool { return p.Setup && p.Text == v.Untrusted }
+func ownTrust(v views.HookView, p runstatus.Reason) bool { return p.Setup && p.Hook == v.Name }
 
 func untrustedNow(a *engine.App, x engine.Installation) (said.Text, error) {
 	if err := a.Changed(); err != nil {

@@ -140,10 +140,22 @@
         },
         "text": {
           "type": "string",
-          "description": "Text says what only I can set up, as a status reason says it; Fix how,\nwhen there's a way."
+          "description": "Text says what's wrong (\"standup failed\", \"the app mail isn't installed\");\nFix how to fix it, when there's a fix, for frontends to show on demand."
         },
         "fix": {
           "type": "string"
+        },
+        "health": {
+          "type": "string",
+          "enum": [
+            "error",
+            "attention"
+          ],
+          "description": "Health is its severity: error, or attention (gaps to catch up,\nnotifications to acknowledge)."
+        },
+        "setup": {
+          "type": "boolean",
+          "description": "Setup is true for a one-time step only I can take (trust it, sign in,\nallow a permission), which setup lists."
         },
         "actions": {
           "items": {
@@ -158,6 +170,7 @@
       "required": [
         "action",
         "text",
+        "health",
         "actions"
       ],
       "description": "SetupProblem is one setup problem: a status reason marked setup, with the actions its fix offers."

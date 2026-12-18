@@ -72,7 +72,7 @@ func setupAbout(t *testing.T, a *App, name string) *SetupProblem {
 		t.Fatal(err)
 	}
 	for _, p := range ps {
-		if strings.Contains(p.What.String(), name) {
+		if strings.Contains(p.Text, name) {
 			return &p
 		}
 	}
@@ -91,7 +91,7 @@ func TestTheDaemonKeepsAppsOpen(t *testing.T) {
 	}
 	x := writePrompt(t, a, "standup", "autonomator.servers: [calendar]\n")
 	addApp(t, a, "bridge-app", "[ -e '"+log+"' ] && [ ! -e '"+broken+"' ]\n", "echo >> '"+log+"'\n", false)
-	if p := setupAbout(t, a, "bridge-app"); p == nil || !strings.Contains(p.Fix.String(), "apps trust bridge-app") || p.Target.Hook != "standup" || !p.Target.Review {
+	if p := setupAbout(t, a, "bridge-app"); p == nil || !strings.Contains(p.Fix, "apps trust bridge-app") || p.Hook != "standup" || !p.Review {
 		t.Fatalf("an untrusted app isn't setup, opening the review of what needs it: %+v", p)
 	}
 	d, _ := a.FindExternalApp("bridge-app")
@@ -261,8 +261,8 @@ func TestTrustingAProgramTrustsTheAppItNeeds(t *testing.T) {
 	if _, err := a.ApplyTrust(x, r, false); err != nil {
 		t.Fatal(err)
 	}
-	if why := ok(a.AppView("cal-app"))(t).Untrusted; !why.IsZero() {
-		t.Fatalf("the app it needs isn't trusted: %s", why)
+	if v := ok(a.AppView("cal-app"))(t); !v.Trusted {
+		t.Fatalf("the app it needs isn't trusted: %+v", v.Problems)
 	}
 }
 
@@ -270,7 +270,7 @@ func TestAnUntrustedAppItNeedsAsksForAReview(t *testing.T) {
 	a := testApp(t)
 	addApp(t, a, "cal-app", "exit 1\n", "true\n", false)
 	x := trustedProgram(t, a, "sync", "needs: [cal-app]\n", "true\n")
-	if v := viewOf(t, a, x); v.Trusted || !v.Actions.Has("turn-on") || !strings.Contains(v.Untrusted.String(), "cal-app") {
+	if v := viewOf(t, a, x); v.Trusted || !v.Actions.Has("turn-on") || problemSaying(v.Problems, "the app cal-app isn't trusted") == nil {
 		t.Fatalf("a plain Turn On would trust cal-app unseen: %+v", v)
 	}
 	if r, err := a.ReviewTrust(x); err != nil || r.Trusted || len(reviewOf(t, a, x, r).Dependencies) != 1 || !reviewOf(t, a, x, r).Dependencies[0].TrustedToo {
@@ -354,7 +354,7 @@ func TestAnUntrustedAppBehindAPausedStreamAsksForTurningOn(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if v := viewOf(t, a, hook); v.Trusted || !v.Actions.Has("turn-on") || !strings.Contains(v.Untrusted.String(), "cal-app") {
+	if v := viewOf(t, a, hook); v.Trusted || !v.Actions.Has("turn-on") || !slices.ContainsFunc(v.Dependencies, func(d DependencyFacts) bool { return d.Name == "cal-app" && d.TrustedToo }) {
 		t.Fatalf("a plain Turn On would trust the app behind its paused stream unseen: %+v", v)
 	}
 	if ok(a.graph.automationNamed(hook.Name()))(t).isOn() {
@@ -366,7 +366,7 @@ func TestAnAppNotLoadedYetIsntTrustedOrAsked(t *testing.T) {
 	a := testApp(t)
 	asked := filepath.Join(t.TempDir(), "asked")
 	appFolder(t, filepath.Join(a.Layout.Apps(), "late-app"), "echo >> '"+asked+"'\n", "true\n")
-	if v := ok(a.AppView("late-app"))(t); v.Trusted || v.Problem.IsZero() || starts(asked) != 0 {
+	if v := ok(a.AppView("late-app"))(t); v.Trusted || problemSaying(v.Problems, "the app late-app isn't loaded yet") == nil || starts(asked) != 0 {
 		t.Fatalf("an app the daemon hasn't loaded is shown as usable, or its running script ran: %+v, %d runs", v, starts(asked))
 	}
 	src := t.TempDir()
@@ -378,7 +378,7 @@ func TestAnAppNotLoadedYetIsntTrustedOrAsked(t *testing.T) {
 	if _, err := store.StreamsIn(a.Layout.Streams()).Add("late-stream", desc, false); err != nil {
 		t.Fatal(err)
 	}
-	if v := ok(a.StreamView("late-stream"))(t); v.Trusted || v.Problem.IsZero() {
+	if v := ok(a.StreamView("late-stream"))(t); v.Trusted || problemSaying(v.Problems, "the stream late-stream isn't loaded yet") == nil {
 		t.Fatalf("a stream the daemon hasn't loaded is shown as trusted: %+v", v)
 	}
 }

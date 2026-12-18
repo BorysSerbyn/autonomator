@@ -158,7 +158,7 @@ final class Indicator: NSObject, NSMenuDelegate {
         let target = reason.target
         return textItem(
             MenuTextView(
-                text: reason.text, detail: reason.detail, lines: 2, dimmed: false, dot: reason.dot.colour,
+                text: reason.text, detail: reason.fix, lines: 2, dimmed: false, dot: reason.dot.colour,
                 onClick: { [weak self] in self?.open(target) }))
     }
 

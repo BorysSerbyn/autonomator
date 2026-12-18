@@ -137,8 +137,8 @@ func printStatus(w io.Writer, s *runstatus.Status, detail runstatus.Detail) {
 	}
 	for _, r := range s.Reasons {
 		fmt.Fprintln(w, severityMark(r.Health), r.Text)
-		if r.Detail != "" {
-			fmt.Fprintf(w, "    fix: %s\n", r.Detail)
+		if r.Fix != "" {
+			fmt.Fprintf(w, "    fix: %s\n", r.Fix)
 		}
 	}
 	for _, r := range s.Entries {

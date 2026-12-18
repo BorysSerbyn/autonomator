@@ -73,6 +73,28 @@ extension CardTitle where Accessory == EmptyView {
     }
 }
 
+struct ProblemsRow: View {
+    let problems: [RunStatusReason]
+
+    var body: some View {
+        if !problems.isEmpty {
+            InfoRow(label: "Problems") {
+                ForEach(problems, id: \.text) { problem in
+                    HStack(alignment: .firstTextBaseline, spacing: 6) {
+                        HealthDot(health: problem.health.rawValue, size: 8)
+                        Text(problem.text).textSelection(.enabled).fixedSize(horizontal: false, vertical: true)
+                    }
+                    .withCopyButton(problem.text)
+                    if let fix = problem.fix, !fix.isEmpty {
+                        Text(fix).font(.subheadline).foregroundStyle(.secondary).textSelection(.enabled)
+                            .fixedSize(horizontal: false, vertical: true)
+                    }
+                }
+            }
+        }
+    }
+}
+
 struct InfoRow<Content: View>: View {
     let label: String
     @ViewBuilder var content: Content

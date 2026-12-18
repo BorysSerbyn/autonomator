@@ -188,12 +188,7 @@ struct RoutineOverview: View {
     @ViewBuilder private var status: some View {
         CardTitle("Status", systemImage: "waveform.path.ecg")
         Divider().padding(.leading, SettingsMetrics.rowInset)
-        let problems = (model.detail?.problems ?? []).filter { $0.text != model.detail?.untrusted }
-        if !problems.isEmpty {
-            InfoRow(label: model.detail?.problemsTitle ?? "") {
-                ForEach(problems, id: \.text) { RowError(message: $0.text) }
-            }
-        }
+        ProblemsRow(problems: model.detail?.problems ?? [])
         InfoRow(label: "Last run") {
             if let last = model.detail?.lastRun {
                 HStack(spacing: 6) {

@@ -111,7 +111,24 @@
  "timeout": "20m",
  "rate": 60,
  "trusted": false,
- "untrusted": "not trusted yet: review what it can reach with `acme-auto routines trust brief`",
+ "problems": [
+  {
+   "action": "show-run",
+   "routine": "brief",
+   "section": "hooks",
+   "review": true,
+   "command": [
+    "automations",
+    "trust",
+    "brief",
+    "--resume"
+   ],
+   "text": "brief isn't trusted (not trusted yet)",
+   "fix": "autono automations trust brief",
+   "health": "error",
+   "setup": true
+  }
+ ],
  "builtinTools": [
   "Bash"
  ],
@@ -144,11 +161,19 @@
     },
     "enabled": true,
     "trusted": false,
-    "untrusted": "not trusted yet",
+    "problems": [
+     {
+      "action": "show-stream",
+      "stream": "cal",
+      "text": "the stream cal isn't trusted (not trusted yet)",
+      "fix": "autono streams trust cal",
+      "health": "error",
+      "setup": true
+     }
+    ],
     "modeText": "Polls every 30s",
-    "state": "untrusted",
-    "health": "attention",
-    "summary": "Not trusted (not trusted yet)"
+    "health": "error",
+    "summary": "The stream cal isn't trusted (not trusted yet)"
    }
   }
  ],
@@ -156,7 +181,6 @@
  "summary": "Paused",
  "section": "hooks",
  "listText": "When A meeting starts (from cal)",
- "problemsTitle": "Can't run",
  "batchText": "One run gets every event that waited for it.",
  "about": "Briefs me. When A meeting starts (from cal)",
  "fileTitle": "Prompt file",

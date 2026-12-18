@@ -79,7 +79,22 @@
   },
   "enabled": false,
   "trusted": false,
-  "untrusted": "not trusted yet",
+  "problems": [
+    {
+      "action": "show-stream",
+      "stream": "inbox",
+      "text": "the stream inbox isn't trusted (not trusted yet)",
+      "fix": "autono streams trust inbox",
+      "health": "error",
+      "setup": true
+    },
+    {
+      "action": "show-stream",
+      "stream": "inbox",
+      "text": "the stream inbox is failing: exit 1: no token",
+      "health": "error"
+    }
+  ],
   "events": [
     {
       "type": "email.received",
@@ -97,8 +112,7 @@
     }
   ],
   "startedAt": "2026-11-21T07:00:00Z",
-  "error": "exit 1: no token",
-  "errorAt": "2026-11-21T08:00:00Z",
+  "failedAt": "2026-11-21T08:00:00Z",
   "source": "description: New mail\nexecutable: ./watch\nmode: live\n",
   "dependents": [
     {
@@ -126,9 +140,8 @@
   ],
   "wontRun": "It won't run until Input Monitoring is allowed.",
   "modeText": "Runs live",
-  "state": "untrusted",
-  "health": "attention",
-  "summary": "Not trusted (not trusted yet)",
+  "health": "none",
+  "summary": "Paused",
   "fileTitle": "Stream file",
   "listText": "Heard by triage",
   "hooksTitle": "Hooks listening",

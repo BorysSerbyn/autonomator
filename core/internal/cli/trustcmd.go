@@ -177,10 +177,10 @@ func describeHolds(w io.Writer, held []views.DependencyRow) {
 		d := row.App
 		state := "not running"
 		switch {
-		case d.Fix != "":
-			state = d.Problem + "; fix: " + d.Fix
-		case d.Problem != "":
-			state = d.Problem
+		case len(d.Problems) > 0 && d.Problems[0].Fix != "":
+			state = d.Problems[0].Text + "; fix: " + d.Problems[0].Fix
+		case len(d.Problems) > 0:
+			state = d.Problems[0].Text
 		case d.Running:
 			state = "running now: it's quit when this runs"
 		}
@@ -309,9 +309,9 @@ func describeEvents(w io.Writer, out views.HookView) {
 		case wt.Trusted:
 			fmt.Fprintf(w, "Its stream %s is trusted.\n", wt.Name)
 		case !row.TrustedToo || wt.Program == nil:
-			fmt.Fprintf(w, "Its stream %s can't be trusted: %s.\n", wt.Name, wt.Untrusted)
+			fmt.Fprintf(w, "Its stream %s can't be trusted: %s.\n", wt.Name, wt.Problems[0].Text)
 		default:
-			fmt.Fprintf(w, "Its stream %s isn't trusted (%s); trusting the "+edge.EventNoun+" trusts it too. It runs:\n", wt.Name, wt.Untrusted)
+			fmt.Fprintf(w, "%s; trusting the "+edge.EventNoun+" trusts it too. It runs:\n", words.Capitalize(wt.Problems[0].Text))
 			describeRuns(w, wt.Program, false, wt.Events, wt.Changes)
 		}
 	}

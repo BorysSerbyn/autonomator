@@ -112,7 +112,18 @@
  "called": "prompt",
  "problems": [
   {
-   "text": "its stream home-key needs the Input Monitoring permission"
+   "action": "show-run",
+   "routine": "tell",
+   "section": "hooks",
+   "review": true,
+   "command": [
+    "automations",
+    "trust",
+    "tell",
+    "--resume"
+   ],
+   "text": "its stream home-key needs the Input Monitoring permission",
+   "health": "error"
   }
  ],
  "when": "When a key.pressed event (from home-key)",
@@ -213,7 +224,6 @@
     "enabled": true,
     "trusted": true,
     "modeText": "Runs live",
-    "state": "ok",
     "health": "ok",
     "summary": "Runs live"
    }
@@ -222,7 +232,6 @@
  "wontRun": "It won't run until Input Monitoring is allowed.",
  "section": "hooks",
  "listText": "When a key.pressed event (from home-key)",
- "problemsTitle": "Can't run",
  "batchText": "One run per event.",
  "about": "Tells me. When a key.pressed event (from home-key)",
  "fileTitle": "Prompt file",

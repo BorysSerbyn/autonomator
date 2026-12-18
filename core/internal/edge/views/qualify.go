@@ -45,5 +45,6 @@ func (v *StreamView) Qualify(o Origin) {
 		}
 	}
 	v.Remote, v.RemoteState = o.From()
+	v.Problems = runstatus.OnRemoteAll(v.Remote, v.Problems)
 	v.Actions = o.Actions(local, v.Actions)
 }

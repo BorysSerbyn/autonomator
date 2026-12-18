@@ -114,10 +114,6 @@ struct StreamDetailView: View {
                         tint: .red)
                 }
                 if let detail = model.detail {
-                    if let problem = detail.problem, !problem.isEmpty {
-                        Banner(
-                            title: problem, message: detail.fix, systemImage: "xmark.octagon.fill", tint: .red)
-                    }
                     PermissionsBanner(
                         name: model.name, permissions: detail.rows.permissions, wontRun: detail.wontRun,
                         granter: model.granter)
@@ -196,6 +192,7 @@ struct StreamDetailView: View {
     @ViewBuilder private func state(_ detail: StreamView) -> some View {
         CardTitle("How it runs", systemImage: "waveform.path.ecg")
         Divider().padding(.leading, SettingsMetrics.rowInset)
+        ProblemsRow(problems: detail.problems ?? [])
         InfoRow(label: "Mode") {
             Text(detail.modeText ?? "")
             if let timeout = detail.timeout {
@@ -209,13 +206,8 @@ struct StreamDetailView: View {
             InfoRow(label: "Started") { Text(Formats.when(started)) }
         }
         InfoRow(label: "Last event") { when(detail.lastEventAt) }
-        if let error = detail.error, !error.isEmpty {
-            InfoRow(label: "Failing") {
-                RowError(message: error)
-                if let at = detail.errorAt {
-                    Text("Since \(Formats.when(at))").font(.subheadline).foregroundStyle(.secondary)
-                }
-            }
+        if let failed = detail.failedAt {
+            InfoRow(label: "Last failed") { Text(Formats.when(failed)) }
         }
         Spacer().frame(height: 4)
     }
@@ -301,12 +293,6 @@ struct StreamDetailView: View {
                 showsWrites: false)
         }
         ChangedRow(changes: detail.changes ?? [])
-        if let untrusted = detail.untrusted, !untrusted.isEmpty {
-            Text(untrusted)
-                .font(.subheadline)
-                .foregroundStyle(.secondary)
-                .padding(.horizontal, SettingsMetrics.rowInset)
-        }
         Spacer().frame(height: 4)
     }
 }
@@ -364,21 +350,8 @@ struct StreamListRow: View {
                 Text(stream.listText)
                     .font(.subheadline)
                     .foregroundStyle(.secondary)
-                if let error = stream.error, !error.isEmpty {
-                    Group {
-                        if let at = stream.errorAt {
-                            Text(verbatim: "\(error) (since \(Formats.when(at)))")
-                        } else {
-                            Text(verbatim: error)
-                        }
-                    }
-                    .font(.subheadline)
-                    .foregroundStyle(.red)
-                    .lineLimit(2)
-                }
             }
             .frame(maxWidth: .infinity, alignment: .leading)
         }
-        .copyMenu(CopyItem(title: "Copy Error", text: stream.error))
     }
 }

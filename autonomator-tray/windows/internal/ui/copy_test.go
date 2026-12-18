@@ -45,7 +45,7 @@ func TestListRowsCopyTheirStatus(t *testing.T) {
 		it.Action()
 	}
 	copyMenu(rows[5].copies).Items[0].Action()
-	if strings.Join(*got, "|") != "Waiting for events|Opened Meet|Not trusted (not trusted yet)" {
+	if strings.Join(*got, "|") != "Waiting for events|Opened Meet|Paused" {
 		t.Fatalf("copied %q", *got)
 	}
 }
