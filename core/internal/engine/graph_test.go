@@ -27,11 +27,11 @@ func TestAProblemLivesOnTheBrokenThingAndPassesUpThroughWhatIsOn(t *testing.T) {
 	below := func(of func(top *appNode) Node) []problem.Problem {
 		t.Helper()
 		b := a.reloaded(t)
-		top, _, err := b.judgement(b.held(), nil, time.Now())
+		j, err := b.judgement(b.held(), time.Now())
 		if err != nil {
 			t.Fatal(err)
 		}
-		return slices.DeleteFunc(problemsBelow(of(top)), func(p problem.Problem) bool { return p.On != ExternalApp{"cal-app"} })
+		return slices.DeleteFunc(problemsBelow(of(j.top)), func(p problem.Problem) bool { return p.On != ExternalApp{"cal-app"} })
 	}
 	top := func(n *appNode) Node { return n }
 	hook := func(name string) func(*appNode) Node {

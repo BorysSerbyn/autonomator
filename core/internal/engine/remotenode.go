@@ -2,8 +2,6 @@ package engine
 
 import (
 	"encoding/json"
-	"slices"
-	"strings"
 	"sync"
 	"sync/atomic"
 	"time"
@@ -49,21 +47,8 @@ func newRemoteNode(name string, def config.RemoteCore) *remoteNode {
 	return n
 }
 
-func (g *graph) remoteNodes() []*remoteNode {
-	g.mu.Lock()
-	defer g.mu.Unlock()
-	var out []*remoteNode
-	for key, n := range g.kept {
-		if r, ok := n.(*remoteNode); ok && g.installed[key] {
-			out = append(out, r)
-		}
-	}
-	slices.SortFunc(out, func(a, b *remoteNode) int { return strings.Compare(a.name, b.name) })
-	return out
-}
-
 func (g *graph) remoteNode(name string) *remoteNode {
-	for _, n := range g.remoteNodes() {
+	for _, n := range installed[*remoteNode](g) {
 		if n.name == name {
 			return n
 		}
@@ -82,7 +67,7 @@ func (n *remoteNode) change(write func(*remoteState)) {
 
 func (n *remoteNode) followed() Followed {
 	f := n.state.Load().followed
-	f.Remote, f.Agent = runstatus.Normalized(f.Remote), n.agentProblem()
+	f.Agent = n.agentProblem()
 	if ps := n.Problems(); len(ps) > 0 {
 		f.Text = append(problem.Errors(ps), ps...)[0].What.String()
 	}
@@ -101,7 +86,7 @@ func (g *graph) readSSHAgent() {
 	if p != "" {
 		p = "in the daemon, " + p
 	}
-	for _, n := range g.remoteNodes() {
+	for _, n := range installed[*remoteNode](g) {
 		n.agent.Store(&p)
 	}
 }
@@ -115,9 +100,11 @@ func (n *remoteNode) Target() runstatus.Target {
 	return runstatus.Target{Action: "show-remotes", Remote: n.name}
 }
 func (*remoteNode) Below() []Node { return nil }
+func (n *remoteNode) Key() string { return "remote:" + n.name }
 
 func (n *remoteNode) Problems() []problem.Problem {
-	r := n.state.Load().followed.Remote
+	f := n.state.Load().followed
+	r := f.Remote
 	if run := n.hook.LastRun(); run != nil && run.Outcome == runstatus.OutcomeFailed {
 		fix := runstatus.RemoteFix(r)
 		if agent := n.agentProblem(); agent != "" && r.State == runstatus.RemoteUnreachable {
@@ -125,8 +112,11 @@ func (n *remoteNode) Problems() []problem.Problem {
 		}
 		return []problem.Problem{{What: runstatus.RemoteDown(r, run.Reason, time.Now()), Fix: fix, Severity: problem.Error}}
 	}
+	if f.Status == nil {
+		return nil
+	}
 	var out []problem.Problem
-	for _, why := range r.Reasons {
+	for _, why := range f.Status.Reasons {
 		why = runstatus.OnRemote(n.name, why)
 		p := problem.Problem{What: said.T(why.Text), Fix: said.T(why.Detail), Severity: problem.Attention, Opens: why.Target}
 		if why.Health == runstatus.HealthError {
@@ -134,7 +124,7 @@ func (n *remoteNode) Problems() []problem.Problem {
 		}
 		out = append(out, p)
 	}
-	if r.Health == runstatus.HealthError && problem.Errors(out) == nil {
+	if f.Status.Health == runstatus.HealthError && problem.Errors(out) == nil {
 		out = append([]problem.Problem{{What: said.T(n.name + " has a problem"), Severity: problem.Error}}, out...)
 	}
 	return out

@@ -6,8 +6,6 @@ import (
 	"errors"
 	"io"
 	"reflect"
-	"slices"
-	"strings"
 	"sync/atomic"
 	"time"
 
@@ -45,7 +43,7 @@ func (a *App) PrintStatusEvents(ctx context.Context, w io.Writer, q StatusQuery)
 func (g *graph) reacting() *graph {
 	top := g.top()
 	top.streams = append(top.streams, watchingTheStatus(g.current().Layout))
-	for _, r := range g.reactors() {
+	for _, r := range installed[*reactor](g) {
 		top.owned = append(top.owned, r)
 	}
 	return g
@@ -56,19 +54,6 @@ func (g *graph) holdReactors() {
 	for name, react := range map[string]reactors.Reactor{"notify of status changes": reactors.Notifying, "log status changes": reactors.Logging} {
 		g.hold(reactorKey(name), func() Node { return newReactor(name, heard, react) })
 	}
-}
-
-func (g *graph) reactors() []*reactor {
-	g.mu.Lock()
-	defer g.mu.Unlock()
-	var out []*reactor
-	for key, n := range g.kept {
-		if r, ok := n.(*reactor); ok && g.installed[key] {
-			out = append(out, r)
-		}
-	}
-	slices.SortFunc(out, func(a, b *reactor) int { return strings.Compare(a.key(), b.key()) })
-	return out
 }
 
 func reactorKey(name string) string { return "reactor:" + name }
@@ -85,7 +70,7 @@ func newReactor(name string, heard streams.Run, react reactors.Reactor) *reactor
 	return n
 }
 
-func (n *reactor) key() string { return reactorKey(n.hook.Name) }
+func (n *reactor) Key() string { return reactorKey(n.hook.Name) }
 
 func (n *reactor) remembered() reactors.Memory {
 	if m := n.memory.Load(); m != nil {

@@ -710,21 +710,6 @@
           "type": "string",
           "description": "Problem is what its session last said went wrong, as it said it."
         },
-        "health": {
-          "type": "string",
-          "enum": [
-            "ok",
-            "error",
-            "attention",
-            "none"
-          ]
-        },
-        "reasons": {
-          "items": {
-            "$ref": "#/$defs/RunStatusReason"
-          },
-          "type": "array"
-        },
         "text": {
           "type": "string",
           "description": "Text heads its section, under its name: its worst problem, or StateText\nwhen it has none."

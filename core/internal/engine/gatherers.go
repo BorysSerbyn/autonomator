@@ -21,7 +21,7 @@ func newGatherer(h *Hook) *gatherer { return &gatherer{ownedHook{h}} }
 
 func (n *gatherer) unread() bool { return n.hook.LastRun() == nil }
 
-func (n *gatherer) key() string { return "gatherer:" + n.hook.Name }
+func (n *gatherer) Key() string { return "gatherer:" + n.hook.Name }
 
 func (top *appNode) gatheringHooks() []*Hook {
 	var out []*Hook

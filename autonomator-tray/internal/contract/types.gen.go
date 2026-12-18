@@ -584,18 +584,16 @@ type RunStatusReason struct {
 }
 
 type RunStatusRemote struct {
-	Name        string            `json:"name"`
-	Destination string            `json:"destination,omitempty"`
-	Command     string            `json:"command,omitempty"`
-	App         string            `json:"app,omitempty"`
-	Version     string            `json:"version,omitempty"`
-	State       string            `json:"state"`
-	Since       time.Time         `json:"since,omitzero"`
-	Problem     string            `json:"problem,omitempty"`
-	Health      string            `json:"health,omitempty"`
-	Reasons     []RunStatusReason `json:"reasons,omitempty"`
-	Text        string            `json:"text,omitempty"`
-	StateText   string            `json:"stateText,omitempty"`
+	Name        string    `json:"name"`
+	Destination string    `json:"destination,omitempty"`
+	Command     string    `json:"command,omitempty"`
+	App         string    `json:"app,omitempty"`
+	Version     string    `json:"version,omitempty"`
+	State       string    `json:"state"`
+	Since       time.Time `json:"since,omitzero"`
+	Problem     string    `json:"problem,omitempty"`
+	Text        string    `json:"text,omitempty"`
+	StateText   string    `json:"stateText,omitempty"`
 }
 
 type RunStatusRun struct {

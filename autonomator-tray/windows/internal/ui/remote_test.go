@@ -16,7 +16,7 @@ const remoteRoutines = `[{"name":"standup","path":"p","servers":[],"tools":[],"e
 func remoteStatus() *contract.RunStatus {
 	until := time.Date(2099, 1, 1, 0, 0, 0, 0, time.UTC)
 	return &contract.RunStatus{SchemaVersion: 3, ValidUntil: &until, Health: "error", Entries: []contract.RunStatusEntry{{Name: "homelab:backup", Remote: "homelab"}},
-		Remotes: []contract.RunStatusRemote{{Name: "homelab", State: "unreachable", Health: "error", Text: "can't reach homelab"}}}
+		Remotes: []contract.RunStatusRemote{{Name: "homelab", State: "unreachable", Text: "can't reach homelab"}}}
 }
 
 func TestRemoteRoutinesHaveTheirOwnSection(t *testing.T) {

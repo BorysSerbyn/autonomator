@@ -151,14 +151,14 @@ func TestARemoteIsFollowed(t *testing.T) {
 		return r != nil && r.State == runstatus.RemoteConnected && compact(followed(here).Rows["automations"]) == `[{"name":"nightly"}]` &&
 			slices.ContainsFunc(s.Entries, func(e runstatus.Entry) bool { return e.Name == "homelab:nightly" && e.Remote == "homelab" })
 	})
-	if s, r := statusRemote(t, here); r.Health == runstatus.HealthError || fromRemote(s) {
-		t.Fatalf("connected and well, it's red: %+v", r)
+	if s, _ := statusRemote(t, here); fromRemote(s) {
+		t.Fatalf("connected and well, it's red: %+v", s)
 	}
 
 	setSetup(p, "Sign in")
 	waitUntil(t, "its red", func() bool {
-		s, r := statusRemote(t, here)
-		return r.Health == runstatus.HealthError && s.Health == runstatus.HealthError && fromRemote(s)
+		s, _ := statusRemote(t, here)
+		return s.Health == runstatus.HealthError && fromRemote(s)
 	})
 
 	p.setRows("automations list", `[{"name":"nightly"},{"name":"backup"}]`)

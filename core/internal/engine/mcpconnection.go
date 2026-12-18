@@ -34,7 +34,7 @@ func newMCPConnection() *mcpConnection {
 }
 
 func (*mcpConnection) Name() string { return mcpConnectionKey }
-func (*mcpConnection) key() string  { return mcpConnectionKey }
+func (*mcpConnection) Key() string  { return mcpConnectionKey }
 func (*mcpConnection) unread() bool { return false }
 
 func (n *mcpConnection) Problems() []problem.Problem {

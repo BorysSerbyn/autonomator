@@ -149,7 +149,7 @@ func (q *hooksAsked) answer(ctx context.Context, g *graph) (any, error) {
 	if err != nil {
 		return nil, err
 	}
-	runs, now := g.runs(), time.Now()
+	now := time.Now()
 	out := []HookFacts{}
 	for _, x := range all {
 		if len(q.Names) > 0 && !slices.Contains(q.Names, x.Name()) {
@@ -159,7 +159,7 @@ func (q *hooksAsked) answer(ctx context.Context, g *graph) (any, error) {
 		if q.Check {
 			rd.Check(ctx, a, x)
 		}
-		v := x.view(a, rd, runs, now)
+		v := x.view(a, rd, now)
 		if q.Check {
 			v.CheckedTools, v.Warnings = rd.Tools, rd.Warnings
 		}
@@ -168,8 +168,8 @@ func (q *hooksAsked) answer(ctx context.Context, g *graph) (any, error) {
 	return out, nil
 }
 
-func (x *Automation) view(a *App, rd Readiness, facts *runstatus.Facts, now time.Time) HookFacts {
-	v := HookFacts{Entry: a.entryOf(x, rd, facts.Ran(x.Name()), now), Called: x.action.called(), Path: x.Path(),
+func (x *Automation) view(a *App, rd Readiness, now time.Time) HookFacts {
+	v := HookFacts{Entry: a.entryOf(x, rd, now), Called: x.action.called(), Path: x.Path(),
 		Description: x.Description(), Tools: []string{}, BuiltinTools: []string{}}
 	untrusted := rd.untrusted()
 	v.Dependencies = a.dependencyRows(rd.all, untrusted...)

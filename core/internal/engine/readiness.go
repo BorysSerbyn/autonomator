@@ -66,6 +66,7 @@ func (g *graph) assess(x *Automation) Readiness {
 		def = g.define(n, x)
 	}
 	rd := Readiness{node: n, Config: def.config, all: def.all, action: def.action}
+	rd.Config.Enabled = n.enabled()
 	if def.broken != nil {
 		rd.broken = true
 		rd.Problems = []problem.Problem{{On: x, What: said.TextOf(def.broken), Severity: problem.Error}}
@@ -193,8 +194,10 @@ func (n *automation) ownProblems() []problem.Problem {
 
 func (n *automation) enabled() bool {
 	def := n.def.Load()
-	return def != nil && (def.broken != nil || def.config.Enabled)
+	return def != nil && (def.broken != nil || def.config.Enabled) && n.pausedPastRate.Load() == nil
 }
+
+func (n *automation) pausedByMe() bool { return !n.enabled() && n.pausedPastRate.Load() == nil }
 
 func (n *automation) entry() runstatus.Entry {
 	return runstatus.Entry{Name: n.name, Enabled: n.enabled(), Ran: n.runs()}
@@ -244,6 +247,7 @@ func (n *automation) restore(states atomicfile.States, key string) error {
 }
 
 func (n *automation) Name() string { return n.name }
+func (n *automation) Key() string  { return automationKey(n.name) }
 
 func (n *automation) Target() runstatus.Target {
 	t, e := runstatus.Target{Hook: n.name}, n.entry()
@@ -262,19 +266,16 @@ func (n *automation) held() bool {
 	return n.pausedByMe() || n.runs().Busy()
 }
 
-func (n *automation) pausedByMe() bool {
-	return !n.enabled() && n.pausedPastRate.Load() == nil
-}
-
-func (n *automation) pausedProblems() []problem.Problem {
-	if n.pausedByMe() {
-		return nil
+func (n *automation) passing(own []problem.Problem) ([]problem.Problem, bool) {
+	switch {
+	case n.enabled():
+		return own, true
+	case !n.pausedByMe():
+		return own, false
+	case n.trusted.Load() == nil:
+		return slices.DeleteFunc(own, func(p problem.Problem) bool { return !p.Setup }), false
 	}
-	return n.Problems()
-}
-
-func (n *automation) neverStarted() bool {
-	return !n.enabled() && n.trusted.Load() == nil
+	return nil, false
 }
 
 func (n *automation) Problems() []problem.Problem {
@@ -317,30 +318,25 @@ func (rd *Readiness) Check(ctx context.Context, a *App, x *Automation) {
 	}
 }
 
-func (a *App) entryOf(x *Automation, rd Readiness, ran runstatus.Ran, now time.Time) runstatus.Entry {
+func (a *App) entryOf(x *Automation, rd Readiness, now time.Time) runstatus.Entry {
 	e := x.entry(rd, now)
-	e.Ran = ran
+	e.Ran = rd.node.runs()
 	e.Settle(now)
-	all := problemsBelow(rd.node)
-	if !e.Enabled {
-		all = rd.node.pausedProblems()
+	var reasons []runstatus.Reason
+	if !rd.node.pausedByMe() {
+		for _, p := range passedUp(rd.node) {
+			if !e.Busy() || p.Severity == problem.Error {
+				reasons = append(reasons, reasonOf(p))
+			}
+		}
 	}
-	judge(&e, all, now)
+	e.Health, e.Summary = runstatus.HealthOf(reasons, e.Enabled), "Paused"
+	if why := runstatus.Worst(reasons); why != nil {
+		e.Summary = why.Text
+	} else if e.Enabled {
+		e.Summary = e.Calm(now).String()
+	}
 	return e
-}
-
-func judge(e *runstatus.Entry, all []problem.Problem, now time.Time) {
-	if !e.Enabled && len(all) == 0 {
-		e.Health, e.Summary = runstatus.HealthNone, "Paused"
-		return
-	}
-	if e.Busy() {
-		all = problem.Errors(all)
-	}
-	e.Health, e.Summary = problem.Health(all), e.Calm(now).String()
-	if p := problem.Worst(all); p != nil {
-		e.Summary = p.What.String()
-	}
 }
 
 type runsAsked struct{}
@@ -349,10 +345,8 @@ func (*runsAsked) answer(_ context.Context, g *graph) (any, error) { return g.ru
 
 func (g *graph) runs() *runstatus.Facts {
 	f := &runstatus.Facts{Hooks: map[string]runstatus.Ran{}}
-	for _, o := range g.owners() {
-		if x, ok := o.(*automation); ok {
-			f.Hooks[x.name] = x.runs()
-		}
+	for _, x := range installed[*automation](g) {
+		f.Hooks[x.name] = x.runs()
 	}
 	return f
 }

@@ -103,7 +103,7 @@ func following(t *testing.T, a *App) (pass func()) {
 	running := map[*remoteNode]context.CancelFunc{}
 	pass = func() {
 		judgedOn(t, reloaded(t, a), g, time.Now())
-		nodes := g.remoteNodes()
+		nodes := installed[*remoteNode](g)
 		for n, stop := range running {
 			if !slices.Contains(nodes, n) {
 				stop()

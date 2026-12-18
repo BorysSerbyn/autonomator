@@ -48,19 +48,30 @@ func (s *Status) settle(now time.Time) {
 	s.Busy = slices.ContainsFunc(s.Entries, func(r Entry) bool { return r.Running })
 }
 
-func (s *Status) verdict() Health {
-	worst := HealthNone
-	for _, why := range s.Reasons {
-		if why.Health == HealthError {
-			return HealthError
-		}
-		worst = HealthAttention
+func HealthOf(reasons []Reason, on bool) Health {
+	if w := Worst(reasons); w != nil {
+		return w.Health
 	}
-	if worst == HealthNone && (slices.ContainsFunc(s.Entries, func(e Entry) bool { return e.Enabled && e.Remote == "" }) ||
-		slices.ContainsFunc(s.Remotes, func(r Remote) bool { return r.Health == HealthOK })) {
+	if on {
 		return HealthOK
 	}
-	return worst
+	return HealthNone
+}
+
+func Worst(reasons []Reason) *Reason {
+	for i, why := range reasons {
+		if why.Health == HealthError {
+			return &reasons[i]
+		}
+	}
+	if len(reasons) > 0 {
+		return &reasons[0]
+	}
+	return nil
+}
+
+func (s *Status) verdict() Health {
+	return HealthOf(s.Reasons, slices.ContainsFunc(s.Entries, func(e Entry) bool { return e.Enabled }))
 }
 
 func (s *Status) Own() *Status {
@@ -195,13 +206,6 @@ func qualified(remote, name string) string {
 		return ""
 	}
 	return remote + ":" + name
-}
-
-func Normalized(r Remote) Remote {
-	if r.Down() {
-		r.Health, r.Reasons = HealthError, nil
-	}
-	return r
 }
 
 func GapsSaid(gaps int, oldest time.Time) said.Text { return said.T(GapsText(gaps, oldest)) }

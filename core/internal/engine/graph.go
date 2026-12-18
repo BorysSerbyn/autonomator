@@ -24,7 +24,6 @@ type appNode struct {
 	spent   atomic.Pointer[[]spend]
 	coreNotes
 	below               []Node
-	paused              []*automation
 	owned               []hookOwner
 	checkingPermissions *Hook
 	readingLoginPath    *Hook
@@ -50,16 +49,6 @@ type backendReading struct {
 	err         error
 	usageWhy    string
 	usageUnread bool
-}
-
-func (g *graph) app() *appNode {
-	n, kept := g.keep(appKey, func() Node { return &appNode{} })
-	top := n.(*appNode)
-	top.below, top.paused = nil, nil
-	if !kept {
-		g.grew.Store(true)
-	}
-	return top
 }
 
 func readBackend(_ context.Context, a *App, n Node) error {
@@ -94,6 +83,7 @@ type spend struct {
 func (*appNode) Name() string             { return "" }
 func (*appNode) Target() runstatus.Target { return runstatus.Target{Action: "show-app"} }
 func (n *appNode) Below() []Node          { return n.below }
+func (*appNode) Key() string              { return appKey }
 
 func (n *appNode) Problems() []problem.Problem {
 	var out []problem.Problem
@@ -162,6 +152,7 @@ func (a *App) coreState(problem said.Text, waiting []runstatus.Waiting, own []st
 type brokenHook struct{ b Broken }
 
 func (brokenHook) Below() []Node { return nil }
+func (b brokenHook) Key() string { return automationKey(b.b.Name) }
 
 func (b brokenHook) Name() string { return b.b.Name }
 func (b brokenHook) Target() runstatus.Target {
@@ -171,41 +162,52 @@ func (b brokenHook) Problems() []problem.Problem {
 	return []problem.Problem{{What: said.T(b.b.Name+" doesn't load: ", said.TextOf(b.b.Err)), Severity: problem.Error, Fix: said.T("fix the file, or `", said.Cmd(Hooks.Name(), "delete", b.b.Name), "`")}}
 }
 
-func (a *App) judgement(g *graph, waiting []runstatus.Waiting, now time.Time) (*appNode, []runstatus.Entry, error) {
+type judgement struct {
+	top     *appNode
+	waiting []runstatus.Waiting
+	entries map[Node][]runstatus.Entry
+	remotes map[Node]runstatus.Remote
+}
+
+func (a *App) judgement(g *graph, now time.Time) (judgement, error) {
 	all, broken, err := a.Runnables()
 	if err != nil {
-		return nil, nil, err
+		return judgement{}, err
 	}
-	top := g.app()
-	top.state.Store(a.coreState(g.daemonProblem(), waiting, g.ownStreams()))
-	var entries []runstatus.Entry
+	j := judgement{top: g.top(), entries: map[Node][]runstatus.Entry{}, remotes: map[Node]runstatus.Remote{}}
+	j.waiting = waitingIn(j.top.read())
+	j.top.state.Store(a.coreState(g.daemonProblem(), j.waiting, g.ownStreams()))
+	var below []Node
 	for _, b := range broken {
 		n := brokenHook{b: b}
 		p := n.Problems()[0]
-		top.below = append(top.below, n)
-		entries = append(entries, runstatus.Entry{Name: b.Name, Shown: runstatus.Shown{Section: b.stored.Section}, Enabled: true,
-			Health: runstatus.HealthError, Summary: p.What.String(), Target: n.Target(), Problems: []runstatus.Problem{{Text: p.What.String(), Fix: p.Fix.String()}}})
+		below = append(below, n)
+		j.entries[n] = []runstatus.Entry{{Name: b.Name, Shown: runstatus.Shown{Section: b.stored.Section}, Enabled: true,
+			Health: runstatus.HealthError, Summary: p.What.String(), Target: n.Target(), Problems: []runstatus.Problem{{Text: p.What.String(), Fix: p.Fix.String()}}}}
 	}
 	for _, x := range all {
 		rd := g.assess(x)
-		e := a.entryOf(x, rd, rd.node.runs(), now)
-		if e.Enabled {
-			top.below = append(top.below, rd.node)
-		} else {
-			top.paused = append(top.paused, rd.node)
-		}
-		entries = append(entries, e)
+		below = append(below, rd.node)
+		j.entries[rd.node] = []runstatus.Entry{a.entryOf(x, rd, now)}
 	}
-	for _, n := range top.owned {
-		top.below = append(top.below, n)
+	for _, n := range j.top.owned {
+		below = append(below, n)
 	}
 	for _, name := range g.closedApps() {
-		top.below = append(top.below, g.object(ExternalApp{name}))
+		below = append(below, g.object(ExternalApp{name}))
 	}
-	for _, n := range g.remoteNodes() {
-		top.below = append(top.below, n)
+	for _, n := range installed[*remoteNode](g) {
+		below = append(below, n)
+		f := n.followed()
+		j.remotes[n] = f.Remote
+		if f.Status != nil {
+			for _, e := range f.Status.Entries {
+				j.entries[n] = append(j.entries[n], e.OnRemote(f.Name, f.State == runstatus.RemoteConnected))
+			}
+		}
 	}
-	return top, entries, nil
+	j.top.below = below
+	return j, nil
 }
 
 func (g *graph) hookNamed(name string) (*Hook, error) {
@@ -235,7 +237,7 @@ func (g *graph) hook(name string) *Hook {
 
 func (g *graph) ownStreams() []streams.Run {
 	out := slices.Clone(g.top().streams)
-	for _, n := range g.remoteNodes() {
+	for _, n := range installed[*remoteNode](g) {
 		out = append(out, n.stream)
 	}
 	return out
@@ -246,7 +248,7 @@ func (g *graph) ownHooks() []*Hook {
 	for _, n := range g.top().owned {
 		out = append(out, n.ownHook())
 	}
-	for _, n := range g.remoteNodes() {
+	for _, n := range installed[*remoteNode](g) {
 		out = append(out, n.hook)
 	}
 	return out

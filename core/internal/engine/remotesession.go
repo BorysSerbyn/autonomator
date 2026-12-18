@@ -80,7 +80,7 @@ func (h hearing) hear(heard remote.Heard, keep notifications.Keep, at time.Time)
 			}
 		case "status":
 			if heard.Status != nil {
-				f.Status, f.Health, f.Reasons = heard.Status, heard.Status.Health, heard.Status.Reasons
+				f.Status = heard.Status
 			}
 		default:
 			state := runstatus.RemoteState(heard.Type)

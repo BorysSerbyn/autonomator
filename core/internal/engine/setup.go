@@ -22,24 +22,21 @@ func (a *App) Setup() ([]SetupProblem, error) { return answered[[]SetupProblem](
 
 func (*setupAsked) answer(_ context.Context, g *graph) (any, error) {
 	out := []SetupProblem{}
-	err := g.judged(time.Now(), func(_ *runstatus.Status, top *appNode) error {
+	err := g.judged(time.Now(), func(j judgement) error {
 		opens := map[problem.Thing]runstatus.Target{}
-		review := func(x *automation) {
-			for _, p := range problemsBelow(x) {
-				if _, seen := opens[p.On]; !seen {
-					opens[p.On] = runstatus.Target{Hook: x.name, Section: x.def.Load().x.Section()}.Aimed("")
-				}
-			}
-		}
-		for _, n := range top.Below() {
+		for _, n := range j.top.Below() {
 			if x, ok := n.(*automation); ok {
-				review(x)
+				at := runstatus.Target{Hook: x.name, Section: x.def.Load().x.Section()}.Aimed("")
+				walk([]Node{x}, func(b Node) bool {
+					if _, seen := opens[thingOf(b)]; !seen {
+						opens[thingOf(b)] = at
+					}
+					ps, below := passed(b)
+					return below && problem.Blocking(ps) == nil
+				})
 			}
 		}
-		for _, x := range top.paused {
-			review(x)
-		}
-		for _, p := range top.problems() {
+		for _, p := range problemsBelow(j.top) {
 			if !p.Setup {
 				continue
 			}

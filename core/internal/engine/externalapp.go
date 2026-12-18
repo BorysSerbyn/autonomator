@@ -304,6 +304,7 @@ func (e ExternalApp) object() object { return &externalAppObject{def: e} }
 
 func (o *externalAppObject) Name() string             { return o.def.name }
 func (o *externalAppObject) Target() runstatus.Target { return o.def.Target() }
+func (o *externalAppObject) Key() string              { return objectKey(o.def) }
 func (o *externalAppObject) Below() []Node            { return nil }
 func (o *externalAppObject) definition() Dependency   { return o.def }
 
