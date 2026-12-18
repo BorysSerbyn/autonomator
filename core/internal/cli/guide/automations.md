@@ -46,6 +46,6 @@ Built-in tools:
 
 ## After writing it
 1. `%{command} automations create <name> --from <file>` (MCP: `automations_create` with `source`): writes it to `automations/prompts/<name>.prompt`, paused and untrusted
-2. `%{command} run <name> --dry-run`: writes intercepted, no trust needed (`--extra '<text>'` adds instructions for that run alone)
+2. `%{command} run <name> --dry-run`: writes intercepted, no trust needed
 3. `%{command} automations trust <name> --resume`: the person turns it on, in a terminal (not an MCP tool)
 4. `%{command} automations check <name>`; edit with `%{command} automations update <name> --from <file>`; `%{command} start <name>` runs it now in the background

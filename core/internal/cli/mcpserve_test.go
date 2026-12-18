@@ -207,7 +207,8 @@ func TestMCPTools(t *testing.T) {
 			t.Errorf("%s: %+v", name, a)
 		}
 	}
-	for _, hidden := range [][2]string{{"routines_create", "from"}, {"routines_update", "from"}, {"automations_create", "kind"}, {"automations_fire", "event"}, {"status", "watch"}, {"run_dry_run", "dry_run"}} {
+	for _, hidden := range [][2]string{{"routines_create", "from"}, {"routines_update", "from"}, {"automations_create", "kind"}, {"automations_fire", "event"}, {"status", "watch"}, {"run_dry_run", "dry_run"},
+		{"run", "extra"}, {"run_dry_run", "extra"}, {"start", "extra"}, {"automations_fire_dry_run", "extra"}} {
 		if _, ok := properties(tools[hidden[0]])[hidden[1]]; ok {
 			t.Errorf("%s takes %s over MCP", hidden[0], hidden[1])
 		}

@@ -544,11 +544,15 @@ A sign-in can need several pages, and from protocol 2026-07-28 a tool can't ask 
 ## Decision: one `--extra` for a run by hand, read by each kind
 A run by hand can be given something for that run alone, and each kind reads it its own way: a prompt as instructions, a program as arguments. One flag on `run`, `start` and `fire` (one field in the request, the run and its record) keeps it one concept. Frontends append the same `--extra <text>` to whichever action they take, and the view gives only the words for each kind (the menu item, the box's title and note). A prompt gets it through a template input appended after the prompt, as events are, so the text is never read as template. A program's is split at spaces, with single or double quotes keeping spaces in one and no escapes, so a Windows path's backslashes survive; a quote left open runs to the end, so splitting never fails a run.
 
+It's mine to give, never an agent's: the MCP tools don't take it (the remote protocol does, for my frontends). A program is trusted with its arguments, so arguments I type are reviewed by my typing them; an agent's would run a trusted program as nobody reviewed it, and through `run_dry_run` and `fire_dry_run`, which are read-only and asked for without me, could even undo `--dry-run` or run a program that doesn't write, for real.
+
 ### Rejected
 - **`--instructions` and `--args`**: two fields everywhere, a check that each kind got its own, and frontends that need to know which flag a kind takes, for the same idea
 - **Appending it to the prompt's source**: `{{` in what I write would be read as template
 - **Shell splitting with backslash escapes**: eats a Windows path's backslashes
 - **Keeping it on the automation**: it's for one run; a lasting change is an edit
+- **Off the read-only tools only**: Claude could still pass a trusted program arguments nobody reviewed, with one approval that doesn't show it's doing that
+- **Refusing a program's over MCP alone**: the core would have to know who calls it
 
 ## Decision: dry runs withhold write-capable built-in tools
 Agent CLI built-in tools (Bash, Edit, Write, …) run inside the agent CLI, where the tool gateway can't see or intercept their calls. So a dry run gets only the read-only built-ins (Read, Glob, Grep, WebSearch, WebFetch), and the others are left out entirely. On Codex, whose shell and file edits are bounded by its sandbox rather than by tool names, a dry run drops `write` and `network`: the shell stays, in the read-only sandbox without network, which the OS enforces.
