@@ -10,18 +10,6 @@ import (
 	"github.com/BorysSerbyn/autonomator/core/internal/streams"
 )
 
-func (a *App) coreState(problem said.Text, waiting []runstatus.Waiting, own []streams.Run) *coreState {
-	st := &coreState{daemonProblem: problem, migration: a.MigrationProblem(), leftAsIs: a.Layout.LeftAsIs(),
-		secrets: a.SecretsProblems(), waiting: waiting}
-	states := a.StreamStates()
-	for _, r := range own {
-		if s := states[r.Stream.Name]; s != nil && !s.Failing().IsZero() {
-			st.streamsFailing = append(st.streamsFailing, said.T("can't "+r.Stream.Name+": ", s.Failing()))
-		}
-	}
-	return st
-}
-
 type brokenHook struct{ b Broken }
 
 func (brokenHook) Below() []Node { return nil }
@@ -37,7 +25,6 @@ func (b brokenHook) Problems() []problem.Problem {
 
 type judgement struct {
 	top     *appNode
-	waiting []runstatus.Waiting
 	entries map[Node][]runstatus.Entry
 	remotes map[Node]runstatus.Remote
 }
@@ -48,8 +35,6 @@ func (a *App) judgement(g *graph, now time.Time) (judgement, error) {
 		return judgement{}, err
 	}
 	j := judgement{top: g.top(), entries: map[Node][]runstatus.Entry{}, remotes: map[Node]runstatus.Remote{}}
-	j.waiting = waitingIn(j.top.read())
-	j.top.state.Store(a.coreState(g.daemonProblem(), j.waiting, g.ownStreams()))
 	var below []Node
 	for _, b := range broken {
 		n := brokenHook{b: b}

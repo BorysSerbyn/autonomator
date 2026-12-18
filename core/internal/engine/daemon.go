@@ -44,6 +44,8 @@ func (a *App) Daemon(ctx context.Context) error {
 		a.graph = newGraph()
 	}
 	live := a.graph.readSaved(a).load(a)
+	_ = readBackend(ctx, a, live.top())
+	_ = readDataFolder(ctx, a, live.top())
 	reload := func() (*App, error) {
 		b, err := Load(a.Layout.Config(), a.builtin, a.Plugins.Secrets)
 		if b != nil {
@@ -52,14 +54,15 @@ func (a *App) Daemon(ctx context.Context) error {
 		}
 		return b, err
 	}
-	_ = readBackend(ctx, live.current(), live.top())
 	var loads sync.Mutex
 	load := func() error {
 		loads.Lock()
 		defer loads.Unlock()
 		b, err := reload()
 		if err == nil {
-			_ = readBackend(ctx, b, live.load(b).top())
+			top := live.load(b).top()
+			_ = readBackend(ctx, b, top)
+			_ = readDataFolder(ctx, b, top)
 			if err := b.RecordMatchedInstalls(); err != nil {
 				logf("templates: matching installs to their templates: %v", err)
 			}
@@ -190,7 +193,14 @@ func (a *App) tick(ctx context.Context, pl *pipeline, plan func() (*pass, error)
 		logf("daemon: %v", err)
 		problem = said.TextOf(err)
 	}
-	live.failing.Store(&problem)
+	read := daemonReading{problem: problem}
+	states := pl.runner.States()
+	for _, r := range live.ownStreams() {
+		if s := states[r.Stream.Name]; s != nil && !s.Failing().IsZero() {
+			read.streamsFailing = append(read.streamsFailing, said.T("can't "+r.Stream.Name+": ", s.Failing()))
+		}
+	}
+	live.top().daemon.Store(&read)
 	if _, err := judged.judge(); err != nil {
 		logf("run status: %v", err)
 	}

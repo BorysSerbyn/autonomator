@@ -5,8 +5,6 @@ import (
 	"slices"
 	"time"
 
-	"github.com/BorysSerbyn/autonomator/core/internal/notifications"
-
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/problem"
 	"github.com/BorysSerbyn/autonomator/core/internal/runstatus"
 )
@@ -76,7 +74,8 @@ func (j judgement) status(head Node) *runstatus.Status {
 		return true
 	})
 	if head == Node(j.top) {
-		s.PendingAcknowledgements, s.Waiting = len(j.waiting), j.waiting[:min(len(j.waiting), runstatus.WaitingShown)]
+		waiting := waitingIn(j.top.read())
+		s.PendingAcknowledgements, s.Waiting = len(waiting), waiting[:min(len(waiting), runstatus.WaitingShown)]
 	}
 	return s
 }
@@ -135,12 +134,4 @@ func statusSaying(problems []problem.Problem) *runstatus.Status {
 		}
 	}
 	return s
-}
-
-func waitingIn(f *notifications.File) []runstatus.Waiting {
-	out := []runstatus.Waiting{}
-	for _, n := range f.Waiting() {
-		out = append(out, runstatus.Waiting{ID: n.ID, Title: n.Title})
-	}
-	return out
 }

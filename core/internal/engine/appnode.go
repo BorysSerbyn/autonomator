@@ -18,7 +18,8 @@ import (
 )
 
 type appNode struct {
-	state   atomic.Pointer[coreState]
+	daemon  atomic.Pointer[daemonReading]
+	folder  atomic.Pointer[folderReading]
 	backend atomic.Pointer[backendReading]
 	usage   atomic.Pointer[usage.Report]
 	release atomic.Pointer[update.Reading]
@@ -35,13 +36,15 @@ type appNode struct {
 
 func (g *graph) top() *appNode { return g.hold(appKey, func() Node { return &appNode{} }).(*appNode) }
 
-type coreState struct {
-	daemonProblem  said.Text
-	migration      error
-	leftAsIs       []string
-	secrets        []problem.Problem
-	waiting        []runstatus.Waiting
+type daemonReading struct {
+	problem        said.Text
 	streamsFailing []said.Text
+}
+
+type folderReading struct {
+	migration error
+	leftAsIs  []string
+	secrets   []problem.Problem
 }
 
 type backendReading struct {
@@ -89,7 +92,6 @@ func (*appNode) Key() string              { return appKey }
 
 func (n *appNode) Problems() []problem.Problem {
 	var out []problem.Problem
-	st := n.state.Load()
 	add := func(what, fix said.Text, severity problem.Severity, setup bool) {
 		p := problem.Problem{What: what, Fix: fix, Severity: severity, Setup: setup}
 		if setup {
@@ -97,8 +99,9 @@ func (n *appNode) Problems() []problem.Problem {
 		}
 		out = append(out, p)
 	}
-	if !st.daemonProblem.IsZero() {
-		add(said.T("the daemon can't work: ", st.daemonProblem), said.Text{}, problem.Error, false)
+	d := n.daemon.Load()
+	if d != nil && !d.problem.IsZero() {
+		add(said.T("the daemon can't work: ", d.problem), said.Text{}, problem.Error, false)
 	}
 	b := n.backend.Load()
 	switch {
@@ -114,14 +117,16 @@ func (n *appNode) Problems() []problem.Problem {
 	case !b.chosen:
 		add(said.T("no model backend is chosen yet: prompts run with the default, "+b.state.Name), b.choose(), problem.Attention, true)
 	}
-	if st.migration != nil {
-		add(said.T("the data folder can't be converted: "+st.migration.Error()), said.T("fix what it says: the next command tries again"), problem.Error, true)
-	}
-	for _, left := range st.leftAsIs {
-		add(said.T("left as it was when converting what an earlier version left: "+left), said.T("fix what it says: the next command tries again"), problem.Error, true)
-	}
-	for _, p := range st.secrets {
-		add(p.What, p.Fix, problem.Error, false)
+	if f := n.folder.Load(); f != nil {
+		if f.migration != nil {
+			add(said.T("the data folder can't be converted: "+f.migration.Error()), said.T("fix what it says: the next command tries again"), problem.Error, true)
+		}
+		for _, left := range f.leftAsIs {
+			add(said.T("left as it was when converting what an earlier version left: "+left), said.T("fix what it says: the next command tries again"), problem.Error, true)
+		}
+		for _, p := range f.secrets {
+			add(p.What, p.Fix, problem.Error, false)
+		}
 	}
 	if b != nil && b.usageUnread {
 		add(said.T("the plan's usage can't be read: "+b.usageWhy), said.T("read it from the Claude Code status line instead: `", said.Cmd("usage", "statusline", "install"), "`"), problem.Error, true)
@@ -129,10 +134,12 @@ func (n *appNode) Problems() []problem.Problem {
 	if u := n.usage.Load(); u != nil && u.Over {
 		add(said.T("scheduled runs don't start: "+u.Reason), said.T(u.Fix), problem.Attention, false)
 	}
-	for _, failing := range st.streamsFailing {
-		add(failing, said.Text{}, problem.Error, false)
+	if d != nil {
+		for _, failing := range d.streamsFailing {
+			add(failing, said.Text{}, problem.Error, false)
+		}
 	}
-	for _, w := range st.waiting {
+	for _, w := range waitingIn(n.read()) {
 		out = append(out, problem.Problem{What: said.T(w.Title + " waits for me to acknowledge it"), Fix: said.T(said.Cmd("notifications", "ack", w.ID)),
 			Severity: problem.Attention, Opens: runstatus.Target{Action: "show-notifications"}})
 	}
@@ -180,4 +187,12 @@ func (n *coreNotes) change(change func(f *notifications.File) error) error {
 	}
 	n.notes.Store(f)
 	return nil
+}
+
+func waitingIn(f *notifications.File) []runstatus.Waiting {
+	out := []runstatus.Waiting{}
+	for _, n := range f.Waiting() {
+		out = append(out, runstatus.Waiting{ID: n.ID, Title: n.Title})
+	}
+	return out
 }

@@ -67,13 +67,6 @@ type linked interface{ link(below []Node) }
 
 func (e *edges) link(below []Node) { e.below.Store(&below) }
 
-func (g *graph) daemonProblem() said.Text {
-	if p := g.failing.Load(); p != nil {
-		return *p
-	}
-	return said.Text{}
-}
-
 func (g *graph) forgetUnreached(reached map[string]bool) {
 	g.mu.Lock()
 	defer g.mu.Unlock()
