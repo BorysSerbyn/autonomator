@@ -1,24 +1,16 @@
-name: Set up Go, and say what to cache
-description: >
-  Go from the given go.mod, and where its module and build caches (and
-  golangci-lint's, where the job lints) are, for the job's build-cache step
-  (.github/actions/build-cache), which keeps them under the key's prefix and
-  the commit: an action used from here would lose its inputs by the time it
-  saves. The setup-go action's own cache looks for a go.sum at the root, where
-  there's none, so it's off; each job keeps its caches under a key of its own
-  (its OS, its job and Go's version), so jobs building different things don't
-  overwrite each other's.
+name: Set up Go
+description: Sets up the given go.mod's Go, and says where its module and build caches are.
 inputs:
   go-version-file:
     description: The go.mod whose Go version to set up
     required: true
 outputs:
+  version:
+    description: Go's version, such as go1.27.4
+    value: ${{ steps.go.outputs.version }}
   cache-paths:
-    description: Go's and golangci-lint's cache folders, one per line
+    description: Go's module and build cache folders, one per line
     value: ${{ steps.go.outputs.paths }}
-  cache-key:
-    description: The prefix of this job's cache entries
-    value: go-${{ runner.os }}-${{ github.job }}-${{ steps.go.outputs.version }}
 runs:
   using: composite
   steps:
@@ -34,6 +26,5 @@ runs:
           echo 'paths<<EOF'
           go env GOCACHE
           go env GOMODCACHE
-          echo ~/.cache/golangci-lint
           echo EOF
         } >> "$GITHUB_OUTPUT"

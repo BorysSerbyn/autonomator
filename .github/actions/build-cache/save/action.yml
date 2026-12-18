@@ -1,0 +1,17 @@
+name: Save a build cache
+description: Saves what build-cache restored, under its key, on a push to main.
+inputs:
+  path:
+    description: build-cache's path output
+    required: true
+  key:
+    description: build-cache's key output
+    required: true
+runs:
+  using: composite
+  steps:
+    - if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+      uses: actions/cache/save@v4
+      with:
+        path: ${{ inputs.path }}
+        key: ${{ inputs.key }}
