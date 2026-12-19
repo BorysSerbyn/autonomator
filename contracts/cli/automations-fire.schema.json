@@ -132,6 +132,10 @@
     }
   },
   "properties": {
+    "id": {
+      "type": "string",
+      "description": "ID is the run's, as runs show takes it; a dry run has none."
+    },
     "text": {
       "type": "string"
     },

@@ -2207,6 +2207,9 @@ components:
           type: boolean
         evidence:
           type: string
+        id:
+          description: ID is the run's, as runs show takes it; a dry run has none.
+          type: string
         inputTokens:
           type: integer
         outcome:

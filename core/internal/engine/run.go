@@ -204,6 +204,9 @@ func (r *runRecord) ended(ctx context.Context, started time.Time, res *RunResult
 		run.Reason = "interrupted before it finished (the daemon stopped, or the run was cancelled)"
 	}
 	r.finish(run, res)
+	if res != nil && !r.dryRun {
+		res.ID = r.live.ID
+	}
 	return res, err
 }
 
