@@ -137,9 +137,9 @@ func (n *remoteNode) Below() []statustree.Node {
 	}
 	return []statustree.Node{n.agent}
 }
-func (*remoteNode) Kind() runstatus.Kind       { return runstatus.KindRemote }
-func (*remoteNode) Notifies() bool             { return false }
-func (n *remoteNode) ownHooks() []*Hook        { return []*Hook{n.hook} }
+func (*remoteNode) Kind() runstatus.Kind { return runstatus.KindRemote }
+func (*remoteNode) Notifies() bool       { return false }
+func (n *remoteNode) ownHooks() []*Hook  { return []*Hook{n.hook} }
 
 func (n *remoteNode) Problems() []problem.Problem {
 	f := n.state.Load().followed

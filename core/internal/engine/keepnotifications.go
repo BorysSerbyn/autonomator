@@ -189,8 +189,7 @@ func (c *acknowledged) Apply(g *graph) error {
 	for _, x := range installed[waiter](g) {
 		if w := x.waitingNotes(); w.has(c.IDs, c.All) {
 			_ = w.change(func(f *notifications.File) error {
-				acked, _ := f.Acknowledge(c.IDs, c.All, c.At)
-				done = append(done, acked...)
+				done = append(done, acknowledgedIn(f, c.IDs, c.All, c.At)...)
 				f.Notifications = slices.DeleteFunc(f.Notifications, func(n notifications.Notification) bool { return !n.Waiting() })
 				return nil
 			})
@@ -198,13 +197,23 @@ func (c *acknowledged) Apply(g *graph) error {
 	}
 	keep := g.app.notificationKeep()
 	return g.inbox().told.change(func(f *notifications.File) error {
-		acked, _ := f.Acknowledge(c.IDs, c.All, c.At)
-		c.done = append(acked, done...)
+		c.done = append(acknowledgedIn(f, c.IDs, c.All, c.At), done...)
 		f.Notifications = append(f.Notifications, done...)
 		slices.SortStableFunc(f.Notifications, func(a, b notifications.Notification) int { return a.At.Compare(b.At) })
 		f.Prune(keep, c.At)
 		return nil
 	})
+}
+
+func acknowledgedIn(f *notifications.File, ids []string, all bool, at time.Time) []notifications.Notification {
+	var here []string
+	for _, n := range f.Notifications {
+		if slices.Contains(ids, n.ID) {
+			here = append(here, n.ID)
+		}
+	}
+	done, _ := f.Acknowledge(here, all, at)
+	return done
 }
 
 type delivered struct {
