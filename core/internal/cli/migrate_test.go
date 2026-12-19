@@ -171,3 +171,51 @@ type settingOut struct {
 	Key   string `json:"key"`
 	Value any    `json:"value"`
 }
+
+func TestDataANewerVersionConvertedIsRefusedAndLeftAsItIs(t *testing.T) {
+	a := enginetest.Fixture(t, nil, nil)
+	cfg, data := a.Layout.Config(), a.Layout.Data()
+	enginetest.AddProgram(t, a, "backup", "executable: ./prog\nwrites: false\n", "true\n", true)
+	stop := enginetest.Daemon(t, cfg)
+	must(t, os.WriteFile(a.Layout.Migrated(), []byte("1000"), 0o600))
+	must(t, os.WriteFile(a.Layout.MigrationLeft(), []byte(`{"999": ["a step this version doesn't have"]}`), 0o600))
+	_, _ = cli(t, cfg, "automations", "pause", "backup")
+	const refused = "✗ the daemon can't work: its data folder was converted by a newer version of Autonomator"
+	for deadline := time.Now().Add(10 * time.Second); !strings.Contains(mustCLI(t, cfg, "status"), refused); time.Sleep(20 * time.Millisecond) {
+		if time.Now().After(deadline) {
+			t.Fatalf("the running daemon went on with data a newer version converted: %s", mustCLI(t, cfg, "status"))
+		}
+	}
+	files := func() map[string]string {
+		out := map[string]string{}
+		must(t, filepath.WalkDir(data, func(path string, d os.DirEntry, err error) error {
+			if err == nil && d.Type().IsRegular() {
+				out[path] = string(ok(os.ReadFile(path))(t))
+			}
+			return err
+		}))
+		return out
+	}
+	was := files()
+	stop()
+	enginetest.Daemon(t, cfg)
+	for _, args := range [][]string{{"status"}, {"doctor"}} {
+		if out, _ := cli(t, cfg, args...); !strings.Contains(out, refused) || !strings.Contains(out, "updating fixes it: `autono update`") || strings.Count(out, "✗") != 1 || strings.Contains(out, "warning") {
+			t.Fatalf("%s: %q", args, out)
+		}
+	}
+	cliFails(t, cfg, "1 problem", "doctor")
+	cliFails(t, cfg, "converted by a newer version", "run", "backup")
+	cliFails(t, cfg, "converted by a newer version", "automations", "delete", "backup")
+	now := files()
+	for path := range now {
+		if now[path] != was[path] {
+			t.Errorf("%s changed:\n%s\nwas\n%s", path, now[path], was[path])
+		}
+	}
+	for path := range was {
+		if _, ok := now[path]; !ok {
+			t.Errorf("%s is gone", path)
+		}
+	}
+}

@@ -3047,3 +3047,11 @@ What a plugin offers was found out only by commands, each connecting in its own 
 - **`plugins check` connecting in its own process, as before**: a second judge of the same plugin, which could say ok while the status said red
 - **Every gatherer run connecting a plugin that needs an app**: it would open my apps every minute
 - **The model check moving to the gatherer too**: still one automation's definition against one server (see "doctor is the status's problems"), so it stays in `automations check`
+
+## Decision: a version that meets data a newer one converted runs nothing
+A version can meet data a newer one has converted: after a downgrade, or when a newer binary runs once against the same folder. It knows none of the newer steps, so it can't tell what they moved or reshaped, and whatever it wrote would be in its own shapes, which the newer version won't convert again since its count says those steps are done. So it touches nothing: loading converts nothing, and the daemon stays up but runs nothing (no automation, stream, gatherer or chore, and no `state.json` read or saved), answering `status` with one error that says updating fixes it, and every other request with the same why. A daemon that finds it as it reloads stops its work the same way, and those watching its status are moved to the new answer. `update` runs in its own process, so the fix still works. Commands that edit my own files directly (settings, a definition) still do: they're edits I asked for, in files I write myself.
+
+### Rejected
+- **Running the steps it knows, or what can be read**: the newer shapes are unknown to it, so it can't tell what's safe, and one wrong write is lost to the newer version for good
+- **The daemon exiting with the error**: the service restarts it into the same exit over and over, and on Windows nothing restarts it, so status says only that the daemon is down, not why
+- **Steps that undo a migration, for a downgrade**: a version can't undo what a later one will do (see "what an earlier version left is migrated once, in one place")

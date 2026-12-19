@@ -9,6 +9,7 @@ import (
 	"net"
 	"os"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"github.com/BorysSerbyn/autonomator/core/internal/product"
@@ -18,7 +19,7 @@ import (
 )
 
 type daemonSocket struct {
-	daemon    *daemon
+	daemon    atomic.Pointer[daemon]
 	ready     chan struct{}
 	once      sync.Once
 	startedAt time.Time
@@ -83,8 +84,9 @@ func (s *daemonSocket) follow(ctx context.Context, conn *serve.Conn, v StatusQue
 		<-s.ready
 		var sent *runstatus.Status
 		for {
-			_, changed := s.daemon.judged.now()
-			if s, err := s.daemon.judged.view(v, sent); err == nil && s != nil {
+			d := s.daemon.Load()
+			_, changed := d.judged.now()
+			if s, err := d.judged.view(v, sent); err == nil && s != nil {
 				if conn.Send(remote.Message{Type: "status", Status: s}) != nil {
 					return
 				}
@@ -117,17 +119,19 @@ func (s *daemonSocket) answer(ctx context.Context, req serve.Request, log io.Wri
 		err = ctx.Err()
 	case <-s.ready:
 	}
-	d := s.daemon
+	d := s.daemon.Load()
 	switch {
 	case err != nil:
 	case req.Command == askStatus:
 		q := queryOf(req.Args)
-		if q.Check {
+		if q.Check && d.refused == nil {
 			d.pl.runNowAndWait(ctx, d.live.top().gatheringHooks()...)
 		}
 		out, err = d.judged.view(q, nil)
 	case req.Command == askWatch:
 		_, err = d.judged.view(queryOf(req.Args), nil)
+	case d.refused != nil:
+		err = d.refused
 	case req.Command == askChanged:
 		out, err = d.changed(ctx)
 	case req.Command == askDaemon:

@@ -19,7 +19,9 @@ import (
 	"github.com/BorysSerbyn/autonomator/core/internal/atomicfile"
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/installs"
 	"github.com/BorysSerbyn/autonomator/core/internal/filelock"
+	"github.com/BorysSerbyn/autonomator/core/internal/product"
 	"github.com/BorysSerbyn/autonomator/core/internal/programs"
+	"github.com/BorysSerbyn/autonomator/core/internal/said"
 	"github.com/BorysSerbyn/autonomator/core/internal/secrets"
 	"github.com/BorysSerbyn/autonomator/core/internal/trust"
 )
@@ -103,7 +105,7 @@ func (a *App) MigrationProblem() error {
 func (l Layout) Migrated() string { return l.in("migrated") }
 
 func (l Layout) migrate(s secrets.Store, state *graph) error {
-	if _, err := os.Stat(l.Data()); err != nil || migratedUpTo(l) >= len(migrations) && !exists(l.MigrationLeft()) {
+	if _, err := os.Stat(l.Data()); err != nil || migratedUpTo(l) == len(migrations) && !exists(l.MigrationLeft()) {
 		return nil
 	}
 	unlock, err := filelock.Lock(filepath.Join(l.Locks(), "migrate.lock"), true)
@@ -111,6 +113,9 @@ func (l Layout) migrate(s secrets.Store, state *graph) error {
 		return err
 	}
 	defer unlock()
+	if err := l.migratedByNewer(); err != nil {
+		return err
+	}
 	a := &App{Layout: l, graph: state}
 	left := map[int][]string{}
 	run := func(i int) error {
@@ -154,6 +159,19 @@ func (l Layout) migrate(s secrets.Store, state *graph) error {
 		}
 	}
 	return errors.Join(l.writeLeft(left), atomicfile.Write(l.Migrated(), []byte(strconv.Itoa(len(migrations)))))
+}
+
+type newerData struct{ says *said.Error }
+
+func (e newerData) Error() string { return e.says.Error() }
+func (e newerData) Unwrap() error { return e.says }
+
+func (l Layout) migratedByNewer() error {
+	if migratedUpTo(l) <= len(migrations) {
+		return nil
+	}
+	return newerData{&said.Error{Text: said.T("its data folder was converted by a newer version of ", product.Name, " than this one (", product.Version,
+		"), and this one leaves it as it is; updating fixes it: `", said.Cmd("update"), "`")}}
 }
 
 type leftItem struct{ err error }
@@ -206,7 +224,7 @@ func (l Layout) writeLeft(left map[int][]string) error {
 func (l Layout) LeftAsIs() []string {
 	var left map[int][]string
 	b, err := os.ReadFile(l.MigrationLeft())
-	if err != nil || json.Unmarshal(b, &left) != nil {
+	if err != nil || l.migratedByNewer() != nil || json.Unmarshal(b, &left) != nil {
 		return nil
 	}
 	var out []string

@@ -44,16 +44,37 @@ func (a *App) Daemon(ctx context.Context, beside ...Beside) error {
 	if err := asked.listen(ctx, a.Layout.DaemonSocket()); err != nil {
 		return fmt.Errorf("listening for commands: %w", err)
 	}
+	working, refuse := context.WithCancelCause(ctx)
+	if err := a.Layout.migratedByNewer(); err != nil {
+		refuse(err)
+	} else {
+		a.work(working, refuse, asked, beside)
+	}
+	if ctx.Err() != nil {
+		return nil
+	}
+	why := context.Cause(working)
+	logf("daemon: it can't work: %v", why)
+	d := refusing(a, why)
+	if was := asked.daemon.Swap(d); was != nil {
+		was.judged.handOver()
+	}
+	asked.started()
+	keepAlive(ctx, d.judged)
+	return nil
+}
+
+func (a *App) work(ctx context.Context, refuse context.CancelCauseFunc, asked *daemonSocket, beside []Beside) {
 	if a.graph == nil {
 		a.graph = newGraph()
 	}
 	live := a.graph.readSaved(a)
 	defer startBeside(ctx, live.top(), beside)()
-	if err := load(live); err != nil {
+	if err := load(live, refuse); err != nil {
 		logf("loading what's installed: %v", err)
 	}
 	d := &daemon{live: live, judged: newJudging(live)}
-	live.gathering(a.Layout, func() error { return load(live) }).choring().reacting()
+	live.gathering(a.Layout, func() error { return load(live, refuse) }).choring().reacting()
 	a.recordInterrupted()
 
 	d.pl = newPipeline(ctx, a)
@@ -70,7 +91,7 @@ func (a *App) Daemon(ctx context.Context, beside ...Beside) error {
 	live.checkPermissions()
 	go keepAlive(ctx, d.judged)
 	d.permissions = newPermissionRequests(ctx, live, func() { d.pl.runNowAndWait(ctx, live.hook(checkingPermissions)) })
-	asked.daemon = d
+	asked.daemon.Store(d)
 
 	var planned *pass
 	replan := true
@@ -84,7 +105,7 @@ func (a *App) Daemon(ctx context.Context, beside ...Beside) error {
 		select {
 		case <-ctx.Done():
 			shutdown(d.pl)
-			return nil
+			return
 		case <-time.After(clock.TickInterval):
 			replan = false
 		case <-d.pl.wake.c:
@@ -97,6 +118,20 @@ type daemon struct {
 	judged      *judging
 	pl          *pipeline
 	permissions *permissionRequests
+	refused     error
+}
+
+func refusing(a *App, why error) *daemon {
+	g := newGraph()
+	g.on.Store(a)
+	g.hold(&appNode{})
+	stopped := said.TextOf(why)
+	g.top().stopped.Store(&stopped)
+	d := &daemon{live: g, judged: newJudging(g), refused: why}
+	if _, err := d.judged.judge(); err != nil {
+		logf("run status: %v", err)
+	}
+	return d
 }
 
 func (d *daemon) changed(ctx context.Context) (*runstatus.Status, error) {
@@ -120,11 +155,14 @@ func (d *daemon) readLocally(ctx context.Context, also ...string) {
 	d.pl.runNowAndWait(ctx, hooks...)
 }
 
-func load(g *graph) error {
+func load(g *graph, refuse context.CancelCauseFunc) error {
 	err := g.reload()
 	a := g.current()
-	if err := g.apply(changing(func(g *graph) error { return a.Layout.migrateOnce(a.Plugins.Secrets, g) })); err != nil {
-		logf("migrating what an earlier version left: %v", err)
+	migrating := g.apply(changing(func(g *graph) error { return a.Layout.migrateOnce(a.Plugins.Secrets, g) }))
+	if errors.As(migrating, new(newerData)) {
+		refuse(migrating)
+	} else if migrating != nil {
+		logf("migrating what an earlier version left: %v", migrating)
 	}
 	if err := a.RecordMatchedInstalls(); err != nil {
 		logf("templates: matching installs to their templates: %v", err)
@@ -275,6 +313,6 @@ func (a *App) OwnState() {
 		return
 	}
 	a.graph = newGraph().readSaved(a)
-	_ = load(a.graph)
+	_ = load(a.graph, func(error) {})
 	owned.Store(a.Layout.Data(), a.graph)
 }
