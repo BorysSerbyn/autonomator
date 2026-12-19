@@ -141,3 +141,60 @@ func (j *judging) statusLines(ctx context.Context, _ string, w io.Writer) error 
 	events := streams.NewEmitter(w)
 	return j.each(ctx, StatusQuery{Detail: runstatus.DetailAll}.normal(), changes(func(st *runstatus.Status) error { return events.Emit("status", st) }))
 }
+
+const appEventsSlack = time.Hour
+
+type appEvent struct {
+	ID   string `json:"id"`
+	Type string `json:"type"`
+	At   string `json:"at"`
+	Data any    `json:"data"`
+}
+
+type healthChange struct {
+	Health  runstatus.Health   `json:"health"`
+	Reasons []runstatus.Reason `json:"reasons"`
+}
+
+func (j *judging) appEventLines(ctx context.Context, cursor string, w io.Writer) error {
+	out := json.NewEncoder(w)
+	at := func(t time.Time) error { return out.Encode(map[string]string{"cursor": t.Format(time.RFC3339Nano)}) }
+	after, err := time.Parse(time.RFC3339Nano, cursor)
+	first := err != nil
+	if first {
+		after = time.Now()
+		if err := at(after); err != nil {
+			return err
+		}
+	}
+	newest, printed := after, map[string]bool{}
+	for _, n := range j.live.top().own().Notifications {
+		printed[n.ID] = first || n.At.Before(after.Add(-appEventsSlack))
+	}
+	var health runstatus.Health
+	return j.each(ctx, StatusQuery{Own: true}, func(st *runstatus.Status) error {
+		for _, n := range j.live.top().own().Notifications {
+			if printed[n.ID] {
+				continue
+			}
+			printed[n.ID] = true
+			if err := out.Encode(appEvent{ID: n.ID, Type: "notification", At: n.At.Format(time.RFC3339Nano), Data: n}); err != nil {
+				return err
+			}
+			if n.At.After(newest) {
+				newest = n.At
+				if err := at(newest); err != nil {
+					return err
+				}
+			}
+		}
+		if was := health; st.Health != was {
+			health = st.Health
+			if was != "" {
+				changed := st.UpdatedAt.Format(time.RFC3339Nano)
+				return out.Encode(appEvent{ID: "status:" + changed, Type: "status", At: changed, Data: healthChange{Health: health, Reasons: st.Reasons}})
+			}
+		}
+		return nil
+	})
+}

@@ -213,7 +213,7 @@ func (a *App) sameButVersion(t templates.Template, name string) bool {
 	if err != nil {
 		return false
 	}
-	return withoutVersion(string(mine)) == withoutVersion(t.Prompt.Source)
+	return withoutVersion(string(mine)) == withoutVersion(t.Source)
 }
 
 func withoutVersion(src string) string {

@@ -155,7 +155,7 @@ func (t *onEvents) recall(a *App, hook string, g runstatus.Gap) (occurrence.Actu
 
 func (t *onEvents) problems(a *App) []problem.Problem {
 	if err := a.CheckOn(t.on); err != nil {
-		found, _ := a.FindStream(t.on.Stream)
+		found, _ := a.heardStream(t.on.Stream)
 		return []problem.Problem{{What: said.T("it listens for " + t.on.Type + ", which its stream " + t.on.Stream + " doesn't print (it declares " + declaredText(found) + ")"),
 			Fix: said.T("edit on.type in its file to one of them and `", said.Cmd(Hooks.Name(), "update", t.name, "--from", "<file>"), "`"), Severity: problem.Error}}
 	}
@@ -163,6 +163,9 @@ func (t *onEvents) problems(a *App) []problem.Problem {
 }
 
 func (t *onEvents) dependencies() Dependencies {
+	if _, ok := builtIn(t.on.Stream); ok {
+		return nil
+	}
 	return Dependencies{{&Stream{name: t.on.Stream}, false}}
 }
 
@@ -170,7 +173,7 @@ func (t *onEvents) sample(a *App, name string, ev occurrence.Observed) (occurren
 	if ev.Stream == "" {
 		ev.Stream = t.on.Stream
 	}
-	if found, err := a.FindStream(ev.Stream); err == nil && !found.Declares(ev.Type) {
+	if found, err := a.heardStream(ev.Stream); err == nil && !found.Prints(ev.Type) {
 		return occurrence.Actual{}, fmt.Errorf("the stream %s doesn't print %s events: it declares %s", found.Name, ev.Type, declaredText(found))
 	}
 	return occurrence.Of(name, occurrence.Manual, ev), nil

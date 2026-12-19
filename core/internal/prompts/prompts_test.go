@@ -10,7 +10,7 @@ import (
 )
 
 func TestLoadFixtureFolder(t *testing.T) {
-	if set, err := Load(filepath.Join(t.TempDir(), "nope")); err != nil || len(set.Prompts) != 0 || len(set.Errors) != 0 {
+	if set, err := Load(filepath.Join(t.TempDir(), "nope")); err != nil || len(set.Prompts) != 0 || len(set.Broken) != 0 {
 		t.Fatalf("a missing folder: %+v, %v", set, err)
 	}
 	set, err := Load("testdata/routines")
@@ -20,16 +20,16 @@ func TestLoadFixtureFolder(t *testing.T) {
 
 	var names []string
 	for _, r := range set.Prompts {
-		names = append(names, r.Name)
+		names = append(names, r.Name())
 	}
 	if got := strings.Join(names, ","); got != "bad-cron,no-schedule,standup" {
 		t.Fatalf("routines = %s", got)
 	}
 	s, _ := set.Find("standup")
-	if s.File["schedule"] != "15 9 * * 1-5" || s.File["staleness"] != "15m" || len(s.Servers) != 3 || len(s.Tools) != 2 {
+	if s.Values["schedule"] != "15 9 * * 1-5" || s.Values["staleness"] != "15m" || len(s.Servers) != 3 || len(s.Tools) != 2 {
 		t.Fatalf("standup parsed wrong: %+v", s)
 	}
-	if n, _ := set.Find("no-schedule"); n.File["schedule"] != nil {
+	if n, _ := set.Find("no-schedule"); n.Values["schedule"] != nil {
 		t.Fatal("no-schedule should be manual-only")
 	}
 
@@ -38,7 +38,7 @@ func TestLoadFixtureFolder(t *testing.T) {
 	}
 
 	var broken []string
-	for _, e := range set.Errors {
+	for _, e := range set.Broken {
 		broken = append(broken, filepath.Base(e.Path))
 	}
 	sort.Strings(broken)
@@ -65,8 +65,8 @@ func TestCRLFAndToolsWithoutServers(t *testing.T) {
 	if len(set.Prompts) != 1 || set.Prompts[0].Tools[0] != "list_notes" {
 		t.Fatalf("CRLF routine not parsed: %+v", set.Prompts)
 	}
-	if len(set.Errors) != 1 || !strings.Contains(set.Errors[0].Error(), "servers") {
-		t.Fatalf("want tools-without-servers error, got %v", set.Errors)
+	if len(set.Broken) != 1 || !strings.Contains(set.Broken[0].Error(), "servers") {
+		t.Fatalf("want tools-without-servers error, got %v", set.Broken)
 	}
 }
 
@@ -86,7 +86,7 @@ func TestRoutineFields(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if r.Model != "anthropic/claude-haiku-5-5" || r.File["timeout"] != "90m" || r.File["effort"] != "high" || r.File["enabled"] != false {
+	if r.Model != "anthropic/claude-haiku-5-5" || r.Values["timeout"] != "90m" || r.Values["effort"] != "high" || r.Values["enabled"] != false {
 		t.Fatalf("parsed: %+v", r)
 	}
 	for _, bad := range []string{"permissions"} {
@@ -181,8 +181,8 @@ func TestToolsNamedWithTheirServer(t *testing.T) {
 	if len(set.Prompts) != 1 || len(set.Prompts[0].Tools) != 3 {
 		t.Fatalf("routines: %+v", set.Prompts)
 	}
-	if len(set.Errors) != 1 || !strings.Contains(set.Errors[0].Error(), "chat-work isn't one of its servers") {
-		t.Fatalf("errors: %v", set.Errors)
+	if len(set.Broken) != 1 || !strings.Contains(set.Broken[0].Error(), "chat-work isn't one of its servers") {
+		t.Fatalf("errors: %v", set.Broken)
 	}
 }
 
@@ -206,7 +206,7 @@ Go.`)
 		t.Fatalf("dotted: %+v, %v", dotted.Outcome, err)
 	}
 	none, err := Parse("n.prompt", "n", head+"---\nGo.")
-	if err != nil || none.Outcome.Declared() || !errors.Is(RequireOutcome(none), ErrNoOutcome) {
+	if err != nil || none.Outcome.Declared() || !errors.Is(RequireOutcome(none.Prompt), ErrNoOutcome) {
 		t.Fatalf("no contract: %+v, %v", none.Outcome, err)
 	}
 	for bad, want := range map[string]string{

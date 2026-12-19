@@ -3,7 +3,6 @@ package programs
 import (
 	"crypto/sha256"
 	"encoding/hex"
-	"errors"
 	"fmt"
 	"io"
 	"os"
@@ -15,8 +14,6 @@ import (
 
 	"github.com/BorysSerbyn/autonomator/core/internal/names"
 
-	"go.yaml.in/yaml/v3"
-
 	"github.com/BorysSerbyn/autonomator/core/internal/permissions"
 	"github.com/BorysSerbyn/autonomator/core/internal/settings"
 	"github.com/BorysSerbyn/autonomator/core/pluginapi"
@@ -25,16 +22,12 @@ import (
 var envRE = regexp.MustCompile(`^[A-Za-z_][A-Za-z0-9_]*$`)
 
 type Program struct {
-	Name         string
-	Dir, Path    string
 	Executable   string
-	Description  string
 	Args         []string
 	Writes       bool
 	Secrets      []Secret
 	Dependencies []pluginapi.Dependency
 	StopGrace    time.Duration
-	Source       string
 }
 
 type Secret struct {
@@ -91,24 +84,12 @@ func CheckValues(file string, defs []settings.Setting) error {
 	return nil
 }
 
-func CheckName(what, name, source string) error {
-	if !names.Valid(name) {
-		return fmt.Errorf("%q can't name %s: lowercase letters, digits and dashes", name, what)
-	}
-	if strings.TrimSpace(source) == "" {
-		return errors.New("the description file is empty")
-	}
-	return nil
-}
-
-type File struct {
-	Name        string   `yaml:"name"`
-	Description string   `yaml:"description"`
-	Executable  string   `yaml:"executable"`
-	Args        []string `yaml:"args"`
-	Secrets     []Secret `yaml:"secrets"`
-	StopGrace   string   `yaml:"stop-grace"`
-	Declared    `yaml:",inline"`
+type Keys struct {
+	Executable string   `yaml:"executable"`
+	Args       []string `yaml:"args"`
+	Secrets    []Secret `yaml:"secrets"`
+	StopGrace  string   `yaml:"stop-grace"`
+	Declared   `yaml:",inline"`
 }
 
 type Declared struct {
@@ -147,10 +128,8 @@ func (d Declared) Rows(file string) ([]pluginapi.Dependency, error) {
 	return out, nil
 }
 
-func Build(name, file string, f File, writes *bool, source string) (Program, error) {
+func Build(file string, f Keys, writes *bool) (Program, error) {
 	switch {
-	case f.Name != "" && f.Name != name:
-		return Program{}, fmt.Errorf("%s names it %q, not %q", file, f.Name, name)
 	case strings.TrimSpace(f.Executable) == "":
 		return Program{}, fmt.Errorf("%s: executable is required (the program's file, relative to %s)", file, file)
 	case filepath.Base(f.Executable) == file:
@@ -158,7 +137,7 @@ func Build(name, file string, f File, writes *bool, source string) (Program, err
 	case writes == nil:
 		return Program{}, fmt.Errorf("%s: writes is required: true when it can change anything, else false", file)
 	}
-	p := Program{Name: name, Description: f.Description, Args: f.Args, Writes: *writes, Source: source}
+	p := Program{Executable: f.Executable, Args: f.Args, Writes: *writes}
 	var err error
 	if p.Secrets, err = CheckSecrets(file, f.Secrets); err != nil {
 		return Program{}, err
@@ -205,24 +184,13 @@ func CheckSecrets(file string, in []Secret) ([]Secret, error) {
 	return out, nil
 }
 
-func executableOf(source string) string {
-	var f struct {
-		Executable string `yaml:"executable"`
-	}
-	_ = yaml.Unmarshal([]byte(source), &f)
-	return f.Executable
-}
-
-func Locate(p Program, dir, file string) (Program, error) {
-	p.Dir, p.Path = dir, filepath.Join(dir, file)
-	p.Executable = filepath.Join(dir, filepath.Base(executableOf(p.Source)))
+func Locate(p Program, dir string) (Program, error) {
+	p.Executable = filepath.Join(dir, filepath.Base(p.Executable))
 	if info, err := os.Stat(p.Executable); err != nil || !info.Mode().IsRegular() {
 		return Program{}, fmt.Errorf("its executable %s is missing: add it again", p.Executable)
 	}
 	return p, nil
 }
-
-func ExecutableBeside(descPath, source string) string { return Beside(descPath, executableOf(source)) }
 
 func Beside(descPath, path string) string {
 	if filepath.IsAbs(path) {

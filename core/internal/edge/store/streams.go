@@ -12,7 +12,6 @@ import (
 	"github.com/BorysSerbyn/autonomator/core/internal/edge"
 	"github.com/BorysSerbyn/autonomator/core/internal/programs"
 	"github.com/BorysSerbyn/autonomator/core/internal/streams"
-	"github.com/BorysSerbyn/autonomator/core/internal/yamlfile"
 )
 
 const StreamFile = "stream.yaml"
@@ -47,7 +46,8 @@ func (l *eventList) UnmarshalYAML(n *yaml.Node) error {
 }
 
 type streamFileKeys struct {
-	programs.File `yaml:",inline"`
+	fileKeys      `yaml:",inline"`
+	programs.Keys `yaml:",inline"`
 	Mode          string    `yaml:"mode"`
 	Interval      string    `yaml:"interval"`
 	Timeout       string    `yaml:"timeout"`
@@ -61,13 +61,11 @@ var StreamFields = append([]programs.Field{
 	{Name: "timeout", Type: "duration", Description: "poll only: how long one poll may take before it's stopped (default 30s)."},
 }, programs.FieldsWithout("writes", "holds")...)
 
-func ParseStream(name, source string) (streams.Definition, error) {
-	if err := programs.CheckName("a stream", name, source); err != nil {
-		return streams.Definition{}, err
-	}
+func ParseStream(name, path, source string) (streams.Definition, error) {
 	var f streamFileKeys
-	if err := yamlfile.DecodeStrict([]byte(source), &f); err != nil {
-		return streams.Definition{}, fmt.Errorf("%s: %w", StreamFile, err)
+	file, err := readFile("a stream", StreamFile, name, path, source, &f)
+	if err != nil {
+		return streams.Definition{}, err
 	}
 	if len(f.Holds) > 0 {
 		return streams.Definition{}, fmt.Errorf("%s: holds is for an "+edge.Noun+": a stream runs while "+edge.EventNouns+" listen, so it can't hold an app closed", StreamFile)
@@ -75,7 +73,7 @@ func ParseStream(name, source string) (streams.Definition, error) {
 	if f.Events.set && len(f.Events.events) == 0 {
 		return streams.Definition{}, fmt.Errorf("%s: events: list each event type it prints with its label, or leave events out", StreamFile)
 	}
-	parsed := streams.Definition{Mode: f.Mode, Interval: streams.DefaultInterval, Timeout: streams.DefaultTimeout, Events: f.Events.events}
+	parsed := streams.Definition{File: file, Mode: f.Mode, Interval: streams.DefaultInterval, Timeout: streams.DefaultTimeout, Events: f.Events.events}
 	switch parsed.Mode {
 	case streams.ModePoll:
 	case streams.ModeLive:
@@ -87,7 +85,6 @@ func ParseStream(name, source string) (streams.Definition, error) {
 	default:
 		return streams.Definition{}, fmt.Errorf("%s: mode %q: poll or live", StreamFile, f.Mode)
 	}
-	var err error
 	if f.Interval != "" {
 		if parsed.Interval, err = time.ParseDuration(f.Interval); err != nil || parsed.Interval < streams.MinInterval {
 			return streams.Definition{}, fmt.Errorf("%s: interval %q: a duration of at least %s", StreamFile, f.Interval, streams.MinInterval)
@@ -99,7 +96,7 @@ func ParseStream(name, source string) (streams.Definition, error) {
 		}
 	}
 	no := false
-	if parsed.Program, err = programs.Build(name, StreamFile, f.File, &no, source); err != nil {
+	if parsed.Program, err = programs.Build(StreamFile, f.Keys, &no); err != nil {
 		return streams.Definition{}, err
 	}
 	return parsed, nil
@@ -109,8 +106,8 @@ func StreamsIn(store string) programs.Folder[streams.Definition] {
 	return programs.Folder[streams.Definition]{Dir: store, Noun: "stream", Create: "add", Read: loadStream,
 		File: streamFile,
 		Check: func(name, from string, raw []byte) (string, []string, error) {
-			parsed, err := ParseStream(name, string(raw))
-			return StreamFile, []string{programs.ExecutableBeside(from, parsed.Source)}, err
+			parsed, err := ParseStream(name, from, string(raw))
+			return StreamFile, []string{programs.Beside(from, parsed.Executable)}, err
 		}}
 }
 
@@ -123,10 +120,10 @@ func loadStream(dir string) (streams.Definition, error) {
 	if err != nil {
 		return streams.Definition{}, err
 	}
-	parsed, err := ParseStream(name, string(raw))
+	parsed, err := ParseStream(name, file, string(raw))
 	if err != nil {
 		return streams.Definition{}, err
 	}
-	parsed.Program, err = programs.Locate(parsed.Program, dir, filepath.Base(file))
+	parsed.Program, err = programs.Locate(parsed.Program, dir)
 	return parsed, err
 }

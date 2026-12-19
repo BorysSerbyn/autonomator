@@ -115,8 +115,8 @@ func TestAProgramIsCopiedIntoItsFolder(t *testing.T) {
 		t.Fatal(err)
 	}
 	p := r.Program
-	if filepath.Dir(p.Executable) != filepath.Join(store.Programs(), "hello") || r.Path != filepath.Join(store.Programs(), "hello", ProgramFile) {
-		t.Fatalf("runs %s (%s), not its copy", p.Executable, r.Path)
+	if filepath.Dir(p.Executable) != filepath.Join(store.Programs(), "hello") || r.Path() != filepath.Join(store.Programs(), "hello", ProgramFile) {
+		t.Fatalf("runs %s (%s), not its copy", p.Executable, r.Path())
 	}
 	if !p.Writes || p.Secrets[0].Env != "API_TOKEN" || p.StopGrace != 5*time.Second {
 		t.Fatalf("%+v", p)
@@ -171,7 +171,7 @@ func TestAPromptNeedsAnOutcomeContractToBeAdded(t *testing.T) {
 		t.Fatalf("an older prompt without a contract: %+v %v", set, err)
 	}
 	r, err := store.Write("ok", "x.prompt", []byte("---\nautonomator.on: {stream: inbox}\nautonomator.outcome: {done: d, nothingToDo: []}\n---\nGo.\n"), false)
-	if err != nil || r.Path != filepath.Join(store.Prompts(), "ok.prompt") || r.On == nil {
+	if err != nil || r.Path() != filepath.Join(store.Prompts(), "ok.prompt") || r.On == nil {
 		t.Fatalf("written: %+v %v", r, err)
 	}
 }

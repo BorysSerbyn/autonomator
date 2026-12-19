@@ -11,34 +11,34 @@ import (
 	"time"
 
 	"github.com/BorysSerbyn/autonomator/core/internal/hooks"
+	"github.com/BorysSerbyn/autonomator/core/internal/installation"
 	"github.com/BorysSerbyn/autonomator/core/internal/said"
 
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/problem"
 	"github.com/BorysSerbyn/autonomator/core/internal/notifications"
 	"github.com/BorysSerbyn/autonomator/core/internal/occurrence"
 	"github.com/BorysSerbyn/autonomator/core/internal/programs"
-	"github.com/BorysSerbyn/autonomator/core/internal/prompts"
 	"github.com/BorysSerbyn/autonomator/core/internal/settings"
 	"github.com/BorysSerbyn/autonomator/core/internal/trust"
 	"github.com/BorysSerbyn/autonomator/core/pluginapi"
 )
 
 type program struct {
+	file   installation.File
 	p      programs.Program
 	stored hooks.Stored
 }
 
-func (p *program) memories() bool                                         { return false }
-func (p *program) called() string                                         { return "program" }
-func (p *program) stopGrace() time.Duration                               { return p.p.StopGrace }
-func (p *program) unusable(*App) *problem.Problem                         { return nil }
-func (p *program) describe(a *App, v *HookFacts)                          { v.Program = programView(a, p.stored.Secret, p.p) }
+func (p *program) memories() bool                 { return false }
+func (p *program) called() string                 { return "program" }
+func (p *program) stopGrace() time.Duration       { return p.p.StopGrace }
+func (p *program) unusable(*App) *problem.Problem { return nil }
+func (p *program) describe(a *App, v *HookFacts) {
+	v.Program = programView(a, p.stored.Secret, p.file.Name(), p.p)
+}
 func (p *program) inspect(context.Context, *App, *Automation, *HookFacts) {}
 
 func (p *program) secrets() []programs.Secret { return p.p.Secrets }
-
-func (p *program) prompt() (*prompts.Prompt, *prompts.Set) { return nil, nil }
-func (p *program) program() *programs.Program              { return &p.p }
 
 func (p *program) undeclaredOutcome() bool { return false }
 
@@ -51,14 +51,14 @@ func (p *program) problems(*App) []problem.Problem { return nil }
 
 func (p *program) check(context.Context, *App, *readiness) {}
 
-func (p *program) dependencies(*App) Dependencies { return programDependencies(p.p) }
+func (p *program) dependencies(*App) Dependencies { return programDependencies(p.file.Name(), p.p) }
 
 func (p *program) approval(*App) (trust.Approval, error) {
 	sum, err := programs.Checksum(p.p.Executable)
 	if err != nil {
 		return trust.Approval{}, fmt.Errorf("its executable can't be read: %w", err)
 	}
-	tp := &trust.Program{Executable: sum, Description: programs.ChecksumText(p.p.Source), Writes: p.p.Writes}
+	tp := &trust.Program{Executable: sum, Description: programs.ChecksumText(p.file.Source()), Writes: p.p.Writes}
 	for _, s := range p.p.Secrets {
 		tp.Secrets = append(tp.Secrets, s.Name)
 	}
@@ -67,7 +67,7 @@ func (p *program) approval(*App) (trust.Approval, error) {
 
 func (p *program) run(ctx context.Context, a *App, rc runContext) (*RunResult, error) {
 	res := &RunResult{}
-	rec := a.graph.trustRecord(p.p.Name)
+	rec := a.graph.trustRecord(p.file.Name())
 	sum, err := programs.Checksum(p.p.Executable)
 	if err != nil {
 		return res, fmt.Errorf("its executable can't be read: %w", err)
@@ -80,7 +80,7 @@ func (p *program) run(ctx context.Context, a *App, rc runContext) (*RunResult, e
 		programs.ForEnv:     rc.occ.At().Format(time.RFC3339),
 		programs.RunIDEnv:   rc.id,
 	}
-	if err := a.secretEnv(p.stored.Secret, p.p.Name, p.p.Secrets, vars); err != nil {
+	if err := a.secretEnv(p.stored.Secret, p.file.Name(), p.p.Secrets, vars); err != nil {
 		return res, err
 	}
 	home, err := os.UserHomeDir()

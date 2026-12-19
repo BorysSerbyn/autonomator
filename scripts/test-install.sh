@@ -18,6 +18,13 @@ export AUTONO_INSTALL_UNSIGNED=${AUTONO_INSTALL_UNSIGNED-1}
 unset INSTALL_DIR BIN_DIR
 mkdir -p "$HOME"
 fail() { echo "test-install: $*" >&2; exit 1; }
+shipped_templates() {
+  local n=0 f
+  while IFS= read -r f; do
+    [ -f "$(dirname "$f")/template.yaml" ] || n=$((n + 1))
+  done < <(find "$1" -name '*.prompt' ! -name '_*')
+  echo $((n + $(find "$1" -name template.yaml | wc -l | tr -d ' ')))
+}
 
 cp "$artifact" "$sandbox/"
 (cd "$sandbox" && sha256 "$(basename "$artifact")" > SHA256SUMS)
@@ -218,19 +225,21 @@ else
     HOME="$home" XDG_CONFIG_HOME="$home/.config" with_tty "$answers" "$installer" --from "$sandbox/$(basename "$artifact")" --files-only "$@" 2>&1
   }
   backend_in() { HOME="$sandbox/fresh-$1" XDG_CONFIG_HOME="$sandbox/fresh-$1/.config" "$sandbox/fresh-$1/.local/bin/$command" settings get llm.backend --json; }
-  out=$(PATH=$system fresh none '9\nnone\n\nn\n') || fail "choosing none failed: $out"
+  picker='\n' offered="Install which?"
+  [ "$(shipped_templates "${TEMPLATES:-$repo/templates}")" -gt 0 ] || picker='' offered="No templates to offer"
+  out=$(PATH=$system fresh none "9\nnone\n${picker}n\n") || fail "choosing none failed: $out"
   grep -q "Which backend should run your automations" <<<"$out" || fail "a new install with a terminal didn't ask for the backend: $out"
   grep -q "9 isn't one of them" <<<"$out" || fail "a wrong answer wasn't asked again: $out"
-  grep -q "Install which?" <<<"$out" || fail "a new install with a terminal didn't offer the templates: $out"
+  grep -q "$offered" <<<"$out" || fail "a new install with a terminal didn't offer the templates: $out"
   grep -q "Set it up now (sign-ins, trusting what's installed)" <<<"$out" || fail "setup offered the backend again: $out"
   backend_in none | grep -q '"value": *"none"' || fail "choosing none didn't set it: $(backend_in none)"
   out=$(PATH=$system fresh none 'n\n') || fail "reinstalling on none failed: $out"
   ! grep -q "Which backend" <<<"$out" || fail "a reinstall asked for the backend again: $out"
-  out=$(PATH=$system fresh later '\n\nn\n') || fail "choosing later failed: $out"
+  out=$(PATH=$system fresh later "\n${picker}n\n") || fail "choosing later failed: $out"
   backend_in later | grep -q '"isDefault": *true' || fail "Enter chose a backend: $(backend_in later)"
   mkdir -p "$sandbox/claude-old"
   printf '#!/bin/sh\necho "0.9.0 (Claude Code)"\n' > "$sandbox/claude-old/claude" && chmod +x "$sandbox/claude-old/claude"
-  out=$(PATH="$sandbox/claude-old:$system" fresh claude '1\n\nn\n') || fail "choosing claude-code failed: $out"
+  out=$(PATH="$sandbox/claude-old:$system" fresh claude "1\n${picker}n\n") || fail "choosing claude-code failed: $out"
   grep -q "Claude Code 0.9.0 is too old" <<<"$out" || fail "choosing claude-code didn't check Claude Code: $out"
 fi
 
@@ -247,11 +256,7 @@ expect() {
 }
 tmpl=$(path templates)
 [ -d "$tmpl" ] || fail "no templates folder at $tmpl"
-shipped=0
-while IFS= read -r f; do
-  [ -f "$(dirname "$f")/template.yaml" ] || shipped=$((shipped + 1))
-done < <(find "$tmpl" -name '*.prompt' ! -name '_*')
-shipped=$((shipped + $(find "$tmpl" -name template.yaml | wc -l | tr -d ' ')))
+shipped=$(shipped_templates "$tmpl")
 if [ "$shipped" -eq 0 ]; then
   expect "templates list doesn't say none ship" "No templates" "$cli" templates list --all
 else

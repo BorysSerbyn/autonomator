@@ -189,7 +189,7 @@ func TestALiveStreamSkipsWhatIsntAnEventAndKeepsItsCursor(t *testing.T) {
 
 func TestUndeclaredEventsAreDropped(t *testing.T) {
 	r, h := testRunner(t)
-	r.Sync(context.Background(), []streams.Run{{Stream: streams.Stream{Name: "keys", Mode: streams.ModeLive, Types: []string{"key.end"},
+	r.Sync(context.Background(), []streams.Run{{Stream: streams.Stream{Name: "keys", Mode: streams.ModeLive, Events: []streams.EventType{{Type: "key.end", Label: "End"}},
 		Open: streams.Reading(printing(`{"id":"1","type":"key.end"}`, `{"id":"2","type":"key.pgup"}`, `{"id":"3","type":"key.pgup"}`))}}})
 	waitUntil(t, "its event", func() bool { return len(h.Events()) == 1 })
 	r.Stop()

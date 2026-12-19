@@ -12,9 +12,9 @@ type Readers struct {
 	Hooks   func(dir string) (hooks.Folder, error)
 	Hook    func(name, path, text string) (hooks.Definition, error)
 	Streams func(dir string) (*programs.Set[streams.Definition], error)
-	Stream  func(name, text string) (streams.Definition, error)
-	Apps    func(dir string) (*programs.Set[apps.ExternalApp], error)
-	App     func(name, text string) (apps.ExternalApp, error)
+	Stream  func(name, path, text string) (streams.Definition, error)
+	Apps    func(dir string) (*programs.Set[apps.Definition], error)
+	App     func(name, path, text string) (apps.Definition, error)
 	Plugin  func(dir string) (plugins.Manifest, error)
 
 	HookFiles, StreamFiles, AppFiles []string

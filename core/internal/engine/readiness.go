@@ -202,7 +202,7 @@ type automationAction struct {
 func (n *automation) swap(x *Automation, c RunConfig) {
 	act := &automationAction{n: n, x: x, c: c}
 	n.action.Store(act)
-	n.hook.swap(Trigger{On: x.On(), Trigger: c.Trigger}, act, c.Queued)
+	n.hook.swap(Trigger{On: x.On, Trigger: c.Trigger}, act, c.Queued)
 }
 
 func (n *automation) ownProblems() []problem.Problem {
@@ -363,8 +363,8 @@ func (rd readiness) entry(now time.Time) runstatus.Entry {
 		standing[i].On = n
 	}
 	e.Problems = reasonsWithUntrusted(append(slices.Clone(rd.found), standing...), rd.untrusted)
-	if x := def.x(); x != nil && x.On() != nil {
-		e.Stream = x.On().Stream
+	if x := def.x(); x != nil && x.On != nil {
+		e.Stream = x.On.Stream
 	}
 	if _, given := rd.given(); given {
 		e.NextRunAt = rd.Config.Next(n.name, now)

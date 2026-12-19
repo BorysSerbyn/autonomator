@@ -155,7 +155,7 @@ A routine's schedule is one of its settings: in its file, overridable in setting
 - **Schedules as separate entries pointing at routines** (as Goose does with recipes): one routine would have several healths and histories
 
 ## Decision: templates are shared routine files; one ships
-A **template** is a routine file tracked in the repository's `templates/` so anyone can install it as is or adapt it, project-specific ones included; installed, it's an ordinary routine. "Routine" is what runs and "template" what's shared, so one thing never has two names. The app ships none of its own but `app-events` (see "`autono events` streams what the app tells me"): templates are the user's or their team's to add, and the feature works with an empty folder.
+A **template** is a routine file tracked in the repository's `templates/` so anyone can install it as is or adapt it, project-specific ones included; installed, it's an ordinary routine. "Routine" is what runs and "template" what's shared, so one thing never has two names. The app ships none of its own: templates are the user's or their team's to add, and the feature works with an empty folder.
 
 ### Rejected
 - **"Recipe"** (Goose's name): a second name for a routine
@@ -335,6 +335,8 @@ A hook should be able to act on what the app itself tells me: forward a failure 
 - **A built-in stream in the engine**: a second kind of stream to supervise, trust and show, for what an ordinary stream does with one command
 - **Reading `notifications.json` and run status directly**: a stream depending on the core's files, which only the core and the CLI read
 - **`$PATH` lookup of the CLI's name**: wrong for an app built on the engine, and absent where the CLI isn't linked
+
+Since replaced, for how a hook hears the app, by "a hook hears the app's events on its built-in stream `app-events`": `autono events` and the template are gone. `$PA_APP` and `$PA_CONFIG` stay, for any program that calls the app.
 
 ## Decision: programs ask the app to notify through a file, `$PA_NOTIFY`
 A program or program hook (one polling GitHub for review requests) needs the app's notifications: one posted with `osascript` is Script Editor's, and a click opens Script Editor, not the pull request. It names a file in the run's environment, as `$PA_RESULT` does, and writes a JSON object a line to it; the app reads it when the run ends and records each valid line as one of its notifications about the run, so it opens the link, waits to be acknowledged, and is in the run's history like the rest of the run. A file keeps a program's contract what it was: environment variables and files any language writes, nothing to link or connect to, and it runs by hand all the same. At most 20 a run: a loop gone wrong mustn't bury me. A bad line is noted, not fatal: the run did its work; a notification it got wrong is the program's bug to see in its record.
@@ -1640,17 +1642,17 @@ Delivery is each follower's (every desktop pops a notification up once, by its o
 - **`ack --all` staying this core's own, the frontends listing and acknowledging each**: "all" meaning something else in the terminal than on the screen, and the screen's rule copied into each frontend
 
 ## Decision: following a remote is read-only; what its key allows is said apart
-The desktop's link to a remote only follows it (status, rows, notifications), like the relay and `autono events`, so it asks for `serve --read-only`. Whether I may act on that remote with this key is a fact about the key, not about the session: `hello.readOnlyKey`, which `serve` sets when sshd forced it to `serve --read-only`, and rows offer actions from it. Under a key forced to plain `serve`, a session that asks for `--read-only` gets one. Actions still open short full sessions of their own. `serve` knows a forced command by `SSH_ORIGINAL_COMMAND`, which sshd sets only under one; the forced command it supports is `<command> serve [--read-only]` itself. A wrapper forced in its place that runs whatever was asked makes a session asked for `--read-only` look like a read-only key, so rows offer no actions; acting still works through a full session.
+The desktop's link to a remote only follows it (status, rows, notifications), like the relay, so it asks for `serve --read-only`. Whether I may act on that remote with this key is a fact about the key, not about the session: `hello.readOnlyKey`, which `serve` sets when sshd forced it to `serve --read-only`, and rows offer actions from it. Under a key forced to plain `serve`, a session that asks for `--read-only` gets one. Actions still open short full sessions of their own. `serve` knows a forced command by `SSH_ORIGINAL_COMMAND`, which sshd sets only under one; the forced command it supports is `<command> serve [--read-only]` itself. A wrapper forced in its place that runs whatever was asked makes a session asked for `--read-only` look like a read-only key, so rows offer no actions; acting still works through a full session.
 
 ### Rejected
 - **The link dialing full `serve` and reading what the key allows from its session** (what it was): a following session able to act, and one fact (what the key allows) read off another (what the session asked)
 
 ## Decision: serve peers on different protocols are incompatible until they update
-`hello.protocol` is the whole of what two serve peers (a desktop and its remote, the relay and its cores, `autono events` and its own core) agree on: one on another protocol is `incompatible`, and says which, until the older one updates. Every install updates itself, and only I use remotes, so a peer on another protocol is a state that lasts until its next update check, not something to work around. A change to what serve sends or answers bumps the protocol; nothing past `core/serve` knows older peers exist.
+`hello.protocol` is the whole of what two serve peers (a desktop and its remote, the relay and its cores) agree on: one on another protocol is `incompatible`, and says which, until the older one updates. Every install updates itself, and only I use remotes, so a peer on another protocol is a state that lasts until its next update check, not something to work around. A change to what serve sends or answers bumps the protocol; nothing past `core/serve` knows older peers exist.
 
 ### Rejected
 - **An adapter for older peers** (revisions within a protocol, an old server's window fetched and turned into the stream's messages, `readOnlyKey` worked out from `readOnly`): it caused most of the notification stream's bugs, in code that only ever ran in the hours between two updates, and every install updates itself
-- **Each client handling both**: the engine, the relay and `autono events` each with a branch for old servers
+- **Each client handling both**: the engine and the relay each with a branch for old servers
 
 ## Decision: a core serves only its own routines, never its remotes'
 Serving remotes' routines would let one core reach another's through a third, make loops possible (two desktops with each other as remotes) and blur whose problem a reason is. Each client connects to each core it wants.
@@ -1754,7 +1756,7 @@ Releases come often, and a relay left on an old version drifts from its cores' p
 - **Never updating itself, only saying an update is available**: an update in a container meant copying a binary and rebuilding an image by hand, so relays stayed old
 
 ## Decision: every core streams all its notifications; extremities filter
-`serve` sends every one of a core's notifications, on every session, read-only or not: each whole, all of them on connecting (one `replay` message), then each new or changed one. One stream, the same for everyone, is the simplest thing a core can offer, and what to do with it is the follower's: a desktop shows them all and pops up only what came live, the relay pushes only `system` ones, `autono events` prints them all. A filter in the core was a rule about each client in the one place that knows none of them: the relay's wish (no routine's words on the most exposed machine) shaped what every read-only session got, and setup's were dropped for everyone. The relay keeps its rule, in its own code, where it can later be per subscriber. Acknowledging stays out of reach of a read-only session.
+`serve` sends every one of a core's notifications, on every session, read-only or not: each whole, all of them on connecting (one `replay` message), then each new or changed one. One stream, the same for everyone, is the simplest thing a core can offer, and what to do with it is the follower's: a desktop shows them all and pops up only what came live, the relay pushes only `system` ones. A filter in the core was a rule about each client in the one place that knows none of them: the relay's wish (no routine's words on the most exposed machine) shaped what every read-only session got, and setup's were dropped for everyone. The relay keeps its rule, in its own code, where it can later be per subscriber. Acknowledging stays out of reach of a read-only session.
 
 ### Rejected
 - **Only `system` notifications in a read-only session** (what it was): a policy for one client inside the core, and a stream that differed by session
@@ -1762,7 +1764,7 @@ Releases come often, and a relay left on an old version drifts from its cores' p
 - **A bare signal, the follower fetching a window**: a round trip per change, and a window that can't hold what came during an outage
 
 ## Decision: the replay is one message
-On connecting, `serve` sends every notification it keeps in one `replay` message right after `hello` (or, while its daemon isn't answering, as soon as it does), then each new or changed one as a `notification`. A notification kept before the session started is never sent as one: every follower would take it as new, popping it up, pushing it or printing it. Every follower treats the replay differently from what comes live (a desktop records it delivered, the relay counts what it missed, `autono events` skips the past), and as one message it's handled once, whole, where it arrives: no follower buffers notifications until it can tell the replay has ended. A core keeps 200 by default (`notifications.max-kept`), far under the 64 MiB a message may be.
+On connecting, `serve` sends every notification it keeps in one `replay` message right after `hello` (or, while its daemon isn't answering, as soon as it does), then each new or changed one as a `notification`. A notification kept before the session started is never sent as one: every follower would take it as new, popping it up, pushing it or printing it. Every follower treats the replay differently from what comes live (a desktop records it delivered, the relay counts what it missed), and as one message it's handled once, whole, where it arrives: no follower buffers notifications until it can tell the replay has ended. A core keeps 200 by default (`notifications.max-kept`), far under the 64 MiB a message may be.
 
 ### Rejected
 - **One `notification` message each, flagged `replayed`, then a `ping` marking the end**: every follower kept a buffer and end-of-replay state, guessed the end from the first other message, and had a path for a flagged one arriving late
@@ -2780,6 +2782,7 @@ The daemon loaded config, settings and every installation on each pass, every 30
 - **A source interface, with installed streams as one kind of source** (for the folder watch, remotes' sessions and OS events): a source struct or interface has been removed many times over. A built-in stream is an ordinary stream the app ships
 
 Since "a stream is what produces events", it's the daemon's own code, not its binary run as a hidden `autono watch`.
+Since "a hook hears the app's events on its built-in stream `app-events`", one of the app's own streams is one a hook of mine can name, and stays in no view.
 
 ## Decision: a stream is what produces events, and an installed stream is one a file describes
 `streams.Stream` was shaped like a `stream.yaml`: its folder, path, description, declared events, the file's text and a program to run. The app's own streams have no file, so they filled it half empty, and since it demanded a program, each was a process running the app's own binary with a hidden command (`watch`, `wakes`, `follow`, `status --watch --events`): with three remotes, eight processes beside the daemon. A file installable as a stream had been welded onto what a stream is, as one had been onto the hook before it became a trigger and an action.
@@ -3085,3 +3088,20 @@ The problem joins two facts: the plan's usage has kept failing to read (what `ch
 
 ### Rejected
 - **Running `check the backend` after each `check plan usage`**: it orders two writers of one verdict instead of giving each its own fact, and a status asked between the two would still disagree
+
+## Decision: a hook hears the app's events on its built-in stream `app-events`
+A hook of mine should act on what the app tells me: forward a failure to a chat, light a lamp while something waits. That was `autono events`, a command following the core's own `serve --read-only`, run by a stream template, `app-events`, I installed and trusted. Since "a stream is what produces events", the app's own streams are ordinary streams of Go code in the daemon, so the app's events are one more: `app-events`, which prints `notification` (each notification once, by its ID) and `status` (each change of the app's health). A hook names it as it names any stream, by name: what it hears is a stream, installed or built in. A **built-in stream** is one of the app's own streams that a hook can hear. It's the app's code: nothing to trust, set, pause or delete, in no view (not in `streams list` or `status`; a hook's `on` says its label), and its name is taken: nothing installed can be called `app-events`. It runs whenever the daemon does, so its cursor and the IDs it printed move on with no hook listening, and a hook added later hears only what comes after. The template's name is the stream's, so a hook installed on it hears the built-in one without an edit; an upgrade deletes the template as shipped, and leaves one I edited, which never runs, as a broken stream that says to delete it.
+
+### Rejected
+- **Keeping `autono events` and its template**: a process and a session beside the daemon for what it already holds, a stream to install and trust before a hook hears anything, and a newly added hook replaying old notifications, since the stream ran only while a hook listened
+- **Every own stream a hook can hear**: `watch the installations`, `watch the status` and `follow <remote>` print the daemon's own workings, whose shapes change with it; `app-events` is a contract
+- **Another kind of trigger for the app's events**: a hook's trigger is a stream's events, whoever produces them
+- **A name of its own for the built-in stream**: hooks written for the template would stop hearing anything until edited
+
+## Decision: every installed kind is its thing and its file
+An installed hook, stream or app was one struct carrying both what it is (a trigger and an action, a stream, an app's scripts) and the file it came from (its name, path, description and text), and the file's half was repeated in each: in `programs.Program`, `prompts.Prompt`, `hooks.Definition`, `streams.Definition` and `apps.ExternalApp`, with four types for a file that can't be read. Now `installation.File` is the file (its name, path, description and text) and `installation.Broken` one that can't be read; each kind's definition is its thing with the file embedded (`streams.Definition` is the file, the program and the stream's keys; `prompts.File` the file and the prompt), and the thing alone knows nothing of files: a `programs.Program` is what runs, a `prompts.Prompt` what's sent. `edge/store` reads every description file's name and description in one place, and the engine gives each view the file's facts the same way (`engine.FileFacts`).
+
+### Rejected
+- **Templates embedding `installation.File`**: a template's file facts are its contract's (`name`, `description`), and its description is its `template.yaml`'s first; the embedding would save a few lines and cost a second shape for the contract
+- **The edge's views sharing one struct for the file's facts**: each view's fields are described for its own kind in the contract
+

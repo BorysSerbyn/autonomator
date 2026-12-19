@@ -47,7 +47,7 @@ func newAppsListCmd() *cobra.Command {
 			warnBroken(cmd, broken)
 			names := make([]string, len(ds))
 			for i, d := range ds {
-				names[i] = d.Name
+				names[i] = d.Name()
 			}
 			facts, err := a.AppViews(names)
 			if err != nil {
@@ -87,12 +87,12 @@ func newAppsShowCmd() *cobra.Command {
 			if err != nil {
 				return err
 			}
-			facts, err := a.AppViews([]string{d.Name})
+			facts, err := a.AppViews([]string{d.Name()})
 			if err != nil {
 				return err
 			}
 			out := views.App(facts[0])
-			out.Source = d.Source
+			out.Source = d.Source()
 			text := fmt.Sprintf("%s (%s)\n  running   %s\n  trusted   %v\n  used by   %s\n", out.Name, out.Path, out.RunningText,
 				out.Trusted, cmp.Or(dependentsText(out.Dependents), "-"))
 			if len(out.HeldBy) > 0 {

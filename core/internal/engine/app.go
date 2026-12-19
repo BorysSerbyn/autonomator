@@ -76,8 +76,8 @@ type host struct {
 	run     plugins.Run
 }
 
-func (a *App) Connect(r prompts.Prompt, folder, id string) llm.Connect {
-	run := plugins.Run{Run: pluginapi.Run{Hook: r.Name, ID: id, Folder: folder}, Plugins: r.Plugins}
+func (a *App) Connect(name string, r prompts.Prompt, folder, id string) llm.Connect {
+	run := plugins.Run{Run: pluginapi.Run{Hook: name, ID: id, Folder: folder}, Plugins: r.Plugins}
 	return func(ctx context.Context, server string) (*mcp.Session, error) {
 		return a.Plugins.ConnectFor(ctx, server, run)
 	}

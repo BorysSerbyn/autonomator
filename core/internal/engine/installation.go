@@ -8,6 +8,7 @@ import (
 	"io/fs"
 	"os"
 	"path/filepath"
+	"slices"
 	"sort"
 	"strings"
 	"sync/atomic"
@@ -19,9 +20,11 @@ import (
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/signin"
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/statustree"
 	"github.com/BorysSerbyn/autonomator/core/internal/hooks"
+	"github.com/BorysSerbyn/autonomator/core/internal/installation"
 	"github.com/BorysSerbyn/autonomator/core/internal/programs"
 	"github.com/BorysSerbyn/autonomator/core/internal/secrets"
 	"github.com/BorysSerbyn/autonomator/core/internal/settings"
+	"github.com/BorysSerbyn/autonomator/core/internal/streams"
 	"github.com/BorysSerbyn/autonomator/core/internal/templates"
 	"github.com/BorysSerbyn/autonomator/core/internal/trust"
 	"github.com/BorysSerbyn/autonomator/core/internal/userfiles"
@@ -108,7 +111,16 @@ var (
 	stores          []Store
 	installedStores []Store
 	promptStore     Store
+	builtInStreams  []streams.Stream
 )
+
+func builtIn(name string) (streams.Stream, bool) {
+	i := slices.IndexFunc(builtInStreams, func(s streams.Stream) bool { return s.Name == name })
+	if i < 0 {
+		return streams.Stream{}, false
+	}
+	return builtInStreams[i], true
+}
 
 func folderLoad[T any](set *programs.Set[T], err error, of func(T) Installation) ([]Installation, []Broken, error) {
 	if err != nil {
@@ -119,22 +131,18 @@ func folderLoad[T any](set *programs.Set[T], err error, of func(T) Installation)
 		out = append(out, of(x))
 	}
 	var broken []Broken
-	for _, e := range set.Errors {
-		broken = append(broken, Broken{Name: e.Name, Path: e.Path, Err: e.Err})
+	for _, b := range set.Broken {
+		broken = append(broken, Broken{Broken: b})
 	}
 	return out, broken, nil
 }
 
 type Broken struct {
-	Name   string
-	Path   string
-	Err    error
+	installation.Broken
 	stored hooks.Stored
 }
 
 func (b Broken) Section() string { return b.stored.Section }
-
-func (b Broken) Error() string { return fmt.Sprintf("%s: %v", b.Path, b.Err) }
 
 type listing struct {
 	store  Store
@@ -187,8 +195,16 @@ func (a *App) loadInstalled(s Store) ([]Installation, []Broken, error) {
 	}
 	kept := all[:0]
 	for _, x := range all {
-		if why := a.takenElsewhere(x.Name(), s); !why.IsZero() {
-			broken = append(broken, Broken{Name: x.Name(), Path: x.Path(), Err: said.Errorf("%s: delete one (neither runs until then)", why)})
+		var why said.Text
+		_, builtInName := builtIn(x.Name())
+		switch taken := a.takenElsewhere(x.Name(), s); {
+		case builtInName:
+			why = said.T(x.Name() + " is a stream built into the app: delete this one, which never runs")
+		case !taken.IsZero():
+			why = said.T(taken, ": delete one (neither runs until then)")
+		}
+		if !why.IsZero() {
+			broken = append(broken, Broken{Broken: installation.Broken{Name: x.Name(), Path: x.Path(), Err: &said.Error{Text: why}}})
 			continue
 		}
 		kept = append(kept, x)
@@ -267,7 +283,12 @@ func (a *App) takenElsewhere(name string, s Store) said.Text {
 	return said.Text{}
 }
 
-func (a *App) NameTaken(name string) said.Text { return a.takenElsewhere(name, nil) }
+func (a *App) NameTaken(name string) said.Text {
+	if _, ok := builtIn(name); ok {
+		return said.T(name + " is a stream built into the app")
+	}
+	return a.takenElsewhere(name, nil)
+}
 
 type Deleted struct {
 	Path string

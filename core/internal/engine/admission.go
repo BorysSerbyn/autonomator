@@ -27,7 +27,7 @@ const (
 func (r *automationAction) offer(a *App, ev occurrence.Observed, now time.Time) (dispatch.Due, bool) {
 	name, c := r.x.Name(), r.c
 	occ := occurrence.Of(name, occurrence.OnEvent, ev)
-	if !r.x.On().Matches(ev.Type) || r.paused(a, occ) != "" {
+	if !r.x.On.Matches(ev.Type) || r.paused(a, occ) != "" {
 		return dispatch.Due{}, false
 	}
 	if late, stale := occ.Stale(now, c.Staleness); stale {
@@ -48,7 +48,7 @@ func (r *automationAction) paused(a *App, occ occurrence.Actual) string {
 	if !r.c.Enabled || r.n.pausedPastRate.Load() != nil {
 		return "it's paused"
 	}
-	if on := r.x.On(); on != nil {
+	if on := r.x.On; on != nil {
 		if s, _ := known(a.graph, &Stream{name: on.Stream}); s.Held() {
 			return "paused"
 		}

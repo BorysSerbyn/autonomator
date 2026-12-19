@@ -21,7 +21,7 @@ func gapFooting(x *Automation, c RunConfig) string {
 		return ""
 	}
 	stream := ""
-	if on := x.On(); on != nil {
+	if on := x.On; on != nil {
 		stream = on.Stream
 	}
 	return fmt.Sprintf("%s %s %s", c.CatchUpWindow, c.Schedule, stream)

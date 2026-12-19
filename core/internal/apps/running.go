@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 	"os"
+	"path/filepath"
 	"sync"
 	"time"
 
@@ -23,8 +24,8 @@ var answers = struct {
 	last map[string]runningCheck
 }{last: map[string]runningCheck{}}
 
-func lastAnswer(d ExternalApp, running bool, err error, now time.Time) (bool, error) {
-	key := d.Name + "\x00" + d.Running
+func lastAnswer(d Definition, running bool, err error, now time.Time) (bool, error) {
+	key := d.Name() + "\x00" + d.Running
 	answers.Lock()
 	defer answers.Unlock()
 	if err == nil {
@@ -46,9 +47,9 @@ type runningCheck struct {
 	at      time.Time
 }
 
-func (c *RunningChecks) Recent(d ExternalApp) (bool, error) {
+func (c *RunningChecks) Recent(d Definition) (bool, error) {
 	c.mu.Lock()
-	seen, ok := c.seen[d.Name]
+	seen, ok := c.seen[d.Name()]
 	c.mu.Unlock()
 	if ok && time.Since(seen.at) < runningFresh {
 		return seen.running, seen.err
@@ -56,7 +57,7 @@ func (c *RunningChecks) Recent(d ExternalApp) (bool, error) {
 	return c.Check(context.Background(), d)
 }
 
-func (c *RunningChecks) Check(ctx context.Context, d ExternalApp) (bool, error) {
+func (c *RunningChecks) Check(ctx context.Context, d Definition) (bool, error) {
 	sctx, cancel := context.WithTimeout(ctx, runningTimeout)
 	defer cancel()
 	res, err := d.exec(sctx, d.Running, runningStopGrace)
@@ -77,21 +78,21 @@ func (c *RunningChecks) Check(ctx context.Context, d ExternalApp) (bool, error) 
 	if c.seen == nil {
 		c.seen = map[string]runningCheck{}
 	}
-	c.seen[d.Name] = runningCheck{running, err, now}
+	c.seen[d.Name()] = runningCheck{running, err, now}
 	return running, err
 }
 
-func (d ExternalApp) RunScript(ctx context.Context, script string, timeout time.Duration) error {
+func (d Definition) RunScript(ctx context.Context, script string, timeout time.Duration) error {
 	sctx, cancel := context.WithTimeout(ctx, timeout)
 	defer cancel()
 	_, err := d.exec(sctx, script, 0)
 	return err
 }
 
-func (d ExternalApp) exec(ctx context.Context, script string, grace time.Duration) (*programs.Execution, error) {
+func (d Definition) exec(ctx context.Context, script string, grace time.Duration) (*programs.Execution, error) {
 	home, err := os.UserHomeDir()
 	if err != nil {
 		return nil, err
 	}
-	return programs.Exec(ctx, programs.Invocation{Executable: script, Dir: d.Dir, Env: programs.Environment(home, "", nil), StopGrace: grace})
+	return programs.Exec(ctx, programs.Invocation{Executable: script, Dir: filepath.Dir(d.Path()), Env: programs.Environment(home, "", nil), StopGrace: grace})
 }

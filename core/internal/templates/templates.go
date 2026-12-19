@@ -101,8 +101,8 @@ func List(dir string, hook Form, forms ...Form) (list []Template, skipped []erro
 		if err != nil {
 			return nil, nil, err
 		}
-		for _, e := range set.Errors {
-			skipped = append(skipped, fmt.Errorf("template %w", e))
+		for _, b := range set.Broken {
+			skipped = append(skipped, fmt.Errorf("template %w", b))
 		}
 		rel, _ := filepath.Rel(dir, folder)
 		var tags []string
@@ -111,12 +111,12 @@ func List(dir string, hook Form, forms ...Form) (list []Template, skipped []erro
 		}
 		for _, r := range set.Prompts {
 			t := Template{
-				ID: strings.Join(append(slices.Clone(tags), r.Name), "/"), Name: r.Name, Kind: hook.Noun(), Form: hook, Model: true, Tags: tags, Project: projectOf(tags),
-				Description: r.Description, Platforms: r.Platforms, Backends: r.Backends, Params: r.Params, Path: r.Path, Prompt: r,
-				Version: r.Version, Changes: r.Changes, Hash: TextHash(r.Source),
+				ID: strings.Join(append(slices.Clone(tags), r.Name()), "/"), Name: r.Name(), Kind: hook.Noun(), Form: hook, Model: true, Tags: tags, Project: projectOf(tags),
+				Description: r.Description(), Platforms: r.Platforms, Backends: r.Backends, Params: r.Params, Path: r.Path(), Source: r.Source(), Prompt: r.Prompt,
+				Version: r.Version, Changes: r.Changes, Hash: TextHash(r.Source()),
 			}
-			if err := hook.Read(&t, r.Path, r.Source); err != nil {
-				skipped = append(skipped, fmt.Errorf("template %s: %w", r.Path, err))
+			if err := hook.Read(&t, r.Path(), r.Source()); err != nil {
+				skipped = append(skipped, fmt.Errorf("template %s: %w", r.Path(), err))
 				continue
 			}
 			out = append(out, t)
@@ -185,18 +185,18 @@ func Check(dir string, prompt Form, forms []Form) error {
 		}
 		for _, r := range set.Prompts {
 			if err := checkOne(set, r, now); err != nil {
-				errs = append(errs, fmt.Errorf("%s: %w", r.Path, err))
+				errs = append(errs, fmt.Errorf("%s: %w", r.Path(), err))
 			}
 		}
 	}
 	return errors.Join(errs...)
 }
 
-func checkOne(set *prompts.Set, r prompts.Prompt, now time.Time) error {
-	if err := prompts.RequireOutcome(r); err != nil {
+func checkOne(set *prompts.Set, r prompts.File, now time.Time) error {
+	if err := prompts.RequireOutcome(r.Prompt); err != nil {
 		return err
 	}
-	if !strings.Contains(r.Source, "{{> memories}}") {
+	if !strings.Contains(r.Source(), "{{> memories}}") {
 		return errors.New("it lacks {{> memories}}")
 	}
 	const memories = "MEMORIES-HERE"
@@ -204,7 +204,7 @@ func checkOne(set *prompts.Set, r prompts.Prompt, now time.Time) error {
 	for name, src := range set.PromptPartials(memories) {
 		genkit.DefinePartial(g, name, src)
 	}
-	p, err := genkit.LoadPromptFromSource(g, r.Source, r.Name, "")
+	p, err := genkit.LoadPromptFromSource(g, r.Source(), r.Name(), "")
 	if err != nil {
 		return fmt.Errorf("load: %w", err)
 	}
@@ -252,12 +252,12 @@ func Find(dir, id string, hook Form, forms ...Form) (Template, error) {
 
 func checked(set *prompts.Set, prompt Form) error {
 	var errs []error
-	for _, e := range set.Errors {
-		errs = append(errs, e)
+	for _, b := range set.Broken {
+		errs = append(errs, b)
 	}
 	for _, p := range set.Prompts {
-		if err := prompt.Read(&Template{Name: p.Name}, p.Path, p.Source); err != nil {
-			errs = append(errs, fmt.Errorf("%s: %w", p.Path, err))
+		if err := prompt.Read(&Template{Name: p.Name()}, p.Path(), p.Source()); err != nil {
+			errs = append(errs, fmt.Errorf("%s: %w", p.Path(), err))
 		}
 	}
 	return errors.Join(errs...)

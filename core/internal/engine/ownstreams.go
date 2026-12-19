@@ -10,6 +10,18 @@ import (
 	"github.com/BorysSerbyn/autonomator/core/serve"
 )
 
+var appEvents = streams.Stream{Name: "app-events", Mode: streams.ModeLive, LineCap: serve.MaxMessage, Events: []streams.EventType{
+	{Type: "notification", Label: "the app notifies"},
+	{Type: "status", Label: "the app's health changes"},
+}}
+
+func (g *graph) telling(lines streams.Lines) *graph {
+	told := appEvents
+	told.Open = streams.Reading(lines)
+	g.top().streams = append(g.top().streams, streams.Run{Stream: told})
+	return g
+}
+
 func ownStream(name string, lines streams.Lines) streams.Run {
 	return streams.Run{Stream: streams.Stream{Name: name, Mode: streams.ModeLive, LineCap: serve.MaxMessage, Open: streams.Reading(lines)}}
 }

@@ -389,7 +389,7 @@ func leftBehind(a *engine.App, x *engine.Automation) []string {
 	}
 	text := fmt.Sprintf("its file's on: keeps its settings under %s.%s.* and its data in %s; %s, from before, are no longer used",
 		now.Section, x.Name(), filepath.Join(a.Layout.Data(), now.Data, x.Name()), strings.Join(left, " and "))
-	if p := x.Program(); p != nil && len(p.Secrets) > 0 {
+	if p := x.Program; p != nil && len(p.Secrets) > 0 {
 		text += fmt.Sprintf("; its secrets are now %s/%s/… and need storing again (`%s auth login %s`)", now.Secret, x.Name(), product.Command, x.Name())
 	}
 	return []string{text}

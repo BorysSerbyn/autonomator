@@ -415,12 +415,6 @@ func (c CLI) Daemon() error {
 	return c.perform(args, trailing)
 }
 
-func (c CLI) Events() error {
-	args := []string{"events"}
-	var trailing []string
-	return c.perform(args, trailing)
-}
-
 func (c CLI) Guide(topic string) (contract.GuideOutput, error) {
 	args := []string{"guide"}
 	var trailing []string

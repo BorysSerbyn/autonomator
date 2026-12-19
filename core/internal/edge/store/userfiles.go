@@ -17,7 +17,7 @@ func Readers() userfiles.Readers {
 		Hook:    Parse,
 		Streams: func(dir string) (*programs.Set[streams.Definition], error) { return StreamsIn(dir).Load() },
 		Stream:  ParseStream,
-		Apps:    func(dir string) (*programs.Set[apps.ExternalApp], error) { return AppsIn(dir).Load() },
+		Apps:    func(dir string) (*programs.Set[apps.Definition], error) { return AppsIn(dir).Load() },
 		App:     ParseApp,
 		Plugin:  ReadPlugin,
 
@@ -32,7 +32,7 @@ func Writers() userfiles.Writers {
 		Hooks: userfiles.Writer{
 			Write: func(dir, name, from string, raw []byte, replace bool) (string, error) {
 				h, err := Automations{dir}.Write(name, from, raw, replace)
-				return h.Path, err
+				return h.Path(), err
 			},
 			Delete: func(dir, name string) (string, error) { return Automations{dir}.Delete(name) },
 		},

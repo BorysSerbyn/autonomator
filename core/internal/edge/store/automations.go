@@ -11,11 +11,11 @@ import (
 	"github.com/BorysSerbyn/autonomator/core/internal/atomicfile"
 	"github.com/BorysSerbyn/autonomator/core/internal/edge"
 	"github.com/BorysSerbyn/autonomator/core/internal/hooks"
+	"github.com/BorysSerbyn/autonomator/core/internal/installation"
 	"github.com/BorysSerbyn/autonomator/core/internal/names"
 	"github.com/BorysSerbyn/autonomator/core/internal/programs"
 	"github.com/BorysSerbyn/autonomator/core/internal/prompts"
 	"github.com/BorysSerbyn/autonomator/core/internal/streams"
-	"github.com/BorysSerbyn/autonomator/core/internal/yamlfile"
 )
 
 func checkOn(o hooks.On, file string) error {
@@ -41,7 +41,8 @@ var TriggerFields = []programs.Field{
 }
 
 type file struct {
-	programs.File `yaml:",inline"`
+	fileKeys      `yaml:",inline"`
+	programs.Keys `yaml:",inline"`
 	Writes        *bool     `yaml:"writes"`
 	Schedule      *string   `yaml:"schedule"`
 	On            *hooks.On `yaml:"on"`
@@ -68,12 +69,10 @@ func parse(name, path, source string) (hooks.Definition, error) {
 		return hooks.Definition{}, fmt.Errorf("can't tell what %s is: give a .prompt file or a program's .yaml file", path)
 	}
 	base := filepath.Base(path)
-	if err := programs.CheckName("an "+edge.Noun, name, source); err != nil {
-		return hooks.Definition{}, err
-	}
 	var f file
-	if err := yamlfile.DecodeStrict([]byte(source), &f); err != nil {
-		return hooks.Definition{}, fmt.Errorf("%s: %w", base, err)
+	described, err := readFile("an "+edge.Noun, base, name, path, source, &f)
+	if err != nil {
+		return hooks.Definition{}, err
 	}
 	if f.Batch != nil {
 		return hooks.Definition{}, fmt.Errorf("%s: batch is for a prompt: a program gets one event per run", base)
@@ -87,11 +86,11 @@ func parse(name, path, source string) (hooks.Definition, error) {
 	if f.Rate != nil {
 		vals["rate"] = *f.Rate
 	}
-	r := hooks.Definition{Name: name, Description: f.Description, On: f.On, File: vals, Source: source}
+	r := hooks.Definition{File: described, On: f.On, Values: vals}
 	if err := checkTrigger(r, base, ""); err != nil {
 		return hooks.Definition{}, err
 	}
-	p, err := programs.Build(name, base, f.File, f.Writes, source)
+	p, err := programs.Build(base, f.Keys, f.Writes)
 	if err != nil {
 		return hooks.Definition{}, err
 	}
@@ -100,7 +99,7 @@ func parse(name, path, source string) (hooks.Definition, error) {
 }
 
 func checkTrigger(r hooks.Definition, file, prefix string) error {
-	has := func(k string) bool { _, ok := r.File[k]; return ok }
+	has := func(k string) bool { _, ok := r.Values[k]; return ok }
 	switch {
 	case r.On != nil && has("schedule"):
 		return fmt.Errorf("%s: %sschedule and %son: it runs on a schedule or on a stream's events, not both", file, prefix, prefix)
@@ -121,15 +120,15 @@ func parsePrompt(name, path, source string) (hooks.Definition, error) {
 	if err != nil {
 		return hooks.Definition{}, err
 	}
-	r := hooks.Definition{Name: name, Description: p.Description, Prompt: &p, File: p.File, Source: source}
-	if raw, ok := p.File["on"]; ok {
+	r := hooks.Definition{File: p.File, Prompt: &p.Prompt, Values: p.Values}
+	if raw, ok := p.Values["on"]; ok {
 		on, err := onOf(raw)
 		if err != nil {
 			return hooks.Definition{}, err
 		}
 		r.On = &on
 	}
-	if v, ok := p.File["batch"]; ok {
+	if v, ok := p.Values["batch"]; ok {
 		b, ok := v.(bool)
 		if !ok {
 			return hooks.Definition{}, fmt.Errorf("%s.batch: want true or false", prompts.Namespace)
@@ -212,7 +211,7 @@ func (s Automations) programs() programs.Folder[hooks.Definition] {
 			if err != nil {
 				return "", nil, err
 			}
-			return ProgramFile, []string{programs.ExecutableBeside(from, h.Source)}, nil
+			return ProgramFile, []string{programs.Beside(from, h.Program.Executable)}, nil
 		}}
 }
 
@@ -241,13 +240,7 @@ func (s Automations) Load() (hooks.Folder, error) {
 	if err != nil {
 		return hooks.Folder{}, err
 	}
-	out := hooks.Folder{Hooks: set.Items, Partials: partials}
-	broken := func(name, path string, err error) {
-		out.Broken = append(out.Broken, hooks.Broken{Name: name, Path: path, Err: err, Stored: Scheduled})
-	}
-	for _, e := range set.Errors {
-		broken(e.Name, e.Path, e.Err)
-	}
+	out := hooks.Folder{Hooks: set.Items, Broken: set.Broken, BrokenAs: Scheduled, Partials: partials}
 	entries, err := os.ReadDir(s.Prompts())
 	if err != nil && !errors.Is(err, fs.ErrNotExist) {
 		return hooks.Folder{}, err
@@ -263,7 +256,7 @@ func (s Automations) Load() (hooks.Folder, error) {
 			err = fmt.Errorf("it's both %s and %s: delete one (neither runs until then)", path, filepath.Join(s.Programs(), name))
 		}
 		if err != nil {
-			broken(name, path, err)
+			out.Broken = append(out.Broken, installation.Broken{Name: name, Path: path, Err: err})
 			continue
 		}
 		out.Hooks = append(out.Hooks, h)
@@ -277,12 +270,7 @@ func (s Automations) readPrompt(name string) (hooks.Definition, error) {
 	if err != nil {
 		return hooks.Definition{}, err
 	}
-	h, err := Parse(name, path, string(raw))
-	if err != nil {
-		return hooks.Definition{}, err
-	}
-	h.Dir, h.Path, h.Prompt.Path = s.Prompts(), path, path
-	return h, nil
+	return Parse(name, path, string(raw))
 }
 
 func (s Automations) readProgram(dir string) (hooks.Definition, error) {
@@ -298,11 +286,11 @@ func (s Automations) readProgram(dir string) (hooks.Definition, error) {
 	if h.Program == nil {
 		return hooks.Definition{}, fmt.Errorf("%s holds a prompt: a prompt is a file of its own (%s)", path, s.promptPath(name))
 	}
-	p, err := programs.Locate(*h.Program, dir, filepath.Base(path))
+	p, err := programs.Locate(*h.Program, dir)
 	if err != nil {
 		return hooks.Definition{}, err
 	}
-	h.Dir, h.Path, h.Program = dir, path, &p
+	h.Program = &p
 	return h, nil
 }
 

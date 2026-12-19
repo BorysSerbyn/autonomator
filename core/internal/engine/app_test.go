@@ -100,7 +100,7 @@ func TestRunReach(t *testing.T) {
 	}
 	a.OwnState()
 	ctx := context.Background()
-	cs, err := a.Connect(prompts.Prompt{Name: "r"}, "/the/folder", "")(ctx, "outer")
+	cs, err := a.Connect("r", prompts.Prompt{}, "/the/folder", "")(ctx, "outer")
 	if err != nil {
 		t.Fatal(err)
 	}

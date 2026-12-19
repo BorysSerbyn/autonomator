@@ -4,7 +4,6 @@ import (
 	"context"
 	"io"
 	"path/filepath"
-	"slices"
 	"time"
 )
 
@@ -24,7 +23,7 @@ type Stream struct {
 	Mode              string
 	Interval, Timeout time.Duration
 	LineCap           int
-	Types             []string
+	Events            []EventType
 	Open              func() (Lines, error)
 }
 
@@ -41,6 +40,26 @@ func (s Stream) lineCap() int {
 	return MaxLine
 }
 
-func (s Stream) Prints(t string) bool { return len(s.Types) == 0 || slices.Contains(s.Types, t) }
+func (s Stream) Prints(t string) bool {
+	_, ok := s.Label(t)
+	return ok || len(s.Events) == 0
+}
+
+func (s Stream) Label(t string) (string, bool) {
+	for _, e := range s.Events {
+		if e.Type == t {
+			return e.Label, true
+		}
+	}
+	return "", false
+}
+
+func (s Stream) Types() []string {
+	out := make([]string, len(s.Events))
+	for i, e := range s.Events {
+		out[i] = e.Type
+	}
+	return out
+}
 
 func Dir(dataDir string) string { return filepath.Join(dataDir, "streams") }

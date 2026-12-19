@@ -336,9 +336,6 @@ commands:
   - command: daemon
     usage: autono daemon
     summary: Run routines on their schedules and hooks on streams' events (what starts at login)
-  - command: events
-    usage: autono events
-    summary: Print the app's notifications and health changes as a stream's events, as they come
   - command: guide
     usage: autono guide [<topic>] [flags]
     summary: How to write an automation or add a plugin, by topic; a tool's name as the topic gives its full help
