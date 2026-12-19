@@ -72,12 +72,11 @@ func (n *appNode) saving(what, why string) {
 }
 
 type backendReading struct {
-	state       llm.State
-	settings    []string
-	chosen      bool
-	err         error
-	usageWhy    string
-	usageUnread bool
+	state             llm.State
+	settings          []string
+	chosen            bool
+	err               error
+	statusLineMissing bool
 }
 
 func readBackend(_ context.Context, a *App) error {
@@ -89,10 +88,7 @@ func readBackend(_ context.Context, a *App) error {
 		r.chosen, err = a.BackendChosen()
 	}
 	r.err = err
-	why, installed, ok, err := a.planUsageUnread()
-	if ok && !installed {
-		r.usageWhy, r.usageUnread = why, true
-	}
+	r.statusLineMissing, err = a.statusLineMissing()
 	n.backend.Store(&r)
 	return err
 }
@@ -168,8 +164,8 @@ func (n *appNode) Problems() []problem.Problem {
 	for _, what := range unsaved {
 		add(said.T(what), said.Text{}, problem.Error, false)
 	}
-	if b != nil && b.usageUnread {
-		add(said.T("the plan's usage can't be read: "+b.usageWhy), said.T("read it from the Claude Code status line instead: `", said.Cmd("usage", "statusline", "install"), "`"), problem.Error, true)
+	if u := n.usage.Load(); u != nil && u.CantRead && b != nil && b.statusLineMissing {
+		add(said.T("the plan's usage can't be read: "+u.ReadError), said.T("read it from the Claude Code status line instead: `", said.Cmd("usage", "statusline", "install"), "`"), problem.Error, true)
 	}
 	if u := n.usage.Load(); u != nil && u.Over {
 		add(said.T("scheduled runs don't start: "+u.Reason), said.T(u.Fix), problem.Attention, false)

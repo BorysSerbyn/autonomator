@@ -3065,3 +3065,9 @@ Replacing the app makes the running daemon exit, counting on its service manager
 - **Refusing wherever the session can't be reached**: a host with no unit, running the daemon some other way or not at all, would lose updates for nothing it could break
 - **Installing the files but keeping a unit it can't stop**: the old daemon still exits when its binary is replaced, and nothing it runs under is sure to start the new one
 - **Suggesting `--files-only`**: `update` can't pass it, and it removes the retired unit without stopping it
+
+## Decision: "the plan's usage can't be read" is judged from the usage reading
+The problem joins two facts: the plan's usage has kept failing to read (what `check plan usage` finds as it measures) and Claude Code's status line, which could read it instead, isn't installed (what `check the backend` finds). `check the backend` worked out the whole verdict, reading `plan-usage.json` itself, while `check plan usage` wrote that file in parallel and nothing ordered the two: a reading of the file from just before a failed fetch hid the problem until the next minute's check, so `usage` could say it can't read the plan while setup and status said nothing. Now each gatherer keeps only its own fact (the usage report says it can't be read; the backend's reading says the status line is missing) and the app's node joins them when it's judged, so the two agree the moment either changes.
+
+### Rejected
+- **Running `check the backend` after each `check plan usage`**: it orders two writers of one verdict instead of giving each its own fact, and a status asked between the two would still disagree
