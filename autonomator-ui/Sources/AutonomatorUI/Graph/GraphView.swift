@@ -148,7 +148,7 @@ struct GraphView: View {
                         .position(viewport.onScreen(x: place.x, y: place.y))
                 }
             }
-            if let node = nodes.first(where: { $0.key == hovered }), let place = node.drawn {
+            if dragFrom == nil, let node = nodes.first(where: { $0.key == hovered }), let place = node.drawn {
                 Beside(anchor: viewport.onScreen(x: place.x, y: place.y), clearance: size / 2 + 8) {
                     GraphCard(node: node, drawn: place)
                 }
