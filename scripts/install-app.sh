@@ -33,6 +33,7 @@ main() {
     app_name="$FOLDER" core_rel="bin/$COMMAND"
   fi
 
+  case $action in install | login-items | uninstall) ! system || reach_session ;; esac
   case $action in
     install) install_app ;;
     login-items) login_items "$root" ;;
@@ -149,6 +150,27 @@ unit_quoted() {
 
 user_session() { systemctl --user show-environment >/dev/null 2>&1; }
 
+reach_session() {
+  local user
+  user=$(id -un)
+  if [ "$OS" = macos ]; then
+    launchctl print "$(launchd_domain)" >/dev/null 2>&1 ||
+      die "$user has no GUI session here, so the login items can't be loaded: nothing is changed. Run it while $user is logged in, or with --files-only to put only the files in place"
+    return 0
+  fi
+  user_session && return 0
+  if [ -z "${XDG_RUNTIME_DIR:-}" ]; then
+    XDG_RUNTIME_DIR="/run/user/$(id -u)"
+    export XDG_RUNTIME_DIR
+    if [ -z "${DBUS_SESSION_BUS_ADDRESS:-}" ] && [ -S "$XDG_RUNTIME_DIR/bus" ]; then
+      export DBUS_SESSION_BUS_ADDRESS="unix:path=$XDG_RUNTIME_DIR/bus"
+    fi
+    user_session && return 0
+  fi
+  die "$user has no systemd user session here, so the daemon can't be stopped or started: nothing is changed." \
+    "Keep $user's session running (\`sudo loginctl enable-linger $user\`) and run it again, or use --files-only to put only the files in place"
+}
+
 manager_config() {
   local v
   v=$(systemctl --user show-environment 2>/dev/null | sed -n 's/^XDG_CONFIG_HOME=//p')
@@ -158,7 +180,7 @@ manager_config() {
 
 units_dir() {
   local conf=${XDG_CONFIG_HOME:-}
-  if system && user_session; then conf=$(manager_config); fi
+  if system; then conf=$(manager_config); fi
   echo "${conf:-$HOME/.config}/systemd/user"
 }
 
@@ -172,10 +194,6 @@ install_daemon() {
     -e "s|__PATH__|$(sed_value "$(unit_quoted "PATH=$(daemon_path)")")|" \
     "$here/daemon.service.in" > "$units/$DAEMON_LABEL"
   if system; then
-    if ! user_session; then
-      echo "No systemd user session here: start the daemon yourself with \`$COMMAND daemon\`." >&2
-      return 0
-    fi
     systemctl --user daemon-reload
     [ -z "$settled" ] && systemctl --user enable "$DAEMON_LABEL"
     systemctl --user restart "$DAEMON_LABEL"
@@ -199,7 +217,7 @@ retire_daemon() {
   else
     item="$(units_dir)/$old"
     [ -f "$item" ] || return 0
-    if system && user_session; then
+    if system; then
       systemctl --user is-enabled --quiet "$old" 2>/dev/null || retired_disabled=1
       systemctl --user disable --now "$old" 2>/dev/null || true
     fi

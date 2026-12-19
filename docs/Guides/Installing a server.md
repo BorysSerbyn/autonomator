@@ -15,7 +15,7 @@ curl -fsSL https://github.com/BorysSerbyn/autonomator/releases/latest/download/i
 
 From a checkout, `./install.sh --server`. It installs the CLI and the daemon (the systemd user unit `autono-daemon.service`), with no tray and no app menu entry, asks which model backend routines run on, then offers to run setup. Without a terminal it asks nothing: run `autono setup` afterwards.
 
-Updates keep it a server (automatic ones too). Running `install.sh` without `--server` turns it into a desktop, and `--server` over a desktop removes the tray.
+Updates keep it a server (automatic ones too). Without a terminal (`ssh host command`) they still restart the daemon, as long as lingering keeps your session running; with no session, the installer changes nothing and says so. Running `install.sh` without `--server` turns it into a desktop, and `--server` over a desktop removes the tray.
 
 ## Keep it running
 A systemd user session ends when you log out, and the daemon with it. To keep it running, and started when the machine boots, turn on lingering once (the installer says so while it's off):

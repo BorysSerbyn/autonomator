@@ -3055,3 +3055,11 @@ A version can meet data a newer one has converted: after a downgrade, or when a 
 - **Running the steps it knows, or what can be read**: the newer shapes are unknown to it, so it can't tell what's safe, and one wrong write is lost to the newer version for good
 - **The daemon exiting with the error**: the service restarts it into the same exit over and over, and on Windows nothing restarts it, so status says only that the daemon is down, not why
 - **Steps that undo a migration, for a downgrade**: a version can't undo what a later one will do (see "what an earlier version left is migrated once, in one place")
+
+## Decision: the installer changes nothing without the session that runs the login items
+Replacing the app makes the running daemon exit, counting on its service manager to start the new one, so an install or update that can't reach that manager can turn a running daemon into none. A plain `ssh host command` has no `XDG_RUNTIME_DIR`, so `systemctl --user` fails even while lingering keeps the session running; the installer then removed the retired unit it couldn't stop and started nothing, and routines stopped with only a line of output saying so. So the installer finds the session itself (`/run/user/<uid>` on Linux), and where there's truly none (on macOS, no GUI login) it stops before changing anything, and fails saying why: the app, its login items and any running daemon stay as they were. `--files-only` remains the way to put only the files in place.
+
+### Rejected
+- **Installing the files and noting that the daemon must be started by hand** (as it was): an update that finishes with a stopped daemon looks like success, and the note is lost in an update run by a script or over ssh
+- **Installing the files but keeping a unit it can't stop**: the old daemon still exits when its binary is replaced, and nothing it runs under is sure to start the new one
+- **Starting the daemon by hand, outside the service manager**: a daemon no login item owns, which the next reboot or update doesn't know about
