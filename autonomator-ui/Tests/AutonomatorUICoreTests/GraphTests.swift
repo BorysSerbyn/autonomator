@@ -11,25 +11,26 @@ private func drawing(_ width: Double, _ height: Double) throws -> GraphDrawing {
 
 private func near(_ a: CGPoint, _ b: CGPoint) -> Bool { abs(a.x - b.x) < 1e-9 && abs(a.y - b.y) < 1e-9 }
 
-@Test func fittingShowsTheWholeDrawingAndTheFirstViewStopsAtHalfSize() throws {
+@Test func fittingCentresTheDrawingAndTheFirstViewStopsAtHalfSize() throws {
     let area = CGRect(x: 0, y: 0, width: 800, height: 600)
     func showsAll(_ viewport: GraphViewport, _ drawing: GraphDrawing) -> Bool {
         area.contains(viewport.onScreen(x: 0, y: 0))
             && area.contains(viewport.onScreen(x: drawing.width, y: drawing.height))
     }
-    let head = CGPoint(x: 1000, y: 16)
+    func centred(_ viewport: GraphViewport, _ drawing: GraphDrawing) -> Bool {
+        near(viewport.onScreen(x: drawing.width / 2, y: drawing.height / 2), CGPoint(x: area.midX, y: area.midY))
+    }
 
-    let small = try drawing(200, 100)
-    let first = GraphViewport.fitting(small, head: head, in: area.size, atLeast: GraphViewport.readable)
-    #expect(showsAll(first, small) && first.zoom == 1)
+    let small = try drawing(200, 200)
+    let first = GraphViewport.fitting(small, in: area.size, atLeast: GraphViewport.readable)
+    #expect(showsAll(first, small) && first.zoom == 1 && centred(first, small))
 
-    let strip = try drawing(2200, 300)
-    let wide = GraphViewport.fitting(strip, head: head, in: area.size, atLeast: GraphViewport.readable)
-    #expect(wide.zoom == GraphViewport.readable && !showsAll(wide, strip))
-    #expect(wide.onScreen(x: head.x, y: head.y).x == area.midX)
+    let big = try drawing(2000, 2000)
+    let readable = GraphViewport.fitting(big, in: area.size, atLeast: GraphViewport.readable)
+    #expect(readable.zoom == GraphViewport.readable && !showsAll(readable, big) && centred(readable, big))
 
-    let fit = GraphViewport.fitting(strip, head: head, in: area.size, atLeast: GraphViewport.zooms.lowerBound)
-    #expect(showsAll(fit, strip))
+    let fit = GraphViewport.fitting(big, in: area.size, atLeast: GraphViewport.zooms.lowerBound)
+    #expect(showsAll(fit, big) && centred(fit, big))
 }
 
 @Test func zoomingKeepsWhatsUnderThePointerStill() {

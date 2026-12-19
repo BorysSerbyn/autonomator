@@ -120,15 +120,7 @@ func (v *graphView) fitTo(size fyne.Size, whole bool) {
 	if !whole {
 		v.zoom = clampZoom(min(max(all, readableZoom), 1))
 	}
-	x := (size.Width - float32(g.Width)*v.zoom) / 2
-	if float32(g.Width)*v.zoom > size.Width-2*graphMargin {
-		x = size.Width/2 - float32(v.status.Nodes[0].Drawn.X)*v.zoom
-	}
-	y := (size.Height - float32(g.Height)*v.zoom) / 2
-	if float32(g.Height)*v.zoom > size.Height-2*graphMargin {
-		y = graphMargin
-	}
-	v.origin = fyne.NewPos(x, y)
+	v.origin = fyne.NewPos((size.Width-float32(g.Width)*v.zoom)/2, (size.Height-float32(g.Height)*v.zoom)/2)
 }
 
 func (v *graphView) showWhole() {
