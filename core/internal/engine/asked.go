@@ -9,7 +9,6 @@ import (
 	"strings"
 	"time"
 
-	"github.com/BorysSerbyn/autonomator/core/internal/occurrence"
 	"github.com/BorysSerbyn/autonomator/core/internal/runstatus"
 	"github.com/BorysSerbyn/autonomator/core/internal/said"
 	"github.com/BorysSerbyn/autonomator/core/internal/usage"
@@ -54,7 +53,13 @@ func (p *pipeline) stopAsked(ctx context.Context, name string) (Stopped, error) 
 		return Stopped{}, err
 	}
 	asked := time.Now()
-	catching := x.catchUp.stop(ErrStopped)
+	catching := x.catchingUp.Load() != nil
+	if catching {
+		if err := p.a.graph.apply(&catchingUp{Name: name}); err != nil {
+			return Stopped{}, err
+		}
+	}
+	x.catchesUp.stop(ErrStopped)
 	waiting := p.drop(name, stoppedWhileWaiting) > 0
 	running := x.hook.stop(ErrStopped)
 	if !waiting && !running && !catching {
@@ -63,7 +68,7 @@ func (p *pipeline) stopAsked(ctx context.Context, name string) (Stopped, error) 
 	ctx, cancel := context.WithTimeout(ctx, stopWait+p.stopGrace(name))
 	defer cancel()
 	x.hook.idle(ctx)
-	x.catchUp.idle(ctx)
+	x.catchesUp.idle(ctx)
 	if ctx.Err() != nil {
 		return Stopped{}, errors.New("asked the run to stop, but it hasn't ended")
 	}
@@ -85,50 +90,18 @@ func (p *pipeline) stopGrace(name string) time.Duration {
 
 var stoppedWhileWaiting = said.T("stopped on request (", said.Cmd("stop"), ") while waiting for its turn").String()
 
-func (p *pipeline) catchUp(name string, backfill []time.Time) error {
-	a := p.a.graph.current()
-	x, err := a.Runnable(name)
+func (r *gapRun) act(ctx context.Context, d *daemon, _ io.Writer) (any, error) {
+	a := d.live.current()
+	x, err := a.Runnable(r.Name)
 	if err != nil {
-		return err
+		return nil, err
 	}
-	n, err := p.a.graph.automationNamed(name)
+	occ, err := x.trigger.recall(a, r.Name, r.Gap)
 	if err != nil {
-		return err
+		return nil, err
 	}
-	if n.catchingUp.Load() != nil {
-		return errCatchingUp(name)
-	}
-	if err := a.addBackfilled(x, backfill); err != nil {
-		return err
-	}
-	return a.change(&catchUpRequested{Name: name, At: time.Now()})
-}
-
-func catchUpOf(n *automation) reaction {
-	return func(ctx context.Context, a *App) (bool, error) {
-		if n.catchingUp.Load() == nil {
-			return false, nil
-		}
-		x, err := a.Runnable(n.name)
-		if err != nil {
-			return true, errors.Join(err, a.change(&catchingUp{Name: n.name}))
-		}
-		_, err = a.CatchUp(ctx, x, func(ctx context.Context, occ occurrence.Actual) error {
-			_, err := requested[*RunResult](ctx, a, &gapRunAct{x, occ}, io.Discard)
-			return err
-		})
-		return true, err
-	}
-}
-
-type gapRunAct struct {
-	x   *Automation
-	occ occurrence.Actual
-}
-
-func (r *gapRunAct) act(ctx context.Context, d *daemon, _ io.Writer) (any, error) {
-	ask := newRunAsk(ctx, false, "", logWriter{r.x.Name()})
-	d.pl.ask(r.x, r.occ, ask)
+	ask := newRunAsk(ctx, false, "", logWriter{r.Name})
+	d.pl.ask(x, occ, ask)
 	return ask.wait(ctx)
 }
 
@@ -162,7 +135,7 @@ type catchUpAct struct {
 }
 
 func (x *catchUpAct) act(_ context.Context, d *daemon, _ io.Writer) (any, error) {
-	return nil, d.pl.catchUp(x.Name, x.Backfill)
+	return nil, d.live.current().requestCatchUp(x.Name, x.Backfill)
 }
 
 func (a *App) StartCatchUp(ctx context.Context, name string, backfill []time.Time) error {
@@ -173,7 +146,7 @@ func (a *App) StartCatchUp(ctx context.Context, name string, backfill []time.Tim
 type permissionAct struct{ Name string }
 
 func (x *permissionAct) act(ctx context.Context, d *daemon, _ io.Writer) (any, error) {
-	return d.requestPermission(ctx, x.Name)
+	return d.permissionRequest(ctx, x.Name)
 }
 
 func (a *App) RequestPermission(ctx context.Context, name string) (PermissionRequestFacts, error) {

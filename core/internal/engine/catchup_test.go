@@ -31,6 +31,20 @@ func hourlyGaps(t *testing.T, a *App, name string, n int) []string {
 	return occ
 }
 
+func catchUpHere(ctx context.Context, a *App, x *Automation, run func(ctx context.Context, occ occurrence.Actual) error) (CaughtUp, error) {
+	n, err := a.graph.automationNamed(x.Name())
+	if err != nil {
+		return CaughtUp{}, err
+	}
+	return n.caughtUp(ctx, a, func(ctx context.Context, g runstatus.Gap) error {
+		occ, err := x.trigger.recall(a, x.Name(), g)
+		if err != nil {
+			return err
+		}
+		return run(ctx, occ)
+	}), nil
+}
+
 func runHere(a *App, x *Automation) func(ctx context.Context, occ occurrence.Actual) error {
 	return func(ctx context.Context, occ occurrence.Actual) error {
 		_, err := a.Run(ctx, x, RunOptions{Occurrence: occ})
@@ -72,7 +86,7 @@ func TestCatchUpOnEventsReplaysAndStaysGreen(t *testing.T) {
 	was := turnPoll
 	turnPoll = time.Millisecond
 	t.Cleanup(func() { turnPoll = was })
-	res, err := a.CatchUp(context.Background(), x, runHere(a, x))
+	res, err := catchUpHere(context.Background(), a, x, runHere(a, x))
 	if err != nil || res.Done != 1 || res.Failed != 1 {
 		t.Fatalf("%+v %v", res, err)
 	}
@@ -124,7 +138,10 @@ func TestBackfill(t *testing.T) {
 	if gaps, _ := a.Gaps(x, now); len(gaps) != 0 {
 		t.Fatalf("a dry run made them: %+v", gaps)
 	}
-	if err := a.addBackfilled(x, made); err != nil {
+	if err := a.CheckCatchUp(x); err != nil {
+		t.Fatal(err)
+	}
+	if err := a.requestCatchUp("sheet", made); err != nil {
 		t.Fatal(err)
 	}
 	if gaps, _ := a.Gaps(x, now); len(gaps) != 4 {
@@ -136,9 +153,6 @@ func TestBackfill(t *testing.T) {
 	}
 	if kept := n.marked().Backfilled; len(kept) != 4 {
 		t.Fatalf("kept %v", kept)
-	}
-	if err := a.CheckCatchUp(x); err != nil {
-		t.Fatal(err)
 	}
 	login := writePrompt(t, a, "login", "autonomator.schedule: \"0 9 * * *\"\n")
 	if err := a.CheckCatchUp(login); err == nil {
@@ -164,7 +178,7 @@ func TestCatchUpTakesThe20Oldest(t *testing.T) {
 	recordRan(t, a, "timesheet", runstatus.Run{StartedAt: time.Now(), Outcome: runstatus.OutcomeSuccess})
 	calls := 0
 	ctx, stop := context.WithCancelCause(context.Background())
-	res, err := a.CatchUp(ctx, x, func(ctx context.Context, o occurrence.Actual) error {
+	res, err := catchUpHere(ctx, a, x, func(ctx context.Context, o occurrence.Actual) error {
 		calls++
 		if entryOf(t, a, "timesheet").CatchingUp == nil {
 			t.Error("run status doesn't show the catch-up")
@@ -185,7 +199,7 @@ func TestCatchUpTakesThe20Oldest(t *testing.T) {
 	}
 
 	var ran []string
-	res, err = a.CatchUp(context.Background(), x, func(_ context.Context, o occurrence.Actual) error {
+	res, err = catchUpHere(context.Background(), a, x, func(_ context.Context, o occurrence.Actual) error {
 		if o.Origin() != occurrence.CatchUp {
 			t.Errorf("not a catch-up as of its time: %+v", o)
 		}

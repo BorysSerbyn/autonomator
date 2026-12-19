@@ -125,9 +125,14 @@ func (h *Hook) until(ctx context.Context, done func() bool) {
 	}
 }
 
+func (h *Hook) failed() bool {
+	run := h.LastRun()
+	return run != nil && run.Outcome == runstatus.OutcomeFailed
+}
+
 func failedRun(h *Hook, severity problem.Severity) []problem.Problem {
-	if run := h.LastRun(); run != nil && run.Outcome == runstatus.OutcomeFailed {
-		return []problem.Problem{{What: said.T("can't " + h.Name + ": " + run.Reason), Severity: severity}}
+	if h.failed() {
+		return []problem.Problem{{What: said.T("can't " + h.Name + ": " + h.LastRun().Reason), Severity: severity}}
 	}
 	return nil
 }
@@ -144,6 +149,12 @@ func taskOutcome(started, finished time.Time, err error) runstatus.Run {
 
 func onStream(stream string) Trigger {
 	return Trigger{On: &hooks.On{Stream: stream}, Trigger: occurrence.Trigger{Staleness: dispatch.NeverStale, Batch: true}}
+}
+
+func onStreamAndEvery(stream string, d time.Duration) Trigger {
+	t := onStream(stream)
+	t.Schedule = occurrence.Schedule("@every " + d.String())
+	return t
 }
 
 func every(name string, d time.Duration, action Runner) *Hook {

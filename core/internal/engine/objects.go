@@ -116,8 +116,13 @@ func (g *graph) hold(n statustree.Node) statustree.Node {
 }
 
 func (g *graph) defineAll() {
-	for _, o := range allKept[object](g) {
-		o.define(g)
+	all := allKept[object](g)
+	for _, linksOut := range []bool{true, false} {
+		for _, o := range all {
+			if _, ok := o.(linked); ok == linksOut {
+				o.define(g)
+			}
+		}
 	}
 }
 

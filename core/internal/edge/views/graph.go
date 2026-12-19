@@ -22,7 +22,7 @@ var graphWords = map[runstatus.Kind]runstatus.GraphKind{
 	runstatus.KindAutomation:    {Title: edge.Title, Icon: edge.IconClock},
 	runstatus.KindStream:        {Title: "Stream", Icon: edge.IconWave},
 	runstatus.KindGatherer:      {Title: "Gatherer", Icon: edge.IconSearch},
-	runstatus.KindReactor:       {Title: "Status reactor", Icon: edge.IconEye},
+	runstatus.KindStatusReactor: {Title: "Status reactor", Icon: edge.IconEye},
 	runstatus.KindSignIn:        {Title: "Sign-in", Icon: edge.IconKey},
 	runstatus.KindPlugin:        {Title: "Plugin", Icon: edge.IconPlug},
 	runstatus.KindPermission:    {Title: "Permission", Icon: edge.IconLock},

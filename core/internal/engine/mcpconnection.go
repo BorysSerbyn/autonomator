@@ -16,8 +16,8 @@ import (
 const ConnectMCPSetting = "mcp.connect"
 
 type mcpConnection struct {
-	missing  atomic.Pointer[string]
-	connects *Hook
+	appsOwn
+	missing atomic.Pointer[string]
 }
 
 func (g *graph) mcpConnection() *mcpConnection {
@@ -29,19 +29,15 @@ const readingMCPConnection = "check the MCP connection"
 
 func newMCPConnection() *mcpConnection {
 	n := &mcpConnection{}
-	n.connects = newStateReactor("connect the MCP server", n, n.connect)
+	n.hook = newStateReactor("connect the MCP server", n)
 	return n
 }
 
-func (*mcpConnection) Name() string             { return "" }
-func (*mcpConnection) Kind() runstatus.Kind     { return runstatus.KindMCPConnection }
-func (*mcpConnection) Target() runstatus.Target { return runstatus.Target{Action: "show-app"} }
-func (*mcpConnection) Below() []statustree.Node { return nil }
-func (*mcpConnection) Notifies() bool           { return false }
-func (n *mcpConnection) ownHooks() []*Hook      { return []*Hook{n.connects} }
+func (*mcpConnection) Name() string         { return "" }
+func (*mcpConnection) Kind() runstatus.Kind { return runstatus.KindMCPConnection }
 
 func (n *mcpConnection) Problems() []problem.Problem {
-	out := failedRun(n.connects, problem.Attention)
+	out := n.appsOwn.Problems()
 	for i := range out {
 		out[i].Fix = said.T(said.Cmd("mcp", "connect"))
 	}
@@ -67,21 +63,17 @@ func (c *mcpConnectionRead) changed(g *graph) []statustree.Node {
 	return []statustree.Node{g.mcpConnection()}
 }
 
-func (n *mcpConnection) connect(ctx context.Context, a *App) (bool, error) {
+func (c *mcpConnectionRead) unchanged(g *graph) bool {
+	was := g.mcpConnection().missing.Load()
+	return was != nil && *was == c.Missing
+}
+
+func (n *mcpConnection) react(ctx context.Context, a *App) (bool, error) {
 	if why := n.missing.Load(); why == nil || *why == "" {
-		return false, nil
+		return n.hook.failed(), nil
 	}
-	if _, _, err := a.ConnectMCP(ctx); err != nil {
-		return true, err
-	}
-	why, err := a.mcpMissing(ctx)
-	if err == nil && why != "" {
-		err = errors.New(why)
-	}
-	if err != nil {
-		return true, err
-	}
-	return true, a.change(&mcpConnectionRead{})
+	_, _, err := a.ConnectMCP(ctx)
+	return true, err
 }
 
 func (a *App) mcpMissing(ctx context.Context) (string, error) {

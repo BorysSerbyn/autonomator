@@ -66,3 +66,31 @@ func (a *App) keptOpen(e *ExternalApp) bool {
 		return n.isOn() && slices.ContainsFunc(needsBelow(n), func(nd need) bool { return nd.edge == edge{e, false} })
 	})
 }
+
+func (e *ExternalApp) react(ctx context.Context, a *App) (bool, error) {
+	if e.closed.Load() != nil {
+		unguard, ok := a.claimsOn(e.name).TryGuard()
+		if !ok {
+			return false, nil
+		}
+		failed := e.openFailed.Load()
+		a.reopenUnheld(ctx, e.name)
+		unguard()
+		return e.closed.Load() == nil || e.openFailed.Load() != failed, nil
+	}
+	running := e.running.Load()
+	switch {
+	case !a.keptOpen(e) || running != nil && *running:
+		failed := e.openFailed.Load() != nil
+		a.appOpened(e.name, nil)
+		return failed, nil
+	case running == nil || e.retryLater() || blocking(e) != nil:
+		return false, nil
+	}
+	release, err := e.resolve(ctx, a, false, claim{})
+	if err != nil {
+		return true, err
+	}
+	release()
+	return true, nil
+}

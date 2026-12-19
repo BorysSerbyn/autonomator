@@ -15,25 +15,36 @@ import (
 
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/problem"
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/statustree"
+	"github.com/BorysSerbyn/autonomator/core/internal/occurrence"
 	"github.com/BorysSerbyn/autonomator/core/internal/permissions"
 	"github.com/BorysSerbyn/autonomator/core/internal/product"
 	"github.com/BorysSerbyn/autonomator/core/internal/runstatus"
+	"github.com/BorysSerbyn/autonomator/core/internal/streams"
 	"github.com/BorysSerbyn/autonomator/core/internal/sysenv"
 )
 
 var (
 	checkPermission      = sysenv.CheckPermission
 	canRequestPermission = sysenv.CanRequestPermission
-	requestPermission    = sysenv.RequestPermission
+	askTheOSFor          = sysenv.RequestPermission
 	permissionPane       = sysenv.PermissionPane
 )
 
 type Permission struct {
-	id     string
-	state  atomic.Pointer[permissionState]
-	asked  atomic.Pointer[time.Time]
-	asking *Hook
+	id      string
+	state   atomic.Pointer[permissionState]
+	request atomic.Pointer[permissionRequest]
+	asking  *Hook
 	met
+}
+
+type permissionRequest struct {
+	at, asked time.Time
+	was       permissions.Status
+}
+
+func (r *permissionRequest) answered(p *Permission) bool {
+	return !r.asked.IsZero() && p.checkedSince(r.asked)
 }
 
 func (p *Permission) Name() string           { return p.id }
@@ -85,10 +96,49 @@ func (g *graph) holdPermissions() {
 	}
 }
 
-func (g *graph) checkPermissions() {
-	if err := g.apply(&permissionsChecked{Found: checkAll(), At: time.Now()}); err != nil {
-		logf("permissions: %v", err)
+func checkPermissions(_ context.Context, a *App) error {
+	started := time.Now()
+	return a.change(&permissionsChecked{Found: checkAll(), At: started})
+}
+
+const followingRequests = "follow permission requests"
+
+func (g *graph) followRequests(changes func() <-chan struct{}) streams.Lines {
+	return func(ctx context.Context, _ string, w io.Writer) error {
+		events := streams.NewEmitter(w)
+		var emitted time.Time
+		for {
+			changed := changes()
+			now := time.Now()
+			asked, following := g.followed(now)
+			if following && (asked.After(emitted) || now.Sub(emitted) >= followPoll) {
+				if err := events.Emit("follow", nil); err != nil {
+					return err
+				}
+				emitted = now
+			}
+			var poll <-chan time.Time
+			if following {
+				poll = time.After(followPoll - time.Since(emitted))
+			}
+			select {
+			case <-ctx.Done():
+				return nil
+			case <-changed:
+			case <-poll:
+			}
+		}
 	}
+}
+
+func (g *graph) followed(now time.Time) (latest time.Time, following bool) {
+	for _, name := range permissions.Names() {
+		p := g.permission(name)
+		if r := p.request.Load(); r != nil && !r.asked.IsZero() && now.Before(r.asked.Add(followFor)) && (p.status() == r.was || p.status() == permissions.NotChecked) {
+			latest, following = occurrence.Later(latest, r.asked), true
+		}
+	}
+	return latest, following
 }
 
 type permissionsChecked struct {
@@ -102,6 +152,19 @@ func (c *permissionsChecked) changed(g *graph) []statustree.Node {
 		out = append(out, g.permission(name))
 	}
 	return out
+}
+
+func (c *permissionsChecked) unchanged(g *graph) bool {
+	for _, name := range permissions.Names() {
+		p := g.permission(name)
+		if p.status() != c.Found[name] {
+			return false
+		}
+		if r := p.request.Load(); r != nil && !r.asked.IsZero() && !r.answered(p) && !c.At.Before(r.asked) {
+			return false
+		}
+	}
+	return true
 }
 
 func (c *permissionsChecked) Apply(g *graph) error {
@@ -123,39 +186,50 @@ var (
 
 func newPermission(id string) *Permission {
 	p := &Permission{id: id}
-	p.asking = newStateReactor("ask for the "+id+" permission", p, p.ask)
+	p.asking = newStateReactor("ask for the "+id+" permission", p)
 	return p
 }
 
-func (p *Permission) ask(ctx context.Context, a *App) (bool, error) {
-	if p.asked.Load() == nil {
+func (p *Permission) react(_ context.Context, a *App) (bool, error) {
+	r := p.request.Load()
+	if r == nil || !r.asked.IsZero() {
 		return false, nil
 	}
-	was := p.status()
 	if ok, _ := canRequestPermission(p.id); ok {
 		logf("permissions: asking the OS for %s", p.id)
-		requestPermission(p.id)
+		askTheOSFor(p.id)
 	} else {
 		logf("permissions: can't ask the OS for %s", p.id)
 	}
-	for deadline := time.Now().Add(followFor); ; {
-		a.graph.checkPermissions()
-		if now := p.status(); now != was && now != permissions.NotChecked || time.Now().After(deadline) || !sysenv.Wait(ctx, followPoll) {
-			break
-		}
-	}
-	logf("permissions: %s is %s", p.id, p.status())
-	return true, a.change(&permissionAsked{Name: p.id})
+	return true, a.change(&permissionAsked{Name: p.id, For: r.at, At: time.Now()})
+}
+
+type permissionRequested struct {
+	Name string
+	At   time.Time
+}
+
+func (c *permissionRequested) Apply(g *graph) error {
+	p := g.permission(c.Name)
+	p.request.Store(&permissionRequest{at: c.At, was: p.status()})
+	return nil
+}
+
+func (c *permissionRequested) changed(g *graph) []statustree.Node {
+	return []statustree.Node{g.permission(c.Name)}
 }
 
 type permissionAsked struct {
-	Name string
-	At   *time.Time
+	Name    string
+	For, At time.Time
 }
 
 func (c *permissionAsked) Apply(g *graph) error {
-	if p := g.permission(c.Name); c.At == nil || p.asked.Load() == nil {
-		p.asked.Store(c.At)
+	p := g.permission(c.Name)
+	if r := p.request.Load(); r != nil && r.at.Equal(c.For) {
+		asked := *r
+		asked.asked = c.At
+		p.request.Store(&asked)
 	}
 	return nil
 }

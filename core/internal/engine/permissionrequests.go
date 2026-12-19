@@ -12,18 +12,21 @@ import (
 
 const requestSettle = 3 * time.Second
 
-func (d *daemon) requestPermission(ctx context.Context, name string) (PermissionRequestFacts, error) {
+func (d *daemon) permissionRequest(ctx context.Context, name string) (PermissionRequestFacts, error) {
 	if !permissions.Known(name) {
 		return PermissionRequestFacts{}, fmt.Errorf("unknown permission %q (one of: %s)", name, strings.Join(permissions.Names(), ", "))
 	}
 	ok, why := canRequestPermission(name)
 	p, asked := d.live.permission(name), time.Now()
-	if err := d.live.apply(&permissionAsked{Name: name, At: &asked}); err != nil {
+	if err := d.live.apply(&permissionRequested{Name: name, At: asked}); err != nil {
 		return PermissionRequestFacts{}, err
 	}
 	settle, cancel := context.WithTimeout(ctx, requestSettle)
 	defer cancel()
-	d.judged.until(settle, func() bool { return p.checkedSince(asked) })
+	d.judged.until(settle, func() bool {
+		r := p.request.Load()
+		return r != nil && !r.at.Before(asked) && r.answered(p)
+	})
 	if err := ctx.Err(); err != nil {
 		return PermissionRequestFacts{}, err
 	}

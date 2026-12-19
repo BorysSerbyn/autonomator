@@ -12,19 +12,24 @@ import (
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/dispatch"
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/problem"
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/statustree"
-	"github.com/BorysSerbyn/autonomator/core/internal/hooks"
 	"github.com/BorysSerbyn/autonomator/core/internal/occurrence"
 	"github.com/BorysSerbyn/autonomator/core/internal/runstatus"
 	"github.com/BorysSerbyn/autonomator/core/internal/said"
 	"github.com/BorysSerbyn/autonomator/core/internal/streams"
 )
 
-func (top *appNode) gatheringHooks() []*Hook {
-	out := make([]*Hook, len(top.gatherers))
-	for i, n := range top.gatherers {
-		out[i] = n.hook
+func (g *graph) gatheringHooks() []*Hook {
+	var out []*Hook
+	for _, n := range installed[*gatherer](g) {
+		out = append(out, n.hook)
 	}
 	return out
+}
+
+func (g *graph) holdGatherers() {
+	for _, n := range allKept[*gatherer](g) {
+		g.hold(n)
+	}
 }
 
 const (
@@ -50,16 +55,16 @@ type kindCheck[T statustree.Node] struct {
 
 const askedCheck = "check.asked"
 
-func (g *graph) gathering(l Layout, load func() error) *graph {
+func (g *graph) gathering(l Layout, load func() error, changes func() <-chan struct{}) *graph {
 	checking := func(what string, d time.Duration, action Runner) *Hook { return every("check "+what, d, action) }
 	top := g.top()
-	watching, updateWatch, wakes := watchingInstallations(l), watchingUpdate(l), watchingWakes()
-	top.streams = []streams.Run{watching, updateWatch, wakes}
-	top.gatherers = []*gatherer{
-		{hook: newHook(readingInstallations, onStream(watching.Stream.Name), task(func(context.Context, *App) error { return load() }), false), severity: problem.Error},
+	watching, updateWatch, wakes, requests := watchingInstallations(l), watchingUpdate(l), watchingWakes(), ownStream(followingRequests, g.followRequests(changes))
+	top.streams = []streams.Run{watching, updateWatch, wakes, requests}
+	for _, n := range []*gatherer{
+		{appsOwn: appsOwn{newHook(readingInstallations, onStream(watching.Stream.Name), task(func(context.Context, *App) error { return load() }), false)}, severity: problem.Error},
 		newGatherer(newHook(readingWakes, onStream(wakes.Stream.Name), wakeHeard{}, false)),
 		newGatherer(every(checkingSignIns, time.Minute, &kindCheck[*SignIn]{nodes: func() []*SignIn { return allKept[*SignIn](g) }, check: readSignIn})),
-		newGatherer(every(checkingPermissions, time.Minute, task(func(context.Context, *App) error { g.checkPermissions(); return nil }))),
+		newGatherer(newHook(checkingPermissions, onStreamAndEvery(requests.Stream.Name, time.Minute), task(checkPermissions), false)),
 		newGatherer(every(checkingApps, appsEvery, &kindCheck[*ExternalApp]{nodes: func() []*ExternalApp { return allKept[*ExternalApp](g) }, check: readApp})),
 		newGatherer(newHook(offeringTools, onStream(checkingMCPServers), task(readOfferedTools), false)),
 		newGatherer(every(checkingMCPServers, time.Minute, &kindCheck[*Plugin]{nodes: func() []*Plugin { return allKept[*Plugin](g) }, check: reachPlugin, kept: reachKept})),
@@ -73,7 +78,9 @@ func (g *graph) gathering(l Layout, load func() error) *graph {
 		newGatherer(every(readingLoginPath, time.Hour, task(readLoginPath))),
 		newGatherer(newHook(readingRuns, onStream(readingInstallations), task(readRuns), false)),
 		newGatherer(every(readingRelease, time.Hour, task(readRelease))),
-		newGatherer(newHook(readingUpdate, Trigger{On: &hooks.On{Stream: updateWatch.Stream.Name}, Trigger: occurrence.Trigger{Schedule: occurrence.Schedule("@every " + updateReadEvery.String()), Staleness: dispatch.NeverStale, Batch: true}}, task(readUpdate), false)),
+		newGatherer(newHook(readingUpdate, onStreamAndEvery(updateWatch.Stream.Name, updateReadEvery), task(readUpdate), false)),
+	} {
+		g.hold(n)
 	}
 	return g
 }
@@ -143,14 +150,14 @@ func (gt *kindCheck[T]) gather(ctx context.Context, a *App, scheduled bool, only
 }
 
 func readApp(ctx context.Context, a *App, o *ExternalApp) error {
-	r := &appReading{KeptOpen: a.keptOpen(o), StreamsNeed: a.graph.neededRunning(o)}
+	var running *bool
 	d, err := a.FindExternalApp(o.name)
-	if err == nil && (r.KeptOpen || r.StreamsNeed) && len(a.heldBy(o.name)) == 0 && a.appScriptsTrusted(d) == nil {
-		running, err := a.running.Check(ctx, d)
+	if err == nil && (a.keptOpen(o) || o.streamsNeed()) && len(a.heldBy(o.name)) == 0 && a.appScriptsTrusted(d) == nil {
+		r, err := a.running.Check(ctx, d)
 		if err != nil {
 			return err
 		}
-		r.Running = &running
+		running = &r
 	}
-	return a.change(&appRead{Name: o.name, Reading: r})
+	return a.change(&appRead{Name: o.name, Running: running})
 }

@@ -391,3 +391,34 @@ func TestAnAppNotLoadedYetIsntTrustedOrAsked(t *testing.T) {
 		t.Fatalf("a stream the daemon hasn't loaded is shown as trusted: %+v", v)
 	}
 }
+
+func TestTheRunningDaemonOpensTheAppsItKeepsOpenAndLeavesTheRest(t *testing.T) {
+	a := testApp(t)
+	shortAppWait(t)
+	log := filepath.Join(t.TempDir(), "started")
+	addApp(t, a, "notes-app", "[ -e '"+log+"' ]\n", "echo >> '"+log+"'\n", true)
+	addApp(t, a, "other-app", "false\n", "true\n", true)
+	src := t.TempDir()
+	writeExe(t, src, "prog", "true\n")
+	desc := filepath.Join(src, "routine.yaml")
+	if err := os.WriteFile(desc, []byte("executable: ./prog\nwrites: false\nschedule: \"0 2 * * *\"\nneeds: [notes-app]\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := storeAdd(a, "backup", desc, false); err != nil {
+		t.Fatal(err)
+	}
+	backup, _ := a.Runnable("backup")
+	if err := a.Trust(backup); err != nil {
+		t.Fatal(err)
+	}
+	setEnabled(t, a, "backup", true)
+	startDaemon(t, a, "backup")
+	waitUntil(t, "the app it keeps open opened", func() bool { return starts(log) == 1 })
+	time.Sleep(200 * time.Millisecond)
+	if n := starts(log); n != 1 {
+		t.Fatalf("opened %d times", n)
+	}
+	if r := a.graph.externalApp("other-app").keeping.LastRun(); r != nil {
+		t.Fatalf("an app nothing keeps open had a run: %+v", r)
+	}
+}

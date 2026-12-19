@@ -394,8 +394,6 @@ func (c *dismissedStreamError) Apply(g *graph) error {
 
 func (a *App) DismissStreamError(name string) error { return a.change(&dismissedStreamError{name}) }
 
-func (g *graph) neededRunning(o *ExternalApp) bool {
-	return slices.ContainsFunc(installed[*Stream](g), func(s *Stream) bool {
-		return slices.ContainsFunc(needsBelow(s), func(n need) bool { return n.edge == edge{o, false} })
-	})
+func (s *Stream) needsRunning(e *ExternalApp) bool {
+	return slices.ContainsFunc(needsBelow(s), func(n need) bool { return n.edge == edge{e, false} })
 }

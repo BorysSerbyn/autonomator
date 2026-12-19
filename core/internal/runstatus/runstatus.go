@@ -141,7 +141,7 @@ const (
 	KindAutomation    Kind = "automation"
 	KindStream        Kind = "stream"
 	KindGatherer      Kind = "gatherer"
-	KindReactor       Kind = "reactor"
+	KindStatusReactor Kind = "reactor"
 	KindSignIn        Kind = "sign-in"
 	KindPlugin        Kind = "plugin"
 	KindPermission    Kind = "permission"
@@ -152,7 +152,7 @@ const (
 	KindHistory       Kind = "history"
 )
 
-var Kinds = []Kind{KindCore, KindAutomation, KindStream, KindGatherer, KindReactor, KindSignIn, KindPlugin,
+var Kinds = []Kind{KindCore, KindAutomation, KindStream, KindGatherer, KindStatusReactor, KindSignIn, KindPlugin,
 	KindPermission, KindApp, KindRemote, KindMCPConnection, KindUpdate, KindHistory}
 
 type Node struct {

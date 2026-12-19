@@ -153,7 +153,7 @@ type automation struct {
 	links
 	installationState
 	hook       *Hook
-	catchUp    *Hook
+	catchesUp  *Hook
 	action     atomic.Pointer[automationAction]
 	limit      atomic.Pointer[dispatch.Limiter]
 	catchingUp atomic.Pointer[runstatus.CatchingUp]
@@ -176,11 +176,9 @@ type automationDef struct {
 	pingID  string
 }
 
-var catchingUpAs func(n *automation) reaction
-
 func (g *graph) newAutomation(name string) *automation {
 	n := &automation{name: name, hook: &Hook{Name: name}, notes: &g.top().coreNotes}
-	n.catchUp = newStateReactor("catch up "+name, n, catchingUpAs(n))
+	n.catchesUp = newStateReactor("catch up "+name, n)
 	return n
 }
 
@@ -195,7 +193,7 @@ func readClock(_ context.Context, a *App) error {
 	return nil
 }
 
-func (n *automation) ownHooks() []*Hook { return []*Hook{n.catchUp} }
+func (n *automation) ownHooks() []*Hook { return []*Hook{n.catchesUp} }
 
 func (n *automation) hears(stream, eventType string) bool { return n.hook.hears(stream, eventType) }
 
@@ -352,7 +350,7 @@ func (n *automation) runProblems(e runstatus.Entry) []problem.Problem {
 		out = append(out, problem.Problem{What: said.T(e.Name + ": " + gapsText(e.Gaps, e.OldestGap.At)), Severity: problem.Attention,
 			Fix: said.T(said.Cmd(Hooks.Name(), "catch-up", e.Name))})
 	}
-	if run := n.catchUp.LastRun(); run != nil && run.Outcome == runstatus.OutcomeFailed {
+	if run := n.catchesUp.LastRun(); run != nil && run.Outcome == runstatus.OutcomeFailed {
 		out = append(out, problem.Problem{What: said.T(e.Name + "'s catch-up failed: " + run.Reason), Severity: problem.Attention,
 			Fix: said.T(said.Cmd(Hooks.Name(), "catch-up", e.Name))})
 	}
