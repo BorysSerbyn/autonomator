@@ -25,10 +25,14 @@ type Stream struct {
 	Interval, Timeout time.Duration
 	LineCap           int
 	Types             []string
-	Lines             Lines
+	Open              func() (Lines, error)
 }
 
 type Lines func(ctx context.Context, cursor string, w io.Writer) error
+
+func Reading(lines Lines) func() (Lines, error) {
+	return func() (Lines, error) { return lines, nil }
+}
 
 func (s Stream) lineCap() int {
 	if s.LineCap > 0 {
@@ -37,6 +41,6 @@ func (s Stream) lineCap() int {
 	return MaxLine
 }
 
-func (s Stream) prints(t string) bool { return len(s.Types) == 0 || slices.Contains(s.Types, t) }
+func (s Stream) Prints(t string) bool { return len(s.Types) == 0 || slices.Contains(s.Types, t) }
 
 func Dir(dataDir string) string { return filepath.Join(dataDir, "streams") }

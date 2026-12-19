@@ -6,8 +6,6 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"io"
-	"runtime/debug"
 	"strings"
 	"sync"
 	"time"
@@ -154,7 +152,12 @@ func (r *Runner) poll(ctx context.Context, run Run) {
 		if !r.awake(ctx) {
 			return
 		}
-		evs, cursor, err := r.readPoll(ctx, stream, r.cursor(stream.Name))
+		cursor := r.cursor(stream.Name)
+		lines, err := stream.Open()
+		var evs []occurrence.Observed
+		if err == nil {
+			evs, cursor, err = r.readPoll(ctx, stream, lines, cursor)
+		}
 		last = time.Now()
 		if ctx.Err() != nil {
 			return
@@ -170,18 +173,21 @@ func (r *Runner) live(ctx context.Context, run Run) {
 		if !r.awake(ctx) {
 			return
 		}
+		lines, err := stream.Open()
 		started := time.Now()
-		r.mu.Lock()
-		r.state.Of(stream.Name).StartedAt = &started
-		r.mu.Unlock()
-		err := r.readLive(ctx, stream, r.cursor(stream.Name),
-			func(ev occurrence.Observed) { r.handle(ctx, stream.Name, []occurrence.Observed{ev}, nil, nil) },
-			func(c string) { r.update(stream.Name, func(ws *StreamState) { ws.Cursor = c }) },
-			func(err error) { r.handle(ctx, stream.Name, nil, nil, err) })
 		if err == nil {
-			err = errors.New("it ended")
+			r.mu.Lock()
+			r.state.Of(stream.Name).StartedAt = &started
+			r.mu.Unlock()
+			err = r.readLive(ctx, stream, lines, r.cursor(stream.Name),
+				func(ev occurrence.Observed) { r.handle(ctx, stream.Name, []occurrence.Observed{ev}, nil, nil) },
+				func(c string) { r.update(stream.Name, func(ws *StreamState) { ws.Cursor = c }) },
+				func(err error) { r.handle(ctx, stream.Name, nil, nil, err) })
+			if err == nil {
+				err = errors.New("it ended")
+			}
+			err = fmt.Errorf("it stopped: %w", err)
 		}
-		err = fmt.Errorf("it stopped: %w", err)
 		if ctx.Err() != nil {
 			return
 		}
@@ -199,11 +205,11 @@ func (r *Runner) live(ctx context.Context, run Run) {
 	}
 }
 
-func (r *Runner) readPoll(ctx context.Context, stream Stream, cursor string) ([]occurrence.Observed, string, error) {
+func (r *Runner) readPoll(ctx context.Context, stream Stream, lines Lines, cursor string) ([]occurrence.Observed, string, error) {
 	ctx, cancel := context.WithTimeout(ctx, stream.Timeout)
 	defer cancel()
 	out := &limited{max: MaxPollOutput}
-	err := r.read(ctx, stream, cursor, out)
+	err := lines(ctx, cursor, out)
 	if errors.Is(ctx.Err(), context.DeadlineExceeded) {
 		return nil, cursor, fmt.Errorf("its poll took longer than %s (its timeout)", stream.Timeout)
 	}
@@ -233,7 +239,7 @@ func (r *Runner) readPoll(ctx context.Context, stream Stream, cursor string) ([]
 	return events, next, nil
 }
 
-func (r *Runner) readLive(ctx context.Context, stream Stream, cursor string, event func(occurrence.Observed), setCursor func(string), skipped func(error)) error {
+func (r *Runner) readLive(ctx context.Context, stream Stream, lines Lines, cursor string, event func(occurrence.Observed), setCursor func(string), skipped func(error)) error {
 	undeclared := r.undeclared(stream)
 	lw := &lineWriter{fn: func(raw []byte) {
 		ev, c, err := ParseLine(raw, time.Now())
@@ -247,22 +253,12 @@ func (r *Runner) readLive(ctx context.Context, stream Stream, cursor string, eve
 			event(*ev)
 		}
 	}, skipped: skipped, max: stream.lineCap()}
-	err := r.read(ctx, stream, cursor, lw)
+	err := lines(ctx, cursor, lw)
 	lw.flush()
 	if ctx.Err() != nil {
 		return nil
 	}
 	return err
-}
-
-func (r *Runner) read(ctx context.Context, stream Stream, cursor string, w io.Writer) (err error) {
-	defer func() {
-		if p := recover(); p != nil {
-			r.Log("stream %s: panicked: %v\n%s", stream.Name, p, debug.Stack())
-			err = fmt.Errorf("it panicked: %v", p)
-		}
-	}()
-	return stream.Lines(ctx, cursor, w)
 }
 
 type undeclared struct {
@@ -276,7 +272,7 @@ func (r *Runner) undeclared(stream Stream) *undeclared {
 }
 
 func (u *undeclared) keep(ev occurrence.Observed) bool {
-	if u.stream.prints(ev.Type) {
+	if u.stream.Prints(ev.Type) {
 		return true
 	}
 	if !u.logged[ev.Type] {

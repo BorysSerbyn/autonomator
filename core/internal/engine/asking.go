@@ -1,7 +1,6 @@
 package engine
 
 import (
-	"bytes"
 	"context"
 	"encoding/json"
 	"errors"
@@ -40,17 +39,11 @@ func (a *App) Changed() error {
 func (a *App) WatchStatus(ctx context.Context, v StatusQuery, each func(*runstatus.Status)) error {
 	ctx, stop := context.WithCancel(ctx)
 	defer stop()
-	var last []byte
-	show := func(s *runstatus.Status) {
-		if b, err := json.Marshal(s); err == nil && !bytes.Equal(b, last) {
-			last = b
-			each(s)
-		}
-	}
+	show := changes(func(s *runstatus.Status) error { each(s); return nil })
 	var refused atomic.Pointer[error]
 	l := serve.NewLink(a.Layout.DaemonSocket(), nil, func(st remote.LinkState) {
 		if st.State != serve.Connected {
-			show(daemonDown())
+			_ = show(daemonDown())
 			return
 		}
 		go func() {
@@ -62,7 +55,7 @@ func (a *App) WatchStatus(ctx context.Context, v StatusQuery, each func(*runstat
 		}()
 	}, func(m remote.Message) {
 		if m.Type == "status" && m.Status != nil {
-			show(m.Status)
+			_ = show(m.Status)
 		}
 	})
 	l.MinBackoff, l.MaxBackoff = watchRetry, watchRetry

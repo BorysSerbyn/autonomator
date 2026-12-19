@@ -1,23 +1,27 @@
 package engine
 
 import (
+	"context"
 	"encoding/json"
+	"io"
 	"sync"
 	"time"
 
 	"github.com/BorysSerbyn/autonomator/core/internal/runstatus"
+	"github.com/BorysSerbyn/autonomator/core/internal/streams"
 )
 
 type judging struct {
 	mu      sync.Mutex
 	live    *graph
+	ready   <-chan struct{}
 	latest  *runstatus.Status
 	own     *runstatus.Status
 	changed chan struct{}
 }
 
-func newJudging(live *graph) *judging {
-	return &judging{live: live, changed: make(chan struct{})}
+func newJudging(live *graph, ready <-chan struct{}) *judging {
+	return &judging{live: live, ready: ready, changed: make(chan struct{})}
 }
 
 func (j *judging) judge() (*runstatus.Status, error) {
@@ -108,4 +112,32 @@ func (j *judging) now() (*runstatus.Status, <-chan struct{}) {
 	j.mu.Lock()
 	defer j.mu.Unlock()
 	return j.latest, j.changed
+}
+
+func (j *judging) each(ctx context.Context, v StatusQuery, each func(*runstatus.Status) error) error {
+	select {
+	case <-ctx.Done():
+		return nil
+	case <-j.ready:
+	}
+	var sent *runstatus.Status
+	for {
+		_, changed := j.now()
+		if st, err := j.view(v, sent); err == nil && st != nil {
+			if err := each(st); err != nil {
+				return err
+			}
+			sent = st
+		}
+		select {
+		case <-ctx.Done():
+			return nil
+		case <-changed:
+		}
+	}
+}
+
+func (j *judging) statusLines(ctx context.Context, _ string, w io.Writer) error {
+	events := streams.NewEmitter(w)
+	return j.each(ctx, StatusQuery{Detail: runstatus.DetailAll}.normal(), changes(func(st *runstatus.Status) error { return events.Emit("status", st) }))
 }

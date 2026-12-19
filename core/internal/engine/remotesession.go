@@ -5,8 +5,8 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
-	"fmt"
 	"io"
+	"strconv"
 	"strings"
 	"time"
 
@@ -29,7 +29,7 @@ func (g *graph) holdRemotes() {
 		n.stream = ownStream("follow "+name, func(ctx context.Context, _ string, w io.Writer) error {
 			return remote.Follow(ctx, w, RemoteTransport(def, true), otherApps)
 		})
-		n.stream.Key = fmt.Sprint(def, otherApps)
+		n.stream.Key = strings.Join([]string{def.Destination, def.Command, strconv.FormatBool(otherApps)}, "\x00")
 		n.hook = newHook("reach "+name, Trigger{On: &hooks.On{Stream: n.stream.Stream.Name}, Trigger: occurrence.Trigger{Staleness: dispatch.NeverStale, Batch: true}}, hearing{n}, false)
 		if kept, ok := known(g, n); ok && kept.stream.Key != n.stream.Key {
 			g.mu.Lock()

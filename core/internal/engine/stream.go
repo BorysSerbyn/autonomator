@@ -293,32 +293,34 @@ func (a *App) StreamStates() map[string]*streams.StreamState {
 	return nil
 }
 
-func (a *App) programLines(parsed streams.Definition) streams.Lines {
-	return func(ctx context.Context, cursor string, w io.Writer) error {
+func (a *App) openProgram(parsed streams.Definition) func() (streams.Lines, error) {
+	return func() (streams.Lines, error) {
 		rec := a.graph.trustRecord(parsed.Name)
 		sum, err := programs.Checksum(parsed.Executable)
 		if err != nil {
-			return fmt.Errorf("its executable can't be read: %w", err)
+			return nil, fmt.Errorf("its executable can't be read: %w", err)
 		}
 		if rec == nil || rec.Stream == nil || rec.Stream.Executable != sum {
-			return said.Errorf("its executable isn't the one you trusted: review it with `%s`", said.Cmd("streams", "trust", parsed.Name))
+			return nil, said.Errorf("its executable isn't the one you trusted: review it with `%s`", said.Cmd("streams", "trust", parsed.Name))
 		}
 		vars := map[string]string{}
 		if err := a.secretEnv(Streams.Noun(), parsed.Name, parsed.Secrets, vars); err != nil {
-			return err
+			return nil, err
 		}
 		home, err := os.UserHomeDir()
 		if err != nil {
-			return err
+			return nil, err
 		}
 		dir := a.Layout.StreamData(parsed.Name)
 		if err := os.MkdirAll(dir, 0o700); err != nil {
-			return err
+			return nil, err
 		}
-		env := append(programs.Environment(home, a.Layout.Config(), vars), streams.CursorEnv+"="+cursor, streams.NameEnv+"="+parsed.Name)
-		_, err = programs.Exec(ctx, programs.Invocation{Executable: parsed.Executable, Args: parsed.Args, Dir: dir, Env: env,
-			Stdout: w, Log: logWriter{"stream " + parsed.Name}, StopGrace: parsed.StopGrace})
-		return err
+		return func(ctx context.Context, cursor string, w io.Writer) error {
+			env := append(programs.Environment(home, a.Layout.Config(), vars), streams.CursorEnv+"="+cursor, streams.NameEnv+"="+parsed.Name)
+			_, err := programs.Exec(ctx, programs.Invocation{Executable: parsed.Executable, Args: parsed.Args, Dir: dir, Env: env,
+				Stdout: w, Log: logWriter{"stream " + parsed.Name}, StopGrace: parsed.StopGrace})
+			return err
+		}, nil
 	}
 }
 

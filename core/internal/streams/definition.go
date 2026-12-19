@@ -20,19 +20,13 @@ type EventType struct {
 
 const MaxLabel = 80
 
-func (d Definition) Stream(lines Lines) Stream {
-	return Stream{Name: d.Name, Mode: d.Mode, Interval: d.Interval, Timeout: d.Timeout, Types: d.Types(), Lines: lines}
+func (d Definition) Stream(open func() (Lines, error)) Stream {
+	return Stream{Name: d.Name, Mode: d.Mode, Interval: d.Interval, Timeout: d.Timeout, Types: d.Types(), Open: open}
 }
 
 func (d Definition) Declared() bool { return len(d.Events) > 0 }
 
-func (d Definition) Declares(t string) bool {
-	if !d.Declared() {
-		return true
-	}
-	_, ok := d.Label(t)
-	return ok
-}
+func (d Definition) Declares(t string) bool { return d.Stream(nil).Prints(t) }
 
 func (d Definition) Label(t string) (string, bool) {
 	for _, e := range d.Events {

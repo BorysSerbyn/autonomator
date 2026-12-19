@@ -1,6 +1,8 @@
 package engine
 
 import (
+	"bytes"
+	"encoding/json"
 	"fmt"
 	"slices"
 	"time"
@@ -96,4 +98,16 @@ func (g *graph) statuses(now time.Time, qs ...StatusQuery) (out []*runstatus.Sta
 		return nil
 	})
 	return out, err
+}
+
+func changes(each func(*runstatus.Status) error) func(*runstatus.Status) error {
+	var last []byte
+	return func(s *runstatus.Status) error {
+		b, err := json.Marshal(s)
+		if err != nil || bytes.Equal(b, last) {
+			return err
+		}
+		last = b
+		return each(s)
+	}
 }

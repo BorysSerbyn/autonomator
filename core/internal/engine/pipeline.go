@@ -127,7 +127,7 @@ func streamRuns(a *App, listening map[string][]*automation) ([]streams.Run, erro
 		}
 		if r := o.review(); r.Trusted {
 			b, _ := json.Marshal(r.Approval)
-			want = append(want, streams.Run{Stream: found.Stream(a.programLines(found)), Key: string(b) + found.Mode})
+			want = append(want, streams.Run{Stream: found.Stream(a.openProgram(found)), Key: string(b) + found.Mode})
 		}
 	}
 	return want, nil
