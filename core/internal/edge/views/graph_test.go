@@ -140,7 +140,7 @@ func TestEachRemoteIsDrawnWithItsAutomationsAroundItBeyondTheFirstRing(t *testin
 	around := apart("remote:up", "automation:up:x")
 	for _, key := range []string{"automation:up:y", "automation:up:z"} {
 		if math.Abs(apart("remote:up", key)-around) > 0.001 || apart("core", key) < ring {
-			t.Fatalf("%s isn't on up's circle, on the far side from the app", key)
+			t.Fatalf("%s isn't on up's circle, clear of its spoke", key)
 		}
 	}
 	for i, a := range s.Nodes {
@@ -156,5 +156,14 @@ func TestEachRemoteIsDrawnWithItsAutomationsAroundItBeyondTheFirstRing(t *testin
 		if (n.Drawn != nil) == (n.Target.Section == "routines") {
 			t.Fatalf("with routines hidden, %s is drawn: %v", n.Key, n.Drawn != nil)
 		}
+	}
+	s = views.StatusAt(status(), runstatus.DetailGraph, views.Hiding{Hide: []string{"remote"}})
+	for _, n := range s.Nodes {
+		if n.Drawn != nil && n.Target.Remote != "" {
+			t.Fatalf("with remotes hidden, what they run is drawn: %s", n.Key)
+		}
+	}
+	if edges := s.Nodes[0].Drawn.Edges; len(edges) != 2 || edges[0].To != "automation:a" || edges[1].To != "automation:b" {
+		t.Fatalf("with remotes hidden, the app's edges are %+v", s.Nodes[0].Drawn.Edges)
 	}
 }

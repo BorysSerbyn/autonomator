@@ -32,8 +32,8 @@ An Obsidian-like graph of the app's tree, the one the daemon already models, ope
 
 ## Remotes as sub-centres (decided)
 - The app stays the centre; each remote is a sub-centre with its routines and hooks on a circle around it, one layer and no other kinds, to keep the drawing quiet.
-- **No protocol change, nothing new in the daemon.** The status's `routines` already list every remote's automations with their remote, qualified names, verdicts and targets; the edge adds them as nodes below their remote at `--detail graph`, keyed `automation:<remote>:<name>`. A remote that's down, or runs nothing, is its node alone.
-- **The layout**: each remote and its automations stay out of autog's; the turn is the app's widest row followed by each remote's wedge, as wide as its circle across its spoke; the remotes sit on a ring a layer past the first, each with its automations over the far half of a circle around it.
+- **No protocol change, nothing new in the daemon.** The status's `routines` already list every remote's automations with their remote, qualified names, verdicts and targets; the edge adds them as nodes below their remote at `--detail graph`, keyed `automation:<remote>:<name>`. A remote that's down, or runs nothing, is its node alone; hiding remotes hides what they run too.
+- **The layout**: each remote and its automations stay out of autog's; the turn is the app's widest row followed by each remote's wedge, as wide as its circle; the remotes sit on a ring a layer past the first, each with its automations around it, the place facing the app left empty for the spoke.
 - The legend, pointing, clicking and the health dots work as for the app's own: a remote's routine hides with Routine, and opens on its remote.
 - The frontends draw it as given; the windows app's test drawing has a remote in it.
 

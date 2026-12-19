@@ -2430,8 +2430,10 @@ components:
           description: |-
             Nodes are every node at and below the one asked about, with detail all
             or graph: each with its own verdict, its own problems and what below it
-            stops it. With detail graph, a remote that isn't down also has its
-            automations below it, as Entries give them, their names qualified.
+            stops it. With detail graph, a remote that isn't down, and whose kind isn't hidden,
+            also has its automations below it, as Entries give them, their names
+            qualified; those carry their entry's Health, Problems and Target, and no
+            Held, Notifies or Unmet.
           items:
             $ref: '#/components/schemas/RunStatusNode'
           type: array
@@ -2836,7 +2838,9 @@ components:
         health:
           description: |-
             Health is its own verdict: the worst of its own problems (and its runs',
-            for an automation), not counting what's below it.
+            for an automation), not counting what's below it; for a remote's
+            automation, added with detail graph, its entry's, which counts what it
+            needs.
           enum:
             - ok
             - error
@@ -2883,7 +2887,9 @@ components:
             notification: a routine, hook or stream, or something one needs.
           type: boolean
         problems:
-          description: Problems are its own, each with its fix.
+          description: |-
+            Problems are its own, each with its fix; for a remote's automation,
+            added with detail graph, its entry's, which include what it needs.
           items:
             $ref: '#/components/schemas/RunStatusReason'
           type: array

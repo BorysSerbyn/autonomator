@@ -85,7 +85,7 @@ type Status struct {
 	Entries                 []Entry    `json:"routines" desc:"Entries are everything that runs, here and on the remotes, in the\norder of what matters most: those running, then those with a problem,\nthen the rest, each this core's own first, then by name. Each has its\nlast run, its health and summary; one that listens to a stream has\nStream."`
 	Reasons                 []Reason   `json:"reasons,omitempty" desc:"Reasons are the problems that make health error or attention, each\nonce however many things it holds up, in words for frontends to show as\nthey are; empty when it's neither."`
 	Remotes                 []Remote   `json:"remotes,omitempty"`
-	Nodes                   []Node     `json:"nodes,omitempty" desc:"Nodes are every node at and below the one asked about, with detail all\nor graph: each with its own verdict, its own problems and what below it\nstops it. With detail graph, a remote that isn't down also has its\nautomations below it, as Entries give them, their names qualified."`
+	Nodes                   []Node     `json:"nodes,omitempty" desc:"Nodes are every node at and below the one asked about, with detail all\nor graph: each with its own verdict, its own problems and what below it\nstops it. With detail graph, a remote that isn't down, and whose kind isn't hidden,\nalso has its automations below it, as Entries give them, their names\nqualified; those carry their entry's Health, Problems and Target, and no\nHeld, Notifies or Unmet."`
 	Graph                   *Graph     `json:"graph,omitempty" desc:"Graph is how to draw Nodes, with detail graph: each node's Drawn is its\nplace in it."`
 }
 
@@ -165,10 +165,10 @@ type Node struct {
 	Key      string   `json:"key" desc:"Key names it in the tree, unique there: its kind and name\n(\"automation:standup\", \"sign-in:google\"), or its kind alone for one\nof a kind (core for the app, mcp connection, update, history)."`
 	Kind     Kind     `json:"kind" jsonschema:"enum=core,enum=automation,enum=stream,enum=gatherer,enum=reactor,enum=sign-in,enum=plugin,enum=permission,enum=app,enum=remote,enum=mcp connection,enum=update,enum=history" desc:"Kind is what it is: core (the app), automation, stream, gatherer, reactor\n(a status reactor), sign-in, plugin, permission, app (another app one\nneeds), remote, mcp connection, update (the app's own) or history (of runs)."`
 	Name     string   `json:"name"`
-	Health   Health   `json:"health" jsonschema:"enum=ok,enum=error,enum=attention,enum=none" desc:"Health is its own verdict: the worst of its own problems (and its runs',\nfor an automation), not counting what's below it."`
+	Health   Health   `json:"health" jsonschema:"enum=ok,enum=error,enum=attention,enum=none" desc:"Health is its own verdict: the worst of its own problems (and its runs',\nfor an automation), not counting what's below it; for a remote's\nautomation, added with detail graph, its entry's, which counts what it\nneeds."`
 	Held     bool     `json:"held,omitempty" desc:"Held is true while its verdict is passing: a run of it is going, I\npaused it, or the daemon hasn't gathered everything once since it started. A\nchange in it then isn't one to tell."`
 	Notifies bool     `json:"notifies,omitempty" desc:"Notifies is true when its turning red, and its recovering, are told in a\nnotification: a routine, hook or stream, or something one needs."`
-	Problems []Reason `json:"problems,omitempty" desc:"Problems are its own, each with its fix."`
+	Problems []Reason `json:"problems,omitempty" desc:"Problems are its own, each with its fix; for a remote's automation,\nadded with detail graph, its entry's, which include what it needs."`
 	Unmet    []string `json:"unmet,omitempty" desc:"Unmet are the keys of the nodes below it whose problems stop it."`
 	Below    []string `json:"below,omitempty" desc:"Below are the keys of the nodes directly below it."`
 	Target   Target   `json:"target" desc:"Target is what choosing it shows."`

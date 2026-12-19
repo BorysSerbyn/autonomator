@@ -8,10 +8,11 @@ import (
 	"github.com/BorysSerbyn/autonomator/core/internal/runstatus"
 )
 
-func withRemoteAutomations(s *runstatus.Status) []runstatus.Node {
+func withRemoteAutomations(s *runstatus.Status, h Hiding) []runstatus.Node {
 	nodes := slices.Clone(s.Nodes)
 	for i, n := range s.Nodes {
-		if n.Kind != runstatus.KindRemote || slices.ContainsFunc(s.Remotes, func(r runstatus.Remote) bool { return r.Name == n.Name && r.Down() }) {
+		hidden := i > 0 && h.hides(graphKind(n).Word)
+		if n.Kind != runstatus.KindRemote || hidden || slices.ContainsFunc(s.Remotes, func(r runstatus.Remote) bool { return r.Name == n.Name && r.Down() }) {
 			continue
 		}
 		var automations []runstatus.Node
@@ -37,42 +38,28 @@ type hub struct {
 	reach, spread float64
 }
 
-func hubsOf(nodes []runstatus.Node, below map[string][]string) []hub {
+func hubsOf(nodes []runstatus.Node, below map[string][]string) ([]hub, map[string]bool) {
 	var hubs []hub
+	apart := map[string]bool{}
 	for _, n := range nodes[1:] {
 		if _, drawn := below[n.Key]; drawn && n.Kind == runstatus.KindRemote {
 			hubs = append(hubs, newHub(n.Key, below[n.Key]))
+			apart[n.Key] = true
+			for _, k := range below[n.Key] {
+				apart[k] = true
+			}
 		}
 	}
-	return hubs
+	return hubs, apart
 }
 
 func newHub(key string, around []string) hub {
 	h := hub{key: key, around: around, reach: iconSize + layerSpacing, spread: iconSize + iconSpacing}
-	if k := float64(len(around)); k > 0 {
-		h.reach = max(h.reach, (iconSize+iconSpacing)/(2*math.Sin(math.Pi/(2*k))))
-		h.spread += 2 * h.reach * math.Cos(math.Pi/(2*k))
+	if k := float64(len(around)); k > 1 {
+		h.reach = max(h.reach, (iconSize+iconSpacing)/(2*math.Sin(math.Pi/(k+1))))
+		h.spread += 2 * h.reach
 	}
 	return h
-}
-
-func apartFrom(hubs []hub) map[string]bool {
-	apart := map[string]bool{}
-	for _, h := range hubs {
-		apart[h.key] = true
-		for _, k := range h.around {
-			apart[k] = true
-		}
-	}
-	return apart
-}
-
-func spreads(hubs []hub) float64 {
-	var total float64
-	for _, h := range hubs {
-		total += h.spread
-	}
-	return total
 }
 
 func (r rings) hubbed(hubs []hub, at map[string]runstatus.Point) {
@@ -83,14 +70,15 @@ func (r rings) hubbed(hubs []hub, at map[string]runstatus.Point) {
 	for _, h := range hubs {
 		radius = max(radius, h.spread/2/math.Sin(min(math.Pi*h.spread/r.turn, math.Pi/2)))
 	}
-	x := r.hubsFrom
-	for _, h := range hubs {
+	x := r.left - (iconSize+iconSpacing)/2
+	for _, h := range slices.Backward(hubs) {
+		x -= h.spread
 		angle := r.angle(x + h.spread/2)
-		x += h.spread
 		centre := polar(runstatus.Point{}, radius, angle)
 		at[h.key] = centre
+		slot := 2 * math.Pi / float64(len(h.around)+1)
 		for j, key := range h.around {
-			at[key] = polar(centre, h.reach, angle-math.Pi/2+(float64(j)+0.5)*math.Pi/float64(len(h.around)))
+			at[key] = polar(centre, h.reach, angle+math.Pi+float64(j+1)*slot)
 		}
 	}
 }
