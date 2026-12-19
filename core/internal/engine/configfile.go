@@ -6,11 +6,13 @@ import (
 
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/problem"
 	"github.com/BorysSerbyn/autonomator/core/internal/said"
+	"github.com/BorysSerbyn/autonomator/core/internal/settings"
 )
 
 type configFile struct {
 	kindless
 	unreadable atomic.Pointer[string]
+	settings   atomic.Pointer[map[string]any]
 }
 
 func (*configFile) Name() string { return "config" }
@@ -40,4 +42,18 @@ func (n *configFile) Problems() []problem.Problem {
 		return []problem.Problem{{What: said.T("the config file can't be read: " + err.Error()), Severity: problem.Error}}
 	}
 	return nil
+}
+
+func (a *App) Settings() (settings.Values, error) {
+	return a.settingsWith(nil).Values()
+}
+
+func (a *App) settingsWith(defs []settings.Setting) settings.Store {
+	st := settings.Store{Path: a.Layout.Config(), Extra: defs}
+	if a.graph != nil {
+		if saved := a.graph.config().settings.Load(); saved != nil {
+			st.Loaded = *saved
+		}
+	}
+	return st
 }

@@ -14,7 +14,6 @@ import (
 type graph struct {
 	app         *App
 	ownRuns     []streams.Run
-	settings    atomic.Pointer[map[string]any]
 	loading     sync.Mutex
 	judging     sync.Mutex
 	mu          sync.Mutex

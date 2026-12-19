@@ -248,3 +248,14 @@ func (g *graph) keepTold(f notifications.File) {
 		})
 	}
 }
+
+func (a *App) notificationKeep() notifications.Keep {
+	vals, err := a.Settings()
+	if err != nil {
+		return notifications.DefaultKeep
+	}
+	return notifications.Keep{
+		Count: vals.Int("notifications.max-kept"),
+		For:   time.Duration(vals.Int("notifications.retention-days")) * 24 * time.Hour,
+	}
+}

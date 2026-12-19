@@ -4,10 +4,6 @@ import (
 	"context"
 	"fmt"
 	"os"
-	"time"
-
-	"github.com/BorysSerbyn/autonomator/core/internal/notifications"
-	"github.com/BorysSerbyn/autonomator/core/internal/settings"
 
 	sdk "github.com/modelcontextprotocol/go-sdk/mcp"
 
@@ -108,31 +104,6 @@ func (h *host) AppName() string { return product.Name }
 
 func (h *host) Secret(name string) (string, error) { return h.a.Plugins.Secret(h.plugin.Plugin, name) }
 
-func (a *App) Settings() (settings.Values, error) {
-	return a.settingsWith(nil).Values()
-}
-
-func (a *App) settingsWith(defs []settings.Setting) settings.Store {
-	st := settings.Store{Path: a.Layout.Config(), Extra: defs}
-	if a.graph != nil {
-		if saved := a.graph.settings.Load(); saved != nil {
-			st.Loaded = *saved
-		}
-	}
-	return st
-}
-
 func (a *App) Memories() memory.Store {
 	return memory.Store{Dir: a.Layout.Memories()}
-}
-
-func (a *App) notificationKeep() notifications.Keep {
-	vals, err := a.Settings()
-	if err != nil {
-		return notifications.DefaultKeep
-	}
-	return notifications.Keep{
-		Count: vals.Int("notifications.max-kept"),
-		For:   time.Duration(vals.Int("notifications.retention-days")) * 24 * time.Hour,
-	}
 }

@@ -454,7 +454,7 @@ func (g *graph) installWith(d definitions) error {
 		g.installed, g.installing = g.installing, nil
 		g.mu.Unlock()
 	}()
-	g.settings.Store(&d.settings)
+	g.config().settings.Store(&d.settings)
 	for _, held := range alwaysHeld {
 		held(g, d)
 	}
