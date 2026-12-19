@@ -42,6 +42,42 @@
         "section": "hooks",
         "review": true
       }
+    },
+    {
+      "name": "lab:sync",
+      "remote": "lab",
+      "section": "routines",
+      "sectionTitle": "Routine",
+      "noun": "routine",
+      "icon": "clock",
+      "enabled": true,
+      "health": "ok",
+      "summary": "All good",
+      "target": {
+        "action": "show-run",
+        "routine": "lab:sync",
+        "section": "routines",
+        "remote": "lab",
+        "review": true
+      }
+    },
+    {
+      "name": "lab:watch",
+      "remote": "lab",
+      "section": "hooks",
+      "sectionTitle": "Hook",
+      "noun": "hook",
+      "icon": "bolt",
+      "enabled": true,
+      "health": "ok",
+      "summary": "All good",
+      "target": {
+        "action": "show-run",
+        "routine": "lab:watch",
+        "section": "hooks",
+        "remote": "lab",
+        "review": true
+      }
     }
   ],
   "reasons": [
@@ -51,6 +87,16 @@
       "fix": "read it from the Claude Code status line instead: `autono usage statusline install`",
       "health": "error",
       "setup": true
+    }
+  ],
+  "remotes": [
+    {
+      "name": "lab",
+      "destination": "lab",
+      "version": "6.6.0",
+      "state": "connected",
+      "text": "connected · 6.6.0",
+      "stateText": "connected · 6.6.0"
     }
   ],
   "nodes": [
@@ -93,7 +139,8 @@
         "mcp connection",
         "reactor:log status changes",
         "reactor:notify of status changes",
-        "update"
+        "update",
+        "remote:lab"
       ],
       "target": {
         "action": "show-app"
@@ -101,8 +148,8 @@
       "drawn": {
         "icon": "home",
         "title": "Autonomator",
-        "x": 230.51633211513092,
-        "y": 326.5163321151309,
+        "x": 273.8047193340138,
+        "y": 406.395931629929,
         "label": "Autonomator",
         "summary": "the plan's usage can't be read: no Claude plan in tests",
         "edges": [
@@ -110,12 +157,12 @@
             "to": "automation:backup",
             "points": [
               {
-                "x": 234.65743683677124,
-                "y": 311.0615188945058
+                "x": 277.4384868881299,
+                "y": 390.8140275947139
               },
               {
-                "x": 281.896139630424,
-                "y": 134.76427998494796
+                "x": 325.80391498923143,
+                "y": 183.41896226099433
               }
             ]
           },
@@ -123,12 +170,12 @@
             "to": "automation:meet",
             "points": [
               {
-                "x": 230.51633211513092,
-                "y": 310.5163321151309
+                "x": 273.8047193340138,
+                "y": 390.395931629929
               },
               {
-                "x": 230.51633211513092,
-                "y": 128
+                "x": 273.8047193340138,
+                "y": 177.43601108105995
               }
             ]
           },
@@ -136,12 +183,12 @@
             "to": "gatherer:check MCP servers",
             "points": [
               {
-                "x": 238.51633211513092,
-                "y": 312.6599256545799
+                "x": 280.8823464983282,
+                "y": 392.04646495959736
               },
               {
-                "x": 329.7744981726964,
-                "y": 154.59614543731894
+                "x": 375.0855289100108,
+                "y": 201.0551348325681
               }
             ]
           },
@@ -149,12 +196,12 @@
             "to": "gatherer:check permissions",
             "points": [
               {
-                "x": 241.8300406141157,
-                "y": 315.2026236161462
+                "x": 283.9563151888201,
+                "y": 394.028834088441
               },
               {
-                "x": 370.8885767300208,
-                "y": 186.14408750024106
+                "x": 419.0740056065563,
+                "y": 229.42282722247808
               }
             ]
           },
@@ -162,12 +209,12 @@
             "to": "gatherer:check plan usage",
             "points": [
               {
-                "x": 244.37273857568195,
-                "y": 318.5163321151309
+                "x": 286.49974122143425,
+                "y": 396.6575324145592
               },
               {
-                "x": 402.4365187929429,
-                "y": 227.25816605756546
+                "x": 455.4704195033855,
+                "y": 267.0394872159143
               }
             ]
           },
@@ -175,12 +222,12 @@
             "to": "gatherer:check sign-ins",
             "points": [
               {
-                "x": 245.971145335756,
-                "y": 322.3752273934906
+                "x": 288.37970007605014,
+                "y": 399.7951789176038
               },
               {
-                "x": 422.2683842453139,
-                "y": 275.1365245998378
+                "x": 482.37262137763526,
+                "y": 311.939193093884
               }
             ]
           },
@@ -188,12 +235,12 @@
             "to": "gatherer:check the MCP connection",
             "points": [
               {
-                "x": 246.51633211513092,
-                "y": 326.5163321151309
+                "x": 289.4979413512832,
+                "y": 403.27779392984405
               },
               {
-                "x": 429.03266423026184,
-                "y": 326.5163321151309
+                "x": 498.3746484733741,
+                "y": 361.77539662543654
               }
             ]
           },
@@ -201,12 +248,12 @@
             "to": "gatherer:check the SSH agent",
             "points": [
               {
-                "x": 245.971145335756,
-                "y": 330.65743683677124
+                "x": 289.7960235265295,
+                "y": 406.9233690408405
               },
               {
-                "x": 422.2683842453139,
-                "y": 377.896139630424
+                "x": 502.6402029209636,
+                "y": 413.9435583609791
               }
             ]
           },
@@ -214,12 +261,12 @@
             "to": "gatherer:check the apps",
             "points": [
               {
-                "x": 244.37273857568195,
-                "y": 334.5163321151309
+                "x": 289.2583682324585,
+                "y": 410.54137922018964
               },
               {
-                "x": 402.43651879294293,
-                "y": 425.7744981726963
+                "x": 494.9463583326404,
+                "y": 465.7172660615274
               }
             ]
           },
@@ -227,12 +274,12 @@
             "to": "gatherer:check the backend",
             "points": [
               {
-                "x": 241.8300406141157,
-                "y": 337.83004061411566
+                "x": 287.91307440768225,
+                "y": 413.9427400358244
               },
               {
-                "x": 370.8885767300208,
-                "y": 466.88857673002076
+                "x": 475.69521038041194,
+                "y": 514.3907224431375
               }
             ]
           },
@@ -240,12 +287,12 @@
             "to": "gatherer:check the data folder",
             "points": [
               {
-                "x": 238.51633211513092,
-                "y": 340.3727385756819
+                "x": 285.83044979214935,
+                "y": 416.94968958377035
               },
               {
-                "x": 329.77449817269644,
-                "y": 498.4365187929428
+                "x": 445.89286247381625,
+                "y": 557.4201555426487
               }
             ]
           },
@@ -253,12 +300,12 @@
             "to": "gatherer:read the clock",
             "points": [
               {
-                "x": 234.65743683677127,
-                "y": 341.97114533575603
+                "x": 283.11933650434935,
+                "y": 419.40507867998923
               },
               {
-                "x": 281.89613963042405,
-                "y": 518.2683842453139
+                "x": 407.0968447879612,
+                "y": 592.5567613168253
               }
             ]
           },
@@ -266,12 +313,12 @@
             "to": "gatherer:read the installations",
             "points": [
               {
-                "x": 230.51633211513092,
-                "y": 342.5163321151309
+                "x": 279.92142273499513,
+                "y": 421.18058379034267
               },
               {
-                "x": 230.51633211513092,
-                "y": 525.0326642302618
+                "x": 361.33471462836894,
+                "y": 617.9642306293647
               }
             ]
           },
@@ -279,12 +326,12 @@
             "to": "gatherer:read the latest release",
             "points": [
               {
-                "x": 226.37522739349058,
-                "y": 341.97114533575603
+                "x": 276.4038378394239,
+                "y": 422.1834134745689
               },
               {
-                "x": 179.13652459983786,
-                "y": 518.2683842453139
+                "x": 310.9980922400006,
+                "y": 632.3147184308957
               }
             ]
           },
@@ -292,12 +339,12 @@
             "to": "gatherer:read the login shell's PATH",
             "points": [
               {
-                "x": 222.51633211513092,
-                "y": 340.3727385756819
+                "x": 272.7504178239639,
+                "y": 422.36115785212536
               },
               {
-                "x": 131.25816605756552,
-                "y": 498.43651879294293
+                "x": 258.71766996054066,
+                "y": 634.8582395911042
               }
             ]
           },
@@ -305,12 +352,12 @@
             "to": "gatherer:read the runs",
             "points": [
               {
-                "x": 219.20262361614616,
-                "y": 337.83004061411566
+                "x": 269.1520977093813,
+                "y": 421.70452764713457
               },
               {
-                "x": 90.14408750024106,
-                "y": 466.8885767300208
+                "x": 207.22572698902547,
+                "y": 625.4618646183114
               }
             ]
           },
@@ -318,12 +365,12 @@
             "to": "gatherer:read the streams",
             "points": [
               {
-                "x": 216.6599256545799,
-                "y": 334.5163321151309
+                "x": 265.79693288566483,
+                "y": 420.24783966447933
               },
               {
-                "x": 58.596145437318995,
-                "y": 425.77449817269644
+                "x": 159.21333502237098,
+                "y": 604.6166668199838
               }
             ]
           },
@@ -331,12 +378,12 @@
             "to": "gatherer:read the tools servers offer",
             "points": [
               {
-                "x": 215.06151889450584,
-                "y": 330.65743683677124
+                "x": 262.86027096206266,
+                "y": 418.06722332509696
               },
               {
-                "x": 38.76427998494802,
-                "y": 377.8961396304241
+                "x": 117.18971747819288,
+                "y": 573.4120578316993
               }
             ]
           },
@@ -344,12 +391,12 @@
             "to": "gatherer:read the update",
             "points": [
               {
-                "x": 214.51633211513092,
-                "y": 326.5163321151309
+                "x": 260.4955877510991,
+                "y": 415.2766419905174
               },
               {
-                "x": 32,
-                "y": 326.5163321151309
+                "x": 83.35111247160165,
+                "y": 533.4788527910441
               }
             ]
           },
@@ -357,12 +404,12 @@
             "to": "gatherer:read the wakes",
             "points": [
               {
-                "x": 215.06151889450584,
-                "y": 322.3752273934906
+                "x": 258.8264663163365,
+                "y": 412.0219370101648
               },
               {
-                "x": 38.76427998494793,
-                "y": 275.1365245998379
+                "x": 59.46599302849839,
+                "y": 486.9040406840721
               }
             ]
           },
@@ -370,12 +417,12 @@
             "to": "history",
             "points": [
               {
-                "x": 216.6599256545799,
-                "y": 318.5163321151309
+                "x": 257.94013827485117,
+                "y": 408.47320576139526
               },
               {
-                "x": 58.59614543731885,
-                "y": 227.25816605756557
+                "x": 46.78264315607851,
+                "y": 436.12171413609997
               }
             ]
           },
@@ -383,12 +430,12 @@
             "to": "mcp connection",
             "points": [
               {
-                "x": 219.20262361614616,
-                "y": 315.2026236161462
+                "x": 257.88292489884566,
+                "y": 404.815912021111
               },
               {
-                "x": 90.14408750024103,
-                "y": 186.14408750024106
+                "x": 45.96392002954386,
+                "y": 383.7858588736398
               }
             ]
           },
@@ -396,12 +443,12 @@
             "to": "permission:notifications",
             "points": [
               {
-                "x": 222.51633211513092,
-                "y": 312.6599256545799
+                "x": 258.65781627352493,
+                "y": 401.24119325866775
               },
               {
-                "x": 131.25816605756538,
-                "y": 154.596145437319
+                "x": 57.052611753329444,
+                "y": 332.63165113404216
               }
             ]
           },
@@ -409,12 +456,25 @@
             "to": "update",
             "points": [
               {
-                "x": 226.3752273934906,
-                "y": 311.0615188945058
+                "x": 260.22431502927645,
+                "y": 397.9358714102927
               },
               {
-                "x": 179.13652459983788,
-                "y": 134.76427998494796
+                "x": 79.46920116937798,
+                "y": 285.33251189701815
+              }
+            ]
+          },
+          {
+            "to": "remote:lab",
+            "points": [
+              {
+                "x": 266.0381552131873,
+                "y": 392.40734765023007
+              },
+              {
+                "x": 116.06584060642166,
+                "y": 122.2878604652941
               }
             ]
           }
@@ -436,8 +496,8 @@
       "drawn": {
         "icon": "clock",
         "title": "Routine",
-        "x": 286.0372443520643,
-        "y": 119.30946676432288,
+        "x": 329.43768254334753,
+        "y": 167.83705822577923,
         "label": "Routine · backup",
         "summary": "Next: tomorrow 09:00",
         "opens": {
@@ -466,8 +526,8 @@
       "drawn": {
         "icon": "bolt",
         "title": "Hook",
-        "x": 230.51633211513092,
-        "y": 112,
+        "x": 273.8047193340138,
+        "y": 161.43601108105995,
         "label": "Hook · meet",
         "summary": "Waiting for events",
         "opens": {
@@ -481,12 +541,12 @@
             "to": "stream:cal",
             "points": [
               {
-                "x": 230.51633211513092,
-                "y": 96
+                "x": 273.8047193340138,
+                "y": 145.43601108105997
               },
               {
-                "x": 230.51633211513095,
-                "y": 32
+                "x": 273.8047193340138,
+                "y": 81.43601108105997
               }
             ]
           }
@@ -506,8 +566,8 @@
       "drawn": {
         "icon": "wave",
         "title": "Stream",
-        "x": 230.51633211513095,
-        "y": 16,
+        "x": 273.8047193340138,
+        "y": 65.43601108105997,
         "label": "Stream · cal",
         "summary": "All good",
         "opens": {
@@ -527,8 +587,8 @@
       "drawn": {
         "icon": "search",
         "title": "Gatherer",
-        "x": 337.7744981726964,
-        "y": 140.7397389767679,
+        "x": 382.16315607432523,
+        "y": 186.70566816223646,
         "label": "Gatherer · check MCP servers",
         "summary": "All good"
       }
@@ -544,8 +604,8 @@
       "drawn": {
         "icon": "search",
         "title": "Gatherer",
-        "x": 382.2022852290056,
-        "y": 174.8303790012563,
+        "x": 429.2256014613626,
+        "y": 217.05572968099003,
         "label": "Gatherer · check permissions",
         "summary": "All good"
       }
@@ -561,8 +621,8 @@
       "drawn": {
         "icon": "search",
         "title": "Gatherer",
-        "x": 416.2929252534939,
-        "y": 219.25816605756546,
+        "x": 468.165441390806,
+        "y": 257.3010880005445,
         "label": "Gatherer · check plan usage",
         "summary": "All good"
       }
@@ -578,8 +638,8 @@
       "drawn": {
         "icon": "search",
         "title": "Gatherer",
-        "x": 437.72319746593894,
-        "y": 270.9954198781975,
+        "x": 496.9476021196716,
+        "y": 305.33844038155877,
         "label": "Gatherer · check sign-ins",
         "summary": "All good"
       }
@@ -595,8 +655,8 @@
       "drawn": {
         "icon": "search",
         "title": "Gatherer",
-        "x": 445.03266423026184,
-        "y": 326.5163321151309,
+        "x": 514.0678704906435,
+        "y": 358.65725892535164,
         "label": "Gatherer · check the MCP connection",
         "summary": "All good"
       }
@@ -612,8 +672,8 @@
       "drawn": {
         "icon": "search",
         "title": "Gatherer",
-        "x": 437.72319746593894,
-        "y": 382.0372443520643,
+        "x": 518.6315071134793,
+        "y": 414.4709957718906,
         "label": "Gatherer · check the SSH agent",
         "summary": "All good"
       }
@@ -629,8 +689,8 @@
       "drawn": {
         "icon": "search",
         "title": "Gatherer",
-        "x": 416.29292525349393,
-        "y": 433.7744981726963,
+        "x": 510.4000072310851,
+        "y": 469.862713651788,
         "label": "Gatherer · check the apps",
         "summary": "All good"
       }
@@ -646,8 +706,8 @@
       "drawn": {
         "icon": "search",
         "title": "Gatherer",
-        "x": 382.2022852290056,
-        "y": 478.20228522900555,
+        "x": 489.8035654540804,
+        "y": 521.9375308490329,
         "label": "Gatherer · check the backend",
         "summary": "All good"
       }
@@ -663,8 +723,8 @@
       "drawn": {
         "icon": "search",
         "title": "Gatherer",
-        "x": 337.77449817269644,
-        "y": 512.2929252534939,
+        "x": 457.9185929319518,
+        "y": 567.97391349649,
         "label": "Gatherer · check the data folder",
         "summary": "All good"
       }
@@ -680,8 +740,8 @@
       "drawn": {
         "icon": "search",
         "title": "Gatherer",
-        "x": 286.03724435206436,
-        "y": 533.7231974659389,
+        "x": 416.41146195829674,
+        "y": 605.5659083668854,
         "label": "Gatherer · read the clock",
         "summary": "All good"
       }
@@ -697,8 +757,8 @@
       "drawn": {
         "icon": "search",
         "title": "Gatherer",
-        "x": 230.51633211513092,
-        "y": 541.0326642302618,
+        "x": 367.45141802935024,
+        "y": 632.7488827897782,
         "label": "Gatherer · read the installations",
         "summary": "All good"
       }
@@ -714,8 +774,8 @@
       "drawn": {
         "icon": "search",
         "title": "Gatherer",
-        "x": 174.9954198781975,
-        "y": 533.7231974659389,
+        "x": 313.5972107454107,
+        "y": 648.1022002755356,
         "label": "Gatherer · read the latest release",
         "summary": "All good"
       }
@@ -731,8 +791,8 @@
       "drawn": {
         "icon": "search",
         "title": "Gatherer",
-        "x": 123.2581660575655,
-        "y": 512.292925253494,
+        "x": 257.6633684504908,
+        "y": 650.8234658133005,
         "label": "Gatherer · read the login shell's PATH",
         "summary": "All good"
       }
@@ -748,8 +808,8 @@
       "drawn": {
         "icon": "search",
         "title": "Gatherer",
-        "x": 78.83037900125629,
-        "y": 478.2022852290056,
+        "x": 202.57310536439297,
+        "y": 640.7704606355169,
         "label": "Gatherer · read the runs",
         "summary": "All good"
       }
@@ -765,8 +825,8 @@
       "drawn": {
         "icon": "search",
         "title": "Gatherer",
-        "x": 44.73973897676797,
-        "y": 433.77449817269644,
+        "x": 151.20554857402203,
+        "y": 618.4685748545342,
         "label": "Gatherer · read the streams",
         "summary": "All good"
       }
@@ -782,8 +842,8 @@
       "drawn": {
         "icon": "search",
         "title": "Gatherer",
-        "x": 23.309466764322934,
-        "y": 382.0372443520645,
+        "x": 106.24526910624172,
+        "y": 585.0833495268672,
         "label": "Gatherer · read the tools servers offer",
         "summary": "All good"
       }
@@ -799,8 +859,8 @@
       "drawn": {
         "icon": "search",
         "title": "Gatherer",
-        "x": 16,
-        "y": 326.5163321151309,
+        "x": 70.04198088868694,
+        "y": 542.3595631516325,
         "label": "Gatherer · read the update",
         "summary": "All good"
       }
@@ -816,8 +876,8 @@
       "drawn": {
         "icon": "search",
         "title": "Gatherer",
-        "x": 23.30946676432285,
-        "y": 270.9954198781976,
+        "x": 44.48774001082111,
+        "y": 492.53004606430784,
         "label": "Gatherer · read the wakes",
         "summary": "All good"
       }
@@ -833,8 +893,8 @@
       "drawn": {
         "icon": "history",
         "title": "Run history",
-        "x": 44.739738976767825,
-        "y": 219.25816605756557,
+        "x": 30.91806209691589,
+        "y": 438.1989882675662,
         "label": "Run history",
         "summary": "All good"
       }
@@ -850,8 +910,8 @@
       "drawn": {
         "icon": "link",
         "title": "MCP connection",
-        "x": 78.83037900125626,
-        "y": 174.8303790012563,
+        "x": 30.042125594375733,
+        "y": 382.2058392648218,
         "label": "MCP connection",
         "summary": "All good"
       }
@@ -889,8 +949,8 @@
       "drawn": {
         "icon": "lock",
         "title": "Permission",
-        "x": 123.25816605756536,
-        "y": 140.73973897676797,
+        "x": 41.90570869284059,
+        "y": 327.4769127627809,
         "label": "Permission · notifications",
         "summary": "All good",
         "opens": {
@@ -909,19 +969,129 @@
       "drawn": {
         "icon": "gear",
         "title": "Update",
-        "x": 174.99541987819757,
-        "y": 119.30946676432288,
+        "x": 65.88879686464068,
+        "y": 276.87245167738183,
         "label": "Update",
         "summary": "All good",
         "opens": {
           "action": "show-updates"
         }
       }
+    },
+    {
+      "key": "remote:lab",
+      "kind": "remote",
+      "name": "lab",
+      "health": "ok",
+      "below": [
+        "automation:lab:sync",
+        "automation:lab:watch"
+      ],
+      "target": {
+        "action": "show-remotes",
+        "remote": "lab"
+      },
+      "drawn": {
+        "icon": "server",
+        "title": "Remote",
+        "x": 108.29927648559516,
+        "y": 108.29927648559516,
+        "label": "Remote · lab",
+        "summary": "connected · 6.6.0",
+        "opens": {
+          "action": "show-remotes",
+          "remote": "lab"
+        },
+        "edges": [
+          {
+            "to": "automation:lab:sync",
+            "points": [
+              {
+                "x": 92.91606373799596,
+                "y": 103.89964405070907
+              },
+              {
+                "x": 31.383212747599202,
+                "y": 86.30111431116467
+              }
+            ]
+          },
+          {
+            "to": "automation:lab:watch",
+            "points": [
+              {
+                "x": 112.69890892048124,
+                "y": 92.91606373799596
+              },
+              {
+                "x": 130.29743866002562,
+                "y": 31.383212747599202
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "key": "automation:lab:sync",
+      "kind": "automation",
+      "name": "lab:sync",
+      "health": "ok",
+      "target": {
+        "action": "show-run",
+        "routine": "lab:sync",
+        "section": "routines",
+        "remote": "lab",
+        "review": true
+      },
+      "drawn": {
+        "icon": "clock",
+        "title": "Routine",
+        "x": 16,
+        "y": 81.90148187627858,
+        "label": "Routine · lab:sync",
+        "summary": "All good",
+        "opens": {
+          "action": "show-run",
+          "routine": "lab:sync",
+          "section": "routines",
+          "remote": "lab",
+          "review": true
+        }
+      }
+    },
+    {
+      "key": "automation:lab:watch",
+      "kind": "automation",
+      "name": "lab:watch",
+      "health": "ok",
+      "target": {
+        "action": "show-run",
+        "routine": "lab:watch",
+        "section": "hooks",
+        "remote": "lab",
+        "review": true
+      },
+      "drawn": {
+        "icon": "bolt",
+        "title": "Hook",
+        "x": 134.6970710949117,
+        "y": 16,
+        "label": "Hook · lab:watch",
+        "summary": "All good",
+        "opens": {
+          "action": "show-run",
+          "routine": "lab:watch",
+          "section": "hooks",
+          "remote": "lab",
+          "review": true
+        }
+      }
     }
   ],
   "graph": {
-    "width": 461.03266423026184,
-    "height": 557.0326642302618,
+    "width": 534.6315071134793,
+    "height": 666.8234658133005,
     "iconSize": 32,
     "legend": [
       {
@@ -981,6 +1151,12 @@
         "icon": "gear",
         "title": "Update",
         "word": "update",
+        "shown": true
+      },
+      {
+        "icon": "server",
+        "title": "Remote",
+        "word": "remote",
         "shown": true
       }
     ]

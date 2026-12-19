@@ -2430,7 +2430,8 @@ components:
           description: |-
             Nodes are every node at and below the one asked about, with detail all
             or graph: each with its own verdict, its own problems and what below it
-            stops it.
+            stops it. With detail graph, a remote that isn't down also has its
+            automations below it, as Entries give them, their names qualified.
           items:
             $ref: '#/components/schemas/RunStatusNode'
           type: array

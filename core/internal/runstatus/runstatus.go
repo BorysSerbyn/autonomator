@@ -85,7 +85,7 @@ type Status struct {
 	Entries                 []Entry    `json:"routines" desc:"Entries are everything that runs, here and on the remotes, in the\norder of what matters most: those running, then those with a problem,\nthen the rest, each this core's own first, then by name. Each has its\nlast run, its health and summary; one that listens to a stream has\nStream."`
 	Reasons                 []Reason   `json:"reasons,omitempty" desc:"Reasons are the problems that make health error or attention, each\nonce however many things it holds up, in words for frontends to show as\nthey are; empty when it's neither."`
 	Remotes                 []Remote   `json:"remotes,omitempty"`
-	Nodes                   []Node     `json:"nodes,omitempty" desc:"Nodes are every node at and below the one asked about, with detail all\nor graph: each with its own verdict, its own problems and what below it\nstops it."`
+	Nodes                   []Node     `json:"nodes,omitempty" desc:"Nodes are every node at and below the one asked about, with detail all\nor graph: each with its own verdict, its own problems and what below it\nstops it. With detail graph, a remote that isn't down also has its\nautomations below it, as Entries give them, their names qualified."`
 	Graph                   *Graph     `json:"graph,omitempty" desc:"Graph is how to draw Nodes, with detail graph: each node's Drawn is its\nplace in it."`
 }
 

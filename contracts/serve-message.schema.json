@@ -291,7 +291,7 @@
             "$ref": "#/$defs/RunStatusNode"
           },
           "type": "array",
-          "description": "Nodes are every node at and below the one asked about, with detail all\nor graph: each with its own verdict, its own problems and what below it\nstops it."
+          "description": "Nodes are every node at and below the one asked about, with detail all\nor graph: each with its own verdict, its own problems and what below it\nstops it. With detail graph, a remote that isn't down also has its\nautomations below it, as Entries give them, their names qualified."
         },
         "graph": {
           "$ref": "#/$defs/RunStatusGraph",

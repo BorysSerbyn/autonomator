@@ -50,7 +50,7 @@ func graphKind(n runstatus.Node) runstatus.LegendKind {
 func nodeSummary(s *runstatus.Status, n runstatus.Node) string {
 	switch n.Kind {
 	case runstatus.KindAutomation:
-		if i := slices.IndexFunc(s.Entries, func(e runstatus.Entry) bool { return e.Remote == "" && e.Name == n.Name }); i >= 0 {
+		if i := slices.IndexFunc(s.Entries, func(e runstatus.Entry) bool { return e.Name == n.Name }); i >= 0 {
 			return s.Entries[i].Summary
 		}
 	case runstatus.KindRemote:
@@ -119,10 +119,14 @@ func drawnBelow(nodes []runstatus.Node, hidden map[string]bool) map[string][]str
 }
 
 func laidOut(nodes []runstatus.Node, below map[string][]string) drawing {
+	hubs := hubsOf(nodes, below)
+	apart := apartFrom(hubs)
 	var edges [][]string
 	for _, n := range nodes {
 		for _, b := range below[n.Key] {
-			edges = append(edges, []string{n.Key, b})
+			if !apart[n.Key] && !apart[b] {
+				edges = append(edges, []string{n.Key, b})
+			}
 		}
 	}
 	laid := autog.Layout(graph.EdgeSlice(edges),
@@ -140,15 +144,25 @@ func laidOut(nodes []runstatus.Node, below map[string][]string) drawing {
 		}
 		routes[[2]string{e.FromID, e.ToID}] = append(route, rows[e.ToID])
 	}
-	return framed(ringed(rows, routes))
+	r := newRings(rows, routes, spreads(hubs))
+	at, curves := r.ringed(rows, routes)
+	r.hubbed(hubs, at)
+	for _, n := range nodes {
+		for _, b := range below[n.Key] {
+			if apart[n.Key] || apart[b] {
+				curves[[2]string{n.Key, b}] = clipped([]runstatus.Point{at[n.Key], at[b]})
+			}
+		}
+	}
+	return framed(at, curves)
 }
 
 type rings struct {
-	layers, radii []float64
-	left, turn    float64
+	layers, radii        []float64
+	left, turn, hubsFrom float64
 }
 
-func newRings(rows map[string]runstatus.Point, routes map[[2]string][]runstatus.Point) rings {
+func newRings(rows map[string]runstatus.Point, routes map[[2]string][]runstatus.Point, hubs float64) rings {
 	byLayer := map[float64][]float64{}
 	left, right := math.Inf(1), math.Inf(-1)
 	for _, p := range rows {
@@ -160,7 +174,8 @@ func newRings(rows map[string]runstatus.Point, routes map[[2]string][]runstatus.
 			left, right = min(left, p.X), max(right, p.X)
 		}
 	}
-	r := rings{layers: slices.Sorted(maps.Keys(byLayer)), radii: []float64{0}, left: left, turn: right - left + iconSize + iconSpacing}
+	r := rings{layers: slices.Sorted(maps.Keys(byLayer)), radii: []float64{0}, left: left,
+		turn: right - left + iconSize + iconSpacing + hubs, hubsFrom: right + (iconSize+iconSpacing)/2}
 	for _, y := range r.layers[1:] {
 		radius := r.radii[len(r.radii)-1] + iconSize + layerSpacing
 		xs := slices.Sorted(slices.Values(byLayer[y]))
@@ -235,8 +250,7 @@ func leaving(centre, towards runstatus.Point) runstatus.Point {
 	return runstatus.Point{X: centre.X + (towards.X-centre.X)*iconSize/2/d, Y: centre.Y + (towards.Y-centre.Y)*iconSize/2/d}
 }
 
-func ringed(rows map[string]runstatus.Point, routes map[[2]string][]runstatus.Point) (map[string]runstatus.Point, map[[2]string][]runstatus.Point) {
-	r := newRings(rows, routes)
+func (r rings) ringed(rows map[string]runstatus.Point, routes map[[2]string][]runstatus.Point) (map[string]runstatus.Point, map[[2]string][]runstatus.Point) {
 	at := map[string]runstatus.Point{}
 	for k, p := range rows {
 		at[k] = r.bent(p)
@@ -279,6 +293,7 @@ func draw(s *runstatus.Status, h Hiding) {
 	if len(s.Nodes) == 0 {
 		return
 	}
+	s.Nodes = withRemoteAutomations(s)
 	legend, hidden := legendOf(s.Nodes, h)
 	below := drawnBelow(s.Nodes, hidden)
 	d := laidOut(s.Nodes, below)
