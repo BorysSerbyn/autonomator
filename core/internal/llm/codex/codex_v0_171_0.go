@@ -376,8 +376,9 @@ func tomlString(s string) string {
 	return strings.ReplaceAll(strings.TrimSuffix(buf.String(), "\n"), "\x7f", `\u007f`)
 }
 
-func (codex0_171_0) MCPAddArgs(name string, command []string) []string {
-	return append([]string{"mcp", "add", name, "--"}, command...)
+func (codex0_171_0) MCPTable(name string, r llm.MCPRegistration) string {
+	return fmt.Sprintf("\n[mcp_servers.%s]\nurl = %s\nhttp_headers_helper = %s\ntool_timeout_sec = %d\n",
+		name, tomlString(r.URL), tomlString(r.Helper), int(llm.ToolCallTimeout.Seconds()))
 }
 
 func (codex0_171_0) MCPRemoveArgs(name string) []string { return []string{"mcp", "remove", name} }
@@ -387,9 +388,9 @@ func (codex0_171_0) MCPServer(out []byte, name string) (llm.MCPServer, bool, err
 	var list []struct {
 		Name      string `json:"name"`
 		Transport struct {
-			Type    string   `json:"type"`
-			Command string   `json:"command"`
-			Args    []string `json:"args"`
+			Type   string `json:"type"`
+			URL    string `json:"url"`
+			Helper string `json:"http_headers_helper"`
 		} `json:"transport"`
 	}
 	if err := json.Unmarshal(out, &list); err != nil {
@@ -397,7 +398,7 @@ func (codex0_171_0) MCPServer(out []byte, name string) (llm.MCPServer, bool, err
 	}
 	for _, s := range list {
 		if s.Name == name {
-			return llm.MCPServer{Command: s.Transport.Command, Args: s.Transport.Args}, true, nil
+			return llm.MCPServer{URL: s.Transport.URL, Helper: s.Transport.Helper, HelperRedacted: s.Transport.Helper == "<redacted>"}, true, nil
 		}
 	}
 	return llm.MCPServer{}, false, nil

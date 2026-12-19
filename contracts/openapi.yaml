@@ -1267,17 +1267,15 @@ components:
           items:
             $ref: '#/components/schemas/MCPClient'
           type: array
-        command:
-          description: Command is what they run to start it.
-          items:
-            type: string
-          type: array
         server:
           description: Server is its name in them (the app's command).
           type: string
+        url:
+          description: 'URL is where they reach it: the MCP server the daemon serves.'
+          type: string
       required:
         - server
-        - command
+        - url
         - clients
       type: object
     Memory:

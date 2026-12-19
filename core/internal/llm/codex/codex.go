@@ -1,6 +1,7 @@
 package codex
 
 import (
+	"cmp"
 	"context"
 	"encoding/json"
 	"errors"
@@ -235,6 +236,26 @@ func mcpConfig(path string, p Protocol) llm.MCPConfig {
 			return p.MCPServer(out, name)
 		},
 		Remove: func(ctx context.Context) error { return run(ctx, p.MCPRemoveArgs(name)) },
-		Add:    func(ctx context.Context, command []string) error { return run(ctx, p.MCPAddArgs(name, command)) },
+		Add:    func(_ context.Context, r llm.MCPRegistration) error { return appendToConfig(p.MCPTable(name, r)) },
 	}
+}
+
+func appendToConfig(table string) error {
+	dir := os.Getenv("CODEX_HOME")
+	if dir == "" {
+		home, err := os.UserHomeDir()
+		if err != nil {
+			return err
+		}
+		dir = filepath.Join(home, ".codex")
+	}
+	if err := os.MkdirAll(dir, 0o700); err != nil {
+		return err
+	}
+	f, err := os.OpenFile(filepath.Join(dir, "config.toml"), os.O_APPEND|os.O_CREATE|os.O_WRONLY, 0o600)
+	if err != nil {
+		return err
+	}
+	_, err = f.WriteString(table)
+	return cmp.Or(err, f.Close())
 }

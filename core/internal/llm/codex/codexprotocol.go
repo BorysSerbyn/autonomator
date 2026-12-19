@@ -22,7 +22,7 @@ type Protocol interface {
 	LoginCommand() string
 	LoginStatusArgs() []string
 	LoginProblem(output string, exitedZero bool) string
-	MCPAddArgs(name string, command []string) []string
+	MCPTable(name string, r llm.MCPRegistration) string
 	MCPRemoveArgs(name string) []string
 	MCPListArgs() []string
 	MCPServer(listOutput []byte, name string) (s llm.MCPServer, ok bool, err error)

@@ -6,11 +6,11 @@ The app is also an MCP server. Its tools are the commands that making an automat
 On the `claude-code` backend, setup connects Claude Code for you: `/mcp` lists `autono` in every folder. On `codex`, it connects Codex the same way. To do it yourself:
 
 ```sh
-autono mcp connect     # claude mcp add --scope user autono -- ~/.local/bin/autono mcp serve
-                         # and, with Codex installed: codex mcp add autono -- ~/.local/bin/autono mcp serve
+autono mcp connect     # registers the daemon's MCP server, by URL, with Claude Code (user scope)
+                         # and, with Codex installed, in Codex's config.toml
 ```
 
-For another MCP client, add a stdio server whose command is `autono mcp serve` (use the full path, `~/.local/bin/autono`, if the client doesn't find it). `mcp serve --read-only` serves only the tools that change nothing.
+Both reach the server the daemon serves, which runs as long as the app does, and get its token by running `autono mcp token`. For another MCP client, add a stdio server whose command is `autono mcp serve` (use the full path, `~/.local/bin/autono`, if the client doesn't find it): it passes the client on to the daemon. `mcp serve --read-only` serves only the tools that change nothing.
 
 An update restarts the daemon, and the client's next request starts a new session with it, which has the new version's tools.
 
