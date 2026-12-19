@@ -92,7 +92,7 @@ type Status struct {
 type Graph struct {
 	Width    float64     `json:"width" desc:"Width and Height are the drawing's size, in points at zoom 1, from 0,0:\nevery node's icon and every edge lies inside them."`
 	Height   float64     `json:"height"`
-	IconSize float64     `json:"iconSize" desc:"IconSize is the width and height of each node's icon, centred on its X\nand Y: its edges start and end on that square."`
+	IconSize float64     `json:"iconSize" desc:"IconSize is the width and height of each node's icon, centred on its X\nand Y: its edges start and end on the circle that size around it."`
 	Legend   []GraphKind `json:"legend" desc:"Legend is each kind of node in the drawing, once, in the order they first\nappear in Nodes."`
 }
 

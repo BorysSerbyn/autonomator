@@ -2757,7 +2757,7 @@ components:
         iconSize:
           description: |-
             IconSize is the width and height of each node's icon, centred on its X
-            and Y: its edges start and end on that square.
+            and Y: its edges start and end on the circle that size around it.
           type: number
         legend:
           description: |-

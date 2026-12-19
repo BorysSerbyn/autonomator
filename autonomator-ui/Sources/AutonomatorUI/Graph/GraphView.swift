@@ -45,8 +45,8 @@ final class GraphModel: ObservableObject {
     }
 
     private func fitting(in size: CGSize, atLeast smallest: CGFloat) -> GraphViewport? {
-        guard let drawing, let head = nodes.first?.drawn, size.width > 0, size.height > 0 else { return nil }
-        return .fitting(drawing, head: CGPoint(x: head.x, y: head.y), in: size, atLeast: smallest)
+        guard let drawing, size.width > 0, size.height > 0 else { return nil }
+        return .fitting(drawing, in: size, atLeast: smallest)
     }
 }
 
