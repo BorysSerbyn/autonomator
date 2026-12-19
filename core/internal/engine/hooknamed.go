@@ -31,5 +31,13 @@ func (g *graph) ownHooks() []*Hook {
 	for _, n := range installed[*remoteNode](g) {
 		out = append(out, n.hook)
 	}
+	for _, n := range installed[*automation](g) {
+		if n.catchUp.defined() {
+			out = append(out, n.catchUp)
+		}
+	}
+	for _, p := range installed[*Permission](g) {
+		out = append(out, p.asking)
+	}
 	return out
 }

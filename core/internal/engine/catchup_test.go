@@ -257,3 +257,26 @@ func TestWhatHappensWhileHistoryIsReadIsKept(t *testing.T) {
 		t.Fatalf("got %v, want %v (%v)", got, want, err)
 	}
 }
+
+func TestTheDaemonCatchesUpUntilStopped(t *testing.T) {
+	a := testApp(t)
+	addOnEvents(t, a, "sheet", "program.yaml", "executable: ./act\nwrites: false\nschedule: \"0 * * * *\"\neach-run: stands-alone\n", "sleep 30\n")
+	hourlyGaps(t, a, "sheet", 3)
+	startDaemon(t, a, "sheet")
+	ctx := context.Background()
+	if err := a.StartCatchUp(ctx, "sheet", nil); err != nil {
+		t.Fatal(err)
+	}
+	waitUntil(t, "it catches up", func() bool { h := statusHook(a, "sheet"); return h != nil && h.CatchingUp != nil })
+	if err := a.StartCatchUp(ctx, "sheet", nil); err == nil {
+		t.Fatal("a second catch-up started while one runs")
+	}
+	stopped, err := a.Stop(ctx, "sheet")
+	if err != nil || stopped.Outcome != runstatus.OutcomeStopped || stopped.Reason != "its catch-up stopped; the gaps it didn't run stay gaps" {
+		t.Fatalf("stopped: %+v %v", stopped, err)
+	}
+	waitUntil(t, "the catch-up ended", func() bool { h := statusHook(a, "sheet"); return h != nil && h.CatchingUp == nil })
+	if ns := notificationsOf(t, a); len(ns) != 1 || ns[0].Title != "sheet: Stopped: caught up 0 of 3, 3 not run" {
+		t.Fatalf("notifications: %+v", ns)
+	}
+}

@@ -9,6 +9,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/dispatch"
 	"github.com/BorysSerbyn/autonomator/core/internal/occurrence"
 	"github.com/BorysSerbyn/autonomator/core/internal/runstatus"
 	"github.com/BorysSerbyn/autonomator/core/internal/said"
@@ -54,25 +55,20 @@ func (p *pipeline) stopAsked(ctx context.Context, name string) (Stopped, error) 
 		return Stopped{}, err
 	}
 	asked := time.Now()
+	catching := x.catchUp.stop(ErrStopped)
 	waiting := p.drop(name, stoppedWhileWaiting) > 0
-	loop := p.endCatchUp(name)
 	running := x.hook.stop(ErrStopped)
-	if !waiting && !running && loop == nil {
+	if !waiting && !running && !catching {
 		return Stopped{}, errors.New(name + " isn't running")
 	}
 	ctx, cancel := context.WithTimeout(ctx, stopWait+p.stopGrace(name))
 	defer cancel()
 	x.hook.idle(ctx)
-	if loop != nil {
-		select {
-		case <-loop.done:
-		case <-ctx.Done():
-		}
-	}
+	x.catchUp.idle(ctx)
 	if ctx.Err() != nil {
 		return Stopped{}, errors.New("asked the run to stop, but it hasn't ended")
 	}
-	if loop != nil {
+	if catching {
 		return Stopped{Outcome: runstatus.OutcomeStopped, Reason: "its catch-up stopped; the gaps it didn't run stay gaps"}, nil
 	}
 	if run := x.hook.LastRun(); run != nil && !cmp.Or(run.QueuedAt, &run.StartedAt).After(asked) {
@@ -90,60 +86,52 @@ func (p *pipeline) stopGrace(name string) time.Duration {
 
 var stoppedWhileWaiting = said.T("stopped on request (", said.Cmd("stop"), ") while waiting for its turn").String()
 
-type catchUpLoop struct {
-	cancel context.CancelCauseFunc
-	done   chan struct{}
-}
-
 func (p *pipeline) catchUp(name string, backfill []time.Time) error {
 	a := p.a.graph.current()
 	x, err := a.Runnable(name)
 	if err != nil {
 		return err
 	}
-	ctx, cancel := context.WithCancelCause(p.ctx)
-	loop := &catchUpLoop{cancel: cancel, done: make(chan struct{})}
-	p.mu.Lock()
-	busy := p.catchUps[name] != nil
-	if !busy {
-		p.catchUps[name] = loop
+	n, err := p.a.graph.automationNamed(name)
+	if err != nil {
+		return err
 	}
-	p.mu.Unlock()
-	if busy {
-		cancel(nil)
+	if p.disp.Busy(n.catchUp.Name) {
 		return errCatchingUp(name)
 	}
 	if err := a.addBackfilled(x, backfill); err != nil {
-		p.mu.Lock()
-		delete(p.catchUps, name)
-		p.mu.Unlock()
-		cancel(nil)
 		return err
 	}
-	go func() {
-		defer close(loop.done)
-		defer cancel(nil)
-		_, _ = a.CatchUp(ctx, x, func(ctx context.Context, occ occurrence.Actual) error {
-			ask := newRunAsk(ctx, false, "", logWriter{name})
-			p.ask(x, occ, ask)
-			_, err := ask.wait(ctx)
-			return err
-		})
-		p.mu.Lock()
-		delete(p.catchUps, name)
-		p.mu.Unlock()
-	}()
+	n.catchUp.swap(Trigger{}, catchUpAction{name}, false)
+	p.runNow(p.ctx, n.catchUp)
 	return nil
 }
 
-func (p *pipeline) endCatchUp(name string) *catchUpLoop {
-	p.mu.Lock()
-	defer p.mu.Unlock()
-	loop := p.catchUps[name]
-	if loop != nil {
-		loop.cancel(ErrStopped)
+type catchUpAction struct{ name string }
+
+func (c catchUpAction) Run(ctx context.Context, a *App, _ dispatch.Due, note func(runstatus.Run)) {
+	started := time.Now()
+	x, err := a.Runnable(c.name)
+	if err == nil {
+		_, err = a.CatchUp(ctx, x, func(ctx context.Context, occ occurrence.Actual) error {
+			_, err := requested[*RunResult](ctx, a, &gapRunAct{x, occ}, io.Discard)
+			return err
+		})
 	}
-	return loop
+	note(runOutcome(started, time.Now(), nil, err))
+}
+
+func (catchUpAction) Missed(*App, dispatch.Due, time.Duration) {}
+
+type gapRunAct struct {
+	x   *Automation
+	occ occurrence.Actual
+}
+
+func (r *gapRunAct) act(ctx context.Context, d *daemon, _ io.Writer) (any, error) {
+	ask := newRunAsk(ctx, false, "", logWriter{r.x.Name()})
+	d.pl.ask(r.x, r.occ, ask)
+	return ask.wait(ctx)
 }
 
 type act interface {
@@ -187,7 +175,7 @@ func (a *App) StartCatchUp(ctx context.Context, name string, backfill []time.Tim
 type permissionAct struct{ Name string }
 
 func (x *permissionAct) act(ctx context.Context, d *daemon, _ io.Writer) (any, error) {
-	return d.permissions.request(ctx, x.Name)
+	return d.requestPermission(ctx, x.Name)
 }
 
 func (a *App) RequestPermission(ctx context.Context, name string) (PermissionRequestFacts, error) {

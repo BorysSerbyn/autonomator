@@ -25,7 +25,13 @@ func newJudging(live *graph, ready <-chan struct{}) *judging {
 	return &judging{live: live, ready: ready, changed: make(chan struct{})}
 }
 
-func (j *judging) judge() (*runstatus.Status, error) {
+func (j *judging) judge() (*runstatus.Status, error) { return j.judgeValid(time.Time{}) }
+
+func (j *judging) ticked(now time.Time) (*runstatus.Status, error) {
+	return j.judgeValid(now.Add(HeartbeatTTL))
+}
+
+func (j *judging) judgeValid(until time.Time) (*runstatus.Status, error) {
 	j.mu.Lock()
 	defer j.mu.Unlock()
 	now := time.Now()
@@ -33,7 +39,9 @@ func (j *judging) judge() (*runstatus.Status, error) {
 	if err != nil {
 		return nil, err
 	}
-	until := validUntilAfter(j.latest, now)
+	if until.IsZero() {
+		until = validUntilAfter(j.latest, now)
+	}
 	j.latest, j.own = next(j.latest, ss[0], now, until), next(j.own, ss[1], now, until)
 	j.announce()
 	return j.latest, nil
@@ -89,21 +97,6 @@ func validUntilAfter(latest *runstatus.Status, now time.Time) time.Time {
 	return now.Add(HeartbeatTTL)
 }
 
-func (j *judging) heartbeat(validUntil time.Time) {
-	j.mu.Lock()
-	defer j.mu.Unlock()
-	if j.latest != nil {
-		j.latest, j.own = renewed(j.latest, validUntil), renewed(j.own, validUntil)
-		j.announce()
-	}
-}
-
-func renewed(s *runstatus.Status, validUntil time.Time) *runstatus.Status {
-	c := *s
-	c.ValidUntil = &validUntil
-	return &c
-}
-
 func (j *judging) announce() {
 	close(j.changed)
 	j.changed = make(chan struct{})
@@ -113,6 +106,20 @@ func (j *judging) now() (*runstatus.Status, <-chan struct{}) {
 	j.mu.Lock()
 	defer j.mu.Unlock()
 	return j.latest, j.changed
+}
+
+func (j *judging) until(ctx context.Context, done func() bool) {
+	for {
+		_, changed := j.now()
+		if done() {
+			return
+		}
+		select {
+		case <-ctx.Done():
+			return
+		case <-changed:
+		}
+	}
 }
 
 func (j *judging) each(ctx context.Context, v StatusQuery, each func(*runstatus.Status) error) error {

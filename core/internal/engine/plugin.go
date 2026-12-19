@@ -174,7 +174,7 @@ func declared(list []pluginapi.Dependency, needed func(tools []string) bool) Dep
 		}
 		switch {
 		case d.Permission != "":
-			ds.Add(&Permission{id: d.Permission}, false)
+			ds.Add(newPermission(d.Permission), false)
 		case d.Server != "":
 			ds.Add(&Plugin{name: d.Server}, false)
 		default:
