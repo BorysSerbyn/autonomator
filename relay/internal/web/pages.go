@@ -84,6 +84,7 @@ type page struct {
 	Push     pushView
 	Notify   bool
 	Graph    *graphView
+	Reasons  []Reason
 	Script   string
 }
 

@@ -1,5 +1,5 @@
 const zooms = [0.1, 4], step = 1.25, readable = 0.5, margin = 24, slop = 8, reach = 24;
-const view = { zoom: 0, x: 0, y: 0, selected: null };
+const view = { zoom: 0, x: 0, y: 0, selected: null, held: null };
 const fingers = new Map();
 let gesture = null, lastTap = null;
 
@@ -10,19 +10,25 @@ const local = (e) => {
   return { x: e.clientX - r.left, y: e.clientY - r.top };
 };
 
+const size = () => ({ width: +stage().dataset.width, height: +stage().dataset.height });
+const fromCentre = (n) => ({ x: n.dataset.x - size().width / 2, y: n.dataset.y - size().height / 2 });
+const onScreen = (n) => {
+  const p = fromCentre(n);
+  return { x: view.x + p.x * view.zoom, y: view.y + p.y * view.zoom };
+};
+
 const fit = (smallest) => {
-  const g = stage(), r = g.getBoundingClientRect();
-  const width = +g.dataset.width, height = +g.dataset.height;
+  const r = stage().getBoundingClientRect(), { width, height } = size();
   const zoom = clamp(Math.min(Math.max(Math.min((r.width - 2 * margin) / width, (r.height - 2 * margin) / height), smallest), 1));
-  Object.assign(view, { zoom, x: (r.width - width * zoom) / 2, y: (r.height - height * zoom) / 2 });
+  Object.assign(view, { zoom, x: r.width / 2, y: r.height / 2 });
 };
 
 const draw = () => {
   const g = stage();
   if (!g) return;
   if (!view.zoom) fit(readable);
-  const r = g.getBoundingClientRect(), svg = g.querySelector("svg.drawing");
-  svg.setAttribute("viewBox", `${-view.x / view.zoom} ${-view.y / view.zoom} ${r.width / view.zoom} ${r.height / view.zoom}`);
+  const r = g.getBoundingClientRect(), svg = g.querySelector("svg.drawing"), { width, height } = size();
+  svg.setAttribute("viewBox", `${width / 2 - view.x / view.zoom} ${height / 2 - view.y / view.zoom} ${r.width / view.zoom} ${r.height / view.zoom}`);
   svg.style.setProperty("--z", view.zoom);
   svg.classList.toggle("named", view.zoom >= 1);
 };
@@ -45,6 +51,7 @@ const mark = () => {
   if (!g) return;
   const chosen = node(view.selected);
   view.selected = chosen ? chosen.dataset.key : null;
+  view.held = chosen && fromCentre(chosen);
   const near = new Set([view.selected]);
   const edges = g.querySelector(".edges");
   for (const path of [...edges.children]) {
@@ -78,7 +85,7 @@ const select = (key) => {
   const chosen = node(key);
   if (!chosen) return;
   const g = stage(), sheet = g.querySelector(".sheet");
-  const below = view.y + (+chosen.dataset.y + +g.dataset.radius) * view.zoom + 12;
+  const below = onScreen(chosen).y + +g.dataset.radius * view.zoom + 12;
   const top = sheet.getBoundingClientRect().top - g.getBoundingClientRect().top;
   if (below > top) {
     view.y -= below - top;
@@ -89,7 +96,7 @@ const select = (key) => {
 const nearest = (at) => {
   let best = null, bestDistance = Math.max(reach, +stage().dataset.radius * view.zoom);
   for (const n of stage().querySelectorAll(".node")) {
-    const d = Math.hypot(view.x + n.dataset.x * view.zoom - at.x, view.y + n.dataset.y * view.zoom - at.y);
+    const p = onScreen(n), d = Math.hypot(p.x - at.x, p.y - at.y);
     if (d <= bestDistance) [best, bestDistance] = [n.dataset.key, d];
   }
   return best;
@@ -170,10 +177,19 @@ document.addEventListener("keydown", (e) => {
   if (e.key === "Escape" && view.selected) select(null);
 });
 
+const keepHeld = () => {
+  const chosen = node(view.selected);
+  if (!chosen || !view.held) return;
+  const now = fromCentre(chosen);
+  view.x -= (now.x - view.held.x) * view.zoom;
+  view.y -= (now.y - view.held.y) * view.zoom;
+};
+
 const ready = () => {
   const g = stage();
   if (!g) return;
   g.querySelector(".zoom").hidden = false;
+  keepHeld();
   draw();
   mark();
 };

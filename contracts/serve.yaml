@@ -233,9 +233,6 @@ commands:
     args:
       additionalProperties: false
       properties:
-        check:
-          description: check everything again first, and fail if a problem is an error
-          type: boolean
         detail:
           description: 'how much to show: line, problems, all or graph (default problems)'
           type: string
@@ -244,9 +241,6 @@ commands:
           items:
             type: string
           type: array
-        name:
-          description: argument [<name>]
-          type: string
         show:
           description: with --detail graph, a kind hidden by default to draw, by its word in the legend (repeatable)
           items:

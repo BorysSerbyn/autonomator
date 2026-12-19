@@ -46,7 +46,9 @@ func newTool(c *cobra.Command, forMCP bool) cliTool {
 	t := cliTool{cmd: c, key: commandKey(c), flags: map[string]*pflag.Flag{}, forMCP: forMCP}
 	for _, use := range strings.Fields(c.Use)[1:] {
 		raw := strings.Trim(use, "[]<>.")
-		t.args = append(t.args, cliArg{prop: toolName(strings.Split(raw, "|")[0]), use: use, required: !strings.HasPrefix(use, "[")})
+		if a := (cliArg{prop: toolName(strings.Split(raw, "|")[0]), use: use, required: !strings.HasPrefix(use, "[")}); t.takes(a.prop) {
+			t.args = append(t.args, a)
+		}
 	}
 	c.LocalFlags().VisitAll(func(f *pflag.Flag) {
 		if !t.leftOut(f) {
@@ -58,12 +60,17 @@ func newTool(c *cobra.Command, forMCP bool) cliTool {
 
 func (t cliTool) leftOut(f *pflag.Flag) bool {
 	switch {
-	case f.Hidden, f.Name == "help", hiddenFromMCP(f):
+	case f.Hidden, f.Name == "help", hiddenFromTools(f):
 		return true
 	case t.forMCP:
-		return keptFromTools(f)
+		return keptFromMCP(f)
 	}
-	return f.Name == "json"
+	return f.Name == "json" || !t.takes(toolName(f.Name))
+}
+
+func (t cliTool) takes(prop string) bool {
+	only := strings.Fields(t.cmd.Annotations[annServedArgs])
+	return t.forMCP || len(only) == 0 || slices.Contains(only, prop)
 }
 
 func (t cliTool) name() string { return commandToolName(t.cmd) }
@@ -208,8 +215,6 @@ func (t cliTool) offered(f *pflag.Flag) []string {
 	}
 	return f.Annotations[annMCPValues]
 }
-
-func servedTool(c *cobra.Command) cliTool { return newTool(c, false) }
 
 func (t cliTool) command(ctx context.Context, exe string, configPath string, args map[string]any, extra ...string) (*exec.Cmd, error) {
 	argv, stdin, err := t.argv(configPath, args, extra...)

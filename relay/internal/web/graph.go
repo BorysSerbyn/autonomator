@@ -2,7 +2,6 @@ package web
 
 import (
 	"cmp"
-	"errors"
 	"io/fs"
 	"math"
 	"net/http"
@@ -37,8 +36,8 @@ type graphNode struct {
 type graphEdge struct{ From, To, Path string }
 
 type legendChip struct {
-	Icon, Title, Href string
-	Shown             bool
+	Icon, Title, Word, Href string
+	Shown                   bool
 }
 
 const graphIcons = "icons/graph.svg"
@@ -75,12 +74,14 @@ func (s *Server) graph(w http.ResponseWriter, r *http.Request) {
 	}
 	var st wire.RunStatus
 	_, err := s.ask(r, "status", args, &st)
-	if err == nil && st.Graph == nil {
-		err = errors.New("its status has no drawing")
-	}
-	if err != nil {
+	switch {
+	case err != nil:
 		p.Error = err.Error()
-	} else {
+	case st.Graph == nil:
+		for _, why := range st.Reasons {
+			p.Reasons = append(p.Reasons, reason(c.Name, why))
+		}
+	default:
 		p.Graph = drawn(c.Name, st, asked)
 	}
 	render(w, http.StatusOK, "graph", p)
@@ -105,7 +106,7 @@ func drawn(core string, st wire.RunStatus, asked url.Values) *graphView {
 		}
 	}
 	for _, k := range g.Legend {
-		chip := legendChip{Icon: iconOf(k.Icon), Title: k.Title, Shown: k.Shown}
+		chip := legendChip{Icon: iconOf(k.Icon), Title: k.Title, Word: k.Word, Shown: k.Shown}
 		if k.Word != "" {
 			chip.Href = graphHref(core, toggled(asked, k.Word, k.Shown))
 		}

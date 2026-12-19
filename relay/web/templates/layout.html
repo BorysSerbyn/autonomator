@@ -11,7 +11,7 @@
 <link rel="apple-touch-icon" href="{{asset "icons/apple-touch-icon.png"}}">
 <link rel="stylesheet" href="{{asset "style.css"}}">
 {{if not .SignIn}}<script src="{{asset "live.js"}}" defer></script>{{with .Script}}<script src="{{asset .}}" defer></script>{{end}}
-<script type="speculationrules">{"prefetch": [{"where": {"and": [{"href_matches": "/*"}, {"not": {"href_matches": "/logout"}}]}, "eagerness": "moderate"}]}</script>{{end}}
+<script type="speculationrules">{"prefetch": [{"where": {"and": [{"href_matches": "/*"}, {"not": {"href_matches": "/logout"}}, {"not": {"selector_matches": "[data-in-place], .graph .node"}}]}, "eagerness": "moderate"}]}</script>{{end}}
 </head><body{{with .Core.Name}} data-core="{{.}}"{{end}}>{{template "body" .}}</body></html>{{end}}
 
 {{define "bar"}}<header class="bar"><div class="bar-in">
@@ -20,6 +20,9 @@
 {{define "dot"}}<span class="dot {{.Health}}{{if .Running}} running{{end}}" role="img" aria-label="{{dotLabel .Health}}{{if .Running}}, running{{end}}"></span>{{end}}
 
 {{define "lastknown"}}{{if .Away}}<p class="foot">{{with .LastSeen}}Last seen {{ago .}}. {{end}}What follows is as last known{{with .LastSeen}}, as of {{short .}}{{end}}.</p>{{end}}{{end}}
+
+{{define "reasons"}}<div class="card">{{range .}}
+{{if .Href}}<a class="row" href="{{.Href}}">{{else}}<div class="row">{{end}}{{template "dot" (dot .Health false)}}<div class="main"><div class="sub ink">{{.Text}}</div>{{with .Fix}}<div class="sub">{{.}}</div>{{end}}</div>{{if .Href}}</a>{{else}}</div>{{end}}{{end}}</div>{{end}}
 
 {{define "outcome"}}{{with .Outcome}}<span class="tag {{tint $.Health}}">{{.}}</span>{{end}}{{end}}
 

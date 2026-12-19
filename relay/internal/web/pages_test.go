@@ -338,6 +338,10 @@ func TestGraph(t *testing.T) {
 	if page := body(c.do("GET", "/cores/homelab/graph", "", c.cookie)); !strings.Contains(page, "#fallback\"/></svg>Permission") {
 		t.Errorf("an icon the relay has no picture for: %s", page)
 	}
+	c.fake.Set(func(s *fakeserve.Serve) {
+		s.Answers["status"] = json.RawMessage(`{"health": "error", "reasons": [{"text": "the daemon isn't running", "fix": "login-items start", "health": "error"}]}`)
+	})
+	c.has(t, "/cores/homelab/graph", 200, "homelab didn't send its graph.", "the daemon isn't running", "login-items start")
 	c.fake.Set(func(s *fakeserve.Serve) { s.Failures["status"] = "serve doesn't run status" })
 	c.has(t, "/cores/homelab/graph", 200, "homelab didn't send its graph: serve doesn't run status.")
 	c.has(t, "/cores/nas/graph", 200, "nas didn't send its graph: the core can't be reached.")

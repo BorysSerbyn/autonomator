@@ -141,7 +141,7 @@ func serveTools(root *cobra.Command, commands []string) (map[string]cliTool, err
 		if err != nil || commandKey(c) != key {
 			return nil, fmt.Errorf("serve: no command %q", key)
 		}
-		tools[key] = servedTool(c)
+		tools[key] = newTool(c, false)
 	}
 	return tools, nil
 }
@@ -170,7 +170,7 @@ func ServedArgs(root *cobra.Command) (map[string]any, error) {
 func ifTrustedFlag(cmd *cobra.Command, v *bool) {
 	cmd.Flags().BoolVar(v, ifTrustedName, false, "refuse unless it's trusted")
 	_ = cmd.Flags().MarkHidden(ifTrustedName)
-	hideFromMCP(cmd, ifTrustedName)
+	hideFromTools(cmd, ifTrustedName)
 }
 
 const ifTrustedName = "if-trusted"

@@ -82,13 +82,13 @@ func newStatusCmd() *cobra.Command {
 	cmd.Flags().StringSliceVar(&hiding.Hide, "hide", nil, "with --detail graph, a kind not to draw, by its word in the legend (repeatable)")
 	cmd.Flags().StringSliceVar(&hiding.Show, "show", nil, "with --detail graph, a kind hidden by default to draw, by its word in the legend (repeatable)")
 	cmd.Flags().BoolVar(&local, "local", false, "only this core's own tree, not its remotes'")
-	hideFromMCP(cmd, "watch")
-	keepFromTools(cmd, "hide")
-	keepFromTools(cmd, "show")
-	keepFromTools(cmd, "local")
+	hideFromTools(cmd, "watch")
+	keepFromMCP(cmd, "hide")
+	keepFromMCP(cmd, "show")
+	keepFromMCP(cmd, "local")
 	offerToMCP(cmd, "detail", string(runstatus.DetailLine), string(runstatus.DetailProblems), string(runstatus.DetailAll))
 	jsonFlag(cmd.Flags(), runstatus.Status{})
-	return mcpTool(served(cmd, true))
+	return mcpTool(served(cmd, true, "detail", "hide", "show"))
 }
 
 func watchStatus(ctx context.Context, a *engine.App, v engine.StatusQuery, h views.Hiding, w io.Writer) error {

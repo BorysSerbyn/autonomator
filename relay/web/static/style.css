@@ -186,7 +186,8 @@ span.chip { background: transparent; padding-left: 4px; }
 .chip.pending { opacity: .5; }
 a.chip:active { background: var(--fill); }
 
-.graph-problem { flex: 1; display: grid; place-items: center; padding: 24px var(--page); text-align: center; }
+.graph-problem { flex: 1; display: flex; flex-direction: column; justify-content: center; align-items: center; padding: 24px var(--page); text-align: center; }
+.graph-problem .card { width: min(100%, 480px); text-align: left; }
 
 @media (max-width: 370px) {
   :root { --fs-large: 30px; --page: 12px; }

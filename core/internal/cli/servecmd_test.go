@@ -145,8 +145,10 @@ func TestServe(t *testing.T) {
 		graph.Graph == nil || !slices.ContainsFunc(graph.Graph.Legend, func(k runstatus.LegendKind) bool { return k.Word == "routine" && !k.Shown }) {
 		t.Errorf("read-only drew no graph: %+v", res)
 	}
-	if res := ro.ask(t, "status", map[string]any{"watch": true}); res.ExitCode == 0 {
-		t.Errorf("status --watch over serve: %+v", res)
+	for _, more := range []map[string]any{{"watch": true}, {"check": true}, {"name": "standup"}} {
+		if res := ro.ask(t, "status", more); res.ExitCode == 0 {
+			t.Errorf("status %v over serve: %+v", more, res)
+		}
 	}
 	if ro.hello.ReadOnlyKey {
 		t.Errorf("a key that isn't forced is read-only: %+v", ro.hello)
