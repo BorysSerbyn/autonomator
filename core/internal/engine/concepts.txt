@@ -3,6 +3,8 @@ usage: usage.go
 the backend: backendnode.go
 the clock: clockstream.go
 the data folder: datafolder.go
+the login shell: loginshell.go
+the config file: configfile.go
 installations: installation.go add.go settingsfile.go installationsgatherer.go
 user files: userfiles.go
 facts: facts.go views.go

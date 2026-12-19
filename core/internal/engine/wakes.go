@@ -12,6 +12,7 @@ import (
 )
 
 const (
+	WakeSettle       = 15 * time.Second
 	wakesEvery       = time.Second
 	watchingForWakes = "watch for wakes"
 )

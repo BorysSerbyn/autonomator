@@ -1,10 +1,8 @@
 package engine
 
 import (
-	"cmp"
 	"context"
 	"encoding/json"
-	"errors"
 	"io"
 	"strconv"
 	"strings"
@@ -18,13 +16,17 @@ import (
 	"github.com/BorysSerbyn/autonomator/core/internal/notifications"
 	"github.com/BorysSerbyn/autonomator/core/internal/remote"
 	"github.com/BorysSerbyn/autonomator/core/internal/runstatus"
-	"github.com/BorysSerbyn/autonomator/core/serve"
 )
 
 func (g *graph) holdRemotes(d definitions) {
 	otherApps := g.app.remoteOtherApps()
+	var agent *sshAgent
+	if len(d.remotes) > 0 {
+		agent = g.hold(&sshAgent{}).(*sshAgent)
+	}
 	for name, def := range d.remotes {
 		n := newRemoteNode(name, def)
+		n.agent = agent
 		n.stream = ownStream("follow "+name, func(ctx context.Context, _ string, w io.Writer) error {
 			return remote.Follow(ctx, w, RemoteTransport(def, true), otherApps)
 		})
@@ -49,7 +51,7 @@ func (h hearing) Run(_ context.Context, a *App, d dispatch.Due, note func(runsta
 			h.hear(heard, keep, ev.At)
 		}
 	}
-	note(runOutcome(started, time.Now(), nil, h.unreachable()))
+	note(taskOutcome(started, time.Now(), nil))
 }
 
 func (hearing) Missed(*App, dispatch.Due, time.Duration) {}
@@ -84,11 +86,4 @@ func (h hearing) hear(heard remote.Heard, keep notifications.Keep, at time.Time)
 			}
 		}
 	})
-}
-
-func (h hearing) unreachable() error {
-	if f := h.n.state.Load().followed; f.Down() {
-		return errors.New(cmp.Or(strings.TrimPrefix(f.Problem, serve.ErrUnreachable.Error()+": "), string(f.State)))
-	}
-	return nil
 }

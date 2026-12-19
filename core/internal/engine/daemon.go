@@ -129,6 +129,9 @@ func (d *daemon) changed(ctx context.Context) (*runstatus.Status, error) {
 	d.readLocally(ctx)
 	g.regather.Store(true)
 	d.pl.wake.poke()
+	if err := g.config().err(); err != nil {
+		return nil, err
+	}
 	if run := installations.LastRun(); run != nil && run.Outcome == runstatus.OutcomeFailed {
 		return nil, errors.New(run.Reason)
 	}

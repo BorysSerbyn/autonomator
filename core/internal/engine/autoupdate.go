@@ -59,11 +59,7 @@ func (n *appUpdate) react(_ context.Context, a *App) (bool, error) {
 		return err != nil || n.hook.failed(), err
 	}
 	logf("update: installing %s automatically (this is %s)", plan.Install, product.Version)
-	if err := a.StartDetachedUpdate(plan.Install, true); err != nil {
-		a.recordUpdate("Couldn't update to "+plan.Install, err.Error()+"\n"+product.Name+" "+product.Version+" keeps working.")
-		return true, err
-	}
-	return true, nil
+	return true, a.StartDetachedUpdate(plan.Install, true)
 }
 
 type updateAsked struct{}

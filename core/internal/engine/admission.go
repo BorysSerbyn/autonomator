@@ -19,10 +19,7 @@ const LoopFactor = 3
 
 const rateWindow = time.Hour
 
-const (
-	WakeSettle = 15 * time.Second
-	awakePoll  = 15 * time.Second
-)
+const awakePoll = 15 * time.Second
 
 func (r *automationAction) hears(ev occurrence.Observed) bool {
 	return ev.Reaches(r.x.Name()) && r.x.On.Matches(ev.Type)

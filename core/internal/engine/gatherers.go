@@ -66,7 +66,7 @@ func (g *graph) gathering(l Layout, load func() error, changes func() <-chan str
 		newGatherer(every(checkingDataFolder, 5*time.Minute, task(readDataFolder))),
 		newGatherer(every(checkingUsage, 5*time.Minute, task(readUsage))),
 		newGatherer(every(readingMCPEndpoint, 5*time.Minute, task(func(ctx context.Context, a *App) error { return g.mcpEndpoint().read(ctx, a) }))),
-		newGatherer(checking("the SSH agent", 5*time.Minute, task(func(context.Context, *App) error { g.readSSHAgent(); return nil }))),
+		newGatherer(checking("the SSH agent", 5*time.Minute, task(readSSHAgent))),
 		newGatherer(every(readingLoginPath, time.Hour, task(readLoginPath))),
 		newGatherer(every(readingRelease, time.Hour, task(readRelease))),
 		newGatherer(newHook(readingUpdate, onStreamAndEvery(updateWatch.Stream.Name, updateReadEvery), task(readUpdate), false)),

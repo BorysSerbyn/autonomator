@@ -13,8 +13,9 @@ func (g *graph) reload() error {
 	g.loading.Lock()
 	defer g.loading.Unlock()
 	d, err := g.app.definitions()
+	g.config().read(err)
 	if err != nil {
-		return err
+		return nil
 	}
 	err = g.installWith(d)
 	g.defineAll()
