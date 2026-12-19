@@ -5,6 +5,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"os"
 	"sync"
 	"time"
 
@@ -43,6 +44,14 @@ func (a *App) Daemon(ctx context.Context, beside ...Beside) error {
 	asked := &daemonSocket{ready: make(chan struct{}), startedAt: time.Now()}
 	if err := asked.listen(ctx, a.Layout.DaemonSocket()); err != nil {
 		return fmt.Errorf("listening for commands: %w", err)
+	}
+	if err := a.Layout.migratedByNewer(); err != nil {
+		logf("daemon: %v", err)
+		d := refusing(a, err)
+		asked.daemon = d
+		asked.started()
+		keepAlive(ctx, d.judged)
+		return nil
 	}
 	if a.graph == nil {
 		a.graph = newGraph()
@@ -97,6 +106,18 @@ type daemon struct {
 	judged      *judging
 	pl          *pipeline
 	permissions *permissionRequests
+	refused     error
+}
+
+func refusing(a *App, why error) *daemon {
+	g := newGraph()
+	g.on.Store(a)
+	g.hold(&appNode{refused: why})
+	d := &daemon{live: g, judged: newJudging(g), refused: why}
+	if _, err := d.judged.judge(); err != nil {
+		logf("run status: %v", err)
+	}
+	return d
 }
 
 func (d *daemon) changed(ctx context.Context) (*runstatus.Status, error) {
@@ -121,6 +142,10 @@ func (d *daemon) readLocally(ctx context.Context, also ...string) {
 }
 
 func load(g *graph) error {
+	if err := g.current().Layout.migratedByNewer(); err != nil {
+		logf("daemon: stopping, so that it starts again as the version that converted it, or refuses: %v", err)
+		os.Exit(1)
+	}
 	err := g.reload()
 	a := g.current()
 	if err := g.apply(changing(func(g *graph) error { return a.Layout.migrateOnce(a.Plugins.Secrets, g) })); err != nil {
