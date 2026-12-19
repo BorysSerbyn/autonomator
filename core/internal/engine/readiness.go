@@ -147,8 +147,6 @@ func (n *automation) define(g *graph) {
 	n.def.Store(def)
 }
 
-func automationKey(name string) string { return "automation:" + name }
-
 type automation struct {
 	name string
 	def  atomic.Pointer[automationDef]
@@ -286,8 +284,8 @@ func (n *automation) restore(states atomicfile.States, key string) error {
 	return err
 }
 
-func (n *automation) Name() string { return n.name }
-func (n *automation) Key() string  { return automationKey(n.name) }
+func (n *automation) Name() string       { return n.name }
+func (*automation) Kind() runstatus.Kind { return runstatus.KindAutomation }
 
 func (n *automation) Target() runstatus.Target {
 	t, e := runstatus.Target{Hook: n.name}, n.entry()

@@ -246,12 +246,11 @@ type ExternalApp struct {
 }
 
 func (e *ExternalApp) Name() string           { return e.name }
-func (e *ExternalApp) Key() string            { return dependencyKey(e) }
 func (*ExternalApp) Target() runstatus.Target { return runstatus.Target{Action: "show-app"} }
 func (*ExternalApp) Below() []statustree.Node { return nil }
 
 func (*ExternalApp) outcome() runstatus.Outcome { return runstatus.OutcomeFailed }
-func (*ExternalApp) called() string             { return "app" }
+func (*ExternalApp) Kind() runstatus.Kind       { return runstatus.KindApp }
 
 func (e *ExternalApp) describe(a *App, r *DependencyFacts) {
 	v := e.view(a, dependents{})

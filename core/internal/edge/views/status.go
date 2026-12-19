@@ -37,8 +37,14 @@ func Status(s *runstatus.Status) *runstatus.Status {
 
 func StatusAt(s *runstatus.Status, detail runstatus.Detail) *runstatus.Status {
 	s = Status(s)
-	if s != nil && detail == runstatus.DetailLine {
+	if s == nil {
+		return nil
+	}
+	switch detail {
+	case runstatus.DetailLine:
 		s.Reasons = nil
+	case runstatus.DetailGraph:
+		draw(s)
 	}
 	return s
 }

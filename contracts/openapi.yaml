@@ -2408,6 +2408,11 @@ components:
             Busy is true while one of its entries is running (not counting runs
             stuck past MaxRunDuration): frontends show activity from it.
           type: boolean
+        graph:
+          $ref: '#/components/schemas/RunStatusGraph'
+          description: |-
+            Graph is how to draw Nodes, with detail graph: each node's Drawn is its
+            place in it.
         health:
           description: |-
             Health is the app's verdict: the worst of its own problems, the
@@ -2423,8 +2428,9 @@ components:
           type: string
         nodes:
           description: |-
-            Nodes are every node at and below the one asked about, with detail all:
-            each with its own verdict, its own problems and what below it stops it.
+            Nodes are every node at and below the one asked about, with detail all
+            or graph: each with its own verdict, its own problems and what below it
+            stops it.
           items:
             $ref: '#/components/schemas/RunStatusNode'
           type: array
@@ -2509,6 +2515,81 @@ components:
         - done
         - failed
         - left
+      type: object
+    RunStatusDrawn:
+      additionalProperties: false
+      properties:
+        edges:
+          description: |-
+            Edges are the lines down to the nodes directly below it, one for each of
+            Below.
+          items:
+            $ref: '#/components/schemas/RunStatusEdge'
+          type: array
+        icon:
+          description: |-
+            Icon names the symbol the kind's nodes are drawn as; each frontend maps
+            it, one to one, to a symbol of its own.
+          enum:
+            - home
+            - clock
+            - bolt
+            - wave
+            - search
+            - gear
+            - eye
+            - key
+            - plug
+            - lock
+            - window
+            - server
+            - link
+          type: string
+        label:
+          description: |-
+            Label and Summary identify it where it's pointed at: its kind and name
+            ("Sign-in · google"), and its state in a few words (an automation's
+            or a remote's summary, else its worst problem, else whether it's on).
+          type: string
+        opens:
+          $ref: '#/components/schemas/RunStatusTarget'
+          description: |-
+            Opens is what clicking it opens: its target, when that's something other
+            than the app's window the graph is drawn in; absent when it opens nothing.
+        summary:
+          type: string
+        title:
+          description: Title names the kind ("Routine", "Sign-in").
+          type: string
+        x:
+          description: X and Y are its icon's centre.
+          type: number
+        "y":
+          type: number
+      required:
+        - icon
+        - title
+        - x
+        - "y"
+        - label
+        - summary
+      type: object
+    RunStatusEdge:
+      additionalProperties: false
+      properties:
+        points:
+          description: |-
+            Points are its route: from its start on this node's icon, through each
+            bend, to its end on To's.
+          items:
+            $ref: '#/components/schemas/RunStatusPoint'
+          type: array
+        to:
+          description: To is the key of the node it goes down to.
+          type: string
+      required:
+        - to
+        - points
       type: object
     RunStatusEntry:
       additionalProperties: false
@@ -2667,6 +2748,63 @@ components:
         - at
         - origin
       type: object
+    RunStatusGraph:
+      additionalProperties: false
+      properties:
+        height:
+          type: number
+        iconSize:
+          description: |-
+            IconSize is the width and height of each node's icon, centred on its X
+            and Y: its edges start and end on that square.
+          type: number
+        legend:
+          description: |-
+            Legend is each kind of node in the drawing, once, in the order they first
+            appear in Nodes.
+          items:
+            $ref: '#/components/schemas/RunStatusGraphKind'
+          type: array
+        width:
+          description: |-
+            Width and Height are the drawing's size, in points at zoom 1, from 0,0:
+            every node's icon and every edge lies inside them.
+          type: number
+      required:
+        - width
+        - height
+        - iconSize
+        - legend
+      type: object
+    RunStatusGraphKind:
+      additionalProperties: false
+      properties:
+        icon:
+          description: |-
+            Icon names the symbol the kind's nodes are drawn as; each frontend maps
+            it, one to one, to a symbol of its own.
+          enum:
+            - home
+            - clock
+            - bolt
+            - wave
+            - search
+            - gear
+            - eye
+            - key
+            - plug
+            - lock
+            - window
+            - server
+            - link
+          type: string
+        title:
+          description: Title names the kind ("Routine", "Sign-in").
+          type: string
+      required:
+        - icon
+        - title
+      type: object
     RunStatusNode:
       additionalProperties: false
       properties:
@@ -2675,6 +2813,9 @@ components:
           items:
             type: string
           type: array
+        drawn:
+          $ref: '#/components/schemas/RunStatusDrawn'
+          description: Drawn is where and how it's drawn, with detail graph.
         health:
           description: |-
             Health is its own verdict: the worst of its own problems (and its runs',
@@ -2694,7 +2835,27 @@ components:
         key:
           description: |-
             Key names it in the tree, unique there: its kind and name
-            ("automation:standup", "sign-in:google"), or core for the app.
+            ("automation:standup", "sign-in:google"), or its kind alone for one
+            of a kind (core for the app, mcp connection).
+          type: string
+        kind:
+          description: |-
+            Kind is what it is: core (the app), automation, stream, gatherer, chore,
+            reactor, sign-in, plugin, permission, app (another app one needs),
+            remote or mcp connection.
+          enum:
+            - core
+            - automation
+            - stream
+            - gatherer
+            - chore
+            - reactor
+            - sign-in
+            - plugin
+            - permission
+            - app
+            - remote
+            - mcp connection
           type: string
         name:
           type: string
@@ -2718,9 +2879,21 @@ components:
           type: array
       required:
         - key
+        - kind
         - name
         - health
         - target
+      type: object
+    RunStatusPoint:
+      additionalProperties: false
+      properties:
+        x:
+          type: number
+        "y":
+          type: number
+      required:
+        - x
+        - "y"
       type: object
     RunStatusReason:
       additionalProperties: false

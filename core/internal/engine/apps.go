@@ -7,6 +7,8 @@ import (
 	"strings"
 	"sync"
 	"time"
+
+	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/statustree"
 )
 
 const appRetry = 5 * time.Minute
@@ -91,14 +93,14 @@ func (k *appKeeper) keep(ctx context.Context, a *App, now time.Time) error {
 		}
 	}
 	for d, on := range needed {
-		if !on || now.Sub(k.tried[d.Key()]) < appRetry || blocking(d) != nil {
+		if !on || now.Sub(k.tried[statustree.Key(d)]) < appRetry || blocking(d) != nil {
 			continue
 		}
 		release, err := d.resolve(ctx, a, false, claim{})
 		switch {
 		case errors.As(err, new(waitError)):
 		case err != nil:
-			k.tried[d.Key()] = now
+			k.tried[statustree.Key(d)] = now
 		default:
 			release()
 		}

@@ -37,7 +37,7 @@ func gapMarksInState(a *App, _ secrets.Store) error {
 			marks, err = read[filepath.Base(filepath.Dir(path))](raw)
 		}
 		if err == nil {
-			err = g.edit(automationKey(strings.TrimSuffix(filepath.Base(path), ".json")), func(raw json.RawMessage) (json.RawMessage, error) {
+			err = g.edit("automation:"+strings.TrimSuffix(filepath.Base(path), ".json"), func(raw json.RawMessage) (json.RawMessage, error) {
 				var saved savedAutomation
 				if len(raw) > 0 {
 					if err := json.Unmarshal(raw, &saved); err != nil {

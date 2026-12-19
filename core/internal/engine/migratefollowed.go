@@ -12,6 +12,8 @@ import (
 	"github.com/BorysSerbyn/autonomator/core/internal/secrets"
 )
 
+const followedAppKey = "core"
+
 func remotesFollowedOnly(a *App, _ secrets.Store) error {
 	caches, _ := filepath.Glob(filepath.Join(a.Layout.in("remotes"), "*.json"))
 	var errs []error
@@ -28,13 +30,13 @@ func remotesFollowedOnly(a *App, _ secrets.Store) error {
 
 func ownNotificationsOnly(path string) error {
 	states, err := atomicfile.ReadStates(path)
-	if err != nil || states[appKey] == nil {
+	if err != nil || states[followedAppKey] == nil {
 		return err
 	}
 	var app struct {
 		Notifications map[string]json.RawMessage `json:"notifications"`
 	}
-	if json.Unmarshal(states[appKey], &app) != nil || app.Notifications == nil || strings.HasPrefix(string(app.Notifications["notifications"]), "[") {
+	if json.Unmarshal(states[followedAppKey], &app) != nil || app.Notifications == nil || strings.HasPrefix(string(app.Notifications["notifications"]), "[") {
 		return nil
 	}
 	own, err := json.Marshal(map[string]json.RawMessage{"notifications": app.Notifications[""]})
@@ -42,9 +44,9 @@ func ownNotificationsOnly(path string) error {
 		return err
 	}
 	if app.Notifications[""] == nil {
-		delete(states, appKey)
+		delete(states, followedAppKey)
 	} else {
-		states[appKey] = own
+		states[followedAppKey] = own
 	}
 	return atomicfile.Save(path, states)
 }

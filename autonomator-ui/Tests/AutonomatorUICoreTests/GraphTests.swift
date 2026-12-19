@@ -1,0 +1,44 @@
+import CoreGraphics
+import Foundation
+import Testing
+
+@testable import AutonomatorUICore
+
+private func drawing(_ width: Double, _ height: Double) throws -> GraphDrawing {
+    try JSONDecoder().decode(
+        GraphDrawing.self, from: Data(#"{"width":\#(width),"height":\#(height),"iconSize":32,"legend":[]}"#.utf8))
+}
+
+private func near(_ a: CGPoint, _ b: CGPoint) -> Bool { abs(a.x - b.x) < 1e-9 && abs(a.y - b.y) < 1e-9 }
+
+@Test func fittingShowsTheWholeDrawingAndTheFirstViewStopsAtHalfSize() throws {
+    let area = CGRect(x: 0, y: 0, width: 800, height: 600)
+    func showsAll(_ viewport: GraphViewport, _ drawing: GraphDrawing) -> Bool {
+        area.contains(viewport.onScreen(x: 0, y: 0))
+            && area.contains(viewport.onScreen(x: drawing.width, y: drawing.height))
+    }
+    let head = CGPoint(x: 1000, y: 16)
+
+    let small = try drawing(200, 100)
+    let first = GraphViewport.fitting(small, head: head, in: area.size, atLeast: GraphViewport.readable)
+    #expect(showsAll(first, small) && first.zoom == 1)
+
+    let strip = try drawing(2200, 300)
+    let wide = GraphViewport.fitting(strip, head: head, in: area.size, atLeast: GraphViewport.readable)
+    #expect(wide.zoom == GraphViewport.readable && !showsAll(wide, strip))
+    #expect(wide.onScreen(x: head.x, y: head.y).x == area.midX)
+
+    let fit = GraphViewport.fitting(strip, head: head, in: area.size, atLeast: GraphViewport.zooms.lowerBound)
+    #expect(showsAll(fit, strip))
+}
+
+@Test func zoomingKeepsWhatsUnderThePointerStill() {
+    let viewport = GraphViewport(zoom: 0.5, origin: CGPoint(x: -100, y: 225))
+    let pointer = CGPoint(x: 300, y: 200)
+    let under = (x: (pointer.x - viewport.origin.x) / viewport.zoom, y: (pointer.y - viewport.origin.y) / viewport.zoom)
+    for factor: CGFloat in [2, 0.8, 100] {
+        let zoomed = viewport.zoomed(by: factor, around: pointer)
+        #expect(GraphViewport.zooms.contains(zoomed.zoom))
+        #expect(near(zoomed.onScreen(x: under.x, y: under.y), pointer))
+    }
+}

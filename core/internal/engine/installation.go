@@ -459,7 +459,7 @@ func (g *graph) install() error {
 		g.hold(o)
 	}
 	for _, o := range allKept[owner](g) {
-		if !g.installing[o.Key()] {
+		if !g.installing[statustree.Key(o)] {
 			o.own().listed.Store(nil)
 		}
 	}
