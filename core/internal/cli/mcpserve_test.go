@@ -26,6 +26,7 @@ import (
 	"github.com/BorysSerbyn/autonomator/core/internal/llm"
 	"github.com/BorysSerbyn/autonomator/core/internal/llm/claudecode"
 	"github.com/BorysSerbyn/autonomator/core/internal/llm/codex"
+	"github.com/BorysSerbyn/autonomator/core/internal/mcp"
 	"github.com/BorysSerbyn/autonomator/core/internal/permissions"
 	"github.com/BorysSerbyn/autonomator/core/internal/product"
 	"github.com/BorysSerbyn/autonomator/core/internal/secrets"
@@ -150,20 +151,20 @@ func aRelease() http.Handler {
 	})
 }
 
-func testServer(t *testing.T, readOnly bool) *autonomatorServer {
+func testServer(t *testing.T) *autonomatorServer {
 	t.Helper()
 	exe := ok(os.Executable())(t)
 	return &autonomatorServer{
 		root: NewRoot(nil), exe: exe, env: []string{cliEnv + "=1"},
-		configPath: filepath.Join(t.TempDir(), "config.yaml"), readOnly: readOnly,
+		configPath: filepath.Join(t.TempDir(), "config.yaml"),
 	}
 }
 
-func mcpSession(t *testing.T, s *autonomatorServer) *sdk.ClientSession {
+func mcpSession(t *testing.T, s *autonomatorServer, readOnly bool) *sdk.ClientSession {
 	t.Helper()
 	ctx := context.Background()
 	ct, st := sdk.NewInMemoryTransports()
-	if _, err := s.build().Connect(ctx, st, nil); err != nil {
+	if _, err := s.build(readOnly).Connect(ctx, st, nil); err != nil {
 		t.Fatal(err)
 	}
 	cs := ok(sdk.NewClient(&sdk.Implementation{Name: "test"}, nil).Connect(ctx, ct, nil))(t)
@@ -188,7 +189,7 @@ func properties(tool *sdk.Tool) map[string]any {
 }
 
 func TestMCPTools(t *testing.T) {
-	tools := listTools(t, mcpSession(t, testServer(t, false)))
+	tools := listTools(t, mcpSession(t, testServer(t), false))
 	readOnly := []string{"automations_list", "automations_show", "guide", "mcp_tools", "plugins_list", "runs", "runs_show", "status"}
 	changing := []string{"automations_create", "automations_delete", "automations_fire", "automations_update", "run", "stop"}
 	if got, want := slices.Sorted(maps.Keys(tools)), slices.Sorted(slices.Values(slices.Concat(readOnly, changing))); !slices.Equal(got, want) {
@@ -220,7 +221,7 @@ func TestMCPTools(t *testing.T) {
 			t.Errorf("%s: its description is longer than a line of 120 characters: %q", name, tool.Description)
 		}
 	}
-	if got := slices.Sorted(maps.Keys(listTools(t, mcpSession(t, testServer(t, true))))); !slices.Equal(got, readOnly) {
+	if got := slices.Sorted(maps.Keys(listTools(t, mcpSession(t, testServer(t), true)))); !slices.Equal(got, readOnly) {
 		t.Errorf("the read-only server serves %v", got)
 	}
 	for _, name := range regexp.MustCompile(`\b[a-z]+_[a-z_]+\b`).FindAllString(mcpInstructions, -1) {
@@ -235,7 +236,7 @@ func TestMCPTools(t *testing.T) {
 
 func TestMCPToolsFitTheirBudget(t *testing.T) {
 	const budget = 8750
-	cs := mcpSession(t, testServer(t, false))
+	cs := mcpSession(t, testServer(t), false)
 	size := len(cs.InitializeResult().Instructions)
 	var sizes []string
 	for _, tool := range listTools(t, cs) {
@@ -250,11 +251,44 @@ func TestMCPToolsFitTheirBudget(t *testing.T) {
 	}
 }
 
+type bearer string
+
+func (b bearer) RoundTrip(r *http.Request) (*http.Response, error) {
+	r = r.Clone(r.Context())
+	r.Header.Set("Authorization", string(b))
+	return http.DefaultTransport.RoundTrip(r)
+}
+
+func httpSession(t *testing.T, url, authorization string) *sdk.ClientSession {
+	t.Helper()
+	cs := ok(sdk.NewClient(&sdk.Implementation{Name: "test"}, nil).Connect(context.Background(), &sdk.StreamableClientTransport{Endpoint: url, HTTPClient: &http.Client{Transport: bearer(authorization)}}, nil))(t)
+	t.Cleanup(func() { _ = cs.Close() })
+	return cs
+}
+
+func servedEndpoint(t *testing.T, s *autonomatorServer) (e mcp.Endpoint, authorization string, stop func()) {
+	t.Helper()
+	stop = enginetest.RunDaemon(t, enginetest.Load(t, s.configPath), servingMCP(s))
+	var header map[string]string
+	must(t, json.Unmarshal([]byte(mustCLI(t, s.configPath, "mcp", "token")), &header))
+	return ok(mcp.ReadEndpoint(engine.LayoutOf(s.configPath).MCPEndpoint()))(t), header["Authorization"], stop
+}
+
 func TestServeEndToEnd(t *testing.T) {
-	s := testServer(t, false)
+	s := testServer(t)
 	withNotesServer(t, s.configPath)
-	enginetest.Daemon(t, s.configPath)
-	cs := mcpSession(t, s)
+	if _, err := cli(t, s.configPath, "mcp", "token"); err == nil {
+		t.Fatal("a token before the daemon ever served MCP")
+	}
+	e, authorization, stop := servedEndpoint(t, s)
+	if res, err := http.Post(e.URL, "application/json", strings.NewReader("{}")); err != nil || res.StatusCode != http.StatusUnauthorized {
+		t.Fatalf("a request without the token: %v %v", res, err)
+	}
+	if tools := listTools(t, httpSession(t, e.URL+mcp.ReadOnlyPath, authorization)); tools["run"] != nil || tools["runs"] == nil {
+		t.Errorf("the read-only path serves %v", slices.Sorted(maps.Keys(tools)))
+	}
+	dir := t.TempDir()
+	cs := httpSession(t, e.URL, authorization)
 	call := func(name string, args map[string]any) *sdk.CallToolResult {
 		t.Helper()
 		return ok(cs.CallTool(context.Background(), &sdk.CallToolParams{Name: name, Arguments: args}))(t)
@@ -270,22 +304,23 @@ func TestServeEndToEnd(t *testing.T) {
 	if res := call("automations_create", map[string]any{"automation": "greet", "source": onEvents}); res.IsError {
 		t.Fatalf("a prompt on events from its text: %s", resultText(res))
 	}
-	dir := t.TempDir()
-	if err := os.WriteFile(filepath.Join(dir, "prog"), []byte("#!/bin/sh\necho hi\n"), 0o755); err != nil {
-		t.Fatal(err)
+	started := filepath.Join(dir, "started")
+	program := func(name, script string) {
+		t.Helper()
+		must(t, os.WriteFile(filepath.Join(dir, "prog"), []byte("#!/bin/sh\n"+script), 0o755))
+		must(t, os.WriteFile(filepath.Join(dir, "automation.yaml"), []byte("executable: ./prog\nwrites: false\n"), 0o600))
+		if res := call("automations_create", map[string]any{"automation": name, "from": filepath.Join(dir, "automation.yaml")}); res.IsError {
+			t.Fatalf("a program from its path: %s", resultText(res))
+		}
 	}
-	if err := os.WriteFile(filepath.Join(dir, "automation.yaml"), []byte("executable: ./prog\nwrites: false\n"), 0o600); err != nil {
-		t.Fatal(err)
-	}
-	if res := call("automations_create", map[string]any{"automation": "tidy", "from": filepath.Join(dir, "automation.yaml")}); res.IsError {
-		t.Fatalf("a program from its path: %s", resultText(res))
-	}
+	program("tidy", "echo hi\n")
+	program("wait", "touch "+started+"\nsleep 30\n")
 	if text := resultText(call("automations_list", nil)); !strings.Contains(text, "NAME") || !strings.Contains(text, "tidy") {
 		t.Fatalf("a list answers as a terminal shows it: %s", text)
 	}
 	var rows []views.HookView
-	if err := json.Unmarshal([]byte(resultText(call("automations_list", map[string]any{"json": true}))), &rows); err != nil || len(rows) != 3 {
-		t.Fatalf("three added, with json: %+v %v", rows, err)
+	if err := json.Unmarshal([]byte(resultText(call("automations_list", map[string]any{"json": true}))), &rows); err != nil || len(rows) != 4 {
+		t.Fatalf("four added, with json: %+v %v", rows, err)
 	}
 	for _, r := range rows {
 		if r.Enabled || r.Trusted {
@@ -296,6 +331,7 @@ func TestServeEndToEnd(t *testing.T) {
 		t.Errorf("an untrusted program's dry run fails, saying why: %s", resultText(res))
 	}
 	mustCLI(t, s.configPath, "automations", "trust", "tidy", "--yes")
+	mustCLI(t, s.configPath, "automations", "trust", "wait", "--yes")
 	if text := resultText(call("run", map[string]any{"routine": "tidy"})); !strings.Contains(text, "hi\n") || !strings.Contains(text, "Run tidy/") {
 		t.Errorf("a program's run answers with its output and its run's ID: %s", text)
 	}
@@ -303,19 +339,47 @@ func TestServeEndToEnd(t *testing.T) {
 		t.Fatalf("delete: %s", resultText(res))
 	}
 	log, err := os.ReadFile(engine.LayoutOf(s.configPath).MCPChanges())
-	if err != nil || strings.Count(string(log), "\n") != 6 || !strings.Contains(string(log), `"tool":"automations_delete"`) || !strings.Contains(string(log), `"ok":false`) {
-		t.Fatalf("change log (three creates, a refused dry run, a run and a delete; no reads): %s %v", log, err)
+	if err != nil || strings.Count(string(log), "\n") != 7 || !strings.Contains(string(log), `"tool":"automations_delete"`) || !strings.Contains(string(log), `"ok":false`) {
+		t.Fatalf("change log (four creates, a refused dry run, a run and a delete; no reads): %s %v", log, err)
+	}
+
+	answered := make(chan error, 1)
+	go func() {
+		res, err := cs.CallTool(context.Background(), &sdk.CallToolParams{Name: "run", Arguments: map[string]any{"routine": "wait"}})
+		if err == nil && (!res.IsError || !strings.Contains(resultText(res), "daemon stopped")) {
+			err = errors.New(resultText(res))
+		}
+		answered <- err
+	}()
+	deadline := time.Now().Add(20 * time.Second)
+	for _, err := os.Stat(started); err != nil; _, err = os.Stat(started) {
+		time.Sleep(50 * time.Millisecond)
+		if time.Now().After(deadline) {
+			t.Fatal("the run never started")
+		}
+	}
+	stop()
+	select {
+	case err := <-answered:
+		if err != nil {
+			t.Errorf("a call in flight when the daemon stopped wasn't answered saying so: %v", err)
+		}
+	case <-time.After(5 * time.Second):
+		t.Error("a call in flight was still unanswered after the daemon stopped")
+	}
+	if again, _, _ := servedEndpoint(t, s); again != e {
+		t.Errorf("a restart moved the endpoint: %+v, then %+v", e, again)
 	}
 }
 
 func TestAServerWhoseBinaryWasReplacedAsksToBeReconnected(t *testing.T) {
-	s := testServer(t, false)
+	s := testServer(t)
 	link := filepath.Join(t.TempDir(), "cli")
 	if err := os.Symlink(s.exe, link); err != nil {
 		t.Fatal(err)
 	}
 	s.exe, s.binary = link, binaryOf(link)
-	cs := mcpSession(t, s)
+	cs := mcpSession(t, s, false)
 	call := func() *sdk.CallToolResult {
 		t.Helper()
 		return ok(cs.CallTool(context.Background(), &sdk.CallToolParams{Name: "guide"}))(t)
