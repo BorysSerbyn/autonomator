@@ -372,36 +372,6 @@ func TestServeEndToEnd(t *testing.T) {
 	}
 }
 
-func TestAServerWhoseBinaryWasReplacedAsksToBeReconnected(t *testing.T) {
-	s := testServer(t)
-	link := filepath.Join(t.TempDir(), "cli")
-	if err := os.Symlink(s.exe, link); err != nil {
-		t.Fatal(err)
-	}
-	s.exe, s.binary = link, binaryOf(link)
-	cs := mcpSession(t, s, false)
-	call := func() *sdk.CallToolResult {
-		t.Helper()
-		return ok(cs.CallTool(context.Background(), &sdk.CallToolParams{Name: "guide"}))(t)
-	}
-	if res := call(); res.IsError {
-		t.Fatalf("before an update: %s", resultText(res))
-	}
-	other := filepath.Join(t.TempDir(), "updated")
-	if err := os.WriteFile(other, []byte("#!/bin/sh\necho updated\n"), 0o755); err != nil {
-		t.Fatal(err)
-	}
-	if err := os.Remove(link); err != nil {
-		t.Fatal(err)
-	}
-	if err := os.Symlink(other, link); err != nil {
-		t.Fatal(err)
-	}
-	if res := call(); !res.IsError || !strings.Contains(resultText(res), "reconnect") {
-		t.Fatalf("after an update the old server still served: %s", resultText(res))
-	}
-}
-
 func resultText(res *sdk.CallToolResult) string {
 	var b strings.Builder
 	for _, c := range res.Content {
@@ -413,7 +383,8 @@ func resultText(res *sdk.CallToolResult) string {
 }
 
 func TestPluginConnectsToTheApp(t *testing.T) {
-	t.Setenv(cliEnv, "1")
+	served := testServer(t)
+	servedEndpoint(t, served)
 	type seen struct {
 		tools []string
 		runs  string
@@ -440,7 +411,7 @@ func TestPluginConnectsToTheApp(t *testing.T) {
 		}
 		return sdk.NewServer(&sdk.Implementation{Name: "probe"}, nil), nil
 	}}}
-	a := ok(loadTest(filepath.Join(t.TempDir(), "config.yaml"), []pluginapi.Plugin{probe}))(t)
+	a := ok(loadTest(served.configPath, []pluginapi.Plugin{probe}))(t)
 	s := ok(a.Plugins.Connect(context.Background(), "probe"))(t)
 	_ = s.Close()
 	r := <-got

@@ -236,7 +236,7 @@ func serveTools(tools []Tool) (url, token string, stop func(), err error) {
 	if err != nil {
 		return "", "", nil, err
 	}
-	return l.URL, l.Token, func() { l.Close(nil) }, nil
+	return l.URL, l.Token, func() { l.Close(0) }, nil
 }
 
 type MCPServer struct {
