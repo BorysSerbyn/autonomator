@@ -4,6 +4,8 @@ package cli
 
 import (
 	"encoding/json"
+	"errors"
+	"io/fs"
 	"maps"
 	"os"
 	"os/exec"
@@ -209,8 +211,15 @@ func TestDataANewerVersionConvertedIsRefusedAndLeftAsItIs(t *testing.T) {
 	files := func() map[string]string {
 		out := map[string]string{}
 		must(t, filepath.WalkDir(data, func(path string, d os.DirEntry, err error) error {
-			if err == nil && d.Type().IsRegular() && !strings.HasSuffix(path, ".lock") {
-				out[path] = string(ok(os.ReadFile(path))(t))
+			if err != nil || !d.Type().IsRegular() || strings.HasSuffix(path, ".lock") {
+				return err
+			}
+			b, err := os.ReadFile(path)
+			if err == nil {
+				out[path] = string(b)
+			}
+			if errors.Is(err, fs.ErrNotExist) {
+				return nil
 			}
 			return err
 		}))
