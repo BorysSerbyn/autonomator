@@ -3,15 +3,10 @@ package llm
 import (
 	"bytes"
 	"context"
-	"crypto/rand"
-	"crypto/subtle"
-	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"fmt"
 	"io/fs"
-	"net"
-	"net/http"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -25,6 +20,7 @@ import (
 	"github.com/firebase/genkit/go/genkit"
 	sdk "github.com/modelcontextprotocol/go-sdk/mcp"
 
+	"github.com/BorysSerbyn/autonomator/core/internal/mcp"
 	"github.com/BorysSerbyn/autonomator/core/internal/procgroup"
 	"github.com/BorysSerbyn/autonomator/core/internal/product"
 )
@@ -236,32 +232,11 @@ func serveTools(tools []Tool) (url, token string, stop func(), err error) {
 			return out, nil
 		})
 	}
-	b := make([]byte, 32)
-	if _, err := rand.Read(b); err != nil {
-		return "", "", nil, err
-	}
-	token = hex.EncodeToString(b)
-	ln, err := net.Listen("tcp", "127.0.0.1:0")
+	l, err := mcp.Listen(mcp.Endpoint{}, map[string]*sdk.Server{"": srv})
 	if err != nil {
 		return "", "", nil, err
 	}
-	mcpHandler := sdk.NewStreamableHTTPHandler(func(*http.Request) *sdk.Server { return srv }, nil)
-	hs := &http.Server{Handler: http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		if subtle.ConstantTimeCompare([]byte(r.Header.Get("Authorization")), []byte("Bearer "+token)) != 1 {
-			http.Error(w, "unauthorized", http.StatusUnauthorized)
-			return
-		}
-		mcpHandler.ServeHTTP(w, r)
-	})}
-	go func() { _ = hs.Serve(ln) }()
-	return "http://" + ln.Addr().String() + "/mcp", token, func() {
-		go func() {
-			for ss := range srv.Sessions() {
-				_ = ss.Close()
-			}
-		}()
-		_ = hs.Close()
-	}, nil
+	return l.URL, l.Token, func() { l.Close(nil) }, nil
 }
 
 type MCPServer struct {

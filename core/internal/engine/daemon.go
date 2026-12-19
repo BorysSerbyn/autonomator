@@ -25,7 +25,9 @@ const (
 	HeartbeatTTL      = time.Minute
 )
 
-func (a *App) Daemon(ctx context.Context) error {
+type Beside func(ctx context.Context) (wait func(), err error)
+
+func (a *App) Daemon(ctx context.Context, beside ...Beside) error {
 	defer keepShipped()()
 	ctx, done := daemonContext(ctx, a)
 	defer done()
@@ -39,6 +41,7 @@ func (a *App) Daemon(ctx context.Context) error {
 	if err := asked.listen(ctx, a.Layout.DaemonSocket()); err != nil {
 		return fmt.Errorf("listening for commands: %w", err)
 	}
+	defer startBeside(ctx, beside)()
 	if a.graph == nil {
 		a.graph = newGraph()
 	}
@@ -124,6 +127,23 @@ func load(g *graph) error {
 		logf("templates: matching installs to their templates: %v", err)
 	}
 	return err
+}
+
+func startBeside(ctx context.Context, beside []Beside) (wait func()) {
+	var waits []func()
+	for _, b := range beside {
+		w, err := b(ctx)
+		if err != nil {
+			logf("%v", err)
+			continue
+		}
+		waits = append(waits, w)
+	}
+	return func() {
+		for _, w := range waits {
+			w()
+		}
+	}
 }
 
 func lockAlone(ctx context.Context, path string) (func(), error) {

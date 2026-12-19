@@ -20,7 +20,7 @@ type PathsOutput struct {
 	Streams     string          `json:"streams,omitempty"`
 	History     string          `json:"history"`
 	State       string          `json:"state" desc:"State is where the daemon saves what must outlive a restart: runs, trust,\nnotifications."`
-	MCPChanges  string          "json:\"mcpChanges\" desc:\"MCPChanges logs every side-effecting call made through `mcp serve`.\""
+	MCPChanges  string          "json:\"mcpChanges\" desc:\"MCPChanges logs every side-effecting call made through the MCP server.\""
 	FrontendLog string          `json:"frontendLog" desc:"FrontendLog is the log a frontend keeps there, if it keeps one: the\nLinux tray writes its own, and its windows', to it."`
 	Templates   string          `json:"templates,omitempty" desc:"Templates is where the app's templates are (empty if unknown)."`
 	Sections    []views.Section `json:"sections" desc:"Sections are the app's lists' fixed words, one per section."`

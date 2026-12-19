@@ -1564,7 +1564,7 @@ components:
         history:
           type: string
         mcpChanges:
-          description: MCPChanges logs every side-effecting call made through `mcp serve`.
+          description: MCPChanges logs every side-effecting call made through the MCP server.
           type: string
         sections:
           description: Sections are the app's lists' fixed words, one per section.
