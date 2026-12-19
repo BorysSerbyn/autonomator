@@ -14,9 +14,9 @@ import (
 
 var RestartDelay = 5 * time.Second
 
-func (c CLI) Follow(ctx context.Context, onStatus func(*contract.RunStatus)) {
+func (c CLI) Follow(ctx context.Context, detail string, onStatus func(*contract.RunStatus)) {
 	for {
-		if err := c.watch(ctx, onStatus); err != nil {
+		if err := c.watch(ctx, detail, onStatus); err != nil {
 			onStatus(nil)
 		}
 		select {
@@ -27,8 +27,12 @@ func (c CLI) Follow(ctx context.Context, onStatus func(*contract.RunStatus)) {
 	}
 }
 
-func (c CLI) watch(ctx context.Context, onStatus func(*contract.RunStatus)) error {
-	cmd := exec.CommandContext(ctx, c.Path, "status", "--watch")
+func (c CLI) watch(ctx context.Context, detail string, onStatus func(*contract.RunStatus)) error {
+	args := []string{"status", "--watch"}
+	if detail != "" {
+		args = append(args, "--detail", detail)
+	}
+	cmd := exec.CommandContext(ctx, c.Path, args...)
 	endWithParent(cmd)
 	noWindow(cmd)
 	out, err := cmd.StdoutPipe()

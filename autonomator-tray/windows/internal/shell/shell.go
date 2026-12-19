@@ -34,10 +34,13 @@ type runShower interface{ ShowRun(id string) }
 
 type closer interface{ Closed() }
 
+type dropper interface{ Dropped() }
+
 const SidebarWidth = 210
 
 type Shell struct {
 	cli     cli.CLI
+	follow  ui.Follow
 	win     fyne.Window
 	async   ui.Async
 	appName string
@@ -57,9 +60,9 @@ type Shell struct {
 	root         *fyne.Container
 }
 
-func New(c cli.CLI, win fyne.Window, async ui.Async, appName string) *Shell {
+func New(c cli.CLI, win fyne.Window, async ui.Async, follow ui.Follow, appName string) *Shell {
 	s := &Shell{
-		cli: c, win: win, async: async, appName: appName,
+		cli: c, win: win, async: async, follow: follow, appName: appName,
 		state: nav.New(tray.AutomationsWindow), views: map[nav.Destination]View{},
 		sidebar: container.NewVBox(), bar: container.NewHBox(), body: container.NewStack(),
 	}
@@ -142,6 +145,9 @@ func (s *Shell) Close() {
 		if c, ok := v.(closer); ok {
 			c.Closed()
 		}
+		if d, ok := v.(dropper); ok {
+			d.Dropped()
+		}
 	}
 }
 
@@ -202,8 +208,11 @@ func (s *Shell) apply(next nav.State, except nav.Destination) {
 			v.Load()
 		}
 	}
-	for d := range s.views {
+	for d, v := range s.views {
 		if !open[d] {
+			if gone, ok := v.(dropper); ok {
+				gone.Dropped()
+			}
 			delete(s.views, d)
 		}
 	}
@@ -269,6 +278,8 @@ func (s *Shell) makeView(d nav.Destination) View {
 		return ui.NewStream(c, win, async, d.Name, deleted, push(tray.AutomationWindow))
 	case tray.TemplateUpdatesWindow:
 		return ui.NewTemplateUpdates(c, async, s.closeTemplateUpdates)
+	case tray.GraphWindow:
+		return ui.NewGraph(s.follow, s.Push)
 	}
 	return ui.NewUpdates(c, async)
 }
@@ -284,6 +295,11 @@ func (s *Shell) drawBar() {
 		forward.Disable()
 	}
 	s.bar.Objects = []fyne.CanvasObject{back, forward}
+	if s.state.Shown() == (nav.Destination{Kind: tray.AutomationsWindow}) {
+		graph := widget.NewButtonWithIcon("", ui.GraphIcon, func() { s.Push(tray.Window{Kind: tray.GraphWindow}) })
+		graph.Importance = widget.LowImportance
+		s.bar.Objects = append(s.bar.Objects, layout.NewSpacer(), graph)
+	}
 	s.bar.Refresh()
 }
 

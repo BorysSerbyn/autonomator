@@ -1,0 +1,327 @@
+package ui
+
+import (
+	"math"
+
+	"fyne.io/fyne/v2"
+	"fyne.io/fyne/v2/canvas"
+	"fyne.io/fyne/v2/driver/desktop"
+	"fyne.io/fyne/v2/theme"
+	"fyne.io/fyne/v2/widget"
+
+	"github.com/BorysSerbyn/autonomator/autonomator-tray/internal/contract"
+)
+
+const (
+	zoomStep      = 1.25
+	minZoom       = 0.1
+	maxZoom       = 4
+	readableZoom  = 0.5
+	wheelNotch    = 25
+	graphMargin   = 24
+	edgeWidth     = 1
+	litEdgeWidth  = 2.5
+	dotShare      = 0.35
+	backdropShare = 1.4
+)
+
+type graphView struct {
+	widget.BaseWidget
+	open func(contract.RunStatusTarget)
+
+	status  *contract.RunStatus
+	zoom    float32
+	origin  fyne.Position
+	moved   bool
+	hovered string
+}
+
+func newGraphView(open func(contract.RunStatusTarget)) *graphView {
+	v := &graphView{open: open, zoom: 1}
+	v.ExtendBaseWidget(v)
+	return v
+}
+
+func (v *graphView) show(s *contract.RunStatus) {
+	if s.Graph == nil {
+		return
+	}
+	v.status = s
+	if _, ok := v.node(v.hovered); !ok {
+		v.hovered = ""
+	}
+	v.Refresh()
+}
+
+func (v *graphView) node(key string) (contract.RunStatusNode, bool) {
+	if v.status != nil {
+		for _, n := range v.status.Nodes {
+			if n.Key == key && n.Drawn != nil {
+				return n, true
+			}
+		}
+	}
+	return contract.RunStatusNode{}, false
+}
+
+func (v *graphView) iconSize() float32 { return float32(v.status.Graph.IconSize) }
+
+func (v *graphView) onScreen(x, y float64) fyne.Position {
+	return fyne.NewPos(v.origin.X+float32(x)*v.zoom, v.origin.Y+float32(y)*v.zoom)
+}
+
+func (v *graphView) at(p fyne.Position) (contract.RunStatusNode, bool) {
+	if v.status == nil {
+		return contract.RunStatusNode{}, false
+	}
+	reach := v.iconSize() * backdropShare * v.zoom / 2
+	for _, n := range v.status.Nodes {
+		if n.Drawn == nil {
+			continue
+		}
+		c := v.onScreen(n.Drawn.X, n.Drawn.Y)
+		if dx, dy := p.X-c.X, p.Y-c.Y; dx*dx+dy*dy <= reach*reach {
+			return n, true
+		}
+	}
+	return contract.RunStatusNode{}, false
+}
+
+func (v *graphView) fit() {
+	v.moved = false
+	v.Refresh()
+}
+
+func (v *graphView) fitTo(size fyne.Size) {
+	if v.status == nil || size.Width <= 0 || size.Height <= 0 {
+		return
+	}
+	g := v.status.Graph
+	whole := min((size.Width-2*graphMargin)/float32(g.Width), (size.Height-2*graphMargin)/float32(g.Height))
+	v.zoom = clampZoom(min(max(whole, readableZoom), 1))
+	x := (size.Width - float32(g.Width)*v.zoom) / 2
+	if float32(g.Width)*v.zoom > size.Width-2*graphMargin {
+		head := v.status.Nodes[0].Drawn
+		x = size.Width/2 - float32(head.X)*v.zoom
+	}
+	y := (size.Height - float32(g.Height)*v.zoom) / 2
+	if float32(g.Height)*v.zoom > size.Height-2*graphMargin {
+		y = graphMargin
+	}
+	v.origin = fyne.NewPos(x, y)
+}
+
+func clampZoom(z float32) float32 { return min(max(z, minZoom), maxZoom) }
+
+func (v *graphView) zoomBy(factor float32) {
+	size := v.Size()
+	v.zoomAround(factor, fyne.NewPos(size.Width/2, size.Height/2))
+}
+
+func (v *graphView) zoomAround(factor float32, p fyne.Position) {
+	zoom := clampZoom(v.zoom * factor)
+	scale := zoom / v.zoom
+	v.origin = fyne.NewPos(p.X-(p.X-v.origin.X)*scale, p.Y-(p.Y-v.origin.Y)*scale)
+	v.zoom, v.moved = zoom, true
+	v.Refresh()
+}
+
+func (v *graphView) Scrolled(ev *fyne.ScrollEvent) {
+	v.zoomAround(float32(math.Pow(zoomStep, float64(ev.Scrolled.DY/wheelNotch))), ev.Position)
+}
+
+func (v *graphView) Dragged(ev *fyne.DragEvent) {
+	v.origin, v.moved = v.origin.Add(ev.Dragged), true
+	v.Refresh()
+}
+
+func (v *graphView) DragEnd() {}
+
+func (v *graphView) MouseIn(ev *desktop.MouseEvent) { v.MouseMoved(ev) }
+
+func (v *graphView) MouseMoved(ev *desktop.MouseEvent) {
+	n, _ := v.at(ev.Position)
+	if n.Key != v.hovered {
+		v.hovered = n.Key
+		v.Refresh()
+	}
+}
+
+func (v *graphView) MouseOut() {
+	if v.hovered != "" {
+		v.hovered = ""
+		v.Refresh()
+	}
+}
+
+func (v *graphView) Cursor() desktop.Cursor {
+	if n, ok := v.node(v.hovered); ok && opens(n.Target) {
+		return desktop.PointerCursor
+	}
+	return desktop.DefaultCursor
+}
+
+func (v *graphView) Tapped(ev *fyne.PointEvent) {
+	if n, ok := v.at(ev.Position); ok && opens(n.Target) {
+		v.open(n.Target)
+	}
+}
+
+func (v *graphView) MinSize() fyne.Size { return fyne.NewSize(200, 200) }
+
+func (v *graphView) CreateRenderer() fyne.WidgetRenderer {
+	label := canvas.NewText("", theme.Color(theme.ColorNameForeground))
+	label.TextStyle = fyne.TextStyle{Bold: true}
+	summary := canvas.NewText("", theme.Color(theme.ColorNamePlaceHolder))
+	summary.TextSize = theme.CaptionTextSize()
+	back := canvas.NewRectangle(theme.Color(theme.ColorNameOverlayBackground))
+	back.CornerRadius, back.StrokeWidth, back.StrokeColor = 6, 1, tint(theme.ColorNameForeground, 40)
+	return &graphRenderer{v: v, card: graphCard{back: back, label: label, summary: summary}}
+}
+
+type graphEdge struct {
+	from, to string
+	points   []contract.RunStatusPoint
+	lines    []*canvas.Line
+}
+
+type graphNode struct {
+	contract.RunStatusNode
+	backdrop, dot *canvas.Circle
+	icon          *canvas.Image
+}
+
+type graphCard struct {
+	back           *canvas.Rectangle
+	label, summary *canvas.Text
+}
+
+type graphRenderer struct {
+	v       *graphView
+	built   *contract.RunStatus
+	edges   []graphEdge
+	nodes   []graphNode
+	card    graphCard
+	objects []fyne.CanvasObject
+}
+
+func (r *graphRenderer) build() {
+	r.built, r.edges, r.nodes, r.objects = r.v.status, nil, nil, nil
+	if r.built == nil {
+		return
+	}
+	for _, n := range r.built.Nodes {
+		if n.Drawn == nil {
+			continue
+		}
+		for _, e := range n.Drawn.Edges {
+			edge := graphEdge{from: n.Key, to: e.To, points: e.Points}
+			for range max(len(e.Points)-1, 0) {
+				line := canvas.NewLine(tint(theme.ColorNameForeground, 70))
+				edge.lines = append(edge.lines, line)
+				r.objects = append(r.objects, line)
+			}
+			r.edges = append(r.edges, edge)
+		}
+	}
+	for _, n := range r.built.Nodes {
+		if n.Drawn == nil {
+			continue
+		}
+		colour, ok := healthColours[n.Health]
+		if !ok {
+			colour = theme.ColorNamePlaceHolder
+		}
+		node := graphNode{RunStatusNode: n,
+			backdrop: canvas.NewCircle(theme.Color(theme.ColorNameInputBackground)),
+			dot:      canvas.NewCircle(theme.Color(colour)),
+			icon:     canvas.NewImageFromResource(graphIcon(n.Drawn.Icon))}
+		node.backdrop.StrokeColor = tint(theme.ColorNameForeground, 50)
+		node.dot.StrokeColor, node.dot.StrokeWidth = theme.Color(theme.ColorNameBackground), 1.5
+		node.icon.FillMode = canvas.ImageFillContain
+		r.nodes = append(r.nodes, node)
+		r.objects = append(r.objects, node.backdrop, node.icon, node.dot)
+	}
+	r.objects = append(r.objects, r.card.back, r.card.label, r.card.summary)
+}
+
+func (r *graphRenderer) place() {
+	v := r.v
+	if r.built == nil {
+		return
+	}
+	lit := func(e graphEdge) bool { return v.hovered != "" && (e.from == v.hovered || e.to == v.hovered) }
+	for _, e := range r.edges {
+		for i, line := range e.lines {
+			line.Position1 = v.onScreen(e.points[i].X, e.points[i].Y)
+			line.Position2 = v.onScreen(e.points[i+1].X, e.points[i+1].Y)
+			line.StrokeColor, line.StrokeWidth = tint(theme.ColorNameForeground, 70), edgeWidth
+			if lit(e) {
+				line.StrokeColor, line.StrokeWidth = theme.Color(theme.ColorNamePrimary), litEdgeWidth
+			}
+		}
+	}
+	icon := v.iconSize() * v.zoom
+	for _, n := range r.nodes {
+		c := v.onScreen(n.Drawn.X, n.Drawn.Y)
+		backdrop := icon * backdropShare
+		n.backdrop.Resize(fyne.NewSquareSize(backdrop))
+		n.backdrop.Move(c.SubtractXY(backdrop/2, backdrop/2))
+		n.backdrop.StrokeWidth = 1
+		if n.Key == v.hovered {
+			n.backdrop.StrokeColor, n.backdrop.StrokeWidth = theme.Color(theme.ColorNamePrimary), litEdgeWidth
+		} else {
+			n.backdrop.StrokeColor = tint(theme.ColorNameForeground, 50)
+		}
+		n.icon.Resize(fyne.NewSquareSize(icon * 0.75))
+		n.icon.Move(c.SubtractXY(icon*0.75/2, icon*0.75/2))
+		dot := max(icon*dotShare, 6)
+		n.dot.Resize(fyne.NewSquareSize(dot))
+		n.dot.Move(c.AddXY(backdrop/2-dot*0.8, backdrop/2-dot*0.8))
+	}
+	r.placeCard(icon * backdropShare / 2)
+	for _, o := range r.objects {
+		o.Refresh()
+	}
+}
+
+func (r *graphRenderer) placeCard(beside float32) {
+	n, ok := r.v.node(r.v.hovered)
+	r.card.back.Hidden, r.card.label.Hidden, r.card.summary.Hidden = !ok, !ok, !ok
+	if !ok {
+		return
+	}
+	r.card.label.Text, r.card.summary.Text = n.Drawn.Label, n.Drawn.Summary
+	l, s := r.card.label.MinSize(), r.card.summary.MinSize()
+	pad := theme.InnerPadding()
+	size := fyne.NewSize(max(l.Width, s.Width)+2*pad, l.Height+s.Height+pad)
+	c := r.v.onScreen(n.Drawn.X, n.Drawn.Y)
+	at := c.AddXY(beside+8, -size.Height/2)
+	if area := r.v.Size(); at.X+size.Width > area.Width {
+		at.X = c.X - beside - 8 - size.Width
+	}
+	at.X = max(at.X, 0)
+	at.Y = min(max(at.Y, 0), r.v.Size().Height-size.Height)
+	r.card.back.Resize(size)
+	r.card.back.Move(at)
+	r.card.label.Move(at.AddXY(pad, pad/2))
+	r.card.summary.Move(at.AddXY(pad, pad/2+l.Height))
+}
+
+func (r *graphRenderer) Layout(size fyne.Size) {
+	if r.built != r.v.status {
+		r.build()
+	}
+	if !r.v.moved {
+		r.v.fitTo(size)
+	}
+	r.place()
+}
+
+func (r *graphRenderer) MinSize() fyne.Size { return r.v.MinSize() }
+
+func (r *graphRenderer) Refresh() { r.Layout(r.v.Size()) }
+
+func (r *graphRenderer) Objects() []fyne.CanvasObject { return r.objects }
+
+func (r *graphRenderer) Destroy() {}
