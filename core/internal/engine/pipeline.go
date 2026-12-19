@@ -157,7 +157,7 @@ func (p *pipeline) heard(ctx context.Context, stream string, evs []occurrence.Ob
 					logf("%s: couldn't keep that it heard %s: %v", n.name, ev.ID, err)
 				}
 			}
-			if due, ok := r.offer(p.a.graph.current(), ev, now); ok {
+			if due, ok := r.offer(p.a.graph.app, ev, now); ok {
 				p.disp.Submit(ctx, due)
 			}
 		}
@@ -193,7 +193,7 @@ func (p *pipeline) run(ctx context.Context, d dispatch.Due) {
 		logf("%s: not run %s: it's no longer given to the clock or a stream", name, d.Occurrence.ForText())
 		return
 	}
-	a, last := p.a.graph.current(), h.LastRun()
+	a, last := p.a.graph.app, h.LastRun()
 	h.run(ctx, a, d, a.hookRan(name, d.Occurrence))
 	if h.LastRun() == last {
 		return
@@ -210,7 +210,7 @@ func (p *pipeline) missed(d dispatch.Due, late time.Duration) {
 		return
 	}
 	if h := p.hook(d.Hook()); h != nil {
-		h.action().Missed(p.a.graph.current(), d, late)
+		h.action().Missed(p.a.graph.app, d, late)
 	}
 }
 
@@ -232,14 +232,14 @@ func (p *pipeline) drop(name, why string) int {
 		ask := askedBy(d)
 		ask.answer(nil, errors.New(why))
 		if d.QueuedAt != nil && ask.shows(d.Occurrence) {
-			recordRun(p.a.graph.current(), d.Occurrence, stoppedWaiting(d.QueuedAt, why))
+			recordRun(p.a.graph.app, d.Occurrence, stoppedWaiting(d.QueuedAt, why))
 		}
 	}
 	return len(dropped)
 }
 
 func (p *pipeline) ask(x *Automation, occ occurrence.Actual, ask *runAsk) {
-	c, err := p.a.graph.current().RunConfig(x)
+	c, err := p.a.graph.app.RunConfig(x)
 	p.disp.Submit(p.ctx, dispatch.Due{Occurrence: occ, Staleness: dispatch.NeverStale, Parallel: err != nil || !c.Queued, Asked: ask})
 }
 

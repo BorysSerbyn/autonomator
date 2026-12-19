@@ -111,12 +111,11 @@ func (c Config) Validate() error {
 	return errors.Join(errs...)
 }
 
-func (c Config) DecodePlugin(name string, v any) error {
-	n, ok := c.Plugins[name]
-	if !ok {
+func DecodePlugin(name string, n *yaml.Node, v any) error {
+	if n == nil {
 		return nil
 	}
-	if err := yamlfile.DecodeStrict(&n, v); err != nil {
+	if err := yamlfile.DecodeStrict(n, v); err != nil {
 		return fmt.Errorf("config plugins.%s: %w", name, err)
 	}
 	return nil

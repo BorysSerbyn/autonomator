@@ -24,7 +24,7 @@ func (g *graph) gatheringHooks() []*Hook {
 	return out
 }
 
-func (g *graph) holdGatherers() {
+func (g *graph) holdGatherers(definitions) {
 	for _, n := range allKept[*gatherer](g) {
 		g.hold(n)
 	}
@@ -123,7 +123,7 @@ func readApp(ctx context.Context, a *App, o *ExternalApp) error {
 	var running *bool
 	d, err := a.FindExternalApp(o.name)
 	if err == nil && (a.keptOpen(o) || o.streamsNeed()) && len(a.heldBy(o.name)) == 0 && a.appScriptsTrusted(d) == nil {
-		r, err := a.running.Check(ctx, d)
+		r, err := o.checks.Check(ctx, d)
 		if err != nil {
 			return err
 		}

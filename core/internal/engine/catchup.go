@@ -127,7 +127,7 @@ func (a *App) CheckCatchUp(x *Automation) error {
 type catchUpAsked struct{ Name string }
 
 func (q *catchUpAsked) answer(_ context.Context, g *graph) (any, error) {
-	a := g.current()
+	a := g.app
 	x, err := a.Runnable(q.Name)
 	if err != nil {
 		return nil, err

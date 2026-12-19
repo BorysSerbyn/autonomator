@@ -113,7 +113,13 @@ func judgedStatus(t testing.TB, a *App, now time.Time) *runstatus.Status {
 
 func judgedOn(t testing.TB, a *App, g *graph, now time.Time) *runstatus.Status {
 	t.Helper()
-	g.on.Store(a)
+	if g.app == nil {
+		on, err := Load(a.Layout.Config(), a.builtin, a.Plugins.Secrets)
+		if err != nil {
+			t.Fatal(err)
+		}
+		on.graph, g.app = g, on
+	}
 	_ = g.reload()
 	s, err := g.status(now, StatusQuery{})
 	if err != nil {

@@ -16,7 +16,7 @@ func (a *App) AppViews(names []string) ([]AppFacts, error) {
 func (a *App) AppView(name string) (AppFacts, error) { return first(a.AppViews([]string{name})) }
 
 func (q *appsAsked) answer(_ context.Context, g *graph) (any, error) {
-	a := g.current()
+	a := g.app
 	users := g.dependents()
 	out := make([]AppFacts, len(q.Names))
 	for i, name := range q.Names {

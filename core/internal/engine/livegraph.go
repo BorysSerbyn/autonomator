@@ -11,7 +11,8 @@ import (
 )
 
 type graph struct {
-	on          atomic.Pointer[App]
+	app         *App
+	settings    atomic.Pointer[map[string]any]
 	loading     sync.Mutex
 	judging     sync.Mutex
 	mu          sync.Mutex
@@ -27,8 +28,6 @@ type graph struct {
 	told        func(ctx context.Context) error
 	acting      func(ctx context.Context, x any, log io.Writer) (any, error)
 }
-
-func (g *graph) current() *App { return g.on.Load() }
 
 func newGraph() *graph {
 	return &graph{kept: map[string]statustree.Node{}, installed: map[string]bool{}}

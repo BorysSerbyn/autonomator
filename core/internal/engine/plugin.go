@@ -26,9 +26,10 @@ import (
 )
 
 type Plugin struct {
-	name  string
-	state atomic.Pointer[pluginState]
-	reach atomic.Pointer[pluginReach]
+	name    string
+	defined atomic.Pointer[plugins.Plugin]
+	state   atomic.Pointer[pluginState]
+	reach   atomic.Pointer[pluginReach]
 	links
 	met
 }
@@ -134,7 +135,7 @@ func specOf(found plugins.Plugin) string {
 }
 
 func (p *Plugin) define(g *graph) {
-	a := g.current()
+	a := g.app
 	found, ok := a.Plugins.Find(p.name)
 	ds := declared(found.Dependencies, func(tools []string) bool { return len(tools) == 0 })
 	ds.Add(&SignIn{name: p.name}, false)
@@ -239,9 +240,12 @@ func (p *Plugin) checked(a *App, since time.Time, unopened error) PluginChecked 
 	return c
 }
 
-func (g *graph) holdPlugins() {
-	for _, p := range g.current().Plugins.List {
-		g.hold(&Plugin{name: p.Name})
+func (g *graph) holdPlugins(d definitions) {
+	for _, p := range allKept[*Plugin](g) {
+		p.defined.Store(nil)
+	}
+	for _, p := range d.plugins {
+		g.hold(&Plugin{name: p.Name}).(*Plugin).defined.Store(&p)
 	}
 }
 
@@ -252,8 +256,8 @@ func (a *App) PluginViews(names ...string) ([]PluginFacts, error) {
 }
 
 func (q *pluginsAsked) answer(_ context.Context, g *graph) (any, error) {
-	a := g.current()
-	list := slices.SortedFunc(slices.Values(a.Plugins.List), func(x, y plugins.Plugin) int { return strings.Compare(x.Name, y.Name) })
+	a := g.app
+	list := a.plugins()
 	users := g.dependents()
 	out := []PluginFacts{}
 	for _, p := range list {
@@ -266,3 +270,17 @@ func (q *pluginsAsked) answer(_ context.Context, g *graph) (any, error) {
 }
 
 func needsApps(a *App, plugin string) bool { return len(pluginApps(a, plugin)) > 0 }
+
+func (a *App) plugins() []plugins.Plugin {
+	if a.graph == nil {
+		d, _ := a.definitions()
+		return d.plugins
+	}
+	var out []plugins.Plugin
+	for _, p := range installed[*Plugin](a.graph) {
+		if def := p.defined.Load(); def != nil {
+			out = append(out, *def)
+		}
+	}
+	return slices.SortedFunc(slices.Values(out), func(x, y plugins.Plugin) int { return strings.Compare(x.Name, y.Name) })
+}

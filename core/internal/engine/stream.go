@@ -170,7 +170,7 @@ func (a *App) StreamView(name string) (StreamFacts, error) {
 }
 
 func (q *streamsAsked) answer(_ context.Context, g *graph) (any, error) {
-	a := g.current()
+	a := g.app
 	users := g.dependents()
 	out := make([]StreamFacts, len(q.Names))
 	for i, name := range q.Names {
@@ -183,7 +183,7 @@ func (q *streamsAsked) answer(_ context.Context, g *graph) (any, error) {
 func (s *Stream) Held() bool { d := s.defined.Load(); return d != nil && d.paused }
 
 func (s *Stream) define(g *graph) {
-	a := g.current()
+	a := g.app
 	var d streamDefinition
 	var x Installation
 	var below Dependencies

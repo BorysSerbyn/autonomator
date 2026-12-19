@@ -51,7 +51,7 @@ func TestARemoteThatCantBeReachedSaysWhyAndHowToLook(t *testing.T) {
 		raw, _ := json.Marshal(h)
 		var data map[string]any
 		_ = json.Unmarshal(raw, &data)
-		hearOn(g.remoteNode(name), g.current(), occurrence.Observed{ID: "1", Type: h.Type, Data: data, At: now})
+		hearOn(g.remoteNode(name), g.app, occurrence.Observed{ID: "1", Type: h.Type, Data: data, At: now})
 	}
 	heard("homelab", remote.Heard{Message: remote.Message{Type: "unreachable"}, Problem: "timed out"})
 	heard("pi", remote.Heard{Message: remote.Message{Type: "connected"}})

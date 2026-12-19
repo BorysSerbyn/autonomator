@@ -114,7 +114,7 @@ func (d *automationDef) x() *Automation {
 }
 
 func (n *automation) define(g *graph) {
-	a := g.current()
+	a := g.app
 	l := n.listed.Load()
 	switch {
 	case l == nil:

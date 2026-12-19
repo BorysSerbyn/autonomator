@@ -45,7 +45,7 @@ func connectAndPing(t *testing.T, spec pluginapi.ServerSpec, store secrets.Store
 	if err := config.ValidateServer("t", spec); err != nil {
 		t.Fatal(err)
 	}
-	set := &Set{List: []Plugin{{Plugin: pluginapi.Plugin{Name: "t", External: &spec}}}, Secrets: store, Client: &mcp.Client{Name: "test", Tokens: tokens{store}}}
+	set := &Set{Listed: listed([]Plugin{{Plugin: pluginapi.Plugin{Name: "t", External: &spec}}}), Secrets: store, Client: &mcp.Client{Name: "test", Tokens: tokens{store}}}
 	s, err := set.Connect(context.Background(), "t")
 	if err != nil {
 		return err
@@ -87,7 +87,7 @@ func TestRemoteSSE(t *testing.T) {
 
 func TestCommandEnvSecrets(t *testing.T) {
 	store := secrets.NewMemory()
-	set := &Set{List: []Plugin{{Plugin: pluginapi.Plugin{Name: "x", External: &pluginapi.ServerSpec{Command: "srv", Env: map[string]string{"TOKEN": "{tok}", "MODE": "fast"}}}}}, Secrets: store}
+	set := &Set{Listed: listed([]Plugin{{Plugin: pluginapi.Plugin{Name: "x", External: &pluginapi.ServerSpec{Command: "srv", Env: map[string]string{"TOKEN": "{tok}", "MODE": "fast"}}}}}), Secrets: store}
 	if _, err := set.resolved("x"); !errors.Is(err, mcp.ErrNeedsReauth) {
 		t.Fatalf("missing secret: %v", err)
 	}
@@ -102,7 +102,7 @@ func TestCommandEnvSecrets(t *testing.T) {
 }
 
 func TestConnectStdioMissingSecretNeedsReauth(t *testing.T) {
-	set := &Set{List: []Plugin{{Plugin: pluginapi.Plugin{Name: "paired", External: &pluginapi.ServerSpec{Command: "/bin/true", Env: map[string]string{"CRED": "{paired-client-credential}"}}}}},
+	set := &Set{Listed: listed([]Plugin{{Plugin: pluginapi.Plugin{Name: "paired", External: &pluginapi.ServerSpec{Command: "/bin/true", Env: map[string]string{"CRED": "{paired-client-credential}"}}}}}),
 		Secrets: secrets.NewMemory(), Client: &mcp.Client{}}
 	if _, err := set.Connect(context.Background(), "paired"); !errors.Is(err, mcp.ErrNeedsReauth) {
 		t.Fatalf("err = %v, want ErrNeedsReauth", err)
@@ -121,14 +121,15 @@ func TestConfigServersAndAccountsJoinTheBuiltinPlugins(t *testing.T) {
 		},
 		Accounts: map[string]string{"remote-work": "remote", "notes-work": "notes"},
 	}
-	set, err := New(cfg, builtin, secrets.NewMemory(), "", "", "")
+	list, err := ListOf(cfg, builtin)
 	if err != nil {
 		t.Fatal(err)
 	}
+	set := &Set{Listed: listed(list)}
 	find := func(name string) Plugin {
 		p, ok := set.Find(name)
 		if !ok {
-			t.Fatalf("no %s in %+v", name, set.List)
+			t.Fatalf("no %s in %+v", name, list)
 		}
 		return p
 	}
@@ -146,7 +147,9 @@ func TestConfigServersAndAccountsJoinTheBuiltinPlugins(t *testing.T) {
 		t.Fatalf("an account of an in-process plugin: %+v", p)
 	}
 	cfg.MCPServers["notes"] = config.Server{ServerSpec: pluginapi.ServerSpec{Command: "/bin/notes"}}
-	if _, err := New(cfg, builtin, secrets.NewMemory(), "", "", ""); err == nil || !strings.Contains(err.Error(), "clashes with the in-process notes plugin") {
+	if _, err := ListOf(cfg, builtin); err == nil || !strings.Contains(err.Error(), "clashes with the in-process notes plugin") {
 		t.Fatalf("a config server named as an in-process plugin: %v", err)
 	}
 }
+
+func listed(list []Plugin) func() []Plugin { return func() []Plugin { return list } }

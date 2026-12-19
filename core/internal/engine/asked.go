@@ -17,7 +17,7 @@ import (
 const StartShows = 30 * time.Second
 
 func (p *pipeline) runAsked(ctx context.Context, q RunAsked, log io.Writer) (*RunResult, error) {
-	a := p.a.graph.current()
+	a := p.a.graph.app
 	q.Extra = strings.TrimSpace(q.Extra)
 	x, err := a.Runnable(q.Name)
 	if err != nil {
@@ -82,7 +82,7 @@ func (p *pipeline) stopAsked(ctx context.Context, name string) (Stopped, error) 
 }
 
 func (p *pipeline) stopGrace(name string) time.Duration {
-	if x, err := p.a.graph.current().Runnable(name); err == nil {
+	if x, err := p.a.graph.app.Runnable(name); err == nil {
 		return x.action.stopGrace()
 	}
 	return 0
@@ -91,7 +91,7 @@ func (p *pipeline) stopGrace(name string) time.Duration {
 var stoppedWhileWaiting = said.T("stopped on request (", said.Cmd("stop"), ") while waiting for its turn").String()
 
 func (r *gapRun) act(ctx context.Context, d *daemon, _ io.Writer) (any, error) {
-	a := d.live.current()
+	a := d.live.app
 	x, err := a.Runnable(r.Name)
 	if err != nil {
 		return nil, err
@@ -135,7 +135,7 @@ type catchUpAct struct {
 }
 
 func (x *catchUpAct) act(_ context.Context, d *daemon, _ io.Writer) (any, error) {
-	return nil, d.live.current().requestCatchUp(x.Name, x.Backfill)
+	return nil, d.live.app.requestCatchUp(x.Name, x.Backfill)
 }
 
 func (a *App) StartCatchUp(ctx context.Context, name string, backfill []time.Time) error {
@@ -161,7 +161,7 @@ func (a *App) OpenExternalApp(ctx context.Context, name string) error {
 type appOpenAct struct{ Name string }
 
 func (x *appOpenAct) act(ctx context.Context, d *daemon, _ io.Writer) (any, error) {
-	return nil, d.live.current().openUnheld(ctx, x.Name)
+	return nil, d.live.app.openUnheld(ctx, x.Name)
 }
 
 func (a *App) openAppsOf(ctx context.Context, plugin string) error {
@@ -175,7 +175,7 @@ func (a *App) openAppsOf(ctx context.Context, plugin string) error {
 type pluginAppsAct struct{ Plugin string }
 
 func (x *pluginAppsAct) act(ctx context.Context, d *daemon, _ io.Writer) (any, error) {
-	return nil, d.live.current().openPluginApps(ctx, x.Plugin)
+	return nil, d.live.app.openPluginApps(ctx, x.Plugin)
 }
 
 type usageAct struct{}
@@ -197,7 +197,7 @@ func (a *App) Usage(ctx context.Context) (usage.Report, error) {
 }
 
 func (d *daemon) readPlugins(ctx context.Context, names []string) (since time.Time, unopened map[string]error) {
-	a, since := d.live.current(), time.Now()
+	a, since := d.live.app, time.Now()
 	unopened = map[string]error{}
 	for _, name := range names {
 		if _, ok := a.Plugins.Find(name); ok {
@@ -215,7 +215,7 @@ type pluginsCheckAct struct{ Names []string }
 
 func (x *pluginsCheckAct) act(ctx context.Context, d *daemon, _ io.Writer) (any, error) {
 	since, unopened := d.readPlugins(ctx, x.Names)
-	a, out := d.live.current(), []PluginChecked{}
+	a, out := d.live.app, []PluginChecked{}
 	for _, name := range x.Names {
 		if p, ok := known(d.live, &Plugin{name: name}); ok {
 			out = append(out, p.checked(a, since, unopened[name]))

@@ -37,7 +37,7 @@ func TestHostSecretsAreScopedToDeclaredNames(t *testing.T) {
 	store := secrets.NewMemory()
 	_ = store.Set(plugins.SecretKey("notes", "api-key"), "tok")
 	_ = store.Set(plugins.SecretKey("other", "api-key"), "not-yours")
-	h := &host{plugin: notesPlugin(), a: &App{Plugins: &plugins.Set{Secrets: store}}}
+	h := &host{plugin: plugins.Plugin{Plugin: notesPlugin()}, a: &App{Plugins: &plugins.Set{Secrets: store}}}
 
 	if v, err := h.Secret("api-key"); err != nil || v != "tok" {
 		t.Fatalf("declared secret: %q %v", v, err)

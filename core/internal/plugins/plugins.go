@@ -17,6 +17,7 @@ import (
 	"time"
 
 	"github.com/BorysSerbyn/autonomator/core/internal/names"
+	"go.yaml.in/yaml/v3"
 
 	"github.com/modelcontextprotocol/go-sdk/oauthex"
 
@@ -38,30 +39,30 @@ type Run struct {
 type Plugin struct {
 	pluginapi.Plugin
 	AccountOf string
+	Section   *yaml.Node
 }
 
 type Set struct {
-	List       []Plugin
+	Listed     func() []Plugin
 	builtin    []pluginapi.Plugin
 	Secrets    secrets.Store
 	Client     *mcp.Client
-	Serve      func(p pluginapi.Plugin, run Run) (*sdk.Server, error)
+	Serve      func(p Plugin, run Run) (*sdk.Server, error)
 	OpenApps   func(ctx context.Context, plugin string) error
 	Config     string
 	Dir        string
 	ReadFolder func(dir string) (Manifest, error)
 }
 
-func New(cfg config.Config, builtin []pluginapi.Plugin, store secrets.Store, path, dir, lockDir string) (*Set, error) {
-	list, err := listOf(cfg, builtin)
-	return &Set{List: list, builtin: builtin, Secrets: store, Config: path, Dir: dir,
-		Client: &mcp.Client{Name: product.Command, Version: product.Version, Tokens: tokens{store}, LockDir: lockDir}}, err
+func New(builtin []pluginapi.Plugin, store secrets.Store, path, dir, lockDir string) *Set {
+	return &Set{builtin: builtin, Secrets: store, Config: path, Dir: dir,
+		Client: &mcp.Client{Name: product.Command, Version: product.Version, Tokens: tokens{store}, LockDir: lockDir}}
 }
 
-func listOf(cfg config.Config, builtin []pluginapi.Plugin) ([]Plugin, error) {
+func ListOf(cfg config.Config, builtin []pluginapi.Plugin) ([]Plugin, error) {
 	var list []Plugin
 	for _, p := range builtin {
-		list = append(list, Plugin{Plugin: p})
+		list = append(list, Plugin{Plugin: p, Section: section(cfg, p.Name)})
 	}
 	var errs []error
 	for _, name := range slices.Sorted(maps.Keys(cfg.MCPServers)) {
@@ -70,7 +71,7 @@ func listOf(cfg config.Config, builtin []pluginapi.Plugin) ([]Plugin, error) {
 		i := slices.IndexFunc(list, func(p Plugin) bool { return p.Name == name })
 		switch {
 		case i < 0:
-			list = append(list, Plugin{Plugin: pluginapi.Plugin{Name: name, Description: spec.Description, Dependencies: pluginapi.Permissions(srv.Permissions), External: &spec}})
+			list = append(list, Plugin{Plugin: pluginapi.Plugin{Name: name, Description: spec.Description, Dependencies: pluginapi.Permissions(srv.Permissions), External: &spec}, Section: section(cfg, name)})
 		case list[i].InProcess != nil:
 			errs = append(errs, fmt.Errorf("config mcpServers.%s clashes with the in-process %s plugin; use another name", name, name))
 		default:
@@ -97,15 +98,21 @@ func listOf(cfg config.Config, builtin []pluginapi.Plugin) ([]Plugin, error) {
 			if acct.External != nil {
 				spec := config.AccountSpec(name, *acct.External)
 				acct.External = &spec
-			} else if _, own := cfg.Plugins[name]; !own {
-				if section, ok := cfg.Plugins[of]; ok {
-					cfg.Plugins[name] = section
-				}
+			}
+			if own := section(cfg, name); own != nil {
+				acct.Section = own
 			}
 			list = append(list, acct)
 		}
 	}
 	return list, errors.Join(errs...)
+}
+
+func section(cfg config.Config, name string) *yaml.Node {
+	if n, ok := cfg.Plugins[name]; ok {
+		return &n
+	}
+	return nil
 }
 
 func withPermissions(ds []pluginapi.Dependency, perms []string) []pluginapi.Dependency {
@@ -119,11 +126,12 @@ func withPermissions(ds []pluginapi.Dependency, perms []string) []pluginapi.Depe
 }
 
 func (s *Set) Find(name string) (Plugin, bool) {
-	i := slices.IndexFunc(s.List, func(p Plugin) bool { return p.Name == name })
+	list := s.Listed()
+	i := slices.IndexFunc(list, func(p Plugin) bool { return p.Name == name })
 	if i < 0 {
 		return Plugin{}, false
 	}
-	return s.List[i], true
+	return list[i], true
 }
 
 func (s *Set) server(name string) (pluginapi.ServerSpec, bool) {
@@ -141,7 +149,7 @@ func (s *Set) accountOf(name string) (string, bool) {
 
 func (s *Set) AccountsOf(name string) []string {
 	var out []string
-	for _, p := range s.List {
+	for _, p := range s.Listed() {
 		if p.AccountOf == name {
 			out = append(out, p.Name)
 		}
@@ -311,7 +319,7 @@ func (s *Set) ConnectFor(ctx context.Context, name string, run Run) (*mcp.Sessio
 	}
 	p, ok := s.Find(name)
 	if ok && p.External == nil {
-		srv, err := s.Serve(p.Plugin, run)
+		srv, err := s.Serve(p, run)
 		if err != nil {
 			return nil, fmt.Errorf("start %s: %w", name, err)
 		}
@@ -421,8 +429,9 @@ func (s *Set) Try(ctx context.Context, name string, spec *pluginapi.ServerSpec, 
 	conn := s
 	if spec != nil {
 		c := *s
-		c.List = append(slices.DeleteFunc(slices.Clone(s.List), func(p Plugin) bool { return p.Name == name }),
+		list := append(slices.DeleteFunc(slices.Clone(s.Listed()), func(p Plugin) bool { return p.Name == name }),
 			Plugin{Plugin: pluginapi.Plugin{Name: name, External: spec}})
+		c.Listed = func() []Plugin { return list }
 		conn = &c
 	}
 	ctx, cancel := context.WithTimeout(ctx, TrialTimeout)

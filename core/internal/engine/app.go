@@ -4,15 +4,13 @@ import (
 	"context"
 	"fmt"
 	"os"
-	"slices"
-	"sync/atomic"
 	"time"
 
 	"github.com/BorysSerbyn/autonomator/core/internal/notifications"
+	"github.com/BorysSerbyn/autonomator/core/internal/settings"
 
 	sdk "github.com/modelcontextprotocol/go-sdk/mcp"
 
-	"github.com/BorysSerbyn/autonomator/core/internal/apps"
 	"github.com/BorysSerbyn/autonomator/core/internal/config"
 	"github.com/BorysSerbyn/autonomator/core/internal/llm"
 	"github.com/BorysSerbyn/autonomator/core/internal/mcp"
@@ -21,43 +19,29 @@ import (
 	"github.com/BorysSerbyn/autonomator/core/internal/product"
 	"github.com/BorysSerbyn/autonomator/core/internal/prompts"
 	"github.com/BorysSerbyn/autonomator/core/internal/secrets"
-	"github.com/BorysSerbyn/autonomator/core/internal/settings"
 	"github.com/BorysSerbyn/autonomator/core/internal/yamlfile"
 	"github.com/BorysSerbyn/autonomator/core/pluginapi"
 )
 
 type App struct {
-	Config  config.Config
 	Layout  Layout
 	Plugins *plugins.Set
 	builtin []pluginapi.Plugin
-	running apps.RunningChecks
-
-	settings atomic.Pointer[map[string]any]
-	graph    *graph
+	graph   *graph
 }
 
 func Load(path string, list []pluginapi.Plugin, store secrets.Store) (*App, error) {
 	files := LayoutOf(path)
-	cfg, err := config.Load(path)
-	if err != nil {
-		return nil, err
-	}
-	set, err := plugins.New(cfg, list, store, path, files.Plugins(), files.Locks())
-	if err != nil {
-		return nil, err
-	}
+	set := plugins.New(list, store, path, files.Plugins(), files.Locks())
 	set.ReadFolder = read.Plugin
-	a := &App{Config: cfg, Layout: files, Plugins: set, builtin: list}
-	for i, p := range set.List {
-		if p.InProcess != nil && p.InProcess.Dependencies != nil {
-			set.List[i].Dependencies = slices.Concat(p.Dependencies, p.InProcess.Dependencies(a.host(p.Plugin, plugins.Run{})))
-		}
+	a := &App{Layout: files, Plugins: set, builtin: list}
+	if _, err := a.definitions(); err != nil {
+		return nil, err
 	}
 	for _, f := range onLoad {
 		f(a)
 	}
-	set.Serve = func(p pluginapi.Plugin, run plugins.Run) (*sdk.Server, error) {
+	set.Serve = func(p plugins.Plugin, run plugins.Run) (*sdk.Server, error) {
 		return p.InProcess.Serve(a.host(p, run))
 	}
 	return a, nil
@@ -65,12 +49,12 @@ func Load(path string, list []pluginapi.Plugin, store secrets.Store) (*App, erro
 
 var onLoad []func(a *App)
 
-func (a *App) host(p pluginapi.Plugin, run plugins.Run) *host {
+func (a *App) host(p plugins.Plugin, run plugins.Run) *host {
 	return &host{plugin: p, a: a, dataDir: a.Layout.PluginData(p.Name), run: run}
 }
 
 type host struct {
-	plugin  pluginapi.Plugin
+	plugin  plugins.Plugin
 	a       *App
 	dataDir string
 	run     plugins.Run
@@ -118,11 +102,11 @@ func (h *host) ConnectApp(ctx context.Context) (*mcp.Session, error) {
 	return nil, fmt.Errorf("connect to the app's MCP server: %w", err)
 }
 
-func (h *host) Config(v any) error { return h.a.Config.DecodePlugin(h.plugin.Name, v) }
+func (h *host) Config(v any) error { return config.DecodePlugin(h.plugin.Name, h.plugin.Section, v) }
 
 func (h *host) AppName() string { return product.Name }
 
-func (h *host) Secret(name string) (string, error) { return h.a.Plugins.Secret(h.plugin, name) }
+func (h *host) Secret(name string) (string, error) { return h.a.Plugins.Secret(h.plugin.Plugin, name) }
 
 func (a *App) Settings() (settings.Values, error) {
 	return a.settingsWith(nil).Values()
@@ -130,8 +114,10 @@ func (a *App) Settings() (settings.Values, error) {
 
 func (a *App) settingsWith(defs []settings.Setting) settings.Store {
 	st := settings.Store{Path: a.Layout.Config(), Extra: defs}
-	if saved := a.settings.Load(); saved != nil {
-		st.Loaded = *saved
+	if a.graph != nil {
+		if saved := a.graph.settings.Load(); saved != nil {
+			st.Loaded = *saved
+		}
 	}
 	return st
 }
@@ -140,8 +126,8 @@ func (a *App) Memories() memory.Store {
 	return memory.Store{Dir: a.Layout.Memories()}
 }
 
-func notificationKeep(files Layout) notifications.Keep {
-	vals, err := (settings.Store{Path: files.Config()}).Values()
+func (a *App) notificationKeep() notifications.Keep {
+	vals, err := a.Settings()
 	if err != nil {
 		return notifications.DefaultKeep
 	}

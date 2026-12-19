@@ -1,4 +1,4 @@
-app: app.go livegraph.go layout.go server.go backend.go
+app: app.go definitions.go livegraph.go layout.go server.go backend.go
 usage: usage.go
 installations: installation.go add.go settingsfile.go installationsgatherer.go
 user files: userfiles.go

@@ -127,7 +127,7 @@ func (a *App) openApp(ctx context.Context, name string) error {
 }
 
 func (a *App) startApp(ctx context.Context, d apps.Definition) error {
-	if running, err := a.running.Check(ctx, d); err != nil || running {
+	if running, err := a.graph.externalApp(d.Name()).checks.Check(ctx, d); err != nil || running {
 		return wrapApp(d.Name(), err)
 	}
 	if err := d.RunScript(ctx, d.Start, scriptTimeout); err != nil {
@@ -150,14 +150,14 @@ func (a *App) appRunning(d apps.Definition) bool {
 	if a.appScriptsTrusted(d) != nil {
 		return false
 	}
-	running, err := a.running.Recent(d)
+	running, err := a.graph.externalApp(d.Name()).checks.Recent(d)
 	return err == nil && running
 }
 
 func (a *App) awaitApp(ctx context.Context, d apps.Definition, running bool) bool {
 	deadline := time.Now().Add(appWait)
 	for {
-		if now, err := a.running.Check(ctx, d); err == nil && now == running {
+		if now, err := a.graph.externalApp(d.Name()).checks.Check(ctx, d); err == nil && now == running {
 			return true
 		}
 		if time.Now().After(deadline) {
@@ -229,7 +229,7 @@ func (e *ExternalApp) view(a *App, users dependents) AppFacts {
 	d, p := e.state()
 	if v.Trusted = p == nil; v.Trusted {
 		var err error
-		if v.Running, err = a.running.Recent(d); err != nil {
+		if v.Running, err = a.graph.externalApp(d.Name()).checks.Recent(d); err != nil {
 			v.RunningError = err.Error()
 		}
 	}
@@ -244,6 +244,7 @@ type ExternalApp struct {
 	openFailed atomic.Pointer[openFailure]
 	keeping    *Hook
 	claims     atomic.Pointer[apps.Claims]
+	checks     apps.RunningChecks
 	installationState
 }
 
@@ -339,7 +340,7 @@ func (d *externalAppDefinition) app() *apps.Definition {
 }
 
 func (e *ExternalApp) define(g *graph) {
-	a := g.current()
+	a := g.app
 	def := &externalAppDefinition{installedOnNeed: e.installedWhenNeeded(a), streamsNeed: g.neededRunning(e)}
 	var x Installation
 	if def.listed, def.unusable = g.loaded(e, Apps); def.unusable == nil {

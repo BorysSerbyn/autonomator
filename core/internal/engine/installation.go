@@ -127,12 +127,6 @@ type listing struct {
 	broken *installation.Broken
 }
 
-func (a *App) readSettings() {
-	if saved, err := (settings.Store{Path: a.Layout.Config()}).Saved(); err == nil {
-		a.settings.Store(&saved)
-	}
-}
-
 func (a *App) Reread() {
 	secrets.ReadAgain(a.Plugins.Secrets)
 	if a.graph != nil {
@@ -209,7 +203,7 @@ func (g *graph) loaded(o owner, st Store) (*listing, *problem.Problem) {
 		return l, &problem.Problem{What: said.T("doesn't load: ", said.TextOf(l.broken.Err)), Severity: problem.Error}
 	case l != nil:
 		return l, nil
-	case !st.Exists(g.current(), o.Name()):
+	case !st.Exists(g.app, o.Name()):
 		return nil, &problem.Problem{What: said.T("isn't installed"), Fix: st.installFix(o.Name()), Severity: problem.Error}
 	}
 	return nil, notLoaded()
@@ -417,9 +411,17 @@ func (a *App) storeHaving(name string) Store {
 	return nil
 }
 
-var alwaysHeld []func(g *graph)
+var alwaysHeld []func(g *graph, d definitions)
 
 func (g *graph) install() error {
+	d, err := g.app.definitions()
+	if err != nil {
+		return err
+	}
+	return g.installWith(d)
+}
+
+func (g *graph) installWith(d definitions) error {
 	var listed []owner
 	var unread []error
 	list := func(o owner, l *listing) {
@@ -428,7 +430,7 @@ func (g *graph) install() error {
 		listed = append(listed, o)
 	}
 	for _, s := range stores {
-		all, broken, err := g.current().loadInstalled(s)
+		all, broken, err := g.app.loadInstalled(s)
 		if err != nil {
 			unread = append(unread, fmt.Errorf("%s: %w", s.Name(), err))
 			for _, o := range installed[owner](g) {
@@ -452,8 +454,9 @@ func (g *graph) install() error {
 		g.installed, g.installing = g.installing, nil
 		g.mu.Unlock()
 	}()
+	g.settings.Store(&d.settings)
 	for _, held := range alwaysHeld {
-		held(g)
+		held(g, d)
 	}
 	for _, o := range listed {
 		g.hold(o)

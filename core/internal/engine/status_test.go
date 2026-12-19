@@ -188,7 +188,7 @@ func TestANeverStartedAutomationsRowAndTrustAreItsSetup(t *testing.T) {
 func gather(g *graph, what string) {
 	for _, h := range g.gatheringHooks() {
 		if h.Name == "check "+what {
-			h.run(context.Background(), g.current(), dispatch.Due{}, func(run runstatus.Run) { h.last.Store(&run) })
+			h.run(context.Background(), g.app, dispatch.Due{}, func(run runstatus.Run) { h.last.Store(&run) })
 		}
 	}
 }

@@ -42,7 +42,7 @@ func watchingInstallations(l Layout) streams.Run {
 }
 
 func (g *graph) ownStreams() []streams.Run {
-	out := slices.DeleteFunc(slices.Clone(g.top().streams), func(r streams.Run) bool { return Streams.Exists(g.current(), r.Stream.Name) })
+	out := slices.DeleteFunc(slices.Clone(g.top().streams), func(r streams.Run) bool { return Streams.Exists(g.app, r.Stream.Name) })
 	if r, ok := g.pinging(); ok {
 		out = append(out, r)
 	}

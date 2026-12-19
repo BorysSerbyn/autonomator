@@ -34,7 +34,7 @@ func (q *reviewAsked) answer(_ context.Context, g *graph) (any, error) {
 	if err != nil {
 		return nil, err
 	}
-	t, err := x.turnOn(g.current())
+	t, err := x.turnOn(g.app)
 	if err != nil {
 		return nil, err
 	}

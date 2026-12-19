@@ -138,7 +138,7 @@ func watchingUpdate(l Layout) streams.Run {
 }
 
 func (g *graph) updates(now time.Time) (UpdateFacts, update.AutoPlan, error) {
-	a := g.current()
+	a := g.app
 	out := UpdateFacts{Current: product.Version, Development: Development(), Setting: AutoUpdateSetting, AutomaticBlocked: autoBlocked()}
 	if vals, err := a.Settings(); err == nil {
 		out.Automatic = vals.Bool(AutoUpdateSetting)

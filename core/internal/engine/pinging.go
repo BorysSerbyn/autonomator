@@ -21,7 +21,7 @@ func (g *graph) pingListeners() []*automation {
 }
 
 func (g *graph) pinging() (streams.Run, bool) {
-	a := g.current()
+	a := g.app
 	if !a.hearsBuiltIn(pings.Stream.Name) || len(g.pingListeners()) == 0 {
 		return streams.Run{}, false
 	}

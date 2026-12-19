@@ -10,25 +10,16 @@ import (
 )
 
 func (g *graph) reload() error {
-	_, err := g.loadAgain()
-	return err
-}
-
-func (g *graph) loadAgain() (*App, error) {
 	g.loading.Lock()
 	defer g.loading.Unlock()
-	was := g.current()
-	a, err := Load(was.Layout.Config(), was.builtin, was.Plugins.Secrets)
+	d, err := g.app.definitions()
 	if err != nil {
-		return nil, err
+		return err
 	}
-	a.readSettings()
-	a.graph = g
-	g.on.Store(a)
-	err = g.install()
+	err = g.installWith(d)
 	g.defineAll()
 	g.forgetUnreached(g.reached())
-	return a, err
+	return err
 }
 
 func (g *graph) reached() map[string]bool {
