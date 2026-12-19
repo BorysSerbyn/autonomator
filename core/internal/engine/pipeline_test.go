@@ -35,7 +35,7 @@ func writeExe(t *testing.T, dir, name, body string) {
 	}
 }
 
-func addStream(t *testing.T, a *App, name, desc, body string) streams.Stream {
+func addStream(t *testing.T, a *App, name, desc, body string) streams.Definition {
 	t.Helper()
 	src := t.TempDir()
 	writeExe(t, src, "watch", body)

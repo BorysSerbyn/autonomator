@@ -5,13 +5,13 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"io"
 	"strings"
 	"time"
 
 	"github.com/BorysSerbyn/autonomator/core/internal/words"
 
-	"github.com/BorysSerbyn/autonomator/core/internal/config"
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/dispatch"
 	"github.com/BorysSerbyn/autonomator/core/internal/hooks"
 	"github.com/BorysSerbyn/autonomator/core/internal/notifications"
@@ -21,18 +21,15 @@ import (
 	"github.com/BorysSerbyn/autonomator/core/serve"
 )
 
-const FollowCommand = "follow"
-
 func (g *graph) holdRemotes() {
 	a := g.current()
 	otherApps := a.remoteOtherApps()
 	for name, def := range a.Config.Remotes {
-		args := []string{FollowCommand, def.Destination, def.Command}
-		if otherApps {
-			args = append(args, "--other-apps")
-		}
 		n := newRemoteNode(name, def)
-		n.stream = ownStream(a.Layout, "follow "+name, args...)
+		n.stream = ownStream("follow "+name, func(ctx context.Context, _ string, w io.Writer) error {
+			return remote.Follow(ctx, w, RemoteTransport(def, true), otherApps)
+		})
+		n.stream.Key = fmt.Sprint(def, otherApps)
 		n.hook = newHook("reach "+name, Trigger{On: &hooks.On{Stream: n.stream.Stream.Name}, Trigger: occurrence.Trigger{Staleness: dispatch.NeverStale, Batch: true}}, hearing{n}, false)
 		if kept, ok := known(g, n); ok && kept.stream.Key != n.stream.Key {
 			g.mu.Lock()
@@ -41,10 +38,6 @@ func (g *graph) holdRemotes() {
 		}
 		g.hold(n)
 	}
-}
-
-func Follow(ctx context.Context, w io.Writer, destination, command string, otherApps bool) error {
-	return remote.Follow(ctx, w, RemoteTransport(config.RemoteCore{Destination: destination, Command: command}, true), otherApps)
 }
 
 type hearing struct{ n *remoteNode }

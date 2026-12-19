@@ -80,6 +80,14 @@ func (g *graph) gathering(l Layout, load func() error) *graph {
 	return g
 }
 
+func watchingInstallations(l Layout) streams.Run {
+	paths := []string{l.Config(), l.Plugins()}
+	for _, s := range stores {
+		paths = append(paths, s.folder(l))
+	}
+	return ownStream("watch the installations", watching(paths...))
+}
+
 func readStreams(_ context.Context, a *App) error {
 	g, states := a.graph, a.StreamStates()
 	for _, s := range installed[*Stream](g) {

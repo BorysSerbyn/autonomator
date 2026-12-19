@@ -19,7 +19,7 @@ import (
 )
 
 func newStatusCmd() *cobra.Command {
-	var watch, check, events bool
+	var watch, check bool
 	var detail string
 	cmd := &cobra.Command{
 		Use:     "status [<name>]",
@@ -48,9 +48,6 @@ func newStatusCmd() *cobra.Command {
 			if watch && v.Check {
 				return errors.New("--check and --watch don't go together")
 			}
-			if watch && events {
-				return a.PrintStatusEvents(cmd.Context(), cmd.OutOrStdout(), v)
-			}
 			if watch {
 				return watchStatus(cmd.Context(), a, v, cmd.OutOrStdout())
 			}
@@ -73,8 +70,6 @@ func newStatusCmd() *cobra.Command {
 	cmd.Flags().BoolVar(&watch, "watch", false, "print it again, as one JSON line, each time it changes (until stopped)")
 	cmd.Flags().BoolVar(&check, "check", false, "check everything again first, and fail if a problem is an error")
 	cmd.Flags().StringVar(&detail, "detail", string(runstatus.DetailProblems), "how much to show: line, problems or all")
-	cmd.Flags().BoolVar(&events, engine.EventsFlag, false, "with --watch, print each as a stream's event (the daemon's own stream)")
-	_ = cmd.Flags().MarkHidden(engine.EventsFlag)
 	hideFromMCP(cmd, "watch")
 	jsonFlag(cmd.Flags(), runstatus.Status{})
 	return mcpTool(cmd)

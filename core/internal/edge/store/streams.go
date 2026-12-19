@@ -61,53 +61,52 @@ var StreamFields = append([]programs.Field{
 	{Name: "timeout", Type: "duration", Description: "poll only: how long one poll may take before it's stopped (default 30s)."},
 }, programs.FieldsWithout("writes", "holds")...)
 
-func ParseStream(name, source string) (streams.Stream, error) {
+func ParseStream(name, source string) (streams.Definition, error) {
 	if err := programs.CheckName("a stream", name, source); err != nil {
-		return streams.Stream{}, err
+		return streams.Definition{}, err
 	}
 	var f streamFileKeys
 	if err := yamlfile.DecodeStrict([]byte(source), &f); err != nil {
-		return streams.Stream{}, fmt.Errorf("%s: %w", StreamFile, err)
+		return streams.Definition{}, fmt.Errorf("%s: %w", StreamFile, err)
 	}
 	if len(f.Holds) > 0 {
-		return streams.Stream{}, fmt.Errorf("%s: holds is for an "+edge.Noun+": a stream runs while "+edge.EventNouns+" listen, so it can't hold an app closed", StreamFile)
+		return streams.Definition{}, fmt.Errorf("%s: holds is for an "+edge.Noun+": a stream runs while "+edge.EventNouns+" listen, so it can't hold an app closed", StreamFile)
 	}
 	if f.Events.set && len(f.Events.events) == 0 {
-		return streams.Stream{}, fmt.Errorf("%s: events: list each event type it prints with its label, or leave events out", StreamFile)
+		return streams.Definition{}, fmt.Errorf("%s: events: list each event type it prints with its label, or leave events out", StreamFile)
 	}
-	parsed := streams.Stream{Name: name, Description: f.Description, Mode: f.Mode, Interval: streams.DefaultInterval, Timeout: streams.DefaultTimeout,
-		Events: f.Events.events, Source: source}
+	parsed := streams.Definition{Mode: f.Mode, Interval: streams.DefaultInterval, Timeout: streams.DefaultTimeout, Events: f.Events.events}
 	switch parsed.Mode {
 	case streams.ModePoll:
 	case streams.ModeLive:
 		if f.Interval != "" || f.Timeout != "" {
-			return streams.Stream{}, fmt.Errorf("%s: interval and timeout are for a poll stream", StreamFile)
+			return streams.Definition{}, fmt.Errorf("%s: interval and timeout are for a poll stream", StreamFile)
 		}
 	case "":
-		return streams.Stream{}, fmt.Errorf("%s: mode is required: poll or live", StreamFile)
+		return streams.Definition{}, fmt.Errorf("%s: mode is required: poll or live", StreamFile)
 	default:
-		return streams.Stream{}, fmt.Errorf("%s: mode %q: poll or live", StreamFile, f.Mode)
+		return streams.Definition{}, fmt.Errorf("%s: mode %q: poll or live", StreamFile, f.Mode)
 	}
 	var err error
 	if f.Interval != "" {
 		if parsed.Interval, err = time.ParseDuration(f.Interval); err != nil || parsed.Interval < streams.MinInterval {
-			return streams.Stream{}, fmt.Errorf("%s: interval %q: a duration of at least %s", StreamFile, f.Interval, streams.MinInterval)
+			return streams.Definition{}, fmt.Errorf("%s: interval %q: a duration of at least %s", StreamFile, f.Interval, streams.MinInterval)
 		}
 	}
 	if f.Timeout != "" {
 		if parsed.Timeout, err = time.ParseDuration(f.Timeout); err != nil || parsed.Timeout <= 0 {
-			return streams.Stream{}, fmt.Errorf("%s: timeout %q: a duration, like 30s", StreamFile, f.Timeout)
+			return streams.Definition{}, fmt.Errorf("%s: timeout %q: a duration, like 30s", StreamFile, f.Timeout)
 		}
 	}
 	no := false
 	if parsed.Program, err = programs.Build(name, StreamFile, f.File, &no, source); err != nil {
-		return streams.Stream{}, err
+		return streams.Definition{}, err
 	}
 	return parsed, nil
 }
 
-func StreamsIn(store string) programs.Folder[streams.Stream] {
-	return programs.Folder[streams.Stream]{Dir: store, Noun: "stream", Create: "add", Read: loadStream,
+func StreamsIn(store string) programs.Folder[streams.Definition] {
+	return programs.Folder[streams.Definition]{Dir: store, Noun: "stream", Create: "add", Read: loadStream,
 		File: streamFile,
 		Check: func(name, from string, raw []byte) (string, []string, error) {
 			parsed, err := ParseStream(name, string(raw))
@@ -117,20 +116,17 @@ func StreamsIn(store string) programs.Folder[streams.Stream] {
 
 func streamFile(dir string) string { return filepath.Join(dir, StreamFile) }
 
-func loadStream(dir string) (streams.Stream, error) {
+func loadStream(dir string) (streams.Definition, error) {
 	name := filepath.Base(dir)
 	file := streamFile(dir)
 	raw, err := os.ReadFile(file)
 	if err != nil {
-		return streams.Stream{}, err
+		return streams.Definition{}, err
 	}
 	parsed, err := ParseStream(name, string(raw))
 	if err != nil {
-		return streams.Stream{}, err
+		return streams.Definition{}, err
 	}
-	if parsed.Program, err = programs.Locate(parsed.Program, dir, filepath.Base(file)); err != nil {
-		return streams.Stream{}, err
-	}
-	parsed.Dir, parsed.Path = dir, parsed.Program.Path
-	return parsed, nil
+	parsed.Program, err = programs.Locate(parsed.Program, dir, filepath.Base(file))
+	return parsed, err
 }

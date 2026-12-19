@@ -4,8 +4,6 @@ package cli
 
 import (
 	"encoding/json"
-	"io"
-	"net"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -64,7 +62,6 @@ func TestRemoteLists(t *testing.T) {
 	here, there, _ := remoteCore(t)
 	cfg := here.Layout.Config()
 	swap(t, &engine.RemoteTransport, func(config.RemoteCore, bool) serve.Transport { return silentRemote{} })
-	t.Setenv(followEnv, "")
 	enginetest.Daemon(t, cfg)
 	routineName := func(r views.HookView) string { return r.Name }
 	keepRows(t, here, there, runstatus.RemoteUnreachable)
@@ -118,7 +115,7 @@ func fromRemotes(s runstatus.Status) bool {
 func TestRowActions(t *testing.T) {
 	here, there, _ := remoteCore(t)
 	cfg, thereCfg := here.Layout.Config(), there.Layout.Config()
-	t.Setenv(followEnv, "")
+	followSilently(t)
 	enginetest.Daemon(t, cfg)
 	enginetest.AddProgram(t, here, "raw", "executable: ./prog\nwrites: false\nsecrets:\n  - name: raw-token\n", "true\n", false)
 	enginetest.AddProgram(t, there, "raw", "executable: ./prog\nwrites: false\n", "true\n", false)
@@ -238,11 +235,4 @@ func TestServedRunOutlivesItsSession(t *testing.T) {
 			t.Fatal("the run didn't end")
 		}
 	}
-}
-
-type silentRemote struct{}
-
-func (silentRemote) Dial() (io.ReadWriteCloser, error) {
-	here, _ := net.Pipe()
-	return here, nil
 }

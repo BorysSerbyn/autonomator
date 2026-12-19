@@ -14,7 +14,6 @@ import (
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/problem"
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/statustree"
 	"github.com/BorysSerbyn/autonomator/core/internal/occurrence"
-	"github.com/BorysSerbyn/autonomator/core/internal/programs"
 	"github.com/BorysSerbyn/autonomator/core/internal/runstatus"
 	"github.com/BorysSerbyn/autonomator/core/internal/streams"
 	"github.com/BorysSerbyn/autonomator/core/internal/sysenv"
@@ -128,11 +127,7 @@ func streamRuns(a *App, listening map[string][]*automation) ([]streams.Run, erro
 		}
 		if r := o.review(); r.Trusted {
 			b, _ := json.Marshal(r.Approval)
-			want = append(want, streams.Run{Stream: found, Key: string(b) + found.Mode, Invoke: func() (programs.Invocation, error) {
-				inv, err := a.streamInvocation(found)
-				inv.Log = logWriter{"stream " + found.Name}
-				return inv, err
-			}})
+			want = append(want, streams.Run{Stream: found.Stream(a.programLines(found)), Key: string(b) + found.Mode})
 		}
 	}
 	return want, nil

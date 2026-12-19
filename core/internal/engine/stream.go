@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"io"
 	"maps"
 	"os"
 	"slices"
@@ -22,7 +23,7 @@ import (
 	"github.com/BorysSerbyn/autonomator/core/internal/trust"
 )
 
-type stream struct{ parsed streams.Stream }
+type stream struct{ parsed streams.Definition }
 
 func (x *stream) Name() string        { return x.parsed.Name }
 func (x *stream) Path() string        { return x.parsed.Path }
@@ -34,16 +35,16 @@ func (x *stream) Settings() []settings.Setting {
 func (x *stream) Store() Store                { return Streams }
 func (x *stream) Section() string             { return Streams.Name() }
 func (x *stream) secretPrefix() string        { return Streams.Noun() }
-func (x *stream) secrets() []programs.Secret  { return x.parsed.Program.Secrets }
+func (x *stream) secrets() []programs.Secret  { return x.parsed.Secrets }
 func (x *stream) turnOn(*App) (TurnOn, error) { return TurnOn{}, nil }
 
 func (x *stream) approval(*App) (trust.Approval, error) {
-	sum, err := programs.Checksum(x.parsed.Program.Executable)
+	sum, err := programs.Checksum(x.parsed.Executable)
 	if err != nil {
 		return trust.Approval{}, fmt.Errorf("its executable can't be read: %w", err)
 	}
 	tp := &trust.Stream{Program: trust.Program{Executable: sum, Description: programs.ChecksumText(x.parsed.Source)}}
-	for _, s := range x.parsed.Program.Secrets {
+	for _, s := range x.parsed.Secrets {
 		tp.Secrets = append(tp.Secrets, s.Name)
 	}
 	for _, e := range x.parsed.Events {
@@ -61,7 +62,7 @@ func (s *streamStore) node(_ *graph, name string) owner { return &Stream{name: n
 
 func (s *streamStore) load(l Layout) ([]Installation, []Broken, error) {
 	set, err := read.Streams(l.Streams())
-	return folderLoad(set, err, func(parsed streams.Stream) Installation { return &stream{parsed: parsed} })
+	return folderLoad(set, err, func(parsed streams.Definition) Installation { return &stream{parsed: parsed} })
 }
 
 func (s *streamStore) add(a *App, w userfiles.Writers, name, from string, replace bool) (string, error) {
@@ -86,7 +87,7 @@ func (s *streamStore) Read(t *templates.Template, path, text string) error {
 	return nil
 }
 
-func StreamInstallation(parsed streams.Stream) Installation { return &stream{parsed: parsed} }
+func StreamInstallation(parsed streams.Definition) Installation { return &stream{parsed: parsed} }
 
 type Stream struct {
 	name    string
@@ -236,23 +237,23 @@ func (a *App) streamHeld(s *Stream) string {
 	return ""
 }
 
-func (a *App) AddStream(w userfiles.Writers, name, from string, replace bool) (streams.Stream, error) {
+func (a *App) AddStream(w userfiles.Writers, name, from string, replace bool) (streams.Definition, error) {
 	raw, err := os.ReadFile(from)
 	if err != nil {
-		return streams.Stream{}, err
+		return streams.Definition{}, err
 	}
 	parsed, err := read.Stream(name, string(raw))
 	if err != nil {
-		return streams.Stream{}, err
+		return streams.Definition{}, err
 	}
-	if err := a.secretNameFree(Streams, name, parsed.Program.Secrets); err != nil {
-		return streams.Stream{}, err
+	if err := a.secretNameFree(Streams, name, parsed.Secrets); err != nil {
+		return streams.Definition{}, err
 	}
 	parsed.Path, err = addFolder(a, w.Streams, Streams, name, from, replace)
 	return parsed, err
 }
 
-func (a *App) streamEvents(parsed streams.Stream) []StreamEventFacts {
+func (a *App) streamEvents(parsed streams.Definition) []StreamEventFacts {
 	out := make([]StreamEventFacts, 0, len(parsed.Events))
 	for _, e := range parsed.Events {
 		hooks := []string{}
@@ -266,21 +267,21 @@ func (a *App) streamEvents(parsed streams.Stream) []StreamEventFacts {
 	return out
 }
 
-func StreamUndeclared(parsed streams.Stream) bool { return !parsed.Declared() }
+func StreamUndeclared(parsed streams.Definition) bool { return !parsed.Declared() }
 
-func (a *App) Streams() ([]streams.Stream, []Broken, error) {
+func (a *App) Streams() ([]streams.Definition, []Broken, error) {
 	installations, broken, err := a.installed(Streams)
-	var out []streams.Stream
+	var out []streams.Definition
 	for _, x := range installations {
 		out = append(out, x.(*stream).parsed)
 	}
 	return out, broken, err
 }
 
-func (a *App) FindStream(name string) (streams.Stream, error) {
+func (a *App) FindStream(name string) (streams.Definition, error) {
 	x, err := a.find(Streams, name)
 	if err != nil {
-		return streams.Stream{}, err
+		return streams.Definition{}, err
 	}
 	return x.(*stream).parsed, nil
 }
@@ -292,29 +293,33 @@ func (a *App) StreamStates() map[string]*streams.StreamState {
 	return nil
 }
 
-func (a *App) streamInvocation(parsed streams.Stream) (programs.Invocation, error) {
-	rec := a.graph.trustRecord(parsed.Name)
-	sum, err := programs.Checksum(parsed.Program.Executable)
-	if err != nil {
-		return programs.Invocation{}, fmt.Errorf("its executable can't be read: %w", err)
+func (a *App) programLines(parsed streams.Definition) streams.Lines {
+	return func(ctx context.Context, cursor string, w io.Writer) error {
+		rec := a.graph.trustRecord(parsed.Name)
+		sum, err := programs.Checksum(parsed.Executable)
+		if err != nil {
+			return fmt.Errorf("its executable can't be read: %w", err)
+		}
+		if rec == nil || rec.Stream == nil || rec.Stream.Executable != sum {
+			return said.Errorf("its executable isn't the one you trusted: review it with `%s`", said.Cmd("streams", "trust", parsed.Name))
+		}
+		vars := map[string]string{}
+		if err := a.secretEnv(Streams.Noun(), parsed.Name, parsed.Secrets, vars); err != nil {
+			return err
+		}
+		home, err := os.UserHomeDir()
+		if err != nil {
+			return err
+		}
+		dir := a.Layout.StreamData(parsed.Name)
+		if err := os.MkdirAll(dir, 0o700); err != nil {
+			return err
+		}
+		env := append(programs.Environment(home, a.Layout.Config(), vars), streams.CursorEnv+"="+cursor, streams.NameEnv+"="+parsed.Name)
+		_, err = programs.Exec(ctx, programs.Invocation{Executable: parsed.Executable, Args: parsed.Args, Dir: dir, Env: env,
+			Stdout: w, Log: logWriter{"stream " + parsed.Name}, StopGrace: parsed.StopGrace})
+		return err
 	}
-	if rec == nil || rec.Stream == nil || rec.Stream.Executable != sum {
-		return programs.Invocation{}, said.Errorf("its executable isn't the one you trusted: review it with `%s`", said.Cmd("streams", "trust", parsed.Name))
-	}
-	vars := map[string]string{}
-	if err := a.secretEnv(Streams.Noun(), parsed.Name, parsed.Program.Secrets, vars); err != nil {
-		return programs.Invocation{}, err
-	}
-	home, err := os.UserHomeDir()
-	if err != nil {
-		return programs.Invocation{}, err
-	}
-	dir := a.Layout.StreamData(parsed.Name)
-	if err := os.MkdirAll(dir, 0o700); err != nil {
-		return programs.Invocation{}, err
-	}
-	return programs.Invocation{Executable: parsed.Program.Executable, Args: parsed.Program.Args, Dir: dir, Env: programs.Environment(home, a.Layout.Config(), vars),
-		StopGrace: parsed.Program.StopGrace}, nil
 }
 
 func (v *StreamFacts) stand() {

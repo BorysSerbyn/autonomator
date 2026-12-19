@@ -3,25 +3,25 @@ package engine
 import (
 	"context"
 	"errors"
+	"io"
+	"net"
 	"os"
 	"os/exec"
-	"os/signal"
 	"path/filepath"
 	"runtime"
-	"slices"
-	"syscall"
 	"testing"
 	"time"
 
+	"github.com/BorysSerbyn/autonomator/core/internal/config"
 	"github.com/BorysSerbyn/autonomator/core/internal/edge/store"
 	"github.com/BorysSerbyn/autonomator/core/internal/llm"
 	"github.com/BorysSerbyn/autonomator/core/internal/llm/claudecode"
 	"github.com/BorysSerbyn/autonomator/core/internal/llm/codex"
 	"github.com/BorysSerbyn/autonomator/core/internal/permissions"
-	"github.com/BorysSerbyn/autonomator/core/internal/runstatus"
 	"github.com/BorysSerbyn/autonomator/core/internal/testhome"
 	"github.com/BorysSerbyn/autonomator/core/internal/usage"
 	"github.com/BorysSerbyn/autonomator/core/internal/watch"
+	"github.com/BorysSerbyn/autonomator/core/serve"
 )
 
 func TestMain(m *testing.M) {
@@ -36,23 +36,13 @@ func TestMain(m *testing.M) {
 		_ = PrintPermissionsProbe(os.Stdout)
 		os.Exit(0)
 	}
-	if len(os.Args) > 1 && os.Args[1] == WatchCommand {
-		_ = watch.Print(context.Background(), os.Stdout, os.Args[2:], 100*time.Millisecond)
-		os.Exit(0)
-	}
-	if len(os.Args) > 1 && os.Args[1] == WakesCommand {
-		ctx, _ := signal.NotifyContext(context.Background(), syscall.SIGTERM, os.Interrupt)
-		_ = PrintWakes(ctx, os.Stdout)
-		os.Exit(0)
-	}
-	if len(os.Args) > 3 && os.Args[3] == "status" && slices.Contains(os.Args, "--"+EventsFlag) {
-		ctx, _ := signal.NotifyContext(context.Background(), syscall.SIGTERM, os.Interrupt)
-		a := &App{Layout: LayoutOf(os.Args[2])}
-		_ = a.PrintStatusEvents(ctx, os.Stdout, StatusQuery{Detail: runstatus.DetailAll})
-		os.Exit(0)
-	}
-	if len(os.Args) > 1 && os.Args[1] == FollowCommand {
-		time.Sleep(time.Hour)
+	watch.Every = 100 * time.Millisecond
+	ssh := RemoteTransport
+	RemoteTransport = func(r config.RemoteCore, readOnly bool) serve.Transport {
+		if readOnly {
+			return silent{}
+		}
+		return ssh(r, readOnly)
 	}
 	checkAll = checkHere
 	home, err := testhome.Isolate()
@@ -85,6 +75,13 @@ func testVersion(name string) (string, error) {
 		return "", errors.New(name + " --version failed")
 	}
 	return v, nil
+}
+
+type silent struct{}
+
+func (silent) Dial() (io.ReadWriteCloser, error) {
+	here, _ := net.Pipe()
+	return here, nil
 }
 
 func fakeCLIsOnPath() (undo func()) {

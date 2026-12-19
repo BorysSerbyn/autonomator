@@ -2,7 +2,6 @@ package streams
 
 import (
 	"bytes"
-	"context"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -14,7 +13,6 @@ import (
 	"unicode"
 
 	"github.com/BorysSerbyn/autonomator/core/internal/occurrence"
-	"github.com/BorysSerbyn/autonomator/core/internal/programs"
 )
 
 const (
@@ -127,87 +125,6 @@ func ParseEvent(raw []byte, now time.Time) (occurrence.Observed, error) {
 		return occurrence.Observed{}, errors.New("give an event: a JSON object with id, type and optionally at and data")
 	}
 	return *ev, nil
-}
-
-func Poll(ctx context.Context, stream Stream, inv programs.Invocation, cursor string) ([]occurrence.Observed, string, error) {
-	ctx, cancel := context.WithTimeout(ctx, stream.Timeout)
-	defer cancel()
-	out := &limited{max: MaxPollOutput}
-	inv.Env = append(inv.Env, CursorEnv+"="+cursor, NameEnv+"="+stream.Name)
-	inv.Stdout = out
-	_, err := programs.Exec(ctx, inv)
-	if errors.Is(ctx.Err(), context.DeadlineExceeded) {
-		return nil, cursor, fmt.Errorf("its poll took longer than %s (its timeout)", stream.Timeout)
-	}
-	if err != nil {
-		return nil, cursor, err
-	}
-	if out.over {
-		return nil, cursor, fmt.Errorf("it printed more than %d MiB in one poll", MaxPollOutput>>20)
-	}
-	now := time.Now()
-	var events []occurrence.Observed
-	next := cursor
-	undeclared := undeclared{stream: stream, log: inv.Log}
-	for i, raw := range bytes.Split(out.buf.Bytes(), []byte("\n")) {
-		ev, c, err := ParseLine(raw, now)
-		if err != nil {
-			return nil, cursor, fmt.Errorf("line %d: %w", i+1, err)
-		}
-		if c != nil {
-			next = *c
-		}
-		if ev != nil && undeclared.keep(*ev) {
-			ev.Stream = stream.Name
-			events = append(events, *ev)
-		}
-	}
-	return events, next, nil
-}
-
-func Live(ctx context.Context, stream Stream, inv programs.Invocation, cursor string, event func(occurrence.Observed), setCursor func(string), skipped func(error)) error {
-	undeclared := undeclared{stream: stream, log: inv.Log}
-	lw := &lineWriter{fn: func(raw []byte) {
-		ev, c, err := ParseLine(raw, time.Now())
-		switch {
-		case err != nil:
-			skipped(fmt.Errorf("skipped a line it printed: %w", err))
-		case c != nil:
-			setCursor(*c)
-		case ev != nil && undeclared.keep(*ev):
-			ev.Stream = stream.Name
-			event(*ev)
-		}
-	}, skipped: skipped, max: stream.lineCap()}
-	inv.Env = append(inv.Env, CursorEnv+"="+cursor, NameEnv+"="+stream.Name)
-	inv.Stdout = lw
-	_, err := programs.Exec(ctx, inv)
-	lw.flush()
-	if ctx.Err() != nil {
-		return nil
-	}
-	return err
-}
-
-type undeclared struct {
-	stream Stream
-	log    io.Writer
-	logged map[string]bool
-}
-
-func (u *undeclared) keep(ev occurrence.Observed) bool {
-	if u.stream.Declares(ev.Type) {
-		return true
-	}
-	if u.log != nil && !u.logged[ev.Type] {
-		if u.logged == nil {
-			u.logged = map[string]bool{}
-		}
-		u.logged[ev.Type] = true
-		fmt.Fprintf(u.log, "dropped its %s events: its description file doesn't declare that type (it declares %s)\n",
-			ev.Type, strings.Join(u.stream.Types(), ", "))
-	}
-	return false
 }
 
 type limited struct {

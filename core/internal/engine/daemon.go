@@ -53,7 +53,7 @@ func (a *App) Daemon(ctx context.Context, beside ...Beside) error {
 		logf("loading what's installed: %v", err)
 	}
 	d := &daemon{live: live, judged: newJudging(live)}
-	live.gathering(a.Layout, func() error { return load(live) }).choring().reacting()
+	live.gathering(a.Layout, func() error { return load(live) }).choring().reacting(asked.statusLines)
 	a.recordInterrupted()
 
 	d.pl = newPipeline(ctx, a)

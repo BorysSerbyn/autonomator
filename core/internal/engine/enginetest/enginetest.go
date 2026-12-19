@@ -244,7 +244,7 @@ func RunNamed(t *testing.T, a *engine.App, name string, o engine.RunOptions) cha
 	return done
 }
 
-func AddStream(t *testing.T, a *engine.App, name, desc, body string, trusted bool) streams.Stream {
+func AddStream(t *testing.T, a *engine.App, name, desc, body string, trusted bool) streams.Definition {
 	t.Helper()
 	src := t.TempDir()
 	if err := os.WriteFile(filepath.Join(src, "watch"), []byte("#!/bin/sh\n"+body), 0o755); err != nil {

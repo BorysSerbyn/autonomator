@@ -356,7 +356,7 @@ func (a *App) writeHook(ctx context.Context, w userfiles.Writers, name, from str
 	return path, warning, err
 }
 
-func declaredText(s streams.Stream) string {
+func declaredText(s streams.Definition) string {
 	parts := make([]string, len(s.Events))
 	for i, e := range s.Events {
 		parts[i] = e.Type + " (" + e.Label + ")"

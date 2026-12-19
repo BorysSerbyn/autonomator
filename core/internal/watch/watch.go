@@ -10,7 +10,7 @@ import (
 	"github.com/BorysSerbyn/autonomator/core/internal/streams"
 )
 
-const Every = 2 * time.Second
+var Every = 2 * time.Second
 
 type Change struct {
 	Path string

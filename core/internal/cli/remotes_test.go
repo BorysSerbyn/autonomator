@@ -1,15 +1,12 @@
 package cli
 
 import (
-	"context"
 	"encoding/json"
 	"io"
+	"net"
 	"os"
-	"os/signal"
 	"strings"
-	"syscall"
 	"testing"
-	"time"
 
 	"github.com/BorysSerbyn/autonomator/core/internal/config"
 	"github.com/BorysSerbyn/autonomator/core/internal/engine"
@@ -32,33 +29,30 @@ func serveForeignHello() {
 	_, _ = io.Copy(io.Discard, os.Stdin)
 }
 
-const followEnv = "AUTONO_TEST_FOLLOW"
-
-type followed struct{ Args, Env []string }
-
 func useTransport(t *testing.T, env []string, args ...string) {
 	t.Helper()
 	exe := ok(os.Executable())(t)
 	swap(t, &engine.RemoteTransport, func(config.RemoteCore, bool) serve.Transport {
 		return serve.Command{Path: exe, Args: args, Env: env}
 	})
-	b, _ := json.Marshal(followed{Args: args, Env: env})
-	t.Setenv(followEnv, string(b))
 }
 
-func followForTests() {
-	var f followed
-	if json.Unmarshal([]byte(os.Getenv(followEnv)), &f) != nil {
-		time.Sleep(time.Hour)
-		os.Exit(0)
-	}
-	exe, _ := os.Executable()
-	engine.RemoteTransport = func(config.RemoteCore, bool) serve.Transport {
-		return serve.Command{Path: exe, Args: f.Args, Env: f.Env}
-	}
-	ctx, _ := signal.NotifyContext(context.Background(), syscall.SIGTERM)
-	_ = engine.Follow(ctx, os.Stdout, os.Args[2], os.Args[3], true)
-	os.Exit(0)
+type silentRemote struct{}
+
+func (silentRemote) Dial() (io.ReadWriteCloser, error) {
+	here, _ := net.Pipe()
+	return here, nil
+}
+
+func followSilently(t *testing.T) {
+	t.Helper()
+	asked := engine.RemoteTransport
+	swap(t, &engine.RemoteTransport, func(r config.RemoteCore, readOnly bool) serve.Transport {
+		if readOnly {
+			return silentRemote{}
+		}
+		return asked(r, readOnly)
+	})
 }
 
 func TestRemotes(t *testing.T) {
