@@ -124,7 +124,7 @@ func TestACommandAskingWhileTheDaemonStartsWaitsForItsAnswer(t *testing.T) {
 	close(ready)
 	answering := &daemonSocket{ready: ready, daemon: &daemon{live: a.graph, judged: newJudging(a.graph, ready)}}
 	time.AfterFunc(300*time.Millisecond, func() {
-		if err := answering.listen(ctx, a.Layout.DaemonSocket()); err != nil {
+		if _, err := answering.listen(ctx, a.Layout.DaemonSocket()); err != nil {
 			t.Error(err)
 		}
 	})
@@ -140,14 +140,14 @@ func TestASocketOutsideTheDataFolderIsInAFolderOnlyIOwn(t *testing.T) {
 	if err := os.Symlink(t.TempDir(), at.private); err != nil {
 		t.Fatal(err)
 	}
-	if err := (&daemonSocket{}).listen(t.Context(), at); err == nil {
+	if _, err := (&daemonSocket{}).listen(t.Context(), at); err == nil {
 		t.Fatal("listened in a folder that's a link to another")
 	}
 	if _, err := at.Dial(); err == nil || !strings.Contains(err.Error(), "isn't this user's own") {
 		t.Fatalf("dialled through a folder that's a link to another: %v", err)
 	}
 	_ = os.Remove(at.private)
-	if err := (&daemonSocket{}).listen(t.Context(), at); err != nil {
+	if _, err := (&daemonSocket{}).listen(t.Context(), at); err != nil {
 		t.Fatal(err)
 	}
 	if info, err := os.Stat(at.private); err != nil || info.Mode().Perm() != 0o700 {
