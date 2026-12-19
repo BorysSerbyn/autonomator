@@ -3,10 +3,6 @@ import CoreGraphics
 public typealias GraphNode = Components.Schemas.RunStatusNode
 public typealias GraphDrawing = Components.Schemas.RunStatusGraph
 
-extension GraphNode {
-    public var opens: Target? { target.action.rawValue == "show-app" ? nil : target.opens }
-}
-
 public struct GraphViewport: Equatable {
     public var zoom: CGFloat
     public var origin: CGPoint

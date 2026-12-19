@@ -4,45 +4,41 @@ import Testing
 
 @testable import AutonomatorUICore
 
-@Test func aNodeOpensItsTargetUnlessItIsTheApp() throws {
-    let json = """
-        {"schemaVersion":4,"updatedAt":"2026-12-19T11:23:54Z","health":"ok","busy":false,"open":{"action":"show-app"},"routines":[],
-         "graph":{"width":120,"height":128,"iconSize":32,"legend":[{"icon":"home","title":"Autonomator"},{"icon":"clock","title":"Routine"}]},
-         "nodes":[
-           {"key":"core","kind":"core","name":"","health":"ok","target":{"action":"show-app"},"below":["automation:standup"],
-            "drawn":{"icon":"home","title":"Autonomator","x":60,"y":16,"label":"Autonomator","summary":"All good",
-                     "edges":[{"to":"automation:standup","points":[{"x":60,"y":32},{"x":60,"y":96}]}]}},
-           {"key":"automation:standup","kind":"automation","name":"standup","health":"error","target":{"action":"show-run","routine":"standup"},
-            "drawn":{"icon":"clock","title":"Routine","x":60,"y":112,"label":"Routine · standup","summary":"Failed"}}]}
-        """
-    let status = try RunStatus.decode(Data(json.utf8))
-    let nodes = try #require(status.nodes)
-    #expect(status.graph?.legend.map(\.title) == ["Autonomator", "Routine"])
-    #expect(nodes[0].drawn?.edges?.first?.points.count == 2)
-    #expect(nodes[0].opens == nil)
-    #expect(nodes[1].opens == .show(.automation("standup")))
+private func drawing(_ width: Double, _ height: Double) throws -> GraphDrawing {
+    try JSONDecoder().decode(
+        GraphDrawing.self, from: Data(#"{"width":\#(width),"height":\#(height),"iconSize":32,"legend":[]}"#.utf8))
 }
 
-@Test func theFirstViewFitsTheDrawingOrStartsAtHalfSizeOnTheApp() throws {
-    func drawing(_ width: Double, _ height: Double) throws -> GraphDrawing {
-        try JSONDecoder().decode(
-            GraphDrawing.self, from: Data(#"{"width":\#(width),"height":\#(height),"iconSize":32,"legend":[]}"#.utf8))
-    }
-    let area = CGSize(width: 800, height: 600)
+private func near(_ a: CGPoint, _ b: CGPoint) -> Bool { abs(a.x - b.x) < 1e-9 && abs(a.y - b.y) < 1e-9 }
 
-    let small = GraphViewport.fitting(
-        try drawing(200, 100), head: CGPoint(x: 100, y: 16), in: area, atLeast: GraphViewport.readable)
-    #expect(small == GraphViewport(zoom: 1, origin: CGPoint(x: 300, y: 250)))
+@Test func fittingShowsTheWholeDrawingAndTheFirstViewStopsAtHalfSize() throws {
+    let area = CGRect(x: 0, y: 0, width: 800, height: 600)
+    func showsAll(_ viewport: GraphViewport, _ drawing: GraphDrawing) -> Bool {
+        area.contains(viewport.onScreen(x: 0, y: 0))
+            && area.contains(viewport.onScreen(x: drawing.width, y: drawing.height))
+    }
+    let head = CGPoint(x: 1000, y: 16)
+
+    let small = try drawing(200, 100)
+    let first = GraphViewport.fitting(small, head: head, in: area.size, atLeast: GraphViewport.readable)
+    #expect(showsAll(first, small) && first.zoom == 1)
 
     let strip = try drawing(2200, 300)
-    let first = GraphViewport.fitting(strip, head: CGPoint(x: 1000, y: 16), in: area, atLeast: GraphViewport.readable)
-    #expect(first == GraphViewport(zoom: 0.5, origin: CGPoint(x: -100, y: 225)))
-    #expect(first.onScreen(x: 1000, y: 16).x == 400)
+    let wide = GraphViewport.fitting(strip, head: head, in: area.size, atLeast: GraphViewport.readable)
+    #expect(wide.zoom == GraphViewport.readable && !showsAll(wide, strip))
+    #expect(wide.onScreen(x: head.x, y: head.y).x == area.midX)
 
-    let whole = GraphViewport.fitting(
-        strip, head: CGPoint(x: 1000, y: 16), in: area, atLeast: GraphViewport.zooms.lowerBound)
-    #expect(abs(whole.onScreen(x: 0, y: 0).x - 24) < 1e-9 && abs(whole.onScreen(x: 2200, y: 0).x - 776) < 1e-9)
+    let fit = GraphViewport.fitting(strip, head: head, in: area.size, atLeast: GraphViewport.zooms.lowerBound)
+    #expect(showsAll(fit, strip))
+}
 
-    let zoomed = first.zoomed(by: 2, around: CGPoint(x: 300, y: 200))
-    #expect(zoomed.zoom == 1 && zoomed.onScreen(x: 800, y: -50) == CGPoint(x: 300, y: 200))
+@Test func zoomingKeepsWhatsUnderThePointerStill() {
+    let viewport = GraphViewport(zoom: 0.5, origin: CGPoint(x: -100, y: 225))
+    let pointer = CGPoint(x: 300, y: 200)
+    let under = (x: (pointer.x - viewport.origin.x) / viewport.zoom, y: (pointer.y - viewport.origin.y) / viewport.zoom)
+    for factor: CGFloat in [2, 0.8, 100] {
+        let zoomed = viewport.zoomed(by: factor, around: pointer)
+        #expect(GraphViewport.zooms.contains(zoomed.zoom))
+        #expect(near(zoomed.onScreen(x: under.x, y: under.y), pointer))
+    }
 }

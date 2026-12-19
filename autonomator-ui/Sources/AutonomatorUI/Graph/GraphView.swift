@@ -29,7 +29,7 @@ final class GraphModel: ObservableObject {
 
     private func followed(_ status: RunStatus?) {
         read = true
-        if let status { self.status = status }
+        self.status = status
     }
 
     func shown(in size: CGSize) -> GraphViewport? {
@@ -136,8 +136,8 @@ struct GraphView: View {
                     GraphNodeView(
                         node: node, drawn: place, size: size, lit: node.key == hovered, named: viewport.zoom >= 1)
                         .opacity(dimmed(node, near: near) ? 0.25 : 1)
-                        .accessibilityAddTraits(node.opens == nil ? [] : .isButton)
-                        .accessibilityAction { if let target = node.opens { open(target) } }
+                        .accessibilityAddTraits(place.opens == nil ? [] : .isButton)
+                        .accessibilityAction { if let target = place.opens { open(target.opens) } }
                         .onHover { inside in
                             if inside {
                                 hovered = node.key
@@ -212,8 +212,8 @@ struct GraphView: View {
                 model.viewport = from.panned(by: drag.translation)
             }
             .onEnded { _ in
-                if dragFrom == nil, let target = model.nodes.first(where: { $0.key == hovered })?.opens {
-                    open(target)
+                if dragFrom == nil, let target = model.nodes.first(where: { $0.key == hovered })?.drawn?.opens {
+                    open(target.opens)
                 }
                 dragFrom = nil
             }
@@ -314,7 +314,7 @@ struct GraphCard: View {
                 Text(drawn.summary).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
             }
             .font(.subheadline)
-            if node.opens != nil {
+            if drawn.opens != nil {
                 Text("Click to open").font(.caption).foregroundStyle(.tertiary)
             }
         }
