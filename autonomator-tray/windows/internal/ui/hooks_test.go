@@ -163,8 +163,8 @@ func TestARoutinesOverviewAndControls(t *testing.T) {
 	mustNotShow(t, c, "Not trusted")
 	mustNotShow(t, c, "When it runs")
 	test.Tap(button(t, c, "Run Now"))
-	test.Tap(button(t, r.Content(), "Dry Run"))
-	test.Tap(button(t, r.Content(), "Run with Instructions…"))
+	tapMenuItem(t, r.win, r.Content(), "Dry Run")
+	tapMenuItem(t, r.win, r.Content(), "Run with Instructions…")
 	all[*widget.Entry](shownDialog(r.win))[0].SetText("Only #eng today")
 	test.Tap(button(t, shownDialog(r.win), "Run"))
 	test.Tap(button(t, r.Content(), "Pause"))
@@ -325,7 +325,7 @@ func TestRunNowStaysStartingUntilItsScreenIsReadAgain(t *testing.T) {
 	a.drain()
 	test.Tap(button(t, r.Content(), "Run Now"))
 	c := r.Content()
-	if b := button(t, c, "Starting…"); !b.Disabled() || !button(t, c, "Dry Run").Disabled() || !button(t, c, "Pause").Disabled() {
+	if b := button(t, c, "Starting…"); !b.Disabled() || !menuArrow(t, c).Disabled() || !button(t, c, "Pause").Disabled() {
 		t.Fatal("Run Now isn't Starting…, or a control can be tapped meanwhile")
 	}
 	f.answer(t, "automations show --json -- standup", runningStandup(t))
