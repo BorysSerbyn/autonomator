@@ -273,7 +273,12 @@ func (c *catchUpRequested) Apply(g *graph) error {
 	return nil
 }
 
-func (c *catchUpRequested) changed(g *graph) []statustree.Node { return automationChanged(g, c.Name) }
+func (c *catchUpRequested) changed(g *graph) []statustree.Node {
+	if n, err := g.automationNamed(c.Name); err == nil {
+		return []statustree.Node{n}
+	}
+	return nil
+}
 
 type catchingUp struct {
 	Name       string
@@ -286,13 +291,4 @@ func (c *catchingUp) Apply(g *graph) error {
 		n.catchingUp.Store(c.CatchingUp)
 	}
 	return err
-}
-
-func (c *catchingUp) changed(g *graph) []statustree.Node { return automationChanged(g, c.Name) }
-
-func automationChanged(g *graph, name string) []statustree.Node {
-	if n, err := g.automationNamed(name); err == nil {
-		return []statustree.Node{n}
-	}
-	return nil
 }
