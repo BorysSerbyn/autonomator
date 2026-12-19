@@ -57,7 +57,7 @@ func Find(top Node, name string) Node {
 	}
 	var called []Node
 	walk([]Node{top}, func(n Node) bool {
-		if n.Key() == name || n.Name() == name {
+		if Key(n) == name || n.Name() == name {
 			called = append(called, n)
 		}
 		return true
@@ -66,14 +66,14 @@ func Find(top Node, name string) Node {
 		return nil
 	}
 	return slices.MinFunc(called, func(a, b Node) int {
-		return cmp.Or(preference(a, name)-preference(b, name), cmp.Compare(a.Key(), b.Key()))
+		return cmp.Or(preference(a, name)-preference(b, name), cmp.Compare(Key(a), Key(b)))
 	})
 }
 
 func preference(n Node, name string) int {
 	_, shows := n.(Shower)
 	switch {
-	case n.Key() == name:
+	case Key(n) == name:
 		return 0
 	case shows:
 		return 1
@@ -94,7 +94,7 @@ func (t *Tree) Status(head Node, detail runstatus.Detail) *runstatus.Status {
 		s.PendingAcknowledgements += shown.PendingAcknowledgements
 		return true
 	})
-	if detail == runstatus.DetailAll {
+	if detail.Nodes() {
 		s.Nodes = t.nodes(head)
 	}
 	settle(s)
@@ -116,17 +116,17 @@ func (t *Tree) on(n Node) bool {
 func (t *Tree) nodes(head Node) []runstatus.Node {
 	var out []runstatus.Node
 	walk([]Node{head}, func(n Node) bool {
-		node := runstatus.Node{Key: n.Key(), Name: n.Name(), Held: held(n), Notifies: notifies(n), Target: n.Target()}
+		node := runstatus.Node{Key: Key(n), Kind: n.Kind(), Name: n.Name(), Held: held(n), Notifies: notifies(n), Target: n.Target()}
 		for _, p := range t.problems(n) {
 			p.On = n
 			node.Problems = append(node.Problems, p.Reason())
 		}
 		node.Health = Health(node.Problems, t.on(n))
 		for _, p := range reading(t.problems).unmet(n.Below()) {
-			node.Unmet = append(node.Unmet, p.On.(Node).Key())
+			node.Unmet = append(node.Unmet, Key(p.On.(Node)))
 		}
 		for _, b := range n.Below() {
-			node.Below = append(node.Below, b.Key())
+			node.Below = append(node.Below, Key(b))
 		}
 		out = append(out, node)
 		return true

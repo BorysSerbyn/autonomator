@@ -7,10 +7,16 @@ import (
 	"io"
 	"reflect"
 	"time"
+
+	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/statustree"
 )
 
 type StateChange interface {
 	Apply(g *graph) error
+}
+
+type nodesChange interface {
+	changed(g *graph) []statustree.Node
 }
 
 type changing func(g *graph) error
@@ -31,16 +37,25 @@ func (g *graph) applied(c StateChange) (after func(), err error) {
 	if err := c.Apply(g); err != nil {
 		return nil, err
 	}
+	var changed []string
+	if nc, ok := c.(nodesChange); ok {
+		for _, n := range nc.changed(g) {
+			changed = append(changed, statustree.Key(n))
+		}
+	}
 	err = g.save()
 	var unsaved string
 	if err != nil {
 		unsaved = err.Error()
 	}
 	g.top().saving(savingState, unsaved)
-	return g.afterChange, err
+	if g.afterChange == nil {
+		return nil, err
+	}
+	return func() { g.afterChange(changed) }, err
 }
 
-func (g *graph) onEachChange(after func(), told func(ctx context.Context) error, acting func(ctx context.Context, x any, log io.Writer) (any, error)) {
+func (g *graph) onEachChange(after func(changed []string), told func(ctx context.Context) error, acting func(ctx context.Context, x any, log io.Writer) (any, error)) {
 	g.judging.Lock()
 	defer g.judging.Unlock()
 	g.afterChange, g.told, g.acting = after, told, acting

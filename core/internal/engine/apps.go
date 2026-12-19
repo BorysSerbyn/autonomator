@@ -2,14 +2,10 @@ package engine
 
 import (
 	"context"
-	"errors"
 	"fmt"
+	"slices"
 	"strings"
-	"sync"
-	"time"
 )
-
-const appRetry = 5 * time.Minute
 
 type appsAsked struct{ Names []string }
 
@@ -27,14 +23,6 @@ func (q *appsAsked) answer(_ context.Context, g *graph) (any, error) {
 		out[i] = g.externalApp(name).view(a, users)
 	}
 	return out, nil
-}
-
-func (n *automation) isOn() bool {
-	if n.def.Load() == nil {
-		return false
-	}
-	rd := n.assess()
-	return !rd.broken() && rd.Config.Enabled && len(rd.untrusted) == 0
 }
 
 func (s *appStore) inUse(name string, users []DependentFacts) error {
@@ -62,46 +50,19 @@ func (a *App) openPluginApps(ctx context.Context, plugin string) error {
 	return nil
 }
 
-type appKeeper struct {
-	mu    sync.Mutex
-	tried map[string]time.Time
+func (n *automation) isOn() bool {
+	if n.def.Load() == nil {
+		return false
+	}
+	rd := n.assess()
+	return !rd.broken() && rd.Config.Enabled && len(rd.untrusted) == 0
 }
 
-func (k *appKeeper) keep(ctx context.Context, a *App, now time.Time) error {
-	vals, err := a.Settings()
-	if err != nil {
-		return err
+func (a *App) keptOpen(e *ExternalApp) bool {
+	if vals, err := a.Settings(); err != nil || !vals.Bool("apps.keep-open") {
+		return false
 	}
-	k.mu.Lock()
-	defer k.mu.Unlock()
-	if k.tried == nil {
-		k.tried = map[string]time.Time{}
-	}
-	needed, keepOpen := map[Dependency]bool{}, vals.Bool("apps.keep-open")
-	for _, n := range installed[*automation](a.graph) {
-		if keepOpen && n.isOn() {
-			for _, e := range needsBelow(n) {
-				needed[e.to] = needed[e.to] || !e.off
-			}
-		}
-	}
-	for _, e := range allKept[*ExternalApp](a.graph) {
-		if !needed[e] && e.closed.Load() == nil {
-			a.appOpened(e.name, nil)
-		}
-	}
-	for d, on := range needed {
-		if !on || now.Sub(k.tried[d.Key()]) < appRetry || blocking(d) != nil {
-			continue
-		}
-		release, err := d.resolve(ctx, a, false, claim{})
-		switch {
-		case errors.As(err, new(waitError)):
-		case err != nil:
-			k.tried[d.Key()] = now
-		default:
-			release()
-		}
-	}
-	return nil
+	return slices.ContainsFunc(installed[*automation](a.graph), func(n *automation) bool {
+		return n.isOn() && slices.ContainsFunc(needsBelow(n), func(nd need) bool { return nd.edge == edge{e, false} })
+	})
 }

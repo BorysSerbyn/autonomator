@@ -37,6 +37,7 @@ func (a *App) Daemon(ctx context.Context, beside ...Beside) error {
 		return errors.New("another " + product.Command + " daemon is already running")
 	}
 	defer unlock()
+	defer cappingDaemonLog()()
 	logf("daemon started (config %s)", a.Layout.Config())
 	asked := &daemonSocket{ready: make(chan struct{}), startedAt: time.Now()}
 	if err := asked.listen(ctx, a.Layout.DaemonSocket()); err != nil {
@@ -59,14 +60,15 @@ func (a *App) Daemon(ctx context.Context, beside ...Beside) error {
 		logf("loading what's installed: %v", err)
 	}
 	d := &daemon{live: live, judged: newJudging(live, asked.ready)}
-	live.gathering(a.Layout, func() error { return load(live) }).choring().reacting(d.judged.statusLines).telling(d.judged.appEventLines)
+	live.gathering(a.Layout, func() error { return load(live) }).reacting(d.judged.statusLines).telling(d.judged.appEventLines)
 	a.recordInterrupted()
 
 	d.pl = newPipeline(ctx, a)
-	live.onEachChange(func() {
+	live.onEachChange(func(changed []string) {
 		if _, err := d.judged.judge(); err != nil {
 			logf("run status: %v", err)
 		}
+		d.pl.heardChanges(ctx, changed)
 		d.pl.wake.poke()
 	}, func(ctx context.Context) error {
 		_, err := d.changed(ctx)

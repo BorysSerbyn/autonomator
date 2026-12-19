@@ -1,6 +1,7 @@
 package shell
 
 import (
+	"context"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -23,6 +24,8 @@ import (
 
 func now(work func() func()) { work()() }
 
+func unfollowed(context.Context, string, func(*contract.RunStatus)) {}
+
 func fakeCLI(t *testing.T) (cli.CLI, func() []string) {
 	t.Helper()
 	dir := t.TempDir()
@@ -42,7 +45,7 @@ func newShell(t *testing.T) (*Shell, fyne.Window, func() []string) {
 	t.Helper()
 	c, ran := fakeCLI(t)
 	w := test.NewTempApp(t).NewWindow("Acme")
-	s := New(c, w, now, "Acme")
+	s := New(c, w, now, unfollowed, "Acme")
 	w.SetContent(s.Content())
 	w.Resize(fyne.NewSize(960, 760))
 	return s, w, ran
@@ -114,7 +117,7 @@ func TestEachScreenShowsInItsSection(t *testing.T) {
 
 func arrows(t *testing.T, s *Shell) (back, forward *widget.Button) {
 	t.Helper()
-	if len(s.bar.Objects) != 2 {
+	if len(s.bar.Objects) < 2 {
 		t.Fatalf("the bar has %d objects", len(s.bar.Objects))
 	}
 	return s.bar.Objects[0].(*widget.Button), s.bar.Objects[1].(*widget.Button)
@@ -139,6 +142,48 @@ func TestBackGoesToTheList(t *testing.T) {
 	test.Tap(forward)
 	if _, ok := s.Shown().(*ui.Hook); !ok || w.Title() != "standup — Acme" {
 		t.Fatalf("showing %T", s.Shown())
+	}
+}
+
+func TestTheGraphOpensFromTheAutomationsBar(t *testing.T) {
+	s, w, _ := newShell(t)
+	var details []string
+	var follows []context.Context
+	s.follow = func(ctx context.Context, detail string, _ func(*contract.RunStatus)) {
+		details, follows = append(details, detail), append(follows, ctx)
+	}
+	s.Show(tray.Window{Kind: tray.AutomationWindow, Name: "standup"})
+	if len(s.bar.Objects) != 2 {
+		t.Fatalf("an automation's bar has %d objects", len(s.bar.Objects))
+	}
+	s.Select(tray.AutomationsWindow)
+	graph, ok := s.bar.Objects[len(s.bar.Objects)-1].(*widget.Button)
+	if !ok || graph.Icon != ui.GraphIcon {
+		t.Fatalf("no graph button at the end of the automations' bar: %+v", s.bar.Objects)
+	}
+	test.Tap(graph)
+	if _, ok := s.Shown().(*ui.Graph); !ok || s.State().Section() != tray.AutomationsWindow || w.Title() != "Graph — Acme" {
+		t.Fatalf("showing %T in %s titled %q", s.Shown(), s.State().Section(), w.Title())
+	}
+	if !slices.Equal(details, []string{"graph"}) {
+		t.Fatalf("the graph follows the status at %q", details)
+	}
+	s.Push(tray.Window{Kind: tray.StreamWindow, Name: "cal"})
+	if follows[0].Err() == nil {
+		t.Fatal("the graph follows the status under a screen opened from it")
+	}
+	back, _ := arrows(t, s)
+	test.Tap(back)
+	if len(follows) != 2 || follows[1].Err() != nil {
+		t.Fatal("the graph doesn't follow the status again once it shows")
+	}
+	back, _ = arrows(t, s)
+	test.Tap(back)
+	if follows[1].Err() == nil {
+		t.Fatal("the graph follows the status after it's gone")
+	}
+	if _, kept := s.views[nav.Destination{Kind: tray.GraphWindow}]; kept {
+		t.Fatal("the graph is kept after going back from it")
 	}
 }
 
@@ -244,7 +289,7 @@ esac
 		t.Fatal(err)
 	}
 	w := test.NewTempApp(t).NewWindow("Acme")
-	s := New(cli.CLI{Path: path, Command: "acme-auto"}, w, now, "Acme")
+	s := New(cli.CLI{Path: path, Command: "acme-auto"}, w, now, unfollowed, "Acme")
 	w.SetContent(s.Content())
 	shown := func(text string) *widget.Button {
 		for _, o := range test.LaidOutObjects(s.Shown().Content()) {

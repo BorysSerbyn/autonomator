@@ -25,19 +25,11 @@ func (g *graph) hook(name string) *Hook {
 
 func (g *graph) ownHooks() []*Hook {
 	var out []*Hook
-	for _, n := range g.top().owned {
-		out = append(out, n.ownHook())
-	}
-	for _, n := range installed[*remoteNode](g) {
+	for _, n := range g.top().gatherers {
 		out = append(out, n.hook)
 	}
-	for _, n := range installed[*automation](g) {
-		if n.catchUp.defined() {
-			out = append(out, n.catchUp)
-		}
-	}
-	for _, p := range installed[*Permission](g) {
-		out = append(out, p.asking)
+	for _, n := range allKept[hookOwner](g) {
+		out = append(out, n.ownHooks()...)
 	}
 	return out
 }

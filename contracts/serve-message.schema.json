@@ -291,7 +291,11 @@
             "$ref": "#/$defs/RunStatusNode"
           },
           "type": "array",
-          "description": "Nodes are every node at and below the one asked about, with detail all:\neach with its own verdict, its own problems and what below it stops it."
+          "description": "Nodes are every node at and below the one asked about, with detail all\nor graph: each with its own verdict, its own problems and what below it\nstops it."
+        },
+        "graph": {
+          "$ref": "#/$defs/RunStatusGraph",
+          "description": "Graph is how to draw Nodes, with detail graph: each node's Drawn is its\nplace in it."
         }
       },
       "additionalProperties": false,
@@ -335,6 +339,90 @@
         "left"
       ],
       "description": "CatchingUp is a catch-up under way: of the gaps it took, how many were caught up (Done), failed (Failed) and are still to run (Left)."
+    },
+    "RunStatusDrawn": {
+      "properties": {
+        "icon": {
+          "type": "string",
+          "enum": [
+            "home",
+            "clock",
+            "bolt",
+            "wave",
+            "search",
+            "gear",
+            "eye",
+            "key",
+            "plug",
+            "lock",
+            "window",
+            "server",
+            "link",
+            "history"
+          ],
+          "description": "Icon names the symbol the kind's nodes are drawn as; each frontend maps\nit, one to one, to a symbol of its own."
+        },
+        "title": {
+          "type": "string",
+          "description": "Title names the kind (\"Routine\", \"Sign-in\")."
+        },
+        "x": {
+          "type": "number",
+          "description": "X and Y are its icon's centre."
+        },
+        "y": {
+          "type": "number"
+        },
+        "label": {
+          "type": "string",
+          "description": "Label and Summary identify it where it's pointed at: its kind and name\n(\"Sign-in · google\"), and its state in a few words (an automation's\nor a remote's summary, else its worst problem, else whether it's on)."
+        },
+        "summary": {
+          "type": "string"
+        },
+        "opens": {
+          "$ref": "#/$defs/RunStatusTarget",
+          "description": "Opens is what clicking it opens: its target, when that's something other\nthan the app's window the graph is drawn in; absent when it opens nothing."
+        },
+        "edges": {
+          "items": {
+            "$ref": "#/$defs/RunStatusEdge"
+          },
+          "type": "array",
+          "description": "Edges are the lines down to the nodes directly below it, one for each of\nBelow."
+        }
+      },
+      "additionalProperties": false,
+      "type": "object",
+      "required": [
+        "icon",
+        "title",
+        "x",
+        "y",
+        "label",
+        "summary"
+      ]
+    },
+    "RunStatusEdge": {
+      "properties": {
+        "to": {
+          "type": "string",
+          "description": "To is the key of the node it goes down to."
+        },
+        "points": {
+          "items": {
+            "$ref": "#/$defs/RunStatusPoint"
+          },
+          "type": "array",
+          "description": "Points are its route: from its start on this node's icon, through each\nbend, to its end on To's."
+        }
+      },
+      "additionalProperties": false,
+      "type": "object",
+      "required": [
+        "to",
+        "points"
+      ]
     },
     "RunStatusEntry": {
       "properties": {
@@ -497,11 +585,94 @@
       ],
       "description": "Gap is an occurrence of an automation whose runs stand alone that no run succeeded at and I didn't dismiss."
     },
+    "RunStatusGraph": {
+      "properties": {
+        "width": {
+          "type": "number",
+          "description": "Width and Height are the drawing's size, in points at zoom 1, from 0,0:\nevery node's icon and every edge lies inside them."
+        },
+        "height": {
+          "type": "number"
+        },
+        "iconSize": {
+          "type": "number",
+          "description": "IconSize is the width and height of each node's icon, centred on its X\nand Y: its edges start and end on that square."
+        },
+        "legend": {
+          "items": {
+            "$ref": "#/$defs/RunStatusGraphKind"
+          },
+          "type": "array",
+          "description": "Legend is each kind of node in the drawing, once, in the order they first\nappear in Nodes."
+        }
+      },
+      "additionalProperties": false,
+      "type": "object",
+      "required": [
+        "width",
+        "height",
+        "iconSize",
+        "legend"
+      ]
+    },
+    "RunStatusGraphKind": {
+      "properties": {
+        "icon": {
+          "type": "string",
+          "enum": [
+            "home",
+            "clock",
+            "bolt",
+            "wave",
+            "search",
+            "gear",
+            "eye",
+            "key",
+            "plug",
+            "lock",
+            "window",
+            "server",
+            "link",
+            "history"
+          ],
+          "description": "Icon names the symbol the kind's nodes are drawn as; each frontend maps\nit, one to one, to a symbol of its own."
+        },
+        "title": {
+          "type": "string",
+          "description": "Title names the kind (\"Routine\", \"Sign-in\")."
+        }
+      },
+      "additionalProperties": false,
+      "type": "object",
+      "required": [
+        "icon",
+        "title"
+      ]
+    },
     "RunStatusNode": {
       "properties": {
         "key": {
           "type": "string",
-          "description": "Key names it in the tree, unique there: its kind and name\n(\"automation:standup\", \"sign-in:google\"), or core for the app."
+          "description": "Key names it in the tree, unique there: its kind and name\n(\"automation:standup\", \"sign-in:google\"), or its kind alone for one\nof a kind (core for the app, mcp connection, update, history)."
+        },
+        "kind": {
+          "type": "string",
+          "enum": [
+            "core",
+            "automation",
+            "stream",
+            "gatherer",
+            "reactor",
+            "sign-in",
+            "plugin",
+            "permission",
+            "app",
+            "remote",
+            "mcp connection",
+            "update",
+            "history"
+          ],
+          "description": "Kind is what it is: core (the app), automation, stream, gatherer, reactor\n(a status reactor), sign-in, plugin, permission, app (another app one\nneeds), remote, mcp connection, update (the app's own) or history (of runs)."
         },
         "name": {
           "type": "string"
@@ -548,15 +719,36 @@
         "target": {
           "$ref": "#/$defs/RunStatusTarget",
           "description": "Target is what choosing it shows."
+        },
+        "drawn": {
+          "$ref": "#/$defs/RunStatusDrawn",
+          "description": "Drawn is where and how it's drawn, with detail graph."
         }
       },
       "additionalProperties": false,
       "type": "object",
       "required": [
         "key",
+        "kind",
         "name",
         "health",
         "target"
+      ]
+    },
+    "RunStatusPoint": {
+      "properties": {
+        "x": {
+          "type": "number"
+        },
+        "y": {
+          "type": "number"
+        }
+      },
+      "additionalProperties": false,
+      "type": "object",
+      "required": [
+        "x",
+        "y"
       ]
     },
     "RunStatusReason": {

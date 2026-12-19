@@ -32,7 +32,7 @@ func TestAProblemLivesOnTheBrokenThingAndPassesUpThroughWhatIsOn(t *testing.T) {
 		t.Helper()
 		b := a.reloaded(t)
 		whole, _ := b.graph.tops()
-		return slices.DeleteFunc(statustree.ProblemsBelow(of(whole)), func(p problem.Problem) bool { return p.On.(statustree.Node).Key() != "app:cal-app" })
+		return slices.DeleteFunc(statustree.ProblemsBelow(of(whole)), func(p problem.Problem) bool { return statustree.Key(p.On.(statustree.Node)) != "app:cal-app" })
 	}
 	top := func(n statustree.Node) statustree.Node { return n }
 	hook := func(name string) func(statustree.Node) statustree.Node {

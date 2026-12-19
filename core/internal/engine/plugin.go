@@ -34,7 +34,6 @@ type Plugin struct {
 }
 
 func (p *Plugin) Name() string           { return p.name }
-func (p *Plugin) Key() string            { return dependencyKey(p) }
 func (*Plugin) Target() runstatus.Target { return runstatus.Target{Action: "show-app"} }
 func (p *Plugin) Named() said.Text       { return said.T("its plugin " + p.name) }
 
@@ -159,7 +158,7 @@ func (p *Plugin) Problems() []problem.Problem {
 }
 
 func (*Plugin) outcome() runstatus.Outcome { return "" }
-func (*Plugin) called() string             { return "plugin" }
+func (*Plugin) Kind() runstatus.Kind       { return runstatus.KindPlugin }
 func (p *Plugin) describe(a *App, r *DependencyFacts) {
 	v := p.view(a, dependents{})
 	v.Dependencies = nil
@@ -178,7 +177,7 @@ func declared(list []pluginapi.Dependency, needed func(tools []string) bool) Dep
 		case d.Server != "":
 			ds.Add(&Plugin{name: d.Server}, false)
 		default:
-			ds.Add(&ExternalApp{name: d.App}, d.TurnedOff)
+			ds.Add(newExternalApp(d.App), d.TurnedOff)
 		}
 	}
 	return ds

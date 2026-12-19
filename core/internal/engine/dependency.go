@@ -17,12 +17,9 @@ import (
 type Dependency interface {
 	statustree.Node
 	outcome() runstatus.Outcome
-	called() string
 	describe(a *App, r *DependencyFacts)
 	resolve(ctx context.Context, a *App, off bool, c claim) (release func(), err error)
 }
-
-func dependencyKey(d Dependency) string { return d.called() + ":" + d.Name() }
 
 type met struct{}
 
@@ -78,7 +75,7 @@ func needsBelow(n statustree.Node) []need {
 }
 
 func blocks(d Dependency, p problem.Problem) problem.Problem {
-	p.On, p.What, p.Blocks = d, said.T("the "+d.called()+" "+d.Name()+" ", p.What), true
+	p.On, p.What, p.Blocks = d, said.T("the "+string(d.Kind())+" "+d.Name()+" ", p.What), true
 	return p
 }
 

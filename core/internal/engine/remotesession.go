@@ -10,12 +10,12 @@ import (
 	"strings"
 	"time"
 
+	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/statustree"
+
 	"github.com/BorysSerbyn/autonomator/core/internal/words"
 
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/dispatch"
-	"github.com/BorysSerbyn/autonomator/core/internal/hooks"
 	"github.com/BorysSerbyn/autonomator/core/internal/notifications"
-	"github.com/BorysSerbyn/autonomator/core/internal/occurrence"
 	"github.com/BorysSerbyn/autonomator/core/internal/remote"
 	"github.com/BorysSerbyn/autonomator/core/internal/runstatus"
 	"github.com/BorysSerbyn/autonomator/core/serve"
@@ -30,10 +30,10 @@ func (g *graph) holdRemotes() {
 			return remote.Follow(ctx, w, RemoteTransport(def, true), otherApps)
 		})
 		n.stream.Key = strings.Join([]string{def.Destination, def.Command, strconv.FormatBool(otherApps)}, "\x00")
-		n.hook = newHook("reach "+name, Trigger{On: &hooks.On{Stream: n.stream.Stream.Name}, Trigger: occurrence.Trigger{Staleness: dispatch.NeverStale, Batch: true}}, hearing{n}, false)
+		n.hook = newHook("reach "+name, onStream(n.stream.Stream.Name), hearing{n}, false)
 		if kept, ok := known(g, n); ok && kept.stream.Key != n.stream.Key {
 			g.mu.Lock()
-			g.drop(n.Key())
+			g.drop(statustree.Key(n))
 			g.mu.Unlock()
 		}
 		g.hold(n)

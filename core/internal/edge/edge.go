@@ -30,9 +30,20 @@ var placeholders = strings.NewReplacer(
 func Fill(text string) string { return placeholders.Replace(text) }
 
 const (
-	IconClock = "clock"
-	IconBolt  = "bolt"
-	IconGear  = "gear"
+	IconClock   = "clock"
+	IconBolt    = "bolt"
+	IconGear    = "gear"
+	IconHome    = "home"
+	IconWave    = "wave"
+	IconSearch  = "search"
+	IconEye     = "eye"
+	IconKey     = "key"
+	IconPlug    = "plug"
+	IconLock    = "lock"
+	IconWindow  = "window"
+	IconServer  = "server"
+	IconLink    = "link"
+	IconHistory = "history"
 )
 
 func Icon(section string, run bool) string {

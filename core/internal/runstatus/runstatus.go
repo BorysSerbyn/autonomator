@@ -85,7 +85,40 @@ type Status struct {
 	Entries                 []Entry    `json:"routines" desc:"Entries are everything that runs, here and on the remotes, in the\norder of what matters most: those running, then those with a problem,\nthen the rest, each this core's own first, then by name. Each has its\nlast run, its health and summary; one that listens to a stream has\nStream."`
 	Reasons                 []Reason   `json:"reasons,omitempty" desc:"Reasons are the problems that make health error or attention, each\nonce however many things it holds up, in words for frontends to show as\nthey are; empty when it's neither."`
 	Remotes                 []Remote   `json:"remotes,omitempty"`
-	Nodes                   []Node     `json:"nodes,omitempty" desc:"Nodes are every node at and below the one asked about, with detail all:\neach with its own verdict, its own problems and what below it stops it."`
+	Nodes                   []Node     `json:"nodes,omitempty" desc:"Nodes are every node at and below the one asked about, with detail all\nor graph: each with its own verdict, its own problems and what below it\nstops it."`
+	Graph                   *Graph     `json:"graph,omitempty" desc:"Graph is how to draw Nodes, with detail graph: each node's Drawn is its\nplace in it."`
+}
+
+type Graph struct {
+	Width    float64     `json:"width" desc:"Width and Height are the drawing's size, in points at zoom 1, from 0,0:\nevery node's icon and every edge lies inside them."`
+	Height   float64     `json:"height"`
+	IconSize float64     `json:"iconSize" desc:"IconSize is the width and height of each node's icon, centred on its X\nand Y: its edges start and end on that square."`
+	Legend   []GraphKind `json:"legend" desc:"Legend is each kind of node in the drawing, once, in the order they first\nappear in Nodes."`
+}
+
+type GraphKind struct {
+	Icon  string `json:"icon" jsonschema:"enum=home,enum=clock,enum=bolt,enum=wave,enum=search,enum=gear,enum=eye,enum=key,enum=plug,enum=lock,enum=window,enum=server,enum=link,enum=history" desc:"Icon names the symbol the kind's nodes are drawn as; each frontend maps\nit, one to one, to a symbol of its own."`
+	Title string `json:"title" desc:"Title names the kind (\"Routine\", \"Sign-in\")."`
+}
+
+type Drawn struct {
+	GraphKind
+	X       float64 `json:"x" desc:"X and Y are its icon's centre."`
+	Y       float64 `json:"y"`
+	Label   string  `json:"label" desc:"Label and Summary identify it where it's pointed at: its kind and name\n(\"Sign-in · google\"), and its state in a few words (an automation's\nor a remote's summary, else its worst problem, else whether it's on)."`
+	Summary string  `json:"summary"`
+	Opens   *Target `json:"opens,omitempty" desc:"Opens is what clicking it opens: its target, when that's something other\nthan the app's window the graph is drawn in; absent when it opens nothing."`
+	Edges   []Edge  `json:"edges,omitempty" desc:"Edges are the lines down to the nodes directly below it, one for each of\nBelow."`
+}
+
+type Edge struct {
+	To     string  `json:"to" desc:"To is the key of the node it goes down to."`
+	Points []Point `json:"points" desc:"Points are its route: from its start on this node's icon, through each\nbend, to its end on To's."`
+}
+
+type Point struct {
+	X float64 `json:"x"`
+	Y float64 `json:"y"`
 }
 
 type Detail string
@@ -94,12 +127,37 @@ const (
 	DetailLine     Detail = "line"
 	DetailProblems Detail = "problems"
 	DetailAll      Detail = "all"
+	DetailGraph    Detail = "graph"
 )
 
-var Details = []Detail{DetailLine, DetailProblems, DetailAll}
+var Details = []Detail{DetailLine, DetailProblems, DetailAll, DetailGraph}
+
+func (d Detail) Nodes() bool { return d == DetailAll || d == DetailGraph }
+
+type Kind string
+
+const (
+	KindCore          Kind = "core"
+	KindAutomation    Kind = "automation"
+	KindStream        Kind = "stream"
+	KindGatherer      Kind = "gatherer"
+	KindReactor       Kind = "reactor"
+	KindSignIn        Kind = "sign-in"
+	KindPlugin        Kind = "plugin"
+	KindPermission    Kind = "permission"
+	KindApp           Kind = "app"
+	KindRemote        Kind = "remote"
+	KindMCPConnection Kind = "mcp connection"
+	KindUpdate        Kind = "update"
+	KindHistory       Kind = "history"
+)
+
+var Kinds = []Kind{KindCore, KindAutomation, KindStream, KindGatherer, KindReactor, KindSignIn, KindPlugin,
+	KindPermission, KindApp, KindRemote, KindMCPConnection, KindUpdate, KindHistory}
 
 type Node struct {
-	Key      string   `json:"key" desc:"Key names it in the tree, unique there: its kind and name\n(\"automation:standup\", \"sign-in:google\"), or core for the app."`
+	Key      string   `json:"key" desc:"Key names it in the tree, unique there: its kind and name\n(\"automation:standup\", \"sign-in:google\"), or its kind alone for one\nof a kind (core for the app, mcp connection, update, history)."`
+	Kind     Kind     `json:"kind" jsonschema:"enum=core,enum=automation,enum=stream,enum=gatherer,enum=reactor,enum=sign-in,enum=plugin,enum=permission,enum=app,enum=remote,enum=mcp connection,enum=update,enum=history" desc:"Kind is what it is: core (the app), automation, stream, gatherer, reactor\n(a status reactor), sign-in, plugin, permission, app (another app one\nneeds), remote, mcp connection, update (the app's own) or history (of runs)."`
 	Name     string   `json:"name"`
 	Health   Health   `json:"health" jsonschema:"enum=ok,enum=error,enum=attention,enum=none" desc:"Health is its own verdict: the worst of its own problems (and its runs',\nfor an automation), not counting what's below it."`
 	Held     bool     `json:"held,omitempty" desc:"Held is true while its verdict is passing: a run of it is going, I\npaused it, or the daemon hasn't gathered everything once since it started. A\nchange in it then isn't one to tell."`
@@ -108,6 +166,7 @@ type Node struct {
 	Unmet    []string `json:"unmet,omitempty" desc:"Unmet are the keys of the nodes below it whose problems stop it."`
 	Below    []string `json:"below,omitempty" desc:"Below are the keys of the nodes directly below it."`
 	Target   Target   `json:"target" desc:"Target is what choosing it shows."`
+	Drawn    *Drawn   `json:"drawn,omitempty" desc:"Drawn is where and how it's drawn, with detail graph."`
 }
 
 type RemoteState string

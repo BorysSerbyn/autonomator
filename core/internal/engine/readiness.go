@@ -147,8 +147,6 @@ func (n *automation) define(g *graph) {
 	n.def.Store(def)
 }
 
-func automationKey(name string) string { return "automation:" + name }
-
 type automation struct {
 	name string
 	def  atomic.Pointer[automationDef]
@@ -178,8 +176,12 @@ type automationDef struct {
 	pingID  string
 }
 
+var catchingUpAs func(n *automation) reaction
+
 func (g *graph) newAutomation(name string) *automation {
-	return &automation{name: name, hook: &Hook{Name: name}, catchUp: &Hook{Name: "catch up " + name}, notes: &g.top().coreNotes}
+	n := &automation{name: name, hook: &Hook{Name: name}, notes: &g.top().coreNotes}
+	n.catchUp = newStateReactor("catch up "+name, n, catchingUpAs(n))
+	return n
 }
 
 func readClock(_ context.Context, a *App) error {
@@ -193,7 +195,9 @@ func readClock(_ context.Context, a *App) error {
 	return nil
 }
 
-func (n *automation) ownHook() *Hook { return n.hook }
+func (n *automation) ownHooks() []*Hook { return []*Hook{n.catchUp} }
+
+func (n *automation) hears(stream, eventType string) bool { return n.hook.hears(stream, eventType) }
 
 func (n *automation) lateStart(now time.Time) (time.Time, bool) {
 	def, ticked := n.def.Load(), n.ticked.Load()
@@ -287,8 +291,8 @@ func (n *automation) restore(states atomicfile.States, key string) error {
 	return err
 }
 
-func (n *automation) Name() string { return n.name }
-func (n *automation) Key() string  { return automationKey(n.name) }
+func (n *automation) Name() string       { return n.name }
+func (*automation) Kind() runstatus.Kind { return runstatus.KindAutomation }
 
 func (n *automation) Target() runstatus.Target {
 	t, e := runstatus.Target{Hook: n.name}, n.entry()

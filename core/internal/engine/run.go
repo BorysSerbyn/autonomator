@@ -253,22 +253,16 @@ func archive(a *App, e history.Entry, res *RunResult) {
 }
 
 func runOutcome(started, finished time.Time, res *RunResult, runErr error) runstatus.Run {
-	run := runstatus.Run{StartedAt: started, FinishedAt: &finished, Outcome: runstatus.OutcomeSuccess}
+	run := taskOutcome(started, finished, runErr)
 	var unmet unmetError
 	switch {
 	case errors.As(runErr, &unmet):
 		run.Outcome = unmet.outcome
-		run.Reason, run.ReasonSays = said.FromErr(runErr)
 	case errors.Is(runErr, mcp.ErrNeedsReauth):
 		run.Outcome = runstatus.OutcomeNeedsReauth
-		run.Reason, run.ReasonSays = said.FromErr(runErr)
-	case runErr != nil:
-		run.Outcome = runstatus.OutcomeFailed
-		run.Reason, run.ReasonSays = said.FromErr(runErr)
-	case res != nil:
-		run.Reason = res.Note
+	case runErr == nil && res != nil:
+		run.Reason = words.Clip(res.Note, words.LineCap)
 	}
-	run.Reason = words.Clip(run.Reason, words.LineCap)
 	return run
 }
 
@@ -300,7 +294,7 @@ type ranEnded struct {
 }
 
 func (c *ranEnded) Apply(g *graph) error {
-	g.top().saving(savingHistory, c.HistoryUnsaved)
+	g.runHistory().unsaved.Store(&c.HistoryUnsaved)
 	if c.Spend != nil {
 		g.top().spend(*c.Spend)
 	}

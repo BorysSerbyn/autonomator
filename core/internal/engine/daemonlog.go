@@ -1,8 +1,8 @@
 package engine
 
 import (
-	"context"
 	"errors"
+	"fmt"
 	"io"
 	"io/fs"
 	"os"
@@ -54,24 +54,43 @@ func tail(path string, most int64) ([]byte, error) {
 	return io.ReadAll(f)
 }
 
-func capDaemonLog(context.Context, *App) error {
-	path, err := daemonLogFile()
-	if err != nil || path == "" {
-		return err
-	}
-	logging.Lock()
-	defer logging.Unlock()
-	return capLog(path, DaemonLogCap)
+type cappedLog struct {
+	path string
+	next int64
 }
 
-func capLog(path string, most int64) error {
-	info, err := os.Stat(path)
-	if errors.Is(err, fs.ErrNotExist) || err == nil && info.Size() <= most {
-		return nil
-	}
+func cappingDaemonLog() (stop func()) {
+	path, err := daemonLogFile()
 	if err != nil {
-		return err
+		logf("the daemon's log isn't capped: %v", err)
 	}
+	logging.Lock()
+	capping = cappedLog{path: path, next: DaemonLogCap}
+	logging.Unlock()
+	return func() {
+		logging.Lock()
+		capping = cappedLog{}
+		logging.Unlock()
+	}
+}
+
+func (c *cappedLog) wrote() {
+	if c.path == "" {
+		return
+	}
+	info, err := os.Stat(c.path)
+	if err != nil || info.Size() <= c.next {
+		return
+	}
+	if err := capLog(c.path); err != nil {
+		c.next = info.Size() + DaemonLogTail
+		fmt.Fprintf(os.Stderr, "%s the daemon's log can't be capped: %v\n", time.Now().Format("2006-01-02 15:04:05"), err)
+		return
+	}
+	c.next = DaemonLogCap
+}
+
+func capLog(path string) error {
 	b, err := os.ReadFile(path)
 	if err != nil {
 		return err
