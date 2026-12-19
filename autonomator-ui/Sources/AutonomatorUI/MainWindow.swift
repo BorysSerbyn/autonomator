@@ -18,6 +18,7 @@ final class MainWindow: NSObject, NSWindowDelegate, ObservableObject {
     private var setupModel: SetupViewModel?
     private var settingsModel: SettingsModel?
     private var templateUpdatesModel: TemplateUpdates?
+    private var graphModel: GraphModel?
     private var settingsOpenGroups: Set<String>?
     private var routineModels: [Destination: RoutineModel] = [:]
     private var streamModels: [String: StreamModel] = [:]
@@ -106,6 +107,7 @@ final class MainWindow: NSObject, NSWindowDelegate, ObservableObject {
         if !open.contains(.notifications) { notificationsModel = nil }
         if !open.contains(.setup) { setupModel = nil }
         if !open.contains(.templateUpdates) { templateUpdatesModel = nil }
+        if !open.contains(.graph) { graphModel = nil }
         if !open.contains(.settings), let model = settingsModel {
             settingsOpenGroups = model.expanded
             settingsModel = nil
@@ -140,6 +142,9 @@ final class MainWindow: NSObject, NSWindowDelegate, ObservableObject {
         case .templateUpdates:
             guard templateUpdatesModel == nil else { return false }
             templateUpdatesModel = TemplateUpdates(cli: cli)
+        case .graph:
+            guard graphModel == nil else { return false }
+            graphModel = GraphModel(cli: cli)
         case .automation(let name):
             guard routineModels[destination] == nil else { return false }
             let model = RoutineModel(name: name, cli: cli, status: status)
@@ -166,6 +171,7 @@ final class MainWindow: NSObject, NSWindowDelegate, ObservableObject {
         case .updates: updates.opened()
         case .templateUpdates:
             if let model = templateUpdatesModel { Task { await model.load() } }
+        case .graph: break
         case .automation:
             guard let model = routineModels[destination] else { return }
             if review { model.reviewWhenLoaded = true }
@@ -239,6 +245,7 @@ final class MainWindow: NSObject, NSWindowDelegate, ObservableObject {
             self.settingsModel = nil
             if let model = self.templateUpdatesModel { self.leftUndecided(model) }
             self.templateUpdatesModel = nil
+            self.graphModel = nil
             self.routineModels = [:]
             self.streamModels = [:]
             self.nav = NavigationState()
@@ -270,6 +277,8 @@ final class MainWindow: NSObject, NSWindowDelegate, ObservableObject {
             if let model = templateUpdatesModel {
                 TemplateUpdatesView(model: model, close: { [weak self] in self?.closeTemplateUpdates() })
             }
+        case .graph:
+            if let model = graphModel { GraphView(model: model) { [weak self] in self?.open($0, pushing: true) } }
         case .automation:
             if let model = routineModels[destination] {
                 RoutineDetailView(model: model, openStream: { [weak self] in self?.push(.stream($0)) })
@@ -332,6 +341,12 @@ struct MainView: View {
             arrow("chevron.left", to: main.nav.backTitle, verb: "Back", key: "[", action: main.back)
             arrow("chevron.right", to: main.nav.forwardTitle, verb: "Forward", key: "]", action: main.forward)
             Spacer()
+            if main.nav.shown == .automations {
+                Button { main.push(.graph) } label: { barIcon("point.3.connected.trianglepath.dotted") }
+                    .buttonStyle(.borderless)
+                    .help("Show the graph")
+                    .accessibilityLabel(Destination.graph.title)
+            }
         }
         .padding(.horizontal, 10)
         .padding(.vertical, 6)
@@ -340,17 +355,19 @@ struct MainView: View {
     private func arrow(
         _ symbol: String, to title: String?, verb: String, key: KeyEquivalent, action: @escaping () -> Void
     ) -> some View {
-        Button(action: action) {
-            Image(systemName: symbol)
-                .font(.system(size: 14, weight: .semibold))
-                .frame(width: 28, height: 24)
-                .contentShape(Rectangle())
-        }
+        Button(action: action) { barIcon(symbol) }
         .buttonStyle(.borderless)
         .disabled(title == nil)
         .keyboardShortcut(key, modifiers: .command)
         .help(title.map { "\(verb) to \($0) (⌘\(key.character))" } ?? verb)
         .accessibilityLabel(verb)
+    }
+
+    private func barIcon(_ symbol: String) -> some View {
+        Image(systemName: symbol)
+            .font(.system(size: 14, weight: .semibold))
+            .frame(width: 28, height: 24)
+            .contentShape(Rectangle())
     }
 }
 
@@ -368,9 +385,20 @@ extension SidebarSection {
 
 func iconSymbol(_ icon: String) -> String {
     switch icon {
+    case "home": "house"
+    case "clock": "clock"
     case "bolt": "bolt"
+    case "wave": "waveform"
+    case "search": "magnifyingglass"
     case "gear": "gearshape"
-    default: "clock"
+    case "eye": "eye"
+    case "key": "key"
+    case "plug": "powerplug"
+    case "lock": "lock"
+    case "window": "macwindow"
+    case "server": "server.rack"
+    case "link": "link"
+    default: "circle"
     }
 }
 
