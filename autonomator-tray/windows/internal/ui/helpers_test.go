@@ -12,6 +12,7 @@ import (
 	"fyne.io/fyne/v2"
 	"fyne.io/fyne/v2/canvas"
 	"fyne.io/fyne/v2/test"
+	"fyne.io/fyne/v2/theme"
 	"fyne.io/fyne/v2/widget"
 
 	"github.com/BorysSerbyn/autonomator/autonomator-tray/internal/cli"
@@ -231,6 +232,32 @@ func button(t *testing.T, content fyne.CanvasObject, text string) *widget.Button
 		t.Fatalf("no %q button", text)
 	}
 	return b[0]
+}
+
+func menuArrow(t *testing.T, content fyne.CanvasObject) *widget.Button {
+	t.Helper()
+	for _, b := range all[*widget.Button](content) {
+		if b.Icon == theme.MenuDropDownIcon() {
+			return b
+		}
+	}
+	t.Fatal("no menu arrow")
+	return nil
+}
+
+func tapMenuItem(t *testing.T, w fyne.Window, content fyne.CanvasObject, text string) {
+	t.Helper()
+	test.Tap(menuArrow(t, content))
+	var item fyne.Tappable
+	for _, o := range objects(w.Canvas().Overlays().Top()) {
+		if tappable, ok := o.(fyne.Tappable); ok && hasText(o, text) {
+			item = tappable
+		}
+	}
+	if item == nil {
+		t.Fatalf("its menu has no %q", text)
+	}
+	test.Tap(item)
 }
 
 func rowOf(t *testing.T, content fyne.CanvasObject, text string) *disclosure {

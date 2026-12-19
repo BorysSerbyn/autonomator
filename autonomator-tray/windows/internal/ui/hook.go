@@ -241,6 +241,19 @@ func (r *Hook) runWithExtra(action string) {
 	r.control(action, "Starting…", r.reload, nil, "--extra", r.extraText)
 }
 
+func (r *Hook) runButtons() []*widget.Button {
+	run := offer(widget.NewButtonWithIcon(r.pending.title(r.label("run"), "run", "dry-run"), theme.MediaPlayIcon(),
+		func() { r.runNow("run") }), r.can("run"))
+	dryRun := fyne.NewMenuItem(r.label("dry-run"), func() { r.runNow("dry-run") })
+	dryRun.Disabled = !r.can("dry-run")
+	items := []*fyne.MenuItem{dryRun}
+	if extra := r.extra(); extra != nil {
+		items = append(items, fyne.NewMenuItem(extra.Label,
+			func() { openRunWithExtra(r.win, *extra, r.can, r.label("dry-run"), &r.extraText, r.runWithExtra) }))
+	}
+	return []*widget.Button{run, menuButton(r.win, fyne.NewMenu("", items...))}
+}
+
 func (r *Hook) extra() *contract.ExtraView {
 	if r.detail == nil {
 		return nil
@@ -430,15 +443,8 @@ func (r *Hook) controls() fyne.CanvasObject {
 		stop.Importance = widget.DangerImportance
 		buttons = append(buttons, stop)
 	}
-	for _, action := range []string{"run", "dry-run"} {
-		if r.can(action) {
-			buttons = append(buttons, widget.NewButtonWithIcon(r.pending.title(r.label(action), action), theme.MediaPlayIcon(),
-				func() { r.runNow(action) }))
-		}
-	}
-	if extra := r.extra(); extra != nil && (r.can("run") || r.can("dry-run")) {
-		buttons = append(buttons, widget.NewButtonWithIcon(extra.Label, theme.MediaPlayIcon(),
-			func() { openRunWithExtra(r.win, *extra, r.can, r.label("dry-run"), &r.extraText, r.runWithExtra) }))
+	if r.can("run") || r.can("dry-run") {
+		buttons = append(buttons, r.runButtons()...)
 	}
 	if r.can("fire") || r.can("fire-dry-run") {
 		buttons = append(buttons, widget.NewButtonWithIcon(r.label("fire"), theme.MediaPlayIcon(), r.fire.open))
