@@ -32,8 +32,7 @@ type appNode struct {
 	woke    atomic.Pointer[time.Time]
 	spent   atomic.Pointer[[]spend]
 	coreNotes
-	gatherers []*gatherer
-	streams   []streams.Run
+	streams []streams.Run
 }
 
 func (g *graph) top() *appNode {

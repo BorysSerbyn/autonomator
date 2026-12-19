@@ -10,8 +10,8 @@ import (
 
 	"github.com/BorysSerbyn/autonomator/core/internal/atomicfile"
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/dispatch"
-	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/problem"
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/reactors"
+	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/statustree"
 	"github.com/BorysSerbyn/autonomator/core/internal/notifications"
 	"github.com/BorysSerbyn/autonomator/core/internal/runstatus"
 	"github.com/BorysSerbyn/autonomator/core/internal/streams"
@@ -38,7 +38,7 @@ func (g *graph) holdReactors() {
 }
 
 type statusReactor struct {
-	hook *Hook
+	appsOwn
 	links
 	react  reactors.Reactor
 	memory atomic.Pointer[reactors.Memory]
@@ -50,12 +50,9 @@ func newStatusReactor(name string, react reactors.Reactor) *statusReactor {
 	return n
 }
 
-func (n *statusReactor) Name() string                { return n.hook.Name }
-func (*statusReactor) Kind() runstatus.Kind          { return runstatus.KindReactor }
-func (*statusReactor) Target() runstatus.Target      { return runstatus.Target{Action: "show-app"} }
-func (*statusReactor) Notifies() bool                { return false }
-func (n *statusReactor) Problems() []problem.Problem { return failedRun(n.hook, problem.Attention) }
-func (n *statusReactor) ownHooks() []*Hook           { return []*Hook{n.hook} }
+func (n *statusReactor) Name() string             { return n.hook.Name }
+func (*statusReactor) Kind() runstatus.Kind       { return runstatus.KindStatusReactor }
+func (n *statusReactor) Below() []statustree.Node { return n.links.Below() }
 
 func (n *statusReactor) remembered() reactors.Memory {
 	if m := n.memory.Load(); m != nil {

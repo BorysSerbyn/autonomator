@@ -27,14 +27,15 @@ import (
 )
 
 type fakeOS struct {
-	mu     sync.Mutex
-	states map[string]permissions.Status
-	asked  []string
+	mu       sync.Mutex
+	states   map[string]permissions.Status
+	asked    []string
+	unheeded bool
 }
 
 func fakePermissions(t *testing.T, states map[string]permissions.Status) *fakeOS {
 	f := &fakeOS{states: states}
-	check, canRequest, request, pane := checkPermission, canRequestPermission, requestPermission, permissionPane
+	check, canRequest, request, pane := checkPermission, canRequestPermission, askTheOSFor, permissionPane
 	checkPermission = func(name string) permissions.Status {
 		f.mu.Lock()
 		defer f.mu.Unlock()
@@ -49,15 +50,17 @@ func fakePermissions(t *testing.T, states map[string]permissions.Status) *fakeOS
 		}
 		return true, ""
 	}
-	requestPermission = func(name string) {
+	askTheOSFor = func(name string) {
 		f.mu.Lock()
 		defer f.mu.Unlock()
 		f.asked = append(f.asked, name)
-		f.states[name] = permissions.Granted
+		if !f.unheeded {
+			f.states[name] = permissions.Granted
+		}
 	}
 	permissionPane = func(name string) (string, string) { return "in Settings > " + name, "x-test:" + name }
 	t.Cleanup(func() {
-		checkPermission, canRequestPermission, requestPermission, permissionPane = check, canRequest, request, pane
+		checkPermission, canRequestPermission, askTheOSFor, permissionPane = check, canRequest, request, pane
 	})
 	return f
 }
@@ -122,6 +125,18 @@ func TestRequestPermission(t *testing.T) {
 	out, err = a.RequestPermission(ctx, "full-disk-access")
 	if err != nil || out.Asked || out.Why.String() != "no way to ask" {
 		t.Fatalf("one the OS can't be asked for: %+v %v", out, err)
+	}
+	fake.mu.Lock()
+	fake.unheeded, fake.asked = true, nil
+	fake.mu.Unlock()
+	fake.set("accessibility", permissions.Missing)
+	for range 2 {
+		if out, err := a.RequestPermission(ctx, "accessibility"); err != nil || !out.Asked || out.State != permissions.Missing {
+			t.Fatalf("a prompt dismissed: %+v %v", out, err)
+		}
+	}
+	if !slices.Equal(fake.asked, []string{"accessibility", "accessibility"}) {
+		t.Fatalf("asking again while the first is followed asked the OS for %v", fake.asked)
 	}
 }
 
@@ -255,14 +270,14 @@ func sayAll(ts []said.Text) []string {
 
 func gatherPermissions(t *testing.T, a *App) {
 	t.Helper()
-	a.graph.checkPermissions()
+	_ = checkPermissions(context.Background(), a)
 }
 
 func TestTheAppsNotificationsNeedTheirPermissionWhileTheyreOn(t *testing.T) {
 	fakePermissions(t, map[string]permissions.Status{"notifications": permissions.Missing})
 	for config, needed := range map[string]bool{"": true, "settings:\n  " + failureNotificationsSetting + ": false\n": false} {
 		a := permApp(t, config)
-		a.graph.reacting(nil).checkPermissions()
+		_ = checkPermissions(context.Background(), a.graph.reacting(nil).current())
 		r := problemSaying(judgedStatus(t, a, time.Now()).Reasons, "Notifications permission")
 		if needed != (r != nil && r.Setup) {
 			t.Fatalf("with %q: %+v", config, r)

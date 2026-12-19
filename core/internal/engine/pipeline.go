@@ -184,8 +184,11 @@ func (p *pipeline) run(ctx context.Context, d dispatch.Due) {
 		logf("%s: not run %s: it's no longer given to the clock or a stream", name, d.Occurrence.ForText())
 		return
 	}
-	a := p.a.graph.current()
+	a, last := p.a.graph.current(), h.LastRun()
 	h.run(ctx, a, d, a.hookRan(name, d.Occurrence))
+	if h.LastRun() == last {
+		return
+	}
 	if ended := time.Now(); slices.Contains(p.a.graph.ownHooks(), h) {
 		p.ownHeard(ctx, name, []occurrence.Observed{{ID: ended.Format(time.RFC3339Nano), Type: "ran", At: ended, Stream: name}})
 	}

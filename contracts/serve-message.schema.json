@@ -596,7 +596,7 @@
         },
         "iconSize": {
           "type": "number",
-          "description": "IconSize is the width and height of each node's icon, centred on its X\nand Y: its edges start and end on that square."
+          "description": "IconSize is the width and height of each node's icon, centred on its X\nand Y: its edges start and end on the circle that size around it."
         },
         "legend": {
           "items": {

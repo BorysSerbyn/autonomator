@@ -31,7 +31,7 @@ func readGapsAt(t testing.TB, a *App, now time.Time) {
 func judgingOnChange(t *testing.T, a *App) {
 	t.Helper()
 	var reacting atomic.Bool
-	a.graph.onEachChange(func([]string) {
+	a.graph.onEachChange(func([]string, bool) {
 		if !reacting.CompareAndSwap(false, true) {
 			return
 		}

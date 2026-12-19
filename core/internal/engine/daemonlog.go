@@ -11,8 +11,9 @@ import (
 )
 
 const (
-	DaemonLogCap  = 10 << 20
-	DaemonLogTail = 1 << 20
+	DaemonLogCap    = 10 << 20
+	DaemonLogTail   = 1 << 20
+	capRetriedAfter = 1 << 20
 )
 
 var DaemonLog = func(since time.Time) (string, error) {
@@ -83,7 +84,7 @@ func (c *cappedLog) wrote() {
 		return
 	}
 	if err := capLog(c.path); err != nil {
-		c.next = info.Size() + DaemonLogTail
+		c.next = info.Size() + capRetriedAfter
 		fmt.Fprintf(os.Stderr, "%s the daemon's log can't be capped: %v\n", time.Now().Format("2006-01-02 15:04:05"), err)
 		return
 	}

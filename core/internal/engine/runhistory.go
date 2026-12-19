@@ -6,19 +6,18 @@ import (
 	"time"
 
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/problem"
-	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/statustree"
 	"github.com/BorysSerbyn/autonomator/core/internal/history"
 	"github.com/BorysSerbyn/autonomator/core/internal/runstatus"
 	"github.com/BorysSerbyn/autonomator/core/internal/said"
 )
 
 type runHistory struct {
+	appsOwn
 	unsaved atomic.Pointer[string]
-	prunes  *Hook
 }
 
 func newRunHistory() *runHistory {
-	return &runHistory{prunes: every("prune history", time.Hour, task(pruneHistory))}
+	return &runHistory{appsOwn: appsOwn{every("prune history", time.Hour, task(pruneHistory))}}
 }
 
 func (g *graph) runHistory() *runHistory {
@@ -26,15 +25,11 @@ func (g *graph) runHistory() *runHistory {
 	return n
 }
 
-func (*runHistory) Name() string             { return "" }
-func (*runHistory) Kind() runstatus.Kind     { return runstatus.KindHistory }
-func (*runHistory) Target() runstatus.Target { return runstatus.Target{Action: "show-app"} }
-func (*runHistory) Below() []statustree.Node { return nil }
-func (*runHistory) Notifies() bool           { return false }
-func (n *runHistory) ownHooks() []*Hook      { return []*Hook{n.prunes} }
+func (*runHistory) Name() string         { return "" }
+func (*runHistory) Kind() runstatus.Kind { return runstatus.KindHistory }
 
 func (n *runHistory) Problems() []problem.Problem {
-	out := failedRun(n.prunes, problem.Attention)
+	out := n.appsOwn.Problems()
 	if why := n.unsaved.Load(); why != nil && *why != "" {
 		out = append(out, problem.Problem{What: said.T("a run's history can't be saved: " + *why), Severity: problem.Error})
 	}

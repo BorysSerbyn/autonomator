@@ -108,6 +108,11 @@ func (j *judging) now() (*runstatus.Status, <-chan struct{}) {
 	return j.latest, j.changed
 }
 
+func (j *judging) changes() <-chan struct{} {
+	_, changed := j.now()
+	return changed
+}
+
 func (j *judging) until(ctx context.Context, done func() bool) {
 	for {
 		_, changed := j.now()

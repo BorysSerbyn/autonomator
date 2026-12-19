@@ -60,16 +60,18 @@ func (a *App) Daemon(ctx context.Context, beside ...Beside) error {
 		logf("loading what's installed: %v", err)
 	}
 	d := &daemon{live: live, judged: newJudging(live, asked.ready)}
-	live.gathering(a.Layout, func() error { return load(live) }).reacting(d.judged.statusLines).telling(d.judged.appEventLines)
+	live.gathering(a.Layout, func() error { return load(live) }, d.judged.changes).reacting(d.judged.statusLines).telling(d.judged.appEventLines)
 	a.recordInterrupted()
 
 	d.pl = newPipeline(ctx, a)
-	live.onEachChange(func(changed []string) {
-		if _, err := d.judged.judge(); err != nil {
-			logf("run status: %v", err)
+	live.onEachChange(func(changed []string, same bool) {
+		if !same {
+			if _, err := d.judged.judge(); err != nil {
+				logf("run status: %v", err)
+			}
+			d.pl.wake.poke()
 		}
 		d.pl.heardChanges(ctx, changed)
-		d.pl.wake.poke()
 	}, func(ctx context.Context) error {
 		_, err := d.changed(ctx)
 		return err
@@ -84,7 +86,7 @@ func (a *App) Daemon(ctx context.Context, beside ...Beside) error {
 		replan = true
 		asked.started()
 		if live.regather.Swap(false) {
-			d.pl.runNow(ctx, live.top().gatheringHooks()...)
+			d.pl.runNow(ctx, live.gatheringHooks()...)
 		}
 		select {
 		case <-ctx.Done():

@@ -3,6 +3,7 @@ package ui
 import (
 	"context"
 	"image/color"
+	"math"
 	"os"
 	"path/filepath"
 	"slices"
@@ -158,9 +159,11 @@ func (s *shownGraph) button(icon fyne.Resource) *widget.Button {
 	return nil
 }
 
-func near(a, b fyne.Position) bool {
+func near(a, b fyne.Position) bool { return distance(a, b) < 1 }
+
+func distance(a, b fyne.Position) float64 {
 	d := a.Subtract(b)
-	return d.X*d.X+d.Y*d.Y < 1
+	return math.Hypot(float64(d.X), float64(d.Y))
 }
 
 func middle(a, b fyne.Position) fyne.Position { return fyne.NewPos((a.X+b.X)/2, (a.Y+b.Y)/2) }
@@ -208,18 +211,16 @@ func TestClickingANodeOpensWhatItsAbout(t *testing.T) {
 }
 
 func TestTheGraphStartsReadableZoomsMovesAndFitsTheWhole(t *testing.T) {
-	s := showGraph(t, fyne.NewSize(600, 600))
-	head, clock := s.node("Autonomator"), s.node("Gatherer · read the clock")
-	for _, label := range []string{"Hook · meet", "Status reactor · log status changes"} {
-		if _, shown := s.find(label); shown {
-			t.Fatalf("the wide tree starts small enough to show %s, at either end", label)
-		}
+	s := showGraph(t, fyne.NewSize(380, 340))
+	head, side := s.node("Autonomator"), s.node("Gatherer · read the update")
+	if _, shown := s.find("Stream · cal"); shown {
+		t.Fatal("a tree too big to show whole at half size starts smaller")
 	}
 	if slices.Contains(s.texts(), "meet") {
 		t.Fatal("names are shown below full size")
 	}
 	s.scroll(head, wheelNotch)
-	if nearer := s.node("Gatherer · read the clock"); !near(s.node("Autonomator"), head) || head.X-nearer.X <= head.X-clock.X {
+	if further := s.node("Gatherer · read the update"); !near(s.node("Autonomator"), head) || distance(head, further) <= distance(head, side) {
 		t.Fatal("scrolling up over the app doesn't zoom in around it")
 	}
 	s.scroll(head, wheelNotch*3)
@@ -231,10 +232,8 @@ func TestTheGraphStartsReadableZoomsMovesAndFitsTheWhole(t *testing.T) {
 		t.Fatalf("dragging moved the app from %v to %v", head, moved)
 	}
 	test.Tap(s.button(theme.ZoomFitIcon()))
-	for _, label := range []string{"Hook · meet", "Status reactor · log status changes"} {
-		if _, shown := s.find(label); !shown {
-			t.Fatalf("fitting doesn't show the whole drawing: not %s", label)
-		}
+	if _, shown := s.find("Stream · cal"); !shown {
+		t.Fatal("fitting doesn't show the whole drawing")
 	}
 }
 

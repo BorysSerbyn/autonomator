@@ -25,9 +25,6 @@ func (g *graph) hook(name string) *Hook {
 
 func (g *graph) ownHooks() []*Hook {
 	var out []*Hook
-	for _, n := range g.top().gatherers {
-		out = append(out, n.hook)
-	}
 	for _, n := range allKept[hookOwner](g) {
 		out = append(out, n.ownHooks()...)
 	}

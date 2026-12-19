@@ -108,7 +108,7 @@ func (s *daemonSocket) answer(ctx context.Context, req serve.Request, log io.Wri
 	case req.Command == askStatus:
 		q := queryOf(req.Args)
 		if q.Check && d.refused == nil {
-			d.pl.runNowAndWait(ctx, d.live.top().gatheringHooks()...)
+			d.pl.runNowAndWait(ctx, d.live.gatheringHooks()...)
 		}
 		out, err = d.judged.view(q, nil)
 	case req.Command == askWatch:

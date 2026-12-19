@@ -40,7 +40,7 @@ func TestUpdatesInstallThemselves(t *testing.T) {
 	install := func() {
 		t.Helper()
 		readUpdateNow(t, a)
-		_, _ = installUpdate(context.Background(), a)
+		_, _ = a.graph.appUpdate().react(context.Background(), a)
 	}
 	waiting := func() string {
 		t.Helper()

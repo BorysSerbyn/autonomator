@@ -19,6 +19,11 @@ type nodesChange interface {
 	changed(g *graph) []statustree.Node
 }
 
+type reading interface {
+	nodesChange
+	unchanged(g *graph) bool
+}
+
 type changing func(g *graph) error
 
 func (c changing) Apply(g *graph) error { return c(g) }
@@ -34,6 +39,8 @@ func (g *graph) apply(c StateChange) error {
 func (g *graph) applied(c StateChange) (after func(), err error) {
 	g.judging.Lock()
 	defer g.judging.Unlock()
+	r, reads := c.(reading)
+	same := reads && r.unchanged(g)
 	if err := c.Apply(g); err != nil {
 		return nil, err
 	}
@@ -43,19 +50,21 @@ func (g *graph) applied(c StateChange) (after func(), err error) {
 			changed = append(changed, statustree.Key(n))
 		}
 	}
-	err = g.save()
-	var unsaved string
-	if err != nil {
-		unsaved = err.Error()
+	if !same {
+		err = g.save()
+		var unsaved string
+		if err != nil {
+			unsaved = err.Error()
+		}
+		g.top().saving(savingState, unsaved)
 	}
-	g.top().saving(savingState, unsaved)
 	if g.afterChange == nil {
 		return nil, err
 	}
-	return func() { g.afterChange(changed) }, err
+	return func() { g.afterChange(changed, same) }, err
 }
 
-func (g *graph) onEachChange(after func(changed []string), told func(ctx context.Context) error, acting func(ctx context.Context, x any, log io.Writer) (any, error)) {
+func (g *graph) onEachChange(after func(changed []string, same bool), told func(ctx context.Context) error, acting func(ctx context.Context, x any, log io.Writer) (any, error)) {
 	g.judging.Lock()
 	defer g.judging.Unlock()
 	g.afterChange, g.told, g.acting = after, told, acting

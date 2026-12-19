@@ -186,7 +186,7 @@ func TestANeverStartedAutomationsRowAndTrustAreItsSetup(t *testing.T) {
 }
 
 func gather(g *graph, what string) {
-	for _, h := range g.top().gatheringHooks() {
+	for _, h := range g.gatheringHooks() {
 		if h.Name == "check "+what {
 			h.run(context.Background(), g.current(), dispatch.Due{}, func(run runstatus.Run) { h.last.Store(&run) })
 		}
@@ -196,7 +196,7 @@ func gather(g *graph, what string) {
 func gatheringGraph() *graph {
 	g := newGraph()
 	g.hold(&appNode{})
-	return g.gathering(Layout{}, func() error { return nil })
+	return g.gathering(Layout{}, func() error { return nil }, func() <-chan struct{} { return nil })
 }
 
 func TestOnlyATickMovesValidUntil(t *testing.T) {
