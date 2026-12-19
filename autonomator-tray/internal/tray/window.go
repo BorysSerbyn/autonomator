@@ -28,6 +28,7 @@ const (
 	StreamWindow          WindowKind = "stream"
 	UpdatesWindow         WindowKind = "updates"
 	TemplateUpdatesWindow WindowKind = "template-updates"
+	GraphWindow           WindowKind = "graph"
 )
 
 type Window struct {

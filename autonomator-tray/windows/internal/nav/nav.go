@@ -18,7 +18,7 @@ var Groups = [][]tray.WindowKind{Sections[:2], Sections[2:]}
 var titles = map[tray.WindowKind]string{
 	tray.AutomationsWindow: "Automations", tray.NotificationsWindow: "Notifications",
 	tray.SetupWindow: "Setup", tray.SettingsWindow: "Settings", tray.UpdatesWindow: "Updates",
-	tray.TemplateUpdatesWindow: "Template Updates",
+	tray.TemplateUpdatesWindow: "Template Updates", tray.GraphWindow: "Graph",
 }
 
 func Title(section tray.WindowKind) string { return titles[section] }
@@ -49,7 +49,7 @@ func Of(w tray.Window) Destination { return Destination{Kind: w.Kind, Name: w.Na
 
 func (d Destination) Home() tray.WindowKind {
 	switch d.Kind {
-	case tray.AutomationWindow, tray.StreamWindow:
+	case tray.AutomationWindow, tray.StreamWindow, tray.GraphWindow:
 		return tray.AutomationsWindow
 	}
 	return d.Kind
@@ -58,7 +58,7 @@ func (d Destination) Home() tray.WindowKind {
 func (d Destination) Root() bool { return d.Name == "" && d.Home() == d.Kind }
 
 func (d Destination) Title() string {
-	if d.Root() {
+	if d.Name == "" {
 		return Title(d.Kind)
 	}
 	return d.Name

@@ -1,6 +1,8 @@
 package main
 
 import (
+	"context"
+
 	"bytes"
 	"os"
 	"path/filepath"
@@ -11,6 +13,7 @@ import (
 	"fyne.io/fyne/v2/test"
 
 	"github.com/BorysSerbyn/autonomator/autonomator-tray/internal/cli"
+	"github.com/BorysSerbyn/autonomator/autonomator-tray/internal/contract"
 	"github.com/BorysSerbyn/autonomator/autonomator-tray/internal/tray"
 	"github.com/BorysSerbyn/autonomator/autonomator-tray/windows/internal/shell"
 	"github.com/BorysSerbyn/autonomator/autonomator-tray/windows/internal/ui"
@@ -72,7 +75,7 @@ func TestAReasonAboutAStreamOpensItsWindow(t *testing.T) {
 		t.Fatalf("%q: %+v %v", argv[1:], which, err)
 	}
 	w := test.NewTempApp(t).NewWindow("Acme")
-	sh := shell.New(cli.CLI{Path: "/nonexistent", Command: "acme-auto"}, w, func(work func() func()) { work()() }, "Acme")
+	sh := shell.New(cli.CLI{Path: "/nonexistent", Command: "acme-auto"}, w, func(work func() func()) { work()() }, func(context.Context, string, func(*contract.RunStatus)) {}, "Acme")
 	sh.Show(which)
 	if _, ok := sh.Shown().(*ui.Stream); !ok || w.Title() != "home-key — Acme" || sh.State().Section() != tray.AutomationsWindow {
 		t.Fatalf("showing %T titled %q", sh.Shown(), w.Title())
