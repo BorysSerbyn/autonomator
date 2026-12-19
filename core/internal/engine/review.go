@@ -59,7 +59,7 @@ func (q *reviewAsked) answer(_ context.Context, g *graph) (any, error) {
 			continue
 		}
 		if rv := y.own().review(); !rv.Why.IsZero() {
-			r.Approvals[n.to.Name()], r.Also = rv.Approval, append(r.Also, n.to.called()+" "+n.to.Name())
+			r.Approvals[n.to.Name()], r.Also = rv.Approval, append(r.Also, n.to.Kind()+" "+n.to.Name())
 		}
 	}
 	r.Trusted = r.Trusted && len(r.Also) == 0

@@ -42,8 +42,6 @@ func (g *graph) holdReactors() {
 	notifying.link(shown)
 }
 
-func reactorKey(name string) string { return "reactor:" + name }
-
 type reactor struct {
 	ownedHook
 	links
@@ -59,7 +57,7 @@ func newReactor(name string, react reactors.Reactor) *reactor {
 	return n
 }
 
-func (n *reactor) Key() string { return reactorKey(n.hook.Name) }
+func (*reactor) Kind() string { return "reactor" }
 
 func (n *reactor) remembered() reactors.Memory {
 	if m := n.memory.Load(); m != nil {

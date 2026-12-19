@@ -109,7 +109,7 @@ type spend struct {
 func (*appNode) Name() string             { return "" }
 func (*appNode) Target() runstatus.Target { return runstatus.Target{Action: "show-app"} }
 func (*appNode) Below() []statustree.Node { return nil }
-func (*appNode) Key() string              { return appKey }
+func (*appNode) Kind() string             { return appKey }
 func (*appNode) Notifies() bool           { return false }
 
 func (n *appNode) Problems() []problem.Problem {

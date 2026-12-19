@@ -273,6 +273,7 @@ type RunStatus struct {
 	Reasons                 []RunStatusReason `json:"reasons,omitempty"`
 	Remotes                 []RunStatusRemote `json:"remotes,omitempty"`
 	Nodes                   []RunStatusNode   `json:"nodes,omitempty"`
+	Graph                   *RunStatusGraph   `json:"graph,omitempty"`
 }
 
 type RunStatusCatchingUp struct {
@@ -281,6 +282,20 @@ type RunStatusCatchingUp struct {
 	Failed    int       `json:"failed"`
 	Left      int       `json:"left"`
 	Text      string    `json:"text,omitempty"`
+}
+
+type RunStatusDrawn struct {
+	RunStatusGraphKind
+	X       float64         `json:"x"`
+	Y       float64         `json:"y"`
+	Label   string          `json:"label"`
+	Summary string          `json:"summary"`
+	Edges   []RunStatusEdge `json:"edges,omitempty"`
+}
+
+type RunStatusEdge struct {
+	To     string           `json:"to"`
+	Points []RunStatusPoint `json:"points"`
 }
 
 type RunStatusEntry struct {
@@ -310,8 +325,21 @@ type RunStatusGap struct {
 	Health     string    `json:"health,omitempty"`
 }
 
+type RunStatusGraph struct {
+	Width    float64              `json:"width"`
+	Height   float64              `json:"height"`
+	IconSize float64              `json:"iconSize"`
+	Legend   []RunStatusGraphKind `json:"legend"`
+}
+
+type RunStatusGraphKind struct {
+	Icon  string `json:"icon"`
+	Title string `json:"title"`
+}
+
 type RunStatusNode struct {
 	Key      string            `json:"key"`
+	Kind     string            `json:"kind"`
 	Name     string            `json:"name"`
 	Health   string            `json:"health"`
 	Held     bool              `json:"held,omitempty"`
@@ -320,6 +348,12 @@ type RunStatusNode struct {
 	Unmet    []string          `json:"unmet,omitempty"`
 	Below    []string          `json:"below,omitempty"`
 	Target   RunStatusTarget   `json:"target"`
+	Drawn    *RunStatusDrawn   `json:"drawn,omitempty"`
+}
+
+type RunStatusPoint struct {
+	X float64 `json:"x"`
+	Y float64 `json:"y"`
 }
 
 type RunStatusRan struct {

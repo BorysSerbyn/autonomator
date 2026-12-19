@@ -36,8 +36,8 @@ func newMCPConnection() *mcpConnection {
 	return n
 }
 
-func (*mcpConnection) Name() string { return mcpConnectionKey }
-func (*mcpConnection) Key() string  { return mcpConnectionKey }
+func (*mcpConnection) Name() string { return "" }
+func (*mcpConnection) Kind() string { return mcpConnectionKey }
 
 func (n *mcpConnection) Problems() []problem.Problem {
 	out := n.ownedHook.Problems()

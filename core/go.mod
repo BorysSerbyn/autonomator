@@ -10,6 +10,7 @@ require (
 	github.com/invopop/jsonschema v0.14.0
 	github.com/lnquy/cron v1.1.1
 	github.com/modelcontextprotocol/go-sdk v1.8.0
+	github.com/nulab/autog v0.13.0
 	github.com/openai/openai-go v1.8.2
 	github.com/robfig/cron/v3 v3.0.1
 	github.com/spf13/cobra v1.10.2
