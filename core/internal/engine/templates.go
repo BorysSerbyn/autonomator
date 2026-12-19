@@ -269,7 +269,7 @@ func (a *App) installPrompt(w userfiles.Writers, t templates.Template, name stri
 		return "", fmt.Errorf("template %s: %w", t.ID, err)
 	}
 	section := parsed.Stored.Section
-	defs := parsed.Settings(settingKey(section, name, ""))
+	defs := parsed.Settings()
 	path, err := add(a, section, name, defs, false, func() (string, error) {
 		st := settings.Store{Path: a.Layout.Config(), Extra: defs}
 		for _, p := range t.Params {

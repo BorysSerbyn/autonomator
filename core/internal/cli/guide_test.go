@@ -85,18 +85,18 @@ func TestGuideExamplesParse(t *testing.T) {
 		t.Errorf("the example routine.yaml: %v", err)
 	}
 	yamls, prompts := blocks(read("hooks.md"), "yaml"), blocks(read("hooks.md"), "handlebars")
-	w, err := store.ParseStream("calendar", yamls[0])
-	if err != nil || !w.Declared() {
+	w, err := store.ParseStream("calendar", "stream.yaml", yamls[0])
+	if err != nil || len(w.Events) == 0 {
 		t.Fatalf("the example stream.yaml: %+v %v", w, err)
 	}
 	h, err := store.Parse("open-meet", "routine.yaml", yamls[1])
-	if _, declared := w.Label(h.On.Type); err != nil || h.On.Stream != w.Name || !declared {
+	if _, declared := w.Events.Label(h.On.Type); err != nil || h.On.Stream != w.Name() || !declared {
 		t.Errorf("the example routine.yaml: %+v %v", h.On, err)
 	}
 	if p, err := store.Parse("triage", "routine.prompt", prompts[0]); err != nil || !p.Batch {
 		t.Errorf("the example prompt on events: %+v %v", p, err)
 	}
-	if _, err := store.ParseApp("photos", blocks(read("apps.md"), "yaml")[0]); err != nil {
+	if _, err := store.ParseApp("photos", "app.yaml", blocks(read("apps.md"), "yaml")[0]); err != nil {
 		t.Errorf("the example app.yaml: %v", err)
 	}
 }

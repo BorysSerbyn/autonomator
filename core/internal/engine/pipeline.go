@@ -121,8 +121,8 @@ func streamRuns(a *App, listening map[string][]*automation) ([]streams.Run, erro
 	}
 	var want []streams.Run
 	for _, found := range all {
-		o, _ := known(a.graph, &Stream{name: found.Name})
-		if len(listening[found.Name]) == 0 || a.streamHeld(o) != "" || problem.Blocking(o.Problems()) != nil || len(statustree.Unmet(o.Below())) > 0 {
+		o, _ := known(a.graph, &Stream{name: found.Name()})
+		if len(listening[found.Name()]) == 0 || a.streamHeld(o) != "" || problem.Blocking(o.Problems()) != nil || len(statustree.Unmet(o.Below())) > 0 {
 			continue
 		}
 		if r := o.review(); r.Trusted {

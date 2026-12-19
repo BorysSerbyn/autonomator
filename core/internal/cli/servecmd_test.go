@@ -13,7 +13,6 @@ import (
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/enginetest"
 	"github.com/BorysSerbyn/autonomator/core/internal/product"
 	"github.com/BorysSerbyn/autonomator/core/internal/remote"
-	"github.com/BorysSerbyn/autonomator/core/internal/runstatus"
 	"github.com/BorysSerbyn/autonomator/core/serve"
 )
 
@@ -87,17 +86,6 @@ func (c *serveClient) rows(t *testing.T) map[string]json.RawMessage {
 		must(t, c.conn.Receive(&m))
 		if m.Type == "rows" {
 			return m.Rows
-		}
-	}
-}
-
-func (c *serveClient) status(t *testing.T) *runstatus.Status {
-	t.Helper()
-	for {
-		var m remote.Message
-		must(t, c.conn.Receive(&m))
-		if m.Type == "status" {
-			return m.Status
 		}
 	}
 }

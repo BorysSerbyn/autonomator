@@ -6,6 +6,7 @@ import (
 
 	"github.com/BorysSerbyn/autonomator/core/internal/edge"
 	"github.com/BorysSerbyn/autonomator/core/internal/engine"
+	"github.com/BorysSerbyn/autonomator/core/internal/installation"
 	"github.com/BorysSerbyn/autonomator/core/internal/product"
 )
 
@@ -25,10 +26,10 @@ func (g group) find(a *engine.App, name string) (*engine.Automation, error) {
 	return x, err
 }
 
-func (g group) all(a *engine.App) ([]*engine.Automation, []engine.Broken, error) {
+func (g group) all(a *engine.App) ([]*engine.Automation, []installation.Broken, error) {
 	all, broken, err := a.Runnables()
 	return slices.DeleteFunc(all, func(x *engine.Automation) bool { return !g.shows(x.Section()) }),
-		slices.DeleteFunc(broken, func(b engine.Broken) bool { return !g.shows(b.Section()) }), err
+		slices.DeleteFunc(broken, func(b installation.Broken) bool { return !g.shows(a.SectionOf(b.Name)) }), err
 }
 
 var formerTrees = []string{edge.ClockNouns, edge.EventNouns}

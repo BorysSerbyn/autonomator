@@ -1,6 +1,7 @@
 package hooks
 
 import (
+	"github.com/BorysSerbyn/autonomator/core/internal/installation"
 	"github.com/BorysSerbyn/autonomator/core/internal/programs"
 	"github.com/BorysSerbyn/autonomator/core/internal/prompts"
 	"github.com/BorysSerbyn/autonomator/core/internal/settings"
@@ -27,42 +28,35 @@ func (o On) String() string {
 func (o On) When() string { return "When " + o.String() }
 
 type Definition struct {
-	Name        string
-	Dir, Path   string
-	Description string
-	On          *On
-	Batch       bool
-	Prompt      *prompts.Prompt
-	Program     *programs.Program
-	File        map[string]any
-	Source      string
-	Stored      Stored
+	installation.File
+	On      *On
+	Batch   bool
+	Prompt  *prompts.Prompt
+	Program *programs.Program
+	Values  map[string]any
+	Stored  Stored
 }
 
 type Stored struct{ Section, Data, Secret string }
 
 func (s Stored) Key(name, field string) string { return s.Section + "." + name + "." + field }
 
-type Broken struct {
-	Name, Path string
-	Err        error
-	Stored     Stored
-}
-
 type Folder struct {
 	Hooks    []Definition
-	Broken   []Broken
+	Broken   []installation.Broken
 	Partials *prompts.Set
 }
 
-func (r Definition) Settings(prefix string) []settings.Setting {
+func (r Definition) Settings() []settings.Setting { return r.SettingsAt(r.Stored.Key(r.Name(), "")) }
+
+func (r Definition) SettingsAt(prefix string) []settings.Setting {
 	enabled := settings.ScheduleEnabled
 	if r.On != nil {
 		enabled = settings.EventEnabled
 	}
-	out := settings.FieldSettings(prefix, r.File, enabled, r.triggerFields(), settings.RunFields)
+	out := settings.FieldSettings(prefix, r.Values, enabled, r.triggerFields(), settings.RunFields)
 	if r.Prompt != nil {
-		out = append(out, settings.FieldSettings(prefix, r.File, settings.PromptFields)...)
+		out = append(out, settings.FieldSettings(prefix, r.Values, settings.PromptFields)...)
 		for _, p := range r.Prompt.Params {
 			out = append(out, p.Setting(prefix))
 		}

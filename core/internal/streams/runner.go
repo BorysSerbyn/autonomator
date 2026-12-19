@@ -272,12 +272,12 @@ func (r *Runner) undeclared(stream Stream) *undeclared {
 }
 
 func (u *undeclared) keep(ev occurrence.Observed) bool {
-	if u.stream.Prints(ev.Type) {
+	if u.stream.Events.Prints(ev.Type) {
 		return true
 	}
 	if !u.logged[ev.Type] {
 		u.logged[ev.Type] = true
-		u.log("stream %s: dropped its %s events: it doesn't declare that type (it declares %s)", u.stream.Name, ev.Type, strings.Join(u.stream.Types, ", "))
+		u.log("stream %s: dropped its %s events: it doesn't declare that type (it declares %s)", u.stream.Name, ev.Type, strings.Join(u.stream.Events.Types(), ", "))
 	}
 	return false
 }

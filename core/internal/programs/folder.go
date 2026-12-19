@@ -8,6 +8,7 @@ import (
 	"path/filepath"
 	"strings"
 
+	"github.com/BorysSerbyn/autonomator/core/internal/installation"
 	"github.com/BorysSerbyn/autonomator/core/internal/names"
 )
 
@@ -18,17 +19,9 @@ type Folder[T any] struct {
 	File, Broken      func(dir string) string
 }
 
-type FileError struct {
-	Name, Path string
-	Err        error
-}
-
-func (e *FileError) Error() string { return fmt.Sprintf("%s: %v", e.Path, e.Err) }
-func (e *FileError) Unwrap() error { return e.Err }
-
 type Set[T any] struct {
 	Items  []T
-	Errors []*FileError
+	Broken []installation.Broken
 }
 
 func (f Folder[T]) Load() (*Set[T], error) {
@@ -51,7 +44,7 @@ func (f Folder[T]) Load() (*Set[T], error) {
 		dir := filepath.Join(f.Dir, e.Name())
 		x, err := f.Read(dir)
 		if err != nil {
-			set.Errors = append(set.Errors, &FileError{Name: e.Name(), Path: broken(dir), Err: err})
+			set.Broken = append(set.Broken, installation.Broken{Name: e.Name(), Path: broken(dir), Err: err})
 			continue
 		}
 		set.Items = append(set.Items, x)

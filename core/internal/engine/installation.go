@@ -18,7 +18,7 @@ import (
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/problem"
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/signin"
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/statustree"
-	"github.com/BorysSerbyn/autonomator/core/internal/hooks"
+	"github.com/BorysSerbyn/autonomator/core/internal/installation"
 	"github.com/BorysSerbyn/autonomator/core/internal/programs"
 	"github.com/BorysSerbyn/autonomator/core/internal/secrets"
 	"github.com/BorysSerbyn/autonomator/core/internal/settings"
@@ -50,7 +50,7 @@ type Store interface {
 	Name() string
 	Exists(a *App, name string) bool
 	hash(a *App, name string) (string, error)
-	load(l Layout) ([]Installation, []Broken, error)
+	load(l Layout) ([]Installation, []installation.Broken, error)
 	writer(w userfiles.Writers) userfiles.Writer
 	add(a *App, w userfiles.Writers, name, from string, replace bool) (string, error)
 	deleted(a *App, name string) said.Text
@@ -110,7 +110,7 @@ var (
 	promptStore     Store
 )
 
-func folderLoad[T any](set *programs.Set[T], err error, of func(T) Installation) ([]Installation, []Broken, error) {
+func folderLoad[T any](set *programs.Set[T], err error, of func(T) Installation) ([]Installation, []installation.Broken, error) {
 	if err != nil {
 		return nil, nil, err
 	}
@@ -118,28 +118,13 @@ func folderLoad[T any](set *programs.Set[T], err error, of func(T) Installation)
 	for _, x := range set.Items {
 		out = append(out, of(x))
 	}
-	var broken []Broken
-	for _, e := range set.Errors {
-		broken = append(broken, Broken{Name: e.Name, Path: e.Path, Err: e.Err})
-	}
-	return out, broken, nil
+	return out, set.Broken, nil
 }
-
-type Broken struct {
-	Name   string
-	Path   string
-	Err    error
-	stored hooks.Stored
-}
-
-func (b Broken) Section() string { return b.stored.Section }
-
-func (b Broken) Error() string { return fmt.Sprintf("%s: %v", b.Path, b.Err) }
 
 type listing struct {
 	store  Store
 	x      Installation
-	broken *Broken
+	broken *installation.Broken
 }
 
 func (a *App) readSettings() {
@@ -155,7 +140,7 @@ func (a *App) Reread() {
 	}
 }
 
-func (a *App) installed(s Store) ([]Installation, []Broken, error) {
+func (a *App) installed(s Store) ([]Installation, []installation.Broken, error) {
 	if a.graph != nil {
 		all, broken := a.graph.listed(s)
 		return all, broken, nil
@@ -163,9 +148,9 @@ func (a *App) installed(s Store) ([]Installation, []Broken, error) {
 	return a.loadInstalled(s)
 }
 
-func (g *graph) listed(s Store) ([]Installation, []Broken) {
+func (g *graph) listed(s Store) ([]Installation, []installation.Broken) {
 	var all []Installation
-	var broken []Broken
+	var broken []installation.Broken
 	for _, o := range installed[owner](g) {
 		switch l := o.own().listed.Load(); {
 		case l == nil || l.store != s:
@@ -180,7 +165,7 @@ func (g *graph) listed(s Store) ([]Installation, []Broken) {
 	return all, broken
 }
 
-func (a *App) loadInstalled(s Store) ([]Installation, []Broken, error) {
+func (a *App) loadInstalled(s Store) ([]Installation, []installation.Broken, error) {
 	all, broken, err := s.load(a.Layout)
 	if err != nil {
 		return nil, nil, err
@@ -188,7 +173,7 @@ func (a *App) loadInstalled(s Store) ([]Installation, []Broken, error) {
 	kept := all[:0]
 	for _, x := range all {
 		if why := a.takenElsewhere(x.Name(), s); !why.IsZero() {
-			broken = append(broken, Broken{Name: x.Name(), Path: x.Path(), Err: said.Errorf("%s: delete one (neither runs until then)", why)})
+			broken = append(broken, installation.Broken{Name: x.Name(), Path: x.Path(), Err: said.Errorf("%s: delete one (neither runs until then)", why)})
 			continue
 		}
 		kept = append(kept, x)
@@ -339,7 +324,7 @@ func (a *App) setEnabled(section, name string, defs []settings.Setting, on bool)
 	return err
 }
 
-func (l Layout) settingsStore() (st settings.Store, owners map[string]string, skipped []Broken, err error) {
+func (l Layout) settingsStore() (st settings.Store, owners map[string]string, skipped []installation.Broken, err error) {
 	st, owners = settings.Store{Path: l.Config()}, map[string]string{}
 	var all []Installation
 	for _, s := range installedStores {

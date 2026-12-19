@@ -2,15 +2,14 @@ package apps
 
 import (
 	"path/filepath"
+
+	"github.com/BorysSerbyn/autonomator/core/internal/installation"
 )
 
-type ExternalApp struct {
-	Name        string
-	Dir, Path   string
-	Description string
+type Definition struct {
+	installation.File
 	Running     string
 	Start, Stop string
-	Source      string
 }
 
 func Dir(dataDir string) string { return filepath.Join(dataDir, "apps") }

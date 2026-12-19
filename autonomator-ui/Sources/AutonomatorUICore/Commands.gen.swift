@@ -222,12 +222,6 @@ extension CLI {
         return perform(arguments, trailing: trailing)
     }
 
-    public func events() -> Failure? {
-        var arguments: [String] = ["events"]
-        var trailing: [String] = []
-        return perform(arguments, trailing: trailing)
-    }
-
     public func guide(_ topic: String? = nil) -> Result<Components.Schemas.GuideOutput, Failure> {
         var arguments: [String] = ["guide"]
         var trailing: [String] = []

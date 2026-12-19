@@ -313,7 +313,7 @@ func TestARunningScriptThatAnswersNeitherYesNorNoIsAnError(t *testing.T) {
 		t.Fatalf("opened on a broken answer: %v, %d starts", err, starts(log))
 	}
 	d, _ := a.FindExternalApp("cal-app")
-	if v := ok(a.AppView(d.Name))(t); v.Running || v.RunningError == "" {
+	if v := ok(a.AppView(d.Name()))(t); v.Running || v.RunningError == "" {
 		t.Fatalf("reported as an answer: %+v", v)
 	}
 }

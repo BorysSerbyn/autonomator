@@ -1,6 +1,0 @@
-description: The app's notifications and health changes
-executable: ./events
-mode: live
-events:
-  notification: the app notifies
-  status: the app's health changes

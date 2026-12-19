@@ -7,6 +7,8 @@ import (
 	"os"
 	"path/filepath"
 	"testing"
+
+	"github.com/BorysSerbyn/autonomator/core/internal/installation"
 )
 
 func TestARunningCheckThatDoesntAnswerKeepsTheLastAnswer(t *testing.T) {
@@ -16,7 +18,7 @@ func TestARunningCheckThatDoesntAnswerKeepsTheLastAnswer(t *testing.T) {
 	if err := os.WriteFile(script, []byte("#!/bin/sh\nexit \"$(cat '"+answer+"')\"\n"), 0o755); err != nil {
 		t.Fatal(err)
 	}
-	d := ExternalApp{Name: "cal", Dir: dir, Running: script}
+	d := Definition{File: installation.NewFile("cal", filepath.Join(dir, "app.yaml"), "", ""), Running: script}
 	check := func(code string, running, failed bool) {
 		t.Helper()
 		if err := os.WriteFile(answer, []byte(code), 0o600); err != nil {

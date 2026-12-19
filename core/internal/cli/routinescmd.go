@@ -10,6 +10,7 @@ import (
 	"github.com/BorysSerbyn/autonomator/core/internal/edge/views"
 	"github.com/BorysSerbyn/autonomator/core/internal/engine"
 	"github.com/BorysSerbyn/autonomator/core/internal/hooks"
+	"github.com/BorysSerbyn/autonomator/core/internal/installation"
 	"github.com/BorysSerbyn/autonomator/core/internal/product"
 	"github.com/spf13/cobra"
 )
@@ -115,7 +116,7 @@ func kindCell(called string) string {
 	return called
 }
 
-func warnBroken(cmd *cobra.Command, broken []engine.Broken) {
+func warnBroken(cmd *cobra.Command, broken []installation.Broken) {
 	for _, b := range broken {
 		fmt.Fprintf(cmd.ErrOrStderr(), "warning: skipping %v\n", views.Worded(b))
 	}

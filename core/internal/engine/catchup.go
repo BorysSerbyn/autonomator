@@ -124,7 +124,7 @@ func (q *catchUpAsked) answer(_ context.Context, g *graph) (any, error) {
 		return nil, err
 	}
 	var stream []problem.Problem
-	if on := x.On(); on != nil {
+	if on := x.On; on != nil {
 		s, _ := known(g, &Stream{name: on.Stream})
 		stream = statustree.ProblemsBelow(s)
 	}

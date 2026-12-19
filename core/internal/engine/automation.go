@@ -13,6 +13,7 @@ import (
 
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/problem"
 	"github.com/BorysSerbyn/autonomator/core/internal/hooks"
+	"github.com/BorysSerbyn/autonomator/core/internal/installation"
 	"github.com/BorysSerbyn/autonomator/core/internal/llm"
 	"github.com/BorysSerbyn/autonomator/core/internal/occurrence"
 	"github.com/BorysSerbyn/autonomator/core/internal/programs"
@@ -33,8 +34,6 @@ type action interface {
 	problems(a *App) []problem.Problem
 	check(ctx context.Context, a *App, rd *readiness)
 	run(ctx context.Context, a *App, rc runContext) (*RunResult, error)
-	prompt() (*prompts.Prompt, *prompts.Set)
-	program() *programs.Program
 	undeclaredOutcome() bool
 	unusable(a *App) *problem.Problem
 	memories() bool
@@ -47,46 +46,37 @@ type action interface {
 var slept = sysenv.Slept
 
 type Automation struct {
-	r       hooks.Definition
+	hooks.Definition
 	trigger trigger
 	action  action
 }
 
 func automationOf(r hooks.Definition, set *prompts.Set) *Automation {
-	x := &Automation{r: r, trigger: onSchedule{}}
+	x := &Automation{Definition: r, trigger: onSchedule{}}
 	if r.On != nil {
-		x.trigger = &onEvents{name: r.Name, on: *r.On, batch: r.Batch}
+		x.trigger = &onEvents{name: r.Name(), on: *r.On, batch: r.Batch}
 	}
 	if r.Prompt != nil {
 		if set == nil {
 			set = &prompts.Set{Partials: map[string]string{}}
 		}
-		x.action = &promptAction{p: *r.Prompt, set: set, stored: r.Stored}
+		x.action = &promptAction{d: &x.Definition, set: set}
 	} else {
-		x.action = &program{p: *r.Program, stored: r.Stored}
+		x.action = &program{d: &x.Definition}
 	}
 	return x
 }
 
-func (x *Automation) Name() string { return x.r.Name }
 func (x *Automation) Target() runstatus.Target {
 	return runstatus.Target{Hook: x.Name(), Section: x.Section()}.Aimed("")
 }
-func (x *Automation) Path() string                 { return x.r.Path }
-func (x *Automation) Description() string          { return x.r.Description }
-func (x *Automation) Source() string               { return x.r.Source }
-func (x *Automation) Settings() []settings.Setting { return x.r.Settings(x.key("")) }
-func (x *Automation) Store() Store                 { return Hooks }
-func (x *Automation) Section() string              { return x.r.Stored.Section }
-func (x *Automation) secretPrefix() string         { return x.r.Stored.Secret }
-func (x *Automation) dataDir(l Layout) string      { return l.in(x.r.Stored.Data, x.Name()) }
-func (x *Automation) Called() string               { return x.action.called() }
+func (x *Automation) Store() Store            { return Hooks }
+func (x *Automation) Section() string         { return x.Stored.Section }
+func (x *Automation) secretPrefix() string    { return x.Stored.Secret }
+func (x *Automation) dataDir(l Layout) string { return l.in(x.Stored.Data, x.Name()) }
+func (x *Automation) Called() string          { return x.action.called() }
 
 func (x *Automation) secrets() []programs.Secret { return x.action.secrets() }
-
-func (x *Automation) Prompt() *prompts.Prompt { p, _ := x.action.prompt(); return p }
-
-func (x *Automation) Program() *programs.Program { return x.action.program() }
 
 func (x *Automation) key(field string) string { return settingKey(x.Section(), x.Name(), field) }
 
@@ -115,7 +105,7 @@ func (x *Automation) problems(a *App, action []need, c RunConfig) []problem.Prob
 }
 
 func (x *Automation) dependencies(a *App) Dependencies {
-	return append(x.action.dependencies(a), x.trigger.dependencies()...)
+	return append(x.action.dependencies(a), x.trigger.dependencies(a)...)
 }
 
 func (x *Automation) approval(a *App) (trust.Approval, error) {
@@ -164,8 +154,7 @@ func (q *hooksAsked) answer(ctx context.Context, g *graph) (any, error) {
 }
 
 func (x *Automation) view(a *App, rd readiness, now time.Time) HookFacts {
-	v := HookFacts{Entry: rd.entry(now), Called: x.action.called(), Path: x.Path(),
-		Description: x.Description(), Tools: []string{}, BuiltinTools: []string{}}
+	v := HookFacts{Entry: rd.entry(now), FileFacts: fileFacts(x.File), Called: x.action.called(), Tools: []string{}, BuiltinTools: []string{}}
 	v.Dependencies, v.Trusted, v.Unmet = a.dependencyRows(needsBelow(rd.node), rd.untrusted...), len(rd.untrusted) == 0, unmetWhats(rd.tree.Unmet(rd.node.Below()))
 	c := rd.Config
 	v.Timeout, v.Folder = settings.DurationText(c.Timeout), c.WorkFolder
@@ -245,7 +234,7 @@ type RunResult struct {
 	Line    string
 }
 
-func (a *App) Runnables() ([]*Automation, []Broken, error) {
+func (a *App) Runnables() ([]*Automation, []installation.Broken, error) {
 	installations, broken, err := a.installed(Hooks)
 	if err != nil {
 		return nil, nil, err
@@ -278,15 +267,15 @@ func (a *App) LabeledOn(on hooks.On) hooks.On {
 	if on.Type == "" {
 		return on
 	}
-	if found, err := a.FindStream(on.Stream); err == nil {
+	if found, err := a.heardEvents(on.Stream); err == nil {
 		on.Label, _ = found.Label(on.Type)
 	}
 	return on
 }
 
 func (a *App) CheckOn(on hooks.On) error {
-	found, err := a.FindStream(on.Stream)
-	if err != nil || on.Type == "" || found.Declares(on.Type) {
+	found, err := a.heardEvents(on.Stream)
+	if err != nil || on.Type == "" || found.Prints(on.Type) {
 		return nil
 	}
 	return fmt.Errorf("on.type %s isn't one of the events the stream %s prints: it declares %s", on.Type, on.Stream, declaredText(found))
@@ -298,7 +287,7 @@ func ErrFromAFile() error {
 
 func (a *App) CreatePrompt(ctx context.Context, w userfiles.Writers, name, file, source string, replace bool) (path string, warning said.Text, err error) {
 	if replace {
-		if x, err := a.Runnable(name); err == nil && x.Prompt() == nil {
+		if x, err := a.Runnable(name); err == nil && x.Prompt == nil {
 			return "", warning, said.Errorf("%s is a program: it's changed from its file's path (`%s`)", name, said.Cmd(Hooks.Name(), "update", name, "--from", "<path>"))
 		}
 	}
@@ -329,7 +318,7 @@ func (a *App) writeHook(ctx context.Context, w userfiles.Writers, name, from str
 		if p := a.NoModel(); p != nil {
 			return "", warning, p.Err()
 		}
-		if warning, err = a.checkTools(ctx, &promptAction{p: *p, stored: parsed.Stored}); err != nil {
+		if warning, err = a.checkTools(ctx, &promptAction{d: &parsed}); err != nil {
 			return "", warning, err
 		}
 	}
@@ -344,7 +333,7 @@ func (a *App) writeHook(ctx context.Context, w userfiles.Writers, name, from str
 		}
 	}
 	section := parsed.Stored.Section
-	defs := parsed.Settings(settingKey(section, name, ""))
+	defs := parsed.Settings()
 	if was := a.SectionOf(name); replace && was != "" && was != section {
 		if err := a.setEnabled(section, name, defs, false); err != nil {
 			return "", warning, err
@@ -356,18 +345,10 @@ func (a *App) writeHook(ctx context.Context, w userfiles.Writers, name, from str
 	return path, warning, err
 }
 
-func declaredText(s streams.Definition) string {
-	parts := make([]string, len(s.Events))
-	for i, e := range s.Events {
+func declaredText(es streams.Events) string {
+	parts := make([]string, len(es))
+	for i, e := range es {
 		parts[i] = e.Type + " (" + e.Label + ")"
 	}
 	return strings.Join(parts, ", ")
-}
-
-func (x *Automation) On() *hooks.On {
-	t := x.trigger.approval()
-	if t == nil {
-		return nil
-	}
-	return &hooks.On{Stream: t.Stream, Type: t.Type}
 }

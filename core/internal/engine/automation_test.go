@@ -180,7 +180,7 @@ func TestNamesAcrossRoutinesAndStreams(t *testing.T) {
 	if err != nil || len(all) != 3 || slices.ContainsFunc(all, func(x *engine.Automation) bool { return x.Name() == "cal" }) {
 		t.Fatalf("runnables: %v %v", all, err)
 	}
-	if x, err := a.Runnable("open-meet"); err != nil || x.On() == nil {
+	if x, err := a.Runnable("open-meet"); err != nil || x.On == nil {
 		t.Fatalf("a routine on events: %v %v", x, err)
 	}
 	if _, err := a.Runnable("cal"); err == nil || !strings.Contains(err.Error(), "cal is a stream, not an automation") {

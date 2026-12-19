@@ -92,7 +92,7 @@ func TestFind(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if !strings.Contains(tpl.Prompt.Source, "{{lookback}}") {
+	if !strings.Contains(tpl.Source, "{{lookback}}") {
 		t.Fatal("the template must keep its parameters")
 	}
 }

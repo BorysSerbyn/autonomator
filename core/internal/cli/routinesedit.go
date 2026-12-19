@@ -19,6 +19,7 @@ import (
 	"github.com/BorysSerbyn/autonomator/core/internal/edge/store"
 	"github.com/BorysSerbyn/autonomator/core/internal/edge/views"
 	"github.com/BorysSerbyn/autonomator/core/internal/engine"
+	"github.com/BorysSerbyn/autonomator/core/internal/installation"
 	"github.com/BorysSerbyn/autonomator/core/internal/product"
 	"github.com/BorysSerbyn/autonomator/core/internal/prompts"
 	"github.com/BorysSerbyn/autonomator/core/internal/runstatus"
@@ -314,7 +315,7 @@ func newClockCheckCmd() *cobra.Command {
 				if err != nil {
 					return err
 				}
-				var bad []engine.Broken
+				var bad []installation.Broken
 				if all, bad, err = autos.all(a); err != nil {
 					return err
 				}
@@ -389,7 +390,7 @@ func leftBehind(a *engine.App, x *engine.Automation) []string {
 	}
 	text := fmt.Sprintf("its file's on: keeps its settings under %s.%s.* and its data in %s; %s, from before, are no longer used",
 		now.Section, x.Name(), filepath.Join(a.Layout.Data(), now.Data, x.Name()), strings.Join(left, " and "))
-	if p := x.Program(); p != nil && len(p.Secrets) > 0 {
+	if p := x.Program; p != nil && len(p.Secrets) > 0 {
 		text += fmt.Sprintf("; its secrets are now %s/%s/… and need storing again (`%s auth login %s`)", now.Secret, x.Name(), product.Command, x.Name())
 	}
 	return []string{text}

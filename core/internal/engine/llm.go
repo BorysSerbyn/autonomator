@@ -30,9 +30,8 @@ import (
 )
 
 type promptAction struct {
-	p      prompts.Prompt
-	set    *prompts.Set
-	stored hooks.Stored
+	d   *hooks.Definition
+	set *prompts.Set
 }
 
 type ToolsChecked struct {
@@ -44,10 +43,10 @@ type ToolsChecked struct {
 var toolsByDaemon func(ctx context.Context, a *App, servers, tools []string) (ToolsChecked, error)
 
 func (a *App) checkTools(ctx context.Context, l *promptAction) (warning said.Text, err error) {
-	r := l.p
+	r, name := *l.d.Prompt, l.d.Name()
 	for _, s := range r.Servers {
 		if _, ok := a.Plugins.Find(s); !ok {
-			return warning, said.Errorf("%s uses %s, which no installed plugin or server provides (`%s`)", r.Name, s, said.Cmd("plugins", "list"))
+			return warning, said.Errorf("%s uses %s, which no installed plugin or server provides (`%s`)", name, s, said.Cmd("plugins", "list"))
 		}
 	}
 	if len(r.Tools) == 0 {
@@ -56,11 +55,11 @@ func (a *App) checkTools(ctx context.Context, l *promptAction) (warning said.Tex
 	c, err := toolsByDaemon(ctx, a, r.Servers, r.Tools)
 	switch {
 	case err != nil:
-		return said.F("%s's tools weren't checked (%s); `%s` checks them once that's fixed", r.Name, err, said.Cmd(Hooks.Name(), "check", r.Name)), nil
+		return said.F("%s's tools weren't checked (%s); `%s` checks them once that's fixed", name, err, said.Cmd(Hooks.Name(), "check", name)), nil
 	case c.Wrong != "":
-		return warning, fmt.Errorf("%s: %s", r.Name, c.Wrong)
+		return warning, fmt.Errorf("%s: %s", name, c.Wrong)
 	case len(c.Unread) > 0:
-		return said.F("%s's tools weren't checked: %s", r.Name, unreadText(c.Unread)), nil
+		return said.F("%s's tools weren't checked: %s", name, unreadText(c.Unread)), nil
 	}
 	return warning, nil
 }
@@ -74,13 +73,7 @@ func (l *promptAction) memories() bool                   { return true }
 func (l *promptAction) called() string                   { return "prompt" }
 func (l *promptAction) stopGrace() time.Duration         { return 0 }
 func (l *promptAction) unusable(a *App) *problem.Problem { return a.NoModel() }
-func (l *promptAction) key(field string) string          { return settingKey(l.stored.Section, l.p.Name, field) }
-func (l *promptAction) settings() []settings.Setting {
-	return settings.FieldSettings(l.key(""), l.p.File, settings.PromptFields)
-}
-
-func (l *promptAction) prompt() (*prompts.Prompt, *prompts.Set) { return &l.p, l.set }
-func (l *promptAction) program() *programs.Program              { return nil }
+func (l *promptAction) key(field string) string          { return l.d.Stored.Key(l.d.Name(), field) }
 
 func (l *promptAction) config(a *App, vals settings.Values, _ string, c *RunConfig) error {
 	c.UsesModel = true
@@ -100,11 +93,7 @@ type LLMConfig struct {
 }
 
 func (l *promptAction) llmConfig(a *App) (LLMConfig, error) {
-	defs := l.settings()
-	for _, p := range l.p.Params {
-		defs = append(defs, p.Setting(l.key("")))
-	}
-	vals, err := a.settingsWith(defs).Values()
+	vals, err := a.settingsWith(l.d.Settings()).Values()
 	if err != nil {
 		return LLMConfig{}, err
 	}
@@ -113,7 +102,7 @@ func (l *promptAction) llmConfig(a *App) (LLMConfig, error) {
 
 func (l *promptAction) configFrom(a *App, vals settings.Values) (LLMConfig, error) {
 	var c LLMConfig
-	r, key := l.p, l.key
+	r, key := *l.d.Prompt, l.key
 	c.Effort = vals.String(key("effort"))
 	if folder := vals.String(key("folder")); folder != "" {
 		var err error
@@ -132,7 +121,7 @@ func (l *promptAction) configFrom(a *App, vals settings.Values) (LLMConfig, erro
 	c.SaveSession = vals.String(key("session")) == "save"
 	c.WorkFolder = c.Folder
 	if c.SaveSession && c.Folder == "" {
-		c.WorkFolder = a.Layout.SessionFolder(r.Name)
+		c.WorkFolder = a.Layout.SessionFolder(l.d.Name())
 	}
 	c.BuiltinTools = vals.List(key("builtinTools"))
 	c.Queued = vals.String(key("concurrency")) != "parallel"
@@ -169,10 +158,10 @@ func (a *App) WriteBuiltins(names []string) []string {
 	return out
 }
 
-func (l *promptAction) undeclaredOutcome() bool { return !l.p.Outcome.Declared() }
+func (l *promptAction) undeclaredOutcome() bool { return !l.d.Prompt.Outcome.Declared() }
 
 func (l *promptAction) describe(a *App, v *HookFacts) {
-	r := l.p
+	r := *l.d.Prompt
 	v.Tools, v.Model, v.Session = append(v.Tools, r.Tools...), r.Model, "discard"
 	if lc, err := l.llmConfig(a); err == nil {
 		v.Effort, v.Folder, v.BuiltinTools = lc.Effort, lc.Folder, append(v.BuiltinTools, lc.BuiltinTools...)
@@ -194,7 +183,7 @@ func (l *promptAction) describe(a *App, v *HookFacts) {
 func (l *promptAction) inspect(ctx context.Context, a *App, x *Automation, v *HookFacts) {
 	rc, _ := l.llmConfig(a)
 	var toolsErr error
-	c, err := toolsByDaemon(ctx, a, l.p.Servers, l.p.Tools)
+	c, err := toolsByDaemon(ctx, a, l.d.Prompt.Servers, l.d.Prompt.Tools)
 	switch {
 	case err != nil:
 		toolsErr = err
@@ -207,7 +196,7 @@ func (l *promptAction) inspect(ctx context.Context, a *App, x *Automation, v *Ho
 	if toolsErr != nil {
 		v.ToolsError = toolsErr.Error()
 	}
-	if w := x.WriteWarning(a.writesOf(l.p, rc, v.CheckedTools, toolsErr)); w != "" {
+	if w := x.WriteWarning(a.writesOf(*l.d.Prompt, rc, v.CheckedTools, toolsErr)); w != "" {
 		v.Warnings = append(v.Warnings, w)
 	}
 }
@@ -216,7 +205,7 @@ func (l *promptAction) problems(a *App) []problem.Problem {
 	if p := l.unusable(a); p != nil {
 		return []problem.Problem{*p}
 	}
-	r := l.p
+	r := *l.d.Prompt
 	c, err := l.llmConfig(a)
 	if err != nil {
 		return nil
@@ -255,19 +244,19 @@ func (l *promptAction) check(ctx context.Context, a *App, rd *readiness) {
 	c, _ := rd.node.allowlist()
 	rd.Tools = c.Tools
 	if len(c.Unread) > 0 {
-		rd.found = append(rd.found, problem.Problem{What: said.T(l.p.Name+"'s tools weren't checked: ", unreadText(c.Unread))})
+		rd.found = append(rd.found, problem.Problem{What: said.T(l.d.Name()+"'s tools weren't checked: ", unreadText(c.Unread))})
 	}
-	rd.CheckModel(ctx, a, l.p)
+	rd.CheckModel(ctx, a, *l.d.Prompt)
 }
 
-func (l *promptAction) dependencies(a *App) Dependencies { return pluginDependencies(a, l.p) }
+func (l *promptAction) dependencies(a *App) Dependencies { return pluginDependencies(a, *l.d.Prompt) }
 
 func (l *promptAction) approval(a *App) (trust.Approval, error) {
 	c, err := l.llmConfig(a)
 	if err != nil {
 		return trust.Approval{}, err
 	}
-	return trust.Approval{Surface: &trust.Surface{Servers: l.p.Servers, Tools: l.p.Tools, BuiltinTools: c.BuiltinTools, Folder: c.Folder, Plugins: l.p.Plugins}}, nil
+	return trust.Approval{Surface: &trust.Surface{Servers: l.d.Prompt.Servers, Tools: l.d.Prompt.Tools, BuiltinTools: c.BuiltinTools, Folder: c.Folder, Plugins: l.d.Prompt.Plugins}}, nil
 }
 
 type offeredTools = map[string][]*sdk.Tool
@@ -301,8 +290,7 @@ func (n *automation) promptOf() *prompts.Prompt {
 	if def == nil || def.x() == nil {
 		return nil
 	}
-	r, _ := def.x().action.prompt()
-	return r
+	return def.x().Prompt
 }
 
 func (n *automation) allowlist() (ToolsChecked, []problem.Problem) {
@@ -354,18 +342,18 @@ func (rd *readiness) CheckModel(ctx context.Context, a *App, r prompts.Prompt) {
 }
 
 func (l *promptAction) run(ctx context.Context, a *App, rc runContext) (*RunResult, error) {
-	r := l.p
+	r := *l.d.Prompt
 	res := &RunResult{}
-	source, input := r.Source, prompts.Inputs(rc.occ)
+	source, input := l.d.Source(), prompts.Inputs(rc.occ)
 	res.Inputs = input
 	if len(rc.events) > 0 {
-		source, input = withEvents(r.Source, rc.occ, rc.events)
+		source, input = withEvents(l.d.Source(), rc.occ, rc.events)
 	}
 	if rc.extra != "" {
 		source, input = withExtraInstructions(source, input, rc.extra)
 	}
 	cfg := rc.cfg.LLM
-	mem, err := a.Memories().Render(r.Name)
+	mem, err := a.Memories().Render(l.d.Name())
 	if err != nil {
 		return res, fmt.Errorf("reading memories: %w", err)
 	}
@@ -388,10 +376,10 @@ func (l *promptAction) run(ctx context.Context, a *App, rc runContext) (*RunResu
 			return res, err
 		}
 	}
-	ag := &llm.Agent{Connect: a.Connect(r, cfg.WorkFolder, rc.id), Backend: backend, DryRun: rc.dryRun, Log: rc.log}
+	ag := &llm.Agent{Connect: a.Connect(l.d.Name(), r, cfg.WorkFolder, rc.id), Backend: backend, DryRun: rc.dryRun, Log: rc.log}
 	attempt := func() (*llm.Result, error) {
 		return ag.Run(ctx, llm.Request{
-			Name: r.Name, Section: l.stored.Section, Source: source, Origin: r.Path,
+			Name: l.d.Name(), Section: l.d.Stored.Section, Source: source, Origin: l.d.Path(),
 			Input: withParams(input, cfg.Params), Tools: r.Tools, Servers: r.Servers,
 			Partials: l.set.PromptPartials(mem),
 			Effort:   cfg.Effort,

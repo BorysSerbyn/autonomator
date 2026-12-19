@@ -65,6 +65,9 @@ A stream prints JSON lines on stdout. An event:
 - **events**: a hook's `on.type` must be one of them (a hook on another type isn't added; one left listening after the stream drops its type has a problem). They're part of what's trusted. A stream without `events` may print any type, and is nudged to declare them
 - It runs only once trusted (trusting a hook that listens to it trusts it too), while it isn't paused, every permission it declares is granted, and a hook that's on listens to it
 
+## The app's events
+A hook can listen to `app-events`, a stream built into the app (`on: {stream: app-events, type: notification}`): `notification`, each notification the app gives, once (its `data` is the notification: `id`, `title`, `body`, `source`, `urgent`…), and `status`, each change of the app's health (`data`: `health` and `reasons`). There's nothing to add, trust or pause, `streams list` doesn't show it, and a hook added later hears only what comes after it.
+
 ## Hooks
 A hook's file is a routine's (`%{command} guide automations`, `%{command} guide programs`) with `on` (`autonomator.on` in a prompt) instead of `schedule`: a program hook's is `automation.yaml` too; an LLM hook has no `autonomator.parameters`, and may batch (`autonomator.batch: true`). Its settings (`hooks.<name>.<key>`, set in the file as `<key>` or `autonomator.<key>`):
 %{table:eventSettings}

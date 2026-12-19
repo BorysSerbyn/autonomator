@@ -6,18 +6,26 @@ import (
 	"github.com/BorysSerbyn/autonomator/core/internal/said"
 
 	"github.com/BorysSerbyn/autonomator/core/internal/hooks"
+	"github.com/BorysSerbyn/autonomator/core/internal/installation"
 	"github.com/BorysSerbyn/autonomator/core/internal/mcp"
 	"github.com/BorysSerbyn/autonomator/core/internal/permissions"
 	"github.com/BorysSerbyn/autonomator/core/internal/runstatus"
 )
 
+type FileFacts struct {
+	Path        string `json:"path,omitempty"`
+	Description string `json:"description,omitempty"`
+}
+
+func fileFacts(f installation.File) FileFacts {
+	return FileFacts{Path: f.Path(), Description: f.Description()}
+}
+
 type HookFacts struct {
 	runstatus.Entry
+	FileFacts
 	RemoteState   runstatus.RemoteState `json:"remoteState,omitempty"`
 	Called        string                `json:"called"`
-	Path          string                `json:"path"`
-	Description   string                `json:"description,omitempty"`
-	Source        string                `json:"source,omitempty"`
 	On            *hooks.On             `json:"on,omitempty"`
 	Batch         bool                  `json:"batch,omitempty"`
 	Tools         []string              `json:"tools"`
@@ -62,10 +70,8 @@ type DependencyFacts struct {
 }
 
 type AppFacts struct {
+	FileFacts
 	Name          string             `json:"name"`
-	Path          string             `json:"path,omitempty"`
-	Description   string             `json:"description,omitempty"`
-	Source        string             `json:"source,omitempty"`
 	RunningScript *ScriptFacts       `json:"runningScript,omitempty"`
 	Start         *ScriptFacts       `json:"start,omitempty"`
 	Stop          *ScriptFacts       `json:"stop,omitempty"`
@@ -104,33 +110,31 @@ type SignInFacts struct {
 }
 
 type StreamFacts struct {
-	Name         string                `json:"name"`
-	Unmet        []said.Text           `json:"unmet,omitempty"`
-	Remote       string                `json:"remote,omitempty"`
-	RemoteState  runstatus.RemoteState `json:"remoteState,omitempty"`
-	Path         string                `json:"path,omitempty"`
-	Description  string                `json:"description,omitempty"`
-	Source       string                `json:"source,omitempty"`
-	Mode         string                `json:"mode,omitempty"`
-	Interval     string                `json:"interval,omitempty"`
-	Timeout      string                `json:"timeout,omitempty"`
-	Program      *ProgramFacts         `json:"program,omitempty"`
-	Enabled      bool                  `json:"enabled"`
-	Trusted      bool                  `json:"trusted"`
-	Changes      []string              `json:"changes,omitempty"`
-	Problems     []runstatus.Reason    `json:"problems,omitempty"`
-	Dependents   []DependentFacts      `json:"dependents,omitempty"`
-	LastPollAt   *time.Time            `json:"lastPollAt,omitempty"`
-	StartedAt    *time.Time            `json:"startedAt,omitempty"`
-	LastEventAt  *time.Time            `json:"lastEventAt,omitempty"`
-	FailedAt     *time.Time            `json:"failedAt,omitempty"`
-	Dependencies []DependencyFacts     `json:"dependencies,omitempty"`
-	Held         string                `json:"held,omitempty"`
-	Actions      Actions               `json:"actions,omitempty"`
-	Events       []StreamEventFacts    `json:"events,omitempty"`
-	Undeclared   bool                  `json:"undeclared,omitempty"`
-	Health       runstatus.Health      `json:"health,omitempty"`
-	Worst        string                `json:"worst,omitempty"`
+	Name        string                `json:"name"`
+	Unmet       []said.Text           `json:"unmet,omitempty"`
+	Remote      string                `json:"remote,omitempty"`
+	RemoteState runstatus.RemoteState `json:"remoteState,omitempty"`
+	FileFacts
+	Mode         string             `json:"mode,omitempty"`
+	Interval     string             `json:"interval,omitempty"`
+	Timeout      string             `json:"timeout,omitempty"`
+	Program      *ProgramFacts      `json:"program,omitempty"`
+	Enabled      bool               `json:"enabled"`
+	Trusted      bool               `json:"trusted"`
+	Changes      []string           `json:"changes,omitempty"`
+	Problems     []runstatus.Reason `json:"problems,omitempty"`
+	Dependents   []DependentFacts   `json:"dependents,omitempty"`
+	LastPollAt   *time.Time         `json:"lastPollAt,omitempty"`
+	StartedAt    *time.Time         `json:"startedAt,omitempty"`
+	LastEventAt  *time.Time         `json:"lastEventAt,omitempty"`
+	FailedAt     *time.Time         `json:"failedAt,omitempty"`
+	Dependencies []DependencyFacts  `json:"dependencies,omitempty"`
+	Held         string             `json:"held,omitempty"`
+	Actions      Actions            `json:"actions,omitempty"`
+	Events       []StreamEventFacts `json:"events,omitempty"`
+	Undeclared   bool               `json:"undeclared,omitempty"`
+	Health       runstatus.Health   `json:"health,omitempty"`
+	Worst        string             `json:"worst,omitempty"`
 }
 
 type StreamEventFacts struct {

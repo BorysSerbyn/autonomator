@@ -48,7 +48,7 @@ func newStreamsListCmd() *cobra.Command {
 				warnBroken(cmd, broken)
 				names := make([]string, len(ws))
 				for i, w := range ws {
-					names[i] = w.Name
+					names[i] = w.Name()
 				}
 				vs, err := a.StreamViews(names)
 				return views.Streams(vs), err
@@ -91,12 +91,13 @@ func newStreamsShowCmd() *cobra.Command {
 				if err != nil {
 					return views.StreamView{}, err
 				}
-				vs, err := a.StreamViews([]string{w.Name})
+				vs, err := a.StreamViews([]string{w.Name()})
 				if err != nil {
 					return views.StreamView{}, err
 				}
-				vs[0].Source = w.Source
-				return views.Stream(vs[0]), nil
+				v := views.Stream(vs[0])
+				v.Source = w.Source()
+				return v, nil
 			})
 			if err != nil {
 				return err
@@ -157,7 +158,7 @@ func newStreamsAddCmd(update bool) *cobra.Command {
 				return err
 			}
 			enabled, _ := a.Enabled(engine.StreamInstallation(w))
-			out := Change{Name: name, Path: w.Path, Enabled: &enabled}
+			out := Change{Name: name, Path: w.Path(), Enabled: &enabled}
 			hint := ""
 			if engine.StreamUndeclared(w) {
 				hint = "\nHint: " + views.StreamHint() + "."
@@ -165,9 +166,9 @@ func newStreamsAddCmd(update bool) *cobra.Command {
 			if !update {
 				return emit(cmd, out, fmt.Sprintf("Added the stream %s (%s), not trusted: it runs only once you trust it.\n"+
 					"Trusting a "+edge.EventNoun+" that listens to it trusts it too (%s "+edge.Tree+" trust <"+edge.EventNoun+"> --resume), or: %s streams trust %s%s",
-					name, w.Path, product.Command, product.Command, name, hint))
+					name, w.Path(), product.Command, product.Command, name, hint))
 			}
-			text := fmt.Sprintf("Updated the stream %s (%s).", name, w.Path)
+			text := fmt.Sprintf("Updated the stream %s (%s).", name, w.Path())
 			if why, err := untrustedNow(a, engine.StreamInstallation(w)); err == nil && !why.IsZero() {
 				text += " It isn't trusted: " + views.Say(why)
 			}
@@ -176,8 +177,8 @@ func newStreamsAddCmd(update bool) *cobra.Command {
 				return err
 			}
 			for _, h := range v.Dependents {
-				if x, err := a.Runnable(h.Name); err == nil && x.On() != nil {
-					if err := a.CheckOn(*x.On()); err != nil {
+				if x, err := a.Runnable(h.Name); err == nil && x.On != nil {
+					if err := a.CheckOn(*x.On); err != nil {
 						text += fmt.Sprintf("\nThe "+edge.EventNoun+" %s hears nothing: %v.", h.Name, err)
 					}
 				}
@@ -299,7 +300,7 @@ func newStreamsPauseCmd(resume bool) *cobra.Command {
 			if err := a.SetEnabled(engine.StreamInstallation(w), resume); err != nil {
 				return err
 			}
-			return emit(cmd, Change{Name: w.Name, Path: w.Path, Enabled: &resume}, fmt.Sprintf("%s %s.", verb, w.Name))
+			return emit(cmd, Change{Name: w.Name(), Path: w.Path(), Enabled: &resume}, fmt.Sprintf("%s %s.", verb, w.Name()))
 		}),
 	}
 	jsonFlag(cmd.Flags(), Change{})

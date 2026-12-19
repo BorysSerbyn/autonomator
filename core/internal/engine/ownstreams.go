@@ -5,10 +5,25 @@ import (
 	"io"
 	"slices"
 
+	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/appevents"
 	"github.com/BorysSerbyn/autonomator/core/internal/streams"
 	"github.com/BorysSerbyn/autonomator/core/internal/watch"
 	"github.com/BorysSerbyn/autonomator/core/serve"
 )
+
+func (g *graph) telling(lines streams.Lines) *graph {
+	told := appevents.Stream
+	told.Open = streams.Reading(lines)
+	g.top().streams = append(g.top().streams, streams.Run{Stream: told})
+	return g
+}
+
+func doing(s streams.Stream) string {
+	if builtIn(s.Name) {
+		return "tell hooks the app's events"
+	}
+	return s.Name
+}
 
 func ownStream(name string, lines streams.Lines) streams.Run {
 	return streams.Run{Stream: streams.Stream{Name: name, Mode: streams.ModeLive, LineCap: serve.MaxMessage, Open: streams.Reading(lines)}}
@@ -27,7 +42,7 @@ func watchingInstallations(l Layout) streams.Run {
 }
 
 func (g *graph) ownStreams() []streams.Run {
-	out := slices.Clone(g.top().streams)
+	out := slices.DeleteFunc(slices.Clone(g.top().streams), func(r streams.Run) bool { return Streams.Exists(g.current(), r.Stream.Name) })
 	for _, n := range installed[*remoteNode](g) {
 		out = append(out, n.stream)
 	}

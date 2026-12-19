@@ -8,6 +8,7 @@ import (
 	"github.com/BorysSerbyn/autonomator/core/internal/said"
 
 	"github.com/BorysSerbyn/autonomator/core/internal/hooks"
+	"github.com/BorysSerbyn/autonomator/core/internal/installation"
 	"github.com/BorysSerbyn/autonomator/core/internal/programs"
 	"github.com/BorysSerbyn/autonomator/core/internal/prompts"
 	"github.com/BorysSerbyn/autonomator/core/internal/templates"
@@ -19,7 +20,7 @@ type hookStore struct{ place }
 var Hooks Store = &hookStore{place{name: automationsDir, dir: Layout.Automations,
 	descFiles: func(r userfiles.Readers) []string { return r.HookFiles }}}
 
-func (s *hookStore) load(l Layout) ([]Installation, []Broken, error) {
+func (s *hookStore) load(l Layout) ([]Installation, []installation.Broken, error) {
 	f, err := read.Hooks(l.Automations())
 	if err != nil {
 		return nil, nil, err
@@ -28,23 +29,19 @@ func (s *hookStore) load(l Layout) ([]Installation, []Broken, error) {
 	for _, h := range f.Hooks {
 		out = append(out, automationOf(h, f.Partials))
 	}
-	var broken []Broken
-	for _, b := range f.Broken {
-		broken = append(broken, Broken{Name: b.Name, Path: b.Path, Err: b.Err, stored: b.Stored})
-	}
-	return out, broken, nil
+	return out, f.Broken, nil
 }
 
 func (a *App) stored(name string) (hooks.Stored, string, bool) {
 	all, broken, _ := a.installed(Hooks)
 	for _, x := range all {
 		if x.Name() == name {
-			return x.(*Automation).r.Stored, x.Path(), true
+			return x.(*Automation).Stored, x.Path(), true
 		}
 	}
 	for _, b := range broken {
 		if b.Name == name {
-			return b.stored, b.Path, true
+			return read.BrokenHooks, b.Path, true
 		}
 	}
 	return hooks.Stored{}, "", false
@@ -82,7 +79,7 @@ func (s *hookStore) forget(a *App, name string) error { return a.Memories().Forg
 func (s *hookStore) deleted(a *App, name string) said.Text {
 	st, path, _ := a.stored(name)
 	switch x, err := a.Runnable(name); {
-	case err == nil && x.On() != nil:
+	case err == nil && x.On != nil:
 		return said.T("Deleted the ", said.NounOf(st.Section), " "+name+" and its settings.")
 	case filepath.Ext(path) == prompts.Ext:
 		return said.T("Deleted " + name + " (" + path + ") and its settings.")
@@ -103,12 +100,12 @@ func (a *App) AddedText(x *Automation, path string) said.Text {
 	name := x.Name()
 	turnOn := said.Cmd(Hooks.Name(), "trust", name, "--resume")
 	switch {
-	case x.On() != nil:
+	case x.On != nil:
 		return said.F("Added the %s %s (%s), off and not trusted. It runs when %s.\nTurn it on (trust it, and listen): %s",
-			said.NounOf(x.Section()), name, path, a.LabeledOn(*x.On()).String(), turnOn)
-	case x.Program() != nil:
+			said.NounOf(x.Section()), name, path, a.LabeledOn(*x.On).String(), turnOn)
+	case x.Program != nil:
 		return said.F("Added the program %s (%s), paused and not trusted: it runs only once you trust it, dry runs too.\n"+
-			"Turn it on (trust it and run it on its schedule): %s", name, x.Program().Executable, turnOn)
+			"Turn it on (trust it and run it on its schedule): %s", name, x.Program.Executable, turnOn)
 	}
 	return said.F("Added %s (%s), paused and not trusted.\nTry it: %s\nTurn it on (trust it, and what it depends on): %s",
 		name, path, said.Cmd("run", name, "--dry-run"), turnOn)
@@ -123,14 +120,16 @@ func (s *hookStore) Read(t *templates.Template, path, text string) error {
 		return err
 	}
 	t.Form, t.Kind = s, templateKind(r)
-	t.Describe(r.Description)
+	t.Describe(r.Description())
 	t.Model = r.Prompt != nil
 	if r.On != nil {
 		t.On = r.On.Type
-		t.Brings(Streams.Noun(), r.On.Stream)
+		if !builtIn(r.On.Stream) {
+			t.Brings(Streams.Noun(), r.On.Stream)
+		}
 	}
 	if r.Program != nil {
-		t.Executables = []string{programs.ExecutableBeside(path, text)}
+		t.Executables = []string{programs.Beside(path, r.Program.Executable)}
 		t.Brings(Apps.Noun(), templates.AppNames(*r.Program)...)
 	}
 	return nil

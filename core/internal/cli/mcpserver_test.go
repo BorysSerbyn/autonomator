@@ -433,12 +433,6 @@ func TestPluginConnectsToTheApp(t *testing.T) {
 
 const osAnswersEnv = "PA_TEST_PERMISSIONS"
 
-func osAnswers(t *testing.T, found map[string]permissions.Status) {
-	raw, err := json.Marshal(found)
-	must(t, err)
-	t.Setenv(osAnswersEnv, string(raw))
-}
-
 func printPermissionsProbe() {
 	var found map[string]permissions.Status
 	if json.Unmarshal([]byte(os.Getenv(osAnswersEnv)), &found) != nil {

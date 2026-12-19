@@ -28,6 +28,7 @@ import (
 	"github.com/BorysSerbyn/autonomator/core/internal/prompts"
 	"github.com/BorysSerbyn/autonomator/core/internal/runstatus"
 	"github.com/BorysSerbyn/autonomator/core/internal/secrets"
+	"github.com/BorysSerbyn/autonomator/core/internal/streams"
 	"github.com/BorysSerbyn/autonomator/core/internal/templates"
 	"github.com/BorysSerbyn/autonomator/core/internal/trust"
 )
@@ -98,8 +99,8 @@ func TestAnAppNamingItsProcessGetsARunningScriptAndStaysTrusted(t *testing.T) {
 		t.Fatal(err)
 	}
 	script, _ := os.ReadFile(d.Running)
-	if d.Source != "description: Photos\nrunning: ./running\nstart: ./start\nstop: ./stop\n" || !strings.Contains(string(script), "pgrep -x 'Photos'") {
-		t.Fatalf("not turned into a running script: %q, %q", d.Source, script)
+	if d.Source() != "description: Photos\nrunning: ./running\nstart: ./start\nstop: ./stop\n" || !strings.Contains(string(script), "pgrep -x 'Photos'") {
+		t.Fatalf("not turned into a running script: %q, %q", d.Source(), script)
 	}
 	if v := ok(a.AppView("photos"))(t); !v.Trusted {
 		t.Fatalf("no longer trusted: %+v", v)
@@ -439,7 +440,7 @@ func TestA660HookNamedPromptsKeepsItsNameWhenItMovesOnARetry(t *testing.T) {
 		t.Fatal(err)
 	}
 	a = a.reloaded(t)
-	if x, err := a.Runnable("prompts"); err != nil || x.On() == nil {
+	if x, err := a.Runnable("prompts"); err != nil || x.On == nil {
 		t.Fatalf("the hook prompts isn't there after the retry: %v (left: %q)", err, a.Layout.LeftAsIs())
 	}
 	if _, err := a.Runnable("hook"); err == nil || len(a.Layout.LeftAsIs()) != 0 {
@@ -617,5 +618,37 @@ func TestTheDaemonMovesGapMarksLeftForItIntoWhatItHolds(t *testing.T) {
 	}
 	if m := n.marked(); exists(dismissed) || len(m.Dismissed) != 2 || len(a.Layout.LeftAsIs()) != 0 {
 		t.Fatalf("file left %v, held %+v, left %q", exists(dismissed), m, a.Layout.LeftAsIs())
+	}
+}
+
+func TestTheShippedAppEventsStreamGivesWayToTheBuiltInOneAndAStreamOfMineStays(t *testing.T) {
+	a := testApp(t)
+	shipped, mine := filepath.Join(a.Layout.Streams(), formerAppEvents), filepath.Join(t.TempDir(), formerAppEvents)
+	for _, dir := range []string{shipped, mine} {
+		writeFile(t, filepath.Join(dir, "stream.yaml"), "executable: ./events\nmode: live\n")
+	}
+	writeFile(t, filepath.Join(shipped, "events"), formerAppEventsScript)
+	writeFile(t, filepath.Join(mine, "events"), "#!/bin/sh\nexec mine\n")
+	if err := a.installStore().Set(formerAppEvents, installs.Record{Template: formerAppEvents}); err != nil {
+		t.Fatal(err)
+	}
+	writeFile(t, a.Layout.StreamState(), `{"version": 1, "streams": {"app-events": {"cursor": "c", "seen": {"n": "2026-12-18T09:00:00Z"}, "error": "unknown command", "errorAt": "2026-12-18T09:00:00Z"}}}`)
+	a = a.asIfEarlier(t)
+	if _, broken, _ := a.Streams(); exists(shipped) || len(broken) != 0 {
+		t.Fatalf("left %v, broken %+v", exists(shipped), broken)
+	}
+	if f, err := a.installStore().Load(); err != nil || len(f.Installs) != 0 {
+		t.Fatalf("its install record: %+v %v", f, err)
+	}
+	if st, err := streams.LoadState(a.Layout.StreamState()); err != nil || st.Of(formerAppEvents).Error != "" || st.Of(formerAppEvents).Cursor != "c" || len(st.Of(formerAppEvents).Seen) != 1 {
+		t.Fatalf("its state: %+v %v", st.Of(formerAppEvents), err)
+	}
+
+	if err := os.Rename(mine, shipped); err != nil {
+		t.Fatal(err)
+	}
+	a = a.asIfEarlier(t)
+	if found, err := a.FindStream(formerAppEvents); !exists(shipped) || err != nil || a.hearsBuiltIn(found.Name()) {
+		t.Fatalf("a stream of mine: left %v, %v", exists(shipped), err)
 	}
 }

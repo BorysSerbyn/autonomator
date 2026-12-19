@@ -17,6 +17,7 @@ import (
 
 	"github.com/BorysSerbyn/autonomator/core/internal/said"
 
+	"github.com/BorysSerbyn/autonomator/core/internal/installation"
 	"github.com/BorysSerbyn/autonomator/core/internal/names"
 
 	"github.com/google/dotprompt/go/dotprompt"
@@ -36,20 +37,21 @@ const (
 )
 
 type Prompt struct {
-	Name             string
-	Path             string
-	Servers          []string
-	Tools            []string
-	Model            string
-	Description      string
-	File             map[string]any
-	Params           []Param
-	Platforms        []string
-	Backends         []string
+	Servers   []string
+	Tools     []string
+	Model     string
+	Params    []Param
+	Platforms []string
+	Backends  []string
+	Plugins   map[string]any
+	Outcome   llm.Contract
+}
+
+type Definition struct {
+	installation.File
+	Prompt
+	Values           map[string]any
 	Version, Changes string
-	Plugins          map[string]any
-	Outcome          llm.Contract
-	Source           string
 }
 
 var TriggerKeys = []string{"on", "batch"}
@@ -124,18 +126,10 @@ func (r Prompt) Supports(backend string) bool {
 	return backend != llm.NoBackend && (len(r.Backends) == 0 || slices.Contains(r.Backends, backend))
 }
 
-type FileError struct {
-	Path string
-	Err  error
-}
-
-func (e *FileError) Error() string { return fmt.Sprintf("%s: %v", e.Path, e.Err) }
-func (e *FileError) Unwrap() error { return e.Err }
-
 type Set struct {
-	Prompts  []Prompt
+	Prompts  []Definition
 	Partials map[string]string
-	Errors   []*FileError
+	Broken   []installation.Broken
 }
 
 func Load(dir string) (*Set, error) {
@@ -154,7 +148,9 @@ func Load(dir string) (*Set, error) {
 		}
 		path := filepath.Join(dir, file)
 		stem := strings.TrimSuffix(file, Ext)
-		fail := func(err error) { set.Errors = append(set.Errors, &FileError{Path: path, Err: err}) }
+		fail := func(err error) {
+			set.Broken = append(set.Broken, installation.Broken{Name: stem, Path: path, Err: err})
+		}
 
 		if name, ok := strings.CutPrefix(stem, partialPrefix); ok {
 			src, err := loadPartial(path, name)
@@ -172,29 +168,29 @@ func Load(dir string) (*Set, error) {
 		}
 		set.Prompts = append(set.Prompts, r)
 	}
-	sort.Slice(set.Prompts, func(i, j int) bool { return set.Prompts[i].Name < set.Prompts[j].Name })
+	sort.Slice(set.Prompts, func(i, j int) bool { return set.Prompts[i].Name() < set.Prompts[j].Name() })
 	return set, nil
 }
 
-func (s *Set) Find(name string) (Prompt, error) {
+func (s *Set) Find(name string) (Definition, error) {
 	for _, r := range s.Prompts {
-		if r.Name == name {
+		if r.Name() == name {
 			return r, nil
 		}
 	}
-	for _, e := range s.Errors {
-		if filepath.Base(e.Path) == name+Ext {
-			return Prompt{}, e
+	for _, b := range s.Broken {
+		if b.Name == name {
+			return Definition{}, b
 		}
 	}
 	names := make([]string, 0, len(s.Prompts))
 	for _, r := range s.Prompts {
-		names = append(names, r.Name)
+		names = append(names, r.Name())
 	}
 	if len(names) == 0 {
-		return Prompt{}, said.Errorf("no %s %q: there are none installed", said.NounOf(""), name)
+		return Definition{}, said.Errorf("no %s %q: there are none installed", said.NounOf(""), name)
 	}
-	return Prompt{}, said.Errorf("no %s %q (have: %s)", said.NounOf(""), name, strings.Join(names, ", "))
+	return Definition{}, said.Errorf("no %s %q (have: %s)", said.NounOf(""), name, strings.Join(names, ", "))
 }
 
 func loadPartial(path, name string) (string, error) {
@@ -208,27 +204,27 @@ func loadPartial(path, name string) (string, error) {
 	return string(b), err
 }
 
-func parse(path, name string) (Prompt, error) {
+func parse(path, name string) (Definition, error) {
 	if !names.Valid(name) {
-		return Prompt{}, said.Errorf("%s names are lowercase letters, digits and dashes (variants like name.variant.prompt aren't supported)", said.NounOf(""))
+		return Definition{}, said.Errorf("%s names are lowercase letters, digits and dashes (variants like name.variant.prompt aren't supported)", said.NounOf(""))
 	}
 	raw, err := os.ReadFile(path)
 	if err != nil {
-		return Prompt{}, err
+		return Definition{}, err
 	}
 	return parseSource(path, name, raw)
 }
 
-func parseSource(path, name string, raw []byte) (Prompt, error) {
+func parseSource(path, name string, raw []byte) (Definition, error) {
 	if err := checkFrontmatter(raw); err != nil {
-		return Prompt{}, err
+		return Definition{}, err
 	}
 	doc, err := dotprompt.ParseDocument(string(raw))
 	if err != nil {
-		return Prompt{}, err
+		return Definition{}, err
 	}
 	if _, nested := doc.Raw[Namespace]; nested {
-		return Prompt{}, fmt.Errorf("write %s fields as dotted keys (%s.servers: [...]), not a nested %s: block", Namespace, Namespace, Namespace)
+		return Definition{}, fmt.Errorf("write %s fields as dotted keys (%s.servers: [...]), not a nested %s: block", Namespace, Namespace, Namespace)
 	}
 	ext := doc.Ext[Namespace]
 	plugins := map[string]any{}
@@ -251,7 +247,7 @@ func parseSource(path, name string, raw []byte) (Prompt, error) {
 				on[field] = v
 			}
 			if _, dup := ext["on"]; dup {
-				return Prompt{}, fmt.Errorf("%s.on is written twice", Namespace)
+				return Definition{}, fmt.Errorf("%s.on is written twice", Namespace)
 			}
 			if ext == nil {
 				ext = map[string]any{}
@@ -259,7 +255,7 @@ func parseSource(path, name string, raw []byte) (Prompt, error) {
 			ext["on"] = on
 		case strings.HasPrefix(ns, Namespace+"."):
 			for field := range entries {
-				return Prompt{}, fmt.Errorf("%s.* fields: unknown field %q", Namespace, strings.TrimPrefix(ns, Namespace+".")+"."+field)
+				return Definition{}, fmt.Errorf("%s.* fields: unknown field %q", Namespace, strings.TrimPrefix(ns, Namespace+".")+"."+field)
 			}
 		}
 	}
@@ -273,7 +269,7 @@ func parseSource(path, name string, raw []byte) (Prompt, error) {
 	for _, n := range TriggerKeys {
 		fields[n] = true
 	}
-	file := map[string]any{}
+	values := map[string]any{}
 	var servers, platforms, backends []string
 	var version, changes string
 	var params []Param
@@ -282,7 +278,7 @@ func parseSource(path, name string, raw []byte) (Prompt, error) {
 		case k == "version" || k == "changes":
 			text, ok := v.(string)
 			if !ok || strings.TrimSpace(text) == "" {
-				return Prompt{}, fmt.Errorf("%s.%s: want text (quote a version: \"1.2.0\")", Namespace, k)
+				return Definition{}, fmt.Errorf("%s.%s: want text (quote a version: \"1.2.0\")", Namespace, k)
 			}
 			if k == "version" {
 				version = strings.TrimSpace(text)
@@ -293,14 +289,14 @@ func parseSource(path, name string, raw []byte) (Prompt, error) {
 			if err := decodeStrict(map[string]any{"servers": v}, &struct {
 				Servers *[]string `json:"servers"`
 			}{&servers}); err != nil {
-				return Prompt{}, fmt.Errorf("%s.servers: %w", Namespace, err)
+				return Definition{}, fmt.Errorf("%s.servers: %w", Namespace, err)
 			}
 		case k == "parameters":
 			var written []paramInput
 			if err := decodeStrict(map[string]any{"p": v}, &struct {
 				P *[]paramInput `json:"p"`
 			}{&written}); err != nil {
-				return Prompt{}, fmt.Errorf("%s.parameters: %w", Namespace, err)
+				return Definition{}, fmt.Errorf("%s.parameters: %w", Namespace, err)
 			}
 			for _, in := range written {
 				params = append(params, Param{Name: in.Name, Type: in.Type, Default: in.Default, Description: in.Description, Enum: in.Enum})
@@ -308,79 +304,75 @@ func parseSource(path, name string, raw []byte) (Prompt, error) {
 		case k == "plugins":
 			m, ok := v.(map[string]any)
 			if !ok {
-				return Prompt{}, fmt.Errorf("%s.plugins: want a section per plugin (%s.plugins.<name>: ...)", Namespace, Namespace)
+				return Definition{}, fmt.Errorf("%s.plugins: want a section per plugin (%s.plugins.<name>: ...)", Namespace, Namespace)
 			}
 			for name, section := range m {
 				if _, dup := plugins[name]; dup {
-					return Prompt{}, fmt.Errorf("%s.plugins.%s is written twice", Namespace, name)
+					return Definition{}, fmt.Errorf("%s.plugins.%s is written twice", Namespace, name)
 				}
 				plugins[name] = section
 			}
 		case k == "outcome":
 			m, ok := v.(map[string]any)
 			if !ok {
-				return Prompt{}, fmt.Errorf("%s.outcome: want a section (done, nothingToDo, writes)", Namespace)
+				return Definition{}, fmt.Errorf("%s.outcome: want a section (done, nothingToDo, writes)", Namespace)
 			}
 			if outcome != nil {
-				return Prompt{}, fmt.Errorf("%s.outcome is written twice", Namespace)
+				return Definition{}, fmt.Errorf("%s.outcome is written twice", Namespace)
 			}
 			outcome = m
 		case k == "platforms":
 			if err := decodeStrict(map[string]any{"p": v}, &struct {
 				P *[]string `json:"p"`
 			}{&platforms}); err != nil {
-				return Prompt{}, fmt.Errorf("%s.platforms: %w", Namespace, err)
+				return Definition{}, fmt.Errorf("%s.platforms: %w", Namespace, err)
 			}
 		case k == "backends":
 			if err := decodeStrict(map[string]any{"b": v}, &struct {
 				B *[]string `json:"b"`
 			}{&backends}); err != nil {
-				return Prompt{}, fmt.Errorf("%s.backends: %w", Namespace, err)
+				return Definition{}, fmt.Errorf("%s.backends: %w", Namespace, err)
 			}
 		case k == "permissions":
-			return Prompt{}, fmt.Errorf("a prompt has no %s.permissions: it needs what the plugins in %s.servers declare (their plugin.yaml, config entry or Go plugin), shown when it's reviewed", Namespace, Namespace)
+			return Definition{}, fmt.Errorf("a prompt has no %s.permissions: it needs what the plugins in %s.servers declare (their plugin.yaml, config entry or Go plugin), shown when it's reviewed", Namespace, Namespace)
 		case fields[k]:
-			file[k] = v
+			values[k] = v
 		default:
-			return Prompt{}, fmt.Errorf("%s.* fields: unknown field %q", Namespace, k)
+			return Definition{}, fmt.Errorf("%s.* fields: unknown field %q", Namespace, k)
 		}
 	}
 	if len(servers) == 0 && len(doc.Tools) > 0 {
-		return Prompt{}, fmt.Errorf("lists tools but no %s.servers", Namespace)
+		return Definition{}, fmt.Errorf("lists tools but no %s.servers", Namespace)
 	}
 	if err := llm.CheckToolNames(servers, doc.Tools); err != nil {
-		return Prompt{}, fmt.Errorf("tools: %w", err)
+		return Definition{}, fmt.Errorf("tools: %w", err)
 	}
 	contract, err := parseOutcome(outcome, doc.Tools)
 	if err != nil {
-		return Prompt{}, err
+		return Definition{}, err
 	}
-	r := Prompt{
-		Name: name, Path: path, Servers: servers, Tools: doc.Tools, Model: doc.Model, Description: doc.Description,
-		File: file, Params: params, Platforms: platforms, Backends: backends, Version: version, Changes: changes,
-		Source: string(raw), Outcome: contract,
-	}
+	r := Prompt{Servers: servers, Tools: doc.Tools, Model: doc.Model, Params: params, Platforms: platforms, Backends: backends, Outcome: contract}
 	if len(plugins) > 0 {
 		r.Plugins = plugins
 	}
 	if _, err := CheckParams(params); err != nil {
-		return Prompt{}, err
+		return Definition{}, err
 	}
 	for name := range plugins {
 		if !slices.Contains(servers, name) {
-			return Prompt{}, fmt.Errorf("%s.plugins.%s: %s isn't one of %s.servers", Namespace, name, name, Namespace)
+			return Definition{}, fmt.Errorf("%s.plugins.%s: %s isn't one of %s.servers", Namespace, name, name, Namespace)
 		}
 	}
 	for _, p := range platforms {
 		if !slices.Contains(Platforms, p) {
-			return Prompt{}, fmt.Errorf("%s.platforms: unknown platform %q (want %s)", Namespace, p, strings.Join(Platforms, " or "))
+			return Definition{}, fmt.Errorf("%s.platforms: unknown platform %q (want %s)", Namespace, p, strings.Join(Platforms, " or "))
 		}
 	}
 	if def, ok := settings.Lookup("llm.backend"); ok {
 		var named []string
 		for _, b := range backends {
 			if !slices.Contains(def.Enum, b) {
-				return Prompt{}, fmt.Errorf("%s.backends: unknown backend %q (want %s)", Namespace, b, strings.Join(def.Enum, " or "))
+				return Definition{}, fmt.Errorf("%s.backends: unknown backend %q (want %s)", Namespace, b, strings.Join(def.Enum, " or "))
 			}
 			if !slices.Contains(named, b) {
 				named = append(named, b)
@@ -388,7 +380,7 @@ func parseSource(path, name string, raw []byte) (Prompt, error) {
 		}
 		r.Backends = named
 	}
-	return r, nil
+	return Definition{File: installation.NewFile(name, path, doc.Description, string(raw)), Prompt: r, Values: values, Version: version, Changes: changes}, nil
 }
 
 func parseOutcome(m map[string]any, tools []string) (llm.Contract, error) {
@@ -527,12 +519,12 @@ func (s *Set) PromptPartials(memories string) map[string]string {
 	return out
 }
 
-func Parse(path, name, source string) (Prompt, error) {
+func Parse(path, name, source string) (Definition, error) {
 	if !names.Valid(name) {
-		return Prompt{}, said.Errorf("%q can't name a %s: lowercase letters, digits and dashes", name, said.NounOf(""))
+		return Definition{}, said.Errorf("%q can't name a %s: lowercase letters, digits and dashes", name, said.NounOf(""))
 	}
 	if strings.TrimSpace(source) == "" {
-		return Prompt{}, errors.New("the prompt is empty")
+		return Definition{}, errors.New("the prompt is empty")
 	}
 	return parseSource(path, name, []byte(source))
 }
