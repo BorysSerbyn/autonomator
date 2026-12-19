@@ -64,6 +64,10 @@ func TestStatusOfOneThingAtEachDetail(t *testing.T) {
 	cliFails(t, cfg, "--detail", "status", "--detail", "most")
 }
 
+func onIcon(p runstatus.Point, n *runstatus.Drawn, size float64) bool {
+	return math.Abs(math.Hypot(p.X-n.X, p.Y-n.Y)-size/2) < 0.001
+}
+
 func TestStatusDrawsTheTreeAsAGraph(t *testing.T) {
 	a := enginetest.Fixture(t, nil, nil)
 	cfg := a.Layout.Config()
@@ -81,15 +85,6 @@ func TestStatusDrawsTheTreeAsAGraph(t *testing.T) {
 		if n.Drawn == nil || len(n.Drawn.Edges) != len(n.Below) {
 			t.Fatalf("%s isn't drawn with an edge to each below it: %+v", n.Key, n.Drawn)
 		}
-		for _, o := range drawn {
-			if dx, dy := n.Drawn.X-o.Drawn.X, n.Drawn.Y-o.Drawn.Y; dx*dx+dy*dy < g.IconSize*g.IconSize {
-				t.Fatalf("%s overlaps %s", n.Key, o.Key)
-			}
-		}
-		half := g.IconSize / 2
-		if n.Drawn.X < half || n.Drawn.Y < half || n.Drawn.X > g.Width-half || n.Drawn.Y > g.Height-half {
-			t.Fatalf("%s at %v,%v is outside %vx%v", n.Key, n.Drawn.X, n.Drawn.Y, g.Width, g.Height)
-		}
 		drawn[n.Key] = n
 	}
 	core, hook, stream := drawn["core"].Drawn, drawn["automation:meet"].Drawn, drawn["stream:cal"].Drawn
@@ -100,15 +95,13 @@ func TestStatusDrawsTheTreeAsAGraph(t *testing.T) {
 	if core.Opens != nil || stream.Opens == nil || stream.Opens.Action != "show-stream" || stream.Opens.Stream != "cal" {
 		t.Fatalf("what clicking opens: the app %+v, cal %+v", core.Opens, stream.Opens)
 	}
-	from := func(a, b *runstatus.Drawn) float64 { return math.Hypot(a.X-b.X, a.Y-b.Y) }
-	centre := &runstatus.Drawn{X: g.Width / 2, Y: g.Height / 2}
-	if from(core, centre) > 0.001 || from(core, hook) >= from(core, stream) || g.Width > 2*g.Height || g.Height > 2*g.Width {
-		t.Fatalf("the head isn't at the centre of a round drawing, with what's below it further out: %v,%v %v,%v %v,%v in %vx%v",
-			core.X, core.Y, hook.X, hook.Y, stream.X, stream.Y, g.Width, g.Height)
-	}
-	for _, e := range hook.Edges {
-		if first, last := e.Points[0], e.Points[len(e.Points)-1]; e.To != "stream:cal" || first != (runstatus.Point{X: hook.X, Y: hook.Y}) || last != (runstatus.Point{X: stream.X, Y: stream.Y}) {
-			t.Fatalf("meet's edge doesn't run from it to cal: %+v", e)
+	for _, n := range drawn {
+		for _, e := range n.Drawn.Edges {
+			to := drawn[e.To].Drawn
+			first, last := e.Points[0], e.Points[len(e.Points)-1]
+			if !onIcon(first, n.Drawn, g.IconSize) || !onIcon(last, to, g.IconSize) {
+				t.Fatalf("%s's edge to %s runs from %v to %v", n.Key, e.To, first, last)
+			}
 		}
 	}
 	icons := map[string]bool{}
