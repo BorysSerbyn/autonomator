@@ -12,7 +12,8 @@ func init() {
 		&ranRun{}, &ranEnded{}, &dismissedGaps{}, &backfilled{}, &cameDue{}, &catchingUp{}, &trusted{}, &forgotten{}, &notified{}, &delivered{}, &notificationsPruned{}, &appClosed{}, &appOpenFailed{}, &releaseRead{}, &wokeUp{}, &pausedPastRate{}, &remembered{}, &dismissedStreamError{},
 		&stopAct{}, &catchUpAct{}, &permissionAct{}, &runAct{}, &appOpenAct{}, &pluginAppsAct{}, &pluginsCheckAct{}, &hooksCheckAct{}, &toolsAct{}, &acknowledgeAct{}, &usageAct{}}
 	toolsByDaemon = askTools
-	alwaysHeld = []func(g *graph){func(g *graph) { g.hold(&appNode{}) }, func(g *graph) { g.hold(newMCPConnection()) }, func(g *graph) { g.hold(newUpdating()) }, (*graph).holdPermissions, (*graph).holdSignIns, (*graph).holdPlugins, (*graph).holdRemotes, (*graph).holdReactors}
+	catchUpOf = func(name string) Runner { return catchUpAction{name} }
+	alwaysHeld = []func(g *graph){func(g *graph) { g.hold(&appNode{}) }, func(g *graph) { g.hold(newMCPConnection()) }, func(g *graph) { g.hold(newAppUpdate()) }, func(g *graph) { g.hold(newRunHistory()) }, (*graph).holdPermissions, (*graph).holdSignIns, (*graph).holdPlugins, (*graph).holdRemotes, (*graph).holdReactors}
 	onLoad = []func(a *App){func(a *App) { _ = a.Layout.migrateOnce(a.Plugins.Secrets, nil) }, func(a *App) { a.Plugins.OpenApps = a.openAppsOf }}
 	whyNotEditable = Layout.migratedByNewer
 	forgetters = []forgetter{forgetDependents, forgetInstall, forgetSettings, forgetTrust, forgetSecrets, forgetOwn}

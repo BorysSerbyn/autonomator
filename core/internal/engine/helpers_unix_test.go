@@ -53,7 +53,7 @@ func judgingOnChange(t *testing.T, a *App) {
 			return
 		}
 		heard := occurrence.Observed{ID: now.String(), Type: "status", At: now, Data: data}
-		for _, r := range installed[*reactor](g) {
+		for _, r := range installed[*statusReactor](g) {
 			r.hook.action().Run(context.Background(), a, dispatch.Due{Occurrence: occurrence.Of(r.hook.Name, occurrence.OnEvent, heard)}, func(runstatus.Run) {})
 		}
 	}, nil, nil)

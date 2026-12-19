@@ -7,9 +7,11 @@ import (
 	"time"
 
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/dispatch"
+	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/problem"
 	"github.com/BorysSerbyn/autonomator/core/internal/hooks"
 	"github.com/BorysSerbyn/autonomator/core/internal/occurrence"
 	"github.com/BorysSerbyn/autonomator/core/internal/runstatus"
+	"github.com/BorysSerbyn/autonomator/core/internal/said"
 )
 
 type Hook struct {
@@ -120,4 +122,19 @@ func (h *Hook) until(ctx context.Context, done func() bool) {
 		case <-ended:
 		}
 	}
+}
+
+func failedRun(h *Hook, severity problem.Severity) []problem.Problem {
+	if run := h.LastRun(); run != nil && run.Outcome == runstatus.OutcomeFailed {
+		return []problem.Problem{{What: said.T("can't " + h.Name + ": " + run.Reason), Severity: severity}}
+	}
+	return nil
+}
+
+func onStream(stream string) Trigger {
+	return Trigger{On: &hooks.On{Stream: stream}, Trigger: occurrence.Trigger{Staleness: dispatch.NeverStale, Batch: true}}
+}
+
+func every(name string, d time.Duration, action Runner) *Hook {
+	return newHook(name, Trigger{Trigger: occurrence.Trigger{Schedule: occurrence.Schedule("@every " + d.String()), Staleness: d, Batch: true}}, action, false)
 }

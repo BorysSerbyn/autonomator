@@ -90,7 +90,6 @@ func TestUpdatesInstallThemselves(t *testing.T) {
 
 func TestAnUpdateThatFailedOrDiedNeedsAttention(t *testing.T) {
 	a := testApp(t)
-	a.graph.choring()
 	origVersion := product.Version
 	t.Cleanup(func() { product.Version = origVersion })
 	product.Version = "1.0.0"

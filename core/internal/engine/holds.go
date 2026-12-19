@@ -6,7 +6,6 @@ import (
 	"fmt"
 	"slices"
 	"strings"
-	"time"
 
 	"github.com/BorysSerbyn/autonomator/core/internal/said"
 
@@ -61,8 +60,6 @@ func (a *App) hold(ctx context.Context, name string, c claim) (func(), error) {
 	}, nil
 }
 
-var reopenRetry = 5 * time.Minute
-
 func (a *App) reopenUnheld(ctx context.Context, name string) []string {
 	if by := a.claimsOn(name).Holders(); len(by) > 0 {
 		return by
@@ -85,7 +82,7 @@ func (a *App) reopenUnheld(ctx context.Context, name string) []string {
 		forget()
 		return nil
 	}
-	if failed := e.openFailed.Load(); failed != nil && time.Since(failed.At) < reopenRetry {
+	if e.retryLater() {
 		return nil
 	}
 	if a.openApp(ctx, name) == nil {
@@ -106,18 +103,6 @@ func openWhy(name string, err error) said.Text {
 		text = "it " + rest
 	}
 	return said.T(text)
-}
-
-func recoverHolds(ctx context.Context, a *App) error {
-	for _, e := range a.graph.closedApps() {
-		unguard, ok := a.claimsOn(e.name).TryGuard()
-		if !ok {
-			continue
-		}
-		a.reopenUnheld(ctx, e.name)
-		unguard()
-	}
-	return nil
 }
 
 func (a *App) quitApp(ctx context.Context, name string) error {
@@ -177,7 +162,7 @@ type appClosed struct {
 }
 
 func (c *appClosed) Apply(g *graph) error {
-	keep(g, &ExternalApp{name: c.Name}).closed.Store(c.Closed)
+	keep(g, newExternalApp(c.Name)).closed.Store(c.Closed)
 	return nil
 }
 
@@ -190,7 +175,7 @@ func (a *App) changeClosed(name string, closed *closedApp) {
 func (a *App) closedRecord(name string) *closedApp { return a.graph.externalApp(name).closed.Load() }
 
 func (g *graph) externalApp(name string) *ExternalApp {
-	e, _ := known(g, &ExternalApp{name: name})
+	e, _ := known(g, newExternalApp(name))
 	return e
 }
 

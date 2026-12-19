@@ -8,12 +8,16 @@ import (
 	"time"
 )
 
-var logging sync.Mutex
+var (
+	logging sync.Mutex
+	capping cappedLog
+)
 
 func logf(format string, args ...any) {
 	logging.Lock()
 	defer logging.Unlock()
 	fmt.Fprintf(os.Stderr, "%s %s\n", time.Now().Format("2006-01-02 15:04:05"), fmt.Sprintf(format, args...))
+	capping.wrote()
 }
 
 type logWriter struct{ hook string }

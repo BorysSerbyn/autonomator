@@ -26,7 +26,7 @@ func appRecordsInState(a *App, _ secrets.Store) error {
 		if err != nil {
 			continue
 		}
-		n := keep(g, &ExternalApp{name: e.Name()})
+		n := keep(g, newExternalApp(e.Name()))
 		n.closed.CompareAndSwap(nil, &closedApp{WasRunning: string(raw) == "was running"})
 		failed := filepath.Join(dir, e.Name(), "reopen-failed")
 		if info, err := os.Stat(failed); err == nil {

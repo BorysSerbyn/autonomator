@@ -178,7 +178,7 @@ func declared(list []pluginapi.Dependency, needed func(tools []string) bool) Dep
 		case d.Server != "":
 			ds.Add(&Plugin{name: d.Server}, false)
 		default:
-			ds.Add(&ExternalApp{name: d.App}, d.TurnedOff)
+			ds.Add(newExternalApp(d.App), d.TurnedOff)
 		}
 	}
 	return ds

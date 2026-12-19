@@ -1,4 +1,4 @@
-app: app.go livegraph.go layout.go server.go backend.go logf.go
+app: app.go livegraph.go layout.go server.go backend.go
 usage: usage.go
 installations: installation.go add.go settingsfile.go installationsgatherer.go
 user files: userfiles.go
@@ -8,7 +8,7 @@ the app's own hooks: ownhooks.go
 the app's own streams: ownstreams.go pinging.go
 hooks by name: hooknamed.go
 gatherers: gatherers.go
-chores: chores.go
+run history: runhistory.go
 reactors: reacting.go
 MCP connection: mcpconnection.go
 saved state: statechanges.go savedstate.go
@@ -38,7 +38,7 @@ update: update.go autoupdate.go updatedetach_*.go
 review: review.go
 
 reports: reports.go
-the daemon's log: daemonlog.go daemonlog_*.go
+the daemon's log: logf.go daemonlog.go daemonlog_*.go
 asking the daemon: asking.go runasking.go
 dialling the daemon: dialing.go
 memories: memories.go

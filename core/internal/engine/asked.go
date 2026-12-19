@@ -102,7 +102,6 @@ func (p *pipeline) catchUp(name string, backfill []time.Time) error {
 	if err := a.addBackfilled(x, backfill); err != nil {
 		return err
 	}
-	n.catchUp.swap(Trigger{}, catchUpAction{name}, false)
 	p.runNow(p.ctx, n.catchUp)
 	return nil
 }

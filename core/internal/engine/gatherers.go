@@ -19,14 +19,10 @@ import (
 	"github.com/BorysSerbyn/autonomator/core/internal/streams"
 )
 
-func newGatherer(h *Hook) *ownedHook { return &ownedHook{hook: h, gathers: true} }
-
 func (top *appNode) gatheringHooks() []*Hook {
-	var out []*Hook
-	for _, n := range top.owned {
-		if g, ok := n.(*ownedHook); ok && g.gathers {
-			out = append(out, g.hook)
-		}
+	out := make([]*Hook, len(top.gatherers))
+	for i, n := range top.gatherers {
+		out[i] = n.hook
 	}
 	return out
 }
@@ -37,6 +33,7 @@ const (
 	readingStreams       = "read the streams"
 	readingClock         = "read the clock"
 	readingLoginPath     = "read the login shell's PATH"
+	readingWakes         = "read the wakes"
 	checkingPermissions  = "check permissions"
 	checkingSignIns      = "check sign-ins"
 	checkingMCPServers   = "check MCP servers"
@@ -56,14 +53,15 @@ const askedCheck = "check.asked"
 func (g *graph) gathering(l Layout, load func() error) *graph {
 	checking := func(what string, d time.Duration, action Runner) *Hook { return every("check "+what, d, action) }
 	top := g.top()
-	watching, updateWatch := watchingInstallations(l), watchingUpdate(l)
-	top.streams = []streams.Run{watching, updateWatch}
-	top.owned = []hookOwner{
-		&ownedHook{hook: newHook(readingInstallations, Trigger{On: &hooks.On{Stream: watching.Stream.Name}, Trigger: occurrence.Trigger{Staleness: dispatch.NeverStale, Batch: true}}, task(func(context.Context, *App) error { return load() }), false), gathers: true, severity: problem.Error},
+	watching, updateWatch, wakes := watchingInstallations(l), watchingUpdate(l), watchingWakes()
+	top.streams = []streams.Run{watching, updateWatch, wakes}
+	top.gatherers = []*gatherer{
+		{hook: newHook(readingInstallations, onStream(watching.Stream.Name), task(func(context.Context, *App) error { return load() }), false), severity: problem.Error},
+		newGatherer(newHook(readingWakes, onStream(wakes.Stream.Name), wakeHeard{}, false)),
 		newGatherer(every(checkingSignIns, time.Minute, &kindCheck[*SignIn]{nodes: func() []*SignIn { return allKept[*SignIn](g) }, check: readSignIn})),
 		newGatherer(every(checkingPermissions, time.Minute, task(func(context.Context, *App) error { g.checkPermissions(); return nil }))),
-		newGatherer(checking("the apps streams need", time.Minute, &kindCheck[*ExternalApp]{nodes: func() []*ExternalApp { return allKept[*ExternalApp](g) }, check: readAppRunning})),
-		newGatherer(newHook(offeringTools, Trigger{On: &hooks.On{Stream: checkingMCPServers}, Trigger: occurrence.Trigger{Staleness: dispatch.NeverStale, Batch: true}}, task(readOfferedTools), false)),
+		newGatherer(every(checkingApps, appsEvery, &kindCheck[*ExternalApp]{nodes: func() []*ExternalApp { return allKept[*ExternalApp](g) }, check: readAppRunning})),
+		newGatherer(newHook(offeringTools, onStream(checkingMCPServers), task(readOfferedTools), false)),
 		newGatherer(every(checkingMCPServers, time.Minute, &kindCheck[*Plugin]{nodes: func() []*Plugin { return allKept[*Plugin](g) }, check: reachPlugin, kept: reachKept})),
 		newGatherer(every(readingStreams, clock.TickInterval, task(readStreams))),
 		newGatherer(every(readingClock, clock.TickInterval, task(readClock))),
@@ -73,9 +71,9 @@ func (g *graph) gathering(l Layout, load func() error) *graph {
 		newGatherer(every(readingMCPConnection, 5*time.Minute, task(func(ctx context.Context, a *App) error { return g.mcpConnection().read(ctx, a) }))),
 		newGatherer(checking("the SSH agent", 5*time.Minute, task(func(context.Context, *App) error { g.readSSHAgent(); return nil }))),
 		newGatherer(every(readingLoginPath, time.Hour, task(readLoginPath))),
-		newGatherer(newHook(readingRuns, Trigger{On: &hooks.On{Stream: readingInstallations}, Trigger: occurrence.Trigger{Staleness: dispatch.NeverStale, Batch: true}}, task(readRuns), false)),
+		newGatherer(newHook(readingRuns, onStream(readingInstallations), task(readRuns), false)),
 		newGatherer(every(readingRelease, time.Hour, task(readRelease))),
-		newGatherer(newHook(readingUpdate, Trigger{On: &hooks.On{Stream: updateWatch.Stream.Name}, Trigger: occurrence.Trigger{Schedule: occurrence.Schedule("@every " + choresEvery.String()), Staleness: dispatch.NeverStale, Batch: true}}, task(readUpdate), false)),
+		newGatherer(newHook(readingUpdate, Trigger{On: &hooks.On{Stream: updateWatch.Stream.Name}, Trigger: occurrence.Trigger{Schedule: occurrence.Schedule("@every " + updateReadEvery.String()), Staleness: dispatch.NeverStale, Batch: true}}, task(readUpdate), false)),
 	}
 	return g
 }

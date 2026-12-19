@@ -118,6 +118,7 @@ func (n *remoteNode) Target() runstatus.Target {
 func (*remoteNode) Below() []statustree.Node { return nil }
 func (n *remoteNode) Key() string            { return "remote:" + n.name }
 func (*remoteNode) Notifies() bool           { return false }
+func (n *remoteNode) ownHooks() []*Hook      { return []*Hook{n.hook} }
 
 func (n *remoteNode) Problems() []problem.Problem {
 	f := n.state.Load().followed

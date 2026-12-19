@@ -6,11 +6,10 @@ import (
 	"sync/atomic"
 
 	"github.com/BorysSerbyn/autonomator/core/internal/config"
-	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/dispatch"
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/problem"
-	"github.com/BorysSerbyn/autonomator/core/internal/hooks"
+	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/statustree"
 	"github.com/BorysSerbyn/autonomator/core/internal/mcp"
-	"github.com/BorysSerbyn/autonomator/core/internal/occurrence"
+	"github.com/BorysSerbyn/autonomator/core/internal/runstatus"
 	"github.com/BorysSerbyn/autonomator/core/internal/said"
 )
 
@@ -19,12 +18,12 @@ const mcpConnectionKey = "mcp connection"
 const ConnectMCPSetting = "mcp.connect"
 
 type mcpConnection struct {
-	ownedHook
-	missing atomic.Pointer[string]
+	missing  atomic.Pointer[string]
+	connects *Hook
 }
 
 func (g *graph) mcpConnection() *mcpConnection {
-	n, _ := known(g, &mcpConnection{})
+	n, _ := known(g, newMCPConnection())
 	return n
 }
 
@@ -32,15 +31,19 @@ const readingMCPConnection = "check the MCP connection"
 
 func newMCPConnection() *mcpConnection {
 	n := &mcpConnection{}
-	n.hook = newHook("connect the MCP server", Trigger{On: &hooks.On{Stream: readingMCPConnection}, Trigger: occurrence.Trigger{Staleness: dispatch.NeverStale, Batch: true}}, task(n.connect), false)
+	n.connects = newReactor("connect the MCP server", readingMCPConnection, task(n.connect))
 	return n
 }
 
-func (*mcpConnection) Name() string { return mcpConnectionKey }
-func (*mcpConnection) Key() string  { return mcpConnectionKey }
+func (*mcpConnection) Name() string             { return mcpConnectionKey }
+func (*mcpConnection) Key() string              { return mcpConnectionKey }
+func (*mcpConnection) Target() runstatus.Target { return runstatus.Target{Action: "show-app"} }
+func (*mcpConnection) Below() []statustree.Node { return nil }
+func (*mcpConnection) Notifies() bool           { return false }
+func (n *mcpConnection) ownHooks() []*Hook      { return []*Hook{n.connects} }
 
 func (n *mcpConnection) Problems() []problem.Problem {
-	out := n.ownedHook.Problems()
+	out := failedRun(n.connects, problem.Attention)
 	for i := range out {
 		out[i].Fix = said.T(said.Cmd("mcp", "connect"))
 	}

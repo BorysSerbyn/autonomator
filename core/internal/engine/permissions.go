@@ -38,6 +38,7 @@ type Permission struct {
 
 func (p *Permission) Name() string           { return p.id }
 func (p *Permission) Key() string            { return dependencyKey(p) }
+func (p *Permission) ownHooks() []*Hook      { return []*Hook{p.asking} }
 func (*Permission) Target() runstatus.Target { return runstatus.Target{Action: "show-setup"} }
 func (*Permission) Below() []statustree.Node { return nil }
 

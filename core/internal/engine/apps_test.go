@@ -110,9 +110,7 @@ func TestTheDaemonKeepsAppsOpen(t *testing.T) {
 		}
 	}
 	set("routines.standup.enabled", "false")
-	k := &appKeeper{}
-	now := time.Now()
-	_ = k.keep(context.Background(), a.reloaded(t), now)
+	keepAppOpen(a.reloaded(t), "bridge-app")
 	if n := starts(log); n != 0 {
 		t.Fatalf("opened for a routine that's off: %d", n)
 	}
@@ -123,12 +121,13 @@ func TestTheDaemonKeepsAppsOpen(t *testing.T) {
 		t.Fatal(err)
 	}
 	touch(t, broken)
-	_ = k.keep(context.Background(), a, now)
-	_ = k.keep(context.Background(), a, now.Add(time.Minute))
+	keepAppOpen(a, "bridge-app")
+	keepAppOpen(a, "bridge-app")
 	if n := starts(log); n != 1 {
 		t.Fatalf("started %d times, or tried again at once", n)
 	}
-	_ = k.keep(context.Background(), a, now.Add(appRetry))
+	retryingAppsAtOnce(t)
+	keepAppOpen(a, "bridge-app")
 	if n := starts(log); n != 2 {
 		t.Fatalf("didn't try again: %d", n)
 	}
@@ -136,7 +135,7 @@ func TestTheDaemonKeepsAppsOpen(t *testing.T) {
 		t.Fatal("an app that couldn't be kept open isn't a problem")
 	}
 	set("apps.keep-open", "false")
-	_ = k.keep(context.Background(), a.reloaded(t), now.Add(3*appRetry))
+	keepAppOpen(a.reloaded(t), "bridge-app")
 	if n := starts(log); n != 2 {
 		t.Fatalf("opened with apps.keep-open off: %d", n)
 	}
@@ -219,7 +218,7 @@ func TestWhatKeepsAnAppFromOpening(t *testing.T) {
 			t.Errorf("%s: %+v", c.name, p)
 		}
 	}
-	if ps := statustree.Unmet([]statustree.Node{keep(a.graph, &ExternalApp{name: "nowhere"})}); len(ps) != 1 || ps[0].What.String() != "the app nowhere isn't installed" {
+	if ps := statustree.Unmet([]statustree.Node{keep(a.graph, newExternalApp("nowhere"))}); len(ps) != 1 || ps[0].What.String() != "the app nowhere isn't installed" {
 		t.Errorf("a program's missing app: %+v", ps)
 	}
 }
@@ -235,7 +234,7 @@ func TestAShippedAppIsInstalledWhenFirstNeeded(t *testing.T) {
 	product.TemplatesDir = root
 	t.Cleanup(func() { product.TemplatesDir = was })
 	a := testApp(t)
-	if p := blocking(keep(a.graph, &ExternalApp{name: "imcp"})); p != nil {
+	if p := blocking(keep(a.graph, newExternalApp("imcp"))); p != nil {
 		t.Fatalf("an app its template installs is unmet: %+v", p)
 	}
 	if _, err := a.graph.externalApp("imcp").resolve(context.Background(), a, false, claim{}); err != nil {

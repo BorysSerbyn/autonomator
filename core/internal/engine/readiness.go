@@ -178,8 +178,10 @@ type automationDef struct {
 	pingID  string
 }
 
+var catchUpOf func(name string) Runner
+
 func (g *graph) newAutomation(name string) *automation {
-	return &automation{name: name, hook: &Hook{Name: name}, catchUp: &Hook{Name: "catch up " + name}, notes: &g.top().coreNotes}
+	return &automation{name: name, hook: &Hook{Name: name}, catchUp: newHook("catch up "+name, Trigger{}, catchUpOf(name), false), notes: &g.top().coreNotes}
 }
 
 func readClock(_ context.Context, a *App) error {
@@ -193,7 +195,9 @@ func readClock(_ context.Context, a *App) error {
 	return nil
 }
 
-func (n *automation) ownHook() *Hook { return n.hook }
+func (n *automation) ownHooks() []*Hook { return []*Hook{n.catchUp} }
+
+func (n *automation) hears(stream, eventType string) bool { return n.hook.hears(stream, eventType) }
 
 func (n *automation) lateStart(now time.Time) (time.Time, bool) {
 	def, ticked := n.def.Load(), n.ticked.Load()

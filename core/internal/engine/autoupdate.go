@@ -6,6 +6,7 @@ import (
 	"time"
 
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/problem"
+	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/statustree"
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/update"
 	"github.com/BorysSerbyn/autonomator/core/internal/product"
 	"github.com/BorysSerbyn/autonomator/core/internal/runstatus"
@@ -24,11 +25,11 @@ const readingRelease = "read the latest release"
 type releaseRead struct{ update.Reading }
 
 func (c *releaseRead) Apply(g *graph) error {
-	top := g.top()
-	if was := top.release.Load(); c.Error != "" && was != nil {
+	n := g.appUpdate()
+	if was := n.release.Load(); c.Error != "" && was != nil {
 		c.Latest, c.Downloadable = was.Latest, was.Downloadable
 	}
-	top.release.Store(&c.Reading)
+	n.release.Store(&c.Reading)
 	if h := g.hook(readingRelease); h != nil {
 		h.last.Store(new(runOutcome(c.At, c.At, nil, c.Err())))
 	}
@@ -41,8 +42,7 @@ var readLatestRelease = func(ctx context.Context, a *App) error {
 }
 
 func readRelease(ctx context.Context, a *App) error {
-	n := a.graph.top()
-	if r := n.release.Load(); r != nil && time.Since(r.At) < releaseKept {
+	if r := a.graph.appUpdate().release.Load(); r != nil && time.Since(r.At) < releaseKept {
 		return r.Err()
 	}
 	ctx, cancel := context.WithTimeout(ctx, releaseReadTimeout)
@@ -72,36 +72,48 @@ func (*updateAsked) answer(_ context.Context, g *graph) (any, error) {
 	return facts, err
 }
 
-const readingUpdate = "read the update"
+const (
+	readingUpdate   = "read the update"
+	updateReadEvery = 30 * time.Second
+	appUpdateKey    = "app update"
+)
 
-type updating struct {
-	ownedHook
-	attempt atomic.Pointer[update.Attempt]
+type appUpdate struct {
+	release  atomic.Pointer[update.Reading]
+	attempt  atomic.Pointer[update.Attempt]
+	installs *Hook
 }
 
-func newUpdating() *updating {
-	return &updating{ownedHook: ownedHook{hook: every("install updates", choresEvery, task(installUpdate))}}
+func newAppUpdate() *appUpdate {
+	return &appUpdate{installs: newReactor("install updates", readingUpdate, task(installUpdate))}
 }
 
-func (g *graph) updating() *updating {
-	n, _ := known(g, newUpdating())
+func (g *graph) appUpdate() *appUpdate {
+	n, _ := known(g, newAppUpdate())
 	return n
 }
 
-func (n *updating) Problems() []problem.Problem {
+func (*appUpdate) Name() string             { return appUpdateKey }
+func (*appUpdate) Key() string              { return appUpdateKey }
+func (*appUpdate) Target() runstatus.Target { return runstatus.Target{Action: "show-app"} }
+func (*appUpdate) Below() []statustree.Node { return nil }
+func (*appUpdate) Notifies() bool           { return false }
+func (n *appUpdate) ownHooks() []*Hook      { return []*Hook{n.installs} }
+
+func (n *appUpdate) Problems() []problem.Problem {
 	if a := n.attempt.Load(); a != nil {
 		if tag, why, _ := a.Failed(time.Now()); tag != "" && update.Newer(product.Version, tag) {
 			return []problem.Problem{{What: said.T("the update to " + tag + " failed: " + why), Fix: said.T("try it again: `", said.Cmd("update"), "`"),
 				Severity: problem.Attention, Opens: runstatus.Target{Action: "show-updates"}}}
 		}
 	}
-	return n.ownedHook.Problems()
+	return failedRun(n.installs, problem.Attention)
 }
 
 func readUpdate(_ context.Context, a *App) error {
 	attempt, err := a.readAttempt()
 	if err == nil {
-		a.graph.updating().attempt.Store(&attempt)
+		a.graph.appUpdate().attempt.Store(&attempt)
 	}
 	return err
 }
@@ -116,14 +128,15 @@ func (g *graph) updates(now time.Time) (UpdateFacts, update.AutoPlan, error) {
 	if vals, err := a.Settings(); err == nil {
 		out.Automatic = vals.Bool(AutoUpdateSetting)
 	}
-	r := g.top().release.Load()
+	n := g.appUpdate()
+	r := n.release.Load()
 	if r == nil {
 		r = &update.Reading{}
 	} else {
 		out.CheckedAt, out.CheckError, out.Latest = &r.At, r.Error, r.Latest
 	}
 	out.UpdateAvailable = update.Newer(product.Version, out.Latest)
-	attempt := g.updating().attempt.Load()
+	attempt := n.attempt.Load()
 	if attempt == nil {
 		attempt = &update.Attempt{Log: a.Layout.UpdateLog()}
 	}

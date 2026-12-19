@@ -300,7 +300,7 @@ type ranEnded struct {
 }
 
 func (c *ranEnded) Apply(g *graph) error {
-	g.top().saving(savingHistory, c.HistoryUnsaved)
+	g.runHistory().unsaved.Store(&c.HistoryUnsaved)
 	if c.Spend != nil {
 		g.top().spend(*c.Spend)
 	}
@@ -334,3 +334,13 @@ func (c *ranRun) Apply(g *graph) error {
 func (a *App) Ran(name string, run runstatus.Run) error {
 	return a.change(&ranRun{Name: name, Run: run})
 }
+
+type task func(ctx context.Context, a *App) error
+
+func (t task) Run(ctx context.Context, a *App, _ dispatch.Due, note func(runstatus.Run)) {
+	started := time.Now()
+	err := t(ctx, a)
+	note(runOutcome(started, time.Now(), nil, err))
+}
+
+func (task) Missed(*App, dispatch.Due, time.Duration) {}
