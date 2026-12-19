@@ -2,7 +2,6 @@ package engine
 
 import (
 	"bytes"
-	"context"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -71,6 +70,7 @@ var migrations = []migration{
 	clockInState,
 	gapsAndSpendFromHistory,
 	streamStateInState,
+	notificationsOnTheirNodes,
 }
 
 func retired(*App, secrets.Store) error { return nil }
@@ -435,10 +435,4 @@ func editKey(text, key string, edit func(value string) string) string {
 		return strings.Join(lines[:i], "") + key + ":" + edit(value) + strings.Join(lines[j:], "")
 	}
 	return text
-}
-
-func readDataFolder(_ context.Context, a *App) error {
-	n := a.graph.top()
-	n.folder.Store(&folderReading{migration: a.MigrationProblem(), leftAsIs: a.Layout.LeftAsIs(), setAside: a.Layout.setAsideKept(), secrets: a.SecretsProblems()})
-	return nil
 }

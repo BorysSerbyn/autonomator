@@ -11,10 +11,13 @@ import (
 	"github.com/BorysSerbyn/autonomator/core/internal/sysenv"
 )
 
-const wakesEvery = time.Second
+const (
+	wakesEvery       = time.Second
+	watchingForWakes = "watch for wakes"
+)
 
 func watchingWakes() streams.Run {
-	return ownStream("watch for wakes", func(ctx context.Context, _ string, w io.Writer) error {
+	return ownStream(watchingForWakes, func(ctx context.Context, _ string, w io.Writer) error {
 		events := streams.NewEmitter(w)
 		return sysenv.Wakes(ctx, wakesEvery, func(asleep time.Duration) error {
 			return events.Emit("woke", map[string]string{"asleep": asleep.Round(time.Second).String()})
@@ -31,7 +34,31 @@ func (wakeHeard) Run(_ context.Context, a *App, d dispatch.Due, note func(runsta
 		logf("the computer woke up (asleep %v)", ev.Data["asleep"])
 		err = a.change(&wokeUp{At: ev.At})
 	}
-	note(runOutcome(started, time.Now(), nil, err))
+	note(taskOutcome(started, time.Now(), err))
 }
 
 func (wakeHeard) Missed(*App, dispatch.Due, time.Duration) {}
+
+type wokeUp struct{ At time.Time }
+
+func (c *wokeUp) Apply(g *graph) error {
+	g.changeStreamRead(watchingForWakes, func(s *streams.StreamState) { s.LastEventAt = &c.At })
+	g.regather.Store(true)
+	return nil
+}
+
+func (a *App) untilSettled(ctx context.Context, name string) bool {
+	if a.graph == nil {
+		return true
+	}
+	woke := a.graph.streamRead(watchingForWakes).LastEventAt
+	if woke == nil {
+		return true
+	}
+	left := time.Until(woke.Add(WakeSettle))
+	if left <= 0 {
+		return true
+	}
+	logf("%s: waiting %s for the network, as the computer just woke", name, left.Round(time.Second))
+	return sysenv.Wait(ctx, left)
+}

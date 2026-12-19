@@ -15,10 +15,18 @@ type hookOwner interface {
 	ownHooks() []*Hook
 }
 
-type appsOwnNode interface {
-	hookOwner
+type underTheHead interface {
+	statustree.Node
 	belowTheApp()
 }
+
+type kindless struct{}
+
+func (kindless) Kind() runstatus.Kind     { return runstatus.Kindless }
+func (kindless) Target() runstatus.Target { return runstatus.Target{Action: "show-app"} }
+func (kindless) Below() []statustree.Node { return nil }
+func (kindless) Notifies() bool           { return false }
+func (kindless) belowTheApp()             {}
 
 type appsOwn struct{ hook *Hook }
 

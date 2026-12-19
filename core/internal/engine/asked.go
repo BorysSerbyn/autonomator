@@ -186,7 +186,7 @@ func (*usageAct) act(ctx context.Context, d *daemon, _ io.Writer) (any, error) {
 	if run := h.LastRun(); run != nil && run.Outcome == runstatus.OutcomeFailed {
 		return nil, errors.New(run.Reason)
 	}
-	if r := d.live.top().usage.Load(); r != nil {
+	if r := d.live.backend().usage.Load(); r != nil {
 		return *r, nil
 	}
 	return nil, errors.New("the usage isn't read yet")

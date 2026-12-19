@@ -11,11 +11,11 @@ import (
 	"github.com/BorysSerbyn/autonomator/core/internal/runstatus"
 )
 
-func TestWhatFailsToStartBesideTheDaemonIsAnError(t *testing.T) {
+func TestAnMCPEndpointThatCantServeIsAnError(t *testing.T) {
 	a := enginetest.Fixture(t, nil, nil)
-	enginetest.RunDaemon(t, a, engine.Beside{Doing: "serve MCP", Start: func(context.Context) (func(), error) {
+	enginetest.RunDaemon(t, a, func(context.Context) (func(), error) {
 		return nil, errors.New("no port is free")
-	}})
+	})
 	s, err := a.Status(context.Background(), engine.StatusQuery{})
 	if err != nil {
 		t.Fatal(err)

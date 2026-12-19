@@ -10,10 +10,40 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+	"sync/atomic"
 
 	"github.com/BorysSerbyn/autonomator/core/internal/atomicfile"
+	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/problem"
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/statustree"
+	"github.com/BorysSerbyn/autonomator/core/internal/said"
 )
+
+type stateFile struct {
+	kindless
+	unsaved atomic.Pointer[string]
+}
+
+func (*stateFile) Name() string { return "state" }
+
+func (g *graph) stateFile() *stateFile {
+	n, _ := known(g, &stateFile{})
+	return n
+}
+
+func (n *stateFile) wrote(err error) {
+	why := ""
+	if err != nil {
+		why = err.Error()
+	}
+	n.unsaved.Store(&why)
+}
+
+func (n *stateFile) Problems() []problem.Problem {
+	if why := n.unsaved.Load(); why != nil && *why != "" {
+		return []problem.Problem{{What: said.T("what the daemon keeps can't be saved to state.json, so it's lost when the daemon stops: " + *why), Severity: problem.Error}}
+	}
+	return nil
+}
 
 func (g *graph) readSaved(a *App) *graph {
 	s, err := atomicfile.ReadStates(a.Layout.State())

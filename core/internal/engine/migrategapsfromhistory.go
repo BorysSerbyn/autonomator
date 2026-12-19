@@ -35,7 +35,7 @@ func gapsAndSpendFromHistory(a *App, _ secrets.Store) error {
 	if err != nil {
 		left = append(left, leftAsIs(fmt.Errorf("the week's spend, read from the run history: %w", err)))
 	}
-	g.top().setSpent(spent)
+	g.backend().setSpent(spent)
 	return errors.Join(append(left, g.save())...)
 }
 

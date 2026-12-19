@@ -58,15 +58,8 @@ func clockInState(a *App, _ secrets.Store) error {
 		m.Listening = l
 		marks[hook] = m
 	}
-	edits := []error{g.edit(statustree.Key(&appNode{}), func(raw json.RawMessage) (json.RawMessage, error) {
-		var saved savedApp
-		if len(raw) > 0 && string(raw) != "null" {
-			if err := json.Unmarshal(raw, &saved); err != nil {
-				return nil, err
-			}
-		}
-		saved.Clock = clock.State{Ticked: old.Ticked, Back: old.Back}
-		return json.Marshal(saved)
+	edits := []error{g.edit(statustree.Key(&clockStream{}), func(json.RawMessage) (json.RawMessage, error) {
+		return json.Marshal(clock.State{Ticked: old.Ticked, Back: old.Back})
 	})}
 	for hook, m := range marks {
 		edits = append(edits, g.mark(hook, m))

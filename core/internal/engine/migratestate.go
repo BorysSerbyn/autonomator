@@ -57,8 +57,8 @@ func oneStateFile(a *App, _ secrets.Store) error {
 		if err := json.Unmarshal(raw, &f); err != nil {
 			return err
 		}
-		if len(g.top().own().Notifications) == 0 {
-			g.top().notes.Store(&f)
+		if len(g.toldNotes().Notifications) == 0 {
+			g.keepTold(f)
 		}
 		return nil
 	})

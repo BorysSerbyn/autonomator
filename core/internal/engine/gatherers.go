@@ -52,10 +52,8 @@ const askedCheck = "check.asked"
 
 func (g *graph) gathering(l Layout, load func() error, changes func() <-chan struct{}) *graph {
 	checking := func(what string, d time.Duration, action Runner) *Hook { return every("check "+what, d, action) }
-	top := g.top()
 	watching, updateWatch, wakes, requests := watchingInstallations(l), watchingUpdate(l), watchingWakes(), ownStream(followingRequests, g.followRequests(changes))
-	top.streams = []streams.Run{watching, updateWatch, wakes, requests}
-	top.doing = func(stream string) string { return doing(streams.Stream{Name: stream}) }
+	g.ownRuns = []streams.Run{watching, updateWatch, wakes, requests}
 	for _, n := range []*gatherer{
 		{appsOwn: appsOwn{newHook(readingInstallations, onStream(watching.Stream.Name), task(func(context.Context, *App) error { return load() }), false)}, severity: problem.Error},
 		newGatherer(newHook(readingWakes, onStream(wakes.Stream.Name), wakeHeard{}, false)),
@@ -67,7 +65,7 @@ func (g *graph) gathering(l Layout, load func() error, changes func() <-chan str
 		newGatherer(every(checkingBackend, time.Minute, task(readBackend))),
 		newGatherer(every(checkingDataFolder, 5*time.Minute, task(readDataFolder))),
 		newGatherer(every(checkingUsage, 5*time.Minute, task(readUsage))),
-		newGatherer(every(readingMCPConnection, 5*time.Minute, task(func(ctx context.Context, a *App) error { return g.mcpConnection().read(ctx, a) }))),
+		newGatherer(every(readingMCPEndpoint, 5*time.Minute, task(func(ctx context.Context, a *App) error { return g.mcpEndpoint().read(ctx, a) }))),
 		newGatherer(checking("the SSH agent", 5*time.Minute, task(func(context.Context, *App) error { g.readSSHAgent(); return nil }))),
 		newGatherer(every(readingLoginPath, time.Hour, task(readLoginPath))),
 		newGatherer(every(readingRelease, time.Hour, task(readRelease))),

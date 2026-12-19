@@ -663,7 +663,7 @@ func TestTheClocksFileMovesIntoState(t *testing.T) {
 	if exists(file) || m.Handled == nil || !m.Handled.Equal(time.Date(2026, 11, 20, 9, 0, 0, 0, time.UTC)) || m.Listening == nil || m.Listening.Schedule != "0 9 * * *" {
 		t.Fatalf("file left %v, marks %+v", exists(file), m)
 	}
-	if st := a.graph.top().clockState(); st.Ticked == nil || !st.Ticked.Equal(time.Date(2026, 11, 20, 10, 0, 0, 0, time.UTC)) {
+	if st := a.graph.clock().ticked(); st.Ticked == nil || !st.Ticked.Equal(time.Date(2026, 11, 20, 10, 0, 0, 0, time.UTC)) {
 		t.Fatalf("the clock: %+v", st)
 	}
 }
@@ -677,5 +677,25 @@ func TestTheWeeksSpendIsReadFromHistoryOnce(t *testing.T) {
 	a = a.asIfEarlier(t)
 	if runs := ok(answered[[]usage.Run](a, &spendAsked{Backend: "api", Since: started.Add(-time.Minute)}))(t); len(runs) != 1 || runs[0].CostUSD != 2 {
 		t.Fatalf("spend: %+v", runs)
+	}
+}
+
+func TestTheAppsNotificationsMoveToTheInboxAndWaitOnWhatAsked(t *testing.T) {
+	a := testApp(t)
+	writePrompt(t, a, "sheet", "autonomator.schedule: \"0 9 * * *\"\nautonomator.each-run: stands-alone\n")
+	writeFile(t, a.Layout.State(), `{"core":{"notifications":{"notifications":[`+
+		`{"id":"told","at":"2026-12-01T09:00:00Z","source":"system","title":"told","action":"show-app"},`+
+		`{"id":"asks","at":"2026-12-01T09:01:00Z","source":"run","title":"asks","routine":"sheet","acknowledge":true}]}}}`)
+	a = a.asIfEarlier(t)
+	f, err := a.Notifications()
+	if err != nil || ids(f.Notifications) != "told asks" {
+		t.Fatalf("%+v %v", f, err)
+	}
+	if b, _ := os.ReadFile(a.Layout.State()); strings.Contains(string(b), `"core"`) || !strings.Contains(string(b), `"inbox"`) {
+		t.Fatalf("state.json: %s", b)
+	}
+	waits := func(r runstatus.Reason) bool { return r.Text == "1 notification waits for me to acknowledge it" }
+	if e := entryOf(t, a, "sheet"); !slices.ContainsFunc(e.Problems, waits) {
+		t.Fatalf("what asked: %+v", e.Problems)
 	}
 }

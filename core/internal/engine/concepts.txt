@@ -1,5 +1,8 @@
 app: app.go definitions.go livegraph.go layout.go server.go backend.go
 usage: usage.go
+the backend: backendnode.go
+the clock: clockstream.go
+the data folder: datafolder.go
 installations: installation.go add.go settingsfile.go installationsgatherer.go
 user files: userfiles.go
 facts: facts.go views.go
@@ -10,7 +13,7 @@ hooks by name: hooknamed.go
 gatherers: gatherers.go
 run history: runhistory.go
 reactors: reacting.go
-MCP connection: mcpconnection.go
+the MCP endpoint: mcpendpoint.go
 saved state: statechanges.go savedstate.go
 dependents: dependents.go
 hooks: hook.go
@@ -45,4 +48,4 @@ dialling the daemon: dialing.go
 memories: memories.go
 words: words.go
 wiring: wiring.go
-migrations: migrate.go migrateremotecopies.go migratesetupnotifications.go migratenames.go migratestreams.go migratesettings.go migrateprompts.go migrateprocess.go migrateprocess_*.go migraterunnables.go migratestores.go migraterecords.go migraterunfacts.go migratestatusfile.go migratestate.go migratelocks.go migrateapprecords.go migratepermissions.go migratewrites.go migratenotificationwords.go migratefollowed.go migratedaemonfiles.go migratereactors.go migrategapmarks.go migrateappevents.go migrateclock.go migrategapsfromhistory.go migratestreamstate.go
+migrations: migrate.go migrateremotecopies.go migratesetupnotifications.go migratenames.go migratestreams.go migratesettings.go migrateprompts.go migrateprocess.go migrateprocess_*.go migraterunnables.go migratestores.go migraterecords.go migraterunfacts.go migratestatusfile.go migratestate.go migratelocks.go migrateapprecords.go migratepermissions.go migratewrites.go migratenotificationwords.go migratefollowed.go migratedaemonfiles.go migratereactors.go migrategapmarks.go migrateappevents.go migrateclock.go migrategapsfromhistory.go migratestreamstate.go migrateinbox.go

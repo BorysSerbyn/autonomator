@@ -401,3 +401,10 @@ func (v *StreamFacts) stand() {
 func (s *Stream) needsRunning(e *ExternalApp) bool {
 	return slices.ContainsFunc(needsBelow(s), func(n need) bool { return n.edge == edge{e, false} })
 }
+
+func doing(s streams.Stream) string {
+	if b, ok := builtIn(s.Name); ok {
+		return b.doing
+	}
+	return s.Name
+}

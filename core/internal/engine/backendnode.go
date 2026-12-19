@@ -1,0 +1,121 @@
+package engine
+
+import (
+	"context"
+	"slices"
+	"sync/atomic"
+	"time"
+
+	"github.com/BorysSerbyn/autonomator/core/internal/atomicfile"
+	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/problem"
+	"github.com/BorysSerbyn/autonomator/core/internal/llm"
+	"github.com/BorysSerbyn/autonomator/core/internal/said"
+	"github.com/BorysSerbyn/autonomator/core/internal/usage"
+)
+
+type backendNode struct {
+	kindless
+	reading atomic.Pointer[backendReading]
+	usage   atomic.Pointer[usage.Report]
+	spent   atomic.Pointer[[]spend]
+}
+
+func (g *graph) backend() *backendNode {
+	n, _ := known(g, &backendNode{})
+	return n
+}
+
+func (*backendNode) Name() string   { return "backend" }
+func (*backendNode) Notifies() bool { return true }
+
+type backendReading struct {
+	state             llm.State
+	settings          []string
+	chosen            bool
+	err               error
+	statusLineMissing bool
+}
+
+func readBackend(_ context.Context, a *App) error {
+	r := backendReading{}
+	b, err := a.Backend()
+	if err == nil {
+		r.state, r.settings = llm.StateOf(b), b.Info().Settings
+		r.chosen, err = a.BackendChosen()
+	}
+	r.err = err
+	r.statusLineMissing, err = a.statusLineMissing()
+	a.graph.backend().reading.Store(&r)
+	return err
+}
+
+func (b *backendReading) choose() said.Text {
+	t := said.T("choose the backend: `", said.Cmd("settings", "set", "llm.backend", "<backend>"), "`")
+	for _, key := range b.settings {
+		t = said.T(t, ", `", said.Cmd("settings", "set", key, "<value>"), "`")
+	}
+	return t
+}
+
+func (n *backendNode) Problems() []problem.Problem {
+	var out []problem.Problem
+	b := n.reading.Load()
+	switch {
+	case b == nil:
+	case b.err != nil:
+		out = append(out, setupProblem(said.TextOf(b.err), said.Text{}, problem.Error))
+	case !b.state.Problem.IsZero():
+		fix := b.choose()
+		if b.state.SignIn != "" {
+			fix = said.T("sign in: `", said.Cmd("auth", "login", b.state.SignIn), "`; or ", fix)
+		}
+		out = append(out, setupProblem(b.state.Status(), fix, problem.Error))
+	case !b.chosen:
+		out = append(out, setupProblem(said.T("no model backend is chosen yet: prompts run with the default, "+b.state.Name), b.choose(), problem.Attention))
+	}
+	u := n.usage.Load()
+	if u != nil && u.CantRead && b != nil && b.statusLineMissing {
+		out = append(out, setupProblem(said.T("the plan's usage can't be read: "+u.ReadError), said.T("read it from the Claude Code status line instead: `", said.Cmd("usage", "statusline", "install"), "`"), problem.Error))
+	}
+	if u != nil && u.Over {
+		out = append(out, problem.Problem{What: said.T("scheduled runs don't start: " + u.Reason), Fix: said.T(u.Fix), Severity: problem.Attention})
+	}
+	return out
+}
+
+type spend struct {
+	usage.Run
+	Backend string `json:"backend"`
+}
+
+func (n *backendNode) spending() []spend {
+	if held := n.spent.Load(); held != nil {
+		return *held
+	}
+	return nil
+}
+
+func (n *backendNode) spend(s spend) { n.setSpent(append(slices.Clone(n.spending()), s)) }
+
+func (n *backendNode) setSpent(runs []spend) {
+	from := time.Now().Add(-usage.Week)
+	runs = slices.DeleteFunc(runs, func(s spend) bool { return s.StartedAt.Before(from) })
+	n.spent.Store(&runs)
+}
+
+type savedBackend struct {
+	Spent []spend `json:"spent,omitempty"`
+}
+
+func (n *backendNode) saved() any {
+	if spent := n.spending(); len(spent) > 0 {
+		return savedBackend{Spent: spent}
+	}
+	return nil
+}
+
+func (n *backendNode) restore(s atomicfile.States, key string) error {
+	v, err := atomicfile.Load[savedBackend](s, key)
+	n.spent.Store(&v.Spent)
+	return err
+}

@@ -31,15 +31,10 @@ func (v StatusQuery) kept() bool {
 
 type topNode struct {
 	*appNode
-	below   []statustree.Node
-	waiting int
+	below []statustree.Node
 }
 
 func (n *topNode) Below() []statustree.Node { return n.below }
-
-func (n *topNode) Shows(*statustree.Tree) runstatus.Status {
-	return runstatus.Status{PendingAcknowledgements: n.waiting}
-}
 
 func (g *graph) judged(use func(whole, own *topNode) error) error {
 	g.judging.Lock()
@@ -49,19 +44,22 @@ func (g *graph) judged(use func(whole, own *topNode) error) error {
 
 func (g *graph) tops() (whole, own *topNode) {
 	app := g.top()
-	own = &topNode{appNode: app, waiting: len(app.read().Waiting())}
+	own = &topNode{appNode: app}
 	for _, n := range installed[*automation](g) {
 		if n.def.Load() != nil {
 			own.below = append(own.below, n)
 		}
 	}
-	for _, n := range installed[appsOwnNode](g) {
+	for _, n := range installed[underTheHead](g) {
+		own.below = append(own.below, n)
+	}
+	for _, n := range allKept[*appStream](g) {
 		own.below = append(own.below, n)
 	}
 	for _, e := range g.closedApps() {
 		own.below = append(own.below, e)
 	}
-	whole = &topNode{appNode: app, below: slices.Clone(own.below), waiting: own.waiting}
+	whole = &topNode{appNode: app, below: slices.Clone(own.below)}
 	for _, n := range installed[*remoteNode](g) {
 		whole.below = append(whole.below, n)
 	}

@@ -14,8 +14,8 @@ import (
 
 const callsAnswered = 20 * time.Second
 
-func servingMCP(root *cobra.Command, exe, configPath string) engine.Beside {
-	return engine.Beside{Doing: "serve MCP", Start: func(ctx context.Context) (func(), error) {
+func servingMCP(root *cobra.Command, exe, configPath string) engine.ServeMCP {
+	return func(ctx context.Context) (func(), error) {
 		s := &autonomatorServer{root: root, exe: exe, configPath: configPath, base: ctx}
 		path := engine.LayoutOf(configPath).MCPEndpoint()
 		saved, _ := mcp.ReadEndpoint(path)
@@ -34,7 +34,7 @@ func servingMCP(root *cobra.Command, exe, configPath string) engine.Beside {
 			close(done)
 		}()
 		return func() { <-done }, nil
-	}}
+	}
 }
 
 func newMCPTokenCmd() *cobra.Command {
