@@ -349,10 +349,7 @@ func (a *App) writeHook(ctx context.Context, w userfiles.Writers, name, from str
 	path, err = add(a, section, name, defs, replace, func() (string, error) {
 		return w.Hooks.Write(a.Layout.Automations(), name, from, raw, replace)
 	})
-	if err != nil {
-		return path, warning, err
-	}
-	return path, warning, a.keepPingID(name, parsed.On)
+	return path, warning, err
 }
 
 func declaredText(es streams.Events) string {

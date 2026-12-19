@@ -133,6 +133,9 @@ func (n *automation) define(g *graph) {
 	} else {
 		def.action = g.nodes(x.action.dependencies(a))
 		def.checks = x.problems(a, needsOf(def.action), def.config)
+		if p := a.keepPingID(x); p != nil {
+			def.checks = append(def.checks, *p)
+		}
 		n.swap(x, def.config)
 	}
 	n.def.Store(def)

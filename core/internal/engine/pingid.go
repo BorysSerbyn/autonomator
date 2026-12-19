@@ -4,6 +4,7 @@ import (
 	"errors"
 
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/pings"
+	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/problem"
 	"github.com/BorysSerbyn/autonomator/core/internal/hooks"
 	"github.com/BorysSerbyn/autonomator/core/internal/said"
 	"github.com/BorysSerbyn/autonomator/core/internal/secrets"
@@ -29,15 +30,18 @@ func (a *App) pingsPort() int {
 	return s.Default.(int)
 }
 
-func (a *App) keepPingID(name string, on *hooks.On) error {
-	if !onPings(on) {
+func (a *App) keepPingID(x *Automation) *problem.Problem {
+	if !onPings(x.On) {
 		return nil
 	}
-	_, err := a.Plugins.Secrets.Get(pingKey(name))
-	if !errors.Is(err, secrets.ErrNotFound) {
-		return err
+	_, err := a.Plugins.Secrets.Get(pingKey(x.Name()))
+	if errors.Is(err, secrets.ErrNotFound) {
+		err = a.Plugins.Secrets.Set(pingKey(x.Name()), pings.NewID())
 	}
-	return a.Plugins.Secrets.Set(pingKey(name), pings.NewID())
+	if err != nil {
+		return &problem.Problem{On: x, What: said.T(x.Name()+": its ping URL can't be kept: ", said.TextOf(err)), Severity: problem.Error}
+	}
+	return nil
 }
 
 func (a *App) PingURL(x *Automation) (string, error) {
@@ -46,7 +50,7 @@ func (a *App) PingURL(x *Automation) (string, error) {
 	}
 	id, err := a.Plugins.Secrets.Get(pingKey(x.Name()))
 	if err != nil {
-		return "", said.Errorf("its ping URL can't be read (%v): updating it from its file makes one (`%s`)", err, said.Cmd(Hooks.Name(), "update", x.Name(), "--from", "<file>"))
+		return "", said.Errorf("its ping URL can't be read: %v", err)
 	}
 	return pings.URL(a.pingsPort(), id), nil
 }

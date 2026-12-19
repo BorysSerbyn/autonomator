@@ -3100,6 +3100,53 @@ A hook of mine should act on what the app tells me: forward a failure to a chat,
 - **Its name taken by the app, refusing a stream of mine named so**: a routine, hook, app or stream named `app-events` before the upgrade would stop running; renaming them for me touches every file, setting, secret and record that names them, for a name the built-in stream doesn't need to own
 - **Telling health changes from the first status after a start**: the first status is read before the gatherers' first pass, so a lasting problem would be told as new at every start
 
+## Decision: a job pings a hook at a URL of its own, on the built-in stream `pings`
+A job of mine (a backup, a cron job) should be able to say it ran, and a hook should hear it, without a stream of mine written for each. Anything that runs a job can make an HTTP request, so the daemon takes pings at a URL, and since a new source of events is an ordinary stream the app ships, they come as the events of a built-in stream, `pings`, as the app's own events come on `app-events`: `ping`, or `failed` with `?fail`. Each hook on it has an ID of its own, which the app makes the first time it reads the hook on `pings` (however it got there: added, updated, installed from a template or written into the folder by hand) and keeps with its secrets (`ping/<name>`), deleting it with the hook; `automations show` gives the URL, never a list or the rows a core publishes. A ping is addressed to the hook its ID is for (an event's `to`), so a hook hears only its own job. The ID isn't written in the hook's file: a file copied for a second job, as the health-check example is meant to be, can't carry the first one's ID, and the secret never sits in a file I share or in an event's data. The stream runs only while a hook that's on listens: whoever never pings has no port taken, and a port that can't be taken is a problem only for whoever pings.
+
+### Rejected
+- **The ID in the hook's file**: a copy for another job would ping the first one's hook, and the secret would travel with every copy
+- **One URL per hook named in it** (`/ping/<name>`): any process on the machine could ping any hook by guessing its name
+- **A command (`autono ping <name>`)**: a job in a container, or one on another machine, can't run the app's CLI; a URL is reachable from anything that speaks HTTP
+- **Listening whenever the daemon runs**: a port taken, and a failure to take it, for people who never ping
+- **A stream template to install**: one more thing to install and trust, for what's the app's to give, as `app-events` is
+- **More of a health checker's protocol** (start signals, exit codes or a log in the request): more to explain, for what a hook can't act on; ping and fail are what it needs
+
+## Decision: pings are taken on loopback only
+Scope says nothing listens beyond the machine, and remotes and the relay reach a core over SSH for that reason. The daemon takes pings on `127.0.0.1` alone, on a port I set (`pings.port`), the same across restarts so a job's URL stays right. Loopback is open to every process on the machine, other users' included, so the ID keeps them from pinging a hook (it's compared in constant time); an unknown ID is a 404 and a line in the daemon's log, which doesn't repeat the ID. A job on another machine reaches it through what I set up (an SSH tunnel, a proxy on my tailnet), as how my machines reach each other is mine.
+
+### Rejected
+- **Every interface**: anything on my network could reach the daemon, where Scope says nothing listens beyond the machine
+- **TLS and a sign-in of its own**: on loopback there's nothing to encrypt against; beyond it, HTTPS in front is mine to set up, as for the relay
+- **A new port at each start, as the MCP server's per-run ones**: every job's URL would go stale at the daemon's next start
+
+## Decision: an event can be addressed to one hook
+A ping is for one hook, but a stream's events go to every hook listening to it. An event can name the hook it's for (`to`, in its line, which any stream may print): only that hook hears it, and every other one on the stream skips it, the app's own hooks too. It's kept with the event in history, but a hook isn't given it: it knows it's itself.
+
+### Rejected
+- **A stream per hook for pings**: a stream has one name its hooks name; one per hook means names the app makes up, in each hook's file
+- **Routing by the event's data** (`data.automation`): a branch in the pipeline on one stream's data, which is the hook's to read, not the app's
+- **Pings handed straight to the dispatcher, beside the streams**: a second way in for events, without a stream's deduplication, pausing and failure
+
+## Decision: a window that closes unheard is a `missed` event, computed by the clock
+A hook on a job's pings must hear when none came, which no event says. `expect`, a cron `schedule` and a `grace`, is a trigger option for any hook on events: each scheduled time opens a window that stays open for the grace, and one that closes with no event heard since it opened gives the hook a `missed` event (its `data`, the window's `from` and `until`), whatever type it listens for. The clock computes it as it computes a routine's occurrences, from two times in its state file: the window it looked at last, and the latest event the hook heard (by the event's time, one it heard and then dropped included). "Heard since it opened", not "within it": an event late for its window but in before the clock looked (a poll that came late, a daemon that just started) is a job that ran, not one missed. The event's ID is its window's (`missed:<from>`) and the clock marks the window before handing it over, so it's given at most once, across restarts; its time is when the clock found it, so the hook's staleness never drops it. It's part of the trigger, so part of what's trusted: when a job is expected is a change to review.
+
+**Before the first window, and outside windows**: windows count from when the hook is on, as a routine's occurrences do, so one that opened before it was turned on doesn't count, even if it closes after. An event outside every window runs the hook as any event does (a job that pinged late turns it green again) and closes no window. **While the daemon was down or the computer slept**: only the latest window that closed meanwhile can be missed, as only a routine's latest occurrence is: the hook's health is its last run's, and one missed run says what a week of them would. A window the computer slept through with nothing heard is missed, as a routine asleep through its time is: a job on a sleeping machine didn't run, and one elsewhere couldn't reach it.
+
+### Rejected
+- **A period between pings** (a simple health checker's): a job runs at times, which cron says, and a period is one cron expression too
+- **A kind of trigger of its own, or a gatherer judging how old the last ping is**: the hook's runs already carry its health and notifications; `missed` is one more event, and the hook says what it means
+- **Every window missed while down**: a run for each, for one fact
+- **The event's time as its window's close**: after any sleep the hook's staleness would drop it, and it would never turn red
+- **Only an event within the window counting**: a late poll would say a job that ran was missed
+- **Only for `pings`**: any stream's events can be expected (a daily email, a calendar's sync)
+
+## Decision: the health check is an example, not a template
+`examples/health-check`, at the repository's root, is a hook on `pings` expecting a ping each night: its `automation.yaml` and a few lines of shell that succeed on `ping` and fail on `failed` or `missed`, each run replacing the last. It notifies nothing itself: turning red, and well again, is the app's notification (and the relay's push). It's outside `templates/`, since the app ships no templates and nothing should install it: it's copied, once per job. A test adds it with the app's own reader and fires each of its three events, so it can't drift from the app.
+
+### Rejected
+- **A template**: the app ships none, and a health check is one per job, each with its own expectation
+- **Notifying from the hook**: a second notification for what turning red already says
+
 ## Decision: every installed kind is its thing and its file
 An installed hook, stream or app was one struct carrying both what it is (a trigger and an action, a stream, an app's scripts) and the file it came from (its name, path, description and text), and the file's half was repeated in each: in `programs.Program`, `prompts.Prompt`, `hooks.Definition`, `streams.Definition` and `apps.ExternalApp`, with four types for a file that can't be read. Now `installation.File` is the file (its name, path, description and text) and `installation.Broken` one that can't be read; each kind's definition is its thing with the file embedded (`streams.Definition` is the file, the program and the stream's keys; `prompts.Definition` the file, the prompt, its settings' values and its template version), and the thing alone knows nothing of files: a `programs.Program` is what runs, a `prompts.Prompt` what's sent. An automation's action holds its definition rather than a copy of the file, and the definition alone builds the automation's settings. A broken hook file is kept as a routine (`userfiles.Readers.BrokenHooks`), since it can't say which it is. `edge/store` reads every description file's name and description in one place, and the engine gives each view the file's path and description the same way (`engine.FileFacts`); a file's text is added by `show` alone.
 

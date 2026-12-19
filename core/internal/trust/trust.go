@@ -159,9 +159,9 @@ type Expect struct {
 
 func (e *Expect) String() string {
 	if e == nil {
-		return "nothing"
+		return ""
 	}
-	return "an event at " + e.Schedule + " within " + e.Grace
+	return "at " + e.Schedule + " within " + e.Grace
 }
 
 func (t Trigger) changes(old Trigger) []string {
@@ -176,8 +176,14 @@ func (t Trigger) changes(old Trigger) []string {
 			out = append(out, "acts on "+t.Type+" events, not "+orEvery(old.Type))
 		}
 	}
-	if t.Expect.String() != old.Expect.String() {
-		out = append(out, "expects "+t.Expect.String()+", not "+old.Expect.String())
+	switch now, was := t.Expect.String(), old.Expect.String(); {
+	case now == was:
+	case was == "":
+		out = append(out, "expects its events "+now)
+	case now == "":
+		out = append(out, "no longer expects its events "+was)
+	default:
+		out = append(out, "expects its events "+now+", not "+was)
 	}
 	if t.Batch != old.Batch {
 		if t.Batch {

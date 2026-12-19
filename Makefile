@@ -201,7 +201,7 @@ ci-relay-package:
 	@$(TIMED) "package and install test: relay (linux amd64, arm64)" 'for arch in amd64 arm64; do $(MAKE) package-relay LINUX_ARCH=$$arch DIST="$(BUILD)/ci/relay" >/dev/null || exit 1; done && \
 	  scripts/test-install.sh --relay "$(BUILD)"/ci/relay/autono-relay-*-linux-$(LINUX_ARCH).tar.gz'
 ci-shellcheck:
-	@$(TIMED) "shellcheck" 'if command -v shellcheck >/dev/null; then shellcheck install.sh scripts/*.sh scripts/host/*.sh; \
+	@$(TIMED) "shellcheck" 'if command -v shellcheck >/dev/null; then shellcheck install.sh scripts/*.sh scripts/host/*.sh examples/health-check/health-check; \
 	  else echo "shellcheck skipped: not installed (make deps)"; fi'
 ci-test-install-app:
 	@$(TIMED) "test: install-app.sh" 'scripts/test-install-app.sh'
