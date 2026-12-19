@@ -437,7 +437,7 @@
             "attention",
             "none"
           ],
-          "description": "Health is its own verdict: the worst of its own problems (and its runs',\nfor an automation), not counting what's below it."
+          "description": "Health is its own verdict: the worst of its own problems (and its runs',\nfor an automation), not counting what's below it; for a remote's\nautomation, added with detail graph, its entry's, which counts what it\nneeds."
         },
         "held": {
           "type": "boolean",
@@ -452,7 +452,7 @@
             "$ref": "#/$defs/RunStatusReason"
           },
           "type": "array",
-          "description": "Problems are its own, each with its fix."
+          "description": "Problems are its own, each with its fix; for a remote's automation,\nadded with detail graph, its entry's, which include what it needs."
         },
         "unmet": {
           "items": {
@@ -883,7 +883,7 @@
         "$ref": "#/$defs/RunStatusNode"
       },
       "type": "array",
-      "description": "Nodes are every node at and below the one asked about, with detail all\nor graph: each with its own verdict, its own problems and what below it\nstops it."
+      "description": "Nodes are every node at and below the one asked about, with detail all\nor graph: each with its own verdict, its own problems and what below it\nstops it. With detail graph, a remote that isn't down, and whose kind isn't hidden,\nalso has its automations below it, as Entries give them, their names\nqualified; those carry their entry's Health, Problems and Target, and no\nHeld, Notifies or Unmet."
     },
     "graph": {
       "$ref": "#/$defs/RunStatusGraph",

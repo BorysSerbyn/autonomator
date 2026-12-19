@@ -219,26 +219,27 @@ func TestPressingAKindInTheLegendHidesOrShowsIt(t *testing.T) {
 
 func TestClickingANodeOpensWhatItsAbout(t *testing.T) {
 	s := showGraph(t, fyne.NewSize(900, 700))
-	for _, label := range []string{"Stream · cal", "Autonomator", "Routine · backup", "Run history"} {
+	for _, label := range []string{"Stream · cal", "Autonomator", "Routine · backup", "Run history", "Routine · lab:sync"} {
 		test.TapCanvas(s.w.Canvas(), s.node(label))
 	}
-	want := []tray.Window{{Kind: tray.StreamWindow, Name: "cal"}, {Kind: tray.AutomationWindow, Name: "backup", Review: true}}
+	want := []tray.Window{{Kind: tray.StreamWindow, Name: "cal"}, {Kind: tray.AutomationWindow, Name: "backup", Review: true},
+		{Kind: tray.AutomationWindow, Name: "lab:sync", Review: true}}
 	if !slices.Equal(s.opened, want) {
-		t.Fatalf("clicking cal, the app, backup and the run history opened %+v", s.opened)
+		t.Fatalf("clicking cal, the app, backup, the run history and lab's sync opened %+v", s.opened)
 	}
 }
 
 func TestTheGraphStartsReadableZoomsMovesAndFitsTheWhole(t *testing.T) {
 	s := showGraph(t, fyne.NewSize(380, 340))
-	head, side := s.node("Autonomator"), s.node("Gatherer · read the update")
-	if _, shown := s.find("Stream · cal"); shown {
+	head, side := s.node("Autonomator"), s.node("Routine · backup")
+	if _, shown := s.find("Hook · lab:watch"); shown {
 		t.Fatal("a tree too big to show whole at half size starts smaller")
 	}
 	if slices.Contains(s.texts(), "meet") {
 		t.Fatal("names are shown below full size")
 	}
 	s.scroll(head, wheelNotch)
-	if further := s.node("Gatherer · read the update"); !near(s.node("Autonomator"), head) || distance(head, further) <= distance(head, side) {
+	if further := s.node("Routine · backup"); !near(s.node("Autonomator"), head) || distance(head, further) <= distance(head, side) {
 		t.Fatal("scrolling up over the app doesn't zoom in around it")
 	}
 	s.scroll(head, wheelNotch*3)
@@ -250,7 +251,7 @@ func TestTheGraphStartsReadableZoomsMovesAndFitsTheWhole(t *testing.T) {
 		t.Fatalf("dragging moved the app from %v to %v", head, moved)
 	}
 	test.Tap(s.button(theme.ZoomFitIcon()))
-	if _, shown := s.find("Stream · cal"); !shown {
+	if _, shown := s.find("Hook · lab:watch"); !shown {
 		t.Fatal("fitting doesn't show the whole drawing")
 	}
 }

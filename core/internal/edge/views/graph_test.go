@@ -22,16 +22,16 @@ func TestTheTreeIsDrawnInRingsAroundItsHead(t *testing.T) {
 	head := runstatus.Node{Key: "core", Kind: runstatus.KindCore}
 	nodes := []runstatus.Node{{}}
 	for i := range 80 {
-		key := fmt.Sprintf("remote:r%d", i)
+		key := fmt.Sprintf("automation:a%d", i)
 		head.Below = append(head.Below, key)
-		n := runstatus.Node{Key: key, Kind: runstatus.KindRemote, Name: key}
+		n := runstatus.Node{Key: key, Kind: runstatus.KindAutomation, Name: key}
 		if i%20 == 0 {
-			n.Below = []string{"sign-in:s"}
+			n.Below = []string{"plugin:p"}
 		}
 		nodes = append(nodes, n)
 	}
 	nodes[0] = head
-	s := views.StatusAt(&runstatus.Status{Nodes: append(nodes, runstatus.Node{Key: "sign-in:s", Kind: runstatus.KindSignIn})}, runstatus.DetailGraph, views.Hiding{})
+	s := views.StatusAt(&runstatus.Status{Nodes: append(nodes, runstatus.Node{Key: "plugin:p", Kind: runstatus.KindPlugin})}, runstatus.DetailGraph, views.Hiding{})
 	g, centre := s.Graph, s.Nodes[0].Drawn
 	from := func(d *runstatus.Drawn) float64 { return math.Hypot(d.X-centre.X, d.Y-centre.Y) }
 	if g.Width > 1.2*g.Height || g.Height > 1.2*g.Width {
@@ -43,11 +43,11 @@ func TestTheTreeIsDrawnInRingsAroundItsHead(t *testing.T) {
 		if a.Drawn.X < half || a.Drawn.Y < half || a.Drawn.X > g.Width-half || a.Drawn.Y > g.Height-half {
 			t.Fatalf("%s at %v,%v is outside %vx%v", a.Key, a.Drawn.X, a.Drawn.Y, g.Width, g.Height)
 		}
-		if a.Kind == runstatus.KindRemote && math.Abs(from(a.Drawn)-ring) > 0.001 {
+		if a.Kind == runstatus.KindAutomation && math.Abs(from(a.Drawn)-ring) > 0.001 {
 			t.Fatalf("%s is off the first ring: %v from the head, not %v", a.Key, from(a.Drawn), ring)
 		}
-		if a.Kind == runstatus.KindSignIn && from(a.Drawn) < ring+g.IconSize {
-			t.Fatalf("what the remotes need isn't on a ring further out: %v from the head", from(a.Drawn))
+		if a.Kind == runstatus.KindPlugin && from(a.Drawn) < ring+g.IconSize {
+			t.Fatalf("what the automations need isn't on a ring further out: %v from the head", from(a.Drawn))
 		}
 		for _, b := range s.Nodes[i+1:] {
 			if math.Hypot(a.Drawn.X-b.Drawn.X, a.Drawn.Y-b.Drawn.Y) < g.IconSize+16 {
@@ -81,5 +81,89 @@ func TestTheHeadsKindIsNeverHidden(t *testing.T) {
 	}}, runstatus.DetailGraph, views.Hiding{Hide: []string{"plugin"}})
 	if s.Nodes[1].Drawn == nil || len(s.Graph.Legend) != 1 || s.Graph.Legend[0].Word != "" || !s.Graph.Legend[0].Shown {
 		t.Fatalf("hiding the head's kind draws %+v with the legend %+v", s.Nodes[1].Drawn, s.Graph.Legend)
+	}
+}
+
+func TestEachRemoteIsDrawnWithItsAutomationsAroundItBeyondTheFirstRing(t *testing.T) {
+	entry := func(remote, name, section string) runstatus.Entry {
+		target := runstatus.Target{Action: "show-run", Hook: name, Section: section, Remote: remote}
+		return runstatus.Entry{Name: name, Remote: remote, Shown: runstatus.Shown{Section: section}, Health: runstatus.HealthOK, Target: target}
+	}
+	status := func() *runstatus.Status {
+		return &runstatus.Status{
+			Nodes: []runstatus.Node{
+				{Key: "core", Kind: runstatus.KindCore, Below: []string{"automation:a", "automation:b", "remote:up", "remote:down", "remote:empty"}},
+				{Key: "automation:a", Kind: runstatus.KindAutomation, Name: "a", Below: []string{"plugin:p"}},
+				{Key: "automation:b", Kind: runstatus.KindAutomation, Name: "b"},
+				{Key: "plugin:p", Kind: runstatus.KindPlugin, Name: "p"},
+				{Key: "remote:up", Kind: runstatus.KindRemote, Name: "up"},
+				{Key: "remote:down", Kind: runstatus.KindRemote, Name: "down"},
+				{Key: "remote:empty", Kind: runstatus.KindRemote, Name: "empty"},
+			},
+			Remotes: []runstatus.Remote{{Name: "up", State: runstatus.RemoteConnected}, {Name: "down", State: runstatus.RemoteUnreachable}, {Name: "empty", State: runstatus.RemoteConnected}},
+			Entries: []runstatus.Entry{entry("", "a", "routines"), entry("", "b", "hooks"), entry("up", "up:z", "routines"), entry("up", "up:x", "hooks"),
+				entry("up", "up:y", "routines"), entry("down", "down:w", "routines")},
+		}
+	}
+	s := views.StatusAt(status(), runstatus.DetailGraph, views.Hiding{})
+	drawn := map[string]runstatus.Node{}
+	for _, n := range s.Nodes {
+		drawn[n.Key] = n
+	}
+	edgesOf := func(key string) []string {
+		var to []string
+		for _, e := range drawn[key].Drawn.Edges {
+			to = append(to, e.To)
+		}
+		return to
+	}
+	if got := fmt.Sprint(edgesOf("remote:up"), edgesOf("remote:down"), edgesOf("remote:empty")); got != "[automation:up:x automation:up:y automation:up:z] [] []" {
+		t.Fatalf("the remotes' edges go to %s", got)
+	}
+	if x := drawn["automation:up:x"]; x.Drawn.Opens == nil || x.Drawn.Opens.Remote != "up" || x.Drawn.Label != "Hook · up:x" || x.Health != runstatus.HealthOK {
+		t.Fatalf("up's hook is drawn as %+v", x)
+	}
+	if _, ok := drawn["automation:down:w"]; ok {
+		t.Fatal("a remote that's down has its automations drawn")
+	}
+	at := func(key string) runstatus.Point { return runstatus.Point{X: drawn[key].Drawn.X, Y: drawn[key].Drawn.Y} }
+	apart := func(a, b string) float64 { return math.Hypot(at(a).X-at(b).X, at(a).Y-at(b).Y) }
+	ring := apart("core", "remote:up")
+	for _, key := range []string{"remote:down", "remote:empty"} {
+		if math.Abs(apart("core", key)-ring) > 0.001 {
+			t.Fatalf("%s is %v from the app, not on the remotes' ring at %v", key, apart("core", key), ring)
+		}
+	}
+	if first := max(apart("core", "automation:a"), apart("core", "automation:b")); ring < first+s.Graph.IconSize {
+		t.Fatalf("the remotes' ring at %v isn't beyond the first, at %v", ring, first)
+	}
+	around := apart("remote:up", "automation:up:x")
+	for _, key := range []string{"automation:up:y", "automation:up:z"} {
+		if math.Abs(apart("remote:up", key)-around) > 0.001 || apart("core", key) < ring {
+			t.Fatalf("%s isn't on up's circle, clear of its spoke", key)
+		}
+	}
+	for i, a := range s.Nodes {
+		for _, b := range s.Nodes[i+1:] {
+			if a.Drawn != nil && b.Drawn != nil && apart(a.Key, b.Key) < s.Graph.IconSize+16 {
+				t.Fatalf("%s crowds %s", a.Key, b.Key)
+			}
+		}
+	}
+
+	s = views.StatusAt(status(), runstatus.DetailGraph, views.Hiding{Hide: []string{"routine"}})
+	for _, n := range s.Nodes {
+		if (n.Drawn != nil) == (n.Target.Section == "routines") {
+			t.Fatalf("with routines hidden, %s is drawn: %v", n.Key, n.Drawn != nil)
+		}
+	}
+	s = views.StatusAt(status(), runstatus.DetailGraph, views.Hiding{Hide: []string{"remote"}})
+	for _, n := range s.Nodes {
+		if n.Drawn != nil && n.Target.Remote != "" {
+			t.Fatalf("with remotes hidden, what they run is drawn: %s", n.Key)
+		}
+	}
+	if edges := s.Nodes[0].Drawn.Edges; len(edges) != 2 || edges[0].To != "automation:a" || edges[1].To != "automation:b" {
+		t.Fatalf("with remotes hidden, the app's edges are %+v", s.Nodes[0].Drawn.Edges)
 	}
 }
