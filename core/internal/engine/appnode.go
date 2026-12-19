@@ -22,18 +22,19 @@ import (
 )
 
 type appNode struct {
-	refused error
-	failing atomic.Pointer[map[string]said.Text]
-	unsaved sync.Map
-	beside  atomic.Pointer[map[string]string]
-	folder  atomic.Pointer[folderReading]
-	backend atomic.Pointer[backendReading]
-	usage   atomic.Pointer[usage.Report]
-	woke    atomic.Pointer[time.Time]
-	spent   atomic.Pointer[[]spend]
+	refused      error
+	streamStates atomic.Pointer[map[string]streams.StreamState]
+	unsaved      sync.Map
+	beside       atomic.Pointer[map[string]string]
+	folder       atomic.Pointer[folderReading]
+	backend      atomic.Pointer[backendReading]
+	usage        atomic.Pointer[usage.Report]
+	woke         atomic.Pointer[time.Time]
+	spent        atomic.Pointer[[]spend]
 	coreNotes
 	clock   atomic.Pointer[clock.State]
 	streams []streams.Run
+	doing   func(stream string) string
 }
 
 func (n *appNode) clockState() clock.State {
@@ -56,8 +57,7 @@ type folderReading struct {
 }
 
 const (
-	savingState   = "what the daemon keeps can't be saved to state.json, so it's lost when the daemon stops: "
-	savingStreams = "what the streams have read can't be saved, so events may be acted on again after a restart: "
+	savingState = "what the daemon keeps can't be saved to state.json, so it's lost when the daemon stops: "
 )
 
 func (n *appNode) saving(what, why string) {
@@ -179,9 +179,10 @@ func (n *appNode) Problems() []problem.Problem {
 	if u := n.usage.Load(); u != nil && u.Over {
 		add(said.T("scheduled runs don't start: "+u.Reason), said.T(u.Fix), problem.Attention, false)
 	}
-	if failing := n.failing.Load(); failing != nil {
-		for _, name := range slices.Sorted(maps.Keys(*failing)) {
-			add(said.T("can't "+name+": ", (*failing)[name]), said.Text{}, problem.Error, false)
+	read := n.streamsRead()
+	for _, name := range slices.Sorted(maps.Keys(read)) {
+		if failing := read[name].Failing(); !failing.IsZero() && n.doing != nil {
+			add(said.T("can't "+n.doing(name)+": ", failing), said.Text{}, problem.Error, false)
 		}
 	}
 	if beside := n.beside.Load(); beside != nil {
@@ -205,17 +206,25 @@ type coreNotes struct {
 }
 
 type savedApp struct {
-	Notifications notifications.File `json:"notifications,omitzero"`
-	Clock         clock.State        `json:"clock,omitzero"`
-	Spent         []spend            `json:"spent,omitempty"`
+	Notifications notifications.File             `json:"notifications,omitzero"`
+	Clock         clock.State                    `json:"clock,omitzero"`
+	Spent         []spend                        `json:"spent,omitempty"`
+	Streams       map[string]streams.StreamState `json:"streams,omitempty"`
+}
+
+func (n *appNode) streamsRead() map[string]streams.StreamState {
+	if read := n.streamStates.Load(); read != nil {
+		return *read
+	}
+	return nil
 }
 
 func (n *appNode) saved() any {
-	v := savedApp{Clock: n.clockState(), Spent: n.spending()}
+	v := savedApp{Clock: n.clockState(), Spent: n.spending(), Streams: n.streamsRead()}
 	if f := n.notes.Load(); f != nil && len(f.Notifications) > 0 {
 		v.Notifications = *f
 	}
-	if len(v.Notifications.Notifications) == 0 && v.Clock == (clock.State{}) && len(v.Spent) == 0 {
+	if len(v.Notifications.Notifications) == 0 && v.Clock == (clock.State{}) && len(v.Spent) == 0 && len(v.Streams) == 0 {
 		return nil
 	}
 	return v
@@ -226,6 +235,7 @@ func (n *appNode) restore(s atomicfile.States, key string) error {
 	n.notes.Store(&v.Notifications)
 	n.clock.Store(&v.Clock)
 	n.spent.Store(&v.Spent)
+	n.streamStates.Store(&v.Streams)
 	return err
 }
 

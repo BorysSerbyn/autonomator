@@ -32,13 +32,12 @@ type pipeline struct {
 
 func newPipeline(ctx context.Context, a *App) *pipeline {
 	p := &pipeline{a: a, ctx: ctx, wake: newWaker(), listening: map[string][]*automation{}, given: map[string]bool{}}
-	p.runner = &streams.Runner{StatePath: a.Layout.StreamState(), Awake: sysenv.FullyAwake, Slept: sysenv.Slept,
-		Settle: WakeSettle, AwakePoll: awakePoll, MinBackoff: time.Second, Log: logf, Heard: p.heard,
-		FailuresChanged: func() { p.runNow(ctx, p.hook(readingStreams)) }}
-	p.runner.Load(func(why error) error {
-		return a.Layout.setAside(a.Layout.StreamState(), false, "stream-state.json couldn't be read, so the streams started afresh and events may be acted on again: "+why.Error())
-	})
-	a.graph.streams.Store(p.runner)
+	p.runner = &streams.Runner{Awake: sysenv.FullyAwake, Slept: sysenv.Slept, Settle: WakeSettle, AwakePoll: awakePoll, MinBackoff: time.Second,
+		Log: logf, Heard: p.heard, State: a.graph.streamRead, Change: func(stream string, change func(*streams.StreamState)) {
+			if err := a.graph.apply(&streamReading{Name: stream, change: change}); err != nil {
+				logf("stream %s: %v", stream, err)
+			}
+		}}
 	p.disp = &dispatch.Dispatcher{Ctx: ctx, Run: p.run, Missed: p.missed, Queued: p.queued}
 	return p
 }
@@ -98,7 +97,15 @@ func (p *pipeline) sync(ctx context.Context, a *App, ps *pass) {
 		logf("streams: %v", err)
 		return
 	}
-	p.runner.Sync(ctx, append(want, p.a.graph.ownStreams()...))
+	own := p.a.graph.ownStreams()
+	var names []string
+	for _, r := range own {
+		names = append(names, r.Stream.Name)
+	}
+	if err := p.a.graph.runningOnly(names); err != nil {
+		logf("streams: %v", err)
+	}
+	p.runner.Sync(ctx, append(want, own...))
 }
 
 func (p *pipeline) hold(ps *pass) {
@@ -123,7 +130,7 @@ func streamRuns(a *App, listening map[string][]*automation) ([]streams.Run, erro
 	var want []streams.Run
 	for _, found := range all {
 		o, _ := known(a.graph, &Stream{name: found.Name()})
-		if len(listening[found.Name()]) == 0 || a.streamHeld(o) != "" || problem.Blocking(o.Problems()) != nil || len(statustree.Unmet(o.Below())) > 0 {
+		if len(listening[found.Name()]) == 0 || o.held() != "" || problem.Blocking(o.Problems()) != nil || len(statustree.Unmet(o.Below())) > 0 {
 			continue
 		}
 		if r := o.review(); r.Trusted {

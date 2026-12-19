@@ -14,8 +14,7 @@ import (
 )
 
 func (a *App) claimsOn(name string) *apps.Claims {
-	c, _ := a.graph.appClaims.LoadOrStore(name, apps.NewClaims())
-	return c.(*apps.Claims)
+	return keep(a.graph, &ExternalApp{name: name}).claimed()
 }
 
 func use(ctx context.Context, a *App, name string) (func(), error) {

@@ -243,7 +243,13 @@ type ExternalApp struct {
 	running    atomic.Pointer[bool]
 	openFailed atomic.Pointer[openFailure]
 	keeping    *Hook
+	claims     atomic.Pointer[apps.Claims]
 	installationState
+}
+
+func (e *ExternalApp) claimed() *apps.Claims {
+	e.claims.CompareAndSwap(nil, apps.NewClaims())
+	return e.claims.Load()
 }
 
 const (

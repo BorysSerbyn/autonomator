@@ -117,20 +117,9 @@ func event(id, typ string, at time.Time) occurrence.Observed {
 	return occurrence.Observed{ID: id, Type: typ, At: at, Stream: "cal", Data: map[string]any{"title": id}}
 }
 
-func failStream(t *testing.T, p *pipeline, a *App, name string, err error) {
+func failStream(t *testing.T, p *pipeline, name string, err error) {
 	t.Helper()
-	st, lerr := streams.LoadState(a.Layout.StreamState())
-	if lerr != nil {
-		t.Fatal(lerr)
-	}
-	st.Of(name).Failed(err, time.Now())
-	if err := st.Save(a.Layout.StreamState()); err != nil {
-		t.Fatal(err)
-	}
-	p.runner.Load(func(err error) error { return err })
-	if err := readStreams(context.Background(), a); err != nil {
-		t.Fatal(err)
-	}
+	p.runner.Change(name, func(st *streams.StreamState) { st.Failed(err, time.Now()) })
 }
 
 func TestRateLimitAndLoopPause(t *testing.T) {
@@ -408,14 +397,10 @@ echo '{"cursor":"c1"}'
 		p.stop()
 	}
 	poll(3)
-	st, err := streams.LoadState(a.Layout.StreamState())
-	if err != nil || st.Streams["cal"].Cursor != "c1" {
-		t.Fatalf("state %+v %v", st, err)
+	if st := a.graph.streamRead("cal"); st.Cursor != "c1" {
+		t.Fatalf("state %+v", st)
 	}
-	st.Streams["cal"].LastPollAt = nil
-	if err := st.Save(a.Layout.StreamState()); err != nil {
-		t.Fatal(err)
-	}
+	a.graph.changeStreamRead("cal", func(st *streams.StreamState) { st.LastPollAt = nil })
 	poll(4)
 	if got := gotEvents(a, "open-meet"); !slices.Equal(got, []string{"h1", "e1", "given-cal-", "given-cal-c1"}) {
 		t.Fatalf("polled: %v", got)

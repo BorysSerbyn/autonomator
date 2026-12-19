@@ -29,7 +29,7 @@ func (c *clockTicked) Apply(g *graph) error {
 	return errors.Join(failed...)
 }
 
-func (*clockTicked) bookkeeping() {}
+func (*clockTicked) bookkeeping() bool { return true }
 
 type heardExpected struct {
 	Name   string
@@ -48,7 +48,7 @@ func (c *heardExpected) Apply(g *graph) error {
 	return nil
 }
 
-func (*heardExpected) bookkeeping() {}
+func (*heardExpected) bookkeeping() bool { return true }
 
 func (a *App) TickClock(hooks []clock.Hook, now time.Time) { a.graph.tick(hooks, now) }
 

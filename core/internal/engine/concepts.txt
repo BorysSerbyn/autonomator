@@ -18,6 +18,7 @@ automations: automation.go pingid.go hookstore.go runconfig.go trigger.go llm.go
 the app's node: appnode.go
 status tree: status.go
 streams: stream.go
+streams' readings: streamread.go
 plugins: plugin.go
 external apps: externalapp.go holds.go
 program dependencies: programdependencies.go
@@ -44,4 +45,4 @@ dialling the daemon: dialing.go
 memories: memories.go
 words: words.go
 wiring: wiring.go
-migrations: migrate.go migrateremotecopies.go migratesetupnotifications.go migratenames.go migratestreams.go migratesettings.go migrateprompts.go migrateprocess.go migrateprocess_*.go migraterunnables.go migratestores.go migraterecords.go migraterunfacts.go migratestatusfile.go migratestate.go migratelocks.go migrateapprecords.go migratepermissions.go migratewrites.go migratenotificationwords.go migratefollowed.go migratedaemonfiles.go migratereactors.go migrategapmarks.go migrateappevents.go migrateclock.go migrategapsfromhistory.go
+migrations: migrate.go migrateremotecopies.go migratesetupnotifications.go migratenames.go migratestreams.go migratesettings.go migrateprompts.go migrateprocess.go migrateprocess_*.go migraterunnables.go migratestores.go migraterecords.go migraterunfacts.go migratestatusfile.go migratestate.go migratelocks.go migrateapprecords.go migratepermissions.go migratewrites.go migratenotificationwords.go migratefollowed.go migratedaemonfiles.go migratereactors.go migrategapmarks.go migrateappevents.go migrateclock.go migrategapsfromhistory.go migratestreamstate.go

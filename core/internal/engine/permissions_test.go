@@ -209,7 +209,7 @@ func TestAStreamFollowsItsPermission(t *testing.T) {
 	recordRun(a, occurrence.At("on-key", occurrence.OnEvent, before), runstatus.Run{
 		StartedAt: before, FinishedAt: &before, Outcome: runstatus.OutcomeFailed, Reason: "not allowed to listen"})
 	keyboard := errors.New("its stream ended: can't listen to the keyboard")
-	failStream(t, e, a, "keys", keyboard)
+	failStream(t, e, "keys", keyboard)
 	failing := "the stream keys is failing: " + keyboard.Error()
 	s, reasons := reasonTexts(t, a)
 	if !slices.Equal(reasons, []string{"on-key failed", failing}) || !slices.ContainsFunc(s.Reasons, func(r runstatus.Reason) bool { return r.Text == failing && r.Stream == "keys" && r.Hook == "" }) {

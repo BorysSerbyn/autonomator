@@ -2,14 +2,13 @@ package engine
 
 import (
 	"context"
-	"errors"
 	"fmt"
 	"io"
-	"maps"
 	"os"
 	"slices"
 	"sync/atomic"
 
+	"github.com/BorysSerbyn/autonomator/core/internal/atomicfile"
 	"github.com/BorysSerbyn/autonomator/core/internal/said"
 	"github.com/BorysSerbyn/autonomator/core/internal/userfiles"
 
@@ -91,7 +90,7 @@ func StreamInstallation(parsed streams.Definition) Installation { return &stream
 type Stream struct {
 	name    string
 	defined atomic.Pointer[streamDefinition]
-	failing atomic.Pointer[said.Text]
+	read    atomic.Pointer[streams.StreamState]
 	links
 	installationState
 	met
@@ -122,7 +121,7 @@ func (s *Stream) view(a *App, users dependents) StreamFacts {
 	nodes := needsBelow(s)
 	untrusted := untrustedIn(nodes)
 	v.Dependencies, v.Undeclared, v.Unmet = a.dependencyRows(nodes, untrusted...), StreamUndeclared(found), unmetWhats(statustree.Unmet(s.Below()))
-	v.Held = a.streamHeld(s)
+	v.Held = s.held()
 	if found.Mode == streams.ModePoll {
 		v.Interval, v.Timeout = settings.DurationText(found.Interval), settings.DurationText(found.Timeout)
 	}
@@ -130,10 +129,9 @@ func (s *Stream) view(a *App, users dependents) StreamFacts {
 	rv := s.review()
 	v.Changes, v.Trusted = rv.Changes, rv.Problem == nil && len(untrusted) == 0
 	v.Problems = reasonsWithUntrusted(statustree.ProblemsBelow(s), untrusted)
-	failing := s.failing.Load()
-	if st := a.StreamStates()[s.name]; st != nil {
+	if st := s.read.Load(); st != nil {
 		v.LastPollAt, v.StartedAt, v.LastEventAt = st.LastPollAt, st.StartedAt, st.LastEventAt
-		if failing != nil && !failing.IsZero() {
+		if !s.failing().IsZero() {
 			v.FailedAt = st.ErrorAt
 		}
 	}
@@ -220,16 +218,49 @@ func (s *Stream) Problems() []problem.Problem {
 	if p != nil {
 		out = append(out, blocks(s, *p))
 	}
-	if failing := s.failing.Load(); failing != nil && !failing.IsZero() {
-		out = append(out, problem.Problem{What: said.T("the stream "+name+" is failing: ", *failing), Severity: problem.Error})
+	if failing := s.failing(); !failing.IsZero() {
+		out = append(out, problem.Problem{What: said.T("the stream "+name+" is failing: ", failing), Severity: problem.Error})
 	}
 	return out
 }
 
-func (a *App) streamHeld(s *Stream) string {
+func (s *Stream) failing() said.Text {
+	if st := s.read.Load(); st != nil && s.held() == "" {
+		return st.Failing()
+	}
+	return said.Text{}
+}
+
+type savedStream struct {
+	savedInstallation
+	Read *streams.StreamState `json:"read,omitempty"`
+}
+
+func (s *Stream) saved() any {
+	v := savedStream{Read: s.read.Load()}
+	if own, ok := s.installationState.saved().(savedInstallation); ok {
+		v.savedInstallation = own
+	}
+	if v.Read == nil && v.Trust == nil && v.PausedPastRate == nil {
+		return nil
+	}
+	return v
+}
+
+func (s *Stream) restore(states atomicfile.States, key string) error {
+	v, err := atomicfile.Load[savedStream](states, key)
+	s.trusted.Store(v.Trust)
+	s.pausedPastRate.Store(v.PausedPastRate)
+	s.read.Store(v.Read)
+	return err
+}
+
+func (s *Stream) held() string {
 	for _, n := range needsBelow(s) {
-		if by := a.heldBy(n.to.Name()); len(by) > 0 && !n.off {
-			return heldText(n.to.Name(), by)
+		if e, ok := n.to.(*ExternalApp); ok && !n.off {
+			if by := e.claimed().Holders(); len(by) > 0 {
+				return heldText(e.name, by)
+			}
 		}
 	}
 	return ""
@@ -326,13 +357,6 @@ func (a *App) heardEvents(name string) (streams.Events, error) {
 	return found.Events, err
 }
 
-func (a *App) StreamStates() map[string]*streams.StreamState {
-	if r := a.graph.streams.Load(); r != nil {
-		return r.States()
-	}
-	return nil
-}
-
 func (a *App) openProgram(parsed streams.Definition) func() (streams.Lines, error) {
 	return func() (streams.Lines, error) {
 		rec := a.graph.trustRecord(parsed.Name())
@@ -373,26 +397,6 @@ func (v *StreamFacts) stand() {
 		}
 	}
 }
-
-type dismissedStreamError struct{ Name string }
-
-func (c *dismissedStreamError) Apply(g *graph) error {
-	r := g.streams.Load()
-	if r == nil || !r.Dismiss(c.Name) {
-		return errors.New("the stream " + c.Name + " has no error to dismiss")
-	}
-	if s, ok := known(g, &Stream{name: c.Name}); ok {
-		s.failing.Store(nil)
-	}
-	if own := g.top().failing.Load(); own != nil {
-		rest := maps.Clone(*own)
-		delete(rest, c.Name)
-		g.top().failing.Store(&rest)
-	}
-	return nil
-}
-
-func (a *App) DismissStreamError(name string) error { return a.change(&dismissedStreamError{name}) }
 
 func (s *Stream) needsRunning(e *ExternalApp) bool {
 	return slices.ContainsFunc(needsBelow(s), func(n need) bool { return n.edge == edge{e, false} })

@@ -28,7 +28,6 @@ import (
 	"github.com/BorysSerbyn/autonomator/core/internal/prompts"
 	"github.com/BorysSerbyn/autonomator/core/internal/runstatus"
 	"github.com/BorysSerbyn/autonomator/core/internal/secrets"
-	"github.com/BorysSerbyn/autonomator/core/internal/streams"
 	"github.com/BorysSerbyn/autonomator/core/internal/templates"
 	"github.com/BorysSerbyn/autonomator/core/internal/trust"
 	"github.com/BorysSerbyn/autonomator/core/internal/usage"
@@ -641,8 +640,8 @@ func TestTheShippedAppEventsStreamGivesWayToTheBuiltInOneAndAStreamOfMineStays(t
 	if f, err := a.installStore().Load(); err != nil || len(f.Installs) != 0 {
 		t.Fatalf("its install record: %+v %v", f, err)
 	}
-	if st, err := streams.LoadState(a.Layout.StreamState()); err != nil || st.Of(formerAppEvents).Error != "" || st.Of(formerAppEvents).Cursor != "c" || len(st.Of(formerAppEvents).Seen) != 1 {
-		t.Fatalf("its state: %+v %v", st.Of(formerAppEvents), err)
+	if st := a.graph.streamRead(formerAppEvents); exists(a.Layout.StreamState()) || st.Error != "" || st.Cursor != "c" || len(st.Seen) != 1 {
+		t.Fatalf("its state: %+v", st)
 	}
 
 	if err := os.Rename(mine, shipped); err != nil {

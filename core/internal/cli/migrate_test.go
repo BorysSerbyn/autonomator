@@ -105,7 +105,7 @@ func TestAnInstallFromAnEarlierVersionKeepsWorking(t *testing.T) {
 			t.Errorf("%s: %q, want %q", k, got, want)
 		}
 	}
-	for former, now := range map[string]string{"watchers": "streams/cal/stream.yaml", "watcher-data/cal/seen": "stream-data/cal/seen", "watcher-state.json": "stream-state.json"} {
+	for former, now := range map[string]string{"watchers": "streams/cal/stream.yaml", "watcher-data/cal/seen": "stream-data/cal/seen", "watcher-state.json": "state.json"} {
 		if _, err := os.Stat(filepath.Join(data, former)); err == nil {
 			t.Errorf("%s is still there", former)
 		}
@@ -113,7 +113,7 @@ func TestAnInstallFromAnEarlierVersionKeepsWorking(t *testing.T) {
 			t.Errorf("%s: %v", now, err)
 		}
 	}
-	for _, path := range []string{run, installs, red, filepath.Join(data, "trust.json"), filepath.Join(data, "stream-state.json"), cfg} {
+	for _, path := range []string{run, installs, red, filepath.Join(data, "trust.json"), filepath.Join(data, "state.json"), cfg} {
 		if b, _ := os.ReadFile(path); strings.Contains(string(b), "watcher") || strings.Contains(string(b), "claude-api") || strings.Contains(string(b), "llm.local") {
 			t.Errorf("%s still has former names:\n%s", path, b)
 		}
@@ -156,6 +156,8 @@ func TestEarlierAndCurrentCopiesBothThere(t *testing.T) {
 		t.Helper()
 		must(t, os.Chtimes(put(path, body, 0o600), when, when))
 	}
+	at("streams/cal/stream.yaml", "executable: ./watch\nmode: live\nevents: {meeting.started: A meeting starts}\n", now)
+	must(t, os.WriteFile(filepath.Join(data, "streams/cal/watch"), []byte("#!/bin/sh\ntrue\n"), 0o700))
 	at("stream-data/cal/seen", "new", now)
 	at("watcher-data/cal/seen", "former", now)
 	at("watcher-data/mail/seen", "former", now)
@@ -167,7 +169,7 @@ func TestEarlierAndCurrentCopiesBothThere(t *testing.T) {
 			t.Errorf("%s: %q, want %q", path, b, want)
 		}
 	}
-	if b, _ := os.ReadFile(filepath.Join(data, "stream-state.json")); !strings.Contains(string(b), "c-2") || strings.Contains(string(b), "watchers") {
+	if b, _ := os.ReadFile(filepath.Join(data, "state.json")); !strings.Contains(string(b), "c-2") || strings.Contains(string(b), "c-1") {
 		t.Errorf("the state saved last wasn't kept as it is now: %s", b)
 	}
 }
