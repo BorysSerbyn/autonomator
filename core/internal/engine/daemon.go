@@ -40,9 +40,11 @@ func (a *App) Daemon(ctx context.Context, beside ...Beside) error {
 	defer cappingDaemonLog()()
 	logf("daemon started (config %s)", a.Layout.Config())
 	asked := &daemonSocket{ready: make(chan struct{}), startedAt: time.Now()}
-	if err := asked.listen(ctx, a.Layout.DaemonSocket()); err != nil {
+	stopListening, err := asked.listen(ctx, a.Layout.DaemonSocket())
+	if err != nil {
 		return fmt.Errorf("listening for commands: %w", err)
 	}
+	defer stopListening()
 	if err := a.Layout.migratedByNewer(); err != nil {
 		logf("daemon: %v", err)
 		d := refusing(a, err, asked.ready)
