@@ -1,6 +1,7 @@
 package mcp
 
 import (
+	"context"
 	"crypto/rand"
 	"crypto/subtle"
 	"encoding/hex"
@@ -10,11 +11,13 @@ import (
 	"net/http"
 	"net/url"
 	"os"
+	"sync/atomic"
 	"time"
 
 	sdk "github.com/modelcontextprotocol/go-sdk/mcp"
 
 	"github.com/BorysSerbyn/autonomator/core/internal/atomicfile"
+	"github.com/BorysSerbyn/autonomator/core/internal/product"
 )
 
 type Endpoint struct {
@@ -53,11 +56,20 @@ func (e Endpoint) Save(path string) error {
 
 func (e Endpoint) Authorization() string { return "Bearer " + e.Token }
 
+func (e Endpoint) HTTPClient() *http.Client {
+	return &http.Client{Transport: headerTransport{headers: http.Header{"Authorization": {e.Authorization()}}, next: http.DefaultTransport}}
+}
+
+func (c *Client) ConnectEndpoint(ctx context.Context, e Endpoint, path string) (*Session, error) {
+	return c.connect(ctx, product.Command, &sdk.StreamableClientTransport{Endpoint: e.URL + path, HTTPClient: e.HTTPClient()})
+}
+
 type Listener struct {
 	Endpoint
 	ln      net.Listener
 	server  *http.Server
 	servers []*sdk.Server
+	posts   atomic.Int64
 }
 
 func Listen(saved Endpoint, servers map[string]*sdk.Server) (*Listener, error) {
@@ -85,6 +97,10 @@ func Listen(saved Endpoint, servers map[string]*sdk.Server) (*Listener, error) {
 			http.Error(w, "unauthorized", http.StatusUnauthorized)
 			return
 		}
+		if r.Method == http.MethodPost {
+			l.posts.Add(1)
+			defer l.posts.Add(-1)
+		}
 		mux.ServeHTTP(w, r)
 	})}
 	go func() { _ = l.server.Serve(ln) }()
@@ -100,11 +116,11 @@ func listenLoopback(saved string) (net.Listener, error) {
 	return net.Listen("tcp", "127.0.0.1:0")
 }
 
-func (l *Listener) Close(drain func()) {
+func (l *Listener) Close(answering time.Duration) {
 	_ = l.ln.Close()
 	l.server.SetKeepAlivesEnabled(false)
-	if drain != nil {
-		drain()
+	for deadline := time.Now().Add(answering); l.posts.Load() > 0 && time.Now().Before(deadline); {
+		time.Sleep(10 * time.Millisecond)
 	}
 	go func() {
 		for _, srv := range l.servers {

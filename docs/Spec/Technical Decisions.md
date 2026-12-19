@@ -493,10 +493,11 @@ The guardrails are my approval and trust, not missing tools: a changing tool ask
 - **Only the CLI, no tools**: a client without a shell couldn't make an automation at all
 
 ## Decision: the daemon serves MCP to every session, over loopback HTTP with a token
-Every Claude session started its own `mcp serve`, about 30 MB, 8 MB of it its own, to run a subprocess per call: eight sessions came to about 250 MB. The daemon already runs, and holds what every call asks about, so it serves MCP itself, one process for every session. Claude Code and Codex connect to a server by URL, but neither to a Unix socket, so it listens on `127.0.0.1`, and every request carries a token from `mcp.json`, a file only I can read; a client gets the token from a command it runs (`mcp token`), so it's never written into a client's config. The token and the port are kept across restarts, so a registration stays right. Read-only is the path a session starts on, so it holds for the session. A call still runs the CLI as the daemon's child, so a tool still follows its command. It runs in the filesystem's root: the daemon's folder isn't the client's, and MCP roots, which would name the client's, are deprecated (SEP-2577), so a relative path fails rather than finding another file, and the instructions ask for absolute ones. The engine knows nothing of MCP: `App.Daemon` runs what it's given beside it. The per-run server an agent CLI gets is the same listener, on a port and token of its own rather than a path on the daemon's.
+Every Claude session started its own `mcp serve`, about 30 MB, 8 MB of it its own, to run a subprocess per call: eight sessions came to about 250 MB. The daemon already runs, and holds what every call asks about, so it serves MCP itself, one process for every session. Claude Code and Codex connect to a server by URL, but neither to a Unix socket, so it listens on `127.0.0.1`, and every request carries a token from `mcp.json`, a file only I can read; a client gets the token from a command it runs (`mcp token`), so it's never written into a client's config. The token and the port are kept across restarts, so a registration stays right. Read-only is the path a session starts on, so it holds for the session. A call still runs the CLI as the daemon's child, so a tool still follows its command. It runs in the filesystem's root: the daemon's folder isn't the client's, and MCP roots, which would name the client's, are deprecated (SEP-2577), so a relative path fails rather than finding another file, and the instructions ask for absolute ones. The engine knows nothing of MCP: `App.Daemon` runs what it's given beside it. The per-run server an agent CLI gets is the same listener, on a port and token of its own rather than a path on the daemon's. Measured with eight sessions each listing the tools and calling one: a session by URL adds about 30 KB to the daemon, against 8.8 MB of its own (31.5 MB resident) for each `mcp serve` before; `mcp serve`, kept for clients that only start a server over stdio, relays to the daemon in 6.1 MB of its own, which is what loading the binary costs, whatever the GC's settings.
 
 ### Rejected
-- **One process per session** (how it was): about 8 MB each of its own, and the whole app loaded to start a subprocess per call
+- **One process per session** (how it was): about 9 MB each of its own, and the whole app loaded to start a subprocess per call
+- **A small binary of its own for `mcp serve`**: a second binary to build, sign and ship for each OS, to save a few MB for the clients that don't connect by URL
 - **A Unix socket**: neither client connects to one
 - **The token in each client's config**: copied into files other tools read; the helper reads it from the app's own file when the client connects
 - **The client's folder from MCP roots**: deprecated, so clients will stop offering them, and one more request per call
@@ -520,7 +521,7 @@ New routines start paused and untrusted, and a routine is only useful once both 
 - **A new command for both**: one more name for a review that's the trust command's; a flag on it keeps one review and one prompt
 
 ## Decision: the app's MCP server is its interface, not a plugin
-`mcp serve` is how Claude and other MCP clients use the app, as the CLI is in a terminal. Routines don't get it: none needs the app now, and one that did would use a plugin that talks to the MCP server, like any other service. A plugin that needs the app's routines or runs (e.g. to tell a routine's saved sessions from mine) opens a read-only session to it with `Host.ConnectApp`: one way in, the same tools Claude sees, and never the core's files.
+The MCP server the daemon serves is how Claude and other MCP clients use the app, as the CLI is in a terminal. Routines don't get it: none needs the app now, and one that did would use a plugin that talks to the MCP server, like any other service. A plugin that needs the app's routines or runs (e.g. to tell a routine's saved sessions from mine) opens a read-only session to it with `Host.ConnectApp`: one way in, the same tools Claude sees, and never the core's files.
 
 ### Rejected
 - **Serving it to routines as a built-in `autonomator` server**: a plugin in name only, special-cased in the core for no routine that needs it
@@ -542,13 +543,13 @@ Setup and its reason are for what only I can do. A closed app isn't: a run opens
 - **A notification only after a step has been left for two checks**: a closed app would still be setup, and still notified about once it stayed closed, though there's nothing for me to do
 - **A longer timeout for the running script**: a script that hangs would hold up every pass for longer, and a slow enough computer would still get past it
 
-## Decision: an MCP server started before an update refuses its tools
-A client starts the server once and keeps it for as long as its session lasts, which can be days and several updates. Its tool list and its instructions are then those of a version that's gone, while the commands it runs are the new one's. So once its binary has been replaced, every call says to reconnect it instead of answering. It keeps running, so a call in progress isn't cut off and the client doesn't just see it fail.
+## Decision: an update restarts the daemon, and a new session gives a client the new tools
+The daemon serves every session, and an update restarts it, so every session ends with it: a call in flight is answered with an error saying the daemon stopped, and the client's next request finds its session gone (a 404), or the port closed during the gap. A client connected by URL starts a new session, which lists the new version's tools. `mcp serve` does the same for a stdio client, behind its back: it starts a new session with the client's own `initialize`, tells the client its tools changed and passes the request on. While the daemon is down it answers on its own, saying so, and tells the client once the tools are back. Nothing has to notice that the binary changed.
 
 ### Rejected
-- **Exiting once replaced**: the client shows the server as failed, with no reason given; a refused call says what to do
-- **Handing over to the new binary**: replaying the client's handshake to a new process behind the old one's pipes is a lot of machinery for something a reconnect does
-- **Nothing**: the tools stay those of the old version for as long as the session runs
+- **Refusing calls once the binary was replaced** (how it was): each session was a process of its own, outliving the update; now the daemon's restart ends the old version's sessions
+- **Ending a stdio client's session when the daemon restarts**: the client shows the server as failed, with no reason given, while a new session behind it costs nothing
+- **Keeping sessions across a restart** (the SDK's event store, sessions saved to disk): state kept to bridge a gap of seconds, which a new session bridges anyway
 
 ## Decision: one `--extra` for a run by hand, read by each kind
 A run by hand can be given something for that run alone, and each kind reads it its own way: a prompt as instructions, a program as arguments. One flag on `run`, `start` and `fire` (one field in the request, the run and its record) keeps it one concept. Frontends append the same `--extra <text>` to whichever action they take, and the view gives only the words for each kind (the menu item, the box's title and note). A prompt gets it through a template input appended after the prompt, as events are, so the text is never read as template. A program's is split at spaces, with single or double quotes keeping spaces in one and no escapes, so a Windows path's backslashes survive; a quote left open runs to the end, so splitting never fails a run.
@@ -2397,7 +2398,7 @@ The core gives the apps 6.6.0's words for what they show: the usage card (`title
 - **Each app formatting dates and building sentences**: the same words in three apps, drifting apart
 
 ## Decision: an older process after an update
-The installer stops and restarts the daemon and the frontends. An `mcp serve` started before the update keeps running, but it runs every tool by executing the binary at its path, which is the new one, so 6.6.0's tool names reach the new CLI through the aliases; only its tool list and instructions stay 6.6.0's until its session reconnects. Nothing kills it: it's the user's Claude session. Going back to a version before the automations folder needs the data folder restored.
+The installer stops and restarts the daemon and the frontends. An `mcp serve` started before the update keeps running: it only relays its client to the daemon, which the update restarts, so the client gets the new version's tools. Nothing kills it: it's the user's Claude session. Going back to a version before the automations folder needs the data folder restored.
 
 ### Rejected
 - **Stopping every `mcp serve` the updater finds**: it would cut off a session mid-task, and the new binary already answers it

@@ -12,7 +12,7 @@ autono mcp connect     # claude mcp add --scope user autono -- ~/.local/bin/auto
 
 For another MCP client, add a stdio server whose command is `autono mcp serve` (use the full path, `~/.local/bin/autono`, if the client doesn't find it). `mcp serve --read-only` serves only the tools that change nothing.
 
-After `autono update`, reconnect the server so the client sees new or changed tools.
+An update restarts the daemon, and the client's next request starts a new session with it, which has the new version's tools.
 
 ## What Claude can do
 - Write a routine from your description (it reads `autono guide automations` first): pick its servers and tools, set its schedule and parameters, create it and dry-run it to show you what it would do

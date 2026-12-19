@@ -402,12 +402,12 @@ commands:
     jsonOutput: cli/mcp-connect.schema.json
   - command: mcp serve
     usage: autono mcp serve [flags]
-    summary: Serve the commands used most as MCP tools over stdio, for Claude and other MCP clients
+    summary: Relay an MCP client over stdio to the tools the daemon serves
     example: claude mcp add autono -- autono mcp serve
     flags:
       - name: --read-only
         type: bool
-        usage: serve only read-only tools
+        usage: relay only read-only tools
   - command: mcp tools
     usage: autono mcp tools <server> [flags]
     summary: List the tools a server exposes

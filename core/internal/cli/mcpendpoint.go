@@ -14,7 +14,7 @@ import (
 	"github.com/spf13/cobra"
 )
 
-const callsDrained = 20 * time.Second
+const callsAnswered = 20 * time.Second
 
 func servingMCP(s *autonomatorServer) engine.Beside {
 	return func(ctx context.Context) (func(), error) {
@@ -26,13 +26,13 @@ func servingMCP(s *autonomatorServer) engine.Beside {
 			return nil, fmt.Errorf("serving MCP: %w", err)
 		}
 		if err := l.Save(path); err != nil {
-			l.Close(nil)
+			l.Close(0)
 			return nil, fmt.Errorf("serving MCP: %w", err)
 		}
 		done := make(chan struct{})
 		go func() {
 			<-ctx.Done()
-			l.Close(func() { s.drain(callsDrained) })
+			l.Close(callsAnswered)
 			close(done)
 		}()
 		return func() { <-done }, nil

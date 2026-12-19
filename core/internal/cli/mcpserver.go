@@ -22,54 +22,12 @@ import (
 	"github.com/spf13/cobra"
 )
 
-func newMCPServeCmd() *cobra.Command {
-	var readOnlyMode bool
-	cmd := &cobra.Command{
-		Use:   "serve",
-		Short: "Serve the commands used most as MCP tools over stdio, for Claude and other MCP clients",
-		Long: "The tools are the commands marked as tools: reading status, " + edge.Tree + " and runs, the guide, and adding, " +
-			"changing, running and deleting " + edge.Nouns + ". Everything else is the CLI, which clients with a shell run " +
-			"themselves. Read-only commands are marked read-only; the rest leave the client to ask before calling them. " +
-			"A call answers with the command's text; json: true gives its --json. --read-only serves only read-only tools.",
-		Example: "  claude mcp add " + product.Command + " -- " + product.Command + " mcp serve",
-		Args:    cobra.NoArgs,
-		RunE: withApp(func(cmd *cobra.Command, a *engine.App, _ []string) error {
-			exe, err := os.Executable()
-			if err != nil {
-				return err
-			}
-			s := &autonomatorServer{
-				root: cmd.Root(), exe: exe, binary: binaryOf(exe), configPath: a.Layout.Config(), base: cmd.Context(),
-			}
-			err = s.build(readOnlyMode).Run(cmd.Context(), &sdk.StdioTransport{})
-			s.drain(callsDrained)
-			if cmd.Context().Err() != nil {
-				return nil
-			}
-			return err
-		}),
-	}
-	cmd.Flags().BoolVar(&readOnlyMode, "read-only", false, "serve only read-only tools")
-	return cmd
-}
-
 type autonomatorServer struct {
 	root       *cobra.Command
 	exe        string
-	binary     os.FileInfo
 	env        []string
 	configPath string
 	base       context.Context
-	inflight   sync.WaitGroup
-}
-
-func (s *autonomatorServer) drain(limit time.Duration) {
-	done := make(chan struct{})
-	go func() { s.inflight.Wait(); close(done) }()
-	select {
-	case <-done:
-	case <-time.After(limit):
-	}
 }
 
 func (s *autonomatorServer) tools(readOnly bool) []cliTool {
@@ -117,11 +75,6 @@ func (s *autonomatorServer) build(readOnly bool) *sdk.Server {
 			tool.Annotations = &sdk.ToolAnnotations{ReadOnlyHint: true}
 		}
 		srv.AddTool(tool, func(ctx context.Context, req *sdk.CallToolRequest) (*sdk.CallToolResult, error) {
-			s.inflight.Add(1)
-			defer s.inflight.Done()
-			if s.replaced() {
-				return toolText(product.Name+" was updated after this MCP server started, so its tools may no longer match: reconnect the server (/mcp in Claude Code) to use the new version.", true), nil
-			}
 			if s.base != nil {
 				var cancel context.CancelFunc
 				ctx, cancel = context.WithCancel(ctx)
@@ -199,22 +152,6 @@ func (s *autonomatorServer) run(ctx context.Context, req *sdk.CallToolRequest, t
 		res.Content = []sdk.Content{&sdk.TextContent{Text: "done"}}
 	}
 	return res
-}
-
-func binaryOf(exe string) os.FileInfo {
-	info, err := os.Stat(exe)
-	if err != nil {
-		return nil
-	}
-	return info
-}
-
-func (s *autonomatorServer) replaced() bool {
-	if s.binary == nil {
-		return false
-	}
-	now := binaryOf(s.exe)
-	return now == nil || !os.SameFile(s.binary, now) || !now.ModTime().Equal(s.binary.ModTime()) || now.Size() != s.binary.Size()
 }
 
 const logKeptOnSuccess = 2000
