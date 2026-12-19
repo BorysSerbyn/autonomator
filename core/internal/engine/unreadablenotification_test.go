@@ -14,7 +14,7 @@ func TestANotificationWrittenByAnOlderVersionStillLists(t *testing.T) {
 		`{"id":"20261213T075431-aaaaaaaaaaaaaaaa","at":"2026-12-13T02:54:31Z","source":"run","title":"later","action":"show-something-new","url":"https://example.com/x"},` +
 		`{"id":"20261213T075432-bbbbbbbbbbbbbbbb","at":"2026-12-13T02:54:32Z","source":"run","title":"a file","action":"open-url","url":"file:///etc/passwd"},` +
 		`{"id":"20261213T075433-cccccccccccccccc","at":"2026-12-13T02:54:33Z","source":"run","title":"no hook","action":"show-run","run":"r1"}]}`
-	writeFile(t, a.Layout.State(), `{"core":{"notifications":`+old+`}}`)
+	writeFile(t, a.Layout.State(), `{"inbox":`+old+`}`)
 	restarted(a)
 	list, err := a.ListNotifications([]string{""}, notifications.Filter{}, 0)
 	if err != nil || len(list) != 4 {

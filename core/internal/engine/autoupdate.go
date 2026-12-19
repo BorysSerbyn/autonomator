@@ -59,11 +59,7 @@ func (n *appUpdate) react(_ context.Context, a *App) (bool, error) {
 		return err != nil || n.hook.failed(), err
 	}
 	logf("update: installing %s automatically (this is %s)", plan.Install, product.Version)
-	if err := a.StartDetachedUpdate(plan.Install, true); err != nil {
-		a.recordUpdate("Couldn't update to "+plan.Install, err.Error()+"\n"+product.Name+" "+product.Version+" keeps working.")
-		return true, err
-	}
-	return true, nil
+	return true, a.StartDetachedUpdate(plan.Install, true)
 }
 
 type updateAsked struct{}
@@ -97,8 +93,8 @@ func (g *graph) appUpdate() *appUpdate {
 	return n
 }
 
-func (*appUpdate) Name() string             { return "" }
-func (*appUpdate) Kind() runstatus.Kind     { return runstatus.KindUpdate }
+func (*appUpdate) Name() string             { return "installed app" }
+func (*appUpdate) Kind() runstatus.Kind     { return runstatus.Kindless }
 func (*appUpdate) Target() runstatus.Target { return runstatus.Target{Action: "show-updates"} }
 
 func (n *appUpdate) Problems() []problem.Problem {

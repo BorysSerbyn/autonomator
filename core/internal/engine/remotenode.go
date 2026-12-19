@@ -1,7 +1,10 @@
 package engine
 
 import (
+	"cmp"
+	"context"
 	"encoding/json"
+	"strings"
 	"sync"
 	"sync/atomic"
 	"time"
@@ -32,7 +35,7 @@ func (f Followed) ReadOnly() bool { return f.Hello != nil && f.Hello.ReadOnlyKey
 type remoteNode struct {
 	name    string
 	def     config.RemoteCore
-	agent   atomic.Pointer[string]
+	agent   *sshAgent
 	hook    *Hook
 	stream  streams.Run
 	writing sync.Mutex
@@ -73,7 +76,7 @@ func (n *remoteNode) followed() Followed { return n.followedWith(n.Problems()) }
 
 func (n *remoteNode) followedWith(ps []problem.Problem) Followed {
 	f := n.state.Load().followed
-	f.Agent = n.agentProblem()
+	f.Agent = n.agent.problem()
 	if len(ps) > 0 {
 		f.Text = append(problem.Errors(ps), ps...)[0].What.String()
 	}
@@ -91,21 +94,33 @@ func (n *remoteNode) Shows(t *statustree.Tree) runstatus.Status {
 	return s
 }
 
-func (n *remoteNode) agentProblem() string {
-	if p := n.agent.Load(); p != nil {
+type sshAgent struct{ missing atomic.Pointer[string] }
+
+func (*sshAgent) Name() string                { return "SSH agent" }
+func (*sshAgent) Kind() runstatus.Kind        { return runstatus.Kindless }
+func (*sshAgent) Target() runstatus.Target    { return runstatus.Target{Action: "show-remotes"} }
+func (*sshAgent) Below() []statustree.Node    { return nil }
+func (*sshAgent) Notifies() bool              { return false }
+func (*sshAgent) Problems() []problem.Problem { return nil }
+
+func (n *sshAgent) problem() string {
+	if n == nil {
+		return ""
+	}
+	if p := n.missing.Load(); p != nil {
 		return *p
 	}
 	return ""
 }
 
-func (g *graph) readSSHAgent() {
+func readSSHAgent(_ context.Context, a *App) error {
 	p := remote.AgentProblem()
 	if p != "" {
 		p = "in the daemon, " + p
 	}
-	for _, n := range installed[*remoteNode](g) {
-		n.agent.Store(&p)
-	}
+	n, _ := known(a.graph, &sshAgent{})
+	n.missing.Store(&p)
+	return nil
 }
 
 func (n *remoteNode) notes() *notifications.File {
@@ -116,20 +131,26 @@ func (n *remoteNode) Name() string { return n.name }
 func (n *remoteNode) Target() runstatus.Target {
 	return runstatus.Target{Action: "show-remotes", Remote: n.name}
 }
-func (*remoteNode) Below() []statustree.Node { return nil }
-func (*remoteNode) Kind() runstatus.Kind     { return runstatus.KindRemote }
-func (*remoteNode) Notifies() bool           { return false }
-func (n *remoteNode) ownHooks() []*Hook      { return []*Hook{n.hook} }
+func (n *remoteNode) Below() []statustree.Node {
+	if n.agent == nil {
+		return nil
+	}
+	return []statustree.Node{n.agent}
+}
+func (*remoteNode) Kind() runstatus.Kind { return runstatus.KindRemote }
+func (*remoteNode) Notifies() bool       { return false }
+func (n *remoteNode) ownHooks() []*Hook  { return []*Hook{n.hook} }
 
 func (n *remoteNode) Problems() []problem.Problem {
 	f := n.state.Load().followed
 	r := f.Remote
-	if run := n.hook.LastRun(); run != nil && run.Outcome == runstatus.OutcomeFailed {
+	if r.Down() {
 		fix := remoteFix(r)
-		if agent := n.agentProblem(); agent != "" && r.State == runstatus.RemoteUnreachable {
+		if agent := n.agent.problem(); agent != "" && r.State == runstatus.RemoteUnreachable {
 			fix = said.T(agent+"; ", fix)
 		}
-		return []problem.Problem{{What: remoteDown(r, run.Reason, time.Now()), Fix: fix, Severity: problem.Error}}
+		why := cmp.Or(strings.TrimPrefix(r.Problem, serve.ErrUnreachable.Error()+": "), string(r.State))
+		return []problem.Problem{{What: remoteDown(r, why, time.Now()), Fix: fix, Severity: problem.Error}}
 	}
 	if f.Status == nil {
 		return nil

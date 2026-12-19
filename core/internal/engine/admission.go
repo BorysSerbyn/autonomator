@@ -19,10 +19,7 @@ const LoopFactor = 3
 
 const rateWindow = time.Hour
 
-const (
-	WakeSettle = 15 * time.Second
-	awakePoll  = 15 * time.Second
-)
+const awakePoll = 15 * time.Second
 
 func (r *automationAction) hears(ev occurrence.Observed) bool {
 	return ev.Reaches(r.x.Name()) && r.x.On.Matches(ev.Type)
@@ -222,28 +219,4 @@ func recordMissed(a *App, occ occurrence.Actual, run runstatus.Run) {
 
 func dueOf(c RunConfig, occ occurrence.Actual) dispatch.Due {
 	return dispatch.Due{Occurrence: occ, Staleness: c.Staleness, Parallel: !c.Queued, Batch: c.Batch}
-}
-
-type wokeUp struct{ At time.Time }
-
-func (c *wokeUp) Apply(g *graph) error {
-	g.top().woke.Store(&c.At)
-	g.regather.Store(true)
-	return nil
-}
-
-func (a *App) untilSettled(ctx context.Context, name string) bool {
-	if a.graph == nil {
-		return true
-	}
-	woke := a.graph.top().woke.Load()
-	if woke == nil {
-		return true
-	}
-	left := time.Until(woke.Add(WakeSettle))
-	if left <= 0 {
-		return true
-	}
-	logf("%s: waiting %s for the network, as the computer just woke", name, left.Round(time.Second))
-	return sysenv.Wait(ctx, left)
 }

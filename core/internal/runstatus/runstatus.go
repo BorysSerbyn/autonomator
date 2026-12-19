@@ -103,7 +103,7 @@ type LegendKind struct {
 }
 
 type GraphKind struct {
-	Icon  string `json:"icon" jsonschema:"enum=home,enum=clock,enum=bolt,enum=wave,enum=search,enum=gear,enum=eye,enum=key,enum=plug,enum=lock,enum=window,enum=server,enum=link,enum=history" desc:"Icon names the symbol the kind's nodes are drawn as; each frontend maps\nit, one to one, to a symbol of its own."`
+	Icon  string `json:"icon" jsonschema:"enum=home,enum=clock,enum=bolt,enum=wave,enum=search,enum=gear,enum=eye,enum=key,enum=plug,enum=lock,enum=window,enum=server,enum=circle" desc:"Icon names the symbol the kind's nodes are drawn as; each frontend maps\nit, one to one, to a symbol of its own."`
 	Title string `json:"title" desc:"Title names the kind (\"Routine\", \"Sign-in\")."`
 }
 
@@ -153,22 +153,20 @@ const (
 	KindPermission    Kind = "permission"
 	KindApp           Kind = "app"
 	KindRemote        Kind = "remote"
-	KindMCPConnection Kind = "mcp connection"
-	KindUpdate        Kind = "update"
-	KindHistory       Kind = "history"
+	Kindless          Kind = ""
 )
 
 var Kinds = []Kind{KindCore, KindAutomation, KindStream, KindGatherer, KindStatusReactor, KindSignIn, KindPlugin,
-	KindPermission, KindApp, KindRemote, KindMCPConnection, KindUpdate, KindHistory}
+	KindPermission, KindApp, KindRemote, Kindless}
 
 type Node struct {
-	Key      string   `json:"key" desc:"Key names it in the tree, unique there: its kind and name\n(\"automation:standup\", \"sign-in:google\"), or its kind alone for one\nof a kind (core for the app, mcp connection, update, history)."`
-	Kind     Kind     `json:"kind" jsonschema:"enum=core,enum=automation,enum=stream,enum=gatherer,enum=reactor,enum=sign-in,enum=plugin,enum=permission,enum=app,enum=remote,enum=mcp connection,enum=update,enum=history" desc:"Kind is what it is: core (the app), automation, stream, gatherer, reactor\n(a status reactor), sign-in, plugin, permission, app (another app one\nneeds), remote, mcp connection, update (the app's own) or history (of runs)."`
+	Key      string   `json:"key" desc:"Key names it in the tree, unique there: its kind and name\n(\"automation:standup\", \"sign-in:google\"), core for the app, or its\nname alone when it has no kind (\"backend\", \"inbox\")."`
+	Kind     Kind     `json:"kind,omitempty" jsonschema:"enum=core,enum=automation,enum=stream,enum=gatherer,enum=reactor,enum=sign-in,enum=plugin,enum=permission,enum=app,enum=remote" desc:"Kind is what it is: core (the app), automation, stream, gatherer, reactor\n(a status reactor), sign-in, plugin, permission, app (another app one\nneeds) or remote; absent for a node of no kind, a part of the app\nitself (its backend, its inbox, its data folder)."`
 	Name     string   `json:"name"`
 	Health   Health   `json:"health" jsonschema:"enum=ok,enum=error,enum=attention,enum=none" desc:"Health is its own verdict: the worst of its own problems (and its runs',\nfor an automation), not counting what's below it; for a remote's\nautomation, added with detail graph, its entry's, which counts what it\nneeds."`
 	Held     bool     `json:"held,omitempty" desc:"Held is true while its verdict is passing: a run of it is going, I\npaused it, or the daemon hasn't gathered everything once since it started. A\nchange in it then isn't one to tell."`
 	Notifies bool     `json:"notifies,omitempty" desc:"Notifies is true when its turning red, and its recovering, are told in a\nnotification: a routine, hook or stream, or something one needs."`
-	Problems []Reason `json:"problems,omitempty" desc:"Problems are its own, each with its fix; for a remote's automation,\nadded with detail graph, its entry's, which include what it needs."`
+	Problems []Reason `json:"problems,omitempty" desc:"Problems are its own, each with its fix; for a remote's automation,\nadded with detail graph, its entry's, which include what it needs. With\ndetail graph, the head also has those of every node hidden, and its\nHealth counts them."`
 	Unmet    []string `json:"unmet,omitempty" desc:"Unmet are the keys of the nodes below it whose problems stop it."`
 	Below    []string `json:"below,omitempty" desc:"Below are the keys of the nodes directly below it."`
 	Target   Target   `json:"target" desc:"Target is what choosing it shows."`

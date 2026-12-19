@@ -23,12 +23,7 @@ import (
 
 const HeartbeatTTL = 2 * clock.TickInterval
 
-type Beside struct {
-	Doing string
-	Start func(ctx context.Context) (wait func(), err error)
-}
-
-func (a *App) Daemon(ctx context.Context, beside ...Beside) error {
+func (a *App) Daemon(ctx context.Context, serve ...ServeMCP) error {
 	defer keepShipped()()
 	ctx, done := daemonContext(ctx, a)
 	defer done()
@@ -57,7 +52,7 @@ func (a *App) Daemon(ctx context.Context, beside ...Beside) error {
 		a.graph = newGraph()
 	}
 	live := a.graph.readSaved(a)
-	defer startBeside(ctx, live.top(), beside)()
+	defer live.mcpEndpoint().serve(ctx, serve)()
 	if err := load(live); err != nil {
 		logf("loading what's installed: %v", err)
 	}
@@ -111,7 +106,8 @@ type daemon struct {
 func refusing(a *App, why error, ready <-chan struct{}) *daemon {
 	g := newGraph()
 	g.app = a
-	g.hold(&appNode{refused: why})
+	g.hold(&appNode{})
+	g.hold(&dataFolder{refused: why})
 	return &daemon{live: g, judged: newJudging(g, ready), refused: why}
 }
 
@@ -133,6 +129,9 @@ func (d *daemon) changed(ctx context.Context) (*runstatus.Status, error) {
 	d.readLocally(ctx)
 	g.regather.Store(true)
 	d.pl.wake.poke()
+	if err := g.config().err(); err != nil {
+		return nil, err
+	}
 	if run := installations.LastRun(); run != nil && run.Outcome == runstatus.OutcomeFailed {
 		return nil, errors.New(run.Reason)
 	}
@@ -161,26 +160,6 @@ func load(g *graph) error {
 		logf("templates: matching installs to their templates: %v", err)
 	}
 	return err
-}
-
-func startBeside(ctx context.Context, n *appNode, beside []Beside) (wait func()) {
-	var waits []func()
-	failed := map[string]string{}
-	for _, b := range beside {
-		w, err := b.Start(ctx)
-		if err != nil {
-			logf("can't %s: %v", b.Doing, err)
-			failed[b.Doing] = err.Error()
-			continue
-		}
-		waits = append(waits, w)
-	}
-	n.beside.Store(&failed)
-	return func() {
-		for _, w := range waits {
-			w()
-		}
-	}
 }
 
 func lockAlone(ctx context.Context, path string) (func(), error) {

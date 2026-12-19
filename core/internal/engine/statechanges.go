@@ -57,11 +57,7 @@ func (g *graph) applied(c StateChange) (after func(), err error) {
 	}
 	if !same {
 		err = g.save()
-		var unsaved string
-		if err != nil {
-			unsaved = err.Error()
-		}
-		g.top().saving(savingState, unsaved)
+		g.stateFile().wrote(err)
 	}
 	if r, ok := c.(record); ok && r.bookkeeping() || g.afterChange == nil {
 		return nil, err

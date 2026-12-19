@@ -298,7 +298,7 @@ type ranEnded struct {
 func (c *ranEnded) Apply(g *graph) error {
 	g.runHistory().unsaved.Store(&c.HistoryUnsaved)
 	if c.Spend != nil {
-		g.top().spend(*c.Spend)
+		g.backend().spend(*c.Spend)
 	}
 	n, err := g.automationNamed(c.Run.Hook)
 	if err != nil {

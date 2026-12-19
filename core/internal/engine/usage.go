@@ -80,7 +80,7 @@ type spendAsked struct {
 
 func (q *spendAsked) answer(_ context.Context, g *graph) (any, error) {
 	runs := []usage.Run{}
-	for _, s := range g.top().spending() {
+	for _, s := range g.backend().spending() {
 		if s.Backend == q.Backend && !s.StartedAt.Before(q.Since) {
 			runs = append(runs, s.Run)
 		}
@@ -93,11 +93,10 @@ const checkingUsage = "check plan usage"
 var measureUsage = func(ctx context.Context, a *App) (usage.Report, error) { return a.measuredUsage(ctx, time.Now()) }
 
 func readUsage(ctx context.Context, a *App) error {
-	n := a.graph.top()
 	r, err := measureUsage(ctx, a)
 	if err != nil {
 		return err
 	}
-	n.usage.Store(&r)
+	a.graph.backend().usage.Store(&r)
 	return nil
 }

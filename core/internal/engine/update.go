@@ -323,17 +323,6 @@ func (a *App) Update(ctx context.Context, r UpdateRequest) (UpdateOutput, error)
 	failed := func(err error) (UpdateOutput, error) {
 		progress.Finish("", err)
 		_ = a.Changed()
-		if detached {
-			title, body := "Couldn't update", err.Error()
-			if latest != "" {
-				title = "Couldn't update to " + latest
-			}
-			if automatic {
-				title += " automatically"
-				body += "\n" + product.Name + " " + product.Version + " keeps working."
-			}
-			a.recordUpdate(title, body)
-		}
 		return UpdateOutput{}, err
 	}
 	plan, err := a.planUpdate(ctx)

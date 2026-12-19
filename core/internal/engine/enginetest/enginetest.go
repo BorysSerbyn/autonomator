@@ -352,11 +352,11 @@ func Daemon(t *testing.T, cfg string, plugins ...pluginapi.Plugin) (stop func())
 	return RunDaemon(t, Load(t, cfg, plugins...))
 }
 
-func RunDaemon(t *testing.T, a *engine.App, beside ...engine.Beside) (stop func()) {
+func RunDaemon(t *testing.T, a *engine.App, serve ...engine.ServeMCP) (stop func()) {
 	t.Helper()
 	ctx, cancel := context.WithCancel(context.Background())
 	done := make(chan error, 1)
-	go func() { done <- a.Daemon(ctx, beside...) }()
+	go func() { done <- a.Daemon(ctx, serve...) }()
 	var once sync.Once
 	stop = func() {
 		once.Do(func() {

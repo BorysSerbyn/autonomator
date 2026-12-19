@@ -357,8 +357,7 @@
             "lock",
             "window",
             "server",
-            "link",
-            "history"
+            "circle"
           ],
           "description": "Icon names the symbol the kind's nodes are drawn as; each frontend maps\nit, one to one, to a symbol of its own."
         },
@@ -632,8 +631,7 @@
             "lock",
             "window",
             "server",
-            "link",
-            "history"
+            "circle"
           ],
           "description": "Icon names the symbol the kind's nodes are drawn as; each frontend maps\nit, one to one, to a symbol of its own."
         },
@@ -662,7 +660,7 @@
       "properties": {
         "key": {
           "type": "string",
-          "description": "Key names it in the tree, unique there: its kind and name\n(\"automation:standup\", \"sign-in:google\"), or its kind alone for one\nof a kind (core for the app, mcp connection, update, history)."
+          "description": "Key names it in the tree, unique there: its kind and name\n(\"automation:standup\", \"sign-in:google\"), core for the app, or its\nname alone when it has no kind (\"backend\", \"inbox\")."
         },
         "kind": {
           "type": "string",
@@ -676,12 +674,9 @@
             "plugin",
             "permission",
             "app",
-            "remote",
-            "mcp connection",
-            "update",
-            "history"
+            "remote"
           ],
-          "description": "Kind is what it is: core (the app), automation, stream, gatherer, reactor\n(a status reactor), sign-in, plugin, permission, app (another app one\nneeds), remote, mcp connection, update (the app's own) or history (of runs)."
+          "description": "Kind is what it is: core (the app), automation, stream, gatherer, reactor\n(a status reactor), sign-in, plugin, permission, app (another app one\nneeds) or remote; absent for a node of no kind, a part of the app\nitself (its backend, its inbox, its data folder)."
         },
         "name": {
           "type": "string"
@@ -709,7 +704,7 @@
             "$ref": "#/$defs/RunStatusReason"
           },
           "type": "array",
-          "description": "Problems are its own, each with its fix; for a remote's automation,\nadded with detail graph, its entry's, which include what it needs."
+          "description": "Problems are its own, each with its fix; for a remote's automation,\nadded with detail graph, its entry's, which include what it needs. With\ndetail graph, the head also has those of every node hidden, and its\nHealth counts them."
         },
         "unmet": {
           "items": {
@@ -738,7 +733,6 @@
       "type": "object",
       "required": [
         "key",
-        "kind",
         "name",
         "health",
         "target"

@@ -14,7 +14,7 @@ type clockTicked struct {
 }
 
 func (c *clockTicked) Apply(g *graph) error {
-	g.top().clock.Store(&c.State)
+	g.clock().state.Store(&c.State)
 	var failed []error
 	for _, h := range g.allHooks() {
 		if _, ticked := c.Marks[h.Name]; !ticked {
@@ -58,7 +58,7 @@ func (g *graph) tick(hooks []clock.Hook, now time.Time) clock.Tick {
 			hooks[i].Marks = g.marks(h)
 		}
 	}
-	t := clock.Ticked(g.top().clockState(), hooks, now)
+	t := clock.Ticked(g.clock().ticked(), hooks, now)
 	if err := g.apply(&clockTicked{State: t.State, Marks: t.Marks}); err != nil {
 		logf("the clock: %v", err)
 	}

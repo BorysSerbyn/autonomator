@@ -12,6 +12,7 @@ import (
 
 	"github.com/BorysSerbyn/autonomator/core/internal/notifications"
 	"github.com/BorysSerbyn/autonomator/core/internal/plugins"
+	"github.com/BorysSerbyn/autonomator/core/internal/runstatus"
 	"github.com/BorysSerbyn/autonomator/core/pluginapi"
 )
 
@@ -110,5 +111,30 @@ func TestANotificationIsAcknowledgedByOneClickOnly(t *testing.T) {
 		if got := acknowledged.Load(); got != 1 {
 			t.Fatalf("%d clicks at once (a notification and its row, two desktops) each said they acknowledged it", got)
 		}
+	}
+}
+
+func TestNotificationsWaitingOnSeveralThingsAreAcknowledgedTogether(t *testing.T) {
+	a := testApp(t)
+	writePrompt(t, a, "sheet", "autonomator.schedule: \"0 9 * * *\"\n")
+	if err := a.graph.reload(); err != nil {
+		t.Fatal(err)
+	}
+	var ids []string
+	for _, hook := range []string{"sheet", "gone"} {
+		n, err := a.Notify(notifications.Notification{Source: notifications.SourceRun, Title: "asks", Acknowledge: true, Target: runstatus.Target{Hook: hook}}, time.Now())
+		if err != nil {
+			t.Fatal(err)
+		}
+		ids = append(ids, n.ID)
+	}
+	if s := judgedStatus(t, a, time.Now()); s.PendingAcknowledgements != 2 {
+		t.Fatalf("waiting: %d", s.PendingAcknowledgements)
+	}
+	if done, err := a.Acknowledge(ids, false, time.Now()); err != nil || len(done) != 2 {
+		t.Fatalf("acknowledged %+v, %v", done, err)
+	}
+	if s := judgedStatus(t, a, time.Now()); s.PendingAcknowledgements != 0 || len(ok(a.Notifications())(t).Waiting()) != 0 || len(ok(a.Notifications())(t).Notifications) != 2 {
+		t.Fatalf("still waiting: %d", s.PendingAcknowledgements)
 	}
 }

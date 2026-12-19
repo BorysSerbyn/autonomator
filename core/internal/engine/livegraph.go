@@ -8,11 +8,12 @@ import (
 
 	"github.com/BorysSerbyn/autonomator/core/internal/atomicfile"
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/statustree"
+	"github.com/BorysSerbyn/autonomator/core/internal/streams"
 )
 
 type graph struct {
 	app         *App
-	settings    atomic.Pointer[map[string]any]
+	ownRuns     []streams.Run
 	loading     sync.Mutex
 	judging     sync.Mutex
 	mu          sync.Mutex
