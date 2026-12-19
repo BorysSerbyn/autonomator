@@ -6,10 +6,12 @@ import (
 
 	"github.com/BorysSerbyn/autonomator/core/internal/edge/schedule"
 	"github.com/BorysSerbyn/autonomator/core/internal/engine"
+	"github.com/BorysSerbyn/autonomator/core/internal/hooks"
 	"github.com/BorysSerbyn/autonomator/core/internal/permissions"
 	"github.com/BorysSerbyn/autonomator/core/internal/said"
 	"github.com/BorysSerbyn/autonomator/core/internal/settings"
 	"github.com/BorysSerbyn/autonomator/core/internal/streams"
+	"github.com/BorysSerbyn/autonomator/core/internal/words"
 )
 
 func scheduleText(expr string) string {
@@ -22,11 +24,18 @@ func scheduleText(expr string) string {
 func hookWhen(f engine.HookFacts) string {
 	switch {
 	case f.On != nil:
-		return f.On.When()
+		return "When " + onText(*f.On, f.Expect)
 	case f.Schedule != "":
 		return scheduleText(f.Schedule)
 	}
 	return "By hand"
+}
+
+func onText(on hooks.On, e *hooks.Expect) string {
+	if e == nil {
+		return on.String()
+	}
+	return on.String() + ", or when none comes within " + e.Grace + " of each scheduled time (" + words.Uncapitalize(scheduleText(e.Schedule)) + ")"
 }
 
 func eachRunText(f engine.HookFacts) string {

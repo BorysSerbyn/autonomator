@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"io/fs"
 	"os"
+	"sync"
 	"time"
 
 	"github.com/BorysSerbyn/autonomator/core/internal/atomicfile"
@@ -20,6 +21,7 @@ const TickInterval = 30 * time.Second
 type Hook struct {
 	Name     string
 	Trigger  occurrence.Trigger
+	Hears    string
 	On       bool
 	Keep     time.Duration
 	Parallel bool
@@ -33,16 +35,31 @@ type Clock struct {
 	StatePath string
 	Disp      *dispatch.Dispatcher
 	CameDue   func(hook string, at []time.Time)
+	mu        sync.Mutex
 }
 
 func (c *Clock) Tick(ctx context.Context, hooks []Hook, now time.Time) error {
-	st, err := load(c.StatePath)
+	due, err := c.tick(hooks, now)
 	if err != nil {
 		return err
+	}
+	c.Disp.SubmitAll(ctx, due)
+	return nil
+}
+
+func (c *Clock) tick(hooks []Hook, now time.Time) ([]dispatch.Due, error) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	st, err := load(c.StatePath)
+	if err != nil {
+		return nil, err
 	}
 	var due []dispatch.Due
 	for _, h := range hooks {
 		st.listen(h, now)
+		if missed, ok := st.expected(h, now); ok {
+			due = append(due, missed)
+		}
 		sched := h.Trigger.Schedule
 		switch {
 		case sched == "":
@@ -72,11 +89,49 @@ func (c *Clock) Tick(ctx context.Context, hooks []Hook, now time.Time) error {
 		}
 	}
 	st.Ticked = &now
-	if err := atomicfile.WriteJSON(c.StatePath, st); err != nil {
+	return due, atomicfile.WriteJSON(c.StatePath, st)
+}
+
+func (c *Clock) Heard(hook string, at time.Time) error {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	st, err := load(c.StatePath)
+	if err != nil {
 		return err
 	}
-	c.Disp.SubmitAll(ctx, due)
-	return nil
+	if heard, ok := st.at(hook, heardKey); ok && !heard.Before(at) {
+		return nil
+	}
+	st.mark(hook, heardKey, at)
+	return atomicfile.WriteJSON(c.StatePath, st)
+}
+
+const (
+	expectedKey = "expected"
+	heardKey    = "heard"
+)
+
+func (st *state) expected(h Hook, now time.Time) (dispatch.Due, bool) {
+	e := h.Trigger.Expect
+	if !e.Set() {
+		delete(st.Hooks[h.Name], expectedKey)
+		delete(st.Hooks[h.Name], heardKey)
+		return dispatch.Due{}, false
+	}
+	since, seen := st.at(h.Name, expectedKey)
+	if !h.On || !seen {
+		st.mark(h.Name, expectedKey, now)
+		return dispatch.Due{}, false
+	}
+	opened, ok := e.Closed(h.Name, since, now)
+	if !ok {
+		return dispatch.Due{}, false
+	}
+	st.mark(h.Name, expectedKey, opened)
+	if heard, _ := st.at(h.Name, heardKey); !heard.Before(opened) {
+		return dispatch.Due{}, false
+	}
+	return h.due(occurrence.Of(h.Name, occurrence.OnEvent, e.MissedEvent(h.Hears, opened, now))), true
 }
 
 func (c *Clock) cameDue(h Hook, since, latest time.Time) {
@@ -133,7 +188,13 @@ func (st *state) listen(h Hook, now time.Time) {
 }
 
 func (st *state) lastHandled(hook string) (time.Time, bool) {
-	v, ok := st.Hooks[hook][occurrence.StoredClock]
+	return st.at(hook, occurrence.StoredClock)
+}
+
+func (st *state) handled(hook string, t time.Time) { st.mark(hook, occurrence.StoredClock, t) }
+
+func (st *state) at(hook, key string) (time.Time, bool) {
+	v, ok := st.Hooks[hook][key]
 	if !ok {
 		return time.Time{}, false
 	}
@@ -141,11 +202,11 @@ func (st *state) lastHandled(hook string) (time.Time, bool) {
 	return t, err == nil
 }
 
-func (st *state) handled(hook string, t time.Time) {
+func (st *state) mark(hook, key string, t time.Time) {
 	if st.Hooks[hook] == nil {
 		st.Hooks[hook] = map[string]string{}
 	}
-	st.Hooks[hook][occurrence.StoredClock] = t.Format(time.RFC3339Nano)
+	st.Hooks[hook][key] = t.Format(time.RFC3339Nano)
 }
 
 func load(path string) (*state, error) {

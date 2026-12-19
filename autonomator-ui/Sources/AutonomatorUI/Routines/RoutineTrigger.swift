@@ -121,6 +121,14 @@ struct RoutineTrigger: View {
                     Text("Every type")
                 }
             }
+            if let url = detail.pingUrl {
+                InfoRow(label: "Ping URL") {
+                    Text(verbatim: url)
+                        .font(.callout.monospaced())
+                        .textSelection(.enabled)
+                        .withCopyButton(url)
+                }
+            }
             if let batch = detail.batchText {
                 InfoRow(label: "Batches") { Text(batch) }
             }

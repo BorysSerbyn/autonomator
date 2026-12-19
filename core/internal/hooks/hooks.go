@@ -1,7 +1,10 @@
 package hooks
 
 import (
+	"errors"
+
 	"github.com/BorysSerbyn/autonomator/core/internal/installation"
+	"github.com/BorysSerbyn/autonomator/core/internal/occurrence"
 	"github.com/BorysSerbyn/autonomator/core/internal/programs"
 	"github.com/BorysSerbyn/autonomator/core/internal/prompts"
 	"github.com/BorysSerbyn/autonomator/core/internal/settings"
@@ -27,9 +30,23 @@ func (o On) String() string {
 
 func (o On) When() string { return "When " + o.String() }
 
+type Expect struct {
+	Schedule string `yaml:"schedule" json:"schedule" desc:"Schedule is when its events are expected (cron, local time): each\nscheduled time opens a window."`
+	Grace    string `yaml:"grace" json:"grace" desc:"Grace is how long each window stays open: one that closes with no\nevent heard gives it a missed event."`
+}
+
+func (e Expect) Expectation() (occurrence.Expectation, error) {
+	grace, err := settings.ParseDuration(e.Grace)
+	if err == nil && grace <= 0 {
+		err = errors.New("want a positive duration")
+	}
+	return occurrence.Expectation{Schedule: occurrence.Schedule(e.Schedule), Grace: grace}, err
+}
+
 type Definition struct {
 	installation.File
 	On      *On
+	Expect  *Expect
 	Batch   bool
 	Prompt  *prompts.Prompt
 	Program *programs.Program

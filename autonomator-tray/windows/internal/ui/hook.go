@@ -554,6 +554,9 @@ func (r *Hook) trigger(d contract.HookView) []fyne.CanvasObject {
 	if on := d.On; on != nil && on.Type != "" {
 		rows = append(rows, infoRow("Events", container.NewVBox(text(cmp.Or(on.Label, on.Type)), secondary(on.Type))))
 	}
+	if d.PingURL != "" {
+		rows = append(rows, infoRow("Ping URL", withCopy(selectable(d.PingURL), d.PingURL)))
+	}
 	if d.BatchText != "" {
 		rows = append(rows, infoRow("Batches", text(d.BatchText)))
 	}

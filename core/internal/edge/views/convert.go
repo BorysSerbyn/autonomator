@@ -10,6 +10,7 @@ func hookView(f engine.HookFacts) HookView {
 		Path:          f.Path,
 		Description:   f.Description,
 		On:            f.On,
+		Expect:        f.Expect,
 		When:          hookWhen(f),
 		EachRunText:   eachRunText(f),
 		RateText:      rateText(f.Rate),

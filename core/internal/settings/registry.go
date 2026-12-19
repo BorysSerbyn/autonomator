@@ -127,6 +127,11 @@ var Registry = []Setting{
 			"use the app: the daemon adds the server to its config when it's missing. Off, its config is left as it is.",
 	},
 	{
+		Key: "pings.port", Type: TypeInt, Default: 47219, Min: ptr(1024), Max: ptr(65535),
+		Description: "The port the daemon takes pings on, on 127.0.0.1 only, while an automation that's on listens to " +
+			"the pings stream: each has its own URL there (`automations show`).",
+	},
+	{
 		Key: "apps.keep-open", Type: TypeBool, Default: true,
 		Description: "Keep open the apps that prompts, programs and streams need (iMCP, say): the daemon runs an app's " +
 			"start script when it isn't running and something that's on needs it. Off, a closed one stays closed until " +

@@ -124,7 +124,7 @@ func (s *hookStore) Read(t *templates.Template, path, text string) error {
 	t.Model = r.Prompt != nil
 	if r.On != nil {
 		t.On = r.On.Type
-		if !builtIn(r.On.Stream) {
+		if _, ok := builtIn(r.On.Stream); !ok {
 			t.Brings(Streams.Noun(), r.On.Stream)
 		}
 	}

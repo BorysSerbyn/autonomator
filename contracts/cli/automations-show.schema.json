@@ -269,6 +269,24 @@
       ],
       "description": "DependentRow is one automation or stream that depends on a thing, and whether it holds it off."
     },
+    "Expect": {
+      "properties": {
+        "schedule": {
+          "type": "string",
+          "description": "Schedule is when its events are expected (cron, local time): each\nscheduled time opens a window."
+        },
+        "grace": {
+          "type": "string",
+          "description": "Grace is how long each window stays open: one that closes with no\nevent heard gives it a missed event."
+        }
+      },
+      "additionalProperties": false,
+      "type": "object",
+      "required": [
+        "schedule",
+        "grace"
+      ]
+    },
     "ExternalAppScript": {
       "properties": {
         "path": {
@@ -1331,6 +1349,14 @@
     "on": {
       "$ref": "#/$defs/On",
       "description": "On is what it acts on when it runs on events: a stream's events, of one\ntype (or every type), with the type's label as its stream declares it.\nAbsent for one on a schedule (or by hand)."
+    },
+    "expect": {
+      "$ref": "#/$defs/Expect",
+      "description": "Expect is when its events should come, when its file says: a window\nopens at each of its schedule's times and stays open for its grace; one\nthat closes with no event heard gives it a missed event."
+    },
+    "pingUrl": {
+      "type": "string",
+      "description": "PingURL is the address a job pings it at, for one on the pings stream\n(show only): ?fail at its end says the job failed."
     },
     "listText": {
       "type": "string",

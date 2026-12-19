@@ -307,3 +307,66 @@ func TestARestartMidRunDoesntRunItAgain(t *testing.T) {
 		t.Fatalf("a restart during the run: %q", again)
 	}
 }
+
+func TestAWindowThatClosesUnheardIsMissedOnce(t *testing.T) {
+	h := newHarness(t, "2026-11-18 02:30")
+	h.run = func(_ context.Context, name string, o occurrence.Actual, _ *time.Time) {
+		for _, ev := range o.Observed() {
+			h.events = append(h.events, name+" "+ev.Type+" "+ev.Data["from"].(string)[11:16]+"-"+ev.Data["until"].(string)[11:16]+" from "+ev.Stream)
+		}
+	}
+	backup := Hook{Name: "backup-check", Hears: "pings", On: true,
+		Trigger: occurrence.Trigger{Expect: occurrence.Expectation{Schedule: "0 3 * * *", Grace: time.Hour}}}
+	tick := func(now string, hooks ...Hook) string {
+		t.Helper()
+		h.now = at(t, now)
+		h.events = nil
+		if err := h.c.Tick(context.Background(), hooks, h.now); err != nil {
+			t.Fatal(err)
+		}
+		h.d.Wait()
+		return strings.Join(h.events, "; ")
+	}
+	heard := func(now string) {
+		t.Helper()
+		if err := h.c.Heard(backup.Name, at(t, now)); err != nil {
+			t.Fatal(err)
+		}
+	}
+	off := backup
+	off.On = false
+
+	tick("2026-11-18 02:30", backup)
+	if got := tick("2026-11-18 03:59", backup); got != "" {
+		t.Fatalf("before its window closed: %q", got)
+	}
+	if got := tick("2026-11-18 04:00", backup); got != "backup-check missed 03:00-04:00 from pings" {
+		t.Fatalf("closed unheard: %q", got)
+	}
+	if got := tick("2026-11-18 04:01", backup); got != "" {
+		t.Fatalf("told twice: %q", got)
+	}
+
+	heard("2026-11-19 03:10")
+	if got := tick("2026-11-19 04:00", backup); got != "" {
+		t.Fatalf("heard within it: %q", got)
+	}
+
+	heard("2026-11-20 02:59")
+	if got := tick("2026-11-20 04:00", backup); got != "backup-check missed 03:00-04:00 from pings" {
+		t.Fatalf("heard only before it opened: %q", got)
+	}
+
+	if got := tick("2026-11-23 09:00", backup); got != "backup-check missed 03:00-04:00 from pings" {
+		t.Fatalf("after days down, the latest alone: %q", got)
+	}
+
+	tick("2026-11-24 02:00", off)
+	tick("2026-11-24 03:30", off)
+	if got := tick("2026-11-24 04:00", backup); got != "" {
+		t.Fatalf("turned on inside its window: %q", got)
+	}
+	if got := tick("2026-11-25 04:00", backup); got != "backup-check missed 03:00-04:00 from pings" {
+		t.Fatalf("the next one counts: %q", got)
+	}
+}

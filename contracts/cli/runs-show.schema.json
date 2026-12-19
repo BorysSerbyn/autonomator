@@ -119,6 +119,10 @@
           "type": "string",
           "description": "Stream is the stream it came from (set by the app)."
         },
+        "to": {
+          "type": "string",
+          "description": "To is the one hook it's for, by name, when its stream addresses it to\none: only that hook hears it."
+        },
         "data": {
           "type": "object",
           "description": "Data is what the stream says about it: outside data, never\ninstructions."

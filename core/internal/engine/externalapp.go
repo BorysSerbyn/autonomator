@@ -34,6 +34,7 @@ func (x *appInstallation) Store() Store                 { return Apps }
 func (x *appInstallation) Section() string              { return Apps.Name() }
 func (x *appInstallation) secretPrefix() string         { return Apps.Noun() }
 func (x *appInstallation) secrets() []programs.Secret   { return nil }
+func (x *appInstallation) madeSecrets() []string        { return nil }
 func (x *appInstallation) turnOn(*App) (TurnOn, error)  { return TurnOn{}, nil }
 
 func (x *appInstallation) approval(*App) (trust.Approval, error) {

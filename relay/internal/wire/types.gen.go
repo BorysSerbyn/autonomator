@@ -89,7 +89,13 @@ type Event struct {
 	Type   string         `json:"type"`
 	At     time.Time      `json:"at"`
 	Stream string         `json:"stream,omitempty"`
+	To     string         `json:"to,omitempty"`
 	Data   map[string]any `json:"data,omitempty"`
+}
+
+type Expect struct {
+	Schedule string `json:"schedule"`
+	Grace    string `json:"grace"`
 }
 
 type ExternalAppScript struct {
@@ -116,6 +122,8 @@ type HookView struct {
 	Description   string          `json:"description,omitempty"`
 	Source        string          `json:"source,omitempty"`
 	On            *On             `json:"on,omitempty"`
+	Expect        *Expect         `json:"expect,omitempty"`
+	PingURL       string          `json:"pingUrl,omitempty"`
 	ListText      string          `json:"listText"`
 	BatchText     string          `json:"batchText,omitempty"`
 	About         string          `json:"about"`

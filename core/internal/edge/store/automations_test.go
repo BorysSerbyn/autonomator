@@ -56,6 +56,9 @@ func TestTheTriggerAndActionSayWhatSettingsItHas(t *testing.T) {
 	if r, err := Parse("triage", "x.prompt", "---\nautonomator.on.stream: inbox\n---\nGo."); err != nil || r.On.Stream != "inbox" || r.On.Type != "" {
 		t.Fatalf("dotted on: %+v %v", r, err)
 	}
+	if r, err := Parse("triage", "x.prompt", "---\nautonomator.on.stream: inbox\nautonomator.expect.schedule: \"0 9 * * *\"\nautonomator.expect.grace: 1h\n---\nGo."); err != nil || r.Expect == nil || r.Expect.Schedule != "0 9 * * *" || r.Expect.Grace != "1h" {
+		t.Fatalf("dotted expect: %+v %v", r, err)
+	}
 
 	scheduled, err := Parse("standup", "x.prompt", "---\nautonomator.schedule: \"15 9 * * 1-5\"\nautonomator.timeout: 5m\nautonomator.parameters:\n  - {name: lookback, type: duration, default: 72h}\n---\nGo.")
 	if err != nil {
@@ -76,17 +79,21 @@ func TestTheTriggerAndActionSayWhatSettingsItHas(t *testing.T) {
 
 func TestParseRefuses(t *testing.T) {
 	for name, c := range map[string]struct{ path, src, want string }{
-		"no writes":          {"hook.yaml", "executable: ./act\non: {stream: w}\n", "writes is required"},
-		"batch for programs": {"hook.yaml", "executable: ./act\nwrites: false\non: {stream: w}\nbatch: true\n", "batch is for a prompt"},
-		"both triggers":      {"hook.yaml", "executable: ./act\nwrites: false\non: {stream: w}\nschedule: \"0 9 * * *\"\n", "not both"},
-		"rate on a schedule": {"hook.yaml", "executable: ./act\nwrites: false\nrate: 3\n", "rate is for a hook"},
-		"staleness alone":    {"hook.yaml", "executable: ./act\nwrites: false\nstaleness: 1h\n", "staleness needs schedule"},
-		"bad cron":           {"hook.yaml", "executable: ./act\nwrites: false\nschedule: every day\n", "cron"},
-		"stop-grace":         {"hook.yaml", "executable: ./act\nwrites: false\nstop-grace: 11m\n", "stop-grace"},
-		"prompt both":        {"x.prompt", "---\nautonomator.on: {stream: w}\nautonomator.schedule: \"0 9 * * *\"\n---\nGo.", "not both"},
-		"prompt batch":       {"x.prompt", "---\nautonomator.batch: true\n---\nGo.", "batch is for a hook"},
-		"prompt parameters":  {"x.prompt", "---\nautonomator.on: {stream: w}\nautonomator.parameters:\n  - {name: x, type: string}\n---\nGo.", "parameters"},
-		"prompt effort":      {"x.prompt", "---\nautonomator.effort: extreme\n---\nGo.", "effort"},
+		"no writes":            {"hook.yaml", "executable: ./act\non: {stream: w}\n", "writes is required"},
+		"batch for programs":   {"hook.yaml", "executable: ./act\nwrites: false\non: {stream: w}\nbatch: true\n", "batch is for a prompt"},
+		"both triggers":        {"hook.yaml", "executable: ./act\nwrites: false\non: {stream: w}\nschedule: \"0 9 * * *\"\n", "not both"},
+		"rate on a schedule":   {"hook.yaml", "executable: ./act\nwrites: false\nrate: 3\n", "rate is for a hook"},
+		"staleness alone":      {"hook.yaml", "executable: ./act\nwrites: false\nstaleness: 1h\n", "staleness needs schedule"},
+		"bad cron":             {"hook.yaml", "executable: ./act\nwrites: false\nschedule: every day\n", "cron"},
+		"stop-grace":           {"hook.yaml", "executable: ./act\nwrites: false\nstop-grace: 11m\n", "stop-grace"},
+		"prompt both":          {"x.prompt", "---\nautonomator.on: {stream: w}\nautonomator.schedule: \"0 9 * * *\"\n---\nGo.", "not both"},
+		"prompt batch":         {"x.prompt", "---\nautonomator.batch: true\n---\nGo.", "batch is for a hook"},
+		"prompt parameters":    {"x.prompt", "---\nautonomator.on: {stream: w}\nautonomator.parameters:\n  - {name: x, type: string}\n---\nGo.", "parameters"},
+		"prompt effort":        {"x.prompt", "---\nautonomator.effort: extreme\n---\nGo.", "effort"},
+		"expect on a schedule": {"hook.yaml", "executable: ./act\nwrites: false\nschedule: \"0 9 * * *\"\nexpect: {schedule: \"0 9 * * *\", grace: 1h}\n", "expect is for a hook"},
+		"expect without grace": {"hook.yaml", "executable: ./act\nwrites: false\non: {stream: w}\nexpect: {schedule: \"0 9 * * *\"}\n", "expect needs schedule"},
+		"expect bad cron":      {"hook.yaml", "executable: ./act\nwrites: false\non: {stream: w}\nexpect: {schedule: daily, grace: 1h}\n", "expect.schedule"},
+		"prompt expect grace":  {"x.prompt", "---\nautonomator.on: {stream: w}\nautonomator.expect: {schedule: \"0 9 * * *\", grace: soon}\n---\nGo.", "expect.grace"},
 	} {
 		if _, err := Parse("r", c.path, c.src); err == nil || !strings.Contains(err.Error(), c.want) {
 			t.Errorf("%s: %v (want %q)", name, err, c.want)

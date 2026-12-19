@@ -95,9 +95,10 @@ func (onSchedule) turnOn(_ *App, x *Automation, rd readiness) TurnOn {
 }
 
 type onEvents struct {
-	name  string
-	on    hooks.On
-	batch bool
+	name   string
+	on     hooks.On
+	expect *hooks.Expect
+	batch  bool
 }
 
 func (t *onEvents) called(action string) string { return "a " + action + " on events" }
@@ -116,11 +117,15 @@ func (*onEvents) replay(occurrence.Listening, string, time.Time) (iter.Seq[occur
 }
 
 func (t *onEvents) approval() *trust.Trigger {
-	return &trust.Trigger{Stream: t.on.Stream, Type: t.on.Type, Batch: t.batch}
+	tr := &trust.Trigger{Stream: t.on.Stream, Type: t.on.Type, Batch: t.batch}
+	if t.expect != nil {
+		tr.Expect = &trust.Expect{Schedule: t.expect.Schedule, Grace: t.expect.Grace}
+	}
+	return tr
 }
 
 func (t *onEvents) describe(a *App, v *HookFacts, rd readiness, _ time.Time) {
-	v.On, v.Batch = a.labeledOn(t.approval()), t.batch
+	v.On, v.Expect, v.Batch = a.labeledOn(t.approval()), t.expect, t.batch
 	if rd.broken() {
 		return
 	}
@@ -130,7 +135,10 @@ func (t *onEvents) describe(a *App, v *HookFacts, rd readiness, _ time.Time) {
 func (t *onEvents) config(vals settings.Values, key func(string) string) (occurrence.Trigger, error) {
 	tr := occurrence.Trigger{Rate: vals.Int(key("rate")), Batch: t.batch}
 	var err error
-	tr.Staleness, err = vals.Duration(key("staleness"))
+	if tr.Staleness, err = vals.Duration(key("staleness")); err != nil || t.expect == nil {
+		return tr, err
+	}
+	tr.Expect, err = t.expect.Expectation()
 	return tr, err
 }
 
@@ -173,10 +181,14 @@ func (t *onEvents) sample(a *App, name string, ev occurrence.Observed) (occurren
 	if ev.Stream == "" {
 		ev.Stream = t.on.Stream
 	}
-	if found, err := a.heardEvents(ev.Stream); err == nil && !found.Prints(ev.Type) {
+	if found, err := a.heardEvents(ev.Stream); err == nil && !found.Prints(ev.Type) && !t.expects(ev.Type) {
 		return occurrence.Actual{}, fmt.Errorf("the stream %s doesn't print %s events: it declares %s", ev.Stream, ev.Type, declaredText(found))
 	}
 	return occurrence.Of(name, occurrence.Manual, ev), nil
+}
+
+func (t *onEvents) expects(eventType string) bool {
+	return t.expect != nil && eventType == occurrence.Missed
 }
 
 func (t *onEvents) turnOn(a *App, x *Automation, rd readiness) TurnOn {

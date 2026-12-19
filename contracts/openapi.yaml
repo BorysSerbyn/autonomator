@@ -505,6 +505,11 @@ components:
         stream:
           description: Stream is the stream it came from (set by the app).
           type: string
+        to:
+          description: |-
+            To is the one hook it's for, by name, when its stream addresses it to
+            one: only that hook hears it.
+          type: string
         type:
           description: |-
             Type is what happened (meeting.started, email.received): what listens
@@ -514,6 +519,23 @@ components:
         - id
         - type
         - at
+      type: object
+    Expect:
+      additionalProperties: false
+      properties:
+        grace:
+          description: |-
+            Grace is how long each window stays open: one that closes with no
+            event heard gives it a missed event.
+          type: string
+        schedule:
+          description: |-
+            Schedule is when its events are expected (cron, local time): each
+            scheduled time opens a window.
+          type: string
+      required:
+        - schedule
+        - grace
       type: object
     ExternalAppOpenOutput:
       additionalProperties: false
@@ -742,6 +764,12 @@ components:
           type: string
         enabled:
           type: boolean
+        expect:
+          $ref: '#/components/schemas/Expect'
+          description: |-
+            Expect is when its events should come, when its file says: a window
+            opens at each of its schedule's times and stays open for its grace; one
+            that closes with no event heard gives it a missed event.
         extra:
           $ref: '#/components/schemas/ExtraView'
           description: |-
@@ -848,6 +876,11 @@ components:
           description: |-
             Path is its file in the app's folder: its prompt, or a program's
             description file.
+          type: string
+        pingUrl:
+          description: |-
+            PingURL is the address a job pings it at, for one on the pings stream
+            (show only): ?fail at its end says the job failed.
           type: string
         plugins:
           description: Plugins are its settings for the plugins that read them, in a trust review.

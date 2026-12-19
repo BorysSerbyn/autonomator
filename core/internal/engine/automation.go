@@ -54,7 +54,7 @@ type Automation struct {
 func automationOf(r hooks.Definition, set *prompts.Set) *Automation {
 	x := &Automation{Definition: r, trigger: onSchedule{}}
 	if r.On != nil {
-		x.trigger = &onEvents{name: r.Name(), on: *r.On, batch: r.Batch}
+		x.trigger = &onEvents{name: r.Name(), on: *r.On, expect: r.Expect, batch: r.Batch}
 	}
 	if r.Prompt != nil {
 		if set == nil {
@@ -77,6 +77,13 @@ func (x *Automation) dataDir(l Layout) string { return l.in(x.Stored.Data, x.Nam
 func (x *Automation) Called() string          { return x.action.called() }
 
 func (x *Automation) secrets() []programs.Secret { return x.action.secrets() }
+
+func (x *Automation) madeSecrets() []string {
+	if onPings(x.On) {
+		return []string{pingKey(x.Name())}
+	}
+	return nil
+}
 
 func (x *Automation) key(field string) string { return settingKey(x.Section(), x.Name(), field) }
 
@@ -342,7 +349,10 @@ func (a *App) writeHook(ctx context.Context, w userfiles.Writers, name, from str
 	path, err = add(a, section, name, defs, replace, func() (string, error) {
 		return w.Hooks.Write(a.Layout.Automations(), name, from, raw, replace)
 	})
-	return path, warning, err
+	if err != nil {
+		return path, warning, err
+	}
+	return path, warning, a.keepPingID(name, parsed.On)
 }
 
 func declaredText(es streams.Events) string {

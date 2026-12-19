@@ -24,10 +24,14 @@ const (
 	awakePoll  = 15 * time.Second
 )
 
+func (r *automationAction) hears(ev occurrence.Observed) bool {
+	return ev.Reaches(r.x.Name()) && r.x.On.Matches(ev.Type)
+}
+
 func (r *automationAction) offer(a *App, ev occurrence.Observed, now time.Time) (dispatch.Due, bool) {
 	name, c := r.x.Name(), r.c
 	occ := occurrence.Of(name, occurrence.OnEvent, ev)
-	if !r.x.On.Matches(ev.Type) || r.paused(a, occ) != "" {
+	if r.paused(a, occ) != "" {
 		return dispatch.Due{}, false
 	}
 	if late, stale := occ.Stale(now, c.Staleness); stale {

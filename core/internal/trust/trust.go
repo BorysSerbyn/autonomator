@@ -146,9 +146,22 @@ func (d ExternalApp) changes(was part) []string {
 }
 
 type Trigger struct {
-	Stream string `json:"stream"`
-	Type   string `json:"type,omitempty"`
-	Batch  bool   `json:"batch,omitempty"`
+	Stream string  `json:"stream"`
+	Type   string  `json:"type,omitempty"`
+	Batch  bool    `json:"batch,omitempty"`
+	Expect *Expect `json:"expect,omitempty"`
+}
+
+type Expect struct {
+	Schedule string `json:"schedule"`
+	Grace    string `json:"grace"`
+}
+
+func (e *Expect) String() string {
+	if e == nil {
+		return "nothing"
+	}
+	return "an event at " + e.Schedule + " within " + e.Grace
 }
 
 func (t Trigger) changes(old Trigger) []string {
@@ -162,6 +175,9 @@ func (t Trigger) changes(old Trigger) []string {
 		} else {
 			out = append(out, "acts on "+t.Type+" events, not "+orEvery(old.Type))
 		}
+	}
+	if t.Expect.String() != old.Expect.String() {
+		out = append(out, "expects "+t.Expect.String()+", not "+old.Expect.String())
 	}
 	if t.Batch != old.Batch {
 		if t.Batch {

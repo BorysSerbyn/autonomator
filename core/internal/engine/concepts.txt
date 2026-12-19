@@ -5,7 +5,7 @@ user files: userfiles.go
 facts: facts.go views.go
 dependencies: dependency.go objects.go remotenode.go
 the app's own hooks: ownhooks.go
-the app's own streams: ownstreams.go
+the app's own streams: ownstreams.go pinging.go
 hooks by name: hooknamed.go
 gatherers: gatherers.go
 chores: chores.go
@@ -14,7 +14,7 @@ MCP connection: mcpconnection.go
 saved state: statechanges.go savedstate.go
 dependents: dependents.go
 hooks: hook.go
-automations: automation.go hookstore.go runconfig.go trigger.go llm.go program.go readiness.go lastrun.go opengaps.go
+automations: automation.go pingid.go hookstore.go runconfig.go trigger.go llm.go program.go readiness.go lastrun.go opengaps.go
 the app's node: appnode.go
 status tree: status.go
 streams: stream.go
