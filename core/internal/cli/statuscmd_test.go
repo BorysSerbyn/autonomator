@@ -1,6 +1,7 @@
 package cli
 
 import (
+	"math"
 	"slices"
 	"strings"
 	"testing"
@@ -99,12 +100,15 @@ func TestStatusDrawsTheTreeAsAGraph(t *testing.T) {
 	if core.Opens != nil || stream.Opens == nil || stream.Opens.Action != "show-stream" || stream.Opens.Stream != "cal" {
 		t.Fatalf("what clicking opens: the app %+v, cal %+v", core.Opens, stream.Opens)
 	}
-	if core.Y >= hook.Y || hook.Y >= stream.Y {
-		t.Fatalf("the head isn't at the top, above what's below it: %v, %v, %v", core.Y, hook.Y, stream.Y)
+	from := func(a, b *runstatus.Drawn) float64 { return math.Hypot(a.X-b.X, a.Y-b.Y) }
+	centre := &runstatus.Drawn{X: g.Width / 2, Y: g.Height / 2}
+	if from(core, centre) > 0.001 || from(core, hook) >= from(core, stream) || g.Width > 2*g.Height || g.Height > 2*g.Width {
+		t.Fatalf("the head isn't at the centre of a round drawing, with what's below it further out: %v,%v %v,%v %v,%v in %vx%v",
+			core.X, core.Y, hook.X, hook.Y, stream.X, stream.Y, g.Width, g.Height)
 	}
 	for _, e := range hook.Edges {
-		if first, last := e.Points[0], e.Points[len(e.Points)-1]; e.To != "stream:cal" || first.Y < hook.Y || last.Y > stream.Y {
-			t.Fatalf("meet's edge: %+v", e)
+		if first, last := e.Points[0], e.Points[len(e.Points)-1]; e.To != "stream:cal" || first != (runstatus.Point{X: hook.X, Y: hook.Y}) || last != (runstatus.Point{X: stream.X, Y: stream.Y}) {
+			t.Fatalf("meet's edge doesn't run from it to cal: %+v", e)
 		}
 	}
 	icons := map[string]bool{}

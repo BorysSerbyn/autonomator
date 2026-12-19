@@ -17,15 +17,13 @@ public struct GraphViewport: Equatable {
         self.origin = origin
     }
 
-    public static func fitting(
-        _ drawing: GraphDrawing, head: CGPoint, in size: CGSize, atLeast smallest: CGFloat
-    ) -> GraphViewport {
+    public static func fitting(_ drawing: GraphDrawing, in size: CGSize, atLeast smallest: CGFloat) -> GraphViewport {
         let across = (size.width - 2 * margin) / drawing.width
         let down = (size.height - 2 * margin) / drawing.height
         let zoom = clamped(min(max(min(across, down), smallest), 1))
-        let x = zoom > across ? size.width / 2 - head.x * zoom : (size.width - drawing.width * zoom) / 2
-        let y = zoom > down ? margin : (size.height - drawing.height * zoom) / 2
-        return GraphViewport(zoom: zoom, origin: CGPoint(x: x, y: y))
+        return GraphViewport(
+            zoom: zoom,
+            origin: CGPoint(x: (size.width - drawing.width * zoom) / 2, y: (size.height - drawing.height * zoom) / 2))
     }
 
     public func onScreen(x: Double, y: Double) -> CGPoint {

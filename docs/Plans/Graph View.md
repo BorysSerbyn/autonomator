@@ -14,7 +14,7 @@ An Obsidian-like graph of the app's tree, the one the daemon already models, ope
   - Each node's `drawn`: its kind's icon and title, its place, a label and a summary for the overlay, and each edge down from it with its route.
   - The status's `graph`: the drawing's size, the icon size and a legend of the kinds present.
 - **One table in the edge** gives each kind its title and icon, as `shownWords` does for routines and hooks (an automation is drawn as its section: a routine or a hook).
-- **The layout is layered**, computed once in the edge by `github.com/nulab/autog` (MIT, pure Go, no dependencies beyond its tests'). Positions are points at zoom 1, from 0,0, which each frontend scales for zoom and pan. The head is the node at the top.
+- **The layout is layered**, computed once in the edge by `github.com/nulab/autog` (MIT, pure Go, no dependencies beyond its tests'). Its layers are drawn as rings: the head at the centre, each layer a ring around it. Positions are points at zoom 1, from 0,0, which each frontend scales for zoom and pan.
 - `make contracts` regenerates the contract, and from it the Go types and the Swift clients.
 
 ## The frontends: draw only, no graph library (decided)

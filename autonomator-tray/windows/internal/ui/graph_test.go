@@ -123,6 +123,15 @@ func (s *shownGraph) find(label string) (fyne.Position, bool) {
 	return fyne.Position{}, false
 }
 
+func (s *shownGraph) middle() fyne.Position {
+	for _, o := range s.shown() {
+		if v, ok := o.CanvasObject.(fyne.Scrollable); ok {
+			return o.at.AddXY(v.(fyne.CanvasObject).Size().Width/2, v.(fyne.CanvasObject).Size().Height/2)
+		}
+	}
+	return fyne.Position{}
+}
+
 func (s *shownGraph) node(label string) fyne.Position {
 	s.t.Helper()
 	p, ok := s.find(label)
@@ -161,6 +170,11 @@ func (s *shownGraph) button(icon fyne.Resource) *widget.Button {
 func near(a, b fyne.Position) bool {
 	d := a.Subtract(b)
 	return d.X*d.X+d.Y*d.Y < 1
+}
+
+func distance(a, b fyne.Position) float32 {
+	d := a.Subtract(b)
+	return d.X*d.X + d.Y*d.Y
 }
 
 func middle(a, b fyne.Position) fyne.Position { return fyne.NewPos((a.X+b.X)/2, (a.Y+b.Y)/2) }
@@ -208,18 +222,19 @@ func TestClickingANodeOpensWhatItsAbout(t *testing.T) {
 }
 
 func TestTheGraphStartsReadableZoomsMovesAndFitsTheWhole(t *testing.T) {
-	s := showGraph(t, fyne.NewSize(600, 600))
-	head, clock := s.node("Autonomator"), s.node("Gatherer · read the clock")
-	for _, label := range []string{"Hook · meet", "Reactor · log status changes"} {
-		if _, shown := s.find(label); shown {
-			t.Fatalf("the wide tree starts small enough to show %s, at either end", label)
-		}
+	s := showGraph(t, fyne.NewSize(420, 380))
+	head, side := s.node("Autonomator"), s.node("Gatherer · read the update")
+	if !near(head, s.middle()) {
+		t.Fatalf("the app's node starts at %v, not the view's centre %v", head, s.middle())
+	}
+	if _, shown := s.find("Stream · cal"); shown {
+		t.Fatal("a tree too big to show whole at half size starts smaller")
 	}
 	if slices.Contains(s.texts(), "meet") {
 		t.Fatal("names are shown below full size")
 	}
 	s.scroll(head, wheelNotch)
-	if nearer := s.node("Gatherer · read the clock"); !near(s.node("Autonomator"), head) || head.X-nearer.X <= head.X-clock.X {
+	if further := s.node("Gatherer · read the update"); !near(s.node("Autonomator"), head) || distance(head, further) <= distance(head, side) {
 		t.Fatal("scrolling up over the app doesn't zoom in around it")
 	}
 	s.scroll(head, wheelNotch*3)
@@ -231,10 +246,8 @@ func TestTheGraphStartsReadableZoomsMovesAndFitsTheWhole(t *testing.T) {
 		t.Fatalf("dragging moved the app from %v to %v", head, moved)
 	}
 	test.Tap(s.button(theme.ZoomFitIcon()))
-	for _, label := range []string{"Hook · meet", "Reactor · log status changes"} {
-		if _, shown := s.find(label); !shown {
-			t.Fatalf("fitting doesn't show the whole drawing: not %s", label)
-		}
+	if _, shown := s.find("Stream · cal"); !shown || !near(s.node("Autonomator"), s.middle()) {
+		t.Fatal("fitting doesn't show the whole drawing around the app")
 	}
 }
 

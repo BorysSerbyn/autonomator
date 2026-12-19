@@ -1,6 +1,7 @@
 package views
 
 import (
+	"maps"
 	"math"
 	"slices"
 
@@ -16,6 +17,7 @@ const (
 	iconSize     = 32.0
 	iconSpacing  = 24.0
 	layerSpacing = 64.0
+	curveStep    = 12.0
 )
 
 var graphWords = map[runstatus.Kind]runstatus.GraphKind{
@@ -89,37 +91,124 @@ func laidOut(nodes []runstatus.Node) drawing {
 	laid := autog.Layout(graph.EdgeSlice(edges),
 		autog.WithNodeFixedSize(iconSize, iconSize), autog.WithNodeSpacing(iconSpacing), autog.WithLayerSpacing(layerSpacing),
 		autog.WithPositioning(autog.PositioningBrandesKoepf))
-	at := map[string]runstatus.Point{nodes[0].Key: {}}
+	rows := map[string]runstatus.Point{nodes[0].Key: {}}
 	for _, n := range laid.Nodes {
-		at[n.ID] = runstatus.Point{X: n.X + n.W/2, Y: n.Y + n.H/2}
+		rows[n.ID] = runstatus.Point{X: n.X + n.W/2, Y: n.Y + n.H/2}
 	}
 	routes := map[[2]string][]runstatus.Point{}
 	for _, e := range laid.Edges {
-		route := make([]runstatus.Point, len(e.Points))
-		for i, p := range e.Points {
-			route[i] = runstatus.Point{X: p[0], Y: p[1]}
+		route := []runstatus.Point{rows[e.FromID]}
+		for _, p := range e.Points[1 : len(e.Points)-1] {
+			route = append(route, runstatus.Point{X: p[0], Y: p[1]})
 		}
-		routes[[2]string{e.FromID, e.ToID}] = route
+		routes[[2]string{e.FromID, e.ToID}] = append(route, rows[e.ToID])
 	}
-	return framed(at, routes)
+	return framed(ringed(rows, routes))
 }
 
-func framed(at map[string]runstatus.Point, routes map[[2]string][]runstatus.Point) drawing {
-	low, high := runstatus.Point{X: math.Inf(1), Y: math.Inf(1)}, runstatus.Point{X: math.Inf(-1), Y: math.Inf(-1)}
-	reach := func(p runstatus.Point, margin float64) {
-		low.X, low.Y = min(low.X, p.X-margin), min(low.Y, p.Y-margin)
-		high.X, high.Y = max(high.X, p.X+margin), max(high.Y, p.Y+margin)
-	}
-	for _, p := range at {
-		reach(p, iconSize/2)
+type rings struct {
+	layers, radii []float64
+	left, turn    float64
+}
+
+func newRings(rows map[string]runstatus.Point, routes map[[2]string][]runstatus.Point) rings {
+	byLayer := map[float64][]float64{}
+	left, right := math.Inf(1), math.Inf(-1)
+	for _, p := range rows {
+		byLayer[p.Y] = append(byLayer[p.Y], p.X)
+		left, right = min(left, p.X), max(right, p.X)
 	}
 	for _, route := range routes {
 		for _, p := range route {
-			reach(p, 0)
+			left, right = min(left, p.X), max(right, p.X)
 		}
 	}
-	moved := func(p runstatus.Point) runstatus.Point { return runstatus.Point{X: p.X - low.X, Y: p.Y - low.Y} }
-	d := drawing{at: map[string]runstatus.Point{}, routes: map[[2]string][]runstatus.Point{}, width: high.X - low.X, height: high.Y - low.Y}
+	r := rings{layers: slices.Sorted(maps.Keys(byLayer)), left: left, turn: right - left + iconSize + iconSpacing}
+	for i, y := range r.layers {
+		if i == 0 {
+			r.radii = append(r.radii, 0)
+			continue
+		}
+		radius := r.radii[i-1] + iconSize + layerSpacing
+		xs := slices.Sorted(slices.Values(byLayer[y]))
+		for j := range xs {
+			gap := r.turn - (xs[len(xs)-1] - xs[0])
+			if j > 0 {
+				gap = xs[j] - xs[j-1]
+			}
+			if angle := 2 * math.Pi * gap / r.turn; len(xs) > 1 && angle < math.Pi {
+				radius = max(radius, (iconSize+iconSpacing)/(2*math.Sin(angle/2)))
+			}
+		}
+		r.radii = append(r.radii, radius)
+	}
+	return r
+}
+
+func (r rings) radius(y float64) float64 {
+	i, _ := slices.BinarySearch(r.layers, y)
+	switch {
+	case i == 0:
+		return r.radii[0]
+	case i == len(r.layers):
+		return r.radii[i-1]
+	}
+	share := (y - r.layers[i-1]) / (r.layers[i] - r.layers[i-1])
+	return r.radii[i-1] + share*(r.radii[i]-r.radii[i-1])
+}
+
+func (r rings) round(p runstatus.Point) runstatus.Point {
+	angle, radius := 2*math.Pi*(p.X-r.left)/r.turn-math.Pi/2, r.radius(p.Y)
+	return runstatus.Point{X: radius * math.Cos(angle), Y: radius * math.Sin(angle)}
+}
+
+func (r rings) curve(route []runstatus.Point) []runstatus.Point {
+	route = slices.Clone(route)
+	if r.radius(route[0].Y) == 0 {
+		route[0].X = route[1].X
+	}
+	curve := []runstatus.Point{r.round(route[0])}
+	for i := 1; i < len(route); i++ {
+		from, to := route[i-1], route[i]
+		end := r.round(to)
+		last := curve[len(curve)-1]
+		steps := 1
+		if from.X != to.X {
+			steps = max(1, int(math.Ceil(math.Hypot(end.X-last.X, end.Y-last.Y)/curveStep)))
+		}
+		for s := 1; s <= steps; s++ {
+			share := float64(s) / float64(steps)
+			curve = append(curve, r.round(runstatus.Point{X: from.X + share*(to.X-from.X), Y: from.Y + share*(to.Y-from.Y)}))
+		}
+	}
+	return curve
+}
+
+func ringed(rows map[string]runstatus.Point, routes map[[2]string][]runstatus.Point) (map[string]runstatus.Point, map[[2]string][]runstatus.Point) {
+	r := newRings(rows, routes)
+	at := map[string]runstatus.Point{}
+	for k, p := range rows {
+		at[k] = r.round(p)
+	}
+	curves := map[[2]string][]runstatus.Point{}
+	for k, route := range routes {
+		curves[k] = r.curve(route)
+	}
+	return at, curves
+}
+
+func framed(at map[string]runstatus.Point, routes map[[2]string][]runstatus.Point) drawing {
+	var reach runstatus.Point
+	for _, p := range at {
+		reach.X, reach.Y = max(reach.X, math.Abs(p.X)+iconSize/2), max(reach.Y, math.Abs(p.Y)+iconSize/2)
+	}
+	for _, route := range routes {
+		for _, p := range route {
+			reach.X, reach.Y = max(reach.X, math.Abs(p.X)), max(reach.Y, math.Abs(p.Y))
+		}
+	}
+	moved := func(p runstatus.Point) runstatus.Point { return runstatus.Point{X: p.X + reach.X, Y: p.Y + reach.Y} }
+	d := drawing{at: map[string]runstatus.Point{}, routes: map[[2]string][]runstatus.Point{}, width: 2 * reach.X, height: 2 * reach.Y}
 	for k, p := range at {
 		d.at[k] = moved(p)
 	}
