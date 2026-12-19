@@ -85,17 +85,6 @@ func permApp(t *testing.T, config string, plugins ...pluginapi.Plugin) *App {
 	return a
 }
 
-func (a *App) reloaded(t *testing.T) *App {
-	t.Helper()
-	b, err := Load(a.Layout.Config(), a.builtin, a.Plugins.Secrets)
-	if err != nil {
-		t.Fatal(err)
-	}
-	b.OwnState()
-	loaded(b)
-	return b
-}
-
 func problemsAbout(rd readiness) map[string]problem.Problem {
 	out := map[string]problem.Problem{}
 	for _, p := range rd.Problems() {

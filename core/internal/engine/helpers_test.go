@@ -232,3 +232,14 @@ func problemSaying(ps []runstatus.Reason, text string) *runstatus.Reason {
 	}
 	return nil
 }
+
+func (a *App) reloaded(t *testing.T) *App {
+	t.Helper()
+	b, err := Load(a.Layout.Config(), a.builtin, a.Plugins.Secrets)
+	if err != nil {
+		t.Fatal(err)
+	}
+	b.OwnState()
+	loaded(b)
+	return b
+}
