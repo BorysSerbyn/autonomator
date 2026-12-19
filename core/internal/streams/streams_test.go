@@ -3,7 +3,6 @@
 package streams_test
 
 import (
-	"path/filepath"
 	"strings"
 	"testing"
 	"time"
@@ -80,28 +79,11 @@ func TestParseLine(t *testing.T) {
 	}
 }
 
-func TestStateAcrossRestarts(t *testing.T) {
-	path := filepath.Join(t.TempDir(), "stream-state.json")
+func TestEachEventIsNewOnceForAWeek(t *testing.T) {
 	now := time.Now()
-	st, err := streams.LoadState(path)
-	if err != nil {
-		t.Fatal(err)
-	}
-	ws := st.Of("cal")
-	ws.Cursor = "c9"
+	ws := &streams.StreamState{}
 	if fresh := ws.New([]occurrence.Observed{{ID: "1"}, {ID: "2"}, {ID: "1"}}, now); len(fresh) != 2 {
 		t.Fatalf("fresh %+v", fresh)
-	}
-	if err := st.Save(path); err != nil {
-		t.Fatal(err)
-	}
-	again, err := streams.LoadState(path)
-	if err != nil {
-		t.Fatal(err)
-	}
-	ws = again.Of("cal")
-	if ws.Cursor != "c9" {
-		t.Fatalf("cursor %q", ws.Cursor)
 	}
 	if fresh := ws.New([]occurrence.Observed{{ID: "2"}, {ID: "3"}}, now); len(fresh) != 1 || fresh[0].ID != "3" {
 		t.Fatalf("after a restart: %+v", fresh)

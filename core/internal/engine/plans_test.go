@@ -24,7 +24,7 @@ func planFixture(t *testing.T) (a *App, now time.Time) {
 	record := func(occ occurrence.Actual, outcome runstatus.Outcome) {
 		t.Helper()
 		started := occ.At().Add(time.Minute)
-		record(a, occ, runstatus.Run{StartedAt: started, FinishedAt: &started, Outcome: outcome})
+		recordRun(a, occ, runstatus.Run{StartedAt: started, FinishedAt: &started, Outcome: outcome})
 	}
 
 	writePrompt(t, a, "sheet", "autonomator.schedule: \"0 * * * *\"\nautonomator.staleness: 2h\nautonomator.each-run: stands-alone\n")
@@ -136,7 +136,7 @@ func TestRecordsFromBeforeOriginsStillMatch(t *testing.T) {
 		t.Fatalf("plan:\n%s", got)
 	}
 	started := at(13).Add(time.Minute)
-	record(a, occurrence.At("sheet", occurrence.OnEvent, at(13)), runstatus.Run{StartedAt: started, FinishedAt: &started, Outcome: runstatus.OutcomeSuccess})
+	recordRun(a, occurrence.At("sheet", occurrence.OnEvent, at(13)), runstatus.Run{StartedAt: started, FinishedAt: &started, Outcome: runstatus.OutcomeSuccess})
 	if b, err := os.ReadFile(filepath.Join(dir, "2026-11-17T130100Z.json")); err != nil || string(b) != strings.Replace(written(13, runstatus.OutcomeSuccess), "T130100", "T130100Z", 1) {
 		t.Fatalf("written:\n%s %v", b, err)
 	}

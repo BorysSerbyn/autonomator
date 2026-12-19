@@ -2,6 +2,7 @@ package gaps
 
 import (
 	"cmp"
+	"encoding/json"
 	"slices"
 	"strings"
 	"time"
@@ -18,6 +19,34 @@ type Open struct {
 }
 
 func Since(t time.Time) *Open { return &Open{since: t} }
+
+type saved struct {
+	Since   time.Time       `json:"since"`
+	Latest  time.Time       `json:"latest,omitzero"`
+	Dropped time.Time       `json:"dropped,omitzero"`
+	Gaps    []runstatus.Gap `json:"gaps,omitempty"`
+}
+
+func (o *Open) MarshalJSON() ([]byte, error) {
+	return json.Marshal(saved{Since: o.since, Latest: o.latest, Dropped: o.dropped, Gaps: o.gaps})
+}
+
+func (o *Open) UnmarshalJSON(raw []byte) error {
+	var s saved
+	if err := json.Unmarshal(raw, &s); err != nil {
+		return err
+	}
+	o.since, o.latest, o.dropped, o.gaps = s.Since, s.Latest, s.Dropped, s.Gaps
+	return nil
+}
+
+func (o *Open) Merge(other *Open) {
+	for _, g := range other.gaps {
+		if o.index(g.Occurrence) < 0 {
+			o.insert(g)
+		}
+	}
+}
 
 func (o *Open) Clone() *Open {
 	c := *o

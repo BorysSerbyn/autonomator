@@ -14,20 +14,6 @@ import (
 	"github.com/BorysSerbyn/autonomator/core/internal/runstatus"
 )
 
-func readGapsAt(t testing.TB, a *App, now time.Time) {
-	t.Helper()
-	loaded(a)
-	all, _, err := a.Runnables()
-	if err != nil {
-		t.Fatal(err)
-	}
-	for _, x := range all {
-		if err := a.findGaps(x, true, now); err != nil {
-			t.Fatal(err)
-		}
-	}
-}
-
 func judgingOnChange(t *testing.T, a *App) {
 	t.Helper()
 	var reacting atomic.Bool

@@ -1,13 +1,12 @@
 package engine
 
 import (
-	"context"
 	"os"
+	"slices"
 	"testing"
 	"time"
 
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/clock"
-	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/dispatch"
 	"github.com/BorysSerbyn/autonomator/core/internal/history"
 	"github.com/BorysSerbyn/autonomator/core/internal/occurrence"
 	"github.com/BorysSerbyn/autonomator/core/internal/runstatus"
@@ -25,10 +24,7 @@ func tick(t testing.TB, a *App, j job, now time.Time) {
 	if j.StandsAlone {
 		h.Keep = 14 * 24 * time.Hour
 	}
-	c := &clock.Clock{StatePath: a.Layout.SchedulerState(), Disp: &dispatch.Dispatcher{Run: func(context.Context, dispatch.Due) {}, Missed: func(dispatch.Due, time.Duration) {}}}
-	if err := c.Tick(context.Background(), []clock.Hook{h}, now); err != nil {
-		t.Fatal(err)
-	}
+	a.TickClock([]clock.Hook{h}, now)
 }
 
 func entryOf(t *testing.T, a *App, name string) runstatus.Entry {
@@ -45,10 +41,11 @@ func TestGapsByEachRun(t *testing.T) {
 	due := func(h int) time.Time { return hour.Add(time.Duration(h) * time.Hour) }
 	for _, name := range []string{"timesheet", "login"} {
 		turnOn(t, a, name, "0 * * * *", due(-4).Add(-time.Minute))
-		record(a, occurrence.At(name, occurrence.OnEvent, due(-20)), runstatus.Run{StartedAt: due(-20), Outcome: runstatus.OutcomeFailed})
-		record(a, occurrence.At(name, occurrence.OnEvent, due(-3)), runstatus.Run{StartedAt: due(-3), Outcome: runstatus.OutcomeFailed})
-		record(a, occurrence.At(name, occurrence.OnEvent, due(-2)), runstatus.Run{StartedAt: due(-2), Outcome: runstatus.OutcomeStopped})
-		record(a, occurrence.At(name, occurrence.OnEvent, due(-1)), runstatus.Run{StartedAt: due(-1), Outcome: runstatus.OutcomeSuccess})
+		recordRun(a, occurrence.At(name, occurrence.OnEvent, due(-20)), runstatus.Run{StartedAt: due(-20), Outcome: runstatus.OutcomeFailed})
+		recordRun(a, occurrence.At(name, occurrence.OnEvent, due(-3)), runstatus.Run{StartedAt: due(-3), Outcome: runstatus.OutcomeFailed})
+		recordRun(a, occurrence.At(name, occurrence.OnEvent, due(-2)), runstatus.Run{StartedAt: due(-2), Outcome: runstatus.OutcomeStopped})
+		recordRun(a, occurrence.At(name, occurrence.OnEvent, due(-1)), runstatus.Run{StartedAt: due(-1), Outcome: runstatus.OutcomeSuccess})
+		turnOn(t, a, name, "0 * * * *", time.Now())
 	}
 	readRunsNow(t, a)
 	if e := entryOf(t, a, "timesheet"); e.Gaps != 3 || !e.OldestGap.At.Equal(due(-4)) || e.OldestGap.Outcome != runstatus.OutcomeMissed ||
@@ -59,7 +56,7 @@ func TestGapsByEachRun(t *testing.T) {
 		t.Fatalf("supersedes: %+v", e)
 	}
 
-	record(a, occurrence.At("timesheet", occurrence.Backfill, due(-4)), runstatus.Run{StartedAt: time.Now(), Outcome: runstatus.OutcomeSuccess})
+	recordRun(a, occurrence.At("timesheet", occurrence.Backfill, due(-4)), runstatus.Run{StartedAt: time.Now(), Outcome: runstatus.OutcomeSuccess})
 	if gaps, _ := a.Gaps(sheet, time.Now()); len(gaps) != 2 || !gaps[0].At.Equal(due(-3)) {
 		t.Fatalf("after the run as of it: %+v", gaps)
 	}
@@ -114,7 +111,7 @@ func TestGapsOnceReadFollowWhatHappensWithoutTheDisk(t *testing.T) {
 	sheet := writePrompt(t, a, "timesheet", "autonomator.schedule: \"0 * * * *\"\nautonomator.each-run: stands-alone\n")
 	hour := time.Now().Truncate(time.Hour)
 	turnOn(t, a, "timesheet", "0 * * * *", hour.Add(-3*time.Hour-time.Minute))
-	record(a, occurrence.At("timesheet", occurrence.OnEvent, hour.Add(-3*time.Hour)), runstatus.Run{StartedAt: hour.Add(-3 * time.Hour), Outcome: runstatus.OutcomeFailed})
+	recordRun(a, occurrence.At("timesheet", occurrence.OnEvent, hour.Add(-3*time.Hour)), runstatus.Run{StartedAt: hour.Add(-3 * time.Hour), Outcome: runstatus.OutcomeFailed})
 	readRunsNow(t, a)
 	if err := os.RemoveAll(a.Layout.History()); err != nil {
 		t.Fatal(err)
@@ -122,12 +119,30 @@ func TestGapsOnceReadFollowWhatHappensWithoutTheDisk(t *testing.T) {
 	if err := a.change(&cameDue{Name: "timesheet", At: []time.Time{hour.Add(-2 * time.Hour), hour.Add(-time.Hour)}}); err != nil {
 		t.Fatal(err)
 	}
-	record(a, occurrence.At("timesheet", occurrence.OnEvent, hour.Add(-2*time.Hour)), runstatus.Run{StartedAt: hour.Add(-2 * time.Hour), Outcome: runstatus.OutcomeSuccess})
+	recordRun(a, occurrence.At("timesheet", occurrence.OnEvent, hour.Add(-2*time.Hour)), runstatus.Run{StartedAt: hour.Add(-2 * time.Hour), Outcome: runstatus.OutcomeSuccess})
 	gaps, err := a.Gaps(sheet, time.Now())
 	if err != nil || len(gaps) != 2 || gaps[0].Outcome != runstatus.OutcomeFailed || !gaps[1].At.Equal(hour.Add(-time.Hour)) || gaps[1].Outcome != runstatus.OutcomeMissed {
 		t.Fatalf("%+v %v", gaps, err)
 	}
 	if e := entryOf(t, a, "timesheet"); e.Gaps != 2 {
 		t.Fatalf("status: %+v", e)
+	}
+}
+
+func TestGapsOpenAsTheClockPassesTheirTimesCloseAsTheyRunAndAreKept(t *testing.T) {
+	a := testApp(t)
+	sheet := writePrompt(t, a, "timesheet", "autonomator.schedule: \"0 * * * *\"\nautonomator.each-run: stands-alone\nautonomator.staleness: 10m\n")
+	hour := time.Now().Truncate(time.Hour)
+	due := func(h int) time.Time { return hour.Add(time.Duration(h) * time.Hour) }
+	turnOn(t, a, "timesheet", "0 * * * *", time.Now())
+	turnOn(t, a, "timesheet", "0 * * * *", due(4).Add(30*time.Minute))
+	recordRun(a, occurrence.At("timesheet", occurrence.OnEvent, due(2)), runstatus.Run{StartedAt: due(2), Outcome: runstatus.OutcomeSuccess})
+	recordRun(a, occurrence.At("timesheet", occurrence.OnEvent, due(3)), runstatus.Run{StartedAt: due(3), Outcome: runstatus.OutcomeFailed})
+	var got []string
+	for _, g := range ok(a.reloaded(t).Gaps(sheet, due(4).Add(30*time.Minute)))(t) {
+		got = append(got, g.At.Format("15")+"/"+string(g.Outcome))
+	}
+	if want := []string{due(1).Format("15") + "/missed", due(3).Format("15") + "/failed", due(4).Format("15") + "/missed"}; !slices.Equal(got, want) {
+		t.Fatalf("got %v, want %v", got, want)
 	}
 }

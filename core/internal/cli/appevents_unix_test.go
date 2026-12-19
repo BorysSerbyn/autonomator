@@ -77,10 +77,8 @@ func TestAHookOnTheAppEventsTemplateHearsTheBuiltInStreamAfterAnUpgrade(t *testi
 	stop()
 
 	mustCLI(t, cfg, "settings", "set", "hooks.on-app.enabled", "true")
-	var state map[string]any
-	must(t, json.Unmarshal(ok(os.ReadFile(a.Layout.StreamState()))(t), &state))
-	state["streams"].(map[string]any)["app-events"] = map[string]any{"cursor": cursor.Format(time.RFC3339Nano), "seen": map[string]any{seen: time.Now()},
-		"error": "unknown command \"events\"", "errorAt": time.Now()}
+	state := map[string]any{"version": 1, "streams": map[string]any{"app-events": map[string]any{"cursor": cursor.Format(time.RFC3339Nano), "seen": map[string]any{seen: time.Now()},
+		"error": "unknown command \"events\"", "errorAt": time.Now()}}}
 	must(t, os.WriteFile(a.Layout.StreamState(), ok(json.Marshal(state))(t), 0o600))
 	must(t, os.Remove(a.Layout.Migrated()))
 	enginetest.Daemon(t, cfg)

@@ -72,23 +72,22 @@ func (a *App) FollowedOne(name string) Followed {
 
 func (a *App) Remotes() []runstatus.Remote {
 	out := []runstatus.Remote{}
-	for _, name := range a.RemoteNames() {
+	defs := a.remotes()
+	for _, name := range slices.Sorted(maps.Keys(defs)) {
 		r := a.FollowedOne(name).Remote
-		r.Destination, r.Command = a.Config.Remotes[name].Destination, a.Config.Remotes[name].Command
+		r.Destination, r.Command = defs[name].Destination, defs[name].Command
 		out = append(out, r)
 	}
 	return out
 }
 
-func (a *App) RemoteNames() []string { return slices.Sorted(maps.Keys(a.Config.Remotes)) }
-
 func (a *App) RemoteCommand(name string) (string, bool) {
-	r, ok := a.Config.Remotes[name]
+	r, ok := a.remotes()[name]
 	return r.Command, ok
 }
 
 func (a *App) OnRemote(ctx context.Context, name, command string, args map[string]any) (serve.Response, error) {
-	r, ok := a.Config.Remotes[name]
+	r, ok := a.remotes()[name]
 	if !ok {
 		return serve.Response{}, fmt.Errorf("no remote %q", name)
 	}
@@ -100,7 +99,7 @@ func (a *App) OnRemote(ctx context.Context, name, command string, args map[strin
 }
 
 func (a *App) OnRemoteEach(ctx context.Context, name, command string, args []map[string]any) ([]serve.Response, error) {
-	r, ok := a.Config.Remotes[name]
+	r, ok := a.remotes()[name]
 	if !ok {
 		return nil, fmt.Errorf("no remote %q", name)
 	}
@@ -112,7 +111,7 @@ func (a *App) OnRemoteEach(ctx context.Context, name, command string, args []map
 }
 
 func (a *App) AddRemote(ctx context.Context, name, destination, command string, replace bool) (RemoteAdded, error) {
-	if _, ok := a.Config.Remotes[name]; ok && !replace {
+	if _, ok := a.remotes()[name]; ok && !replace {
 		return RemoteAdded{}, fmt.Errorf("%s is already a remote: --replace replaces it, or remove it first", name)
 	}
 	if command == "" {
@@ -164,14 +163,14 @@ func (a *App) CheckRemotes(ctx context.Context, name string) (RemotesCheck, erro
 	for _, f := range a.Followed() {
 		out.AgentProblem = cmp.Or(out.AgentProblem, f.Agent)
 	}
-	names := []string{name}
+	defs, names := a.remotes(), []string{name}
 	if name == "" {
-		names = a.RemoteNames()
-	} else if _, ok := a.Config.Remotes[name]; !ok {
+		names = slices.Sorted(maps.Keys(defs))
+	} else if _, ok := defs[name]; !ok {
 		return out, fmt.Errorf("no remote %q", name)
 	}
 	for _, n := range names {
-		out.Remotes = append(out.Remotes, a.checkRemote(ctx, n, a.Config.Remotes[n]).Remote)
+		out.Remotes = append(out.Remotes, a.checkRemote(ctx, n, defs[n]).Remote)
 	}
 	return out, nil
 }
@@ -219,3 +218,17 @@ func (a *App) ChangeFollowed(f Followed, notes ...notifications.Notification) er
 		return nil
 	}))
 }
+
+func (a *App) remotes() map[string]config.RemoteCore {
+	if a.graph == nil {
+		d, _ := a.definitions()
+		return d.remotes
+	}
+	out := map[string]config.RemoteCore{}
+	for _, n := range installed[*remoteNode](a.graph) {
+		out[n.name] = n.def
+	}
+	return out
+}
+
+func (a *App) RemoteNames() []string { return slices.Sorted(maps.Keys(a.remotes())) }

@@ -181,7 +181,7 @@ func (s *Set) Login(ctx context.Context, name string, ui UI) error {
 
 func OfPlugins(ps *plugins.Set) []SignIn {
 	var out []SignIn
-	for _, p := range ps.List {
+	for _, p := range ps.Listed() {
 		if x, ok := ofPlugin(p.Plugin); ok {
 			x.Prepare, x.AccountOf = p.Prepare, p.AccountOf
 			out = append(out, x)

@@ -27,11 +27,11 @@ func (g *graph) reacting(statuses streams.Lines) *graph {
 
 const failureNotificationsSetting = "runs.failure-notifications"
 
-func (g *graph) holdReactors() {
+func (g *graph) holdReactors(definitions) {
 	g.hold(newStatusReactor("log status changes", reactors.Logging))
 	notifying := g.hold(newStatusReactor("notify of status changes", reactors.Notifying)).(*statusReactor)
 	var shown []edge
-	if vals, err := g.current().Settings(); err == nil && vals.Bool(failureNotificationsSetting) {
+	if vals, err := g.app.Settings(); err == nil && vals.Bool(failureNotificationsSetting) {
 		shown = append(shown, edge{to: g.permission("notifications")})
 	}
 	notifying.link(shown)

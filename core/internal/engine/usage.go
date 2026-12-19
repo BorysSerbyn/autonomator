@@ -3,10 +3,8 @@ package engine
 import (
 	"context"
 	"fmt"
-	"slices"
 	"time"
 
-	"github.com/BorysSerbyn/autonomator/core/internal/history"
 	"github.com/BorysSerbyn/autonomator/core/internal/llm/claudecode"
 	"github.com/BorysSerbyn/autonomator/core/internal/llm/registry"
 	"github.com/BorysSerbyn/autonomator/core/internal/statusline"
@@ -75,21 +73,6 @@ func (a *App) SetStatusLine(command string) (StatusLineOutput, error) {
 	return out, nil
 }
 
-func (n *appNode) spending() []spend {
-	if held := n.spent.Load(); held != nil {
-		return *held
-	}
-	return nil
-}
-
-func (n *appNode) spend(s spend) { n.setSpent(append(slices.Clone(n.spending()), s)) }
-
-func (n *appNode) setSpent(runs []spend) {
-	from := time.Now().Add(-usage.Week)
-	runs = slices.DeleteFunc(runs, func(s spend) bool { return s.StartedAt.Before(from) })
-	n.spent.Store(&runs)
-}
-
 type spendAsked struct {
 	Backend string
 	Since   time.Time
@@ -103,20 +86,6 @@ func (q *spendAsked) answer(_ context.Context, g *graph) (any, error) {
 		}
 	}
 	return runs, nil
-}
-
-func (a *App) readSpend() error {
-	if a.graph.top().spent.Load() != nil {
-		return nil
-	}
-	var read []spend
-	err := history.Scan(a.Layout.History(), "", time.Now().Add(-usage.Week), func(b history.Summary) {
-		if b.CostUSD > 0 {
-			read = append(read, spend{Run: usage.Run{StartedAt: b.StartedAt, CostUSD: b.CostUSD}, Backend: b.Backend})
-		}
-	})
-	a.graph.top().setSpent(read)
-	return err
 }
 
 const checkingUsage = "check plan usage"

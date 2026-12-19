@@ -5,9 +5,7 @@ package engine
 import (
 	"context"
 	"errors"
-	"os"
 	"slices"
-	"syscall"
 	"testing"
 	"time"
 
@@ -76,7 +74,7 @@ func TestCatchUpOnEventsReplaysAndStaysGreen(t *testing.T) {
 		if id == "m3" {
 			outcome = runstatus.OutcomeSuccess
 		}
-		record(a, occurrence.Of("notes", occurrence.OnEvent, ev), runstatus.Run{StartedAt: time.Now(), Outcome: outcome})
+		recordRun(a, occurrence.Of("notes", occurrence.OnEvent, ev), runstatus.Run{StartedAt: time.Now(), Outcome: outcome})
 	}
 	readRunsNow(t, a)
 	if e := entryOf(t, a, "notes"); e.Gaps != 2 || e.Health != runstatus.HealthError || e.Summary != "the stream cal isn't installed" {
@@ -128,8 +126,8 @@ func TestBackfill(t *testing.T) {
 	if err != nil || len(made) != 5 {
 		t.Fatalf("made %v %v", made, err)
 	}
-	record(a, occurrence.At("sheet", occurrence.Backfill, day.Add(9*time.Hour)), runstatus.Run{StartedAt: now, Outcome: runstatus.OutcomeSuccess})
-	record(a, occurrence.At("sheet", occurrence.Backfill, day.Add(17*time.Hour)), runstatus.Run{StartedAt: now, Outcome: runstatus.OutcomeFailed})
+	recordRun(a, occurrence.At("sheet", occurrence.Backfill, day.Add(9*time.Hour)), runstatus.Run{StartedAt: now, Outcome: runstatus.OutcomeSuccess})
+	recordRun(a, occurrence.At("sheet", occurrence.Backfill, day.Add(17*time.Hour)), runstatus.Run{StartedAt: now, Outcome: runstatus.OutcomeFailed})
 	take, left, err := a.CatchUpPlan(x, made, now)
 	if err != nil || left != 0 || len(take) != 4 || !take[0].At.Equal(day.Add(-3*time.Hour)) || take[1].Outcome != runstatus.OutcomeFailed || take[2].Run != "" || take[2].Outcome != "" || take[2].Origin != occurrence.Backfill ||
 		!take[3].At.Equal(day.AddDate(0, 0, 1).Add(17*time.Hour)) {
@@ -147,12 +145,8 @@ func TestBackfill(t *testing.T) {
 	if gaps, _ := a.Gaps(x, now); len(gaps) != 4 {
 		t.Fatalf("backfilled: %+v", gaps)
 	}
-	n, err := a.graph.automationNamed("sheet")
-	if err != nil {
-		t.Fatal(err)
-	}
-	if kept := n.marked().Backfilled; len(kept) != 4 {
-		t.Fatalf("kept %v", kept)
+	if gaps, _ := a.reloaded(t).Gaps(x, now); len(gaps) != 4 {
+		t.Fatalf("kept: %+v", gaps)
 	}
 	login := writePrompt(t, a, "login", "autonomator.schedule: \"0 9 * * *\"\n")
 	if err := a.CheckCatchUp(login); err == nil {
@@ -221,54 +215,6 @@ func TestCatchUpTakesThe20Oldest(t *testing.T) {
 	}
 	if e := entryOf(t, a, "timesheet"); e.CatchingUp != nil {
 		t.Fatalf("still catching up: %+v", e.CatchingUp)
-	}
-}
-
-func TestWhatHappensWhileHistoryIsReadIsKept(t *testing.T) {
-	a := testApp(t)
-	sheet := writePrompt(t, a, "timesheet", "autonomator.schedule: \"0 * * * *\"\nautonomator.each-run: stands-alone\n")
-	hour := time.Now().Truncate(time.Hour)
-	at := func(h int) time.Time { return hour.Add(time.Duration(h) * time.Hour) }
-	turnOn(t, a, "timesheet", "0 * * * *", at(-5).Add(-time.Minute))
-	record(a, occurrence.At("timesheet", occurrence.OnEvent, at(-4)), runstatus.Run{StartedAt: at(-4), Outcome: runstatus.OutcomeFailed})
-	held := a.Layout.SchedulerState()
-	raw, err := os.ReadFile(held)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if err := os.Remove(held); err != nil {
-		t.Fatal(err)
-	}
-	if err := syscall.Mkfifo(held, 0o600); err != nil {
-		t.Fatal(err)
-	}
-	read := make(chan error, 1)
-	go func() { read <- a.findGaps(sheet, true, at(-2).Add(30*time.Minute)) }()
-	w, err := os.OpenFile(held, os.O_WRONLY, 0)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if err := a.change(&cameDue{Name: "timesheet", At: []time.Time{at(-1), at(0)}}); err != nil {
-		t.Fatal(err)
-	}
-	record(a, occurrence.At("timesheet", occurrence.OnEvent, at(-3)), runstatus.Run{StartedAt: at(-3), Outcome: runstatus.OutcomeSuccess})
-	if err := a.change(&dismissedGaps{Name: "timesheet", Occurrences: []string{occurrence.Key(at(-5))}, At: time.Now()}); err != nil {
-		t.Fatal(err)
-	}
-	if _, err := w.Write(raw); err != nil {
-		t.Fatal(err)
-	}
-	_ = w.Close()
-	if err := <-read; err != nil {
-		t.Fatal(err)
-	}
-	gaps, err := a.Gaps(sheet, time.Now())
-	var got []string
-	for _, g := range gaps {
-		got = append(got, g.At.Format("15")+"/"+string(g.Outcome))
-	}
-	if want := []string{at(-4).Format("15") + "/failed", at(-2).Format("15") + "/missed", at(-1).Format("15") + "/missed"}; err != nil || !slices.Equal(got, want) {
-		t.Fatalf("got %v, want %v (%v)", got, want, err)
 	}
 }
 

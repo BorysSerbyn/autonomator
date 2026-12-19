@@ -85,17 +85,6 @@ func permApp(t *testing.T, config string, plugins ...pluginapi.Plugin) *App {
 	return a
 }
 
-func (a *App) reloaded(t *testing.T) *App {
-	t.Helper()
-	b, err := Load(a.Layout.Config(), a.builtin, a.Plugins.Secrets)
-	if err != nil {
-		t.Fatal(err)
-	}
-	b.OwnState()
-	loaded(b)
-	return b
-}
-
 func problemsAbout(rd readiness) map[string]problem.Problem {
 	out := map[string]problem.Problem{}
 	for _, p := range rd.Problems() {
@@ -206,10 +195,10 @@ func TestAStreamFollowsItsPermission(t *testing.T) {
 		t.Fatalf("granted: %v", reasons)
 	}
 	before := time.Now().Add(time.Millisecond)
-	record(a, occurrence.At("on-key", occurrence.OnEvent, before), runstatus.Run{
+	recordRun(a, occurrence.At("on-key", occurrence.OnEvent, before), runstatus.Run{
 		StartedAt: before, FinishedAt: &before, Outcome: runstatus.OutcomeFailed, Reason: "not allowed to listen"})
 	keyboard := errors.New("its stream ended: can't listen to the keyboard")
-	failStream(t, e, a, "keys", keyboard)
+	failStream(t, e, "keys", keyboard)
 	failing := "the stream keys is failing: " + keyboard.Error()
 	s, reasons := reasonTexts(t, a)
 	if !slices.Equal(reasons, []string{"on-key failed", failing}) || !slices.ContainsFunc(s.Reasons, func(r runstatus.Reason) bool { return r.Text == failing && r.Stream == "keys" && r.Hook == "" }) {
@@ -277,7 +266,7 @@ func TestTheAppsNotificationsNeedTheirPermissionWhileTheyreOn(t *testing.T) {
 	fakePermissions(t, map[string]permissions.Status{"notifications": permissions.Missing})
 	for config, needed := range map[string]bool{"": true, "settings:\n  " + failureNotificationsSetting + ": false\n": false} {
 		a := permApp(t, config)
-		_ = checkPermissions(context.Background(), a.graph.reacting(nil).current())
+		_ = checkPermissions(context.Background(), a.graph.reacting(nil).app)
 		r := problemSaying(judgedStatus(t, a, time.Now()).Reasons, "Notifications permission")
 		if needed != (r != nil && r.Setup) {
 			t.Fatalf("with %q: %+v", config, r)

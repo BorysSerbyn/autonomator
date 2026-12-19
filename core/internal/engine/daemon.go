@@ -110,7 +110,7 @@ type daemon struct {
 
 func refusing(a *App, why error, ready <-chan struct{}) *daemon {
 	g := newGraph()
-	g.on.Store(a)
+	g.app = a
 	g.hold(&appNode{refused: why})
 	return &daemon{live: g, judged: newJudging(g, ready), refused: why}
 }
@@ -141,19 +141,19 @@ func (d *daemon) changed(ctx context.Context) (*runstatus.Status, error) {
 
 func (d *daemon) readLocally(ctx context.Context, also ...string) {
 	var hooks []*Hook
-	for _, name := range append([]string{readingRuns, checkingSignIns, checkingBackend, checkingDataFolder, readingUpdate}, also...) {
+	for _, name := range append([]string{checkingSignIns, checkingBackend, checkingDataFolder, readingUpdate}, also...) {
 		hooks = append(hooks, d.live.hook(name))
 	}
 	d.pl.runNowAndWait(ctx, hooks...)
 }
 
 func load(g *graph) error {
-	if err := g.current().Layout.migratedByNewer(); err != nil {
+	if err := g.app.Layout.migratedByNewer(); err != nil {
 		logf("daemon: stopping, so that it starts again as the version that converted it, or refuses: %v", err)
 		os.Exit(1)
 	}
 	err := g.reload()
-	a := g.current()
+	a := g.app
 	if err := g.apply(changing(func(g *graph) error { return a.Layout.migrateOnce(a.Plugins.Secrets, g) })); err != nil {
 		logf("migrating what an earlier version left: %v", err)
 	}
@@ -224,17 +224,8 @@ func (d *daemon) tick(ctx context.Context, p *pass, replan bool) *pass {
 		p = d.live.plan(time.Now())
 		d.pl.sync(ctx, p.app, p)
 	}
-	p.app, p.now = d.live.current(), time.Now()
-	var stopped said.Text
-	if err := d.pl.tick(ctx, p); err != nil && ctx.Err() == nil {
-		stopped = said.TextOf(err)
-	}
-	if top := d.live.top(); top.clockStopped().String() != stopped.String() {
-		logf("daemon: the clock: %s", cmp.Or(stopped.String(), "ticking again"))
-		if err := d.live.apply(changing(func(g *graph) error { g.top().stopped.Store(&stopped); return nil })); err != nil {
-			logf("daemon: %v", err)
-		}
-	}
+	p.app, p.now = d.live.app, time.Now()
+	d.pl.tick(ctx, p)
 	if _, err := d.judged.ticked(p.now); err != nil {
 		logf("run status: %v", err)
 	}
@@ -262,7 +253,7 @@ type pass struct {
 }
 
 func (g *graph) plan(now time.Time) *pass {
-	p := &pass{app: g.current(), given: map[string]bool{}, listening: map[string][]*automation{}, now: now}
+	p := &pass{app: g.app, given: map[string]bool{}, listening: map[string][]*automation{}, now: now}
 	for _, rd := range g.assessed() {
 		p.add(rd)
 	}
@@ -294,6 +285,7 @@ func (a *App) OwnState() {
 	}
 	if g, ok := owned.Load(a.Layout.Data()); ok {
 		a.graph = g.(*graph)
+		_ = a.graph.reload()
 		return
 	}
 	a.graph = newGraph().readSaved(a)

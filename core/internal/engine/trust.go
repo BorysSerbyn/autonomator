@@ -103,7 +103,7 @@ func (q *untrustedAsked) answer(_ context.Context, g *graph) (any, error) {
 	if err != nil {
 		return nil, err
 	}
-	return o.own().reviewOf(approvalOf(g.current(), x)).untrusted()
+	return o.own().reviewOf(approvalOf(g.app, x)).untrusted()
 }
 
 func TrustCommand(x Installation) said.Text {

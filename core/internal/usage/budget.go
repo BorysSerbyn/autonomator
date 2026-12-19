@@ -11,8 +11,8 @@ type Budgets struct {
 }
 
 type Run struct {
-	StartedAt time.Time
-	CostUSD   float64
+	StartedAt time.Time `json:"startedAt"`
+	CostUSD   float64   `json:"costUSD"`
 }
 
 func AssessBudget(runs []Run, b Budgets, now time.Time) Report {

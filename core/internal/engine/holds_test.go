@@ -166,7 +166,7 @@ func TestAHoldKeepsAnAppClosedForItsRun(t *testing.T) {
 		t.Fatalf("a hold of a closed app opened or quit it: %d starts, %d stops", starts(p.starts), starts(p.stops))
 	}
 	p.open(t)
-	if _, err := a.Run(context.Background(), backup, RunOptions{DryRun: true}); err != nil || starts(p.stops) != 1 || !a.reloaded(t).ExternalAppRunning("photos") {
+	if _, err := a.Run(context.Background(), backup, RunOptions{DryRun: true}); err != nil || starts(p.stops) != 1 {
 		t.Fatalf("a dry run held photos: %v, %d stops", err, starts(p.stops))
 	}
 }

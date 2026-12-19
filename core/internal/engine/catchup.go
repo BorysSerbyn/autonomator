@@ -9,6 +9,7 @@ import (
 	"slices"
 	"time"
 
+	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/gaps"
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/problem"
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/statustree"
 	"github.com/BorysSerbyn/autonomator/core/internal/notifications"
@@ -100,13 +101,12 @@ func (a *App) requestCatchUp(name string, backfill []time.Time) error {
 	if n.catchingUp.Load() != nil {
 		return errCatchingUp(name)
 	}
-	r, marks := a.graph.readingGaps(n)
 	now := time.Now()
-	open, err := a.readGaps(x, c, marks, backfill, now)
+	open, err := a.backfilled(x, c, backfill, now)
 	if err != nil {
-		return errors.Join(err, a.graph.apply(changing(func(*graph) error { n.gapsRead(r, openGaps{}); return nil })))
+		return err
 	}
-	return a.change(&catchUpRequested{Name: name, At: now, Backfill: backfill, reading: r, gaps: openGaps{footing: gapFooting(x, c), open: open}})
+	return a.change(&catchUpRequested{Name: name, At: now, Backfill: open})
 }
 
 func (a *App) CheckCatchUp(x *Automation) error {
@@ -127,7 +127,7 @@ func (a *App) CheckCatchUp(x *Automation) error {
 type catchUpAsked struct{ Name string }
 
 func (q *catchUpAsked) answer(_ context.Context, g *graph) (any, error) {
-	a := g.current()
+	a := g.app
 	x, err := a.Runnable(q.Name)
 	if err != nil {
 		return nil, err
@@ -252,9 +252,7 @@ func errCatchingUp(name string) error {
 type catchUpRequested struct {
 	Name     string
 	At       time.Time
-	Backfill []time.Time
-	reading  *gapsReading
-	gaps     openGaps
+	Backfill *gaps.Open
 }
 
 func (c *catchUpRequested) Apply(g *graph) error {
@@ -263,12 +261,9 @@ func (c *catchUpRequested) Apply(g *graph) error {
 		return err
 	}
 	if n.catchingUp.Load() != nil {
-		n.gapsRead(c.reading, openGaps{})
 		return errCatchingUp(c.Name)
 	}
-	m := n.marked().with(gapMarks{Backfilled: c.Backfill})
-	n.marks.Store(&m)
-	n.gapsRead(c.reading, c.gaps)
+	n.changeGaps(func(open *gaps.Open) { open.Merge(c.Backfill) })
 	n.catchingUp.Store(&runstatus.CatchingUp{StartedAt: c.At})
 	return nil
 }

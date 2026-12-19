@@ -169,7 +169,7 @@ func TestANeverStartedAutomationsRowAndTrustAreItsSetup(t *testing.T) {
 	writeUntrusted(t, a, "notes", "autonomator.outcome: {done: Done, nothingToDo: []}\n")
 	setEnabled(t, a, "notes", false)
 	now := time.Now()
-	record(a, occurrence.At("notes", occurrence.Manual, now), runstatus.Run{StartedAt: now, Outcome: runstatus.OutcomeFailed, Reason: "fell over"})
+	recordRun(a, occurrence.At("notes", occurrence.Manual, now), runstatus.Run{StartedAt: now, Outcome: runstatus.OutcomeFailed, Reason: "fell over"})
 	s := judgedStatus(t, a, now)
 	e := s.Entry("notes")
 	if e.Health != runstatus.HealthError || !strings.HasPrefix(e.Summary, "notes isn't trusted") {
@@ -188,7 +188,7 @@ func TestANeverStartedAutomationsRowAndTrustAreItsSetup(t *testing.T) {
 func gather(g *graph, what string) {
 	for _, h := range g.gatheringHooks() {
 		if h.Name == "check "+what {
-			h.run(context.Background(), g.current(), dispatch.Due{}, func(run runstatus.Run) { h.last.Store(&run) })
+			h.run(context.Background(), g.app, dispatch.Due{}, func(run runstatus.Run) { h.last.Store(&run) })
 		}
 	}
 }
@@ -223,9 +223,6 @@ func TestARoutineWhoseTimePassedWithoutTheClockIsRed(t *testing.T) {
 	}
 	ticked := func(at time.Time) {
 		tick(t, a, job{Name: "backup", Schedule: "0 * * * *", Enabled: true}, at)
-		if err := readClock(context.Background(), a); err != nil {
-			t.Fatal(err)
-		}
 	}
 	ticked(now.Add(-time.Minute))
 	if didnt() {

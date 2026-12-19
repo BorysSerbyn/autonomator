@@ -1,7 +1,6 @@
 package engine
 
 import (
-	"context"
 	"os"
 	"path/filepath"
 	"strings"
@@ -10,7 +9,6 @@ import (
 
 	"github.com/BorysSerbyn/autonomator/core/internal/edge/store"
 	"github.com/BorysSerbyn/autonomator/core/internal/hooks"
-	"github.com/BorysSerbyn/autonomator/core/internal/occurrence"
 	"github.com/BorysSerbyn/autonomator/core/internal/runstatus"
 	"github.com/BorysSerbyn/autonomator/core/internal/secrets"
 )
@@ -53,11 +51,22 @@ func recordRan(t testing.TB, a *App, name string, run runstatus.Run) {
 	}
 }
 
-func readRunsNow(t testing.TB, a *App) {
+func readGapsAt(t testing.TB, a *App, now time.Time) {
 	t.Helper()
-	if err := readRuns(context.Background(), loaded(a).current()); err != nil {
+	loaded(a)
+	for _, n := range installed[*automation](a.graph) {
+		if err := a.gapsFromHistory(n, now); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := a.graph.save(); err != nil {
 		t.Fatal(err)
 	}
+}
+
+func readRunsNow(t testing.TB, a *App) {
+	t.Helper()
+	readGapsAt(t, a, time.Now())
 }
 
 func lastRunOf(a *App, name string) *runstatus.Run {
@@ -75,10 +84,6 @@ func waitOutcome(t *testing.T, a *App, name string, want runstatus.Outcome) {
 		}
 	}
 	t.Fatalf("%s never became %s", name, want)
-}
-
-func record(a *App, occ occurrence.Actual, run runstatus.Run) {
-	recordRun(a, occ, run)
 }
 
 func daemonPass(t testing.TB, a *App) *pass {
@@ -108,7 +113,13 @@ func judgedStatus(t testing.TB, a *App, now time.Time) *runstatus.Status {
 
 func judgedOn(t testing.TB, a *App, g *graph, now time.Time) *runstatus.Status {
 	t.Helper()
-	g.on.Store(a)
+	if g.app == nil {
+		on, err := Load(a.Layout.Config(), a.builtin, a.Plugins.Secrets)
+		if err != nil {
+			t.Fatal(err)
+		}
+		on.graph, g.app = g, on
+	}
 	_ = g.reload()
 	s, err := g.status(now, StatusQuery{})
 	if err != nil {
@@ -220,4 +231,15 @@ func problemSaying(ps []runstatus.Reason, text string) *runstatus.Reason {
 		}
 	}
 	return nil
+}
+
+func (a *App) reloaded(t *testing.T) *App {
+	t.Helper()
+	b, err := Load(a.Layout.Config(), a.builtin, a.Plugins.Secrets)
+	if err != nil {
+		t.Fatal(err)
+	}
+	b.OwnState()
+	loaded(b)
+	return b
 }

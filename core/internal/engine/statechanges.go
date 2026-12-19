@@ -24,6 +24,11 @@ type reading interface {
 	unchanged(g *graph) bool
 }
 
+type record interface {
+	StateChange
+	bookkeeping() bool
+}
+
 type changing func(g *graph) error
 
 func (c changing) Apply(g *graph) error { return c(g) }
@@ -58,7 +63,7 @@ func (g *graph) applied(c StateChange) (after func(), err error) {
 		}
 		g.top().saving(savingState, unsaved)
 	}
-	if g.afterChange == nil {
+	if r, ok := c.(record); ok && r.bookkeeping() || g.afterChange == nil {
 		return nil, err
 	}
 	return func() { g.afterChange(changed, same) }, err

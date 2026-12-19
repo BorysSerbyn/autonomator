@@ -93,7 +93,7 @@ func TestAddAndRemoveAnAccount(t *testing.T) {
 	_ = store.Set("oauth/chat", "{}")
 	_ = store.Set("oauth/chat-work", "{}")
 
-	if _, _, err := a.Plugins.Remove("chat-work", a.Forget); err != nil {
+	if _, _, err := a.Plugins.Remove("chat-work", a.Forgetting()); err != nil {
 		t.Fatal(err)
 	}
 	for _, s := range acct.Secrets {

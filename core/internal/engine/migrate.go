@@ -68,6 +68,9 @@ var migrations = []migration{
 	reactorsFromTheirFirstTree,
 	gapMarksInState,
 	appEventsBuiltIn,
+	clockInState,
+	gapsAndSpendFromHistory,
+	streamStateInState,
 }
 
 func retired(*App, secrets.Store) error { return nil }

@@ -18,12 +18,11 @@ import (
 func (g *graph) readSaved(a *App) *graph {
 	s, err := atomicfile.ReadStates(a.Layout.State())
 	g.mu.Lock()
-	g.kept, g.installed, g.saved, g.written, g.refused = map[string]statustree.Node{}, map[string]bool{}, s, nil, nil
+	g.app, g.kept, g.installed, g.saved, g.written, g.refused = a, map[string]statustree.Node{}, map[string]bool{}, s, nil, nil
 	if err != nil {
 		g.refused = a.Layout.setAside(a.Layout.State(), false, "state.json couldn't be read, so nothing it held is loaded: "+err.Error())
 	}
 	g.mu.Unlock()
-	g.on.Store(a)
 	_ = g.install()
 	return g
 }
@@ -31,7 +30,7 @@ func (g *graph) readSaved(a *App) *graph {
 func (g *graph) save() error {
 	g.mu.Lock()
 	if len(g.unreadable) > 0 && g.refused == nil {
-		l := g.current().Layout
+		l := g.app.Layout
 		g.refused = l.setAside(l.State(), true, "state.json's "+strings.Join(g.unreadable, "; ")+", so each was started afresh")
 	}
 	g.unreadable = nil
@@ -56,7 +55,7 @@ func (g *graph) save() error {
 	if err != nil || bytes.Equal(b, g.written) {
 		return err
 	}
-	if err := atomicfile.Write(g.current().Layout.State(), b); err != nil {
+	if err := atomicfile.Write(g.app.Layout.State(), b); err != nil {
 		return err
 	}
 	g.written = b

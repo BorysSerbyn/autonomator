@@ -31,6 +31,7 @@ func (f Followed) ReadOnly() bool { return f.Hello != nil && f.Hello.ReadOnlyKey
 
 type remoteNode struct {
 	name    string
+	def     config.RemoteCore
 	agent   atomic.Pointer[string]
 	hook    *Hook
 	stream  streams.Run
@@ -44,7 +45,7 @@ type remoteState struct {
 }
 
 func newRemoteNode(name string, def config.RemoteCore) *remoteNode {
-	n := &remoteNode{name: name}
+	n := &remoteNode{name: name, def: def}
 	r := runstatus.Remote{Name: name, Destination: def.Destination, Command: def.Command, State: runstatus.RemoteUnknown}
 	n.state.Store(&remoteState{followed: Followed{Remote: r}})
 	return n

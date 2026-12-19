@@ -21,10 +21,9 @@ import (
 	"github.com/BorysSerbyn/autonomator/core/serve"
 )
 
-func (g *graph) holdRemotes() {
-	a := g.current()
-	otherApps := a.remoteOtherApps()
-	for name, def := range a.Config.Remotes {
+func (g *graph) holdRemotes(d definitions) {
+	otherApps := g.app.remoteOtherApps()
+	for name, def := range d.remotes {
 		n := newRemoteNode(name, def)
 		n.stream = ownStream("follow "+name, func(ctx context.Context, _ string, w io.Writer) error {
 			return remote.Follow(ctx, w, RemoteTransport(def, true), otherApps)
@@ -43,7 +42,7 @@ func (g *graph) holdRemotes() {
 type hearing struct{ n *remoteNode }
 
 func (h hearing) Run(_ context.Context, a *App, d dispatch.Due, note func(runstatus.Run)) {
-	started, keep := time.Now(), notificationKeep(a.Layout)
+	started, keep := time.Now(), a.notificationKeep()
 	for _, ev := range d.Occurrence.Observed() {
 		var heard remote.Heard
 		if raw, err := json.Marshal(ev.Data); err == nil && json.Unmarshal(raw, &heard) == nil {

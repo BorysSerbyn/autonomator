@@ -175,24 +175,3 @@ func TestAStreamThatFailsIsRedBeforeTheNextPass(t *testing.T) {
 		t.Fatalf("shown %s after it failed, as late as a pass", took)
 	}
 }
-
-func TestAClockThatCantTickIsTheDaemonsError(t *testing.T) {
-	a := testApp(t)
-	writePrompt(t, a, "backup", "autonomator.schedule: \"0 * * * *\"\n")
-	if err := os.WriteFile(a.Layout.SchedulerState(), []byte("{"), 0o600); err != nil {
-		t.Fatal(err)
-	}
-	startDaemon(t, a, "backup")
-	cant := func() bool {
-		s, err := a.Status(context.Background(), StatusQuery{})
-		return err == nil && slices.ContainsFunc(s.Reasons, func(r runstatus.Reason) bool { return strings.HasPrefix(r.Text, "the daemon can't work: ") })
-	}
-	if !cant() {
-		t.Fatal("not red while the clock can't tick")
-	}
-	if err := os.Remove(a.Layout.SchedulerState()); err != nil {
-		t.Fatal(err)
-	}
-	told(t, a)
-	waitUntil(t, "the clock ticking again", func() bool { return !cant() })
-}

@@ -1,25 +1,14 @@
 package streams
 
 import (
-	"encoding/json"
-	"errors"
-	"fmt"
-	"io/fs"
-	"os"
 	"sort"
 	"time"
 
 	"github.com/BorysSerbyn/autonomator/core/internal/words"
 
-	"github.com/BorysSerbyn/autonomator/core/internal/atomicfile"
 	"github.com/BorysSerbyn/autonomator/core/internal/occurrence"
 	"github.com/BorysSerbyn/autonomator/core/internal/said"
 )
-
-type State struct {
-	Version int                     `json:"version"`
-	Streams map[string]*StreamState `json:"streams"`
-}
 
 type StreamState struct {
 	Cursor      string               `json:"cursor,omitempty"`
@@ -36,42 +25,6 @@ const (
 	SeenFor = 7 * 24 * time.Hour
 	MaxSeen = 5000
 )
-
-const stateVersion = 1
-
-func LoadState(path string) (*State, error) {
-	st := &State{Version: stateVersion, Streams: map[string]*StreamState{}}
-	b, err := os.ReadFile(path)
-	if errors.Is(err, fs.ErrNotExist) {
-		return st, nil
-	}
-	if err != nil {
-		return nil, err
-	}
-	if err := json.Unmarshal(b, st); err != nil {
-		return nil, fmt.Errorf("%s: %w", path, err)
-	}
-	if st.Version != stateVersion {
-		return nil, fmt.Errorf("%s: unknown state version %d", path, st.Version)
-	}
-	if st.Streams == nil {
-		st.Streams = map[string]*StreamState{}
-	}
-	return st, nil
-}
-
-func (st *State) Save(path string) error {
-	return atomicfile.WriteJSON(path, st)
-}
-
-func (st *State) Of(name string) *StreamState {
-	state := st.Streams[name]
-	if state == nil {
-		state = &StreamState{}
-		st.Streams[name] = state
-	}
-	return state
-}
 
 func (s *StreamState) New(events []occurrence.Observed, now time.Time) []occurrence.Observed {
 	if s.Seen == nil {
@@ -114,7 +67,7 @@ func (s *StreamState) Failed(err error, now time.Time) {
 
 func (s *StreamState) Worked() { s.Error, s.ErrorSays, s.ErrorAt = "", said.Text{}, nil }
 
-func (s *StreamState) Failing() said.Text {
+func (s StreamState) Failing() said.Text {
 	if s.Error != "" {
 		return said.T(s.Error)
 	}

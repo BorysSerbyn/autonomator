@@ -40,7 +40,7 @@ type notified struct {
 
 func (c *notified) Apply(g *graph) error {
 	return g.changeNotes(func(f *notifications.File) error {
-		return f.Add(c.Notification, notificationKeep(g.current().Layout))
+		return f.Add(c.Notification, g.app.notificationKeep())
 	})
 }
 
@@ -81,7 +81,7 @@ type notificationsPruned struct{ At time.Time }
 
 func (c *notificationsPruned) Apply(g *graph) error {
 	return g.changeNotes(func(f *notifications.File) error {
-		f.Prune(notificationKeep(g.current().Layout), c.At)
+		f.Prune(g.app.notificationKeep(), c.At)
 		return nil
 	})
 }

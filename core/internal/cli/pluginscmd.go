@@ -181,7 +181,7 @@ func newPluginsRemoveCmd() *cobra.Command {
 		Args: cobra.ExactArgs(1),
 		RunE: withAppForEdit(func(cmd *cobra.Command, a *engine.App, args []string) error {
 			name := args[0]
-			of, preset, err := a.Plugins.Remove(name, a.Forget)
+			of, preset, err := a.Plugins.Remove(name, a.Forgetting())
 			if err != nil {
 				return err
 			}
@@ -225,7 +225,7 @@ func newPluginsCheckCmd() *cobra.Command {
 			if len(args) == 1 {
 				names = args
 			} else {
-				for _, p := range a.Plugins.List {
+				for _, p := range a.Plugins.Listed() {
 					names = append(names, p.Name)
 				}
 				sort.Strings(names)

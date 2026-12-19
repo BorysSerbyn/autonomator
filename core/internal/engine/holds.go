@@ -14,8 +14,7 @@ import (
 )
 
 func (a *App) claimsOn(name string) *apps.Claims {
-	c, _ := a.graph.appClaims.LoadOrStore(name, apps.NewClaims())
-	return c.(*apps.Claims)
+	return keep(a.graph, newExternalApp(name)).claimed()
 }
 
 func use(ctx context.Context, a *App, name string) (func(), error) {
@@ -79,7 +78,7 @@ func (a *App) reopenUnheld(ctx context.Context, name string) []string {
 	if p != nil {
 		return nil
 	}
-	if running, err := a.running.Check(ctx, d); err == nil && running {
+	if running, err := a.graph.externalApp(d.Name()).checks.Check(ctx, d); err == nil && running {
 		forget()
 		return nil
 	}
@@ -114,7 +113,7 @@ func (a *App) quitApp(ctx context.Context, name string) error {
 	if err := a.appScriptsTrusted(d); err != nil {
 		return err
 	}
-	running, err := a.running.Check(ctx, d)
+	running, err := a.graph.externalApp(d.Name()).checks.Check(ctx, d)
 	if err != nil {
 		return wrapApp(name, err)
 	}

@@ -224,6 +224,8 @@ func recordRun(a *App, occ occurrence.Actual, run runstatus.Run) {
 	}
 }
 
+func (a *App) Archive(e history.Entry) { archive(a, e, nil) }
+
 func archive(a *App, e history.Entry, res *RunResult) {
 	var err error
 	if e.ID == "" {

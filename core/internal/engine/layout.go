@@ -54,8 +54,6 @@ func (l Layout) PluginData(plugin string) string { return l.in("plugin-data", pl
 
 func (l Layout) SessionFolder(hook string) string { return l.in("session-folders", hook) }
 
-func (l Layout) SchedulerState() string { return l.in("scheduler-state.json") }
-
 func (l Layout) PlanUsage() string { return l.in("plan-usage.json") }
 
 func (l Layout) StatusLine() string { return l.in("statusline.json") }

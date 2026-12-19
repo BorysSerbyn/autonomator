@@ -138,7 +138,7 @@ func (a *App) ShownHook(name string) (HookFacts, error) {
 }
 
 func (q *hooksAsked) answer(ctx context.Context, g *graph) (any, error) {
-	a := g.current()
+	a := g.app
 	all, _, err := a.Runnables()
 	if err != nil {
 		return nil, err

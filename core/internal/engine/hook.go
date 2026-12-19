@@ -6,6 +6,8 @@ import (
 	"sync/atomic"
 	"time"
 
+	"github.com/BorysSerbyn/autonomator/core/internal/atomicfile"
+	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/clock"
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/dispatch"
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/problem"
 	"github.com/BorysSerbyn/autonomator/core/internal/hooks"
@@ -19,6 +21,7 @@ type Hook struct {
 	Name  string
 	parts atomic.Pointer[hookParts]
 	last  atomic.Pointer[runstatus.Run]
+	marks atomic.Pointer[clock.Marks]
 	mu    sync.Mutex
 	halt  context.CancelCauseFunc
 	ended chan struct{}
@@ -159,4 +162,20 @@ func onStreamAndEvery(stream string, d time.Duration) Trigger {
 
 func every(name string, d time.Duration, action Runner) *Hook {
 	return newHook(name, Trigger{Trigger: occurrence.Trigger{Schedule: occurrence.Schedule("@every " + d.String()), Staleness: d, Batch: true}}, action, false)
+}
+
+func hookKey(name string) string { return "hook:" + name }
+
+func (g *graph) marks(h *Hook) clock.Marks {
+	if m := h.marks.Load(); m != nil {
+		return *m
+	}
+	g.mu.Lock()
+	defer g.mu.Unlock()
+	m, err := atomicfile.Load[clock.Marks](g.saved, hookKey(h.Name))
+	if err != nil {
+		g.unreadable = append(g.unreadable, "entry for "+hookKey(h.Name)+" couldn't be read: "+err.Error())
+	}
+	h.marks.CompareAndSwap(nil, &m)
+	return *h.marks.Load()
 }

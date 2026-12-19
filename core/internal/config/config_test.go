@@ -8,6 +8,7 @@ import (
 
 	"github.com/BorysSerbyn/autonomator/core/internal/product"
 	"github.com/BorysSerbyn/autonomator/core/pluginapi"
+	"go.yaml.in/yaml/v3"
 )
 
 func TestLoadServersAndPluginSections(t *testing.T) {
@@ -36,16 +37,22 @@ plugins:
 		Provider string `yaml:"provider"`
 		Server   string `yaml:"server"`
 	}{Provider: "local", Server: "files"}
-	if err := cfg.DecodePlugin("notes", &pc); err != nil || pc.Provider != "cloud" || pc.Server != "files" {
+	section := func(name string) *yaml.Node {
+		if n, ok := cfg.Plugins[name]; ok {
+			return &n
+		}
+		return nil
+	}
+	if err := DecodePlugin("notes", section("notes"), &pc); err != nil || pc.Provider != "cloud" || pc.Server != "files" {
 		t.Fatalf("plugin section: %+v %v", pc, err)
 	}
-	if err := cfg.DecodePlugin("absent", &pc); err != nil {
+	if err := DecodePlugin("absent", section("absent"), &pc); err != nil {
 		t.Fatal(err)
 	}
 	var strict struct {
 		Server string `yaml:"server"`
 	}
-	if err := cfg.DecodePlugin("notes", &strict); err == nil {
+	if err := DecodePlugin("notes", section("notes"), &strict); err == nil {
 		t.Fatal("unknown field (provider) should be rejected")
 	}
 }

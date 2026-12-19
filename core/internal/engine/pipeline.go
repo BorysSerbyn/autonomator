@@ -23,7 +23,6 @@ type pipeline struct {
 	a         *App
 	ctx       context.Context
 	disp      *dispatch.Dispatcher
-	clock     *clock.Clock
 	runner    *streams.Runner
 	wake      *waker
 	mu        sync.Mutex
@@ -33,30 +32,32 @@ type pipeline struct {
 
 func newPipeline(ctx context.Context, a *App) *pipeline {
 	p := &pipeline{a: a, ctx: ctx, wake: newWaker(), listening: map[string][]*automation{}, given: map[string]bool{}}
-	p.runner = &streams.Runner{StatePath: a.Layout.StreamState(), Awake: sysenv.FullyAwake, Slept: sysenv.Slept,
-		Settle: WakeSettle, AwakePoll: awakePoll, MinBackoff: time.Second, Log: logf, Heard: p.heard,
-		FailuresChanged: func() { p.runNow(ctx, p.hook(readingStreams)) }}
-	p.runner.Load(func(why error) error {
-		return a.Layout.setAside(a.Layout.StreamState(), false, "stream-state.json couldn't be read, so the streams started afresh and events may be acted on again: "+why.Error())
-	})
-	a.graph.streams.Store(p.runner)
+	p.runner = &streams.Runner{Awake: sysenv.FullyAwake, Slept: sysenv.Slept, Settle: WakeSettle, AwakePoll: awakePoll, MinBackoff: time.Second,
+		Log: logf, Heard: p.heard, State: a.graph.streamRead, Change: func(stream string, change func(*streams.StreamState)) {
+			if err := a.graph.apply(&streamReading{Name: stream, change: change}); err != nil {
+				logf("stream %s: %v", stream, err)
+			}
+		}}
 	p.disp = &dispatch.Dispatcher{Ctx: ctx, Run: p.run, Missed: p.missed, Queued: p.queued}
-	p.clock = &clock.Clock{StatePath: a.Layout.SchedulerState(), Disp: p.disp, CameDue: func(hook string, at []time.Time) {
-		if err := a.change(&cameDue{Name: hook, At: at}); err != nil {
-			logf("%s: could not open the times it came due: %v", hook, err)
-		}
-	}}
 	return p
 }
 
-func (p *pipeline) tick(ctx context.Context, ps *pass) error {
+func (p *pipeline) tick(ctx context.Context, ps *pass) {
+	g := p.a.graph
 	clocked := slices.Clone(ps.clocked)
-	for _, h := range p.a.graph.ownHooks() {
+	for _, h := range g.ownHooks() {
 		if h.Trigger().Schedule != "" {
 			clocked = append(clocked, clock.Hook{Name: h.Name, Trigger: h.Trigger().Trigger, On: true, Parallel: true})
 		}
 	}
-	return p.clock.Tick(ctx, clocked, ps.now)
+	for i, c := range clocked {
+		clocked[i].Busy = p.disp.Busy(c.Name)
+	}
+	t := g.tick(clocked, ps.now)
+	for _, m := range t.Missed {
+		p.disp.Missed(m.Due, m.Late)
+	}
+	p.disp.SubmitAll(ctx, t.Due)
 }
 
 func (p *pipeline) runNow(ctx context.Context, hooks ...*Hook) {
@@ -96,7 +97,15 @@ func (p *pipeline) sync(ctx context.Context, a *App, ps *pass) {
 		logf("streams: %v", err)
 		return
 	}
-	p.runner.Sync(ctx, append(want, p.a.graph.ownStreams()...))
+	own := p.a.graph.ownStreams()
+	var names []string
+	for _, r := range own {
+		names = append(names, r.Stream.Name)
+	}
+	if err := p.a.graph.runningOnly(names); err != nil {
+		logf("streams: %v", err)
+	}
+	p.runner.Sync(ctx, append(want, own...))
 }
 
 func (p *pipeline) hold(ps *pass) {
@@ -121,7 +130,7 @@ func streamRuns(a *App, listening map[string][]*automation) ([]streams.Run, erro
 	var want []streams.Run
 	for _, found := range all {
 		o, _ := known(a.graph, &Stream{name: found.Name()})
-		if len(listening[found.Name()]) == 0 || a.streamHeld(o) != "" || problem.Blocking(o.Problems()) != nil || len(statustree.Unmet(o.Below())) > 0 {
+		if len(listening[found.Name()]) == 0 || o.held() != "" || problem.Blocking(o.Problems()) != nil || len(statustree.Unmet(o.Below())) > 0 {
 			continue
 		}
 		if r := o.review(); r.Trusted {
@@ -144,11 +153,11 @@ func (p *pipeline) heard(ctx context.Context, stream string, evs []occurrence.Ob
 				continue
 			}
 			if r.c.Expect.Set() {
-				if err := p.clock.Heard(n.name, r.c.Expect, ev.At); err != nil {
+				if err := p.a.graph.apply(&heardExpected{Name: n.name, Expect: r.c.Expect, At: ev.At}); err != nil {
 					logf("%s: couldn't keep that it heard %s: %v", n.name, ev.ID, err)
 				}
 			}
-			if due, ok := r.offer(p.a.graph.current(), ev, now); ok {
+			if due, ok := r.offer(p.a.graph.app, ev, now); ok {
 				p.disp.Submit(ctx, due)
 			}
 		}
@@ -184,7 +193,7 @@ func (p *pipeline) run(ctx context.Context, d dispatch.Due) {
 		logf("%s: not run %s: it's no longer given to the clock or a stream", name, d.Occurrence.ForText())
 		return
 	}
-	a, last := p.a.graph.current(), h.LastRun()
+	a, last := p.a.graph.app, h.LastRun()
 	h.run(ctx, a, d, a.hookRan(name, d.Occurrence))
 	if h.LastRun() == last {
 		return
@@ -201,7 +210,7 @@ func (p *pipeline) missed(d dispatch.Due, late time.Duration) {
 		return
 	}
 	if h := p.hook(d.Hook()); h != nil {
-		h.action().Missed(p.a.graph.current(), d, late)
+		h.action().Missed(p.a.graph.app, d, late)
 	}
 }
 
@@ -223,14 +232,14 @@ func (p *pipeline) drop(name, why string) int {
 		ask := askedBy(d)
 		ask.answer(nil, errors.New(why))
 		if d.QueuedAt != nil && ask.shows(d.Occurrence) {
-			recordRun(p.a.graph.current(), d.Occurrence, stoppedWaiting(d.QueuedAt, why))
+			recordRun(p.a.graph.app, d.Occurrence, stoppedWaiting(d.QueuedAt, why))
 		}
 	}
 	return len(dropped)
 }
 
 func (p *pipeline) ask(x *Automation, occ occurrence.Actual, ask *runAsk) {
-	c, err := p.a.graph.current().RunConfig(x)
+	c, err := p.a.graph.app.RunConfig(x)
 	p.disp.Submit(p.ctx, dispatch.Due{Occurrence: occ, Staleness: dispatch.NeverStale, Parallel: err != nil || !c.Queued, Asked: ask})
 }
 
