@@ -972,6 +972,8 @@ func (c CLI) Start(routine string, f StartFlags) (contract.StartOutput, error) {
 type StatusFlags struct {
 	Check  bool
 	Detail string
+	Hide   []string
+	Show   []string
 }
 
 func (c CLI) Status(name string, f StatusFlags) (contract.RunStatus, error) {
@@ -981,6 +983,12 @@ func (c CLI) Status(name string, f StatusFlags) (contract.RunStatus, error) {
 	}
 	if f.Detail != "" {
 		args = append(args, "--detail", f.Detail)
+	}
+	for _, v := range f.Hide {
+		args = append(args, "--hide", v)
+	}
+	for _, v := range f.Show {
+		args = append(args, "--show", v)
 	}
 	var trailing []string
 	if name != "" {

@@ -2521,8 +2521,9 @@ components:
       properties:
         edges:
           description: |-
-            Edges are the lines down to the nodes directly below it, one for each of
-            Below.
+            Edges are the lines down to the drawn nodes below it: one to each of
+            Below that's drawn, and for each that isn't (its kind hidden), one to
+            each drawn node it leads to.
           items:
             $ref: '#/components/schemas/RunStatusEdge'
           type: array
@@ -2761,10 +2762,10 @@ components:
           type: number
         legend:
           description: |-
-            Legend is each kind of node in the drawing, once, in the order they first
-            appear in Nodes.
+            Legend is each kind of node in the tree, once, in the order they first
+            appear in Nodes, hidden ones included.
           items:
-            $ref: '#/components/schemas/RunStatusGraphKind'
+            $ref: '#/components/schemas/RunStatusLegendKind'
           type: array
         width:
           description: |-
@@ -2777,7 +2778,7 @@ components:
         - iconSize
         - legend
       type: object
-    RunStatusGraphKind:
+    RunStatusLegendKind:
       additionalProperties: false
       properties:
         icon:
@@ -2800,12 +2801,23 @@ components:
             - link
             - history
           type: string
+        shown:
+          description: |-
+            Shown is false while the kind is hidden: its nodes aren't drawn, and
+            what they lead to hangs from what leads to them.
+          type: boolean
         title:
           description: Title names the kind ("Routine", "Sign-in").
+          type: string
+        word:
+          description: |-
+            Word names the kind as status takes it in --hide and --show; absent
+            for the head's own kind, which is always drawn.
           type: string
       required:
         - icon
         - title
+        - shown
       type: object
     RunStatusNode:
       additionalProperties: false
@@ -2817,7 +2829,9 @@ components:
           type: array
         drawn:
           $ref: '#/components/schemas/RunStatusDrawn'
-          description: Drawn is where and how it's drawn, with detail graph.
+          description: |-
+            Drawn is where and how it's drawn, with detail graph; absent while its
+            kind is hidden.
         health:
           description: |-
             Health is its own verdict: the worst of its own problems (and its runs',

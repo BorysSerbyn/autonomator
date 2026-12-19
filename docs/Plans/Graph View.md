@@ -13,6 +13,7 @@ An Obsidian-like graph of the app's tree, the one the daemon already models, ope
 - **A `graph` detail.** `status --detail graph` is `all` with the drawing added by the edge as the status is printed, so the daemon and the reactors don't change, and `line`, `problems` and `all` print as they did, with no layout run.
   - Each node's `drawn`: its kind's icon and title, its place, a label and a summary for the overlay, and each edge down from it with its route.
   - The status's `graph`: the drawing's size, the icon size and a legend of the kinds present.
+- **Kinds can be hidden.** `--hide <kind>` and `--show <kind>` pick the kinds drawn, changes to the edge's default, which hides gatherers and status reactors (the app's own machinery, most of the first ring). A hidden node isn't laid out; what it leads to hangs from what leads to it. The legend lists every kind present, hidden ones included, each with its word for the flags and whether it's shown.
 - **One table in the edge** gives each kind its title and icon, as `shownWords` does for routines and hooks (an automation is drawn as its section: a routine or a hook).
 - **The layout is layered**, computed once in the edge by `github.com/nulab/autog` (MIT, pure Go, no dependencies beyond its tests'). Its layers are drawn as rings: the head at the centre, each layer a ring around it. Positions are points at zoom 1, from 0,0, which each frontend scales for zoom and pan.
 - `make contracts` regenerates the contract, and from it the Go types and the Swift clients.
@@ -24,6 +25,7 @@ An Obsidian-like graph of the app's tree, the one the daemon already models, ope
 - Pointing at a node highlights its edges and shows the overlay (its label and summary).
 - Clicking a node opens its target when the target is one the frontend can open; otherwise the click does nothing.
 - It has a legend, + and − buttons, scroll-wheel zoom and drag to pan.
+- Clicking a kind in the legend hides it, or brings it back, by following again with a `--hide` or `--show` for each kind clicked; the choice is kept while the graph is open, as its zoom is, and a newly opened graph starts from the core's default.
 - SwiftUI: `Canvas` for the edges, views for the nodes, `onContinuousHover`, scroll and magnify for zoom. Icons are SF Symbols, mapped one to one from the core's icon names. No package.
 - Fyne: one custom widget that zooms on scroll, pans on drag, highlights on hover and opens on tap, built from `canvas.Line` and the icons. Icons Fyne's theme lacks get SVGs beside `ui/icons.go`.
 - Rejected: Grape (SwiftUI), which lays out its own force-directed graph and would fight the core's positions; fyne-x's `diagramwidget`, which is experimental, lets nodes be dragged and has no zoom.

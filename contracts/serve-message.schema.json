@@ -389,7 +389,7 @@
             "$ref": "#/$defs/RunStatusEdge"
           },
           "type": "array",
-          "description": "Edges are the lines down to the nodes directly below it, one for each of\nBelow."
+          "description": "Edges are the lines down to the drawn nodes below it: one to each of\nBelow that's drawn, and for each that isn't (its kind hidden), one to\neach drawn node it leads to."
         }
       },
       "additionalProperties": false,
@@ -600,10 +600,10 @@
         },
         "legend": {
           "items": {
-            "$ref": "#/$defs/RunStatusGraphKind"
+            "$ref": "#/$defs/RunStatusLegendKind"
           },
           "type": "array",
-          "description": "Legend is each kind of node in the drawing, once, in the order they first\nappear in Nodes."
+          "description": "Legend is each kind of node in the tree, once, in the order they first\nappear in Nodes, hidden ones included."
         }
       },
       "additionalProperties": false,
@@ -615,7 +615,7 @@
         "legend"
       ]
     },
-    "RunStatusGraphKind": {
+    "RunStatusLegendKind": {
       "properties": {
         "icon": {
           "type": "string",
@@ -640,13 +640,22 @@
         "title": {
           "type": "string",
           "description": "Title names the kind (\"Routine\", \"Sign-in\")."
+        },
+        "word": {
+          "type": "string",
+          "description": "Word names the kind as status takes it in --hide and --show; absent\nfor the head's own kind, which is always drawn."
+        },
+        "shown": {
+          "type": "boolean",
+          "description": "Shown is false while the kind is hidden: its nodes aren't drawn, and\nwhat they lead to hangs from what leads to them."
         }
       },
       "additionalProperties": false,
       "type": "object",
       "required": [
         "icon",
-        "title"
+        "title",
+        "shown"
       ]
     },
     "RunStatusNode": {
@@ -722,7 +731,7 @@
         },
         "drawn": {
           "$ref": "#/$defs/RunStatusDrawn",
-          "description": "Drawn is where and how it's drawn, with detail graph."
+          "description": "Drawn is where and how it's drawn, with detail graph; absent while its\nkind is hidden."
         }
       },
       "additionalProperties": false,

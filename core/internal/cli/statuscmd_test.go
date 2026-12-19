@@ -75,7 +75,7 @@ func TestStatusDrawsTheTreeAsAGraph(t *testing.T) {
 	enginetest.AddStream(t, a, "cal", "executable: ./watch\nmode: poll\n", "true\n", true)
 	enginetest.AddHook(t, a, "meet", "routine.yaml", "executable: ./act\nwrites: false\non: {stream: cal}\n", "true\n", true)
 	enginetest.Daemon(t, cfg)
-	s := cliJSON[runstatus.Status](t, cfg, "status", "--detail", "graph")
+	s := cliJSON[runstatus.Status](t, cfg, "status", "--detail", "graph", "--show", "gatherer", "--show", "reactor")
 	g := s.Graph
 	if g == nil || s.ValidUntil != nil || len(s.Nodes) < 4 {
 		t.Fatalf("status --detail graph: %+v", s)
@@ -123,4 +123,28 @@ func TestStatusDrawsTheTreeAsAGraph(t *testing.T) {
 	if all := cliJSON[runstatus.Status](t, cfg, "status", "--detail", "all"); all.Graph != nil || all.Nodes[0].Drawn != nil || all.Nodes[0].Kind != "core" {
 		t.Fatalf("status --detail all is drawn: %+v", all)
 	}
+}
+
+func TestTheGraphHidesGatherersAndStatusReactorsUnlessAsked(t *testing.T) {
+	a := enginetest.Fixture(t, nil, nil)
+	cfg := a.Layout.Config()
+	enginetest.Daemon(t, cfg)
+	s := cliJSON[runstatus.Status](t, cfg, "status", "--detail", "graph")
+	legend := map[string]runstatus.LegendKind{}
+	for _, k := range s.Graph.Legend {
+		legend[k.Title] = k
+	}
+	for _, n := range s.Nodes {
+		if n.Drawn != nil && !legend[n.Drawn.Title].Shown {
+			t.Fatalf("%s is drawn, though the legend says its kind is hidden", n.Key)
+		}
+	}
+	gatherer, reactor, permission, head := legend["Gatherer"], legend["Status reactor"], legend["Permission"], legend["Autonomator"]
+	if gatherer.Word != "gatherer" || gatherer.Shown || reactor.Word != "reactor" || reactor.Shown || permission.Word != "permission" || !permission.Shown ||
+		head.Word != "" || !head.Shown {
+		t.Fatalf("the legend: %+v", s.Graph.Legend)
+	}
+	cliFails(t, cfg, "isn't a kind", "status", "--detail", "graph", "--hide", "core")
+	cliFails(t, cfg, "both hidden and shown", "status", "--detail", "graph", "--hide", "stream", "--show", "stream")
+	cliFails(t, cfg, "--detail graph", "status", "--hide", "stream")
 }

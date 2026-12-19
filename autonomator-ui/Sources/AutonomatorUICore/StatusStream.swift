@@ -2,16 +2,16 @@ import Foundation
 
 public final class StatusStream: @unchecked Sendable {
     private let cli: CLI
-    private let detail: String?
+    private let arguments: [String]
     private let onStatus: @Sendable (RunStatus?) -> Void
     private let queue = DispatchQueue(label: "status-stream")
     private var process: Process?
     private var buffer = Data()
     private var stopped = false
 
-    public init(cli: CLI, detail: String? = nil, onStatus: @escaping @Sendable (RunStatus?) -> Void) {
+    public init(cli: CLI, arguments: [String] = [], onStatus: @escaping @Sendable (RunStatus?) -> Void) {
         self.cli = cli
-        self.detail = detail
+        self.arguments = arguments
         self.onStatus = onStatus
     }
 
@@ -29,7 +29,7 @@ public final class StatusStream: @unchecked Sendable {
         buffer = Data()
         let process = Process()
         process.executableURL = cli.executable
-        process.arguments = ["status", "--watch"] + (detail.map { ["--detail", $0] } ?? [])
+        process.arguments = ["status", "--watch"] + arguments
         let out = Pipe()
         process.standardOutput = out
         process.standardError = FileHandle.nullDevice

@@ -577,15 +577,21 @@ type RunStatusGap struct {
 }
 
 type RunStatusGraph struct {
-	Width    float64              `json:"width"`
-	Height   float64              `json:"height"`
-	IconSize float64              `json:"iconSize"`
-	Legend   []RunStatusGraphKind `json:"legend"`
+	Width    float64               `json:"width"`
+	Height   float64               `json:"height"`
+	IconSize float64               `json:"iconSize"`
+	Legend   []RunStatusLegendKind `json:"legend"`
 }
 
 type RunStatusGraphKind struct {
 	Icon  string `json:"icon"`
 	Title string `json:"title"`
+}
+
+type RunStatusLegendKind struct {
+	RunStatusGraphKind
+	Word  string `json:"word,omitempty"`
+	Shown bool   `json:"shown"`
 }
 
 type RunStatusNode struct {
