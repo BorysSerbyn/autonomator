@@ -96,6 +96,9 @@ func TestStatusDrawsTheTreeAsAGraph(t *testing.T) {
 		stream.Icon != "wave" || stream.Label != "Stream · cal" || drawn["automation:backup"].Drawn.Summary == "" {
 		t.Fatalf("the nodes' kinds: core %+v, meet %+v, cal %+v", core, hook, stream)
 	}
+	if core.Opens != nil || stream.Opens == nil || stream.Opens.Action != "show-stream" || stream.Opens.Stream != "cal" {
+		t.Fatalf("what clicking opens: the app %+v, cal %+v", core.Opens, stream.Opens)
+	}
 	if core.Y >= hook.Y || hook.Y >= stream.Y {
 		t.Fatalf("the head isn't at the top, above what's below it: %v, %v, %v", core.Y, hook.Y, stream.Y)
 	}

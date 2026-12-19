@@ -106,7 +106,7 @@ func (s *Stream) Name() string             { return s.name }
 func (s *Stream) Target() runstatus.Target { return runstatus.Target{Stream: s.name}.Aimed("") }
 func (s *Stream) Named() said.Text         { return said.T("its stream " + s.name) }
 
-func (*Stream) Kind() string { return "stream" }
+func (*Stream) Kind() runstatus.Kind { return runstatus.KindStream }
 
 func (s *Stream) view(a *App, users dependents) StreamFacts {
 	v := StreamFacts{Name: s.name, Dependents: users.on(s), Enabled: true}

@@ -250,7 +250,7 @@ func (*ExternalApp) Target() runstatus.Target { return runstatus.Target{Action: 
 func (*ExternalApp) Below() []statustree.Node { return nil }
 
 func (*ExternalApp) outcome() runstatus.Outcome { return runstatus.OutcomeFailed }
-func (*ExternalApp) Kind() string               { return "app" }
+func (*ExternalApp) Kind() runstatus.Kind       { return runstatus.KindApp }
 
 func (e *ExternalApp) describe(a *App, r *DependencyFacts) {
 	v := e.view(a, dependents{})

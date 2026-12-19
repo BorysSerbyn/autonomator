@@ -42,11 +42,11 @@ func (n ownedHook) ownHook() *Hook         { return n.hook }
 func (n ownedHook) unread() bool           { return n.gathers && n.hook.LastRun() == nil }
 func (ownedHook) Notifies() bool           { return false }
 
-func (n ownedHook) Kind() string {
+func (n ownedHook) Kind() runstatus.Kind {
 	if n.gathers {
-		return "gatherer"
+		return runstatus.KindGatherer
 	}
-	return "chore"
+	return runstatus.KindChore
 }
 
 func (n ownedHook) Problems() []problem.Problem {

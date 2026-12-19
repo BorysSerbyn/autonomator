@@ -52,7 +52,7 @@ func (*SignIn) Target() runstatus.Target { return runstatus.Target{Action: "show
 func (*SignIn) Below() []statustree.Node { return nil }
 
 func (*SignIn) outcome() runstatus.Outcome { return runstatus.OutcomeNeedsReauth }
-func (*SignIn) Kind() string               { return "sign-in" }
+func (*SignIn) Kind() runstatus.Kind       { return runstatus.KindSignIn }
 func (s *SignIn) describe(_ *App, r *DependencyFacts) {
 	v := s.view(dependents{})
 	r.SignIn = &v

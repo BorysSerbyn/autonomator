@@ -109,7 +109,7 @@ type spend struct {
 func (*appNode) Name() string             { return "" }
 func (*appNode) Target() runstatus.Target { return runstatus.Target{Action: "show-app"} }
 func (*appNode) Below() []statustree.Node { return nil }
-func (*appNode) Kind() string             { return appKey }
+func (*appNode) Kind() runstatus.Kind     { return runstatus.KindCore }
 func (*appNode) Notifies() bool           { return false }
 
 func (n *appNode) Problems() []problem.Problem {
@@ -190,8 +190,6 @@ func (n *appNode) Problems() []problem.Problem {
 	}
 	return out
 }
-
-const appKey = "core"
 
 type coreNotes struct {
 	notes atomic.Pointer[notifications.File]

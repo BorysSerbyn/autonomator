@@ -286,11 +286,12 @@ type RunStatusCatchingUp struct {
 
 type RunStatusDrawn struct {
 	RunStatusGraphKind
-	X       float64         `json:"x"`
-	Y       float64         `json:"y"`
-	Label   string          `json:"label"`
-	Summary string          `json:"summary"`
-	Edges   []RunStatusEdge `json:"edges,omitempty"`
+	X       float64          `json:"x"`
+	Y       float64          `json:"y"`
+	Label   string           `json:"label"`
+	Summary string           `json:"summary"`
+	Opens   *RunStatusTarget `json:"opens,omitempty"`
+	Edges   []RunStatusEdge  `json:"edges,omitempty"`
 }
 
 type RunStatusEdge struct {

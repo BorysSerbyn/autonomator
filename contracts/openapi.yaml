@@ -2510,7 +2510,6 @@ components:
             - window
             - server
             - link
-            - circle
           type: string
         label:
           description: |-
@@ -2518,6 +2517,11 @@ components:
             ("Sign-in · google"), and its state in a few words (an automation's
             or a remote's summary, else its worst problem, else whether it's on).
           type: string
+        opens:
+          $ref: '#/components/schemas/RunStatusTarget'
+          description: |-
+            Opens is what clicking it opens: its target, when that's something other
+            than the app's window the graph is drawn in; absent when it opens nothing.
         summary:
           type: string
         title:
@@ -2759,7 +2763,6 @@ components:
             - window
             - server
             - link
-            - circle
           type: string
         title:
           description: Title names the kind ("Routine", "Sign-in").
@@ -2806,6 +2809,19 @@ components:
             Kind is what it is: core (the app), automation, stream, gatherer, chore,
             reactor, sign-in, plugin, permission, app (another app one needs),
             remote or mcp connection.
+          enum:
+            - core
+            - automation
+            - stream
+            - gatherer
+            - chore
+            - reactor
+            - sign-in
+            - plugin
+            - permission
+            - app
+            - remote
+            - mcp connection
           type: string
         name:
           type: string

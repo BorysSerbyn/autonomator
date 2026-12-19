@@ -30,6 +30,7 @@ func ranReadOnly(c *cobra.Command) bool {
 
 const (
 	annNotForMCP   = "autono/not-for-mcp"
+	annMCPValues   = "autono/mcp-values"
 	annNotForTools = "autono/not-for-tools"
 	annLasting     = "autono/lasting"
 	annServed      = "autono/served"
@@ -50,6 +51,10 @@ func hideFromMCP(c *cobra.Command, flag string) {
 }
 
 func hiddenFromMCP(f *pflag.Flag) bool { return len(f.Annotations[annNotForMCP]) > 0 }
+
+func offerToMCP(c *cobra.Command, flag string, values ...string) {
+	_ = c.Flags().SetAnnotation(flag, annMCPValues, values)
+}
 
 func keepFromTools(c *cobra.Command, flag string) {
 	_ = c.Flags().SetAnnotation(flag, annNotForTools, []string{"true"})

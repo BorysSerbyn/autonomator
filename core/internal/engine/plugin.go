@@ -158,7 +158,7 @@ func (p *Plugin) Problems() []problem.Problem {
 }
 
 func (*Plugin) outcome() runstatus.Outcome { return "" }
-func (*Plugin) Kind() string               { return "plugin" }
+func (*Plugin) Kind() runstatus.Kind       { return runstatus.KindPlugin }
 func (p *Plugin) describe(a *App, r *DependencyFacts) {
 	v := p.view(a, dependents{})
 	v.Dependencies = nil
