@@ -29,11 +29,10 @@ type pipeline struct {
 	mu        sync.Mutex
 	listening map[string][]*automation
 	given     map[string]bool
-	catchUps  map[string]*catchUpLoop
 }
 
 func newPipeline(ctx context.Context, a *App) *pipeline {
-	p := &pipeline{a: a, ctx: ctx, wake: newWaker(), listening: map[string][]*automation{}, given: map[string]bool{}, catchUps: map[string]*catchUpLoop{}}
+	p := &pipeline{a: a, ctx: ctx, wake: newWaker(), listening: map[string][]*automation{}, given: map[string]bool{}}
 	p.runner = &streams.Runner{StatePath: a.Layout.StreamState(), Awake: sysenv.FullyAwake, Slept: sysenv.Slept,
 		Settle: WakeSettle, AwakePoll: awakePoll, MinBackoff: time.Second, Log: logf, Heard: p.heard,
 		FailuresChanged: func() { p.runNow(ctx, p.hook(readingStreams)) }}

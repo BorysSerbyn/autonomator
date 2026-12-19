@@ -155,6 +155,7 @@ type automation struct {
 	links
 	installationState
 	hook       *Hook
+	catchUp    *Hook
 	action     atomic.Pointer[automationAction]
 	limit      atomic.Pointer[dispatch.Limiter]
 	catchingUp atomic.Pointer[runstatus.CatchingUp]
@@ -178,7 +179,7 @@ type automationDef struct {
 }
 
 func (g *graph) newAutomation(name string) *automation {
-	return &automation{name: name, hook: &Hook{Name: name}, notes: &g.top().coreNotes}
+	return &automation{name: name, hook: &Hook{Name: name}, catchUp: &Hook{Name: "catch up " + name}, notes: &g.top().coreNotes}
 }
 
 func readClock(_ context.Context, a *App) error {
@@ -345,6 +346,10 @@ func (n *automation) runProblems(e runstatus.Entry) []problem.Problem {
 	}
 	if e.Gaps > 0 && e.OldestGap != nil {
 		out = append(out, problem.Problem{What: said.T(e.Name + ": " + gapsText(e.Gaps, e.OldestGap.At)), Severity: problem.Attention,
+			Fix: said.T(said.Cmd(Hooks.Name(), "catch-up", e.Name))})
+	}
+	if run := n.catchUp.LastRun(); run != nil && run.Outcome == runstatus.OutcomeFailed {
+		out = append(out, problem.Problem{What: said.T(e.Name + "'s catch-up failed: " + run.Reason), Severity: problem.Attention,
 			Fix: said.T(said.Cmd(Hooks.Name(), "catch-up", e.Name))})
 	}
 	if model := n.unpriced.Load(); model != nil && *model != "" {
