@@ -9,16 +9,16 @@ import (
 	"github.com/BorysSerbyn/autonomator/autonomator-tray/internal/contract"
 )
 
-type Follow func(ctx context.Context, detail string, on func(*contract.RunStatus))
+type Follow func(ctx context.Context, on func(*contract.RunStatus), args ...string)
 
 func Following(c cli.CLI) Follow {
-	return func(ctx context.Context, detail string, on func(*contract.RunStatus)) {
-		go c.Follow(ctx, detail, func(s *contract.RunStatus) {
+	return func(ctx context.Context, on func(*contract.RunStatus), args ...string) {
+		go c.Follow(ctx, func(s *contract.RunStatus) {
 			fyne.Do(func() {
 				if ctx.Err() == nil {
 					on(s)
 				}
 			})
-		})
+		}, args...)
 	}
 }

@@ -90,10 +90,16 @@ type Status struct {
 }
 
 type Graph struct {
-	Width    float64     `json:"width" desc:"Width and Height are the drawing's size, in points at zoom 1, from 0,0:\nevery node's icon and every edge lies inside them."`
-	Height   float64     `json:"height"`
-	IconSize float64     `json:"iconSize" desc:"IconSize is the width and height of each node's icon, centred on its X\nand Y: its edges start and end on the circle that size around it."`
-	Legend   []GraphKind `json:"legend" desc:"Legend is each kind of node in the drawing, once, in the order they first\nappear in Nodes."`
+	Width    float64      `json:"width" desc:"Width and Height are the drawing's size, in points at zoom 1, from 0,0:\nevery node's icon and every edge lies inside them."`
+	Height   float64      `json:"height"`
+	IconSize float64      `json:"iconSize" desc:"IconSize is the width and height of each node's icon, centred on its X\nand Y: its edges start and end on the circle that size around it."`
+	Legend   []LegendKind `json:"legend" desc:"Legend is each kind of node in the tree, once, in the order they first\nappear in Nodes, hidden ones included."`
+}
+
+type LegendKind struct {
+	GraphKind
+	Hide  string `json:"hide,omitempty" desc:"Hide is the kind's word, as status takes it in --hide and --show;\nabsent when the head is its only node, which is always drawn."`
+	Shown bool   `json:"shown" desc:"Shown is false while the kind is hidden: its nodes aren't drawn, and\nwhat they lead to hangs from what leads to them."`
 }
 
 type GraphKind struct {
@@ -108,7 +114,7 @@ type Drawn struct {
 	Label   string  `json:"label" desc:"Label and Summary identify it where it's pointed at: its kind and name\n(\"Sign-in · google\"), and its state in a few words (an automation's\nor a remote's summary, else its worst problem, else whether it's on)."`
 	Summary string  `json:"summary"`
 	Opens   *Target `json:"opens,omitempty" desc:"Opens is what clicking it opens: its target, when that's something other\nthan the app's window the graph is drawn in; absent when it opens nothing."`
-	Edges   []Edge  `json:"edges,omitempty" desc:"Edges are the lines down to the nodes directly below it, one for each of\nBelow."`
+	Edges   []Edge  `json:"edges,omitempty" desc:"Edges are the lines down to the drawn nodes below it: one to each of\nBelow that's drawn, and for each that isn't (its kind hidden), one to\neach drawn node it leads to."`
 }
 
 type Edge struct {
@@ -166,7 +172,7 @@ type Node struct {
 	Unmet    []string `json:"unmet,omitempty" desc:"Unmet are the keys of the nodes below it whose problems stop it."`
 	Below    []string `json:"below,omitempty" desc:"Below are the keys of the nodes directly below it."`
 	Target   Target   `json:"target" desc:"Target is what choosing it shows."`
-	Drawn    *Drawn   `json:"drawn,omitempty" desc:"Drawn is where and how it's drawn, with detail graph."`
+	Drawn    *Drawn   `json:"drawn,omitempty" desc:"Drawn is where and how it's drawn, with detail graph; absent while its\nkind is hidden."`
 }
 
 type RemoteState string

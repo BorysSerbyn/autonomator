@@ -7,6 +7,7 @@ import (
 	"os"
 	"path/filepath"
 	"slices"
+	"strings"
 	"testing"
 
 	"fyne.io/fyne/v2"
@@ -24,6 +25,7 @@ type shownGraph struct {
 	t      *testing.T
 	w      fyne.Window
 	opened []tray.Window
+	asked  []string
 	tell   func(*contract.RunStatus)
 }
 
@@ -35,11 +37,10 @@ func showGraph(t *testing.T, size fyne.Size) *shownGraph {
 		t.Fatal(err)
 	}
 	s := &shownGraph{t: t}
-	follow := func(_ context.Context, detail string, on func(*contract.RunStatus)) {
-		if detail == graphDetail {
-			s.tell = on
-			on(cli.ParseStatus(b))
-		}
+	follow := func(_ context.Context, on func(*contract.RunStatus), args ...string) {
+		s.asked = append(s.asked, strings.Join(args, " "))
+		s.tell = on
+		on(cli.ParseStatus(b))
 	}
 	g := NewGraph(follow, func(w tray.Window) { s.opened = append(s.opened, w) })
 	s.w = test.NewWindow(g.Content())
@@ -196,6 +197,23 @@ func TestPointingAtAKindInTheLegendFadesTheOthers(t *testing.T) {
 	s.point(s.text("Hook"))
 	if s.pixel(meet) != was[0] || s.pixel(clock) == was[1] {
 		t.Fatal("pointing at Hook in the legend doesn't fade the gatherers and only them")
+	}
+}
+
+func TestPressingAKindInTheLegendHidesOrShowsIt(t *testing.T) {
+	s := showGraph(t, fyne.NewSize(900, 700))
+	reactor := s.text("Status reactor")
+	for _, o := range s.shown() {
+		if txt, ok := o.CanvasObject.(*canvas.Text); ok && txt.Text == "Status reactor" && txt.Color != theme.Color(theme.ColorNameDisabled) {
+			t.Fatal("a hidden kind isn't greyed in the legend")
+		}
+	}
+	test.TapCanvas(s.w.Canvas(), s.text("Gatherer"))
+	test.TapCanvas(s.w.Canvas(), reactor)
+	test.TapCanvas(s.w.Canvas(), s.text("Gatherer"))
+	want := []string{"--detail graph", "--detail graph --hide gatherer", "--detail graph --hide gatherer --show reactor", "--detail graph --show gatherer --show reactor"}
+	if !slices.Equal(s.asked, want) {
+		t.Fatalf("pressing Gatherer, Status reactor and Gatherer again asks for %q", s.asked)
 	}
 }
 

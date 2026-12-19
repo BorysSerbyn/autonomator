@@ -43,3 +43,20 @@ private func near(_ a: CGPoint, _ b: CGPoint) -> Bool { abs(a.x - b.x) < 1e-9 &&
         #expect(near(zoomed.onScreen(x: under.x, y: under.y), pointer))
     }
 }
+
+@Test func pressingAKindInTheLegendTurnsItFromWhatItShowsAndAsksForThat() throws {
+    func kind(_ json: String) throws -> GraphLegendKind {
+        try JSONDecoder().decode(GraphLegendKind.self, from: Data(json.utf8))
+    }
+    let gatherer = try kind(#"{"icon":"search","title":"Gatherer","hide":"gatherer","shown":true}"#)
+    let reactor = try kind(#"{"icon":"eye","title":"Status reactor","hide":"reactor","shown":false}"#)
+    let app = try kind(#"{"icon":"home","title":"Autonomator","shown":true}"#)
+    var kinds = GraphKinds()
+    #expect(kinds.arguments == ["--detail", "graph"])
+    kinds.toggle(gatherer)
+    kinds.toggle(reactor)
+    kinds.toggle(app)
+    #expect(kinds.arguments == ["--detail", "graph", "--hide", "gatherer", "--show", "reactor"])
+    kinds.toggle(gatherer)
+    #expect(kinds.arguments == ["--detail", "graph", "--show", "gatherer", "--show", "reactor"])
+}

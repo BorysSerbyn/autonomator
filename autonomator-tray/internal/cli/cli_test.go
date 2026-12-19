@@ -184,7 +184,7 @@ echo 'garbage'
 	var got []*contract.RunStatus
 	done := make(chan struct{})
 	go func() {
-		c.Follow(ctx, "", func(s *contract.RunStatus) {
+		c.Follow(ctx, func(s *contract.RunStatus) {
 			mu.Lock()
 			defer mu.Unlock()
 			got = append(got, s)

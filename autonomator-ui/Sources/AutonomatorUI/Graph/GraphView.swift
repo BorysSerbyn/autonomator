@@ -7,6 +7,7 @@ final class GraphModel: ObservableObject {
     @Published private(set) var status: RunStatus?
     @Published private(set) var read = false
     @Published var viewport: GraphViewport?
+    @Published var kinds = GraphKinds()
     private let cli: CLI
 
     init(cli: CLI) {
@@ -17,7 +18,7 @@ final class GraphModel: ObservableObject {
     var nodes: [GraphNode] { status?.nodes?.filter { $0.drawn != nil } ?? [] }
 
     func follow() async {
-        let stream = StatusStream(cli: cli, detail: "graph") { [weak self] status in
+        let stream = StatusStream(cli: cli, arguments: kinds.arguments) { [weak self] status in
             DispatchQueue.main.async {
                 MainActor.assumeIsolated { self?.followed(status) }
             }
@@ -74,7 +75,7 @@ struct GraphView: View {
         }
         .background(Color(nsColor: .windowBackgroundColor))
         .frame(minWidth: 520, minHeight: 320)
-        .task { await model.follow() }
+        .task(id: model.kinds) { await model.follow() }
     }
 
     private var header: some View {
@@ -242,26 +243,43 @@ struct GraphView: View {
     private func legend(_ drawing: GraphDrawing) -> some View {
         VStack(alignment: .leading, spacing: 5) {
             ForEach(drawing.legend, id: \.title) { kind in
-                Label {
-                    Text(kind.title)
-                } icon: {
-                    Image(systemName: iconSymbol(kind.icon.rawValue)).foregroundStyle(.secondary).frame(width: 18)
-                }
-                .font(.callout)
-                .foregroundStyle(hoveredKind == kind.title ? Color.accentColor : Color.primary)
-                .contentShape(Rectangle())
-                .onHover { inside in
-                    if inside {
-                        hoveredKind = kind.title
-                    } else if hoveredKind == kind.title {
+                if kind.hide == nil {
+                    legendEntry(kind)
+                } else {
+                    Button {
                         hoveredKind = nil
+                        model.kinds.toggle(kind)
+                    } label: {
+                        legendEntry(kind)
                     }
+                    .buttonStyle(.plain)
+                    .help(kind.shown ? "Click to hide" : "Click to show")
+                    .accessibilityValue(kind.shown ? "Shown" : "Hidden")
                 }
             }
         }
         .padding(10)
         .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 8))
         .overlay(RoundedRectangle(cornerRadius: 8).strokeBorder(Color.primary.opacity(0.1)))
+    }
+
+    private func legendEntry(_ kind: GraphLegendKind) -> some View {
+        Label {
+            Text(kind.title)
+        } icon: {
+            Image(systemName: iconSymbol(kind.icon.rawValue)).foregroundStyle(.secondary).frame(width: 18)
+        }
+        .font(.callout)
+        .foregroundStyle(hoveredKind == kind.title ? Color.accentColor : Color.primary)
+        .opacity(kind.shown ? 1 : 0.35)
+        .contentShape(Rectangle())
+        .onHover { inside in
+            if inside, kind.shown {
+                hoveredKind = kind.title
+            } else if hoveredKind == kind.title {
+                hoveredKind = nil
+            }
+        }
     }
 }
 

@@ -59,7 +59,7 @@ func (t *Tray) Run(ctx context.Context) {
 	started.Go(t.offerTemplateUpdates)
 	t.render()
 	t.updates.Start(ctx.Done())
-	started.Go(func() { t.cli.Follow(ctx, "", t.Show) })
+	started.Go(func() { t.cli.Follow(ctx, t.Show) })
 	tick := time.NewTicker(RefreshEvery)
 	defer tick.Stop()
 	for n := 1; ; n++ {

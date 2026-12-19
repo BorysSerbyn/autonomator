@@ -35,16 +35,35 @@ var graphWords = map[runstatus.Kind]runstatus.GraphKind{
 	runstatus.KindHistory:       {Title: "Run history", Icon: edge.IconHistory},
 }
 
-func graphKind(n runstatus.Node) runstatus.GraphKind {
+func graphKind(n runstatus.Node) (runstatus.GraphKind, string) {
 	switch n.Kind {
 	case runstatus.KindCore:
-		return runstatus.GraphKind{Title: product.Name, Icon: edge.IconHome}
+		return runstatus.GraphKind{Title: product.Name, Icon: edge.IconHome}, string(n.Kind)
 	case runstatus.KindAutomation:
 		if w, ok := shownWords[n.Target.Section]; ok {
-			return runstatus.GraphKind{Title: w.SectionTitle, Icon: w.Icon}
+			return runstatus.GraphKind{Title: w.SectionTitle, Icon: w.Icon}, w.Noun
 		}
 	}
-	return graphWords[n.Kind]
+	return graphWords[n.Kind], string(n.Kind)
+}
+
+var HiddenByDefault = []string{string(runstatus.KindGatherer), string(runstatus.KindStatusReactor)}
+
+type Hiding struct{ Hide, Show []string }
+
+func (h Hiding) hides(word string) bool {
+	return slices.Contains(h.Hide, word) || slices.Contains(HiddenByDefault, word) && !slices.Contains(h.Show, word)
+}
+
+func GraphKindWords() []string {
+	var words []string
+	for _, k := range runstatus.Kinds {
+		words = append(words, string(k))
+	}
+	for _, w := range shownWords {
+		words = append(words, w.Noun)
+	}
+	return slices.Sorted(slices.Values(words))
 }
 
 func nodeSummary(s *runstatus.Status, n runstatus.Node) string {
@@ -82,17 +101,43 @@ type drawing struct {
 	width, height float64
 }
 
-func laidOut(nodes []runstatus.Node) drawing {
-	var edges [][]string
+func drawnBelow(nodes []runstatus.Node, hidden map[string]bool) map[string][]string {
+	byKey := map[string]runstatus.Node{}
 	for _, n := range nodes {
-		for _, b := range n.Below {
-			edges = append(edges, []string{n.Key, b})
-		}
+		byKey[n.Key] = n
 	}
+	below := map[string][]string{}
+	var reach func(key string) []string
+	reach = func(key string) []string {
+		if drawn, ok := below[key]; ok {
+			return drawn
+		}
+		var drawn []string
+		for _, b := range byKey[key].Below {
+			next := []string{b}
+			if hidden[b] {
+				next = reach(b)
+			}
+			for _, k := range next {
+				if !slices.Contains(drawn, k) {
+					drawn = append(drawn, k)
+				}
+			}
+		}
+		below[key] = drawn
+		return drawn
+	}
+	for _, n := range nodes {
+		reach(n.Key)
+	}
+	return below
+}
+
+func laidOut(head string, edges [][]string) drawing {
 	laid := autog.Layout(graph.EdgeSlice(edges),
 		autog.WithNodeFixedSize(iconSize, iconSize), autog.WithNodeSpacing(iconSpacing), autog.WithLayerSpacing(layerSpacing),
 		autog.WithPositioning(autog.PositioningBrandesKoepf))
-	rows := map[string]runstatus.Point{nodes[0].Key: {}}
+	rows := map[string]runstatus.Point{head: {}}
 	for _, n := range laid.Nodes {
 		rows[n.ID] = runstatus.Point{X: n.X + n.W/2, Y: n.Y + n.H/2}
 	}
@@ -239,22 +284,43 @@ func framed(at map[string]runstatus.Point, routes map[[2]string][]runstatus.Poin
 	return d
 }
 
-func draw(s *runstatus.Status) {
+func draw(s *runstatus.Status, h Hiding) {
 	if len(s.Nodes) == 0 {
 		return
 	}
-	d := laidOut(s.Nodes)
-	s.Graph = &runstatus.Graph{IconSize: iconSize, Width: d.width, Height: d.height}
+	s.Graph = &runstatus.Graph{IconSize: iconSize}
+	kinds, hidden := make([]runstatus.GraphKind, len(s.Nodes)), map[string]bool{}
 	for i, n := range s.Nodes {
-		kind := graphKind(n)
-		if !slices.Contains(s.Graph.Legend, kind) {
-			s.Graph.Legend = append(s.Graph.Legend, kind)
+		kind, word := graphKind(n)
+		kinds[i], hidden[n.Key] = kind, i > 0 && h.hides(word)
+		at := slices.IndexFunc(s.Graph.Legend, func(k runstatus.LegendKind) bool { return k.GraphKind == kind })
+		if at < 0 {
+			s.Graph.Legend, at = append(s.Graph.Legend, runstatus.LegendKind{GraphKind: kind, Shown: true}), len(s.Graph.Legend)
 		}
-		drawn := &runstatus.Drawn{GraphKind: kind, X: d.at[n.Key].X, Y: d.at[n.Key].Y, Label: kind.Title, Summary: nodeSummary(s, n), Opens: nodeOpens(n)}
+		if i > 0 {
+			s.Graph.Legend[at].Hide, s.Graph.Legend[at].Shown = word, !hidden[n.Key]
+		}
+	}
+	below := drawnBelow(s.Nodes, hidden)
+	var edges [][]string
+	for _, n := range s.Nodes {
+		if !hidden[n.Key] {
+			for _, b := range below[n.Key] {
+				edges = append(edges, []string{n.Key, b})
+			}
+		}
+	}
+	d := laidOut(s.Nodes[0].Key, edges)
+	s.Graph.Width, s.Graph.Height = d.width, d.height
+	for i, n := range s.Nodes {
+		if hidden[n.Key] {
+			continue
+		}
+		drawn := &runstatus.Drawn{GraphKind: kinds[i], X: d.at[n.Key].X, Y: d.at[n.Key].Y, Label: kinds[i].Title, Summary: nodeSummary(s, n), Opens: nodeOpens(n)}
 		if n.Name != "" {
 			drawn.Label += " · " + n.Name
 		}
-		for _, b := range n.Below {
+		for _, b := range below[n.Key] {
 			drawn.Edges = append(drawn.Edges, runstatus.Edge{To: b, Points: d.routes[[2]string{n.Key, b}]})
 		}
 		s.Nodes[i].Drawn = drawn

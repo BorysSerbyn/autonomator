@@ -24,7 +24,7 @@ import (
 
 func now(work func() func()) { work()() }
 
-func unfollowed(context.Context, string, func(*contract.RunStatus)) {}
+func unfollowed(context.Context, func(*contract.RunStatus), ...string) {}
 
 func fakeCLI(t *testing.T) (cli.CLI, func() []string) {
 	t.Helper()
@@ -147,10 +147,10 @@ func TestBackGoesToTheList(t *testing.T) {
 
 func TestTheGraphOpensFromTheAutomationsBar(t *testing.T) {
 	s, w, _ := newShell(t)
-	var details []string
+	var asked []string
 	var follows []context.Context
-	s.follow = func(ctx context.Context, detail string, _ func(*contract.RunStatus)) {
-		details, follows = append(details, detail), append(follows, ctx)
+	s.follow = func(ctx context.Context, _ func(*contract.RunStatus), args ...string) {
+		asked, follows = append(asked, strings.Join(args, " ")), append(follows, ctx)
 	}
 	s.Show(tray.Window{Kind: tray.AutomationWindow, Name: "standup"})
 	if len(s.bar.Objects) != 2 {
@@ -165,8 +165,8 @@ func TestTheGraphOpensFromTheAutomationsBar(t *testing.T) {
 	if _, ok := s.Shown().(*ui.Graph); !ok || s.State().Section() != tray.AutomationsWindow || w.Title() != "Graph — Acme" {
 		t.Fatalf("showing %T in %s titled %q", s.Shown(), s.State().Section(), w.Title())
 	}
-	if !slices.Equal(details, []string{"graph"}) {
-		t.Fatalf("the graph follows the status at %q", details)
+	if !slices.Equal(asked, []string{"--detail graph"}) {
+		t.Fatalf("the graph follows the status with %q", asked)
 	}
 	s.Push(tray.Window{Kind: tray.StreamWindow, Name: "cal"})
 	if follows[0].Err() == nil {

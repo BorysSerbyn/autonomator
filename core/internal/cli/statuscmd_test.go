@@ -75,7 +75,7 @@ func TestStatusDrawsTheTreeAsAGraph(t *testing.T) {
 	enginetest.AddStream(t, a, "cal", "executable: ./watch\nmode: poll\n", "true\n", true)
 	enginetest.AddHook(t, a, "meet", "routine.yaml", "executable: ./act\nwrites: false\non: {stream: cal}\n", "true\n", true)
 	enginetest.Daemon(t, cfg)
-	s := cliJSON[runstatus.Status](t, cfg, "status", "--detail", "graph")
+	s := cliJSON[runstatus.Status](t, cfg, "status", "--detail", "graph", "--show", "gatherer", "--show", "reactor")
 	g := s.Graph
 	if g == nil || s.ValidUntil != nil || len(s.Nodes) < 4 {
 		t.Fatalf("status --detail graph: %+v", s)
@@ -123,4 +123,47 @@ func TestStatusDrawsTheTreeAsAGraph(t *testing.T) {
 	if all := cliJSON[runstatus.Status](t, cfg, "status", "--detail", "all"); all.Graph != nil || all.Nodes[0].Drawn != nil || all.Nodes[0].Kind != "core" {
 		t.Fatalf("status --detail all is drawn: %+v", all)
 	}
+}
+
+func TestTheGraphHidesKindsAndHangsWhatTheyLeadToFromWhatLeadsToThem(t *testing.T) {
+	a := enginetest.Fixture(t, nil, nil)
+	cfg := a.Layout.Config()
+	enginetest.AddStream(t, a, "cal", "executable: ./watch\nmode: poll\n", "true\n", true)
+	enginetest.AddHook(t, a, "meet", "routine.yaml", "executable: ./act\nwrites: false\non: {stream: cal}\n", "true\n", true)
+	enginetest.Daemon(t, cfg)
+	drawn := func(s runstatus.Status) map[string][]string {
+		edges := map[string][]string{}
+		for _, n := range s.Nodes {
+			if n.Drawn != nil {
+				edges[n.Key] = []string{}
+				for _, e := range n.Drawn.Edges {
+					edges[n.Key] = append(edges[n.Key], e.To)
+				}
+			}
+		}
+		return edges
+	}
+	s := cliJSON[runstatus.Status](t, cfg, "status", "--detail", "graph")
+	byDefault := drawn(s)
+	for key := range byDefault {
+		if strings.HasPrefix(key, "gatherer:") || strings.HasPrefix(key, "reactor:") {
+			t.Fatalf("%s is drawn by default", key)
+		}
+	}
+	if !slices.Contains(byDefault["core"], "permission:notifications") {
+		t.Fatalf("the permission a hidden reactor needs doesn't hang from the app: %v", byDefault["core"])
+	}
+	legend := map[string]runstatus.LegendKind{}
+	for _, k := range s.Graph.Legend {
+		legend[k.Title] = k
+	}
+	if g, head := legend["Gatherer"], legend["Autonomator"]; g.Hide != "gatherer" || g.Shown || head.Hide != "" || !head.Shown || !legend["Hook"].Shown {
+		t.Fatalf("the legend: %+v", s.Graph.Legend)
+	}
+	streamless := drawn(cliJSON[runstatus.Status](t, cfg, "status", "--detail", "graph", "--hide", "stream", "--show", "reactor"))
+	if _, ok := streamless["stream:cal"]; ok || len(streamless["automation:meet"]) != 0 || len(streamless["reactor:notify of status changes"]) != 1 {
+		t.Fatalf("hiding streams and showing reactors draws %v", streamless)
+	}
+	cliFails(t, cfg, "isn't a kind", "status", "--detail", "graph", "--hide", "chore")
+	cliFails(t, cfg, "--detail graph", "status", "--hide", "stream")
 }

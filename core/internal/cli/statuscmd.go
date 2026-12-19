@@ -21,6 +21,7 @@ import (
 func newStatusCmd() *cobra.Command {
 	var watch, check bool
 	var detail string
+	var hiding views.Hiding
 	cmd := &cobra.Command{
 		Use:     "status [<name>]",
 		Aliases: []string{formerCheck},
@@ -32,7 +33,9 @@ func newStatusCmd() *cobra.Command {
 			"the verdict and a line for each " + edge.Noun + " and remote below; problems (the default), also every problem " +
 			"below, each once, with its fix; all, also every node below, each with its own verdict, problems and what below " +
 			"it stops it; graph, all's nodes each also drawn (its icon, its place, a label and a summary for pointing at it, " +
-			"the route of each edge down from it), the drawing's size and a legend of the kinds in it. Past validUntil the " +
+			"the route of each edge down from it), the drawing's size and a legend of the kinds in it. --hide and --show " +
+			"pick the kinds drawn (" + strings.Join(views.HiddenByDefault, " and ") + " are hidden unless shown): what a " +
+			"hidden node leads to hangs from what leads to it, and the legend still lists its kind. Past validUntil the " +
 			"daemon isn't responding; with all and graph there's no validUntil. --watch prints it " +
 			"again, one JSON line each time it changes, until stopped (frontends follow it so). --check has the daemon check " +
 			"everything again first (every sign-in, permission, server, the backend, …) and fails if any problem is an error; " +
@@ -44,6 +47,9 @@ func newStatusCmd() *cobra.Command {
 			if !slices.Contains(runstatus.Details, v.Detail) {
 				return fmt.Errorf("--detail %q: one of line, problems, all, graph", detail)
 			}
+			if err := checkHiding(cmd, v.Detail, hiding); err != nil {
+				return err
+			}
 			if len(args) > 0 {
 				v.Head = args[0]
 			}
@@ -51,13 +57,13 @@ func newStatusCmd() *cobra.Command {
 				return errors.New("--check and --watch don't go together")
 			}
 			if watch {
-				return watchStatus(cmd.Context(), a, v, cmd.OutOrStdout())
+				return watchStatus(cmd.Context(), a, v, hiding, cmd.OutOrStdout())
 			}
 			s, err := a.Status(cmd.Context(), v)
 			if err != nil {
 				return err
 			}
-			s = views.StatusAt(s, v.Detail)
+			s = views.StatusAt(s, v.Detail, hiding)
 			if wantsJSON(cmd) {
 				err = writeJSON(cmd.OutOrStdout(), s)
 			} else {
@@ -72,17 +78,33 @@ func newStatusCmd() *cobra.Command {
 	cmd.Flags().BoolVar(&watch, "watch", false, "print it again, as one JSON line, each time it changes (until stopped)")
 	cmd.Flags().BoolVar(&check, "check", false, "check everything again first, and fail if a problem is an error")
 	cmd.Flags().StringVar(&detail, "detail", string(runstatus.DetailProblems), "how much to show: line, problems, all or graph")
+	cmd.Flags().StringSliceVar(&hiding.Hide, "hide", nil, "with --detail graph, a kind not to draw (repeatable): "+strings.Join(views.GraphKindWords(), ", "))
+	cmd.Flags().StringSliceVar(&hiding.Show, "show", nil, "with --detail graph, a kind hidden by default to draw (repeatable): "+strings.Join(views.HiddenByDefault, ", "))
 	hideFromMCP(cmd, "watch")
+	hideFromMCP(cmd, "hide")
+	hideFromMCP(cmd, "show")
 	offerToMCP(cmd, "detail", string(runstatus.DetailLine), string(runstatus.DetailProblems), string(runstatus.DetailAll))
 	jsonFlag(cmd.Flags(), runstatus.Status{})
 	return mcpTool(cmd)
 }
 
-func watchStatus(ctx context.Context, a *engine.App, v engine.StatusQuery, w io.Writer) error {
+func checkHiding(cmd *cobra.Command, detail runstatus.Detail, h views.Hiding) error {
+	for _, kind := range slices.Concat(h.Hide, h.Show) {
+		if !slices.Contains(views.GraphKindWords(), kind) {
+			return fmt.Errorf("%q isn't a kind: one of %s", kind, strings.Join(views.GraphKindWords(), ", "))
+		}
+	}
+	if detail != runstatus.DetailGraph && (cmd.Flags().Changed("hide") || cmd.Flags().Changed("show")) {
+		return errors.New("--hide and --show go with --detail graph")
+	}
+	return nil
+}
+
+func watchStatus(ctx context.Context, a *engine.App, v engine.StatusQuery, h views.Hiding, w io.Writer) error {
 	ctx, stop := context.WithCancel(ctx)
 	defer stop()
 	return a.WatchStatus(ctx, v, func(s *runstatus.Status) {
-		b, err := json.Marshal(views.StatusAt(s, v.Detail))
+		b, err := json.Marshal(views.StatusAt(s, v.Detail, h))
 		if err == nil {
 			_, err = w.Write(append(b, '\n'))
 		}

@@ -2,6 +2,22 @@ import CoreGraphics
 
 public typealias GraphNode = Components.Schemas.RunStatusNode
 public typealias GraphDrawing = Components.Schemas.RunStatusGraph
+public typealias GraphLegendKind = Components.Schemas.RunStatusLegendKind
+
+public struct GraphKinds: Equatable {
+    private var shown: [String: Bool] = [:]
+
+    public init() {}
+
+    public var arguments: [String] {
+        ["--detail", "graph"] + shown.sorted { $0.key < $1.key }.flatMap { [$0.value ? "--show" : "--hide", $0.key] }
+    }
+
+    public mutating func toggle(_ kind: GraphLegendKind) {
+        guard let word = kind.hide else { return }
+        shown[word] = !(shown[word] ?? kind.shown)
+    }
+}
 
 public struct GraphViewport: Equatable {
     public var zoom: CGFloat

@@ -115,7 +115,7 @@ func run(dir string, which tray.Window) error {
 	ctx, cancel := context.WithCancel(context.Background())
 	defer cancel()
 	var last *contract.RunStatus
-	follow(ctx, "", func(s *contract.RunStatus) {
+	follow(ctx, func(s *contract.RunStatus) {
 		last = s
 		sh.Update(s)
 	})
