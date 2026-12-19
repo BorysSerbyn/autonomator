@@ -219,7 +219,7 @@ func TestPressingAKindInTheLegendHidesOrShowsIt(t *testing.T) {
 
 func TestClickingANodeOpensWhatItsAbout(t *testing.T) {
 	s := showGraph(t, fyne.NewSize(900, 700))
-	for _, label := range []string{"Stream · cal", "Autonomator", "Routine · backup", "Run history", "Routine · lab:sync"} {
+	for _, label := range []string{"Stream · cal", "Autonomator", "Routine · backup", "Kindless · run history", "Routine · lab:sync"} {
 		test.TapCanvas(s.w.Canvas(), s.node(label))
 	}
 	want := []tray.Window{{Kind: tray.StreamWindow, Name: "cal"}, {Kind: tray.AutomationWindow, Name: "backup", Review: true},

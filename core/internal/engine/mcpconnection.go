@@ -33,8 +33,8 @@ func newMCPConnection() *mcpConnection {
 	return n
 }
 
-func (*mcpConnection) Name() string         { return "" }
-func (*mcpConnection) Kind() runstatus.Kind { return runstatus.KindMCPConnection }
+func (*mcpConnection) Name() string         { return "MCP endpoint" }
+func (*mcpConnection) Kind() runstatus.Kind { return runstatus.Kindless }
 
 func (n *mcpConnection) Problems() []problem.Problem {
 	out := n.appsOwn.Problems()

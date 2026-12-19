@@ -60,3 +60,12 @@ private func near(_ a: CGPoint, _ b: CGPoint) -> Bool { abs(a.x - b.x) < 1e-9 &&
     kinds.toggle(gatherer)
     #expect(kinds.arguments == ["--detail", "graph", "--show", "gatherer", "--show", "reactor"])
 }
+
+@Test func aNodeOfNoKindIsReadAndDrawnUnderTheKindlessEntry() throws {
+    let node = try JSONDecoder().decode(
+        GraphNode.self,
+        from: Data(
+            #"{"key":"backend","name":"backend","health":"ok","target":{"action":"show-app"},"drawn":{"icon":"circle","title":"Kindless","x":1,"y":2,"label":"Kindless · backend","summary":"All good"}}"#
+                .utf8))
+    #expect(node.kind == nil && node.key == "backend" && node.drawn?.label == "Kindless · backend")
+}

@@ -60,7 +60,7 @@ func TestTheTreeIsDrawnInRingsAroundItsHead(t *testing.T) {
 func TestWhatHiddenNodesLeadToHangsFromWhatLeadsToThem(t *testing.T) {
 	s := views.StatusAt(&runstatus.Status{Nodes: []runstatus.Node{
 		{Key: "core", Kind: runstatus.KindCore, Below: []string{"gatherer:g", "plugin:p"}},
-		{Key: "gatherer:g", Kind: runstatus.KindGatherer, Below: []string{"plugin:p", "reactor:r"}},
+		{Key: "gatherer:g", Kind: runstatus.KindGatherer, Below: []string{"plugin:p", "reactor:r"}, Health: runstatus.HealthError, Problems: []runstatus.Reason{{Text: "g failed", Health: runstatus.HealthError}}},
 		{Key: "reactor:r", Kind: runstatus.KindStatusReactor, Below: []string{"permission:x", "gatherer:g"}},
 		{Key: "plugin:p", Kind: runstatus.KindPlugin},
 		{Key: "permission:x", Kind: runstatus.KindPermission},
@@ -71,6 +71,9 @@ func TestWhatHiddenNodesLeadToHangsFromWhatLeadsToThem(t *testing.T) {
 	}
 	if fmt.Sprint(edges) != "[plugin:p permission:x]" || s.Nodes[1].Drawn != nil || s.Nodes[2].Drawn != nil {
 		t.Fatalf("with gatherers and reactors hidden, the app's edges go to %v", edges)
+	}
+	if head := s.Nodes[0]; head.Health != runstatus.HealthError || len(head.Problems) != 1 || head.Drawn.Summary != "g failed" {
+		t.Fatalf("the head doesn't show what's wrong with the hidden: %+v", head)
 	}
 }
 

@@ -9,7 +9,7 @@ import (
 	"github.com/BorysSerbyn/autonomator/core/internal/runstatus"
 )
 
-var hiddenByDefault = []string{string(runstatus.KindGatherer), string(runstatus.KindStatusReactor)}
+var hiddenByDefault = []string{string(runstatus.KindGatherer), string(runstatus.KindStatusReactor), kindlessWord}
 
 type Hiding struct{ Hide, Show []string }
 
@@ -61,4 +61,17 @@ func legendOf(nodes []runstatus.Node, h Hiding) ([]runstatus.LegendKind, map[str
 		}
 	}
 	return legend, hidden
+}
+
+func showsHidden(head *runstatus.Node, nodes []runstatus.Node, hidden map[string]bool) {
+	for _, n := range nodes {
+		if hidden[n.Key] {
+			head.Problems = append(head.Problems, n.Problems...)
+		}
+	}
+	for _, p := range head.Problems {
+		if p.Health == runstatus.HealthError || head.Health != runstatus.HealthError {
+			head.Health = p.Health
+		}
+	}
 }

@@ -75,7 +75,7 @@ func TestStatusDrawsTheTreeAsAGraph(t *testing.T) {
 	enginetest.AddStream(t, a, "cal", "executable: ./watch\nmode: poll\n", "true\n", true)
 	enginetest.AddHook(t, a, "meet", "routine.yaml", "executable: ./act\nwrites: false\non: {stream: cal}\n", "true\n", true)
 	enginetest.Daemon(t, cfg)
-	s := cliJSON[runstatus.Status](t, cfg, "status", "--detail", "graph", "--show", "gatherer", "--show", "reactor")
+	s := cliJSON[runstatus.Status](t, cfg, "status", "--detail", "graph", "--show", "gatherer", "--show", "reactor", "--show", "kindless")
 	g := s.Graph
 	if g == nil || s.ValidUntil != nil || len(s.Nodes) < 4 {
 		t.Fatalf("status --detail graph: %+v", s)

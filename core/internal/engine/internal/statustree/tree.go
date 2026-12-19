@@ -15,8 +15,8 @@ type Node interface {
 }
 
 func Key(n Node) string {
-	if n.Name() == "" {
-		return string(n.Kind())
+	if n.Name() == "" || n.Kind() == runstatus.Kindless {
+		return string(n.Kind()) + n.Name()
 	}
 	return string(n.Kind()) + ":" + n.Name()
 }

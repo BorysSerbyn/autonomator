@@ -1,6 +1,7 @@
 package views
 
 import (
+	"cmp"
 	"maps"
 	"math"
 	"slices"
@@ -30,9 +31,7 @@ var graphWords = map[runstatus.Kind]runstatus.GraphKind{
 	runstatus.KindPermission:    {Title: "Permission", Icon: edge.IconLock},
 	runstatus.KindApp:           {Title: "App", Icon: edge.IconWindow},
 	runstatus.KindRemote:        {Title: "Remote", Icon: edge.IconServer},
-	runstatus.KindMCPConnection: {Title: "MCP connection", Icon: edge.IconLink},
-	runstatus.KindUpdate:        {Title: "Update", Icon: edge.IconGear},
-	runstatus.KindHistory:       {Title: "Run history", Icon: edge.IconHistory},
+	runstatus.Kindless:          {Title: "Kindless", Icon: edge.IconCircle},
 }
 
 func graphKind(n runstatus.Node) runstatus.LegendKind {
@@ -44,8 +43,10 @@ func graphKind(n runstatus.Node) runstatus.LegendKind {
 			return runstatus.LegendKind{GraphKind: runstatus.GraphKind{Title: w.SectionTitle, Icon: w.Icon}, Word: w.Noun}
 		}
 	}
-	return runstatus.LegendKind{GraphKind: graphWords[n.Kind], Word: string(n.Kind)}
+	return runstatus.LegendKind{GraphKind: graphWords[n.Kind], Word: cmp.Or(string(n.Kind), kindlessWord)}
 }
+
+const kindlessWord = "kindless"
 
 func nodeSummary(s *runstatus.Status, n runstatus.Node) string {
 	switch n.Kind {
@@ -295,6 +296,7 @@ func draw(s *runstatus.Status, h Hiding) {
 	}
 	s.Nodes = withRemoteAutomations(s, h)
 	legend, hidden := legendOf(s.Nodes, h)
+	showsHidden(&s.Nodes[0], s.Nodes[1:], hidden)
 	below := drawnBelow(s.Nodes, hidden)
 	d := laidOut(s.Nodes, below)
 	s.Graph = &runstatus.Graph{IconSize: iconSize, Width: d.width, Height: d.height, Legend: legend}

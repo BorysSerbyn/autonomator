@@ -241,11 +241,13 @@ func (p *Plugin) checked(a *App, since time.Time, unopened error) PluginChecked 
 }
 
 func (g *graph) holdPlugins(d definitions) {
-	for _, p := range allKept[*Plugin](g) {
-		p.defined.Store(nil)
-	}
 	for _, p := range d.plugins {
 		g.hold(&Plugin{name: p.Name}).(*Plugin).defined.Store(&p)
+	}
+	for _, p := range allKept[*Plugin](g) {
+		if !slices.ContainsFunc(d.plugins, func(def plugins.Plugin) bool { return def.Name == p.name }) {
+			p.defined.Store(nil)
+		}
 	}
 }
 

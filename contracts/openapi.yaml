@@ -2547,8 +2547,7 @@ components:
             - lock
             - window
             - server
-            - link
-            - history
+            - circle
           type: string
         label:
           description: |-
@@ -2801,8 +2800,7 @@ components:
             - lock
             - window
             - server
-            - link
-            - history
+            - circle
           type: string
         shown:
           description: |-
@@ -2856,14 +2854,15 @@ components:
         key:
           description: |-
             Key names it in the tree, unique there: its kind and name
-            ("automation:standup", "sign-in:google"), or its kind alone for one
-            of a kind (core for the app, mcp connection, update, history).
+            ("automation:standup", "sign-in:google"), core for the app, or its
+            name alone when it has no kind ("backend", "inbox").
           type: string
         kind:
           description: |-
             Kind is what it is: core (the app), automation, stream, gatherer, reactor
             (a status reactor), sign-in, plugin, permission, app (another app one
-            needs), remote, mcp connection, update (the app's own) or history (of runs).
+            needs) or remote; absent for a node of no kind, a part of the app
+            itself (its backend, its inbox, its data folder).
           enum:
             - core
             - automation
@@ -2875,9 +2874,6 @@ components:
             - permission
             - app
             - remote
-            - mcp connection
-            - update
-            - history
           type: string
         name:
           type: string
@@ -2889,7 +2885,9 @@ components:
         problems:
           description: |-
             Problems are its own, each with its fix; for a remote's automation,
-            added with detail graph, its entry's, which include what it needs.
+            added with detail graph, its entry's, which include what it needs. With
+            detail graph, the head also has those of every node hidden, and its
+            Health counts them.
           items:
             $ref: '#/components/schemas/RunStatusReason'
           type: array
@@ -2903,7 +2901,6 @@ components:
           type: array
       required:
         - key
-        - kind
         - name
         - health
         - target

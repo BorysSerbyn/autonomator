@@ -25,8 +25,8 @@ func (g *graph) runHistory() *runHistory {
 	return n
 }
 
-func (*runHistory) Name() string         { return "" }
-func (*runHistory) Kind() runstatus.Kind { return runstatus.KindHistory }
+func (*runHistory) Name() string         { return "run history" }
+func (*runHistory) Kind() runstatus.Kind { return runstatus.Kindless }
 
 func (n *runHistory) Problems() []problem.Problem {
 	out := n.appsOwn.Problems()

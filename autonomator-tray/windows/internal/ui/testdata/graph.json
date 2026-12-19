@@ -135,11 +135,11 @@
         "gatherer:read the tools servers offer",
         "gatherer:read the update",
         "gatherer:read the wakes",
-        "history",
-        "mcp connection",
+        "run history",
+        "MCP endpoint",
         "reactor:log status changes",
         "reactor:notify of status changes",
-        "update",
+        "installed app",
         "remote:lab"
       ],
       "target": {
@@ -414,7 +414,7 @@
             ]
           },
           {
-            "to": "history",
+            "to": "run history",
             "points": [
               {
                 "x": 293.9333284678632,
@@ -427,7 +427,7 @@
             ]
           },
           {
-            "to": "mcp connection",
+            "to": "MCP endpoint",
             "points": [
               {
                 "x": 293.29614164065663,
@@ -453,7 +453,7 @@
             ]
           },
           {
-            "to": "update",
+            "to": "installed app",
             "points": [
               {
                 "x": 294.3442939168791,
@@ -883,36 +883,34 @@
       }
     },
     {
-      "key": "history",
-      "kind": "history",
-      "name": "",
+      "key": "run history",
+      "name": "run history",
       "health": "ok",
       "target": {
         "action": "show-app"
       },
       "drawn": {
-        "icon": "history",
-        "title": "Run history",
+        "icon": "circle",
+        "title": "Kindless",
         "x": 66.11608115598403,
         "y": 464.4536397650789,
-        "label": "Run history",
+        "label": "Kindless · run history",
         "summary": "All good"
       }
     },
     {
-      "key": "mcp connection",
-      "kind": "mcp connection",
-      "name": "",
+      "key": "MCP endpoint",
+      "name": "MCP endpoint",
       "health": "ok",
       "target": {
         "action": "show-app"
       },
       "drawn": {
-        "icon": "link",
-        "title": "MCP connection",
+        "icon": "circle",
+        "title": "Kindless",
         "x": 56.005076711805486,
         "y": 409.37399207984225,
-        "label": "MCP connection",
+        "label": "Kindless · MCP endpoint",
         "summary": "All good"
       }
     },
@@ -959,19 +957,18 @@
       }
     },
     {
-      "key": "update",
-      "kind": "update",
-      "name": "",
+      "key": "installed app",
+      "name": "installed app",
       "health": "ok",
       "target": {
         "action": "show-updates"
       },
       "drawn": {
-        "icon": "gear",
-        "title": "Update",
+        "icon": "circle",
+        "title": "Kindless",
         "x": 72.63736079326179,
         "y": 299.30673377031366,
-        "label": "Update",
+        "label": "Kindless · installed app",
         "summary": "All good",
         "opens": {
           "action": "show-updates"
@@ -1124,15 +1121,9 @@
         "shown": true
       },
       {
-        "icon": "history",
-        "title": "Run history",
-        "word": "history",
-        "shown": true
-      },
-      {
-        "icon": "link",
-        "title": "MCP connection",
-        "word": "mcp connection",
+        "icon": "circle",
+        "title": "Kindless",
+        "word": "kindless",
         "shown": true
       },
       {
@@ -1145,12 +1136,6 @@
         "icon": "lock",
         "title": "Permission",
         "word": "permission",
-        "shown": true
-      },
-      {
-        "icon": "gear",
-        "title": "Update",
-        "word": "update",
         "shown": true
       },
       {

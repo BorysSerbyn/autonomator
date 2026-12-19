@@ -354,7 +354,7 @@ type RunStatusLegendKind struct {
 
 type RunStatusNode struct {
 	Key      string            `json:"key"`
-	Kind     string            `json:"kind"`
+	Kind     string            `json:"kind,omitempty"`
 	Name     string            `json:"name"`
 	Health   string            `json:"health"`
 	Held     bool              `json:"held,omitempty"`

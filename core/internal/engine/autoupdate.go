@@ -97,8 +97,8 @@ func (g *graph) appUpdate() *appUpdate {
 	return n
 }
 
-func (*appUpdate) Name() string             { return "" }
-func (*appUpdate) Kind() runstatus.Kind     { return runstatus.KindUpdate }
+func (*appUpdate) Name() string             { return "installed app" }
+func (*appUpdate) Kind() runstatus.Kind     { return runstatus.Kindless }
 func (*appUpdate) Target() runstatus.Target { return runstatus.Target{Action: "show-updates"} }
 
 func (n *appUpdate) Problems() []problem.Problem {
