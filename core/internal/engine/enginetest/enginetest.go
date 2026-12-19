@@ -127,7 +127,11 @@ func (*testBackend) PlanUsage(context.Context) ([]usage.Limit, error) { return p
 
 func Fixture(t *testing.T, hooksByConcurrency map[string]string, gates map[string]chan struct{}) *engine.App {
 	t.Helper()
-	cfg := filepath.Join(t.TempDir(), "config.yaml")
+	return FixtureAt(t, filepath.Join(t.TempDir(), "config.yaml"), hooksByConcurrency, gates)
+}
+
+func FixtureAt(t *testing.T, cfg string, hooksByConcurrency map[string]string, gates map[string]chan struct{}) *engine.App {
+	t.Helper()
 	Set(t, cfg, "llm.backend", "claude-code")
 	dir := engine.LayoutOf(cfg).Automations()
 	for name, conc := range hooksByConcurrency {

@@ -2,6 +2,8 @@ Back to [[Home]]. See also: [[Plans/Future|Future plans]] · [[Spec/Technical De
 
 # The MCP server: one process, fewer tokens
 
+Done on the feature branch `mcp-daemon` (#181), which merges into `main` after its review.
+
 ## The problem
 - **Memory:** every Claude Code session starts its own `autono mcp serve` over stdio. Each one loads the whole app and builds the full tool list, then runs each call as an `autono <command>` subprocess. Eight sessions came to about 250 MB, about 31 MB each.
 - **Tokens:** the server offers 119 tools, about 99 KB of JSON, which is roughly 25k tokens for a client that loads them all.
@@ -141,9 +143,9 @@ So the server is on loopback TCP, and the token reaches each client through a he
 
 **The endpoint and its token.**
 - `mcp.json` in the data folder (`Layout.MCPEndpoint()`, mode 0600) holds the URL and a random 32-byte token. The daemon writes it once it's listening.
-- The token is made when the file has none and is kept across restarts. The port is kept too: the daemon listens on `127.0.0.1:<saved port>` and saves a free one only when that's taken. A changed port makes the connection node's check see a stale URL, so the connect hook registers the new one.
-- Reading and writing the file, and a bearer-guarded loopback listener, go in `internal/mcp`, which knows nothing of the engine or the CLI. The per-run server in `llm/cli.go` (`serveTools`) moves onto the same listener.
-- `autono mcp token`, hidden and not a tool, prints the header from the file without loading the app. It fails while the daemon has never run.
+- The token is new at each start. The port is kept: the daemon listens on `127.0.0.1:<saved port>` and saves a free one only when that's taken. A changed port makes the connection node's check see a stale URL, so the connect hook registers the new one.
+- Reading and writing the file, and a bearer-guarded loopback listener, go in `internal/mcp`, which knows nothing of the engine or the CLI. The per-run server in `llm/cli.go` (`serveTools`) uses the same listener code, on a port and token of its own, so a run's token never reaches the server with the app's tools.
+- `autono mcp token <url>`, hidden and not a tool, prints the header from the file without loading the app. It fails while the daemon has never run, and for a URL the daemon no longer serves, so a client still registered on a port the daemon left never sends the token to whatever holds it.
 
 **The server in the daemon.**
 - `App.Daemon` takes a function to run beside it. Once the daemon holds its lock and listens on its socket, it calls the function's listen step (which binds the port and writes `mcp.json`), then serves it until the daemon stops, and returns only once it has finished. The engine knows nothing of MCP.
@@ -153,16 +155,16 @@ So the server is on loopback TCP, and the token reaches each client through a he
 
 **Sessions.**
 - **Read-only:** the path above. `mcp serve --read-only` and `Host.ConnectApp` take `/mcp/read-only`. A client that has the token can choose either path, as it can choose `--read-only` today.
-- **Calls in flight:** one wait group, as now. A session that closes cancels its own calls. When the daemon stops, it closes the listener, cancels every call, waits up to 20 seconds for their commands to answer, then closes the sessions.
+- **Calls in flight:** a session that closes cancels its own calls. When the daemon stops, it closes the listener, cancels every call, waits up to 20 seconds for the requests in flight to be answered, then closes the sessions.
 - **Idle calls:** the entries registered below set a one-hour timeout (`llm.ToolCallTimeout`, the same as a routine's), so a quiet LLM dry run outlives Claude Code's 5-minute idle limit and Codex's 60-second one.
 - **The change log** is appended by the daemon instead of each server. It's a log, not state.
-- **A relative path,** such as `automations_create`'s `from: automation.yaml`, would resolve against the daemon's folder. When the client offers MCP roots, the session's first root (`ListRoots`) becomes the command's folder. Without one, it runs in the filesystem's root, so a relative path fails rather than finding the wrong file. The instructions say paths are absolute.
+- **A relative path,** such as `automations_create`'s `from: automation.yaml`, would resolve against the daemon's folder. MCP roots, which would name the client's folder, are deprecated (SEP-2577), so a call runs in the filesystem's root, and a relative path fails rather than finding the wrong file. The instructions say paths are absolute.
 
 **`mcp serve`, a relay.**
 - For stdio clients (Claude Desktop, anything configured by hand). It reads `mcp.json` and pipes JSON-RPC messages between `sdk.StdioTransport` and `sdk.StreamableClientTransport` at the `Connection` level.
 - It doesn't use `withApp`, the tree's tools, an `sdk.Server`, plugins or secrets: that's what keeps it to a few MB. It keeps only the client's `initialize`, the IDs of requests in flight, and whether the daemon is reachable.
 - **The daemon restarts:** the relay connects again with backoff and replays the stored `initialize` and `initialized`. It answers requests that were in flight with an error saying the app restarted, and sends the client `notifications/tools/list_changed`, so it lists the new version's tools.
-- **The daemon is down,** at start or later: the relay answers on its own. `initialize` gets instructions saying the daemon isn't running and how to start it (`autono login-items start`), `tools/list` is empty, and each call says the same. It keeps trying, and announces the tools once the daemon answers.
+- **The daemon is down,** at start or later: the relay answers on its own. `initialize` gets instructions saying the daemon isn't running and how to start it (`autono login-items start`), then the server's own, since the client keeps them for the session; `tools/list` is empty, and each call says the same. It keeps trying, and announces the tools once the daemon answers.
 
 **`Host.ConnectApp`** connects to `/mcp/read-only` through `internal/mcp`'s endpoint client, in the daemon's process as anywhere else. `AppServerCommand` goes.
 
@@ -173,10 +175,11 @@ So the server is on loopback TCP, and the token reaches each client through a he
 - **Checked in phase 3:** Claude Code 2.1.353 and Codex 0.179.0 both start a new session after the 404, and the call goes through, so neither needs a fallback. Each ran a real session against a stand-in model, with the daemon restarted between two calls. Codex logs that it couldn't delete the old session, which is harmless.
 
 **Registering: `mcp connect` and the connect hook.**
-- `llm.MCPServeCommand` becomes the wanted registration: the URL from `mcp.json`, and the helper, `'<link>' --config '<config>' mcp token`. The link is `~/.local/bin` as now, so updates don't break it, and `--config` is there because Codex clears `XDG_CONFIG_HOME`. It's quoted for each OS's shell, in a per-OS file.
-- **Claude Code:** `claude mcp add-json --scope user autono '{"type":"http","url":…,"headersHelper":…,"timeout":3600000}'`. It's connected when `.claude.json`'s user-scope `mcpServers.autono` is `http`, has the wanted URL, and has a helper whose command exists.
-- **Codex:** `codex mcp remove autono` when it's there. Then the app appends its own `[mcp_servers.autono]` table (`url`, `http_headers_helper`, `tool_timeout_sec = 3600`) to `$CODEX_HOME/config.toml`, else `~/.codex/config.toml`, since no flag sets a helper. It's connected when `codex mcp list --json` lists `autono` as `streamable_http` with the wanted URL and a helper (which it redacts).
+- `llm.MCPServeCommand` becomes the wanted registration: the URL from `mcp.json`, and the helper, `'<link>' --config '<config>' mcp token '<url>'`. The link is `~/.local/bin` as now, so updates don't break it, and `--config` is there because Codex clears `XDG_CONFIG_HOME`. It's quoted for each OS's shell, in a per-OS file: on Windows, double quotes for `cmd.exe`, which Codex runs it with.
+- **Claude Code:** `claude mcp add-json --scope user autono '{"type":"http","url":…,"headersHelper":…,"timeout":3600000}'`. It's connected when `.claude.json`'s user-scope `mcpServers.autono` is `http`, has the wanted URL, and has the wanted helper.
+- **Codex:** `codex mcp remove autono` when it's there. Then the app appends its own `[mcp_servers.autono]` table (`url`, `http_headers_helper`, `tool_timeout_sec = 3600`) to `$CODEX_HOME/config.toml`, else `~/.codex/config.toml`, since no flag sets a helper. It's connected when that file's `[mcp_servers.autono]` table has the wanted URL and helper, read from the file, since `codex mcp list` hides the helper.
 - Both are per-version protocol methods, beside `MCPAddArgs` today.
+- **Only the default config's daemon** registers on its own, so a test's or a development daemon never takes the registration from the real one. `mcp connect` registers any config it's given.
 - **Existing registrations** (`… mcp serve` over stdio) fail the check, so the hook replaces them on each machine the first time it runs. Nothing else migrates.
 - `mcp connect --json`'s `command` becomes `url` (`make contracts`).
 - `mcp connect` from a terminal reads `mcp.json`, and says the daemon isn't running when it can't.
@@ -186,7 +189,7 @@ So the server is on loopback TCP, and the token reaches each client through a he
    - `internal/mcp`'s endpoint and loopback listener exist, with `serveTools` on it.
    - `App.Daemon` takes a function to run beside it, and the daemon serves `/mcp` and `/mcp/read-only` with the token.
    - `mcp token` exists.
-   - The drain, the change log, and roots or the filesystem's root as a call's folder are in the daemon.
+   - The drain, the change log, and the filesystem's root as a call's folder are in the daemon.
    - Tests against an in-process daemon (`enginetest.Daemon`, plus the CLI's MCP function) show: tools listed and a call run over HTTP; a 401 without the token; read-only by path; a call in flight answered when the daemon stops.
    - Docs: Technical Requirements' "The app's MCP server".
 2. **`mcp serve` relays, and `Host.ConnectApp` connects by URL.** Done when:

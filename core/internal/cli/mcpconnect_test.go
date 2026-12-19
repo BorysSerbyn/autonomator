@@ -6,11 +6,11 @@ import (
 	"errors"
 	"os"
 	"path/filepath"
-	"slices"
 	"strings"
 	"testing"
 	"time"
 
+	"github.com/BorysSerbyn/autonomator/core/internal/config"
 	"github.com/BorysSerbyn/autonomator/core/internal/engine"
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/enginetest"
 	"github.com/BorysSerbyn/autonomator/core/internal/llm"
@@ -56,53 +56,26 @@ func fakeClaude(_ context.Context, _ string, args ...string) error {
 
 func fakeCodex(_ context.Context, _ string, args ...string) ([]byte, error) {
 	path := filepath.Join(os.Getenv("CODEX_HOME"), "config.toml")
+	if len(args) != 3 || args[0] != "mcp" || args[1] != "remove" {
+		return nil, errors.New("unexpected codex call: " + strings.Join(args, " "))
+	}
 	b, _ := os.ReadFile(path)
 	lines := strings.Split(string(b), "\n")
 	section := func(i int) string {
 		name, _ := strings.CutPrefix(strings.TrimSpace(lines[i]), "[mcp_servers.")
-		return strings.TrimSuffix(name, "]")
+		return strings.Trim(name, `]"`)
 	}
-	switch {
-	case slices.Equal(args, []string{"mcp", "list", "--json"}):
-		list := []map[string]any{}
-		for i, line := range lines {
-			if !strings.HasPrefix(line, "[mcp_servers.") {
-				continue
+	var kept []string
+	for i := 0; i < len(lines); i++ {
+		if strings.HasPrefix(lines[i], "[mcp_servers.") && section(i) == args[2] {
+			for i+1 < len(lines) && !strings.HasPrefix(lines[i+1], "[") {
+				i++
 			}
-			transport := map[string]any{"type": "stdio"}
-			for _, kv := range lines[i+1:] {
-				key, value, found := strings.Cut(kv, " = ")
-				if !found {
-					break
-				}
-				var v any
-				_ = json.Unmarshal([]byte(value), &v)
-				switch key {
-				case "url":
-					transport["type"], transport["url"] = "streamable_http", v
-				case "http_headers_helper":
-					transport[key] = "<redacted>"
-				default:
-					transport[key] = v
-				}
-			}
-			list = append(list, map[string]any{"name": section(i), "transport": transport})
+			continue
 		}
-		return json.Marshal(list)
-	case len(args) == 3 && args[0] == "mcp" && args[1] == "remove":
-		var kept []string
-		for i := 0; i < len(lines); i++ {
-			if strings.HasPrefix(lines[i], "[mcp_servers.") && section(i) == args[2] {
-				for i+1 < len(lines) && !strings.HasPrefix(lines[i+1], "[") {
-					i++
-				}
-				continue
-			}
-			kept = append(kept, lines[i])
-		}
-		return nil, os.WriteFile(path, []byte(strings.Join(kept, "\n")), 0o600)
+		kept = append(kept, lines[i])
 	}
-	return nil, errors.New("unexpected codex call: " + strings.Join(args, " "))
+	return nil, os.WriteFile(path, []byte(strings.Join(kept, "\n")), 0o600)
 }
 
 func claudeConfig() string { return filepath.Join(os.Getenv("CLAUDE_CONFIG_DIR"), ".claude.json") }
@@ -116,12 +89,21 @@ func connectClaude(t *testing.T, cfg string) {
 	must(t, fakeClaude(context.Background(), "claude", claudecode.Protocols.Newest().MCPAddArgs("autono", want)...))
 }
 
-func TestTheDaemonConnectsClaudeCode(t *testing.T) {
-	dir := t.TempDir()
-	t.Setenv("CLAUDE_CONFIG_DIR", dir)
+func defaultConfig(t *testing.T) string {
+	t.Helper()
+	home := t.TempDir()
+	for _, name := range []string{"HOME", "USERPROFILE", "APPDATA", "XDG_CONFIG_HOME"} {
+		t.Setenv(name, home)
+	}
+	t.Setenv("CLAUDE_CONFIG_DIR", t.TempDir())
 	t.Setenv("CODEX_HOME", t.TempDir())
-	a := enginetest.Fixture(t, nil, nil)
+	return ok(config.DefaultPath())(t)
+}
+
+func TestTheDaemonConnectsClaudeCode(t *testing.T) {
+	a := enginetest.FixtureAt(t, defaultConfig(t), nil, nil)
 	cfg := a.Layout.Config()
+	dir := os.Getenv("CLAUDE_CONFIG_DIR")
 	read := func() string {
 		b, _ := os.ReadFile(filepath.Join(dir, ".claude.json"))
 		return string(b)
@@ -161,16 +143,36 @@ func TestTheDaemonConnectsClaudeCode(t *testing.T) {
 	if c := cliJSON[MCPConnectOutput](t, cfg, "mcp", "connect"); len(c.Clients) != 2 || c.URL != e.URL {
 		t.Fatalf("connect on codex: %+v", c)
 	}
-	if b, _ := os.ReadFile(codexConfig); strings.Contains(string(b), "/x/autono") || !strings.Contains(string(b), `url = "`+e.URL+`"`) ||
+	want := ok(llm.AppMCPServer(e.URL, cfg))(t)
+	b, _ := os.ReadFile(codexConfig)
+	if strings.Contains(string(b), "/x/autono") || !strings.Contains(string(b), `url = "`+e.URL+`"`) || !strings.Contains(string(b), string(ok(json.Marshal(want.Helper))(t))) ||
 		!strings.Contains(string(b), "tool_timeout_sec = 3600") || !strings.Contains(string(b), `model = "o4"`) {
 		t.Errorf("Codex's config: %s", b)
+	}
+	must(t, os.WriteFile(codexConfig, []byte("[mcp_servers.\"autono\"]\nurl = '"+e.URL+"'\nhttp_headers_helper = 'stale'\n"), 0o600))
+	cliJSON[MCPConnectOutput](t, cfg, "mcp", "connect")
+	if b, _ := os.ReadFile(codexConfig); strings.Contains(string(b), "stale") || !strings.Contains(string(b), string(ok(json.Marshal(want.Helper))(t))) {
+		t.Errorf("a stale helper in Codex's config was kept: %s", b)
+	}
+}
+
+func TestOnlyTheDefaultConfigsDaemonConnects(t *testing.T) {
+	t.Setenv("CLAUDE_CONFIG_DIR", t.TempDir())
+	s := testServer(t)
+	enginetest.Set(t, s.configPath, "llm.backend", "claude-code")
+	servedEndpoint(t, s)
+	_, _ = cli(t, s.configPath, "doctor")
+	time.Sleep(time.Second)
+	if b, _ := os.ReadFile(claudeConfig()); strings.Contains(string(b), "autono") {
+		t.Fatalf("a daemon of another config registered: %s", b)
+	}
+	if c := cliJSON[MCPConnectOutput](t, s.configPath, "mcp", "connect"); len(c.Clients) == 0 {
+		t.Fatalf("asked, it registers any config: %+v", c)
 	}
 }
 
 func TestADaemonServingNoMCPLeavesTheClientsAlone(t *testing.T) {
-	t.Setenv("CLAUDE_CONFIG_DIR", t.TempDir())
-	t.Setenv("CODEX_HOME", t.TempDir())
-	a := enginetest.Fixture(t, nil, nil)
+	a := enginetest.FixtureAt(t, defaultConfig(t), nil, nil)
 	cfg := a.Layout.Config()
 	enginetest.Daemon(t, cfg)
 	if out, _ := cli(t, cfg, "doctor"); strings.Contains(out, "never served MCP") {

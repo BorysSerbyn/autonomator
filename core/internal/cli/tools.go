@@ -3,7 +3,6 @@ package cli
 import (
 	"context"
 	"fmt"
-	"os"
 	"os/exec"
 	"slices"
 	"sort"
@@ -190,13 +189,12 @@ func servedTool(c *cobra.Command) cliTool {
 	return newTool(c, func(f *pflag.Flag) bool { return f.Name == "json" })
 }
 
-func (t cliTool) command(ctx context.Context, exe string, env []string, configPath string, args map[string]any, extra ...string) (*exec.Cmd, error) {
+func (t cliTool) command(ctx context.Context, exe string, configPath string, args map[string]any, extra ...string) (*exec.Cmd, error) {
 	argv, stdin, err := t.argv(configPath, args, extra...)
 	if err != nil {
 		return nil, err
 	}
 	cmd := exec.CommandContext(ctx, exe, argv...)
-	cmd.Env = append(os.Environ(), env...)
 	if stdin != "" {
 		cmd.Stdin = strings.NewReader(stdin)
 	}

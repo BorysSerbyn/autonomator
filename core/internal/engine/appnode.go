@@ -25,6 +25,7 @@ type appNode struct {
 	stopped atomic.Pointer[said.Text]
 	failing atomic.Pointer[map[string]said.Text]
 	unsaved sync.Map
+	beside  atomic.Pointer[map[string]string]
 	folder  atomic.Pointer[folderReading]
 	backend atomic.Pointer[backendReading]
 	usage   atomic.Pointer[usage.Report]
@@ -172,6 +173,11 @@ func (n *appNode) Problems() []problem.Problem {
 	if failing := n.failing.Load(); failing != nil {
 		for _, name := range slices.Sorted(maps.Keys(*failing)) {
 			add(said.T("can't "+name+": ", (*failing)[name]), said.Text{}, problem.Error, false)
+		}
+	}
+	if beside := n.beside.Load(); beside != nil {
+		for _, doing := range slices.Sorted(maps.Keys(*beside)) {
+			add(said.T("can't "+doing+": "+(*beside)[doing]), said.T("fix what it says, then restart the daemon: `", said.Cmd("login-items", "stop"), "`, then `", said.Cmd("login-items", "start"), "`"), problem.Error, false)
 		}
 	}
 	if waiting := len(n.read().Waiting()); waiting > 0 {

@@ -36,8 +36,8 @@ func TestRelayFollowsTheDaemon(t *testing.T) {
 	}
 	down := func(when string) {
 		t.Helper()
-		if text := cs.InitializeResult().Instructions; when == "at the start" && !strings.Contains(text, "isn't running") {
-			t.Errorf("the instructions %s don't say the daemon isn't running: %s", when, text)
+		if text := cs.InitializeResult().Instructions; when == "at the start" && (!strings.Contains(text, "isn't running") || !strings.Contains(text, mcpInstructions)) {
+			t.Errorf("the instructions a client started before the daemon keeps, which should say it isn't running, then the server's own: %s", text)
 		}
 		if tools := listTools(t, cs); len(tools) != 0 {
 			t.Errorf("tools %s, with the daemon down: %v", when, tools)

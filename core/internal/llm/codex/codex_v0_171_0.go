@@ -382,24 +382,37 @@ func (codex0_171_0) MCPTable(name string, r llm.MCPRegistration) string {
 }
 
 func (codex0_171_0) MCPRemoveArgs(name string) []string { return []string{"mcp", "remove", name} }
-func (codex0_171_0) MCPListArgs() []string              { return []string{"mcp", "list", "--json"} }
-
-func (codex0_171_0) MCPServer(out []byte, name string) (llm.MCPServer, bool, error) {
-	var list []struct {
-		Name      string `json:"name"`
-		Transport struct {
-			Type   string `json:"type"`
-			URL    string `json:"url"`
-			Helper string `json:"http_headers_helper"`
-		} `json:"transport"`
-	}
-	if err := json.Unmarshal(out, &list); err != nil {
-		return llm.MCPServer{}, false, fmt.Errorf("reading `codex mcp list --json`: %w", err)
-	}
-	for _, s := range list {
-		if s.Name == name {
-			return llm.MCPServer{URL: s.Transport.URL, Helper: s.Transport.Helper, HelperRedacted: s.Transport.Helper == "<redacted>"}, true, nil
+func (codex0_171_0) MCPServer(config []byte, name string) (s llm.MCPServer, ok bool) {
+	in := false
+	for _, line := range strings.Split(string(config), "\n") {
+		line = strings.TrimSpace(line)
+		if strings.HasPrefix(line, "[") {
+			table := strings.NewReplacer(`"`, "", " ", "", "[", "", "]", "").Replace(line)
+			in = table == "mcp_servers."+name
+			ok = ok || in
+			continue
+		}
+		key, value, found := strings.Cut(line, "=")
+		if !in || !found {
+			continue
+		}
+		switch strings.TrimSpace(key) {
+		case "url":
+			s.URL = tomlValue(value)
+		case "http_headers_helper":
+			s.Helper = tomlValue(value)
 		}
 	}
-	return llm.MCPServer{}, false, nil
+	return s, ok
+}
+
+func tomlValue(v string) string {
+	v = strings.TrimSpace(v)
+	if literal, ok := strings.CutPrefix(v, "'"); ok {
+		literal, _, _ = strings.Cut(literal, "'")
+		return literal
+	}
+	var s string
+	_ = json.NewDecoder(strings.NewReader(v)).Decode(&s)
+	return s
 }

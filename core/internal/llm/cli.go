@@ -232,7 +232,7 @@ func serveTools(tools []Tool) (url, token string, stop func(), err error) {
 			return out, nil
 		})
 	}
-	l, err := mcp.Listen(mcp.Endpoint{}, map[string]*sdk.Server{"": srv})
+	l, err := mcp.Listen("", map[string]*sdk.Server{"": srv})
 	if err != nil {
 		return "", "", nil, err
 	}
@@ -240,9 +240,8 @@ func serveTools(tools []Tool) (url, token string, stop func(), err error) {
 }
 
 type MCPServer struct {
-	URL            string
-	Helper         string
-	HelperRedacted bool
+	URL    string
+	Helper string
 }
 
 type MCPRegistration struct {
@@ -269,7 +268,7 @@ func AppMCPServer(url, configPath string) (MCPRegistration, error) {
 		}
 		cli = p
 	}
-	return MCPRegistration{URL: url, Helper: shellCommand(cli, "--config", configPath, "mcp", "token")}, nil
+	return MCPRegistration{URL: url, Helper: shellCommand(cli, "--config", configPath, "mcp", "token", url)}, nil
 }
 
 type MCPConfig struct {
@@ -307,7 +306,7 @@ func (c MCPConfig) problem(s MCPServer, ok bool, want MCPRegistration) string {
 		return c.CLI + " doesn't have " + c.Name + "'s MCP server, so " + c.Missing
 	case s.URL != want.URL:
 		return c.CLI + "'s " + c.Name + " MCP server isn't the one the daemon serves, at " + want.URL
-	case !s.HelperRedacted && s.Helper != want.Helper:
+	case s.Helper != want.Helper:
 		return c.CLI + " doesn't get the token for " + c.Name + "'s MCP server by running `" + want.Helper + "`"
 	}
 	return ""

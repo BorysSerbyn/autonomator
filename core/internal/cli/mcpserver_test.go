@@ -30,6 +30,7 @@ import (
 	"github.com/BorysSerbyn/autonomator/core/internal/permissions"
 	"github.com/BorysSerbyn/autonomator/core/internal/product"
 	"github.com/BorysSerbyn/autonomator/core/internal/secrets"
+	"github.com/BorysSerbyn/autonomator/core/internal/testhome"
 	"github.com/BorysSerbyn/autonomator/core/internal/watch"
 	"github.com/BorysSerbyn/autonomator/core/pluginapi"
 	sdk "github.com/modelcontextprotocol/go-sdk/mcp"
@@ -110,8 +111,12 @@ func TestMain(m *testing.M) {
 }
 
 func testDirs() []string {
-	if strings.HasPrefix(filepath.Base(os.Getenv("CLAUDE_CONFIG_DIR")), "pt-claude-") {
+	if testhome.Isolated() {
 		return nil
+	}
+	home, err := testhome.Isolate()
+	if err != nil {
+		panic(err)
 	}
 	tmp := func(prefix string) string {
 		dir, err := os.MkdirTemp("", prefix)
@@ -120,9 +125,7 @@ func testDirs() []string {
 		}
 		return dir
 	}
-	claudeDir, codexDir, fakeCLIDir := tmp("pt-claude-"), tmp("pt-codex-"), tmp("fake-clis-")
-	_ = os.Setenv("CLAUDE_CONFIG_DIR", claudeDir)
-	_ = os.Setenv("CODEX_HOME", codexDir)
+	fakeCLIDir := tmp("fake-clis-")
 	for _, name := range []string{"claude", "codex", "ssh"} {
 		file, script := name, "#!/bin/sh\necho 'tests never run "+name+"' >&2\nexit 1\n"
 		if runtime.GOOS == "windows" {
@@ -134,7 +137,7 @@ func testDirs() []string {
 	loginShell := filepath.Join(fakeCLIDir, "login-shell")
 	_ = os.WriteFile(loginShell, []byte("#!/bin/sh\nexec /bin/sh -c \"$2\"\n"), 0o700)
 	_ = os.Setenv("SHELL", loginShell)
-	return []string{claudeDir, codexDir, fakeCLIDir}
+	return []string{home, fakeCLIDir}
 }
 
 func aRelease() http.Handler {
@@ -153,9 +156,9 @@ func aRelease() http.Handler {
 
 func testServer(t *testing.T) *autonomatorServer {
 	t.Helper()
-	exe := ok(os.Executable())(t)
+	t.Setenv(cliEnv, "1")
 	return &autonomatorServer{
-		root: NewRoot(nil), exe: exe, env: []string{cliEnv + "=1"},
+		root: NewRoot(nil), exe: ok(os.Executable())(t), base: t.Context(),
 		configPath: filepath.Join(t.TempDir(), "config.yaml"),
 	}
 }
@@ -268,19 +271,23 @@ func httpSession(t *testing.T, url, authorization string) *sdk.ClientSession {
 
 func servedEndpoint(t *testing.T, s *autonomatorServer) (e mcp.Endpoint, authorization string, stop func()) {
 	t.Helper()
-	stop = enginetest.RunDaemon(t, enginetest.Load(t, s.configPath), servingMCP(s))
+	stop = enginetest.RunDaemon(t, enginetest.Load(t, s.configPath), servingMCP(s.root, s.exe, s.configPath))
+	e = ok(mcp.ReadEndpoint(engine.LayoutOf(s.configPath).MCPEndpoint()))(t)
 	var header map[string]string
-	must(t, json.Unmarshal([]byte(mustCLI(t, s.configPath, "mcp", "token")), &header))
-	return ok(mcp.ReadEndpoint(engine.LayoutOf(s.configPath).MCPEndpoint()))(t), header["Authorization"], stop
+	must(t, json.Unmarshal([]byte(mustCLI(t, s.configPath, "mcp", "token", e.URL)), &header))
+	return e, header["Authorization"], stop
 }
 
 func TestServeEndToEnd(t *testing.T) {
 	s := testServer(t)
 	withNotesServer(t, s.configPath)
-	if _, err := cli(t, s.configPath, "mcp", "token"); err == nil {
+	if _, err := cli(t, s.configPath, "mcp", "token", "http://127.0.0.1:1/mcp"); err == nil {
 		t.Fatal("a token before the daemon ever served MCP")
 	}
 	e, authorization, stop := servedEndpoint(t, s)
+	if _, err := cli(t, s.configPath, "mcp", "token", "http://127.0.0.1:1/mcp"); err == nil {
+		t.Fatal("the token, given for a URL the daemon doesn't serve")
+	}
 	if res, err := http.Post(e.URL, "application/json", strings.NewReader("{}")); err != nil || res.StatusCode != http.StatusUnauthorized {
 		t.Fatalf("a request without the token: %v %v", res, err)
 	}
@@ -367,8 +374,14 @@ func TestServeEndToEnd(t *testing.T) {
 	case <-time.After(5 * time.Second):
 		t.Error("a call in flight was still unanswered after the daemon stopped")
 	}
-	if again, _, _ := servedEndpoint(t, s); again != e {
-		t.Errorf("a restart moved the endpoint: %+v, then %+v", e, again)
+	again, _, _ := servedEndpoint(t, s)
+	if again.URL != e.URL || again.Token == e.Token {
+		t.Errorf("a restart keeps the port and makes a new token: %+v, then %+v", e, again)
+	}
+	old := ok(http.NewRequest(http.MethodPost, e.URL, strings.NewReader("{}")))(t)
+	old.Header.Set("Authorization", authorization)
+	if res, err := http.DefaultClient.Do(old); err != nil || res.StatusCode != http.StatusUnauthorized {
+		t.Errorf("the token from before the restart: %v %v", res, err)
 	}
 }
 

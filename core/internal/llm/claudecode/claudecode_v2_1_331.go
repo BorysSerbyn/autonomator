@@ -150,6 +150,7 @@ func (claudeCode2_1_331) MCPServer(name string) (llm.MCPServer, bool, error) {
 	}
 	var cfg struct {
 		MCPServers map[string]struct {
+			Type          string `json:"type"`
 			URL           string `json:"url"`
 			HeadersHelper string `json:"headersHelper"`
 		} `json:"mcpServers"`
@@ -158,6 +159,9 @@ func (claudeCode2_1_331) MCPServer(name string) (llm.MCPServer, bool, error) {
 		return llm.MCPServer{}, false, fmt.Errorf("reading Claude Code's config: %w", err)
 	}
 	s, ok := cfg.MCPServers[name]
+	if s.Type != "http" {
+		s.URL = ""
+	}
 	return llm.MCPServer{URL: s.URL, Helper: s.HeadersHelper}, ok, nil
 }
 

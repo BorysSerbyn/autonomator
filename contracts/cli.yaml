@@ -403,7 +403,9 @@ commands:
   - command: mcp serve
     usage: autono mcp serve [flags]
     summary: Relay an MCP client over stdio to the tools the daemon serves
-    example: claude mcp add autono -- autono mcp serve
+    example: |-
+      Claude Desktop, in claude_desktop_config.json:
+      {"mcpServers": {"autono": {"command": "autono", "args": ["mcp", "serve"]}}}
     flags:
       - name: --read-only
         type: bool

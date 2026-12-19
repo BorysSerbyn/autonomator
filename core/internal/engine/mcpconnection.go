@@ -5,9 +5,11 @@ import (
 	"errors"
 	"sync/atomic"
 
+	"github.com/BorysSerbyn/autonomator/core/internal/config"
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/dispatch"
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/problem"
 	"github.com/BorysSerbyn/autonomator/core/internal/hooks"
+	"github.com/BorysSerbyn/autonomator/core/internal/mcp"
 	"github.com/BorysSerbyn/autonomator/core/internal/occurrence"
 	"github.com/BorysSerbyn/autonomator/core/internal/said"
 )
@@ -74,6 +76,9 @@ func (a *App) mcpMissing(ctx context.Context) (string, error) {
 	if err != nil || !vals.Bool(ConnectMCPSetting) {
 		return "", err
 	}
+	if def, err := config.DefaultPath(); err != nil || def != a.Layout.Config() {
+		return "", nil
+	}
 	b, err := a.Backend()
 	if err != nil {
 		return "", err
@@ -83,7 +88,7 @@ func (a *App) mcpMissing(ctx context.Context) (string, error) {
 		return "", nil
 	}
 	want, err := a.mcpRegistration()
-	if errors.Is(err, errNeverServedMCP) {
+	if errors.Is(err, mcp.ErrNeverServed) {
 		return "", nil
 	}
 	if err != nil {

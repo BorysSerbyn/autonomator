@@ -38,6 +38,11 @@ func TestClaudeCodeMCPServer(t *testing.T) {
 	if problem() == "" {
 		t.Error("another helper, no problem")
 	}
+	want.Helper = "'/bin/app' mcp token"
+	_ = os.WriteFile(path, []byte(`{"mcpServers":{"app":{"type":"sse","url":"http://127.0.0.1:5555/mcp","headersHelper":"'/bin/app' mcp token"}}}`), 0o600)
+	if problem() == "" {
+		t.Error("the URL over SSE, no problem")
+	}
 	_ = os.WriteFile(path, []byte(`{`), 0o600)
 	if _, _, err := p.MCPServer("app"); err == nil {
 		t.Error("a broken config file read as fine")
