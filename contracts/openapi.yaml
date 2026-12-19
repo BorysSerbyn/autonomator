@@ -2781,11 +2781,6 @@ components:
     RunStatusLegendKind:
       additionalProperties: false
       properties:
-        hide:
-          description: |-
-            Hide is the kind's word, as status takes it in --hide and --show;
-            absent when the head is its only node, which is always drawn.
-          type: string
         icon:
           description: |-
             Icon names the symbol the kind's nodes are drawn as; each frontend maps
@@ -2813,6 +2808,11 @@ components:
           type: boolean
         title:
           description: Title names the kind ("Routine", "Sign-in").
+          type: string
+        word:
+          description: |-
+            Word names the kind as status takes it in --hide and --show; absent
+            for the head's own kind, which is always drawn.
           type: string
       required:
         - icon

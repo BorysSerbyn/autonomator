@@ -384,9 +384,9 @@
           "type": "string",
           "description": "Title names the kind (\"Routine\", \"Sign-in\")."
         },
-        "hide": {
+        "word": {
           "type": "string",
-          "description": "Hide is the kind's word, as status takes it in --hide and --show;\nabsent when the head is its only node, which is always drawn."
+          "description": "Word names the kind as status takes it in --hide and --show; absent\nfor the head's own kind, which is always drawn."
         },
         "shown": {
           "type": "boolean",

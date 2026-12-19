@@ -61,7 +61,7 @@ func TestWhatHiddenNodesLeadToHangsFromWhatLeadsToThem(t *testing.T) {
 	s := views.StatusAt(&runstatus.Status{Nodes: []runstatus.Node{
 		{Key: "core", Kind: runstatus.KindCore, Below: []string{"gatherer:g", "plugin:p"}},
 		{Key: "gatherer:g", Kind: runstatus.KindGatherer, Below: []string{"plugin:p", "reactor:r"}},
-		{Key: "reactor:r", Kind: runstatus.KindStatusReactor, Below: []string{"permission:x"}},
+		{Key: "reactor:r", Kind: runstatus.KindStatusReactor, Below: []string{"permission:x", "gatherer:g"}},
 		{Key: "plugin:p", Kind: runstatus.KindPlugin},
 		{Key: "permission:x", Kind: runstatus.KindPermission},
 	}}, runstatus.DetailGraph, views.Hiding{})
@@ -71,5 +71,15 @@ func TestWhatHiddenNodesLeadToHangsFromWhatLeadsToThem(t *testing.T) {
 	}
 	if fmt.Sprint(edges) != "[plugin:p permission:x]" || s.Nodes[1].Drawn != nil || s.Nodes[2].Drawn != nil {
 		t.Fatalf("with gatherers and reactors hidden, the app's edges go to %v", edges)
+	}
+}
+
+func TestTheHeadsKindIsNeverHidden(t *testing.T) {
+	s := views.StatusAt(&runstatus.Status{Nodes: []runstatus.Node{
+		{Key: "plugin:a", Kind: runstatus.KindPlugin, Below: []string{"plugin:b"}},
+		{Key: "plugin:b", Kind: runstatus.KindPlugin},
+	}}, runstatus.DetailGraph, views.Hiding{Hide: []string{"plugin"}})
+	if s.Nodes[1].Drawn == nil || len(s.Graph.Legend) != 1 || s.Graph.Legend[0].Word != "" || !s.Graph.Legend[0].Shown {
+		t.Fatalf("hiding the head's kind draws %+v with the legend %+v", s.Nodes[1].Drawn, s.Graph.Legend)
 	}
 }

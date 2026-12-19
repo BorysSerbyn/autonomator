@@ -1,6 +1,6 @@
 {
   "schemaVersion": 4,
-  "updatedAt": "2026-12-19T15:00:44.734233098-05:00",
+  "updatedAt": "2026-12-19T15:14:55.832242807-05:00",
   "health": "error",
   "setup": 1,
   "open": {
@@ -932,55 +932,55 @@
       {
         "icon": "clock",
         "title": "Routine",
-        "hide": "routine",
+        "word": "routine",
         "shown": true
       },
       {
         "icon": "bolt",
         "title": "Hook",
-        "hide": "hook",
+        "word": "hook",
         "shown": true
       },
       {
         "icon": "wave",
         "title": "Stream",
-        "hide": "stream",
+        "word": "stream",
         "shown": true
       },
       {
         "icon": "search",
         "title": "Gatherer",
-        "hide": "gatherer",
+        "word": "gatherer",
         "shown": true
       },
       {
         "icon": "history",
         "title": "Run history",
-        "hide": "history",
+        "word": "history",
         "shown": true
       },
       {
         "icon": "link",
         "title": "MCP connection",
-        "hide": "mcp connection",
+        "word": "mcp connection",
         "shown": true
       },
       {
         "icon": "eye",
         "title": "Status reactor",
-        "hide": "reactor",
+        "word": "reactor",
         "shown": false
       },
       {
         "icon": "lock",
         "title": "Permission",
-        "hide": "permission",
+        "word": "permission",
         "shown": true
       },
       {
         "icon": "gear",
         "title": "Update",
-        "hide": "update",
+        "word": "update",
         "shown": true
       }
     ]

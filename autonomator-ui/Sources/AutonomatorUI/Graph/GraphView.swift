@@ -18,9 +18,10 @@ final class GraphModel: ObservableObject {
     var nodes: [GraphNode] { status?.nodes?.filter { $0.drawn != nil } ?? [] }
 
     func follow() async {
-        let stream = StatusStream(cli: cli, arguments: kinds.arguments) { [weak self] status in
+        let asked = kinds
+        let stream = StatusStream(cli: cli, arguments: asked.arguments) { [weak self] status in
             DispatchQueue.main.async {
-                MainActor.assumeIsolated { self?.followed(status) }
+                MainActor.assumeIsolated { self?.followed(status, asked: asked) }
             }
         }
         stream.start()
@@ -28,7 +29,8 @@ final class GraphModel: ObservableObject {
         stream.stop()
     }
 
-    private func followed(_ status: RunStatus?) {
+    private func followed(_ status: RunStatus?, asked: GraphKinds) {
+        guard asked == kinds else { return }
         read = true
         self.status = status
     }
@@ -243,7 +245,7 @@ struct GraphView: View {
     private func legend(_ drawing: GraphDrawing) -> some View {
         VStack(alignment: .leading, spacing: 5) {
             ForEach(drawing.legend, id: \.title) { kind in
-                if kind.hide == nil {
+                if kind.word == nil {
                     legendEntry(kind)
                 } else {
                     Button {

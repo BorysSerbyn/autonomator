@@ -4,7 +4,7 @@ public typealias GraphNode = Components.Schemas.RunStatusNode
 public typealias GraphDrawing = Components.Schemas.RunStatusGraph
 public typealias GraphLegendKind = Components.Schemas.RunStatusLegendKind
 
-public struct GraphKinds: Equatable {
+public struct GraphKinds: Equatable, Sendable {
     private var shown: [String: Bool] = [:]
 
     public init() {}
@@ -14,7 +14,7 @@ public struct GraphKinds: Equatable {
     }
 
     public mutating func toggle(_ kind: GraphLegendKind) {
-        guard let word = kind.hide else { return }
+        guard let word = kind.word else { return }
         shown[word] = !(shown[word] ?? kind.shown)
     }
 }

@@ -348,7 +348,7 @@ type RunStatusGraphKind struct {
 
 type RunStatusLegendKind struct {
 	RunStatusGraphKind
-	Hide  string `json:"hide,omitempty"`
+	Word  string `json:"word,omitempty"`
 	Shown bool   `json:"shown"`
 }
 

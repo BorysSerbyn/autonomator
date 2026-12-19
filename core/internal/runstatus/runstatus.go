@@ -98,7 +98,7 @@ type Graph struct {
 
 type LegendKind struct {
 	GraphKind
-	Hide  string `json:"hide,omitempty" desc:"Hide is the kind's word, as status takes it in --hide and --show;\nabsent when the head is its only node, which is always drawn."`
+	Word  string `json:"word,omitempty" desc:"Word names the kind as status takes it in --hide and --show; absent\nfor the head's own kind, which is always drawn."`
 	Shown bool   `json:"shown" desc:"Shown is false while the kind is hidden: its nodes aren't drawn, and\nwhat they lead to hangs from what leads to them."`
 }
 

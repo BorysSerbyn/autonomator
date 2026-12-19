@@ -76,11 +76,11 @@ func (g *Graph) asked() []string {
 }
 
 func (g *Graph) toggle(kind contract.RunStatusLegendKind) {
-	shown, chosen := g.shown[kind.Hide]
+	shown, chosen := g.shown[kind.Word]
 	if !chosen {
 		shown = kind.Shown
 	}
-	g.shown[kind.Hide] = !shown
+	g.shown[kind.Word] = !shown
 	g.Left()
 	g.Load()
 }
@@ -150,14 +150,14 @@ func (r *legendRow) CreateRenderer() fyne.WidgetRenderer {
 }
 
 func (r *legendRow) Tapped(*fyne.PointEvent) {
-	if r.kind.Hide != "" {
+	if r.kind.Word != "" {
 		r.point(nil)
 		r.toggle(r.kind)
 	}
 }
 
 func (r *legendRow) Cursor() desktop.Cursor {
-	if r.kind.Hide != "" {
+	if r.kind.Word != "" {
 		return desktop.PointerCursor
 	}
 	return desktop.DefaultCursor
