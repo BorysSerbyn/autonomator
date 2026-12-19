@@ -25,7 +25,7 @@ func freePort(t *testing.T) int {
 	return l.Addr().(*net.TCPAddr).Port
 }
 
-func TestAPingReachesOnlyTheAutomationItsIDBelongsTo(t *testing.T) {
+func TestAPingIsAnEventForTheAutomationItsIDBelongsTo(t *testing.T) {
 	port, id := freePort(t), NewID()
 	r, w := io.Pipe()
 	var mu sync.Mutex
@@ -66,22 +66,27 @@ func TestAPingReachesOnlyTheAutomationItsIDBelongsTo(t *testing.T) {
 		return ev.Type + " to " + ev.To
 	}
 
-	go func() { get(http.MethodGet, URL(port, id)) }()
-	if got := heard(); got != "ping to backup-check" {
-		t.Fatalf("a ping: %s", got)
+	for _, c := range []struct{ method, query, want string }{
+		{http.MethodGet, "", "ping to backup-check"},
+		{http.MethodPost, "?fail", "failed to backup-check"},
+		{http.MethodGet, "?fail=1", "failed to backup-check"},
+		{http.MethodHead, "?fail=0", "ping to backup-check"},
+	} {
+		go func() { get(c.method, URL(port, id)+c.query) }()
+		if got := heard(); got != c.want {
+			t.Fatalf("%s %s: %s, want %s", c.method, c.query, got, c.want)
+		}
 	}
-	go func() { get(http.MethodPost, URL(port, id)+"?fail") }()
-	if got := heard(); got != "failed to backup-check" {
-		t.Fatalf("a failure: %s", got)
-	}
-	if code := get(http.MethodGet, URL(port, "nobodys")); code != http.StatusNotFound {
-		t.Fatalf("an unknown ID: %d", code)
+	for range 3 {
+		if code := get(http.MethodGet, URL(port, "nobodys")); code != http.StatusNotFound {
+			t.Fatalf("an unknown ID: %d", code)
+		}
 	}
 	if code := get(http.MethodDelete, URL(port, id)); code != http.StatusMethodNotAllowed {
 		t.Fatalf("a DELETE: %d", code)
 	}
 	mu.Lock()
-	if len(logged) != 1 || !strings.Contains(logged[0], "no automation that's on has") || strings.Contains(logged[0], "nobodys") {
+	if len(logged) != 1 || !strings.Contains(logged[0], "no automation listening has") || strings.Contains(logged[0], "nobodys") {
 		t.Fatalf("logged %q", logged)
 	}
 	mu.Unlock()

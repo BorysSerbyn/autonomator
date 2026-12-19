@@ -145,7 +145,7 @@ func (p *pipeline) heard(ctx context.Context, stream string, evs []occurrence.Ob
 				continue
 			}
 			if r.c.Expect.Set() {
-				if err := p.clock.Heard(n.name, ev.At); err != nil {
+				if err := p.clock.Heard(n.name, r.c.Expect, ev.At); err != nil {
 					logf("%s: couldn't keep that it heard %s: %v", n.name, ev.ID, err)
 				}
 			}

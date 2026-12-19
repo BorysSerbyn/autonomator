@@ -46,6 +46,8 @@ type Setting struct {
 
 const OllamaURL = "http://localhost:11434/v1"
 
+const PingsPort = "pings.port"
+
 func ptr(f float64) *float64 { return &f }
 
 var Registry = []Setting{
@@ -127,9 +129,10 @@ var Registry = []Setting{
 			"use the app: the daemon adds the server to its config when it's missing. Off, its config is left as it is.",
 	},
 	{
-		Key: "pings.port", Type: TypeInt, Default: 47219, Min: ptr(1024), Max: ptr(65535),
+		Key: PingsPort, Type: TypeInt, Default: 0, Min: ptr(0), Max: ptr(65535),
 		Description: "The port the daemon takes pings on, on 127.0.0.1 only, while an automation that's on listens to " +
-			"the pings stream: each has its own URL there (`automations show`).",
+			"the pings stream: each has its own URL there (`automations show`). 0 takes a port of this user's own, " +
+			"between 20000 and 29999 and the same each time, so two users of one computer don't take the same one.",
 	},
 	{
 		Key: "apps.keep-open", Type: TypeBool, Default: true,

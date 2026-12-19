@@ -78,13 +78,6 @@ func (x *Automation) Called() string          { return x.action.called() }
 
 func (x *Automation) secrets() []programs.Secret { return x.action.secrets() }
 
-func (x *Automation) madeSecrets() []string {
-	if onPings(x.On) {
-		return []string{pingKey(x.Name())}
-	}
-	return nil
-}
-
 func (x *Automation) key(field string) string { return settingKey(x.Section(), x.Name(), field) }
 
 func (x *Automation) problems(a *App, action []need, c RunConfig) []problem.Problem {
@@ -126,10 +119,22 @@ func (x *Automation) WriteWarning(writes []string) string { return x.trigger.wri
 type hooksAsked struct {
 	Names []string
 	Check bool
+	Shown bool
 }
 
 func (a *App) HookViews(names ...string) ([]HookFacts, error) {
 	return answered[[]HookFacts](a, &hooksAsked{Names: names})
+}
+
+func (a *App) ShownHook(name string) (HookFacts, error) {
+	vs, err := answered[[]HookFacts](a, &hooksAsked{Names: []string{name}, Shown: true})
+	if err == nil && len(vs) == 0 {
+		err = fmt.Errorf("%s isn't installed", name)
+	}
+	if err != nil {
+		return HookFacts{}, err
+	}
+	return vs[0], nil
 }
 
 func (q *hooksAsked) answer(ctx context.Context, g *graph) (any, error) {
@@ -154,6 +159,9 @@ func (q *hooksAsked) answer(ctx context.Context, g *graph) (any, error) {
 		v := x.view(a, rd, now)
 		if q.Check {
 			v.CheckedTools = rd.Tools
+		}
+		if q.Shown {
+			v.PingURL = a.pingURL(rd.node)
 		}
 		out = append(out, v)
 	}

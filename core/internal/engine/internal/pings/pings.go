@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"hash/fnv"
 	"io"
 	"net"
 	"net/http"
@@ -31,6 +32,12 @@ var Stream = streams.Stream{Name: "pings", Mode: streams.ModeLive, Events: strea
 
 func NewID() string { return strings.ToLower(rand.Text()) }
 
+func PortOf(user string) int {
+	h := fnv.New32a()
+	_, _ = h.Write([]byte(user))
+	return 20000 + int(h.Sum32()%10000)
+}
+
 func URL(port int, id string) string {
 	return "http://" + net.JoinHostPort("127.0.0.1", strconv.Itoa(port)) + path + id
 }
@@ -55,6 +62,7 @@ func Serve(ctx context.Context, port int, route func(id string) (hook string, ok
 		n++
 		return out.Encode(event{ID: fmt.Sprintf("%d-%d", started, n), Type: typ, To: hook})
 	}
+	unknown := &unknownIDs{}
 	srv := &http.Server{ReadHeaderTimeout: 10 * time.Second, Handler: http.HandlerFunc(func(rw http.ResponseWriter, r *http.Request) {
 		id, ok := strings.CutPrefix(strings.TrimSuffix(r.URL.Path, "/"), path)
 		switch {
@@ -68,12 +76,12 @@ func Serve(ctx context.Context, port int, route func(id string) (hook string, ok
 		}
 		hook, known := route(id)
 		if !known {
-			log("pings: a ping for an ID no automation that's on has, from %s", r.RemoteAddr)
+			unknown.note(r.RemoteAddr, log)
 			http.NotFound(rw, r)
 			return
 		}
 		typ := Ping
-		if r.URL.Query().Has(Fail) {
+		if v, ok := r.URL.Query()[Fail]; ok && v[0] != "0" {
 			typ = Failed
 		}
 		if err := tell(typ, hook); err != nil {
@@ -88,4 +96,24 @@ func Serve(ctx context.Context, port int, route func(id string) (hook string, ok
 		return err
 	}
 	return nil
+}
+
+type unknownIDs struct {
+	mu     sync.Mutex
+	logged time.Time
+	since  int
+}
+
+func (u *unknownIDs) note(from string, log func(format string, args ...any)) {
+	u.mu.Lock()
+	defer u.mu.Unlock()
+	u.since++
+	if now := time.Now(); now.Sub(u.logged) >= time.Minute {
+		if u.since == 1 {
+			log("pings: a ping for an ID no automation listening has, from %s", from)
+		} else {
+			log("pings: %d pings for IDs no automation listening has since the last line about them, the last from %s", u.since, from)
+		}
+		u.logged, u.since = now, 0
+	}
 }

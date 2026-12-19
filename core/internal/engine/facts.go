@@ -28,6 +28,7 @@ type HookFacts struct {
 	Called        string                `json:"called"`
 	On            *hooks.On             `json:"on,omitempty"`
 	Expect        *hooks.Expect         `json:"expect,omitempty"`
+	PingURL       string                `json:"pingUrl,omitempty"`
 	Batch         bool                  `json:"batch,omitempty"`
 	Tools         []string              `json:"tools"`
 	BuiltinTools  []string              `json:"builtinTools"`

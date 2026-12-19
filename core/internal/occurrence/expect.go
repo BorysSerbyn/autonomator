@@ -11,9 +11,17 @@ type Expectation struct {
 
 func (e Expectation) Set() bool { return e.Schedule != "" }
 
-func (e Expectation) Closed(hook string, since, now time.Time) (opened time.Time, ok bool) {
+func (e Expectation) Closed(hook string, since, back, now time.Time) (opened time.Time, ok bool) {
+	if now.Before(back.Add(e.Grace)) && since.Before(back.Add(-e.Grace)) {
+		since = back.Add(-e.Grace)
+	}
 	latest, ok := e.Schedule.Latest(hook, since, now.Add(-e.Grace))
 	return latest.At(), ok
+}
+
+func (e Expectation) Opens(hook string, after, by time.Time) bool {
+	_, ok := e.Schedule.Latest(hook, after, by)
+	return ok
 }
 
 func (e Expectation) MissedEvent(stream string, opened, now time.Time) Observed {

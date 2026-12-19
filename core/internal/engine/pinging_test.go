@@ -17,16 +17,19 @@ import (
 	"github.com/BorysSerbyn/autonomator/core/internal/edge/store"
 	"github.com/BorysSerbyn/autonomator/core/internal/occurrence"
 	"github.com/BorysSerbyn/autonomator/core/internal/runstatus"
+	"github.com/BorysSerbyn/autonomator/core/internal/settings"
 )
 
-func addPinged(t *testing.T, a *App, name, from string) *Automation {
+func addPinged(t *testing.T, a *App, name, from string, trusted bool) *Automation {
 	t.Helper()
 	if _, _, err := a.Add(context.Background(), store.Writers(), name, from, false); err != nil {
 		t.Fatal(err)
 	}
 	x := ok(a.Runnable(name))(t)
-	if err := a.Trust(x); err != nil {
-		t.Fatal(err)
+	if trusted {
+		if err := a.Trust(x); err != nil {
+			t.Fatal(err)
+		}
 	}
 	if err := a.SetEnabled(x, true); err != nil {
 		t.Fatal(err)
@@ -35,10 +38,15 @@ func addPinged(t *testing.T, a *App, name, from string) *Automation {
 	return x
 }
 
+func pingURLOf(t *testing.T, a *App, x *Automation) string {
+	t.Helper()
+	return ok(a.ShownHook(x.Name()))(t).PingURL
+}
+
 func TestTheHealthCheckExampleRunsOnItsThreeEvents(t *testing.T) {
 	a := testApp(t)
-	x := addPinged(t, a, "backup-check", filepath.Join("..", "..", "..", "examples", "health-check", store.ProgramFile))
-	if url := ok(a.PingURL(x))(t); !strings.HasPrefix(url, "http://127.0.0.1:") || !strings.Contains(url, "/ping/") {
+	x := addPinged(t, a, "backup-check", filepath.Join("..", "..", "..", "examples", "health-check", store.ProgramFile), true)
+	if url := pingURLOf(t, a, x); !strings.HasPrefix(url, "http://127.0.0.1:") || !strings.Contains(url, "/ping/") {
 		t.Fatalf("its URL: %q", url)
 	}
 	if v := viewOf(t, a, x); v.Expect == nil || v.Expect.Schedule != "0 3 * * *" || v.Expect.Grace != "1h" {
@@ -67,16 +75,16 @@ func TestAPingRunsOnlyTheAutomationWhoseURLItIs(t *testing.T) {
 	}
 	port := l.Addr().(*net.TCPAddr).Port
 	l.Close()
-	if _, err := a.SetSetting(PingsPortSetting, strconv.Itoa(port)); err != nil {
+	if _, err := a.SetSetting(settings.PingsPort, strconv.Itoa(port)); err != nil {
 		t.Fatal(err)
 	}
 	src := t.TempDir()
 	writeExe(t, src, "act", "cat >> got.jsonl\n")
 	desc := filepath.Join(src, store.ProgramFile)
 	writeFile(t, desc, "executable: ./act\nwrites: false\non: {stream: pings}\n")
-	backup, other := addPinged(t, a, "backup-check", desc), addPinged(t, a, "other-check", desc)
-	url := ok(a.PingURL(backup))(t)
-	if !strings.HasPrefix(url, "http://127.0.0.1:"+strconv.Itoa(port)+"/ping/") || url == ok(a.PingURL(other))(t) {
+	backup, other, untrusted := addPinged(t, a, "backup-check", desc, true), addPinged(t, a, "other-check", desc, true), addPinged(t, a, "edited-check", desc, false)
+	url := pingURLOf(t, a, backup)
+	if !strings.HasPrefix(url, "http://127.0.0.1:"+strconv.Itoa(port)+"/ping/") || url == pingURLOf(t, a, other) {
 		t.Fatalf("their URLs: %q", url)
 	}
 
@@ -120,8 +128,20 @@ func TestAPingRunsOnlyTheAutomationWhoseURLItIs(t *testing.T) {
 	if got := types(backup.Name()); !slices.Equal(got, []string{"ping", "failed"}) {
 		t.Fatalf("it heard %v", got)
 	}
-	if code := get(strings.TrimSuffix(url, url[strings.LastIndex(url, "/")+1:]) + "nobodys"); code != http.StatusNotFound {
-		t.Fatalf("an unknown ID: %d", code)
+	if code := get(pingURLOf(t, a, untrusted)); code != http.StatusNotFound {
+		t.Fatalf("one that isn't trusted: %d", code)
+	}
+	was := pingURLOf(t, a, other)
+	writeFile(t, desc, "executable: ./act\nwrites: false\non: {stream: cal}\n")
+	if _, _, err := a.Add(context.Background(), store.Writers(), other.Name(), desc, true); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := a.Delete(store.Writers(), Hooks, other.Name()); err != nil {
+		t.Fatal(err)
+	}
+	writeFile(t, desc, "executable: ./act\nwrites: false\non: {stream: pings}\n")
+	if again := addPinged(t, a, other.Name(), desc, true); pingURLOf(t, a, again) == was {
+		t.Fatal("one added again under a deleted one's name pings at its URL")
 	}
 	if got := types(other.Name()); len(got) != 0 {
 		t.Fatalf("the other one heard %v", got)
@@ -133,7 +153,9 @@ func TestAWindowWithAnEventHeardIsNotMissed(t *testing.T) {
 	addStream(t, a, "cal", "executable: ./watch\nmode: poll\ninterval: 5s\n", "true\n")
 	addOnEvents(t, a, "standup-check", "routine.yaml", recordingHook+"staleness: 2000h\nexpect: {schedule: \"0 9 * * *\", grace: 30m}\n", "cat >> got.jsonl\n")
 	p := listen(t, a)
-	at := func(day, hour, minute int) time.Time { return time.Date(2026, 11, day, hour, minute, 0, 0, time.Local) }
+	at := func(day, hour, minute, second int) time.Time {
+		return time.Date(2026, 11, day, hour, minute, second, 0, time.Local)
+	}
 	tick := func(now time.Time) {
 		t.Helper()
 		ps := daemonPass(t, a)
@@ -143,11 +165,13 @@ func TestAWindowWithAnEventHeardIsNotMissed(t *testing.T) {
 		}
 		p.disp.Wait()
 	}
-	tick(at(18, 8, 0))
-	hear(p, "cal", event("started", "meeting.started", at(18, 9, 10)))
-	tick(at(18, 9, 30))
-	tick(at(19, 9, 30))
-	if got := gotEvents(a, "standup-check"); !slices.Equal(got, []string{"started", occurrence.Missed + ":" + occurrence.Key(at(19, 9, 0))}) {
+	tick(at(18, 8, 0, 0))
+	hear(p, "cal", event("started", "meeting.started", at(18, 9, 10, 0)))
+	tick(at(18, 9, 29, 30))
+	tick(at(18, 9, 30, 30))
+	tick(at(19, 9, 29, 30))
+	tick(at(19, 9, 30, 30))
+	if got := gotEvents(a, "standup-check"); !slices.Equal(got, []string{"started", occurrence.Missed + ":" + occurrence.Key(at(19, 9, 0, 0))}) {
 		t.Fatalf("it got %v", got)
 	}
 }

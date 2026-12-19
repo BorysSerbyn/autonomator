@@ -879,8 +879,9 @@ components:
           type: string
         pingUrl:
           description: |-
-            PingURL is the address a job pings it at, for one on the pings stream
-            (show only): ?fail at its end says the job failed.
+            PingURL is the address a job on its computer pings it at, for one on
+            the pings stream (show only; absent for a remote's, whose address is on
+            the remote's own loopback): ?fail at its end says the job failed.
           type: string
         plugins:
           description: Plugins are its settings for the plugins that read them, in a trust review.

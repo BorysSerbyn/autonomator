@@ -117,11 +117,7 @@ func (*onEvents) replay(occurrence.Listening, string, time.Time) (iter.Seq[occur
 }
 
 func (t *onEvents) approval() *trust.Trigger {
-	tr := &trust.Trigger{Stream: t.on.Stream, Type: t.on.Type, Batch: t.batch}
-	if t.expect != nil {
-		tr.Expect = &trust.Expect{Schedule: t.expect.Schedule, Grace: t.expect.Grace}
-	}
-	return tr
+	return &trust.Trigger{Stream: t.on.Stream, Type: t.on.Type, Batch: t.batch, Expect: t.expect}
 }
 
 func (t *onEvents) describe(a *App, v *HookFacts, rd readiness, _ time.Time) {
@@ -138,7 +134,7 @@ func (t *onEvents) config(vals settings.Values, key func(string) string) (occurr
 	if tr.Staleness, err = vals.Duration(key("staleness")); err != nil || t.expect == nil {
 		return tr, err
 	}
-	tr.Expect, err = t.expect.Expectation()
+	tr.Expect, err = t.expect.Expectation("expect")
 	return tr, err
 }
 

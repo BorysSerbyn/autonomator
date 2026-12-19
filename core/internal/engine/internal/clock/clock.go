@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"io/fs"
 	"os"
+	"slices"
 	"sync"
 	"time"
 
@@ -16,7 +17,11 @@ import (
 	"github.com/BorysSerbyn/autonomator/core/internal/runstatus"
 )
 
-const TickInterval = 30 * time.Second
+const (
+	TickInterval = 30 * time.Second
+	away         = 2 * TickInterval
+	inFlight     = 10 * time.Second
+)
 
 type Hook struct {
 	Name     string
@@ -54,6 +59,10 @@ func (c *Clock) tick(hooks []Hook, now time.Time) ([]dispatch.Due, error) {
 	if err != nil {
 		return nil, err
 	}
+	if st.Ticked == nil || now.Sub(*st.Ticked) > away {
+		st.Back = &now
+	}
+	st.forgetExpectations(hooks)
 	var due []dispatch.Due
 	for _, h := range hooks {
 		st.listen(h, now)
@@ -92,14 +101,14 @@ func (c *Clock) tick(hooks []Hook, now time.Time) ([]dispatch.Due, error) {
 	return due, atomicfile.WriteJSON(c.StatePath, st)
 }
 
-func (c *Clock) Heard(hook string, at time.Time) error {
+func (c *Clock) Heard(hook string, e occurrence.Expectation, at time.Time) error {
 	c.mu.Lock()
 	defer c.mu.Unlock()
 	st, err := load(c.StatePath)
 	if err != nil {
 		return err
 	}
-	if heard, ok := st.at(hook, heardKey); ok && !heard.Before(at) {
+	if heard, ok := st.at(hook, heardKey); ok && !e.Opens(hook, heard, at) {
 		return nil
 	}
 	st.mark(hook, heardKey, at)
@@ -123,7 +132,11 @@ func (st *state) expected(h Hook, now time.Time) (dispatch.Due, bool) {
 		st.mark(h.Name, expectedKey, now)
 		return dispatch.Due{}, false
 	}
-	opened, ok := e.Closed(h.Name, since, now)
+	var back time.Time
+	if st.Back != nil {
+		back = *st.Back
+	}
+	opened, ok := e.Closed(h.Name, since, back, now.Add(-inFlight))
 	if !ok {
 		return dispatch.Due{}, false
 	}
@@ -132,6 +145,18 @@ func (st *state) expected(h Hook, now time.Time) (dispatch.Due, bool) {
 		return dispatch.Due{}, false
 	}
 	return h.due(occurrence.Of(h.Name, occurrence.OnEvent, e.MissedEvent(h.Hears, opened, now))), true
+}
+
+func (st *state) forgetExpectations(ticked []Hook) {
+	for name, keys := range st.Hooks {
+		if !slices.ContainsFunc(ticked, func(h Hook) bool { return h.Name == name }) {
+			delete(keys, expectedKey)
+			delete(keys, heardKey)
+		}
+		if len(keys) == 0 {
+			delete(st.Hooks, name)
+		}
+	}
 }
 
 func (c *Clock) cameDue(h Hook, since, latest time.Time) {
@@ -170,6 +195,7 @@ const stateVersion = 2
 type state struct {
 	Version int                              `json:"version"`
 	Ticked  *time.Time                       `json:"ticked,omitempty"`
+	Back    *time.Time                       `json:"back,omitempty"`
 	Hooks   map[string]map[string]string     `json:"routines"`
 	On      map[string]*occurrence.Listening `json:"on,omitempty"`
 }

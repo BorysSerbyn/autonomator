@@ -35,7 +35,6 @@ func (x *stream) Store() Store                { return Streams }
 func (x *stream) Section() string             { return Streams.Name() }
 func (x *stream) secretPrefix() string        { return Streams.Noun() }
 func (x *stream) secrets() []programs.Secret  { return x.Secrets }
-func (x *stream) madeSecrets() []string       { return nil }
 func (x *stream) turnOn(*App) (TurnOn, error) { return TurnOn{}, nil }
 
 func (x *stream) approval(*App) (trust.Approval, error) {
@@ -287,24 +286,36 @@ func (a *App) FindStream(name string) (streams.Definition, error) {
 	return x.(*stream).Definition, nil
 }
 
-var builtInStreams = []streams.Stream{appevents.Stream, pings.Stream}
+type builtInStream struct {
+	streams.Stream
+	doing string
+}
 
-func builtIn(name string) (streams.Stream, bool) {
-	i := slices.IndexFunc(builtInStreams, func(s streams.Stream) bool { return s.Name == name })
+var builtInStreams = []builtInStream{
+	{appevents.Stream, "tell hooks the app's events"},
+	{pings.Stream, "listen for pings"},
+}
+
+func builtIn(name string) (builtInStream, bool) {
+	i := slices.IndexFunc(builtInStreams, func(s builtInStream) bool { return s.Name == name })
 	if i < 0 {
-		return streams.Stream{}, false
+		return builtInStream{}, false
 	}
 	return builtInStreams[i], true
 }
 
+func (a *App) heardBuiltIn(name string) (builtInStream, bool) {
+	s, ok := builtIn(name)
+	return s, ok && !Streams.Exists(a, name)
+}
+
 func (a *App) hearsBuiltIn(name string) bool {
-	_, ok := builtIn(name)
-	return ok && !Streams.Exists(a, name)
+	_, ok := a.heardBuiltIn(name)
+	return ok
 }
 
 func (a *App) heardEvents(name string) (streams.Events, error) {
-	if a.hearsBuiltIn(name) {
-		s, _ := builtIn(name)
+	if s, ok := a.heardBuiltIn(name); ok {
 		return s.Events, nil
 	}
 	found, err := a.FindStream(name)

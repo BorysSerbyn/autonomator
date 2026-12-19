@@ -6,7 +6,6 @@ import (
 	"slices"
 
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/appevents"
-	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/pings"
 	"github.com/BorysSerbyn/autonomator/core/internal/streams"
 	"github.com/BorysSerbyn/autonomator/core/internal/watch"
 	"github.com/BorysSerbyn/autonomator/core/serve"
@@ -20,11 +19,8 @@ func (g *graph) telling(lines streams.Lines) *graph {
 }
 
 func doing(s streams.Stream) string {
-	switch s.Name {
-	case appevents.Stream.Name:
-		return "tell hooks the app's events"
-	case pings.Stream.Name:
-		return "listen for pings"
+	if b, ok := builtIn(s.Name); ok {
+		return b.doing
 	}
 	return s.Name
 }

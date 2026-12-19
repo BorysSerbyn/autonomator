@@ -8,6 +8,8 @@ import (
 	"slices"
 	"sort"
 	"time"
+
+	"github.com/BorysSerbyn/autonomator/core/internal/hooks"
 )
 
 type Surface struct {
@@ -146,22 +148,10 @@ func (d ExternalApp) changes(was part) []string {
 }
 
 type Trigger struct {
-	Stream string  `json:"stream"`
-	Type   string  `json:"type,omitempty"`
-	Batch  bool    `json:"batch,omitempty"`
-	Expect *Expect `json:"expect,omitempty"`
-}
-
-type Expect struct {
-	Schedule string `json:"schedule"`
-	Grace    string `json:"grace"`
-}
-
-func (e *Expect) String() string {
-	if e == nil {
-		return ""
-	}
-	return "at " + e.Schedule + " within " + e.Grace
+	Stream string        `json:"stream"`
+	Type   string        `json:"type,omitempty"`
+	Batch  bool          `json:"batch,omitempty"`
+	Expect *hooks.Expect `json:"expect,omitempty"`
 }
 
 func (t Trigger) changes(old Trigger) []string {
@@ -176,14 +166,13 @@ func (t Trigger) changes(old Trigger) []string {
 			out = append(out, "acts on "+t.Type+" events, not "+orEvery(old.Type))
 		}
 	}
-	switch now, was := t.Expect.String(), old.Expect.String(); {
-	case now == was:
-	case was == "":
-		out = append(out, "expects its events "+now)
-	case now == "":
-		out = append(out, "no longer expects its events "+was)
-	default:
-		out = append(out, "expects its events "+now+", not "+was)
+	switch {
+	case old.Expect == nil && t.Expect != nil:
+		out = append(out, "expects its events at times")
+	case t.Expect == nil && old.Expect != nil:
+		out = append(out, "no longer expects its events at times")
+	case t.Expect != nil && *t.Expect != *old.Expect:
+		out = append(out, "expects its events at other times")
 	}
 	if t.Batch != old.Batch {
 		if t.Batch {

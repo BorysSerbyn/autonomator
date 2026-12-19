@@ -38,17 +38,11 @@ func newClockShowCmd(g group) *cobra.Command {
 				if err != nil {
 					return views.HookView{}, err
 				}
-				vs, err := hookViews(cmd, a, x)
-				if err != nil || len(vs) == 0 {
-					return views.HookView{}, cmp.Or(err, fmt.Errorf("%s isn't installed", x.Name()))
+				d, err := shownHook(cmd, a, x)
+				if err != nil {
+					return views.HookView{}, err
 				}
-				d := vs[0]
 				d.Source, d.GapList = x.Source(), gapList(cmd, a, x)
-				if url, err := a.PingURL(x); err != nil {
-					d.Warnings = append(d.Warnings, err.Error())
-				} else {
-					d.PingURL = url
-				}
 				return d, nil
 			})
 			if err != nil {
@@ -71,7 +65,7 @@ func printHook(out io.Writer, d views.HookView) {
 		fmt.Fprintf(out, "  runs      %s\n", d.When)
 	}
 	if d.PingURL != "" {
-		fmt.Fprintf(out, "  pinged at %s (%s when the job failed)\n", d.PingURL, d.PingURL+"?fail")
+		fmt.Fprintf(out, "  pinged at %s (%s passes on the job's exit code)\n", d.PingURL, d.PingURL+"?fail=$?")
 	}
 	fmt.Fprintf(out, "  enabled   %v\n  trusted   %v\n", d.Enabled, d.Trusted)
 	switch {
@@ -92,9 +86,6 @@ func printHook(out io.Writer, d views.HookView) {
 		fmt.Fprintf(out, "  program   %s (writes: %v)\n", p.Executable, p.Writes)
 	}
 	fmt.Fprint(out, problemLines(d.Problems))
-	for _, w := range d.Warnings {
-		fmt.Fprintf(out, "  warning   %s\n", w)
-	}
 	if l := d.LastRun; l != nil {
 		fmt.Fprintf(out, "  last run  %s\n", lastRunCell(l))
 	}

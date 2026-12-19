@@ -1,7 +1,7 @@
 package hooks
 
 import (
-	"errors"
+	"fmt"
 
 	"github.com/BorysSerbyn/autonomator/core/internal/installation"
 	"github.com/BorysSerbyn/autonomator/core/internal/occurrence"
@@ -35,11 +35,15 @@ type Expect struct {
 	Grace    string `yaml:"grace" json:"grace" desc:"Grace is how long each window stays open: one that closes with no\nevent heard gives it a missed event."`
 }
 
-func (e Expect) Expectation() (occurrence.Expectation, error) {
-	grace, err := settings.ParseDuration(e.Grace)
-	if err == nil && grace <= 0 {
-		err = errors.New("want a positive duration")
+func (e Expect) Expectation(key string) (occurrence.Expectation, error) {
+	if e.Schedule == "" || e.Grace == "" {
+		return occurrence.Expectation{}, fmt.Errorf("%s needs schedule (cron: a window opens at each of its times) and grace (a duration: how long each stays open)", key)
 	}
+	_, err := (settings.Setting{Key: key + ".schedule", Type: settings.TypeCron}).Parse(e.Schedule)
+	if err == nil {
+		_, err = (settings.Setting{Key: key + ".grace", Type: settings.TypeDuration}).Parse(e.Grace)
+	}
+	grace, _ := settings.ParseDuration(e.Grace)
 	return occurrence.Expectation{Schedule: occurrence.Schedule(e.Schedule), Grace: grace}, err
 }
 

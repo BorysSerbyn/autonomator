@@ -41,7 +41,6 @@ type Installation interface {
 	file
 	approval(a *App) (trust.Approval, error)
 	secrets() []programs.Secret
-	madeSecrets() []string
 	secretPrefix() string
 	turnOn(a *App) (TurnOn, error)
 }
@@ -363,7 +362,6 @@ func named(l Layout, s Store, name string) []Installation {
 func (d deletion) secretKeys() []string {
 	var keys []string
 	for _, x := range d.installations {
-		keys = append(keys, x.madeSecrets()...)
 		for _, sec := range x.secrets() {
 			keys = append(keys, secretOf(x.secretPrefix(), d.name, sec).Key)
 		}

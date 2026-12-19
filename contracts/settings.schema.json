@@ -246,10 +246,10 @@
       "x-unit": "days"
     },
     "pings.port": {
-      "default": 47219,
-      "description": "The port the daemon takes pings on, on 127.0.0.1 only, while an automation that's on listens to the pings stream: each has its own URL there (`automations show`).",
+      "default": 0,
+      "description": "The port the daemon takes pings on, on 127.0.0.1 only, while an automation that's on listens to the pings stream: each has its own URL there (`automations show`). 0 takes a port of this user's own, between 20000 and 29999 and the same each time, so two users of one computer don't take the same one.",
       "maximum": 65535,
-      "minimum": 1024,
+      "minimum": 0,
       "type": "integer",
       "x-type": "int"
     },

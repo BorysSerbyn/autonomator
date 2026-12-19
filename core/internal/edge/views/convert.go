@@ -11,6 +11,7 @@ func hookView(f engine.HookFacts) HookView {
 		Description:   f.Description,
 		On:            f.On,
 		Expect:        f.Expect,
+		PingURL:       f.PingURL,
 		When:          hookWhen(f),
 		EachRunText:   eachRunText(f),
 		RateText:      rateText(f.Rate),

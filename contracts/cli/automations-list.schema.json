@@ -468,7 +468,7 @@
         },
         "pingUrl": {
           "type": "string",
-          "description": "PingURL is the address a job pings it at, for one on the pings stream\n(show only): ?fail at its end says the job failed."
+          "description": "PingURL is the address a job on its computer pings it at, for one on\nthe pings stream (show only; absent for a remote's, whose address is on\nthe remote's own loopback): ?fail at its end says the job failed."
         },
         "listText": {
           "type": "string",

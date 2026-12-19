@@ -4,16 +4,25 @@ import (
 	"context"
 	"crypto/subtle"
 	"io"
-	"slices"
 	"strconv"
 
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/pings"
 	"github.com/BorysSerbyn/autonomator/core/internal/streams"
 )
 
+func (g *graph) pingListeners() []*automation {
+	var out []*automation
+	for _, n := range installed[*automation](g) {
+		if def := n.def.Load(); def != nil && def.pingID != "" && n.assess().listens() {
+			out = append(out, n)
+		}
+	}
+	return out
+}
+
 func (g *graph) pinging() (streams.Run, bool) {
 	a := g.current()
-	if !a.hearsBuiltIn(pings.Stream.Name) || !slices.ContainsFunc(installed[*automation](g), (*automation).listensForPings) {
+	if !a.hearsBuiltIn(pings.Stream.Name) || len(g.pingListeners()) == 0 {
 		return streams.Run{}, false
 	}
 	port := a.pingsPort()
@@ -25,12 +34,8 @@ func (g *graph) pinging() (streams.Run, bool) {
 }
 
 func (g *graph) pinged(id string) (string, bool) {
-	kept := g.current().Plugins.Secrets
-	for _, n := range installed[*automation](g) {
-		if !n.listensForPings() {
-			continue
-		}
-		if stored, err := kept.Get(pingKey(n.name)); err == nil && subtle.ConstantTimeCompare([]byte(stored), []byte(id)) == 1 {
+	for _, n := range g.pingListeners() {
+		if subtle.ConstantTimeCompare([]byte(n.def.Load().pingID), []byte(id)) == 1 {
 			return n.name, true
 		}
 	}

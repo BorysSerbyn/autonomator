@@ -1,4 +1,4 @@
-description: A job's health check. The job pings its URL each time it runs (`autono automations show <name>` gives it, ?fail at its end when the job failed); no ping in a window of expect turns it red.
+description: A job's health check. The job pings its URL as it ends (`autono automations show <name>` gives it; `curl -fsS -m 10 --retry 3 "<url>?fail=$?" || true` passes on its exit code); no ping in a window of expect turns it red.
 executable: ./health-check
 writes: false
 on:

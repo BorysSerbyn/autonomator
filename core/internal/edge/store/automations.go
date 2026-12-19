@@ -15,7 +15,6 @@ import (
 	"github.com/BorysSerbyn/autonomator/core/internal/names"
 	"github.com/BorysSerbyn/autonomator/core/internal/programs"
 	"github.com/BorysSerbyn/autonomator/core/internal/prompts"
-	"github.com/BorysSerbyn/autonomator/core/internal/settings"
 	"github.com/BorysSerbyn/autonomator/core/internal/streams"
 )
 
@@ -120,18 +119,7 @@ func checkTrigger(r hooks.Definition, file, prefix string) error {
 	if err := checkOn(*r.On, file); err != nil || r.Expect == nil {
 		return err
 	}
-	return checkExpect(*r.Expect, file, prefix)
-}
-
-func checkExpect(e hooks.Expect, file, prefix string) error {
-	key := prefix + "expect."
-	if e.Schedule == "" || e.Grace == "" {
-		return fmt.Errorf("%s: %sexpect needs schedule (cron: a window opens at each of its times) and grace (a duration: how long each stays open)", file, prefix)
-	}
-	if _, err := (settings.Setting{Key: key + "schedule", Type: settings.TypeCron}).Parse(e.Schedule); err != nil {
-		return fmt.Errorf("%s: %w", file, err)
-	}
-	if _, err := (settings.Setting{Key: key + "grace", Type: settings.TypeDuration}).Parse(e.Grace); err != nil {
+	if _, err := r.Expect.Expectation(prefix + "expect"); err != nil {
 		return fmt.Errorf("%s: %w", file, err)
 	}
 	return nil
