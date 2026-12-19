@@ -82,5 +82,12 @@ func (a *App) mcpMissing(ctx context.Context) (string, error) {
 	if !ok {
 		return "", nil
 	}
-	return c.Check(ctx)
+	want, err := a.mcpRegistration()
+	if errors.Is(err, errNeverServedMCP) {
+		return "", nil
+	}
+	if err != nil {
+		return "", err
+	}
+	return c.Check(ctx, want)
 }

@@ -17,7 +17,7 @@ type Protocol interface {
 	Result(stdout []byte) (ClaudeResult, error)
 	UsageArgs() []string
 	UsageReport(stdout []byte) ([]usage.Limit, error)
-	MCPAddArgs(name string, command []string) []string
+	MCPAddArgs(name string, r llm.MCPRegistration) []string
 	MCPRemoveArgs(name string) []string
 	MCPServer(name string) (s llm.MCPServer, ok bool, err error)
 	ProjectInstructions() string

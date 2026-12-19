@@ -32,9 +32,9 @@ import (
 )
 
 func TestSetupIsTheSetupProblems(t *testing.T) {
-	connectClaude(t)
 	a := enginetest.Fixture(t, map[string]string{"old": "queue"}, nil)
 	cfg := a.Layout.Config()
+	connectClaude(t, cfg)
 	enginetest.UsePlanUsage()
 	enginetest.Daemon(t, cfg)
 	if got := cliJSON[views.SetupOutput](t, cfg, "setup"); len(got.Problems) != 0 {
@@ -135,9 +135,9 @@ func TestUsageLimitBudget(t *testing.T) {
 }
 
 func TestPlanUsageFallback(t *testing.T) {
-	connectClaude(t)
 	a := enginetest.Fixture(t, nil, nil)
 	cfg := a.Layout.Config()
+	connectClaude(t, cfg)
 	enginetest.Daemon(t, cfg)
 	if _, err := a.Usage(context.Background()); err != nil {
 		t.Fatal(err)

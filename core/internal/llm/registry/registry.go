@@ -62,7 +62,7 @@ type Connected struct {
 	Already         bool
 }
 
-func ConnectMCP(ctx context.Context, e llm.Env, command []string) ([]Connected, error) {
+func ConnectMCP(ctx context.Context, e llm.Env, want llm.MCPRegistration) ([]Connected, error) {
 	out := []Connected{}
 	var errs []error
 	for _, b := range All(e) {
@@ -70,7 +70,7 @@ func ConnectMCP(ctx context.Context, e llm.Env, command []string) ([]Connected, 
 		if !ok {
 			continue
 		}
-		already, err := c.Connect(ctx, command)
+		already, err := c.Connect(ctx, want)
 		if err != nil {
 			errs = append(errs, err)
 			continue

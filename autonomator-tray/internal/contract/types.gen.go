@@ -288,7 +288,7 @@ type MCPClient struct {
 
 type MCPConnectOutput struct {
 	Server  string      `json:"server"`
-	Command []string    `json:"command"`
+	URL     string      `json:"url"`
 	Already bool        `json:"already,omitempty"`
 	Clients []MCPClient `json:"clients"`
 }

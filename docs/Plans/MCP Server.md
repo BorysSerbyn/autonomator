@@ -170,7 +170,7 @@ So the server is on loopback TCP, and the token reaches each client through a he
 - **URL clients:** their next request gets a 404 for the session, or a refused connection during the gap. They start a new session, which lists the new tools.
 - **The relay:** does the same for its client.
 - **What goes:** `replaced()`, `binaryOf`, `annAfterTool`, and their tests. A restart that ends a call in flight answers it with an error.
-- **To check:** phase 3 checks that Claude Code and Codex really start a new session after a 404. If one doesn't, its fallback is decided then: either the SDK's stateless mode (no sessions to lose; with no sign-in over MCP it loses only roots), or registering that client with the relay.
+- **Checked in phase 3:** Claude Code 2.1.353 and Codex 0.179.0 both start a new session after the 404, and the call goes through, so neither needs a fallback. Each ran a real session against a stand-in model, with the daemon restarted between two calls. Codex logs that it couldn't delete the old session, which is harmless.
 
 **Registering: `mcp connect` and the connect hook.**
 - `llm.MCPServeCommand` becomes the wanted registration: the URL from `mcp.json`, and the helper, `'<link>' --config '<config>' mcp token`. The link is `~/.local/bin` as now, so updates don't break it, and `--config` is there because Codex clears `XDG_CONFIG_HOME`. It's quoted for each OS's shell, in a per-OS file.
@@ -199,9 +199,9 @@ So the server is on loopback TCP, and the token reaches each client through a he
    - The decision "the daemon connects Claude Code to the app's MCP server, without asking" is amended.
    - Checked by hand with the real Claude Code and Codex:
      - connect, list and call;
-     - a silent call of six minutes;
+     - a silent call of six minutes (left to normal use: it needs a real model session);
      - restarting the daemon mid-session;
-     - an update with a session open.
+     - an update with a session open (an update is that restart, by the new binary).
 
 `concepts.txt` gets the new files, and `make coupling` shows no new cycle. The branch merges into `main` after its one review.
 
