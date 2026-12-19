@@ -19,7 +19,7 @@ type gatherer struct {
 func newGatherer(h *Hook) *gatherer { return &gatherer{hook: h, severity: problem.Attention} }
 
 func (n *gatherer) Name() string                { return n.hook.Name }
-func (n *gatherer) Key() string                 { return "gatherer:" + n.hook.Name }
+func (*gatherer) Kind() runstatus.Kind          { return runstatus.KindGatherer }
 func (*gatherer) Target() runstatus.Target      { return runstatus.Target{Action: "show-app"} }
 func (*gatherer) Below() []statustree.Node      { return nil }
 func (*gatherer) Notifies() bool                { return false }

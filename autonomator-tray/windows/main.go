@@ -110,15 +110,14 @@ func run(dir string, which tray.Window) error {
 	}
 	a.Settings().SetTheme(ui.Theme())
 	w := a.NewWindow(info.Name)
-	sh := shell.New(c, w, ui.Background, info.Name)
+	follow := ui.Following(c)
+	sh := shell.New(c, w, ui.Background, follow, info.Name)
 	ctx, cancel := context.WithCancel(context.Background())
 	defer cancel()
 	var last *contract.RunStatus
-	go c.Follow(ctx, func(s *contract.RunStatus) {
-		fyne.Do(func() {
-			last = s
-			sh.Update(s)
-		})
+	follow(ctx, "", func(s *contract.RunStatus) {
+		last = s
+		sh.Update(s)
 	})
 	go func() {
 		for range time.Tick(15 * time.Second) {

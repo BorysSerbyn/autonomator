@@ -818,7 +818,7 @@ commands:
       - name: --detail
         type: string
         default: problems
-        usage: 'how much to show: line, problems or all'
+        usage: 'how much to show: line, problems, all or graph'
       - name: --json
         type: bool
         usage: machine-readable output

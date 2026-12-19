@@ -75,7 +75,6 @@ func (*updateAsked) answer(_ context.Context, g *graph) (any, error) {
 const (
 	readingUpdate   = "read the update"
 	updateReadEvery = 30 * time.Second
-	appUpdateKey    = "app update"
 )
 
 type appUpdate struct {
@@ -93,8 +92,8 @@ func (g *graph) appUpdate() *appUpdate {
 	return n
 }
 
-func (*appUpdate) Name() string             { return appUpdateKey }
-func (*appUpdate) Key() string              { return appUpdateKey }
+func (*appUpdate) Name() string             { return "" }
+func (*appUpdate) Kind() runstatus.Kind     { return runstatus.KindUpdate }
 func (*appUpdate) Target() runstatus.Target { return runstatus.Target{Action: "show-app"} }
 func (*appUpdate) Below() []statustree.Node { return nil }
 func (*appUpdate) Notifies() bool           { return false }

@@ -37,8 +37,7 @@ type Permission struct {
 }
 
 func (p *Permission) Name() string           { return p.id }
-func (p *Permission) Key() string            { return dependencyKey(p) }
-func (p *Permission) ownHooks() []*Hook      { return []*Hook{p.asking} }
+func (p *Permission) ownHooks() []*Hook { return []*Hook{p.asking} }
 func (*Permission) Target() runstatus.Target { return runstatus.Target{Action: "show-setup"} }
 func (*Permission) Below() []statustree.Node { return nil }
 
@@ -69,7 +68,7 @@ func (p *Permission) fix() said.Text {
 }
 
 func (*Permission) outcome() runstatus.Outcome { return "" }
-func (*Permission) called() string             { return "permission" }
+func (*Permission) Kind() runstatus.Kind       { return runstatus.KindPermission }
 func (p *Permission) describe(_ *App, r *DependencyFacts) {
 	v := p.view(dependents{})
 	r.Permission = &v

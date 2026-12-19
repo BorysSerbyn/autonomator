@@ -217,6 +217,9 @@ func TestMCPTools(t *testing.T) {
 			t.Errorf("%s takes %s", arg[0], arg[1])
 		}
 	}
+	if detail := properties(tools["status"])["detail"].(map[string]any); slices.Contains(detail["enum"].([]any), any("graph")) {
+		t.Errorf("status offers a model its graph detail: %v", detail)
+	}
 	for name, tool := range tools {
 		if strings.Contains(tool.Description, "\n") || len(tool.Description) > 120 {
 			t.Errorf("%s: its description is longer than a line of 120 characters: %q", name, tool.Description)
@@ -304,6 +307,9 @@ func TestServeEndToEnd(t *testing.T) {
 	}
 	if res := call("automations_create", map[string]any{"automation": "x", "kind": "llm"}); !res.IsError {
 		t.Fatal("an unknown argument was taken")
+	}
+	if res := call("status", map[string]any{"detail": "graph"}); !res.IsError || !strings.Contains(resultText(res), "line, problems, all") {
+		t.Fatalf("status drew its graph for a model: %s", resultText(res))
 	}
 	onEvents := "---\nautonomator.outcome: {done: It did it., nothingToDo: []}\nautonomator.servers: [notes]\non: {stream: inbox}\n---\nSay hi.\n"
 	if res := call("automations_create", map[string]any{"automation": "greet", "source": onEvents}); res.IsError {

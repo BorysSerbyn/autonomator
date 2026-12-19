@@ -94,6 +94,9 @@ func flagSchema(f *pflag.Flag) map[string]any {
 	if d := f.DefValue; d != "" && d != "[]" && d != "false" {
 		m["description"] = fmt.Sprintf("%s (default %s)", f.Usage, d)
 	}
+	if values := f.Annotations[annMCPValues]; len(values) > 0 {
+		m["enum"] = values
+	}
 	return m
 }
 
@@ -111,6 +114,9 @@ func (t cliTool) checkArgs(args map[string]any) error {
 			want = "string"
 		} else if f, ok := t.flags[k]; ok {
 			want = flagSchema(f)["type"].(string)
+			if values, given := f.Annotations[annMCPValues], fmt.Sprint(v); len(values) > 0 && !slices.Contains(values, given) {
+				return fmt.Errorf("argument %q must be one of %s", k, strings.Join(values, ", "))
+			}
 		} else {
 			return fmt.Errorf("unknown argument %q", k)
 		}

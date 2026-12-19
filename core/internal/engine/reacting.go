@@ -43,8 +43,6 @@ func (g *graph) holdReactors() {
 	notifying.link(shown)
 }
 
-func reactorKey(name string) string { return "reactor:" + name }
-
 type statusReactor struct {
 	hook *Hook
 	links
@@ -59,7 +57,7 @@ func newStatusReactor(name string, react reactors.Reactor) *statusReactor {
 }
 
 func (n *statusReactor) Name() string                { return n.hook.Name }
-func (n *statusReactor) Key() string                 { return reactorKey(n.hook.Name) }
+func (*statusReactor) Kind() runstatus.Kind          { return runstatus.KindReactor }
 func (*statusReactor) Target() runstatus.Target      { return runstatus.Target{Action: "show-app"} }
 func (*statusReactor) Notifies() bool                { return false }
 func (n *statusReactor) Problems() []problem.Problem { return failedRun(n.hook, problem.Attention) }

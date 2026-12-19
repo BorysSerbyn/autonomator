@@ -13,8 +13,6 @@ import (
 	"github.com/BorysSerbyn/autonomator/core/internal/said"
 )
 
-const mcpConnectionKey = "mcp connection"
-
 const ConnectMCPSetting = "mcp.connect"
 
 type mcpConnection struct {
@@ -35,8 +33,8 @@ func newMCPConnection() *mcpConnection {
 	return n
 }
 
-func (*mcpConnection) Name() string             { return mcpConnectionKey }
-func (*mcpConnection) Key() string              { return mcpConnectionKey }
+func (*mcpConnection) Name() string             { return "" }
+func (*mcpConnection) Kind() runstatus.Kind     { return runstatus.KindMCPConnection }
 func (*mcpConnection) Target() runstatus.Target { return runstatus.Target{Action: "show-app"} }
 func (*mcpConnection) Below() []statustree.Node { return nil }
 func (*mcpConnection) Notifies() bool           { return false }

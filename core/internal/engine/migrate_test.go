@@ -557,7 +557,7 @@ func TestOnlyAnUpgradeTakesWhatIsRedAtFirstAsTold(t *testing.T) {
 			a = a.reloaded(t)
 			restarted(a)
 		}
-		notify := a.graph.kept[reactorKey("notify of status changes")].(*statusReactor)
+		notify := a.graph.kept["reactor:notify of status changes"].(*statusReactor)
 		red := runstatus.Node{Key: "automation:r", Name: "r", Health: runstatus.HealthError, Notifies: true,
 			Problems: []runstatus.Reason{{Text: "r failed", Health: runstatus.HealthError}}}
 		out := &toldOutside{}

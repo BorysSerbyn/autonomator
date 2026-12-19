@@ -12,8 +12,6 @@ import (
 	"github.com/BorysSerbyn/autonomator/core/internal/said"
 )
 
-const runHistoryKey = "run history"
-
 type runHistory struct {
 	unsaved atomic.Pointer[string]
 	prunes  *Hook
@@ -28,8 +26,8 @@ func (g *graph) runHistory() *runHistory {
 	return n
 }
 
-func (*runHistory) Name() string             { return runHistoryKey }
-func (*runHistory) Key() string              { return runHistoryKey }
+func (*runHistory) Name() string             { return "" }
+func (*runHistory) Kind() runstatus.Kind     { return runstatus.KindHistory }
 func (*runHistory) Target() runstatus.Target { return runstatus.Target{Action: "show-app"} }
 func (*runHistory) Below() []statustree.Node { return nil }
 func (*runHistory) Notifies() bool           { return false }
