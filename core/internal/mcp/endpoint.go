@@ -6,7 +6,9 @@ import (
 	"crypto/subtle"
 	"encoding/hex"
 	"encoding/json"
+	"errors"
 	"fmt"
+	"io/fs"
 	"net"
 	"net/http"
 	"net/url"
@@ -31,9 +33,14 @@ const servedPath = "/mcp"
 
 const sessionTimeout = 24 * time.Hour
 
+var ErrNeverServed = errors.New("the " + product.Command + " daemon has never served MCP")
+
 func ReadEndpoint(path string) (Endpoint, error) {
 	var e Endpoint
 	b, err := os.ReadFile(path)
+	if errors.Is(err, fs.ErrNotExist) {
+		return e, ErrNeverServed
+	}
 	if err != nil {
 		return e, err
 	}
@@ -46,13 +53,7 @@ func ReadEndpoint(path string) (Endpoint, error) {
 	return e, nil
 }
 
-func (e Endpoint) Save(path string) error {
-	b, err := json.MarshalIndent(e, "", "  ")
-	if err != nil {
-		return err
-	}
-	return atomicfile.Write(path, append(b, '\n'))
-}
+func (e Endpoint) Save(path string) error { return atomicfile.WriteJSON(path, e) }
 
 func (e Endpoint) Authorization() string { return "Bearer " + e.Token }
 
@@ -72,16 +73,13 @@ type Listener struct {
 	posts   atomic.Int64
 }
 
-func Listen(saved Endpoint, servers map[string]*sdk.Server) (*Listener, error) {
-	token := saved.Token
-	if token == "" {
-		b := make([]byte, 32)
-		if _, err := rand.Read(b); err != nil {
-			return nil, err
-		}
-		token = hex.EncodeToString(b)
+func Listen(savedURL string, servers map[string]*sdk.Server) (*Listener, error) {
+	b := make([]byte, 32)
+	if _, err := rand.Read(b); err != nil {
+		return nil, err
 	}
-	ln, err := listenLoopback(saved.URL)
+	token := hex.EncodeToString(b)
+	ln, err := listenLoopback(savedURL)
 	if err != nil {
 		return nil, err
 	}

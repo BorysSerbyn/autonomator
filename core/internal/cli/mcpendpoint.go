@@ -3,8 +3,6 @@ package cli
 import (
 	"context"
 	"errors"
-	"fmt"
-	"io/fs"
 	"time"
 
 	"github.com/BorysSerbyn/autonomator/core/internal/engine"
@@ -16,18 +14,18 @@ import (
 
 const callsAnswered = 20 * time.Second
 
-func servingMCP(s *autonomatorServer) engine.Beside {
-	return func(ctx context.Context) (func(), error) {
-		path := engine.LayoutOf(s.configPath).MCPEndpoint()
+func servingMCP(root *cobra.Command, exe, configPath string) engine.Beside {
+	return engine.Beside{Doing: "serve MCP", Start: func(ctx context.Context) (func(), error) {
+		s := &autonomatorServer{root: root, exe: exe, configPath: configPath, base: ctx}
+		path := engine.LayoutOf(configPath).MCPEndpoint()
 		saved, _ := mcp.ReadEndpoint(path)
-		s.base = ctx
-		l, err := mcp.Listen(saved, map[string]*sdk.Server{"": s.build(false), mcp.ReadOnlyPath: s.build(true)})
+		l, err := mcp.Listen(saved.URL, map[string]*sdk.Server{"": s.build(false), mcp.ReadOnlyPath: s.build(true)})
 		if err != nil {
-			return nil, fmt.Errorf("serving MCP: %w", err)
+			return nil, err
 		}
 		if err := l.Save(path); err != nil {
 			l.Close(0)
-			return nil, fmt.Errorf("serving MCP: %w", err)
+			return nil, err
 		}
 		done := make(chan struct{})
 		go func() {
@@ -36,27 +34,28 @@ func servingMCP(s *autonomatorServer) engine.Beside {
 			close(done)
 		}()
 		return func() { <-done }, nil
-	}
+	}}
 }
 
 func newMCPTokenCmd() *cobra.Command {
 	return &cobra.Command{
-		Use:         "token",
-		Short:       "Print the header that authorizes a client to the daemon's MCP server, as JSON",
+		Use:         "token <url>",
+		Short:       "Print the header that authorizes a client to the daemon's MCP server at <url>, as JSON",
 		Hidden:      true,
 		Annotations: readOnly(),
-		Args:        cobra.NoArgs,
-		RunE: func(cmd *cobra.Command, _ []string) error {
+		Args:        cobra.ExactArgs(1),
+		RunE: func(cmd *cobra.Command, args []string) error {
 			cfg, err := configPath(cmd)
 			if err != nil {
 				return err
 			}
 			e, err := mcp.ReadEndpoint(engine.LayoutOf(cfg).MCPEndpoint())
-			if errors.Is(err, fs.ErrNotExist) {
-				return errors.New("the " + product.Command + " daemon has never served MCP: start it with `" + product.Command + " login-items start`")
-			}
 			if err != nil {
 				return err
+			}
+			if args[0] != e.URL {
+				return errors.New("the " + product.Command + " daemon's MCP server is at " + e.URL + ", not " + args[0] +
+					": `" + product.Command + " mcp connect` registers it again")
 			}
 			return writeJSON(cmd.OutOrStdout(), map[string]string{"Authorization": e.Authorization()})
 		},

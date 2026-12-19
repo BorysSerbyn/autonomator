@@ -25,7 +25,6 @@ import (
 type autonomatorServer struct {
 	root       *cobra.Command
 	exe        string
-	env        []string
 	configPath string
 	base       context.Context
 }
@@ -75,12 +74,9 @@ func (s *autonomatorServer) build(readOnly bool) *sdk.Server {
 			tool.Annotations = &sdk.ToolAnnotations{ReadOnlyHint: true}
 		}
 		srv.AddTool(tool, func(ctx context.Context, req *sdk.CallToolRequest) (*sdk.CallToolResult, error) {
-			if s.base != nil {
-				var cancel context.CancelFunc
-				ctx, cancel = context.WithCancel(ctx)
-				defer cancel()
-				defer context.AfterFunc(s.base, cancel)()
-			}
+			ctx, cancel := context.WithCancel(ctx)
+			defer cancel()
+			defer context.AfterFunc(s.base, cancel)()
 			args := map[string]any{}
 			if len(req.Params.Arguments) > 0 {
 				if err := json.Unmarshal(req.Params.Arguments, &args); err != nil {
@@ -91,7 +87,7 @@ func (s *autonomatorServer) build(readOnly bool) *sdk.Server {
 				return toolText(err.Error(), true), nil
 			}
 			res := s.run(ctx, req, t, args)
-			if res.IsError && s.base != nil && s.base.Err() != nil {
+			if res.IsError && s.base.Err() != nil {
 				res.Content = append([]sdk.Content{&sdk.TextContent{Text: "The " + product.Command + " daemon stopped during this call, which interrupted it."}}, res.Content...)
 			}
 			if !isReadOnly(t.cmd) {
@@ -104,7 +100,7 @@ func (s *autonomatorServer) build(readOnly bool) *sdk.Server {
 }
 
 func (s *autonomatorServer) run(ctx context.Context, req *sdk.CallToolRequest, t cliTool, args map[string]any) *sdk.CallToolResult {
-	cmd, err := t.command(ctx, s.exe, s.env, s.configPath, args)
+	cmd, err := t.command(ctx, s.exe, s.configPath, args)
 	if err != nil {
 		return toolText(err.Error(), true)
 	}

@@ -26,7 +26,7 @@ func newDaemonCmd() *cobra.Command {
 			}
 			ctx, stop := signal.NotifyContext(cmd.Context(), os.Interrupt, syscall.SIGTERM)
 			defer stop()
-			return a.Daemon(ctx, servingMCP(&autonomatorServer{root: cmd.Root(), exe: exe, configPath: a.Layout.Config()}))
+			return a.Daemon(ctx, servingMCP(cmd.Root(), exe, a.Layout.Config()))
 		}),
 	})
 }

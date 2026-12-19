@@ -4,7 +4,6 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"io/fs"
 	"os"
 
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/problem"
@@ -71,12 +70,10 @@ func (a *App) ConnectMCP(ctx context.Context) (want llm.MCPRegistration, connect
 	return want, connected, err
 }
 
-var errNeverServedMCP = errors.New("the " + product.Command + " daemon has never served MCP, so there's nothing to connect to yet: start it with `" + product.Command + " login-items start`")
-
 func (a *App) mcpRegistration() (llm.MCPRegistration, error) {
 	e, err := mcp.ReadEndpoint(a.Layout.MCPEndpoint())
-	if errors.Is(err, fs.ErrNotExist) {
-		return llm.MCPRegistration{}, errNeverServedMCP
+	if errors.Is(err, mcp.ErrNeverServed) {
+		return llm.MCPRegistration{}, fmt.Errorf("%w, so there's nothing to connect to yet: start it with `%s login-items start`", err, product.Command)
 	}
 	if err != nil {
 		return llm.MCPRegistration{}, err

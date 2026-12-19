@@ -100,7 +100,7 @@ func serveSession(ctx context.Context, root *cobra.Command, exe string, in io.Re
 					extra = append(extra, "--"+f)
 				}
 			}
-			cmd, err := t.command(ctx, exe, nil, l.Config(), args, extra...)
+			cmd, err := t.command(ctx, exe, l.Config(), args, extra...)
 			if err != nil {
 				return remote.Ran{}, err
 			}
