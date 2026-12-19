@@ -81,19 +81,15 @@ func (a *App) mcpRegistration() (llm.MCPRegistration, error) {
 	return llm.AppMCPServer(e.URL, a.Layout.Config())
 }
 
-func (a *App) planUsageUnread() (why string, installed, ok bool, err error) {
+func (a *App) statusLineMissing() (bool, error) {
 	b, err := a.Backend()
 	if err != nil || b.Usage().Kind() != usage.KindPlan {
-		return "", false, false, err
-	}
-	plan, err := usage.LoadPlan(a.Layout.PlanUsage())
-	if err != nil || !plan.CantRead() {
-		return "", false, false, err
+		return false, err
 	}
 	format, err := claudecode.StatusLine(a.LLMEnv())
 	if err != nil {
-		return "", false, false, nil
+		return false, nil
 	}
-	installed, err = statusline.Installed(format)
-	return plan.TryError, installed, err == nil, err
+	installed, err := statusline.Installed(format)
+	return err == nil && !installed, err
 }

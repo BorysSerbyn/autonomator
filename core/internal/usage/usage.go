@@ -21,6 +21,7 @@ type Report struct {
 	Over         bool         `json:"over"`
 	Reason       string       `json:"reason,omitempty"`
 	Fix          string       `json:"-"`
+	CantRead     bool         `json:"-"`
 }
 
 type ModelUsage struct {

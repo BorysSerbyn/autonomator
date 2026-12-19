@@ -123,6 +123,10 @@ menu remove_menu_entry || fail "remove_menu_entry of no entry failed"
 cat > "$tmp/bin/systemctl" <<'EOF2'
 #!/usr/bin/env bash
 [ "$1" = --user ] && shift
+if [ -f "$FAKE_SYSTEMD/no-session" ] || { [ -f "$FAKE_SYSTEMD/session-at" ] && [ "${XDG_RUNTIME_DIR:-}" != "$(cat "$FAKE_SYSTEMD/session-at")" ]; }; then
+  echo "Failed to connect to user scope bus via local transport" >&2
+  exit 1
+fi
 echo "$*" >> "$FAKE_SYSTEMD/calls"
 verb=$1 now=""
 shift
@@ -195,6 +199,28 @@ for was in enabled disabled; do
     disabled) [ ! -f "$tmp/state/acme-daemon.service.enabled" ] || fail "old daemon unit: a daemon turned off at login was turned on" ;;
   esac
 done
+bare() { env -u XDG_RUNTIME_DIR -u DBUS_SESSION_BUS_ADDRESS HOME="$h" XDG_CONFIG_HOME="" XDG_DATA_HOME="" bash "$installer" "$@" 2>&1; }
+retired_running() {
+  rm -f "$tmp/state/acme-daemon.service.enabled" "$tmp/state/acme-daemon.service.running" "$units/acme-daemon.service"
+  : > "$units/acme-scheduler.service" && : > "$tmp/state/acme-scheduler.service.running" && : > "$tmp/state/acme-scheduler.service.enabled"
+}
+retired_running
+echo "/run/user/$(id -u)" > "$tmp/state/session-at"
+out=$(bare install --server) || fail "a plain ssh command: the update failed: $out"
+[ ! -e "$units/acme-scheduler.service" ] && [ ! -e "$tmp/state/acme-scheduler.service.running" ] &&
+  [ -f "$tmp/state/acme-daemon.service.running" ] && [ -f "$tmp/state/acme-daemon.service.enabled" ] ||
+  fail "a plain ssh command: the update didn't find the user session that runs the daemon: $out"
+retired_running
+: > "$tmp/state/no-session" && : > "$dest/kept"
+if out=$(bare install --server); then fail "no user session: the update said it worked: $out"; fi
+case $out in *"nothing is changed"*) ;; *) fail "no user session: the update didn't say why it changed nothing: $out" ;; esac
+[ -f "$units/acme-scheduler.service" ] && [ -f "$tmp/state/acme-scheduler.service.running" ] && [ -e "$dest/kept" ] ||
+  fail "no user session: the update changed what was installed, and a running daemon may have none to restart it: $out"
+rm -f "$units/acme-scheduler.service" "$dest/kept"
+out=$(bare install --server) || fail "no user session and no daemon unit: the update refused, though there's no daemon to keep running: $out"
+[ ! -e "$dest/kept" ] || fail "no user session and no daemon unit: the files weren't updated: $out"
+case $out in *"No systemd user session here"*) ;; *) fail "no user session and no daemon unit: no note that the daemon isn't started: $out" ;; esac
+rm -f "$tmp/state/no-session" "$tmp/state/session-at"
 agents="$h/Library/LaunchAgents"
 mkdir -p "$agents"
 : > "$agents/dev.acme.scheduler.plist" && : > "$tmp/state/dev.acme.scheduler" && echo dev.acme.scheduler >> "$tmp/state/disabled"
@@ -211,5 +237,14 @@ done
 app macos "$tmp/server/mac.app"
 out=$(HOME="$h" bash "$tmp/server/mac.app/Contents/Resources/install-app.sh" install --server 2>&1) && fail "server: --server installed on macOS: $out"
 case $out in *"Linux only"*) ;; *) fail "server: macOS refused --server without saying why: $out" ;; esac
+cat > "$tmp/bin/ditto" <<'EOF2'
+#!/bin/sh
+cp -R "$1" "$2"
+EOF2
+chmod +x "$tmp/bin/ditto"
+out=$(HOME="$h" bash "$tmp/server/mac.app/Contents/Resources/install-app.sh" install --to "$tmp/server/Mac.app" 2>&1) ||
+  fail "no GUI session: the macOS install failed, though no login item can be running: $out"
+case $out in *"No GUI session here"*) ;; *) fail "no GUI session: macOS didn't say its login items start at the next login: $out" ;; esac
+[ -x "$tmp/server/Mac.app/Contents/MacOS/acme" ] && [ -f "$agents/dev.acme.daemon.plist" ] || fail "no GUI session: the app or its login items weren't put in place: $out"
 
 echo "--- ok"

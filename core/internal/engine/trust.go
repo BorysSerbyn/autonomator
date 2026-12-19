@@ -110,8 +110,13 @@ func TrustCommand(x Installation) said.Text {
 	return said.T(said.Cmd(x.Store().Name(), "trust", x.Name()))
 }
 
+var whyNotEditable func(Layout) error
+
 func LoadForEdit(path string, plugins []pluginapi.Plugin, secrets secrets.Store) (a *App, unlock func(), err error) {
 	files := LayoutOf(path)
+	if err := whyNotEditable(files); err != nil {
+		return nil, nil, err
+	}
 	if err := os.MkdirAll(files.Data(), 0o700); err != nil {
 		return nil, nil, err
 	}
