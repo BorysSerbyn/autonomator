@@ -47,13 +47,13 @@ public enum SidebarSection: String, CaseIterable, Hashable, Sendable {
 
 public enum Destination: Hashable, Sendable {
     case automations, notifications, setup, settings, updates
-    case templateUpdates
+    case templateUpdates, graph
     case automation(String)
     case stream(String)
 
     public var home: SidebarSection {
         switch self {
-        case .automations, .automation, .stream: .automations
+        case .automations, .automation, .stream, .graph: .automations
         case .notifications: .notifications
         case .setup: .setup
         case .settings: .settings
@@ -67,6 +67,7 @@ public enum Destination: Hashable, Sendable {
         switch self {
         case .automation(let name), .stream(let name): name
         case .templateUpdates: "Template Updates"
+        case .graph: "Graph"
         default: home.title
         }
     }

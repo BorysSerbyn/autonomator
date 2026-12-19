@@ -3132,3 +3132,11 @@ The core gives every position, route and word, so a frontend only draws: icons a
 ### Rejected
 - **Grape** (SwiftUI): it lays out a force-directed graph of its own, which would fight the core's positions
 - **fyne-x's `diagramwidget`**: experimental, its nodes can be dragged about, and it has no zoom
+
+## Decision: on a Mac the graph moves as a map does
+A Mac's trackpad scrolls both ways and pinches, so scrolling on it pans the graph and pinching zooms, as in Maps and Preview; a mouse's wheel, which scrolls one way and can't pinch, zooms around the pointer, as the issue asks and the windows app does. `hasPreciseScrollingDeltas` tells the two apart. SwiftUI has no scroll-wheel event on macOS 14, so a local `NSEvent` monitor, in a view that hit-tests as nothing, takes the scrolls over the graph, as the window's monitor takes the mouse's back and forward buttons; the graph's own views keep pointing and clicking. Zoom to Fit shows the whole drawing, however small that makes it, while the first view stops at half size so a wide tree starts readable: a button named for fitting that left most of the tree outside would say one thing and do another.
+
+### Rejected
+- **The trackpad's scrolling zooming too**: two-finger scrolling is how a Mac moves around anything bigger than its window, and panning would be left to dragging
+- **A view that takes only the scrolls by checking `NSApp.currentEvent` in `hitTest`**: it relies on SwiftUI hit-testing the platform views it hosts as AppKit does
+- **Zoom to Fit going back to the first view**, as the windows app's fit does: on the wide tree it's half size, not the whole
