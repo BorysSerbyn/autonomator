@@ -12,6 +12,13 @@ func Capitalize(s string) string {
 	return strings.ToUpper(s[:1]) + s[1:]
 }
 
+func Uncapitalize(s string) string {
+	if s == "" {
+		return s
+	}
+	return strings.ToLower(s[:1]) + s[1:]
+}
+
 func And(items []string) string {
 	if len(items) < 2 {
 		return strings.Join(items, "")

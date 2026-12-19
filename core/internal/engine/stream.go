@@ -14,6 +14,7 @@ import (
 	"github.com/BorysSerbyn/autonomator/core/internal/userfiles"
 
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/appevents"
+	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/pings"
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/problem"
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/statustree"
 	"github.com/BorysSerbyn/autonomator/core/internal/installation"
@@ -285,13 +286,37 @@ func (a *App) FindStream(name string) (streams.Definition, error) {
 	return x.(*stream).Definition, nil
 }
 
-func builtIn(name string) bool { return name == appevents.Stream.Name }
+type builtInStream struct {
+	streams.Stream
+	doing string
+}
 
-func (a *App) hearsBuiltIn(name string) bool { return builtIn(name) && !Streams.Exists(a, name) }
+var builtInStreams = []builtInStream{
+	{appevents.Stream, "tell hooks the app's events"},
+	{pings.Stream, "listen for pings"},
+}
+
+func builtIn(name string) (builtInStream, bool) {
+	i := slices.IndexFunc(builtInStreams, func(s builtInStream) bool { return s.Name == name })
+	if i < 0 {
+		return builtInStream{}, false
+	}
+	return builtInStreams[i], true
+}
+
+func (a *App) heardBuiltIn(name string) (builtInStream, bool) {
+	s, ok := builtIn(name)
+	return s, ok && !Streams.Exists(a, name)
+}
+
+func (a *App) hearsBuiltIn(name string) bool {
+	_, ok := a.heardBuiltIn(name)
+	return ok
+}
 
 func (a *App) heardEvents(name string) (streams.Events, error) {
-	if a.hearsBuiltIn(name) {
-		return appevents.Stream.Events, nil
+	if s, ok := a.heardBuiltIn(name); ok {
+		return s.Events, nil
 	}
 	found, err := a.FindStream(name)
 	return found.Events, err

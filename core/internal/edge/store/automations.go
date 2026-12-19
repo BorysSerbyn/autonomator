@@ -36,6 +36,7 @@ var TriggerFields = []programs.Field{
 	{Name: "staleness", Type: "duration", Description: "How late a run may still start: after its scheduled time (default 1h), or after its event (default 10m)."},
 	{Name: "rate", Type: "int", Description: "On events: at most this many runs an hour (default 60); far past it, it's paused."},
 	{Name: "batch", Type: "bool", Description: "On events, a prompt only: true gives one run every event that came while it waited for its turn ({{events}}), instead of one run per event."},
+	{Name: "expect", Type: "schedule, grace", Description: "On events: when its events should come. expect.schedule (cron, local time) opens a window at each of its times, and expect.grace says how long each stays open; one that closes with no event heard gives it a missed event. Part of what's trusted."},
 	{Name: "timeout", Type: "duration", Description: "How long a run may take before it's stopped (default 20m)."},
 	programs.EachRunField, programs.CatchUpWindowField,
 }
@@ -43,15 +44,16 @@ var TriggerFields = []programs.Field{
 type file struct {
 	fileKeys      `yaml:",inline"`
 	programs.Keys `yaml:",inline"`
-	Writes        *bool     `yaml:"writes"`
-	Schedule      *string   `yaml:"schedule"`
-	On            *hooks.On `yaml:"on"`
-	Batch         *bool     `yaml:"batch"`
-	Staleness     *string   `yaml:"staleness"`
-	Timeout       *string   `yaml:"timeout"`
-	EachRun       *string   `yaml:"each-run"`
-	CatchUp       *string   `yaml:"catch-up-window"`
-	Rate          *int      `yaml:"rate"`
+	Writes        *bool         `yaml:"writes"`
+	Schedule      *string       `yaml:"schedule"`
+	On            *hooks.On     `yaml:"on"`
+	Expect        *hooks.Expect `yaml:"expect"`
+	Batch         *bool         `yaml:"batch"`
+	Staleness     *string       `yaml:"staleness"`
+	Timeout       *string       `yaml:"timeout"`
+	EachRun       *string       `yaml:"each-run"`
+	CatchUp       *string       `yaml:"catch-up-window"`
+	Rate          *int          `yaml:"rate"`
 }
 
 func Parse(name, path, source string) (hooks.Definition, error) {
@@ -86,7 +88,7 @@ func parse(name, path, source string) (hooks.Definition, error) {
 	if f.Rate != nil {
 		vals["rate"] = *f.Rate
 	}
-	r := hooks.Definition{File: desc, On: f.On, Values: vals}
+	r := hooks.Definition{File: desc, On: f.On, Expect: f.Expect, Values: vals}
 	if err := checkTrigger(r, base, ""); err != nil {
 		return hooks.Definition{}, err
 	}
@@ -109,8 +111,16 @@ func checkTrigger(r hooks.Definition, file, prefix string) error {
 		return fmt.Errorf("%s: %sbatch is for a "+edge.EventNoun+" (one on events: %son)", file, prefix, prefix)
 	case r.On == nil && has("staleness") && !has("schedule"):
 		return fmt.Errorf("%s: %sstaleness needs %sschedule (or %son)", file, prefix, prefix, prefix)
-	case r.On != nil:
-		return checkOn(*r.On, file)
+	case r.On == nil && r.Expect != nil:
+		return fmt.Errorf("%s: %sexpect is for a "+edge.EventNoun+" (one on events: %son)", file, prefix, prefix)
+	case r.On == nil:
+		return nil
+	}
+	if err := checkOn(*r.On, file); err != nil || r.Expect == nil {
+		return err
+	}
+	if _, err := r.Expect.Expectation(prefix + "expect"); err != nil {
+		return fmt.Errorf("%s: %w", file, err)
 	}
 	return nil
 }
@@ -127,6 +137,13 @@ func parsePrompt(name, path, source string) (hooks.Definition, error) {
 			return hooks.Definition{}, err
 		}
 		r.On = &on
+	}
+	if raw, ok := p.Values["expect"]; ok {
+		e, err := expectOf(raw)
+		if err != nil {
+			return hooks.Definition{}, err
+		}
+		r.Expect = &e
 	}
 	if v, ok := p.Values["batch"]; ok {
 		b, ok := v.(bool)
@@ -164,6 +181,28 @@ func onOf(raw any) (hooks.On, error) {
 		}
 	}
 	return on, nil
+}
+
+func expectOf(raw any) (hooks.Expect, error) {
+	var e hooks.Expect
+	m, ok := raw.(map[string]any)
+	if !ok {
+		return e, fmt.Errorf("%s.expect: want {schedule: <cron>, grace: <duration>}", prompts.Namespace)
+	}
+	for k, v := range m {
+		s, ok := v.(string)
+		switch {
+		case !ok:
+			return e, fmt.Errorf("%s.expect.%s: want text", prompts.Namespace, k)
+		case k == "schedule":
+			e.Schedule = s
+		case k == "grace":
+			e.Grace = s
+		default:
+			return e, fmt.Errorf("%s.expect: unknown field %q (schedule, grace)", prompts.Namespace, k)
+		}
+	}
+	return e, nil
 }
 
 var (

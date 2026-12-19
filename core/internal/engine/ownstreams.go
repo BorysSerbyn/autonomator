@@ -19,8 +19,8 @@ func (g *graph) telling(lines streams.Lines) *graph {
 }
 
 func doing(s streams.Stream) string {
-	if builtIn(s.Name) {
-		return "tell hooks the app's events"
+	if b, ok := builtIn(s.Name); ok {
+		return b.doing
 	}
 	return s.Name
 }
@@ -43,6 +43,9 @@ func watchingInstallations(l Layout) streams.Run {
 
 func (g *graph) ownStreams() []streams.Run {
 	out := slices.DeleteFunc(slices.Clone(g.top().streams), func(r streams.Run) bool { return Streams.Exists(g.current(), r.Stream.Name) })
+	if r, ok := g.pinging(); ok {
+		out = append(out, r)
+	}
 	for _, n := range installed[*remoteNode](g) {
 		out = append(out, n.stream)
 	}

@@ -245,6 +245,14 @@
       "x-type": "int",
       "x-unit": "days"
     },
+    "pings.port": {
+      "default": 0,
+      "description": "The port the daemon takes pings on, on 127.0.0.1 only, while an automation that's on listens to the pings stream: each has its own URL there (`automations show`). 0 takes a port of this user's own, between 20000 and 29999 and the same each time, so two users of one computer don't take the same one.",
+      "maximum": 65535,
+      "minimum": 0,
+      "type": "integer",
+      "x-type": "int"
+    },
     "remotes.other-apps": {
       "default": true,
       "description": "Whether a remote can be another app built on the same engine, when it speaks the same protocol. Off, only this app.",
@@ -287,6 +295,7 @@
     "notifications.retention-days",
     "runs.failure-notifications",
     "mcp.connect",
+    "pings.port",
     "apps.keep-open",
     "remotes.other-apps",
     "update.auto",

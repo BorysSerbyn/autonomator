@@ -38,11 +38,10 @@ func newClockShowCmd(g group) *cobra.Command {
 				if err != nil {
 					return views.HookView{}, err
 				}
-				vs, err := hookViews(cmd, a, x)
-				if err != nil || len(vs) == 0 {
-					return views.HookView{}, cmp.Or(err, fmt.Errorf("%s isn't installed", x.Name()))
+				d, err := shownHook(cmd, a, x)
+				if err != nil {
+					return views.HookView{}, err
 				}
-				d := vs[0]
 				d.Source, d.GapList = x.Source(), gapList(cmd, a, x)
 				return d, nil
 			})
@@ -64,6 +63,9 @@ func printHook(out io.Writer, d views.HookView) {
 	fmt.Fprintf(out, "%s (%s)\n", d.Name, d.Path)
 	if d.On != nil {
 		fmt.Fprintf(out, "  runs      %s\n", d.When)
+	}
+	if d.PingURL != "" {
+		fmt.Fprintf(out, "  pinged at %s (%s passes on the job's exit code)\n", d.PingURL, d.PingURL+"?fail=$?")
 	}
 	fmt.Fprintf(out, "  enabled   %v\n  trusted   %v\n", d.Enabled, d.Trusted)
 	switch {

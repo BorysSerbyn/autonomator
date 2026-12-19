@@ -283,10 +283,14 @@ func (p *pass) add(rd readiness) {
 	}
 	h := rd.node.hook
 	p.given[h.Name] = true
-	p.clocked = append(p.clocked, clock.Hook{Name: h.Name, Trigger: h.Trigger().Trigger, On: on, Keep: rd.Config.gapWindow(), Parallel: !h.Queued()})
-	if hears := h.Trigger().On; on && hears != nil {
-		p.listening[hears.Stream] = append(p.listening[hears.Stream], rd.node)
+	c := clock.Hook{Name: h.Name, Trigger: h.Trigger().Trigger, On: on, Keep: rd.Config.gapWindow(), Parallel: !h.Queued()}
+	if hears := h.Trigger().On; hears != nil {
+		c.Hears = hears.Stream
+		if rd.listens() {
+			p.listening[hears.Stream] = append(p.listening[hears.Stream], rd.node)
+		}
 	}
+	p.clocked = append(p.clocked, c)
 }
 
 var owned sync.Map

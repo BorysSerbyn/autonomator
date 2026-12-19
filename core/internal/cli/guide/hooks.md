@@ -53,6 +53,7 @@ A stream prints JSON lines on stdout. An event:
 - `type` (required): what happened, in letters, digits and `.` `_` `:` `/` `-`: one of the types its `events` declares (an event of another type is dropped and logged). A hook listens for one of them, and the app shows its label ("When A meeting starts (from calendar)")
 - `at`: when it happened (RFC 3339; left out, when it was printed). A hook drops an event older than its staleness, e.g. one that happened while the computer slept
 - `data`: an object, anything the action needs
+- `to`: the name of the one hook it's for, when it's for one (left out, every hook listening hears it)
 - `{"cursor": "..."}`, a line of its own: where to carry on from. The last one printed is saved and given back in `$%{cursorEnv}` the next time it starts
 
 ## Streams
@@ -68,8 +69,16 @@ A stream prints JSON lines on stdout. An event:
 ## The app's events
 A hook can listen to `app-events`, a stream built into the app (`on: {stream: app-events, type: notification}`): `notification`, each notification the app gives, once (its `data` is the notification: `id`, `title`, `body`, `source`, `urgent`…), and `status`, each change of the app's health (`data`: `health` and `reasons`). There's nothing to add, trust or pause, `streams list` doesn't show it, and a hook added later hears only what comes after it.
 
+## A job's pings
+A hook can listen to `pings`, another stream built into the app (`on: {stream: pings}`), to hear from a job (a backup, a cron job): `ping` when it ran, `failed` when it says it failed. Each hook on it gets a URL of its own once the app has read it, `http://127.0.0.1:<port>/ping/<id>` (`%{command} automations show <name>` gives it; the port is this user's own, or the setting `pings.port`). The job requests it as it ends, with `?fail` at its end when it failed, or `?fail=$?` to pass on its exit code (`0` is a ping): `curl -fsS -m 10 --retry 3 "<url>?fail=$?" || true`, the `|| true` so a ping that can't get through doesn't fail the job. Only that hook hears it, and only while it listens (on, trusted, nothing keeping it from running): otherwise the ping gets a 404. The ID isn't in the hook's file, so a copy of the file for another job gets one of its own. The daemon takes pings on 127.0.0.1 alone; a job on another machine needs the port brought to it (`ssh -R`, a proxy on your own network).
+
+## Expecting events
+`expect` (`autonomator.expect` in a prompt) says when a hook's events should come: `schedule` (cron, local time) opens a window at each of its times, and `grace` (a duration) says how long each stays open. When a window closes with no event heard since it opened, the hook gets a `missed` event (`data`: the window's `from` and `until`), once, whatever its `on.type`; fire one by hand to try it (`"type": "missed"`). Windows count from when it's on. One that closed while the daemon was down or the computer slept gets its grace again from when it's back, so a job that runs late on waking is heard first, and only the latest of them can be missed. An event counts when the app has it: on a stream that polls, give a grace longer than its interval. It's part of what's trusted.
+
+A health check is the two together: the repository's `examples/health-check` is a program hook on `pings` expecting a ping each night, exiting 0 on `ping` and 1 on `failed` or `missed`. Copy it for each job, set its `expect` to the job's schedule, add it, and give the job its URL: its turning red, and well again, are the app's notifications.
+
 ## Hooks
-A hook's file is a routine's (`%{command} guide automations`, `%{command} guide programs`) with `on` (`autonomator.on` in a prompt) instead of `schedule`: a program hook's is `automation.yaml` too; an LLM hook has no `autonomator.parameters`, and may batch (`autonomator.batch: true`). Its settings (`hooks.<name>.<key>`, set in the file as `<key>` or `autonomator.<key>`):
+A hook's file is a routine's (`%{command} guide automations`, `%{command} guide programs`) with `on` (`autonomator.on` in a prompt) instead of `schedule`, and optionally `expect`: a program hook's is `automation.yaml` too; an LLM hook has no `autonomator.parameters`, and may batch (`autonomator.batch: true`). Its settings (`hooks.<name>.<key>`, set in the file as `<key>` or `autonomator.<key>`):
 %{table:eventSettings}
 
 - **A program hook** gets its event as one JSON object on stdin, `$%{triggerEnv}` (`event`, `catch-up` when a catch-up runs it again, or `manual` when fired by hand), `$%{forEnv}` (the event's time), and the rest of what a program gets (`%{command} guide programs`): its exit code, `$%{resultEnv}`, `$%{notifyEnv}` (the app's notifications about the run, a JSON object a line: `title`, `body`, `url`, `urgent`, `acknowledge`; e.g. `printf '%s\n' '{"title":"Review requested","url":"https://github.com/o/r/pull/7"}' >> "$%{notifyEnv}"`), `%{dryRunFlag}` on a dry run when it writes

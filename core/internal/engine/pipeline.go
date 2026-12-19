@@ -140,7 +140,16 @@ func (p *pipeline) heard(ctx context.Context, stream string, evs []occurrence.Ob
 		targets := p.listening[stream]
 		p.mu.Unlock()
 		for _, n := range targets {
-			if due, ok := n.action.Load().offer(p.a.graph.current(), ev, now); ok {
+			r := n.action.Load()
+			if !r.hears(ev) {
+				continue
+			}
+			if r.c.Expect.Set() {
+				if err := p.clock.Heard(n.name, r.c.Expect, ev.At); err != nil {
+					logf("%s: couldn't keep that it heard %s: %v", n.name, ev.ID, err)
+				}
+			}
+			if due, ok := r.offer(p.a.graph.current(), ev, now); ok {
 				p.disp.Submit(ctx, due)
 			}
 		}
@@ -149,8 +158,9 @@ func (p *pipeline) heard(ctx context.Context, stream string, evs []occurrence.Ob
 
 func (p *pipeline) ownHeard(ctx context.Context, stream string, evs []occurrence.Observed) {
 	for _, h := range p.a.graph.ownHooks() {
-		if t := h.Trigger(); t.On != nil && t.On.Stream == stream {
-			p.disp.Submit(ctx, dispatch.Due{Occurrence: occurrence.Of(h.Name, occurrence.OnEvent, evs...), Staleness: t.Staleness, Parallel: !h.Queued(), Batch: true, Newest: t.Newest})
+		reaching := slices.DeleteFunc(slices.Clone(evs), func(ev occurrence.Observed) bool { return !ev.Reaches(h.Name) })
+		if t := h.Trigger(); t.On != nil && t.On.Stream == stream && len(reaching) > 0 {
+			p.disp.Submit(ctx, dispatch.Due{Occurrence: occurrence.Of(h.Name, occurrence.OnEvent, reaching...), Staleness: t.Staleness, Parallel: !h.Queued(), Batch: true, Newest: t.Newest})
 		}
 	}
 }

@@ -36,6 +36,7 @@ type line struct {
 	Type   string         `json:"type"`
 	At     string         `json:"at"`
 	Data   map[string]any `json:"data"`
+	To     string         `json:"to"`
 	Cursor *string        `json:"cursor"`
 }
 
@@ -75,7 +76,7 @@ func ParseLine(raw []byte, now time.Time) (ev *occurrence.Observed, cursor *stri
 		return nil, nil, fmt.Errorf("not an event or a cursor (a JSON object with id and type, or cursor): %w", err)
 	}
 	if l.Cursor != nil {
-		if l.ID != nil || l.Type != "" || l.At != "" || l.Data != nil {
+		if l.ID != nil || l.Type != "" || l.At != "" || l.Data != nil || l.To != "" {
 			return nil, nil, errors.New("a cursor line has only cursor")
 		}
 		if len(*l.Cursor) > MaxCursor {
@@ -83,7 +84,7 @@ func ParseLine(raw []byte, now time.Time) (ev *occurrence.Observed, cursor *stri
 		}
 		return nil, l.Cursor, nil
 	}
-	e := occurrence.Observed{Type: l.Type, Data: l.Data, At: now}
+	e := occurrence.Observed{Type: l.Type, Data: l.Data, At: now, To: l.To}
 	if l.ID != nil {
 		e.ID = *l.ID
 	}

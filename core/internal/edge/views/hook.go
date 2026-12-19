@@ -15,7 +15,7 @@ func Hook(f engine.HookFacts, now time.Time) HookView {
 	onEvents := v.Section == edge.EventNouns
 	on := ""
 	if v.On != nil {
-		on = v.On.String()
+		on = onText(*v.On, v.Expect)
 	}
 	said := hookSays(hookWording{onEvents: onEvents, program: v.Program != nil, description: v.Description, schedule: v.ScheduleText, on: on, batch: v.Batch})
 	v.AccessTitle, v.FileTitle = said.accessTitle, said.fileTitle

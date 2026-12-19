@@ -307,3 +307,83 @@ func TestARestartMidRunDoesntRunItAgain(t *testing.T) {
 		t.Fatalf("a restart during the run: %q", again)
 	}
 }
+
+func TestAWindowThatClosesUnheardIsMissedOnce(t *testing.T) {
+	h := newHarness(t, "2026-11-18 02:30")
+	h.run = func(_ context.Context, name string, o occurrence.Actual, _ *time.Time) {
+		for _, ev := range o.Observed() {
+			h.events = append(h.events, name+" "+ev.Type+" "+ev.Data["from"].(string)[11:16]+"-"+ev.Data["until"].(string)[11:16]+" from "+ev.Stream)
+		}
+	}
+	backup := Hook{Name: "backup-check", Hears: "pings", On: true,
+		Trigger: occurrence.Trigger{Expect: occurrence.Expectation{Schedule: "0 3 * * *", Grace: time.Hour}}}
+	off := backup
+	off.On = false
+	ticking := func(from, to string, hooks ...Hook) string {
+		t.Helper()
+		h.events = nil
+		for h.now = at(t, from); !h.now.After(at(t, to)); h.now = h.now.Add(TickInterval) {
+			if err := h.c.Tick(context.Background(), hooks, h.now); err != nil {
+				t.Fatal(err)
+			}
+			h.d.Wait()
+		}
+		return strings.Join(h.events, "; ")
+	}
+	heard := func(when time.Time) {
+		t.Helper()
+		if err := h.c.Heard(backup.Name, backup.Trigger.Expect, when); err != nil {
+			t.Fatal(err)
+		}
+	}
+	const missed = "backup-check missed 03:00-04:00 from pings"
+
+	if got := ticking("2026-11-18 02:30", "2026-11-18 05:00", backup); got != missed {
+		t.Fatalf("closed unheard: %q", got)
+	}
+
+	ticking("2026-11-19 02:30", "2026-11-19 03:10", backup)
+	heard(at(t, "2026-11-19 03:10"))
+	heard(at(t, "2026-11-19 03:20"))
+	if got := ticking("2026-11-19 03:10", "2026-11-19 05:00", backup); got != "" {
+		t.Fatalf("heard within it: %q", got)
+	}
+
+	heard(at(t, "2026-11-20 02:59"))
+	if got := ticking("2026-11-20 02:30", "2026-11-20 05:00", backup); got != missed {
+		t.Fatalf("heard only before it opened: %q", got)
+	}
+
+	ticking("2026-11-21 02:30", "2026-11-21 04:00", backup)
+	heard(at(t, "2026-11-21 04:00").Add(-time.Second))
+	if got := ticking("2026-11-21 04:00", "2026-11-21 05:00", backup); got != "" {
+		t.Fatalf("heard as the clock looked: %q", got)
+	}
+
+	ticking("2026-11-22 01:00", "2026-11-22 02:00", backup)
+	if got := ticking("2026-11-22 08:00", "2026-11-22 08:30", backup); got != "" {
+		t.Fatalf("slept through it, judged at once on waking: %q", got)
+	}
+	heard(at(t, "2026-11-22 08:30"))
+	if got := ticking("2026-11-22 08:30", "2026-11-22 10:00", backup); got != "" {
+		t.Fatalf("slept through it, the job pinged on waking: %q", got)
+	}
+
+	if got := ticking("2026-11-25 08:00", "2026-11-25 10:00", backup); got != missed {
+		t.Fatalf("days away, the latest alone, after its grace again: %q", got)
+	}
+
+	ticking("2026-11-26 02:00", "2026-11-26 03:30", off)
+	if got := ticking("2026-11-26 03:30", "2026-11-26 05:00", backup); got != "" {
+		t.Fatalf("turned on inside its window: %q", got)
+	}
+	if got := ticking("2026-11-27 02:30", "2026-11-27 05:00", backup); got != missed {
+		t.Fatalf("the next one counts: %q", got)
+	}
+
+	ticking("2026-11-28 02:30", "2026-11-28 03:30", backup)
+	ticking("2026-11-28 03:30", "2026-11-28 03:31")
+	if got := ticking("2026-11-28 03:31", "2026-11-28 05:00", backup); got != "" {
+		t.Fatalf("deleted and added again inside its window: %q", got)
+	}
+}

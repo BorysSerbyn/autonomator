@@ -54,7 +54,7 @@ type Definition struct {
 	Version, Changes string
 }
 
-var TriggerKeys = []string{"on", "batch"}
+var TriggerKeys = []string{"on", "expect", "batch"}
 
 type Field struct {
 	Name        string
@@ -241,18 +241,19 @@ func parseSource(path, name string, raw []byte) (Definition, error) {
 			for name, section := range entries {
 				plugins[name] = section
 			}
-		case ns == Namespace+".on":
-			on := map[string]any{}
+		case ns == Namespace+".on" || ns == Namespace+".expect":
+			key := strings.TrimPrefix(ns, Namespace+".")
+			section := map[string]any{}
 			for field, v := range entries {
-				on[field] = v
+				section[field] = v
 			}
-			if _, dup := ext["on"]; dup {
-				return Definition{}, fmt.Errorf("%s.on is written twice", Namespace)
+			if _, dup := ext[key]; dup {
+				return Definition{}, fmt.Errorf("%s is written twice", ns)
 			}
 			if ext == nil {
 				ext = map[string]any{}
 			}
-			ext["on"] = on
+			ext[key] = section
 		case strings.HasPrefix(ns, Namespace+"."):
 			for field := range entries {
 				return Definition{}, fmt.Errorf("%s.* fields: unknown field %q", Namespace, strings.TrimPrefix(ns, Namespace+".")+"."+field)

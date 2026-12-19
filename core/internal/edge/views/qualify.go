@@ -22,7 +22,7 @@ func (v *HookView) Qualify(o Origin) {
 	for i := range v.GapList {
 		o.Of(&v.GapList[i].Run)
 	}
-	v.Path, v.Folder = "", ""
+	v.Path, v.Folder, v.PingURL = "", "", ""
 	v.Remote, v.RemoteState = o.From()
 	v.Actions = o.Actions(local, v.Actions)
 	for i := range v.Dependencies {

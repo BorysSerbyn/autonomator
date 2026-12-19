@@ -43,6 +43,11 @@ func (rd readiness) broken() bool { return rd.node.def.Load().broken != nil }
 
 func (rd readiness) runs() bool { return len(rd.untrusted) == 0 && len(rd.blocked) == 0 }
 
+func (rd readiness) listens() bool {
+	on, ok := rd.given()
+	return on && ok
+}
+
 func (rd readiness) given() (on, ok bool) {
 	c := rd.Config
 	stalled := c.Schedule != "" && c.Enabled && len(rd.blocked) > 0
@@ -133,6 +138,10 @@ func (n *automation) define(g *graph) {
 	} else {
 		def.action = g.nodes(x.action.dependencies(a))
 		def.checks = x.problems(a, needsOf(def.action), def.config)
+		var unkept *problem.Problem
+		if def.pingID, unkept = a.pingID(x); unkept != nil {
+			def.checks = append(def.checks, *unkept)
+		}
 		n.swap(x, def.config)
 	}
 	n.def.Store(def)
@@ -165,6 +174,7 @@ type automationDef struct {
 	broken  *problem.Problem
 	checks  []problem.Problem
 	action  []edge
+	pingID  string
 }
 
 func (g *graph) newAutomation(name string) *automation {

@@ -2,6 +2,7 @@ package engine
 
 import (
 	"context"
+	"errors"
 	"path/filepath"
 	"strings"
 
@@ -74,7 +75,9 @@ func (s *hookStore) add(a *App, w userfiles.Writers, name, from string, replace 
 
 func (s *hookStore) node(g *graph, name string) owner { return g.newAutomation(name) }
 
-func (s *hookStore) forget(a *App, name string) error { return a.Memories().Forget(name) }
+func (s *hookStore) forget(a *App, name string) error {
+	return errors.Join(a.Memories().Forget(name), a.deleteSecrets([]string{pingKey(name)}))
+}
 
 func (s *hookStore) deleted(a *App, name string) said.Text {
 	st, path, _ := a.stored(name)
@@ -124,7 +127,7 @@ func (s *hookStore) Read(t *templates.Template, path, text string) error {
 	t.Model = r.Prompt != nil
 	if r.On != nil {
 		t.On = r.On.Type
-		if !builtIn(r.On.Stream) {
+		if _, ok := builtIn(r.On.Stream); !ok {
 			t.Brings(Streams.Noun(), r.On.Stream)
 		}
 	}
