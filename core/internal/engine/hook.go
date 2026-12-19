@@ -12,6 +12,7 @@ import (
 	"github.com/BorysSerbyn/autonomator/core/internal/occurrence"
 	"github.com/BorysSerbyn/autonomator/core/internal/runstatus"
 	"github.com/BorysSerbyn/autonomator/core/internal/said"
+	"github.com/BorysSerbyn/autonomator/core/internal/words"
 )
 
 type Hook struct {
@@ -129,6 +130,16 @@ func failedRun(h *Hook, severity problem.Severity) []problem.Problem {
 		return []problem.Problem{{What: said.T("can't " + h.Name + ": " + run.Reason), Severity: severity}}
 	}
 	return nil
+}
+
+func taskOutcome(started, finished time.Time, err error) runstatus.Run {
+	run := runstatus.Run{StartedAt: started, FinishedAt: &finished, Outcome: runstatus.OutcomeSuccess}
+	if err != nil {
+		run.Outcome = runstatus.OutcomeFailed
+		run.Reason, run.ReasonSays = said.FromErr(err)
+		run.Reason = words.Clip(run.Reason, words.LineCap)
+	}
+	return run
 }
 
 func onStream(stream string) Trigger {

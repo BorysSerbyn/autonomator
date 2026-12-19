@@ -394,21 +394,6 @@ func (c *dismissedStreamError) Apply(g *graph) error {
 
 func (a *App) DismissStreamError(name string) error { return a.change(&dismissedStreamError{name}) }
 
-func readAppRunning(ctx context.Context, a *App, o *ExternalApp) error {
-	streams := a.graph.neededRunning(o)
-	d, err := a.FindExternalApp(o.name)
-	if err != nil || !streams && !a.keptOpen(o) || len(a.heldBy(o.name)) > 0 || a.appScriptsTrusted(d) != nil {
-		o.running.Store(nil)
-		return nil
-	}
-	running, err := a.running.Check(ctx, d)
-	if err != nil {
-		return err
-	}
-	o.running.Store(&appRunning{running: running, streamsNeed: streams})
-	return nil
-}
-
 func (g *graph) neededRunning(o *ExternalApp) bool {
 	return slices.ContainsFunc(installed[*Stream](g), func(s *Stream) bool {
 		return slices.ContainsFunc(needsBelow(s), func(n need) bool { return n.edge == edge{o, false} })

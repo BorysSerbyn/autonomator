@@ -3,6 +3,7 @@ package engine
 import (
 	"context"
 	"fmt"
+	"slices"
 	"strings"
 )
 
@@ -47,4 +48,21 @@ func (a *App) openPluginApps(ctx context.Context, plugin string) error {
 		release()
 	}
 	return nil
+}
+
+func (n *automation) isOn() bool {
+	if n.def.Load() == nil {
+		return false
+	}
+	rd := n.assess()
+	return !rd.broken() && rd.Config.Enabled && len(rd.untrusted) == 0
+}
+
+func (a *App) keptOpen(e *ExternalApp) bool {
+	if vals, err := a.Settings(); err != nil || !vals.Bool("apps.keep-open") {
+		return false
+	}
+	return slices.ContainsFunc(installed[*automation](a.graph), func(n *automation) bool {
+		return n.isOn() && slices.ContainsFunc(needsBelow(n), func(nd need) bool { return nd.edge == edge{e, false} })
+	})
 }

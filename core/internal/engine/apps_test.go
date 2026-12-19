@@ -184,7 +184,7 @@ func TestWhatKeepsAnAppFromOpening(t *testing.T) {
 	}
 	about := func() problem.Problem {
 		t.Helper()
-		if err := readAppRunning(context.Background(), a, a.graph.externalApp("cal-app")); err != nil {
+		if err := readApp(context.Background(), a, a.graph.externalApp("cal-app")); err != nil {
 			t.Fatal(err)
 		}
 		ps := a.Assess(hook).Problems()

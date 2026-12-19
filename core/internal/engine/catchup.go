@@ -162,21 +162,21 @@ type CaughtUp struct {
 func (a *App) CatchUp(ctx context.Context, x *Automation, run func(ctx context.Context, occ occurrence.Actual) error) (CaughtUp, error) {
 	name := x.Name()
 	started := time.Now()
-	take, _, err := a.CatchUpPlan(x, nil, started)
-	if err != nil {
-		return CaughtUp{}, err
-	}
-	res := CaughtUp{Taken: len(take), Left: len(take)}
 	show := func(c *runstatus.CatchingUp) {
 		if err := a.change(&catchingUp{Name: name, CatchingUp: c}); err != nil {
 			logf("%s: could not record the catch-up: %v", name, err)
 		}
 	}
+	defer show(nil)
+	take, _, err := a.CatchUpPlan(x, nil, started)
+	if err != nil {
+		return CaughtUp{}, err
+	}
+	res := CaughtUp{Taken: len(take), Left: len(take)}
 	progress := func() {
 		show(&runstatus.CatchingUp{StartedAt: started, Done: res.Done, Failed: res.Failed, Left: res.Left})
 	}
 	progress()
-	defer show(nil)
 	for _, g := range take {
 		if ctx.Err() != nil {
 			break

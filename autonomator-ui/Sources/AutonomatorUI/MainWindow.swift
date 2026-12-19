@@ -398,6 +398,7 @@ func iconSymbol(_ icon: String) -> String {
     case "window": "macwindow"
     case "server": "server.rack"
     case "link": "link"
+    case "history": "clock.arrow.circlepath"
     default: "circle"
     }
 }

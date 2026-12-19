@@ -75,6 +75,8 @@ func graphIcon(name string) fyne.Resource {
 		return theme.ComputerIcon()
 	case "link":
 		return linkIcon
+	case "history":
+		return theme.HistoryIcon()
 	}
 	return circleIcon
 }

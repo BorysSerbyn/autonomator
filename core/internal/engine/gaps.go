@@ -11,6 +11,7 @@ import (
 
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/clock"
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/gaps"
+	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/statustree"
 	"github.com/BorysSerbyn/autonomator/core/internal/history"
 	"github.com/BorysSerbyn/autonomator/core/internal/occurrence"
 	"github.com/BorysSerbyn/autonomator/core/internal/runstatus"
@@ -302,6 +303,26 @@ func (g *graph) changeGaps(name string, change func(open *gaps.Open)) error {
 
 func (a *App) CatchingUp(name string, c *runstatus.CatchingUp) error {
 	return a.change(&catchingUp{Name: name, CatchingUp: c})
+}
+
+type catchUpRequested struct {
+	Name string
+	At   time.Time
+}
+
+func (c *catchUpRequested) Apply(g *graph) error {
+	n, err := g.automationNamed(c.Name)
+	if err == nil && n.catchingUp.Load() == nil {
+		n.catchingUp.Store(&runstatus.CatchingUp{StartedAt: c.At})
+	}
+	return err
+}
+
+func (c *catchUpRequested) changed(g *graph) []statustree.Node {
+	if n, err := g.automationNamed(c.Name); err == nil {
+		return []statustree.Node{n}
+	}
+	return nil
 }
 
 type catchingUp struct {

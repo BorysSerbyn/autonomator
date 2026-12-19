@@ -30,7 +30,7 @@ var graphWords = map[runstatus.Kind]runstatus.GraphKind{
 	runstatus.KindRemote:        {Title: "Remote", Icon: edge.IconServer},
 	runstatus.KindMCPConnection: {Title: "MCP connection", Icon: edge.IconLink},
 	runstatus.KindUpdate:        {Title: "Update", Icon: edge.IconGear},
-	runstatus.KindHistory:       {Title: "Run history", Icon: edge.IconClock},
+	runstatus.KindHistory:       {Title: "Run history", Icon: edge.IconHistory},
 }
 
 func graphKind(n runstatus.Node) runstatus.GraphKind {

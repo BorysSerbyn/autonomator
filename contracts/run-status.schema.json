@@ -100,7 +100,8 @@
             "lock",
             "window",
             "server",
-            "link"
+            "link",
+            "history"
           ],
           "description": "Icon names the symbol the kind's nodes are drawn as; each frontend maps\nit, one to one, to a symbol of its own."
         },
@@ -374,7 +375,8 @@
             "lock",
             "window",
             "server",
-            "link"
+            "link",
+            "history"
           ],
           "description": "Icon names the symbol the kind's nodes are drawn as; each frontend maps\nit, one to one, to a symbol of its own."
         },

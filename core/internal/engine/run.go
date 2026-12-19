@@ -253,22 +253,16 @@ func archive(a *App, e history.Entry, res *RunResult) {
 }
 
 func runOutcome(started, finished time.Time, res *RunResult, runErr error) runstatus.Run {
-	run := runstatus.Run{StartedAt: started, FinishedAt: &finished, Outcome: runstatus.OutcomeSuccess}
+	run := taskOutcome(started, finished, runErr)
 	var unmet unmetError
 	switch {
 	case errors.As(runErr, &unmet):
 		run.Outcome = unmet.outcome
-		run.Reason, run.ReasonSays = said.FromErr(runErr)
 	case errors.Is(runErr, mcp.ErrNeedsReauth):
 		run.Outcome = runstatus.OutcomeNeedsReauth
-		run.Reason, run.ReasonSays = said.FromErr(runErr)
-	case runErr != nil:
-		run.Outcome = runstatus.OutcomeFailed
-		run.Reason, run.ReasonSays = said.FromErr(runErr)
-	case res != nil:
-		run.Reason = res.Note
+	case runErr == nil && res != nil:
+		run.Reason = words.Clip(res.Note, words.LineCap)
 	}
-	run.Reason = words.Clip(run.Reason, words.LineCap)
 	return run
 }
 
@@ -334,13 +328,3 @@ func (c *ranRun) Apply(g *graph) error {
 func (a *App) Ran(name string, run runstatus.Run) error {
 	return a.change(&ranRun{Name: name, Run: run})
 }
-
-type task func(ctx context.Context, a *App) error
-
-func (t task) Run(ctx context.Context, a *App, _ dispatch.Due, note func(runstatus.Run)) {
-	started := time.Now()
-	err := t(ctx, a)
-	note(runOutcome(started, time.Now(), nil, err))
-}
-
-func (task) Missed(*App, dispatch.Due, time.Duration) {}

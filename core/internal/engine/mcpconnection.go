@@ -29,7 +29,7 @@ const readingMCPConnection = "check the MCP connection"
 
 func newMCPConnection() *mcpConnection {
 	n := &mcpConnection{}
-	n.connects = newReactor("connect the MCP server", readingMCPConnection, task(n.connect))
+	n.connects = newStateReactor("connect the MCP server", n, n.connect)
 	return n
 }
 
@@ -50,26 +50,38 @@ func (n *mcpConnection) Problems() []problem.Problem {
 
 func (n *mcpConnection) read(ctx context.Context, a *App) error {
 	why, err := a.mcpMissing(ctx)
-	if err == nil {
-		n.missing.Store(&why)
+	if err != nil {
+		return err
 	}
-	return err
+	return a.change(&mcpConnectionRead{Missing: why})
 }
 
-func (n *mcpConnection) connect(ctx context.Context, a *App) error {
+type mcpConnectionRead struct{ Missing string }
+
+func (c *mcpConnectionRead) Apply(g *graph) error {
+	g.mcpConnection().missing.Store(&c.Missing)
+	return nil
+}
+
+func (c *mcpConnectionRead) changed(g *graph) []statustree.Node {
+	return []statustree.Node{g.mcpConnection()}
+}
+
+func (n *mcpConnection) connect(ctx context.Context, a *App) (bool, error) {
 	if why := n.missing.Load(); why == nil || *why == "" {
-		return nil
+		return false, nil
 	}
 	if _, _, err := a.ConnectMCP(ctx); err != nil {
-		return err
+		return true, err
 	}
-	if err := n.read(ctx, a); err != nil {
-		return err
+	why, err := a.mcpMissing(ctx)
+	if err == nil && why != "" {
+		err = errors.New(why)
 	}
-	if why := *n.missing.Load(); why != "" {
-		return errors.New(why)
+	if err != nil {
+		return true, err
 	}
-	return nil
+	return true, a.change(&mcpConnectionRead{})
 }
 
 func (a *App) mcpMissing(ctx context.Context) (string, error) {

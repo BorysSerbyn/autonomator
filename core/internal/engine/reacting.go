@@ -25,12 +25,6 @@ func (g *graph) reacting(statuses streams.Lines) *graph {
 	return g
 }
 
-func newReactor(name, hears string, action Runner) *Hook {
-	t := onStream(hears)
-	t.Newest = true
-	return newHook(name, t, action, false)
-}
-
 const failureNotificationsSetting = "runs.failure-notifications"
 
 func (g *graph) holdReactors() {

@@ -2544,6 +2544,7 @@ components:
             - window
             - server
             - link
+            - history
           type: string
         label:
           description: |-
@@ -2797,6 +2798,7 @@ components:
             - window
             - server
             - link
+            - history
           type: string
         title:
           description: Title names the kind ("Routine", "Sign-in").

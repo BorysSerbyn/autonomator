@@ -176,10 +176,12 @@ type automationDef struct {
 	pingID  string
 }
 
-var catchUpOf func(name string) Runner
+var catchingUpAs func(n *automation) reaction
 
 func (g *graph) newAutomation(name string) *automation {
-	return &automation{name: name, hook: &Hook{Name: name}, catchUp: newHook("catch up "+name, Trigger{}, catchUpOf(name), false), notes: &g.top().coreNotes}
+	n := &automation{name: name, hook: &Hook{Name: name}, notes: &g.top().coreNotes}
+	n.catchUp = newStateReactor("catch up "+name, n, catchingUpAs(n))
+	return n
 }
 
 func readClock(_ context.Context, a *App) error {

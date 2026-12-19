@@ -24,6 +24,8 @@ const readingRelease = "read the latest release"
 
 type releaseRead struct{ update.Reading }
 
+func (c *releaseRead) changed(g *graph) []statustree.Node { return []statustree.Node{g.appUpdate()} }
+
 func (c *releaseRead) Apply(g *graph) error {
 	n := g.appUpdate()
 	if was := n.release.Load(); c.Error != "" && was != nil {
@@ -50,17 +52,17 @@ func readRelease(ctx context.Context, a *App) error {
 	return readLatestRelease(ctx, a)
 }
 
-func installUpdate(_ context.Context, a *App) error {
+func installUpdate(_ context.Context, a *App) (bool, error) {
 	_, plan, err := a.graph.updates(time.Now())
 	if plan.Install == "" {
-		return err
+		return err != nil, err
 	}
 	logf("update: installing %s automatically (this is %s)", plan.Install, product.Version)
 	if err := a.StartDetachedUpdate(plan.Install, true); err != nil {
 		a.recordUpdate("Couldn't update to "+plan.Install, err.Error()+"\n"+product.Name+" "+product.Version+" keeps working.")
-		return err
+		return true, err
 	}
-	return nil
+	return true, nil
 }
 
 type updateAsked struct{}
@@ -84,7 +86,9 @@ type appUpdate struct {
 }
 
 func newAppUpdate() *appUpdate {
-	return &appUpdate{installs: newReactor("install updates", readingUpdate, task(installUpdate))}
+	n := &appUpdate{}
+	n.installs = newStateReactor("install updates", n, installUpdate)
+	return n
 }
 
 func (g *graph) appUpdate() *appUpdate {
@@ -94,7 +98,7 @@ func (g *graph) appUpdate() *appUpdate {
 
 func (*appUpdate) Name() string             { return "" }
 func (*appUpdate) Kind() runstatus.Kind     { return runstatus.KindUpdate }
-func (*appUpdate) Target() runstatus.Target { return runstatus.Target{Action: "show-app"} }
+func (*appUpdate) Target() runstatus.Target { return runstatus.Target{Action: "show-updates"} }
 func (*appUpdate) Below() []statustree.Node { return nil }
 func (*appUpdate) Notifies() bool           { return false }
 func (n *appUpdate) ownHooks() []*Hook      { return []*Hook{n.installs} }
@@ -111,11 +115,20 @@ func (n *appUpdate) Problems() []problem.Problem {
 
 func readUpdate(_ context.Context, a *App) error {
 	attempt, err := a.readAttempt()
-	if err == nil {
-		a.graph.appUpdate().attempt.Store(&attempt)
+	if err != nil {
+		return err
 	}
-	return err
+	return a.change(&updateRead{Attempt: attempt})
 }
+
+type updateRead struct{ Attempt update.Attempt }
+
+func (c *updateRead) Apply(g *graph) error {
+	g.appUpdate().attempt.Store(&c.Attempt)
+	return nil
+}
+
+func (c *updateRead) changed(g *graph) []statustree.Node { return []statustree.Node{g.appUpdate()} }
 
 func watchingUpdate(l Layout) streams.Run {
 	return ownStream("watch the update", watching(l.UpdateProgress()))

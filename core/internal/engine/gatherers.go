@@ -60,7 +60,7 @@ func (g *graph) gathering(l Layout, load func() error) *graph {
 		newGatherer(newHook(readingWakes, onStream(wakes.Stream.Name), wakeHeard{}, false)),
 		newGatherer(every(checkingSignIns, time.Minute, &kindCheck[*SignIn]{nodes: func() []*SignIn { return allKept[*SignIn](g) }, check: readSignIn})),
 		newGatherer(every(checkingPermissions, time.Minute, task(func(context.Context, *App) error { g.checkPermissions(); return nil }))),
-		newGatherer(every(checkingApps, appsEvery, &kindCheck[*ExternalApp]{nodes: func() []*ExternalApp { return allKept[*ExternalApp](g) }, check: readAppRunning})),
+		newGatherer(every(checkingApps, appsEvery, &kindCheck[*ExternalApp]{nodes: func() []*ExternalApp { return allKept[*ExternalApp](g) }, check: readApp})),
 		newGatherer(newHook(offeringTools, onStream(checkingMCPServers), task(readOfferedTools), false)),
 		newGatherer(every(checkingMCPServers, time.Minute, &kindCheck[*Plugin]{nodes: func() []*Plugin { return allKept[*Plugin](g) }, check: reachPlugin, kept: reachKept})),
 		newGatherer(every(readingStreams, clock.TickInterval, task(readStreams))),
@@ -140,4 +140,17 @@ func (gt *kindCheck[T]) gather(ctx context.Context, a *App, scheduled bool, only
 		return errors.New(strings.Join(couldnt, "; "))
 	}
 	return nil
+}
+
+func readApp(ctx context.Context, a *App, o *ExternalApp) error {
+	r := &appReading{KeptOpen: a.keptOpen(o), StreamsNeed: a.graph.neededRunning(o)}
+	d, err := a.FindExternalApp(o.name)
+	if err == nil && (r.KeptOpen || r.StreamsNeed) && len(a.heldBy(o.name)) == 0 && a.appScriptsTrusted(d) == nil {
+		running, err := a.running.Check(ctx, d)
+		if err != nil {
+			return err
+		}
+		r.Running = &running
+	}
+	return a.change(&appRead{Name: o.name, Reading: r})
 }

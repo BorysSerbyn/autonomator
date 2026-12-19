@@ -64,10 +64,11 @@ func (a *App) Daemon(ctx context.Context, beside ...Beside) error {
 	a.recordInterrupted()
 
 	d.pl = newPipeline(ctx, a)
-	live.onEachChange(func() {
+	live.onEachChange(func(changed []string) {
 		if _, err := d.judged.judge(); err != nil {
 			logf("run status: %v", err)
 		}
+		d.pl.heardChanges(ctx, changed)
 		d.pl.wake.poke()
 	}, func(ctx context.Context) error {
 		_, err := d.changed(ctx)

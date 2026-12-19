@@ -18,8 +18,8 @@ func (d *daemon) requestPermission(ctx context.Context, name string) (Permission
 	}
 	ok, why := canRequestPermission(name)
 	p, asked := d.live.permission(name), time.Now()
-	if !d.pl.disp.Busy(p.asking.Name) {
-		d.pl.runNow(ctx, p.asking)
+	if err := d.live.apply(&permissionAsked{Name: name, At: &asked}); err != nil {
+		return PermissionRequestFacts{}, err
 	}
 	settle, cancel := context.WithTimeout(ctx, requestSettle)
 	defer cancel()

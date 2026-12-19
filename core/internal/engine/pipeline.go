@@ -164,6 +164,14 @@ func (p *pipeline) ownHeard(ctx context.Context, stream string, evs []occurrence
 	}
 }
 
+func (p *pipeline) heardChanges(ctx context.Context, keys []string) {
+	now := time.Now()
+	for _, key := range keys {
+		stream := changesTo(key)
+		p.ownHeard(ctx, stream, []occurrence.Observed{{ID: now.Format(time.RFC3339Nano), Type: "changed", At: now, Stream: stream}})
+	}
+}
+
 func (p *pipeline) run(ctx context.Context, d dispatch.Due) {
 	name := d.Hook()
 	h := p.hook(name)

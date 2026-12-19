@@ -7,6 +7,7 @@ import (
 	"slices"
 	"strings"
 
+	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/statustree"
 	"github.com/BorysSerbyn/autonomator/core/internal/said"
 
 	"github.com/BorysSerbyn/autonomator/core/internal/apps"
@@ -159,6 +160,10 @@ type closedApp struct {
 type appClosed struct {
 	Name   string
 	Closed *closedApp
+}
+
+func (c *appClosed) changed(g *graph) []statustree.Node {
+	return []statustree.Node{g.externalApp(c.Name)}
 }
 
 func (c *appClosed) Apply(g *graph) error {

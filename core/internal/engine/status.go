@@ -66,15 +66,14 @@ func (g *graph) tops() (whole, own *topNode) {
 	return whole, own
 }
 
+var appsOwn func(g *graph) []statustree.Node
+
 func (g *graph) ownNodes() []statustree.Node {
 	var out []statustree.Node
 	for _, n := range g.top().gatherers {
 		out = append(out, n)
 	}
-	for _, n := range installed[*statusReactor](g) {
-		out = append(out, n)
-	}
-	return append(out, g.appUpdate(), g.mcpConnection(), g.runHistory())
+	return append(out, appsOwn(g)...)
 }
 
 func (g *graph) status(now time.Time, v StatusQuery) (*runstatus.Status, error) {

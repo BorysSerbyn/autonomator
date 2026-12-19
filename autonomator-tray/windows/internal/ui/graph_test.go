@@ -198,19 +198,19 @@ func TestPointingAtAKindInTheLegendFadesTheOthers(t *testing.T) {
 
 func TestClickingANodeOpensWhatItsAbout(t *testing.T) {
 	s := showGraph(t, fyne.NewSize(900, 700))
-	for _, label := range []string{"Stream · cal", "Autonomator", "Routine · backup", "Chore · prune history"} {
+	for _, label := range []string{"Stream · cal", "Autonomator", "Routine · backup", "Run history"} {
 		test.TapCanvas(s.w.Canvas(), s.node(label))
 	}
 	want := []tray.Window{{Kind: tray.StreamWindow, Name: "cal"}, {Kind: tray.AutomationWindow, Name: "backup", Review: true}}
 	if !slices.Equal(s.opened, want) {
-		t.Fatalf("clicking cal, the app, backup and a chore opened %+v", s.opened)
+		t.Fatalf("clicking cal, the app, backup and the run history opened %+v", s.opened)
 	}
 }
 
 func TestTheGraphStartsReadableZoomsMovesAndFitsTheWhole(t *testing.T) {
 	s := showGraph(t, fyne.NewSize(600, 600))
 	head, clock := s.node("Autonomator"), s.node("Gatherer · read the clock")
-	for _, label := range []string{"Hook · meet", "Reactor · log status changes"} {
+	for _, label := range []string{"Hook · meet", "Status reactor · log status changes"} {
 		if _, shown := s.find(label); shown {
 			t.Fatalf("the wide tree starts small enough to show %s, at either end", label)
 		}
@@ -231,7 +231,7 @@ func TestTheGraphStartsReadableZoomsMovesAndFitsTheWhole(t *testing.T) {
 		t.Fatalf("dragging moved the app from %v to %v", head, moved)
 	}
 	test.Tap(s.button(theme.ZoomFitIcon()))
-	for _, label := range []string{"Hook · meet", "Reactor · log status changes"} {
+	for _, label := range []string{"Hook · meet", "Status reactor · log status changes"} {
 		if _, shown := s.find(label); !shown {
 			t.Fatalf("fitting doesn't show the whole drawing: not %s", label)
 		}

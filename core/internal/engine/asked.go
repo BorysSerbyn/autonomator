@@ -9,7 +9,6 @@ import (
 	"strings"
 	"time"
 
-	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/dispatch"
 	"github.com/BorysSerbyn/autonomator/core/internal/occurrence"
 	"github.com/BorysSerbyn/autonomator/core/internal/runstatus"
 	"github.com/BorysSerbyn/autonomator/core/internal/said"
@@ -96,31 +95,31 @@ func (p *pipeline) catchUp(name string, backfill []time.Time) error {
 	if err != nil {
 		return err
 	}
-	if p.disp.Busy(n.catchUp.Name) {
+	if n.catchingUp.Load() != nil {
 		return errCatchingUp(name)
 	}
 	if err := a.addBackfilled(x, backfill); err != nil {
 		return err
 	}
-	p.runNow(p.ctx, n.catchUp)
-	return nil
+	return a.change(&catchUpRequested{Name: name, At: time.Now()})
 }
 
-type catchUpAction struct{ name string }
-
-func (c catchUpAction) Run(ctx context.Context, a *App, _ dispatch.Due, note func(runstatus.Run)) {
-	started := time.Now()
-	x, err := a.Runnable(c.name)
-	if err == nil {
+func catchUpOf(n *automation) reaction {
+	return func(ctx context.Context, a *App) (bool, error) {
+		if n.catchingUp.Load() == nil {
+			return false, nil
+		}
+		x, err := a.Runnable(n.name)
+		if err != nil {
+			return true, errors.Join(err, a.change(&catchingUp{Name: n.name}))
+		}
 		_, err = a.CatchUp(ctx, x, func(ctx context.Context, occ occurrence.Actual) error {
 			_, err := requested[*RunResult](ctx, a, &gapRunAct{x, occ}, io.Discard)
 			return err
 		})
+		return true, err
 	}
-	note(runOutcome(started, time.Now(), nil, err))
 }
-
-func (catchUpAction) Missed(*App, dispatch.Due, time.Duration) {}
 
 type gapRunAct struct {
 	x   *Automation
