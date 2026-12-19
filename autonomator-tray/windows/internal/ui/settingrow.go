@@ -1,15 +1,12 @@
 package ui
 
 import (
-	"context"
-
 	"fyne.io/fyne/v2"
 	"fyne.io/fyne/v2/container"
 	"fyne.io/fyne/v2/dialog"
 	"fyne.io/fyne/v2/theme"
 	"fyne.io/fyne/v2/widget"
 
-	"github.com/BorysSerbyn/autonomator/autonomator-tray/internal/cli"
 	"github.com/BorysSerbyn/autonomator/autonomator-tray/internal/contract"
 )
 
@@ -20,20 +17,6 @@ func Background(work func() func()) {
 		apply := work()
 		fyne.Do(apply)
 	}()
-}
-
-type Follow func(ctx context.Context, detail string, on func(*contract.RunStatus))
-
-func Following(c cli.CLI) Follow {
-	return func(ctx context.Context, detail string, on func(*contract.RunStatus)) {
-		go c.Follow(ctx, detail, func(s *contract.RunStatus) {
-			fyne.Do(func() {
-				if ctx.Err() == nil {
-					on(s)
-				}
-			})
-		})
-	}
 }
 
 func settingRow(win fyne.Window, s contract.SettingState, label, problem string, busy bool, set func(string), reset func()) fyne.CanvasObject {

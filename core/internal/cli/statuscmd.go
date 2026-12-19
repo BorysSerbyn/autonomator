@@ -73,6 +73,7 @@ func newStatusCmd() *cobra.Command {
 	cmd.Flags().BoolVar(&check, "check", false, "check everything again first, and fail if a problem is an error")
 	cmd.Flags().StringVar(&detail, "detail", string(runstatus.DetailProblems), "how much to show: line, problems, all or graph")
 	hideFromMCP(cmd, "watch")
+	offerToMCP(cmd, "detail", string(runstatus.DetailLine), string(runstatus.DetailProblems), string(runstatus.DetailAll))
 	jsonFlag(cmd.Flags(), runstatus.Status{})
 	return mcpTool(cmd)
 }

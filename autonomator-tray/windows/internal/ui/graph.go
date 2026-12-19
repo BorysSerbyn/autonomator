@@ -6,6 +6,7 @@ import (
 	"fyne.io/fyne/v2"
 	"fyne.io/fyne/v2/canvas"
 	"fyne.io/fyne/v2/container"
+	"fyne.io/fyne/v2/driver/desktop"
 	"fyne.io/fyne/v2/layout"
 	"fyne.io/fyne/v2/theme"
 	"fyne.io/fyne/v2/widget"
@@ -14,16 +15,17 @@ import (
 	"github.com/BorysSerbyn/autonomator/autonomator-tray/internal/tray"
 )
 
-const graphDetail = "graph"
+const (
+	graphDetail = "graph"
+	noticeWidth = 420
+)
 
 type Graph struct {
-	follow  Follow
-	show    func(tray.Window)
-	openURL func(string) error
-	stop    context.CancelFunc
+	follow Follow
+	show   func(tray.Window)
+	stop   context.CancelFunc
+	heard  bool
 
-	status  *contract.RunStatus
-	waiting bool
 	view    *graphView
 	legend  *fyne.Container
 	notice  *fyne.Container
@@ -31,8 +33,8 @@ type Graph struct {
 }
 
 func NewGraph(follow Follow, show func(tray.Window)) *Graph {
-	g := &Graph{follow: follow, show: show, openURL: openURL, waiting: true, legend: container.NewVBox(), notice: container.NewStack()}
-	g.view = newGraphView(g.open)
+	g := &Graph{follow: follow, show: show, legend: container.NewVBox(), notice: container.NewStack()}
+	g.view = newGraphView(func(t contract.RunStatusTarget) { g.show(tray.Target(t).Window) })
 	zoom := func(icon fyne.Resource, do func()) *widget.Button {
 		b := widget.NewButtonWithIcon("", icon, do)
 		b.Importance = widget.LowImportance
@@ -40,13 +42,13 @@ func NewGraph(follow Follow, show func(tray.Window)) *Graph {
 	}
 	buttons := container.NewHBox(
 		zoom(theme.ZoomOutIcon(), func() { g.view.zoomBy(1 / zoomStep) }),
-		zoom(theme.ZoomFitIcon(), g.view.fit),
+		zoom(theme.ZoomFitIcon(), g.view.showWhole),
 		zoom(theme.ZoomInIcon(), func() { g.view.zoomBy(zoomStep) }))
-	corner := container.NewVBox(layout.NewSpacer(), right(g.legend), right(card(false, buttons)))
+	corner := container.NewVBox(layout.NewSpacer(), right(g.legend), right(overlaid(buttons)))
 	header := padded(16, 8, 16, 16, pageTitle("Graph"))
 	g.content = container.NewBorder(container.NewVBox(header, widget.NewSeparator()), nil, nil, nil,
 		container.NewStack(g.view, container.NewCenter(g.notice), padded(0, 12, 0, 12, corner)))
-	g.refresh()
+	g.refresh(nil)
 	return g
 }
 
@@ -61,7 +63,7 @@ func (g *Graph) Load() {
 	g.follow(ctx, graphDetail, g.followed)
 }
 
-func (g *Graph) Dropped() {
+func (g *Graph) Left() {
 	if g.stop != nil {
 		g.stop()
 		g.stop = nil
@@ -69,48 +71,60 @@ func (g *Graph) Dropped() {
 }
 
 func (g *Graph) followed(s *contract.RunStatus) {
-	g.waiting = false
-	if s != nil {
-		g.status = s
-		g.view.show(s)
+	g.heard = true
+	if s != nil && s.Graph == nil {
+		s = nil
 	}
-	g.refresh()
+	g.view.show(s)
+	g.refresh(s)
 }
 
-func (g *Graph) refresh() {
+func (g *Graph) refresh(s *contract.RunStatus) {
 	g.legend.Objects = nil
-	if g.status != nil && g.status.Graph != nil {
+	if s != nil {
 		rows := container.NewVBox()
-		for _, k := range g.status.Graph.Legend {
-			rows.Add(container.NewHBox(container.NewCenter(sized(16, widget.NewIcon(graphIcon(k.Icon)))), caption(k.Title)))
+		for _, k := range s.Graph.Legend {
+			rows.Add(newLegendRow(k, g.view.pointKind))
 		}
-		g.legend.Objects = []fyne.CanvasObject{card(false, padded(4, 4, 4, 8, rows))}
+		g.legend.Objects = []fyne.CanvasObject{overlaid(padded(4, 4, 4, 8, rows))}
 	}
 	g.notice.Objects = nil
 	switch {
-	case g.waiting:
+	case !g.heard:
 		g.notice.Objects = []fyne.CanvasObject{spinner()}
-	case g.status == nil || g.status.Graph == nil:
-		g.notice.Objects = []fyne.CanvasObject{banner("Not responding", "The graph shows once the app's status can be read.")}
+	case s == nil:
+		g.notice.Objects = []fyne.CanvasObject{fixedWidth(noticeWidth, banner("Not responding", "The graph shows once the app's status can be read."))}
 	}
 	g.content.Refresh()
 }
 
-func caption(s string) fyne.CanvasObject {
-	t := canvas.NewText(s, theme.Color(theme.ColorNameForeground))
-	t.TextSize = theme.CaptionTextSize()
-	return container.NewCenter(t)
+func overlaid(o fyne.CanvasObject) fyne.CanvasObject {
+	bg := canvas.NewRectangle(theme.Color(theme.ColorNameBackground))
+	bg.CornerRadius = 10
+	return container.NewStack(bg, card(false, o))
 }
 
-func (g *Graph) open(t contract.RunStatusTarget) {
-	switch a := tray.Target(t); a.Kind {
-	case tray.OpenLink:
-		if err := g.openURL(a.URL); err != nil {
-			fyne.LogError("opening "+a.URL, err)
-		}
-	case tray.ShowWindow:
-		g.show(a.Window)
-	}
+type legendRow struct {
+	widget.BaseWidget
+	kind  contract.RunStatusGraphKind
+	point func(*contract.RunStatusGraphKind)
 }
 
-func opens(t contract.RunStatusTarget) bool { return t.Action != "" && t.Action != "show-app" }
+func newLegendRow(kind contract.RunStatusGraphKind, point func(*contract.RunStatusGraphKind)) *legendRow {
+	r := &legendRow{kind: kind, point: point}
+	r.ExtendBaseWidget(r)
+	return r
+}
+
+func (r *legendRow) CreateRenderer() fyne.WidgetRenderer {
+	title := canvas.NewText(r.kind.Title, theme.Color(theme.ColorNameForeground))
+	title.TextSize = theme.CaptionTextSize()
+	return widget.NewSimpleRenderer(container.NewHBox(
+		container.NewCenter(sized(16, widget.NewIcon(graphIcon(r.kind.Icon)))), container.NewCenter(title)))
+}
+
+func (r *legendRow) MouseIn(*desktop.MouseEvent) { r.point(&r.kind) }
+
+func (r *legendRow) MouseMoved(*desktop.MouseEvent) {}
+
+func (r *legendRow) MouseOut() { r.point(nil) }

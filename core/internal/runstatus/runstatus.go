@@ -97,7 +97,7 @@ type Graph struct {
 }
 
 type GraphKind struct {
-	Icon  string `json:"icon" jsonschema:"enum=home,enum=clock,enum=bolt,enum=wave,enum=search,enum=gear,enum=eye,enum=key,enum=plug,enum=lock,enum=window,enum=server,enum=link,enum=circle" desc:"Icon names the symbol the kind's nodes are drawn as; each frontend maps\nit, one to one, to a symbol of its own."`
+	Icon  string `json:"icon" jsonschema:"enum=home,enum=clock,enum=bolt,enum=wave,enum=search,enum=gear,enum=eye,enum=key,enum=plug,enum=lock,enum=window,enum=server,enum=link" desc:"Icon names the symbol the kind's nodes are drawn as; each frontend maps\nit, one to one, to a symbol of its own."`
 	Title string `json:"title" desc:"Title names the kind (\"Routine\", \"Sign-in\")."`
 }
 
@@ -107,6 +107,7 @@ type Drawn struct {
 	Y       float64 `json:"y"`
 	Label   string  `json:"label" desc:"Label and Summary identify it where it's pointed at: its kind and name\n(\"Sign-in · google\"), and its state in a few words (an automation's\nor a remote's summary, else its worst problem, else whether it's on)."`
 	Summary string  `json:"summary"`
+	Opens   *Target `json:"opens,omitempty" desc:"Opens is what clicking it opens: its target, when that's something other\nthan the app's window the graph is drawn in; absent when it opens nothing."`
 	Edges   []Edge  `json:"edges,omitempty" desc:"Edges are the lines down to the nodes directly below it, one for each of\nBelow."`
 }
 
@@ -133,9 +134,29 @@ var Details = []Detail{DetailLine, DetailProblems, DetailAll, DetailGraph}
 
 func (d Detail) Nodes() bool { return d == DetailAll || d == DetailGraph }
 
+type Kind string
+
+const (
+	KindCore          Kind = "core"
+	KindAutomation    Kind = "automation"
+	KindStream        Kind = "stream"
+	KindGatherer      Kind = "gatherer"
+	KindChore         Kind = "chore"
+	KindReactor       Kind = "reactor"
+	KindSignIn        Kind = "sign-in"
+	KindPlugin        Kind = "plugin"
+	KindPermission    Kind = "permission"
+	KindApp           Kind = "app"
+	KindRemote        Kind = "remote"
+	KindMCPConnection Kind = "mcp connection"
+)
+
+var Kinds = []Kind{KindCore, KindAutomation, KindStream, KindGatherer, KindChore, KindReactor, KindSignIn, KindPlugin,
+	KindPermission, KindApp, KindRemote, KindMCPConnection}
+
 type Node struct {
 	Key      string   `json:"key" desc:"Key names it in the tree, unique there: its kind and name\n(\"automation:standup\", \"sign-in:google\"), or its kind alone for one\nof a kind (core for the app, mcp connection)."`
-	Kind     string   `json:"kind" desc:"Kind is what it is: core (the app), automation, stream, gatherer, chore,\nreactor, sign-in, plugin, permission, app (another app one needs),\nremote or mcp connection."`
+	Kind     Kind     `json:"kind" jsonschema:"enum=core,enum=automation,enum=stream,enum=gatherer,enum=chore,enum=reactor,enum=sign-in,enum=plugin,enum=permission,enum=app,enum=remote,enum=mcp connection" desc:"Kind is what it is: core (the app), automation, stream, gatherer, chore,\nreactor, sign-in, plugin, permission, app (another app one needs),\nremote or mcp connection."`
 	Name     string   `json:"name"`
 	Health   Health   `json:"health" jsonschema:"enum=ok,enum=error,enum=attention,enum=none" desc:"Health is its own verdict: the worst of its own problems (and its runs',\nfor an automation), not counting what's below it."`
 	Held     bool     `json:"held,omitempty" desc:"Held is true while its verdict is passing: a run of it is going, I\npaused it, or the daemon hasn't gathered everything once since it started. A\nchange in it then isn't one to tell."`

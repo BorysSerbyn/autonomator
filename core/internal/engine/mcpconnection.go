@@ -5,6 +5,8 @@ import (
 	"errors"
 	"sync/atomic"
 
+	"github.com/BorysSerbyn/autonomator/core/internal/runstatus"
+
 	"github.com/BorysSerbyn/autonomator/core/internal/config"
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/dispatch"
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/problem"
@@ -13,8 +15,6 @@ import (
 	"github.com/BorysSerbyn/autonomator/core/internal/occurrence"
 	"github.com/BorysSerbyn/autonomator/core/internal/said"
 )
-
-const mcpConnectionKey = "mcp connection"
 
 const ConnectMCPSetting = "mcp.connect"
 
@@ -36,8 +36,8 @@ func newMCPConnection() *mcpConnection {
 	return n
 }
 
-func (*mcpConnection) Name() string { return "" }
-func (*mcpConnection) Kind() string { return mcpConnectionKey }
+func (*mcpConnection) Name() string         { return "" }
+func (*mcpConnection) Kind() runstatus.Kind { return runstatus.KindMCPConnection }
 
 func (n *mcpConnection) Problems() []problem.Problem {
 	out := n.ownedHook.Problems()

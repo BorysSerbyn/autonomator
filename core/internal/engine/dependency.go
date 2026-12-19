@@ -75,7 +75,7 @@ func needsBelow(n statustree.Node) []need {
 }
 
 func blocks(d Dependency, p problem.Problem) problem.Problem {
-	p.On, p.What, p.Blocks = d, said.T("the "+d.Kind()+" "+d.Name()+" ", p.What), true
+	p.On, p.What, p.Blocks = d, said.T("the "+string(d.Kind())+" "+d.Name()+" ", p.What), true
 	return p
 }
 

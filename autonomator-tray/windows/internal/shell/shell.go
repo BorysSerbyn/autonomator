@@ -34,7 +34,7 @@ type runShower interface{ ShowRun(id string) }
 
 type closer interface{ Closed() }
 
-type dropper interface{ Dropped() }
+type leaver interface{ Left() }
 
 const SidebarWidth = 210
 
@@ -145,9 +145,7 @@ func (s *Shell) Close() {
 		if c, ok := v.(closer); ok {
 			c.Closed()
 		}
-		if d, ok := v.(dropper); ok {
-			d.Dropped()
-		}
+		leave(v)
 	}
 }
 
@@ -209,10 +207,10 @@ func (s *Shell) apply(next nav.State, except nav.Destination) {
 		}
 	}
 	for d, v := range s.views {
+		if d != next.Shown() {
+			leave(v)
+		}
 		if !open[d] {
-			if gone, ok := v.(dropper); ok {
-				gone.Dropped()
-			}
 			delete(s.views, d)
 		}
 	}
@@ -226,6 +224,12 @@ func (s *Shell) apply(next nav.State, except nav.Destination) {
 	s.win.SetTitle(title)
 	s.drawBar()
 	s.drawSidebar()
+}
+
+func leave(v View) {
+	if l, ok := v.(leaver); ok {
+		l.Left()
+	}
 }
 
 func (s *Shell) load(d nav.Destination, w tray.Window) {

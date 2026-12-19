@@ -2,128 +2,252 @@ package ui
 
 import (
 	"context"
+	"image/color"
 	"os"
 	"path/filepath"
+	"slices"
 	"testing"
 
 	"fyne.io/fyne/v2"
 	"fyne.io/fyne/v2/canvas"
-	"fyne.io/fyne/v2/driver/desktop"
 	"fyne.io/fyne/v2/test"
 	"fyne.io/fyne/v2/theme"
+	"fyne.io/fyne/v2/widget"
 
 	"github.com/BorysSerbyn/autonomator/autonomator-tray/internal/cli"
 	"github.com/BorysSerbyn/autonomator/autonomator-tray/internal/contract"
 	"github.com/BorysSerbyn/autonomator/autonomator-tray/internal/tray"
 )
 
-func followedGraph(t *testing.T) (*Graph, *[]tray.Window) {
+type shownGraph struct {
+	t      *testing.T
+	w      fyne.Window
+	opened []tray.Window
+	tell   func(*contract.RunStatus)
+}
+
+func showGraph(t *testing.T, size fyne.Size) *shownGraph {
 	t.Helper()
 	test.NewTempApp(t)
 	b, err := os.ReadFile(filepath.Join("testdata", "graph.json"))
 	if err != nil {
 		t.Fatal(err)
 	}
-	var shown []tray.Window
+	s := &shownGraph{t: t}
 	follow := func(_ context.Context, detail string, on func(*contract.RunStatus)) {
 		if detail == graphDetail {
+			s.tell = on
 			on(cli.ParseStatus(b))
 		}
 	}
-	g := NewGraph(follow, func(w tray.Window) { shown = append(shown, w) })
-	w := test.NewWindow(g.Content())
-	t.Cleanup(w.Close)
-	w.Resize(fyne.NewSize(900, 700))
+	g := NewGraph(follow, func(w tray.Window) { s.opened = append(s.opened, w) })
+	s.w = test.NewWindow(g.Content())
+	t.Cleanup(s.w.Close)
+	s.w.Resize(size)
 	g.Load()
-	t.Cleanup(g.Dropped)
-	if g.status == nil {
-		t.Fatal("the graph didn't follow the status at its detail")
-	}
-	return g, &shown
+	t.Cleanup(g.Left)
+	return s
 }
 
-func pointAt(t *testing.T, g *Graph, key string) fyne.Position {
-	t.Helper()
-	n, ok := g.view.node(key)
-	if !ok {
-		t.Fatalf("no node %s", key)
-	}
-	return g.view.onScreen(n.Drawn.X, n.Drawn.Y)
+type placed struct {
+	fyne.CanvasObject
+	at fyne.Position
 }
 
-func near(a, b fyne.Position) bool {
-	d := a.Subtract(b)
-	return d.X*d.X+d.Y*d.Y < 0.01
-}
-
-func litLines(g *Graph) int {
-	n := 0
-	for _, o := range test.WidgetRenderer(g.view).Objects() {
-		if l, ok := o.(*canvas.Line); ok && l.StrokeColor == theme.Color(theme.ColorNamePrimary) {
-			n++
+func (s *shownGraph) shown() []placed {
+	var out []placed
+	var walk func(o fyne.CanvasObject, at fyne.Position)
+	walk = func(o fyne.CanvasObject, at fyne.Position) {
+		if !o.Visible() {
+			return
+		}
+		at = at.Add(o.Position())
+		out = append(out, placed{o, at})
+		switch o := o.(type) {
+		case *fyne.Container:
+			for _, c := range o.Objects {
+				walk(c, at)
+			}
+		case fyne.Widget:
+			for _, c := range test.WidgetRenderer(o).Objects() {
+				walk(c, at)
+			}
 		}
 	}
-	return n
+	test.LaidOutObjects(s.w.Content())
+	walk(s.w.Content(), fyne.Position{})
+	return out
 }
 
-func cardText(g *Graph) []string {
+func (s *shownGraph) texts() []string {
 	var out []string
-	for _, o := range test.WidgetRenderer(g.view).Objects() {
-		if txt, ok := o.(*canvas.Text); ok && txt.Visible() {
+	for _, o := range s.shown() {
+		if txt, ok := o.CanvasObject.(*canvas.Text); ok && txt.Text != "" {
 			out = append(out, txt.Text)
 		}
 	}
 	return out
 }
 
-func TestPointingAtANodeHighlightsItsEdgesAndSaysWhatItIs(t *testing.T) {
-	g, _ := followedGraph(t)
-	if lit := litLines(g); lit != 0 || len(cardText(g)) != 0 {
-		t.Fatalf("before pointing: %d lines lit, %q", lit, cardText(g))
+func (s *shownGraph) text(text string) fyne.Position {
+	s.t.Helper()
+	for _, o := range s.shown() {
+		if txt, ok := o.CanvasObject.(*canvas.Text); ok && txt.Text == text {
+			return o.at.AddXY(txt.Size().Width/2, txt.Size().Height/2)
+		}
 	}
-	g.view.MouseMoved(&desktop.MouseEvent{PointEvent: fyne.PointEvent{Position: pointAt(t, g, "automation:meet")}})
-	if lit := litLines(g); lit < 2 {
-		t.Fatalf("meet's edges, up to the app and down to its stream, aren't lit: %d lines", lit)
+	s.t.Fatalf("%q isn't shown: %q", text, s.texts())
+	return fyne.Position{}
+}
+
+func (s *shownGraph) point(p fyne.Position) { test.MoveMouse(s.w.Canvas(), p) }
+
+func (s *shownGraph) find(label string) (fyne.Position, bool) {
+	area := s.w.Canvas().Size()
+	for _, o := range s.shown() {
+		img, ok := o.CanvasObject.(*canvas.Image)
+		if !ok {
+			continue
+		}
+		c := o.at.AddXY(img.Size().Width/2, img.Size().Height/2)
+		if c.X < 0 || c.Y < 0 || c.X > area.Width || c.Y > area.Height {
+			continue
+		}
+		s.point(c)
+		if slices.Contains(s.texts(), label) {
+			s.point(fyne.Position{})
+			return c, true
+		}
 	}
-	if got := cardText(g); len(got) != 2 || got[0] != "Hook · meet" || got[1] != "Waiting for events" {
-		t.Fatalf("pointing at meet: %q", got)
+	s.point(fyne.Position{})
+	return fyne.Position{}, false
+}
+
+func (s *shownGraph) node(label string) fyne.Position {
+	s.t.Helper()
+	p, ok := s.find(label)
+	if !ok {
+		s.t.Fatalf("%s isn't drawn where it can be pointed at", label)
 	}
-	g.view.MouseOut()
-	if lit := litLines(g); lit != 0 || len(cardText(g)) != 0 {
-		t.Fatalf("after pointing away: %d lines lit, %q", lit, cardText(g))
+	return p
+}
+
+func (s *shownGraph) scroll(p fyne.Position, dy float32) {
+	for _, o := range slices.Backward(s.shown()) {
+		if sc, ok := o.CanvasObject.(fyne.Scrollable); ok {
+			if at := o.at; p.X >= at.X && p.Y >= at.Y && p.X <= at.X+o.Size().Width && p.Y <= at.Y+o.Size().Height {
+				sc.Scrolled(&fyne.ScrollEvent{PointEvent: fyne.PointEvent{Position: p.Subtract(at), AbsolutePosition: p}, Scrolled: fyne.NewDelta(0, dy)})
+				return
+			}
+		}
+	}
+}
+
+func (s *shownGraph) pixel(p fyne.Position) color.NRGBA {
+	return color.NRGBAModel.Convert(s.w.Canvas().Capture().At(int(p.X), int(p.Y))).(color.NRGBA)
+}
+
+func (s *shownGraph) button(icon fyne.Resource) *widget.Button {
+	s.t.Helper()
+	for _, o := range s.shown() {
+		if b, ok := o.CanvasObject.(*widget.Button); ok && b.Icon == icon {
+			return b
+		}
+	}
+	s.t.Fatalf("no button with %s", icon.Name())
+	return nil
+}
+
+func near(a, b fyne.Position) bool {
+	d := a.Subtract(b)
+	return d.X*d.X+d.Y*d.Y < 1
+}
+
+func middle(a, b fyne.Position) fyne.Position { return fyne.NewPos((a.X+b.X)/2, (a.Y+b.Y)/2) }
+
+func TestPointingAtANodeLightsItsEdgesFadesTheRestAndSaysWhatItIs(t *testing.T) {
+	s := showGraph(t, fyne.NewSize(900, 700))
+	meet, cal, clock := s.node("Hook · meet"), s.node("Stream · cal"), s.node("Gatherer · read the clock")
+	edge := middle(meet, cal)
+	before := map[fyne.Position]color.NRGBA{edge: s.pixel(edge), cal: s.pixel(cal), clock: s.pixel(clock)}
+	if slices.Contains(s.texts(), "Waiting for events") {
+		t.Fatalf("a card before pointing: %q", s.texts())
+	}
+	s.point(meet)
+	if got := s.texts(); !slices.Contains(got, "Hook · meet") || !slices.Contains(got, "Waiting for events") {
+		t.Fatalf("pointing at meet shows %q", got)
+	}
+	if s.pixel(edge) == before[edge] || s.pixel(cal) != before[cal] || s.pixel(clock) == before[clock] {
+		t.Fatal("pointing at meet doesn't light its edge down to cal, or fades cal, or leaves an unrelated gatherer as it was")
+	}
+	s.point(fyne.Position{})
+	if s.pixel(edge) != before[edge] || s.pixel(clock) != before[clock] || slices.Contains(s.texts(), "Waiting for events") {
+		t.Fatal("pointing away leaves the graph lit")
+	}
+}
+
+func TestPointingAtAKindInTheLegendFadesTheOthers(t *testing.T) {
+	s := showGraph(t, fyne.NewSize(900, 700))
+	meet, clock := s.node("Hook · meet"), s.node("Gatherer · read the clock")
+	was := []color.NRGBA{s.pixel(meet), s.pixel(clock)}
+	s.point(s.text("Hook"))
+	if s.pixel(meet) != was[0] || s.pixel(clock) == was[1] {
+		t.Fatal("pointing at Hook in the legend doesn't fade the gatherers and only them")
 	}
 }
 
 func TestClickingANodeOpensWhatItsAbout(t *testing.T) {
-	g, shown := followedGraph(t)
-	g.view.Tapped(&fyne.PointEvent{Position: pointAt(t, g, "stream:cal")})
-	g.view.Tapped(&fyne.PointEvent{Position: pointAt(t, g, "core")})
-	g.view.Tapped(&fyne.PointEvent{Position: pointAt(t, g, "automation:backup")})
+	s := showGraph(t, fyne.NewSize(900, 700))
+	for _, label := range []string{"Stream · cal", "Autonomator", "Routine · backup", "Chore · prune history"} {
+		test.TapCanvas(s.w.Canvas(), s.node(label))
+	}
 	want := []tray.Window{{Kind: tray.StreamWindow, Name: "cal"}, {Kind: tray.AutomationWindow, Name: "backup", Review: true}}
-	if len(*shown) != len(want) || (*shown)[0] != want[0] || (*shown)[1] != want[1] {
-		t.Fatalf("clicking cal, the app and backup opened %+v", *shown)
+	if !slices.Equal(s.opened, want) {
+		t.Fatalf("clicking cal, the app, backup and a chore opened %+v", s.opened)
 	}
 }
 
-func TestTheGraphStartsReadableAndZooms(t *testing.T) {
-	g, _ := followedGraph(t)
-	if g.view.zoom < readableZoom || g.view.zoom > 1 {
-		t.Fatalf("it starts at zoom %v", g.view.zoom)
+func TestTheGraphStartsReadableZoomsMovesAndFitsTheWhole(t *testing.T) {
+	s := showGraph(t, fyne.NewSize(600, 600))
+	head, clock := s.node("Autonomator"), s.node("Gatherer · read the clock")
+	for _, label := range []string{"Hook · meet", "Reactor · log status changes"} {
+		if _, shown := s.find(label); shown {
+			t.Fatalf("the wide tree starts small enough to show %s, at either end", label)
+		}
 	}
-	head := pointAt(t, g, "core")
-	if size := g.view.Size(); head.X < 0 || head.X > size.Width || head.Y < 0 || head.Y > size.Height {
-		t.Fatalf("the app's node starts outside the view, at %v in %v", head, size)
+	if slices.Contains(s.texts(), "meet") {
+		t.Fatal("names are shown below full size")
 	}
-	before := g.view.zoom
-	g.view.Scrolled(&fyne.ScrollEvent{PointEvent: fyne.PointEvent{Position: head}, Scrolled: fyne.NewDelta(0, wheelNotch)})
-	if g.view.zoom <= before || !near(pointAt(t, g, "core"), head) {
-		t.Fatalf("scrolling up over the app zoomed from %v to %v, moving it from %v to %v", before, g.view.zoom, head, pointAt(t, g, "core"))
+	s.scroll(head, wheelNotch)
+	if nearer := s.node("Gatherer · read the clock"); !near(s.node("Autonomator"), head) || head.X-nearer.X <= head.X-clock.X {
+		t.Fatal("scrolling up over the app doesn't zoom in around it")
 	}
-	g.view.Dragged(&fyne.DragEvent{Dragged: fyne.NewDelta(30, -20)})
-	if moved := pointAt(t, g, "core"); !near(moved, head.AddXY(30, -20)) {
+	s.scroll(head, wheelNotch*3)
+	if !slices.Contains(s.texts(), "meet") {
+		t.Fatalf("names aren't shown from full size: %q", s.texts())
+	}
+	test.Drag(s.w.Canvas(), head, 30, -20)
+	if moved := s.node("Autonomator"); !near(moved, head.AddXY(30, -20)) {
 		t.Fatalf("dragging moved the app from %v to %v", head, moved)
 	}
-	if g.legend.Objects == nil {
-		t.Fatal("no legend")
+	test.Tap(s.button(theme.ZoomFitIcon()))
+	for _, label := range []string{"Hook · meet", "Reactor · log status changes"} {
+		if _, shown := s.find(label); !shown {
+			t.Fatalf("fitting doesn't show the whole drawing: not %s", label)
+		}
+	}
+}
+
+func TestTheGraphSaysWhenTheStatusCantBeRead(t *testing.T) {
+	s := showGraph(t, fyne.NewSize(900, 700))
+	cal := s.node("Stream · cal")
+	s.tell(nil)
+	if got := s.texts(); !slices.Contains(got, "Not responding") || slices.Contains(got, "Stream") {
+		t.Fatalf("with no status it shows %q", got)
+	}
+	s.point(cal)
+	test.TapCanvas(s.w.Canvas(), cal)
+	if len(s.opened) > 0 || slices.Contains(s.texts(), "Stream · cal") {
+		t.Fatal("the last graph is still there to point at and click")
 	}
 }

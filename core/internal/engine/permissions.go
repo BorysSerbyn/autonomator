@@ -65,7 +65,7 @@ func (p *Permission) fix() said.Text {
 }
 
 func (*Permission) outcome() runstatus.Outcome { return "" }
-func (*Permission) Kind() string               { return "permission" }
+func (*Permission) Kind() runstatus.Kind       { return runstatus.KindPermission }
 func (p *Permission) describe(_ *App, r *DependencyFacts) {
 	v := p.view(dependents{})
 	r.Permission = &v

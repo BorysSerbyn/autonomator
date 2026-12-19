@@ -100,8 +100,7 @@
             "lock",
             "window",
             "server",
-            "link",
-            "circle"
+            "link"
           ],
           "description": "Icon names the symbol the kind's nodes are drawn as; each frontend maps\nit, one to one, to a symbol of its own."
         },
@@ -122,6 +121,10 @@
         },
         "summary": {
           "type": "string"
+        },
+        "opens": {
+          "$ref": "#/$defs/RunStatusTarget",
+          "description": "Opens is what clicking it opens: its target, when that's something other\nthan the app's window the graph is drawn in; absent when it opens nothing."
         },
         "edges": {
           "items": {
@@ -371,8 +374,7 @@
             "lock",
             "window",
             "server",
-            "link",
-            "circle"
+            "link"
           ],
           "description": "Icon names the symbol the kind's nodes are drawn as; each frontend maps\nit, one to one, to a symbol of its own."
         },
@@ -396,6 +398,20 @@
         },
         "kind": {
           "type": "string",
+          "enum": [
+            "core",
+            "automation",
+            "stream",
+            "gatherer",
+            "chore",
+            "reactor",
+            "sign-in",
+            "plugin",
+            "permission",
+            "app",
+            "remote",
+            "mcp connection"
+          ],
           "description": "Kind is what it is: core (the app), automation, stream, gatherer, chore,\nreactor, sign-in, plugin, permission, app (another app one needs),\nremote or mcp connection."
         },
         "name": {

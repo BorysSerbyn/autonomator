@@ -116,7 +116,7 @@ func (n *remoteNode) Target() runstatus.Target {
 	return runstatus.Target{Action: "show-remotes", Remote: n.name}
 }
 func (*remoteNode) Below() []statustree.Node { return nil }
-func (*remoteNode) Kind() string             { return "remote" }
+func (*remoteNode) Kind() runstatus.Kind     { return runstatus.KindRemote }
 func (*remoteNode) Notifies() bool           { return false }
 
 func (n *remoteNode) Problems() []problem.Problem {

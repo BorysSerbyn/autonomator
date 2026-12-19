@@ -148,7 +148,10 @@ func TestBackGoesToTheList(t *testing.T) {
 func TestTheGraphOpensFromTheAutomationsBar(t *testing.T) {
 	s, w, _ := newShell(t)
 	var details []string
-	s.follow = func(_ context.Context, detail string, _ func(*contract.RunStatus)) { details = append(details, detail) }
+	var follows []context.Context
+	s.follow = func(ctx context.Context, detail string, _ func(*contract.RunStatus)) {
+		details, follows = append(details, detail), append(follows, ctx)
+	}
 	s.Show(tray.Window{Kind: tray.AutomationWindow, Name: "standup"})
 	if len(s.bar.Objects) != 2 {
 		t.Fatalf("an automation's bar has %d objects", len(s.bar.Objects))
@@ -165,8 +168,20 @@ func TestTheGraphOpensFromTheAutomationsBar(t *testing.T) {
 	if !slices.Equal(details, []string{"graph"}) {
 		t.Fatalf("the graph follows the status at %q", details)
 	}
+	s.Push(tray.Window{Kind: tray.StreamWindow, Name: "cal"})
+	if follows[0].Err() == nil {
+		t.Fatal("the graph follows the status under a screen opened from it")
+	}
 	back, _ := arrows(t, s)
 	test.Tap(back)
+	if len(follows) != 2 || follows[1].Err() != nil {
+		t.Fatal("the graph doesn't follow the status again once it shows")
+	}
+	back, _ = arrows(t, s)
+	test.Tap(back)
+	if follows[1].Err() == nil {
+		t.Fatal("the graph follows the status after it's gone")
+	}
 	if _, kept := s.views[nav.Destination{Kind: tray.GraphWindow}]; kept {
 		t.Fatal("the graph is kept after going back from it")
 	}

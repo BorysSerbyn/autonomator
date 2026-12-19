@@ -1,7 +1,6 @@
 package views
 
 import (
-	"cmp"
 	"math"
 	"slices"
 
@@ -19,37 +18,42 @@ const (
 	layerSpacing = 64.0
 )
 
-func graphKinds() map[string]runstatus.GraphKind {
-	return map[string]runstatus.GraphKind{
-		"core":           {Title: product.Name, Icon: "home"},
-		edge.ClockNouns:  {Title: edge.ClockTitle, Icon: edge.IconClock},
-		edge.EventNouns:  {Title: edge.EventTitle, Icon: edge.IconBolt},
-		"stream":         {Title: "Stream", Icon: "wave"},
-		"gatherer":       {Title: "Gatherer", Icon: "search"},
-		"chore":          {Title: "Chore", Icon: edge.IconGear},
-		"reactor":        {Title: "Reactor", Icon: "eye"},
-		"sign-in":        {Title: "Sign-in", Icon: "key"},
-		"plugin":         {Title: "Plugin", Icon: "plug"},
-		"permission":     {Title: "Permission", Icon: "lock"},
-		"app":            {Title: "App", Icon: "window"},
-		"remote":         {Title: "Remote", Icon: "server"},
-		"mcp connection": {Title: "MCP connection", Icon: "link"},
-	}
+var graphWords = map[runstatus.Kind]runstatus.GraphKind{
+	runstatus.KindAutomation:    {Title: edge.Title, Icon: edge.IconClock},
+	runstatus.KindStream:        {Title: "Stream", Icon: edge.IconWave},
+	runstatus.KindGatherer:      {Title: "Gatherer", Icon: edge.IconSearch},
+	runstatus.KindChore:         {Title: "Chore", Icon: edge.IconGear},
+	runstatus.KindReactor:       {Title: "Reactor", Icon: edge.IconEye},
+	runstatus.KindSignIn:        {Title: "Sign-in", Icon: edge.IconKey},
+	runstatus.KindPlugin:        {Title: "Plugin", Icon: edge.IconPlug},
+	runstatus.KindPermission:    {Title: "Permission", Icon: edge.IconLock},
+	runstatus.KindApp:           {Title: "App", Icon: edge.IconWindow},
+	runstatus.KindRemote:        {Title: "Remote", Icon: edge.IconServer},
+	runstatus.KindMCPConnection: {Title: "MCP connection", Icon: edge.IconLink},
 }
 
-func graphKind(n runstatus.Node, kinds map[string]runstatus.GraphKind) runstatus.GraphKind {
-	if k, ok := kinds[cmp.Or(n.Target.Section, n.Kind)]; ok {
-		return k
+func graphKind(n runstatus.Node) runstatus.GraphKind {
+	switch n.Kind {
+	case runstatus.KindCore:
+		return runstatus.GraphKind{Title: product.Name, Icon: edge.IconHome}
+	case runstatus.KindAutomation:
+		if w, ok := shownWords[n.Target.Section]; ok {
+			return runstatus.GraphKind{Title: w.SectionTitle, Icon: w.Icon}
+		}
 	}
-	return runstatus.GraphKind{Title: n.Kind, Icon: "circle"}
+	return graphWords[n.Kind]
 }
 
 func nodeSummary(s *runstatus.Status, n runstatus.Node) string {
-	if i := slices.IndexFunc(s.Entries, func(e runstatus.Entry) bool { return n.Kind == "automation" && e.Remote == "" && e.Name == n.Name }); i >= 0 {
-		return s.Entries[i].Summary
-	}
-	if i := slices.IndexFunc(s.Remotes, func(r runstatus.Remote) bool { return n.Kind == "remote" && r.Name == n.Name }); i >= 0 {
-		return s.Remotes[i].Text
+	switch n.Kind {
+	case runstatus.KindAutomation:
+		if i := slices.IndexFunc(s.Entries, func(e runstatus.Entry) bool { return e.Remote == "" && e.Name == n.Name }); i >= 0 {
+			return s.Entries[i].Summary
+		}
+	case runstatus.KindRemote:
+		if i := slices.IndexFunc(s.Remotes, func(r runstatus.Remote) bool { return r.Name == n.Name }); i >= 0 {
+			return s.Remotes[i].Text
+		}
 	}
 	for _, p := range n.Problems {
 		if p.Health == n.Health {
@@ -62,12 +66,20 @@ func nodeSummary(s *runstatus.Status, n runstatus.Node) string {
 	return "All good"
 }
 
-type laidOut struct {
-	at     map[string]runstatus.Point
-	routes map[[2]string][]runstatus.Point
+func nodeOpens(n runstatus.Node) *runstatus.Target {
+	if n.Target.Action == "show-app" {
+		return nil
+	}
+	return &n.Target
 }
 
-func layOut(nodes []runstatus.Node) laidOut {
+type drawing struct {
+	at            map[string]runstatus.Point
+	routes        map[[2]string][]runstatus.Point
+	width, height float64
+}
+
+func laidOut(nodes []runstatus.Node) drawing {
 	var edges [][]string
 	for _, n := range nodes {
 		for _, b := range n.Below {
@@ -77,70 +89,66 @@ func layOut(nodes []runstatus.Node) laidOut {
 	laid := autog.Layout(graph.EdgeSlice(edges),
 		autog.WithNodeFixedSize(iconSize, iconSize), autog.WithNodeSpacing(iconSpacing), autog.WithLayerSpacing(layerSpacing),
 		autog.WithPositioning(autog.PositioningBrandesKoepf))
-	out := laidOut{at: map[string]runstatus.Point{}, routes: map[[2]string][]runstatus.Point{}}
+	at := map[string]runstatus.Point{nodes[0].Key: {}}
 	for _, n := range laid.Nodes {
-		out.at[n.ID] = runstatus.Point{X: n.X + n.W/2, Y: n.Y + n.H/2}
+		at[n.ID] = runstatus.Point{X: n.X + n.W/2, Y: n.Y + n.H/2}
 	}
+	routes := map[[2]string][]runstatus.Point{}
 	for _, e := range laid.Edges {
 		route := make([]runstatus.Point, len(e.Points))
 		for i, p := range e.Points {
 			route[i] = runstatus.Point{X: p[0], Y: p[1]}
 		}
-		out.routes[[2]string{e.FromID, e.ToID}] = route
+		routes[[2]string{e.FromID, e.ToID}] = route
 	}
-	return out
+	return framed(at, routes)
 }
 
-func (l laidOut) shifted() (width, height float64) {
+func framed(at map[string]runstatus.Point, routes map[[2]string][]runstatus.Point) drawing {
 	low, high := runstatus.Point{X: math.Inf(1), Y: math.Inf(1)}, runstatus.Point{X: math.Inf(-1), Y: math.Inf(-1)}
 	reach := func(p runstatus.Point, margin float64) {
 		low.X, low.Y = min(low.X, p.X-margin), min(low.Y, p.Y-margin)
 		high.X, high.Y = max(high.X, p.X+margin), max(high.Y, p.Y+margin)
 	}
-	for _, p := range l.at {
+	for _, p := range at {
 		reach(p, iconSize/2)
 	}
-	for _, route := range l.routes {
+	for _, route := range routes {
 		for _, p := range route {
 			reach(p, 0)
 		}
 	}
-	shift := func(p *runstatus.Point) { p.X, p.Y = p.X-low.X, p.Y-low.Y }
-	for k, p := range l.at {
-		shift(&p)
-		l.at[k] = p
+	moved := func(p runstatus.Point) runstatus.Point { return runstatus.Point{X: p.X - low.X, Y: p.Y - low.Y} }
+	d := drawing{at: map[string]runstatus.Point{}, routes: map[[2]string][]runstatus.Point{}, width: high.X - low.X, height: high.Y - low.Y}
+	for k, p := range at {
+		d.at[k] = moved(p)
 	}
-	for _, route := range l.routes {
-		for i := range route {
-			shift(&route[i])
+	for k, route := range routes {
+		for _, p := range route {
+			d.routes[k] = append(d.routes[k], moved(p))
 		}
 	}
-	return high.X - low.X, high.Y - low.Y
+	return d
 }
 
 func draw(s *runstatus.Status) {
 	if len(s.Nodes) == 0 {
 		return
 	}
-	l := layOut(s.Nodes)
-	if _, ok := l.at[s.Nodes[0].Key]; !ok {
-		l.at[s.Nodes[0].Key] = runstatus.Point{}
-	}
-	s.Graph = &runstatus.Graph{IconSize: iconSize}
-	s.Graph.Width, s.Graph.Height = l.shifted()
-	kinds := graphKinds()
+	d := laidOut(s.Nodes)
+	s.Graph = &runstatus.Graph{IconSize: iconSize, Width: d.width, Height: d.height}
 	for i, n := range s.Nodes {
-		kind := graphKind(n, kinds)
+		kind := graphKind(n)
 		if !slices.Contains(s.Graph.Legend, kind) {
 			s.Graph.Legend = append(s.Graph.Legend, kind)
 		}
-		d := &runstatus.Drawn{GraphKind: kind, X: l.at[n.Key].X, Y: l.at[n.Key].Y, Label: kind.Title, Summary: nodeSummary(s, n)}
+		drawn := &runstatus.Drawn{GraphKind: kind, X: d.at[n.Key].X, Y: d.at[n.Key].Y, Label: kind.Title, Summary: nodeSummary(s, n), Opens: nodeOpens(n)}
 		if n.Name != "" {
-			d.Label += " · " + n.Name
+			drawn.Label += " · " + n.Name
 		}
 		for _, b := range n.Below {
-			d.Edges = append(d.Edges, runstatus.Edge{To: b, Points: l.routes[[2]string{n.Key, b}]})
+			drawn.Edges = append(drawn.Edges, runstatus.Edge{To: b, Points: d.routes[[2]string{n.Key, b}]})
 		}
-		s.Nodes[i].Drawn = d
+		s.Nodes[i].Drawn = drawn
 	}
 }

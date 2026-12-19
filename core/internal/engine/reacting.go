@@ -57,7 +57,7 @@ func newReactor(name string, react reactors.Reactor) *reactor {
 	return n
 }
 
-func (*reactor) Kind() string { return "reactor" }
+func (*reactor) Kind() runstatus.Kind { return runstatus.KindReactor }
 
 func (n *reactor) remembered() reactors.Memory {
 	if m := n.memory.Load(); m != nil {
