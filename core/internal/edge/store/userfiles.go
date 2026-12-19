@@ -13,13 +13,14 @@ import (
 
 func Readers() userfiles.Readers {
 	return userfiles.Readers{
-		Hooks:   func(dir string) (hooks.Folder, error) { return Automations{dir}.Load() },
-		Hook:    Parse,
-		Streams: func(dir string) (*programs.Set[streams.Definition], error) { return StreamsIn(dir).Load() },
-		Stream:  ParseStream,
-		Apps:    func(dir string) (*programs.Set[apps.Definition], error) { return AppsIn(dir).Load() },
-		App:     ParseApp,
-		Plugin:  ReadPlugin,
+		Hooks:       func(dir string) (hooks.Folder, error) { return Automations{dir}.Load() },
+		BrokenHooks: Scheduled,
+		Hook:        Parse,
+		Streams:     func(dir string) (*programs.Set[streams.Definition], error) { return StreamsIn(dir).Load() },
+		Stream:      ParseStream,
+		Apps:        func(dir string) (*programs.Set[apps.Definition], error) { return AppsIn(dir).Load() },
+		App:         ParseApp,
+		Plugin:      ReadPlugin,
 
 		HookFiles:   append(slices.Clone(ProgramFiles), "hook.prompt"),
 		StreamFiles: []string{StreamFile},

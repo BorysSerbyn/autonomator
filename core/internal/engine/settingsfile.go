@@ -3,6 +3,7 @@ package engine
 import (
 	"cmp"
 
+	"github.com/BorysSerbyn/autonomator/core/internal/installation"
 	"github.com/BorysSerbyn/autonomator/core/internal/settings"
 )
 
@@ -10,7 +11,7 @@ type SettingsFile struct{ layout Layout }
 
 func OpenSettings(configPath string) SettingsFile { return SettingsFile{LayoutOf(configPath)} }
 
-func (f SettingsFile) List(scope string) ([]settings.State, []Broken, error) {
+func (f SettingsFile) List(scope string) ([]settings.State, []installation.Broken, error) {
 	st, owners, skipped, err := f.layout.settingsStore()
 	if err != nil {
 		return nil, skipped, err
@@ -28,19 +29,19 @@ func (f SettingsFile) List(scope string) ([]settings.State, []Broken, error) {
 	return kept, skipped, nil
 }
 
-func (f SettingsFile) Get(key string) (settings.State, []Broken, error) {
+func (f SettingsFile) Get(key string) (settings.State, []installation.Broken, error) {
 	return f.keyed(func(st settings.Store) (settings.State, error) { return st.Get(key) })
 }
 
-func (f SettingsFile) Set(key, value string) (settings.State, []Broken, error) {
+func (f SettingsFile) Set(key, value string) (settings.State, []installation.Broken, error) {
 	return f.keyed(func(st settings.Store) (settings.State, error) { return st.Set(key, value) })
 }
 
-func (f SettingsFile) Reset(key string) (settings.State, []Broken, error) {
+func (f SettingsFile) Reset(key string) (settings.State, []installation.Broken, error) {
 	return f.keyed(func(st settings.Store) (settings.State, error) { return st.Reset(key) })
 }
 
-func (f SettingsFile) keyed(do func(settings.Store) (settings.State, error)) (settings.State, []Broken, error) {
+func (f SettingsFile) keyed(do func(settings.Store) (settings.State, error)) (settings.State, []installation.Broken, error) {
 	st, _, skipped, err := f.layout.settingsStore()
 	if err != nil {
 		return settings.State{}, skipped, err

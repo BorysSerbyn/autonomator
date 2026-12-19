@@ -117,7 +117,7 @@ func (n *automation) define(g *graph) {
 	case l.broken != nil:
 		n.approve(a, nil)
 		n.link(nil)
-		n.def.Store(&automationDef{listed: l, section: l.broken.Section(), broken: &problem.Problem{
+		n.def.Store(&automationDef{listed: l, section: read.BrokenHooks.Section, broken: &problem.Problem{
 			What: said.T(l.broken.Name+" doesn't load: ", said.TextOf(l.broken.Err)), Severity: problem.Error,
 			Fix: said.T("fix the file, or `", said.Cmd(Hooks.Name(), "delete", l.broken.Name), "`")}})
 		return

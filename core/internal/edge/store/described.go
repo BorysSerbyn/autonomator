@@ -3,6 +3,7 @@ package store
 import (
 	"errors"
 	"fmt"
+	"path/filepath"
 	"strings"
 
 	"github.com/BorysSerbyn/autonomator/core/internal/installation"
@@ -15,20 +16,21 @@ type fileKeys struct {
 	Description string `yaml:"description"`
 }
 
-func (k *fileKeys) keys() *fileKeys { return k }
+type described struct{ what, name, path, source string }
 
-func readFile(what, file, name, path, source string, keys interface{ keys() *fileKeys }) (installation.File, error) {
+func (d described) read(into any, keys *fileKeys) (installation.File, error) {
+	file := filepath.Base(d.path)
 	switch {
-	case !names.Valid(name):
-		return installation.File{}, fmt.Errorf("%q can't name %s: lowercase letters, digits and dashes", name, what)
-	case strings.TrimSpace(source) == "":
+	case !names.Valid(d.name):
+		return installation.File{}, fmt.Errorf("%q can't name %s: lowercase letters, digits and dashes", d.name, d.what)
+	case strings.TrimSpace(d.source) == "":
 		return installation.File{}, errors.New("the description file is empty")
 	}
-	if err := yamlfile.DecodeStrict([]byte(source), keys); err != nil {
+	if err := yamlfile.DecodeStrict([]byte(d.source), into); err != nil {
 		return installation.File{}, fmt.Errorf("%s: %w", file, err)
 	}
-	if k := keys.keys(); k.Name != "" && k.Name != name {
-		return installation.File{}, fmt.Errorf("%s names it %q, not %q", file, k.Name, name)
+	if keys.Name != "" && keys.Name != d.name {
+		return installation.File{}, fmt.Errorf("%s names it %q, not %q", file, keys.Name, d.name)
 	}
-	return installation.NewFile(name, path, keys.keys().Description, source), nil
+	return installation.NewFile(d.name, d.path, keys.Description, d.source), nil
 }

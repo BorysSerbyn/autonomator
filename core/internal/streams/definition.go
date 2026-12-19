@@ -12,15 +12,8 @@ type Definition struct {
 	programs.Program
 	Mode              string
 	Interval, Timeout time.Duration
-	Events            []EventType
+	Events            Events
 }
-
-type EventType struct {
-	Type  string `json:"type"`
-	Label string `json:"label"`
-}
-
-const MaxLabel = 80
 
 func (d Definition) Stream(open func() (Lines, error)) Stream {
 	return Stream{Name: d.Name(), Mode: d.Mode, Interval: d.Interval, Timeout: d.Timeout, Events: d.Events, Open: open}

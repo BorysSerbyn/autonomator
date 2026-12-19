@@ -1,3 +1,5 @@
+//go:build darwin || linux
+
 package loginitems
 
 import (
@@ -8,8 +10,6 @@ import (
 	"testing"
 	"time"
 )
-
-const sleeperEnv = "AUTONO_TEST_SLEEPER"
 
 func startSleeper(t *testing.T) (*exec.Cmd, func() bool) {
 	t.Helper()

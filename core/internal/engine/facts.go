@@ -6,6 +6,7 @@ import (
 	"github.com/BorysSerbyn/autonomator/core/internal/said"
 
 	"github.com/BorysSerbyn/autonomator/core/internal/hooks"
+	"github.com/BorysSerbyn/autonomator/core/internal/installation"
 	"github.com/BorysSerbyn/autonomator/core/internal/mcp"
 	"github.com/BorysSerbyn/autonomator/core/internal/permissions"
 	"github.com/BorysSerbyn/autonomator/core/internal/runstatus"
@@ -14,13 +15,9 @@ import (
 type FileFacts struct {
 	Path        string `json:"path,omitempty"`
 	Description string `json:"description,omitempty"`
-	Source      string `json:"source,omitempty"`
 }
 
-func fileFacts(f interface {
-	Path() string
-	Description() string
-}) FileFacts {
+func fileFacts(f installation.File) FileFacts {
 	return FileFacts{Path: f.Path(), Description: f.Description()}
 }
 

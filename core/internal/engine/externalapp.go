@@ -21,6 +21,7 @@ import (
 	"github.com/BorysSerbyn/autonomator/core/internal/apps"
 	"github.com/BorysSerbyn/autonomator/core/internal/atomicfile"
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/statustree"
+	"github.com/BorysSerbyn/autonomator/core/internal/installation"
 	"github.com/BorysSerbyn/autonomator/core/internal/programs"
 	"github.com/BorysSerbyn/autonomator/core/internal/settings"
 	"github.com/BorysSerbyn/autonomator/core/internal/trust"
@@ -50,7 +51,7 @@ func (x *appInstallation) approval(*App) (trust.Approval, error) {
 
 type appStore struct{ place }
 
-func (s *appStore) load(l Layout) ([]Installation, []Broken, error) {
+func (s *appStore) load(l Layout) ([]Installation, []installation.Broken, error) {
 	set, err := read.Apps(l.Apps())
 	return folderLoad(set, err, func(d apps.Definition) Installation { return &appInstallation{d} })
 }
@@ -83,7 +84,7 @@ func (a *App) AddExternalApp(w userfiles.Writers, name, from string, replace boo
 	return addFolder(a, w.Apps, Apps, name, from, replace)
 }
 
-func (a *App) ExternalApps() ([]apps.Definition, []Broken, error) {
+func (a *App) ExternalApps() ([]apps.Definition, []installation.Broken, error) {
 	installations, broken, err := a.installed(Apps)
 	var out []apps.Definition
 	for _, x := range installations {
@@ -222,7 +223,7 @@ func (e *ExternalApp) view(a *App, users dependents) AppFacts {
 		if sums == nil {
 			sums = &trust.ExternalApp{}
 		}
-		v.FileFacts, v.Changes = fileFacts(d), rv.Changes
+		v.FileFacts, v.Changes = fileFacts(d.File), rv.Changes
 		v.RunningScript, v.Start, v.Stop = &ScriptFacts{d.Running, sums.Running}, &ScriptFacts{d.Start, sums.Start}, &ScriptFacts{d.Stop, sums.Stop}
 	}
 	d, p := e.state()

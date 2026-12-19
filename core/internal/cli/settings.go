@@ -15,6 +15,7 @@ import (
 	"github.com/spf13/cobra"
 
 	"github.com/BorysSerbyn/autonomator/core/internal/engine"
+	"github.com/BorysSerbyn/autonomator/core/internal/installation"
 	"github.com/BorysSerbyn/autonomator/core/internal/product"
 	"github.com/BorysSerbyn/autonomator/core/internal/settings"
 )
@@ -28,13 +29,13 @@ func openSettings(cmd *cobra.Command) (engine.SettingsFile, error) {
 	return engine.OpenSettings(path), nil
 }
 
-func warnSkipped(cmd *cobra.Command, skipped []engine.Broken) {
+func warnSkipped(cmd *cobra.Command, skipped []installation.Broken) {
 	for _, b := range skipped {
 		fmt.Fprintf(cmd.ErrOrStderr(), "warning: skipping %v\n", views.Worded(b))
 	}
 }
 
-func changeSetting(cmd *cobra.Command, change func(engine.SettingsFile) (settings.State, []engine.Broken, error)) error {
+func changeSetting(cmd *cobra.Command, change func(engine.SettingsFile) (settings.State, []installation.Broken, error)) error {
 	f, err := openSettings(cmd)
 	if err != nil {
 		return err
@@ -122,7 +123,7 @@ func newSettingsCmd() *cobra.Command {
 		Short:       "Print one setting's value",
 		Args:        cobra.ExactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
-			return changeSetting(cmd, func(f engine.SettingsFile) (settings.State, []engine.Broken, error) { return f.Get(args[0]) })
+			return changeSetting(cmd, func(f engine.SettingsFile) (settings.State, []installation.Broken, error) { return f.Get(args[0]) })
 		},
 	}
 	set := &cobra.Command{
@@ -131,7 +132,9 @@ func newSettingsCmd() *cobra.Command {
 		Example: "  " + product.Command + " settings set llm.backend claude-code\n  " + product.Command + " settings set " + edge.ClockNouns + ".standup.enabled false",
 		Args:    cobra.ExactArgs(2),
 		RunE: func(cmd *cobra.Command, args []string) error {
-			return changeSetting(cmd, func(f engine.SettingsFile) (settings.State, []engine.Broken, error) { return f.Set(args[0], args[1]) })
+			return changeSetting(cmd, func(f engine.SettingsFile) (settings.State, []installation.Broken, error) {
+				return f.Set(args[0], args[1])
+			})
 		},
 	}
 	reset := &cobra.Command{
@@ -139,7 +142,7 @@ func newSettingsCmd() *cobra.Command {
 		Short: "Remove an override so the default applies",
 		Args:  cobra.ExactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
-			return changeSetting(cmd, func(f engine.SettingsFile) (settings.State, []engine.Broken, error) { return f.Reset(args[0]) })
+			return changeSetting(cmd, func(f engine.SettingsFile) (settings.State, []installation.Broken, error) { return f.Reset(args[0]) })
 		},
 	}
 	jsonFlag(cmd.PersistentFlags(), settings.State{})

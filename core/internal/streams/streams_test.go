@@ -45,14 +45,14 @@ func TestParseEvents(t *testing.T) {
 		}
 	}
 	w, err := store.ParseStream("keys", "stream.yaml", "executable: ./w\nmode: live\nevents:\n  key.home: Home key pressed\n  key.end: End key pressed\n")
-	if err != nil || len(w.Events) == 0 || strings.Join(w.Stream(nil).Types(), ",") != "key.home,key.end" {
+	if err != nil || len(w.Events) == 0 || strings.Join(w.Events.Types(), ",") != "key.home,key.end" {
 		t.Fatalf("%+v %v", w.Events, err)
 	}
-	if l, ok := w.Stream(nil).Label("key.end"); !ok || l != "End key pressed" || w.Stream(nil).Prints("key.pgup") || !w.Stream(nil).Prints("key.home") {
+	if l, ok := w.Events.Label("key.end"); !ok || l != "End key pressed" || w.Events.Prints("key.pgup") || !w.Events.Prints("key.home") {
 		t.Fatalf("label %q %v", l, ok)
 	}
 	old, err := store.ParseStream("keys", "stream.yaml", "executable: ./w\nmode: live\n")
-	if err != nil || len(old.Events) > 0 || !old.Stream(nil).Prints("anything") {
+	if err != nil || len(old.Events) > 0 || !old.Events.Prints("anything") {
 		t.Fatalf("a stream declaring nothing: %+v %v", old.Events, err)
 	}
 }

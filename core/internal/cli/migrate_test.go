@@ -208,26 +208,25 @@ func TestDataANewerVersionConvertedIsRefusedAndLeftAsItIs(t *testing.T) {
 		return cmd, done
 	}
 	_, running := daemon(func(status string) bool { return !strings.Contains(status, "the daemon isn't running") })
-	files := func() map[string]string {
+	snapshot := func(settling bool) map[string]string {
 		out := map[string]string{}
 		must(t, filepath.WalkDir(data, func(path string, d os.DirEntry, err error) error {
 			if err != nil || !d.Type().IsRegular() || strings.HasSuffix(path, ".lock") {
 				return err
 			}
 			b, err := os.ReadFile(path)
-			if err == nil {
-				out[path] = string(b)
-			}
-			if errors.Is(err, fs.ErrNotExist) {
+			if settling && errors.Is(err, fs.ErrNotExist) {
 				return nil
 			}
+			out[path] = string(b)
 			return err
 		}))
 		return out
 	}
-	for settled, deadline := files(), time.Now().Add(10*time.Second); ; {
+	files := func() map[string]string { return snapshot(false) }
+	for settled, deadline := snapshot(true), time.Now().Add(10*time.Second); ; {
 		time.Sleep(300 * time.Millisecond)
-		now := files()
+		now := snapshot(true)
 		if maps.Equal(now, settled) || time.Now().After(deadline) {
 			break
 		}

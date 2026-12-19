@@ -44,17 +44,6 @@ func (silentRemote) Dial() (io.ReadWriteCloser, error) {
 	return here, nil
 }
 
-func followSilently(t *testing.T) {
-	t.Helper()
-	asked := engine.RemoteTransport
-	swap(t, &engine.RemoteTransport, func(r config.RemoteCore, readOnly bool) serve.Transport {
-		if readOnly {
-			return silentRemote{}
-		}
-		return asked(r, readOnly)
-	})
-}
-
 func TestRemotes(t *testing.T) {
 	there := enginetest.Fixture(t, nil, nil)
 	here := enginetest.Fixture(t, nil, nil)

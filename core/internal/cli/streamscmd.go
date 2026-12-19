@@ -95,8 +95,9 @@ func newStreamsShowCmd() *cobra.Command {
 				if err != nil {
 					return views.StreamView{}, err
 				}
-				vs[0].Source = w.Source()
-				return views.Stream(vs[0]), nil
+				v := views.Stream(vs[0])
+				v.Source = w.Source()
+				return v, nil
 			})
 			if err != nil {
 				return err

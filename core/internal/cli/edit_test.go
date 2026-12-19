@@ -15,16 +15,6 @@ import (
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/enginetest"
 )
 
-func rowsCalled(rows []views.DependencyRow, called string) []views.DependencyRow {
-	var out []views.DependencyRow
-	for _, r := range rows {
-		if r.Called == called {
-			out = append(out, r)
-		}
-	}
-	return out
-}
-
 func cliJSON[T any](t *testing.T, cfg string, args ...string) T {
 	t.Helper()
 	root := NewRoot(nil)

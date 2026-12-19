@@ -23,7 +23,7 @@ type trigger interface {
 	config(vals settings.Values, key func(string) string) (occurrence.Trigger, error)
 	approval() *trust.Trigger
 	problems(a *App) []problem.Problem
-	dependencies() Dependencies
+	dependencies(a *App) Dependencies
 	replay(l occurrence.Listening, hook string, to time.Time) (iter.Seq[occurrence.Expected], bool)
 	events(occ occurrence.Actual) ([]occurrence.Observed, error)
 	recall(a *App, hook string, g runstatus.Gap) (occurrence.Actual, error)
@@ -52,7 +52,7 @@ func (onSchedule) replay(l occurrence.Listening, hook string, to time.Time) (ite
 
 func (onSchedule) approval() *trust.Trigger        { return nil }
 func (onSchedule) problems(*App) []problem.Problem { return nil }
-func (onSchedule) dependencies() Dependencies      { return nil }
+func (onSchedule) dependencies(*App) Dependencies  { return nil }
 func (onSchedule) writeWarning([]string) string    { return "" }
 
 func (onSchedule) describe(_ *App, v *HookFacts, rd readiness, _ time.Time) {
@@ -155,15 +155,15 @@ func (t *onEvents) recall(a *App, hook string, g runstatus.Gap) (occurrence.Actu
 
 func (t *onEvents) problems(a *App) []problem.Problem {
 	if err := a.CheckOn(t.on); err != nil {
-		found, _ := a.heardStream(t.on.Stream)
+		found, _ := a.heardEvents(t.on.Stream)
 		return []problem.Problem{{What: said.T("it listens for " + t.on.Type + ", which its stream " + t.on.Stream + " doesn't print (it declares " + declaredText(found) + ")"),
 			Fix: said.T("edit on.type in its file to one of them and `", said.Cmd(Hooks.Name(), "update", t.name, "--from", "<file>"), "`"), Severity: problem.Error}}
 	}
 	return nil
 }
 
-func (t *onEvents) dependencies() Dependencies {
-	if _, ok := builtIn(t.on.Stream); ok {
+func (t *onEvents) dependencies(a *App) Dependencies {
+	if a.hearsBuiltIn(t.on.Stream) {
 		return nil
 	}
 	return Dependencies{{&Stream{name: t.on.Stream}, false}}
@@ -173,8 +173,8 @@ func (t *onEvents) sample(a *App, name string, ev occurrence.Observed) (occurren
 	if ev.Stream == "" {
 		ev.Stream = t.on.Stream
 	}
-	if found, err := a.heardStream(ev.Stream); err == nil && !found.Prints(ev.Type) {
-		return occurrence.Actual{}, fmt.Errorf("the stream %s doesn't print %s events: it declares %s", found.Name, ev.Type, declaredText(found))
+	if found, err := a.heardEvents(ev.Stream); err == nil && !found.Prints(ev.Type) {
+		return occurrence.Actual{}, fmt.Errorf("the stream %s doesn't print %s events: it declares %s", ev.Stream, ev.Type, declaredText(found))
 	}
 	return occurrence.Of(name, occurrence.Manual, ev), nil
 }

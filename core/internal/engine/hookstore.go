@@ -8,6 +8,7 @@ import (
 	"github.com/BorysSerbyn/autonomator/core/internal/said"
 
 	"github.com/BorysSerbyn/autonomator/core/internal/hooks"
+	"github.com/BorysSerbyn/autonomator/core/internal/installation"
 	"github.com/BorysSerbyn/autonomator/core/internal/programs"
 	"github.com/BorysSerbyn/autonomator/core/internal/prompts"
 	"github.com/BorysSerbyn/autonomator/core/internal/templates"
@@ -19,7 +20,7 @@ type hookStore struct{ place }
 var Hooks Store = &hookStore{place{name: automationsDir, dir: Layout.Automations,
 	descFiles: func(r userfiles.Readers) []string { return r.HookFiles }}}
 
-func (s *hookStore) load(l Layout) ([]Installation, []Broken, error) {
+func (s *hookStore) load(l Layout) ([]Installation, []installation.Broken, error) {
 	f, err := read.Hooks(l.Automations())
 	if err != nil {
 		return nil, nil, err
@@ -28,11 +29,7 @@ func (s *hookStore) load(l Layout) ([]Installation, []Broken, error) {
 	for _, h := range f.Hooks {
 		out = append(out, automationOf(h, f.Partials))
 	}
-	var broken []Broken
-	for _, b := range f.Broken {
-		broken = append(broken, Broken{Broken: b, stored: f.BrokenAs})
-	}
-	return out, broken, nil
+	return out, f.Broken, nil
 }
 
 func (a *App) stored(name string) (hooks.Stored, string, bool) {
@@ -44,7 +41,7 @@ func (a *App) stored(name string) (hooks.Stored, string, bool) {
 	}
 	for _, b := range broken {
 		if b.Name == name {
-			return b.stored, b.Path, true
+			return read.BrokenHooks, b.Path, true
 		}
 	}
 	return hooks.Stored{}, "", false
@@ -127,7 +124,7 @@ func (s *hookStore) Read(t *templates.Template, path, text string) error {
 	t.Model = r.Prompt != nil
 	if r.On != nil {
 		t.On = r.On.Type
-		if _, ok := builtIn(r.On.Stream); !ok {
+		if !builtIn(r.On.Stream) {
 			t.Brings(Streams.Noun(), r.On.Stream)
 		}
 	}

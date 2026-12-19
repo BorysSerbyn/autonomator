@@ -23,7 +23,7 @@ type Stream struct {
 	Mode              string
 	Interval, Timeout time.Duration
 	LineCap           int
-	Events            []EventType
+	Events            Events
 	Open              func() (Lines, error)
 }
 
@@ -40,13 +40,22 @@ func (s Stream) lineCap() int {
 	return MaxLine
 }
 
-func (s Stream) Prints(t string) bool {
-	_, ok := s.Label(t)
-	return ok || len(s.Events) == 0
+type Events []EventType
+
+type EventType struct {
+	Type  string `json:"type"`
+	Label string `json:"label"`
 }
 
-func (s Stream) Label(t string) (string, bool) {
-	for _, e := range s.Events {
+const MaxLabel = 80
+
+func (es Events) Prints(t string) bool {
+	_, ok := es.Label(t)
+	return ok || len(es) == 0
+}
+
+func (es Events) Label(t string) (string, bool) {
+	for _, e := range es {
 		if e.Type == t {
 			return e.Label, true
 		}
@@ -54,9 +63,9 @@ func (s Stream) Label(t string) (string, bool) {
 	return "", false
 }
 
-func (s Stream) Types() []string {
-	out := make([]string, len(s.Events))
-	for i, e := range s.Events {
+func (es Events) Types() []string {
+	out := make([]string, len(es))
+	for i, e := range es {
 		out[i] = e.Type
 	}
 	return out

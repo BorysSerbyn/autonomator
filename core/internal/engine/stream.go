@@ -13,8 +13,10 @@ import (
 	"github.com/BorysSerbyn/autonomator/core/internal/said"
 	"github.com/BorysSerbyn/autonomator/core/internal/userfiles"
 
+	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/appevents"
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/problem"
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/statustree"
+	"github.com/BorysSerbyn/autonomator/core/internal/installation"
 	"github.com/BorysSerbyn/autonomator/core/internal/programs"
 	"github.com/BorysSerbyn/autonomator/core/internal/runstatus"
 	"github.com/BorysSerbyn/autonomator/core/internal/settings"
@@ -56,7 +58,7 @@ type streamStore struct{ place }
 
 func (s *streamStore) node(_ *graph, name string) owner { return &Stream{name: name} }
 
-func (s *streamStore) load(l Layout) ([]Installation, []Broken, error) {
+func (s *streamStore) load(l Layout) ([]Installation, []installation.Broken, error) {
 	set, err := read.Streams(l.Streams())
 	return folderLoad(set, err, func(parsed streams.Definition) Installation { return &stream{parsed} })
 }
@@ -116,7 +118,7 @@ func (s *Stream) view(a *App, users dependents) StreamFacts {
 		return v
 	}
 	found := def.listed.x.(*stream).Definition
-	v.FileFacts, v.Mode, v.Program = fileFacts(found), found.Mode, programView(a, Streams.Noun(), found.Name(), found.Program)
+	v.FileFacts, v.Mode, v.Program = fileFacts(found.File), found.Mode, programView(a, Streams.Noun(), found.Name(), found.Program)
 	nodes := needsBelow(s)
 	untrusted := untrustedIn(nodes)
 	v.Dependencies, v.Undeclared, v.Unmet = a.dependencyRows(nodes, untrusted...), StreamUndeclared(found), unmetWhats(statustree.Unmet(s.Below()))
@@ -266,7 +268,7 @@ func (a *App) streamEvents(parsed streams.Definition) []StreamEventFacts {
 
 func StreamUndeclared(parsed streams.Definition) bool { return len(parsed.Events) == 0 }
 
-func (a *App) Streams() ([]streams.Definition, []Broken, error) {
+func (a *App) Streams() ([]streams.Definition, []installation.Broken, error) {
 	installations, broken, err := a.installed(Streams)
 	var out []streams.Definition
 	for _, x := range installations {
@@ -283,12 +285,16 @@ func (a *App) FindStream(name string) (streams.Definition, error) {
 	return x.(*stream).Definition, nil
 }
 
-func (a *App) heardStream(name string) (streams.Stream, error) {
-	if s, ok := builtIn(name); ok {
-		return s, nil
+func builtIn(name string) bool { return name == appevents.Stream.Name }
+
+func (a *App) hearsBuiltIn(name string) bool { return builtIn(name) && !Streams.Exists(a, name) }
+
+func (a *App) heardEvents(name string) (streams.Events, error) {
+	if a.hearsBuiltIn(name) {
+		return appevents.Stream.Events, nil
 	}
 	found, err := a.FindStream(name)
-	return found.Stream(nil), err
+	return found.Events, err
 }
 
 func (a *App) StreamStates() map[string]*streams.StreamState {

@@ -6,6 +6,8 @@ import (
 	"time"
 )
 
+const sleeperEnv = "AUTONO_TEST_SLEEPER"
+
 var asDaemon func()
 
 func TestMain(m *testing.M) {

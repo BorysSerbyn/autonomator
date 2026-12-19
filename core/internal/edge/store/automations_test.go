@@ -19,7 +19,7 @@ const promptOnEvents = "---\ndescription: Triage\nautonomator.on: {stream: inbox
 
 func settingsOf(r hooks.Definition, prefix string) map[string]any {
 	keys := map[string]any{}
-	for _, s := range r.Settings(prefix) {
+	for _, s := range r.SettingsAt(prefix) {
 		keys[strings.TrimPrefix(s.Key, prefix)] = s.Default
 	}
 	return keys

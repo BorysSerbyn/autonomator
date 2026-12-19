@@ -18,7 +18,7 @@ const StreamFile = "stream.yaml"
 
 type eventList struct {
 	set    bool
-	events []streams.EventType
+	events streams.Events
 }
 
 func (l *eventList) UnmarshalYAML(n *yaml.Node) error {
@@ -63,7 +63,7 @@ var StreamFields = append([]programs.Field{
 
 func ParseStream(name, path, source string) (streams.Definition, error) {
 	var f streamFileKeys
-	file, err := readFile("a stream", StreamFile, name, path, source, &f)
+	file, err := described{what: "a stream", name: name, path: path, source: source}.read(&f, &f.fileKeys)
 	if err != nil {
 		return streams.Definition{}, err
 	}

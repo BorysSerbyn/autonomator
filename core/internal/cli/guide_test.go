@@ -90,7 +90,7 @@ func TestGuideExamplesParse(t *testing.T) {
 		t.Fatalf("the example stream.yaml: %+v %v", w, err)
 	}
 	h, err := store.Parse("open-meet", "routine.yaml", yamls[1])
-	if _, declared := w.Stream(nil).Label(h.On.Type); err != nil || h.On.Stream != w.Name() || !declared {
+	if _, declared := w.Events.Label(h.On.Type); err != nil || h.On.Stream != w.Name() || !declared {
 		t.Errorf("the example routine.yaml: %+v %v", h.On, err)
 	}
 	if p, err := store.Parse("triage", "routine.prompt", prompts[0]); err != nil || !p.Batch {

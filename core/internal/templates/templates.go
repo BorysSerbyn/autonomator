@@ -192,7 +192,7 @@ func Check(dir string, prompt Form, forms []Form) error {
 	return errors.Join(errs...)
 }
 
-func checkOne(set *prompts.Set, r prompts.File, now time.Time) error {
+func checkOne(set *prompts.Set, r prompts.Definition, now time.Time) error {
 	if err := prompts.RequireOutcome(r.Prompt); err != nil {
 		return err
 	}

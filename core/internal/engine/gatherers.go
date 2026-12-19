@@ -93,7 +93,7 @@ func readStreams(_ context.Context, a *App) error {
 	own := map[string]said.Text{}
 	for _, r := range g.ownStreams() {
 		if st := states[r.Stream.Name]; st != nil && !st.Failing().IsZero() {
-			own[r.Stream.Name] = st.Failing()
+			own[doing(r.Stream)] = st.Failing()
 		}
 	}
 	g.top().failing.Store(&own)

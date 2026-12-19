@@ -30,7 +30,7 @@ var AppFields = []programs.Field{
 
 func ParseApp(name, path, source string) (apps.Definition, error) {
 	var f appFileKeys
-	file, err := readFile("an app", AppFile, name, path, source, &f)
+	file, err := described{what: "an app", name: name, path: path, source: source}.read(&f, &f.fileKeys)
 	if err != nil {
 		return apps.Definition{}, err
 	}

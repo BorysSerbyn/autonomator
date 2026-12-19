@@ -44,11 +44,12 @@ func (s Stored) Key(name, field string) string { return s.Section + "." + name +
 type Folder struct {
 	Hooks    []Definition
 	Broken   []installation.Broken
-	BrokenAs Stored
 	Partials *prompts.Set
 }
 
-func (r Definition) Settings(prefix string) []settings.Setting {
+func (r Definition) Settings() []settings.Setting { return r.SettingsAt(r.Stored.Key(r.Name(), "")) }
+
+func (r Definition) SettingsAt(prefix string) []settings.Setting {
 	enabled := settings.ScheduleEnabled
 	if r.On != nil {
 		enabled = settings.EventEnabled

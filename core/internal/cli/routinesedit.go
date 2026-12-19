@@ -19,6 +19,7 @@ import (
 	"github.com/BorysSerbyn/autonomator/core/internal/edge/store"
 	"github.com/BorysSerbyn/autonomator/core/internal/edge/views"
 	"github.com/BorysSerbyn/autonomator/core/internal/engine"
+	"github.com/BorysSerbyn/autonomator/core/internal/installation"
 	"github.com/BorysSerbyn/autonomator/core/internal/product"
 	"github.com/BorysSerbyn/autonomator/core/internal/prompts"
 	"github.com/BorysSerbyn/autonomator/core/internal/runstatus"
@@ -314,7 +315,7 @@ func newClockCheckCmd() *cobra.Command {
 				if err != nil {
 					return err
 				}
-				var bad []engine.Broken
+				var bad []installation.Broken
 				if all, bad, err = autos.all(a); err != nil {
 					return err
 				}

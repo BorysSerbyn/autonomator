@@ -70,7 +70,7 @@ func parse(name, path, source string) (hooks.Definition, error) {
 	}
 	base := filepath.Base(path)
 	var f file
-	described, err := readFile("an "+edge.Noun, base, name, path, source, &f)
+	desc, err := described{what: "an " + edge.Noun, name: name, path: path, source: source}.read(&f, &f.fileKeys)
 	if err != nil {
 		return hooks.Definition{}, err
 	}
@@ -86,7 +86,7 @@ func parse(name, path, source string) (hooks.Definition, error) {
 	if f.Rate != nil {
 		vals["rate"] = *f.Rate
 	}
-	r := hooks.Definition{File: described, On: f.On, Values: vals}
+	r := hooks.Definition{File: desc, On: f.On, Values: vals}
 	if err := checkTrigger(r, base, ""); err != nil {
 		return hooks.Definition{}, err
 	}
@@ -95,7 +95,7 @@ func parse(name, path, source string) (hooks.Definition, error) {
 		return hooks.Definition{}, err
 	}
 	r.Program = &p
-	return r, programs.CheckValues(base, r.Settings(""))
+	return r, programs.CheckValues(base, r.SettingsAt(""))
 }
 
 func checkTrigger(r hooks.Definition, file, prefix string) error {
@@ -141,7 +141,7 @@ func parsePrompt(name, path, source string) (hooks.Definition, error) {
 	if r.On != nil && len(p.Params) > 0 {
 		return hooks.Definition{}, fmt.Errorf("%s.parameters: a "+edge.EventNoun+" (on events) has none: it gets its event", prompts.Namespace)
 	}
-	return r, programs.CheckValues(path, r.Settings(""))
+	return r, programs.CheckValues(path, r.SettingsAt(""))
 }
 
 func onOf(raw any) (hooks.On, error) {
@@ -240,7 +240,7 @@ func (s Automations) Load() (hooks.Folder, error) {
 	if err != nil {
 		return hooks.Folder{}, err
 	}
-	out := hooks.Folder{Hooks: set.Items, Broken: set.Broken, BrokenAs: Scheduled, Partials: partials}
+	out := hooks.Folder{Hooks: set.Items, Broken: set.Broken, Partials: partials}
 	entries, err := os.ReadDir(s.Prompts())
 	if err != nil && !errors.Is(err, fs.ErrNotExist) {
 		return hooks.Folder{}, err

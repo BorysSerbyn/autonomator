@@ -28,6 +28,7 @@ import (
 	"github.com/BorysSerbyn/autonomator/core/internal/prompts"
 	"github.com/BorysSerbyn/autonomator/core/internal/runstatus"
 	"github.com/BorysSerbyn/autonomator/core/internal/secrets"
+	"github.com/BorysSerbyn/autonomator/core/internal/streams"
 	"github.com/BorysSerbyn/autonomator/core/internal/templates"
 	"github.com/BorysSerbyn/autonomator/core/internal/trust"
 )
@@ -620,18 +621,18 @@ func TestTheDaemonMovesGapMarksLeftForItIntoWhatItHolds(t *testing.T) {
 	}
 }
 
-func TestTheShippedAppEventsStreamGivesWayToTheBuiltInOne(t *testing.T) {
+func TestTheShippedAppEventsStreamGivesWayToTheBuiltInOneAndAStreamOfMineStays(t *testing.T) {
 	a := testApp(t)
-	shipped, edited := filepath.Join(a.Layout.Streams(), formerAppEvents), filepath.Join(t.TempDir(), formerAppEvents)
-	for _, dir := range []string{shipped, edited} {
-		for name, text := range formerAppEventsFiles {
-			writeFile(t, filepath.Join(dir, name), text)
-		}
+	shipped, mine := filepath.Join(a.Layout.Streams(), formerAppEvents), filepath.Join(t.TempDir(), formerAppEvents)
+	for _, dir := range []string{shipped, mine} {
+		writeFile(t, filepath.Join(dir, "stream.yaml"), "executable: ./events\nmode: live\n")
 	}
-	writeFile(t, filepath.Join(edited, "events"), "#!/bin/sh\nexec mine\n")
+	writeFile(t, filepath.Join(shipped, "events"), formerAppEventsScript)
+	writeFile(t, filepath.Join(mine, "events"), "#!/bin/sh\nexec mine\n")
 	if err := a.installStore().Set(formerAppEvents, installs.Record{Template: formerAppEvents}); err != nil {
 		t.Fatal(err)
 	}
+	writeFile(t, a.Layout.StreamState(), `{"version": 1, "streams": {"app-events": {"cursor": "c", "seen": {"n": "2026-12-18T09:00:00Z"}, "error": "unknown command", "errorAt": "2026-12-18T09:00:00Z"}}}`)
 	a = a.asIfEarlier(t)
 	if _, broken, _ := a.Streams(); exists(shipped) || len(broken) != 0 {
 		t.Fatalf("left %v, broken %+v", exists(shipped), broken)
@@ -639,12 +640,15 @@ func TestTheShippedAppEventsStreamGivesWayToTheBuiltInOne(t *testing.T) {
 	if f, err := a.installStore().Load(); err != nil || len(f.Installs) != 0 {
 		t.Fatalf("its install record: %+v %v", f, err)
 	}
+	if st, err := streams.LoadState(a.Layout.StreamState()); err != nil || st.Of(formerAppEvents).Error != "" || st.Of(formerAppEvents).Cursor != "c" || len(st.Of(formerAppEvents).Seen) != 1 {
+		t.Fatalf("its state: %+v %v", st.Of(formerAppEvents), err)
+	}
 
-	if err := os.Rename(edited, shipped); err != nil {
+	if err := os.Rename(mine, shipped); err != nil {
 		t.Fatal(err)
 	}
 	a = a.asIfEarlier(t)
-	if _, broken, _ := a.Streams(); !exists(shipped) || len(broken) != 1 || !strings.Contains(broken[0].Err.Error(), "built into the app") {
-		t.Fatalf("an edited one: left %v, broken %+v", exists(shipped), broken)
+	if found, err := a.FindStream(formerAppEvents); !exists(shipped) || err != nil || a.hearsBuiltIn(found.Name()) {
+		t.Fatalf("a stream of mine: left %v, %v", exists(shipped), err)
 	}
 }
