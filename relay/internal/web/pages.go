@@ -83,6 +83,8 @@ type page struct {
 	Said     string
 	Push     pushView
 	Notify   bool
+	Graph    *graphView
+	Script   string
 }
 
 type updateView struct {
@@ -134,14 +136,17 @@ func view(c keeper.Core) Core {
 }
 
 func reason(core string, r wire.RunStatusReason) Reason {
-	v := Reason{Text: oneLine(r.Text), Fix: oneLine(r.Fix), Health: cmp.Or(r.Health, "none")}
+	return Reason{Text: oneLine(r.Text), Fix: oneLine(r.Fix), Health: cmp.Or(r.Health, "none"), Href: targetHref(core, r.RunStatusTarget)}
+}
+
+func targetHref(core string, t wire.RunStatusTarget) string {
 	switch {
-	case r.Action == "show-run" && r.Run != "":
-		v.Href = "/cores/" + core + "/runs/" + r.Run
-	case r.Action == "show-run" && r.Hook != "":
-		v.Href = rowHref(core, r.Hook)
+	case t.Action == "show-run" && t.Run != "":
+		return "/cores/" + core + "/runs/" + t.Run
+	case t.Action == "show-run" && t.Hook != "":
+		return rowHref(core, t.Hook)
 	}
-	return v
+	return ""
 }
 
 func rows(c keeper.Core) []Row {
@@ -255,12 +260,14 @@ var tints = map[string]string{"ok": "green", "attention": "yellow", "error": "re
 
 func tint(health string) string { return tints[health] }
 
+func asset(path string) string { return "/static/" + path + "?v=" + pwa.Version }
+
 var templates = func() map[string]*template.Template {
 	funcs := template.FuncMap{"short": short, "ago": ago, "took": took, "tint": tint, "dotLabel": dotLabel,
 		"dot":   func(health string, running bool) dot { return dot{health, running} },
-		"asset": func(path string) string { return "/static/" + path + "?v=" + pwa.Version }}
+		"asset": asset, "glyph": func(icon string) string { return asset(graphIcons) + "#" + icon }}
 	m := map[string]*template.Template{}
-	for _, name := range []string{"signin", "cores", "core", "runs", "run", "problem", "notifications"} {
+	for _, name := range []string{"signin", "cores", "core", "runs", "run", "problem", "notifications", "graph"} {
 		m[name] = template.Must(template.New("").Funcs(funcs).ParseFS(pwa.Templates, "layout.html", name+".html"))
 	}
 	return m

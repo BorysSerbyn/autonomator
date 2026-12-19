@@ -1,0 +1,374 @@
+{
+  "schemaVersion": 4,
+  "updatedAt": "2026-12-19T18:21:34.707483447-05:00",
+  "health": "error",
+  "setup": 2,
+  "open": {
+    "action": "show-setup"
+  },
+  "busy": false,
+  "summary": "the plan's usage can't be read: no Claude plan in tests",
+  "routines": [
+    {
+      "name": "timesheet",
+      "section": "routines",
+      "sectionTitle": "Routine",
+      "noun": "routine",
+      "icon": "clock",
+      "lastRun": {
+        "id": "timesheet/2026-12-19T232033Z",
+        "startedAt": "2026-12-19T18:20:33.584291181-05:00",
+        "finishedAt": "2026-12-19T18:20:34.584291181-05:00",
+        "outcome": "success",
+        "health": "ok"
+      },
+      "gaps": 1,
+      "oldestGap": {
+        "occurrence": "2026-12-19T22:00:00Z",
+        "at": "2026-12-19T17:00:00-05:00",
+        "origin": "schedule",
+        "outcome": "missed",
+        "reason": "not run",
+        "health": "error"
+      },
+      "enabled": true,
+      "problems": [
+        {
+          "action": "show-run",
+          "routine": "timesheet",
+          "section": "routines",
+          "review": true,
+          "text": "timesheet isn't trusted (not trusted yet)",
+          "fix": "autono automations trust timesheet",
+          "health": "error",
+          "setup": true
+        },
+        {
+          "action": "show-run",
+          "routine": "timesheet",
+          "section": "routines",
+          "review": true,
+          "text": "timesheet: it declares no autonomator.outcome: say what done means (autonomator.outcome.done) and the only cases of nothing to do (autonomator.outcome.nothingToDo, [] for none); until it does, it can report only done or failed, told nothing of what done means",
+          "health": "attention"
+        }
+      ],
+      "nextRunAt": "2026-12-19T19:00:00-05:00",
+      "gapsText": "1 run to catch up, Sat 19 Dec 17:00",
+      "health": "error",
+      "summary": "timesheet isn't trusted (not trusted yet)",
+      "target": {
+        "action": "show-run",
+        "routine": "timesheet",
+        "section": "routines",
+        "review": true
+      }
+    },
+    {
+      "name": "open-meet",
+      "section": "hooks",
+      "sectionTitle": "Hook",
+      "noun": "hook",
+      "icon": "bolt",
+      "enabled": true,
+      "stream": "cal",
+      "health": "ok",
+      "summary": "Waiting for events",
+      "target": {
+        "action": "show-run",
+        "routine": "open-meet",
+        "section": "hooks",
+        "review": true
+      }
+    }
+  ],
+  "reasons": [
+    {
+      "action": "show-setup",
+      "text": "the plan's usage can't be read: no Claude plan in tests",
+      "fix": "read it from the Claude Code status line instead: `autono usage statusline install`",
+      "health": "error",
+      "setup": true
+    },
+    {
+      "action": "show-run",
+      "routine": "timesheet",
+      "section": "routines",
+      "review": true,
+      "text": "timesheet isn't trusted (not trusted yet)",
+      "fix": "autono automations trust timesheet",
+      "health": "error",
+      "setup": true
+    },
+    {
+      "action": "show-run",
+      "routine": "timesheet",
+      "section": "routines",
+      "gaps": true,
+      "text": "timesheet: it declares no autonomator.outcome: say what done means (autonomator.outcome.done) and the only cases of nothing to do (autonomator.outcome.nothingToDo, [] for none); until it does, it can report only done or failed, told nothing of what done means",
+      "health": "attention"
+    },
+    {
+      "action": "show-run",
+      "routine": "timesheet",
+      "section": "routines",
+      "gaps": true,
+      "text": "timesheet: 1 run to catch up, Sat 19 Dec 17:00",
+      "fix": "autono automations catch-up timesheet",
+      "health": "attention"
+    }
+  ],
+  "nodes": [
+    {
+      "key": "core",
+      "kind": "core",
+      "name": "",
+      "health": "error",
+      "problems": [
+        {
+          "action": "show-setup",
+          "text": "the plan's usage can't be read: no Claude plan in tests",
+          "fix": "read it from the Claude Code status line instead: `autono usage statusline install`",
+          "health": "error",
+          "setup": true
+        }
+      ],
+      "below": [
+        "automation:open-meet",
+        "automation:timesheet"
+      ],
+      "target": {
+        "action": "show-app"
+      },
+      "drawn": {
+        "icon": "home",
+        "title": "Autonomator",
+        "x": 99.13843876330614,
+        "y": 208,
+        "label": "Autonomator",
+        "summary": "the plan's usage can't be read: no Claude plan in tests",
+        "edges": [
+          {
+            "to": "automation:open-meet",
+            "points": [
+              {
+                "x": 99.13843876330614,
+                "y": 192
+              },
+              {
+                "x": 99.13843876330614,
+                "y": 128
+              }
+            ]
+          },
+          {
+            "to": "automation:timesheet",
+            "points": [
+              {
+                "x": 112.99484522385715,
+                "y": 200
+              },
+              {
+                "x": 168.42047106606122,
+                "y": 168
+              }
+            ]
+          },
+          {
+            "to": "permission:notifications",
+            "points": [
+              {
+                "x": 85.28203230275513,
+                "y": 216
+              },
+              {
+                "x": 29.856406460551057,
+                "y": 248.00000000000003
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "key": "automation:open-meet",
+      "kind": "automation",
+      "name": "open-meet",
+      "health": "ok",
+      "notifies": true,
+      "below": [
+        "stream:cal"
+      ],
+      "target": {
+        "action": "show-run",
+        "routine": "open-meet",
+        "section": "hooks",
+        "review": true
+      },
+      "drawn": {
+        "icon": "bolt",
+        "title": "Hook",
+        "x": 99.13843876330614,
+        "y": 112,
+        "label": "Hook · open-meet",
+        "summary": "Waiting for events",
+        "opens": {
+          "action": "show-run",
+          "routine": "open-meet",
+          "section": "hooks",
+          "review": true
+        },
+        "edges": [
+          {
+            "to": "stream:cal",
+            "points": [
+              {
+                "x": 99.13843876330614,
+                "y": 96
+              },
+              {
+                "x": 99.13843876330616,
+                "y": 32
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "key": "stream:cal",
+      "kind": "stream",
+      "name": "cal",
+      "health": "ok",
+      "notifies": true,
+      "target": {
+        "action": "show-stream",
+        "stream": "cal"
+      },
+      "drawn": {
+        "icon": "wave",
+        "title": "Stream",
+        "x": 99.13843876330616,
+        "y": 16,
+        "label": "Stream · cal",
+        "summary": "All good",
+        "opens": {
+          "action": "show-stream",
+          "stream": "cal"
+        }
+      }
+    },
+    {
+      "key": "automation:timesheet",
+      "kind": "automation",
+      "name": "timesheet",
+      "health": "error",
+      "notifies": true,
+      "problems": [
+        {
+          "action": "show-run",
+          "routine": "timesheet",
+          "section": "routines",
+          "review": true,
+          "text": "timesheet isn't trusted (not trusted yet)",
+          "fix": "autono automations trust timesheet",
+          "health": "error",
+          "setup": true
+        },
+        {
+          "action": "show-run",
+          "routine": "timesheet",
+          "section": "routines",
+          "gaps": true,
+          "text": "timesheet: it declares no autonomator.outcome: say what done means (autonomator.outcome.done) and the only cases of nothing to do (autonomator.outcome.nothingToDo, [] for none); until it does, it can report only done or failed, told nothing of what done means",
+          "health": "attention"
+        },
+        {
+          "action": "show-run",
+          "routine": "timesheet",
+          "section": "routines",
+          "gaps": true,
+          "text": "timesheet: 1 run to catch up, Sat 19 Dec 17:00",
+          "fix": "autono automations catch-up timesheet",
+          "health": "attention"
+        }
+      ],
+      "target": {
+        "action": "show-run",
+        "routine": "timesheet",
+        "section": "routines",
+        "gaps": true
+      },
+      "drawn": {
+        "icon": "clock",
+        "title": "Routine",
+        "x": 182.27687752661225,
+        "y": 160,
+        "label": "Routine · timesheet",
+        "summary": "timesheet isn't trusted (not trusted yet)",
+        "opens": {
+          "action": "show-run",
+          "routine": "timesheet",
+          "section": "routines",
+          "gaps": true
+        }
+      }
+    },
+    {
+      "key": "permission:notifications",
+      "kind": "permission",
+      "name": "notifications",
+      "health": "ok",
+      "notifies": true,
+      "target": {
+        "action": "show-setup"
+      },
+      "drawn": {
+        "icon": "lock",
+        "title": "Permission",
+        "x": 16.000000000000043,
+        "y": 256,
+        "label": "Permission · notifications",
+        "summary": "All good",
+        "opens": {
+          "action": "show-setup"
+        }
+      }
+    }
+  ],
+  "graph": {
+    "width": 198.27687752661225,
+    "height": 320,
+    "iconSize": 32,
+    "legend": [
+      {
+        "icon": "home",
+        "title": "Autonomator",
+        "shown": true
+      },
+      {
+        "icon": "bolt",
+        "title": "Hook",
+        "word": "hook",
+        "shown": true
+      },
+      {
+        "icon": "wave",
+        "title": "Stream",
+        "word": "stream",
+        "shown": true
+      },
+      {
+        "icon": "clock",
+        "title": "Routine",
+        "word": "routine",
+        "shown": true
+      },
+      {
+        "icon": "lock",
+        "title": "Permission",
+        "word": "permission",
+        "shown": true
+      }
+    ]
+  }
+}

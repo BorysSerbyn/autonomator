@@ -1,0 +1,20 @@
+{{define "body"}}{{template "bar" .}}<main class="graph-page">
+<h1 class="unseen">Graph of {{.Core.Name}}</h1>
+{{with .Graph}}<div class="graph" data-width="{{.Width}}" data-height="{{.Height}}" data-radius="{{.Radius}}">
+<svg class="drawing" viewBox="0 0 {{.Width}} {{.Height}}" aria-label="Graph of {{$.Core.Name}}">
+<g class="edges">{{range .Edges}}<path d="{{.Path}}" data-from="{{.From}}" data-to="{{.To}}"/>{{end}}</g>
+<g class="nodes">{{range .Nodes}}<a class="node"{{with .Href}} href="{{.}}"{{end}} data-key="{{.Key}}" data-x="{{.X}}" data-y="{{.Y}}" data-label="{{.Label}}" data-summary="{{.Summary}}" data-health="{{.Health}}" transform="translate({{.X}} {{.Y}})" aria-label="{{.Label}}: {{.Summary}}">
+<circle class="disc" r="{{$.Graph.Radius}}"/><use href="{{glyph .Icon}}" x="{{$.Graph.GlyphAt}}" y="{{$.Graph.GlyphAt}}" width="{{$.Graph.Radius}}" height="{{$.Graph.Radius}}"/>
+<circle class="health {{.Health}}" cx="{{$.Graph.DotAt}}" cy="{{$.Graph.DotAt}}" r="1"/><text class="name" y="{{$.Graph.NameAt}}">{{.Name}}</text></a>{{end}}</g>
+</svg>
+<div class="zoom" hidden><button type="button" data-zoom="in" aria-label="Zoom in">+</button><button type="button" data-zoom="out" aria-label="Zoom out">−</button>
+<button type="button" data-zoom="fit" aria-label="Show it all"><svg viewBox="0 0 24 24"><path d="M4 9V4h5M15 4h5v5M20 15v5h-5M9 20H4v-5"/></svg></button></div>
+<div class="sheet" role="dialog" aria-label="Selected" hidden><div class="sheet-head"><span class="glyph"><svg><use href=""/></svg></span>
+<div class="main"><div class="title"></div><div class="sub"><span class="dot"></span><span class="summary"></span></div></div>
+<button type="button" class="close" aria-label="Close"><svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></svg></button></div>
+<a class="btn open" href="">Open</a></div>
+</div>
+<nav class="legend" aria-label="Kinds">{{range .Legend}}{{if .Href}}<a class="chip{{if not .Shown}} off{{end}}" href="{{.Href}}" data-in-place{{else}}<span class="chip"{{end}}>
+<svg><use href="{{glyph .Icon}}"/></svg>{{.Title}}{{if not .Shown}}<span class="unseen"> (hidden)</span>{{end}}{{if .Href}}</a>{{else}}</span>{{end}}{{end}}</nav>
+{{else}}<div class="graph-problem"><p class="lede">{{.Core.Name}} didn't send its graph: {{.Error}}.</p></div>{{end}}
+</main>{{end}}

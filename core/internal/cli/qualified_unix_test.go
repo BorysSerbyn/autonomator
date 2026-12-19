@@ -105,6 +105,11 @@ func TestRemoteLists(t *testing.T) {
 	if s := served.status(t); len(s.Remotes) != 0 || fromRemotes(*s) || s.Busy {
 		t.Fatalf("serve published its remotes' status: %+v", s)
 	}
+	var graph runstatus.Status
+	if res := served.ask(t, "status", map[string]any{"detail": "graph"}); res.ExitCode != 0 || json.Unmarshal(res.Output, &graph) != nil || graph.Graph == nil ||
+		fromRemotes(graph) || slices.ContainsFunc(graph.Nodes, func(n runstatus.Node) bool { return n.Kind == runstatus.KindRemote }) {
+		t.Fatalf("serve drew its remotes: %+v", res)
+	}
 }
 
 func fromRemotes(s runstatus.Status) bool {

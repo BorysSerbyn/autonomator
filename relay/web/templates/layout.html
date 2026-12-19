@@ -10,7 +10,7 @@
 <link rel="icon" href="{{asset "icons/logo.png"}}">
 <link rel="apple-touch-icon" href="{{asset "icons/apple-touch-icon.png"}}">
 <link rel="stylesheet" href="{{asset "style.css"}}">
-{{if not .SignIn}}<script src="{{asset "live.js"}}" defer></script>
+{{if not .SignIn}}<script src="{{asset "live.js"}}" defer></script>{{with .Script}}<script src="{{asset .}}" defer></script>{{end}}
 <script type="speculationrules">{"prefetch": [{"where": {"and": [{"href_matches": "/*"}, {"not": {"href_matches": "/logout"}}]}, "eagerness": "moderate"}]}</script>{{end}}
 </head><body{{with .Core.Name}} data-core="{{.}}"{{end}}>{{template "body" .}}</body></html>{{end}}
 

@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"os"
 	"os/exec"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -13,6 +14,7 @@ import (
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/enginetest"
 	"github.com/BorysSerbyn/autonomator/core/internal/product"
 	"github.com/BorysSerbyn/autonomator/core/internal/remote"
+	"github.com/BorysSerbyn/autonomator/core/internal/runstatus"
 	"github.com/BorysSerbyn/autonomator/core/serve"
 )
 
@@ -137,6 +139,14 @@ func TestServe(t *testing.T) {
 	}
 	if res := ro.ask(t, "notifications ack", map[string]any{"id": []string{"x"}}); res.ExitCode == 0 || !strings.Contains(res.Error, "doesn't run") {
 		t.Errorf("read-only acknowledged: %+v", res)
+	}
+	var graph runstatus.Status
+	if res := ro.ask(t, "status", map[string]any{"detail": "graph", "hide": []any{"routine"}}); res.ExitCode != 0 || json.Unmarshal(res.Output, &graph) != nil ||
+		graph.Graph == nil || !slices.ContainsFunc(graph.Graph.Legend, func(k runstatus.LegendKind) bool { return k.Word == "routine" && !k.Shown }) {
+		t.Errorf("read-only drew no graph: %+v", res)
+	}
+	if res := ro.ask(t, "status", map[string]any{"watch": true}); res.ExitCode == 0 {
+		t.Errorf("status --watch over serve: %+v", res)
 	}
 	if ro.hello.ReadOnlyKey {
 		t.Errorf("a key that isn't forced is read-only: %+v", ro.hello)

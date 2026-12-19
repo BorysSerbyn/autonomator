@@ -13,7 +13,7 @@ Everything needed to use the app, in reading order:
 - [[Guides/Settings|Settings]] (app-wide and per routine, the usage limit, start at login)
 - [[Guides/Installing a server|Installing a server]] (`--server`, signing in without a browser, its secrets file, keeping it running)
 - [[Guides/Remotes|Remotes]] (other cores over SSH: adding one, keys, who can use it, their status and notifications)
-- [[Guides/The relay|The relay]] (every core's status on my phone: installing and running it, adding cores, HTTPS, the home-screen app, notifications, updating)
+- [[Guides/The relay|The relay]] (every core's status on my phone: installing and running it, adding cores, HTTPS, the home-screen app, a core's graph, notifications, updating)
 - [[Guides/Using it from Claude|Using it from Claude]] (the MCP server)
 - [[Guides/Troubleshooting|Troubleshooting]] (a red dot, `status --check`, run history, logs)
 - [[Guides/Developing|Developing]] (building, testing, releasing, and building another app on it)

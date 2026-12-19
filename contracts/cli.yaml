@@ -825,6 +825,9 @@ commands:
       - name: --json
         type: bool
         usage: machine-readable output
+      - name: --local
+        type: bool
+        usage: only this core's own tree, not its remotes'
       - name: --show
         type: stringSlice
         usage: with --detail graph, a kind hidden by default to draw, by its word in the legend (repeatable)

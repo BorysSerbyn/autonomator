@@ -124,6 +124,70 @@ a.row::after { content: ""; flex: none; width: 7px; height: 7px; border: solid v
 .error { color: var(--red); font-size: var(--fs-foot); margin: 12px 0 0; }
 .empty { padding: 12px var(--inset); color: var(--secondary); font-size: var(--fs-sub); margin: 0; }
 
+.unseen { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+
+h1.hero .name { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.graph-link { flex: none; display: grid; place-items: center; width: 44px; height: 44px; margin: -4px 0 -4px -4px; border-radius: 50%; color: var(--blue); }
+.graph-link svg { width: 34px; height: 34px; padding: 7px; border-radius: 50%; fill: currentColor; background: color-mix(in srgb, var(--blue) 14%, transparent); }
+.graph-link:active svg { background: color-mix(in srgb, var(--blue) 28%, transparent); }
+
+body:has(main.graph-page) { height: 100dvh; min-height: 0; display: flex; flex-direction: column; overflow: hidden; padding-bottom: 0; }
+main.graph-page { flex: 1; min-height: 0; width: 100%; max-width: none; padding: 0; display: flex; flex-direction: column; }
+.graph { flex: 1; min-height: 0; position: relative; overflow: hidden; }
+.graph svg.drawing { position: absolute; inset: 0; width: 100%; height: 100%; display: block; touch-action: none; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; -webkit-tap-highlight-color: transparent; }
+.drawing .edges path { fill: none; stroke: var(--tertiary); stroke-width: 1; vector-effect: non-scaling-stroke; stroke-linejoin: round; stroke-linecap: round; }
+.drawing .edges path.lit { stroke: var(--blue); stroke-width: 2; }
+.drawing.focused .edges path:not(.lit) { opacity: .35; }
+.drawing.focused .node:not(.near) { opacity: .25; }
+.drawing .node { outline: none; }
+.drawing .disc { fill: var(--card); stroke: var(--separator); stroke-width: 1; vector-effect: non-scaling-stroke; }
+.drawing .node use { color: var(--secondary); fill: currentColor; }
+.drawing .node.chosen .disc, .drawing .node:focus-visible .disc { stroke: var(--blue); stroke-width: 2; }
+.drawing .node.chosen use { color: var(--blue); }
+.drawing .health { fill: var(--gray); stroke: var(--bg); stroke-width: 1.5; vector-effect: non-scaling-stroke; transform-box: fill-box; transform-origin: center; transform: scale(max(4.8, calc(3.5 / var(--z, 1)))); }
+.drawing .health.ok { fill: var(--green); }
+.drawing .health.attention { fill: var(--yellow); }
+.drawing .health.error { fill: var(--red); }
+.drawing .name { display: none; font-size: calc(11px / var(--z, 1)); fill: var(--secondary); text-anchor: middle; dominant-baseline: hanging; paint-order: stroke; stroke: var(--bg); stroke-width: calc(3px / var(--z, 1)); stroke-linejoin: round; }
+.drawing.named .name { display: inline; }
+
+.zoom { position: absolute; top: 12px; right: max(12px, env(safe-area-inset-right)); display: flex; flex-direction: column; border-radius: 12px; overflow: hidden;
+  background: var(--card); box-shadow: 0 1px 6px rgb(0 0 0 / .12); }
+.zoom[hidden] { display: none; }
+.zoom button { width: 44px; height: 44px; border: 0; padding: 0; background: none; color: var(--blue); font: 400 24px/1 var(--font); display: grid; place-items: center; }
+.zoom button + button { border-top: .5px solid var(--separator); }
+.zoom button:active { background: var(--fill); }
+.zoom svg, .sheet .close svg { width: 20px; height: 20px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+
+.sheet { position: absolute; left: 12px; right: 12px; bottom: 12px; max-width: 480px; margin: 0 auto; padding: 12px var(--inset) 14px; border-radius: 14px;
+  background: var(--card); box-shadow: 0 6px 28px rgb(0 0 0 / .2); }
+.sheet[hidden] { display: none; }
+.sheet-head { display: flex; align-items: flex-start; gap: 12px; }
+.sheet .glyph { flex: none; display: grid; place-items: center; width: 36px; height: 36px; border-radius: 50%; background: var(--card-2); color: var(--secondary); }
+.sheet .glyph svg { width: 20px; height: 20px; fill: currentColor; }
+.sheet .main { flex: 1; min-width: 0; }
+.sheet .title { font-weight: 600; overflow-wrap: anywhere; }
+.sheet .sub { display: flex; align-items: baseline; gap: 6px; margin-top: 3px; color: var(--secondary); font-size: var(--fs-sub); overflow-wrap: anywhere; }
+.sheet .sub .dot { --dot: 8px; position: relative; top: -1px; }
+.sheet .close { flex: none; width: 32px; height: 32px; margin: -2px -6px 0 0; border: 0; border-radius: 50%; padding: 0; display: grid; place-items: center; color: var(--secondary); background: var(--fill); }
+.sheet .open { margin-top: 12px; padding: 11px; text-align: center; }
+.sheet .open[hidden] { display: none; }
+
+.legend { flex: none; display: flex; gap: 8px; overflow-x: auto; scrollbar-width: none; overscroll-behavior-x: contain;
+  padding: 10px max(var(--page), env(safe-area-inset-right)) calc(10px + env(safe-area-inset-bottom)) max(var(--page), env(safe-area-inset-left));
+  background: var(--bar); backdrop-filter: saturate(180%) blur(20px); -webkit-backdrop-filter: saturate(180%) blur(20px); border-top: .5px solid var(--separator); }
+.legend::-webkit-scrollbar { display: none; }
+.chip { flex: none; display: inline-flex; align-items: center; gap: 6px; height: 36px; padding: 0 14px 0 10px; border-radius: 999px; border: 1px solid transparent;
+  background: var(--card); color: var(--label); font-size: var(--fs-sub); white-space: nowrap; }
+.chip svg { width: 18px; height: 18px; fill: currentColor; color: var(--secondary); }
+span.chip { background: transparent; padding-left: 4px; }
+.chip.off { background: transparent; border: 1px dashed var(--tertiary); color: var(--secondary); }
+.chip.off svg { opacity: .45; }
+.chip.pending { opacity: .5; }
+a.chip:active { background: var(--fill); }
+
+.graph-problem { flex: 1; display: grid; place-items: center; padding: 24px var(--page); text-align: center; }
+
 @media (max-width: 370px) {
   :root { --fs-large: 30px; --page: 12px; }
   .row { gap: 10px; }
@@ -131,4 +195,6 @@ a.row::after { content: ""; flex: none; width: 7px; height: 7px; border: solid v
 
 @media (min-width: 700px) {
   main { padding-top: 12px; }
+  main.graph-page { padding-top: 0; }
+  .legend { flex-wrap: wrap; justify-content: center; }
 }

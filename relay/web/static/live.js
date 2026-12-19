@@ -10,6 +10,7 @@ const show = async (res) => {
   document.title = next.title;
   if (focused) document.querySelector(`main [href="${CSS.escape(focused)}"]`)?.focus();
   notifyMe();
+  document.dispatchEvent(new Event("relay:swapped"));
 };
 const refresh = async () => {
   if (document.hidden) return;
@@ -41,6 +42,14 @@ const notifyMe = () => {
   };
 };
 notifyMe();
+document.addEventListener("click", (e) => {
+  const a = e.target.closest?.("a[data-in-place]");
+  if (!a || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
+  e.preventDefault();
+  a.classList.add("pending");
+  history.replaceState(history.state, "", a.href);
+  refresh();
+});
 document.addEventListener("visibilitychange", () => stale && refresh());
 addEventListener("pageshow", (e) => e.persisted && refresh());
 new EventSource("/events").addEventListener("changed", (e) => {

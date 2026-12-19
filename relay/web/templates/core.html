@@ -1,5 +1,5 @@
 {{define "body"}}{{template "bar" .}}<main>
-<h1 class="hero">{{template "dot" (dot .Core.Health .Core.Running)}}{{.Core.Name}}</h1>
+<h1 class="hero">{{template "dot" (dot .Core.Health .Core.Running)}}<span class="name">{{.Core.Name}}</span><a class="graph-link" href="/cores/{{.Core.Name}}/graph" aria-label="Graph" title="Graph"><svg viewBox="0 0 24 24"><path d="M22 11V3h-7v3H9V3H2v8h7V8h2v10h4v3h7v-8h-7v3h-2V8h2v3z"/></svg></a></h1>
 <p class="lede">{{if .Core.Away}}{{.Core.Problem}}{{else}}{{.Core.About}}{{end}}</p>
 {{template "lastknown" .Core}}
 {{with .Core.Reasons}}<section class="section"><h2>Needs attention</h2><div class="card">{{range .}}

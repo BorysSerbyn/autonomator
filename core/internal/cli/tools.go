@@ -18,10 +18,11 @@ import (
 )
 
 type cliTool struct {
-	cmd   *cobra.Command
-	key   string
-	args  []cliArg
-	flags map[string]*pflag.Flag
+	cmd    *cobra.Command
+	key    string
+	args   []cliArg
+	flags  map[string]*pflag.Flag
+	forMCP bool
 }
 
 type cliArg struct {
@@ -41,18 +42,28 @@ func toolName(parts ...string) string {
 	return strings.ReplaceAll(strings.Join(parts, "_"), "-", "_")
 }
 
-func newTool(c *cobra.Command, leftOut func(*pflag.Flag) bool) cliTool {
-	t := cliTool{cmd: c, key: commandKey(c), flags: map[string]*pflag.Flag{}}
+func newTool(c *cobra.Command, forMCP bool) cliTool {
+	t := cliTool{cmd: c, key: commandKey(c), flags: map[string]*pflag.Flag{}, forMCP: forMCP}
 	for _, use := range strings.Fields(c.Use)[1:] {
 		raw := strings.Trim(use, "[]<>.")
 		t.args = append(t.args, cliArg{prop: toolName(strings.Split(raw, "|")[0]), use: use, required: !strings.HasPrefix(use, "[")})
 	}
 	c.LocalFlags().VisitAll(func(f *pflag.Flag) {
-		if !leftOut(f) && !f.Hidden && f.Name != "help" && !hiddenFromMCP(f) {
+		if !t.leftOut(f) {
 			t.flags[toolName(f.Name)] = f
 		}
 	})
 	return t
+}
+
+func (t cliTool) leftOut(f *pflag.Flag) bool {
+	switch {
+	case f.Hidden, f.Name == "help", hiddenFromMCP(f):
+		return true
+	case t.forMCP:
+		return keptFromTools(f)
+	}
+	return f.Name == "json"
 }
 
 func (t cliTool) name() string { return commandToolName(t.cmd) }
@@ -69,7 +80,7 @@ func (t cliTool) schema() map[string]any {
 		}
 	}
 	for prop, f := range t.flags {
-		props[prop] = flagSchema(f)
+		props[prop] = t.flagSchema(f)
 	}
 	schema := map[string]any{"type": "object", "properties": props}
 	if len(required) > 0 {
@@ -78,7 +89,7 @@ func (t cliTool) schema() map[string]any {
 	return schema
 }
 
-func flagSchema(f *pflag.Flag) map[string]any {
+func (t cliTool) flagSchema(f *pflag.Flag) map[string]any {
 	m := map[string]any{"description": f.Usage}
 	switch f.Value.Type() {
 	case "bool":
@@ -94,7 +105,7 @@ func flagSchema(f *pflag.Flag) map[string]any {
 	if d := f.DefValue; d != "" && d != "[]" && d != "false" {
 		m["description"] = fmt.Sprintf("%s (default %s)", f.Usage, d)
 	}
-	if values := f.Annotations[annMCPValues]; len(values) > 0 {
+	if values := t.offered(f); len(values) > 0 {
 		m["enum"] = values
 	}
 	return m
@@ -113,8 +124,8 @@ func (t cliTool) checkArgs(args map[string]any) error {
 		if positional[k] {
 			want = "string"
 		} else if f, ok := t.flags[k]; ok {
-			want = flagSchema(f)["type"].(string)
-			if values, given := f.Annotations[annMCPValues], fmt.Sprint(v); len(values) > 0 && !slices.Contains(values, given) {
+			want = t.flagSchema(f)["type"].(string)
+			if values, given := t.offered(f), fmt.Sprint(v); len(values) > 0 && !slices.Contains(values, given) {
 				return fmt.Errorf("argument %q must be one of %s", k, strings.Join(values, ", "))
 			}
 		} else {
@@ -191,9 +202,14 @@ func (t cliTool) argv(configPath string, args map[string]any, extra ...string) (
 	return out, stdin, nil
 }
 
-func servedTool(c *cobra.Command) cliTool {
-	return newTool(c, func(f *pflag.Flag) bool { return f.Name == "json" })
+func (t cliTool) offered(f *pflag.Flag) []string {
+	if !t.forMCP {
+		return nil
+	}
+	return f.Annotations[annMCPValues]
 }
+
+func servedTool(c *cobra.Command) cliTool { return newTool(c, false) }
 
 func (t cliTool) command(ctx context.Context, exe string, configPath string, args map[string]any, extra ...string) (*exec.Cmd, error) {
 	argv, stdin, err := t.argv(configPath, args, extra...)
