@@ -3,15 +3,10 @@ package llm
 import (
 	"bytes"
 	"context"
-	"crypto/rand"
-	"crypto/subtle"
-	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"fmt"
 	"io/fs"
-	"net"
-	"net/http"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -25,6 +20,7 @@ import (
 	"github.com/firebase/genkit/go/genkit"
 	sdk "github.com/modelcontextprotocol/go-sdk/mcp"
 
+	"github.com/BorysSerbyn/autonomator/core/internal/mcp"
 	"github.com/BorysSerbyn/autonomator/core/internal/procgroup"
 	"github.com/BorysSerbyn/autonomator/core/internal/product"
 )
@@ -236,40 +232,24 @@ func serveTools(tools []Tool) (url, token string, stop func(), err error) {
 			return out, nil
 		})
 	}
-	b := make([]byte, 32)
-	if _, err := rand.Read(b); err != nil {
-		return "", "", nil, err
-	}
-	token = hex.EncodeToString(b)
-	ln, err := net.Listen("tcp", "127.0.0.1:0")
+	l, err := mcp.Listen("", map[string]*sdk.Server{"": srv})
 	if err != nil {
 		return "", "", nil, err
 	}
-	mcpHandler := sdk.NewStreamableHTTPHandler(func(*http.Request) *sdk.Server { return srv }, nil)
-	hs := &http.Server{Handler: http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		if subtle.ConstantTimeCompare([]byte(r.Header.Get("Authorization")), []byte("Bearer "+token)) != 1 {
-			http.Error(w, "unauthorized", http.StatusUnauthorized)
-			return
-		}
-		mcpHandler.ServeHTTP(w, r)
-	})}
-	go func() { _ = hs.Serve(ln) }()
-	return "http://" + ln.Addr().String() + "/mcp", token, func() {
-		go func() {
-			for ss := range srv.Sessions() {
-				_ = ss.Close()
-			}
-		}()
-		_ = hs.Close()
-	}, nil
+	return l.URL, l.Token, func() { l.Close(0) }, nil
 }
 
 type MCPServer struct {
-	Command string
-	Args    []string
+	URL    string
+	Helper string
 }
 
-func MCPServeCommand() ([]string, error) {
+type MCPRegistration struct {
+	URL    string
+	Helper string
+}
+
+func AppMCPServer(url, configPath string) (MCPRegistration, error) {
 	cli := ""
 	if home, err := os.UserHomeDir(); err == nil {
 		if p := filepath.Join(home, ".local", "bin", product.Command); isFile(p) {
@@ -284,11 +264,11 @@ func MCPServeCommand() ([]string, error) {
 	if cli == "" {
 		p, err := os.Executable()
 		if err != nil {
-			return nil, err
+			return MCPRegistration{}, err
 		}
 		cli = p
 	}
-	return []string{cli, "mcp", "serve"}, nil
+	return MCPRegistration{URL: url, Helper: shellCommand(cli, "--config", configPath, "mcp", "token", url)}, nil
 }
 
 type MCPConfig struct {
@@ -296,46 +276,48 @@ type MCPConfig struct {
 	Missing, Lists, Note string
 	Server               func(ctx context.Context) (s MCPServer, ok bool, err error)
 	Remove               func(ctx context.Context) error
-	Add                  func(ctx context.Context, command []string) error
+	Add                  func(ctx context.Context, r MCPRegistration) error
 	Cache                *Cache
 	Path                 string
 }
 
-func (c MCPConfig) Problem(ctx context.Context) (string, error) {
+func (c MCPConfig) Problem(ctx context.Context, want MCPRegistration) (string, error) {
 	s, ok, err := c.Server(ctx)
 	if err != nil {
 		return "", err
 	}
-	return c.problem(s, ok), nil
+	return c.problem(s, ok, want), nil
 }
 
-func (c MCPConfig) Check(ctx context.Context) (string, error) {
+func (c MCPConfig) Check(ctx context.Context, want MCPRegistration) (string, error) {
 	if c.Cache == nil {
-		return c.Problem(ctx)
+		return c.Problem(ctx, want)
 	}
-	problem, err := c.Cache.Get(c.Path, func() (string, error) { return c.Problem(ctx) })
+	problem, err := c.Cache.Get(c.Path+"\n"+want.URL+"\n"+want.Helper, func() (string, error) { return c.Problem(ctx, want) })
 	if err != nil {
 		problem = "can't tell whether " + c.CLI + " has " + c.Name + "'s MCP server: " + err.Error()
 	}
 	return problem, nil
 }
 
-func (c MCPConfig) problem(s MCPServer, ok bool) string {
+func (c MCPConfig) problem(s MCPServer, ok bool, want MCPRegistration) string {
 	switch {
 	case !ok:
 		return c.CLI + " doesn't have " + c.Name + "'s MCP server, so " + c.Missing
-	case s.Command != "" && filepath.IsAbs(s.Command) && !isFile(s.Command):
-		return c.CLI + "'s " + c.Name + " MCP server runs " + s.Command + ", which isn't there anymore"
+	case s.URL != want.URL:
+		return c.CLI + "'s " + c.Name + " MCP server isn't the one the daemon serves, at " + want.URL
+	case s.Helper != want.Helper:
+		return c.CLI + " doesn't get the token for " + c.Name + "'s MCP server by running `" + want.Helper + "`"
 	}
 	return ""
 }
 
-func (c MCPConfig) Connect(ctx context.Context, command []string) (already bool, err error) {
+func (c MCPConfig) Connect(ctx context.Context, want MCPRegistration) (already bool, err error) {
 	if c.Cache != nil {
 		defer c.Cache.Forget()
 	}
 	s, there, err := c.Server(ctx)
-	if err != nil || c.problem(s, there) == "" {
+	if err != nil || c.problem(s, there, want) == "" {
 		return err == nil, err
 	}
 	if there {
@@ -343,13 +325,13 @@ func (c MCPConfig) Connect(ctx context.Context, command []string) (already bool,
 			return false, err
 		}
 	}
-	if err := c.Add(ctx, command); err != nil {
+	if err := c.Add(ctx, want); err != nil {
 		return false, err
 	}
-	if problem, err := c.Problem(ctx); err != nil {
+	if problem, err := c.Problem(ctx, want); err != nil {
 		return false, err
 	} else if problem != "" {
-		return false, errors.New(c.Command + " mcp add didn't register it: " + problem)
+		return false, errors.New(c.Command + " didn't register it: " + problem)
 	}
 	return false, nil
 }

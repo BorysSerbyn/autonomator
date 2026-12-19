@@ -22,8 +22,7 @@ func newUninstallCmd() *cobra.Command {
 		Long: "Stops the daemon and autonomator-ui, removes their login items, the " + product.Command + " link and the app. " +
 			"Your config, " + edge.Nouns + ", run history, logs and secrets stay unless you add --purge. Asks first; " +
 			"without a terminal it needs --yes. An app installed with Homebrew is removed with brew.",
-		Annotations: map[string]string{annNotReadOnly: "removing the app is mine"},
-		Args:        cobra.NoArgs,
+		Args: cobra.NoArgs,
 		RunE: withApp(func(cmd *cobra.Command, a *engine.App, _ []string) error {
 			root, installer, err := engine.InstalledApp()
 			if err != nil {
@@ -51,5 +50,5 @@ func newUninstallCmd() *cobra.Command {
 	}
 	cmd.Flags().BoolVar(&purge, "purge", false, "also remove config, "+edge.Nouns+", history, logs and secrets")
 	cmd.Flags().BoolVar(&yes, "yes", false, "don't ask (needed without a terminal)")
-	return notATool(cmd, "removing the app (and this server with it) is mine, from a terminal")
+	return cmd
 }

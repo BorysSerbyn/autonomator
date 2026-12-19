@@ -82,6 +82,6 @@ func newMCPCmd() *cobra.Command {
 			return nil
 		},
 	}
-	cmd.AddCommand(tools, call, newMCPServeCmd(), newMCPConnectCmd())
+	cmd.AddCommand(mcpTool(tools), call, newMCPServeCmd(), newMCPConnectCmd(), newMCPTokenCmd())
 	return cmd
 }

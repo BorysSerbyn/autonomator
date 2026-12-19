@@ -19,6 +19,7 @@ import (
 	"github.com/BorysSerbyn/autonomator/core/internal/llm/codex"
 	"github.com/BorysSerbyn/autonomator/core/internal/permissions"
 	"github.com/BorysSerbyn/autonomator/core/internal/runstatus"
+	"github.com/BorysSerbyn/autonomator/core/internal/testhome"
 	"github.com/BorysSerbyn/autonomator/core/internal/usage"
 	"github.com/BorysSerbyn/autonomator/core/internal/watch"
 )
@@ -54,6 +55,10 @@ func TestMain(m *testing.M) {
 		time.Sleep(time.Hour)
 	}
 	checkAll = checkHere
+	home, err := testhome.Isolate()
+	if err != nil {
+		panic(err)
+	}
 	undo := fakeCLIsOnPath()
 	codex.CodexLoginStatus = func(context.Context, string, codex.Protocol) (string, error) { return "", nil }
 	saveLoginPath = func(string) error { return nil }
@@ -65,6 +70,7 @@ func TestMain(m *testing.M) {
 	requestPermission = func(string) {}
 	code := m.Run()
 	undo()
+	_ = os.RemoveAll(home)
 	os.Exit(code)
 }
 

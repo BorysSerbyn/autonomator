@@ -5,34 +5,43 @@ import (
 	"os"
 	"path/filepath"
 	"testing"
+
+	"github.com/BorysSerbyn/autonomator/core/internal/llm"
 )
 
 func TestClaudeCodeMCPServer(t *testing.T) {
 	dir := t.TempDir()
 	t.Setenv("CLAUDE_CONFIG_DIR", dir)
 	p, path := Protocols.Newest(), filepath.Join(dir, ".claude.json")
-	if _, ok, err := p.MCPServer("app"); ok || err != nil {
-		t.Errorf("no config file: %v %v", ok, err)
+	want := llm.MCPRegistration{URL: "http://127.0.0.1:5555/mcp", Helper: "'/bin/app' mcp token"}
+	problem := func() string {
+		t.Helper()
+		problem, err := mcpConfig("", p, "app").Problem(context.Background(), want)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return problem
 	}
-	if problem, _ := mcpConfig("", p, "app").Problem(context.Background()); problem == "" {
-		t.Error("no server, no problem")
+	if problem() == "" {
+		t.Error("no config file, no problem")
 	}
-	_ = os.WriteFile(path, []byte(`{"projects":{"/x":{"mcpServers":{"app":{"command":"/p"}}}},`+
-		`"mcpServers":{"app":{"type":"stdio","command":"/bin/sh","args":["mcp","serve"],"env":{}}}}`), 0o600)
-	s, ok, err := p.MCPServer("app")
-	if err != nil || !ok || s.Command != "/bin/sh" || len(s.Args) != 2 {
-		t.Errorf("registered: %+v %v %v", s, ok, err)
+	_ = os.WriteFile(path, []byte(`{"projects":{"/x":{"mcpServers":{"app":{"type":"http","url":"http://127.0.0.1:5555/mcp"}}}},`+
+		`"mcpServers":{"app":{"type":"stdio","command":"/bin/app","args":["mcp","serve"],"env":{}}}}`), 0o600)
+	if problem() == "" {
+		t.Error("an earlier mcp serve over stdio, no problem")
 	}
-	if problem, err := mcpConfig("", p, "app").Problem(context.Background()); problem != "" || err != nil {
-		t.Errorf("registered, yet: %q %v", problem, err)
+	_ = os.WriteFile(path, []byte(`{"mcpServers":{"app":{"type":"http","url":"http://127.0.0.1:5555/mcp","headersHelper":"'/bin/app' mcp token","timeout":3600000}}}`), 0o600)
+	if got := problem(); got != "" {
+		t.Errorf("registered, yet: %q", got)
 	}
-	if _, ok, _ := p.MCPServer("other"); ok {
-		t.Error("found a server that isn't there")
+	want.Helper = "'/bin/other' mcp token"
+	if problem() == "" {
+		t.Error("another helper, no problem")
 	}
-	gone := filepath.ToSlash(filepath.Join(t.TempDir(), "gone", "app"))
-	_ = os.WriteFile(path, []byte(`{"mcpServers":{"app":{"command":"`+gone+`"}}}`), 0o600)
-	if problem, _ := mcpConfig("", p, "app").Problem(context.Background()); problem == "" {
-		t.Error("a server whose command is gone, no problem")
+	want.Helper = "'/bin/app' mcp token"
+	_ = os.WriteFile(path, []byte(`{"mcpServers":{"app":{"type":"sse","url":"http://127.0.0.1:5555/mcp","headersHelper":"'/bin/app' mcp token"}}}`), 0o600)
+	if problem() == "" {
+		t.Error("the URL over SSE, no problem")
 	}
 	_ = os.WriteFile(path, []byte(`{`), 0o600)
 	if _, _, err := p.MCPServer("app"); err == nil {

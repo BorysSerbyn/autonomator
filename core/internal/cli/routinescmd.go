@@ -43,7 +43,7 @@ func newRunnablesListCmd(g group) *cobra.Command {
 	list := &cobra.Command{
 		Use:         "list",
 		Annotations: readOnly(),
-		Short:       "List " + edge.Tree + " with what sets each off, its enabled state and last run (--kind llm or program: only that kind)",
+		Short:       "List " + edge.Tree + " with what sets each off, its enabled state and last run",
 		Args:        cobra.NoArgs,
 		RunE: withApp(func(cmd *cobra.Command, a *engine.App, _ []string) error {
 			called, err := calledOf(kind)
@@ -86,7 +86,7 @@ func newRunnablesListCmd(g group) *cobra.Command {
 	list.Flags().StringVar(&kind, "kind", "", "only this kind: llm or program (default: both)")
 	jsonFlag(list.Flags(), []views.HookView{})
 	scope.flags(list)
-	return list
+	return mcpTool(list)
 }
 
 func onCell(on *hooks.On) string {

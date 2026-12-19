@@ -74,7 +74,7 @@ func newTrustCmd(g group) *cobra.Command {
 	cmd.MarkFlagsMutuallyExclusive("check", "resume")
 	cmd.Annotations = map[string]string{annReadOnlyWith: "check"}
 	jsonFlag(cmd.Flags(), views.HookView{})
-	return notATool(cmd, "trusting an "+edge.Noun+" is my decision, after reviewing what it can reach")
+	return cmd
 }
 
 type trusting struct {

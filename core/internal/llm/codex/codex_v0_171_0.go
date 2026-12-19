@@ -376,29 +376,43 @@ func tomlString(s string) string {
 	return strings.ReplaceAll(strings.TrimSuffix(buf.String(), "\n"), "\x7f", `\u007f`)
 }
 
-func (codex0_171_0) MCPAddArgs(name string, command []string) []string {
-	return append([]string{"mcp", "add", name, "--"}, command...)
+func (codex0_171_0) MCPTable(name string, r llm.MCPRegistration) string {
+	return fmt.Sprintf("\n[mcp_servers.%s]\nurl = %s\nhttp_headers_helper = %s\ntool_timeout_sec = %d\n",
+		name, tomlString(r.URL), tomlString(r.Helper), int(llm.ToolCallTimeout.Seconds()))
 }
 
 func (codex0_171_0) MCPRemoveArgs(name string) []string { return []string{"mcp", "remove", name} }
-func (codex0_171_0) MCPListArgs() []string              { return []string{"mcp", "list", "--json"} }
-
-func (codex0_171_0) MCPServer(out []byte, name string) (llm.MCPServer, bool, error) {
-	var list []struct {
-		Name      string `json:"name"`
-		Transport struct {
-			Type    string   `json:"type"`
-			Command string   `json:"command"`
-			Args    []string `json:"args"`
-		} `json:"transport"`
-	}
-	if err := json.Unmarshal(out, &list); err != nil {
-		return llm.MCPServer{}, false, fmt.Errorf("reading `codex mcp list --json`: %w", err)
-	}
-	for _, s := range list {
-		if s.Name == name {
-			return llm.MCPServer{Command: s.Transport.Command, Args: s.Transport.Args}, true, nil
+func (codex0_171_0) MCPServer(config []byte, name string) (s llm.MCPServer, ok bool) {
+	in := false
+	for _, line := range strings.Split(string(config), "\n") {
+		line = strings.TrimSpace(line)
+		if strings.HasPrefix(line, "[") {
+			table := strings.NewReplacer(`"`, "", " ", "", "[", "", "]", "").Replace(line)
+			in = table == "mcp_servers."+name
+			ok = ok || in
+			continue
+		}
+		key, value, found := strings.Cut(line, "=")
+		if !in || !found {
+			continue
+		}
+		switch strings.TrimSpace(key) {
+		case "url":
+			s.URL = tomlValue(value)
+		case "http_headers_helper":
+			s.Helper = tomlValue(value)
 		}
 	}
-	return llm.MCPServer{}, false, nil
+	return s, ok
+}
+
+func tomlValue(v string) string {
+	v = strings.TrimSpace(v)
+	if literal, ok := strings.CutPrefix(v, "'"); ok {
+		literal, _, _ = strings.Cut(literal, "'")
+		return literal
+	}
+	var s string
+	_ = json.NewDecoder(strings.NewReader(v)).Decode(&s)
+	return s
 }

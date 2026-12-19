@@ -288,7 +288,7 @@ type MCPClient struct {
 
 type MCPConnectOutput struct {
 	Server  string      `json:"server"`
-	Command []string    `json:"command"`
+	URL     string      `json:"url"`
 	Already bool        `json:"already,omitempty"`
 	Clients []MCPClient `json:"clients"`
 }
@@ -486,6 +486,7 @@ type ReportOutput struct {
 }
 
 type RunOutput struct {
+	ID string `json:"id,omitempty"`
 	*AgentResult
 	Program *ProgramExecution `json:"program,omitempty"`
 	Started *StartOutput      `json:"started,omitempty"`

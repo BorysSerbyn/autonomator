@@ -109,8 +109,9 @@ func (claudeCode2_1_331) UsageReport(stdout []byte) ([]usage.Limit, error) {
 	return parseUsageReport(stdout)
 }
 
-func (claudeCode2_1_331) MCPAddArgs(name string, command []string) []string {
-	return append([]string{"mcp", "add", "--scope", "user", name, "--"}, command...)
+func (claudeCode2_1_331) MCPAddArgs(name string, r llm.MCPRegistration) []string {
+	entry, _ := json.Marshal(map[string]any{"type": "http", "url": r.URL, "headersHelper": r.Helper, "timeout": llm.ToolCallTimeout.Milliseconds()})
+	return []string{"mcp", "add-json", "--scope", "user", name, string(entry)}
 }
 
 func (claudeCode2_1_331) MCPRemoveArgs(name string) []string {
@@ -149,15 +150,19 @@ func (claudeCode2_1_331) MCPServer(name string) (llm.MCPServer, bool, error) {
 	}
 	var cfg struct {
 		MCPServers map[string]struct {
-			Command string   `json:"command"`
-			Args    []string `json:"args"`
+			Type          string `json:"type"`
+			URL           string `json:"url"`
+			HeadersHelper string `json:"headersHelper"`
 		} `json:"mcpServers"`
 	}
 	if err := json.Unmarshal(b, &cfg); err != nil {
 		return llm.MCPServer{}, false, fmt.Errorf("reading Claude Code's config: %w", err)
 	}
 	s, ok := cfg.MCPServers[name]
-	return llm.MCPServer{Command: s.Command, Args: s.Args}, ok, nil
+	if s.Type != "http" {
+		s.URL = ""
+	}
+	return llm.MCPServer{URL: s.URL, Helper: s.HeadersHelper}, ok, nil
 }
 
 func (claudeCode2_1_331) PlanLimit(msg string, now time.Time) *llm.PlanLimitError {

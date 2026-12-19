@@ -1267,17 +1267,15 @@ components:
           items:
             $ref: '#/components/schemas/MCPClient'
           type: array
-        command:
-          description: Command is what they run to start it.
-          items:
-            type: string
-          type: array
         server:
           description: Server is its name in them (the app's command).
           type: string
+        url:
+          description: 'URL is where they reach it: the MCP server the daemon serves.'
+          type: string
       required:
         - server
-        - command
+        - url
         - clients
       type: object
     Memory:
@@ -1564,7 +1562,7 @@ components:
         history:
           type: string
         mcpChanges:
-          description: MCPChanges logs every side-effecting call made through `mcp serve`.
+          description: MCPChanges logs every side-effecting call made through the MCP server.
           type: string
         sections:
           description: Sections are the app's lists' fixed words, one per section.
@@ -2206,6 +2204,9 @@ components:
         dryRun:
           type: boolean
         evidence:
+          type: string
+        id:
+          description: ID is the run's, as runs show takes it; a dry run has none.
           type: string
         inputTokens:
           type: integer

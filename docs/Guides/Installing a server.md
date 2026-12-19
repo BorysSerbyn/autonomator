@@ -36,7 +36,7 @@ A server has no browser, so `autono auth login <server>` prints the address to o
 2. The browser ends on a `localhost` address that doesn't load: copy that address from the address bar (or the code the page shows, if it shows one)
 3. Paste it into the terminal and press Enter
 
-Keys and tokens are pasted into the terminal as on a desktop. `--no-browser` does the same on a desktop, when its browser isn't the one you want to use. Claude can't start an OAuth sign-in on a server through the MCP server: it tells you to run `auth login` in the server's terminal.
+Keys and tokens are pasted into the terminal as on a desktop. `--no-browser` does the same on a desktop, when its browser isn't the one you want to use. A sign-in on a server reads the address back from the terminal, so it's yours to run there: Claude tells you the command.
 
 ## The secrets file
 A server keeps sign-ins and keys in `secrets.json` in its config folder (`~/.config/autonomator/`), readable only by you: the file is `0600` and the folder `0700`. `autono doctor` reports either one open to others, with the `chmod` that fixes it. Secrets are never printed and never in exported logs; back the file up as you would an SSH key.

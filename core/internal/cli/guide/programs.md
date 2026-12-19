@@ -30,7 +30,7 @@ What sets it off, and how its runs go (each also a setting, `routines.<name>.<ke
 - Stopping it, or its timeout, ends it and everything it started (SIGTERM, then SIGKILL after its `stop-grace`: 5s unless given)
 
 ## After writing it
-1. `%{command} automations create <name> --from <folder>/automation.yaml`: copies it and its executable into `automations/programs/<name>/`; starts paused and untrusted. Only the person adds a program, never Claude
+1. `%{command} automations create <name> --from <folder>/automation.yaml`: copies it and its executable into `automations/programs/<name>/`; starts paused and untrusted
 2. `%{command} auth login <name>` for its secrets, if it has any
 3. `%{command} automations trust <name> --resume`: the person reviews, trusts and turns it on
 4. `%{command} run <name> --dry-run`, once trusted

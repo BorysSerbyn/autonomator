@@ -49,7 +49,7 @@ func newPluginsCmd() *cobra.Command {
 		}),
 	}
 	jsonFlag(list.Flags(), []views.PluginView{})
-	cmd.AddCommand(list, newPluginsAddCmd(), newPluginsRemoveCmd(), newPluginsCheckCmd())
+	cmd.AddCommand(mcpTool(list), newPluginsAddCmd(), newPluginsRemoveCmd(), newPluginsCheckCmd())
 	return cmd
 }
 

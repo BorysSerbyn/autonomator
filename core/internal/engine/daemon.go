@@ -25,7 +25,12 @@ const (
 	HeartbeatTTL      = time.Minute
 )
 
-func (a *App) Daemon(ctx context.Context) error {
+type Beside struct {
+	Doing string
+	Start func(ctx context.Context) (wait func(), err error)
+}
+
+func (a *App) Daemon(ctx context.Context, beside ...Beside) error {
 	defer keepShipped()()
 	ctx, done := daemonContext(ctx, a)
 	defer done()
@@ -43,6 +48,7 @@ func (a *App) Daemon(ctx context.Context) error {
 		a.graph = newGraph()
 	}
 	live := a.graph.readSaved(a)
+	defer startBeside(ctx, live.top(), beside)()
 	if err := load(live); err != nil {
 		logf("loading what's installed: %v", err)
 	}
@@ -124,6 +130,26 @@ func load(g *graph) error {
 		logf("templates: matching installs to their templates: %v", err)
 	}
 	return err
+}
+
+func startBeside(ctx context.Context, n *appNode, beside []Beside) (wait func()) {
+	var waits []func()
+	failed := map[string]string{}
+	for _, b := range beside {
+		w, err := b.Start(ctx)
+		if err != nil {
+			logf("can't %s: %v", b.Doing, err)
+			failed[b.Doing] = err.Error()
+			continue
+		}
+		waits = append(waits, w)
+	}
+	n.beside.Store(&failed)
+	return func() {
+		for _, w := range waits {
+			w()
+		}
+	}
 }
 
 func lockAlone(ctx context.Context, path string) (func(), error) {

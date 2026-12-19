@@ -133,7 +133,7 @@
     },
     "mcpChanges": {
       "type": "string",
-      "description": "MCPChanges logs every side-effecting call made through `mcp serve`."
+      "description": "MCPChanges logs every side-effecting call made through the MCP server."
     },
     "frontendLog": {
       "type": "string",

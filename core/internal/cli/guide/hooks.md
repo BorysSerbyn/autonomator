@@ -84,7 +84,7 @@ An LLM hook ends as a routine does (`%{command} guide automations`, How a run en
 
 ## After writing them
 1. `%{command} streams add <name> --from <folder>/stream.yaml`, and `%{command} auth login <name>` for its secrets
-2. `%{command} automations create <name> --from <file>` (a `.prompt` file, or an `automation.yaml` with its executable beside it): it starts off and untrusted. Only the person adds or trusts a hook or a stream, never Claude
+2. `%{command} automations create <name> --from <file>` (a `.prompt` file, or an `automation.yaml` with its executable beside it): it starts off and untrusted. An agent trusts one, or adds a stream, only when the person asks
 3. `%{command} automations fire <name> --event sample.json --dry-run`: tries it with a sample event, one line as the stream would print it
 4. `%{command} automations trust <name> --resume`: the person reviews it (its stream too, while that isn't trusted), trusts both and turns the hook on
 5. `%{command} automations list`, `%{command} runs <name>`; `%{command} automations pause <name>`, `%{command} stop <name>`

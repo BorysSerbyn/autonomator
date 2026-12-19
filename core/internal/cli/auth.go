@@ -50,9 +50,8 @@ func newAuthLoginCmd() *cobra.Command {
 	cmd.Flags().BoolVar(&browser, "browser", false, "enter keys and tokens on a local page in the browser instead of the terminal")
 	cmd.Flags().BoolVar(&noBrowser, "no-browser", false, "print the sign-in address instead of opening it, and paste back where the browser ended up")
 	cmd.Flags().StringVar(&kind, "kind", "", "the kind of sign-in the name names (program, hook or stream for their own secrets): checked against it")
-	hideFromMCP(cmd, "kind")
 	cmd.MarkFlagsMutuallyExclusive("browser", "no-browser")
-	return annotate(cmd, annSignsIn, "true")
+	return cmd
 }
 
 type terminalUI struct {

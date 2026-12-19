@@ -4,7 +4,6 @@ import (
 	"context"
 	"fmt"
 	"os"
-	"os/exec"
 	"slices"
 	"sync/atomic"
 	"time"
@@ -108,25 +107,15 @@ func (h *host) Connect(ctx context.Context, name string) (*mcp.Session, error) {
 	return h.a.Plugins.Connect(ctx, name)
 }
 
-var AppServerCommand = func(path string) (*exec.Cmd, error) {
-	exe, err := os.Executable()
-	if err != nil {
-		return nil, err
-	}
-	return exec.Command(exe, "--config", path, "mcp", "serve", "--read-only"), nil
-}
-
 func (h *host) ConnectApp(ctx context.Context) (*mcp.Session, error) {
-	cmd, err := AppServerCommand(h.a.Layout.Config())
-	if err != nil {
-		return nil, err
+	e, err := mcp.ReadEndpoint(h.a.Layout.MCPEndpoint())
+	if err == nil {
+		var s *mcp.Session
+		if s, err = h.a.Plugins.Client.ConnectEndpoint(ctx, e, mcp.ReadOnlyPath); err == nil {
+			return s, nil
+		}
 	}
-	client := sdk.NewClient(&sdk.Implementation{Name: product.Command, Version: product.Version}, nil)
-	s, err := client.Connect(ctx, &sdk.CommandTransport{Command: cmd}, nil)
-	if err != nil {
-		return nil, fmt.Errorf("connect to the app's MCP server: %w", err)
-	}
-	return s, nil
+	return nil, fmt.Errorf("connect to the app's MCP server: %w", err)
 }
 
 func (h *host) Config(v any) error { return h.a.Config.DecodePlugin(h.plugin.Name, v) }

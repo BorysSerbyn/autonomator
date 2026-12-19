@@ -28,12 +28,9 @@ func newRunCmd() *cobra.Command {
 	var dryRun bool
 	var extra string
 	cmd := &cobra.Command{
-		Use: "run <" + edge.ClockNoun + ">",
-		Annotations: map[string]string{
-			annReadOnlyWith: "dry-run",
-			annNotReadOnly:  "running an " + edge.Noun + ", even a dry run, uses the model or runs its program, and takes a turn in the run queue",
-		},
-		Short: "Run an " + edge.Noun + " now (either kind), whatever its schedule and enabled flag",
+		Use:         "run <" + edge.ClockNoun + ">",
+		Annotations: map[string]string{annReadOnlyWith: "dry-run"},
+		Short:       "Run an " + edge.Noun + " now (either kind), whatever its schedule and enabled flag",
 		Long: "Runs an " + edge.Noun + " now; `" + edge.Tree + " backfill` runs one as of past days. A program runs its executable; on a dry " +
 			"run, one that writes is passed --dry-run and one that doesn't runs as it is. It's told what the run is for in " +
 			"$PA_TRIGGER and $PA_FOR, and runs only while trusted, dry runs included. An LLM " + edge.Noun + "'s dry run intercepts " +
@@ -60,14 +57,14 @@ func newRunCmd() *cobra.Command {
 			if err != nil {
 				return err
 			}
-			return showRun(cmd, RunOutput{Result: res.Agent, Program: res.Program})
+			return showRun(cmd, RunOutput{ID: res.ID, Result: res.Agent, Program: res.Program})
 		}),
 	}
 	cmd.Flags().BoolVar(&dryRun, "dry-run", false, "intercept every side-effecting tool call (nothing is posted or written); a program that writes gets --dry-run")
 	cmd.Flags().StringVar(&extra, "extra", "", extraUsage)
-	keepFromAgents(cmd, "extra")
+	keepFromTools(cmd, "extra")
 	jsonFlag(cmd.Flags(), RunOutput{})
-	return served(forwarded(lasting(cmd)), false)
+	return mcpTool(served(forwarded(lasting(cmd)), false))
 }
 
 func newStartCmd() *cobra.Command {
@@ -79,8 +76,7 @@ func newStartCmd() *cobra.Command {
 		Long: "Runs the " + edge.Noun + " as `run` does, detached, so it keeps going whatever started it. It returns once run " +
 			"status shows the run (running, queued, or already ended), or it ended, or 30 seconds passed; a dry run, " +
 			"which run status doesn't show, returns at once. Follow it in run status and the run history; `stop` stops it.",
-		Annotations: map[string]string{annNotReadOnly: "it runs an " + edge.Noun},
-		Args:        cobra.ExactArgs(1),
+		Args: cobra.ExactArgs(1),
 		RunE: withApp(func(cmd *cobra.Command, a *engine.App, args []string) error {
 			out, err := remoteOr(cmd, a, args, func() (StartOutput, error) {
 				x, err := autos.find(a, args[0])
@@ -102,7 +98,6 @@ func newStartCmd() *cobra.Command {
 	}
 	cmd.Flags().BoolVar(&dryRun, "dry-run", false, "intercept every side-effecting tool call (nothing is posted or written); a program that writes gets --dry-run")
 	cmd.Flags().StringVar(&extra, "extra", "", extraUsage)
-	keepFromAgents(cmd, "extra")
 	jsonFlag(cmd.Flags(), StartOutput{})
 	return served(forwarded(lasting(cmd)), false)
 }
@@ -111,12 +106,9 @@ func newFireCmd() *cobra.Command {
 	var event, eventJSON, extra string
 	var dryRun, detach bool
 	cmd := &cobra.Command{
-		Use: "fire <" + edge.Noun + ">",
-		Annotations: map[string]string{
-			annReadOnlyWith: "dry-run",
-			annNotReadOnly:  "firing an " + edge.Noun + " runs it, even a dry run (an LLM " + edge.Noun + " uses the model)",
-		},
-		Short: "Run an " + edge.Noun + " on a stream's events now for a sample event (a file or stdin), as its stream would: the way to try one out",
+		Use:         "fire <" + edge.Noun + ">",
+		Annotations: map[string]string{annReadOnlyWith: "dry-run"},
+		Short:       "Run an " + edge.Noun + " on a stream's events now, for a sample event as its stream would print it: the way to try one",
 		Long: "One on a stream's events has no run now: it runs for an event. fire gives it one, as a line its stream would print (id, type, " +
 			"and optionally at and data), whatever its staleness and rate, and runs it as `run` runs one on a schedule: --dry-run " +
 			"intercepts an LLM " + edge.Noun + "'s writes, and passes --dry-run to a program that writes. A real run needs trust; a " +
@@ -157,20 +149,20 @@ func newFireCmd() *cobra.Command {
 				out.Started = &StartOutput{Hook: x.Name(), DryRun: dryRun}
 				return showRun(cmd, out)
 			}
-			return showRun(cmd, RunOutput{Result: res.Agent, Program: res.Program})
+			return showRun(cmd, RunOutput{ID: res.ID, Result: res.Agent, Program: res.Program})
 		}),
 	}
 	cmd.Flags().StringVar(&event, "event", "", "the sample event's file: a JSON object as its stream prints it (- for stdin)")
 	cmd.Flags().StringVar(&eventJSON, "event-json", "", "the sample event itself, as JSON")
 	cmd.Flags().BoolVar(&dryRun, "dry-run", false, "intercept an LLM "+edge.Noun+"'s side-effecting tool calls; a program that writes gets --dry-run")
 	cmd.Flags().StringVar(&extra, "extra", "", extraUsage)
-	keepFromAgents(cmd, "extra")
+	keepFromTools(cmd, "extra")
 	cmd.Flags().BoolVar(&detach, "detach", false, "run it in the background and return once it has started")
 	hideFromMCP(cmd, "event")
 	hideFromMCP(cmd, "detach")
 	_ = cmd.Flags().SetAnnotation("event-json", annViaStdin, []string{"event"})
 	jsonFlag(cmd.Flags(), RunOutput{})
-	return served(forwarded(lasting(cmd)), false)
+	return mcpTool(served(forwarded(lasting(cmd)), false))
 }
 
 type StartOutput struct {
@@ -188,12 +180,16 @@ func startedText(s StartOutput) string {
 }
 
 type RunOutput struct {
+	ID string `json:"id,omitempty" desc:"ID is the run's, as runs show takes it; a dry run has none."`
 	*llm.Result
 	Program *programs.Execution `json:"program,omitempty" desc:"Program is a program's run: its exit code, summary and output."`
 	Started *StartOutput        `json:"started,omitempty"`
 }
 
 func (v *RunOutput) qualify(o origin) {
+	if v.ID != "" {
+		o.of(&v.ID)
+	}
 	if v.Started != nil {
 		v.Started.qualify(o)
 	}
@@ -204,6 +200,9 @@ func showRun(cmd *cobra.Command, out RunOutput) error {
 		return writeJSON(cmd.OutOrStdout(), out)
 	}
 	printResult(cmd, out)
+	if out.ID != "" {
+		fmt.Fprintf(cmd.OutOrStdout(), "\nRun %s\n", out.ID)
+	}
 	return nil
 }
 

@@ -40,6 +40,8 @@ func (l Layout) History() string { return l.in("history") }
 
 func (l Layout) MCPChanges() string { return l.in("mcp-changes.jsonl") }
 
+func (l Layout) MCPEndpoint() string { return l.in("mcp.json") }
+
 func (l Layout) Memories() string { return l.in("memories") }
 
 func (l Layout) secretsFile() string { return l.in("secrets.json") }

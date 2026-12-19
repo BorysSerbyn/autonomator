@@ -31,39 +31,11 @@ func (g group) all(a *engine.App) ([]*engine.Automation, []engine.Broken, error)
 		slices.DeleteFunc(broken, func(b engine.Broken) bool { return !g.shows(b.Section()) }), err
 }
 
+var formerTrees = []string{edge.ClockNouns, edge.EventNouns}
+
 const (
 	formerStreams = "watchers"
 	formerCheck   = "doctor"
 )
-
-var formerTools = map[string][]string{
-	edge.ClockNouns: {"backfill", "backfill_dry_run", "catch_up", "catch_up_dry_run", "check", "create", "delete", "dismiss",
-		"list", "logs", "pause", "report", "report_dry_run", "resume", "show", "update"},
-	edge.EventNouns: {"catch_up", "catch_up_dry_run", "delete", "dismiss", "fire", "fire_dry_run", "list", "logs", "pause",
-		"report", "report_dry_run", "resume", "show"},
-	formerStreams: {"delete", "list", "pause", "resume", "show"},
-}
-
-var formerCommands = map[string][]string{formerCheck: {"status", "--check"}}
-
-var formerExtra = map[string][]string{
-	formerCheck:                         {"check"},
-	toolName(edge.EventNouns, "list"):   {"kind"},
-	toolName(edge.ClockNouns, "create"): {"from"},
-	toolName(edge.ClockNouns, "update"): {"from"},
-}
-
-var formerArgs = map[string][2]string{
-	edge.ClockNouns: {edge.Noun, edge.ClockNoun},
-	edge.EventNouns: {edge.Noun, edge.EventNoun},
-	formerStreams:   {"stream", "watcher"},
-}
-
-func formerTree(former string) string {
-	if former == formerStreams {
-		return "streams"
-	}
-	return edge.Tree
-}
 
 var formerTopics = map[string]string{edge.ClockNouns: edge.Tree, "streams": edge.EventNouns}

@@ -1,10 +1,12 @@
 package codex
 
 import (
+	"cmp"
 	"context"
 	"encoding/json"
 	"errors"
 	"fmt"
+	"io/fs"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -227,14 +229,50 @@ func mcpConfig(path string, p Protocol) llm.MCPConfig {
 		Name: name, CLI: "Codex", Command: "codex", Missing: "its sessions don't list its tools",
 		Lists: "its sessions list its tools in every folder", Note: "a new session lists its tools",
 		Cache: &mcp, Path: path,
-		Server: func(ctx context.Context) (llm.MCPServer, bool, error) {
-			out, err := RunCodex(ctx, path, p.MCPListArgs()...)
+		Server: func(context.Context) (llm.MCPServer, bool, error) {
+			file, err := configFile()
 			if err != nil {
 				return llm.MCPServer{}, false, err
 			}
-			return p.MCPServer(out, name)
+			b, err := os.ReadFile(file)
+			if errors.Is(err, fs.ErrNotExist) {
+				return llm.MCPServer{}, false, nil
+			}
+			if err != nil {
+				return llm.MCPServer{}, false, err
+			}
+			s, ok := p.MCPServer(b, name)
+			return s, ok, nil
 		},
 		Remove: func(ctx context.Context) error { return run(ctx, p.MCPRemoveArgs(name)) },
-		Add:    func(ctx context.Context, command []string) error { return run(ctx, p.MCPAddArgs(name, command)) },
+		Add:    func(_ context.Context, r llm.MCPRegistration) error { return appendToConfig(p.MCPTable(name, r)) },
 	}
+}
+
+func configFile() (string, error) {
+	dir := os.Getenv("CODEX_HOME")
+	if dir == "" {
+		home, err := os.UserHomeDir()
+		if err != nil {
+			return "", err
+		}
+		dir = filepath.Join(home, ".codex")
+	}
+	return filepath.Join(dir, "config.toml"), nil
+}
+
+func appendToConfig(table string) error {
+	file, err := configFile()
+	if err != nil {
+		return err
+	}
+	if err := os.MkdirAll(filepath.Dir(file), 0o700); err != nil {
+		return err
+	}
+	f, err := os.OpenFile(file, os.O_APPEND|os.O_CREATE|os.O_WRONLY, 0o600)
+	if err != nil {
+		return err
+	}
+	_, err = f.WriteString(table)
+	return cmp.Or(err, f.Close())
 }

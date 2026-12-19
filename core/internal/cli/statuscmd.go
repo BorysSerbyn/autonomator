@@ -77,7 +77,7 @@ func newStatusCmd() *cobra.Command {
 	_ = cmd.Flags().MarkHidden(engine.EventsFlag)
 	hideFromMCP(cmd, "watch")
 	jsonFlag(cmd.Flags(), runstatus.Status{})
-	return cmd
+	return mcpTool(cmd)
 }
 
 func watchStatus(ctx context.Context, a *engine.App, v engine.StatusQuery, w io.Writer) error {

@@ -222,8 +222,8 @@ func mcpConfig(path string, p Protocol, name string) llm.MCPConfig {
 		Lists: "/mcp lists it in every folder", Note: "/mcp lists it; a running session needs a restart",
 		Server: func(context.Context) (llm.MCPServer, bool, error) { return p.MCPServer(name) },
 		Remove: func(ctx context.Context) error { return Run(ctx, path, p.MCPRemoveArgs(name)...) },
-		Add: func(ctx context.Context, command []string) error {
-			return Run(ctx, path, p.MCPAddArgs(name, command)...)
+		Add: func(ctx context.Context, r llm.MCPRegistration) error {
+			return Run(ctx, path, p.MCPAddArgs(name, r)...)
 		},
 	}
 }
