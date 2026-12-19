@@ -9,7 +9,6 @@ import (
 	"net"
 	"os"
 	"sync"
-	"sync/atomic"
 	"time"
 
 	"github.com/BorysSerbyn/autonomator/core/internal/product"
@@ -19,7 +18,7 @@ import (
 )
 
 type daemonSocket struct {
-	daemon    atomic.Pointer[daemon]
+	daemon    *daemon
 	ready     chan struct{}
 	once      sync.Once
 	startedAt time.Time
@@ -84,9 +83,8 @@ func (s *daemonSocket) follow(ctx context.Context, conn *serve.Conn, v StatusQue
 		<-s.ready
 		var sent *runstatus.Status
 		for {
-			d := s.daemon.Load()
-			_, changed := d.judged.now()
-			if s, err := d.judged.view(v, sent); err == nil && s != nil {
+			_, changed := s.daemon.judged.now()
+			if s, err := s.daemon.judged.view(v, sent); err == nil && s != nil {
 				if conn.Send(remote.Message{Type: "status", Status: s}) != nil {
 					return
 				}
@@ -119,7 +117,7 @@ func (s *daemonSocket) answer(ctx context.Context, req serve.Request, log io.Wri
 		err = ctx.Err()
 	case <-s.ready:
 	}
-	d := s.daemon.Load()
+	d := s.daemon
 	switch {
 	case err != nil:
 	case req.Command == askStatus:

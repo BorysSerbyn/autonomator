@@ -104,12 +104,6 @@ func (j *judging) announce() {
 	j.changed = make(chan struct{})
 }
 
-func (j *judging) handOver() {
-	j.mu.Lock()
-	defer j.mu.Unlock()
-	j.announce()
-}
-
 func (j *judging) now() (*runstatus.Status, <-chan struct{}) {
 	j.mu.Lock()
 	defer j.mu.Unlock()

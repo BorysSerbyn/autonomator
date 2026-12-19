@@ -22,6 +22,7 @@ import (
 )
 
 type appNode struct {
+	refused error
 	stopped atomic.Pointer[said.Text]
 	failing atomic.Pointer[map[string]said.Text]
 	unsaved sync.Map
@@ -123,6 +124,9 @@ func (n *appNode) Problems() []problem.Problem {
 			p.Opens = runstatus.Target{Action: "show-setup"}
 		}
 		out = append(out, p)
+	}
+	if n.refused != nil {
+		add(said.TextOf(n.refused), said.T("run the version that converted it, or a later one (`", said.Cmd("update"), "` installs the latest release)"), problem.Error, false)
 	}
 	if why := n.clockStopped(); !why.IsZero() {
 		add(said.T("the daemon can't work: ", why), said.Text{}, problem.Error, false)

@@ -216,6 +216,10 @@ if out=$(bare install --server); then fail "no user session: the update said it 
 case $out in *"nothing is changed"*) ;; *) fail "no user session: the update didn't say why it changed nothing: $out" ;; esac
 [ -f "$units/acme-scheduler.service" ] && [ -f "$tmp/state/acme-scheduler.service.running" ] && [ -e "$dest/kept" ] ||
   fail "no user session: the update changed what was installed, and a running daemon may have none to restart it: $out"
+rm -f "$units/acme-scheduler.service" "$dest/kept"
+out=$(bare install --server) || fail "no user session and no daemon unit: the update refused, though there's no daemon to keep running: $out"
+[ ! -e "$dest/kept" ] || fail "no user session and no daemon unit: the files weren't updated: $out"
+case $out in *"No systemd user session here"*) ;; *) fail "no user session and no daemon unit: no note that the daemon isn't started: $out" ;; esac
 rm -f "$tmp/state/no-session" "$tmp/state/session-at"
 agents="$h/Library/LaunchAgents"
 mkdir -p "$agents"
@@ -233,9 +237,14 @@ done
 app macos "$tmp/server/mac.app"
 out=$(HOME="$h" bash "$tmp/server/mac.app/Contents/Resources/install-app.sh" install --server 2>&1) && fail "server: --server installed on macOS: $out"
 case $out in *"Linux only"*) ;; *) fail "server: macOS refused --server without saying why: $out" ;; esac
-out=$(HOME="$h" bash "$tmp/server/mac.app/Contents/Resources/install-app.sh" install --to "$tmp/server/Mac.app" 2>&1) &&
-  fail "no GUI session: macOS installed with no session to load its login items in: $out"
-case $out in *"no GUI session"*"nothing is changed"*) [ ! -e "$tmp/server/Mac.app" ] || fail "no GUI session: the app was put in place: $out" ;;
-  *) fail "no GUI session: macOS didn't say why it changed nothing: $out" ;; esac
+cat > "$tmp/bin/ditto" <<'EOF2'
+#!/bin/sh
+cp -R "$1" "$2"
+EOF2
+chmod +x "$tmp/bin/ditto"
+out=$(HOME="$h" bash "$tmp/server/mac.app/Contents/Resources/install-app.sh" install --to "$tmp/server/Mac.app" 2>&1) ||
+  fail "no GUI session: the macOS install failed, though no login item can be running: $out"
+case $out in *"No GUI session here"*) ;; *) fail "no GUI session: macOS didn't say its login items start at the next login: $out" ;; esac
+[ -x "$tmp/server/Mac.app/Contents/MacOS/acme" ] && [ -f "$agents/dev.acme.daemon.plist" ] || fail "no GUI session: the app or its login items weren't put in place: $out"
 
 echo "--- ok"

@@ -122,8 +122,7 @@ func TestACommandAskingWhileTheDaemonStartsWaitsForItsAnswer(t *testing.T) {
 	defer cancel()
 	ready := make(chan struct{})
 	close(ready)
-	answering := &daemonSocket{ready: ready}
-	answering.daemon.Store(&daemon{live: a.graph, judged: newJudging(a.graph)})
+	answering := &daemonSocket{ready: ready, daemon: &daemon{live: a.graph, judged: newJudging(a.graph)}}
 	time.AfterFunc(300*time.Millisecond, func() {
 		if err := answering.listen(ctx, a.Layout.DaemonSocket()); err != nil {
 			t.Error(err)

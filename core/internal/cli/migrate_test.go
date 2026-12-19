@@ -4,9 +4,12 @@ package cli
 
 import (
 	"encoding/json"
+	"maps"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"strings"
+	"syscall"
 	"testing"
 	"time"
 
@@ -176,37 +179,78 @@ func TestDataANewerVersionConvertedIsRefusedAndLeftAsItIs(t *testing.T) {
 	a := enginetest.Fixture(t, nil, nil)
 	cfg, data := a.Layout.Config(), a.Layout.Data()
 	enginetest.AddProgram(t, a, "backup", "executable: ./prog\nwrites: false\n", "true\n", true)
-	stop := enginetest.Daemon(t, cfg)
-	must(t, os.WriteFile(a.Layout.Migrated(), []byte("1000"), 0o600))
-	must(t, os.WriteFile(a.Layout.MigrationLeft(), []byte(`{"999": ["a step this version doesn't have"]}`), 0o600))
-	_, _ = cli(t, cfg, "automations", "pause", "backup")
-	const refused = "✗ the daemon can't work: its data folder was converted by a newer version of Autonomator"
-	for deadline := time.Now().Add(10 * time.Second); !strings.Contains(mustCLI(t, cfg, "status"), refused); time.Sleep(20 * time.Millisecond) {
-		if time.Now().After(deadline) {
-			t.Fatalf("the running daemon went on with data a newer version converted: %s", mustCLI(t, cfg, "status"))
-		}
+	exited := func(cmd *exec.Cmd) chan error {
+		done := make(chan error, 1)
+		go func() {
+			done <- cmd.Wait()
+			close(done)
+		}()
+		return done
 	}
+	daemon := func(up func(status string) bool) (*exec.Cmd, chan error) {
+		t.Helper()
+		cmd := exec.Command(ok(os.Executable())(t), "--config", cfg, "daemon")
+		cmd.Env = append(os.Environ(), cliEnv+"=1")
+		must(t, cmd.Start())
+		done := exited(cmd)
+		t.Cleanup(func() {
+			_ = cmd.Process.Kill()
+			for range done {
+			}
+		})
+		for deadline := time.Now().Add(10 * time.Second); !up(mustCLI(t, cfg, "status")); time.Sleep(20 * time.Millisecond) {
+			if time.Now().After(deadline) {
+				t.Fatalf("the daemon never answered as it should: %s", mustCLI(t, cfg, "status"))
+			}
+		}
+		return cmd, done
+	}
+	_, running := daemon(func(status string) bool { return !strings.Contains(status, "the daemon isn't running") })
 	files := func() map[string]string {
 		out := map[string]string{}
 		must(t, filepath.WalkDir(data, func(path string, d os.DirEntry, err error) error {
-			if err == nil && d.Type().IsRegular() {
+			if err == nil && d.Type().IsRegular() && !strings.HasSuffix(path, ".lock") {
 				out[path] = string(ok(os.ReadFile(path))(t))
 			}
 			return err
 		}))
 		return out
 	}
+	for settled, deadline := files(), time.Now().Add(10*time.Second); ; {
+		time.Sleep(300 * time.Millisecond)
+		now := files()
+		if maps.Equal(now, settled) || time.Now().After(deadline) {
+			break
+		}
+		settled = now
+	}
+	must(t, os.WriteFile(a.Layout.Migrated(), []byte("1000"), 0o600))
+	must(t, os.WriteFile(a.Layout.MigrationLeft(), []byte(`{"999": ["a step this version doesn't have"]}`), 0o600))
 	was := files()
-	stop()
-	enginetest.Daemon(t, cfg)
+	_ = ok(loadTest(cfg, nil))(t).Changed()
+	select {
+	case err := <-running:
+		if err == nil {
+			t.Fatal("the running daemon stopped as if asked to, so nothing would start it again")
+		}
+	case <-time.After(10 * time.Second):
+		t.Fatal("the running daemon went on with data a newer version converted")
+	}
+	const refused = "✗ the data folder was converted by a newer version of Autonomator than this one"
+	refusing, done := daemon(func(status string) bool { return strings.Contains(status, refused) })
 	for _, args := range [][]string{{"status"}, {"doctor"}} {
-		if out, _ := cli(t, cfg, args...); !strings.Contains(out, refused) || !strings.Contains(out, "updating fixes it: `autono update`") || strings.Count(out, "✗") != 1 || strings.Contains(out, "warning") {
+		if out, _ := cli(t, cfg, args...); !strings.Contains(out, "fix: run the version that converted it, or a later one") || strings.Count(out, "✗") != 1 || strings.Contains(out, "warning") {
 			t.Fatalf("%s: %q", args, out)
 		}
 	}
 	cliFails(t, cfg, "1 problem", "doctor")
 	cliFails(t, cfg, "converted by a newer version", "run", "backup")
 	cliFails(t, cfg, "converted by a newer version", "automations", "delete", "backup")
+	cliFails(t, cfg, "converted by a newer version", "automations", "trust", "backup", "--yes")
+	must(t, refusing.Process.Signal(syscall.SIGTERM))
+	if err := <-done; err != nil {
+		t.Fatalf("the refusing daemon didn't stop when asked: %v", err)
+	}
 	now := files()
 	for path := range now {
 		if now[path] != was[path] {

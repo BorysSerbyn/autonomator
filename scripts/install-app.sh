@@ -33,7 +33,7 @@ main() {
     app_name="$FOLDER" core_rel="bin/$COMMAND"
   fi
 
-  case $action in install | login-items | uninstall) ! system || reach_session ;; esac
+  case $action in install | login-items) [ "$OS" = macos ] || ! system || user_session || no_daemon_to_keep ;; esac
   case $action in
     install) install_app ;;
     login-items) login_items "$root" ;;
@@ -115,9 +115,11 @@ login_items() {
       -e "s|__PATH__|$(plist_value "$(daemon_path)")|" -e "s|__LOG__|$(plist_value "$logs/daemon.log")|" \
       "$here/daemon.plist.in" > "$agents/$DAEMON_LABEL.plist"
     retire_daemon
-    if system; then
+    if system && launchctl print "$(launchd_domain)" >/dev/null 2>&1; then
       load_agent "$agents/$DAEMON_LABEL.plist" "$DAEMON_LABEL"
       load_agent "$agents/$UI_LABEL.plist" "$UI_LABEL"
+    elif system; then
+      echo "No GUI session here: the login items start when you next log in." >&2
     fi
     echo "Login items: $UI_LABEL, $DAEMON_LABEL (daemon log: $logs/daemon.log)"
   else
@@ -148,27 +150,21 @@ unit_quoted() {
   printf '"%s"' "$v"
 }
 
-user_session() { systemctl --user show-environment >/dev/null 2>&1; }
+user_session() {
+  systemctl --user show-environment >/dev/null 2>&1 && return 0
+  [ "${XDG_RUNTIME_DIR:-}" != "/run/user/$(id -u)" ] || return 1
+  XDG_RUNTIME_DIR="/run/user/$(id -u)"
+  export XDG_RUNTIME_DIR
+  systemctl --user show-environment >/dev/null 2>&1
+}
 
-reach_session() {
-  local user
-  user=$(id -un)
-  if [ "$OS" = macos ]; then
-    launchctl print "$(launchd_domain)" >/dev/null 2>&1 ||
-      die "$user has no GUI session here, so the login items can't be loaded: nothing is changed. Run it while $user is logged in, or with --files-only to put only the files in place"
-    return 0
-  fi
-  user_session && return 0
-  if [ -z "${XDG_RUNTIME_DIR:-}" ]; then
-    XDG_RUNTIME_DIR="/run/user/$(id -u)"
-    export XDG_RUNTIME_DIR
-    if [ -z "${DBUS_SESSION_BUS_ADDRESS:-}" ] && [ -S "$XDG_RUNTIME_DIR/bus" ]; then
-      export DBUS_SESSION_BUS_ADDRESS="unix:path=$XDG_RUNTIME_DIR/bus"
-    fi
-    user_session && return 0
-  fi
-  die "$user has no systemd user session here, so the daemon can't be stopped or started: nothing is changed." \
-    "Keep $user's session running (\`sudo loginctl enable-linger $user\`) and run it again, or use --files-only to put only the files in place"
+no_daemon_to_keep() {
+  local units user
+  units=$(units_dir) user=$(id -un)
+  [ -f "$units/$DAEMON_LABEL" ] || { [ -n "${RETIRED_DAEMON_LABEL:-}" ] && [ -f "$units/$RETIRED_DAEMON_LABEL" ]; } || return 0
+  die "$user's daemon is a systemd user unit, but $user's session can't be reached here (not at /run/user/$(id -u) either)," \
+    "so the daemon can't be restarted on the new version: nothing is changed. Run it again while $user is logged in," \
+    "or with $user's session kept running (\`sudo loginctl enable-linger $user\`)"
 }
 
 manager_config() {
@@ -180,7 +176,7 @@ manager_config() {
 
 units_dir() {
   local conf=${XDG_CONFIG_HOME:-}
-  if system; then conf=$(manager_config); fi
+  if system && user_session; then conf=$(manager_config); fi
   echo "${conf:-$HOME/.config}/systemd/user"
 }
 
@@ -194,6 +190,10 @@ install_daemon() {
     -e "s|__PATH__|$(sed_value "$(unit_quoted "PATH=$(daemon_path)")")|" \
     "$here/daemon.service.in" > "$units/$DAEMON_LABEL"
   if system; then
+    if ! user_session; then
+      echo "No systemd user session here: start the daemon yourself with \`$COMMAND daemon\`." >&2
+      return 0
+    fi
     systemctl --user daemon-reload
     [ -z "$settled" ] && systemctl --user enable "$DAEMON_LABEL"
     systemctl --user restart "$DAEMON_LABEL"
@@ -217,7 +217,7 @@ retire_daemon() {
   else
     item="$(units_dir)/$old"
     [ -f "$item" ] || return 0
-    if system; then
+    if system && user_session; then
       systemctl --user is-enabled --quiet "$old" 2>/dev/null || retired_disabled=1
       systemctl --user disable --now "$old" 2>/dev/null || true
     fi
