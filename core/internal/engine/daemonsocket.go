@@ -80,22 +80,7 @@ func (s *daemonSocket) serve(ctx context.Context, c net.Conn) {
 func (s *daemonSocket) follow(ctx context.Context, conn *serve.Conn, v StatusQuery) (stop func()) {
 	ctx, stop = context.WithCancel(ctx)
 	go func() {
-		<-s.ready
-		var sent *runstatus.Status
-		for {
-			_, changed := s.daemon.judged.now()
-			if s, err := s.daemon.judged.view(v, sent); err == nil && s != nil {
-				if conn.Send(remote.Message{Type: "status", Status: s}) != nil {
-					return
-				}
-				sent = s
-			}
-			select {
-			case <-ctx.Done():
-				return
-			case <-changed:
-			}
-		}
+		_ = s.daemon.judged.each(ctx, v, func(st *runstatus.Status) error { return conn.Send(remote.Message{Type: "status", Status: st}) })
 	}()
 	return stop
 }

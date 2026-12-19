@@ -200,7 +200,7 @@ func gatheringGraph() *graph {
 
 func TestOnlyTheHeartbeatMovesValidUntil(t *testing.T) {
 	a := testApp(t)
-	j := newJudging(loaded(a))
+	j := newJudging(loaded(a), nil)
 	first := ok(j.judge())(t)
 	if was, again := ok(json.Marshal(first))(t), ok(json.Marshal(ok(j.judge())(t)))(t); !bytes.Equal(again, was) {
 		t.Fatalf("judging again with nothing changed: %s, was %s", again, was)

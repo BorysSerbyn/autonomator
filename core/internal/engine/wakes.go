@@ -13,19 +13,16 @@ import (
 	"github.com/BorysSerbyn/autonomator/core/internal/sysenv"
 )
 
-const (
-	WakesCommand = "wakes"
-	wakesEvery   = time.Second
-)
+const wakesEvery = time.Second
 
-func PrintWakes(ctx context.Context, w io.Writer) error {
-	events := streams.NewEmitter(w)
-	return sysenv.Wakes(ctx, wakesEvery, func(asleep time.Duration) error {
-		return events.Emit("woke", map[string]string{"asleep": asleep.Round(time.Second).String()})
+func watchingWakes() streams.Run {
+	return ownStream("watch for wakes", func(ctx context.Context, _ string, w io.Writer) error {
+		events := streams.NewEmitter(w)
+		return sysenv.Wakes(ctx, wakesEvery, func(asleep time.Duration) error {
+			return events.Emit("woke", map[string]string{"asleep": asleep.Round(time.Second).String()})
+		})
 	})
 }
-
-func watchingWakes(l Layout) streams.Run { return ownStream(l, "watch for wakes", WakesCommand) }
 
 func catchingUpAfterWaking(wakes streams.Run) *Hook {
 	return newHook("catch up after waking", Trigger{On: &hooks.On{Stream: wakes.Stream.Name}, Trigger: occurrence.Trigger{Staleness: dispatch.NeverStale, Batch: true}}, wakeHeard{}, false)

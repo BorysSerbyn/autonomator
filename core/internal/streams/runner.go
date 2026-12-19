@@ -1,15 +1,16 @@
 package streams
 
 import (
+	"bytes"
 	"cmp"
 	"context"
 	"errors"
 	"fmt"
+	"strings"
 	"sync"
 	"time"
 
 	"github.com/BorysSerbyn/autonomator/core/internal/occurrence"
-	"github.com/BorysSerbyn/autonomator/core/internal/programs"
 	"github.com/BorysSerbyn/autonomator/core/internal/said"
 )
 
@@ -39,7 +40,6 @@ type Runner struct {
 type Run struct {
 	Stream Stream
 	Key    string
-	Invoke func() (programs.Invocation, error)
 }
 
 type running struct {
@@ -152,11 +152,11 @@ func (r *Runner) poll(ctx context.Context, run Run) {
 		if !r.awake(ctx) {
 			return
 		}
-		inv, err := run.Invoke()
-		var evs []occurrence.Observed
 		cursor := r.cursor(stream.Name)
+		lines, err := stream.Open()
+		var evs []occurrence.Observed
 		if err == nil {
-			evs, cursor, err = Poll(ctx, stream, inv, cursor)
+			evs, cursor, err = r.readPoll(ctx, stream, lines, cursor)
 		}
 		last = time.Now()
 		if ctx.Err() != nil {
@@ -173,13 +173,13 @@ func (r *Runner) live(ctx context.Context, run Run) {
 		if !r.awake(ctx) {
 			return
 		}
-		inv, err := run.Invoke()
+		lines, err := stream.Open()
 		started := time.Now()
 		if err == nil {
 			r.mu.Lock()
 			r.state.Of(stream.Name).StartedAt = &started
 			r.mu.Unlock()
-			err = Live(ctx, stream, inv, r.cursor(stream.Name),
+			err = r.readLive(ctx, stream, lines, r.cursor(stream.Name),
 				func(ev occurrence.Observed) { r.handle(ctx, stream.Name, []occurrence.Observed{ev}, nil, nil) },
 				func(c string) { r.update(stream.Name, func(ws *StreamState) { ws.Cursor = c }) },
 				func(err error) { r.handle(ctx, stream.Name, nil, nil, err) })
@@ -203,6 +203,83 @@ func (r *Runner) live(ctx context.Context, run Run) {
 		}
 		backoff = min(backoff*2, MaxLiveBackoff)
 	}
+}
+
+func (r *Runner) readPoll(ctx context.Context, stream Stream, lines Lines, cursor string) ([]occurrence.Observed, string, error) {
+	ctx, cancel := context.WithTimeout(ctx, stream.Timeout)
+	defer cancel()
+	out := &limited{max: MaxPollOutput}
+	err := lines(ctx, cursor, out)
+	if errors.Is(ctx.Err(), context.DeadlineExceeded) {
+		return nil, cursor, fmt.Errorf("its poll took longer than %s (its timeout)", stream.Timeout)
+	}
+	if err != nil {
+		return nil, cursor, err
+	}
+	if out.over {
+		return nil, cursor, fmt.Errorf("it printed more than %d MiB in one poll", MaxPollOutput>>20)
+	}
+	now := time.Now()
+	var events []occurrence.Observed
+	next := cursor
+	undeclared := r.undeclared(stream)
+	for i, raw := range bytes.Split(out.buf.Bytes(), []byte("\n")) {
+		ev, c, err := ParseLine(raw, now)
+		if err != nil {
+			return nil, cursor, fmt.Errorf("line %d: %w", i+1, err)
+		}
+		if c != nil {
+			next = *c
+		}
+		if ev != nil && undeclared.keep(*ev) {
+			ev.Stream = stream.Name
+			events = append(events, *ev)
+		}
+	}
+	return events, next, nil
+}
+
+func (r *Runner) readLive(ctx context.Context, stream Stream, lines Lines, cursor string, event func(occurrence.Observed), setCursor func(string), skipped func(error)) error {
+	undeclared := r.undeclared(stream)
+	lw := &lineWriter{fn: func(raw []byte) {
+		ev, c, err := ParseLine(raw, time.Now())
+		switch {
+		case err != nil:
+			skipped(fmt.Errorf("skipped a line it printed: %w", err))
+		case c != nil:
+			setCursor(*c)
+		case ev != nil && undeclared.keep(*ev):
+			ev.Stream = stream.Name
+			event(*ev)
+		}
+	}, skipped: skipped, max: stream.lineCap()}
+	err := lines(ctx, cursor, lw)
+	lw.flush()
+	if ctx.Err() != nil {
+		return nil
+	}
+	return err
+}
+
+type undeclared struct {
+	stream Stream
+	log    func(format string, args ...any)
+	logged map[string]bool
+}
+
+func (r *Runner) undeclared(stream Stream) *undeclared {
+	return &undeclared{stream: stream, log: r.Log, logged: map[string]bool{}}
+}
+
+func (u *undeclared) keep(ev occurrence.Observed) bool {
+	if u.stream.Prints(ev.Type) {
+		return true
+	}
+	if !u.logged[ev.Type] {
+		u.logged[ev.Type] = true
+		u.log("stream %s: dropped its %s events: it doesn't declare that type (it declares %s)", u.stream.Name, ev.Type, strings.Join(u.stream.Types, ", "))
+	}
+	return false
 }
 
 func wallSince(t time.Time) time.Duration { return time.Now().Round(0).Sub(t.Round(0)) }

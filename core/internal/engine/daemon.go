@@ -47,7 +47,7 @@ func (a *App) Daemon(ctx context.Context, beside ...Beside) error {
 	}
 	if err := a.Layout.migratedByNewer(); err != nil {
 		logf("daemon: %v", err)
-		d := refusing(a, err)
+		d := refusing(a, err, asked.ready)
 		asked.daemon = d
 		asked.started()
 		keepAlive(ctx, d.judged)
@@ -61,8 +61,8 @@ func (a *App) Daemon(ctx context.Context, beside ...Beside) error {
 	if err := load(live); err != nil {
 		logf("loading what's installed: %v", err)
 	}
-	d := &daemon{live: live, judged: newJudging(live)}
-	live.gathering(a.Layout, func() error { return load(live) }).choring().reacting()
+	d := &daemon{live: live, judged: newJudging(live, asked.ready)}
+	live.gathering(a.Layout, func() error { return load(live) }).choring().reacting(d.judged.statusLines)
 	a.recordInterrupted()
 
 	d.pl = newPipeline(ctx, a)
@@ -109,11 +109,11 @@ type daemon struct {
 	refused     error
 }
 
-func refusing(a *App, why error) *daemon {
+func refusing(a *App, why error, ready <-chan struct{}) *daemon {
 	g := newGraph()
 	g.on.Store(a)
 	g.hold(&appNode{refused: why})
-	d := &daemon{live: g, judged: newJudging(g), refused: why}
+	d := &daemon{live: g, judged: newJudging(g, ready), refused: why}
 	if _, err := d.judged.judge(); err != nil {
 		logf("run status: %v", err)
 	}

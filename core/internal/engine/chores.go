@@ -9,7 +9,7 @@ import (
 
 func (g *graph) choring() *graph {
 	top := g.top()
-	wakes := watchingWakes(g.current().Layout)
+	wakes := watchingWakes()
 	top.streams = append(top.streams, wakes)
 	for _, h := range []*Hook{
 		catchingUpAfterWaking(wakes),

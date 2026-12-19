@@ -3,13 +3,7 @@ package engine
 import (
 	"context"
 	"fmt"
-	"os"
-	"strings"
 
-	"github.com/BorysSerbyn/autonomator/core/serve"
-
-	"github.com/BorysSerbyn/autonomator/core/internal/programs"
-	"github.com/BorysSerbyn/autonomator/core/internal/streams"
 	"github.com/BorysSerbyn/autonomator/core/internal/trust"
 )
 
@@ -45,24 +39,6 @@ func (g *graph) reached() map[string]bool {
 		out[n.to.Key()] = true
 	}
 	return out
-}
-
-const WatchCommand = "watch"
-
-func watchingInstallations(l Layout) streams.Run {
-	args := []string{WatchCommand, l.Config(), l.Plugins()}
-	for _, s := range stores {
-		args = append(args, s.folder(l))
-	}
-	return ownStream(l, "watch the installations", args...)
-}
-
-func ownStream(l Layout, name string, args ...string) streams.Run {
-	exe, err := os.Executable()
-	s := streams.Stream{Name: name, Mode: streams.ModeLive, Program: programs.Program{Executable: exe, Args: args}, LineCap: serve.MaxMessage}
-	return streams.Run{Stream: s, Key: strings.Join(args, "\x00"), Invoke: func() (programs.Invocation, error) {
-		return programs.Invocation{Executable: exe, Args: args, Dir: l.Data(), Env: os.Environ(), Log: logWriter{"stream " + name}}, err
-	}}
 }
 
 func (g *graph) owner(name string) (owner, error) {

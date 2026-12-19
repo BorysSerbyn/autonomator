@@ -11,8 +11,8 @@ import (
 type Readers struct {
 	Hooks   func(dir string) (hooks.Folder, error)
 	Hook    func(name, path, text string) (hooks.Definition, error)
-	Streams func(dir string) (*programs.Set[streams.Stream], error)
-	Stream  func(name, text string) (streams.Stream, error)
+	Streams func(dir string) (*programs.Set[streams.Definition], error)
+	Stream  func(name, text string) (streams.Definition, error)
 	Apps    func(dir string) (*programs.Set[apps.ExternalApp], error)
 	App     func(name, text string) (apps.ExternalApp, error)
 	Plugin  func(dir string) (plugins.Manifest, error)

@@ -20,6 +20,7 @@ import (
 	"time"
 
 	"github.com/BorysSerbyn/autonomator/core/internal/cli/internal/browser"
+	"github.com/BorysSerbyn/autonomator/core/internal/config"
 	"github.com/BorysSerbyn/autonomator/core/internal/edge/views"
 	"github.com/BorysSerbyn/autonomator/core/internal/engine"
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/enginetest"
@@ -33,6 +34,7 @@ import (
 	"github.com/BorysSerbyn/autonomator/core/internal/testhome"
 	"github.com/BorysSerbyn/autonomator/core/internal/watch"
 	"github.com/BorysSerbyn/autonomator/core/pluginapi"
+	"github.com/BorysSerbyn/autonomator/core/serve"
 	sdk "github.com/modelcontextprotocol/go-sdk/mcp"
 )
 
@@ -47,6 +49,14 @@ func loadTest(cfg string, plugins []pluginapi.Plugin) (*engine.App, error) {
 func TestMain(m *testing.M) {
 	secretStore = func(string) secrets.Store { return testSecrets }
 	useLoginPath = false
+	watch.Every = 100 * time.Millisecond
+	ssh := engine.RemoteTransport
+	engine.RemoteTransport = func(r config.RemoteCore, readOnly bool) serve.Transport {
+		if readOnly {
+			return silentRemote{}
+		}
+		return ssh(r, readOnly)
+	}
 	claudecode.Run = fakeClaude
 	codex.RunCodex = fakeCodex
 	made := testDirs()
@@ -74,23 +84,11 @@ func TestMain(m *testing.M) {
 		printPermissionsProbe()
 		os.Exit(0)
 	}
-	if len(os.Args) > 1 && os.Args[1] == engine.WatchCommand {
-		_ = watch.Print(context.Background(), os.Stdout, os.Args[2:], 100*time.Millisecond)
-		os.Exit(0)
-	}
-	if len(os.Args) > 1 && os.Args[1] == engine.WakesCommand {
-		ctx, _ := signal.NotifyContext(context.Background(), syscall.SIGTERM)
-		_ = engine.PrintWakes(ctx, os.Stdout)
-		os.Exit(0)
-	}
-	if len(os.Args) > 1 && os.Args[1] == engine.FollowCommand {
-		followForTests()
-	}
 	if os.Getenv(foreignEnv) != "" {
 		serveForeignHello()
 		os.Exit(0)
 	}
-	if os.Getenv(cliEnv) == "1" || slices.Contains(os.Args, "--"+engine.EventsFlag) {
+	if os.Getenv(cliEnv) == "1" {
 		ctx, _ := signal.NotifyContext(context.Background(), syscall.SIGTERM)
 		root := NewRoot(nil)
 		root.SetContext(ctx)

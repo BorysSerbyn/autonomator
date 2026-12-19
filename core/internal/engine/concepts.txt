@@ -5,6 +5,7 @@ user files: userfiles.go
 facts: facts.go views.go
 dependencies: dependency.go objects.go remotenode.go
 the app's own hooks: ownhooks.go
+the app's own streams: ownstreams.go
 hooks by name: hooknamed.go
 gatherers: gatherers.go
 chores: chores.go

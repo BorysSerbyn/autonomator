@@ -4,7 +4,6 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
-	"io"
 	"reflect"
 	"sync/atomic"
 	"time"
@@ -20,30 +19,11 @@ import (
 	"github.com/BorysSerbyn/autonomator/core/internal/streams"
 )
 
-const EventsFlag = "events"
+const watchingTheStatus = "watch the status"
 
-func watchingTheStatus(l Layout) streams.Run {
-	return ownStream(l, "watch the status", "--config", l.Config(), "status", "--watch", "--detail", string(runstatus.DetailAll), "--"+EventsFlag)
-}
-
-func (a *App) PrintStatusEvents(ctx context.Context, w io.Writer, q StatusQuery) error {
-	ctx, stop := context.WithCancel(ctx)
-	defer stop()
-	events := streams.NewEmitter(w)
-	var failed error
-	err := a.WatchStatus(ctx, q, func(s *runstatus.Status) {
-		if failed == nil {
-			if failed = events.Emit("status", s); failed != nil {
-				stop()
-			}
-		}
-	})
-	return errors.Join(failed, err)
-}
-
-func (g *graph) reacting() *graph {
+func (g *graph) reacting(statuses streams.Lines) *graph {
 	top := g.top()
-	top.streams = append(top.streams, watchingTheStatus(g.current().Layout))
+	top.streams = append(top.streams, ownStream(watchingTheStatus, statuses))
 	for _, r := range installed[*reactor](g) {
 		top.owned = append(top.owned, r)
 	}
@@ -53,9 +33,8 @@ func (g *graph) reacting() *graph {
 const failureNotificationsSetting = "runs.failure-notifications"
 
 func (g *graph) holdReactors() {
-	heard := watchingTheStatus(g.current().Layout)
-	g.hold(newReactor("log status changes", heard, reactors.Logging))
-	notifying := g.hold(newReactor("notify of status changes", heard, reactors.Notifying)).(*reactor)
+	g.hold(newReactor("log status changes", reactors.Logging))
+	notifying := g.hold(newReactor("notify of status changes", reactors.Notifying)).(*reactor)
 	var shown []edge
 	if vals, err := g.current().Settings(); err == nil && vals.Bool(failureNotificationsSetting) {
 		shown = append(shown, edge{to: g.permission("notifications")})
@@ -74,9 +53,9 @@ type reactor struct {
 
 func (n *reactor) Below() []statustree.Node { return n.links.Below() }
 
-func newReactor(name string, heard streams.Run, react reactors.Reactor) *reactor {
+func newReactor(name string, react reactors.Reactor) *reactor {
 	n := &reactor{react: react}
-	n.hook = newHook(name, Trigger{On: &hooks.On{Stream: heard.Stream.Name}, Newest: true, Trigger: occurrence.Trigger{Staleness: dispatch.NeverStale, Batch: true}}, reacting{n}, false)
+	n.hook = newHook(name, Trigger{On: &hooks.On{Stream: watchingTheStatus}, Newest: true, Trigger: occurrence.Trigger{Staleness: dispatch.NeverStale, Batch: true}}, reacting{n}, false)
 	return n
 }
 

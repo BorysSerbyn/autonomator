@@ -117,8 +117,8 @@ func following(t *testing.T, a *App) (pass func()) {
 			session, stop := context.WithCancel(ctx)
 			running[n] = stop
 			out, in := io.Pipe()
-			r := n.state.Load().followed
-			wg.Go(func() { _ = in.CloseWithError(Follow(session, in, r.Destination, r.Command, false)) })
+			lines, _ := n.stream.Stream.Open()
+			wg.Go(func() { _ = in.CloseWithError(lines(session, "", in)) })
 			wg.Go(func() {
 				lines := bufio.NewScanner(out)
 				lines.Buffer(nil, streams.MaxLine)

@@ -107,7 +107,7 @@ func readUpdate(_ context.Context, a *App) error {
 }
 
 func watchingUpdate(l Layout) streams.Run {
-	return ownStream(l, "watch the update", WatchCommand, l.UpdateProgress())
+	return ownStream("watch the update", watching(l.UpdateProgress()))
 }
 
 func (g *graph) updates(now time.Time) (UpdateFacts, update.AutoPlan, error) {

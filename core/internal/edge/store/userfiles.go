@@ -15,7 +15,7 @@ func Readers() userfiles.Readers {
 	return userfiles.Readers{
 		Hooks:   func(dir string) (hooks.Folder, error) { return Automations{dir}.Load() },
 		Hook:    Parse,
-		Streams: func(dir string) (*programs.Set[streams.Stream], error) { return StreamsIn(dir).Load() },
+		Streams: func(dir string) (*programs.Set[streams.Definition], error) { return StreamsIn(dir).Load() },
 		Stream:  ParseStream,
 		Apps:    func(dir string) (*programs.Set[apps.ExternalApp], error) { return AppsIn(dir).Load() },
 		App:     ParseApp,

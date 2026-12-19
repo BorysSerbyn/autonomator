@@ -35,7 +35,7 @@ func writeExe(t *testing.T, dir, name, body string) {
 	}
 }
 
-func addStream(t *testing.T, a *App, name, desc, body string) streams.Stream {
+func addStream(t *testing.T, a *App, name, desc, body string) streams.Definition {
 	t.Helper()
 	src := t.TempDir()
 	writeExe(t, src, "watch", body)
@@ -390,7 +390,7 @@ func TestEventsReachRoutines(t *testing.T) {
 	a := testApp(t)
 	addStream(t, a, "cal", "executable: ./watch\nmode: poll\ninterval: 5s\n", `
 echo '{"id":"e1","type":"meeting.started","data":{"title":"Standup"}}'
-echo "{\"id\":\"given-$PA_CURSOR\",\"type\":\"meeting.started\"}"
+echo "{\"id\":\"given-$PA_STREAM-$PA_CURSOR\",\"type\":\"meeting.started\"}"
 echo '{"cursor":"c1"}'
 `)
 	addOnEvents(t, a, "open-meet", "routine.yaml", recordingHook+"staleness: 2m\n", "cat >> got.jsonl\n")
@@ -423,7 +423,7 @@ echo '{"cursor":"c1"}'
 		t.Fatal(err)
 	}
 	poll(4)
-	if got := gotEvents(a, "open-meet"); !slices.Equal(got, []string{"h1", "e1", "given-", "given-c1"}) {
+	if got := gotEvents(a, "open-meet"); !slices.Equal(got, []string{"h1", "e1", "given-cal-", "given-cal-c1"}) {
 		t.Fatalf("polled: %v", got)
 	}
 }
