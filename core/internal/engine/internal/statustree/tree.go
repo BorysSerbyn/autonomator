@@ -8,9 +8,18 @@ import (
 
 type Node interface {
 	problem.Thing
-	Key() string
+	Kind() string
 	Problems() []problem.Problem
 	Below() []Node
+}
+
+func Key(n Node) string { return KeyOf(n.Kind(), n.Name()) }
+
+func KeyOf(kind, name string) string {
+	if name == "" {
+		return kind
+	}
+	return kind + ":" + name
 }
 
 type Passer interface {

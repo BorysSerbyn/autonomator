@@ -31,7 +31,9 @@ func newStatusCmd() *cobra.Command {
 			"a notification to acknowledge, gaps to catch up), ok, or none (nothing on). --detail picks how much: line, " +
 			"the verdict and a line for each " + edge.Noun + " and remote below; problems (the default), also every problem " +
 			"below, each once, with its fix; all, also every node below, each with its own verdict, problems and what below " +
-			"it stops it. Past validUntil the daemon isn't responding; with all there's no validUntil. --watch prints it " +
+			"it stops it; graph, all's nodes each also drawn (its icon, its place, a label and a summary for pointing at it, " +
+			"the route of each edge down from it), the drawing's size and a legend of the kinds in it. Past validUntil the " +
+			"daemon isn't responding; with all and graph there's no validUntil. --watch prints it " +
 			"again, one JSON line each time it changes, until stopped (frontends follow it so). --check has the daemon check " +
 			"everything again first (every sign-in, permission, server, the backend, …) and fails if any problem is an error; " +
 			"attention ones (a notification waiting, gaps to catch up) don't make it fail. " + formerCheck + " is its former name.",
@@ -40,7 +42,7 @@ func newStatusCmd() *cobra.Command {
 		RunE: withApp(func(cmd *cobra.Command, a *engine.App, args []string) error {
 			v := engine.StatusQuery{Detail: runstatus.Detail(detail), Check: check || cmd.CalledAs() == formerCheck}
 			if !slices.Contains(runstatus.Details, v.Detail) {
-				return fmt.Errorf("--detail %q: one of line, problems, all", detail)
+				return fmt.Errorf("--detail %q: one of line, problems, all, graph", detail)
 			}
 			if len(args) > 0 {
 				v.Head = args[0]
@@ -69,7 +71,7 @@ func newStatusCmd() *cobra.Command {
 	}
 	cmd.Flags().BoolVar(&watch, "watch", false, "print it again, as one JSON line, each time it changes (until stopped)")
 	cmd.Flags().BoolVar(&check, "check", false, "check everything again first, and fail if a problem is an error")
-	cmd.Flags().StringVar(&detail, "detail", string(runstatus.DetailProblems), "how much to show: line, problems or all")
+	cmd.Flags().StringVar(&detail, "detail", string(runstatus.DetailProblems), "how much to show: line, problems, all or graph")
 	hideFromMCP(cmd, "watch")
 	jsonFlag(cmd.Flags(), runstatus.Status{})
 	return mcpTool(cmd)

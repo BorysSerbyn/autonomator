@@ -10,6 +10,8 @@ import (
 	"strings"
 	"time"
 
+	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/statustree"
+
 	"github.com/BorysSerbyn/autonomator/core/internal/words"
 
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/dispatch"
@@ -33,7 +35,7 @@ func (g *graph) holdRemotes() {
 		n.hook = newHook("reach "+name, Trigger{On: &hooks.On{Stream: n.stream.Stream.Name}, Trigger: occurrence.Trigger{Staleness: dispatch.NeverStale, Batch: true}}, hearing{n}, false)
 		if kept, ok := known(g, n); ok && kept.stream.Key != n.stream.Key {
 			g.mu.Lock()
-			g.drop(n.Key())
+			g.drop(statustree.Key(n))
 			g.mu.Unlock()
 		}
 		g.hold(n)

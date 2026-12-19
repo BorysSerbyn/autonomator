@@ -1,0 +1,41 @@
+Back to [[Home]]. See also: [[Plans/Problems|Problems, and a tree of statuses]] · [[Spec/Technical Decisions|Technical Decisions]].
+
+# Plan: the graph view
+
+An Obsidian-like graph of the app's tree, the one the daemon already models, opened from the automations page (issue #186). In progress on the feature branch `graph-view`.
+
+## What exists already
+- `status [<head>] --detail all` gives every node below any head, each with its key, name, health, whether it's held, its problems, what below it stops it (`unmet`), what's directly below it (`below`) and its `target`.
+- A node's kind was only its key's prefix: core, automation, stream, gatherer, chore, reactor, sign-in, plugin, permission, app, remote and the MCP connection.
+
+## The core: the graph is part of status (decided)
+- **A node says its kind.** `statustree.Node` answers `Kind()`, and its key is worked out from its kind and name. No new types and no type checks.
+- **A `graph` detail.** `status --detail graph` is `all` with the drawing added by the edge as the status is printed, so the daemon and the reactors don't change, and `line`, `problems` and `all` print as they did, with no layout run.
+  - Each node's `drawn`: its kind's icon and title, its place, a label and a summary for the overlay, and each edge down from it with its route.
+  - The status's `graph`: the drawing's size, the icon size and a legend of the kinds present.
+- **One table in the edge** gives each kind its title and icon, as `shownWords` does for routines and hooks (an automation is drawn as its section: a routine or a hook).
+- **The layout is layered**, computed once in the edge by `github.com/nulab/autog` (MIT, pure Go, no dependencies beyond its tests'). Positions are points at zoom 1, from 0,0, which each frontend scales for zoom and pan. The head is the node at the top.
+- `make contracts` regenerates the contract, and from it the Go types and the Swift clients.
+
+## The frontends: draw only, no graph library (decided)
+- In both: a graph button at the top right of the automations page's nav bar.
+- The graph view follows `status --watch --detail graph` while it's open.
+- It draws nodes as icons, each with its status dot in its corner, and edges as polylines along their routes.
+- Pointing at a node highlights its edges and shows the overlay (its label and summary).
+- Clicking a node opens its target when the target is one the frontend can open; otherwise the click does nothing.
+- It has a legend, + and − buttons, scroll-wheel zoom and drag to pan.
+- SwiftUI: `Canvas` for the edges, views for the nodes, `onContinuousHover`, scroll and magnify for zoom. Icons are SF Symbols, mapped one to one from the core's icon names. No package.
+- Fyne: one custom widget that zooms on scroll, pans on drag, highlights on hover and opens on tap, built from `canvas.Line` and the icons. Icons Fyne's theme lacks get SVGs beside `ui/icons.go`.
+- Rejected: Grape (SwiftUI), which lays out its own force-directed graph and would fight the core's positions; fyne-x's `diagramwidget`, which is experimental, lets nodes be dragged and has no zoom.
+
+## Phases
+On the feature branch `graph-view`; each phase on a branch of its own, merged into it when done, one review of the whole before `main`.
+
+| # | Phase | What it adds |
+|---|---|---|
+| 1 | **The core.** `Kind`, the `graph` detail and its view, autog, contracts, docs | `status --detail graph --json`, tested on a test home: kinds, legend, edges, every node placed without overlap |
+| 2 | **The Fyne windows app** (`autonomator-tray/windows`) | The graph button and the graph view, tested so that pointing highlights and clicking opens the target |
+| 3 | **SwiftUI** (`autonomator-ui`), by a fresh agent for the design | The same in the menu bar app's window; it can't be built on Linux, so it's reported unverified |
+
+## Done when
+Both windows open the graph from Automations and follow the status while it's open, every kind has its icon in each, and the docs say it once: a requirement for the view, the `graph` detail in Technical Requirements, and Technical Decisions on the layout in the edge, autog, `Kind` on the node and no graph library in the frontends.

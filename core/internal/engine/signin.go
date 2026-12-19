@@ -48,12 +48,11 @@ type SignIn struct {
 }
 
 func (s *SignIn) Name() string           { return s.name }
-func (s *SignIn) Key() string            { return dependencyKey(s) }
 func (*SignIn) Target() runstatus.Target { return runstatus.Target{Action: "show-setup"} }
 func (*SignIn) Below() []statustree.Node { return nil }
 
 func (*SignIn) outcome() runstatus.Outcome { return runstatus.OutcomeNeedsReauth }
-func (*SignIn) called() string             { return "sign-in" }
+func (*SignIn) Kind() string               { return "sign-in" }
 func (s *SignIn) describe(_ *App, r *DependencyFacts) {
 	v := s.view(dependents{})
 	r.SignIn = &v
