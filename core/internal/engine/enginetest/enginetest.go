@@ -15,7 +15,6 @@ import (
 	"github.com/BorysSerbyn/autonomator/core/internal/edge/wire"
 	"github.com/BorysSerbyn/autonomator/core/internal/engine"
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/clock"
-	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/dispatch"
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/update"
 	"github.com/BorysSerbyn/autonomator/core/internal/hooks"
 	"github.com/BorysSerbyn/autonomator/core/internal/llm"
@@ -344,11 +343,8 @@ func told(t *testing.T, a *engine.App) {
 
 func TurnOn(t *testing.T, a *engine.App, name, schedule string, since time.Time) {
 	t.Helper()
-	c := &clock.Clock{StatePath: a.Layout.SchedulerState(), Disp: &dispatch.Dispatcher{Run: func(context.Context, dispatch.Due) {}, Missed: func(dispatch.Due, time.Duration) {}}}
 	h := clock.Hook{Name: name, Trigger: occurrence.Trigger{Schedule: occurrence.Schedule(schedule)}, On: true, Keep: 14 * 24 * time.Hour}
-	if err := c.Tick(context.Background(), []clock.Hook{h}, since); err != nil {
-		t.Fatal(err)
-	}
+	a.TickClock([]clock.Hook{h}, since)
 }
 
 func Daemon(t *testing.T, cfg string, plugins ...pluginapi.Plugin) (stop func()) {

@@ -118,7 +118,7 @@ func TestUsageLimitBudget(t *testing.T) {
 		cost    float64
 	}{{"api", 1}, {"api", 0.5}, {"claude-code", 1.5}} {
 		started := at.Add(time.Duration(i) * time.Minute)
-		_ = history.Save(a.Layout.History(), history.Entry{Run: runstatus.Run{ID: history.RunID("r", started), Hook: "r", Origin: occurrence.Manual, StartedAt: started, Outcome: runstatus.OutcomeSuccess}, Result: &llm.Result{Backend: run.backend, CostUSD: run.cost}})
+		a.Archive(history.Entry{Run: runstatus.Run{ID: history.RunID("r", started), Hook: "r", Origin: occurrence.Manual, StartedAt: started, Outcome: runstatus.OutcomeSuccess}, Result: &llm.Result{Backend: run.backend, CostUSD: run.cost}})
 	}
 	enginetest.Daemon(t, cfg)
 	if out, _ := cli(t, cfg, "usage"); !strings.Contains(out, "$1.50") || !strings.Contains(out, "past its $1.00 budget") {

@@ -160,9 +160,7 @@ func TestAWindowWithAnEventHeardIsNotMissed(t *testing.T) {
 		t.Helper()
 		ps := daemonPass(t, a)
 		ps.now = now
-		if err := p.tick(context.Background(), ps); err != nil {
-			t.Fatal(err)
-		}
+		p.tick(context.Background(), ps)
 		p.disp.Wait()
 	}
 	tick(at(18, 8, 0, 0))

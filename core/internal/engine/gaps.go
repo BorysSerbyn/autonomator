@@ -9,7 +9,6 @@ import (
 	"strings"
 	"time"
 
-	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/clock"
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/gaps"
 	"github.com/BorysSerbyn/autonomator/core/internal/history"
 	"github.com/BorysSerbyn/autonomator/core/internal/occurrence"
@@ -43,27 +42,30 @@ func (q *gapsAsked) answer(_ context.Context, g *graph) (any, error) {
 		return nil, def.broken.Err()
 	}
 	c := def.config
-	open, err := g.current().readGaps(def.x(), c, n.marked(), q.Backfill, q.Now)
+	open, err := g.current().backfilled(def.x(), c, q.Backfill, q.Now)
 	if open == nil {
 		return nil, err
+	}
+	if held := n.heldGaps(); held != nil {
+		open.Merge(held)
 	}
 	return open.Shown(q.Now, c.CatchUpWindow, c.Staleness, n.hook.LastRun()), err
 }
 
-func (a *App) readGaps(x *Automation, c RunConfig, marks gapMarks, backfill []time.Time, now time.Time) (*gaps.Open, error) {
+func (a *App) backfilled(x *Automation, c RunConfig, at []time.Time, now time.Time) (*gaps.Open, error) {
+	return a.readGaps(x, c, nil, gapMarks{}, at, now)
+}
+
+func (a *App) readGaps(x *Automation, c RunConfig, listening *occurrence.Listening, marks gapMarks, backfill []time.Time, now time.Time) (*gaps.Open, error) {
 	name := x.Name()
 	if !c.StandsAlone {
 		return gaps.Since(now), nil
 	}
-	r, on, err := clock.Listening(a.Layout.SchedulerState(), name)
-	if err != nil {
-		return nil, err
-	}
+	var r occurrence.Listening
 	since := now
-	if on && r.Schedule == c.Schedule {
+	if listening != nil && listening.Schedule == c.Schedule {
+		r = *listening
 		since = occurrence.Later(r.Since, now.Add(-c.CatchUpWindow))
-	} else {
-		r = occurrence.Listening{}
 	}
 	r.Since = since
 	r.Backfilled = append(slices.Clone(marks.Backfilled), backfill...)
@@ -92,41 +94,6 @@ func (a *App) readGaps(x *Automation, c RunConfig, marks gapMarks, backfill []ti
 
 func errSupersedes(name string) error {
 	return fmt.Errorf("%s has no gaps: each of its runs replaces the last (each-run %s)", name, settings.EachRunSupersedes)
-}
-
-func readRuns(_ context.Context, a *App) error {
-	all, _, err := a.Runnables()
-	if err != nil {
-		return err
-	}
-	couldnt := []error{a.readSpend()}
-	for _, x := range all {
-		if err := a.findGaps(x, false, time.Now()); err != nil {
-			couldnt = append(couldnt, fmt.Errorf("%s: %w", x.Name(), err))
-		}
-	}
-	return errors.Join(couldnt...)
-}
-
-func (a *App) findGaps(x *Automation, again bool, now time.Time) error {
-	c, err := a.RunConfig(x)
-	if err != nil {
-		return nil
-	}
-	n, err := a.graph.automationNamed(x.Name())
-	if err != nil {
-		return err
-	}
-	footing := gapFooting(x, c)
-	if held := n.gaps.Load(); !again && held != nil && held.footing == footing {
-		return nil
-	}
-	r, marks := a.graph.readingGaps(n)
-	open, read := a.readGaps(x, c, marks, nil, now)
-	return errors.Join(read, a.graph.apply(changing(func(*graph) error {
-		n.gapsRead(r, openGaps{footing: footing, open: open})
-		return nil
-	})))
 }
 
 func (a *App) Dismiss(x *Automation, key string, all bool, now time.Time) ([]runstatus.Gap, error) {

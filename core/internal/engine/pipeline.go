@@ -23,7 +23,6 @@ type pipeline struct {
 	a         *App
 	ctx       context.Context
 	disp      *dispatch.Dispatcher
-	clock     *clock.Clock
 	runner    *streams.Runner
 	wake      *waker
 	mu        sync.Mutex
@@ -41,22 +40,25 @@ func newPipeline(ctx context.Context, a *App) *pipeline {
 	})
 	a.graph.streams.Store(p.runner)
 	p.disp = &dispatch.Dispatcher{Ctx: ctx, Run: p.run, Missed: p.missed, Queued: p.queued}
-	p.clock = &clock.Clock{StatePath: a.Layout.SchedulerState(), Disp: p.disp, CameDue: func(hook string, at []time.Time) {
-		if err := a.change(&cameDue{Name: hook, At: at}); err != nil {
-			logf("%s: could not open the times it came due: %v", hook, err)
-		}
-	}}
 	return p
 }
 
-func (p *pipeline) tick(ctx context.Context, ps *pass) error {
+func (p *pipeline) tick(ctx context.Context, ps *pass) {
+	g := p.a.graph
 	clocked := slices.Clone(ps.clocked)
-	for _, h := range p.a.graph.ownHooks() {
+	for _, h := range g.ownHooks() {
 		if h.Trigger().Schedule != "" {
 			clocked = append(clocked, clock.Hook{Name: h.Name, Trigger: h.Trigger().Trigger, On: true, Parallel: true})
 		}
 	}
-	return p.clock.Tick(ctx, clocked, ps.now)
+	for i, c := range clocked {
+		clocked[i].Busy = p.disp.Busy(c.Name)
+	}
+	t := g.tick(clocked, ps.now)
+	for _, m := range t.Missed {
+		p.disp.Missed(m.Due, m.Late)
+	}
+	p.disp.SubmitAll(ctx, t.Due)
 }
 
 func (p *pipeline) runNow(ctx context.Context, hooks ...*Hook) {
@@ -144,7 +146,7 @@ func (p *pipeline) heard(ctx context.Context, stream string, evs []occurrence.Ob
 				continue
 			}
 			if r.c.Expect.Set() {
-				if err := p.clock.Heard(n.name, r.c.Expect, ev.At); err != nil {
+				if err := p.a.graph.apply(&heardExpected{Name: n.name, Expect: r.c.Expect, At: ev.At}); err != nil {
 					logf("%s: couldn't keep that it heard %s: %v", n.name, ev.ID, err)
 				}
 			}

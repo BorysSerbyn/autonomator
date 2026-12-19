@@ -31,6 +31,7 @@ import (
 	"github.com/BorysSerbyn/autonomator/core/internal/streams"
 	"github.com/BorysSerbyn/autonomator/core/internal/templates"
 	"github.com/BorysSerbyn/autonomator/core/internal/trust"
+	"github.com/BorysSerbyn/autonomator/core/internal/usage"
 )
 
 func (a *App) asIfEarlier(t *testing.T) *App {
@@ -650,5 +651,32 @@ func TestTheShippedAppEventsStreamGivesWayToTheBuiltInOneAndAStreamOfMineStays(t
 	a = a.asIfEarlier(t)
 	if found, err := a.FindStream(formerAppEvents); !exists(shipped) || err != nil || a.hearsBuiltIn(found.Name()) {
 		t.Fatalf("a stream of mine: left %v, %v", exists(shipped), err)
+	}
+}
+
+func TestTheClocksFileMovesIntoState(t *testing.T) {
+	a := testApp(t)
+	writePrompt(t, a, "sheet", "autonomator.schedule: \"0 9 * * *\"\nautonomator.each-run: stands-alone\n")
+	file := a.Layout.in("scheduler-state.json")
+	writeFile(t, file, `{"version": 2, "ticked": "2026-11-20T10:00:00Z", "routines": {"sheet": {"schedule": "2026-11-20T09:00:00Z"}}, "on": {"sheet": {"schedule": "0 9 * * *", "since": "2026-11-01T00:00:00Z"}}}`)
+	a = a.asIfEarlier(t)
+	m := a.graph.marks(a.graph.hook("sheet"))
+	if exists(file) || m.Handled == nil || !m.Handled.Equal(time.Date(2026, 11, 20, 9, 0, 0, 0, time.UTC)) || m.Listening == nil || m.Listening.Schedule != "0 9 * * *" {
+		t.Fatalf("file left %v, marks %+v", exists(file), m)
+	}
+	if st := a.graph.top().clockState(); st.Ticked == nil || !st.Ticked.Equal(time.Date(2026, 11, 20, 10, 0, 0, 0, time.UTC)) {
+		t.Fatalf("the clock: %+v", st)
+	}
+}
+
+func TestTheWeeksSpendIsReadFromHistoryOnce(t *testing.T) {
+	a := testApp(t)
+	started := time.Now().Add(-time.Hour)
+	if err := history.Save(a.Layout.History(), history.Entry{Run: runstatus.Run{ID: history.RunID("r", started), Hook: "r", StartedAt: started, Outcome: runstatus.OutcomeSuccess}, Result: &llm.Result{Backend: "api", CostUSD: 2}}); err != nil {
+		t.Fatal(err)
+	}
+	a = a.asIfEarlier(t)
+	if runs := ok(answered[[]usage.Run](a, &spendAsked{Backend: "api", Since: started.Add(-time.Minute)}))(t); len(runs) != 1 || runs[0].CostUSD != 2 {
+		t.Fatalf("spend: %+v", runs)
 	}
 }

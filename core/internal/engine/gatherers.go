@@ -34,9 +34,7 @@ func (g *graph) holdGatherers() {
 
 const (
 	readingInstallations = "read the installations"
-	readingRuns          = "read the runs"
 	readingStreams       = "read the streams"
-	readingClock         = "read the clock"
 	readingLoginPath     = "read the login shell's PATH"
 	readingWakes         = "read the wakes"
 	checkingPermissions  = "check permissions"
@@ -69,14 +67,12 @@ func (g *graph) gathering(l Layout, load func() error, changes func() <-chan str
 		newGatherer(newHook(offeringTools, onStream(checkingMCPServers), task(readOfferedTools), false)),
 		newGatherer(every(checkingMCPServers, time.Minute, &kindCheck[*Plugin]{nodes: func() []*Plugin { return allKept[*Plugin](g) }, check: reachPlugin, kept: reachKept})),
 		newGatherer(every(readingStreams, clock.TickInterval, task(readStreams))),
-		newGatherer(every(readingClock, clock.TickInterval, task(readClock))),
 		newGatherer(every(checkingBackend, time.Minute, task(readBackend))),
 		newGatherer(every(checkingDataFolder, 5*time.Minute, task(readDataFolder))),
 		newGatherer(every(checkingUsage, 5*time.Minute, task(readUsage))),
 		newGatherer(every(readingMCPConnection, 5*time.Minute, task(func(ctx context.Context, a *App) error { return g.mcpConnection().read(ctx, a) }))),
 		newGatherer(checking("the SSH agent", 5*time.Minute, task(func(context.Context, *App) error { g.readSSHAgent(); return nil }))),
 		newGatherer(every(readingLoginPath, time.Hour, task(readLoginPath))),
-		newGatherer(newHook(readingRuns, onStream(readingInstallations), task(readRuns), false)),
 		newGatherer(every(readingRelease, time.Hour, task(readRelease))),
 		newGatherer(newHook(readingUpdate, onStreamAndEvery(updateWatch.Stream.Name, updateReadEvery), task(readUpdate), false)),
 	} {

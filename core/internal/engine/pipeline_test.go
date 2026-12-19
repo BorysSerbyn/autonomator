@@ -365,20 +365,14 @@ func TestMissedScheduledRunRecordedOnce(t *testing.T) {
 		t.Helper()
 		ps := loaded(a).plan(now)
 		p.hold(ps)
-		if err := p.tick(context.Background(), ps); err != nil {
-			t.Fatal(err)
-		}
+		p.tick(context.Background(), ps)
 	}
 	morning := time.Date(2026, 11, 18, 9, 0, 0, 0, time.Local)
 	tick(morning)
-	before, err := os.ReadFile(a.Layout.SchedulerState())
-	if err != nil {
-		t.Fatal(err)
-	}
+	h := a.graph.hook("standup")
+	before := a.graph.marks(h)
 	tick(morning.Add(3 * time.Hour))
-	if err := os.WriteFile(a.Layout.SchedulerState(), before, 0o600); err != nil {
-		t.Fatal(err)
-	}
+	h.marks.Store(&before)
 	tick(morning.Add(3*time.Hour + time.Minute))
 	runs, _ := history.List(a.Layout.History(), history.Filter{Hook: "standup"})
 	if len(runs) != 1 || runs[0].Outcome != runstatus.OutcomeMissed || !runs[0].StartedAt.Equal(morning.Add(20*time.Minute)) {
@@ -508,7 +502,7 @@ func TestStaleEventIsAGapOnce(t *testing.T) {
 	turnOn(t, a, "notes", "", now.Add(-48*time.Hour))
 	readGapsAt(t, a, now)
 	old := occurrence.Observed{ID: "m0", Type: "meeting.started", Stream: "cal", At: now.Add(-30 * time.Hour)}
-	record(a, occurrence.Of("notes", occurrence.OnEvent, old), runstatus.Run{StartedAt: old.At, Outcome: runstatus.OutcomeSuccess})
+	recordRun(a, occurrence.Of("notes", occurrence.OnEvent, old), runstatus.Run{StartedAt: old.At, Outcome: runstatus.OutcomeSuccess})
 	hear(listen(t, a), "cal", event("m1", "meeting.started", now.Add(-time.Hour)), old)
 	gaps, err := a.Gaps(x, time.Now())
 	if err != nil || len(gaps) != 1 || gaps[0].Occurrence != "cal:m1" || gaps[0].Outcome != runstatus.OutcomeMissed {
@@ -532,7 +526,7 @@ func TestGapsOnEventsFromWhenItStandsAlone(t *testing.T) {
 	}
 	failed := func(id string, at time.Time) {
 		ev := occurrence.Observed{ID: id, Type: "meeting.started", Stream: "cal", At: at}
-		record(a, occurrence.Of("notes", occurrence.OnEvent, ev), runstatus.Run{StartedAt: at, Outcome: runstatus.OutcomeFailed})
+		recordRun(a, occurrence.Of("notes", occurrence.OnEvent, ev), runstatus.Run{StartedAt: at, Outcome: runstatus.OutcomeFailed})
 	}
 	now := time.Now()
 	tick(t, a, job{Name: "notes", Enabled: true}, now.Add(-4*time.Hour))
@@ -570,10 +564,10 @@ func TestGapsFollowedLiveAreTheGapsReadAgain(t *testing.T) {
 	if err := a.change(&cameDue{Name: "sheet", At: []time.Time{at(9), at(10), at(11), at(12)}}); err != nil {
 		t.Fatal(err)
 	}
-	record(a, occurrence.At("sheet", occurrence.OnEvent, at(10)), runstatus.Run{StartedAt: at(10).Add(time.Minute), Outcome: runstatus.OutcomeFailed})
+	recordRun(a, occurrence.At("sheet", occurrence.OnEvent, at(10)), runstatus.Run{StartedAt: at(10).Add(time.Minute), Outcome: runstatus.OutcomeFailed})
 	for id, origin := range map[string]string{"m1": occurrence.Manual, "m2": occurrence.OnEvent} {
 		ev := occurrence.Observed{ID: id, Type: "meeting", Stream: "cal", At: at(10)}
-		record(a, occurrence.Of("notes", origin, ev), runstatus.Run{StartedAt: at(10).Add(time.Minute), Outcome: runstatus.OutcomeFailed})
+		recordRun(a, occurrence.Of("notes", origin, ev), runstatus.Run{StartedAt: at(10).Add(time.Minute), Outcome: runstatus.OutcomeFailed})
 	}
 	now := at(12).Add(30 * time.Minute)
 	gapsNow := func() string {

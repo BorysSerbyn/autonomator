@@ -136,6 +136,7 @@ func (n *automation) define(g *graph) {
 	if err != nil {
 		def.broken = &problem.Problem{On: x, What: said.TextOf(err), Severity: problem.Error}
 	} else {
+		n.footGaps(gapFooting(x, def.config), g.marks(n.hook).Listening, def.config, time.Now())
 		def.action = g.nodes(x.action.dependencies(a))
 		def.checks = x.problems(a, needsOf(def.action), def.config)
 		var unkept *problem.Problem
@@ -159,11 +160,10 @@ type automation struct {
 	catchingUp atomic.Pointer[runstatus.CatchingUp]
 	gaps       atomic.Pointer[openGaps]
 	marks      atomic.Pointer[gapMarks]
-	reading    []*gapsReading
-	ticked     atomic.Pointer[time.Time]
 	unpriced   atomic.Pointer[string]
 	offered    atomic.Pointer[offeredTools]
 	notes      *coreNotes
+	clock      *atomic.Pointer[clock.State]
 }
 
 type automationDef struct {
@@ -177,20 +177,9 @@ type automationDef struct {
 }
 
 func (g *graph) newAutomation(name string) *automation {
-	n := &automation{name: name, hook: &Hook{Name: name}, notes: &g.top().coreNotes}
+	n := &automation{name: name, hook: &Hook{Name: name}, notes: &g.top().coreNotes, clock: &g.top().clock}
 	n.catchesUp = newStateReactor("catch up "+name, n)
 	return n
-}
-
-func readClock(_ context.Context, a *App) error {
-	ticked, err := clock.Ticked(a.Layout.SchedulerState())
-	if err != nil || ticked == nil {
-		return err
-	}
-	for _, n := range installed[*automation](a.graph) {
-		n.ticked.Store(ticked)
-	}
-	return nil
 }
 
 func (n *automation) ownHooks() []*Hook { return []*Hook{n.catchesUp} }
@@ -198,7 +187,11 @@ func (n *automation) ownHooks() []*Hook { return []*Hook{n.catchesUp} }
 func (n *automation) hears(stream, eventType string) bool { return n.hook.hears(stream, eventType) }
 
 func (n *automation) lateStart(now time.Time) (time.Time, bool) {
-	def, ticked := n.def.Load(), n.ticked.Load()
+	def, st := n.def.Load(), n.clock.Load()
+	var ticked *time.Time
+	if st != nil {
+		ticked = st.Ticked
+	}
 	if def == nil || ticked == nil || def.broken != nil || def.config.Schedule == "" || n.Held() {
 		return time.Time{}, false
 	}
@@ -258,18 +251,19 @@ type savedAutomation struct {
 	savedInstallation
 	Runs     *runstatus.Ran `json:"runs,omitempty"`
 	Unpriced string         `json:"unpriced,omitempty"`
+	Gaps     *openGaps      `json:"gaps,omitempty"`
 	gapMarks
 }
 
 func (n *automation) saved() any {
-	v := savedAutomation{savedInstallation{Trust: n.trusted.Load(), PausedPastRate: n.pausedPastRate.Load()}, nil, "", n.marked()}
+	v := savedAutomation{savedInstallation: savedInstallation{Trust: n.trusted.Load(), PausedPastRate: n.pausedPastRate.Load()}, Gaps: n.gaps.Load(), gapMarks: n.marked()}
 	if last := n.hook.LastRun(); last != nil {
 		v.Runs = &runstatus.Ran{LastRun: last}
 	}
 	if model := n.unpriced.Load(); model != nil {
 		v.Unpriced = *model
 	}
-	if v.Trust == nil && v.Runs == nil && v.Unpriced == "" && v.PausedPastRate == nil && len(v.Dismissed) == 0 && len(v.Backfilled) == 0 {
+	if v.Trust == nil && v.Runs == nil && v.Unpriced == "" && v.PausedPastRate == nil && len(v.Dismissed) == 0 && len(v.Backfilled) == 0 && v.Gaps == nil {
 		return nil
 	}
 	return v
@@ -280,6 +274,7 @@ func (n *automation) restore(states atomicfile.States, key string) error {
 	n.trusted.Store(v.Trust)
 	n.pausedPastRate.Store(v.PausedPastRate)
 	n.marks.Store(&v.gapMarks)
+	n.gaps.Store(v.Gaps)
 	n.unpriced.Store(&v.Unpriced)
 	var last *runstatus.Run
 	if v.Runs != nil {

@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"github.com/BorysSerbyn/autonomator/core/internal/atomicfile"
+	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/clock"
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/problem"
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/statustree"
 	"github.com/BorysSerbyn/autonomator/core/internal/llm"
@@ -22,7 +23,6 @@ import (
 
 type appNode struct {
 	refused error
-	stopped atomic.Pointer[said.Text]
 	failing atomic.Pointer[map[string]said.Text]
 	unsaved sync.Map
 	beside  atomic.Pointer[map[string]string]
@@ -32,19 +32,20 @@ type appNode struct {
 	woke    atomic.Pointer[time.Time]
 	spent   atomic.Pointer[[]spend]
 	coreNotes
+	clock   atomic.Pointer[clock.State]
 	streams []streams.Run
+}
+
+func (n *appNode) clockState() clock.State {
+	if st := n.clock.Load(); st != nil {
+		return *st
+	}
+	return clock.State{}
 }
 
 func (g *graph) top() *appNode {
 	n, _ := known(g, &appNode{})
 	return n
-}
-
-func (n *appNode) clockStopped() said.Text {
-	if why := n.stopped.Load(); why != nil {
-		return *why
-	}
-	return said.Text{}
 }
 
 type folderReading struct {
@@ -97,9 +98,24 @@ func (b *backendReading) choose() said.Text {
 	return t
 }
 
+func (n *appNode) spending() []spend {
+	if held := n.spent.Load(); held != nil {
+		return *held
+	}
+	return nil
+}
+
+func (n *appNode) spend(s spend) { n.setSpent(append(slices.Clone(n.spending()), s)) }
+
+func (n *appNode) setSpent(runs []spend) {
+	from := time.Now().Add(-usage.Week)
+	runs = slices.DeleteFunc(runs, func(s spend) bool { return s.StartedAt.Before(from) })
+	n.spent.Store(&runs)
+}
+
 type spend struct {
 	usage.Run
-	Backend string
+	Backend string `json:"backend"`
 }
 
 func (*appNode) Name() string             { return "" }
@@ -119,9 +135,6 @@ func (n *appNode) Problems() []problem.Problem {
 	}
 	if n.refused != nil {
 		add(said.TextOf(n.refused), said.T("run the version that converted it, or a later one (`", said.Cmd("update"), "` installs the latest release)"), problem.Error, false)
-	}
-	if why := n.clockStopped(); !why.IsZero() {
-		add(said.T("the daemon can't work: ", why), said.Text{}, problem.Error, false)
 	}
 	b := n.backend.Load()
 	switch {
@@ -193,18 +206,26 @@ type coreNotes struct {
 
 type savedApp struct {
 	Notifications notifications.File `json:"notifications,omitzero"`
+	Clock         clock.State        `json:"clock,omitzero"`
+	Spent         []spend            `json:"spent,omitempty"`
 }
 
-func (n *coreNotes) saved() any {
+func (n *appNode) saved() any {
+	v := savedApp{Clock: n.clockState(), Spent: n.spending()}
 	if f := n.notes.Load(); f != nil && len(f.Notifications) > 0 {
-		return savedApp{Notifications: *f}
+		v.Notifications = *f
 	}
-	return nil
+	if len(v.Notifications.Notifications) == 0 && v.Clock == (clock.State{}) && len(v.Spent) == 0 {
+		return nil
+	}
+	return v
 }
 
-func (n *coreNotes) restore(s atomicfile.States, key string) error {
+func (n *appNode) restore(s atomicfile.States, key string) error {
 	v, err := atomicfile.Load[savedApp](s, key)
 	n.notes.Store(&v.Notifications)
+	n.clock.Store(&v.Clock)
+	n.spent.Store(&v.Spent)
 	return err
 }
 

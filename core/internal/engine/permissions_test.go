@@ -206,7 +206,7 @@ func TestAStreamFollowsItsPermission(t *testing.T) {
 		t.Fatalf("granted: %v", reasons)
 	}
 	before := time.Now().Add(time.Millisecond)
-	record(a, occurrence.At("on-key", occurrence.OnEvent, before), runstatus.Run{
+	recordRun(a, occurrence.At("on-key", occurrence.OnEvent, before), runstatus.Run{
 		StartedAt: before, FinishedAt: &before, Outcome: runstatus.OutcomeFailed, Reason: "not allowed to listen"})
 	keyboard := errors.New("its stream ended: can't listen to the keyboard")
 	failStream(t, e, a, "keys", keyboard)

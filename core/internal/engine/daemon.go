@@ -141,7 +141,7 @@ func (d *daemon) changed(ctx context.Context) (*runstatus.Status, error) {
 
 func (d *daemon) readLocally(ctx context.Context, also ...string) {
 	var hooks []*Hook
-	for _, name := range append([]string{readingRuns, checkingSignIns, checkingBackend, checkingDataFolder, readingUpdate}, also...) {
+	for _, name := range append([]string{checkingSignIns, checkingBackend, checkingDataFolder, readingUpdate}, also...) {
 		hooks = append(hooks, d.live.hook(name))
 	}
 	d.pl.runNowAndWait(ctx, hooks...)
@@ -225,16 +225,7 @@ func (d *daemon) tick(ctx context.Context, p *pass, replan bool) *pass {
 		d.pl.sync(ctx, p.app, p)
 	}
 	p.app, p.now = d.live.current(), time.Now()
-	var stopped said.Text
-	if err := d.pl.tick(ctx, p); err != nil && ctx.Err() == nil {
-		stopped = said.TextOf(err)
-	}
-	if top := d.live.top(); top.clockStopped().String() != stopped.String() {
-		logf("daemon: the clock: %s", cmp.Or(stopped.String(), "ticking again"))
-		if err := d.live.apply(changing(func(g *graph) error { g.top().stopped.Store(&stopped); return nil })); err != nil {
-			logf("daemon: %v", err)
-		}
-	}
+	d.pl.tick(ctx, p)
 	if _, err := d.judged.ticked(p.now); err != nil {
 		logf("run status: %v", err)
 	}
